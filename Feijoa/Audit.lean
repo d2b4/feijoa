@@ -63,4 +63,33 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_dsubst_comm
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 
+/-! ## Fragment `F1` — Layer 2: Declarative Rules & Structural Stability -/
+
+example :
+    ∀ {S S' : Feijoa.Syntax.Sig} (_ : Feijoa.Rules.SigPrefix S S')
+      {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n} {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+      Feijoa.Rules.HasType S Γ t A → Feijoa.Rules.HasType S' Γ t A :=
+  @Feijoa.Rules.HasType.sigWeaken
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {k d n : Nat} (σ : Feijoa.Syntax.DSub k d)
+      {Γ : Feijoa.Syntax.Ctx d n} {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+      Feijoa.Rules.HasType S Γ t A →
+      Feijoa.Rules.HasType S (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ) :=
+  @Feijoa.Rules.HasType.dsubst
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+      {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+      Feijoa.Rules.HasType S Γ t A →
+      ∀ {m : Nat} {Δ : Feijoa.Syntax.Ctx d m} {γ : Feijoa.Syntax.TSub d m n},
+        Feijoa.Rules.CtxWf S Δ → Feijoa.Rules.SubValid S Δ Γ γ →
+        Feijoa.Rules.HasType S Δ (t.tsubst γ) (A.tsubst γ) :=
+  @Feijoa.Rules.HasType.tsubst
+
+#print axioms Feijoa.Rules.HasType.sigWeaken
+#print axioms Feijoa.Rules.HasType.dsubst
+#print axioms Feijoa.Rules.HasType.tren
+#print axioms Feijoa.Rules.HasType.tsubst
+
 end Feijoa.Audit

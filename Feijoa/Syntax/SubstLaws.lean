@@ -601,6 +601,76 @@ theorem comp_closed {d m n : Nat} (γ : TSub d m n) :
     comp γ closed = closed := by
   funext x; exact Fin.elim0 x
 
+theorem natStep_dsubst {k d n : Nat} (σ : DSub k d) :
+    dsubst σ (natStep (d := d) (n := n)) = natStep := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem natStep_lift {d m n : Nat} (γ : TSub d m n) :
+    comp (lift2 γ) natStep = comp natStep (lift γ) := by
+  funext x
+  refine Fin.cases rfl (fun j => ?_) x
+  simp only [comp, lift2, lift, Fin.cases_succ]
+  change ((γ j).tren TRen.shift).tren TRen.shift = ((γ j).tren TRen.shift).tsubst natStep
+  rw [Tm.tren_comp, Tm.tsubst_tren]
+  have h : (fun z : Fin m => natStep (d := d) (n := m) (TRen.shift z)) = ofRen (TRen.comp TRen.shift TRen.shift) := by
+    funext z; rfl
+  rw [h, Tm.tsubst_ofRen]
+
+theorem natStep_ren {d m n : Nat} (ρ : TRen m n) :
+    (fun x => (natStep (d := d) (n := n) x).tren (TRen.lift2 ρ)) =
+    (fun x => natStep (d := d) (n := m) (TRen.lift ρ x)) := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem pair2_natStep {d n : Nat} (u1 u0 : Tm d n) :
+    comp (pair2 u1 u0) natStep = single (.succ u1) := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem inlSub_dsubst {k d n : Nat} (σ : DSub k d) :
+    dsubst σ (inlSub (d := d) (n := n)) = inlSub := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem inlSub_lift {d m n : Nat} (γ : TSub d m n) :
+    comp (lift γ) inlSub = comp inlSub (lift γ) := by
+  funext x
+  refine Fin.cases rfl (fun j => ?_) x
+  change (γ j).tren TRen.shift = ((γ j).tren TRen.shift).tsubst inlSub
+  rw [Tm.tsubst_tren]
+  have h : (fun z : Fin m => inlSub (d := d) (n := m) (TRen.shift z)) = ofRen TRen.shift := by
+    funext z; rfl
+  rw [h, Tm.tsubst_ofRen]
+
+theorem inlSub_ren {d m n : Nat} (ρ : TRen m n) :
+    (fun x => (inlSub (d := d) (n := n) x).tren (TRen.lift ρ)) =
+    (fun x => inlSub (d := d) (n := m) (TRen.lift ρ x)) := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem single_inlSub {d n : Nat} (a : Tm d n) :
+    comp (single a) inlSub = single (.inl a) := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem inrSub_dsubst {k d n : Nat} (σ : DSub k d) :
+    dsubst σ (inrSub (d := d) (n := n)) = inrSub := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem inrSub_lift {d m n : Nat} (γ : TSub d m n) :
+    comp (lift γ) inrSub = comp inrSub (lift γ) := by
+  funext x
+  refine Fin.cases rfl (fun j => ?_) x
+  change (γ j).tren TRen.shift = ((γ j).tren TRen.shift).tsubst inrSub
+  rw [Tm.tsubst_tren]
+  have h : (fun z : Fin m => inrSub (d := d) (n := m) (TRen.shift z)) = ofRen TRen.shift := by
+    funext z; rfl
+  rw [h, Tm.tsubst_ofRen]
+
+theorem inrSub_ren {d m n : Nat} (ρ : TRen m n) :
+    (fun x => (inrSub (d := d) (n := n) x).tren (TRen.lift ρ)) =
+    (fun x => inrSub (d := d) (n := m) (TRen.lift ρ x)) := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+theorem single_inrSub {d n : Nat} (b : Tm d n) :
+    comp (single b) inrSub = single (.inr b) := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
 end TSub
 
 /- Required substitution law 2 (`rule-sheet.md` §1.2):
@@ -734,6 +804,94 @@ theorem Ty.tshift_tsubst {d m n : Nat} (γ : TSub d m n) (A : Ty d n) :
 theorem Tm.tshift_tsubst {d m n : Nat} (γ : TSub d m n) (t : Tm d n) :
     (t.tsubst γ).tshift = t.tshift.tsubst (TSub.lift γ) := by
   simp only [Tm.tshift, Tm.tren_tsubst, Tm.tsubst_tren]; rfl
+
+theorem Ty.tshift_tren {d m n : Nat} (ρ : TRen m n) (A : Ty d n) :
+    (A.tren ρ).tshift = A.tshift.tren (TRen.lift ρ) := by
+  simp only [Ty.tshift, Ty.tren_comp, TRen.shift_lift]
+
+theorem Tm.tshift_tren {d m n : Nat} (ρ : TRen m n) (t : Tm d n) :
+    (t.tren ρ).tshift = t.tshift.tren (TRen.lift ρ) := by
+  simp only [Tm.tshift, Tm.tren_comp, TRen.shift_lift]
+
+theorem Ty.dshift_dsubst {k d n : Nat} (σ : DSub k d) (A : Ty d n) :
+    (A.dsubst σ).dshift = A.dshift.dsubst (DSub.lift σ) := by
+  simp only [Ty.dshift, Ty.dsubst_comp, DSub.shift_lift]
+
+theorem Tm.dshift_dsubst {k d n : Nat} (σ : DSub k d) (t : Tm d n) :
+    (t.dsubst σ).dshift = t.dshift.dsubst (DSub.lift σ) := by
+  simp only [Tm.dshift, Tm.dsubst_comp, DSub.shift_lift]
+
+theorem Ty.dshift_tsubst {d m n : Nat} (γ : TSub d m n) (A : Ty d n) :
+    (A.tsubst γ).dshift = A.dshift.tsubst (TSub.dshift γ) :=
+  Ty.tsubst_dsubst_comm DSub.shift γ A
+
+theorem Tm.dshift_tsubst {d m n : Nat} (γ : TSub d m n) (t : Tm d n) :
+    (t.tsubst γ).dshift = t.dshift.tsubst (TSub.dshift γ) :=
+  Tm.tsubst_dsubst_comm DSub.shift γ t
+
+theorem Ty.tsubst1_tren {d m n : Nat} (ρ : TRen m n) (A : Ty d (n + 1)) (u : Tm d n) :
+    (A.tsubst1 u).tren ρ = (A.tren (TRen.lift ρ)).tsubst1 (u.tren ρ) := by
+  rw [← Ty.tsubst_ofRen ρ, ← Ty.tsubst_ofRen (TRen.lift ρ), ← Tm.tsubst_ofRen ρ,
+      Ty.tsubst1_tsubst, TSub.ofRen_lift]
+
+theorem Tm.tsubst1_tren {d m n : Nat} (ρ : TRen m n) (t : Tm d (n + 1)) (u : Tm d n) :
+    (t.tsubst1 u).tren ρ = (t.tren (TRen.lift ρ)).tsubst1 (u.tren ρ) := by
+  rw [← Tm.tsubst_ofRen ρ, ← Tm.tsubst_ofRen (TRen.lift ρ), ← Tm.tsubst_ofRen ρ,
+      Tm.tsubst1_tsubst, TSub.ofRen_lift]
+
+theorem Ty.tsubst2_tren {d m n : Nat} (ρ : TRen m n) (A : Ty d (n + 2)) (u1 u0 : Tm d n) :
+    (A.tsubst2 u1 u0).tren ρ = (A.tren (TRen.lift2 ρ)).tsubst2 (u1.tren ρ) (u0.tren ρ) := by
+  rw [← Ty.tsubst_ofRen ρ, ← Ty.tsubst_ofRen (TRen.lift2 ρ), ← Tm.tsubst_ofRen ρ,
+      ← Tm.tsubst_ofRen ρ, Ty.tsubst2_tsubst, TSub.ofRen_lift2]
+
+theorem Tm.tsubst2_tren {d m n : Nat} (ρ : TRen m n) (t : Tm d (n + 2)) (u1 u0 : Tm d n) :
+    (t.tsubst2 u1 u0).tren ρ = (t.tren (TRen.lift2 ρ)).tsubst2 (u1.tren ρ) (u0.tren ρ) := by
+  rw [← Tm.tsubst_ofRen ρ, ← Tm.tsubst_ofRen (TRen.lift2 ρ), ← Tm.tsubst_ofRen ρ,
+      ← Tm.tsubst_ofRen ρ, Tm.tsubst2_tsubst, TSub.ofRen_lift2]
+
+theorem Ty.dsubst1_tren {d m n : Nat} (ρ : TRen m n) (A : Ty (d + 1) n) (r : Dim d) :
+    (A.dsubst1 r).tren ρ = (A.tren ρ).dsubst1 r :=
+  (Ty.dsubst_tren_comm (DSub.single r) ρ A).symm
+
+theorem Tm.dsubst1_tren {d m n : Nat} (ρ : TRen m n) (t : Tm (d + 1) n) (r : Dim d) :
+    (t.dsubst1 r).tren ρ = (t.tren ρ).dsubst1 r :=
+  (Tm.dsubst_tren_comm (DSub.single r) ρ t).symm
+
+theorem Ty.natStep_tsubst {d m n : Nat} (γ : TSub d m n) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.natStep).tsubst (TSub.lift2 γ) = (C.tsubst (TSub.lift γ)).tsubst TSub.natStep := by
+  simp only [Ty.tsubst_comp, TSub.natStep_lift]
+
+theorem Ty.natStep_tren {d m n : Nat} (ρ : TRen m n) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.natStep).tren (TRen.lift2 ρ) = (C.tren (TRen.lift ρ)).tsubst TSub.natStep := by
+  simp only [Ty.tren_tsubst, Ty.tsubst_tren, TSub.natStep_ren]
+
+theorem Ty.natStep_dsubst {k d n : Nat} (σ : DSub k d) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.natStep).dsubst σ = (C.dsubst σ).tsubst TSub.natStep := by
+  simp only [Ty.tsubst_dsubst_comm, TSub.natStep_dsubst]
+
+theorem Ty.inlSub_tsubst {d m n : Nat} (γ : TSub d m n) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.inlSub).tsubst (TSub.lift γ) = (C.tsubst (TSub.lift γ)).tsubst TSub.inlSub := by
+  simp only [Ty.tsubst_comp, TSub.inlSub_lift]
+
+theorem Ty.inlSub_tren {d m n : Nat} (ρ : TRen m n) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.inlSub).tren (TRen.lift ρ) = (C.tren (TRen.lift ρ)).tsubst TSub.inlSub := by
+  simp only [Ty.tren_tsubst, Ty.tsubst_tren, TSub.inlSub_ren]
+
+theorem Ty.inlSub_dsubst {k d n : Nat} (σ : DSub k d) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.inlSub).dsubst σ = (C.dsubst σ).tsubst TSub.inlSub := by
+  simp only [Ty.tsubst_dsubst_comm, TSub.inlSub_dsubst]
+
+theorem Ty.inrSub_tsubst {d m n : Nat} (γ : TSub d m n) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.inrSub).tsubst (TSub.lift γ) = (C.tsubst (TSub.lift γ)).tsubst TSub.inrSub := by
+  simp only [Ty.tsubst_comp, TSub.inrSub_lift]
+
+theorem Ty.inrSub_tren {d m n : Nat} (ρ : TRen m n) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.inrSub).tren (TRen.lift ρ) = (C.tren (TRen.lift ρ)).tsubst TSub.inrSub := by
+  simp only [Ty.tren_tsubst, Ty.tsubst_tren, TSub.inrSub_ren]
+
+theorem Ty.inrSub_dsubst {k d n : Nat} (σ : DSub k d) (C : Ty d (n + 1)) :
+    (C.tsubst TSub.inrSub).dsubst σ = (C.dsubst σ).tsubst TSub.inrSub := by
+  simp only [Ty.tsubst_dsubst_comm, TSub.inrSub_dsubst]
 
 theorem Ty.closedShift_dsubst {k d n : Nat} (σ : DSub k d) (A : Ty 0 0) :
     (A.closedShift (d := d) (n := n)).dsubst σ = A.closedShift := by

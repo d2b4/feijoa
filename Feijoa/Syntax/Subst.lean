@@ -150,6 +150,18 @@ def dshift {d m n : Nat} (γ : TSub d m n) : TSub (d + 1) m n :=
 /-- Unique term substitution from empty term scope `0` to `(d, n)`. -/
 def closed {d n : Nat} : TSub d n 0 := Fin.elim0
 
+/-- Substitution `C[succ n / x]` mapping `Γ, x : Nat` into `Γ, n : Nat, r : C`. -/
+def natStep {d n : Nat} : TSub d (n + 2) (n + 1) :=
+  Fin.cases (.succ (.var 1)) (fun x => .var x.succ.succ)
+
+/-- Substitution `C[inl y / x]` mapping `Γ, x : Sum A B` into `Γ, y : A`. -/
+def inlSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
+  Fin.cases (.inl (.var 0)) (fun x => .var x.succ)
+
+/-- Substitution `C[inr z / x]` mapping `Γ, x : Sum A B` into `Γ, z : B`. -/
+def inrSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
+  Fin.cases (.inr (.var 0)) (fun x => .var x.succ)
+
 end TSub
 
 mutual
