@@ -1,4 +1,5 @@
 import Feijoa
+import FeijoaTests.Negative
 
 open Feijoa
 

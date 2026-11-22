@@ -27,10 +27,10 @@ Notes:
 
 | Subsystem | Target path | State | Notes / Next step |
 | --- | --- | --- | --- |
-| Toolchain & Lake build | `lean-toolchain`, `lakefile.toml` | prototype | Pinned `v4.36.0`; add `FeijoaAudit` target in Phase 1 |
-| Axiom & signature audit | `Feijoa/Audit.lean` | absent | Create at start of Phase 1 alongside `scripts/verify.sh` |
-| Unified verification gate | `scripts/verify.sh` | absent | Create at start of Phase 1 (enforces build, tests, audit, `sorry`/axiom bans, extraction) |
-| Negative test corpus | `FeijoaTests/Negative.lean` | partial | `F0` boundary/extensionality tests exist in `FeijoaTests.lean`; expand per [design/correctness.md](design/correctness.md) |
+| Toolchain & Lake build | `lean-toolchain`, `lakefile.toml` | verified | Pinned `v4.36.0`; `Feijoa`, `FeijoaAudit`, `feijoa`, `FeijoaTests`, `FeijoaExperiments` targets active |
+| Axiom & signature audit | `Feijoa/Audit.lean` | verified | Pins exact headline theorem signatures and enforces `#print axioms` via `scripts/verify.sh` |
+| Unified verification gate | `scripts/verify.sh` | verified | Enforces toolchain, warning-free build, tests, `Audit.lean` axiom policy, hygiene/DAG scan, extraction, `git diff --check` |
+| Negative test corpus | `FeijoaTests/Negative.lean` | partial | Dedicated negative suite active (`F0` scope/boundary/extensionality); expanding across `F1`–`F4` |
 | CLI (`check` / `extract` / `--json`) | `Feijoa/CLI/`, `Main.lean` | prototype | `F0` CLI runs `feijoa` and `feijoa extract`; replace with `checkFiles`/`extractFile` in `F1` |
 | Verified JSON codecs | `Feijoa/Extract/Codec.lean` | absent | Introduced in PoC 4 and graduated in `F1` |
 | Self-certifying Lean emitter | `Feijoa/Extract/EmitLean.lean` | absent | Tested in PoC 4; `F0` uses unverified `Table.emitLean` string printer |

@@ -5,6 +5,10 @@ testDriver = "FeijoaTests"
 [[lean_lib]]
 name = "Feijoa"
 
+[[lean_lib]]
+name = "FeijoaAudit"
+roots = ["Feijoa.Audit"]
+
 [[lean_exe]]
 name = "feijoa"
 root = "Main"
