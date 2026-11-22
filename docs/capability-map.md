@@ -43,10 +43,10 @@ Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link 
 
 | PoC | Gates | State | Report |
 | --- | --- | --- | --- |
-| PoC 1: Cubical presheaf model in Lean 4 | ADR-03, ADR-12 | planned | — |
-| PoC 2: Binder representation shootout | ADR-06 | planned | — |
-| PoC 3: Annotated `.fj` file checker + soundness | ADR-07 | planned | — |
-| PoC 4: Unbounded `Nat` extraction + self-certifying emission | ADR-11 | planned | — |
+| PoC 1: Cubical presheaf model in Lean 4 | ADR-03, ADR-12 | concluded | [poc1-presheaf-model.md](experiments/poc1-presheaf-model.md) |
+| PoC 2: Binder representation shootout | ADR-06 | concluded | [poc2-binders.md](experiments/poc2-binders.md) |
+| PoC 3: Annotated `.fj` file checker + soundness | ADR-07 | concluded | [poc3-file-check.md](experiments/poc3-file-check.md) |
+| PoC 4: Unbounded `Nat` extraction + self-certifying emission | ADR-11 | concluded | [poc4-nat-extract.md](experiments/poc4-nat-extract.md) |
 | PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed | Phase 2 (`F2`) | planned | — |
 | PoC 6: Computational univalence extraction (`ua`) | ADR-11 (`F3` extract) | planned | — |
 

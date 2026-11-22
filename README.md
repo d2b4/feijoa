@@ -8,7 +8,8 @@ Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalenc
 
 | Document | What it covers |
 | --- | --- |
-| [Vision](docs/vision.md) | Product goal, v1 scope vs. non-goals, six commitments, and open owner decisions |
+| [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
+| [Research log](docs/research-log.md) | Living log of open questions, empirical trials, dead ends, and revised hypotheses |
 | [Project plan](PLAN.md) | Phases 0–4, critical path, exit gates, risk register, and immediate next steps |
 | [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F4`, subsystems, PoCs, and defects |
 | [PoC program](docs/pocs.md) | Six time-boxed experiments (PoCs 1–6) with hypotheses, budgets, and decision matrices |

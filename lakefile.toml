@@ -11,3 +11,7 @@ root = "Main"
 
 [[lean_lib]]
 name = "FeijoaTests"
+
+[[lean_lib]]
+name = "FeijoaExperiments"
+roots = ["Feijoa.Experiments"]

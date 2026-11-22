@@ -1,2 +1,21 @@
-# cache and other artifacts produced by Lean's Lake build tool
+# Cache and build artifacts produced by Lean's Lake build tool
 .lake/
+
+# Stray standalone Lean / C compilation outputs (outside .lake/)
+*.olean
+*.ilean
+*.o
+*.a
+
+# Local extraction outputs, run logs, and temporary scratch directories
+build/
+out/
+tmp/
+scratch/
+*.log
+*.tmp
+
+# OS and editor artifacts
+.DS_Store
+*.swp
+*~

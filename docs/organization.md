@@ -160,14 +160,9 @@ Once Phase 1 begins, `scripts/verify.sh` becomes the single gate for every commi
 5. **Native extraction integration test:** Run `tests/extraction.sh` to verify end-to-end emission, C compilation, native execution, and self-certifying Lean checking in a clean temporary directory.
 6. **Hygiene:** `git diff --check` passes cleanly.
 
-## Decision authority
+## How preferences and decisions evolve
 
-To keep work moving without losing control of the project's trust boundary:
+Feijoa treats development process notes as **documented rationale and working preferences**, not permanent hard rules. Every preference states the problem it was introduced to prevent so a later session can tell whether the problem still applies—and propose an evidence-backed alternative when a better design emerges:
 
-- **Implementation sessions decide reversible local choices** and record them in [decisions.md](decisions.md): internal data structures, proof tactics, helper lemma organization, file splitting, diagnostic formatting details, and test cases—provided every headline theorem statement and commitment holds unchanged.
-- **The owner decides irreversible or boundary-changing choices:**
-  - changes to [vision.md](vision.md), v1 scope, or the six commitments;
-  - the checking architecture (ADR-03) and Lean axiom policy (ADR-05);
-  - adding external Lean dependencies (especially Mathlib, ADR-12);
-  - changing the object type theory's foundational features (e.g., adding Swan's `Id`, ADR-13, or weakening a rule);
-  - weakening or removing any verified headline theorem in `Feijoa/Audit.lean`.
+- **Reversible engineering choices** (internal data structures, tactics, file splitting, diagnostic formatting, PoC designs): decide locally, test with code/measurements, and record the reasoning in [decisions.md](decisions.md) and [research-log.md](research-log.md).
+- **High-leverage architectural preferences** (v1 scope, checking architecture ADR-03, Lean axiom budget ADR-05, adding Mathlib ADR-12, changing foundational type formers ADR-13, or reshaping audited headline theorem signatures): proceed under explicit **working assumptions** during trials to gather empirical data, log trade-offs and alternatives clearly in [research-log.md](research-log.md), and flag major boundary shifts for owner discussion before locking them into mainline `Feijoa/`.

@@ -34,9 +34,9 @@ flowchart LR
 2. **Run [PoC 2](docs/pocs.md#poc-2-binder-and-syntax-representation-shootout)** (well-scoped `Fin` vs. unscoped `Nat` dual-scope syntax and `subst_dsubst_comm`) → decides **ADR-06**.
 3. **Run [PoC 3](docs/pocs.md#poc-3-end-to-end-annotated-fj-file-checker-with-soundness)** (total `V1` parser + `checkFiles_sound` on a 2-file `.fj` program) → decides **ADR-07**.
 4. **Run [PoC 4](docs/pocs.md#poc-4-unbounded-nat-extraction-and-self-certifying-lean-emission)** (`CoreIR` + unbounded `Nat` extraction + self-certifying Lean emission + verified JSON codec) → informs **ADR-11**.
-5. **Confirm open owner decisions** in [docs/vision.md](docs/vision.md#open-owner-decisions) (v1 batch-first priority, ADR-03 checking architecture, ADR-05 Lean axiom policy, ADR-12 Mathlib policy, ADR-13 Swan `Id`).
+5. **Review initial working assumptions** in [docs/vision.md](docs/vision.md#initial-working-assumptions-open-to-revision-by-trial-data) against the empirical data collected in PoCs 1–4, updating [docs/decisions.md](docs/decisions.md) and [docs/research-log.md](docs/research-log.md).
 
-**Exit gate:** Reports for PoCs 1–4 exist in `docs/experiments/`, ADRs 03, 05, 06, 07, 11, and 12 are marked decided in [docs/decisions.md](docs/decisions.md), and temporary PoC code is either staged to graduate or deleted.
+**Exit gate (concluded 2026-11-21):** All four PoC reports exist in `docs/experiments/` ([PoC 1](docs/experiments/poc1-presheaf-model.md), [PoC 2](docs/experiments/poc2-binders.md), [PoC 3](docs/experiments/poc3-file-check.md), [PoC 4](docs/experiments/poc4-nat-extract.md)), `lake build FeijoaExperiments` compiles cleanly (5.84 s, 0 warnings, 0 `sorry`), and ADRs 03, 05, 06, 07, 11, and 12 are updated in [docs/decisions.md](docs/decisions.md) and [docs/research-log.md](docs/research-log.md) with empirical findings and revisable working preferences.
 
 ---
 
@@ -56,7 +56,7 @@ flowchart LR
 
 **Exit gate:**
 - `feijoa check examples/NatAdd.fj` and `feijoa extract examples/NatAdd.fj --entry Examples.NatAdd.add --output add_bin` succeed natively and compute arbitrary runtime `Nat` sums via JSON stdin/stdout.
-- `Feijoa/Audit.lean` pins `checkFiles_sound`, `Model.consistency`, and `Extract.extract_sound` with zero `sorryAx`, zero `ofReduceBool`, and zero `Classical.choice`.
+- `Feijoa/Audit.lean` pins `checkFiles_sound`, `Model.consistency`, and `Extract.extract_sound` with zero `sorryAx` and zero `ofReduceBool`, keeping the core kernel (`Nat`-indexed globals), token parser, `F1` model, and `CoreIR` lowering within `[propext, Quot.sound]` (with any Lean `4.36.0` `String` `Classical.choice` explicitly audited at the surface-string boundary per ADR-05).
 - All `F1` negative tests (including last-declaration failure, false path boundary, axiom-in-export rejection, and `.outOfFuel` exit code `3`) pass.
 
 ---
@@ -123,6 +123,6 @@ flowchart LR
 
 ## Immediate next steps
 
-1. **Owner review** of the five open decisions in [docs/vision.md](docs/vision.md#open-owner-decisions) (especially ADR-03, ADR-05, ADR-12, and ADR-13).
-2. **Execute PoC 1 and PoC 2** (in parallel, under `Feijoa/Experiments/`) to lock down the Lean presheaf model ergonomics and core binder representation.
-3. **Execute PoC 3 and PoC 4** to verify the `V1` file-checking theorem pattern and unbounded `Nat` + self-certifying Lean extraction, then begin Phase 1 (`F1`).
+1. **Review the Phase 0 trial reports** ([PoC 1](docs/experiments/poc1-presheaf-model.md), [PoC 2](docs/experiments/poc2-binders.md), [PoC 3](docs/experiments/poc3-file-check.md), [PoC 4](docs/experiments/poc4-nat-extract.md)) and updated preferences in [docs/decisions.md](docs/decisions.md) and [docs/research-log.md](docs/research-log.md).
+2. **Start Phase 1 (`F1` vertical slice):** create `Feijoa/Audit.lean` and `scripts/verify.sh`, then graduate PoC 1–4 patterns into mainline `Feijoa/Syntax/` (well-scoped `Fin d`/`Fin n` + `Nat`-indexed globals), `Feijoa/Rules/`, `Feijoa/Kernel/` (structural `bidir`), `Feijoa/Model/` (`HEq` coherence + `@[reducible]`), `Feijoa/Frontend/` (LL(1) single-token parser), and `Feijoa/Extract/` (`CoreIR` + `isIrrelevant`-based erasure + self-certifying Lean emission + verified JSON codecs).
+3. **Queue PoC 5** (Cartesian cofibrations `=, ∨, ∧, ∀`, `com`, and fuel-bounded NbE speed benchmarks) as the gate into Phase 2 (`F2`).

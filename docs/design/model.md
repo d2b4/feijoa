@@ -64,26 +64,27 @@ structure SemCtx where
 
 ### 3. Dependent presheaf families (`SemTy`) and sections (`SemTm`)
 
-A dependent type over `Γ` assigns a Lean `Type` to each cube `d` and context valuation `γ : Γ.obj d`, with functorial restriction coherent over `Γ.res`:
+A dependent type over `Γ` assigns a Lean `Type` to each cube `d` and context valuation `γ : Γ.obj d`, with functorial restriction coherent over `Γ.res`. **PoC 1 ([report](../experiments/poc1-presheaf-model.md)) showed that stating `res_id` and `res_comp` using heterogeneous equality (`HEq`, written `≍`) instead of `Eq.rec` (`▸`)—and putting all `{}` implicits before `()` explicits in `res`—dramatically simplifies `SemCtx.ext`, `SemTy.pi`, and `SemTy.pathP` in Lean 4:**
 
 ```lean
 structure SemTy (Γ : SemCtx) where
   fiber : ∀ (d : Nat), Γ.obj d → Type u
-  res : ∀ {k d} (σ : CubeSub k d) {γ : Γ.obj d}, fiber d γ → fiber k (Γ.res σ γ)
-  res_id : ∀ {d} {γ : Γ.obj d} (a : fiber d γ),
-    Γ.res_id γ ▸ res CubeSub.id a = a
-  res_comp : ∀ {m k d} (τ : CubeSub m k) (σ : CubeSub k d) {γ : Γ.obj d} (a : fiber d γ),
-    Γ.res_comp τ σ γ ▸ res τ (res σ a) = res (CubeSub.comp τ σ) a
+  res : ∀ {k d : Nat} {γ : Γ.obj d} (σ : CubeSub k d), fiber d γ → fiber k (Γ.res σ γ)
+  res_id : ∀ {d : Nat} {γ : Γ.obj d} (a : fiber d γ),
+    HEq (res CubeSub.id a) a
+  res_comp : ∀ {m k d : Nat} {γ : Γ.obj d} (τ : CubeSub m k) (σ : CubeSub k d) (a : fiber d γ),
+    HEq (res τ (res σ a)) (res (CubeSub.comp τ σ) a)
 
 structure SemTm (Γ : SemCtx) (A : SemTy Γ) where
   val : ∀ (d : Nat) (γ : Γ.obj d), A.fiber d γ
-  nat : ∀ {k d} (σ : CubeSub k d) (γ : Γ.obj d),
+  nat : ∀ {k d : Nat} (σ : CubeSub k d) (γ : Γ.obj d),
     A.res σ (val d γ) = val k (Γ.res σ γ)
 ```
 
-Notice the critical design split:
+Notice three critical Lean 4 design rules validated in PoC 1:
 - **Data lives in Lean `Type u`** (`obj`, `fiber`, `val`), never in Lean `Prop`. This preserves distinct higher paths and prevents Lean's proof-irrelevance erasure from collapsing non-trivial paths.
-- **Coherence laws live in Lean `Prop`** (`res_id`, `res_comp`, `nat`, and path boundary equations). Because Lean's `Eq` in `Prop` has UIP, proving equality of two `SemTm` values reduces to showing pointwise equality of their `.val` data fields!
+- **Coherence laws live in Lean `Prop`** (`res_id`, `res_comp`, `nat`, and path boundary equations). Because Lean's `Eq`/`HEq` in `Prop` has UIP, proving equality of two `SemTm` values reduces to showing pointwise equality of their `.val` data fields.
+- **Mark presheaf combinators `@[reducible]`** (`SemTy.subst`, `SemTy.const`, `SemTy.pi`, `SemTy.pathP`, `interpClosedTy`, `interpCtx`), so Lean's elaborator unfolds `.fiber`/`.obj` transparently during dot-projection and `OfNat` synthesis (letting closed ground adequacy reduce by `rfl`).
 
 ### 4. Type formers in `F1`
 
@@ -110,19 +111,20 @@ Notice the critical design split:
 
 ## Definitional vs. propositional accounting
 
-A central question for PoC 1 is tracking which equations Lean reduces definitionally (`rfl`) and which require explicit proof terms:
+PoC 1 ([report](../experiments/poc1-presheaf-model.md)) empirically measured which equations Lean 4 reduces definitionally (`rfl`) versus requires explicit proof terms:
 
-| Equation / Law | Expected Lean status | Why |
+| Equation / Law | Observed Lean status (PoC 1) | Why |
 | --- | --- | --- |
-| Ground type restriction (`Bool`, `Nat`, `Unit`) | Definitional (`rfl`) | Constant presheaf; `res` is identity |
+| Ground type restriction (`Empty`, `Bool`, `Nat`) | Definitional (`HEq.rfl`) | Constant presheaf; `res` is identity |
+| Closed ground computation (`add 2 3 = 5`) | Definitional (`rfl`) | Once presheaf combinators are `@[reducible]` |
 | `Empty` / `Unit` context laws | Definitional (`rfl`) | `PUnit` eta in Lean 4 |
-| `CubeSub` identity & composition on arbitrary `σ` | Propositional (`Eq`) | Requires induction on `Dim` (`Dim.subst_id`, `Dim.subst_comp`) + `funext` |
-| `SemTy.res_id` / `res_comp` on dependent families | Propositional with `▸` (`Eq.rec`) | Dependent fiber indices require transport along `Γ.res_id` / `Γ.res_comp` |
-| `PathP` β-rule (`(⟨i⟩ t) @ r = t⟨r/i⟩`) | Propositional (or definitional at `id`) | Depends on `CubeSub` composition simplification |
-| `PathP` endpoint laws (`p @ 0 = a₀`, `p @ 1 = a₁`) | Propositional (`atZero`/`atOne`) | Stored as `Prop` fields on `PathVal` |
+| `CubeSub.id_comp` | Definitional (`rfl`) | Plain function composition |
+| `CubeSub.comp_id`, `CubeSub.comp_assoc` | Propositional (`Eq`) | Requires induction on `Dim` (`Dim.subst_id`, `Dim.subst_comp`) + `funext` |
+| `SemTy.res_id` / `res_comp` on dependent families | Propositional (`HEq`) | Heterogeneous equality avoids `Eq.rec` transport blowup and aligns with `Sigma.ext` |
+| `PathP` endpoint laws (`p @ 0 = a₀`, `p @ 1 = a₁`) and diagonal restriction | Propositional (`Eq` / `HEq`) | Stored as `Prop` fields on `PathVal`; open endpoints carry `Γ.res_id` transport |
 | `Π` and `Σ` η-rules | Propositional (`funext` + `Prop` irrelevance) | Standard for structure/function types in Lean |
 
-**Warning on `▸` (dependent transport) friction:** Every dependent index in `SemTy.res_id` and `SemTy.res_comp` introduces `HEq` or `Eq.rec` casts. PoC 1 explicitly tests whether alternative encodings (e.g., phrasing `SemTy` via **categories with families / split comprehension** or carrying explicit strictness helpers) keep `cast` boilerplate manageable in Lean 4 without Mathlib.
+**Note on `HEq` vs. split CwF for `F2`:** Switching `SemTy` from `Eq.rec` to `HEq` kept transport lines at ~14% of PoC 1 (84 of 587 code lines). When `F2` adds Kan composition `com`, monitor transport density—if `com` naturality pushes `HEq` boilerplate past ~25%, evaluate a split CwF / strictified substitution encoding as an alternative.
 
 ## Soundness and adequacy theorems (`F1`)
 
