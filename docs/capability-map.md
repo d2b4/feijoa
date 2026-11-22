@@ -48,7 +48,7 @@ Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link 
 | PoC 3: Annotated `.fj` file checker + soundness | ADR-07 | concluded | [poc3-file-check.md](experiments/poc3-file-check.md) |
 | PoC 4: Unbounded `Nat` extraction + self-certifying emission | ADR-11 | concluded | [poc4-nat-extract.md](experiments/poc4-nat-extract.md) |
 | PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed | Phase 2 (`F2`) | concluded | [poc5-cubical-nbe.md](experiments/poc5-cubical-nbe.md) |
-| PoC 6: Computational univalence extraction (`ua`) | ADR-11 (`F3` extract) | planned | — |
+| PoC 6: Computational univalence extraction (`ua`) | ADR-11 (`F3` extract) | concluded | [poc6-ua-extract.md](experiments/poc6-ua-extract.md) |
 
 ## 4. Open defects
 

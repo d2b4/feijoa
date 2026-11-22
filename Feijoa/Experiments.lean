@@ -5,6 +5,8 @@ import Feijoa.Experiments.FileCheck
 import Feijoa.Experiments.NatExtract
 import Feijoa.Experiments.CubicalCof
 import Feijoa.Experiments.CubicalNbE
+import Feijoa.Experiments.UAExtractCore
+import Feijoa.Experiments.UAExtract
 
 /-!
 # Feijoa Phase 0 Empirical Trials (`FeijoaExperiments`)
