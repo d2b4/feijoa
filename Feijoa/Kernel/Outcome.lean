@@ -35,6 +35,12 @@ inductive KernelError where
   | termMismatch
   | leftBoundaryMismatch
   | rightBoundaryMismatch
+  | notInconsistent
+  | coverNotEntailed
+  | badOverlap
+  | badCap
+  | notDiscreteType
+  | cofMismatch
   deriving DecidableEq, Repr
 
 /-- Total outcome of any fuel-bounded kernel operation (ADR-04). -/

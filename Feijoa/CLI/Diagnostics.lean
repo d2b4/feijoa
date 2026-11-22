@@ -146,6 +146,18 @@ def kernelErrorInfo : KernelError → String × String
       ("PATH_BOUNDARY_MISMATCH", "left path boundary (i = 0) does not match declared endpoint")
   | .rightBoundaryMismatch =>
       ("PATH_BOUNDARY_MISMATCH", "right path boundary (i = 1) does not match declared endpoint")
+  | .notInconsistent =>
+      ("NOT_INCONSISTENT", "face context is not inconsistent for abort")
+  | .coverNotEntailed =>
+      ("COVER_NOT_ENTAILED", "split cover (phi \\/ psi) is not entailed by face context")
+  | .badOverlap =>
+      ("BAD_OVERLAP", "split branches do not agree on overlap (phi /\\ psi)")
+  | .badCap =>
+      ("BAD_CAP", "composition tube does not match cap at start endpoint")
+  | .notDiscreteType =>
+      ("NOT_DISCRETE_TYPE", "fhcom requires a discrete head type (Empty, Unit, Bool, Nat, or Sum)")
+  | .cofMismatch =>
+      ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
 
 def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .lexFuelExhausted sp =>

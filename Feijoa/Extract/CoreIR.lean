@@ -91,14 +91,15 @@ theorem DataTy.toTy_tsubst {d m n : Nat} (γ : TSub d m n) :
   | .sum A B => by simp [toTy, Ty.tsubst, toTy_tsubst γ A, toTy_tsubst γ B]
 
 theorem DataTy.toTy_wf {S : Sig} :
-    ∀ (D : DataTy) {d n : Nat} {Γ : Ctx d n}, CtxWf S Γ → TyWf S Γ D.toTy
-  | .unit, _, _, _, hΓ => .unit hΓ
-  | .bool, _, _, _, hΓ => .bool hΓ
-  | .nat, _, _, _, hΓ => .nat hΓ
-  | .pair A B, _, _, _, hΓ =>
+    ∀ (D : DataTy) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n},
+      CtxWf S Φ Γ → TyWf S Φ Γ D.toTy
+  | .unit, _, _, _, _, hΓ => .unit hΓ
+  | .bool, _, _, _, _, hΓ => .bool hΓ
+  | .nat, _, _, _, _, hΓ => .nat hΓ
+  | .pair A B, _, _, _, _, hΓ =>
       let hA := A.toTy_wf hΓ
       .sigma hA (B.toTy_wf (.snoc hΓ hA))
-  | .sum A B, _, _, _, hΓ =>
+  | .sum A B, _, _, _, _, hΓ =>
       .sum (A.toTy_wf hΓ) (B.toTy_wf hΓ)
 
 /-! ## 2. Canonical Host-to-Core Reification & Representation Relation (`Rep`) -/
@@ -154,20 +155,20 @@ theorem Rep.eq_reify {D : DataTy} {t : Tm 0 0} {h : HostTy D} (hr : Rep D t h) :
   | inl _ ih => simp [DataTy.reify, ih]
   | inr _ ih => simp [DataTy.reify, ih]
 
-theorem reifyNat_hasType {S : Sig} : ∀ (n : Nat), HasType S .nil (reifyNat n) .nat
+theorem reifyNat_hasType {S : Sig} : ∀ (n : Nat), HasType S [] .nil (reifyNat n) .nat
   | 0 => .zero .nil
   | k + 1 => .succ (reifyNat_hasType k)
 
 theorem DataTy.reify_hasType {S : Sig} :
-    ∀ (D : DataTy) (h : HostTy D), HasType S .nil (D.reify h) D.toTy
+    ∀ (D : DataTy) (h : HostTy D), HasType S [] .nil (D.reify h) D.toTy
   | .unit, () => .tt .nil
   | .bool, true => .true .nil
   | .bool, false => .false .nil
   | .nat, n => reifyNat_hasType n
   | .pair A B, (a, b) => by
-      have hA := A.toTy_wf (S := S) (d := 0) (n := 0) .nil
-      have hB := B.toTy_wf (S := S) (d := 0) (n := 1) (.snoc .nil hA)
-      have hb : HasType S .nil (B.reify b) (B.toTy.tsubst1 (A.reify a)) := by
+      have hA := A.toTy_wf (S := S) (d := 0) (n := 0) (Φ := []) .nil
+      have hB := B.toTy_wf (S := S) (d := 0) (n := 1) (Φ := []) (.snoc .nil hA)
+      have hb : HasType S [] .nil (B.reify b) (B.toTy.tsubst1 (A.reify a)) := by
         rw [Ty.tsubst1, DataTy.toTy_tsubst]
         exact DataTy.reify_hasType B b
       exact .pair hA hB (DataTy.reify_hasType A a) hb
@@ -177,7 +178,7 @@ theorem DataTy.reify_hasType {S : Sig} :
       .inr (A.toTy_wf .nil) (B.toTy_wf .nil) (DataTy.reify_hasType B b)
 
 theorem Rep.hasType {S : Sig} {D : DataTy} {t : Tm 0 0} {h : HostTy D} (hr : Rep D t h) :
-    HasType S .nil t D.toTy := by
+    HasType S [] .nil t D.toTy := by
   rw [hr.eq_reify]
   exact D.reify_hasType h
 

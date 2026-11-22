@@ -50,6 +50,10 @@ def single {d : Nat} (r : Dim d) : DSub d (d + 1) :=
 def insert1 {d : Nat} (r : Dim d) : DSub (d + 1) (d + 2) :=
   Fin.cases (.var 0) (Fin.cases (r.subst shift) (fun i => .var i.succ))
 
+/-- Insert an unused fresh dimension at index 1 (`0 ↦ 0`, `i + 1 ↦ i + 2`). -/
+def wk1 {d : Nat} : DSub (d + 2) (d + 1) :=
+  Fin.cases (.var 0) (fun i => .var i.succ.succ)
+
 /-- Swap the two innermost dimensions `0` and `1`. -/
 def swap01 {d : Nat} : DSub (d + 2) (d + 2) :=
   Fin.cases (.var 1) (Fin.cases (.var 0) (fun i => .var i.succ.succ))
@@ -128,6 +132,36 @@ theorem single_shift {d : Nat} (r : Dim d) :
 theorem comp_closed {k d : Nat} (σ : DSub k d) :
     comp σ closed = closed := by
   funext i; exact Fin.elim0 i
+
+theorem lift_wk1 {k d : Nat} (σ : DSub k d) :
+    comp (lift (lift σ)) wk1 = comp wk1 (lift σ) := by
+  funext i
+  refine Fin.cases rfl (fun j => ?_) i
+  simp only [comp, wk1, lift, Fin.cases_succ, Dim.subst]
+  cases σ j <;> rfl
+
+theorem lift_swap01 {k d : Nat} (σ : DSub k d) :
+    comp (lift (lift σ)) swap01 = comp swap01 (lift (lift σ)) := by
+  funext i
+  refine Fin.cases rfl (fun j => ?_) i
+  refine Fin.cases rfl (fun m => ?_) j
+  simp only [comp, swap01, lift, Fin.cases_succ, Dim.subst]
+  cases σ m <;> rfl
+
+theorem lift_single_wk1 {d : Nat} (r : Dim d) :
+    comp (lift (single r)) wk1 = id := by
+  funext i
+  refine Fin.cases rfl (fun j => rfl) i
+
+theorem single_dshift_wk1 {d : Nat} (r : Dim d) :
+    comp (single r.dshift) wk1 = comp shift (single r) := by
+  funext i
+  refine Fin.cases rfl (fun j => rfl) i
+
+theorem single_var0_wk1 {d : Nat} :
+    comp (single (.var 0)) (wk1 (d := d)) = id := by
+  funext i
+  refine Fin.cases rfl (fun j => rfl) i
 
 end DSub
 

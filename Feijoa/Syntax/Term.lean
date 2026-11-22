@@ -1,12 +1,14 @@
 import Feijoa.Syntax.Dim
+import Feijoa.Syntax.Cof
 
 /-!
-# Fragment `F1` Core Abstract Syntax (`Feijoa.Syntax.Term`)
+# Fragment `F1`/`F2` Core Abstract Syntax (`Feijoa.Syntax.Term`)
 
-Well-scoped dual-indexed `F1` types `Ty d n` and terms `Tm d n` (`d` dimension
+Well-scoped dual-indexed types `Ty d n` and terms `Tm d n` (`d` dimension
 variables, `n` local term variables, `Nat`-indexed global declarations) matching
-`docs/design/rule-sheet.md` §1.1 verbatim, together with global signatures `Sig`
-and local telescopes `Ctx`.
+`docs/design/rule-sheet.md` §§1–2 (dependent path core plus Cartesian cubical
+`abort`, `split`, dependent `com`, and formal homogeneous `fhcom`), together
+with global signatures `Sig` and local telescopes `Ctx`.
 -/
 
 namespace Feijoa.Syntax
@@ -49,9 +51,19 @@ mutual
     | snd (t : Tm d n) : Tm d n
     | plam (t : Tm (d + 1) n) : Tm d n
     | papp (p : Tm d n) (r : Dim d) : Tm d n
+    | abort : Tm d n
+    | split (φ : Cof d) (t : Tm d n) (ψ : Cof d) (u : Tm d n) : Tm d n
+    | com (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
+    | fhcom (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
     | ann (t : Tm d n) (A : Ty d n) : Tm d n
     deriving DecidableEq, Repr
 end
+
+/-- Whether `A` is a discrete/inductive base type head (`Empty`, `Bool`, `Nat`, `Sum`)
+    eligible for formal homogeneous composition `fhcom` (ADR-09). -/
+def Ty.isDiscreteHead {d n : Nat} : Ty d n → Bool
+  | .empty | .bool | .nat | .sum _ _ => true
+  | _ => false
 
 /-! ## Global Signatures (`Sig`) -/
 

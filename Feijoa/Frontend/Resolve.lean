@@ -1087,6 +1087,9 @@ mutual
     | .lam A t => tyDeps A ++ tmDeps t
     | .app f u | .pair f u => tmDeps f ++ tmDeps u
     | .ann t A => tmDeps t ++ tyDeps A
+    | .abort => []
+    | .split _ t _ u => tmDeps t ++ tmDeps u
+    | .com A _ _ _ t b | .fhcom A _ _ _ t b => tyDeps A ++ tmDeps t ++ tmDeps b
 end
 
 /-- Direct `DeclId` references occurring in a core declaration's type or body. -/

@@ -63,28 +63,30 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_dsubst_comm
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 
-/-! ## Fragment `F1` — Layer 2: Declarative Rules & Structural Stability -/
+/-! ## Fragment `F1`/`F2` — Layer 2: Declarative Rules & Structural Stability -/
 
 example :
     ∀ {S S' : Feijoa.Syntax.Sig} (_ : Feijoa.Rules.SigPrefix S S')
-      {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n} {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
-      Feijoa.Rules.HasType S Γ t A → Feijoa.Rules.HasType S' Γ t A :=
+      {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
+      {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+      Feijoa.Rules.HasType S Φ Γ t A → Feijoa.Rules.HasType S' Φ Γ t A :=
   @Feijoa.Rules.HasType.sigWeaken
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {k d n : Nat} (σ : Feijoa.Syntax.DSub k d)
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
       {Γ : Feijoa.Syntax.Ctx d n} {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
-      Feijoa.Rules.HasType S Γ t A →
-      Feijoa.Rules.HasType S (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ) :=
+      Feijoa.Rules.HasType S Φ Γ t A →
+      ∀ {k : Nat} (σ : Feijoa.Syntax.DSub k d),
+        Feijoa.Rules.HasType S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ) :=
   @Feijoa.Rules.HasType.dsubst
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
-      {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
-      Feijoa.Rules.HasType S Γ t A →
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
+      {Γ : Feijoa.Syntax.Ctx d n} {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+      Feijoa.Rules.HasType S Φ Γ t A →
       ∀ {m : Nat} {Δ : Feijoa.Syntax.Ctx d m} {γ : Feijoa.Syntax.TSub d m n},
-        Feijoa.Rules.CtxWf S Δ → Feijoa.Rules.SubValid S Δ Γ γ →
-        Feijoa.Rules.HasType S Δ (t.tsubst γ) (A.tsubst γ) :=
+        Feijoa.Rules.CtxWf S Φ Δ → Feijoa.Rules.SubValid S Φ Δ Γ γ →
+        Feijoa.Rules.HasType S Φ Δ (t.tsubst γ) (A.tsubst γ) :=
   @Feijoa.Rules.HasType.tsubst
 
 #print axioms Feijoa.Rules.HasType.sigWeaken
@@ -92,33 +94,33 @@ example :
 #print axioms Feijoa.Rules.HasType.tren
 #print axioms Feijoa.Rules.HasType.tsubst
 
-/-! ## Fragment `F1` — Layer 3: Verified Fuel-Bounded Kernel -/
+/-! ## Fragment `F1`/`F2` — Layer 3: Verified Fuel-Bounded Kernel -/
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
-      ∀ (fuel : Nat) (unfoldConst : Bool) {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
-        {t t' : Feijoa.Syntax.Tm d n} {T : Feijoa.Syntax.Ty d n},
-        Feijoa.Rules.HasType S Γ t T →
-        Feijoa.Kernel.whnfTm fuel unfoldConst S Γ t = .ok t' →
-        Feijoa.Rules.TmEq S Γ t t' T ∧ Feijoa.Rules.HasType S Γ t' T :=
+      ∀ (fuel : Nat) (unfoldConst : Bool) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
+        {Γ : Feijoa.Syntax.Ctx d n} {t t' : Feijoa.Syntax.Tm d n} {T : Feijoa.Syntax.Ty d n},
+        Feijoa.Rules.HasType S Φ Γ t T →
+        Feijoa.Kernel.whnfTm fuel unfoldConst S Φ Γ t = .ok t' →
+        Feijoa.Rules.TmEq S Φ Γ t t' T ∧ Feijoa.Rules.HasType S Φ Γ t' T :=
   @Feijoa.Kernel.whnfTm_sound
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
-      ∀ (fuel : Nat) {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+      ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
         {A B : Feijoa.Syntax.Ty d n},
-        Feijoa.Rules.TyWf S Γ A → Feijoa.Rules.TyWf S Γ B →
-        Feijoa.Kernel.convTy fuel S Γ A B = .ok true →
-        Feijoa.Rules.TyEq S Γ A B :=
+        Feijoa.Rules.TyWf S Φ Γ A → Feijoa.Rules.TyWf S Φ Γ B →
+        Feijoa.Kernel.convTy fuel S Φ Γ A B = .ok true →
+        Feijoa.Rules.TyEq S Φ Γ A B :=
   @Feijoa.Kernel.convTy_sound
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
-      ∀ (fuel : Nat) {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+      ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
         {t u : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
-        Feijoa.Rules.HasType S Γ t A → Feijoa.Rules.HasType S Γ u A →
-        Feijoa.Kernel.convTm fuel S Γ t u A = .ok true →
-        Feijoa.Rules.TmEq S Γ t u A :=
+        Feijoa.Rules.HasType S Φ Γ t A → Feijoa.Rules.HasType S Φ Γ u A →
+        Feijoa.Kernel.convTm fuel S Φ Γ t u A = .ok true →
+        Feijoa.Rules.TmEq S Φ Γ t u A :=
   @Feijoa.Kernel.convTm_sound
 
 example :
@@ -142,7 +144,7 @@ example :
 #print axioms Feijoa.Kernel.checkDecl_sound
 #print axioms Feijoa.Kernel.checkSig_sound
 
-/-! ## Fragment `F1` — Layer 4: Mathlib-Free Cubical PER Model, Consistency & Adequacy -/
+/-! ## Fragment `F1`/`F2` — Layer 4: Mathlib-Free Cubical PER Model, Consistency & Adequacy -/
 
 example :
     ∃ l1 l2 : (Feijoa.Model.Psh.line Feijoa.Model.Psh.dim).obj 0, l1 ≠ l2 :=
@@ -150,37 +152,37 @@ example :
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
-      ∀ (t : Feijoa.Syntax.Tm 0 0), ¬ Feijoa.Rules.HasType S .nil t .empty :=
+      ∀ (t : Feijoa.Syntax.Tm 0 0), ¬ Feijoa.Rules.HasType S [] .nil t .empty :=
   @Feijoa.Model.consistency
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
-      ¬ Feijoa.Rules.TmEq S (d := 0) .nil .true .false .bool :=
+      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil .true .false .bool :=
   @Feijoa.Model.bool_disjoint
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
       ∀ {m n : Nat},
-        Feijoa.Rules.TmEq S (d := 0) .nil (Feijoa.Model.ofNat m) (Feijoa.Model.ofNat n) .nat →
+        Feijoa.Rules.TmEq S (d := 0) [] .nil (Feijoa.Model.ofNat m) (Feijoa.Model.ofNat n) .nat →
         m = n :=
   @Feijoa.Model.nat_injective
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
-      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S .nil t .bool →
+      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S [] .nil t .bool →
         ∃ b : Bool, Feijoa.Model.EvalBool S t b :=
   @Feijoa.Model.adequacy_bool
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
-      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S .nil t .nat →
+      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S [] .nil t .nat →
         ∃ n : Nat, Feijoa.Model.EvalNat S t n :=
   @Feijoa.Model.adequacy_nat
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
       ∀ (p : Feijoa.Syntax.Tm 0 0),
-        ¬ Feijoa.Rules.HasType S .nil p (.pathP .bool .true .false) :=
+        ¬ Feijoa.Rules.HasType S [] .nil p (.pathP .bool .true .false) :=
   @Feijoa.Model.path_bool_disjoint
 
 #print axioms Feijoa.Model.pathLine_nontrivial
@@ -258,7 +260,7 @@ example :
             ∃ (v_src : Feijoa.Syntax.Tm 0 0),
               Feijoa.Extract.BigEval S es.output
                 (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src ∧
-              Feijoa.Rules.TmEq S .nil
+              Feijoa.Rules.TmEq S [] .nil
                 (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
               Feijoa.Extract.Rep es.output v_src
                 (Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=

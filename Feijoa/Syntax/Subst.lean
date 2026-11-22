@@ -69,6 +69,14 @@ mutual
     | .snd t => .snd (t.dsubst σ)
     | .plam t => .plam (t.dsubst (DSub.lift σ))
     | .papp p r => .papp (p.dsubst σ) (r.subst σ)
+    | .abort => .abort
+    | .split φ t ψ u => .split (φ.dsubst σ) (t.dsubst σ) (ψ.dsubst σ) (u.dsubst σ)
+    | .com A r r' φ t b =>
+        .com (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ)
+          (φ.dsubst σ) (t.dsubst (DSub.lift σ)) (b.dsubst σ)
+    | .fhcom A r r' φ t b =>
+        .fhcom (A.dsubst σ) (r.subst σ) (r'.subst σ)
+          (φ.dsubst σ) (t.dsubst (DSub.lift σ)) (b.dsubst σ)
     | .ann t A => .ann (t.dsubst σ) (A.dsubst σ)
 end
 
@@ -107,6 +115,10 @@ mutual
     | .snd t => .snd (t.tren ρ)
     | .plam t => .plam (t.tren ρ)
     | .papp p r => .papp (p.tren ρ) r
+    | .abort => .abort
+    | .split φ t ψ u => .split φ (t.tren ρ) ψ (u.tren ρ)
+    | .com A r r' φ t b => .com (A.tren ρ) r r' φ (t.tren ρ) (b.tren ρ)
+    | .fhcom A r r' φ t b => .fhcom (A.tren ρ) r r' φ (t.tren ρ) (b.tren ρ)
     | .ann t A => .ann (t.tren ρ) (A.tren ρ)
 end
 
@@ -134,6 +146,10 @@ def lift2 {d m n : Nat} (γ : TSub d m n) : TSub d (m + 2) (n + 2) :=
 /-- Substitute `u` for the innermost term variable `0`. -/
 def single {d n : Nat} (u : Tm d n) : TSub d n (n + 1) :=
   Fin.cases u Tm.var
+
+/-- Replace innermost term variable `0` by `u` in scope `n + 1`, keeping older variables shifted. -/
+def replace0 {d n : Nat} (u : Tm d (n + 1)) : TSub d (n + 1) (n + 1) :=
+  Fin.cases u (fun x => .var x.succ)
 
 /-- Substitute `u0` for innermost `0` and `u1` for `1` (used in `natRec` β). -/
 def pair2 {d n : Nat} (u1 u0 : Tm d n) : TSub d n (n + 2) :=
@@ -197,6 +213,12 @@ mutual
     | .snd t => .snd (t.tsubst γ)
     | .plam t => .plam (t.tsubst (TSub.dshift γ))
     | .papp p r => .papp (p.tsubst γ) r
+    | .abort => .abort
+    | .split φ t ψ u => .split φ (t.tsubst γ) ψ (u.tsubst γ)
+    | .com A r r' φ t b =>
+        .com (A.tsubst (TSub.dshift γ)) r r' φ (t.tsubst (TSub.dshift γ)) (b.tsubst γ)
+    | .fhcom A r r' φ t b =>
+        .fhcom (A.tsubst γ) r r' φ (t.tsubst (TSub.dshift γ)) (b.tsubst γ)
     | .ann t A => .ann (t.tsubst γ) (A.tsubst γ)
 end
 
@@ -228,6 +250,54 @@ abbrev Ty.closedShift {d n : Nat} (A : Ty 0 0) : Ty d n :=
 /-- Weaken a closed term `Tm 0 0` into any `(d, n)` scope. -/
 abbrev Tm.closedShift {d n : Nat} (t : Tm 0 0) : Tm d n :=
   (t.dsubst DSub.closed).tren TRen.closed
+
+/-! ## Derived Cubical Operations (`coe`, `hcom`) & Kan `com` Reducts -/
+
+/-- Coercion along a line of types (`rule-sheet.md` §2.3): `coe A r r' b := com A r r' ⊥ abort b`. -/
+def Tm.coe {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n :=
+  .com A r r' .cbot .abort b
+
+/-- Homogeneous Kan composition (`rule-sheet.md` §2.3): `hcom A r r' φ t b := com (_. A) r r' φ t b`. -/
+def Tm.hcom {d n : Nat} (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  .com A.dshift r r' φ t b
+
+/-- Angiuli et al. §2.8: `com (i . Π (x : A) B) r r' φ (i . t) b`. -/
+def comPiReduct {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1))
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  let back : Tm (d + 1) (n + 1) :=
+    Tm.coe ((A.tshift).dsubst DSub.wk1) r'.dshift (.var 0) (.var 0)
+  let backAtR : Tm d (n + 1) :=
+    Tm.coe A.tshift r' r (.var 0)
+  let B' : Ty (d + 1) (n + 1) := B.tsubst (TSub.replace0 back)
+  let tube : Tm (d + 1) (n + 1) := .app t.tshift back
+  let cap : Tm d (n + 1) := .app b.tshift backAtR
+  .lam (A.dsubst1 r') (.com B' r r' φ tube cap)
+
+/-- Angiuli et al. §2.9: `com (i . Σ (x : A) B) r r' φ (i . t) b`. -/
+def comSigmaReduct {d n : Nat} (A : Ty (d + 1) n) (B : Ty (d + 1) (n + 1))
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  let fstFill : Tm (d + 1) n :=
+    .com (A.dsubst DSub.wk1) r.dshift (.var 0) φ.dshift (.fst (t.dsubst DSub.wk1)) (.fst b.dshift)
+  let p1 : Tm d n := .com A r r' φ (.fst t) (.fst b)
+  let p2 : Tm d n := .com (B.tsubst1 fstFill) r r' φ (.snd t) (.snd b)
+  .pair p1 p2
+
+/-- Angiuli et al. §2.10: `com (i . PathP (j . A) a0 a1) r r' φ (i . t) b`. -/
+def comPathPReduct {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  let φ_ext : Cof (d + 1) := .cor φ.dshift (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
+  let tube : Tm (d + 2) n :=
+    .split φ.dshift.dshift (.papp (t.dsubst DSub.wk1) (.var 1))
+      (.cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one))
+      (.split (.ceq (.var 1) .zero) (a0.dsubst DSub.wk1)
+              (.ceq (.var 1) .one) (a1.dsubst DSub.wk1))
+  let cap : Tm (d + 1) n := .papp b.dshift (.var 0)
+  .plam (.com (A.dsubst DSub.swap01) r.dshift r'.dshift φ_ext tube cap)
+
+/-- Filler term `fhcom A r↑ i φ↑ t[wk1] b↑` used by eliminators on `fhcom`. -/
+def fhcomFill {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d)
+    (t : Tm (d + 1) n) (b : Tm d n) : Tm (d + 1) n :=
+  .fhcom A.dshift r.dshift (.var 0) φ.dshift (t.dsubst DSub.wk1) b.dshift
 
 /-! ## Context Lookup and Dimension Reindexing -/
 
