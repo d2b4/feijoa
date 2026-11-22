@@ -1,0 +1,131 @@
+import Feijoa.Syntax.Dim
+
+/-!
+# Fragment `F1` Core Abstract Syntax (`Feijoa.Syntax.Term`)
+
+Well-scoped dual-indexed `F1` types `Ty d n` and terms `Tm d n` (`d` dimension
+variables, `n` local term variables, `Nat`-indexed global declarations) matching
+`docs/design/rule-sheet.md` §1.1 verbatim, together with global signatures `Sig`
+and local telescopes `Ctx`.
+-/
+
+namespace Feijoa.Syntax
+
+/-- Resolved global declaration index into a global signature `Sig`. -/
+abbrev DeclId := Nat
+
+mutual
+  /-- Well-scoped `F1` types with `d` dimension variables and `n` local term variables. -/
+  inductive Ty : Nat → Nat → Type where
+    | empty : Ty d n
+    | unit : Ty d n
+    | bool : Ty d n
+    | nat : Ty d n
+    | sum (A B : Ty d n) : Ty d n
+    | pi (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
+    | sigma (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
+    | pathP (A : Ty (d + 1) n) (a0 a1 : Tm d n) : Ty d n
+    deriving DecidableEq, Repr
+
+  /-- Well-scoped `F1` terms with `d` dimension variables and `n` local term variables. -/
+  inductive Tm : Nat → Nat → Type where
+    | var (x : Fin n) : Tm d n
+    | const (c : DeclId) : Tm d n
+    | emptyRec (C : Ty d (n + 1)) (t : Tm d n) : Tm d n
+    | tt : Tm d n
+    | true : Tm d n
+    | false : Tm d n
+    | boolRec (C : Ty d (n + 1)) (t u0 u1 : Tm d n) : Tm d n
+    | zero : Tm d n
+    | succ (t : Tm d n) : Tm d n
+    | natRec (C : Ty d (n + 1)) (z : Tm d n) (s : Tm d (n + 2)) (t : Tm d n) : Tm d n
+    | inl (t : Tm d n) : Tm d n
+    | inr (t : Tm d n) : Tm d n
+    | sumRec (C : Ty d (n + 1)) (u v : Tm d (n + 1)) (t : Tm d n) : Tm d n
+    | lam (A : Ty d n) (t : Tm d (n + 1)) : Tm d n
+    | app (f u : Tm d n) : Tm d n
+    | pair (t u : Tm d n) : Tm d n
+    | fst (t : Tm d n) : Tm d n
+    | snd (t : Tm d n) : Tm d n
+    | plam (t : Tm (d + 1) n) : Tm d n
+    | papp (p : Tm d n) (r : Dim d) : Tm d n
+    | ann (t : Tm d n) (A : Ty d n) : Tm d n
+    deriving DecidableEq, Repr
+end
+
+/-! ## Global Signatures (`Sig`) -/
+
+/-- Transparency and assumption kind of a global declaration (`rule-sheet.md` §1.1). -/
+inductive DeclKind where
+  | defDecl (body : Tm 0 0)
+  | opaqueDecl (body : Tm 0 0)
+  | axiomDecl
+  deriving DecidableEq, Repr
+
+/-- A closed global declaration checked in empty `(Ψ = 0, Γ = 0)`. -/
+structure Decl where
+  ty : Ty 0 0
+  kind : DeclKind
+  deriving DecidableEq, Repr
+
+/-- Chronological snoc-list of global declarations.
+    Appending `snoc S decl` assigns index `S.len` without shifting earlier `DeclId`s. -/
+inductive Sig where
+  | nil
+  | snoc (S : Sig) (d : Decl)
+  deriving DecidableEq, Repr
+
+namespace Sig
+
+/-- Number of declarations in `S`. -/
+def len : Sig → Nat
+  | .nil => 0
+  | .snoc S _ => S.len + 1
+
+/-- Look up declaration `c` in `S` (indices `0, …, S.len - 1`). -/
+def lookup : Sig → DeclId → Option Decl
+  | .nil, _ => none
+  | .snoc S d, c => if c = S.len then some d else S.lookup c
+
+theorem lookup_lt : ∀ {S : Sig} {c : DeclId} {d : Decl},
+    S.lookup c = some d → c < S.len
+  | .nil, _, _, h => nomatch h
+  | .snoc S d', c, d, h => by
+      unfold lookup at h
+      split at h
+      · next heq => subst heq; exact Nat.lt_succ_self _
+      · exact Nat.lt_succ_of_lt (lookup_lt h)
+
+theorem lookup_snoc_eq (S : Sig) (d : Decl) :
+    (S.snoc d).lookup S.len = some d := by
+  simp [lookup]
+
+theorem lookup_snoc_of_ne {S : Sig} {d : Decl} {c : DeclId} (hne : c ≠ S.len) :
+    (S.snoc d).lookup c = S.lookup c := by
+  simp [lookup, hne]
+
+theorem lookup_snoc_of_some {S : Sig} {d d' : Decl} {c : DeclId}
+    (h : S.lookup c = some d) : (S.snoc d').lookup c = some d := by
+  have hlt := lookup_lt h
+  rw [lookup_snoc_of_ne (Nat.ne_of_lt hlt), h]
+
+theorem lookup_none_of_ge : ∀ {S : Sig} {c : DeclId},
+    S.len ≤ c → S.lookup c = none
+  | .nil, _, _ => rfl
+  | .snoc S _, _, hle => by
+      simp only [len] at hle
+      rw [lookup_snoc_of_ne (Nat.ne_of_gt (Nat.lt_of_succ_le hle))]
+      exact lookup_none_of_ge (Nat.le_of_succ_le hle)
+
+end Sig
+
+/-! ## Local Term Contexts (`Ctx`) -/
+
+/-- Well-scoped local dependent telescope `Γ` of `n` variables in dimension scope `d`.
+    `x = 0` is the innermost (most recently bound) variable. -/
+inductive Ctx (d : Nat) : Nat → Type where
+  | nil : Ctx d 0
+  | snoc {n : Nat} (Γ : Ctx d n) (A : Ty d n) : Ctx d (n + 1)
+  deriving DecidableEq, Repr
+
+end Feijoa.Syntax

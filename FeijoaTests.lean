@@ -58,3 +58,30 @@ example : ({ negation with result := .lit false } : Program).check.map Checked.e
     .ok ⟨false, false⟩ := rfl
 
 end Feijoa.Cubical.Tests
+
+namespace Feijoa.Syntax.Tests
+
+-- Diagonal substitution merges two distinct dimension variables cleanly.
+private def twoDimApp : Tm 2 1 :=
+  .papp (.papp (.var 0) (.var 1)) (.var 0)
+
+example : twoDimApp.dsubst DSub.diag0 = .papp (.papp (.var 0) (.var 0)) (.var 0) := rfl
+
+-- Commutation of term and dimension substitution under a path abstraction (`plam`).
+private def plamVar : Tm 1 1 :=
+  .plam (.papp (.var 0) (.var 0))
+
+example (r : Dim 0) (u : Tm 1 0) :
+    (plamVar.tsubst1 u).dsubst1 r = (plamVar.dsubst1 r).tsubst1 (u.dsubst1 r) :=
+  Tm.tsubst1_dsubst (DSub.single r) plamVar u
+
+-- Snoc signature lookup preserves earlier DeclIds after appending.
+private def s0 : Sig := .snoc .nil { ty := .nat, kind := .defDecl .zero }
+private def s1 : Sig := .snoc s0 { ty := .bool, kind := .defDecl .true }
+
+example : s0.lookup 0 = some { ty := .nat, kind := .defDecl .zero } := rfl
+example : s1.lookup 0 = some { ty := .nat, kind := .defDecl .zero } := rfl
+example : s1.lookup 1 = some { ty := .bool, kind := .defDecl .true } := rfl
+example : s1.lookup 2 = none := rfl
+
+end Feijoa.Syntax.Tests

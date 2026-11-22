@@ -43,4 +43,24 @@ example :
 #print axioms Feijoa.Cubical.Checked.endpoints_correct
 #print axioms Feijoa.Cubical.Checked.extract_correct
 
+/-! ## Fragment `F1` — Layer 1: Dual-Scope Syntax & Substitution Algebra -/
+
+example :
+    ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
+      (t : Feijoa.Syntax.Tm d n),
+      (t.tsubst γ).dsubst σ = (t.dsubst σ).tsubst (Feijoa.Syntax.TSub.dsubst σ γ) :=
+  @Feijoa.Syntax.Tm.tsubst_dsubst_comm
+
+example :
+    ∀ {d p m n : Nat} (δ : Feijoa.Syntax.TSub d p m) (γ : Feijoa.Syntax.TSub d m n)
+      (t : Feijoa.Syntax.Tm d n),
+      (t.tsubst γ).tsubst δ = t.tsubst (Feijoa.Syntax.TSub.comp δ γ) :=
+  @Feijoa.Syntax.Tm.tsubst_comp
+
+#print axioms Feijoa.Syntax.Ty.dsubst_id
+#print axioms Feijoa.Syntax.Ty.dsubst_comp
+#print axioms Feijoa.Syntax.Tm.tsubst_id
+#print axioms Feijoa.Syntax.Tm.tsubst_dsubst_comm
+#print axioms Feijoa.Syntax.Tm.tsubst_comp
+
 end Feijoa.Audit
