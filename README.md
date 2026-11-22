@@ -1,18 +1,37 @@
 # Feijoa
 
-Feijoa is a theorem prover under development in Lean 4. The goal is to write a functional program, prove a property of it, and extract an executable from the same definition. The first executable checks whether every variable in a sample lambda term has a binder.
+Feijoa is a theorem prover under development in Lean 4, based on Cartesian cubical type theory. Its first extractor compiles unary Boolean programs with a checked Boolean path into standalone Lean functions. Broader dependent typing, transport, and computational univalence are on the [implementation plan](PLAN.md).
 
-## Build and run
+## Build and extract
 
-Install [Elan](https://lean-lang.org/install/) once and open a new shell in the repository root.
+Install [Elan](https://lean-lang.org/install/) and open a shell in the repository root. Elan reads `lean-toolchain` to select the pinned compiler. Lake ships with Lean.
 
 ```sh
-lean --version
 lake build
 lake test
-lake exe feijoa
+lake exe feijoa extract
+tests/extraction.sh
 ```
 
-Elan reads `lean-toolchain` and installs the pinned Lean release on first use. Lake ships with Lean. The executable prints `λx. x is closed: true`. To develop interactively, open this directory in VS Code with the Lean 4 extension.
+The example uses a path to compute Boolean negation. The extractor checks both path endpoints, runs the result on each possible input, and emits a function containing the two answers. The integration test compiles that source to a native executable in a temporary directory and runs it on both inputs. Running `lake exe feijoa` without arguments runs the original lambda-scope example.
 
-The library in [Feijoa.lean](Feijoa.lean) defines terms and checks variable scope. [Main.lean](Main.lean) runs the example, and [FeijoaTests.lean](FeijoaTests.lean) checks terms with bound and free variables. The [implementation plan](PLAN.md) describes the kernel, proof language, and extraction milestones.
+## Write a program
+
+Use the constructors from [Feijoa.Cubical](Feijoa/Cubical.lean) in a Lean file. In this identity program, `input` is the Boolean argument. The line claims that its value at either endpoint is that argument. The result reads the line at zero.
+
+```lean
+import Feijoa.Cubical
+open Feijoa.Cubical
+
+def identityProgram : Program where
+  left := .input
+  right := .input
+  line := .input
+  result := .pathApp 0 .zero
+
+#eval identityProgram.emitLean
+```
+
+Run the file with `lake env lean YourProgram.lean` or open the project in VS Code with the Lean 4 extension. Changing `right` to `.lit true` makes `emitLean` return `rightMismatch`. The checker requires that boundary even though the result reads the other one.
+
+The [Lean tests](FeijoaTests.lean) exercise dimension substitution, boundary errors, and all four unary Boolean functions. The kernel-checked theorems in the library relate symbolic reduction, checked endpoints, and the extracted table to the source evaluator.

@@ -1,3 +1,5 @@
+import Feijoa.Cubical
+
 namespace Feijoa
 
 /-- A variable counts binders outwards. Index zero names the nearest binder. -/
