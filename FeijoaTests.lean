@@ -450,3 +450,33 @@ example :
     decodeJsonChars (.sum .nat .bool) (" { \"inl\" : 42 } ".toList) = .ok (.inl 42) := rfl
 
 end Feijoa.Extract.Tests
+
+namespace Feijoa.Cof.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+-- Freshness + conjunction: `∀ i. ((i = j ∧ j = 0) ∨ j = 1) ⊢ j = 1`.
+example :
+    entailsDec 1
+      [.call (.cor (.cand (.ceq (.var 0) (.var 1)) (.ceq (.var 1) .zero)) (.ceq (.var 1) .one))]
+      (.ceq (.var 0) .one) = true := rfl
+
+-- Distribution of `∧` over `∨`.
+example :
+    entailsDec 2
+      [.cand (.ceq (.var 1) .zero) (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))]
+      (.cor (.cand (.ceq (.var 1) .zero) (.ceq (.var 0) .zero))
+            (.cand (.ceq (.var 0) .one) (.ceq (.var 1) .zero))) = true := rfl
+
+-- Inconsistent diagonal face `i = j, i = 0, j = 1 ⊢ ⊥`.
+example :
+    entailsDec 2 [.ceq (.var 0) (.var 1), .ceq (.var 0) .zero, .ceq (.var 1) .one] .cbot = true := rfl
+
+-- Cofibration interprovability: `(i = 0 ∧ j = 1) ∨ ⊥ ≡ (j = 1 ∧ i = 0)`.
+example :
+    cofEqDec 2 []
+      (.cor (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .one)) .cbot)
+      (.cand (.ceq (.var 1) .one) (.ceq (.var 0) .zero)) = true := rfl
+
+end Feijoa.Cof.Tests

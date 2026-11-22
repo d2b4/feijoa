@@ -318,4 +318,37 @@ example :
 #print axioms Feijoa.CLI.checkFiles_sound
 #print axioms Feijoa.CLI.extractFromFiles_sound
 
+/-! ## Fragment `F2` — Layer 1: Cartesian Cofibrations & Entailment Decider (`Feijoa.Kernel.Cof`) -/
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      Feijoa.Kernel.entailsDec d Φ a = true → Feijoa.Rules.CofEntails Φ a :=
+  @Feijoa.Kernel.entailsDec_sound
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      Feijoa.Rules.CofEntails Φ a → Feijoa.Kernel.entailsDec d Φ a = true :=
+  @Feijoa.Kernel.entailsDec_complete
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      Feijoa.Kernel.CofModels Φ a ↔ Feijoa.Rules.CofEntails Φ a :=
+  @Feijoa.Kernel.models_iff_entails
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a b : Feijoa.Syntax.Cof d),
+      Feijoa.Kernel.cofEqDec d Φ a b = true → Feijoa.Rules.CofEq Φ a b :=
+  @Feijoa.Kernel.cofEqDec_sound
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a b : Feijoa.Syntax.Cof d),
+      Feijoa.Rules.CofEq Φ a b → Feijoa.Kernel.cofEqDec d Φ a b = true :=
+  @Feijoa.Kernel.cofEqDec_complete
+
+#print axioms Feijoa.Kernel.entailsDec_sound
+#print axioms Feijoa.Kernel.entailsDec_complete
+#print axioms Feijoa.Kernel.models_iff_entails
+#print axioms Feijoa.Kernel.cofEqDec_sound
+#print axioms Feijoa.Kernel.cofEqDec_complete
+
 end Feijoa.Audit

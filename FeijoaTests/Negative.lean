@@ -310,4 +310,32 @@ example : decodeArgsChars [.nat] ("[1] junk".toList) = .error .trailingInput := 
 
 end ExtractF1
 
+namespace CofF2
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+-- Mandatory negative test: rejects Boolean excluded middle `i = 0 ∨ i = 1` on a generic dimension.
+example :
+    entailsDec 1 [] (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) = false := rfl
+
+-- Rejects `∀ i. (i = 0 ∨ i = 1)` in empty context.
+example :
+    entailsDec 0 [] (.call (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))) = false := rfl
+
+-- Rejects `i = 0 ⊢ i = 1`.
+example :
+    entailsDec 1 [.ceq (.var 0) .zero] (.ceq (.var 0) .one) = false := rfl
+
+-- Rejects `i = j ⊢ i = 0` (diagonal does not collapse to endpoint).
+example :
+    entailsDec 2 [.ceq (.var 0) (.var 1)] (.ceq (.var 0) .zero) = false := rfl
+
+-- Rejects `i = 0 ∨ j = 0 ⊢ i = 0 ∧ j = 0`.
+example :
+    entailsDec 2 [.cor (.ceq (.var 0) .zero) (.ceq (.var 1) .zero)]
+      (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .zero)) = false := rfl
+
+end CofF2
+
 end FeijoaTests.Negative
