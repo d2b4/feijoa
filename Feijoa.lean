@@ -4,6 +4,7 @@ import Feijoa.Rules
 import Feijoa.Kernel
 import Feijoa.Model
 import Feijoa.Frontend
+import Feijoa.Extract
 
 namespace Feijoa
 

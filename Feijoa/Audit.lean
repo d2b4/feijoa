@@ -234,4 +234,49 @@ example :
 #print axioms Feijoa.Frontend.checkCharModules_sound
 #print axioms Feijoa.Frontend.checkCharModules_syms_sound
 
+/-! ## Fragment `F1` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {A : Feijoa.Syntax.Ty 0 0}
+        {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
+        S.lookup entry = some ⟨A, .defDecl body⟩ →
+        Feijoa.Extract.extractToIR fuel S entry = .ok prog →
+        Feijoa.Extract.ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
+  @Feijoa.Extract.extractToIR_sound_erased
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {es : Feijoa.Extract.ExportSig}
+        {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
+        S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩ →
+        Feijoa.Extract.extractToIR fuel S entry = .ok prog →
+        ∃ (hSigEq : prog.sig = es),
+          ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
+            (xs_src : Feijoa.Extract.SrcArgs es.inputs),
+            Feijoa.Extract.RepArgs xs_src xs_host →
+            ∃ (v_src : Feijoa.Syntax.Tm 0 0),
+              Feijoa.Extract.BigEval S es.output
+                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src ∧
+              Feijoa.Rules.TmEq S .nil
+                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
+              Feijoa.Extract.Rep es.output v_src
+                (Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=
+  @Feijoa.Extract.extract_sound
+
+example :
+    ∀ (D : Feijoa.Extract.DataTy) (v : Feijoa.Extract.HostTy D),
+      Feijoa.Extract.decodeJsonChars D (Feijoa.Extract.encodeJsonChars D v) = .ok v :=
+  @Feijoa.Extract.decodeJsonChars_encodeJsonChars
+
+example :
+    ∀ (ins : List Feijoa.Extract.DataTy) (vs : Feijoa.Extract.HostArgs ins),
+      Feijoa.Extract.decodeArgsChars ins (Feijoa.Extract.encodeArgsChars ins vs) = .ok vs :=
+  @Feijoa.Extract.decodeArgsChars_encodeArgsChars
+
+#print axioms Feijoa.Extract.extractToIR_sound_erased
+#print axioms Feijoa.Extract.extract_sound
+#print axioms Feijoa.Extract.decodeJsonChars_encodeJsonChars
+#print axioms Feijoa.Extract.decodeArgsChars_encodeArgsChars
+
 end Feijoa.Audit

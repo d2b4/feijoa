@@ -220,4 +220,94 @@ example :
 
 end FrontendF1
 
+namespace ExtractF1
+
+open Feijoa.Syntax
+open Feijoa.Frontend
+open Feijoa.Extract
+
+private def modN (segs : List String) : ModName := segs.map String.toList
+
+private def singleFile (m : ModName) (src : String) : ModName → Option (List Char) :=
+  fun k => if k = m then some src.toList else none
+
+private def checkAndExtract (m : ModName) (src : String) (declId : DeclId) (fuel : Nat := 32) :
+    Except ExtractErr ExportSig :=
+  match checkCharModules (singleFile m src) m 64 with
+  | .error _ => .error (.unknownEntry declId)
+  | .ok r =>
+      match extractToIR fuel r.sig declId with
+      | .ok prog => .ok prog.sig
+      | .error e => .error e
+
+-- Reject export depending directly on an `axiom`.
+example :
+    (match checkAndExtract (modN ["AxDirect"])
+        "module AxDirect\naxiom a : Nat\ndef bad : Nat := a" 1 with
+     | .error (.dependsOnAxiom _ 0) => true
+     | _ => false) = true := by
+  decide
+
+-- Reject export depending transitively on an `axiom` through another `def`.
+example :
+    (match checkAndExtract (modN ["AxTrans"])
+        "module AxTrans\naxiom a : Nat\ndef mid : Nat := succ a\ndef bad : Nat := succ mid" 2 with
+     | .error (.dependsOnAxiom _ 0) => true
+     | _ => false) = true := by
+  decide
+
+-- Reject export depending on an `opaque` declaration (even when the opaque body is clean).
+example :
+    (match checkAndExtract (modN ["OpaqueDep"])
+        "module OpaqueDep\nopaque secret : Nat := zero\ndef bad : Nat := succ secret" 1 with
+     | .error (.dependsOnOpaque _ 0) => true
+     | _ => false) = true := by
+  decide
+
+-- Reject export whose type is a pure `PathP` proposition (erases completely).
+example :
+    (match checkAndExtract (modN ["PurePath"])
+        "module PurePath\ndef p : PathP (_. Nat) zero zero := <i> zero" 0 with
+     | .error .erasedExportType => true
+     | _ => false) = true := by
+  decide
+
+-- Reject export whose type is higher-order `(Nat -> Nat) -> Nat`.
+set_option maxRecDepth 8192 in
+example :
+    (match checkAndExtract (modN ["HigherOrder"])
+        "module HigherOrder\ndef apply0 : Pi (f : Pi (x : Nat) -> Nat) -> Nat := fun (f : Pi (x : Nat) -> Nat) => f zero" 0 with
+     | .error .nonDataExportType => true
+     | _ => false) = true := by
+  decide
+
+-- Reject export whose type contains `Empty`.
+set_option maxRecDepth 8192 in
+example :
+    (match checkAndExtract (modN ["EmptyOut"])
+        "module EmptyOut\ndef exfalso : Pi (e : Empty) -> Nat := fun (e : Empty) => emptyRec (_. Nat) e" 0 with
+     | .error .unsupportedEmptyType => true
+     | _ => false) = true := by
+  decide
+
+-- Reject extraction out of fuel cleanly with `.fuelExhausted`.
+example :
+    (match checkAndExtract (modN ["FuelExt"])
+        "module FuelExt\ndef x : Nat := zero" 0 0 with
+     | .error (.fuelExhausted _) => true
+     | _ => false) = true := by
+  decide
+
+-- Reject malformed JSON inputs in the verified codec.
+example : decodeJsonChars .unit ("nil".toList) = .error .expectedNull := rfl
+example : decodeJsonChars .bool ("yes".toList) = .error .expectedBool := rfl
+example : decodeJsonChars .nat ("abc".toList) = .error .expectedNat := rfl
+example : decodeJsonChars (.sum .nat .bool) ("{\"foo\":1}".toList) = .error .expectedSumTag := rfl
+example : decodeJsonChars .nat ("42 extra".toList) = .error .trailingInput := rfl
+example : decodeArgsChars [.nat, .nat] ("[1]".toList) = .error .expectedComma := rfl
+example : decodeArgsChars [.nat, .nat] ("[1,2,3]".toList) = .error .expectedRBracket := rfl
+example : decodeArgsChars [.nat] ("[1] junk".toList) = .error .trailingInput := rfl
+
+end ExtractF1
+
 end FeijoaTests.Negative

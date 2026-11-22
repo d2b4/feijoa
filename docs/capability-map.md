@@ -14,7 +14,7 @@ This file tracks the current verification and implementation state of Feijoa's l
 | Fragment | Scope | Syntax & Rules | Stability | Kernel Soundness | Model Cons & Adeq | Completeness / Dec | V1 File Check (`checkFiles`) | Extraction (`extract_sound`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **`F0`** | Single Boolean path (`Feijoa/Cubical.lean`) | prototype | n/a | prototype (boundary check) | n/a | prototype (symbolic reduction) | n/a (Lean constructors only) | prototype (2-row `Table`, native test passes) |
-| **`F1`** | Dependent path core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`) | verified | verified | verified | verified | absent | partial (`checkCharModules` verified; CLI `checkFiles` pending) | absent (unbounded `Nat`/`DataTy` via `CoreIR`) |
+| **`F1`** | Dependent path core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`) | verified | verified | verified | verified | absent | partial (`checkCharModules` verified; CLI `checkFiles` pending) | verified (`extract_sound`, `extractToIR_sound_erased`, `Codec` round-trip) |
 | **`F2`** | `F1` + Cartesian cofibrations (`=, ∨, ∧, ∀`), `abort`, `split`, dependent `com` | absent | absent | absent | absent | absent | absent | absent |
 | **`F3`** | `F2` + predicative Tarski `U l`, `El`, `lift`, `Glue`, computational `ua` | absent | absent | absent | absent | absent | absent | absent (static `ua`/`Glue` residualization) |
 | **`F4`** | `F3` + Circle `S¹`, `List`, optional Swan `Id` (ADR-13) | absent | absent | absent | absent | absent | absent | absent (`List` recursive extraction) |
@@ -30,10 +30,10 @@ Notes:
 | Toolchain & Lake build | `lean-toolchain`, `lakefile.toml` | verified | Pinned `v4.36.0`; `Feijoa`, `FeijoaAudit`, `feijoa`, `FeijoaTests`, `FeijoaExperiments` targets active |
 | Axiom & signature audit | `Feijoa/Audit.lean` | verified | Pins exact headline theorem signatures and enforces `#print axioms` via `scripts/verify.sh` |
 | Unified verification gate | `scripts/verify.sh` | verified | Enforces toolchain, warning-free build, tests, `Audit.lean` axiom policy, hygiene/DAG scan, extraction, `git diff --check` |
-| Negative test corpus | `FeijoaTests/Negative.lean` | partial | Dedicated negative suite active (`F0` + `F1` kernel + `F1` front-end lex/parse/import/cycle/ambiguous/last-decl/fuel); expanding across `F1` extract & `F2`–`F4` |
+| Negative test corpus | `FeijoaTests/Negative.lean` | partial | Dedicated negative suite active (`F0` + `F1` kernel + `F1` front-end + `F1` extraction & JSON codec); expanding across `F2`–`F4` |
 | CLI (`check` / `extract` / `--json`) | `Feijoa/CLI/`, `Main.lean` | prototype | `F0` CLI runs `feijoa` and `feijoa extract`; replace with `checkFiles`/`extractFile` in `F1` |
-| Verified JSON codecs | `Feijoa/Extract/Codec.lean` | absent | Introduced in PoC 4 and graduated in `F1` |
-| Self-certifying Lean emitter | `Feijoa/Extract/EmitLean.lean` | absent | Tested in PoC 4; `F0` uses unverified `Table.emitLean` string printer |
+| Verified JSON codecs | `Feijoa/Extract/Codec.lean` | verified | Total `List Char` JSON codec for all 5 `DataTy`s + `HostArgs`; unbounded round-trip theorems pinned in `Audit.lean` (`[propext, Quot.sound]`) |
+| Self-certifying Lean emitter | `Feijoa/Extract/EmitLean.lean` | verified | Emits standalone zero-import Lean code and `--verify` kernel-checked `exported_matches_ir := rfl`; CLI native end-to-end test in M1.7 |
 | `V2` elaborator, metavariables & tactics | `Feijoa/Frontend/Elab/` | absent | Phase 4 (after `F1`–`F3` `V1` end-to-end pipeline works) |
 | `V3` LSP server & module cache | `Feijoa/LSP/` | absent | Post-v1 |
 
