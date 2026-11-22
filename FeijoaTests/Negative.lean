@@ -338,4 +338,93 @@ example :
 
 end CofF2
 
+/-! ## Fragment `F2` Kernel Rejection Tests (Kan `com`/`fhcom`/`split`/`abort`) -/
+
+section KernelF2
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+-- Uncovered `split`: `i = 0 ∨ i = 1` is NOT entailed in unrestricted dimension `i`.
+example :
+    checkType 32 .nil (d := 1) [] .nil
+      (.split (.ceq (.var 0) .zero) .zero (.ceq (.var 0) .one) .zero) .nat =
+      .error .coverNotEntailed := rfl
+
+-- Incompatible overlapping system: `split` branches disagree on overlap `i = 0 ∧ j = 0`.
+example :
+    let φ : Cof 2 := .ceq (.var 0) .zero
+    let ψ : Cof 2 := .ceq (.var 1) .zero
+    checkType 32 .nil (d := 2) [.cor φ ψ] .nil
+      (.split φ .zero ψ (.succ .zero)) .nat =
+      .error .badOverlap := rfl
+
+-- Mismatched `com` cap: tube `zero` disagrees with cap `succ zero` at `r = 0` under `i = 0`.
+example :
+    checkType 32 .nil (d := 1) [] .nil
+      (.com .nat .zero .one (.ceq (.var 0) .zero) .zero (.succ .zero)) .nat =
+      .error .badCap := rfl
+
+-- Wrong `com` endpoint boundary inside `plam` (left/right boundary mismatch).
+example :
+    let φ : Cof 1 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+    let tube : Tm 2 0 :=
+      .split (.ceq (.var 1) .zero) .zero (.ceq (.var 1) .one) .zero
+    checkType 32 .nil (d := 0) [] .nil
+      (.plam (.com .nat .zero .one φ tube .zero)) (.pathP .nat .zero (.succ .zero)) =
+      .error .rightBoundaryMismatch := rfl
+
+-- Diagonal specialization mismatch: under `i = j`, `i = 0 ∨ j = 1` is NOT a valid cover.
+example :
+    checkType 32 .nil (d := 2) [.ceq (.var 0) (.var 1)] .nil
+      (.split (.ceq (.var 0) .zero) .zero (.ceq (.var 1) .one) .zero) .nat =
+      .error .coverNotEntailed := rfl
+
+-- Diagonal overlap mismatch: under `i = j ∧ (i = 0 ∨ j = 0)` — branches `zero` vs `succ zero` disagree!
+example :
+    let φ : Cof 2 := .ceq (.var 0) .zero
+    let ψ : Cof 2 := .ceq (.var 1) .zero
+    checkType 32 .nil (d := 2) [.ceq (.var 0) (.var 1), .cor φ ψ] .nil
+      (.split φ .zero ψ (.succ .zero)) .nat =
+      .error .badOverlap := rfl
+
+-- `abort` rejected under empty (satisfiable) face context.
+example :
+    checkType 32 .nil (d := 0) [] .nil .abort .nat =
+      .error .notInconsistent := rfl
+
+-- `abort` rejected under satisfiable face context `[i = 0]`.
+example :
+    checkType 32 .nil (d := 1) [.ceq (.var 0) .zero] .nil .abort .nat =
+      .error .notInconsistent := rfl
+
+-- Non-discrete `fhcom` head types (`Pi` and `Unit`) are rejected.
+example :
+    checkType 32 .nil (d := 0) [] .nil
+      (.fhcom (.pi .nat .nat) .zero .one .cbot .abort (.lam .nat (.var 0))) (.pi .nat .nat) =
+      .error .notDiscreteType := rfl
+
+example :
+    checkType 32 .nil (d := 0) [] .nil
+      (.fhcom .unit .zero .one .cbot .abort .tt) .unit =
+      .error .notDiscreteType := rfl
+
+-- Checking-only `abort` and `split` cannot synthesize a type in `inferType`.
+example :
+    inferType 32 .nil (d := 0) [.cbot] .nil .abort =
+      .error .cannotInfer := rfl
+
+example :
+    inferType 32 .nil (d := 1) [.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)] .nil
+      (.split (.ceq (.var 0) .zero) .zero (.ceq (.var 0) .one) .zero) =
+      .error .cannotInfer := rfl
+
+-- Fuel exhaustion inside `com` cap-conversion checking reports `.outOfFuel .conv` cleanly.
+example :
+    checkType 0 .nil (d := 1) [] .nil
+      (.com .nat .zero .one (.ceq (.var 0) .zero) .zero (.succ .zero)) .nat =
+      .outOfFuel .conv := rfl
+
+end KernelF2
+
 end FeijoaTests.Negative
