@@ -1,0 +1,258 @@
+# Object Theory Rule Sheet
+
+This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. It defines **Fragment `F1`** in full and specifies the exact extensions for **`F2`**, **`F3`**, and **`F4`**.
+
+It does not choose Lean's internal binder encoding (see [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax) and [PoC 2](../pocs.md#poc-2-binder-and-syntax-representation-shootout)) or specify the checking algorithm (see [kernel.md](kernel.md)). Where a rule follows or departs from Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
+
+---
+
+## 1. Fragment `F1`: Dependent Path Core
+
+`F1` is the first full multi-declaration fragment. It has separate dimension and term scopes, global signatures, dependent functions and pairs with typed η, ground algebraic data types with dependent eliminators, and dependent paths `PathP` without cofibrations or Kan composition (`com`).
+
+### 1.1 Scopes and syntax
+
+A judgment operates in three contexts:
+- **`S`**: an ordered global signature of declarations (`transparent`, `opaque`, `assumption`).
+- **`Ψ`**: a dimension context of `d` dimension variables (`i₀, …, i_{d-1}`).
+- **`Γ`**: a dependent telescope of `n` term variables (`x₀ : A₀, …, x_{n-1} : A_{n-1}`), where each `A_k` may mention dimensions in `Ψ` and earlier variables `x₀, …, x_{k-1}`.
+
+Abstract syntax (written in named presentation for readability; binder encoding is fixed by PoC 2):
+
+```text
+Dim:   r, s ::= 0 | 1 | i
+
+Ty:    A, B, C ::=
+         Empty | Unit | Bool | Nat | Sum A B
+       | Pi (x : A) B
+       | Sigma (x : A) B
+       | PathP (i . A) a0 a1
+
+Tm:    t, u, v ::=
+         x                                       (local variable)
+       | const c                                 (global declaration reference)
+       | emptyRec (x . C) t                      (Empty eliminator)
+       | tt                                      (Unit constructor)
+       | true | false | boolRec (x . C) t u0 u1  (Bool constructors & eliminator)
+       | zero | succ t | natRec (x . C) z (n r . s) t  (Nat constructors & eliminator)
+       | inl t | inr t | sumRec (x . C) (y . u) (z . v) t  (Sum constructors & eliminator)
+       | lam (x : A) t | app t u                 (Pi intro & elim)
+       | pair t u | fst t | snd t                (Sigma intro & elims)
+       | plam (i . t) | papp t r                 (PathP intro & elim)
+       | ann t A                                 (explicit type annotation for synthesis)
+
+Decl:  D ::=
+         def c : A := t        (transparent)
+       | opaque c : A := t     (opaque)
+       | axiom c : A           (assumption)
+```
+
+Note on annotations: In the declarative rules, `lam` carries its domain annotation `A` (and checking positions for `pair`, `inl`, `inr`, `plam` are governed by the bidirectional checker in [kernel.md](kernel.md)); declarative typing rules always include well-formedness premises for bound types so renaming and substitution hold without prior injectivity (matching Loquat `C4`/`C5`).
+
+### 1.2 Substitutions and reindexing
+
+Two parallel substitutions act on types and terms:
+- **Dimension substitution** `σ : Ψ' → Ψ` maps each dimension variable `i ∈ Ψ` to a dimension term `r ∈ Dim(Ψ')`. It includes weakening, exchange, endpoints (`0`, `1`), and **diagonals** (mapping two distinct variables to the same variable).
+  - Lifting under a dimension binder: `↑_dim(σ)` maps the fresh dimension `0 ↦ i₀` and older `i ↦ shift_dim(σ(i))`.
+  - Shifting a term context under a fresh dimension binder: `Γ↑_dim` applies `shift_dim` to every type in `Γ`.
+  - Single dimension substitution: `A⟨r/i⟩` substitutes `r` for the innermost dimension `i` and leaves other dimensions unchanged.
+- **Term substitution** `γ : (Ψ ∣ Γ') → Γ` maps each term variable `x ∈ Γ` to a term `t` in `(Ψ ∣ Γ')`.
+  - Lifting under a term binder: `↑_tm(γ)` maps `0 ↦ x₀` and shifts older terms by `shift_tm`.
+  - Lifting a term substitution under a dimension binder: `γ↑_dim` applies `shift_dim` to every term in `γ`.
+  - Single term substitution: `A[u/x]` substitutes `u` for the innermost term variable `x`.
+
+**Required substitution laws (proved in `Feijoa/Syntax/SubstLaws.lean`):**
+1. Identity: `t⟨id_dim⟩ = t` and `t[id_tm] = t`.
+2. Composition: `t⟨σ₁⟩⟨σ₂⟩ = t⟨σ₁ ∘ σ₂⟩` and `t[γ₁][γ₂] = t[γ₁ ∘ γ₂]`.
+3. **Commutation of dimension and term substitution:**
+   `(t[γ])⟨σ⟩ = (t⟨σ⟩)[γ⟨σ⟩]`
+   where `γ⟨σ⟩` applies `⟨σ⟩` pointwise to every term in `γ`. (In particular, `(t[u/x])⟨r/i⟩ = (t⟨r/i⟩)[u⟨r/i⟩/x]`.)
+
+### 1.3 Judgment forms for `F1`
+
+| Judgment | Meaning |
+| --- | --- |
+| `⊢ S sig` | Global signature `S` is well formed |
+| `S ∣ Ψ ⊢ Γ ctx` | Local telescope `Γ` is well formed over signature `S` and dimensions `Ψ` |
+| `S ∣ Ψ ∣ Γ ⊢ A type` | `A` is a well-formed type |
+| `S ∣ Ψ ∣ Γ ⊢ t : A` | Term `t` has type `A` |
+| `S ∣ Ψ ∣ Γ ⊢ A ≡ B` | Types `A` and `B` are judgmentally equal |
+| `S ∣ Ψ ∣ Γ ⊢ t ≡ u : A` | Terms `t` and `u` are judgmentally equal at type `A` |
+
+Every signature declaration is checked in the **empty dimension context and empty local context** (`Ψ = ·`, `Γ = ·`):
+- `⊢ · sig`
+- If `⊢ S sig`, `c ∉ dom(S)`, `S ∣ · ∣ · ⊢ A type`, and `S ∣ · ∣ · ⊢ t : A`, then `⊢ (S, def c : A := t) sig` and `⊢ (S, opaque c : A := t) sig`.
+- If `⊢ S sig`, `c ∉ dom(S)`, and `S ∣ · ∣ · ⊢ A type`, then `⊢ (S, axiom c : A) sig`.
+
+### 1.4 Structural, equivalence, and global rules
+
+- **Contexts:** `S ∣ Ψ ⊢ · ctx` (when `⊢ S sig`); if `S ∣ Ψ ⊢ Γ ctx` and `S ∣ Ψ ∣ Γ ⊢ A type`, then `S ∣ Ψ ⊢ (Γ, x : A) ctx`.
+- **Variables:** If `S ∣ Ψ ⊢ Γ ctx` and `(x : A) ∈ Γ` (properly weakened past later bindings), then `S ∣ Ψ ∣ Γ ⊢ x : A`.
+- **Globals:** If `S ∣ Ψ ⊢ Γ ctx` and `c` has declared type `A` in `S`, then `S ∣ Ψ ∣ Γ ⊢ const c : A` (weakened to `Ψ, Γ`).
+- **δ-unfolding (transparent only):** If `(def c : A := t) ∈ S` and `S ∣ Ψ ⊢ Γ ctx`, then `S ∣ Ψ ∣ Γ ⊢ const c ≡ t : A`. Opaque definitions (`opaque`) and assumptions (`axiom`) have **no** δ-unfolding rule in conversion.
+- **Conversion:** If `S ∣ Ψ ∣ Γ ⊢ t : A` and `S ∣ Ψ ∣ Γ ⊢ A ≡ B`, then `S ∣ Ψ ∣ Γ ⊢ t : B` (and likewise for `t ≡ u : A` → `t ≡ u : B`).
+- **Equivalence & congruence:** `A ≡ B` and `t ≡ u : A` are reflexive (on well-formed types/terms), symmetric, and transitive, with explicit congruence rules for every type and term constructor.
+
+### 1.5 Ground data types (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`)
+
+All five ground types are well formed in any valid `S ∣ Ψ ⊢ Γ ctx`. Their eliminators take a dependent motive `C` over the eliminated type:
+
+- **`Empty`:**
+  - `emptyRec (x . C) t : C[t/x]` given `S ∣ Ψ ∣ Γ, x : Empty ⊢ C type` and `t : Empty`. (No β-rule.)
+- **`Unit`:**
+  - `tt : Unit`.
+  - **Typed η:** If `t : Unit` and `u : Unit`, then `t ≡ u : Unit` (equivalently `t ≡ tt : Unit`). No separate eliminator is needed beyond `Unit`-η (if a surface eliminator is provided, it reduces directly).
+- **`Bool`:**
+  - `true : Bool`, `false : Bool`.
+  - `boolRec (x . C) t u0 u1 : C[t/x]` given `Γ, x : Bool ⊢ C type`, `t : Bool`, `u0 : C[true/x]`, `u1 : C[false/x]`.
+  - **β-rules:** `boolRec C true u0 u1 ≡ u0 : C[true/x]` and `boolRec C false u0 u1 ≡ u1 : C[false/x]`. (No η-rule for `Bool`.)
+- **`Nat`:**
+  - `zero : Nat`; if `t : Nat` then `succ t : Nat`.
+  - `natRec (x . C) z (n r . s) t : C[t/x]` given `Γ, x : Nat ⊢ C type`, `z : C[zero/x]`, `Γ, n : Nat, r : C[n/x] ⊢ s : C[succ n/x]`, and `t : Nat`.
+  - **β-rules:**
+    - `natRec C z s zero ≡ z : C[zero/x]`
+    - `natRec C z s (succ t) ≡ s[t/n, natRec C z s t / r] : C[succ t/x]`.
+- **`Sum A B`:**
+  - Well formed when `A type` and `B type`.
+  - `inl t : Sum A B` when `A type`, `B type`, `t : A`; `inr u : Sum A B` when `A type`, `B type`, `u : B`.
+  - `sumRec (x . C) (y . u) (z . v) t : C[t/x]` given `Γ, x : Sum A B ⊢ C type`, `Γ, y : A ⊢ u : C[inl y/x]`, `Γ, z : B ⊢ v : C[inr z/x]`, and `t : Sum A B`.
+  - **β-rules:** `sumRec C u v (inl a) ≡ u[a/y] : C[inl a/x]` and `sumRec C u v (inr b) ≡ v[b/z] : C[inr b/x]`.
+
+### 1.6 Dependent functions (`Π`) and dependent pairs (`Σ`)
+
+- **`Pi (x : A) B`:**
+  - Formation: `Γ ⊢ A type` and `Γ, x : A ⊢ B type` ⇒ `Γ ⊢ Pi (x : A) B type`.
+  - Intro: `Γ ⊢ A type` and `Γ, x : A ⊢ t : B` ⇒ `Γ ⊢ lam (x : A) t : Pi (x : A) B`.
+  - Elim: `Γ ⊢ f : Pi (x : A) B` and `Γ ⊢ u : A` ⇒ `Γ ⊢ app f u : B[u/x]`.
+  - **β-rule:** `app (lam (x : A) t) u ≡ t[u/x] : B[u/x]` (with typing premises).
+  - **Typed η-rule:** If `f : Pi (x : A) B`, `g : Pi (x : A) B`, and `Γ, x : A ⊢ app f x ≡ app g x : B`, then `Γ ⊢ f ≡ g : Pi (x : A) B`.
+- **`Sigma (x : A) B`:**
+  - Formation: `Γ ⊢ A type` and `Γ, x : A ⊢ B type` ⇒ `Γ ⊢ Sigma (x : A) B type`.
+  - Intro: `Γ, x : A ⊢ B type`, `Γ ⊢ t : A`, `Γ ⊢ u : B[t/x]` ⇒ `Γ ⊢ pair t u : Sigma (x : A) B`.
+  - Elims: `Γ ⊢ p : Sigma (x : A) B` ⇒ `fst p : A` and `snd p : B[fst p/x]`.
+  - **β-rules:** `fst (pair t u) ≡ t : A` and `snd (pair t u) ≡ u : B[t/x]` (with typing premises).
+  - **Typed η-rule:** If `p, q : Sigma (x : A) B`, `fst p ≡ fst q : A`, and `snd p ≡ snd q : B[fst p/x]`, then `p ≡ q : Sigma (x : A) B`.
+
+### 1.7 Dependent path types (`PathP`)
+
+- **Formation:**
+  If `S ∣ (Ψ, i) ∣ Γ↑_dim ⊢ A type`, `S ∣ Ψ ∣ Γ ⊢ a₀ : A⟨0/i⟩`, and `S ∣ Ψ ∣ Γ ⊢ a₁ : A⟨1/i⟩`, then
+  `S ∣ Ψ ∣ Γ ⊢ PathP (i . A) a₀ a₁ type`.
+- **Introduction (`plam`):**
+  If `S ∣ (Ψ, i) ∣ Γ↑_dim ⊢ t : A`, `S ∣ Ψ ∣ Γ ⊢ t⟨0/i⟩ ≡ a₀ : A⟨0/i⟩`, and `S ∣ Ψ ∣ Γ ⊢ t⟨1/i⟩ ≡ a₁ : A⟨1/i⟩`, then
+  `S ∣ Ψ ∣ Γ ⊢ plam (i . t) : PathP (i . A) a₀ a₁`.
+- **Elimination (`papp`):**
+  If `S ∣ Ψ ∣ Γ ⊢ p : PathP (i . A) a₀ a₁` and `r ∈ Dim(Ψ)`, then
+  `S ∣ Ψ ∣ Γ ⊢ papp p r : A⟨r/i⟩`.
+- **Computation (β):**
+  If `plam (i . t) : PathP (i . A) a₀ a₁` and `r ∈ Dim(Ψ)`, then
+  `S ∣ Ψ ∣ Γ ⊢ papp (plam (i . t)) r ≡ t⟨r/i⟩ : A⟨r/i⟩`.
+- **Endpoint equations (boundary reduction):**
+  If `S ∣ Ψ ∣ Γ ⊢ p : PathP (i . A) a₀ a₁`, then:
+  - `S ∣ Ψ ∣ Γ ⊢ papp p 0 ≡ a₀ : A⟨0/i⟩`
+  - `S ∣ Ψ ∣ Γ ⊢ papp p 1 ≡ a₁ : A⟨1/i⟩`
+- **Typed η-rule:**
+  If `p, q : PathP (i . A) a₀ a₁` and `S ∣ (Ψ, i) ∣ Γ↑_dim ⊢ papp p i ≡ papp q i : A`, then
+  `S ∣ Ψ ∣ Γ ⊢ p ≡ q : PathP (i . A) a₀ a₁`.
+- **Congruence under dimension equality (strengthened in `F2`):**
+  In `F1`, `papp p r ≡ papp p' r` when `p ≡ p'`. In `F2`, this generalizes to `r = r'` entailed by the face context `Φ`.
+
+**What `F1` cannot yet prove (by design):** Without `com`, `F1` proves reflexivity (`⟨i⟩ a`), function extensionality (`funext` via swapping λ and path abstraction), and congruence (`ap`), but **cannot** define `transport`, path symmetry (`sym`), or path transitivity (`trans`). Those unlock immediately in `F2`.
+
+---
+
+## 2. Fragment `F2`: Cartesian Cofibrations, Systems, and Kan Composition
+
+`F2` adds a face context `Φ` (a list of cofibrations over `Ψ`) to every typing and equality judgment: `S ∣ Ψ ∣ Φ ∣ Γ ⊢ J`. Going under a dimension binder shifts both `Φ` and `Γ` by one dimension.
+
+### 2.1 Cofibrations and entailment (`Ψ ∣ Φ ⊢ φ`)
+
+Following Angiuli et al. (§2.4, §2.16) and Loquat `C1a-Conj` ([ADR-08](../decisions.md#adr-08-include-cofibration-conjunction-from-f2)):
+
+```text
+Cof:   φ, ψ ::= r = s | φ ∨ ψ | φ ∧ ψ | ∀ (i . φ)
+       ⊥ := (0 = 1)     ⊤ := (0 = 0)
+```
+
+Entailment rules:
+- Hypothesis, reflexivity, symmetry, transitivity of `r = s`, and transport across `r = s`.
+- Disjunction introduction/elimination (`∨`), conjunction introduction/elimination (`∧`), ex falso from `0 = 1`.
+- Universal quantifier (`∀ i . φ`): introduction (under fresh `i`), elimination at any `r ∈ Dim(Ψ)`, and **freshness** (`∀ i . (i = r) ⊢ ⊥` when `i ∉ FV(r)`, matching Loquat `C1a` so entailment is complete for the cube model and rejects `i = 0 ∨ i = 1`).
+- Cofibration equality (`φ ≡_cof ψ`) is mutual entailment (`Φ ⊢ φ ↔ ψ`).
+
+### 2.2 Partial systems and `abort`
+
+- `abort : A` when `Ψ ∣ Φ ⊢ ⊥` and `A type`.
+- `split φ t ψ u : A` when `Ψ ∣ Φ ⊢ φ ∨ ψ`, `A type`, `Φ, φ ⊢ t : A`, `Φ, ψ ⊢ u : A`, and overlap agreement `Φ, φ, ψ ⊢ t ≡ u : A`.
+- Face equations: under `Φ ⊢ φ`, `split φ t ψ u ≡ t : A`; under `Φ ⊢ ψ`, `split φ t ψ u ≡ u : A`.
+- Type-level face rules (following Loquat `C1b`–`C5`, omitting type-level `split`/`abort`):
+  - `TE_absurd`: under `Φ ⊢ ⊥`, any two well-formed types `A, B` are equal.
+  - `TE_split`: under `Φ ⊢ φ ∨ ψ`, if `Φ, φ ⊢ A ≡ B` and `Φ, ψ ⊢ A ≡ B`, then `Φ ⊢ A ≡ B`.
+
+### 2.3 Dependent Kan composition (`com`)
+
+- **Typing:**
+  `com (i . A) r r' φ (i . t) b : A⟨r'/i⟩` given:
+  - `Ψ, i ∣ Φ↑ ∣ Γ↑ ⊢ A type`
+  - `Ψ, i ∣ Φ↑, φ↑ ∣ Γ↑ ⊢ t : A` (note: `φ` lives in `Ψ`, **not** mentioning `i`)
+  - `Ψ ∣ Φ ∣ Γ ⊢ b : A⟨r/i⟩`
+  - Boundary compatibility: `Ψ ∣ Φ, φ ⊢ t⟨r/i⟩ ≡ b : A⟨r/i⟩`.
+- **Derived operations:**
+  - Coercion: `coe (i . A) r r' b := com (i . A) r r' ⊥ (i . abort) b`
+  - Homogeneous composition: `hcom A r r' φ (i . t) b := com (_. A) r r' φ (i . t) b`
+- **Structural equations:**
+  - **Regularity (equal endpoints):** If `Φ ⊢ r = r'`, then `com (i . A) r r' φ (i . t) b ≡ b : A⟨r'/i⟩`.
+  - **Tube face:** If `Φ ⊢ φ`, then `com (i . A) r r' φ (i . t) b ≡ t⟨r'/i⟩ : A⟨r'/i⟩`.
+- **Type-directed computation of `com`:**
+  - **`Unit`:** `com (_. Unit) r r' φ t b ≡ tt : Unit` (follows from `Unit`-η).
+  - **`Pi (x : A) B`:** Computes pointwise to `lam x . com (i . B[coe^{-1} x / x]) ...` following Angiuli et al. §2.8 (p. 444).
+  - **`Sigma (x : A) B`:** First projection composes in `A`; second projection composes in `B` over the filler path of the first projection (Angiuli et al. §2.9, p. 445).
+  - **`PathP (j . A) a₀ a₁` (where `A`, `a₀`, `a₁` vary with the composition dimension `i`):** Computes to `plam (j . com (i . A) r r' (φ ∨ j=0 ∨ j=1) [φ ↦ i. papp t j | j=0 ↦ i. a₀ | j=1 ↦ i. a₁] (papp b j))` (Angiuli et al. §2.10, p. 447; Loquat `CartesianPaths/Typing.v:50`).
+  - **`Empty`:** Remains formal (no closed values exist).
+  - **`Bool`, `Nat`, `Sum` (ADR-09):** Follow Loquat `C1b`/`C5` (Cohen et al.'s second option, no equality reflection):
+    - `com` at `Bool` reduces to `true` (resp. `false`) when `b` and `t` are both `true` (resp. `false`), otherwise stays a formal constructor `fhcom`.
+    - `com` at `Nat` reduces to `zero` when `b` and `t` are `zero`, and to `succ (com ...)` when both are `succ`, otherwise `fhcom`.
+    - `com` at `Sum` reduces to `inl (com ...)` / `inr (com ...)` when both are matching injections, otherwise `fhcom`.
+
+With `F2`, the standard library derives `coe`, `transport`, `sym`, `trans`, and `J` (with propositional β on `refl`).
+
+---
+
+## 3. Fragment `F3`: Predicative Tarski Universes, `Glue`, and Univalence
+
+`F3` adds predicative Tarski universes and `Glue` types so univalence becomes a provable, computing theorem inside Feijoa.
+
+- **Universes & lifts (ADR-10):**
+  - Type former `U l` (`l : Nat`), decoding `El a` (when `a : U l`).
+  - Explicit cumulative lift `lift a : U (l + 1)` with decoding equation `El (lift a) ≡ El a`.
+  - Codes for every small type former: `cEmpty`, `cUnit`, `cBool`, `cNat`, `cSum`, `cPi`, `cSigma`, `cPathP`, `cGlue`, and `cU l : U (l + 1)`, each with its judgmental decoding equation (`El (cPi a b) ≡ Pi (El a) (El b)`, etc.) and lift equations commuting `lift` into codes.
+- **`Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`):**
+  - `Equiv A B` defined in the library via contractible fibers.
+  - `Glue φ T e A` (with `Φ, φ ⊢ T type`, `Φ, φ ⊢ e : Equiv T A`, `Φ ⊢ A type`) with strict face equation: under `Φ ⊢ φ`, `Glue φ T e A ≡ T`.
+  - `glue φ t a : Glue φ T e A` (with `Φ, φ ⊢ app e.fst t ≡ a : A`), equal to `t` under `φ`.
+  - `unglue φ e g : A` (carrying typed `φ, e` as in Loquat `C2`–`C5` so stability needs no presupposition), equal to `app e.fst g` under `φ` and `unglue φ e (glue φ t a) ≡ a`.
+  - `com` in `Glue` follows Angiuli et al. §2.11 (pp. 448–449); `com` in `U l` reduces to `cGlue` along a system over `φ ∨ r = r'`, matching Loquat `C4` (`CartesianUniverses/Typing.v`).
+- **Computational univalence:**
+  - `ua : Equiv (El a) (El b) → PathP (_. U l) a b` is defined as a library function using `plam (cGlue (i=0 ∨ i=1) ...)` (exactly as in Loquat `CartesianTarget/UaTyping.v`), requiring zero extra axioms.
+
+---
+
+## 4. Fragment `F4`: Circle HIT, Lists, and Optional Extensions
+
+- **Circle `S¹`:** `base : S¹`, `loop r : S¹` (`loop 0 ≡ base`, `loop 1 ≡ base`), `S1Rec C b (i . l) x` computing on `base`, `loop r`, and `fhcom` (Sterling & Angiuli Fig. 2 & Fig. 11; Loquat `C3`).
+- **`List A`:** Built-in polymorphic list type (`nil`, `cons`, `listRec`) with `com` following the `Nat` constructor-matching pattern (matching `nil`/`nil` and `cons`/`cons`, else `fhcom`), enabling unbounded recursive list extraction (`append` with length proof).
+- **Optional Swan `Id` (ADR-13):** `Id A a₀ a₁`, `idpair φ p`, and `J` with judgmental β on `refl` (Angiuli et al. §2.16; Loquat `C5`). Reuses `F2`'s cofibration `∧` without modifying the interval layer.
+- **Universe polymorphism (post-v1):** Level variables under constraints, following Loquat `D5-Lvl` instantiation semantics (`docs/plans/d5-levels.md` in Loquat).
+
+---
+
+## 5. Provenance and departures
+
+| Topic | Primary reference | Loquat reference (`32d2e5f8`) | Feijoa choice / departure |
+| --- | --- | --- | --- |
+| Cartesian interval & cofibrations | Angiuli et al., MSCS 2021, §§2.3–2.4, §2.16 | `CartesianInterval/Syntax.v`, `CartesianInterval_Conj/Syntax.v` | Include `∧` and freshness rule from `F2` (ADR-08) |
+| Dependent `PathP`, systems, `com` | Angiuli et al., §§2.4–2.10 | `CartesianPaths/Typing.v`, `CartesianPiSigma/Typing.v` | Split `F1` (no `com`) from `F2` (`com`); use `TE_absurd`/`TE_split` instead of type-level systems |
+| `Bool`, `Nat`, `Sum` `com` | Cohen et al., TYPES 2015 / arXiv:1611.02108 §4.5 | `CartesianPaths/Typing.v`, `CartesianTarget/Typing.v` | Omit equality reflection so conversion stays decidable (ADR-09) |
+| Tarski universes & `Glue` | Angiuli et al., §§2.11–2.12 | `CartesianGlue/Typing.v`, `CartesianUniverses/Typing.v`, `CartesianTarget/UaTyping.v` | Tarski `U l`/`El`/`lift` (ADR-10); `unglue` carries typed `(φ, e)` |
+| Circle `S¹` | Sterling & Angiuli, LICS 2021, Figs. 2 & 11 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
+| Global signatures | Standard MLTT signatures | `MLTTTarget/Signature/` (`D5-Sig`) | Included from `F1` (unlike Loquat `C1`–`C5`, which had no globals) |

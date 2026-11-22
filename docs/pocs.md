@@ -1,0 +1,114 @@
+# Proof-of-Concept Program
+
+Feijoa tests its highest-risk architectural bets with small, time-boxed proofs of concept (PoCs) before committing thousands of lines of mainline code to a choice that is expensive to undo. Each PoC follows the lifecycle in [organization.md](organization.md#proof-of-concept-poc-lifecycle): code lives in `Feijoa/Experiments/<name>/` (never imported by `Feijoa.lean`), runs within a hard budget, produces a short report under `docs/experiments/<name>.md`, updates its gated ADR in [decisions.md](decisions.md), and either graduates into `Feijoa/` or is deleted.
+
+## Overview and sequencing
+
+| PoC | Gates | Core question | When it runs | Budget |
+| --- | --- | --- | --- | --- |
+| **PoC 1: Cubical presheaf model in Lean 4** | ADR-03, ADR-12 | How costly is a `Type`-valued Cartesian cubical presheaf model (`Π`, `Σ`, `Bool`, `Nat`, `PathP`, diagonals) in Lean 4 without Mathlib? | Phase 0 (first) | ≤ 450 LOC, ≤ 2 sessions |
+| **PoC 2: Binder representation shootout** | ADR-06 | For dual-scoped syntax (dimensions + terms), is well-scoped `Fin` or unscoped `Nat` cheaper for `subst_dsubst_comm` and checking in Lean 4? | Phase 0 (parallel with PoC 1) | ≤ 500 LOC total (both variants), ≤ 2 sessions |
+| **PoC 3: Annotated `.fj` file checker + soundness** | ADR-07 | Can we verify a total parser, resolver, elaborator, and `checkFiles_sound` directly on a multi-declaration `.fj` file? | Phase 0 / start of Phase 1 | ≤ 500 LOC, ≤ 2 sessions |
+| **PoC 4: Unbounded `Nat` extraction + self-certifying emission** | ADR-11 | Can `CoreIR` lower recursive `Nat` functions and emit Lean code with a kernel-checked agreement theorem + verified JSON codec? | Phase 0 / early Phase 1 | ≤ 450 LOC, ≤ 2 sessions |
+| **PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed** | `F2` architecture | Is compiled Lean fuel-bounded NbE over Cartesian cofibrations (`=, ∨, ∧, ∀`) fast enough on open terms and diagonals, with soundness proved ahead of completeness? | Gate into Phase 2 (`F2`) | ≤ 700 LOC, ≤ 3 sessions |
+| **PoC 6: Computational univalence extraction (`ua`)** | ADR-11 (`F3` extraction) | Does static residualization compile `transport (ua negEquiv)` and `Nat ≃ BinNat` transport into zero-overhead native Lean code? | Gate into Phase 3 (`F3`) extraction | ≤ 600 LOC, ≤ 3 sessions |
+
+---
+
+## PoC 1: Cubical presheaf model ergonomics in Lean 4
+
+- **Gated decisions:** [ADR-03](decisions.md#adr-03-checking-architecture-standalone-verified-kernel-vs-lean-model-translation), [ADR-12](decisions.md#adr-12-mathlib-dependency-policy).
+- **Risk targeted:** Building a dependent cubical presheaf model in Lean 4 without Mathlib may suffer severe `Eq.rec` / `HEq` dependent-transport ("cast") boilerplate, or may work cleanly enough to serve both consistency and extraction specification.
+- **Concrete artifact (`Feijoa/Experiments/PresheafModel/`):**
+  1. Define `CubeSub`, `SemCtx`, `SemTy`, `SemTm`, `Empty`, `Bool`, `Nat`, `Π`, `Σ`, and `Type`-valued `PathP` (with `Prop`-valued naturality and boundary proofs) following [design/model.md](design/model.md).
+  2. Restrict an open dependent path along a **diagonal** substitution `i, j ↦ i` and prove both endpoint laws and `funext` for paths.
+  3. Interpret a miniature `F1` syntax fragment (`Bool`, `Nat`, `Π`, `PathP`) into the model and prove `¬ HasType ... Empty` (consistency) and `⟦t⟧.val 0 .unit : Nat` (ground adequacy).
+  4. Audit `#print axioms` on every theorem.
+- **Measurements to record:** Total lines of Lean, count of explicit `▸`/`cast`/`HEq` steps, which equations hold by `rfl` vs. require proofs, build time, and exact `#print axioms` output.
+- **Decision matrix:**
+  - *Clean build (≤ 450 LOC, manageable transport proofs, zero `Classical.choice`):* Confirm `Feijoa/Model` on Lean core for `F1`, keeping standalone verified kernel for `feijoa check` (ADR-03).
+  - *Heavy transport friction in naive `SemTy`, solvable via split CwF / indexed families:* Revise `design/model.md` representation before `F1` Model begins.
+  - *Intractable without Mathlib or unusable for checking:* Confirm ADR-03 strongly (never use model for checking), keep `F1` consistency via syntactic normalization/simple set model, and defer full cubical model to a separate Mathlib-backed `F3` package.
+- **Explicitly leaves out:** Cofibrations, Kan `com`, `Glue`, universes, and `S¹`.
+
+## PoC 2: Binder and syntax representation shootout
+
+- **Gated decision:** [ADR-06](decisions.md#adr-06-binder-representation-in-core-syntax).
+- **Risk targeted:** Changing binder representation after `F1` lands forces rewriting every syntax, rule, kernel, model, and extraction proof. Feijoa has *two* variable scopes (dimensions + terms), making substitution commutation (`subst_dsubst_comm`) the decisive stress test.
+- **Concrete artifact (`Feijoa/Experiments/Binders/`):**
+  Implement the same tiny dependent fragment (`Dim`, `Bool`, `Π`, `PathP`) **twice** side by side:
+  - *Variant A (Well-scoped):* `Dim d`, `Tm d n` indexed by `Fin d` and `Fin n`.
+  - *Variant B (Unscoped):* `Dim`, `Tm` using `Nat` indices plus `Scoped d n` predicates.
+  In both variants, prove:
+  1. Dimension substitution identity and composition (`dsubst_id`, `dsubst_comp`).
+  2. Term substitution identity and composition (`subst_id`, `subst_comp`).
+  3. **Commutation law** `(t[γ])⟨σ⟩ = (t⟨σ⟩)[γ⟨σ⟩]`.
+  4. One small bidirectional typechecker step for `plam` and `lam` with soundness.
+- **Measurements to record:** Lines of code per variant, count of index casts / `Fin` arithmetic rewrites vs. scoping side-condition discharges, compile time, and readability for future contributors/agents.
+- **Decision matrix:**
+  - *Variant A is ≤ 1.25× Variant B's lines with minimal cast pain:* Adopt well-scoped `Fin` syntax (stronger invariants by construction).
+  - *Variant A hits dependent-index cast friction (> 1.25× lines or fragile rewrites):* Adopt unscoped `Nat` + `Scoped` predicates (matching Loquat's proven pattern), optionally evaluating `lean-subst` as a helper.
+- **Explicitly leaves out:** Global signatures, cofibrations, `com`, NbE, and surface parsing.
+
+## PoC 3: End-to-end annotated `.fj` file checker with soundness
+
+- **Gated decision:** [ADR-07](decisions.md#adr-07-surface-to-core-verification-boundary).
+- **Risk targeted:** Proving soundness from raw `String` bytes through lexing, parsing, name resolution, elaboration, and kernel checking (`checkFiles_sound`) can easily blow up if the parser or correspondence relation is over-engineered.
+- **Concrete artifact (`Feijoa/Experiments/FileCheck/`):**
+  1. Implement a total recursive-descent parser for a tiny `V1` subset (`module`, `def`, `theorem`, `axiom`, `Bool`, `Nat`, `Pi`, `PathP`) over a minimal 2-file import graph.
+  2. Specify `ParsesTo`, `ElaboratesTo`, and `AssumptionsSound` in Lean.
+  3. Prove `checkFiles_sound` end-to-end with zero `sorry` and zero `Classical.choice`.
+  4. Write negative tests: syntax error with source span, unknown identifier, false path boundary, **ill-typed final declaration**, and a planted mutation test confirming that altering a theorem's statement breaks `ElaboratesTo`.
+- **Measurements to record:** Parser + correspondence proof size relative to kernel code, diagnostic clarity, and time to extend the grammar by one new constructor.
+- **Decision matrix:**
+  - *Direct `parse_sound` + `resolve_elab_sound` stays clean (≤ 350 LOC proof overhead):* Graduate directly into `Feijoa/Frontend` for `V1` (`F1`–`F3`).
+  - *Direct parser verification is brittle or dominates effort:* Split immediately into an untrusted parser/elaborator + a tiny verified S-expression/canonical-printer round-trip validator (or verified token-stream checker) that still proves Clause 4 of `checkFiles_sound`.
+- **Explicitly leaves out:** Implicit arguments, metavariables, operator precedence sugar, and disk caching.
+
+## PoC 4: Unbounded `Nat` extraction and self-certifying Lean emission
+
+- **Gated decision:** [ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission).
+- **Risk targeted:** Moving beyond `F0`'s finite 2-row Boolean truth table requires residualizing recursive definitions over unbounded inputs (`Nat`), proving termination + input/output agreement for *every* runtime input, and shrinking the string-emitter TCB.
+- **Concrete artifact (`Feijoa/Experiments/NatExtract/`):**
+  1. Define a minimal `CoreIR` (`Bool`, `Nat`, `Pair`, `ite`, `natFold`, `letVal`) with a total Lean evaluator `CoreIR.eval`.
+  2. Lower checked `F1`-style `add : Nat → Nat → Nat` and `mul` (plus a proof-bearing pair projection `fst (pair (add m n) proof)`) from core terms to `CoreIR`.
+  3. Prove `extract_sound` quantifying over all `m n : Nat` (no finite enumeration!).
+  4. Implement a **self-certifying Lean emitter** (`--emit lean --verify`) that writes `Extracted.lean` containing `def exported` *and* an automatically generated Lean proof `theorem exported_agrees : ∀ m n, exported m n = ...` verified by `lean` before `leanc` compiles the native binary.
+  5. Wire a verified JSON codec (`decodeJson (encodeJson x) = .ok x`) and run the native binary on runtime inputs supplied via stdin (`0`, `17`, `10000`, malformed JSON).
+- **Measurements to record:** Proof complexity of `extract_sound`, size and compile time of the self-certifying emitted `.lean` file, native runtime on `add`/`mul`, and `#print axioms`.
+- **Decision matrix:**
+  - *Self-certifying emission compiles fast (< 5 s) and scales to nested `natFold`:* Adopt `CoreIR` + self-certifying Lean emission as Feijoa's standard `F1`–`F4` extraction pipeline.
+  - *Generated Lean proofs blow up on larger recursive functions:* Keep `CoreIR` + `extract_sound` proved in Lean, emit plain Lean without per-export generated proofs by default, and rely on a tiny audited pretty-printer + differential tests (keeping `--verify` opt-in).
+- **Explicitly leaves out:** Cubical `com`, `Glue`, `List`, higher-order runtime exports, and machine-word optimization.
+
+## PoC 5: Open Cartesian cofibrations, `com`, and fuel-bounded NbE speed
+
+- **Gated milestone:** Phase 2 (`F2`) entry gate.
+- **Risk targeted:** Two risks observed in Loquat's cubical deciders (which rely on linear fuel search via `ConstructiveEpsilon`): (1) Cartesian cofibrations with `∧` and `∀` plus face-splitting conversion can become slow or brittle on diagonals; (2) checking soundness must remain cleanly decoupled from full cubical normalization.
+- **Concrete artifact (`Feijoa/Experiments/CubicalNbE/`):**
+  1. Implement `Cof` (`=, ∨, ∧, ∀`) and DNF + unifier `entailsDec` in Lean (following Loquat `C1a-Conj`), proving soundness and completeness, and passing the negative test rejecting `i = 0 ∨ i = 1`.
+  2. Implement `Bool` + `Π` + `PathP` + `com` + `split` + `abort` with fuel-bounded face-aware NbE and bidirectional checker.
+  3. Prove **soundness** (`checkDecl_sound`) *without* proving normalization/completeness.
+  4. Benchmark native compiled Lean execution time and fuel usage on 10 stress tests: open terms under `φ ∨ ψ`, diagonals, nested `com` in `PathP` (`sym`, `trans`, `J`-transport), and deep terms with deliberate `--fuel` exhaustion.
+- **Measurements to record:** Wall-clock check times (ms) and fuel consumed across the 10 stress tests; proof lines for soundness vs. Loquat's `C1b`/`C1c` sizes; whether any rule in [rule-sheet.md](design/rule-sheet.md) needs tightening for presupposition or overlap checks.
+- **Decision matrix:**
+  - *Native checks run in < 50 ms on stress tests and soundness stays modular:* Proceed to full `F2` across all `F1` types.
+  - *Fuel-bounded NbE blows up exponentially on nested face splits:* Add conversion memoization keyed by `(Φ, Γ, t, u)` or switch face splitting to lazy neutral trees before building `F3` (`Glue` doubles face-splitting pressure).
+- **Explicitly leaves out:** Universes, `Glue`, `S¹`, and completeness/gluing proofs.
+
+## PoC 6: Computational univalence extraction (`transport (ua e)`)
+
+- **Gated decision:** [ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission) (`F3` extraction architecture).
+- **Risk targeted:** Feijoa's defining claim is that programs using computational univalence (`ua` via `Glue`) extract to clean, fast, verified native code. If static cubical residualization fails to eliminate `Glue`/`com` redexes on symbolic inputs (or blows up term sizes exponentially), `F3` extraction must pivot.
+- **Concrete artifact (`Feijoa/Experiments/UAExtract/`):**
+  1. Over a single-universe (`U 0`) + `Glue` + `Bool` + `Nat` fragment, check:
+     - *Case A:* `negByUA : Bool → Bool` via `coe` along `ua negEquiv`.
+     - *Case B:* `binSucc : BinNat → BinNat` (or `natAddViaBin : Nat → Nat → Nat`) via `transport` along `ua natBinEquiv` (testing data refinement from unary specifications to binary representations via computational univalence).
+  2. Run Stage 1 static cubical residualization into `CoreIR` and compile to native Lean code.
+  3. Confirm that a **dynamic** (input-dependent) universe path `if b then ua idEquiv else ua negEquiv` is either cleanly residualized by case splitting on `b` or diagnosed with an exact `.liveCubicalOp` trace.
+- **Measurements to record:** Residual `CoreIR` AST size (checking for exponential duplication in `Glue` `com`), native execution speed vs. hand-written Lean `not`/`add`, and proof effort for `Glue` residualization soundness.
+- **Decision matrix:**
+  - *Static residualization eliminates all `Glue`/`com` into compact `CoreIR` (`≤ 3×` hand-written size):* Adopt static residualization + `CoreIR` for `F3`–`F4`.
+  - *`Glue` `com` expands into huge residual terms:* Add `let`-binding preservation (ANF / sharing) and `idEquiv` simplification passes inside Stage 1 before emitting `CoreIR`.
+  - *Common programs inherently need dynamic universe paths:* Build the verified source-evaluator fallback backend described in [design/extraction.md](design/extraction.md#alternative-fallback-backend-source-evaluator-packaging).
+- **Explicitly leaves out:** Full universe hierarchy (`l > 0`), `S¹`, and general proof-irrelevance erasure.

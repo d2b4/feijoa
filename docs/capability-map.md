@@ -1,0 +1,55 @@
+# Capability Map
+
+This file tracks the current verification and implementation state of Feijoa's language fragments, subsystems, proof-of-concept experiments, and open defects. It holds **current state only**; history lives in `git log`.
+
+**States:**
+- `verified`: implemented in mainline `Feijoa/`, covered by Lean theorems pinned in `Feijoa/Audit.lean` with passing `#print axioms` checks, positive/negative tests, and `scripts/verify.sh`.
+- `prototype`: implemented with partial Lean proofs and tests, not yet meeting full v1 specification or audit contract.
+- `partial`: started in mainline `Feijoa/` with some components or proofs remaining.
+- `absent`: not started.
+- `n/a`: does not apply to this row.
+
+## 1. Language fragments
+
+| Fragment | Scope | Syntax & Rules | Stability | Kernel Soundness | Model Cons & Adeq | Completeness / Dec | V1 File Check (`checkFiles`) | Extraction (`extract_sound`) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **`F0`** | Single Boolean path (`Feijoa/Cubical.lean`) | prototype | n/a | prototype (boundary check) | n/a | prototype (symbolic reduction) | n/a (Lean constructors only) | prototype (2-row `Table`, native test passes) |
+| **`F1`** | Dependent path core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`) | absent | absent | absent | absent | absent | absent | absent (unbounded `Nat`/`DataTy` via `CoreIR`) |
+| **`F2`** | `F1` + Cartesian cofibrations (`=, ∨, ∧, ∀`), `abort`, `split`, dependent `com` | absent | absent | absent | absent | absent | absent | absent |
+| **`F3`** | `F2` + predicative Tarski `U l`, `El`, `lift`, `Glue`, computational `ua` | absent | absent | absent | absent | absent | absent | absent (static `ua`/`Glue` residualization) |
+| **`F4`** | `F3` + Circle `S¹`, `List`, optional Swan `Id` (ADR-13) | absent | absent | absent | absent | absent | absent | absent (`List` recursive extraction) |
+
+Notes:
+- `F0` is documented in [prototype.md](prototype.md). On 2026-11-21, `lake build`, `lake test`, and `tests/extraction.sh` pass on Lean `4.36.0`; `#print axioms` on `Expr.reduce_correct`, `Checked.endpoints_correct`, and `Checked.extract_correct` reports `[propext]` only.
+- `F1`–`F4` share one evolving `Feijoa/` codebase (ADR-14) and are specified in [design/rule-sheet.md](design/rule-sheet.md).
+
+## 2. Subsystems and verification infrastructure
+
+| Subsystem | Target path | State | Notes / Next step |
+| --- | --- | --- | --- |
+| Toolchain & Lake build | `lean-toolchain`, `lakefile.toml` | prototype | Pinned `v4.36.0`; add `FeijoaAudit` target in Phase 1 |
+| Axiom & signature audit | `Feijoa/Audit.lean` | absent | Create at start of Phase 1 alongside `scripts/verify.sh` |
+| Unified verification gate | `scripts/verify.sh` | absent | Create at start of Phase 1 (enforces build, tests, audit, `sorry`/axiom bans, extraction) |
+| Negative test corpus | `FeijoaTests/Negative.lean` | partial | `F0` boundary/extensionality tests exist in `FeijoaTests.lean`; expand per [design/correctness.md](design/correctness.md) |
+| CLI (`check` / `extract` / `--json`) | `Feijoa/CLI/`, `Main.lean` | prototype | `F0` CLI runs `feijoa` and `feijoa extract`; replace with `checkFiles`/`extractFile` in `F1` |
+| Verified JSON codecs | `Feijoa/Extract/Codec.lean` | absent | Introduced in PoC 4 and graduated in `F1` |
+| Self-certifying Lean emitter | `Feijoa/Extract/EmitLean.lean` | absent | Tested in PoC 4; `F0` uses unverified `Table.emitLean` string printer |
+| `V2` elaborator, metavariables & tactics | `Feijoa/Frontend/Elab/` | absent | Phase 4 (after `F1`–`F3` `V1` end-to-end pipeline works) |
+| `V3` LSP server & module cache | `Feijoa/LSP/` | absent | Post-v1 |
+
+## 3. Proof-of-concept experiments
+
+Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link to report>)`, or `dropped` as each runs.
+
+| PoC | Gates | State | Report |
+| --- | --- | --- | --- |
+| PoC 1: Cubical presheaf model in Lean 4 | ADR-03, ADR-12 | planned | — |
+| PoC 2: Binder representation shootout | ADR-06 | planned | — |
+| PoC 3: Annotated `.fj` file checker + soundness | ADR-07 | planned | — |
+| PoC 4: Unbounded `Nat` extraction + self-certifying emission | ADR-11 | planned | — |
+| PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed | Phase 2 (`F2`) | planned | — |
+| PoC 6: Computational univalence extraction (`ua`) | ADR-11 (`F3` extract) | planned | — |
+
+## 4. Open defects
+
+(none)

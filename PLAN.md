@@ -1,35 +1,128 @@
-# Planning Feijoa
+# Feijoa Project Plan
 
-The product is a file checker for programs and proofs in a HoTT-based language, together with an extractor for verified programs. The immediate planning question is whether a Lean model of Cartesian cubical type theory can serve both as the meaning of a checked declaration and as the specification for its executable implementation. We propose investigating that route first. [Project vision and current state](README.md) · [Model and translation design](docs/design/model.md)
+Feijoa's version 1 deliverable is a **standalone, machine-verified batch checker (`feijoa check`) and verified program extractor (`feijoa extract`)** for Cartesian cubical type theory, written and proved sound in Lean 4 (`v4.36.0`). See [docs/vision.md](docs/vision.md) for the product boundary, [docs/design/README.md](docs/design/README.md) for the system architecture, and [docs/capability-map.md](docs/capability-map.md) for live status.
 
-## Starting point
+## Starting point (2026-11-21)
 
-We have a working Lean build, a binary, a small expression language with dimension variables, and machine-checked proofs about its evaluator and Boolean extractor. We also have designs for the full system's kernel, front end, file-level correctness theorem and extraction contract. The prototype takes its input from Lean constructors. The first architectural milestone is a Feijoa file whose declarations can be traced through checking, interpretation and export. [Prototype record](docs/prototype.md) · [System design](docs/design/README.md)
+The repository builds a working Lean `4.36.0` library (`Feijoa`), CLI (`feijoa`), unit tests (`FeijoaTests`), and native compilation test (`tests/extraction.sh`) for the **`F0` Boolean path prototype** ([docs/prototype.md](docs/prototype.md)). All three prototype theorems in [Feijoa/Cubical.lean](Feijoa/Cubical.lean) compile with zero `sorry` and depend only on `[propext]`. What remains to build is the real prover: multi-module `.fj` source checking, dependent cubical rules (`F1`–`F4`), semantic consistency, unbounded recursive extraction, and computational univalence.
 
-## How to divide the work
+## Roadmap and phase gates
 
-| Part | Design it owns | What the next part can rely on |
-| --- | --- | --- |
-| Object theory | Specify contexts, substitution, typing, judgmental equality and computation for a named fragment. Identify exactly which rules are taken from Loquat or the Cartesian literature. | A statement of what constitutes a Feijoa derivation, independent of any particular implementation. |
-| Cubical model in Lean | Give types and terms an interpretation over cubes. Define restriction, dependent paths and the laws each supported operation must satisfy. | A Lean type for a translated statement and a construction interpreting each permitted proof rule. |
-| Source translation and checking | Define annotated text syntax, name resolution and translation of statements, definitions and proof bodies. Retain the explicit core term and evidence of its typing. | A checked declaration tied to a source location and its assumptions, together with its interpretation in the model. |
-| Correctness of the prover | Relate the actual file checker's success to the grammar, elaboration and cubical judgments. Prove that interpretation respects those judgments. | A precise account of what Lean has verified about the submitted file and which assumptions the author used. |
-| Executable code | Select exports with concrete data representations. Translate their computational content to executable Lean and prove agreement with the model at that interface. | A callable function or binary, its input and output contract, and the scope of the preservation proof. |
+The project advances through five phases. Every phase ends with an **observable end-to-end exit gate** and keeps `main` green. Risky bets are resolved up front by time-boxed PoCs ([docs/pocs.md](docs/pocs.md)) rather than discovered mid-rewrite.
 
-The model and file front end can be designed against the same judgments. The extractor needs the model's notion of observable data and the checked definition's structure. It can start on ordinary recursive data while the theory work proceeds on composition, universes and univalence.
+```mermaid
+flowchart LR
+    P0["Phase 0: Decision PoCs\n(PoC 1–4 + Owner ADRs)"]
+    P1["Phase 1: F1 Vertical Slice\n(Dependent Path Core +\ncheckFiles + Nat Extract +\nAudit & verify.sh)"]
+    PoC5["PoC 5 Gate\n(Cofibrations + com +\nNbE Speed)"]
+    P2["Phase 2: F2 Full Kan Core\n(Cofibrations, Systems,\ncom on all F1 types,\nF2 Model)"]
+    PoC6["PoC 6 Gate\n(Static ua/Glue\nResidualization)"]
+    P3["Phase 3: F3 Univalent Core\n(Tarski U l, Glue, ua,\nVerified Univalent Extract)"]
+    P4["Phase 4: F4 & v1 Release\n(S1, List, Optional Swan Id,\nFlagship Certified Programs)\n→ V2 Elaborator/Tactics"]
 
-## Next planning and design work
+    P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4
+```
 
-1. **Write the first rule sheet.** Choose an annotated fragment with separate dimension and term binders, a ground data type, dependent functions and dependent paths. For each former, write formation, introduction, elimination, conversion and substitution rules. State how a face restriction changes a judgment. Mark which operations need general composition in the following fragment. The result should be specific enough for two implementations to agree on a disputed conversion.
-2. **Design one concrete model of those rules.** Specify the Lean types for a cube substitution, context, dependent family, term and restriction. Work through path abstraction and application in a generic dimension. Identify which laws compute by Lean reduction and which require a Lean proof. The outcome is a choice of representation with the outstanding obligations recorded. [Model proposal](docs/design/model.md)
-3. **Specify the translator's evidence and the file theorem.** Give the grammar for one module, the checked output for a declaration, and the Lean proposition connecting that output to the statement actually present in the file. Trace an open dependent declaration through the interfaces. Show where an invalid boundary or a translator that changes the stated theorem would be caught. [Language design](docs/design/language.md) · [Correctness design](docs/design/correctness.md)
-4. **Define the first executable subset.** Add natural numbers and structural recursion to the planned export fragment. Write its target grammar, the representation of data, and the agreement theorem for inputs of arbitrary size. Decide how to explain a checkable declaration whose live computation the backend cannot yet translate. [Extraction design](docs/design/extraction.md)
-5. **Use the first implementation to decide the architecture.** Once these contracts are written, build a small model, translator and exporter for the selected rules. Require evidence from each boundary below before committing the wider prover to this route.
+---
 
-| Question for that implementation | Evidence for the decision |
-| --- | --- |
-| Can the model express open cubical computation? | Restrict an open dependent path along a dimension substitution, including a diagonal. Prove the substitution and endpoint equations in Lean. |
-| Does checking preserve the author's claim? | Check files containing both definitions and proofs. Produce a Feijoa derivation and its Lean interpretation. Reject a malformed proof and a false boundary, with the source location. |
-| Can checked mathematics run as ordinary code? | Translate a structurally recursive export to a Lean function. Prove its result agrees with the interpreted declaration on every representable input. Compile it and run it on inputs supplied after the build. |
+### Phase 0: Architectural De-Risking (PoCs 1–4 & Owner Decisions)
 
-If the model expresses the rules but its general objects have no useful executable representation, retain it as a specification and compile the checked syntax with a separate correctness proof. If conversion in the model identifies more terms than Feijoa's rules permit, use an explicit conversion checker that produces derivations. Both choices preserve the file and export contracts. Record the choice and supporting evidence before expanding to full Kan composition, Glue, univalent universes or higher inductive types.
+**Goal:** Resolve every lock-in architectural choice with measured Lean 4 evidence before writing mainline `F1` code.
+
+**Parallel tracks:**
+1. **Run [PoC 1](docs/pocs.md#poc-1-cubical-presheaf-model-ergonomics-in-lean-4)** (Lean cubical presheaf model ergonomics, diagonal path restriction, `cast` overhead) → informs **ADR-03** & **ADR-12**.
+2. **Run [PoC 2](docs/pocs.md#poc-2-binder-and-syntax-representation-shootout)** (well-scoped `Fin` vs. unscoped `Nat` dual-scope syntax and `subst_dsubst_comm`) → decides **ADR-06**.
+3. **Run [PoC 3](docs/pocs.md#poc-3-end-to-end-annotated-fj-file-checker-with-soundness)** (total `V1` parser + `checkFiles_sound` on a 2-file `.fj` program) → decides **ADR-07**.
+4. **Run [PoC 4](docs/pocs.md#poc-4-unbounded-nat-extraction-and-self-certifying-lean-emission)** (`CoreIR` + unbounded `Nat` extraction + self-certifying Lean emission + verified JSON codec) → informs **ADR-11**.
+5. **Confirm open owner decisions** in [docs/vision.md](docs/vision.md#open-owner-decisions) (v1 batch-first priority, ADR-03 checking architecture, ADR-05 Lean axiom policy, ADR-12 Mathlib policy, ADR-13 Swan `Id`).
+
+**Exit gate:** Reports for PoCs 1–4 exist in `docs/experiments/`, ADRs 03, 05, 06, 07, 11, and 12 are marked decided in [docs/decisions.md](docs/decisions.md), and temporary PoC code is either staged to graduate or deleted.
+
+---
+
+### Phase 1: Fragment `F1` End-to-End Vertical Slice
+
+**Goal:** Deliver the first real standalone Feijoa prover and extractor: multi-file `.fj` modules, dependent functions (`Π` βη), dependent pairs (`Σ` βη), `Empty`/`Unit`/`Bool`/`Nat`/`Sum` with dependent eliminators, dependent paths (`PathP`), global signatures, end-to-end `checkFiles_sound`, `F1` semantic consistency, and unbounded `Nat` native extraction.
+
+**Build order (minimizing rework across workstreams):**
+1. **Verification harness first (`WS5`):** Add `Feijoa/Audit.lean`, `FeijoaTests/Negative.lean`, and `scripts/verify.sh` enforcing build, tests, `#print axioms`, zero `sorryAx`/`ofReduceBool`, and no `partial` in verified modules.
+2. **Frozen core specification (`WS1`):** Implement `Feijoa/Syntax/` (with PoC 2's winning binder encoding + `subst_dsubst_comm`) and `Feijoa/Rules/` matching [docs/design/rule-sheet.md](docs/design/rule-sheet.md#1-fragment-f1-dependent-path-core), plus weakening and substitution stability lemmas.
+3. **Parallel fan-out against frozen `F1` `Rules`:**
+   - **Kernel (`WS1`):** Fuel-bounded environment `whnf`/conversion with typed η and bidirectional `checkDecl`, plus `checkDecl_sound`.
+   - **Model (`WS2`):** `F1` Lean cubical presheaf model (`Feijoa/Model/`), `interp_sound`, consistency (`¬ HasType ... Empty`), and ground `Bool`/`Nat` adequacy.
+   - **Front End (`WS3`):** `V1` annotated `.fj` lexer, parser, acyclic import loader, scope resolver, elaborator, structured `--json` diagnostics, and `checkFiles_sound`.
+   - **Extraction (`WS4`):** Stage 1 residualizer + `CoreIR` + self-certifying Lean emitter + verified JSON codecs for `Unit`/`Bool`/`Nat`/`Pair`/`Sum`, plus `extract_sound`.
+4. **CLI & integration (`WS3`/`WS4`):** Replace `Main.lean` with thin driver for `feijoa check` and `feijoa extract`; add checked `.fj` examples (`examples/NatAdd.fj`, `examples/Funext.fj`) compiled and executed natively via `tests/extraction.sh`.
+
+**Exit gate:**
+- `feijoa check examples/NatAdd.fj` and `feijoa extract examples/NatAdd.fj --entry Examples.NatAdd.add --output add_bin` succeed natively and compute arbitrary runtime `Nat` sums via JSON stdin/stdout.
+- `Feijoa/Audit.lean` pins `checkFiles_sound`, `Model.consistency`, and `Extract.extract_sound` with zero `sorryAx`, zero `ofReduceBool`, and zero `Classical.choice`.
+- All `F1` negative tests (including last-declaration failure, false path boundary, axiom-in-export rejection, and `.outOfFuel` exit code `3`) pass.
+
+---
+
+### Phase 2: Fragment `F2` — Cartesian Cofibrations & Dependent Kan Composition
+
+**Entry gate:** Run **[PoC 5](docs/pocs.md#poc-5-open-cartesian-cofibrations-com-and-fuel-bounded-nbe-speed)** (cofibration decider + face-aware NbE speed and soundness on `Bool`/`Π`/`PathP` `com`).
+
+**Deliverables:**
+1. **Cofibrations (`Feijoa/Syntax/Cof.lean`, `Feijoa/Kernel/Cof.lean`):** `=, ∨, ∧, ∀` (ADR-08), DNF + unifier `entailsDec`, soundness and completeness for the cube model, negative test rejecting `i = 0 ∨ i = 1`.
+2. **Systems & Kan `com` (`Feijoa/Rules/`, `Feijoa/Kernel/`):** `abort`, `split`, `TE_absurd`/`TE_split`, dependent `com` with regularity, tube face equation, type-directed computation on `Unit`/`Π`/`Σ`/`PathP`, and Cohen-style `fhcom` on `Bool`/`Nat`/`Sum` (ADR-09).
+3. **Face-aware NbE & soundness:** Extend `eval_sound`, `convTm_sound`, `checkDecl_sound`, `checkFiles_sound`, and `V1` `.fj` syntax for `com`/`split`/`abort`.
+4. **Standard library (`examples/Path.fj`):** Derive `coe`, `transport`, `sym`, `trans`, `cong`, and propositional `J` in Feijoa `.fj` source files without axioms.
+5. **Semantic model (`WS2`):** Upgrade `Feijoa/Model` to Kan fibrant families and re-prove `F2` consistency (explicitly auditing any axioms in `Feijoa/Audit.lean`).
+6. **Extraction (`WS4`):** Extend Stage 1 residualization to eliminate static `com`/`coe` over `F2` types and diagnose unreduced runtime `com`.
+
+**Exit gate:** `examples/Path.fj` checks under `feijoa check` with zero assumptions, `transport` along checked paths extracts and runs natively, and all `F2` negative tests (overlapping incompatible systems, bad `com` cap, invalid `i = 0 ∨ i = 1` cover) fail with accurate spans.
+
+---
+
+### Phase 3: Fragment `F3` — Tarski Universes, `Glue`, and Computational Univalence
+
+**Entry gate:** Run **[PoC 6](docs/pocs.md#poc-6-computational-univalence-extraction-transport-ua-e)** on single-universe `Glue` + `ua` residualization before finalizing `F3` extraction.
+
+**Deliverables:**
+1. **Predicative Tarski universes (ADR-10):** `U l`, `El`, explicit `lift`, codes for every `F2` former plus `cGlue` and `cU`, and `com` in `U l` (following Loquat `C4`).
+2. **`Glue` types:** `Glue`, `glue`, `unglue` (carrying typed `φ, e`), face equations, and `com` in `Glue`.
+3. **Computational univalence in `.fj`:** Define `Equiv` (contractible fibers) and `ua` as checked Feijoa library code (`examples/Univalence.fj`), prove `transport (ua e) x ≡ e.toFun x` (up to path / judgmental reduction as specified), and prove univalence without axioms.
+4. **Flagship extraction milestone:** Check and extract:
+   - `negByUA : Bool → Bool` via `coe` along `ua negEquiv`, producing native code identical in behavior to direct Boolean negation;
+   - a recursive `Nat`/`BinNat` operation transported along `ua natBinEquiv`, proving computational univalence extracts to zero-overhead native code for unbounded inputs.
+5. **Semantic model (`WS2`):** Evaluate Mathlib vs. core Lean (ADR-12) and build the `F3` fibrant universe model (note: `F3` checker soundness and extraction do not block on finishing the full `F3` semantic universe model).
+
+**Exit gate:** `examples/Univalence.fj` checks with zero assumptions; `feijoa extract` compiles `negByUA` and `Nat`/`BinNat` transport to standalone native binaries that pass integration tests; Girard's paradox and `U 0 : U 0` are rejected in `FeijoaTests/Negative.lean`.
+
+---
+
+### Phase 4: Fragment `F4` (v1 Completion) & Path to `V2`
+
+**v1 completion deliverables (`F4`):**
+1. **Circle HIT (`S¹`):** `base`, `loop`, `S1Rec` (computing on `base`, `loop`, `fhcom`), plus checked `examples/Circle.fj` (winding number / `Ω¹(S¹) ≃ ℤ` over `Nat`/`Int`).
+2. **`List A` and unbounded list extraction:** Built-in `List` with `listRec`, `CoreIR.listFold`, verified JSON list codec, and checked `append` with length path proof extracted natively.
+3. **Optional Swan `Id` (ADR-13):** Add only if owner confirms judgmental `J` is needed; reuses `F2`'s cofibration `∧`.
+4. **Completeness / decidability proofs (`L5`):** Prove bidirectional completeness (`∃ fuel, checkDecl ... = .ok ...`) for `F1` (and progressively `F2`–`F3`), closing the gap between soundness and decidable checking.
+
+**Post-v1 (`V2` / `V3`):**
+- Certifying `V2` elaborator (implicit arguments, scoped metavariables, Miller pattern unification, surface `match` → eliminators, transport-based `rewrite`, batch tactics) validated by the `V1` verified checker.
+- Universe polymorphism (level variables + constraints, following Loquat `D5-Lvl`).
+- `V3` LSP server, revalidated module caches, and certified-program library tooling (proof transfer, certificate rendering).
+
+---
+
+## Risk register
+
+| Risk | Severity | Early signal | Mitigation / Fallback |
+| --- | --- | --- | --- |
+| **R1: Lean `cast`/`HEq` explosion in cubical presheaf model** | High | PoC 1 hits > 450 LOC or brittle transport goals | Switch to split CwF encoding, isolate classical model behind a separate Lake package (ADR-12), and keep `feijoa check` strictly on the syntactic kernel (ADR-03) |
+| **R2: Dual-scope binder churn (`Fin` vs. `Nat`)** | High | PoC 2 shows heavy index arithmetic on `subst_dsubst_comm` | Pick the measured winner in PoC 2 before writing `F1` syntax |
+| **R3: Direct parser/elaborator proof burden slows grammar iteration** | Medium | PoC 3 parser proof dominates kernel proof effort | Split into untrusted front end + tiny verified AST-to-core validator while preserving `checkFiles_sound` Clause 4 |
+| **R4: Fuel-bounded cubical NbE too slow on nested face splits** | High | PoC 5 stress tests exceed 50 ms or exhaust reasonable fuel | Add face-keyed conversion memoization and lazy neutral trees before starting `F3` (`Glue`) |
+| **R5: `Glue`/`com` residualization causes exponential code blowup** | High | PoC 6 residual `CoreIR` exceeds 3× hand-written size | Add ANF `let`-sharing and `idEquiv` simplification in Stage 1; fall back to verified interpreter backend for dynamic `ua` |
+| **R6: Scope creep into tactics, LSP, or Mathlib-scale libraries before v1 ships** | High | PRs/sessions add `V2`/`V3` features while `F1`–`F3` cells are `absent` | Enforce v1 non-goals ([docs/vision.md](docs/vision.md#explicit-non-goals-for-version-1)) and strict work-selection priority ([docs/organization.md](docs/organization.md#work-selection-order)) |
+| **R7: Hidden Lean axioms (`sorryAx`, `ofReduceBool`, `Classical.choice`) slip into core proofs** | High | Unchecked `#print axioms` drift | Create `Feijoa/Audit.lean` and `scripts/verify.sh` as Step 1 of Phase 1 and gate every commit on `main` |
+
+## Immediate next steps
+
+1. **Owner review** of the five open decisions in [docs/vision.md](docs/vision.md#open-owner-decisions) (especially ADR-03, ADR-05, ADR-12, and ADR-13).
+2. **Execute PoC 1 and PoC 2** (in parallel, under `Feijoa/Experiments/`) to lock down the Lean presheaf model ergonomics and core binder representation.
+3. **Execute PoC 3 and PoC 4** to verify the `V1` file-checking theorem pattern and unbounded `Nat` + self-certifying Lean extraction, then begin Phase 1 (`F1`).

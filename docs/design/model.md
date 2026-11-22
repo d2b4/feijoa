@@ -1,27 +1,153 @@
-# A cubical model in Lean
+# The Lean Cubical Presheaf Model
 
-The proposed strategy gives Lean two jobs. During checking, Lean validates the translation of a Feijoa definition or proof into a cubical model. During extraction, Lean compiles a function shown to implement the observable behavior of the translated definition. The same declaration supplies both translations. The first design study should establish where we can reuse the model directly and where we need a separate algorithm.
+`Feijoa/Model` constructs a semantic model of Feijoa's Cartesian cubical type theory inside Lean 4. Its primary jobs are:
 
-## What to model
+1. **Semantic consistency:** Proving that the object theory's empty type has no closed inhabitant (`¬ HasType S · · · t Empty` for assumption-free `S`).
+2. **Semantic adequacy for observable data:** Showing that closed ground types denote real Lean values (`⟦Bool⟧(0) ≃ Bool`, `⟦Nat⟧(0) ≃ Nat`) so the [extractor](extraction.md) has a clean mathematical specification that distinguishes constructors.
+3. **Justifying univalence and HITs (`F3`–`F4`):** Modeling `Glue`, univalent universes, and `S¹` semantically.
 
-Begin with a family of Lean types indexed by Cartesian cubes. A cube substitution assigns an endpoint or a dimension variable to each dimension of another cube. A value at one cube can be restricted along such a substitution. Restriction must respect identity and composition. For dependent types, the fiber also depends on a valuation of the term context, and restricting a term restricts that valuation. A term is a choice of value in each fiber compatible with restriction. This gives a concrete candidate for a presheaf model of the first fragment. As the theory grows, fibrant families will also need a uniform composition operation with the specified boundary equations. [Syntax and models of Cartesian cubical type theory](https://doi.org/10.1017/S0960129521000347) · [Loquat's Cartesian dimension syntax](https://github.com/d2b4/loquat/blob/32d2e5f81501b4d1ea1882eca1b39bf214da0b15/theories/CartesianInterval/Syntax.v)
+This document specifies the concrete Lean structures for the `F1` presheaf model, accounts for which cubical laws compute definitionally versus require explicit proofs, clarifies why the model does **not** replace the syntactic kernel for `feijoa check` (ADR-03), and outlines the extension to `F2` Kan fibrations and `F3` universes.
 
-A Feijoa dependent path should translate to a section over one additional dimension, with evidence that its restrictions at zero and one give the declared endpoints. Keep the section as data in Lean `Type`. Its boundary and naturality laws can be Lean propositions. An encoding of every Feijoa path as a Lean equality proof would discard distinctions between paths that later transport may use. Lean treats proofs in `Prop` as proof-irrelevant and erases them during compilation. [Lean reference on propositions](https://lean-lang.org/doc/reference/latest/The-Type-System/Propositions/)
+## Role boundary: semantic specification, not sole conversion checker
 
-## What the translator produces
+Early Feijoa notes considered translating `.fj` declarations directly into a Lean cubical model and treating Lean's kernel check of the translated term as `feijoa check`. That design has two structural limits:
 
-For a source declaration `f : A := t`, resolve names and elaborate the declared type and body in the same import context. One way to try this design is for the translator to build a derivation of `t : A` from the constructors of Feijoa's typing rules and ask Lean's kernel to check that evidence. Interpret the derivation to obtain a section of the family interpreting `A`. Save the explicit Feijoa term alongside it.
+1. **A model satisfies more equations than syntax.** A presheaf model validates semantic equalities (such as function extensionality or Lean-level propositional equalities) that Feijoa's intensional conversion rules do not permit. Using model equality to accept Feijoa conversions without a separate **reflection theorem** (showing semantic equality implies derivable `TmEq`) would violate [correctness.md](correctness.md)'s file-level derivability guarantee.
+2. **Propositional vs. definitional cubical equations.** In Lean's presheaf encoding, several cubical rules (substitution functoriality, `PathP` boundary transport, diagonal reindexing, and `com` computation laws) hold only *propositionally* via `Eq` proofs rather than definitionally via `rfl`. Relying on Lean's elaborator to unify raw model terms directly produces opaque type errors and `cast` overhead.
 
-For a theorem `p : P := q`, translate the proof steps in `q` using the model's interpretations of Feijoa's rules. Lean checks that the resulting object inhabits the interpretation of the author's `P`. If `P` says that `f` satisfies a specification for every input, the translated proof now establishes that property of the translated `f`. Later proofs and the extraction agreement theorem can use both objects by their checked names.
+Therefore, Feijoa keeps the **syntactic derivation** (`HasType` / `checkDecl`) as the authority for `feijoa check`, and interprets derivations via a sound functor `⟦-⟧ : HasType → SemTm` into `Feijoa/Model`. **PoC 1** ([pocs.md](../pocs.md#poc-1-cubical-presheaf-model-ergonomics-in-lean-4)) measures the exact ergonomics and `cast` cost of this model in Lean 4 before `F1` locks it in.
 
-Carry both kinds of evidence. An interpretation theorem in Lean shows that each Feijoa derivation gives a valid object in this model and that conversion preserves its interpretation. A file-checking theorem shows that the derivation belongs to the user's source declaration, with exactly the import context and the reported assumptions. A model can satisfy equations beyond those in Feijoa. Treating equality in one model as a decision procedure for source conversion would require a separate **reflection** result saying that the semantic equality implies derivable source equality. The first design can replay explicit Feijoa conversion rules and use their soundness in the model. [Correctness of the prover](correctness.md)
+## Concrete Lean model for Fragment `F1`
 
-## Which translated objects can run
+The `F1` model lives directly on Lean core (`Init`/`Std`) with zero Mathlib dependency (ADR-12), keeping compilation in seconds.
 
-Start with first-order exports on closed data and translate their computational definitions into a small Lean vocabulary of data constructors, functions, application, pattern matching and structural recursion. Keep the checked syntax alongside its interpretation so the exporter can inspect the computation. A mathematical section represented as an arbitrary Lean function need not expose syntax from which a compiler can recover an algorithm.
+### 1. The Cartesian cube category (`Cube`)
 
-For an export `f : A → B`, generate a Lean function `runF` and prove that whenever an input represents a closed value of `A`, its result represents the model's value of `f` applied to that input. Together with the translated source proof, this gives a postcondition for `runF` when the property respects the input and output representations. Any transport that can affect the result needs executable content or a proved reduction. A definition may check in the model and still have an unsupported export. [Program extraction](extraction.md) · [Lean on axioms and computation](https://lean-lang.org/theorem_proving_in_lean4/Axioms-and-Computation/)
+Objects are natural numbers `d : Nat` (representing the `d`-dimensional cube `𝕀^d`). Morphisms from `k` to `d` are dimension substitutions:
 
-## What would justify adopting this strategy
+```lean
+/-- Dimension terms over `k` variables. -/
+inductive Dim (k : Nat) where
+  | zero | one | var (i : Fin k)
 
-The benefit is reuse of Lean's proof checking and native compilation while Feijoa defines its own logic. The main design cost is keeping track of which cubical equations Lean reduces directly, which require explicit proofs after reindexing, and which remain open obligations. Evaluate that cost on generic dimensions and dependent families before attempting a universe of fibrant types. Also require an executable data export and a proof relating it to the model. Success at both tasks would justify expanding this approach. The project plan names the evidence and the alternatives if one task proves impractical. [Planning sequence](../../PLAN.md)
+/-- Cube morphism `σ : k → d` (substituting `d` dimensions into cube `k`). -/
+abbrev CubeSub (k d : Nat) := Fin d → Dim k
+
+def CubeSub.id {d : Nat} : CubeSub d d := Dim.var
+
+def CubeSub.comp {m k d : Nat} (τ : CubeSub m k) (σ : CubeSub k d) : CubeSub m d :=
+  fun i => (σ i).subst τ
+```
+
+Every Cartesian structural map is an ordinary function in `CubeSub`:
+- Weakening (`k + 1 → k`): `fun i => .var i.succ`
+- Endpoint face (`k → k + 1`): `Fin.cases .zero Dim.var` or `Fin.cases .one Dim.var`
+- Diagonal (`k + 1 → k + 2`): `Fin.cases (.var 0) (Fin.cases (.var 0) (fun i => .var i.succ))`
+
+Because `CubeSub` is a plain function type, `CubeSub.id_comp` holds **definitionally (`rfl`)**, whereas `CubeSub.comp_id` and `CubeSub.comp_assoc` require three-line inductions on `Dim` (`Dim.subst_id`, `Dim.subst_comp`) plus `funext` and therefore hold **propositionally (`Eq`)**. Tracking that boundary between definitional and propositional laws is a primary goal of PoC 1.
+
+### 2. Presheaf contexts (`SemCtx`)
+
+A semantic context is a contravariant functor from `Cube` to `Type u`:
+
+```lean
+structure SemCtx where
+  obj : Nat → Type u
+  res : ∀ {k d}, CubeSub k d → obj d → obj k
+  res_id : ∀ {d} (γ : obj d), res CubeSub.id γ = γ
+  res_comp : ∀ {m k d} (τ : CubeSub m k) (σ : CubeSub k d) (γ : obj d),
+    res τ (res σ γ) = res (CubeSub.comp τ σ) γ
+```
+
+- Empty context `SemCtx.empty`: `obj _ := PUnit`, `res _ _ := .unit` (both laws hold by `rfl`).
+- Context extension `SemCtx.ext Γ A`: `obj d := Σ (γ : Γ.obj d), A.fiber d γ`, restricting both components coherently.
+
+### 3. Dependent presheaf families (`SemTy`) and sections (`SemTm`)
+
+A dependent type over `Γ` assigns a Lean `Type` to each cube `d` and context valuation `γ : Γ.obj d`, with functorial restriction coherent over `Γ.res`:
+
+```lean
+structure SemTy (Γ : SemCtx) where
+  fiber : ∀ (d : Nat), Γ.obj d → Type u
+  res : ∀ {k d} (σ : CubeSub k d) {γ : Γ.obj d}, fiber d γ → fiber k (Γ.res σ γ)
+  res_id : ∀ {d} {γ : Γ.obj d} (a : fiber d γ),
+    Γ.res_id γ ▸ res CubeSub.id a = a
+  res_comp : ∀ {m k d} (τ : CubeSub m k) (σ : CubeSub k d) {γ : Γ.obj d} (a : fiber d γ),
+    Γ.res_comp τ σ γ ▸ res τ (res σ a) = res (CubeSub.comp τ σ) a
+
+structure SemTm (Γ : SemCtx) (A : SemTy Γ) where
+  val : ∀ (d : Nat) (γ : Γ.obj d), A.fiber d γ
+  nat : ∀ {k d} (σ : CubeSub k d) (γ : Γ.obj d),
+    A.res σ (val d γ) = val k (Γ.res σ γ)
+```
+
+Notice the critical design split:
+- **Data lives in Lean `Type u`** (`obj`, `fiber`, `val`), never in Lean `Prop`. This preserves distinct higher paths and prevents Lean's proof-irrelevance erasure from collapsing non-trivial paths.
+- **Coherence laws live in Lean `Prop`** (`res_id`, `res_comp`, `nat`, and path boundary equations). Because Lean's `Eq` in `Prop` has UIP, proving equality of two `SemTm` values reduces to showing pointwise equality of their `.val` data fields!
+
+### 4. Type formers in `F1`
+
+- **Discrete ground types (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`):**
+  - Constant presheaves: `(SemTy.Bool Γ).fiber d _ := Bool`, `res _ b := b`. All restriction laws hold by `rfl`!
+  - At the empty cube `d = 0`, `SemTm SemCtx.empty SemTy.Nat` gives a value in `Nat` directly (and naturality forces constantness on higher cubes for discrete types).
+- **Dependent pairs (`Σ`):**
+  - Fiber at `(d, γ)` is `Σ (a : A.fiber d γ), B.fiber d ⟨γ, a⟩`. Both `β` and `η` hold cleanly.
+- **Dependent functions (`Π`):**
+  - Fiber at `(d, γ)` is a natural family over all future cube stages `k` and morphisms `σ : CubeSub k d`:
+    `∀ {k} (σ : CubeSub k d) (a : A.fiber k (Γ.res σ γ)), B.fiber k ⟨Γ.res σ γ, a⟩`, compatible with further cube restriction.
+  - Because `Π` uses Kripke-style quantification over `σ`, it supports arbitrary open restriction and satisfies β and η cleanly (using `funext` for η).
+- **Dependent paths (`PathP`):**
+  - Given `A : SemTy (Γ.shiftDim)` and endpoints `a₀, a₁`, a fiber element at `(d, γ)` is a **section over one extra dimension** in Lean `Type`:
+    ```lean
+    structure PathVal (A : SemTy Γ.shiftDim) (a0 a1) (d : Nat) (γ : Γ.obj d) where
+      line : ∀ {k} (σ : CubeSub k d) (r : Dim k),
+        A.fiber k (extendDim (Γ.res σ γ) r)
+      nat : ∀ {m k} (τ : CubeSub m k) (σ : CubeSub k d) (r : Dim k), ...
+      atZero : ... line CubeSub.id .zero = a0.val d γ
+      atOne  : ... line CubeSub.id .one  = a1.val d γ
+    ```
+  - Keeping `line` in `Type` with `atZero` / `atOne` in `Prop` ensures that a Feijoa path is genuine cubical data (able to distinguish `refl` from `loop` once `S¹` arrives in `F4`), while endpoint proofs never clutter equality of paths.
+
+## Definitional vs. propositional accounting
+
+A central question for PoC 1 is tracking which equations Lean reduces definitionally (`rfl`) and which require explicit proof terms:
+
+| Equation / Law | Expected Lean status | Why |
+| --- | --- | --- |
+| Ground type restriction (`Bool`, `Nat`, `Unit`) | Definitional (`rfl`) | Constant presheaf; `res` is identity |
+| `Empty` / `Unit` context laws | Definitional (`rfl`) | `PUnit` eta in Lean 4 |
+| `CubeSub` identity & composition on arbitrary `σ` | Propositional (`Eq`) | Requires induction on `Dim` (`Dim.subst_id`, `Dim.subst_comp`) + `funext` |
+| `SemTy.res_id` / `res_comp` on dependent families | Propositional with `▸` (`Eq.rec`) | Dependent fiber indices require transport along `Γ.res_id` / `Γ.res_comp` |
+| `PathP` β-rule (`(⟨i⟩ t) @ r = t⟨r/i⟩`) | Propositional (or definitional at `id`) | Depends on `CubeSub` composition simplification |
+| `PathP` endpoint laws (`p @ 0 = a₀`, `p @ 1 = a₁`) | Propositional (`atZero`/`atOne`) | Stored as `Prop` fields on `PathVal` |
+| `Π` and `Σ` η-rules | Propositional (`funext` + `Prop` irrelevance) | Standard for structure/function types in Lean |
+
+**Warning on `▸` (dependent transport) friction:** Every dependent index in `SemTy.res_id` and `SemTy.res_comp` introduces `HEq` or `Eq.rec` casts. PoC 1 explicitly tests whether alternative encodings (e.g., phrasing `SemTy` via **categories with families / split comprehension** or carrying explicit strictness helpers) keep `cast` boilerplate manageable in Lean 4 without Mathlib.
+
+## Soundness and adequacy theorems (`F1`)
+
+The interpretation functor proves two core theorems over `Feijoa/Rules`:
+
+1. **Semantic soundness (`interp_sound`):**
+   - `TyWf S Ψ Γ A → SemTy ⟦Γ⟧`
+   - `HasType S Ψ Γ t A → SemTm ⟦Γ⟧ ⟦A⟧`
+   - `TyEq S Ψ Γ A B → ⟦A⟧ = ⟦B⟧` (or semantic isomorphism/equality at `Type`)
+   - `TmEq S Ψ Γ t u A → ⟦t⟧ = ⟦u⟧` (up to `TyEq` transport)
+2. **Consistency & ground adequacy:**
+   - **Consistency:** For any assumption-free `SigWf S`, `¬ ∃ t, HasType S · · t Empty` (immediate because `(SemTy.Empty).fiber 0 .unit` is Lean's `Empty`).
+   - **Ground adequacy:** For closed `t : Nat` (resp. `Bool`), `⟦t⟧.val 0 .unit : Nat` (resp. `Bool`) is a concrete Lean numeral/boolean, and `⟦zero⟧ = 0`, `⟦succ t⟧ = ⟦t⟧ + 1`.
+
+## Extension path to `F2` and `F3`
+
+- **`F2` (Cofibrations & Kan fibrations):**
+  - Interpret cofibrations `φ` at cube `d` as **decidable sieves** (or subfunctors of the representable cube `y(d)` generated by finite dimension equalities, closed under `∨`, `∧`, `∀`).
+  - Upgrade `SemTy` to **Kan fibrant families** carrying a uniform composition operation `com` satisfying regularity (`r = r'`), tube face agreement (`φ`), and naturality under cube substitution `σ`.
+  - Discrete types (`Bool`, `Nat`, `Sum`) remain Kan fibrant as constant presheaves (or formal `fhcom` quotients if keeping constructive decidability—PoC 1 / `F2` design will verify whether constructive Kan composition on `Nat` requires Lean's `Quot` or `Classical.choice`, and record the exact axiom cost in `Feijoa/Audit.lean`).
+- **`F3` (Universes & `Glue`):**
+  - Model `U l` as a Hofmann–Streicher universe of small fibrant families at Lean universe level `Type l`, closed under `Glue`.
+  - Constructing the univalent universe of fibrant cubical sets in Lean is substantial semantic work (cf. Quince's cubical-sets model and Angiuli et al. MSCS 2021 §3–§4). Because `feijoa check` soundness does **not** depend on `Feijoa/Model` (ADR-03), `F3` checker soundness and `F3` univalence extraction can ship while the `F3` semantic universe model is developed in parallel—and if Mathlib's category theory helps for `F3` models, it can be evaluated as a separate model-only dependency (ADR-12).
+
+## Axiom accounting for the model
+
+- `F1` presheaf model: targets `[propext]` (and `Quot.sound` only if `funext` is used—note Lean proves `funext` from `Quot.sound`!). Zero `Classical.choice` needed for `F1`.
+- `F2`/`F3` fibrant models: if classical reasoning (`Classical.choice`) simplifies Kan fibrancy or universe closure, it is allowed **only** inside `Feijoa/Model`, explicitly audited in `Feijoa/Audit.lean`, and strictly isolated from `Feijoa/Kernel`, `Feijoa/Frontend`, and `Feijoa/Extract` (which never import `Feijoa/Model` for checking).

@@ -1,33 +1,45 @@
 # Feijoa
 
-## Vision
+Feijoa is a standalone theorem prover and verified program extractor for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check`, and compile runnable native executables from the checked definitions with `feijoa extract`.
 
-An author should be able to write a program and its proof together in a Feijoa text file, check the file with a command-line tool, and extract an executable from the very definition the proof concerns. Feijoa's logic will be based on homotopy type theory, with Cartesian cubical type theory giving computational meaning to paths and transport. Lean 4 will host the first implementation and the proof of the prover's correctness.
+Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalence have computational meaning. The target v1 architecture pairs a standalone verified syntactic kernel (`feijoa check`) with a Lean cubical presheaf model (for semantic consistency and adequacy) and a verified extraction pipeline that residualizes static cubical operations into executable Lean code ([Vision](docs/vision.md) · [Architecture](docs/design/README.md)).
 
-A successful check should mean that every theorem in the file follows from its stated assumptions. A successful export should preserve the result of the checked program on every supported input. Our first strategy to investigate is to model the cubical rules in Lean, translate Feijoa declarations into objects and proofs in that model, and lower executable definitions to a computational subset of Lean. [Project plan](PLAN.md) · [Lean model and translation proposal](docs/design/model.md) · [System design](docs/design/README.md)
+## Documentation map
+
+| Document | What it covers |
+| --- | --- |
+| [Vision](docs/vision.md) | Product goal, v1 scope vs. non-goals, six commitments, and open owner decisions |
+| [Project plan](PLAN.md) | Phases 0–4, critical path, exit gates, risk register, and immediate next steps |
+| [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F4`, subsystems, PoCs, and defects |
+| [PoC program](docs/pocs.md) | Six time-boxed experiments (PoCs 1–6) with hypotheses, budgets, and decision matrices |
+| [Organization](docs/organization.md) | Lean module DAG, workflow, verification gates (`scripts/verify.sh`), and decision authority |
+| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-14) |
+| [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 6 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
+| [Prototype notes](docs/prototype.md) | Record of the current `F0` Boolean path prototype |
 
 ## Where the project stands
 
-The repository builds a Lean 4.36.0 library and a `feijoa` binary. The binary runs a lambda-term scope check or emits Lean code for a built-in Boolean program. Authors can construct other programs in this fragment using the Lean library. The toolchain, build and tests are in place. [Pinned toolchain](lean-toolchain) · [CLI entry point](Main.lean)
+The repository currently implements **`F0`**, a working Lean `4.36.0` prototype ([lean-toolchain](lean-toolchain), [Feijoa/Cubical.lean](Feijoa/Cubical.lean)):
 
-Lean proofs cover symbolic reduction, both boundaries of a declared Boolean path, and agreement between the extracted function table and the source evaluator for every Boolean input. A separate native test compiles the emitted code and runs it. Checking Feijoa text files, modeling general cubical judgments, proving file-level soundness, and extracting programs over unbounded data are design work ahead. [Prototype notes](docs/prototype.md) · [Proofs](Feijoa/Cubical.lean) · [Native test](tests/extraction.sh)
+- Builds the `Feijoa` library, the `feijoa` CLI ([Main.lean](Main.lean)), unit tests ([FeijoaTests.lean](FeijoaTests.lean)), and a native C compilation integration test ([tests/extraction.sh](tests/extraction.sh)).
+- Proves three Lean theorems—`Expr.reduce_correct`, `Checked.endpoints_correct`, and `Checked.extract_correct`—with zero `sorry` and axiom footprint `[propext]` only (audited via `#print axioms`).
+- Planning and design for `F1`–`F4` are complete; Phase 0 PoCs 1–4 are queued next ([PLAN.md](PLAN.md)).
 
-## Build and extract
+## Build and test
 
-Install [Elan](https://lean-lang.org/install/) and open a shell in the repository root. Elan reads `lean-toolchain` to select the pinned compiler. Lake ships with Lean.
+Install [Elan](https://lean-lang.org/install/) and run from the repository root (`lean-toolchain` selects Lean `4.36.0` automatically):
 
 ```sh
 lake build
 lake test
+lake exe feijoa
 lake exe feijoa extract
 tests/extraction.sh
 ```
 
-The example uses a path to compute Boolean negation. The extractor checks both path endpoints, runs the result on each possible input, and emits a function containing the two answers. The integration test compiles that source to a native executable in a temporary directory and runs it on both inputs. Running `lake exe feijoa` without arguments runs the original lambda-scope example.
+`lake exe feijoa extract` checks the built-in Boolean negation path example and emits standalone Lean source. `tests/extraction.sh` compiles that output with `lean -c` and `leanc` in an isolated temporary directory and executes the resulting native binary on both Boolean inputs.
 
-## Use the prototype library
-
-Use the constructors from [Feijoa.Cubical](Feijoa/Cubical.lean) in a Lean file. In this identity program, `input` is the Boolean argument. The line claims that its value at either endpoint is that argument. The result reads the line at zero.
+## Using the `F0` prototype library
 
 ```lean
 import Feijoa.Cubical
@@ -42,6 +54,4 @@ def identityProgram : Program where
 #eval identityProgram.emitLean
 ```
 
-Run the file with `lake env lean YourProgram.lean` or open the project in VS Code with the Lean 4 extension. Changing `right` to `.lit true` makes `emitLean` return `rightMismatch`. The checker requires that boundary even though the result reads the other one.
-
-The [Lean tests](FeijoaTests.lean) exercise dimension substitution, boundary errors, and all four unary Boolean functions.
+Changing `right` to `.lit true` causes `emitLean` to return `.error .rightMismatch` even though `result` reads only endpoint `0`. See [FeijoaTests.lean](FeijoaTests.lean) for dimension substitution, shadowing, and boundary-rejection tests.
