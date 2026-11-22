@@ -43,6 +43,7 @@ if re.search(r'(?m)\bwarning:', out):
 # Theorems explicitly permitted to carry Lean 4.36.0 Init UTF-8 String Classical.choice (ADR-05).
 CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkFiles_sound",
+    "Feijoa.CLI.extractFromFiles_sound",
 }
 
 banned_always = {"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"}

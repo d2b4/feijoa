@@ -279,4 +279,43 @@ example :
 #print axioms Feijoa.Extract.decodeJsonChars_encodeJsonChars
 #print axioms Feijoa.Extract.decodeArgsChars_encodeArgsChars
 
+/-! ## Fragment `F1` — Layer 7: Top-Level `String` File-Checking & Extraction CLI Boundary (ADR-05) -/
+
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String}
+      {root : Feijoa.CLI.ModulePath} {fuel : Nat}
+      {report : Feijoa.Frontend.CheckCharReport},
+      Feijoa.CLI.checkFiles files root fuel = .ok report →
+      Feijoa.Frontend.ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) report.modules ∧
+      (∀ m ∈ report.modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.ParsesCharSource src.toList m) ∧
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.modules ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.CLI.checkFiles_sound
+
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String}
+      {root : Feijoa.CLI.ModulePath} {entry : String}
+      {fuel : Nat} {verify : Bool} {out : Feijoa.CLI.ExtractFileOutput},
+      Feijoa.CLI.extractFromFiles files root entry fuel verify = .ok out →
+      Feijoa.Rules.SigWf out.report.sig ∧
+      out.entryDecl ∈ out.report.decls ∧
+      out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
+      Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
+        (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) :=
+  @Feijoa.CLI.extractFromFiles_sound
+
+#print axioms Feijoa.CLI.checkFiles_sound
+#print axioms Feijoa.CLI.extractFromFiles_sound
+
 end Feijoa.Audit

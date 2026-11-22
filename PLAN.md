@@ -54,10 +54,10 @@ flowchart LR
    - **Extraction (`WS4`):** Stage 1 residualizer + `CoreIR` + self-certifying Lean emitter + verified JSON codecs for `Unit`/`Bool`/`Nat`/`Pair`/`Sum`, plus `extract_sound`.
 4. **CLI & integration (`WS3`/`WS4`):** Replace `Main.lean` with thin driver for `feijoa check` and `feijoa extract`; add checked `.fj` examples (`examples/NatAdd.fj`, `examples/Funext.fj`) compiled and executed natively via `tests/extraction.sh`.
 
-**Exit gate:**
-- `feijoa check examples/NatAdd.fj` and `feijoa extract examples/NatAdd.fj --entry Examples.NatAdd.add --output add_bin` succeed natively and compute arbitrary runtime `Nat` sums via JSON stdin/stdout.
-- `Feijoa/Audit.lean` pins `checkFiles_sound`, `Model.consistency`, and `Extract.extract_sound` with zero `sorryAx` and zero `ofReduceBool`, keeping the core kernel (`Nat`-indexed globals), token parser, `F1` model, and `CoreIR` lowering within `[propext, Quot.sound]` (with any Lean `4.36.0` `String` `Classical.choice` explicitly audited at the surface-string boundary per ADR-05).
-- All `F1` negative tests (including last-declaration failure, false path boundary, axiom-in-export rejection, and `.outOfFuel` exit code `3`) pass.
+**Exit gate (concluded 2026-11-22):**
+- `feijoa check examples/NatAdd.fj`, `examples/Funext.fj`, and multi-file `examples/NatClient.fj` succeed with empty assumption lists `[]`; `feijoa extract examples/NatAdd.fj --entry Examples.NatAdd.add` and proof-erased `Examples.NatAdd.certAdd` self-certify via Lean's kernel (`--verify`, `rfl`), compile standalone via `lean -c` and `leanc`, and compute `[500000, 1] -> 500001` via JSON arg/stdin/stdout in `tests/extraction.sh`.
+- `Feijoa/Audit.lean` pins `40` headline theorems (including `checkCharModules_sound`, `Model.consistency`, `Model.adequacy_nat`, `Extract.extract_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `CLI.checkFiles_sound`, and `CLI.extractFromFiles_sound`) with zero `sorryAx`, zero `ofReduceBool`, and all `38` core theorems strictly within `[propext, Quot.sound]` (with Lean `4.36.0` UTF-8 `String` `Classical.choice` isolated to the two allowlisted `Feijoa.CLI` boundary theorems per ADR-05).
+- All `F1` negative tests (last-declaration failure, false path boundary, import cycle, ambiguous import, axiom/opaque-in-export rejection, malformed JSON, and `.outOfFuel` exit code `3`) pass under `scripts/verify.sh` (all 7 gates green, `0` warnings).
 
 ---
 
@@ -123,6 +123,6 @@ flowchart LR
 
 ## Immediate next steps
 
-1. **Review the Phase 0 trial reports** ([PoC 1](docs/experiments/poc1-presheaf-model.md), [PoC 2](docs/experiments/poc2-binders.md), [PoC 3](docs/experiments/poc3-file-check.md), [PoC 4](docs/experiments/poc4-nat-extract.md)) and updated preferences in [docs/decisions.md](docs/decisions.md) and [docs/research-log.md](docs/research-log.md).
-2. **Start Phase 1 (`F1` vertical slice):** create `Feijoa/Audit.lean` and `scripts/verify.sh`, then graduate PoC 1–4 patterns into mainline `Feijoa/Syntax/` (well-scoped `Fin d`/`Fin n` + `Nat`-indexed globals), `Feijoa/Rules/`, `Feijoa/Kernel/` (structural `bidir`), `Feijoa/Model/` (`HEq` coherence + `@[reducible]`), `Feijoa/Frontend/` (LL(1) single-token parser), and `Feijoa/Extract/` (`CoreIR` + `isIrrelevant`-based erasure + self-certifying Lean emission + verified JSON codecs).
-3. **Queue PoC 5** (Cartesian cofibrations `=, ∨, ∧, ∀`, `com`, and fuel-bounded NbE speed benchmarks) as the gate into Phase 2 (`F2`).
+1. **Plan and execute Phase 2 (`F2` — Cartesian Cofibrations & Dependent Kan Composition):** graduate [PoC 5](docs/experiments/poc5-cubical-nbe.md)'s verified `Cof d` (`=, ∨, ∧, ∀`) + DNF unifier (`entailsDec_sound`/`complete`), face-context rules (`abort`, `split`, dependent `com`, Cohen `fhcom`), face-aware conversion/checker soundness (with `C.map eqc` face pruning), `V1` `.fj` syntax extensions, and checked `examples/Path.fj` (`coe`, `transport`, `sym`, `trans`, `cong`, propositional `J`).
+2. **Extend `Feijoa/Model` and `Feijoa/Extract` for `F2`:** lift the semantic consistency model to Kan fibrant families and extend Stage 1 static residualization to eliminate static `com`/`coe` over `F2` types.
+3. **Prepare Phase 3 (`F3` — Tarski Universes, `Glue`, and Computational Univalence):** [PoC 6](docs/experiments/poc6-ua-extract.md) already cleared the `ua`/`Glue` extraction gate (`1.00×` hand-written `CoreIR`, `4.39 ns/call`), ready to graduate directly after `F2` lands.

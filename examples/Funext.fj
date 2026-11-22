@@ -1,0 +1,25 @@
+module Examples.Funext
+
+-- Pointwise-to-function path extensionality (computational in cubical type theory)
+theorem funext :
+  Pi (f : Pi (x : Nat) -> Nat) ->
+  Pi (g : Pi (x : Nat) -> Nat) ->
+  Pi (h : Pi (x : Nat) -> PathP (_. Nat) (f x) (g x)) ->
+  PathP (_. Pi (x : Nat) -> Nat) f g :=
+  fun (f : Pi (x : Nat) -> Nat) =>
+  fun (g : Pi (x : Nat) -> Nat) =>
+  fun (h : Pi (x : Nat) -> PathP (_. Nat) (f x) (g x)) =>
+    <i> fun (x : Nat) => (h x) @ i
+
+-- Congruence of application along a path (`ap`)
+theorem ap :
+  Pi (f : Pi (x : Nat) -> Nat) ->
+  Pi (a : Nat) ->
+  Pi (b : Nat) ->
+  Pi (p : PathP (_. Nat) a b) ->
+  PathP (_. Nat) (f a) (f b) :=
+  fun (f : Pi (x : Nat) -> Nat) =>
+  fun (a : Nat) =>
+  fun (b : Nat) =>
+  fun (p : PathP (_. Nat) a b) =>
+    <i> f (p @ i)

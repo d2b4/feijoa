@@ -20,25 +20,27 @@ Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalenc
 
 ## Where the project stands
 
-The repository currently implements **`F0`**, a working Lean `4.36.0` prototype ([lean-toolchain](lean-toolchain), [Feijoa/Cubical.lean](Feijoa/Cubical.lean)):
+Phase 0 (PoCs 1–6) and **Phase 1 (`F1` end-to-end vertical slice)** are complete and verified on Lean `4.36.0` ([lean-toolchain](lean-toolchain)):
 
-- Builds the `Feijoa` library, the `feijoa` CLI ([Main.lean](Main.lean)), unit tests ([FeijoaTests.lean](FeijoaTests.lean)), and a native C compilation integration test ([tests/extraction.sh](tests/extraction.sh)).
-- Proves three Lean theorems—`Expr.reduce_correct`, `Checked.endpoints_correct`, and `Checked.extract_correct`—with zero `sorry` and axiom footprint `[propext]` only (audited via `#print axioms`).
-- Planning and design for `F1`–`F4` are complete; Phase 0 PoCs 1–4 are queued next ([PLAN.md](PLAN.md)).
+- **Verified `F1` core (`Feijoa/Syntax`, `Feijoa/Rules`, `Feijoa/Kernel`, `Feijoa/Model`):** dual-scoped dependent path core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`), fuel-bounded bidirectional kernel (`checkDecl_sound`, `checkSig_sound`), and Mathlib-free cubical PER semantic model (`Model.consistency`, `Model.adequacy_nat`, `Model.path_bool_disjoint`).
+- **Directly verified `V1` front end & CLI (`Feijoa/Frontend`, `Feijoa/CLI`, [Main.lean](Main.lean)):** multi-file `.fj` lexer, LL(1) parser, acyclic import loader, scope resolver, transitive assumption ledger, human/`--json` diagnostics, and 6-clause `checkCharModules_sound` / `CLI.checkFiles_sound`.
+- **Verified `CoreIR` program extraction (`Feijoa/Extract`):** static cubical residualization, proof erasure (`PathP` witnesses stripped from `Σ` returns like `certAdd`), total `List Char` JSON codecs (`decodeArgsChars_encodeArgsChars`), self-certifying `--verify` Lean emission (`theorem exported_matches_ir := rfl`), and standalone zero-import native C compilation (`lean -c` + `leanc`).
+- **Automated audit & CI gate (`Feijoa/Audit.lean`, `scripts/verify.sh`):** pins `40` headline theorems (`38` constructive core theorems strictly within `[propext, Quot.sound]`, `0` `sorryAx`, `0` `ofReduceBool`, `0` warnings). Next up: **Phase 2 (`F2` — Cartesian cofibrations & Kan `com`)** ([PLAN.md](PLAN.md)).
 
-## Build and test
+## Build, verify, and run
 
 Install [Elan](https://lean-lang.org/install/) and run from the repository root (`lean-toolchain` selects Lean `4.36.0` automatically):
 
 ```sh
-lake build
-lake test
-lake exe feijoa
-lake exe feijoa extract
-tests/extraction.sh
+bash scripts/verify.sh                       # full 7-gate build, tests, axiom audit, hygiene, native extraction
+lake exe feijoa check examples/NatAdd.fj     # check a V1 .fj file and print its assumption ledger
+lake exe feijoa check --json examples/NatClient.fj
+lake exe feijoa extract --verify examples/NatAdd.fj --entry Examples.NatAdd.add --output /tmp/VerifyAdd.lean
+lake env lean /tmp/VerifyAdd.lean            # kernel-verify emitted Lean matches CoreIR by rfl
+lake exe feijoa extract examples/NatAdd.fj --entry Examples.NatAdd.add --output /tmp/ExtractedAdd.lean
 ```
 
-`lake exe feijoa extract` checks the built-in Boolean negation path example and emits standalone Lean source. `tests/extraction.sh` compiles that output with `lean -c` and `leanc` in an isolated temporary directory and executes the resulting native binary on both Boolean inputs.
+`tests/extraction.sh` exercises `feijoa check` across `examples/*.fj`, verifies negative CLI exit codes (`1` error, `2` usage/IO, `3` out-of-fuel), kernel-checks `--verify` emissions, compiles standalone zero-import Lean files via `lean -c` and `leanc`, and runs the native binaries on unbounded JSON inputs (including `[500000, 1] -> 500001`).
 
 ## Using the `F0` prototype library
 

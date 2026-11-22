@@ -1,0 +1,366 @@
+import Feijoa.Frontend
+import Feijoa.Extract
+
+namespace Feijoa.CLI
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+open Feijoa.Frontend
+open Feijoa.Extract
+
+/-!
+# Structured Human & JSON CLI Diagnostics (`Feijoa/CLI/Diagnostics.lean`)
+
+Maps structured errors from `Feijoa.Frontend` (`FrontErr`) and `Feijoa.Extract`
+(`ExtractErr`) to typed `Diagnostic` records with stable exit codes:
+- `0`: success
+- `1`: lex / parse / import / resolution / kernel / extraction error
+- `2`: CLI usage or OS file I/O error
+- `3`: fuel exhaustion (`OUT_OF_FUEL`)
+
+Provides both human-readable rendering and machine-readable `--json` output
+matching `docs/design/language.md`.
+-/
+
+/-! ## 1. Name & JSON Formatting Helpers -/
+
+def nameToString (n : Name) : String :=
+  String.ofList n
+
+def modNameToString (m : ModName) : String :=
+  String.intercalate "." (m.map String.ofList)
+
+def declKindToString : SDeclKind → String
+  | .defDecl => "def"
+  | .opaqueDecl => "opaque"
+  | .theoremDecl => "theorem"
+  | .axiomDecl => "axiom"
+
+def fuelStageToString : FuelStage → String
+  | .whnf => "whnf"
+  | .conv => "conversion"
+  | .check => "typecheck"
+
+/-- Parse a dot-separated module name (`"Examples.NatAdd"`). Rejects empty segments. -/
+def parseModNameString (s : String) : Option ModName :=
+  if s.isEmpty then none
+  else
+    let parts := s.splitOn "."
+    if parts.any String.isEmpty then none
+    else some (parts.map String.toList)
+
+/-- Parse a fully qualified declaration entry (`"Examples.NatAdd.add"`). -/
+def parseQualifiedEntry (s : String) : Option (ModName × Name) :=
+  if s.isEmpty then none
+  else
+    let parts := s.splitOn "."
+    if parts.length < 2 || parts.any String.isEmpty then none
+    else
+      match parts.reverse with
+      | [] => none
+      | decl :: revMod => some ((revMod.reverse).map String.toList, decl.toList)
+
+private def jsonEscapeChar : Char → String
+  | '"'  => "\\\""
+  | '\\' => "\\\\"
+  | '\n' => "\\n"
+  | '\r' => "\\r"
+  | '\t' => "\\t"
+  | c    => String.singleton c
+
+def jsonEscape (s : String) : String :=
+  String.join (s.toList.map jsonEscapeChar)
+
+def jsonStr (s : String) : String :=
+  "\"" ++ jsonEscape s ++ "\""
+
+/-! ## 2. Structured Diagnostic Type -/
+
+inductive Severity where
+  | error
+  | warning
+  | info
+  deriving DecidableEq, Repr
+
+def Severity.render : Severity → String
+  | .error => "error"
+  | .warning => "warning"
+  | .info => "info"
+
+inductive DiagStage where
+  | cli
+  | lex
+  | parse
+  | imports
+  | resolve
+  | kernel
+  | extract
+  deriving DecidableEq, Repr
+
+def DiagStage.render : DiagStage → String
+  | .cli => "cli"
+  | .lex => "lex"
+  | .parse => "parse"
+  | .imports => "import"
+  | .resolve => "resolve"
+  | .kernel => "kernel"
+  | .extract => "extract"
+
+structure Diagnostic where
+  severity : Severity
+  stage : DiagStage
+  code : String
+  moduleName : Option String := none
+  span : Option Span := none
+  declaration : Option String := none
+  message : String
+  exitCode : UInt32 := 1
+  deriving Repr
+
+/-! ## 3. Error-to-Diagnostic Converters -/
+
+def kernelErrorInfo : KernelError → String × String
+  | .unknownConst c =>
+      ("UNKNOWN_CONST", s!"unknown core constant #{c}")
+  | .notPi =>
+      ("NOT_PI", "expected a dependent function type (Pi)")
+  | .notSigma =>
+      ("NOT_SIGMA", "expected a dependent pair type (Sigma)")
+  | .notPathP =>
+      ("NOT_PATH", "expected a dependent path type (PathP)")
+  | .notSum =>
+      ("NOT_SUM", "expected a disjoint sum type (Sum)")
+  | .notBool =>
+      ("NOT_BOOL", "expected Bool")
+  | .notNat =>
+      ("NOT_NAT", "expected Nat")
+  | .notEmpty =>
+      ("NOT_EMPTY", "expected Empty")
+  | .cannotInfer =>
+      ("CANNOT_INFER", "cannot synthesize type for term; add an explicit annotation")
+  | .typeMismatch =>
+      ("TYPE_MISMATCH", "inferred type does not match expected type")
+  | .termMismatch =>
+      ("TERM_MISMATCH", "terms are not judgmentally equal")
+  | .leftBoundaryMismatch =>
+      ("PATH_BOUNDARY_MISMATCH", "left path boundary (i = 0) does not match declared endpoint")
+  | .rightBoundaryMismatch =>
+      ("PATH_BOUNDARY_MISMATCH", "right path boundary (i = 1) does not match declared endpoint")
+
+def diagnosticOfFrontErr : FrontErr → Diagnostic
+  | .lexFuelExhausted sp =>
+      { severity := .error, stage := .lex, code := "OUT_OF_FUEL", span := some sp,
+        message := "lexer fuel exhausted", exitCode := 3 }
+  | .unexpectedChar sp c =>
+      { severity := .error, stage := .lex, code := "UNEXPECTED_CHAR", span := some sp,
+        message := s!"unexpected character '{c}'" }
+  | .unexpectedDash sp =>
+      { severity := .error, stage := .lex, code := "UNEXPECTED_DASH", span := some sp,
+        message := "expected '->' or '--' comment after '-'" }
+  | .expectedFatArrow sp =>
+      { severity := .error, stage := .lex, code := "EXPECTED_FAT_ARROW", span := some sp,
+        message := "expected '=>' after '='" }
+  | .parseFuelExhausted sp =>
+      { severity := .error, stage := .parse, code := "OUT_OF_FUEL", span := some sp,
+        message := "parser fuel exhausted", exitCode := 3 }
+  | .unexpectedEof sp =>
+      { severity := .error, stage := .parse, code := "UNEXPECTED_EOF", span := some sp,
+        message := "unexpected end of file" }
+  | .expectedToken sp =>
+      { severity := .error, stage := .parse, code := "SYNTAX_ERROR", span := some sp,
+        message := "unexpected token in V1 syntax" }
+  | .expectedIdent sp =>
+      { severity := .error, stage := .parse, code := "EXPECTED_IDENT", span := some sp,
+        message := "expected identifier" }
+  | .trailingTokens sp =>
+      { severity := .error, stage := .parse, code := "TRAILING_TOKENS", span := some sp,
+        message := "unexpected trailing tokens after module" }
+  | .missingModule mod =>
+      { severity := .error, stage := .imports, code := "MISSING_MODULE",
+        moduleName := some (modNameToString mod),
+        message := s!"imported module '{modNameToString mod}' not found" }
+  | .moduleNameMismatch expected found =>
+      { severity := .error, stage := .imports, code := "MODULE_NAME_MISMATCH",
+        moduleName := some (modNameToString expected),
+        message := s!"expected module '{modNameToString expected}', found '{modNameToString found}'" }
+  | .importCycle mod =>
+      { severity := .error, stage := .imports, code := "IMPORT_CYCLE",
+        moduleName := some (modNameToString mod),
+        message := s!"cyclic import involving module '{modNameToString mod}'" }
+  | .loadFuelExhausted mod =>
+      { severity := .error, stage := .imports, code := "OUT_OF_FUEL",
+        moduleName := some (modNameToString mod),
+        message := s!"module loader fuel exhausted while loading '{modNameToString mod}'",
+        exitCode := 3 }
+  | .duplicateDecl sp mod name =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString name}"
+      { severity := .error, stage := .resolve, code := "DUPLICATE_DECL",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"duplicate declaration '{dStr}'" }
+  | .unknownDimVar sp name =>
+      { severity := .error, stage := .resolve, code := "UNKNOWN_DIM_VAR", span := some sp,
+        message := s!"unknown dimension variable '{nameToString name}'" }
+  | .unknownName sp name =>
+      { severity := .error, stage := .resolve, code := "UNKNOWN_NAME", span := some sp,
+        message := s!"unknown identifier '{nameToString name}'" }
+  | .unknownQualName sp mod name =>
+      { severity := .error, stage := .resolve, code := "UNKNOWN_QUAL_NAME", span := some sp,
+        message := s!"unknown qualified declaration '{modNameToString mod}.{nameToString name}'" }
+  | .ambiguousName sp name =>
+      { severity := .error, stage := .resolve, code := "AMBIGUOUS_NAME", span := some sp,
+        message := s!"ambiguous unqualified name '{nameToString name}'; qualify with its module name" }
+  | .expectedType sp =>
+      { severity := .error, stage := .resolve, code := "EXPECTED_TYPE", span := some sp,
+        message := "expression is not a valid V1 type" }
+  | .expectedTerm sp =>
+      { severity := .error, stage := .resolve, code := "EXPECTED_TERM", span := some sp,
+        message := "expression is not a valid V1 term" }
+  | .kernelError sp mod decl kerr =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let (code, msg) := kernelErrorInfo kerr
+      { severity := .error, stage := .kernel, code := code,
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := msg }
+  | .kernelOutOfFuel sp mod decl stage =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .kernel, code := "OUT_OF_FUEL",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"kernel fuel exhausted during {fuelStageToString stage} of '{dStr}'",
+        exitCode := 3 }
+
+def lookupDeclLabel (decls : List CheckedDecl) (id : DeclId) : String :=
+  match decls.find? (fun d => d.declId == id) with
+  | some cd => s!"{modNameToString cd.mod}.{nameToString cd.source.name}"
+  | none => s!"#{id}"
+
+def renderChain (decls : List CheckedDecl) (chain : List DeclId) : String :=
+  String.intercalate " -> " (chain.map (lookupDeclLabel decls))
+
+def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
+    ExtractErr → Diagnostic
+  | .unknownEntry c =>
+      { severity := .error, stage := .extract, code := "UNKNOWN_ENTRY",
+        declaration := some entryLabel,
+        message := s!"unknown declaration id #{c} for entry '{entryLabel}'" }
+  | .dependsOnAxiom chain offending =>
+      { severity := .error, stage := .extract, code := "DEPENDS_ON_AXIOM",
+        declaration := some entryLabel,
+        message := s!"cannot extract '{entryLabel}': depends on axiom '{lookupDeclLabel report.decls offending}' via {renderChain report.decls chain}" }
+  | .dependsOnOpaque chain offending =>
+      { severity := .error, stage := .extract, code := "DEPENDS_ON_OPAQUE",
+        declaration := some entryLabel,
+        message := s!"cannot extract '{entryLabel}': depends on opaque declaration '{lookupDeclLabel report.decls offending}' via {renderChain report.decls chain}" }
+  | .liveCubicalOp chain =>
+      { severity := .error, stage := .extract, code := "LIVE_CUBICAL_OP",
+        declaration := some entryLabel,
+        message := s!"cannot extract '{entryLabel}': live unreduced cubical operation via {renderChain report.decls chain}" }
+  | .unsupportedEmptyType =>
+      { severity := .error, stage := .extract, code := "UNSUPPORTED_EMPTY_TYPE",
+        declaration := some entryLabel,
+        message := s!"cannot extract '{entryLabel}': Empty is not an observable runtime data type" }
+  | .erasedExportType =>
+      { severity := .error, stage := .extract, code := "ERASED_EXPORT_TYPE",
+        declaration := some entryLabel,
+        message := s!"cannot extract '{entryLabel}': export type erases completely (computationally irrelevant)" }
+  | .nonDataExportType =>
+      { severity := .error, stage := .extract, code := "NON_DATA_EXPORT_TYPE",
+        declaration := some entryLabel,
+        message := s!"cannot extract '{entryLabel}': export type must be a curried observable DataTy signature" }
+  | .fuelExhausted chain =>
+      { severity := .error, stage := .extract, code := "OUT_OF_FUEL",
+        declaration := some entryLabel,
+        message := s!"extraction fuel exhausted via {renderChain report.decls chain}",
+        exitCode := 3 }
+  | .cannotInfer =>
+      { severity := .error, stage := .extract, code := "EXTRACT_CANNOT_INFER",
+        declaration := some entryLabel,
+        message := s!"internal extraction error: cannot infer subterm type in '{entryLabel}'" }
+  | .expectedPi =>
+      { severity := .error, stage := .extract, code := "EXTRACT_EXPECTED_PI",
+        declaration := some entryLabel,
+        message := s!"internal extraction error: expected Pi type in '{entryLabel}'" }
+  | .expectedSigma =>
+      { severity := .error, stage := .extract, code := "EXTRACT_EXPECTED_SIGMA",
+        declaration := some entryLabel,
+        message := s!"internal extraction error: expected Sigma type in '{entryLabel}'" }
+  | .expectedSum =>
+      { severity := .error, stage := .extract, code := "EXTRACT_EXPECTED_SUM",
+        declaration := some entryLabel,
+        message := s!"internal extraction error: expected Sum type in '{entryLabel}'" }
+  | .irTypeMismatch =>
+      { severity := .error, stage := .extract, code := "EXTRACT_IR_TYPE_MISMATCH",
+        declaration := some entryLabel,
+        message := s!"internal extraction error: CoreIR type mismatch in '{entryLabel}'" }
+
+/-! ## 4. Rendering Diagnostics & Check Reports (Human & JSON) -/
+
+def Diagnostic.renderHuman (d : Diagnostic) : String :=
+  let loc :=
+    match d.moduleName, d.span with
+    | some m, some sp => s!"{m}:{sp.line}:{sp.col}: "
+    | some m, none => s!"{m}: "
+    | none, some sp => s!"{sp.line}:{sp.col}: "
+    | none, none => ""
+  let declPart :=
+    match d.declaration with
+    | some nm => s!" [{nm}]"
+    | none => ""
+  s!"{loc}{d.severity.render}[{d.stage.render}/{d.code}]{declPart}: {d.message}"
+
+def Diagnostic.renderJson (d : Diagnostic) : String :=
+  let modField :=
+    match d.moduleName with
+    | some m => jsonStr m
+    | none => "null"
+  let spanField :=
+    match d.span with
+    | some sp => s!"\{\"line\":{sp.line},\"col\":{sp.col}}"
+    | none => "null"
+  let declField :=
+    match d.declaration with
+    | some nm => jsonStr nm
+    | none => "null"
+  "{" ++
+    s!"\"status\":\"error\"," ++
+    s!"\"severity\":{jsonStr d.severity.render}," ++
+    s!"\"stage\":{jsonStr d.stage.render}," ++
+    s!"\"code\":{jsonStr d.code}," ++
+    s!"\"module\":{modField}," ++
+    s!"\"span\":{spanField}," ++
+    s!"\"declaration\":{declField}," ++
+    s!"\"message\":{jsonStr d.message}" ++
+  "}"
+
+def renderCheckReportHuman (report : CheckCharReport) : String :=
+  let header := s!"ok: checked {report.modules.length} module(s), {report.decls.length} declaration(s)"
+  let lines := report.decls.map fun cd =>
+    let qname := s!"{modNameToString cd.mod}.{nameToString cd.source.name}"
+    let kind := declKindToString cd.source.kind
+    let assumps :=
+      if cd.assumptions.isEmpty then "[]"
+      else "[" ++ String.intercalate ", " (cd.assumptions.map (lookupDeclLabel report.decls)) ++ "]"
+    s!"  {kind} {qname} (assumptions: {assumps})"
+  String.intercalate "\n" (header :: lines)
+
+def renderCheckReportJson (report : CheckCharReport) : String :=
+  let modsJson := "[" ++ String.intercalate "," (report.modules.map (fun m => jsonStr (modNameToString m.name))) ++ "]"
+  let declsJson := "[" ++ String.intercalate "," (report.decls.map fun cd =>
+    let qname := s!"{modNameToString cd.mod}.{nameToString cd.source.name}"
+    let kind := declKindToString cd.source.kind
+    let assumpsJson := "[" ++ String.intercalate "," (cd.assumptions.map (fun a => jsonStr (lookupDeclLabel report.decls a))) ++ "]"
+    "{" ++
+      s!"\"name\":{jsonStr qname}," ++
+      s!"\"kind\":{jsonStr kind}," ++
+      s!"\"declId\":{cd.declId}," ++
+      s!"\"assumptions\":{assumpsJson}" ++
+    "}") ++ "]"
+  "{" ++
+    "\"status\":\"ok\"," ++
+    s!"\"modules\":{modsJson}," ++
+    s!"\"declarations\":{declsJson}" ++
+  "}"
+
+end Feijoa.CLI

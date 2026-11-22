@@ -1,0 +1,16 @@
+module Examples.NatClient
+import Examples.NatBase
+
+def two : Nat := Examples.NatBase.double one
+
+def pairDemo : Sigma (x : Nat) * Bool := (add one one, true)
+
+def sumDemo : Pi (s : Sum Nat Bool) -> Nat :=
+  fun (s : Sum Nat Bool) =>
+    sumRec (_. Nat) (a. a) (b. boolRec (_. Nat) b one zero) s
+
+def exfalso : Pi (e : Empty) -> Unit :=
+  fun (e : Empty) => emptyRec (_. Unit) e
+
+theorem two_eq : PathP (_. Nat) two (succ (succ zero)) :=
+  <i> succ (succ zero)

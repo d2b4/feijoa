@@ -1,0 +1,19 @@
+module Examples.NatAdd
+
+-- Unbounded Nat addition via tail-friendly structural natRec
+def add : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=
+  fun (m : Nat) => fun (n : Nat) =>
+    natRec (_. Nat) n (k rec. succ rec) m
+
+-- Left-identity path proof discharged by judgmental reduction
+theorem add_zero_left :
+  Pi (n : Nat) -> PathP (_. Nat) (add zero n) n :=
+  fun (n : Nat) => <i> n
+
+-- Proof-carrying certified addition: the PathP witness is erased at compile time
+-- so `certAdd` extracts cleanly to `Nat -> Nat -> Nat`.
+def certAdd :
+  Pi (m : Nat) -> Pi (n : Nat) ->
+    Sigma (s : Nat) * PathP (_. Nat) s (add m n) :=
+  fun (m : Nat) => fun (n : Nat) =>
+    (add m n, <i> add m n)

@@ -1,0 +1,10 @@
+module Examples.NatBase
+
+def add : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=
+  fun (m : Nat) => fun (n : Nat) =>
+    natRec (_. Nat) n (k rec. succ rec) m
+
+def one : Nat := succ zero
+
+def double : Pi (n : Nat) -> Nat :=
+  fun (n : Nat) => add n n
