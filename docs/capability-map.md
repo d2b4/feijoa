@@ -14,7 +14,7 @@ This file tracks the current verification and implementation state of Feijoa's l
 | Fragment | Scope | Syntax & Rules | Stability | Kernel Soundness | Model Cons & Adeq | Completeness / Dec | V1 File Check (`checkFiles`) | Extraction (`extract_sound`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **`F0`** | Single Boolean path (`Feijoa/Cubical.lean`) | prototype | n/a | prototype (boundary check) | n/a | prototype (symbolic reduction) | n/a (Lean constructors only) | prototype (2-row `Table`, native test passes) |
-| **`F1`** | Dependent path core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`) | verified | verified | verified | absent | absent | absent | absent (unbounded `Nat`/`DataTy` via `CoreIR`) |
+| **`F1`** | Dependent path core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`) | verified | verified | verified | verified | absent | absent | absent (unbounded `Nat`/`DataTy` via `CoreIR`) |
 | **`F2`** | `F1` + Cartesian cofibrations (`=, ∨, ∧, ∀`), `abort`, `split`, dependent `com` | absent | absent | absent | absent | absent | absent | absent |
 | **`F3`** | `F2` + predicative Tarski `U l`, `El`, `lift`, `Glue`, computational `ua` | absent | absent | absent | absent | absent | absent | absent (static `ua`/`Glue` residualization) |
 | **`F4`** | `F3` + Circle `S¹`, `List`, optional Swan `Id` (ADR-13) | absent | absent | absent | absent | absent | absent | absent (`List` recursive extraction) |

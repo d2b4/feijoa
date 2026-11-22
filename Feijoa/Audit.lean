@@ -142,4 +142,55 @@ example :
 #print axioms Feijoa.Kernel.checkDecl_sound
 #print axioms Feijoa.Kernel.checkSig_sound
 
+/-! ## Fragment `F1` — Layer 4: Mathlib-Free Cubical PER Model, Consistency & Adequacy -/
+
+example :
+    ∃ l1 l2 : (Feijoa.Model.Psh.line Feijoa.Model.Psh.dim).obj 0, l1 ≠ l2 :=
+  Feijoa.Model.pathLine_nontrivial
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (t : Feijoa.Syntax.Tm 0 0), ¬ Feijoa.Rules.HasType S .nil t .empty :=
+  @Feijoa.Model.consistency
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ¬ Feijoa.Rules.TmEq S (d := 0) .nil .true .false .bool :=
+  @Feijoa.Model.bool_disjoint
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {m n : Nat},
+        Feijoa.Rules.TmEq S (d := 0) .nil (Feijoa.Model.ofNat m) (Feijoa.Model.ofNat n) .nat →
+        m = n :=
+  @Feijoa.Model.nat_injective
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S .nil t .bool →
+        ∃ b : Bool, Feijoa.Model.EvalBool S t b :=
+  @Feijoa.Model.adequacy_bool
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S .nil t .nat →
+        ∃ n : Nat, Feijoa.Model.EvalNat S t n :=
+  @Feijoa.Model.adequacy_nat
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S .nil p (.pathP .bool .true .false) :=
+  @Feijoa.Model.path_bool_disjoint
+
+#print axioms Feijoa.Model.pathLine_nontrivial
+#print axioms Feijoa.Model.sigWf_sound
+#print axioms Feijoa.Model.consistency
+#print axioms Feijoa.Model.bool_disjoint
+#print axioms Feijoa.Model.nat_injective
+#print axioms Feijoa.Model.adequacy_bool
+#print axioms Feijoa.Model.adequacy_nat
+#print axioms Feijoa.Model.adequacy_nat_eq
+#print axioms Feijoa.Model.path_bool_disjoint
+
 end Feijoa.Audit

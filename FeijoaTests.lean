@@ -179,4 +179,38 @@ private def five : Tm 0 0 := .succ (.succ (.succ (.succ (.succ .zero))))
 
 example : convTm 64 sampleSig .nil (.app (.app (.const 0) two) three) five .nat = .ok true := rfl
 
+-- Assumption-free prefix (declarations 0..9, including opaqueZero, excluding axiomNat)
+private def afSampleSig : Sig :=
+  Sig.nil
+    |> (·.snoc addDecl)
+    |> (·.snoc addZeroLeftDecl)
+    |> (·.snoc addZeroRightDecl)
+    |> (·.snoc funextDecl)
+    |> (·.snoc apDecl)
+    |> (·.snoc unitEtaDecl)
+    |> (·.snoc sumSwapDecl)
+    |> (·.snoc sigmaProjDecl)
+    |> (·.snoc exfalsoDecl)
+    |> (·.snoc opaqueZeroDecl)
+
+private theorem afSampleSig_wf : Rules.SigWf afSampleSig :=
+  checkSig_sound 64 (by rfl)
+
+private theorem afSampleSig_af : Rules.AssumptionFree afSampleSig := by
+  repeat (first | exact trivial | exact ⟨by assumption, by intro h; cases h⟩ | constructor)
+  all_goals (first | exact trivial | (intro h; cases h))
+
+-- Semantic model consequences on the checked 10-declaration signature
+example (t : Tm 0 0) : ¬ Rules.HasType afSampleSig .nil t .empty :=
+  Model.consistency afSampleSig_af afSampleSig_wf t
+
+example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig .nil p (.pathP .bool .true .false) :=
+  Model.path_bool_disjoint afSampleSig_af afSampleSig_wf p
+
+example : ¬ Rules.TmEq afSampleSig (d := 0) .nil .true .false .bool :=
+  Model.bool_disjoint afSampleSig_af afSampleSig_wf
+
+example : Model.EvalNat afSampleSig (.const 9) 0 :=
+  Model.Steps.single (.const_opaque (A := .nat) (body := .zero) rfl)
+
 end Feijoa.Kernel.Tests
