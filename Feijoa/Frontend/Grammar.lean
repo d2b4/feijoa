@@ -1,0 +1,254 @@
+import Feijoa.Frontend.AST
+
+/-!
+# Independent Inductive `V1` Grammar (`Feijoa.Frontend.Grammar`)
+
+Authoritative declarative specification of the `V1` `.fj` grammar from
+`docs/design/language.md` over token streams `List Tok`, completely independent
+of the executable parser in `Feijoa/Frontend/Parser.lean`.
+
+`ParsesTokens toks m` requires consuming the **entire** token stream (`rem = []`),
+preventing silent truncation or trailing-token acceptance.
+-/
+
+namespace Feijoa.Frontend
+
+/-- Predicate recognizing tokens that may begin an `Atom` in application position. -/
+def isAtomStart : TokKind → Bool
+  | .kwEmpty | .kwUnit | .kwBool | .kwNat
+  | .kwTt | .kwTrue | .kwFalse | .kwZero
+  | .ident _ | .lparen => true
+  | _ => false
+
+/-- Zero or more `. Ident` segments following an initial identifier. -/
+inductive ParsesDotNames : List Tok → List Name → List Tok → Prop where
+  | nil {ts : List Tok} :
+      (ts = [] ∨ ∃ t rest, ts = t :: rest ∧ t.kind ≠ .dot) →
+      ParsesDotNames ts [] ts
+  | cons {tDot tId : Tok} {rest rem : List Tok} {x : Name} {xs : List Name} :
+      tDot.kind = .dot → tId.kind = .ident x →
+      ParsesDotNames rest xs rem →
+      ParsesDotNames (tDot :: tId :: rest) (x :: xs) rem
+
+/-- Nonempty dot-separated module name `Ident ("." Ident)*`. -/
+inductive ParsesModName : List Tok → ModName → List Tok → Prop where
+  | mk {t0 : Tok} {rest rem : List Tok} {x0 : Name} {xs : List Name} :
+      t0.kind = .ident x0 →
+      ParsesDotNames rest xs rem →
+      ParsesModName (t0 :: rest) (x0 :: xs) rem
+
+/-- Dimension term `0 | 1 | Ident`. -/
+inductive ParsesDim : List Tok → SDim → List Tok → Prop where
+  | zero {t : Tok} {rest : List Tok} :
+      t.kind = .dimZero → ParsesDim (t :: rest) .zero rest
+  | one {t : Tok} {rest : List Tok} :
+      t.kind = .dimOne → ParsesDim (t :: rest) .one rest
+  | var {t : Tok} {rest : List Tok} {x : Name} :
+      t.kind = .ident x → ParsesDim (t :: rest) (.var x) rest
+
+mutual
+  /-- Full `V1` surface expression. -/
+  inductive ParsesExpr : List Tok → SExpr → List Tok → Prop where
+    | sum {tKw : Tok} {ts1 ts2 rem : List Tok} {A B : SExpr} :
+        tKw.kind = .kwSum →
+        ParsesAtom ts1 A ts2 → ParsesAtom ts2 B rem →
+        ParsesExpr (tKw :: ts1) (.sum A B) rem
+    | pi {tKw tLp tId tCol tRp tArr : Tok} {ts1 ts2 rem : List Tok}
+        {x : Name} {A B : SExpr} :
+        tKw.kind = .kwPi → tLp.kind = .lparen → tId.kind = .ident x → tCol.kind = .colon →
+        ParsesExpr ts1 A (tRp :: tArr :: ts2) →
+        tRp.kind = .rparen → tArr.kind = .arrow →
+        ParsesExpr ts2 B rem →
+        ParsesExpr (tKw :: tLp :: tId :: tCol :: ts1) (.pi x A B) rem
+    | sigma {tKw tLp tId tCol tRp tStar : Tok} {ts1 ts2 rem : List Tok}
+        {x : Name} {A B : SExpr} :
+        tKw.kind = .kwSigma → tLp.kind = .lparen → tId.kind = .ident x → tCol.kind = .colon →
+        ParsesExpr ts1 A (tRp :: tStar :: ts2) →
+        tRp.kind = .rparen → tStar.kind = .star →
+        ParsesExpr ts2 B rem →
+        ParsesExpr (tKw :: tLp :: tId :: tCol :: ts1) (.sigma x A B) rem
+    | pathP {tKw tLp tId tDot tRp : Tok} {ts1 ts2 ts3 rem : List Tok}
+        {i : Name} {A a0 a1 : SExpr} :
+        tKw.kind = .kwPathP → tLp.kind = .lparen → tId.kind = .ident i → tDot.kind = .dot →
+        ParsesExpr ts1 A (tRp :: ts2) →
+        tRp.kind = .rparen →
+        ParsesAtom ts2 a0 ts3 → ParsesAtom ts3 a1 rem →
+        ParsesExpr (tKw :: tLp :: tId :: tDot :: ts1) (.pathP i A a0 a1) rem
+    | lam {tKw tLp tId tCol tRp tFat : Tok} {ts1 ts2 rem : List Tok}
+        {x : Name} {A body : SExpr} :
+        tKw.kind = .kwFun → tLp.kind = .lparen → tId.kind = .ident x → tCol.kind = .colon →
+        ParsesExpr ts1 A (tRp :: tFat :: ts2) →
+        tRp.kind = .rparen → tFat.kind = .fatArrow →
+        ParsesExpr ts2 body rem →
+        ParsesExpr (tKw :: tLp :: tId :: tCol :: ts1) (.lam x A body) rem
+    | plam {tLt tId tGt : Tok} {ts1 rem : List Tok} {i : Name} {body : SExpr} :
+        tLt.kind = .lt → tId.kind = .ident i → tGt.kind = .gt →
+        ParsesExpr ts1 body rem →
+        ParsesExpr (tLt :: tId :: tGt :: ts1) (.plam i body) rem
+    | succ {tKw : Tok} {ts1 rem : List Tok} {t : SExpr} :
+        tKw.kind = .kwSucc → ParsesAtom ts1 t rem →
+        ParsesExpr (tKw :: ts1) (.succ t) rem
+    | inl {tKw : Tok} {ts1 rem : List Tok} {t : SExpr} :
+        tKw.kind = .kwInl → ParsesAtom ts1 t rem →
+        ParsesExpr (tKw :: ts1) (.inl t) rem
+    | inr {tKw : Tok} {ts1 rem : List Tok} {t : SExpr} :
+        tKw.kind = .kwInr → ParsesAtom ts1 t rem →
+        ParsesExpr (tKw :: ts1) (.inr t) rem
+    | fst {tKw : Tok} {ts1 rem : List Tok} {p : SExpr} :
+        tKw.kind = .kwFst → ParsesAtom ts1 p rem →
+        ParsesExpr (tKw :: ts1) (.fst p) rem
+    | snd {tKw : Tok} {ts1 rem : List Tok} {p : SExpr} :
+        tKw.kind = .kwSnd → ParsesAtom ts1 p rem →
+        ParsesExpr (tKw :: ts1) (.snd p) rem
+    | emptyRec {tKw tLp tId tDot tRp : Tok} {ts1 ts2 rem : List Tok}
+        {x : Name} {C t : SExpr} :
+        tKw.kind = .kwEmptyRec → tLp.kind = .lparen → tId.kind = .ident x → tDot.kind = .dot →
+        ParsesExpr ts1 C (tRp :: ts2) → tRp.kind = .rparen →
+        ParsesAtom ts2 t rem →
+        ParsesExpr (tKw :: tLp :: tId :: tDot :: ts1) (.emptyRec x C t) rem
+    | boolRec {tKw tLp tId tDot tRp : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {x : Name} {C t u0 u1 : SExpr} :
+        tKw.kind = .kwBoolRec → tLp.kind = .lparen → tId.kind = .ident x → tDot.kind = .dot →
+        ParsesExpr ts1 C (tRp :: ts2) → tRp.kind = .rparen →
+        ParsesAtom ts2 t ts3 → ParsesAtom ts3 u0 ts4 → ParsesAtom ts4 u1 rem →
+        ParsesExpr (tKw :: tLp :: tId :: tDot :: ts1) (.boolRec x C t u0 u1) rem
+    | natRec {tKw tLp1 tId1 tDot1 tRp1 tLp2 tK tR tDot2 tRp2 : Tok}
+        {ts1 ts2 ts3 ts4 rem : List Tok}
+        {x k r : Name} {C z s t : SExpr} :
+        tKw.kind = .kwNatRec → tLp1.kind = .lparen → tId1.kind = .ident x → tDot1.kind = .dot →
+        ParsesExpr ts1 C (tRp1 :: ts2) → tRp1.kind = .rparen →
+        ParsesAtom ts2 z (tLp2 :: tK :: tR :: tDot2 :: ts3) →
+        tLp2.kind = .lparen → tK.kind = .ident k → tR.kind = .ident r → tDot2.kind = .dot →
+        ParsesExpr ts3 s (tRp2 :: ts4) → tRp2.kind = .rparen →
+        ParsesAtom ts4 t rem →
+        ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.natRec x C z k r s t) rem
+    | sumRec {tKw tLp1 tId1 tDot1 tRp1 tLp2 tA tDot2 tRp2 tLp3 tB tDot3 tRp3 : Tok}
+        {ts1 ts2 ts3 ts4 rem : List Tok}
+        {x a b : Name} {C u v t : SExpr} :
+        tKw.kind = .kwSumRec → tLp1.kind = .lparen → tId1.kind = .ident x → tDot1.kind = .dot →
+        ParsesExpr ts1 C (tRp1 :: tLp2 :: tA :: tDot2 :: ts2) → tRp1.kind = .rparen →
+        tLp2.kind = .lparen → tA.kind = .ident a → tDot2.kind = .dot →
+        ParsesExpr ts2 u (tRp2 :: tLp3 :: tB :: tDot3 :: ts3) → tRp2.kind = .rparen →
+        tLp3.kind = .lparen → tB.kind = .ident b → tDot3.kind = .dot →
+        ParsesExpr ts3 v (tRp3 :: ts4) → tRp3.kind = .rparen →
+        ParsesAtom ts4 t rem →
+        ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.sumRec x C a u b v t) rem
+    | app {ts rem : List Tok} {e : SExpr} :
+        ParsesApp ts e rem → ParsesExpr ts e rem
+
+  /-- Left-associative application and path-application spine `Atom (Atom | "@" Dim)*`. -/
+  inductive ParsesApp : List Tok → SExpr → List Tok → Prop where
+    | mk {ts ts1 rem : List Tok} {head res : SExpr} :
+        ParsesAtom ts head ts1 →
+        ParsesAppRest head ts1 res rem →
+        ParsesApp ts res rem
+
+  /-- Postfix continuation of an application / path-application spine. -/
+  inductive ParsesAppRest : SExpr → List Tok → SExpr → List Tok → Prop where
+    | done {e : SExpr} {ts : List Tok} :
+        (ts = [] ∨ ∃ t rest, ts = t :: rest ∧ t.kind ≠ .atSign ∧ isAtomStart t.kind = false) →
+        ParsesAppRest e ts e ts
+    | papp {e res : SExpr} {tAt : Tok} {ts1 ts2 rem : List Tok} {r : SDim} :
+        tAt.kind = .atSign →
+        ParsesDim ts1 r ts2 →
+        ParsesAppRest (.papp e r) ts2 res rem →
+        ParsesAppRest e (tAt :: ts1) res rem
+    | app {e arg res : SExpr} {ts1 ts2 rem : List Tok} :
+        ParsesAtom ts1 arg ts2 →
+        ParsesAppRest (.app e arg) ts2 res rem →
+        ParsesAppRest e ts1 res rem
+
+  /-- Atomic surface expression. -/
+  inductive ParsesAtom : List Tok → SExpr → List Tok → Prop where
+    | empty {t : Tok} {rest : List Tok} : t.kind = .kwEmpty → ParsesAtom (t :: rest) .empty rest
+    | unit {t : Tok} {rest : List Tok} : t.kind = .kwUnit → ParsesAtom (t :: rest) .unit rest
+    | bool {t : Tok} {rest : List Tok} : t.kind = .kwBool → ParsesAtom (t :: rest) .bool rest
+    | nat {t : Tok} {rest : List Tok} : t.kind = .kwNat → ParsesAtom (t :: rest) .nat rest
+    | tt {t : Tok} {rest : List Tok} : t.kind = .kwTt → ParsesAtom (t :: rest) .tt rest
+    | true {t : Tok} {rest : List Tok} : t.kind = .kwTrue → ParsesAtom (t :: rest) .true rest
+    | false {t : Tok} {rest : List Tok} : t.kind = .kwFalse → ParsesAtom (t :: rest) .false rest
+    | zero {t : Tok} {rest : List Tok} : t.kind = .kwZero → ParsesAtom (t :: rest) .zero rest
+    | ident {t0 : Tok} {rest rem : List Tok} {x0 : Name} {xs : List Name} :
+        t0.kind = .ident x0 →
+        ParsesDotNames rest xs rem →
+        ParsesAtom (t0 :: rest) (mkQualExpr x0 xs) rem
+    | paren {tLp tRp : Tok} {ts1 rem : List Tok} {e : SExpr} :
+        tLp.kind = .lparen →
+        ParsesExpr ts1 e (tRp :: rem) → tRp.kind = .rparen →
+        ParsesAtom (tLp :: ts1) e rem
+    | pair {tLp tComma tRp : Tok} {ts1 ts2 rem : List Tok} {e1 e2 : SExpr} :
+        tLp.kind = .lparen →
+        ParsesExpr ts1 e1 (tComma :: ts2) → tComma.kind = .comma →
+        ParsesExpr ts2 e2 (tRp :: rem) → tRp.kind = .rparen →
+        ParsesAtom (tLp :: ts1) (.pair e1 e2) rem
+    | ann {tLp tCol tRp : Tok} {ts1 ts2 rem : List Tok} {e ty : SExpr} :
+        tLp.kind = .lparen →
+        ParsesExpr ts1 e (tCol :: ts2) → tCol.kind = .colon →
+        ParsesExpr ts2 ty (tRp :: rem) → tRp.kind = .rparen →
+        ParsesAtom (tLp :: ts1) (.ann e ty) rem
+end
+
+/-- Top-level declaration (`def`, `opaque`, `theorem`, `axiom`). -/
+inductive ParsesDecl : List Tok → SDecl → List Tok → Prop where
+  | defDecl {tKw tId tCol tCe : Tok} {ts1 ts2 rem : List Tok} {x : Name} {ty body : SExpr} :
+      tKw.kind = .kwDef → tId.kind = .ident x → tCol.kind = .colon →
+      ParsesExpr ts1 ty (tCe :: ts2) → tCe.kind = .colonEq →
+      ParsesExpr ts2 body rem →
+      ParsesDecl (tKw :: tId :: tCol :: ts1)
+        { span := tKw.span, kind := .defDecl, name := x, ty := ty, body := some body } rem
+  | opaqueDecl {tKw tId tCol tCe : Tok} {ts1 ts2 rem : List Tok} {x : Name} {ty body : SExpr} :
+      tKw.kind = .kwOpaque → tId.kind = .ident x → tCol.kind = .colon →
+      ParsesExpr ts1 ty (tCe :: ts2) → tCe.kind = .colonEq →
+      ParsesExpr ts2 body rem →
+      ParsesDecl (tKw :: tId :: tCol :: ts1)
+        { span := tKw.span, kind := .opaqueDecl, name := x, ty := ty, body := some body } rem
+  | theoremDecl {tKw tId tCol tCe : Tok} {ts1 ts2 rem : List Tok} {x : Name} {ty body : SExpr} :
+      tKw.kind = .kwTheorem → tId.kind = .ident x → tCol.kind = .colon →
+      ParsesExpr ts1 ty (tCe :: ts2) → tCe.kind = .colonEq →
+      ParsesExpr ts2 body rem →
+      ParsesDecl (tKw :: tId :: tCol :: ts1)
+        { span := tKw.span, kind := .theoremDecl, name := x, ty := ty, body := some body } rem
+  | axiomDecl {tKw tId tCol : Tok} {ts1 rem : List Tok} {x : Name} {ty : SExpr} :
+      tKw.kind = .kwAxiom → tId.kind = .ident x → tCol.kind = .colon →
+      ParsesExpr ts1 ty rem →
+      ParsesDecl (tKw :: tId :: tCol :: ts1)
+        { span := tKw.span, kind := .axiomDecl, name := x, ty := ty, body := none } rem
+
+/-- Zero or more `import ModName` directives. -/
+inductive ParsesImports : List Tok → List (Span × ModName) → List Tok → Prop where
+  | nil {ts : List Tok} :
+      (ts = [] ∨ ∃ t rest, ts = t :: rest ∧ t.kind ≠ .kwImport) →
+      ParsesImports ts [] ts
+  | cons {tKw : Tok} {ts1 ts2 rem : List Tok} {m : ModName} {ms : List (Span × ModName)} :
+      tKw.kind = .kwImport →
+      ParsesModName ts1 m ts2 →
+      ParsesImports ts2 ms rem →
+      ParsesImports (tKw :: ts1) ((tKw.span, m) :: ms) rem
+
+/-- Zero or more top-level declarations consuming until end-of-file. -/
+inductive ParsesDecls : List Tok → List SDecl → List Tok → Prop where
+  | nil : ParsesDecls [] [] []
+  | cons {ts ts1 rem : List Tok} {d : SDecl} {ds : List SDecl} :
+      ParsesDecl ts d ts1 →
+      ParsesDecls ts1 ds rem →
+      ParsesDecls ts (d :: ds) rem
+
+/-- Complete `V1` module consuming the entire token stream. -/
+inductive ParsesModule : List Tok → SModule → List Tok → Prop where
+  | mk {tMod : Tok} {ts1 ts2 ts3 rem : List Tok}
+      {name : ModName} {imps : List (Span × ModName)} {decls : List SDecl} :
+      tMod.kind = .kwModule →
+      ParsesModName ts1 name ts2 →
+      ParsesImports ts2 imps ts3 →
+      ParsesDecls ts3 decls rem →
+      ParsesModule (tMod :: ts1) { name := name, imports := imps, decls := decls } rem
+
+/-- Top-level token-stream parsing specification (requires full consumption, `rem = []`). -/
+def ParsesTokens (toks : List Tok) (m : SModule) : Prop :=
+  ParsesModule toks m []
+
+/-- Character-stream parsing specification. -/
+def ParsesCharSource (cs : List Char) (m : SModule) : Prop :=
+  ∃ toks, lexChars cs = .ok toks ∧ ParsesTokens toks m
+
+end Feijoa.Frontend

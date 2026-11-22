@@ -105,4 +105,119 @@ example :
 
 end KernelF1
 
+/-! ## Fragment `F1` Front-End Rejection Tests -/
+
+section FrontendF1
+
+open Feijoa.Frontend
+
+private def modN (parts : List String) : ModName :=
+  parts.map String.toList
+
+private def singleFile (m : ModName) (src : String) : ModName → Option (List Char) :=
+  fun k => if k = m then some src.toList else none
+
+-- Unexpected character fails lexing.
+example :
+    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := $") (modN ["Bad"]) 32 with
+     | .error (.unexpectedChar _ '$') => true
+     | _ => false) = true := by
+  decide
+
+-- Syntax error (missing `:=` before EOF) fails parsing.
+example :
+    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat zero") (modN ["Bad"]) 32 with
+     | .error (.unexpectedEof _) => true
+     | _ => false) = true := by
+  decide
+
+-- Syntax error (unexpected token `)` in expression position) fails parsing.
+example :
+    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := )") (modN ["Bad"]) 32 with
+     | .error (.expectedToken _) => true
+     | _ => false) = true := by
+  decide
+
+-- Trailing garbage token after a valid declaration fails parsing.
+example :
+    (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := zero\n)") (modN ["Bad"]) 32 with
+     | .error (.expectedToken _) => true
+     | _ => false) = true := by
+  decide
+
+-- Missing imported module is rejected.
+example :
+    (match checkCharModules (singleFile (modN ["A"]) "module A\nimport Missing\ndef x : Nat := zero") (modN ["A"]) 32 with
+     | .error (.missingModule m) => m = modN ["Missing"]
+     | _ => false) = true := by
+  decide
+
+-- Module header name mismatch is rejected.
+example :
+    (match checkCharModules (singleFile (modN ["A"]) "module B\ndef x : Nat := zero") (modN ["A"]) 32 with
+     | .error (.moduleNameMismatch e f) => e = modN ["A"] ∧ f = modN ["B"]
+     | _ => false) = true := by
+  decide
+
+-- Import cycle (`A` -> `B` -> `A`) is rejected deterministically.
+private def cycleFiles : ModName → Option (List Char) := fun m =>
+  if m = modN ["A"] then some "module A\nimport B\ndef a : Nat := zero\n".toList
+  else if m = modN ["B"] then some "module B\nimport A\ndef b : Nat := zero\n".toList
+  else none
+
+example :
+    (match checkCharModules cycleFiles (modN ["A"]) 32 with
+     | .error (.importCycle m) => m = modN ["A"]
+     | _ => false) = true := by
+  decide
+
+-- Duplicate declaration in the same module is rejected.
+example :
+    (match checkCharModules (singleFile (modN ["Dup"]) "module Dup\ndef x : Nat := zero\ndef x : Nat := zero") (modN ["Dup"]) 32 with
+     | .error (.duplicateDecl _ _ _) => true
+     | _ => false) = true := by
+  decide
+
+-- Ambiguous unqualified import from two modules exporting `foo` is rejected.
+private def ambigFiles : ModName → Option (List Char) := fun m =>
+  if m = modN ["A"] then some "module A\ndef foo : Nat := zero\n".toList
+  else if m = modN ["B"] then some "module B\ndef foo : Nat := succ zero\n".toList
+  else if m = modN ["C"] then some "module C\nimport A\nimport B\ndef bad : Nat := foo\n".toList
+  else none
+
+example :
+    (match checkCharModules ambigFiles (modN ["C"]) 32 with
+     | .error (.ambiguousName _ _) => true
+     | _ => false) = true := by
+  decide
+
+-- Last declaration ill-typed MUST be rejected (guards against dropping trailing decls).
+example :
+    (match checkCharModules
+        (singleFile (modN ["LastBad"]) "module LastBad\ndef ok : Nat := zero\ndef bad : Nat := true")
+        (modN ["LastBad"]) 32 with
+     | .error (.kernelError _ _ _ .typeMismatch) => true
+     | _ => false) = true := by
+  decide
+
+-- False path boundary in `.fj` source is rejected by the kernel.
+example :
+    (match checkCharModules
+        (singleFile (modN ["PathBad"]) "module PathBad\ntheorem bad : PathP (_. Nat) zero (succ zero) := <i> zero")
+        (modN ["PathBad"]) 32 with
+     | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
+     | _ => false) = true := by
+  decide
+
+-- Fuel exhaustion in the kernel surfaces distinctly as `.kernelOutOfFuel`.
+example :
+    (match checkCharModules
+        (singleFile (modN ["FuelBad"]) "module FuelBad\ntheorem t : PathP (_. Nat) zero (succ zero) := <i> zero")
+        (modN ["FuelBad"]) 0 with
+     | .error (.kernelOutOfFuel _ _ _ .conv) => true
+     | _ => false) = true := by
+  decide
+
+end FrontendF1
+
 end FeijoaTests.Negative

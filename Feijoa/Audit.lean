@@ -193,4 +193,45 @@ example :
 #print axioms Feijoa.Model.adequacy_nat_eq
 #print axioms Feijoa.Model.path_bool_disjoint
 
+/-! ## Fragment `F1` — Layer 5: Directly Verified `V1` Front End -/
+
+example :
+    ∀ {toks : List Feijoa.Frontend.Tok} {m : Feijoa.Frontend.SModule},
+      Feijoa.Frontend.parseModuleTokens toks = .ok m →
+      Feijoa.Frontend.ParsesTokens toks m :=
+  @Feijoa.Frontend.parseModuleTokens_sound
+
+example :
+    ∀ {cs : List Char} {m : Feijoa.Frontend.SModule},
+      Feijoa.Frontend.parseChars cs = .ok m →
+      Feijoa.Frontend.ParsesCharSource cs m :=
+  @Feijoa.Frontend.parseChars_sound
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {report : Feijoa.Frontend.CheckCharReport},
+      Feijoa.Frontend.checkCharModules files root fuel = .ok report →
+      Feijoa.Frontend.ModuleGraphValid files root report.modules ∧
+      (∀ m ∈ report.modules, ∃ cs, files m.name = some cs ∧
+        Feijoa.Frontend.ParsesCharSource cs m) ∧
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.modules ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.Frontend.checkCharModules_sound
+
+#print axioms Feijoa.Frontend.parseModuleTokens_sound
+#print axioms Feijoa.Frontend.parseChars_sound
+#print axioms Feijoa.Frontend.loadModuleGraph_sound
+#print axioms Feijoa.Frontend.checkCharModules_sound
+#print axioms Feijoa.Frontend.checkCharModules_syms_sound
+
 end Feijoa.Audit

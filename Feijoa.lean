@@ -3,6 +3,7 @@ import Feijoa.Syntax
 import Feijoa.Rules
 import Feijoa.Kernel
 import Feijoa.Model
+import Feijoa.Frontend
 
 namespace Feijoa
 

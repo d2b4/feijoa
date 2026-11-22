@@ -1,0 +1,139 @@
+import Feijoa.Frontend.Span
+
+/-!
+# Total `V1` Lexer on `List Char` (`Feijoa.Frontend.Lexer`)
+
+Tokenizes `V1` `.fj` source character streams matching `docs/design/language.md`:
+- Module & declaration keywords: `module`, `import`, `def`, `opaque`, `theorem`, `axiom`.
+- `F1` type & term keywords: `Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Pi`, `Sigma`, `PathP`,
+  `fun`, `fst`, `snd`, `tt`, `true`, `false`, `zero`, `succ`, `inl`, `inr`,
+  `boolRec`, `natRec`, `sumRec`, `emptyRec`.
+- Dimension literals `0`, `1`; punctuation `(`, `)`, `:`, `:=`, `->`, `=>`, `*`, `,`, `.`, `<`, `>`, `@`.
+- `--` line comments and ASCII whitespace (`' '`, `'\t'`, `'\r'`, `'\n'`).
+- Preserves exact 1-based `(line, col)` spans on every token.
+
+All definitions and proofs stay strictly within `[propext]`.
+-/
+
+namespace Feijoa.Frontend
+
+/-- Token kinds for Fragment `F1` (`V1` annotated `.fj` grammar). -/
+inductive TokKind where
+  | kwModule | kwImport | kwDef | kwOpaque | kwTheorem | kwAxiom
+  | kwEmpty | kwUnit | kwBool | kwNat | kwSum | kwPi | kwSigma | kwPathP
+  | kwFun | kwFst | kwSnd | kwTt | kwTrue | kwFalse | kwZero | kwSucc
+  | kwInl | kwInr | kwBoolRec | kwNatRec | kwSumRec | kwEmptyRec
+  | ident (name : Name)
+  | dimZero | dimOne
+  | lparen | rparen | colon | colonEq | arrow | fatArrow | star | comma | dot
+  | lt | gt | atSign
+  deriving DecidableEq, Repr
+
+/-- A token paired with its starting source location. -/
+structure Tok where
+  kind : TokKind
+  span : Span
+  deriving DecidableEq, Repr
+
+def isIdentStart (c : Char) : Bool :=
+  c.isAlpha || c == '_'
+
+def isIdentCont (c : Char) : Bool :=
+  c.isAlphanum || c == '_'
+
+/-- Classify an identifier character list as a `V1` keyword or `.ident`. -/
+def keywordOrIdent (cs : Name) : TokKind :=
+  match cs with
+  | ['m', 'o', 'd', 'u', 'l', 'e'] => .kwModule
+  | ['i', 'm', 'p', 'o', 'r', 't'] => .kwImport
+  | ['d', 'e', 'f'] => .kwDef
+  | ['o', 'p', 'a', 'q', 'u', 'e'] => .kwOpaque
+  | ['t', 'h', 'e', 'o', 'r', 'e', 'm'] => .kwTheorem
+  | ['a', 'x', 'i', 'o', 'm'] => .kwAxiom
+  | ['E', 'm', 'p', 't', 'y'] => .kwEmpty
+  | ['U', 'n', 'i', 't'] => .kwUnit
+  | ['B', 'o', 'o', 'l'] => .kwBool
+  | ['N', 'a', 't'] => .kwNat
+  | ['S', 'u', 'm'] => .kwSum
+  | ['P', 'i'] => .kwPi
+  | ['S', 'i', 'g', 'm', 'a'] => .kwSigma
+  | ['P', 'a', 't', 'h', 'P'] => .kwPathP
+  | ['f', 'u', 'n'] => .kwFun
+  | ['f', 's', 't'] => .kwFst
+  | ['s', 'n', 'd'] => .kwSnd
+  | ['t', 't'] => .kwTt
+  | ['t', 'r', 'u', 'e'] => .kwTrue
+  | ['f', 'a', 'l', 's', 'e'] => .kwFalse
+  | ['z', 'e', 'r', 'o'] => .kwZero
+  | ['s', 'u', 'c', 'c'] => .kwSucc
+  | ['i', 'n', 'l'] => .kwInl
+  | ['i', 'n', 'r'] => .kwInr
+  | ['b', 'o', 'o', 'l', 'R', 'e', 'c'] => .kwBoolRec
+  | ['n', 'a', 't', 'R', 'e', 'c'] => .kwNatRec
+  | ['s', 'u', 'm', 'R', 'e', 'c'] => .kwSumRec
+  | ['e', 'm', 'p', 't', 'y', 'R', 'e', 'c'] => .kwEmptyRec
+  | _ => .ident cs
+
+/-- Consume maximal identifier continuation characters (`[A-Za-z0-9_]*`). -/
+def takeIdentChars : List Char → List Char × List Char
+  | [] => ([], [])
+  | c :: cs =>
+      if isIdentCont c then
+        let (acc, rest) := takeIdentChars cs
+        (c :: acc, rest)
+      else ([], c :: cs)
+
+/-- Drop characters until the next newline (keeping `'\n'` so line numbers stay exact). -/
+def dropLineComment : List Char → List Char
+  | [] => []
+  | '\n' :: cs => '\n' :: cs
+  | _ :: cs => dropLineComment cs
+
+/-- Total fuel-bounded lexer loop over `List Char`. -/
+def lexLoop : Nat → Nat → Nat → List Char → List Tok → Except FrontErr (List Tok)
+  | 0, line, col, _ :: _, _ => .error (.lexFuelExhausted ⟨line, col⟩)
+  | _, _, _, [], acc => .ok acc.reverse
+  | fuel + 1, line, col, c :: cs, acc =>
+      match c with
+      | '\n' => lexLoop fuel (line + 1) 1 cs acc
+      | ' ' | '\t' | '\r' => lexLoop fuel line (col + 1) cs acc
+      | '-' =>
+          match cs with
+          | '-' :: rest => lexLoop fuel line (col + 2) (dropLineComment rest) acc
+          | '>' :: rest =>
+              lexLoop fuel line (col + 2) rest ({ kind := .arrow, span := ⟨line, col⟩ } :: acc)
+          | _ => .error (.unexpectedDash ⟨line, col⟩)
+      | ':' =>
+          match cs with
+          | '=' :: rest =>
+              lexLoop fuel line (col + 2) rest ({ kind := .colonEq, span := ⟨line, col⟩ } :: acc)
+          | _ =>
+              lexLoop fuel line (col + 1) cs ({ kind := .colon, span := ⟨line, col⟩ } :: acc)
+      | '=' =>
+          match cs with
+          | '>' :: rest =>
+              lexLoop fuel line (col + 2) rest ({ kind := .fatArrow, span := ⟨line, col⟩ } :: acc)
+          | _ => .error (.expectedFatArrow ⟨line, col⟩)
+      | '(' => lexLoop fuel line (col + 1) cs ({ kind := .lparen, span := ⟨line, col⟩ } :: acc)
+      | ')' => lexLoop fuel line (col + 1) cs ({ kind := .rparen, span := ⟨line, col⟩ } :: acc)
+      | '*' => lexLoop fuel line (col + 1) cs ({ kind := .star, span := ⟨line, col⟩ } :: acc)
+      | ',' => lexLoop fuel line (col + 1) cs ({ kind := .comma, span := ⟨line, col⟩ } :: acc)
+      | '.' => lexLoop fuel line (col + 1) cs ({ kind := .dot, span := ⟨line, col⟩ } :: acc)
+      | '<' => lexLoop fuel line (col + 1) cs ({ kind := .lt, span := ⟨line, col⟩ } :: acc)
+      | '>' => lexLoop fuel line (col + 1) cs ({ kind := .gt, span := ⟨line, col⟩ } :: acc)
+      | '@' => lexLoop fuel line (col + 1) cs ({ kind := .atSign, span := ⟨line, col⟩ } :: acc)
+      | '0' => lexLoop fuel line (col + 1) cs ({ kind := .dimZero, span := ⟨line, col⟩ } :: acc)
+      | '1' => lexLoop fuel line (col + 1) cs ({ kind := .dimOne, span := ⟨line, col⟩ } :: acc)
+      | _ =>
+          if isIdentStart c then
+            let (tail, rest) := takeIdentChars cs
+            let tok : Tok := { kind := keywordOrIdent (c :: tail), span := ⟨line, col⟩ }
+            lexLoop fuel line (col + 1 + tail.length) rest (tok :: acc)
+          else
+            .error (.unexpectedChar ⟨line, col⟩ c)
+
+/-- Total lexer entry point over a character stream. -/
+def lexChars (cs : List Char) : Except FrontErr (List Tok) :=
+  lexLoop (cs.length + 1) 1 1 cs []
+
+end Feijoa.Frontend
