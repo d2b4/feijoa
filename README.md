@@ -1,6 +1,8 @@
 # Feijoa
 
-Feijoa is a theorem prover under development in Lean 4, based on Cartesian cubical type theory. Its first extractor compiles unary Boolean programs with a checked Boolean path into standalone Lean functions. Broader dependent typing, transport, and computational univalence are on the [implementation plan](PLAN.md).
+Feijoa is a theorem prover under development in Lean 4, based on Cartesian cubical type theory. The intended system checks text files containing programs and proofs, and extracts executable code from checked definitions. The [system design](docs/design/README.md) describes the proposed language, kernel, extraction contract and proof of correctness.
+
+The current prototype compiles unary Boolean programs with a checked Boolean path into standalone Lean functions. Its [implementation notes](PLAN.md) describe this fragment and the theorems already proved about it.
 
 ## Build and extract
 

@@ -1,5 +1,7 @@
 # Extracting programs from Feijoa
 
+This document records the first extraction prototype. The [system design](docs/design/README.md) gives the scope, architecture and implementation order for the full prover.
+
 Feijoa will implement a Cartesian cubical type theory in Lean 4. Its first extraction target is a unary Boolean function whose definition uses a checked path. Later, the same interface should run programs that transport data along a path between types. Such a transport can change the answer: transporting a Boolean along the univalence path induced by Boolean negation should flip it. Erasing every path would lose that computation.
 
 ## The first executable
