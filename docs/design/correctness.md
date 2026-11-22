@@ -26,11 +26,14 @@ A declaration explicitly marked as an assumption contributes a well-formed type 
 | --- | --- |
 | Face entailment and typed conversion are sound under the actual local context. | Every equality the checker uses as a conversion follows from the cubical rules at that face. |
 | Checking a core declaration preserves well-formedness of the signature and assigns its body the declared type. | Proof search, tactics and candidate-producing tools can be fallible without admitting an underivable core judgment. |
+| Interpreting a derivation yields a Lean object in the interpretation of its declared type, and restriction commutes with that interpretation. | A translated definition or proof can be used in the Lean model under the same hypotheses and dimension substitutions as in Feijoa. |
 | Successful parsing and source validation relate the exact source text, name resolution, type annotations and bodies to the reported core declarations. | A well-typed proof of a different theorem cannot pass as a proof of the statement in the file. |
 | Loading and checking the module graph preserves these results and computes a sound assumption summary. | Each theorem refers to the versions of its dependencies that the checker actually used. |
 | Composing these results proves the implication for the pure command entry point. | The acceptance result applies to an ordinary file check. Its implementation can be shared by the CLI and editor. |
 
 Begin with an annotated surface grammar for which parsing, resolution and elaboration are small enough to verify directly. More ambitious elaborators can emit explicit candidates together with evidence of their correspondence to the source. A Lean-verified validator can check that evidence and replay the kernel check. Either approach must compare the candidate's *type* with the elaboration of the author's statement. Rechecking the candidate body against a type supplied by the same heuristic leaves that gap open. Add surface conveniences to the proved domain as their elaboration rules and validation land.
+
+Under the proposed model strategy, Lean checks the translated proof for each declaration. The general proof about Feijoa quantifies over every accepted file and establishes the correspondence above. In particular, a backend that can construct an arbitrary inhabitant of a semantic type still owes a Feijoa derivation for the submitted proof. [How the model is used](model.md)
 
 ## Other claims with different proofs
 

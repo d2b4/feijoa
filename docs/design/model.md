@@ -1,0 +1,27 @@
+# A cubical model in Lean
+
+The proposed strategy gives Lean two jobs. During checking, Lean validates the translation of a Feijoa definition or proof into a cubical model. During extraction, Lean compiles a function shown to implement the observable behavior of the translated definition. The same declaration supplies both translations. The first design study should establish where we can reuse the model directly and where we need a separate algorithm.
+
+## What to model
+
+Begin with a family of Lean types indexed by Cartesian cubes. A cube substitution assigns an endpoint or a dimension variable to each dimension of another cube. A value at one cube can be restricted along such a substitution. Restriction must respect identity and composition. For dependent types, the fiber also depends on a valuation of the term context, and restricting a term restricts that valuation. A term is a choice of value in each fiber compatible with restriction. This gives a concrete candidate for a presheaf model of the first fragment. As the theory grows, fibrant families will also need a uniform composition operation with the specified boundary equations. [Syntax and models of Cartesian cubical type theory](https://doi.org/10.1017/S0960129521000347) · [Loquat's Cartesian dimension syntax](https://github.com/d2b4/loquat/blob/32d2e5f81501b4d1ea1882eca1b39bf214da0b15/theories/CartesianInterval/Syntax.v)
+
+A Feijoa dependent path should translate to a section over one additional dimension, with evidence that its restrictions at zero and one give the declared endpoints. Keep the section as data in Lean `Type`. Its boundary and naturality laws can be Lean propositions. An encoding of every Feijoa path as a Lean equality proof would discard distinctions between paths that later transport may use. Lean treats proofs in `Prop` as proof-irrelevant and erases them during compilation. [Lean reference on propositions](https://lean-lang.org/doc/reference/latest/The-Type-System/Propositions/)
+
+## What the translator produces
+
+For a source declaration `f : A := t`, resolve names and elaborate the declared type and body in the same import context. One way to try this design is for the translator to build a derivation of `t : A` from the constructors of Feijoa's typing rules and ask Lean's kernel to check that evidence. Interpret the derivation to obtain a section of the family interpreting `A`. Save the explicit Feijoa term alongside it.
+
+For a theorem `p : P := q`, translate the proof steps in `q` using the model's interpretations of Feijoa's rules. Lean checks that the resulting object inhabits the interpretation of the author's `P`. If `P` says that `f` satisfies a specification for every input, the translated proof now establishes that property of the translated `f`. Later proofs and the extraction agreement theorem can use both objects by their checked names.
+
+Carry both kinds of evidence. An interpretation theorem in Lean shows that each Feijoa derivation gives a valid object in this model and that conversion preserves its interpretation. A file-checking theorem shows that the derivation belongs to the user's source declaration, with exactly the import context and the reported assumptions. A model can satisfy equations beyond those in Feijoa. Treating equality in one model as a decision procedure for source conversion would require a separate **reflection** result saying that the semantic equality implies derivable source equality. The first design can replay explicit Feijoa conversion rules and use their soundness in the model. [Correctness of the prover](correctness.md)
+
+## Which translated objects can run
+
+Start with first-order exports on closed data and translate their computational definitions into a small Lean vocabulary of data constructors, functions, application, pattern matching and structural recursion. Keep the checked syntax alongside its interpretation so the exporter can inspect the computation. A mathematical section represented as an arbitrary Lean function need not expose syntax from which a compiler can recover an algorithm.
+
+For an export `f : A → B`, generate a Lean function `runF` and prove that whenever an input represents a closed value of `A`, its result represents the model's value of `f` applied to that input. Together with the translated source proof, this gives a postcondition for `runF` when the property respects the input and output representations. Any transport that can affect the result needs executable content or a proved reduction. A definition may check in the model and still have an unsupported export. [Program extraction](extraction.md) · [Lean on axioms and computation](https://lean-lang.org/theorem_proving_in_lean4/Axioms-and-Computation/)
+
+## What would justify adopting this strategy
+
+The benefit is reuse of Lean's proof checking and native compilation while Feijoa defines its own logic. The main design cost is keeping track of which cubical equations Lean reduces directly, which require explicit proofs after reindexing, and which remain open obligations. Evaluate that cost on generic dimensions and dependent families before attempting a universe of fibrant types. Also require an executable data export and a proof relating it to the model. Success at both tasks would justify expanding this approach. The project plan names the evidence and the alternatives if one task proves impractical. [Planning sequence](../../PLAN.md)
