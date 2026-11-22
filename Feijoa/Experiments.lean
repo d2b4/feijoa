@@ -3,6 +3,8 @@ import Feijoa.Experiments.BindersScoped
 import Feijoa.Experiments.BindersUnscoped
 import Feijoa.Experiments.FileCheck
 import Feijoa.Experiments.NatExtract
+import Feijoa.Experiments.CubicalCof
+import Feijoa.Experiments.CubicalNbE
 
 /-!
 # Feijoa Phase 0 Empirical Trials (`FeijoaExperiments`)

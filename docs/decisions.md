@@ -16,11 +16,11 @@ Status labels:
 | ADR-02 | Object type theory | Baseline | Cartesian cubical type theory (Angiuli et al., MSCS 2021) |
 | ADR-03 | Checking architecture: standalone verified kernel vs. Lean model translation | Working preference (PoC 1 validated) | Standalone verified kernel (`feijoa check`) + Mathlib-free `HEq`-coherent Lean cubical model for consistency and extraction spec |
 | ADR-04 | Total pure core (no `partial` in verified functions) | Baseline | Keep functions covered by Lean correctness theorems total (structural/well-founded recursion or explicit `fuel` with `.outOfFuel`) |
-| ADR-05 | Lean axiom preference | Working preference (PoC 2–4 refined) | Core kernel (`Nat`-indexed globals), token parser, and `CoreIR` lowering stay `[propext, Quot.sound]` (zero `Classical.choice`); Lean 4.36 `String`/`ByteArray` boundary and semantic models may use audited `Classical.choice`; zero `sorryAx` or `ofReduceBool` |
-| ADR-06 | Binder representation in core syntax | Working preference (PoC 2 tested) | Prefer well-scoped de Bruijn (`Fin d`, `Fin n`) for `F1`, with explicit exit ramp to unscoped `Nat` + `scoped` if `F2` casts or compile time grow past 3× |
+| ADR-05 | Lean axiom preference | Working preference (PoCs 2–5 refined) | Core kernel (`Nat`-indexed globals, structured `KernelErr`, `if m = n` on `Fin`), cofibration decider, token parser, and `CoreIR` lowering stay `[propext, Quot.sound]` (zero `Classical.choice`); Lean 4.36 `String`/`ByteArray` boundary and semantic models may use audited `Classical.choice`; zero `sorryAx` or `ofReduceBool` |
+| ADR-06 | Binder representation in core syntax | Working preference (PoC 2 & PoC 5 validated) | Prefer well-scoped de Bruijn (`Fin d`, `Fin n`) through `F1`–`F2` (0 casts and `0.43 s` `deriving DecidableEq` at `F2` scale); keep unscoped `Nat` + `scoped` as fallback only if `F3` `Glue` introduces arithmetic casts |
 | ADR-07 | Surface-to-core verification boundary | Working preference (PoC 3 validated) | Directly verified `V1` LL(1) single-token parser + elaborator for `F1`–`F3`; transition to certifying front end for `V2` |
-| ADR-08 | Cofibrations: include conjunction (`∧`) from `F2` | Provisional | Include `=, ∨, ∧, ∀` and interprovability from `F2` (after Loquat `C1a-Conj`) so Swan's `Id` does not split the cofibration layer later |
-| ADR-09 | Discrete type `com` rules (`Bool`, `Nat`, sums) | Provisional | Follow Loquat `C1b`/`C5` (Cohen et al. option: formal `fhcom` when tube/base don't match, no equality reflection) to preserve decidable judgmental equality |
+| ADR-08 | Cofibrations: include conjunction (`∧`) from `F2` | Working preference (PoC 5 validated) | Include `=, ∨, ∧, ∀` and interprovability from `F2` (verified sound & complete in PoC 5A in `0.65 s`, `[propext, Quot.sound]`) so Swan's `Id` does not split the cofibration layer later |
+| ADR-09 | Discrete type `com` rules (`Bool`, `Nat`, sums) | Working preference (PoC 5 validated) | Follow Loquat `C1b`/`C5` (formal `fhcom` when tube/base don't match, no equality reflection, plus inconsistent-tube `⊥` check for `coe` on `abort`) to preserve decidable judgmental equality |
 | ADR-10 | Universes: predicative Tarski hierarchy with explicit lifts | Provisional | Use Tarski `U l`, `El`, and explicit lifts; avoid cumulative Russell subtyping (matches Loquat `C4`/`C5` and univalent model literature) |
 | ADR-11 | Extraction pipeline: residualization + `CoreIR` + self-certifying Lean emission | Working preference (PoC 4 validated; PoC 6 pending for `F3`) | Lower checked core via proof-erasing static residualization to typed `CoreIR`, emit executable Lean + kernel-checked `rfl`/tactic agreement proof, compile natively with pinned Lean + verified JSON codecs |
 | ADR-12 | Mathlib dependency | Working preference (PoC 1 validated) | Stay Mathlib-free through `F1`–`F2` (3.5 s model build); re-evaluate as an optional model-only dependency before `F3` univalent universe model |
@@ -57,25 +57,26 @@ Status labels:
 - **Consequences:** Fuel exhaustion must be tested as a first-class diagnostic case; completeness proofs for decidable fragments later prove a sufficient fuel bound exists (or replace fuel with well-founded recursion).
 
 ### ADR-05: Lean axiom policy
-- **Status:** Working preference — refined by PoCs 2–4 (2026-11-21; [PoC 2](experiments/poc2-binders.md), [PoC 3](experiments/poc3-file-check.md), [PoC 4](experiments/poc4-nat-extract.md)).
+- **Status:** Working preference — refined by PoCs 2–5 (2026-11-21; [PoC 2](experiments/poc2-binders.md), [PoC 3](experiments/poc3-file-check.md), [PoC 4](experiments/poc4-nat-extract.md), [PoC 5](experiments/poc5-cubical-nbe.md)).
 - **Empirical evidence (Lean `4.36.0`):**
-  1. `Feijoa/Cubical.lean` (`F0`), `PresheafModel.lean` (PoC 1), `BindersScoped.lean`/`BindersUnscoped.lean` (PoC 2), `parseModuleTokens_sound` (PoC 3), and `lower_sound`/`certAdd_extract_sound`/`exported_matches_ir` (PoC 4) all proved cleanly with **`[propext, Quot.sound]` max** (zero `Classical.choice`, zero `sorryAx`).
-  2. **Two Lean `4.36.0` gotchas discovered empirically:**
+  1. `Feijoa/Cubical.lean` (`F0`), `PresheafModel.lean` (PoC 1), `BindersScoped.lean`/`BindersUnscoped.lean` (PoC 2), `parseModuleTokens_sound` (PoC 3), `lower_sound`/`certAdd_extract_sound`/`exported_matches_ir` (PoC 4), and the entire 2,884-line `F2` cofibration + cubical kernel stack in PoC 5 (`CubicalCof.lean`, `CubicalNbE.lean`) all proved cleanly with **`[propext, Quot.sound]` max** (zero `Classical.choice`, zero `sorryAx`).
+  2. **Three Lean `4.36.0` gotchas discovered empirically:**
      - `termination_by 2 * sizeOf t` silently pulls `Classical.choice` into well-founded definitions via Lean's arithmetic fallback, whereas lexicographic `(sizeOf t, 0)` or structural `bidir` avoids it completely.
-     - Lean `4.36.0` represents `String` as a UTF-8 `ByteArray` + `IsValidUTF8`, so **`String.toList`, `String == String`, and `String` literals pull in `Classical.choice` from `Init`** (even though `List Char == List Char` does not).
+     - Lean `4.36.0` represents `String` as a UTF-8 `ByteArray` + `IsValidUTF8`, so **`String.toList`, `String == String`, and `String` literals pull in `Classical.choice` from `Init`** (even though `List Char == List Char` does not). Replacing `String` diagnostics in the kernel with a structured `KernelErr` enum kept PoC 5's `check_sound` completely free of `Classical.choice`.
+     - **`m == n` on `Fin d` pulls in `Classical.choice` in Lean `4.36.0`**, whereas `if m = n` (via `DecidableEq`) or `m.val == n.val` uses **zero axioms** (dropping PoC 5's `solve` to no axioms and `entailsDec` to `[propext]`).
 - **Working preference:**
   - *Zero `sorryAx`, zero `Lean.ofReduceBool` / `Lean.trustCompiler` (`native_decide`):* strict across all verified theorems.
-  - *Core kernel (using `Nat`-indexed global references instead of `String`), token-stream parser, `CoreIR` lowering, and self-certified exports:* keep strictly within `[propext, Quot.sound]` (zero `Classical.choice`).
+  - *Core kernel (`Nat`-indexed globals, structured `KernelErr`, `=` instead of `==` on `Fin`), cofibration decider, token-stream parser, `CoreIR` lowering, and self-certified exports:* keep strictly within `[propext, Quot.sound]` (zero `Classical.choice`).
   - *UTF-8 `String` front-end / CLI boundary and `Feijoa/Model` (`F2`–`F3`):* allow explicitly audited `Classical.choice` where Lean `Init`'s `String` or semantic fibrancy constructions require it, logged per theorem in `Feijoa/Audit.lean`.
 - **Alternative:** If strict zero-`Classical.choice` is ever wanted all the way through the lexer and JSON codec, represent surface identifiers/errors as `List Char` / structured error enums internally and convert to/from `String` only at the `IO` CLI boundary.
 
 ### ADR-06: Binder representation in core syntax
-- **Status:** Working preference — PoC 2 tested (2026-11-21; [PoC 2 report](experiments/poc2-binders.md)).
-- **Evidence:** PoC 2 implemented the same dual-scope fragment (`Dim`, `Bool`, `Π`, `PathP`, `tsubst_dsubst_comm`, `tsubst_comp`, bidirectional `check_sound`) twice:
-  - *Variant A (well-scoped `Fin d`, `Fin n`):* 572 total / 502 code lines, **0** casts, **0** `.scoped` checks, total `Ctx.lookup`, `3.05 s` compile time, `[propext, Quot.sound]`.
-  - *Variant B (unscoped `Nat` + `scoped`):* 595 total / 525 code lines, **0** casts, 15 `.scoped` lines, `Option` `Ctx.lookup`, `1.46 s` compile time, `[propext, Quot.sound]`.
-- **Working preference:** Start `F1` core syntax with **well-scoped de Bruijn (`Fin d`, `Fin n`)** (Variant A), keeping every shift as an explicit renaming map (`Fin n → Fin m`) rather than arithmetic index addition (`n + k`) so dependent casts stay at zero, and combining it with `Nat`-indexed global signatures (from PoC 3's axiom finding).
-- **What would change our mind:** If `F2` telescopes/cofibrations require arithmetic index casts (`▸`) or indexed `deriving DecidableEq` compilation exceeds ~3× unscoped build time, either switch `BEq` to hand-written `BEq`/`LawfulBEq` or pivot cleanly to Variant B (`Nat` + `scoped`) before `F2` freezes.
+- **Status:** Working preference — PoC 2 & PoC 5 validated (2026-11-21; [PoC 2 report](experiments/poc2-binders.md), [PoC 5 report](experiments/poc5-cubical-nbe.md)).
+- **Evidence:**
+  - *PoC 2 (`F1` shootout):* Well-scoped `Fin d`, `Fin n` (Variant A) took 572 total / 502 code lines, **0** casts, **0** `.scoped` checks, total `Ctx.lookup`, `3.05 s` compile time, `[propext, Quot.sound]` (vs. unscoped `Nat` Variant B: 595 total / 525 code lines, 15 `.scoped` checks, `1.46 s`).
+  - *PoC 5 (`F2` stress test):* Scaling Variant A to `Cof d` (`=, ∨, ∧, ∀`), `abort`, `split`, `com`, `fhcom`, `ann`, `comPiReduct`, `comPathPReduct`, `DSub.insert1`, `DSub.swap01`, and `TSub.replace0` (2,884 lines total across `CubicalCof.lean` and `CubicalNbE.lean`) still needed **0 dependent casts**, and a standalone micro-benchmark showed `deriving DecidableEq` on the 3+12-constructor dual-indexed `Ty`/`Tm` elaborating in **`0.430 s`** vs. `0.268 s` for hand-written `BEq`.
+- **Working preference:** Use **well-scoped de Bruijn (`Fin d`, `Fin n`)** (Variant A) through `F1` and `F2`, keeping every shift as an explicit renaming map (`Fin n → Fin m`) rather than arithmetic index addition (`n + k`) so dependent casts stay at zero, and combining it with `Nat`-indexed global signatures and `if m = n` on `Fin`.
+- **What would change our mind:** If `F3` `Glue` telescopes require arithmetic index casts (`▸`) or indexed `deriving DecidableEq` compilation grows substantially past `~2 s`, switch `BEq` to hand-written `BEq`/`LawfulBEq` or revisit Variant B (`Nat` + `scoped`).
 
 ### ADR-07: Surface-to-core verification boundary
 - **Status:** Working preference — PoC 3 validated (2026-11-21; [PoC 3 report](experiments/poc3-file-check.md)).
@@ -84,14 +85,14 @@ Status labels:
 - **What would change our mind:** If `F2`/`F3` surface syntax pushes direct parser soundness above ~1,000 LOC, switch early to an untrusted parser + verified canonical validator.
 
 ### ADR-08: Include cofibration conjunction (`∧`) from `F2`
-- **Status:** Provisional.
-- **Rationale:** Loquat initially omitted `∧` from `CartesianInterval` (`C1a`) and had to introduce a separate `CartesianInterval_Conj` (`C1a-Conj`) when `C5` added Swan's identity type, splitting its cubical library in two. Including `=, ∨, ∧, ∀` and interprovability from `F2` costs only a small DNF-based entailment extension (as Loquat's `C1a-Conj` demonstrated) and prevents a later syntax split.
+- **Status:** Working preference — PoC 5 validated (2026-11-21; [PoC 5 report](experiments/poc5-cubical-nbe.md)).
+- **Evidence & rationale:** Loquat initially omitted `∧` from `CartesianInterval` (`C1a`) and had to introduce a separate `CartesianInterval_Conj` (`C1a-Conj`) when `C5` added Swan's identity type, splitting its cubical library in two. PoC 5A (`CubicalCof.lean`, 1,230 lines, `0.65 s` compile, `[propext, Quot.sound]`) confirmed that including `=, ∨, ∧, ∀`, interprovability, DNF normalization (`nf`), unification (`solve`), and cube-model completeness from the start is clean and fast.
 - **Reversibility:** Cheap to drop before `F2` lands; expensive to retrofit after `F2`.
 
 ### ADR-09: Discrete type `com` rules without equality reflection
-- **Status:** Provisional.
-- **Decision:** For `Bool`, `Nat`, and sums, follow Loquat `C1b`/`C5` (Cohen et al.'s second option): `com` reduces when base and tube match on the same constructor (`true`/`true`, `false`/`false`, `zero`/`zero`, `succ`/`succ`, `inl`/`inl`, `inr`/`inr`), and otherwise stays a formal composition `fhcom`. Omit Angiuli et al.'s equality-reflection rules on `Bool`/`Nat`.
-- **Rationale:** Equality reflection on `Bool`/`Nat` breaks decidable judgmental equality (as documented in Loquat `CartesianPaths/Typing.v` and `CartesianTarget/Typing.v`). Closed terms still evaluate to canonical constructors.
+- **Status:** Working preference — PoC 5 validated (2026-11-21; [PoC 5 report](experiments/poc5-cubical-nbe.md)).
+- **Decision:** For `Bool`, `Nat`, and sums, follow Loquat `C1b`/`C5` (Cohen et al.'s second option): `com` reduces when base and tube match on the same constructor (`true`/`true`, `false`/`false`, `zero`/`zero`, `succ`/`succ`, `inl`/`inl`, `inr`/`inr`)—or when the tube context `φ.dshift :: FaceShift Φ` is inconsistent (`⊥`, discharging `coe` with `abort` tubes via `TmEq.absurd`)—and otherwise stays a formal composition `fhcom`. Omit Angiuli et al.'s equality-reflection rules on `Bool`/`Nat`.
+- **Rationale:** Equality reflection on `Bool`/`Nat` breaks decidable judgmental equality (as documented in Loquat `CartesianPaths/Typing.v` and `CartesianTarget/Typing.v`). PoC 5B verified both `fhcom` non-reduction on mismatched tubes and `coe` reduction on `Bool`/`Π` (`stress7_comPi`, `stress8_boolFhcom`) cleanly.
 
 ### ADR-10: Predicative Tarski universes with explicit lifts
 - **Status:** Provisional.
