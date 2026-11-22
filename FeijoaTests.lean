@@ -85,3 +85,98 @@ example : s1.lookup 1 = some { ty := .bool, kind := .defDecl .true } := rfl
 example : s1.lookup 2 = none := rfl
 
 end Feijoa.Syntax.Tests
+
+namespace Feijoa.Kernel.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private def natArr {d n : Nat} : Ty d n := .pi .nat .nat
+
+-- DeclId 0: add : Nat → Nat → Nat
+private def addDecl : Decl :=
+  { ty := .pi .nat (.pi .nat .nat)
+    kind := .defDecl (.lam .nat (.lam .nat (.natRec .nat (.var 0) (.succ (.var 0)) (.var 1)))) }
+
+-- DeclId 1: add_zero_left : Π (n : Nat), PathP Nat (add 0 n) n
+private def addZeroLeftDecl : Decl :=
+  { ty := .pi .nat (.pathP .nat (.app (.app (.const 0) .zero) (.var 0)) (.var 0))
+    kind := .defDecl (.lam .nat (.plam (.var 0))) }
+
+-- DeclId 2: add_zero_right : Π (n : Nat), PathP Nat (add n 0) n
+private def addZeroRightDecl : Decl :=
+  let motive : Ty 0 2 := .pathP .nat (.app (.app (.const 0) (.var 0)) .zero) (.var 0)
+  { ty := .pi .nat (.pathP .nat (.app (.app (.const 0) (.var 0)) .zero) (.var 0))
+    kind := .defDecl (.lam .nat (.natRec motive (.plam .zero)
+      (.plam (.succ (.papp (.var 0) (.var 0)))) (.var 0))) }
+
+-- DeclId 3: funext on `Nat → Nat` using open neutral `PathP` endpoint reduction `(h x) @ 0 ↦ f x`.
+private def funextDecl : Decl :=
+  let hTy : Ty 0 2 := .pi .nat (.pathP .nat (.app (.var 2) (.var 0)) (.app (.var 1) (.var 0)))
+  { ty := .pi natArr (.pi natArr (.pi hTy (.pathP natArr (.var 2) (.var 1))))
+    kind := .defDecl (.lam natArr (.lam natArr (.lam hTy
+      (.plam (.lam .nat (.papp (.app (.var 1) (.var 0)) (.var 0))))))) }
+
+-- DeclId 4: ap on `Nat → Nat`
+private def apDecl : Decl :=
+  { ty := .pi natArr (.pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0))
+      (.pathP .nat (.app (.var 3) (.var 2)) (.app (.var 3) (.var 1))))))
+    kind := .defDecl (.lam natArr (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.plam (.app (.var 3) (.papp (.var 0) (.var 0)))))))) }
+
+-- DeclId 5: unit η via PathP
+private def unitEtaDecl : Decl :=
+  { ty := .pi .unit (.pathP .unit (.var 0) .tt)
+    kind := .defDecl (.lam .unit (.plam .tt)) }
+
+-- DeclId 6: Sum swap
+private def sumSwapDecl : Decl :=
+  { ty := .pi (.sum .nat .bool) (.sum .bool .nat)
+    kind := .defDecl (.lam (.sum .nat .bool)
+      (.sumRec (.sum .bool .nat) (.inr (.var 0)) (.inl (.var 0)) (.var 0))) }
+
+-- DeclId 7: Dependent Sigma projection
+private def sigmaProjDecl : Decl :=
+  let sigTy : Ty 0 0 := .sigma .nat (.pathP .nat (.var 0) (.var 0))
+  { ty := .pi sigTy (.pathP .nat (.fst (.var 0)) (.fst (.var 0)))
+    kind := .defDecl (.lam sigTy (.snd (.var 0))) }
+
+-- DeclId 8: Empty elimination
+private def exfalsoDecl : Decl :=
+  { ty := .pi .empty .nat
+    kind := .defDecl (.lam .empty (.emptyRec .nat (.var 0))) }
+
+-- DeclId 9: Opaque definition (type-checks, does not unfold)
+private def opaqueZeroDecl : Decl :=
+  { ty := .nat
+    kind := .opaqueDecl .zero }
+
+-- DeclId 10: Axiom declaration
+private def axiomNatDecl : Decl :=
+  { ty := .nat
+    kind := .axiomDecl }
+
+private def sampleSig : Sig :=
+  Sig.nil
+    |> (·.snoc addDecl)
+    |> (·.snoc addZeroLeftDecl)
+    |> (·.snoc addZeroRightDecl)
+    |> (·.snoc funextDecl)
+    |> (·.snoc apDecl)
+    |> (·.snoc unitEtaDecl)
+    |> (·.snoc sumSwapDecl)
+    |> (·.snoc sigmaProjDecl)
+    |> (·.snoc exfalsoDecl)
+    |> (·.snoc opaqueZeroDecl)
+    |> (·.snoc axiomNatDecl)
+
+example : checkSig 64 sampleSig = .ok () := rfl
+
+-- Closed arithmetic computation: add 2 3 ≡ 5
+private def two : Tm 0 0 := .succ (.succ .zero)
+private def three : Tm 0 0 := .succ (.succ (.succ .zero))
+private def five : Tm 0 0 := .succ (.succ (.succ (.succ (.succ .zero))))
+
+example : convTm 64 sampleSig .nil (.app (.app (.const 0) two) three) five .nat = .ok true := rfl
+
+end Feijoa.Kernel.Tests

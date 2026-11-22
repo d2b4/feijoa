@@ -1,6 +1,7 @@
 import Feijoa.Cubical
 import Feijoa.Syntax
 import Feijoa.Rules
+import Feijoa.Kernel
 
 namespace Feijoa
 

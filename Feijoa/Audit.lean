@@ -92,4 +92,54 @@ example :
 #print axioms Feijoa.Rules.HasType.tren
 #print axioms Feijoa.Rules.HasType.tsubst
 
+/-! ## Fragment `F1` — Layer 3: Verified Fuel-Bounded Kernel -/
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ (fuel : Nat) (unfoldConst : Bool) {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+        {t t' : Feijoa.Syntax.Tm d n} {T : Feijoa.Syntax.Ty d n},
+        Feijoa.Rules.HasType S Γ t T →
+        Feijoa.Kernel.whnfTm fuel unfoldConst S Γ t = .ok t' →
+        Feijoa.Rules.TmEq S Γ t t' T ∧ Feijoa.Rules.HasType S Γ t' T :=
+  @Feijoa.Kernel.whnfTm_sound
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ (fuel : Nat) {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+        {A B : Feijoa.Syntax.Ty d n},
+        Feijoa.Rules.TyWf S Γ A → Feijoa.Rules.TyWf S Γ B →
+        Feijoa.Kernel.convTy fuel S Γ A B = .ok true →
+        Feijoa.Rules.TyEq S Γ A B :=
+  @Feijoa.Kernel.convTy_sound
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ (fuel : Nat) {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+        {t u : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+        Feijoa.Rules.HasType S Γ t A → Feijoa.Rules.HasType S Γ u A →
+        Feijoa.Kernel.convTm fuel S Γ t u A = .ok true →
+        Feijoa.Rules.TmEq S Γ t u A :=
+  @Feijoa.Kernel.convTm_sound
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ (fuel : Nat) (d : Feijoa.Syntax.Decl),
+        Feijoa.Kernel.checkDecl fuel S d = .ok () →
+        Feijoa.Rules.SigWf (S.snoc d) :=
+  @Feijoa.Kernel.checkDecl_sound
+
+example :
+    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig},
+      Feijoa.Kernel.checkSig fuel S = .ok () → Feijoa.Rules.SigWf S :=
+  @Feijoa.Kernel.checkSig_sound
+
+#print axioms Feijoa.Kernel.whnfTm_sound
+#print axioms Feijoa.Kernel.convTy_sound
+#print axioms Feijoa.Kernel.convTm_sound
+#print axioms Feijoa.Kernel.checkTyWf_sound
+#print axioms Feijoa.Kernel.inferType_sound
+#print axioms Feijoa.Kernel.checkType_sound
+#print axioms Feijoa.Kernel.checkDecl_sound
+#print axioms Feijoa.Kernel.checkSig_sound
+
 end Feijoa.Audit
