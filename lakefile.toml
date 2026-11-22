@@ -1,0 +1,13 @@
+name = "feijoa"
+defaultTargets = ["Feijoa", "feijoa"]
+testDriver = "FeijoaTests"
+
+[[lean_lib]]
+name = "Feijoa"
+
+[[lean_exe]]
+name = "feijoa"
+root = "Main"
+
+[[lean_lib]]
+name = "FeijoaTests"
