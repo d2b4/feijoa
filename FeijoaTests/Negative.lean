@@ -882,4 +882,33 @@ example :
 
 end KernelS1
 
+/-! ## `M4.7c` RFC 8259 JSON Escaping & Strict Natural Number Codec Tests -/
+
+section JsonHardening
+
+-- 1. `jsonEscape` escapes every ASCII control character `0x00`–`0x1F`, `"`, and `\` per RFC 8259 §7.
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 0)) = "\\u0000" := rfl
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 1)) = "\\u0001" := rfl
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 8)) = "\\b" := rfl
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 9)) = "\\t" := rfl
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 10)) = "\\n" := rfl
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 12)) = "\\f" := rfl
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 13)) = "\\r" := rfl
+example : Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat 31)) = "\\u001f" := rfl
+example :
+    ((List.range 32).all fun code =>
+      (Feijoa.CLI.jsonEscape (String.singleton (Char.ofNat code))).toList.all fun c => c.toNat >= 32) = true := by
+  decide
+
+-- 2. Strict RFC 8259 §6 JSON natural number codec rejects leading zeros (`00`, `03`, `[03,09]`)
+--    while accepting canonical `0` and multi-digit non-zero numerals (`[0,0]`, `[0,42]`).
+example : Feijoa.Extract.decodeJsonChars .nat "00".toList = .error .expectedNat := rfl
+example : Feijoa.Extract.decodeJsonChars .nat "03".toList = .error .expectedNat := rfl
+example : Feijoa.Extract.decodeArgsChars [.nat, .nat] "[03,09]".toList = .error .expectedNat := rfl
+example : Feijoa.Extract.decodeArgsChars [.nat, .nat] "[00,1]".toList = .error .expectedNat := rfl
+example : Feijoa.Extract.decodeJsonChars .nat "0".toList = .ok 0 := rfl
+example : Feijoa.Extract.decodeArgsChars [.nat, .nat] "[0, 42]".toList = .ok (0, (42, ())) := rfl
+
+end JsonHardening
+
 end FeijoaTests.Negative

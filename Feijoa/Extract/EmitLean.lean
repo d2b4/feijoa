@@ -248,6 +248,9 @@ def standaloneRuntimePrelude : String :=
   "      | none => some (acc, c :: cs)\n\n" ++
   "def decodeNatPrefix : List Char → Option (Nat × List Char)\n" ++
   "  | [] => none\n" ++
+  "  | '0' :: cs => match cs with\n" ++
+  "      | c2 :: _ => match charToDigit c2 with | some _ => none | none => some (0, cs)\n" ++
+  "      | [] => some (0, [])\n" ++
   "  | c :: cs => match charToDigit c with | some d => decodeNatAcc d cs | none => none\n\n" ++
   "def isWs (c : Char) : Bool := c == ' ' || c == '\\t' || c == '\\n' || c == '\\r'\n\n" ++
   "def skipSpaces : List Char → List Char\n" ++

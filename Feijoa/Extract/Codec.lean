@@ -90,8 +90,17 @@ def decodeNatAcc (acc : Nat) : List Char → Option (Nat × List Char)
       | some d => decodeNatAcc (acc * 10 + d) cs
       | none => some (acc, c :: cs)
 
+/-- Strict RFC 8259 §6 unsigned decimal integer parser: accepts `0` (not followed
+    by another digit) or `[1-9][0-9]*`, rejecting leading zeros such as `00` or `03`. -/
 def decodeNatPrefix : List Char → Option (Nat × List Char)
   | [] => none
+  | '0' :: cs =>
+      match cs with
+      | c2 :: _ =>
+          match charToDigit c2 with
+          | some _ => none
+          | none => some (0, cs)
+      | [] => some (0, [])
   | c :: cs =>
       match charToDigit c with
       | some d => decodeNatAcc d cs
@@ -180,24 +189,62 @@ private theorem decodeNatAcc_encodeNatAux (fuel n : Nat) (acc : List Char)
                 rw [Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
           _ = init * (10 ^ (encodeNatAux fuel (n / 10) []).length * 10) + n := by rw [hdiv]
 
+private theorem encodeNatAux_pos_head_ne_zero : ∀ (fuel n : Nat) (acc : List Char),
+    fuel > n → n > 0 →
+    ∃ c cs, encodeNatAux fuel n acc = c :: cs ∧ charToDigit c ≠ none ∧ c ≠ '0'
+  | 0, n, _, h, _ => False.elim (Nat.not_lt_zero n h)
+  | fuel + 1, n, acc, h, hpos => by
+      simp only [encodeNatAux]
+      by_cases hlt : n < 10
+      · simp only [hlt, ↓reduceIte]
+        have hmod : n % 10 = n := Nat.mod_eq_of_lt hlt
+        refine ⟨digitToChar n, acc, by rw [hmod], ?_, ?_⟩
+        · rw [charToDigit_digitToChar n hlt]; intro hc; cases hc
+        · match n, hpos, hlt with
+          | 1, _, _ | 2, _, _ | 3, _, _ | 4, _, _ | 5, _, _
+          | 6, _, _ | 7, _, _ | 8, _, _ | 9, _, _ => decide
+          | 0, h0, _ => omega
+          | n + 10, _, h10 => omega
+      · simp only [hlt, ↓reduceIte]
+        exact encodeNatAux_pos_head_ne_zero fuel (n / 10) (digitToChar (n % 10) :: acc)
+          (by omega) (by omega)
+
 theorem decodeNatPrefix_encodeNatChars (n : Nat) (rest : List Char)
     (hnone : NotDigitHead rest) :
     decodeNatPrefix (encodeNatChars n ++ rest) = some (n, rest) := by
-  have hacc : decodeNatAcc 0 (encodeNatChars n) = some (n, []) := by
-    unfold encodeNatChars
-    rw [decodeNatAcc_encodeNatAux (n + 1) n [] (Nat.lt_succ_self n) 0]
-    simp [decodeNatAcc]
-  have hne := encodeNatAux_nonempty (n + 1) n [] (Nat.lt_succ_self n)
-  rcases hne with ⟨c, cs, hEq, hdig⟩
-  have hfull := decodeNatAcc_append 0 (encodeNatChars n) rest hnone n hacc
-  unfold encodeNatChars at hfull ⊢
-  rw [hEq] at hfull ⊢
-  simp only [List.cons_append, decodeNatPrefix, decodeNatAcc] at hfull ⊢
-  cases hc : charToDigit c with
-  | none => exact absurd hc hdig
-  | some d =>
-      simp only [hc, Nat.zero_mul, Nat.zero_add] at hfull ⊢
-      exact hfull
+  cases n with
+  | zero =>
+      change decodeNatPrefix ('0' :: rest) = some (0, rest)
+      cases rest with
+      | nil => rfl
+      | cons c2 cs2 =>
+          simp only [NotDigitHead] at hnone
+          simp only [decodeNatPrefix, hnone]
+  | succ k =>
+      have hacc : decodeNatAcc 0 (encodeNatChars (k + 1)) = some (k + 1, []) := by
+        unfold encodeNatChars
+        rw [decodeNatAcc_encodeNatAux (k + 2) (k + 1) [] (Nat.lt_succ_self (k + 1)) 0]
+        simp [decodeNatAcc]
+      have hne := encodeNatAux_pos_head_ne_zero (k + 2) (k + 1) [] (Nat.lt_succ_self (k + 1))
+        (Nat.succ_pos k)
+      rcases hne with ⟨c, cs, hEq, hdig, hne0⟩
+      have hfull := decodeNatAcc_append 0 (encodeNatChars (k + 1)) rest hnone (k + 1) hacc
+      unfold encodeNatChars at hfull ⊢
+      rw [hEq] at hfull ⊢
+      simp only [List.cons_append, decodeNatAcc] at hfull ⊢
+      have hpref : decodeNatPrefix (c :: (cs ++ rest)) =
+          match charToDigit c with | some d => decodeNatAcc d (cs ++ rest) | none => none := by
+        unfold decodeNatPrefix
+        split
+        · contradiction
+        · rename_i heq; cases heq; exact False.elim (hne0 rfl)
+        · rename_i heq; cases heq; rfl
+      rw [hpref]
+      cases hc : charToDigit c with
+      | none => exact absurd hc hdig
+      | some d =>
+          simp only [hc, Nat.zero_mul, Nat.zero_add] at hfull ⊢
+          exact hfull
 
 /-! ## 3. Whitespace & Exact-Token Helpers -/
 

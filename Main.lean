@@ -185,7 +185,12 @@ private def loadImportsIO (limit : Nat) : Nat → List System.FilePath → List 
               | none =>
                   loadImportsIO limit rem' searchDirs rest (key :: seen) loaded
               | some path =>
-                  let content ← IO.FS.readFile path
+                  let content ←
+                    try
+                      IO.FS.readFile path
+                    catch e =>
+                      return .error { ioDiag s!"failed to read imported file '{path}' (module '{key}'): {e}" with
+                        moduleName := some key }
                   let nextImps :=
                     match parseChars content.toList with
                     | .ok m => m.imports.map Prod.snd

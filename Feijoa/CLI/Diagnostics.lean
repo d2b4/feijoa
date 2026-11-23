@@ -60,13 +60,29 @@ def parseQualifiedEntry (s : String) : Option (ModName × Name) :=
       | [] => none
       | decl :: revMod => some ((revMod.reverse).map String.toList, decl.toList)
 
-private def jsonEscapeChar : Char → String
+private def hexDigit (n : Nat) : Char :=
+  match n with
+  | 0 => '0' | 1 => '1' | 2 => '2' | 3 => '3' | 4 => '4'
+  | 5 => '5' | 6 => '6' | 7 => '7' | 8 => '8' | 9 => '9'
+  | 10 => 'a' | 11 => 'b' | 12 => 'c' | 13 => 'd' | 14 => 'e' | _ => 'f'
+
+/-- Escape JSON strings per RFC 8259 §7, including `"`, `\`, and all control
+    characters `U+0000`–`U+001F`. -/
+private def jsonEscapeChar (c : Char) : String :=
+  match c with
   | '"'  => "\\\""
   | '\\' => "\\\\"
   | '\n' => "\\n"
   | '\r' => "\\r"
   | '\t' => "\\t"
-  | c    => String.singleton c
+  | _ =>
+      let code := c.toNat
+      if code == 8 then "\\b"
+      else if code == 12 then "\\f"
+      else if code < 32 then
+        String.ofList ['\\', 'u', '0', '0', hexDigit (code / 16), hexDigit (code % 16)]
+      else
+        String.singleton c
 
 def jsonEscape (s : String) : String :=
   String.join (s.toList.map jsonEscapeChar)

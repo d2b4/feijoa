@@ -746,4 +746,62 @@ for name, expected in cases:
         assert expected_hdr in src, (name, lean_prefix, expected_hdr)
 PY
 
+echo "  -> Testing import directory IO_ERROR, RFC 8259 control-char JSON escaping, and strict JSON numbers (M4.7c)"
+mkdir -p "$scratch/io_dir_test/D.fj"
+cat > "$scratch/io_dir_test/Root.fj" <<'FJ'
+module Root
+import D
+def x : Nat := zero
+FJ
+set +e
+lake exe feijoa check --json "$scratch/io_dir_test/D.fj" 2> "$scratch/io_root_dir.json" > /dev/null
+rc_io_root=$?
+lake exe feijoa check --json "$scratch/io_dir_test/Root.fj" 2> "$scratch/io_imp_dir.json" > /dev/null
+rc_io_imp=$?
+set -e
+if [[ "$rc_io_root" -ne 2 || "$rc_io_imp" -ne 2 ]]; then
+  echo "ERROR: expected exit 2 for root/import directory I/O errors, got $rc_io_root / $rc_io_imp" >&2
+  exit 1
+fi
+python3 - "$scratch/io_root_dir.json" "$scratch/io_imp_dir.json" ".lake/build/bin/feijoa" "$scratch" <<'PY'
+import json, os, subprocess, sys
+for path, needle in [(sys.argv[1], "D.fj"), (sys.argv[2], "D.fj")]:
+    with open(path) as f:
+        d = json.load(f)
+    assert d["status"] == "error", d
+    assert d["stage"] == "cli", d
+    assert d["code"] == "IO_ERROR", d
+    assert needle in d["message"], d
+
+feijoa_bin = sys.argv[3]
+scratch = sys.argv[4]
+# Verify every control character permitted in a Linux filename (0x01..0x1f; 0x00 is NUL and invalid in POSIX paths)
+for code in range(1, 32):
+    bad_path = os.path.join(scratch, f"missing_{code}_{chr(code)}.fj")
+    proc = subprocess.run([feijoa_bin, "check", "--json", bad_path], capture_output=True)
+    assert proc.returncode == 2, (code, proc.returncode, proc.stderr)
+    d = json.loads(proc.stderr.decode("utf-8"))
+    assert d["status"] == "error" and d["code"] == "IO_ERROR", (code, d)
+    assert chr(code) in d["message"], (code, d)
+PY
+
+# Verify standalone zero-import native binary enforces strict RFC 8259 §6 numbers (rejects leading zeros)
+(
+  cd "$scratch"
+  out_z=$(./extracted_add '[0, 0]')
+  [[ "$out_z" == "0" ]] || { echo "ERROR: expected 0 for [0, 0], got $out_z" >&2; exit 1; }
+  out_z42=$(./extracted_add '[0, 42]')
+  [[ "$out_z42" == "42" ]] || { echo "ERROR: expected 42 for [0, 42], got $out_z42" >&2; exit 1; }
+  set +e
+  ./extracted_add '[03, 09]' >/dev/null 2>&1
+  rc_lz1=$?
+  ./extracted_add '[00, 1]' >/dev/null 2>&1
+  rc_lz2=$?
+  set -e
+  if [[ "$rc_lz1" -eq 0 || "$rc_lz2" -eq 0 ]]; then
+    echo "ERROR: standalone binary must reject leading zeros ([03, 09] / [00, 1]), got rc $rc_lz1 / $rc_lz2" >&2
+    exit 1
+  fi
+)
+
 echo "  -> Extraction & CLI integration tests PASSED."
