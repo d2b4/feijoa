@@ -6,7 +6,7 @@ open Feijoa.CLI
 /-!
 # Feijoa CLI Entry Point (`Main.lean`)
 
-Thin, total IO driver for the verified `F1`–`F3` theorem prover and extractor:
+Thin, total IO driver for the verified `F1`–`F4` (v1) theorem prover and extractor:
 - `feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
 
@@ -18,7 +18,7 @@ Exit codes:
 -/
 
 private def usageText : String :=
-  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F3)\n\n" ++
+  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F4, v1)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++

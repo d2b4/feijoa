@@ -90,12 +90,12 @@ The executable checker splits into:
 
 A major architectural advantage of Feijoa's standalone verified kernel is separating **soundness** from **completeness/normalization**:
 
-| Layer | Proof obligation | Required for `feijoa check` soundness? | Current status (`F1`–`F3`, `F4` next) |
+| Layer | Proof obligation | Required for `feijoa check` soundness? | Current status (v1 `F1`–`F4` complete) |
 | --- | --- | --- | --- |
 | **L1. Entailment soundness & completeness** | `entailsDec d Φ φ = true ↔ CofEntails Φ φ` | **Yes** (`F2+`) | **Verified** (`Feijoa/Kernel/Cof.lean`, pinned in `Audit.lean`) |
-| **L2. Evaluator preservation** | `whnfTm = .ok t' → TmEq ... t t' T ∧ HasType ... t' T` | **Yes** (from `F1`) | **Verified (`F1`–`F3`)** (`whnfTy_sound`, `whnfTm_sound`, pinned in `Audit.lean`) |
-| **L3. Conversion soundness** | `convTy = .ok true → TyEq` and `convTm = .ok true → TmEq` | **Yes** (from `F1`) | **Verified (`F1`–`F3`)** (`convTy_sound`, `convTm_sound`, pinned in `Audit.lean`) |
-| **L4. Checker soundness** | `checkDecl = .ok () → SigWf (S.snoc d)` and `checkSig = .ok () → SigWf S` | **Yes** (from `F1`) | **Verified (`F1`–`F3`)** (`checkTyWf_sound`, `inferType_sound`, `checkType_sound`, `checkDecl_sound`, `checkSig_sound` pinned & audited in `Audit.lean`) |
-| **L5. Fuel monotonicity & annotated bidirectional completeness** | Fuel monotonicity for all kernel algorithms + every `BidirDecl`/`BidirSig` derivation succeeds at some `fuel` (with canonical β-normal completeness) | **No** (quality guarantee) | Scheduled in **`M4.5`** (`Feijoa/Kernel/Complete.lean`); unrestricted completeness over unannotated `HasType` is false (`fst (pair zero zero)` counterexample) |
+| **L2. Evaluator preservation** | `whnfTm = .ok t' → TmEq ... t t' T ∧ HasType ... t' T` | **Yes** (from `F1`) | **Verified (`F1`–`F4`)** (`whnfTy_sound`, `whnfTm_sound`, pinned in `Audit.lean`) |
+| **L3. Conversion soundness** | `convTy = .ok true → TyEq` and `convTm = .ok true → TmEq` | **Yes** (from `F1`) | **Verified (`F1`–`F4`)** (`convTy_sound`, `convTm_sound`, pinned in `Audit.lean`) |
+| **L4. Checker soundness** | `checkDecl = .ok () → SigWf (S.snoc d)` and `checkSig = .ok () → SigWf S` | **Yes** (from `F1`) | **Verified (`F1`–`F4`)** (`checkTyWf_sound`, `inferType_sound`, `checkType_sound`, `checkDecl_sound`, `checkSig_sound` pinned & audited in `Audit.lean`) |
+| **L5. Fuel monotonicity & annotated bidirectional completeness** | Fuel monotonicity for all kernel algorithms + every `BidirDecl`/`BidirSig` derivation succeeds at some `fuel` (with conversion-free `CanonSig` completeness) | **No** (quality guarantee) | **Verified (`F1`–`F4`, `M4.5`)** (`Feijoa/Kernel/Complete.lean`: `whnf*_mono`, `conv*_mono`, `checkSig_mono`, `checkDecl_complete`, `checkSig_complete`, `BidirSig_sound`, `canonSig_complete`, and formal `unannotated_beta_redex_uncheckable` counterexample, all 11 pinned in `Audit.lean` strictly within `[propext, Quot.sound]`) |
 
-This layering has already delivered **complete, `[propext, Quot.sound]` soundness theorems** across `F1`–`F3` without blocking on full cubical gluing normalization first.
+This layering delivered **complete, `[propext, Quot.sound]` soundness and Layer `L5` completeness theorems** across all of `F1`–`F4` without blocking on full open cubical gluing normalization.
