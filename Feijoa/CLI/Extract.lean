@@ -71,7 +71,7 @@ def extractFromFiles (files : ModulePath → Option String) (root : ModulePath)
                         | .error eerr => .error (.extractErr report entry eerr)
                         | .ok prog =>
                             let assumpLabels := cd.assumptions.map (lookupDeclLabel report.decls)
-                            let preconds := hasErasedInputPreconds cd.core.ty
+                            let preconds := prog.hasErasedInputPreconds
                             let info : EmitMeta := {
                               entry := entry
                               assumptions := assumpLabels
@@ -88,12 +88,15 @@ def extractFromFiles (files : ModulePath → Option String) (root : ModulePath)
                   | _ => .error (.entryNotDef entry sym.kind)
 
 /-- **End-to-End File-to-CoreIR Extraction Soundness:**
-    Composes `checkFiles_sound` and `extractToIRWith_sound_erased` to guarantee that
-    any accepted extraction from `.fj` files (in strict mode or with `--lift-bool`)
-    binds the exact requested qualified entry name to a valid, statement-faithful
-    checked definition whose evaluated `CoreIR` satisfies `ExtRel`, whose assumption
-    ledger is empty unless `allowErasedAssumptions = true`, and whose emitted
-    `leanSource` matches `emitLeanModuleWith`. -/
+    Composes `checkFiles_sound`, `extractToIRWith_sound_erased`, and
+    `extractToIRWith_noPreconds_sound` to guarantee that any accepted extraction
+    from `.fj` files (in strict mode or with `--lift-bool`) binds the exact
+    requested qualified entry name to a valid, statement-faithful checked
+    definition whose evaluated `CoreIR` satisfies `ExtRel`, whose assumption
+    ledger is empty unless `allowErasedAssumptions = true`, whose
+    `hasErasedInputPreconds = false` flag certifies unconditional input
+    validity for every runtime host argument tuple via `ApplyNoPrecond`, and
+    whose emitted `leanSource` matches `emitLeanModuleWith`. -/
 theorem extractFromFiles_sound
     {files : ModulePath → Option String} {root : ModulePath} {entry : String}
     {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
@@ -106,6 +109,16 @@ theorem extractFromFiles_sound
     ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
       (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
     (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
+    (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
+      (out.hasErasedInputPreconds = false →
+        ∀ (xs_host : HostArgs out.prog.sig.inputs) (xs_src : SrcArgs out.prog.sig.inputs),
+          RepArgs xs_src xs_host →
+          ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
+            ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+            sh_out.hasErasedInput = false ∧
+            sh_out.toIR = some out.prog.sig.output.toIR ∧
+            ExtRelSh out.report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
+              (evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) xs_host))) ∧
     out.leanSource = emitLeanModuleWith
       { entry := entry
         assumptions := out.assumptions
@@ -165,6 +178,18 @@ theorem extractFromFiles_sound
                               rw [← hCdId, hCdLook, hCoreEq]
                             have hExtRel := extractToIRWith_sound_erased hSigWf hEntryLook hExt
                             rw [← hCdId] at hExtRel
+                            have hNoPreSound : prog.hasErasedInputPreconds = false →
+                                ∀ (xs_host : HostArgs prog.sig.inputs) (xs_src : SrcArgs prog.sig.inputs),
+                                  RepArgs xs_src xs_host →
+                                  ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
+                                    ApplyNoPrecond (.const cd.declId) xs_src t_res ∧
+                                    sh_out.hasErasedInput = false ∧
+                                    sh_out.toIR = some prog.sig.output.toIR ∧
+                                    ExtRelSh report.sig B_out t_res sh_out (some prog.sig.output.toIR)
+                                      (evalArgs prog.sig.inputs prog.sig.output (prog.ir.eval ()) xs_host) := by
+                              intro hNoPre
+                              have h0 := extractToIRWith_noPreconds_sound hSigWf hEntryLook hExt hNoPre
+                              rwa [← hCdId] at h0
                             have hEmptyAssump : allowErasedAssumptions = false → cd.assumptions = [] := by
                               intro hAllow
                               subst hAllow
@@ -172,7 +197,8 @@ theorem extractFromFiles_sound
                               cases hAs : cd.assumptions with
                               | nil => rfl
                               | cons _ _ => rw [hAs] at hAssumpFalse; cases hAssumpFalse
-                            refine ⟨hSigWf, hCdMem, ?_, hCdLook, hExtRel, hEmptyAssump, rfl⟩
+                            refine ⟨hSigWf, hCdMem, ?_, hCdLook, hExtRel, hEmptyAssump,
+                              ⟨rfl, hNoPreSound⟩, rfl⟩
                             rw [hCdMod, hCdName]
 
 def diagnosticOfExtractFileErr : ExtractFileErr → Diagnostic

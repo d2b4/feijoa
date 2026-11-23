@@ -587,19 +587,50 @@ example :
       [("premise".toList, [0]), ("witness".toList, [0]), ("clean".toList, [])] := by
   decide
 
--- Erased-input-precondition classifier distinguishes total data signatures (`false`)
--- from signatures carrying erased `PathP` inputs (`true`, e.g., `transportCert`).
+-- Decoded erased-input-precondition classifier (`EShape.hasErasedInput` / `ExtractedProg.hasErasedInputPreconds`)
+-- distinguishes total/postcondition-only signatures (`false`) from signatures carrying erased
+-- proof obligations (`true`), even across `El`/universe-code spellings or nested return `Sigma`s.
 example :
-    Feijoa.Extract.hasErasedInputPreconds (d := 0) (n := 0)
-      (.pi .nat (.pi .nat (.sigma .nat (.pathP .nat .zero .zero)))) = false := rfl
+    (Feijoa.Extract.eraseShape (d := 0) (n := 0)
+      (.pi .nat (.pi .nat (.sigma .nat (.pathP .nat .zero .zero))))).hasErasedInput = false := rfl
 
 example :
-    Feijoa.Extract.hasErasedInputPreconds (d := 0) (n := 0)
-      (.pi .nat (.pi (.pathP .nat .zero .zero) .nat)) = true := rfl
+    (Feijoa.Extract.eraseShape (d := 0) (n := 0)
+      (.pi .nat (.pi (.pathP .nat .zero .zero) .nat))).hasErasedInput = true := rfl
 
 example :
-    Feijoa.Extract.hasErasedInputPreconds (d := 0) (n := 0)
-      (.pi (.sigma .nat (.pathP .nat .zero .zero)) .nat) = true := rfl
+    (Feijoa.Extract.eraseShape (d := 0) (n := 0)
+      (.pi (.sigma .nat (.pathP .nat .zero .zero)) .nat)).hasErasedInput = true := rfl
+
+example :
+    (Feijoa.Extract.eraseShape (d := 0) (n := 0)
+      (.pi .nat (.sigma (.pi (.pathP .nat .zero .zero) .nat) (.pathP .nat .zero .zero)))).hasErasedInput = true := rfl
+
+private def reviewPrecondSig : Feijoa.Syntax.Sig :=
+  let directTy : Feijoa.Syntax.Ty 0 0 :=
+    .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0)) .nat))
+  let directBody : Feijoa.Syntax.Tm 0 0 :=
+    .lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0)) (.var 2)))
+  let indirectTy : Feijoa.Syntax.Ty 0 0 :=
+    .el (.cPi (.cNat 0) (.cPi (.cNat 0) (.cPi (.cPathP (.cNat 0) (.var 1) (.var 0)) (.cNat 0))))
+  let sneakyTy : Feijoa.Syntax.Ty 0 0 :=
+    .pi .nat (.sigma (.pi (.pathP .nat (.var 0) .zero) .nat) (.pathP .nat (.var 1) (.var 1)))
+  let sneakyBody : Feijoa.Syntax.Tm 0 0 :=
+    .lam .nat (.pair (.lam (.pathP .nat (.var 0) .zero) (.var 1)) (.plam (.var 0)))
+  let boolIdBody : Feijoa.Syntax.Tm 0 0 := .lam .bool (.var 0)
+  ((((((Feijoa.Syntax.Sig.nil
+    |>.snoc ⟨directTy, .defDecl directBody⟩)
+    |>.snoc ⟨indirectTy, .defDecl directBody⟩)
+    |>.snoc ⟨sneakyTy, .defDecl sneakyBody⟩)
+    |>.snoc ⟨.pi .bool .bool, .defDecl boolIdBody⟩)
+    |>.snoc ⟨.pi (.el (.cBool 0)) .bool, .defDecl boolIdBody⟩)
+    |>.snoc ⟨.el (.cPi (.cBool 0) (.cBool 0)), .defDecl boolIdBody⟩)
+
+example :
+    ([0, 1, 2, 3, 4, 5].map fun id =>
+      (Feijoa.Extract.extractToIR 32 reviewPrecondSig id).toOption.map
+        Feijoa.Extract.ExtractedProg.hasErasedInputPreconds) =
+    [some true, some true, some true, some false, some false, some false] := rfl
 
 end HardeningM26
 

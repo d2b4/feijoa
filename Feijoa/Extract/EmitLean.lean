@@ -349,22 +349,6 @@ def standaloneRuntimePrelude : String :=
 
 /-! ## 4. Export Metadata & Complete Module Emitter (Standalone or Verification Mode) -/
 
-/-- True if a core type contains any erased `PathP` witness. -/
-def tyContainsPathP {d n : Nat} : Feijoa.Syntax.Ty d n → Bool
-  | .empty | .unit | .bool | .nat => false
-  | .sum A B => tyContainsPathP A || tyContainsPathP B
-  | .pi A B => tyContainsPathP A || tyContainsPathP B
-  | .sigma A B => tyContainsPathP A || tyContainsPathP B
-  | .pathP _ _ _ | .u _ | .el _ | .s1 => true
-  | .glue _ T _ B => tyContainsPathP T || tyContainsPathP B
-  | .list A => tyContainsPathP A
-
-/-- True if any outer curried `Pi` parameter of a declaration's type contains an erased
-    `PathP` proof obligation that callers must still satisfy when invoking the erased binary. -/
-def hasErasedInputPreconds {d n : Nat} : Feijoa.Syntax.Ty d n → Bool
-  | .pi A B => tyContainsPathP A || hasErasedInputPreconds B
-  | _ => false
-
 /-- Provenance and erasure metadata rendered in the emitted Lean module header. -/
 structure EmitMeta where
   entry : String
@@ -440,8 +424,10 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
     "      return 0\n"
   header ++ verifyBlock ++ sigBlock
 
-/-- Backwards-compatible wrapper emitting a module with minimal metadata. -/
+/-- Backwards-compatible wrapper emitting a module with decoded precondition metadata. -/
 def emitLeanModule (entryLabel : String) (verify : Bool) (prog : ExtractedProg) : String :=
-  emitLeanModuleWith { entry := entryLabel } verify prog
+  emitLeanModuleWith
+    { entry := entryLabel, hasErasedInputPreconds := prog.hasErasedInputPreconds }
+    verify prog
 
 end Feijoa.Extract

@@ -118,6 +118,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.Extract.extractToIR_sound_erased",
     "Feijoa.Extract.extractWith_sound",
     "Feijoa.Extract.extract_sound",
+    "Feijoa.Extract.extractToIRWith_noPreconds_sound",
     "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
     # F1/F2 CLI boundary

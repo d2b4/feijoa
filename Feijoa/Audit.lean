@@ -529,6 +529,24 @@ example :
   @Feijoa.Extract.extract_sound
 
 example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {liftBool : Bool} {A : Feijoa.Syntax.Ty 0 0}
+        {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
+        S.lookup entry = some ⟨A, .defDecl body⟩ →
+        Feijoa.Extract.extractToIRWith fuel S entry liftBool = .ok prog →
+        prog.hasErasedInputPreconds = false →
+        ∀ (xs_host : Feijoa.Extract.HostArgs prog.sig.inputs)
+          (xs_src : Feijoa.Extract.SrcArgs prog.sig.inputs),
+          Feijoa.Extract.RepArgs xs_src xs_host →
+          ∃ (t_res : Feijoa.Syntax.Tm 0 0) (B_out : Feijoa.Syntax.Ty 0 0) (sh_out : Feijoa.Extract.EShape),
+            Feijoa.Extract.ApplyNoPrecond (.const entry) xs_src t_res ∧
+            sh_out.hasErasedInput = false ∧
+            sh_out.toIR = some prog.sig.output.toIR ∧
+            Feijoa.Extract.ExtRelSh S B_out t_res sh_out (some prog.sig.output.toIR)
+              (Feijoa.Extract.evalArgs prog.sig.inputs prog.sig.output (prog.ir.eval ()) xs_host) :=
+  @Feijoa.Extract.extractToIRWith_noPreconds_sound
+
+example :
     ∀ (D : Feijoa.Extract.DataTy) (v : Feijoa.Extract.HostTy D),
       Feijoa.Extract.decodeJsonChars D (Feijoa.Extract.encodeJsonChars D v) = .ok v :=
   @Feijoa.Extract.decodeJsonChars_encodeJsonChars
@@ -542,6 +560,7 @@ example :
 #print axioms Feijoa.Extract.extractToIR_sound_erased
 #print axioms Feijoa.Extract.extractWith_sound
 #print axioms Feijoa.Extract.extract_sound
+#print axioms Feijoa.Extract.extractToIRWith_noPreconds_sound
 #print axioms Feijoa.Extract.decodeJsonChars_encodeJsonChars
 #print axioms Feijoa.Extract.decodeArgsChars_encodeArgsChars
 
@@ -582,6 +601,17 @@ example :
       Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
         (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
       (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
+      (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
+        (out.hasErasedInputPreconds = false →
+          ∀ (xs_host : Feijoa.Extract.HostArgs out.prog.sig.inputs)
+            (xs_src : Feijoa.Extract.SrcArgs out.prog.sig.inputs),
+            Feijoa.Extract.RepArgs xs_src xs_host →
+            ∃ (t_res : Feijoa.Syntax.Tm 0 0) (B_out : Feijoa.Syntax.Ty 0 0) (sh_out : Feijoa.Extract.EShape),
+              Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+              sh_out.hasErasedInput = false ∧
+              sh_out.toIR = some out.prog.sig.output.toIR ∧
+              Feijoa.Extract.ExtRelSh out.report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
+                (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) xs_host))) ∧
       out.leanSource = Feijoa.Extract.emitLeanModuleWith
         { entry := entry
           assumptions := out.assumptions

@@ -698,4 +698,52 @@ with open(sys.argv[9]) as f:
 assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY
 
+echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
+cat > "$scratch/ReviewPrecond.fj" <<'FJ'
+module ReviewPrecond
+def direct : Pi (x : Nat) -> Pi (y : Nat) -> Pi (p : PathP (_. Nat) x y) -> Nat :=
+  fun (x : Nat) => fun (y : Nat) => fun (p : PathP (_. Nat) x y) => x
+def indirect : El (cPi (x : cNat 0) -> cPi (y : cNat 0) -> cPi (p : cPathP (_. cNat 0) x y) -> cNat 0) :=
+  fun (x : Nat) => fun (y : Nat) => fun (p : PathP (_. Nat) x y) => x
+def sneaky : Pi (x : Nat) -> Sigma (f : Pi (p : PathP (_. Nat) x zero) -> Nat) * PathP (_. Nat) x x :=
+  fun (x : Nat) => (fun (p : PathP (_. Nat) x zero) => x, <i> x)
+def boolIdDirect : Pi (b : Bool) -> Bool :=
+  fun (b : Bool) => b
+def boolIdIndirect : Pi (b : El (cBool 0)) -> Bool :=
+  fun (b : Bool) => b
+def boolIdCode : El (cPi (_ : cBool 0) -> cBool 0) :=
+  fun (b : Bool) => b
+FJ
+for name in direct indirect sneaky boolIdDirect boolIdIndirect boolIdCode; do
+  lake exe feijoa extract --json "$scratch/ReviewPrecond.fj" --entry "ReviewPrecond.$name" --output "$scratch/RP_${name}.lean" > "$scratch/rp_${name}.json"
+  lake exe feijoa extract --json --verify "$scratch/ReviewPrecond.fj" --entry "ReviewPrecond.$name" --output "$scratch/RPV_${name}.lean" > "$scratch/rpv_${name}.json"
+  lake env lean "$scratch/RPV_${name}.lean"
+done
+python3 - "$scratch" <<'PY'
+import json, os, sys
+s = sys.argv[1]
+cases = [
+    ("direct", True),
+    ("indirect", True),
+    ("sneaky", True),
+    ("boolIdDirect", False),
+    ("boolIdIndirect", False),
+    ("boolIdCode", False),
+]
+for name, expected in cases:
+    for prefix, lean_prefix in [("rp", "RP"), ("rpv", "RPV")]:
+        with open(os.path.join(s, f"{prefix}_{name}.json")) as f:
+            d = json.load(f)
+        assert d["status"] == "ok", (name, prefix, d)
+        assert d["erasedInputPreconditions"] is expected, (name, prefix, expected, d)
+        with open(os.path.join(s, f"{lean_prefix}_{name}.lean")) as f:
+            src = f.read()
+        expected_hdr = (
+            "- erased-input-preconditions: yes (caller must satisfy erased source proof obligations)"
+            if expected else
+            "- erased-input-preconditions: none"
+        )
+        assert expected_hdr in src, (name, lean_prefix, expected_hdr)
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."
