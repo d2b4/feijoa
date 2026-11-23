@@ -73,7 +73,11 @@ flowchart LR
 5. **Semantic model (`WS2`):** Upgrade `Feijoa/Model` to Kan fibrant families and re-prove `F2` consistency (explicitly auditing any axioms in `Feijoa/Audit.lean`).
 6. **Extraction (`WS4`):** Extend Stage 1 residualization to eliminate static `com`/`coe` over `F2` types and diagnose unreduced runtime `com`.
 
-**Exit gate:** `examples/Path.fj` checks under `feijoa check` with zero assumptions, `transport` along checked paths extracts and runs natively, and all `F2` negative tests (overlapping incompatible systems, bad `com` cap, invalid `i = 0 ∨ i = 1` cover) fail with accurate spans.
+**Exit gate (concluded 2026-11-22):**
+- `feijoa check examples/Path.fj` (`12` declarations: `coeNat`, `transportCert`, `refl`, `transport`, `sym`, `trans`, `cong`, `funext`, Cartesian connection `conn`, singleton contractibility `contr`, `symRefl`, and propositional `J` proof `symSym : sym (sym p) = p`) and multi-file `examples/NatPaths.fj` (`3` modules, `19` declarations including `add_zero_right`, `add_succ_right`, `add_comm`, and `certAddComm`) succeed with empty assumption lists `[]`.
+- `feijoa extract` eliminates static `com`/`coe`/`fhcom`/`split`—including **dependent-type `coe`** (`Examples.Path.transportCert` and `Examples.NatPaths.certAddComm` transporting a `Σ` certificate across `add_comm m n`)—with zero runtime overhead; `--verify` emissions check by Lean kernel `rfl`, and standalone zero-import native binaries run stack-safely on `[500000]` / `[500000, 1] -> 500001` in `tests/extraction.sh`.
+- `Feijoa/Audit.lean` pins `45` headline theorems (`43` constructive core theorems—including `entailsDec_sound`/`complete`, `models_iff_entails`, `cofEqDec_sound`/`complete`, `checkSig_sound`, `Model.consistency`/`adequacy_nat`/`path_bool_disjoint`, `checkCharModules_sound`, and `extract_sound`—strictly within `[propext, Quot.sound]`, zero `sorryAx`, zero `ofReduceBool`, `0` warnings).
+- All `F2` negative tests (Boolean EM `i = 0 ∨ i = 1` rejection, uncovered `split`, overlapping incompatible systems, diagonal overlap/cover mismatches, bad `com` cap, `abort` under satisfiable face, non-discrete `fhcom`, fuel exhaustion in `com`, CLI JSON diagnostics `COVER_NOT_ENTAILED`/`BAD_OVERLAP`/`BAD_CAP` with exact spans, and `LIVE_CUBICAL_OP` extraction rejections) pass under `scripts/verify.sh` (all 7 gates green).
 
 ---
 
@@ -123,6 +127,6 @@ flowchart LR
 
 ## Immediate next steps
 
-1. **Plan and execute Phase 2 (`F2` — Cartesian Cofibrations & Dependent Kan Composition):** graduate [PoC 5](docs/experiments/poc5-cubical-nbe.md)'s verified `Cof d` (`=, ∨, ∧, ∀`) + DNF unifier (`entailsDec_sound`/`complete`), face-context rules (`abort`, `split`, dependent `com`, Cohen `fhcom`), face-aware conversion/checker soundness (with `C.map eqc` face pruning), `V1` `.fj` syntax extensions, and checked `examples/Path.fj` (`coe`, `transport`, `sym`, `trans`, `cong`, propositional `J`).
-2. **Extend `Feijoa/Model` and `Feijoa/Extract` for `F2`:** lift the semantic consistency model to Kan fibrant families and extend Stage 1 static residualization to eliminate static `com`/`coe` over `F2` types.
-3. **Prepare Phase 3 (`F3` — Tarski Universes, `Glue`, and Computational Univalence):** [PoC 6](docs/experiments/poc6-ua-extract.md) already cleared the `ua`/`Glue` extraction gate (`1.00×` hand-written `CoreIR`, `4.39 ns/call`), ready to graduate directly after `F2` lands.
+1. **Plan and execute Phase 3 (`F3` — Predicative Tarski Universes, `Glue`, and Computational Univalence):** graduate `U l`/`El`/`lift`/codes (ADR-10), `Glue`/`glue`/`unglue` + Angiuli et al. §2.11 `com` in `Glue` and `U l`, and [PoC 6](docs/experiments/poc6-ua-extract.md)'s `ua`/`Glue` static residualizer (`1.00×` hand-written `CoreIR`, `4.39 ns/call`) into mainline `Feijoa/`.
+2. **Author checked `examples/Univalence.fj` & flagship native extractions:** define `Equiv` and computational `ua` with zero axioms, check `negByUA` and `Nat`/`BinNat` transport, and compile them to standalone zero-import native binaries via `feijoa extract`.
+3. **Evaluate `F3` semantic model scope (ADR-12) and `V1` parser modularity (ADR-07):** keep `feijoa check` and `feijoa extract` unblocked by the semantic universe model while assessing whether `F3` syntax keeps direct LL(1) parser soundness maintainable or warrants splitting an untrusted parser + verified canonical validator early.

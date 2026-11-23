@@ -20,12 +20,12 @@ Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalenc
 
 ## Where the project stands
 
-Phase 0 (PoCs 1–6) and **Phase 1 (`F1` end-to-end vertical slice)** are complete and verified on Lean `4.36.0` ([lean-toolchain](lean-toolchain)):
+Phase 0 (PoCs 1–6), Phase 1 (`F1` end-to-end vertical slice), and **Phase 2 (`F2` — Cartesian cofibrations & dependent Kan composition)** are complete and verified on Lean `4.36.0` ([lean-toolchain](lean-toolchain)):
 
-- **Verified `F1` core (`Feijoa/Syntax`, `Feijoa/Rules`, `Feijoa/Kernel`, `Feijoa/Model`):** dual-scoped dependent path core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`), fuel-bounded bidirectional kernel (`checkDecl_sound`, `checkSig_sound`), and Mathlib-free cubical PER semantic model (`Model.consistency`, `Model.adequacy_nat`, `Model.path_bool_disjoint`).
-- **Directly verified `V1` front end & CLI (`Feijoa/Frontend`, `Feijoa/CLI`, [Main.lean](Main.lean)):** multi-file `.fj` lexer, LL(1) parser, acyclic import loader, scope resolver, transitive assumption ledger, human/`--json` diagnostics, and 6-clause `checkCharModules_sound` / `CLI.checkFiles_sound`.
-- **Verified `CoreIR` program extraction (`Feijoa/Extract`):** static cubical residualization, proof erasure (`PathP` witnesses stripped from `Σ` returns like `certAdd`), total `List Char` JSON codecs (`decodeArgsChars_encodeArgsChars`), self-certifying `--verify` Lean emission (`theorem exported_matches_ir := rfl`), and standalone zero-import native C compilation (`lean -c` + `leanc`).
-- **Automated audit & CI gate (`Feijoa/Audit.lean`, `scripts/verify.sh`):** pins `40` headline theorems (`38` constructive core theorems strictly within `[propext, Quot.sound]`, `0` `sorryAx`, `0` `ofReduceBool`, `0` warnings). Next up: **Phase 2 (`F2` — Cartesian cofibrations & Kan `com`)** ([PLAN.md](PLAN.md)).
+- **Verified `F1`–`F2` cubical core (`Feijoa/Syntax`, `Feijoa/Rules`, `Feijoa/Kernel`, `Feijoa/Model`):** dual-scoped dependent path & Kan core (`Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π` βη, `Σ` βη, `PathP`, global `Sig`, Cartesian cofibrations `=, ∨, ∧, ∀` with sound & complete DNF/unifier decider `entailsDec`, `abort`, `split`, dependent `com`, and Cohen-style `fhcom`), face-aware fuel-bounded bidirectional kernel (`checkDecl_sound`, `checkSig_sound`), and Mathlib-free 0-dimensional cubical PER model (`Model.consistency`, `Model.adequacy_nat`, `Model.path_bool_disjoint`).
+- **Directly verified `V1` front end & CLI (`Feijoa/Frontend`, `Feijoa/CLI`, [Main.lean](Main.lean)):** multi-file `.fj` lexer, LL(1) parser (supporting `=`, `\/`, `/\`, `forall`, `abort`, `split`, `com`, `fhcom`, `coe`, `hcom`), acyclic import loader, scope resolver, transitive assumption ledger, human/`--json` diagnostics, 6-clause `checkCharModules_sound` / `CLI.checkFiles_sound`, and zero-assumption standard library examples ([`examples/Path.fj`](examples/Path.fj) deriving `sym`, `trans`, `cong`, `funext`, Cartesian connection `conn`, singleton contractibility `contr`, and propositional `J` `symSym`; [`examples/NatPaths.fj`](examples/NatPaths.fj) proving `add_comm` and certified `certAddComm`).
+- **Verified `CoreIR` program extraction (`Feijoa/Extract`):** static cubical residualization eliminating `PathP` witnesses and static `com`/`coe`/`fhcom`/`split`—including dependent-type `coe` across `add_comm`—with zero runtime overhead (`LIVE_CUBICAL_OP` diagnostics for stuck runtime cubical terms), total `List Char` JSON codecs (`decodeArgsChars_encodeArgsChars`), self-certifying `--verify` Lean emission (`theorem exported_matches_ir := rfl`), and standalone zero-import native C compilation (`lean -c` + `leanc`).
+- **Automated audit & CI gate (`Feijoa/Audit.lean`, `scripts/verify.sh`):** pins `45` headline theorems (`43` constructive core theorems strictly within `[propext, Quot.sound]`, `0` `sorryAx`, `0` `ofReduceBool`, `0` warnings across `43` mainline Lean files). Next up: **Phase 3 (`F3` — predicative Tarski universes, `Glue`, and computational univalence)** ([PLAN.md](PLAN.md)).
 
 ## Build, verify, and run
 
@@ -33,14 +33,14 @@ Install [Elan](https://lean-lang.org/install/) and run from the repository root 
 
 ```sh
 bash scripts/verify.sh                       # full 7-gate build, tests, axiom audit, hygiene, native extraction
-lake exe feijoa check examples/NatAdd.fj     # check a V1 .fj file and print its assumption ledger
-lake exe feijoa check --json examples/NatClient.fj
-lake exe feijoa extract --verify examples/NatAdd.fj --entry Examples.NatAdd.add --output /tmp/VerifyAdd.lean
-lake env lean /tmp/VerifyAdd.lean            # kernel-verify emitted Lean matches CoreIR by rfl
-lake exe feijoa extract examples/NatAdd.fj --entry Examples.NatAdd.add --output /tmp/ExtractedAdd.lean
+lake exe feijoa check examples/Path.fj       # check Cartesian cubical Path library (sym, trans, conn, symSym)
+lake exe feijoa check --json examples/NatPaths.fj
+lake exe feijoa extract --verify examples/NatPaths.fj --entry Examples.NatPaths.certAddComm --output /tmp/VerifyCertAddComm.lean
+lake env lean /tmp/VerifyCertAddComm.lean    # kernel-verify emitted Lean matches CoreIR by rfl
+lake exe feijoa extract examples/NatPaths.fj --entry Examples.NatPaths.certAddComm --output /tmp/ExtractedCertAddComm.lean
 ```
 
-`tests/extraction.sh` exercises `feijoa check` across `examples/*.fj`, verifies negative CLI exit codes (`1` error, `2` usage/IO, `3` out-of-fuel), kernel-checks `--verify` emissions, compiles standalone zero-import Lean files via `lean -c` and `leanc`, and runs the native binaries on unbounded JSON inputs (including `[500000, 1] -> 500001`).
+`tests/extraction.sh` exercises `feijoa check` across `examples/*.fj`, verifies negative CLI diagnostics (`COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `DEPENDS_ON_AXIOM`, `LIVE_CUBICAL_OP`) and exit codes (`1` error, `2` usage/IO, `3` out-of-fuel), kernel-checks `--verify` emissions, compiles standalone zero-import Lean files via `lean -c` and `leanc`, and runs the native binaries on unbounded JSON inputs (including `[500000, 1] -> 500001` for `NatAdd.add`, proof-erased `NatAdd.certAdd`, and dependent-`coe` `NatPaths.certAddComm`).
 
 ## Using the `F0` prototype library
 
