@@ -1,0 +1,181 @@
+module Examples.Univalence
+
+-- Homotopy fiber of `f : El A -> El B` over `y : El B` (in `U 0`)
+def hfiber :
+  Pi (A : U 0) ->
+  Pi (B : U 0) ->
+  Pi (f : Pi (x : El A) -> El B) ->
+  Pi (y : El B) ->
+  U 0 :=
+  fun (A : U 0) =>
+  fun (B : U 0) =>
+  fun (f : Pi (x : El A) -> El B) =>
+  fun (y : El B) =>
+    cSigma (x : A) * cPathP (_. B) (f x) y
+
+-- Contractibility of a small type `A : U 0`
+def isContr : Pi (A : U 0) -> U 0 :=
+  fun (A : U 0) =>
+    cSigma (c : A) * cPi (x : A) -> cPathP (_. A) c x
+
+-- Contractible-fiber equivalence `El A ≃ El B` (in `U 0`)
+def Equiv : Pi (A : U 0) -> Pi (B : U 0) -> U 0 :=
+  fun (A : U 0) =>
+  fun (B : U 0) =>
+    cSigma (f : cPi (x : A) -> B) * cPi (y : B) -> isContr (hfiber A B f y)
+
+-- Polymorphic identity equivalence via Cartesian `hcom`
+def idEquiv : Pi (A : U 0) -> El (Equiv A A) :=
+  fun (A : U 0) =>
+    (fun (x : El A) => x,
+     fun (y : El A) =>
+       ((y, <i> y),
+        fun (w : El (hfiber A A (fun (x : El A) => x) y)) =>
+          <i> (hcom (El A) 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y,
+               <k> hcom (El A) 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)))
+
+-- Univalence map `ua : Equiv A B -> PathP (_. U 0) A B` via `cGlue`
+def ua :
+  Pi (A : U 0) ->
+  Pi (B : U 0) ->
+  Pi (e : El (Equiv A B)) ->
+  PathP (_. U 0) A B :=
+  fun (A : U 0) =>
+  fun (B : U 0) =>
+  fun (e : El (Equiv A B)) =>
+    <i> cGlue [i = 0 \/ i = 1 -> (split [i = 0 -> A | i = 1 -> B], split [i = 0 -> e | i = 1 -> idEquiv B])] B
+
+-- Boolean negation and involution witness
+def notBool : Pi (b : Bool) -> Bool :=
+  fun (b : Bool) => boolRec (_. Bool) b false true
+
+def notNot : Pi (b : Bool) -> PathP (_. Bool) (notBool (notBool b)) b :=
+  fun (b : Bool) =>
+    boolRec (x. PathP (_. Bool) (notBool (notBool x)) x) b (<i> true) (<i> false)
+
+-- Fiber contraction for `notBool` at `y = true` (center `false`)
+def negFiberTrue : El (isContr (hfiber (cBool 0) (cBool 0) notBool true)) :=
+  ((false, <i> true),
+   fun (w : El (hfiber (cBool 0) (cBool 0) notBool true)) =>
+     (boolRec
+        (b. Pi (p : PathP (_. Bool) (notBool b) true) ->
+              PathP (_. El (hfiber (cBool 0) (cBool 0) notBool true)) (false, <i> true) (b, p))
+        (fst w)
+        (fun (p : PathP (_. Bool) (notBool true) true) =>
+          <i> (notBool (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> true | i = 1 -> p @ j]] true),
+               <k> hcom Bool 1 0
+                     [(k = 0 \/ k = 1) \/ (i = 0 \/ i = 1) ->
+                       m. split
+                         [ k = 0 \/ k = 1 ->
+                             split
+                               [ k = 0 -> (notNot (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> true | i = 1 -> p @ j]] true)) @ m
+                               | k = 1 -> true
+                               ]
+                         | i = 0 \/ i = 1 ->
+                             split
+                               [ i = 0 -> true
+                               | i = 1 -> p @ k
+                               ]
+                         ]]
+                     (hcom Bool 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> true | i = 1 -> p @ j]] true)))
+        (fun (p : PathP (_. Bool) (notBool false) true) =>
+          <i> (notBool (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> true | i = 1 -> p @ j]] true),
+               <k> hcom Bool 1 0
+                     [(k = 0 \/ k = 1) \/ (i = 0 \/ i = 1) ->
+                       m. split
+                         [ k = 0 \/ k = 1 ->
+                             split
+                               [ k = 0 -> (notNot (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> true | i = 1 -> p @ j]] true)) @ m
+                               | k = 1 -> true
+                               ]
+                         | i = 0 \/ i = 1 ->
+                             split
+                               [ i = 0 -> true
+                               | i = 1 -> p @ k
+                               ]
+                         ]]
+                     (hcom Bool 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> true | i = 1 -> p @ j]] true))))
+     (snd w))
+
+-- Fiber contraction for `notBool` at `y = false` (center `true`)
+def negFiberFalse : El (isContr (hfiber (cBool 0) (cBool 0) notBool false)) :=
+  ((true, <i> false),
+   fun (w : El (hfiber (cBool 0) (cBool 0) notBool false)) =>
+     (boolRec
+        (b. Pi (p : PathP (_. Bool) (notBool b) false) ->
+              PathP (_. El (hfiber (cBool 0) (cBool 0) notBool false)) (true, <i> false) (b, p))
+        (fst w)
+        (fun (p : PathP (_. Bool) (notBool true) false) =>
+          <i> (notBool (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> false | i = 1 -> p @ j]] false),
+               <k> hcom Bool 1 0
+                     [(k = 0 \/ k = 1) \/ (i = 0 \/ i = 1) ->
+                       m. split
+                         [ k = 0 \/ k = 1 ->
+                             split
+                               [ k = 0 -> (notNot (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> false | i = 1 -> p @ j]] false)) @ m
+                               | k = 1 -> false
+                               ]
+                         | i = 0 \/ i = 1 ->
+                             split
+                               [ i = 0 -> false
+                               | i = 1 -> p @ k
+                               ]
+                         ]]
+                     (hcom Bool 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> false | i = 1 -> p @ j]] false)))
+        (fun (p : PathP (_. Bool) (notBool false) false) =>
+          <i> (notBool (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> false | i = 1 -> p @ j]] false),
+               <k> hcom Bool 1 0
+                     [(k = 0 \/ k = 1) \/ (i = 0 \/ i = 1) ->
+                       m. split
+                         [ k = 0 \/ k = 1 ->
+                             split
+                               [ k = 0 -> (notNot (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> false | i = 1 -> p @ j]] false)) @ m
+                               | k = 1 -> false
+                               ]
+                         | i = 0 \/ i = 1 ->
+                             split
+                               [ i = 0 -> false
+                               | i = 1 -> p @ k
+                               ]
+                         ]]
+                     (hcom Bool 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> false | i = 1 -> p @ j]] false))))
+     (snd w))
+
+-- Certified Boolean negation equivalence `Bool ≃ Bool`
+def negEquiv : El (Equiv (cBool 0) (cBool 0)) :=
+  (notBool,
+   fun (y : Bool) =>
+     boolRec (b. El (isContr (hfiber (cBool 0) (cBool 0) notBool b))) y negFiberTrue negFiberFalse)
+
+-- Univalence path induced by `negEquiv`
+def uaNeg : PathP (_. U 0) (cBool 0) (cBool 0) :=
+  ua (cBool 0) (cBool 0) negEquiv
+
+-- Decisive F3 computation: Boolean negation obtained purely by transport along `ua negEquiv`
+def negByUA : Pi (b : Bool) -> Bool :=
+  fun (b : Bool) => coe (i. El (uaNeg @ i)) 0 1 b
+
+-- Reverse transport `1 -> 0` along `ua negEquiv` (exercises `contrExtend` / `negFiber*`)
+def negByUARev : Pi (b : Bool) -> Bool :=
+  fun (b : Bool) => coe (i. El (uaNeg @ i)) 1 0 b
+
+-- Judgmental computational univalence β-theorems (all checked with zero assumptions)
+theorem ua_beta_true : PathP (_. Bool) (negByUA true) false := <i> false
+
+theorem ua_beta_false : PathP (_. Bool) (negByUA false) true := <i> true
+
+theorem ua_beta_rev_true : PathP (_. Bool) (negByUARev true) false := <i> false
+
+theorem ua_beta_rev_false : PathP (_. Bool) (negByUARev false) true := <i> true
+
+-- Finite Bool-driven dynamic universe path (extracted with `--lift-bool`, rejected in strict mode)
+def dynUA : Pi (flag : Bool) -> Pi (b : Bool) -> Bool :=
+  fun (flag : Bool) =>
+  fun (b : Bool) =>
+    coe (i. El ((boolRec (_. PathP (_. U 0) (cBool 0) (cBool 0)) flag (ua (cBool 0) (cBool 0) (idEquiv (cBool 0))) uaNeg) @ i)) 0 1 b
+
+-- Unbounded Nat-driven dynamic universe path (rejected by Stage 1 extraction in all modes)
+def dynNatUA : Pi (n : Nat) -> Pi (b : Bool) -> Bool :=
+  fun (n : Nat) =>
+  fun (b : Bool) =>
+    coe (i. El ((natRec (_. PathP (_. U 0) (cBool 0) (cBool 0)) (ua (cBool 0) (cBool 0) (idEquiv (cBool 0))) (_ _. uaNeg) n) @ i)) 0 1 b

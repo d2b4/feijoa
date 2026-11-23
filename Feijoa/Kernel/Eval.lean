@@ -573,131 +573,202 @@ private theorem faceEntails_of_entails {d : Nat} {Φ : FaceCtx d} {φ : Cof d}
   | head => exact h
   | tail _ h' => exact .hyp h'
 
-/-! ## 1. Structural Neutral Type Synthesis (Zero Fuel) -/
+/-! ## 1. Parameterized Neutral Type Synthesis (Decodes `El`/`Glue` via `wTy`) -/
 
-/-- Synthesizes the declarative type of a neutral/synthesizable term directly
-    from `(S, Γ)` without needing fuel (used for open `PathP` endpoint reduction). -/
-def synthNeutralTy (S : Sig) {d n : Nat} (Γ : Ctx d n) : Tm d n → Option (Ty d n)
-  | .var x => some (Γ.lookup x)
-  | .const c => (S.lookup c).map (fun decl => decl.ty.closedShift)
-  | .emptyRec C t => some (C.tsubst1 t)
-  | .boolRec C t _ _ => some (C.tsubst1 t)
-  | .natRec C _ _ t => some (C.tsubst1 t)
-  | .sumRec C _ _ t => some (C.tsubst1 t)
+/-- Only invoke `wTy` on reducible `F3` type heads (`El`/`Glue`), keeping zero-cost
+    fast-path synthesis on already-canonical `Π`/`Σ`/`PathP` types. -/
+private def decodeIfF3Ty {d n : Nat} (wTy : Ty d n → CheckOutcome (Ty d n)) :
+    Ty d n → CheckOutcome (Ty d n)
+  | .el a => wTy (.el a)
+  | .glue φ T e B => wTy (.glue φ T e B)
+  | A => .ok A
+
+private theorem decodeIfF3Ty_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {wTy : Ty d n → CheckOutcome (Ty d n)}
+    (hwTy : ∀ {A A' : Ty d n}, TyWf S Φ Γ A → wTy A = .ok A' → TyEq S Φ Γ A A' ∧ TyWf S Φ Γ A')
+    {A A' : Ty d n} (hA : TyWf S Φ Γ A) (h : decodeIfF3Ty wTy A = .ok A') :
+    TyEq S Φ Γ A A' ∧ TyWf S Φ Γ A' := by
+  cases A with
+  | el _ | glue _ _ _ _ => exact hwTy hA h
+  | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ =>
+      cases h; exact ⟨.refl hA, hA⟩
+
+/-- Structural neutral type synthesis parameterized by a monomorphic type weak-head
+    normalizer `wTy`, decoding `El`/`Glue` heads on demand so open `PathP` endpoints
+    (`p @ 0`, `p @ 1`) reduce even through universe-encoded types like `El (hfiber ...)`. -/
+def synthNeutralTyWith {d n : Nat}
+    (wTy : Ty d n → CheckOutcome (Ty d n))
+    (S : Sig) (Γ : Ctx d n) :
+    Tm d n → CheckOutcome (Option (Ty d n))
+  | .var x => .ok (some (Γ.lookup x))
+  | .const c => .ok ((S.lookup c).map (fun decl => decl.ty.closedShift))
+  | .emptyRec C t => .ok (some (C.tsubst1 t))
+  | .boolRec C t _ _ => .ok (some (C.tsubst1 t))
+  | .natRec C _ _ t => .ok (some (C.tsubst1 t))
+  | .sumRec C _ _ t => .ok (some (C.tsubst1 t))
   | .app f u =>
-      match synthNeutralTy S Γ f with
-      | some (.pi _ B) => some (B.tsubst1 u)
-      | _ => none
+      (synthNeutralTyWith wTy S Γ f).bind fun
+        | none => .ok none
+        | some Tf =>
+            (decodeIfF3Ty wTy Tf).bind fun
+              | .pi _ B => .ok (some (B.tsubst1 u))
+              | _ => .ok none
   | .fst p =>
-      match synthNeutralTy S Γ p with
-      | some (.sigma A _) => some A
-      | _ => none
+      (synthNeutralTyWith wTy S Γ p).bind fun
+        | none => .ok none
+        | some Tp =>
+            (decodeIfF3Ty wTy Tp).bind fun
+              | .sigma A _ => .ok (some A)
+              | _ => .ok none
   | .snd p =>
-      match synthNeutralTy S Γ p with
-      | some (.sigma _ B) => some (B.tsubst1 (.fst p))
-      | _ => none
+      (synthNeutralTyWith wTy S Γ p).bind fun
+        | none => .ok none
+        | some Tp =>
+            (decodeIfF3Ty wTy Tp).bind fun
+              | .sigma _ B => .ok (some (B.tsubst1 (.fst p)))
+              | _ => .ok none
   | .papp p r =>
-      match synthNeutralTy S Γ p with
-      | some (.pathP A _ _) => some (A.dsubst1 r)
-      | _ => none
-  | .com A _ r' _ _ _ => some (A.dsubst1 r')
-  | .fhcom A _ _ _ _ _ => some A
-  | .ann _ A => some A
-  | .cEmpty l | .cUnit l | .cBool l | .cNat l | .cU l _ => some (.u l)
-  | .glueTm φ U e B _ _ => some (.glue φ U e B)
-  | .unglue _ _ B _ => some B
-  | _ => none
+      (synthNeutralTyWith wTy S Γ p).bind fun
+        | none => .ok none
+        | some Tp =>
+            (decodeIfF3Ty wTy Tp).bind fun
+              | .pathP A _ _ => .ok (some (A.dsubst1 r))
+              | _ => .ok none
+  | .com A _ r' _ _ _ => .ok (some (A.dsubst1 r'))
+  | .fhcom A _ _ _ _ _ => .ok (some A)
+  | .ann _ A => .ok (some A)
+  | .cEmpty l | .cUnit l | .cBool l | .cNat l | .cU l _ => .ok (some (.u l))
+  | .glueTm φ U e B _ _ => .ok (some (.glue φ U e B))
+  | .unglue _ _ B _ => .ok (some B)
+  | _ => .ok none
 
-theorem synthNeutralTy_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
+    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {wTy : Ty d n → CheckOutcome (Ty d n)}
+    (hwTy : ∀ {A A' : Ty d n}, TyWf S Φ Γ A → wTy A = .ok A' → TyEq S Φ Γ A A' ∧ TyWf S Φ Γ A') :
     ∀ {t : Tm d n} {T T' : Ty d n},
-      HasType S Φ Γ t T → synthNeutralTy S Γ t = some T' → TyEq S Φ Γ T' T
+      HasType S Φ Γ t T →
+      synthNeutralTyWith wTy S Γ t = .ok (some T') →
+      TyEq S Φ Γ T' T
   | .var _, _, _, ht, hs => by
-      cases hs; exact ht.inv_var hSig
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_var hSig
   | .const _, _, _, ht, hs => by
       obtain ⟨decl, hc, hEq⟩ := ht.inv_const hSig
-      simp only [synthNeutralTy, hc, Option.map_some, Option.some.injEq] at hs
+      simp only [synthNeutralTyWith, hc, Option.map_some, CheckOutcome.ok.injEq, Option.some.injEq] at hs
       subst hs; exact hEq
   | .emptyRec _ _, _, _, ht, hs => by
-      cases hs; exact (ht.inv_emptyRec hSig).2.2
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_emptyRec hSig).2.2
   | .boolRec _ _ _ _, _, _, ht, hs => by
-      cases hs; exact (ht.inv_boolRec hSig).2.2.2.2
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_boolRec hSig).2.2.2.2
   | .natRec _ _ _ _, _, _, ht, hs => by
-      cases hs; exact (ht.inv_natRec hSig).2.2.2.2
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_natRec hSig).2.2.2.2
   | .sumRec _ _ _ _, _, _, ht, hs => by
-      cases hs
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
       obtain ⟨_, _, _, _, _, _, _, _, hEq⟩ := ht.inv_sumRec hSig
       exact hEq
   | .app f u, _, _, ht, hs => by
       obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
-      simp only [synthNeutralTy] at hs
-      cases hsf : synthNeutralTy S Γ f with
-      | none => rw [hsf] at hs; cases hs
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTf, hsf, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTf with
+      | none => cases hs
       | some Tf =>
-          rw [hsf] at hs
-          cases Tf with
+          obtain ⟨Tf', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTfEq := synthNeutralTyWith_sound hSig hwTy hf hsf
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTfEq.tyWfs hSig).1 hwh
+          cases Tf' with
           | pi A' B' =>
               cases hs
-              have hPiEq := synthNeutralTy_sound hSig hf hsf
+              have hPiEq : TyEq S Φ Γ (.pi A' B') (.pi A B) := hWhEq.sym.trans hTfEq
               obtain ⟨hAA', hBB'⟩ := hPiEq.pi_inj hSig
               have hu' : HasType S Φ Γ u A' := .conv hu hAA'.sym
               exact (hBB'.tsubst1 hu.ctxWf hu').trans hEq
           | _ => cases hs
   | .fst p, _, _, ht, hs => by
       obtain ⟨A, B, hp, hEq⟩ := ht.inv_fst hSig
-      simp only [synthNeutralTy] at hs
-      cases hsp : synthNeutralTy S Γ p with
-      | none => rw [hsp] at hs; cases hs
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTp, hsp, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTp with
+      | none => cases hs
       | some Tp =>
-          rw [hsp] at hs
-          cases Tp with
+          obtain ⟨Tp', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTpEq := synthNeutralTyWith_sound hSig hwTy hp hsp
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
+          cases Tp' with
           | sigma A' B' =>
+              have hSigEq : TyEq S Φ Γ (.sigma A' B') (.sigma A B) := hWhEq.sym.trans hTpEq
               cases hs
-              have hSigEq := synthNeutralTy_sound hSig hp hsp
               exact (hSigEq.sigma_inj hSig).1.trans hEq
           | _ => cases hs
   | .snd p, _, _, ht, hs => by
       obtain ⟨A, B, hp, hEq⟩ := ht.inv_snd hSig
-      simp only [synthNeutralTy] at hs
-      cases hsp : synthNeutralTy S Γ p with
-      | none => rw [hsp] at hs; cases hs
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTp, hsp, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTp with
+      | none => cases hs
       | some Tp =>
-          rw [hsp] at hs
-          cases Tp with
+          obtain ⟨Tp', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTpEq := synthNeutralTyWith_sound hSig hwTy hp hsp
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
+          cases Tp' with
           | sigma A' B' =>
               cases hs
-              have hSigEq := synthNeutralTy_sound hSig hp hsp
+              have hSigEq : TyEq S Φ Γ (.sigma A' B') (.sigma A B) := hWhEq.sym.trans hTpEq
               obtain ⟨hAA', hBB'⟩ := hSigEq.sigma_inj hSig
               have hfst : HasType S Φ Γ (.fst p) A' := .conv (.fst hp) hAA'.sym
               exact (hBB'.tsubst1 hp.ctxWf hfst).trans hEq
           | _ => cases hs
   | .papp p r, _, _, ht, hs => by
       obtain ⟨A, a0, a1, hp, hEq⟩ := ht.inv_papp hSig
-      simp only [synthNeutralTy] at hs
-      cases hsp : synthNeutralTy S Γ p with
-      | none => rw [hsp] at hs; cases hs
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTp, hsp, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTp with
+      | none => cases hs
       | some Tp =>
-          rw [hsp] at hs
-          cases Tp with
+          obtain ⟨Tp', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTpEq := synthNeutralTyWith_sound hSig hwTy hp hsp
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
+          cases Tp' with
           | pathP A' a0' a1' =>
               cases hs
-              have hPathEq := synthNeutralTy_sound hSig hp hsp
+              have hPathEq : TyEq S Φ Γ (.pathP A' a0' a1') (.pathP A a0 a1) := hWhEq.sym.trans hTpEq
               exact ((hPathEq.pathP_inj hSig).dsubst1 r).trans hEq
           | _ => cases hs
   | .com _ _ _ _ _ _, _, _, ht, hs => by
-      cases hs; exact (ht.inv_com hSig).2.2.2.2
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_com hSig).2.2.2.2
   | .fhcom _ _ _ _ _ _, _, _, ht, hs => by
-      cases hs; exact (ht.inv_fhcom hSig).2.2.2.2.2
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_fhcom hSig).2.2.2.2.2
   | .ann _ _, _, _, ht, hs => by
-      cases hs; exact (ht.inv_ann hSig).2.2
-  | .cEmpty _, _, _, ht, hs => by cases hs; exact ht.inv_cEmpty hSig
-  | .cUnit _, _, _, ht, hs => by cases hs; exact ht.inv_cUnit hSig
-  | .cBool _, _, _, ht, hs => by cases hs; exact ht.inv_cBool hSig
-  | .cNat _, _, _, ht, hs => by cases hs; exact ht.inv_cNat hSig
-  | .cU _ _, _, _, ht, hs => by cases hs; exact (ht.inv_cU hSig).2
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_ann hSig).2.2
+  | .cEmpty _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cEmpty hSig
+  | .cUnit _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cUnit hSig
+  | .cBool _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cBool hSig
+  | .cNat _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cNat hSig
+  | .cU _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_cU hSig).2
   | .glueTm _ _ _ _ _ _, _, _, ht, hs => by
-      cases hs; exact (ht.inv_glueTm hSig).2.2.2.2.2.2
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_glueTm hSig).2.2.2.2.2.2
   | .unglue _ _ _ _, _, _, ht, hs => by
-      cases hs
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
       obtain ⟨_, _, _, _, _, hEq⟩ := ht.inv_unglue hSig
       exact hEq
   | .tt, _, _, _, hs | .true, _, _, _, hs | .false, _, _, _, hs | .zero, _, _, _, hs
@@ -705,7 +776,8 @@ theorem synthNeutralTy_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCt
   | .pair _ _, _, _, _, hs | .plam _, _, _, _, hs | .abort, _, _, _, hs
   | .split _ _ _ _, _, _, _, hs
   | .cSum _ _, _, _, _, hs | .cPi _ _, _, _, _, hs | .cSigma _ _, _, _, _, hs
-  | .cPathP _ _ _, _, _, _, hs | .cGlue _ _ _ _, _, _, _, hs | .lift _, _, _, _, hs => nomatch hs
+  | .cPathP _ _ _, _, _, _, hs | .cGlue _ _ _ _, _, _, _, hs | .lift _, _, _, _, hs => by
+      cases hs
 
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
 
@@ -774,19 +846,19 @@ mutual
               | .plam body => whnfTm fuel unfoldConst S Φ Γ (body.dsubst1 r)
               | _ =>
                   if entailsDec d Φ (.ceq r .zero) then
-                    match synthNeutralTy S Γ p' with
-                    | some Tp =>
-                        (whnfTy fuel S Φ Γ Tp).bind fun
-                          | .pathP _ a0 _ => whnfTm fuel unfoldConst S Φ Γ a0
-                          | _ => .ok (.papp p' r)
-                    | none => .ok (.papp p' r)
+                    (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ p').bind fun
+                      | some Tp =>
+                          (decodeIfF3Ty (whnfTy fuel S Φ Γ) Tp).bind fun
+                            | .pathP _ a0 _ => whnfTm fuel unfoldConst S Φ Γ a0
+                            | _ => .ok (.papp p' r)
+                      | none => .ok (.papp p' r)
                   else if entailsDec d Φ (.ceq r .one) then
-                    match synthNeutralTy S Γ p' with
-                    | some Tp =>
-                        (whnfTy fuel S Φ Γ Tp).bind fun
-                          | .pathP _ _ a1 => whnfTm fuel unfoldConst S Φ Γ a1
-                          | _ => .ok (.papp p' r)
-                    | none => .ok (.papp p' r)
+                    (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ p').bind fun
+                      | some Tp =>
+                          (decodeIfF3Ty (whnfTy fuel S Φ Γ) Tp).bind fun
+                            | .pathP _ _ a1 => whnfTm fuel unfoldConst S Φ Γ a1
+                            | _ => .ok (.papp p' r)
+                      | none => .ok (.papp p' r)
                   else .ok (.papp p' r)
         | .emptyRec C s =>
             (whnfTm fuel true S Φ Γ s).bind fun s' =>
@@ -1405,19 +1477,19 @@ mutual
             cases hp'.tyWf hSig with | pathP hA _ _ => exact hA
           have hOther :
               (if entailsDec d Φ (.ceq r .zero) then
-                 match synthNeutralTy S Γ p' with
-                 | some Tp =>
-                     (whnfTy fuel S Φ Γ Tp).bind fun
-                       | .pathP _ a0 _ => whnfTm fuel unfoldConst S Φ Γ a0
-                       | _ => .ok (.papp p' r)
-                 | none => .ok (.papp p' r)
+                 (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ p').bind fun
+                   | some Tp =>
+                       (decodeIfF3Ty (whnfTy fuel S Φ Γ) Tp).bind fun
+                         | .pathP _ a0 _ => whnfTm fuel unfoldConst S Φ Γ a0
+                         | _ => .ok (.papp p' r)
+                   | none => .ok (.papp p' r)
                else if entailsDec d Φ (.ceq r .one) then
-                 match synthNeutralTy S Γ p' with
-                 | some Tp =>
-                     (whnfTy fuel S Φ Γ Tp).bind fun
-                       | .pathP _ _ a1 => whnfTm fuel unfoldConst S Φ Γ a1
-                       | _ => .ok (.papp p' r)
-                 | none => .ok (.papp p' r)
+                 (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ p').bind fun
+                   | some Tp =>
+                       (decodeIfF3Ty (whnfTy fuel S Φ Γ) Tp).bind fun
+                         | .pathP _ _ a1 => whnfTm fuel unfoldConst S Φ Γ a1
+                         | _ => .ok (.papp p' r)
+                   | none => .ok (.papp p' r)
                else .ok (.papp p' r)) = .ok t' →
               TmEq S Φ Γ (.papp p r) t' T ∧ HasType S Φ Γ t' T := by
             intro ho
@@ -1425,13 +1497,13 @@ mutual
             | true =>
                 simp only [h0, ↓reduceIte] at ho
                 have hr0 := entailsDec_sound Φ (.ceq r .zero) h0
-                cases hst : synthNeutralTy S Γ p' with
-                | none => rw [hst] at ho; cases ho; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
+                obtain ⟨mTp, hst, ho⟩ := CheckOutcome.bind_ok ho
+                cases mTp with
+                | none => cases ho; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
                 | some Tp =>
-                    rw [hst] at ho
                     obtain ⟨Tp', hwh, ho⟩ := CheckOutcome.bind_ok ho
-                    have hTpEq := synthNeutralTy_sound hSig hp' hst
-                    obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hTpEq.tyWfs hSig).1 hwh
+                    have hTpEq := synthNeutralTyWith_sound hSig (fun hA' hw => whnfTy_sound hSig fuel hA' hw) hp' hst
+                    obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound (fun hA' hw => whnfTy_sound hSig fuel hA' hw) (hTpEq.tyWfs hSig).1 hwh
                     cases Tp' with
                     | pathP A' a0' a1' =>
                         have hPathEq : TyEq S Φ Γ (.pathP A' a0' a1') (.pathP A a0 a1) := hWhEq.sym.trans hTpEq
@@ -1449,13 +1521,13 @@ mutual
                 | true =>
                     simp only [h1, ↓reduceIte] at ho
                     have hr1 := entailsDec_sound Φ (.ceq r .one) h1
-                    cases hst : synthNeutralTy S Γ p' with
-                    | none => rw [hst] at ho; cases ho; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
+                    obtain ⟨mTp, hst, ho⟩ := CheckOutcome.bind_ok ho
+                    cases mTp with
+                    | none => cases ho; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
                     | some Tp =>
-                        rw [hst] at ho
                         obtain ⟨Tp', hwh, ho⟩ := CheckOutcome.bind_ok ho
-                        have hTpEq := synthNeutralTy_sound hSig hp' hst
-                        obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hTpEq.tyWfs hSig).1 hwh
+                        have hTpEq := synthNeutralTyWith_sound hSig (fun hA' hw => whnfTy_sound hSig fuel hA' hw) hp' hst
+                        obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound (fun hA' hw => whnfTy_sound hSig fuel hA' hw) (hTpEq.tyWfs hSig).1 hwh
                         cases Tp' with
                         | pathP A' a0' a1' =>
                             have hPathEq : TyEq S Φ Γ (.pathP A' a0' a1') (.pathP A a0 a1) := hWhEq.sym.trans hTpEq

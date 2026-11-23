@@ -1,0 +1,359 @@
+module Examples.BinNat
+
+import Examples.NatBase
+import Examples.Univalence
+
+-- Polymorphic Cartesian 0-connection in `U 0`:
+-- `m = 0 ↦ x`, `s = 0 ↦ x`, `m = 1 ↦ p @ s`, `s = 1 ↦ p @ m`
+def conn0 :
+  Pi (A : U 0) ->
+  Pi (x : El A) ->
+  Pi (y : El A) ->
+  Pi (p : PathP (_. El A) x y) ->
+  PathP (m. PathP (_. El A) x (p @ m)) (<i> x) p :=
+  fun (A : U 0) =>
+  fun (x : El A) =>
+  fun (y : El A) =>
+  fun (p : PathP (_. El A) x y) =>
+    <m> <s>
+      hcom (El A) 0 1
+        [(m = 0 \/ s = 0) \/ (m = 1 \/ s = 1) ->
+          k. split
+            [ m = 0 \/ s = 0 -> x
+            | m = 1 \/ s = 1 ->
+                split
+                  [ m = 1 -> hcom (El A) 0 s [k = 0 \/ k = 1 -> t. split [k = 0 -> x | k = 1 -> p @ t]] x
+                  | s = 1 -> hcom (El A) 0 m [k = 0 \/ k = 1 -> t. split [k = 0 -> x | k = 1 -> p @ t]] x
+                  ]
+            ]]
+        x
+
+-- Polymorphic Cartesian 1-connection in `U 0`:
+-- `k = 1 ↦ y`, `m = 1 ↦ y`, `k = 0 ↦ p @ m`, `m = 0 ↦ p @ k`
+def conn1 :
+  Pi (A : U 0) ->
+  Pi (x : El A) ->
+  Pi (y : El A) ->
+  Pi (p : PathP (_. El A) x y) ->
+  PathP (k. PathP (_. El A) (p @ k) y) p (<i> y) :=
+  fun (A : U 0) =>
+  fun (x : El A) =>
+  fun (y : El A) =>
+  fun (p : PathP (_. El A) x y) =>
+    <k> <m>
+      hcom (El A) 1 0
+        [(k = 1 \/ m = 1) \/ (k = 0 \/ m = 0) ->
+          r. split
+            [ k = 1 \/ m = 1 -> y
+            | k = 0 \/ m = 0 ->
+                split
+                  [ k = 0 -> hcom (El A) 1 m [r = 1 \/ r = 0 -> t. split [r = 1 -> y | r = 0 -> p @ t]] y
+                  | m = 0 -> hcom (El A) 1 k [r = 1 \/ r = 0 -> t. split [r = 1 -> y | r = 0 -> p @ t]] y
+                  ]
+            ]]
+        y
+
+-- Polymorphic half-adjoint equivalence constructor: turns `(f, g, sec, ret, coh)`
+-- into a certified contractible-fiber equivalence `El (Equiv A B)` in `U 0`.
+def haEquiv :
+  Pi (A : U 0) ->
+  Pi (B : U 0) ->
+  Pi (f : Pi (x : El A) -> El B) ->
+  Pi (g : Pi (y : El B) -> El A) ->
+  Pi (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) ->
+  Pi (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) ->
+  Pi (coh : Pi (x : El A) ->
+        PathP (_. PathP (_. El B) (f (g (f x))) (f x)) (<i> f ((ret x) @ i)) (sec (f x))) ->
+  El (Equiv A B) :=
+  fun (A : U 0) =>
+  fun (B : U 0) =>
+  fun (f : Pi (x : El A) -> El B) =>
+  fun (g : Pi (y : El B) -> El A) =>
+  fun (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) =>
+  fun (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) =>
+  fun (coh : Pi (x : El A) ->
+        PathP (_. PathP (_. El B) (f (g (f x))) (f x)) (<i> f ((ret x) @ i)) (sec (f x))) =>
+    (f,
+     fun (y : El B) =>
+       ((g y, sec y),
+        fun (w : El (hfiber A B f y)) =>
+          <i>
+            (hcom (El A) 0 1
+               [i = 0 \/ i = 1 ->
+                 s. split
+                   [ i = 0 -> g y
+                   | i = 1 -> (ret (fst w)) @ s
+                   ]]
+               (g (hcom (El B) 1 0
+                     [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]]
+                     y)),
+             <k> hcom (El B) 1 0
+                   [(k = 0 \/ k = 1) \/ (i = 0 \/ i = 1) ->
+                     m. split
+                       [ k = 0 \/ k = 1 ->
+                           split
+                             [ k = 0 ->
+                                 hcom (El B) 0 1
+                                   [(m = 0 \/ m = 1) \/ (i = 0 \/ i = 1) ->
+                                     s. split
+                                       [ m = 0 \/ m = 1 ->
+                                           split
+                                             [ m = 0 ->
+                                                 f (hcom (El A) 0 s
+                                                      [i = 0 \/ i = 1 ->
+                                                        u. split
+                                                          [ i = 0 -> g y
+                                                          | i = 1 -> (ret (fst w)) @ u
+                                                          ]]
+                                                      (g (hcom (El B) 1 0
+                                                            [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]]
+                                                            y)))
+                                             | m = 1 ->
+                                                 (sec (hcom (El B) 1 0
+                                                         [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]]
+                                                         y)) @ s
+                                             ]
+                                       | i = 0 \/ i = 1 ->
+                                           split
+                                             [ i = 0 -> ((conn0 B (f (g y)) y (sec y)) @ m) @ s
+                                             | i = 1 -> ((coh (fst w)) @ m) @ s
+                                             ]
+                                       ]]
+                                   (f (g (hcom (El B) 1 0
+                                            [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]]
+                                            y)))
+                             | k = 1 -> y
+                             ]
+                       | i = 0 \/ i = 1 ->
+                           split
+                             [ i = 0 -> ((conn1 B (f (g y)) y (sec y)) @ k) @ m
+                             | i = 1 -> (snd w) @ k
+                             ]
+                       ]]
+                   (hcom (El B) 1 k
+                     [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]]
+                     y))))
+
+-- LSB-tagged binary-parity representation of natural numbers: `(q, b)` denotes `2*q + (if b then 1 else 0)`
+def ParityNat : U 0 := cSigma (q : cNat 0) * cBool 0
+
+def natDouble : Pi (n : Nat) -> Nat :=
+  fun (n : Nat) => natRec (_. Nat) zero (_ rec. succ (succ rec)) n
+
+def fromParity : Pi (p : El ParityNat) -> Nat :=
+  fun (p : El ParityNat) =>
+    boolRec (_. Nat) (snd p) (succ (natDouble (fst p))) (natDouble (fst p))
+
+def paritySucc : Pi (p : El ParityNat) -> El ParityNat :=
+  fun (p : El ParityNat) =>
+    boolRec (_. El ParityNat) (snd p) (succ (fst p), false) (fst p, true)
+
+def toParity : Pi (n : Nat) -> El ParityNat :=
+  fun (n : Nat) =>
+    natRec (_. El ParityNat) (zero, false) (_ rec. paritySucc rec) n
+
+-- Binary carry-bit addition directly on `ParityNat` (adds quotients + carry bit)
+def parityAdd : Pi (a : El ParityNat) -> Pi (b : El ParityNat) -> El ParityNat :=
+  fun (a : El ParityNat) =>
+  fun (b : El ParityNat) =>
+    boolRec (_. El ParityNat) (snd a)
+      (boolRec (_. El ParityNat) (snd b)
+        (succ (add (fst a) (fst b)), false)
+        (add (fst a) (fst b), true))
+      (boolRec (_. El ParityNat) (snd b)
+        (add (fst a) (fst b), true)
+        (add (fst a) (fst b), false))
+
+-- `fromParity (paritySucc p) = succ (fromParity p)` (reduces to `refl` on both concrete bits!)
+def fromParity_paritySucc :
+  Pi (p : El ParityNat) ->
+  PathP (_. Nat) (fromParity (paritySucc p)) (succ (fromParity p)) :=
+  fun (p : El ParityNat) =>
+    boolRec
+      (b. PathP (_. Nat) (fromParity (paritySucc (fst p, b))) (succ (fromParity (fst p, b))))
+      (snd p)
+      (<i> succ (succ (natDouble (fst p))))
+      (<i> succ (natDouble (fst p)))
+
+-- Step combinator for `secParity`
+def secStep :
+  Pi (u : El ParityNat) ->
+  Pi (m : Nat) ->
+  Pi (r : PathP (_. Nat) (fromParity u) m) ->
+  PathP (_. Nat) (fromParity (paritySucc u)) (succ m) :=
+  fun (u : El ParityNat) =>
+  fun (m : Nat) =>
+  fun (r : PathP (_. Nat) (fromParity u) m) =>
+    <i> hcom Nat 1 0
+          [i = 0 \/ i = 1 ->
+            j. split
+              [ i = 0 -> (fromParity_paritySucc u) @ j
+              | i = 1 -> succ m
+              ]]
+          (succ (r @ i))
+
+-- Section law: `fromParity (toParity n) = n`
+def secParity : Pi (n : Nat) -> PathP (_. Nat) (fromParity (toParity n)) n :=
+  fun (n : Nat) =>
+    natRec (m. PathP (_. Nat) (fromParity (toParity m)) m)
+      (<i> zero)
+      (k rec. secStep (toParity k) k rec)
+      n
+
+-- Retraction on even numbers: `toParity (natDouble q) = (q, false)`
+def retDouble : Pi (q : Nat) -> PathP (_. El ParityNat) (toParity (natDouble q)) (q, false) :=
+  fun (q : Nat) =>
+    natRec (k. PathP (_. El ParityNat) (toParity (natDouble k)) (k, false))
+      (<i> (zero, false))
+      (k rec. <i> paritySucc (paritySucc (rec @ i)))
+      q
+
+-- Full retraction law: `toParity (fromParity p) = p`
+def retParity : Pi (p : El ParityNat) -> PathP (_. El ParityNat) (toParity (fromParity p)) p :=
+  fun (p : El ParityNat) =>
+    boolRec
+      (b. PathP (_. El ParityNat) (toParity (fromParity (fst p, b))) (fst p, b))
+      (snd p)
+      (<i> paritySucc ((retDouble (fst p)) @ i))
+      (retDouble (fst p))
+
+-- 2-path coherence step: commutes `cong fromParity (cong paritySucc q)` with `secStep`
+-- whenever the target pair `(k, b)` has a concrete boolean tag (making `fromParity_paritySucc (k, b)` refl).
+def cohStepTrue :
+  Pi (u : El ParityNat) ->
+  Pi (k : Nat) ->
+  Pi (q : PathP (_. El ParityNat) u (k, true)) ->
+  PathP (_. PathP (_. Nat) (fromParity (paritySucc u)) (succ (succ (natDouble k))))
+    (<i> fromParity (paritySucc (q @ i)))
+    (secStep u (succ (natDouble k)) (<i> fromParity (q @ i))) :=
+  fun (u : El ParityNat) =>
+  fun (k : Nat) =>
+  fun (q : PathP (_. El ParityNat) u (k, true)) =>
+    <t> <i> hcom Nat 1 0
+      [t = 0 \/ (i = 0 \/ i = 1) ->
+        j. split
+          [ t = 0 -> (fromParity_paritySucc (q @ i)) @ j
+          | i = 0 \/ i = 1 ->
+              split
+                [ i = 0 -> (fromParity_paritySucc u) @ j
+                | i = 1 -> succ (succ (natDouble k))
+                ]
+          ]]
+      (succ (fromParity (q @ i)))
+
+def cohStepFalse :
+  Pi (u : El ParityNat) ->
+  Pi (k : Nat) ->
+  Pi (q : PathP (_. El ParityNat) u (k, false)) ->
+  PathP (_. PathP (_. Nat) (fromParity (paritySucc u)) (succ (natDouble k)))
+    (<i> fromParity (paritySucc (q @ i)))
+    (secStep u (natDouble k) (<i> fromParity (q @ i))) :=
+  fun (u : El ParityNat) =>
+  fun (k : Nat) =>
+  fun (q : PathP (_. El ParityNat) u (k, false)) =>
+    <t> <i> hcom Nat 1 0
+      [t = 0 \/ (i = 0 \/ i = 1) ->
+        j. split
+          [ t = 0 -> (fromParity_paritySucc (q @ i)) @ j
+          | i = 0 \/ i = 1 ->
+              split
+                [ i = 0 -> (fromParity_paritySucc u) @ j
+                | i = 1 -> succ (natDouble k)
+                ]
+          ]]
+      (succ (fromParity (q @ i)))
+
+-- 2-path transitivity helper in `PathP (_. Nat) x y`
+def trans2Nat :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  Pi (q : PathP (_. Nat) x y) ->
+  Pi (r : PathP (_. Nat) x y) ->
+  Pi (h1 : PathP (_. PathP (_. Nat) x y) p q) ->
+  Pi (h2 : PathP (_. PathP (_. Nat) x y) q r) ->
+  PathP (_. PathP (_. Nat) x y) p r :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+  fun (q : PathP (_. Nat) x y) =>
+  fun (r : PathP (_. Nat) x y) =>
+  fun (h1 : PathP (_. PathP (_. Nat) x y) p q) =>
+  fun (h2 : PathP (_. PathP (_. Nat) x y) q r) =>
+    <t> com (_. PathP (_. Nat) x y) 0 1
+          [t = 0 \/ t = 1 -> j. split [t = 0 -> p | t = 1 -> h2 @ j]]
+          (h1 @ t)
+
+-- Half-adjoint coherence on even numbers `(q, false)`
+def cohDouble :
+  Pi (q : Nat) ->
+  PathP (_. PathP (_. Nat) (fromParity (toParity (natDouble q))) (natDouble q))
+    (<i> fromParity ((retDouble q) @ i))
+    (secParity (natDouble q)) :=
+  fun (q : Nat) =>
+    natRec
+      (k. PathP (_. PathP (_. Nat) (fromParity (toParity (natDouble k))) (natDouble k))
+            (<i> fromParity ((retDouble k) @ i))
+            (secParity (natDouble k)))
+      (<t> <i> zero)
+      (k rec.
+        trans2Nat
+          (fromParity (paritySucc (paritySucc (toParity (natDouble k)))))
+          (succ (succ (natDouble k)))
+          (<i> fromParity (paritySucc (paritySucc ((retDouble k) @ i))))
+          (secStep (paritySucc (toParity (natDouble k))) (succ (natDouble k))
+            (<i> fromParity (paritySucc ((retDouble k) @ i))))
+          (secStep (paritySucc (toParity (natDouble k))) (succ (natDouble k))
+            (secStep (toParity (natDouble k)) (natDouble k) (secParity (natDouble k))))
+          (cohStepTrue (paritySucc (toParity (natDouble k))) k (<i> paritySucc ((retDouble k) @ i)))
+          (<t> secStep (paritySucc (toParity (natDouble k))) (succ (natDouble k))
+                 ((trans2Nat
+                     (fromParity (paritySucc (toParity (natDouble k))))
+                     (succ (natDouble k))
+                     (<i> fromParity (paritySucc ((retDouble k) @ i)))
+                     (secStep (toParity (natDouble k)) (natDouble k) (<i> fromParity ((retDouble k) @ i)))
+                     (secStep (toParity (natDouble k)) (natDouble k) (secParity (natDouble k)))
+                     (cohStepFalse (toParity (natDouble k)) k (retDouble k))
+                     (<u> secStep (toParity (natDouble k)) (natDouble k) (rec @ u))) @ t)))
+      q
+
+-- Full half-adjoint coherence for `ParityNat ≃ Nat`
+def cohParity :
+  Pi (p : El ParityNat) ->
+  PathP (_. PathP (_. Nat) (fromParity (toParity (fromParity p))) (fromParity p))
+    (<i> fromParity ((retParity p) @ i))
+    (secParity (fromParity p)) :=
+  fun (p : El ParityNat) =>
+    boolRec
+      (b. PathP (_. PathP (_. Nat) (fromParity (toParity (fromParity (fst p, b)))) (fromParity (fst p, b)))
+            (<i> fromParity ((retParity (fst p, b)) @ i))
+            (secParity (fromParity (fst p, b))))
+      (snd p)
+      (trans2Nat
+        (fromParity (paritySucc (toParity (natDouble (fst p)))))
+        (succ (natDouble (fst p)))
+        (<i> fromParity (paritySucc ((retDouble (fst p)) @ i)))
+        (secStep (toParity (natDouble (fst p))) (natDouble (fst p)) (<i> fromParity ((retDouble (fst p)) @ i)))
+        (secStep (toParity (natDouble (fst p))) (natDouble (fst p)) (secParity (natDouble (fst p))))
+        (cohStepFalse (toParity (natDouble (fst p))) (fst p) (retDouble (fst p)))
+        (<t> secStep (toParity (natDouble (fst p))) (natDouble (fst p)) ((cohDouble (fst p)) @ t)))
+      (cohDouble (fst p))
+
+-- Certified equivalence `ParityNat ≃ Nat` and induced univalence path in `U 0`
+def parityEquiv : El (Equiv ParityNat (cNat 0)) :=
+  haEquiv ParityNat (cNat 0) fromParity toParity secParity retParity cohParity
+
+def uaParity : PathP (_. U 0) ParityNat (cNat 0) :=
+  ua ParityNat (cNat 0) parityEquiv
+
+-- Transporting binary carry-bit addition `parityAdd` across `uaParity` yields `Nat -> Nat -> Nat`!
+def natAddViaParity : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=
+  fun (m : Nat) =>
+  fun (n : Nat) =>
+    (coe (i. Pi (_ : El (uaParity @ i)) -> Pi (_ : El (uaParity @ i)) -> El (uaParity @ i))
+       0 1 parityAdd) m n
+
+-- Judgmental computation of transported binary-parity addition (`2 + 1 = 3`, zero assumptions!)
+theorem natAddViaParity_2_1 :
+  PathP (_. Nat) (natAddViaParity (succ (succ zero)) (succ zero)) (succ (succ (succ zero))) :=
+  <i> succ (succ (succ zero))

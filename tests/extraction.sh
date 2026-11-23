@@ -32,6 +32,26 @@ assert len(d["declarations"]) == 19, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
+lake exe feijoa check examples/Univalence.fj
+lake exe feijoa check --json examples/Univalence.fj | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert d["modules"] == ["Examples.Univalence"], d
+assert len(d["declarations"]) == 19, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
+lake exe feijoa check examples/BinNat.fj
+lake exe feijoa check --json examples/BinNat.fj | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert d["modules"] == ["Examples.NatBase", "Examples.Univalence", "Examples.BinNat"], d
+assert len(d["declarations"]) == 45, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
 
 echo "  -> Verifying F2 negative CLI diagnostics (BAD_OVERLAP, BAD_CAP, COVER_NOT_ENTAILED)"
 cat > "$scratch/BadCover.fj" <<'FJ'
