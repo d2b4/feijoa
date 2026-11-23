@@ -1250,7 +1250,9 @@ theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List
 mutual
   /-- Direct `DeclId` references occurring syntactically in a core type. -/
   def tyDeps {d n : Nat} : Ty d n → List DeclId
-    | .empty | .unit | .bool | .nat => []
+    | .empty | .unit | .bool | .nat | .u _ => []
+    | .el a => tmDeps a
+    | .glue _ T e B => tyDeps T ++ tmDeps e ++ tyDeps B
     | .sum A B => tyDeps A ++ tyDeps B
     | .pi A B => tyDeps A ++ tyDeps B
     | .sigma A B => tyDeps A ++ tyDeps B
@@ -1262,6 +1264,13 @@ mutual
     | .const c => [c]
     | .emptyRec C t => tyDeps C ++ tmDeps t
     | .tt | .true | .false | .zero => []
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ => []
+    | .cSum a b | .cPi a b | .cSigma a b => tmDeps a ++ tmDeps b
+    | .cPathP a a0 a1 => tmDeps a ++ tmDeps a0 ++ tmDeps a1
+    | .cGlue _ t e b => tmDeps t ++ tmDeps e ++ tmDeps b
+    | .lift a => tmDeps a
+    | .glueTm _ T e B t a => tyDeps T ++ tmDeps e ++ tyDeps B ++ tmDeps t ++ tmDeps a
+    | .unglue _ e B g => tmDeps e ++ tyDeps B ++ tmDeps g
     | .boolRec C t u0 u1 => tyDeps C ++ tmDeps t ++ tmDeps u0 ++ tmDeps u1
     | .succ t => tmDeps t
     | .natRec C z s t => tyDeps C ++ tmDeps z ++ tmDeps s ++ tmDeps t
@@ -1285,7 +1294,10 @@ def declDeps (d : Decl) : List DeclId :=
 mutual
   private theorem tyDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (A : Ty d n), tyDeps (A.dsubst σ) = tyDeps A
-    | .empty | .unit | .bool | .nat => rfl
+    | .empty | .unit | .bool | .nat | .u _ => rfl
+    | .el a => by simp [Ty.dsubst, tyDeps, tmDeps_dsubst σ a]
+    | .glue _ T e B => by
+        simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ T, tmDeps_dsubst σ e, tyDeps_dsubst σ B]
     | .sum A B | .pi A B | .sigma A B => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A, tyDeps_dsubst σ B]
     | .pathP A a0 a1 => by
@@ -1293,7 +1305,21 @@ mutual
 
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
-    | .var _ | .const _ | .tt | .true | .false | .zero | .abort => rfl
+    | .var _ | .const _ | .tt | .true | .false | .zero | .abort
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ => rfl
+    | .cSum a b | .cPi a b | .cSigma a b => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a, tmDeps_dsubst σ b]
+    | .cPathP a a0 a1 => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst (DSub.lift σ) a, tmDeps_dsubst σ a0, tmDeps_dsubst σ a1]
+    | .cGlue _ t e b => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ t, tmDeps_dsubst σ e, tmDeps_dsubst σ b]
+    | .lift a => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a]
+    | .glueTm _ T e B t a => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ T, tmDeps_dsubst σ e, tyDeps_dsubst σ B,
+          tmDeps_dsubst σ t, tmDeps_dsubst σ a]
+    | .unglue _ e B g => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ e, tyDeps_dsubst σ B, tmDeps_dsubst σ g]
     | .emptyRec C t | .lam C t => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t]
     | .boolRec C t u0 u1 => by

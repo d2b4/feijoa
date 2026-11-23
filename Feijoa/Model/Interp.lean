@@ -1628,7 +1628,7 @@ private theorem tmEqOk_fhcom_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : C
 set_option maxHeartbeats 800000 in
 mutual
   theorem interp_ctxWf {S_top S : Sig} (hPre : SigPrefix S S_top) (hSig : SigOk S_top S)
-      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (h : CtxWf S Φ Γ) :
+      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (h : CtxWfF2 S Φ Γ) :
       CtxOk S_top Φ Γ ∧ CtxTyOk S_top Φ Γ := by
     match h with
     | .nil => exact ⟨ctxOk_nil, ctxTyOk_nil⟩
@@ -1638,7 +1638,7 @@ mutual
         exact ⟨ctxOk_snoc hΓOk (tyStructOk_sound hΓOk hAS), ctxTyOk_snoc hΓTy hAS⟩
 
   theorem interp_tyWf {S_top S : Sig} (hPre : SigPrefix S S_top) (hSig : SigOk S_top S)
-      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} (h : TyWf S Φ Γ A) :
+      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} (h : TyWfF2 S Φ Γ A) :
       CtxOk S_top Φ Γ ∧ CtxTyOk S_top Φ Γ ∧ TyStructOk S_top Φ Γ A := by
     match h with
     | .empty hΓ | .unit hΓ | .bool hΓ | .nat hΓ =>
@@ -1661,15 +1661,16 @@ mutual
         have ⟨hΓOk, hΓTy, _, ha0Ok⟩ := interp_hasType hPre hSig ha0
         have ⟨_, _, _, ha1Ok⟩ := interp_hasType hPre hSig ha1
         exact ⟨hΓOk, hΓTy, hAS, ha0Ok, ha1Ok⟩
+    | .u hf3 _ _ | .el hf3 _ | .glue hf3 _ _ _ => nomatch hf3
 
   theorem interp_hasType {S_top S : Sig} (hPre : SigPrefix S S_top) (hSig : SigOk S_top S)
-      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n} (h : HasType S Φ Γ t A) :
+      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n} (h : HasTypeF2 S Φ Γ t A) :
       CtxOk S_top Φ Γ ∧ CtxTyOk S_top Φ Γ ∧ TyStructOk S_top Φ Γ A ∧ TermOk S_top Φ Γ t A := by
     match h with
     | .var hΓ x =>
         have ⟨hΓOk, hΓTy⟩ := interp_ctxWf hPre hSig hΓ
         exact ⟨hΓOk, hΓTy, hΓTy x, fun hρ hrel => hΓOk.lookup hρ hrel x⟩
-    | @HasType.const _ _ _ _ _ c decl hΓ hlu =>
+    | @HasTypeFrag.const false _ _ _ _ _ c decl hΓ hlu =>
         have ⟨hΓOk, hΓTy⟩ := interp_ctxWf hPre hSig hΓ
         have ⟨hAS, body, hkind, hbody⟩ := hSig c decl hlu
         have hAOk : TyOk S_top [] .nil decl.ty := tyStructOk_sound ctxOk_nil hAS
@@ -1761,7 +1762,7 @@ mutual
         have ⟨hΓOk, hΓTy, hSigS, hpOk⟩ := interp_hasType hPre hSig hp
         let ⟨hAS, _⟩ := hSigS
         exact ⟨hΓOk, hΓTy, hAS, fun hρ hrel => ((valRel_sigma _ _ _ _).mp (hpOk hρ hrel)).1⟩
-    | @HasType.snd _ _ _ _ _ A B p hp =>
+    | @HasTypeFrag.snd false _ _ _ _ _ A B p hp =>
         have ⟨hΓOk, hΓTy, hSigS, hpOk⟩ := interp_hasType hPre hSig hp
         let ⟨_, hBS⟩ := hSigS
         have hfstOk : TermOk S_top _ _ (.fst p) A :=
@@ -1794,7 +1795,7 @@ mutual
         exact ⟨hΓOk, hΓTy, hAS,
           tmEqOk_split_cong hcov hΓOk (tyStructOk_sound hΓOk hAS)
             ⟨.head _ _, .head _ _⟩ ⟨.head _ _, .head _ _⟩ htOk huOk hovOk⟩
-    | @HasType.com _ _ _ _ _ _ _ r' _ _ _ hA ht hb hcap =>
+    | @HasTypeFrag.com false _ _ _ _ _ _ _ r' _ _ _ hA ht hb hcap =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨hΓOk, hΓTy, _, hbOk⟩ := interp_hasType hPre hSig hb
@@ -1803,7 +1804,7 @@ mutual
         exact ⟨hΓOk, hΓTy, hAr'S,
           tmEqOk_refl_left hΓOk (tyStructOk_sound hΓOk hAr'S)
             (tmEqOk_com_cap r' hΓOk hAS htOk hbOk hcapOk)⟩
-    | @HasType.fhcom _ _ _ _ _ _ _ r' _ _ _ _ hA ht hb hcap =>
+    | @HasTypeFrag.fhcom false _ _ _ _ _ _ _ r' _ _ _ _ hA ht hb hcap =>
         have ⟨hΓOk, hΓTy, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨_, _, _, hbOk⟩ := interp_hasType hPre hSig hb
@@ -1818,13 +1819,17 @@ mutual
         refine ⟨hΓOk, hΓTy, hAS, fun hρ hrel => ?_⟩
         have ⟨hAv, _⟩ := hAOk hρ hrel
         exact (hAv.exp (Steps.single (.ann _ _)) (Steps.single (.ann _ _))).mpr (htOk hρ hrel)
+    | .cEmpty hf3 _ _ | .cUnit hf3 _ _ | .cBool hf3 _ _ | .cNat hf3 _ _
+    | .cU hf3 _ _ | .cSum hf3 _ _ | .cPi hf3 _ _ | .cSigma hf3 _ _
+    | .cPathP hf3 _ _ _ | .cGlue hf3 _ _ _ | .lift hf3 _
+    | .glueTm hf3 _ _ _ _ _ _ | .unglue hf3 _ _ _ _ => nomatch hf3
     | .conv ht hAB =>
         have ⟨hΓOk, hΓTy, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨_, _, _, hBS, hEqOk⟩ := interp_tyEq hPre hSig hAB
         exact ⟨hΓOk, hΓTy, hBS, tmEqOk_conv hΓOk htOk hEqOk⟩
 
   theorem interp_tyEq {S_top S : Sig} (hPre : SigPrefix S S_top) (hSig : SigOk S_top S)
-      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} (h : TyEq S Φ Γ A B) :
+      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} (h : TyEqF2 S Φ Γ A B) :
       CtxOk S_top Φ Γ ∧ CtxTyOk S_top Φ Γ ∧
       TyStructOk S_top Φ Γ A ∧ TyStructOk S_top Φ Γ B ∧ TyEqOk S_top Φ Γ A B := by
     match h with
@@ -1883,9 +1888,16 @@ mutual
             tmEqOk_conv hΓOk (tmEqOk_refl_right hΓOk hA0Ok ha0Ok) (tyEqOk_dsubst1 hAe .zero),
             tmEqOk_conv hΓOk (tmEqOk_refl_right hΓOk hA1Ok ha1Ok) (tyEqOk_dsubst1 hAe .one)⟩,
           tyEqOk_pathP hΓOk (tyStructOk_sound hΓdOk hAS) hAe ha0Ok ha1Ok⟩
+    | .el_cong hf3 _ | .el_cEmpty hf3 _ _ | .el_cUnit hf3 _ _ | .el_cBool hf3 _ _
+    | .el_cNat hf3 _ _ | .el_cU hf3 _ _ | .el_cSum hf3 _ _ | .el_cPi hf3 _ _
+    | .el_cSigma hf3 _ _ | .el_cPathP hf3 _ _ _ | .el_cGlue hf3 _ _ _ | .el_lift hf3 _
+    | .glue_face hf3 _ _ _ _ | .glue_cong hf3 _ _ _ _
+    | .sum_inj_l hf3 _ | .sum_inj_r hf3 _ | .pi_inj_dom hf3 _ | .pi_inj_cod hf3 _ _
+    | .sigma_inj_dom hf3 _ | .sigma_inj_cod hf3 _ _ | .pathP_inj_ty hf3 _ _
+    | .u_pred_inj hf3 _ | .u_succ_cong hf3 _ => nomatch hf3
 
   theorem interp_tmEq {S_top S : Sig} (hPre : SigPrefix S S_top) (hSig : SigOk S_top S)
-      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n} (h : TmEq S Φ Γ t u A) :
+      {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n} (h : TmEqF2 S Φ Γ t u A) :
       CtxOk S_top Φ Γ ∧ CtxTyOk S_top Φ Γ ∧ TyStructOk S_top Φ Γ A ∧ TmEqOk S_top Φ Γ t u A := by
     match h with
     | .refl ht => exact interp_hasType hPre hSig ht
@@ -1911,7 +1923,7 @@ mutual
         rcases cofEntails_models hcov _ hρ with hφ | hψ
         · exact hEq1 (faceSat_cons hφ hρ) hrel
         · exact hEq2 (faceSat_cons hψ hρ) hrel
-    | @TmEq.const_delta _ _ _ _ _ c0 A0 body0 hΓ hlu =>
+    | @TmEqFrag.const_delta false _ _ _ _ _ c0 A0 body0 hΓ hlu =>
         have ⟨hΓOk, hΓTy⟩ := interp_ctxWf hPre hSig hΓ
         have ⟨hAS, body', hkind, hbody'⟩ := hSig c0 ⟨A0, .defDecl body0⟩ hlu
         have hbeq : body' = body0 := by
@@ -1957,7 +1969,7 @@ mutual
         refine ⟨hΓOk, hΓTy, hCZ, fun hρ hrel => ?_⟩
         have ⟨hCv, _⟩ := hCOk hρ hrel
         exact (hCv.exp (Steps.single (.natRec_zero _ _ _)) .refl).mpr (hzOk hρ hrel)
-    | @TmEq.natRec_succ _ _ _ _ _ C z s t0 hC hz hs ht =>
+    | @TmEqFrag.natRec_succ false _ _ _ _ _ C z s t0 hC hz hs ht =>
         have ⟨hΓnOk, _, hCS⟩ := interp_tyWf hPre hSig hC
         have ⟨hΓOk, hΓTy, _, hzOk⟩ := interp_hasType hPre hSig hz
         have ⟨_, _, _, hsOk⟩ := interp_hasType hPre hSig hs
@@ -1990,7 +2002,7 @@ mutual
                 (((Tm.natRec C z s t0).dsubst (DSub.comp v1 ρ)).tsubst σ1)) := .natRec_succ _ _ _ _
           rw [Tm.tsubst_lift2_tsubst2] at h1
           exact Steps.single h1) .refl).mpr hrhs
-    | @TmEq.sumRec_inl _ _ _ _ _ A0 B0 C u0 v0 a0 hA hB hC hu _ ha =>
+    | @TmEqFrag.sumRec_inl false _ _ _ _ _ A0 B0 C u0 v0 a0 hA hB hC hu _ ha =>
         have ⟨hΓOk, hΓTy, _⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _⟩ := interp_tyWf hPre hSig hB
         have ⟨_, _, hCS⟩ := interp_tyWf hPre hSig hC
@@ -2012,7 +2024,7 @@ mutual
                 ((a0.dsubst (DSub.comp v1 ρ)).tsubst σ1)) := .sumRec_inl _ _ _ _
           rw [Tm.tsubst_lift_tsubst1, ← Tm.tsubst1_eval] at h1
           exact Steps.single h1) .refl).mpr hrhs
-    | @TmEq.sumRec_inr _ _ _ _ _ A0 B0 C u0 v0 b0 hA hB hC _ hv hb =>
+    | @TmEqFrag.sumRec_inr false _ _ _ _ _ A0 B0 C u0 v0 b0 hA hB hC _ hv hb =>
         have ⟨hΓOk, hΓTy, _⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _⟩ := interp_tyWf hPre hSig hB
         have ⟨_, _, hCS⟩ := interp_tyWf hPre hSig hC
@@ -2034,7 +2046,7 @@ mutual
                 ((b0.dsubst (DSub.comp v1 ρ)).tsubst σ1)) := .sumRec_inr _ _ _ _
           rw [Tm.tsubst_lift_tsubst1, ← Tm.tsubst1_eval] at h1
           exact Steps.single h1) .refl).mpr hrhs
-    | @TmEq.pi_beta _ _ _ _ _ A0 B0 t0 u0 hA ht hu =>
+    | @TmEqFrag.pi_beta false _ _ _ _ _ A0 B0 t0 u0 hA ht hu =>
         have ⟨hΓOk, hΓTy, _⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, hBS, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨_, _, _, huOk⟩ := interp_hasType hPre hSig hu
@@ -2075,7 +2087,7 @@ mutual
         have hs := hsndOk hρ hrel
         rw [Ty.tsubst1_eval, ← Ty.tsubst_lift_tsubst1] at hs
         exact ⟨hfstOk hρ hrel, hs⟩
-    | @TmEq.papp_plam _ _ _ _ _ A0 t0 _ _ r hA ht h0 _ =>
+    | @TmEqFrag.papp_plam false _ _ _ _ _ A0 t0 _ _ r hA ht h0 _ =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨hΓOk, hΓTy, _, _⟩ := interp_tmEq hPre hSig h0
@@ -2147,13 +2159,13 @@ mutual
             exact (hAv.exp (Steps.single (.split_l _ _ _ _ h1)) .refl).mpr (hAv.trans hov1 hu12)
         | false =>
             exact (hAv.exp (Steps.single (.split_r _ _ _ _ h1 hψv1)) .refl).mpr hu12
-    | @TmEq.com_refl _ _ _ _ _ _ _ r' _ _ _ _ hA ht hb hcap =>
+    | @TmEqFrag.com_refl false _ _ _ _ _ _ _ r' _ _ _ _ hA ht hb hcap =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨hΓOk, hΓTy, _, hbOk⟩ := interp_hasType hPre hSig hb
         have ⟨_, _, _, hcapOk⟩ := interp_tmEq hPre hSig hcap
         exact ⟨hΓOk, hΓTy, tyStructOk_dsubst1 hAS r', tmEqOk_com_cap r' hΓOk hAS htOk hbOk hcapOk⟩
-    | @TmEq.com_face _ _ _ _ _ _ _ r' _ _ _ hφ hA ht hb hcap =>
+    | @TmEqFrag.com_face false _ _ _ _ _ _ _ r' _ _ _ hφ hA ht hb hcap =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨hΓOk, hΓTy, _, hbOk⟩ := interp_hasType hPre hSig hb
@@ -2166,7 +2178,7 @@ mutual
         have ⟨_, _, _, hbOk⟩ := interp_hasType hPre hSig hb
         have ⟨_, _, _, hcapOk⟩ := interp_tmEq hPre hSig hcap
         exact ⟨hΓOk, hΓTy, hAS, tmEqOk_com_fhcom hΓOk hAS htOk hbOk hcapOk⟩
-    | @TmEq.com_pi _ _ _ _ _ A0 B0 _ r' _ _ _ hA hB ht hb hcap =>
+    | @TmEqFrag.com_pi false _ _ _ _ _ A0 B0 _ r' _ _ _ hA hB ht hb hcap =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, hBS⟩ := interp_tyWf hPre hSig hB
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
@@ -2174,7 +2186,7 @@ mutual
         have ⟨_, _, _, hcapOk⟩ := interp_tmEq hPre hSig hcap
         exact ⟨hΓOk, hΓTy, tyStructOk_dsubst1 (A := .pi A0 B0) ⟨hAS, hBS⟩ r',
           tmEqOk_com_pi hΓOk hAS hBS htOk hbOk hcapOk⟩
-    | @TmEq.com_sigma _ _ _ _ _ A0 B0 _ r' _ _ _ hA hB ht hb hcap =>
+    | @TmEqFrag.com_sigma false _ _ _ _ _ A0 B0 _ r' _ _ _ hA hB ht hb hcap =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, hBS⟩ := interp_tyWf hPre hSig hB
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
@@ -2182,7 +2194,7 @@ mutual
         have ⟨_, _, _, hcapOk⟩ := interp_tmEq hPre hSig hcap
         exact ⟨hΓOk, hΓTy, tyStructOk_dsubst1 (A := .sigma A0 B0) ⟨hAS, hBS⟩ r',
           tmEqOk_com_sigma hΓOk hAS hBS htOk hbOk hcapOk⟩
-    | @TmEq.com_pathP _ _ _ _ _ A0 a0 a1 _ r' _ _ _ hA ha0 ha1 ht hb hcap =>
+    | @TmEqFrag.com_pathP false _ _ _ _ _ A0 a0 a1 _ r' _ _ _ hA ha0 ha1 ht hb hcap =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _, ha0Ok⟩ := interp_hasType hPre hSig ha0
         have ⟨_, _, _, ha1Ok⟩ := interp_hasType hPre hSig ha1
@@ -2191,7 +2203,7 @@ mutual
         have ⟨_, _, _, hcapOk⟩ := interp_tmEq hPre hSig hcap
         exact ⟨hΓOk, hΓTy, tyStructOk_dsubst1 (A := .pathP A0 a0 a1) ⟨hAS, ha0Ok, ha1Ok⟩ r',
           tmEqOk_com_pathP hΓOk hAS ha0Ok ha1Ok htOk hbOk hcapOk⟩
-    | @TmEq.com_sum_inl _ _ _ _ _ A0 B0 _ r' _ _ _ _ _ hA hB ht ht0 _ hb hb0 hbeq hcap hcap0 =>
+    | @TmEqFrag.com_sum_inl false _ _ _ _ _ A0 B0 _ r' _ _ _ _ _ hA hB ht ht0 _ hb hb0 hbeq hcap hcap0 =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, hBS⟩ := interp_tyWf hPre hSig hB
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
@@ -2203,7 +2215,7 @@ mutual
         have ⟨_, _, _, hcap0Ok⟩ := interp_tmEq hPre hSig hcap0
         exact ⟨hΓOk, hΓTy, tyStructOk_dsubst1 (A := .sum A0 B0) ⟨hAS, hBS⟩ r',
           tmEqOk_com_sum_inl hΓOk hAS hBS htOk ht0Ok hbOk hb0Ok hbeqOk hcapOk hcap0Ok⟩
-    | @TmEq.com_sum_inr _ _ _ _ _ A0 B0 _ r' _ _ _ _ _ hA hB ht ht0 _ hb hb0 hbeq hcap hcap0 =>
+    | @TmEqFrag.com_sum_inr false _ _ _ _ _ A0 B0 _ r' _ _ _ _ _ hA hB ht ht0 _ hb hb0 hbeq hcap hcap0 =>
         have ⟨_, _, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, hBS⟩ := interp_tyWf hPre hSig hB
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
@@ -2215,7 +2227,7 @@ mutual
         have ⟨_, _, _, hcap0Ok⟩ := interp_tmEq hPre hSig hcap0
         exact ⟨hΓOk, hΓTy, tyStructOk_dsubst1 (A := .sum A0 B0) ⟨hAS, hBS⟩ r',
           tmEqOk_com_sum_inr hΓOk hAS hBS htOk ht0Ok hbOk hb0Ok hbeqOk hcapOk hcap0Ok⟩
-    | @TmEq.fhcom_refl _ _ _ _ _ _ _ r' _ _ _ _ _ hA ht hb hcap =>
+    | @TmEqFrag.fhcom_refl false _ _ _ _ _ _ _ r' _ _ _ _ _ hA ht hb hcap =>
         have ⟨hΓOk, hΓTy, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨_, _, _, hbOk⟩ := interp_hasType hPre hSig hb
@@ -2249,7 +2261,7 @@ mutual
         have ⟨_, _, _, hbeqOk⟩ := interp_tmEq hPre hSig hbeq
         exact ⟨hΓOk, hΓTy, trivial,
           tmEqOk_fhcom_const hΓOk (tyStructOk_sound hΓOk (A := .nat) trivial) htOk hbOk hteqOk hbeqOk⟩
-    | @TmEq.fhcom_succ _ _ _ _ _ r r' φ t t0 b b0 ht ht0 _ hb hb0 hbeq hcap hcap0 =>
+    | @TmEqFrag.fhcom_succ false _ _ _ _ _ r r' φ t t0 b b0 ht ht0 _ hb hb0 hbeq hcap hcap0 =>
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨_, _, _, ht0Ok⟩ := interp_hasType hPre hSig ht0
         have ⟨hΓOk, hΓTy, _, hbOk⟩ := interp_hasType hPre hSig hb
@@ -2291,7 +2303,7 @@ mutual
         have ⟨_, _, _, hcap0Ok⟩ := interp_tmEq hPre hSig hcap0
         exact ⟨hΓOk, hΓTy, ⟨hAS, hBS⟩,
           tmEqOk_fhcom_inr hΓOk hAS hBS htOk ht0Ok hbOk hb0Ok hbeqOk hcapOk hcap0Ok⟩
-    | @TmEq.emptyRec_fhcom _ _ _ _ _ _ r r' φ t b hC ht hb hcap =>
+    | @TmEqFrag.emptyRec_fhcom false _ _ _ _ _ _ r r' φ t b hC ht hb hcap =>
         have ⟨_, _, hCS⟩ := interp_tyWf hPre hSig hC
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨hΓOk, hΓTy, _, hbOk⟩ := interp_hasType hPre hSig hb
@@ -2301,7 +2313,7 @@ mutual
           tmEqOk_refl_left hΓOk hEOk (tmEqOk_fhcom_cap r' hΓOk hEOk htOk hbOk hcapOk)
         refine ⟨hΓOk, hΓTy, tyStructOk_tsubst1 hCS hfhOk, fun hρ hrel => ?_⟩
         exact False.elim ((valRel_empty _ _).mp (hbOk hρ hrel))
-    | @TmEq.boolRec_fhcom _ _ _ _ _ _ r r' φ t b _ _ hC ht hb hcap hu0 hu1 =>
+    | @TmEqFrag.boolRec_fhcom false _ _ _ _ _ _ r r' φ t b _ _ hC ht hb hcap hu0 hu1 =>
         have ⟨hΓbOk, _, hCS⟩ := interp_tyWf hPre hSig hC
         have ⟨_, _, _, htOk⟩ := interp_hasType hPre hSig ht
         have ⟨hΓOk, hΓTy, _, hbOk⟩ := interp_hasType hPre hSig hb
@@ -2313,7 +2325,7 @@ mutual
           tmEqOk_refl_left hΓOk hBOk (tmEqOk_fhcom_cap r' hΓOk hBOk htOk hbOk hcapOk)
         exact ⟨hΓOk, hΓTy, tyStructOk_tsubst1 hCS hfhOk,
           tmEqOk_boolRec_fhcom hΓOk hΓbOk hCS htOk hbOk hcapOk hu0Ok hu1Ok⟩
-    | @TmEq.natRec_fhcom _ _ _ _ _ _ _ _ r r' φ t b hC hz hs ht hb hcap =>
+    | @TmEqFrag.natRec_fhcom false _ _ _ _ _ _ _ _ r r' φ t b hC hz hs ht hb hcap =>
         have ⟨hΓnOk, _, hCS⟩ := interp_tyWf hPre hSig hC
         have ⟨hΓOk, hΓTy, _, hzOk⟩ := interp_hasType hPre hSig hz
         have ⟨_, _, _, hsOk⟩ := interp_hasType hPre hSig hs
@@ -2325,7 +2337,7 @@ mutual
           tmEqOk_refl_left hΓOk hNOk (tmEqOk_fhcom_cap r' hΓOk hNOk htOk hbOk hcapOk)
         exact ⟨hΓOk, hΓTy, tyStructOk_tsubst1 hCS hfhOk,
           tmEqOk_natRec_fhcom hΓOk hΓnOk hCS hzOk hsOk htOk hbOk hcapOk⟩
-    | @TmEq.sumRec_fhcom _ _ _ _ _ A0 B0 _ _ _ r r' φ t b hA hB hC hu hv ht hb hcap =>
+    | @TmEqFrag.sumRec_fhcom false _ _ _ _ _ A0 B0 _ _ _ r r' φ t b hA hB hC hu hv ht hb hcap =>
         have ⟨hΓOk, hΓTy, hAS⟩ := interp_tyWf hPre hSig hA
         have ⟨_, _, hBS⟩ := interp_tyWf hPre hSig hB
         have ⟨hΓsOk, _, hCS⟩ := interp_tyWf hPre hSig hC
@@ -2410,7 +2422,7 @@ mutual
         have ⟨hΓOk, hΓTy, hSigS, hpOk⟩ := interp_tmEq hPre hSig hp
         let ⟨hAS, _⟩ := hSigS
         exact ⟨hΓOk, hΓTy, hAS, fun hρ hrel => ((valRel_sigma _ _ _ _).mp (hpOk hρ hrel)).1⟩
-    | @TmEq.snd_cong _ _ _ _ _ A0 B0 p0 p0' hp =>
+    | @TmEqFrag.snd_cong false _ _ _ _ _ A0 B0 p0 p0' hp =>
         have ⟨hΓOk, hΓTy, hSigS, hpOk⟩ := interp_tmEq hPre hSig hp
         let ⟨hAS, hBS⟩ := hSigS
         have hfstEq : TmEqOk S_top _ Γ (.fst p0) (.fst p0') A0 :=
@@ -2429,7 +2441,7 @@ mutual
           ⟨hAS, tmEqOk_refl_right hΓOk (tyStructOk_sound hΓOk hA0S) h0Ok,
                 tmEqOk_refl_right hΓOk (tyStructOk_sound hΓOk hA1S) h1Ok⟩,
           tmEqOk_plam hΓOk (tyStructOk_sound hΓdOk hAS) htOk h0Ok h1Ok⟩
-    | @TmEq.papp_cong _ _ _ _ _ _ _ _ _ _ r r' hp _ =>
+    | @TmEqFrag.papp_cong false _ _ _ _ _ _ _ _ _ _ r r' hp _ =>
         have ⟨hΓOk, hΓTy, hPS, hpOk⟩ := interp_tmEq hPre hSig hp
         let ⟨hAS, _, _⟩ := hPS
         exact ⟨hΓOk, hΓTy, tyStructOk_dsubst1 hAS r,
@@ -2441,7 +2453,7 @@ mutual
         have ⟨_, _, _, hovOk⟩ := interp_tmEq hPre hSig hov
         exact ⟨hΓOk, hΓTy, hAS,
           tmEqOk_split_cong hcov hΓOk (tyStructOk_sound hΓOk hAS) hφ hψ htOk huOk hovOk⟩
-    | @TmEq.com_cong _ _ _ _ _ _ _ _ _ r1' _ _ _ _ _ _ _ hAA' hr1 _ hφ ht12 hb12 hcap1 =>
+    | @TmEqFrag.com_cong false _ _ _ _ _ _ _ _ _ r1' _ _ _ _ _ _ _ hAA' hr1 _ hφ ht12 hb12 hcap1 =>
         have ⟨hΓdOk, _, hA1S, hA2S, hAA'Ok⟩ := interp_tyEq hPre hSig hAA'
         have ⟨hΓdφ1Ok, _, _, ht12Ok⟩ := interp_tmEq hPre hSig ht12
         have ⟨hΓOk, hΓTy, hA1r1S, hb12Ok⟩ := interp_tmEq hPre hSig hb12
@@ -2462,12 +2474,22 @@ mutual
         refine ⟨hΓOk, hΓTy, hAS, fun hρ hrel => ?_⟩
         have ⟨hAv, _⟩ := hAOk hρ hrel
         exact (hAv.exp (Steps.single (.ann _ _)) (Steps.single (.ann _ _))).mpr (htOk hρ hrel)
+    | .com_glue hf3 _ _ _ _ _ _ | .com_u hf3 _ _ _ _
+    | .lift_cEmpty hf3 _ _ | .lift_cUnit hf3 _ _ | .lift_cBool hf3 _ _ | .lift_cNat hf3 _ _
+    | .lift_cU hf3 _ _ | .lift_cSum hf3 _ _ | .lift_cPi hf3 _ _ | .lift_cSigma hf3 _ _
+    | .lift_cPathP hf3 _ _ _ | .lift_cGlue hf3 _ _ _
+    | .cGlue_face hf3 _ _ _ _ | .glueTm_face hf3 _ _ _ _ _ _ _
+    | .unglue_face hf3 _ _ _ _ _ | .unglue_beta hf3 _ _ _ _ _ _
+    | .glue_eta hf3 _ _ _ _ _ _ _
+    | .cSum_cong hf3 _ _ | .cPi_cong hf3 _ _ _ | .cSigma_cong hf3 _ _ _
+    | .cPathP_cong hf3 _ _ _ | .cGlue_cong hf3 _ _ _ _ | .lift_cong hf3 _
+    | .glueTm_cong hf3 _ _ _ _ _ _ _ | .unglue_cong hf3 _ _ _ _ _ => nomatch hf3
 end
 
 /-! ## 4. Global Signature Soundness (`sigWf_ok`, `sigWf_sound`) -/
 
 theorem sigWf_ok {S_top : Sig} :
-    ∀ {S : Sig}, AssumptionFree S → SigWf S → SigPrefix S S_top → SigOk S_top S
+    ∀ {S : Sig}, AssumptionFree S → SigWfF2 S → SigPrefix S S_top → SigOk S_top S
   | .nil, _, .nil, _ => fun _ _ hlu => by simp [Sig.lookup] at hlu
   | .snoc S ⟨A, .defDecl body⟩, hAF, .defDecl hSig hA hbody, hPre => by
       have hPre0 : SigPrefix S S_top := SigPrefix.trans (SigPrefix.snoc S _) hPre
@@ -2498,7 +2520,7 @@ theorem sigWf_ok {S_top : Sig} :
   | .snoc _ ⟨_, .axiomDecl⟩, hAF, .axiomDecl _ _, _ =>
       False.elim (hAF.2 rfl)
 
-theorem sigWf_sound {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) : SigOk S S :=
+theorem sigWf_sound {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S) : SigOk S S :=
   sigWf_ok hAF hSig (SigPrefix.refl S)
 
 end Feijoa.Model

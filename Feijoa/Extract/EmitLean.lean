@@ -299,7 +299,8 @@ def tyContainsPathP {d n : Nat} : Feijoa.Syntax.Ty d n → Bool
   | .sum A B => tyContainsPathP A || tyContainsPathP B
   | .pi A B => tyContainsPathP A || tyContainsPathP B
   | .sigma A B => tyContainsPathP A || tyContainsPathP B
-  | .pathP _ _ _ => true
+  | .pathP _ _ _ | .u _ | .el _ => true
+  | .glue _ T _ B => tyContainsPathP T || tyContainsPathP B
 
 /-- True if any outer curried `Pi` parameter of a declaration's type contains an erased
     `PathP` proof obligation that callers must still satisfy when invoking the erased binary. -/

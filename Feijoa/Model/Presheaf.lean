@@ -166,5 +166,6 @@ def eraseTy {d n : Nat} : Ty d n → SkelTy
   | .pi A B => .arr (eraseTy A) (eraseTy B)
   | .sigma A B => .prod (eraseTy A) (eraseTy B)
   | .pathP A _ _ => .line (eraseTy A)
+  | .u _ | .el _ | .glue _ _ _ _ => .empty
 
 end Feijoa.Model

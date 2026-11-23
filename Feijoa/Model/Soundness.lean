@@ -84,9 +84,9 @@ private theorem closed_ty_eval {S : Sig} {t u : Tm 0 0} {A : Ty 0 0}
 /-! ## 2. Headline Soundness, Consistency & Adequacy Theorems -/
 
 /-- **Logical consistency of Fragment `F2`:** no closed term inhabits `Empty`
-    in an assumption-free well-formed signature. -/
-theorem consistency {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
-    ∀ (t : Tm 0 0), ¬ HasType S [] .nil t .empty := by
+    in an assumption-free well-formed `F2` signature. -/
+theorem consistency {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S) :
+    ∀ (t : Tm 0 0), ¬ HasTypeF2 S [] .nil t .empty := by
   intro t ht
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
@@ -94,9 +94,9 @@ theorem consistency {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
   exact (valRel_empty t t).mp hr
 
 /-- **Boolean constructor disjointness:** `true` and `false` are not judgmentally
-    equal at `Bool` in any assumption-free well-formed signature. -/
-theorem bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
-    ¬ TmEq S (d := 0) [] .nil .true .false .bool := by
+    equal at `Bool` in any assumption-free well-formed `F2` signature. -/
+theorem bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S) :
+    ¬ TmEqF2 S (d := 0) [] .nil .true .false .bool := by
   intro heq
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
@@ -107,8 +107,8 @@ theorem bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
 
 /-- **Natural-number numeral injectivity:** equal closed numerals at `Nat`
     represent the same Lean natural number. -/
-theorem nat_injective {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
-    {m n : Nat} (heq : TmEq S (d := 0) [] .nil (ofNat m) (ofNat n) .nat) : m = n := by
+theorem nat_injective {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
+    {m n : Nat} (heq : TmEqF2 S (d := 0) [] .nil (ofNat m) (ofNat n) .nat) : m = n := by
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
   have hnat := (valRel_nat (ofNat m) (ofNat n)).mp (closed_ty_eval hEqOk)
@@ -119,8 +119,8 @@ theorem nat_injective {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
 
 /-- **Ground `Bool` adequacy:** every closed term of type `Bool` evaluates to
     a canonical Lean `Bool` value (unique by `evalBool_det`). -/
-theorem adequacy_bool {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
-    {t : Tm 0 0} (ht : HasType S [] .nil t .bool) :
+theorem adequacy_bool {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
+    {t : Tm 0 0} (ht : HasTypeF2 S [] .nil t .bool) :
     ∃ b : Bool, EvalBool S t b := by
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
@@ -131,8 +131,8 @@ theorem adequacy_bool {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
 
 /-- **Ground `Bool` equational adequacy:** judgmentally equal closed `Bool`
     terms evaluate to the exact same Lean `Bool`. -/
-theorem adequacy_bool_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
-    {t u : Tm 0 0} (heq : TmEq S [] .nil t u .bool) :
+theorem adequacy_bool_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
+    {t u : Tm 0 0} (heq : TmEqF2 S [] .nil t u .bool) :
     ∃ b : Bool, EvalBool S t b ∧ EvalBool S u b := by
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
@@ -143,8 +143,8 @@ theorem adequacy_bool_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
 
 /-- **Ground `Nat` adequacy:** every closed term of type `Nat` evaluates to
     a canonical Lean `Nat` numeral (unique by `evalNat_det`). -/
-theorem adequacy_nat {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
-    {t : Tm 0 0} (ht : HasType S [] .nil t .nat) :
+theorem adequacy_nat {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
+    {t : Tm 0 0} (ht : HasTypeF2 S [] .nil t .nat) :
     ∃ n : Nat, EvalNat S t n := by
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
@@ -154,8 +154,8 @@ theorem adequacy_nat {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
 
 /-- **Ground `Nat` equational adequacy:** judgmentally equal closed `Nat`
     terms evaluate to the exact same Lean `Nat`. -/
-theorem adequacy_nat_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
-    {t u : Tm 0 0} (heq : TmEq S [] .nil t u .nat) :
+theorem adequacy_nat_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
+    {t u : Tm 0 0} (heq : TmEqF2 S [] .nil t u .nat) :
     ∃ n : Nat, EvalNat S t n ∧ EvalNat S u n := by
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
@@ -163,9 +163,9 @@ theorem adequacy_nat_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
   exact natRel_exists_evalNat hnat
 
 /-- **Cubical path endpoint soundness:** there is no closed path between `true`
-    and `false` in `Bool` under an assumption-free signature. -/
-theorem path_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
-    ∀ (p : Tm 0 0), ¬ HasType S [] .nil p (.pathP .bool .true .false) := by
+    and `false` in `Bool` under an assumption-free `F2` signature. -/
+theorem path_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S) :
+    ∀ (p : Tm 0 0), ¬ HasTypeF2 S [] .nil p (.pathP .bool .true .false) := by
   intro p hp
   have hSigOk := sigWf_sound hAF hSig
   have ⟨_, _, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp

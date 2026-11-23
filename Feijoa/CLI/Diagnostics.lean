@@ -158,6 +158,18 @@ def kernelErrorInfo : KernelError → String × String
       ("NOT_DISCRETE_TYPE", "fhcom requires a discrete head type (Empty, Unit, Bool, Nat, or Sum)")
   | .cofMismatch =>
       ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
+  | .notUniverse =>
+      ("NOT_UNIVERSE", "expected a predicative universe type U l")
+  | .invalidUniverseLevel =>
+      ("INVALID_UNIVERSE_LEVEL", "universe code level j must be strictly less than enclosing universe level l")
+  | .levelMismatch =>
+      ("LEVEL_MISMATCH", "universe code subterms have mismatched universe levels")
+  | .notGlue =>
+      ("NOT_GLUE", "expected a Glue type")
+  | .badGlueBoundary =>
+      ("BAD_GLUE_BOUNDARY", "glue term does not satisfy boundary condition fst e t = a under phi")
+  | .glueEquivMismatch =>
+      ("GLUE_EQUIV_MISMATCH", "unglue cofibration, equivalence, or base type does not match glued value")
 
 def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .lexFuelExhausted sp =>

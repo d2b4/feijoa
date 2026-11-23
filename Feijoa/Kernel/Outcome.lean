@@ -41,6 +41,12 @@ inductive KernelError where
   | badCap
   | notDiscreteType
   | cofMismatch
+  | notUniverse
+  | invalidUniverseLevel
+  | levelMismatch
+  | notGlue
+  | badGlueBoundary
+  | glueEquivMismatch
   deriving DecidableEq, Repr
 
 /-- Total outcome of any fuel-bounded kernel operation (ADR-04). -/

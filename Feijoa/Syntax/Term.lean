@@ -2,13 +2,14 @@ import Feijoa.Syntax.Dim
 import Feijoa.Syntax.Cof
 
 /-!
-# Fragment `F1`/`F2` Core Abstract Syntax (`Feijoa.Syntax.Term`)
+# Fragment `F1`–`F3` Core Abstract Syntax (`Feijoa.Syntax.Term`)
 
 Well-scoped dual-indexed types `Ty d n` and terms `Tm d n` (`d` dimension
 variables, `n` local term variables, `Nat`-indexed global declarations) matching
-`docs/design/rule-sheet.md` §§1–2 (dependent path core plus Cartesian cubical
-`abort`, `split`, dependent `com`, and formal homogeneous `fhcom`), together
-with global signatures `Sig` and local telescopes `Ctx`.
+`docs/design/rule-sheet.md` §§1–3 (dependent path core, Cartesian cubical
+`abort`/`split`/`com`/`fhcom`, predicative Tarski universes `U l`/`El`/`lift`,
+and `Glue`/`glueTm`/`unglue`), together with global signatures `Sig` and local
+telescopes `Ctx`.
 -/
 
 namespace Feijoa.Syntax
@@ -17,7 +18,7 @@ namespace Feijoa.Syntax
 abbrev DeclId := Nat
 
 mutual
-  /-- Well-scoped `F1` types with `d` dimension variables and `n` local term variables. -/
+  /-- Well-scoped `F1`–`F3` types with `d` dimension variables and `n` local term variables. -/
   inductive Ty : Nat → Nat → Type where
     | empty : Ty d n
     | unit : Ty d n
@@ -27,9 +28,12 @@ mutual
     | pi (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
     | sigma (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
     | pathP (A : Ty (d + 1) n) (a0 a1 : Tm d n) : Ty d n
+    | u (l : Nat) : Ty d n
+    | el (a : Tm d n) : Ty d n
+    | glue (φ : Cof d) (T : Ty d n) (e : Tm d n) (B : Ty d n) : Ty d n
     deriving DecidableEq, Repr
 
-  /-- Well-scoped `F1` terms with `d` dimension variables and `n` local term variables. -/
+  /-- Well-scoped `F1`–`F3` terms with `d` dimension variables and `n` local term variables. -/
   inductive Tm : Nat → Nat → Type where
     | var (x : Fin n) : Tm d n
     | const (c : DeclId) : Tm d n
@@ -56,6 +60,19 @@ mutual
     | com (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
     | fhcom (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
     | ann (t : Tm d n) (A : Ty d n) : Tm d n
+    | cEmpty (l : Nat) : Tm d n
+    | cUnit (l : Nat) : Tm d n
+    | cBool (l : Nat) : Tm d n
+    | cNat (l : Nat) : Tm d n
+    | cU (l j : Nat) : Tm d n
+    | cSum (a b : Tm d n) : Tm d n
+    | cPi (a : Tm d n) (b : Tm d (n + 1)) : Tm d n
+    | cSigma (a : Tm d n) (b : Tm d (n + 1)) : Tm d n
+    | cPathP (a : Tm (d + 1) n) (a0 a1 : Tm d n) : Tm d n
+    | cGlue (φ : Cof d) (t e b : Tm d n) : Tm d n
+    | lift (a : Tm d n) : Tm d n
+    | glueTm (φ : Cof d) (T : Ty d n) (e : Tm d n) (B : Ty d n) (t a : Tm d n) : Tm d n
+    | unglue (φ : Cof d) (e : Tm d n) (B : Ty d n) (g : Tm d n) : Tm d n
     deriving DecidableEq, Repr
 end
 
@@ -64,6 +81,13 @@ end
 def Ty.isDiscreteHead {d n : Nat} : Ty d n → Bool
   | .empty | .bool | .nat | .sum _ _ => true
   | _ => false
+
+/-- Whether the outer type skeleton of `A` lies strictly within Fragment `F2`
+    (no `U l`, `El`, or `Glue` type constructors), ensuring dimension-invariant type erasure. -/
+def Ty.isF2Skeleton {d n : Nat} : Ty d n → Bool
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ => true
+  | .sum A B | .pi A B | .sigma A B => A.isF2Skeleton && B.isF2Skeleton
+  | .u _ | .el _ | .glue _ _ _ _ => false
 
 /-! ## Global Signatures (`Sig`) -/
 

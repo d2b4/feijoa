@@ -63,7 +63,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Rules.HasType.dsubst",
     "Feijoa.Rules.HasType.tren",
     "Feijoa.Rules.HasType.tsubst",
-    # F1/F2 Kernel
+    # F1/F2/F3 Kernel
+    "Feijoa.Kernel.whnfTy_sound",
     "Feijoa.Kernel.whnfTm_sound",
     "Feijoa.Kernel.convTy_sound",
     "Feijoa.Kernel.convTm_sound",

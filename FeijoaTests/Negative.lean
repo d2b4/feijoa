@@ -101,7 +101,7 @@ example :
 -- Fuel exhaustion reports `.outOfFuel`, distinct from `.error`.
 example :
     checkType 0 .nil [] nil0 (.plam .zero) (.pathP .nat .zero (.succ .zero)) =
-      .outOfFuel .conv := rfl
+      .outOfFuel .whnf := rfl
 
 end KernelF1
 

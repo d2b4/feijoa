@@ -29,7 +29,7 @@ open Feijoa.Rules
 /-! ## 1. Type Size (Invariant Under `dsubst` and `tsubst`) -/
 
 def tySize {d n : Nat} : Ty d n → Nat
-  | .empty | .unit | .bool | .nat => 1
+  | .empty | .unit | .bool | .nat | .u _ | .el _ | .glue _ _ _ _ => 1
   | .sum A B => tySize A + tySize B + 1
   | .pi A B => tySize A + tySize B + 1
   | .sigma A B => tySize A + tySize B + 1
@@ -37,7 +37,7 @@ def tySize {d n : Nat} : Ty d n → Nat
 
 @[simp] theorem tySize_dsubst {k d n : Nat} (σ : DSub k d) :
     (A : Ty d n) → tySize (A.dsubst σ) = tySize A
-  | .empty | .unit | .bool | .nat => rfl
+  | .empty | .unit | .bool | .nat | .u _ | .el _ | .glue _ _ _ _ => rfl
   | .sum A B => by simp only [Ty.dsubst, tySize, tySize_dsubst σ A, tySize_dsubst σ B]
   | .pi A B => by simp only [Ty.dsubst, tySize, tySize_dsubst σ A, tySize_dsubst σ B]
   | .sigma A B => by simp only [Ty.dsubst, tySize, tySize_dsubst σ A, tySize_dsubst σ B]
@@ -45,7 +45,7 @@ def tySize {d n : Nat} : Ty d n → Nat
 
 @[simp] theorem tySize_tsubst {d m n : Nat} (γ : TSub d m n) :
     (A : Ty d n) → tySize (A.tsubst γ) = tySize A
-  | .empty | .unit | .bool | .nat => rfl
+  | .empty | .unit | .bool | .nat | .u _ | .el _ | .glue _ _ _ _ => rfl
   | .sum A B => by simp only [Ty.tsubst, tySize, tySize_tsubst γ A, tySize_tsubst γ B]
   | .pi A B => by simp only [Ty.tsubst, tySize, tySize_tsubst γ A, tySize_tsubst (TSub.lift γ) B]
   | .sigma A B => by simp only [Ty.tsubst, tySize, tySize_tsubst γ A, tySize_tsubst (TSub.lift γ) B]
@@ -98,7 +98,7 @@ theorem natRel_exp {S : Sig} {t1 t1' t2 t2' : Tm 0 0}
 
 /-- 0-dimensional closed PER interpretation of a closed type `A : Ty 0 0` on `Tm 0 0`. -/
 def ValRel (S : Sig) : (A : Ty 0 0) → Tm 0 0 → Tm 0 0 → Prop
-  | .empty, _, _ => False
+  | .empty, _, _ | .u _, _, _ | .el _, _, _ | .glue _ _ _ _, _, _ => False
   | .unit, t1, t2 => Steps S t1 .tt ∧ Steps S t2 .tt
   | .bool, t1, t2 =>
       (Steps S t1 .true ∧ Steps S t2 .true) ∨ (Steps S t1 .false ∧ Steps S t2 .false)
@@ -124,6 +124,16 @@ decreasing_by
 
 @[simp] theorem valRel_empty {S : Sig} (t1 t2 : Tm 0 0) :
     ValRel S .empty t1 t2 ↔ False := by rw [ValRel]
+
+@[simp] theorem valRel_u {S : Sig} (l : Nat) (t1 t2 : Tm 0 0) :
+    ValRel S (.u l) t1 t2 ↔ False := by rw [ValRel]
+
+@[simp] theorem valRel_el {S : Sig} (c t1 t2 : Tm 0 0) :
+    ValRel S (.el c) t1 t2 ↔ False := by rw [ValRel]
+
+@[simp] theorem valRel_glue {S : Sig} (φ : Cof 0) (T : Ty 0 0) (w : Tm 0 0) (B : Ty 0 0)
+    (t1 t2 : Tm 0 0) :
+    ValRel S (.glue φ T w B) t1 t2 ↔ False := by rw [ValRel]
 
 @[simp] theorem valRel_unit {S : Sig} (t1 t2 : Tm 0 0) :
     ValRel S .unit t1 t2 ↔ (Steps S t1 .tt ∧ Steps S t2 .tt) := by rw [ValRel]
@@ -755,6 +765,9 @@ def TyStructOk (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → 
   | _, _, _, _, .unit => True
   | _, _, _, _, .bool => True
   | _, _, _, _, .nat => True
+  | _, _, _, _, .u _ => True
+  | _, _, _, _, .el _ => True
+  | _, _, _, _, .glue _ _ _ _ => True
   | _, _, Φ, Γ, .sum A B => TyStructOk S Φ Γ A ∧ TyStructOk S Φ Γ B
   | _, _, Φ, Γ, .pi A B => TyStructOk S Φ Γ A ∧ TyStructOk S Φ (.snoc Γ A) B
   | _, _, Φ, Γ, .sigma A B => TyStructOk S Φ Γ A ∧ TyStructOk S Φ (.snoc Γ A) B
@@ -808,6 +821,27 @@ theorem tyStructOk_sound {S : Sig} :
   intro d n Φ Γ A hΓ h
   match A with
   | .empty => intro _ _ _ _ _ _ _ _; exact ⟨valValid_empty, ValEq.refl _⟩
+  | .u _ =>
+      intro _ _ _ _ _ _ _ _
+      simp only [Ty.dsubst, Ty.tsubst]
+      exact ⟨⟨fun h => False.elim ((valRel_u _ _ _).mp h),
+              fun h _ => False.elim ((valRel_u _ _ _).mp h),
+              fun _ _ => by simp only [valRel_u]⟩,
+             ValEq.refl _⟩
+  | .el _ =>
+      intro _ _ _ _ _ _ _ _
+      simp only [Ty.dsubst, Ty.tsubst]
+      exact ⟨⟨fun h => False.elim ((valRel_el _ _ _).mp h),
+              fun h _ => False.elim ((valRel_el _ _ _).mp h),
+              fun _ _ => by simp only [valRel_el]⟩,
+             fun _ _ => by simp only [valRel_el]⟩
+  | .glue _ _ _ _ =>
+      intro _ _ _ _ _ _ _ _
+      simp only [Ty.dsubst, Ty.tsubst]
+      exact ⟨⟨fun h => False.elim ((valRel_glue _ _ _ _ _ _).mp h),
+              fun h _ => False.elim ((valRel_glue _ _ _ _ _ _).mp h),
+              fun _ _ => by simp only [valRel_glue]⟩,
+             fun _ _ => by simp only [valRel_glue]⟩
   | .unit => intro _ _ _ _ _ _ _ _; exact ⟨valValid_unit, ValEq.refl _⟩
   | .bool => intro _ _ _ _ _ _ _ _; exact ⟨valValid_bool, ValEq.refl _⟩
   | .nat => intro _ _ _ _ _ _ _ _; exact ⟨valValid_nat, ValEq.refl _⟩
@@ -921,7 +955,7 @@ theorem tyStructOk_ctxEq {S : Sig} :
       CtxOk S Φ Γ → CtxEqRel S Φ Γ Γ' → TyStructOk S Φ Γ A → TyStructOk S Φ Γ' A := by
   intro d n Φ Γ Γ' A hΓ hEq h
   match A with
-  | .empty | .unit | .bool | .nat => trivial
+  | .empty | .unit | .bool | .nat | .u _ | .el _ | .glue _ _ _ _ => trivial
   | .sum _ _ => exact ⟨tyStructOk_ctxEq hΓ hEq h.1, tyStructOk_ctxEq hΓ hEq h.2⟩
   | .pi A _ =>
       have hAOk : TyOk S Φ Γ A := tyStructOk_sound hΓ h.1
@@ -940,7 +974,9 @@ theorem tyStructOk_faceWeaken {S : Sig} :
       (∀ {k : Nat} (ρ : DSub k d), FaceSat ρ Ψ → FaceSat ρ Φ) →
       TyStructOk S Φ Γ A → TyStructOk S Ψ Γ A
   | _, _, _, _, _, .empty, _, _ | _, _, _, _, _, .unit, _, _
-  | _, _, _, _, _, .bool, _, _ | _, _, _, _, _, .nat, _, _ => trivial
+  | _, _, _, _, _, .bool, _, _ | _, _, _, _, _, .nat, _, _
+  | _, _, _, _, _, .u _, _, _ | _, _, _, _, _, .el _, _, _
+  | _, _, _, _, _, .glue _ _ _ _, _, _ => trivial
   | _, _, _, _, _, .sum _ _, himp, h =>
       ⟨tyStructOk_faceWeaken himp h.1, tyStructOk_faceWeaken himp h.2⟩
   | _, _, _, _, _, .pi _ _, himp, h =>
@@ -959,7 +995,9 @@ theorem tyStructOk_dsubst {S : Sig} :
       ∀ {Γ : Ctx d n} {A : Ty d n},
         TyStructOk S Φ Γ A → TyStructOk S Φ1 (Γ.dsubst τ) (A.dsubst τ)
   | _, _, _, _, _, _, _, _, .empty, _ | _, _, _, _, _, _, _, _, .unit, _
-  | _, _, _, _, _, _, _, _, .bool, _ | _, _, _, _, _, _, _, _, .nat, _ => trivial
+  | _, _, _, _, _, _, _, _, .bool, _ | _, _, _, _, _, _, _, _, .nat, _
+  | _, _, _, _, _, _, _, _, .u _, _ | _, _, _, _, _, _, _, _, .el _, _
+  | _, _, _, _, _, _, _, _, .glue _ _ _ _, _ => trivial
   | _, _, _, _, _, τ, hFace, _, .sum _ _, h =>
       ⟨tyStructOk_dsubst τ hFace h.1, tyStructOk_dsubst τ hFace h.2⟩
   | _, _, _, _, _, τ, hFace, _, .pi _ _, h =>
@@ -1045,7 +1083,9 @@ theorem tyStructOk_tsubst {S : Sig} :
     ∀ {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m} {Γ : Ctx d n} {γ : TSub d m n} {A : Ty d n},
       SubOk S Φ Δ Γ γ → TyStructOk S Φ Γ A → TyStructOk S Φ Δ (A.tsubst γ)
   | _, _, _, _, _, _, _, .empty, _, _ | _, _, _, _, _, _, _, .unit, _, _
-  | _, _, _, _, _, _, _, .bool, _, _ | _, _, _, _, _, _, _, .nat, _, _ => trivial
+  | _, _, _, _, _, _, _, .bool, _, _ | _, _, _, _, _, _, _, .nat, _, _
+  | _, _, _, _, _, _, _, .u _, _, _ | _, _, _, _, _, _, _, .el _, _, _
+  | _, _, _, _, _, _, _, .glue _ _ _ _, _, _ => trivial
   | _, _, _, _, _, _, _, .sum _ _, hSub, h =>
       ⟨tyStructOk_tsubst hSub h.1, tyStructOk_tsubst hSub h.2⟩
   | _, _, _, _, _, _, _, .pi _ _, hSub, h =>
@@ -1326,6 +1366,9 @@ theorem valRel_com0 {S : Sig} (A : Ty 1 0) (hA : TyStructOk S [] .nil A)
     | false =>
         match A with
         | .empty => exact False.elim ((valRel_empty _ _).mp hb)
+        | .u _ | .el _ | .glue _ _ _ _ =>
+            simp only [Ty.dsubst1, Ty.dsubst] at hb
+            rw [ValRel] at hb; exact False.elim hb
         | .unit =>
             have hst : Steps S (.com .unit r r' φ t b) .tt :=
               Steps.single (Step.com_unit r r' φ t b hrr hφ)

@@ -47,6 +47,9 @@ mutual
     | .pi A B => .pi (A.dsubst σ) (B.dsubst σ)
     | .sigma A B => .sigma (A.dsubst σ) (B.dsubst σ)
     | .pathP A a0 a1 => .pathP (A.dsubst (DSub.lift σ)) (a0.dsubst σ) (a1.dsubst σ)
+    | .u l => .u l
+    | .el a => .el (a.dsubst σ)
+    | .glue φ T e B => .glue (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ)
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
@@ -78,6 +81,20 @@ mutual
         .fhcom (A.dsubst σ) (r.subst σ) (r'.subst σ)
           (φ.dsubst σ) (t.dsubst (DSub.lift σ)) (b.dsubst σ)
     | .ann t A => .ann (t.dsubst σ) (A.dsubst σ)
+    | .cEmpty l => .cEmpty l
+    | .cUnit l => .cUnit l
+    | .cBool l => .cBool l
+    | .cNat l => .cNat l
+    | .cU l j => .cU l j
+    | .cSum a b => .cSum (a.dsubst σ) (b.dsubst σ)
+    | .cPi a b => .cPi (a.dsubst σ) (b.dsubst σ)
+    | .cSigma a b => .cSigma (a.dsubst σ) (b.dsubst σ)
+    | .cPathP a a0 a1 => .cPathP (a.dsubst (DSub.lift σ)) (a0.dsubst σ) (a1.dsubst σ)
+    | .cGlue φ t e b => .cGlue (φ.dsubst σ) (t.dsubst σ) (e.dsubst σ) (b.dsubst σ)
+    | .lift a => .lift (a.dsubst σ)
+    | .glueTm φ T e B t a =>
+        .glueTm (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ) (t.dsubst σ) (a.dsubst σ)
+    | .unglue φ e B g => .unglue (φ.dsubst σ) (e.dsubst σ) (B.dsubst σ) (g.dsubst σ)
 end
 
 /-! ## Term Variable Renaming (`tren`) -/
@@ -92,6 +109,9 @@ mutual
     | .pi A B => .pi (A.tren ρ) (B.tren (TRen.lift ρ))
     | .sigma A B => .sigma (A.tren ρ) (B.tren (TRen.lift ρ))
     | .pathP A a0 a1 => .pathP (A.tren ρ) (a0.tren ρ) (a1.tren ρ)
+    | .u l => .u l
+    | .el a => .el (a.tren ρ)
+    | .glue φ T e B => .glue φ (T.tren ρ) (e.tren ρ) (B.tren ρ)
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
@@ -120,6 +140,19 @@ mutual
     | .com A r r' φ t b => .com (A.tren ρ) r r' φ (t.tren ρ) (b.tren ρ)
     | .fhcom A r r' φ t b => .fhcom (A.tren ρ) r r' φ (t.tren ρ) (b.tren ρ)
     | .ann t A => .ann (t.tren ρ) (A.tren ρ)
+    | .cEmpty l => .cEmpty l
+    | .cUnit l => .cUnit l
+    | .cBool l => .cBool l
+    | .cNat l => .cNat l
+    | .cU l j => .cU l j
+    | .cSum a b => .cSum (a.tren ρ) (b.tren ρ)
+    | .cPi a b => .cPi (a.tren ρ) (b.tren (TRen.lift ρ))
+    | .cSigma a b => .cSigma (a.tren ρ) (b.tren (TRen.lift ρ))
+    | .cPathP a a0 a1 => .cPathP (a.tren ρ) (a0.tren ρ) (a1.tren ρ)
+    | .cGlue φ t e b => .cGlue φ (t.tren ρ) (e.tren ρ) (b.tren ρ)
+    | .lift a => .lift (a.tren ρ)
+    | .glueTm φ T e B t a => .glueTm φ (T.tren ρ) (e.tren ρ) (B.tren ρ) (t.tren ρ) (a.tren ρ)
+    | .unglue φ e B g => .unglue φ (e.tren ρ) (B.tren ρ) (g.tren ρ)
 end
 
 /-! ## Parallel Term Substitution (`TSub`, `tsubst`) -/
@@ -190,6 +223,9 @@ mutual
     | .pi A B => .pi (A.tsubst γ) (B.tsubst (TSub.lift γ))
     | .sigma A B => .sigma (A.tsubst γ) (B.tsubst (TSub.lift γ))
     | .pathP A a0 a1 => .pathP (A.tsubst (TSub.dshift γ)) (a0.tsubst γ) (a1.tsubst γ)
+    | .u l => .u l
+    | .el a => .el (a.tsubst γ)
+    | .glue φ T e B => .glue φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ)
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
@@ -220,6 +256,20 @@ mutual
     | .fhcom A r r' φ t b =>
         .fhcom (A.tsubst γ) r r' φ (t.tsubst (TSub.dshift γ)) (b.tsubst γ)
     | .ann t A => .ann (t.tsubst γ) (A.tsubst γ)
+    | .cEmpty l => .cEmpty l
+    | .cUnit l => .cUnit l
+    | .cBool l => .cBool l
+    | .cNat l => .cNat l
+    | .cU l j => .cU l j
+    | .cSum a b => .cSum (a.tsubst γ) (b.tsubst γ)
+    | .cPi a b => .cPi (a.tsubst γ) (b.tsubst (TSub.lift γ))
+    | .cSigma a b => .cSigma (a.tsubst γ) (b.tsubst (TSub.lift γ))
+    | .cPathP a a0 a1 => .cPathP (a.tsubst (TSub.dshift γ)) (a0.tsubst γ) (a1.tsubst γ)
+    | .cGlue φ t e b => .cGlue φ (t.tsubst γ) (e.tsubst γ) (b.tsubst γ)
+    | .lift a => .lift (a.tsubst γ)
+    | .glueTm φ T e B t a =>
+        .glueTm φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ) (t.tsubst γ) (a.tsubst γ)
+    | .unglue φ e B g => .unglue φ (e.tsubst γ) (B.tsubst γ) (g.tsubst γ)
 end
 
 /-- Composition of parallel term substitutions `(δ ∘ γ)(x) := (γ x).tsubst δ`. -/
@@ -298,6 +348,98 @@ def comPathPReduct {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n)
 def fhcomFill {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d)
     (t : Tm (d + 1) n) (b : Tm d n) : Tm (d + 1) n :=
   .fhcom A.dshift r.dshift (.var 0) φ.dshift (t.dsubst DSub.wk1) b.dshift
+
+/-! ## Fragment `F3` Equivalences & Angiuli et al. §§2.11–2.12 `com` Reducts (`Glue`, `U l`) -/
+
+/-- Homotopy fiber `hfiber A B fn b := Σ (x : A). PathP (_. B) (fn x) b`. -/
+def hfiber {d n : Nat} (A B : Ty d n) (fn b : Tm d n) : Ty d n :=
+  .sigma A (.pathP B.dshift.tshift (.app fn.tshift (.var 0)) b.tshift)
+
+/-- Contractibility `isContr C := Σ (c : C). Π (x : C). PathP (_. C) c x`. -/
+def isContr {d n : Nat} (C : Ty d n) : Ty d n :=
+  .sigma C (.pi C.tshift (.pathP C.dshift.tshift.tshift (.var 1) (.var 0)))
+
+/-- Equivalence witness type `isEquivTy A B fn := Π (b : B). isContr (hfiber A B fn b)`. -/
+def isEquivTy {d n : Nat} (A B : Ty d n) (fn : Tm d n) : Ty d n :=
+  .pi B (isContr (hfiber A.tshift B.tshift fn.tshift (.var 0)))
+
+/-- Contractible-fiber equivalence `equivTy A B := Σ (f : A → B). isEquivTy A B f`. -/
+def equivTy {d n : Nat} (A B : Ty d n) : Ty d n :=
+  .sigma (.pi A B.tshift) (isEquivTy A.tshift B.tshift (.var 0))
+
+/-- Identity equivalence `idEquiv A : equivTy A A`, using a single Cartesian `hcom`
+    to contract `hfiber A A (λ x. x) y` toward `(y, <_> y)` with exact endpoints. -/
+def idEquiv {d n : Nat} (A : Ty d n) : Tm d n :=
+  let idFn : Tm d n := .lam A (.var 0)
+  let fib : Ty d (n + 1) := hfiber A.tshift A.tshift idFn.tshift (.var 0)
+  let A2 : Ty d (n + 2) := A.tshift.tshift
+  let φi : Cof (d + 1) := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let tubeX : Tm (d + 2) (n + 2) :=
+    .split (.ceq (.var 1) .zero) (Tm.var 1).dshift.dshift
+           (.ceq (.var 1) .one) (.papp (Tm.snd (.var 0)).dshift.dshift (.var 0))
+  let xLine : Tm (d + 1) (n + 2) :=
+    Tm.hcom A2.dshift .one .zero φi tubeX (Tm.var 1).dshift
+  let tubeQ : Tm (d + 3) (n + 2) :=
+    .split (.ceq (.var 2) .zero) (Tm.var 1).dshift.dshift.dshift
+           (.ceq (.var 2) .one) (.papp (Tm.snd (.var 0)).dshift.dshift.dshift (.var 0))
+  let qSq : Tm (d + 2) (n + 2) :=
+    Tm.hcom A2.dshift.dshift .one (.var 0) φi.dshift tubeQ (Tm.var 1).dshift.dshift
+  .pair idFn
+    (.lam A
+      (.pair (.pair (.var 0) (.plam (Tm.var 0).dshift))
+        (.lam fib (.plam (.pair xLine (.plam qSq))))))
+
+/-- Angiuli et al. §2.11 (`ComGlue`): lift a glued element to a fiber point of `f.1`. -/
+def glueToFiber {d n : Nat} (α : Cof d) (f : Tm d n) (B : Ty d n) (g : Tm d n) : Tm d n :=
+  .pair g (.plam (Tm.unglue α f B g).dshift)
+
+/-- Angiuli et al. §2.11 (`ComGlue`): extend a partial element `x` under `β` in contractible `A`. -/
+def contrExtend {d n : Nat} (A : Ty d n) (contr : Tm d n) (β : Cof d) (x : Tm d n) : Tm d n :=
+  .com A.dshift .zero .one β (.papp (.app (Tm.snd contr).dshift x.dshift) (.var 0)) (.fst contr)
+
+/-- Angiuli et al. §2.11 (`ComGlue`): adjust the base of a glued element so `α` and `β` match. -/
+def wglue {d n : Nat} (α : Cof d) (T : Ty d n) (f : Tm d n) (B : Ty d n)
+    (h b : Tm d n) (β : Cof d) (g : Tm d n) : Tm d n :=
+  .glueTm α T f B (.fst h)
+    (.com B.dshift .one .zero (.cor α β)
+      (.split α.dshift (.papp (Tm.snd h).dshift (.var 0)) β.dshift (Tm.unglue α f B g).dshift)
+      b)
+
+/-- Angiuli et al. §2.11 (`ComGlue`): intermediate composition helper assuming `∀ i. α` is in `c`. -/
+def icomGlue {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n)
+    (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  let α' := α.dsubst1 r'
+  let T' := T.dsubst1 r'
+  let f' := f.dsubst1 r'
+  let B' := B.dsubst1 r'
+  let b' := .com B r r' c (.unglue α f B t) (.unglue (α.dsubst1 r) (f.dsubst1 r) (B.dsubst1 r) b)
+  let δ := .cor c (.ceq r r')
+  let g := .split c (t.dsubst1 r') (.ceq r r') b
+  let Afib := hfiber T' B' (.fst f') b'
+  wglue α' T' f' B' (contrExtend Afib (.app (.snd f') b') δ (glueToFiber α' f' B' g)) b' δ g
+
+/-- Angiuli et al. §2.11: `com (i . Glue α T f B) r r' c (i . t) b`. -/
+def comGlueReduct {d n : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) n) (f : Tm (d + 1) n) (B : Ty (d + 1) n)
+    (r r' : Dim d) (c : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  let fillT := .com (T.dsubst DSub.wk1) r.dshift (.var 0) c.dshift (t.dsubst DSub.wk1) b.dshift
+  icomGlue α T f B r r' (.cor c (.call α)) (.split c.dshift t (Cof.call α).dshift fillT) b
+
+/-- Angiuli et al. §2.12: `com (_. U l) r r' α (i . t) b` reduces to `cGlue (α ∨ r = r')`,
+    transporting `snd (idEquiv (El (t⟨r'/i⟩)))` along `j : r' → r` so the overlap `α ∧ r = r'`
+    holds judgmentally by `com_refl`. -/
+def comUReduct {d n : Nat} (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  let A_line : Ty (d + 1) n := .el t
+  let A_r' : Ty d n := .el (t.dsubst1 r')
+  let f_j : Tm (d + 1) n :=
+    .lam A_r'.dshift (Tm.coe (A_line.tshift.dsubst DSub.wk1) r'.dshift (.var 0) (.var 0))
+  let f_r : Tm d n :=
+    .lam A_r' (Tm.coe A_line.tshift r' r (.var 0))
+  let E_line : Ty (d + 1) n := isEquivTy A_r'.dshift A_line f_j
+  let e_α : Tm d n := .pair f_r (Tm.coe E_line r' r (.snd (idEquiv A_r')))
+  .cGlue (.cor α (.ceq r r'))
+    (.split α (t.dsubst1 r') (.ceq r r') b)
+    (.split α e_α (.ceq r r') (idEquiv (.el b)))
+    b
 
 /-! ## Context Lookup and Dimension Reindexing -/
 

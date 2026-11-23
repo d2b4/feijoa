@@ -1,13 +1,15 @@
 import Feijoa.Kernel.Conv
 
 /-!
-# Fragment `F2` Verified Bidirectional Type Checker (`Feijoa.Kernel.Check`)
+# Fragment `F3` Verified Bidirectional Type Checker (`Feijoa.Kernel.Check`)
 
 Provides total, fuel-bounded, structurally recursive bidirectional type checking
-and global signature verification for Fragment `F2`:
-- `checkTyWf` (`TyWf` checker under face context `Φ`)
-- `bidir`, `inferType`, `checkType` (`HasType` synthesis and checking, including
-  `abort`, `split`, `com`, and `fhcom`)
+and global signature verification for Fragment `F3`:
+- `checkTyWf` (`TyWf` checker under face context `Φ`, including `U l`, `El a`,
+  and `Glue φ T e B`)
+- `bidir`, `inferType`, `checkType` (`HasType` synthesis and checking, normalizing
+  expected and synthesized type heads through `whnfTy`, including universe codes,
+  `lift`, `glueTm`, and `unglue`)
 - `checkDecl`, `checkSig` (`SigWf` verification at `Φ = []`)
 
 Every acceptance result is backed by a machine-checked soundness theorem into
@@ -50,6 +52,24 @@ private theorem finish_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       · cases hres
         have hTyEq := convTy_sound hSig fuel (ht.tyWf hSig) (hExp T rfl) heq
         exact ⟨.conv ht hTyEq, fun _ hE => by cases hE; rfl⟩
+
+private def mapMismatchToLevel {α : Type} : CheckOutcome α → CheckOutcome α
+  | .error .typeMismatch => .error .levelMismatch
+  | o => o
+
+private theorem mapMismatchToLevel_ok {α : Type} {o : CheckOutcome α} {v : α}
+    (h : mapMismatchToLevel o = .ok v) : o = .ok v := by
+  cases o with
+  | ok _ => exact h
+  | error e => cases e <;> cases h
+  | outOfFuel _ => cases h
+
+private theorem faceEntails_cons_of_cofEq {d : Nat} {Φ : FaceCtx d} {φ₁ φ₂ : Cof d}
+    (h : CofEq Φ φ₁ φ₂) : FaceEntails (φ₂ :: Φ) (φ₁ :: Φ) := by
+  intro χ hm
+  cases hm with
+  | head => exact h.2
+  | tail _ h' => exact .hyp (List.mem_cons_of_mem _ h')
 
 /-! ## `SubValid` Lemmas for Eliminator Motive Substitutions -/
 
@@ -128,6 +148,16 @@ mutual
         (checkTyWf fuel S Φ.dshift Γ.dshift A).bind fun _ =>
         (bidir fuel S Φ Γ a0 (some (A.dsubst1 .zero))).bind fun _ =>
         (bidir fuel S Φ Γ a1 (some (A.dsubst1 .one))).map fun _ => ()
+    | .u _ => .ok ()
+    | .el a =>
+        (bidir fuel S Φ Γ a none).bind fun Ta =>
+        (whnfTy fuel S Φ Γ Ta).bind fun
+          | .u _ => .ok ()
+          | _ => .error .notUniverse
+    | .glue φ T e B =>
+        (checkTyWf fuel S (φ :: Φ) Γ T).bind fun _ =>
+        (checkTyWf fuel S Φ Γ B).bind fun _ =>
+        (bidir fuel S (φ :: Φ) Γ e (some (equivTy T B))).map fun _ => ()
 
   /-- Single-pass structural bidirectional typing (`none` = infer, `some E` = check against `E`).
       When `expected = some E` and `bidir` returns `.ok T`, `T = E`. -/
@@ -166,17 +196,19 @@ mutual
         (bidir fuel S Φ (.snoc (.snoc Γ .nat) C) s (some (C.tsubst TSub.natStep))).bind fun _ =>
         (bidir fuel S Φ Γ t (some .nat)).bind fun _ =>
         finish fuel S Φ Γ expected (C.tsubst1 t)
-    | .inl t, some (.sum A B) =>
-        (bidir fuel S Φ Γ t (some A)).map fun _ => .sum A B
-    | .inl _, some _ => .error .notSum
+    | .inl t, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .sum A _ => (bidir fuel S Φ Γ t (some A)).map fun _ => E
+          | _ => .error .notSum
     | .inl _, none => .error .cannotInfer
-    | .inr u, some (.sum A B) =>
-        (bidir fuel S Φ Γ u (some B)).map fun _ => .sum A B
-    | .inr _, some _ => .error .notSum
+    | .inr u, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .sum _ B => (bidir fuel S Φ Γ u (some B)).map fun _ => E
+          | _ => .error .notSum
     | .inr _, none => .error .cannotInfer
     | .sumRec C u v t, expected =>
         (bidir fuel S Φ Γ t none).bind fun Tt =>
-          match Tt with
+        (whnfTy fuel S Φ Γ Tt).bind fun
           | .sum A B =>
               (checkTyWf fuel S Φ (.snoc Γ (.sum A B)) C).bind fun _ =>
               (bidir fuel S Φ (.snoc Γ A) u (some (C.tsubst TSub.inlSub))).bind fun _ =>
@@ -186,52 +218,58 @@ mutual
     | .lam A t, none =>
         (checkTyWf fuel S Φ Γ A).bind fun _ =>
         (bidir fuel S Φ (.snoc Γ A) t none).map fun B => .pi A B
-    | .lam A t, some (.pi A' B') =>
-        (checkTyWf fuel S Φ Γ A).bind fun _ =>
-        (convTy fuel S Φ Γ A A').bind fun eq =>
-          if eq then
-            (bidir fuel S Φ (.snoc Γ A) t (some B')).map fun _ => .pi A' B'
-          else
-            .error .typeMismatch
-    | .lam _ _, some _ => .error .notPi
+    | .lam A t, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .pi A' B' =>
+              (checkTyWf fuel S Φ Γ A).bind fun _ =>
+              (convTy fuel S Φ Γ A A').bind fun eq =>
+                if eq then
+                  (bidir fuel S Φ (.snoc Γ A) t (some B')).map fun _ => E
+                else
+                  .error .typeMismatch
+          | _ => .error .notPi
     | .app f u, expected =>
         (bidir fuel S Φ Γ f none).bind fun Tf =>
-          match Tf with
+        (whnfTy fuel S Φ Γ Tf).bind fun
           | .pi A B =>
               (bidir fuel S Φ Γ u (some A)).bind fun _ =>
               finish fuel S Φ Γ expected (B.tsubst1 u)
           | _ => .error .notPi
-    | .pair t u, some (.sigma A B) =>
-        (bidir fuel S Φ Γ t (some A)).bind fun _ =>
-        (bidir fuel S Φ Γ u (some (B.tsubst1 t))).map fun _ => .sigma A B
-    | .pair _ _, some _ => .error .notSigma
+    | .pair t u, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .sigma A B =>
+              (bidir fuel S Φ Γ t (some A)).bind fun _ =>
+              (bidir fuel S Φ Γ u (some (B.tsubst1 t))).map fun _ => E
+          | _ => .error .notSigma
     | .pair _ _, none => .error .cannotInfer
     | .fst p, expected =>
         (bidir fuel S Φ Γ p none).bind fun Tp =>
-          match Tp with
+        (whnfTy fuel S Φ Γ Tp).bind fun
           | .sigma A _ => finish fuel S Φ Γ expected A
           | _ => .error .notSigma
     | .snd p, expected =>
         (bidir fuel S Φ Γ p none).bind fun Tp =>
-          match Tp with
+        (whnfTy fuel S Φ Γ Tp).bind fun
           | .sigma _ B => finish fuel S Φ Γ expected (B.tsubst1 (.fst p))
           | _ => .error .notSigma
-    | .plam t, some (.pathP A a0 a1) =>
-        (bidir fuel S Φ.dshift Γ.dshift t (some A)).bind fun _ =>
-        (convTm fuel S Φ Γ (t.dsubst1 .zero) a0 (A.dsubst1 .zero)).bind fun ok0 =>
-          if ok0 then
-            (convTm fuel S Φ Γ (t.dsubst1 .one) a1 (A.dsubst1 .one)).bind fun ok1 =>
-              if ok1 then
-                .ok (.pathP A a0 a1)
-              else
-                .error .rightBoundaryMismatch
-          else
-            .error .leftBoundaryMismatch
-    | .plam _, some _ => .error .notPathP
+    | .plam t, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .pathP A a0 a1 =>
+              (bidir fuel S Φ.dshift Γ.dshift t (some A)).bind fun _ =>
+              (convTm fuel S Φ Γ (t.dsubst1 .zero) a0 (A.dsubst1 .zero)).bind fun ok0 =>
+                if ok0 then
+                  (convTm fuel S Φ Γ (t.dsubst1 .one) a1 (A.dsubst1 .one)).bind fun ok1 =>
+                    if ok1 then
+                      .ok E
+                    else
+                      .error .rightBoundaryMismatch
+                else
+                  .error .leftBoundaryMismatch
+          | _ => .error .notPathP
     | .plam _, none => .error .cannotInfer
     | .papp p r, expected =>
         (bidir fuel S Φ Γ p none).bind fun Tp =>
-          match Tp with
+        (whnfTy fuel S Φ Γ Tp).bind fun
           | .pathP A _ _ => finish fuel S Φ Γ expected (A.dsubst1 r)
           | _ => .error .notPathP
     | .abort, some E =>
@@ -271,6 +309,96 @@ mutual
         (checkTyWf fuel S Φ Γ A).bind fun _ =>
         (bidir fuel S Φ Γ t (some A)).bind fun _ =>
         finish fuel S Φ Γ expected A
+    | .cEmpty l, expected =>
+        finish fuel S Φ Γ expected (.u l)
+    | .cUnit l, expected =>
+        finish fuel S Φ Γ expected (.u l)
+    | .cBool l, expected =>
+        finish fuel S Φ Γ expected (.u l)
+    | .cNat l, expected =>
+        finish fuel S Φ Γ expected (.u l)
+    | .cU l j, expected =>
+        if j < l then
+          finish fuel S Φ Γ expected (.u l)
+        else
+          .error .invalidUniverseLevel
+    | .cSum a b, expected =>
+        (bidir fuel S Φ Γ a none).bind fun Ta =>
+        (whnfTy fuel S Φ Γ Ta).bind fun
+          | .u l =>
+              (mapMismatchToLevel (bidir fuel S Φ Γ b (some (.u l)))).bind fun _ =>
+              finish fuel S Φ Γ expected (.u l)
+          | _ => .error .notUniverse
+    | .cPi a b, expected =>
+        (bidir fuel S Φ Γ a none).bind fun Ta =>
+        (whnfTy fuel S Φ Γ Ta).bind fun
+          | .u l =>
+              (mapMismatchToLevel (bidir fuel S Φ (.snoc Γ (.el a)) b (some (.u l)))).bind fun _ =>
+              finish fuel S Φ Γ expected (.u l)
+          | _ => .error .notUniverse
+    | .cSigma a b, expected =>
+        (bidir fuel S Φ Γ a none).bind fun Ta =>
+        (whnfTy fuel S Φ Γ Ta).bind fun
+          | .u l =>
+              (mapMismatchToLevel (bidir fuel S Φ (.snoc Γ (.el a)) b (some (.u l)))).bind fun _ =>
+              finish fuel S Φ Γ expected (.u l)
+          | _ => .error .notUniverse
+    | .cPathP a a0 a1, expected =>
+        (bidir fuel S Φ.dshift Γ.dshift a none).bind fun Ta =>
+        (whnfTy fuel S Φ.dshift Γ.dshift Ta).bind fun
+          | .u l =>
+              (bidir fuel S Φ Γ a0 (some (.el (a.dsubst1 .zero)))).bind fun _ =>
+              (bidir fuel S Φ Γ a1 (some (.el (a.dsubst1 .one)))).bind fun _ =>
+              finish fuel S Φ Γ expected (.u l)
+          | _ => .error .notUniverse
+    | .cGlue φ t e b, expected =>
+        (bidir fuel S Φ Γ b none).bind fun Tb =>
+        (whnfTy fuel S Φ Γ Tb).bind fun
+          | .u l =>
+              (mapMismatchToLevel (bidir fuel S (φ :: Φ) Γ t (some (.u l)))).bind fun _ =>
+              (bidir fuel S (φ :: Φ) Γ e (some (equivTy (.el t) (.el b)))).bind fun _ =>
+              finish fuel S Φ Γ expected (.u l)
+          | _ => .error .notUniverse
+    | .lift a, expected =>
+        (bidir fuel S Φ Γ a none).bind fun Ta =>
+        (whnfTy fuel S Φ Γ Ta).bind fun
+          | .u l => finish fuel S Φ Γ expected (.u (l + 1))
+          | _ => .error .notUniverse
+    | .glueTm φ U e B t a, expected =>
+        (checkTyWf fuel S (φ :: Φ) Γ U).bind fun _ =>
+        (checkTyWf fuel S Φ Γ B).bind fun _ =>
+        (bidir fuel S (φ :: Φ) Γ e (some (equivTy U B))).bind fun _ =>
+        (bidir fuel S (φ :: Φ) Γ t (some U)).bind fun _ =>
+        (bidir fuel S Φ Γ a (some B)).bind fun _ =>
+        (convTm fuel S (φ :: Φ) Γ (.app (.fst e) t) a B).bind fun ok =>
+          if ok then
+            finish fuel S Φ Γ expected (.glue φ U e B)
+          else
+            .error .badGlueBoundary
+    | .unglue φ e B g, expected =>
+        (checkTyWf fuel S Φ Γ B).bind fun _ =>
+        (bidir fuel S Φ Γ g none).bind fun Tg =>
+        (whnfTy fuel S Φ Γ Tg).bind fun Tg' =>
+          if entailsDec d Φ φ then
+            (bidir fuel S (φ :: Φ) Γ e (some (equivTy Tg' B))).bind fun _ =>
+            finish fuel S Φ Γ expected B
+          else
+            match Tg' with
+            | .glue φ' U' e' B' =>
+                if cofEqDec d Φ φ' φ then
+                  (convTy fuel S Φ Γ B' B).bind fun okB =>
+                    if okB then
+                      (bidir fuel S (φ :: Φ) Γ e (some (equivTy U' B))).bind fun _ =>
+                      (convTm fuel S (φ' :: Φ) Γ e' e (equivTy U' B')).bind fun okE =>
+                        if okE then
+                          finish fuel S Φ Γ expected B
+                        else
+                          .error .glueEquivMismatch
+                    else
+                      .error .glueEquivMismatch
+                else
+                  .error .glueEquivMismatch
+            | _ => .error .notGlue
 end
 
 /-- Synthesize a type for `t` in `(Φ, Γ)`. -/
@@ -338,6 +466,27 @@ mutual
         rw [heq0 _ rfl] at ha0
         rw [heq1 _ rfl] at ha1
         exact .pathP hA ha0 ha1
+    | .u l => exact .u rfl l hΓ
+    | .el a =>
+        simp only [checkTyWf] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha.tyWf hSig) hwh
+        cases Ta' with
+        | u l => exact .el rfl (.conv ha hTaEq)
+        | _ => cases h3
+    | .glue φ T e B =>
+        simp only [checkTyWf] at h
+        obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨_, h5, _⟩ := CheckOutcome.map_ok h4
+        have hT := checkTyWf_sound hSig fuel (hΓ.faceCons φ) T h1
+        have hB := checkTyWf_sound hSig fuel hΓ B h3
+        obtain ⟨he, heeq⟩ := bidir_sound hSig fuel (hΓ.faceCons φ) e (some (equivTy T B))
+          (fun _ hE => by cases hE; exact equivTy_tyWf hT (hB.faceCons φ)) h5
+        rw [heeq _ rfl] at he
+        exact .glue rfl hT hB he
 
   theorem bidir_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
       {Φ : FaceCtx d} {Γ : Ctx d n} (hΓ : CtxWf S Φ Γ) (t : Tm d n)
@@ -424,43 +573,48 @@ mutual
         cases expected with
         | none => simp only [bidir] at h; cases h
         | some E =>
-            cases E with
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
             | sum A B =>
-                simp only [bidir] at h
-                obtain ⟨_, h1, h2⟩ := CheckOutcome.map_ok h
-                subst h2
-                cases hExp (.sum A B) rfl with
+                obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
+                subst h3
+                cases hE' with
                 | sum hA hB =>
                     obtain ⟨ht, hteq⟩ := bidir_sound hSig fuel hΓ t (some A)
-                      (fun _ hE => by cases hE; exact hA) h1
+                      (fun _ hE => by cases hE; exact hA) h2
                     rw [hteq _ rfl] at ht
-                    exact ⟨.inl hA hB ht, fun _ hE => by cases hE; rfl⟩
-            | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ =>
-                simp only [bidir] at h; cases h
+                    exact ⟨.conv (.inl hA hB ht) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
     | .inr u =>
         cases expected with
         | none => simp only [bidir] at h; cases h
         | some E =>
-            cases E with
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
             | sum A B =>
-                simp only [bidir] at h
-                obtain ⟨_, h1, h2⟩ := CheckOutcome.map_ok h
-                subst h2
-                cases hExp (.sum A B) rfl with
+                obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
+                subst h3
+                cases hE' with
                 | sum hA hB =>
                     obtain ⟨hu, hueq⟩ := bidir_sound hSig fuel hΓ u (some B)
-                      (fun _ hE => by cases hE; exact hB) h1
+                      (fun _ hE => by cases hE; exact hB) h2
                     rw [hueq _ rfl] at hu
-                    exact ⟨.inr hA hB hu, fun _ hE => by cases hE; rfl⟩
-            | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ =>
-                simp only [bidir] at h; cases h
+                    exact ⟨.conv (.inr hA hB hu) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
     | .sumRec C u v t =>
         simp only [bidir] at h
         obtain ⟨Tt, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨ht, _⟩ := bidir_sound hSig fuel hΓ t none (fun _ hE => nomatch hE) h1
-        cases Tt with
+        obtain ⟨Tt', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ht0, _⟩ := bidir_sound hSig fuel hΓ t none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTtEq, hTt'⟩ := whnfTy_sound hSig fuel (ht0.tyWf hSig) hwh
+        cases Tt' with
         | sum A B =>
-            cases ht.tyWf hSig with
+            have ht : HasType S Φ Γ t (.sum A B) := .conv ht0 hTtEq
+            cases hTt' with
             | sum hA hB =>
                 obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
                 obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -477,7 +631,7 @@ mutual
                   (some (C.tsubst TSub.inrSub)) (fun _ hE => by cases hE; exact hInrWf) h7
                 rw [hveq _ rfl] at hv
                 exact finish_sound hSig fuel expected hExp (.sumRec hA hB hC hu hv ht) h8
-        | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ => cases h2
+        | _ => cases h2
     | .lam A t =>
         cases expected with
         | none =>
@@ -490,9 +644,11 @@ mutual
               (fun _ hE => nomatch hE) h3
             exact ⟨.lam hA ht, fun _ hE => nomatch hE⟩
         | some E =>
-            cases E with
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
             | pi A' B' =>
-                simp only [bidir] at h
                 obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
                 obtain ⟨eq, h3, h4⟩ := CheckOutcome.bind_ok h2
                 cases eq
@@ -500,7 +656,7 @@ mutual
                 · obtain ⟨_, h5, h6⟩ := CheckOutcome.map_ok h4
                   subst h6
                   have hA := checkTyWf_sound hSig fuel hΓ A h1
-                  cases hExp (.pi A' B') rfl with
+                  cases hE' with
                   | pi hA' hB' =>
                       have hAeq := convTy_sound hSig fuel hA hA' h3
                       have hB'_A : TyWf S Φ (.snoc Γ A) B' := hB'.ctxConv1 hA hAeq
@@ -509,34 +665,38 @@ mutual
                       rw [hteq _ rfl] at ht
                       have hPiEq : TyEq S Φ Γ (.pi A B') (.pi A' B') :=
                         .pi hA hAeq (.refl hB'_A)
-                      exact ⟨.conv (.lam hA ht) hPiEq, fun _ hE => by cases hE; rfl⟩
-            | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ =>
-                simp only [bidir] at h; cases h
+                      exact ⟨.conv (.lam hA ht) (hPiEq.trans hEEq.sym), fun _ hE => by cases hE; rfl⟩
+            | _ => cases h
     | .app f u =>
         simp only [bidir] at h
         obtain ⟨Tf, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨hf, _⟩ := bidir_sound hSig fuel hΓ f none (fun _ hE => nomatch hE) h1
-        cases Tf with
+        obtain ⟨Tf', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hf0, _⟩ := bidir_sound hSig fuel hΓ f none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTfEq, hTf'⟩ := whnfTy_sound hSig fuel (hf0.tyWf hSig) hwh
+        cases Tf' with
         | pi A B =>
-            cases hf.tyWf hSig with
+            have hf : HasType S Φ Γ f (.pi A B) := .conv hf0 hTfEq
+            cases hTf' with
             | pi hA _ =>
                 obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
                 obtain ⟨hu, hueq⟩ := bidir_sound hSig fuel hΓ u (some A)
                   (fun _ hE => by cases hE; exact hA) h3
                 rw [hueq _ rfl] at hu
                 exact finish_sound hSig fuel expected hExp (.app hf hu) h4
-        | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ => cases h2
+        | _ => cases h2
     | .pair t u =>
         cases expected with
         | none => simp only [bidir] at h; cases h
         | some E =>
-            cases E with
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
             | sigma A B =>
-                simp only [bidir] at h
                 obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
                 obtain ⟨_, h3, h4⟩ := CheckOutcome.map_ok h2
                 subst h4
-                cases hExp (.sigma A B) rfl with
+                cases hE' with
                 | sigma hA hB =>
                     obtain ⟨ht, hteq⟩ := bidir_sound hSig fuel hΓ t (some A)
                       (fun _ hE => by cases hE; exact hA) h1
@@ -545,32 +705,37 @@ mutual
                     obtain ⟨hu, hueq⟩ := bidir_sound hSig fuel hΓ u (some (B.tsubst1 t))
                       (fun _ hE => by cases hE; exact hBtWf) h3
                     rw [hueq _ rfl] at hu
-                    exact ⟨.pair hA hB ht hu, fun _ hE => by cases hE; rfl⟩
-            | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ =>
-                simp only [bidir] at h; cases h
+                    exact ⟨.conv (.pair hA hB ht hu) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h
     | .fst p =>
         simp only [bidir] at h
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨hp, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
-        cases Tp with
+        obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTpEq, _⟩ := whnfTy_sound hSig fuel (hp0.tyWf hSig) hwh
+        cases Tp' with
         | sigma A B =>
-            exact finish_sound hSig fuel expected hExp (.fst hp) h2
-        | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ => cases h2
+            exact finish_sound hSig fuel expected hExp (.fst (.conv hp0 hTpEq)) h2
+        | _ => cases h2
     | .snd p =>
         simp only [bidir] at h
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨hp, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
-        cases Tp with
+        obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTpEq, _⟩ := whnfTy_sound hSig fuel (hp0.tyWf hSig) hwh
+        cases Tp' with
         | sigma A B =>
-            exact finish_sound hSig fuel expected hExp (.snd hp) h2
-        | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ => cases h2
+            exact finish_sound hSig fuel expected hExp (.snd (.conv hp0 hTpEq)) h2
+        | _ => cases h2
     | .plam t =>
         cases expected with
         | none => simp only [bidir] at h; cases h
         | some E =>
-            cases E with
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
             | pathP A a0 a1 =>
-                simp only [bidir] at h
                 obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
                 obtain ⟨ok0, h3, h4⟩ := CheckOutcome.bind_ok h2
                 cases ok0
@@ -579,24 +744,25 @@ mutual
                   cases ok1
                   · cases h6
                   · cases h6
-                    cases hExp (.pathP A a0 a1) rfl with
+                    cases hE' with
                     | pathP hA ha0 ha1 =>
                         obtain ⟨ht, hteq⟩ := bidir_sound hSig fuel hΓ.dshift t (some A)
                           (fun _ hE => by cases hE; exact hA) h1
                         rw [hteq _ rfl] at ht
                         have h0 := convTm_sound hSig fuel (ht.dsubst1 .zero) ha0 h3
                         have h1' := convTm_sound hSig fuel (ht.dsubst1 .one) ha1 h5
-                        exact ⟨.plam hA ht h0 h1', fun _ hE => by cases hE; rfl⟩
-            | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ =>
-                simp only [bidir] at h; cases h
+                        exact ⟨.conv (.plam hA ht h0 h1') hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h
     | .papp p r =>
         simp only [bidir] at h
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
-        obtain ⟨hp, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
-        cases Tp with
+        obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTpEq, _⟩ := whnfTy_sound hSig fuel (hp0.tyWf hSig) hwh
+        cases Tp' with
         | pathP A a0 a1 =>
-            exact finish_sound hSig fuel expected hExp (.papp hp r) h2
-        | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ => cases h2
+            exact finish_sound hSig fuel expected hExp (.papp (.conv hp0 hTpEq) r) h2
+        | _ => cases h2
     | .abort =>
         cases expected with
         | none => simp only [bidir] at h; cases h
@@ -684,6 +850,196 @@ mutual
           (fun _ hE => by cases hE; exact hA) h3
         rw [hteq _ rfl] at ht
         exact finish_sound hSig fuel expected hExp (.ann hA ht) h4
+    | .cEmpty l =>
+        simp only [bidir] at h
+        exact finish_sound hSig fuel expected hExp (.cEmpty rfl l hΓ) h
+    | .cUnit l =>
+        simp only [bidir] at h
+        exact finish_sound hSig fuel expected hExp (.cUnit rfl l hΓ) h
+    | .cBool l =>
+        simp only [bidir] at h
+        exact finish_sound hSig fuel expected hExp (.cBool rfl l hΓ) h
+    | .cNat l =>
+        simp only [bidir] at h
+        exact finish_sound hSig fuel expected hExp (.cNat rfl l hΓ) h
+    | .cU l j =>
+        simp only [bidir] at h
+        split at h
+        · next hjl => exact finish_sound hSig fuel expected hExp (.cU rfl hjl hΓ) h
+        · cases h
+    | .cSum a b =>
+        simp only [bidir] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        cases Ta' with
+        | u l =>
+            have ha : HasType S Φ Γ a (.u l) := .conv ha0 hTaEq
+            obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+            obtain ⟨hb, hbeq⟩ := bidir_sound hSig fuel hΓ b (some (.u l))
+              (fun _ hE => by cases hE; exact .u rfl l hΓ) (mapMismatchToLevel_ok h3)
+            rw [hbeq _ rfl] at hb
+            exact finish_sound hSig fuel expected hExp (.cSum rfl ha hb) h4
+        | _ => cases h2
+    | .cPi a b =>
+        simp only [bidir] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        cases Ta' with
+        | u l =>
+            have ha : HasType S Φ Γ a (.u l) := .conv ha0 hTaEq
+            obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+            have hCtx' : CtxWf S Φ (.snoc Γ (.el a)) := .snoc hΓ (.el rfl ha)
+            obtain ⟨hb, hbeq⟩ := bidir_sound hSig fuel hCtx' b (some (.u l))
+              (fun _ hE => by cases hE; exact .u rfl l hCtx') (mapMismatchToLevel_ok h3)
+            rw [hbeq _ rfl] at hb
+            exact finish_sound hSig fuel expected hExp (.cPi rfl ha hb) h4
+        | _ => cases h2
+    | .cSigma a b =>
+        simp only [bidir] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        cases Ta' with
+        | u l =>
+            have ha : HasType S Φ Γ a (.u l) := .conv ha0 hTaEq
+            obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+            have hCtx' : CtxWf S Φ (.snoc Γ (.el a)) := .snoc hΓ (.el rfl ha)
+            obtain ⟨hb, hbeq⟩ := bidir_sound hSig fuel hCtx' b (some (.u l))
+              (fun _ hE => by cases hE; exact .u rfl l hCtx') (mapMismatchToLevel_ok h3)
+            rw [hbeq _ rfl] at hb
+            exact finish_sound hSig fuel expected hExp (.cSigma rfl ha hb) h4
+        | _ => cases h2
+    | .cPathP a a0 a1 =>
+        simp only [bidir] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ.dshift a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        cases Ta' with
+        | u l =>
+            have ha : HasType S Φ.dshift Γ.dshift a (.u l) := .conv ha0 hTaEq
+            obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+            obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+            obtain ⟨ha0', h0eq⟩ := bidir_sound hSig fuel hΓ a0 (some (.el (a.dsubst1 .zero)))
+              (fun _ hE => by cases hE; exact .el rfl (ha.dsubst1 .zero)) h3
+            rw [h0eq _ rfl] at ha0'
+            obtain ⟨ha1', h1eq⟩ := bidir_sound hSig fuel hΓ a1 (some (.el (a.dsubst1 .one)))
+              (fun _ hE => by cases hE; exact .el rfl (ha.dsubst1 .one)) h5
+            rw [h1eq _ rfl] at ha1'
+            exact finish_sound hSig fuel expected hExp (.cPathP rfl ha ha0' ha1') h6
+        | _ => cases h2
+    | .cGlue φ t e b =>
+        simp only [bidir] at h
+        obtain ⟨Tb, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Tb', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hb0, _⟩ := bidir_sound hSig fuel hΓ b none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTbEq, _⟩ := whnfTy_sound hSig fuel (hb0.tyWf hSig) hwh
+        cases Tb' with
+        | u l =>
+            have hb : HasType S Φ Γ b (.u l) := .conv hb0 hTbEq
+            obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+            obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+            obtain ⟨ht, hteq⟩ := bidir_sound hSig fuel (hΓ.faceCons φ) t (some (.u l))
+              (fun _ hE => by cases hE; exact .u rfl l (hΓ.faceCons φ)) (mapMismatchToLevel_ok h3)
+            rw [hteq _ rfl] at ht
+            obtain ⟨he, heeq⟩ := bidir_sound hSig fuel (hΓ.faceCons φ) e (some (equivTy (.el t) (.el b)))
+              (fun _ hE => by cases hE; exact equivTy_tyWf (.el rfl ht) ((TyWfFrag.el rfl hb).faceCons φ)) h5
+            rw [heeq _ rfl] at he
+            exact finish_sound hSig fuel expected hExp (.cGlue rfl ht hb he) h6
+        | _ => cases h2
+    | .lift a =>
+        simp only [bidir] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        cases Ta' with
+        | u l =>
+            exact finish_sound hSig fuel expected hExp (.lift rfl (.conv ha0 hTaEq)) h2
+        | _ => cases h2
+    | .glueTm φ U e B t a =>
+        simp only [bidir] at h
+        obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+        obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
+        obtain ⟨_, h9, h10⟩ := CheckOutcome.bind_ok h8
+        obtain ⟨ok, h11, h12⟩ := CheckOutcome.bind_ok h10
+        cases ok
+        · cases h12
+        · have hU := checkTyWf_sound hSig fuel (hΓ.faceCons φ) U h1
+          have hB := checkTyWf_sound hSig fuel hΓ B h3
+          obtain ⟨he, heeq⟩ := bidir_sound hSig fuel (hΓ.faceCons φ) e (some (equivTy U B))
+            (fun _ hE => by cases hE; exact equivTy_tyWf hU (hB.faceCons φ)) h5
+          rw [heeq _ rfl] at he
+          obtain ⟨ht, hteq⟩ := bidir_sound hSig fuel (hΓ.faceCons φ) t (some U)
+            (fun _ hE => by cases hE; exact hU) h7
+          rw [hteq _ rfl] at ht
+          obtain ⟨ha, haeq⟩ := bidir_sound hSig fuel hΓ a (some B)
+            (fun _ hE => by cases hE; exact hB) h9
+          rw [haeq _ rfl] at ha
+          have happ : HasType S (φ :: Φ) Γ (.app (.fst e) t) B := by
+            have h0 := HasType.app (.fst he) ht
+            rw [Ty.tsubst1_tshift] at h0; exact h0
+          have hbd := convTm_sound hSig fuel happ (ha.faceCons φ) h11
+          exact finish_sound hSig fuel expected hExp (.glueTm rfl hU hB he ht ha hbd) h12
+    | .unglue φ e B g =>
+        simp only [bidir] at h
+        obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Tg, h3, h4⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨Tg', hwh, h4⟩ := CheckOutcome.bind_ok h4
+        have hB := checkTyWf_sound hSig fuel hΓ B h1
+        obtain ⟨hg0, _⟩ := bidir_sound hSig fuel hΓ g none (fun _ hE => nomatch hE) h3
+        obtain ⟨hTgEq, hTg'⟩ := whnfTy_sound hSig fuel (hg0.tyWf hSig) hwh
+        have hg : HasType S Φ Γ g Tg' := .conv hg0 hTgEq
+        cases hφDec : entailsDec d Φ φ with
+        | true =>
+            simp only [hφDec, ↓reduceIte] at h4
+            obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+            obtain ⟨he, heeq⟩ := bidir_sound hSig fuel (hΓ.faceCons φ) e (some (equivTy Tg' B))
+              (fun _ hE => by cases hE; exact equivTy_tyWf (hTg'.faceCons φ) (hB.faceCons φ)) h5
+            rw [heeq _ rfl] at he
+            have hFace : TyEq S Φ Γ (.glue φ Tg' e B) Tg' :=
+              .glue_face rfl (entailsDec_sound Φ φ hφDec) (hTg'.faceCons φ) hB he
+            have hgGlue : HasType S Φ Γ g (.glue φ Tg' e B) := .conv hg hFace.sym
+            exact finish_sound hSig fuel expected hExp (.unglue rfl (hTg'.faceCons φ) hB he hgGlue) h6
+        | false =>
+            simp only [hφDec, Bool.false_eq_true, ↓reduceIte] at h4
+            cases Tg' with
+            | glue φ' U' e' B' =>
+                cases hφEqDec : cofEqDec d Φ φ' φ with
+                | false => simp only [hφEqDec, Bool.false_eq_true, ↓reduceIte] at h4; cases h4
+                | true =>
+                    simp only [hφEqDec, ↓reduceIte] at h4
+                    obtain ⟨okB, hB_ok, h5⟩ := CheckOutcome.bind_ok h4
+                    cases okB
+                    · cases h5
+                    · obtain ⟨_, h6, h7⟩ := CheckOutcome.bind_ok h5
+                      obtain ⟨okE, hE_ok, h8⟩ := CheckOutcome.bind_ok h7
+                      cases okE
+                      · cases h8
+                      · cases hTg' with
+                        | glue _ hU' hB' he' =>
+                            have hφ := cofEqDec_sound Φ φ' φ hφEqDec
+                            have hBEq := convTy_sound hSig fuel hB' hB hB_ok
+                            have hU'_φ := hU'.faceCut (faceEntails_cons_of_cofEq hφ)
+                            obtain ⟨he_φ, heeq⟩ := bidir_sound hSig fuel (hΓ.faceCons φ) e (some (equivTy U' B))
+                              (fun _ hE => by cases hE; exact equivTy_tyWf hU'_φ (hB.faceCons φ)) h6
+                            rw [heeq _ rfl] at he_φ
+                            have he_cut := he_φ.faceCut (faceEntails_cons_of_cofEq (CofEq.symm hφ))
+                            have hEqTy := equivTy_cong hU' (hB'.faceCons φ') (.refl hU') (hBEq.faceCons φ')
+                            have he_φ' : HasType S (φ' :: Φ) Γ e (equivTy U' B') := .conv he_cut hEqTy.sym
+                            have heEq := convTm_sound hSig fuel he' he_φ' hE_ok
+                            have hGlueEq : TyEq S Φ Γ (.glue φ' U' e' B') (.glue φ U' e B) :=
+                              .glue_cong rfl hφ (.refl hU') hBEq heEq
+                            exact finish_sound hSig fuel expected hExp
+                              (.unglue rfl hU'_φ hB he_φ (.conv hg hGlueEq)) h8
+            | _ => cases h4
 end
 
 theorem inferType_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}

@@ -196,19 +196,43 @@ private def afSampleSig : Sig :=
 private theorem afSampleSig_wf : Rules.SigWf afSampleSig :=
   checkSig_sound 64 (by rfl)
 
-private theorem afSampleSig_af : Rules.AssumptionFree afSampleSig := by
-  repeat (first | exact trivial | exact ⟨by assumption, by intro h; cases h⟩ | constructor)
-  all_goals (first | exact trivial | (intro h; cases h))
+-- Direct `SigWfF2` witness for semantic model theorems (`M3.7` lifts `Model` to full `F3`)
+private def modelIdBoolDecl : Decl :=
+  { ty := .pi .bool .bool, kind := .defDecl (.lam .bool (.var 0)) }
 
--- Semantic model consequences on the checked 10-declaration signature
-example (t : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil t .empty :=
-  Model.consistency afSampleSig_af afSampleSig_wf t
+private def modelNotDecl : Decl :=
+  { ty := .pi .bool .bool, kind := .defDecl (.lam .bool (.boolRec .bool (.var 0) .false .true)) }
 
-example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil p (.pathP .bool .true .false) :=
-  Model.path_bool_disjoint afSampleSig_af afSampleSig_wf p
+private def f2ModelSig : Sig :=
+  Sig.nil
+    |> (·.snoc modelIdBoolDecl)
+    |> (·.snoc modelNotDecl)
+    |> (·.snoc opaqueZeroDecl)
 
-example : ¬ Rules.TmEq afSampleSig (d := 0) [] .nil .true .false .bool :=
-  Model.bool_disjoint afSampleSig_af afSampleSig_wf
+private theorem f2ModelSig_af : Rules.AssumptionFree f2ModelSig := by
+  refine ⟨⟨⟨trivial, by intro h; cases h⟩, by intro h; cases h⟩, by intro h; cases h⟩
+
+private theorem f2ModelSig_wf : Rules.SigWfF2 f2ModelSig := by
+  have h1 : Rules.SigWfF2 (Sig.nil.snoc modelIdBoolDecl) :=
+    .defDecl .nil (.pi (.bool .nil) (.bool (.snoc .nil (.bool .nil))))
+      (.lam (.bool .nil) (.var (.snoc .nil (.bool .nil)) 0))
+  have h2 : Rules.SigWfF2 ((Sig.nil.snoc modelIdBoolDecl).snoc modelNotDecl) :=
+    .defDecl h1 (.pi (.bool .nil) (.bool (.snoc .nil (.bool .nil))))
+      (.lam (.bool .nil) (.boolRec (.bool (.snoc (.snoc .nil (.bool .nil)) (.bool (.snoc .nil (.bool .nil)))))
+        (.var (.snoc .nil (.bool .nil)) 0)
+        (.false (.snoc .nil (.bool .nil)))
+        (.true (.snoc .nil (.bool .nil)))))
+  exact .opaqueDecl h2 (.nat .nil) (.zero .nil)
+
+-- Semantic model consequences on the checked `F2` signature
+example (t : Tm 0 0) : ¬ Rules.HasTypeF2 f2ModelSig [] .nil t .empty :=
+  Model.consistency f2ModelSig_af f2ModelSig_wf t
+
+example (p : Tm 0 0) : ¬ Rules.HasTypeF2 f2ModelSig [] .nil p (.pathP .bool .true .false) :=
+  Model.path_bool_disjoint f2ModelSig_af f2ModelSig_wf p
+
+example : ¬ Rules.TmEqF2 f2ModelSig (d := 0) [] .nil .true .false .bool :=
+  Model.bool_disjoint f2ModelSig_af f2ModelSig_wf
 
 example : Model.EvalNat afSampleSig (.const 9) 0 :=
   Model.Steps.single (.const_opaque (A := .nat) (body := .zero) rfl)
@@ -792,24 +816,11 @@ example :
     let lhs : Tm 1 1 := .sumRec .nat (.var 0) .zero fh
     convTm 32 .nil [] (.snoc .nil .nat) lhs .zero .nat = .ok true := rfl
 
--- Semantic model consequences on the checked 11-declaration `F2` signature!
+-- Verified full-signature check on the 11-declaration `F2` signature!
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 1600000 in
 private theorem f2Sig_wf : Rules.SigWf f2Sig :=
   checkSig_sound 64 (by rfl)
-
-private theorem f2Sig_af : Rules.AssumptionFree f2Sig := by
-  repeat (first | exact trivial | exact ⟨by assumption, by intro h; cases h⟩ | constructor)
-  all_goals (first | exact trivial | (intro h; cases h))
-
-example (t : Tm 0 0) : ¬ Rules.HasType f2Sig [] .nil t .empty :=
-  Model.consistency f2Sig_af f2Sig_wf t
-
-example (p : Tm 0 0) : ¬ Rules.HasType f2Sig [] .nil p (.pathP .bool .true .false) :=
-  Model.path_bool_disjoint f2Sig_af f2Sig_wf p
-
-example : ¬ Rules.TmEq f2Sig (d := 0) [] .nil .true .false .bool :=
-  Model.bool_disjoint f2Sig_af f2Sig_wf
 
 -- M2.6 bidirectional annotation regression positive test:
 -- annotated `fst ((zero, zero) : Sigma (x : Nat) * Nat)` checks cleanly
@@ -818,3 +829,145 @@ example :
     checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat)))⟩ = .ok () := rfl
 
 end Feijoa.Kan.Tests
+
+/-! ## Fragment `F3` Tests: Predicative Tarski Universes, `Glue`, and Computational Univalence -/
+
+namespace Feijoa.F3.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private abbrev nil0 : Ctx 0 0 := .nil
+
+-- 1. Universe hierarchy & stratification
+example : checkTyWf 16 .nil [] nil0 (.u 0) = .ok () := rfl
+example : checkTyWf 16 .nil [] nil0 (.u 1) = .ok () := rfl
+example : checkType 16 .nil [] nil0 (.cBool 0) (.u 0) = .ok () := rfl
+example : checkType 16 .nil [] nil0 (.cNat 0) (.u 0) = .ok () := rfl
+example : checkType 16 .nil [] nil0 (.cU 1 0) (.u 1) = .ok () := rfl
+example : checkType 16 .nil [] nil0 (.cU 2 1) (.u 2) = .ok () := rfl
+example : inferType 16 .nil [] nil0 (.cU 0 0) = .error .invalidUniverseLevel := rfl
+example : inferType 16 .nil [] nil0 (.cU 1 2) = .error .invalidUniverseLevel := rfl
+example : inferType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
+
+-- 2. `El` decoding & `lift` cumulativity
+example : convTy 16 .nil [] nil0 (.el (.cBool 0)) .bool = .ok true := rfl
+example : convTy 16 .nil [] nil0 (.el (.cNat 0)) .nat = .ok true := rfl
+example : convTy 16 .nil [] nil0 (.el (.cU 1 0)) (.u 0) = .ok true := rfl
+example : convTy 16 .nil [] nil0 (.el (.cPi (.cBool 0) (.cNat 0))) (.pi .bool .nat) = .ok true := rfl
+example : convTy 16 .nil [] nil0 (.el (.cSum (.cBool 0) (.cUnit 0))) (.sum .bool .unit) = .ok true := rfl
+example : convTy 16 .nil [] nil0 (.el (.cSigma (.cNat 0) (.cBool 0))) (.sigma .nat .bool) = .ok true := rfl
+example : convTy 16 .nil [] nil0 (.el (.cPathP (.cBool 0) .true .true)) (.pathP .bool .true .true) = .ok true := rfl
+example : checkType 16 .nil [] nil0 (.lift (.cBool 0)) (.u 1) = .ok () := rfl
+example : convTy 16 .nil [] nil0 (.el (.lift (.cBool 0))) .bool = .ok true := rfl
+example : convTm 16 .nil [] nil0 (.lift (.cBool 0)) (.cBool 1) (.u 1) = .ok true := rfl
+example : convTm 16 .nil [] nil0 (.lift (.cU 1 0)) (.cU 2 0) (.u 2) = .ok true := rfl
+
+-- 3. `idEquiv` checks at `equivTy A A`
+example : checkType 32 .nil [] nil0 (idEquiv .bool) (equivTy .bool .bool) = .ok () := rfl
+example : checkType 32 .nil [] nil0 (idEquiv .nat) (equivTy .nat .nat) = .ok () := rfl
+
+-- 4. `Glue`, `glueTm`, `unglue` formation, face reduction, and β/η
+example : checkTyWf 32 .nil [] nil0 (.glue .ctop .nat (idEquiv .nat) .nat) = .ok () := rfl
+example : convTy 32 .nil [] nil0 (.glue .ctop .nat (idEquiv .nat) .nat) .nat = .ok true := rfl
+example : checkTyWf 32 .nil [] nil0 (.glue .cbot .bool (idEquiv .bool) .nat) = .ok () := rfl
+example :
+    let g := Tm.glueTm .cbot .bool (idEquiv .bool) .nat .abort .zero
+    checkType 32 .nil [] nil0 g (.glue .cbot .bool (idEquiv .bool) .nat) = .ok () := rfl
+example :
+    let g := Tm.glueTm .cbot .bool (idEquiv .bool) .nat .abort .zero
+    convTm 32 .nil [] nil0 (.unglue .cbot (idEquiv .bool) .nat g) .zero .nat = .ok true := rfl
+example :
+    let g := Tm.glueTm .ctop .nat (idEquiv .nat) .nat .zero .zero
+    convTm 32 .nil [] nil0 g .zero .nat = .ok true := rfl
+
+-- 5. Computational Univalence: `not : Bool → Bool` as a certified equivalence `negEquiv`
+private def notTm {d n : Nat} : Tm d n :=
+  .lam .bool (.boolRec .bool (.var 0) .false .true)
+
+private def notNotEq {d n : Nat} (b : Tm d n) : Tm d n :=
+  .boolRec (.pathP .bool (.app notTm (.app notTm (.var 0))) (.var 0)) b (.plam .true) (.plam .false)
+
+-- Fiber contraction for `y = true` (center `false`) and `y = false` (center `true`)
+private def negFiberContr (yCenter yVal : Tm 0 0) : Tm 0 0 :=
+  let fib0 : Ty 0 0 := hfiber .bool .bool notTm yVal
+  let mkPath : Tm 0 2 :=
+    let p : Tm 0 2 := .var 0
+    let φi : Cof 2 := .cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one)
+    let qSq : Tm 2 2 :=
+      Tm.hcom .bool .one (.var 0) φi
+        (.split (.ceq (.var 2) .zero) yVal.closedShift
+                (.ceq (.var 2) .one) (.papp p.dshift.dshift.dshift (.var 0)))
+        yVal.closedShift
+    let qSq0 : Tm 1 2 :=
+      Tm.hcom .bool .one .zero (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
+        (.split (.ceq (.var 1) .zero) yVal.closedShift
+                (.ceq (.var 1) .one) (.papp p.dshift.dshift (.var 0)))
+        yVal.closedShift
+    let xLine : Tm 1 2 := .app notTm qSq0
+    let φij : Cof 2 :=
+      .cor (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
+           (.cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one))
+    let tubeIJ : Tm 3 2 :=
+      .split (.cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one))
+        (.split (.ceq (.var 1) .zero) (.papp (notNotEq qSq0.dshift.dshift) (.var 0))
+                (.ceq (.var 1) .one) yVal.closedShift)
+        (.cor (.ceq (.var 2) .zero) (.ceq (.var 2) .one))
+        (.split (.ceq (.var 2) .zero) yVal.closedShift
+                (.ceq (.var 2) .one) (.papp p.dshift.dshift.dshift (.var 1)))
+    let qSq' : Tm 2 2 := Tm.hcom .bool .one .zero φij tubeIJ qSq
+    .plam (.pair xLine (.plam qSq'))
+  let motive : Ty 0 2 :=
+    .pi (.pathP .bool (.app notTm (.var 0)) yVal.closedShift)
+      (.pathP fib0.closedShift
+        (.pair yCenter.closedShift (.plam yVal.closedShift))
+        (.pair (.var 1) (.var 0)))
+  let contrFn : Tm 0 0 :=
+    .lam fib0
+      (.app (.boolRec motive (.fst (.var 0))
+              (.lam (.pathP .bool (.app notTm .true) yVal.closedShift) mkPath)
+              (.lam (.pathP .bool (.app notTm .false) yVal.closedShift) mkPath))
+            (.snd (.var 0)))
+  .pair (.pair yCenter (.plam yVal.closedShift)) contrFn
+
+private def negEquiv : Tm 0 0 :=
+  .pair notTm
+    (.lam .bool
+      (.boolRec (isContr (hfiber .bool .bool notTm (.var 0)))
+        (.var 0)
+        (negFiberContr .false .true).tshift
+        (negFiberContr .true .false).tshift))
+
+-- `negEquiv` checks as a valid equivalence `Bool ≃ Bool`!
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1600000 in
+example : checkType 64 .nil [] nil0 negEquiv (equivTy .bool .bool) = .ok () := rfl
+
+-- Univalence path `ua Bool Bool negEquiv : PathP (_. U 0) (cBool 0) (cBool 0)`
+private def uaNeg : Tm 0 0 :=
+  .plam
+    (.cGlue (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
+      (.cBool 0)
+      (.split (.ceq (.var 0) .zero) negEquiv.dshift
+              (.ceq (.var 0) .one) (idEquiv .bool).dshift)
+      (.cBool 0))
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1600000 in
+example : checkType 64 .nil [] nil0 uaNeg (.pathP (.u 0) (.cBool 0) (.cBool 0)) = .ok () := rfl
+
+-- Computational Univalence β-computation: transporting `true` along `ua negEquiv` computes to `false`,
+-- and transporting `false` computes to `true`!
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1600000 in
+example :
+    let transportTrue : Tm 0 0 := Tm.coe (.el (.papp uaNeg.dshift (.var 0))) .zero .one .true
+    convTm 64 .nil [] nil0 transportTrue .false .bool = .ok true := rfl
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1600000 in
+example :
+    let transportFalse : Tm 0 0 := Tm.coe (.el (.papp uaNeg.dshift (.var 0))) .zero .one .false
+    convTm 64 .nil [] nil0 transportFalse .true .bool = .ok true := rfl
+
+end Feijoa.F3.Tests
