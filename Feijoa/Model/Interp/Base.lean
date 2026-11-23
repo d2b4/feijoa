@@ -219,7 +219,7 @@ theorem faceSat_dshift_cons_lift {k d : Nat} {ρ : DSub k d} {φ : Cof d} {Φ : 
   rw [Cof.dshift, cofSat_dsubst, dsub_lift_comp_shift]
   exact cofSat_mono DSub.shift ρ φ hφ
 
-private theorem ctxRel_sym {S : Sig} :
+theorem ctxRel_sym {S : Sig} :
     ∀ {d n : Nat} {Γ : Ctx d n} {k : Nat} {ρ : DSub k d} {σ1 σ2 : TSub k 0 n},
       CtxRel S Γ ρ σ1 σ2 → CtxRel S Γ ρ σ2 σ1
   | _, _, .nil, _, _, _, _, _ => trivial
@@ -479,6 +479,9 @@ theorem tyOk_bool {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
 
 theorem tyOk_nat {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
     TyOk S Φ Γ .nat := ⟨0, fun _ _ => ⟨NatPer S, semTyAt_nat⟩⟩
+
+theorem tyOk_s1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+    TyOk S Φ Γ .s1 := ⟨0, fun _ _ => ⟨S1Per S, semTyAt_s1⟩⟩
 
 theorem tyOk_u {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
     TyOk S Φ Γ (.u l) := ⟨l + 1, fun _ _ => ⟨UnivPer S l, semTyAt_u (Nat.lt_succ_self l)⟩⟩
@@ -827,6 +830,10 @@ theorem tyEqOk_el_cBool {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l
 theorem tyEqOk_el_cNat {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
     TyEqOk S Φ Γ (.el (.cNat l)) .nat :=
   ⟨0, fun _ _ => ⟨NatPer S, semTyAt_step_left semTyAt_nat fun _ => .el_cNat l⟩⟩
+
+theorem tyEqOk_el_cS1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    TyEqOk S Φ Γ (.el (.cS1 l)) .s1 :=
+  ⟨0, fun _ _ => ⟨S1Per S, semTyAt_step_left semTyAt_s1 fun _ => .el_cS1 l⟩⟩
 
 theorem tyEqOk_el_cU {S : Sig} {d n l j : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     (hjl : j < l) : TyEqOk S Φ Γ (.el (.cU l j)) (.u j) :=

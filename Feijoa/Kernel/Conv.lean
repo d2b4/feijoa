@@ -343,6 +343,16 @@ private def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn
                   | _ => .ok none
             | none => .ok none
       | _ => .ok none
+  | .s1Rec C1 b1 l1 x1 =>
+      match u with
+      | .s1Rec C2 b2 l2 x2 =>
+          let checks :=
+            convAnd (cty Φ (.snoc Γ .s1) C1 C2) fun _ =>
+              convAnd (ctm Φ Γ b1 b2 (C1.tsubst1 .base)) fun _ =>
+                convAnd (ctm Φ.dshift Γ.dshift l1 l2 (C1.dshift.tsubst1 (.loop (.var 0)))) fun _ =>
+                  ctm Φ Γ x1 x2 .s1
+          checks.bind fun ok => if ok then .ok (some (C1.tsubst1 x1)) else .ok none
+      | _ => .ok none
   | .com A1 r1 r1' φ1 t1 b1 =>
       match u with
       | .com A2 r2 r2' φ2 t2 b2 =>
@@ -402,6 +412,14 @@ private def convTmCanonCore (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
           | .cons h2 t2 => convAnd (ctm Φ Γ h1 h2 A1) fun _ => ctm Φ Γ t1 t2 (.list A1)
           | _ => convNeutBool cneut Φ Γ t u
       | _ => convNeutBool cneut Φ Γ t u
+  | .s1 =>
+      match t with
+      | .base => match u with | .base => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | .loop r1 =>
+          match u with
+          | .loop r2 => if entailsDec d Φ (.ceq r1 r2) then .ok true else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
   | .u l =>
       match t with
       | .cEmpty l1 => match u with | .cEmpty l2 => if l1 = l2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
@@ -441,6 +459,7 @@ private def convTmCanonCore (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
           match u with
           | .cList a2 => ctm Φ Γ a1 a2 (.u l)
           | _ => convNeutBool cneut Φ Γ t u
+      | .cS1 l1 => match u with | .cS1 l2 => if l1 = l2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
       | .lift a1 =>
           match u with
           | .lift a2 =>
@@ -479,7 +498,7 @@ private def convTmDirect (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNe
     | .glue φ T e B =>
         convAnd (ctm (φ :: Φ) Γ t u T) fun _ =>
           ctm Φ Γ (.unglue φ e B t) (.unglue φ e B u) B
-    | .empty | .bool | .nat | .sum _ _ | .list _ | .u _ | .el _ =>
+    | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .u _ | .el _ =>
         -- Lazy δ-unfolding: first reduce without unfolding top-level transparent constants.
         (whnfTm fuel false S Φ Γ t).bind fun t1 =>
           (whnfTm fuel false S Φ Γ u).bind fun u1 =>
@@ -692,7 +711,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   exact hAEq.trans (hmid.trans hBEq.sym)
               | _ => exact hRhs h
         | _ => cases h
-    | empty | unit | bool | nat | u _ => cases h
+    | empty | unit | bool | nat | s1 | u _ => cases h
 
 private theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {cty : ConvTyFn} {ctm : ConvTmFn} {cneut : ConvNeutFn}
@@ -791,6 +810,18 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
               exact .cons_cong
                 (ihTm (.conv hh1 hEq1.list_inj) (.conv hh2 hEq2.list_inj) hh_ok)
                 (ihTm (.conv ht1 hEq1) (.conv ht2 hEq2) ht_ok)
+          | _ => exact hNeut h
+      | _ => exact hNeut h
+  | s1 =>
+      cases t with
+      | base => cases u with | base => exact .refl ht | _ => exact hNeut h
+      | loop r1 =>
+          cases u with
+          | loop r2 =>
+              dsimp only [convTmCanonCore] at h
+              cases hr : entailsDec d Φ (.ceq r1 r2) with
+              | false => simp only [hr, Bool.false_eq_true, ↓reduceIte] at h; cases h
+              | true => exact .loop_cong ht.ctxWf (entailsDec_sound Φ (.ceq r1 r2) hr)
           | _ => exact hNeut h
       | _ => exact hNeut h
   | u l =>
@@ -919,6 +950,14 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
               obtain ⟨_, ha1, hEq1⟩ := ht.inv_cList hSig
               obtain ⟨_, ha2, hEq2⟩ := hu.inv_cList hSig
               exact .cList_cong (ihTm (.conv ha1 hEq1) (.conv ha2 hEq2) h)
+          | _ => exact hNeut h
+      | cS1 l1 =>
+          cases u with
+          | cS1 l2 =>
+              dsimp only [convTmCanonCore] at h
+              split at h
+              · next heq => subst heq; exact .refl ht
+              · cases h
           | _ => exact hNeut h
       | lift a1 =>
           cases u with
@@ -1051,7 +1090,7 @@ private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           have hTeq := ihTm htT huT h1
           have hBeq := ihTm (.unglue hT hB he ht0) (.unglue hT hB he hu0) h2
           exact .conv (.glue_eta hT hB he ht0 hu0 hTeq hBeq) hAEq.sym
-  | empty | bool | nat | sum _ _ | list _ | u _ | el _ =>
+  | empty | bool | nat | sum _ _ | list _ | s1 | u _ | el _ =>
       obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
       obtain ⟨u1, hu1_ok, h⟩ := CheckOutcome.bind_ok h
       obtain ⟨ht1Eq, ht1⟩ := whnfTm_sound hSig fuel false ht0 ht1_ok
@@ -1485,6 +1524,28 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                         ((hBodyWf.dsubst1_cong hrEq).trans (hBody2.dsubst1 r2)).trans hT2⟩
                   | _ => cases h
       | _ => simp only [convNeutStep] at h; cases h
+  | s1Rec C1 b1 l1 x1 =>
+      cases u with
+      | s1Rec C2 b2 l2 x2 =>
+          simp only [convNeutStep] at h
+          obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
+          cases ok with
+          | false => cases h
+          | true =>
+              cases h
+              obtain ⟨hC_ok, hrest⟩ := convAnd_true hok
+              obtain ⟨hb_ok, hrest⟩ := convAnd_true hrest
+              obtain ⟨hl_ok, hx_ok⟩ := convAnd_true hrest
+              obtain ⟨hC1, hb1, hl1, hbd0, hbd1, hx1, hT1⟩ := ht.inv_s1Rec hSig
+              obtain ⟨hC2, hb2, hl2, _, _, hx2, hT2⟩ := hu.inv_s1Rec hSig
+              have hΓ := hb1.ctxWf
+              have hCEq := ihTy hC1 hC2 hC_ok
+              have hb2' := HasType.conv hb2 (hCEq.sym.tsubst hΓ (SubValid.single hΓ (.base hΓ)))
+              have hl2' := HasType.conv hl2 (hCEq.sym.dshift.tsubst hΓ.dshift (SubValid.single hΓ.dshift (.loop (.var 0) hΓ.dshift)))
+              have hxEq := ihTm hx1 hx2 hx_ok
+              have hEq2 := (TyEq.tsubst1_cong hΓ hC1 hx1 hxEq).trans ((hCEq.tsubst1 hΓ hx2).trans hT2)
+              exact ⟨.s1Rec_cong hC1 hCEq (ihTm hb1 hb2' hb_ok) (ihTm hl1 hl2' hl_ok) hbd0 hbd1 hxEq, hT1, hEq2⟩
+      | _ => simp only [convNeutStep] at h; cases h
   | com A1 r1 r1' φ1 t1 b1 =>
       cases u with
       | com A2 r2 r2' φ2 t2 b2 =>
@@ -1572,7 +1633,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   | abort | split _ _ _ _ | ann _ _
   | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
   | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _ | lift _ | glueTm _ _ _ _ _ _
-  | nil | cons _ _ | cList _ =>
+  | nil | cons _ _ | cList _ | base | loop _ | cS1 _ =>
       simp only [convNeutStep] at h; cases h
 
 private theorem conv_sound_all {S : Sig} (hSig : SigWf S) :

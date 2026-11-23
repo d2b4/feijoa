@@ -75,9 +75,11 @@ mutual
         TyWf S Φ Γ B →
         HasType S (φ :: Φ) Γ e (equivTy T B) →
         TyWf S Φ Γ (.glue φ T e B)
-    -- F4: Built-in polymorphic List
+    -- F4: Built-in polymorphic List and Circle HIT S1
     | list {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
         TyWf S Φ Γ A → TyWf S Φ Γ (.list A)
+    | s1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+        CtxWf S Φ Γ → TyWf S Φ Γ .s1
 
   /-- Term typing `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t : A`. -/
   inductive HasType (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -244,6 +246,22 @@ mutual
         HasType S Φ Γ (.listRec C z c xs) (C.tsubst1 xs)
     | cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cList a) (.u l)
+    -- F4: Circle HIT S1
+    | base {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+        CtxWf S Φ Γ → HasType S Φ Γ .base .s1
+    | loop {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (r : Dim d) :
+        CtxWf S Φ Γ → HasType S Φ Γ (.loop r) .s1
+    | s1Rec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n} {x : Tm d n} :
+        TyWf S Φ (.snoc Γ .s1) C →
+        HasType S Φ Γ b (C.tsubst1 .base) →
+        HasType S Φ.dshift Γ.dshift l (C.dshift.tsubst1 (.loop (.var 0))) →
+        TmEq S Φ Γ (l.dsubst1 .zero) b (C.tsubst1 .base) →
+        TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) →
+        HasType S Φ Γ x .s1 →
+        HasType S Φ Γ (.s1Rec C b l x) (C.tsubst1 x)
+    | cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+        CtxWf S Φ Γ → HasType S Φ Γ (.cS1 l) (.u l)
     | conv {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A B : Ty d n} :
         HasType S Φ Γ t A → TyEq S Φ Γ A B → HasType S Φ Γ t B
 
@@ -365,6 +383,9 @@ mutual
         HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cList a)) (.list (.el a))
     | list_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
         TyEq S Φ Γ (.list A1) (.list A2) → TyEq S Φ Γ A1 A2
+    -- F4: Circle HIT S1 Tarski decoding
+    | el_cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+        CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cS1 l)) .s1
 
   /-- Judgmental term equality `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
   inductive TmEq (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → Ty d n → Prop where
@@ -1012,6 +1033,54 @@ mutual
         TmEq S Φ Γ (.listRec C z c xs) (.listRec C' z' c' xs') (C.tsubst1 xs)
     | cList_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
         TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cList a) (.cList a') (.u l)
+    -- F4: Circle HIT S1 boundaries, β/fhcom computation, lift, and congruences
+    | loop_zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.loop .zero) .base .s1
+    | loop_one {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.loop .one) .base .s1
+    | loop_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {r r' : Dim d} :
+        CtxWf S Φ Γ → CofEntails Φ (.ceq r r') → TmEq S Φ Γ (.loop r) (.loop r') .s1
+    | s1Rec_base {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n} :
+        TyWf S Φ (.snoc Γ .s1) C →
+        HasType S Φ Γ b (C.tsubst1 .base) →
+        HasType S Φ.dshift Γ.dshift l (C.dshift.tsubst1 (.loop (.var 0))) →
+        TmEq S Φ Γ (l.dsubst1 .zero) b (C.tsubst1 .base) →
+        TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) →
+        TmEq S Φ Γ (.s1Rec C b l .base) b (C.tsubst1 .base)
+    | s1Rec_loop {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n} (r : Dim d) :
+        TyWf S Φ (.snoc Γ .s1) C →
+        HasType S Φ Γ b (C.tsubst1 .base) →
+        HasType S Φ.dshift Γ.dshift l (C.dshift.tsubst1 (.loop (.var 0))) →
+        TmEq S Φ Γ (l.dsubst1 .zero) b (C.tsubst1 .base) →
+        TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) →
+        TmEq S Φ Γ (.s1Rec C b l (.loop r)) (l.dsubst1 r) (C.tsubst1 (.loop r))
+    | s1Rec_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {C : Ty d (n + 1)} {b : Tm d n} {l : Tm (d + 1) n}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
+        TyWf S Φ (.snoc Γ .s1) C →
+        HasType S Φ Γ b (C.tsubst1 .base) →
+        HasType S Φ.dshift Γ.dshift l (C.dshift.tsubst1 (.loop (.var 0))) →
+        TmEq S Φ Γ (l.dsubst1 .zero) b (C.tsubst1 .base) →
+        TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t .s1 →
+        HasType S Φ Γ a .s1 →
+        TmEq S (φ :: Φ) Γ (t.dsubst1 r) a .s1 →
+        TmEq S Φ Γ (.s1Rec C b l (.fhcom .s1 r r' φ t a))
+          (s1RecFhcomReduct C b l r r' φ t a) (C.tsubst1 (.fhcom .s1 r r' φ t a))
+    | lift_cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cS1 l)) (.cS1 (l + 1)) (.u (l + 1))
+    | s1Rec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {C C' : Ty d (n + 1)} {b b' : Tm d n} {l l' : Tm (d + 1) n} {x x' : Tm d n} :
+        TyWf S Φ (.snoc Γ .s1) C →
+        TyEq S Φ (.snoc Γ .s1) C C' →
+        TmEq S Φ Γ b b' (C.tsubst1 .base) →
+        TmEq S Φ.dshift Γ.dshift l l' (C.dshift.tsubst1 (.loop (.var 0))) →
+        TmEq S Φ Γ (l.dsubst1 .zero) b (C.tsubst1 .base) →
+        TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) →
+        TmEq S Φ Γ x x' .s1 →
+        TmEq S Φ Γ (.s1Rec C b l x) (.s1Rec C' b' l' x') (C.tsubst1 x)
 end
 
 /-! ## Global Signature Well-Formedness (`SigWf`) & Fragment Aliases -/

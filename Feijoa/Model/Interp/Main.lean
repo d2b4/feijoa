@@ -61,6 +61,7 @@ mutual
     | _, _, _, _, _, .list hA => by
       have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
       exact ⟨hΓ, tyEqOk_list hA'⟩
+    | _, _, _, _, _, .s1 hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_s1⟩
 
   /-- Semantic soundness of `HasType`. -/
   theorem interp_hasType {S_top S : Sig} (hPref : SigPrefix S S_top) (hSigOk : SigOk S_top S) :
@@ -239,6 +240,17 @@ mutual
     | _, _, _, _, _, _, .cList ha => by
       have ⟨hΓ, _, ha'⟩ := interp_hasType hPref hSigOk ha
       exact ⟨hΓ, tyOk_u _, tmEqOk_cList_cong ha'⟩
+    | _, _, _, _, _, _, .base hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_s1, termOk_base⟩
+    | _, _, _, _, _, _, .loop r hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_s1, termOk_loop r⟩
+    | _, _, _, _, _, _, .s1Rec hC hb hl hl0 hl1 hx => by
+      have ⟨_, hC'⟩ := interp_tyWf hPref hSigOk hC
+      have ⟨hΓ, _, hb'⟩ := interp_hasType hPref hSigOk hb
+      have ⟨_, _, hl'⟩ := interp_hasType hPref hSigOk hl
+      have ⟨_, _, hl0'⟩ := interp_tmEq hPref hSigOk hl0
+      have ⟨_, _, hl1'⟩ := interp_tmEq hPref hSigOk hl1
+      have ⟨_, _, hx'⟩ := interp_hasType hPref hSigOk hx
+      exact ⟨hΓ, tyOk_tsubst1 tyOk_s1 hC' hx', tmEqOk_s1Rec_cong hC' hb' hl' hl0' hl1' hx'⟩
+    | _, _, _, _, _, _, .cS1 l hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u l, termOk_cS1 l⟩
 
   /-- Semantic soundness of `TyEq`. -/
   theorem interp_tyEq {S_top S : Sig} (hPref : SigPrefix S S_top) (hSigOk : SigOk S_top S) :
@@ -284,6 +296,7 @@ mutual
     | _, _, _, _, _, _, .el_cUnit l hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyEqOk_el_cUnit l⟩
     | _, _, _, _, _, _, .el_cBool l hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyEqOk_el_cBool l⟩
     | _, _, _, _, _, _, .el_cNat l hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyEqOk_el_cNat l⟩
+    | _, _, _, _, _, _, .el_cS1 l hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyEqOk_el_cS1 l⟩
     | _, _, _, _, _, _, .el_cU hjl hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyEqOk_el_cU hjl⟩
     | _, _, _, _, _, _, .el_cSum ha hb => by
       have ⟨hΓ, _, ha'⟩ := interp_hasType hPref hSigOk ha
@@ -880,6 +893,47 @@ mutual
     | _, _, _, _, _, _, _, .cList_cong ha => by
       have ⟨hΓ, _, ha'⟩ := interp_tmEq hPref hSigOk ha
       exact ⟨hΓ, tyOk_u _, tmEqOk_cList_cong ha'⟩
+    | _, _, _, _, _, _, _, .loop_zero hΓ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_s1, tmEqOk_loop_zero⟩
+    | _, _, _, _, _, _, _, .loop_one hΓ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_s1, tmEqOk_loop_one⟩
+    | _, _, _, _, _, _, _, .loop_cong hΓ hrr => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_s1, tmEqOk_loop_cong hrr⟩
+    | _, _, _, _, _, _, _, .s1Rec_base _ hb _ _ _ => by
+      have ⟨hΓ, hA, hb'⟩ := interp_hasType hPref hSigOk hb
+      exact ⟨hΓ, hA, tmEqOk_s1Rec_base hb'⟩
+    | _, _, _, _, _, _, _, .s1Rec_loop r hC hb hl hl0 hl1 => by
+      have ⟨_, hC'⟩ := interp_tyWf hPref hSigOk hC
+      have ⟨hΓ, _, hb'⟩ := interp_hasType hPref hSigOk hb
+      have ⟨_, _, hl'⟩ := interp_hasType hPref hSigOk hl
+      have ⟨_, _, hl0'⟩ := interp_tmEq hPref hSigOk hl0
+      have ⟨_, _, hl1'⟩ := interp_tmEq hPref hSigOk hl1
+      exact ⟨hΓ, tyOk_tsubst1 tyOk_s1 hC' (termOk_loop r), tmEqOk_s1Rec_loop r hC' hb' hl' hl0' hl1'⟩
+    | _, _, _, _, _, _, _, .s1Rec_fhcom hC hb hl hl0 hl1 ht ha hbd => by
+      have ⟨_, hC'⟩ := interp_tyWf hPref hSigOk hC
+      have ⟨hΓ, _, hb'⟩ := interp_hasType hPref hSigOk hb
+      have ⟨_, _, hl'⟩ := interp_hasType hPref hSigOk hl
+      have ⟨_, _, hl0'⟩ := interp_tmEq hPref hSigOk hl0
+      have ⟨_, _, hl1'⟩ := interp_tmEq hPref hSigOk hl1
+      have ⟨_, _, ht'⟩ := interp_hasType hPref hSigOk ht
+      have ⟨_, _, ha'⟩ := interp_hasType hPref hSigOk ha
+      have ⟨_, _, hbd'⟩ := interp_tmEq hPref hSigOk hbd
+      exact ⟨hΓ,
+        tyOk_tsubst1 tyOk_s1 hC'
+          (tmEqOk_fhcom_cong tyOk_s1 (CofEntails.refl _) (CofEntails.refl _)
+            ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht' ha' hbd'),
+        tmEqOk_s1Rec_fhcom hC' hb' hl' hl0' hl1' ht' ha' hbd'⟩
+    | _, _, _, _, _, _, _, .lift_cS1 l hΓ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u (l + 1), tmEqOk_lift_cS1 l⟩
+    | _, _, _, _, _, _, _, .s1Rec_cong _ hC hb hl hl0 hl1 hx => by
+      have ⟨_, hC'⟩ := interp_tyEq hPref hSigOk hC
+      have ⟨hΓ, _, hb'⟩ := interp_tmEq hPref hSigOk hb
+      have ⟨_, _, hl'⟩ := interp_tmEq hPref hSigOk hl
+      have ⟨_, _, hl0'⟩ := interp_tmEq hPref hSigOk hl0
+      have ⟨_, _, hl1'⟩ := interp_tmEq hPref hSigOk hl1
+      have ⟨_, _, hx'⟩ := interp_tmEq hPref hSigOk hx
+      exact ⟨hΓ, tyOk_tsubst1 tyOk_s1 (tyEqOk_refl_left hC') (tmEqOk_refl_left hx'),
+        tmEqOk_s1Rec_cong hC' hb' hl' hl0' hl1' hx'⟩
 end
 
 /-- Semantic soundness of any assumption-free well-formed signature prefix `S` inside `S_top`. -/

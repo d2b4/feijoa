@@ -93,6 +93,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.adequacy_list",
     "Feijoa.Model.adequacy_list_eq",
     "Feijoa.Model.list_nil_cons_disjoint",
+    "Feijoa.Model.circle_loop_ne_refl",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",

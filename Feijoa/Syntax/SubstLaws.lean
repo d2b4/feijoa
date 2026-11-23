@@ -70,6 +70,7 @@ mutual
     | .glue φ T e B => by
         simp only [Ty.dsubst, Cof.dsubst_id, T.dsubst_id, e.dsubst_id, B.dsubst_id]
     | .list A => by simp only [Ty.dsubst, A.dsubst_id]
+    | .s1 => rfl
 
   theorem Tm.dsubst_id {d n : Nat} : (t : Tm d n) → t.dsubst DSub.id = t
     | .var _ => rfl
@@ -123,6 +124,9 @@ mutual
     | .cons h t => by simp only [Tm.dsubst, h.dsubst_id, t.dsubst_id]
     | .listRec C z c xs => by simp only [Tm.dsubst, C.dsubst_id, z.dsubst_id, c.dsubst_id, xs.dsubst_id]
     | .cList a => by simp only [Tm.dsubst, a.dsubst_id]
+    | .base | .cS1 _ => rfl
+    | .loop r => by simp only [Tm.dsubst, Dim.subst_id]
+    | .s1Rec C b l x => by simp only [Tm.dsubst, DSub.lift_id, C.dsubst_id, b.dsubst_id, l.dsubst_id, x.dsubst_id]
 end
 
 mutual
@@ -142,6 +146,7 @@ mutual
     | .glue φ T e B => by
         simp only [Ty.dsubst, Cof.dsubst_comp, T.dsubst_comp, e.dsubst_comp, B.dsubst_comp]
     | .list A => by simp only [Ty.dsubst, A.dsubst_comp]
+    | .s1 => rfl
 
   theorem Tm.dsubst_comp {m k d n : Nat} (τ : DSub m k) (σ : DSub k d) :
       (t : Tm d n) → (t.dsubst σ).dsubst τ = t.dsubst (DSub.comp τ σ)
@@ -196,6 +201,9 @@ mutual
     | .cons h t => by simp only [Tm.dsubst, h.dsubst_comp, t.dsubst_comp]
     | .listRec C z c xs => by simp only [Tm.dsubst, C.dsubst_comp, z.dsubst_comp, c.dsubst_comp, xs.dsubst_comp]
     | .cList a => by simp only [Tm.dsubst, a.dsubst_comp]
+    | .base | .cS1 _ => rfl
+    | .loop r => by simp only [Tm.dsubst, Dim.subst_comp]
+    | .s1Rec C b l x => by simp only [Tm.dsubst, DSub.lift_comp, C.dsubst_comp, b.dsubst_comp, l.dsubst_comp, x.dsubst_comp]
 end
 
 /-! ## `tren` Identity, Composition, and Commutation with `dsubst` -/
@@ -214,6 +222,7 @@ mutual
     | .el a => by simp only [Ty.tren, a.tren_id]
     | .glue _ T e B => by simp only [Ty.tren, T.tren_id, e.tren_id, B.tren_id]
     | .list A => by simp only [Ty.tren, A.tren_id]
+    | .s1 => rfl
 
   theorem Tm.tren_id {d n : Nat} : (t : Tm d n) → t.tren TRen.id = t
     | .var _ => rfl
@@ -259,6 +268,8 @@ mutual
     | .listRec C z c xs => by
         simp only [Tm.tren, TRen.lift_id, TRen.lift3_id, C.tren_id, z.tren_id, c.tren_id, xs.tren_id]
     | .cList a => by simp only [Tm.tren, a.tren_id]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tren, TRen.lift_id, C.tren_id, b.tren_id, l.tren_id, x.tren_id]
 end
 
 mutual
@@ -276,6 +287,7 @@ mutual
     | .el a => by simp only [Ty.tren, a.tren_comp]
     | .glue _ T e B => by simp only [Ty.tren, T.tren_comp, e.tren_comp, B.tren_comp]
     | .list A => by simp only [Ty.tren, A.tren_comp]
+    | .s1 => rfl
 
   theorem Tm.tren_comp {d p m n : Nat} (ρ₂ : TRen p m) (ρ₁ : TRen m n) :
       (t : Tm d n) → (t.tren ρ₁).tren ρ₂ = t.tren (TRen.comp ρ₂ ρ₁)
@@ -322,6 +334,8 @@ mutual
     | .listRec C z c xs => by
         simp only [Tm.tren, C.tren_comp, TRen.lift_comp, TRen.lift3_comp, z.tren_comp, c.tren_comp, xs.tren_comp]
     | .cList a => by simp only [Tm.tren, a.tren_comp]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tren, TRen.lift_comp, C.tren_comp, b.tren_comp, l.tren_comp, x.tren_comp]
 end
 
 mutual
@@ -341,6 +355,7 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.tren, Ty.dsubst, T.dsubst_tren_comm, e.dsubst_tren_comm, B.dsubst_tren_comm]
     | .list A => by simp only [Ty.tren, Ty.dsubst, A.dsubst_tren_comm]
+    | .s1 => rfl
 
   theorem Tm.dsubst_tren_comm {k d m n : Nat} (σ : DSub k d) (ρ : TRen m n) :
       (t : Tm d n) → (t.tren ρ).dsubst σ = (t.dsubst σ).tren ρ
@@ -396,6 +411,8 @@ mutual
     | .listRec C z c xs => by
         simp only [Tm.tren, Tm.dsubst, C.dsubst_tren_comm, z.dsubst_tren_comm, c.dsubst_tren_comm, xs.dsubst_tren_comm]
     | .cList a => by simp only [Tm.tren, Tm.dsubst, a.dsubst_tren_comm]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tren, Tm.dsubst, C.dsubst_tren_comm, b.dsubst_tren_comm, l.dsubst_tren_comm, x.dsubst_tren_comm]
 end
 
 /-! ## `tsubst` Identity and Commutation with `dsubst` -/
@@ -466,6 +483,7 @@ mutual
     | .el a => by simp only [Ty.tsubst, a.tsubst_id]
     | .glue _ T e B => by simp only [Ty.tsubst, T.tsubst_id, e.tsubst_id, B.tsubst_id]
     | .list A => by simp only [Ty.tsubst, A.tsubst_id]
+    | .s1 => rfl
 
   theorem Tm.tsubst_id {d n : Nat} : (t : Tm d n) → t.tsubst TSub.id = t
     | .var _ => rfl
@@ -514,6 +532,8 @@ mutual
     | .listRec C z c xs => by
         simp only [Tm.tsubst, TSub.lift_id, TSub.lift3_id, C.tsubst_id, z.tsubst_id, c.tsubst_id, xs.tsubst_id]
     | .cList a => by simp only [Tm.tsubst, a.tsubst_id]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tsubst, TSub.lift_id, TSub.dshift_id, C.tsubst_id, b.tsubst_id, l.tsubst_id, x.tsubst_id]
 end
 
 /- Required substitution law 3 (`rule-sheet.md` §1.2):
@@ -538,6 +558,7 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.tsubst, Ty.dsubst, T.tsubst_dsubst_comm, e.tsubst_dsubst_comm, B.tsubst_dsubst_comm]
     | .list A => by simp only [Ty.tsubst, Ty.dsubst, A.tsubst_dsubst_comm]
+    | .s1 => rfl
 
   theorem Tm.tsubst_dsubst_comm {k d m n : Nat} (σ : DSub k d) (γ : TSub d m n) :
       (t : Tm d n) → (t.tsubst γ).dsubst σ = (t.dsubst σ).tsubst (TSub.dsubst σ γ)
@@ -602,6 +623,8 @@ mutual
         simp only [Tm.tsubst, Tm.dsubst, C.tsubst_dsubst_comm, TSub.dsubst_lift, TSub.dsubst_lift3,
           z.tsubst_dsubst_comm, c.tsubst_dsubst_comm, xs.tsubst_dsubst_comm]
     | .cList a => by simp only [Tm.tsubst, Tm.dsubst, a.tsubst_dsubst_comm]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tsubst, Tm.dsubst, C.tsubst_dsubst_comm, b.tsubst_dsubst_comm, l.tsubst_dsubst_comm, x.tsubst_dsubst_comm, TSub.dsubst_lift, TSub.dsubst_dshift]
 end
 
 /-! ## `tsubst` Composition & Renaming Interaction -/
@@ -623,6 +646,7 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.tsubst, Ty.tren, T.tsubst_ofRen, e.tsubst_ofRen, B.tsubst_ofRen]
     | .list A => by simp only [Ty.tsubst, Ty.tren, A.tsubst_ofRen]
+    | .s1 => rfl
 
   theorem Tm.tsubst_ofRen {d m n : Nat} (ρ : TRen m n) :
       (t : Tm d n) → t.tsubst (TSub.ofRen ρ) = t.tren ρ
@@ -680,6 +704,10 @@ mutual
         simp only [Tm.tsubst, Tm.tren, ← TSub.ofRen_lift, ← TSub.ofRen_lift3,
           C.tsubst_ofRen, z.tsubst_ofRen, c.tsubst_ofRen, xs.tsubst_ofRen]
     | .cList a => by simp only [Tm.tsubst, Tm.tren, a.tsubst_ofRen]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by
+        simp only [Tm.tsubst, Tm.tren, ← TSub.ofRen_lift, TSub.ofRen_dshift,
+          C.tsubst_ofRen, b.tsubst_ofRen, l.tsubst_ofRen, x.tsubst_ofRen]
 end
 
 namespace TSub
@@ -739,6 +767,7 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.tren, Ty.tsubst, T.tsubst_tren, e.tsubst_tren, B.tsubst_tren]
     | .list A => by simp only [Ty.tren, Ty.tsubst, A.tsubst_tren]
+    | .s1 => rfl
 
   theorem Tm.tsubst_tren {d p m n : Nat} (γ : TSub d p m) (ρ : TRen m n) :
       (t : Tm d n) → (t.tren ρ).tsubst γ = t.tsubst (fun x => γ (ρ x))
@@ -796,6 +825,8 @@ mutual
         simp only [Tm.tren, Tm.tsubst, C.tsubst_tren, TSub.lift_comp_ren, TSub.lift3_comp_ren,
           z.tsubst_tren, c.tsubst_tren, xs.tsubst_tren]
     | .cList a => by simp only [Tm.tren, Tm.tsubst, a.tsubst_tren]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tren, Tm.tsubst, C.tsubst_tren, b.tsubst_tren, l.tsubst_tren, x.tsubst_tren, TSub.lift_comp_ren, TSub.dshift_comp_ren]
 end
 
 mutual
@@ -815,6 +846,7 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.tsubst, Ty.tren, T.tren_tsubst, e.tren_tsubst, B.tren_tsubst]
     | .list A => by simp only [Ty.tsubst, Ty.tren, A.tren_tsubst]
+    | .s1 => rfl
 
   theorem Tm.tren_tsubst {d p m n : Nat} (ρ : TRen p m) (γ : TSub d m n) :
       (t : Tm d n) → (t.tsubst γ).tren ρ = t.tsubst (fun x => (γ x).tren ρ)
@@ -872,6 +904,8 @@ mutual
         simp only [Tm.tsubst, Tm.tren, C.tren_tsubst, TSub.ren_comp_lift, TSub.ren_comp_lift3,
           z.tren_tsubst, c.tren_tsubst, xs.tren_tsubst]
     | .cList a => by simp only [Tm.tsubst, Tm.tren, a.tren_tsubst]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tsubst, Tm.tren, C.tren_tsubst, b.tren_tsubst, l.tren_tsubst, x.tren_tsubst, TSub.ren_comp_lift, TSub.ren_comp_dshift]
 end
 
 namespace TSub
@@ -1080,6 +1114,7 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.tsubst, T.tsubst_comp, e.tsubst_comp, B.tsubst_comp]
     | .list A => by simp only [Ty.tsubst, A.tsubst_comp]
+    | .s1 => rfl
 
   theorem Tm.tsubst_comp {d p m n : Nat} (δ : TSub d p m) (γ : TSub d m n) :
       (t : Tm d n) → (t.tsubst γ).tsubst δ = t.tsubst (TSub.comp δ γ)
@@ -1134,6 +1169,8 @@ mutual
         simp only [Tm.tsubst, C.tsubst_comp, TSub.lift_comp, TSub.lift3_comp,
           z.tsubst_comp, c.tsubst_comp, xs.tsubst_comp]
     | .cList a => by simp only [Tm.tsubst, a.tsubst_comp]
+    | .base | .loop _ | .cS1 _ => rfl
+    | .s1Rec C b l x => by simp only [Tm.tsubst, TSub.lift_comp, TSub.dshift_comp, C.tsubst_comp, b.tsubst_comp, l.tsubst_comp, x.tsubst_comp]
 end
 
 /-! ## Single/Double Substitution, Shift, Closed-Shift, and Context Corollaries -/
@@ -1433,17 +1470,17 @@ end Ctx
 @[simp] theorem Ty.isDiscreteHead_dsubst {k d n : Nat} (σ : DSub k d) :
     (A : Ty d n) → (A.dsubst σ).isDiscreteHead = A.isDiscreteHead
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 => rfl
 
 @[simp] theorem Ty.isDiscreteHead_tren {d m n : Nat} (ρ : TRen m n) :
     (A : Ty d n) → (A.tren ρ).isDiscreteHead = A.isDiscreteHead
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 => rfl
 
 @[simp] theorem Ty.isDiscreteHead_tsubst {d m n : Nat} (γ : TSub d m n) :
     (A : Ty d n) → (A.tsubst γ).isDiscreteHead = A.isDiscreteHead
   | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _ | .pathP _ _ _
-  | .u _ | .el _ | .glue _ _ _ _ | .list _ => rfl
+  | .u _ | .el _ | .glue _ _ _ _ | .list _ | .s1 => rfl
 
 @[simp] theorem Ty.isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
     (A : Ty d n) → (A.dsubst σ).isF2Skeleton = A.isF2Skeleton
@@ -1451,6 +1488,7 @@ end Ctx
   | .sum A B | .pi A B | .sigma A B => by
       simp only [Ty.dsubst, Ty.isF2Skeleton, A.isF2Skeleton_dsubst, B.isF2Skeleton_dsubst]
   | .list A => by simp only [Ty.dsubst, Ty.isF2Skeleton, A.isF2Skeleton_dsubst]
+  | .s1 => rfl
 
 @[simp] theorem Ty.isF2Skeleton_tren {d m n : Nat} (ρ : TRen m n) :
     (A : Ty d n) → (A.tren ρ).isF2Skeleton = A.isF2Skeleton
@@ -1458,6 +1496,7 @@ end Ctx
   | .sum A B | .pi A B | .sigma A B => by
       simp only [Ty.tren, Ty.isF2Skeleton, A.isF2Skeleton_tren, B.isF2Skeleton_tren]
   | .list A => by simp only [Ty.tren, Ty.isF2Skeleton, A.isF2Skeleton_tren]
+  | .s1 => rfl
 
 @[simp] theorem Ty.isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
     (A : Ty d n) → (A.tsubst γ).isF2Skeleton = A.isF2Skeleton
@@ -1465,6 +1504,7 @@ end Ctx
   | .sum A B | .pi A B | .sigma A B => by
       simp only [Ty.tsubst, Ty.isF2Skeleton, A.isF2Skeleton_tsubst, B.isF2Skeleton_tsubst]
   | .list A => by simp only [Ty.tsubst, Ty.isF2Skeleton, A.isF2Skeleton_tsubst]
+  | .s1 => rfl
 
 theorem TSub.replace0_dsubst {k d n : Nat} (σ : DSub k d) (u : Tm d (n + 1)) :
     TSub.dsubst σ (TSub.replace0 u) = TSub.replace0 (u.dsubst σ) := by
@@ -1615,6 +1655,44 @@ theorem fhcomFill_tsubst {d m n : Nat} (γ : TSub d m n)
     simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp]
     congr 1
   simp only [fhcomFill, Tm.tsubst, Ty.dshift_tsubst, Tm.tsubst_dsubst_comm, hW]
+  rfl
+
+theorem s1RecFhcomReduct_dsubst {k d n : Nat} (σ : DSub k d)
+    (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
+    (s1RecFhcomReduct C b l r r' φ t a).dsubst σ =
+      s1RecFhcomReduct (C.dsubst σ) (b.dsubst σ) (l.dsubst (DSub.lift σ))
+        (r.subst σ) (r'.subst σ) (φ.dsubst σ) (t.dsubst (DSub.lift σ)) (a.dsubst σ) := by
+  simp only [s1RecFhcomReduct, Tm.dsubst, Ty.tsubst1_dsubst, Ty.dshift_dsubst,
+    fhcomFill_dsubst, Tm.dsubst_comp, DSub.lift_wk1]
+  rfl
+
+theorem s1RecFhcomReduct_tren {d m n : Nat} (ρ : TRen m n)
+    (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
+    (s1RecFhcomReduct C b l r r' φ t a).tren ρ =
+      s1RecFhcomReduct (C.tren (TRen.lift ρ)) (b.tren ρ) (l.tren ρ)
+        r r' φ (t.tren ρ) (a.tren ρ) := by
+  simp only [s1RecFhcomReduct, Tm.tren, Ty.tren, Ty.tsubst1_tren, Ty.dsubst_tren_comm,
+    Tm.dsubst_tren_comm, fhcomFill_tren]
+
+theorem s1RecFhcomReduct_tsubst {d m n : Nat} (γ : TSub d m n)
+    (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
+    (s1RecFhcomReduct C b l r r' φ t a).tsubst γ =
+      s1RecFhcomReduct (C.tsubst (TSub.lift γ)) (b.tsubst γ) (l.tsubst (TSub.dshift γ))
+        r r' φ (t.tsubst (TSub.dshift γ)) (a.tsubst γ) := by
+  have hL : TSub.dshift (TSub.lift γ) = TSub.lift (TSub.dshift γ) := by
+    funext x; refine Fin.cases rfl (fun j => ?_) x
+    simp only [TSub.dshift, TSub.dsubst, TSub.lift, Fin.cases_succ, Tm.dsubst_tren_comm]
+  have hW : TSub.dsubst DSub.wk1 (TSub.dshift γ) = TSub.dshift (TSub.dshift γ) := by
+    funext x
+    simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp]
+    congr 1
+  simp only [s1RecFhcomReduct, Tm.tsubst, Ty.tsubst1_tsubst, fhcomFill_tsubst,
+    Ty.tsubst_dsubst_comm, Tm.tsubst_dsubst_comm]
+  simp only [Ty.tsubst]
+  rw [← hL, ← hW]
   rfl
 
 theorem fhcomFill_dsubst1 {d n : Nat} (A : Ty d n) (r s : Dim d) (φ : Cof d)

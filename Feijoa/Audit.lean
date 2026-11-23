@@ -289,6 +289,12 @@ example :
         ¬ Feijoa.Rules.TmEq S [] .nil .nil (.cons h t) (.list A) :=
   @Feijoa.Model.list_nil_cons_disjoint
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil (.plam (.loop (.var 0))) (.plam .base)
+        (.pathP .s1 .base .base) :=
+  @Feijoa.Model.circle_loop_ne_refl
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -303,6 +309,7 @@ example :
 #print axioms Feijoa.Model.adequacy_list
 #print axioms Feijoa.Model.adequacy_list_eq
 #print axioms Feijoa.Model.list_nil_cons_disjoint
+#print axioms Feijoa.Model.circle_loop_ne_refl
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

@@ -157,7 +157,7 @@ def kernelErrorInfo : KernelError → String × String
   | .badCap =>
       ("BAD_CAP", "composition tube does not match cap at start endpoint")
   | .notDiscreteType =>
-      ("NOT_DISCRETE_TYPE", "fhcom requires a discrete head type (Empty, Unit, Bool, Nat, Sum, or List)")
+      ("NOT_DISCRETE_TYPE", "fhcom requires a discrete or circle head type (Empty, Unit, Bool, Nat, Sum, List, or S1)")
   | .cofMismatch =>
       ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
   | .notUniverse =>

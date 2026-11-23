@@ -355,7 +355,7 @@ def tyContainsPathP {d n : Nat} : Feijoa.Syntax.Ty d n → Bool
   | .sum A B => tyContainsPathP A || tyContainsPathP B
   | .pi A B => tyContainsPathP A || tyContainsPathP B
   | .sigma A B => tyContainsPathP A || tyContainsPathP B
-  | .pathP _ _ _ | .u _ | .el _ => true
+  | .pathP _ _ _ | .u _ | .el _ | .s1 => true
   | .glue _ T _ B => tyContainsPathP T || tyContainsPathP B
   | .list A => tyContainsPathP A
 

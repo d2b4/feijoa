@@ -1509,7 +1509,7 @@ theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List
 mutual
   /-- Direct `DeclId` references occurring syntactically in a core type. -/
   def tyDeps {d n : Nat} : Ty d n → List DeclId
-    | .empty | .unit | .bool | .nat | .u _ => []
+    | .empty | .unit | .bool | .nat | .u _ | .s1 => []
     | .el a => tmDeps a
     | .glue _ T e B => tyDeps T ++ tmDeps e ++ tyDeps B
     | .sum A B => tyDeps A ++ tyDeps B
@@ -1524,7 +1524,7 @@ mutual
     | .const c => [c]
     | .emptyRec C t => tyDeps C ++ tmDeps t
     | .tt | .true | .false | .zero => []
-    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ => []
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ => []
     | .cSum a b | .cPi a b | .cSigma a b => tmDeps a ++ tmDeps b
     | .cPathP a a0 a1 => tmDeps a ++ tmDeps a0 ++ tmDeps a1
     | .cGlue _ t e b => tmDeps t ++ tmDeps e ++ tmDeps b
@@ -1546,6 +1546,8 @@ mutual
     | .cons h t => tmDeps h ++ tmDeps t
     | .listRec C z c xs => tyDeps C ++ tmDeps z ++ tmDeps c ++ tmDeps xs
     | .cList a => tmDeps a
+    | .base | .loop _ => []
+    | .s1Rec C b l x => tyDeps C ++ tmDeps b ++ tmDeps l ++ tmDeps x
 end
 
 /-- Direct `DeclId` references occurring in a core declaration's type or body. -/
@@ -1558,7 +1560,7 @@ def declDeps (d : Decl) : List DeclId :=
 mutual
   private theorem tyDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (A : Ty d n), tyDeps (A.dsubst σ) = tyDeps A
-    | .empty | .unit | .bool | .nat | .u _ => rfl
+    | .empty | .unit | .bool | .nat | .u _ | .s1 => rfl
     | .el a => by simp [Ty.dsubst, tyDeps, tmDeps_dsubst σ a]
     | .glue _ T e B => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ T, tmDeps_dsubst σ e, tyDeps_dsubst σ B]
@@ -1572,7 +1574,7 @@ mutual
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
     | .var _ | .const _ | .tt | .true | .false | .zero | .abort
-    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ => rfl
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ | .base | .loop _ => rfl
     | .cSum a b | .cPi a b | .cSigma a b => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a, tmDeps_dsubst σ b]
     | .cPathP a a0 a1 => by
@@ -1611,6 +1613,9 @@ mutual
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ z, tmDeps_dsubst σ c, tmDeps_dsubst σ xs]
     | .cList a => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a]
+    | .s1Rec C b l x => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ b, tmDeps_dsubst (DSub.lift σ) l,
+          tmDeps_dsubst σ x]
 end
 
 mutual

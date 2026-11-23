@@ -1250,3 +1250,72 @@ example :
      | .error _ => false) = true := by decide
 
 end Feijoa.List.Tests
+
+/-! ## Fragment `F4` (`M4.3`) Circle HIT `S¹` Positive Tests -/
+
+namespace Feijoa.S1.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private abbrev nil0 : Ctx 0 0 := .nil
+
+-- 1. Type formation, universe code `cS1`, `El (cS1 0) ≡ S1`, `lift (cS1 0) ≡ cS1 1`.
+example : checkTyWf 16 .nil [] nil0 .s1 = .ok () := rfl
+example : inferType 16 .nil [] nil0 (.cS1 0) = .ok (.u 0) := rfl
+example : convTy 16 .nil [] nil0 (.el (.cS1 0)) .s1 = .ok true := rfl
+example : convTm 16 .nil [] nil0 (.lift (.cS1 0)) (.cS1 1) (.u 1) = .ok true := rfl
+
+-- 2. Constructors `base`, `loop`, endpoint reductions `loop 0 ≡ base` and `loop 1 ≡ base`.
+example : inferType 16 .nil [] nil0 .base = .ok .s1 := rfl
+example : checkType 16 .nil [] nil0 (.plam (.loop (.var 0))) (.pathP .s1 .base .base) = .ok () := rfl
+example : convTm 16 .nil [] nil0 (.loop .zero) .base .s1 = .ok true := rfl
+example : convTm 16 .nil [] nil0 (.loop .one) .base .s1 = .ok true := rfl
+
+-- 3. `s1Rec` typing and β-reductions on `base`, `loop`, and `fhcom S1`.
+private def constS1ToNat : Tm 0 0 :=
+  .lam .s1 (.s1Rec .nat (.succ .zero) (.succ .zero) (.var 0))
+
+private def invLoopTm : Tm 0 0 :=
+  .plam (.fhcom .s1 .zero .one (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
+    (.split (.ceq (.var 1) .zero) (.loop (.var 0)) (.ceq (.var 1) .one) .base)
+    .base)
+
+example : checkType 32 .nil [] nil0 constS1ToNat (.pi .s1 .nat) = .ok () := rfl
+example :
+    convTm 32 .nil [] nil0 (.app constS1ToNat .base) (.succ .zero) .nat = .ok true := rfl
+example :
+    convTm 32 .nil [] nil0
+      (.plam (.app constS1ToNat.dshift (.loop (.var 0))))
+      (.plam (.succ .zero))
+      (.pathP .nat (.succ .zero) (.succ .zero)) = .ok true := rfl
+example : checkType 32 .nil [] nil0 invLoopTm (.pathP .s1 .base .base) = .ok () := rfl
+example : convTm 32 .nil [] nil0 (.papp invLoopTm .zero) .base .s1 = .ok true := rfl
+example : convTm 32 .nil [] nil0 (.papp invLoopTm .one) .base .s1 = .ok true := rfl
+example :
+    convTm 64 .nil [] nil0
+      (.plam (.app constS1ToNat.dshift
+        (.fhcom .s1 .zero .one (.ceq (.var 0) .zero) (.loop (.var 0)) .base)))
+      (.plam (.succ .zero))
+      (.pathP .nat (.succ .zero) (.succ .zero)) = .ok true := rfl
+
+-- 4. Semantic non-triviality `loop ≠ refl` (`Feijoa.Model.circle_loop_ne_refl`).
+example :
+    ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0
+      (.plam (.loop (.var 0))) (.plam .base) (.pathP .s1 .base .base) :=
+  Feijoa.Model.circle_loop_ne_refl (S := .nil) trivial .nil
+
+-- 5. Closed `s1Rec` application reduces and extracts cleanly to canonical `Nat`.
+private def s1ExtractSig : Sig :=
+  Sig.nil.snoc ⟨.nat, .defDecl (.s1Rec .nat (.succ .zero) (.succ .zero) .base)⟩
+
+example : checkSig 32 s1ExtractSig = .ok () := rfl
+example :
+    (match Feijoa.Extract.extractToIR 32 s1ExtractSig 0 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[], .nat⟩ => (h ▸ prog.ir).eval () == 1
+         | _ => false
+     | .error _ => false) = true := rfl
+
+end Feijoa.S1.Tests

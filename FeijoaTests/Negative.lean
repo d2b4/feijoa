@@ -784,4 +784,45 @@ example :
 
 end KernelList
 
+/-! ## Fragment `F4` (`M4.3`) Circle HIT `S¹` Rejection Tests -/
+
+section KernelS1
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private abbrev nil0S1 : Ctx 0 0 := .nil
+
+-- 1. `s1Rec` rejects left boundary mismatch `l⟨0/i⟩ ≢ b`.
+example :
+    inferType 32 .nil [] nil0S1
+      (.s1Rec .nat .zero (.succ .zero) .base) = .error .leftBoundaryMismatch := rfl
+
+-- 2. `s1Rec` rejects right boundary mismatch `l⟨1/i⟩ ≢ b`.
+example :
+    inferType 32 .nil [] (.snoc nil0S1 (.pathP .nat .zero (.succ .zero)))
+      (.s1Rec .nat .zero (.papp (.var 0) (.var 0)) .base) =
+      .error .rightBoundaryMismatch := rfl
+
+-- 3. `s1Rec` rejects non-`S1` scrutinee.
+example :
+    inferType 32 .nil [] nil0S1 (.s1Rec .nat .zero .zero .zero) = .error .typeMismatch := rfl
+
+-- 4. Conversion rejects `<i> loop i ≡ <i> base` at `PathP (_. S1) base base`.
+example :
+    convTm 32 .nil [] nil0S1
+      (.plam (.loop (.var 0))) (.plam .base) (.pathP .s1 .base .base) =
+      .ok false := rfl
+
+-- 5. Extraction rejects a function taking `S1` as a runtime argument (`liveCubicalOp`).
+private def badS1FnSig : Sig :=
+  Sig.nil.snoc ⟨.pi .s1 .nat, .defDecl (.lam .s1 (.s1Rec .nat .zero .zero (.var 0)))⟩
+
+example :
+    (match Feijoa.Extract.extractToIR 32 badS1FnSig 0 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := rfl
+
+end KernelS1
+
 end FeijoaTests.Negative

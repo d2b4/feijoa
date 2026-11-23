@@ -827,7 +827,15 @@ local macro "kan_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_pathP; done)
     | (cases kan_det_nf_glue $h2 (by assumption) $hnf (by assumption); done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_list; done)
+    | (cases kan_det_nf_all_r (fun {_} => .s1) $h2 (by assumption) $hnf not_tyStep_s1; done)
   ))
+
+theorem semTyAt_head_s1 {S : Sig} {l d k : Nat} {A T : Ty d 0} {R : CubPer d}
+    (hAT : SemTyAt S l A T R) (hT : TySteps S T .s1) (ψ : DSub k d) :
+    TySteps S (A.dsubst ψ) .s1 := by
+  cases hAT with
+  | s1 h => exact (h ψ).1
+  | _ => kan_contra_r hT not_tyStep_s1
 
 theorem semTyAt_head_unit {S : Sig} {l d k : Nat} {A T : Ty d 0} {R : CubPer d}
     (hAT : SemTyAt S l A T R) (hT : TySteps S T .unit) (ψ : DSub k d) :
@@ -2456,5 +2464,67 @@ theorem kanTy_list {S : Sig} {l d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d
   have hFinal' : (ListPer S (RA.res σ)).rel (DSub.single r') (.com A1 r r' φ1 t1 b1) (.com A2 r r' φ2 t2 b2) :=
     ⟨n, hFinal⟩
   rw [← listPer_res] at hFinal'; exact hFinal'
+
+/-- Circle `S1` is `KanTy`. -/
+theorem kanTy_s1 {S : Sig} {l d : Nat} {T1 T2 : Ty d 0}
+    (h : ∀ {k : Nat} (ψ : DSub k d), TySteps S (T1.dsubst ψ) .s1 ∧ TySteps S (T2.dsubst ψ) .s1) :
+    KanTy S l T1 T2 (S1Per S) := by
+  intro k σ A1 A2 hA1 hA2 r r' φ1 φ2 t1 t2 b1 b2 hφ ht hb hbd
+  refine com_from_reduct (RA := S1Per S (d := k + 1)) (perValid_s1 (d := k + 1)) hφ
+    (fun τ hτ => ht τ hτ) hb (fun τ hτ => hbd τ hτ) fun hrr hφ0 => ?_
+  have hf1 : cofEvalId φ1 = false := by
+    cases hc : cofEvalId φ1 with
+    | false => rfl
+    | true => exact absurd ((cofEvalId_iff φ1).mp hc) hφ0
+  have hbd2 : ∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+      S1Rel S ((t2.dsubst1 r).dsubst τ) (b2.dsubst τ) := fun τ hτ => by
+    have ht12 : S1Rel S ((t1.dsubst1 r).dsubst τ) ((t2.dsubst1 r).dsubst τ) := by
+      have h0 := (ht τ hτ).res (DSub.single (r.subst τ))
+      simpa only [Tm.dsubst_comp, dsub_single_comp_lift, Tm.dsubst1] using h0
+    exact ht12.sym.trans ((hbd τ hτ).trans (hb.res τ))
+  have hw : S1Rel S (.com .s1 r r' φ1 t1 b1) (.com .s1 r r' φ2 t2 b2) :=
+    S1Rel.com hrr hf1 hφ
+      (fun τ s hτ => by
+        have h0 := (ht τ hτ).res (DSub.single s)
+        simpa only [Tm.dsubst_comp, ← dsubExt_id, dsubExt_comp_lift, DSub.id_comp] using h0)
+      hb hbd hbd2
+  refine ⟨.com .s1 r r' φ1 t1 b1, .com .s1 r r' φ2 t2 b2, hw, fun {m} τ hrrτ => ?_, fun {m} τ hφτ => ?_, fun {m} τ hrrτ hφτ => ?_⟩
+  · have hb1_eq := com_refl_eq (perValid_s1 (d := m)) (A := .s1) (φ := φ1.dsubst τ)
+      (t := t1.dsubst (DSub.lift τ)) (ψ := DSub.id) hrrτ (hb.res τ).refl_left
+    have hb2_eq := com_refl_eq (perValid_s1 (d := m)) (A := .s1) (φ := φ2.dsubst τ)
+      (t := t2.dsubst (DSub.lift τ)) (ψ := DSub.id) hrrτ (hb.res τ).refl_right
+    exact ⟨hb1_eq.sym, hb2_eq.sym⟩
+  · have hφτ2 := (hφ τ).mp hφτ
+    have ht12τ : S1Rel S ((t1.dsubst1 r').dsubst τ) ((t2.dsubst1 r').dsubst τ) := by
+      have h0 := (ht τ hφτ).res (DSub.single (r'.subst τ))
+      simpa only [Tm.dsubst_comp, dsub_single_comp_lift, Tm.dsubst1] using h0
+    have h1 := com_face_eq (perValid_s1 (d := m)) (A := .s1) (r := r.subst τ) (r' := r'.subst τ)
+      (φ := φ1.dsubst τ) (t := t1.dsubst (DSub.lift τ)) (b := b1.dsubst τ) (ψ := DSub.id)
+      ((cofSat_dsubst DSub.id τ φ1).mpr (by rwa [DSub.id_comp]))
+      (by simpa only [S1Per, Tm.dsubst1_dsubst] using ht12τ.refl_left)
+      (fun ρ hrrρ => by
+        have hsatρ := cofSat_mono ρ τ φ1 hφτ
+        have h0 := hbd (DSub.comp ρ τ) hsatρ
+        have heqR : ((t1.dsubst (DSub.lift τ)).dsubst1 (r'.subst τ)).dsubst ρ = (t1.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+          rw [Tm.dsubst1_dsubst, ← hrrρ, Tm.dsubst_comp, DSub.lift_comp, Dim.subst_comp, ← Tm.dsubst1_dsubst]
+        rw [Tm.dsubst_comp, heqR]; exact h0.sym)
+    have h2 := com_face_eq (perValid_s1 (d := m)) (A := .s1) (r := r.subst τ) (r' := r'.subst τ)
+      (φ := φ2.dsubst τ) (t := t2.dsubst (DSub.lift τ)) (b := b2.dsubst τ) (ψ := DSub.id)
+      ((cofSat_dsubst DSub.id τ φ2).mpr (by rwa [DSub.id_comp]))
+      (by simpa only [S1Per, Tm.dsubst1_dsubst] using ht12τ.refl_right)
+      (fun ρ hrrρ => by
+        have hsatρ := cofSat_mono ρ τ φ1 hφτ
+        have h0 := hbd2 (DSub.comp ρ τ) hsatρ
+        have heqR : ((t2.dsubst (DSub.lift τ)).dsubst1 (r'.subst τ)).dsubst ρ = (t2.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+          rw [Tm.dsubst1_dsubst, ← hrrρ, Tm.dsubst_comp, DSub.lift_comp, Dim.subst_comp, ← Tm.dsubst1_dsubst]
+        rw [Tm.dsubst_comp, heqR]; exact h0.sym)
+    simpa only [S1Per, Tm.dsubst, Ty.dsubst, Tm.dsubst1_dsubst] using And.intro h1.sym h2.sym
+  · have hφτ2 : ¬ CofSat τ φ2 := fun hc => hφτ ((hφ τ).mpr hc)
+    have hf1τ := (cofEvalId_dsubst_false_iff τ φ1).mpr hφτ
+    have hf2τ := (cofEvalId_dsubst_false_iff τ φ2).mpr hφτ2
+    exact ⟨(Tm.com .s1 r r' φ1 t1 b1).dsubst τ, (Tm.com .s1 r r' φ2 t2 b2).dsubst τ,
+      steps_com_ty hrrτ hf1τ (semTyAt_head_s1 hA1 (h σ).1 (DSub.lift τ)),
+      steps_com_ty hrrτ hf2τ (semTyAt_head_s1 hA2 (h σ).2 (DSub.lift τ)),
+      (hw.res τ).refl_left, (hw.res τ).refl_right⟩
 
 end Feijoa.Model

@@ -120,6 +120,14 @@ theorem termOk_cNat {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : N
   exact ⟨NatPer S, semTyAt_steps_both semTyAt_nat
     (fun _ => TySteps.head (.el_cNat l) .refl) (fun _ => TySteps.head (.el_cNat l) .refl)⟩
 
+theorem termOk_cS1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    TermOk S Φ Γ (.cS1 l) (.u l) := by
+  intro k ρ σ1 σ2 _ _ l0 R hR
+  obtain ⟨_, _, hEq⟩ := semTyAt_u_inj hR
+  subst hEq
+  exact ⟨S1Per S, semTyAt_steps_both semTyAt_s1
+    (fun _ => TySteps.head (.el_cS1 l) .refl) (fun _ => TySteps.head (.el_cS1 l) .refl)⟩
+
 theorem termOk_cU {S : Sig} {d n l j : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (hjl : j < l) :
     TermOk S Φ Γ (.cU l j) (.u l) := by
   intro k ρ σ1 σ2 _ _ l0 R hR
@@ -336,6 +344,15 @@ theorem tmEqOk_lift_cNat {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (
   exact ⟨NatPer S, semTyAt_steps_both semTyAt_nat
     (fun _ => TySteps.head (.el_lift _) (TySteps.head (.el_cNat l) .refl))
     (fun _ => TySteps.head (.el_cNat (l + 1)) .refl)⟩
+
+theorem tmEqOk_lift_cS1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    TmEqOk S Φ Γ (.lift (.cS1 l)) (.cS1 (l + 1)) (.u (l + 1)) := by
+  intro k ρ σ1 σ2 _ _ l0 R hR
+  obtain ⟨_, _, hEq⟩ := semTyAt_u_inj hR
+  subst hEq
+  exact ⟨S1Per S, semTyAt_steps_both semTyAt_s1
+    (fun _ => TySteps.head (.el_lift _) (TySteps.head (.el_cS1 l) .refl))
+    (fun _ => TySteps.head (.el_cS1 (l + 1)) .refl)⟩
 
 theorem tmEqOk_lift_cU {S : Sig} {d n l j : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (hjl : j < l) :
     TmEqOk S Φ Γ (.lift (.cU l j)) (.cU (l + 1) j) (.u (l + 1)) := by

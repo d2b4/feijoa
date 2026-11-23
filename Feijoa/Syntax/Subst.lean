@@ -59,6 +59,7 @@ mutual
     | .el a => .el (a.dsubst σ)
     | .glue φ T e B => .glue (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ)
     | .list A => .list (A.dsubst σ)
+    | .s1 => .s1
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
@@ -108,6 +109,10 @@ mutual
     | .cons h t => .cons (h.dsubst σ) (t.dsubst σ)
     | .listRec C z c xs => .listRec (C.dsubst σ) (z.dsubst σ) (c.dsubst σ) (xs.dsubst σ)
     | .cList a => .cList (a.dsubst σ)
+    | .base => .base
+    | .loop r => .loop (r.subst σ)
+    | .s1Rec C b l x => .s1Rec (C.dsubst σ) (b.dsubst σ) (l.dsubst (DSub.lift σ)) (x.dsubst σ)
+    | .cS1 l => .cS1 l
 end
 
 /-! ## Term Variable Renaming (`tren`) -/
@@ -126,6 +131,7 @@ mutual
     | .el a => .el (a.tren ρ)
     | .glue φ T e B => .glue φ (T.tren ρ) (e.tren ρ) (B.tren ρ)
     | .list A => .list (A.tren ρ)
+    | .s1 => .s1
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
@@ -172,6 +178,10 @@ mutual
     | .listRec C z c xs =>
         .listRec (C.tren (TRen.lift ρ)) (z.tren ρ) (c.tren (TRen.lift3 ρ)) (xs.tren ρ)
     | .cList a => .cList (a.tren ρ)
+    | .base => .base
+    | .loop r => .loop r
+    | .s1Rec C b l x => .s1Rec (C.tren (TRen.lift ρ)) (b.tren ρ) (l.tren ρ) (x.tren ρ)
+    | .cS1 l => .cS1 l
 end
 
 /-! ## Parallel Term Substitution (`TSub`, `tsubst`) -/
@@ -257,6 +267,7 @@ mutual
     | .el a => .el (a.tsubst γ)
     | .glue φ T e B => .glue φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ)
     | .list A => .list (A.tsubst γ)
+    | .s1 => .s1
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
@@ -306,6 +317,11 @@ mutual
     | .listRec C z c xs =>
         .listRec (C.tsubst (TSub.lift γ)) (z.tsubst γ) (c.tsubst (TSub.lift3 γ)) (xs.tsubst γ)
     | .cList a => .cList (a.tsubst γ)
+    | .base => .base
+    | .loop r => .loop r
+    | .s1Rec C b l x =>
+        .s1Rec (C.tsubst (TSub.lift γ)) (b.tsubst γ) (l.tsubst (TSub.dshift γ)) (x.tsubst γ)
+    | .cS1 l => .cS1 l
 end
 
 /-- Composition of parallel term substitutions `(δ ∘ γ)(x) := (γ x).tsubst δ`. -/
@@ -387,6 +403,15 @@ def comPathPReduct {d n : Nat} (A : Ty (d + 2) n) (a0 a1 : Tm (d + 1) n)
 def fhcomFill {d n : Nat} (A : Ty d n) (r : Dim d) (φ : Cof d)
     (t : Tm (d + 1) n) (b : Tm d n) : Tm (d + 1) n :=
   .fhcom A.dshift r.dshift (.var 0) φ.dshift (t.dsubst DSub.wk1) b.dshift
+
+/-- Sterling & Angiuli (LICS 2021, Fig. 11): `s1Rec C b l (fhcom S1 r r' φ t a)`. -/
+def s1RecFhcomReduct {d n : Nat} (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) : Tm d n :=
+  let fill : Tm (d + 1) n := fhcomFill .s1 r φ t a
+  let C_line : Ty (d + 1) n := C.dshift.tsubst1 fill
+  let tube : Tm (d + 1) n := .s1Rec C.dshift b.dshift (l.dsubst DSub.wk1) t
+  let cap : Tm d n := .s1Rec C b l a
+  .com C_line r r' φ tube cap
 
 /-! ## Fragment `F3` Equivalences & Angiuli et al. §§2.11–2.12 `com` Reducts (`Glue`, `U l`) -/
 
