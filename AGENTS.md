@@ -40,11 +40,14 @@ Read only the documents relevant to your task:
 Run from the repository root:
 
 ```sh
-lake build
-lake test
-lake exe feijoa
-lake exe feijoa extract
-tests/extraction.sh
+bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene, native extraction
+lake build                                     # build mainline targets (Feijoa, feijoa)
+lake test                                      # run FeijoaTests and FeijoaTests.Negative
+lake exe feijoa check examples/Path.fj         # check a V1 .fj module and print its assumption ledger
+lake exe feijoa check --json examples/NatPaths.fj
+lake exe feijoa extract --verify examples/NatPaths.fj --entry Examples.NatPaths.certAddComm --output /tmp/VerifyCertAddComm.lean
+lake env lean /tmp/VerifyCertAddComm.lean      # verify emitted Lean agrees with CoreIR by rfl
+bash tests/extraction.sh                       # end-to-end CLI, --verify, and standalone native C tests
 git diff --check
 ```
 

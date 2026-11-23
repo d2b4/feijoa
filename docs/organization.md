@@ -21,77 +21,73 @@ Feijoa is organized as a strict directed acyclic graph (DAG) of Lean namespaces 
 
 ```mermaid
 flowchart TD
-    Syntax["Feijoa.Syntax\n(AST, dims, cofibrations, subst)"]
-    Rules["Feijoa.Rules\n(declarative typing & equality)"]
-    Kernel["Feijoa.Kernel\n(entailment, NbE, bidirectional checker,\nsoundness proofs)"]
-    Model["Feijoa.Model\n(Lean cubical presheaf model,\nconsistency & adequacy)"]
-    Frontend["Feijoa.Frontend\n(lexer, parser, resolver, elaborator,\nstatement correspondence)"]
-    Extract["Feijoa.Extract\n(residualizer, CoreIR, Lean emitter,\ncodecs, agreement proofs)"]
-    CLI["Feijoa.CLI / Main\n(pure checkFiles & extractFile\n+ thin IO driver)"]
-    Audit["Feijoa.Audit\n(headline theorem signatures\n& #print axioms checks)"]
-    Tests["FeijoaTests\n(positive & negative tests)"]
+    Syntax["Feijoa.Syntax\n(Dim, Cof, Term, Subst, SubstLaws)"]
+    Rules["Feijoa.Rules\n(CofEntails, Judgments, Stability, Inversion)"]
+    Kernel["Feijoa.Kernel\n(Cof decider, Outcome, Eval, Conv, Check)"]
+    Model["Feijoa.Model\n(Presheaf, Step, CubicalPer, Interp, Soundness)"]
+    Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Grammar, Parser, Resolve)"]
+    Extract["Feijoa.Extract\n(CoreIR, Residualize, Codec, EmitLean)"]
+    CLI["Feijoa.CLI / Main\n(Diagnostics, Check, Extract + thin IO driver)"]
+    Audit["Feijoa.Audit\n(45 pinned headline theorem signatures\n& #print axioms checks)"]
+    Tests["FeijoaTests\n(positive unit suite + Negative.lean)"]
 
     Syntax --> Rules
-    Syntax --> Kernel
     Rules --> Kernel
-    Syntax --> Model
     Rules --> Model
-    Syntax --> Frontend
-    Rules --> Frontend
-    Kernel --> Frontend
-    Syntax --> Extract
     Rules --> Extract
-    Kernel --> Extract
-    Model -.->|"optional semantic spec\n(never imports Classical into Kernel)"| Extract
+    Kernel --> Frontend
     Frontend --> CLI
-    Kernel --> CLI
     Extract --> CLI
     CLI --> Audit
     Model --> Audit
-    Kernel --> Audit
-    Extract --> Audit
     CLI --> Tests
+    Model --> Tests
 ```
 
-### Target directory structure
+Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), and `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, and `CLI`.
+
+### Current directory structure
 
 ```text
 feijoa/
-├── AGENTS.md                  # Routing and non-negotiable rules for agent sessions
+├── AGENTS.md                  # Routing and engineering preferences for agent sessions
 ├── PLAN.md                    # Phases, critical path, milestones, risk register
 ├── README.md                  # Front door: vision summary, quickstart, doc index
-├── lakefile.toml              # Pinned Lake targets (Feijoa, feijoa, FeijoaAudit, FeijoaTests)
+├── lakefile.toml              # Pinned Lake targets (Feijoa, feijoa, FeijoaAudit, FeijoaTests, FeijoaExperiments)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
 ├── Main.lean                  # Thin IO wrapper over Feijoa.CLI
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
-│   ├── Syntax/                # Dimensions, cofibrations, terms, types, substitutions, laws
-│   ├── Rules/                 # Declarative judgments, signatures, stability lemmas
-│   ├── Kernel/                # Cofibration decider, evaluator/NbE, checker, soundness
-│   ├── Model/                 # Cubical presheaf model, interpretation, consistency
-│   ├── Frontend/              # Surface AST, parser, resolver, elaborator, correspondence
-│   ├── Extract/               # Residualizer, CoreIR, Lean emitter, codecs, preservation
-│   ├── CLI/                   # Pure checkFiles / extractFile entry points, diagnostics
+│   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
+│   ├── Syntax/                # Dim, Cof, Term, Subst, SubstLaws
+│   ├── Rules/                 # Cof, Judgments, Stability, Inversion
+│   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check
+│   ├── Model/                 # Presheaf, Step, CubicalPer, Interp, Soundness
+│   ├── Frontend/              # Span, Lexer, AST, Grammar, Parser, Resolve
+│   ├── Extract/               # CoreIR, Residualize, Codec, EmitLean
+│   ├── CLI/                   # Diagnostics, Check, Extract
 │   ├── Audit.lean             # Headline theorem type pins & #print axioms verification
-│   └── Experiments/           # Temporary time-boxed PoC code (never imported by Feijoa.lean)
-├── FeijoaTests/               # Positive unit tests + negative soundness/tampering corpus
-├── examples/                  # Checked .fj example programs & libraries (from F1 onward)
+│   └── Experiments/           # Concluded PoC 1–6 reference code (never imported by Feijoa.lean)
+├── FeijoaTests.lean           # Positive unit test suite
+├── FeijoaTests/Negative.lean  # Negative soundness, cofibration, front-end & extraction corpus
+├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths)
 ├── scripts/
-│   └── verify.sh              # Single command enforcing all mechanical checks
+│   └── verify.sh              # Single 7-gate command enforcing all mechanical checks
 ├── tests/
-│   └── extraction.sh          # End-to-end native compile & execution integration tests
+│   └── extraction.sh          # End-to-end CLI, --verify, and standalone native C tests
 └── docs/
-    ├── vision.md              # Product vision, v1 boundary, commitments, owner decisions
+    ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
+    ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses
     ├── capability-map.md      # Living state matrix of fragments, subsystems, PoCs, defects
-    ├── pocs.md                # Sequenced PoC program with decision matrices & budgets
-    ├── organization.md        # This file: layout, workflow, verification, decision authority
-    ├── decisions.md           # Architectural decision log (ADRs)
+    ├── pocs.md                # Sequenced PoC program (PoCs 1–6 concluded)
+    ├── organization.md        # This file: layout, workflow, verification, decision evolution
+    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-14)
     ├── prototype.md           # Record of the F0 Boolean path prototype
-    ├── experiments/           # Concise write-ups of completed PoCs (created as PoCs finish)
+    ├── experiments/           # Concise write-ups of concluded PoCs 1–6
     └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, correctness, extraction)
 ```
 
-Note: During Phase 0 (before `F1` starts), the existing `Feijoa/Cubical.lean` prototype remains untouched and green as `F0` until `F1` supersedes it.
+Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F2` CLI (`feijoa check` / `feijoa extract`).
 
 ## Workstreams and ownership
 
@@ -108,7 +104,7 @@ The effort splits into five technical workstreams that can advance in parallel o
 ### Avoiding merge bottlenecks across workstreams
 
 - **Freeze syntax and rules per fragment (`F1`, `F2`, `F3`, `F4`) before fanning out.** Within a fragment, WS1 defines `Syntax` and `Rules` first. Once the fragment's `Rules` compile, WS1 (Kernel), WS2 (Model), WS3 (Front End), and WS4 (Extraction) work against the same immutable `Rules` interface.
-- **Keep files focused and short.** Target under ~300 lines per Lean module, split by mathematical concern (e.g., `Syntax/Dim.lean`, `Syntax/Cof.lean`, `Syntax/Term.lean`, `Syntax/SubstLaws.lean`). Short files minimize Lean incremental rebuilds and fit cleanly into a single agent session's context.
+- **Split modules by mathematical concern.** Keeping syntax, rules, kernel, model, frontend, and extraction decomposed into focused modules (e.g., `Syntax/{Dim,Cof,Term,Subst,SubstLaws}.lean`) minimizes Lean incremental rebuilds; proof-heavy core files (`Model/Interp.lean`, `Extract/Residualize.lean`) should be factored further if incremental compile times grow beyond ~15–20 s.
 
 ## Development workflow (for humans and agents)
 
@@ -133,7 +129,7 @@ When starting a session without a specific user task, select the first actionabl
 3. **Implement and prove with total functions:** No `partial` in verified modules; no `sorry` in merged headline theorems.
 4. **Add negative tests alongside positive tests:** Every new typing check, boundary check, cofibration check, or export guard gets at least one test that must be *rejected*.
 5. **Audit:** Register any new headline theorem in `Feijoa/Audit.lean` and confirm its `#print axioms` output fits the axiom policy (ADR-05).
-6. **Verify and update state:** Run `scripts/verify.sh` (currently `lake build && lake test && tests/extraction.sh` until `scripts/verify.sh` is created), update the affected cells in [capability-map.md](capability-map.md), and record any reversible decision in [decisions.md](decisions.md).
+6. **Verify and update state:** Run `bash scripts/verify.sh`, update the affected cells in [capability-map.md](capability-map.md), and record empirical findings or revised rationales in [research-log.md](research-log.md) and [decisions.md](decisions.md).
 
 ## Proof-of-concept (PoC) lifecycle
 
@@ -147,18 +143,18 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 
 ## Verification gates (`scripts/verify.sh`)
 
-Once Phase 1 begins, `scripts/verify.sh` becomes the single gate for every commit and CI run:
+[scripts/verify.sh](../scripts/verify.sh) is the active 7-gate verification command run before every commit on `main`:
 
-1. **Toolchain check:** Confirm active `lean --version` matches [lean-toolchain](../lean-toolchain).
-2. **Build:** `lake build` compiles all mainline targets with zero errors and no new warnings on verified modules.
-3. **Unit and negative tests:** `lake test` executes `FeijoaTests`, including negative tests for invalid scopes, false path boundaries, invalid cofibration covers (`i = 0 ∨ i = 1`), type errors, statement-tampering regressions, and rejected exports.
-4. **Axiom & `sorry` audit:** Build `Feijoa/Audit.lean` and check its output mechanically:
-   - Every claimed theorem in [capability-map.md](capability-map.md) appears in `Feijoa/Audit.lean` with its pinned type.
-   - Zero occurrences of `sorryAx` or `Lean.ofReduceBool` / `Lean.trustCompiler` in `#print axioms` output.
-   - Zero occurrences of `Classical.choice` in checker/extractor theorems.
-   - Zero `partial` or `unsafe` declarations inside `Feijoa/Syntax`, `Feijoa/Rules`, `Feijoa/Kernel`, `Feijoa/Frontend` (verified subset), and `Feijoa/Extract` (verified subset).
-5. **Native extraction integration test:** Run `tests/extraction.sh` to verify end-to-end emission, C compilation, native execution, and self-certifying Lean checking in a clean temporary directory.
-6. **Hygiene:** `git diff --check` passes cleanly.
+1. **Toolchain check (`[1/7]`):** Confirm active `lean --version` matches [lean-toolchain](../lean-toolchain).
+2. **Warning-free mainline build (`[2/7]`):** `lake build` compiles mainline `Feijoa` and `feijoa` with zero errors and zero compiler warnings.
+3. **Unit and negative tests (`[3/7]`):** `lake test` executes `FeijoaTests` and `FeijoaTests.Negative`, covering scope/syntax errors, false path boundaries, `F2` cofibrations (`i = 0 ∨ i = 1` rejection) and Kan systems, statement faithfulness, fuel exhaustion, JSON codec rejections, and `LIVE_CUBICAL_OP` / axiom-export rejections.
+4. **Axiom & signature audit (`[4/7]`):** Build and run [Feijoa/Audit.lean](../Feijoa/Audit.lean) and inspect `#print axioms` mechanically:
+   - Every claimed theorem in [capability-map.md](capability-map.md) is pinned in `Feijoa/Audit.lean` with its exact type signature.
+   - Zero occurrences of `sorryAx`, `Lean.ofReduceBool`, or `Lean.trustCompiler` everywhere.
+   - Strictly `[propext, Quot.sound]` on all constructive core theorems; `Classical.choice` is rejected unless the theorem is on the explicit ADR-05 allowlist (currently only the two UTF-8 `String` CLI wrappers `Feijoa.CLI.checkFiles_sound` and `Feijoa.CLI.extractFromFiles_sound`).
+5. **Source hygiene & DAG scan (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, and any `import Feijoa.Experiments` from mainline code.
+6. **CLI & native extraction integration tests (`[6/7]`):** Run [tests/extraction.sh](../tests/extraction.sh) to check all `examples/*.fj` modules, verify negative CLI diagnostics and exit codes (`1`/`2`/`3`), kernel-check `--verify` emissions (`exported_matches_ir := rfl`), compile standalone zero-import Lean files via `lean -c` and `leanc`, and execute the native binaries on unbounded JSON inputs.
+7. **Diff hygiene (`[7/7]`):** `git diff --check` passes cleanly.
 
 ## How preferences and decisions evolve
 

@@ -4,39 +4,41 @@ The principal correctness claim of Feijoa explains what a successful `feijoa che
 
 This document defines the top-level file-checking theorem, breaks the proof into verifiable Lean layers, specifies the `#print axioms` audit contract and negative test suite, and accounts for the remaining Trusted Computing Base (TCB).
 
-## Top-level file-checking theorem
+## Top-level file-checking theorems (verified for `F1`–`F2`)
 
-The pure entry point `checkFiles` takes fixed language options, an immutable map from module paths to source bytes, a root module path, and a fuel budget:
+To keep the constructive core strictly free of Lean `4.36.0` UTF-8 `String` `Classical.choice` (ADR-05), file checking is factored into two matching theorems, both pinned in [Feijoa/Audit.lean](../../Feijoa/Audit.lean):
 
-```lean
-def checkFiles
-    (opts : CheckOptions)
-    (files : ModulePath → Option String)
-    (root : ModulePath)
-    (fuel : Nat) : CheckOutcome CheckReport
-```
-
-When `checkFiles opts files root fuel = .ok report`, the machine-checked theorem `checkFiles_sound` guarantees all six properties simultaneously:
+1. **Constructive char-stream core (`Feijoa.Frontend.checkCharModules_sound`, strictly `[propext, Quot.sound]`):**
+   Operates on `files : ModName → Option (List Char)`, `root : ModName`, and `fuel : Nat`.
+2. **String-boundary CLI wrapper (`Feijoa.CLI.checkFiles_sound`, `[propext, Classical.choice, Quot.sound]` allowlisted per ADR-05):**
+   Wraps `files : ModulePath → Option String` by converting `String` via `.toList` and lifting all six clauses directly:
 
 ```lean
+-- Exact audited shape in Feijoa/Audit.lean:
 theorem checkFiles_sound
-    {opts files root fuel report}
-    (h : checkFiles opts files root fuel = .ok report) :
+    {files : ModulePath → Option String} {root : ModulePath}
+    {fuel : Nat} {report : CheckCharReport}
+    (h : checkFiles files root fuel = .ok report) :
     -- 1. Reachable module graph is finite, acyclic, and complete in `files`.
-    ModuleGraphValid files root report.modules ∧
-    -- 2. Every reachable file parses cleanly according to the V1 grammar for `opts.fragment`.
-    (∀ m ∈ report.modules, ∃ src ast, files m = some src ∧ ParsesTo opts src ast) ∧
+    ModuleGraphValid (filesToCharMap files) (pathToModName root) report.modules ∧
+    -- 2. Every reachable file parses cleanly according to the independent V1 grammar.
+    (∀ m ∈ report.modules, ∃ src, files (modNameToPath m.name) = some src ∧
+      ParsesCharSource src.toList m) ∧
     -- 3. Every source declaration in every reachable file appears in the checked signature
     --    in dependency and declaration order (no silently skipped declarations).
-    AllSourceDeclsCovered files report.modules report.sig ∧
+    (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls report.modules ∧
+     report.sig.len = report.decls.length) ∧
     -- 4. Every source declaration satisfies the source-to-core elaboration relation
     --    for BOTH its type annotation and its body (statement faithfulness).
-    (∀ d ∈ report.decls, ElaboratesTo opts report.sig d.sourceAst d.coreDecl) ∧
-    -- 5. The resulting global signature is derivable in Feijoa's declarative rules for `opts.fragment`.
-    SigWf opts report.sig ∧
-    -- 6. Every declaration's derivation uses only assumptions listed in its reported
-    --    transitive assumption set (and no hidden user or theory axioms).
-    AssumptionsSound report.sig report.assumptions
+    (∀ cd ∈ report.decls,
+      report.sig.lookup cd.declId = some cd.core ∧
+      ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+      (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+    -- 5. The resulting global signature is derivable in Feijoa.Rules.
+    SigWf report.sig ∧
+    -- 6. Every declaration's reported assumption list equals its sound transitive ledger.
+    (AssumptionsSound report.sig report.ledger ∧
+     ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId)
 ```
 
 Key consequences of this theorem:
@@ -77,43 +79,27 @@ When `V2` adds implicit arguments, metavariable unification, and tactics, verify
 
 ## Axiom audit contract (`Feijoa/Audit.lean`)
 
-Every headline theorem claimed in [capability-map.md](../capability-map.md) must be pinned in `Feijoa/Audit.lean`, which `scripts/verify.sh` compiles and inspects mechanically:
+Every headline theorem claimed in [capability-map.md](../capability-map.md) is pinned in [Feijoa/Audit.lean](../../Feijoa/Audit.lean) (`45` audited theorems as of Phase 2 `F2`), which [scripts/verify.sh](../../scripts/verify.sh) compiles and inspects mechanically:
 
-```lean
--- Example shape of Feijoa/Audit.lean (once F1 lands)
-import Feijoa
-
--- Pin exact theorem statements so a signature weakening fails compilation:
-example : ∀ {opts files root fuel report},
-    Feijoa.CLI.checkFiles opts files root fuel = .ok report → ... :=
-  @Feijoa.CLI.checkFiles_sound
-
--- Emit Lean axiom dependencies for automated checking by scripts/verify.sh:
-#print axioms Feijoa.CLI.checkFiles_sound
-#print axioms Feijoa.Extract.extract_sound
-#print axioms Feijoa.Model.consistency
-```
-
-Mechanical audit rules enforced by `scripts/verify.sh`:
 1. **Zero `sorryAx`:** Any occurrence of `sorryAx` fails verification immediately.
 2. **Zero compiler-trust escape hatches:** `Lean.ofReduceBool` and `Lean.trustCompiler` (introduced by `native_decide`) are forbidden in all audited theorems.
-3. **Constructive core budget (ADR-05):** `Feijoa.Kernel`, `Feijoa.Frontend`, `Feijoa.CLI`, and `Feijoa.Extract` theorems may depend only on `[propext, Quot.sound]`; `Classical.choice` is forbidden there.
-4. **Isolated model axioms:** If `Feijoa.Model` uses `Classical.choice` (for `F2`/`F3` models), it is explicitly listed under `Model` theorems in `Feijoa/Audit.lean` and never leaks into checker or extractor theorems.
-5. **No `partial` or `unsafe` in verified modules:** Checked mechanically across `Feijoa/Syntax`, `Feijoa/Rules`, `Feijoa/Kernel`, `Feijoa/Frontend` (verified core), and `Feijoa/Extract` (verified core).
+3. **Constructive core budget (ADR-05):** `Feijoa.Syntax`, `Feijoa.Rules`, `Feijoa.Kernel`, `Feijoa.Model` (`F1`–`F2`), `Feijoa.Frontend` (`List Char`/token core), and `Feijoa.Extract` theorems stay strictly within `[propext, Quot.sound]` (`43/45` theorems).
+4. **Explicitly allowlisted boundary / model axioms:** `scripts/verify.sh` rejects `Classical.choice` everywhere except on its explicit `CLASSICAL_BOUNDARY_ALLOWLIST` (currently only the two UTF-8 `String` CLI wrappers `Feijoa.CLI.checkFiles_sound` and `Feijoa.CLI.extractFromFiles_sound`, per ADR-05). If `F3` semantic models require `Classical.choice`, they will be allowlisted separately under `Feijoa.Model` and never leak into the checker or extractor.
+5. **No `partial`, `unsafe`, `sorry`, `admit`, `axiom`, or `native_decide` in mainline modules:** Checked mechanically by Gate `[5/7]` of `scripts/verify.sh` across all `43` mainline Lean files (along with forbidding any `import Feijoa.Experiments`).
 
-## Negative test corpus (`FeijoaTests/Negative.lean`)
+## Negative test corpus (`FeijoaTests/Negative.lean` & `tests/extraction.sh`)
 
-Soundness proofs catch bugs inside verified code, while negative tests catch bugs in specifications, unverified CLI wiring, and parser edge cases. Every fragment adds mandatory rejection tests:
+Soundness proofs catch bugs inside verified code, while negative tests catch bugs in specifications, unverified CLI wiring, and parser edge cases.
 
-| Category | Required negative tests | Fragment |
+| Category | Mandatory negative tests | Fragment & Status |
 | --- | --- | --- |
-| Scope & syntax | Out-of-scope term/dim variables, shadowed dimension binders, trailing tokens, import cycles, missing imports | `F0` / `F1` |
-| Path boundaries | Left mismatch (`i = 0`), right mismatch (`i = 1`), extensional-only Boolean agreement (`if b then true else false` ≠ `b` judgmentally) | `F0` / `F1` |
-| Statement faithfulness | File where the **last declaration** is ill-typed; tampered cached artifact; mismatched type annotation vs. body | `F1` |
-| Fuel exhaustion | Deeply normalizing term with small `--fuel` returns `.outOfFuel` (exit `3`), never `.ok` (exit `0`) or `.error` (exit `1`) | `F1` |
-| Cofibrations & Kan | Invalid cover `i = 0 ∨ i = 1` rejected in unrestricted `i`; non-agreeing system overlap rejected; mismatched `com` cap rejected; diagonal specialization error caught | `F2` |
-| Universes & paradoxes | `U 0 : U 0` / universe cycle rejected; Girard's paradox encoding rejected; invalid `Glue` equivalence rejected | `F3` |
-| Assumptions & exports | Exporting a function depending on an `axiom` (even behind an `opaque` wrapper) rejected with full dependency chain | `F1` / `F3` |
+| Scope & syntax | Out-of-scope term/dim variables, shadowed dimension binders, trailing tokens, import cycles, missing imports, ambiguous unqualified imports | `F0` / `F1` (**active**) |
+| Path boundaries | Left mismatch (`i = 0`), right mismatch (`i = 1`), extensional-only Boolean agreement (`if b then true else false` ≠ `b` judgmentally) | `F0` / `F1` (**active**) |
+| Statement faithfulness | File where the **last declaration** is ill-typed (`BadLast.fj`); tampered statement/type mismatch | `F1` (**active**) |
+| Fuel exhaustion | Deeply normalizing term or `com` cap check with small `--fuel` returns `.outOfFuel` (CLI exit `3`), never `.ok` (`0`) or `.error` (`1`) | `F1` / `F2` (**active**) |
+| Cofibrations & Kan | Invalid cover `i = 0 ∨ i = 1` rejected in unrestricted `i`; uncovered `split`; non-agreeing system overlap (`BAD_OVERLAP`); diagonal cover/overlap mismatch; mismatched `com` cap (`BAD_CAP`); `abort` under satisfiable face; non-discrete `fhcom` | `F2` (**active**) |
+| Assumptions, codecs & exports | Exporting a function depending directly/transitively on an `axiom` or `opaque`; malformed JSON codecs; live runtime cubical ops (`p @ 0` on variable, stuck `com`/`fhcom` → `LIVE_CUBICAL_OP`) | `F1` / `F2` (**active**) |
+| Universes & paradoxes | `U 0 : U 0` / universe cycle rejected; Girard's paradox encoding rejected; invalid `Glue` equivalence rejected | `F3` (next) |
 
 ## Remaining Trusted Computing Base (TCB)
 

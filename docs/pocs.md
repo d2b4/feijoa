@@ -4,14 +4,16 @@ Feijoa tests its highest-risk architectural bets with small, time-boxed proofs o
 
 ## Overview and sequencing
 
-| PoC | Gates | Core question | When it runs | Budget |
-| --- | --- | --- | --- | --- |
-| **PoC 1: Cubical presheaf model in Lean 4** | ADR-03, ADR-12 | How costly is a `Type`-valued Cartesian cubical presheaf model (`Π`, `Σ`, `Bool`, `Nat`, `PathP`, diagonals) in Lean 4 without Mathlib? | Phase 0 (first) | ≤ 450 LOC, ≤ 2 sessions |
-| **PoC 2: Binder representation shootout** | ADR-06 | For dual-scoped syntax (dimensions + terms), is well-scoped `Fin` or unscoped `Nat` cheaper for `subst_dsubst_comm` and checking in Lean 4? | Phase 0 (parallel with PoC 1) | ≤ 500 LOC total (both variants), ≤ 2 sessions |
-| **PoC 3: Annotated `.fj` file checker + soundness** | ADR-07 | Can we verify a total parser, resolver, elaborator, and `checkFiles_sound` directly on a multi-declaration `.fj` file? | Phase 0 / start of Phase 1 | ≤ 500 LOC, ≤ 2 sessions |
-| **PoC 4: Unbounded `Nat` extraction + self-certifying emission** | ADR-11 | Can `CoreIR` lower recursive `Nat` functions and emit Lean code with a kernel-checked agreement theorem + verified JSON codec? | Phase 0 / early Phase 1 | ≤ 450 LOC, ≤ 2 sessions |
-| **PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed** | `F2` architecture | Is compiled Lean fuel-bounded NbE over Cartesian cofibrations (`=, ∨, ∧, ∀`) fast enough on open terms and diagonals, with soundness proved ahead of completeness? | Gate into Phase 2 (`F2`) | ≤ 700 LOC, ≤ 3 sessions |
-| **PoC 6: Computational univalence extraction (`ua`)** | ADR-11 (`F3` extraction) | Does static residualization compile `transport (ua negEquiv)` and `Nat ≃ BinNat` transport into zero-overhead native Lean code? | Gate into Phase 3 (`F3`) extraction | ≤ 600 LOC, ≤ 3 sessions |
+All six planned Phase 0 / phase-gate PoCs are **concluded**. Their reference code remains isolated under `Feijoa/Experiments/` (`lake build FeijoaExperiments`, never imported by `Feijoa.lean` or `Main.lean`), and their empirical findings are recorded in the linked reports and [research-log.md](research-log.md).
+
+| PoC | Gates | Core question | Status & report |
+| --- | --- | --- | --- |
+| **PoC 1: Cubical presheaf model in Lean 4** | ADR-03, ADR-12 | How costly is a `Type`-valued Cartesian cubical presheaf model (`Π`, `Σ`, `Bool`, `Nat`, `PathP`, diagonals) in Lean 4 without Mathlib? | Concluded — [poc1-presheaf-model.md](experiments/poc1-presheaf-model.md) (graduated into `F1`/`F2` model architecture) |
+| **PoC 2: Binder representation shootout** | ADR-06 | For dual-scoped syntax (dimensions + terms), is well-scoped `Fin` or unscoped `Nat` cheaper for `subst_dsubst_comm` and checking in Lean 4? | Concluded — [poc2-binders.md](experiments/poc2-binders.md) (well-scoped `Fin` graduated into `F1`–`F2` mainline) |
+| **PoC 3: Annotated `.fj` file checker + soundness** | ADR-07 | Can we verify a total parser, resolver, elaborator, and `checkFiles_sound` directly on a multi-declaration `.fj` file? | Concluded — [poc3-file-check.md](experiments/poc3-file-check.md) (graduated into `Feijoa/Frontend/`) |
+| **PoC 4: Unbounded `Nat` extraction + self-certifying emission** | ADR-11 | Can `CoreIR` lower recursive `Nat` functions and emit Lean code with a kernel-checked agreement theorem + verified JSON codec? | Concluded — [poc4-nat-extract.md](experiments/poc4-nat-extract.md) (graduated into `Feijoa/Extract/`) |
+| **PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed** | `F2` architecture | Is compiled Lean fuel-bounded NbE over Cartesian cofibrations (`=, ∨, ∧, ∀`) fast enough on open terms and diagonals, with soundness proved ahead of completeness? | Concluded — [poc5-cubical-nbe.md](experiments/poc5-cubical-nbe.md) (graduated into `F2` mainline) |
+| **PoC 6: Computational univalence extraction (`ua`)** | ADR-11 (`F3` extraction) | Does static residualization compile `transport (ua negEquiv)` and `Nat ≃ BinNat` transport into zero-overhead native Lean code? | Concluded — [poc6-ua-extract.md](experiments/poc6-ua-extract.md) (clears `F3` extraction gate) |
 
 ---
 

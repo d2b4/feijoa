@@ -21,16 +21,12 @@ Implementing a verified kernel in Lean 4 introduces three hard constraints that 
 
 ## Syntax and binder representation
 
-Feijoa has **two distinct variable scopes** (`Ψ` for dimensions, `Γ` for terms) plus resolved global indices into `S`. Two Lean representations are candidates (gated by [PoC 2](../pocs.md#poc-2-binder-and-syntax-representation-shootout)):
+Feijoa has **two distinct variable scopes** (`Ψ` of `d` dimensions, `Γ` of `n` terms) plus resolved global indices (`DeclId := Nat`) into `S`. Following [PoC 2](../experiments/poc2-binders.md), [PoC 5](../experiments/poc5-cubical-nbe.md), and [PoC 6](../experiments/poc6-ua-extract.md), mainline `Feijoa/Syntax/` uses **well-scoped de Bruijn indices (`Fin d`, `Fin n`)** ([ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax)):
 
-| Option | Representation | Strengths | Risks in Lean 4 |
-| --- | --- | --- | --- |
-| **Well-scoped de Bruijn** (current `F0` prototype) | `Dim d`, `Tm d n` indexed by `Fin d` and `Fin n` | Impossible to construct out-of-scope terms; no scoping side conditions on evaluators | Substitution laws across `d + 1` vs. `1 + d` can trigger Lean dependent `cast`/transport proofs |
-| **Unscoped de Bruijn** (Loquat `C1`–`C5`, `Feijoa.lean`) | `Dim`, `Tm` with `Nat` indices + explicit `Scoped d n` predicates | Zero dependent casts; substitution laws rewrite cleanly with `simp` | Every lemma carries scoping premises; evaluator must handle or rule out invalid indices |
-
-PoC 2 implements both on `Π + Bool + PathP` (proving `subst_dsubst_comm`) so the choice rests on measured Lean proof effort rather than speculation. In either representation:
-- Global declarations are referenced by resolved index (`DeclId := Nat`) into `S`, never by unverified strings.
-- Source spans and user binder names travel in side metadata or non-semantic fields ignored by equality and conversion.
+- `Dim d`, `Cof d`, `Ty d n`, `Tm d n`, `FaceCtx d := List (Cof d)`, and `Ctx d n` enforce scope safety by construction with **zero dependent casts** across all `F1`–`F2` syntax, rules, kernel, model, and extraction proofs.
+- Every weakening, exchange, and diagonal is a plain function `DSub k d := Fin d → Dim k` or `TSub d m n := Fin n → Tm d m` (never arithmetic `n + k`), avoiding Lean index-cast boilerplate.
+- Global declarations are referenced by resolved ordinal (`DeclId := Nat`) into `S`, never by unverified UTF-8 strings (keeping the core strictly within `[propext, Quot.sound]`, per ADR-05).
+- `Feijoa/Syntax/SubstLaws.lean` proves `dsubst_id`, `dsubst_comp`, `tsubst_id`, `tsubst_dsubst_comm`, and `tsubst_comp` (all pinned in `Feijoa/Audit.lean`).
 
 ## Declarative specification (`Feijoa/Rules`)
 
@@ -45,31 +41,27 @@ Design rules learned from Loquat's `C1`–`C5`:
   4. Term renaming and parallel term substitution stability.
   5. Presupposition (`HasType S Ψ Φ Γ t A → TyWf S Ψ Φ Γ A` once proved or included by construction).
 
-## Face entailment (`F2`)
+## Face entailment (`Feijoa/Kernel/Cof.lean`, verified in `F2`)
 
-Cofibration entailment (`Ψ ∣ Φ ⊢ φ`) is implemented independently of term conversion, following Loquat's `CartesianInterval_Conj/Decision.v`:
+Cofibration entailment (`Ψ ∣ Φ ⊢ φ`, specified in `Feijoa/Rules/Cof.lean`) is decided independently of term conversion, following Loquat's `CartesianInterval_Conj/Decision.v` and PoC 5A:
 
-- Normalize formulas to disjunctive normal form (DNF) of finite conjunctions of dimension equalities, eliminating `∀ i . φ` by instantiating `i` with a fresh dimension and checking that no conjunct equates the fresh dimension to a term free of it.
-- Decide entailment `entailsDec : (d : Nat) → List Cof → Cof → Bool` using a union-find / unifier over finite dimension equations (handling `0 = 1` contradictions).
-- Prove **both soundness and completeness** for the finite cube model before building `F2` term checking on top.
-- Mandatory negative test: `entailsDec 1 [] (cor (ceq (var 0) zero) (ceq (var 0) one)) = false` (rejects Boolean case-splitting on a generic dimension `i`).
+- Normalize formulas to disjunctive normal form (`nf`) of finite conjunctions of dimension equalities, eliminating `∀ i . φ` via `keep0`/`down0` freshness elimination.
+- Decide entailment `entailsDec : (d : Nat) → FaceCtx d → Cof d → Bool` and interprovability `cofEqDec` via finite equation unification (`solve`, using `if m = n` on `Fin` rather than `==` to stay strictly axiom-clean).
+- **Verified & pinned in `Feijoa/Audit.lean` (`[propext, Quot.sound]`):** `entailsDec_sound`, `entailsDec_complete`, `models_iff_entails`, `cofEqDec_sound`, and `cofEqDec_complete`.
+- Mandatory negative test in `FeijoaTests/Negative.lean`: `entailsDec 1 [] (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) = false` (rejects Boolean case-splitting on a generic dimension `i`).
 
-## Fuel-bounded evaluation, NbE, and conversion
+## Fuel-bounded evaluation and conversion (`Feijoa/Kernel/{Eval,Conv}.lean`)
 
-Conversion checking compares two well-typed types or terms in their current signature `S`, dimension scope `Ψ`, face context `Φ`, and telescope `Γ`.
+Conversion checking compares two well-typed types or terms in their current signature `S`, dimension scope `d`, face context `Φ`, and telescope `Γ`.
 
-### Evaluation strategy
-- **In `F1`:** Weak-head reduction (`whnf`) with closure environments (evaluating terms into values `Val` containing closures and stuck neutrals) plus structural readback/comparison with type-directed η for `Π`, `Σ`, `Unit`, and `PathP`. Transparent globals unfold lazily (head comparison before δ-unfolding).
-- **In `F2`–`F4`:** Face-aware environment NbE (`eval` and `readback` parameterized by dimension substitutions and active face unifiers).
-  - A stuck neutral (free variable, opaque constant, assumption, or open `com`/`fhcom`/`unglue`) retains enough information to resume reduction when a later substitution specializes a dimension or enters a stronger face.
-  - Under cofibration hypotheses `Φ`, conversion splits on disjunctive faces (using `entailsDec`'s DNF decomposition) and checks equality on each consistent face unifier, returning `.ok true` immediately under inconsistent faces (`Φ ⊢ ⊥`).
-  - Memoization/caching of conversion queries is keyed strictly by `(S, Ψ, Φ, Γ, t, u, A)` and transparency policy—never across stronger faces or different signatures.
+### Implemented `F1`–`F2` strategy
+- **Face-aware weak-head reduction (`whnfTm`):** Reduces β-redexes, `PathP` β and endpoint rules (`p @ 0 ↦ a₀`, `p @ 1 ↦ a₁` via typed `Γ` lookup), `split` under entailed faces, `com`/`fhcom` regularity (`Φ ⊢ r = r'`), tube face (`Φ ⊢ φ`), type-directed `Unit`/`Π`/`Σ`/`PathP` reduction, discrete constructor-matching reduction (including inconsistent-tube `⊥` check for `coe` with `abort`), and `boolRec`/`natRec`/`sumRec` push-through on `fhcom`. Transparent globals unfold lazily (head comparison with `unfoldConst = false` before δ-unfolding).
+- **Face-splitting conversion (`convTy`, `convTm`) with face-context pruning:** Under cofibration hypotheses `Φ`, conversion decomposes `Φ` via `nf` into disjunctive equation conjunctions `C`, unifies each consistent branch with `solve` (applying `Γ.dsubst θ` and returning `.ok true` immediately on inconsistent faces), and passes **only the pruned context `C.map eqc`** (rather than `C.map eqc ++ Φ`) into recursive checks—cutting 5D cube-split runtime by `17.9×` while keeping soundness a one-line `.weaken`.
+- **Callback-factored conversion helpers:** Non-recursive comparison steps (`convTmNeutral`, head/eliminator matchers) are factored out of `mutual` via callbacks to keep Lean elaboration fast and avoid `maxHeartbeats` spikes.
+- **Explicit caller fuel budget:** Default CLI `--fuel 1024` (configurable via `--fuel N`) runs in a single pass with zero fuel-search overhead, returning `.outOfFuel` honestly on exhaustion (`whnfTm_sound`, `convTy_sound`, `convTm_sound` hold for *every* `fuel : Nat`).
 
-### Why Feijoa avoids Loquat's fuel-search bottleneck
-In Loquat's cubical deciders (`CartesianGlue/Decision.v` and `Fuel.v`), normalization searches for sufficient fuel `0, 1, 2, …` via Rocq's `ConstructiveEpsilon`, re-running evaluation from scratch at each candidate fuel value. Feijoa instead takes an **explicit caller fuel budget** (e.g., default `100_000` steps, configurable via `--fuel`) and runs evaluation **once**:
-- If fuel suffices, conversion finishes in a single pass with zero search overhead.
-- If fuel runs out, the checker returns `.outOfFuel` honestly.
-- **Soundness** holds for *every* `fuel : Nat`! (Completeness, proved separately for decidable fragments, states `∃ fuel, checkDecl fuel ... = .ok ...`.)
+### `F3`–`F4` considerations
+- `F3` extends `whnfTm`/`convTy`/`convTm` with `U l`/`El`/`lift` decoding equations and `Glue`/`glue`/`unglue`/`com` in `Glue` and `U l`. If `Glue` face splits exceed ~5 ms in practice, face-keyed conversion memoization or lazy neutral trees can be layered on without changing the soundness contract.
 
 ## Bidirectional typechecking
 
@@ -85,12 +77,12 @@ The executable checker splits into:
 
 A major architectural advantage of Feijoa's standalone verified kernel is separating **soundness** from **completeness/normalization**:
 
-| Layer | Proof obligation | Required for `feijoa check` soundness? | Relative proof effort |
+| Layer | Proof obligation | Required for `feijoa check` soundness? | Current status (`F1`–`F2`) |
 | --- | --- | --- | --- |
-| **L1. Entailment soundness** | `entailsDec d Φ φ = true → Entails d Φ φ` | **Yes** (`F2+`) | Small |
-| **L2. Evaluator preservation** | Every reduction step taken by `whnf`/NbE is derivable in `TmEq` / `TyEq` | **Yes** (from `F1`) | Moderate (local per rule) |
-| **L3. Conversion soundness** | `convTy = .ok true → TyEq` and `convTm = .ok true → TmEq` | **Yes** (from `F1`) | Moderate |
-| **L4. Checker soundness** | `checkDecl = .ok S' → SigWf S'` (and `HasType` for body) | **Yes** (from `F1`) | Moderate (induction on `fuel` / term) |
-| **L5. Completeness & decidability** | Every declaratively well-typed bidirectional term succeeds at some `fuel` | **No** (quality guarantee; proved per fragment) | Large (`F2`/`F3` require gluing/NbE completeness) |
+| **L1. Entailment soundness & completeness** | `entailsDec d Φ φ = true ↔ CofEntails Φ φ` | **Yes** (`F2+`) | **Verified** (`Feijoa/Kernel/Cof.lean`, pinned in `Audit.lean`) |
+| **L2. Evaluator preservation** | `whnfTm = .ok t' → TmEq ... t t' T ∧ HasType ... t' T` | **Yes** (from `F1`) | **Verified** (`whnfTm_sound`, pinned in `Audit.lean`) |
+| **L3. Conversion soundness** | `convTy = .ok true → TyEq` and `convTm = .ok true → TmEq` | **Yes** (from `F1`) | **Verified** (`convTy_sound`, `convTm_sound`, pinned in `Audit.lean`) |
+| **L4. Checker soundness** | `checkDecl = .ok () → SigWf (S.snoc d)` and `checkSig = .ok () → SigWf S` | **Yes** (from `F1`) | **Verified** (`checkTyWf_sound`, `inferType_sound`, `checkType_sound`, `checkDecl_sound`, `checkSig_sound`, pinned in `Audit.lean`) |
+| **L5. Completeness & decidability** | Every declaratively well-typed bidirectional term succeeds at some `fuel` | **No** (quality guarantee; proved per fragment) | Deferred to Phase 4 (`F4`) |
 
-This layering means `feijoa check` ships with a **complete, axiom-audited Lean soundness theorem** at `F1`, `F2`, `F3`, and `F4` immediately as each fragment lands—without blocking on full cubical gluing normalization first. PoC 5 tests `F2` soundness and compiled NbE performance directly before `F3` begins.
+This layering has already delivered **complete, `[propext, Quot.sound]` soundness theorems** across both `F1` and `F2` immediately upon landing—without blocking on full cubical gluing normalization first.

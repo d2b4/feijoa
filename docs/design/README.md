@@ -27,10 +27,10 @@ Feijoa's early notes raised an architectural question (tracked in [ADR-03](../de
 | **Metatheory needed on day 1** | Only **soundness** of bidirectional checking and evaluator preservation—*not* full normalization | Only declarative `HasType` inductive definition + parser correspondence | Full presheaf model + handling propositional vs. definitional cubical equations |
 | **Role of the Lean cubical model** | Proves object-logic consistency (`¬ ⊢ t : Empty`), semantic adequacy (`⟦Nat⟧(0) ≃ Nat`), and provides a semantic extraction spec | Same as A | Serves as the checker itself (requires reflection proof to match Feijoa syntax) |
 
-**Recommended synthesis:** Adopt **Architecture A** for mainline `feijoa check` and `feijoa extract`.
-- Soundness of a standalone fuel-bounded bidirectional checker (`checkDecl = .ok ⇒ HasType`) does **not** wait on a 300,000-line Sterling–Angiuli normalization proof; completeness and decidability can be proved incrementally per fragment while soundness holds from day one ([kernel.md](kernel.md)).
-- The Lean cubical presheaf model ([model.md](model.md)) remains high-value in its natural role: proving **semantic consistency and adequacy** of Feijoa's rules and giving an independent denotational specification for extraction.
-- **PoC 1** ([pocs.md](../pocs.md#poc-1-cubical-presheaf-model-ergonomics-in-lean-4)) measures the model's exact proof burden in Lean 4 before committing further effort to it, and **Architecture B** remains a clean fallback for V2 untrusted elaborators (certifying elaboration witnesses checked by Feijoa's own verified validator rather than invoking Lean).
+**Adopted architecture (validated through `F1`–`F2`):** **Architecture A** drives mainline `feijoa check` and `feijoa extract`.
+- Soundness of the standalone fuel-bounded bidirectional checker (`checkDecl_sound`, `checkSig_sound`) holds immediately for `F1` and `F2` without waiting on a Sterling–Angiuli normalization proof; completeness and decidability can be proved incrementally per fragment ([kernel.md](kernel.md)).
+- `Feijoa/Model` ([model.md](model.md)) proves **semantic consistency and ground adequacy** of Feijoa's `F1`–`F2` rules (`consistency`, `bool_disjoint`, `nat_injective`, `adequacy_bool`, `adequacy_nat`, `path_bool_disjoint`, strictly `[propext, Quot.sound]`, Mathlib-free) alongside genuine `Type`-valued cubical lines (`Psh.line`).
+- **Architecture B** remains the planned pattern for `V2` untrusted elaborators (certifying elaboration witnesses checked by Feijoa's own verified validator rather than invoking Lean).
 
 ## End-to-end dataflow
 
@@ -54,23 +54,21 @@ flowchart LR
 
 ## The command-line contract
 
-The CLI is a thin `IO` shell (`Main.lean`) around pure, total Lean functions in `Feijoa.CLI`:
+The CLI is a thin `IO` shell ([Main.lean](../../Main.lean)) around pure, total Lean functions in `Feijoa.CLI`:
 
 ```sh
-feijoa check Library.fj [--json] [--fuel N]
-feijoa extract Library.fj --entry Library.operation --output operation [--fuel N]
-./operation < input.json
-feijoa extract Library.fj --entry Library.operation --emit lean --output Operation.lean [--verify]
+feijoa check [--fuel N] [--json] [--root DIR] <file.fj>
+feijoa extract [--fuel N] [--json] [--verify] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]
 ```
 
-- **`feijoa check`:** Reads the root file and its transitive imports, checks every declaration in dependency order, and exits `0` only if every reachable module is complete, hole-free, and well typed.
-  - Exit codes distinguish outcomes cleanly: `0` accepted, `1` parse/scope/type/boundary error, `2` CLI usage error, `3` resource/fuel limit reached (`outOfFuel` is never reported as a type error), `4` I/O error.
-  - `--json` emits structured diagnostics (file, byte/line span, judgment kind, expected/inferred pretty-printed terms, failing face or overlap, transitive assumption list) for editors and coding agents.
-- **`feijoa extract`:** Runs the exact same pure check, verifies that the chosen entry point has an exportable first-order data interface and no unimplemented runtime assumptions or unsupported live transport, and produces either:
-  - a self-contained native executable wrapped with a documented JSON codec (relocatable without Feijoa sources), or
-  - a standalone `.lean` source file (`--emit lean`) that optionally includes a Lean-checked agreement theorem (`--verify`) validated by the pinned Lean compiler.
+- **`feijoa check`:** Reads the root file and its transitive imports (searching `--root DIR` and the file's directory), checks every declaration in dependency order (default `--fuel 1024`), and exits `0` only if every reachable module is complete, hole-free, and well typed.
+  - Exit codes distinguish outcomes cleanly: `0` accepted, `1` lex/parse/import/resolve/kernel/extract error, `2` CLI usage or file I/O error, `3` resource/fuel limit reached (`OUT_OF_FUEL` is never reported as a type error).
+  - `--json` emits structured diagnostics (`status`, `severity`, `stage`, `code`, `module`, `span: {line, col}`, `declaration`, `message`) on error, and checked module/declaration/assumption summaries on success.
+- **`feijoa extract`:** Runs the exact same pure check, verifies that the chosen entry point has an exportable first-order observable signature (after `PathP` erasure) with no reachable `axiom`, `opaque`, or stuck runtime cubical operation (`LIVE_CUBICAL_OP`), and emits a standalone `.lean` file:
+  - **Default mode:** zero-import standalone Lean source (inlining the verified codec and tail-recursive `natFoldHost` prelude) compiled directly with `unset LEAN_PATH LEAN_SRC_PATH && lean -c && leanc` into a relocatable native binary reading JSON args from argv or stdin.
+  - **`--verify` mode:** imports `Feijoa.Extract.{CoreIR, Codec}` and adds `theorem exported_matches_ir : exported = IRExpr.eval exportedIR () := rfl`, checked by `lake env lean` so Lean's kernel certifies the emitter output.
 
-Note: The existing `F0` CLI (`lake exe feijoa` and `lake exe feijoa extract`) stays working until `F1` replaces it.
+Note: `Feijoa/Cubical.lean` (`F0`) remains intact as an audited library baseline; `Main.lean` drives the `F1`–`F2` CLI above.
 
 ## Central interface: the checked signature
 
@@ -93,20 +91,21 @@ Every claim Feijoa makes distinguishes what Lean's kernel proves from what remai
 
 | Component / Claim | Verified in Lean? | Allowed Lean axioms | Remaining TCB / Unverified assumptions |
 | --- | --- | --- | --- |
-| Declarative rules (`Feijoa.Rules`) | Specification | None (inductive definitions) | Faithful transcription of Cartesian cubical rules (audited by human reading against [rule-sheet.md](rule-sheet.md) and Loquat) |
-| Face entailment, NbE evaluator, bidirectional checker (`Feijoa.Kernel`) | **Yes** (soundness from day 1; completeness per fragment) | `[propext, Quot.sound]` max; no `Classical.choice`, no `sorryAx`, no `ofReduceBool` | Lean 4 kernel verifying the proofs; Lean 4 compiler & runtime executing the compiled `feijoa` binary |
-| Object-logic consistency & adequacy (`Feijoa.Model`) | **Yes** (per completed fragment) | Audited explicitly (`Classical.choice` allowed if needed for models) | Relative to Lean 4's consistency (plus model axioms); adequacy must distinguish observable constructors |
-| V1 annotated parser, resolver, elaborator (`Feijoa.Frontend`) | **Yes** (correspondence to source bytes & grammar) | `[propext, Quot.sound]` max | Exact specification of V1 surface grammar; V2 heuristic elaborator is untrusted and validated by the verified core |
-| File driver (`Main.lean`) | **No** (thin IO wrapper) | N/A | OS filesystem reads, CLI flag parsing, exit-status mapping (tested via integration tests) |
-| Residualization & `CoreIR` lowering (`Feijoa.Extract`) | **Yes** (termination + constructor-relation preservation) | `[propext, Quot.sound]` max | Only covers admitted export fragments; rejects unsupported live transport |
-| Lean source emission & codecs | **Partially → Self-certifying** | `[propext, Quot.sound]` max | Round-trip codec proved in Lean; self-certifying emission lets Lean's kernel catch emitter bugs; Lean 4 C compiler (`lean -c`, `leanc`) and OS/libc runtime stay in TCB |
+| Declarative rules (`Feijoa.Rules`) | Specification (`F1`–`F2` complete) | None (inductive definitions) | Faithful transcription of Cartesian cubical rules (audited by human reading against [rule-sheet.md](rule-sheet.md) and Loquat) |
+| Face entailment, evaluator, conversion, bidirectional checker (`Feijoa.Kernel`) | **Yes** (`F1`–`F2` soundness + `Cof` completeness verified) | `[propext, Quot.sound]` max; no `Classical.choice`, no `sorryAx`, no `ofReduceBool` | Lean 4 kernel verifying the proofs; Lean 4 compiler & runtime executing the compiled `feijoa` binary |
+| Object-logic consistency & adequacy (`Feijoa.Model`) | **Yes** (`F1`–`F2` verified) | `[propext, Quot.sound]` for `F1`–`F2` (audited `Classical.choice` permitted if needed for `F3` models) | Relative to Lean 4's consistency (plus any audited `F3` model axioms); adequacy distinguishes observable constructors |
+| `V1` annotated parser, resolver, elaborator (`Feijoa.Frontend`) | **Yes** (`F1`–`F2` `checkCharModules_sound` verified) | `[propext, Quot.sound]` max (`List Char` / token core) | Exact specification of `V1` surface grammar (`Feijoa/Frontend/Grammar.lean`); `V2` heuristic elaborator will be untrusted and validated by the verified core |
+| Pure `String` CLI boundary (`Feijoa.CLI`) | **Yes** (`checkFiles_sound`, `extractFromFiles_sound`) | `[propext, Classical.choice, Quot.sound]` (explicitly allowlisted per ADR-05 for Lean `4.36.0` UTF-8 `String.toList`) | `String` ↔ `List Char` boundary in Lean `Init` |
+| File driver (`Main.lean`) | **No** (thin IO wrapper) | N/A | OS filesystem reads, CLI flag parsing, exit-status mapping (covered by `tests/extraction.sh`) |
+| Residualization, `CoreIR` lowering & `List Char` codecs (`Feijoa.Extract`) | **Yes** (`F1`–`F2` `extract_sound`, `extractToIR_sound_erased`, codec round-trips) | `[propext, Quot.sound]` max | Covers admitted observable fragments; rejects stuck runtime cubical terms (`LIVE_CUBICAL_OP`) |
+| Lean source emission (`EmitLean.lean`) | **Self-certifying (`--verify`)** | `[propext]` on emitted `exported_matches_ir := rfl` | `--verify` lets Lean's kernel catch emitter bugs; standalone prelude mirrors `Codec`/`natFoldHost`; Lean 4 C compiler (`lean -c`, `leanc`) and OS/libc runtime stay in TCB |
 
 ## Staged language fragments
 
 Feijoa grows through four cumulative fragments on one codebase ([PLAN.md](../../PLAN.md), [capability-map.md](../capability-map.md)):
 
-1. **`F0` (Current prototype):** Single named Boolean path, dimension substitution, 2-row table extraction ([prototype.md](../prototype.md)).
-2. **`F1` (Dependent Path Core):** Multi-file `.fj` modules, global signatures, `Empty`/`Unit`/`Bool`/`Nat`/`Sum`, `Π` (βη), `Σ` (βη), dependent `PathP` (no cofibrations or `com` yet), unbounded `Nat` extraction, first end-to-end `checkFiles` theorem.
-3. **`F2` (Cartesian Cofibrations & Kan Composition):** Cofibrations (`=, ∨, ∧, ∀`), sound+complete entailment decider, `abort`, partial systems, dependent `com` for all `F1` formers, fuel-bounded NbE.
-4. **`F3` (Universes, `Glue` & Computational Univalence):** Predicative Tarski universes `U l` with `El` and lifts, `Glue`/`glue`/`unglue`, `com` in `Glue` and `U l`, library proof of `ua` and univalence, static cubical residualization of `transport (ua e)` to native Lean code.
-5. **`F4` (Circle HIT, Lists & Extensions):** Circle `S¹` (`base`, `loop`, `S1Rec`, `fhcom`), `List`, optional Swan `Id` with judgmental `J` (ADR-13), and post-v1 V2 elaboration/tactics and universe polymorphism.
+1. **`F0` (Baseline prototype):** Single named Boolean path, dimension substitution, 2-row table extraction ([prototype.md](../prototype.md)).
+2. **`F1` (Dependent Path Core — verified):** Multi-file `.fj` modules, global signatures, `Empty`/`Unit`/`Bool`/`Nat`/`Sum`, `Π` (βη), `Σ` (βη), dependent `PathP`, unbounded `Nat` extraction, end-to-end `checkFiles_sound`.
+3. **`F2` (Cartesian Cofibrations & Kan Composition — verified):** Cofibrations (`=, ∨, ∧, ∀`), sound+complete entailment decider, `abort`, `split`, dependent `com` and Cohen `fhcom` for all `F1` formers, face-aware kernel, Mathlib-free 0-dimensional cubical PER model, static `com`/`coe`/`fhcom`/`split` (including dependent `coe`) extraction, checked `examples/Path.fj` and `examples/NatPaths.fj`.
+4. **`F3` (Universes, `Glue` & Computational Univalence — next):** Predicative Tarski universes `U l` with `El` and lifts, `Glue`/`glue`/`unglue`, `com` in `Glue` and `U l`, library proof of `ua` and univalence, static cubical residualization of `transport (ua e)` to native Lean code (extraction gate cleared by PoC 6).
+5. **`F4` (Circle HIT, Lists & Extensions — planned):** Circle `S¹` (`base`, `loop`, `S1Rec`, `fhcom`), `List`, optional Swan `Id` with judgmental `J` (ADR-13), and post-v1 `V2` elaboration/tactics and universe polymorphism.

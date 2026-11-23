@@ -1,8 +1,8 @@
 # Object Theory Rule Sheet
 
-This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. It defines **Fragment `F1`** in full and specifies the exact extensions for **`F2`**, **`F3`**, and **`F4`**.
+This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`** and **`F2`** are implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/`; **`F3`** and **`F4`** specify the planned extensions.
 
-It does not choose Lean's internal binder encoding (see [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax) and [PoC 2](../pocs.md#poc-2-binder-and-syntax-representation-shootout)) or specify the checking algorithm (see [kernel.md](kernel.md)). Where a rule follows or departs from Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
+It uses named presentation for readability (the Lean core encodes dual scopes with well-scoped `Fin d`, `Fin n` per [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax), implemented with zero dependent casts in `Feijoa/Syntax/`) and leaves checking algorithms to [kernel.md](kernel.md). Where a rule follows or departs from Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
 
 ---
 
@@ -209,12 +209,11 @@ Entailment rules:
   - **`Sigma (x : A) B`:** First projection composes in `A`; second projection composes in `B` over the filler path of the first projection (Angiuli et al. §2.9, p. 445).
   - **`PathP (j . A) a₀ a₁` (where `A`, `a₀`, `a₁` vary with the composition dimension `i`):** Computes to `plam (j . com (i . A) r r' (φ ∨ j=0 ∨ j=1) [φ ↦ i. papp t j | j=0 ↦ i. a₀ | j=1 ↦ i. a₁] (papp b j))` (Angiuli et al. §2.10, p. 447; Loquat `CartesianPaths/Typing.v:50`).
   - **`Empty`:** Remains formal (no closed values exist).
-  - **`Bool`, `Nat`, `Sum` (ADR-09):** Follow Loquat `C1b`/`C5` (Cohen et al.'s second option, no equality reflection):
-    - `com` at `Bool` reduces to `true` (resp. `false`) when `b` and `t` are both `true` (resp. `false`), otherwise stays a formal constructor `fhcom`.
-    - `com` at `Nat` reduces to `zero` when `b` and `t` are `zero`, and to `succ (com ...)` when both are `succ`, otherwise `fhcom`.
-    - `com` at `Sum` reduces to `inl (com ...)` / `inr (com ...)` when both are matching injections, otherwise `fhcom`.
+  - **`Bool`, `Nat`, `Sum` and formal `fhcom` (ADR-09):** Follow Loquat `C1b`/`C5` (Cohen et al.'s second option, no equality reflection):
+    - `com` at a discrete head (`Bool`, `Nat`, `Sum`) reduces to `fhcom A r r' φ t b` (for `Bool`/`Nat` constant types) or reduces on matching constructors (`true`/`true`, `false`/`false`, `zero`/`zero`, `succ`/`succ`, `inl`/`inl`, `inr`/`inr`) when both base and tube match on that constructor (including when the tube face is inconsistent `Φ↑, φ↑ ⊢ ⊥` via `TmEq.absurd`, covering `coe` with `abort` tubes); otherwise it remains a formal `fhcom` value.
+    - `fhcom A r r' φ t b` (valid when `A` has discrete head `Bool`, `Nat`, or `Sum`) satisfies regularity (`Φ ⊢ r = r' ⇒ fhcom ... ≡ b`), tube face (`Φ ⊢ φ ⇒ fhcom ... ≡ t⟨r'/i⟩`), constructor-matching reduction (`fhcom_true`, `fhcom_false`, `fhcom_zero`, `fhcom_succ`, `fhcom_inl`, `fhcom_inr`), and eliminator push-through (`boolRec_fhcom`, `natRec_fhcom`, `sumRec_fhcom` reducing to dependent `com` along the motive `C` filled by `fhcom`).
 
-With `F2`, the standard library derives `coe`, `transport`, `sym`, `trans`, and `J` (with propositional β on `refl`).
+With `F2`, the standard library ([`examples/Path.fj`](../../examples/Path.fj) and [`examples/NatPaths.fj`](../../examples/NatPaths.fj)) derives `coe`, `transport`, `sym`, `trans`, `cong`, Cartesian connection `conn`, singleton contractibility `contr`, propositional `J` (`symSym`), and `add_comm` with zero axioms.
 
 ---
 

@@ -6,20 +6,42 @@
 2. **Semantic adequacy for observable data:** Showing that closed ground types denote real Lean values (`⟦Bool⟧(0) ≃ Bool`, `⟦Nat⟧(0) ≃ Nat`) so the [extractor](extraction.md) has a clean mathematical specification that distinguishes constructors.
 3. **Justifying univalence and HITs (`F3`–`F4`):** Modeling `Glue`, univalent universes, and `S¹` semantically.
 
-This document specifies the concrete Lean structures for the `F1` presheaf model, accounts for which cubical laws compute definitionally versus require explicit proofs, clarifies why the model does **not** replace the syntactic kernel for `feijoa check` (ADR-03), and outlines the extension to `F2` Kan fibrations and `F3` universes.
+This document explains why the model does **not** replace the syntactic kernel for `feijoa check` (ADR-03), documents the **implemented Mathlib-free `F1`–`F2` architecture** in `Feijoa/Model/` (combining `Type`-valued cubical presheaves `Psh.line` with a 0-dimensional cubical PER over deterministic weak-head reduction), records why we pivoted there from skeleton-erased relational presheaves, and specifies the `HEq`-coherent presheaf family design (validated in PoC 1) that prepares the extension to `F3` univalent universes (`ua`/`Glue`).
 
 ## Role boundary: semantic specification, not sole conversion checker
 
 Early Feijoa notes considered translating `.fj` declarations directly into a Lean cubical model and treating Lean's kernel check of the translated term as `feijoa check`. That design has two structural limits:
 
-1. **A model satisfies more equations than syntax.** A presheaf model validates semantic equalities (such as function extensionality or Lean-level propositional equalities) that Feijoa's intensional conversion rules do not permit. Using model equality to accept Feijoa conversions without a separate **reflection theorem** (showing semantic equality implies derivable `TmEq`) would violate [correctness.md](correctness.md)'s file-level derivability guarantee.
-2. **Propositional vs. definitional cubical equations.** In Lean's presheaf encoding, several cubical rules (substitution functoriality, `PathP` boundary transport, diagonal reindexing, and `com` computation laws) hold only *propositionally* via `Eq` proofs rather than definitionally via `rfl`. Relying on Lean's elaborator to unify raw model terms directly produces opaque type errors and `cast` overhead.
+1. **A model satisfies more equations than syntax.** A semantic model validates equalities (such as semantic function extensionality or Lean-level propositional equalities) that Feijoa's intensional conversion rules do not permit. Using model equality to accept Feijoa conversions without a separate **reflection theorem** (showing semantic equality implies derivable `TmEq`) would violate [correctness.md](correctness.md)'s file-level derivability guarantee.
+2. **Propositional vs. definitional cubical equations.** In Lean's presheaf encoding (measured in [PoC 1](../experiments/poc1-presheaf-model.md)), several cubical rules (substitution functoriality, `PathP` boundary transport, diagonal reindexing, and `com` computation laws) hold only *propositionally* via `Eq`/`HEq` proofs rather than definitionally via `rfl`. Relying on Lean's elaborator to unify raw model terms directly produces opaque type errors and `cast` overhead.
 
-Therefore, Feijoa keeps the **syntactic derivation** (`HasType` / `checkDecl`) as the authority for `feijoa check`, and interprets derivations via a sound functor `⟦-⟧ : HasType → SemTm` into `Feijoa/Model`. **PoC 1** ([pocs.md](../pocs.md#poc-1-cubical-presheaf-model-ergonomics-in-lean-4)) measures the exact ergonomics and `cast` cost of this model in Lean 4 before `F1` locks it in.
+Therefore, Feijoa keeps the **syntactic derivation** (`HasType` / `checkDecl`) as the authority for `feijoa check`, and uses `Feijoa/Model` to prove semantic consistency and ground adequacy of `Feijoa/Rules`.
 
-## Concrete Lean model for Fragment `F1`
+## Implemented `F1`–`F2` model (`Feijoa/Model/`, Mathlib-free, `[propext, Quot.sound]`)
 
-The `F1` model lives directly on Lean core (`Init`/`Std`) with zero Mathlib dependency (ADR-12), keeping compilation in seconds.
+Mainline `Feijoa/Model/` (`5,362` LOC across 5 modules on Lean `Init` alone, zero `Classical.choice`) proves full `F1`–`F2` consistency and ground adequacy via a two-part architecture:
+
+1. **Non-degenerate `Type`-valued Cartesian cubical presheaves (`Feijoa/Model/Presheaf.lean`):**
+   - Defines `Psh` over Cartesian cube substitutions `DSub k d` (weakening, endpoints, diagonals) and `Psh.line` in Lean `Type` (never `Prop`).
+   - Proves `pathLine_nontrivial` and `pathLine_endpoints_nontrivial`, witnessing that Cartesian cubical lines in Lean `Type` do not collapse under proof irrelevance.
+2. **0-dimensional deterministic weak-head cubical PER (`Step.lean`, `CubicalPer.lean`, `Interp.lean`, `Soundness.lean`):**
+   - **Why we pivoted from skeleton-erased relational presheaves (`M1.4`):** Because `HasType` lives in Lean `Prop`, interpreting extrinsic unannotated `.inl`/`.inr` + `.sumRec` relationally into skeleton-erased presheaves admitted a concrete counterexample where an unused right-branch skeleton mismatch yielded an empty `ArrRel` (logged in [research-log.md](../research-log.md)).
+   - **Why we moved `Step`/`TyRel` to closed 0-dimensional terms (`M2.1`):** In `F2`, face-guarded terms like `split [i = 0 -> u | i = 1 -> v]` or `com` can be stuck at open dimension `d > 0` yet step once `i ↦ 0` or `i ↦ 1`, breaking open-dimension `step_dsubst`. Evaluating closed 0-dimensional terms (`Tm 0 0`) under deterministic weak-head reduction `Step`/`Steps` (unfolding both `defDecl` and `opaqueDecl`, with `CofSat0` deciding closed cofibrations directly) and quantifying open judgments over all satisfying 0-dimensional cube substitutions `ρ : DSub 0 d` avoids all `castSkel`/`castEnv` transport while supporting full `F2` `abort`, `split`, `com`, and `fhcom`.
+   - **Ambient signature prefix induction (`SigOk S_top S`):** Fixing the ambient signature `S_top` lets `sigWf_ok` induct over `SigWf S` without lifting `TyRel` across growing signatures, then instantiates `S_top := S` (`sigWf_sound`).
+
+### Verified `F1`–`F2` theorems pinned in `Feijoa/Audit.lean` (all `[propext, Quot.sound]`)
+
+- `Feijoa.Model.pathLine_nontrivial`
+- `Feijoa.Model.sigWf_sound`
+- `Feijoa.Model.consistency`: `AssumptionFree S → SigWf S → ∀ t, ¬ HasType S [] .nil t .empty`
+- `Feijoa.Model.bool_disjoint`: `AssumptionFree S → SigWf S → ¬ TmEq S [] .nil .true .false .bool`
+- `Feijoa.Model.nat_injective`: `AssumptionFree S → SigWf S → TmEq S [] .nil (ofNat m) (ofNat n) .nat → m = n`
+- `Feijoa.Model.adequacy_bool` & `adequacy_nat` & `adequacy_nat_eq`: every closed `Bool`/`Nat` term evaluates to a unique canonical Lean `Bool`/`Nat` value
+- `Feijoa.Model.path_bool_disjoint`: `AssumptionFree S → SigWf S → ∀ p, ¬ HasType S [] .nil p (.pathP .bool .true .false)`
+
+## Dimension-indexed presheaf family design (PoC 1 & `F3` foundation)
+
+While the 0-dimensional PER suffices for `F1`–`F2` consistency and ground adequacy, **`F3` computational univalence (`ua`/`Glue`)** introduces genuinely non-constant type lines `El (ua negEquiv @ i)` where endpoints `0` and `1` cannot be collapsed into a cube-constant `PathP` relation. The `HEq`-coherent Cartesian presheaf family pattern validated in [PoC 1](../experiments/poc1-presheaf-model.md) (`Feijoa/Experiments/PresheafModel.lean`, `3.53 s`, `[propext, Quot.sound]`) is our blueprint for `F3` dimension-indexed fibrant semantics:
 
 ### 1. The Cartesian cube category (`Cube`)
 
@@ -126,30 +148,11 @@ PoC 1 ([report](../experiments/poc1-presheaf-model.md)) empirically measured whi
 
 **Note on `HEq` vs. split CwF for `F2`:** Switching `SemTy` from `Eq.rec` to `HEq` kept transport lines at ~14% of PoC 1 (84 of 587 code lines). When `F2` adds Kan composition `com`, monitor transport density—if `com` naturality pushes `HEq` boilerplate past ~25%, evaluate a split CwF / strictified substitution encoding as an alternative.
 
-## Soundness and adequacy theorems (`F1`)
+## Extension path to `F3` (Universes & `Glue`) and axiom accounting
 
-The interpretation functor proves two core theorems over `Feijoa/Rules`:
-
-1. **Semantic soundness (`interp_sound`):**
-   - `TyWf S Ψ Γ A → SemTy ⟦Γ⟧`
-   - `HasType S Ψ Γ t A → SemTm ⟦Γ⟧ ⟦A⟧`
-   - `TyEq S Ψ Γ A B → ⟦A⟧ = ⟦B⟧` (or semantic isomorphism/equality at `Type`)
-   - `TmEq S Ψ Γ t u A → ⟦t⟧ = ⟦u⟧` (up to `TyEq` transport)
-2. **Consistency & ground adequacy:**
-   - **Consistency:** For any assumption-free `SigWf S`, `¬ ∃ t, HasType S · · t Empty` (immediate because `(SemTy.Empty).fiber 0 .unit` is Lean's `Empty`).
-   - **Ground adequacy:** For closed `t : Nat` (resp. `Bool`), `⟦t⟧.val 0 .unit : Nat` (resp. `Bool`) is a concrete Lean numeral/boolean, and `⟦zero⟧ = 0`, `⟦succ t⟧ = ⟦t⟧ + 1`.
-
-## Extension path to `F2` and `F3`
-
-- **`F2` (Cofibrations & Kan fibrations):**
-  - Interpret cofibrations `φ` at cube `d` as **decidable sieves** (or subfunctors of the representable cube `y(d)` generated by finite dimension equalities, closed under `∨`, `∧`, `∀`).
-  - Upgrade `SemTy` to **Kan fibrant families** carrying a uniform composition operation `com` satisfying regularity (`r = r'`), tube face agreement (`φ`), and naturality under cube substitution `σ`.
-  - Discrete types (`Bool`, `Nat`, `Sum`) remain Kan fibrant as constant presheaves (or formal `fhcom` quotients if keeping constructive decidability—PoC 1 / `F2` design will verify whether constructive Kan composition on `Nat` requires Lean's `Quot` or `Classical.choice`, and record the exact axiom cost in `Feijoa/Audit.lean`).
 - **`F3` (Universes & `Glue`):**
-  - Model `U l` as a Hofmann–Streicher universe of small fibrant families at Lean universe level `Type l`, closed under `Glue`.
-  - Constructing the univalent universe of fibrant cubical sets in Lean is substantial semantic work (cf. Quince's cubical-sets model and Angiuli et al. MSCS 2021 §3–§4). Because `feijoa check` soundness does **not** depend on `Feijoa/Model` (ADR-03), `F3` checker soundness and `F3` univalence extraction can ship while the `F3` semantic universe model is developed in parallel—and if Mathlib's category theory helps for `F3` models, it can be evaluated as a separate model-only dependency (ADR-12).
-
-## Axiom accounting for the model
-
-- `F1` presheaf model: targets `[propext]` (and `Quot.sound` only if `funext` is used—note Lean proves `funext` from `Quot.sound`!). Zero `Classical.choice` needed for `F1`.
-- `F2`/`F3` fibrant models: if classical reasoning (`Classical.choice`) simplifies Kan fibrancy or universe closure, it is allowed **only** inside `Feijoa/Model`, explicitly audited in `Feijoa/Audit.lean`, and strictly isolated from `Feijoa/Kernel`, `Feijoa/Frontend`, and `Feijoa/Extract` (which never import `Feijoa/Model` for checking).
+  - Model `U l` as a Hofmann–Streicher universe of small dimension-indexed Kan fibrant families (or a Kripke cubical PER over open dimensions) closed under `Glue`, so `El (ua negEquiv @ i)` is non-constant across `i`.
+  - Constructing the univalent universe of fibrant cubical sets in Lean is substantial semantic work (cf. Angiuli et al. MSCS 2021 §§3–4). Because `feijoa check` soundness and `feijoa extract` soundness do **not** depend on `Feijoa/Model` (ADR-03), `F3` checker soundness and `F3` univalence extraction can ship while the `F3` semantic universe model is developed in parallel—and if Mathlib's category theory helps for `F3` models, it can be evaluated as an optional model-only dependency (ADR-12).
+- **Axiom accounting:**
+  - `F1`–`F2` mainline `Feijoa/Model/`: **strictly `[propext, Quot.sound]`** (zero `Classical.choice`, zero Mathlib, all 9 theorems pinned in `Feijoa/Audit.lean`).
+  - `F3` fibrant universe models: if classical reasoning (`Classical.choice`) simplifies Kan fibrancy or universe closure, it is allowed **only** inside `Feijoa/Model`, explicitly audited in `Feijoa/Audit.lean`, and strictly isolated from `Feijoa/Kernel`, `Feijoa/Frontend`, and `Feijoa/Extract`.

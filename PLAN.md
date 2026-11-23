@@ -83,7 +83,7 @@ flowchart LR
 
 ### Phase 3: Fragment `F3` — Tarski Universes, `Glue`, and Computational Univalence
 
-**Entry gate:** Run **[PoC 6](docs/pocs.md#poc-6-computational-univalence-extraction-transport-ua-e)** on single-universe `Glue` + `ua` residualization before finalizing `F3` extraction.
+**Entry gate (cleared 2026-11-22):** [PoC 6](docs/experiments/poc6-ua-extract.md) validated single-universe `Glue` + Angiuli et al. §2.11 `com_glue` residualization (`1.00×` hand-written `CoreIR`, `4.39–4.56 ns/call`, `[propext, Quot.sound]`, `0` dependent casts).
 
 **Deliverables:**
 1. **Predicative Tarski universes (ADR-10):** `U l`, `El`, explicit `lift`, codes for every `F2` former plus `cGlue` and `cU`, and `com` in `U l` (following Loquat `C4`).
@@ -91,8 +91,8 @@ flowchart LR
 3. **Computational univalence in `.fj`:** Define `Equiv` (contractible fibers) and `ua` as checked Feijoa library code (`examples/Univalence.fj`), prove `transport (ua e) x ≡ e.toFun x` (up to path / judgmental reduction as specified), and prove univalence without axioms.
 4. **Flagship extraction milestone:** Check and extract:
    - `negByUA : Bool → Bool` via `coe` along `ua negEquiv`, producing native code identical in behavior to direct Boolean negation;
-   - a recursive `Nat`/`BinNat` operation transported along `ua natBinEquiv`, proving computational univalence extracts to zero-overhead native code for unbounded inputs.
-5. **Semantic model (`WS2`):** Evaluate Mathlib vs. core Lean (ADR-12) and build the `F3` fibrant universe model (note: `F3` checker soundness and extraction do not block on finishing the full `F3` semantic universe model).
+   - a recursive `Nat`/`BinNat` operation transported along `ua natBinEquiv`, proving computational univalence extracts to zero-overhead native code for unbounded inputs (with ANF `letIn` sharing and opt-in `--lift-bool` from PoC 6).
+5. **Semantic model (`WS2`):** Evaluate Mathlib vs. core Lean (ADR-12) and design the `F3` dimension-indexed fibrant universe model (note: `F3` checker soundness and extraction do not block on finishing the full `F3` semantic universe model).
 
 **Exit gate:** `examples/Univalence.fj` checks with zero assumptions; `feijoa extract` compiles `negByUA` and `Nat`/`BinNat` transport to standalone native binaries that pass integration tests; Girard's paradox and `U 0 : U 0` are rejected in `FeijoaTests/Negative.lean`.
 
@@ -103,7 +103,7 @@ flowchart LR
 **v1 completion deliverables (`F4`):**
 1. **Circle HIT (`S¹`):** `base`, `loop`, `S1Rec` (computing on `base`, `loop`, `fhcom`), plus checked `examples/Circle.fj` (winding number / `Ω¹(S¹) ≃ ℤ` over `Nat`/`Int`).
 2. **`List A` and unbounded list extraction:** Built-in `List` with `listRec`, `CoreIR.listFold`, verified JSON list codec, and checked `append` with length path proof extracted natively.
-3. **Optional Swan `Id` (ADR-13):** Add only if owner confirms judgmental `J` is needed; reuses `F2`'s cofibration `∧`.
+3. **Optional Swan `Id` (ADR-13):** Add only if `F3` `Equiv`/`Univalence` authoring shows judgmental `J` is needed; reuses `F2`'s cofibration `∧`.
 4. **Completeness / decidability proofs (`L5`):** Prove bidirectional completeness (`∃ fuel, checkDecl ... = .ok ...`) for `F1` (and progressively `F2`–`F3`), closing the gap between soundness and decidable checking.
 
 **Post-v1 (`V2` / `V3`):**
@@ -115,15 +115,15 @@ flowchart LR
 
 ## Risk register
 
-| Risk | Severity | Early signal | Mitigation / Fallback |
+| Risk | Severity | Current status & active signal | Mitigation / Fallback |
 | --- | --- | --- | --- |
-| **R1: Lean `cast`/`HEq` explosion in cubical presheaf model** | High | PoC 1 hits > 450 LOC or brittle transport goals | Switch to split CwF encoding, isolate classical model behind a separate Lake package (ADR-12), and keep `feijoa check` strictly on the syntactic kernel (ADR-03) |
-| **R2: Dual-scope binder churn (`Fin` vs. `Nat`)** | High | PoC 2 shows heavy index arithmetic on `subst_dsubst_comm` | Pick the measured winner in PoC 2 before writing `F1` syntax |
-| **R3: Direct parser/elaborator proof burden slows grammar iteration** | Medium | PoC 3 parser proof dominates kernel proof effort | Split into untrusted front end + tiny verified AST-to-core validator while preserving `checkFiles_sound` Clause 4 |
-| **R4: Fuel-bounded cubical NbE too slow on nested face splits** | High | PoC 5 stress tests exceed 50 ms or exhaust reasonable fuel | Add face-keyed conversion memoization and lazy neutral trees before starting `F3` (`Glue`) |
-| **R5: `Glue`/`com` residualization causes exponential code blowup** | High | PoC 6 residual `CoreIR` exceeds 3× hand-written size | Add ANF `let`-sharing and `idEquiv` simplification in Stage 1; fall back to verified interpreter backend for dynamic `ua` |
-| **R6: Scope creep into tactics, LSP, or Mathlib-scale libraries before v1 ships** | High | PRs/sessions add `V2`/`V3` features while `F1`–`F3` cells are `absent` | Enforce v1 non-goals ([docs/vision.md](docs/vision.md#explicit-non-goals-for-version-1)) and strict work-selection priority ([docs/organization.md](docs/organization.md#work-selection-order)) |
-| **R7: Hidden Lean axioms (`sorryAx`, `ofReduceBool`, `Classical.choice`) slip into core proofs** | High | Unchecked `#print axioms` drift | Create `Feijoa/Audit.lean` and `scripts/verify.sh` as Step 1 of Phase 1 and gate every commit on `main` |
+| **R1: Dimension-indexed fibrant universe model (`F3`)** | High | **Active for `F3`:** `F1`–`F2` 0-dimensional cubical PER succeeded Mathlib-free (`[propext, Quot.sound]`), but `ua`/`Glue` requires non-constant dimension-indexed families | Keep `F3` checker soundness and extraction unblocked by `Feijoa/Model` (ADR-03); evaluate `HEq` presheaf families (PoC 1) vs. optional Mathlib model-only package (ADR-12) |
+| **R2: Dual-scope binder churn (`Fin` vs. `Nat`)** | Low | **Mitigated through `F3`:** Well-scoped `Fin` needed `0` dependent casts across `F1`–`F2` mainline and PoC 6's `F3` `Glue` prototype | Monitor only if `F4` HITs or universe-polymorphic telescopes introduce arithmetic index casts (`n + k`) |
+| **R3: Direct parser/elaborator proof burden slows grammar iteration** | Medium | **Active checkpoint at `F3`:** `Feijoa/Frontend/Parser.lean` reached `1,150` LOC in `F2` (crossing the `~1,000` LOC watch-threshold) | Keep direct LL(1) verification if `F3` syntax stays under `~1,400` LOC, or split early into untrusted parser + verified canonical AST validator preserving `checkFiles_sound` Clause 4 (ADR-07) |
+| **R4: Fuel-bounded cubical conversion slow on nested `Glue` face splits** | Medium | **Mitigated for `F2`, watch in `F3`:** `C.map eqc` face pruning cut 5D splits `17.9×` (`0.127 ms`), but `Glue` adds nested face splits | Add face-keyed conversion memoization or lazy neutral trees if `F3` `Glue` checks exceed `~5 ms` |
+| **R5: `Glue`/`com` residualization code blowup or dynamic universe paths** | Low | **Mitigated by PoC 6:** ANF `letIn` sharing held `natAddViaUA` to `1.00×` hand-written size (`4.39 ns/call` native) | Port ANF `letIn` and opt-in `--lift-bool` into mainline `F3` `Residualize.lean`; fall back to verified interpreter backend only if real workloads need unbounded dynamic `ua` |
+| **R6: Scope creep into tactics, LSP, or Mathlib-scale libraries before v1 ships** | Medium | **Active:** Enforce v1 non-goals through `F3`–`F4` | Enforce v1 non-goals ([docs/vision.md](docs/vision.md#explicit-non-goals-for-version-1)) and work-selection order ([docs/organization.md](docs/organization.md#work-selection-order)) |
+| **R7: Hidden Lean axioms (`sorryAx`, `ofReduceBool`, `Classical.choice`) slip into core proofs** | Low | **Mechanically gated:** `Feijoa/Audit.lean` (`45` pinned theorems) and `scripts/verify.sh` enforce axiom & hygiene rules on every commit | Maintain the 7-gate `scripts/verify.sh` check and narrow allowlist on `main` |
 
 ## Immediate next steps
 

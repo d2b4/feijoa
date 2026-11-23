@@ -6,15 +6,15 @@ This document separates the front end into three explicit stages so `feijoa chec
 
 ## Staged front-end roadmap
 
-| Stage | Target phase | What authors write | How it relates to soundness |
+| Stage | Status / Target phase | What authors write | How it relates to soundness |
 | --- | --- | --- | --- |
-| **`V1`: Annotated core `.fj`** | Phase 1 (`F1`–`F3`) | Explicit modules, imports, typed binders, eliminators, explicit path/cofibration/universe annotations; no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against the grammar and elaboration relation ([correctness.md](correctness.md)) |
+| **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F2`)**; extending to `F3` | Explicit modules, imports, typed binders, eliminators, explicit path/cofibration/Kan annotations (`com`, `fhcom`, `coe`, `hcom`, `split`, `abort`); no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)); `F3` is a checkpoint for ADR-07 |
 | **`V2`: Ergonomic elaborator & batch tactics** | Phase 4 (`F4`+) | Implicit arguments `{x : A}`, typed holes `?h`, scoped metavariables, Miller pattern unification, surface `match`/recursion compiled to eliminators, transport-based `rewrite`, basic tactics | Untrusted elaborator emits explicit core candidates + correspondence witnesses; **verified validator + kernel** recheck every declaration |
 | **`V3`: Interactive editor (LSP) & libraries** | Post-v1 | Document snapshots, goal-at-cursor, incremental module cache, record-based interfaces/typeclasses, specification search | Shares the same pure check entry point; cached artifacts are revalidated against source and core rules |
 
-## Stage `V1`: Concrete annotated `.fj` grammar
+## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F2` verified)
 
-`V1` prioritizes unambiguous parsing and a small, auditable elaboration relation. Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
+`V1` prioritizes unambiguous LL(1) parsing and a small, auditable elaboration relation (`Feijoa/Frontend/Grammar.lean`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
 
 ```ebnf
 Module     ::= "module" ModName Import* Decl*
@@ -27,15 +27,13 @@ Decl       ::= "def"     Ident ":" Expr ":=" Expr     (* transparent *)
 
 Dim        ::= "0" | "1" | Ident
 
-(* F2+ cofibrations *)
-Cof        ::= Dim "=" Dim
-             | Cof "\\/" Cof
-             | Cof "/\\" Cof
-             | "forall" Ident "." Cof
-             | "(" Cof ")"
+(* F2 verified cofibrations — precedence: forall < \/ < /\ < atom *)
+Cof        ::= "forall" Ident "." Cof | CofOr
+CofOr      ::= CofAnd ("\\/" CofOr)?
+CofAnd     ::= CofAtom ("/\\" CofAnd)?
+CofAtom    ::= Dim "=" Dim | "(" Cof ")"
 
-Expr       ::= "Empty" | "Unit" | "Bool" | "Nat"
-             | "Sum" Atom Atom
+Expr       ::= "Sum" Atom Atom
              | "Pi" "(" Ident ":" Expr ")" "->" Expr
              | "Sigma" "(" Ident ":" Expr ")" "*" Expr
              | "PathP" "(" Ident "." Expr ")" Atom Atom
@@ -44,24 +42,29 @@ Expr       ::= "Empty" | "Unit" | "Bool" | "Nat"
              | "S1" | "List" Atom                                  (* F4 *)
              | "fun" "(" Ident ":" Expr ")" "=>" Expr
              | "<" Ident ">" Expr                                  (* plam *)
-             | "(" Expr "," Expr ")"                               (* pair *)
-             | Expr "@" Dim                                        (* papp *)
-             | Expr Atom                                           (* app *)
-             | "fst" Atom | "snd" Atom
-             | "tt" | "true" | "false" | "zero" | "succ" Atom
-             | "inl" Atom | "inr" Atom
-             | "boolRec" "(" Ident "." Expr ")" Atom Atom Atom
-             | "natRec"  "(" Ident "." Expr ")" Atom "(" Ident Ident "." Expr ")" Atom
-             | "sumRec"  "(" Ident "." Expr ")" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom
+             | "fst" Atom | "snd" Atom | "succ" Atom | "inl" Atom | "inr" Atom
+             | "boolRec"  "(" Ident "." Expr ")" Atom Atom Atom
+             | "natRec"   "(" Ident "." Expr ")" Atom "(" Ident Ident "." Expr ")" Atom
+             | "sumRec"   "(" Ident "." Expr ")" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom
              | "emptyRec" "(" Ident "." Expr ")" Atom
-             | "com" "(" Ident "." Expr ")" Dim Dim "[" Cof "->" Ident "." Expr "]" Atom   (* F2 *)
              | "split" "[" Cof "->" Expr "|" Cof "->" Expr "]"                             (* F2 *)
-             | "abort"                                                                     (* F2 *)
+             | "com"   "(" Ident "." Expr ")" Dim Dim "[" Cof "->" Ident "." Expr "]" Atom (* F2 *)
+             | "fhcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
+             | "coe"   "(" Ident "." Expr ")" Dim Dim Atom                                 (* F2 *)
+             | "hcom"  Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
              | "glue" "[" Cof "->" Expr "]" Atom | "unglue" ...                            (* F3 *)
-             | Ident | ModName "." Ident | "(" Expr ":" Expr ")" | "(" Expr ")"
+             | App
+
+App        ::= Atom (Atom | "@" Dim)*
+Atom       ::= "Empty" | "Unit" | "Bool" | "Nat"
+             | "tt" | "true" | "false" | "zero" | "abort"                                  (* F2 *)
+             | ModName | "(" Expr "," Expr ")" | "(" Expr ":" Expr ")" | "(" Expr ")"
 ```
 
-### Worked `V1` example (`F1`: `Nat` addition + path proof)
+### Checked `V1` examples (`examples/`)
+
+- **`F1`:** [`examples/NatAdd.fj`](../../examples/NatAdd.fj) (`add`, `add_zero_left`, proof-erased `certAdd`), [`examples/Funext.fj`](../../examples/Funext.fj), and multi-file [`examples/NatBase.fj`](../../examples/NatBase.fj) + [`examples/NatClient.fj`](../../examples/NatClient.fj).
+- **`F2`:** [`examples/Path.fj`](../../examples/Path.fj) (`coeNat`, dependent-`coe` `transportCert`, `refl`, `transport`, `sym`, `trans`, `cong`, `funext`, Cartesian connection `conn`, singleton contractibility `contr`, `symRefl`, propositional `J` `symSym`) and [`examples/NatPaths.fj`](../../examples/NatPaths.fj) (`add_zero_right`, `add_succ_right`, `add_comm`, and certified dependent-`coe` `certAddComm`).
 
 ```text
 module Examples.NatAdd
@@ -78,7 +81,7 @@ theorem add_zero_left :
   fun (n : Nat) => <i> n
 ```
 
-Every token in this file parses unambiguously, resolves in lexical term/dimension scopes, elaborates with zero hidden coercions, checks in `F1`, and lets `feijoa extract Examples.NatAdd.fj --entry Examples.NatAdd.add` lower `add` to an unbounded executable Lean function.
+Every token parses unambiguously, resolves in lexical term/dimension scopes, elaborates with zero hidden coercions, checks with empty assumption list `[]`, and extracts via `feijoa extract` to a self-certified, standalone native executable.
 
 ### `V1` pipeline steps
 
@@ -89,33 +92,26 @@ Every token in this file parses unambiguously, resolves in lexical term/dimensio
 
 ## Structured diagnostics (for humans and coding agents)
 
-Both human and agent sessions depend on actionable errors. Every failure returns a typed `Diagnostic` (rendered as readable text by default, or machine-readable JSON with `--json`):
+Both human and agent sessions depend on actionable errors. Every failure returns a typed `Diagnostic` (`Feijoa/CLI/Diagnostics.lean`), rendered as readable text by default or machine-readable JSON with `--json`:
 
 ```json
 {
+  "status": "error",
   "severity": "error",
   "stage": "kernel",
-  "code": "PATH_BOUNDARY_MISMATCH",
-  "file": "Examples/Neg.fj",
-  "span": { "startLine": 7, "startCol": 3, "endLine": 7, "endCol": 22 },
-  "declaration": "Examples.Neg.neg_path",
-  "judgment": "tm_eq",
-  "message": "Right path boundary (i = 1) does not match declared endpoint",
-  "expected": "neg b",
-  "actual": "b",
-  "context": {
-    "dimensions": [],
-    "faces": [],
-    "terms": ["b : Bool"]
-  }
+  "code": "BAD_OVERLAP",
+  "module": "Examples.BadOverlap",
+  "span": { "line": 2, "col": 1 },
+  "declaration": "Examples.BadOverlap.bad",
+  "message": "kernel error: split clauses disagree on overlapping face"
 }
 ```
 
-Key diagnostic requirements:
-- **Same unfolding policy on both sides:** When printing `expected` vs. `actual` terms, pretty-print both after the same normalization step and restore the author's binder names.
-- **Overlap errors in `F2+`:** For an incompatible partial system or `com` tube, report **both** conflicting clauses and their restrictions on the overlapping face.
-- **Fuel exhaustion (`OUT_OF_FUEL`):** Report the stage (entailment, conversion, checking), declaration name, and current fuel budget, and exit with status `3` rather than `1`.
-- **Assumption audit output:** On success, `feijoa check` can print each theorem's transitive assumption list (empty for closed theorems), matching Quince's and Loquat's assumption transparency.
+Implemented diagnostic behaviors (tested in `tests/extraction.sh`):
+- **Distinct error stages & codes:** `cli` (`USAGE_ERROR`, `IO_ERROR`, exit `2`), `lex`, `parse`, `import`, `resolve`, `kernel` (`TYPE_MISMATCH`, `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `LEFT_BOUNDARY_MISMATCH`, `RIGHT_BOUNDARY_MISMATCH`, `OUT_OF_FUEL`, etc.), and `extract` (`DEPENDS_ON_AXIOM`, `DEPENDS_ON_OPAQUE`, `LIVE_CUBICAL_OP`, etc.).
+- **Fuel exhaustion (`OUT_OF_FUEL`):** Reports the failing stage (`whnf`, `conversion`, `typecheck`) and exits with status `3` rather than `1`.
+- **Assumption audit output:** On success, `feijoa check` prints each declaration's transitive assumption list (`[]` for assumption-free theorems), both in text and in `--json` (`status: "ok"`, `modules`, `declarations[].assumptions`).
+- **Planned `V1+`/`V2` enrichment:** Adding pretty-printed `expected`/`actual` terms (normalized under the same unfolding policy with restored binder names) and face/telescope context dumps to `Diagnostic`.
 
 ## Stage `V2`: Ergonomic elaboration and proof development
 
@@ -138,10 +134,10 @@ Once `F1`–`F3` check and extract cleanly in `V1`, `V2` adds ergonomic authorin
 
 ## Acceptance checks
 
-| Capability | Stage | Observable check |
+| Capability | Stage | Status & observable check |
 | --- | --- | --- |
-| Unambiguous `V1` checking | `V1` | Multi-module `.fj` files check; mutating a body or boundary fails with the exact source span |
-| Last-declaration integrity | `V1` | A file whose final declaration is ill-typed always fails with exit code `1` |
-| Scope-safe metavariables | `V2` | A metavariable solution capturing a newer binder or stronger face is rejected with its creation context displayed |
-| Hole rejection in batch mode | `V2` | `feijoa check` rejects any file containing an unresolved hole `?h` |
-| Reproducible & tamper-proof caching | `V3` | Modifying a cached artifact body or changing a transparent dependency invalidates and detects mismatch on recheck |
+| Unambiguous `V1` checking (`F1`–`F2`) | `V1` | **Verified:** Multi-module `.fj` files (`NatAdd`, `Funext`, `NatClient`, `Path`, `NatPaths`) check; `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, and boundary errors fail with exact `(line, col)` spans |
+| Last-declaration integrity | `V1` | **Verified:** `BadLast.fj` (ill-typed final declaration) fails with exit code `1` and `TYPE_MISMATCH` on `Examples.BadLast.bad` |
+| Scope-safe metavariables | `V2` | Planned: A metavariable solution capturing a newer binder or stronger face is rejected with its creation context displayed |
+| Hole rejection in batch mode | `V2` | Planned: `feijoa check` rejects any file containing an unresolved hole `?h` |
+| Reproducible & tamper-proof caching | `V3` | Planned: Modifying a cached artifact body or changing a transparent dependency invalidates and detects mismatch on recheck |
