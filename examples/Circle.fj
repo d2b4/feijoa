@@ -1,0 +1,136 @@
+module Examples.Circle
+
+import Examples.Univalence
+import Examples.BinNat
+
+-- Signed integers encoded as `Sum Nat Nat`:
+-- `inl n` represents `+n`, `inr m` represents `-(m + 1)`.
+def cInt : U 0 := cSum (cNat 0) (cNat 0)
+
+def int0 : Sum Nat Nat := inl zero
+def int1 : Sum Nat Nat := inl (succ zero)
+def int2 : Sum Nat Nat := inl (succ (succ zero))
+def intNeg1 : Sum Nat Nat := inr zero
+
+-- Integer successor and predecessor
+def succInt : Pi (z : Sum Nat Nat) -> Sum Nat Nat :=
+  fun (z : Sum Nat Nat) =>
+    sumRec (_. Sum Nat Nat)
+      (n. inl (succ n))
+      (m. natRec (_. Sum Nat Nat) (inl zero) (k _. inr k) m)
+      z
+
+def predInt : Pi (z : Sum Nat Nat) -> Sum Nat Nat :=
+  fun (z : Sum Nat Nat) =>
+    sumRec (_. Sum Nat Nat)
+      (n. natRec (_. Sum Nat Nat) (inr zero) (k _. inl k) n)
+      (m. inr (succ m))
+      z
+
+-- Section, retraction, and half-adjoint coherence for `(succInt, predInt)`
+def secInt : Pi (y : Sum Nat Nat) -> PathP (_. Sum Nat Nat) (succInt (predInt y)) y :=
+  fun (y : Sum Nat Nat) =>
+    sumRec (z. PathP (_. Sum Nat Nat) (succInt (predInt z)) z)
+      (n. natRec (k. PathP (_. Sum Nat Nat) (succInt (predInt (inl k))) (inl k))
+            (<i> inl zero)
+            (k _. <i> inl (succ k))
+            n)
+      (m. <i> inr m)
+      y
+
+def retInt : Pi (x : Sum Nat Nat) -> PathP (_. Sum Nat Nat) (predInt (succInt x)) x :=
+  fun (x : Sum Nat Nat) =>
+    sumRec (z. PathP (_. Sum Nat Nat) (predInt (succInt z)) z)
+      (n. <i> inl n)
+      (m. natRec (k. PathP (_. Sum Nat Nat) (predInt (succInt (inr k))) (inr k))
+            (<i> inr zero)
+            (k _. <i> inr (succ k))
+            m)
+      x
+
+def cohInt :
+  Pi (x : Sum Nat Nat) ->
+  PathP (_. PathP (_. Sum Nat Nat) (succInt (predInt (succInt x))) (succInt x))
+    (<i> succInt ((retInt x) @ i))
+    (secInt (succInt x)) :=
+  fun (x : Sum Nat Nat) =>
+    sumRec
+      (z. PathP (_. PathP (_. Sum Nat Nat) (succInt (predInt (succInt z))) (succInt z))
+            (<i> succInt ((retInt z) @ i))
+            (secInt (succInt z)))
+      (n. <j> <i> inl (succ n))
+      (m. natRec
+            (k. PathP (_. PathP (_. Sum Nat Nat)
+                  (succInt (predInt (succInt (inr k))))
+                  (succInt (inr k)))
+                  (<i> succInt ((retInt (inr k)) @ i))
+                  (secInt (succInt (inr k))))
+            (<j> <i> inl zero)
+            (k _. <j> <i> inr k)
+            m)
+      x
+
+-- Certified integer-successor equivalence `Int ≃ Int` and univalence loop in `U 0`
+def succPredIntEquiv : El (Equiv cInt cInt) :=
+  haEquiv cInt cInt succInt predInt secInt retInt cohInt
+
+def uaSuccInt : PathP (_. U 0) cInt cInt :=
+  ua cInt cInt succPredIntEquiv
+
+-- Universal cover `helix : S1 -> U 0` sending `base ↦ Int`, `loop ↦ ua succPredIntEquiv`
+def helix : Pi (x : S1) -> U 0 :=
+  fun (x : S1) => s1Rec (_. U 0) cInt (i. uaSuccInt @ i) x
+
+-- Winding number `winding : (base =_{S1} base) -> Int`
+def winding : Pi (p : PathP (_. S1) base base) -> Sum Nat Nat :=
+  fun (p : PathP (_. S1) base base) =>
+    coe (i. El (helix (p @ i))) 0 1 int0
+
+-- Circle loops: reflexivity, fundamental loop, inverse loop, and loop composition
+def reflBase : PathP (_. S1) base base :=
+  <i> base
+
+def loopPath : PathP (_. S1) base base :=
+  <i> loop i
+
+def invLoop : PathP (_. S1) base base :=
+  <i> hcom S1 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> loop j | i = 1 -> base]] base
+
+def compLoop :
+  Pi (p : PathP (_. S1) base base) ->
+  Pi (q : PathP (_. S1) base base) ->
+  PathP (_. S1) base base :=
+  fun (p : PathP (_. S1) base base) =>
+  fun (q : PathP (_. S1) base base) =>
+    <i> hcom S1 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> base | i = 1 -> q @ j]] (p @ i)
+
+def loop2 : PathP (_. S1) base base :=
+  compLoop loopPath loopPath
+
+def loopCancel : PathP (_. S1) base base :=
+  compLoop loopPath invLoop
+
+-- Extractable closed and dynamic winding-number computations
+def windRefl : Sum Nat Nat := winding reflBase
+def windLoop : Sum Nat Nat := winding loopPath
+def windInvLoop : Sum Nat Nat := winding invLoop
+def windLoop2 : Sum Nat Nat := winding loop2
+def windLoopCancel : Sum Nat Nat := winding loopCancel
+def windChoice : Pi (b : Bool) -> Sum Nat Nat :=
+  fun (b : Bool) => boolRec (_. Sum Nat Nat) b (winding loopPath) (winding invLoop)
+
+-- Judgmental winding-number theorems (zero assumptions)
+theorem winding_refl : PathP (_. Sum Nat Nat) (winding reflBase) int0 :=
+  <i> int0
+
+theorem winding_loop : PathP (_. Sum Nat Nat) (winding loopPath) int1 :=
+  <i> int1
+
+theorem winding_invLoop : PathP (_. Sum Nat Nat) (winding invLoop) intNeg1 :=
+  <i> intNeg1
+
+theorem winding_loop2 : PathP (_. Sum Nat Nat) (winding loop2) int2 :=
+  <i> int2
+
+theorem winding_cancel : PathP (_. Sum Nat Nat) (winding loopCancel) int0 :=
+  <i> int0

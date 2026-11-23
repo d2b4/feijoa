@@ -1318,4 +1318,20 @@ example :
          | _ => false
      | .error _ => false) = true := rfl
 
+-- 6. V1 surface front-end parsing, resolution, and checking for `S1`, `cS1`, `base`, `loop`, `s1Rec`.
+private def s1FrontSrc : String :=
+  "module S1Smoke\n" ++
+  "def circleCode : U 0 := cS1 0\n" ++
+  "def fundamental : PathP (_. S1) base base := <i> loop i\n" ++
+  "def constOne : Pi (x : S1) -> Nat := fun (x : S1) => s1Rec (_. Nat) (succ zero) (_. succ zero) x\n" ++
+  "theorem constOne_loop : PathP (_. Nat) (constOne (loop 0)) (succ zero) := <i> succ zero\n"
+
+set_option maxRecDepth 8192 in
+example :
+    (match Feijoa.Frontend.checkCharModules
+        (fun m => if m = ["S1Smoke".toList] then some s1FrontSrc.toList else none)
+        ["S1Smoke".toList] 64 with
+     | .ok rep => rep.decls.length == 4
+     | .error _ => false) = true := by decide
+
 end Feijoa.S1.Tests

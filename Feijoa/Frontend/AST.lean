@@ -83,6 +83,11 @@ inductive SExpr where
   | nil
   | cons (h t : SExpr)
   | listRec (x : Name) (C z : SExpr) (h t r : Name) (c xs : SExpr)
+  | s1
+  | cS1 (l : Nat)
+  | base
+  | loop (r : SDim)
+  | s1Rec (x : Name) (C b : SExpr) (i : Name) (l scrut : SExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x` or `.qvar mod x` from a first segment and dot-separated tail. -/

@@ -62,6 +62,16 @@ assert len(d["declarations"]) == 19, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
+lake exe feijoa check examples/Circle.fj
+lake exe feijoa check --json examples/Circle.fj | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert d["modules"] == ["Examples.Univalence", "Examples.NatBase", "Examples.BinNat", "Examples.Circle"], d
+assert len(d["declarations"]) == 76, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
 
 echo "  -> Verifying F2 negative CLI diagnostics (BAD_OVERLAP, BAD_CAP, COVER_NOT_ENTAILED)"
 cat > "$scratch/BadCover.fj" <<'FJ'
@@ -184,6 +194,29 @@ for path, code, decl, line, col in expected:
     assert d["span"]["line"] == line and d["span"]["col"] == col, d
 PY
 
+echo "  -> Verifying F4 S1 V1 negative CLI diagnostic (PATH_BOUNDARY_MISMATCH)"
+cat > "$scratch/BadS1Bdry.fj" <<'FJ'
+module Examples.BadS1Bdry
+def bad : Nat := s1Rec (_. Nat) zero (_. succ zero) base
+FJ
+set +e
+lake exe feijoa check --json "$scratch/BadS1Bdry.fj" 2> "$scratch/bad_s1_bdry.json" > /dev/null
+rc_s1_bdry=$?
+set -e
+if [[ "$rc_s1_bdry" -ne 1 ]]; then
+  echo "ERROR: expected exit code 1 for BadS1Bdry, got $rc_s1_bdry" >&2
+  exit 1
+fi
+python3 - "$scratch/bad_s1_bdry.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "error" and d["stage"] == "kernel", d
+assert d["code"] == "PATH_BOUNDARY_MISMATCH", d
+assert d["declaration"] == "Examples.BadS1Bdry.bad", d
+assert d["span"]["line"] == 2 and d["span"]["col"] == 1, d
+PY
+
 echo "  -> Verifying negative CLI exit codes (1=error, 2=usage/IO, 3=out-of-fuel)"
 cat > "$scratch/BadLast.fj" <<'FJ'
 module Examples.BadLast
@@ -281,6 +314,30 @@ lake exe feijoa extract --verify examples/List.fj \
   --entry Examples.ListOps.flattenNat --output "$scratch/VerifyFlattenNat.lean"
 lake env lean "$scratch/VerifyFlattenNat.lean"
 
+lake exe feijoa extract --verify examples/Circle.fj \
+  --entry Examples.Circle.windRefl --output "$scratch/VerifyWindRefl.lean"
+lake env lean "$scratch/VerifyWindRefl.lean"
+
+lake exe feijoa extract --verify examples/Circle.fj \
+  --entry Examples.Circle.windLoop --output "$scratch/VerifyWindLoop.lean"
+lake env lean "$scratch/VerifyWindLoop.lean"
+
+lake exe feijoa extract --verify examples/Circle.fj \
+  --entry Examples.Circle.windInvLoop --output "$scratch/VerifyWindInvLoop.lean"
+lake env lean "$scratch/VerifyWindInvLoop.lean"
+
+lake exe feijoa extract --verify examples/Circle.fj \
+  --entry Examples.Circle.windLoop2 --output "$scratch/VerifyWindLoop2.lean"
+lake env lean "$scratch/VerifyWindLoop2.lean"
+
+lake exe feijoa extract --verify examples/Circle.fj \
+  --entry Examples.Circle.windLoopCancel --output "$scratch/VerifyWindLoopCancel.lean"
+lake env lean "$scratch/VerifyWindLoopCancel.lean"
+
+lake exe feijoa extract --verify examples/Circle.fj \
+  --entry Examples.Circle.windChoice --output "$scratch/VerifyWindChoice.lean"
+lake env lean "$scratch/VerifyWindChoice.lean"
+
 echo "  -> Standalone zero-import native C compilation & unbounded Nat/List execution"
 lake exe feijoa extract examples/NatAdd.fj \
   --entry Examples.NatAdd.add --output "$scratch/ExtractedAdd.lean"
@@ -310,6 +367,18 @@ lake exe feijoa extract examples/List.fj \
   --entry Examples.ListOps.mapSucc --output "$scratch/ExtractedMapSucc.lean"
 lake exe feijoa extract examples/List.fj \
   --entry Examples.ListOps.flattenNat --output "$scratch/ExtractedFlattenNat.lean"
+lake exe feijoa extract examples/Circle.fj \
+  --entry Examples.Circle.windRefl --output "$scratch/ExtractedWindRefl.lean"
+lake exe feijoa extract examples/Circle.fj \
+  --entry Examples.Circle.windLoop --output "$scratch/ExtractedWindLoop.lean"
+lake exe feijoa extract examples/Circle.fj \
+  --entry Examples.Circle.windInvLoop --output "$scratch/ExtractedWindInvLoop.lean"
+lake exe feijoa extract examples/Circle.fj \
+  --entry Examples.Circle.windLoop2 --output "$scratch/ExtractedWindLoop2.lean"
+lake exe feijoa extract examples/Circle.fj \
+  --entry Examples.Circle.windLoopCancel --output "$scratch/ExtractedWindLoopCancel.lean"
+lake exe feijoa extract examples/Circle.fj \
+  --entry Examples.Circle.windChoice --output "$scratch/ExtractedWindChoice.lean"
 
 (
   cd "$scratch"
@@ -466,6 +535,30 @@ lake exe feijoa extract examples/List.fj \
     echo "ERROR: unexpected flattenNat outputs" >&2
     exit 1
   fi
+
+  "$toolchain/bin/lean" -c ExtractedWindRefl.c ExtractedWindRefl.lean
+  "$toolchain/bin/leanc" -o extracted_wind_refl ExtractedWindRefl.c
+  "$toolchain/bin/lean" -c ExtractedWindLoop.c ExtractedWindLoop.lean
+  "$toolchain/bin/leanc" -o extracted_wind_loop ExtractedWindLoop.c
+  "$toolchain/bin/lean" -c ExtractedWindInvLoop.c ExtractedWindInvLoop.lean
+  "$toolchain/bin/leanc" -o extracted_wind_inv_loop ExtractedWindInvLoop.c
+  "$toolchain/bin/lean" -c ExtractedWindLoop2.c ExtractedWindLoop2.lean
+  "$toolchain/bin/leanc" -o extracted_wind_loop2 ExtractedWindLoop2.c
+  "$toolchain/bin/lean" -c ExtractedWindLoopCancel.c ExtractedWindLoopCancel.lean
+  "$toolchain/bin/leanc" -o extracted_wind_loop_cancel ExtractedWindLoopCancel.c
+  "$toolchain/bin/lean" -c ExtractedWindChoice.c ExtractedWindChoice.lean
+  "$toolchain/bin/leanc" -o extracted_wind_choice ExtractedWindChoice.c
+  grep -F 'assumptions: `[]`' ExtractedWindLoop2.lean > /dev/null
+  if [[ "$(./extracted_wind_refl '[]')" != '{"inl":0}' || \
+        "$(./extracted_wind_loop '[]')" != '{"inl":1}' || \
+        "$(./extracted_wind_inv_loop '[]')" != '{"inr":0}' || \
+        "$(./extracted_wind_loop2 '[]')" != '{"inl":2}' || \
+        "$(./extracted_wind_loop_cancel '[]')" != '{"inl":0}' || \
+        "$(./extracted_wind_choice '[true]')" != '{"inl":1}' || \
+        "$(./extracted_wind_choice '[false]')" != '{"inr":0}' ]]; then
+    echo "ERROR: unexpected Circle winding-number outputs" >&2
+    exit 1
+  fi
 )
 
 echo "  -> Testing same-typed entry distinction & M2.6 import-loader budget (D2/D3)"
@@ -571,14 +664,16 @@ lake exe feijoa extract --json examples/Univalence.fj --entry Examples.Univalenc
 rc_dyn_strict=$?
 lake exe feijoa extract --json --lift-bool examples/Univalence.fj --entry Examples.Univalence.dynNatUA 2> "$scratch/dyn_nat_lift.json" > /dev/null
 rc_dyn_nat=$?
+lake exe feijoa extract --json examples/Circle.fj --entry Examples.Circle.winding 2> "$scratch/live_s1.json" > /dev/null
+rc_live_s1=$?
 set -e
-if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat" >&2
+if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 || "$rc_live_s1" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat / $rc_live_s1" >&2
   exit 1
 fi
 lake exe feijoa extract --json --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --output "$scratch/CondWitness.lean" > "$scratch/cond_optin.json"
 lake exe feijoa extract --json "$scratch/Conditional.fj" --entry Conditional.clean --output "$scratch/CondClean.lean" > "$scratch/cond_clean.json"
-python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
+python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/live_s1.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
 import json, sys
 for path, code in [
     (sys.argv[1], "ENTRY_HAS_ASSUMPTIONS"),
@@ -587,16 +682,17 @@ for path, code in [
     (sys.argv[4], "LIVE_CUBICAL_OP"),
     (sys.argv[5], "LIVE_CUBICAL_OP"),
     (sys.argv[6], "LIVE_CUBICAL_OP"),
+    (sys.argv[7], "LIVE_CUBICAL_OP"),
 ]:
     with open(path) as f:
         d = json.load(f)
     assert d["status"] == "error", d
     assert d["stage"] == "extract", d
     assert d["code"] == code, d
-with open(sys.argv[7]) as f:
+with open(sys.argv[8]) as f:
     d_opt = json.load(f)
 assert d_opt["status"] == "ok" and d_opt["assumptions"] == ["Conditional.premise"], d_opt
-with open(sys.argv[8]) as f:
+with open(sys.argv[9]) as f:
     d_cln = json.load(f)
 assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY

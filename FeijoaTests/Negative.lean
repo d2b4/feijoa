@@ -823,6 +823,32 @@ example :
      | .error (.liveCubicalOp _) => true
      | _ => false) = true := rfl
 
+-- 6. V1 surface front-end rejects `s1Rec` with unbound dimension variable in `loop`.
+private def badS1DimSrc : String :=
+  "module BadS1Dim\n" ++
+  "def bad : S1 := loop i\n"
+
+set_option maxRecDepth 4096 in
+example :
+    (match Feijoa.Frontend.checkCharModules
+        (fun m => if m = ["BadS1Dim".toList] then some badS1DimSrc.toList else none)
+        ["BadS1Dim".toList] 32 with
+     | .error (.unknownDimVar _ _) => true
+     | _ => false) = true := by decide
+
+-- 7. V1 surface front-end rejects `S1` in term position and `base` in type position.
+private def badS1PosSrc : String :=
+  "module BadS1Pos\n" ++
+  "def bad : base := S1\n"
+
+set_option maxRecDepth 4096 in
+example :
+    (match Feijoa.Frontend.checkCharModules
+        (fun m => if m = ["BadS1Pos".toList] then some badS1PosSrc.toList else none)
+        ["BadS1Pos".toList] 32 with
+     | .error (.expectedType _) => true
+     | _ => false) = true := by decide
+
 end KernelS1
 
 end FeijoaTests.Negative
