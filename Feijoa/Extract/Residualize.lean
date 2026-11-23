@@ -161,6 +161,102 @@ private theorem not_cofEntails_nil_bot {d : Nat} (h : CofEntails (d := d) [] .cb
   have hsat := extCofEntails_sat h (DSub.id (d := d)) (fun _ hm => nomatch hm)
   cases hsat
 
+/-- Constructive boolean evaluator for closed `Cof` satisfaction under `DSub.id`. -/
+def extCofSatBool {k d : Nat} (ρ : DSub k d) : Cof d → Bool
+  | .ceq r s => decide (r.subst ρ = s.subst ρ)
+  | .cor a b => extCofSatBool ρ a || extCofSatBool ρ b
+  | .cand a b => extCofSatBool ρ a && extCofSatBool ρ b
+  | .call a => extCofSatBool (DSub.lift ρ) a
+
+/-- Constructive boolean truth value of a 0-dimensional cofibration `φ : Cof 0`. -/
+def extCofEval0 (φ : Cof 0) : Bool :=
+  extCofSatBool DSub.id φ
+
+private theorem extCofSatBool_id_sound :
+    ∀ {d : Nat} {a : Cof d}, extCofSatBool (DSub.id (d := d)) a = true → CofEntails (d := d) [] a
+  | _, .ceq r s, h => by
+      simp only [extCofSatBool, Dim.subst_id, decide_eq_true_eq] at h
+      subst h
+      exact .refl r
+  | _, .cor a b, h => by
+      simp only [extCofSatBool, Bool.or_eq_true] at h
+      rcases h with ha | hb
+      · exact .or_l (extCofSatBool_id_sound ha)
+      · exact .or_r (extCofSatBool_id_sound hb)
+  | _, .cand a b, h => by
+      simp only [extCofSatBool, Bool.and_eq_true] at h
+      exact .and_intro (extCofSatBool_id_sound h.1) (extCofSatBool_id_sound h.2)
+  | d, .call a, h => by
+      simp only [extCofSatBool, DSub.lift_id] at h
+      exact .all_intro (extCofSatBool_id_sound (d := d + 1) h)
+
+private theorem extCofEval0_sound {φ : Cof 0} (h : extCofEval0 φ = true) :
+    CofEntails (d := 0) [] φ :=
+  extCofSatBool_id_sound h
+
+private def cofMeasure {d : Nat} : Cof d → Nat
+  | .ceq _ _ => 1
+  | .cor a b => cofMeasure a + cofMeasure b + 1
+  | .cand a b => cofMeasure a + cofMeasure b + 1
+  | .call a => cofMeasure a + 1
+
+/-- Structurally recursive fuel-bounded refutation check for 0-dimensional cofibrations
+    (reduces directly in the Lean kernel for `rfl`/`decide`, with no `WellFounded.fix`). -/
+def isRefutable0Aux : Nat → Cof 0 → Bool
+  | 0, _ => false
+  | fuel + 1, φ =>
+      match φ with
+      | .ceq .zero .one => true
+      | .ceq .one .zero => true
+      | .ceq _ _ => false
+      | .cor a b => isRefutable0Aux fuel a && isRefutable0Aux fuel b
+      | .cand a b => isRefutable0Aux fuel a || isRefutable0Aux fuel b
+      | .call a => isRefutable0Aux fuel (a.dsubst1 .zero) || isRefutable0Aux fuel (a.dsubst1 .one)
+
+/-- Constructive refutation check for 0-dimensional cofibrations (recognizes `0 = 1`, `1 = 0`,
+    and boolean/instantiated combinations; always `true` for `Tm.coe`'s `.cbot`). -/
+def isRefutable0 (φ : Cof 0) : Bool :=
+  isRefutable0Aux (cofMeasure φ) φ
+
+private theorem isRefutable0Aux_sound :
+    ∀ {fuel : Nat} {φ : Cof 0}, isRefutable0Aux fuel φ = true → CofEntails (d := 0) [φ] .cbot
+  | 0, _, h => by cases h
+  | fuel + 1, .ceq .zero .one, _ => CofEntails.head [] .cbot
+  | fuel + 1, .ceq .one .zero, _ => (CofEntails.head [] (.ceq .one .zero)).symm
+  | fuel + 1, .ceq .zero .zero, h | fuel + 1, .ceq .one .one, h => by cases h
+  | fuel + 1, .ceq (.var i) _, _ | fuel + 1, .ceq _ (.var i), _ => Fin.elim0 i
+  | fuel + 1, .cor a b, h => by
+      simp only [isRefutable0Aux, Bool.and_eq_true] at h
+      have ha : CofEntails [a, .cor a b] .cbot :=
+        (isRefutable0Aux_sound h.1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+      have hb : CofEntails [b, .cor a b] .cbot :=
+        (isRefutable0Aux_sound h.2).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+      exact .or_elim ha hb (CofEntails.head [] (.cor a b))
+  | fuel + 1, .cand a b, h => by
+      simp only [isRefutable0Aux, Bool.or_eq_true] at h
+      rcases h with ha | hb
+      · exact .and_elim (CofEntails.head [] (.cand a b))
+          ((isRefutable0Aux_sound ha).weaken (fun _ hm => by
+            cases hm with | head => exact List.mem_cons_of_mem _ List.mem_cons_self | tail _ hn => cases hn))
+      · exact .and_elim (CofEntails.head [] (.cand a b))
+          ((isRefutable0Aux_sound hb).weaken (fun _ hm => by
+            cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn))
+  | fuel + 1, .call a, h => by
+      simp only [isRefutable0Aux, Bool.or_eq_true] at h
+      rcases h with h0 | h1
+      · have he : CofEntails [.call a] (a.dsubst1 .zero) := .all_elim .zero (CofEntails.head [] (.call a))
+        have hbot : CofEntails [a.dsubst1 .zero, .call a] .cbot :=
+          (isRefutable0Aux_sound h0).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+        exact CofEntails.cut1 he hbot
+      · have he : CofEntails [.call a] (a.dsubst1 .one) := .all_elim .one (CofEntails.head [] (.call a))
+        have hbot : CofEntails [a.dsubst1 .one, .call a] .cbot :=
+          (isRefutable0Aux_sound h1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+        exact CofEntails.cut1 he hbot
+
+private theorem isRefutable0_sound {φ : Cof 0} (h : isRefutable0 φ = true) :
+    CofEntails (d := 0) [φ] .cbot :=
+  isRefutable0Aux_sound h
+
 private theorem cofEntails_dshift_bot {d : Nat} {Φ : FaceCtx d}
     (h : CofEntails Φ.dshift .cbot) : CofEntails Φ .cbot := by
   have h' := h.dsubst (DSub.single (.zero : Dim d))
@@ -424,6 +520,53 @@ inductive CStep (S : Sig) : Tm 0 0 → Tm 0 0 → Prop where
       CStep S p p' → CStep S (.papp p r) (.papp p' r)
   | papp_plam {t : Tm 1 0} {r : Dim 0} :
       CStep S (.papp (.plam t) r) (t.dsubst1 r)
+  | split_l {φ ψ : Cof 0} {t u : Tm 0 0} :
+      extCofEval0 φ = true → CStep S (.split φ t ψ u) t
+  | split_r {φ ψ : Cof 0} {t u : Tm 0 0} :
+      extCofEval0 ψ = true → CStep S (.split φ t ψ u) u
+  | com_refl {A : Ty 1 0} {r : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      CStep S (.com A r r φ t b) b
+  | com_face {A : Ty 1 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      extCofEval0 φ = true → CStep S (.com A r r' φ t b) (t.dsubst1 r')
+  | com_cap_step {A : Ty 1 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b b' : Tm 0 0} :
+      CStep S b b' → CStep S (.com A r r' φ t b) (.com A r r' φ t b')
+  | com_unit {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      CStep S (.com .unit r r' φ t b) .tt
+  | com_pi {A : Ty 1 0} {B : Ty 1 1} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      CStep S (.com (.pi A B) r r' φ t b) (comPiReduct A B r r' φ t b)
+  | com_sigma {A : Ty 1 0} {B : Ty 1 1} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      CStep S (.com (.sigma A B) r r' φ t b) (comSigmaReduct A B r r' φ t b)
+  | com_pathP {A : Ty 2 0} {a0 a1 : Tm 1 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      CStep S (.com (.pathP A a0 a1) r r' φ t b) (comPathPReduct A a0 a1 r r' φ t b)
+  | com_fhcom {A : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      A.isDiscreteHead = true → CStep S (.com A.dshift r r' φ t b) (.fhcom A r r' φ t b)
+  | com_sum_inl {A B : Ty 1 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {u : Tm 0 0} :
+      isRefutable0 φ = true →
+      CStep S (.com (.sum A B) r r' φ t (.inl u)) (.inl (.com A r r' φ .abort u))
+  | com_sum_inr {A B : Ty 1 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {v : Tm 0 0} :
+      isRefutable0 φ = true →
+      CStep S (.com (.sum A B) r r' φ t (.inr v)) (.inr (.com B r r' φ .abort v))
+  | fhcom_refl {A : Ty 0 0} {r : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      CStep S (.fhcom A r r φ t b) b
+  | fhcom_face {A : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      extCofEval0 φ = true → CStep S (.fhcom A r r' φ t b) (t.dsubst1 r')
+  | fhcom_cap_step {A : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b b' : Tm 0 0} :
+      CStep S b b' → CStep S (.fhcom A r r' φ t b) (.fhcom A r r' φ t b')
+  | fhcom_true {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} :
+      isRefutable0 φ = true → CStep S (.fhcom .bool r r' φ t .true) .true
+  | fhcom_false {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} :
+      isRefutable0 φ = true → CStep S (.fhcom .bool r r' φ t .false) .false
+  | fhcom_zero {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} :
+      isRefutable0 φ = true → CStep S (.fhcom .nat r r' φ t .zero) .zero
+  | fhcom_succ {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {u : Tm 0 0} :
+      isRefutable0 φ = true →
+      CStep S (.fhcom .nat r r' φ t (.succ u)) (.succ (.fhcom .nat r r' φ .abort u))
+  | fhcom_inl {A B : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {u : Tm 0 0} :
+      isRefutable0 φ = true →
+      CStep S (.fhcom (.sum A B) r r' φ t (.inl u)) (.inl (.com A.dshift r r' φ .abort u))
+  | fhcom_inr {A B : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {v : Tm 0 0} :
+      isRefutable0 φ = true →
+      CStep S (.fhcom (.sum A B) r r' φ t (.inr v)) (.inr (.com B.dshift r r' φ .abort v))
 
 /-- Reflexive-transitive closure of `CStep S`. -/
 inductive CSteps (S : Sig) : Tm 0 0 → Tm 0 0 → Prop where
@@ -475,6 +618,18 @@ theorem CSteps.snd {S : Sig} {p p' : Tm 0 0} (h : CSteps S p p') :
   | refl => exact .refl
   | step hs _ ih => exact .step (.snd_step hs) ih
 
+theorem CSteps.com_cap {S : Sig} {A : Ty 1 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0}
+    {b b' : Tm 0 0} (h : CSteps S b b') : CSteps S (.com A r r' φ t b) (.com A r r' φ t b') := by
+  induction h with
+  | refl => exact .refl
+  | step hs _ ih => exact .step (.com_cap_step hs) ih
+
+theorem CSteps.fhcom_cap {S : Sig} {A : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0}
+    {b b' : Tm 0 0} (h : CSteps S b b') : CSteps S (.fhcom A r r' φ t b) (.fhcom A r r' φ t b') := by
+  induction h with
+  | refl => exact .refl
+  | step hs _ ih => exact .step (.fhcom_cap_step hs) ih
+
 private theorem tm_closedShift_zero (t : Tm 0 0) : t.closedShift (d := 0) (n := 0) = t := by
   unfold Tm.closedShift
   have hd : DSub.closed (d := 0) = DSub.id := funext (fun i => Fin.elim0 i)
@@ -490,6 +645,20 @@ private theorem ty_closedShift_zero (A : Ty 0 0) : A.closedShift (d := 0) (n := 
 private theorem tyWf_inv_sigma {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {B : Ty d (n + 1)} :
     TyWf S Φ Γ (.sigma A B) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ A) B
   | .sigma hA hB => ⟨hA, hB⟩
+
+private theorem tyWf_inv_pi {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {B : Ty d (n + 1)} :
+    TyWf S Φ Γ (.pi A B) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ A) B
+  | .pi hA hB => ⟨hA, hB⟩
+
+private theorem tyWf_inv_sum {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} :
+    TyWf S Φ Γ (.sum A B) → TyWf S Φ Γ A ∧ TyWf S Φ Γ B
+  | .sum hA hB => ⟨hA, hB⟩
+
+private theorem tyWf_inv_pathP {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty (d + 1) n} {a0 a1 : Tm d n} :
+    TyWf S Φ Γ (.pathP A a0 a1) →
+      TyWf S Φ.dshift Γ.dshift A ∧ HasType S Φ Γ a0 (A.dsubst1 .zero) ∧ HasType S Φ Γ a1 (A.dsubst1 .one)
+  | .pathP hA h0 h1 => ⟨hA, h0, h1⟩
 
 private def sameTyHead {d n : Nat} : Ty d n → Ty d n → Prop
   | .empty, .empty | .unit, .unit | .bool, .bool | .nat, .nat
@@ -700,6 +869,167 @@ theorem CStep.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
       obtain ⟨hA'A, _, _⟩ := hpath.pathP_inj hSig
       have hbeta := TmEq.papp_plam r hA' hbody h0 h1
       have hteq := (hbeta.conv (hA'A.dsubst1 r)).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | split_l hφ =>
+      obtain ⟨_, hTwf, ht1, hu1, hov⟩ := ht.inv_split hSig
+      have hteq := TmEq.split_l (extCofEval0_sound hφ) hTwf ht1 hu1 hov
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | split_r hψ =>
+      obtain ⟨_, hTwf, ht1, hu1, hov⟩ := ht.inv_split hSig
+      have hteq := TmEq.split_r (extCofEval0_sound hψ) hTwf ht1 hu1 hov
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | com_refl =>
+      obtain ⟨hA, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      have hteq := (TmEq.com_refl (.refl _) hA ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | com_face hφ =>
+      obtain ⟨hA, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      have hteq := (TmEq.com_face (extCofEval0_sound hφ) hA ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | com_cap_step hs ih =>
+      obtain ⟨hA, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      obtain ⟨hbeq, _⟩ := ih hb
+      have hcon := (TmEq.com_cong (.refl hA) (.refl _) (.refl _)
+        ⟨.head [] _, .head [] _⟩ (.refl ht1) hbeq hcap).conv hEq
+      exact ⟨hcon, (hcon.hasTypes hSig).2⟩
+  | @com_unit _ r' _ _ _ =>
+      obtain ⟨_, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      have hteq := (TmEq.com_unit (r' := r') ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | com_pi =>
+      obtain ⟨hPi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      obtain ⟨hA, hB⟩ := tyWf_inv_pi hPi
+      have hteq := (TmEq.com_pi hA hB ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | com_sigma =>
+      obtain ⟨hSigTy, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      obtain ⟨hA, hB⟩ := tyWf_inv_sigma hSigTy
+      have hteq := (TmEq.com_sigma hA hB ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | com_pathP =>
+      obtain ⟨hPathTy, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      obtain ⟨hA, h0, h1⟩ := tyWf_inv_pathP hPathTy
+      have hteq := (TmEq.com_pathP hA h0 h1 ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @com_fhcom A r r' φ t0 b hd =>
+      obtain ⟨hAd, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      have hA : TyWf S [] .nil A := by
+        have h' := hAd.dsubst (DSub.single r)
+        simp only [Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at h'
+        exact h'
+      have hb' : HasType S [] .nil b A := by
+        simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at hb
+        exact hb
+      have hcap' : TmEq S [φ] .nil (t0.dsubst1 r) b A := by
+        simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at hcap
+        exact hcap
+      have hEq' : TyEq S [] .nil A T := by
+        simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at hEq
+        exact hEq
+      have hteq := (TmEq.com_fhcom (r' := r') hd hA ht1 hb' hcap').conv hEq'
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @com_sum_inl A B r r' φ t0 u href =>
+      obtain ⟨hSum, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      obtain ⟨hA, hB⟩ := tyWf_inv_sum hSum
+      obtain ⟨_, _, _, _, hu0, hSumEq⟩ := hb.inv_inl hSig
+      obtain ⟨hA0A, _⟩ := hSumEq.sum_inj hSig
+      have hu : HasType S [] .nil u (A.dsubst1 r) := .conv hu0 hA0A
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      have ht0 : HasType S [φ.dshift] .nil .abort A := .abort hbotD (hA.faceCons _)
+      have htEq : TmEq S [φ.dshift] .nil t0 (.inl .abort) (.sum A B) :=
+        .absurd hbotD ht1 (.inl (hA.faceCons _) (hB.faceCons _) ht0)
+      have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u (A.dsubst1 r) :=
+        .absurd hbot (.abort hbot ((hA.dsubst1 r).faceCons _)) (hu.faceCons _)
+      have hteq := (TmEq.com_sum_inl hA hB ht1 ht0 htEq hb hu (.refl hb) hcap hcap0).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @com_sum_inr A B r r' φ t0 v href =>
+      obtain ⟨hSum, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      obtain ⟨hA, hB⟩ := tyWf_inv_sum hSum
+      obtain ⟨_, _, _, _, hv0, hSumEq⟩ := hb.inv_inr hSig
+      obtain ⟨_, hB0B⟩ := hSumEq.sum_inj hSig
+      have hv : HasType S [] .nil v (B.dsubst1 r) := .conv hv0 hB0B
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      have ht0 : HasType S [φ.dshift] .nil .abort B := .abort hbotD (hB.faceCons _)
+      have htEq : TmEq S [φ.dshift] .nil t0 (.inr .abort) (.sum A B) :=
+        .absurd hbotD ht1 (.inr (hA.faceCons _) (hB.faceCons _) ht0)
+      have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) v (B.dsubst1 r) :=
+        .absurd hbot (.abort hbot ((hB.dsubst1 r).faceCons _)) (hv.faceCons _)
+      have hteq := (TmEq.com_sum_inr hA hB ht1 ht0 htEq hb hv (.refl hb) hcap hcap0).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | fhcom_refl =>
+      obtain ⟨hd, hA, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+      have hteq := (TmEq.fhcom_refl hd (.refl _) hA ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @fhcom_face _ _ r' _ _ _ hφ =>
+      obtain ⟨hd, hA, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+      have hteq := (TmEq.fhcom_face (r' := r') hd (extCofEval0_sound hφ) hA ht1 hb hcap).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @fhcom_cap_step _ r r' _ _ _ _ hs ih =>
+      obtain ⟨hd, hA, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+      obtain ⟨hbeq, _⟩ := ih hb
+      have hcon := (TmEq.fhcom_cong hd hd (.refl hA) (.refl r) (.refl r')
+        ⟨.head [] _, .head [] _⟩ (.refl ht1) hbeq hcap).conv hEq
+      exact ⟨hcon, (hcon.hasTypes hSig).2⟩
+  | @fhcom_true r r' φ t0 href =>
+      obtain ⟨_, _, ht1, hb, _, hEq⟩ := ht.inv_fhcom hSig
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := (isRefutable0_sound href).dshift
+      have htEq : TmEq S [φ.dshift] .nil t0 .true .bool := .absurd hbotD ht1 (.true .nil)
+      have hteq := (TmEq.fhcom_true (r := r) (r' := r') ht1 hb htEq (.refl hb)).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @fhcom_false r r' φ t0 href =>
+      obtain ⟨_, _, ht1, hb, _, hEq⟩ := ht.inv_fhcom hSig
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := (isRefutable0_sound href).dshift
+      have htEq : TmEq S [φ.dshift] .nil t0 .false .bool := .absurd hbotD ht1 (.false .nil)
+      have hteq := (TmEq.fhcom_false (r := r) (r' := r') ht1 hb htEq (.refl hb)).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @fhcom_zero r r' φ t0 href =>
+      obtain ⟨_, _, ht1, hb, _, hEq⟩ := ht.inv_fhcom hSig
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := (isRefutable0_sound href).dshift
+      have htEq : TmEq S [φ.dshift] .nil t0 .zero .nat := .absurd hbotD ht1 (.zero .nil)
+      have hteq := (TmEq.fhcom_zero (r := r) (r' := r') ht1 hb htEq (.refl hb)).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @fhcom_succ r r' φ t0 u href =>
+      obtain ⟨_, _, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+      obtain ⟨hu, _⟩ := hb.inv_succ hSig
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      have ht0' : HasType S [φ.dshift] .nil .abort .nat := .abort hbotD (.nat .nil)
+      have htEq : TmEq S [φ.dshift] .nil t0 (.succ .abort) .nat := .absurd hbotD ht1 (.succ ht0')
+      have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u .nat :=
+        .absurd hbot (.abort hbot (.nat .nil)) (hu.faceCons _)
+      have hteq := (TmEq.fhcom_succ (r' := r') ht1 ht0' htEq hb hu (.refl hb) hcap hcap0).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @fhcom_inl A B r r' φ t0 u href =>
+      obtain ⟨_, hSum, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+      obtain ⟨hA, hB⟩ := tyWf_inv_sum hSum
+      obtain ⟨_, _, _, _, hu0, hSumEq⟩ := hb.inv_inl hSig
+      obtain ⟨hA0A, _⟩ := hSumEq.sum_inj hSig
+      have hu : HasType S [] .nil u A := .conv hu0 hA0A
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      have ht0' : HasType S [φ.dshift] .nil .abort A.dshift := .abort hbotD (hA.dshift.faceCons _)
+      have htEq : TmEq S [φ.dshift] .nil t0 (.inl .abort) (Ty.sum A B).dshift :=
+        .absurd hbotD ht1 (.inl (hA.dshift.faceCons _) (hB.dshift.faceCons _) ht0')
+      have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u A :=
+        .absurd hbot (.abort hbot (hA.faceCons _)) (hu.faceCons _)
+      have hteq := (TmEq.fhcom_inl (r' := r') hA hB ht1 ht0' htEq hb hu (.refl hb) hcap hcap0).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | @fhcom_inr A B r r' φ t0 v href =>
+      obtain ⟨_, hSum, ht1, hb, hcap, hEq⟩ := ht.inv_fhcom hSig
+      obtain ⟨hA, hB⟩ := tyWf_inv_sum hSum
+      obtain ⟨_, _, _, _, hv0, hSumEq⟩ := hb.inv_inr hSig
+      obtain ⟨_, hB0B⟩ := hSumEq.sum_inj hSig
+      have hv : HasType S [] .nil v B := .conv hv0 hB0B
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      have ht0' : HasType S [φ.dshift] .nil .abort B.dshift := .abort hbotD (hB.dshift.faceCons _)
+      have htEq : TmEq S [φ.dshift] .nil t0 (.inr .abort) (Ty.sum A B).dshift :=
+        .absurd hbotD ht1 (.inr (hA.dshift.faceCons _) (hB.dshift.faceCons _) ht0')
+      have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) v B :=
+        .absurd hbot (.abort hbot (hB.faceCons _)) (hv.faceCons _)
+      have hteq := (TmEq.fhcom_inr (r' := r') hA hB ht1 ht0' htEq hb hv (.refl hb) hcap hcap0).conv hEq
       exact ⟨hteq, (hteq.hasTypes hSig).2⟩
 
 theorem CSteps.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
@@ -1153,6 +1483,536 @@ theorem ExtRel.toData {S : Sig} :
       obtain ⟨hbu, hequ, hrepu⟩ := ExtRel.toData B hru
       exact ⟨.inr hst hbu, heq.trans (.inr_cong (A.toTy_wf .nil) (B.toTy_wf .nil) hequ), .inr hrepu⟩
 
+/-! ### Stage 1 `com`/`fhcom` Refutable-Tube (`coe`) Elimination Theorems -/
+
+private theorem dsub_lift_single_comp_wk1 (r : Dim 0) :
+    DSub.comp (DSub.lift (DSub.single r)) (DSub.wk1 (d := 0)) = DSub.id := by
+  funext i
+  refine Fin.cases rfl (fun j => Fin.elim0 j) i
+
+private theorem fhcom_nat_extRel {S : Sig} (hSig : SigWf S) {r r' : Dim 0} {φ : Cof 0}
+    (href : isRefutable0 φ = true) :
+    ∀ {k : Nat} {t : Tm 1 0} {b : Tm 0 0},
+      HasType S [φ.dshift] .nil t .nat →
+      ExtRel S .nat b (some .nat) k →
+      ExtRel S .nat (.fhcom .nat r r' φ t b) (some .nat) k
+  | 0, t, b, ht, hrel => by
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      unfold ExtRel at hrel ⊢
+      obtain ⟨hb, hbig, hbeq⟩ := hrel
+      cases hbig with
+      | zero hst =>
+          have hcap : TmEq S [φ] .nil (t.dsubst1 r) b .nat :=
+            .absurd hbot (HasType.dsubst1_face (Φ := []) (Γ := .nil) ht r) (hb.faceCons _)
+          have hfhTy : HasType S [] .nil (.fhcom .nat r r' φ t b) .nat :=
+            .fhcom rfl (.nat .nil) ht hb hcap
+          have hfhSt : CSteps S (.fhcom .nat r r' φ t b) .zero :=
+            (CSteps.fhcom_cap hst).trans (.single (.fhcom_zero href))
+          have hfhEq : TmEq S [] .nil (.fhcom .nat r r' φ t b) .zero .nat :=
+            TmEq.fhcom_zero ht hb (.absurd hbotD ht (.zero .nil)) hbeq
+          exact ⟨hfhTy, .zero hfhSt, hfhEq⟩
+  | k + 1, t, b, ht, hrel => by
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      unfold ExtRel at hrel ⊢
+      obtain ⟨hb, hbig, hbeq⟩ := hrel
+      cases hbig with
+      | @succ _ u _ hst hbu =>
+          obtain ⟨hbst, htsucc⟩ := hst.preserves hSig hb
+          obtain ⟨hu, _⟩ := htsucc.inv_succ hSig
+          have hueq := hbu.tmEq_nat hSig hu
+          have hcap : TmEq S [φ] .nil (t.dsubst1 r) b .nat :=
+            .absurd hbot (HasType.dsubst1_face (Φ := []) (Γ := .nil) ht r) (hb.faceCons _)
+          have hfhTy : HasType S [] .nil (.fhcom .nat r r' φ t b) .nat :=
+            .fhcom rfl (.nat .nil) ht hb hcap
+          have hAbortTy : HasType S [φ.dshift] .nil .abort .nat := .abort hbotD (.nat .nil)
+          have hSubRel := fhcom_nat_extRel hSig (r := r) (r' := r') href (k := k) hAbortTy (by
+            unfold ExtRel; exact ⟨hu, hbu, hueq⟩)
+          unfold ExtRel at hSubRel
+          have hfhSt : CSteps S (.fhcom .nat r r' φ t b) (.succ (.fhcom .nat r r' φ .abort u)) :=
+            (CSteps.fhcom_cap hst).trans (.single (.fhcom_succ href))
+          have htEq : TmEq S [φ.dshift] .nil t (.succ .abort) .nat :=
+            .absurd hbotD ht (.succ hAbortTy)
+          have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u .nat :=
+            .absurd hbot (.abort hbot (.nat .nil)) (hu.faceCons _)
+          have hfhEq1 : TmEq S [] .nil (.fhcom .nat r r' φ t b)
+              (.succ (.fhcom .nat r r' φ .abort u)) .nat :=
+            TmEq.fhcom_succ ht hAbortTy htEq hb hu hbst hcap hcap0
+          exact ⟨hfhTy, .succ hfhSt hSubRel.2.1, hfhEq1.trans (.succ_cong hSubRel.2.2)⟩
+
+private theorem com_refutable_extRel_aux {S : Sig} (hSig : SigWf S) :
+    ∀ (k : Nat) {A : Ty 1 0}, tyMeasure A ≤ k →
+      ∀ {r r' : Dim 0} {φ : Cof 0}, isRefutable0 φ = true →
+      ∀ {t : Tm 1 0} {b : Tm 0 0} {e : Option IRTy} {v : OptDenote e},
+        TyWf S [] .nil A →
+        HasType S [φ.dshift] .nil t A →
+        ExtRel S (A.dsubst1 r) b e v →
+        ExtRel S (A.dsubst1 r') (.com A r r' φ t b) e v
+  | 0, A, hle, _, _, _, _, _, _, _, _, _, _, _ => by cases A <;> simp [tyMeasure] at hle
+  | k + 1, A, hle, r, r', φ, href, t, b, e, v, hA, ht, hrel => by
+      have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+      have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+      have hb : HasType S [] .nil b (A.dsubst1 r) := hrel.hasType
+      have hcap : TmEq S [φ] .nil (t.dsubst1 r) b (A.dsubst1 r) :=
+        .absurd hbot (HasType.dsubst1_face (Φ := []) (Γ := .nil) ht r) (hb.faceCons _)
+      have hcomTy : HasType S [] .nil (.com A r r' φ t b) (A.dsubst1 r') :=
+        .com hA ht hb hcap
+      cases e with
+      | none => unfold ExtRel; exact hcomTy
+      | some T =>
+          cases A with
+          | empty | pathP _ _ _ =>
+              unfold ExtRel at hrel
+              exact False.elim hrel.2
+          | unit =>
+              unfold ExtRel at hrel ⊢
+              cases T with
+              | unit =>
+                  cases v
+                  exact ⟨hcomTy, .single .com_unit, TmEq.com_unit ht hb hcap⟩
+              | _ => exact False.elim hrel.2
+          | bool =>
+              unfold ExtRel at hrel ⊢
+              cases T with
+              | bool =>
+                  obtain ⟨_, hst, heq⟩ := hrel
+                  have hcomFh : CStep S (.com .bool r r' φ t b) (.fhcom .bool r r' φ t b) :=
+                    .com_fhcom (A := .bool) rfl
+                  have hcomFhEq : TmEq S [] .nil (.com .bool r r' φ t b) (.fhcom .bool r r' φ t b) .bool :=
+                    TmEq.com_fhcom (A := .bool) rfl (.bool .nil) ht hb hcap
+                  cases v with
+                  | true =>
+                      have hfhSt : CSteps S (.com .bool r r' φ t b) .true :=
+                        .step hcomFh ((CSteps.fhcom_cap hst).trans (.single (.fhcom_true href)))
+                      have hfhEq : TmEq S [] .nil (.fhcom .bool r r' φ t b) .true .bool :=
+                        TmEq.fhcom_true ht hb (.absurd hbotD ht (.true .nil)) heq
+                      exact ⟨hcomTy, hfhSt, hcomFhEq.trans hfhEq⟩
+                  | false =>
+                      have hfhSt : CSteps S (.com .bool r r' φ t b) .false :=
+                        .step hcomFh ((CSteps.fhcom_cap hst).trans (.single (.fhcom_false href)))
+                      have hfhEq : TmEq S [] .nil (.fhcom .bool r r' φ t b) .false .bool :=
+                        TmEq.fhcom_false ht hb (.absurd hbotD ht (.false .nil)) heq
+                      exact ⟨hcomTy, hfhSt, hcomFhEq.trans hfhEq⟩
+              | _ => exact False.elim hrel.2
+          | nat =>
+              cases T with
+              | nat =>
+                  have hfhRel := fhcom_nat_extRel hSig href (r := r) (r' := r') ht hrel
+                  have hcomFh : CStep S (.com .nat r r' φ t b) (.fhcom .nat r r' φ t b) :=
+                    .com_fhcom (A := .nat) rfl
+                  have hcomFhEq : TmEq S [] .nil (.com .nat r r' φ t b) (.fhcom .nat r r' φ t b) .nat :=
+                    TmEq.com_fhcom (A := .nat) rfl (.nat .nil) ht hb hcap
+                  exact ExtRel.expand hSig hcomTy (.single hcomFh) hcomFhEq hfhRel
+              | _ => unfold ExtRel at hrel; exact False.elim hrel.2
+          | sum A1 A2 =>
+              obtain ⟨hA1, hA2⟩ := tyWf_inv_sum hA
+              have hle1 : tyMeasure A1 ≤ k := by simp [tyMeasure] at hle; omega
+              have hle2 : tyMeasure A2 ≤ k := by simp [tyMeasure] at hle; omega
+              unfold ExtRel at hrel ⊢
+              cases T with
+              | sum T1 T2 =>
+                  refine ⟨hcomTy, ?_⟩
+                  cases v with
+                  | inl v1 =>
+                      obtain ⟨_, u, hst, heq, hu⟩ := hrel
+                      have hAbort1 : HasType S [φ.dshift] .nil .abort A1 := .abort hbotD (hA1.faceCons _)
+                      have htEq : TmEq S [φ.dshift] .nil t (.inl .abort) (.sum A1 A2) :=
+                        .absurd hbotD ht (.inl (hA1.faceCons _) (hA2.faceCons _) hAbort1)
+                      have hStepAll : CSteps S (.com (.sum A1 A2) r r' φ t b) (.inl (.com A1 r r' φ .abort u)) :=
+                        (CSteps.com_cap hst).trans (.single (.com_sum_inl href))
+                      have huTy : HasType S [] .nil u (A1.dsubst1 r) := by
+                        have hInlTy := (heq.hasTypes hSig).2
+                        obtain ⟨_, _, _, _, hu0, hSumEq⟩ := hInlTy.inv_inl hSig
+                        exact .conv hu0 (hSumEq.sum_inj hSig).1
+                      have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u (A1.dsubst1 r) :=
+                        .absurd hbot (.abort hbot ((hA1.dsubst1 r).faceCons _)) (huTy.faceCons _)
+                      have hEqAll : TmEq S [] .nil (.com (.sum A1 A2) r r' φ t b)
+                          (.inl (.com A1 r r' φ .abort u)) (.sum (A1.dsubst1 r') (A2.dsubst1 r')) :=
+                        TmEq.com_sum_inl hA1 hA2 ht hAbort1 htEq hb huTy heq hcap hcap0
+                      refine ⟨.com A1 r r' φ .abort u, hStepAll, hEqAll, ?_⟩
+                      simp only [eraseTyOpt_dsubst] at hu ⊢
+                      cases he1 : eraseTyOpt A1 with
+                      | none =>
+                          rw [he1] at hu
+                          exact ⟨hu.1, .com hA1 hAbort1 hu.2 hcap0⟩
+                      | some T1' =>
+                          rw [he1] at hu
+                          obtain ⟨rfl, hru⟩ := hu
+                          exact ⟨rfl, com_refutable_extRel_aux hSig k hle1 href hA1 hAbort1 hru⟩
+                  | inr v2 =>
+                      obtain ⟨_, u, hst, heq, hu⟩ := hrel
+                      have hAbort2 : HasType S [φ.dshift] .nil .abort A2 := .abort hbotD (hA2.faceCons _)
+                      have htEq : TmEq S [φ.dshift] .nil t (.inr .abort) (.sum A1 A2) :=
+                        .absurd hbotD ht (.inr (hA1.faceCons _) (hA2.faceCons _) hAbort2)
+                      have hStepAll : CSteps S (.com (.sum A1 A2) r r' φ t b) (.inr (.com A2 r r' φ .abort u)) :=
+                        (CSteps.com_cap hst).trans (.single (.com_sum_inr href))
+                      have huTy : HasType S [] .nil u (A2.dsubst1 r) := by
+                        have hInrTy := (heq.hasTypes hSig).2
+                        obtain ⟨_, _, _, _, hu0, hSumEq⟩ := hInrTy.inv_inr hSig
+                        exact .conv hu0 (hSumEq.sum_inj hSig).2
+                      have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u (A2.dsubst1 r) :=
+                        .absurd hbot (.abort hbot ((hA2.dsubst1 r).faceCons _)) (huTy.faceCons _)
+                      have hEqAll : TmEq S [] .nil (.com (.sum A1 A2) r r' φ t b)
+                          (.inr (.com A2 r r' φ .abort u)) (.sum (A1.dsubst1 r') (A2.dsubst1 r')) :=
+                        TmEq.com_sum_inr hA1 hA2 ht hAbort2 htEq hb huTy heq hcap hcap0
+                      refine ⟨.com A2 r r' φ .abort u, hStepAll, hEqAll, ?_⟩
+                      simp only [eraseTyOpt_dsubst] at hu ⊢
+                      cases he2 : eraseTyOpt A2 with
+                      | none =>
+                          rw [he2] at hu
+                          exact ⟨hu.1, .com hA2 hAbort2 hu.2 hcap0⟩
+                      | some T2' =>
+                          rw [he2] at hu
+                          obtain ⟨rfl, hru⟩ := hu
+                          exact ⟨rfl, com_refutable_extRel_aux hSig k hle2 href hA2 hAbort2 hru⟩
+              | _ => exact False.elim hrel.2
+          | sigma A1 A2 =>
+              obtain ⟨hA1, hA2⟩ := tyWf_inv_sigma hA
+              have hle1 : tyMeasure A1 ≤ k := by simp [tyMeasure] at hle; omega
+              have hEqSig : TmEq S [] .nil (.com (.sigma A1 A2) r r' φ t b)
+                  (comSigmaReduct A1 A2 r r' φ t b) (.sigma (A1.dsubst1 r') (A2.dsubst1 r')) :=
+                TmEq.com_sigma hA1 hA2 ht hb hcap
+              have hRedTy := (hEqSig.hasTypes hSig).2
+              unfold comSigmaReduct at hEqSig hRedTy
+              dsimp only at hEqSig hRedTy
+              let fstFill : Tm 1 0 :=
+                .com (A1.dsubst DSub.wk1) r.dshift (.var 0) φ.dshift (.fst (t.dsubst DSub.wk1)) (.fst b.dshift)
+              let p1 : Tm 0 0 := .com A1 r r' φ (.fst t) (.fst b)
+              let p2 : Tm 0 0 := .com (A2.tsubst1 fstFill) r r' φ (.snd t) (.snd b)
+              obtain ⟨_, _, _, _, hp1_0, hp2_0, hPairEq⟩ := hRedTy.inv_pair hSig
+              obtain ⟨hP1Ty, hP2Ty⟩ := hPairEq.sigma_inj hSig
+              have hp1 : HasType S [] .nil p1 (A1.dsubst1 r') := .conv hp1_0 hP1Ty
+              have hp2 : HasType S [] .nil p2 ((A2.dsubst1 r').tsubst1 p1) :=
+                .conv hp2_0 (hP2Ty.tsubst1 .nil hp1_0)
+              obtain ⟨hA2Fill, hSndT, _, _, hA2Fill_r'⟩ := hp2.inv_com hSig
+              have hle2 : tyMeasure (A2.tsubst1 fstFill) ≤ k := by
+                simp [tyMeasure, Ty.tsubst1, tyMeasure_tsubst] at hle ⊢; omega
+              have hFstFill_r : fstFill.dsubst1 r = .com A1 r r φ (.fst t) (.fst b) := by
+                simp only [fstFill, Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, Tm.dsubst_comp,
+                  dsub_lift_single_comp_wk1, Ty.dsubst_id, Tm.dsubst_id,
+                  Dim.dshift, DSub.single_shift, Cof.dsubst1_dshift, Dim.subst, DSub.single, Fin.cases_zero]
+                cases r with
+                | zero | one => rfl
+                | var i => exact Fin.elim0 i
+              have hFstFillEq_r : TmEq S [] .nil (fstFill.dsubst1 r) (.fst b) (A1.dsubst1 r) := by
+                rw [hFstFill_r]
+                exact TmEq.com_refl (.refl r) hA1 (.fst ht) (.fst hb) (.fst_cong hcap)
+              have hA2r : TyWf S [] (.snoc .nil (A1.dsubst1 r)) (A2.dsubst1 r) :=
+                hA2.dsubst (DSub.single r)
+              have hA2Fill_r_eq : TyEq S [] .nil ((A2.dsubst1 r).tsubst1 (.fst b))
+                  ((A2.tsubst1 fstFill).dsubst1 r) := by
+                simp only [Ty.dsubst1]
+                rw [Ty.tsubst1_dsubst]
+                exact TyEq.tsubst1_cong .nil hA2r (.fst hb) hFstFillEq_r.sym
+              have hP1Rel : ∀ {T1 : IRTy} {v1 : T1.denote},
+                  ExtRel S (A1.dsubst1 r) (.fst b) (some T1) v1 →
+                  ExtRel S (A1.dsubst1 r') p1 (some T1) v1 :=
+                fun h1 => com_refutable_extRel_aux hSig k hle1 href hA1 (.fst ht) h1
+              have hP2Rel : ∀ {T2 : IRTy} {v2 : T2.denote},
+                  ExtRel S ((A2.dsubst1 r).tsubst1 (.fst b)) (.snd b) (some T2) v2 →
+                  ExtRel S ((A2.dsubst1 r').tsubst1 p1) p2 (some T2) v2 := fun h2 =>
+                ExtRel.conv hSig hA2Fill_r'
+                  (com_refutable_extRel_aux hSig k hle2 href hA2Fill hSndT
+                    (ExtRel.conv hSig hA2Fill_r_eq h2))
+              unfold ExtRel at hrel ⊢
+              refine ⟨hcomTy, ?_⟩
+              simp only [Ty.dsubst1, Ty.dsubst, eraseTyOpt_dsubst] at hrel ⊢
+              cases he1 : eraseTyOpt A1 with
+              | none =>
+                  rw [he1] at hrel
+                  cases he2 : eraseTyOpt A2 with
+                  | none => rw [he2] at hrel; exact False.elim hrel.2
+                  | some T2 =>
+                      rw [he2] at hrel
+                      obtain ⟨rfl, hr2⟩ := hrel.2
+                      refine ⟨rfl, ?_⟩
+                      have hp2Rel := hP2Rel hr2
+                      have hA1r' : TyWf S [] .nil (A1.dsubst1 r') := hA1.dsubst (DSub.single r')
+                      have hA2r' : TyWf S [] (.snoc .nil (A1.dsubst1 r')) (A2.dsubst1 r') :=
+                        hA2.dsubst (DSub.single r')
+                      have hFstComEq : TmEq S [] .nil (.fst (.com (.sigma A1 A2) r r' φ t b)) p1 (A1.dsubst1 r') :=
+                        (TmEq.fst_cong hEqSig).trans (TmEq.sigma_fst_beta hA1r' hA2r' hp1 hp2)
+                      have hSndTyEq : TyEq S [] .nil ((A2.dsubst1 r').tsubst1 p1)
+                          ((A2.dsubst1 r').tsubst1 (.fst (.com (.sigma A1 A2) r r' φ t b))) :=
+                        (TyEq.tsubst1_cong .nil hA2r' (.fst hcomTy) hFstComEq).sym
+                      have hSndSt : CSteps S (.snd (.com (.sigma A1 A2) r r' φ t b)) p2 :=
+                        (CSteps.snd (.single .com_sigma)).trans (.single .sigma_snd)
+                      have hSndEq : TmEq S [] .nil (.snd (.com (.sigma A1 A2) r r' φ t b)) p2
+                          ((A2.dsubst1 r').tsubst1 (.fst (.com (.sigma A1 A2) r r' φ t b))) :=
+                        (TmEq.snd_cong hEqSig).trans
+                          ((TmEq.sigma_snd_beta hA1r' hA2r' hp1 hp2).conv
+                            ((TyEq.tsubst1_cong .nil hA2r' (.fst (.pair hA1r' hA2r' hp1 hp2))
+                              (TmEq.sigma_fst_beta hA1r' hA2r' hp1 hp2)).sym.trans
+                                (TyEq.tsubst1_cong .nil hA2r' (.fst hcomTy) (.fst_cong hEqSig)).sym))
+                      exact ExtRel.expand hSig (.snd hcomTy) hSndSt hSndEq (ExtRel.conv hSig hSndTyEq hp2Rel)
+              | some T1 =>
+                  rw [he1] at hrel
+                  cases he2 : eraseTyOpt A2 with
+                  | none =>
+                      rw [he2] at hrel
+                      obtain ⟨rfl, hr1⟩ := hrel.2
+                      refine ⟨rfl, ?_⟩
+                      have hp1Rel := hP1Rel hr1
+                      have hA1r' : TyWf S [] .nil (A1.dsubst1 r') := hA1.dsubst (DSub.single r')
+                      have hA2r' : TyWf S [] (.snoc .nil (A1.dsubst1 r')) (A2.dsubst1 r') :=
+                        hA2.dsubst (DSub.single r')
+                      have hFstSt : CSteps S (.fst (.com (.sigma A1 A2) r r' φ t b)) p1 :=
+                        (CSteps.fst (.single .com_sigma)).trans (.single .sigma_fst)
+                      have hFstEq : TmEq S [] .nil (.fst (.com (.sigma A1 A2) r r' φ t b)) p1 (A1.dsubst1 r') :=
+                        (TmEq.fst_cong hEqSig).trans (TmEq.sigma_fst_beta hA1r' hA2r' hp1 hp2)
+                      exact ExtRel.expand hSig (.fst hcomTy) hFstSt hFstEq hp1Rel
+                  | some T2 =>
+                      rw [he2] at hrel
+                      obtain ⟨rfl, t1, t2, hst, heq, hr1, hr2⟩ := hrel.2
+                      have hA1r : TyWf S [] .nil (A1.dsubst1 r) := hA1.dsubst (DSub.single r)
+                      have hFstSt_b : CSteps S (.fst b) t1 := (CSteps.fst hst).trans (.single .sigma_fst)
+                      have hFstEq_b : TmEq S [] .nil (.fst b) t1 (A1.dsubst1 r) :=
+                        (TmEq.fst_cong heq).trans (TmEq.sigma_fst_beta hA1r hA2r hr1.hasType hr2.hasType)
+                      have hFstRel_b : ExtRel S (A1.dsubst1 r) (.fst b) (some T1) v.1 :=
+                        ExtRel.expand hSig (.fst hb) hFstSt_b hFstEq_b hr1
+                      have hSndSt_b : CSteps S (.snd b) t2 := (CSteps.snd hst).trans (.single .sigma_snd)
+                      have hTyConv_b1 :=
+                        (TyEq.tsubst1_cong .nil hA2r (.fst (.pair hA1r hA2r hr1.hasType hr2.hasType))
+                          (TmEq.sigma_fst_beta hA1r hA2r hr1.hasType hr2.hasType)).sym
+                      have hTyConv_b2 := (TyEq.tsubst1_cong .nil hA2r (.fst hb) (.fst_cong heq)).sym
+                      have hSndEq_b : TmEq S [] .nil (.snd b) t2 ((A2.dsubst1 r).tsubst1 (.fst b)) :=
+                        (TmEq.snd_cong heq).trans
+                          (((TmEq.sigma_snd_beta hA1r hA2r hr1.hasType hr2.hasType).conv hTyConv_b1).conv hTyConv_b2)
+                      have hSndRel_b : ExtRel S ((A2.dsubst1 r).tsubst1 (.fst b)) (.snd b) (some T2) v.2 :=
+                        ExtRel.expand hSig (.snd hb) hSndSt_b hSndEq_b (ExtRel.conv hSig (hTyConv_b1.trans hTyConv_b2) hr2)
+                      exact ⟨rfl, p1, p2, .single .com_sigma, hEqSig, hP1Rel hFstRel_b, hP2Rel hSndRel_b⟩
+          | pi A1 A2 =>
+              obtain ⟨hA1, hA2⟩ := tyWf_inv_pi hA
+              have hle1 : tyMeasure A1 ≤ k := by simp [tyMeasure] at hle; omega
+              have hEqPi : TmEq S [] .nil (.com (.pi A1 A2) r r' φ t b)
+                  (comPiReduct A1 A2 r r' φ t b) (.pi (A1.dsubst1 r') (A2.dsubst1 r')) :=
+                TmEq.com_pi hA1 hA2 ht hb hcap
+              have hRedTy := (hEqPi.hasTypes hSig).2
+              unfold comPiReduct at hEqPi hRedTy
+              dsimp only at hEqPi hRedTy
+              let back : Tm 1 1 := Tm.coe (A1.tshift.dsubst DSub.wk1) r'.dshift (.var 0) (.var 0)
+              let backAtR : Tm 0 1 := Tm.coe A1.tshift r' r (.var 0)
+              let B' : Ty 1 1 := A2.tsubst (TSub.replace0 back)
+              let tube : Tm 1 1 := .app t.tshift back
+              let cap : Tm 0 1 := .app b.tshift backAtR
+              obtain ⟨B0, _, hBody0, hPiEq⟩ := hRedTy.inv_lam hSig
+              obtain ⟨_, hB0Eq⟩ := hPiEq.pi_inj hSig
+              have hBody : HasType S [] (.snoc .nil (A1.dsubst1 r'))
+                  (.com B' r r' φ tube cap) (A2.dsubst1 r') := .conv hBody0 hB0Eq
+              have hStepApp : ∀ {u : Tm 0 0} {T2 : IRTy} {v2 : T2.denote}
+                  (hu : HasType S [] .nil u (A1.dsubst1 r')),
+                  ExtRel S ((A2.dsubst1 r).tsubst1 (Tm.coe A1 r' r u))
+                    (.app b (Tm.coe A1 r' r u)) (some T2) v2 →
+                  ExtRel S ((A2.dsubst1 r').tsubst1 u) (.app (.com (.pi A1 A2) r r' φ t b) u) (some T2) v2 := by
+                intro u T2 v2 hu hAppBRel
+                have hSubBody : HasType S [] .nil ((Tm.com B' r r' φ tube cap).tsubst1 u)
+                    ((A2.dsubst1 r').tsubst1 u) := hBody.tsubst1 .nil hu
+                simp only [Tm.tsubst1, Tm.tsubst] at hSubBody
+                obtain ⟨hBuWf, hTubeU, _, _, hBuR'⟩ := hSubBody.inv_com hSig
+                have hCapU_eq : cap.tsubst (TSub.single u) = .app b (Tm.coe A1 r' r u) := by
+                  simp only [cap, backAtR, Tm.coe, Tm.tsubst, Tm.tshift, Tm.tsubst_tren,
+                    Ty.tshift, Ty.tsubst_tren, TSub.single, Fin.cases_zero]
+                  have h1 : (fun x : Fin 0 => Fin.cases u Tm.var (TRen.shift x)) = TSub.id :=
+                    funext (fun i => Fin.elim0 i)
+                  have h2 : (fun x : Fin 0 => (TSub.single u).dshift (TRen.shift x)) = TSub.id :=
+                    funext (fun i => Fin.elim0 i)
+                  rw [h1, h2, Tm.tsubst_id, Ty.tsubst_id]
+                have hBu_r_eq : (B'.tsubst (TSub.dshift (TSub.single u))).dsubst1 r =
+                    (A2.dsubst1 r).tsubst1 (Tm.coe A1 r' r u) := by
+                  simp only [B', Ty.tsubst_comp, Ty.dsubst1, Ty.tsubst_dsubst_comm, Ty.tsubst1]
+                  congr 1; funext x
+                  refine Fin.cases ?_ (fun j => Fin.elim0 j) x
+                  simp only [TSub.dsubst, TSub.comp, TSub.replace0, TSub.dshift, TSub.single,
+                    Fin.cases_zero, back, Tm.coe, Tm.tsubst, Tm.dsubst, Tm.dsubst_comp,
+                    Ty.tshift, Dim.dshift, DSub.single_shift,
+                    Dim.subst, DSub.single, Cof.dsubst, Tm.dsubst_id]
+                  have hA1sub : (Ty.dsubst (DSub.single r).lift
+                      (Ty.tsubst (TSub.dsubst DSub.shift (TSub.dsubst DSub.shift (TSub.single u)))
+                        (Ty.dsubst DSub.wk1 (Ty.tren TRen.shift A1)))) = A1 := by
+                    rw [Ty.dsubst_tren_comm, Ty.tsubst_tren]
+                    have h0 : (fun y : Fin 0 =>
+                        TSub.dsubst DSub.shift (TSub.dsubst DSub.shift (TSub.single u)) (TRen.shift y)) = TSub.id :=
+                      funext (fun i => Fin.elim0 i)
+                    rw [h0, Ty.tsubst_id, Ty.dsubst_comp, dsub_lift_single_comp_wk1, Ty.dsubst_id]
+                  rw [hA1sub]
+                  cases r' with
+                  | zero | one => rfl
+                  | var i => exact Fin.elim0 i
+                have hleBu : tyMeasure (B'.tsubst (TSub.dshift (TSub.single u))) ≤ k := by
+                  simp [B', tyMeasure, tyMeasure_tsubst] at hle ⊢; omega
+                have hCapU_rel : ExtRel S ((B'.tsubst (TSub.dshift (TSub.single u))).dsubst1 r)
+                    (cap.tsubst (TSub.single u)) (some T2) v2 := by
+                  rw [hCapU_eq, hBu_r_eq]; exact hAppBRel
+                have hComU_rel :=
+                  com_refutable_extRel_aux hSig k hleBu (r' := r') href hBuWf hTubeU hCapU_rel
+                have hComU_rel' := ExtRel.conv hSig hBuR' hComU_rel
+                have hAppSt : CSteps S (.app (.com (.pi A1 A2) r r' φ t b) u)
+                    ((Tm.com B' r r' φ tube cap).tsubst1 u) :=
+                  (CSteps.app (.single .com_pi)).trans (.single .pi_beta)
+                have hAppEq : TmEq S [] .nil (.app (.com (.pi A1 A2) r r' φ t b) u)
+                    ((Tm.com B' r r' φ tube cap).tsubst1 u) ((A2.dsubst1 r').tsubst1 u) :=
+                  (TmEq.app_cong hEqPi (.refl hu)).trans (TmEq.pi_beta (hA1.dsubst (DSub.single r')) hBody hu)
+                exact ExtRel.expand hSig (.app hcomTy hu) hAppSt hAppEq hComU_rel'
+              unfold ExtRel at hrel ⊢
+              refine ⟨hcomTy, ?_⟩
+              simp only [Ty.dsubst1, Ty.dsubst, eraseTyOpt_dsubst] at hrel ⊢
+              cases he1 : eraseTyOpt A1 with
+              | none =>
+                  rw [he1] at hrel
+                  cases he2 : eraseTyOpt A2 with
+                  | none => rw [he2] at hrel; exact False.elim hrel.2
+                  | some T2 =>
+                      rw [he2] at hrel
+                      obtain ⟨rfl, hr⟩ := hrel.2
+                      refine ⟨rfl, fun u hu => ?_⟩
+                      have hAbortA1 : HasType S [Cof.cbot.dshift] .nil .abort A1 :=
+                        .abort (CofEntails.head [] .cbot).dshift (hA1.faceCons _)
+                      have hCoeU : HasType S [] .nil (Tm.coe A1 r' r u) (A1.dsubst1 r) :=
+                        .com hA1 hAbortA1 hu (.absurd (CofEntails.head [] .cbot)
+                          (.abort (CofEntails.head [] .cbot) ((hA1.dsubst (DSub.single r')).faceCons _)) (hu.faceCons _))
+                      exact hStepApp hu (hr (Tm.coe A1 r' r u) hCoeU)
+              | some T1 =>
+                  rw [he1] at hrel
+                  cases he2 : eraseTyOpt A2 with
+                  | none => rw [he2] at hrel; exact False.elim hrel.2
+                  | some T2 =>
+                      rw [he2] at hrel
+                      obtain ⟨rfl, hr⟩ := hrel.2
+                      refine ⟨rfl, fun u x hux => ?_⟩
+                      have hAbortA1 : HasType S [Cof.cbot.dshift] .nil .abort A1 :=
+                        .abort (CofEntails.head [] .cbot).dshift (hA1.faceCons _)
+                      have hCoeRel : ExtRel S (A1.dsubst1 r) (Tm.coe A1 r' r u) (some T1) x :=
+                        com_refutable_extRel_aux hSig k hle1 (r := r') (r' := r) (φ := .cbot)
+                          rfl hA1 hAbortA1 hux
+                      exact hStepApp hux.hasType (hr (Tm.coe A1 r' r u) x hCoeRel)
+
+private theorem com_refutable_extRel {S : Sig} (hSig : SigWf S) {A : Ty 1 0}
+    {r r' : Dim 0} {φ : Cof 0} (href : isRefutable0 φ = true)
+    {t : Tm 1 0} {b : Tm 0 0} {e : Option IRTy} {v : OptDenote e}
+    (hA : TyWf S [] .nil A) (ht : HasType S [φ.dshift] .nil t A)
+    (hrel : ExtRel S (A.dsubst1 r) b e v) :
+    ExtRel S (A.dsubst1 r') (.com A r r' φ t b) e v :=
+  com_refutable_extRel_aux hSig (tyMeasure A) (Nat.le_refl _) href hA ht hrel
+
+private theorem fhcom_refutable_extRel {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
+    {r r' : Dim 0} {φ : Cof 0} (hd : A.isDiscreteHead = true) (href : isRefutable0 φ = true)
+    {t : Tm 1 0} {b : Tm 0 0} {e : Option IRTy} {v : OptDenote e}
+    (hA : TyWf S [] .nil A) (ht : HasType S [φ.dshift] .nil t A.dshift)
+    (hrel : ExtRel S A b e v) :
+    ExtRel S A (.fhcom A r r' φ t b) e v := by
+  have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+  have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+  have hb := hrel.hasType
+  have hcap : TmEq S [φ] .nil (t.dsubst1 r) b A := by
+    have ht' := HasType.dsubst1_face (Φ := []) (Γ := .nil) ht r
+    simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at ht'
+    exact .absurd hbot ht' (hb.faceCons _)
+  have hfhTy : HasType S [] .nil (.fhcom A r r' φ t b) A := .fhcom hd hA ht hb hcap
+  cases e with
+  | none => unfold ExtRel; exact hfhTy
+  | some T =>
+      cases A with
+      | empty => unfold ExtRel at hrel; exact False.elim hrel.2
+      | bool =>
+          unfold ExtRel at hrel ⊢
+          cases T with
+          | bool =>
+              obtain ⟨_, hst, heq⟩ := hrel
+              cases v with
+              | true =>
+                  exact ⟨hfhTy, (CSteps.fhcom_cap hst).trans (.single (.fhcom_true href)),
+                    TmEq.fhcom_true ht hb (.absurd hbotD ht (.true .nil)) heq⟩
+              | false =>
+                  exact ⟨hfhTy, (CSteps.fhcom_cap hst).trans (.single (.fhcom_false href)),
+                    TmEq.fhcom_false ht hb (.absurd hbotD ht (.false .nil)) heq⟩
+          | _ => exact False.elim hrel.2
+      | nat =>
+          cases T with
+          | nat => exact fhcom_nat_extRel hSig href ht hrel
+          | _ => unfold ExtRel at hrel; exact False.elim hrel.2
+      | sum A1 A2 =>
+          obtain ⟨hA1, hA2⟩ := tyWf_inv_sum hA
+          unfold ExtRel at hrel ⊢
+          cases T with
+          | sum T1 T2 =>
+              refine ⟨hfhTy, ?_⟩
+              cases v with
+              | inl v1 =>
+                  obtain ⟨_, u, hst, heq, hu⟩ := hrel
+                  have hAbort1 : HasType S [φ.dshift] .nil .abort A1.dshift :=
+                    .abort hbotD (hA1.dshift.faceCons _)
+                  have htEq : TmEq S [φ.dshift] .nil t (.inl .abort) (Ty.sum A1 A2).dshift :=
+                    .absurd hbotD ht (.inl (hA1.dshift.faceCons _) (hA2.dshift.faceCons _) hAbort1)
+                  have huTy : HasType S [] .nil u A1 := by
+                    have hInlTy := (heq.hasTypes hSig).2
+                    obtain ⟨_, _, _, _, hu0, hSumEq⟩ := hInlTy.inv_inl hSig
+                    exact .conv hu0 (hSumEq.sum_inj hSig).1
+                  have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u A1 :=
+                    .absurd hbot (.abort hbot (hA1.faceCons _)) (huTy.faceCons _)
+                  have hStepAll : CSteps S (.fhcom (.sum A1 A2) r r' φ t b) (.inl (.com A1.dshift r r' φ .abort u)) :=
+                    (CSteps.fhcom_cap hst).trans (.single (.fhcom_inl href))
+                  have hEqAll : TmEq S [] .nil (.fhcom (.sum A1 A2) r r' φ t b)
+                      (.inl (.com A1.dshift r r' φ .abort u)) (.sum A1 A2) :=
+                    TmEq.fhcom_inl hA1 hA2 ht hAbort1 htEq hb huTy heq hcap hcap0
+                  refine ⟨.com A1.dshift r r' φ .abort u, hStepAll, hEqAll, ?_⟩
+                  cases he1 : eraseTyOpt A1 with
+                  | none =>
+                      rw [he1] at hu
+                      have hcom1 : HasType S [] .nil (.com A1.dshift r r' φ .abort u) A1 := by
+                        have h0 := HasType.com (r' := r') hA1.dshift hAbort1 (by
+                          simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id]; exact hu.2) (by
+                          simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id]; exact hcap0)
+                        simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at h0
+                        exact h0
+                      exact ⟨hu.1, hcom1⟩
+                  | some T1' =>
+                      rw [he1] at hu
+                      obtain ⟨rfl, hru⟩ := hu
+                      have hcom1 := com_refutable_extRel hSig (A := A1.dshift) (r := r) (r' := r') href
+                        hA1.dshift hAbort1 (by
+                          simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id]; exact hru)
+                      simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at hcom1
+                      exact ⟨rfl, hcom1⟩
+              | inr v2 =>
+                  obtain ⟨_, u, hst, heq, hu⟩ := hrel
+                  have hAbort2 : HasType S [φ.dshift] .nil .abort A2.dshift :=
+                    .abort hbotD (hA2.dshift.faceCons _)
+                  have htEq : TmEq S [φ.dshift] .nil t (.inr .abort) (Ty.sum A1 A2).dshift :=
+                    .absurd hbotD ht (.inr (hA1.dshift.faceCons _) (hA2.dshift.faceCons _) hAbort2)
+                  have huTy : HasType S [] .nil u A2 := by
+                    have hInrTy := (heq.hasTypes hSig).2
+                    obtain ⟨_, _, _, _, hu0, hSumEq⟩ := hInrTy.inv_inr hSig
+                    exact .conv hu0 (hSumEq.sum_inj hSig).2
+                  have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) u A2 :=
+                    .absurd hbot (.abort hbot (hA2.faceCons _)) (huTy.faceCons _)
+                  have hStepAll : CSteps S (.fhcom (.sum A1 A2) r r' φ t b) (.inr (.com A2.dshift r r' φ .abort u)) :=
+                    (CSteps.fhcom_cap hst).trans (.single (.fhcom_inr href))
+                  have hEqAll : TmEq S [] .nil (.fhcom (.sum A1 A2) r r' φ t b)
+                      (.inr (.com A2.dshift r r' φ .abort u)) (.sum A1 A2) :=
+                    TmEq.fhcom_inr hA1 hA2 ht hAbort2 htEq hb huTy heq hcap hcap0
+                  refine ⟨.com A2.dshift r r' φ .abort u, hStepAll, hEqAll, ?_⟩
+                  cases he2 : eraseTyOpt A2 with
+                  | none =>
+                      rw [he2] at hu
+                      have hcom2 : HasType S [] .nil (.com A2.dshift r r' φ .abort u) A2 := by
+                        have h0 := HasType.com (r' := r') hA2.dshift hAbort2 (by
+                          simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id]; exact hu.2) (by
+                          simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id]; exact hcap0)
+                        simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at h0
+                        exact h0
+                      exact ⟨hu.1, hcom2⟩
+                  | some T2' =>
+                      rw [he2] at hu
+                      obtain ⟨rfl, hru⟩ := hu
+                      have hcom2 := com_refutable_extRel hSig (A := A2.dshift) (r := r) (r' := r') href
+                        hA2.dshift hAbort2 (by
+                          simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id]; exact hru)
+                      simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at hcom2
+                      exact ⟨rfl, hcom2⟩
+          | _ => exact False.elim hrel.2
+      | unit | pi _ _ | sigma _ _ | pathP _ _ _ => simp [Ty.isDiscreteHead] at hd
+
 /-! ## 5. Closing Substitution Relation (`SubExtRel`) -/
 
 /-- Drop the innermost binder `0` from a closing term substitution. -/
@@ -1258,6 +2118,13 @@ private theorem ty_tsubst_tsubst1 {d m n : Nat} (A : Ty d (n + 1)) (u : Tm d n) 
 private theorem tm_tsubst_dsubst1 {d m n : Nat} (t : Tm (d + 1) n) (r : Dim d) (γ : TSub d m n) :
     (t.dsubst1 r).tsubst γ = (t.tsubst (TSub.dshift γ)).dsubst1 r := by
   rw [Tm.dsubst1, Tm.dsubst1, Tm.tsubst_dsubst_comm]
+  congr 1
+  funext x
+  simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id]
+
+private theorem ty_tsubst_dsubst1 {d m n : Nat} (A : Ty (d + 1) n) (r : Dim d) (γ : TSub d m n) :
+    (A.dsubst1 r).tsubst γ = (A.tsubst (TSub.dshift γ)).dsubst1 r := by
+  rw [Ty.dsubst1, Ty.dsubst1, Ty.tsubst_dsubst_comm]
   congr 1
   funext x
   simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id]
@@ -1669,8 +2536,38 @@ where
     | .papp (.plam body) r, exp =>
         lowerNext chain ec (body.dsubst1 r) exp
     | .papp _ _, _ => .error (.liveCubicalOp chain)
-    | .abort, _ | .split _ _ _ _, _ | .com _ _ _ _ _ _, _ | .fhcom _ _ _ _ _ _, _ =>
-        .error (.liveCubicalOp chain)
+    | .abort, _ => .error (.liveCubicalOp chain)
+    | .split φ t ψ u, exp =>
+        if extCofEval0 φ then
+          lowerNext chain ec t exp
+        else if extCofEval0 ψ then
+          lowerNext chain ec u exp
+        else
+          .error (.liveCubicalOp chain)
+    | .com A r r' φ t b, exp =>
+        if r = r' then do
+          let rB ← lowerNext chain ec b (some (A.dsubst1 r))
+          finishLower exp { ty := A.dsubst1 r', irTy := rB.irTy, expr := rB.expr }
+        else if extCofEval0 φ then do
+          let rT ← lowerNext chain ec (t.dsubst1 r') (some (A.dsubst1 r'))
+          finishLower exp rT
+        else if isRefutable0 φ then do
+          let rB ← lowerNext chain ec b (some (A.dsubst1 r))
+          finishLower exp { ty := A.dsubst1 r', irTy := rB.irTy, expr := rB.expr }
+        else
+          .error (.liveCubicalOp chain)
+    | .fhcom A r r' φ t b, exp =>
+        if r = r' then do
+          let rB ← lowerNext chain ec b (some A)
+          finishLower exp rB
+        else if extCofEval0 φ then do
+          let rT ← lowerNext chain ec (t.dsubst1 r') (some A)
+          finishLower exp rT
+        else if isRefutable0 φ then do
+          let rB ← lowerNext chain ec b (some A)
+          finishLower exp rB
+        else
+          .error (.liveCubicalOp chain)
     | .ann u A, exp => do
         let rU ← lowerNext chain ec u (some A)
         finishLower exp rU
@@ -2769,8 +3666,182 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
       | fhcom _ _ _ _ _ _ | ann _ _ =>
           simp [lowerTmWith.lowerBody] at hB
-  | .abort | .split _ _ _ _ | .com _ _ _ _ _ _ | .fhcom _ _ _ _ _ _ =>
-      simp [lowerTmWith.lowerBody] at hB
+  | .abort => simp [lowerTmWith.lowerBody] at hB
+  | .split φ t1 ψ u1 =>
+      simp only [lowerTmWith.lowerBody] at hB
+      obtain ⟨_, _, ht1, hu1, _⟩ := ht.inv_split hSig
+      cases hφ : extCofEval0 φ with
+      | true =>
+          rw [hφ] at hB; simp only [↓reduceIte] at hB
+          have hφE := extCofEval0_sound hφ
+          have ht1' : HasType S [] Γ t1 T_true :=
+            ht1.faceCut (fun c hc => by cases hc with | head => exact hφE | tail _ hm => nomatch hm)
+          obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := ihNext ht1' hExp hB
+          refine ⟨hIr, hRTy, hRExp, ?_⟩
+          intro γ ρ hρ
+          have hOrigTy : HasType S [] .nil ((Tm.split φ t1 ψ u1).tsubst γ) (res.ty.tsubst γ) :=
+            (HasType.conv ht hRTy.sym).tsubst .nil hρ.subValid
+          have hStep : CStep S ((Tm.split φ t1 ψ u1).tsubst γ) (t1.tsubst γ) := .split_l hφ
+          obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
+          exact ExtRel.expand hSig hOrigTy (.single hStep) hTmEq (hRRel γ ρ hρ)
+      | false =>
+          rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
+          cases hψ : extCofEval0 ψ with
+          | true =>
+              rw [hψ] at hB; simp only [↓reduceIte] at hB
+              have hψE := extCofEval0_sound hψ
+              have hu1' : HasType S [] Γ u1 T_true :=
+                hu1.faceCut (fun c hc => by cases hc with | head => exact hψE | tail _ hm => nomatch hm)
+              obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := ihNext hu1' hExp hB
+              refine ⟨hIr, hRTy, hRExp, ?_⟩
+              intro γ ρ hρ
+              have hOrigTy : HasType S [] .nil ((Tm.split φ t1 ψ u1).tsubst γ) (res.ty.tsubst γ) :=
+                (HasType.conv ht hRTy.sym).tsubst .nil hρ.subValid
+              have hStep : CStep S ((Tm.split φ t1 ψ u1).tsubst γ) (u1.tsubst γ) := .split_r hψ
+              obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
+              exact ExtRel.expand hSig hOrigTy (.single hStep) hTmEq (hRRel γ ρ hρ)
+          | false => rw [hψ] at hB; simp at hB
+  | .com A r r' φ t1 b1 =>
+      simp only [lowerTmWith.lowerBody] at hB
+      obtain ⟨hAwf, ht1, hb1, hcap, hTyEq⟩ := ht.inv_com hSig
+      by_cases hrr' : r = r'
+      · subst hrr'
+        simp only [↓reduceIte] at hB
+        obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
+        have hSB := ihSub ec b1 (some (A.dsubst1 r)) hb1 (fun _ h => by cases h; rfl) hrB
+        have hRBty : rB.ty = A.dsubst1 r := hSB.2.2.1 (A.dsubst1 r) rfl
+        have hComSound : LowerSound S ec (.com A r r φ t1 b1) T_true none
+            ⟨A.dsubst1 r, rB.irTy, rB.expr⟩ := by
+          refine ⟨by rw [← hRBty]; exact hSB.1, hTyEq, (fun _ h => nomatch h), ?_⟩
+          intro γ ρ hρ
+          have hRelB := hSB.2.2.2 γ ρ hρ
+          rw [hRBty] at hRelB
+          have hComTy : HasType S [] .nil ((Tm.com A r r φ t1 b1).tsubst γ) ((A.dsubst1 r).tsubst γ) :=
+            (HasType.com hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
+          have hStep : CStep S ((Tm.com A r r φ t1 b1).tsubst γ) (b1.tsubst γ) := .com_refl
+          obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hComTy
+          exact ExtRel.expand hSig hComTy (.single hStep) hTmEq hRelB
+        exact finishLower_sound hSig exp hExp hComSound hFin
+      · simp only [hrr', ↓reduceIte] at hB
+        cases hφ : extCofEval0 φ with
+        | true =>
+            rw [hφ] at hB; simp only [↓reduceIte] at hB
+            obtain ⟨rT, hrT, hFin⟩ := except_ok_bind hB
+            have hφE := extCofEval0_sound hφ
+            have ht1r' : HasType S [] Γ (t1.dsubst1 r') (A.dsubst1 r') :=
+              (ht1.dsubst1_face r').faceCut
+                (fun c hc => by cases hc with | head => exact hφE | tail _ hm => nomatch hm)
+            have hST := ihSub ec (t1.dsubst1 r') (some (A.dsubst1 r')) ht1r'
+              (fun _ h => by cases h; rfl) hrT
+            have hRTty : rT.ty = A.dsubst1 r' := hST.2.2.1 (A.dsubst1 r') rfl
+            have hComSound : LowerSound S ec (.com A r r' φ t1 b1) T_true none rT := by
+              refine ⟨hST.1, by rw [hRTty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
+              intro γ ρ hρ
+              have hRelT := hST.2.2.2 γ ρ hρ
+              rw [hRTty, tm_tsubst_dsubst1] at hRelT
+              rw [hRTty]
+              have hComTy : HasType S [] .nil ((Tm.com A r r' φ t1 b1).tsubst γ) ((A.dsubst1 r').tsubst γ) :=
+                (HasType.com hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
+              have hStep : CStep S ((Tm.com A r r' φ t1 b1).tsubst γ)
+                  ((t1.tsubst (TSub.dshift γ)).dsubst1 r') := .com_face hφ
+              obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hComTy
+              exact ExtRel.expand hSig hComTy (.single hStep) hTmEq hRelT
+            exact finishLower_sound hSig exp hExp hComSound hFin
+        | false =>
+            rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
+            cases href : isRefutable0 φ with
+            | true =>
+                rw [href] at hB; simp only [↓reduceIte] at hB
+                obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
+                have hSB := ihSub ec b1 (some (A.dsubst1 r)) hb1
+                  (fun _ h => by cases h; rfl) hrB
+                have hRBty : rB.ty = A.dsubst1 r := hSB.2.2.1 (A.dsubst1 r) rfl
+                have hIrEq : rB.irTy = eraseTyOpt (A.dsubst1 r') := by
+                  rw [hSB.1, hRBty, Ty.dsubst1, Ty.dsubst1, eraseTyOpt_dsubst, eraseTyOpt_dsubst]
+                have hComSound : LowerSound S ec (.com A r r' φ t1 b1) T_true none
+                    ⟨A.dsubst1 r', rB.irTy, rB.expr⟩ := by
+                  refine ⟨hIrEq, hTyEq, (fun _ h => nomatch h), ?_⟩
+                  intro γ ρ hρ
+                  have hRelB := hSB.2.2.2 γ ρ hρ
+                  rw [hRBty, ty_tsubst_dsubst1] at hRelB
+                  rw [ty_tsubst_dsubst1, Tm.tsubst]
+                  have hAγ : TyWf S [] .nil (A.tsubst (TSub.dshift γ)) :=
+                    hAwf.tsubst .nil hρ.subValid.dshift
+                  have htγ : HasType S [φ.dshift] .nil (t1.tsubst (TSub.dshift γ)) (A.tsubst (TSub.dshift γ)) :=
+                    ht1.tsubst .nil (hρ.subValid.dshift.faceCons φ.dshift)
+                  exact com_refutable_extRel hSig href hAγ htγ hRelB
+                exact finishLower_sound hSig exp hExp hComSound hFin
+            | false => rw [href] at hB; simp at hB
+  | .fhcom A r r' φ t1 b1 =>
+      simp only [lowerTmWith.lowerBody] at hB
+      obtain ⟨hd, hAwf, ht1, hb1, hcap, hTyEq⟩ := ht.inv_fhcom hSig
+      by_cases hrr' : r = r'
+      · subst hrr'
+        simp only [↓reduceIte] at hB
+        obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
+        have hSB := ihSub ec b1 (some A) hb1 (fun _ h => by cases h; rfl) hrB
+        have hRBty : rB.ty = A := hSB.2.2.1 A rfl
+        have hFhSound : LowerSound S ec (.fhcom A r r φ t1 b1) T_true none rB := by
+          refine ⟨hSB.1, by rw [hRBty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
+          intro γ ρ hρ
+          have hRelB := hSB.2.2.2 γ ρ hρ
+          rw [hRBty] at hRelB ⊢
+          have hFhTy : HasType S [] .nil ((Tm.fhcom A r r φ t1 b1).tsubst γ) (A.tsubst γ) :=
+            (HasType.fhcom hd hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
+          have hStep : CStep S ((Tm.fhcom A r r φ t1 b1).tsubst γ) (b1.tsubst γ) := .fhcom_refl
+          obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hFhTy
+          exact ExtRel.expand hSig hFhTy (.single hStep) hTmEq hRelB
+        exact finishLower_sound hSig exp hExp hFhSound hFin
+      · simp only [hrr', ↓reduceIte] at hB
+        cases hφ : extCofEval0 φ with
+        | true =>
+            rw [hφ] at hB; simp only [↓reduceIte] at hB
+            obtain ⟨rT, hrT, hFin⟩ := except_ok_bind hB
+            have hφE := extCofEval0_sound hφ
+            have ht1r' : HasType S [] Γ (t1.dsubst1 r') A := by
+              have h0 := (ht1.dsubst1_face r').faceCut
+                (fun c hc => by cases hc with | head => exact hφE | tail _ hm => nomatch hm)
+              simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at h0
+              exact h0
+            have hST := ihSub ec (t1.dsubst1 r') (some A) ht1r' (fun _ h => by cases h; rfl) hrT
+            have hRTty : rT.ty = A := hST.2.2.1 A rfl
+            have hFhSound : LowerSound S ec (.fhcom A r r' φ t1 b1) T_true none rT := by
+              refine ⟨hST.1, by rw [hRTty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
+              intro γ ρ hρ
+              have hRelT := hST.2.2.2 γ ρ hρ
+              rw [hRTty, tm_tsubst_dsubst1] at hRelT
+              rw [hRTty]
+              have hFhTy : HasType S [] .nil ((Tm.fhcom A r r' φ t1 b1).tsubst γ) (A.tsubst γ) :=
+                (HasType.fhcom hd hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
+              have hStep : CStep S ((Tm.fhcom A r r' φ t1 b1).tsubst γ)
+                  ((t1.tsubst (TSub.dshift γ)).dsubst1 r') := .fhcom_face hφ
+              obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hFhTy
+              exact ExtRel.expand hSig hFhTy (.single hStep) hTmEq hRelT
+            exact finishLower_sound hSig exp hExp hFhSound hFin
+        | false =>
+            rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
+            cases href : isRefutable0 φ with
+            | true =>
+                rw [href] at hB; simp only [↓reduceIte] at hB
+                obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
+                have hSB := ihSub ec b1 (some A) hb1 (fun _ h => by cases h; rfl) hrB
+                have hRBty : rB.ty = A := hSB.2.2.1 A rfl
+                have hFhSound : LowerSound S ec (.fhcom A r r' φ t1 b1) T_true none rB := by
+                  refine ⟨hSB.1, by rw [hRBty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
+                  intro γ ρ hρ
+                  have hRelB := hSB.2.2.2 γ ρ hρ
+                  rw [hRBty] at hRelB ⊢
+                  have hdγ : (A.tsubst γ).isDiscreteHead = true := by
+                    cases A <;> simp [Ty.isDiscreteHead, Ty.tsubst] at hd ⊢
+                  have hAγ : TyWf S [] .nil (A.tsubst γ) := hAwf.tsubst .nil hρ.subValid
+                  have htγ : HasType S [φ.dshift] .nil (t1.tsubst (TSub.dshift γ)) (A.tsubst γ).dshift := by
+                    have h0 := ht1.tsubst .nil (hρ.subValid.dshift.faceCons φ.dshift)
+                    have hAd : A.dshift.tsubst (TSub.dshift γ) = (A.tsubst γ).dshift := by
+                      rw [Ty.dshift, Ty.dshift, Ty.tsubst_dsubst_comm]; rfl
+                    rw [hAd] at h0; exact h0
+                  exact fhcom_refutable_extRel hSig hdγ href hAγ htγ hRelB
+                exact finishLower_sound hSig exp hExp hFhSound hFin
+            | false => rw [href] at hB; simp at hB
   | .ann u A =>
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨rU, hrU, hFin⟩ := except_ok_bind hB

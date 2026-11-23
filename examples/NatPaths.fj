@@ -44,3 +44,15 @@ theorem add_comm :
           (cong (fun (z : Nat) => succ z) (add k n) (add n k) rec)
           (sym (add n (succ k)) (succ (add n k)) (add_succ_right n k)))
       m
+
+-- Certified commutative addition: transports `(add m n, refl (add m n))` via
+-- dependent `coe` along `add_comm m n`. Stage 1 extraction erases both `coe`
+-- and the `PathP` certificate, yielding a zero-overhead `Nat -> Nat -> Nat` binary.
+def certAddComm :
+  Pi (m : Nat) ->
+  Pi (n : Nat) ->
+  Sigma (s : Nat) * PathP (_. Nat) (add n m) s :=
+  fun (m : Nat) =>
+  fun (n : Nat) =>
+    coe (i. Sigma (s : Nat) * PathP (_. Nat) ((add_comm m n) @ i) s) 0 1
+      (add m n, <i> add m n)

@@ -1,8 +1,21 @@
 module Examples.Path
 
--- Coercion along a constant Nat line (eliminated by Stage 1 extraction in M2.4)
+-- Coercion along a constant Nat line (eliminated by Stage 1 extraction)
 def coeNat : Pi (n : Nat) -> Nat :=
   fun (n : Nat) => coe (_. Nat) 0 1 n
+
+-- Dependent coercion of a proof-carrying Sigma pair along a path (eliminated by Stage 1 extraction)
+def transportCert :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  Pi (s : Sigma (n : Nat) * PathP (_. Nat) x n) ->
+  Sigma (n : Nat) * PathP (_. Nat) y n :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+  fun (s : Sigma (n : Nat) * PathP (_. Nat) x n) =>
+    coe (i. Sigma (n : Nat) * PathP (_. Nat) (p @ i) n) 0 1 s
 
 -- Reflexivity path
 def refl : Pi (x : Nat) -> PathP (_. Nat) x x :=

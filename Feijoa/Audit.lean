@@ -195,7 +195,7 @@ example :
 #print axioms Feijoa.Model.adequacy_nat_eq
 #print axioms Feijoa.Model.path_bool_disjoint
 
-/-! ## Fragment `F1` — Layer 5: Directly Verified `V1` Front End -/
+/-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 
 example :
     ∀ {toks : List Feijoa.Frontend.Tok} {m : Feijoa.Frontend.SModule},
@@ -236,7 +236,7 @@ example :
 #print axioms Feijoa.Frontend.checkCharModules_sound
 #print axioms Feijoa.Frontend.checkCharModules_syms_sound
 
-/-! ## Fragment `F1` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
+/-! ## Fragment `F1`/`F2` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
@@ -281,7 +281,7 @@ example :
 #print axioms Feijoa.Extract.decodeJsonChars_encodeJsonChars
 #print axioms Feijoa.Extract.decodeArgsChars_encodeArgsChars
 
-/-! ## Fragment `F1` — Layer 7: Top-Level `String` File-Checking & Extraction CLI Boundary (ADR-05) -/
+/-! ## Fragment `F1`/`F2` — Layer 7: Top-Level `String` File-Checking & Extraction CLI Boundary (ADR-05) -/
 
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}

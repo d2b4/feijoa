@@ -28,7 +28,7 @@ import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
 assert "Examples.Path" in d["modules"] and "Examples.NatPaths" in d["modules"], d
-assert len(d["declarations"]) == 17, d
+assert len(d["declarations"]) == 19, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
@@ -125,6 +125,18 @@ lake exe feijoa extract --verify examples/NatAdd.fj \
   --entry Examples.NatAdd.certAdd --output "$scratch/VerifyCertAdd.lean"
 lake env lean "$scratch/VerifyCertAdd.lean"
 
+lake exe feijoa extract --verify examples/Path.fj \
+  --entry Examples.Path.coeNat --output "$scratch/VerifyCoeNat.lean"
+lake env lean "$scratch/VerifyCoeNat.lean"
+
+lake exe feijoa extract --verify examples/Path.fj \
+  --entry Examples.Path.transportCert --output "$scratch/VerifyTransportCert.lean"
+lake env lean "$scratch/VerifyTransportCert.lean"
+
+lake exe feijoa extract --verify examples/NatPaths.fj \
+  --entry Examples.NatPaths.certAddComm --output "$scratch/VerifyCertAddComm.lean"
+lake env lean "$scratch/VerifyCertAddComm.lean"
+
 echo "  -> Standalone zero-import native C compilation & unbounded Nat execution"
 lake exe feijoa extract examples/NatAdd.fj \
   --entry Examples.NatAdd.add --output "$scratch/ExtractedAdd.lean"
@@ -132,6 +144,12 @@ lake exe feijoa extract examples/NatAdd.fj \
   --entry Examples.NatAdd.certAdd --output "$scratch/ExtractedCertAdd.lean"
 lake exe feijoa extract examples/NatClient.fj \
   --entry Examples.NatClient.sumDemo --output "$scratch/ExtractedSumDemo.lean"
+lake exe feijoa extract examples/Path.fj \
+  --entry Examples.Path.coeNat --output "$scratch/ExtractedCoeNat.lean"
+lake exe feijoa extract examples/Path.fj \
+  --entry Examples.Path.transportCert --output "$scratch/ExtractedTransportCert.lean"
+lake exe feijoa extract examples/NatPaths.fj \
+  --entry Examples.NatPaths.certAddComm --output "$scratch/ExtractedCertAddComm.lean"
 
 (
   cd "$scratch"
@@ -173,29 +191,61 @@ lake exe feijoa extract examples/NatClient.fj \
     echo "ERROR: unexpected sumDemo outputs: '$out_sum_l' / '$out_sum_r'" >&2
     exit 1
   fi
+
+  "$toolchain/bin/lean" -c ExtractedCoeNat.c ExtractedCoeNat.lean
+  "$toolchain/bin/leanc" -o extracted_coe_nat ExtractedCoeNat.c
+  out_coe=$(./extracted_coe_nat '[500000]')
+  if [[ "$out_coe" != "500000" ]]; then
+    echo "ERROR: expected 500000 from coeNat, got '$out_coe'" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedTransportCert.c ExtractedTransportCert.lean
+  "$toolchain/bin/leanc" -o extracted_transport_cert ExtractedTransportCert.c
+  out_tc=$(./extracted_transport_cert '[10, 20, 500000]')
+  if [[ "$out_tc" != "500000" ]]; then
+    echo "ERROR: expected 500000 from dependent-coe transportCert, got '$out_tc'" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedCertAddComm.c ExtractedCertAddComm.lean
+  "$toolchain/bin/leanc" -o extracted_cert_add_comm ExtractedCertAddComm.c
+  out_comm=$(./extracted_cert_add_comm '[500000, 1]')
+  if [[ "$out_comm" != "500001" ]]; then
+    echo "ERROR: expected 500001 from dependent-coe certAddComm, got '$out_comm'" >&2
+    exit 1
+  fi
 )
 
-echo "  -> Rejecting axiom-dependent export via CLI"
+echo "  -> Rejecting axiom-dependent and live-cubical exports via CLI"
 cat > "$scratch/AxExport.fj" <<'FJ'
 module Examples.AxExport
 axiom secret : Nat
 def bad : Nat := succ secret
 FJ
+cat > "$scratch/LiveComExport.fj" <<'FJ'
+module Examples.LiveComExport
+def bad : Pi (n : Nat) -> Nat :=
+  fun (n : Nat) => com (_. Nat) 0 1 [forall i. i = 0 \/ i = 1 -> _. abort] n
+FJ
 set +e
 lake exe feijoa extract --json "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax.json" > /dev/null
 rc_ax=$?
+lake exe feijoa extract --json "$scratch/LiveComExport.fj" --entry Examples.LiveComExport.bad 2> "$scratch/live_com.json" > /dev/null
+rc_live=$?
 set -e
-if [[ "$rc_ax" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for axiom-dependent export, got $rc_ax" >&2
+if [[ "$rc_ax" -ne 1 || "$rc_live" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for axiom/live-cubical export, got $rc_ax / $rc_live" >&2
   exit 1
 fi
-python3 - "$scratch/ax.json" <<'PY'
+python3 - "$scratch/ax.json" "$scratch/live_com.json" <<'PY'
 import json, sys
-with open(sys.argv[1]) as f:
-    d = json.load(f)
-assert d["status"] == "error", d
-assert d["stage"] == "extract", d
-assert d["code"] == "DEPENDS_ON_AXIOM", d
+for path, code in [(sys.argv[1], "DEPENDS_ON_AXIOM"), (sys.argv[2], "LIVE_CUBICAL_OP")]:
+    with open(path) as f:
+        d = json.load(f)
+    assert d["status"] == "error", d
+    assert d["stage"] == "extract", d
+    assert d["code"] == code, d
 PY
 
 echo "  -> Extraction & CLI integration tests PASSED."

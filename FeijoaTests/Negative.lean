@@ -481,4 +481,50 @@ example :
 
 end KernelF2
 
+/-! ## Fragment `F2` Program Extraction Rejection Tests (`LIVE_CUBICAL_OP`) -/
+
+namespace ExtractF2
+
+open Feijoa.Syntax
+open Feijoa.Frontend
+open Feijoa.Extract
+
+private def modN (segs : List String) : ModName := segs.map String.toList
+
+private def checkAndExtract (m : ModName) (src : String) (entry : DeclId)
+    (extFuel : Nat := 64) : Except ExtractErr ExtractedProg :=
+  match checkCharModules (fun k => if k = m then some src.toList else none) m 64 with
+  | .error _ => .error (.unknownEntry 9999)
+  | .ok r => extractToIR extFuel r.sig entry
+
+-- Reject live `papp` on a runtime path variable `p : PathP (_. Nat) x x`.
+set_option maxRecDepth 8192 in
+example :
+    (match checkAndExtract (modN ["LivePapp"])
+        "module LivePapp\ndef bad : Pi (x : Nat) -> Pi (p : PathP (_. Nat) x x) -> Nat := fun (x : Nat) => fun (p : PathP (_. Nat) x x) => p @ 0" 0 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := by
+  decide
+
+-- Reject live stuck `com` whose cofibration `forall i. i = 0 \/ i = 1` is refuted only by
+-- semantic freshness in the kernel (not syntactically by Stage 1 `isRefutable0`).
+set_option maxRecDepth 8192 in
+example :
+    (match checkAndExtract (modN ["LiveCom"])
+        "module LiveCom\ndef bad : Pi (n : Nat) -> Nat := fun (n : Nat) => com (_. Nat) 0 1 [forall i. i = 0 \\/ i = 1 -> _. abort] n" 0 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := by
+  decide
+
+-- Reject live stuck `fhcom` with `forall i. i = 0 \/ i = 1`.
+set_option maxRecDepth 8192 in
+example :
+    (match checkAndExtract (modN ["LiveFhcom"])
+        "module LiveFhcom\ndef bad : Pi (n : Nat) -> Nat := fun (n : Nat) => fhcom Nat 0 1 [forall i. i = 0 \\/ i = 1 -> _. abort] n" 0 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := by
+  decide
+
+end ExtractF2
+
 end FeijoaTests.Negative
