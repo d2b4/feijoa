@@ -1299,11 +1299,17 @@ example :
       (.plam (.succ .zero))
       (.pathP .nat (.succ .zero) (.succ .zero)) = .ok true := rfl
 
--- 4. Semantic non-triviality `loop ≠ refl` (`Feijoa.Model.circle_loop_ne_refl`).
+-- 4. Semantic non-triviality `loop ≠ refl` (`Feijoa.Model.circle_loop_ne_refl`) and
+--    higher-path separation / failure of UIP (`Feijoa.Model.circle_loop_refl_path_empty`).
 example :
     ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0
       (.plam (.loop (.var 0))) (.plam .base) (.pathP .s1 .base .base) :=
   Feijoa.Model.circle_loop_ne_refl (S := .nil) trivial .nil
+
+example (p : Tm 0 0) :
+    ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p
+      (.pathP (.pathP .s1 .base .base) (.plam (.loop (.var 0))) (.plam .base)) :=
+  Feijoa.Model.circle_loop_refl_path_empty (S := .nil) trivial .nil p
 
 -- 5. Closed `s1Rec` application reduces and extracts cleanly to canonical `Nat`.
 private def s1ExtractSig : Sig :=

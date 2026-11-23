@@ -387,6 +387,13 @@ example :
         (.pathP .s1 .base .base) :=
   @Feijoa.Model.circle_loop_ne_refl
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil p
+          (.pathP (.pathP .s1 .base .base) (.plam (.loop (.var 0))) (.plam .base)) :=
+  @Feijoa.Model.circle_loop_refl_path_empty
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -402,6 +409,7 @@ example :
 #print axioms Feijoa.Model.adequacy_list_eq
 #print axioms Feijoa.Model.list_nil_cons_disjoint
 #print axioms Feijoa.Model.circle_loop_ne_refl
+#print axioms Feijoa.Model.circle_loop_refl_path_empty
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

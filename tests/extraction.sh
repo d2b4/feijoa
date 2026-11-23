@@ -68,7 +68,8 @@ import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
 assert d["modules"] == ["Examples.Univalence", "Examples.NatBase", "Examples.BinNat", "Examples.Circle"], d
-assert len(d["declarations"]) == 76, d
+assert len(d["declarations"]) == 78, d
+assert any(decl["name"] == "Examples.Circle.loop_ne_refl" and decl["kind"] == "theorem" for decl in d["declarations"]), d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '

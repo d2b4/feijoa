@@ -438,6 +438,60 @@ private def evalDim {k : Nat} (v : Fin k → Bool) : Dim k → Bool
   | .one => true
   | .var i => v i
 
+private def evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) : Fin k → Bool :=
+  fun i => evalDim w (τ i)
+
+private theorem evalDim_subst {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) :
+    ∀ (r : Dim k), evalDim (evalDSub τ w) r = evalDim w (r.subst τ)
+  | .zero => rfl
+  | .one => rfl
+  | .var _ => rfl
+
+private theorem evalDSub_id {k : Nat} (w : Fin k → Bool) : evalDSub DSub.id w = w := by
+  funext i; rfl
+
+private theorem evalDSub_comp {p m k : Nat} (σ : DSub p m) (τ : DSub m k) (w : Fin p → Bool) :
+    evalDSub (DSub.comp σ τ) w = evalDSub τ (evalDSub σ w) := by
+  funext i
+  simp only [evalDSub, DSub.comp, evalDim_subst]
+
+private theorem pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) :
+    pt (evalDSub τ w) = DSub.comp (pt w) τ := by
+  funext i
+  simp only [pt, evalDSub, DSub.comp]
+  have haux : ∀ r : Dim m,
+      (if evalDim w r = true then Dim.one else Dim.zero) = Dim.subst (pt w) r := by
+    intro r; cases r <;> rfl
+  exact haux (τ i)
+
+private theorem cofSatBool_pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) (φ : Cof k) :
+    cofSatBool (pt (evalDSub τ w)) φ = cofSatBool (pt w) (φ.dsubst τ) := by
+  cases h1 : cofSatBool (pt (evalDSub τ w)) φ <;> cases h2 : cofSatBool (pt w) (φ.dsubst τ)
+  · rfl
+  · have hsat : CofSat (pt (evalDSub τ w)) φ := by
+      rw [pt_evalDSub]
+      exact (cofSat_dsubst (pt w) τ φ).mp ((cofSatBool_iff (pt w) (φ.dsubst τ)).mp h2)
+    have ht := (cofSatBool_iff (pt (evalDSub τ w)) φ).mpr hsat
+    rw [h1] at ht; cases ht
+  · have hsat : CofSat (pt w) (φ.dsubst τ) := by
+      rw [cofSat_dsubst, ← pt_evalDSub]
+      exact (cofSatBool_iff (pt (evalDSub τ w)) φ).mp h1
+    have ht := (cofSatBool_iff (pt w) (φ.dsubst τ)).mpr hsat
+    rw [h2] at ht; cases ht
+  · rfl
+
+private theorem evalDSub_single {m : Nat} (r : Dim m) (w : Fin m → Bool) :
+    evalDSub (DSub.single r) w = Fin.cases (evalDim w r) w := by
+  funext i
+  refine Fin.cases rfl (fun _ => rfl) i
+
+private theorem evalDSub_lift_pt {m : Nat} (w : Fin m → Bool) (b : Fin 1 → Bool) :
+    evalDSub (DSub.lift (pt w)) b = Fin.cases (b 0) w := by
+  funext i
+  refine Fin.cases rfl (fun j => ?_) i
+  simp only [evalDSub, DSub.lift, Fin.cases_succ, pt]
+  cases w j <;> rfl
+
 private def CoEq {k : Nat} (α β : (Fin k → Bool) → Int) : Prop :=
   ∃ c : Int, ∀ v : Fin k → Bool, α v = β v + c
 
@@ -453,6 +507,11 @@ private theorem CoEq.trans {k : Nat} {α β γ : (Fin k → Bool) → Int}
   obtain ⟨c1, hc1⟩ := h1
   obtain ⟨c2, hc2⟩ := h2
   exact ⟨c1 + c2, fun v => by have := hc1 v; have := hc2 v; omega⟩
+
+private theorem CoEq.comp {m k : Nat} (τ : DSub m k) {α β : (Fin k → Bool) → Int} (h : CoEq α β) :
+    CoEq (fun w => α (evalDSub τ w)) (fun w => β (evalDSub τ w)) := by
+  obtain ⟨c, hc⟩ := h
+  exact ⟨c, fun w => hc (evalDSub τ w)⟩
 
 /-- Constructive 0-cochain invariant on `S¹` terms: assigns to every `k`-cube term `t`
     a vertex integer function `α : (Fin k → Bool) → Int` unique up to a global constant shift.
@@ -529,29 +588,163 @@ private theorem S1Eval_unique {S : Sig} {k : Nat} {α1 α2 : (Fin k → Bool) �
         simp only [hfv, Bool.false_eq_true, ↓reduceIte, hca v]
         omega
 
-private theorem dsubExt_shift_var0_pt {k : Nat} (v : Fin k → Bool) :
-    dsubExt (DSub.comp DSub.shift (pt v)) (.var 0) = DSub.lift (pt v) := by
+private theorem dsubExt_shift_var0 {p k : Nat} (τ : DSub p k) :
+    dsubExt (DSub.comp DSub.shift τ) (.var 0) = DSub.lift τ := by
   funext i
   refine Fin.cases rfl (fun j => ?_) i
   simp only [dsubExt, DSub.comp, DSub.lift, Fin.cases_succ, Dim.subst_comp, DSub.comp_assoc,
     DSub.single_shift, DSub.id_comp]
 
-private theorem S1Rel_cochain {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S t1 t2) :
-    ∃ α : (Fin k → Bool) → Int, S1Eval S α t1 ∧ S1Eval S α t2 := by
-  refine S1Rel.ind (fun {m} u1 u2 => ∃ α : (Fin m → Bool) → Int, S1Eval S α u1 ∧ S1Eval S α u2)
+private theorem s1ComSub_eval {S : Sig} {k p : Nat}
+    {r r' : Dim k} {φ : Cof k} {tb : Tm (k + 1) 0} {a : Tm k 0}
+    {α_a : (Fin k → Bool) → Int}
+    {α_tube : (Fin k → Bool) → (Fin 1 → Bool) → Int}
+    (ha : ∀ {q : Nat} (σ : DSub q k),
+      S1Eval S (fun w => α_a (evalDSub σ w)) (a.dsubst σ))
+    (ht_v : ∀ v : Fin k → Bool, CofSat (pt v) φ →
+      S1Eval S (α_tube v) (tb.dsubst (DSub.lift (pt v))))
+    (ht_all : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ β : (Fin (q + 1) → Bool) → Int, ∀ {m : Nat} (δ : DSub m (q + 1)),
+        S1Eval S (fun w => β (evalDSub δ w)) ((tb.dsubst (DSub.lift σ)).dsubst δ))
+    (hbd : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ γ : (Fin q → Bool) → Int,
+        S1Eval S γ ((tb.dsubst1 r).dsubst σ) ∧ S1Eval S γ (a.dsubst σ))
+    (τ : DSub p k) :
+    S1Eval S
+      (fun w =>
+        α_a (evalDSub τ w) +
+          if cofSatBool (pt (evalDSub τ w)) φ then
+            α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r') -
+              α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r)
+          else 0)
+      ((Tm.com .s1 r r' φ tb a).dsubst τ) := by
+  by_cases hrr : r.subst τ = r'.subst τ
+  · have hstep : Steps S ((Tm.com .s1 r r' φ tb a).dsubst τ) (a.dsubst τ) :=
+      Steps.single (Step.com_refl .s1 _ _ _ _ _ hrr)
+    have hEqFun :
+        (fun w : Fin p → Bool =>
+          α_a (evalDSub τ w) +
+            if cofSatBool (pt (evalDSub τ w)) φ then
+              α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r') -
+                α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r)
+            else 0) =
+        (fun w => α_a (evalDSub τ w)) := by
+      funext w
+      simp only [evalDim_subst, hrr]
+      split <;> omega
+    rw [hEqFun]
+    exact S1Eval_expand hstep (ha τ)
+  · cases hφt : cofEvalId (φ.dsubst τ) with
+    | true =>
+      have hτ : CofSat τ φ := (cofEvalId_dsubst_iff τ φ).mp hφt
+      have hstep : Steps S ((Tm.com .s1 r r' φ tb a).dsubst τ) ((tb.dsubst1 r').dsubst τ) := by
+        simp only [Tm.dsubst, Ty.dsubst]
+        rw [Tm.dsubst1_dsubst]
+        exact Steps.single (Step.com_face .s1 _ _ _ _ _ hrr hφt)
+      obtain ⟨β, hβ⟩ := ht_all τ hτ
+      have hsub : ∀ s : Dim k,
+          (tb.dsubst (DSub.lift τ)).dsubst (DSub.single (s.subst τ)) = (tb.dsubst1 s).dsubst τ := by
+        intro s
+        rw [Tm.dsubst1_dsubst]
+      have hEndR' : S1Eval S (fun w => β (Fin.cases (evalDim w (r'.subst τ)) w))
+          ((tb.dsubst1 r').dsubst τ) := by
+        have h0 := hβ (DSub.single (r'.subst τ))
+        rw [hsub r'] at h0
+        simpa only [evalDSub_single] using h0
+      have hEndR : S1Eval S (fun w => β (Fin.cases (evalDim w (r.subst τ)) w))
+          ((tb.dsubst1 r).dsubst τ) := by
+        have h0 := hβ (DSub.single (r.subst τ))
+        rw [hsub r] at h0
+        simpa only [evalDSub_single] using h0
+      obtain ⟨γ, hγ1, hγ2⟩ := hbd τ hτ
+      obtain ⟨c, hc⟩ := (S1Eval_unique (ha τ) hγ2).trans (S1Eval_unique hγ1 hEndR)
+      have hCoEq : CoEq
+          (fun w => β (Fin.cases (evalDim w (r'.subst τ)) w))
+          (fun w =>
+            α_a (evalDSub τ w) +
+              if cofSatBool (pt (evalDSub τ w)) φ then
+                α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r') -
+                  α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r)
+              else 0) := by
+        refine ⟨-c, fun w => ?_⟩
+        have hsat_w : CofSat (pt (evalDSub τ w)) φ := by
+          rw [pt_evalDSub]
+          exact cofSat_mono (pt w) τ φ hτ
+        have hbool_w : cofSatBool (pt (evalDSub τ w)) φ = true :=
+          (cofSatBool_iff (pt (evalDSub τ w)) φ).mpr hsat_w
+        have hT1 : S1Eval S (α_tube (evalDSub τ w))
+            (tb.dsubst (DSub.lift (pt (evalDSub τ w)))) := ht_v (evalDSub τ w) hsat_w
+        have hT2 : S1Eval S (fun b : Fin 1 → Bool => β (Fin.cases (b 0) w))
+            (tb.dsubst (DSub.lift (pt (evalDSub τ w)))) := by
+          have h0 := hβ (DSub.lift (pt w))
+          rw [Tm.dsubst_comp, DSub.lift_comp, ← pt_evalDSub] at h0
+          simpa only [evalDSub_lift_pt] using h0
+        obtain ⟨cw, hcw⟩ := S1Eval_unique hT1 hT2
+        have hcw1 := hcw (fun _ => evalDim w (r'.subst τ))
+        have hcw0 := hcw (fun _ => evalDim w (r.subst τ))
+        have hcw_a := hc w
+        dsimp only at hcw1 hcw0 hcw_a ⊢
+        simp only [hbool_w, ↓reduceIte, evalDim_subst]
+        omega
+      exact S1Eval_expand hstep (.coEq hCoEq hEndR')
+    | false =>
+      have hsub_tube : ∀ v : Fin p → Bool, CofSat (pt v) (φ.dsubst τ) →
+          S1Eval S (α_tube (evalDSub τ v))
+            ((tb.dsubst (DSub.lift τ)).dsubst (DSub.lift (pt v))) := by
+        intro v hv
+        rw [Tm.dsubst_comp, DSub.lift_comp, ← pt_evalDSub]
+        have hsat : CofSat (pt (evalDSub τ v)) φ := by
+          rw [pt_evalDSub]
+          exact (cofSat_dsubst (pt v) τ φ).mp hv
+        exact ht_v (evalDSub τ v) hsat
+      have hCom := S1Eval.com (S := S) (t := (Tm.com .s1 r r' φ tb a).dsubst τ)
+        (α_a := fun w => α_a (evalDSub τ w))
+        (α_tube := fun w => α_tube (evalDSub τ w))
+        .refl hrr hφt (ha τ) hsub_tube
+      have hEqFun :
+          (fun w : Fin p → Bool =>
+            α_a (evalDSub τ w) +
+              if cofSatBool (pt w) (φ.dsubst τ) then
+                α_tube (evalDSub τ w) (fun _ => evalDim w (r'.subst τ)) -
+                  α_tube (evalDSub τ w) (fun _ => evalDim w (r.subst τ))
+              else 0) =
+          (fun w : Fin p → Bool =>
+            α_a (evalDSub τ w) +
+              if cofSatBool (pt (evalDSub τ w)) φ then
+                α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r') -
+                  α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r)
+              else 0) := by
+        funext w
+        simp only [cofSatBool_pt_evalDSub, evalDim_subst]
+      rwa [hEqFun] at hCom
+
+/-- Natural 0-cochain invariant on `S1Rel`: every `S1Rel`-related pair of `k`-cubes
+    shares a single vertex integer function `α : (Fin k → Bool) → Int` that commutes
+    (up to `CoEq`) with ALL cube restrictions `τ : DSub m k`. -/
+private def S1Nat (S : Sig) {k : Nat} (t1 t2 : Tm k 0) : Prop :=
+  ∃ α : (Fin k → Bool) → Int,
+    ∀ {m : Nat} (τ : DSub m k),
+      S1Eval S (fun w => α (evalDSub τ w)) (t1.dsubst τ) ∧
+      S1Eval S (fun w => α (evalDSub τ w)) (t2.dsubst τ)
+
+private theorem S1Rel_cochain_nat {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S t1 t2) :
+    S1Nat S t1 t2 := by
+  refine S1Rel.ind (fun {m} u1 u2 => S1Nat S u1 u2)
     ?_ ?_ ?_ ?_ ?_ ?_ h
-  · exact ⟨fun _ => 0, .base .refl, .base .refl⟩
+  · refine ⟨fun _ => 0, fun τ => ⟨.base .refl, .base .refl⟩⟩
   · intro m i
-    exact ⟨fun v => if v i then 1 else 0, .loop i .refl, .loop i .refl⟩
-  · intro m r r' φ1 φ2 tb1 tb2 a1 a2 hne hφ1 hφ iht _ iha _ _
-    obtain ⟨α_a, ha1, ha2⟩ := iha
-    have hφ2 : cofEvalId φ2 = false := by
-      cases hc : cofEvalId φ2 with
-      | false => rfl
-      | true =>
-        have h1 : CofSat DSub.id φ1 := (hφ DSub.id).mpr ((cofEvalId_iff φ2).mp hc)
-        have h1t : cofEvalId φ1 = true := (cofEvalId_iff φ1).mpr h1
-        rw [hφ1] at h1t; cases h1t
+    refine ⟨fun v => if v i then 1 else 0, fun τ => ?_⟩
+    simp only [Tm.dsubst, Dim.subst, evalDSub]
+    have haux : ∀ {q : Nat} (r : Dim q),
+        S1Eval S (fun w => if evalDim w r = true then 1 else 0) (.loop r) := by
+      intro q r
+      cases r with
+      | zero => exact .base (Steps.single .loop_zero)
+      | one => exact .coEq ⟨-1, fun _ => by simp only [evalDim, ↓reduceIte]; omega⟩ (.base (Steps.single .loop_one))
+      | var j => exact .loop j .refl
+    exact ⟨haux (τ i), haux (τ i)⟩
+  · intro m r r' φ1 φ2 tb1 tb2 a1 a2 _ _ hφ iht _ iha ihbd1 ihbd2
+    obtain ⟨α_a, ha⟩ := iha
     have hTubeEx : ∀ v : Fin m → Bool, ∃ α_v : (Fin 1 → Bool) → Int,
         CofSat (pt v) φ1 →
           S1Eval S α_v (tb1.dsubst (DSub.lift (pt v))) ∧
@@ -565,8 +758,12 @@ private theorem S1Rel_cochain {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S 
       | true =>
         have hsat := (cofSatBool_iff (pt v) φ1).mp hbv
         have hSh := cofSat_mono DSub.shift (pt v) φ1 hsat
-        obtain ⟨α_v, hv1, hv2⟩ := (iht (DSub.comp DSub.shift (pt v)) (.var 0) hSh).2
-        rw [dsubExt_shift_var0_pt] at hv1 hv2
+        obtain ⟨α_v, hα_v⟩ := (iht (DSub.comp DSub.shift (pt v)) (.var 0) hSh).2
+        have ⟨hv1, hv2⟩ := hα_v DSub.id
+        rw [dsubExt_shift_var0, Tm.dsubst_id] at hv1 hv2
+        have hEqId : (fun w => α_v (evalDSub DSub.id w)) = α_v := by
+          funext w; rw [evalDSub_id]
+        rw [hEqId] at hv1 hv2
         exact ⟨α_v, fun _ => ⟨hv1, hv2⟩⟩
     obtain ⟨α_tube, hα_tube⟩ := finBool_choice hTubeEx
     have hBoolEq : ∀ v : Fin m → Bool, cofSatBool (pt v) φ1 = cofSatBool (pt v) φ2 := fun v => by
@@ -580,27 +777,81 @@ private theorem S1Rel_cochain {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S 
         rw [h2] at ht; cases ht
       · rfl
     refine ⟨fun v => α_a v + if cofSatBool (pt v) φ1 then
-        α_tube v (fun _ => evalDim v r') - α_tube v (fun _ => evalDim v r) else 0,
-      .com .refl hne hφ1 ha1 (fun v hv => (hα_tube v hv).1), ?_⟩
-    have h2 := S1Eval.com (S := S) (t := .com .s1 r r' φ2 tb2 a2) (α_a := α_a) (α_tube := α_tube)
-      .refl hne hφ2 ha2 (fun v hv => (hα_tube v ((hφ (pt v)).mpr hv)).2)
-    have hFunEq : (fun v : Fin m → Bool => α_a v + if cofSatBool (pt v) φ2 then
-          α_tube v (fun _ => evalDim v r') - α_tube v (fun _ => evalDim v r) else 0) =
-        (fun v : Fin m → Bool => α_a v + if cofSatBool (pt v) φ1 then
-          α_tube v (fun _ => evalDim v r') - α_tube v (fun _ => evalDim v r) else 0) := by
-      funext v; rw [hBoolEq v]
-    rwa [hFunEq] at h2
+        α_tube v (fun _ => evalDim v r') - α_tube v (fun _ => evalDim v r) else 0, fun τ => ?_⟩
+    constructor
+    · exact s1ComSub_eval
+        (fun σ => (ha σ).1)
+        (fun v hv => (hα_tube v hv).1)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 hσ
+          obtain ⟨β, hβ⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hβ
+          exact ⟨β, fun δ => (hβ δ).1⟩)
+        (fun σ hσ => by
+          obtain ⟨γ, hγ⟩ := (ihbd1 σ hσ).2
+          have ⟨h1, h2⟩ := hγ DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨fun w => γ (evalDSub DSub.id w), h1, h2⟩)
+        τ
+    · have h2 := s1ComSub_eval (r' := r') (φ := φ2) (tb := tb2) (a := a2)
+        (fun σ => (ha σ).2)
+        (fun v hv => (hα_tube v ((hφ (pt v)).mpr hv)).2)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 ((hφ σ).mpr hσ)
+          obtain ⟨β, hβ⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hβ
+          exact ⟨β, fun δ => (hβ δ).2⟩)
+        (fun σ hσ => by
+          obtain ⟨γ, hγ⟩ := (ihbd2 σ ((hφ σ).mpr hσ)).2
+          have ⟨h1, h2⟩ := hγ DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨fun w => γ (evalDSub DSub.id w), h1, h2⟩)
+        τ
+      have hFunEq :
+          (fun w =>
+            α_a (evalDSub τ w) +
+              if cofSatBool (pt (evalDSub τ w)) φ2 then
+                α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r') -
+                  α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r)
+              else 0) =
+          (fun w =>
+            α_a (evalDSub τ w) +
+              if cofSatBool (pt (evalDSub τ w)) φ1 then
+                α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r') -
+                  α_tube (evalDSub τ w) (fun _ => evalDim (evalDSub τ w) r)
+              else 0) := by
+        funext w; rw [hBoolEq (evalDSub τ w)]
+      rwa [hFunEq] at h2
   · intro m u1 u2 u1' u2' _ ih' hexp
-    obtain ⟨α', hu1', hu2'⟩ := ih'
-    obtain ⟨v1, v2, hs1, hs2, _, ⟨α1, hv1, hv1'⟩, _, ⟨α2, hv2, hv2'⟩⟩ := hexp DSub.id
-    rw [Tm.dsubst_id] at hs1 hs2 hv1' hv2'
-    exact ⟨α',
-      S1Eval_expand hs1 (.coEq (S1Eval_unique hv1' hu1') hv1),
-      S1Eval_expand hs2 (.coEq (S1Eval_unique hv2' hu2') hv2)⟩
-  · intro _ _ _ _ ⟨α, h1, h2⟩
-    exact ⟨α, h2, h1⟩
-  · intro _ _ _ _ _ _ ⟨α1, h1, h2⟩ ⟨α2, h2', h3⟩
-    exact ⟨α1, h1, .coEq (S1Eval_unique h2' h2) h3⟩
+    obtain ⟨α', hα'⟩ := ih'
+    refine ⟨α', fun τ => ?_⟩
+    obtain ⟨v1, v2, hs1, hs2, _, ⟨α1, hα1⟩, _, ⟨α2, hα2⟩⟩ := hexp τ
+    have ⟨hv1, hv1'⟩ := hα1 DSub.id
+    have ⟨hv2, hv2'⟩ := hα2 DSub.id
+    rw [Tm.dsubst_id] at hv1 hv1' hv2 hv2'
+    have ⟨h1', h2'⟩ := hα' τ
+    exact ⟨S1Eval_expand hs1 (.coEq (S1Eval_unique hv1' h1') hv1),
+           S1Eval_expand hs2 (.coEq (S1Eval_unique hv2' h2') hv2)⟩
+  · intro _ _ _ _ ⟨α, hα⟩
+    exact ⟨α, fun τ => ⟨(hα τ).2, (hα τ).1⟩⟩
+  · intro _ _ _ _ _ _ ⟨α1, hα1⟩ ⟨α2, hα2⟩
+    have h21 := (hα1 DSub.id).2
+    have h22 := (hα2 DSub.id).1
+    rw [Tm.dsubst_id] at h21 h22
+    have hId1 : (fun w => α1 (evalDSub DSub.id w)) = α1 := by funext w; rw [evalDSub_id]
+    have hId2 : (fun w => α2 (evalDSub DSub.id w)) = α2 := by funext w; rw [evalDSub_id]
+    rw [hId1] at h21; rw [hId2] at h22
+    have hEq := S1Eval_unique h22 h21
+    exact ⟨α1, fun τ => ⟨(hα1 τ).1, .coEq (hEq.comp τ) (hα2 τ).2⟩⟩
+
+private theorem S1Rel_cochain {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S t1 t2) :
+    ∃ α : (Fin k → Bool) → Int, S1Eval S α t1 ∧ S1Eval S α t2 := by
+  obtain ⟨α, hα⟩ := S1Rel_cochain_nat h
+  have ⟨h1, h2⟩ := hα DSub.id
+  rw [Tm.dsubst_id] at h1 h2
+  have hId : (fun w => α (evalDSub DSub.id w)) = α := by funext w; rw [evalDSub_id]
+  rw [hId] at h1 h2
+  exact ⟨α, h1, h2⟩
 
 /-- **Circle HIT non-triviality (`S¹`):** the fundamental loop `<i> loop i` is not
     judgmentally equal to the constant path `<i> base` in `PathP (_. S1) base base`
@@ -629,6 +880,149 @@ theorem circle_loop_ne_refl {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) 
   have h0 := hc (fun _ => false)
   have h1 := hc (fun _ => true)
   simp at h0 h1
+  omega
+
+private theorem s1Rel_loop_dim {S : Sig} {m : Nat} : ∀ (r : Dim m), S1Rel S (.loop r) (.loop r)
+  | .zero => S1Rel.coh_exp S1Rel.base fun _ =>
+      .mk (Steps.single .loop_zero) (Steps.single .loop_zero) S1Rel.base S1Rel.base
+  | .one => S1Rel.coh_exp S1Rel.base fun _ =>
+      .mk (Steps.single .loop_one) (Steps.single .loop_one) S1Rel.base S1Rel.base
+  | .var j => S1Rel.loop j
+
+/-- **Circle HIT failure of UIP (`S¹` path separation):** in any assumption-free
+    well-formed signature `S`, there is no closed inhabitant of the higher path type
+    `PathP (_. PathP (_. S1) base base) (<i> loop i) (<i> base)` joining the
+    fundamental loop to reflexivity. -/
+theorem circle_loop_refl_path_empty {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0),
+      ¬ HasType S (d := 0) [] .nil p
+        (.pathP (.pathP .s1 .base .base) (.plam (.loop (.var 0))) (.plam .base)) := by
+  intro p hp
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
+  have hInnerTy : SemTyAt S 0 (d := 1) (.pathP .s1 .base .base) (.pathP .s1 .base .base)
+      (PathPPer (S1Per S (d := 2)) .base .base) :=
+    semTyAt_pathP (semTyAt_s1 (l := 0)) S1Rel.base S1Rel.base
+  have hLoopRefl : (PathPPer (S1Per S (d := 2)) .base .base).rel (DSub.single .zero)
+      (.plam (.loop (.var 0))) (.plam (.loop (.var 0))) := by
+    refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+    · refine S1Rel.coh_exp (s1Rel_loop_dim r) fun δ => ?_
+      have hstep : Steps S
+          ((Tm.papp ((Tm.plam (.loop (.var 0))).dsubst τ) r).dsubst δ)
+          (.loop (r.subst δ)) := by
+        simpa only [Tm.dsubst, Tm.dsubst1, Dim.subst, DSub.lift, DSub.single, Fin.cases_zero] using
+          Steps.single (S := S) (Step.papp_plam (.loop (.var 0)) (r.subst δ))
+      exact .mk hstep hstep (s1Rel_loop_dim (r.subst δ)) (s1Rel_loop_dim (r.subst δ))
+    · exact S1Rel.coh_exp S1Rel.base fun δ =>
+        .mk ((Steps.single (Step.papp_plam (.loop (.var 0)) .zero)).trans (Steps.single .loop_zero))
+            .refl S1Rel.base S1Rel.base
+    · exact S1Rel.coh_exp S1Rel.base fun δ =>
+        .mk ((Steps.single (Step.papp_plam (.loop (.var 0)) .one)).trans (Steps.single .loop_one))
+            .refl S1Rel.base S1Rel.base
+  have hBaseRefl : (PathPPer (S1Per S (d := 2)) .base .base).rel (DSub.single .one)
+      (.plam .base) (.plam .base) := by
+    refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+    · exact S1Rel.coh_exp S1Rel.base fun δ =>
+        .mk (Steps.single (Step.papp_plam .base (r.subst δ)))
+            (Steps.single (Step.papp_plam .base (r.subst δ)))
+            S1Rel.base S1Rel.base
+    · exact S1Rel.coh_exp S1Rel.base fun δ =>
+        .mk (Steps.single (Step.papp_plam .base .zero)) .refl S1Rel.base S1Rel.base
+    · exact S1Rel.coh_exp S1Rel.base fun δ =>
+        .mk (Steps.single (Step.papp_plam .base .one)) .refl S1Rel.base S1Rel.base
+  have hOuterTy := semTyAt_pathP hInnerTy hLoopRefl hBaseRefl
+  have ⟨hLineOut, hEnd0Out, hEnd1Out⟩ := closed_eval hpOk hOuterTy
+  -- Form the 2-cube `q(i, j) := (p @ i) @ j` (`i = var 0`, `j = var 1`).
+  let q : Tm 2 0 := .papp (.papp (p.dsubst (DSub.closed (d := 2))) (.var 0)) (.var 1)
+  have hq : S1Rel S q q := by
+    have h0 := (hLineOut (DSub.closed (d := 2)) (.var (0 : Fin 2))).1 DSub.id (.var (1 : Fin 2))
+    simpa only [q, S1Per, Tm.dsubst_id] using h0
+  obtain ⟨α, hα⟩ := S1Rel_cochain_nat hq
+  have hcompClosed : ∀ (δ : DSub 1 2), DSub.comp δ (DSub.closed (d := 2)) = DSub.closed (d := 1) :=
+    fun _ => funext fun k => Fin.elim0 k
+  -- Edge 1 (`i = 0`, `j = var 0`): `q[0/i] ~ loop (var 0)` ⇒ `α(false, true) - α(false, false) = 1`.
+  let τ0 : DSub 1 2 := fun k => Fin.cases .zero (fun _ => .var 0) k
+  have hEq0 : q.dsubst τ0 = .papp ((Tm.papp p .zero).dsubst (DSub.closed (d := 1))) (.var 0) := by
+    simp only [q, τ0, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRel0 : S1Rel S (q.dsubst τ0) (.papp (.plam (.loop (.var 0))) (.var (0 : Fin 1))) := by
+    rw [hEq0]
+    have h0 := hEnd0Out.1 (DSub.closed (d := 1)) (.var (0 : Fin 1))
+    simpa only [S1Per, Tm.dsubst, Dim.subst, DSub.lift, Fin.cases_zero] using h0
+  obtain ⟨α0, hα0L, hα0R⟩ := S1Rel_cochain hRel0
+  have hLoop1 : S1Eval S (fun w : Fin 1 → Bool => if w 0 then 1 else 0)
+      (.papp (.plam (.loop (.var 0))) (.var (0 : Fin 1))) :=
+    .loop (0 : Fin 1) (Steps.single (.papp_plam _ _))
+  obtain ⟨c0, hc0⟩ := (S1Eval_unique (hα τ0).1 hα0L).trans (S1Eval_unique hα0R hLoop1)
+  -- Edge 2 (`i = 1`, `j = var 0`): `q[1/i] ~ base` ⇒ `α(true, true) - α(true, false) = 0`.
+  let τ1 : DSub 1 2 := fun k => Fin.cases .one (fun _ => .var 0) k
+  have hEq1 : q.dsubst τ1 = .papp ((Tm.papp p .one).dsubst (DSub.closed (d := 1))) (.var 0) := by
+    simp only [q, τ1, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRel1 : S1Rel S (q.dsubst τ1) (.papp (.plam .base) (.var (0 : Fin 1))) := by
+    rw [hEq1]
+    have h0 := hEnd1Out.1 (DSub.closed (d := 1)) (.var (0 : Fin 1))
+    simpa only [S1Per, Tm.dsubst, Dim.subst, DSub.lift, Fin.cases_zero] using h0
+  obtain ⟨α1, hα1L, hα1R⟩ := S1Rel_cochain hRel1
+  have hBase1 : S1Eval S (fun _ : Fin 1 → Bool => 0) (.papp (.plam .base) (.var (0 : Fin 1))) :=
+    .base (Steps.single (.papp_plam _ _))
+  obtain ⟨c1, hc1⟩ := (S1Eval_unique (hα τ1).1 hα1L).trans (S1Eval_unique hα1R hBase1)
+  -- Edge 3 (`i = var 0`, `j = 0`): `q[0/j] ~ base` ⇒ `α(true, false) - α(false, false) = 0`.
+  let σ0 : DSub 1 2 := fun k => Fin.cases (.var 0) (fun _ => .zero) k
+  have hEq2 : q.dsubst σ0 = .papp (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) .zero := by
+    simp only [q, σ0, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRel2 : S1Rel S (q.dsubst σ0) .base := by
+    rw [hEq2]
+    have h0 := (hLineOut (DSub.closed (d := 1)) (.var (0 : Fin 1))).2.1
+    simpa only [S1Per, Tm.dsubst] using h0
+  obtain ⟨α2, hα2L, hα2R⟩ := S1Rel_cochain hRel2
+  obtain ⟨c2, hc2⟩ := (S1Eval_unique (hα σ0).1 hα2L).trans (S1Eval_unique hα2R (.base .refl))
+  -- Edge 4 (`i = var 0`, `j = 1`): `q[1/j] ~ base` ⇒ `α(true, true) - α(false, true) = 0`.
+  let σ1 : DSub 1 2 := fun k => Fin.cases (.var 0) (fun _ => .one) k
+  have hEq3 : q.dsubst σ1 = .papp (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) .one := by
+    simp only [q, σ1, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRel3 : S1Rel S (q.dsubst σ1) .base := by
+    rw [hEq3]
+    have h0 := (hLineOut (DSub.closed (d := 1)) (.var (0 : Fin 1))).2.2
+    simpa only [S1Per, Tm.dsubst] using h0
+  obtain ⟨α3, hα3L, hα3R⟩ := S1Rel_cochain hRel3
+  obtain ⟨c3, hc3⟩ := (S1Eval_unique (hα σ1).1 hα3L).trans (S1Eval_unique hα3R (.base .refl))
+  -- Sum around the 4 corners of the square: 1 = 0, contradiction!
+  let v00 : Fin 2 → Bool := fun k => Fin.cases false (fun _ => false) k
+  let v01 : Fin 2 → Bool := fun k => Fin.cases false (fun _ => true) k
+  let v10 : Fin 2 → Bool := fun k => Fin.cases true (fun _ => false) k
+  let v11 : Fin 2 → Bool := fun k => Fin.cases true (fun _ => true) k
+  have h00_0 : evalDSub τ0 (fun _ => false) = v00 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h01_0 : evalDSub τ0 (fun _ => true) = v01 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h10_1 : evalDSub τ1 (fun _ => false) = v10 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h11_1 : evalDSub τ1 (fun _ => true) = v11 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h00_2 : evalDSub σ0 (fun _ => false) = v00 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h10_2 : evalDSub σ0 (fun _ => true) = v10 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h01_3 : evalDSub σ1 (fun _ => false) = v01 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h11_3 : evalDSub σ1 (fun _ => true) = v11 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have e0a := hc0 (fun _ => false)
+  have e0b := hc0 (fun _ => true)
+  have e1a := hc1 (fun _ => false)
+  have e1b := hc1 (fun _ => true)
+  have e2a := hc2 (fun _ => false)
+  have e2b := hc2 (fun _ => true)
+  have e3a := hc3 (fun _ => false)
+  have e3b := hc3 (fun _ => true)
+  dsimp only at e0a e0b e1a e1b e2a e2b e3a e3b
+  rw [h00_0] at e0a; simp only [Bool.false_eq_true, ↓reduceIte] at e0a
+  rw [h01_0] at e0b; simp only [↓reduceIte] at e0b
+  rw [h10_1] at e1a
+  rw [h11_1] at e1b
+  rw [h00_2] at e2a
+  rw [h10_2] at e2b
+  rw [h01_3] at e3a
+  rw [h11_3] at e3b
   omega
 
 end Feijoa.Model

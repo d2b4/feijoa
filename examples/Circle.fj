@@ -134,3 +134,16 @@ theorem winding_loop2 : PathP (_. Sum Nat Nat) (winding loop2) int2 :=
 
 theorem winding_cancel : PathP (_. Sum Nat Nat) (winding loopCancel) int0 :=
   <i> int0
+
+-- Object-language failure of UIP: no path joins `loopPath` to `reflBase`.
+def isPosSuccCode : Pi (z : Sum Nat Nat) -> U 0 :=
+  fun (z : Sum Nat Nat) =>
+    sumRec (_. U 0)
+      (n. natRec (_. U 0) (cEmpty 0) (_ _. cUnit 0) n)
+      (_. cEmpty 0)
+      z
+
+theorem loop_ne_refl :
+  Pi (p : PathP (_. PathP (_. S1) base base) loopPath reflBase) -> Empty :=
+  fun (p : PathP (_. PathP (_. S1) base base) loopPath reflBase) =>
+    coe (i. El (isPosSuccCode (winding (p @ i)))) 0 1 tt
