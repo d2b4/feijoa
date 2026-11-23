@@ -34,6 +34,7 @@ Read only the documents relevant to your task:
 4. **Keep dependency edges acyclic.** *Why:* Reverse imports (e.g., `Kernel` importing `Frontend` or `Model`) break modularity and leak axioms across layers. Follow the DAG in [`docs/organization.md`](docs/organization.md#codebase-layout-and-dependency-direction), or propose a DAG change with rationale if a design genuinely needs it.
 5. **Pair positive checks with negative tests.** *Why:* Soundness proofs catch implementation bugs inside verified code; negative tests catch specification omissions and CLI/driver bugs.
 6. **Log questions, trials, and alternatives.** *Why:* Future sessions start fresh and need to know what was tried, what numbers came back, and what failed so effort is not repeated. Update [`docs/research-log.md`](docs/research-log.md) and [`docs/capability-map.md`](docs/capability-map.md) as you learn.
+7. **Keep Lean modules modular (`~1,000–1,800` LOC) and batch compiler fixes.** *Why:* Re-elaborating monolithic `4,000–8,000`-LOC proof files takes `15–30 s` per tweak and magnifies error loops. Split large developments along dependency seams with thin re-export barrels, grep upstream signatures before authoring a new module, and sweep all errors from a failed `lake build` log in one batch before rebuilding.
 
 ## Build and verification commands
 

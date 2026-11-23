@@ -325,12 +325,48 @@ Transporting along `ua a b e` (`coe (i. El ((ua a b e) @ i)) 0 1 x`) computes vi
 
 ---
 
-## 4. Fragment `F4`: Circle HIT, Lists, and Optional Extensions
+## 4. Fragment `F4`: Built-in `List A` and Circle HIT `S¹`
 
-- **Circle `S¹`:** `base : S¹`, `loop r : S¹` (`loop 0 ≡ base`, `loop 1 ≡ base`), `S1Rec C b (i . l) x` computing on `base`, `loop r`, and `fhcom` (Sterling & Angiuli Fig. 2 & Fig. 11; Loquat `C3`).
-- **`List A`:** Built-in polymorphic list type (`nil`, `cons`, `listRec`) with `com` following the `Nat` constructor-matching pattern (matching `nil`/`nil` and `cons`/`cons`, else `fhcom`), enabling unbounded recursive list extraction (`append` with length proof).
+`F4` completes Feijoa's v1 object theory by adding a built-in polymorphic recursive data type (`List A`, with unbounded native extraction) and the flagship higher inductive type (Circle `S¹`, with non-trivial `π₁(S¹) ≃ ℤ` proved via `ua` + `S1Rec`). Per ADR-13, Swan's `Id` is deferred post-v1 because `PathP` cleanly handled all `F2`–`F3` path, equivalence, and univalence libraries without axioms.
+
+### 4.1 Built-in polymorphic `List A` (`M4.1`–`M4.2`)
+
+- **Syntax:** `Ty.list (A : Ty d n)`, `Tm.nil`, `Tm.cons (h t : Tm d n)`, `Tm.listRec (C : Ty d (n + 1)) (z : Tm d n) (c : Tm d (n + 3)) (xs : Tm d n)`, and Tarski universe code `Tm.cList (a : Tm d n)`.
+  - In the cons branch `c : Tm d (n + 3)` over `Γ`, de Bruijn variables bind `var 2 : A` (head `h`), `var 1 : List A` (tail `t`), and `var 0 : C[t]` (recursive result `rec`), with context extension `((Γ.snoc A).snoc (.list A.tshift)).snoc (C.tren TRen.listMotive)` and result type `C.tsubst TSub.listStep` (`0 ↦ cons (var 2) (var 1)`, `i + 1 ↦ var (i + 3)`).
+- **Formation, introduction, elimination, β-rules:**
+  - `TyWf.list`: `Γ ⊢ A type ⇒ Γ ⊢ List A type`.
+  - `HasType.nil`: `Γ ⊢ A type ⇒ Γ ⊢ nil : List A` (checking-only introduction in `Check.lean`, matching `inl`/`inr`/`pair`).
+  - `HasType.cons`: `Γ ⊢ h : A`, `Γ ⊢ t : List A ⇒ Γ ⊢ cons h t : List A`.
+  - `HasType.listRec`: given `Γ, x : List A ⊢ C type`, `Γ ⊢ z : C[nil]`, `Γ, h : A, t : List A, rec : C[t] ⊢ c : C[cons h t]`, and `Γ ⊢ xs : List A`, conclude `Γ ⊢ listRec C z c xs : C[xs]`.
+  - β-rules: `listRec C z c nil ≡ z : C[nil]` and `listRec C z c (cons h t) ≡ c[h, t, listRec C z c t] : C[cons h t]`.
+- **Kan composition (`com` / `fhcom`) — discrete constructor-matching pattern (ADR-09):**
+  - `List A` is a discrete type head (`isDiscreteHead = true`), so constant `com (_. List A) r r' φ t b` lowers to `fhcom (List A) r r' φ t b`.
+  - Varying-element `com (i. List A) r r' φ t b` reduces on matching constructors: `com_list_nil` (`nil`/`nil` → `nil`) and `com_list_cons` (`cons u1 u2` / `cons a1 a2` → `cons (com A r r' φ u1 a1) (com (List A) r r' φ u2 a2)`), and similarly `fhcom_nil` / `fhcom_cons`. No open `listRec_fhcom` push-through rule (avoiding Swan's regularity collision).
+- **Universe code:** `HasType.cList` (`a : U l ⇒ cList a : U l`), `TyEq.el_cList` (`El (cList a) ≡ List (El a)`), and `TmEq.lift_cList` (`lift (cList a) ≡ cList (lift a) : U (l + 1)`).
+
+### 4.2 Circle higher inductive type `S¹` (`M4.3`–`M4.4`)
+
+Following Sterling & Angiuli (LICS 2021, Figs. 2 & 11) and Loquat `CartesianCircle/Typing.v`:
+
+- **Syntax:** `Ty.s1`, `Tm.base`, `Tm.loop (r : Dim d)`, `Tm.s1Rec (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (x : Tm d n)`, and Tarski code `Tm.cS1 (l : Nat)`.
+- **Formation, constructors, boundary equations:**
+  - `TyWf.s1`: `Γ ⊢ S1 type`; `HasType.base : S1`; `HasType.loop r : S1`.
+  - **Loop boundary equations:** `loop 0 ≡ base : S1` and `loop 1 ≡ base : S1` (plus `loop_cong` under `Φ ⊢ r = r'`).
+- **Dependent eliminator `s1Rec`:**
+  - Given `Γ, x : S1 ⊢ C type`, `Γ ⊢ b : C[base]`, `Φ↑ ∣ Γ↑ ⊢ l : C↑[loop i]` with boundary equations `l⟨0/i⟩ ≡ b : C[base]` and `l⟨1/i⟩ ≡ b : C[base]`, and `Γ ⊢ x : S1`, conclude `Γ ⊢ s1Rec C b l x : C[x]`.
+  - **Computation rules:**
+    - `s1Rec_base`: `s1Rec C b l base ≡ b : C[base]`.
+    - `s1Rec_loop`: `s1Rec C b l (loop r) ≡ l⟨r/i⟩ : C[loop r]`.
+    - `s1Rec_fhcom`: `s1Rec C b l (fhcom S1 r r' φ u a) ≡ com (j. C[fhcom S1 r j φ u a]) r r' φ (j. s1Rec C↑ b↑ l↑ (u @ j)) (s1Rec C b l a)`.
+      *(Unlike discrete types, `S1` has no `fhcom_base`/`fhcom_loop` constructor-matching rule, so `fhcom S1` is a free formal constructor and `s1Rec_fhcom` has zero regularity collision.)*
+- **Kan composition & universe code:**
+  - `com (_. S1) r r' φ t b ≡ fhcom S1 r r' φ t b` (`isFhcomHead .s1 = true`, with `fhcom_refl` and `fhcom_face` only).
+  - `HasType.cS1` (`cS1 l : U l`), `TyEq.el_cS1` (`El (cS1 l) ≡ S1`), and `TmEq.lift_cS1` (`lift (cS1 l) ≡ cS1 (l + 1) : U (l + 1)`).
+
+### 4.3 Post-v1 deferred extensions
+
 - **Optional Swan `Id` (ADR-13):** `Id A a₀ a₁`, `idpair φ p`, and `J` with judgmental β on `refl` (Angiuli et al. §2.16; Loquat `C5`). Reuses `F2`'s cofibration `∧` without modifying the interval layer.
-- **Universe polymorphism (post-v1):** Level variables under constraints, following Loquat `D5-Lvl` instantiation semantics (`docs/plans/d5-levels.md` in Loquat).
+- **Universe polymorphism (post-v1):** Level variables under constraints, following Loquat `D5-Lvl` instantiation semantics.
 
 ---
 

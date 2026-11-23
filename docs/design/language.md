@@ -8,8 +8,8 @@ This document separates the front end into three explicit stages so `feijoa chec
 
 | Stage | Status / Target phase | What authors write | How it relates to soundness |
 | --- | --- | --- | --- |
-| **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F3`)** | Explicit modules, imports, typed binders, eliminators, explicit path/cofibration/Kan/universe/`Glue` annotations (`com`, `fhcom`, `coe`, `hcom`, `split`, `abort`, `U`, `El`, `lift`, `cEmpty`..`cGlue`, `Glue`, `glue`, `unglue`); no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)); ADR-07 `F3` checkpoint cleared at `1,449` LOC |
-| **`V2`: Ergonomic elaborator & batch tactics** | Phase 4 (`F4`+) | Implicit arguments `{x : A}`, typed holes `?h`, scoped metavariables, Miller pattern unification, surface `match`/recursion compiled to eliminators, transport-based `rewrite`, basic tactics | Untrusted elaborator emits explicit core candidates + correspondence witnesses; **verified validator + kernel** recheck every declaration |
+| **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F3`); `F4` next** | Explicit modules, imports, typed binders, eliminators, explicit path/cofibration/Kan/universe/`Glue`/`List`/`S1` annotations; no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)); ADR-07 keeps direct LL(1) verification through `F4` (`~1,600` LOC) |
+| **`V2`: Ergonomic elaborator & batch tactics** | Post-v1 | Implicit arguments `{x : A}`, typed holes `?h`, scoped metavariables, Miller pattern unification, surface `match`/recursion compiled to eliminators, transport-based `rewrite`, basic tactics | Untrusted elaborator emits explicit core candidates + correspondence witnesses; **verified validator + kernel** recheck every declaration |
 | **`V3`: Interactive editor (LSP) & libraries** | Post-v1 | Document snapshots, goal-at-cursor, incremental module cache, record-based interfaces/typeclasses, specification search | Shares the same pure check entry point; cached artifacts are revalidated against source and core rules |
 
 ## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F3` verified)
@@ -46,14 +46,17 @@ Expr       ::= "Sum" Atom Atom
              | "cPathP" "(" Ident "." Expr ")" Atom Atom                   (* F3 *)
              | "Glue"  "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
              | "cGlue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
-             | "S1" | "List" Atom                                          (* F4 *)
+             | "List" Atom | "cList" Atom | "cS1" NatLit                                    (* F4 *)
              | "fun" "(" Ident ":" Expr ")" "=>" Expr
              | "<" Ident ">" Expr                                          (* plam *)
              | "fst" Atom | "snd" Atom | "succ" Atom | "inl" Atom | "inr" Atom
+             | "cons" Atom Atom | "loop" Dim                                                (* F4 *)
              | "boolRec"  "(" Ident "." Expr ")" Atom Atom Atom
              | "natRec"   "(" Ident "." Expr ")" Atom "(" Ident Ident "." Expr ")" Atom
              | "sumRec"   "(" Ident "." Expr ")" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom
              | "emptyRec" "(" Ident "." Expr ")" Atom
+             | "listRec"  "(" Ident "." Expr ")" Atom "(" Ident Ident Ident "." Expr ")" Atom (* F4 *)
+             | "s1Rec"    "(" Ident "." Expr ")" Atom "(" Ident "." Expr ")" Atom             (* F4 *)
              | "split" "[" Cof "->" Expr "|" Cof "->" Expr "]"                             (* F2 *)
              | "com"   "(" Ident "." Expr ")" Dim Dim "[" Cof "->" Ident "." Expr "]" Atom (* F2 *)
              | "fhcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
@@ -64,8 +67,8 @@ Expr       ::= "Sum" Atom Atom
              | App
 
 App        ::= Atom (Atom | "@" Dim)*
-Atom       ::= "Empty" | "Unit" | "Bool" | "Nat"
-             | "tt" | "true" | "false" | "zero" | "abort"                                  (* F2 *)
+Atom       ::= "Empty" | "Unit" | "Bool" | "Nat" | "S1"
+             | "tt" | "true" | "false" | "zero" | "abort" | "nil" | "base"                  (* F2/F4 *)
              | ModName | "(" Expr "," Expr ")" | "(" Expr ":" Expr ")" | "(" Expr ")"
 ```
 
@@ -75,7 +78,7 @@ Atom       ::= "Empty" | "Unit" | "Bool" | "Nat"
 - **`F2`:** [`examples/Path.fj`](../../examples/Path.fj) (`coeNat`, dependent-`coe` `transportCert`, `refl`, `transport`, `sym`, `trans`, `cong`, `funext`, Cartesian connection `conn`, singleton contractibility `contr`, `symRefl`, propositional `J` `symSym`) and [`examples/NatPaths.fj`](../../examples/NatPaths.fj) (`add_zero_right`, `add_succ_right`, `add_comm`, and certified dependent-`coe` `certAddComm`).
 - **`F3`:** [`examples/Univalence.fj`](../../examples/Univalence.fj) (`19` declarations, `assumptions: []`: polymorphic `hfiber`, `isContr`, `Equiv`, `idEquiv`, `ua`, `notBool`, `notNot`, `negEquiv`, `uaNeg`, `negByUA`, `negByUARev`, 4 judgmental β-theorems, `dynUA`, `dynNatUA`) and multi-file [`examples/BinNat.fj`](../../examples/BinNat.fj) (`3` modules / `45` total declarations, `assumptions: []`: `conn0`, `conn1`, half-adjoint equivalence constructor `haEquiv`, `ParityNat`, `parityEquiv : ParityNat ≃ Nat`, `uaParity`, `natAddViaParity`, and `natAddViaParity_2_1`).
 
-Note on **ADR-07 parser checkpoint at `F3` (`M3.3` concluded):** All `F3` forms start with unique leading keywords (`U`, `El`, `lift`, `cEmpty`..`cGlue`, `Glue`, `glue`, `unglue`), keeping `Feijoa/Frontend/Parser.lean` strictly LL(1) single-token-dispatched at **`1,449` lines** (`Grammar.lean` `432` lines)—clearing our `≤ ~1,450` LOC threshold while keeping all 6 clauses of `checkCharModules_sound` directly verified within `[propext, Quot.sound]`. `F4` (`S1`/`List`) is the next checkpoint to watch before `V2`.
+Note on **ADR-07 parser checkpoint (`F3` cleared, extending directly through `F4`):** All `F3` and `F4` forms start with unique leading keywords (`U`, `El`, `lift`, `cEmpty`..`cGlue`, `Glue`, `glue`, `unglue`, `List`, `cList`, `nil`, `cons`, `listRec`, `S1`, `cS1`, `base`, `loop`, `s1Rec`). `Feijoa/Frontend/Parser.lean` cleared `F3` at `1,449` lines (`Grammar.lean` `432` lines) and stays directly LL(1)-verified through `F4` (`~1,600` LOC projected) so all 6 clauses of `checkCharModules_sound` remain directly proved within `[propext, Quot.sound]` for v1; switching to a certifying parser waits for `V2`.
 
 ```text
 module Examples.NatAdd

@@ -82,7 +82,7 @@ Status labels:
 ### ADR-07: Surface-to-core verification boundary
 - **Status:** Validated through `F1`–`F3` (`M3.3` checkpoint cleared 2026-11-23).
 - **Evidence:** Extending direct LL(1) verification (`lexChars` → `parseModuleTokens` → independent inductive `ParsesTokens` soundness → multi-file resolution/elaboration → `checkCharModules_sound` at `[propext, Quot.sound]`) to full `F3` (`U`, `El`, `lift`, `cEmpty`..`cGlue`, `Glue`, `glue`, `unglue`) brought `Feijoa/Frontend/Parser.lean` to **`1,449` lines** (`Grammar.lean` `432` lines)—clearing our `≤ ~1,450` LOC direct-LL(1) threshold with fast compile times and zero warnings.
-- **Working preference:** Keep direct LL(1) verification through `F3`; re-evaluate at `F4` (`S1`/`List`) and switch to an untrusted parser + verified canonical AST validator for `V2` ergonomics (preserving all 6 clauses of `checkCharModules_sound`).
+- **Working preference:** Keep direct LL(1) verification through `F4` (`List` and `S1` add ~`140` LOC of unique-keyword LL(1) rules while keeping all 6 clauses of `checkCharModules_sound` directly verified within `[propext, Quot.sound]`); switch to an untrusted parser + verified canonical AST validator for post-v1 `V2` ergonomics.
 
 ### ADR-08: Include cofibration conjunction (`∧`) from `F2`
 - **Status:** Validated across `F2`–`F3` mainline (2026-11-23; [PoC 5 report](experiments/poc5-cubical-nbe.md)).
@@ -115,9 +115,9 @@ Status labels:
 - **Evidence:** Mainline `Feijoa/Model/` (`18,118` LOC across 6 modules: `Presheaf`, `Step`, `Universe`, `Kan`, `Interp`, `Soundness`) proved full `F3` semantic soundness, `Empty` consistency, universe-level separation, univalent `PathP (U 0) cEmpty cBool` disjointness, and ground `Bool`/`Nat` adequacy completely Mathlib-free on Lean `Init` alone with strictly `[propext, Quot.sound]` (Route 1 Kripke open-dimension cubical PER).
 - **Working preference:** Keep the entire `Feijoa` repository Mathlib-free; revisit an optional separate `FeijoaModel` package only if future `F4`+ homotopy models show an unavoidable need.
 
-### ADR-13: `PathP` first, Swan's `Id` optional in `F4`
-- **Status:** Validated through `F3` (`M3.4`, 2026-11-23).
-- **Evidence & recommendation:** Authoring `examples/Path.fj`, `examples/NatPaths.fj`, `examples/Univalence.fj`, and `examples/BinNat.fj` (45 declarations including `haEquiv`, `secParity`, `retParity`, `cohParity`, `parityEquiv`, `uaParity`, `natAddViaParity`) succeeded cleanly with zero axioms using `PathP` alone—confirming that Swan's `Id` is not required for `F3` univalence or data refinement. Keep Swan's `Id` strictly optional in `F4`.
+### ADR-13: `PathP` first, Swan's `Id` deferred post-v1
+- **Status:** Decided for v1 (`F3` validated, 2026-11-23).
+- **Evidence & recommendation:** Authoring `examples/Path.fj`, `examples/NatPaths.fj`, `examples/Univalence.fj`, and `examples/BinNat.fj` (45 declarations including `haEquiv`, `secParity`, `retParity`, `cohParity`, `parityEquiv`, `uaParity`, `natAddViaParity`) succeeded cleanly with zero axioms using `PathP` alone—confirming that Swan's `Id` is not needed for v1 univalence or data refinement. Defer Swan's `Id` to post-v1 (`F2`'s cofibration `∧` keeps it cheap if ever wanted later).
 
 ### ADR-14: Single evolving prover codebase instead of duplicated rungs
 - **Status:** Validated (`F1`–`F3`, 2026-11-23).

@@ -126,17 +126,29 @@ flowchart LR
 
 ---
 
-### Phase 4: Fragment `F4` (v1 Completion) & Path to `V2`
+### Phase 4: Fragment `F4` (v1 Completion — `M4.0`–`M4.6`) & Path to `V2`
 
-**v1 completion deliverables (`F4`):**
-1. **Circle HIT (`S¹`):** `base`, `loop`, `S1Rec` (computing on `base`, `loop`, `fhcom`), plus checked `examples/Circle.fj` (winding number / `Ω¹(S¹) ≃ ℤ` over `Nat`/`Int`).
-2. **`List A` and unbounded list extraction:** Built-in `List` with `listRec`, `CoreIR.listFold`, verified JSON list codec, and checked `append` with length path proof extracted natively.
-3. **Optional Swan `Id` (ADR-13):** Add only if `F3` `Equiv`/`Univalence` authoring shows judgmental `J` is needed; reuses `F2`'s cofibration `∧`.
-4. **Annotated bidirectional completeness (`L5`):** Define the explicit bidirectional checking/synthesis discipline (`BidirectionalCheck`/`BidirectionalSynth`, distinguishing synthesizing forms from checking-only introductions like `pair`/`inl`/`inr`/`plam`/`split`/`abort`) and prove completeness over that annotated fragment (`∃ fuel, checkDecl ... = .ok ...`)—or prove an annotation-inserting elaboration theorem mapping declarative `HasType` derivations into accepted annotated terms. *(Note: unrestricted completeness over raw declarative derivations is false for the present checker because e.g. `fst (pair zero zero)` is declaratively well typed yet rejected with `.error .cannotInfer` for every `fuel`; adding `ann` makes `fst ((zero, zero) : Sigma (x : Nat) * Nat)` pass.)*
+**Settled `F4` decisions:** Keep direct LL(1) verification in `Feijoa/Frontend/Parser.lean` through `F4` (ADR-07), defer Swan's `Id` to post-v1 (ADR-13), modularize `Feijoa/Model/{Kan,Interp}` before adding `F4` formers (`M4.0`), and separate `L5` fuel monotonicity + bidirectional fuel-sufficiency completeness from full Sterling–Angiuli open conversion normalization.
+
+**Sequenced milestones:**
+1. **`M4.0` (next) — Model Modularization & Prep (`Feijoa/Model/{Kan,Interp}/`):**
+   - Split `Feijoa/Model/Kan.lean` (`8,671` LOC) into `Feijoa/Model/Kan/{Base,PiSigmaPath,Glue,Universe}.lean` + thin re-export barrel `Kan.lean`, and split `Feijoa/Model/Interp.lean` (`4,704` LOC) into `Feijoa/Model/Interp/{Base,Core,F3,Main}.lean` + thin re-export barrel `Interp.lean`. Keep incremental Lean builds fast (`~2–4 s`) with zero behavioral or audit change.
+2. **`M4.1` — `List A` Core, Kernel & Semantic Model (`Syntax/`, `Rules/`, `Kernel/`, `Model/`):**
+   - Add `Ty.list`, `Tm.{nil,cons,listRec,cList}`, `TRen.listMotive`, `TSub.listStep`, `Tm.tsubst3`, `Rules` (`list`, `nil`, `cons`, `listRec`, `com_list_{nil,cons}`, `fhcom_{nil,cons}`, `el_cList`, `lift_cList`), `Stability`, `Inversion`, `Kernel/{Eval,Conv,Check}`, and `Model` (`ListPerN`, `ListPer`, `semTyAt_list`, `com_list`, `adequacy_list`, `adequacy_list_eq`), plus positive/negative tests.
+3. **`M4.2` — `List A` Front End, Extraction & `examples/List.fj` (`Frontend/`, `Extract/`, `examples/`, `tests/extraction.sh`):**
+   - Add `List`/`cList`/`nil`/`cons`/`listRec` to `V1` LL(1) `Frontend` (`checkCharModules_sound`), add `DataTy.list`, `CoreIR.{nil,cons,listFold}`, tail-recursive `listFoldHost`, verified `List` JSON `[...]` codec round-trip, and `Residualize` lowering (`extractWith_sound`). Author zero-assumption [`examples/List.fj`](examples/List.fj) (`length`, `append`, `append_length` path proof, `map`, `reverse`, `certAppend`), verify `--verify` (`rfl`) and standalone native C extraction, and pin `adequacy_list` in `Audit.lean`.
+4. **`M4.3` — Circle HIT `S¹` Core, Kernel, Front End & `examples/Circle.fj`:**
+   - Add `Ty.s1`, `Tm.{base,loop,s1Rec,cS1}`, `loop_zero`/`loop_one`, `s1Rec_{base,loop,fhcom}`, `com_s1` → `fhcom`, `el_cS1`, `lift_cS1` across `Syntax`, `Rules`, `Kernel`, `Frontend`, and `Extract` (erasing `S1` inside proofs and lowering winding-number computations over `Int := Sum Nat Nat`). Author zero-assumption [`examples/Circle.fj`](examples/Circle.fj) (`succPredIntEquiv`, `helix : S1 -> U 0` via `ua`, `winding : PathP (_. S1) base base -> Int`, `winding_loop ≡ pos 1`, `winding_invLoop ≡ neg 1`, `winding_comp`), and verify native C extraction of winding-number tests.
+5. **`M4.4` — Circle HIT `S¹` Semantic Model & `circle_loop_ne_refl` (`Feijoa/Model/`, `Audit.lean`):**
+   - Extend `Feijoa/Model/` with cubical `S1Per` validating `base`, `loop r`, `fhcom .s1`, and `s1Rec_{base,loop,fhcom}` constructively within `[propext, Quot.sound]`, and prove **`Feijoa.Model.circle_loop_ne_refl`** (`¬ TmEq S [] .nil (.plam (.loop (.var 0))) (.plam .base) (.pathP .s1 .base .base)`) via `winding`, pinning it in `Feijoa/Audit.lean`.
+6. **`M4.5` — Layer `L5`: Fuel Monotonicity & Annotated Bidirectional Completeness (`Feijoa/Kernel/Complete.lean`):**
+   - Prove fuel monotonicity for `whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `bidir`, `checkDecl`, and `checkSig`. Define `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk`), prove soundness (`BidirSig → SigWf`) and completeness (`BidirDecl → ∃ fuel, checkDecl fuel ... = .ok ()`, `BidirSig → ∃ fuel, checkSig fuel ... = .ok ()`) + direct canonical β-normal completeness strictly within `[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`. *(Unrestricted completeness over raw unannotated `HasType` is false—e.g. `fst (pair zero zero)` fails with `.cannotInfer` for every `fuel`—and full open cubical conversion completeness `TmEq → ConvTmOk` remains separate.)*
+7. **`M4.6` — v1 Closeout, Benchmarks & Documentation:**
+   - Benchmark compiled CLI and standalone native C execution for `examples/List.fj` and `examples/Circle.fj`, complete the `F4` negative suite, and update all standing docs for v1 completion.
 
 **Post-v1 (`V2` / `V3`):**
 - Certifying `V2` elaborator (implicit arguments, scoped metavariables, Miller pattern unification, surface `match` → eliminators, transport-based `rewrite`, batch tactics) validated by the `V1` verified checker.
-- Universe polymorphism (level variables + constraints, following Loquat `D5-Lvl`).
+- Universe polymorphism (level variables + constraints, following Loquat `D5-Lvl`) and optional Swan `Id` (ADR-13).
 - `V3` LSP server, revalidated module caches, and certified-program library tooling (proof transfer, certificate rendering).
 
 ---
@@ -155,4 +167,5 @@ flowchart LR
 
 ## Immediate next steps
 
-1. **Execute Phase 4 (`F4` — Circle `S¹`, `List`, Optional Swan `Id`, Annotated Bidirectional Completeness `L5`):** deliver v1 completion deliverables (Circle HIT `S¹` with `examples/Circle.fj`, built-in `List A` with recursive `CoreIR.listFold` & verified JSON list codec, annotated bidirectional completeness `L5`, and flagship certified programs).
+1. **Execute `M4.0` (Model Modularization):** split `Feijoa/Model/Kan.lean` and `Feijoa/Model/Interp.lean` into `~1,000–1,800` LOC submodules with thin barrels, keeping `scripts/verify.sh` 7/7 green.
+2. **Execute `M4.1`–`M4.6` (`F4` v1 completion):** built-in `List A` + `CoreIR.listFold` + JSON list codec (`examples/List.fj`), Circle HIT `S¹` + `examples/Circle.fj` + semantic `circle_loop_ne_refl`, Layer `L5` fuel monotonicity & annotated bidirectional completeness (`Feijoa/Kernel/Complete.lean`), and v1 closeout benchmarks.
