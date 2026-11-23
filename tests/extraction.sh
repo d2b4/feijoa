@@ -52,6 +52,16 @@ assert len(d["declarations"]) == 45, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
+lake exe feijoa check examples/List.fj
+lake exe feijoa check --json examples/List.fj | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert d["modules"] == ["Examples.NatBase", "Examples.ListOps"], d
+assert len(d["declarations"]) == 19, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
 
 echo "  -> Verifying F2 negative CLI diagnostics (BAD_OVERLAP, BAD_CAP, COVER_NOT_ENTAILED)"
 cat > "$scratch/BadCover.fj" <<'FJ'
@@ -255,7 +265,23 @@ assert d["status"] == "ok" and d["verify"] is True and d["liftBool"] is True and
 PY
 lake env lean "$scratch/VerifyDynUA.lean"
 
-echo "  -> Standalone zero-import native C compilation & unbounded Nat execution"
+lake exe feijoa extract --verify examples/List.fj \
+  --entry Examples.ListOps.certAppend --output "$scratch/VerifyCertAppend.lean"
+lake env lean "$scratch/VerifyCertAppend.lean"
+
+lake exe feijoa extract --verify examples/List.fj \
+  --entry Examples.ListOps.reverseNat --output "$scratch/VerifyReverseNat.lean"
+lake env lean "$scratch/VerifyReverseNat.lean"
+
+lake exe feijoa extract --verify examples/List.fj \
+  --entry Examples.ListOps.mapSucc --output "$scratch/VerifyMapSucc.lean"
+lake env lean "$scratch/VerifyMapSucc.lean"
+
+lake exe feijoa extract --verify examples/List.fj \
+  --entry Examples.ListOps.flattenNat --output "$scratch/VerifyFlattenNat.lean"
+lake env lean "$scratch/VerifyFlattenNat.lean"
+
+echo "  -> Standalone zero-import native C compilation & unbounded Nat/List execution"
 lake exe feijoa extract examples/NatAdd.fj \
   --entry Examples.NatAdd.add --output "$scratch/ExtractedAdd.lean"
 lake exe feijoa extract examples/NatAdd.fj \
@@ -276,6 +302,14 @@ lake exe feijoa extract examples/BinNat.fj \
   --entry Examples.BinNat.natAddViaParity --output "$scratch/ExtractedNatAddViaParity.lean"
 lake exe feijoa extract --lift-bool examples/Univalence.fj \
   --entry Examples.Univalence.dynUA --output "$scratch/ExtractedDynUA.lean"
+lake exe feijoa extract examples/List.fj \
+  --entry Examples.ListOps.certAppend --output "$scratch/ExtractedCertAppend.lean"
+lake exe feijoa extract examples/List.fj \
+  --entry Examples.ListOps.reverseNat --output "$scratch/ExtractedReverseNat.lean"
+lake exe feijoa extract examples/List.fj \
+  --entry Examples.ListOps.mapSucc --output "$scratch/ExtractedMapSucc.lean"
+lake exe feijoa extract examples/List.fj \
+  --entry Examples.ListOps.flattenNat --output "$scratch/ExtractedFlattenNat.lean"
 
 (
   cd "$scratch"
@@ -380,6 +414,56 @@ lake exe feijoa extract --lift-bool examples/Univalence.fj \
         "$(./extracted_dyn_ua '[false, true]')" != "false" || \
         "$(./extracted_dyn_ua '[false, false]')" != "true" ]]; then
     echo "ERROR: unexpected dynUA (--lift-bool) outputs" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedCertAppend.c ExtractedCertAppend.lean
+  "$toolchain/bin/leanc" -o extracted_cert_append ExtractedCertAppend.c
+  grep -F 'assumptions: `[]`' ExtractedCertAppend.lean > /dev/null
+  grep -F 'erased-input-preconditions: none' ExtractedCertAppend.lean > /dev/null
+  if [[ "$(./extracted_cert_append '[[1, 2], [3, 4, 5]]')" != "[1,2,3,4,5]" || \
+        "$(./extracted_cert_append '[[], [7, 8]]')" != "[7,8]" || \
+        "$(./extracted_cert_append '[[], []]')" != "[]" ]]; then
+    echo "ERROR: unexpected certAppend outputs" >&2
+    exit 1
+  fi
+  set +e
+  ./extracted_cert_append '[[1, 2], [3,,4]]' > /dev/null 2>&1
+  rc_list_bad=$?
+  set -e
+  if [[ "$rc_list_bad" -ne 1 ]]; then
+    echo "ERROR: expected exit 1 on malformed JSON list input, got $rc_list_bad" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedReverseNat.c ExtractedReverseNat.lean
+  "$toolchain/bin/leanc" -o extracted_reverse_nat ExtractedReverseNat.c
+  if [[ "$(./extracted_reverse_nat '[[10, 20, 30]]')" != "[30,20,10]" || \
+        "$(./extracted_reverse_nat '[[]]')" != "[]" ]]; then
+    echo "ERROR: unexpected reverseNat outputs" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedMapSucc.c ExtractedMapSucc.lean
+  "$toolchain/bin/leanc" -o extracted_map_succ ExtractedMapSucc.c
+  if [[ "$(./extracted_map_succ '[[0, 1, 99]]')" != "[1,2,100]" ]]; then
+    echo "ERROR: unexpected mapSucc output" >&2
+    exit 1
+  fi
+  # Deep 20,000-element list verifies tail-recursive `listFoldHost` O(1) stack in C!
+  big_list_ok=$(python3 -c 'print("[[" + ",".join(str(i) for i in range(20000)) + "]]")' \
+    | ./extracted_map_succ \
+    | python3 -c 'import json, sys; xs = json.load(sys.stdin); assert len(xs) == 20000 and xs[0] == 1 and xs[-1] == 20000; print("ok")')
+  if [[ "$big_list_ok" != "ok" ]]; then
+    echo "ERROR: 20,000-element listFoldHost stress test failed" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedFlattenNat.c ExtractedFlattenNat.lean
+  "$toolchain/bin/leanc" -o extracted_flatten_nat ExtractedFlattenNat.c
+  if [[ "$(./extracted_flatten_nat '[[[1, 2], [], [3, 4, 5]]]')" != "[1,2,3,4,5]" || \
+        "$(./extracted_flatten_nat '[[]]')" != "[]" ]]; then
+    echo "ERROR: unexpected flattenNat outputs" >&2
     exit 1
   fi
 )

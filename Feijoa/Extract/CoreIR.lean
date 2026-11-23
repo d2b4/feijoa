@@ -25,13 +25,14 @@ open Feijoa.Rules
 
 /-! ## 1. `CoreIR` Types & Observable Export `DataTy` -/
 
-/-- Typed `CoreIR` types for Fragment `F1` (no `PathP`, no `Empty`, no cubical primitives). -/
+/-- Typed `CoreIR` types for Fragments `F1`–`F4` (no `PathP`, no `Empty`, no cubical primitives). -/
 inductive IRTy where
   | unit
   | bool
   | nat
   | pair (A B : IRTy)
   | sum (A B : IRTy)
+  | list (A : IRTy)
   | arr (A B : IRTy)
   deriving DecidableEq, Repr
 
@@ -42,15 +43,17 @@ inductive IRTy where
   | .nat => Nat
   | .pair A B => A.denote × B.denote
   | .sum A B => Sum A.denote B.denote
+  | .list A => List A.denote
   | .arr A B => A.denote → B.denote
 
-/-- Observable first-order data types allowed at the export boundary in Fragment `F1`. -/
+/-- Observable first-order data types allowed at the export boundary in Fragments `F1`–`F4`. -/
 inductive DataTy where
   | unit
   | bool
   | nat
   | pair (A B : DataTy)
   | sum (A B : DataTy)
+  | list (A : DataTy)
   deriving DecidableEq, Repr
 
 /-- Embedding of `DataTy` into `IRTy`. -/
@@ -60,6 +63,7 @@ inductive DataTy where
   | .nat => .nat
   | .pair A B => .pair A.toIR B.toIR
   | .sum A B => .sum A.toIR B.toIR
+  | .list A => .list A.toIR
 
 /-- Lean runtime host type for an observable `DataTy` (definitionally `D.toIR.denote`). -/
 abbrev HostTy (D : DataTy) : Type := D.toIR.denote
@@ -71,24 +75,28 @@ def DataTy.toTy {d n : Nat} : DataTy → Ty d n
   | .nat => .nat
   | .pair A B => .sigma A.toTy B.toTy
   | .sum A B => .sum A.toTy B.toTy
+  | .list A => .list A.toTy
 
 theorem DataTy.toTy_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (D : DataTy), (D.toTy (d := d) (n := n)).dsubst σ = D.toTy
   | .unit | .bool | .nat => rfl
   | .pair A B => by simp [toTy, Ty.dsubst, toTy_dsubst σ A, toTy_dsubst σ B]
   | .sum A B => by simp [toTy, Ty.dsubst, toTy_dsubst σ A, toTy_dsubst σ B]
+  | .list A => by simp [toTy, Ty.dsubst, toTy_dsubst σ A]
 
 theorem DataTy.toTy_tren {d m n : Nat} (ρ : TRen m n) :
     ∀ (D : DataTy), (D.toTy (d := d) (n := n)).tren ρ = D.toTy
   | .unit | .bool | .nat => rfl
   | .pair A B => by simp [toTy, Ty.tren, toTy_tren ρ A, toTy_tren (TRen.lift ρ) B]
   | .sum A B => by simp [toTy, Ty.tren, toTy_tren ρ A, toTy_tren ρ B]
+  | .list A => by simp [toTy, Ty.tren, toTy_tren ρ A]
 
 theorem DataTy.toTy_tsubst {d m n : Nat} (γ : TSub d m n) :
     ∀ (D : DataTy), (D.toTy (d := d) (n := n)).tsubst γ = D.toTy
   | .unit | .bool | .nat => rfl
   | .pair A B => by simp [toTy, Ty.tsubst, toTy_tsubst γ A, toTy_tsubst (TSub.lift γ) B]
   | .sum A B => by simp [toTy, Ty.tsubst, toTy_tsubst γ A, toTy_tsubst γ B]
+  | .list A => by simp [toTy, Ty.tsubst, toTy_tsubst γ A]
 
 theorem DataTy.toTy_wf {S : Sig} :
     ∀ (D : DataTy) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n},
@@ -101,6 +109,8 @@ theorem DataTy.toTy_wf {S : Sig} :
       .sigma hA (B.toTy_wf (.snoc hΓ hA))
   | .sum A B, _, _, _, _, hΓ =>
       .sum (A.toTy_wf hΓ) (B.toTy_wf hΓ)
+  | .list A, _, _, _, _, hΓ =>
+      .list (A.toTy_wf hΓ)
 
 /-! ## 2. Canonical Host-to-Core Reification & Representation Relation (`Rep`) -/
 
@@ -108,6 +118,11 @@ theorem DataTy.toTy_wf {S : Sig} :
 def reifyNat : Nat → Tm 0 0
   | 0 => .zero
   | k + 1 => .succ (reifyNat k)
+
+/-- Canonical closed `Feijoa.Syntax.Tm 0 0` representing a list of host values. -/
+def reifyList (reifyElem : α → Tm 0 0) : List α → Tm 0 0
+  | [] => .nil
+  | x :: xs => .cons (reifyElem x) (reifyList reifyElem xs)
 
 /-- Canonical closed `Feijoa.Syntax.Tm 0 0` representing a Lean host value. -/
 def DataTy.reify : (D : DataTy) → HostTy D → Tm 0 0
@@ -118,8 +133,9 @@ def DataTy.reify : (D : DataTy) → HostTy D → Tm 0 0
   | .pair A B, (a, b) => .pair (A.reify a) (B.reify b)
   | .sum A _, .inl a => .inl (A.reify a)
   | .sum _ B, .inr b => .inr (B.reify b)
+  | .list A, xs => reifyList A.reify xs
 
-/-- Inductive canonical representation relation between closed `F1` values and Lean host values. -/
+/-- Inductive canonical representation relation between closed `F1`–`F4` values and Lean host values. -/
 inductive Rep : (D : DataTy) → Tm 0 0 → HostTy D → Prop where
   | unit : Rep .unit .tt ()
   | bTrue : Rep .bool .true true
@@ -132,10 +148,18 @@ inductive Rep : (D : DataTy) → Tm 0 0 → HostTy D → Prop where
       Rep A t a → Rep (.sum A B) (.inl t) (.inl a)
   | inr {A B : DataTy} {t : Tm 0 0} {b : HostTy B} :
       Rep B t b → Rep (.sum A B) (.inr t) (.inr b)
+  | nil {A : DataTy} : Rep (.list A) .nil []
+  | cons {A : DataTy} {h t : Tm 0 0} {a : HostTy A} {xs : List (HostTy A)} :
+      Rep A h a → Rep (.list A) t xs → Rep (.list A) (.cons h t) (a :: xs)
 
 theorem Rep.reifyNat : ∀ (n : Nat), Rep .nat (Feijoa.Extract.reifyNat n) n
   | 0 => .zero
   | k + 1 => .succ (Rep.reifyNat k)
+
+private theorem Rep.reifyList_aux (A : DataTy) (ih : ∀ a : HostTy A, Rep A (A.reify a) a) :
+    ∀ (xs : List (HostTy A)), Rep (.list A) (Feijoa.Extract.reifyList A.reify xs) xs
+  | [] => .nil
+  | x :: xs => .cons (ih x) (Rep.reifyList_aux A ih xs)
 
 theorem Rep.reify : ∀ (D : DataTy) (h : HostTy D), Rep D (D.reify h) h
   | .unit, () => .unit
@@ -145,19 +169,27 @@ theorem Rep.reify : ∀ (D : DataTy) (h : HostTy D), Rep D (D.reify h) h
   | .pair A B, (a, b) => .pair (Rep.reify A a) (Rep.reify B b)
   | .sum A _, .inl a => .inl (Rep.reify A a)
   | .sum _ B, .inr b => .inr (Rep.reify B b)
+  | .list A, xs => Rep.reifyList_aux A (Rep.reify A) xs
 
 theorem Rep.eq_reify {D : DataTy} {t : Tm 0 0} {h : HostTy D} (hr : Rep D t h) :
     t = D.reify h := by
   induction hr with
-  | unit | bTrue | bFalse | zero => rfl
+  | unit | bTrue | bFalse | zero | nil => rfl
   | succ _ ih => simp [DataTy.reify, Feijoa.Extract.reifyNat] at ih ⊢; exact ih
   | pair _ _ iha ihb => simp [DataTy.reify, iha, ihb]
   | inl _ ih => simp [DataTy.reify, ih]
   | inr _ ih => simp [DataTy.reify, ih]
+  | cons _ _ iha ihxs => simp [DataTy.reify, Feijoa.Extract.reifyList] at iha ihxs ⊢; exact ⟨iha, ihxs⟩
 
 theorem reifyNat_hasType {S : Sig} : ∀ (n : Nat), HasType S [] .nil (reifyNat n) .nat
   | 0 => .zero .nil
   | k + 1 => .succ (reifyNat_hasType k)
+
+private theorem reifyList_hasType_aux {S : Sig} (A : DataTy)
+    (ih : ∀ a : HostTy A, HasType S [] .nil (A.reify a) A.toTy) :
+    ∀ (xs : List (HostTy A)), HasType S [] .nil (reifyList A.reify xs) (.list A.toTy)
+  | [] => .nil (A.toTy_wf .nil)
+  | x :: xs => .cons (ih x) (reifyList_hasType_aux A ih xs)
 
 theorem DataTy.reify_hasType {S : Sig} :
     ∀ (D : DataTy) (h : HostTy D), HasType S [] .nil (D.reify h) D.toTy
@@ -176,6 +208,7 @@ theorem DataTy.reify_hasType {S : Sig} :
       .inl (A.toTy_wf .nil) (B.toTy_wf .nil) (DataTy.reify_hasType A a)
   | .sum A B, .inr b =>
       .inr (A.toTy_wf .nil) (B.toTy_wf .nil) (DataTy.reify_hasType B b)
+  | .list A, xs => reifyList_hasType_aux A (DataTy.reify_hasType A) xs
 
 theorem Rep.hasType {S : Sig} {D : DataTy} {t : Tm 0 0} {h : HostTy D} (hr : Rep D t h) :
     HasType S [] .nil t D.toTy := by
@@ -282,7 +315,42 @@ theorem natFoldHost_succ {α : Type} (z : α) (s : Nat → α → α) (k : Nat) 
   unfold natFoldHost
   rw [natFoldLoop_succ s k 0 z, Nat.zero_add]
 
-/-- Intrinsically typed `CoreIR` expressions for Fragment `F1`. -/
+/-- Tail-recursive list suffix reversal (`O(n)` time, `O(1)` stack in compiled C). -/
+def revSuffixes {α : Type} : List α → List (α × List α) → List (α × List α)
+  | [], acc => acc
+  | h :: t, acc => revSuffixes t ((h, t) :: acc)
+
+/-- Tail-recursive paramorphic list fold loop (`O(1)` stack in compiled C). -/
+def listFoldLoop {α β : Type} (c : α → List α → β → β) : List (α × List α) → β → β
+  | [], acc => acc
+  | (h, t) :: rest, acc => listFoldLoop c rest (c h t acc)
+
+/-- Structural paramorphic list recursion combinator for `CoreIR` & emitted Lean code. -/
+def listFoldHost {α β : Type} (z : β) (c : α → List α → β → β) (xs : List α) : β :=
+  listFoldLoop c (revSuffixes xs []) z
+
+theorem listFoldHost_nil {α β : Type} (z : β) (c : α → List α → β → β) :
+    listFoldHost z c [] = z := rfl
+
+private theorem listFoldLoop_revSuffixes {α β : Type} (c : α → List α → β → β) :
+    ∀ (xs : List α) (acc : List (α × List α)) (z : β),
+      listFoldLoop c (revSuffixes xs acc) z =
+        listFoldLoop c acc (listFoldLoop c (revSuffixes xs []) z)
+  | [], _, _ => rfl
+  | h :: t, acc, z => by
+      simp only [revSuffixes]
+      rw [listFoldLoop_revSuffixes c t ((h, t) :: acc) z,
+        listFoldLoop_revSuffixes c t [(h, t)] z]
+      rfl
+
+theorem listFoldHost_cons {α β : Type} (z : β) (c : α → List α → β → β) (h : α) (t : List α) :
+    listFoldHost z c (h :: t) = c h t (listFoldHost z c t) := by
+  unfold listFoldHost
+  simp only [revSuffixes]
+  rw [listFoldLoop_revSuffixes c t [(h, t)] z]
+  rfl
+
+/-- Intrinsically typed `CoreIR` expressions for Fragments `F1`–`F4`. -/
 inductive IRExpr : List IRTy → IRTy → Type where
   | var {Γ : List IRTy} {A : IRTy} : IRMem Γ A → IRExpr Γ A
   | unitLit {Γ : List IRTy} : IRExpr Γ .unit
@@ -305,6 +373,11 @@ inductive IRExpr : List IRTy → IRTy → Type where
       IRExpr Γ B → IRExpr Γ (.sum A B)
   | sumCase {Γ : List IRTy} {A B C : IRTy} :
       IRExpr (A :: Γ) C → IRExpr (B :: Γ) C → IRExpr Γ (.sum A B) → IRExpr Γ C
+  | nil {Γ : List IRTy} {A : IRTy} : IRExpr Γ (.list A)
+  | cons {Γ : List IRTy} {A : IRTy} :
+      IRExpr Γ A → IRExpr Γ (.list A) → IRExpr Γ (.list A)
+  | listFold {Γ : List IRTy} {A B : IRTy} :
+      IRExpr Γ B → IRExpr (B :: .list A :: A :: Γ) B → IRExpr Γ (.list A) → IRExpr Γ B
   | lam {Γ : List IRTy} {A B : IRTy} :
       IRExpr (A :: Γ) B → IRExpr Γ (.arr A B)
   | app {Γ : List IRTy} {A B : IRTy} :
@@ -331,6 +404,9 @@ def IRExpr.eval {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → EnvIR Γ → A.den
       match s.eval ρ with
       | .inl a => u.eval (a, ρ)
       | .inr b => v.eval (b, ρ)
+  | .nil, _ => []
+  | .cons h t, ρ => h.eval ρ :: t.eval ρ
+  | .listFold z c xs, ρ => listFoldHost (z.eval ρ) (fun h t ih => c.eval (ih, t, h, ρ)) (xs.eval ρ)
   | .lam body, ρ => fun x => body.eval (x, ρ)
   | .app f u, ρ => f.eval ρ (u.eval ρ)
   | .letIn e body, ρ => body.eval (e.eval ρ, ρ)
@@ -358,6 +434,10 @@ def IRExpr.rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ) : IRExpr Γ A
   | .inl a => .inl (a.rename r)
   | .inr b => .inr (b.rename r)
   | .sumCase u v s => .sumCase (u.rename r.lift) (v.rename r.lift) (s.rename r)
+  | .nil => .nil
+  | .cons h t => .cons (h.rename r) (t.rename r)
+  | .listFold z c xs =>
+      .listFold (z.rename r) (c.rename (IRRen.lift (IRRen.lift (IRRen.lift r)))) (xs.rename r)
   | .lam body => .lam (body.rename r.lift)
   | .app f u => .app (f.rename r) (u.rename r)
   | .letIn e body => .letIn (e.rename r) (body.rename r.lift)
@@ -397,6 +477,23 @@ theorem IRExpr.eval_rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ)
       | inr b =>
           refine ihv r.lift ?_
           intro B m; cases m with | here => rfl | there m => exact hρ m
+  | nil => rfl
+  | cons h t ihh iht => simp only [rename, eval, ihh r hρ, iht r hρ]
+  | listFold z c xs ihz ihc ihxs =>
+      simp only [rename, eval, ihz r hρ, ihxs r hρ]
+      congr 1
+      funext h t ih
+      refine ihc (IRRen.lift (IRRen.lift (IRRen.lift r))) ?_
+      intro B m
+      cases m with
+      | here => rfl
+      | there m =>
+          cases m with
+          | here => rfl
+          | there m =>
+              cases m with
+              | here => rfl
+              | there m => exact hρ m
   | lam body ihb =>
       simp only [rename, eval]
       funext x

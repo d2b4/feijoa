@@ -1,0 +1,165 @@
+module Examples.ListOps
+
+import Examples.NatBase
+
+-- Polymorphic list length over any small type `A : U 0`
+def lengthPoly :
+  Pi (A : U 0) ->
+  Pi (xs : List (El A)) ->
+  Nat :=
+  fun (A : U 0) =>
+  fun (xs : List (El A)) =>
+    listRec (_. Nat) zero (h t r. succ r) xs
+
+-- Polymorphic list append
+def appendPoly :
+  Pi (A : U 0) ->
+  Pi (xs : List (El A)) ->
+  Pi (ys : List (El A)) ->
+  List (El A) :=
+  fun (A : U 0) =>
+  fun (xs : List (El A)) =>
+  fun (ys : List (El A)) =>
+    listRec (_. List (El A)) ys (h t r. cons h r) xs
+
+-- Polymorphic map over lists
+def mapPoly :
+  Pi (A : U 0) ->
+  Pi (B : U 0) ->
+  Pi (f : Pi (_ : El A) -> El B) ->
+  Pi (xs : List (El A)) ->
+  List (El B) :=
+  fun (A : U 0) =>
+  fun (B : U 0) =>
+  fun (f : Pi (_ : El A) -> El B) =>
+  fun (xs : List (El A)) =>
+    listRec (_. List (El B)) nil (h t r. cons (f h) r) xs
+
+-- Polymorphic snoc (append single element at the end)
+def snocPoly :
+  Pi (A : U 0) ->
+  Pi (xs : List (El A)) ->
+  Pi (x : El A) ->
+  List (El A) :=
+  fun (A : U 0) =>
+  fun (xs : List (El A)) =>
+  fun (x : El A) =>
+    listRec (_. List (El A)) (cons x nil) (h t r. cons h r) xs
+
+-- Polymorphic list reversal
+def reversePoly :
+  Pi (A : U 0) ->
+  Pi (xs : List (El A)) ->
+  List (El A) :=
+  fun (A : U 0) =>
+  fun (xs : List (El A)) =>
+    listRec (_. List (El A)) nil (h t r. snocPoly A r h) xs
+
+-- Polymorphic flatten (`List (List (El A)) -> List (El A)`)
+def flattenPoly :
+  Pi (A : U 0) ->
+  Pi (xss : List (List (El A))) ->
+  List (El A) :=
+  fun (A : U 0) =>
+  fun (xss : List (List (El A))) =>
+    listRec (_. List (El A)) nil (h t r. appendPoly A h r) xss
+
+-- Right identity of polymorphic append: `appendPoly A xs nil = xs`
+theorem append_nil_right :
+  Pi (A : U 0) ->
+  Pi (xs : List (El A)) ->
+  PathP (_. List (El A)) (appendPoly A xs nil) xs :=
+  fun (A : U 0) =>
+  fun (xs : List (El A)) =>
+    listRec
+      (ys. PathP (_. List (El A)) (appendPoly A ys nil) ys)
+      (<i> nil)
+      (h t r. <i> cons h (r @ i))
+      xs
+
+-- Associativity of polymorphic append
+theorem append_assoc :
+  Pi (A : U 0) ->
+  Pi (xs : List (El A)) ->
+  Pi (ys : List (El A)) ->
+  Pi (zs : List (El A)) ->
+  PathP (_. List (El A))
+    (appendPoly A (appendPoly A xs ys) zs)
+    (appendPoly A xs (appendPoly A ys zs)) :=
+  fun (A : U 0) =>
+  fun (xs : List (El A)) =>
+  fun (ys : List (El A)) =>
+  fun (zs : List (El A)) =>
+    listRec
+      (us. PathP (_. List (El A))
+        (appendPoly A (appendPoly A us ys) zs)
+        (appendPoly A us (appendPoly A ys zs)))
+      (<i> appendPoly A ys zs)
+      (h t r. <i> cons h (r @ i))
+      xs
+
+-- Length homomorphism: `length (append xs ys) = add (length xs) (length ys)`
+theorem length_append :
+  Pi (A : U 0) ->
+  Pi (xs : List (El A)) ->
+  Pi (ys : List (El A)) ->
+  PathP (_. Nat)
+    (lengthPoly A (appendPoly A xs ys))
+    (add (lengthPoly A xs) (lengthPoly A ys)) :=
+  fun (A : U 0) =>
+  fun (xs : List (El A)) =>
+  fun (ys : List (El A)) =>
+    listRec
+      (us. PathP (_. Nat)
+        (lengthPoly A (appendPoly A us ys))
+        (add (lengthPoly A us) (lengthPoly A ys)))
+      (<i> lengthPoly A ys)
+      (h t r. <i> succ (r @ i))
+      xs
+
+-- Map preserves list length
+theorem length_map :
+  Pi (A : U 0) ->
+  Pi (B : U 0) ->
+  Pi (f : Pi (_ : El A) -> El B) ->
+  Pi (xs : List (El A)) ->
+  PathP (_. Nat)
+    (lengthPoly B (mapPoly A B f xs))
+    (lengthPoly A xs) :=
+  fun (A : U 0) =>
+  fun (B : U 0) =>
+  fun (f : Pi (_ : El A) -> El B) =>
+  fun (xs : List (El A)) =>
+    listRec
+      (us. PathP (_. Nat)
+        (lengthPoly B (mapPoly A B f us))
+        (lengthPoly A us))
+      (<i> zero)
+      (h t r. <i> succ (r @ i))
+      xs
+
+-- Extractable monomorphic instantiations (specialized via Stage 1 extraction)
+def lengthNat : Pi (xs : List Nat) -> Nat :=
+  lengthPoly (cNat 0)
+
+def appendNat : Pi (xs : List Nat) -> Pi (ys : List Nat) -> List Nat :=
+  appendPoly (cNat 0)
+
+def mapSucc : Pi (xs : List Nat) -> List Nat :=
+  mapPoly (cNat 0) (cNat 0) (fun (n : Nat) => succ n)
+
+def reverseNat : Pi (xs : List Nat) -> List Nat :=
+  reversePoly (cNat 0)
+
+def flattenNat : Pi (xss : List (List Nat)) -> List Nat :=
+  flattenPoly (cNat 0)
+
+-- Certified append: carries its `PathP` length-homomorphism proof, which Stage 1
+-- extraction erases to a pure `List Nat -> List Nat -> List Nat` native binary.
+def certAppend :
+  Pi (xs : List Nat) ->
+  Pi (ys : List Nat) ->
+  Sigma (zs : List Nat) * PathP (_. Nat) (lengthNat zs) (add (lengthNat xs) (lengthNat ys)) :=
+  fun (xs : List Nat) =>
+  fun (ys : List Nat) =>
+    (appendNat xs ys, length_append (cNat 0) xs ys)

@@ -157,7 +157,7 @@ def kernelErrorInfo : KernelError → String × String
   | .badCap =>
       ("BAD_CAP", "composition tube does not match cap at start endpoint")
   | .notDiscreteType =>
-      ("NOT_DISCRETE_TYPE", "fhcom requires a discrete head type (Empty, Unit, Bool, Nat, or Sum)")
+      ("NOT_DISCRETE_TYPE", "fhcom requires a discrete head type (Empty, Unit, Bool, Nat, Sum, or List)")
   | .cofMismatch =>
       ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
   | .notUniverse =>
@@ -319,6 +319,10 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
       { severity := .error, stage := .extract, code := "EXTRACT_EXPECTED_SUM",
         declaration := some entryLabel,
         message := s!"internal extraction error: expected Sum type in '{entryLabel}'" }
+  | .expectedList =>
+      { severity := .error, stage := .extract, code := "EXTRACT_EXPECTED_LIST",
+        declaration := some entryLabel,
+        message := s!"internal extraction error: expected List type in '{entryLabel}'" }
   | .irTypeMismatch =>
       { severity := .error, stage := .extract, code := "EXTRACT_IR_TYPE_MISMATCH",
         declaration := some entryLabel,

@@ -16,7 +16,7 @@ namespace Feijoa.Frontend
 /-- Predicate recognizing tokens that may begin an `Atom` in application position. -/
 def isAtomStart : TokKind → Bool
   | .kwEmpty | .kwUnit | .kwBool | .kwNat
-  | .kwTt | .kwTrue | .kwFalse | .kwZero | .kwAbort
+  | .kwTt | .kwTrue | .kwFalse | .kwZero | .kwAbort | .kwNil
   | .ident _ | .lparen => true
   | _ => false
 
@@ -310,6 +310,26 @@ mutual
         ParsesExpr ts2 e (tRb :: ts3) → tRb.kind = .rbracket →
         ParsesAtom ts3 B ts4 → ParsesAtom ts4 g rem →
         ParsesExpr (tKw :: tLb :: ts1) (.unglue φ e B g) rem
+    | list {tKw : Tok} {ts1 rem : List Tok} {A : SExpr} :
+        tKw.kind = .kwList → ParsesAtom ts1 A rem →
+        ParsesExpr (tKw :: ts1) (.list A) rem
+    | cList {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwCList → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.cList a) rem
+    | cons {tKw : Tok} {ts1 ts2 rem : List Tok} {h t : SExpr} :
+        tKw.kind = .kwCons →
+        ParsesAtom ts1 h ts2 → ParsesAtom ts2 t rem →
+        ParsesExpr (tKw :: ts1) (.cons h t) rem
+    | listRec {tKw tLp1 tId1 tDot1 tRp1 tLp2 tH tT tR tDot2 tRp2 : Tok}
+        {ts1 ts2 ts3 ts4 rem : List Tok}
+        {x h t r : Name} {C z c xs : SExpr} :
+        tKw.kind = .kwListRec → tLp1.kind = .lparen → tId1.kind = .ident x → tDot1.kind = .dot →
+        ParsesExpr ts1 C (tRp1 :: ts2) → tRp1.kind = .rparen →
+        ParsesAtom ts2 z (tLp2 :: tH :: tT :: tR :: tDot2 :: ts3) →
+        tLp2.kind = .lparen → tH.kind = .ident h → tT.kind = .ident t → tR.kind = .ident r → tDot2.kind = .dot →
+        ParsesExpr ts3 c (tRp2 :: ts4) → tRp2.kind = .rparen →
+        ParsesAtom ts4 xs rem →
+        ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.listRec x C z h t r c xs) rem
     | app {ts rem : List Tok} {e : SExpr} :
         ParsesApp ts e rem → ParsesExpr ts e rem
 
@@ -346,6 +366,7 @@ mutual
     | false {t : Tok} {rest : List Tok} : t.kind = .kwFalse → ParsesAtom (t :: rest) .false rest
     | zero {t : Tok} {rest : List Tok} : t.kind = .kwZero → ParsesAtom (t :: rest) .zero rest
     | abort {t : Tok} {rest : List Tok} : t.kind = .kwAbort → ParsesAtom (t :: rest) .abort rest
+    | nil {t : Tok} {rest : List Tok} : t.kind = .kwNil → ParsesAtom (t :: rest) .nil rest
     | ident {t0 : Tok} {rest rem : List Tok} {x0 : Name} {xs : List Name} :
         t0.kind = .ident x0 →
         ParsesDotNames rest xs rem →

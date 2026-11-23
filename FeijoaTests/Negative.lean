@@ -747,6 +747,41 @@ example :
 -- 5. `cList` rejects non-universe code arguments with `.notUniverse`.
 example : inferType 16 .nil [] nil0L (.cList .zero) = .error .notUniverse := rfl
 
+-- 6. `M4.2` Malformed JSON list inputs rejected cleanly by verified `Codec`.
+example : Feijoa.Extract.decodeJsonChars (.list .nat) "[1, 2".toList = .error .expectedRBracket := rfl
+example : Feijoa.Extract.decodeJsonChars (.list .nat) "[1,,2]".toList = .error .expectedNat := rfl
+example : Feijoa.Extract.decodeJsonChars (.list .nat) "1,2]".toList = .error .expectedLBracket := rfl
+example : Feijoa.Extract.decodeJsonChars (.list .nat) "[true]".toList = .error .expectedNat := rfl
+example : Feijoa.Extract.decodeJsonChars (.list .nat) "[] extra".toList = .error .trailingInput := rfl
+
+-- 7. `M4.2` `V1` Frontend + Kernel negative checks for `List` / `listRec` / `cList`.
+private def listFrontCheck (mod : String) (src : String) :
+    Except Feijoa.Frontend.FrontErr Feijoa.Frontend.CheckCharReport :=
+  Feijoa.Frontend.checkCharModules
+    (fun m => if m = [mod.toList] then some src.toList else none)
+    [mod.toList] 32
+
+set_option maxRecDepth 8192 in
+example :
+    (match listFrontCheck "BadListRec"
+        "module BadListRec\ndef bad : Nat := listRec (_. Nat) zero (h t r. succ r) zero\n" with
+     | .error (.kernelError ⟨2, 1⟩ _ _ .notList) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match listFrontCheck "BadNil"
+        "module BadNil\ndef bad : Nat := nil\n" with
+     | .error (.kernelError ⟨2, 1⟩ _ _ .notList) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match listFrontCheck "BadConsElem"
+        "module BadConsElem\ndef bad : List Nat := cons true nil\n" with
+     | .error (.kernelError ⟨2, 1⟩ _ _ .typeMismatch) => true
+     | _ => false) = true := by decide
+
 end KernelList
 
 end FeijoaTests.Negative

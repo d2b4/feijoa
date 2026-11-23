@@ -28,6 +28,7 @@ inductive TokKind where
   | kwCEmpty | kwCUnit | kwCBool | kwCNat | kwCU
   | kwCSum | kwCPi | kwCSigma | kwCPathP | kwCGlue
   | kwGlue | kwGlueTm | kwUnglue
+  | kwList | kwCList | kwNil | kwCons | kwListRec
   | ident (name : Name)
   | natLit (n : Nat)
   | lparen | rparen | lbracket | rbracket | pipe
@@ -101,6 +102,11 @@ def keywordOrIdent (cs : Name) : TokKind :=
   | ['G', 'l', 'u', 'e'] => .kwGlue
   | ['g', 'l', 'u', 'e'] => .kwGlueTm
   | ['u', 'n', 'g', 'l', 'u', 'e'] => .kwUnglue
+  | ['L', 'i', 's', 't'] => .kwList
+  | ['c', 'L', 'i', 's', 't'] => .kwCList
+  | ['n', 'i', 'l'] => .kwNil
+  | ['c', 'o', 'n', 's'] => .kwCons
+  | ['l', 'i', 's', 't', 'R', 'e', 'c'] => .kwListRec
   | _ => .ident cs
 
 /-- Decimal digit value for ASCII `'0'`..`'9'` (strictly constructive). -/

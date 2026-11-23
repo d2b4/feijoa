@@ -6,7 +6,7 @@ namespace Feijoa.Extract
 # Verified Total JSON Boundary Codec (`Feijoa/Extract/Codec.lean`)
 
 Provides a total, constructive JSON encoder and decoder over `List Char` for
-every observable `DataTy` (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`) and for
+every observable `DataTy` (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`) and for
 multi-argument `ExportSig` argument lists (`HostArgs`), together with
 unbounded round-trip theorems proved strictly within `[propext, Quot.sound]`:
 
@@ -20,6 +20,7 @@ unbounded round-trip theorems proved strictly within `[propext, Quot.sound]`:
 - `Nat`       ↔ non-negative decimal integer (`0`, `42`, `500001`, …)
 - `Pair A B`  ↔ `[<a>,<b>]`
 - `Sum A B`   ↔ `{"inl":<a>}` | `{"inr":<b>}`
+- `List A`    ↔ `[<a₁>,...,<aₖ>]` (`[]` for empty list)
 - `HostArgs`  ↔ `[<a₁>,...,<aₖ>]` (`[]` for 0-argument exports)
 -/
 
@@ -243,6 +244,11 @@ private theorem skipSpaces_encodeNatChars (n : Nat) (rest : List Char) :
 
 /-! ## 4. Total JSON Encoder & Decoder for `DataTy` -/
 
+def encodeJsonListAux {α : Type} (enc : α → List Char) : List α → List Char
+  | [] => []
+  | [x] => enc x
+  | x :: y :: xs => enc x ++ ',' :: encodeJsonListAux enc (y :: xs)
+
 def encodeJsonChars : (D : DataTy) → HostTy D → List Char
   | .unit, () => ['n', 'u', 'l', 'l']
   | .bool, true => ['t', 'r', 'u', 'e']
@@ -254,6 +260,23 @@ def encodeJsonChars : (D : DataTy) → HostTy D → List Char
       ['{', '"', 'i', 'n', 'l', '"', ':'] ++ encodeJsonChars A a ++ ['}']
   | .sum _ B, .inr b =>
       ['{', '"', 'i', 'n', 'r', '"', ':'] ++ encodeJsonChars B b ++ ['}']
+  | .list A, xs =>
+      '[' :: encodeJsonListAux (encodeJsonChars A) xs ++ [']']
+
+def decodeJsonListTail {α : Type}
+    (decElem : List Char → Except CodecErr (α × List Char)) :
+    Nat → List Char → List α → Except CodecErr (List α × List Char)
+  | 0, _, _ => .error .expectedRBracket
+  | fuel + 1, cs, acc =>
+      let cs' := skipSpaces cs
+      match expectChars [']'] cs' with
+      | some rest => .ok (acc.reverse, rest)
+      | none =>
+          match expectChars [','] cs' with
+          | none => .error .expectedRBracket
+          | some cs1 => do
+              let (v, cs2) ← decElem cs1
+              decodeJsonListTail decElem fuel cs2 (v :: acc)
 
 def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D × List Char)
   | .unit, cs =>
@@ -309,12 +332,92 @@ def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D 
                       | none => .error .expectedRBrace
                       | some cs5 => .ok (.inr b, cs5)
               | none => .error .expectedSumTag
+  | .list A, cs =>
+      match expectChars ['['] (skipSpaces cs) with
+      | none => .error .expectedLBracket
+      | some cs1 =>
+          let cs1' := skipSpaces cs1
+          match expectChars [']'] cs1' with
+          | some rest => .ok ([], rest)
+          | none => do
+              let (v, cs2) ← decodeJsonPrefix A cs1'
+              decodeJsonListTail (decodeJsonPrefix A) (cs2.length + 1) cs2 [v]
 
 def decodeJsonChars (D : DataTy) (cs : List Char) : Except CodecErr (HostTy D) := do
   let (v, rest) ← decodeJsonPrefix D cs
   match skipSpaces rest with
   | [] => .ok v
   | _ => .error .trailingInput
+
+private theorem encodeJsonChars_head_safe :
+    ∀ (D : DataTy) (v : HostTy D),
+      ∃ c cs, encodeJsonChars D v = c :: cs ∧ isWs c = false ∧ c ≠ ']'
+  | .unit, () => ⟨'n', ['u', 'l', 'l'], rfl, rfl, by decide⟩
+  | .bool, true => ⟨'t', ['r', 'u', 'e'], rfl, rfl, by decide⟩
+  | .bool, false => ⟨'f', ['a', 'l', 's', 'e'], rfl, rfl, by decide⟩
+  | .nat, n => by
+      rcases encodeNatAux_nonempty (n + 1) n [] (Nat.lt_succ_self n) with ⟨c, cs, hEq, hdig⟩
+      refine ⟨c, cs, hEq, isWs_digit_false c hdig, ?_⟩
+      intro hbr; subst hbr; exact hdig rfl
+  | .pair A B, (a, b) =>
+      ⟨'[', encodeJsonChars A a ++ (',' :: encodeJsonChars B b ++ [']']), rfl, rfl, by decide⟩
+  | .sum A _, .inl a =>
+      ⟨'{', ['"', 'i', 'n', 'l', '"', ':'] ++ encodeJsonChars A a ++ ['}'], rfl, rfl, by decide⟩
+  | .sum _ B, .inr b =>
+      ⟨'{', ['"', 'i', 'n', 'r', '"', ':'] ++ encodeJsonChars B b ++ ['}'], rfl, rfl, by decide⟩
+  | .list A, xs =>
+      ⟨'[', encodeJsonListAux (encodeJsonChars A) xs ++ [']'], rfl, rfl, by decide⟩
+
+private theorem encodeJsonListAux_len_ge {α : Type} (enc : α → List Char)
+    (hne : ∀ a, (enc a).length ≥ 1) :
+    ∀ (xs : List α), (encodeJsonListAux enc xs).length ≥ xs.length
+  | [] => Nat.le_refl 0
+  | [x] => hne x
+  | x :: y :: xs => by
+      simp only [encodeJsonListAux, List.length_append, List.length_cons]
+      have h1 := hne x
+      have h2 := encodeJsonListAux_len_ge enc hne (y :: xs)
+      simp only [List.length_cons] at h2
+      omega
+
+private theorem decodeJsonListTail_encode (A : DataTy)
+    (ihA : ∀ (v : HostTy A) (rest : List Char),
+      NotDigitHead rest → decodeJsonPrefix A (encodeJsonChars A v ++ rest) = .ok (v, rest)) :
+    ∀ (xs : List (HostTy A)) (fuel : Nat) (acc : List (HostTy A)) (rest : List Char),
+      fuel > xs.length →
+      decodeJsonListTail (decodeJsonPrefix A) fuel
+        (match xs with
+         | [] => ']' :: rest
+         | _ :: _ => ',' :: encodeJsonListAux (encodeJsonChars A) xs ++ ']' :: rest)
+        acc = .ok (acc.reverse ++ xs, rest)
+  | [], 0, _, _, h => False.elim (Nat.not_lt_zero 0 h)
+  | [], _ + 1, acc, rest, _ => by
+      simp [decodeJsonListTail, skipSpaces, isWs, expectChars]
+  | [x], 0, _, _, h => False.elim (Nat.not_lt_zero _ h)
+  | [x], 1, _, _, h => by simp at h
+  | [x], fuel + 2, acc, rest, _ => by
+      simp only [encodeJsonListAux, List.cons_append]
+      change (do
+        let (v, cs2) ← decodeJsonPrefix A (encodeJsonChars A x ++ ']' :: rest)
+        decodeJsonListTail (decodeJsonPrefix A) (fuel + 1) cs2 (v :: acc)) =
+        Except.ok (acc.reverse ++ [x], rest)
+      simp only [bind, Except.bind, ihA x (']' :: rest) rfl]
+      change Except.ok ((x :: acc).reverse, rest) = Except.ok (acc.reverse ++ [x], rest)
+      simp only [List.reverse_cons]
+  | x :: y :: ys, 0, _, _, h => False.elim (Nat.not_lt_zero _ h)
+  | x :: y :: ys, fuel + 1, acc, rest, h => by
+      simp only [encodeJsonListAux, List.cons_append, List.append_assoc]
+      change (do
+        let (v, cs2) ← decodeJsonPrefix A (encodeJsonChars A x ++
+            (',' :: (encodeJsonListAux (encodeJsonChars A) (y :: ys) ++ ']' :: rest)))
+        decodeJsonListTail (decodeJsonPrefix A) fuel cs2 (v :: acc)) =
+        Except.ok (acc.reverse ++ x :: y :: ys, rest)
+      simp only [bind, Except.bind,
+        ihA x (',' :: (encodeJsonListAux (encodeJsonChars A) (y :: ys) ++ ']' :: rest)) rfl]
+      have hfuel : fuel > (y :: ys).length := by simp only [List.length_cons] at h ⊢; omega
+      have ih := decodeJsonListTail_encode A ihA (y :: ys) fuel (x :: acc) rest hfuel
+      simpa only [List.cons_append, List.nil_append, List.reverse_cons, List.append_assoc,
+        List.singleton_append] using ih
 
 theorem decodeJsonPrefix_encodeJsonChars :
     ∀ (D : DataTy) (v : HostTy D) (rest : List Char),
@@ -367,8 +470,60 @@ theorem decodeJsonPrefix_encodeJsonChars :
         .ok ((Sum.inr b : HostTy A ⊕ HostTy B), rest)
       simp only [bind, Except.bind, ihB]
       rfl
+  | .list A, [], rest, _ => rfl
+  | .list A, x :: xs, rest, _ => by
+      have hne : ∀ a : HostTy A, (encodeJsonChars A a).length ≥ 1 := fun a => by
+        rcases encodeJsonChars_head_safe A a with ⟨_, _, hEq, _, _⟩
+        rw [hEq]; exact Nat.succ_le_succ (Nat.zero_le _)
+      rcases encodeJsonChars_head_safe A x with ⟨c, cs0, hHead, hWs, hNe⟩
+      have hNe' : ¬ (']' = c) := fun h => hNe h.symm
+      cases xs with
+      | nil =>
+          simp only [encodeJsonChars, encodeJsonListAux, List.cons_append, List.nil_append,
+            List.append_assoc]
+          have hskip1 : skipSpaces (encodeJsonChars A x ++ ']' :: rest) =
+              encodeJsonChars A x ++ ']' :: rest := by
+            rw [hHead]; simp [skipSpaces, hWs]
+          have hexp1 : expectChars [']'] (encodeJsonChars A x ++ ']' :: rest) = none := by
+            rw [hHead]; simp [expectChars, hNe']
+          change (match expectChars [']'] (skipSpaces (encodeJsonChars A x ++ ']' :: rest)) with
+            | some rest' => Except.ok (([] : List (HostTy A)), rest')
+            | none => do
+                let (v, cs2) ← decodeJsonPrefix A (skipSpaces (encodeJsonChars A x ++ ']' :: rest))
+                decodeJsonListTail (decodeJsonPrefix A) (cs2.length + 1) cs2 [v]) =
+            Except.ok ([x], rest)
+          rw [hskip1, hexp1]
+          simp only [bind, Except.bind, decodeJsonPrefix_encodeJsonChars A x (']' :: rest) rfl]
+          have htail := decodeJsonListTail_encode A (decodeJsonPrefix_encodeJsonChars A) []
+            ((']' :: rest).length + 1) [x] rest (Nat.succ_pos _)
+          simpa using htail
+      | cons y ys =>
+          let tail := ',' :: (encodeJsonListAux (encodeJsonChars A) (y :: ys) ++ ']' :: rest)
+          simp only [encodeJsonChars, encodeJsonListAux, List.cons_append, List.nil_append,
+            List.append_assoc]
+          have hskip1 : skipSpaces (encodeJsonChars A x ++ tail) = encodeJsonChars A x ++ tail := by
+            rw [hHead]; simp [skipSpaces, hWs]
+          have hexp1 : expectChars [']'] (encodeJsonChars A x ++ tail) = none := by
+            rw [hHead]; simp [expectChars, hNe']
+          have hnotd : NotDigitHead tail := rfl
+          have hlen : tail.length + 1 > (y :: ys).length := by
+            have hge := encodeJsonListAux_len_ge (encodeJsonChars A) hne (y :: ys)
+            simp only [tail, List.length_cons, List.length_append] at hge ⊢
+            omega
+          change (match expectChars [']'] (skipSpaces (encodeJsonChars A x ++ tail)) with
+            | some rest' => Except.ok (([] : List (HostTy A)), rest')
+            | none => do
+                let (v, cs2) ← decodeJsonPrefix A (skipSpaces (encodeJsonChars A x ++ tail))
+                decodeJsonListTail (decodeJsonPrefix A) (cs2.length + 1) cs2 [v]) =
+            Except.ok (x :: y :: ys, rest)
+          rw [hskip1, hexp1]
+          simp only [bind, Except.bind, decodeJsonPrefix_encodeJsonChars A x tail hnotd]
+          have htail := decodeJsonListTail_encode A (decodeJsonPrefix_encodeJsonChars A) (y :: ys)
+            (tail.length + 1) [x] rest hlen
+          simpa only [tail, List.cons_append, List.reverse_cons, List.reverse_nil,
+            List.nil_append, List.singleton_append] using htail
 
-/-- **Verified JSON Codec Round-Trip (All 5 `DataTy`s, Unbounded Inputs):**
+/-- **Verified JSON Codec Round-Trip (All 6 `DataTy`s, Unbounded Inputs):**
     Strictly constructive (`[propext, Quot.sound]`). -/
 theorem decodeJsonChars_encodeJsonChars (D : DataTy) (v : HostTy D) :
     decodeJsonChars D (encodeJsonChars D v) = .ok v := by

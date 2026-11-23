@@ -78,6 +78,11 @@ inductive SExpr where
   | lift (a : SExpr)
   | glueTm (φ : SCof) (T e t B a : SExpr)
   | unglue (φ : SCof) (e B g : SExpr)
+  | list (A : SExpr)
+  | cList (a : SExpr)
+  | nil
+  | cons (h t : SExpr)
+  | listRec (x : Name) (C z : SExpr) (h t r : Name) (c xs : SExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x` or `.qvar mod x` from a first segment and dot-separated tail. -/

@@ -34,6 +34,7 @@ def emitIRTy : IRTy → String
   | .nat => "Nat"
   | .pair A B => s!"({emitIRTy A} × {emitIRTy B})"
   | .sum A B => s!"(Sum {emitIRTy A} {emitIRTy B})"
+  | .list A => s!"(List {emitIRTy A})"
   | .arr A B => s!"({emitIRTy A} → {emitIRTy B})"
 
 /-- Emit the Lean term representing an `IRTy` value. -/
@@ -43,6 +44,7 @@ def emitIRTyAST : IRTy → String
   | .nat => "Feijoa.Extract.IRTy.nat"
   | .pair A B => s!"(Feijoa.Extract.IRTy.pair {emitIRTyAST A} {emitIRTyAST B})"
   | .sum A B => s!"(Feijoa.Extract.IRTy.sum {emitIRTyAST A} {emitIRTyAST B})"
+  | .list A => s!"(Feijoa.Extract.IRTy.list {emitIRTyAST A})"
   | .arr A B => s!"(Feijoa.Extract.IRTy.arr {emitIRTyAST A} {emitIRTyAST B})"
 
 /-- Emit the Lean term representing a `DataTy` value. -/
@@ -52,6 +54,7 @@ def emitDataTyAST : DataTy → String
   | .nat => "Feijoa.Extract.DataTy.nat"
   | .pair A B => s!"(Feijoa.Extract.DataTy.pair {emitDataTyAST A} {emitDataTyAST B})"
   | .sum A B => s!"(Feijoa.Extract.DataTy.sum {emitDataTyAST A} {emitDataTyAST B})"
+  | .list A => s!"(Feijoa.Extract.DataTy.list {emitDataTyAST A})"
 
 /-- Emit a Lean list literal of `DataTy` values. -/
 def emitDataTyListAST (ds : List DataTy) : String :=
@@ -86,6 +89,12 @@ def emitIRExprAST {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → String
       s!"(@Feijoa.Extract.IRExpr.inr _ {emitIRTyAST A0} {emitIRTyAST B0} {emitIRExprAST b})"
   | @IRExpr.sumCase _ A0 B0 C0 u v s =>
       s!"(@Feijoa.Extract.IRExpr.sumCase _ {emitIRTyAST A0} {emitIRTyAST B0} {emitIRTyAST C0} {emitIRExprAST u} {emitIRExprAST v} {emitIRExprAST s})"
+  | @IRExpr.nil _ A0 =>
+      s!"(@Feijoa.Extract.IRExpr.nil _ {emitIRTyAST A0})"
+  | @IRExpr.cons _ A0 h t =>
+      s!"(@Feijoa.Extract.IRExpr.cons _ {emitIRTyAST A0} {emitIRExprAST h} {emitIRExprAST t})"
+  | @IRExpr.listFold _ A0 B0 z c xs =>
+      s!"(@Feijoa.Extract.IRExpr.listFold _ {emitIRTyAST A0} {emitIRTyAST B0} {emitIRExprAST z} {emitIRExprAST c} {emitIRExprAST xs})"
   | .lam body =>
       s!"(Feijoa.Extract.IRExpr.lam {emitIRExprAST body})"
   | @IRExpr.app _ A0 B0 f u =>
@@ -133,6 +142,18 @@ def emitIRExpr (depth : Nat) (names : List String) {Γ : List IRTy} {A : IRTy} :
       let eu := emitIRExpr (depth + 1) (vx :: names) u
       let ev := emitIRExpr (depth + 1) (vx :: names) v
       s!"(match {es} with | Sum.inl {vx} => {eu} | Sum.inr {vx} => {ev})"
+  | @IRExpr.nil _ A0 =>
+      s!"(([] : List {emitIRTy A0}))"
+  | .cons h t =>
+      s!"(({emitIRExpr depth names h} :: {emitIRExpr depth names t}))"
+  | @IRExpr.listFold _ A0 B0 z c xs =>
+      let vh := s!"_v{depth}"
+      let vt := s!"_v{depth + 1}"
+      let vih := s!"_v{depth + 2}"
+      let ez := emitIRExpr depth names z
+      let ec := emitIRExpr (depth + 3) (vih :: vt :: vh :: names) c
+      let exs := emitIRExpr depth names xs
+      s!"(Feijoa.Extract.listFoldHost {ez} (fun ({vh} : {emitIRTy A0}) ({vt} : List {emitIRTy A0}) ({vih} : {emitIRTy B0}) => {ec}) {exs})"
   | @IRExpr.lam _ A0 _ body =>
       let vx := s!"_v{depth}"
       let eb := emitIRExpr (depth + 1) (vx :: names) body
@@ -153,16 +174,17 @@ def emitIRExpr (depth : Nat) (names : List String) {Γ : List IRTy} {A : IRTy} :
 def standaloneRuntimePrelude : String :=
   "namespace Feijoa.Extract\n\n" ++
   "inductive IRTy where\n" ++
-  "  | unit | bool | nat | pair (A B : IRTy) | sum (A B : IRTy) | arr (A B : IRTy)\n\n" ++
+  "  | unit | bool | nat | pair (A B : IRTy) | sum (A B : IRTy) | list (A : IRTy) | arr (A B : IRTy)\n\n" ++
   "@[reducible] def IRTy.denote : IRTy → Type\n" ++
   "  | .unit => Unit | .bool => Bool | .nat => Nat\n" ++
   "  | .pair A B => A.denote × B.denote | .sum A B => Sum A.denote B.denote\n" ++
-  "  | .arr A B => A.denote → B.denote\n\n" ++
+  "  | .list A => List A.denote | .arr A B => A.denote → B.denote\n\n" ++
   "inductive DataTy where\n" ++
-  "  | unit | bool | nat | pair (A B : DataTy) | sum (A B : DataTy)\n\n" ++
+  "  | unit | bool | nat | pair (A B : DataTy) | sum (A B : DataTy) | list (A : DataTy)\n\n" ++
   "@[reducible] def DataTy.toIR : DataTy → IRTy\n" ++
   "  | .unit => .unit | .bool => .bool | .nat => .nat\n" ++
-  "  | .pair A B => .pair A.toIR B.toIR | .sum A B => .sum A.toIR B.toIR\n\n" ++
+  "  | .pair A B => .pair A.toIR B.toIR | .sum A B => .sum A.toIR B.toIR\n" ++
+  "  | .list A => .list A.toIR\n\n" ++
   "abbrev HostTy (D : DataTy) : Type := D.toIR.denote\n\n" ++
   "structure ExportSig where\n" ++
   "  inputs : List DataTy\n" ++
@@ -180,6 +202,14 @@ def standaloneRuntimePrelude : String :=
   "  | rem + 1, k, acc => natFoldLoop s rem (k + 1) (s k acc)\n\n" ++
   "def natFoldHost {α : Type} (z : α) (s : Nat → α → α) (n : Nat) : α :=\n" ++
   "  natFoldLoop s n 0 z\n\n" ++
+  "def revSuffixes {α : Type} : List α → List (α × List α) → List (α × List α)\n" ++
+  "  | [], acc => acc\n" ++
+  "  | h :: t, acc => revSuffixes t ((h, t) :: acc)\n\n" ++
+  "def listFoldLoop {α β : Type} (c : α → List α → β → β) : List (α × List α) → β → β\n" ++
+  "  | [], acc => acc\n" ++
+  "  | (h, t) :: rest, acc => listFoldLoop c rest (c h t acc)\n\n" ++
+  "def listFoldHost {α β : Type} (z : β) (c : α → List α → β → β) (xs : List α) : β :=\n" ++
+  "  listFoldLoop c (revSuffixes xs []) z\n\n" ++
   "inductive CodecErr where\n" ++
   "  | expectedNull | expectedBool | expectedNat | expectedLBracket | expectedComma\n" ++
   "  | expectedRBracket | expectedLBrace | expectedSumTag | expectedColon | expectedRBrace\n" ++
@@ -226,6 +256,10 @@ def standaloneRuntimePrelude : String :=
   "  | [], rest => some rest\n" ++
   "  | p :: ps, c :: cs => if p == c then expectChars ps cs else none\n" ++
   "  | _ :: _, [] => none\n\n" ++
+  "def encodeJsonListAux {α : Type} (enc : α → List Char) : List α → List Char\n" ++
+  "  | [] => []\n" ++
+  "  | [x] => enc x\n" ++
+  "  | x :: y :: xs => enc x ++ ',' :: encodeJsonListAux enc (y :: xs)\n\n" ++
   "def encodeJsonChars : (D : DataTy) → HostTy D → List Char\n" ++
   "  | .unit, () => ['n', 'u', 'l', 'l']\n" ++
   "  | .bool, true => ['t', 'r', 'u', 'e']\n" ++
@@ -233,7 +267,21 @@ def standaloneRuntimePrelude : String :=
   "  | .nat, n => encodeNatChars n\n" ++
   "  | .pair A B, (a, b) => '[' :: encodeJsonChars A a ++ (',' :: encodeJsonChars B b ++ [']'])\n" ++
   "  | .sum A _, .inl a => ['{', '\"', 'i', 'n', 'l', '\"', ':'] ++ encodeJsonChars A a ++ ['}']\n" ++
-  "  | .sum _ B, .inr b => ['{', '\"', 'i', 'n', 'r', '\"', ':'] ++ encodeJsonChars B b ++ ['}']\n\n" ++
+  "  | .sum _ B, .inr b => ['{', '\"', 'i', 'n', 'r', '\"', ':'] ++ encodeJsonChars B b ++ ['}']\n" ++
+  "  | .list A, xs => '[' :: encodeJsonListAux (encodeJsonChars A) xs ++ [']']\n\n" ++
+  "def decodeJsonListTail {α : Type}\n" ++
+  "    (decElem : List Char → Except CodecErr (α × List Char)) :\n" ++
+  "    Nat → List Char → List α → Except CodecErr (List α × List Char)\n" ++
+  "  | 0, _, _ => .error .expectedRBracket\n" ++
+  "  | fuel + 1, cs, acc =>\n" ++
+  "      let cs' := skipSpaces cs\n" ++
+  "      match expectChars [']'] cs' with\n" ++
+  "      | some rest => .ok (acc.reverse, rest)\n" ++
+  "      | none => match expectChars [','] cs' with\n" ++
+  "          | none => .error .expectedRBracket\n" ++
+  "          | some cs1 => do\n" ++
+  "              let (v, cs2) ← decElem cs1\n" ++
+  "              decodeJsonListTail decElem fuel cs2 (v :: acc)\n\n" ++
   "def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D × List Char)\n" ++
   "  | .unit, cs => match expectChars ['n', 'u', 'l', 'l'] (skipSpaces cs) with\n" ++
   "      | some r => .ok ((), r) | none => .error .expectedNull\n" ++
@@ -272,7 +320,15 @@ def standaloneRuntimePrelude : String :=
   "                      let (b, cs4) ← decodeJsonPrefix B cs3\n" ++
   "                      match expectChars ['}'] (skipSpaces cs4) with\n" ++
   "                      | none => .error .expectedRBrace | some cs5 => .ok (.inr b, cs5)\n" ++
-  "              | none => .error .expectedSumTag\n\n" ++
+  "              | none => .error .expectedSumTag\n" ++
+  "  | .list A, cs => match expectChars ['['] (skipSpaces cs) with\n" ++
+  "      | none => .error .expectedLBracket\n" ++
+  "      | some cs1 => let cs1' := skipSpaces cs1\n" ++
+  "          match expectChars [']'] cs1' with\n" ++
+  "          | some rest => .ok ([], rest)\n" ++
+  "          | none => do\n" ++
+  "              let (v, cs2) ← decodeJsonPrefix A cs1'\n" ++
+  "              decodeJsonListTail (decodeJsonPrefix A) (cs2.length + 1) cs2 [v]\n\n" ++
   "def decodeArgsInner : (ins : List DataTy) → List Char → Except CodecErr (HostArgs ins × List Char)\n" ++
   "  | [], cs => .ok ((), cs)\n" ++
   "  | [D], cs => do let (v, r) ← decodeJsonPrefix D cs; .ok ((v, ()), r)\n" ++

@@ -1209,4 +1209,44 @@ example :
     listSig_wf
     (checkType_sound listSig_wf 32 .nil (.list (.nat .nil)) (by rfl))
 
+-- 5. `M4.2` Stage 1 `List` extraction, `CoreIR.listFold`, verified JSON list codec & `V1` frontend
+example :
+    Feijoa.Extract.decodeJsonChars (.list .nat)
+      (Feijoa.Extract.encodeJsonChars (.list .nat) [0, 1, 42]) = .ok [0, 1, 42] := rfl
+
+example :
+    Feijoa.Extract.decodeJsonChars (.list (.list .nat))
+      (Feijoa.Extract.encodeJsonChars (.list (.list .nat)) [[1, 2], [], [3]]) = .ok [[1, 2], [], [3]] := rfl
+
+example :
+    Feijoa.Extract.decodeJsonChars (.list (.pair .bool .nat))
+      (Feijoa.Extract.encodeJsonChars (.list (.pair .bool .nat)) [(true, 7), (false, 0)]) =
+      .ok [(true, 7), (false, 0)] := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 64 listSig 1 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.list .nat, .list .nat], .list .nat⟩ =>
+             let f : List Nat → List Nat → List Nat := (h ▸ prog.ir).eval ()
+             f [1, 2] [3, 4, 5] == [1, 2, 3, 4, 5] && f [] [9] == [9]
+         | _ => false
+     | .error _ => false) = true := rfl
+
+private def listFrontSrc : String :=
+  "module ListSmoke\n" ++
+  "def appPoly : Pi (A : U 0) -> Pi (xs : List (El A)) -> Pi (ys : List (El A)) -> List (El A) :=\n" ++
+  "  fun (A : U 0) => fun (xs : List (El A)) => fun (ys : List (El A)) =>\n" ++
+  "    listRec (_. List (El A)) ys (h t r. cons h r) xs\n" ++
+  "def appNat : Pi (xs : List Nat) -> Pi (ys : List Nat) -> List Nat := appPoly (cNat 0)\n" ++
+  "def codeTy : U 0 := cList (cNat 0)\n"
+
+set_option maxRecDepth 8192 in
+example :
+    (match Feijoa.Frontend.checkCharModules
+        (fun m => if m = ["ListSmoke".toList] then some listFrontSrc.toList else none)
+        ["ListSmoke".toList] 64 with
+     | .ok rep => rep.decls.length == 3
+     | .error _ => false) = true := by decide
+
 end Feijoa.List.Tests

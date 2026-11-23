@@ -276,6 +276,8 @@ mutual
         TyRed S A A' → TyRed S B B' → TyRed S (.pi A B) (.pi A' B')
     | sigma {d n : Nat} {A A' : Ty d n} {B B' : Ty d (n + 1)} :
         TyRed S A A' → TyRed S B B' → TyRed S (.sigma A B) (.sigma A' B')
+    | list {d n : Nat} {A A' : Ty d n} :
+        TyRed S A A' → TyRed S (.list A) (.list A')
     | el_cong {d n : Nat} {a a' : Tm d n} :
         TmRed S a a' → TyRed S (.el a) (.el a')
     | el_cEmpty {d n : Nat} {l : Nat} : TyRed S (d := d) (n := n) (.el (.cEmpty l)) .empty
@@ -293,6 +295,8 @@ mutual
         TyRed S (.el (.cPathP a a0 a1)) (.pathP (.el a) a0 a1)
     | el_cGlue {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
         TyRed S (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b))
+    | el_cList {d n : Nat} {a : Tm d n} :
+        TyRed S (.el (.cList a)) (.list (.el a))
     | el_lift {d n : Nat} {a : Tm d n} :
         TyRed S (.el (.lift a)) (.el a)
     | glue_face {d n : Nat} {φ : Cof d} {T B : Ty d n} {e : Tm d n} :
@@ -334,6 +338,12 @@ mutual
         TmRed S (.sumRec C u v (.inl a)) (u.tsubst1 a)
     | sumRec_inr {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {b : Tm d n} :
         TmRed S (.sumRec C u v (.inr b)) (v.tsubst1 b)
+    | listRec_step {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {c : Tm d (n + 3)} {xs xs' : Tm d n} :
+        TmRed S xs xs' → TmRed S (.listRec C z c xs) (.listRec C z c xs')
+    | listRec_nil {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {c : Tm d (n + 3)} :
+        TmRed S (.listRec C z c .nil) z
+    | listRec_cons {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {c : Tm d (n + 3)} {h t : Tm d n} :
+        TmRed S (.listRec C z c (.cons h t)) (c.tsubst3 h t (.listRec C z c t))
     | split_l {d n : Nat} {φ ψ : Cof d} {t u : Tm d n} :
         extCofSatBool DSub.id φ = true → TmRed S (.split φ t ψ u) t
     | split_r {d n : Nat} {φ ψ : Cof d} {t u : Tm d n} :
@@ -354,6 +364,8 @@ mutual
         TmRed S (.lift (.cPathP a a0 a1)) (.cPathP (.lift a) a0 a1)
     | lift_cGlue {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
         TmRed S (.lift (.cGlue φ t e b)) (.cGlue φ (.lift t) e (.lift b))
+    | lift_cList {d n : Nat} {a : Tm d n} :
+        TmRed S (.lift (.cList a)) (.cList (.lift a))
     | cGlue_face {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
         extCofSatBool DSub.id φ = true → TmRed S (.cGlue φ t e b) t
     | glueTm_face {d n : Nat} {φ : Cof d} {T B : Ty d n} {e u a : Tm d n} :
@@ -430,6 +442,11 @@ mutual
         obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
         have hEq := TyEq.sigma hA1 he1 he2
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .list h1 =>
+        have hA1 := hA.inv_list
+        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
+        have hEq := TyEq.list he1
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cong hr =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨hae, _⟩ := TmRed.sound hSig hr ha
@@ -480,6 +497,11 @@ mutual
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨l', ht, hb, he, _⟩ := ha.inv_cGlue hSig
         have hEq := TyEq.el_cGlue ht hb he
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cList =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨l', hx, _⟩ := ha.inv_cList hSig
+        have hEq := TyEq.el_cList hx
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_lift =>
         obtain ⟨l, ha⟩ := hA.inv_el
@@ -604,6 +626,20 @@ mutual
         obtain ⟨_, _, _, _, hb, hsum⟩ := hscr.inv_inr hSig
         have hteq := (TmEq.sumRec_inr hA hB hC hu hv (.conv hb (hsum.sum_inj hSig).2)).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .listRec_step hr =>
+        obtain ⟨A, hA, hC, hz, hc, hscr, hEq⟩ := ht.inv_listRec hSig
+        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
+        have hteq := (TmEq.listRec_cong hA hC (.refl hC) (.refl hz) (.refl hc) hse).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .listRec_nil =>
+        obtain ⟨A, hA, hC, hz, hc, _, hEq⟩ := ht.inv_listRec hSig
+        have hteq := (TmEq.listRec_nil hA hC hz hc).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .listRec_cons =>
+        obtain ⟨A, hA, hC, hz, hc, hscr, hEq⟩ := ht.inv_listRec hSig
+        obtain ⟨_, _, hh, htl, hlist⟩ := hscr.inv_cons hSig
+        have hteq := (TmEq.listRec_cons hA hC hz hc (.conv hh hlist.list_inj) (.conv htl hlist)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .split_l hφ =>
         obtain ⟨_, hTwf, ht1, hu1, hov⟩ := ht.inv_split hSig
         have hteq := TmEq.split_l (extCofSatBool_id_sound hφ) hTwf ht1 hu1 hov
@@ -666,6 +702,11 @@ mutual
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨l', ht1, hb1, he1, hU⟩ := ha.inv_cGlue hSig
         have hteq := (TmEq.lift_cGlue ht1 hb1 he1).conv ((TyEq.u_succ_cong hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cList =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨l', hx, hU⟩ := ha.inv_cList hSig
+        have hteq := (TmEq.lift_cList hx).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .cGlue_face hφ =>
         obtain ⟨l, ht1, hb1, he1, hEq⟩ := ht.inv_cGlue hSig
@@ -751,6 +792,17 @@ private theorem tm_tsubst2_tsubst' {d m n : Nat} (s : Tm d (n + 2)) (u1 u0 : Tm 
   simp only [TSub.comp, TSub.lift2, TSub.lift, Fin.cases_succ, Tm.tsubst_tren, Tm.tren_comp]
   exact (Tm.tsubst_id (γ j)).symm
 
+private theorem tm_tsubst3_tsubst' {d m n : Nat} (s : Tm d (n + 3)) (u2 u1 u0 : Tm d n) (γ : TSub d m n) :
+    (s.tsubst3 u2 u1 u0).tsubst γ =
+      (s.tsubst (TSub.lift3 γ)).tsubst3 (u2.tsubst γ) (u1.tsubst γ) (u0.tsubst γ) := by
+  rw [Tm.tsubst3, Tm.tsubst3, Tm.tsubst_comp, Tm.tsubst_comp]
+  congr 1; funext x
+  refine Fin.cases rfl (fun y => ?_) x
+  refine Fin.cases rfl (fun z => ?_) y
+  refine Fin.cases rfl (fun j => ?_) z
+  simp only [TSub.comp, TSub.lift3, TSub.lift2, TSub.lift, Fin.cases_succ, Tm.tsubst_tren, Tm.tren_comp]
+  exact (Tm.tsubst_id (γ j)).symm
+
 private theorem tm_dsubst1_tsubst' {d m n : Nat} (t : Tm (d + 1) n) (r : Dim d) (γ : TSub d m n) :
     (t.dsubst1 r).tsubst γ = (t.tsubst (TSub.dshift γ)).dsubst1 r := by
   rw [Tm.dsubst1, Tm.dsubst1, Tm.tsubst_dsubst_comm]
@@ -766,6 +818,7 @@ mutual
     | .sum h1 h2 => exact .sum (TyRed.tsubst h1 γ) (TyRed.tsubst h2 γ)
     | .pi h1 h2 => exact .pi (TyRed.tsubst h1 γ) (TyRed.tsubst h2 (TSub.lift γ))
     | .sigma h1 h2 => exact .sigma (TyRed.tsubst h1 γ) (TyRed.tsubst h2 (TSub.lift γ))
+    | .list h1 => exact .list (TyRed.tsubst h1 γ)
     | .el_cong hr => exact .el_cong (TmRed.tsubst hr γ)
     | .el_cEmpty => exact .el_cEmpty
     | .el_cUnit => exact .el_cUnit
@@ -777,6 +830,7 @@ mutual
     | .el_cSigma => exact .el_cSigma
     | .el_cPathP => exact .el_cPathP
     | .el_cGlue => exact .el_cGlue
+    | .el_cList => exact .el_cList
     | .el_lift => exact .el_lift
     | .glue_face hφ => exact .glue_face hφ
 
@@ -822,6 +876,12 @@ mutual
         simp only [Tm.tsubst]
         rw [tm_tsubst1_tsubst']
         exact .sumRec_inr
+    | .listRec_step hr => exact .listRec_step (TmRed.tsubst hr γ)
+    | .listRec_nil => exact .listRec_nil
+    | .listRec_cons =>
+        simp only [Tm.tsubst]
+        rw [tm_tsubst3_tsubst']
+        exact .listRec_cons
     | .split_l hφ => exact .split_l hφ
     | .split_r hψ => exact .split_r hψ
     | .lift_step hr => exact .lift_step (TmRed.tsubst hr γ)
@@ -835,6 +895,7 @@ mutual
     | .lift_cSigma => exact .lift_cSigma
     | .lift_cPathP => exact .lift_cPathP
     | .lift_cGlue => exact .lift_cGlue
+    | .lift_cList => exact .lift_cList
     | .cGlue_face hφ => exact .cGlue_face hφ
     | .glueTm_face hφ => exact .glueTm_face hφ
     | .unglue_step hr => exact .unglue_step (TmRed.tsubst hr γ)
@@ -886,6 +947,7 @@ mutual
               | .cSigma x y => some (.sigma (.el x) (.el y))
               | .cPathP x x0 x1 => some (.pathP (.el x) x0 x1)
               | .cGlue φ t e b => extWhnfTy fuel S (.glue φ (.el t) e (.el b))
+              | .cList x => some (.list (.el x))
               | .lift x => extWhnfTy fuel S (.el x)
               | _ => some (.el a')
         | .glue φ T e B =>
@@ -944,6 +1006,12 @@ mutual
               | .inl a => extWhnfTm fuel S (u.tsubst1 a)
               | .inr b => extWhnfTm fuel S (v.tsubst1 b)
               | _ => some (.sumRec C u v s')
+        | .listRec C z c xs =>
+            (extWhnfTm fuel S xs).bind fun xs' =>
+              match xs' with
+              | .nil => extWhnfTm fuel S z
+              | .cons h t => extWhnfTm fuel S (c.tsubst3 h t (.listRec C z c t))
+              | _ => some (.listRec C z c xs')
         | .split φ u1 ψ u2 =>
             if extCofSatBool DSub.id φ then extWhnfTm fuel S u1
             else if extCofSatBool DSub.id ψ then extWhnfTm fuel S u2
@@ -961,6 +1029,7 @@ mutual
               | .cSigma x y => some (.cSigma (.lift x) (.lift y))
               | .cPathP x x0 x1 => some (.cPathP (.lift x) x0 x1)
               | .cGlue φ u e b => extWhnfTm fuel S (.cGlue φ (.lift u) e (.lift b))
+              | .cList x => some (.cList (.lift x))
               | _ => some (.lift a')
         | .cGlue φ u e b =>
             if extCofSatBool DSub.id φ then extWhnfTm fuel S u
@@ -1021,11 +1090,12 @@ mutual
             | cSigma _ _ => cases h1; exact hcong.trans .el_cSigma
             | cPathP _ _ _ => cases h1; exact hcong.trans .el_cPathP
             | cGlue _ _ _ _ => exact (hcong.trans .el_cGlue).trans (extWhnfTy_red fuel S h1)
+            | cList _ => cases h1; exact hcong.trans .el_cList
             | lift _ => exact (hcong.trans .el_lift).trans (extWhnfTy_red fuel S h1)
             | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
-            | fhcom _ _ _ _ _ _ | ann _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
+            | fhcom _ _ _ _ _ _ | ann _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ =>
                 cases h1; exact hcong
         | glue φ T e B =>
             simp only [extWhnfTy] at h
@@ -1161,6 +1231,21 @@ mutual
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
             | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrs
+        | listRec C z c xs =>
+            simp only [extWhnfTm] at h
+            obtain ⟨xs', hxs, h1⟩ := option_bind_some h
+            have hrxs := TmRed.listRec_step (C := C) (z := z) (c := c) (extWhnfTm_red fuel S hxs)
+            cases xs' with
+            | nil => exact (hrxs.trans .listRec_nil).trans (extWhnfTm_red fuel S h1)
+            | cons _ _ => exact (hrxs.trans .listRec_cons).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | listRec _ _ _ _ | cList _ =>
+                cases h1; exact hrxs
         | split φ u1 ψ u2 =>
             simp only [extWhnfTm] at h
             cases hφ : extCofSatBool DSub.id φ with
@@ -1191,10 +1276,11 @@ mutual
             | cSigma _ _ => cases h1; exact hra.trans .lift_cSigma
             | cPathP _ _ _ => cases h1; exact hra.trans .lift_cPathP
             | cGlue _ _ _ _ => exact (hra.trans .lift_cGlue).trans (extWhnfTm_red fuel S h1)
+            | cList _ => cases h1; exact hra.trans .lift_cList
             | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
-            | fhcom _ _ _ _ _ _ | ann _ _ | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
+            | fhcom _ _ _ _ _ _ | ann _ _ | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ =>
                 cases h1; exact hra
         | cGlue φ u e b =>
             simp only [extWhnfTm] at h
@@ -1269,11 +1355,11 @@ mutual
         | var _ | emptyRec _ _ | tt | true | false | zero | succ _
         | inl _ | inr _ | lam _ _ | pair _ _ | plam _ | abort | fhcom _ _ _ _ _ _
         | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-        | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
+        | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | nil | cons _ _ | cList _ =>
             cases h; exact .refl
 end
 
-/-- Recursive open type normalizer decoding `El` / `Glue` through `Sum`/`Π`/`Σ`
+/-- Recursive open type normalizer decoding `El` / `Glue` through `Sum`/`Π`/`Σ`/`List`
     while leaving erased `PathP` bodies untouched. -/
 private def extNormTyAux : Nat → Sig → {d n : Nat} → Ty d n → Option (Ty d n)
   | 0, _, _, _, _ => none
@@ -1294,6 +1380,9 @@ private def extNormTyAux : Nat → Sig → {d n : Nat} → Ty d n → Option (Ty
               let B1 ← extNormTyAux fuel S A1
               let B2 ← extNormTyAux fuel S A2
               some (.sigma B1 B2)
+          | .list A1 => do
+              let B1 ← extNormTyAux fuel S A1
+              some (.list B1)
           | _ => some A'
 
 /-- Normalize a core type `A` into its `F2`-skeleton / weak-head normal form.
@@ -1333,7 +1422,11 @@ private theorem extNormTyAux_red :
             obtain ⟨B2, hB2, h3⟩ := option_bind_some h2
             cases h3
             exact hr1.trans (.sigma (extNormTyAux_red fuel S hB1) (extNormTyAux_red fuel S hB2))
-        | empty | unit | bool | nat | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ =>
+        | list A1 =>
+            obtain ⟨B1, hB1, h2⟩ := option_bind_some h1
+            cases h2
+            exact hr1.trans (.list (extNormTyAux_red fuel S hB1))
+        | empty | unit | bool | nat | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
             cases h1; exact hr1
 
 theorem extNormTy_red (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n}
