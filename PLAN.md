@@ -131,9 +131,9 @@ flowchart LR
 **Settled `F4` decisions:** Keep direct LL(1) verification in `Feijoa/Frontend/Parser.lean` through `F4` (ADR-07), defer Swan's `Id` to post-v1 (ADR-13), modularize `Feijoa/Model/{Kan,Interp}` before adding `F4` formers (`M4.0`), and separate `L5` fuel monotonicity + bidirectional fuel-sufficiency completeness from full Sterling–Angiuli open conversion normalization.
 
 **Sequenced milestones:**
-1. **`M4.0` (next) — Model Modularization & Prep (`Feijoa/Model/{Kan,Interp}/`):**
-   - Split `Feijoa/Model/Kan.lean` (`8,671` LOC) into `Feijoa/Model/Kan/{Base,PiSigmaPath,Glue,Universe}.lean` + thin re-export barrel `Kan.lean`, and split `Feijoa/Model/Interp.lean` (`4,704` LOC) into `Feijoa/Model/Interp/{Base,Core,F3,Main}.lean` + thin re-export barrel `Interp.lean`. Keep incremental Lean builds fast (`~2–4 s`) with zero behavioral or audit change.
-2. **`M4.1` — `List A` Core, Kernel & Semantic Model (`Syntax/`, `Rules/`, `Kernel/`, `Model/`):**
+1. **`M4.0` (concluded 2026-11-23) — Model Modularization & Prep (`Feijoa/Model/{Kan,Interp}/`):**
+   - Split `Feijoa/Model/Kan.lean` (`8,671` LOC) into `Feijoa/Model/Kan/{Base,PiSigmaPath,Glue,Universe,Equations}.lean` + thin re-export barrel `Kan.lean`, and split `Feijoa/Model/Interp.lean` (`4,704` LOC) into `Feijoa/Model/Interp/{Base,Core,F3,Main}.lean` + thin re-export barrel `Interp.lean`, keeping incremental builds fast (`~2–4 s`) with zero behavioral or audit change.
+2. **`M4.1` (next) — `List A` Core, Kernel & Semantic Model (`Syntax/`, `Rules/`, `Kernel/`, `Model/`):**
    - Add `Ty.list`, `Tm.{nil,cons,listRec,cList}`, `TRen.listMotive`, `TSub.listStep`, `Tm.tsubst3`, `Rules` (`list`, `nil`, `cons`, `listRec`, `com_list_{nil,cons}`, `fhcom_{nil,cons}`, `el_cList`, `lift_cList`), `Stability`, `Inversion`, `Kernel/{Eval,Conv,Check}`, and `Model` (`ListPerN`, `ListPer`, `semTyAt_list`, `com_list`, `adequacy_list`, `adequacy_list_eq`), plus positive/negative tests.
 3. **`M4.2` — `List A` Front End, Extraction & `examples/List.fj` (`Frontend/`, `Extract/`, `examples/`, `tests/extraction.sh`):**
    - Add `List`/`cList`/`nil`/`cons`/`listRec` to `V1` LL(1) `Frontend` (`checkCharModules_sound`), add `DataTy.list`, `CoreIR.{nil,cons,listFold}`, tail-recursive `listFoldHost`, verified `List` JSON `[...]` codec round-trip, and `Residualize` lowering (`extractWith_sound`). Author zero-assumption [`examples/List.fj`](examples/List.fj) (`length`, `append`, `append_length` path proof, `map`, `reverse`, `certAppend`), verify `--verify` (`rfl`) and standalone native C extraction, and pin `adequacy_list` in `Audit.lean`.
@@ -167,5 +167,4 @@ flowchart LR
 
 ## Immediate next steps
 
-1. **Execute `M4.0` (Model Modularization):** split `Feijoa/Model/Kan.lean` and `Feijoa/Model/Interp.lean` into `~1,000–1,800` LOC submodules with thin barrels, keeping `scripts/verify.sh` 7/7 green.
-2. **Execute `M4.1`–`M4.6` (`F4` v1 completion):** built-in `List A` + `CoreIR.listFold` + JSON list codec (`examples/List.fj`), Circle HIT `S¹` + `examples/Circle.fj` + semantic `circle_loop_ne_refl`, Layer `L5` fuel monotonicity & annotated bidirectional completeness (`Feijoa/Kernel/Complete.lean`), and v1 closeout benchmarks.
+1. **Execute `M4.1`–`M4.6` (`F4` v1 completion):** built-in `List A` + `CoreIR.listFold` + JSON list codec (`examples/List.fj`), Circle HIT `S¹` + `examples/Circle.fj` + semantic `circle_loop_ne_refl`, Layer `L5` fuel monotonicity & annotated bidirectional completeness (`Feijoa/Kernel/Complete.lean`), and v1 closeout benchmarks.

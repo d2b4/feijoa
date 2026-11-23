@@ -62,7 +62,7 @@ feijoa/
 │   ├── Syntax/                # Dim, Cof, Term, Subst, SubstLaws
 │   ├── Rules/                 # Cof, Judgments, Stability, Inversion
 │   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check
-│   ├── Model/                 # Presheaf, Step, Universe, Kan, Interp, Soundness
+│   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations}, Interp/{Base,Core,F3,Main}, Soundness
 │   ├── Frontend/              # Span, Lexer, AST, Grammar, Parser, Resolve
 │   ├── Extract/               # CoreIR, Reduce, Residualize, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Check, Extract
