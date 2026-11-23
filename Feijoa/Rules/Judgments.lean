@@ -75,6 +75,9 @@ mutual
         TyWf S Φ Γ B →
         HasType S (φ :: Φ) Γ e (equivTy T B) →
         TyWf S Φ Γ (.glue φ T e B)
+    -- F4: Built-in polymorphic List
+    | list {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ (.list A)
 
   /-- Term typing `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t : A`. -/
   inductive HasType (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -225,6 +228,22 @@ mutual
         HasType S (φ :: Φ) Γ e (equivTy T B) →
         HasType S Φ Γ g (.glue φ T e B) →
         HasType S Φ Γ (.unglue φ e B g) B
+    -- F4: Built-in polymorphic List
+    | nil {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
+        TyWf S Φ Γ A → HasType S Φ Γ .nil (.list A)
+    | cons {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {h t : Tm d n} :
+        HasType S Φ Γ h A → HasType S Φ Γ t (.list A) → HasType S Φ Γ (.cons h t) (.list A)
+    | listRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {C : Ty d (n + 1)}
+        {z : Tm d n} {c : Tm d (n + 3)} {xs : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.list A)) C →
+        HasType S Φ Γ z (C.tsubst1 .nil) →
+        HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
+          c (C.tsubst TSub.listStep) →
+        HasType S Φ Γ xs (.list A) →
+        HasType S Φ Γ (.listRec C z c xs) (C.tsubst1 xs)
+    | cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+        HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cList a) (.u l)
     | conv {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A B : Ty d n} :
         HasType S Φ Γ t A → TyEq S Φ Γ A B → HasType S Φ Γ t B
 
@@ -339,6 +358,13 @@ mutual
         TyEq S Φ Γ (.u (l1 + 1)) (.u (l2 + 1)) → TyEq S Φ Γ (.u l1) (.u l2)
     | u_succ_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Nat} :
         TyEq S Φ Γ (.u l1) (.u l2) → TyEq S Φ Γ (.u (l1 + 1)) (.u (l2 + 1))
+    -- F4: List congruence, Tarski decoding, and injectivity
+    | list {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} :
+        TyEq S Φ Γ A A' → TyEq S Φ Γ (.list A) (.list A')
+    | el_cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+        HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cList a)) (.list (.el a))
+    | list_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
+        TyEq S Φ Γ (.list A1) (.list A2) → TyEq S Φ Γ A1 A2
 
   /-- Judgmental term equality `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
   inductive TmEq (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → Ty d n → Prop where
@@ -896,6 +922,96 @@ mutual
         TmEq S (φ1 :: Φ) Γ e1 e2 (equivTy T B1) →
         TmEq S Φ Γ g1 g2 (.glue φ1 T e1 B1) →
         TmEq S Φ Γ (.unglue φ1 e1 B1 g1) (.unglue φ2 e2 B2 g2) B1
+    -- F4: Built-in polymorphic List β, Kan com/fhcom, lift, and congruences
+    | listRec_nil {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {C : Ty d (n + 1)}
+        {z : Tm d n} {c : Tm d (n + 3)} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.list A)) C →
+        HasType S Φ Γ z (C.tsubst1 .nil) →
+        HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
+          c (C.tsubst TSub.listStep) →
+        TmEq S Φ Γ (.listRec C z c .nil) z (C.tsubst1 .nil)
+    | listRec_cons {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {C : Ty d (n + 1)}
+        {z : Tm d n} {c : Tm d (n + 3)} {h t : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.list A)) C →
+        HasType S Φ Γ z (C.tsubst1 .nil) →
+        HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
+          c (C.tsubst TSub.listStep) →
+        HasType S Φ Γ h A →
+        HasType S Φ Γ t (.list A) →
+        TmEq S Φ Γ (.listRec C z c (.cons h t))
+          (c.tsubst3 h t (.listRec C z c t)) (C.tsubst1 (.cons h t))
+    | com_list_nil {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (.list A) →
+        TmEq S (φ.dshift :: Φ.dshift) Γ.dshift t .nil (.list A) →
+        HasType S Φ Γ b (.list (A.dsubst1 r)) →
+        TmEq S Φ Γ b .nil (.list (A.dsubst1 r)) →
+        TmEq S Φ Γ (.com (.list A) r r' φ t b) .nil (.list (A.dsubst1 r'))
+    | com_list_cons {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
+        {t th tt : Tm (d + 1) n} {b bh bt : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (.list A) →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift th A →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift tt (.list A) →
+        TmEq S (φ.dshift :: Φ.dshift) Γ.dshift t (.cons th tt) (.list A) →
+        HasType S Φ Γ b (.list (A.dsubst1 r)) →
+        HasType S Φ Γ bh (A.dsubst1 r) →
+        HasType S Φ Γ bt (.list (A.dsubst1 r)) →
+        TmEq S Φ Γ b (.cons bh bt) (.list (A.dsubst1 r)) →
+        TmEq S (φ :: Φ) Γ (t.dsubst1 r) b (.list (A.dsubst1 r)) →
+        TmEq S (φ :: Φ) Γ (th.dsubst1 r) bh (A.dsubst1 r) →
+        TmEq S (φ :: Φ) Γ (tt.dsubst1 r) bt (.list (A.dsubst1 r)) →
+        TmEq S Φ Γ (.com (.list A) r r' φ t b)
+          (.cons (.com A r r' φ th bh) (.com (.list A) r r' φ tt bt))
+          (.list (A.dsubst1 r'))
+    | fhcom_nil {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+        TyWf S Φ Γ A →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (Ty.list A).dshift →
+        TmEq S (φ.dshift :: Φ.dshift) Γ.dshift t .nil (Ty.list A).dshift →
+        HasType S Φ Γ b (.list A) →
+        TmEq S Φ Γ b .nil (.list A) →
+        TmEq S Φ Γ (.fhcom (.list A) r r' φ t b) .nil (.list A)
+    | fhcom_cons {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty d n} {r r' : Dim d} {φ : Cof d}
+        {t th tt : Tm (d + 1) n} {b bh bt : Tm d n} :
+        TyWf S Φ Γ A →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (Ty.list A).dshift →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift th A.dshift →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift tt (Ty.list A).dshift →
+        TmEq S (φ.dshift :: Φ.dshift) Γ.dshift t (.cons th tt) (Ty.list A).dshift →
+        HasType S Φ Γ b (.list A) →
+        HasType S Φ Γ bh A →
+        HasType S Φ Γ bt (.list A) →
+        TmEq S Φ Γ b (.cons bh bt) (.list A) →
+        TmEq S (φ :: Φ) Γ (t.dsubst1 r) b (.list A) →
+        TmEq S (φ :: Φ) Γ (th.dsubst1 r) bh A →
+        TmEq S (φ :: Φ) Γ (tt.dsubst1 r) bt (.list A) →
+        TmEq S Φ Γ (.fhcom (.list A) r r' φ t b)
+          (.cons (.com A.dshift r r' φ th bh) (.fhcom (.list A) r r' φ tt bt)) (.list A)
+    | lift_cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+        HasType S Φ Γ a (.u l) →
+        TmEq S Φ Γ (.lift (.cList a)) (.cList (.lift a)) (.u (l + 1))
+    | cons_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {h h' t t' : Tm d n} :
+        TmEq S Φ Γ h h' A →
+        TmEq S Φ Γ t t' (.list A) →
+        TmEq S Φ Γ (.cons h t) (.cons h' t') (.list A)
+    | listRec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+        {C C' : Ty d (n + 1)} {z z' : Tm d n} {c c' : Tm d (n + 3)} {xs xs' : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.list A)) C →
+        TyEq S Φ (.snoc Γ (.list A)) C C' →
+        TmEq S Φ Γ z z' (C.tsubst1 .nil) →
+        TmEq S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
+          c c' (C.tsubst TSub.listStep) →
+        TmEq S Φ Γ xs xs' (.list A) →
+        TmEq S Φ Γ (.listRec C z c xs) (.listRec C' z' c' xs') (C.tsubst1 xs)
+    | cList_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
+        TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cList a) (.cList a') (.u l)
 end
 
 /-! ## Global Signature Well-Formedness (`SigWf`) & Fragment Aliases -/

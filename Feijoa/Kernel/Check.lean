@@ -128,6 +128,32 @@ private theorem subValid_inrSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx
     rw [hty]
     exact .var hCtx j.succ
 
+private theorem subValid_listStep {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {C : Ty d (n + 1)}
+    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (hC : TyWf S Φ (.snoc Γ (.list A)) C) :
+    SubValid S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
+      (.snoc Γ (.list A)) TSub.listStep := by
+  have hAs := hA.tshift hΓ hA
+  have hΓ2 : CtxWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) := .snoc (.snoc hΓ hA) (.list hAs)
+  have hCm : TyWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive) :=
+    hC.tren hΓ2 (RenValid.listMotive Γ A)
+  have hCtx : CtxWf S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive)) :=
+    .snoc hΓ2 hCm
+  intro x
+  refine Fin.cases ?_ (fun j => ?_) x
+  · change HasType S Φ _ (.cons (.var 2) (.var 1)) ((Ty.list A).tshift.tsubst TSub.listStep)
+    have hrep : (Ty.list A).tshift.tsubst TSub.listStep = .list A.tshift.tshift.tshift := by
+      simp only [Ty.tshift, Ty.tsubst_tren, Ty.tren_comp]
+      exact Ty.tsubst_ofRen (TRen.comp (TRen.comp TRen.shift TRen.shift) TRen.shift) (.list A)
+    rw [hrep]
+    exact .cons (.var hCtx 2) (.var hCtx 1)
+  · change HasType S Φ _ (.var j.succ.succ.succ) ((Γ.lookup j).tshift.tsubst TSub.listStep)
+    have hrep : (Γ.lookup j).tshift.tsubst TSub.listStep = (Γ.lookup j).tshift.tshift.tshift := by
+      simp only [Ty.tshift, Ty.tsubst_tren, Ty.tren_comp]
+      exact Ty.tsubst_ofRen (TRen.comp (TRen.comp TRen.shift TRen.shift) TRen.shift) _
+    rw [hrep]
+    exact .var hCtx j.succ.succ.succ
+
 /-! ## Structurally Recursive Bidirectional Checker (`checkTyWf`, `bidir`) -/
 
 mutual
@@ -158,6 +184,7 @@ mutual
         (checkTyWf fuel S (φ :: Φ) Γ T).bind fun _ =>
         (checkTyWf fuel S Φ Γ B).bind fun _ =>
         (bidir fuel S (φ :: Φ) Γ e (some (equivTy T B))).map fun _ => ()
+    | .list A => checkTyWf fuel S Φ Γ A
 
   /-- Single-pass structural bidirectional typing (`none` = infer, `some E` = check against `E`).
       When `expected = some E` and `bidir` returns `.ok T`, `T = E`. -/
@@ -399,6 +426,33 @@ mutual
                 else
                   .error .glueEquivMismatch
             | _ => .error .notGlue
+    | .nil, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .list _ => .ok E
+          | _ => .error .notList
+    | .nil, none => .error .cannotInfer
+    | .cons hd tl, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .list A =>
+              (bidir fuel S Φ Γ hd (some A)).bind fun _ =>
+              (bidir fuel S Φ Γ tl (some (.list A))).map fun _ => E
+          | _ => .error .notList
+    | .cons _ _, none => .error .cannotInfer
+    | .listRec C z c xs, expected =>
+        (bidir fuel S Φ Γ xs none).bind fun Txs =>
+        (whnfTy fuel S Φ Γ Txs).bind fun
+          | .list A =>
+              (checkTyWf fuel S Φ (.snoc Γ (.list A)) C).bind fun _ =>
+              (bidir fuel S Φ Γ z (some (C.tsubst1 .nil))).bind fun _ =>
+              (bidir fuel S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
+                c (some (C.tsubst TSub.listStep))).bind fun _ =>
+              finish fuel S Φ Γ expected (C.tsubst1 xs)
+          | _ => .error .notList
+    | .cList a, expected =>
+        (bidir fuel S Φ Γ a none).bind fun Ta =>
+        (whnfTy fuel S Φ Γ Ta).bind fun
+          | .u l => finish fuel S Φ Γ expected (.u l)
+          | _ => .error .notUniverse
 end
 
 /-- Synthesize a type for `t` in `(Φ, Γ)`. -/
@@ -487,6 +541,9 @@ mutual
           (fun _ hE => by cases hE; exact equivTy_tyWf hT (hB.faceCons φ)) h5
         rw [heeq _ rfl] at he
         exact .glue hT hB he
+    | .list A =>
+        simp only [checkTyWf] at h
+        exact .list (checkTyWf_sound hSig fuel hΓ A h)
 
   theorem bidir_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
       {Φ : FaceCtx d} {Γ : Ctx d n} (hΓ : CtxWf S Φ Γ) (t : Tm d n)
@@ -1040,6 +1097,84 @@ mutual
                             exact finish_sound hSig fuel expected hExp
                               (.unglue hU'_φ hB he_φ (.conv hg hGlueEq)) h8
             | _ => cases h4
+    | .nil =>
+        cases expected with
+        | none => simp only [bidir] at h; cases h
+        | some E =>
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
+            | list A =>
+                cases h1
+                cases hE' with
+                | list hA =>
+                    exact ⟨.conv (.nil hA) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
+    | .cons hd tl =>
+        cases expected with
+        | none => simp only [bidir] at h; cases h
+        | some E =>
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
+            | list A =>
+                obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
+                obtain ⟨_, h4, h5⟩ := CheckOutcome.map_ok h3
+                subst h5
+                cases hE' with
+                | list hA =>
+                    obtain ⟨hhd, hhdeq⟩ := bidir_sound hSig fuel hΓ hd (some A)
+                      (fun _ hE => by cases hE; exact hA) h2
+                    rw [hhdeq _ rfl] at hhd
+                    obtain ⟨htl, htleq⟩ := bidir_sound hSig fuel hΓ tl (some (.list A))
+                      (fun _ hE => by cases hE; exact .list hA) h4
+                    rw [htleq _ rfl] at htl
+                    exact ⟨.conv (.cons hhd htl) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
+    | .listRec C z c xs =>
+        simp only [bidir] at h
+        obtain ⟨Txs, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Txs', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hxs0, _⟩ := bidir_sound hSig fuel hΓ xs none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTxsEq, hTxs'⟩ := whnfTy_sound hSig fuel (hxs0.tyWf hSig) hwh
+        cases Txs' with
+        | list A =>
+            have hxs : HasType S Φ Γ xs (.list A) := .conv hxs0 hTxsEq
+            cases hTxs' with
+            | list hA =>
+                obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+                obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+                obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
+                have hC := checkTyWf_sound hSig fuel (.snoc hΓ (.list hA)) C h3
+                obtain ⟨hz, hzeq⟩ := bidir_sound hSig fuel hΓ z (some (C.tsubst1 .nil))
+                  (fun _ hE => by cases hE; exact hC.tsubst1 hΓ (.nil hA)) h5
+                rw [hzeq _ rfl] at hz
+                have hAs := hA.tshift hΓ hA
+                have hΓ2 : CtxWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) := .snoc (.snoc hΓ hA) (.list hAs)
+                have hCm : TyWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive) :=
+                  hC.tren hΓ2 (RenValid.listMotive Γ A)
+                have hStepCtx : CtxWf S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive)) :=
+                  .snoc hΓ2 hCm
+                have hStepWf : TyWf S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
+                    (C.tsubst TSub.listStep) :=
+                  hC.tsubst hStepCtx (subValid_listStep hΓ hA hC)
+                obtain ⟨hc, hceq⟩ := bidir_sound hSig fuel hStepCtx c (some (C.tsubst TSub.listStep))
+                  (fun _ hE => by cases hE; exact hStepWf) h7
+                rw [hceq _ rfl] at hc
+                exact finish_sound hSig fuel expected hExp (.listRec hA hC hz hc hxs) h8
+        | _ => cases h2
+    | .cList a =>
+        simp only [bidir] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        cases Ta' with
+        | u l =>
+            exact finish_sound hSig fuel expected hExp (.cList (.conv ha0 hTaEq)) h2
+        | _ => cases h2
 end
 
 theorem inferType_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}

@@ -130,6 +130,8 @@ def kernelErrorInfo : KernelError → String × String
       ("NOT_PATH", "expected a dependent path type (PathP)")
   | .notSum =>
       ("NOT_SUM", "expected a disjoint sum type (Sum)")
+  | .notList =>
+      ("NOT_LIST", "expected a list type (List)")
   | .notBool =>
       ("NOT_BOOL", "expected Bool")
   | .notNat =>

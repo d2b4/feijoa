@@ -41,6 +41,7 @@ mutual
     | _, _, _, _, _, .u _ hΓ => hΓ
     | _, _, _, _, _, .el ha => ha.ctxWf
     | _, _, _, _, _, .glue _ hB _ => hB.ctxWf
+    | _, _, _, _, _, .list hA => hA.ctxWf
 
   theorem HasType.ctxWf {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -83,6 +84,10 @@ mutual
     | _, _, _, _, _, _, .lift ha => ha.ctxWf
     | _, _, _, _, _, _, .glueTm _ hB _ _ _ _ => hB.ctxWf
     | _, _, _, _, _, _, .unglue _ hB _ _ => hB.ctxWf
+    | _, _, _, _, _, _, .nil hA => hA.ctxWf
+    | _, _, _, _, _, _, .cons hh _ => hh.ctxWf
+    | _, _, _, _, _, _, .listRec hA _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, .cList ha => ha.ctxWf
     | _, _, _, _, _, _, .conv ht _ => ht.ctxWf
 
   theorem TyEq.ctxWf {S : Sig} :
@@ -119,6 +124,9 @@ mutual
     | _, _, _, _, _, _, .pathP_inj_ty _ h => h.ctxWf
     | _, _, _, _, _, _, .u_pred_inj h => h.ctxWf
     | _, _, _, _, _, _, .u_succ_cong h => h.ctxWf
+    | _, _, _, _, _, _, .list hA => hA.ctxWf
+    | _, _, _, _, _, _, .el_cList ha => ha.ctxWf
+    | _, _, _, _, _, _, .list_inj h => h.ctxWf
 
   theorem TmEq.ctxWf {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -208,6 +216,16 @@ mutual
     | _, _, _, _, _, _, _, .lift_cong ha => ha.ctxWf
     | _, _, _, _, _, _, _, .glueTm_cong _ _ hB _ _ _ _ => hB.ctxWf
     | _, _, _, _, _, _, _, .unglue_cong _ _ hB _ _ => hB.ctxWf
+    | _, _, _, _, _, _, _, .listRec_nil hA _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .listRec_cons hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .com_list_nil _ _ _ hb _ => hb.ctxWf
+    | _, _, _, _, _, _, _, .com_list_cons _ _ _ _ _ hb _ _ _ _ _ _ => hb.ctxWf
+    | _, _, _, _, _, _, _, .fhcom_nil hA _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .fhcom_cons hA _ _ _ _ _ _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .lift_cList ha => ha.ctxWf
+    | _, _, _, _, _, _, _, .cons_cong hh _ => hh.ctxWf
+    | _, _, _, _, _, _, _, .listRec_cong hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .cList_cong ha => ha.ctxWf
 end
 
 theorem CtxWf.inv_snoc {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
@@ -418,6 +436,8 @@ mutual
         exact .glue_cong (CofEq.refl _ _)
           (hT.tsubst_cong (hΔ.faceCons _) (hγ.faceCons _) (hEq.faceCons _))
           (hB.tsubst_cong hΔ hγ hEq) heq
+    | _, _, _, _, _, .list hA, _, _, _, _ => fun hΔ hγ hEq =>
+        .list (hA.tsubst_cong hΔ hγ hEq)
 
   theorem HasType.tsubst_cong {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A →
@@ -566,6 +586,45 @@ mutual
           (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _))
           (hB.tsubst_cong hΔ hγ hEq) heq
           (hg.tsubst_cong hΔ hγ hEq)
+    | _, _, _, _, _, _, .nil hA, _, _, _, _ => fun hΔ hγ _ => .refl (.nil (hA.tsubst hΔ hγ))
+    | _, _, _, _, _, _, .cons hh ht, _, _, _, _ => fun hΔ hγ hEq =>
+        .cons_cong (hh.tsubst_cong hΔ hγ hEq) (ht.tsubst_cong hΔ hγ hEq)
+    | _, _, Φ, Γ, _, _, .listRec (A := A0) (C := C0) hA hC hz hc hxs, _, Δ, γ, γ' => fun hΔ hγ hEq => by
+        rw [Ty.tsubst1_tsubst]
+        have hAγ := hA.tsubst hΔ hγ
+        have hAγs := hAγ.tshift hΔ hAγ
+        have hΔ2 : CtxWf S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.list (A0.tsubst γ).tshift)) :=
+          .snoc (.snoc hΔ hAγ) (.list hAγs)
+        have hCγ := hC.tsubst (.snoc hΔ (.list hAγ)) (hγ.lift hΔ (.list A0) (.list hAγ))
+        have hCeq := hC.tsubst_cong (.snoc hΔ (.list hAγ)) (hγ.lift hΔ (.list A0) (.list hAγ)) (hEq.lift hΔ (.list A0) (.list hAγ))
+        have hCm : TyWf S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.list (A0.tsubst γ).tshift))
+            ((C0.tsubst (TSub.lift γ)).tren TRen.listMotive) :=
+          hCγ.tren hΔ2 (RenValid.listMotive Δ (A0.tsubst γ))
+        have hzeq := hz.tsubst_cong hΔ hγ hEq; rw [Ty.tsubst1_tsubst] at hzeq
+        have hγ2 : SubValid S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.list (A0.tsubst γ).tshift))
+            (.snoc (.snoc Γ A0) (.list A0.tshift)) (TSub.lift2 γ) := by
+          have h := (hγ.lift hΔ A0 hAγ).lift (.snoc hΔ hAγ) (.list A0.tshift) (by
+            simpa only [Ty.tsubst, Ty.tshift_tsubst] using TyWf.list hAγs)
+          simpa only [TSub.lift2, Ty.tsubst, Ty.tshift_tsubst] using h
+        have hEq2 : SubEq S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.list (A0.tsubst γ).tshift))
+            (.snoc (.snoc Γ A0) (.list A0.tshift)) (TSub.lift2 γ) (TSub.lift2 γ') := by
+          have h := (hEq.lift hΔ A0 hAγ).lift (.snoc hΔ hAγ) (.list A0.tshift) (by
+            simpa only [Ty.tsubst, Ty.tshift_tsubst] using TyWf.list hAγs)
+          simpa only [TSub.lift2, Ty.tsubst, Ty.tshift_tsubst] using h
+        have hγ3 : SubValid S Φ (.snoc (.snoc (.snoc Δ (A0.tsubst γ)) (.list (A0.tsubst γ).tshift)) ((C0.tsubst (TSub.lift γ)).tren TRen.listMotive))
+            (.snoc (.snoc (.snoc Γ A0) (.list A0.tshift)) (C0.tren TRen.listMotive)) (TSub.lift3 γ) := by
+          have h := hγ2.lift hΔ2 (C0.tren TRen.listMotive) (by
+            simpa only [Ty.listMotive_tsubst] using hCm)
+          simpa only [TSub.lift3, Ty.listMotive_tsubst] using h
+        have hEq3 : SubEq S Φ (.snoc (.snoc (.snoc Δ (A0.tsubst γ)) (.list (A0.tsubst γ).tshift)) ((C0.tsubst (TSub.lift γ)).tren TRen.listMotive))
+            (.snoc (.snoc (.snoc Γ A0) (.list A0.tshift)) (C0.tren TRen.listMotive)) (TSub.lift3 γ) (TSub.lift3 γ') := by
+          have h := hEq2.lift hΔ2 (C0.tren TRen.listMotive) (by
+            simpa only [Ty.listMotive_tsubst] using hCm)
+          simpa only [TSub.lift3, Ty.listMotive_tsubst] using h
+        have hceq := hc.tsubst_cong (.snoc hΔ2 hCm) hγ3 hEq3
+        rw [Ty.listStep_tsubst] at hceq
+        exact .listRec_cong hAγ hCγ hCeq hzeq hceq (hxs.tsubst_cong hΔ hγ hEq)
+    | _, _, _, _, _, _, .cList ha, _, _, _, _ => fun hΔ hγ hEq => .cList_cong (ha.tsubst_cong hΔ hγ hEq)
     | _, _, _, _, _, _, .conv ht hAB, _, _, _, _ => fun hΔ hγ hEq =>
         .conv (ht.tsubst_cong hΔ hγ hEq) (hAB.tsubst hΔ hγ)
 end
@@ -736,6 +795,7 @@ mutual
         rw [equivTy_dsubst] at heq
         exact .glue_cong (Cof.dsubst_cong hσ _)
           (hT.dsubst_cong hΨ.cons (hσ.faceCons _)) (hB.dsubst_cong hΨ hσ) heq
+    | _, _, _, _, _, .list hA, _, _, _, _ => fun hΨ hσ => .list (hA.dsubst_cong hΨ hσ)
 
   theorem HasType.dsubst_cong {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A →
@@ -877,6 +937,17 @@ mutual
         exact .unglue_cong (Cof.dsubst_cong hσ _)
           ((hT.dsubst σ₁).faceCut hΨ.cons) (hB.dsubst_cong hΨ hσ) heq
           (hg.dsubst_cong hΨ hσ)
+    | _, _, _, _, _, _, .nil hA, _, _, σ₁, _ => fun hΨ _ => .refl (.nil ((hA.dsubst σ₁).faceCut hΨ))
+    | _, _, _, _, _, _, .cons hh ht, _, _, _, _ => fun hΨ hσ =>
+        .cons_cong (hh.dsubst_cong hΨ hσ) (ht.dsubst_cong hΨ hσ)
+    | _, _, _, _, _, _, .listRec hA hC hz hc hxs, _, _, σ₁, _ => fun hΨ hσ => by
+        rw [Ty.tsubst1_dsubst]
+        have hzeq := hz.dsubst_cong hΨ hσ; rw [Ty.tsubst1_dsubst] at hzeq
+        have hceq := hc.dsubst_cong hΨ hσ
+        simp only [Ctx.dsubst, Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm, Ty.listStep_dsubst] at hceq
+        exact .listRec_cong ((hA.dsubst σ₁).faceCut hΨ) ((hC.dsubst σ₁).faceCut hΨ)
+          (hC.dsubst_cong hΨ hσ) hzeq hceq (hxs.dsubst_cong hΨ hσ)
+    | _, _, _, _, _, _, .cList ha, _, _, _, _ => fun hΨ hσ => .cList_cong (ha.dsubst_cong hΨ hσ)
     | _, _, _, _, _, _, .conv ht hAB, _, _, σ₁, _ => fun hΨ hσ =>
         .conv (ht.dsubst_cong hΨ hσ) ((hAB.dsubst σ₁).faceCut hΨ)
 end
@@ -1689,6 +1760,10 @@ theorem TyWf.inv_glue {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     TyWf S Φ Γ (.glue φ T e B) →
       TyWf S (φ :: Φ) Γ T ∧ TyWf S Φ Γ B ∧ HasType S (φ :: Φ) Γ e (equivTy T B)
   | .glue hT hB he => ⟨hT, hB, he⟩
+
+theorem TyWf.inv_list {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
+    TyWf S Φ Γ (.list A) → TyWf S Φ Γ A
+  | .list hA => hA
 
 /-! ### `F3` Helper Typing: `hfiber`, `isContr`, `isEquivTy`, `equivTy`, `idEquiv`, `comGlueReduct`, `comUReduct` -/
 
@@ -3511,6 +3586,52 @@ private theorem sumRec_cong_presup {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
     .trans (hCeq.sym.tsubst hΓ (SubValid.single hΓ ht2)) (TyEq.tsubst1_cong hΓ hC1 ht2 hteq.sym)
   exact ⟨.sumRec hA hB hC1 hu1 hv1 ht1, .conv (.sumRec hA hB hC2 hu2' hv2' ht2) hTy, hC1.tsubst1 hΓ ht1⟩
 
+private theorem listRec_cong_presup {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {C C' : Ty d (n + 1)} {z z' : Tm d n} {c c' : Tm d (n + 3)} {xs xs' : Tm d n}
+    (hA : TyWf S Φ Γ A)
+    (hC1 : TyWf S Φ (.snoc Γ (.list A)) C) (hC2 : TyWf S Φ (.snoc Γ (.list A)) C')
+    (hCeq : TyEq S Φ (.snoc Γ (.list A)) C C')
+    (hz1 : HasType S Φ Γ z (C.tsubst1 .nil)) (hz2 : HasType S Φ Γ z' (C.tsubst1 .nil))
+    (hc1 : HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive)) c (C.tsubst TSub.listStep))
+    (hc2 : HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive)) c' (C.tsubst TSub.listStep))
+    (hxs1 : HasType S Φ Γ xs (.list A)) (hxs2 : HasType S Φ Γ xs' (.list A))
+    (hxseq : TmEq S Φ Γ xs xs' (.list A)) :
+    HasType S Φ Γ (.listRec C z c xs) (C.tsubst1 xs) ∧
+    HasType S Φ Γ (.listRec C' z' c' xs') (C.tsubst1 xs) ∧
+    TyWf S Φ Γ (C.tsubst1 xs) := by
+  have hΓ := hA.ctxWf
+  have hAs := hA.tshift hΓ hA
+  have hΓ2 : CtxWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) := .snoc (.snoc hΓ hA) (.list hAs)
+  have hC2m : TyWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) (C'.tren TRen.listMotive) :=
+    hC2.tren hΓ2 (RenValid.listMotive Γ A)
+  have hCeqm : TyEq S Φ (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive) (C'.tren TRen.listMotive) :=
+    hCeq.tren hΓ2 (RenValid.listMotive Γ A)
+  have hz2' : HasType S Φ Γ z' (C'.tsubst1 .nil) :=
+    .conv hz2 (hCeq.tsubst hΓ (SubValid.single hΓ (.nil hA)))
+  have hsub : SubValid S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C'.tren TRen.listMotive))
+      (.snoc Γ (.list A)) TSub.listStep := by
+    intro x
+    refine Fin.cases ?_ (fun j => ?_) x
+    · change HasType S Φ _ (.cons (.var 2) (.var 1)) ((Ty.list A).tshift.tsubst TSub.listStep)
+      have hrep : (Ty.list A).tshift.tsubst TSub.listStep = .list A.tshift.tshift.tshift := by
+        simp only [Ty.tshift, Ty.tsubst_tren, Ty.tren_comp]
+        exact Ty.tsubst_ofRen (TRen.comp (TRen.comp TRen.shift TRen.shift) TRen.shift) (.list A)
+      rw [hrep]
+      have h2 : HasType S Φ _ (.var 2) A.tshift.tshift.tshift := .var (.snoc hΓ2 hC2m) 2
+      have h1 : HasType S Φ _ (.var 1) (.list A.tshift.tshift.tshift) := .var (.snoc hΓ2 hC2m) 1
+      exact .cons h2 h1
+    · change HasType S Φ _ (.var j.succ.succ.succ) ((Γ.lookup j).tshift.tsubst TSub.listStep)
+      have hrep : (Γ.lookup j).tshift.tsubst TSub.listStep = (Γ.lookup j).tshift.tshift.tshift := by
+        simp only [Ty.tshift, Ty.tsubst_tren, Ty.tren_comp]
+        exact Ty.tsubst_ofRen (TRen.comp (TRen.comp TRen.shift TRen.shift) TRen.shift) _
+      rw [hrep]
+      exact .var (.snoc hΓ2 hC2m) j.succ.succ.succ
+  have hc2' : HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C'.tren TRen.listMotive)) c' (C'.tsubst TSub.listStep) :=
+    .conv (hc2.ctxConv1 hC2m hCeqm.sym) (hCeq.tsubst (.snoc hΓ2 hC2m) hsub)
+  have hTy : TyEq S Φ Γ (C'.tsubst1 xs') (C.tsubst1 xs) :=
+    .trans (hCeq.sym.tsubst hΓ (SubValid.single hΓ hxs2)) (TyEq.tsubst1_cong hΓ hC1 hxs2 hxseq.sym)
+  exact ⟨.listRec hA hC1 hz1 hc1 hxs1, .conv (.listRec hA hC2 hz2' hc2' hxs2) hTy, hC1.tsubst1 hΓ hxs1⟩
+
 private theorem split_cong_presup {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {φ₁ φ₂ ψ₁ ψ₂ : Cof d} {t₁ t₂ u₁ u₂ : Tm d n} {A : Ty d n}
     (hcov : CofEntails Φ (.cor φ₁ ψ₁)) (hA : TyWf S Φ Γ A)
@@ -3675,6 +3796,10 @@ mutual
     | _, _, _, _, _, _, .lift ha => .u _ ha.ctxWf
     | _, _, _, _, _, _, .glueTm hT hB he _ _ _ => .glue hT hB he
     | _, _, _, _, _, _, .unglue _ hB _ _ => hB
+    | _, _, _, _, _, _, .nil hA => .list hA
+    | _, _, _, _, _, _, .cons hh _ => .list (hh.tyWf hSig)
+    | _, _, _, _, _, _, .listRec _ hC _ _ hxs => hC.tsubst1 hxs.ctxWf hxs
+    | _, _, _, _, _, _, .cList ha => .u _ ha.ctxWf
     | _, _, _, _, _, _, .conv _ hAB => (hAB.tyWfs hSig).2
 
   theorem TyEq.tyWfs {S : Sig} (hSig : SigWf S) :
@@ -3747,6 +3872,13 @@ mutual
         ⟨h1.inv_pathP.1.dsubst1 r, h2.inv_pathP.1.dsubst1 r⟩
     | _, _, _, _, _, _, .u_pred_inj h => ⟨.u _ h.ctxWf, .u _ h.ctxWf⟩
     | _, _, _, _, _, _, .u_succ_cong h => ⟨.u _ h.ctxWf, .u _ h.ctxWf⟩
+    | _, _, _, _, _, _, .list hA =>
+        let ⟨hA1, hA2⟩ := hA.tyWfs hSig
+        ⟨.list hA1, .list hA2⟩
+    | _, _, _, _, _, _, .el_cList ha => ⟨.el (.cList ha), .list (.el ha)⟩
+    | _, _, _, _, _, _, .list_inj h =>
+        let ⟨h1, h2⟩ := h.tyWfs hSig
+        ⟨h1.inv_list, h2.inv_list⟩
 
   theorem TmEq.presup {S : Sig} (hSig : SigWf S) :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -4065,6 +4197,53 @@ mutual
         let hg2' : HasType S _ _ _ (.glue _ _ _ _) :=
           .conv hg2 (.glue_cong hφ (.refl hT) hB he)
         ⟨.unglue hT hB1 he1 hg1, .conv (.unglue (hT.faceCut hcut) hB2 he2' hg2') hB.sym, hB1⟩
+    | _, _, _, _, _, _, _, .listRec_nil hA hC hz hc =>
+        let hΓ := hA.ctxWf
+        ⟨.listRec hA hC hz hc (.nil hA), hz, hC.tsubst1 hΓ (.nil hA)⟩
+    | _, _, _, _, _, _, _, .listRec_cons hA hC hz hc hh ht =>
+        let hΓ := hA.ctxWf
+        let hrec := HasType.listRec hA hC hz hc ht
+        let hrec' : HasType S _ _ _ ((Ty.tren TRen.listMotive _).tsubst2 _ _) := by
+          rw [Ty.listMotive_tsubst2]; exact hrec
+        let hstep := hc.tsubst3 hΓ hh (by simp only [Ty.tsubst1, Ty.tsubst]; rw [← Ty.tsubst1, Ty.tsubst1_tshift]; exact ht) hrec'
+        ⟨.listRec hA hC hz hc (.cons hh ht),
+          by simp only [Ty.tsubst1, Ty.tsubst3, Ty.tsubst_comp, TSub.pair3_listStep] at hstep ⊢; exact hstep,
+          hC.tsubst1 hΓ (.cons hh ht)⟩
+    | _, _, _, _, _, _, _, .com_list_nil hA ht hteq hb hbeq =>
+        let hcap := (hteq.dsubst1_face _).trans (hbeq.faceCons _).sym
+        ⟨.com (.list hA) ht hb hcap, .nil (hA.dsubst1 _), .list (hA.dsubst1 _)⟩
+    | _, _, _, _, _, _, _, .com_list_cons hA ht hth htt _ hb hbh hbt _ hcap hcaph hcapt =>
+        ⟨.com (.list hA) ht hb hcap,
+          .cons (.com hA hth hbh hcaph) (.com (.list hA) htt hbt hcapt),
+          .list (hA.dsubst1 _)⟩
+    | _, _, _, _, _, _, _, .fhcom_nil (r := r) hA ht hteq hb hbeq =>
+        let hcap : TmEq S _ _ _ _ (.list _) := by
+          have h := hteq.dsubst1_face r; rw [Ty.dsubst1_dshift] at h
+          exact h.trans (hbeq.faceCons _).sym
+        ⟨.fhcom rfl (.list hA) ht hb hcap, .nil hA, .list hA⟩
+    | _, _, _, _, _, _, _, .fhcom_cons (r := r) (r' := r') hA ht hth htt _ hb hbh hbt _ hcap hcaph hcapt =>
+        let hcomH : HasType S _ _ (.com _ r r' _ _ _) _ := by
+          have h := HasType.com (r := r) (r' := r') hA.dshift hth (by rw [Ty.dsubst1_dshift]; exact hbh)
+            (by rw [Ty.dsubst1_dshift]; exact hcaph)
+          rw [Ty.dsubst1_dshift] at h; exact h
+        ⟨.fhcom rfl (.list hA) ht hb hcap,
+          .cons hcomH (.fhcom rfl (.list hA) htt hbt hcapt),
+          .list hA⟩
+    | _, _, _, _, _, _, _, .lift_cList ha =>
+        ⟨.lift (.cList ha), .cList (.lift ha), .u _ ha.ctxWf⟩
+    | _, _, _, _, _, _, _, .cons_cong hh ht =>
+        let ⟨hh1, hh2, hA⟩ := hh.presup hSig
+        let ⟨ht1, ht2, _⟩ := ht.presup hSig
+        ⟨.cons hh1 ht1, .cons hh2 ht2, .list hA⟩
+    | _, _, _, _, _, _, _, .listRec_cong hA hC1 hC hz hc hxs =>
+        let ⟨_, hC2⟩ := hC.tyWfs hSig
+        let ⟨hz1, hz2, _⟩ := hz.presup hSig
+        let ⟨hc1, hc2, _⟩ := hc.presup hSig
+        let ⟨hxs1, hxs2, _⟩ := hxs.presup hSig
+        listRec_cong_presup hA hC1 hC2 hC hz1 hz2 hc1 hc2 hxs1 hxs2 hxs
+    | _, _, _, _, _, _, _, .cList_cong ha =>
+        let ⟨ha1, ha2, hU⟩ := ha.presup hSig
+        ⟨.cList ha1, .cList ha2, hU⟩
 end
 
 theorem TmEq.hasTypes {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -4194,6 +4373,15 @@ private def HasTypeHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : 
   | .unglue φ e B g, T =>
       ∃ U, TyWf S (φ :: Φ) Γ U ∧ TyWf S Φ Γ B ∧ HasType S (φ :: Φ) Γ e (equivTy U B) ∧
         HasType S Φ Γ g (.glue φ U e B) ∧ TyEq S Φ Γ B T
+  | .nil, T => ∃ A, TyWf S Φ Γ A ∧ TyEq S Φ Γ (.list A) T
+  | .cons h t, T =>
+      ∃ A, TyWf S Φ Γ A ∧ HasType S Φ Γ h A ∧ HasType S Φ Γ t (.list A) ∧ TyEq S Φ Γ (.list A) T
+  | .listRec C z c xs, T =>
+      ∃ A, TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ (.list A)) C ∧
+        HasType S Φ Γ z (C.tsubst1 .nil) ∧
+        HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive)) c (C.tsubst TSub.listStep) ∧
+        HasType S Φ Γ xs (.list A) ∧ TyEq S Φ Γ (C.tsubst1 xs) T
+  | .cList a, T => ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u l) T
 
 private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t : Tm d n} {T1 T2 : Ty d n} (h : HasTypeHead S Φ Γ t T1) (hT : TyEq S Φ Γ T1 T2) :
@@ -4245,6 +4433,11 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
       exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, .trans h.2.2.2.2.2.2 hT⟩
   | unglue _ _ _ _ =>
       let ⟨U, hU, hB, he, hg, heq⟩ := h; exact ⟨U, hU, hB, he, hg, .trans heq hT⟩
+  | nil => let ⟨A, hA, heq⟩ := h; exact ⟨A, hA, .trans heq hT⟩
+  | cons _ _ => let ⟨A, hA, hh, ht, heq⟩ := h; exact ⟨A, hA, hh, ht, .trans heq hT⟩
+  | listRec _ _ _ _ =>
+      let ⟨A, hA, hC, hz, hc, hxs, heq⟩ := h; exact ⟨A, hA, hC, hz, hc, hxs, .trans heq hT⟩
+  | cList _ => let ⟨l, ha, heq⟩ := h; exact ⟨l, ha, .trans heq hT⟩
 
 private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
     ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {T : Ty d n},
@@ -4293,6 +4486,11 @@ private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
   | _, _, _, _, _, _, .glueTm hT hB he ht ha hbd =>
       ⟨hT, hB, he, ht, ha, hbd, .refl (.glue hT hB he)⟩
   | _, _, _, _, _, _, .unglue hT hB he hg => ⟨_, hT, hB, he, hg, .refl hB⟩
+  | _, _, _, _, _, _, .nil hA => ⟨_, hA, .refl (.list hA)⟩
+  | _, _, _, _, _, _, .cons hh ht => ⟨_, hh.tyWf hSig, hh, ht, .refl (.list (hh.tyWf hSig))⟩
+  | _, _, _, _, _, _, .listRec hA hC hz hc hxs =>
+      ⟨_, hA, hC, hz, hc, hxs, .refl (hC.tsubst1 hxs.ctxWf hxs)⟩
+  | _, _, _, _, _, _, .cList ha => ⟨_, ha, .refl (.u _ ha.ctxWf)⟩
   | _, _, _, _, _, _, .conv ht hAB => hasTypeHead_conv hSig (ht.toHead hSig) hAB
 
 theorem HasType.inv_var {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -4492,6 +4690,30 @@ theorem HasType.inv_unglue {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx 
       HasType S Φ Γ g (.glue φ U e B) ∧ TyEq S Φ Γ B T :=
   h.toHead hSig
 
+theorem HasType.inv_nil {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {T : Ty d n} (h : HasType S Φ Γ .nil T) :
+    ∃ A, TyWf S Φ Γ A ∧ TyEq S Φ Γ (.list A) T :=
+  h.toHead hSig
+
+theorem HasType.inv_cons {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {hd tl : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.cons hd tl) T) :
+    ∃ A, TyWf S Φ Γ A ∧ HasType S Φ Γ hd A ∧ HasType S Φ Γ tl (.list A) ∧ TyEq S Φ Γ (.list A) T :=
+  h.toHead hSig
+
+theorem HasType.inv_listRec {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {C : Ty d (n + 1)} {z : Tm d n} {c : Tm d (n + 3)} {xs : Tm d n} {T : Ty d n}
+    (h : HasType S Φ Γ (.listRec C z c xs) T) :
+    ∃ A, TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ (.list A)) C ∧
+      HasType S Φ Γ z (C.tsubst1 .nil) ∧
+      HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive)) c (C.tsubst TSub.listStep) ∧
+      HasType S Φ Γ xs (.list A) ∧ TyEq S Φ Γ (C.tsubst1 xs) T :=
+  h.toHead hSig
+
+theorem HasType.inv_cList {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {a : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.cList a) T) :
+    ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u l) T :=
+  h.toHead hSig
+
 /-! ### Derived Kan & Constructor Injectivity Rules -/
 
 /-- `com` at `Unit` reduces to `tt` by `unit_eta`. -/
@@ -4590,6 +4812,86 @@ theorem TmEq.inr_inj {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
     have hr := TmEq.sumRec_cong hA hB (.refl hC) (.refl hvL) (.refl hvR) h
     rw [hSubTy] at hr; exact hr
   exact .trans h1.sym (.trans hcong h2)
+
+/-- Constructor injectivity for `List.cons` head (derived via `listRec` projection). -/
+theorem TmEq.cons_inj_head {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {h1 t1 h2 t2 : Tm d n}
+    (h : TmEq S Φ Γ (.cons h1 t1) (.cons h2 t2) (.list A)) :
+    TmEq S Φ Γ h1 h2 A := by
+  let ⟨hc1, hc2, hList⟩ := h.presup hSig
+  have hA := hList.inv_list
+  let ⟨_, _, hh1_raw, ht1_raw, hEq1⟩ := hc1.inv_cons hSig
+  let ⟨_, _, hh2_raw, ht2_raw, hEq2⟩ := hc2.inv_cons hSig
+  have hh1 : HasType S Φ Γ h1 A := .conv hh1_raw hEq1.list_inj
+  have ht1 : HasType S Φ Γ t1 (.list A) := .conv ht1_raw hEq1
+  have hh2 : HasType S Φ Γ h2 A := .conv hh2_raw hEq2.list_inj
+  have ht2 : HasType S Φ Γ t2 (.list A) := .conv ht2_raw hEq2
+  have hΓ := hA.ctxWf
+  have hC : TyWf S Φ (.snoc Γ (.list A)) A.tshift := TyWf.tshift hΓ (.list hA) hA
+  have hAs := hA.tshift hΓ hA
+  have hΓ2 : CtxWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) := .snoc (.snoc hΓ hA) (.list hAs)
+  have hCm : TyWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) (A.tshift.tren TRen.listMotive) :=
+    hC.tren hΓ2 (RenValid.listMotive Γ A)
+  have hSubTy : ∀ w : Tm d n, A.tshift.tsubst1 w = A := fun w => by
+    rw [Ty.tshift, Ty.tsubst1, Ty.tsubst_tren]; exact Ty.tsubst_id A
+  have hStepTy : A.tshift.tsubst TSub.listStep = A.tshift.tshift.tshift := by
+    simp only [Ty.tshift, Ty.tsubst_tren, Ty.tren_comp]
+    exact Ty.tsubst_ofRen (TRen.comp (TRen.comp TRen.shift TRen.shift) TRen.shift) A
+  have hz : HasType S Φ Γ h1 (A.tshift.tsubst1 .nil) := by rw [hSubTy]; exact hh1
+  have hc : HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (A.tshift.tren TRen.listMotive))
+      (.var 2) (A.tshift.tsubst TSub.listStep) := by
+    rw [hStepTy]; exact .var (.snoc hΓ2 hCm) 2
+  have heq1 : TmEq S Φ Γ (.listRec A.tshift h1 (.var 2) (.cons h1 t1)) h1 A := by
+    have hr := TmEq.listRec_cons hA hC hz hc hh1 ht1
+    rw [hSubTy] at hr; exact hr
+  have heq2 : TmEq S Φ Γ (.listRec A.tshift h1 (.var 2) (.cons h2 t2)) h2 A := by
+    have hr := TmEq.listRec_cons hA hC hz hc hh2 ht2
+    rw [hSubTy] at hr; exact hr
+  have hcong : TmEq S Φ Γ (.listRec A.tshift h1 (.var 2) (.cons h1 t1))
+      (.listRec A.tshift h1 (.var 2) (.cons h2 t2)) A := by
+    have hr := TmEq.listRec_cong hA hC (.refl hC) (.refl hz) (.refl hc) h
+    rw [hSubTy] at hr; exact hr
+  exact .trans heq1.sym (.trans hcong heq2)
+
+/-- Constructor injectivity for `List.cons` tail (derived via `listRec` projection). -/
+theorem TmEq.cons_inj_tail {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {h1 t1 h2 t2 : Tm d n}
+    (h : TmEq S Φ Γ (.cons h1 t1) (.cons h2 t2) (.list A)) :
+    TmEq S Φ Γ t1 t2 (.list A) := by
+  let ⟨hc1, hc2, hList⟩ := h.presup hSig
+  have hA := hList.inv_list
+  let ⟨_, _, hh1_raw, ht1_raw, hEq1⟩ := hc1.inv_cons hSig
+  let ⟨_, _, hh2_raw, ht2_raw, hEq2⟩ := hc2.inv_cons hSig
+  have hh1 : HasType S Φ Γ h1 A := .conv hh1_raw hEq1.list_inj
+  have ht1 : HasType S Φ Γ t1 (.list A) := .conv ht1_raw hEq1
+  have hh2 : HasType S Φ Γ h2 A := .conv hh2_raw hEq2.list_inj
+  have ht2 : HasType S Φ Γ t2 (.list A) := .conv ht2_raw hEq2
+  have hΓ := hA.ctxWf
+  have hC : TyWf S Φ (.snoc Γ (.list A)) (Ty.list A).tshift := TyWf.tshift hΓ (.list hA) (.list hA)
+  have hAs := hA.tshift hΓ hA
+  have hΓ2 : CtxWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) := .snoc (.snoc hΓ hA) (.list hAs)
+  have hCm : TyWf S Φ (.snoc (.snoc Γ A) (.list A.tshift)) ((Ty.list A).tshift.tren TRen.listMotive) :=
+    hC.tren hΓ2 (RenValid.listMotive Γ A)
+  have hSubTy : ∀ w : Tm d n, (Ty.list A).tshift.tsubst1 w = .list A := fun w => by
+    rw [Ty.tshift, Ty.tsubst1, Ty.tsubst_tren]; exact Ty.tsubst_id (.list A)
+  have hStepTy : (Ty.list A).tshift.tsubst TSub.listStep = (Ty.list A).tshift.tshift.tshift := by
+    simp only [Ty.tshift, Ty.tsubst_tren, Ty.tren_comp]
+    exact Ty.tsubst_ofRen (TRen.comp (TRen.comp TRen.shift TRen.shift) TRen.shift) (.list A)
+  have hz : HasType S Φ Γ .nil ((Ty.list A).tshift.tsubst1 .nil) := by rw [hSubTy]; exact .nil hA
+  have hc : HasType S Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) ((Ty.list A).tshift.tren TRen.listMotive))
+      (.var 1) ((Ty.list A).tshift.tsubst TSub.listStep) := by
+    rw [hStepTy]; exact .var (.snoc hΓ2 hCm) 1
+  have heq1 : TmEq S Φ Γ (.listRec (Ty.list A).tshift .nil (.var 1) (.cons h1 t1)) t1 (.list A) := by
+    have hr := TmEq.listRec_cons hA hC hz hc hh1 ht1
+    rw [hSubTy] at hr; exact hr
+  have heq2 : TmEq S Φ Γ (.listRec (Ty.list A).tshift .nil (.var 1) (.cons h2 t2)) t2 (.list A) := by
+    have hr := TmEq.listRec_cons hA hC hz hc hh2 ht2
+    rw [hSubTy] at hr; exact hr
+  have hcong : TmEq S Φ Γ (.listRec (Ty.list A).tshift .nil (.var 1) (.cons h1 t1))
+      (.listRec (Ty.list A).tshift .nil (.var 1) (.cons h2 t2)) (.list A) := by
+    have hr := TmEq.listRec_cong hA hC (.refl hC) (.refl hz) (.refl hc) h
+    rw [hSubTy] at hr; exact hr
+  exact .trans heq1.sym (.trans hcong heq2)
 
 
 end Feijoa.Rules

@@ -78,6 +78,7 @@ mutual
         match cofDownAt k φ, tyDownAt k T, tmDownAt k e, tyDownAt k B with
         | some φ', some T', some e', some B' => some (.glue φ' T' e' B')
         | _, _, _, _ => none
+    | .list A => (tyDownAt k A).map .list
 
   private def tmDownAt {d n : Nat} (k : Nat) : Tm (d + k + 1) n → Option (Tm (d + k) n)
     | .var x => some (.var x)
@@ -175,6 +176,16 @@ mutual
         match cofDownAt k φ, tmDownAt k e, tyDownAt k B, tmDownAt k g with
         | some φ', some e', some B', some g' => some (.unglue φ' e' B' g')
         | _, _, _, _ => none
+    | .nil => some .nil
+    | .cons h t =>
+        match tmDownAt k h, tmDownAt k t with
+        | some h', some t' => some (.cons h' t')
+        | _, _ => none
+    | .listRec C z c xs =>
+        match tyDownAt k C, tmDownAt k z, tmDownAt k c, tmDownAt k xs with
+        | some C', some z', some c', some xs' => some (.listRec C' z' c' xs')
+        | _, _, _, _ => none
+    | .cList a => (tmDownAt k a).map .cList
 end
 
 private theorem dimDownAt_sound {d : Nat} :
@@ -287,6 +298,10 @@ mutual
               · cases h
                 simp only [Ty.dsubst, cofDownAt_sound k _ _ hφ, tyDownAt_sound k _ _ hT,
                   tmDownAt_sound k _ _ he, tyDownAt_sound k _ _ hB]
+    | _, k, .list A, _, h => by
+        simp only [tyDownAt, Option.map_eq_some_iff] at h
+        rcases h with ⟨A0, hA0, rfl⟩
+        simp only [Ty.dsubst, tyDownAt_sound k _ _ hA0]
 
   private theorem tmDownAt_sound {d : Nat} :
       ∀ {n : Nat} (k : Nat) (t : Tm (d + k + 1) n) (t' : Tm (d + k) n),
@@ -541,6 +556,31 @@ mutual
               · cases h
                 simp only [Tm.dsubst, cofDownAt_sound k _ _ hφ, tmDownAt_sound k _ _ he,
                   tyDownAt_sound k _ _ hB, tmDownAt_sound k _ _ hg]
+    | _, _, .nil, _, h => by simp only [tmDownAt, Option.some.injEq] at h; subst h; rfl
+    | _, k, .cons hd tl, _, h => by
+        simp only [tmDownAt] at h
+        cases hhd : tmDownAt k hd <;> rw [hhd] at h
+        · cases h
+        · cases htl : tmDownAt k tl <;> rw [htl] at h
+          · cases h
+          · cases h; simp only [Tm.dsubst, tmDownAt_sound k _ _ hhd, tmDownAt_sound k _ _ htl]
+    | _, k, .listRec C z c xs, _, h => by
+        simp only [tmDownAt] at h
+        cases hC : tyDownAt k C <;> rw [hC] at h
+        · cases h
+        · cases hz : tmDownAt k z <;> rw [hz] at h
+          · cases h
+          · cases hc : tmDownAt k c <;> rw [hc] at h
+            · cases h
+            · cases hxs : tmDownAt k xs <;> rw [hxs] at h
+              · cases h
+              · cases h
+                simp only [Tm.dsubst, tyDownAt_sound k _ _ hC, tmDownAt_sound k _ _ hz,
+                  tmDownAt_sound k _ _ hc, tmDownAt_sound k _ _ hxs]
+    | _, k, .cList a, _, h => by
+        simp only [tmDownAt, Option.map_eq_some_iff] at h
+        rcases h with ⟨a0, ha0, rfl⟩
+        simp only [Tm.dsubst, tmDownAt_sound k _ _ ha0]
 end
 
 private def tyDown0 {d n : Nat} (A : Ty (d + 1) n) : Option (Ty d n) := tyDownAt 0 A
@@ -590,7 +630,7 @@ private theorem decodeIfF3Ty_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
     TyEq S Φ Γ A A' ∧ TyWf S Φ Γ A' := by
   cases A with
   | el _ | glue _ _ _ _ => exact hwTy hA h
-  | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ =>
+  | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | list _ =>
       cases h; exact ⟨.refl hA, hA⟩
 
 /-- Structural neutral type synthesis parameterized by a monomorphic type weak-head
@@ -606,6 +646,7 @@ def synthNeutralTyWith {d n : Nat}
   | .boolRec C t _ _ => .ok (some (C.tsubst1 t))
   | .natRec C _ _ t => .ok (some (C.tsubst1 t))
   | .sumRec C _ _ t => .ok (some (C.tsubst1 t))
+  | .listRec C _ _ xs => .ok (some (C.tsubst1 xs))
   | .app f u =>
       (synthNeutralTyWith wTy S Γ f).bind fun
         | none => .ok none
@@ -670,6 +711,11 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
       simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
       subst hs
       obtain ⟨_, _, _, _, _, _, _, _, hEq⟩ := ht.inv_sumRec hSig
+      exact hEq
+  | .listRec _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, hEq⟩ := ht.inv_listRec hSig
       exact hEq
   | .app f u, _, _, ht, hs => by
       obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
@@ -776,7 +822,8 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
   | .pair _ _, _, _, _, hs | .plam _, _, _, _, hs | .abort, _, _, _, hs
   | .split _ _ _ _, _, _, _, hs
   | .cSum _ _, _, _, _, hs | .cPi _ _, _, _, _, hs | .cSigma _ _, _, _, _, hs
-  | .cPathP _ _ _, _, _, _, hs | .cGlue _ _ _ _, _, _, _, hs | .lift _, _, _, _, hs => by
+  | .cPathP _ _ _, _, _, _, hs | .cGlue _ _ _ _, _, _, _, hs | .lift _, _, _, _, hs
+  | .nil, _, _, _, hs | .cons _ _, _, _, _, hs | .cList _, _, _, _, hs => by
       cases hs
 
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
@@ -802,6 +849,7 @@ mutual
               | .cSigma x y => .ok (.sigma (.el x) (.el y))
               | .cPathP x x0 x1 => .ok (.pathP (.el x) x0 x1)
               | .cGlue φ t e b => whnfTy fuel S Φ Γ (.glue φ (.el t) e (.el b))
+              | .cList x => .ok (.list (.el x))
               | .lift x => whnfTy fuel S Φ Γ (.el x)
               | _ => .ok (.el a')
         | .glue φ T e B =>
@@ -881,6 +929,12 @@ mutual
               | .inl a => whnfTm fuel unfoldConst S Φ Γ (u.tsubst1 a)
               | .inr b => whnfTm fuel unfoldConst S Φ Γ (v.tsubst1 b)
               | _ => .ok (.sumRec C u v s')
+        | .listRec C z c xs =>
+            (whnfTm fuel true S Φ Γ xs).bind fun xs' =>
+              match xs' with
+              | .nil => whnfTm fuel unfoldConst S Φ Γ z
+              | .cons hd tl => whnfTm fuel unfoldConst S Φ Γ (c.tsubst3 hd tl (.listRec C z c tl))
+              | _ => .ok (.listRec C z c xs')
         | .split φ u ψ v =>
             if entailsDec d Φ φ then
               whnfTm fuel unfoldConst S Φ Γ u
@@ -926,6 +980,32 @@ mutual
                             (whnfTm fuel true S (φ.dshift :: Φ.dshift) Γ.dshift u).bind fun u' =>
                               match u' with
                               | .inr u0 => whnfTm fuel unfoldConst S Φ Γ (.inr (.com B0 r r' φ u0 b0))
+                              | _ => fallback ()
+                      | _ => fallback ()
+                | .list A0 =>
+                    let fallback : Unit → CheckOutcome (Tm d _) := fun _ =>
+                      match tyDown0 (.list A0) with
+                      | some (.list A1) =>
+                          whnfTm fuel unfoldConst S Φ Γ (.fhcom (.list A1) r r' φ u b)
+                      | _ => .ok (.com (.list A0) r r' φ u b)
+                    (whnfTm fuel true S Φ Γ b).bind fun b' =>
+                      match b' with
+                      | .nil =>
+                          if entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot then
+                            .ok .nil
+                          else
+                            (whnfTm fuel true S (φ.dshift :: Φ.dshift) Γ.dshift u).bind fun u' =>
+                              match u' with
+                              | .nil => .ok .nil
+                              | _ => fallback ()
+                      | .cons bh bt =>
+                          if entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot then
+                            whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0 r r' φ .abort bh) (.com (.list A0) r r' φ .abort bt))
+                          else
+                            (whnfTm fuel true S (φ.dshift :: Φ.dshift) Γ.dshift u).bind fun u' =>
+                              match u' with
+                              | .cons uh ut =>
+                                  whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0 r r' φ uh bh) (.com (.list A0) r r' φ ut bt))
                               | _ => fallback ()
                       | _ => fallback ()
                 | .u _ => whnfTm fuel unfoldConst S Φ Γ (comUReduct r r' φ u b)
@@ -998,6 +1078,27 @@ mutual
                             | .inr u0 => whnfTm fuel unfoldConst S Φ Γ (.inr (.com B0.dshift r r' φ u0 b0))
                             | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
                     | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
+              | .list A0 =>
+                  (whnfTm fuel true S Φ Γ b).bind fun b' =>
+                    match b' with
+                    | .nil =>
+                        if entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot then
+                          .ok .nil
+                        else
+                          (whnfTm fuel true S (φ.dshift :: Φ.dshift) Γ.dshift u).bind fun u' =>
+                            match u' with
+                            | .nil => .ok .nil
+                            | _ => .ok (.fhcom (.list A0) r r' φ u b)
+                    | .cons bh bt =>
+                        if entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot then
+                          whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0.dshift r r' φ .abort bh) (.fhcom (.list A0) r r' φ .abort bt))
+                        else
+                          (whnfTm fuel true S (φ.dshift :: Φ.dshift) Γ.dshift u).bind fun u' =>
+                            match u' with
+                            | .cons uh ut =>
+                                whnfTm fuel unfoldConst S Φ Γ (.cons (.com A0.dshift r r' φ uh bh) (.fhcom (.list A0) r r' φ ut bt))
+                            | _ => .ok (.fhcom (.list A0) r r' φ u b)
+                    | _ => .ok (.fhcom (.list A0) r r' φ u b)
               | _ => .ok (.fhcom A r r' φ u b)
         | .cGlue φ u e b =>
             if entailsDec d Φ φ then
@@ -1034,6 +1135,7 @@ mutual
               | .cSigma x y => .ok (.cSigma (.lift x) (.lift y))
               | .cPathP x x0 x1 => .ok (.cPathP (.lift x) x0 x1)
               | .cGlue φ u e b => whnfTm fuel unfoldConst S Φ Γ (.cGlue φ (.lift u) e (.lift b))
+              | .cList x => .ok (.cList (.lift x))
               | _ => .ok (.lift a')
         | _ => .ok t
 end
@@ -1248,6 +1350,127 @@ private theorem fhcom_inr_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Face
   have hcap0 := TmEq.inr_inj hSig hcapInr
   exact .conv (.fhcom_inr hA0 hB0 hu hu0 huEq hb hb0 hbEq hcap hcap0) hTyEq
 
+private theorem com_list_cons_bot_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A0 : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b bh bt : Tm d n} {T : Ty d n}
+    (hA0 : TyWf S Φ.dshift Γ.dshift A0)
+    (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.list A0))
+    (hb : HasType S Φ Γ b (.list (A0.dsubst1 r)))
+    (hbEq : TmEq S Φ Γ b (.cons bh bt) (.list (A0.dsubst1 r)))
+    (hb' : HasType S Φ Γ (.cons bh bt) (.list (A0.dsubst1 r)))
+    (hcap : TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.list (A0.dsubst1 r)))
+    (hbot' : CofEntails (φ.dshift :: Φ.dshift) .cbot)
+    (hTyEq : TyEq S Φ Γ (.list (A0.dsubst1 r')) T) :
+    TmEq S Φ Γ (.com (.list A0) r r' φ u b)
+      (.cons (.com A0 r r' φ .abort bh) (.com (.list A0) r r' φ .abort bt)) T := by
+  obtain ⟨_, _, hbh_raw, hbt_raw, hListB⟩ := hb'.inv_cons hSig
+  have hbh : HasType S Φ Γ bh (A0.dsubst1 r) := .conv hbh_raw hListB.list_inj
+  have hbt : HasType S Φ Γ bt (.list (A0.dsubst1 r)) := .conv hbt_raw hListB
+  have hbot : CofEntails (φ :: Φ) .cbot := cofEntails_bot_down hbot'
+  have habh : HasType S (φ.dshift :: Φ.dshift) Γ.dshift .abort A0 := .abort hbot' (hA0.faceCons _)
+  have habt : HasType S (φ.dshift :: Φ.dshift) Γ.dshift .abort (.list A0) := .abort hbot' (.list (hA0.faceCons _))
+  have huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift u (.cons .abort .abort) (.list A0) :=
+    .absurd hbot' hu (.cons habh habt)
+  have hcaph : TmEq S (φ :: Φ) Γ (Tm.abort.dsubst1 r) bh (A0.dsubst1 r) :=
+    .absurd hbot (.abort hbot ((hA0.dsubst1 r).faceCons _)) (hbh.faceCons _)
+  have hcapt : TmEq S (φ :: Φ) Γ (Tm.abort.dsubst1 r) bt (.list (A0.dsubst1 r)) :=
+    .absurd hbot (.abort hbot (.list ((hA0.dsubst1 r).faceCons _))) (hbt.faceCons _)
+  exact .conv (.com_list_cons hA0 hu habh habt huEq hb hbh hbt hbEq hcap hcaph hcapt) hTyEq
+
+private theorem com_list_cons_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A0 : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {u uh ut : Tm (d + 1) n} {b bh bt : Tm d n} {T : Ty d n}
+    (hA0 : TyWf S Φ.dshift Γ.dshift A0)
+    (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.list A0))
+    (huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift u (.cons uh ut) (.list A0))
+    (hu' : HasType S (φ.dshift :: Φ.dshift) Γ.dshift (.cons uh ut) (.list A0))
+    (hb : HasType S Φ Γ b (.list (A0.dsubst1 r)))
+    (hbEq : TmEq S Φ Γ b (.cons bh bt) (.list (A0.dsubst1 r)))
+    (hb' : HasType S Φ Γ (.cons bh bt) (.list (A0.dsubst1 r)))
+    (hcap : TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.list (A0.dsubst1 r)))
+    (hTyEq : TyEq S Φ Γ (.list (A0.dsubst1 r')) T) :
+    TmEq S Φ Γ (.com (.list A0) r r' φ u b)
+      (.cons (.com A0 r r' φ uh bh) (.com (.list A0) r r' φ ut bt)) T := by
+  obtain ⟨_, _, hbh_raw, hbt_raw, hListB⟩ := hb'.inv_cons hSig
+  have hbh : HasType S Φ Γ bh (A0.dsubst1 r) := .conv hbh_raw hListB.list_inj
+  have hbt : HasType S Φ Γ bt (.list (A0.dsubst1 r)) := .conv hbt_raw hListB
+  obtain ⟨_, _, huh_raw, hut_raw, hListU⟩ := hu'.inv_cons hSig
+  have huh : HasType S (φ.dshift :: Φ.dshift) Γ.dshift uh A0 := .conv huh_raw hListU.list_inj
+  have hut : HasType S (φ.dshift :: Φ.dshift) Γ.dshift ut (.list A0) := .conv hut_raw hListU
+  have hcapCons : TmEq S (φ :: Φ) Γ (.cons (uh.dsubst1 r) (ut.dsubst1 r)) (.cons bh bt) (.list (A0.dsubst1 r)) :=
+    (huEq.dsubst1_face r).sym.trans (hcap.trans (hbEq.faceCons φ))
+  have hcaph := TmEq.cons_inj_head hSig hcapCons
+  have hcapt := TmEq.cons_inj_tail hSig hcapCons
+  exact .conv (.com_list_cons hA0 hu huh hut huEq hb hbh hbt hbEq hcap hcaph hcapt) hTyEq
+
+private theorem com_list_fhcom_step {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A0 : Ty (d + 1) n} {A' : Ty d n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b : Tm d n} {T : Ty d n}
+    (hdown : tyDown0 (.list A0) = some (.list A'))
+    (hA : TyWf S Φ.dshift Γ.dshift (.list A0))
+    (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.list A0))
+    (hb : HasType S Φ Γ b ((Ty.list A0).dsubst1 r))
+    (hcap : TmEq S (φ :: Φ) Γ (u.dsubst1 r) b ((Ty.list A0).dsubst1 r))
+    (hTyEq : TyEq S Φ Γ ((Ty.list A0).dsubst1 r') T) :
+    TmEq S Φ Γ (.com (.list A0) r r' φ u b) (.fhcom (.list A') r r' φ u b) T := by
+  have heq : (Ty.list A').dshift = .list A0 := dshift_tyDown0 hdown
+  rw [← heq] at hA hu hb hcap hTyEq ⊢
+  rw [Ty.dsubst1_dshift] at hb hcap hTyEq
+  have hA' : TyWf S Φ Γ (.list A') := by
+    have h := hA.dsubst1 .zero; rw [Ty.dsubst1_dshift] at h; exact h
+  exact .conv (.com_fhcom rfl hA' hu hb hcap) hTyEq
+
+private theorem fhcom_cons_bot_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A0 : Ty d n} {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b bh bt : Tm d n} {T : Ty d n}
+    (hA0 : TyWf S Φ Γ A0)
+    (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (Ty.list A0).dshift)
+    (hb : HasType S Φ Γ b (.list A0))
+    (hbEq : TmEq S Φ Γ b (.cons bh bt) (.list A0))
+    (hb' : HasType S Φ Γ (.cons bh bt) (.list A0))
+    (hcap : TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.list A0))
+    (hbot' : CofEntails (φ.dshift :: Φ.dshift) .cbot)
+    (hTyEq : TyEq S Φ Γ (.list A0) T) :
+    TmEq S Φ Γ (.fhcom (.list A0) r r' φ u b)
+      (.cons (.com A0.dshift r r' φ .abort bh) (.fhcom (.list A0) r r' φ .abort bt)) T := by
+  obtain ⟨_, _, hbh_raw, hbt_raw, hListB⟩ := hb'.inv_cons hSig
+  have hbh : HasType S Φ Γ bh A0 := .conv hbh_raw hListB.list_inj
+  have hbt : HasType S Φ Γ bt (.list A0) := .conv hbt_raw hListB
+  have hbot : CofEntails (φ :: Φ) .cbot := cofEntails_bot_down hbot'
+  have habh : HasType S (φ.dshift :: Φ.dshift) Γ.dshift .abort A0.dshift := .abort hbot' (hA0.dshift.faceCons _)
+  have habt : HasType S (φ.dshift :: Φ.dshift) Γ.dshift .abort (Ty.list A0).dshift :=
+    .abort hbot' ((TyWf.list hA0).dshift.faceCons _)
+  have huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift u (.cons .abort .abort) (Ty.list A0).dshift :=
+    .absurd hbot' hu (.cons habh habt)
+  have hcaph : TmEq S (φ :: Φ) Γ (Tm.abort.dsubst1 r) bh A0 :=
+    .absurd hbot (.abort hbot (hA0.faceCons _)) (hbh.faceCons _)
+  have hcapt : TmEq S (φ :: Φ) Γ (Tm.abort.dsubst1 r) bt (.list A0) :=
+    .absurd hbot (.abort hbot ((TyWf.list hA0).faceCons _)) (hbt.faceCons _)
+  exact .conv (.fhcom_cons hA0 hu habh habt huEq hb hbh hbt hbEq hcap hcaph hcapt) hTyEq
+
+private theorem fhcom_cons_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A0 : Ty d n} {r r' : Dim d} {φ : Cof d} {u uh ut : Tm (d + 1) n} {b bh bt : Tm d n} {T : Ty d n}
+    (hA0 : TyWf S Φ Γ A0)
+    (hu : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (Ty.list A0).dshift)
+    (huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift u (.cons uh ut) (Ty.list A0).dshift)
+    (hu' : HasType S (φ.dshift :: Φ.dshift) Γ.dshift (.cons uh ut) (Ty.list A0).dshift)
+    (hb : HasType S Φ Γ b (.list A0))
+    (hbEq : TmEq S Φ Γ b (.cons bh bt) (.list A0))
+    (hb' : HasType S Φ Γ (.cons bh bt) (.list A0))
+    (hcap : TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.list A0))
+    (hTyEq : TyEq S Φ Γ (.list A0) T) :
+    TmEq S Φ Γ (.fhcom (.list A0) r r' φ u b)
+      (.cons (.com A0.dshift r r' φ uh bh) (.fhcom (.list A0) r r' φ ut bt)) T := by
+  obtain ⟨_, _, hbh_raw, hbt_raw, hListB⟩ := hb'.inv_cons hSig
+  have hbh : HasType S Φ Γ bh A0 := .conv hbh_raw hListB.list_inj
+  have hbt : HasType S Φ Γ bt (.list A0) := .conv hbt_raw hListB
+  obtain ⟨_, _, huh_raw, hut_raw, hListU⟩ := hu'.inv_cons hSig
+  have huh : HasType S (φ.dshift :: Φ.dshift) Γ.dshift uh A0.dshift := .conv huh_raw hListU.list_inj
+  have hut : HasType S (φ.dshift :: Φ.dshift) Γ.dshift ut (Ty.list A0).dshift := .conv hut_raw hListU
+  have huEqR := huEq.dsubst1_face r
+  rw [Ty.dsubst1_dshift] at huEqR
+  have hcapCons : TmEq S (φ :: Φ) Γ (.cons (uh.dsubst1 r) (ut.dsubst1 r)) (.cons bh bt) (.list A0) :=
+    huEqR.sym.trans (hcap.trans (hbEq.faceCons φ))
+  have hcaph := TmEq.cons_inj_head hSig hcapCons
+  have hcapt := TmEq.cons_inj_tail hSig hcapCons
+  exact .conv (.fhcom_cons hA0 hu huh hut huEq hb hbh hbt hbEq hcap hcaph hcapt) hTyEq
+
 mutual
   theorem whnfTy_sound {S : Sig} (hSig : SigWf S) :
       ∀ (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n},
@@ -1309,6 +1532,11 @@ mutual
                     obtain ⟨_, ht, hb, he, _⟩ := ha'.inv_cGlue hSig
                     exact whnfTy_step hSig (hCong.trans (.el_cGlue ht hb he))
                       (fun hm => whnfTy_sound hSig fuel hm h)
+                | cList x =>
+                    cases h
+                    obtain ⟨_, hx, _⟩ := ha'.inv_cList hSig
+                    have hstep := hCong.trans (.el_cList hx)
+                    exact ⟨hstep, (hstep.tyWfs hSig).2⟩
                 | lift x =>
                     obtain ⟨_, hx, _⟩ := ha'.inv_lift hSig
                     exact whnfTy_step hSig (hCong.trans (.el_lift hx))
@@ -1325,7 +1553,7 @@ mutual
                     exact whnfTy_step hSig (.glue_face (entailsDec_sound Φ φ hφ) hT hB he)
                       (fun hm => whnfTy_sound hSig fuel hm h)
                 · cases h; exact ⟨.refl (.glue hT hB he), .glue hT hB he⟩
-        | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ =>
+        | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | list _ =>
             cases h; exact ⟨.refl hA, hA⟩
 
   theorem whnfTm_sound {S : Sig} (hSig : SigWf S) :
@@ -1588,6 +1816,31 @@ mutual
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
           | _ => cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
+      | listRec C z c xs =>
+          simp only [whnfTm] at h
+          obtain ⟨xs', hxs_ok, h⟩ := CheckOutcome.bind_ok h
+          obtain ⟨A, hA, hC, hz, hc, hxs, hTyEq⟩ := ht.inv_listRec hSig
+          obtain ⟨hxsEq, hxs'⟩ := whnfTm_sound hSig fuel true hxs hxs_ok
+          have hCong : TmEq S Φ Γ (.listRec C z c xs) (.listRec C z c xs') T :=
+            .conv (.listRec_cong hA hC (.refl hC) (.refl hz) (.refl hc) hxsEq) hTyEq
+          have hCConv : TyEq S Φ Γ (C.tsubst1 xs') T :=
+            (TyEq.tsubst1_cong hxs.ctxWf hC hxs hxsEq).sym.trans hTyEq
+          cases xs' with
+          | nil =>
+              have hBeta : TmEq S Φ Γ (.listRec C z c .nil) z T :=
+                .conv (.listRec_nil hA hC hz hc) hCConv
+              exact whnf_step hSig (hCong.trans hBeta)
+                (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+          | cons hd tl =>
+              obtain ⟨A', _, hhd, htl, hListEq⟩ := hxs'.inv_cons hSig
+              have hhd' : HasType S Φ Γ hd A := .conv hhd hListEq.list_inj
+              have htl' : HasType S Φ Γ tl (.list A) := .conv htl hListEq
+              have hBeta : TmEq S Φ Γ (.listRec C z c (.cons hd tl))
+                  (c.tsubst3 hd tl (.listRec C z c tl)) T :=
+                .conv (.listRec_cons hA hC hz hc hhd' htl') hCConv
+              exact whnf_step hSig (hCong.trans hBeta)
+                (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+          | _ => cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | split φ u ψ v =>
           simp only [whnfTm] at h
           obtain ⟨_, hT, hu, hv, hov⟩ := ht.inv_split hSig
@@ -1716,6 +1969,66 @@ mutual
                               | inr u0 =>
                                   dsimp only at h
                                   have hstep := com_sum_inr_step hSig hA0 hB0 hu' huEq hu'' hb' hbEq hb'' hcap' hTyEq'
+                                  exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+                              | _ => dsimp only at h; exact hFallback h
+                      | _ => dsimp only at h; exact hFallback h
+              | list A0 =>
+                  have hFallback :
+                      (match tyDown0 (.list A0) with
+                       | some (.list A1) => whnfTm fuel unfoldConst S Φ Γ (.fhcom (.list A1) r r' φ u b)
+                       | _ => .ok (.com (.list A0) r r' φ u b)) = .ok t' →
+                      TmEq S Φ Γ (.com A r r' φ u b) t' T ∧ HasType S Φ Γ t' T := by
+                    intro hf
+                    cases hdown : tyDown0 (.list A0) with
+                    | none => rw [hdown] at hf; cases hf; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
+                    | some Ty' =>
+                        rw [hdown] at hf
+                        cases Ty' with
+                        | list A1 =>
+                            have hstep := com_list_fhcom_step hdown hA' hu' hb' hcap' hTyEq'
+                            exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm hf)
+                        | _ => cases hf; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
+                  cases hA' with
+                  | list hA0 =>
+                      obtain ⟨b', hb_ok, h⟩ := CheckOutcome.bind_ok h
+                      obtain ⟨hbEq, hb''⟩ := whnfTm_sound hSig fuel true hb' hb_ok
+                      cases b' with
+                      | nil =>
+                          dsimp only at h
+                          cases hbot : entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot with
+                          | true =>
+                              simp only [hbot, ↓reduceIte] at h; cases h
+                              have hbot' := entailsDec_sound _ .cbot hbot
+                              have huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift u .nil (.list A0) :=
+                                .absurd hbot' hu' (.nil (hA0.faceCons _))
+                              have hstep := hComCong.trans (.conv (.com_list_nil (r := r) (r' := r') hA0 hu' huEq hb' hbEq) hTyEq')
+                              exact ⟨hstep, (hstep.hasTypes hSig).2⟩
+                          | false =>
+                              simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
+                              obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
+                              obtain ⟨huEq, _⟩ := whnfTm_sound hSig fuel true hu' hu_ok
+                              cases u' with
+                              | nil =>
+                                  cases h
+                                  have hstep := hComCong.trans (.conv (.com_list_nil (r := r) (r' := r') hA0 hu' huEq hb' hbEq) hTyEq')
+                                  exact ⟨hstep, (hstep.hasTypes hSig).2⟩
+                              | _ => dsimp only at h; exact hFallback h
+                      | cons bh bt =>
+                          dsimp only at h
+                          cases hbot : entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot with
+                          | true =>
+                              simp only [hbot, ↓reduceIte] at h
+                              have hstep := com_list_cons_bot_step hSig hA0 hu' hb' hbEq hb'' hcap'
+                                (entailsDec_sound _ .cbot hbot) hTyEq'
+                              exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+                          | false =>
+                              simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
+                              obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
+                              obtain ⟨huEq, hu''⟩ := whnfTm_sound hSig fuel true hu' hu_ok
+                              cases u' with
+                              | cons uh ut =>
+                                  dsimp only at h
+                                  have hstep := com_list_cons_step hSig hA0 hu' huEq hu'' hb' hbEq hb'' hcap' hTyEq'
                                   exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
                               | _ => dsimp only at h; exact hFallback h
                       | _ => dsimp only at h; exact hFallback h
@@ -1902,6 +2215,52 @@ mutual
                                       exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
                                   | _ => cases h; exact ⟨.refl ht, ht⟩
                           | _ => cases h; exact ⟨.refl ht, ht⟩
+                  | list A0 =>
+                      dsimp only at h
+                      cases hA with
+                      | list hA0 =>
+                          obtain ⟨b', hb_ok, h⟩ := CheckOutcome.bind_ok h
+                          obtain ⟨hbEq, hb'⟩ := whnfTm_sound hSig fuel true hb hb_ok
+                          cases b' with
+                          | nil =>
+                              dsimp only at h
+                              cases hbot : entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot with
+                              | true =>
+                                  simp only [hbot, ↓reduceIte] at h; cases h
+                                  have hbot' := entailsDec_sound _ .cbot hbot
+                                  have huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift u .nil (Ty.list A0).dshift :=
+                                    .absurd hbot' hu (.nil (hA0.dshift.faceCons _))
+                                  have hstep := TmEq.conv (.fhcom_nil (r := r) (r' := r') hA0 hu huEq hb hbEq) hTyEq
+                                  exact ⟨hstep, (hstep.hasTypes hSig).2⟩
+                              | false =>
+                                  simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
+                                  obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
+                                  obtain ⟨huEq, _⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                                  cases u' with
+                                  | nil =>
+                                      cases h
+                                      have hstep := TmEq.conv (.fhcom_nil (r := r) (r' := r') hA0 hu huEq hb hbEq) hTyEq
+                                      exact ⟨hstep, (hstep.hasTypes hSig).2⟩
+                                  | _ => cases h; exact ⟨.refl ht, ht⟩
+                          | cons bh bt =>
+                              dsimp only at h
+                              cases hbot : entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot with
+                              | true =>
+                                  simp only [hbot, ↓reduceIte] at h
+                                  have hstep := fhcom_cons_bot_step (r' := r') hSig hA0 hu hb hbEq hb' hcap
+                                    (entailsDec_sound _ .cbot hbot) hTyEq
+                                  exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+                              | false =>
+                                  simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
+                                  obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
+                                  obtain ⟨huEq, hu'⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                                  cases u' with
+                                  | cons uh ut =>
+                                      dsimp only at h
+                                      have hstep := fhcom_cons_step (r' := r') hSig hA0 hu huEq hu' hb hbEq hb' hcap hTyEq
+                                      exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+                                  | _ => cases h; exact ⟨.refl ht, ht⟩
+                          | _ => cases h; exact ⟨.refl ht, ht⟩
                   | _ => cases h; exact ⟨.refl ht, ht⟩
       | cGlue φ u e b =>
           simp only [whnfTm] at h
@@ -2003,12 +2362,18 @@ mutual
               obtain ⟨_, hu, hb, he, hU⟩ := ha'.inv_cGlue hSig
               have hstep := hCong.trans (.conv (.lift_cGlue hu hb he) ((TyEq.u_succ_cong hU).trans hTyEq))
               exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+          | cList x =>
+              cases h
+              obtain ⟨_, hx, hU⟩ := ha'.inv_cList hSig
+              have hstep := hCong.trans (.conv (.lift_cList hx) ((TyEq.u_succ_cong hU).trans hTyEq))
+              exact ⟨hstep, (hstep.hasTypes hSig).2⟩
           | _ =>
               cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | var _ | tt | true | false | zero | succ _ | inl _ | inr _
       | lam _ _ | pair _ _ | plam _ | abort
       | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-      | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ =>
+      | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _
+      | nil | cons _ _ | cList _ =>
           cases h; exact ⟨.refl ht, ht⟩
 end
 

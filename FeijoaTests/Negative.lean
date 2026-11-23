@@ -713,4 +713,40 @@ example :
 
 end KernelF3
 
+/-! ## Fragment `F4` (`M4.1`) `List A` Kernel Rejection Tests -/
+
+section KernelList
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private abbrev nil0L : Ctx 0 0 := .nil
+
+-- 1. `nil` and `cons` are checking-only and fail synthesis with `.cannotInfer`.
+example : inferType 16 .nil [] nil0L .nil = .error .cannotInfer := rfl
+example : inferType 16 .nil [] nil0L (.cons .zero .nil) = .error .cannotInfer := rfl
+
+-- 2. `nil` and `cons` checked against a non-list type fail with `.notList`.
+example : checkType 16 .nil [] nil0L .nil .nat = .error .notList := rfl
+example : checkType 16 .nil [] nil0L (.cons .zero .nil) .bool = .error .notList := rfl
+
+-- 3. `cons` head or tail element-type mismatch fails with `.typeMismatch`.
+example : checkType 16 .nil [] nil0L (.cons .true .nil) (.list .nat) = .error .typeMismatch := rfl
+example : checkType 16 .nil [] nil0L (.cons .zero .true) (.list .nat) = .error .typeMismatch := rfl
+
+-- 4. `listRec` rejects non-list scrutinees with `.notList` and ill-typed branches with `.typeMismatch`.
+example :
+    inferType 16 .nil [] nil0L (.listRec .nat .zero (.var 0) .zero) = .error .notList := rfl
+example :
+    inferType 16 .nil [] nil0L
+      (.listRec .nat .true (.var 0) (.ann .nil (.list .nat))) = .error .typeMismatch := rfl
+example :
+    inferType 16 .nil [] nil0L
+      (.listRec .nat .zero .true (.ann .nil (.list .nat))) = .error .typeMismatch := rfl
+
+-- 5. `cList` rejects non-universe code arguments with `.notUniverse`.
+example : inferType 16 .nil [] nil0L (.cList .zero) = .error .notUniverse := rfl
+
+end KernelList
+
 end FeijoaTests.Negative

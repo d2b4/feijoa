@@ -1025,7 +1025,7 @@ mutual
             | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
-            | fhcom _ _ _ _ _ _ | ann _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | fhcom _ _ _ _ _ _ | ann _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hcong
         | glue φ T e B =>
             simp only [extWhnfTy] at h
@@ -1036,7 +1036,7 @@ mutual
             | false =>
                 simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
                 subst h; exact .refl
-        | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ =>
+        | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | list _ =>
             cases h; exact .refl
 
   theorem extWhnfTm_red (fuel : Nat) (S : Sig) {d n : Nat} {t t' : Tm d n}
@@ -1072,7 +1072,7 @@ mutual
             | fhcom _ _ _ _ _ _ | ann _ _
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrf
         | fst p =>
             simp only [extWhnfTm] at h
@@ -1086,7 +1086,7 @@ mutual
             | fhcom _ _ _ _ _ _ | ann _ _
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrp
         | snd p =>
             simp only [extWhnfTm] at h
@@ -1100,7 +1100,7 @@ mutual
             | fhcom _ _ _ _ _ _ | ann _ _
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrp
         | papp p r =>
             simp only [extWhnfTm] at h
@@ -1114,7 +1114,7 @@ mutual
             | fhcom _ _ _ _ _ _ | ann _ _
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrp
         | boolRec C s u0 u1 =>
             simp only [extWhnfTm] at h
@@ -1129,7 +1129,7 @@ mutual
             | fhcom _ _ _ _ _ _ | ann _ _
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrs
         | natRec C z step s =>
             simp only [extWhnfTm] at h
@@ -1144,7 +1144,7 @@ mutual
             | fhcom _ _ _ _ _ _ | ann _ _
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrs
         | sumRec C u v s =>
             simp only [extWhnfTm] at h
@@ -1159,7 +1159,7 @@ mutual
             | fhcom _ _ _ _ _ _ | ann _ _
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hrs
         | split φ u1 ψ u2 =>
             simp only [extWhnfTm] at h
@@ -1194,7 +1194,7 @@ mutual
             | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
-            | fhcom _ _ _ _ _ _ | ann _ _ | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+            | fhcom _ _ _ _ _ _ | ann _ _ | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                 cases h1; exact hra
         | cGlue φ u e b =>
             simp only [extWhnfTm] at h
@@ -1241,7 +1241,7 @@ mutual
                 | fhcom _ _ _ _ _ _ | ann _ _
                 | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
                 | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
-                | lift _ | unglue _ _ _ _ =>
+                | lift _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
                     cases h1; exact hrg
         | com A r r' φ u b =>
             simp only [extWhnfTm] at h
@@ -1264,12 +1264,12 @@ mutual
                   | glue _ _ _ _ => exact (hrA.trans .com_glue).trans (extWhnfTm_red fuel S h1)
                   | pi _ _ => exact (hrA.trans .com_pi).trans (extWhnfTm_red fuel S h1)
                   | sigma _ _ => exact (hrA.trans .com_sigma).trans (extWhnfTm_red fuel S h1)
-                  | empty | unit | bool | nat | sum _ _ | pathP _ _ _ | el _ =>
+                  | empty | unit | bool | nat | sum _ _ | pathP _ _ _ | el _ | list _ =>
                       cases h1; exact hrA
         | var _ | emptyRec _ _ | tt | true | false | zero | succ _
         | inl _ | inr _ | lam _ _ | pair _ _ | plam _ | abort | fhcom _ _ _ _ _ _
         | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-        | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ =>
+        | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _ =>
             cases h; exact .refl
 end
 
@@ -1333,7 +1333,7 @@ private theorem extNormTyAux_red :
             obtain ⟨B2, hB2, h3⟩ := option_bind_some h2
             cases h3
             exact hr1.trans (.sigma (extNormTyAux_red fuel S hB1) (extNormTyAux_red fuel S hB2))
-        | empty | unit | bool | nat | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
+        | empty | unit | bool | nat | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ =>
             cases h1; exact hr1
 
 theorem extNormTy_red (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n}

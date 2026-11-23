@@ -30,6 +30,14 @@ def lift {m n : Nat} (ρ : TRen m n) : TRen (m + 1) (n + 1) :=
 def lift2 {m n : Nat} (ρ : TRen m n) : TRen (m + 2) (n + 2) :=
   lift (lift ρ)
 
+def lift3 {m n : Nat} (ρ : TRen m n) : TRen (m + 3) (n + 3) :=
+  lift (lift2 ρ)
+
+/-- Renaming mapping `Γ, x : List A` into `Γ, h : A, t : List A` via `x ↦ t` (`var 0`),
+    weakening older variables by 2 (used for the `rec : C[t]` binder of `listRec`). -/
+def listMotive {n : Nat} : TRen (n + 2) (n + 1) :=
+  Fin.cases 0 (fun x => x.succ.succ)
+
 /-- Unique renaming from empty term scope `0` to any scope `n`. -/
 def closed {n : Nat} : TRen n 0 := Fin.elim0
 
@@ -50,6 +58,7 @@ mutual
     | .u l => .u l
     | .el a => .el (a.dsubst σ)
     | .glue φ T e B => .glue (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ)
+    | .list A => .list (A.dsubst σ)
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
@@ -95,6 +104,10 @@ mutual
     | .glueTm φ T e B t a =>
         .glueTm (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ) (t.dsubst σ) (a.dsubst σ)
     | .unglue φ e B g => .unglue (φ.dsubst σ) (e.dsubst σ) (B.dsubst σ) (g.dsubst σ)
+    | .nil => .nil
+    | .cons h t => .cons (h.dsubst σ) (t.dsubst σ)
+    | .listRec C z c xs => .listRec (C.dsubst σ) (z.dsubst σ) (c.dsubst σ) (xs.dsubst σ)
+    | .cList a => .cList (a.dsubst σ)
 end
 
 /-! ## Term Variable Renaming (`tren`) -/
@@ -112,6 +125,7 @@ mutual
     | .u l => .u l
     | .el a => .el (a.tren ρ)
     | .glue φ T e B => .glue φ (T.tren ρ) (e.tren ρ) (B.tren ρ)
+    | .list A => .list (A.tren ρ)
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
@@ -153,6 +167,11 @@ mutual
     | .lift a => .lift (a.tren ρ)
     | .glueTm φ T e B t a => .glueTm φ (T.tren ρ) (e.tren ρ) (B.tren ρ) (t.tren ρ) (a.tren ρ)
     | .unglue φ e B g => .unglue φ (e.tren ρ) (B.tren ρ) (g.tren ρ)
+    | .nil => .nil
+    | .cons h t => .cons (h.tren ρ) (t.tren ρ)
+    | .listRec C z c xs =>
+        .listRec (C.tren (TRen.lift ρ)) (z.tren ρ) (c.tren (TRen.lift3 ρ)) (xs.tren ρ)
+    | .cList a => .cList (a.tren ρ)
 end
 
 /-! ## Parallel Term Substitution (`TSub`, `tsubst`) -/
@@ -176,6 +195,9 @@ def lift {d m n : Nat} (γ : TSub d m n) : TSub d (m + 1) (n + 1) :=
 def lift2 {d m n : Nat} (γ : TSub d m n) : TSub d (m + 2) (n + 2) :=
   lift (lift γ)
 
+def lift3 {d m n : Nat} (γ : TSub d m n) : TSub d (m + 3) (n + 3) :=
+  lift (lift2 γ)
+
 /-- Substitute `u` for the innermost term variable `0`. -/
 def single {d n : Nat} (u : Tm d n) : TSub d n (n + 1) :=
   Fin.cases u Tm.var
@@ -187,6 +209,10 @@ def replace0 {d n : Nat} (u : Tm d (n + 1)) : TSub d (n + 1) (n + 1) :=
 /-- Substitute `u0` for innermost `0` and `u1` for `1` (used in `natRec` β). -/
 def pair2 {d n : Nat} (u1 u0 : Tm d n) : TSub d n (n + 2) :=
   Fin.cases u0 (Fin.cases u1 Tm.var)
+
+/-- Substitute `u0` for `0`, `u1` for `1`, and `u2` for `2` (used in `listRec` β). -/
+def pair3 {d n : Nat} (u2 u1 u0 : Tm d n) : TSub d n (n + 3) :=
+  Fin.cases u0 (Fin.cases u1 (Fin.cases u2 Tm.var))
 
 /-- Apply a dimension substitution pointwise to a term substitution. -/
 def dsubst {k d m n : Nat} (σ : DSub k d) (γ : TSub d m n) : TSub k m n :=
@@ -202,6 +228,10 @@ def closed {d n : Nat} : TSub d n 0 := Fin.elim0
 /-- Substitution `C[succ n / x]` mapping `Γ, x : Nat` into `Γ, n : Nat, r : C`. -/
 def natStep {d n : Nat} : TSub d (n + 2) (n + 1) :=
   Fin.cases (.succ (.var 1)) (fun x => .var x.succ.succ)
+
+/-- Substitution `C[cons h t / x]` mapping `Γ, x : List A` into `Γ, h : A, t : List A, r : C[t]`. -/
+def listStep {d n : Nat} : TSub d (n + 3) (n + 1) :=
+  Fin.cases (.cons (.var 2) (.var 1)) (fun x => .var x.succ.succ.succ)
 
 /-- Substitution `C[inl y / x]` mapping `Γ, x : Sum A B` into `Γ, y : A`. -/
 def inlSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
@@ -226,6 +256,7 @@ mutual
     | .u l => .u l
     | .el a => .el (a.tsubst γ)
     | .glue φ T e B => .glue φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ)
+    | .list A => .list (A.tsubst γ)
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
@@ -270,6 +301,11 @@ mutual
     | .glueTm φ T e B t a =>
         .glueTm φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ) (t.tsubst γ) (a.tsubst γ)
     | .unglue φ e B g => .unglue φ (e.tsubst γ) (B.tsubst γ) (g.tsubst γ)
+    | .nil => .nil
+    | .cons h t => .cons (h.tsubst γ) (t.tsubst γ)
+    | .listRec C z c xs =>
+        .listRec (C.tsubst (TSub.lift γ)) (z.tsubst γ) (c.tsubst (TSub.lift3 γ)) (xs.tsubst γ)
+    | .cList a => .cList (a.tsubst γ)
 end
 
 /-- Composition of parallel term substitutions `(δ ∘ γ)(x) := (γ x).tsubst δ`. -/
@@ -292,6 +328,9 @@ abbrev Tm.tsubst1 {d n : Nat} (t : Tm d (n + 1)) (u : Tm d n) : Tm d n := t.tsub
 
 abbrev Ty.tsubst2 {d n : Nat} (A : Ty d (n + 2)) (u1 u0 : Tm d n) : Ty d n := A.tsubst (TSub.pair2 u1 u0)
 abbrev Tm.tsubst2 {d n : Nat} (t : Tm d (n + 2)) (u1 u0 : Tm d n) : Tm d n := t.tsubst (TSub.pair2 u1 u0)
+
+abbrev Ty.tsubst3 {d n : Nat} (A : Ty d (n + 3)) (u2 u1 u0 : Tm d n) : Ty d n := A.tsubst (TSub.pair3 u2 u1 u0)
+abbrev Tm.tsubst3 {d n : Nat} (t : Tm d (n + 3)) (u2 u1 u0 : Tm d n) : Tm d n := t.tsubst (TSub.pair3 u2 u1 u0)
 
 /-- Weaken a closed type `Ty 0 0` into any `(d, n)` scope. -/
 abbrev Ty.closedShift {d n : Nat} (A : Ty 0 0) : Ty d n :=

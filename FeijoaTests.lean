@@ -1106,3 +1106,107 @@ example :
      | .error _ => false) = true := rfl
 
 end Feijoa.F3.Tests
+
+/-! ## Fragment `F4` (`M4.1`) Tests: Built-in Polymorphic `List A` (Core, Kernel & Model) -/
+
+namespace Feijoa.List.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private abbrev nil0 : Ctx 0 0 := .nil
+
+-- 1. Type formation, universe code `cList`, `El` decoding, and `lift` commutation
+example : checkTyWf 16 .nil [] nil0 (.list .nat) = .ok () := rfl
+example : checkTyWf 16 .nil [] nil0 (.list (.list .bool)) = .ok () := rfl
+example : checkType 16 .nil [] nil0 (.cList (.cNat 0)) (.u 0) = .ok () := rfl
+example : convTy 16 .nil [] nil0 (.el (.cList (.cNat 0))) (.list .nat) = .ok true := rfl
+example :
+    convTm 16 .nil [] nil0 (.lift (.cList (.cNat 0))) (.cList (.cNat 1)) (.u 1) = .ok true := rfl
+
+-- 2. Checking-mode `nil` / `cons` and `listRec` beta reductions
+example : checkType 16 .nil [] nil0 .nil (.list .nat) = .ok () := rfl
+example :
+    checkType 16 .nil [] nil0 (.cons .zero (.cons (.succ .zero) .nil)) (.list .nat) = .ok () := rfl
+
+private def lengthDecl : Decl :=
+  { ty := .pi (.list .nat) .nat
+    kind := .defDecl (.lam (.list .nat) (.listRec .nat .zero (.succ (.var 0)) (.var 0))) }
+
+private def appendDecl : Decl :=
+  { ty := .pi (.list .nat) (.pi (.list .nat) (.list .nat))
+    kind := .defDecl
+      (.lam (.list .nat)
+        (.lam (.list .nat)
+          (.listRec (.list .nat) (.var 0) (.cons (.var 2) (.var 0)) (.var 1)))) }
+
+-- Dependent cubical path induction over `List Nat`: `∀ xs, Path (List Nat) (append xs nil) xs`.
+private def appendNilRightDecl : Decl :=
+  let motive : Ty 0 1 := .pathP (.list .nat) (.app (.app (.const 1) (.var 0)) .nil) (.var 0)
+  let motive2 : Ty 0 2 := .pathP (.list .nat) (.app (.app (.const 1) (.var 0)) .nil) (.var 0)
+  let nilPf : Tm 0 1 := .plam .nil
+  let consPf : Tm 0 4 := .plam (.cons (.var 2) (.papp (.var 0) (.var 0)))
+  { ty := .pi (.list .nat) motive
+    kind := .defDecl (.lam (.list .nat) (.listRec motive2 nilPf consPf (.var 0))) }
+
+private def listSig : Sig :=
+  Sig.nil
+    |> (·.snoc lengthDecl)
+    |> (·.snoc appendDecl)
+    |> (·.snoc appendNilRightDecl)
+
+example : checkSig 64 listSig = .ok () := rfl
+
+private theorem listSig_wf : Rules.SigWf listSig :=
+  checkSig_sound 64 (by rfl)
+
+example :
+    convTm 32 listSig [] nil0 (.app (.const 0) .nil) .zero .nat = .ok true := rfl
+
+example :
+    let xs : Tm 0 0 := .cons .zero (.cons (.succ .zero) .nil)
+    convTm 32 listSig [] nil0 (.app (.const 0) xs) (.succ (.succ .zero)) .nat = .ok true := rfl
+
+example :
+    let xs : Tm 0 0 := .cons .zero .nil
+    let ys : Tm 0 0 := .cons (.succ .zero) (.cons (.succ (.succ .zero)) .nil)
+    let expected : Tm 0 0 := .cons .zero (.cons (.succ .zero) (.cons (.succ (.succ .zero)) .nil))
+    convTm 32 listSig [] nil0 (.app (.app (.const 1) xs) ys) expected (.list .nat) = .ok true := rfl
+
+-- 3. Open `com` and `fhcom` constructor computation on `List`
+example :
+    let φ : Cof 1 := .ceq (.var 0) .zero
+    convTm 32 .nil [] (.nil : Ctx 1 0)
+      (.com (.list .nat) .zero .one φ .nil .nil) .nil (.list .nat) = .ok true := rfl
+
+example :
+    let φ : Cof 1 := .ceq (.var 0) .zero
+    convTm 32 .nil [] (.nil : Ctx 1 0)
+      (.com (.list .nat) .zero .one φ (.cons .zero .nil) (.cons .zero .nil))
+      (.cons .zero .nil) (.list .nat) = .ok true := rfl
+
+example :
+    let φ : Cof 1 := .ceq (.var 0) .zero
+    convTm 32 .nil [] (.nil : Ctx 1 0)
+      (.fhcom (.list .nat) .zero .one φ .nil .nil) .nil (.list .nat) = .ok true := rfl
+
+example :
+    let φ : Cof 1 := .ceq (.var 0) .zero
+    convTm 32 .nil [] (.nil : Ctx 1 0)
+      (.fhcom (.list .nat) .zero .one φ (.cons .zero .nil) (.cons .zero .nil))
+      (.cons .zero .nil) (.list .nat) = .ok true := rfl
+
+-- 4. Semantic model corollaries: adequacy and constructor disjointness for `List`
+example :
+    ¬ Rules.TmEq .nil (d := 0) [] nil0 .nil (.cons .zero .nil) (.list .nat) :=
+  Feijoa.Model.list_nil_cons_disjoint (S := .nil) trivial .nil
+
+example :
+    ∃ xs : List Nat, Feijoa.Model.EvalListNat listSig
+      (.app (.app (.const 1) (.cons .zero .nil)) (.cons (.succ .zero) .nil)) xs :=
+  Feijoa.Model.adequacy_list
+    (by simp [Rules.AssumptionFree, listSig, lengthDecl, appendDecl, appendNilRightDecl])
+    listSig_wf
+    (checkType_sound listSig_wf 32 .nil (.list (.nat .nil)) (by rfl))
+
+end Feijoa.List.Tests

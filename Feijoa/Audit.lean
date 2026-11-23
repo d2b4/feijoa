@@ -269,6 +269,26 @@ example :
         ¬ Feijoa.Rules.HasType S [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
   @Feijoa.Model.path_empty_bool_disjoint
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {t : Feijoa.Syntax.Tm 0 0},
+        Feijoa.Rules.HasType S [] .nil t (.list .nat) →
+        ∃ xs : List Nat, Feijoa.Model.EvalListNat S t xs :=
+  @Feijoa.Model.adequacy_list
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {t u : Feijoa.Syntax.Tm 0 0},
+        Feijoa.Rules.TmEq S [] .nil t u (.list .nat) →
+        ∃ xs : List Nat, Feijoa.Model.EvalListNat S t xs ∧ Feijoa.Model.EvalListNat S u xs :=
+  @Feijoa.Model.adequacy_list_eq
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {A : Feijoa.Syntax.Ty 0 0} {h t : Feijoa.Syntax.Tm 0 0},
+        ¬ Feijoa.Rules.TmEq S [] .nil .nil (.cons h t) (.list A) :=
+  @Feijoa.Model.list_nil_cons_disjoint
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -280,6 +300,9 @@ example :
 #print axioms Feijoa.Model.path_bool_disjoint
 #print axioms Feijoa.Model.universe_level_disjoint
 #print axioms Feijoa.Model.path_empty_bool_disjoint
+#print axioms Feijoa.Model.adequacy_list
+#print axioms Feijoa.Model.adequacy_list_eq
+#print axioms Feijoa.Model.list_nil_cons_disjoint
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

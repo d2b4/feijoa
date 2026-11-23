@@ -115,6 +115,24 @@ theorem tm_tsubst_cons2 {k n : Nat} (s : Tm k (n + 2)) (a b : Tm k 0) (σ : TSub
     Tm.tsubst_tren, TRen.shift]
   exact (Tm.tsubst_id (σ i)).symm
 
+theorem ty_tsubst_cons3 {k n : Nat} (C : Ty k (n + 3)) (a b c : Tm k 0) (σ : TSub k 0 n) :
+    C.tsubst (tsubCons c (tsubCons b (tsubCons a σ))) = (C.tsubst (TSub.lift3 σ)).tsubst3 a b c := by
+  rw [Ty.tsubst3, Ty.tsubst_comp]
+  congr 1; funext x
+  refine Fin.cases rfl (fun j => Fin.cases rfl (fun l => Fin.cases rfl (fun i => ?_) l) j) x
+  simp only [TSub.comp, TSub.lift3, TSub.lift2, TSub.lift, tsubCons, TSub.pair3, Fin.cases_succ,
+    Tm.tsubst_tren, TRen.shift]
+  exact (Tm.tsubst_id (σ i)).symm
+
+theorem tm_tsubst_cons3 {k n : Nat} (s : Tm k (n + 3)) (a b c : Tm k 0) (σ : TSub k 0 n) :
+    s.tsubst (tsubCons c (tsubCons b (tsubCons a σ))) = (s.tsubst (TSub.lift3 σ)).tsubst3 a b c := by
+  rw [Tm.tsubst3, Tm.tsubst_comp]
+  congr 1; funext x
+  refine Fin.cases rfl (fun j => Fin.cases rfl (fun l => Fin.cases rfl (fun i => ?_) l) j) x
+  simp only [TSub.comp, TSub.lift3, TSub.lift2, TSub.lift, tsubCons, TSub.pair3, Fin.cases_succ,
+    Tm.tsubst_tren, TRen.shift]
+  exact (Tm.tsubst_id (σ i)).symm
+
 private theorem ty_tshift_tsubst_cons {k n : Nat} (A : Ty k n) (σ : TSub k 0 (n + 1)) :
     A.tshift.tsubst σ = A.tsubst (tsubTail σ) := by
   rw [Ty.tshift, Ty.tsubst_tren]; rfl
@@ -476,6 +494,14 @@ theorem tyEqOk_sum {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   exact ⟨SumPer S RA RB, semTyAt_sum (semTyAt_mono (Nat.le_max_left lA lB) hRA)
     (semTyAt_mono (Nat.le_max_right lA lB) hRB)⟩
 
+theorem tyEqOk_list {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A A' : Ty d n} (hA : TyEqOk S Φ Γ A A') :
+    TyEqOk S Φ Γ (.list A) (.list A') := by
+  obtain ⟨lA, hA⟩ := hA
+  refine ⟨lA, fun hΦ hΓ => ?_⟩
+  obtain ⟨RA, hRA⟩ := hA hΦ hΓ
+  exact ⟨ListPer S RA, semTyAt_list hRA⟩
+
 theorem tyEqOk_pi {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A A' : Ty d n} {B B' : Ty d (n + 1)}
     (hA : TyEqOk S Φ Γ A A') (hB : TyEqOk S Φ (.snoc Γ A) B B') :
@@ -692,6 +718,15 @@ theorem tyEqOk_sum_inj_r {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   obtain ⟨_, RB, _, hB, _⟩ := semTyAt_sum_inj hR
   exact ⟨RB, hB⟩
 
+theorem tyEqOk_list_inj {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A1 A2 : Ty d n} (h : TyEqOk S Φ Γ (.list A1) (.list A2)) :
+    TyEqOk S Φ Γ A1 A2 := by
+  obtain ⟨l, h⟩ := h
+  refine ⟨l, fun hΦ hΓ => ?_⟩
+  obtain ⟨R, hR⟩ := h hΦ hΓ
+  obtain ⟨RA, hA, _⟩ := semTyAt_list_inj hR
+  exact ⟨RA, hA⟩
+
 theorem tyEqOk_pi_inj_dom {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A1 A2 : Ty d n} {B1 B2 : Ty d (n + 1)} (h : TyEqOk S Φ Γ (.pi A1 B1) (.pi A2 B2)) :
     TyEqOk S Φ Γ A1 A2 := by
@@ -804,6 +839,14 @@ theorem tyEqOk_el_cSum {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   refine ⟨lS, fun hΦ hΓ => ?_⟩
   obtain ⟨R, hR⟩ := hS hΦ hΓ
   exact ⟨R, semTyAt_step_left hR fun _ => .el_cSum _ _⟩
+
+theorem tyEqOk_el_cList {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {a : Tm d n} (ha : TermOk S Φ Γ a (.u l)) :
+    TyEqOk S Φ Γ (.el (.cList a)) (.list (.el a)) := by
+  obtain ⟨lL, hL⟩ := tyEqOk_list (tyEqOk_el ha)
+  refine ⟨lL, fun hΦ hΓ => ?_⟩
+  obtain ⟨R, hR⟩ := hL hΦ hΓ
+  exact ⟨R, semTyAt_step_left hR fun _ => .el_cList _⟩
 
 theorem tyEqOk_el_cPi {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} {b : Tm d (n + 1)}

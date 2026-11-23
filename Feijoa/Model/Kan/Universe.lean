@@ -1450,6 +1450,10 @@ theorem semTyAt_kanTy {S : Sig} :
             hG1, hG2, hB1, _, hB2, _, he⟩ := hBr ψ hψ
           exact ⟨φ1, φ2, G1, G2, B1, B2, e1, e2, hf1, hf2, hs1, hs2, hφ1, hφ2,
             fun τ hτ => (hG1 τ hτ).1, fun τ hτ => (hG2 τ hτ).1, hB1, hB2, he⟩))
+    (fun _ _ hA0 ihA0 hBr =>
+      kanTy_list hA0 ihA0 fun ψ => by
+        obtain ⟨X1, X2, hs1, hs2, hX1, _, hX2, _⟩ := hBr ψ
+        exact ⟨X1, X2, hs1, hs2, hX1, hX2⟩)
     h
 
 /-- Dependent Kan composition (`com`) soundness at `DSub.id` for any semantic type line. -/

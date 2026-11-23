@@ -304,4 +304,103 @@ theorem path_empty_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigW
     .com hEl hTube hTrue hCap
   exact consistency hAF hSig _ (.conv hCom h0eq)
 
+
+/-! ## 3. Polymorphic `List` Canonical Evaluation, Disjointness & Adequacy -/
+
+def ofListNat {d n : Nat} : List Nat → Tm d n
+  | [] => .nil
+  | x :: xs => .cons (ofNat x) (ofListNat xs)
+
+/-- Closed `List Nat` term `t` evaluates in `S` to a canonical Lean `List Nat`. -/
+def EvalListNat (S : Sig) (t : Tm 0 0) : List Nat → Prop
+  | [] => Steps S t .nil
+  | x :: xs => ∃ h r : Tm 0 0, Steps S t (.cons h r) ∧ EvalNat S h x ∧ EvalListNat S r xs
+
+theorem evalListNat_det {S : Sig} :
+    ∀ {xs ys : List Nat} {t : Tm 0 0}, EvalListNat S t xs → EvalListNat S t ys → xs = ys
+  | [], [], _, _, _ => rfl
+  | [], _ :: _, _, h0, ⟨_, _, hs, _, _⟩ => by
+      cases steps_det_nf h0 hs not_step_nil not_step_cons
+  | _ :: _, [], _, ⟨_, _, hs, _, _⟩, h0 => by
+      cases steps_det_nf hs h0 not_step_cons not_step_nil
+  | _ :: _, _ :: _, _, ⟨h1, r1, hs1, hh1, hr1⟩, ⟨h2, r2, hs2, hh2, hr2⟩ => by
+      cases steps_det_nf hs1 hs2 not_step_cons not_step_cons
+      rw [evalNat_det hh1 hh2, evalListNat_det hr1 hr2]
+
+theorem evalListNat_ofListNat {S : Sig} : ∀ (xs : List Nat), EvalListNat S (ofListNat xs) xs
+  | [] => .refl
+  | x :: xs => ⟨ofNat x, ofListNat xs, .refl, evalNat_ofNat x, evalListNat_ofListNat xs⟩
+
+private theorem listPerN_nat_evalListNat {S : Sig} :
+    ∀ {n : Nat} {t1 t2 : Tm 0 0},
+      (ListPerN S n (NatPer S (d := 0))).rel DSub.id t1 t2 →
+      ∃ xs : List Nat, EvalListNat S t1 xs ∧ EvalListNat S t2 xs
+  | 0, _, _, h => by
+      have ⟨h1, h2⟩ := h DSub.id
+      rw [Tm.dsubst_id] at h1 h2
+      exact ⟨[], h1, h2⟩
+  | n + 1, _, _, ⟨h1, h2, r1, r2, hh, hr, hst⟩ => by
+      obtain ⟨vh1, vh2, vr1, vr2, hs1, hs2, hvh1, hvh2, hvr1, hvr2⟩ := hst DSub.id
+      rw [Tm.dsubst_id] at hs1 hs2
+      rw [DSub.id_comp, Tm.dsubst_id] at hvh1 hvh2 hvr1 hvr2
+      have hNv : PerValid S (NatPer S (d := 0)) := perValid_nat
+      have hTv := perValid_listPerN n hNv
+      have hvh12 := hNv.trans hvh1 (hNv.trans hh (hNv.sym hvh2))
+      have hvr12 := hTv.trans hvr1 (hTv.trans hr (hTv.sym hvr2))
+      obtain ⟨x, hx1, hx2⟩ := natPer_exists_evalNat hvh12
+      obtain ⟨xs, hxs1, hxs2⟩ := listPerN_nat_evalListNat hvr12
+      exact ⟨x :: xs, ⟨vh1, vr1, hs1, hx1, hxs1⟩, ⟨vh2, vr2, hs2, hx2, hxs2⟩⟩
+
+private theorem listPer_nat_exists_evalListNat {S : Sig} {t1 t2 : Tm 0 0}
+    (h : (ListPer S (NatPer S (d := 0))).rel DSub.id t1 t2) :
+    ∃ xs : List Nat, EvalListNat S t1 xs ∧ EvalListNat S t2 xs := by
+  obtain ⟨n, hn⟩ := h
+  exact listPerN_nat_evalListNat hn
+
+/-- **Ground `List Nat` adequacy:** every closed term of type `List Nat` evaluates to
+    a canonical Lean `List Nat` (unique by `evalListNat_det`). -/
+theorem adequacy_list {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {t : Tm 0 0} (ht : HasType S [] .nil t (.list .nat)) :
+    ∃ xs : List Nat, EvalListNat S t xs := by
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
+  have hlist := closed_eval htOk (semTyAt_list (semTyAt_nat (l := 0)))
+  obtain ⟨xs, hxs, _⟩ := listPer_nat_exists_evalListNat hlist
+  exact ⟨xs, hxs⟩
+
+/-- **Ground `List Nat` equational adequacy:** judgmentally equal closed `List Nat`
+    terms evaluate to the exact same Lean `List Nat`. -/
+theorem adequacy_list_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {t u : Tm 0 0} (heq : TmEq S [] .nil t u (.list .nat)) :
+    ∃ xs : List Nat, EvalListNat S t xs ∧ EvalListNat S u xs := by
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hlist := closed_eval hEqOk (semTyAt_list (semTyAt_nat (l := 0)))
+  exact listPer_nat_exists_evalListNat hlist
+
+/-- **List constructor disjointness:** `nil` and `cons h t` are never judgmentally equal
+    at `List A` in any assumption-free well-formed signature. -/
+theorem list_nil_cons_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {A : Ty 0 0} {h t : Tm 0 0} :
+    ¬ TmEq S [] .nil .nil (.cons h t) (.list A) := by
+  intro heq
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, ⟨l, hL⟩, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  obtain ⟨R, hR⟩ := hL (k := 0) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial
+  rw [Ty.dsubst_id, Ty.tsubst_id] at hR
+  obtain ⟨RA, _, hEqR⟩ := semTyAt_list_inj hR
+  subst hEqR
+  have hr := closed_eval hEqOk hR
+  obtain ⟨n, hn⟩ := hr
+  cases n with
+  | zero =>
+    have ⟨_, h2⟩ := hn DSub.id
+    rw [Tm.dsubst_id] at h2
+    cases steps_nf_eq h2 not_step_cons
+  | succ _ =>
+    obtain ⟨_, _, _, _, _, _, hst⟩ := hn
+    obtain ⟨_, _, _, _, hs1, _, _, _, _, _⟩ := hst DSub.id
+    rw [Tm.dsubst_id] at hs1
+    cases steps_nf_eq hs1 not_step_nil
+
 end Feijoa.Model

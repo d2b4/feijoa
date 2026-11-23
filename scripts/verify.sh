@@ -90,6 +90,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.path_bool_disjoint",
     "Feijoa.Model.universe_level_disjoint",
     "Feijoa.Model.path_empty_bool_disjoint",
+    "Feijoa.Model.adequacy_list",
+    "Feijoa.Model.adequacy_list_eq",
+    "Feijoa.Model.list_nil_cons_disjoint",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",

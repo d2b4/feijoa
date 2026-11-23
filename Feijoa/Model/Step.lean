@@ -215,6 +215,10 @@ mutual
         Step S (.sumRec C u v (.inl a)) (u.tsubst1 a)
     | sumRec_inr {d : Nat} (C : Ty d 1) (u v : Tm d 1) (b : Tm d 0) :
         Step S (.sumRec C u v (.inr b)) (v.tsubst1 b)
+    | listRec_nil {d : Nat} (C : Ty d 1) (z : Tm d 0) (c : Tm d 3) :
+        Step S (.listRec C z c .nil) z
+    | listRec_cons {d : Nat} (C : Ty d 1) (z : Tm d 0) (c : Tm d 3) (h t : Tm d 0) :
+        Step S (.listRec C z c (.cons h t)) (c.tsubst3 h t (.listRec C z c t))
     | app_lam {d : Nat} (A : Ty d 0) (t : Tm d 1) (u : Tm d 0) :
         Step S (.app (.lam A t) u) (t.tsubst1 u)
     | fst_pair {d : Nat} (t u : Tm d 0) :
@@ -297,6 +301,19 @@ mutual
         {t : Tm (d + 1) 0} {b b' : Tm d 0} :
         r ≠ r' → cofEvalId φ = false → Step S b b' →
         Step S (.com (.sum A B) r r' φ t b) (.com (.sum A B) r r' φ t b')
+    | com_list_nil {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) :
+        r ≠ r' → cofEvalId φ = false →
+        Step S (.com (.list A) r r' φ t .nil) .nil
+    | com_list_cons {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d)
+        (t : Tm (d + 1) 0) (bh bt : Tm d 0) :
+        r ≠ r' → cofEvalId φ = false →
+        Step S (.com (.list A) r r' φ t (.cons bh bt))
+          (.cons (.com A r r' φ (.listRec A.tshift .abort (.var 2) t) bh)
+                 (.com (.list A) r r' φ (.listRec (Ty.list A).tshift .nil (.var 1) t) bt))
+    | com_list_step {d : Nat} {A : Ty (d + 1) 0} {r r' : Dim d} {φ : Cof d}
+        {t : Tm (d + 1) 0} {b b' : Tm d 0} :
+        r ≠ r' → cofEvalId φ = false → Step S b b' →
+        Step S (.com (.list A) r r' φ t b) (.com (.list A) r r' φ t b')
     | com_pi {d : Nat} (A : Ty (d + 1) 0) (B : Ty (d + 1) 1) (r r' : Dim d) (φ : Cof d)
         (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = false →
@@ -325,6 +342,8 @@ mutual
         Step S t t' → Step S (.natRec C z s t) (.natRec C z s t')
     | sumRec_step {d : Nat} {C : Ty d 1} {u v : Tm d 1} {t t' : Tm d 0} :
         Step S t t' → Step S (.sumRec C u v t) (.sumRec C u v t')
+    | listRec_step {d : Nat} {C : Ty d 1} {z : Tm d 0} {c : Tm d 3} {xs xs' : Tm d 0} :
+        Step S xs xs' → Step S (.listRec C z c xs) (.listRec C z c xs')
     | app_step {d : Nat} {f f' u : Tm d 0} :
         Step S f f' → Step S (.app f u) (.app f' u)
     | fst_step {d : Nat} {p p' : Tm d 0} :
@@ -350,6 +369,7 @@ mutual
     | el_cGlue {d : Nat} (φ : Cof d) (t e b : Tm d 0) :
         cofEvalId φ = false →
         TyStep S (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b))
+    | el_cList {d : Nat} (a : Tm d 0) : TyStep S (.el (.cList a)) (.list (.el a))
     | el_lift {d : Nat} (a : Tm d 0) : TyStep S (.el (.lift a)) (.el a)
     | el_step {d : Nat} {a a' : Tm d 0} : Step S a a' → TyStep S (.el a) (.el a')
     | glue_face {d : Nat} (φ : Cof d) (T : Ty d 0) (e : Tm d 0) (B : Ty d 0) :
@@ -394,6 +414,8 @@ theorem not_step_zero {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .zero w := by
 theorem not_step_succ {S : Sig} {d : Nat} {t : Tm d 0} (w : Tm d 0) : ¬ Step S (.succ t) w := by intro h; cases h
 theorem not_step_inl {S : Sig} {d : Nat} {a : Tm d 0} (w : Tm d 0) : ¬ Step S (.inl a) w := by intro h; cases h
 theorem not_step_inr {S : Sig} {d : Nat} {b : Tm d 0} (w : Tm d 0) : ¬ Step S (.inr b) w := by intro h; cases h
+theorem not_step_nil {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .nil w := by intro h; cases h
+theorem not_step_cons {S : Sig} {d : Nat} {h t : Tm d 0} (w : Tm d 0) : ¬ Step S (.cons h t) w := by intro h'; cases h'
 theorem not_step_lam {S : Sig} {d : Nat} {A : Ty d 0} {t : Tm d 1} (w : Tm d 0) :
     ¬ Step S (.lam A t) w := by intro h; cases h
 theorem not_step_pair {S : Sig} {d : Nat} {a b : Tm d 0} (w : Tm d 0) :
@@ -412,6 +434,7 @@ theorem not_tyStep_bool {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .bool W :
 theorem not_tyStep_nat {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .nat W := by intro h; cases h
 theorem not_tyStep_u {S : Sig} {d : Nat} {l : Nat} (W : Ty d 0) : ¬ TyStep S (.u l) W := by intro h; cases h
 theorem not_tyStep_sum {S : Sig} {d : Nat} {A B : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.sum A B) W := by intro h; cases h
+theorem not_tyStep_list {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.list A) W := by intro h; cases h
 theorem not_tyStep_pi {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.pi A B) W := by intro h; cases h
 theorem not_tyStep_sigma {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.sigma A B) W := by intro h; cases h
 theorem not_tyStep_pathP {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {a0 a1 : Tm d 0} (W : Ty d 0) :
@@ -439,6 +462,8 @@ mutual
     | _, _, _, _, .natRec_succ _ _ _ _, h2 => by cases h2 with | natRec_succ => rfl | natRec_step h => cases h
     | _, _, _, _, .sumRec_inl _ _ _ _, h2 => by cases h2 with | sumRec_inl => rfl | sumRec_step h => cases h
     | _, _, _, _, .sumRec_inr _ _ _ _, h2 => by cases h2 with | sumRec_inr => rfl | sumRec_step h => cases h
+    | _, _, _, _, .listRec_nil _ _ _, h2 => by cases h2 with | listRec_nil => rfl | listRec_step h => cases h
+    | _, _, _, _, .listRec_cons _ _ _ _ _, h2 => by cases h2 with | listRec_cons => rfl | listRec_step h => cases h
     | _, _, _, _, .app_lam _ _ _, h2 => by cases h2 with | app_lam => rfl | app_step h => cases h
     | _, _, _, _, .fst_pair _ _, h2 => by cases h2 with | fst_pair => rfl | fst_step h => cases h
     | _, _, _, _, .snd_pair _ _, h2 => by cases h2 with | snd_pair => rfl | snd_step h => cases h
@@ -484,6 +509,9 @@ mutual
         | com_sum_inl _ _ _ _ _ _ _ hne _ => exact absurd heq hne
         | com_sum_inr _ _ _ _ _ _ _ hne _ => exact absurd heq hne
         | com_sum_step hne _ _ => exact absurd heq hne
+        | com_list_nil _ _ _ _ _ hne _ => exact absurd heq hne
+        | com_list_cons _ _ _ _ _ _ _ hne _ => exact absurd heq hne
+        | com_list_step hne _ _ => exact absurd heq hne
         | com_pi _ _ _ _ _ _ _ hne _ => exact absurd heq hne
         | com_sigma _ _ _ _ _ _ _ hne _ => exact absurd heq hne
         | com_pathP _ _ _ _ _ _ _ _ hne _ => exact absurd heq hne
@@ -504,6 +532,9 @@ mutual
         | com_sum_inl _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
         | com_sum_inr _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
         | com_sum_step _ hφ' _ => rw [hφ] at hφ'; cases hφ'
+        | com_list_nil _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
+        | com_list_cons _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
+        | com_list_step _ hφ' _ => rw [hφ] at hφ'; cases hφ'
         | com_pi _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
         | com_sigma _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
         | com_pathP _ _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
@@ -524,6 +555,9 @@ mutual
         | com_sum_inl => cases hty1
         | com_sum_inr => cases hty1
         | com_sum_step => cases hty1
+        | com_list_nil => cases hty1
+        | com_list_cons => cases hty1
+        | com_list_step => cases hty1
         | com_pi => cases hty1
         | com_sigma => cases hty1
         | com_pathP => cases hty1
@@ -601,6 +635,28 @@ mutual
         | com_sum_inl => cases hs1
         | com_sum_inr => cases hs1
         | com_sum_step _ _ hs2 => rw [step_det hs1 hs2]
+    | _, _, _, _, .com_list_nil _ _ _ _ _ hne hφ, h2 => by
+        cases h2 with
+        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
+        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
+        | com_ty_step _ _ hty => cases hty
+        | com_list_nil => rfl
+        | com_list_step _ _ hs => cases hs
+    | _, _, _, _, .com_list_cons _ _ _ _ _ _ _ hne hφ, h2 => by
+        cases h2 with
+        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
+        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
+        | com_ty_step _ _ hty => cases hty
+        | com_list_cons => rfl
+        | com_list_step _ _ hs => cases hs
+    | _, _, _, _, .com_list_step hne hφ hs1, h2 => by
+        cases h2 with
+        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
+        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
+        | com_ty_step _ _ hty => cases hty
+        | com_list_nil => cases hs1
+        | com_list_cons => cases hs1
+        | com_list_step _ _ hs2 => rw [step_det hs1 hs2]
     | _, _, _, _, .com_pi _ _ _ _ _ _ _ hne hφ, h2 => by
         cases h2 with
         | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
@@ -648,6 +704,11 @@ mutual
         | sumRec_inl => cases hs1
         | sumRec_inr => cases hs1
         | sumRec_step hs2 => rw [step_det hs1 hs2]
+    | _, _, _, _, .listRec_step hs1, h2 => by
+        cases h2 with
+        | listRec_nil => cases hs1
+        | listRec_cons => cases hs1
+        | listRec_step hs2 => rw [step_det hs1 hs2]
     | _, _, _, _, .app_step hs1, h2 => by
         cases h2 with
         | app_lam => cases hs1
@@ -682,6 +743,7 @@ mutual
         | el_step hs =>
             cases hs with
             | cGlue_face _ _ _ _ h' => rw [hφ] at h'; cases h'
+    | _, _, _, _, .el_cList _, h2 => by cases h2 with | el_cList => rfl | el_step h => cases h
     | _, _, _, _, .el_lift _, h2 => by cases h2 with | el_lift => rfl | el_step h => cases h
     | _, _, _, _, .el_step hs1, h2 => by
         cases h2 with
@@ -697,6 +759,7 @@ mutual
         | el_cGlue _ _ _ _ hφ =>
             cases hs1 with
             | cGlue_face _ _ _ _ h' => rw [hφ] at h'; cases h'
+        | el_cList => cases hs1
         | el_lift => cases hs1
         | el_step hs2 => exact congrArg Ty.el (step_det hs1 hs2)
     | _, _, _, _, .glue_face _ _ _ _ _, h2 => by cases h2; rfl
@@ -800,6 +863,8 @@ mutual
     | _, _, _, .natRec_succ _ _ _ _ => .natRec_succ _ _ _ _
     | _, _, _, .sumRec_inl _ _ _ _ => .sumRec_inl _ _ _ _
     | _, _, _, .sumRec_inr _ _ _ _ => .sumRec_inr _ _ _ _
+    | _, _, _, .listRec_nil _ _ _ => .listRec_nil _ _ _
+    | _, _, _, .listRec_cons _ _ _ _ _ => .listRec_cons _ _ _ _ _
     | _, _, _, .app_lam _ _ _ => .app_lam _ _ _
     | _, _, _, .fst_pair _ _ => .fst_pair _ _
     | _, _, _, .snd_pair _ _ => .snd_pair _ _
@@ -825,6 +890,9 @@ mutual
     | _, _, _, .com_sum_inl _ _ _ _ _ _ _ hne hφ => .com_sum_inl _ _ _ _ _ _ _ hne hφ
     | _, _, _, .com_sum_inr _ _ _ _ _ _ _ hne hφ => .com_sum_inr _ _ _ _ _ _ _ hne hφ
     | _, _, _, .com_sum_step hne hφ hs => .com_sum_step hne hφ (step_sigPrefix hPre hs)
+    | _, _, _, .com_list_nil _ _ _ _ _ hne hφ => .com_list_nil _ _ _ _ _ hne hφ
+    | _, _, _, .com_list_cons _ _ _ _ _ _ _ hne hφ => .com_list_cons _ _ _ _ _ _ _ hne hφ
+    | _, _, _, .com_list_step hne hφ hs => .com_list_step hne hφ (step_sigPrefix hPre hs)
     | _, _, _, .com_pi _ _ _ _ _ _ _ hne hφ => .com_pi _ _ _ _ _ _ _ hne hφ
     | _, _, _, .com_sigma _ _ _ _ _ _ _ hne hφ => .com_sigma _ _ _ _ _ _ _ hne hφ
     | _, _, _, .com_pathP _ _ _ _ _ _ _ _ hne hφ => .com_pathP _ _ _ _ _ _ _ _ hne hφ
@@ -834,6 +902,7 @@ mutual
     | _, _, _, .boolRec_step hs => .boolRec_step (step_sigPrefix hPre hs)
     | _, _, _, .natRec_step hs => .natRec_step (step_sigPrefix hPre hs)
     | _, _, _, .sumRec_step hs => .sumRec_step (step_sigPrefix hPre hs)
+    | _, _, _, .listRec_step hs => .listRec_step (step_sigPrefix hPre hs)
     | _, _, _, .app_step hs => .app_step (step_sigPrefix hPre hs)
     | _, _, _, .fst_step hs => .fst_step (step_sigPrefix hPre hs)
     | _, _, _, .snd_step hs => .snd_step (step_sigPrefix hPre hs)
@@ -851,6 +920,7 @@ mutual
     | _, _, _, .el_cSigma a b => .el_cSigma a b
     | _, _, _, .el_cPathP a a0 a1 => .el_cPathP a a0 a1
     | _, _, _, .el_cGlue φ t e b hφ => .el_cGlue φ t e b hφ
+    | _, _, _, .el_cList a => .el_cList a
     | _, _, _, .el_lift a => .el_lift a
     | _, _, _, .el_step hs => .el_step (step_sigPrefix hPre hs)
     | _, _, _, .glue_face φ T e B hφ => .glue_face φ T e B hφ
@@ -883,6 +953,10 @@ theorem steps_natRec {S : Sig} {d : Nat} {C : Ty d 1} {z : Tm d 0} {s : Tm d 2} 
 theorem steps_sumRec {S : Sig} {d : Nat} {C : Ty d 1} {u v : Tm d 1} {t t' : Tm d 0}
     (h : Steps S t t') : Steps S (.sumRec C u v t) (.sumRec C u v t') := by
   induction h with | refl => exact .refl | head hs _ ih => exact .head (.sumRec_step hs) ih
+
+theorem steps_listRec {S : Sig} {d : Nat} {C : Ty d 1} {z : Tm d 0} {c : Tm d 3} {xs xs' : Tm d 0}
+    (h : Steps S xs xs') : Steps S (.listRec C z c xs) (.listRec C z c xs') := by
+  induction h with | refl => exact .refl | head hs _ ih => exact .head (.listRec_step hs) ih
 
 theorem steps_app {S : Sig} {d : Nat} {f f' u : Tm d 0}
     (h : Steps S f f') : Steps S (.app f u) (.app f' u) := by
@@ -929,6 +1003,12 @@ theorem steps_com_sum {S : Sig} {d : Nat} {A B : Ty (d + 1) 0} {r r' : Dim d} {�
     Steps S (.com (.sum A B) r r' φ t b) (.com (.sum A B) r r' φ t b') := by
   induction h with | refl => exact .refl | head hs _ ih => exact .head (.com_sum_step hne hφ hs) ih
 
+theorem steps_com_list {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) 0} {b b' : Tm d 0}
+    (hne : r ≠ r') (hφ : cofEvalId φ = false) (h : Steps S b b') :
+    Steps S (.com (.list A) r r' φ t b) (.com (.list A) r r' φ t b') := by
+  induction h with | refl => exact .refl | head hs _ ih => exact .head (.com_list_step hne hφ hs) ih
+
 theorem tySteps_el {S : Sig} {d : Nat} {a a' : Tm d 0}
     (h : Steps S a a') : TySteps S (.el a) (.el a') := by
   induction h with | refl => exact .refl | head hs _ ih => exact .head (.el_step hs) ih
@@ -958,5 +1038,22 @@ theorem evalNatK_expand_iff {S : Sig} {d : Nat} {t t' : Tm d 0} (hs : Steps S t 
   | _ + 1 =>
       ⟨fun ⟨u, hu, hn⟩ => ⟨u, (steps_expand_iff hs not_step_succ).mp hu, hn⟩,
        fun ⟨u, hu, hn⟩ => ⟨u, hs.trans hu, hn⟩⟩
+
+/-- Canonical list-length evaluation at arbitrary open dimension `d`. -/
+def EvalListLen (S : Sig) : {d : Nat} → Tm d 0 → Nat → Prop
+  | _, t, 0 => Steps S t .nil
+  | _, t, n + 1 => ∃ h r : Tm _ 0, Steps S t (.cons h r) ∧ EvalListLen S r n
+
+theorem evalListLen_det {S : Sig} {d : Nat} :
+    ∀ {m n : Nat} {t : Tm d 0}, EvalListLen S t m → EvalListLen S t n → m = n
+  | 0, 0, _, _, _ => rfl
+  | 0, _ + 1, _, h0, ⟨_, _, hs, _⟩ => by
+      cases steps_det_nf h0 hs not_step_nil not_step_cons
+  | _ + 1, 0, _, ⟨_, _, hs, _⟩, h0 => by
+      cases steps_det_nf hs h0 not_step_cons not_step_nil
+  | m + 1, n + 1, _, ⟨_, r1, hs1, h1⟩, ⟨_, r2, hs2, h2⟩ => by
+      have heq := steps_det_nf hs1 hs2 not_step_cons not_step_cons
+      cases heq
+      exact congrArg Nat.succ (evalListLen_det h1 h2)
 
 end Feijoa.Model

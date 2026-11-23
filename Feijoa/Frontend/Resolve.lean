@@ -1454,6 +1454,7 @@ mutual
     | .pi A B => tyDeps A ++ tyDeps B
     | .sigma A B => tyDeps A ++ tyDeps B
     | .pathP A a0 a1 => tyDeps A ++ tmDeps a0 ++ tmDeps a1
+    | .list A => tyDeps A
 
   /-- Direct `DeclId` references occurring syntactically in a core term. -/
   def tmDeps {d n : Nat} : Tm d n → List DeclId
@@ -1479,6 +1480,10 @@ mutual
     | .abort => []
     | .split _ t _ u => tmDeps t ++ tmDeps u
     | .com A _ _ _ t b | .fhcom A _ _ _ t b => tyDeps A ++ tmDeps t ++ tmDeps b
+    | .nil => []
+    | .cons h t => tmDeps h ++ tmDeps t
+    | .listRec C z c xs => tyDeps C ++ tmDeps z ++ tmDeps c ++ tmDeps xs
+    | .cList a => tmDeps a
 end
 
 /-- Direct `DeclId` references occurring in a core declaration's type or body. -/
@@ -1499,6 +1504,8 @@ mutual
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A, tyDeps_dsubst σ B]
     | .pathP A a0 a1 => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ a0, tmDeps_dsubst σ a1]
+    | .list A => by
+        simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
 
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
@@ -1535,6 +1542,13 @@ mutual
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst (DSub.lift σ) t, tmDeps_dsubst σ b]
     | .fhcom A _ _ _ t b => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ A, tmDeps_dsubst (DSub.lift σ) t, tmDeps_dsubst σ b]
+    | .nil => rfl
+    | .cons h t => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ h, tmDeps_dsubst σ t]
+    | .listRec C z c xs => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ z, tmDeps_dsubst σ c, tmDeps_dsubst σ xs]
+    | .cList a => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a]
 end
 
 mutual
