@@ -1,9 +1,13 @@
 import Feijoa.Model.Interp
+import Feijoa.Rules.Stability
 
 /-!
-# Fragment `F2` Consistency, Disjointness & Adequacy (`Feijoa.Model.Soundness`)
+# Fragment `F3` Consistency, Disjointness & Adequacy (`Feijoa.Model.Soundness`)
 
-Corollaries of `interp_sound` + `sigWf_sound` for assumption-free `F2` signatures:
+Corollaries of `interp_hasType`, `interp_tyEq`, `interp_tmEq`, and `sigWf_sound` for
+assumption-free full `F3` signatures (including predicative Tarski universes `U l`/`El`/`lift`,
+`Glue`/`glue`/`unglue`, dependent `com`, Cohen `fhcom`, `split`, `abort`, `PathP`, `Π`/`Σ` βη):
+
 - `consistency`: `¬ HasType S [] .nil t .empty`
 - `bool_disjoint`: `¬ TmEq S [] .nil .true .false .bool`
 - `nat_injective`: `TmEq S [] .nil (ofNat m) (ofNat n) .nat → m = n`
@@ -11,10 +15,11 @@ Corollaries of `interp_sound` + `sigWf_sound` for assumption-free `F2` signature
   canonical Lean `Bool` (`(Psh.bool).obj 0`)
 - `adequacy_nat` & `adequacy_nat_eq`: every closed `Nat` term evaluates to a unique
   canonical Lean `Nat` (`(Psh.nat).obj 0`)
-- `path_bool_disjoint`: `¬ HasType S [] .nil p (.pathP .bool .true .false)` (cubical
-  path endpoints respect ground constructor disjointness)
+- `path_bool_disjoint`: `¬ HasType S [] .nil p (.pathP .bool .true .false)`
+- `universe_level_disjoint`: `l1 ≠ l2 → ¬ TyEq S [] .nil (.u l1) (.u l2)`
+- `path_empty_bool_disjoint`: `¬ HasType S [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0))`
 
-All proofs stay strictly within `[propext, Quot.sound]`.
+All proofs stay strictly within `[propext, Quot.sound]` (zero `Classical.choice`, zero Mathlib).
 -/
 
 namespace Feijoa.Model
@@ -65,114 +70,238 @@ theorem evalNat_ofNat {S : Sig} : ∀ (n : Nat), EvalNat S (ofNat n) n
   | 0 => .refl
   | n + 1 => ⟨ofNat n, .refl, evalNat_ofNat n⟩
 
-theorem natRel_exists_evalNat {S : Sig} {t1 t2 : Tm 0 0} (h : NatRel S t1 t2) :
-    ∃ n : Nat, EvalNat S t1 n ∧ EvalNat S t2 n := by
-  induction h with
-  | zero h1 h2 => exact ⟨0, h1, h2⟩
-  | succ h1 h2 _ ih =>
-      obtain ⟨n, hn1, hn2⟩ := ih
-      exact ⟨n + 1, ⟨_, h1, hn1⟩, ⟨_, h2, hn2⟩⟩
+private theorem natPerN_evalNat {S : Sig} :
+    ∀ {n : Nat} {t1 t2 : Tm 0 0}, (NatPerN S n (d := 0)).rel DSub.id t1 t2 →
+      EvalNat S t1 n ∧ EvalNat S t2 n
+  | 0, _, _, h => by
+      have ⟨h1, h2⟩ := h DSub.id
+      rw [Tm.dsubst_id] at h1 h2
+      exact ⟨h1, h2⟩
+  | _ + 1, _, _, h => by
+      obtain ⟨v1, v2, hs1, hs2, hv⟩ := h DSub.id
+      rw [Tm.dsubst_id] at hs1 hs2
+      obtain ⟨h1, h2⟩ := natPerN_evalNat hv
+      exact ⟨⟨v1, hs1, h1⟩, ⟨v2, hs2, h2⟩⟩
 
-private theorem closed_ty_eval {S : Sig} {t u : Tm 0 0} {A : Ty 0 0}
-    (h : TmEqOk S [] .nil t u A) : ValRel S A t u := by
-  have hr := h (k := 0) (ρ := DSub.id) (v1 := DSub.id) (v2 := DSub.id)
-    (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial
-  rw [DSub.id_comp, Ty.dsubst_id, Ty.tsubst_id, Tm.dsubst_id, Tm.tsubst_id,
-    Tm.dsubst_id, Tm.tsubst_id] at hr
+private theorem natPer_exists_evalNat {S : Sig} {t1 t2 : Tm 0 0}
+    (h : (NatPer S (d := 0)).rel DSub.id t1 t2) :
+    ∃ n : Nat, EvalNat S t1 n ∧ EvalNat S t2 n := by
+  obtain ⟨n, hn⟩ := h
+  exact ⟨n, natPerN_evalNat hn⟩
+
+private theorem closed_eval {S : Sig} {l : Nat} {t u : Tm 0 0} {A : Ty 0 0} {R : CubPer 0}
+    (h : TmEqOk S [] .nil t u A) (hA : SemTyAt S l A A R) :
+    R.rel DSub.id t u := by
+  have hA' : SemTyAt S l ((A.dsubst DSub.id).tsubst TSub.id) ((A.dsubst DSub.id).tsubst TSub.id) R := by
+    rw [Ty.dsubst_id, Ty.tsubst_id]; exact hA
+  have hr := h (k := 0) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id)
+    (faceSat_nil _) trivial hA'
+  rw [Tm.dsubst_id, Tm.tsubst_id, Tm.dsubst_id, Tm.tsubst_id] at hr
   exact hr
 
-/-! ## 2. Headline Soundness, Consistency & Adequacy Theorems -/
+/-! ## 2. Headline `F3` Soundness, Consistency, Disjointness & Adequacy Theorems -/
 
-/-- **Logical consistency of Fragment `F2`:** no closed term inhabits `Empty`
-    in an assumption-free well-formed `F2` signature. -/
-theorem consistency {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S) :
-    ∀ (t : Tm 0 0), ¬ HasTypeF2 S [] .nil t .empty := by
+/-- **Logical consistency of full Fragment `F3`:** no closed term inhabits `Empty`
+    in an assumption-free well-formed `F3` signature. -/
+theorem consistency {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (t : Tm 0 0), ¬ HasType S [] .nil t .empty := by
   intro t ht
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
-  have hr := closed_ty_eval htOk
-  exact (valRel_empty t t).mp hr
+  have ⟨_, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
+  exact closed_eval htOk (semTyAt_empty (l := 0))
 
-/-- **Boolean constructor disjointness:** `true` and `false` are not judgmentally
-    equal at `Bool` in any assumption-free well-formed `F2` signature. -/
-theorem bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S) :
-    ¬ TmEqF2 S (d := 0) [] .nil .true .false .bool := by
+/-- **Boolean constructor disjointness (`F3`):** `true` and `false` are not judgmentally
+    equal at `Bool` in any assumption-free well-formed `F3` signature. -/
+theorem bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ¬ TmEq S (d := 0) [] .nil .true .false .bool := by
   intro heq
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
-  have hr := (valRel_bool .true .false).mp (closed_ty_eval hEqOk)
-  rcases hr with ⟨_, hft⟩ | ⟨htf, _⟩
-  · cases steps_nf_eq hft not_step_false
-  · cases steps_nf_eq htf not_step_true
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hr := closed_eval hEqOk (semTyAt_bool (l := 0))
+  rcases hr with htrue | hfalse
+  · have ⟨_, hft⟩ := htrue DSub.id
+    rw [Tm.dsubst_id] at hft
+    cases steps_nf_eq hft not_step_false
+  · have ⟨htf, _⟩ := hfalse DSub.id
+    rw [Tm.dsubst_id] at htf
+    cases steps_nf_eq htf not_step_true
 
-/-- **Natural-number numeral injectivity:** equal closed numerals at `Nat`
+/-- **Natural-number numeral injectivity (`F3`):** equal closed numerals at `Nat`
     represent the same Lean natural number. -/
-theorem nat_injective {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
-    {m n : Nat} (heq : TmEqF2 S (d := 0) [] .nil (ofNat m) (ofNat n) .nat) : m = n := by
+theorem nat_injective {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {m n : Nat} (heq : TmEq S (d := 0) [] .nil (ofNat m) (ofNat n) .nat) : m = n := by
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
-  have hnat := (valRel_nat (ofNat m) (ofNat n)).mp (closed_ty_eval hEqOk)
-  obtain ⟨k, hm, hn⟩ := natRel_exists_evalNat hnat
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hnat := closed_eval hEqOk (semTyAt_nat (l := 0))
+  obtain ⟨k, hm, hn⟩ := natPer_exists_evalNat hnat
   have hmk := evalNat_det (evalNat_ofNat m) hm
   have hnk := evalNat_det (evalNat_ofNat n) hn
   exact hmk.trans hnk.symm
 
-/-- **Ground `Bool` adequacy:** every closed term of type `Bool` evaluates to
+/-- **Ground `Bool` adequacy (`F3`):** every closed term of type `Bool` evaluates to
     a canonical Lean `Bool` value (unique by `evalBool_det`). -/
-theorem adequacy_bool {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
-    {t : Tm 0 0} (ht : HasTypeF2 S [] .nil t .bool) :
+theorem adequacy_bool {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {t : Tm 0 0} (ht : HasType S [] .nil t .bool) :
     ∃ b : Bool, EvalBool S t b := by
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
-  have hr := (valRel_bool t t).mp (closed_ty_eval htOk)
-  rcases hr with ⟨htrue, _⟩ | ⟨hfalse, _⟩
-  · exact ⟨true, htrue⟩
-  · exact ⟨false, hfalse⟩
+  have ⟨_, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
+  have hr := closed_eval htOk (semTyAt_bool (l := 0))
+  rcases hr with htrue | hfalse
+  · have ⟨ht1, _⟩ := htrue DSub.id
+    rw [Tm.dsubst_id] at ht1
+    exact ⟨true, ht1⟩
+  · have ⟨ht0, _⟩ := hfalse DSub.id
+    rw [Tm.dsubst_id] at ht0
+    exact ⟨false, ht0⟩
 
-/-- **Ground `Bool` equational adequacy:** judgmentally equal closed `Bool`
+/-- **Ground `Bool` equational adequacy (`F3`):** judgmentally equal closed `Bool`
     terms evaluate to the exact same Lean `Bool`. -/
-theorem adequacy_bool_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
-    {t u : Tm 0 0} (heq : TmEqF2 S [] .nil t u .bool) :
+theorem adequacy_bool_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {t u : Tm 0 0} (heq : TmEq S [] .nil t u .bool) :
     ∃ b : Bool, EvalBool S t b ∧ EvalBool S u b := by
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
-  have hr := (valRel_bool t u).mp (closed_ty_eval hEqOk)
-  rcases hr with ⟨ht1, hu1⟩ | ⟨ht0, hu0⟩
-  · exact ⟨true, ht1, hu1⟩
-  · exact ⟨false, ht0, hu0⟩
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hr := closed_eval hEqOk (semTyAt_bool (l := 0))
+  rcases hr with htrue | hfalse
+  · have ⟨ht1, hu1⟩ := htrue DSub.id
+    rw [Tm.dsubst_id] at ht1 hu1
+    exact ⟨true, ht1, hu1⟩
+  · have ⟨ht0, hu0⟩ := hfalse DSub.id
+    rw [Tm.dsubst_id] at ht0 hu0
+    exact ⟨false, ht0, hu0⟩
 
-/-- **Ground `Nat` adequacy:** every closed term of type `Nat` evaluates to
+/-- **Ground `Nat` adequacy (`F3`):** every closed term of type `Nat` evaluates to
     a canonical Lean `Nat` numeral (unique by `evalNat_det`). -/
-theorem adequacy_nat {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
-    {t : Tm 0 0} (ht : HasTypeF2 S [] .nil t .nat) :
+theorem adequacy_nat {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {t : Tm 0 0} (ht : HasType S [] .nil t .nat) :
     ∃ n : Nat, EvalNat S t n := by
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
-  have hnat := (valRel_nat t t).mp (closed_ty_eval htOk)
-  obtain ⟨n, hn, _⟩ := natRel_exists_evalNat hnat
+  have ⟨_, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
+  have hnat := closed_eval htOk (semTyAt_nat (l := 0))
+  obtain ⟨n, hn, _⟩ := natPer_exists_evalNat hnat
   exact ⟨n, hn⟩
 
-/-- **Ground `Nat` equational adequacy:** judgmentally equal closed `Nat`
+/-- **Ground `Nat` equational adequacy (`F3`):** judgmentally equal closed `Nat`
     terms evaluate to the exact same Lean `Nat`. -/
-theorem adequacy_nat_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S)
-    {t u : Tm 0 0} (heq : TmEqF2 S [] .nil t u .nat) :
+theorem adequacy_nat_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {t u : Tm 0 0} (heq : TmEq S [] .nil t u .nat) :
     ∃ n : Nat, EvalNat S t n ∧ EvalNat S u n := by
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
-  have hnat := (valRel_nat t u).mp (closed_ty_eval hEqOk)
-  exact natRel_exists_evalNat hnat
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hnat := closed_eval hEqOk (semTyAt_nat (l := 0))
+  exact natPer_exists_evalNat hnat
 
-/-- **Cubical path endpoint soundness:** there is no closed path between `true`
-    and `false` in `Bool` under an assumption-free `F2` signature. -/
-theorem path_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWfF2 S) :
-    ∀ (p : Tm 0 0), ¬ HasTypeF2 S [] .nil p (.pathP .bool .true .false) := by
+/-- **Cubical path endpoint soundness (`F3`):** there is no closed path between `true`
+    and `false` in `Bool` under an assumption-free `F3` signature. -/
+theorem path_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0), ¬ HasType S [] .nil p (.pathP .bool .true .false) := by
   intro p hp
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, _, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
-  have ⟨_, _, h0, h1, h01⟩ := (valRel_pathP .bool .true .false p p).mp (closed_ty_eval hpOk)
-  have htf := valValid_bool.trans (valValid_bool.sym h0) (valValid_bool.trans h01 h1)
-  rcases (valRel_bool .true .false).mp htf with ⟨_, hft⟩ | ⟨htf', _⟩
-  · cases steps_nf_eq hft not_step_false
-  · cases steps_nf_eq htf' not_step_true
+  have ⟨_, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
+  have hPathTy : SemTyAt S 0 (d := 0) (.pathP .bool .true .false) (.pathP .bool .true .false)
+      (PathPPer (BoolPer S) .true .false) :=
+    semTyAt_pathP (semTyAt_bool (l := 0))
+      (Or.inl fun _ => by simp only [Tm.dsubst]; exact ⟨.refl, .refl⟩)
+      (Or.inr fun _ => by simp only [Tm.dsubst]; exact ⟨.refl, .refl⟩)
+  have ⟨hLine, h0, h1⟩ := closed_eval hpOk hPathTy
+  have h1Cube := hLine (DSub.closed (d := 1)) (.var 0)
+  have hDsub0 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .zero) =
+      Tm.papp p .zero := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.zero : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hDsub1 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .one) =
+      Tm.papp p .one := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.one : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  rcases h1Cube with hAllTrue | hAllFalse
+  · have ⟨hp1True, _⟩ := hAllTrue (DSub.single .one)
+    rw [hDsub1] at hp1True
+    rcases h1 with h1t | h1f
+    · have ⟨_, hft⟩ := h1t DSub.id
+      rw [Tm.dsubst_id, Tm.dsubst_id] at hft
+      cases steps_nf_eq hft not_step_false
+    · have ⟨hp1False, _⟩ := h1f DSub.id
+      rw [Tm.dsubst_id] at hp1False
+      cases steps_det_nf hp1True hp1False not_step_true not_step_false
+  · have ⟨hp0False, _⟩ := hAllFalse (DSub.single .zero)
+    rw [hDsub0] at hp0False
+    rcases h0 with h0t | h0f
+    · have ⟨hp0True, _⟩ := h0t DSub.id
+      rw [Tm.dsubst_id] at hp0True
+      cases steps_det_nf hp0True hp0False not_step_true not_step_false
+    · have ⟨_, htf⟩ := h0f DSub.id
+      rw [Tm.dsubst_id, Tm.dsubst_id] at htf
+      cases steps_nf_eq htf not_step_true
+
+/-- **Predicative universe level separation (`F3`):** distinct Tarski universe levels
+    `U l1` and `U l2` (`l1 ≠ l2`) are never judgmentally equal in an assumption-free
+    well-formed `F3` signature. -/
+theorem universe_level_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {l1 l2 : Nat} (hne : l1 ≠ l2) :
+    ¬ TyEq S (d := 0) [] .nil (.u l1) (.u l2) := by
+  intro heq
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, l, hTyEq⟩ := interp_tyEq (SigPrefix.refl S) hSigOk heq
+  obtain ⟨R, hR⟩ := hTyEq (k := 0) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id)
+    (faceSat_nil _) trivial
+  rw [Ty.dsubst_id, Ty.tsubst_id, Ty.dsubst_id, Ty.tsubst_id] at hR
+  exact hne (semTyAt_u_inj hR).1
+
+/-- **Univalent universe path separation (`F3`):** no closed path in `U 0` connects
+    the codes `cEmpty 0` and `cBool 0` under an assumption-free `F3` signature
+    (transporting `true` backwards along `El (p @ i)` would inhabit `Empty`). -/
+theorem path_empty_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0), ¬ HasType S [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) := by
+  intro p hp
+  have hp1 : HasType S [] .nil (p.dsubst DSub.shift) (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
+    hp.dsubst DSub.shift
+  have hpi : HasType S [] .nil (.papp (p.dsubst DSub.shift) (.var 0)) (.u 0) :=
+    .papp hp1 (.var 0)
+  have hEl : TyWf S [] .nil (.el (.papp (p.dsubst DSub.shift) (.var 0))) :=
+    .el hpi
+  have hd0 : (Ty.el (.papp (p.dsubst DSub.shift) (.var 0))).dsubst1 .zero =
+      .el (.papp p .zero) := by
+    simp only [Ty.dsubst1, Ty.dsubst, Tm.dsubst, Tm.dsubst_comp, DSub.single_shift,
+      Tm.dsubst_id, Dim.subst, DSub.single, Fin.cases_zero]
+  have hd1 : (Ty.el (.papp (p.dsubst DSub.shift) (.var 0))).dsubst1 .one =
+      .el (.papp p .one) := by
+    simp only [Ty.dsubst1, Ty.dsubst, Tm.dsubst, Tm.dsubst_comp, DSub.single_shift,
+      Tm.dsubst_id, Dim.subst, DSub.single, Fin.cases_zero]
+  have h0eq : TyEq S [] .nil ((Ty.el (.papp (p.dsubst DSub.shift) (.var 0))).dsubst1 .zero) .empty := by
+    rw [hd0]
+    exact .trans (.el_cong (.papp_zero hp)) (.el_cEmpty 0 .nil)
+  have h1eq : TyEq S [] .nil ((Ty.el (.papp (p.dsubst DSub.shift) (.var 0))).dsubst1 .one) .bool := by
+    rw [hd1]
+    exact .trans (.el_cong (.papp_one hp)) (.el_cBool 0 .nil)
+  have hTrue : HasType S [] .nil .true
+      ((Ty.el (.papp (p.dsubst DSub.shift) (.var 0))).dsubst1 .one) :=
+    .conv (.true .nil) (.sym h1eq)
+  have hTube : HasType S [Cof.cbot.dshift] .nil
+      .abort
+      (.el (.papp (p.dsubst DSub.shift) (.var 0))) :=
+    .abort (.hyp (List.Mem.head _)) (hEl.faceCons Cof.cbot.dshift)
+  have hCap : TmEq S [.cbot] .nil
+      ((Tm.abort).dsubst1 .one)
+      .true
+      ((Ty.el (.papp (p.dsubst DSub.shift) (.var 0))).dsubst1 .one) :=
+    .absurd (.hyp (List.Mem.head _))
+      (by
+        have h := hTube.dsubst (DSub.single .one)
+        simpa only [FaceCtx.dsubst, List.map, Cof.dshift, Cof.cbot, Cof.dsubst, Dim.subst,
+          Ctx.dsubst, Tm.dsubst1, Ty.dsubst1] using h)
+      (hTrue.faceCons .cbot)
+  have hCom : HasType S [] .nil
+      (.com (.el (.papp (p.dsubst DSub.shift) (.var 0))) .one .zero .cbot
+        .abort
+        .true)
+      ((Ty.el (.papp (p.dsubst DSub.shift) (.var 0))).dsubst1 .zero) :=
+    .com hEl hTube hTrue hCap
+  exact consistency hAF hSig _ (.conv hCom h0eq)
 
 end Feijoa.Model

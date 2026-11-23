@@ -75,13 +75,13 @@ private theorem tsub_dshift_lift2 {d m n : Nat} (γ : TSub d m n) :
 
 set_option maxHeartbeats 1200000 in
 mutual
-  theorem CtxWfFrag.sigWeaken {f3 : Bool} {S S' : Sig} (hS : SigPrefix S S') :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWfFrag f3 S Φ Γ → CtxWfFrag f3 S' Φ Γ
+  theorem CtxWf.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWf S Φ Γ → CtxWf S' Φ Γ
     | _, _, _, _, .nil => .nil
     | _, _, _, _, .snoc hΓ hA => .snoc (hΓ.sigWeaken hS) (hA.sigWeaken hS)
 
-  theorem TyWfFrag.sigWeaken {f3 : Bool} {S S' : Sig} (hS : SigPrefix S S') :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWfFrag f3 S Φ Γ A → TyWfFrag f3 S' Φ Γ A
+  theorem TyWf.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → TyWf S' Φ Γ A
     | _, _, _, _, _, .empty hΓ => .empty (hΓ.sigWeaken hS)
     | _, _, _, _, _, .unit hΓ => .unit (hΓ.sigWeaken hS)
     | _, _, _, _, _, .bool hΓ => .bool (hΓ.sigWeaken hS)
@@ -90,13 +90,13 @@ mutual
     | _, _, _, _, _, .pi hA hB => .pi (hA.sigWeaken hS) (hB.sigWeaken hS)
     | _, _, _, _, _, .sigma hA hB => .sigma (hA.sigWeaken hS) (hB.sigWeaken hS)
     | _, _, _, _, _, .pathP hA h0 h1 => .pathP (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
-    | _, _, _, _, _, .u hf3 l hΓ => .u hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, .el hf3 ha => .el hf3 (ha.sigWeaken hS)
-    | _, _, _, _, _, .glue hf3 hT hB he => .glue hf3 (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, .u l hΓ => .u l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, .el ha => .el (ha.sigWeaken hS)
+    | _, _, _, _, _, .glue hT hB he => .glue (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS)
 
-  theorem HasTypeFrag.sigWeaken {f3 : Bool} {S S' : Sig} (hS : SigPrefix S S') :
+  theorem HasType.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
-        HasTypeFrag f3 S Φ Γ t A → HasTypeFrag f3 S' Φ Γ t A
+        HasType S Φ Γ t A → HasType S' Φ Γ t A
     | _, _, _, _, _, _, .var hΓ x => .var (hΓ.sigWeaken hS) x
     | _, _, _, _, _, _, .const hΓ hc => .const (hΓ.sigWeaken hS) (hS _ _ hc)
     | _, _, _, _, _, _, .emptyRec hC ht => .emptyRec (hC.sigWeaken hS) (ht.sigWeaken hS)
@@ -131,26 +131,26 @@ mutual
     | _, _, _, _, _, _, .fhcom hd hA ht hb hcap =>
         .fhcom hd (hA.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
     | _, _, _, _, _, _, .ann hA ht => .ann (hA.sigWeaken hS) (ht.sigWeaken hS)
-    | _, _, _, _, _, _, .cEmpty hf3 l hΓ => .cEmpty hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .cUnit hf3 l hΓ => .cUnit hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .cBool hf3 l hΓ => .cBool hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .cNat hf3 l hΓ => .cNat hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .cU hf3 hjl hΓ => .cU hf3 hjl (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .cSum hf3 ha hb => .cSum hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, .cPi hf3 ha hb => .cPi hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, .cSigma hf3 ha hb => .cSigma hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, .cPathP hf3 ha h0 h1 => .cPathP hf3 (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
-    | _, _, _, _, _, _, .cGlue hf3 ht hb he => .cGlue hf3 (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
-    | _, _, _, _, _, _, .lift hf3 ha => .lift hf3 (ha.sigWeaken hS)
-    | _, _, _, _, _, _, .glueTm hf3 hT hB he ht ha hbd =>
-        .glueTm hf3 (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
-    | _, _, _, _, _, _, .unglue hf3 hT hB he hg =>
-        .unglue hf3 (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg.sigWeaken hS)
+    | _, _, _, _, _, _, .cEmpty l hΓ => .cEmpty l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .cUnit l hΓ => .cUnit l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .cBool l hΓ => .cBool l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .cNat l hΓ => .cNat l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .cU hjl hΓ => .cU hjl (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .cSum ha hb => .cSum (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .cPi ha hb => .cPi (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .cSigma ha hb => .cSigma (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .cPathP ha h0 h1 => .cPathP (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, .cGlue ht hb he => .cGlue (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, .lift ha => .lift (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .glueTm hT hB he ht ha hbd =>
+        .glueTm (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
+    | _, _, _, _, _, _, .unglue hT hB he hg =>
+        .unglue (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg.sigWeaken hS)
     | _, _, _, _, _, _, .conv ht hAB => .conv (ht.sigWeaken hS) (hAB.sigWeaken hS)
 
-  theorem TyEqFrag.sigWeaken {f3 : Bool} {S S' : Sig} (hS : SigPrefix S S') :
+  theorem TyEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n},
-        TyEqFrag f3 S Φ Γ A B → TyEqFrag f3 S' Φ Γ A B
+        TyEq S Φ Γ A B → TyEq S' Φ Γ A B
     | _, _, _, _, _, _, .refl hA => .refl (hA.sigWeaken hS)
     | _, _, _, _, _, _, .sym h => .sym (h.sigWeaken hS)
     | _, _, _, _, _, _, .trans h1 h2 => .trans (h1.sigWeaken hS) (h2.sigWeaken hS)
@@ -161,35 +161,35 @@ mutual
     | _, _, _, _, _, _, .pi hAwf hA hB => .pi (hAwf.sigWeaken hS) (hA.sigWeaken hS) (hB.sigWeaken hS)
     | _, _, _, _, _, _, .sigma hAwf hA hB => .sigma (hAwf.sigWeaken hS) (hA.sigWeaken hS) (hB.sigWeaken hS)
     | _, _, _, _, _, _, .pathP hA h0 h1 => .pathP (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cong hf3 ha => .el_cong hf3 (ha.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cEmpty hf3 l hΓ => .el_cEmpty hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cUnit hf3 l hΓ => .el_cUnit hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cBool hf3 l hΓ => .el_cBool hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cNat hf3 l hΓ => .el_cNat hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cU hf3 hjl hΓ => .el_cU hf3 hjl (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cSum hf3 ha hb => .el_cSum hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cPi hf3 ha hb => .el_cPi hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cSigma hf3 ha hb => .el_cSigma hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cPathP hf3 ha h0 h1 => .el_cPathP hf3 (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
-    | _, _, _, _, _, _, .el_cGlue hf3 ht hb he => .el_cGlue hf3 (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
-    | _, _, _, _, _, _, .el_lift hf3 ha => .el_lift hf3 (ha.sigWeaken hS)
-    | _, _, _, _, _, _, .glue_face hf3 hφ hT hB he =>
-        .glue_face hf3 hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS)
-    | _, _, _, _, _, _, .glue_cong hf3 hφ hT hB he =>
-        .glue_cong hf3 hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS)
-    | _, _, _, _, _, _, .sum_inj_l hf3 h => .sum_inj_l hf3 (h.sigWeaken hS)
-    | _, _, _, _, _, _, .sum_inj_r hf3 h => .sum_inj_r hf3 (h.sigWeaken hS)
-    | _, _, _, _, _, _, .pi_inj_dom hf3 h => .pi_inj_dom hf3 (h.sigWeaken hS)
-    | _, _, _, _, _, _, .pi_inj_cod hf3 h ha => .pi_inj_cod hf3 (h.sigWeaken hS) (ha.sigWeaken hS)
-    | _, _, _, _, _, _, .sigma_inj_dom hf3 h => .sigma_inj_dom hf3 (h.sigWeaken hS)
-    | _, _, _, _, _, _, .sigma_inj_cod hf3 h ha => .sigma_inj_cod hf3 (h.sigWeaken hS) (ha.sigWeaken hS)
-    | _, _, _, _, _, _, .pathP_inj_ty hf3 r h => .pathP_inj_ty hf3 r (h.sigWeaken hS)
-    | _, _, _, _, _, _, .u_pred_inj hf3 h => .u_pred_inj hf3 (h.sigWeaken hS)
-    | _, _, _, _, _, _, .u_succ_cong hf3 h => .u_succ_cong hf3 (h.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cong ha => .el_cong (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cEmpty l hΓ => .el_cEmpty l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cUnit l hΓ => .el_cUnit l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cBool l hΓ => .el_cBool l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cNat l hΓ => .el_cNat l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cU hjl hΓ => .el_cU hjl (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cSum ha hb => .el_cSum (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cPi ha hb => .el_cPi (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cSigma ha hb => .el_cSigma (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cPathP ha h0 h1 => .el_cPathP (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cGlue ht hb he => .el_cGlue (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, .el_lift ha => .el_lift (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .glue_face hφ hT hB he =>
+        .glue_face hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, .glue_cong hφ hT hB he =>
+        .glue_cong hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, .sum_inj_l h => .sum_inj_l (h.sigWeaken hS)
+    | _, _, _, _, _, _, .sum_inj_r h => .sum_inj_r (h.sigWeaken hS)
+    | _, _, _, _, _, _, .pi_inj_dom h => .pi_inj_dom (h.sigWeaken hS)
+    | _, _, _, _, _, _, .pi_inj_cod h ha => .pi_inj_cod (h.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .sigma_inj_dom h => .sigma_inj_dom (h.sigWeaken hS)
+    | _, _, _, _, _, _, .sigma_inj_cod h ha => .sigma_inj_cod (h.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .pathP_inj_ty r h => .pathP_inj_ty r (h.sigWeaken hS)
+    | _, _, _, _, _, _, .u_pred_inj h => .u_pred_inj (h.sigWeaken hS)
+    | _, _, _, _, _, _, .u_succ_cong h => .u_succ_cong (h.sigWeaken hS)
 
-  theorem TmEqFrag.sigWeaken {f3 : Bool} {S S' : Sig} (hS : SigPrefix S S') :
+  theorem TmEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
-        TmEqFrag f3 S Φ Γ t u A → TmEqFrag f3 S' Φ Γ t u A
+        TmEq S Φ Γ t u A → TmEq S' Φ Γ t u A
     | _, _, _, _, _, _, _, .refl ht => .refl (ht.sigWeaken hS)
     | _, _, _, _, _, _, _, .sym h => .sym (h.sigWeaken hS)
     | _, _, _, _, _, _, _, .trans h1 h2 => .trans (h1.sigWeaken hS) (h2.sigWeaken hS)
@@ -275,17 +275,6 @@ mutual
         .fhcom_inr (hA.sigWeaken hS) (hB.sigWeaken hS) (ht.sigWeaken hS) (ht0.sigWeaken hS)
           (hteq.sigWeaken hS) (hb.sigWeaken hS) (hb0.sigWeaken hS) (hbeq.sigWeaken hS)
           (hcap.sigWeaken hS) (hcap0.sigWeaken hS)
-    | _, _, _, _, _, _, _, .emptyRec_fhcom hC ht hb hcap =>
-        .emptyRec_fhcom (hC.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
-    | _, _, _, _, _, _, _, .boolRec_fhcom hC ht hb hcap h0 h1 =>
-        .boolRec_fhcom (hC.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
-          (h0.sigWeaken hS) (h1.sigWeaken hS)
-    | _, _, _, _, _, _, _, .natRec_fhcom hC hz hs ht hb hcap =>
-        .natRec_fhcom (hC.sigWeaken hS) (hz.sigWeaken hS) (hs.sigWeaken hS)
-          (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
-    | _, _, _, _, _, _, _, .sumRec_fhcom hA hB hC hu hv ht hb hcap =>
-        .sumRec_fhcom (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
-          (hu.sigWeaken hS) (hv.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
     | _, _, _, _, _, _, _, .emptyRec_cong hC ht => .emptyRec_cong (hC.sigWeaken hS) (ht.sigWeaken hS)
     | _, _, _, _, _, _, _, .boolRec_cong hC ht h0 h1 =>
         .boolRec_cong (hC.sigWeaken hS) (ht.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
@@ -313,46 +302,46 @@ mutual
     | _, _, _, _, _, _, _, .fhcom_cong hd1 hd2 hA hr hr' hφ ht hb hcap =>
         .fhcom_cong hd1 hd2 (hA.sigWeaken hS) hr hr' hφ (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
     | _, _, _, _, _, _, _, .ann_cong hA ht => .ann_cong (hA.sigWeaken hS) (ht.sigWeaken hS)
-    | _, _, _, _, _, _, _, .com_glue hf3 hT hB he ht hb hcap =>
-        .com_glue hf3 (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
-    | _, _, _, _, _, _, _, .com_u hf3 hΓ ht hb hcap =>
-        .com_u hf3 (hΓ.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cEmpty hf3 l hΓ => .lift_cEmpty hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cUnit hf3 l hΓ => .lift_cUnit hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cBool hf3 l hΓ => .lift_cBool hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cNat hf3 l hΓ => .lift_cNat hf3 l (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cU hf3 hjl hΓ => .lift_cU hf3 hjl (hΓ.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cSum hf3 ha hb => .lift_cSum hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cPi hf3 ha hb => .lift_cPi hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cSigma hf3 ha hb => .lift_cSigma hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cPathP hf3 ha h0 h1 => .lift_cPathP hf3 (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cGlue hf3 ht hb he => .lift_cGlue hf3 (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
-    | _, _, _, _, _, _, _, .cGlue_face hf3 hφ ht hb he =>
-        .cGlue_face hf3 hφ (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
-    | _, _, _, _, _, _, _, .glueTm_face hf3 hφ hT hB he ht ha hbd =>
-        .glueTm_face hf3 hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
-    | _, _, _, _, _, _, _, .unglue_face hf3 hφ hT hB he hg =>
-        .unglue_face hf3 hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg.sigWeaken hS)
-    | _, _, _, _, _, _, _, .unglue_beta hf3 hT hB he ht ha hbd =>
-        .unglue_beta hf3 (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
-    | _, _, _, _, _, _, _, .glue_eta hf3 hT hB he hg1 hg2 hface hung =>
-        .glue_eta hf3 (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg1.sigWeaken hS) (hg2.sigWeaken hS) (hface.sigWeaken hS) (hung.sigWeaken hS)
-    | _, _, _, _, _, _, _, .cSum_cong hf3 ha hb => .cSum_cong hf3 (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .cPi_cong hf3 hawf ha hb => .cPi_cong hf3 (hawf.sigWeaken hS) (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .cSigma_cong hf3 hawf ha hb => .cSigma_cong hf3 (hawf.sigWeaken hS) (ha.sigWeaken hS) (hb.sigWeaken hS)
-    | _, _, _, _, _, _, _, .cPathP_cong hf3 ha h0 h1 => .cPathP_cong hf3 (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
-    | _, _, _, _, _, _, _, .cGlue_cong hf3 hφ ht hb he => .cGlue_cong hf3 hφ (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
-    | _, _, _, _, _, _, _, .lift_cong hf3 ha => .lift_cong hf3 (ha.sigWeaken hS)
-    | _, _, _, _, _, _, _, .glueTm_cong hf3 hφ hT hB he ht ha hbd =>
-        .glueTm_cong hf3 hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
-    | _, _, _, _, _, _, _, .unglue_cong hf3 hφ hT hB he hg =>
-        .unglue_cong hf3 hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg.sigWeaken hS)
+    | _, _, _, _, _, _, _, .com_glue hT hB he ht hb hcap =>
+        .com_glue (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .com_u hΓ ht hb hcap =>
+        .com_u (hΓ.sigWeaken hS) (ht.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cEmpty l hΓ => .lift_cEmpty l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cUnit l hΓ => .lift_cUnit l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cBool l hΓ => .lift_cBool l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cNat l hΓ => .lift_cNat l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cU hjl hΓ => .lift_cU hjl (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cSum ha hb => .lift_cSum (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cPi ha hb => .lift_cPi (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cSigma ha hb => .lift_cSigma (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cPathP ha h0 h1 => .lift_cPathP (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cGlue ht hb he => .lift_cGlue (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cGlue_face hφ ht hb he =>
+        .cGlue_face hφ (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, _, .glueTm_face hφ hT hB he ht ha hbd =>
+        .glueTm_face hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
+    | _, _, _, _, _, _, _, .unglue_face hφ hT hB he hg =>
+        .unglue_face hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg.sigWeaken hS)
+    | _, _, _, _, _, _, _, .unglue_beta hT hB he ht ha hbd =>
+        .unglue_beta (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
+    | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung =>
+        .glue_eta (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg1.sigWeaken hS) (hg2.sigWeaken hS) (hface.sigWeaken hS) (hung.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cSum_cong ha hb => .cSum_cong (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cPi_cong hawf ha hb => .cPi_cong (hawf.sigWeaken hS) (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cSigma_cong hawf ha hb => .cSigma_cong (hawf.sigWeaken hS) (ha.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cPathP_cong ha h0 h1 => .cPathP_cong (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cGlue_cong hφ ht hb he => .cGlue_cong hφ (ht.sigWeaken hS) (hb.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cong ha => .lift_cong (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .glueTm_cong hφ hT hB he ht ha hbd =>
+        .glueTm_cong hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
+    | _, _, _, _, _, _, _, .unglue_cong hφ hT hB he hg =>
+        .unglue_cong hφ (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg.sigWeaken hS)
 end
 
 /-! ## 2. `SigWf` Declaration Lookup Lemmas -/
 
-theorem SigWfFrag.lookup_tyWf {f3 : Bool} : ∀ {S : Sig} {c : DeclId} {decl : Decl},
-    SigWfFrag f3 S → S.lookup c = some decl → TyWfFrag f3 S [] .nil decl.ty
+theorem SigWf.lookup_tyWf : ∀ {S : Sig} {c : DeclId} {decl : Decl},
+    SigWf S → S.lookup c = some decl → TyWf S [] .nil decl.ty
   | _, _, _, .nil, h => nomatch h
   | _, _, _, .defDecl (S := S) hS hA _, h => by
       unfold Sig.lookup at h
@@ -370,8 +359,8 @@ theorem SigWfFrag.lookup_tyWf {f3 : Bool} : ∀ {S : Sig} {c : DeclId} {decl : D
       · cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
       · exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
 
-theorem SigWfFrag.lookup_def_hasType {f3 : Bool} : ∀ {S : Sig} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0},
-    SigWfFrag f3 S → S.lookup c = some ⟨A, .defDecl body⟩ → HasTypeFrag f3 S [] .nil body A
+theorem SigWf.lookup_def_hasType : ∀ {S : Sig} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0},
+    SigWf S → S.lookup c = some ⟨A, .defDecl body⟩ → HasType S [] .nil body A
   | _, _, _, _, .nil, h => nomatch h
   | _, _, _, _, .defDecl (S := S) hS _ hbody, h => by
       unfold Sig.lookup at h
@@ -393,13 +382,13 @@ theorem SigWfFrag.lookup_def_hasType {f3 : Bool} : ∀ {S : Sig} {c : DeclId} {A
 
 set_option maxHeartbeats 1200000 in
 mutual
-  theorem CtxWfFrag.faceCut {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWfFrag f3 S Φ Γ → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → CtxWfFrag f3 S Ψ Γ
+  theorem CtxWf.faceCut {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWf S Φ Γ → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → CtxWf S Ψ Γ
     | _, _, _, _, .nil, _, _ => .nil
     | _, _, _, _, .snoc hΓ hA, _, hΨ => .snoc (hΓ.faceCut hΨ) (hA.faceCut hΨ)
 
-  theorem TyWfFrag.faceCut {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWfFrag f3 S Φ Γ A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TyWfFrag f3 S Ψ Γ A
+  theorem TyWf.faceCut {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TyWf S Ψ Γ A
     | _, _, _, _, _, .empty hΓ, _, hΨ => .empty (hΓ.faceCut hΨ)
     | _, _, _, _, _, .unit hΓ, _, hΨ => .unit (hΓ.faceCut hΨ)
     | _, _, _, _, _, .bool hΓ, _, hΨ => .bool (hΓ.faceCut hΨ)
@@ -408,12 +397,12 @@ mutual
     | _, _, _, _, _, .pi hA hB, _, hΨ => .pi (hA.faceCut hΨ) (hB.faceCut hΨ)
     | _, _, _, _, _, .sigma hA hB, _, hΨ => .sigma (hA.faceCut hΨ) (hB.faceCut hΨ)
     | _, _, _, _, _, .pathP hA h0 h1, _, hΨ => .pathP (hA.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
-    | _, _, _, _, _, .u hf3 l hΓ, _, hΨ => .u hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, .el hf3 ha, _, hΨ => .el hf3 (ha.faceCut hΨ)
-    | _, _, _, _, _, .glue hf3 hT hB he, _, hΨ => .glue hf3 (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, .u l hΓ, _, hΨ => .u l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, .el ha, _, hΨ => .el (ha.faceCut hΨ)
+    | _, _, _, _, _, .glue hT hB he, _, hΨ => .glue (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons)
 
-  theorem HasTypeFrag.faceCut {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasTypeFrag f3 S Φ Γ t A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → HasTypeFrag f3 S Ψ Γ t A
+  theorem HasType.faceCut {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → HasType S Ψ Γ t A
     | _, _, _, _, _, _, .var hΓ x, _, hΨ => .var (hΓ.faceCut hΨ) x
     | _, _, _, _, _, _, .const hΓ hc, _, hΨ => .const (hΓ.faceCut hΨ) hc
     | _, _, _, _, _, _, .emptyRec hC ht, _, hΨ => .emptyRec (hC.faceCut hΨ) (ht.faceCut hΨ)
@@ -443,25 +432,25 @@ mutual
     | _, _, _, _, _, _, .fhcom hd hA ht hb hcap, _, hΨ =>
         .fhcom hd (hA.faceCut hΨ) (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
     | _, _, _, _, _, _, .ann hA ht, _, hΨ => .ann (hA.faceCut hΨ) (ht.faceCut hΨ)
-    | _, _, _, _, _, _, .cEmpty hf3 l hΓ, _, hΨ => .cEmpty hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .cUnit hf3 l hΓ, _, hΨ => .cUnit hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .cBool hf3 l hΓ, _, hΨ => .cBool hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .cNat hf3 l hΓ, _, hΨ => .cNat hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .cU hf3 hjl hΓ, _, hΨ => .cU hf3 hjl (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .cSum hf3 ha hb, _, hΨ => .cSum hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, .cPi hf3 ha hb, _, hΨ => .cPi hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, .cSigma hf3 ha hb, _, hΨ => .cSigma hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, .cPathP hf3 ha h0 h1, _, hΨ => .cPathP hf3 (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
-    | _, _, _, _, _, _, .cGlue hf3 ht hb he, _, hΨ => .cGlue hf3 (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
-    | _, _, _, _, _, _, .lift hf3 ha, _, hΨ => .lift hf3 (ha.faceCut hΨ)
-    | _, _, _, _, _, _, .glueTm hf3 hT hB he ht ha hbd, _, hΨ =>
-        .glueTm hf3 (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
-    | _, _, _, _, _, _, .unglue hf3 hT hB he hg, _, hΨ =>
-        .unglue hf3 (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg.faceCut hΨ)
+    | _, _, _, _, _, _, .cEmpty l hΓ, _, hΨ => .cEmpty l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .cUnit l hΓ, _, hΨ => .cUnit l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .cBool l hΓ, _, hΨ => .cBool l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .cNat l hΓ, _, hΨ => .cNat l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .cU hjl hΓ, _, hΨ => .cU hjl (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .cSum ha hb, _, hΨ => .cSum (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .cPi ha hb, _, hΨ => .cPi (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .cSigma ha hb, _, hΨ => .cSigma (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .cPathP ha h0 h1, _, hΨ => .cPathP (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, .cGlue ht hb he, _, hΨ => .cGlue (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, _, .lift ha, _, hΨ => .lift (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .glueTm hT hB he ht ha hbd, _, hΨ =>
+        .glueTm (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
+    | _, _, _, _, _, _, .unglue hT hB he hg, _, hΨ =>
+        .unglue (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg.faceCut hΨ)
     | _, _, _, _, _, _, .conv ht hAB, _, hΨ => .conv (ht.faceCut hΨ) (hAB.faceCut hΨ)
 
-  theorem TyEqFrag.faceCut {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEqFrag f3 S Φ Γ A B → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TyEqFrag f3 S Ψ Γ A B
+  theorem TyEq.faceCut {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEq S Φ Γ A B → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TyEq S Ψ Γ A B
     | _, _, _, _, _, _, .refl hA, _, hΨ => .refl (hA.faceCut hΨ)
     | _, _, _, _, _, _, .sym h', _, hΨ => .sym (h'.faceCut hΨ)
     | _, _, _, _, _, _, .trans h1 h2, _, hΨ => .trans (h1.faceCut hΨ) (h2.faceCut hΨ)
@@ -472,34 +461,34 @@ mutual
     | _, _, _, _, _, _, .pi hAwf hA hB, _, hΨ => .pi (hAwf.faceCut hΨ) (hA.faceCut hΨ) (hB.faceCut hΨ)
     | _, _, _, _, _, _, .sigma hAwf hA hB, _, hΨ => .sigma (hAwf.faceCut hΨ) (hA.faceCut hΨ) (hB.faceCut hΨ)
     | _, _, _, _, _, _, .pathP hA h0 h1, _, hΨ => .pathP (hA.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cong hf3 ha, _, hΨ => .el_cong hf3 (ha.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cEmpty hf3 l hΓ, _, hΨ => .el_cEmpty hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cUnit hf3 l hΓ, _, hΨ => .el_cUnit hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cBool hf3 l hΓ, _, hΨ => .el_cBool hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cNat hf3 l hΓ, _, hΨ => .el_cNat hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cU hf3 hjl hΓ, _, hΨ => .el_cU hf3 hjl (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cSum hf3 ha hb, _, hΨ => .el_cSum hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cPi hf3 ha hb, _, hΨ => .el_cPi hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cSigma hf3 ha hb, _, hΨ => .el_cSigma hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cPathP hf3 ha h0 h1, _, hΨ => .el_cPathP hf3 (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
-    | _, _, _, _, _, _, .el_cGlue hf3 ht hb he, _, hΨ => .el_cGlue hf3 (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
-    | _, _, _, _, _, _, .el_lift hf3 ha, _, hΨ => .el_lift hf3 (ha.faceCut hΨ)
-    | _, _, _, _, _, _, .glue_face hf3 hφ hT hB he, _, hΨ =>
-        .glue_face hf3 (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons)
-    | _, _, _, _, _, _, .glue_cong hf3 hφ hT hB he, _, hΨ =>
-        .glue_cong hf3 (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons)
-    | _, _, _, _, _, _, .sum_inj_l hf3 h, _, hΨ => .sum_inj_l hf3 (h.faceCut hΨ)
-    | _, _, _, _, _, _, .sum_inj_r hf3 h, _, hΨ => .sum_inj_r hf3 (h.faceCut hΨ)
-    | _, _, _, _, _, _, .pi_inj_dom hf3 h, _, hΨ => .pi_inj_dom hf3 (h.faceCut hΨ)
-    | _, _, _, _, _, _, .pi_inj_cod hf3 h ha, _, hΨ => .pi_inj_cod hf3 (h.faceCut hΨ) (ha.faceCut hΨ)
-    | _, _, _, _, _, _, .sigma_inj_dom hf3 h, _, hΨ => .sigma_inj_dom hf3 (h.faceCut hΨ)
-    | _, _, _, _, _, _, .sigma_inj_cod hf3 h ha, _, hΨ => .sigma_inj_cod hf3 (h.faceCut hΨ) (ha.faceCut hΨ)
-    | _, _, _, _, _, _, .pathP_inj_ty hf3 r h, _, hΨ => .pathP_inj_ty hf3 r (h.faceCut hΨ)
-    | _, _, _, _, _, _, .u_pred_inj hf3 h, _, hΨ => .u_pred_inj hf3 (h.faceCut hΨ)
-    | _, _, _, _, _, _, .u_succ_cong hf3 h, _, hΨ => .u_succ_cong hf3 (h.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cong ha, _, hΨ => .el_cong (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cEmpty l hΓ, _, hΨ => .el_cEmpty l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cUnit l hΓ, _, hΨ => .el_cUnit l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cBool l hΓ, _, hΨ => .el_cBool l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cNat l hΓ, _, hΨ => .el_cNat l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cU hjl hΓ, _, hΨ => .el_cU hjl (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cSum ha hb, _, hΨ => .el_cSum (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cPi ha hb, _, hΨ => .el_cPi (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cSigma ha hb, _, hΨ => .el_cSigma (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cPathP ha h0 h1, _, hΨ => .el_cPathP (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cGlue ht hb he, _, hΨ => .el_cGlue (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, _, .el_lift ha, _, hΨ => .el_lift (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .glue_face hφ hT hB he, _, hΨ =>
+        .glue_face (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, _, .glue_cong hφ hT hB he, _, hΨ =>
+        .glue_cong (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, _, .sum_inj_l h, _, hΨ => .sum_inj_l (h.faceCut hΨ)
+    | _, _, _, _, _, _, .sum_inj_r h, _, hΨ => .sum_inj_r (h.faceCut hΨ)
+    | _, _, _, _, _, _, .pi_inj_dom h, _, hΨ => .pi_inj_dom (h.faceCut hΨ)
+    | _, _, _, _, _, _, .pi_inj_cod h ha, _, hΨ => .pi_inj_cod (h.faceCut hΨ) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .sigma_inj_dom h, _, hΨ => .sigma_inj_dom (h.faceCut hΨ)
+    | _, _, _, _, _, _, .sigma_inj_cod h ha, _, hΨ => .sigma_inj_cod (h.faceCut hΨ) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .pathP_inj_ty r h, _, hΨ => .pathP_inj_ty r (h.faceCut hΨ)
+    | _, _, _, _, _, _, .u_pred_inj h, _, hΨ => .u_pred_inj (h.faceCut hΨ)
+    | _, _, _, _, _, _, .u_succ_cong h, _, hΨ => .u_succ_cong (h.faceCut hΨ)
 
-  theorem TmEqFrag.faceCut {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEqFrag f3 S Φ Γ t u A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TmEqFrag f3 S Ψ Γ t u A
+  theorem TmEq.faceCut {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TmEq S Ψ Γ t u A
     | _, _, _, _, _, _, _, .refl ht, _, hΨ => .refl (ht.faceCut hΨ)
     | _, _, _, _, _, _, _, .sym h', _, hΨ => .sym (h'.faceCut hΨ)
     | _, _, _, _, _, _, _, .trans h1 h2, _, hΨ => .trans (h1.faceCut hΨ) (h2.faceCut hΨ)
@@ -580,17 +569,6 @@ mutual
         .fhcom_inr (hA.faceCut hΨ) (hB.faceCut hΨ)
           (ht.faceCut hΨ.lift.cons) (ht0.faceCut hΨ.lift.cons) (hteq.faceCut hΨ.lift.cons)
           (hb.faceCut hΨ) (hb0.faceCut hΨ) (hbeq.faceCut hΨ) (hcap.faceCut hΨ.cons) (hcap0.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .emptyRec_fhcom hC ht hb hcap, _, hΨ =>
-        .emptyRec_fhcom (hC.faceCut hΨ) (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .boolRec_fhcom hC ht hb hcap h0 h1, _, hΨ =>
-        .boolRec_fhcom (hC.faceCut hΨ) (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
-          (h0.faceCut hΨ) (h1.faceCut hΨ)
-    | _, _, _, _, _, _, _, .natRec_fhcom hC hz hs ht hb hcap, _, hΨ =>
-        .natRec_fhcom (hC.faceCut hΨ) (hz.faceCut hΨ) (hs.faceCut hΨ)
-          (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .sumRec_fhcom hA hB hC hu hv ht hb hcap, _, hΨ =>
-        .sumRec_fhcom (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
-          (hu.faceCut hΨ) (hv.faceCut hΨ) (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
     | _, _, _, _, _, _, _, .emptyRec_cong hC ht, _, hΨ => .emptyRec_cong (hC.faceCut hΨ) (ht.faceCut hΨ)
     | _, _, _, _, _, _, _, .boolRec_cong hC ht h0 h1, _, hΨ =>
         .boolRec_cong (hC.faceCut hΨ) (ht.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
@@ -621,98 +599,98 @@ mutual
         .fhcom_cong hd1 hd2 (hA.faceCut hΨ) (hr.cut_all hΨ) (hr'.cut_all hΨ) (hφ.cut_all hΨ)
           (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
     | _, _, _, _, _, _, _, .ann_cong hA ht, _, hΨ => .ann_cong (hA.faceCut hΨ) (ht.faceCut hΨ)
-    | _, _, _, _, _, _, _, .com_glue hf3 hT hB he ht hb hcap, _, hΨ =>
-        .com_glue hf3 (hT.faceCut hΨ.lift.cons) (hB.faceCut hΨ.lift) (he.faceCut hΨ.lift.cons)
+    | _, _, _, _, _, _, _, .com_glue hT hB he ht hb hcap, _, hΨ =>
+        .com_glue (hT.faceCut hΨ.lift.cons) (hB.faceCut hΨ.lift) (he.faceCut hΨ.lift.cons)
           (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .com_u hf3 hΓ ht hb hcap, _, hΨ =>
-        .com_u hf3 (hΓ.faceCut hΨ) (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .lift_cEmpty hf3 l hΓ, _, hΨ => .lift_cEmpty hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cUnit hf3 l hΓ, _, hΨ => .lift_cUnit hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cBool hf3 l hΓ, _, hΨ => .lift_cBool hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cNat hf3 l hΓ, _, hΨ => .lift_cNat hf3 l (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cU hf3 hjl hΓ, _, hΨ => .lift_cU hf3 hjl (hΓ.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cSum hf3 ha hb, _, hΨ => .lift_cSum hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cPi hf3 ha hb, _, hΨ => .lift_cPi hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cSigma hf3 ha hb, _, hΨ => .lift_cSigma hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cPathP hf3 ha h0 h1, _, hΨ => .lift_cPathP hf3 (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
-    | _, _, _, _, _, _, _, .lift_cGlue hf3 ht hb he, _, hΨ => .lift_cGlue hf3 (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .cGlue_face hf3 hφ ht hb he, _, hΨ =>
-        .cGlue_face hf3 (hφ.cut_all hΨ) (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .glueTm_face hf3 hφ hT hB he ht ha hbd, _, hΨ =>
-        .glueTm_face hf3 (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .unglue_face hf3 hφ hT hB he hg, _, hΨ =>
-        .unglue_face hf3 (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg.faceCut hΨ)
-    | _, _, _, _, _, _, _, .unglue_beta hf3 hT hB he ht ha hbd, _, hΨ =>
-        .unglue_beta hf3 (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .glue_eta hf3 hT hB he hg1 hg2 hface hung, _, hΨ =>
-        .glue_eta hf3 (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg1.faceCut hΨ) (hg2.faceCut hΨ) (hface.faceCut hΨ.cons) (hung.faceCut hΨ)
-    | _, _, _, _, _, _, _, .cSum_cong hf3 ha hb, _, hΨ => .cSum_cong hf3 (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .cPi_cong hf3 hawf ha hb, _, hΨ => .cPi_cong hf3 (hawf.faceCut hΨ) (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .cSigma_cong hf3 hawf ha hb, _, hΨ => .cSigma_cong hf3 (hawf.faceCut hΨ) (ha.faceCut hΨ) (hb.faceCut hΨ)
-    | _, _, _, _, _, _, _, .cPathP_cong hf3 ha h0 h1, _, hΨ => .cPathP_cong hf3 (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
-    | _, _, _, _, _, _, _, .cGlue_cong hf3 hφ ht hb he, _, hΨ => .cGlue_cong hf3 (hφ.cut_all hΨ) (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .lift_cong hf3 ha, _, hΨ => .lift_cong hf3 (ha.faceCut hΨ)
-    | _, _, _, _, _, _, _, .glueTm_cong hf3 hφ hT hB he ht ha hbd, _, hΨ =>
-        .glueTm_cong hf3 (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .unglue_cong hf3 hφ hT hB he hg, _, hΨ =>
-        .unglue_cong hf3 (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg.faceCut hΨ)
+    | _, _, _, _, _, _, _, .com_u hΓ ht hb hcap, _, hΨ =>
+        .com_u (hΓ.faceCut hΨ) (ht.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .lift_cEmpty l hΓ, _, hΨ => .lift_cEmpty l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cUnit l hΓ, _, hΨ => .lift_cUnit l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cBool l hΓ, _, hΨ => .lift_cBool l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cNat l hΓ, _, hΨ => .lift_cNat l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cU hjl hΓ, _, hΨ => .lift_cU hjl (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cSum ha hb, _, hΨ => .lift_cSum (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cPi ha hb, _, hΨ => .lift_cPi (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cSigma ha hb, _, hΨ => .lift_cSigma (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cPathP ha h0 h1, _, hΨ => .lift_cPathP (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, _, .lift_cGlue ht hb he, _, hΨ => .lift_cGlue (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .cGlue_face hφ ht hb he, _, hΨ =>
+        .cGlue_face (hφ.cut_all hΨ) (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .glueTm_face hφ hT hB he ht ha hbd, _, hΨ =>
+        .glueTm_face (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .unglue_face hφ hT hB he hg, _, hΨ =>
+        .unglue_face (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg.faceCut hΨ)
+    | _, _, _, _, _, _, _, .unglue_beta hT hB he ht ha hbd, _, hΨ =>
+        .unglue_beta (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung, _, hΨ =>
+        .glue_eta (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg1.faceCut hΨ) (hg2.faceCut hΨ) (hface.faceCut hΨ.cons) (hung.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cSum_cong ha hb, _, hΨ => .cSum_cong (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cPi_cong hawf ha hb, _, hΨ => .cPi_cong (hawf.faceCut hΨ) (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cSigma_cong hawf ha hb, _, hΨ => .cSigma_cong (hawf.faceCut hΨ) (ha.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cPathP_cong ha h0 h1, _, hΨ => .cPathP_cong (ha.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cGlue_cong hφ ht hb he, _, hΨ => .cGlue_cong (hφ.cut_all hΨ) (ht.faceCut hΨ.cons) (hb.faceCut hΨ) (he.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .lift_cong ha, _, hΨ => .lift_cong (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .glueTm_cong hφ hT hB he ht ha hbd, _, hΨ =>
+        .glueTm_cong (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .unglue_cong hφ hT hB he hg, _, hΨ =>
+        .unglue_cong (hφ.cut_all hΨ) (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg.faceCut hΨ)
 end
 
-theorem CtxWfFrag.faceCons {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (φ : Cof d)
-    (h : CtxWfFrag f3 S Φ Γ) : CtxWfFrag f3 S (φ :: Φ) Γ := h.faceCut (FaceEntails.tail Φ φ)
+theorem CtxWf.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (φ : Cof d)
+    (h : CtxWf S Φ Γ) : CtxWf S (φ :: Φ) Γ := h.faceCut (FaceEntails.tail Φ φ)
 
-theorem TyWfFrag.faceCons {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} (φ : Cof d)
-    (h : TyWfFrag f3 S Φ Γ A) : TyWfFrag f3 S (φ :: Φ) Γ A := h.faceCut (FaceEntails.tail Φ φ)
+theorem TyWf.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} (φ : Cof d)
+    (h : TyWf S Φ Γ A) : TyWf S (φ :: Φ) Γ A := h.faceCut (FaceEntails.tail Φ φ)
 
-theorem HasTypeFrag.faceCons {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
-    (φ : Cof d) (h : HasTypeFrag f3 S Φ Γ t A) : HasTypeFrag f3 S (φ :: Φ) Γ t A := h.faceCut (FaceEntails.tail Φ φ)
+theorem HasType.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
+    (φ : Cof d) (h : HasType S Φ Γ t A) : HasType S (φ :: Φ) Γ t A := h.faceCut (FaceEntails.tail Φ φ)
 
-theorem TyEqFrag.faceCons {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} (φ : Cof d)
-    (h : TyEqFrag f3 S Φ Γ A B) : TyEqFrag f3 S (φ :: Φ) Γ A B := h.faceCut (FaceEntails.tail Φ φ)
+theorem TyEq.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} (φ : Cof d)
+    (h : TyEq S Φ Γ A B) : TyEq S (φ :: Φ) Γ A B := h.faceCut (FaceEntails.tail Φ φ)
 
-theorem TmEqFrag.faceCons {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
-    (φ : Cof d) (h : TmEqFrag f3 S Φ Γ t u A) : TmEqFrag f3 S (φ :: Φ) Γ t u A := h.faceCut (FaceEntails.tail Φ φ)
+theorem TmEq.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
+    (φ : Cof d) (h : TmEq S Φ Γ t u A) : TmEq S (φ :: Φ) Γ t u A := h.faceCut (FaceEntails.tail Φ φ)
 
-theorem CtxWfFrag.faceWeaken {f3 : Bool} {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n}
-    (h : CtxWfFrag f3 S Φ Γ) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : CtxWfFrag f3 S Ψ Γ :=
+theorem CtxWf.faceWeaken {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n}
+    (h : CtxWf S Φ Γ) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : CtxWf S Ψ Γ :=
   h.faceCut (fun _ hx => .hyp (hsub _ hx))
 
-theorem TyWfFrag.faceWeaken {f3 : Bool} {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-    (h : TyWfFrag f3 S Φ Γ A) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : TyWfFrag f3 S Ψ Γ A :=
+theorem TyWf.faceWeaken {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+    (h : TyWf S Φ Γ A) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : TyWf S Ψ Γ A :=
   h.faceCut (fun _ hx => .hyp (hsub _ hx))
 
-theorem HasTypeFrag.faceWeaken {f3 : Bool} {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
-    (h : HasTypeFrag f3 S Φ Γ t A) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : HasTypeFrag f3 S Ψ Γ t A :=
+theorem HasType.faceWeaken {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
+    (h : HasType S Φ Γ t A) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : HasType S Ψ Γ t A :=
   h.faceCut (fun _ hx => .hyp (hsub _ hx))
 
-theorem TyEqFrag.faceWeaken {f3 : Bool} {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
-    (h : TyEqFrag f3 S Φ Γ A B) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : TyEqFrag f3 S Ψ Γ A B :=
+theorem TyEq.faceWeaken {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
+    (h : TyEq S Φ Γ A B) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : TyEq S Ψ Γ A B :=
   h.faceCut (fun _ hx => .hyp (hsub _ hx))
 
-theorem TmEqFrag.faceWeaken {f3 : Bool} {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
-    (h : TmEqFrag f3 S Φ Γ t u A) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : TmEqFrag f3 S Ψ Γ t u A :=
+theorem TmEq.faceWeaken {S : Sig} {d n : Nat} {Φ Ψ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
+    (h : TmEq S Φ Γ t u A) (hsub : ∀ φ ∈ Φ, φ ∈ Ψ) : TmEq S Ψ Γ t u A :=
   h.faceCut (fun _ hx => .hyp (hsub _ hx))
 
 /-! ## 4. Dimension Substitution Stability (`dsubst`, Including Diagonals) -/
 
-private theorem dsubst_mk_pathP_ty {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_pathP_ty {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n} {a0 a1 : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (h0 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (a0.dsubst σ) ((A.dsubst1 .zero).dsubst σ))
-    (h1 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (a1.dsubst σ) ((A.dsubst1 .one).dsubst σ)) :
-    TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Ty.pathP A a0 a1).dsubst σ) := by
+    (hA : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (h0 : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (a0.dsubst σ) ((A.dsubst1 .zero).dsubst σ))
+    (h1 : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (a1.dsubst σ) ((A.dsubst1 .one).dsubst σ)) :
+    TyWf S (Φ.dsubst σ) (Γ.dsubst σ) ((Ty.pathP A a0 a1).dsubst σ) := by
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA
   rw [Ty.dsubst1_dsubst] at h0 h1
   exact .pathP hA h0 h1
 
-private theorem dsubst_mk_com {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
     {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((A.dsubst1 r).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((A.dsubst1 r).dsubst σ)) :
-    HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com A r r' φ t b).dsubst σ) ((A.dsubst1 r').dsubst σ) := by
+    (hA : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((A.dsubst1 r).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((A.dsubst1 r).dsubst σ)) :
+    HasType S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com A r r' φ t b).dsubst σ) ((A.dsubst1 r').dsubst σ) := by
   rw [Ty.dsubst1_dsubst]
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA
   rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst] at ht
@@ -720,29 +698,29 @@ private theorem dsubst_mk_com {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d
   rw [Tm.dsubst1_dsubst, Ty.dsubst1_dsubst] at hcap
   exact .com hA ht hb hcap
 
-private theorem dsubst_mk_fhcom {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_fhcom {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {r r' : Dim d} {φ : Cof d}
     {t : Tm (d + 1) n} {b : Tm d n}
     (hd : A.isDiscreteHead = true)
-    (hA : TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (A.dshift.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (A.dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (A.dsubst σ)) :
-    HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom A r r' φ t b).dsubst σ) (A.dsubst σ) := by
+    (hA : TyWf S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (A.dshift.dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (A.dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (A.dsubst σ)) :
+    HasType S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom A r r' φ t b).dsubst σ) (A.dsubst σ) := by
   have hd' : (A.dsubst σ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_dsubst]; exact hd
   rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst, ← Ty.dshift_dsubst] at ht
   rw [Tm.dsubst1_dsubst] at hcap
   exact .fhcom hd' hA ht hb hcap
 
-private theorem dsubst_mk_com_pi {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_pi {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (hB : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) ((Ctx.snoc Γ.dshift A).dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.pi A B).dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.pi A B) r r' φ t b).dsubst σ)
+    (hA : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (hB : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) ((Ctx.snoc Γ.dshift A).dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.pi A B).dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.pi A B) r r' φ t b).dsubst σ)
       ((comPiReduct A B r r' φ t b).dsubst σ) ((Ty.pi (A.dsubst1 r') (B.dsubst1 r')).dsubst σ) := by
   rw [comPiReduct_dsubst]
   simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
@@ -753,15 +731,15 @@ private theorem dsubst_mk_com_pi {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub 
   simp only [Tm.dsubst1_dsubst, Ty.dsubst, Ty.dsubst1_dsubst] at hcap
   exact .com_pi hA hB ht hb hcap
 
-private theorem dsubst_mk_com_sigma {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_sigma {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (hB : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) ((Ctx.snoc Γ.dshift A).dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sigma A B).dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.sigma A B) r r' φ t b).dsubst σ)
+    (hA : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (hB : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) ((Ctx.snoc Γ.dshift A).dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sigma A B).dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.sigma A B) r r' φ t b).dsubst σ)
       ((comSigmaReduct A B r r' φ t b).dsubst σ) ((Ty.sigma (A.dsubst1 r') (B.dsubst1 r')).dsubst σ) := by
   rw [comSigmaReduct_dsubst]
   simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
@@ -772,16 +750,16 @@ private theorem dsubst_mk_com_sigma {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DS
   simp only [Tm.dsubst1_dsubst, Ty.dsubst, Ty.dsubst1_dsubst] at hcap
   exact .com_sigma hA hB ht hb hcap
 
-private theorem dsubst_mk_com_pathP {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_pathP {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 2) n} {a0 a1 : Tm (d + 1) n}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dshift.dshift.dsubst (DSub.lift (DSub.lift σ))) (Γ.dshift.dshift.dsubst (DSub.lift (DSub.lift σ))) (A.dsubst (DSub.lift (DSub.lift σ))))
-    (ha0 : HasTypeFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (a0.dsubst (DSub.lift σ)) ((A.dsubst1 .zero).dsubst (DSub.lift σ)))
-    (ha1 : HasTypeFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (a1.dsubst (DSub.lift σ)) ((A.dsubst1 .one).dsubst (DSub.lift σ)))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.pathP A a0 a1).dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (((Ty.pathP A a0 a1).dsubst1 r).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (((Ty.pathP A a0 a1).dsubst1 r).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.pathP A a0 a1) r r' φ t b).dsubst σ)
+    (hA : TyWf S (Φ.dshift.dshift.dsubst (DSub.lift (DSub.lift σ))) (Γ.dshift.dshift.dsubst (DSub.lift (DSub.lift σ))) (A.dsubst (DSub.lift (DSub.lift σ))))
+    (ha0 : HasType S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (a0.dsubst (DSub.lift σ)) ((A.dsubst1 .zero).dsubst (DSub.lift σ)))
+    (ha1 : HasType S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (a1.dsubst (DSub.lift σ)) ((A.dsubst1 .one).dsubst (DSub.lift σ)))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.pathP A a0 a1).dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (((Ty.pathP A a0 a1).dsubst1 r).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (((Ty.pathP A a0 a1).dsubst1 r).dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.pathP A a0 a1) r r' φ t b).dsubst σ)
       ((comPathPReduct A a0 a1 r r' φ t b).dsubst σ) (((Ty.pathP A a0 a1).dsubst1 r').dsubst σ) := by
   rw [comPathPReduct_dsubst, Ty.dsubst1_dsubst]
   rw [FaceCtx.dshift_dsubst, FaceCtx.dshift_dsubst, ctx_dshift_dsubst, ctx_dshift_dsubst] at hA
@@ -791,20 +769,20 @@ private theorem dsubst_mk_com_pathP {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DS
   rw [Tm.dsubst1_dsubst, Ty.dsubst1_dsubst] at hcap
   exact .com_pathP hA ha0 ha1 ht hb hcap
 
-private theorem dsubst_mk_com_sum_inl {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_sum_inl {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (hB : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
-    (ht0 : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (hteq : TmEqFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inl t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hb0 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) ((A.dsubst1 r).dsubst σ))
-    (hbeq : TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inl b0).dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hcap0 : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) ((A.dsubst1 r).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.sum A B) r r' φ t b).dsubst σ)
+    (hA : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (hB : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
+    (ht0 : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (hteq : TmEq S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inl t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hb0 : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) ((A.dsubst1 r).dsubst σ))
+    (hbeq : TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inl b0).dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hcap0 : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) ((A.dsubst1 r).dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.sum A B) r r' φ t b).dsubst σ)
       ((Tm.inl (.com A r r' φ t0 b0)).dsubst σ) ((Ty.sum (A.dsubst1 r') (B.dsubst1 r')).dsubst σ) := by
   simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA hB
@@ -815,20 +793,20 @@ private theorem dsubst_mk_com_sum_inl {f3 : Bool} {S : Sig} {k d n : Nat} (σ : 
   rw [Tm.dsubst1_dsubst, Ty.dsubst1_dsubst] at hcap0
   exact .com_sum_inl hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem dsubst_mk_com_sum_inr {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_sum_inr {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (hB : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
-    (ht0 : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
-    (hteq : TmEqFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inr t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hb0 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) ((B.dsubst1 r).dsubst σ))
-    (hbeq : TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inr b0).dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
-    (hcap0 : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) ((B.dsubst1 r).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.sum A B) r r' φ t b).dsubst σ)
+    (hA : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (hB : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
+    (ht0 : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
+    (hteq : TmEq S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inr t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hb0 : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) ((B.dsubst1 r).dsubst σ))
+    (hbeq : TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inr b0).dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).dsubst σ))
+    (hcap0 : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) ((B.dsubst1 r).dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com (.sum A B) r r' φ t b).dsubst σ)
       ((Tm.inr (.com B r r' φ t0 b0)).dsubst σ) ((Ty.sum (A.dsubst1 r') (B.dsubst1 r')).dsubst σ) := by
   simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA hB
@@ -839,136 +817,55 @@ private theorem dsubst_mk_com_sum_inr {f3 : Bool} {S : Sig} {k d n : Nat} (σ : 
   rw [Tm.dsubst1_dsubst, Ty.dsubst1_dsubst] at hcap0
   exact .com_sum_inr hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem dsubst_mk_fhcom_inl {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_fhcom_inl {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ))
-    (hB : TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (B.dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
-    (ht0 : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (A.dshift.dsubst (DSub.lift σ)))
-    (hteq : TmEqFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inl t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
-    (hb0 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) (A.dsubst σ))
-    (hbeq : TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inl b0).dsubst σ) ((Ty.sum A B).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
-    (hcap0 : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) (A.dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom (.sum A B) r r' φ t b).dsubst σ)
+    (hA : TyWf S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ))
+    (hB : TyWf S (Φ.dsubst σ) (Γ.dsubst σ) (B.dsubst σ))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
+    (ht0 : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (A.dshift.dsubst (DSub.lift σ)))
+    (hteq : TmEq S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inl t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
+    (hb0 : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) (A.dsubst σ))
+    (hbeq : TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inl b0).dsubst σ) ((Ty.sum A B).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
+    (hcap0 : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) (A.dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom (.sum A B) r r' φ t b).dsubst σ)
       ((Tm.inl (.com A.dshift r r' φ t0 b0)).dsubst σ) ((Ty.sum A B).dsubst σ) := by
   simp only [Tm.dsubst, Ty.dsubst, ← Ty.dshift_dsubst]
   rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst, ← Ty.dshift_dsubst] at ht ht0 hteq
   rw [Tm.dsubst1_dsubst] at hcap hcap0
   exact .fhcom_inl hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem dsubst_mk_fhcom_inr {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_fhcom_inr {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ))
-    (hB : TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (B.dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
-    (ht0 : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (B.dshift.dsubst (DSub.lift σ)))
-    (hteq : TmEqFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inr t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
-    (hb0 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) (B.dsubst σ))
-    (hbeq : TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inr b0).dsubst σ) ((Ty.sum A B).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
-    (hcap0 : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) (B.dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom (.sum A B) r r' φ t b).dsubst σ)
+    (hA : TyWf S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ))
+    (hB : TyWf S (Φ.dsubst σ) (Γ.dsubst σ) (B.dsubst σ))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
+    (ht0 : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t0.dsubst (DSub.lift σ)) (B.dshift.dsubst (DSub.lift σ)))
+    (hteq : TmEq S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Tm.inr t0).dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
+    (hb0 : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b0.dsubst σ) (B.dsubst σ))
+    (hbeq : TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Tm.inr b0).dsubst σ) ((Ty.sum A B).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
+    (hcap0 : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t0.dsubst1 r).dsubst σ) (b0.dsubst σ) (B.dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom (.sum A B) r r' φ t b).dsubst σ)
       ((Tm.inr (.com B.dshift r r' φ t0 b0)).dsubst σ) ((Ty.sum A B).dsubst σ) := by
   simp only [Tm.dsubst, Ty.dsubst, ← Ty.dshift_dsubst]
   rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst, ← Ty.dshift_dsubst] at ht ht0 hteq
   rw [Tm.dsubst1_dsubst] at hcap hcap0
   exact .fhcom_inr hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem dsubst_mk_sumRec_fhcom {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
-    {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {C : Ty d (n + 1)} {u v : Tm d (n + 1)}
-    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ))
-    (hB : TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (B.dsubst σ))
-    (hC : TyWfFrag f3 S (Φ.dsubst σ) ((Ctx.snoc Γ (.sum A B)).dsubst σ) (C.dsubst σ))
-    (hu : HasTypeFrag f3 S (Φ.dsubst σ) ((Ctx.snoc Γ A).dsubst σ) (u.dsubst σ) ((C.tsubst TSub.inlSub).dsubst σ))
-    (hv : HasTypeFrag f3 S (Φ.dsubst σ) ((Ctx.snoc Γ B).dsubst σ) (v.dsubst σ) ((C.tsubst TSub.inrSub).dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.sum A B).dshift.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) ((Ty.sum A B).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ)
-      ((Tm.sumRec C u v (.fhcom (.sum A B) r r' φ t b)).dsubst σ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill (.sum A B) r φ t b)) r r' φ
-        (.sumRec C.dshift u.dshift v.dshift t) (.sumRec C u v b)).dsubst σ)
-      ((C.tsubst1 (.fhcom (.sum A B) r r' φ t b)).dsubst σ) := by
-  simp only [Tm.dsubst, Ty.dsubst, Ty.tsubst1_dsubst, ← Ty.dshift_dsubst, ← Tm.dshift_dsubst, fhcomFill_dsubst]
-  rw [Ty.inlSub_dsubst] at hu
-  rw [Ty.inrSub_dsubst] at hv
-  rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst, ← Ty.dshift_dsubst] at ht
-  rw [Tm.dsubst1_dsubst] at hcap
-  exact .sumRec_fhcom hA hB hC hu hv ht hb hcap
-
-private theorem dsubst_mk_boolRec_fhcom {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
-    {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)} {r r' : Dim d} {φ : Cof d}
-    {t : Tm (d + 1) n} {b u0 u1 : Tm d n}
-    (hC : TyWfFrag f3 S (Φ.dsubst σ) ((Ctx.snoc Γ .bool).dsubst σ) (C.dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (Ty.bool.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (Ty.bool.dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (Ty.bool.dsubst σ))
-    (h0 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (u0.dsubst σ) ((C.tsubst1 .true).dsubst σ))
-    (h1 : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (u1.dsubst σ) ((C.tsubst1 .false).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ)
-      ((Tm.boolRec C (.fhcom .bool r r' φ t b) u0 u1).dsubst σ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .bool r φ t b)) r r' φ
-        (.boolRec C.dshift t u0.dshift u1.dshift) (.boolRec C b u0 u1)).dsubst σ)
-      ((C.tsubst1 (.fhcom .bool r r' φ t b)).dsubst σ) := by
-  simp only [Tm.dsubst, Ty.dsubst, Ty.tsubst1_dsubst, ← Ty.dshift_dsubst, ← Tm.dshift_dsubst, fhcomFill_dsubst]
-  rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst] at ht
-  rw [Tm.dsubst1_dsubst] at hcap
-  rw [Ty.tsubst1_dsubst] at h0 h1
-  exact .boolRec_fhcom hC ht hb hcap h0 h1
-
-private theorem dsubst_mk_natRec_fhcom {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
-    {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)} {z : Tm d n} {s : Tm d (n + 2)}
-    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hC : TyWfFrag f3 S (Φ.dsubst σ) ((Ctx.snoc Γ .nat).dsubst σ) (C.dsubst σ))
-    (hz : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (z.dsubst σ) ((C.tsubst1 .zero).dsubst σ))
-    (hs : HasTypeFrag f3 S (Φ.dsubst σ) ((Ctx.snoc (.snoc Γ .nat) C).dsubst σ) (s.dsubst σ) ((C.tsubst TSub.natStep).dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (Ty.nat.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (Ty.nat.dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (Ty.nat.dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ)
-      ((Tm.natRec C z s (.fhcom .nat r r' φ t b)).dsubst σ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .nat r φ t b)) r r' φ
-        (.natRec C.dshift z.dshift s.dshift t) (.natRec C z s b)).dsubst σ)
-      ((C.tsubst1 (.fhcom .nat r r' φ t b)).dsubst σ) := by
-  simp only [Tm.dsubst, Ty.dsubst, Ty.tsubst1_dsubst, ← Ty.dshift_dsubst, ← Tm.dshift_dsubst, fhcomFill_dsubst]
-  rw [Ty.tsubst1_dsubst] at hz
-  rw [Ty.natStep_dsubst] at hs
-  rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst] at ht
-  rw [Tm.dsubst1_dsubst] at hcap
-  exact .natRec_fhcom hC hz hs ht hb hcap
-
-private theorem dsubst_mk_emptyRec_fhcom {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
-    {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)} {r r' : Dim d} {φ : Cof d}
-    {t : Tm (d + 1) n} {b : Tm d n}
-    (hC : TyWfFrag f3 S (Φ.dsubst σ) ((Ctx.snoc Γ .empty).dsubst σ) (C.dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (Ty.empty.dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (Ty.empty.dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (Ty.empty.dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ)
-      ((Tm.emptyRec C (.fhcom .empty r r' φ t b)).dsubst σ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .empty r φ t b)) r r' φ
-        (.emptyRec C.dshift t) (.emptyRec C b)).dsubst σ)
-      ((C.tsubst1 (.fhcom .empty r r' φ t b)).dsubst σ) := by
-  simp only [Tm.dsubst, Ty.dsubst, Ty.tsubst1_dsubst, ← Ty.dshift_dsubst, fhcomFill_dsubst]
-  rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst] at ht
-  rw [Tm.dsubst1_dsubst] at hcap
-  exact .emptyRec_fhcom hC ht hb hcap
-
-private theorem dsubst_mk_com_cong {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_cong {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty (d + 1) n} {r1 r2 r1' r2' : Dim d} {φ1 φ2 : Cof d}
     {t1 t2 : Tm (d + 1) n} {b1 b2 : Tm d n}
-    (hA : TyEqFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)) (A'.dsubst (DSub.lift σ)))
+    (hA : TyEq S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)) (A'.dsubst (DSub.lift σ)))
     (hr : CofEntails Φ (.ceq r1 r2)) (hr' : CofEntails Φ (.ceq r1' r2')) (hφ : CofEq Φ φ1 φ2)
-    (ht : TmEqFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ1.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t1.dsubst (DSub.lift σ)) (t2.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
-    (hb : TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b1.dsubst σ) (b2.dsubst σ) ((A.dsubst1 r1).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ1 :: Φ)) (Γ.dsubst σ) ((t1.dsubst1 r1).dsubst σ) (b1.dsubst σ) ((A.dsubst1 r1).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com A r1 r1' φ1 t1 b1).dsubst σ)
+    (ht : TmEq S (FaceCtx.dsubst (DSub.lift σ) (φ1.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t1.dsubst (DSub.lift σ)) (t2.dsubst (DSub.lift σ)) (A.dsubst (DSub.lift σ)))
+    (hb : TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (b1.dsubst σ) (b2.dsubst σ) ((A.dsubst1 r1).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ1 :: Φ)) (Γ.dsubst σ) ((t1.dsubst1 r1).dsubst σ) (b1.dsubst σ) ((A.dsubst1 r1).dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.com A r1 r1' φ1 t1 b1).dsubst σ)
       ((Tm.com A' r2 r2' φ2 t2 b2).dsubst σ) ((A.dsubst1 r1').dsubst σ) := by
   rw [Ty.dsubst1_dsubst]
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA
@@ -977,16 +874,16 @@ private theorem dsubst_mk_com_cong {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSu
   rw [Tm.dsubst1_dsubst, Ty.dsubst1_dsubst] at hcap
   exact .com_cong hA (hr.dsubst σ) (hr'.dsubst σ) (hφ.dsubst σ) ht hb hcap
 
-private theorem dsubst_mk_fhcom_cong {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_fhcom_cong {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} {r1 r2 r1' r2' : Dim d} {φ1 φ2 : Cof d}
     {t1 t2 : Tm (d + 1) n} {b1 b2 : Tm d n}
     (hd1 : A.isDiscreteHead = true) (hd2 : A'.isDiscreteHead = true)
-    (hA : TyEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ) (A'.dsubst σ))
+    (hA : TyEq S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ) (A'.dsubst σ))
     (hr : CofEntails Φ (.ceq r1 r2)) (hr' : CofEntails Φ (.ceq r1' r2')) (hφ : CofEq Φ φ1 φ2)
-    (ht : TmEqFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ1.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t1.dsubst (DSub.lift σ)) (t2.dsubst (DSub.lift σ)) (A.dshift.dsubst (DSub.lift σ)))
-    (hb : TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b1.dsubst σ) (b2.dsubst σ) (A.dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ1 :: Φ)) (Γ.dsubst σ) ((t1.dsubst1 r1).dsubst σ) (b1.dsubst σ) (A.dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom A r1 r1' φ1 t1 b1).dsubst σ)
+    (ht : TmEq S (FaceCtx.dsubst (DSub.lift σ) (φ1.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t1.dsubst (DSub.lift σ)) (t2.dsubst (DSub.lift σ)) (A.dshift.dsubst (DSub.lift σ)))
+    (hb : TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (b1.dsubst σ) (b2.dsubst σ) (A.dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ1 :: Φ)) (Γ.dsubst σ) ((t1.dsubst1 r1).dsubst σ) (b1.dsubst σ) (A.dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) ((Tm.fhcom A r1 r1' φ1 t1 b1).dsubst σ)
       ((Tm.fhcom A' r2 r2' φ2 t2 b2).dsubst σ) (A.dsubst σ) := by
   have hd1' : (A.dsubst σ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_dsubst]; exact hd1
   have hd2' : (A'.dsubst σ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_dsubst]; exact hd2
@@ -994,58 +891,56 @@ private theorem dsubst_mk_fhcom_cong {f3 : Bool} {S : Sig} {k d n : Nat} (σ : D
   rw [Tm.dsubst1_dsubst] at hcap
   exact .fhcom_cong hd1' hd2' hA (hr.dsubst σ) (hr'.dsubst σ) (hφ.dsubst σ) ht hb hcap
 
-private theorem dsubst_mk_com_glue {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_glue {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n}
     {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hf3 : f3 = true)
-    (hT : TyWfFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (α :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (T.dsubst (DSub.lift σ)))
-    (hB : TyWfFrag f3 S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
-    (he : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (α :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (e.dsubst (DSub.lift σ)) ((equivTy T B).dsubst (DSub.lift σ)))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.glue α T e B).dsubst (DSub.lift σ)))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (((Ty.glue α T e B).dsubst1 r).dsubst σ))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (((Ty.glue α T e B).dsubst1 r).dsubst σ)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ)
+    (hT : TyWf S (FaceCtx.dsubst (DSub.lift σ) (α :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (T.dsubst (DSub.lift σ)))
+    (hB : TyWf S (Φ.dshift.dsubst (DSub.lift σ)) (Γ.dshift.dsubst (DSub.lift σ)) (B.dsubst (DSub.lift σ)))
+    (he : HasType S (FaceCtx.dsubst (DSub.lift σ) (α :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (e.dsubst (DSub.lift σ)) ((equivTy T B).dsubst (DSub.lift σ)))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (φ.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) ((Ty.glue α T e B).dsubst (DSub.lift σ)))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (((Ty.glue α T e B).dsubst1 r).dsubst σ))
+    (hcap : TmEq S (FaceCtx.dsubst σ (φ :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (((Ty.glue α T e B).dsubst1 r).dsubst σ)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ)
       ((Tm.com (.glue α T e B) r r' φ t b).dsubst σ)
       ((comGlueReduct α T e B r r' φ t b).dsubst σ)
       (((Ty.glue α T e B).dsubst1 r').dsubst σ) := by
   rw [Ty.dsubst1_dsubst, comGlueReduct_dsubst]
-  change TyWfFrag f3 S ((α.dsubst (DSub.lift σ)) :: (Φ.dshift.dsubst (DSub.lift σ))) _ _ at hT
+  change TyWf S ((α.dsubst (DSub.lift σ)) :: (Φ.dshift.dsubst (DSub.lift σ))) _ _ at hT
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hT
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hB
-  change HasTypeFrag f3 S ((α.dsubst (DSub.lift σ)) :: (Φ.dshift.dsubst (DSub.lift σ))) _ _ _ at he
+  change HasType S ((α.dsubst (DSub.lift σ)) :: (Φ.dshift.dsubst (DSub.lift σ))) _ _ _ at he
   rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst, equivTy_dsubst] at he
   rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst] at ht
   rw [Ty.dsubst1_dsubst] at hb
   rw [Tm.dsubst1_dsubst, Ty.dsubst1_dsubst] at hcap
-  exact .com_glue hf3 hT hB he ht hb hcap
+  exact .com_glue hT hB he ht hb hcap
 
-private theorem dsubst_mk_com_u {f3 : Bool} {S : Sig} {k d n : Nat} (σ : DSub k d)
+private theorem dsubst_mk_com_u {S : Sig} {k d n : Nat} (σ : DSub k d)
     {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
     {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hf3 : f3 = true)
-    (hΓ : CtxWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ))
-    (ht : HasTypeFrag f3 S (FaceCtx.dsubst (DSub.lift σ) (α.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (.u l))
-    (hb : HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (.u l))
-    (hcap : TmEqFrag f3 S (FaceCtx.dsubst σ (α :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (.u l)) :
-    TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ)
+    (hΓ : CtxWf S (Φ.dsubst σ) (Γ.dsubst σ))
+    (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (α.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (.u l))
+    (hb : HasType S (Φ.dsubst σ) (Γ.dsubst σ) (b.dsubst σ) (.u l))
+    (hcap : TmEq S (FaceCtx.dsubst σ (α :: Φ)) (Γ.dsubst σ) ((t.dsubst1 r).dsubst σ) (b.dsubst σ) (.u l)) :
+    TmEq S (Φ.dsubst σ) (Γ.dsubst σ)
       ((Tm.com (.u l) r r' α t b).dsubst σ)
       ((comUReduct r r' α t b).dsubst σ)
       (.u l) := by
   rw [comUReduct_dsubst]
   rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst] at ht
   rw [Tm.dsubst1_dsubst] at hcap
-  exact .com_u hf3 hΓ ht hb hcap
+  exact .com_u hΓ ht hb hcap
 
 set_option maxHeartbeats 1200000 in
 mutual
-  theorem CtxWfFrag.dsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWfFrag f3 S Φ Γ → ∀ {k : Nat} (σ : DSub k d), CtxWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ)
+  theorem CtxWf.dsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWf S Φ Γ → ∀ {k : Nat} (σ : DSub k d), CtxWf S (Φ.dsubst σ) (Γ.dsubst σ)
     | _, _, _, _, .nil, _, _ => .nil
     | _, _, _, _, .snoc hΓ hA, _, σ => .snoc (hΓ.dsubst σ) (hA.dsubst σ)
 
-  theorem TyWfFrag.dsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWfFrag f3 S Φ Γ A → ∀ {k : Nat} (σ : DSub k d), TyWfFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ)
+  theorem TyWf.dsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → ∀ {k : Nat} (σ : DSub k d), TyWf S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ)
     | _, _, _, _, _, .empty hΓ, _, σ => .empty (hΓ.dsubst σ)
     | _, _, _, _, _, .unit hΓ, _, σ => .unit (hΓ.dsubst σ)
     | _, _, _, _, _, .bool hΓ, _, σ => .bool (hΓ.dsubst σ)
@@ -1055,14 +950,14 @@ mutual
     | _, _, _, _, _, .sigma hA hB, _, σ => .sigma (hA.dsubst σ) (hB.dsubst σ)
     | _, _, _, _, _, .pathP hA h0 h1, _, σ =>
         dsubst_mk_pathP_ty σ (hA.dsubst (DSub.lift σ)) (h0.dsubst σ) (h1.dsubst σ)
-    | _, _, _, _, _, .u hf3 l hΓ, _, σ => .u hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, .el hf3 ha, _, σ => .el hf3 (ha.dsubst σ)
-    | _, _, _, _, _, .glue hf3 hT hB he, _, σ => by
+    | _, _, _, _, _, .u l hΓ, _, σ => .u l (hΓ.dsubst σ)
+    | _, _, _, _, _, .el ha, _, σ => .el (ha.dsubst σ)
+    | _, _, _, _, _, .glue hT hB he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .glue hf3 (hT.dsubst σ) (hB.dsubst σ) he'
+        exact .glue (hT.dsubst σ) (hB.dsubst σ) he'
 
-  theorem HasTypeFrag.dsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasTypeFrag f3 S Φ Γ t A → ∀ {k : Nat} (σ : DSub k d), HasTypeFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ)
+  theorem HasType.dsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {k : Nat} (σ : DSub k d), HasType S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ)
     | _, _, _, _, _, _, .var hΓ x, _, σ => by
         rw [← Ctx.lookup_dsubst]
         exact .var (hΓ.dsubst σ) x
@@ -1122,33 +1017,33 @@ mutual
     | _, _, _, _, _, _, .fhcom hd hA ht hb hcap, _, σ =>
         dsubst_mk_fhcom σ hd (hA.dsubst σ) (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
     | _, _, _, _, _, _, .ann hA ht, _, σ => .ann (hA.dsubst σ) (ht.dsubst σ)
-    | _, _, _, _, _, _, .cEmpty hf3 l hΓ, _, σ => .cEmpty hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .cUnit hf3 l hΓ, _, σ => .cUnit hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .cBool hf3 l hΓ, _, σ => .cBool hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .cNat hf3 l hΓ, _, σ => .cNat hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .cU hf3 hjl hΓ, _, σ => .cU hf3 hjl (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .cSum hf3 ha hb, _, σ => .cSum hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, .cPi hf3 ha hb, _, σ => .cPi hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, .cSigma hf3 ha hb, _, σ => .cSigma hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, .cPathP hf3 ha h0 h1, _, σ => by
+    | _, _, _, _, _, _, .cEmpty l hΓ, _, σ => .cEmpty l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .cUnit l hΓ, _, σ => .cUnit l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .cBool l hΓ, _, σ => .cBool l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .cNat l hΓ, _, σ => .cNat l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .cU hjl hΓ, _, σ => .cU hjl (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .cSum ha hb, _, σ => .cSum (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, .cPi ha hb, _, σ => .cPi (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, .cSigma ha hb, _, σ => .cSigma (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, .cPathP ha h0 h1, _, σ => by
         have ha' := ha.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at ha'
-        have h0' := h0.dsubst σ; change HasTypeFrag f3 S _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
-        have h1' := h1.dsubst σ; change HasTypeFrag f3 S _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
-        exact .cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, .cGlue hf3 ht hb he, _, σ => by
+        have h0' := h0.dsubst σ; change HasType S _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
+        have h1' := h1.dsubst σ; change HasType S _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
+        exact .cPathP ha' h0' h1'
+    | _, _, _, _, _, _, .cGlue ht hb he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .cGlue hf3 (ht.dsubst σ) (hb.dsubst σ) he'
-    | _, _, _, _, _, _, .lift hf3 ha, _, σ => .lift hf3 (ha.dsubst σ)
-    | _, _, _, _, _, _, .glueTm hf3 hT hB he ht ha hbd, _, σ => by
+        exact .cGlue (ht.dsubst σ) (hb.dsubst σ) he'
+    | _, _, _, _, _, _, .lift ha, _, σ => .lift (ha.dsubst σ)
+    | _, _, _, _, _, _, .glueTm hT hB he ht ha hbd, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .glueTm hf3 (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
-    | _, _, _, _, _, _, .unglue hf3 hT hB he hg, _, σ => by
+        exact .glueTm (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
+    | _, _, _, _, _, _, .unglue hT hB he hg, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .unglue hf3 (hT.dsubst σ) (hB.dsubst σ) he' (hg.dsubst σ)
+        exact .unglue (hT.dsubst σ) (hB.dsubst σ) he' (hg.dsubst σ)
     | _, _, _, _, _, _, .conv ht hAB, _, σ => .conv (ht.dsubst σ) (hAB.dsubst σ)
 
-  theorem TyEqFrag.dsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEqFrag f3 S Φ Γ A B → ∀ {k : Nat} (σ : DSub k d), TyEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ) (B.dsubst σ)
+  theorem TyEq.dsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEq S Φ Γ A B → ∀ {k : Nat} (σ : DSub k d), TyEq S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ) (B.dsubst σ)
     | _, _, _, _, _, _, .refl hA, _, σ => .refl (hA.dsubst σ)
     | _, _, _, _, _, _, .sym h, _, σ => .sym (h.dsubst σ)
     | _, _, _, _, _, _, .trans h1 h2, _, σ => .trans (h1.dsubst σ) (h2.dsubst σ)
@@ -1163,45 +1058,45 @@ mutual
         have h0' := h0.dsubst σ; rw [Ty.dsubst1_dsubst] at h0'
         have h1' := h1.dsubst σ; rw [Ty.dsubst1_dsubst] at h1'
         exact .pathP hA' h0' h1'
-    | _, _, _, _, _, _, .el_cong hf3 ha, _, σ => .el_cong hf3 (ha.dsubst σ)
-    | _, _, _, _, _, _, .el_cEmpty hf3 l hΓ, _, σ => .el_cEmpty hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .el_cUnit hf3 l hΓ, _, σ => .el_cUnit hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .el_cBool hf3 l hΓ, _, σ => .el_cBool hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .el_cNat hf3 l hΓ, _, σ => .el_cNat hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .el_cU hf3 hjl hΓ, _, σ => .el_cU hf3 hjl (hΓ.dsubst σ)
-    | _, _, _, _, _, _, .el_cSum hf3 ha hb, _, σ => .el_cSum hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, .el_cPi hf3 ha hb, _, σ => .el_cPi hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, .el_cSigma hf3 ha hb, _, σ => .el_cSigma hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, .el_cPathP hf3 ha h0 h1, _, σ => by
+    | _, _, _, _, _, _, .el_cong ha, _, σ => .el_cong (ha.dsubst σ)
+    | _, _, _, _, _, _, .el_cEmpty l hΓ, _, σ => .el_cEmpty l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .el_cUnit l hΓ, _, σ => .el_cUnit l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .el_cBool l hΓ, _, σ => .el_cBool l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .el_cNat l hΓ, _, σ => .el_cNat l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .el_cU hjl hΓ, _, σ => .el_cU hjl (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .el_cSum ha hb, _, σ => .el_cSum (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, .el_cPi ha hb, _, σ => .el_cPi (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, .el_cSigma ha hb, _, σ => .el_cSigma (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, .el_cPathP ha h0 h1, _, σ => by
         have ha' := ha.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at ha'
-        have h0' := h0.dsubst σ; change HasTypeFrag f3 S _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
-        have h1' := h1.dsubst σ; change HasTypeFrag f3 S _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
-        exact .el_cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, .el_cGlue hf3 ht hb he, _, σ => by
+        have h0' := h0.dsubst σ; change HasType S _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
+        have h1' := h1.dsubst σ; change HasType S _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
+        exact .el_cPathP ha' h0' h1'
+    | _, _, _, _, _, _, .el_cGlue ht hb he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .el_cGlue hf3 (ht.dsubst σ) (hb.dsubst σ) he'
-    | _, _, _, _, _, _, .el_lift hf3 ha, _, σ => .el_lift hf3 (ha.dsubst σ)
-    | _, _, _, _, _, _, .glue_face hf3 hφ hT hB he, _, σ => by
+        exact .el_cGlue (ht.dsubst σ) (hb.dsubst σ) he'
+    | _, _, _, _, _, _, .el_lift ha, _, σ => .el_lift (ha.dsubst σ)
+    | _, _, _, _, _, _, .glue_face hφ hT hB he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .glue_face hf3 (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he'
-    | _, _, _, _, _, _, .glue_cong hf3 hφ hT hB he, _, σ => by
+        exact .glue_face (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he'
+    | _, _, _, _, _, _, .glue_cong hφ hT hB he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .glue_cong hf3 (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he'
-    | _, _, _, _, _, _, .sum_inj_l hf3 h, _, σ => .sum_inj_l hf3 (h.dsubst σ)
-    | _, _, _, _, _, _, .sum_inj_r hf3 h, _, σ => .sum_inj_r hf3 (h.dsubst σ)
-    | _, _, _, _, _, _, .pi_inj_dom hf3 h, _, σ => .pi_inj_dom hf3 (h.dsubst σ)
-    | _, _, _, _, _, _, .pi_inj_cod hf3 h ha, _, σ => by
-        rw [Ty.tsubst1_dsubst, Ty.tsubst1_dsubst]; exact .pi_inj_cod hf3 (h.dsubst σ) (ha.dsubst σ)
-    | _, _, _, _, _, _, .sigma_inj_dom hf3 h, _, σ => .sigma_inj_dom hf3 (h.dsubst σ)
-    | _, _, _, _, _, _, .sigma_inj_cod hf3 h ha, _, σ => by
-        rw [Ty.tsubst1_dsubst, Ty.tsubst1_dsubst]; exact .sigma_inj_cod hf3 (h.dsubst σ) (ha.dsubst σ)
-    | _, _, _, _, _, _, .pathP_inj_ty hf3 r h, _, σ => by
-        rw [Ty.dsubst1_dsubst, Ty.dsubst1_dsubst]; exact .pathP_inj_ty hf3 (r.subst σ) (h.dsubst σ)
-    | _, _, _, _, _, _, .u_pred_inj hf3 h, _, σ => .u_pred_inj hf3 (h.dsubst σ)
-    | _, _, _, _, _, _, .u_succ_cong hf3 h, _, σ => .u_succ_cong hf3 (h.dsubst σ)
+        exact .glue_cong (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he'
+    | _, _, _, _, _, _, .sum_inj_l h, _, σ => .sum_inj_l (h.dsubst σ)
+    | _, _, _, _, _, _, .sum_inj_r h, _, σ => .sum_inj_r (h.dsubst σ)
+    | _, _, _, _, _, _, .pi_inj_dom h, _, σ => .pi_inj_dom (h.dsubst σ)
+    | _, _, _, _, _, _, .pi_inj_cod h ha, _, σ => by
+        rw [Ty.tsubst1_dsubst, Ty.tsubst1_dsubst]; exact .pi_inj_cod (h.dsubst σ) (ha.dsubst σ)
+    | _, _, _, _, _, _, .sigma_inj_dom h, _, σ => .sigma_inj_dom (h.dsubst σ)
+    | _, _, _, _, _, _, .sigma_inj_cod h ha, _, σ => by
+        rw [Ty.tsubst1_dsubst, Ty.tsubst1_dsubst]; exact .sigma_inj_cod (h.dsubst σ) (ha.dsubst σ)
+    | _, _, _, _, _, _, .pathP_inj_ty r h, _, σ => by
+        rw [Ty.dsubst1_dsubst, Ty.dsubst1_dsubst]; exact .pathP_inj_ty (r.subst σ) (h.dsubst σ)
+    | _, _, _, _, _, _, .u_pred_inj h, _, σ => .u_pred_inj (h.dsubst σ)
+    | _, _, _, _, _, _, .u_succ_cong h, _, σ => .u_succ_cong (h.dsubst σ)
 
-  theorem TmEqFrag.dsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEqFrag f3 S Φ Γ t u A → ∀ {k : Nat} (σ : DSub k d), TmEqFrag f3 S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (u.dsubst σ) (A.dsubst σ)
+  theorem TmEq.dsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {k : Nat} (σ : DSub k d), TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (u.dsubst σ) (A.dsubst σ)
     | _, _, _, _, _, _, _, .refl ht, _, σ => .refl (ht.dsubst σ)
     | _, _, _, _, _, _, _, .sym h, _, σ => .sym (h.dsubst σ)
     | _, _, _, _, _, _, _, .trans h1 h2, _, σ => .trans (h1.dsubst σ) (h2.dsubst σ)
@@ -1362,17 +1257,6 @@ mutual
         dsubst_mk_fhcom_inr σ (hA.dsubst σ) (hB.dsubst σ)
           (ht.dsubst (DSub.lift σ)) (ht0.dsubst (DSub.lift σ)) (hteq.dsubst (DSub.lift σ))
           (hb.dsubst σ) (hb0.dsubst σ) (hbeq.dsubst σ) (hcap.dsubst σ) (hcap0.dsubst σ)
-    | _, _, _, _, _, _, _, .emptyRec_fhcom hC ht hb hcap, _, σ =>
-        dsubst_mk_emptyRec_fhcom σ (hC.dsubst σ) (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
-    | _, _, _, _, _, _, _, .boolRec_fhcom hC ht hb hcap h0 h1, _, σ =>
-        dsubst_mk_boolRec_fhcom σ (hC.dsubst σ) (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
-          (h0.dsubst σ) (h1.dsubst σ)
-    | _, _, _, _, _, _, _, .natRec_fhcom hC hz hs ht hb hcap, _, σ =>
-        dsubst_mk_natRec_fhcom σ (hC.dsubst σ) (hz.dsubst σ) (hs.dsubst σ)
-          (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
-    | _, _, _, _, _, _, _, .sumRec_fhcom hA hB hC hu hv ht hb hcap, _, σ =>
-        dsubst_mk_sumRec_fhcom σ (hA.dsubst σ) (hB.dsubst σ) (hC.dsubst σ) (hu.dsubst σ) (hv.dsubst σ)
-          (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
     | _, _, _, _, _, _, _, .emptyRec_cong hC ht, _, σ => by
         rw [Ty.tsubst1_dsubst]
         exact .emptyRec_cong (hC.dsubst σ) (ht.dsubst σ)
@@ -1422,100 +1306,100 @@ mutual
     | _, _, _, _, _, _, _, .fhcom_cong hd1 hd2 hA hr hr' hφ ht hb hcap, _, σ =>
         dsubst_mk_fhcom_cong σ hd1 hd2 (hA.dsubst σ) hr hr' hφ (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
     | _, _, _, _, _, _, _, .ann_cong hA ht, _, σ => .ann_cong (hA.dsubst σ) (ht.dsubst σ)
-    | _, _, _, _, _, _, _, .com_glue hf3 hT hB he ht hb hcap, _, σ =>
-        dsubst_mk_com_glue σ hf3 (hT.dsubst (DSub.lift σ)) (hB.dsubst (DSub.lift σ)) (he.dsubst (DSub.lift σ))
+    | _, _, _, _, _, _, _, .com_glue hT hB he ht hb hcap, _, σ =>
+        dsubst_mk_com_glue σ (hT.dsubst (DSub.lift σ)) (hB.dsubst (DSub.lift σ)) (he.dsubst (DSub.lift σ))
           (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
-    | _, _, _, _, _, _, _, .com_u hf3 hΓ ht hb hcap, _, σ =>
-        dsubst_mk_com_u σ hf3 (hΓ.dsubst σ) (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cEmpty hf3 l hΓ, _, σ => .lift_cEmpty hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cUnit hf3 l hΓ, _, σ => .lift_cUnit hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cBool hf3 l hΓ, _, σ => .lift_cBool hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cNat hf3 l hΓ, _, σ => .lift_cNat hf3 l (hΓ.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cU hf3 hjl hΓ, _, σ => .lift_cU hf3 hjl (hΓ.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cSum hf3 ha hb, _, σ => .lift_cSum hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cPi hf3 ha hb, _, σ => .lift_cPi hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cSigma hf3 ha hb, _, σ => .lift_cSigma hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, _, .lift_cPathP hf3 ha h0 h1, _, σ => by
+    | _, _, _, _, _, _, _, .com_u hΓ ht hb hcap, _, σ =>
+        dsubst_mk_com_u σ (hΓ.dsubst σ) (ht.dsubst (DSub.lift σ)) (hb.dsubst σ) (hcap.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cEmpty l hΓ, _, σ => .lift_cEmpty l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cUnit l hΓ, _, σ => .lift_cUnit l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cBool l hΓ, _, σ => .lift_cBool l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cNat l hΓ, _, σ => .lift_cNat l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cU hjl hΓ, _, σ => .lift_cU hjl (hΓ.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cSum ha hb, _, σ => .lift_cSum (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cPi ha hb, _, σ => .lift_cPi (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cSigma ha hb, _, σ => .lift_cSigma (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, _, .lift_cPathP ha h0 h1, _, σ => by
         have ha' := ha.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at ha'
-        have h0' := h0.dsubst σ; change HasTypeFrag f3 S _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
-        have h1' := h1.dsubst σ; change HasTypeFrag f3 S _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
-        exact .lift_cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, _, .lift_cGlue hf3 ht hb he, _, σ => by
+        have h0' := h0.dsubst σ; change HasType S _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
+        have h1' := h1.dsubst σ; change HasType S _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
+        exact .lift_cPathP ha' h0' h1'
+    | _, _, _, _, _, _, _, .lift_cGlue ht hb he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .lift_cGlue hf3 (ht.dsubst σ) (hb.dsubst σ) he'
-    | _, _, _, _, _, _, _, .cGlue_face hf3 hφ ht hb he, _, σ => by
+        exact .lift_cGlue (ht.dsubst σ) (hb.dsubst σ) he'
+    | _, _, _, _, _, _, _, .cGlue_face hφ ht hb he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .cGlue_face hf3 (hφ.dsubst σ) (ht.dsubst σ) (hb.dsubst σ) he'
-    | _, _, _, _, _, _, _, .glueTm_face hf3 hφ hT hB he ht ha hbd, _, σ => by
+        exact .cGlue_face (hφ.dsubst σ) (ht.dsubst σ) (hb.dsubst σ) he'
+    | _, _, _, _, _, _, _, .glueTm_face hφ hT hB he ht ha hbd, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .glueTm_face hf3 (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
-    | _, _, _, _, _, _, _, .unglue_face hf3 hφ hT hB he hg, _, σ => by
+        exact .glueTm_face (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
+    | _, _, _, _, _, _, _, .unglue_face hφ hT hB he hg, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .unglue_face hf3 (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (hg.dsubst σ)
-    | _, _, _, _, _, _, _, .unglue_beta hf3 hT hB he ht ha hbd, _, σ => by
+        exact .unglue_face (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (hg.dsubst σ)
+    | _, _, _, _, _, _, _, .unglue_beta hT hB he ht ha hbd, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .unglue_beta hf3 (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
-    | _, _, _, _, _, _, _, .glue_eta hf3 hT hB he hg1 hg2 hface hung, _, σ => by
+        exact .unglue_beta (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
+    | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .glue_eta hf3 (hT.dsubst σ) (hB.dsubst σ) he' (hg1.dsubst σ) (hg2.dsubst σ) (hface.dsubst σ) (hung.dsubst σ)
-    | _, _, _, _, _, _, _, .cSum_cong hf3 ha hb, _, σ => .cSum_cong hf3 (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, _, .cPi_cong hf3 hawf ha hb, _, σ => .cPi_cong hf3 (hawf.dsubst σ) (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, _, .cSigma_cong hf3 hawf ha hb, _, σ => .cSigma_cong hf3 (hawf.dsubst σ) (ha.dsubst σ) (hb.dsubst σ)
-    | _, _, _, _, _, _, _, .cPathP_cong hf3 ha h0 h1, _, σ => by
+        exact .glue_eta (hT.dsubst σ) (hB.dsubst σ) he' (hg1.dsubst σ) (hg2.dsubst σ) (hface.dsubst σ) (hung.dsubst σ)
+    | _, _, _, _, _, _, _, .cSum_cong ha hb, _, σ => .cSum_cong (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, _, .cPi_cong hawf ha hb, _, σ => .cPi_cong (hawf.dsubst σ) (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, _, .cSigma_cong hawf ha hb, _, σ => .cSigma_cong (hawf.dsubst σ) (ha.dsubst σ) (hb.dsubst σ)
+    | _, _, _, _, _, _, _, .cPathP_cong ha h0 h1, _, σ => by
         have ha' := ha.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at ha'
-        have h0' := h0.dsubst σ; change TmEqFrag f3 S _ _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
-        have h1' := h1.dsubst σ; change TmEqFrag f3 S _ _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
-        exact .cPathP_cong hf3 ha' h0' h1'
-    | _, _, _, _, _, _, _, .cGlue_cong hf3 hφ ht hb he, _, σ => by
+        have h0' := h0.dsubst σ; change TmEq S _ _ _ _ (.el (Tm.dsubst σ _)) at h0'; rw [Tm.dsubst1_dsubst] at h0'
+        have h1' := h1.dsubst σ; change TmEq S _ _ _ _ (.el (Tm.dsubst σ _)) at h1'; rw [Tm.dsubst1_dsubst] at h1'
+        exact .cPathP_cong ha' h0' h1'
+    | _, _, _, _, _, _, _, .cGlue_cong hφ ht hb he, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .cGlue_cong hf3 (hφ.dsubst σ) (ht.dsubst σ) (hb.dsubst σ) he'
-    | _, _, _, _, _, _, _, .lift_cong hf3 ha, _, σ => .lift_cong hf3 (ha.dsubst σ)
-    | _, _, _, _, _, _, _, .glueTm_cong hf3 hφ hT hB he ht ha hbd, _, σ => by
+        exact .cGlue_cong (hφ.dsubst σ) (ht.dsubst σ) (hb.dsubst σ) he'
+    | _, _, _, _, _, _, _, .lift_cong ha, _, σ => .lift_cong (ha.dsubst σ)
+    | _, _, _, _, _, _, _, .glueTm_cong hφ hT hB he ht ha hbd, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .glueTm_cong hf3 (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
-    | _, _, _, _, _, _, _, .unglue_cong hf3 hφ hT hB he hg, _, σ => by
+        exact .glueTm_cong (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (ht.dsubst σ) (ha.dsubst σ) (hbd.dsubst σ)
+    | _, _, _, _, _, _, _, .unglue_cong hφ hT hB he hg, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
-        exact .unglue_cong hf3 (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (hg.dsubst σ)
+        exact .unglue_cong (hφ.dsubst σ) (hT.dsubst σ) (hB.dsubst σ) he' (hg.dsubst σ)
 end
 
-theorem CtxWfFrag.dshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (h : CtxWfFrag f3 S Φ Γ) :
-    CtxWfFrag f3 S Φ.dshift Γ.dshift := h.dsubst DSub.shift
+theorem CtxWf.dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (h : CtxWf S Φ Γ) :
+    CtxWf S Φ.dshift Γ.dshift := h.dsubst DSub.shift
 
-theorem TyWfFrag.dshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
-    (h : TyWfFrag f3 S Φ Γ A) : TyWfFrag f3 S Φ.dshift Γ.dshift A.dshift := h.dsubst DSub.shift
+theorem TyWf.dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+    (h : TyWf S Φ Γ A) : TyWf S Φ.dshift Γ.dshift A.dshift := h.dsubst DSub.shift
 
-theorem HasTypeFrag.dshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
-    (h : HasTypeFrag f3 S Φ Γ t A) : HasTypeFrag f3 S Φ.dshift Γ.dshift t.dshift A.dshift := h.dsubst DSub.shift
+theorem HasType.dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
+    (h : HasType S Φ Γ t A) : HasType S Φ.dshift Γ.dshift t.dshift A.dshift := h.dsubst DSub.shift
 
-theorem TyEqFrag.dshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
-    (h : TyEqFrag f3 S Φ Γ A B) : TyEqFrag f3 S Φ.dshift Γ.dshift A.dshift B.dshift := h.dsubst DSub.shift
+theorem TyEq.dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
+    (h : TyEq S Φ Γ A B) : TyEq S Φ.dshift Γ.dshift A.dshift B.dshift := h.dsubst DSub.shift
 
-theorem TmEqFrag.dshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
-    (h : TmEqFrag f3 S Φ Γ t u A) : TmEqFrag f3 S Φ.dshift Γ.dshift t.dshift u.dshift A.dshift := h.dsubst DSub.shift
+theorem TmEq.dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
+    (h : TmEq S Φ Γ t u A) : TmEq S Φ.dshift Γ.dshift t.dshift u.dshift A.dshift := h.dsubst DSub.shift
 
-theorem TyWfFrag.dsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
-    (h : TyWfFrag f3 S Φ.dshift Γ.dshift A) (r : Dim d) : TyWfFrag f3 S Φ Γ (A.dsubst1 r) := by
+theorem TyWf.dsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
+    (h : TyWf S Φ.dshift Γ.dshift A) (r : Dim d) : TyWf S Φ Γ (A.dsubst1 r) := by
   have h' := h.dsubst (DSub.single r)
   simp only [faceCtx_dsubst1_dshift, Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h'
   exact h'
 
-theorem HasTypeFrag.dsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem HasType.dsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t : Tm (d + 1) n} {A : Ty (d + 1) n}
-    (h : HasTypeFrag f3 S Φ.dshift Γ.dshift t A) (r : Dim d) : HasTypeFrag f3 S Φ Γ (t.dsubst1 r) (A.dsubst1 r) := by
+    (h : HasType S Φ.dshift Γ.dshift t A) (r : Dim d) : HasType S Φ Γ (t.dsubst1 r) (A.dsubst1 r) := by
   have h' := h.dsubst (DSub.single r)
   simp only [faceCtx_dsubst1_dshift, Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h'
   exact h'
 
-theorem TyEqFrag.dsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty (d + 1) n}
-    (h : TyEqFrag f3 S Φ.dshift Γ.dshift A A') (r : Dim d) : TyEqFrag f3 S Φ Γ (A.dsubst1 r) (A'.dsubst1 r) := by
+theorem TyEq.dsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty (d + 1) n}
+    (h : TyEq S Φ.dshift Γ.dshift A A') (r : Dim d) : TyEq S Φ Γ (A.dsubst1 r) (A'.dsubst1 r) := by
   have h' := h.dsubst (DSub.single r)
   simp only [faceCtx_dsubst1_dshift, Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h'
   exact h'
 
-theorem TmEqFrag.dsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem TmEq.dsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t u : Tm (d + 1) n} {A : Ty (d + 1) n}
-    (h : TmEqFrag f3 S Φ.dshift Γ.dshift t u A) (r : Dim d) :
-    TmEqFrag f3 S Φ Γ (t.dsubst1 r) (u.dsubst1 r) (A.dsubst1 r) := by
+    (h : TmEq S Φ.dshift Γ.dshift t u A) (r : Dim d) :
+    TmEq S Φ Γ (t.dsubst1 r) (u.dsubst1 r) (A.dsubst1 r) := by
   have h' := h.dsubst (DSub.single r)
   simp only [faceCtx_dsubst1_dshift, Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h'
   exact h'
@@ -1525,18 +1409,18 @@ private theorem faceCtx_dsubst1_dshift_cons {d : Nat} (r : Dim d) (φ : Cof d) (
   change (φ.dshift.dsubst1 r) :: (Φ.dshift.dsubst (DSub.single r)) = φ :: Φ
   rw [Cof.dsubst1_dshift, faceCtx_dsubst1_dshift]
 
-theorem HasTypeFrag.dsubst1_face {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem HasType.dsubst1_face {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {φ : Cof d} {t : Tm (d + 1) n} {A : Ty (d + 1) n}
-    (h : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Γ.dshift t A) (r : Dim d) :
-    HasTypeFrag f3 S (φ :: Φ) Γ (t.dsubst1 r) (A.dsubst1 r) := by
+    (h : HasType S (φ.dshift :: Φ.dshift) Γ.dshift t A) (r : Dim d) :
+    HasType S (φ :: Φ) Γ (t.dsubst1 r) (A.dsubst1 r) := by
   have h' := h.dsubst (DSub.single r)
   simp only [faceCtx_dsubst1_dshift_cons, Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h'
   exact h'
 
-theorem TmEqFrag.dsubst1_face {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem TmEq.dsubst1_face {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {φ : Cof d} {t u : Tm (d + 1) n} {A : Ty (d + 1) n}
-    (h : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Γ.dshift t u A) (r : Dim d) :
-    TmEqFrag f3 S (φ :: Φ) Γ (t.dsubst1 r) (u.dsubst1 r) (A.dsubst1 r) := by
+    (h : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift t u A) (r : Dim d) :
+    TmEq S (φ :: Φ) Γ (t.dsubst1 r) (u.dsubst1 r) (A.dsubst1 r) := by
   have h' := h.dsubst (DSub.single r)
   simp only [faceCtx_dsubst1_dshift_cons, Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] at h'
   exact h'
@@ -1564,119 +1448,119 @@ theorem RenValid.shift {d n : Nat} (Γ : Ctx d n) (A : Ty d n) :
     RenValid (.snoc Γ A) Γ TRen.shift :=
   fun _ => rfl
 
-private theorem tren_mk_com {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((A.dsubst1 r).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((A.dsubst1 r).tren ρ)) :
-    HasTypeFrag f3 S Φ Δ ((Tm.com A r r' φ t b).tren ρ) ((A.dsubst1 r').tren ρ) := by
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((A.dsubst1 r).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((A.dsubst1 r).tren ρ)) :
+    HasType S Φ Δ ((Tm.com A r r' φ t b).tren ρ) ((A.dsubst1 r').tren ρ) := by
   rw [Ty.dsubst1_tren]; rw [Ty.dsubst1_tren] at hb; rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap
   exact .com hA ht hb hcap
 
-private theorem tren_mk_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_fhcom {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hA : TyWfFrag f3 S Φ Δ (A.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) (A.tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
-    HasTypeFrag f3 S Φ Δ ((Tm.fhcom A r r' φ t b).tren ρ) (A.tren ρ) := by
+    (hd : A.isDiscreteHead = true) (hA : TyWf S Φ Δ (A.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) (A.tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
+    HasType S Φ Δ ((Tm.fhcom A r r' φ t b).tren ρ) (A.tren ρ) := by
   have hd' : (A.tren ρ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tren]; exact hd
   rw [← Ty.dsubst_tren_comm] at ht; rw [Tm.dsubst1_tren] at hcap
   exact .fhcom hd' hA ht hb hcap
 
-private theorem tren_mk_com_refl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_refl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((A.dsubst1 r).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((A.dsubst1 r).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A r r' φ t b).tren ρ) (b.tren ρ) ((A.dsubst1 r').tren ρ) := by
+    (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((A.dsubst1 r).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((A.dsubst1 r).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com A r r' φ t b).tren ρ) (b.tren ρ) ((A.dsubst1 r').tren ρ) := by
   rw [Ty.dsubst1_tren]; rw [Ty.dsubst1_tren] at hb; rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap
   exact .com_refl hrr' hA ht hb hcap
 
-private theorem tren_mk_com_face {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_face {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hφ : CofEntails Φ φ) (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((A.dsubst1 r).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((A.dsubst1 r).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A r r' φ t b).tren ρ) ((t.dsubst1 r').tren ρ) ((A.dsubst1 r').tren ρ) := by
+    (hφ : CofEntails Φ φ) (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((A.dsubst1 r).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((A.dsubst1 r).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com A r r' φ t b).tren ρ) ((t.dsubst1 r').tren ρ) ((A.dsubst1 r').tren ρ) := by
   rw [Tm.dsubst1_tren, Ty.dsubst1_tren]; rw [Ty.dsubst1_tren] at hb; rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap
   exact .com_face hφ hA ht hb hcap
 
-private theorem tren_mk_com_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_fhcom {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hA : TyWfFrag f3 S Φ Δ (A.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) (A.tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A.dshift r r' φ t b).tren ρ) ((Tm.fhcom A r r' φ t b).tren ρ) (A.tren ρ) := by
+    (hd : A.isDiscreteHead = true) (hA : TyWf S Φ Δ (A.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) (A.tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
+    TmEq S Φ Δ ((Tm.com A.dshift r r' φ t b).tren ρ) ((Tm.fhcom A r r' φ t b).tren ρ) (A.tren ρ) := by
   simp only [Tm.tren, ← Ty.dsubst_tren_comm]
   have hd' : (A.tren ρ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tren]; exact hd
   rw [← Ty.dsubst_tren_comm] at ht; rw [Tm.dsubst1_tren] at hcap
   exact .com_fhcom hd' hA ht hb hcap
 
-private theorem tren_mk_fhcom_refl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_fhcom_refl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWfFrag f3 S Φ Δ (A.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) (A.tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom A r r' φ t b).tren ρ) (b.tren ρ) (A.tren ρ) := by
+    (hd : A.isDiscreteHead = true) (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWf S Φ Δ (A.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) (A.tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
+    TmEq S Φ Δ ((Tm.fhcom A r r' φ t b).tren ρ) (b.tren ρ) (A.tren ρ) := by
   have hd' : (A.tren ρ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tren]; exact hd
   rw [← Ty.dsubst_tren_comm] at ht; rw [Tm.dsubst1_tren] at hcap
   exact .fhcom_refl hd' hrr' hA ht hb hcap
 
-private theorem tren_mk_fhcom_face {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_fhcom_face {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hφ : CofEntails Φ φ) (hA : TyWfFrag f3 S Φ Δ (A.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) (A.tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom A r r' φ t b).tren ρ) ((t.dsubst1 r').tren ρ) (A.tren ρ) := by
+    (hd : A.isDiscreteHead = true) (hφ : CofEntails Φ φ) (hA : TyWf S Φ Δ (A.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (A.dshift.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) (A.tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (A.tren ρ)) :
+    TmEq S Φ Δ ((Tm.fhcom A r r' φ t b).tren ρ) ((t.dsubst1 r').tren ρ) (A.tren ρ) := by
   rw [Tm.dsubst1_tren]
   have hd' : (A.tren ρ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tren]; exact hd
   rw [← Ty.dsubst_tren_comm] at ht; rw [Tm.dsubst1_tren] at hcap
   exact .fhcom_face hd' hφ hA ht hb hcap
 
-private theorem tren_mk_com_cong {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_cong {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A A' : Ty (d + 1) n} {r1 r2 r1' r2' : Dim d} {φ1 φ2 : Cof d}
     {t1 t2 : Tm (d + 1) n} {b1 b2 : Tm d n}
-    (hA : TyEqFrag f3 S Φ.dshift Δ.dshift (A.tren ρ) (A'.tren ρ))
+    (hA : TyEq S Φ.dshift Δ.dshift (A.tren ρ) (A'.tren ρ))
     (hr : CofEntails Φ (.ceq r1 r2)) (hr' : CofEntails Φ (.ceq r1' r2')) (hφ : CofEq Φ φ1 φ2)
-    (ht : TmEqFrag f3 S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tren ρ) (t2.tren ρ) (A.tren ρ))
-    (hb : TmEqFrag f3 S Φ Δ (b1.tren ρ) (b2.tren ρ) ((A.dsubst1 r1).tren ρ))
-    (hcap : TmEqFrag f3 S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tren ρ) (b1.tren ρ) ((A.dsubst1 r1).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A r1 r1' φ1 t1 b1).tren ρ) ((Tm.com A' r2 r2' φ2 t2 b2).tren ρ)
+    (ht : TmEq S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tren ρ) (t2.tren ρ) (A.tren ρ))
+    (hb : TmEq S Φ Δ (b1.tren ρ) (b2.tren ρ) ((A.dsubst1 r1).tren ρ))
+    (hcap : TmEq S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tren ρ) (b1.tren ρ) ((A.dsubst1 r1).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com A r1 r1' φ1 t1 b1).tren ρ) ((Tm.com A' r2 r2' φ2 t2 b2).tren ρ)
       ((A.dsubst1 r1').tren ρ) := by
   rw [Ty.dsubst1_tren]; rw [Ty.dsubst1_tren] at hb; rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap
   exact .com_cong hA hr hr' hφ ht hb hcap
 
-private theorem tren_mk_fhcom_cong {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_fhcom_cong {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A A' : Ty d n} {r1 r2 r1' r2' : Dim d} {φ1 φ2 : Cof d}
     {t1 t2 : Tm (d + 1) n} {b1 b2 : Tm d n}
     (hd1 : A.isDiscreteHead = true) (hd2 : A'.isDiscreteHead = true)
-    (hA : TyEqFrag f3 S Φ Δ (A.tren ρ) (A'.tren ρ))
+    (hA : TyEq S Φ Δ (A.tren ρ) (A'.tren ρ))
     (hr : CofEntails Φ (.ceq r1 r2)) (hr' : CofEntails Φ (.ceq r1' r2')) (hφ : CofEq Φ φ1 φ2)
-    (ht : TmEqFrag f3 S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tren ρ) (t2.tren ρ) (A.dshift.tren ρ))
-    (hb : TmEqFrag f3 S Φ Δ (b1.tren ρ) (b2.tren ρ) (A.tren ρ))
-    (hcap : TmEqFrag f3 S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tren ρ) (b1.tren ρ) (A.tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom A r1 r1' φ1 t1 b1).tren ρ) ((Tm.fhcom A' r2 r2' φ2 t2 b2).tren ρ) (A.tren ρ) := by
+    (ht : TmEq S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tren ρ) (t2.tren ρ) (A.dshift.tren ρ))
+    (hb : TmEq S Φ Δ (b1.tren ρ) (b2.tren ρ) (A.tren ρ))
+    (hcap : TmEq S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tren ρ) (b1.tren ρ) (A.tren ρ)) :
+    TmEq S Φ Δ ((Tm.fhcom A r1 r1' φ1 t1 b1).tren ρ) ((Tm.fhcom A' r2 r2' φ2 t2 b2).tren ρ) (A.tren ρ) := by
   have hd1' : (A.tren ρ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tren]; exact hd1
   have hd2' : (A'.tren ρ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tren]; exact hd2
   rw [← Ty.dsubst_tren_comm] at ht; rw [Tm.dsubst1_tren] at hcap
   exact .fhcom_cong hd1' hd2' hA hr hr' hφ ht hb hcap
 
-private theorem tren_mk_com_pi {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_pi {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tren ρ))
-    (hB : TyWfFrag f3 S Φ.dshift (.snoc Δ.dshift (A.tren ρ)) (B.tren (TRen.lift ρ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.pi A B).tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.pi A B) r r' φ t b).tren ρ) ((comPiReduct A B r r' φ t b).tren ρ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
+    (hB : TyWf S Φ.dshift (.snoc Δ.dshift (A.tren ρ)) (B.tren (TRen.lift ρ)))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.pi A B).tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com (.pi A B) r r' φ t b).tren ρ) ((comPiReduct A B r r' φ t b).tren ρ)
       ((Ty.pi (A.dsubst1 r') (B.dsubst1 r')).tren ρ) := by
   rw [comPiReduct_tren]
   simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
@@ -1684,15 +1568,15 @@ private theorem tren_mk_com_pi {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx
   simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap
   exact .com_pi hA hB ht hb hcap
 
-private theorem tren_mk_com_sigma {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_sigma {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tren ρ))
-    (hB : TyWfFrag f3 S Φ.dshift (.snoc Δ.dshift (A.tren ρ)) (B.tren (TRen.lift ρ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sigma A B).tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.sigma A B) r r' φ t b).tren ρ) ((comSigmaReduct A B r r' φ t b).tren ρ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
+    (hB : TyWf S Φ.dshift (.snoc Δ.dshift (A.tren ρ)) (B.tren (TRen.lift ρ)))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sigma A B).tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com (.sigma A B) r r' φ t b).tren ρ) ((comSigmaReduct A B r r' φ t b).tren ρ)
       ((Ty.sigma (A.dsubst1 r') (B.dsubst1 r')).tren ρ) := by
   rw [comSigmaReduct_tren]
   simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
@@ -1700,36 +1584,36 @@ private theorem tren_mk_com_sigma {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : Face
   simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap
   exact .com_sigma hA hB ht hb hcap
 
-private theorem tren_mk_com_pathP {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_pathP {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty (d + 2) n} {a0 a1 : Tm (d + 1) n}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift.dshift Δ.dshift.dshift (A.tren ρ))
-    (ha0 : HasTypeFrag f3 S Φ.dshift Δ.dshift (a0.tren ρ) ((A.dsubst1 .zero).tren ρ))
-    (ha1 : HasTypeFrag f3 S Φ.dshift Δ.dshift (a1.tren ρ) ((A.dsubst1 .one).tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.pathP A a0 a1).tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) (((Ty.pathP A a0 a1).dsubst1 r).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (((Ty.pathP A a0 a1).dsubst1 r).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.pathP A a0 a1) r r' φ t b).tren ρ) ((comPathPReduct A a0 a1 r r' φ t b).tren ρ)
+    (hA : TyWf S Φ.dshift.dshift Δ.dshift.dshift (A.tren ρ))
+    (ha0 : HasType S Φ.dshift Δ.dshift (a0.tren ρ) ((A.dsubst1 .zero).tren ρ))
+    (ha1 : HasType S Φ.dshift Δ.dshift (a1.tren ρ) ((A.dsubst1 .one).tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.pathP A a0 a1).tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) (((Ty.pathP A a0 a1).dsubst1 r).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (((Ty.pathP A a0 a1).dsubst1 r).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com (.pathP A a0 a1) r r' φ t b).tren ρ) ((comPathPReduct A a0 a1 r r' φ t b).tren ρ)
       (((Ty.pathP A a0 a1).dsubst1 r').tren ρ) := by
   rw [comPathPReduct_tren, Ty.dsubst1_tren]
   rw [Ty.dsubst1_tren] at ha0 ha1 hb
   rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap
   exact .com_pathP hA ha0 ha1 ht hb hcap
 
-private theorem tren_mk_com_sum_inl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_sum_inl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A B : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tren ρ))
-    (hB : TyWfFrag f3 S Φ.dshift Δ.dshift (B.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).tren ρ))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (A.tren ρ))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inl t0).tren ρ) ((Ty.sum A B).tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tren ρ) ((A.dsubst1 r).tren ρ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tren ρ) ((Tm.inl b0).tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) ((A.dsubst1 r).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tren ρ) ((Tm.inl (.com A r r' φ t0 b0)).tren ρ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
+    (hB : TyWf S Φ.dshift Δ.dshift (B.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).tren ρ))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (A.tren ρ))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inl t0).tren ρ) ((Ty.sum A B).tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hb0 : HasType S Φ Δ (b0.tren ρ) ((A.dsubst1 r).tren ρ))
+    (hbeq : TmEq S Φ Δ (b.tren ρ) ((Tm.inl b0).tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) ((A.dsubst1 r).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tren ρ) ((Tm.inl (.com A r r' φ t0 b0)).tren ρ)
       ((Ty.sum (A.dsubst1 r') (B.dsubst1 r')).tren ρ) := by
   simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
   simp only [Ty.tren, Ty.dsubst1_tren] at hb hbeq
@@ -1738,20 +1622,20 @@ private theorem tren_mk_com_sum_inl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : Fa
   rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap0
   exact .com_sum_inl hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tren_mk_com_sum_inr {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_com_sum_inr {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A B : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tren ρ))
-    (hB : TyWfFrag f3 S Φ.dshift Δ.dshift (B.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).tren ρ))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (B.tren ρ))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inr t0).tren ρ) ((Ty.sum A B).tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tren ρ) ((B.dsubst1 r).tren ρ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tren ρ) ((Tm.inr b0).tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) ((B.dsubst1 r).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tren ρ) ((Tm.inr (.com B r r' φ t0 b0)).tren ρ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
+    (hB : TyWf S Φ.dshift Δ.dshift (B.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).tren ρ))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (B.tren ρ))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inr t0).tren ρ) ((Ty.sum A B).tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hb0 : HasType S Φ Δ (b0.tren ρ) ((B.dsubst1 r).tren ρ))
+    (hbeq : TmEq S Φ Δ (b.tren ρ) ((Tm.inr b0).tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tren ρ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) ((B.dsubst1 r).tren ρ)) :
+    TmEq S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tren ρ) ((Tm.inr (.com B r r' φ t0 b0)).tren ρ)
       ((Ty.sum (A.dsubst1 r') (B.dsubst1 r')).tren ρ) := by
   simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
   simp only [Ty.tren, Ty.dsubst1_tren] at hb hbeq
@@ -1760,129 +1644,55 @@ private theorem tren_mk_com_sum_inr {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : Fa
   rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap0
   exact .com_sum_inr hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tren_mk_fhcom_inl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_fhcom_inl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A B : Ty d n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ Δ (A.tren ρ)) (hB : TyWfFrag f3 S Φ Δ (B.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).dshift.tren ρ))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (A.dshift.tren ρ))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inl t0).tren ρ) ((Ty.sum A B).dshift.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((Ty.sum A B).tren ρ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tren ρ) (A.tren ρ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tren ρ) ((Tm.inl b0).tren ρ) ((Ty.sum A B).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum A B).tren ρ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) (A.tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tren ρ) ((Tm.inl (.com A.dshift r r' φ t0 b0)).tren ρ)
+    (hA : TyWf S Φ Δ (A.tren ρ)) (hB : TyWf S Φ Δ (B.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).dshift.tren ρ))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (A.dshift.tren ρ))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inl t0).tren ρ) ((Ty.sum A B).dshift.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((Ty.sum A B).tren ρ))
+    (hb0 : HasType S Φ Δ (b0.tren ρ) (A.tren ρ))
+    (hbeq : TmEq S Φ Δ (b.tren ρ) ((Tm.inl b0).tren ρ) ((Ty.sum A B).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum A B).tren ρ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) (A.tren ρ)) :
+    TmEq S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tren ρ) ((Tm.inl (.com A.dshift r r' φ t0 b0)).tren ρ)
       ((Ty.sum A B).tren ρ) := by
   simp only [Tm.tren, Ty.tren, ← Ty.dsubst_tren_comm]
   rw [← Ty.dsubst_tren_comm] at ht ht0 hteq
   rw [Tm.dsubst1_tren] at hcap hcap0
   exact .fhcom_inl hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tren_mk_fhcom_inr {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tren_mk_fhcom_inr {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A B : Ty d n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ Δ (A.tren ρ)) (hB : TyWfFrag f3 S Φ Δ (B.tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).dshift.tren ρ))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (B.dshift.tren ρ))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inr t0).tren ρ) ((Ty.sum A B).dshift.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((Ty.sum A B).tren ρ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tren ρ) (B.tren ρ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tren ρ) ((Tm.inr b0).tren ρ) ((Ty.sum A B).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum A B).tren ρ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) (B.tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tren ρ) ((Tm.inr (.com B.dshift r r' φ t0 b0)).tren ρ)
+    (hA : TyWf S Φ Δ (A.tren ρ)) (hB : TyWf S Φ Δ (B.tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).dshift.tren ρ))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tren ρ) (B.dshift.tren ρ))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Tm.inr t0).tren ρ) ((Ty.sum A B).dshift.tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) ((Ty.sum A B).tren ρ))
+    (hb0 : HasType S Φ Δ (b0.tren ρ) (B.tren ρ))
+    (hbeq : TmEq S Φ Δ (b.tren ρ) ((Tm.inr b0).tren ρ) ((Ty.sum A B).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum A B).tren ρ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tren ρ) (b0.tren ρ) (B.tren ρ)) :
+    TmEq S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tren ρ) ((Tm.inr (.com B.dshift r r' φ t0 b0)).tren ρ)
       ((Ty.sum A B).tren ρ) := by
   simp only [Tm.tren, Ty.tren, ← Ty.dsubst_tren_comm]
   rw [← Ty.dsubst_tren_comm] at ht ht0 hteq
   rw [Tm.dsubst1_tren] at hcap hcap0
   exact .fhcom_inr hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tren_mk_emptyRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (ρ : TRen m n) {C : Ty d (n + 1)} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hC : TyWfFrag f3 S Φ (.snoc Δ .empty) (C.tren (TRen.lift ρ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) .empty)
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) .empty)
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) .empty) :
-    TmEqFrag f3 S Φ Δ ((Tm.emptyRec C (.fhcom .empty r r' φ t b)).tren ρ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .empty r φ t b)) r r' φ
-        (.emptyRec C.dshift t) (.emptyRec C b)).tren ρ)
-      ((C.tsubst1 (.fhcom .empty r r' φ t b)).tren ρ) := by
-  simp only [Tm.tren, Ty.tsubst1_tren, ← Ty.dsubst_tren_comm, fhcomFill_tren]
-  rw [Tm.dsubst1_tren] at hcap
-  exact .emptyRec_fhcom hC ht hb hcap
-
-private theorem tren_mk_boolRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (ρ : TRen m n) {C : Ty d (n + 1)} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b u0 u1 : Tm d n}
-    (hC : TyWfFrag f3 S Φ (.snoc Δ .bool) (C.tren (TRen.lift ρ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) .bool)
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) .bool)
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) .bool)
-    (h0 : HasTypeFrag f3 S Φ Δ (u0.tren ρ) ((C.tsubst1 .true).tren ρ))
-    (h1 : HasTypeFrag f3 S Φ Δ (u1.tren ρ) ((C.tsubst1 .false).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.boolRec C (.fhcom .bool r r' φ t b) u0 u1).tren ρ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .bool r φ t b)) r r' φ
-        (.boolRec C.dshift t u0.dshift u1.dshift) (.boolRec C b u0 u1)).tren ρ)
-      ((C.tsubst1 (.fhcom .bool r r' φ t b)).tren ρ) := by
-  simp only [Tm.tren, Ty.tsubst1_tren, ← Ty.dsubst_tren_comm, ← Tm.dsubst_tren_comm, fhcomFill_tren]
-  rw [Tm.dsubst1_tren] at hcap
-  rw [Ty.tsubst1_tren] at h0 h1
-  exact .boolRec_fhcom hC ht hb hcap h0 h1
-
-private theorem tren_mk_natRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (ρ : TRen m n) {C : Ty d (n + 1)} {z : Tm d n} {s : Tm d (n + 2)}
-    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hC : TyWfFrag f3 S Φ (.snoc Δ .nat) (C.tren (TRen.lift ρ)))
-    (hz : HasTypeFrag f3 S Φ Δ (z.tren ρ) ((C.tsubst1 .zero).tren ρ))
-    (hs : HasTypeFrag f3 S Φ (.snoc (.snoc Δ .nat) (C.tren (TRen.lift ρ)))
-      (s.tren (TRen.lift (TRen.lift ρ))) ((C.tsubst TSub.natStep).tren (TRen.lift (TRen.lift ρ))))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) .nat)
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) .nat)
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) .nat) :
-    TmEqFrag f3 S Φ Δ ((Tm.natRec C z s (.fhcom .nat r r' φ t b)).tren ρ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .nat r φ t b)) r r' φ
-        (.natRec C.dshift z.dshift s.dshift t) (.natRec C z s b)).tren ρ)
-      ((C.tsubst1 (.fhcom .nat r r' φ t b)).tren ρ) := by
-  simp only [Tm.tren, Ty.tsubst1_tren, ← Ty.dsubst_tren_comm, ← Tm.dsubst_tren_comm, fhcomFill_tren]
-  rw [Ty.tsubst1_tren] at hz
-  change HasTypeFrag f3 S _ _ (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs
-  rw [Ty.natStep_tren] at hs
-  rw [Tm.dsubst1_tren] at hcap
-  exact .natRec_fhcom hC hz hs ht hb hcap
-
-private theorem tren_mk_sumRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (ρ : TRen m n) {A B : Ty d n} {C : Ty d (n + 1)} {u v : Tm d (n + 1)}
-    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ Δ (A.tren ρ)) (hB : TyWfFrag f3 S Φ Δ (B.tren ρ))
-    (hC : TyWfFrag f3 S Φ (.snoc Δ (.sum (A.tren ρ) (B.tren ρ))) (C.tren (TRen.lift ρ)))
-    (hu : HasTypeFrag f3 S Φ (.snoc Δ (A.tren ρ)) (u.tren (TRen.lift ρ)) ((C.tsubst TSub.inlSub).tren (TRen.lift ρ)))
-    (hv : HasTypeFrag f3 S Φ (.snoc Δ (B.tren ρ)) (v.tren (TRen.lift ρ)) ((C.tsubst TSub.inrSub).tren (TRen.lift ρ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.sum A B).dshift.tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) ((Ty.sum A B).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) ((Ty.sum A B).tren ρ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.sumRec C u v (.fhcom (.sum A B) r r' φ t b)).tren ρ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill (.sum A B) r φ t b)) r r' φ
-        (.sumRec C.dshift u.dshift v.dshift t) (.sumRec C u v b)).tren ρ)
-      ((C.tsubst1 (.fhcom (.sum A B) r r' φ t b)).tren ρ) := by
-  simp only [Tm.tren, Ty.tren, Ty.tsubst1_tren, ← Ty.dsubst_tren_comm, ← Tm.dsubst_tren_comm, fhcomFill_tren]
-  rw [Ty.inlSub_tren] at hu
-  rw [Ty.inrSub_tren] at hv
-  rw [← Ty.dsubst_tren_comm] at ht
-  rw [Tm.dsubst1_tren] at hcap
-  exact .sumRec_fhcom hA hB hC hu hv ht hb hcap
-
-private theorem tren_mk_com_glue {f3 : Bool} {S : Sig} {d m n : Nat} (ρ : TRen m n)
+private theorem tren_mk_com_glue {S : Sig} {d m n : Nat} (ρ : TRen m n)
     {Φ : FaceCtx d} {Δ : Ctx d m}
     {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hf3 : f3 = true)
-    (hT : TyWfFrag f3 S (α :: Φ.dshift) Δ.dshift (T.tren ρ))
-    (hB : TyWfFrag f3 S Φ.dshift Δ.dshift (B.tren ρ))
-    (he : HasTypeFrag f3 S (α :: Φ.dshift) Δ.dshift (e.tren ρ) ((equivTy T B).tren ρ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.glue α T e B).tren ρ))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) (((Ty.glue α T e B).dsubst1 r).tren ρ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (((Ty.glue α T e B).dsubst1 r).tren ρ)) :
-    TmEqFrag f3 S Φ Δ
+    (hT : TyWf S (α :: Φ.dshift) Δ.dshift (T.tren ρ))
+    (hB : TyWf S Φ.dshift Δ.dshift (B.tren ρ))
+    (he : HasType S (α :: Φ.dshift) Δ.dshift (e.tren ρ) ((equivTy T B).tren ρ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) ((Ty.glue α T e B).tren ρ))
+    (hb : HasType S Φ Δ (b.tren ρ) (((Ty.glue α T e B).dsubst1 r).tren ρ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (((Ty.glue α T e B).dsubst1 r).tren ρ)) :
+    TmEq S Φ Δ
       ((Tm.com (.glue α T e B) r r' φ t b).tren ρ)
       ((comGlueReduct α T e B r r' φ t b).tren ρ)
       (((Ty.glue α T e B).dsubst1 r').tren ρ) := by
@@ -1890,28 +1700,27 @@ private theorem tren_mk_com_glue {f3 : Bool} {S : Sig} {d m n : Nat} (ρ : TRen 
   rw [equivTy_tren] at he
   rw [Ty.dsubst1_tren] at hb
   rw [Tm.dsubst1_tren, Ty.dsubst1_tren] at hcap
-  exact .com_glue hf3 hT hB he ht hb hcap
+  exact .com_glue hT hB he ht hb hcap
 
-private theorem tren_mk_com_u {f3 : Bool} {S : Sig} {d m n : Nat} (ρ : TRen m n)
+private theorem tren_mk_com_u {S : Sig} {d m n : Nat} (ρ : TRen m n)
     {Φ : FaceCtx d} {Δ : Ctx d m} {l : Nat}
     {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hf3 : f3 = true)
-    (hΔ : CtxWfFrag f3 S Φ Δ)
-    (ht : HasTypeFrag f3 S (α.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (.u l))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tren ρ) (.u l))
-    (hcap : TmEqFrag f3 S (α :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (.u l)) :
-    TmEqFrag f3 S Φ Δ
+    (hΔ : CtxWf S Φ Δ)
+    (ht : HasType S (α.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (.u l))
+    (hb : HasType S Φ Δ (b.tren ρ) (.u l))
+    (hcap : TmEq S (α :: Φ) Δ ((t.dsubst1 r).tren ρ) (b.tren ρ) (.u l)) :
+    TmEq S Φ Δ
       ((Tm.com (.u l) r r' α t b).tren ρ)
       ((comUReduct r r' α t b).tren ρ)
       (.u l) := by
   rw [comUReduct_tren]
   rw [Tm.dsubst1_tren] at hcap
-  exact .com_u hf3 hΔ ht hb hcap
+  exact .com_u hΔ ht hb hcap
 
 set_option maxHeartbeats 1200000 in
 mutual
-  theorem TyWfFrag.tren {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWfFrag f3 S Φ Γ A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWfFrag f3 S Φ Δ → RenValid Δ Γ ρ → TyWfFrag f3 S Φ Δ (A.tren ρ)
+  theorem TyWf.tren {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TyWf S Φ Δ (A.tren ρ)
     | _, _, _, _, _, .empty _, _, _, ρ => fun hΔ hρ => .empty hΔ
     | _, _, _, _, _, .unit _, _, _, ρ => fun hΔ hρ => .unit hΔ
     | _, _, _, _, _, .bool _, _, _, ρ => fun hΔ hρ => .bool hΔ
@@ -1928,14 +1737,14 @@ mutual
         have h0' := h0.tren hΔ hρ; rw [Ty.dsubst1_tren] at h0'
         have h1' := h1.tren hΔ hρ; rw [Ty.dsubst1_tren] at h1'
         exact .pathP hA' h0' h1'
-    | _, _, _, _, _, .u hf3 l _, _, _, _ => fun hΔ _ => .u hf3 l hΔ
-    | _, _, _, _, _, .el hf3 ha, _, _, _ => fun hΔ hρ => .el hf3 (ha.tren hΔ hρ)
-    | _, _, _, _, _, .glue hf3 hT hB he, _, _, _ => fun hΔ hρ => by
+    | _, _, _, _, _, .u l _, _, _, _ => fun hΔ _ => .u l hΔ
+    | _, _, _, _, _, .el ha, _, _, _ => fun hΔ hρ => .el (ha.tren hΔ hρ)
+    | _, _, _, _, _, .glue hT hB he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .glue hf3 (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+        exact .glue (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
 
-  theorem HasTypeFrag.tren {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasTypeFrag f3 S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWfFrag f3 S Φ Δ → RenValid Δ Γ ρ → HasTypeFrag f3 S Φ Δ (t.tren ρ) (A.tren ρ)
+  theorem HasType.tren {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → HasType S Φ Δ (t.tren ρ) (A.tren ρ)
     | _, _, _, _, _, _, .var _ x, _, _, ρ => fun hΔ hρ => by rw [hρ x]; exact .var hΔ _
     | _, _, _, _, _, _, .const _ hc, _, _, ρ => fun hΔ hρ => by rw [Ty.closedShift_tren]; exact .const hΔ hc
     | _, _, _, _, _, _, .emptyRec hC ht, _, _, ρ => fun hΔ hρ => by
@@ -1956,7 +1765,7 @@ mutual
         have hC' := hC.tren (.snoc hΔ (.nat hΔ)) (hρ.lift .nat)
         have hz' := hz.tren hΔ hρ; rw [Ty.tsubst1_tren] at hz'
         have hs' := hs.tren (.snoc (.snoc hΔ (.nat hΔ)) hC') ((hρ.lift .nat).lift _)
-        change HasTypeFrag f3 S _ _ (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
+        change HasType S _ _ (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
         rw [Ty.natStep_tren] at hs'
         exact .natRec hC' hz' hs' (ht.tren hΔ hρ)
     | _, _, _, _, _, _, .inl hA hB ht, _, _, ρ => fun hΔ hρ => .inl (hA.tren hΔ hρ) (hB.tren hΔ hρ) (ht.tren hΔ hρ)
@@ -2003,38 +1812,38 @@ mutual
         tren_mk_fhcom ρ hd (hA.tren hΔ hρ) (ht.tren (hΔ.dshift.faceCons _) hρ.dshift)
           (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
     | _, _, _, _, _, _, .ann hA ht, _, _, ρ => fun hΔ hρ => .ann (hA.tren hΔ hρ) (ht.tren hΔ hρ)
-    | _, _, _, _, _, _, .cEmpty hf3 l _, _, _, _ => fun hΔ _ => .cEmpty hf3 l hΔ
-    | _, _, _, _, _, _, .cUnit hf3 l _, _, _, _ => fun hΔ _ => .cUnit hf3 l hΔ
-    | _, _, _, _, _, _, .cBool hf3 l _, _, _, _ => fun hΔ _ => .cBool hf3 l hΔ
-    | _, _, _, _, _, _, .cNat hf3 l _, _, _, _ => fun hΔ _ => .cNat hf3 l hΔ
-    | _, _, _, _, _, _, .cU hf3 hjl _, _, _, _ => fun hΔ _ => .cU hf3 hjl hΔ
-    | _, _, _, _, _, _, .cSum hf3 ha hb, _, _, _ => fun hΔ hρ => .cSum hf3 (ha.tren hΔ hρ) (hb.tren hΔ hρ)
-    | _, _, _, _, _, _, .cPi hf3 ha hb, _, _, _ => fun hΔ hρ =>
+    | _, _, _, _, _, _, .cEmpty l _, _, _, _ => fun hΔ _ => .cEmpty l hΔ
+    | _, _, _, _, _, _, .cUnit l _, _, _, _ => fun hΔ _ => .cUnit l hΔ
+    | _, _, _, _, _, _, .cBool l _, _, _, _ => fun hΔ _ => .cBool l hΔ
+    | _, _, _, _, _, _, .cNat l _, _, _, _ => fun hΔ _ => .cNat l hΔ
+    | _, _, _, _, _, _, .cU hjl _, _, _, _ => fun hΔ _ => .cU hjl hΔ
+    | _, _, _, _, _, _, .cSum ha hb, _, _, _ => fun hΔ hρ => .cSum (ha.tren hΔ hρ) (hb.tren hΔ hρ)
+    | _, _, _, _, _, _, .cPi ha hb, _, _, _ => fun hΔ hρ =>
         let ha' := ha.tren hΔ hρ
-        .cPi hf3 ha' (hb.tren (.snoc hΔ (.el hf3 ha')) (hρ.lift _))
-    | _, _, _, _, _, _, .cSigma hf3 ha hb, _, _, _ => fun hΔ hρ =>
+        .cPi ha' (hb.tren (.snoc hΔ (.el ha')) (hρ.lift _))
+    | _, _, _, _, _, _, .cSigma ha hb, _, _, _ => fun hΔ hρ =>
         let ha' := ha.tren hΔ hρ
-        .cSigma hf3 ha' (hb.tren (.snoc hΔ (.el hf3 ha')) (hρ.lift _))
-    | _, _, _, _, _, _, .cPathP hf3 ha h0 h1, _, _, _ => fun hΔ hρ => by
+        .cSigma ha' (hb.tren (.snoc hΔ (.el ha')) (hρ.lift _))
+    | _, _, _, _, _, _, .cPathP ha h0 h1, _, _, _ => fun hΔ hρ => by
         have ha' := ha.tren hΔ.dshift hρ.dshift
-        have h0' := h0.tren hΔ hρ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
-        have h1' := h1.tren hΔ hρ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
-        exact .cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, .cGlue hf3 ht hb he, _, _, _ => fun hΔ hρ => by
+        have h0' := h0.tren hΔ hρ; change HasType S _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
+        have h1' := h1.tren hΔ hρ; change HasType S _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
+        exact .cPathP ha' h0' h1'
+    | _, _, _, _, _, _, .cGlue ht hb he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .cGlue hf3 (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
-    | _, _, _, _, _, _, .lift hf3 ha, _, _, _ => fun hΔ hρ => .lift hf3 (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, .glueTm hf3 hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
+        exact .cGlue (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
+    | _, _, _, _, _, _, .lift ha, _, _, _ => fun hΔ hρ => .lift (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .glueTm hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .glueTm hf3 (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+        exact .glueTm (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
           (ht.tren (hΔ.faceCons _) hρ) (ha.tren hΔ hρ) (hbd.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, .unglue hf3 hT hB he hg, _, _, _ => fun hΔ hρ => by
+    | _, _, _, _, _, _, .unglue hT hB he hg, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .unglue hf3 (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he' (hg.tren hΔ hρ)
+        exact .unglue (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he' (hg.tren hΔ hρ)
     | _, _, _, _, _, _, .conv ht hAB, _, _, ρ => fun hΔ hρ => .conv (ht.tren hΔ hρ) (hAB.tren hΔ hρ)
 
-  theorem TyEqFrag.tren {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEqFrag f3 S Φ Γ A B → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWfFrag f3 S Φ Δ → RenValid Δ Γ ρ → TyEqFrag f3 S Φ Δ (A.tren ρ) (B.tren ρ)
+  theorem TyEq.tren {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEq S Φ Γ A B → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TyEq S Φ Δ (A.tren ρ) (B.tren ρ)
     | _, _, _, _, _, _, .refl hA, _, _, ρ => fun hΔ hρ => .refl (hA.tren hΔ hρ)
     | _, _, _, _, _, _, .sym h', _, _, ρ => fun hΔ hρ => .sym (h'.tren hΔ hρ)
     | _, _, _, _, _, _, .trans h1 h2, _, _, ρ => fun hΔ hρ => .trans (h1.tren hΔ hρ) (h2.tren hΔ hρ)
@@ -2054,49 +1863,49 @@ mutual
         have h0' := h0.tren hΔ hρ; rw [Ty.dsubst1_tren] at h0'
         have h1' := h1.tren hΔ hρ; rw [Ty.dsubst1_tren] at h1'
         exact .pathP hA' h0' h1'
-    | _, _, _, _, _, _, .el_cong hf3 ha, _, _, _ => fun hΔ hρ => .el_cong hf3 (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, .el_cEmpty hf3 l _, _, _, _ => fun hΔ _ => .el_cEmpty hf3 l hΔ
-    | _, _, _, _, _, _, .el_cUnit hf3 l _, _, _, _ => fun hΔ _ => .el_cUnit hf3 l hΔ
-    | _, _, _, _, _, _, .el_cBool hf3 l _, _, _, _ => fun hΔ _ => .el_cBool hf3 l hΔ
-    | _, _, _, _, _, _, .el_cNat hf3 l _, _, _, _ => fun hΔ _ => .el_cNat hf3 l hΔ
-    | _, _, _, _, _, _, .el_cU hf3 hjl _, _, _, _ => fun hΔ _ => .el_cU hf3 hjl hΔ
-    | _, _, _, _, _, _, .el_cSum hf3 ha hb, _, _, _ => fun hΔ hρ => .el_cSum hf3 (ha.tren hΔ hρ) (hb.tren hΔ hρ)
-    | _, _, _, _, _, _, .el_cPi hf3 ha hb, _, _, _ => fun hΔ hρ =>
+    | _, _, _, _, _, _, .el_cong ha, _, _, _ => fun hΔ hρ => .el_cong (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .el_cEmpty l _, _, _, _ => fun hΔ _ => .el_cEmpty l hΔ
+    | _, _, _, _, _, _, .el_cUnit l _, _, _, _ => fun hΔ _ => .el_cUnit l hΔ
+    | _, _, _, _, _, _, .el_cBool l _, _, _, _ => fun hΔ _ => .el_cBool l hΔ
+    | _, _, _, _, _, _, .el_cNat l _, _, _, _ => fun hΔ _ => .el_cNat l hΔ
+    | _, _, _, _, _, _, .el_cU hjl _, _, _, _ => fun hΔ _ => .el_cU hjl hΔ
+    | _, _, _, _, _, _, .el_cSum ha hb, _, _, _ => fun hΔ hρ => .el_cSum (ha.tren hΔ hρ) (hb.tren hΔ hρ)
+    | _, _, _, _, _, _, .el_cPi ha hb, _, _, _ => fun hΔ hρ =>
         let ha' := ha.tren hΔ hρ
-        .el_cPi hf3 ha' (hb.tren (.snoc hΔ (.el hf3 ha')) (hρ.lift _))
-    | _, _, _, _, _, _, .el_cSigma hf3 ha hb, _, _, _ => fun hΔ hρ =>
+        .el_cPi ha' (hb.tren (.snoc hΔ (.el ha')) (hρ.lift _))
+    | _, _, _, _, _, _, .el_cSigma ha hb, _, _, _ => fun hΔ hρ =>
         let ha' := ha.tren hΔ hρ
-        .el_cSigma hf3 ha' (hb.tren (.snoc hΔ (.el hf3 ha')) (hρ.lift _))
-    | _, _, _, _, _, _, .el_cPathP hf3 ha h0 h1, _, _, _ => fun hΔ hρ => by
+        .el_cSigma ha' (hb.tren (.snoc hΔ (.el ha')) (hρ.lift _))
+    | _, _, _, _, _, _, .el_cPathP ha h0 h1, _, _, _ => fun hΔ hρ => by
         have ha' := ha.tren hΔ.dshift hρ.dshift
-        have h0' := h0.tren hΔ hρ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
-        have h1' := h1.tren hΔ hρ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
-        exact .el_cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, .el_cGlue hf3 ht hb he, _, _, _ => fun hΔ hρ => by
+        have h0' := h0.tren hΔ hρ; change HasType S _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
+        have h1' := h1.tren hΔ hρ; change HasType S _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
+        exact .el_cPathP ha' h0' h1'
+    | _, _, _, _, _, _, .el_cGlue ht hb he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .el_cGlue hf3 (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
-    | _, _, _, _, _, _, .el_lift hf3 ha, _, _, _ => fun hΔ hρ => .el_lift hf3 (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, .glue_face hf3 hφ hT hB he, _, _, _ => fun hΔ hρ => by
+        exact .el_cGlue (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
+    | _, _, _, _, _, _, .el_lift ha, _, _, _ => fun hΔ hρ => .el_lift (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .glue_face hφ hT hB he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .glue_face hf3 hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
-    | _, _, _, _, _, _, .glue_cong hf3 hφ hT hB he, _, _, _ => fun hΔ hρ => by
+        exact .glue_face hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+    | _, _, _, _, _, _, .glue_cong hφ hT hB he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .glue_cong hf3 hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
-    | _, _, _, _, _, _, .sum_inj_l hf3 h, _, _, _ => fun hΔ hρ => .sum_inj_l hf3 (h.tren hΔ hρ)
-    | _, _, _, _, _, _, .sum_inj_r hf3 h, _, _, _ => fun hΔ hρ => .sum_inj_r hf3 (h.tren hΔ hρ)
-    | _, _, _, _, _, _, .pi_inj_dom hf3 h, _, _, _ => fun hΔ hρ => .pi_inj_dom hf3 (h.tren hΔ hρ)
-    | _, _, _, _, _, _, .pi_inj_cod hf3 h ha, _, _, _ => fun hΔ hρ => by
-        rw [Ty.tsubst1_tren, Ty.tsubst1_tren]; exact .pi_inj_cod hf3 (h.tren hΔ hρ) (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, .sigma_inj_dom hf3 h, _, _, _ => fun hΔ hρ => .sigma_inj_dom hf3 (h.tren hΔ hρ)
-    | _, _, _, _, _, _, .sigma_inj_cod hf3 h ha, _, _, _ => fun hΔ hρ => by
-        rw [Ty.tsubst1_tren, Ty.tsubst1_tren]; exact .sigma_inj_cod hf3 (h.tren hΔ hρ) (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, .pathP_inj_ty hf3 r h, _, _, _ => fun hΔ hρ => by
-        rw [Ty.dsubst1_tren, Ty.dsubst1_tren]; exact .pathP_inj_ty hf3 r (h.tren hΔ hρ)
-    | _, _, _, _, _, _, .u_pred_inj hf3 h, _, _, _ => fun hΔ hρ => .u_pred_inj hf3 (h.tren hΔ hρ)
-    | _, _, _, _, _, _, .u_succ_cong hf3 h, _, _, _ => fun hΔ hρ => .u_succ_cong hf3 (h.tren hΔ hρ)
+        exact .glue_cong hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+    | _, _, _, _, _, _, .sum_inj_l h, _, _, _ => fun hΔ hρ => .sum_inj_l (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .sum_inj_r h, _, _, _ => fun hΔ hρ => .sum_inj_r (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .pi_inj_dom h, _, _, _ => fun hΔ hρ => .pi_inj_dom (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .pi_inj_cod h ha, _, _, _ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren, Ty.tsubst1_tren]; exact .pi_inj_cod (h.tren hΔ hρ) (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .sigma_inj_dom h, _, _, _ => fun hΔ hρ => .sigma_inj_dom (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .sigma_inj_cod h ha, _, _, _ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren, Ty.tsubst1_tren]; exact .sigma_inj_cod (h.tren hΔ hρ) (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .pathP_inj_ty r h, _, _, _ => fun hΔ hρ => by
+        rw [Ty.dsubst1_tren, Ty.dsubst1_tren]; exact .pathP_inj_ty r (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .u_pred_inj h, _, _, _ => fun hΔ hρ => .u_pred_inj (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .u_succ_cong h, _, _, _ => fun hΔ hρ => .u_succ_cong (h.tren hΔ hρ)
 
-  theorem TmEqFrag.tren {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEqFrag f3 S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWfFrag f3 S Φ Δ → RenValid Δ Γ ρ → TmEqFrag f3 S Φ Δ (t.tren ρ) (u.tren ρ) (A.tren ρ)
+  theorem TmEq.tren {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TmEq S Φ Δ (t.tren ρ) (u.tren ρ) (A.tren ρ)
     | _, _, _, _, _, _, _, .refl ht, _, _, ρ => fun hΔ hρ => .refl (ht.tren hΔ hρ)
     | _, _, _, _, _, _, _, .sym h', _, _, ρ => fun hΔ hρ => .sym (h'.tren hΔ hρ)
     | _, _, _, _, _, _, _, .trans h1 h2, _, _, ρ => fun hΔ hρ => .trans (h1.tren hΔ hρ) (h2.tren hΔ hρ)
@@ -2125,7 +1934,7 @@ mutual
         have hC' := hC.tren (.snoc hΔ (.nat hΔ)) (hρ.lift .nat)
         have hz' := hz.tren hΔ hρ; rw [Ty.tsubst1_tren] at hz'
         have hs' := hs.tren (.snoc (.snoc hΔ (.nat hΔ)) hC') ((hρ.lift .nat).lift _)
-        change HasTypeFrag f3 S _ _ (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
+        change HasType S _ _ (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
         rw [Ty.natStep_tren] at hs'
         exact .natRec_zero hC' hz' hs'
     | _, _, _, _, _, _, _, .natRec_succ hC hz hs ht, _, _, ρ => fun hΔ hρ => by
@@ -2133,7 +1942,7 @@ mutual
         have hC' := hC.tren (.snoc hΔ (.nat hΔ)) (hρ.lift .nat)
         have hz' := hz.tren hΔ hρ; rw [Ty.tsubst1_tren] at hz'
         have hs' := hs.tren (.snoc (.snoc hΔ (.nat hΔ)) hC') ((hρ.lift .nat).lift _)
-        change HasTypeFrag f3 S _ _ (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
+        change HasType S _ _ (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
         rw [Ty.natStep_tren] at hs'
         exact .natRec_succ hC' hz' hs' (ht.tren hΔ hρ)
     | _, _, _, _, _, _, _, .sumRec_inl (A := A0) (B := B0) hA hB hC hu hv ha, _, _, ρ => fun hΔ hρ => by
@@ -2258,24 +2067,6 @@ mutual
           (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (ht0.tren (hΔ.dshift.faceCons _) hρ.dshift)
           (hteq.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hb0.tren hΔ hρ)
           (hbeq.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ) (hcap0.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .emptyRec_fhcom hC ht hb hcap, _, _, ρ => fun hΔ hρ =>
-        tren_mk_emptyRec_fhcom ρ (hC.tren (.snoc hΔ (.empty hΔ)) (hρ.lift .empty))
-          (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .boolRec_fhcom hC ht hb hcap h0 h1, _, _, ρ => fun hΔ hρ =>
-        tren_mk_boolRec_fhcom ρ (hC.tren (.snoc hΔ (.bool hΔ)) (hρ.lift .bool))
-          (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
-          (h0.tren hΔ hρ) (h1.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .natRec_fhcom hC hz hs ht hb hcap, _, _, ρ => fun hΔ hρ =>
-        let hC' := hC.tren (.snoc hΔ (.nat hΔ)) (hρ.lift .nat)
-        tren_mk_natRec_fhcom ρ hC' (hz.tren hΔ hρ)
-          (hs.tren (.snoc (.snoc hΔ (.nat hΔ)) hC') ((hρ.lift .nat).lift _))
-          (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .sumRec_fhcom (A := A0) (B := B0) hA hB hC hu hv ht hb hcap, _, _, ρ => fun hΔ hρ =>
-        let hA' := hA.tren hΔ hρ
-        let hB' := hB.tren hΔ hρ
-        tren_mk_sumRec_fhcom ρ hA' hB' (hC.tren (.snoc hΔ (.sum hA' hB')) (hρ.lift (.sum A0 B0)))
-          (hu.tren (.snoc hΔ hA') (hρ.lift A0)) (hv.tren (.snoc hΔ hB') (hρ.lift B0))
-          (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
     | _, _, _, _, _, _, _, .emptyRec_cong hC ht, _, _, ρ => fun hΔ hρ => by
         rw [Ty.tsubst1_tren]
         exact .emptyRec_cong (hC.tren (.snoc hΔ (.empty hΔ)) (hρ.lift .empty)) (ht.tren hΔ hρ)
@@ -2291,7 +2082,7 @@ mutual
         have hC' := hC.tren (.snoc hΔ (.nat hΔ)) (hρ.lift .nat)
         have hz' := hz.tren hΔ hρ; rw [Ty.tsubst1_tren] at hz'
         have hs' := hs.tren (.snoc (.snoc hΔ (.nat hΔ)) hCwf') ((hρ.lift .nat).lift _)
-        change TmEqFrag f3 S _ _ (Tm.tren (TRen.lift2 ρ) _) (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
+        change TmEq S _ _ (Tm.tren (TRen.lift2 ρ) _) (Tm.tren (TRen.lift2 ρ) _) (Ty.tren (TRen.lift2 ρ) _) at hs'
         rw [Ty.natStep_tren] at hs'
         exact .natRec_cong hCwf' hC' hz' hs' (ht.tren hΔ hρ)
     | _, _, _, _, _, _, _, .inl_cong hA hB ht, _, _, ρ => fun hΔ hρ => .inl_cong (hA.tren hΔ hρ) (hB.tren hΔ hρ) (ht.tren hΔ hρ)
@@ -2338,295 +2129,295 @@ mutual
         tren_mk_fhcom_cong ρ hd1 hd2 (hA.tren hΔ hρ) hr hr' hφ
           (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
     | _, _, _, _, _, _, _, .ann_cong hA ht, _, _, ρ => fun hΔ hρ => .ann_cong (hA.tren hΔ hρ) (ht.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .com_glue hf3 hT hB he ht hb hcap, _, _, ρ => fun hΔ hρ =>
-        tren_mk_com_glue ρ hf3 (hT.tren (hΔ.dshift.faceCons _) hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+    | _, _, _, _, _, _, _, .com_glue hT hB he ht hb hcap, _, _, ρ => fun hΔ hρ =>
+        tren_mk_com_glue ρ (hT.tren (hΔ.dshift.faceCons _) hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
           (he.tren (hΔ.dshift.faceCons _) hρ.dshift) (ht.tren (hΔ.dshift.faceCons _) hρ.dshift)
           (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .com_u hf3 _ ht hb hcap, _, _, ρ => fun hΔ hρ =>
-        tren_mk_com_u ρ hf3 hΔ (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .lift_cEmpty hf3 l _, _, _, _ => fun hΔ _ => .lift_cEmpty hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cUnit hf3 l _, _, _, _ => fun hΔ _ => .lift_cUnit hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cBool hf3 l _, _, _, _ => fun hΔ _ => .lift_cBool hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cNat hf3 l _, _, _, _ => fun hΔ _ => .lift_cNat hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cU hf3 hjl _, _, _, _ => fun hΔ _ => .lift_cU hf3 hjl hΔ
-    | _, _, _, _, _, _, _, .lift_cSum hf3 ha hb, _, _, _ => fun hΔ hρ => .lift_cSum hf3 (ha.tren hΔ hρ) (hb.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .lift_cPi hf3 ha hb, _, _, _ => fun hΔ hρ =>
+    | _, _, _, _, _, _, _, .com_u _ ht hb hcap, _, _, ρ => fun hΔ hρ =>
+        tren_mk_com_u ρ hΔ (ht.tren (hΔ.dshift.faceCons _) hρ.dshift) (hb.tren hΔ hρ) (hcap.tren (hΔ.faceCons _) hρ)
+    | _, _, _, _, _, _, _, .lift_cEmpty l _, _, _, _ => fun hΔ _ => .lift_cEmpty l hΔ
+    | _, _, _, _, _, _, _, .lift_cUnit l _, _, _, _ => fun hΔ _ => .lift_cUnit l hΔ
+    | _, _, _, _, _, _, _, .lift_cBool l _, _, _, _ => fun hΔ _ => .lift_cBool l hΔ
+    | _, _, _, _, _, _, _, .lift_cNat l _, _, _, _ => fun hΔ _ => .lift_cNat l hΔ
+    | _, _, _, _, _, _, _, .lift_cU hjl _, _, _, _ => fun hΔ _ => .lift_cU hjl hΔ
+    | _, _, _, _, _, _, _, .lift_cSum ha hb, _, _, _ => fun hΔ hρ => .lift_cSum (ha.tren hΔ hρ) (hb.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .lift_cPi ha hb, _, _, _ => fun hΔ hρ =>
         let ha' := ha.tren hΔ hρ
-        .lift_cPi hf3 ha' (hb.tren (.snoc hΔ (.el hf3 ha')) (hρ.lift _))
-    | _, _, _, _, _, _, _, .lift_cSigma hf3 ha hb, _, _, _ => fun hΔ hρ =>
+        .lift_cPi ha' (hb.tren (.snoc hΔ (.el ha')) (hρ.lift _))
+    | _, _, _, _, _, _, _, .lift_cSigma ha hb, _, _, _ => fun hΔ hρ =>
         let ha' := ha.tren hΔ hρ
-        .lift_cSigma hf3 ha' (hb.tren (.snoc hΔ (.el hf3 ha')) (hρ.lift _))
-    | _, _, _, _, _, _, _, .lift_cPathP hf3 ha h0 h1, _, _, _ => fun hΔ hρ => by
+        .lift_cSigma ha' (hb.tren (.snoc hΔ (.el ha')) (hρ.lift _))
+    | _, _, _, _, _, _, _, .lift_cPathP ha h0 h1, _, _, _ => fun hΔ hρ => by
         have ha' := ha.tren hΔ.dshift hρ.dshift
-        have h0' := h0.tren hΔ hρ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
-        have h1' := h1.tren hΔ hρ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
-        exact .lift_cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, _, .lift_cGlue hf3 ht hb he, _, _, _ => fun hΔ hρ => by
+        have h0' := h0.tren hΔ hρ; change HasType S _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
+        have h1' := h1.tren hΔ hρ; change HasType S _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
+        exact .lift_cPathP ha' h0' h1'
+    | _, _, _, _, _, _, _, .lift_cGlue ht hb he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .lift_cGlue hf3 (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
-    | _, _, _, _, _, _, _, .cGlue_face hf3 hφ ht hb he, _, _, _ => fun hΔ hρ => by
+        exact .lift_cGlue (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
+    | _, _, _, _, _, _, _, .cGlue_face hφ ht hb he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .cGlue_face hf3 hφ (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
-    | _, _, _, _, _, _, _, .glueTm_face hf3 hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
+        exact .cGlue_face hφ (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
+    | _, _, _, _, _, _, _, .glueTm_face hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .glueTm_face hf3 hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+        exact .glueTm_face hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
           (ht.tren (hΔ.faceCons _) hρ) (ha.tren hΔ hρ) (hbd.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .unglue_face hf3 hφ hT hB he hg, _, _, _ => fun hΔ hρ => by
+    | _, _, _, _, _, _, _, .unglue_face hφ hT hB he hg, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .unglue_face hf3 hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he' (hg.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .unglue_beta hf3 hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
+        exact .unglue_face hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he' (hg.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .unglue_beta hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .unglue_beta hf3 (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+        exact .unglue_beta (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
           (ht.tren (hΔ.faceCons _) hρ) (ha.tren hΔ hρ) (hbd.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .glue_eta hf3 hT hB he hg1 hg2 hface hung, _, _, _ => fun hΔ hρ => by
+    | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .glue_eta hf3 (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+        exact .glue_eta (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
           (hg1.tren hΔ hρ) (hg2.tren hΔ hρ) (hface.tren (hΔ.faceCons _) hρ) (hung.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .cSum_cong hf3 ha hb, _, _, _ => fun hΔ hρ => .cSum_cong hf3 (ha.tren hΔ hρ) (hb.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .cPi_cong hf3 hawf ha hb, _, _, _ => fun hΔ hρ =>
+    | _, _, _, _, _, _, _, .cSum_cong ha hb, _, _, _ => fun hΔ hρ => .cSum_cong (ha.tren hΔ hρ) (hb.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .cPi_cong hawf ha hb, _, _, _ => fun hΔ hρ =>
         let hawf' := hawf.tren hΔ hρ
-        .cPi_cong hf3 hawf' (ha.tren hΔ hρ) (hb.tren (.snoc hΔ (.el hf3 hawf')) (hρ.lift _))
-    | _, _, _, _, _, _, _, .cSigma_cong hf3 hawf ha hb, _, _, _ => fun hΔ hρ =>
+        .cPi_cong hawf' (ha.tren hΔ hρ) (hb.tren (.snoc hΔ (.el hawf')) (hρ.lift _))
+    | _, _, _, _, _, _, _, .cSigma_cong hawf ha hb, _, _, _ => fun hΔ hρ =>
         let hawf' := hawf.tren hΔ hρ
-        .cSigma_cong hf3 hawf' (ha.tren hΔ hρ) (hb.tren (.snoc hΔ (.el hf3 hawf')) (hρ.lift _))
-    | _, _, _, _, _, _, _, .cPathP_cong hf3 ha h0 h1, _, _, _ => fun hΔ hρ => by
+        .cSigma_cong hawf' (ha.tren hΔ hρ) (hb.tren (.snoc hΔ (.el hawf')) (hρ.lift _))
+    | _, _, _, _, _, _, _, .cPathP_cong ha h0 h1, _, _, _ => fun hΔ hρ => by
         have ha' := ha.tren hΔ.dshift hρ.dshift
-        have h0' := h0.tren hΔ hρ; change TmEqFrag f3 S _ _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
-        have h1' := h1.tren hΔ hρ; change TmEqFrag f3 S _ _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
-        exact .cPathP_cong hf3 ha' h0' h1'
-    | _, _, _, _, _, _, _, .cGlue_cong hf3 hφ ht hb he, _, _, _ => fun hΔ hρ => by
+        have h0' := h0.tren hΔ hρ; change TmEq S _ _ _ _ (.el (Tm.tren _ _)) at h0'; rw [Tm.dsubst1_tren] at h0'
+        have h1' := h1.tren hΔ hρ; change TmEq S _ _ _ _ (.el (Tm.tren _ _)) at h1'; rw [Tm.dsubst1_tren] at h1'
+        exact .cPathP_cong ha' h0' h1'
+    | _, _, _, _, _, _, _, .cGlue_cong hφ ht hb he, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .cGlue_cong hf3 hφ (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
-    | _, _, _, _, _, _, _, .lift_cong hf3 ha, _, _, _ => fun hΔ hρ => .lift_cong hf3 (ha.tren hΔ hρ)
-    | _, _, _, _, _, _, _, .glueTm_cong hf3 hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
+        exact .cGlue_cong hφ (ht.tren (hΔ.faceCons _) hρ) (hb.tren hΔ hρ) he'
+    | _, _, _, _, _, _, _, .lift_cong ha, _, _, _ => fun hΔ hρ => .lift_cong (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .glueTm_cong hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .glueTm_cong hf3 hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
+        exact .glueTm_cong hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
           (ht.tren (hΔ.faceCons _) hρ) (ha.tren hΔ hρ) (hbd.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .unglue_cong hf3 hφ hT hB he hg, _, _, _ => fun hΔ hρ => by
+    | _, _, _, _, _, _, _, .unglue_cong hφ hT hB he hg, _, _, _ => fun hΔ hρ => by
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
-        exact .unglue_cong hf3 hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he' (hg.tren hΔ hρ)
+        exact .unglue_cong hφ (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he' (hg.tren hΔ hρ)
 end
 
-theorem TyWfFrag.tshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hA : TyWfFrag f3 S Φ Γ A) (hB : TyWfFrag f3 S Φ Γ B) :
-    TyWfFrag f3 S Φ (.snoc Γ A) B.tshift :=
+theorem TyWf.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
+    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B) :
+    TyWf S Φ (.snoc Γ A) B.tshift :=
   hB.tren (.snoc hΓ hA) (RenValid.shift Γ A)
 
-theorem HasTypeFrag.tshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {t : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hA : TyWfFrag f3 S Φ Γ A) (ht : HasTypeFrag f3 S Φ Γ t B) :
-    HasTypeFrag f3 S Φ (.snoc Γ A) t.tshift B.tshift :=
+theorem HasType.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {t : Tm d n}
+    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (ht : HasType S Φ Γ t B) :
+    HasType S Φ (.snoc Γ A) t.tshift B.tshift :=
   ht.tren (.snoc hΓ hA) (RenValid.shift Γ A)
 
-theorem TyEqFrag.tshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B B' : Ty d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hA : TyWfFrag f3 S Φ Γ A) (hB : TyEqFrag f3 S Φ Γ B B') :
-    TyEqFrag f3 S Φ (.snoc Γ A) B.tshift B'.tshift :=
+theorem TyEq.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B B' : Ty d n}
+    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (hB : TyEq S Φ Γ B B') :
+    TyEq S Φ (.snoc Γ A) B.tshift B'.tshift :=
   hB.tren (.snoc hΓ hA) (RenValid.shift Γ A)
 
-theorem TmEqFrag.tshift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {t u : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hA : TyWfFrag f3 S Φ Γ A) (h : TmEqFrag f3 S Φ Γ t u B) :
-    TmEqFrag f3 S Φ (.snoc Γ A) t.tshift u.tshift B.tshift :=
+theorem TmEq.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {t u : Tm d n}
+    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (h : TmEq S Φ Γ t u B) :
+    TmEq S Φ (.snoc Γ A) t.tshift u.tshift B.tshift :=
   h.tren (.snoc hΓ hA) (RenValid.shift Γ A)
 
-theorem TyWfFrag.closedShift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty 0 0}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hA : TyWfFrag f3 S [] .nil A) : TyWfFrag f3 S Φ Γ A.closedShift := by
-  have h1 : TyWfFrag f3 S [] (Ctx.nil (d := d)) (A.dsubst DSub.closed) := hA.dsubst DSub.closed
-  have h2 : TyWfFrag f3 S Φ (Ctx.nil (d := d)) (A.dsubst DSub.closed) := h1.faceCut (FaceEntails.empty Φ)
+theorem TyWf.closedShift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty 0 0}
+    (hΓ : CtxWf S Φ Γ) (hA : TyWf S [] .nil A) : TyWf S Φ Γ A.closedShift := by
+  have h1 : TyWf S [] (Ctx.nil (d := d)) (A.dsubst DSub.closed) := hA.dsubst DSub.closed
+  have h2 : TyWf S Φ (Ctx.nil (d := d)) (A.dsubst DSub.closed) := h1.faceCut (FaceEntails.empty Φ)
   exact h2.tren hΓ (fun x => Fin.elim0 x)
 
-theorem HasTypeFrag.closedShift {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem HasType.closedShift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t : Tm 0 0} {A : Ty 0 0}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (ht : HasTypeFrag f3 S [] .nil t A) : HasTypeFrag f3 S Φ Γ t.closedShift A.closedShift := by
-  have h1 : HasTypeFrag f3 S [] (Ctx.nil (d := d)) (t.dsubst DSub.closed) (A.dsubst DSub.closed) :=
+    (hΓ : CtxWf S Φ Γ) (ht : HasType S [] .nil t A) : HasType S Φ Γ t.closedShift A.closedShift := by
+  have h1 : HasType S [] (Ctx.nil (d := d)) (t.dsubst DSub.closed) (A.dsubst DSub.closed) :=
     ht.dsubst DSub.closed
-  have h2 : HasTypeFrag f3 S Φ (Ctx.nil (d := d)) (t.dsubst DSub.closed) (A.dsubst DSub.closed) :=
+  have h2 : HasType S Φ (Ctx.nil (d := d)) (t.dsubst DSub.closed) (A.dsubst DSub.closed) :=
     h1.faceCut (FaceEntails.empty Φ)
   exact h2.tren hΓ (fun x => Fin.elim0 x)
 
 /-! ## 6. Parallel Term Substitution Stability (`tsubst`, `tsubst1`, `tsubst2`) -/
 
 /-- A parallel term substitution `γ : Δ → Γ` maps every variable in `Γ` to a well-typed term in `Δ`. -/
-def SubValidFrag (f3 : Bool) (S : Sig) {d m n : Nat} (Φ : FaceCtx d) (Δ : Ctx d m) (Γ : Ctx d n) (γ : TSub d m n) : Prop :=
-  ∀ x : Fin n, HasTypeFrag f3 S Φ Δ (γ x) ((Γ.lookup x).tsubst γ)
+def SubValid (S : Sig) {d m n : Nat} (Φ : FaceCtx d) (Δ : Ctx d m) (Γ : Ctx d n) (γ : TSub d m n) : Prop :=
+  ∀ x : Fin n, HasType S Φ Δ (γ x) ((Γ.lookup x).tsubst γ)
 
-theorem SubValidFrag.faceCut {f3 : Bool} {S : Sig} {d m n : Nat} {Φ Ψ : FaceCtx d}
+theorem SubValid.faceCut {S : Sig} {d m n : Nat} {Φ Ψ : FaceCtx d}
     {Δ : Ctx d m} {Γ : Ctx d n} {γ : TSub d m n}
-    (hγ : SubValidFrag f3 S Φ Δ Γ γ) (hΨ : FaceEntails Ψ Φ) : SubValidFrag f3 S Ψ Δ Γ γ :=
+    (hγ : SubValid S Φ Δ Γ γ) (hΨ : FaceEntails Ψ Φ) : SubValid S Ψ Δ Γ γ :=
   fun x => (hγ x).faceCut hΨ
 
-theorem SubValidFrag.faceCons {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d}
+theorem SubValid.faceCons {S : Sig} {d m n : Nat} {Φ : FaceCtx d}
     {Δ : Ctx d m} {Γ : Ctx d n} {γ : TSub d m n} (φ : Cof d)
-    (hγ : SubValidFrag f3 S Φ Δ Γ γ) : SubValidFrag f3 S (φ :: Φ) Δ Γ γ :=
+    (hγ : SubValid S Φ Δ Γ γ) : SubValid S (φ :: Φ) Δ Γ γ :=
   hγ.faceCut (FaceEntails.tail Φ φ)
 
-theorem SubValidFrag.lift {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m} {Γ : Ctx d n}
+theorem SubValid.lift {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m} {Γ : Ctx d n}
     {γ : TSub d m n}
-    (hΔ : CtxWfFrag f3 S Φ Δ) (hγ : SubValidFrag f3 S Φ Δ Γ γ) (A : Ty d n) (hAγ : TyWfFrag f3 S Φ Δ (A.tsubst γ)) :
-    SubValidFrag f3 S Φ (.snoc Δ (A.tsubst γ)) (.snoc Γ A) (TSub.lift γ) := by
+    (hΔ : CtxWf S Φ Δ) (hγ : SubValid S Φ Δ Γ γ) (A : Ty d n) (hAγ : TyWf S Φ Δ (A.tsubst γ)) :
+    SubValid S Φ (.snoc Δ (A.tsubst γ)) (.snoc Γ A) (TSub.lift γ) := by
   intro x
   refine Fin.cases ?_ (fun j => ?_) x
   · simp only [Ctx.lookup_zero, TSub.lift, Fin.cases_zero, ← Ty.tshift_tsubst]
-    exact HasTypeFrag.var (.snoc hΔ hAγ) 0
+    exact HasType.var (.snoc hΔ hAγ) 0
   · simp only [Ctx.lookup_succ, TSub.lift, Fin.cases_succ, ← Ty.tshift_tsubst]
     exact (hγ j).tshift hΔ hAγ
 
-theorem SubValidFrag.dshift {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m} {Γ : Ctx d n}
-    {γ : TSub d m n} (hγ : SubValidFrag f3 S Φ Δ Γ γ) :
-    SubValidFrag f3 S Φ.dshift Δ.dshift Γ.dshift (TSub.dshift γ) := by
+theorem SubValid.dshift {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m} {Γ : Ctx d n}
+    {γ : TSub d m n} (hγ : SubValid S Φ Δ Γ γ) :
+    SubValid S Φ.dshift Δ.dshift Γ.dshift (TSub.dshift γ) := by
   intro x
   simp only [Ctx.dshift, Ctx.lookup_dsubst, TSub.dshift, ← Ty.tsubst_dsubst_comm]
   exact (hγ x).dsubst DSub.shift
 
-theorem SubValidFrag.single {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {u : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hu : HasTypeFrag f3 S Φ Γ u A) :
-    SubValidFrag f3 S Φ Γ (.snoc Γ A) (TSub.single u) := by
+theorem SubValid.single {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {u : Tm d n}
+    (hΓ : CtxWf S Φ Γ) (hu : HasType S Φ Γ u A) :
+    SubValid S Φ Γ (.snoc Γ A) (TSub.single u) := by
   intro x
   refine Fin.cases ?_ (fun j => ?_) x
-  · change HasTypeFrag f3 S Φ Γ u (A.tshift.tsubst1 u)
+  · change HasType S Φ Γ u (A.tshift.tsubst1 u)
     rw [Ty.tsubst1_tshift]
     exact hu
-  · change HasTypeFrag f3 S Φ Γ (.var j) ((Γ.lookup j).tshift.tsubst1 u)
+  · change HasType S Φ Γ (.var j) ((Γ.lookup j).tshift.tsubst1 u)
     rw [Ty.tsubst1_tshift]
-    exact HasTypeFrag.var hΓ j
+    exact HasType.var hΓ j
 
-theorem SubValidFrag.pair2 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem SubValid.pair2 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B : Ty d (n + 1)} {u1 u0 : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (h1 : HasTypeFrag f3 S Φ Γ u1 A) (h0 : HasTypeFrag f3 S Φ Γ u0 (B.tsubst1 u1)) :
-    SubValidFrag f3 S Φ Γ (.snoc (.snoc Γ A) B) (TSub.pair2 u1 u0) := by
+    (hΓ : CtxWf S Φ Γ) (h1 : HasType S Φ Γ u1 A) (h0 : HasType S Φ Γ u0 (B.tsubst1 u1)) :
+    SubValid S Φ Γ (.snoc (.snoc Γ A) B) (TSub.pair2 u1 u0) := by
   intro x
   refine Fin.cases ?_ (fun y => ?_) x
-  · change HasTypeFrag f3 S Φ Γ u0 (B.tshift.tsubst (TSub.pair2 u1 u0))
+  · change HasType S Φ Γ u0 (B.tshift.tsubst (TSub.pair2 u1 u0))
     rw [Ty.tshift, Ty.tsubst_tren]
     have hsub : (fun z : Fin (n + 1) => TSub.pair2 u1 u0 (TRen.shift z)) = TSub.single u1 := by
       funext z; refine Fin.cases rfl (fun _ => rfl) z
     rw [hsub]
     exact h0
   · refine Fin.cases ?_ (fun j => ?_) y
-    · change HasTypeFrag f3 S Φ Γ u1 (A.tshift.tshift.tsubst (TSub.pair2 u1 u0))
+    · change HasType S Φ Γ u1 (A.tshift.tshift.tsubst (TSub.pair2 u1 u0))
       rw [Ty.tshift, Ty.tshift, Ty.tren_comp, Ty.tsubst_tren]
       have hsub : (fun z : Fin n => TSub.pair2 u1 u0 (TRen.comp TRen.shift TRen.shift z)) = TSub.id := by
         funext z; rfl
       rw [hsub, Ty.tsubst_id]
       exact h1
-    · change HasTypeFrag f3 S Φ Γ (.var j) ((Γ.lookup j).tshift.tshift.tsubst (TSub.pair2 u1 u0))
+    · change HasType S Φ Γ (.var j) ((Γ.lookup j).tshift.tshift.tsubst (TSub.pair2 u1 u0))
       rw [Ty.tshift, Ty.tshift, Ty.tren_comp, Ty.tsubst_tren]
       have hsub : (fun z : Fin n => TSub.pair2 u1 u0 (TRen.comp TRen.shift TRen.shift z)) = TSub.id := by
         funext z; rfl
       rw [hsub, Ty.tsubst_id]
-      exact HasTypeFrag.var hΓ j
+      exact HasType.var hΓ j
 
-private theorem tsubst_mk_com {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((A.dsubst1 r).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
-    HasTypeFrag f3 S Φ Δ ((Tm.com A r r' φ t b).tsubst γ) ((A.dsubst1 r').tsubst γ) := by
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((A.dsubst1 r).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
+    HasType S Φ Δ ((Tm.com A r r' φ t b).tsubst γ) ((A.dsubst1 r').tsubst γ) := by
   rw [Ty.dsubst1_tsubst]; rw [Ty.dsubst1_tsubst] at hb; rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap
   exact .com hA ht hb hcap
 
-private theorem tsubst_mk_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_fhcom {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hA : TyWfFrag f3 S Φ Δ (A.tsubst γ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) (A.tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
-    HasTypeFrag f3 S Φ Δ ((Tm.fhcom A r r' φ t b).tsubst γ) (A.tsubst γ) := by
+    (hd : A.isDiscreteHead = true) (hA : TyWf S Φ Δ (A.tsubst γ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) (A.tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
+    HasType S Φ Δ ((Tm.fhcom A r r' φ t b).tsubst γ) (A.tsubst γ) := by
   have hd' : (A.tsubst γ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tsubst]; exact hd
   rw [← Ty.dshift_tsubst] at ht; rw [Tm.dsubst1_tsubst] at hcap
   exact .fhcom hd' hA ht hb hcap
 
-private theorem tsubst_mk_com_refl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_refl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((A.dsubst1 r).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A r r' φ t b).tsubst γ) (b.tsubst γ) ((A.dsubst1 r').tsubst γ) := by
+    (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWf S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((A.dsubst1 r).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com A r r' φ t b).tsubst γ) (b.tsubst γ) ((A.dsubst1 r').tsubst γ) := by
   rw [Ty.dsubst1_tsubst]; rw [Ty.dsubst1_tsubst] at hb; rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap
   exact .com_refl hrr' hA ht hb hcap
 
-private theorem tsubst_mk_com_face {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_face {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hφ : CofEntails Φ φ) (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((A.dsubst1 r).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A r r' φ t b).tsubst γ) ((t.dsubst1 r').tsubst γ) ((A.dsubst1 r').tsubst γ) := by
+    (hφ : CofEntails Φ φ) (hA : TyWf S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((A.dsubst1 r).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com A r r' φ t b).tsubst γ) ((t.dsubst1 r').tsubst γ) ((A.dsubst1 r').tsubst γ) := by
   rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst]; rw [Ty.dsubst1_tsubst] at hb; rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap
   exact .com_face hφ hA ht hb hcap
 
-private theorem tsubst_mk_com_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_fhcom {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hA : TyWfFrag f3 S Φ Δ (A.tsubst γ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) (A.tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A.dshift r r' φ t b).tsubst γ) ((Tm.fhcom A r r' φ t b).tsubst γ) (A.tsubst γ) := by
+    (hd : A.isDiscreteHead = true) (hA : TyWf S Φ Δ (A.tsubst γ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) (A.tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com A.dshift r r' φ t b).tsubst γ) ((Tm.fhcom A r r' φ t b).tsubst γ) (A.tsubst γ) := by
   simp only [Tm.tsubst, ← Ty.dshift_tsubst]
   have hd' : (A.tsubst γ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tsubst]; exact hd
   rw [← Ty.dshift_tsubst] at ht; rw [Tm.dsubst1_tsubst] at hcap
   exact .com_fhcom hd' hA ht hb hcap
 
-private theorem tsubst_mk_fhcom_refl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_fhcom_refl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWfFrag f3 S Φ Δ (A.tsubst γ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) (A.tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom A r r' φ t b).tsubst γ) (b.tsubst γ) (A.tsubst γ) := by
+    (hd : A.isDiscreteHead = true) (hrr' : CofEntails Φ (.ceq r r')) (hA : TyWf S Φ Δ (A.tsubst γ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) (A.tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
+    TmEq S Φ Δ ((Tm.fhcom A r r' φ t b).tsubst γ) (b.tsubst γ) (A.tsubst γ) := by
   have hd' : (A.tsubst γ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tsubst]; exact hd
   rw [← Ty.dshift_tsubst] at ht; rw [Tm.dsubst1_tsubst] at hcap
   exact .fhcom_refl hd' hrr' hA ht hb hcap
 
-private theorem tsubst_mk_fhcom_face {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_fhcom_face {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hd : A.isDiscreteHead = true) (hφ : CofEntails Φ φ) (hA : TyWfFrag f3 S Φ Δ (A.tsubst γ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) (A.tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom A r r' φ t b).tsubst γ) ((t.dsubst1 r').tsubst γ) (A.tsubst γ) := by
+    (hd : A.isDiscreteHead = true) (hφ : CofEntails Φ φ) (hA : TyWf S Φ Δ (A.tsubst γ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) (A.tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (A.tsubst γ)) :
+    TmEq S Φ Δ ((Tm.fhcom A r r' φ t b).tsubst γ) ((t.dsubst1 r').tsubst γ) (A.tsubst γ) := by
   rw [Tm.dsubst1_tsubst]
   have hd' : (A.tsubst γ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tsubst]; exact hd
   rw [← Ty.dshift_tsubst] at ht; rw [Tm.dsubst1_tsubst] at hcap
   exact .fhcom_face hd' hφ hA ht hb hcap
 
-private theorem tsubst_mk_com_cong {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_cong {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A A' : Ty (d + 1) n} {r1 r2 r1' r2' : Dim d} {φ1 φ2 : Cof d}
     {t1 t2 : Tm (d + 1) n} {b1 b2 : Tm d n}
-    (hA : TyEqFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift) (A'.tsubst γ.dshift))
+    (hA : TyEq S Φ.dshift Δ.dshift (A.tsubst γ.dshift) (A'.tsubst γ.dshift))
     (hr : CofEntails Φ (.ceq r1 r2)) (hr' : CofEntails Φ (.ceq r1' r2')) (hφ : CofEq Φ φ1 φ2)
-    (ht : TmEqFrag f3 S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tsubst γ.dshift) (t2.tsubst γ.dshift) (A.tsubst γ.dshift))
-    (hb : TmEqFrag f3 S Φ Δ (b1.tsubst γ) (b2.tsubst γ) ((A.dsubst1 r1).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tsubst γ) (b1.tsubst γ) ((A.dsubst1 r1).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com A r1 r1' φ1 t1 b1).tsubst γ) ((Tm.com A' r2 r2' φ2 t2 b2).tsubst γ)
+    (ht : TmEq S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tsubst γ.dshift) (t2.tsubst γ.dshift) (A.tsubst γ.dshift))
+    (hb : TmEq S Φ Δ (b1.tsubst γ) (b2.tsubst γ) ((A.dsubst1 r1).tsubst γ))
+    (hcap : TmEq S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tsubst γ) (b1.tsubst γ) ((A.dsubst1 r1).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com A r1 r1' φ1 t1 b1).tsubst γ) ((Tm.com A' r2 r2' φ2 t2 b2).tsubst γ)
       ((A.dsubst1 r1').tsubst γ) := by
   rw [Ty.dsubst1_tsubst]; rw [Ty.dsubst1_tsubst] at hb; rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap
   exact .com_cong hA hr hr' hφ ht hb hcap
 
-private theorem tsubst_mk_fhcom_cong {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_fhcom_cong {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A A' : Ty d n} {r1 r2 r1' r2' : Dim d} {φ1 φ2 : Cof d}
     {t1 t2 : Tm (d + 1) n} {b1 b2 : Tm d n}
     (hd1 : A.isDiscreteHead = true) (hd2 : A'.isDiscreteHead = true)
-    (hA : TyEqFrag f3 S Φ Δ (A.tsubst γ) (A'.tsubst γ))
+    (hA : TyEq S Φ Δ (A.tsubst γ) (A'.tsubst γ))
     (hr : CofEntails Φ (.ceq r1 r2)) (hr' : CofEntails Φ (.ceq r1' r2')) (hφ : CofEq Φ φ1 φ2)
-    (ht : TmEqFrag f3 S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tsubst γ.dshift) (t2.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
-    (hb : TmEqFrag f3 S Φ Δ (b1.tsubst γ) (b2.tsubst γ) (A.tsubst γ))
-    (hcap : TmEqFrag f3 S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tsubst γ) (b1.tsubst γ) (A.tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom A r1 r1' φ1 t1 b1).tsubst γ) ((Tm.fhcom A' r2 r2' φ2 t2 b2).tsubst γ) (A.tsubst γ) := by
+    (ht : TmEq S (φ1.dshift :: Φ.dshift) Δ.dshift (t1.tsubst γ.dshift) (t2.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
+    (hb : TmEq S Φ Δ (b1.tsubst γ) (b2.tsubst γ) (A.tsubst γ))
+    (hcap : TmEq S (φ1 :: Φ) Δ ((t1.dsubst1 r1).tsubst γ) (b1.tsubst γ) (A.tsubst γ)) :
+    TmEq S Φ Δ ((Tm.fhcom A r1 r1' φ1 t1 b1).tsubst γ) ((Tm.fhcom A' r2 r2' φ2 t2 b2).tsubst γ) (A.tsubst γ) := by
   have hd1' : (A.tsubst γ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tsubst]; exact hd1
   have hd2' : (A'.tsubst γ).isDiscreteHead = true := by rw [Ty.isDiscreteHead_tsubst]; exact hd2
   rw [← Ty.dshift_tsubst] at ht; rw [Tm.dsubst1_tsubst] at hcap
   exact .fhcom_cong hd1' hd2' hA hr hr' hφ ht hb hcap
 
-private theorem tsubst_mk_com_pi {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_pi {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
-    (hB : TyWfFrag f3 S Φ.dshift (.snoc Δ.dshift (A.tsubst γ.dshift)) (B.tsubst (TSub.lift γ.dshift)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.pi A B).tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.pi A B) r r' φ t b).tsubst γ) ((comPiReduct A B r r' φ t b).tsubst γ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
+    (hB : TyWf S Φ.dshift (.snoc Δ.dshift (A.tsubst γ.dshift)) (B.tsubst (TSub.lift γ.dshift)))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.pi A B).tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.pi (A.dsubst1 r) (B.dsubst1 r)).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com (.pi A B) r r' φ t b).tsubst γ) ((comPiReduct A B r r' φ t b).tsubst γ)
       ((Ty.pi (A.dsubst1 r') (B.dsubst1 r')).tsubst γ) := by
   rw [comPiReduct_tsubst]
   simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst, tsub_dshift_lift]
@@ -2634,15 +2425,15 @@ private theorem tsubst_mk_com_pi {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceC
   simp only [Tm.dsubst1_tsubst, Ty.tsubst, Ty.dsubst1_tsubst, tsub_dshift_lift] at hcap
   exact .com_pi hA hB ht hb hcap
 
-private theorem tsubst_mk_com_sigma {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_sigma {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
-    (hB : TyWfFrag f3 S Φ.dshift (.snoc Δ.dshift (A.tsubst γ.dshift)) (B.tsubst (TSub.lift γ.dshift)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sigma A B).tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.sigma A B) r r' φ t b).tsubst γ) ((comSigmaReduct A B r r' φ t b).tsubst γ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
+    (hB : TyWf S Φ.dshift (.snoc Δ.dshift (A.tsubst γ.dshift)) (B.tsubst (TSub.lift γ.dshift)))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sigma A B).tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sigma (A.dsubst1 r) (B.dsubst1 r)).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com (.sigma A B) r r' φ t b).tsubst γ) ((comSigmaReduct A B r r' φ t b).tsubst γ)
       ((Ty.sigma (A.dsubst1 r') (B.dsubst1 r')).tsubst γ) := by
   rw [comSigmaReduct_tsubst]
   simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst, tsub_dshift_lift]
@@ -2650,36 +2441,36 @@ private theorem tsubst_mk_com_sigma {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : Fa
   simp only [Tm.dsubst1_tsubst, Ty.tsubst, Ty.dsubst1_tsubst, tsub_dshift_lift] at hcap
   exact .com_sigma hA hB ht hb hcap
 
-private theorem tsubst_mk_com_pathP {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_pathP {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A : Ty (d + 2) n} {a0 a1 : Tm (d + 1) n}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift.dshift Δ.dshift.dshift (A.tsubst γ.dshift.dshift))
-    (ha0 : HasTypeFrag f3 S Φ.dshift Δ.dshift (a0.tsubst γ.dshift) ((A.dsubst1 .zero).tsubst γ.dshift))
-    (ha1 : HasTypeFrag f3 S Φ.dshift Δ.dshift (a1.tsubst γ.dshift) ((A.dsubst1 .one).tsubst γ.dshift))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.pathP A a0 a1).tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) (((Ty.pathP A a0 a1).dsubst1 r).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (((Ty.pathP A a0 a1).dsubst1 r).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.pathP A a0 a1) r r' φ t b).tsubst γ) ((comPathPReduct A a0 a1 r r' φ t b).tsubst γ)
+    (hA : TyWf S Φ.dshift.dshift Δ.dshift.dshift (A.tsubst γ.dshift.dshift))
+    (ha0 : HasType S Φ.dshift Δ.dshift (a0.tsubst γ.dshift) ((A.dsubst1 .zero).tsubst γ.dshift))
+    (ha1 : HasType S Φ.dshift Δ.dshift (a1.tsubst γ.dshift) ((A.dsubst1 .one).tsubst γ.dshift))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.pathP A a0 a1).tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) (((Ty.pathP A a0 a1).dsubst1 r).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (((Ty.pathP A a0 a1).dsubst1 r).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com (.pathP A a0 a1) r r' φ t b).tsubst γ) ((comPathPReduct A a0 a1 r r' φ t b).tsubst γ)
       (((Ty.pathP A a0 a1).dsubst1 r').tsubst γ) := by
   rw [comPathPReduct_tsubst, Ty.dsubst1_tsubst]
   rw [Ty.dsubst1_tsubst] at ha0 ha1 hb
   rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap
   exact .com_pathP hA ha0 ha1 ht hb hcap
 
-private theorem tsubst_mk_com_sum_inl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_sum_inl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A B : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
-    (hB : TyWfFrag f3 S Φ.dshift Δ.dshift (B.tsubst γ.dshift))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (A.tsubst γ.dshift))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inl t0).tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tsubst γ) ((A.dsubst1 r).tsubst γ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tsubst γ) ((Tm.inl b0).tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tsubst γ) ((Tm.inl (.com A r r' φ t0 b0)).tsubst γ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
+    (hB : TyWf S Φ.dshift Δ.dshift (B.tsubst γ.dshift))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (A.tsubst γ.dshift))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inl t0).tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hb0 : HasType S Φ Δ (b0.tsubst γ) ((A.dsubst1 r).tsubst γ))
+    (hbeq : TmEq S Φ Δ (b.tsubst γ) ((Tm.inl b0).tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) ((A.dsubst1 r).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tsubst γ) ((Tm.inl (.com A r r' φ t0 b0)).tsubst γ)
       ((Ty.sum (A.dsubst1 r') (B.dsubst1 r')).tsubst γ) := by
   simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst]
   simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb hbeq
@@ -2688,20 +2479,20 @@ private theorem tsubst_mk_com_sum_inl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : 
   rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap0
   exact .com_sum_inl hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tsubst_mk_com_sum_inr {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_com_sum_inr {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A B : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
-    (hB : TyWfFrag f3 S Φ.dshift Δ.dshift (B.tsubst γ.dshift))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (B.tsubst γ.dshift))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inr t0).tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tsubst γ) ((B.dsubst1 r).tsubst γ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tsubst γ) ((Tm.inr b0).tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) ((B.dsubst1 r).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tsubst γ) ((Tm.inr (.com B r r' φ t0 b0)).tsubst γ)
+    (hA : TyWf S Φ.dshift Δ.dshift (A.tsubst γ.dshift))
+    (hB : TyWf S Φ.dshift Δ.dshift (B.tsubst γ.dshift))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (B.tsubst γ.dshift))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inr t0).tsubst γ.dshift) ((Ty.sum A B).tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hb0 : HasType S Φ Δ (b0.tsubst γ) ((B.dsubst1 r).tsubst γ))
+    (hbeq : TmEq S Φ Δ (b.tsubst γ) ((Tm.inr b0).tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum (A.dsubst1 r) (B.dsubst1 r)).tsubst γ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) ((B.dsubst1 r).tsubst γ)) :
+    TmEq S Φ Δ ((Tm.com (.sum A B) r r' φ t b).tsubst γ) ((Tm.inr (.com B r r' φ t0 b0)).tsubst γ)
       ((Ty.sum (A.dsubst1 r') (B.dsubst1 r')).tsubst γ) := by
   simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst]
   simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb hbeq
@@ -2710,131 +2501,55 @@ private theorem tsubst_mk_com_sum_inr {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : 
   rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap0
   exact .com_sum_inr hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tsubst_mk_fhcom_inl {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_fhcom_inl {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A B : Ty d n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ Δ (A.tsubst γ)) (hB : TyWfFrag f3 S Φ Δ (B.tsubst γ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inl t0).tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((Ty.sum A B).tsubst γ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tsubst γ) (A.tsubst γ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tsubst γ) ((Tm.inl b0).tsubst γ) ((Ty.sum A B).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum A B).tsubst γ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) (A.tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tsubst γ) ((Tm.inl (.com A.dshift r r' φ t0 b0)).tsubst γ)
+    (hA : TyWf S Φ Δ (A.tsubst γ)) (hB : TyWf S Φ Δ (B.tsubst γ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (A.dshift.tsubst γ.dshift))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inl t0).tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((Ty.sum A B).tsubst γ))
+    (hb0 : HasType S Φ Δ (b0.tsubst γ) (A.tsubst γ))
+    (hbeq : TmEq S Φ Δ (b.tsubst γ) ((Tm.inl b0).tsubst γ) ((Ty.sum A B).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum A B).tsubst γ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) (A.tsubst γ)) :
+    TmEq S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tsubst γ) ((Tm.inl (.com A.dshift r r' φ t0 b0)).tsubst γ)
       ((Ty.sum A B).tsubst γ) := by
   simp only [Tm.tsubst, Ty.tsubst, ← Ty.dshift_tsubst]
   rw [← Ty.dshift_tsubst] at ht ht0 hteq
   rw [Tm.dsubst1_tsubst] at hcap hcap0
   exact .fhcom_inl hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tsubst_mk_fhcom_inr {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
+private theorem tsubst_mk_fhcom_inr {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (γ : TSub d m n) {A B : Ty d n} {r r' : Dim d} {φ : Cof d}
     {t t0 : Tm (d + 1) n} {b b0 : Tm d n}
-    (hA : TyWfFrag f3 S Φ Δ (A.tsubst γ)) (hB : TyWfFrag f3 S Φ Δ (B.tsubst γ))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
-    (ht0 : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (B.dshift.tsubst γ.dshift))
-    (hteq : TmEqFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inr t0).tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((Ty.sum A B).tsubst γ))
-    (hb0 : HasTypeFrag f3 S Φ Δ (b0.tsubst γ) (B.tsubst γ))
-    (hbeq : TmEqFrag f3 S Φ Δ (b.tsubst γ) ((Tm.inr b0).tsubst γ) ((Ty.sum A B).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum A B).tsubst γ))
-    (hcap0 : TmEqFrag f3 S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) (B.tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tsubst γ) ((Tm.inr (.com B.dshift r r' φ t0 b0)).tsubst γ)
+    (hA : TyWf S Φ Δ (A.tsubst γ)) (hB : TyWf S Φ Δ (B.tsubst γ))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
+    (ht0 : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t0.tsubst γ.dshift) (B.dshift.tsubst γ.dshift))
+    (hteq : TmEq S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Tm.inr t0).tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) ((Ty.sum A B).tsubst γ))
+    (hb0 : HasType S Φ Δ (b0.tsubst γ) (B.tsubst γ))
+    (hbeq : TmEq S Φ Δ (b.tsubst γ) ((Tm.inr b0).tsubst γ) ((Ty.sum A B).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum A B).tsubst γ))
+    (hcap0 : TmEq S (φ :: Φ) Δ ((t0.dsubst1 r).tsubst γ) (b0.tsubst γ) (B.tsubst γ)) :
+    TmEq S Φ Δ ((Tm.fhcom (.sum A B) r r' φ t b).tsubst γ) ((Tm.inr (.com B.dshift r r' φ t0 b0)).tsubst γ)
       ((Ty.sum A B).tsubst γ) := by
   simp only [Tm.tsubst, Ty.tsubst, ← Ty.dshift_tsubst]
   rw [← Ty.dshift_tsubst] at ht ht0 hteq
   rw [Tm.dsubst1_tsubst] at hcap hcap0
   exact .fhcom_inr hA hB ht ht0 hteq hb hb0 hbeq hcap hcap0
 
-private theorem tsubst_mk_emptyRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (γ : TSub d m n) {C : Ty d (n + 1)} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hC : TyWfFrag f3 S Φ (.snoc Δ .empty) (C.tsubst (TSub.lift γ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) .empty)
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) .empty)
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) .empty) :
-    TmEqFrag f3 S Φ Δ ((Tm.emptyRec C (.fhcom .empty r r' φ t b)).tsubst γ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .empty r φ t b)) r r' φ
-        (.emptyRec C.dshift t) (.emptyRec C b)).tsubst γ)
-      ((C.tsubst1 (.fhcom .empty r r' φ t b)).tsubst γ) := by
-  simp only [Tm.tsubst, Ty.tsubst1_tsubst, ← tsub_dshift_lift, ← Ty.dshift_tsubst, fhcomFill_tsubst]
-  rw [Tm.dsubst1_tsubst] at hcap
-  exact .emptyRec_fhcom hC ht hb hcap
-
-private theorem tsubst_mk_boolRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (γ : TSub d m n) {C : Ty d (n + 1)} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b u0 u1 : Tm d n}
-    (hC : TyWfFrag f3 S Φ (.snoc Δ .bool) (C.tsubst (TSub.lift γ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) .bool)
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) .bool)
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) .bool)
-    (h0 : HasTypeFrag f3 S Φ Δ (u0.tsubst γ) ((C.tsubst1 .true).tsubst γ))
-    (h1 : HasTypeFrag f3 S Φ Δ (u1.tsubst γ) ((C.tsubst1 .false).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.boolRec C (.fhcom .bool r r' φ t b) u0 u1).tsubst γ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .bool r φ t b)) r r' φ
-        (.boolRec C.dshift t u0.dshift u1.dshift) (.boolRec C b u0 u1)).tsubst γ)
-      ((C.tsubst1 (.fhcom .bool r r' φ t b)).tsubst γ) := by
-  simp only [Tm.tsubst, Ty.tsubst1_tsubst, ← tsub_dshift_lift, ← Ty.dshift_tsubst, ← Tm.dshift_tsubst, fhcomFill_tsubst]
-  rw [Tm.dsubst1_tsubst] at hcap
-  rw [Ty.tsubst1_tsubst] at h0 h1
-  exact .boolRec_fhcom hC ht hb hcap h0 h1
-
-private theorem tsubst_mk_natRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (γ : TSub d m n) {C : Ty d (n + 1)} {z : Tm d n} {s : Tm d (n + 2)}
-    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hC : TyWfFrag f3 S Φ (.snoc Δ .nat) (C.tsubst (TSub.lift γ)))
-    (hz : HasTypeFrag f3 S Φ Δ (z.tsubst γ) ((C.tsubst1 .zero).tsubst γ))
-    (hs : HasTypeFrag f3 S Φ (.snoc (.snoc Δ .nat) (C.tsubst (TSub.lift γ)))
-      (s.tsubst (TSub.lift (TSub.lift γ))) ((C.tsubst TSub.natStep).tsubst (TSub.lift (TSub.lift γ))))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) .nat)
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) .nat)
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) .nat) :
-    TmEqFrag f3 S Φ Δ ((Tm.natRec C z s (.fhcom .nat r r' φ t b)).tsubst γ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill .nat r φ t b)) r r' φ
-        (.natRec C.dshift z.dshift s.dshift t) (.natRec C z s b)).tsubst γ)
-      ((C.tsubst1 (.fhcom .nat r r' φ t b)).tsubst γ) := by
-  simp only [Tm.tsubst, Ty.tsubst1_tsubst, ← tsub_dshift_lift, ← tsub_dshift_lift2,
-    ← Ty.dshift_tsubst, ← Tm.dshift_tsubst, fhcomFill_tsubst]
-  rw [Ty.tsubst1_tsubst] at hz
-  change HasTypeFrag f3 S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs
-  rw [Ty.natStep_tsubst] at hs
-  rw [Tm.dsubst1_tsubst] at hcap
-  exact .natRec_fhcom hC hz hs ht hb hcap
-
-private theorem tsubst_mk_sumRec_fhcom {f3 : Bool} {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
-    (γ : TSub d m n) {A B : Ty d n} {C : Ty d (n + 1)} {u v : Tm d (n + 1)}
-    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hA : TyWfFrag f3 S Φ Δ (A.tsubst γ)) (hB : TyWfFrag f3 S Φ Δ (B.tsubst γ))
-    (hC : TyWfFrag f3 S Φ (.snoc Δ (.sum (A.tsubst γ) (B.tsubst γ))) (C.tsubst (TSub.lift γ)))
-    (hu : HasTypeFrag f3 S Φ (.snoc Δ (A.tsubst γ)) (u.tsubst (TSub.lift γ)) ((C.tsubst TSub.inlSub).tsubst (TSub.lift γ)))
-    (hv : HasTypeFrag f3 S Φ (.snoc Δ (B.tsubst γ)) (v.tsubst (TSub.lift γ)) ((C.tsubst TSub.inrSub).tsubst (TSub.lift γ)))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.sum A B).dshift.tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) ((Ty.sum A B).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) ((Ty.sum A B).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ ((Tm.sumRec C u v (.fhcom (.sum A B) r r' φ t b)).tsubst γ)
-      ((Tm.com (C.dshift.tsubst1 (fhcomFill (.sum A B) r φ t b)) r r' φ
-        (.sumRec C.dshift u.dshift v.dshift t) (.sumRec C u v b)).tsubst γ)
-      ((C.tsubst1 (.fhcom (.sum A B) r r' φ t b)).tsubst γ) := by
-  simp only [Tm.tsubst, Ty.tsubst, Ty.tsubst1_tsubst, ← tsub_dshift_lift,
-    ← Ty.dshift_tsubst, ← Tm.dshift_tsubst, fhcomFill_tsubst]
-  rw [Ty.inlSub_tsubst] at hu
-  rw [Ty.inrSub_tsubst] at hv
-  rw [← Ty.dshift_tsubst] at ht
-  rw [Tm.dsubst1_tsubst] at hcap
-  exact .sumRec_fhcom hA hB hC hu hv ht hb hcap
-
-private theorem tsubst_mk_com_glue {f3 : Bool} {S : Sig} {d m n : Nat} (γ : TSub d m n)
+private theorem tsubst_mk_com_glue {S : Sig} {d m n : Nat} (γ : TSub d m n)
     {Φ : FaceCtx d} {Δ : Ctx d m}
     {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
     {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hf3 : f3 = true)
-    (hT : TyWfFrag f3 S (α :: Φ.dshift) Δ.dshift (T.tsubst γ.dshift))
-    (hB : TyWfFrag f3 S Φ.dshift Δ.dshift (B.tsubst γ.dshift))
-    (he : HasTypeFrag f3 S (α :: Φ.dshift) Δ.dshift (e.tsubst γ.dshift) ((equivTy T B).tsubst γ.dshift))
-    (ht : HasTypeFrag f3 S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.glue α T e B).tsubst γ.dshift))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) (((Ty.glue α T e B).dsubst1 r).tsubst γ))
-    (hcap : TmEqFrag f3 S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (((Ty.glue α T e B).dsubst1 r).tsubst γ)) :
-    TmEqFrag f3 S Φ Δ
+    (hT : TyWf S (α :: Φ.dshift) Δ.dshift (T.tsubst γ.dshift))
+    (hB : TyWf S Φ.dshift Δ.dshift (B.tsubst γ.dshift))
+    (he : HasType S (α :: Φ.dshift) Δ.dshift (e.tsubst γ.dshift) ((equivTy T B).tsubst γ.dshift))
+    (ht : HasType S (φ.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) ((Ty.glue α T e B).tsubst γ.dshift))
+    (hb : HasType S Φ Δ (b.tsubst γ) (((Ty.glue α T e B).dsubst1 r).tsubst γ))
+    (hcap : TmEq S (φ :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (((Ty.glue α T e B).dsubst1 r).tsubst γ)) :
+    TmEq S Φ Δ
       ((Tm.com (.glue α T e B) r r' φ t b).tsubst γ)
       ((comGlueReduct α T e B r r' φ t b).tsubst γ)
       (((Ty.glue α T e B).dsubst1 r').tsubst γ) := by
@@ -2842,28 +2557,27 @@ private theorem tsubst_mk_com_glue {f3 : Bool} {S : Sig} {d m n : Nat} (γ : TSu
   rw [equivTy_tsubst] at he
   rw [Ty.dsubst1_tsubst] at hb
   rw [Tm.dsubst1_tsubst, Ty.dsubst1_tsubst] at hcap
-  exact .com_glue hf3 hT hB he ht hb hcap
+  exact .com_glue hT hB he ht hb hcap
 
-private theorem tsubst_mk_com_u {f3 : Bool} {S : Sig} {d m n : Nat} (γ : TSub d m n)
+private theorem tsubst_mk_com_u {S : Sig} {d m n : Nat} (γ : TSub d m n)
     {Φ : FaceCtx d} {Δ : Ctx d m} {l : Nat}
     {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
-    (hf3 : f3 = true)
-    (hΔ : CtxWfFrag f3 S Φ Δ)
-    (ht : HasTypeFrag f3 S (α.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (.u l))
-    (hb : HasTypeFrag f3 S Φ Δ (b.tsubst γ) (.u l))
-    (hcap : TmEqFrag f3 S (α :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (.u l)) :
-    TmEqFrag f3 S Φ Δ
+    (hΔ : CtxWf S Φ Δ)
+    (ht : HasType S (α.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (.u l))
+    (hb : HasType S Φ Δ (b.tsubst γ) (.u l))
+    (hcap : TmEq S (α :: Φ) Δ ((t.dsubst1 r).tsubst γ) (b.tsubst γ) (.u l)) :
+    TmEq S Φ Δ
       ((Tm.com (.u l) r r' α t b).tsubst γ)
       ((comUReduct r r' α t b).tsubst γ)
       (.u l) := by
   rw [comUReduct_tsubst]
   rw [Tm.dsubst1_tsubst] at hcap
-  exact .com_u hf3 hΔ ht hb hcap
+  exact .com_u hΔ ht hb hcap
 
 set_option maxHeartbeats 1200000 in
 mutual
-  theorem TyWfFrag.tsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWfFrag f3 S Φ Γ A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWfFrag f3 S Φ Δ → SubValidFrag f3 S Φ Δ Γ γ → TyWfFrag f3 S Φ Δ (A.tsubst γ)
+  theorem TyWf.tsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → TyWf S Φ Δ (A.tsubst γ)
     | _, _, _, _, _, .empty _, _, _, γ => fun hΔ hγ => .empty hΔ
     | _, _, _, _, _, .unit _, _, _, γ => fun hΔ hγ => .unit hΔ
     | _, _, _, _, _, .bool _, _, _, γ => fun hΔ hγ => .bool hΔ
@@ -2880,14 +2594,14 @@ mutual
         have h0' := h0.tsubst hΔ hγ; rw [Ty.dsubst1_tsubst] at h0'
         have h1' := h1.tsubst hΔ hγ; rw [Ty.dsubst1_tsubst] at h1'
         exact .pathP hA' h0' h1'
-    | _, _, _, _, _, .u hf3 l _, _, _, _ => fun hΔ _ => .u hf3 l hΔ
-    | _, _, _, _, _, .el hf3 ha, _, _, _ => fun hΔ hγ => .el hf3 (ha.tsubst hΔ hγ)
-    | _, _, _, _, _, .glue hf3 hT hB he, _, _, _ => fun hΔ hγ => by
+    | _, _, _, _, _, .u l _, _, _, _ => fun hΔ _ => .u l hΔ
+    | _, _, _, _, _, .el ha, _, _, _ => fun hΔ hγ => .el (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, .glue hT hB he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .glue hf3 (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+        exact .glue (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
 
-  theorem HasTypeFrag.tsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasTypeFrag f3 S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWfFrag f3 S Φ Δ → SubValidFrag f3 S Φ Δ Γ γ → HasTypeFrag f3 S Φ Δ (t.tsubst γ) (A.tsubst γ)
+  theorem HasType.tsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → HasType S Φ Δ (t.tsubst γ) (A.tsubst γ)
     | _, _, _, _, _, _, .var _ x, _, _, γ => fun hΔ hγ => hγ x
     | _, _, _, _, _, _, .const _ hc, _, _, γ => fun hΔ hγ => by rw [Ty.closedShift_tsubst]; exact .const hΔ hc
     | _, _, _, _, _, _, .emptyRec hC ht, _, _, γ => fun hΔ hγ => by
@@ -2909,7 +2623,7 @@ mutual
         have hz' := hz.tsubst hΔ hγ; rw [Ty.tsubst1_tsubst] at hz'
         have hs' := hs.tsubst (.snoc (.snoc hΔ (.nat hΔ)) hC')
           ((hγ.lift hΔ .nat (.nat hΔ)).lift (.snoc hΔ (.nat hΔ)) _ hC')
-        change HasTypeFrag f3 S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
+        change HasType S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
         rw [Ty.natStep_tsubst] at hs'
         exact .natRec hC' hz' hs' (ht.tsubst hΔ hγ)
     | _, _, _, _, _, _, .inl hA hB ht, _, _, γ => fun hΔ hγ => .inl (hA.tsubst hΔ hγ) (hB.tsubst hΔ hγ) (ht.tsubst hΔ hγ)
@@ -2958,38 +2672,38 @@ mutual
         tsubst_mk_fhcom γ hd (hA.tsubst hΔ hγ) (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
           (hb.tsubst hΔ hγ) (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _))
     | _, _, _, _, _, _, .ann hA ht, _, _, γ => fun hΔ hγ => .ann (hA.tsubst hΔ hγ) (ht.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .cEmpty hf3 l _, _, _, _ => fun hΔ _ => .cEmpty hf3 l hΔ
-    | _, _, _, _, _, _, .cUnit hf3 l _, _, _, _ => fun hΔ _ => .cUnit hf3 l hΔ
-    | _, _, _, _, _, _, .cBool hf3 l _, _, _, _ => fun hΔ _ => .cBool hf3 l hΔ
-    | _, _, _, _, _, _, .cNat hf3 l _, _, _, _ => fun hΔ _ => .cNat hf3 l hΔ
-    | _, _, _, _, _, _, .cU hf3 hjl _, _, _, _ => fun hΔ _ => .cU hf3 hjl hΔ
-    | _, _, _, _, _, _, .cSum hf3 ha hb, _, _, _ => fun hΔ hγ => .cSum hf3 (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .cPi (a := a0) hf3 ha hb, _, _, _ => fun hΔ hγ =>
+    | _, _, _, _, _, _, .cEmpty l _, _, _, _ => fun hΔ _ => .cEmpty l hΔ
+    | _, _, _, _, _, _, .cUnit l _, _, _, _ => fun hΔ _ => .cUnit l hΔ
+    | _, _, _, _, _, _, .cBool l _, _, _, _ => fun hΔ _ => .cBool l hΔ
+    | _, _, _, _, _, _, .cNat l _, _, _, _ => fun hΔ _ => .cNat l hΔ
+    | _, _, _, _, _, _, .cU hjl _, _, _, _ => fun hΔ _ => .cU hjl hΔ
+    | _, _, _, _, _, _, .cSum ha hb, _, _, _ => fun hΔ hγ => .cSum (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .cPi (a := a0) ha hb, _, _, _ => fun hΔ hγ =>
         let ha' := ha.tsubst hΔ hγ
-        .cPi hf3 ha' (hb.tsubst (.snoc hΔ (.el hf3 ha')) (hγ.lift hΔ (.el a0) (.el hf3 ha')))
-    | _, _, _, _, _, _, .cSigma (a := a0) hf3 ha hb, _, _, _ => fun hΔ hγ =>
+        .cPi ha' (hb.tsubst (.snoc hΔ (.el ha')) (hγ.lift hΔ (.el a0) (.el ha')))
+    | _, _, _, _, _, _, .cSigma (a := a0) ha hb, _, _, _ => fun hΔ hγ =>
         let ha' := ha.tsubst hΔ hγ
-        .cSigma hf3 ha' (hb.tsubst (.snoc hΔ (.el hf3 ha')) (hγ.lift hΔ (.el a0) (.el hf3 ha')))
-    | _, _, _, _, _, _, .cPathP hf3 ha h0 h1, _, _, _ => fun hΔ hγ => by
+        .cSigma ha' (hb.tsubst (.snoc hΔ (.el ha')) (hγ.lift hΔ (.el a0) (.el ha')))
+    | _, _, _, _, _, _, .cPathP ha h0 h1, _, _, _ => fun hΔ hγ => by
         have ha' := ha.tsubst hΔ.dshift hγ.dshift
-        have h0' := h0.tsubst hΔ hγ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
-        have h1' := h1.tsubst hΔ hγ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
-        exact .cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, .cGlue hf3 ht hb he, _, _, _ => fun hΔ hγ => by
+        have h0' := h0.tsubst hΔ hγ; change HasType S _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
+        have h1' := h1.tsubst hΔ hγ; change HasType S _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
+        exact .cPathP ha' h0' h1'
+    | _, _, _, _, _, _, .cGlue ht hb he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .cGlue hf3 (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
-    | _, _, _, _, _, _, .lift hf3 ha, _, _, _ => fun hΔ hγ => .lift hf3 (ha.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .glueTm hf3 hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
+        exact .cGlue (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
+    | _, _, _, _, _, _, .lift ha, _, _, _ => fun hΔ hγ => .lift (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .glueTm hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .glueTm hf3 (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+        exact .glueTm (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
           (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (ha.tsubst hΔ hγ) (hbd.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, .unglue hf3 hT hB he hg, _, _, _ => fun hΔ hγ => by
+    | _, _, _, _, _, _, .unglue hT hB he hg, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .unglue hf3 (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he' (hg.tsubst hΔ hγ)
+        exact .unglue (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he' (hg.tsubst hΔ hγ)
     | _, _, _, _, _, _, .conv ht hAB, _, _, γ => fun hΔ hγ => .conv (ht.tsubst hΔ hγ) (hAB.tsubst hΔ hγ)
 
-  theorem TyEqFrag.tsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEqFrag f3 S Φ Γ A B → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWfFrag f3 S Φ Δ → SubValidFrag f3 S Φ Δ Γ γ → TyEqFrag f3 S Φ Δ (A.tsubst γ) (B.tsubst γ)
+  theorem TyEq.tsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}, TyEq S Φ Γ A B → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → TyEq S Φ Δ (A.tsubst γ) (B.tsubst γ)
     | _, _, _, _, _, _, .refl hA, _, _, γ => fun hΔ hγ => .refl (hA.tsubst hΔ hγ)
     | _, _, _, _, _, _, .sym h', _, _, γ => fun hΔ hγ => .sym (h'.tsubst hΔ hγ)
     | _, _, _, _, _, _, .trans h1 h2, _, _, γ => fun hΔ hγ => .trans (h1.tsubst hΔ hγ) (h2.tsubst hΔ hγ)
@@ -3010,49 +2724,49 @@ mutual
         have h0' := h0.tsubst hΔ hγ; rw [Ty.dsubst1_tsubst] at h0'
         have h1' := h1.tsubst hΔ hγ; rw [Ty.dsubst1_tsubst] at h1'
         exact .pathP hA' h0' h1'
-    | _, _, _, _, _, _, .el_cong hf3 ha, _, _, _ => fun hΔ hγ => .el_cong hf3 (ha.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .el_cEmpty hf3 l _, _, _, _ => fun hΔ _ => .el_cEmpty hf3 l hΔ
-    | _, _, _, _, _, _, .el_cUnit hf3 l _, _, _, _ => fun hΔ _ => .el_cUnit hf3 l hΔ
-    | _, _, _, _, _, _, .el_cBool hf3 l _, _, _, _ => fun hΔ _ => .el_cBool hf3 l hΔ
-    | _, _, _, _, _, _, .el_cNat hf3 l _, _, _, _ => fun hΔ _ => .el_cNat hf3 l hΔ
-    | _, _, _, _, _, _, .el_cU hf3 hjl _, _, _, _ => fun hΔ _ => .el_cU hf3 hjl hΔ
-    | _, _, _, _, _, _, .el_cSum hf3 ha hb, _, _, _ => fun hΔ hγ => .el_cSum hf3 (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .el_cPi (a := a0) hf3 ha hb, _, _, _ => fun hΔ hγ =>
+    | _, _, _, _, _, _, .el_cong ha, _, _, _ => fun hΔ hγ => .el_cong (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .el_cEmpty l _, _, _, _ => fun hΔ _ => .el_cEmpty l hΔ
+    | _, _, _, _, _, _, .el_cUnit l _, _, _, _ => fun hΔ _ => .el_cUnit l hΔ
+    | _, _, _, _, _, _, .el_cBool l _, _, _, _ => fun hΔ _ => .el_cBool l hΔ
+    | _, _, _, _, _, _, .el_cNat l _, _, _, _ => fun hΔ _ => .el_cNat l hΔ
+    | _, _, _, _, _, _, .el_cU hjl _, _, _, _ => fun hΔ _ => .el_cU hjl hΔ
+    | _, _, _, _, _, _, .el_cSum ha hb, _, _, _ => fun hΔ hγ => .el_cSum (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .el_cPi (a := a0) ha hb, _, _, _ => fun hΔ hγ =>
         let ha' := ha.tsubst hΔ hγ
-        .el_cPi hf3 ha' (hb.tsubst (.snoc hΔ (.el hf3 ha')) (hγ.lift hΔ (.el a0) (.el hf3 ha')))
-    | _, _, _, _, _, _, .el_cSigma (a := a0) hf3 ha hb, _, _, _ => fun hΔ hγ =>
+        .el_cPi ha' (hb.tsubst (.snoc hΔ (.el ha')) (hγ.lift hΔ (.el a0) (.el ha')))
+    | _, _, _, _, _, _, .el_cSigma (a := a0) ha hb, _, _, _ => fun hΔ hγ =>
         let ha' := ha.tsubst hΔ hγ
-        .el_cSigma hf3 ha' (hb.tsubst (.snoc hΔ (.el hf3 ha')) (hγ.lift hΔ (.el a0) (.el hf3 ha')))
-    | _, _, _, _, _, _, .el_cPathP hf3 ha h0 h1, _, _, _ => fun hΔ hγ => by
+        .el_cSigma ha' (hb.tsubst (.snoc hΔ (.el ha')) (hγ.lift hΔ (.el a0) (.el ha')))
+    | _, _, _, _, _, _, .el_cPathP ha h0 h1, _, _, _ => fun hΔ hγ => by
         have ha' := ha.tsubst hΔ.dshift hγ.dshift
-        have h0' := h0.tsubst hΔ hγ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
-        have h1' := h1.tsubst hΔ hγ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
-        exact .el_cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, .el_cGlue hf3 ht hb he, _, _, _ => fun hΔ hγ => by
+        have h0' := h0.tsubst hΔ hγ; change HasType S _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
+        have h1' := h1.tsubst hΔ hγ; change HasType S _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
+        exact .el_cPathP ha' h0' h1'
+    | _, _, _, _, _, _, .el_cGlue ht hb he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .el_cGlue hf3 (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
-    | _, _, _, _, _, _, .el_lift hf3 ha, _, _, _ => fun hΔ hγ => .el_lift hf3 (ha.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .glue_face hf3 hφ hT hB he, _, _, _ => fun hΔ hγ => by
+        exact .el_cGlue (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
+    | _, _, _, _, _, _, .el_lift ha, _, _, _ => fun hΔ hγ => .el_lift (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .glue_face hφ hT hB he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .glue_face hf3 hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
-    | _, _, _, _, _, _, .glue_cong hf3 hφ hT hB he, _, _, _ => fun hΔ hγ => by
+        exact .glue_face hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+    | _, _, _, _, _, _, .glue_cong hφ hT hB he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .glue_cong hf3 hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
-    | _, _, _, _, _, _, .sum_inj_l hf3 h, _, _, _ => fun hΔ hγ => .sum_inj_l hf3 (h.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .sum_inj_r hf3 h, _, _, _ => fun hΔ hγ => .sum_inj_r hf3 (h.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .pi_inj_dom hf3 h, _, _, _ => fun hΔ hγ => .pi_inj_dom hf3 (h.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .pi_inj_cod hf3 h ha, _, _, _ => fun hΔ hγ => by
-        rw [Ty.tsubst1_tsubst, Ty.tsubst1_tsubst]; exact .pi_inj_cod hf3 (h.tsubst hΔ hγ) (ha.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .sigma_inj_dom hf3 h, _, _, _ => fun hΔ hγ => .sigma_inj_dom hf3 (h.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .sigma_inj_cod hf3 h ha, _, _, _ => fun hΔ hγ => by
-        rw [Ty.tsubst1_tsubst, Ty.tsubst1_tsubst]; exact .sigma_inj_cod hf3 (h.tsubst hΔ hγ) (ha.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .pathP_inj_ty hf3 r h, _, _, _ => fun hΔ hγ => by
-        rw [Ty.dsubst1_tsubst, Ty.dsubst1_tsubst]; exact .pathP_inj_ty hf3 r (h.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .u_pred_inj hf3 h, _, _, _ => fun hΔ hγ => .u_pred_inj hf3 (h.tsubst hΔ hγ)
-    | _, _, _, _, _, _, .u_succ_cong hf3 h, _, _, _ => fun hΔ hγ => .u_succ_cong hf3 (h.tsubst hΔ hγ)
+        exact .glue_cong hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+    | _, _, _, _, _, _, .sum_inj_l h, _, _, _ => fun hΔ hγ => .sum_inj_l (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .sum_inj_r h, _, _, _ => fun hΔ hγ => .sum_inj_r (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .pi_inj_dom h, _, _, _ => fun hΔ hγ => .pi_inj_dom (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .pi_inj_cod h ha, _, _, _ => fun hΔ hγ => by
+        rw [Ty.tsubst1_tsubst, Ty.tsubst1_tsubst]; exact .pi_inj_cod (h.tsubst hΔ hγ) (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .sigma_inj_dom h, _, _, _ => fun hΔ hγ => .sigma_inj_dom (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .sigma_inj_cod h ha, _, _, _ => fun hΔ hγ => by
+        rw [Ty.tsubst1_tsubst, Ty.tsubst1_tsubst]; exact .sigma_inj_cod (h.tsubst hΔ hγ) (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .pathP_inj_ty r h, _, _, _ => fun hΔ hγ => by
+        rw [Ty.dsubst1_tsubst, Ty.dsubst1_tsubst]; exact .pathP_inj_ty r (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .u_pred_inj h, _, _, _ => fun hΔ hγ => .u_pred_inj (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .u_succ_cong h, _, _, _ => fun hΔ hγ => .u_succ_cong (h.tsubst hΔ hγ)
 
-  theorem TmEqFrag.tsubst {f3 : Bool} {S : Sig} :
-      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEqFrag f3 S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWfFrag f3 S Φ Δ → SubValidFrag f3 S Φ Δ Γ γ → TmEqFrag f3 S Φ Δ (t.tsubst γ) (u.tsubst γ) (A.tsubst γ)
+  theorem TmEq.tsubst {S : Sig} :
+      ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → TmEq S Φ Δ (t.tsubst γ) (u.tsubst γ) (A.tsubst γ)
     | _, _, _, _, _, _, _, .refl ht, _, _, γ => fun hΔ hγ => .refl (ht.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .sym h', _, _, γ => fun hΔ hγ => .sym (h'.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .trans h1 h2, _, _, γ => fun hΔ hγ => .trans (h1.tsubst hΔ hγ) (h2.tsubst hΔ hγ)
@@ -3083,7 +2797,7 @@ mutual
         have hz' := hz.tsubst hΔ hγ; rw [Ty.tsubst1_tsubst] at hz'
         have hs' := hs.tsubst (.snoc (.snoc hΔ (.nat hΔ)) hC')
           ((hγ.lift hΔ .nat (.nat hΔ)).lift (.snoc hΔ (.nat hΔ)) _ hC')
-        change HasTypeFrag f3 S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
+        change HasType S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
         rw [Ty.natStep_tsubst] at hs'
         exact .natRec_zero hC' hz' hs'
     | _, _, _, _, _, _, _, .natRec_succ hC hz hs ht, _, _, γ => fun hΔ hγ => by
@@ -3092,7 +2806,7 @@ mutual
         have hz' := hz.tsubst hΔ hγ; rw [Ty.tsubst1_tsubst] at hz'
         have hs' := hs.tsubst (.snoc (.snoc hΔ (.nat hΔ)) hC')
           ((hγ.lift hΔ .nat (.nat hΔ)).lift (.snoc hΔ (.nat hΔ)) _ hC')
-        change HasTypeFrag f3 S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
+        change HasType S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
         rw [Ty.natStep_tsubst] at hs'
         exact .natRec_succ hC' hz' hs' (ht.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .sumRec_inl (A := A0) (B := B0) hA hB hC hu hv ha, _, _, γ => fun hΔ hγ => by
@@ -3238,29 +2952,6 @@ mutual
           (hteq.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
           (hb.tsubst hΔ hγ) (hb0.tsubst hΔ hγ) (hbeq.tsubst hΔ hγ)
           (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hcap0.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .emptyRec_fhcom hC ht hb hcap, _, _, γ => fun hΔ hγ =>
-        tsubst_mk_emptyRec_fhcom γ (hC.tsubst (.snoc hΔ (.empty hΔ)) (hγ.lift hΔ .empty (.empty hΔ)))
-          (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)) (hb.tsubst hΔ hγ)
-          (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .boolRec_fhcom hC ht hb hcap h0 h1, _, _, γ => fun hΔ hγ =>
-        tsubst_mk_boolRec_fhcom γ (hC.tsubst (.snoc hΔ (.bool hΔ)) (hγ.lift hΔ .bool (.bool hΔ)))
-          (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)) (hb.tsubst hΔ hγ)
-          (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ)
-    | _, _, _, _, _, _, _, .natRec_fhcom hC hz hs ht hb hcap, _, _, γ => fun hΔ hγ =>
-        let hC' := hC.tsubst (.snoc hΔ (.nat hΔ)) (hγ.lift hΔ .nat (.nat hΔ))
-        tsubst_mk_natRec_fhcom γ hC' (hz.tsubst hΔ hγ)
-          (hs.tsubst (.snoc (.snoc hΔ (.nat hΔ)) hC')
-            ((hγ.lift hΔ .nat (.nat hΔ)).lift (.snoc hΔ (.nat hΔ)) _ hC'))
-          (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)) (hb.tsubst hΔ hγ)
-          (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .sumRec_fhcom (A := A0) (B := B0) hA hB hC hu hv ht hb hcap, _, _, γ => fun hΔ hγ =>
-        let hA' := hA.tsubst hΔ hγ
-        let hB' := hB.tsubst hΔ hγ
-        tsubst_mk_sumRec_fhcom γ hA' hB'
-          (hC.tsubst (.snoc hΔ (.sum hA' hB')) (hγ.lift hΔ (.sum A0 B0) (.sum hA' hB')))
-          (hu.tsubst (.snoc hΔ hA') (hγ.lift hΔ A0 hA')) (hv.tsubst (.snoc hΔ hB') (hγ.lift hΔ B0 hB'))
-          (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)) (hb.tsubst hΔ hγ)
-          (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _))
     | _, _, _, _, _, _, _, .emptyRec_cong hC ht, _, _, γ => fun hΔ hγ => by
         rw [Ty.tsubst1_tsubst]
         exact .emptyRec_cong (hC.tsubst (.snoc hΔ (.empty hΔ)) (hγ.lift hΔ .empty (.empty hΔ))) (ht.tsubst hΔ hγ)
@@ -3277,7 +2968,7 @@ mutual
         have hz' := hz.tsubst hΔ hγ; rw [Ty.tsubst1_tsubst] at hz'
         have hs' := hs.tsubst (.snoc (.snoc hΔ (.nat hΔ)) hCwf')
           ((hγ.lift hΔ .nat (.nat hΔ)).lift (.snoc hΔ (.nat hΔ)) _ hCwf')
-        change TmEqFrag f3 S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
+        change TmEq S _ _ (Tm.tsubst (TSub.lift2 γ) _) (Tm.tsubst (TSub.lift2 γ) _) (Ty.tsubst (TSub.lift2 γ) _) at hs'
         rw [Ty.natStep_tsubst] at hs'
         exact .natRec_cong hCwf' hC' hz' hs' (ht.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .inl_cong hA hB ht, _, _, γ => fun hΔ hγ => .inl_cong (hA.tsubst hΔ hγ) (hB.tsubst hΔ hγ) (ht.tsubst hΔ hγ)
@@ -3327,194 +3018,107 @@ mutual
           (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
           (hb.tsubst hΔ hγ) (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _))
     | _, _, _, _, _, _, _, .ann_cong hA ht, _, _, γ => fun hΔ hγ => .ann_cong (hA.tsubst hΔ hγ) (ht.tsubst hΔ hγ)
-    | _, _, _, _, _, _, _, .com_glue hf3 hT hB he ht hb hcap, _, _, γ => fun hΔ hγ =>
-        tsubst_mk_com_glue γ hf3 (hT.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
+    | _, _, _, _, _, _, _, .com_glue hT hB he ht hb hcap, _, _, γ => fun hΔ hγ =>
+        tsubst_mk_com_glue γ (hT.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
           (hB.tsubst hΔ.dshift hγ.dshift)
           (he.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
           (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
           (hb.tsubst hΔ hγ) (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .com_u hf3 _ ht hb hcap, _, _, γ => fun hΔ hγ =>
-        tsubst_mk_com_u γ hf3 hΔ (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
+    | _, _, _, _, _, _, _, .com_u _ ht hb hcap, _, _, γ => fun hΔ hγ =>
+        tsubst_mk_com_u γ hΔ (ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _))
           (hb.tsubst hΔ hγ) (hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .lift_cEmpty hf3 l _, _, _, _ => fun hΔ _ => .lift_cEmpty hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cUnit hf3 l _, _, _, _ => fun hΔ _ => .lift_cUnit hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cBool hf3 l _, _, _, _ => fun hΔ _ => .lift_cBool hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cNat hf3 l _, _, _, _ => fun hΔ _ => .lift_cNat hf3 l hΔ
-    | _, _, _, _, _, _, _, .lift_cU hf3 hjl _, _, _, _ => fun hΔ _ => .lift_cU hf3 hjl hΔ
-    | _, _, _, _, _, _, _, .lift_cSum hf3 ha hb, _, _, _ => fun hΔ hγ => .lift_cSum hf3 (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
-    | _, _, _, _, _, _, _, .lift_cPi (a := a0) hf3 ha hb, _, _, _ => fun hΔ hγ =>
+    | _, _, _, _, _, _, _, .lift_cEmpty l _, _, _, _ => fun hΔ _ => .lift_cEmpty l hΔ
+    | _, _, _, _, _, _, _, .lift_cUnit l _, _, _, _ => fun hΔ _ => .lift_cUnit l hΔ
+    | _, _, _, _, _, _, _, .lift_cBool l _, _, _, _ => fun hΔ _ => .lift_cBool l hΔ
+    | _, _, _, _, _, _, _, .lift_cNat l _, _, _, _ => fun hΔ _ => .lift_cNat l hΔ
+    | _, _, _, _, _, _, _, .lift_cU hjl _, _, _, _ => fun hΔ _ => .lift_cU hjl hΔ
+    | _, _, _, _, _, _, _, .lift_cSum ha hb, _, _, _ => fun hΔ hγ => .lift_cSum (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .lift_cPi (a := a0) ha hb, _, _, _ => fun hΔ hγ =>
         let ha' := ha.tsubst hΔ hγ
-        .lift_cPi hf3 ha' (hb.tsubst (.snoc hΔ (.el hf3 ha')) (hγ.lift hΔ (.el a0) (.el hf3 ha')))
-    | _, _, _, _, _, _, _, .lift_cSigma (a := a0) hf3 ha hb, _, _, _ => fun hΔ hγ =>
+        .lift_cPi ha' (hb.tsubst (.snoc hΔ (.el ha')) (hγ.lift hΔ (.el a0) (.el ha')))
+    | _, _, _, _, _, _, _, .lift_cSigma (a := a0) ha hb, _, _, _ => fun hΔ hγ =>
         let ha' := ha.tsubst hΔ hγ
-        .lift_cSigma hf3 ha' (hb.tsubst (.snoc hΔ (.el hf3 ha')) (hγ.lift hΔ (.el a0) (.el hf3 ha')))
-    | _, _, _, _, _, _, _, .lift_cPathP hf3 ha h0 h1, _, _, _ => fun hΔ hγ => by
+        .lift_cSigma ha' (hb.tsubst (.snoc hΔ (.el ha')) (hγ.lift hΔ (.el a0) (.el ha')))
+    | _, _, _, _, _, _, _, .lift_cPathP ha h0 h1, _, _, _ => fun hΔ hγ => by
         have ha' := ha.tsubst hΔ.dshift hγ.dshift
-        have h0' := h0.tsubst hΔ hγ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
-        have h1' := h1.tsubst hΔ hγ; change HasTypeFrag f3 S _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
-        exact .lift_cPathP hf3 ha' h0' h1'
-    | _, _, _, _, _, _, _, .lift_cGlue hf3 ht hb he, _, _, _ => fun hΔ hγ => by
+        have h0' := h0.tsubst hΔ hγ; change HasType S _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
+        have h1' := h1.tsubst hΔ hγ; change HasType S _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
+        exact .lift_cPathP ha' h0' h1'
+    | _, _, _, _, _, _, _, .lift_cGlue ht hb he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .lift_cGlue hf3 (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
-    | _, _, _, _, _, _, _, .cGlue_face hf3 hφ ht hb he, _, _, _ => fun hΔ hγ => by
+        exact .lift_cGlue (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
+    | _, _, _, _, _, _, _, .cGlue_face hφ ht hb he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .cGlue_face hf3 hφ (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
-    | _, _, _, _, _, _, _, .glueTm_face hf3 hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
+        exact .cGlue_face hφ (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
+    | _, _, _, _, _, _, _, .glueTm_face hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .glueTm_face hf3 hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+        exact .glueTm_face hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
           (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (ha.tsubst hΔ hγ) (hbd.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .unglue_face hf3 hφ hT hB he hg, _, _, _ => fun hΔ hγ => by
+    | _, _, _, _, _, _, _, .unglue_face hφ hT hB he hg, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .unglue_face hf3 hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he' (hg.tsubst hΔ hγ)
-    | _, _, _, _, _, _, _, .unglue_beta hf3 hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
+        exact .unglue_face hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he' (hg.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .unglue_beta hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .unglue_beta hf3 (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+        exact .unglue_beta (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
           (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (ha.tsubst hΔ hγ) (hbd.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .glue_eta hf3 hT hB he hg1 hg2 hface hung, _, _, _ => fun hΔ hγ => by
+    | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .glue_eta hf3 (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+        exact .glue_eta (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
           (hg1.tsubst hΔ hγ) (hg2.tsubst hΔ hγ) (hface.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hung.tsubst hΔ hγ)
-    | _, _, _, _, _, _, _, .cSum_cong hf3 ha hb, _, _, _ => fun hΔ hγ => .cSum_cong hf3 (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
-    | _, _, _, _, _, _, _, .cPi_cong (a := a0) hf3 hawf ha hb, _, _, _ => fun hΔ hγ =>
+    | _, _, _, _, _, _, _, .cSum_cong ha hb, _, _, _ => fun hΔ hγ => .cSum_cong (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .cPi_cong (a := a0) hawf ha hb, _, _, _ => fun hΔ hγ =>
         let hawf' := hawf.tsubst hΔ hγ
-        .cPi_cong hf3 hawf' (ha.tsubst hΔ hγ) (hb.tsubst (.snoc hΔ (.el hf3 hawf')) (hγ.lift hΔ (.el a0) (.el hf3 hawf')))
-    | _, _, _, _, _, _, _, .cSigma_cong (a := a0) hf3 hawf ha hb, _, _, _ => fun hΔ hγ =>
+        .cPi_cong hawf' (ha.tsubst hΔ hγ) (hb.tsubst (.snoc hΔ (.el hawf')) (hγ.lift hΔ (.el a0) (.el hawf')))
+    | _, _, _, _, _, _, _, .cSigma_cong (a := a0) hawf ha hb, _, _, _ => fun hΔ hγ =>
         let hawf' := hawf.tsubst hΔ hγ
-        .cSigma_cong hf3 hawf' (ha.tsubst hΔ hγ) (hb.tsubst (.snoc hΔ (.el hf3 hawf')) (hγ.lift hΔ (.el a0) (.el hf3 hawf')))
-    | _, _, _, _, _, _, _, .cPathP_cong hf3 ha h0 h1, _, _, _ => fun hΔ hγ => by
+        .cSigma_cong hawf' (ha.tsubst hΔ hγ) (hb.tsubst (.snoc hΔ (.el hawf')) (hγ.lift hΔ (.el a0) (.el hawf')))
+    | _, _, _, _, _, _, _, .cPathP_cong ha h0 h1, _, _, _ => fun hΔ hγ => by
         have ha' := ha.tsubst hΔ.dshift hγ.dshift
-        have h0' := h0.tsubst hΔ hγ; change TmEqFrag f3 S _ _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
-        have h1' := h1.tsubst hΔ hγ; change TmEqFrag f3 S _ _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
-        exact .cPathP_cong hf3 ha' h0' h1'
-    | _, _, _, _, _, _, _, .cGlue_cong hf3 hφ ht hb he, _, _, _ => fun hΔ hγ => by
+        have h0' := h0.tsubst hΔ hγ; change TmEq S _ _ _ _ (.el (Tm.tsubst _ _)) at h0'; rw [Tm.dsubst1_tsubst] at h0'
+        have h1' := h1.tsubst hΔ hγ; change TmEq S _ _ _ _ (.el (Tm.tsubst _ _)) at h1'; rw [Tm.dsubst1_tsubst] at h1'
+        exact .cPathP_cong ha' h0' h1'
+    | _, _, _, _, _, _, _, .cGlue_cong hφ ht hb he, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .cGlue_cong hf3 hφ (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
-    | _, _, _, _, _, _, _, .lift_cong hf3 ha, _, _, _ => fun hΔ hγ => .lift_cong hf3 (ha.tsubst hΔ hγ)
-    | _, _, _, _, _, _, _, .glueTm_cong hf3 hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
+        exact .cGlue_cong hφ (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hb.tsubst hΔ hγ) he'
+    | _, _, _, _, _, _, _, .lift_cong ha, _, _, _ => fun hΔ hγ => .lift_cong (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .glueTm_cong hφ hT hB he ht ha hbd, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .glueTm_cong hf3 hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
+        exact .glueTm_cong hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
           (ht.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (ha.tsubst hΔ hγ) (hbd.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .unglue_cong hf3 hφ hT hB he hg, _, _, _ => fun hΔ hγ => by
+    | _, _, _, _, _, _, _, .unglue_cong hφ hT hB he hg, _, _, _ => fun hΔ hγ => by
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
-        exact .unglue_cong hf3 hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he' (hg.tsubst hΔ hγ)
+        exact .unglue_cong hφ (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he' (hg.tsubst hΔ hγ)
 end
 
-theorem TyWfFrag.tsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem TyWf.tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B : Ty d (n + 1)} {u : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hB : TyWfFrag f3 S Φ (.snoc Γ A) B) (hu : HasTypeFrag f3 S Φ Γ u A) :
-    TyWfFrag f3 S Φ Γ (B.tsubst1 u) :=
-  hB.tsubst hΓ (SubValidFrag.single hΓ hu)
+    (hΓ : CtxWf S Φ Γ) (hB : TyWf S Φ (.snoc Γ A) B) (hu : HasType S Φ Γ u A) :
+    TyWf S Φ Γ (B.tsubst1 u) :=
+  hB.tsubst hΓ (SubValid.single hΓ hu)
 
-theorem HasTypeFrag.tsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem HasType.tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B : Ty d (n + 1)} {t : Tm d (n + 1)} {u : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (ht : HasTypeFrag f3 S Φ (.snoc Γ A) t B) (hu : HasTypeFrag f3 S Φ Γ u A) :
-    HasTypeFrag f3 S Φ Γ (t.tsubst1 u) (B.tsubst1 u) :=
-  ht.tsubst hΓ (SubValidFrag.single hΓ hu)
+    (hΓ : CtxWf S Φ Γ) (ht : HasType S Φ (.snoc Γ A) t B) (hu : HasType S Φ Γ u A) :
+    HasType S Φ Γ (t.tsubst1 u) (B.tsubst1 u) :=
+  ht.tsubst hΓ (SubValid.single hΓ hu)
 
-theorem HasTypeFrag.tsubst2 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem HasType.tsubst2 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B : Ty d (n + 1)} {C : Ty d (n + 2)} {t : Tm d (n + 2)} {u1 u0 : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (ht : HasTypeFrag f3 S Φ (.snoc (.snoc Γ A) B) t C)
-    (h1 : HasTypeFrag f3 S Φ Γ u1 A) (h0 : HasTypeFrag f3 S Φ Γ u0 (B.tsubst1 u1)) :
-    HasTypeFrag f3 S Φ Γ (t.tsubst2 u1 u0) (C.tsubst2 u1 u0) :=
-  ht.tsubst hΓ (SubValidFrag.pair2 hΓ h1 h0)
+    (hΓ : CtxWf S Φ Γ) (ht : HasType S Φ (.snoc (.snoc Γ A) B) t C)
+    (h1 : HasType S Φ Γ u1 A) (h0 : HasType S Φ Γ u0 (B.tsubst1 u1)) :
+    HasType S Φ Γ (t.tsubst2 u1 u0) (C.tsubst2 u1 u0) :=
+  ht.tsubst hΓ (SubValid.pair2 hΓ h1 h0)
 
-theorem TyEqFrag.tsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem TyEq.tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B B' : Ty d (n + 1)} {u : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (hB : TyEqFrag f3 S Φ (.snoc Γ A) B B') (hu : HasTypeFrag f3 S Φ Γ u A) :
-    TyEqFrag f3 S Φ Γ (B.tsubst1 u) (B'.tsubst1 u) :=
-  hB.tsubst hΓ (SubValidFrag.single hΓ hu)
+    (hΓ : CtxWf S Φ Γ) (hB : TyEq S Φ (.snoc Γ A) B B') (hu : HasType S Φ Γ u A) :
+    TyEq S Φ Γ (B.tsubst1 u) (B'.tsubst1 u) :=
+  hB.tsubst hΓ (SubValid.single hΓ hu)
 
-theorem TmEqFrag.tsubst1 {f3 : Bool} {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem TmEq.tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B : Ty d (n + 1)} {t t' : Tm d (n + 1)} {u : Tm d n}
-    (hΓ : CtxWfFrag f3 S Φ Γ) (ht : TmEqFrag f3 S Φ (.snoc Γ A) t t' B) (hu : HasTypeFrag f3 S Φ Γ u A) :
-    TmEqFrag f3 S Φ Γ (t.tsubst1 u) (t'.tsubst1 u) (B.tsubst1 u) :=
-  ht.tsubst hΓ (SubValidFrag.single hΓ hu)
-
-/-! ## 7. Full `F3` Stability Exports (`f3 = true`) -/
-
-abbrev SubValid := SubValidFrag true
-
-theorem SubValid.single {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {u : Tm d n}
-    (hΓ : CtxWf S Φ Γ) (hu : HasType S Φ Γ u A) :
-    SubValid S Φ Γ (.snoc Γ A) (TSub.single u) :=
-  SubValidFrag.single hΓ hu
-
-theorem SubValid.pair2 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A : Ty d n} {B : Ty d (n + 1)} {u1 u0 : Tm d n}
-    (hΓ : CtxWf S Φ Γ) (h1 : HasType S Φ Γ u1 A) (h0 : HasType S Φ Γ u0 (B.tsubst1 u1)) :
-    SubValid S Φ Γ (.snoc (.snoc Γ A) B) (TSub.pair2 u1 u0) :=
-  SubValidFrag.pair2 hΓ h1 h0
-
-theorem HasType.sigWeaken {S S' : Sig} (hS : SigPrefix S S')
-    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
-    (h : HasType S Φ Γ t A) : HasType S' Φ Γ t A :=
-  HasTypeFrag.sigWeaken hS h
-
-theorem HasType.dsubst {S : Sig}
-    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
-    (h : HasType S Φ Γ t A) {k : Nat} (σ : DSub k d) :
-    HasType S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ) :=
-  HasTypeFrag.dsubst h σ
-
-theorem HasType.tren {S : Sig}
-    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
-    (h : HasType S Φ Γ t A) {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}
-    (hΔ : CtxWf S Φ Δ) (hρ : RenValid Δ Γ ρ) :
-    HasType S Φ Δ (t.tren ρ) (A.tren ρ) :=
-  HasTypeFrag.tren h hΔ hρ
-
-theorem HasType.tsubst {S : Sig}
-    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}
-    (h : HasType S Φ Γ t A) {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}
-    (hΔ : CtxWf S Φ Δ) (hγ : SubValid S Φ Δ Γ γ) :
-    HasType S Φ Δ (t.tsubst γ) (A.tsubst γ) :=
-  HasTypeFrag.tsubst h hΔ hγ
-
-theorem TyWf.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
-    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B) :
-    TyWf S Φ (.snoc Γ A) B.tshift :=
-  TyWfFrag.tshift hΓ hA hB
-
-theorem HasType.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {t : Tm d n}
-    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (ht : HasType S Φ Γ t B) :
-    HasType S Φ (.snoc Γ A) t.tshift B.tshift :=
-  HasTypeFrag.tshift hΓ hA ht
-
-theorem HasType.dsubst1_face {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {φ : Cof d} {t : Tm (d + 1) n} {A : Ty (d + 1) n}
-    (h : HasType S (φ.dshift :: Φ.dshift) Γ.dshift t A) (r : Dim d) :
-    HasType S (φ :: Φ) Γ (t.dsubst1 r) (A.dsubst1 r) :=
-  HasTypeFrag.dsubst1_face h r
-
-theorem TyEq.dsubst {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
-    (h : TyEq S Φ Γ A B) {k : Nat} (σ : DSub k d) :
-    TyEq S (Φ.dsubst σ) (Γ.dsubst σ) (A.dsubst σ) (B.dsubst σ) :=
-  TyEqFrag.dsubst h σ
-
-theorem TyEq.tsubst {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
-    (h : TyEq S Φ Γ A B) {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}
-    (hΔ : CtxWf S Φ Δ) (hγ : SubValid S Φ Δ Γ γ) :
-    TyEq S Φ Δ (A.tsubst γ) (B.tsubst γ) :=
-  TyEqFrag.tsubst h hΔ hγ
-
-theorem TmEq.dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
-    (h : TmEq S Φ Γ t u A) : TmEq S Φ.dshift Γ.dshift t.dshift u.dshift A.dshift :=
-  TmEqFrag.dshift h
-
-theorem TmEq.dsubst {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
-    (h : TmEq S Φ Γ t u A) {k : Nat} (σ : DSub k d) :
-    TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (u.dsubst σ) (A.dsubst σ) :=
-  TmEqFrag.dsubst h σ
-
-theorem TmEq.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {t u : Tm d n}
-    (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) (h : TmEq S Φ Γ t u B) :
-    TmEq S Φ (.snoc Γ A) t.tshift u.tshift B.tshift :=
-  TmEqFrag.tshift hΓ hA h
-
-theorem TmEq.tsubst {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
-    (h : TmEq S Φ Γ t u A) {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}
-    (hΔ : CtxWf S Φ Δ) (hγ : SubValid S Φ Δ Γ γ) :
-    TmEq S Φ Δ (t.tsubst γ) (u.tsubst γ) (A.tsubst γ) :=
-  TmEqFrag.tsubst h hΔ hγ
+    (hΓ : CtxWf S Φ Γ) (ht : TmEq S Φ (.snoc Γ A) t t' B) (hu : HasType S Φ Γ u A) :
+    TmEq S Φ Γ (t.tsubst1 u) (t'.tsubst1 u) (B.tsubst1 u) :=
+  ht.tsubst hΓ (SubValid.single hΓ hu)
 
 end Feijoa.Rules

@@ -24,11 +24,11 @@ flowchart TD
     Syntax["Feijoa.Syntax\n(Dim, Cof, Term, Subst, SubstLaws)"]
     Rules["Feijoa.Rules\n(CofEntails, Judgments, Stability, Inversion)"]
     Kernel["Feijoa.Kernel\n(Cof decider, Outcome, Eval, Conv, Check)"]
-    Model["Feijoa.Model\n(Presheaf, Step, CubicalPer, Interp, Soundness)"]
+    Model["Feijoa.Model\n(Presheaf, Step, Universe, Kan, Interp, Soundness)"]
     Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Grammar, Parser, Resolve)"]
-    Extract["Feijoa.Extract\n(CoreIR, Residualize, Codec, EmitLean)"]
+    Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
     CLI["Feijoa.CLI / Main\n(Diagnostics, Check, Extract + thin IO driver)"]
-    Audit["Feijoa.Audit\n(45 pinned headline theorem signatures\n& #print axioms checks)"]
+    Audit["Feijoa.Audit\n(50 pinned headline theorem signatures\n& #print axioms checks)"]
     Tests["FeijoaTests\n(positive unit suite + Negative.lean)"]
 
     Syntax --> Rules
@@ -62,15 +62,15 @@ feijoa/
 │   ├── Syntax/                # Dim, Cof, Term, Subst, SubstLaws
 │   ├── Rules/                 # Cof, Judgments, Stability, Inversion
 │   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check
-│   ├── Model/                 # Presheaf, Step, CubicalPer, Interp, Soundness
+│   ├── Model/                 # Presheaf, Step, Universe, Kan, Interp, Soundness
 │   ├── Frontend/              # Span, Lexer, AST, Grammar, Parser, Resolve
-│   ├── Extract/               # CoreIR, Residualize, Codec, EmitLean
+│   ├── Extract/               # CoreIR, Reduce, Residualize, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Check, Extract
 │   ├── Audit.lean             # Headline theorem type pins & #print axioms verification
 │   └── Experiments/           # Concluded PoC 1–6 reference code (never imported by Feijoa.lean)
 ├── FeijoaTests.lean           # Positive unit test suite
 ├── FeijoaTests/Negative.lean  # Negative soundness, cofibration, front-end & extraction corpus
-├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths)
+├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths, Univalence, BinNat)
 ├── scripts/
 │   └── verify.sh              # Single 7-gate command enforcing all mechanical checks
 ├── tests/

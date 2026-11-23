@@ -6,7 +6,7 @@
 2. **Semantic adequacy for observable data:** Showing that closed ground types denote real Lean values (`⟦Bool⟧(0) ≃ Bool`, `⟦Nat⟧(0) ≃ Nat`) so the [extractor](extraction.md) has a clean mathematical specification that distinguishes constructors.
 3. **Justifying univalence and HITs (`F3`–`F4`):** Modeling `Glue`, univalent universes, and `S¹` semantically.
 
-This document explains why the model does **not** replace the syntactic kernel for `feijoa check` (ADR-03), documents the **implemented Mathlib-free `F1`–`F2` architecture** in `Feijoa/Model/` (combining `Type`-valued cubical presheaves `Psh.line` with a 0-dimensional cubical PER over deterministic weak-head reduction), records why we pivoted there from skeleton-erased relational presheaves, and specifies the `HEq`-coherent presheaf family design (validated in PoC 1) that prepares the extension to `F3` univalent universes (`ua`/`Glue`).
+This document explains why the model does **not** replace the syntactic kernel for `feijoa check` (ADR-03), documents the **implemented Mathlib-free full `F1`–`F3` stratified open-dimension cubical PER model** in `Feijoa/Model/` (`18,118` LOC across 6 modules, strictly `[propext, Quot.sound]`, zero `Classical.choice`), and preserves the PoC 1 `HEq`-coherent presheaf blueprint that informed the design.
 
 ## Role boundary: semantic specification, not sole conversion checker
 
@@ -17,31 +17,45 @@ Early Feijoa notes considered translating `.fj` declarations directly into a Lea
 
 Therefore, Feijoa keeps the **syntactic derivation** (`HasType` / `checkDecl`) as the authority for `feijoa check`, and uses `Feijoa/Model` to prove semantic consistency and ground adequacy of `Feijoa/Rules`.
 
-## Implemented `F1`–`F2` model (`Feijoa/Model/`, Mathlib-free, `[propext, Quot.sound]`)
+## Implemented `F1`–`F3` model (`Feijoa/Model/`, Mathlib-free, `[propext, Quot.sound]`)
 
-Mainline `Feijoa/Model/` (`5,362` LOC across 5 modules on Lean `Init` alone, zero `Classical.choice`) proves full `F1`–`F2` consistency and ground adequacy via a two-part architecture:
+Mainline `Feijoa/Model/` (`18,118` LOC across 6 modules on Lean `Init` alone, zero `Classical.choice`, zero `sorry`) proves full `F1`–`F3` semantic soundness, consistency, universe-level separation, univalent path disjointness, and ground `Bool`/`Nat` adequacy via a stratified Kripke open-dimension Cartesian cubical PER architecture (Route 1):
 
-1. **Non-degenerate `Type`-valued Cartesian cubical presheaves (`Feijoa/Model/Presheaf.lean`):**
+1. **Non-degenerate `Type`-valued Cartesian cubical presheaves (`Feijoa/Model/Presheaf.lean`, `171` LOC):**
    - Defines `Psh` over Cartesian cube substitutions `DSub k d` (weakening, endpoints, diagonals) and `Psh.line` in Lean `Type` (never `Prop`).
    - Proves `pathLine_nontrivial` and `pathLine_endpoints_nontrivial`, witnessing that Cartesian cubical lines in Lean `Type` do not collapse under proof irrelevance.
-2. **0-dimensional deterministic weak-head cubical PER (`Step.lean`, `CubicalPer.lean`, `Interp.lean`, `Soundness.lean`):**
-   - **Why we pivoted from skeleton-erased relational presheaves (`M1.4`):** Because `HasType` lives in Lean `Prop`, interpreting extrinsic unannotated `.inl`/`.inr` + `.sumRec` relationally into skeleton-erased presheaves admitted a concrete counterexample where an unused right-branch skeleton mismatch yielded an empty `ArrRel` (logged in [research-log.md](../research-log.md)).
-   - **Why we moved `Step`/`TyRel` to closed 0-dimensional terms (`M2.1`):** In `F2`, face-guarded terms like `split [i = 0 -> u | i = 1 -> v]` or `com` can be stuck at open dimension `d > 0` yet step once `i ↦ 0` or `i ↦ 1`, breaking open-dimension `step_dsubst`. Evaluating closed 0-dimensional terms (`Tm 0 0`) under deterministic weak-head reduction `Step`/`Steps` (unfolding both `defDecl` and `opaqueDecl`, with `CofSat0` deciding closed cofibrations directly) and quantifying open judgments over all satisfying 0-dimensional cube substitutions `ρ : DSub 0 d` avoids all `castSkel`/`castEnv` transport while supporting full `F2` `abort`, `split`, `com`, and `fhcom`.
-   - **Ambient signature prefix induction (`SigOk S_top S`):** Fixing the ambient signature `S_top` lets `sigWf_ok` induct over `SigWf S` without lifting `TyRel` across growing signatures, then instantiates `S_top := S` (`sigWf_sound`).
+2. **Deterministic open-dimension weak-head semantics (`Feijoa/Model/Step.lean`, `962` LOC):**
+   - Defines deterministic weak-head reduction `Step`/`Steps` on dimension-open, term-closed `Tm d 0`, unfolding both `defDecl` and `opaqueDecl` and stepping β/ι, `split`, `com`, `fhcom`, `El`/`lift`, and `Glue`/`glueTm`/`unglue` rules.
+   - Retains `steps_det_nf`, `steps_nf_eq`, and `step_dsubst` stability cleanly (with face-guarded `split`/`com`/`Glue` terms handled uniformly by coherent expansion under all future cube substitutions `τ : DSub m k` inside `CubPer`).
+3. **Stratified Tarski cubical PER universe hierarchy (`Feijoa/Model/Universe.lean`, `3,303` LOC):**
+   - Represents every semantic type at cube dimension `d` as a `CubPer d` (`rel : ∀ {k}, DSub k d → Tm k 0 → Tm k 0 → Prop`) satisfying `PerValid` (symmetry, transitivity, restriction along `DSub`, and coherent weak-head expansion).
+   - Stratifies `SemTyAt S l A1 A2 R` inductively by universe level `l : Nat`, interpreting `Empty`, `Unit`, `Bool`, `Nat` (via stratified `NatPerN`), `Sum`, `Π`, `Σ`, `PathP`, `U j` (`j < l`, decoding codes via `SemTyAt S j`), `El a`, and `Glue φ T e B` (with contractible-fiber `EquivPer`).
+   - Defines `ElPer`, `SplitTyPer`, and `SplitElPer` purely constructively in `Prop` (avoiding `Classical.choice` completely), and proves uniqueness (`semTyAt_unique_left`/`mid`/`right`), monotonicity (`semTyAt_mono`), restriction (`semTyAt_dsubst`), and structural injectivity for all 11 type formers (including `semTyAt_u_inj` and `semTyAt_glue_inj`).
+4. **Uniform Kan composition & fibrancy (`Feijoa/Model/Kan.lean`, `8,671` LOC):**
+   - Proves uniform `semTyAt_com` and `semTyAt_fhcom` across the entire stratified universe hierarchy: `com` in `Empty`, `Unit`, `Bool`, `Nat`, `Sum`, `Π`, `Σ`, `PathP`, `Glue` (Angiuli et al. §2.11 via `contrExtend`/`wglue`), and `U j` (Angiuli et al. §2.12 via `cGlue (α ∨ r = r')` + `idEquiv`), plus `com_refl`, `com_face`, and all `fhcom` computation equations—strictly within `[propext, Quot.sound]`.
+   - Enforces Swan-regularity soundness on open `fhcom`: removing the 4 redundant discrete `*_fhcom` eliminator push-through rules (`emptyRec_fhcom`, `boolRec_fhcom`, `natRec_fhcom`, `sumRec_fhcom`) eliminated an open-dimension regularity collision while preserving all constructor-matching `fhcom_true`/`false`/`zero`/`succ`/`inl`/`inr` reductions.
+5. **Full `F3` semantic interpretation & ambient signature induction (`Feijoa/Model/Interp.lean`, `4,704` LOC):**
+   - Proves mutual structural soundness over all 156 judgment constructors (`interp_ctxWf`, `interp_tyWf`, `interp_hasType`, `interp_tyEq`, `interp_tmEq`) against a fixed ambient signature `S_top` (`SigPrefix S S_top`, `SigOk S_top S`), followed by `sigWf_ok` and `sigWf_sound : AssumptionFree S → SigWf S → SigOk S S`.
+6. **Headline `F3` consistency, disjointness & adequacy theorems (`Feijoa/Model/Soundness.lean`, `307` LOC; all 11 model theorems pinned in `Feijoa/Audit.lean`, strictly `[propext, Quot.sound]`):**
+   - `Feijoa.Model.pathLine_nontrivial`
+   - `Feijoa.Model.sigWf_sound`
+   - `Feijoa.Model.consistency`: `AssumptionFree S → SigWf S → ∀ t, ¬ HasType S [] .nil t .empty`
+   - `Feijoa.Model.bool_disjoint`: `AssumptionFree S → SigWf S → ¬ TmEq S [] .nil .true .false .bool`
+   - `Feijoa.Model.nat_injective`: `AssumptionFree S → SigWf S → TmEq S [] .nil (ofNat m) (ofNat n) .nat → m = n`
+   - `Feijoa.Model.adequacy_bool` & `adequacy_bool_eq` & `adequacy_nat` & `adequacy_nat_eq`: every closed `Bool`/`Nat` term evaluates to a unique canonical Lean `Bool`/`Nat` value
+   - `Feijoa.Model.path_bool_disjoint`: `AssumptionFree S → SigWf S → ∀ p, ¬ HasType S [] .nil p (.pathP .bool .true .false)`
+   - `Feijoa.Model.universe_level_disjoint`: `AssumptionFree S → SigWf S → l1 ≠ l2 → ¬ TyEq S [] .nil (.u l1) (.u l2)`
+   - `Feijoa.Model.path_empty_bool_disjoint`: `AssumptionFree S → SigWf S → ∀ p, ¬ HasType S [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0))`
 
-### Verified `F1`–`F2` theorems pinned in `Feijoa/Audit.lean` (all `[propext, Quot.sound]`)
+### Historical evolution (`M1.4` → `M2.1` → `M3.7`)
 
-- `Feijoa.Model.pathLine_nontrivial`
-- `Feijoa.Model.sigWf_sound`
-- `Feijoa.Model.consistency`: `AssumptionFree S → SigWf S → ∀ t, ¬ HasType S [] .nil t .empty`
-- `Feijoa.Model.bool_disjoint`: `AssumptionFree S → SigWf S → ¬ TmEq S [] .nil .true .false .bool`
-- `Feijoa.Model.nat_injective`: `AssumptionFree S → SigWf S → TmEq S [] .nil (ofNat m) (ofNat n) .nat → m = n`
-- `Feijoa.Model.adequacy_bool` & `adequacy_nat` & `adequacy_nat_eq`: every closed `Bool`/`Nat` term evaluates to a unique canonical Lean `Bool`/`Nat` value
-- `Feijoa.Model.path_bool_disjoint`: `AssumptionFree S → SigWf S → ∀ p, ¬ HasType S [] .nil p (.pathP .bool .true .false)`
+- **Why we pivoted from skeleton-erased relational presheaves (`M1.4`):** Because `HasType` lives in Lean `Prop`, interpreting extrinsic unannotated `.inl`/`.inr` + `.sumRec` relationally into skeleton-erased presheaves admitted a concrete counterexample where an unused right-branch skeleton mismatch yielded an empty `ArrRel` (logged in [research-log.md](../research-log.md)).
+- **Why `M2.1` used a 0-dimensional PER (`CubicalPer.lean`, now retired):** In `F2`, closed 0-dimensional evaluation avoided open-dimension `step_dsubst` subtleties while covering `abort`, `split`, `com`, and `fhcom` on cube-constant type families.
+- **Why `M3.7` upgraded to the Kripke open-dimension cubical PER (`Universe.lean` + `Kan.lean`):** `F3` univalence (`El (ua negEquiv @ i)`) produces genuinely non-constant type lines over open dimension `i`, requiring Kripke open-dimension `CubPer d` with coherent expansion under all future cube substitutions `τ : DSub m k` and level-stratified `SemTyAt S l`.
 
-## Dimension-indexed presheaf family design (PoC 1 & `F3` foundation)
+## Reference blueprint: `HEq`-coherent presheaf families (PoC 1)
 
-While the 0-dimensional PER suffices for `F1`–`F2` consistency and ground adequacy, **`F3` computational univalence (`ua`/`Glue`)** introduces genuinely non-constant type lines `El (ua negEquiv @ i)` where endpoints `0` and `1` cannot be collapsed into a cube-constant `PathP` relation. The `HEq`-coherent Cartesian presheaf family pattern validated in [PoC 1](../experiments/poc1-presheaf-model.md) (`Feijoa/Experiments/PresheafModel.lean`, `3.53 s`, `[propext, Quot.sound]`) is our blueprint for `F3` dimension-indexed fibrant semantics:
+For reference (Route 2 in our `M3.7` evaluation, retained as a design option if `F4` HITs ever motivate a direct `Type`-valued presheaf model), [PoC 1](../experiments/poc1-presheaf-model.md) (`Feijoa/Experiments/PresheafModel.lean`, `3.53 s`, `[propext, Quot.sound]`) established the `HEq`-coherent Cartesian presheaf family pattern below:
 
 ### 1. The Cartesian cube category (`Cube`)
 
@@ -148,16 +162,12 @@ PoC 1 ([report](../experiments/poc1-presheaf-model.md)) empirically measured whi
 
 **Note on `HEq` vs. split CwF for `F2`:** Switching `SemTy` from `Eq.rec` to `HEq` kept transport lines at ~14% of PoC 1 (84 of 587 code lines). When `F2` adds Kan composition `com`, monitor transport density—if `com` naturality pushes `HEq` boilerplate past ~25%, evaluate a split CwF / strictified substitution encoding as an alternative.
 
-## Extension path to `F3` (Universes & `Glue`) and axiom accounting
+## `M3.7` Route Evaluation Outcome & Axiom Accounting
 
-- **Staging `F2` regression safety during `M3.0`–`M3.6`:**
-  - Because `feijoa check` soundness and `feijoa extract` soundness do **not** depend on `Feijoa/Model` (ADR-03), `F3` syntax, rules, kernel, front end, and `negByUA` extraction (`M3.0`–`M3.6`) proceed without blocking on the full `F3` fibrant universe model.
-  - During `M3.0`–`M3.6`, the existing Mathlib-free 0-dimensional cubical PER model remains 100% `sorry`-free and green by explicitly scoping `Model.consistency` and `Model.adequacy_*` to an `IsF2Sig S` fragment predicate (`F2` rules remain continuously verified against regressions).
-- **`F3` semantic consistency & adequacy architecture (`M3.7` — three candidate routes):**
-  Because `El (ua negEquiv @ i)` varies genuinely with dimension `i`, `M3.7` evaluates three concrete routes before committing to the full `F3` universe model:
-  1. **Route 1 — Kripke open-dimension cubical PER over `F3` weak-head reduction (Mathlib-free):** Index `TyRel` by dimension `d` and face context `Φ`, stratify universes by level `l : Nat` (induction on `l` for `U l` / `El`), and interpret `Glue` / `com` fibrantly over open canonical forms. *Upside:* reuses our `Step`/PER machinery and stays Mathlib-free. *Risk:* open-dimension `step_dsubst` requires face-splitting inside the PER definition.
-  2. **Route 2 — `HEq`-coherent dimension-indexed fibrant presheaf families (PoC 1 blueprint, Mathlib-free):** Upgrade PoC 1's `SemTy`/`SemTm` with decidable cofibration sieves, uniform Kan `com` structure, `Glue` closure, and a Hofmann–Streicher universe `U l` in Lean `Type l`. *Upside:* aligns directly with Angiuli et al. MSCS 2021 §§3–4. *Risk:* `HEq` transport density in `com_glue` naturality (monitor against our 25% transport threshold).
-  3. **Route 3 — Optional separate Lake package `FeijoaModel` with Mathlib (ADR-12):** Only if Routes 1–2 show clear payoff from Mathlib's category/presheaf infrastructure, keeping `Feijoa` / `feijoa` strictly Mathlib-free.
-- **Axiom accounting:**
-  - `F1`–`F2` mainline `Feijoa/Model/`: **strictly `[propext, Quot.sound]`** (zero `Classical.choice`, zero Mathlib, all 9 theorems audited in `Feijoa/Audit.lean`).
-  - `F3` fibrant universe models (`M3.7`): if classical reasoning (`Classical.choice`) simplifies Kan fibrancy or universe closure, it is allowed **only** inside `Feijoa/Model`, explicitly allowlisted under `Feijoa.Model` in `Feijoa/Audit.lean` & `scripts/verify.sh`, and strictly isolated from `Feijoa/Kernel`, `Feijoa/Frontend`, and `Feijoa/Extract` (enforced mechanically by Gate `[5/7]` full inter-layer DAG checks).
+- **Selected & verified architecture (`M3.7`, 2026-11-23):** **Route 1 (Mathlib-free Kripke open-dimension cubical PER)** succeeded completely across full `F3` (`U l`, `El`, `lift`, `Glue`, `glue`, `unglue`, `com_glue` §2.11, `com_u` §2.12, `fhcom`, `split`, `abort`, `PathP`, `Π`/`Σ` βη), retiring the temporary `f3 : Bool` / `SigWfF2` staging and `CubicalPer.lean`.
+  - Neither Route 2 (`HEq` presheaf rewrite) nor Route 3 (optional Mathlib `FeijoaModel` package, ADR-12) was needed—the entire `Feijoa/Model/` stack stays 100% Mathlib-free on Lean `Init` alone.
+- **Axiom accounting (audited in `Feijoa/Audit.lean` & `scripts/verify.sh`):**
+  - **All 11 audited `Feijoa.Model.*` theorems** (`pathLine_nontrivial`, `sigWf_sound`, `consistency`, `bool_disjoint`, `nat_injective`, `adequacy_bool`, `adequacy_nat`, `adequacy_nat_eq`, `path_bool_disjoint`, `universe_level_disjoint`, `path_empty_bool_disjoint`) depend **strictly on `[propext, Quot.sound]`** — zero `Classical.choice`, zero `sorryAx`, zero `Lean.ofReduceBool`.
+  - Constructive `Prop`-based `ElPer`, `SplitTyPer`, and `SplitElPer` eliminated every potential `Classical.choice` dependency inside `Universe.lean` and `Kan.lean`, keeping `CLASSICAL_BOUNDARY_ALLOWLIST` strictly restricted to the 2 UTF-8 `String` `Feijoa.CLI.*` wrappers.
+  - Layer isolation remains mechanically enforced by Gate `[5/7]`: `Feijoa.Model` imports only `{Syntax, Rules, Model}` and is never imported by `Kernel`, `Frontend`, `Extract`, or `CLI`.
+- **Extension path to `F4` (`S¹` & `List`):** Extending the Kripke open-dimension PER to `List` follows `NatPerN` (stratified by list length), while `S¹` adds a cubical loop-path PER (`S1Per`) with `fhcom` closure and `S1Rec` computation.

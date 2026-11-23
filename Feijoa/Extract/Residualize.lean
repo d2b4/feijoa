@@ -649,9 +649,9 @@ private theorem hasType_inv_ground {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
   | .natRec _ _ _ _ | .inl _ _ _ | .inr _ _ _ | .sumRec _ _ _ _ _ _ | .lam _ _
   | .app _ _ | .pair _ _ _ _ | .fst _ | .snd _ | .plam _ _ _ _ | .papp _ _
   | .abort _ _ | .split _ _ _ _ _ | .com _ _ _ _ | .fhcom _ _ _ _ _ | .ann _ _
-  | .cEmpty _ _ _ | .cUnit _ _ _ | .cBool _ _ _ | .cNat _ _ _ | .cU _ _ _
-  | .cSum _ _ _ | .cPi _ _ _ | .cSigma _ _ _ | .cPathP _ _ _ _ | .cGlue _ _ _ _
-  | .lift _ _ | .glueTm _ _ _ _ _ _ _ | .unglue _ _ _ _ _ =>
+  | .cEmpty _ _ | .cUnit _ _ | .cBool _ _ | .cNat _ _ | .cU _ _
+  | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _
+  | .lift _ | .glueTm _ _ _ _ _ _ | .unglue _ _ _ _ =>
       exact ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩
 termination_by structural h
 
@@ -667,7 +667,7 @@ theorem CStep.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
         TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
       rw [tm_closedShift_zero, ty_closedShift_zero] at hdelta
       rw [ty_closedShift_zero] at hEq
-      have hteq := TmEqFrag.conv hdelta hEq
+      have hteq := TmEq.conv hdelta hEq
       exact ⟨hteq, (hteq.hasTypes hSig).2⟩
   | ann_beta =>
       obtain ⟨hA, ht', hEq⟩ := ht.inv_ann hSig
@@ -796,7 +796,7 @@ theorem CStep.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
       exact ⟨hcon, (hcon.hasTypes hSig).2⟩
   | @com_unit _ r' _ _ _ =>
       obtain ⟨_, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-      have hteq := TmEqFrag.conv (TmEq.com_unit (r' := r') ht1 hb hcap) hEq
+      have hteq := TmEq.conv (TmEq.com_unit (r' := r') ht1 hb hcap) hEq
       exact ⟨hteq, (hteq.hasTypes hSig).2⟩
   | com_pi =>
       obtain ⟨hPi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
@@ -952,7 +952,7 @@ theorem CStep.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
       have hpappEq : TmEq S [] .nil (.papp (.boolRec C s.dshift p1 p2) q) (.papp (.boolRec C s'.dshift p1 p2) q) (.u l) :=
         (TmEq.papp_cong hbrEq (.refl q)).conv hApEq
       have hTyStep : TyEq S [] .nil (.el (.papp (.boolRec C s.dshift p1 p2) q)) (.el (.papp (.boolRec C s'.dshift p1 p2) q)) :=
-        TyEqFrag.el_cong rfl hpappEq
+        TyEq.el_cong hpappEq
       have hteq := (TmEq.com_cong hTyStep (.refl r) (.refl r')
         ⟨.head [] φ, .head [] φ⟩ (.refl ht1) (.refl hb) hcap).conv hEq
       exact ⟨hteq, (hteq.hasTypes hSig).2⟩
@@ -1167,7 +1167,7 @@ theorem ExtRelSh.expand {S : Sig} (hSig : SigWf S) :
   | .erased, _, _, _, none, _, ht, _, _, _ => ht
   | .erased, _, _, _, some _, _, _, _, _, hrel => False.elim hrel
   | .unit, _, _, _, some .unit, (), ht, hsteps, hteq, hrel =>
-      ⟨ht, hrel.2.1, hsteps.trans hrel.2.2.1, (TmEqFrag.conv hteq hrel.2.1).trans hrel.2.2.2⟩
+      ⟨ht, hrel.2.1, hsteps.trans hrel.2.2.1, (TmEq.conv hteq hrel.2.1).trans hrel.2.2.2⟩
   | .unit, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .unit, _, _, _, some .bool, _, _, _, _, hrel
   | .unit, _, _, _, some .nat, _, _, _, _, hrel
@@ -1175,7 +1175,7 @@ theorem ExtRelSh.expand {S : Sig} (hSig : SigWf S) :
   | .unit, _, _, _, some (.sum _ _), _, _, _, _, hrel
   | .unit, _, _, _, some (.arr _ _), _, _, _, _, hrel => False.elim hrel
   | .bool, _, _, _, some .bool, _, ht, hsteps, hteq, hrel =>
-      ⟨ht, hrel.2.1, hsteps.trans hrel.2.2.1, (TmEqFrag.conv hteq hrel.2.1).trans hrel.2.2.2⟩
+      ⟨ht, hrel.2.1, hsteps.trans hrel.2.2.1, (TmEq.conv hteq hrel.2.1).trans hrel.2.2.2⟩
   | .bool, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .bool, _, _, _, some .unit, _, _, _, _, hrel
   | .bool, _, _, _, some .nat, _, _, _, _, hrel
@@ -1183,7 +1183,7 @@ theorem ExtRelSh.expand {S : Sig} (hSig : SigWf S) :
   | .bool, _, _, _, some (.sum _ _), _, _, _, _, hrel
   | .bool, _, _, _, some (.arr _ _), _, _, _, _, hrel => False.elim hrel
   | .nat, _, _, _, some .nat, _, ht, hsteps, hteq, hrel =>
-      ⟨ht, hrel.2.1, hrel.2.2.1.expand hsteps, (TmEqFrag.conv hteq hrel.2.1).trans hrel.2.2.2⟩
+      ⟨ht, hrel.2.1, hrel.2.2.1.expand hsteps, (TmEq.conv hteq hrel.2.1).trans hrel.2.2.2⟩
   | .nat, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .nat, _, _, _, some .unit, _, _, _, _, hrel
   | .nat, _, _, _, some .bool, _, _, _, _, hrel
@@ -1196,10 +1196,10 @@ theorem ExtRelSh.expand {S : Sig} (hSig : SigWf S) :
       cases v with
       | inl v1 =>
           obtain ⟨u, hst, heq, hu⟩ := hrest
-          exact ⟨u, hsteps.trans hst, (TmEqFrag.conv hteq hEq).trans heq, hu⟩
+          exact ⟨u, hsteps.trans hst, (TmEq.conv hteq hEq).trans heq, hu⟩
       | inr v2 =>
           obtain ⟨u, hst, heq, hu⟩ := hrest
-          exact ⟨u, hsteps.trans hst, (TmEqFrag.conv hteq hEq).trans heq, hu⟩
+          exact ⟨u, hsteps.trans hst, (TmEq.conv hteq hEq).trans heq, hu⟩
   | .sum _ _, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .sum _ _, _, _, _, some .unit, _, _, _, _, hrel
   | .sum _ _, _, _, _, some .bool, _, _, _, _, hrel
@@ -1210,21 +1210,21 @@ theorem ExtRelSh.expand {S : Sig} (hSig : SigWf S) :
       obtain ⟨_, A1, A2, hEq, hr⟩ := hrel
       have htS := HasType.conv ht hEq
       exact ⟨ht, A1, A2, hEq,
-        ExtRelSh.expand hSig (.fst htS) hsteps.fst (.fst_cong (TmEqFrag.conv hteq hEq)) hr⟩
+        ExtRelSh.expand hSig (.fst htS) hsteps.fst (.fst_cong (TmEq.conv hteq hEq)) hr⟩
   | .sigL _, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .sigR s2, _, _, _, some T, _, ht, hsteps, hteq, hrel => by
       obtain ⟨_, A1, A2, hEq, hr⟩ := hrel
       have htS := HasType.conv ht hEq
       have hA2wf : TyWf S [] (.snoc .nil A1) A2 := (tyWf_inv_sigma (htS.tyWf hSig)).2
       have hTyConv : TyEq S [] .nil (A2.tsubst1 (.fst _)) (A2.tsubst1 (.fst _)) :=
-        (TyEq.tsubst1_cong .nil hA2wf (.fst htS) (.fst_cong (TmEqFrag.conv hteq hEq))).sym
+        (TyEq.tsubst1_cong .nil hA2wf (.fst htS) (.fst_cong (TmEq.conv hteq hEq))).sym
       have hr' := ExtRelSh.conv hTyConv hr
       exact ⟨ht, A1, A2, hEq,
-        ExtRelSh.expand hSig (.snd htS) hsteps.snd (.snd_cong (TmEqFrag.conv hteq hEq)) hr'⟩
+        ExtRelSh.expand hSig (.snd htS) hsteps.snd (.snd_cong (TmEq.conv hteq hEq)) hr'⟩
   | .sigR _, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .sigB s1 s2, _, _, _, some (.pair T1 T2), _, ht, hsteps, hteq, hrel => by
       obtain ⟨_, A1, A2, hEq, t1, t2, hst, heq, h1r, h2r⟩ := hrel
-      exact ⟨ht, A1, A2, hEq, t1, t2, hsteps.trans hst, (TmEqFrag.conv hteq hEq).trans heq, h1r, h2r⟩
+      exact ⟨ht, A1, A2, hEq, t1, t2, hsteps.trans hst, (TmEq.conv hteq hEq).trans heq, h1r, h2r⟩
   | .sigB _ _, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .sigB _ _, _, _, _, some .unit, _, _, _, _, hrel
   | .sigB _ _, _, _, _, some .bool, _, _, _, _, hrel
@@ -1235,14 +1235,14 @@ theorem ExtRelSh.expand {S : Sig} (hSig : SigWf S) :
       obtain ⟨_, A1, A2, hEq, hr⟩ := hrel
       have htP := HasType.conv ht hEq
       exact ⟨ht, A1, A2, hEq, fun u hu =>
-        ExtRelSh.expand hSig (.app htP hu) hsteps.app (.app_cong (TmEqFrag.conv hteq hEq) (.refl hu)) (hr u hu)⟩
+        ExtRelSh.expand hSig (.app htP hu) hsteps.app (.app_cong (TmEq.conv hteq hEq) (.refl hu)) (hr u hu)⟩
   | .piDrop _, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .piKeep s1 s2, _, _, _, some (.arr T1 T2), _, ht, hsteps, hteq, hrel => by
       obtain ⟨_, A1, A2, hEq, hr⟩ := hrel
       have htP := HasType.conv ht hEq
       exact ⟨ht, A1, A2, hEq, fun u x hux =>
         ExtRelSh.expand hSig (.app htP hux.hasType) hsteps.app
-          (.app_cong (TmEqFrag.conv hteq hEq) (.refl hux.hasType)) (hr u x hux)⟩
+          (.app_cong (TmEq.conv hteq hEq) (.refl hux.hasType)) (hr u x hux)⟩
   | .piKeep _ _, _, _, _, none, _, _, _, _, hrel => False.elim hrel
   | .piKeep _ _, _, _, _, some .unit, _, _, _, _, hrel
   | .piKeep _ _, _, _, _, some .bool, _, _, _, _, hrel
@@ -1282,7 +1282,7 @@ private theorem ExtRelSh.elim_sum {S : Sig} (hSig : SigWf S) {A1 A2 : Ty 0 0} {t
   cases v with
   | inl v1 =>
       obtain ⟨u, hst, heq, hu⟩ := hrest
-      refine ⟨u, hst, TmEqFrag.conv heq hEq.sym, ?_⟩
+      refine ⟨u, hst, TmEq.conv heq hEq.sym, ?_⟩
       cases hs1 : s1.toIR with
       | none => rw [hs1] at hu; exact ⟨hu.1, .conv hu.2 h1.sym⟩
       | some T1' =>
@@ -1291,7 +1291,7 @@ private theorem ExtRelSh.elim_sum {S : Sig} (hSig : SigWf S) {A1 A2 : Ty 0 0} {t
           exact ⟨rfl, ExtRelSh.conv h1.sym hru⟩
   | inr v2 =>
       obtain ⟨u, hst, heq, hu⟩ := hrest
-      refine ⟨u, hst, TmEqFrag.conv heq hEq.sym, ?_⟩
+      refine ⟨u, hst, TmEq.conv heq hEq.sym, ?_⟩
       cases hs2 : s2.toIR with
       | none => rw [hs2] at hu; exact ⟨hu.1, .conv hu.2 h2.sym⟩
       | some T2' =>
@@ -1325,7 +1325,7 @@ private theorem ExtRelSh.elim_sigB {S : Sig} (hSig : SigWf S) {A1 : Ty 0 0} {A2 
   obtain ⟨h1, h2⟩ := hEq.sigma_inj hSig
   have h1r' := ExtRelSh.conv h1.sym h1r
   have h2r' := ExtRelSh.conv (h2.sym.tsubst1 .nil h1r'.hasType) h2r
-  exact ⟨t1, t2, hst, TmEqFrag.conv heq hEq.sym, h1r', h2r'⟩
+  exact ⟨t1, t2, hst, TmEq.conv heq hEq.sym, h1r', h2r'⟩
 
 private theorem ExtRelSh.elim_piDrop {S : Sig} (hSig : SigWf S) {A1 : Ty 0 0} {A2 : Ty 0 1}
     {t : Tm 0 0} {s2 : EShape} {T : IRTy} {v : T.denote}
@@ -2877,8 +2877,8 @@ private theorem liftBool_com_branch_hasType {S : Sig} (hSig : SigWf S)
   rw [htsub_tshift .false] at hp2
   have hp1' : HasType S [] Γ.dshift p1 (.pathP Ap a0 a1) := .conv hp1 hCEq
   have hp2' : HasType S [] Γ.dshift p2 (.pathP Ap a0 a1) := .conv hp2 hCEq
-  have hA1 : TyWf S [] Γ.dshift A1 := TyWfFrag.el rfl (.conv (.papp hp1' (.var 0)) hApEq)
-  have hA2 : TyWf S [] Γ.dshift A2 := TyWfFrag.el rfl (.conv (.papp hp2' (.var 0)) hApEq)
+  have hA1 : TyWf S [] Γ.dshift A1 := TyWf.el (.conv (.papp hp1' (.var 0)) hApEq)
+  have hA2 : TyWf S [] Γ.dshift A2 := TyWf.el (.conv (.papp hp2' (.var 0)) hApEq)
   have hscr0 : HasType S [] Γ scr0 .bool := by
     have h0 := hscrD.dsubst (DSub.single (.zero (d := 0)))
     rw [← hscrEq] at h0
@@ -2917,11 +2917,11 @@ private theorem liftBool_com_branch_hasType {S : Sig} (hSig : SigWf S)
     | zero =>
         have e1 := (TmEq.papp_zero hbrQ).conv hApEqQ
         have e2 := (TmEq.papp_zero hpQ).conv hApEqQ
-        exact TyEqFrag.el_cong rfl (e1.trans e2.sym)
+        exact TyEq.el_cong (e1.trans e2.sym)
     | one =>
         have e1 := (TmEq.papp_one hbrQ).conv hApEqQ
         have e2 := (TmEq.papp_one hpQ).conv hApEqQ
-        exact TyEqFrag.el_cong rfl (e1.trans e2.sym)
+        exact TyEq.el_cong (e1.trans e2.sym)
     | var i => exact Fin.elim0 i
   have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
   have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
@@ -3094,7 +3094,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                                 have h0 : TmEq S [] .nil (.const c) body.closedShift A.closedShift :=
                                   TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
                                 rw [tm_closedShift_zero, ty_closedShift_zero] at h0
-                                exact TmEqFrag.conv h0 hAA'
+                                exact TmEq.conv h0 hAA'
                               exact ExtRelSh.expand hSig hcTy (.single (.const_def hc)) hdelta hbr
   | .emptyRec _ _ => simp [lowerTmWith.lowerBody] at hB
   | .tt =>

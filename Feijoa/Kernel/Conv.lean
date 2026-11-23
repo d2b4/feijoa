@@ -549,7 +549,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
         | sum A2 B2 =>
             obtain ⟨h1, h2⟩ := convAnd_true h
             cases hA' with | sum hA1 hB1 => cases hB' with | sum hA2 hB2 =>
-              exact hAEq.trans ((TyEqFrag.sum (ihTy hA1 hA2 h1) (ihTy hB1 hB2 h2)).trans hBEq.sym)
+              exact hAEq.trans ((TyEq.sum (ihTy hA1 hA2 h1) (ihTy hB1 hB2 h2)).trans hBEq.sym)
         | _ => cases h
     | pi A1 B1 =>
         cases B' with
@@ -557,7 +557,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
             obtain ⟨h1, h2⟩ := convAnd_true h
             cases hA' with | pi hA1 hB1 => cases hB' with | pi hA2 hB2 =>
               have hAeq := ihTy hA1 hA2 h1
-              exact hAEq.trans ((TyEqFrag.pi hA1 hAeq (ihTy hB1 (hB2.ctxConv1 hA1 hAeq) h2)).trans hBEq.sym)
+              exact hAEq.trans ((TyEq.pi hA1 hAeq (ihTy hB1 (hB2.ctxConv1 hA1 hAeq) h2)).trans hBEq.sym)
         | _ => cases h
     | sigma A1 B1 =>
         cases B' with
@@ -565,7 +565,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
             obtain ⟨h1, h2⟩ := convAnd_true h
             cases hA' with | sigma hA1 hB1 => cases hB' with | sigma hA2 hB2 =>
               have hAeq := ihTy hA1 hA2 h1
-              exact hAEq.trans ((TyEqFrag.sigma hA1 hAeq (ihTy hB1 (hB2.ctxConv1 hA1 hAeq) h2)).trans hBEq.sym)
+              exact hAEq.trans ((TyEq.sigma hA1 hAeq (ihTy hB1 (hB2.ctxConv1 hA1 hAeq) h2)).trans hBEq.sym)
         | _ => cases h
     | pathP A1 a0 b0 =>
         cases B' with
@@ -576,7 +576,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               have hAeq := ihTy hA1 hA2 h1
               have ha1' := HasType.conv ha1 (hAeq.dsubst1 .zero).sym
               have hb1' := HasType.conv hb1 (hAeq.dsubst1 .one).sym
-              exact hAEq.trans ((TyEqFrag.pathP hAeq (ihTm ha0 ha1' h2) (ihTm hb0 hb1' h3)).trans hBEq.sym)
+              exact hAEq.trans ((TyEq.pathP hAeq (ihTm ha0 ha1' h2) (ihTm hb0 hb1' h3)).trans hBEq.sym)
         | _ => cases h
     | glue φ1 T1 e1 B1 =>
         cases B' with
@@ -587,7 +587,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 simp only [hφDec, ↓reduceIte] at h
                 obtain ⟨h1, hrest⟩ := convAnd_true h
                 obtain ⟨h2, h3⟩ := convAnd_true hrest
-                cases hA' with | glue _ hT1 hB1 he1 => cases hB' with | glue _ hT2 hB2 he2 =>
+                cases hA' with | glue hT1 hB1 he1 => cases hB' with | glue hT2 hB2 he2 =>
                   have hφ := cofEqDec_sound Φ φ1 φ2 hφDec
                   have hT2' := hT2.faceCut (faceEntails_cons_of_cofEq (CofEq.symm hφ))
                   have hTEq := ihTy hT1 hT2' h1
@@ -595,19 +595,19 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   have he2_face := he2.faceCut (faceEntails_cons_of_cofEq (CofEq.symm hφ))
                   have hEqTy := equivTy_cong hT1 (hB1.faceCons φ1) hTEq (hBEq0.faceCons φ1)
                   have he2' := HasType.conv he2_face hEqTy.sym
-                  exact hAEq.trans ((TyEqFrag.glue_cong rfl hφ hTEq hBEq0 (ihTm he1 he2' h3)).trans hBEq.sym)
+                  exact hAEq.trans ((TyEq.glue_cong hφ hTEq hBEq0 (ihTm he1 he2' h3)).trans hBEq.sym)
         | _ => cases h
     | el a1 =>
         cases B' with
         | el a2 =>
-            cases hA' with | el _ ha1 => cases hB' with | el _ ha2 =>
+            cases hA' with | el ha1 => cases hB' with | el ha2 =>
               have hNeut : convNeutBool cneut Φ Γ a1 a2 = .ok true → TyEq S Φ Γ A B := fun hn => by
                 obtain ⟨res, hr, hf⟩ := CheckOutcome.bind_ok hn
                 cases res with
                 | none => cases hf
                 | some T0 =>
                     obtain ⟨heq0, hT01, _⟩ := ihNeut ha1 ha2 hr
-                    exact hAEq.trans ((TyEqFrag.el_cong rfl (.conv heq0 hT01)).trans hBEq.sym)
+                    exact hAEq.trans ((TyEq.el_cong (.conv heq0 hT01)).trans hBEq.sym)
               have hRhs :
                   (match a2 with
                    | .split φ2 t2 ψ2 u2 =>
@@ -619,20 +619,20 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                     obtain ⟨h21, h22⟩ := convAnd_true h2
                     obtain ⟨hcov, hU, ht2, hu2, hov⟩ := ha2.inv_split hSig
                     have hL : TyEq S (φ2 :: Φ) Γ (.el (.split φ2 t2 ψ2 u2)) (.el t2) :=
-                      .el_cong rfl (.split_l (.head Φ φ2) (hU.faceCons φ2)
+                      .el_cong (.split_l (.head Φ φ2) (hU.faceCons φ2)
                         (ht2.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                         (hu2.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                         (hov.faceWeaken fun _ hx => by
                           cases hx with | head => exact .head _ | tail _ hx2 => cases hx2 with | head => exact .tail _ (.head _) | tail _ h' => exact .tail _ (.tail _ (.tail _ h'))))
                     have hR : TyEq S (ψ2 :: Φ) Γ (.el (.split φ2 t2 ψ2 u2)) (.el u2) :=
-                      .el_cong rfl (.split_r (.head Φ ψ2) (hU.faceCons ψ2)
+                      .el_cong (.split_r (.head Φ ψ2) (hU.faceCons ψ2)
                         (ht2.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                         (hu2.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                         (hov.faceWeaken fun _ hx => by
                           cases hx with | head => exact .head _ | tail _ hx2 => cases hx2 with | head => exact .tail _ (.head _) | tail _ h' => exact .tail _ (.tail _ (.tail _ h'))))
-                    have hmid := TyEq.split hcov (.el rfl ha1) (.el rfl ha2)
-                      ((ihTy (.el rfl (ha1.faceCons φ2)) (.el rfl ht2) h21).trans hL.sym)
-                      ((ihTy (.el rfl (ha1.faceCons ψ2)) (.el rfl hu2) h22).trans hR.sym)
+                    have hmid := TyEq.split hcov (.el ha1) (.el ha2)
+                      ((ihTy (.el (ha1.faceCons φ2)) (.el ht2) h21).trans hL.sym)
+                      ((ihTy (.el (ha1.faceCons ψ2)) (.el hu2) h22).trans hR.sym)
                     exact hAEq.trans (hmid.trans hBEq.sym)
                 | _ => exact hNeut h2
               cases a1 with
@@ -640,20 +640,20 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   obtain ⟨h11, h12⟩ := convAnd_true h
                   obtain ⟨hcov, hU, ht1, hu1, hov⟩ := ha1.inv_split hSig
                   have hL : TyEq S (φ1 :: Φ) Γ (.el (.split φ1 t1 ψ1 u1)) (.el t1) :=
-                    .el_cong rfl (.split_l (.head Φ φ1) (hU.faceCons φ1)
+                    .el_cong (.split_l (.head Φ φ1) (hU.faceCons φ1)
                       (ht1.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                       (hu1.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                       (hov.faceWeaken fun _ hx => by
                         cases hx with | head => exact .head _ | tail _ hx2 => cases hx2 with | head => exact .tail _ (.head _) | tail _ h' => exact .tail _ (.tail _ (.tail _ h'))))
                   have hR : TyEq S (ψ1 :: Φ) Γ (.el (.split φ1 t1 ψ1 u1)) (.el u1) :=
-                    .el_cong rfl (.split_r (.head Φ ψ1) (hU.faceCons ψ1)
+                    .el_cong (.split_r (.head Φ ψ1) (hU.faceCons ψ1)
                       (ht1.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                       (hu1.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
                       (hov.faceWeaken fun _ hx => by
                         cases hx with | head => exact .head _ | tail _ hx2 => cases hx2 with | head => exact .tail _ (.head _) | tail _ h' => exact .tail _ (.tail _ (.tail _ h'))))
-                  have hmid := TyEq.split hcov (.el rfl ha1) (.el rfl ha2)
-                    (hL.trans (ihTy (.el rfl ht1) (.el rfl (ha2.faceCons φ1)) h11))
-                    (hR.trans (ihTy (.el rfl hu1) (.el rfl (ha2.faceCons ψ1)) h12))
+                  have hmid := TyEq.split hcov (.el ha1) (.el ha2)
+                    (hL.trans (ihTy (.el ht1) (.el (ha2.faceCons φ1)) h11))
+                    (hR.trans (ihTy (.el hu1) (.el (ha2.faceCons ψ1)) h12))
                   exact hAEq.trans (hmid.trans hBEq.sym)
               | _ => exact hRhs h
         | _ => cases h
@@ -792,7 +792,7 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
               obtain ⟨h1, h2⟩ := convAnd_true h
               obtain ⟨_, ha1, hb1, hEq1⟩ := ht.inv_cSum hSig
               obtain ⟨_, ha2, hb2, hEq2⟩ := hu.inv_cSum hSig
-              exact .cSum_cong rfl (ihTm (.conv ha1 hEq1) (.conv ha2 hEq2) h1)
+              exact .cSum_cong (ihTm (.conv ha1 hEq1) (.conv ha2 hEq2) h1)
                 (ihTm (.conv hb1 hEq1) (.conv hb2 hEq2) h2)
           | _ => exact hNeut h
       | cPi a1 b1 =>
@@ -805,10 +805,10 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
               have ha1' := HasType.conv ha1 hEq1
               have haEq := ihTm ha1' (.conv ha2 hEq2) h1
               have hb1' : HasType S Φ (.snoc Γ (.el a1)) b1 (.u l) :=
-                .conv hb1 (hEq1.tshift ha1.ctxWf (.el rfl ha1))
+                .conv hb1 (hEq1.tshift ha1.ctxWf (.el ha1))
               have hb2' : HasType S Φ (.snoc Γ (.el a1)) b2 (.u l) :=
-                (HasType.conv hb2 (hEq2.tshift ha2.ctxWf (.el rfl ha2))).ctxConv1 (.el rfl ha1) (.el_cong rfl haEq)
-              exact .cPi_cong rfl ha1' haEq (ihTm hb1' hb2' h2)
+                (HasType.conv hb2 (hEq2.tshift ha2.ctxWf (.el ha2))).ctxConv1 (.el ha1) (.el_cong haEq)
+              exact .cPi_cong ha1' haEq (ihTm hb1' hb2' h2)
           | _ => exact hNeut h
       | cSigma a1 b1 =>
           cases u with
@@ -820,10 +820,10 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
               have ha1' := HasType.conv ha1 hEq1
               have haEq := ihTm ha1' (.conv ha2 hEq2) h1
               have hb1' : HasType S Φ (.snoc Γ (.el a1)) b1 (.u l) :=
-                .conv hb1 (hEq1.tshift ha1.ctxWf (.el rfl ha1))
+                .conv hb1 (hEq1.tshift ha1.ctxWf (.el ha1))
               have hb2' : HasType S Φ (.snoc Γ (.el a1)) b2 (.u l) :=
-                (HasType.conv hb2 (hEq2.tshift ha2.ctxWf (.el rfl ha2))).ctxConv1 (.el rfl ha1) (.el_cong rfl haEq)
-              exact .cSigma_cong rfl ha1' haEq (ihTm hb1' hb2' h2)
+                (HasType.conv hb2 (hEq2.tshift ha2.ctxWf (.el ha2))).ctxConv1 (.el ha1) (.el_cong haEq)
+              exact .cSigma_cong ha1' haEq (ihTm hb1' hb2' h2)
           | _ => exact hNeut h
       | cPathP a1 u0 v0 =>
           cases u with
@@ -834,9 +834,9 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
               obtain ⟨_, ha1, hu0, hv0, hEq1⟩ := ht.inv_cPathP hSig
               obtain ⟨_, ha2, hu1, hv1, hEq2⟩ := hu.inv_cPathP hSig
               have haEq := ihTm (.conv ha1 hEq1.dshift) (.conv ha2 hEq2.dshift) h1
-              have hu1' := HasType.conv hu1 (TyEqFrag.el_cong rfl (haEq.dsubst1 .zero)).sym
-              have hv1' := HasType.conv hv1 (TyEqFrag.el_cong rfl (haEq.dsubst1 .one)).sym
-              exact .cPathP_cong rfl haEq (ihTm hu0 hu1' h2) (ihTm hv0 hv1' h3)
+              have hu1' := HasType.conv hu1 (TyEq.el_cong (haEq.dsubst1 .zero)).sym
+              have hv1' := HasType.conv hv1 (TyEq.el_cong (haEq.dsubst1 .one)).sym
+              exact .cPathP_cong haEq (ihTm hu0 hu1' h2) (ihTm hv0 hv1' h3)
           | _ => exact hNeut h
       | cGlue φ1 t1 e1 b1 =>
           cases u with
@@ -857,10 +857,10 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
                   have hb1' := HasType.conv hb1 hEq1
                   have hbEq := ihTm hb1' (.conv hb2 hEq2) h2
                   have he2_face := he2.faceCut (faceEntails_cons_of_cofEq (CofEq.symm hφ))
-                  have hEqTy := equivTy_cong (TyWfFrag.el rfl ht1') ((TyWfFrag.el rfl hb1').faceCons φ1)
-                    (.el_cong rfl htEq) (.el_cong rfl (hbEq.faceCons φ1))
+                  have hEqTy := equivTy_cong (TyWf.el ht1') ((TyWf.el hb1').faceCons φ1)
+                    (.el_cong htEq) (.el_cong (hbEq.faceCons φ1))
                   have he2' := HasType.conv he2_face hEqTy.sym
-                  exact .cGlue_cong rfl hφ htEq hbEq (ihTm he1 he2' h3)
+                  exact .cGlue_cong hφ htEq hbEq (ihTm he1 he2' h3)
           | _ => exact hNeut h
       | lift a1 =>
           cases u with
@@ -871,7 +871,7 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
               | succ k =>
                   obtain ⟨_, ha1, hEq1⟩ := ht.inv_lift hSig
                   obtain ⟨_, ha2, hEq2⟩ := hu.inv_lift hSig
-                  exact .lift_cong rfl (ihTm (.conv ha1 (TyEq.u_pred_inj hEq1)) (.conv ha2 (TyEq.u_pred_inj hEq2)) h)
+                  exact .lift_cong (ihTm (.conv ha1 (TyEq.u_pred_inj hEq1)) (.conv ha2 (TyEq.u_pred_inj hEq2)) h)
           | _ => exact hNeut h
       | _ => exact hNeut h
   | _ => exact hNeut h
@@ -982,17 +982,17 @@ private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   | glue φ T e B =>
       obtain ⟨h1, h2⟩ := convAnd_true h
       cases hA' with
-      | glue _ hT hB he =>
+      | glue hT hB he =>
           have hFace : TyEq S (φ :: Φ) Γ (.glue φ T e B) T :=
-            .glue_face rfl (.head Φ φ)
+            .glue_face (.head Φ φ)
               (hT.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
               (hB.faceCons φ)
               (he.faceWeaken fun _ hx => by cases hx with | head => exact .head _ | tail _ h' => exact .tail _ (.tail _ h'))
           have htT : HasType S (φ :: Φ) Γ t T := .conv (ht0.faceCons φ) hFace
           have huT : HasType S (φ :: Φ) Γ u T := .conv (hu0.faceCons φ) hFace
           have hTeq := ihTm htT huT h1
-          have hBeq := ihTm (.unglue rfl hT hB he ht0) (.unglue rfl hT hB he hu0) h2
-          exact .conv (.glue_eta rfl hT hB he ht0 hu0 hTeq hBeq) hAEq.sym
+          have hBeq := ihTm (.unglue hT hB he ht0) (.unglue hT hB he hu0) h2
+          exact .conv (.glue_eta hT hB he ht0 hu0 hTeq hBeq) hAEq.sym
   | empty | bool | nat | sum _ _ | u _ | el _ =>
       obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
       obtain ⟨u1, hu1_ok, h⟩ := CheckOutcome.bind_ok h
@@ -1433,7 +1433,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   obtain ⟨U1, hU1, hB1, he1, hg1, hT1⟩ := ht.inv_unglue hSig
                   obtain ⟨U2, _, _, _, hg2, hT2⟩ := hu.inv_unglue hSig
                   obtain ⟨hgEq, hTg1, _⟩ := ihNeut hg1 hg2 hr
-                  exact ⟨.unglue_cong rfl (CofEq.refl Φ φ1) hU1 (.refl hB1) (.refl he1) (.conv hgEq hTg1),
+                  exact ⟨.unglue_cong (CofEq.refl Φ φ1) hU1 (.refl hB1) (.refl he1) (.conv hgEq hTg1),
                     hT1, hT2⟩
           · cases h
       | _ => simp only [convNeutStep] at h; cases h

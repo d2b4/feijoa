@@ -204,8 +204,7 @@ example :
 #print axioms Feijoa.Kernel.checkDecl_sound
 #print axioms Feijoa.Kernel.checkSig_sound
 
-/-! ## Fragment `F1`/`F2` — Layer 4: Mathlib-Free Cubical PER Model, Consistency & Adequacy
-    (Scoped to `SigWfF2`/`HasTypeF2`/`TmEqF2` until `M3.7` completes the full `F3` semantic model.) -/
+/-! ## Fragment `F1`/`F2`/`F3` — Layer 4: Mathlib-Free Stratified Cubical PER Model, Consistency & Adequacy -/
 
 example :
     ∃ l1 l2 : (Feijoa.Model.Psh.line Feijoa.Model.Psh.dim).obj 0, l1 ≠ l2 :=
@@ -213,50 +212,62 @@ example :
 
 example :
     ∀ {S : Feijoa.Syntax.Sig},
-      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S → Feijoa.Model.SigOk S S :=
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S → Feijoa.Model.SigOk S S :=
   @Feijoa.Model.sigWf_sound
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S →
-      ∀ (t : Feijoa.Syntax.Tm 0 0), ¬ Feijoa.Rules.HasTypeF2 S [] .nil t .empty :=
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (t : Feijoa.Syntax.Tm 0 0), ¬ Feijoa.Rules.HasType S [] .nil t .empty :=
   @Feijoa.Model.consistency
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S →
-      ¬ Feijoa.Rules.TmEqF2 S (d := 0) [] .nil .true .false .bool :=
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil .true .false .bool :=
   @Feijoa.Model.bool_disjoint
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S →
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
       ∀ {m n : Nat},
-        Feijoa.Rules.TmEqF2 S (d := 0) [] .nil (Feijoa.Model.ofNat m) (Feijoa.Model.ofNat n) .nat →
+        Feijoa.Rules.TmEq S (d := 0) [] .nil (Feijoa.Model.ofNat m) (Feijoa.Model.ofNat n) .nat →
         m = n :=
   @Feijoa.Model.nat_injective
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S →
-      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasTypeF2 S [] .nil t .bool →
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S [] .nil t .bool →
         ∃ b : Bool, Feijoa.Model.EvalBool S t b :=
   @Feijoa.Model.adequacy_bool
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S →
-      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasTypeF2 S [] .nil t .nat →
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {t : Feijoa.Syntax.Tm 0 0}, Feijoa.Rules.HasType S [] .nil t .nat →
         ∃ n : Nat, Feijoa.Model.EvalNat S t n :=
   @Feijoa.Model.adequacy_nat
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S →
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
       ∀ {t u : Feijoa.Syntax.Tm 0 0},
-        Feijoa.Rules.TmEqF2 S [] .nil t u .nat →
+        Feijoa.Rules.TmEq S [] .nil t u .nat →
         ∃ n : Nat, Feijoa.Model.EvalNat S t n ∧ Feijoa.Model.EvalNat S u n :=
   @Feijoa.Model.adequacy_nat_eq
 
 example :
-    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWfF2 S →
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
       ∀ (p : Feijoa.Syntax.Tm 0 0),
-        ¬ Feijoa.Rules.HasTypeF2 S [] .nil p (.pathP .bool .true .false) :=
+        ¬ Feijoa.Rules.HasType S [] .nil p (.pathP .bool .true .false) :=
   @Feijoa.Model.path_bool_disjoint
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {l1 l2 : Nat}, l1 ≠ l2 →
+        ¬ Feijoa.Rules.TyEq S (d := 0) [] .nil (.u l1) (.u l2) :=
+  @Feijoa.Model.universe_level_disjoint
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
+  @Feijoa.Model.path_empty_bool_disjoint
 
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
@@ -267,6 +278,8 @@ example :
 #print axioms Feijoa.Model.adequacy_nat
 #print axioms Feijoa.Model.adequacy_nat_eq
 #print axioms Feijoa.Model.path_bool_disjoint
+#print axioms Feijoa.Model.universe_level_disjoint
+#print axioms Feijoa.Model.path_empty_bool_disjoint
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

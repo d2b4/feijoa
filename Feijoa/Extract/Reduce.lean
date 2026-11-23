@@ -416,79 +416,79 @@ mutual
         obtain ⟨hA1, hA2⟩ := tyWf_inv_sum' hA
         obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
         obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hA2
-        have hEq := TyEqFrag.sum he1 he2
+        have hEq := TyEq.sum he1 he2
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .pi h1 h2 =>
         obtain ⟨hA1, hB1⟩ := tyWf_inv_pi' hA
         obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
         obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
-        have hEq := TyEqFrag.pi hA1 he1 he2
+        have hEq := TyEq.pi hA1 he1 he2
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .sigma h1 h2 =>
         obtain ⟨hA1, hB1⟩ := tyWf_inv_sigma' hA
         obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
         obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
-        have hEq := TyEqFrag.sigma hA1 he1 he2
+        have hEq := TyEq.sigma hA1 he1 he2
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cong hr =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨hae, _⟩ := TmRed.sound hSig hr ha
-        have hEq := TyEqFrag.el_cong rfl hae
+        have hEq := TyEq.el_cong hae
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cEmpty (l := l0) =>
         obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEqFrag.el_cEmpty rfl l0 ha.ctxWf
+        have hEq := TyEq.el_cEmpty l0 ha.ctxWf
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cUnit (l := l0) =>
         obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEqFrag.el_cUnit rfl l0 ha.ctxWf
+        have hEq := TyEq.el_cUnit l0 ha.ctxWf
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cBool (l := l0) =>
         obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEqFrag.el_cBool rfl l0 ha.ctxWf
+        have hEq := TyEq.el_cBool l0 ha.ctxWf
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cNat (l := l0) =>
         obtain ⟨l, ha⟩ := hA.inv_el
-        have hEq := TyEqFrag.el_cNat rfl l0 ha.ctxWf
+        have hEq := TyEq.el_cNat l0 ha.ctxWf
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cU =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨hjl, _⟩ := ha.inv_cU hSig
-        have hEq := TyEqFrag.el_cU rfl hjl ha.ctxWf
+        have hEq := TyEq.el_cU hjl ha.ctxWf
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cSum =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨l', hx, hy, _⟩ := ha.inv_cSum hSig
-        have hEq := TyEqFrag.el_cSum rfl hx hy
+        have hEq := TyEq.el_cSum hx hy
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cPi =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨l', hx, hy, _⟩ := ha.inv_cPi hSig
-        have hEq := TyEqFrag.el_cPi rfl hx hy
+        have hEq := TyEq.el_cPi hx hy
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cSigma =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨l', hx, hy, _⟩ := ha.inv_cSigma hSig
-        have hEq := TyEqFrag.el_cSigma rfl hx hy
+        have hEq := TyEq.el_cSigma hx hy
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cPathP =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨l', hx, h0, h1, _⟩ := ha.inv_cPathP hSig
-        have hEq := TyEqFrag.el_cPathP rfl hx h0 h1
+        have hEq := TyEq.el_cPathP hx h0 h1
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_cGlue =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨l', ht, hb, he, _⟩ := ha.inv_cGlue hSig
-        have hEq := TyEqFrag.el_cGlue rfl ht hb he
+        have hEq := TyEq.el_cGlue ht hb he
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .el_lift =>
         obtain ⟨l, ha⟩ := hA.inv_el
         obtain ⟨l', hx, _⟩ := ha.inv_lift hSig
-        have hEq := TyEqFrag.el_lift rfl hx
+        have hEq := TyEq.el_lift hx
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
     | .glue_face hφ =>
         obtain ⟨hT, hB, he⟩ := hA.inv_glue
-        have hEq := TyEqFrag.glue_face rfl (extCofSatBool_id_sound hφ) hT hB he
+        have hEq := TyEq.glue_face (extCofSatBool_id_sound hφ) hT hB he
         exact ⟨hEq, (hEq.tyWfs hSig).2⟩
 
   theorem TmRed.sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n}
@@ -615,79 +615,79 @@ mutual
     | .lift_step hr =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨hae, _⟩ := TmRed.sound hSig hr ha
-        have hteq := (TmEqFrag.lift_cong rfl hae).conv hEq
+        have hteq := (TmEq.lift_cong hae).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cEmpty (l := l0) =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         have hU := ha.inv_cEmpty hSig
-        have hteq := (TmEqFrag.lift_cEmpty rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cEmpty l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cUnit (l := l0) =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         have hU := ha.inv_cUnit hSig
-        have hteq := (TmEqFrag.lift_cUnit rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cUnit l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cBool (l := l0) =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         have hU := ha.inv_cBool hSig
-        have hteq := (TmEqFrag.lift_cBool rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cBool l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cNat (l := l0) =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         have hU := ha.inv_cNat hSig
-        have hteq := (TmEqFrag.lift_cNat rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cNat l0 ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cU =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨hjl, hU⟩ := ha.inv_cU hSig
-        have hteq := (TmEqFrag.lift_cU rfl hjl ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cU hjl ha.ctxWf).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cSum =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨l', hx, hy, hU⟩ := ha.inv_cSum hSig
-        have hteq := (TmEqFrag.lift_cSum rfl hx hy).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cSum hx hy).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cPi =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨l', hx, hy, hU⟩ := ha.inv_cPi hSig
-        have hteq := (TmEqFrag.lift_cPi rfl hx hy).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cPi hx hy).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cSigma =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨l', hx, hy, hU⟩ := ha.inv_cSigma hSig
-        have hteq := (TmEqFrag.lift_cSigma rfl hx hy).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cSigma hx hy).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cPathP =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨l', hx, h0, h1, hU⟩ := ha.inv_cPathP hSig
-        have hteq := (TmEqFrag.lift_cPathP rfl hx h0 h1).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cPathP hx h0 h1).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .lift_cGlue =>
         obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
         obtain ⟨l', ht1, hb1, he1, hU⟩ := ha.inv_cGlue hSig
-        have hteq := (TmEqFrag.lift_cGlue rfl ht1 hb1 he1).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        have hteq := (TmEq.lift_cGlue ht1 hb1 he1).conv ((TyEq.u_succ_cong hU).trans hEq)
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .cGlue_face hφ =>
         obtain ⟨l, ht1, hb1, he1, hEq⟩ := ht.inv_cGlue hSig
-        have hteq := (TmEqFrag.cGlue_face rfl (extCofSatBool_id_sound hφ) ht1 hb1 he1).conv hEq
+        have hteq := (TmEq.cGlue_face (extCofSatBool_id_sound hφ) ht1 hb1 he1).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .glueTm_face hφ =>
         obtain ⟨hT, hB, he, hu, ha, hbd, hEq⟩ := ht.inv_glueTm hSig
-        have hteq := (TmEqFrag.glueTm_face rfl (extCofSatBool_id_sound hφ) hT hB he hu ha hbd).conv hEq
+        have hteq := (TmEq.glueTm_face (extCofSatBool_id_sound hφ) hT hB he hu ha hbd).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .unglue_step hr =>
         obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
         obtain ⟨hge, _⟩ := TmRed.sound hSig hr hg
-        have hteq := (TmEqFrag.unglue_cong rfl ⟨.head [] _, .head [] _⟩ hT0 (.refl hB) (.refl he) hge).conv hEq
+        have hteq := (TmEq.unglue_cong ⟨.head [] _, .head [] _⟩ hT0 (.refl hB) (.refl he) hge).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .unglue_face hφ =>
         obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
-        have hteq := (TmEqFrag.unglue_face rfl (extCofSatBool_id_sound hφ) hT0 hB he hg).conv hEq
+        have hteq := (TmEq.unglue_face (extCofSatBool_id_sound hφ) hT0 hB he hg).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .unglue_beta =>
         obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
         obtain ⟨hT1, hB1, he1, hu1, ha1, hbd1, _⟩ := hg.inv_glueTm hSig
-        have hteq := (TmEqFrag.unglue_beta rfl hT1 hB1 he1 hu1 ha1 hbd1).conv hEq
+        have hteq := (TmEq.unglue_beta hT1 hB1 he1 hu1 ha1 hbd1).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_ty_step hAred =>
         obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
@@ -705,12 +705,12 @@ mutual
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_u (r' := r'0) =>
         obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
-        have hteq := (TmEqFrag.com_u rfl (r' := r'0) ht.ctxWf ht1 hb hcap).conv hEq
+        have hteq := (TmEq.com_u (r' := r'0) ht.ctxWf ht1 hb hcap).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_glue =>
         obtain ⟨hGlue, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
         obtain ⟨hT, hB, he⟩ := hGlue.inv_glue
-        have hteq := (TmEqFrag.com_glue rfl hT hB he ht1 hb hcap).conv hEq
+        have hteq := (TmEq.com_glue hT hB he ht1 hb hcap).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .com_pi =>
         obtain ⟨hPi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig

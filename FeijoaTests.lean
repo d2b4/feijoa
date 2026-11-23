@@ -193,46 +193,27 @@ private def afSampleSig : Sig :=
     |> (·.snoc exfalsoDecl)
     |> (·.snoc opaqueZeroDecl)
 
+private theorem afSampleSig_af : Rules.AssumptionFree afSampleSig := by
+  repeat (first | exact trivial | exact ⟨by assumption, by intro h; cases h⟩ | refine ⟨?_, by intro h; cases h⟩)
+
 private theorem afSampleSig_wf : Rules.SigWf afSampleSig :=
   checkSig_sound 64 (by rfl)
 
--- Direct `SigWfF2` witness for semantic model theorems (`M3.7` lifts `Model` to full `F3`)
-private def modelIdBoolDecl : Decl :=
-  { ty := .pi .bool .bool, kind := .defDecl (.lam .bool (.var 0)) }
+-- Semantic model consequences directly on the kernel-checked assumption-free signature
+example (t : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil t .empty :=
+  Model.consistency afSampleSig_af afSampleSig_wf t
 
-private def modelNotDecl : Decl :=
-  { ty := .pi .bool .bool, kind := .defDecl (.lam .bool (.boolRec .bool (.var 0) .false .true)) }
+example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil p (.pathP .bool .true .false) :=
+  Model.path_bool_disjoint afSampleSig_af afSampleSig_wf p
 
-private def f2ModelSig : Sig :=
-  Sig.nil
-    |> (·.snoc modelIdBoolDecl)
-    |> (·.snoc modelNotDecl)
-    |> (·.snoc opaqueZeroDecl)
+example : ¬ Rules.TmEq afSampleSig (d := 0) [] .nil .true .false .bool :=
+  Model.bool_disjoint afSampleSig_af afSampleSig_wf
 
-private theorem f2ModelSig_af : Rules.AssumptionFree f2ModelSig := by
-  refine ⟨⟨⟨trivial, by intro h; cases h⟩, by intro h; cases h⟩, by intro h; cases h⟩
+example : ¬ Rules.TyEq afSampleSig (d := 0) [] .nil (.u 0) (.u 1) :=
+  Model.universe_level_disjoint afSampleSig_af afSampleSig_wf (by decide)
 
-private theorem f2ModelSig_wf : Rules.SigWfF2 f2ModelSig := by
-  have h1 : Rules.SigWfF2 (Sig.nil.snoc modelIdBoolDecl) :=
-    .defDecl .nil (.pi (.bool .nil) (.bool (.snoc .nil (.bool .nil))))
-      (.lam (.bool .nil) (.var (.snoc .nil (.bool .nil)) 0))
-  have h2 : Rules.SigWfF2 ((Sig.nil.snoc modelIdBoolDecl).snoc modelNotDecl) :=
-    .defDecl h1 (.pi (.bool .nil) (.bool (.snoc .nil (.bool .nil))))
-      (.lam (.bool .nil) (.boolRec (.bool (.snoc (.snoc .nil (.bool .nil)) (.bool (.snoc .nil (.bool .nil)))))
-        (.var (.snoc .nil (.bool .nil)) 0)
-        (.false (.snoc .nil (.bool .nil)))
-        (.true (.snoc .nil (.bool .nil)))))
-  exact .opaqueDecl h2 (.nat .nil) (.zero .nil)
-
--- Semantic model consequences on the checked `F2` signature
-example (t : Tm 0 0) : ¬ Rules.HasTypeF2 f2ModelSig [] .nil t .empty :=
-  Model.consistency f2ModelSig_af f2ModelSig_wf t
-
-example (p : Tm 0 0) : ¬ Rules.HasTypeF2 f2ModelSig [] .nil p (.pathP .bool .true .false) :=
-  Model.path_bool_disjoint f2ModelSig_af f2ModelSig_wf p
-
-example : ¬ Rules.TmEqF2 f2ModelSig (d := 0) [] .nil .true .false .bool :=
-  Model.bool_disjoint f2ModelSig_af f2ModelSig_wf
+example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
+  Model.path_empty_bool_disjoint afSampleSig_af afSampleSig_wf p
 
 example : Model.EvalNat afSampleSig (.const 9) 0 :=
   Model.Steps.single (.const_opaque (A := .nat) (body := .zero) rfl)
@@ -791,7 +772,7 @@ example :
       (.com .nat (.var 0) (.var 0) .cbot .abort (.var 0))
       (.var 0) .nat = .ok true := rfl
 
--- Open `boolRec` computing through `fhcom` (uses `boolRec_fhcom` reduction).
+-- Open `boolRec` computing through `fhcom` (via `fhcom_true` constructor reduction).
 example :
     let fh : Tm 1 1 := .fhcom .bool .zero .one (.ceq (.var 0) .zero) .true .true
     let lhs : Tm 1 1 := .boolRec .nat fh .zero (.succ .zero)
@@ -800,13 +781,13 @@ example :
         (.boolRec .nat .true .zero (.succ .zero))
     convTm 32 .nil [] (.snoc .nil .nat) lhs rhs .nat = .ok true := rfl
 
--- Open `natRec` computing through `fhcom` (uses `natRec_fhcom` reduction).
+-- Open `natRec` computing through `fhcom` (via `fhcom_zero` constructor reduction).
 example :
     let fh : Tm 1 1 := .fhcom .nat .zero .one (.ceq (.var 0) .zero) .zero .zero
     let lhs : Tm 1 1 := .natRec .bool .true (.var 0) fh
     convTm 32 .nil [] (.snoc .nil .nat) lhs .true .bool = .ok true := rfl
 
--- Open `sumRec` computing through `fhcom` (uses `sumRec_fhcom` reduction).
+-- Open `sumRec` computing through `fhcom` (via `fhcom_inl` constructor reduction).
 example :
     let fh : Tm 1 1 := .fhcom (.sum .nat .bool) .zero .one (.ceq (.var 0) .zero) (.inl .zero) (.inl .zero)
     let lhs : Tm 1 1 := .sumRec .nat (.var 0) .zero fh
@@ -990,6 +971,19 @@ set_option maxRecDepth 16384 in
 set_option maxHeartbeats 1600000 in
 private theorem f3Sig_wf : Rules.SigWf f3Sig :=
   checkSig_sound 32 (by rfl)
+
+private theorem f3Sig_af : Rules.AssumptionFree f3Sig :=
+  ⟨⟨trivial, by intro h; cases h⟩, by intro h; cases h⟩
+
+-- Full `F3` semantic soundness applied directly to the checked univalent signature `f3Sig`!
+example (t : Tm 0 0) : ¬ Rules.HasType f3Sig [] nil0 t .empty :=
+  Model.consistency f3Sig_af f3Sig_wf t
+
+example : ¬ Rules.TyEq f3Sig (d := 0) [] nil0 (.u 0) (.u 1) :=
+  Model.universe_level_disjoint f3Sig_af f3Sig_wf (by decide)
+
+example (p : Tm 0 0) : ¬ Rules.HasType f3Sig [] nil0 p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
+  Model.path_empty_bool_disjoint f3Sig_af f3Sig_wf p
 
 -- Forward Computational Univalence β-computation (`0 → 1`):
 -- transporting `true` along `ua negEquiv` computes to `false`, and `false` computes to `true`!

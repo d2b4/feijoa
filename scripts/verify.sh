@@ -78,7 +78,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.Kernel.models_iff_entails",
     "Feijoa.Kernel.cofEqDec_sound",
     "Feijoa.Kernel.cofEqDec_complete",
-    # F1/F2 Model
+    # F1/F2/F3 Model
     "Feijoa.Model.pathLine_nontrivial",
     "Feijoa.Model.sigWf_sound",
     "Feijoa.Model.consistency",
@@ -88,6 +88,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.adequacy_nat",
     "Feijoa.Model.adequacy_nat_eq",
     "Feijoa.Model.path_bool_disjoint",
+    "Feijoa.Model.universe_level_disjoint",
+    "Feijoa.Model.path_empty_bool_disjoint",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",
