@@ -17,15 +17,17 @@ All definitions and proofs stay strictly within `[propext]`.
 
 namespace Feijoa.Frontend
 
-/-- Token kinds for Fragment `F1` (`V1` annotated `.fj` grammar). -/
+/-- Token kinds for Fragment `F1`/`F2` (`V1` annotated `.fj` grammar). -/
 inductive TokKind where
   | kwModule | kwImport | kwDef | kwOpaque | kwTheorem | kwAxiom
   | kwEmpty | kwUnit | kwBool | kwNat | kwSum | kwPi | kwSigma | kwPathP
   | kwFun | kwFst | kwSnd | kwTt | kwTrue | kwFalse | kwZero | kwSucc
   | kwInl | kwInr | kwBoolRec | kwNatRec | kwSumRec | kwEmptyRec
+  | kwForall | kwAbort | kwSplit | kwCom | kwFhcom | kwCoe | kwHcom
   | ident (name : Name)
   | dimZero | dimOne
-  | lparen | rparen | colon | colonEq | arrow | fatArrow | star | comma | dot
+  | lparen | rparen | lbracket | rbracket | pipe
+  | colon | colonEq | eqSign | arrow | fatArrow | orOp | andOp | star | comma | dot
   | lt | gt | atSign
   deriving DecidableEq, Repr
 
@@ -72,6 +74,13 @@ def keywordOrIdent (cs : Name) : TokKind :=
   | ['n', 'a', 't', 'R', 'e', 'c'] => .kwNatRec
   | ['s', 'u', 'm', 'R', 'e', 'c'] => .kwSumRec
   | ['e', 'm', 'p', 't', 'y', 'R', 'e', 'c'] => .kwEmptyRec
+  | ['f', 'o', 'r', 'a', 'l', 'l'] => .kwForall
+  | ['a', 'b', 'o', 'r', 't'] => .kwAbort
+  | ['s', 'p', 'l', 'i', 't'] => .kwSplit
+  | ['c', 'o', 'm'] => .kwCom
+  | ['f', 'h', 'c', 'o', 'm'] => .kwFhcom
+  | ['c', 'o', 'e'] => .kwCoe
+  | ['h', 'c', 'o', 'm'] => .kwHcom
   | _ => .ident cs
 
 /-- Consume maximal identifier continuation characters (`[A-Za-z0-9_]*`). -/
@@ -113,9 +122,23 @@ def lexLoop : Nat → Nat → Nat → List Char → List Tok → Except FrontErr
           match cs with
           | '>' :: rest =>
               lexLoop fuel line (col + 2) rest ({ kind := .fatArrow, span := ⟨line, col⟩ } :: acc)
-          | _ => .error (.expectedFatArrow ⟨line, col⟩)
+          | _ =>
+              lexLoop fuel line (col + 1) cs ({ kind := .eqSign, span := ⟨line, col⟩ } :: acc)
+      | '\\' =>
+          match cs with
+          | '/' :: rest =>
+              lexLoop fuel line (col + 2) rest ({ kind := .orOp, span := ⟨line, col⟩ } :: acc)
+          | _ => .error (.unexpectedChar ⟨line, col⟩ '\\')
+      | '/' =>
+          match cs with
+          | '\\' :: rest =>
+              lexLoop fuel line (col + 2) rest ({ kind := .andOp, span := ⟨line, col⟩ } :: acc)
+          | _ => .error (.unexpectedChar ⟨line, col⟩ '/')
       | '(' => lexLoop fuel line (col + 1) cs ({ kind := .lparen, span := ⟨line, col⟩ } :: acc)
       | ')' => lexLoop fuel line (col + 1) cs ({ kind := .rparen, span := ⟨line, col⟩ } :: acc)
+      | '[' => lexLoop fuel line (col + 1) cs ({ kind := .lbracket, span := ⟨line, col⟩ } :: acc)
+      | ']' => lexLoop fuel line (col + 1) cs ({ kind := .rbracket, span := ⟨line, col⟩ } :: acc)
+      | '|' => lexLoop fuel line (col + 1) cs ({ kind := .pipe, span := ⟨line, col⟩ } :: acc)
       | '*' => lexLoop fuel line (col + 1) cs ({ kind := .star, span := ⟨line, col⟩ } :: acc)
       | ',' => lexLoop fuel line (col + 1) cs ({ kind := .comma, span := ⟨line, col⟩ } :: acc)
       | '.' => lexLoop fuel line (col + 1) cs ({ kind := .dot, span := ⟨line, col⟩ } :: acc)

@@ -17,7 +17,15 @@ inductive SDim where
   | var (name : Name)
   deriving DecidableEq, Repr
 
-/-- Unified surface expression covering all `F1` type formers and term constructors. -/
+/-- Surface Cartesian cofibration formula (`r = s`, `φ \/ ψ`, `φ /\ ψ`, `forall i. φ`). -/
+inductive SCof where
+  | eq (r s : SDim)
+  | or (a b : SCof)
+  | and (a b : SCof)
+  | all (i : Name) (a : SCof)
+  deriving DecidableEq, Repr
+
+/-- Unified surface expression covering all `F1`/`F2` type formers and term constructors. -/
 inductive SExpr where
   | empty
   | unit
@@ -47,6 +55,12 @@ inductive SExpr where
   | snd (p : SExpr)
   | plam (i : Name) (t : SExpr)
   | papp (p : SExpr) (r : SDim)
+  | abort
+  | split (φ : SCof) (t : SExpr) (ψ : SCof) (u : SExpr)
+  | com (i : Name) (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
+  | fhcom (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
+  | coe (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
+  | hcom (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
   | ann (t A : SExpr)
   deriving DecidableEq, Repr
 

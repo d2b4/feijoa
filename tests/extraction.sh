@@ -21,6 +21,62 @@ for decl in d["declarations"]:
 '
 lake exe feijoa check examples/Funext.fj
 lake exe feijoa check examples/NatClient.fj
+lake exe feijoa check examples/Path.fj
+lake exe feijoa check examples/NatPaths.fj
+lake exe feijoa check --json examples/NatPaths.fj | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert "Examples.Path" in d["modules"] and "Examples.NatPaths" in d["modules"], d
+assert len(d["declarations"]) == 17, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
+
+echo "  -> Verifying F2 negative CLI diagnostics (BAD_OVERLAP, BAD_CAP, COVER_NOT_ENTAILED)"
+cat > "$scratch/BadCover.fj" <<'FJ'
+module Examples.BadCover
+def bad : PathP (_. Nat) zero zero :=
+  <i> split [i = 0 -> zero | i = 1 -> zero]
+FJ
+cat > "$scratch/BadOverlap.fj" <<'FJ'
+module Examples.BadOverlap
+def bad : PathP (_. PathP (_. Nat) zero zero) (<i> zero) (<i> zero) :=
+  <i> <j> hcom Nat 0 1 [i = 0 \/ j = 0 -> _. split [i = 0 -> zero | j = 0 -> succ zero]] zero
+FJ
+cat > "$scratch/BadCap.fj" <<'FJ'
+module Examples.BadCap
+def bad : PathP (_. Nat) zero zero :=
+  <i> hcom Nat 0 1 [i = 0 -> _. zero] (succ zero)
+FJ
+set +e
+lake exe feijoa check --json "$scratch/BadCover.fj" 2> "$scratch/bad_cover.json" > /dev/null
+rc_cov=$?
+lake exe feijoa check --json "$scratch/BadOverlap.fj" 2> "$scratch/bad_overlap.json" > /dev/null
+rc_ov=$?
+lake exe feijoa check --json "$scratch/BadCap.fj" 2> "$scratch/bad_cap.json" > /dev/null
+rc_cap=$?
+set -e
+if [[ "$rc_cov" -ne 1 || "$rc_ov" -ne 1 || "$rc_cap" -ne 1 ]]; then
+  echo "ERROR: expected exit code 1 for F2 negative files, got $rc_cov / $rc_ov / $rc_cap" >&2
+  exit 1
+fi
+python3 - "$scratch/bad_cover.json" "$scratch/bad_overlap.json" "$scratch/bad_cap.json" <<'PY'
+import json, sys
+expected = [
+    (sys.argv[1], "COVER_NOT_ENTAILED", "Examples.BadCover.bad", 2, 1),
+    (sys.argv[2], "BAD_OVERLAP", "Examples.BadOverlap.bad", 2, 1),
+    (sys.argv[3], "BAD_CAP", "Examples.BadCap.bad", 2, 1),
+]
+for path, code, decl, line, col in expected:
+    with open(path) as f:
+        d = json.load(f)
+    assert d["status"] == "error", d
+    assert d["stage"] == "kernel", d
+    assert d["code"] == code, d
+    assert d["declaration"] == decl, d
+    assert d["span"]["line"] == line and d["span"]["col"] == col, d
+PY
 
 echo "  -> Verifying negative CLI exit codes (1=error, 2=usage/IO, 3=out-of-fuel)"
 cat > "$scratch/BadLast.fj" <<'FJ'

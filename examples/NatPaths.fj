@@ -1,0 +1,46 @@
+module Examples.NatPaths
+
+import Examples.NatBase
+import Examples.Path
+
+-- Right identity: add n 0 = n (via natRec + cong)
+theorem add_zero_right :
+  Pi (n : Nat) -> PathP (_. Nat) (add n zero) n :=
+  fun (n : Nat) =>
+    natRec
+      (m. PathP (_. Nat) (add m zero) m)
+      (refl zero)
+      (k rec. cong (fun (z : Nat) => succ z) (add k zero) k rec)
+      n
+
+-- Right successor law: add m (succ n) = succ (add m n)
+theorem add_succ_right :
+  Pi (m : Nat) ->
+  Pi (n : Nat) ->
+  PathP (_. Nat) (add m (succ n)) (succ (add m n)) :=
+  fun (m : Nat) =>
+  fun (n : Nat) =>
+    natRec
+      (k. PathP (_. Nat) (add k (succ n)) (succ (add k n)))
+      (refl (succ n))
+      (k rec. cong (fun (z : Nat) => succ z) (add k (succ n)) (succ (add k n)) rec)
+      m
+
+-- Full commutativity of Nat addition: add m n = add n m (zero axioms!)
+theorem add_comm :
+  Pi (m : Nat) ->
+  Pi (n : Nat) ->
+  PathP (_. Nat) (add m n) (add n m) :=
+  fun (m : Nat) =>
+  fun (n : Nat) =>
+    natRec
+      (k. PathP (_. Nat) (add k n) (add n k))
+      (sym (add n zero) n (add_zero_right n))
+      (k rec.
+        trans
+          (succ (add k n))
+          (succ (add n k))
+          (add n (succ k))
+          (cong (fun (z : Nat) => succ z) (add k n) (add n k) rec)
+          (sym (add n (succ k)) (succ (add n k)) (add_succ_right n k)))
+      m

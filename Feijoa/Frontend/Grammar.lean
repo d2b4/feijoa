@@ -16,7 +16,7 @@ namespace Feijoa.Frontend
 /-- Predicate recognizing tokens that may begin an `Atom` in application position. -/
 def isAtomStart : TokKind → Bool
   | .kwEmpty | .kwUnit | .kwBool | .kwNat
-  | .kwTt | .kwTrue | .kwFalse | .kwZero
+  | .kwTt | .kwTrue | .kwFalse | .kwZero | .kwAbort
   | .ident _ | .lparen => true
   | _ => false
 
@@ -45,6 +45,50 @@ inductive ParsesDim : List Tok → SDim → List Tok → Prop where
       t.kind = .dimOne → ParsesDim (t :: rest) .one rest
   | var {t : Tok} {rest : List Tok} {x : Name} :
       t.kind = .ident x → ParsesDim (t :: rest) (.var x) rest
+
+mutual
+  /-- Surface Cartesian cofibration (`forall i. φ` or disjunction `φ \/ ψ`). -/
+  inductive ParsesCof : List Tok → SCof → List Tok → Prop where
+    | all {tKw tId tDot : Tok} {ts1 rem : List Tok} {i : Name} {a : SCof} :
+        tKw.kind = .kwForall → tId.kind = .ident i → tDot.kind = .dot →
+        ParsesCof ts1 a rem →
+        ParsesCof (tKw :: tId :: tDot :: ts1) (.all i a) rem
+    | or {ts rem : List Tok} {a : SCof} :
+        ParsesCofOr ts a rem → ParsesCof ts a rem
+
+  /-- Right-associative cofibration disjunction `CofAnd ("\/" CofOr)?`. -/
+  inductive ParsesCofOr : List Tok → SCof → List Tok → Prop where
+    | single {ts rem : List Tok} {a : SCof} :
+        ParsesCofAnd ts a rem →
+        (rem = [] ∨ ∃ t rest, rem = t :: rest ∧ t.kind ≠ .orOp) →
+        ParsesCofOr ts a rem
+    | cons {ts ts1 rem : List Tok} {tOr : Tok} {a b : SCof} :
+        ParsesCofAnd ts a (tOr :: ts1) → tOr.kind = .orOp →
+        ParsesCofOr ts1 b rem →
+        ParsesCofOr ts (.or a b) rem
+
+  /-- Right-associative cofibration conjunction `CofAtom ("/\" CofAnd)?`. -/
+  inductive ParsesCofAnd : List Tok → SCof → List Tok → Prop where
+    | single {ts rem : List Tok} {a : SCof} :
+        ParsesCofAtom ts a rem →
+        (rem = [] ∨ ∃ t rest, rem = t :: rest ∧ t.kind ≠ .andOp) →
+        ParsesCofAnd ts a rem
+    | cons {ts ts1 rem : List Tok} {tAnd : Tok} {a b : SCof} :
+        ParsesCofAtom ts a (tAnd :: ts1) → tAnd.kind = .andOp →
+        ParsesCofAnd ts1 b rem →
+        ParsesCofAnd ts (.and a b) rem
+
+  /-- Atomic cofibration `"(" Cof ")" | Dim "=" Dim`. -/
+  inductive ParsesCofAtom : List Tok → SCof → List Tok → Prop where
+    | paren {tLp tRp : Tok} {ts1 rem : List Tok} {a : SCof} :
+        tLp.kind = .lparen →
+        ParsesCof ts1 a (tRp :: rem) → tRp.kind = .rparen →
+        ParsesCofAtom (tLp :: ts1) a rem
+    | eq {ts ts1 rem : List Tok} {tEq : Tok} {r s : SDim} :
+        ParsesDim ts r (tEq :: ts1) → tEq.kind = .eqSign →
+        ParsesDim ts1 s rem →
+        ParsesCofAtom ts (.eq r s) rem
+end
 
 mutual
   /-- Full `V1` surface expression. -/
@@ -133,6 +177,57 @@ mutual
         ParsesExpr ts3 v (tRp3 :: ts4) → tRp3.kind = .rparen →
         ParsesAtom ts4 t rem →
         ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.sumRec x C a u b v t) rem
+    | split {tKw tLb tArr1 tPipe tArr2 tRb : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {φ ψ : SCof} {t u : SExpr} :
+        tKw.kind = .kwSplit → tLb.kind = .lbracket →
+        ParsesCof ts1 φ (tArr1 :: ts2) → tArr1.kind = .arrow →
+        ParsesExpr ts2 t (tPipe :: ts3) → tPipe.kind = .pipe →
+        ParsesCof ts3 ψ (tArr2 :: ts4) → tArr2.kind = .arrow →
+        ParsesExpr ts4 u (tRb :: rem) → tRb.kind = .rbracket →
+        ParsesExpr (tKw :: tLb :: ts1) (.split φ t ψ u) rem
+    | com {tKw tLp tId1 tDot1 tRp tLb tArr tId2 tDot2 tRb : Tok}
+        {ts1 ts2 ts3 ts4 ts5 ts6 rem : List Tok}
+        {i j : Name} {A t b : SExpr} {r r' : SDim} {φ : SCof} :
+        tKw.kind = .kwCom → tLp.kind = .lparen → tId1.kind = .ident i → tDot1.kind = .dot →
+        ParsesExpr ts1 A (tRp :: ts2) → tRp.kind = .rparen →
+        ParsesDim ts2 r ts3 → ParsesDim ts3 r' (tLb :: ts4) →
+        tLb.kind = .lbracket →
+        ParsesCof ts4 φ (tArr :: tId2 :: tDot2 :: ts5) →
+        tArr.kind = .arrow → tId2.kind = .ident j → tDot2.kind = .dot →
+        ParsesExpr ts5 t (tRb :: ts6) → tRb.kind = .rbracket →
+        ParsesAtom ts6 b rem →
+        ParsesExpr (tKw :: tLp :: tId1 :: tDot1 :: ts1) (.com i A r r' φ j t b) rem
+    | fhcom {tKw tLb tArr tId2 tDot2 tRb : Tok}
+        {ts1 ts2 ts3 ts4 ts5 ts6 rem : List Tok}
+        {j : Name} {A t b : SExpr} {r r' : SDim} {φ : SCof} :
+        tKw.kind = .kwFhcom →
+        ParsesAtom ts1 A ts2 →
+        ParsesDim ts2 r ts3 → ParsesDim ts3 r' (tLb :: ts4) →
+        tLb.kind = .lbracket →
+        ParsesCof ts4 φ (tArr :: tId2 :: tDot2 :: ts5) →
+        tArr.kind = .arrow → tId2.kind = .ident j → tDot2.kind = .dot →
+        ParsesExpr ts5 t (tRb :: ts6) → tRb.kind = .rbracket →
+        ParsesAtom ts6 b rem →
+        ParsesExpr (tKw :: ts1) (.fhcom A r r' φ j t b) rem
+    | coe {tKw tLp tId1 tDot1 tRp : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {i : Name} {A b : SExpr} {r r' : SDim} :
+        tKw.kind = .kwCoe → tLp.kind = .lparen → tId1.kind = .ident i → tDot1.kind = .dot →
+        ParsesExpr ts1 A (tRp :: ts2) → tRp.kind = .rparen →
+        ParsesDim ts2 r ts3 → ParsesDim ts3 r' ts4 →
+        ParsesAtom ts4 b rem →
+        ParsesExpr (tKw :: tLp :: tId1 :: tDot1 :: ts1) (.coe i A r r' b) rem
+    | hcom {tKw tLb tArr tId2 tDot2 tRb : Tok}
+        {ts1 ts2 ts3 ts4 ts5 ts6 rem : List Tok}
+        {j : Name} {A t b : SExpr} {r r' : SDim} {φ : SCof} :
+        tKw.kind = .kwHcom →
+        ParsesAtom ts1 A ts2 →
+        ParsesDim ts2 r ts3 → ParsesDim ts3 r' (tLb :: ts4) →
+        tLb.kind = .lbracket →
+        ParsesCof ts4 φ (tArr :: tId2 :: tDot2 :: ts5) →
+        tArr.kind = .arrow → tId2.kind = .ident j → tDot2.kind = .dot →
+        ParsesExpr ts5 t (tRb :: ts6) → tRb.kind = .rbracket →
+        ParsesAtom ts6 b rem →
+        ParsesExpr (tKw :: ts1) (.hcom A r r' φ j t b) rem
     | app {ts rem : List Tok} {e : SExpr} :
         ParsesApp ts e rem → ParsesExpr ts e rem
 
@@ -168,6 +263,7 @@ mutual
     | true {t : Tok} {rest : List Tok} : t.kind = .kwTrue → ParsesAtom (t :: rest) .true rest
     | false {t : Tok} {rest : List Tok} : t.kind = .kwFalse → ParsesAtom (t :: rest) .false rest
     | zero {t : Tok} {rest : List Tok} : t.kind = .kwZero → ParsesAtom (t :: rest) .zero rest
+    | abort {t : Tok} {rest : List Tok} : t.kind = .kwAbort → ParsesAtom (t :: rest) .abort rest
     | ident {t0 : Tok} {rest rem : List Tok} {x0 : Name} {xs : List Name} :
         t0.kind = .ident x0 →
         ParsesDotNames rest xs rem →

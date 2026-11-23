@@ -218,6 +218,60 @@ example :
      | _ => false) = true := by
   decide
 
+-- F2 front-end negative: uncovered `split` (`i = 0 \/ i = 1` in unrestricted `i`).
+set_option maxRecDepth 8192 in
+example :
+    (match checkCharModules
+        (singleFile (modN ["BadCover"])
+          "module BadCover\ndef bad : PathP (_. Nat) zero zero := <i> split [i = 0 -> zero | i = 1 -> zero]")
+        (modN ["BadCover"]) 32 with
+     | .error (.kernelError _ _ _ .coverNotEntailed) => true
+     | _ => false) = true := by
+  decide
+
+-- F2 front-end negative: incompatible overlapping `split` branches (`i = 0 /\ j = 0`).
+set_option maxRecDepth 8192 in
+example :
+    (match checkCharModules
+        (singleFile (modN ["BadOverlap"])
+          "module BadOverlap\ndef bad : PathP (_. PathP (_. Nat) zero zero) (<i> zero) (<i> zero) :=\n\
+           <i> <j> hcom Nat 0 1 [i = 0 \\/ j = 0 -> _. split [i = 0 -> zero | j = 0 -> succ zero]] zero")
+        (modN ["BadOverlap"]) 32 with
+     | .error (.kernelError _ _ _ .badOverlap) => true
+     | _ => false) = true := by
+  decide
+
+-- F2 front-end negative: mismatched `com` cap (`zero` vs `succ zero` under `i = 0`).
+set_option maxRecDepth 8192 in
+example :
+    (match checkCharModules
+        (singleFile (modN ["BadCap"])
+          "module BadCap\ndef bad : PathP (_. Nat) zero zero :=\n\
+           <i> hcom Nat 0 1 [i = 0 -> _. zero] (succ zero)")
+        (modN ["BadCap"]) 32 with
+     | .error (.kernelError _ _ _ .badCap) => true
+     | _ => false) = true := by
+  decide
+
+-- F2 front-end negative: `abort` in satisfiable (empty) face context.
+example :
+    (match checkCharModules
+        (singleFile (modN ["BadAbort"]) "module BadAbort\ndef bad : Nat := abort")
+        (modN ["BadAbort"]) 32 with
+     | .error (.kernelError _ _ _ .notInconsistent) => true
+     | _ => false) = true := by
+  decide
+
+-- F2 front-end negative: `fhcom` on non-discrete type (`Unit`).
+example :
+    (match checkCharModules
+        (singleFile (modN ["BadFhcom"])
+          "module BadFhcom\ndef bad : Unit := fhcom Unit 0 1 [0 = 1 -> _. abort] tt")
+        (modN ["BadFhcom"]) 32 with
+     | .error (.kernelError _ _ _ .notDiscreteType) => true
+     | _ => false) = true := by
+  decide
+
 end FrontendF1
 
 namespace ExtractF1

@@ -586,6 +586,17 @@ inductive ElabDim (dctx : List Name) : SDim → Dim dctx.length → Prop where
   | var {x : Name} {i : Fin dctx.length} :
       lookupLocal dctx x = some i → ElabDim dctx (.var x) (.var i)
 
+/-- Declarative Cartesian cofibration elaboration relation. -/
+inductive ElabCof : (dctx : List Name) → SCof → Cof dctx.length → Prop where
+  | eq {dctx sr ss r s} :
+      ElabDim dctx sr r → ElabDim dctx ss s → ElabCof dctx (.eq sr ss) (.ceq r s)
+  | or {dctx sa sb a b} :
+      ElabCof dctx sa a → ElabCof dctx sb b → ElabCof dctx (.or sa sb) (.cor a b)
+  | and {dctx sa sb a b} :
+      ElabCof dctx sa a → ElabCof dctx sb b → ElabCof dctx (.and sa sb) (.cand a b)
+  | all {dctx i sa a} :
+      ElabCof (i :: dctx) sa a → ElabCof dctx (.all i sa) (.call a)
+
 mutual
   /-- Declarative `V1` surface-to-core type elaboration relation. -/
   inductive ElabTy (syms : List SymEntry) (curMod : ModName) (impMods : List ModName) :
@@ -685,6 +696,44 @@ mutual
         ElabTm syms curMod impMods dctx tctx sp p →
         ElabDim dctx sr r →
         ElabTm syms curMod impMods dctx tctx (.papp sp sr) (.papp p r)
+    | abort {dctx tctx} :
+        ElabTm syms curMod impMods dctx tctx .abort .abort
+    | split {dctx tctx sφ st sψ su φ t ψ u} :
+        ElabCof dctx sφ φ →
+        ElabTm syms curMod impMods dctx tctx st t →
+        ElabCof dctx sψ ψ →
+        ElabTm syms curMod impMods dctx tctx su u →
+        ElabTm syms curMod impMods dctx tctx (.split sφ st sψ su) (.split φ t ψ u)
+    | com {dctx tctx i sA sr sr' sφ j st sb A r r' φ t b} :
+        ElabTy syms curMod impMods (i :: dctx) tctx sA A →
+        ElabDim dctx sr r →
+        ElabDim dctx sr' r' →
+        ElabCof dctx sφ φ →
+        ElabTm syms curMod impMods (j :: dctx) tctx st t →
+        ElabTm syms curMod impMods dctx tctx sb b →
+        ElabTm syms curMod impMods dctx tctx (.com i sA sr sr' sφ j st sb) (.com A r r' φ t b)
+    | fhcom {dctx tctx sA sr sr' sφ j st sb A r r' φ t b} :
+        ElabTy syms curMod impMods dctx tctx sA A →
+        ElabDim dctx sr r →
+        ElabDim dctx sr' r' →
+        ElabCof dctx sφ φ →
+        ElabTm syms curMod impMods (j :: dctx) tctx st t →
+        ElabTm syms curMod impMods dctx tctx sb b →
+        ElabTm syms curMod impMods dctx tctx (.fhcom sA sr sr' sφ j st sb) (.fhcom A r r' φ t b)
+    | coe {dctx tctx i sA sr sr' sb A r r' b} :
+        ElabTy syms curMod impMods (i :: dctx) tctx sA A →
+        ElabDim dctx sr r →
+        ElabDim dctx sr' r' →
+        ElabTm syms curMod impMods dctx tctx sb b →
+        ElabTm syms curMod impMods dctx tctx (.coe i sA sr sr' sb) (Tm.coe A r r' b)
+    | hcom {dctx tctx sA sr sr' sφ j st sb A r r' φ t b} :
+        ElabTy syms curMod impMods dctx tctx sA A →
+        ElabDim dctx sr r →
+        ElabDim dctx sr' r' →
+        ElabCof dctx sφ φ →
+        ElabTm syms curMod impMods (j :: dctx) tctx st t →
+        ElabTm syms curMod impMods dctx tctx sb b →
+        ElabTm syms curMod impMods dctx tctx (.hcom sA sr sr' sφ j st sb) (Tm.hcom A r r' φ t b)
     | ann {dctx tctx st sA t A} :
         ElabTm syms curMod impMods dctx tctx st t →
         ElabTy syms curMod impMods dctx tctx sA A →
@@ -734,6 +783,51 @@ theorem elabDim_sound {dctx : List Name} {sp : Span} {sr : SDim} {r : Dim dctx.l
       cases hl : lookupLocal dctx x with
       | none => rw [hl] at h; cases h
       | some i => rw [hl] at h; injection h with hr; subst hr; exact .var hl
+
+/-- Elaborate a surface cofibration formula into `Cof dctx.length`. -/
+def elabCof (dctx : List Name) (sp : Span) : SCof → Except FrontErr (Cof dctx.length)
+  | .eq sr ss => do
+      let r ← elabDim dctx sp sr
+      let s ← elabDim dctx sp ss
+      .ok (.ceq r s)
+  | .or sa sb => do
+      let a ← elabCof dctx sp sa
+      let b ← elabCof dctx sp sb
+      .ok (.cor a b)
+  | .and sa sb => do
+      let a ← elabCof dctx sp sa
+      let b ← elabCof dctx sp sb
+      .ok (.cand a b)
+  | .all i sa => do
+      let a ← elabCof (i :: dctx) sp sa
+      .ok (.call a)
+
+theorem elabCof_sound {sp : Span} :
+    ∀ {dctx : List Name} {sc : SCof} {c : Cof dctx.length},
+      elabCof dctx sp sc = .ok c → ElabCof dctx sc c
+  | _, .eq _ _, _, h => by
+      simp only [elabCof] at h
+      obtain ⟨r, hr, h1⟩ := except_bind_ok h
+      obtain ⟨s, hs, h2⟩ := except_bind_ok h1
+      injection h2 with hc; subst hc
+      exact .eq (elabDim_sound hr) (elabDim_sound hs)
+  | _, .or _ _, _, h => by
+      simp only [elabCof] at h
+      obtain ⟨a, ha, h1⟩ := except_bind_ok h
+      obtain ⟨b, hb, h2⟩ := except_bind_ok h1
+      injection h2 with hc; subst hc
+      exact .or (elabCof_sound ha) (elabCof_sound hb)
+  | _, .and _ _, _, h => by
+      simp only [elabCof] at h
+      obtain ⟨a, ha, h1⟩ := except_bind_ok h
+      obtain ⟨b, hb, h2⟩ := except_bind_ok h1
+      injection h2 with hc; subst hc
+      exact .and (elabCof_sound ha) (elabCof_sound hb)
+  | _, .all _ _, _, h => by
+      simp only [elabCof] at h
+      obtain ⟨a, ha, h1⟩ := except_bind_ok h
+      injection h1 with hc; subst hc
+      exact .all (elabCof_sound ha)
 
 mutual
   /-- Structurally recursive `V1` type elaborator. -/
@@ -834,6 +928,43 @@ mutual
         let p ← elabTm syms curMod impMods sp dctx tctx sp'
         let r ← elabDim dctx sp sr
         .ok (.papp p r)
+    | .abort => .ok .abort
+    | .split sφ st sψ su => do
+        let φ ← elabCof dctx sp sφ
+        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let ψ ← elabCof dctx sp sψ
+        let u ← elabTm syms curMod impMods sp dctx tctx su
+        .ok (.split φ t ψ u)
+    | .com i sA sr sr' sφ j st sb => do
+        let A ← elabTy syms curMod impMods sp (i :: dctx) tctx sA
+        let r ← elabDim dctx sp sr
+        let r' ← elabDim dctx sp sr'
+        let φ ← elabCof dctx sp sφ
+        let t ← elabTm syms curMod impMods sp (j :: dctx) tctx st
+        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        .ok (.com A r r' φ t b)
+    | .fhcom sA sr sr' sφ j st sb => do
+        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let r ← elabDim dctx sp sr
+        let r' ← elabDim dctx sp sr'
+        let φ ← elabCof dctx sp sφ
+        let t ← elabTm syms curMod impMods sp (j :: dctx) tctx st
+        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        .ok (.fhcom A r r' φ t b)
+    | .coe i sA sr sr' sb => do
+        let A ← elabTy syms curMod impMods sp (i :: dctx) tctx sA
+        let r ← elabDim dctx sp sr
+        let r' ← elabDim dctx sp sr'
+        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        .ok (Tm.coe A r r' b)
+    | .hcom sA sr sr' sφ j st sb => do
+        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let r ← elabDim dctx sp sr
+        let r' ← elabDim dctx sp sr'
+        let φ ← elabCof dctx sp sφ
+        let t ← elabTm syms curMod impMods sp (j :: dctx) tctx st
+        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        .ok (Tm.hcom A r r' φ t b)
     | .ann st sA => do
         let t ← elabTm syms curMod impMods sp dctx tctx st
         let A ← elabTy syms curMod impMods sp dctx tctx sA
@@ -881,7 +1012,9 @@ mutual
     | .succ _, _, h | .natRec _ _ _ _ _ _ _, _, h | .inl _, _, h | .inr _, _, h
     | .sumRec _ _ _ _ _ _ _, _, h | .lam _ _ _, _, h | .app _ _, _, h
     | .pair _ _, _, h | .fst _, _, h | .snd _, _, h | .plam _ _, _, h
-    | .papp _ _, _, h | .ann _ _, _, h => by
+    | .papp _ _, _, h | .abort, _, h | .split _ _ _ _, _, h
+    | .com _ _ _ _ _ _ _ _, _, h | .fhcom _ _ _ _ _ _ _, _, h
+    | .coe _ _ _ _ _, _, h | .hcom _ _ _ _ _ _ _, _, h | .ann _ _, _, h => by
         simp [elabTy] at h
 
   theorem elabTm_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
@@ -994,6 +1127,56 @@ mutual
         obtain ⟨r, hr, h2⟩ := except_bind_ok h1
         injection h2 with hE; subst hE
         exact .papp (elabTm_sound hp) (elabDim_sound hr)
+    | .abort, _, h => by simp [elabTm] at h; subst h; exact .abort
+    | .split sφ st sψ su, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨φ, hφ, h1⟩ := except_bind_ok h
+        obtain ⟨t, ht, h2⟩ := except_bind_ok h1
+        obtain ⟨ψ, hψ, h3⟩ := except_bind_ok h2
+        obtain ⟨u, hu, h4⟩ := except_bind_ok h3
+        injection h4 with hE; subst hE
+        exact .split (elabCof_sound hφ) (elabTm_sound ht) (elabCof_sound hψ) (elabTm_sound hu)
+    | .com i sA sr sr' sφ j st sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨A, hA, h1⟩ := except_bind_ok h
+        obtain ⟨r, hr, h2⟩ := except_bind_ok h1
+        obtain ⟨r', hr', h3⟩ := except_bind_ok h2
+        obtain ⟨φ, hφ, h4⟩ := except_bind_ok h3
+        obtain ⟨t, ht, h5⟩ := except_bind_ok h4
+        obtain ⟨b, hb, h6⟩ := except_bind_ok h5
+        injection h6 with hE; subst hE
+        exact .com (elabTy_sound hA) (elabDim_sound hr) (elabDim_sound hr')
+          (elabCof_sound hφ) (elabTm_sound ht) (elabTm_sound hb)
+    | .fhcom sA sr sr' sφ j st sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨A, hA, h1⟩ := except_bind_ok h
+        obtain ⟨r, hr, h2⟩ := except_bind_ok h1
+        obtain ⟨r', hr', h3⟩ := except_bind_ok h2
+        obtain ⟨φ, hφ, h4⟩ := except_bind_ok h3
+        obtain ⟨t, ht, h5⟩ := except_bind_ok h4
+        obtain ⟨b, hb, h6⟩ := except_bind_ok h5
+        injection h6 with hE; subst hE
+        exact .fhcom (elabTy_sound hA) (elabDim_sound hr) (elabDim_sound hr')
+          (elabCof_sound hφ) (elabTm_sound ht) (elabTm_sound hb)
+    | .coe i sA sr sr' sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨A, hA, h1⟩ := except_bind_ok h
+        obtain ⟨r, hr, h2⟩ := except_bind_ok h1
+        obtain ⟨r', hr', h3⟩ := except_bind_ok h2
+        obtain ⟨b, hb, h4⟩ := except_bind_ok h3
+        injection h4 with hE; subst hE
+        exact .coe (elabTy_sound hA) (elabDim_sound hr) (elabDim_sound hr') (elabTm_sound hb)
+    | .hcom sA sr sr' sφ j st sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨A, hA, h1⟩ := except_bind_ok h
+        obtain ⟨r, hr, h2⟩ := except_bind_ok h1
+        obtain ⟨r', hr', h3⟩ := except_bind_ok h2
+        obtain ⟨φ, hφ, h4⟩ := except_bind_ok h3
+        obtain ⟨t, ht, h5⟩ := except_bind_ok h4
+        obtain ⟨b, hb, h6⟩ := except_bind_ok h5
+        injection h6 with hE; subst hE
+        exact .hcom (elabTy_sound hA) (elabDim_sound hr) (elabDim_sound hr')
+          (elabCof_sound hφ) (elabTm_sound ht) (elabTm_sound hb)
     | .ann st sA, _, h => by
         simp only [elabTm] at h
         obtain ⟨t, ht, h1⟩ := except_bind_ok h
@@ -1100,6 +1283,38 @@ def declDeps (d : Decl) : List DeclId :=
   | .axiomDecl => tyDeps d.ty
 
 mutual
+  private theorem tyDeps_dsubst {k d n : Nat} (σ : DSub k d) :
+      ∀ (A : Ty d n), tyDeps (A.dsubst σ) = tyDeps A
+    | .empty | .unit | .bool | .nat => rfl
+    | .sum A B | .pi A B | .sigma A B => by
+        simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A, tyDeps_dsubst σ B]
+    | .pathP A a0 a1 => by
+        simp [Ty.dsubst, tyDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ a0, tmDeps_dsubst σ a1]
+
+  private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
+      ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
+    | .var _ | .const _ | .tt | .true | .false | .zero | .abort => rfl
+    | .emptyRec C t | .lam C t => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t]
+    | .boolRec C t u0 u1 => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t, tmDeps_dsubst σ u0, tmDeps_dsubst σ u1]
+    | .succ t | .inl t | .inr t | .fst t | .snd t | .papp t _ => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ t]
+    | .plam t => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst (DSub.lift σ) t]
+    | .natRec C z s t | .sumRec C z s t => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ z, tmDeps_dsubst σ s, tmDeps_dsubst σ t]
+    | .app f u | .pair f u | .split _ f _ u => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ f, tmDeps_dsubst σ u]
+    | .ann t A => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ t, tyDeps_dsubst σ A]
+    | .com A _ _ _ t b => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst (DSub.lift σ) t, tmDeps_dsubst σ b]
+    | .fhcom A _ _ _ t b => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ A, tmDeps_dsubst (DSub.lift σ) t, tmDeps_dsubst σ b]
+end
+
+mutual
   private theorem elabTy_deps_lt {syms : List SymEntry} {curMod : ModName}
       {impMods : List ModName} {bound : Nat}
       (hB : ∀ e ∈ syms, e.declId < bound) :
@@ -1201,6 +1416,35 @@ mutual
     | _, _, _, _, .snd hp, dep, h => elabTm_deps_lt hB hp dep h
     | _, _, _, _, .plam ht, dep, h => elabTm_deps_lt hB ht dep h
     | _, _, _, _, .papp hp _, dep, h => elabTm_deps_lt hB hp dep h
+    | _, _, _, _, .abort, _, h => nomatch h
+    | _, _, _, _, .split _ ht _ hu, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        cases h with
+        | inl h1 => exact elabTm_deps_lt hB ht dep h1
+        | inr h2 => exact elabTm_deps_lt hB hu dep h2
+    | _, _, _, _, .com hA _ _ _ ht hb, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTy_deps_lt hB hA dep h1
+        · exact elabTm_deps_lt hB ht dep h2
+        · exact elabTm_deps_lt hB hb dep h3
+    | _, _, _, _, .fhcom hA _ _ _ ht hb, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTy_deps_lt hB hA dep h1
+        · exact elabTm_deps_lt hB ht dep h2
+        · exact elabTm_deps_lt hB hb dep h3
+    | _, _, _, _, .coe hA _ _ hb, dep, h => by
+        simp only [Tm.coe, tmDeps, List.append_nil, List.mem_append] at h
+        cases h with
+        | inl h1 => exact elabTy_deps_lt hB hA dep h1
+        | inr h2 => exact elabTm_deps_lt hB hb dep h2
+    | _, _, _, _, .hcom hA _ _ _ ht hb, dep, h => by
+        simp only [Tm.hcom, tmDeps, tyDeps_dsubst, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTy_deps_lt hB hA dep h1
+        · exact elabTm_deps_lt hB ht dep h2
+        · exact elabTm_deps_lt hB hb dep h3
     | _, _, _, _, .ann ht hA, dep, h => by
         simp only [tmDeps, List.mem_append] at h
         cases h with

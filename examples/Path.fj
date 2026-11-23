@@ -1,0 +1,136 @@
+module Examples.Path
+
+-- Coercion along a constant Nat line (eliminated by Stage 1 extraction in M2.4)
+def coeNat : Pi (n : Nat) -> Nat :=
+  fun (n : Nat) => coe (_. Nat) 0 1 n
+
+-- Reflexivity path
+def refl : Pi (x : Nat) -> PathP (_. Nat) x x :=
+  fun (x : Nat) => <i> x
+
+-- Dependent transport along a Nat path (via coe)
+def transport :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  Pi (z : Nat) ->
+  Pi (q : PathP (_. Nat) z x) ->
+  PathP (_. Nat) z y :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+  fun (z : Nat) =>
+  fun (q : PathP (_. Nat) z x) =>
+    coe (i. PathP (_. Nat) z (p @ i)) 0 1 q
+
+-- Path symmetry via homogeneous Kan composition and split
+def sym :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  PathP (_. Nat) y x :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+    <i> hcom Nat 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x
+
+-- Path transitivity via homogeneous Kan composition and split
+def trans :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (z : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  Pi (q : PathP (_. Nat) y z) ->
+  PathP (_. Nat) x z :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (z : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+  fun (q : PathP (_. Nat) y z) =>
+    <i> hcom Nat 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)
+
+-- Congruence (ap) along a path
+def cong :
+  Pi (f : Pi (n : Nat) -> Nat) ->
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  PathP (_. Nat) (f x) (f y) :=
+  fun (f : Pi (n : Nat) -> Nat) =>
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+    <i> f (p @ i)
+
+-- Computational function extensionality
+theorem funext :
+  Pi (f : Pi (x : Nat) -> Nat) ->
+  Pi (g : Pi (x : Nat) -> Nat) ->
+  Pi (h : Pi (x : Nat) -> PathP (_. Nat) (f x) (g x)) ->
+  PathP (_. Pi (x : Nat) -> Nat) f g :=
+  fun (f : Pi (x : Nat) -> Nat) =>
+  fun (g : Pi (x : Nat) -> Nat) =>
+  fun (h : Pi (x : Nat) -> PathP (_. Nat) (f x) (g x)) =>
+    <i> fun (x : Nat) => (h x) @ i
+
+-- Cartesian connection (constructed purely from com + split, no De Morgan meet)
+def conn :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  PathP (i. PathP (_. Nat) x (p @ i)) (refl x) p :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+    <i> <j>
+      hcom Nat 0 1
+        [(i = 0 \/ j = 0) \/ (i = 1 \/ j = 1) ->
+          k. split
+            [ i = 0 \/ j = 0 -> x
+            | i = 1 \/ j = 1 ->
+                split
+                  [ i = 1 -> hcom Nat 0 j [k = 0 \/ k = 1 -> t. split [k = 0 -> x | k = 1 -> p @ t]] x
+                  | j = 1 -> hcom Nat 0 i [k = 0 \/ k = 1 -> t. split [k = 0 -> x | k = 1 -> p @ t]] x
+                  ]
+            ]]
+        x
+
+-- Singleton contractibility: (x, refl x) = (y, p) in Sigma (z : Nat) * PathP (_. Nat) x z
+theorem contr :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  PathP (_. Sigma (z : Nat) * PathP (_. Nat) x z) (x, refl x) (y, p) :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+    <i> (p @ i, (conn x y p) @ i)
+
+-- Base homotopy for symmetry on refl
+theorem symRefl :
+  Pi (x : Nat) ->
+  PathP (_. PathP (_. Nat) x x) (sym x x (refl x)) (refl x) :=
+  fun (x : Nat) =>
+    <s> <i> hcom Nat s 1 [i = 0 \/ i = 1 -> k. split [i = 0 -> x | i = 1 -> x]] x
+
+-- Propositional path induction (J) via coe along `conn`, proving `sym (sym p) = p`
+theorem symSym :
+  Pi (x : Nat) ->
+  Pi (y : Nat) ->
+  Pi (p : PathP (_. Nat) x y) ->
+  PathP (_. PathP (_. Nat) x y) (sym y x (sym x y p)) p :=
+  fun (x : Nat) =>
+  fun (y : Nat) =>
+  fun (p : PathP (_. Nat) x y) =>
+    coe
+      (i. PathP (_. PathP (_. Nat) x (p @ i))
+            (sym (p @ i) x (sym x (p @ i) ((conn x y p) @ i)))
+            ((conn x y p) @ i))
+      0 1
+      (<k> com (_. PathP (_. Nat) x x) 0 1
+            [k = 0 \/ k = 1 ->
+              m. split
+                [ k = 0 -> sym x x (sym x x (refl x))
+                | k = 1 -> (symRefl x) @ m
+                ]]
+            (sym x x ((symRefl x) @ k)))
