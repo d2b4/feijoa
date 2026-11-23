@@ -119,8 +119,8 @@ Both human and agent sessions depend on actionable errors. Every failure returns
 ```
 
 Implemented diagnostic behaviors (tested in `tests/extraction.sh`):
-- **Distinct error stages & codes:** `cli` (`USAGE_ERROR`, `IO_ERROR`, exit `2`), `lex`, `parse`, `import`, `resolve`, `kernel` (`TYPE_MISMATCH`, `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `LEFT_BOUNDARY_MISMATCH`, `RIGHT_BOUNDARY_MISMATCH`, `OUT_OF_FUEL`, etc.), and `extract` (`DEPENDS_ON_AXIOM`, `DEPENDS_ON_OPAQUE`, `LIVE_CUBICAL_OP`, etc.).
-- **Fuel exhaustion (`OUT_OF_FUEL`):** Reports the failing stage (`whnf`, `conversion`, `typecheck`) and exits with status `3` rather than `1`.
+- **Distinct error stages & codes:** `cli` (`USAGE_ERROR`, `IO_ERROR`, exit `2`), `lex`, `parse`, `import` (`MISSING_MODULE` exit `1`, `IMPORT_LIMIT_EXCEEDED` exit `3`), `resolve`, `kernel` (`TYPE_MISMATCH`, `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `LEFT_BOUNDARY_MISMATCH`, `RIGHT_BOUNDARY_MISMATCH`, `OUT_OF_FUEL`, etc.), and `extract` (`ENTRY_HAS_ASSUMPTIONS`, `DEPENDS_ON_AXIOM`, `DEPENDS_ON_OPAQUE`, `LIVE_CUBICAL_OP`, etc.).
+- **Resource exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED`):** Reports the failing stage (`whnf`, `conversion`, `typecheck`, or `import` loader budget `--max-imports`) and exits with status `3` rather than `1`.
 - **Assumption audit output:** On success, `feijoa check` prints each declaration's transitive assumption list (`[]` for assumption-free theorems), both in text and in `--json` (`status: "ok"`, `modules`, `declarations[].assumptions`).
 - **Planned `V1+`/`V2` enrichment:** Adding pretty-printed `expected`/`actual` terms (normalized under the same unfolding policy with restored binder names) and face/telescope context dumps to `Diagnostic`.
 

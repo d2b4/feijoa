@@ -6,28 +6,28 @@ open Feijoa.CLI
 /-!
 # Feijoa CLI Entry Point (`Main.lean`)
 
-Thin, total IO driver for the verified `F1` theorem prover and extractor:
-- `feijoa check [--fuel N] [--json] [--root DIR] <file.fj>`
-- `feijoa extract [--fuel N] [--json] [--verify] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
+Thin, total IO driver for the verified `F1`–`F2` theorem prover and extractor:
+- `feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>`
+- `feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
 
 Exit codes:
 - `0`: success
 - `1`: lex / parse / import / resolution / kernel / extraction error
 - `2`: CLI usage or OS file I/O error
-- `3`: fuel exhaustion (`OUT_OF_FUEL`)
+- `3`: fuel or import-loader budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED`)
 -/
 
 private def usageText : String :=
-  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragment F1)\n\n" ++
+  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F2)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--fuel N] [--json] [--root DIR] <file.fj>\n" ++
-  "  feijoa extract [--fuel N] [--json] [--verify] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
+  "  feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
+  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa --help\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check or extraction error\n" ++
   "  2  CLI usage or file I/O error\n" ++
-  "  3  fuel exhausted (OUT_OF_FUEL)\n"
+  "  3  fuel or import-loader budget exhausted (OUT_OF_FUEL / IMPORT_LIMIT_EXCEEDED)\n"
 
 private def emitDiag (jsonMode : Bool) (d : Diagnostic) : IO UInt32 := do
   if jsonMode then
@@ -42,8 +42,17 @@ private def usageDiag (msg : String) : Diagnostic :=
 private def ioDiag (msg : String) : Diagnostic :=
   { severity := .error, stage := .cli, code := "IO_ERROR", message := msg, exitCode := 2 }
 
+private def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
+  { severity := .error
+    stage := .imports
+    code := "IMPORT_LIMIT_EXCEEDED"
+    moduleName := some (modNameToString nextMod)
+    message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
+    exitCode := 3 }
+
 private structure CheckArgs where
   fuel : Nat := 1024
+  maxImports : Nat := 4096
   json : Bool := false
   rootDir : Option System.FilePath := none
   file : Option System.FilePath := none
@@ -56,6 +65,11 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
       | some n => parseCheckArgs { acc with fuel := n } rest
       | none => .error s!"invalid --fuel value '{nStr}' (expected non-negative integer)"
   | "--fuel" :: [] => .error "missing argument for --fuel"
+  | "--max-imports" :: nStr :: rest =>
+      match nStr.toNat? with
+      | some n => parseCheckArgs { acc with maxImports := n } rest
+      | none => .error s!"invalid --max-imports value '{nStr}' (expected non-negative integer)"
+  | "--max-imports" :: [] => .error "missing argument for --max-imports"
   | "--root" :: dir :: rest =>
       parseCheckArgs { acc with rootDir := some (System.FilePath.mk dir) } rest
   | "--root" :: [] => .error "missing argument for --root"
@@ -69,8 +83,10 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
 
 private structure ExtractArgs where
   fuel : Nat := 1024
+  maxImports : Nat := 4096
   json : Bool := false
   verify : Bool := false
+  allowErasedAssumptions : Bool := false
   rootDir : Option System.FilePath := none
   file : Option System.FilePath := none
   entry : Option String := none
@@ -80,11 +96,18 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
   | [] => .ok acc
   | "--json" :: rest => parseExtractArgs { acc with json := true } rest
   | "--verify" :: rest => parseExtractArgs { acc with verify := true } rest
+  | "--allow-erased-assumptions" :: rest =>
+      parseExtractArgs { acc with allowErasedAssumptions := true } rest
   | "--fuel" :: nStr :: rest =>
       match nStr.toNat? with
       | some n => parseExtractArgs { acc with fuel := n } rest
       | none => .error s!"invalid --fuel value '{nStr}' (expected non-negative integer)"
   | "--fuel" :: [] => .error "missing argument for --fuel"
+  | "--max-imports" :: nStr :: rest =>
+      match nStr.toNat? with
+      | some n => parseExtractArgs { acc with maxImports := n } rest
+      | none => .error s!"invalid --max-imports value '{nStr}' (expected non-negative integer)"
+  | "--max-imports" :: [] => .error "missing argument for --max-imports"
   | "--root" :: dir :: rest =>
       parseExtractArgs { acc with rootDir := some (System.FilePath.mk dir) } rest
   | "--root" :: [] => .error "missing argument for --root"
@@ -130,34 +153,49 @@ private def findFirstExisting : List System.FilePath → IO (Option System.FileP
       if ← p.pathExists then pure (some p)
       else findFirstExisting ps
 
-/-- Bounded-fuel IO loader collecting the transitive import closure into an
-    immutable in-memory `List (ModulePath × String)` map before calling the
-    verified pure `Feijoa.CLI.checkFiles` / `extractFromFiles`. -/
-private def loadImportsIO : Nat → List System.FilePath → List ModName →
-    List (ModulePath × String) → IO (List (ModulePath × String))
-  | 0, _, _, loaded => pure loaded
-  | _ + 1, _, [], loaded => pure loaded
-  | fuel + 1, searchDirs, imp :: rest, loaded => do
-      let key := modNameToPath imp
-      if loaded.any (fun p => p.1 == key) then
-        loadImportsIO fuel searchDirs rest loaded
+/-- Strip leading already-seen modules from the import worklist without charging budget. -/
+private def dropSeen (seen : List ModulePath) : List ModName → List ModName
+  | [] => []
+  | imp :: rest =>
+      if seen.any (fun k => k == modNameToPath imp) then
+        dropSeen seen rest
       else
-        match ← findFirstExisting (candidatePaths searchDirs imp) with
-        | none => loadImportsIO fuel searchDirs rest loaded
-        | some path =>
-            let content ← IO.FS.readFile path
-            let nextImps :=
-              match parseChars content.toList with
-              | .ok m => m.imports.map Prod.snd
-              | .error _ => []
-            loadImportsIO fuel searchDirs (nextImps ++ rest) ((key, content) :: loaded)
+        imp :: rest
+
+/-- Bounded-budget IO loader collecting the transitive import closure into an
+    immutable in-memory `List (ModulePath × String)` map before calling the
+    verified pure `Feijoa.CLI.checkFiles` / `extractFromFiles`.
+    Deduplicates seen modules before charging budget, and returns an explicit
+    exit-3 `IMPORT_LIMIT_EXCEEDED` diagnostic if the distinct-module budget runs out. -/
+private def loadImportsIO (limit : Nat) : Nat → List System.FilePath → List ModName →
+    List ModulePath → List (ModulePath × String) →
+    IO (Except Diagnostic (List (ModulePath × String)))
+  | rem, searchDirs, worklist, seen, loaded =>
+      match dropSeen seen worklist with
+      | [] => pure (.ok loaded)
+      | imp :: rest =>
+          match rem with
+          | 0 => pure (.error (importLimitDiag limit imp))
+          | rem' + 1 => do
+              let key := modNameToPath imp
+              match ← findFirstExisting (candidatePaths searchDirs imp) with
+              | none =>
+                  loadImportsIO limit rem' searchDirs rest (key :: seen) loaded
+              | some path =>
+                  let content ← IO.FS.readFile path
+                  let nextImps :=
+                    match parseChars content.toList with
+                    | .ok m => m.imports.map Prod.snd
+                    | .error _ => []
+                  loadImportsIO limit rem' searchDirs (nextImps ++ rest) (key :: seen) ((key, content) :: loaded)
 
 private def deriveFallbackModName (file : System.FilePath) : ModulePath :=
   match file.fileStem with
   | some stem => if stem.isEmpty then "Main" else stem
   | none => "Main"
 
-private def loadProjectMap (file : System.FilePath) (rootDirOpt : Option System.FilePath) :
+private def loadProjectMap (file : System.FilePath) (rootDirOpt : Option System.FilePath)
+    (maxImports : Nat) :
     IO (Except Diagnostic (ModulePath × (ModulePath → Option String))) := do
   if !(← file.pathExists) then
     return .error (ioDiag s!"file not found: '{file}'")
@@ -175,10 +213,12 @@ private def loadProjectMap (file : System.FilePath) (rootDirOpt : Option System.
     match parseChars content.toList with
     | .ok m => (modNameToPath m.name, m.imports.map Prod.snd)
     | .error _ => (deriveFallbackModName file, [])
-  let loaded ← loadImportsIO 256 searchDirs initialImps [(rootPath, content)]
-  let filesMap : ModulePath → Option String := fun k =>
-    (loaded.find? (fun p => p.1 == k)).map Prod.snd
-  return .ok (rootPath, filesMap)
+  match ← loadImportsIO maxImports maxImports searchDirs initialImps [rootPath] [(rootPath, content)] with
+  | .error d => return .error d
+  | .ok loaded =>
+      let filesMap : ModulePath → Option String := fun k =>
+        (loaded.find? (fun p => p.1 == k)).map Prod.snd
+      return .ok (rootPath, filesMap)
 
 private def runCheck (args : List String) : IO UInt32 := do
   match parseCheckArgs {} args with
@@ -187,7 +227,7 @@ private def runCheck (args : List String) : IO UInt32 := do
       match cfg.file with
       | none => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")
       | some file =>
-          match ← loadProjectMap file cfg.rootDir with
+          match ← loadProjectMap file cfg.rootDir cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, filesMap) =>
               match checkFiles filesMap rootPath cfg.fuel with
@@ -207,10 +247,10 @@ private def runExtract (args : List String) : IO UInt32 := do
       | none, _ => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa extract'")
       | _, none => emitDiag cfg.json (usageDiag "missing required --entry <Mod.name> option for 'feijoa extract'")
       | some file, some entry =>
-          match ← loadProjectMap file cfg.rootDir with
+          match ← loadProjectMap file cfg.rootDir cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, filesMap) =>
-              match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify with
+              match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions with
               | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
               | .ok out =>
                   match cfg.output with
@@ -223,7 +263,8 @@ private def runExtract (args : List String) : IO UInt32 := do
                       catch e =>
                         return ← emitDiag cfg.json (ioDiag s!"failed to write '{outPath}': {e}")
                       if cfg.json then
-                        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify}}"
+                        let assumpsJson := "[" ++ String.intercalate "," (out.assumptions.map jsonStr) ++ "]"
+                        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify},\"assumptions\":{assumpsJson},\"erasedInputPreconditions\":{out.hasErasedInputPreconds}}"
                       else
                         IO.println s!"ok: extracted '{entry}' -> {outPath}"
                       return 0

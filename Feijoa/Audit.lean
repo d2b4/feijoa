@@ -43,7 +43,23 @@ example :
 #print axioms Feijoa.Cubical.Checked.endpoints_correct
 #print axioms Feijoa.Cubical.Checked.extract_correct
 
-/-! ## Fragment `F1` — Layer 1: Dual-Scope Syntax & Substitution Algebra -/
+/-! ## Fragment `F1`/`F2` — Layer 1: Dual-Scope Syntax & Substitution Algebra -/
+
+example :
+    ∀ {d n : Nat} (A : Feijoa.Syntax.Ty d n),
+      A.dsubst Feijoa.Syntax.DSub.id = A :=
+  @Feijoa.Syntax.Ty.dsubst_id
+
+example :
+    ∀ {m k d n : Nat} (τ : Feijoa.Syntax.DSub m k) (σ : Feijoa.Syntax.DSub k d)
+      (A : Feijoa.Syntax.Ty d n),
+      (A.dsubst σ).dsubst τ = A.dsubst (τ.comp σ) :=
+  @Feijoa.Syntax.Ty.dsubst_comp
+
+example :
+    ∀ {d n : Nat} (t : Feijoa.Syntax.Tm d n),
+      t.tsubst Feijoa.Syntax.TSub.id = t :=
+  @Feijoa.Syntax.Tm.tsubst_id
 
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
@@ -79,6 +95,15 @@ example :
       ∀ {k : Nat} (σ : Feijoa.Syntax.DSub k d),
         Feijoa.Rules.HasType S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ) :=
   @Feijoa.Rules.HasType.dsubst
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
+      {Γ : Feijoa.Syntax.Ctx d n} {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+      Feijoa.Rules.HasType S Φ Γ t A →
+      ∀ {m : Nat} {Δ : Feijoa.Syntax.Ctx d m} {ρ : Feijoa.Syntax.TRen m n},
+        Feijoa.Rules.CtxWf S Φ Δ → Feijoa.Rules.RenValid Δ Γ ρ →
+        Feijoa.Rules.HasType S Φ Δ (t.tren ρ) (A.tren ρ) :=
+  @Feijoa.Rules.HasType.tren
 
 example :
     ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
@@ -125,6 +150,31 @@ example :
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n},
+        Feijoa.Rules.CtxWf S Φ Γ →
+        ∀ (A : Feijoa.Syntax.Ty d n),
+          Feijoa.Kernel.checkTyWf fuel S Φ Γ A = .ok () → Feijoa.Rules.TyWf S Φ Γ A :=
+  @Feijoa.Kernel.checkTyWf_sound
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n},
+        Feijoa.Rules.CtxWf S Φ Γ →
+        ∀ {t : Feijoa.Syntax.Tm d n} {T : Feijoa.Syntax.Ty d n},
+          Feijoa.Kernel.inferType fuel S Φ Γ t = .ok T → Feijoa.Rules.HasType S Φ Γ t T :=
+  @Feijoa.Kernel.inferType_sound
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ (fuel : Nat) {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n},
+        Feijoa.Rules.CtxWf S Φ Γ →
+        ∀ {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+          Feijoa.Rules.TyWf S Φ Γ A →
+          Feijoa.Kernel.checkType fuel S Φ Γ t A = .ok () → Feijoa.Rules.HasType S Φ Γ t A :=
+  @Feijoa.Kernel.checkType_sound
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ (fuel : Nat) (d : Feijoa.Syntax.Decl),
         Feijoa.Kernel.checkDecl fuel S d = .ok () →
         Feijoa.Rules.SigWf (S.snoc d) :=
@@ -149,6 +199,11 @@ example :
 example :
     ∃ l1 l2 : (Feijoa.Model.Psh.line Feijoa.Model.Psh.dim).obj 0, l1 ≠ l2 :=
   Feijoa.Model.pathLine_nontrivial
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S → Feijoa.Model.SigOk S S :=
+  @Feijoa.Model.sigWf_sound
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
@@ -181,6 +236,13 @@ example :
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {t u : Feijoa.Syntax.Tm 0 0},
+        Feijoa.Rules.TmEq S [] .nil t u .nat →
+        ∃ n : Nat, Feijoa.Model.EvalNat S t n ∧ Feijoa.Model.EvalNat S u n :=
+  @Feijoa.Model.adequacy_nat_eq
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
       ∀ (p : Feijoa.Syntax.Tm 0 0),
         ¬ Feijoa.Rules.HasType S [] .nil p (.pathP .bool .true .false) :=
   @Feijoa.Model.path_bool_disjoint
@@ -210,6 +272,13 @@ example :
   @Feijoa.Frontend.parseChars_sound
 
 example :
+    ∀ {loadFuel : Nat} {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {root : Feijoa.Frontend.ModName} {mods : List Feijoa.Frontend.SModule},
+      Feijoa.Frontend.loadModuleGraph loadFuel files root = .ok mods →
+      Feijoa.Frontend.ModuleGraphValid files root mods :=
+  @Feijoa.Frontend.loadModuleGraph_sound
+
+example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
       {report : Feijoa.Frontend.CheckCharReport},
@@ -229,6 +298,17 @@ example :
        ∀ cd ∈ report.decls,
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
   @Feijoa.Frontend.checkCharModules_sound
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {report : Feijoa.Frontend.CheckCharReport},
+      Feijoa.Frontend.checkCharModules files root fuel = .ok report →
+      (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
+      (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
+        cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
+        cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) :=
+  @Feijoa.Frontend.checkCharModules_syms_sound
 
 #print axioms Feijoa.Frontend.parseModuleTokens_sound
 #print axioms Feijoa.Frontend.parseChars_sound
@@ -308,13 +388,20 @@ example :
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
       {root : Feijoa.CLI.ModulePath} {entry : String}
-      {fuel : Nat} {verify : Bool} {out : Feijoa.CLI.ExtractFileOutput},
-      Feijoa.CLI.extractFromFiles files root entry fuel verify = .ok out →
+      {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool}
+      {out : Feijoa.CLI.ExtractFileOutput},
+      Feijoa.CLI.extractFromFiles files root entry fuel verify allowErasedAssumptions = .ok out →
       Feijoa.Rules.SigWf out.report.sig ∧
       out.entryDecl ∈ out.report.decls ∧
+      Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
       out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
       Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
-        (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) :=
+        (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
+      (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
+      out.leanSource = Feijoa.Extract.emitLeanModuleWith
+        { entry := entry
+          assumptions := out.assumptions
+          hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
   @Feijoa.CLI.extractFromFiles_sound
 
 #print axioms Feijoa.CLI.checkFiles_sound

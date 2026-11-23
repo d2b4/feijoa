@@ -30,7 +30,7 @@ lake build FeijoaAudit
 audit_out=$(lake env lean Feijoa/Audit.lean 2>&1)
 echo "$audit_out"
 python3 - "$audit_out" <<'PY'
-import re, sys
+import pathlib, re, sys
 
 out = sys.argv[1]
 if re.search(r'(?m)\berror(\([^)]*\))?:', out):
@@ -42,6 +42,63 @@ if re.search(r'(?m)\bwarning:', out):
 
 # Theorems explicitly permitted to carry Lean 4.36.0 Init UTF-8 String Classical.choice (ADR-05).
 CLASSICAL_BOUNDARY_ALLOWLIST = {
+    "Feijoa.CLI.checkFiles_sound",
+    "Feijoa.CLI.extractFromFiles_sound",
+}
+
+# Required headline theorem inventory (omitting any entry fails Gate [4/7]).
+REQUIRED_THEOREMS = {
+    # F0 baseline
+    "Feijoa.Cubical.Expr.reduce_correct",
+    "Feijoa.Cubical.Checked.endpoints_correct",
+    "Feijoa.Cubical.Checked.extract_correct",
+    # F1/F2 Syntax
+    "Feijoa.Syntax.Ty.dsubst_id",
+    "Feijoa.Syntax.Ty.dsubst_comp",
+    "Feijoa.Syntax.Tm.tsubst_id",
+    "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
+    "Feijoa.Syntax.Tm.tsubst_comp",
+    # F1/F2 Rules
+    "Feijoa.Rules.HasType.sigWeaken",
+    "Feijoa.Rules.HasType.dsubst",
+    "Feijoa.Rules.HasType.tren",
+    "Feijoa.Rules.HasType.tsubst",
+    # F1/F2 Kernel
+    "Feijoa.Kernel.whnfTm_sound",
+    "Feijoa.Kernel.convTy_sound",
+    "Feijoa.Kernel.convTm_sound",
+    "Feijoa.Kernel.checkTyWf_sound",
+    "Feijoa.Kernel.inferType_sound",
+    "Feijoa.Kernel.checkType_sound",
+    "Feijoa.Kernel.checkDecl_sound",
+    "Feijoa.Kernel.checkSig_sound",
+    "Feijoa.Kernel.entailsDec_sound",
+    "Feijoa.Kernel.entailsDec_complete",
+    "Feijoa.Kernel.models_iff_entails",
+    "Feijoa.Kernel.cofEqDec_sound",
+    "Feijoa.Kernel.cofEqDec_complete",
+    # F1/F2 Model
+    "Feijoa.Model.pathLine_nontrivial",
+    "Feijoa.Model.sigWf_sound",
+    "Feijoa.Model.consistency",
+    "Feijoa.Model.bool_disjoint",
+    "Feijoa.Model.nat_injective",
+    "Feijoa.Model.adequacy_bool",
+    "Feijoa.Model.adequacy_nat",
+    "Feijoa.Model.adequacy_nat_eq",
+    "Feijoa.Model.path_bool_disjoint",
+    # F1/F2 Frontend
+    "Feijoa.Frontend.parseModuleTokens_sound",
+    "Feijoa.Frontend.parseChars_sound",
+    "Feijoa.Frontend.loadModuleGraph_sound",
+    "Feijoa.Frontend.checkCharModules_sound",
+    "Feijoa.Frontend.checkCharModules_syms_sound",
+    # F1/F2 Extract
+    "Feijoa.Extract.extractToIR_sound_erased",
+    "Feijoa.Extract.extract_sound",
+    "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
+    "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
+    # F1/F2 CLI boundary
     "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.extractFromFiles_sound",
 }
@@ -61,7 +118,24 @@ if not entries:
     print("ERROR: No #print axioms entries found in Feijoa/Audit.lean output", file=sys.stderr)
     sys.exit(1)
 
+# Parse Feijoa/Audit.lean directly to verify 1-to-1 explicit `example : ... :=` signature pins.
+audit_src = pathlib.Path("Feijoa/Audit.lean").read_text()
+# Each `example : ... :=` block ends with a standalone `@?Feijoa.<path>` proof term line.
+pinned_set = set(re.findall(r':=\s*\n\s*@?(Feijoa\.[A-Za-z0-9_.]+)\b', audit_src))
+printed_names = [name for name, _ in entries]
+printed_set = set(printed_names)
+
 errors = []
+for req in sorted(REQUIRED_THEOREMS):
+    if req not in printed_set:
+        errors.append(f"required headline theorem missing from #print axioms: {req}")
+    if req not in pinned_set:
+        errors.append(f"required headline theorem missing explicit signature pin: {req}")
+
+for name in printed_names:
+    if name not in pinned_set:
+        errors.append(f"{name} has #print axioms but no matching `example : ... :=` signature pin")
+
 for name, axioms in entries:
     for ax in axioms:
         if ax in banned_always:
@@ -72,15 +146,15 @@ for name, axioms in entries:
             errors.append(f"{name} uses unexpected axiom {ax}")
 
 if errors:
-    print("AXIOM AUDIT FAILED:", file=sys.stderr)
+    print("AXIOM & SIGNATURE AUDIT FAILED:", file=sys.stderr)
     for e in errors:
         print(f"  - {e}", file=sys.stderr)
     sys.exit(1)
 
-print(f"    OK: Audited {len(entries)} headline theorems (0 forbidden axioms)")
+print(f"    OK: Audited {len(entries)} headline theorems ({len(pinned_set & printed_set)}/{len(printed_set)} signature-pinned, 0 forbidden axioms)")
 PY
 
-echo "==> [5/7] Scanning verified mainline modules for hygiene and DAG boundaries"
+echo "==> [5/7] Scanning verified mainline modules for hygiene and full layer DAG"
 python3 - <<'PY'
 import pathlib, re, sys
 
@@ -141,20 +215,51 @@ for p in sorted(pathlib.Path("Feijoa").rglob("*.lean")):
         continue
     mainline_files.append(p)
 
+# Layer DAG contract (docs/organization.md): allowed imported layers per owning layer.
+ALLOWED_LAYER_IMPORTS = {
+    "Cubical":  {"Cubical"},
+    "Syntax":   {"Syntax"},
+    "Rules":    {"Syntax", "Rules"},
+    "Kernel":   {"Syntax", "Rules", "Kernel"},
+    "Model":    {"Syntax", "Rules", "Model"},
+    "Extract":  {"Syntax", "Rules", "Extract"},
+    "Frontend": {"Syntax", "Rules", "Kernel", "Frontend"},
+    "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
+}
+
+def file_layer(p: pathlib.Path):
+    parts = p.parts
+    if len(parts) >= 2 and parts[0] == "Feijoa":
+        stem = parts[1][:-5] if parts[1].endswith(".lean") else parts[1]
+        if stem in ALLOWED_LAYER_IMPORTS:
+            return stem
+    return None
+
 banned_re = re.compile(r'\b(sorry|admit|axiom|partial|unsafe|native_decide)\b')
-exp_import_re = re.compile(r'(?m)^\s*import\s+Feijoa\.Experiments\b')
+import_re = re.compile(r'(?m)^\s*import\s+([A-Za-z0-9_.]+)\b')
 
 for lf in mainline_files:
     raw = lf.read_text()
     cleaned = strip_comments_and_strings(raw)
-    if exp_import_re.search(cleaned):
-        errors.append(f"{lf}: mainline module imports Feijoa.Experiments")
+    owner_layer = file_layer(lf)
+    for m in import_re.finditer(cleaned):
+        imp = m.group(1)
+        if imp == "Feijoa.Experiments" or imp.startswith("Feijoa.Experiments."):
+            errors.append(f"{lf}: mainline module imports {imp}")
+        if owner_layer is not None and imp.startswith("Feijoa."):
+            target_layer = imp.split(".")[1]
+            if target_layer not in ALLOWED_LAYER_IMPORTS[owner_layer]:
+                errors.append(
+                    f"{lf}: layer DAG violation ({owner_layer} cannot import {imp}; allowed: {sorted(ALLOWED_LAYER_IMPORTS[owner_layer])})"
+                )
+        elif owner_layer is not None and imp == "Feijoa":
+            errors.append(f"{lf}: layer DAG violation ({owner_layer} cannot import root Feijoa)")
     for lineno, line in enumerate(cleaned.splitlines(), 1):
         for m in banned_re.finditer(line):
             errors.append(f"{lf}:{lineno}: forbidden keyword '{m.group(1)}'")
 
 if errors:
-    print("HYGIENE SCAN FAILED:", file=sys.stderr)
+    print("HYGIENE / DAG SCAN FAILED:", file=sys.stderr)
     for e in errors:
         print(f"  - {e}", file=sys.stderr)
     sys.exit(1)

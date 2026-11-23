@@ -811,4 +811,10 @@ example (p : Tm 0 0) : ¬ Rules.HasType f2Sig [] .nil p (.pathP .bool .true .fal
 example : ¬ Rules.TmEq f2Sig (d := 0) [] .nil .true .false .bool :=
   Model.bool_disjoint f2Sig_af f2Sig_wf
 
+-- M2.6 bidirectional annotation regression positive test:
+-- annotated `fst ((zero, zero) : Sigma (x : Nat) * Nat)` checks cleanly
+-- (paired with unannotated `fst (pair zero zero)` returning `.cannotInfer` in `Negative.lean`).
+example :
+    checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat)))⟩ = .ok () := rfl
+
 end Feijoa.Kan.Tests

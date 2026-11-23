@@ -527,4 +527,61 @@ example :
 
 end ExtractF2
 
+/-! ## Milestone `M2.6` Hardening Regression Tests (Completeness Discipline & Erased-Field Axioms) -/
+
+namespace HardeningM26
+
+open Feijoa.Syntax
+open Feijoa.Rules
+open Feijoa.Kernel
+
+-- Finding 1 counterexample to unrestricted completeness:
+-- `fst (pair zero zero)` is declaratively derivable at `Nat`, yet rejected with `.cannotInfer`
+-- for EVERY `fuel : Nat` because unannotated `.pair` is checking-only (annotate via `.ann`).
+private def unannotatedProj : Tm 0 0 := .fst (.pair .zero .zero)
+
+example : HasType .nil [] .nil unannotatedProj .nat :=
+  .fst (.pair (B := .nat) (.nat .nil) (.nat (.snoc .nil (.nat .nil))) (.zero .nil) (.zero .nil))
+
+example (fuel : Nat) :
+    checkDecl fuel .nil ⟨.nat, .defDecl unannotatedProj⟩ = .error .cannotInfer := rfl
+
+-- Finding 2 (`Conditional.witness`): an axiom appearing only inside an erased `PathP` field
+-- appears in `Conditional.witness`'s checked assumption ledger `[0]` (while `Conditional.clean`
+-- has `[]`), so `Feijoa.CLI.extractFromFiles` rejects it by default (`ENTRY_HAS_ASSUMPTIONS`,
+-- exercised end-to-end in `tests/extraction.sh`).
+private def condCharSrc : List Char :=
+  String.toList
+    "module Conditional\n\
+     axiom premise : PathP (_. Nat) zero (succ zero)\n\
+     def witness : Sigma (s : Nat) * PathP (_. Nat) s (succ zero) := (zero, premise)\n\
+     def clean : Nat := zero\n"
+
+private def condCharFiles : Feijoa.Frontend.ModName → Option (List Char) := fun k =>
+  if k = ["Conditional".toList] then some condCharSrc else none
+
+set_option maxRecDepth 8192 in
+example :
+    (match Feijoa.Frontend.checkCharModules condCharFiles ["Conditional".toList] 64 with
+     | .ok r => r.decls.map (fun d => (d.source.name, d.assumptions))
+     | .error _ => []) =
+      [("premise".toList, [0]), ("witness".toList, [0]), ("clean".toList, [])] := by
+  decide
+
+-- Erased-input-precondition classifier distinguishes total data signatures (`false`)
+-- from signatures carrying erased `PathP` inputs (`true`, e.g., `transportCert`).
+example :
+    Feijoa.Extract.hasErasedInputPreconds (d := 0) (n := 0)
+      (.pi .nat (.pi .nat (.sigma .nat (.pathP .nat .zero .zero)))) = false := rfl
+
+example :
+    Feijoa.Extract.hasErasedInputPreconds (d := 0) (n := 0)
+      (.pi .nat (.pi (.pathP .nat .zero .zero) .nat)) = true := rfl
+
+example :
+    Feijoa.Extract.hasErasedInputPreconds (d := 0) (n := 0)
+      (.pi (.sigma .nat (.pathP .nat .zero .zero)) .nat) = true := rfl
+
+end HardeningM26
+
 end FeijoaTests.Negative

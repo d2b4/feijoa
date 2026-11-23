@@ -202,14 +202,21 @@ lake exe feijoa extract examples/NatPaths.fj \
 
   "$toolchain/bin/lean" -c ExtractedTransportCert.c ExtractedTransportCert.lean
   "$toolchain/bin/leanc" -o extracted_transport_cert ExtractedTransportCert.c
-  out_tc=$(./extracted_transport_cert '[10, 20, 500000]')
-  if [[ "$out_tc" != "500000" ]]; then
-    echo "ERROR: expected 500000 from dependent-coe transportCert, got '$out_tc'" >&2
+  # Verify emitted metadata explicitly warns callers of erased input preconditions
+  grep -F 'erased-input-preconditions: yes' ExtractedTransportCert.lean > /dev/null
+  # In-domain call (x = y = n = 10; reflexivity supplies both erased source proofs)
+  out_tc_in=$(./extracted_transport_cert '[10, 10, 10]')
+  # Erasure-only call (out-of-domain for source proofs; tests erased runtime projection)
+  out_tc_erased=$(./extracted_transport_cert '[10, 20, 500000]')
+  if [[ "$out_tc_in" != "10" || "$out_tc_erased" != "500000" ]]; then
+    echo "ERROR: unexpected transportCert outputs: '$out_tc_in' / '$out_tc_erased'" >&2
     exit 1
   fi
 
   "$toolchain/bin/lean" -c ExtractedCertAddComm.c ExtractedCertAddComm.lean
   "$toolchain/bin/leanc" -o extracted_cert_add_comm ExtractedCertAddComm.c
+  grep -F 'erased-input-preconditions: none' ExtractedCertAddComm.lean > /dev/null
+  grep -F 'assumptions: `[]`' ExtractedCertAddComm.lean > /dev/null
   out_comm=$(./extracted_cert_add_comm '[500000, 1]')
   if [[ "$out_comm" != "500001" ]]; then
     echo "ERROR: expected 500001 from dependent-coe certAddComm, got '$out_comm'" >&2
@@ -217,11 +224,90 @@ lake exe feijoa extract examples/NatPaths.fj \
   fi
 )
 
-echo "  -> Rejecting axiom-dependent and live-cubical exports via CLI"
+echo "  -> Testing same-typed entry distinction & M2.6 import-loader budget (D2/D3)"
+cat > "$scratch/SameType.fj" <<'FJ'
+module Examples.SameType
+def fZero : Pi (n : Nat) -> Nat := fun (n : Nat) => zero
+def fOne  : Pi (n : Nat) -> Nat := fun (n : Nat) => succ zero
+FJ
+lake exe feijoa extract --verify "$scratch/SameType.fj" --entry Examples.SameType.fZero --output "$scratch/VerifySameZero.lean"
+lake exe feijoa extract --verify "$scratch/SameType.fj" --entry Examples.SameType.fOne  --output "$scratch/VerifySameOne.lean"
+lake env lean "$scratch/VerifySameZero.lean"
+lake env lean "$scratch/VerifySameOne.lean"
+lake exe feijoa extract "$scratch/SameType.fj" --entry Examples.SameType.fZero --output "$scratch/SameZero.lean"
+lake exe feijoa extract "$scratch/SameType.fj" --entry Examples.SameType.fOne  --output "$scratch/SameOne.lean"
+(
+  cd "$scratch"
+  unset LEAN_PATH LEAN_SRC_PATH
+  "$toolchain/bin/lean" -c SameZero.c SameZero.lean
+  "$toolchain/bin/leanc" -o same_zero SameZero.c
+  "$toolchain/bin/lean" -c SameOne.c SameOne.lean
+  "$toolchain/bin/leanc" -o same_one SameOne.c
+  out_sz=$(./same_zero '[7]')
+  out_so=$(./same_one '[7]')
+  if [[ "$out_sz" != "0" || "$out_so" != "1" ]]; then
+    echo "ERROR: expected 0 / 1 from SameType.fZero / fOne, got '$out_sz' / '$out_so'" >&2
+    exit 1
+  fi
+)
+
+mkdir -p "$scratch/imp"
+for i in 1 2 3 4; do
+  printf 'module M%d\ndef v%d : Nat := zero\n' "$i" "$i" > "$scratch/imp/M${i}.fj"
+done
+cat > "$scratch/imp/Root3.fj" <<'FJ'
+module Root3
+import M1
+import M2
+import M3
+import M1
+def ok : Nat := M3.v3
+FJ
+cat > "$scratch/imp/Root4.fj" <<'FJ'
+module Root4
+import M1
+import M2
+import M3
+import M4
+def ok : Nat := M4.v4
+FJ
+cat > "$scratch/imp/RootMiss.fj" <<'FJ'
+module RootMiss
+import DoesNotExist
+def ok : Nat := zero
+FJ
+lake exe feijoa check --max-imports 3 "$scratch/imp/Root3.fj" > /dev/null
+set +e
+lake exe feijoa check --json --max-imports 3 "$scratch/imp/Root4.fj" 2> "$scratch/imp_limit.json" > /dev/null
+rc_imp_limit=$?
+lake exe feijoa check --json --max-imports 3 "$scratch/imp/RootMiss.fj" 2> "$scratch/imp_miss.json" > /dev/null
+rc_imp_miss=$?
+set -e
+if [[ "$rc_imp_limit" -ne 3 || "$rc_imp_miss" -ne 1 ]]; then
+  echo "ERROR: expected exit 3 (import limit) and 1 (missing module), got $rc_imp_limit / $rc_imp_miss" >&2
+  exit 1
+fi
+python3 - "$scratch/imp_limit.json" "$scratch/imp_miss.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d_lim = json.load(f)
+assert d_lim["status"] == "error" and d_lim["code"] == "IMPORT_LIMIT_EXCEEDED", d_lim
+with open(sys.argv[2]) as f:
+    d_miss = json.load(f)
+assert d_miss["status"] == "error" and d_miss["code"] == "MISSING_MODULE", d_miss
+PY
+
+echo "  -> Rejecting axiom-dependent (live & erased-field) and live-cubical exports via CLI"
 cat > "$scratch/AxExport.fj" <<'FJ'
 module Examples.AxExport
 axiom secret : Nat
 def bad : Nat := succ secret
+FJ
+cat > "$scratch/Conditional.fj" <<'FJ'
+module Conditional
+axiom premise : PathP (_. Nat) zero (succ zero)
+def witness : Sigma (s : Nat) * PathP (_. Nat) s (succ zero) := (zero, premise)
+def clean : Nat := zero
 FJ
 cat > "$scratch/LiveComExport.fj" <<'FJ'
 module Examples.LiveComExport
@@ -229,23 +315,40 @@ def bad : Pi (n : Nat) -> Nat :=
   fun (n : Nat) => com (_. Nat) 0 1 [forall i. i = 0 \/ i = 1 -> _. abort] n
 FJ
 set +e
-lake exe feijoa extract --json "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax.json" > /dev/null
-rc_ax=$?
+lake exe feijoa extract --json "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_def.json" > /dev/null
+rc_ax_def=$?
+lake exe feijoa extract --json --allow-erased-assumptions "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_live.json" > /dev/null
+rc_ax_live=$?
+lake exe feijoa extract --json "$scratch/Conditional.fj" --entry Conditional.witness 2> "$scratch/cond_def.json" > /dev/null
+rc_cond_def=$?
 lake exe feijoa extract --json "$scratch/LiveComExport.fj" --entry Examples.LiveComExport.bad 2> "$scratch/live_com.json" > /dev/null
 rc_live=$?
 set -e
-if [[ "$rc_ax" -ne 1 || "$rc_live" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for axiom/live-cubical export, got $rc_ax / $rc_live" >&2
+if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live" >&2
   exit 1
 fi
-python3 - "$scratch/ax.json" "$scratch/live_com.json" <<'PY'
+lake exe feijoa extract --json --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --output "$scratch/CondWitness.lean" > "$scratch/cond_optin.json"
+lake exe feijoa extract --json "$scratch/Conditional.fj" --entry Conditional.clean --output "$scratch/CondClean.lean" > "$scratch/cond_clean.json"
+python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
 import json, sys
-for path, code in [(sys.argv[1], "DEPENDS_ON_AXIOM"), (sys.argv[2], "LIVE_CUBICAL_OP")]:
+for path, code in [
+    (sys.argv[1], "ENTRY_HAS_ASSUMPTIONS"),
+    (sys.argv[2], "DEPENDS_ON_AXIOM"),
+    (sys.argv[3], "ENTRY_HAS_ASSUMPTIONS"),
+    (sys.argv[4], "LIVE_CUBICAL_OP"),
+]:
     with open(path) as f:
         d = json.load(f)
     assert d["status"] == "error", d
     assert d["stage"] == "extract", d
     assert d["code"] == code, d
+with open(sys.argv[5]) as f:
+    d_opt = json.load(f)
+assert d_opt["status"] == "ok" and d_opt["assumptions"] == ["Conditional.premise"], d_opt
+with open(sys.argv[6]) as f:
+    d_cln = json.load(f)
+assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY
 
 echo "  -> Extraction & CLI integration tests PASSED."

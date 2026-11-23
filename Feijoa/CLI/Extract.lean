@@ -26,6 +26,7 @@ inductive ExtractFileErr where
   | invalidEntry (entry : String)
   | entryNotFound (entry : String)
   | entryNotDef (entry : String) (kind : SDeclKind)
+  | entryHasAssumptions (report : CheckCharReport) (entry : String) (assumptions : List DeclId)
   | extractErr (report : CheckCharReport) (entry : String) (err : ExtractErr)
   deriving Repr
 
@@ -34,13 +35,17 @@ structure ExtractFileOutput where
   report : CheckCharReport
   entryDecl : CheckedDecl
   prog : ExtractedProg
+  assumptions : List String
+  hasErasedInputPreconds : Bool
   leanSource : String
 
 /-- Pure end-to-end pipeline: check module graph -> resolve qualified entry ->
-    residualize to `CoreIR` -> emit Lean 4 source (`verify = false` standalone or
-    `verify = true` self-certifying). -/
+    enforce assumption policy (`allowErasedAssumptions = false` rejects non-empty
+    declaration ledgers, including axioms inside erased proof fields) ->
+    residualize to `CoreIR` -> emit Lean 4 source with provenance metadata. -/
 def extractFromFiles (files : ModulePath → Option String) (root : ModulePath)
-    (entry : String) (fuel : Nat) (verify : Bool) :
+    (entry : String) (fuel : Nat) (verify : Bool)
+    (allowErasedAssumptions : Bool := false) :
     Except ExtractFileErr ExtractFileOutput :=
   match checkFiles files root fuel with
   | .error ferr => .error (.checkErr ferr)
@@ -51,36 +56,57 @@ def extractFromFiles (files : ModulePath → Option String) (root : ModulePath)
           match lookupEntrySym report.syms mod name with
           | none => .error (.entryNotFound entry)
           | some sym =>
-              match report.decls.find? (fun cd => decide (cd.declId = sym.declId)) with
+              match report.decls.find? (fun cd =>
+                  modNameEq cd.mod mod && nameEq cd.source.name name && decide (cd.declId = sym.declId)) with
               | none => .error (.entryNotFound entry)
               | some cd =>
                   match cd.core.kind with
                   | .defDecl _ =>
-                      match extractToIR fuel report.sig sym.declId with
-                      | .error eerr => .error (.extractErr report entry eerr)
-                      | .ok prog =>
-                          .ok {
-                            report := report
-                            entryDecl := cd
-                            prog := prog
-                            leanSource := emitLeanModule entry verify prog
-                          }
+                      if !allowErasedAssumptions && !cd.assumptions.isEmpty then
+                        .error (.entryHasAssumptions report entry cd.assumptions)
+                      else
+                        match extractToIR fuel report.sig sym.declId with
+                        | .error eerr => .error (.extractErr report entry eerr)
+                        | .ok prog =>
+                            let assumpLabels := cd.assumptions.map (lookupDeclLabel report.decls)
+                            let preconds := hasErasedInputPreconds cd.core.ty
+                            let info : EmitMeta := {
+                              entry := entry
+                              assumptions := assumpLabels
+                              hasErasedInputPreconds := preconds
+                            }
+                            .ok {
+                              report := report
+                              entryDecl := cd
+                              prog := prog
+                              assumptions := assumpLabels
+                              hasErasedInputPreconds := preconds
+                              leanSource := emitLeanModuleWith info verify prog
+                            }
                   | _ => .error (.entryNotDef entry sym.kind)
 
 /-- **End-to-End File-to-CoreIR Extraction Soundness:**
-    Composes `checkFiles_sound`, `checkFiles_syms_sound`, and `extractToIR_sound_erased`
-    to guarantee that any accepted extraction from `.fj` files corresponds to a
-    valid, statement-faithful checked definition whose evaluated `CoreIR` satisfies
-    the extraction logical relation `ExtRel`. -/
+    Composes `checkFiles_sound` and `extractToIR_sound_erased` to guarantee that
+    any accepted extraction from `.fj` files binds the exact requested qualified
+    entry name to a valid, statement-faithful checked definition whose evaluated
+    `CoreIR` satisfies `ExtRel`, whose assumption ledger is empty unless
+    `allowErasedAssumptions = true`, and whose emitted `leanSource` matches
+    `emitLeanModuleWith`. -/
 theorem extractFromFiles_sound
     {files : ModulePath → Option String} {root : ModulePath} {entry : String}
-    {fuel : Nat} {verify : Bool} {out : ExtractFileOutput}
-    (h : extractFromFiles files root entry fuel verify = .ok out) :
+    {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {out : ExtractFileOutput}
+    (h : extractFromFiles files root entry fuel verify allowErasedAssumptions = .ok out) :
     SigWf out.report.sig ∧
     out.entryDecl ∈ out.report.decls ∧
+    parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
     out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
     ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
-      (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) := by
+      (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
+    (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
+    out.leanSource = emitLeanModuleWith
+      { entry := entry
+        assumptions := out.assumptions
+        hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog := by
   unfold extractFromFiles at h
   cases hChk : checkFiles files root fuel with
   | error ferr => rw [hChk] at h; cases h
@@ -95,13 +121,17 @@ theorem extractFromFiles_sound
           | none => rw [hSym] at h; cases h
           | some sym =>
               rw [hSym] at h; dsimp only at h
-              cases hCd : report.decls.find? (fun cd => decide (cd.declId = sym.declId)) with
+              cases hCd : report.decls.find? (fun cd =>
+                  modNameEq cd.mod mod && nameEq cd.source.name name && decide (cd.declId = sym.declId)) with
               | none => rw [hCd] at h; cases h
               | some cd =>
                   rw [hCd] at h; dsimp only at h
                   have hCdMem : cd ∈ report.decls := List.mem_of_find?_eq_some hCd
                   have hCdPred := List.find?_some hCd
-                  have hCdId : cd.declId = sym.declId := of_decide_eq_true hCdPred
+                  simp only [Bool.and_eq_true] at hCdPred
+                  have hCdMod : cd.mod = mod := modNameEq_true_iff.mp hCdPred.1.1
+                  have hCdName : cd.source.name = name := nameEq_true_iff.mp hCdPred.1.2
+                  have hCdId : cd.declId = sym.declId := of_decide_eq_true hCdPred.2
                   have hChkSound := checkFiles_sound hChk
                   have hSigWf : SigWf report.sig := hChkSound.2.2.2.2.1
                   have hCdLook : report.sig.lookup cd.declId = some cd.core :=
@@ -111,23 +141,36 @@ theorem extractFromFiles_sound
                   | opaqueDecl _ => rw [hKind] at h; cases h
                   | defDecl body =>
                       rw [hKind] at h; dsimp only at h
-                      cases hExt : extractToIR fuel report.sig sym.declId with
-                      | error eerr => rw [hExt] at h; cases h
-                      | ok prog =>
-                          rw [hExt] at h
-                          injection h with hOut; subst hOut
-                          have hCoreEq : cd.core = ⟨cd.core.ty, .defDecl body⟩ := by
-                            cases hC : cd.core with
-                            | mk ty kind =>
-                                rw [hC] at hKind
-                                dsimp only at hKind
-                                subst hKind; rfl
-                          have hEntryLook : report.sig.lookup sym.declId =
-                              some ⟨cd.core.ty, .defDecl body⟩ := by
-                            rw [← hCdId, hCdLook, hCoreEq]
-                          have hExtRel := extractToIR_sound_erased hSigWf hEntryLook hExt
-                          rw [← hCdId] at hExtRel
-                          exact ⟨hSigWf, hCdMem, hCdLook, hExtRel⟩
+                      by_cases hAssumpBlock : (!allowErasedAssumptions && !cd.assumptions.isEmpty) = true
+                      · rw [hAssumpBlock] at h; simp only [↓reduceIte] at h; cases h
+                      · have hAssumpFalse : (!allowErasedAssumptions && !cd.assumptions.isEmpty) = false :=
+                          Bool.eq_false_iff.mpr hAssumpBlock
+                        rw [hAssumpFalse] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+                        cases hExt : extractToIR fuel report.sig sym.declId with
+                        | error eerr => rw [hExt] at h; cases h
+                        | ok prog =>
+                            rw [hExt] at h
+                            injection h with hOut; subst hOut
+                            have hCoreEq : cd.core = ⟨cd.core.ty, .defDecl body⟩ := by
+                              cases hC : cd.core with
+                              | mk ty kind =>
+                                  rw [hC] at hKind
+                                  dsimp only at hKind
+                                  subst hKind; rfl
+                            have hEntryLook : report.sig.lookup sym.declId =
+                                some ⟨cd.core.ty, .defDecl body⟩ := by
+                              rw [← hCdId, hCdLook, hCoreEq]
+                            have hExtRel := extractToIR_sound_erased hSigWf hEntryLook hExt
+                            rw [← hCdId] at hExtRel
+                            have hEmptyAssump : allowErasedAssumptions = false → cd.assumptions = [] := by
+                              intro hAllow
+                              subst hAllow
+                              simp only [Bool.not_false, Bool.true_and, Bool.not_eq_false'] at hAssumpFalse
+                              cases hAs : cd.assumptions with
+                              | nil => rfl
+                              | cons _ _ => rw [hAs] at hAssumpFalse; cases hAssumpFalse
+                            refine ⟨hSigWf, hCdMem, ?_, hCdLook, hExtRel, hEmptyAssump, rfl⟩
+                            rw [hCdMod, hCdName]
 
 def diagnosticOfExtractFileErr : ExtractFileErr → Diagnostic
   | .checkErr ferr => diagnosticOfFrontErr ferr
@@ -144,6 +187,11 @@ def diagnosticOfExtractFileErr : ExtractFileErr → Diagnostic
       { severity := .error, stage := .extract, code := "ENTRY_NOT_DEF",
         declaration := some entry,
         message := s!"cannot extract '{entry}': declaration has kind '{declKindToString kind}', expected transparent 'def'" }
+  | .entryHasAssumptions report entry assumps =>
+      let labels := String.intercalate ", " (assumps.map (lookupDeclLabel report.decls))
+      { severity := .error, stage := .extract, code := "ENTRY_HAS_ASSUMPTIONS",
+        declaration := some entry,
+        message := s!"cannot extract '{entry}': declaration depends on axiom(s) [{labels}] (even in erased proof fields); pass --allow-erased-assumptions to override" }
   | .extractErr report entry eerr => diagnosticOfExtractErr report entry eerr
 
 end Feijoa.CLI
