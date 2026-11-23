@@ -49,13 +49,14 @@ Cofibration entailment (`Ψ ∣ Φ ⊢ φ`, specified in `Feijoa/Rules/Cof.lean`
 - Decide entailment `entailsDec : (d : Nat) → FaceCtx d → Cof d → Bool` and interprovability `cofEqDec` via finite equation unification (`solve`, using `if m = n` on `Fin` rather than `==` to stay strictly axiom-clean).
 - **Verified & pinned in `Feijoa/Audit.lean` (`[propext, Quot.sound]`):** `entailsDec_sound`, `entailsDec_complete`, `models_iff_entails`, `cofEqDec_sound`, and `cofEqDec_complete`.
 - Mandatory negative test in `FeijoaTests/Negative.lean`: `entailsDec 1 [] (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) = false` (rejects Boolean case-splitting on a generic dimension `i`).
+- **Performance watchpoint:** Distributing conjunctions over disjunctions in `nf` and enumerating branch combinations can grow exponentially on wider independent face constraints; benchmark wider contexts before projecting small-library CLI timings (`3.5–23.3 ms`) to large `F3` libraries.
 
 ## Fuel-bounded evaluation and conversion (`Feijoa/Kernel/{Eval,Conv}.lean`)
 
 Conversion checking compares two well-typed types or terms in their current signature `S`, dimension scope `d`, face context `Φ`, and telescope `Γ`.
 
 ### Implemented `F1`–`F2` strategy
-- **Face-aware weak-head reduction (`whnfTm`):** Reduces β-redexes, `PathP` β and endpoint rules (`p @ 0 ↦ a₀`, `p @ 1 ↦ a₁` via typed `Γ` lookup), `split` under entailed faces, `com`/`fhcom` regularity (`Φ ⊢ r = r'`), tube face (`Φ ⊢ φ`), type-directed `Unit`/`Π`/`Σ`/`PathP` reduction, discrete constructor-matching reduction (including inconsistent-tube `⊥` check for `coe` with `abort`), and `boolRec`/`natRec`/`sumRec` push-through on `fhcom`. Transparent globals unfold lazily (head comparison with `unfoldConst = false` before δ-unfolding).
+- **Face-aware weak-head reduction (`whnfTm`):** Reduces β-redexes, `PathP` β and endpoint rules (`p @ 0 ↦ a₀`, `p @ 1 ↦ a₁` via typed `Γ` lookup), `split` under entailed faces, `com`/`fhcom` endpoint-reflexivity (`com_refl`, `Φ ⊢ r = r'`), tube face (`Φ ⊢ φ`), type-directed `Unit`/`Π`/`Σ`/`PathP` reduction, discrete constructor-matching reduction (including inconsistent-tube `⊥` check for `coe` with `abort`), and `boolRec`/`natRec`/`sumRec` push-through on `fhcom`. Transparent globals unfold lazily (head comparison with `unfoldConst = false` before δ-unfolding).
 - **Face-splitting conversion (`convTy`, `convTm`) with face-context pruning:** Under cofibration hypotheses `Φ`, conversion decomposes `Φ` via `nf` into disjunctive equation conjunctions `C`, unifies each consistent branch with `solve` (applying `Γ.dsubst θ` and returning `.ok true` immediately on inconsistent faces), and passes **only the pruned context `C.map eqc`** (rather than `C.map eqc ++ Φ`) into recursive checks—cutting 5D cube-split runtime by `17.9×` while keeping soundness a one-line `.weaken`.
 - **Callback-factored conversion helpers:** Non-recursive comparison steps (`convTmNeutral`, head/eliminator matchers) are factored out of `mutual` via callbacks to keep Lean elaboration fast and avoid `maxHeartbeats` spikes.
 - **Explicit caller fuel budget:** Default CLI `--fuel 1024` (configurable via `--fuel N`) runs in a single pass with zero fuel-search overhead, returning `.outOfFuel` honestly on exhaustion (`whnfTm_sound`, `convTy_sound`, `convTm_sound` hold for *every* `fuel : Nat`).
@@ -73,6 +74,8 @@ The executable checker splits into:
   - Fallthrough from `checkType` to `inferType` calls `convTy` on the synthesized and expected types.
 - `checkDecl (fuel) (S) (D) : CheckOutcome CheckedSig` — checks well-formedness of `D.type` in empty `(·, ·, ·)`, checks `D.body` (unless `assumption`), verifies `D.name` is fresh, computes transitive assumptions, and appends `D` to `S`.
 
+- **Bidirectional annotation discipline (important for L5 completeness):** Checking-only introductions (`pair`, `inl`, `inr`, `plam`, `split`, `abort`) do **not** synthesize types in `inferType`. Consequently, an unannotated β-redex such as `fst (pair zero zero)` is declaratively derivable (`HasType`) yet rejected by `checkDecl` with `.error .cannotInfer` for *every* `fuel : Nat`; adding an explicit annotation (`fst ((zero, zero) : Sigma (x : Nat) * Nat)`) checks immediately. Any L5 completeness theorem must therefore quantify over a formally specified **bidirectional well-annotated fragment** (or pair declarative derivations with an annotation-inserting elaboration theorem).
+
 ## Soundness-first proof strategy
 
 A major architectural advantage of Feijoa's standalone verified kernel is separating **soundness** from **completeness/normalization**:
@@ -82,7 +85,7 @@ A major architectural advantage of Feijoa's standalone verified kernel is separa
 | **L1. Entailment soundness & completeness** | `entailsDec d Φ φ = true ↔ CofEntails Φ φ` | **Yes** (`F2+`) | **Verified** (`Feijoa/Kernel/Cof.lean`, pinned in `Audit.lean`) |
 | **L2. Evaluator preservation** | `whnfTm = .ok t' → TmEq ... t t' T ∧ HasType ... t' T` | **Yes** (from `F1`) | **Verified** (`whnfTm_sound`, pinned in `Audit.lean`) |
 | **L3. Conversion soundness** | `convTy = .ok true → TyEq` and `convTm = .ok true → TmEq` | **Yes** (from `F1`) | **Verified** (`convTy_sound`, `convTm_sound`, pinned in `Audit.lean`) |
-| **L4. Checker soundness** | `checkDecl = .ok () → SigWf (S.snoc d)` and `checkSig = .ok () → SigWf S` | **Yes** (from `F1`) | **Verified** (`checkTyWf_sound`, `inferType_sound`, `checkType_sound`, `checkDecl_sound`, `checkSig_sound`, pinned in `Audit.lean`) |
-| **L5. Completeness & decidability** | Every declaratively well-typed bidirectional term succeeds at some `fuel` | **No** (quality guarantee; proved per fragment) | Deferred to Phase 4 (`F4`) |
+| **L4. Checker soundness** | `checkDecl = .ok () → SigWf (S.snoc d)` and `checkSig = .ok () → SigWf S` | **Yes** (from `F1`) | **Verified** (`checkTyWf_sound`, `inferType_sound`, `checkType_sound`, `checkDecl_sound`, `checkSig_sound` audited; closing remaining `Audit.lean` type pins in `M2.6`) |
+| **L5. Annotated bidirectional completeness** | Every declaratively well-typed term in the explicit bidirectional checking/synthesis discipline succeeds at some `fuel` (or via annotation-inserting elaboration) | **No** (quality guarantee; proved per fragment) | Deferred to Phase 4 (`F4`); unrestricted completeness over unannotated `HasType` is false (`fst (pair zero zero)` counterexample) |
 
 This layering has already delivered **complete, `[propext, Quot.sound]` soundness theorems** across both `F1` and `F2` immediately upon landing—without blocking on full cubical gluing normalization first.

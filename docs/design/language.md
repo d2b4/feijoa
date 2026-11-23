@@ -81,7 +81,7 @@ theorem add_zero_left :
   fun (n : Nat) => <i> n
 ```
 
-Every token parses unambiguously, resolves in lexical term/dimension scopes, elaborates with zero hidden coercions, checks with empty assumption list `[]`, and extracts via `feijoa extract` to a self-certified, standalone native executable.
+Every token parses unambiguously, resolves in lexical term/dimension scopes, elaborates with zero hidden coercions, checks with empty assumption list `[]`, and lowers via `feijoa extract` to verified `CoreIR` and standalone native executables (with `--verify` checking `exported = IRExpr.eval exportedIR () := rfl` between the two printed Lean forms).
 
 ### `V1` pipeline steps
 

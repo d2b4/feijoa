@@ -41,11 +41,12 @@ theorem checkFiles_sound
      ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId)
 ```
 
-Key consequences of this theorem:
+Key consequences and explicit specification boundaries of this theorem:
 - **No skipped declarations:** Clause 3 ensures a bug that drops the last declaration in a file cannot satisfy `checkFiles_sound`.
-- **Statement faithfulness:** Clause 4 ties the checked core type directly to `d.sourceAst` via the independent `ElaboratesTo` specification. A buggy front end that substitutes `Unit` for a hard theorem and proves `tt : Unit` violates Clause 4.
-- **No holes or partial checks:** `ParsesTo` and `ElaboratesTo` for batch checking exclude unresolved holes (`?h`). Open goals, missing imports, or `.outOfFuel` outcomes can never return `.ok report`.
-- **Honest assumption tracking:** `axiom` declarations contribute a well-formed type and enter `report.assumptions`. `theorem` and `def` declarations require a checked body. In an assumption-free library, `report.assumptions` is empty and every derivation is closed.
+- **Statement faithfulness:** Clause 4 ties the checked core type directly to `cd.source` via the independent `ElaboratesDecl` specification. A buggy front end that substitutes `Unit` for a hard theorem and proves `tt : Unit` violates Clause 4.
+- **No holes or partial checks:** `ParsesCharSource` and `ElaboratesDecl` for batch checking exclude unresolved holes (`?h`). Open goals, missing imports, or `.outOfFuel` outcomes can never return `.ok report`.
+- **Character-to-token boundary (`lexChars`):** `ParsesCharSource cs m` is defined as `∃ toks, lexChars cs = .ok toks ∧ ParsesTokens toks m`. While `ParsesTokens` is an independent inductive grammar over token streams, `lexChars` itself defines the character-to-token boundary, so lexer defects are guarded by unit/negative tests rather than a second character-level grammar.
+- **Assumption ledger coverage vs. minimality (`AssumptionsSound`):** `AssumptionsSound` proves sound coverage—every listed dependency is an `axiom`, every `axiom` lists itself, and every direct reference propagates its assumptions. Those clauses permit an overinclusive ledger (they guarantee no real dependency can be *omitted*, while exact minimality—the reverse implication from ledger membership to reachability—is checked empirically by tests rather than proved in the public theorem).
 
 ## Layered proof architecture
 
@@ -65,7 +66,7 @@ Key consequences of this theorem:
 Three equally important properties have *different* proofs and are tracked separately in [capability-map.md](../capability-map.md):
 
 1. **Adequacy & consistency of the logic (`Feijoa.Model`):** Proving `checkFiles_sound` only guarantees faithful implementation of `Feijoa.Rules`; an inconsistent rule set can still have a sound checker. Consistency (`∀ S, AssumptionFree S → SigWf S → ¬ ∃ t, HasType S · · · t Empty`) and ground adequacy (`⟦Nat⟧(0) ≃ Nat`) come from `Feijoa.Model` ([model.md](model.md)).
-2. **Completeness & decidability (`Feijoa.Kernel.Complete`):** Proves that for every declaratively well-typed bidirectional input in a stated fragment, `∃ fuel, checkDecl fuel ... = .ok ...`. Proved incrementally per fragment; never blocks soundness.
+2. **Annotated bidirectional completeness (`Feijoa.Kernel.Complete`):** Proves that for every declaratively well-typed term in a formally specified **bidirectional checking/synthesis discipline** (distinguishing synthesizing forms from checking-only introductions like `pair`/`inl`/`inr`/`plam`/`split`/`abort`), `∃ fuel, checkDecl fuel ... = .ok ...`—or proves an annotation-inserting elaboration theorem. Unrestricted completeness over raw declarative derivations is false for the present checker (e.g. `fst (pair zero zero)` is derivable yet returns `.error .cannotInfer` for every `fuel`, whereas `fst ((zero, zero) : Sigma (x : Nat) * Nat)` checks). Proved incrementally in Phase 4; never blocks soundness.
 3. **Faithful program extraction (`Feijoa.Extract`):** Proves that extracted code terminates and agrees with Feijoa's semantics on all valid post-compilation inputs ([extraction.md](extraction.md)).
 
 ### Transitioning from `V1` to `V2` elaborators without losing `checkFiles_sound`
@@ -79,13 +80,13 @@ When `V2` adds implicit arguments, metavariable unification, and tactics, verify
 
 ## Axiom audit contract (`Feijoa/Audit.lean`)
 
-Every headline theorem claimed in [capability-map.md](../capability-map.md) is pinned in [Feijoa/Audit.lean](../../Feijoa/Audit.lean) (`45` audited theorems as of Phase 2 `F2`), which [scripts/verify.sh](../../scripts/verify.sh) compiles and inspects mechanically:
+Every headline theorem claimed in [capability-map.md](../capability-map.md) is audited in [Feijoa/Audit.lean](../../Feijoa/Audit.lean) (`45` `#print axioms` declarations as of `F2`), which [scripts/verify.sh](../../scripts/verify.sh) compiles and inspects mechanically. Note that `#print axioms` audits **Lean host axioms** (`propext`, `Quot.sound`, `Classical.choice`), which are independent of object-language `axiom` declarations inside `.fj` files:
 
 1. **Zero `sorryAx`:** Any occurrence of `sorryAx` fails verification immediately.
 2. **Zero compiler-trust escape hatches:** `Lean.ofReduceBool` and `Lean.trustCompiler` (introduced by `native_decide`) are forbidden in all audited theorems.
-3. **Constructive core budget (ADR-05):** `Feijoa.Syntax`, `Feijoa.Rules`, `Feijoa.Kernel`, `Feijoa.Model` (`F1`–`F2`), `Feijoa.Frontend` (`List Char`/token core), and `Feijoa.Extract` theorems stay strictly within `[propext, Quot.sound]` (`43/45` theorems).
+3. **Constructive core budget (ADR-05):** `Feijoa.Syntax`, `Feijoa.Rules`, `Feijoa.Kernel`, `Feijoa.Model` (`F1`–`F2`), `Feijoa.Frontend` (`List Char`/token core), and `Feijoa.Extract` theorems stay strictly within `[propext, Quot.sound]` (`43/45` declarations).
 4. **Explicitly allowlisted boundary / model axioms:** `scripts/verify.sh` rejects `Classical.choice` everywhere except on its explicit `CLASSICAL_BOUNDARY_ALLOWLIST` (currently only the two UTF-8 `String` CLI wrappers `Feijoa.CLI.checkFiles_sound` and `Feijoa.CLI.extractFromFiles_sound`, per ADR-05). If `F3` semantic models require `Classical.choice`, they will be allowlisted separately under `Feijoa.Model` and never leak into the checker or extractor.
-5. **No `partial`, `unsafe`, `sorry`, `admit`, `axiom`, or `native_decide` in mainline modules:** Checked mechanically by Gate `[5/7]` of `scripts/verify.sh` across all `43` mainline Lean files (along with forbidding any `import Feijoa.Experiments`).
+5. **Explicit signature pin coverage & DAG enforcement (`D1` / `M2.6`):** Currently `34` of `45` `#print axioms` declarations have matching `example : <exact type> :=` signature pins (`11` do not yet), and Gate `[5/7]` checks `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide` plus `Feijoa.Experiments` exclusion across all `43` mainline Lean files. Milestone `M2.6` closes this gap to `45/45` signature pins, an expected required-theorem inventory check in Gate `[4/7]`, and full inter-layer DAG enforcement in Gate `[5/7]`.
 
 ## Negative test corpus (`FeijoaTests/Negative.lean` & `tests/extraction.sh`)
 
@@ -105,7 +106,8 @@ Soundness proofs catch bugs inside verified code, while negative tests catch bug
 
 Even with `checkFiles_sound`, `Model.consistency`, and `Extract.extract_sound` proved in Lean, the following remain outside Lean's proof boundary and are explicitly tracked:
 
-1. **Specification fidelity:** Whether `Feijoa.Rules` and `ParsesTo`/`ElaboratesTo` accurately express Cartesian cubical type theory and the intended `.fj` syntax (mitigated by [rule-sheet.md](rule-sheet.md), human review, and cross-checking against Loquat).
+1. **Specification fidelity:** Whether `Feijoa.Rules`, `lexChars`, `ParsesTokens`, and `ElaboratesDecl` accurately express Cartesian cubical type theory and the intended `.fj` syntax (mitigated by [rule-sheet.md](rule-sheet.md), human review, negative tests, and cross-checking against Loquat).
 2. **Lean 4 kernel:** Verifies all Feijoa proofs (mitigated by standard Lean 4 release pinning and optional external Lean checkers such as Lean4Lean).
 3. **Lean 4 compiler and C runtime (`lean -c`, `leanc`, libc):** Compiles both the `feijoa` binary and extracted executables.
-4. **Thin IO driver (`Main.lean`):** Reads requested files from the OS, parses CLI flags, calls `checkFiles`/`extractFile`, and maps the result to an exit code (mitigated by keeping `Main.lean` tiny and covering every exit path with integration tests in `tests/`).
+4. **Emitter & standalone packaging (`EmitLean.lean`):** `--verify` checks `exported = IRExpr.eval exportedIR () := rfl` between two printed expressions from the same in-memory `prog.ir` (leaving source-to-`exportedIR` selection and standalone mode's inlined runtime prelude outside Lean's kernel proof; tracked in `D3` / `M2.6`).
+5. **Thin IO driver (`Main.lean`):** Reads requested files and transitive imports from the OS (currently bounded at `256` steps in `loadImportsIO`, tracked in `D2` / `M2.6`), parses CLI flags, calls `checkFiles`/`extractFromFiles`, and maps results to exit codes.

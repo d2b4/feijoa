@@ -201,7 +201,7 @@ Entailment rules:
   - Coercion: `coe (i . A) r r' b := com (i . A) r r' ⊥ (i . abort) b`
   - Homogeneous composition: `hcom A r r' φ (i . t) b := com (_. A) r r' φ (i . t) b`
 - **Structural equations:**
-  - **Regularity (equal endpoints):** If `Φ ⊢ r = r'`, then `com (i . A) r r' φ (i . t) b ≡ b : A⟨r'/i⟩`.
+  - **Endpoint-reflexivity (`com_refl`, equal endpoints):** If `Φ ⊢ r = r'`, then `com (i . A) r r' φ (i . t) b ≡ b : A⟨r'/i⟩`. *(Terminology note: Angiuli et al. §§1.2–1.3 distinguish this `r = r'` diagonal/endpoint-reflexivity law from **regularity**, which concerns a constant type family and constant tube in the composition direction; Feijoa's `com_refl` requires `Φ ⊢ r = r'` and does not assume general constant-family regularity.)*
   - **Tube face:** If `Φ ⊢ φ`, then `com (i . A) r r' φ (i . t) b ≡ t⟨r'/i⟩ : A⟨r'/i⟩`.
 - **Type-directed computation of `com`:**
   - **`Unit`:** `com (_. Unit) r r' φ t b ≡ tt : Unit` (follows from `Unit`-η).
@@ -211,7 +211,7 @@ Entailment rules:
   - **`Empty`:** Remains formal (no closed values exist).
   - **`Bool`, `Nat`, `Sum` and formal `fhcom` (ADR-09):** Follow Loquat `C1b`/`C5` (Cohen et al.'s second option, no equality reflection):
     - `com` at a discrete head (`Bool`, `Nat`, `Sum`) reduces to `fhcom A r r' φ t b` (for `Bool`/`Nat` constant types) or reduces on matching constructors (`true`/`true`, `false`/`false`, `zero`/`zero`, `succ`/`succ`, `inl`/`inl`, `inr`/`inr`) when both base and tube match on that constructor (including when the tube face is inconsistent `Φ↑, φ↑ ⊢ ⊥` via `TmEq.absurd`, covering `coe` with `abort` tubes); otherwise it remains a formal `fhcom` value.
-    - `fhcom A r r' φ t b` (valid when `A` has discrete head `Bool`, `Nat`, or `Sum`) satisfies regularity (`Φ ⊢ r = r' ⇒ fhcom ... ≡ b`), tube face (`Φ ⊢ φ ⇒ fhcom ... ≡ t⟨r'/i⟩`), constructor-matching reduction (`fhcom_true`, `fhcom_false`, `fhcom_zero`, `fhcom_succ`, `fhcom_inl`, `fhcom_inr`), and eliminator push-through (`boolRec_fhcom`, `natRec_fhcom`, `sumRec_fhcom` reducing to dependent `com` along the motive `C` filled by `fhcom`).
+    - `fhcom A r r' φ t b` (valid when `A` has discrete head `Bool`, `Nat`, or `Sum`) satisfies endpoint-reflexivity (`Φ ⊢ r = r' ⇒ fhcom ... ≡ b`), tube face (`Φ ⊢ φ ⇒ fhcom ... ≡ t⟨r'/i⟩`), constructor-matching reduction (`fhcom_true`, `fhcom_false`, `fhcom_zero`, `fhcom_succ`, `fhcom_inl`, `fhcom_inr`), and eliminator push-through (`boolRec_fhcom`, `natRec_fhcom`, `sumRec_fhcom` reducing to dependent `com` along the motive `C` filled by `fhcom`).
 
 With `F2`, the standard library ([`examples/Path.fj`](../../examples/Path.fj) and [`examples/NatPaths.fj`](../../examples/NatPaths.fj)) derives `coe`, `transport`, `sym`, `trans`, `cong`, Cartesian connection `conn`, singleton contractibility `contr`, propositional `J` (`symSym`), and `add_comm` with zero axioms.
 

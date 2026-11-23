@@ -2,7 +2,7 @@
 
 `Feijoa/Extract` compiles a checked Feijoa definition into a standalone executable artifact (or callable Lean module) whose runtime output preserves Feijoa's semantics for every valid input supplied **after** compilation.
 
-This document specifies the export contract, the three-stage compilation pipeline (static cubical residualization → typed `CoreIR` → self-certifying Lean emission), the handling of proof erasure and computational univalence (`transport` along `ua`), and the exact compiler-correctness theorem.
+This document specifies the export contract, the three-stage compilation pipeline (static cubical residualization → typed `CoreIR` → dual-mode Lean emission), the handling of proof erasure, caller obligations, and computational univalence (`transport` along `ua`), and the exact compiler-correctness theorems and TCB boundaries.
 
 ## Why extraction from cubical HoTT is non-trivial
 
@@ -11,7 +11,7 @@ Extracting from a cubical type theory faces two problems beyond ordinary MLTT/CI
 1. **Unbounded data vs. finite tabulation.** The `F0` prototype ([prototype.md](../prototype.md)) extracts unary Boolean functions by evaluating both inputs (`false`, `true`) at compile time into a 2-row `Table`. That cannot handle `Nat`, `List`, or trees, whose inputs arrive at runtime at arbitrary size.
 2. **Proof-relevant paths and computational univalence.** In Lean or Rocq (`Prop`), equality proofs are irrelevant and always erased. In HoTT, paths carry computational data: `transport (i ↦ El (ua negEquiv @ i)) b` computes `not b` even though `Bool` is both the source and destination type! An extractor that blindly erases paths or `Glue` produces wrong answers; an extractor that preserves every cubical operation naively at runtime pays massive overhead.
 
-Feijoa answers both problems with **static cubical residualization into a first-order typed IR (`CoreIR`)**, lowered to **executable Lean with self-certifying agreement proofs**.
+Feijoa answers both problems with **static cubical residualization into a first-order-boundary typed IR (`CoreIR`)** backed by Lean soundness theorems (`extract_sound`, `extractToIR_sound_erased`), lowered to **standalone Lean code (with a `--verify` printed-form `rfl` check)**.
 
 ## The export contract
 
@@ -35,10 +35,10 @@ For each observable type `D : DataTy`, Feijoa defines:
 
 ### Export admissibility checks
 
-Before compiling `entry`, `Feijoa.Extract` traverses the transitive dependency graph of `entry`'s body and rejects (with a structured diagnostic naming the offending declaration and dependency chain) if:
-- **Unimplemented assumption:** `entry` transitively reaches any `axiom` declaration that enters its observable computation. *(A separate theorem about `entry` may use classical axioms such as excluded middle; that theorem stays inspectable alongside the export without blocking extraction of the assumption-free function!)*
-- **Inaccessible opaque body:** `entry` calls an `opaque` declaration whose body is withheld by export policy.
-- **Unsupported live cubical operation:** After static residualization, a `com`, `fhcom`, `Glue`, `unglue`, or `ua` redex remains stuck on a runtime input with no executable lowering rule (e.g., dynamically choosing a universe path based on runtime input in v1).
+Before compiling `entry`, `Feijoa.Extract` lowers `entry`'s body and rejects (with a structured diagnostic naming the offending declaration and dependency chain) if:
+- **Unimplemented assumption in live computation:** `entry` transitively reaches an `axiom` declaration during live lowering (`DEPENDS_ON_AXIOM`). *(Important subtlety identified in `D3`: because Stage 1 erases `PathP` fields, an `axiom` appearing only inside `entry`'s own erased proof field—such as `def witness : Sigma (s : Nat) * PathP (_. Nat) s (succ zero) := (zero, premise)`—is currently skipped by `extractToIR`, even though `entry`'s declaration ledger lists `[premise]`. A successful export therefore does not by itself attest that `entry`'s source specification is assumption-free unless `entryDecl.assumptions` is empty. Milestone `M2.6` updates `feijoa extract` to surface `entryDecl.assumptions` in export metadata and reject non-empty `entryDecl.assumptions` by default unless explicitly opted in, while still allowing unrelated axioms in the same module or separate classical theorems proved about an assumption-free `def`.)*
+- **Inaccessible opaque body:** `entry` calls an `opaque` declaration in live computation (`DEPENDS_ON_OPAQUE`).
+- **Unsupported live cubical operation:** After static residualization, a `papp` on a variable, `abort`, or stuck `split`/`com`/`fhcom` (or in `F3`, `Glue`/`unglue`/`ua`) remains with no executable lowering rule (`LIVE_CUBICAL_OP`).
 
 ## Three-stage compilation pipeline
 
@@ -59,14 +59,14 @@ Given a checked closed export `entry` in signature `S` (`extractToIR fuel S entr
 1. Erase the declared core type via `eraseCoreTy A` (stripping `PathP` arguments and `PathP` fields inside `Σ` types—so `Sigma (s : Nat) * PathP ...` erases to `Nat` and `Pi (p : PathP ...) -> B` drops `p`—while rejecting `Empty` with `UNSUPPORTED_EMPTY_TYPE` and pure-proof exports with `ERASED_EXPORT_TYPE`), and verify that the erased type matches a first-order curried `ExportSig` (`irTyToExportSig`).
 2. Lower the body via structural fuel-bounded `lowerTm` (factored through non-recursive `lowerTmWith` so Lean compiles fast and kernel `rfl`/`decide` reduce directly):
    - Unfolds transparent `def` declarations (rejecting reachable `axiom` with `DEPENDS_ON_AXIOM` and reachable `opaque` with `DEPENDS_ON_OPAQUE`—while ignoring `axiom`/`opaque` occurrences inside erased `PathP` proofs or `com` type lines!).
-   - Reduces statically determined cubical operations: `papp (plam body) r`, `split` under statically true faces (`extCofEval0`), `com`/`fhcom` regularity (`r = r'`), `com`/`fhcom` true tube faces (`extCofEval0 φ`), and **all refutable-tube `com`/`fhcom` (`isRefutable0 φ = true`, including every `coe` over both constant and dependent `F2` type lines)** via strong induction on `tyMeasure A` (`com_refutable_extRel_aux`, strictly within `[propext, Quot.sound]` without equality reflection!).
+   - Reduces statically determined cubical operations: `papp (plam body) r`, `split` under statically true faces (`extCofEval0`), `com`/`fhcom` endpoint-reflexivity (`r = r'`), `com`/`fhcom` true tube faces (`extCofEval0 φ`), and **all refutable-tube `com`/`fhcom` (`isRefutable0 φ = true`, including every `coe` over both constant and dependent `F2` type lines)** via strong induction on `tyMeasure A` (`com_refutable_extRel_aux`, strictly within `[propext, Quot.sound]` without equality reflection!).
    - Lowers `boolRec`, `natRec`, `sumRec`, `lam`/`app`, and `pair`/`fst`/`snd` into intrinsically typed `CoreIR`.
 3. Any unreduced cubical operation (`papp` on a variable, `abort`, stuck `split`/`com`/`fhcom`) returns `.error (.liveCubicalOp chain)` (`LIVE_CUBICAL_OP`).
 4. **Planned `F3` extension (validated in [PoC 6](../experiments/poc6-ua-extract.md)):** Add Angiuli et al. §2.11 `com_glue` / `ua` symbolic residualization, ANF `letIn` sharing (keeping `natAddViaUA` at `1.00×` hand-written AST size), and optional finite-`Bool` branch lifting (`--lift-bool`).
 
-**Worked examples (verified in `F2` & planned for `F3`):**
-- **`F2` verified (`examples/NatPaths.fj`):** `certAddComm` constructs `(add m n, refl (add m n))` and transports it via **dependent `coe`** along the cubical proof `add_comm m n` to return `Sigma (s : Nat) * PathP (_. Nat) (add n m) s`. Stage 1 erases both `coe` and `PathP`, yielding a zero-overhead `Nat → Nat → Nat` executable running `[500000, 1] -> 500001`.
-- **`F3` next (cleared in PoC 6):** `negByUA : Bool → Bool` via `coe (i. El (ua negEquiv @ i)) 0 1 b` reduces symbolically through `com_glue` to `boolRec (_. Bool) b false true` (`1.00×` AST size, `4.39 ns/call`), and `Nat ≃ BinNat` data refinement extracts via the same mechanism.
+**Worked examples (verified in `F2` & decisive `F3` target):**
+- **`F2` verified (`examples/NatPaths.fj`):** `certAddComm` constructs `(add m n, refl (add m n))` and transports it via **dependent `coe`** along the cubical proof `add_comm m n` to return `Sigma (s : Nat) * PathP (_. Nat) (add n m) s`. Stage 1 erases both `coe` and `PathP` (with zero erased input preconditions), yielding a zero-overhead `Nat → Nat → Nat` executable running `[500000, 1] -> 500001`.
+- **`F3` decisive product target (cleared in PoC 6):** Source-authored `negByUA : Bool → Bool` transporting along `ua negEquiv` must flip **both** Boolean data bits (`true ↦ false`, `false ↦ true`)—impossible under `F2`'s dimension-invariant erasure because `El (ua negEquiv @ i)` carries real computation—checked with empty assumptions `[]`, proved to agree with `CoreIR` on both inputs, and executed natively on both.
 
 ### Stage 2: Typed intermediate language (`Feijoa/Extract/CoreIR.lean`, verified for `F1`–`F2`)
 
@@ -87,22 +87,27 @@ IRExpr ::= var m | unitLit | bLit b | nLit n | succ e
 
 Because `CoreIR` allows only structural folds (`natFold` backed by tail-recursive `natFoldLoop` / `natFoldHost`, and later `listFold`) and simply typed β-normalizing functions, **every well-typed `CoreIR` expression terminates on all inputs by structural recursion**, with a tiny total evaluator `IRExpr.eval`.
 
-### Stage 3: Dual-mode self-certifying Lean emission (`Feijoa/Extract/EmitLean.lean`, verified for `F1`–`F2`)
+### Stage 3: Dual-mode Lean emission & exact trust boundary (`Feijoa/Extract/EmitLean.lean`)
 
-`EmitLean.lean` emits character-for-character identical `def exported` and `def main` in two modes:
+`EmitLean.lean` emits identical `def exported` and `def main` bodies in two modes:
 
-1. **Standalone zero-import emission (default):** Emits a self-contained `.lean` file inlining the tail-recursive `natFoldHost` and verified JSON codec prelude, compiled with `unset LEAN_PATH LEAN_SRC_PATH && lean -c && leanc` into a relocatable native binary.
-2. **Self-certifying emission (`--verify`):** Emits `import Feijoa.Extract.CoreIR` + `import Feijoa.Extract.Codec`, the exact `def exported` and `def exportedIR`, and `theorem exported_matches_ir : exported = Feijoa.Extract.IRExpr.eval exportedIR () := rfl`. Checking this file with `lake env lean` lets **Lean's own kernel certify that the emitter introduced zero syntax, precedence, or shadowing bugs**.
+1. **Standalone zero-import emission (default):** Emits a self-contained `.lean` file inlining the tail-recursive `natFoldHost` and JSON codec prelude, compiled with `unset LEAN_PATH LEAN_SRC_PATH && lean -c && leanc` into a relocatable native binary.
+2. **Verification-mode emission (`--verify`):** Emits `import Feijoa.Extract.CoreIR` + `import Feijoa.Extract.Codec`, both `def exported` and `def exportedIR`, and `theorem exported_matches_ir : exported = Feijoa.Extract.IRExpr.eval exportedIR () := rfl`.
+   - **What `--verify` certifies:** Checking this file with `lake env lean` verifies that the printed Lean term `exported` evaluates identically to the printed `CoreIR` term `exportedIR`, catching syntax, precedence, or binder-shadowing bugs in `emitIRExpr` relative to `emitIRExprAST`.
+   - **What remains in the emitter TCB (`D3`):** Because both `exported` and `exportedIR` are printed from the same in-memory `prog.ir` inside `emitLeanModule`, `exported_matches_ir` does **not** independently replay extraction from the `.fj` source file to prove that `exportedIR` came from the requested entry, nor does it check standalone mode's separate inlined runtime prelude. Thus **source-to-`CoreIR` (`extract_sound` / `extractToIR_sound_erased`) is the strongest proved extraction guarantee**, while using a standalone binary adds trust in entry selection, emission, the inlined prelude, `lean -c`/`leanc`, and the OS runtime.
 
-## Proof erasure policy (implemented in `F1`–`F2`)
+## Proof erasure policy & caller obligations (`F1`–`F2`)
 
 Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) express path-connectedness, **not** an automatic compiler erasure rule. Erasing an argument, pair field, or `coe` is permitted only when justified by a proved soundness lemma against our logical relation `ExtRel S A t e v`:
 
-1. **`PathP` erasure (`F1`–`F2` verified):** `eraseTyOpt` erases `PathP` types to `none`, automatically stripping `PathP` witnesses from `Σ` pairs (e.g., `certAdd`, `certAddComm`) and dropping `PathP` parameters from `Π` types (e.g., `transportCert`) when no live cubical `papp` observes them.
-2. **Dependent `F2` `coe`/refutable-tube erasure (`F2` verified):** `com_refutable_extRel` proves that every `F2` `com`/`fhcom` with `isRefutable0 φ = true` preserves `ExtRel` identically—erasing both constant-type and dependent-type `coe` at zero runtime cost.
+1. **`PathP` erasure & caller obligations (`F1`–`F2` verified):** `eraseTyOpt` erases `PathP` types to `none`, stripping `PathP` witnesses from `Σ` pairs (e.g., `certAdd`, `certAddComm`) and dropping `PathP` parameters from `Π` types (e.g., `transportCert`) when no live cubical `papp` observes them.
+   - **Crucial distinction for certificate consumers (`D3`):**
+     - *Total data / erased-output-only exports* (`add`, `certAdd`, `certAddComm`): have **no erased input preconditions**; every valid JSON input satisfies the source specification directly.
+     - *Erased-precondition exports* (`transportCert : Pi (x y : Nat) -> PathP (_. Nat) x y -> Sigma (n : Nat) * PathP (_. Nat) x n -> ...`): the runtime JSON interface (`[x, y, n]`) cannot check the erased proofs! Calling the binary on an in-domain triple `[10, 10, 10]` satisfies the source obligations (via reflexivity), whereas `[10, 20, 500000]` tests erasure mechanically on an out-of-domain input whose output carries no source-level equality claim without the missing proofs. Milestone `M2.6` surfaces source entry, assumption list, and erased preconditions explicitly alongside exports.
+2. **Dependent `F2` `coe`/refutable-tube erasure (`F2` verified):** `com_refutable_extRel` proves that every `F2` `com`/`fhcom` with `isRefutable0 φ = true` preserves `ExtRel` identically—erasing both constant-type and dependent-type `coe` at zero runtime cost (valid only while runtime type erasure is invariant under dimension substitution, i.e., prior to `F3` universes + `Glue`).
 3. **General parametricity / `isProp` erasure (v2+):** Dropping arbitrary non-`PathP` `isProp` fields remains deferred until justified by a parametricity proof.
 
-## The extraction correctness theorems (pinned in `Feijoa/Audit.lean`, `[propext, Quot.sound]`)
+## The extraction correctness theorems (`Feijoa/Audit.lean`, `[propext, Quot.sound]`)
 
 Two extraction theorems plus two unbounded JSON codec round-trip theorems are pinned in [Feijoa/Audit.lean](../../Feijoa/Audit.lean):
 
@@ -119,11 +124,11 @@ Two extraction theorems plus two unbounded JSON codec round-trip theorems are pi
 3. **Unbounded JSON codec round-trips (`Feijoa.Extract.Codec`):**
    `decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars` prove round-trip correctness over `List Char` for all 5 `DataTy`s (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`) and arbitrary argument lists.
 4. **Top-level CLI composition (`Feijoa.CLI.extractFromFiles_sound`):**
-   Connects raw `.fj` source files directly to `SigWf` and `ExtRel` for the extracted entry point.
+   Connects raw `.fj` source files directly to `SigWf` and `ExtRel` for `out.entryDecl` and `out.prog.ir`. *(Tracked in `D3` / `M2.6`: strengthen `extractFromFiles_sound` to also conclude `parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name)` and `out.leanSource = emitLeanModule entry verify out.prog`.)*
 
-Notice two essential properties of this statement:
+Notice two essential properties of `extract_sound`:
 - **No partial-correctness loophole:** Both source evaluation and target evaluation must terminate. Because `CoreIR.eval` is total by structural recursion, target termination holds unconditionally; source termination follows from Stage 1's soundness proof (every residualization step preserves Feijoa judgmental equality and `CoreIR` constructors correspond to canonical Feijoa values).
-- **Transferring source theorems to extracted code:** If an author also proved a Feijoa theorem `p : ∀ x : A, Spec x (f x)` and `Spec` respects `Rep A` / `Rep B` (via `Feijoa.Model` adequacy), `extract_sound` transfers `Spec` directly to `CoreIR.eval ir x_host` (and via self-certifying emission to the compiled Lean `exported` function).
+- **Transferring source theorems to extracted code:** If an author also proved an assumption-free Feijoa theorem `p : ∀ x : A, Spec x (f x)` and `Spec` respects `Rep A` / `Rep B` (via `Feijoa.Model` adequacy), `extract_sound` transfers `Spec` directly to `CoreIR.eval ir x_host` (and, subject to the Stage 3 emitter/runtime TCB above, to the compiled Lean `exported` binary).
 
 ### Alternative fallback backend (source-evaluator packaging)
 
