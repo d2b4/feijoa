@@ -584,4 +584,83 @@ example :
 
 end HardeningM26
 
+/-! ## Fragment `F3` Kernel Negative Tests (Universes, Predicativity, `Glue`, Fuel) -/
+
+namespace KernelF3
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private abbrev nil0 : Ctx 0 0 := .nil
+
+-- 1. Universe-in-itself (`U 0 : U 0`, `U l : U l`, `U (l+1) : U l`) rejected.
+example : inferType 16 .nil [] nil0 (.cU 0 0) = .error .invalidUniverseLevel := rfl
+example : inferType 16 .nil [] nil0 (.cU 1 1) = .error .invalidUniverseLevel := rfl
+example : inferType 16 .nil [] nil0 (.cU 1 2) = .error .invalidUniverseLevel := rfl
+
+-- 2. Girard / Russell-style self-membership & impredicativity encodings rejected.
+-- `cU 2 0 : U 2` cannot inhabit `U 1` (level confusion).
+example : checkType 16 .nil [] nil0 (.cU 2 0) (.u 1) = .error .typeMismatch := rfl
+-- Self-referential `Π (X : U 0). U 1` at level `1` fails `j < l`.
+example : inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 1 1)) = .error .invalidUniverseLevel := rfl
+-- Cross-level `Π (X : U 0). U 1` (domain in `U 1`, codomain in `U 2`) fails level equality.
+example : inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 2 1)) = .error .levelMismatch := rfl
+-- Impredicative `Π (X : U 0). X` lives in `U 1`, NOT `U 0`!
+example :
+    checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.lift (.var 0))) (.u 0) = .error .typeMismatch := rfl
+example :
+    inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.var 0)) = .error .levelMismatch := rfl
+
+-- 3. Level mismatch in compound universe codes (`cSum`, `cPi`, `cSigma`, `cPathP`, `cGlue`).
+example : inferType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
+example : inferType 16 .nil [] nil0 (.cPi (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
+example : inferType 16 .nil [] nil0 (.cSigma (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
+example : checkType 16 .nil [] nil0 (.cPathP (.cBool 0) .true .true) (.u 1) = .error .typeMismatch := rfl
+example :
+    inferType 32 .nil [] nil0 (.cGlue .ctop (.cBool 1) (idEquiv .bool) (.cBool 0)) = .error .levelMismatch := rfl
+
+-- 4. Non-universe terms rejected by `El`, `lift`, and universe code formers.
+example : checkTyWf 16 .nil [] nil0 (.el .true) = .error .notUniverse := rfl
+example : inferType 16 .nil [] nil0 (.lift .true) = .error .notUniverse := rfl
+example : inferType 16 .nil [] nil0 (.cSum .true (.cBool 0)) = .error .notUniverse := rfl
+example : inferType 16 .nil [] nil0 (.cPi .zero (.cBool 0)) = .error .notUniverse := rfl
+example : inferType 16 .nil [] nil0 (.cSigma .tt (.cBool 0)) = .error .notUniverse := rfl
+example : inferType 16 .nil [] nil0 (.cPathP .true .true .true) = .error .notUniverse := rfl
+example : inferType 16 .nil [] nil0 (.cGlue .ctop (.cBool 0) (idEquiv .bool) .true) = .error .notUniverse := rfl
+
+-- 5. `Glue` with non-equivalence `e` rejected (both wrong type and bogus contraction witness).
+example : checkTyWf 16 .nil [] nil0 (.glue .ctop .bool .true .bool) = .error .typeMismatch := rfl
+example :
+    checkTyWf 32 .nil [] nil0
+      (.glue .ctop .bool (.pair (.lam .bool .true) .zero) .bool) = .error .typeMismatch := rfl
+
+-- 6. `glueTm` boundary mismatch (`app (fst e) t ≠ a` under `φ`) rejected.
+example :
+    inferType 32 .nil [] nil0
+      (.glueTm .ctop .bool (idEquiv .bool) .bool .true .false) = .error .badGlueBoundary := rfl
+
+-- 7. `unglue` on non-`Glue` term and mismatched `Glue` annotations rejected.
+example :
+    inferType 16 .nil [] nil0
+      (.unglue .cbot (idEquiv .bool) .bool .true) = .error .notGlue := rfl
+example :
+    inferType 32 .nil [] nil0
+      (.unglue .cbot (idEquiv .bool) .nat
+        (.glueTm .cbot .bool (idEquiv .bool) .bool .abort .true)) = .error .glueEquivMismatch := rfl
+
+-- 8. Fuel exhaustion inside `com` in `Glue` returns `.outOfFuel`.
+example :
+    let uaId : Tm 0 0 :=
+      .plam (.cGlue (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
+        (.cBool 0)
+        (.split (.ceq (.var 0) .zero) (idEquiv .bool).dshift
+                (.ceq (.var 0) .one) (idEquiv .bool).dshift)
+        (.cBool 0))
+    let t : Tm 0 0 := Tm.coe (.el (.papp uaId.dshift (.var 0))) .zero .one .true
+    (match convTm 1 .nil [] nil0 t .true .bool with
+     | .outOfFuel _ => true
+     | _ => false) = true := rfl
+
+end KernelF3
+
 end FeijoaTests.Negative
