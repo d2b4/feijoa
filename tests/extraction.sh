@@ -78,6 +78,82 @@ for path, code, decl, line, col in expected:
     assert d["span"]["line"] == line and d["span"]["col"] == col, d
 PY
 
+echo "  -> Verifying F3 V1 front-end syntax, positive check, and negative CLI diagnostics"
+cat > "$scratch/F3Smoke.fj" <<'FJ'
+module Examples.F3Smoke
+def ty0 : U 0 := cPi (x : cBool 0) -> cNat 0
+def ty1 : U 1 := lift (cBool 0)
+def idTy : Pi (A : U 0) -> Pi (x : El A) -> El A :=
+  fun (A : U 0) => fun (x : El A) => x
+def idBool : Pi (b : Bool) -> Bool := idTy (cBool 0)
+def glueZero : Glue [0 = 1 -> (Bool, abort)] Nat :=
+  glue [0 = 1 -> (Bool, abort, abort)] Nat zero
+def unglueZero : Nat :=
+  unglue [0 = 1 -> abort] Nat glueZero
+FJ
+lake exe feijoa check --json "$scratch/F3Smoke.fj" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert len(d["declarations"]) == 6, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
+
+cat > "$scratch/BadU0.fj" <<'FJ'
+module Examples.BadU0
+def bad : U 0 := cU 0 0
+FJ
+cat > "$scratch/BadGlueEq.fj" <<'FJ'
+module Examples.BadGlueEq
+def bad : Glue [0 = 0 -> (Bool, true)] Bool := true
+FJ
+cat > "$scratch/BadGlueBdry.fj" <<'FJ'
+module Examples.BadGlueBdry
+def idBoolEq :
+  Sigma (f : Pi (x : Bool) -> Bool) *
+    Pi (y : Bool) ->
+      Sigma (c : Sigma (x : Bool) * PathP (_. Bool) (f x) y) *
+        Pi (w : Sigma (x : Bool) * PathP (_. Bool) (f x) y) ->
+          PathP (_. Sigma (x : Bool) * PathP (_. Bool) (f x) y) c w :=
+  (fun (x : Bool) => x,
+   fun (y : Bool) =>
+     ((y, <i> y),
+      fun (w : Sigma (x : Bool) * PathP (_. Bool) x y) =>
+        <i> (hcom Bool 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y,
+             <k> hcom Bool 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)))
+def bad : Glue [0 = 0 -> (Bool, idBoolEq)] Bool :=
+  glue [0 = 0 -> (Bool, idBoolEq, true)] Bool false
+FJ
+set +e
+lake exe feijoa check --json "$scratch/BadU0.fj" 2> "$scratch/bad_u0.json" > /dev/null
+rc_u0=$?
+lake exe feijoa check --json "$scratch/BadGlueEq.fj" 2> "$scratch/bad_glue_eq.json" > /dev/null
+rc_geq=$?
+lake exe feijoa check --json "$scratch/BadGlueBdry.fj" 2> "$scratch/bad_glue_bdry.json" > /dev/null
+rc_gbd=$?
+set -e
+if [[ "$rc_u0" -ne 1 || "$rc_geq" -ne 1 || "$rc_gbd" -ne 1 ]]; then
+  echo "ERROR: expected exit code 1 for F3 negative files, got $rc_u0 / $rc_geq / $rc_gbd" >&2
+  exit 1
+fi
+python3 - "$scratch/bad_u0.json" "$scratch/bad_glue_eq.json" "$scratch/bad_glue_bdry.json" <<'PY'
+import json, sys
+expected = [
+    (sys.argv[1], "INVALID_UNIVERSE_LEVEL", "Examples.BadU0.bad", 2, 1),
+    (sys.argv[2], "TYPE_MISMATCH", "Examples.BadGlueEq.bad", 2, 1),
+    (sys.argv[3], "BAD_GLUE_BOUNDARY", "Examples.BadGlueBdry.bad", 14, 1),
+]
+for path, code, decl, line, col in expected:
+    with open(path) as f:
+        d = json.load(f)
+    assert d["status"] == "error", d
+    assert d["stage"] == "kernel", d
+    assert d["code"] == code, d
+    assert d["declaration"] == decl, d
+    assert d["span"]["line"] == line and d["span"]["col"] == col, d
+PY
+
 echo "  -> Verifying negative CLI exit codes (1=error, 2=usage/IO, 3=out-of-fuel)"
 cat > "$scratch/BadLast.fj" <<'FJ'
 module Examples.BadLast

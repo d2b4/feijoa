@@ -622,6 +622,17 @@ mutual
         ElabTm syms curMod impMods dctx tctx sa0 a0 →
         ElabTm syms curMod impMods dctx tctx sa1 a1 →
         ElabTy syms curMod impMods dctx tctx (.pathP i sA sa0 sa1) (.pathP A a0 a1)
+    | u {dctx tctx l} :
+        ElabTy syms curMod impMods dctx tctx (.u l) (.u l)
+    | el {dctx tctx sa a} :
+        ElabTm syms curMod impMods dctx tctx sa a →
+        ElabTy syms curMod impMods dctx tctx (.el sa) (.el a)
+    | glue {dctx tctx sφ sT se sB φ T e B} :
+        ElabCof dctx sφ φ →
+        ElabTy syms curMod impMods dctx tctx sT T →
+        ElabTm syms curMod impMods dctx tctx se e →
+        ElabTy syms curMod impMods dctx tctx sB B →
+        ElabTy syms curMod impMods dctx tctx (.glue sφ sT se sB) (.glue φ T e B)
 
   /-- Declarative `V1` surface-to-core term elaboration relation. -/
   inductive ElabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName) :
@@ -738,6 +749,56 @@ mutual
         ElabTm syms curMod impMods dctx tctx st t →
         ElabTy syms curMod impMods dctx tctx sA A →
         ElabTm syms curMod impMods dctx tctx (.ann st sA) (.ann t A)
+    | cEmpty {dctx tctx l} :
+        ElabTm syms curMod impMods dctx tctx (.cEmpty l) (.cEmpty l)
+    | cUnit {dctx tctx l} :
+        ElabTm syms curMod impMods dctx tctx (.cUnit l) (.cUnit l)
+    | cBool {dctx tctx l} :
+        ElabTm syms curMod impMods dctx tctx (.cBool l) (.cBool l)
+    | cNat {dctx tctx l} :
+        ElabTm syms curMod impMods dctx tctx (.cNat l) (.cNat l)
+    | cU {dctx tctx l j} :
+        ElabTm syms curMod impMods dctx tctx (.cU l j) (.cU l j)
+    | cSum {dctx tctx sa sb a b} :
+        ElabTm syms curMod impMods dctx tctx sa a →
+        ElabTm syms curMod impMods dctx tctx sb b →
+        ElabTm syms curMod impMods dctx tctx (.cSum sa sb) (.cSum a b)
+    | cPi {dctx tctx x sa sb a b} :
+        ElabTm syms curMod impMods dctx tctx sa a →
+        ElabTm syms curMod impMods dctx (x :: tctx) sb b →
+        ElabTm syms curMod impMods dctx tctx (.cPi x sa sb) (.cPi a b)
+    | cSigma {dctx tctx x sa sb a b} :
+        ElabTm syms curMod impMods dctx tctx sa a →
+        ElabTm syms curMod impMods dctx (x :: tctx) sb b →
+        ElabTm syms curMod impMods dctx tctx (.cSigma x sa sb) (.cSigma a b)
+    | cPathP {dctx tctx i sa sa0 sa1 a a0 a1} :
+        ElabTm syms curMod impMods (i :: dctx) tctx sa a →
+        ElabTm syms curMod impMods dctx tctx sa0 a0 →
+        ElabTm syms curMod impMods dctx tctx sa1 a1 →
+        ElabTm syms curMod impMods dctx tctx (.cPathP i sa sa0 sa1) (.cPathP a a0 a1)
+    | cGlue {dctx tctx sφ st se sb φ t e b} :
+        ElabCof dctx sφ φ →
+        ElabTm syms curMod impMods dctx tctx st t →
+        ElabTm syms curMod impMods dctx tctx se e →
+        ElabTm syms curMod impMods dctx tctx sb b →
+        ElabTm syms curMod impMods dctx tctx (.cGlue sφ st se sb) (.cGlue φ t e b)
+    | lift {dctx tctx sa a} :
+        ElabTm syms curMod impMods dctx tctx sa a →
+        ElabTm syms curMod impMods dctx tctx (.lift sa) (.lift a)
+    | glueTm {dctx tctx sφ sT se st sB sa φ T e t B a} :
+        ElabCof dctx sφ φ →
+        ElabTy syms curMod impMods dctx tctx sT T →
+        ElabTm syms curMod impMods dctx tctx se e →
+        ElabTm syms curMod impMods dctx tctx st t →
+        ElabTy syms curMod impMods dctx tctx sB B →
+        ElabTm syms curMod impMods dctx tctx sa a →
+        ElabTm syms curMod impMods dctx tctx (.glueTm sφ sT se st sB sa) (.glueTm φ T e B t a)
+    | unglue {dctx tctx sφ se sB sg φ e B g} :
+        ElabCof dctx sφ φ →
+        ElabTm syms curMod impMods dctx tctx se e →
+        ElabTy syms curMod impMods dctx tctx sB B →
+        ElabTm syms curMod impMods dctx tctx sg g →
+        ElabTm syms curMod impMods dctx tctx (.unglue sφ se sB sg) (.unglue φ e B g)
 end
 
 /-- Declarative faithfulness of top-level declaration elaboration: binds BOTH
@@ -854,6 +915,16 @@ mutual
         let a0 ← elabTm syms curMod impMods sp dctx tctx sa0
         let a1 ← elabTm syms curMod impMods sp dctx tctx sa1
         .ok (.pathP A a0 a1)
+    | .u l => .ok (.u l)
+    | .el sa => do
+        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        .ok (.el a)
+    | .glue sφ sT se sB => do
+        let φ ← elabCof dctx sp sφ
+        let T ← elabTy syms curMod impMods sp dctx tctx sT
+        let e ← elabTm syms curMod impMods sp dctx tctx se
+        let B ← elabTy syms curMod impMods sp dctx tctx sB
+        .ok (.glue φ T e B)
     | _ => .error (.expectedType sp)
 
   /-- Structurally recursive `V1` term elaborator. -/
@@ -969,6 +1040,51 @@ mutual
         let t ← elabTm syms curMod impMods sp dctx tctx st
         let A ← elabTy syms curMod impMods sp dctx tctx sA
         .ok (.ann t A)
+    | .cEmpty l => .ok (.cEmpty l)
+    | .cUnit l => .ok (.cUnit l)
+    | .cBool l => .ok (.cBool l)
+    | .cNat l => .ok (.cNat l)
+    | .cU l j => .ok (.cU l j)
+    | .cSum sa sb => do
+        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        .ok (.cSum a b)
+    | .cPi x sa sb => do
+        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let b ← elabTm syms curMod impMods sp dctx (x :: tctx) sb
+        .ok (.cPi a b)
+    | .cSigma x sa sb => do
+        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let b ← elabTm syms curMod impMods sp dctx (x :: tctx) sb
+        .ok (.cSigma a b)
+    | .cPathP i sa sa0 sa1 => do
+        let a ← elabTm syms curMod impMods sp (i :: dctx) tctx sa
+        let a0 ← elabTm syms curMod impMods sp dctx tctx sa0
+        let a1 ← elabTm syms curMod impMods sp dctx tctx sa1
+        .ok (.cPathP a a0 a1)
+    | .cGlue sφ st se sb => do
+        let φ ← elabCof dctx sp sφ
+        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let e ← elabTm syms curMod impMods sp dctx tctx se
+        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        .ok (.cGlue φ t e b)
+    | .lift sa => do
+        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        .ok (.lift a)
+    | .glueTm sφ sT se st sB sa => do
+        let φ ← elabCof dctx sp sφ
+        let T ← elabTy syms curMod impMods sp dctx tctx sT
+        let e ← elabTm syms curMod impMods sp dctx tctx se
+        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let B ← elabTy syms curMod impMods sp dctx tctx sB
+        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        .ok (.glueTm φ T e B t a)
+    | .unglue sφ se sB sg => do
+        let φ ← elabCof dctx sp sφ
+        let e ← elabTm syms curMod impMods sp dctx tctx se
+        let B ← elabTy syms curMod impMods sp dctx tctx sB
+        let g ← elabTm syms curMod impMods sp dctx tctx sg
+        .ok (.unglue φ e B g)
     | _ => .error (.expectedTerm sp)
 end
 
@@ -1007,6 +1123,20 @@ mutual
         obtain ⟨a1, ha1, h3⟩ := except_bind_ok h2
         injection h3 with hE; subst hE
         exact .pathP (elabTy_sound hA) (elabTm_sound ha0) (elabTm_sound ha1)
+    | .u l, _, h => by simp [elabTy] at h; subst h; exact .u
+    | .el sa, _, h => by
+        simp only [elabTy] at h
+        obtain ⟨a, ha, h1⟩ := except_bind_ok h
+        injection h1 with hE; subst hE
+        exact .el (elabTm_sound ha)
+    | .glue sφ sT se sB, _, h => by
+        simp only [elabTy] at h
+        obtain ⟨φ, hφ, h1⟩ := except_bind_ok h
+        obtain ⟨T, hT, h2⟩ := except_bind_ok h1
+        obtain ⟨e, he, h3⟩ := except_bind_ok h2
+        obtain ⟨B, hB, h4⟩ := except_bind_ok h3
+        injection h4 with hE; subst hE
+        exact .glue (elabCof_sound hφ) (elabTy_sound hT) (elabTm_sound he) (elabTy_sound hB)
     | .var _, _, h | .qvar _ _, _, h | .emptyRec _ _ _, _, h | .tt, _, h
     | .true, _, h | .false, _, h | .boolRec _ _ _ _ _, _, h | .zero, _, h
     | .succ _, _, h | .natRec _ _ _ _ _ _ _, _, h | .inl _, _, h | .inr _, _, h
@@ -1014,7 +1144,11 @@ mutual
     | .pair _ _, _, h | .fst _, _, h | .snd _, _, h | .plam _ _, _, h
     | .papp _ _, _, h | .abort, _, h | .split _ _ _ _, _, h
     | .com _ _ _ _ _ _ _ _, _, h | .fhcom _ _ _ _ _ _ _, _, h
-    | .coe _ _ _ _ _, _, h | .hcom _ _ _ _ _ _ _, _, h | .ann _ _, _, h => by
+    | .coe _ _ _ _ _, _, h | .hcom _ _ _ _ _ _ _, _, h | .ann _ _, _, h
+    | .cEmpty _, _, h | .cUnit _, _, h | .cBool _, _, h | .cNat _, _, h
+    | .cU _ _, _, h | .cSum _ _, _, h | .cPi _ _ _, _, h | .cSigma _ _ _, _, h
+    | .cPathP _ _ _ _, _, h | .cGlue _ _ _ _, _, h | .lift _, _, h
+    | .glueTm _ _ _ _ _ _, _, h | .unglue _ _ _ _, _, h => by
         simp [elabTy] at h
 
   theorem elabTm_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
@@ -1183,8 +1317,71 @@ mutual
         obtain ⟨A, hA, h2⟩ := except_bind_ok h1
         injection h2 with hE; subst hE
         exact .ann (elabTm_sound ht) (elabTy_sound hA)
+    | .cEmpty l, _, h => by simp [elabTm] at h; subst h; exact .cEmpty
+    | .cUnit l, _, h => by simp [elabTm] at h; subst h; exact .cUnit
+    | .cBool l, _, h => by simp [elabTm] at h; subst h; exact .cBool
+    | .cNat l, _, h => by simp [elabTm] at h; subst h; exact .cNat
+    | .cU l j, _, h => by simp [elabTm] at h; subst h; exact .cU
+    | .cSum sa sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨a, ha, h1⟩ := except_bind_ok h
+        obtain ⟨b, hb, h2⟩ := except_bind_ok h1
+        injection h2 with hE; subst hE
+        exact .cSum (elabTm_sound ha) (elabTm_sound hb)
+    | .cPi x sa sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨a, ha, h1⟩ := except_bind_ok h
+        obtain ⟨b, hb, h2⟩ := except_bind_ok h1
+        injection h2 with hE; subst hE
+        exact .cPi (elabTm_sound ha) (elabTm_sound hb)
+    | .cSigma x sa sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨a, ha, h1⟩ := except_bind_ok h
+        obtain ⟨b, hb, h2⟩ := except_bind_ok h1
+        injection h2 with hE; subst hE
+        exact .cSigma (elabTm_sound ha) (elabTm_sound hb)
+    | .cPathP i sa sa0 sa1, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨a, ha, h1⟩ := except_bind_ok h
+        obtain ⟨a0, ha0, h2⟩ := except_bind_ok h1
+        obtain ⟨a1, ha1, h3⟩ := except_bind_ok h2
+        injection h3 with hE; subst hE
+        exact .cPathP (elabTm_sound ha) (elabTm_sound ha0) (elabTm_sound ha1)
+    | .cGlue sφ st se sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨φ, hφ, h1⟩ := except_bind_ok h
+        obtain ⟨t, ht, h2⟩ := except_bind_ok h1
+        obtain ⟨e, he, h3⟩ := except_bind_ok h2
+        obtain ⟨b, hb, h4⟩ := except_bind_ok h3
+        injection h4 with hE; subst hE
+        exact .cGlue (elabCof_sound hφ) (elabTm_sound ht) (elabTm_sound he) (elabTm_sound hb)
+    | .lift sa, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨a, ha, h1⟩ := except_bind_ok h
+        injection h1 with hE; subst hE
+        exact .lift (elabTm_sound ha)
+    | .glueTm sφ sT se st sB sa, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨φ, hφ, h1⟩ := except_bind_ok h
+        obtain ⟨T, hT, h2⟩ := except_bind_ok h1
+        obtain ⟨e, he, h3⟩ := except_bind_ok h2
+        obtain ⟨t, ht, h4⟩ := except_bind_ok h3
+        obtain ⟨B, hB, h5⟩ := except_bind_ok h4
+        obtain ⟨a, ha, h6⟩ := except_bind_ok h5
+        injection h6 with hE; subst hE
+        exact .glueTm (elabCof_sound hφ) (elabTy_sound hT) (elabTm_sound he)
+          (elabTm_sound ht) (elabTy_sound hB) (elabTm_sound ha)
+    | .unglue sφ se sB sg, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨φ, hφ, h1⟩ := except_bind_ok h
+        obtain ⟨e, he, h2⟩ := except_bind_ok h1
+        obtain ⟨B, hB, h3⟩ := except_bind_ok h2
+        obtain ⟨g, hg, h4⟩ := except_bind_ok h3
+        injection h4 with hE; subst hE
+        exact .unglue (elabCof_sound hφ) (elabTm_sound he) (elabTy_sound hB) (elabTm_sound hg)
     | .empty, _, h | .unit, _, h | .bool, _, h | .nat, _, h
-    | .sum _ _, _, h | .pi _ _ _, _, h | .sigma _ _ _, _, h | .pathP _ _ _ _, _, h => by
+    | .sum _ _, _, h | .pi _ _ _, _, h | .sigma _ _ _, _, h | .pathP _ _ _ _, _, h
+    | .u _, _, h | .el _, _, h | .glue _ _ _ _, _, h => by
         simp [elabTm] at h
 end
 
@@ -1372,6 +1569,14 @@ mutual
         · exact elabTy_deps_lt hB hA dep h1
         · exact elabTm_deps_lt hB ha0 dep h2
         · exact elabTm_deps_lt hB ha1 dep h3
+    | _, _, _, _, .u, _, h => nomatch h
+    | _, _, _, _, .el ha, dep, h => elabTm_deps_lt hB ha dep h
+    | _, _, _, _, .glue _ hT he hB', dep, h => by
+        simp only [tyDeps, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTy_deps_lt hB hT dep h1
+        · exact elabTm_deps_lt hB he dep h2
+        · exact elabTy_deps_lt hB hB' dep h3
 
   private theorem elabTm_deps_lt {syms : List SymEntry} {curMod : ModName}
       {impMods : List ModName} {bound : Nat}
@@ -1476,6 +1681,41 @@ mutual
         cases h with
         | inl h1 => exact elabTm_deps_lt hB ht dep h1
         | inr h2 => exact elabTy_deps_lt hB hA dep h2
+    | _, _, _, _, .cEmpty, _, h | _, _, _, _, .cUnit, _, h | _, _, _, _, .cBool, _, h
+    | _, _, _, _, .cNat, _, h | _, _, _, _, .cU, _, h => nomatch h
+    | _, _, _, _, .cSum ha hb, dep, h | _, _, _, _, .cPi ha hb, dep, h
+    | _, _, _, _, .cSigma ha hb, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        cases h with
+        | inl h1 => exact elabTm_deps_lt hB ha dep h1
+        | inr h2 => exact elabTm_deps_lt hB hb dep h2
+    | _, _, _, _, .cPathP ha ha0 ha1, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTm_deps_lt hB ha dep h1
+        · exact elabTm_deps_lt hB ha0 dep h2
+        · exact elabTm_deps_lt hB ha1 dep h3
+    | _, _, _, _, .cGlue _ ht he hb, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTm_deps_lt hB ht dep h1
+        · exact elabTm_deps_lt hB he dep h2
+        · exact elabTm_deps_lt hB hb dep h3
+    | _, _, _, _, .lift ha, dep, h => elabTm_deps_lt hB ha dep h
+    | _, _, _, _, .glueTm _ hT he ht hB' ha, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (((h1 | h2) | h3) | h4) | h5
+        · exact elabTy_deps_lt hB hT dep h1
+        · exact elabTm_deps_lt hB he dep h2
+        · exact elabTy_deps_lt hB hB' dep h3
+        · exact elabTm_deps_lt hB ht dep h4
+        · exact elabTm_deps_lt hB ha dep h5
+    | _, _, _, _, .unglue _ he hB' hg, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTm_deps_lt hB he dep h1
+        · exact elabTy_deps_lt hB hB' dep h2
+        · exact elabTm_deps_lt hB hg dep h3
 end
 
 private theorem elabDecl_deps_lt {syms : List SymEntry} {curMod : ModName}

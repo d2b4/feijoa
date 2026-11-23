@@ -196,6 +196,9 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .expectedIdent sp =>
       { severity := .error, stage := .parse, code := "EXPECTED_IDENT", span := some sp,
         message := "expected identifier" }
+  | .expectedNatLit sp =>
+      { severity := .error, stage := .parse, code := "EXPECTED_NAT_LIT", span := some sp,
+        message := "expected natural number literal" }
   | .trailingTokens sp =>
       { severity := .error, stage := .parse, code := "TRAILING_TOKENS", span := some sp,
         message := "unexpected trailing tokens after module" }

@@ -17,15 +17,19 @@ All definitions and proofs stay strictly within `[propext]`.
 
 namespace Feijoa.Frontend
 
-/-- Token kinds for Fragment `F1`/`F2` (`V1` annotated `.fj` grammar). -/
+/-- Token kinds for Fragments `F1`/`F2`/`F3` (`V1` annotated `.fj` grammar). -/
 inductive TokKind where
   | kwModule | kwImport | kwDef | kwOpaque | kwTheorem | kwAxiom
   | kwEmpty | kwUnit | kwBool | kwNat | kwSum | kwPi | kwSigma | kwPathP
   | kwFun | kwFst | kwSnd | kwTt | kwTrue | kwFalse | kwZero | kwSucc
   | kwInl | kwInr | kwBoolRec | kwNatRec | kwSumRec | kwEmptyRec
   | kwForall | kwAbort | kwSplit | kwCom | kwFhcom | kwCoe | kwHcom
+  | kwU | kwEl | kwLift
+  | kwCEmpty | kwCUnit | kwCBool | kwCNat | kwCU
+  | kwCSum | kwCPi | kwCSigma | kwCPathP | kwCGlue
+  | kwGlue | kwGlueTm | kwUnglue
   | ident (name : Name)
-  | dimZero | dimOne
+  | natLit (n : Nat)
   | lparen | rparen | lbracket | rbracket | pipe
   | colon | colonEq | eqSign | arrow | fatArrow | orOp | andOp | star | comma | dot
   | lt | gt | atSign
@@ -81,7 +85,38 @@ def keywordOrIdent (cs : Name) : TokKind :=
   | ['f', 'h', 'c', 'o', 'm'] => .kwFhcom
   | ['c', 'o', 'e'] => .kwCoe
   | ['h', 'c', 'o', 'm'] => .kwHcom
+  | ['U'] => .kwU
+  | ['E', 'l'] => .kwEl
+  | ['l', 'i', 'f', 't'] => .kwLift
+  | ['c', 'E', 'm', 'p', 't', 'y'] => .kwCEmpty
+  | ['c', 'U', 'n', 'i', 't'] => .kwCUnit
+  | ['c', 'B', 'o', 'o', 'l'] => .kwCBool
+  | ['c', 'N', 'a', 't'] => .kwCNat
+  | ['c', 'U'] => .kwCU
+  | ['c', 'S', 'u', 'm'] => .kwCSum
+  | ['c', 'P', 'i'] => .kwCPi
+  | ['c', 'S', 'i', 'g', 'm', 'a'] => .kwCSigma
+  | ['c', 'P', 'a', 't', 'h', 'P'] => .kwCPathP
+  | ['c', 'G', 'l', 'u', 'e'] => .kwCGlue
+  | ['G', 'l', 'u', 'e'] => .kwGlue
+  | ['g', 'l', 'u', 'e'] => .kwGlueTm
+  | ['u', 'n', 'g', 'l', 'u', 'e'] => .kwUnglue
   | _ => .ident cs
+
+/-- Decimal digit value for ASCII `'0'`..`'9'` (strictly constructive). -/
+def digitVal (c : Char) : Option Nat :=
+  match c with
+  | '0' => some 0 | '1' => some 1 | '2' => some 2 | '3' => some 3 | '4' => some 4
+  | '5' => some 5 | '6' => some 6 | '7' => some 7 | '8' => some 8 | '9' => some 9
+  | _ => none
+
+/-- Consume maximal decimal digits, returning `(value, digitCount, remainingChars)`. -/
+def takeNatChars (acc count : Nat) : List Char → Nat × Nat × List Char
+  | [] => (acc, count, [])
+  | c :: cs =>
+      match digitVal c with
+      | some d => takeNatChars (acc * 10 + d) (count + 1) cs
+      | none => (acc, count, c :: cs)
 
 /-- Consume maximal identifier continuation characters (`[A-Za-z0-9_]*`). -/
 def takeIdentChars : List Char → List Char × List Char
@@ -145,15 +180,18 @@ def lexLoop : Nat → Nat → Nat → List Char → List Tok → Except FrontErr
       | '<' => lexLoop fuel line (col + 1) cs ({ kind := .lt, span := ⟨line, col⟩ } :: acc)
       | '>' => lexLoop fuel line (col + 1) cs ({ kind := .gt, span := ⟨line, col⟩ } :: acc)
       | '@' => lexLoop fuel line (col + 1) cs ({ kind := .atSign, span := ⟨line, col⟩ } :: acc)
-      | '0' => lexLoop fuel line (col + 1) cs ({ kind := .dimZero, span := ⟨line, col⟩ } :: acc)
-      | '1' => lexLoop fuel line (col + 1) cs ({ kind := .dimOne, span := ⟨line, col⟩ } :: acc)
       | _ =>
-          if isIdentStart c then
-            let (tail, rest) := takeIdentChars cs
-            let tok : Tok := { kind := keywordOrIdent (c :: tail), span := ⟨line, col⟩ }
-            lexLoop fuel line (col + 1 + tail.length) rest (tok :: acc)
-          else
-            .error (.unexpectedChar ⟨line, col⟩ c)
+          match digitVal c with
+          | some d =>
+              let (n, count, rest) := takeNatChars d 1 cs
+              lexLoop fuel line (col + count) rest ({ kind := .natLit n, span := ⟨line, col⟩ } :: acc)
+          | none =>
+              if isIdentStart c then
+                let (tail, rest) := takeIdentChars cs
+                let tok : Tok := { kind := keywordOrIdent (c :: tail), span := ⟨line, col⟩ }
+                lexLoop fuel line (col + 1 + tail.length) rest (tok :: acc)
+              else
+                .error (.unexpectedChar ⟨line, col⟩ c)
 
 /-- Total lexer entry point over a character stream. -/
 def lexChars (cs : List Char) : Except FrontErr (List Tok) :=

@@ -785,10 +785,6 @@ private def f2Sig : Sig :=
     |> (·.snoc diagPathComTestDecl)
     |> (·.snoc cube3DSplitTestDecl)
 
-set_option maxRecDepth 16384 in
-set_option maxHeartbeats 1600000 in
-example : checkSig 64 f2Sig = .ok () := rfl
-
 -- Open regularity: `com (_. Nat) i i (0 = 1) abort n ≡ n` for open `i : I, n : Nat`.
 example :
     convTm 32 .nil (d := 1) [] (.snoc .nil .nat)

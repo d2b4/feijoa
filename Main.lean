@@ -18,7 +18,7 @@ Exit codes:
 -/
 
 private def usageText : String :=
-  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F2)\n\n" ++
+  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F3)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++

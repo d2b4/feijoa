@@ -40,9 +40,9 @@ inductive ParsesModName : List Tok → ModName → List Tok → Prop where
 /-- Dimension term `0 | 1 | Ident`. -/
 inductive ParsesDim : List Tok → SDim → List Tok → Prop where
   | zero {t : Tok} {rest : List Tok} :
-      t.kind = .dimZero → ParsesDim (t :: rest) .zero rest
+      t.kind = .natLit 0 → ParsesDim (t :: rest) .zero rest
   | one {t : Tok} {rest : List Tok} :
-      t.kind = .dimOne → ParsesDim (t :: rest) .one rest
+      t.kind = .natLit 1 → ParsesDim (t :: rest) .one rest
   | var {t : Tok} {rest : List Tok} {x : Name} :
       t.kind = .ident x → ParsesDim (t :: rest) (.var x) rest
 
@@ -228,6 +228,88 @@ mutual
         ParsesExpr ts5 t (tRb :: ts6) → tRb.kind = .rbracket →
         ParsesAtom ts6 b rem →
         ParsesExpr (tKw :: ts1) (.hcom A r r' φ j t b) rem
+    | u {tKw tN : Tok} {rem : List Tok} {l : Nat} :
+        tKw.kind = .kwU → tN.kind = .natLit l →
+        ParsesExpr (tKw :: tN :: rem) (.u l) rem
+    | el {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwEl → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.el a) rem
+    | lift {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwLift → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.lift a) rem
+    | cEmpty {tKw tN : Tok} {rem : List Tok} {l : Nat} :
+        tKw.kind = .kwCEmpty → tN.kind = .natLit l →
+        ParsesExpr (tKw :: tN :: rem) (.cEmpty l) rem
+    | cUnit {tKw tN : Tok} {rem : List Tok} {l : Nat} :
+        tKw.kind = .kwCUnit → tN.kind = .natLit l →
+        ParsesExpr (tKw :: tN :: rem) (.cUnit l) rem
+    | cBool {tKw tN : Tok} {rem : List Tok} {l : Nat} :
+        tKw.kind = .kwCBool → tN.kind = .natLit l →
+        ParsesExpr (tKw :: tN :: rem) (.cBool l) rem
+    | cNat {tKw tN : Tok} {rem : List Tok} {l : Nat} :
+        tKw.kind = .kwCNat → tN.kind = .natLit l →
+        ParsesExpr (tKw :: tN :: rem) (.cNat l) rem
+    | cU {tKw tL tJ : Tok} {rem : List Tok} {l j : Nat} :
+        tKw.kind = .kwCU → tL.kind = .natLit l → tJ.kind = .natLit j →
+        ParsesExpr (tKw :: tL :: tJ :: rem) (.cU l j) rem
+    | cSum {tKw : Tok} {ts1 ts2 rem : List Tok} {a b : SExpr} :
+        tKw.kind = .kwCSum →
+        ParsesAtom ts1 a ts2 → ParsesAtom ts2 b rem →
+        ParsesExpr (tKw :: ts1) (.cSum a b) rem
+    | cPi {tKw tLp tId tCol tRp tArr : Tok} {ts1 ts2 rem : List Tok}
+        {x : Name} {a b : SExpr} :
+        tKw.kind = .kwCPi → tLp.kind = .lparen → tId.kind = .ident x → tCol.kind = .colon →
+        ParsesExpr ts1 a (tRp :: tArr :: ts2) →
+        tRp.kind = .rparen → tArr.kind = .arrow →
+        ParsesExpr ts2 b rem →
+        ParsesExpr (tKw :: tLp :: tId :: tCol :: ts1) (.cPi x a b) rem
+    | cSigma {tKw tLp tId tCol tRp tStar : Tok} {ts1 ts2 rem : List Tok}
+        {x : Name} {a b : SExpr} :
+        tKw.kind = .kwCSigma → tLp.kind = .lparen → tId.kind = .ident x → tCol.kind = .colon →
+        ParsesExpr ts1 a (tRp :: tStar :: ts2) →
+        tRp.kind = .rparen → tStar.kind = .star →
+        ParsesExpr ts2 b rem →
+        ParsesExpr (tKw :: tLp :: tId :: tCol :: ts1) (.cSigma x a b) rem
+    | cPathP {tKw tLp tId tDot tRp : Tok} {ts1 ts2 ts3 rem : List Tok}
+        {i : Name} {a a0 a1 : SExpr} :
+        tKw.kind = .kwCPathP → tLp.kind = .lparen → tId.kind = .ident i → tDot.kind = .dot →
+        ParsesExpr ts1 a (tRp :: ts2) →
+        tRp.kind = .rparen →
+        ParsesAtom ts2 a0 ts3 → ParsesAtom ts3 a1 rem →
+        ParsesExpr (tKw :: tLp :: tId :: tDot :: ts1) (.cPathP i a a0 a1) rem
+    | glue {tKw tLb tArr tLp tCom tRp tRb : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {φ : SCof} {T e B : SExpr} :
+        tKw.kind = .kwGlue → tLb.kind = .lbracket →
+        ParsesCof ts1 φ (tArr :: tLp :: ts2) → tArr.kind = .arrow → tLp.kind = .lparen →
+        ParsesExpr ts2 T (tCom :: ts3) → tCom.kind = .comma →
+        ParsesExpr ts3 e (tRp :: tRb :: ts4) → tRp.kind = .rparen → tRb.kind = .rbracket →
+        ParsesAtom ts4 B rem →
+        ParsesExpr (tKw :: tLb :: ts1) (.glue φ T e B) rem
+    | cGlue {tKw tLb tArr tLp tCom tRp tRb : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {φ : SCof} {t e b : SExpr} :
+        tKw.kind = .kwCGlue → tLb.kind = .lbracket →
+        ParsesCof ts1 φ (tArr :: tLp :: ts2) → tArr.kind = .arrow → tLp.kind = .lparen →
+        ParsesExpr ts2 t (tCom :: ts3) → tCom.kind = .comma →
+        ParsesExpr ts3 e (tRp :: tRb :: ts4) → tRp.kind = .rparen → tRb.kind = .rbracket →
+        ParsesAtom ts4 b rem →
+        ParsesExpr (tKw :: tLb :: ts1) (.cGlue φ t e b) rem
+    | glueTm {tKw tLb tArr tLp tCom1 tCom2 tRp tRb : Tok}
+        {ts1 ts2 ts3 ts4 ts5 ts6 rem : List Tok}
+        {φ : SCof} {T e t B a : SExpr} :
+        tKw.kind = .kwGlueTm → tLb.kind = .lbracket →
+        ParsesCof ts1 φ (tArr :: tLp :: ts2) → tArr.kind = .arrow → tLp.kind = .lparen →
+        ParsesExpr ts2 T (tCom1 :: ts3) → tCom1.kind = .comma →
+        ParsesExpr ts3 e (tCom2 :: ts4) → tCom2.kind = .comma →
+        ParsesExpr ts4 t (tRp :: tRb :: ts5) → tRp.kind = .rparen → tRb.kind = .rbracket →
+        ParsesAtom ts5 B ts6 → ParsesAtom ts6 a rem →
+        ParsesExpr (tKw :: tLb :: ts1) (.glueTm φ T e t B a) rem
+    | unglue {tKw tLb tArr tRb : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {φ : SCof} {e B g : SExpr} :
+        tKw.kind = .kwUnglue → tLb.kind = .lbracket →
+        ParsesCof ts1 φ (tArr :: ts2) → tArr.kind = .arrow →
+        ParsesExpr ts2 e (tRb :: ts3) → tRb.kind = .rbracket →
+        ParsesAtom ts3 B ts4 → ParsesAtom ts4 g rem →
+        ParsesExpr (tKw :: tLb :: ts1) (.unglue φ e B g) rem
     | app {ts rem : List Tok} {e : SExpr} :
         ParsesApp ts e rem → ParsesExpr ts e rem
 

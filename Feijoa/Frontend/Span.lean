@@ -41,6 +41,7 @@ inductive FrontErr where
   | unexpectedEof (span : Span)
   | expectedToken (span : Span)
   | expectedIdent (span : Span)
+  | expectedNatLit (span : Span)
   | trailingTokens (span : Span)
   | missingModule (mod : ModName)
   | moduleNameMismatch (expected : ModName) (found : ModName)

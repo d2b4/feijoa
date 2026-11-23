@@ -62,6 +62,22 @@ inductive SExpr where
   | coe (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
   | hcom (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
   | ann (t A : SExpr)
+  | u (l : Nat)
+  | el (a : SExpr)
+  | glue (φ : SCof) (T e B : SExpr)
+  | cEmpty (l : Nat)
+  | cUnit (l : Nat)
+  | cBool (l : Nat)
+  | cNat (l : Nat)
+  | cU (l j : Nat)
+  | cSum (a b : SExpr)
+  | cPi (x : Name) (a b : SExpr)
+  | cSigma (x : Name) (a b : SExpr)
+  | cPathP (i : Name) (a a0 a1 : SExpr)
+  | cGlue (φ : SCof) (t e b : SExpr)
+  | lift (a : SExpr)
+  | glueTm (φ : SCof) (T e t B a : SExpr)
+  | unglue (φ : SCof) (e B g : SExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x` or `.qvar mod x` from a first segment and dot-separated tail. -/

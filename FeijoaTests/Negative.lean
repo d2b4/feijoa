@@ -661,6 +661,37 @@ example :
      | .outOfFuel _ => true
      | _ => false) = true := rfl
 
+-- 9. `F3` `V1` Frontend + Kernel end-to-end negative checks (`checkCharModules`).
+private def f3FrontCheck (mod : String) (src : String) :
+    Except Feijoa.Frontend.FrontErr Feijoa.Frontend.CheckCharReport :=
+  Feijoa.Frontend.checkCharModules
+    (fun m => if m = [mod.toList] then some src.toList else none)
+    [mod.toList] 32
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadU" "module BadU\ndef bad : U 0 := cU 0 0\n" with
+     | .error (.kernelError ⟨2, 1⟩ _ _ .invalidUniverseLevel) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadLevel" "module BadLevel\ndef bad : U 0 := cSum (cBool 0) (cNat 1)\n" with
+     | .error (.kernelError ⟨2, 1⟩ _ _ .levelMismatch) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadGlueEq" "module BadGlueEq\ndef bad : U 0 := cGlue [0 = 0 -> (cBool 0, true)] (cBool 0)\n" with
+     | .error (.kernelError ⟨2, 1⟩ _ _ .typeMismatch) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadUNat" "module BadUNat\ndef bad : U x := cBool 0\n" with
+     | .error (.expectedNatLit ⟨2, 13⟩) => true
+     | _ => false) = true := by decide
+
 end KernelF3
 
 end FeijoaTests.Negative
