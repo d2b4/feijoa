@@ -327,7 +327,16 @@ example :
 #print axioms Feijoa.Frontend.checkCharModules_sound
 #print axioms Feijoa.Frontend.checkCharModules_syms_sound
 
-/-! ## Fragment `F1`/`F2` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
+/-! ## Fragment `F1`/`F2`/`F3` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {liftBool : Bool} {A : Feijoa.Syntax.Ty 0 0}
+        {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
+        S.lookup entry = some ⟨A, .defDecl body⟩ →
+        Feijoa.Extract.extractToIRWith fuel S entry liftBool = .ok prog →
+        Feijoa.Extract.ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
+  @Feijoa.Extract.extractToIRWith_sound_erased
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
@@ -337,6 +346,25 @@ example :
         Feijoa.Extract.extractToIR fuel S entry = .ok prog →
         Feijoa.Extract.ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
   @Feijoa.Extract.extractToIR_sound_erased
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {liftBool : Bool} {es : Feijoa.Extract.ExportSig}
+        {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
+        S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩ →
+        Feijoa.Extract.extractToIRWith fuel S entry liftBool = .ok prog →
+        ∃ (hSigEq : prog.sig = es),
+          ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
+            (xs_src : Feijoa.Extract.SrcArgs es.inputs),
+            Feijoa.Extract.RepArgs xs_src xs_host →
+            ∃ (v_src : Feijoa.Syntax.Tm 0 0),
+              Feijoa.Extract.BigEval S es.output
+                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src ∧
+              Feijoa.Rules.TmEq S [] .nil
+                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
+              Feijoa.Extract.Rep es.output v_src
+                (Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=
+  @Feijoa.Extract.extractWith_sound
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
@@ -367,12 +395,14 @@ example :
       Feijoa.Extract.decodeArgsChars ins (Feijoa.Extract.encodeArgsChars ins vs) = .ok vs :=
   @Feijoa.Extract.decodeArgsChars_encodeArgsChars
 
+#print axioms Feijoa.Extract.extractToIRWith_sound_erased
 #print axioms Feijoa.Extract.extractToIR_sound_erased
+#print axioms Feijoa.Extract.extractWith_sound
 #print axioms Feijoa.Extract.extract_sound
 #print axioms Feijoa.Extract.decodeJsonChars_encodeJsonChars
 #print axioms Feijoa.Extract.decodeArgsChars_encodeArgsChars
 
-/-! ## Fragment `F1`/`F2` — Layer 7: Top-Level `String` File-Checking & Extraction CLI Boundary (ADR-05) -/
+/-! ## Fragment `F1`/`F2`/`F3` — Layer 7: Top-Level `String` File-Checking & Extraction CLI Boundary (ADR-05) -/
 
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
@@ -399,9 +429,9 @@ example :
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
       {root : Feijoa.CLI.ModulePath} {entry : String}
-      {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool}
+      {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
       {out : Feijoa.CLI.ExtractFileOutput},
-      Feijoa.CLI.extractFromFiles files root entry fuel verify allowErasedAssumptions = .ok out →
+      Feijoa.CLI.extractFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
       Feijoa.Rules.SigWf out.report.sig ∧
       out.entryDecl ∈ out.report.decls ∧
       Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧

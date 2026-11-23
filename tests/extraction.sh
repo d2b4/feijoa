@@ -233,6 +233,28 @@ lake exe feijoa extract --verify examples/NatPaths.fj \
   --entry Examples.NatPaths.certAddComm --output "$scratch/VerifyCertAddComm.lean"
 lake env lean "$scratch/VerifyCertAddComm.lean"
 
+lake exe feijoa extract --verify examples/Univalence.fj \
+  --entry Examples.Univalence.negByUA --output "$scratch/VerifyNegByUA.lean"
+lake env lean "$scratch/VerifyNegByUA.lean"
+
+lake exe feijoa extract --verify examples/Univalence.fj \
+  --entry Examples.Univalence.negByUARev --output "$scratch/VerifyNegByUARev.lean"
+lake env lean "$scratch/VerifyNegByUARev.lean"
+
+lake exe feijoa extract --verify examples/BinNat.fj \
+  --entry Examples.BinNat.natAddViaParity --output "$scratch/VerifyNatAddViaParity.lean"
+lake env lean "$scratch/VerifyNatAddViaParity.lean"
+
+lake exe feijoa extract --verify --lift-bool --json examples/Univalence.fj \
+  --entry Examples.Univalence.dynUA --output "$scratch/VerifyDynUA.lean" > "$scratch/dyn_ua_meta.json"
+python3 - "$scratch/dyn_ua_meta.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "ok" and d["verify"] is True and d["liftBool"] is True and d["assumptions"] == [], d
+PY
+lake env lean "$scratch/VerifyDynUA.lean"
+
 echo "  -> Standalone zero-import native C compilation & unbounded Nat execution"
 lake exe feijoa extract examples/NatAdd.fj \
   --entry Examples.NatAdd.add --output "$scratch/ExtractedAdd.lean"
@@ -246,6 +268,14 @@ lake exe feijoa extract examples/Path.fj \
   --entry Examples.Path.transportCert --output "$scratch/ExtractedTransportCert.lean"
 lake exe feijoa extract examples/NatPaths.fj \
   --entry Examples.NatPaths.certAddComm --output "$scratch/ExtractedCertAddComm.lean"
+lake exe feijoa extract examples/Univalence.fj \
+  --entry Examples.Univalence.negByUA --output "$scratch/ExtractedNegByUA.lean"
+lake exe feijoa extract examples/Univalence.fj \
+  --entry Examples.Univalence.negByUARev --output "$scratch/ExtractedNegByUARev.lean"
+lake exe feijoa extract examples/BinNat.fj \
+  --entry Examples.BinNat.natAddViaParity --output "$scratch/ExtractedNatAddViaParity.lean"
+lake exe feijoa extract --lift-bool examples/Univalence.fj \
+  --entry Examples.Univalence.dynUA --output "$scratch/ExtractedDynUA.lean"
 
 (
   cd "$scratch"
@@ -316,6 +346,40 @@ lake exe feijoa extract examples/NatPaths.fj \
   out_comm=$(./extracted_cert_add_comm '[500000, 1]')
   if [[ "$out_comm" != "500001" ]]; then
     echo "ERROR: expected 500001 from dependent-coe certAddComm, got '$out_comm'" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedNegByUA.c ExtractedNegByUA.lean
+  "$toolchain/bin/leanc" -o extracted_neg_by_ua ExtractedNegByUA.c
+  if [[ "$(./extracted_neg_by_ua '[true]')" != "false" || "$(./extracted_neg_by_ua '[false]')" != "true" ]]; then
+    echo "ERROR: unexpected negByUA outputs" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedNegByUARev.c ExtractedNegByUARev.lean
+  "$toolchain/bin/leanc" -o extracted_neg_by_ua_rev ExtractedNegByUARev.c
+  if [[ "$(./extracted_neg_by_ua_rev '[true]')" != "false" || "$(./extracted_neg_by_ua_rev '[false]')" != "true" ]]; then
+    echo "ERROR: unexpected negByUARev outputs" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedNatAddViaParity.c ExtractedNatAddViaParity.lean
+  "$toolchain/bin/leanc" -o extracted_nat_add_via_parity ExtractedNatAddViaParity.c
+  grep -F 'assumptions: `[]`' ExtractedNatAddViaParity.lean > /dev/null
+  out_parity_small=$(./extracted_nat_add_via_parity '[2, 1]')
+  out_parity_big=$(./extracted_nat_add_via_parity '[500000, 1]')
+  if [[ "$out_parity_small" != "3" || "$out_parity_big" != "500001" ]]; then
+    echo "ERROR: unexpected natAddViaParity outputs: '$out_parity_small' / '$out_parity_big'" >&2
+    exit 1
+  fi
+
+  "$toolchain/bin/lean" -c ExtractedDynUA.c ExtractedDynUA.lean
+  "$toolchain/bin/leanc" -o extracted_dyn_ua ExtractedDynUA.c
+  if [[ "$(./extracted_dyn_ua '[true, true]')" != "true" || \
+        "$(./extracted_dyn_ua '[true, false]')" != "false" || \
+        "$(./extracted_dyn_ua '[false, true]')" != "false" || \
+        "$(./extracted_dyn_ua '[false, false]')" != "true" ]]; then
+    echo "ERROR: unexpected dynUA (--lift-bool) outputs" >&2
     exit 1
   fi
 )
@@ -407,8 +471,8 @@ def clean : Nat := zero
 FJ
 cat > "$scratch/LiveComExport.fj" <<'FJ'
 module Examples.LiveComExport
-def bad : Pi (n : Nat) -> Nat :=
-  fun (n : Nat) => com (_. Nat) 0 1 [forall i. i = 0 \/ i = 1 -> _. abort] n
+def bad : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) -> Pi (n : Nat) -> Nat :=
+  fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n
 FJ
 set +e
 lake exe feijoa extract --json "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_def.json" > /dev/null
@@ -419,30 +483,36 @@ lake exe feijoa extract --json "$scratch/Conditional.fj" --entry Conditional.wit
 rc_cond_def=$?
 lake exe feijoa extract --json "$scratch/LiveComExport.fj" --entry Examples.LiveComExport.bad 2> "$scratch/live_com.json" > /dev/null
 rc_live=$?
+lake exe feijoa extract --json examples/Univalence.fj --entry Examples.Univalence.dynUA 2> "$scratch/dyn_strict.json" > /dev/null
+rc_dyn_strict=$?
+lake exe feijoa extract --json --lift-bool examples/Univalence.fj --entry Examples.Univalence.dynNatUA 2> "$scratch/dyn_nat_lift.json" > /dev/null
+rc_dyn_nat=$?
 set -e
-if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live" >&2
+if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat" >&2
   exit 1
 fi
 lake exe feijoa extract --json --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --output "$scratch/CondWitness.lean" > "$scratch/cond_optin.json"
 lake exe feijoa extract --json "$scratch/Conditional.fj" --entry Conditional.clean --output "$scratch/CondClean.lean" > "$scratch/cond_clean.json"
-python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
+python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
 import json, sys
 for path, code in [
     (sys.argv[1], "ENTRY_HAS_ASSUMPTIONS"),
     (sys.argv[2], "DEPENDS_ON_AXIOM"),
     (sys.argv[3], "ENTRY_HAS_ASSUMPTIONS"),
     (sys.argv[4], "LIVE_CUBICAL_OP"),
+    (sys.argv[5], "LIVE_CUBICAL_OP"),
+    (sys.argv[6], "LIVE_CUBICAL_OP"),
 ]:
     with open(path) as f:
         d = json.load(f)
     assert d["status"] == "error", d
     assert d["stage"] == "extract", d
     assert d["code"] == code, d
-with open(sys.argv[5]) as f:
+with open(sys.argv[7]) as f:
     d_opt = json.load(f)
 assert d_opt["status"] == "ok" and d_opt["assumptions"] == ["Conditional.premise"], d_opt
-with open(sys.argv[6]) as f:
+with open(sys.argv[8]) as f:
     d_cln = json.load(f)
 assert d_cln["status"] == "ok" and d_cln["assumptions"] == [], d_cln
 PY

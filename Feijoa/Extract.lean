@@ -1,4 +1,5 @@
 import Feijoa.Extract.CoreIR
+import Feijoa.Extract.Reduce
 import Feijoa.Extract.Residualize
 import Feijoa.Extract.Codec
 import Feijoa.Extract.EmitLean

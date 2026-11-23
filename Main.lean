@@ -6,9 +6,9 @@ open Feijoa.CLI
 /-!
 # Feijoa CLI Entry Point (`Main.lean`)
 
-Thin, total IO driver for the verified `F1`–`F2` theorem prover and extractor:
+Thin, total IO driver for the verified `F1`–`F3` theorem prover and extractor:
 - `feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>`
-- `feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
+- `feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
 
 Exit codes:
 - `0`: success
@@ -21,7 +21,7 @@ private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F3)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
-  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
+  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa --help\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
@@ -87,6 +87,7 @@ private structure ExtractArgs where
   json : Bool := false
   verify : Bool := false
   allowErasedAssumptions : Bool := false
+  liftBool : Bool := false
   rootDir : Option System.FilePath := none
   file : Option System.FilePath := none
   entry : Option String := none
@@ -98,6 +99,8 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
   | "--verify" :: rest => parseExtractArgs { acc with verify := true } rest
   | "--allow-erased-assumptions" :: rest =>
       parseExtractArgs { acc with allowErasedAssumptions := true } rest
+  | "--lift-bool" :: rest =>
+      parseExtractArgs { acc with liftBool := true } rest
   | "--fuel" :: nStr :: rest =>
       match nStr.toNat? with
       | some n => parseExtractArgs { acc with fuel := n } rest
@@ -250,7 +253,7 @@ private def runExtract (args : List String) : IO UInt32 := do
           match ← loadProjectMap file cfg.rootDir cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, filesMap) =>
-              match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions with
+              match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
               | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
               | .ok out =>
                   match cfg.output with
@@ -264,7 +267,7 @@ private def runExtract (args : List String) : IO UInt32 := do
                         return ← emitDiag cfg.json (ioDiag s!"failed to write '{outPath}': {e}")
                       if cfg.json then
                         let assumpsJson := "[" ++ String.intercalate "," (out.assumptions.map jsonStr) ++ "]"
-                        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify},\"assumptions\":{assumpsJson},\"erasedInputPreconditions\":{out.hasErasedInputPreconds}}"
+                        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify},\"liftBool\":{cfg.liftBool},\"assumptions\":{assumpsJson},\"erasedInputPreconditions\":{out.hasErasedInputPreconds}}"
                       else
                         IO.println s!"ok: extracted '{entry}' -> {outPath}"
                       return 0

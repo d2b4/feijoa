@@ -94,8 +94,10 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.loadModuleGraph_sound",
     "Feijoa.Frontend.checkCharModules_sound",
     "Feijoa.Frontend.checkCharModules_syms_sound",
-    # F1/F2 Extract
+    # F1/F2/F3 Extract
+    "Feijoa.Extract.extractToIRWith_sound_erased",
     "Feijoa.Extract.extractToIR_sound_erased",
+    "Feijoa.Extract.extractWith_sound",
     "Feijoa.Extract.extract_sound",
     "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",

@@ -1,27 +1,29 @@
 import Feijoa.Extract.CoreIR
+import Feijoa.Extract.Reduce
 import Feijoa.Rules.Inversion
 
 /-!
 # Stage 1 Static Residualization, Proof Erasure & `extract_sound` (`Feijoa.Extract.Residualize`)
 
-Implements certified lowering from checked Fragment `F1` core signatures (`Feijoa.Syntax.Sig`
-with `Feijoa.Rules.SigWf`) to typed `CoreIR` (`Feijoa.Extract.CoreIR`), strictly within
-`[propext, Quot.sound]`:
+Implements certified lowering from checked Fragment `F1`–`F3` core signatures
+(`Feijoa.Syntax.Sig` with `Feijoa.Rules.SigWf`) to typed `CoreIR` (`Feijoa.Extract.CoreIR`),
+strictly within `[propext, Quot.sound]`:
 
-1. **Type erasure (`eraseTyOpt`, `eraseCoreTy`):**
-   Erases computationally irrelevant `PathP` proofs (`none`), stripping proof components
-   from dependent pairs (`Sigma (s : Nat) * PathP ... ↦ Nat`) and proof arguments
-   (`Pi (_ : PathP ...) -> B ↦ B`), invariant under `dsubst`, `tsubst`, and `TyEq`.
+1. **Type normalization & erasure (`extNormTy`, `eraseTyOpt`, `eraseCoreTy`):**
+   Decodes Tarski `El`/codes and static `Glue` heads, erases computationally irrelevant
+   `PathP` proofs (`none`), stripping proof components from dependent pairs
+   (`Sigma (s : Nat) * PathP ... ↦ Nat`) and proof arguments (`Pi (_ : PathP ...) -> B ↦ B`),
+   invariant under `dsubst`, `tsubst`, and `TyEq`.
 2. **Admissibility & dependency chains (`ExtractErr`):**
    Rejects any computationally reachable `axiomDecl` or `opaqueDecl` with the exact
    call chain `[entry, ..., offending]`, rejects non-`DataTy` export boundaries, and
    rejects live unreduced cubical operations (`liveCubicalOp`).
 3. **Computational weak-head & big-step evaluation (`CStep`, `CSteps`, `BigEval`):**
-   Strictly `defDecl`-only reduction preserving both `HasType` and `TmEq`.
-4. **Logical relation (`ExtRel`) & verified lowerer (`lowerTm`, `extractToIR`):**
-   Proves `extractToIR_sound_erased` (covering proof-erased certified returns like
-   `certAdd`) and `extract_sound` (full observable contract for arbitrary curried
-   `DataTy` signatures, universally quantified over all post-compilation inputs).
+   Strictly `defDecl`-only reduction (including `F3` static `Glue`/`ua`/`El` reduction
+   and `--lift-bool` universe-path scrutinee steps) preserving both `HasType` and `TmEq`.
+4. **Logical relation (`ExtRel`) & verified lowerer (`lowerTm`, `extractToIRWith`, `extractToIR`):**
+   Proves `extractToIR_sound_erased` / `extractToIRWith_sound_erased` and
+   `extract_sound` / `extractWith_sound` universally quantified over all post-compilation inputs.
 -/
 
 namespace Feijoa.Extract
@@ -47,102 +49,6 @@ inductive ExtractErr where
   | expectedSum
   | irTypeMismatch
   deriving DecidableEq, Repr
-
-/-- Constructive boolean evaluator for closed `Cof` satisfaction under `DSub.id`. -/
-def extCofSatBool {k d : Nat} (ρ : DSub k d) : Cof d → Bool
-  | .ceq r s => decide (r.subst ρ = s.subst ρ)
-  | .cor a b => extCofSatBool ρ a || extCofSatBool ρ b
-  | .cand a b => extCofSatBool ρ a && extCofSatBool ρ b
-  | .call a => extCofSatBool (DSub.lift ρ) a
-
-/-- Constructive boolean truth value of a 0-dimensional cofibration `φ : Cof 0`. -/
-def extCofEval0 (φ : Cof 0) : Bool :=
-  extCofSatBool DSub.id φ
-
-private theorem extCofSatBool_id_sound :
-    ∀ {d : Nat} {a : Cof d}, extCofSatBool (DSub.id (d := d)) a = true → CofEntails (d := d) [] a
-  | _, .ceq r s, h => by
-      simp only [extCofSatBool, Dim.subst_id, decide_eq_true_eq] at h
-      subst h
-      exact .refl r
-  | _, .cor a b, h => by
-      simp only [extCofSatBool, Bool.or_eq_true] at h
-      rcases h with ha | hb
-      · exact .or_l (extCofSatBool_id_sound ha)
-      · exact .or_r (extCofSatBool_id_sound hb)
-  | _, .cand a b, h => by
-      simp only [extCofSatBool, Bool.and_eq_true] at h
-      exact .and_intro (extCofSatBool_id_sound h.1) (extCofSatBool_id_sound h.2)
-  | d, .call a, h => by
-      simp only [extCofSatBool, DSub.lift_id] at h
-      exact .all_intro (extCofSatBool_id_sound (d := d + 1) h)
-
-private theorem extCofEval0_sound {φ : Cof 0} (h : extCofEval0 φ = true) :
-    CofEntails (d := 0) [] φ :=
-  extCofSatBool_id_sound h
-
-private def cofMeasure {d : Nat} : Cof d → Nat
-  | .ceq _ _ => 1
-  | .cor a b => cofMeasure a + cofMeasure b + 1
-  | .cand a b => cofMeasure a + cofMeasure b + 1
-  | .call a => cofMeasure a + 1
-
-/-- Structurally recursive fuel-bounded refutation check for 0-dimensional cofibrations
-    (reduces directly in the Lean kernel for `rfl`/`decide`, with no `WellFounded.fix`). -/
-def isRefutable0Aux : Nat → Cof 0 → Bool
-  | 0, _ => false
-  | fuel + 1, φ =>
-      match φ with
-      | .ceq .zero .one => true
-      | .ceq .one .zero => true
-      | .ceq _ _ => false
-      | .cor a b => isRefutable0Aux fuel a && isRefutable0Aux fuel b
-      | .cand a b => isRefutable0Aux fuel a || isRefutable0Aux fuel b
-      | .call a => isRefutable0Aux fuel (a.dsubst1 .zero) || isRefutable0Aux fuel (a.dsubst1 .one)
-
-/-- Constructive refutation check for 0-dimensional cofibrations (recognizes `0 = 1`, `1 = 0`,
-    and boolean/instantiated combinations; always `true` for `Tm.coe`'s `.cbot`). -/
-def isRefutable0 (φ : Cof 0) : Bool :=
-  isRefutable0Aux (cofMeasure φ) φ
-
-private theorem isRefutable0Aux_sound :
-    ∀ {fuel : Nat} {φ : Cof 0}, isRefutable0Aux fuel φ = true → CofEntails (d := 0) [φ] .cbot
-  | 0, _, h => by cases h
-  | fuel + 1, .ceq .zero .one, _ => CofEntails.head [] .cbot
-  | fuel + 1, .ceq .one .zero, _ => (CofEntails.head [] (.ceq .one .zero)).symm
-  | fuel + 1, .ceq .zero .zero, h | fuel + 1, .ceq .one .one, h => by cases h
-  | fuel + 1, .ceq (.var i) _, _ | fuel + 1, .ceq _ (.var i), _ => Fin.elim0 i
-  | fuel + 1, .cor a b, h => by
-      simp only [isRefutable0Aux, Bool.and_eq_true] at h
-      have ha : CofEntails [a, .cor a b] .cbot :=
-        (isRefutable0Aux_sound h.1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-      have hb : CofEntails [b, .cor a b] .cbot :=
-        (isRefutable0Aux_sound h.2).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-      exact .or_elim ha hb (CofEntails.head [] (.cor a b))
-  | fuel + 1, .cand a b, h => by
-      simp only [isRefutable0Aux, Bool.or_eq_true] at h
-      rcases h with ha | hb
-      · exact .and_elim (CofEntails.head [] (.cand a b))
-          ((isRefutable0Aux_sound ha).weaken (fun _ hm => by
-            cases hm with | head => exact List.mem_cons_of_mem _ List.mem_cons_self | tail _ hn => cases hn))
-      · exact .and_elim (CofEntails.head [] (.cand a b))
-          ((isRefutable0Aux_sound hb).weaken (fun _ hm => by
-            cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn))
-  | fuel + 1, .call a, h => by
-      simp only [isRefutable0Aux, Bool.or_eq_true] at h
-      rcases h with h0 | h1
-      · have he : CofEntails [.call a] (a.dsubst1 .zero) := .all_elim .zero (CofEntails.head [] (.call a))
-        have hbot : CofEntails [a.dsubst1 .zero, .call a] .cbot :=
-          (isRefutable0Aux_sound h0).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-        exact CofEntails.cut1 he hbot
-      · have he : CofEntails [.call a] (a.dsubst1 .one) := .all_elim .one (CofEntails.head [] (.call a))
-        have hbot : CofEntails [a.dsubst1 .one, .call a] .cbot :=
-          (isRefutable0Aux_sound h1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-        exact CofEntails.cut1 he hbot
-
-private theorem isRefutable0_sound {φ : Cof 0} (h : isRefutable0 φ = true) :
-    CofEntails (d := 0) [φ] .cbot :=
-  isRefutable0Aux_sound h
 
 /-- Erasure shape indexing the extraction logical relation `ExtRelSh`.
     Each constructor determines an exact `Option IRTy` (`sh.toIR`) and is invariant
@@ -424,6 +330,13 @@ theorem eraseCoreTy_ok_eq {d n : Nat} {A : Ty d n} {e : Option IRTy}
       simp only [bind, Except.bind, Except.ok.injEq] at h
       rw [← h, (eraseCoreShape_ok_eq hsh).1]; rfl
 
+theorem eraseCoreTy_ok_f2 {d n : Nat} {A : Ty d n} {e : Option IRTy}
+    (h : eraseCoreTy A = .ok e) : A.isF2Skeleton = true := by
+  unfold eraseCoreTy at h
+  cases hsh : eraseCoreShape A with
+  | error _ => rw [hsh] at h; cases h
+  | ok sh => exact (eraseCoreShape_ok_eq hsh).2
+
 private theorem except_ok_bind {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β}
     (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
   cases x with
@@ -579,6 +492,14 @@ inductive CStep (S : Sig) : Tm 0 0 → Tm 0 0 → Prop where
   | fhcom_inr {A B : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {v : Tm 0 0} :
       isRefutable0 φ = true →
       CStep S (.fhcom (.sum A B) r r' φ t (.inr v)) (.inr (.com B.dshift r r' φ .abort v))
+  -- F3: open defDecl-only reduction & --lift-bool universe-path scrutinee steps
+  | red {t t' : Tm 0 0} :
+      TmRed S t t' → CStep S t t'
+  | com_el_papp_boolRec_step {C : Ty 1 1} {s s' : Tm 0 0} {p1 p2 : Tm 1 0} {q : Dim 1}
+      {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0} :
+      CStep S s s' →
+      CStep S (.com (.el (.papp (.boolRec C s.dshift p1 p2) q)) r r' φ t b)
+              (.com (.el (.papp (.boolRec C s'.dshift p1 p2) q)) r r' φ t b)
 
 /-- Reflexive-transitive closure of `CStep S`. -/
 inductive CSteps (S : Sig) : Tm 0 0 → Tm 0 0 → Prop where
@@ -641,6 +562,15 @@ theorem CSteps.fhcom_cap {S : Sig} {A : Ty 0 0} {r r' : Dim 0} {φ : Cof 0} {t :
   induction h with
   | refl => exact .refl
   | step hs _ ih => exact .step (.fhcom_cap_step hs) ih
+
+theorem CSteps.com_el_papp_boolRec {S : Sig} {C : Ty 1 1} {s s' : Tm 0 0} {p1 p2 : Tm 1 0}
+    {q : Dim 1} {r r' : Dim 0} {φ : Cof 0} {t : Tm 1 0} {b : Tm 0 0}
+    (h : CSteps S s s') :
+    CSteps S (.com (.el (.papp (.boolRec C s.dshift p1 p2) q)) r r' φ t b)
+             (.com (.el (.papp (.boolRec C s'.dshift p1 p2) q)) r r' φ t b) := by
+  induction h with
+  | refl => exact .refl
+  | step hs _ ih => exact .step (.com_el_papp_boolRec_step hs) ih
 
 private theorem tm_closedShift_zero (t : Tm 0 0) : t.closedShift (d := 0) (n := 0) = t := by
   unfold Tm.closedShift
@@ -1002,6 +932,29 @@ theorem CStep.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
       have hcap0 : TmEq S [φ] .nil (Tm.abort.dsubst1 r) v B :=
         .absurd hbot (.abort hbot (hB.faceCons _)) (hv.faceCons _)
       have hteq := (TmEq.fhcom_inr (r' := r') hA hB ht1 ht0' htEq hb hv (.refl hb) hcap hcap0).conv hEq
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | red hred =>
+      exact hred.sound hSig ht
+  | @com_el_papp_boolRec_step C s s' p1 p2 q r r' φ t0 b hs ih =>
+      obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+      obtain ⟨l, hpapp⟩ := hAwf.inv_el
+      obtain ⟨Ap, a0, a1, hbr, hApEq⟩ := hpapp.inv_papp hSig
+      obtain ⟨hC, hscrD, hp1, hp2, hCEq⟩ := hbr.inv_boolRec hSig
+      have hscr0 : HasType S [] .nil s .bool := by
+        have h0 := hscrD.dsubst (DSub.single (.zero (d := 0)))
+        simp only [Tm.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id, Ty.dsubst,
+          FaceCtx.dshift, Ctx.dshift, Ctx.dsubst, FaceCtx.dsubst] at h0
+        exact h0
+      obtain ⟨hsEq, _⟩ := ih hscr0
+      have hsEqD : TmEq S [] .nil s.dshift s'.dshift .bool := hsEq.dsubst DSub.shift
+      have hbrEq : TmEq S [] .nil (.boolRec C s.dshift p1 p2) (.boolRec C s'.dshift p1 p2) (.pathP Ap a0 a1) :=
+        (TmEq.boolRec_cong (.refl hC) hsEqD (.refl hp1) (.refl hp2)).conv hCEq
+      have hpappEq : TmEq S [] .nil (.papp (.boolRec C s.dshift p1 p2) q) (.papp (.boolRec C s'.dshift p1 p2) q) (.u l) :=
+        (TmEq.papp_cong hbrEq (.refl q)).conv hApEq
+      have hTyStep : TyEq S [] .nil (.el (.papp (.boolRec C s.dshift p1 p2) q)) (.el (.papp (.boolRec C s'.dshift p1 p2) q)) :=
+        TyEqFrag.el_cong rfl hpappEq
+      have hteq := (TmEq.com_cong hTyStep (.refl r) (.refl r')
+        ⟨.head [] φ, .head [] φ⟩ (.refl ht1) (.refl hb) hcap).conv hEq
       exact ⟨hteq, (hteq.hasTypes hSig).2⟩
 
 theorem CSteps.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
@@ -2315,7 +2268,7 @@ private def LowerSound (S : Sig) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
     (expected : Option (Ty 0 n)) (res : LowerRes n irΓ) : Prop :=
   res.irTy = eraseTyOpt res.ty ∧
   TyEq S [] Γ res.ty T_true ∧
-  (∀ E, expected = some E → res.ty = E) ∧
+  (∀ E, expected = some E → E.isF2Skeleton = true → res.ty = E) ∧
   (∀ γ ρ, SubExtRel S ec γ ρ →
     ExtRelSh S (res.ty.tsubst γ) (t.tsubst γ) (eraseShape res.ty) res.irTy (res.expr.eval ρ))
 
@@ -2332,7 +2285,7 @@ private theorem finishLower_sound {S : Sig} (hSig : SigWf S)
   | none =>
       simp only [finishLower, Except.ok.injEq] at hFin
       subst hFin
-      exact ⟨hIr, hTyEq, (fun _ h => by cases h), hRel⟩
+      exact ⟨hIr, hTyEq, (fun _ h _ => by cases h), hRel⟩
   | some E =>
       simp only [finishLower] at hFin
       obtain ⟨shE, hEraseE, h1⟩ := except_ok_bind hFin
@@ -2344,7 +2297,7 @@ private theorem finishLower_sound {S : Sig} (hSig : SigWf S)
           have hTE : T_true = E := hExp E rfl
           subst T_true
           have hShE : shE = eraseShape E := (eraseCoreShape_ok_eq hEraseE).1
-          refine ⟨by dsimp only; rw [hShE]; rfl, .refl (hTyEq.tyWfs hSig).2, fun _ hE => by cases hE; rfl, ?_⟩
+          refine ⟨by dsimp only; rw [hShE]; rfl, .refl (hTyEq.tyWfs hSig).2, fun _ hE _ => by cases hE; rfl, ?_⟩
           intro γ ρ hρ
           have hRel0 := hRel γ ρ hρ
           have hTySub : TyEq S [] .nil (res.ty.tsubst γ) (E.tsubst γ) := hTyEq.tsubst .nil hρ.subValid
@@ -2357,6 +2310,26 @@ private theorem finishLower_sound {S : Sig} (hSig : SigWf S)
               exact hConv
         · simp [heq] at h1
       · simp [hSh] at h1
+
+private theorem lowerSound_of_tmRed {S : Sig} (hSig : SigWf S)
+    {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} {ec : ECtx n Γ irΓ}
+    {t t' : Tm 0 n} {T_true : Ty 0 n} {exp : Option (Ty 0 n)} {res : LowerRes n irΓ}
+    (ht : HasType S [] Γ t T_true) (hred : TmRed S t t')
+    (hS : LowerSound S ec t' T_true exp res) :
+    LowerSound S ec t T_true exp res := by
+  obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := hS
+  refine ⟨hIr, hRTy, hRExp, fun γ ρ hρ => ?_⟩
+  have hOrigTy : HasType S [] .nil (t.tsubst γ) (res.ty.tsubst γ) :=
+    (HasType.conv ht hRTy.sym).tsubst .nil hρ.subValid
+  have hStep : CStep S (t.tsubst γ) (t'.tsubst γ) := .red (hred.tsubst γ)
+  obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
+  exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq (hRRel γ ρ hρ)
+
+private theorem tyEq_closedShift {S : Sig} {d n : Nat} {Γ : Ctx d n}
+    {A B : Ty 0 0} (hΓ : CtxWf S [] Γ) (h : TyEq S [] .nil A B) :
+    TyEq S [] Γ (A.closedShift (d := d) (n := n)) (B.closedShift (d := d) (n := n)) := by
+  unfold Ty.closedShift
+  exact (h.dsubst DSub.closed).tren hΓ (fun x => Fin.elim0 x)
 
 private theorem lowerRes_ir_extRelSh {S : Sig}
     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} {ec : ECtx n Γ irΓ}
@@ -2391,22 +2364,27 @@ def lowerSumBranch {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
       let ir0 ← expectIR T r
       .ok (ir0.weaken1 (B := .unit))
 
-/-- Lower a core term `t : Tm 0 n` structurally on `t`, delegating `.const` unfolding
-    and `.papp (.plam _)` static reduction to `lowerNext`. -/
-def lowerTmWith
+/-- Lower a core term `t : Tm 0 n` structurally on `t`, performing `F3` type normalization,
+    static `Glue`/`ua`/`com`/`Π`/`Σ` residualization, `IRExpr.letIn` β-sharing, and
+    opt-in `--lift-bool` hoisting (`liftBool = true`), delegating recursive reductions
+    and `.const` unfolding to `lowerNext`. -/
+def lowerTmWith (liftBool : Bool) (normFuel : Nat)
     (lowerNext : List DeclId → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
       ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ))
     (S : Sig) (chain : List DeclId)
     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
     (ec : ECtx n Γ irΓ) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
     Except ExtractErr (LowerRes n irΓ) :=
-  -- Short-circuit: any term checked at a computationally irrelevant type (`PathP`, etc.) erases directly!
+  -- Short-circuit: normalize expected type (decoding `El`/static `Glue`) and erase irrelevant types directly!
   match expected with
   | some E =>
-      match eraseCoreTy E with
-      | .error err => .error err
-      | .ok none => .ok { ty := E, irTy := none, expr := .erased }
-      | .ok (some _) => lowerBody t (some E)
+      match extNormTy normFuel S E with
+      | none => .error (.fuelExhausted chain)
+      | some E' =>
+          match eraseCoreTy E' with
+          | .error err => .error err
+          | .ok none => .ok { ty := E', irTy := none, expr := .erased }
+          | .ok (some _) => lowerBody t (some E')
   | none => lowerBody t none
 where
   lowerBody : Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ)
@@ -2422,51 +2400,60 @@ where
         | some ⟨_, .axiomDecl⟩ => .error (.dependsOnAxiom (chain ++ [c]) c)
         | some ⟨_, .opaqueDecl _⟩ => .error (.dependsOnOpaque (chain ++ [c]) c)
         | some ⟨A, .defDecl body⟩ =>
-            match eraseCoreTy A with
-            | .error err => .error err
-            | .ok none =>
-                finishLower exp { ty := A.closedShift, irTy := none, expr := .erased }
-            | .ok (some _) => do
-                let res ← lowerNext (chain ++ [c]) .nil body (some A)
-                finishLower exp
-                  { ty := A.closedShift, irTy := res.irTy, expr := res.expr.weakenClosed }
+            match extNormTy normFuel S A with
+            | none => .error (.fuelExhausted (chain ++ [c]))
+            | some A' =>
+                match eraseCoreTy A' with
+                | .error err => .error err
+                | .ok none =>
+                    finishLower exp { ty := A'.closedShift, irTy := none, expr := .erased }
+                | .ok (some _) => do
+                    let res ← lowerNext (chain ++ [c]) .nil body (some A')
+                    finishLower exp
+                      { ty := A'.closedShift, irTy := res.irTy, expr := res.expr.weakenClosed }
     | .emptyRec _ _, _ => .error .unsupportedEmptyType
     | .tt, exp => finishLower exp { ty := .unit, irTy := some .unit, expr := .kept .unitLit }
     | .true, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit true) }
     | .false, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit false) }
-    | .boolRec C scr u0 u1, exp => do
-        let eC ← eraseCoreTy C
-        match eC with
-        | none => finishLower exp { ty := C.tsubst1 scr, irTy := none, expr := .erased }
-        | some T => do
-            let rScr ← lowerNext chain ec scr (some .bool)
-            let irScr ← expectIR .bool rScr
-            let r0 ← lowerNext chain ec u0 (some (C.tsubst1 .true))
-            let ir0 ← expectIR T r0
-            let r1 ← lowerNext chain ec u1 (some (C.tsubst1 .false))
-            let ir1 ← expectIR T r1
-            finishLower exp { ty := C.tsubst1 scr, irTy := some T, expr := .kept (.ite irScr ir0 ir1) }
+    | .boolRec C scr u0 u1, exp =>
+        match extNormTy normFuel S C with
+        | none => .error (.fuelExhausted chain)
+        | some C' => do
+            let eC ← eraseCoreTy C'
+            match eC with
+            | none => finishLower exp { ty := C'.tsubst1 scr, irTy := none, expr := .erased }
+            | some T => do
+                let rScr ← lowerNext chain ec scr (some .bool)
+                let irScr ← expectIR .bool rScr
+                let r0 ← lowerNext chain ec u0 (some (C'.tsubst1 .true))
+                let ir0 ← expectIR T r0
+                let r1 ← lowerNext chain ec u1 (some (C'.tsubst1 .false))
+                let ir1 ← expectIR T r1
+                finishLower exp { ty := C'.tsubst1 scr, irTy := some T, expr := .kept (.ite irScr ir0 ir1) }
     | .zero, exp => finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.nLit 0) }
     | .succ u, exp => do
         let rU ← lowerNext chain ec u (some .nat)
         let irU ← expectIR .nat rU
         finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.succ irU) }
     | .natRec C z s scr, exp =>
-        match hC : eraseCoreTy C with
-        | .error err => .error err
-        | .ok none => finishLower exp { ty := C.tsubst1 scr, irTy := none, expr := .erased }
-        | .ok (some T) => do
-            let rScr ← lowerNext chain ec scr (some .nat)
-            let irScr ← expectIR .nat rScr
-            let rZ ← lowerNext chain ec z (some (C.tsubst1 .zero))
-            let irZ ← expectIR T rZ
-            let ec1 : ECtx (n + 1) (.snoc Γ .nat) (.nat :: irΓ) := .keep rfl ec
-            let ec2 : ECtx (n + 2) (.snoc (.snoc Γ .nat) C) (T :: .nat :: irΓ) :=
-              .keep (eraseCoreTy_ok_eq hC).symm ec1
-            let rS ← lowerNext chain ec2 s (some (C.tsubst TSub.natStep))
-            let irS ← expectIR T rS
-            finishLower exp
-              { ty := C.tsubst1 scr, irTy := some T, expr := .kept (.natFold irZ irS irScr) }
+        match extNormTy normFuel S C with
+        | none => .error (.fuelExhausted chain)
+        | some C' =>
+            match hC : eraseCoreTy C' with
+            | .error err => .error err
+            | .ok none => finishLower exp { ty := C'.tsubst1 scr, irTy := none, expr := .erased }
+            | .ok (some T) => do
+                let rScr ← lowerNext chain ec scr (some .nat)
+                let irScr ← expectIR .nat rScr
+                let rZ ← lowerNext chain ec z (some (C'.tsubst1 .zero))
+                let irZ ← expectIR T rZ
+                let ec1 : ECtx (n + 1) (.snoc Γ .nat) (.nat :: irΓ) := .keep rfl ec
+                let ec2 : ECtx (n + 2) (.snoc (.snoc Γ .nat) C') (T :: .nat :: irΓ) :=
+                  .keep (eraseCoreTy_ok_eq hC).symm ec1
+                let rS ← lowerNext chain ec2 s (some (C'.tsubst TSub.natStep))
+                let irS ← expectIR T rS
+                finishLower exp
+                  { ty := C'.tsubst1 scr, irTy := some T, expr := .kept (.natFold irZ irS irScr) }
     | .inl u, some (.sum A B) => do
         let eA ← eraseCoreTy A
         let eB ← eraseCoreTy B
@@ -2491,80 +2478,116 @@ where
             .ok { ty := .sum A B, irTy := some (.sum tA tB), expr := .kept (.inr irV) }
     | .inr _, some _ => .error .expectedSum
     | .inr _, none => .error .cannotInfer
-    | .sumRec C u v scr, exp => do
-        let eC ← eraseCoreTy C
-        match eC with
-        | none => finishLower exp { ty := C.tsubst1 scr, irTy := none, expr := .erased }
-        | some T => do
-            let rScr ← lowerNext chain ec scr none
-            match rScr.ty with
-            | .sum A B =>
-                match hA : eraseCoreTy A, hB : eraseCoreTy B with
-                | .error err, _ => .error err
-                | _, .error err => .error err
-                | .ok eA, .ok eB => do
-                    let irScr ← expectIR (.sum (eA.getD .unit) (eB.getD .unit)) rScr
-                    let irU ← lowerSumBranch ec A eA (eraseCoreTy_ok_eq hA).symm T
-                      (fun ecA => lowerNext chain ecA u (some (C.tsubst TSub.inlSub)))
-                    let irV ← lowerSumBranch ec B eB (eraseCoreTy_ok_eq hB).symm T
-                      (fun ecB => lowerNext chain ecB v (some (C.tsubst TSub.inrSub)))
-                    finishLower exp
-                      { ty := C.tsubst1 scr, irTy := some T, expr := .kept (.sumCase irU irV irScr) }
-            | _ => .error .expectedSum
+    | .sumRec C u v scr, exp =>
+        match extNormTy normFuel S C with
+        | none => .error (.fuelExhausted chain)
+        | some C' => do
+            let eC ← eraseCoreTy C'
+            match eC with
+            | none => finishLower exp { ty := C'.tsubst1 scr, irTy := none, expr := .erased }
+            | some T => do
+                let rScr ← lowerNext chain ec scr none
+                match rScr.ty with
+                | .sum A B =>
+                    match hA : eraseCoreTy A, hB : eraseCoreTy B with
+                    | .error err, _ => .error err
+                    | _, .error err => .error err
+                    | .ok eA, .ok eB => do
+                        let irScr ← expectIR (.sum (eA.getD .unit) (eB.getD .unit)) rScr
+                        let irU ← lowerSumBranch ec A eA (eraseCoreTy_ok_eq hA).symm T
+                          (fun ecA => lowerNext chain ecA u (some (C'.tsubst TSub.inlSub)))
+                        let irV ← lowerSumBranch ec B eB (eraseCoreTy_ok_eq hB).symm T
+                          (fun ecB => lowerNext chain ecB v (some (C'.tsubst TSub.inrSub)))
+                        finishLower exp
+                          { ty := C'.tsubst1 scr, irTy := some T, expr := .kept (.sumCase irU irV irScr) }
+                | _ => .error .expectedSum
     | .lam A body, exp =>
-        match hA : eraseCoreTy A with
-        | .error err => .error err
-        | .ok (some tA) =>
-            let ecA : ECtx (n + 1) (.snoc Γ A) (tA :: irΓ) :=
-              .keep (eraseCoreTy_ok_eq hA).symm ec
-            match exp with
-            | some (.pi A' B') => do
-                let rB ← lowerNext chain ecA body (some B')
-                let lamRes : LowerRes n irΓ :=
-                  match rB with
-                  | ⟨_, none, .erased⟩ => { ty := .pi A B', irTy := none, expr := .erased }
-                  | ⟨_, some tB, .kept eB⟩ =>
-                      { ty := .pi A B', irTy := some (.arr tA tB), expr := .kept (.lam eB) }
-                finishLower (some (.pi A' B')) lamRes
-            | some _ => .error .expectedPi
-            | none => do
-                let rB ← lowerNext chain ecA body none
-                match rB with
-                | ⟨rBty, none, .erased⟩ => .ok { ty := .pi A rBty, irTy := none, expr := .erased }
-                | ⟨rBty, some tB, .kept eB⟩ =>
-                    .ok { ty := .pi A rBty, irTy := some (.arr tA tB), expr := .kept (.lam eB) }
-        | .ok none =>
-            let ecA : ECtx (n + 1) (.snoc Γ A) irΓ :=
-              .drop (eraseCoreTy_ok_eq hA).symm ec
-            match exp with
-            | some (.pi A' B') => do
-                let rB ← lowerNext chain ecA body (some B')
-                finishLower (some (.pi A' B'))
-                  { ty := .pi A B', irTy := rB.irTy, expr := rB.expr }
-            | some _ => .error .expectedPi
-            | none => do
-                let rB ← lowerNext chain ecA body none
-                .ok { ty := .pi A rB.ty, irTy := rB.irTy, expr := rB.expr }
-    | .app f u, exp => do
-        let rF ← lowerNext chain ec f none
-        match rF.ty with
-        | .pi A B => do
-            let eA ← eraseCoreTy A
-            let eB ← eraseCoreTy B
-            match eB with
-            | none => finishLower exp { ty := B.tsubst1 u, irTy := none, expr := .erased }
-            | some tB =>
-                match eA with
+        match extNormTy normFuel S A with
+        | none => .error (.fuelExhausted chain)
+        | some A' =>
+            match hA : eraseCoreTy A' with
+            | .error err => .error err
+            | .ok (some tA) =>
+                let ecA : ECtx (n + 1) (.snoc Γ A') (tA :: irΓ) :=
+                  .keep (eraseCoreTy_ok_eq hA).symm ec
+                match exp with
+                | some (.pi A0 B0) => do
+                    let rB ← lowerNext chain ecA body (some B0)
+                    let lamRes : LowerRes n irΓ :=
+                      match rB with
+                      | ⟨_, none, .erased⟩ => { ty := .pi A' B0, irTy := none, expr := .erased }
+                      | ⟨_, some tB, .kept eB⟩ =>
+                          { ty := .pi A' B0, irTy := some (.arr tA tB), expr := .kept (.lam eB) }
+                    finishLower (some (.pi A0 B0)) lamRes
+                | some _ => .error .expectedPi
                 | none => do
-                    let irF ← expectIR tB rF
-                    finishLower exp { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
-                | some tA => do
-                    let irF ← expectIR (.arr tA tB) rF
-                    let rU ← lowerNext chain ec u (some A)
+                    let rB ← lowerNext chain ecA body none
+                    match rB with
+                    | ⟨rBty, none, .erased⟩ => .ok { ty := .pi A' rBty, irTy := none, expr := .erased }
+                    | ⟨rBty, some tB, .kept eB⟩ =>
+                        .ok { ty := .pi A' rBty, irTy := some (.arr tA tB), expr := .kept (.lam eB) }
+            | .ok none =>
+                let ecA : ECtx (n + 1) (.snoc Γ A') irΓ :=
+                  .drop (eraseCoreTy_ok_eq hA).symm ec
+                match exp with
+                | some (.pi A0 B0) => do
+                    let rB ← lowerNext chain ecA body (some B0)
+                    finishLower (some (.pi A0 B0))
+                      { ty := .pi A' B0, irTy := rB.irTy, expr := rB.expr }
+                | some _ => .error .expectedPi
+                | none => do
+                    let rB ← lowerNext chain ecA body none
+                    .ok { ty := .pi A' rB.ty, irTy := rB.irTy, expr := rB.expr }
+    | .app f u, exp =>
+        match f with
+        | .lam A body =>
+            match extNormTy normFuel S A with
+            | none => .error (.fuelExhausted chain)
+            | some A' =>
+                match hA : eraseCoreTy A' with
+                | .ok (some tA) => do
+                    let rU ← lowerNext chain ec u (some A')
                     let irU ← expectIR tA rU
-                    finishLower exp
-                      { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
-        | _ => .error .expectedPi
+                    let ecA : ECtx (n + 1) (.snoc Γ A') (tA :: irΓ) :=
+                      .keep (eraseCoreTy_ok_eq hA).symm ec
+                    match lowerNext chain ecA body none with
+                    | .ok ⟨rBty, none, .erased⟩ =>
+                        finishLower exp { ty := rBty.tsubst1 u, irTy := none, expr := .erased }
+                    | .ok ⟨rBty, some tB, .kept eB⟩ =>
+                        finishLower exp
+                          { ty := rBty.tsubst1 u, irTy := some tB, expr := .kept (.letIn irU eB) }
+                    | .error .cannotInfer | .error (.liveCubicalOp _) =>
+                        lowerNext chain ec (body.tsubst1 u) exp
+                    | .error err => .error err
+                | _ => lowerNext chain ec (body.tsubst1 u) exp
+        | _ =>
+            match lowerNext chain ec f none with
+            | .ok rF =>
+                match rF.ty with
+                | .pi A B => do
+                    let eA ← eraseCoreTy A
+                    let eB ← eraseCoreTy B
+                    match eB with
+                    | none => finishLower exp { ty := B.tsubst1 u, irTy := none, expr := .erased }
+                    | some tB =>
+                        match eA with
+                        | none => do
+                            let irF ← expectIR tB rF
+                            finishLower exp { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
+                        | some tA => do
+                            let irF ← expectIR (.arr tA tB) rF
+                            let rU ← lowerNext chain ec u (some A)
+                            let irU ← expectIR tA rU
+                            finishLower exp
+                              { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
+                | _ => .error .expectedPi
+            | .error (.liveCubicalOp _) =>
+                match extWhnfTm normFuel S f with
+                | none => .error (.fuelExhausted chain)
+                | some f' =>
+                    if f' = f then .error (.liveCubicalOp chain)
+                    else lowerNext chain ec (.app f' u) exp
+            | .error err => .error err
     | .pair u v, some (.sigma A B) => do
         let eA ← eraseCoreTy A
         let eB ← eraseCoreTy B
@@ -2586,40 +2609,63 @@ where
             .ok { ty := .sigma A B, irTy := some (.pair tA tB), expr := .kept (.pair irU irV) }
     | .pair _ _, some _ => .error .expectedSigma
     | .pair _ _, none => .error .cannotInfer
-    | .fst p, exp => do
-        let rP ← lowerNext chain ec p none
-        match rP.ty with
-        | .sigma A B => do
-            let eA ← eraseCoreTy A
-            let eB ← eraseCoreTy B
-            match eA, eB with
-            | none, _ => finishLower exp { ty := A, irTy := none, expr := .erased }
-            | some tA, none => do
-                let irP ← expectIR tA rP
-                finishLower exp { ty := A, irTy := some tA, expr := .kept irP }
-            | some tA, some tB => do
-                let irP ← expectIR (.pair tA tB) rP
-                finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
-        | _ => .error .expectedSigma
-    | .snd p, exp => do
-        let rP ← lowerNext chain ec p none
-        match rP.ty with
-        | .sigma A B => do
-            let eA ← eraseCoreTy A
-            let eB ← eraseCoreTy B
-            match eA, eB with
-            | _, none => finishLower exp { ty := B.tsubst1 (.fst p), irTy := none, expr := .erased }
-            | none, some tB => do
-                let irP ← expectIR tB rP
-                finishLower exp { ty := B.tsubst1 (.fst p), irTy := some tB, expr := .kept irP }
-            | some tA, some tB => do
-                let irP ← expectIR (.pair tA tB) rP
-                finishLower exp { ty := B.tsubst1 (.fst p), irTy := some tB, expr := .kept (.snd irP) }
-        | _ => .error .expectedSigma
+    | .fst p, exp =>
+        match extWhnfTm normFuel S p with
+        | none => .error (.fuelExhausted chain)
+        | some (.pair a _) => lowerNext chain ec a exp
+        | some p' =>
+            match lowerNext chain ec p none with
+            | .ok rP =>
+                match rP.ty with
+                | .sigma A B => do
+                    let eA ← eraseCoreTy A
+                    let eB ← eraseCoreTy B
+                    match eA, eB with
+                    | none, _ => finishLower exp { ty := A, irTy := none, expr := .erased }
+                    | some tA, none => do
+                        let irP ← expectIR tA rP
+                        finishLower exp { ty := A, irTy := some tA, expr := .kept irP }
+                    | some tA, some tB => do
+                        let irP ← expectIR (.pair tA tB) rP
+                        finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
+                | _ => .error .expectedSigma
+            | .error (.liveCubicalOp _) =>
+                if p' = p then .error (.liveCubicalOp chain)
+                else lowerNext chain ec (.fst p') exp
+            | .error err => .error err
+    | .snd p, exp =>
+        match extWhnfTm normFuel S p with
+        | none => .error (.fuelExhausted chain)
+        | some (.pair _ b) => lowerNext chain ec b exp
+        | some p' =>
+            match lowerNext chain ec p none with
+            | .ok rP =>
+                match rP.ty with
+                | .sigma A B => do
+                    let eA ← eraseCoreTy A
+                    let eB ← eraseCoreTy B
+                    match eA, eB with
+                    | _, none => finishLower exp { ty := B.tsubst1 (.fst p), irTy := none, expr := .erased }
+                    | none, some tB => do
+                        let irP ← expectIR tB rP
+                        finishLower exp { ty := B.tsubst1 (.fst p), irTy := some tB, expr := .kept irP }
+                    | some tA, some tB => do
+                        let irP ← expectIR (.pair tA tB) rP
+                        finishLower exp { ty := B.tsubst1 (.fst p), irTy := some tB, expr := .kept (.snd irP) }
+                | _ => .error .expectedSigma
+            | .error (.liveCubicalOp _) =>
+                if p' = p then .error (.liveCubicalOp chain)
+                else lowerNext chain ec (.snd p') exp
+            | .error err => .error err
     | .plam _, _ => .error .cannotInfer
-    | .papp (.plam body) r, exp =>
-        lowerNext chain ec (body.dsubst1 r) exp
-    | .papp _ _, _ => .error (.liveCubicalOp chain)
+    | .papp p r, exp =>
+        match p with
+        | .plam body => lowerNext chain ec (body.dsubst1 r) exp
+        | _ =>
+            match extWhnfTm normFuel S p with
+            | none => .error (.fuelExhausted chain)
+            | some (.plam body) => lowerNext chain ec (body.dsubst1 r) exp
+            | some _ => .error (.liveCubicalOp chain)
     | .abort, _ => .error (.liveCubicalOp chain)
     | .split φ t ψ u, exp =>
         if extCofEval0 φ then
@@ -2629,49 +2675,275 @@ where
         else
           .error (.liveCubicalOp chain)
     | .com A r r' φ t b, exp =>
-        if r = r' then do
-          let rB ← lowerNext chain ec b (some (A.dsubst1 r))
-          finishLower exp { ty := A.dsubst1 r', irTy := rB.irTy, expr := rB.expr }
-        else if extCofEval0 φ then do
-          let rT ← lowerNext chain ec (t.dsubst1 r') (some (A.dsubst1 r'))
-          finishLower exp rT
-        else if isRefutable0 φ && A.isF2Skeleton then do
-          let rB ← lowerNext chain ec b (some (A.dsubst1 r))
-          finishLower exp { ty := A.dsubst1 r', irTy := rB.irTy, expr := rB.expr }
+        if r = r' then
+          lowerNext chain ec b exp
+        else if extCofEval0 φ then
+          lowerNext chain ec (t.dsubst1 r') exp
         else
-          .error (.liveCubicalOp chain)
+          match extNormTy normFuel S A with
+          | none => .error (.fuelExhausted chain)
+          | some A' =>
+              if isRefutable0 φ && A'.isF2Skeleton then do
+                let rB ← lowerNext chain ec b (some (A'.dsubst1 r))
+                finishLower exp { ty := A'.dsubst1 r', irTy := rB.irTy, expr := rB.expr }
+              else
+                match A' with
+                | .glue α T e B =>
+                    lowerNext chain ec (comGlueReduct α T e B r r' φ t b) exp
+                | .pi A1 B1 =>
+                    lowerNext chain ec (comPiReduct A1 B1 r r' φ t b) exp
+                | .sigma A1 B1 =>
+                    lowerNext chain ec (comSigmaReduct A1 B1 r r' φ t b) exp
+                | .u _ =>
+                    lowerNext chain ec (comUReduct r r' φ t b) exp
+                | .el (.papp (.boolRec C scr p1 p2) (.var 0)) =>
+                    if liftBool && isRefutable0 φ then
+                      match tryUnshiftTm0 scr, tryUnshiftTyVar0 C with
+                      | some scr0, some _ => do
+                          let rScr ← lowerNext chain ec scr0 (some .bool)
+                          let irScr ← expectIR .bool rScr
+                          let r0 ← lowerNext chain ec (.com (.el (.papp p1 (.var 0))) r r' φ t b) exp
+                          let r1 ← lowerNext chain ec (.com (.el (.papp p2 (.var 0))) r r' φ t b) (some r0.ty)
+                          match r0 with
+                          | ⟨r0ty, none, .erased⟩ =>
+                              finishLower exp { ty := r0ty, irTy := none, expr := .erased }
+                          | ⟨r0ty, some T, .kept ir0⟩ => do
+                              if eraseShape r1.ty = eraseShape r0ty then
+                                let ir1 ← expectIR T r1
+                                finishLower exp { ty := r0ty, irTy := some T, expr := .kept (.ite irScr ir0 ir1) }
+                              else
+                                .error .irTypeMismatch
+                      | _, _ => .error (.liveCubicalOp chain)
+                    else
+                      .error (.liveCubicalOp chain)
+                | _ => .error (.liveCubicalOp chain)
     | .fhcom A r r' φ t b, exp =>
-        if r = r' then do
-          let rB ← lowerNext chain ec b (some A)
-          finishLower exp rB
-        else if extCofEval0 φ then do
-          let rT ← lowerNext chain ec (t.dsubst1 r') (some A)
-          finishLower exp rT
+        if r = r' then
+          lowerNext chain ec b exp
+        else if extCofEval0 φ then
+          lowerNext chain ec (t.dsubst1 r') exp
         else if isRefutable0 φ && A.isF2Skeleton then do
           let rB ← lowerNext chain ec b (some A)
           finishLower exp rB
         else
           .error (.liveCubicalOp chain)
-    | .ann u A, exp => do
-        let rU ← lowerNext chain ec u (some A)
-        finishLower exp rU
+    | .ann u A, exp =>
+        match extNormTy normFuel S A with
+        | none => .error (.fuelExhausted chain)
+        | some A' => do
+            let rU ← lowerNext chain ec u (some A')
+            finishLower exp rU
+    | .glueTm φ _ _ _ u _, exp =>
+        if extCofEval0 φ then
+          lowerNext chain ec u exp
+        else
+          .error (.liveCubicalOp chain)
+    | .unglue φ e B g, exp =>
+        if extCofEval0 φ then
+          lowerNext chain ec (.app (.fst e) g) exp
+        else
+          match extWhnfTm normFuel S g with
+          | none => .error (.fuelExhausted chain)
+          | some (.glueTm φ' _ e' B' _ a) =>
+              if φ' = φ && e' = e && B' = B then
+                lowerNext chain ec a exp
+              else
+                .error (.liveCubicalOp chain)
+          | some _ => .error (.liveCubicalOp chain)
     | .cEmpty _, _ | .cUnit _, _ | .cBool _, _ | .cNat _, _ | .cU _ _, _
     | .cSum _ _, _ | .cPi _ _, _ | .cSigma _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _
-    | .lift _, _ | .glueTm _ _ _ _ _ _, _ | .unglue _ _ _ _, _ =>
+    | .lift _, _ =>
         .error (.liveCubicalOp chain)
 
-/-- Fuel-bounded certified lowerer (`fuel` bounds transparent `.const` unfolding depth and
-    static `.papp (.plam _)` redexes; strictly lazy in `fuel`). -/
-def lowerTm : Nat → Sig → List DeclId → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
+/-- Fuel-bounded certified lowerer (`fuel` bounds transparent `.const` unfolding,
+    static cubical residualization, and `F3` type normalization; strictly lazy in `fuel`). -/
+def lowerTm (liftBool : Bool := false) : Nat → Sig → List DeclId → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
     ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ)
   | 0, _, chain, _, _, _, _, _, _ => .error (.fuelExhausted chain)
   | fuel + 1, S, chain, _, _, _, ec, t, expected =>
-      lowerTmWith (fun ch {_ _ _} ec' t' exp' => lowerTm fuel S ch ec' t' exp') S chain ec t expected
+      lowerTmWith liftBool (fuel + 1)
+        (fun ch {_ _ _} ec' t' exp' => lowerTm liftBool fuel S ch ec' t' exp')
+        S chain ec t expected
 
 
 /-! ## 7. Soundness Proof (`lowerTmWith_sound`, `lowerTm_sound`) -/
 
+private theorem tm_dshift_tsubst_dshift {d m n : Nat} (γ : TSub d m n) (t : Tm d n) :
+    t.dshift.tsubst (TSub.dshift γ) = (t.tsubst γ).dshift := by
+  rw [Tm.dshift, Tm.dshift, Tm.tsubst_dsubst_comm]; rfl
+
+private theorem subValid_natStep {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {C : Ty d (n + 1)} (hΓ : CtxWf S Φ Γ) (hC : TyWf S Φ (.snoc Γ .nat) C) :
+    SubValid S Φ (.snoc (.snoc Γ .nat) C) (.snoc Γ .nat) TSub.natStep := by
+  intro x
+  have hCtx : CtxWf S Φ (.snoc (.snoc Γ .nat) C) := .snoc (.snoc hΓ (.nat hΓ)) hC
+  refine Fin.cases ?_ (fun j => ?_) x
+  · change HasType S Φ (.snoc (.snoc Γ .nat) C) (.succ (.var 1)) .nat
+    have hv : HasType S Φ (.snoc (.snoc Γ .nat) C) (.var 1) .nat := .var hCtx 1
+    exact .succ hv
+  · change HasType S Φ (.snoc (.snoc Γ .nat) C) (.var j.succ.succ)
+      ((Γ.lookup j).tshift.tsubst TSub.natStep)
+    have hEq : (Γ.lookup j).tshift.tsubst TSub.natStep = (Γ.lookup j).tshift.tshift := by
+      rw [Ty.tshift, Ty.tsubst_tren]
+      have hcomp : (fun (k : Fin n) => TSub.natStep (d := d) (TRen.shift k)) =
+          TSub.ofRen (d := d) (TRen.comp TRen.shift TRen.shift) := by
+        funext k; rfl
+      rw [hcomp, Ty.tsubst_ofRen, ← Ty.tren_comp]
+    rw [hEq]
+    exact .var hCtx j.succ.succ
+
+private theorem subValid_inlSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A B : Ty d n} (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B) :
+    SubValid S Φ (.snoc Γ A) (.snoc Γ (.sum A B)) TSub.inlSub := by
+  intro x
+  have hCtx : CtxWf S Φ (.snoc Γ A) := .snoc hA.ctxWf hA
+  refine Fin.cases ?_ (fun j => ?_) x
+  · change HasType S Φ (.snoc Γ A) (.inl (.var 0)) ((Ty.sum A B).tshift.tsubst TSub.inlSub)
+    have hEq : (Ty.sum A B).tshift.tsubst TSub.inlSub = .sum A.tshift B.tshift := by
+      simp only [Ty.tshift, Ty.tsubst_tren]
+      have hcomp : (fun (k : Fin n) => TSub.inlSub (d := d) (TRen.shift k)) =
+          TSub.ofRen (d := d) TRen.shift := by
+        funext k; rfl
+      rw [hcomp, Ty.tsubst_ofRen]; rfl
+    rw [hEq]
+    exact .inl (TyWf.tshift hA.ctxWf hA hA) (TyWf.tshift hA.ctxWf hA hB) (.var hCtx 0)
+  · change HasType S Φ (.snoc Γ A) (.var j.succ) ((Γ.lookup j).tshift.tsubst TSub.inlSub)
+    have hEq : (Γ.lookup j).tshift.tsubst TSub.inlSub = (Γ.lookup j).tshift := by
+      rw [Ty.tshift, Ty.tsubst_tren]
+      have hcomp : (fun (k : Fin n) => TSub.inlSub (d := d) (TRen.shift k)) =
+          TSub.ofRen (d := d) TRen.shift := by
+        funext k; rfl
+      rw [hcomp, Ty.tsubst_ofRen]
+    rw [hEq]
+    exact .var hCtx j.succ
+
+private theorem subValid_inrSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A B : Ty d n} (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B) :
+    SubValid S Φ (.snoc Γ B) (.snoc Γ (.sum A B)) TSub.inrSub := by
+  intro x
+  have hCtx : CtxWf S Φ (.snoc Γ B) := .snoc hB.ctxWf hB
+  refine Fin.cases ?_ (fun j => ?_) x
+  · change HasType S Φ (.snoc Γ B) (.inr (.var 0)) ((Ty.sum A B).tshift.tsubst TSub.inrSub)
+    have hEq : (Ty.sum A B).tshift.tsubst TSub.inrSub = .sum A.tshift B.tshift := by
+      simp only [Ty.tshift, Ty.tsubst_tren]
+      have hcomp : (fun (k : Fin n) => TSub.inrSub (d := d) (TRen.shift k)) =
+          TSub.ofRen (d := d) TRen.shift := by
+        funext k; rfl
+      rw [hcomp, Ty.tsubst_ofRen]; rfl
+    rw [hEq]
+    exact .inr (TyWf.tshift hB.ctxWf hB hA) (TyWf.tshift hB.ctxWf hB hB) (.var hCtx 0)
+  · change HasType S Φ (.snoc Γ B) (.var j.succ) ((Γ.lookup j).tshift.tsubst TSub.inrSub)
+    have hEq : (Γ.lookup j).tshift.tsubst TSub.inrSub = (Γ.lookup j).tshift := by
+      rw [Ty.tshift, Ty.tsubst_tren]
+      have hcomp : (fun (k : Fin n) => TSub.inrSub (d := d) (TRen.shift k)) =
+          TSub.ofRen (d := d) TRen.shift := by
+        funext k; rfl
+      rw [hcomp, Ty.tsubst_ofRen]
+    rw [hEq]
+    exact .var hCtx j.succ
+
+private theorem liftBool_com_branch_hasType {S : Sig} (hSig : SigWf S)
+    {n : Nat} {Γ : Ctx 0 n} {C : Ty 1 (n + 1)} {scr p1 p2 : Tm 1 n}
+    {r r' : Dim 0} {φ : Cof 0} {t1 : Tm 1 n} {b1 : Tm 0 n} {T_true : Ty 0 n}
+    {scr0 : Tm 0 n} {C0 : Ty 1 n}
+    (ht : HasType S [] Γ (.com (.el (.papp (.boolRec C scr p1 p2) (.var 0))) r r' φ t1 b1) T_true)
+    (href : isRefutable0 φ = true)
+    (hscr : tryUnshiftTm0 scr = some scr0)
+    (hC0 : tryUnshiftTyVar0 C = some C0) :
+    HasType S [] Γ scr0 .bool ∧
+    HasType S [] Γ (.com (.el (.papp p1 (.var 0))) r r' φ t1 b1)
+      ((Ty.el (.papp p1 (.var 0))).dsubst1 r') ∧
+    HasType S [] Γ (.com (.el (.papp p2 (.var 0))) r r' φ t1 b1)
+      ((Ty.el (.papp p2 (.var 0))).dsubst1 r') ∧
+    TyEq S [] Γ ((Ty.el (.papp p1 (.var 0))).dsubst1 r') T_true ∧
+    TyEq S [] Γ ((Ty.el (.papp p2 (.var 0))).dsubst1 r')
+      ((Ty.el (.papp p1 (.var 0))).dsubst1 r') := by
+  let A : Ty 1 n := .el (.papp (.boolRec C scr p1 p2) (.var 0))
+  let A1 : Ty 1 n := .el (.papp p1 (.var 0))
+  let A2 : Ty 1 n := .el (.papp p2 (.var 0))
+  obtain ⟨hAwf, ht1, hb1, _, hTyEq⟩ := ht.inv_com hSig
+  obtain ⟨l, hpapp⟩ := hAwf.inv_el
+  obtain ⟨Ap, a0, a1, hbr, hApEq⟩ := hpapp.inv_papp hSig
+  obtain ⟨_, hscrD, hp1, hp2, hCEq⟩ := hbr.inv_boolRec hSig
+  have hscrEq : scr0.dshift = scr := tryUnshiftTm0_sound hscr
+  have hC0Eq : C0.tshift = C := tryUnshiftTyVar0_sound hC0
+  have htsub_tshift : ∀ (u : Tm 1 n), C.tsubst1 u = C0 := by
+    intro u
+    rw [← hC0Eq, Ty.tsubst1, Ty.tshift, Ty.tsubst_tren]
+    have hcomp : (fun k => TSub.single u (TRen.shift k)) = TSub.id := by funext k; rfl
+    rw [hcomp, Ty.tsubst_id]
+  rw [htsub_tshift scr] at hCEq
+  rw [htsub_tshift .true] at hp1
+  rw [htsub_tshift .false] at hp2
+  have hp1' : HasType S [] Γ.dshift p1 (.pathP Ap a0 a1) := .conv hp1 hCEq
+  have hp2' : HasType S [] Γ.dshift p2 (.pathP Ap a0 a1) := .conv hp2 hCEq
+  have hA1 : TyWf S [] Γ.dshift A1 := TyWfFrag.el rfl (.conv (.papp hp1' (.var 0)) hApEq)
+  have hA2 : TyWf S [] Γ.dshift A2 := TyWfFrag.el rfl (.conv (.papp hp2' (.var 0)) hApEq)
+  have hscr0 : HasType S [] Γ scr0 .bool := by
+    have h0 := hscrD.dsubst (DSub.single (.zero (d := 0)))
+    rw [← hscrEq] at h0
+    simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id,
+      Tm.dshift, Tm.dsubst_comp, Tm.dsubst_id, Ty.dsubst] at h0
+    exact h0
+  have hEndEq : ∀ (q : Dim 0) (p : Tm 1 n),
+      HasType S [] Γ.dshift p (.pathP Ap a0 a1) →
+      TyEq S [] Γ (A.dsubst1 q) ((Ty.el (.papp p (.var 0))).dsubst1 q) := by
+    intro q p hp
+    have hApAt : (Ap.dsubst (DSub.lift (DSub.single q))).dsubst1 q = (Ap.dsubst1 (.var 0)).dsubst1 q := by
+      simp only [Ty.dsubst1, Ty.dsubst_comp]
+      congr 1; funext j
+      refine Fin.cases rfl (fun k => ?_) j
+      have hk : k = 0 := Fin.ext (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ k.isLt))
+      subst hk
+      cases q with
+      | zero => rfl
+      | one => rfl
+      | var i => exact Fin.elim0 i
+    have hApEqQ : TyEq S [] Γ ((Ap.dsubst (DSub.lift (DSub.single q))).dsubst1 q) (.u l) := by
+      have h0 := hApEq.dsubst (DSub.single q)
+      simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id, Ty.dsubst] at h0
+      rw [hApAt]; exact h0
+    have hbrQ : HasType S [] Γ ((Tm.boolRec C scr p1 p2).dsubst1 q)
+        (.pathP (Ap.dsubst (DSub.lift (DSub.single q))) (a0.dsubst1 q) (a1.dsubst1 q)) := by
+      have h0 := hbr.dsubst (DSub.single q)
+      simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id, Ty.dsubst] at h0
+      exact h0
+    have hpQ : HasType S [] Γ (p.dsubst1 q)
+        (.pathP (Ap.dsubst (DSub.lift (DSub.single q))) (a0.dsubst1 q) (a1.dsubst1 q)) := by
+      have h0 := hp.dsubst (DSub.single q)
+      simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id, Ty.dsubst] at h0
+      exact h0
+    cases q with
+    | zero =>
+        have e1 := (TmEq.papp_zero hbrQ).conv hApEqQ
+        have e2 := (TmEq.papp_zero hpQ).conv hApEqQ
+        exact TyEqFrag.el_cong rfl (e1.trans e2.sym)
+    | one =>
+        have e1 := (TmEq.papp_one hbrQ).conv hApEqQ
+        have e2 := (TmEq.papp_one hpQ).conv hApEqQ
+        exact TyEqFrag.el_cong rfl (e1.trans e2.sym)
+    | var i => exact Fin.elim0 i
+  have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
+  have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
+  have hEqr1 := hEndEq r p1 hp1'
+  have hEqr2 := hEndEq r p2 hp2'
+  have hEqr'1 := hEndEq r' p1 hp1'
+  have hEqr'2 := hEndEq r' p2 hp2'
+  have ht1_1 : HasType S [φ.dshift] Γ.dshift t1 A1 :=
+    .conv ht1 (.absurd hbotD (hAwf.faceCons _) (hA1.faceCons _))
+  have hb1_1 : HasType S [] Γ b1 (A1.dsubst1 r) := .conv hb1 hEqr1
+  have hcap_1 : TmEq S [φ] Γ (t1.dsubst1 r) b1 (A1.dsubst1 r) :=
+    .absurd hbot (ht1_1.dsubst1_face r) (hb1_1.faceCons _)
+  have ht1_2 : HasType S [φ.dshift] Γ.dshift t1 A2 :=
+    .conv ht1 (.absurd hbotD (hAwf.faceCons _) (hA2.faceCons _))
+  have hb1_2 : HasType S [] Γ b1 (A2.dsubst1 r) := .conv hb1 hEqr2
+  have hcap_2 : TmEq S [φ] Γ (t1.dsubst1 r) b1 (A2.dsubst1 r) :=
+    .absurd hbot (ht1_2.dsubst1_face r) (hb1_2.faceCons _)
+  exact ⟨hscr0, .com hA1 ht1_1 hb1_1 hcap_1, .com hA2 ht1_2 hb1_2 hcap_2,
+    hEqr'1.sym.trans hTyEq, hEqr'2.sym.trans hEqr'1⟩
+
 private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
+    (liftBool : Bool) (normFuel : Nat)
     {lowerNext : List DeclId → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
       ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ)}
     (ihNext : ∀ {ch : List DeclId} {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
@@ -2683,7 +2955,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
     (ec : ECtx n Γ irΓ) (t : Tm 0 n) {T_true : Ty 0 n} (exp : Option (Ty 0 n))
     {res : LowerRes n irΓ}
     (ht : HasType S [] Γ t T_true) (hExp : ∀ E, exp = some E → T_true = E)
-    (h : lowerTmWith lowerNext S chain ec t exp = .ok res) :
+    (h : lowerTmWith liftBool normFuel lowerNext S chain ec t exp = .ok res) :
     LowerSound S ec t T_true exp res := by
   let ihSub : ∀ {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
       (ec : ECtx n Γ irΓ) (t : Tm 0 n) {T_true : Ty 0 n} (exp : Option (Ty 0 n))
@@ -2691,42 +2963,65 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       HasType S [] Γ t T_true → (∀ E, exp = some E → T_true = E) →
       lowerNext chain ec t exp = .ok res → LowerSound S ec t T_true exp res :=
     fun {_ _ _} _ _ {_} _ {_} ht' hExp' h' => ihNext ht' hExp' h'
-  -- Handle the erased-expected short-circuit once for all constructors
-  have hCase : lowerTmWith.lowerBody lowerNext S chain ec t exp = .ok res ∨
-      (∃ E, exp = some E ∧ eraseCoreTy E = .ok none ∧ res = ⟨E, none, .erased⟩) := by
+  -- Step 1: peel the top-level expected-type normalization + erasure short-circuit.
+  suffices hBody : ∀ {T_b : Ty 0 n} (exp_b : Option (Ty 0 n)),
+      HasType S [] Γ t T_b →
+      (∀ E, exp_b = some E → T_b = E ∧ E.isF2Skeleton = true) →
+      lowerTmWith.lowerBody liftBool normFuel lowerNext S chain ec t exp_b = .ok res →
+      LowerSound S ec t T_b exp_b res by
     unfold lowerTmWith at h
     cases exp with
-    | none => exact Or.inl h
+    | none => exact hBody none ht (fun _ h0 => nomatch h0) h
     | some E =>
         dsimp only at h
-        cases hE : eraseCoreTy E with
-        | error err => rw [hE] at h; cases h
-        | ok eE =>
-            cases eE with
-            | none => rw [hE] at h; injection h with hr; exact Or.inr ⟨E, rfl, hE, hr.symm⟩
-            | some _ => rw [hE] at h; exact Or.inl h
-  cases hCase with
-  | inr hErased =>
-      obtain ⟨E, rfl, hE, rfl⟩ := hErased
-      have hTE := hExp E rfl; subst T_true
-      exact ⟨eraseCoreTy_ok_eq hE, .refl (ht.tyWf hSig), (fun _ h => by cases h; rfl),
-        fun γ ρ hρ => extRelSh_erased (eraseCoreTy_ok_eq hE).symm (ht.tsubst .nil hρ.subValid)⟩
-  | inl hB =>
+        have hTE := hExp E rfl; subst T_true
+        cases hNormE : extNormTy normFuel S E with
+        | none => rw [hNormE] at h; cases h
+        | some E' =>
+            rw [hNormE] at h; dsimp only at h
+            obtain ⟨hEE', _⟩ := (extNormTy_red normFuel S hNormE).sound hSig (ht.tyWf hSig)
+            have htE' : HasType S [] Γ t E' := .conv ht hEE'
+            cases hErE : eraseCoreTy E' with
+            | error err => rw [hErE] at h; cases h
+            | ok eE =>
+                cases eE with
+                | none =>
+                    rw [hErE] at h; injection h with hr; subst hr
+                    refine ⟨eraseCoreTy_ok_eq hErE, hEE'.sym, ?_, ?_⟩
+                    · intro E0 hEq hf2
+                      injection hEq with hEq; subst hEq
+                      have hid := extNormTy_id_of_f2 normFuel S hf2
+                      rw [hid] at hNormE; injection hNormE with he; exact he.symm
+                    · intro γ ρ hρ
+                      exact extRelSh_erased (eraseCoreTy_ok_eq hErE).symm (htE'.tsubst .nil hρ.subValid)
+                | some _ =>
+                    rw [hErE] at h
+                    have hf2E' := eraseCoreTy_ok_f2 hErE
+                    obtain ⟨hIr, hRTy, hRExp, hRRel⟩ :=
+                      hBody (some E') htE' (fun _ h0 => by cases h0; exact ⟨rfl, hf2E'⟩) h
+                    refine ⟨hIr, hRTy.trans hEE'.sym, ?_, hRRel⟩
+                    intro E0 hEq hf2
+                    injection hEq with hEq; subst hEq
+                    have hid := extNormTy_id_of_f2 normFuel S hf2
+                    rw [hid] at hNormE; injection hNormE with he; subst he
+                    exact hRExp E rfl hf2
+  intro T_b exp_b ht_b hExp_b hB
+  have hExpOnly : ∀ E, exp_b = some E → T_b = E := fun E h0 => (hExp_b E h0).1
   match t with
   | .var x =>
       simp only [lowerTmWith.lowerBody] at hB
-      have hInv := ht.inv_var hSig
+      have hInv := ht_b.inv_var hSig
       cases hL : ec.lookup x with
       | erased hEr =>
           rw [hL] at hB
-          refine finishLower_sound hSig exp hExp ⟨hEr.symm, hInv, (fun _ h => nomatch h), ?_⟩ hB
+          refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hInv, (fun _ h _ => nomatch h), ?_⟩ hB
           intro γ ρ hρ
           have hLk := hρ.lookup_sound ec x
           rw [hL] at hLk
           exact extRelSh_erased hEr hLk
       | kept T hEr m =>
           rw [hL] at hB
-          refine finishLower_sound hSig exp hExp ⟨hEr.symm, hInv, (fun _ h => nomatch h), ?_⟩ hB
+          refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hInv, (fun _ h _ => nomatch h), ?_⟩ hB
           intro γ ρ hρ
           have hLk := hρ.lookup_sound ec x
           rw [hL] at hLk
@@ -2744,285 +3039,343 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               | defDecl body =>
                   rw [hc] at hB
                   dsimp only at hB
-                  obtain ⟨decl', hc', hTyEq⟩ := ht.inv_const hSig
+                  obtain ⟨decl', hc', hTyEq⟩ := ht_b.inv_const hSig
                   rw [hc] at hc'; injection hc' with hd; subst hd
-                  cases hA : eraseCoreTy A with
-                  | error err => rw [hA] at hB; cases hB
-                  | ok eA =>
-                      cases eA with
-                      | none =>
-                          rw [hA] at hB
-                          have hErShift : eraseTyOpt (A.closedShift (d := 0) (n := n)) = none := by
-                            rw [eraseTyOpt_closedShift]; exact (eraseCoreTy_ok_eq hA).symm
-                          refine finishLower_sound hSig exp hExp
-                            ⟨hErShift.symm, hTyEq, (fun _ h => nomatch h), ?_⟩ hB
-                          intro γ ρ hρ
-                          exact extRelSh_erased hErShift ((HasType.const ht.ctxWf hc).tsubst .nil hρ.subValid)
-                      | some T =>
-                          rw [hA] at hB
-                          obtain ⟨rBody, hrBody, hFin⟩ := except_ok_bind hB
-                          have hBodyTy : HasType S [] .nil body A := sigWf_lookup_def hSig hc
-                          obtain ⟨hBodyIr, _, hBodyTyEq, hBodyRel⟩ :=
-                            ihNext hBodyTy (fun _ h => by cases h; rfl) hrBody
-                          have hBodyEqA : rBody.ty = A := hBodyTyEq A rfl
-                          have hIrShift : rBody.irTy = eraseTyOpt (A.closedShift (d := 0) (n := n)) := by
-                            rw [eraseTyOpt_closedShift, ← hBodyEqA]; exact hBodyIr
-                          refine finishLower_sound hSig exp hExp
-                            ⟨hIrShift, hTyEq, (fun _ h => nomatch h), ?_⟩ hFin
-                          intro γ ρ hρ
-                          have hATsub : (A.closedShift (d := 0) (n := n)).tsubst γ = A := by
-                            unfold Ty.closedShift
-                            rw [Ty.tsubst_tren]
-                            have hd : DSub.closed (d := 0) = DSub.id := funext (fun i => Fin.elim0 i)
-                            have hcomp : (fun x => γ (TRen.closed (n := n) x)) = TSub.id :=
-                              funext (fun i => Fin.elim0 i)
-                            rw [hd, Ty.dsubst_id, hcomp, Ty.tsubst_id]
-                          rw [Tm.tsubst, hATsub, eraseShape_closedShift, OptIRExpr.eval_weakenClosed]
-                          have hbr := hBodyRel TSub.id () trivial
-                          rw [hBodyEqA, Ty.tsubst_id, Tm.tsubst_id] at hbr
-                          have hcTy : HasType S [] .nil (.const c) A := by
-                            have h0 : HasType S [] .nil (.const c) A.closedShift :=
-                              HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
-                            rw [ty_closedShift_zero] at h0; exact h0
-                          have hdelta : TmEq S [] .nil (.const c) body A := by
-                            have h0 : TmEq S [] .nil (.const c) body.closedShift A.closedShift :=
-                              TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
-                            rw [tm_closedShift_zero, ty_closedShift_zero] at h0; exact h0
-                          exact ExtRelSh.expand hSig hcTy (.single (.const_def hc)) hdelta hbr
+                  cases hNormA : extNormTy normFuel S A with
+                  | none => rw [hNormA] at hB; cases hB
+                  | some A' =>
+                      rw [hNormA] at hB; dsimp only at hB
+                      have hBodyTy : HasType S [] .nil body A := sigWf_lookup_def hSig hc
+                      obtain ⟨hAA', _⟩ := (extNormTy_red normFuel S hNormA).sound hSig (hBodyTy.tyWf hSig)
+                      have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
+                      have hTyEq' : TyEq S [] Γ (A'.closedShift (d := 0) (n := n)) T_b :=
+                        (tyEq_closedShift ht_b.ctxWf hAA'.sym).trans hTyEq
+                      cases hA : eraseCoreTy A' with
+                      | error err => rw [hA] at hB; cases hB
+                      | ok eA =>
+                          cases eA with
+                          | none =>
+                              rw [hA] at hB
+                              have hErShift : eraseTyOpt (A'.closedShift (d := 0) (n := n)) = none := by
+                                rw [eraseTyOpt_closedShift]; exact (eraseCoreTy_ok_eq hA).symm
+                              refine finishLower_sound hSig exp_b hExpOnly
+                                ⟨hErShift.symm, hTyEq', (fun _ h _ => nomatch h), ?_⟩ hB
+                              intro γ ρ hρ
+                              have hConstA' : HasType S [] Γ (.const c) (A'.closedShift (d := 0) (n := n)) :=
+                                .conv (.const ht_b.ctxWf hc) (tyEq_closedShift ht_b.ctxWf hAA')
+                              exact extRelSh_erased hErShift (hConstA'.tsubst .nil hρ.subValid)
+                          | some T =>
+                              rw [hA] at hB
+                              obtain ⟨rBody, hrBody, hFin⟩ := except_ok_bind hB
+                              obtain ⟨hBodyIr, _, hBodyTyEq, hBodyRel⟩ :=
+                                ihNext hBodyTy' (fun _ h => by cases h; rfl) hrBody
+                              have hBodyEqA : rBody.ty = A' := hBodyTyEq A' rfl (eraseCoreTy_ok_f2 hA)
+                              have hIrShift : rBody.irTy = eraseTyOpt (A'.closedShift (d := 0) (n := n)) := by
+                                rw [eraseTyOpt_closedShift, ← hBodyEqA]; exact hBodyIr
+                              refine finishLower_sound hSig exp_b hExpOnly
+                                ⟨hIrShift, hTyEq', (fun _ h _ => nomatch h), ?_⟩ hFin
+                              intro γ ρ hρ
+                              have hATsub : (A'.closedShift (d := 0) (n := n)).tsubst γ = A' := by
+                                unfold Ty.closedShift
+                                rw [Ty.tsubst_tren]
+                                have hd : DSub.closed (d := 0) = DSub.id := funext (fun i => Fin.elim0 i)
+                                have hcomp : (fun x => γ (TRen.closed (n := n) x)) = TSub.id :=
+                                  funext (fun i => Fin.elim0 i)
+                                rw [hd, Ty.dsubst_id, hcomp, Ty.tsubst_id]
+                              rw [Tm.tsubst, hATsub, eraseShape_closedShift, OptIRExpr.eval_weakenClosed]
+                              have hbr := hBodyRel TSub.id () trivial
+                              rw [hBodyEqA, Ty.tsubst_id, Tm.tsubst_id] at hbr
+                              have hcTy : HasType S [] .nil (.const c) A' := by
+                                have h0 : HasType S [] .nil (.const c) A.closedShift :=
+                                  HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
+                                rw [ty_closedShift_zero] at h0
+                                exact .conv h0 hAA'
+                              have hdelta : TmEq S [] .nil (.const c) body A' := by
+                                have h0 : TmEq S [] .nil (.const c) body.closedShift A.closedShift :=
+                                  TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
+                                rw [tm_closedShift_zero, ty_closedShift_zero] at h0
+                                exact TmEqFrag.conv h0 hAA'
+                              exact ExtRelSh.expand hSig hcTy (.single (.const_def hc)) hdelta hbr
   | .emptyRec _ _ => simp [lowerTmWith.lowerBody] at hB
   | .tt =>
       simp only [lowerTmWith.lowerBody] at hB
-      refine finishLower_sound hSig exp hExp
-        ⟨rfl, (hasType_inv_ground ht).1 rfl, (fun _ h => nomatch h), ?_⟩ hB
+      refine finishLower_sound hSig exp_b hExpOnly
+        ⟨rfl, (hasType_inv_ground ht_b).1 rfl, (fun _ h _ => nomatch h), ?_⟩ hB
       intro γ ρ _
       exact ⟨.tt .nil, .refl (.unit .nil), .refl, .refl (.tt .nil)⟩
   | .true =>
       simp only [lowerTmWith.lowerBody] at hB
-      refine finishLower_sound hSig exp hExp
-        ⟨rfl, (hasType_inv_ground ht).2.1 rfl, (fun _ h => nomatch h), ?_⟩ hB
+      refine finishLower_sound hSig exp_b hExpOnly
+        ⟨rfl, (hasType_inv_ground ht_b).2.1 rfl, (fun _ h _ => nomatch h), ?_⟩ hB
       intro γ ρ _
       exact ⟨.true .nil, .refl (.bool .nil), .refl, .refl (.true .nil)⟩
   | .false =>
       simp only [lowerTmWith.lowerBody] at hB
-      refine finishLower_sound hSig exp hExp
-        ⟨rfl, (hasType_inv_ground ht).2.2.1 rfl, (fun _ h => nomatch h), ?_⟩ hB
+      refine finishLower_sound hSig exp_b hExpOnly
+        ⟨rfl, (hasType_inv_ground ht_b).2.2.1 rfl, (fun _ h _ => nomatch h), ?_⟩ hB
       intro γ ρ _
       exact ⟨.false .nil, .refl (.bool .nil), .refl, .refl (.false .nil)⟩
   | .zero =>
       simp only [lowerTmWith.lowerBody] at hB
-      refine finishLower_sound hSig exp hExp
-        ⟨rfl, (hasType_inv_ground ht).2.2.2 rfl, (fun _ h => nomatch h), ?_⟩ hB
+      refine finishLower_sound hSig exp_b hExpOnly
+        ⟨rfl, (hasType_inv_ground ht_b).2.2.2 rfl, (fun _ h _ => nomatch h), ?_⟩ hB
       intro γ ρ _
       exact ⟨.zero .nil, .refl (.nat .nil), .zero .refl, .refl (.zero .nil)⟩
   | .succ u =>
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨rU, hrU, h1⟩ := except_ok_bind hB
       obtain ⟨irU, hirU, hFin⟩ := except_ok_bind h1
-      obtain ⟨hu, hTyEq⟩ := ht.inv_succ hSig
+      obtain ⟨hu, hTyEq⟩ := ht_b.inv_succ hSig
       have hSU := ihSub ec u (some .nat) hu (fun _ h => by cases h; rfl) hrU
-      refine finishLower_sound hSig exp hExp ⟨rfl, hTyEq, (fun _ h => nomatch h), ?_⟩ hFin
+      refine finishLower_sound hSig exp_b hExpOnly ⟨rfl, hTyEq, (fun _ h _ => nomatch h), ?_⟩ hFin
       intro γ ρ hρ
       have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
-      rw [hSU.2.2.1 .nat rfl] at hRelU
+      rw [hSU.2.2.1 .nat rfl rfl] at hRelU
       exact ⟨.succ hRelU.1, .refl (.nat .nil), .succ .refl hRelU.2.2.1, .succ_cong hRelU.2.2.2⟩
   | .boolRec C scr u0 u1 =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨eC, hEC, h1⟩ := except_ok_bind hB
-      obtain ⟨hCwf, hScrTy, h0Ty, h1Ty, hTyEq⟩ := ht.inv_boolRec hSig
-      have hECeq := eraseCoreTy_ok_eq hEC
-      cases eC with
-      | none =>
-          have hEr : eraseTyOpt (C.tsubst1 scr) = none := by rw [eraseTyOpt_tsubst1]; exact hECeq.symm
-          refine finishLower_sound hSig exp hExp ⟨hEr.symm, hTyEq, (fun _ h => nomatch h), ?_⟩ h1
-          intro γ ρ hρ
-          exact extRelSh_erased hEr ((HasType.boolRec hCwf hScrTy h0Ty h1Ty).tsubst .nil hρ.subValid)
-      | some T =>
-          obtain ⟨rScr, hrScr, h2⟩ := except_ok_bind h1
-          obtain ⟨irScr, hirScr, h3⟩ := except_ok_bind h2
-          obtain ⟨r0, hr0, h4⟩ := except_ok_bind h3
-          obtain ⟨ir0, hir0, h5⟩ := except_ok_bind h4
-          obtain ⟨r1, hr1, h6⟩ := except_ok_bind h5
-          obtain ⟨ir1, hir1, hFin⟩ := except_ok_bind h6
-          have hSScr := ihSub ec scr (some .bool) hScrTy
-            (fun _ h => by cases h; rfl) hrScr
-          have hS0 := ihSub ec u0 (some (C.tsubst1 .true)) h0Ty
-            (fun _ h => by cases h; rfl) hr0
-          have hS1 := ihSub ec u1 (some (C.tsubst1 .false)) h1Ty
-            (fun _ h => by cases h; rfl) hr1
-          refine finishLower_sound hSig exp hExp
-            ⟨by rw [eraseTyOpt_tsubst1]; exact hECeq, hTyEq, (fun _ h => nomatch h), ?_⟩ hFin
-          intro γ ρ hρ
-          have hSub := hρ.subValid
-          have hC' : TyWf S [] (.snoc .nil .bool) (C.tsubst (TSub.lift γ)) :=
-            hCwf.tsubst (.snoc .nil (.bool .nil)) (hSub.lift .nil .bool (.bool .nil))
-          have hScr' := hScrTy.tsubst .nil hSub
-          have h0' := h0Ty.tsubst .nil hSub
-          have h1' := h1Ty.tsubst .nil hSub
-          rw [ty_tsubst_tsubst1] at h0' h1'
-          have hRelScr := lowerRes_ir_extRelSh hSScr hirScr hρ
-          rw [hSScr.2.2.1 .bool rfl] at hRelScr
-          have hRel0 := lowerRes_ir_extRelSh hS0 hir0 hρ
-          rw [hS0.2.2.1 (C.tsubst1 .true) rfl, eraseShape_tsubst1] at hRel0
-          have hRel1 := lowerRes_ir_extRelSh hS1 hir1 hρ
-          rw [hS1.2.2.1 (C.tsubst1 .false) rfl, eraseShape_tsubst1] at hRel1
-          rw [ty_tsubst_tsubst1] at hRel0 hRel1 ⊢
-          rw [eraseShape_tsubst1]
-          have hTerm : HasType S [] .nil
-              (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
-              ((C.tsubst (TSub.lift γ)).tsubst1 (scr.tsubst γ)) :=
-            .boolRec hC' hScr' h0' h1'
-          simp only [OptIRExpr.eval, IRExpr.eval, Tm.tsubst]
-          cases hb : irScr.eval ρ with
-          | true =>
-              rw [hb] at hRelScr
-              simp only [↓reduceIte]
-              have hCeq := (TyEq.tsubst1_cong .nil hC' hScr' hRelScr.2.2.2).sym
-              have hst : CSteps S
+      obtain ⟨hCwf, hScrTy, h0Ty, h1Ty, hTyEq⟩ := ht_b.inv_boolRec hSig
+      cases hNormC : extNormTy normFuel S C with
+      | none => rw [hNormC] at hB; cases hB
+      | some C' =>
+          rw [hNormC] at hB; dsimp only at hB
+          obtain ⟨hCC', hC'wf⟩ := (extNormTy_red normFuel S hNormC).sound hSig hCwf
+          have h0Ty' : HasType S [] Γ u0 (C'.tsubst1 .true) :=
+            .conv h0Ty (hCC'.tsubst1 ht_b.ctxWf (.true ht_b.ctxWf))
+          have h1Ty' : HasType S [] Γ u1 (C'.tsubst1 .false) :=
+            .conv h1Ty (hCC'.tsubst1 ht_b.ctxWf (.false ht_b.ctxWf))
+          have hTyEq' : TyEq S [] Γ (C'.tsubst1 scr) T_b :=
+            (hCC'.sym.tsubst1 ht_b.ctxWf hScrTy).trans hTyEq
+          obtain ⟨eC, hEC, h1⟩ := except_ok_bind hB
+          have hECeq := eraseCoreTy_ok_eq hEC
+          have hC'f2 := eraseCoreTy_ok_f2 hEC
+          cases eC with
+          | none =>
+              have hEr : eraseTyOpt (C'.tsubst1 scr) = none := by rw [eraseTyOpt_tsubst1]; exact hECeq.symm
+              refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hTyEq', (fun _ h _ => nomatch h), ?_⟩ h1
+              intro γ ρ hρ
+              have hTerm' : HasType S [] Γ (.boolRec C scr u0 u1) (C'.tsubst1 scr) :=
+                .conv (.boolRec hCwf hScrTy h0Ty h1Ty) (hCC'.tsubst1 ht_b.ctxWf hScrTy)
+              exact extRelSh_erased hEr (hTerm'.tsubst .nil hρ.subValid)
+          | some T =>
+              obtain ⟨rScr, hrScr, h2⟩ := except_ok_bind h1
+              obtain ⟨irScr, hirScr, h3⟩ := except_ok_bind h2
+              obtain ⟨r0, hr0, h4⟩ := except_ok_bind h3
+              obtain ⟨ir0, hir0, h5⟩ := except_ok_bind h4
+              obtain ⟨r1, hr1, h6⟩ := except_ok_bind h5
+              obtain ⟨ir1, hir1, hFin⟩ := except_ok_bind h6
+              have hSScr := ihSub ec scr (some .bool) hScrTy
+                (fun _ h => by cases h; rfl) hrScr
+              have hS0 := ihSub ec u0 (some (C'.tsubst1 .true)) h0Ty'
+                (fun _ h => by cases h; rfl) hr0
+              have hS1 := ihSub ec u1 (some (C'.tsubst1 .false)) h1Ty'
+                (fun _ h => by cases h; rfl) hr1
+              refine finishLower_sound hSig exp_b hExpOnly
+                ⟨by rw [eraseTyOpt_tsubst1]; exact hECeq, hTyEq', (fun _ h _ => nomatch h), ?_⟩ hFin
+              intro γ ρ hρ
+              have hSub := hρ.subValid
+              have hCγ : TyWf S [] (.snoc .nil .bool) (C.tsubst (TSub.lift γ)) :=
+                hCwf.tsubst (.snoc .nil (.bool .nil)) (hSub.lift .nil .bool (.bool .nil))
+              have hC'γ : TyWf S [] (.snoc .nil .bool) (C'.tsubst (TSub.lift γ)) :=
+                hC'wf.tsubst (.snoc .nil (.bool .nil)) (hSub.lift .nil .bool (.bool .nil))
+              have hCC'γ : TyEq S [] (.snoc .nil .bool) (C.tsubst (TSub.lift γ)) (C'.tsubst (TSub.lift γ)) :=
+                hCC'.tsubst (.snoc .nil (.bool .nil)) (hSub.lift .nil .bool (.bool .nil))
+              have hScr' := hScrTy.tsubst .nil hSub
+              have h0' := h0Ty.tsubst .nil hSub
+              have h1' := h1Ty.tsubst .nil hSub
+              rw [ty_tsubst_tsubst1] at h0' h1'
+              have hRelScr := lowerRes_ir_extRelSh hSScr hirScr hρ
+              rw [hSScr.2.2.1 .bool rfl rfl] at hRelScr
+              have hRel0 := lowerRes_ir_extRelSh hS0 hir0 hρ
+              rw [hS0.2.2.1 (C'.tsubst1 .true) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                eraseShape_tsubst1] at hRel0
+              have hRel1 := lowerRes_ir_extRelSh hS1 hir1 hρ
+              rw [hS1.2.2.1 (C'.tsubst1 .false) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                eraseShape_tsubst1] at hRel1
+              rw [ty_tsubst_tsubst1] at hRel0 hRel1 ⊢
+              rw [eraseShape_tsubst1]
+              have hTerm : HasType S [] .nil
                   (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
-                  (u0.tsubst γ) :=
-                (CSteps.boolRec hRelScr.2.2.1).trans (.single .boolRec_true)
-              have hteq : TmEq S [] .nil
-                  (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
-                  (u0.tsubst γ) ((C.tsubst (TSub.lift γ)).tsubst1 (scr.tsubst γ)) :=
-                (TmEq.boolRec_cong (.refl hC') hRelScr.2.2.2 (.refl h0') (.refl h1')).trans
-                  ((TmEq.boolRec_true hC' h0' h1').conv hCeq)
-              exact ExtRelSh.expand hSig hTerm hst hteq (ExtRelSh.conv hCeq hRel0)
-          | false =>
-              rw [hb] at hRelScr
-              simp only [Bool.false_eq_true, ↓reduceIte]
-              have hCeq := (TyEq.tsubst1_cong .nil hC' hScr' hRelScr.2.2.2).sym
-              have hst : CSteps S
-                  (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
-                  (u1.tsubst γ) :=
-                (CSteps.boolRec hRelScr.2.2.1).trans (.single .boolRec_false)
-              have hteq : TmEq S [] .nil
-                  (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
-                  (u1.tsubst γ) ((C.tsubst (TSub.lift γ)).tsubst1 (scr.tsubst γ)) :=
-                (TmEq.boolRec_cong (.refl hC') hRelScr.2.2.2 (.refl h0') (.refl h1')).trans
-                  ((TmEq.boolRec_false hC' h0' h1').conv hCeq)
-              exact ExtRelSh.expand hSig hTerm hst hteq (ExtRelSh.conv hCeq hRel1)
+                  ((C'.tsubst (TSub.lift γ)).tsubst1 (scr.tsubst γ)) :=
+                .conv (.boolRec hCγ hScr' h0' h1') (hCC'γ.tsubst1 .nil hScr')
+              simp only [OptIRExpr.eval, IRExpr.eval, Tm.tsubst]
+              cases hb : irScr.eval ρ with
+              | true =>
+                  rw [hb] at hRelScr
+                  simp only [↓reduceIte]
+                  have hCeq := (TyEq.tsubst1_cong .nil hCγ hScr' hRelScr.2.2.2).sym
+                  have hC'eq := (TyEq.tsubst1_cong .nil hC'γ hScr' hRelScr.2.2.2).sym
+                  have hst : CSteps S
+                      (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
+                      (u0.tsubst γ) :=
+                    (CSteps.boolRec hRelScr.2.2.1).trans (.single .boolRec_true)
+                  have hteq : TmEq S [] .nil
+                      (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
+                      (u0.tsubst γ) ((C'.tsubst (TSub.lift γ)).tsubst1 (scr.tsubst γ)) :=
+                    ((TmEq.boolRec_cong (.refl hCγ) hRelScr.2.2.2 (.refl h0') (.refl h1')).trans
+                      ((TmEq.boolRec_true hCγ h0' h1').conv hCeq)).conv (hCC'γ.tsubst1 .nil hScr')
+                  exact ExtRelSh.expand hSig hTerm hst hteq (ExtRelSh.conv hC'eq hRel0)
+              | false =>
+                  rw [hb] at hRelScr
+                  simp only [Bool.false_eq_true, ↓reduceIte]
+                  have hCeq := (TyEq.tsubst1_cong .nil hCγ hScr' hRelScr.2.2.2).sym
+                  have hC'eq := (TyEq.tsubst1_cong .nil hC'γ hScr' hRelScr.2.2.2).sym
+                  have hst : CSteps S
+                      (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
+                      (u1.tsubst γ) :=
+                    (CSteps.boolRec hRelScr.2.2.1).trans (.single .boolRec_false)
+                  have hteq : TmEq S [] .nil
+                      (.boolRec (C.tsubst (TSub.lift γ)) (scr.tsubst γ) (u0.tsubst γ) (u1.tsubst γ))
+                      (u1.tsubst γ) ((C'.tsubst (TSub.lift γ)).tsubst1 (scr.tsubst γ)) :=
+                    ((TmEq.boolRec_cong (.refl hCγ) hRelScr.2.2.2 (.refl h0') (.refl h1')).trans
+                      ((TmEq.boolRec_false hCγ h0' h1').conv hCeq)).conv (hCC'γ.tsubst1 .nil hScr')
+                  exact ExtRelSh.expand hSig hTerm hst hteq (ExtRelSh.conv hC'eq hRel1)
   | .natRec C z s scr =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨hCwf, hZTy, hSTy, hScrTy, hTyEq⟩ := ht.inv_natRec hSig
-      split at hB
-      · cases hB
-      · next hC =>
-          have hECeq := eraseCoreTy_ok_eq hC
-          have hEr : eraseTyOpt (C.tsubst1 scr) = none := by rw [eraseTyOpt_tsubst1]; exact hECeq.symm
-          refine finishLower_sound hSig exp hExp ⟨hEr.symm, hTyEq, (fun _ h => nomatch h), ?_⟩ hB
-          intro γ ρ hρ
-          exact extRelSh_erased hEr ((HasType.natRec hCwf hZTy hSTy hScrTy).tsubst .nil hρ.subValid)
-      · next T hC =>
-          have hECeq := eraseCoreTy_ok_eq hC
-          obtain ⟨rScr, hrScr, h1⟩ := except_ok_bind hB
-          obtain ⟨irScr, hirScr, h2⟩ := except_ok_bind h1
-          obtain ⟨rZ, hrZ, h3⟩ := except_ok_bind h2
-          obtain ⟨irZ, hirZ, h4⟩ := except_ok_bind h3
-          obtain ⟨rS, hrS, h5⟩ := except_ok_bind h4
-          obtain ⟨irS, hirS, hFin⟩ := except_ok_bind h5
-          let ec1 : ECtx (n + 1) (.snoc Γ .nat) (.nat :: irΓ) := .keep rfl ec
-          let ec2 : ECtx (n + 2) (.snoc (.snoc Γ .nat) C) (T :: .nat :: irΓ) :=
-            .keep hECeq.symm ec1
-          have hSScr := ihSub ec scr (some .nat) hScrTy
-            (fun _ h => by cases h; rfl) hrScr
-          have hSZ := ihSub ec z (some (C.tsubst1 .zero)) hZTy
-            (fun _ h => by cases h; rfl) hrZ
-          have hSS := ihSub ec2 s (some (C.tsubst TSub.natStep)) hSTy
-            (fun _ h => by cases h; rfl) hrS
-          refine finishLower_sound hSig exp hExp
-            ⟨by rw [eraseTyOpt_tsubst1]; exact hECeq, hTyEq, (fun _ h => nomatch h), ?_⟩ hFin
-          intro γ ρ hρ
-          have hSub := hρ.subValid
-          let C' : Ty 0 1 := C.tsubst (TSub.lift γ)
-          let z' : Tm 0 0 := z.tsubst γ
-          let s' : Tm 0 2 := s.tsubst (TSub.lift2 γ)
-          have hC' : TyWf S [] (.snoc .nil .nat) C' :=
-            hCwf.tsubst (.snoc .nil (.nat .nil)) (hSub.lift .nil .nat (.nat .nil))
-          have hz' : HasType S [] .nil z' (C'.tsubst1 .zero) := by
-            have h0 := hZTy.tsubst .nil hSub
-            rw [ty_tsubst_tsubst1] at h0; exact h0
-          have hs' : HasType S [] (.snoc (.snoc .nil .nat) C') s' (C'.tsubst TSub.natStep) := by
-            have hSub1 := hSub.lift .nil .nat (.nat .nil)
-            have hSub2 := hSub1.lift (.snoc .nil (.nat .nil)) C hC'
-            have h0 := hSTy.tsubst (.snoc (.snoc .nil (.nat .nil)) hC') hSub2
-            have hNatStep : (C.tsubst TSub.natStep).tsubst (TSub.lift (TSub.lift γ)) = C'.tsubst TSub.natStep := by
-              simp only [C', Ty.tsubst_comp]
-              congr 1; funext x
-              refine Fin.cases rfl (fun j => ?_) x
-              simp only [TSub.comp, TSub.natStep, TSub.lift, Fin.cases_succ,
-                Tm.tsubst, Tm.tsubst_tren, Tm.tren_comp]
-              exact (Tm.tsubst_ofRen (TRen.shift ∘ TRen.shift) (γ j)).symm
-            rw [hNatStep] at h0; exact h0
-          have hRelZ : ExtRelSh S (C'.tsubst1 .zero) z' (eraseShape C) (some T) (irZ.eval ρ) := by
-            have h0 := lowerRes_ir_extRelSh hSZ hirZ hρ
-            rw [hSZ.2.2.1 (C.tsubst1 .zero) rfl, eraseShape_tsubst1, ty_tsubst_tsubst1] at h0; exact h0
-          have hRelScr := lowerRes_ir_extRelSh hSScr hirScr hρ
-          rw [hSScr.2.2.1 .nat rfl] at hRelScr
-          simp only [OptIRExpr.eval, IRExpr.eval, Tm.tsubst, ty_tsubst_tsubst1, eraseShape_tsubst1]
-          have hInd : ∀ (k : Nat) (w : Tm 0 0),
-              HasType S [] .nil w .nat → BigEval S .nat w (reifyNat k) →
-              ExtRelSh S (C'.tsubst1 w) (.natRec C' z' s' w) (eraseShape C) (some T)
-                (natFoldHost (irZ.eval ρ) (fun k' ih => irS.eval (ih, k', ρ)) k) := by
-            intro k
-            induction k with
-            | zero =>
-                intro w hw hbw
-                cases hbw with
-                | zero hst =>
-                    have hweq := (hst.preserves hSig hw).1
-                    have hCeq := (TyEq.tsubst1_cong .nil hC' hw hweq).sym
-                    have hRecTy : HasType S [] .nil (.natRec C' z' s' w) (C'.tsubst1 w) :=
-                      .natRec hC' hz' hs' hw
-                    have hRecSt : CSteps S (.natRec C' z' s' w) z' :=
-                      (CSteps.natRec hst).trans (.single .natRec_zero)
-                    have hRecEq : TmEq S [] .nil (.natRec C' z' s' w) z' (C'.tsubst1 w) :=
-                      (TmEq.natRec_cong hC' (.refl hC') (.refl hz') (.refl hs') hweq).trans
-                        ((TmEq.natRec_zero hC' hz' hs').conv hCeq)
-                    exact ExtRelSh.expand hSig hRecTy hRecSt hRecEq (ExtRelSh.conv hCeq hRelZ)
-            | succ k ihk =>
-                intro w hw hbw
-                cases hbw with
-                | @succ _ u _ hst hbu =>
-                    obtain ⟨hweq, htsucc⟩ := hst.preserves hSig hw
-                    obtain ⟨hu, _⟩ := htsucc.inv_succ hSig
-                    have hueq := hbu.tmEq_nat hSig hu
-                    have hRelU : ExtRelSh S .nat u .nat (some .nat) k :=
-                      ⟨hu, .refl (.nat .nil), hbu, hueq⟩
-                    have hIH := ihk u hu hbu
-                    let ihVal := natFoldHost (irZ.eval ρ) (fun k' ih => irS.eval (ih, k', ρ)) k
-                    let ihTm := Tm.natRec C' z' s' u
-                    let γ1 : TSub 0 0 (n + 1) := TSub.cons u γ
-                    let γ2 : TSub 0 0 (n + 2) := TSub.cons ihTm γ1
-                    have hSub1 : SubExtRel S ec1 γ1 (k, ρ) := by
-                      refine ⟨?_, ?_⟩
-                      · simp only [γ1, TSub.cons, Fin.cases_zero, Ty.tsubst, eraseShape]
-                        exact hRelU
-                      · rw [tsub_cons_tail]; exact hρ
-                    have hSub2 : SubExtRel S ec2 γ2 (ihVal, k, ρ) := by
-                      refine ⟨?_, ?_⟩
-                      · simp only [γ2, TSub.cons, Fin.cases_zero]
-                        rw [tsub_cons_tail, ty_tsubst_cons]
-                        exact hIH
-                      · rw [tsub_cons_tail]; exact hSub1
-                    have hStepRel := lowerRes_ir_extRelSh hSS hirS hSub2
-                    rw [hSS.2.2.1 (C.tsubst TSub.natStep) rfl, eraseShape_tsubst,
-                      tm_tsubst_cons2, ty_tsubst_natStep_cons2] at hStepRel
-                    rw [natFoldHost_succ]
-                    have hCeq := (TyEq.tsubst1_cong .nil hC' hw hweq).sym
-                    have hRecTy : HasType S [] .nil (.natRec C' z' s' w) (C'.tsubst1 w) :=
-                      .natRec hC' hz' hs' hw
-                    have hRecSt : CSteps S (.natRec C' z' s' w) (s'.tsubst2 u ihTm) :=
-                      (CSteps.natRec hst).trans (.single .natRec_succ)
-                    have hRecEq : TmEq S [] .nil (.natRec C' z' s' w) (s'.tsubst2 u ihTm) (C'.tsubst1 w) :=
-                      (TmEq.natRec_cong hC' (.refl hC') (.refl hz') (.refl hs') hweq).trans
-                        ((TmEq.natRec_succ hC' hz' hs' hu).conv hCeq)
-                    exact ExtRelSh.expand hSig hRecTy hRecSt hRecEq (ExtRelSh.conv hCeq hStepRel)
-          exact hInd (irScr.eval ρ) (scr.tsubst γ) hRelScr.1 hRelScr.2.2.1
+      obtain ⟨hCwf, hZTy, hSTy, hScrTy, hTyEq⟩ := ht_b.inv_natRec hSig
+      cases hNormC : extNormTy normFuel S C with
+      | none => rw [hNormC] at hB; cases hB
+      | some C' =>
+          rw [hNormC] at hB; dsimp only at hB
+          obtain ⟨hCC', hC'wf⟩ := (extNormTy_red normFuel S hNormC).sound hSig hCwf
+          have hZTy' : HasType S [] Γ z (C'.tsubst1 .zero) :=
+            .conv hZTy (hCC'.tsubst1 ht_b.ctxWf (.zero ht_b.ctxWf))
+          have hSTy' : HasType S [] (.snoc (.snoc Γ .nat) C') s (C'.tsubst TSub.natStep) :=
+            .conv (hSTy.ctxConv1 hC'wf hCC'.sym)
+              (hCC'.tsubst (.snoc (.snoc ht_b.ctxWf (.nat ht_b.ctxWf)) hC'wf)
+                (subValid_natStep ht_b.ctxWf hC'wf))
+          have hTyEq' : TyEq S [] Γ (C'.tsubst1 scr) T_b :=
+            (hCC'.sym.tsubst1 ht_b.ctxWf hScrTy).trans hTyEq
+          split at hB
+          · cases hB
+          · next hC =>
+              have hECeq := eraseCoreTy_ok_eq hC
+              have hEr : eraseTyOpt (C'.tsubst1 scr) = none := by rw [eraseTyOpt_tsubst1]; exact hECeq.symm
+              refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hTyEq', (fun _ h _ => nomatch h), ?_⟩ hB
+              intro γ ρ hρ
+              have hTerm' : HasType S [] Γ (.natRec C z s scr) (C'.tsubst1 scr) :=
+                .conv (.natRec hCwf hZTy hSTy hScrTy) (hCC'.tsubst1 ht_b.ctxWf hScrTy)
+              exact extRelSh_erased hEr (hTerm'.tsubst .nil hρ.subValid)
+          · next T hC =>
+              have hECeq := eraseCoreTy_ok_eq hC
+              have hC'f2 := eraseCoreTy_ok_f2 hC
+              obtain ⟨rScr, hrScr, h1⟩ := except_ok_bind hB
+              obtain ⟨irScr, hirScr, h2⟩ := except_ok_bind h1
+              obtain ⟨rZ, hrZ, h3⟩ := except_ok_bind h2
+              obtain ⟨irZ, hirZ, h4⟩ := except_ok_bind h3
+              obtain ⟨rS, hrS, h5⟩ := except_ok_bind h4
+              obtain ⟨irS, hirS, hFin⟩ := except_ok_bind h5
+              let ec1 : ECtx (n + 1) (.snoc Γ .nat) (.nat :: irΓ) := .keep rfl ec
+              let ec2 : ECtx (n + 2) (.snoc (.snoc Γ .nat) C') (T :: .nat :: irΓ) :=
+                .keep hECeq.symm ec1
+              have hSScr := ihSub ec scr (some .nat) hScrTy
+                (fun _ h => by cases h; rfl) hrScr
+              have hSZ := ihSub ec z (some (C'.tsubst1 .zero)) hZTy'
+                (fun _ h => by cases h; rfl) hrZ
+              have hSS := ihSub ec2 s (some (C'.tsubst TSub.natStep)) hSTy'
+                (fun _ h => by cases h; rfl) hrS
+              refine finishLower_sound hSig exp_b hExpOnly
+                ⟨by rw [eraseTyOpt_tsubst1]; exact hECeq, hTyEq', (fun _ h _ => nomatch h), ?_⟩ hFin
+              intro γ ρ hρ
+              have hSub := hρ.subValid
+              let Cγ : Ty 0 1 := C.tsubst (TSub.lift γ)
+              let C'γ : Ty 0 1 := C'.tsubst (TSub.lift γ)
+              let z' : Tm 0 0 := z.tsubst γ
+              let s' : Tm 0 2 := s.tsubst (TSub.lift2 γ)
+              have hCγ : TyWf S [] (.snoc .nil .nat) Cγ :=
+                hCwf.tsubst (.snoc .nil (.nat .nil)) (hSub.lift .nil .nat (.nat .nil))
+              have hC'γ : TyWf S [] (.snoc .nil .nat) C'γ :=
+                hC'wf.tsubst (.snoc .nil (.nat .nil)) (hSub.lift .nil .nat (.nat .nil))
+              have hCC'γ : TyEq S [] (.snoc .nil .nat) Cγ C'γ :=
+                hCC'.tsubst (.snoc .nil (.nat .nil)) (hSub.lift .nil .nat (.nat .nil))
+              have hz' : HasType S [] .nil z' (Cγ.tsubst1 .zero) := by
+                have h0 := hZTy.tsubst .nil hSub
+                rw [ty_tsubst_tsubst1] at h0; exact h0
+              have hs' : HasType S [] (.snoc (.snoc .nil .nat) Cγ) s' (Cγ.tsubst TSub.natStep) := by
+                have hSub1 := hSub.lift .nil .nat (.nat .nil)
+                have hSub2 := hSub1.lift (.snoc .nil (.nat .nil)) C hCγ
+                have h0 := hSTy.tsubst (.snoc (.snoc .nil (.nat .nil)) hCγ) hSub2
+                have hNatStep : (C.tsubst TSub.natStep).tsubst (TSub.lift (TSub.lift γ)) = Cγ.tsubst TSub.natStep := by
+                  simp only [Cγ, Ty.tsubst_comp]
+                  congr 1; funext x
+                  refine Fin.cases rfl (fun j => ?_) x
+                  simp only [TSub.comp, TSub.natStep, TSub.lift, Fin.cases_succ,
+                    Tm.tsubst, Tm.tsubst_tren, Tm.tren_comp]
+                  exact (Tm.tsubst_ofRen (TRen.shift ∘ TRen.shift) (γ j)).symm
+                rw [hNatStep] at h0; exact h0
+              have hRelZ : ExtRelSh S (C'γ.tsubst1 .zero) z' (eraseShape C') (some T) (irZ.eval ρ) := by
+                have h0 := lowerRes_ir_extRelSh hSZ hirZ hρ
+                rw [hSZ.2.2.1 (C'.tsubst1 .zero) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                  eraseShape_tsubst1, ty_tsubst_tsubst1] at h0; exact h0
+              have hRelScr := lowerRes_ir_extRelSh hSScr hirScr hρ
+              rw [hSScr.2.2.1 .nat rfl rfl] at hRelScr
+              simp only [OptIRExpr.eval, IRExpr.eval, Tm.tsubst, ty_tsubst_tsubst1, eraseShape_tsubst1]
+              have hInd : ∀ (k : Nat) (w : Tm 0 0),
+                  HasType S [] .nil w .nat → BigEval S .nat w (reifyNat k) →
+                  ExtRelSh S (C'γ.tsubst1 w) (.natRec Cγ z' s' w) (eraseShape C') (some T)
+                    (natFoldHost (irZ.eval ρ) (fun k' ih => irS.eval (ih, k', ρ)) k) := by
+                intro k
+                induction k with
+                | zero =>
+                    intro w hw hbw
+                    cases hbw with
+                    | zero hst =>
+                        have hweq := (hst.preserves hSig hw).1
+                        have hCeq := (TyEq.tsubst1_cong .nil hCγ hw hweq).sym
+                        have hC'eq := (TyEq.tsubst1_cong .nil hC'γ hw hweq).sym
+                        have hRecTy : HasType S [] .nil (.natRec Cγ z' s' w) (C'γ.tsubst1 w) :=
+                          .conv (.natRec hCγ hz' hs' hw) (hCC'γ.tsubst1 .nil hw)
+                        have hRecSt : CSteps S (.natRec Cγ z' s' w) z' :=
+                          (CSteps.natRec hst).trans (.single .natRec_zero)
+                        have hRecEq : TmEq S [] .nil (.natRec Cγ z' s' w) z' (C'γ.tsubst1 w) :=
+                          ((TmEq.natRec_cong hCγ (.refl hCγ) (.refl hz') (.refl hs') hweq).trans
+                            ((TmEq.natRec_zero hCγ hz' hs').conv hCeq)).conv (hCC'γ.tsubst1 .nil hw)
+                        exact ExtRelSh.expand hSig hRecTy hRecSt hRecEq (ExtRelSh.conv hC'eq hRelZ)
+                | succ k ihk =>
+                    intro w hw hbw
+                    cases hbw with
+                    | @succ _ u _ hst hbu =>
+                        obtain ⟨hweq, htsucc⟩ := hst.preserves hSig hw
+                        obtain ⟨hu, _⟩ := htsucc.inv_succ hSig
+                        have hueq := hbu.tmEq_nat hSig hu
+                        have hRelU : ExtRelSh S .nat u .nat (some .nat) k :=
+                          ⟨hu, .refl (.nat .nil), hbu, hueq⟩
+                        have hIH := ihk u hu hbu
+                        let ihVal := natFoldHost (irZ.eval ρ) (fun k' ih => irS.eval (ih, k', ρ)) k
+                        let ihTm := Tm.natRec Cγ z' s' u
+                        let γ1 : TSub 0 0 (n + 1) := TSub.cons u γ
+                        let γ2 : TSub 0 0 (n + 2) := TSub.cons ihTm γ1
+                        have hSub1 : SubExtRel S ec1 γ1 (k, ρ) := by
+                          refine ⟨?_, ?_⟩
+                          · simp only [γ1, TSub.cons, Fin.cases_zero, Ty.tsubst, eraseShape]
+                            exact hRelU
+                          · rw [tsub_cons_tail]; exact hρ
+                        have hSub2 : SubExtRel S ec2 γ2 (ihVal, k, ρ) := by
+                          refine ⟨?_, ?_⟩
+                          · simp only [γ2, TSub.cons, Fin.cases_zero]
+                            rw [tsub_cons_tail, ty_tsubst_cons]
+                            exact hIH
+                          · rw [tsub_cons_tail]; exact hSub1
+                        have hStepRel := lowerRes_ir_extRelSh hSS hirS hSub2
+                        rw [hSS.2.2.1 (C'.tsubst TSub.natStep) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                          eraseShape_tsubst, tm_tsubst_cons2, ty_tsubst_natStep_cons2] at hStepRel
+                        rw [natFoldHost_succ]
+                        have hCeq := (TyEq.tsubst1_cong .nil hCγ hw hweq).sym
+                        have hC'eq := (TyEq.tsubst1_cong .nil hC'γ hw hweq).sym
+                        have hRecTy : HasType S [] .nil (.natRec Cγ z' s' w) (C'γ.tsubst1 w) :=
+                          .conv (.natRec hCγ hz' hs' hw) (hCC'γ.tsubst1 .nil hw)
+                        have hRecSt : CSteps S (.natRec Cγ z' s' w) (s'.tsubst2 u ihTm) :=
+                          (CSteps.natRec hst).trans (.single .natRec_succ)
+                        have hRecEq : TmEq S [] .nil (.natRec Cγ z' s' w) (s'.tsubst2 u ihTm) (C'γ.tsubst1 w) :=
+                          ((TmEq.natRec_cong hCγ (.refl hCγ) (.refl hz') (.refl hs') hweq).trans
+                            ((TmEq.natRec_succ hCγ hz' hs' hu).conv hCeq)).conv (hCC'γ.tsubst1 .nil hw)
+                        exact ExtRelSh.expand hSig hRecTy hRecSt hRecEq (ExtRelSh.conv hC'eq hStepRel)
+              exact hInd (irScr.eval ρ) (scr.tsubst γ) hRelScr.1 hRelScr.2.2.1
   | .inl u =>
-      cases exp with
+      cases exp_b with
       | none => simp [lowerTmWith.lowerBody] at hB
       | some E =>
-          have hTE := hExp E rfl; subst T_true
+          have hTE := hExpOnly E rfl; subst T_b
           cases E with
           | sum A B =>
               simp only [lowerTmWith.lowerBody] at hB
@@ -3030,16 +3383,16 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               obtain ⟨eB, hEB, h2⟩ := except_ok_bind h1
               have hEAeq := eraseCoreTy_ok_eq hEA
               have hEBeq := eraseCoreTy_ok_eq hEB
-              obtain ⟨A', B', _, _, hu', hSumEq⟩ := ht.inv_inl hSig
+              obtain ⟨A', B', _, _, hu', hSumEq⟩ := ht_b.inv_inl hSig
               obtain ⟨hA'A, _⟩ := hSumEq.sum_inj hSig
               have huA : HasType S [] Γ u A := .conv hu' hA'A
               cases eA with
               | none =>
                   injection h2 with hr; subst hr
                   refine ⟨by simp only [eraseTyOpt, eraseShape, EShape.toIR]; rw [show (eraseShape A).toIR = none from hEAeq.symm, show (eraseShape B).toIR = eB from hEBeq.symm]; rfl,
-                    .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
+                    .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
                   intro γ ρ hρ
-                  have hInlTy := ht.tsubst .nil hρ.subValid
+                  have hInlTy := ht_b.tsubst .nil hρ.subValid
                   refine ⟨hInlTy, A.tsubst γ, B.tsubst γ, .refl (hInlTy.tyWf hSig),
                     u.tsubst γ, .refl, .refl hInlTy, ?_⟩
                   rw [show (eraseShape A).toIR = none from hEAeq.symm]
@@ -3051,11 +3404,11 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   have hSU := ihSub ec u (some A) huA
                     (fun _ h => by cases h; rfl) hrU
                   refine ⟨by simp only [eraseTyOpt, eraseShape, EShape.toIR]; rw [show (eraseShape A).toIR = some tA from hEAeq.symm, show (eraseShape B).toIR = eB from hEBeq.symm]; rfl,
-                    .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
+                    .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
                   intro γ ρ hρ
-                  have hInlTy := ht.tsubst .nil hρ.subValid
+                  have hInlTy := ht_b.tsubst .nil hρ.subValid
                   have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
-                  rw [hSU.2.2.1 A rfl] at hRelU
+                  rw [hSU.2.2.1 A rfl (eraseCoreTy_ok_f2 hEA)] at hRelU
                   refine ⟨hInlTy, A.tsubst γ, B.tsubst γ, .refl (hInlTy.tyWf hSig),
                     u.tsubst γ, .refl, .refl hInlTy, ?_⟩
                   rw [show (eraseShape A).toIR = some tA from hEAeq.symm]
@@ -3063,10 +3416,10 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
               simp [lowerTmWith.lowerBody] at hB
   | .inr v =>
-      cases exp with
+      cases exp_b with
       | none => simp [lowerTmWith.lowerBody] at hB
       | some E =>
-          have hTE := hExp E rfl; subst T_true
+          have hTE := hExpOnly E rfl; subst T_b
           cases E with
           | sum A B =>
               simp only [lowerTmWith.lowerBody] at hB
@@ -3074,16 +3427,16 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               obtain ⟨eB, hEB, h2⟩ := except_ok_bind h1
               have hEAeq := eraseCoreTy_ok_eq hEA
               have hEBeq := eraseCoreTy_ok_eq hEB
-              obtain ⟨A', B', _, _, hv', hSumEq⟩ := ht.inv_inr hSig
+              obtain ⟨A', B', _, _, hv', hSumEq⟩ := ht_b.inv_inr hSig
               obtain ⟨_, hB'B⟩ := hSumEq.sum_inj hSig
               have hvB : HasType S [] Γ v B := .conv hv' hB'B
               cases eB with
               | none =>
                   injection h2 with hr; subst hr
                   refine ⟨by simp only [eraseTyOpt, eraseShape, EShape.toIR]; rw [show (eraseShape A).toIR = eA from hEAeq.symm, show (eraseShape B).toIR = none from hEBeq.symm]; rfl,
-                    .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
+                    .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
                   intro γ ρ hρ
-                  have hInrTy := ht.tsubst .nil hρ.subValid
+                  have hInrTy := ht_b.tsubst .nil hρ.subValid
                   refine ⟨hInrTy, A.tsubst γ, B.tsubst γ, .refl (hInrTy.tyWf hSig),
                     v.tsubst γ, .refl, .refl hInrTy, ?_⟩
                   rw [show (eraseShape B).toIR = none from hEBeq.symm]
@@ -3095,11 +3448,11 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   have hSV := ihSub ec v (some B) hvB
                     (fun _ h => by cases h; rfl) hrV
                   refine ⟨by simp only [eraseTyOpt, eraseShape, EShape.toIR]; rw [show (eraseShape A).toIR = eA from hEAeq.symm, show (eraseShape B).toIR = some tB from hEBeq.symm]; rfl,
-                    .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
+                    .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
                   intro γ ρ hρ
-                  have hInrTy := ht.tsubst .nil hρ.subValid
+                  have hInrTy := ht_b.tsubst .nil hρ.subValid
                   have hRelV := lowerRes_ir_extRelSh hSV hirV hρ
-                  rw [hSV.2.2.1 B rfl] at hRelV
+                  rw [hSV.2.2.1 B rfl (eraseCoreTy_ok_f2 hEB)] at hRelV
                   refine ⟨hInrTy, A.tsubst γ, B.tsubst γ, .refl (hInrTy.tyWf hSig),
                     v.tsubst γ, .refl, .refl hInrTy, ?_⟩
                   rw [show (eraseShape B).toIR = some tB from hEBeq.symm]
@@ -3108,221 +3461,310 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               simp [lowerTmWith.lowerBody] at hB
   | .sumRec C u v scr =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨eC, hEC, h1⟩ := except_ok_bind hB
-      obtain ⟨A0, B0, hA0wf, hB0wf, hCwf, huTy, hvTy, hScrTy, hTyEq⟩ := ht.inv_sumRec hSig
-      have hECeq := eraseCoreTy_ok_eq hEC
-      cases eC with
-      | none =>
-          have hEr : eraseTyOpt (C.tsubst1 scr) = none := by rw [eraseTyOpt_tsubst1]; exact hECeq.symm
-          refine finishLower_sound hSig exp hExp ⟨hEr.symm, hTyEq, (fun _ h => nomatch h), ?_⟩ h1
-          intro γ ρ hρ
-          exact extRelSh_erased hEr ((HasType.sumRec hA0wf hB0wf hCwf huTy hvTy hScrTy).tsubst .nil hρ.subValid)
-      | some T =>
-          obtain ⟨rScr, hrScr, h2⟩ := except_ok_bind h1
-          have hSScr := ihSub ec scr none hScrTy (fun _ h => nomatch h) hrScr
-          cases hRty : rScr.ty with
-          | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
-              rw [hRty] at h2; cases h2
-          | sum A B =>
-              rw [hRty] at h2
-              have hSumEq : TyEq S [] Γ (.sum A B) (.sum A0 B0) := by
-                rw [← hRty]; exact hSScr.2.1
-              obtain ⟨hAA0, hBB0⟩ := hSumEq.sum_inj hSig
-              have hAwf : TyWf S [] Γ A := (hAA0.tyWfs hSig).1
-              have hBwf : TyWf S [] Γ B := (hBB0.tyWfs hSig).1
-              have huA : HasType S [] (.snoc Γ A) u (C.tsubst TSub.inlSub) :=
-                huTy.ctxConv1 hAwf hAA0
-              have hvB : HasType S [] (.snoc Γ B) v (C.tsubst TSub.inrSub) :=
-                hvTy.ctxConv1 hBwf hBB0
-              dsimp only at h2
-              split at h2
-              · cases h2
-              · cases h2
-              · next eA eB hA hB' =>
-                  have hEAeq := eraseCoreTy_ok_eq hA
-                  have hEBeq := eraseCoreTy_ok_eq hB'
-                  obtain ⟨irScr, hirScr, h3⟩ := except_ok_bind h2
-                  obtain ⟨irU, hirU, h4⟩ := except_ok_bind h3
-                  obtain ⟨irV, hirV, hFin⟩ := except_ok_bind h4
-                  refine finishLower_sound hSig exp hExp
-                    ⟨by rw [eraseTyOpt_tsubst1]; exact hECeq, hTyEq, (fun _ h => nomatch h), ?_⟩ hFin
-                  intro γ ρ hρ
-                  have hSub := hρ.subValid
-                  let C' : Ty 0 1 := C.tsubst (TSub.lift γ)
-                  let u' : Tm 0 1 := u.tsubst (TSub.lift γ)
-                  let v' : Tm 0 1 := v.tsubst (TSub.lift γ)
-                  have hA' : TyWf S [] .nil (A.tsubst γ) := hAwf.tsubst .nil hSub
-                  have hB'wf : TyWf S [] .nil (B.tsubst γ) := hBwf.tsubst .nil hSub
-                  have hA0' : TyWf S [] .nil (A0.tsubst γ) := hA0wf.tsubst .nil hSub
-                  have hB0' : TyWf S [] .nil (B0.tsubst γ) := hB0wf.tsubst .nil hSub
-                  have hC'0 : TyWf S [] (.snoc .nil (.sum (A0.tsubst γ) (B0.tsubst γ))) C' :=
-                    hCwf.tsubst (.snoc .nil (.sum hA0' hB0')) (hSub.lift .nil (.sum A0 B0) (.sum hA0' hB0'))
-                  have hC' : TyWf S [] (.snoc .nil (.sum (A.tsubst γ) (B.tsubst γ))) C' :=
-                    hC'0.ctxConv1 (.sum hA' hB'wf) (hSumEq.tsubst .nil hSub)
-                  have hu' : HasType S [] (.snoc .nil (A.tsubst γ)) u' (C'.tsubst TSub.inlSub) := by
-                    have h0 := huA.tsubst (.snoc .nil hA') (hSub.lift .nil A hA')
-                    have hInl : (C.tsubst TSub.inlSub).tsubst (TSub.lift γ) = C'.tsubst TSub.inlSub := by
-                      simp only [C', Ty.tsubst_comp]; congr 1; funext x
-                      refine Fin.cases rfl (fun j => ?_) x
-                      simp only [TSub.comp, TSub.inlSub, TSub.lift, Fin.cases_succ, Tm.tsubst, Tm.tsubst_tren]
-                      exact (Tm.tsubst_ofRen TRen.shift (γ j)).symm
-                    rw [hInl] at h0; exact h0
-                  have hv' : HasType S [] (.snoc .nil (B.tsubst γ)) v' (C'.tsubst TSub.inrSub) := by
-                    have h0 := hvB.tsubst (.snoc .nil hB'wf) (hSub.lift .nil B hB'wf)
-                    have hInr : (C.tsubst TSub.inrSub).tsubst (TSub.lift γ) = C'.tsubst TSub.inrSub := by
-                      simp only [C', Ty.tsubst_comp]; congr 1; funext x
-                      refine Fin.cases rfl (fun j => ?_) x
-                      simp only [TSub.comp, TSub.inrSub, TSub.lift, Fin.cases_succ, Tm.tsubst, Tm.tsubst_tren]
-                      exact (Tm.tsubst_ofRen TRen.shift (γ j)).symm
-                    rw [hInr] at h0; exact h0
-                  have hRelScr0 := lowerRes_ir_extRelSh hSScr hirScr hρ
-                  rw [hRty] at hRelScr0
-                  have hRelScr := ExtRelSh.conv (hSumEq.sym.tsubst .nil hSub) hRelScr0
-                  have hScrT := hRelScr.hasType
-                  have hRecTy : HasType S [] .nil (.sumRec C' u' v' (scr.tsubst γ))
-                      (C'.tsubst1 (scr.tsubst γ)) :=
-                    .sumRec hA' hB'wf hC' hu' hv' hScrT
-                  simp only [OptIRExpr.eval, IRExpr.eval, Tm.tsubst, ty_tsubst_tsubst1, eraseShape_tsubst1]
-                  cases hVal : irScr.eval ρ with
-                  | inl aVal =>
-                      rw [hVal] at hRelScr
-                      obtain ⟨aTm, hstA, heqA, haRel⟩ := ExtRelSh.elim_sum hSig hRelScr
-                      have hCeq := (TyEq.tsubst1_cong .nil hC' hScrT heqA).sym
-                      have hRecSt : CSteps S (.sumRec C' u' v' (scr.tsubst γ)) (u'.tsubst1 aTm) :=
-                        (CSteps.sumRec hstA).trans (.single .sumRec_inl)
-                      have hRecEq : ∀ haTy : HasType S [] .nil aTm (A.tsubst γ),
-                          TmEq S [] .nil (.sumRec C' u' v' (scr.tsubst γ)) (u'.tsubst1 aTm)
-                            (C'.tsubst1 (scr.tsubst γ)) := fun haTy =>
-                        (TmEq.sumRec_cong hA' hB'wf (.refl hC') (.refl hu') (.refl hv') heqA).trans
-                          ((TmEq.sumRec_inl hA' hB'wf hC' hu' hv' haTy).conv hCeq)
-                      cases eA with
-                      | some tA' =>
-                          simp only [lowerSumBranch, Option.getD_some] at hirU aVal ⊢
-                          obtain ⟨rU, hrU, hExU⟩ := except_ok_bind hirU
-                          have hSU := ihSub (.keep hEAeq.symm ec) u
-                            (some (C.tsubst TSub.inlSub)) huA (fun _ h => by cases h; rfl) hrU
-                          rw [show (eraseShape A).toIR = some tA' from hEAeq.symm] at haRel
-                          obtain ⟨_, haExt⟩ := haRel
-                          have hSubA : SubExtRel S (.keep hEAeq.symm ec) (TSub.cons aTm γ) (aVal, ρ) := by
-                            refine ⟨?_, ?_⟩
-                            · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact haExt
-                            · rw [tsub_cons_tail]; exact hρ
-                          have hURel := lowerRes_ir_extRelSh hSU hExU hSubA
-                          rw [hSU.2.2.1 (C.tsubst TSub.inlSub) rfl, eraseShape_tsubst,
-                            tm_tsubst_cons, ty_tsubst_inlSub_cons] at hURel
-                          exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq haExt.hasType)
-                            (ExtRelSh.conv hCeq hURel)
-                      | none =>
-                          simp only [lowerSumBranch, Option.getD_none] at hirU aVal ⊢
-                          obtain ⟨rU, hrU, h5⟩ := except_ok_bind hirU
-                          obtain ⟨irU0, hExU, h6⟩ := except_ok_bind h5
-                          injection h6 with hUeq; subst hUeq
-                          have hSU := ihSub (.drop hEAeq.symm ec) u
-                            (some (C.tsubst TSub.inlSub)) huA (fun _ h => by cases h; rfl) hrU
-                          rw [show (eraseShape A).toIR = none from hEAeq.symm] at haRel
-                          obtain ⟨_, haTy⟩ := haRel
-                          have hSubA : SubExtRel S (.drop hEAeq.symm ec) (TSub.cons aTm γ) ρ := by
-                            refine ⟨?_, ?_⟩
-                            · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact haTy
-                            · rw [tsub_cons_tail]; exact hρ
-                          have hURel := lowerRes_ir_extRelSh hSU hExU hSubA
-                          rw [hSU.2.2.1 (C.tsubst TSub.inlSub) rfl, eraseShape_tsubst,
-                            tm_tsubst_cons, ty_tsubst_inlSub_cons] at hURel
-                          rw [IRExpr.eval_weaken1]
-                          exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq haTy)
-                            (ExtRelSh.conv hCeq hURel)
-                  | inr bVal =>
-                      rw [hVal] at hRelScr
-                      obtain ⟨bTm, hstB, heqB, hbRel⟩ := ExtRelSh.elim_sum hSig hRelScr
-                      have hCeq := (TyEq.tsubst1_cong .nil hC' hScrT heqB).sym
-                      have hRecSt : CSteps S (.sumRec C' u' v' (scr.tsubst γ)) (v'.tsubst1 bTm) :=
-                        (CSteps.sumRec hstB).trans (.single .sumRec_inr)
-                      have hRecEq : ∀ hbTy : HasType S [] .nil bTm (B.tsubst γ),
-                          TmEq S [] .nil (.sumRec C' u' v' (scr.tsubst γ)) (v'.tsubst1 bTm)
-                            (C'.tsubst1 (scr.tsubst γ)) := fun hbTy =>
-                        (TmEq.sumRec_cong hA' hB'wf (.refl hC') (.refl hu') (.refl hv') heqB).trans
-                          ((TmEq.sumRec_inr hA' hB'wf hC' hu' hv' hbTy).conv hCeq)
-                      cases eB with
-                      | some tB' =>
-                          simp only [lowerSumBranch, Option.getD_some] at hirV bVal ⊢
-                          obtain ⟨rV, hrV, hExV⟩ := except_ok_bind hirV
-                          have hSV := ihSub (.keep hEBeq.symm ec) v
-                            (some (C.tsubst TSub.inrSub)) hvB (fun _ h => by cases h; rfl) hrV
-                          rw [show (eraseShape B).toIR = some tB' from hEBeq.symm] at hbRel
-                          obtain ⟨_, hbExt⟩ := hbRel
-                          have hSubB : SubExtRel S (.keep hEBeq.symm ec) (TSub.cons bTm γ) (bVal, ρ) := by
-                            refine ⟨?_, ?_⟩
-                            · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hbExt
-                            · rw [tsub_cons_tail]; exact hρ
-                          have hVRel := lowerRes_ir_extRelSh hSV hExV hSubB
-                          rw [hSV.2.2.1 (C.tsubst TSub.inrSub) rfl, eraseShape_tsubst,
-                            tm_tsubst_cons, ty_tsubst_inrSub_cons] at hVRel
-                          exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq hbExt.hasType)
-                            (ExtRelSh.conv hCeq hVRel)
-                      | none =>
-                          simp only [lowerSumBranch, Option.getD_none] at hirV bVal ⊢
-                          obtain ⟨rV, hrV, h5⟩ := except_ok_bind hirV
-                          obtain ⟨irV0, hExV, h6⟩ := except_ok_bind h5
-                          injection h6 with hVeq; subst hVeq
-                          have hSV := ihSub (.drop hEBeq.symm ec) v
-                            (some (C.tsubst TSub.inrSub)) hvB (fun _ h => by cases h; rfl) hrV
-                          rw [show (eraseShape B).toIR = none from hEBeq.symm] at hbRel
-                          obtain ⟨_, hbTy⟩ := hbRel
-                          have hSubB : SubExtRel S (.drop hEBeq.symm ec) (TSub.cons bTm γ) ρ := by
-                            refine ⟨?_, ?_⟩
-                            · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hbTy
-                            · rw [tsub_cons_tail]; exact hρ
-                          have hVRel := lowerRes_ir_extRelSh hSV hExV hSubB
-                          rw [hSV.2.2.1 (C.tsubst TSub.inrSub) rfl, eraseShape_tsubst,
-                            tm_tsubst_cons, ty_tsubst_inrSub_cons] at hVRel
-                          rw [IRExpr.eval_weaken1]
-                          exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq hbTy)
-                            (ExtRelSh.conv hCeq hVRel)
+      obtain ⟨A0, B0, hA0wf, hB0wf, hCwf, huTy, hvTy, hScrTy, hTyEq⟩ := ht_b.inv_sumRec hSig
+      cases hNormC : extNormTy normFuel S C with
+      | none => rw [hNormC] at hB; cases hB
+      | some C' =>
+          rw [hNormC] at hB; dsimp only at hB
+          obtain ⟨hCC', hC'wf⟩ := (extNormTy_red normFuel S hNormC).sound hSig hCwf
+          have hTyEq' : TyEq S [] Γ (C'.tsubst1 scr) T_b :=
+            (hCC'.sym.tsubst1 ht_b.ctxWf hScrTy).trans hTyEq
+          obtain ⟨eC, hEC, h1⟩ := except_ok_bind hB
+          have hECeq := eraseCoreTy_ok_eq hEC
+          have hC'f2 := eraseCoreTy_ok_f2 hEC
+          cases eC with
+          | none =>
+              have hEr : eraseTyOpt (C'.tsubst1 scr) = none := by rw [eraseTyOpt_tsubst1]; exact hECeq.symm
+              refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hTyEq', (fun _ h _ => nomatch h), ?_⟩ h1
+              intro γ ρ hρ
+              have hTerm' : HasType S [] Γ (.sumRec C u v scr) (C'.tsubst1 scr) :=
+                .conv (.sumRec hA0wf hB0wf hCwf huTy hvTy hScrTy) (hCC'.tsubst1 ht_b.ctxWf hScrTy)
+              exact extRelSh_erased hEr (hTerm'.tsubst .nil hρ.subValid)
+          | some T =>
+              obtain ⟨rScr, hrScr, h2⟩ := except_ok_bind h1
+              have hSScr := ihSub ec scr none hScrTy (fun _ h => nomatch h) hrScr
+              cases hRty : rScr.ty with
+              | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
+                  rw [hRty] at h2; cases h2
+              | sum A B =>
+                  rw [hRty] at h2
+                  have hSumEq : TyEq S [] Γ (.sum A B) (.sum A0 B0) := by
+                    rw [← hRty]; exact hSScr.2.1
+                  obtain ⟨hAA0, hBB0⟩ := hSumEq.sum_inj hSig
+                  have hAwf : TyWf S [] Γ A := (hAA0.tyWfs hSig).1
+                  have hBwf : TyWf S [] Γ B := (hBB0.tyWfs hSig).1
+                  have hCC'_AB : TyEq S [] (.snoc Γ (.sum A B)) C C' :=
+                    hCC'.ctxConv1 (.sum hAwf hBwf) hSumEq
+                  have huA : HasType S [] (.snoc Γ A) u (C.tsubst TSub.inlSub) :=
+                    huTy.ctxConv1 hAwf hAA0
+                  have hvB : HasType S [] (.snoc Γ B) v (C.tsubst TSub.inrSub) :=
+                    hvTy.ctxConv1 hBwf hBB0
+                  have huA' : HasType S [] (.snoc Γ A) u (C'.tsubst TSub.inlSub) :=
+                    .conv huA (hCC'_AB.tsubst (.snoc hAwf.ctxWf hAwf) (subValid_inlSub hAwf hBwf))
+                  have hvB' : HasType S [] (.snoc Γ B) v (C'.tsubst TSub.inrSub) :=
+                    .conv hvB (hCC'_AB.tsubst (.snoc hBwf.ctxWf hBwf) (subValid_inrSub hAwf hBwf))
+                  dsimp only at h2
+                  split at h2
+                  · cases h2
+                  · cases h2
+                  · next eA eB hA hB' =>
+                      have hEAeq := eraseCoreTy_ok_eq hA
+                      have hEBeq := eraseCoreTy_ok_eq hB'
+                      obtain ⟨irScr, hirScr, h3⟩ := except_ok_bind h2
+                      obtain ⟨irU, hirU, h4⟩ := except_ok_bind h3
+                      obtain ⟨irV, hirV, hFin⟩ := except_ok_bind h4
+                      refine finishLower_sound hSig exp_b hExpOnly
+                        ⟨by rw [eraseTyOpt_tsubst1]; exact hECeq, hTyEq', (fun _ h _ => nomatch h), ?_⟩ hFin
+                      intro γ ρ hρ
+                      have hSub := hρ.subValid
+                      let Cγ : Ty 0 1 := C.tsubst (TSub.lift γ)
+                      let C'γ : Ty 0 1 := C'.tsubst (TSub.lift γ)
+                      let u' : Tm 0 1 := u.tsubst (TSub.lift γ)
+                      let v' : Tm 0 1 := v.tsubst (TSub.lift γ)
+                      have hA' : TyWf S [] .nil (A.tsubst γ) := hAwf.tsubst .nil hSub
+                      have hB'wf : TyWf S [] .nil (B.tsubst γ) := hBwf.tsubst .nil hSub
+                      have hA0' : TyWf S [] .nil (A0.tsubst γ) := hA0wf.tsubst .nil hSub
+                      have hB0' : TyWf S [] .nil (B0.tsubst γ) := hB0wf.tsubst .nil hSub
+                      have hCγ0 : TyWf S [] (.snoc .nil (.sum (A0.tsubst γ) (B0.tsubst γ))) Cγ :=
+                        hCwf.tsubst (.snoc .nil (.sum hA0' hB0')) (hSub.lift .nil (.sum A0 B0) (.sum hA0' hB0'))
+                      have hCγ : TyWf S [] (.snoc .nil (.sum (A.tsubst γ) (B.tsubst γ))) Cγ :=
+                        hCγ0.ctxConv1 (.sum hA' hB'wf) (hSumEq.tsubst .nil hSub)
+                      have hCC'γ : TyEq S [] (.snoc .nil (.sum (A.tsubst γ) (B.tsubst γ))) Cγ C'γ :=
+                        hCC'_AB.tsubst (.snoc .nil (.sum hA' hB'wf)) (hSub.lift .nil (.sum A B) (.sum hA' hB'wf))
+                      have hC'γ : TyWf S [] (.snoc .nil (.sum (A.tsubst γ) (B.tsubst γ))) C'γ :=
+                        (hCC'γ.tyWfs hSig).2
+                      have hu' : HasType S [] (.snoc .nil (A.tsubst γ)) u' (Cγ.tsubst TSub.inlSub) := by
+                        have h0 := huA.tsubst (.snoc .nil hA') (hSub.lift .nil A hA')
+                        have hInl : (C.tsubst TSub.inlSub).tsubst (TSub.lift γ) = Cγ.tsubst TSub.inlSub := by
+                          simp only [Cγ, Ty.tsubst_comp]; congr 1; funext x
+                          refine Fin.cases rfl (fun j => ?_) x
+                          simp only [TSub.comp, TSub.inlSub, TSub.lift, Fin.cases_succ, Tm.tsubst, Tm.tsubst_tren]
+                          exact (Tm.tsubst_ofRen TRen.shift (γ j)).symm
+                        rw [hInl] at h0; exact h0
+                      have hv' : HasType S [] (.snoc .nil (B.tsubst γ)) v' (Cγ.tsubst TSub.inrSub) := by
+                        have h0 := hvB.tsubst (.snoc .nil hB'wf) (hSub.lift .nil B hB'wf)
+                        have hInr : (C.tsubst TSub.inrSub).tsubst (TSub.lift γ) = Cγ.tsubst TSub.inrSub := by
+                          simp only [Cγ, Ty.tsubst_comp]; congr 1; funext x
+                          refine Fin.cases rfl (fun j => ?_) x
+                          simp only [TSub.comp, TSub.inrSub, TSub.lift, Fin.cases_succ, Tm.tsubst, Tm.tsubst_tren]
+                          exact (Tm.tsubst_ofRen TRen.shift (γ j)).symm
+                        rw [hInr] at h0; exact h0
+                      have hRelScr0 := lowerRes_ir_extRelSh hSScr hirScr hρ
+                      rw [hRty] at hRelScr0
+                      have hRelScr := ExtRelSh.conv (hSumEq.sym.tsubst .nil hSub) hRelScr0
+                      have hScrT := hRelScr.hasType
+                      have hRecTy : HasType S [] .nil (.sumRec Cγ u' v' (scr.tsubst γ))
+                          (C'γ.tsubst1 (scr.tsubst γ)) :=
+                        .conv (.sumRec hA' hB'wf hCγ hu' hv' hScrT) (hCC'γ.tsubst1 .nil hScrT)
+                      simp only [OptIRExpr.eval, IRExpr.eval, Tm.tsubst, ty_tsubst_tsubst1, eraseShape_tsubst1]
+                      cases hVal : irScr.eval ρ with
+                      | inl aVal =>
+                          rw [hVal] at hRelScr
+                          obtain ⟨aTm, hstA, heqA, haRel⟩ := ExtRelSh.elim_sum hSig hRelScr
+                          have hCeq := (TyEq.tsubst1_cong .nil hCγ hScrT heqA).sym
+                          have hC'eq := (TyEq.tsubst1_cong .nil hC'γ hScrT heqA).sym
+                          have hRecSt : CSteps S (.sumRec Cγ u' v' (scr.tsubst γ)) (u'.tsubst1 aTm) :=
+                            (CSteps.sumRec hstA).trans (.single .sumRec_inl)
+                          have hRecEq : ∀ haTy : HasType S [] .nil aTm (A.tsubst γ),
+                              TmEq S [] .nil (.sumRec Cγ u' v' (scr.tsubst γ)) (u'.tsubst1 aTm)
+                                (C'γ.tsubst1 (scr.tsubst γ)) := fun haTy =>
+                            ((TmEq.sumRec_cong hA' hB'wf (.refl hCγ) (.refl hu') (.refl hv') heqA).trans
+                              ((TmEq.sumRec_inl hA' hB'wf hCγ hu' hv' haTy).conv hCeq)).conv
+                              (hCC'γ.tsubst1 .nil hScrT)
+                          cases eA with
+                          | some tA' =>
+                              simp only [lowerSumBranch, Option.getD_some] at hirU aVal ⊢
+                              obtain ⟨rU, hrU, hExU⟩ := except_ok_bind hirU
+                              have hSU := ihSub (.keep hEAeq.symm ec) u
+                                (some (C'.tsubst TSub.inlSub)) huA' (fun _ h => by cases h; rfl) hrU
+                              rw [show (eraseShape A).toIR = some tA' from hEAeq.symm] at haRel
+                              obtain ⟨_, haExt⟩ := haRel
+                              have hSubA : SubExtRel S (.keep hEAeq.symm ec) (TSub.cons aTm γ) (aVal, ρ) := by
+                                refine ⟨?_, ?_⟩
+                                · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact haExt
+                                · rw [tsub_cons_tail]; exact hρ
+                              have hURel := lowerRes_ir_extRelSh hSU hExU hSubA
+                              rw [hSU.2.2.1 (C'.tsubst TSub.inlSub) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                                eraseShape_tsubst, tm_tsubst_cons, ty_tsubst_inlSub_cons] at hURel
+                              exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq haExt.hasType)
+                                (ExtRelSh.conv hC'eq hURel)
+                          | none =>
+                              simp only [lowerSumBranch, Option.getD_none] at hirU aVal ⊢
+                              obtain ⟨rU, hrU, h5⟩ := except_ok_bind hirU
+                              obtain ⟨irU0, hExU, h6⟩ := except_ok_bind h5
+                              injection h6 with hUeq; subst hUeq
+                              have hSU := ihSub (.drop hEAeq.symm ec) u
+                                (some (C'.tsubst TSub.inlSub)) huA' (fun _ h => by cases h; rfl) hrU
+                              rw [show (eraseShape A).toIR = none from hEAeq.symm] at haRel
+                              obtain ⟨_, haTy⟩ := haRel
+                              have hSubA : SubExtRel S (.drop hEAeq.symm ec) (TSub.cons aTm γ) ρ := by
+                                refine ⟨?_, ?_⟩
+                                · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact haTy
+                                · rw [tsub_cons_tail]; exact hρ
+                              have hURel := lowerRes_ir_extRelSh hSU hExU hSubA
+                              rw [hSU.2.2.1 (C'.tsubst TSub.inlSub) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                                eraseShape_tsubst, tm_tsubst_cons, ty_tsubst_inlSub_cons] at hURel
+                              rw [IRExpr.eval_weaken1]
+                              exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq haTy)
+                                (ExtRelSh.conv hC'eq hURel)
+                      | inr bVal =>
+                          rw [hVal] at hRelScr
+                          obtain ⟨bTm, hstB, heqB, hbRel⟩ := ExtRelSh.elim_sum hSig hRelScr
+                          have hCeq := (TyEq.tsubst1_cong .nil hCγ hScrT heqB).sym
+                          have hC'eq := (TyEq.tsubst1_cong .nil hC'γ hScrT heqB).sym
+                          have hRecSt : CSteps S (.sumRec Cγ u' v' (scr.tsubst γ)) (v'.tsubst1 bTm) :=
+                            (CSteps.sumRec hstB).trans (.single .sumRec_inr)
+                          have hRecEq : ∀ hbTy : HasType S [] .nil bTm (B.tsubst γ),
+                              TmEq S [] .nil (.sumRec Cγ u' v' (scr.tsubst γ)) (v'.tsubst1 bTm)
+                                (C'γ.tsubst1 (scr.tsubst γ)) := fun hbTy =>
+                            ((TmEq.sumRec_cong hA' hB'wf (.refl hCγ) (.refl hu') (.refl hv') heqB).trans
+                              ((TmEq.sumRec_inr hA' hB'wf hCγ hu' hv' hbTy).conv hCeq)).conv
+                              (hCC'γ.tsubst1 .nil hScrT)
+                          cases eB with
+                          | some tB' =>
+                              simp only [lowerSumBranch, Option.getD_some] at hirV bVal ⊢
+                              obtain ⟨rV, hrV, hExV⟩ := except_ok_bind hirV
+                              have hSV := ihSub (.keep hEBeq.symm ec) v
+                                (some (C'.tsubst TSub.inrSub)) hvB' (fun _ h => by cases h; rfl) hrV
+                              rw [show (eraseShape B).toIR = some tB' from hEBeq.symm] at hbRel
+                              obtain ⟨_, hbExt⟩ := hbRel
+                              have hSubB : SubExtRel S (.keep hEBeq.symm ec) (TSub.cons bTm γ) (bVal, ρ) := by
+                                refine ⟨?_, ?_⟩
+                                · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hbExt
+                                · rw [tsub_cons_tail]; exact hρ
+                              have hVRel := lowerRes_ir_extRelSh hSV hExV hSubB
+                              rw [hSV.2.2.1 (C'.tsubst TSub.inrSub) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                                eraseShape_tsubst, tm_tsubst_cons, ty_tsubst_inrSub_cons] at hVRel
+                              exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq hbExt.hasType)
+                                (ExtRelSh.conv hC'eq hVRel)
+                          | none =>
+                              simp only [lowerSumBranch, Option.getD_none] at hirV bVal ⊢
+                              obtain ⟨rV, hrV, h5⟩ := except_ok_bind hirV
+                              obtain ⟨irV0, hExV, h6⟩ := except_ok_bind h5
+                              injection h6 with hVeq; subst hVeq
+                              have hSV := ihSub (.drop hEBeq.symm ec) v
+                                (some (C'.tsubst TSub.inrSub)) hvB' (fun _ h => by cases h; rfl) hrV
+                              rw [show (eraseShape B).toIR = none from hEBeq.symm] at hbRel
+                              obtain ⟨_, hbTy⟩ := hbRel
+                              have hSubB : SubExtRel S (.drop hEBeq.symm ec) (TSub.cons bTm γ) ρ := by
+                                refine ⟨?_, ?_⟩
+                                · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hbTy
+                                · rw [tsub_cons_tail]; exact hρ
+                              have hVRel := lowerRes_ir_extRelSh hSV hExV hSubB
+                              rw [hSV.2.2.1 (C'.tsubst TSub.inrSub) rfl (by rw [isF2Skeleton_tsubst]; exact hC'f2),
+                                eraseShape_tsubst, tm_tsubst_cons, ty_tsubst_inrSub_cons] at hVRel
+                              rw [IRExpr.eval_weaken1]
+                              exact ExtRelSh.expand hSig hRecTy hRecSt (hRecEq hbTy)
+                                (ExtRelSh.conv hC'eq hVRel)
   | .lam A body =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨B0, hAwf, hBodyTy0, hPiEq⟩ := ht.inv_lam hSig
-      split at hB
-      · cases hB
-      · next tA hA =>
-          have hEAeq := eraseCoreTy_ok_eq hA
-          cases exp with
-          | some E =>
-              have hTE := hExp E rfl; subst T_true
-              cases E with
-              | pi A' B' =>
-                  obtain ⟨hAA', hB0B'⟩ := hPiEq.pi_inj hSig
-                  have hBodyB' : HasType S [] (.snoc Γ A) body B' := .conv hBodyTy0 hB0B'
-                  obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
-                  have hSB := ihSub (.keep hEAeq.symm ec) body (some B')
-                    hBodyB' (fun _ h => by cases h; rfl) hrB
-                  have hRBty : rB.ty = B' := hSB.2.2.1 B' rfl
+      obtain ⟨B0, hAwf, hBodyTy0, hPiEq⟩ := ht_b.inv_lam hSig
+      cases hNormA : extNormTy normFuel S A with
+      | none => rw [hNormA] at hB; cases hB
+      | some A' =>
+          rw [hNormA] at hB; dsimp only at hB
+          obtain ⟨hAA', hA'wf⟩ := (extNormTy_red normFuel S hNormA).sound hSig hAwf
+          have hBodyTyA' : HasType S [] (.snoc Γ A') body B0 := hBodyTy0.ctxConv1 hA'wf hAA'.sym
+          have hPiEq' : TyEq S [] Γ (.pi A' B0) T_b :=
+            (TyEq.pi hA'wf hAA'.sym (.refl (hBodyTyA'.tyWf hSig))).trans hPiEq
+          split at hB
+          · cases hB
+          · next tA hA =>
+              have hEAeq := eraseCoreTy_ok_eq hA
+              cases exp_b with
+              | some E =>
+                  obtain ⟨hTE, hf2E⟩ := hExp_b E rfl; subst T_b
+                  cases E with
+                  | pi A0 B0' =>
+                      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2E
+                      obtain ⟨hA'A0, hB0B0'⟩ := hPiEq'.pi_inj hSig
+                      have hBodyB' : HasType S [] (.snoc Γ A') body B0' := .conv hBodyTyA' hB0B0'
+                      have hBodyB'_A : HasType S [] (.snoc Γ A) body B0' := hBodyB'.ctxConv1 hAwf hAA'
+                      obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
+                      have hSB := ihSub (.keep hEAeq.symm ec) body (some B0')
+                        hBodyB' (fun _ h => by cases h; rfl) hrB
+                      have hRBty : rB.ty = B0' := hSB.2.2.1 B0' rfl hf2E.2
+                      cases rB with
+                      | mk rty rir rex =>
+                          simp only at hRBty; subst hRBty
+                          cases rex with
+                          | erased =>
+                              have hErB : eraseTyOpt rty = none := hSB.1.symm
+                              have hPiSh : eraseShape (.pi A' rty) = .erased := eraseShape_pi_n hErB
+                              refine finishLower_sound hSig (some (.pi A0 rty)) hExpOnly ?_ hFin
+                              refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR],
+                                .pi hA'wf hA'A0 (.refl (hBodyB'.tyWf hSig)), (fun _ h _ => nomatch h), ?_⟩
+                              intro γ ρ hρ
+                              rw [hPiSh]
+                              have hLamTy : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                                .conv (.lam hAwf hBodyB'_A) (.pi hAwf hAA' (.refl (hBodyB'_A.tyWf hSig)))
+                              exact hLamTy.tsubst .nil hρ.subValid
+                          | kept eB =>
+                              rename_i tB
+                              have hErB : eraseTyOpt rty = some tB := hSB.1.symm
+                              have hPiSh : eraseShape (.pi A' rty) = .piKeep (eraseShape A') (eraseShape rty) :=
+                                eraseShape_pi_ss hEAeq.symm hErB
+                              change finishLower (some (.pi A0 rty)) ⟨.pi A' rty, some (.arr tA tB), .kept (.lam eB)⟩ = .ok res at hFin
+                              refine finishLower_sound hSig (some (.pi A0 rty)) hExpOnly ?_ hFin
+                              refine ⟨by simp only [eraseTyOpt, hPiSh, EShape.toIR]; rw [show (eraseShape A').toIR = some tA from hEAeq.symm, show (eraseShape rty).toIR = some tB from hErB],
+                                .pi hA'wf hA'A0 (.refl (hBodyB'.tyWf hSig)), (fun _ h _ => nomatch h), ?_⟩
+                              intro γ ρ hρ
+                              have hLamTy0 : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                                .conv (.lam hAwf hBodyB'_A) (.pi hAwf hAA' (.refl (hBodyB'_A.tyWf hSig)))
+                              have hLamTy := hLamTy0.tsubst .nil hρ.subValid
+                              rw [hPiSh]
+                              refine ⟨hLamTy, A'.tsubst γ, rty.tsubst (TSub.lift γ),
+                                .refl (hLamTy.tyWf hSig), fun u x hux => ?_⟩
+                              have hSubA : SubExtRel S (.keep hEAeq.symm ec) (TSub.cons u γ) (x, ρ) := by
+                                refine ⟨?_, ?_⟩
+                                · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hux
+                                · rw [tsub_cons_tail]; exact hρ
+                              have hBRel := hSB.2.2.2 (TSub.cons u γ) (x, ρ) hSubA
+                              rw [ty_tsubst_cons, tm_tsubst_cons] at hBRel
+                              have hAppTy : HasType S [] .nil (.app ((Tm.lam A body).tsubst γ) u)
+                                  ((rty.tsubst (TSub.lift γ)).tsubst1 u) := .app hLamTy hux.hasType
+                              have hAγ := hAwf.tsubst .nil hρ.subValid
+                              have hBodyγ := hBodyB'_A.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
+                              have huA := HasType.conv hux.hasType (hAA'.sym.tsubst .nil hρ.subValid)
+                              have hBeta := TmEq.pi_beta hAγ hBodyγ huA
+                              exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
+                  | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ => cases hB
+              | none =>
+                  obtain ⟨rB, hrB, h1⟩ := except_ok_bind hB
+                  have hSB := ihSub (.keep hEAeq.symm ec) body none hBodyTyA'
+                    (fun _ h => nomatch h) hrB
                   cases rB with
                   | mk rty rir rex =>
-                      simp only at hRBty
-                      subst hRBty
                       cases rex with
                       | erased =>
+                          injection h1 with hr; subst hr
                           have hErB : eraseTyOpt rty = none := hSB.1.symm
-                          have hPiSh : eraseShape (.pi A rty) = .erased := eraseShape_pi_n hErB
-                          refine finishLower_sound hSig (some (.pi A' rty)) hExp ?_ hFin
+                          have hPiSh : eraseShape (.pi A' rty) = .erased := eraseShape_pi_n hErB
+                          have hBodyR : HasType S [] (.snoc Γ A') body rty := .conv hBodyTyA' hSB.2.1.sym
+                          have hBodyR_A : HasType S [] (.snoc Γ A) body rty := hBodyR.ctxConv1 hAwf hAA'
                           refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR],
-                            .pi hAwf hAA' (.refl (hBodyB'.tyWf hSig)), (fun _ h => nomatch h), ?_⟩
+                            (TyEq.pi hA'wf (.refl hA'wf) hSB.2.1).trans hPiEq', (fun _ h _ => nomatch h), ?_⟩
                           intro γ ρ hρ
                           rw [hPiSh]
-                          exact (HasType.lam hAwf hBodyB').tsubst .nil hρ.subValid
+                          have hLamTy : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                            .conv (.lam hAwf hBodyR_A) (.pi hAwf hAA' (.refl (hBodyR_A.tyWf hSig)))
+                          exact hLamTy.tsubst .nil hρ.subValid
                       | kept eB =>
                           rename_i tB
+                          injection h1 with hr; subst hr
                           have hErB : eraseTyOpt rty = some tB := hSB.1.symm
-                          have hPiSh : eraseShape (.pi A rty) = .piKeep (eraseShape A) (eraseShape rty) :=
+                          have hPiSh : eraseShape (.pi A' rty) = .piKeep (eraseShape A') (eraseShape rty) :=
                             eraseShape_pi_ss hEAeq.symm hErB
-                          change finishLower (some (.pi A' rty)) ⟨.pi A rty, some (.arr tA tB), .kept (.lam eB)⟩ = .ok res at hFin
-                          refine finishLower_sound hSig (some (.pi A' rty)) hExp ?_ hFin
-                          refine ⟨by simp only [eraseTyOpt, hPiSh, EShape.toIR]; rw [show (eraseShape A).toIR = some tA from hEAeq.symm, show (eraseShape rty).toIR = some tB from hErB],
-                            .pi hAwf hAA' (.refl (hBodyB'.tyWf hSig)), (fun _ h => nomatch h), ?_⟩
+                          have hBodyR : HasType S [] (.snoc Γ A') body rty := .conv hBodyTyA' hSB.2.1.sym
+                          have hBodyR_A : HasType S [] (.snoc Γ A) body rty := hBodyR.ctxConv1 hAwf hAA'
+                          refine ⟨by simp only [eraseTyOpt, hPiSh, EShape.toIR]; rw [show (eraseShape A').toIR = some tA from hEAeq.symm, show (eraseShape rty).toIR = some tB from hErB],
+                            (TyEq.pi hA'wf (.refl hA'wf) hSB.2.1).trans hPiEq', (fun _ h _ => nomatch h), ?_⟩
                           intro γ ρ hρ
-                          have hLamTy := (HasType.lam hAwf hBodyB').tsubst .nil hρ.subValid
+                          have hLamTy0 : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                            .conv (.lam hAwf hBodyR_A) (.pi hAwf hAA' (.refl (hBodyR_A.tyWf hSig)))
+                          have hLamTy := hLamTy0.tsubst .nil hρ.subValid
                           rw [hPiSh]
-                          refine ⟨hLamTy, A.tsubst γ, rty.tsubst (TSub.lift γ),
+                          refine ⟨hLamTy, A'.tsubst γ, rty.tsubst (TSub.lift γ),
                             .refl (hLamTy.tyWf hSig), fun u x hux => ?_⟩
                           have hSubA : SubExtRel S (.keep hEAeq.symm ec) (TSub.cons u γ) (x, ρ) := by
                             refine ⟨?_, ?_⟩
@@ -3333,208 +3775,305 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                           have hAppTy : HasType S [] .nil (.app ((Tm.lam A body).tsubst γ) u)
                               ((rty.tsubst (TSub.lift γ)).tsubst1 u) := .app hLamTy hux.hasType
                           have hAγ := hAwf.tsubst .nil hρ.subValid
-                          have hBodyγ := hBodyB'.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
-                          have hBeta := TmEq.pi_beta hAγ hBodyγ hux.hasType
+                          have hBodyγ := hBodyR_A.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
+                          have huA := HasType.conv hux.hasType (hAA'.sym.tsubst .nil hρ.subValid)
+                          have hBeta := TmEq.pi_beta hAγ hBodyγ huA
                           exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
-              | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ => cases hB
-          | none =>
-              obtain ⟨rB, hrB, h1⟩ := except_ok_bind hB
-              have hSB := ihSub (.keep hEAeq.symm ec) body none hBodyTy0
-                (fun _ h => nomatch h) hrB
-              cases rB with
-              | mk rty rir rex =>
-                  cases rex with
-                  | erased =>
-                      injection h1 with hr; subst hr
-                      have hErB : eraseTyOpt rty = none := hSB.1.symm
-                      have hPiSh : eraseShape (.pi A rty) = .erased := eraseShape_pi_n hErB
-                      have hBodyR : HasType S [] (.snoc Γ A) body rty := .conv hBodyTy0 hSB.2.1.sym
-                      refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR],
-                        (TyEq.pi hAwf (.refl hAwf) hSB.2.1).trans hPiEq, (fun _ h => nomatch h), ?_⟩
-                      intro γ ρ hρ
-                      rw [hPiSh]
-                      exact (HasType.lam hAwf hBodyR).tsubst .nil hρ.subValid
-                  | kept eB =>
-                      rename_i tB
-                      injection h1 with hr; subst hr
-                      have hErB : eraseTyOpt rty = some tB := hSB.1.symm
-                      have hPiSh : eraseShape (.pi A rty) = .piKeep (eraseShape A) (eraseShape rty) :=
-                        eraseShape_pi_ss hEAeq.symm hErB
-                      have hBodyR : HasType S [] (.snoc Γ A) body rty := .conv hBodyTy0 hSB.2.1.sym
-                      refine ⟨by simp only [eraseTyOpt, hPiSh, EShape.toIR]; rw [show (eraseShape A).toIR = some tA from hEAeq.symm, show (eraseShape rty).toIR = some tB from hErB],
-                        (TyEq.pi hAwf (.refl hAwf) hSB.2.1).trans hPiEq, (fun _ h => nomatch h), ?_⟩
-                      intro γ ρ hρ
-                      have hLamTy := (HasType.lam hAwf hBodyR).tsubst .nil hρ.subValid
-                      rw [hPiSh]
-                      refine ⟨hLamTy, A.tsubst γ, rty.tsubst (TSub.lift γ),
-                        .refl (hLamTy.tyWf hSig), fun u x hux => ?_⟩
-                      have hSubA : SubExtRel S (.keep hEAeq.symm ec) (TSub.cons u γ) (x, ρ) := by
-                        refine ⟨?_, ?_⟩
-                        · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hux
-                        · rw [tsub_cons_tail]; exact hρ
-                      have hBRel := hSB.2.2.2 (TSub.cons u γ) (x, ρ) hSubA
-                      rw [ty_tsubst_cons, tm_tsubst_cons] at hBRel
-                      have hAppTy : HasType S [] .nil (.app ((Tm.lam A body).tsubst γ) u)
-                          ((rty.tsubst (TSub.lift γ)).tsubst1 u) := .app hLamTy hux.hasType
-                      have hAγ := hAwf.tsubst .nil hρ.subValid
-                      have hBodyγ := hBodyR.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
-                      have hBeta := TmEq.pi_beta hAγ hBodyγ hux.hasType
-                      exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
-      · next hA =>
-          have hEAeq := eraseCoreTy_ok_eq hA
-          cases exp with
-          | some E =>
-              have hTE := hExp E rfl; subst T_true
-              cases E with
-              | pi A' B' =>
-                  obtain ⟨hAA', hB0B'⟩ := hPiEq.pi_inj hSig
-                  have hBodyB' : HasType S [] (.snoc Γ A) body B' := .conv hBodyTy0 hB0B'
-                  obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
-                  have hSB := ihSub (.drop hEAeq.symm ec) body (some B')
-                    hBodyB' (fun _ h => by cases h; rfl) hrB
-                  have hRBty : rB.ty = B' := hSB.2.2.1 B' rfl
-                  have hErB : eraseTyOpt B' = rB.irTy := by rw [← hRBty]; exact hSB.1.symm
-                  have hLamSound : LowerSound S ec (.lam A body) (.pi A' B') none
-                      ⟨.pi A B', rB.irTy, rB.expr⟩ := by
-                    cases rB with
-                    | mk rty rir rex =>
-                        simp only at hRBty hErB ⊢
-                        subst hRBty
-                        cases rex with
-                        | erased =>
-                            have hPiSh : eraseShape (.pi A rty) = .erased := eraseShape_pi_n hErB
-                            refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR],
-                              .pi hAwf hAA' (.refl (hBodyB'.tyWf hSig)), (fun _ h => nomatch h), ?_⟩
-                            intro γ ρ hρ
-                            rw [hPiSh]
-                            exact (HasType.lam hAwf hBodyB').tsubst .nil hρ.subValid
-                        | kept eB =>
-                            rename_i tB
-                            have hPiSh : eraseShape (.pi A rty) = .piDrop (eraseShape rty) :=
-                              eraseShape_pi_ns hEAeq.symm hErB
-                            refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR, ← hErB],
-                              .pi hAwf hAA' (.refl (hBodyB'.tyWf hSig)), (fun _ h => nomatch h), ?_⟩
-                            intro γ ρ hρ
-                            have hLamTy := (HasType.lam hAwf hBodyB').tsubst .nil hρ.subValid
-                            rw [hPiSh]
-                            refine ⟨hLamTy, A.tsubst γ, rty.tsubst (TSub.lift γ),
-                              .refl (hLamTy.tyWf hSig), fun u hu => ?_⟩
-                            have hSubA : SubExtRel S (.drop hEAeq.symm ec) (TSub.cons u γ) ρ := by
-                              refine ⟨?_, ?_⟩
-                              · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hu
-                              · rw [tsub_cons_tail]; exact hρ
-                            have hBRel := hSB.2.2.2 (TSub.cons u γ) ρ hSubA
-                            rw [ty_tsubst_cons, tm_tsubst_cons] at hBRel
-                            have hAppTy : HasType S [] .nil (.app ((Tm.lam A body).tsubst γ) u)
-                                ((rty.tsubst (TSub.lift γ)).tsubst1 u) := .app hLamTy hu
-                            have hAγ := hAwf.tsubst .nil hρ.subValid
-                            have hBodyγ := hBodyB'.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
-                            have hBeta := TmEq.pi_beta hAγ hBodyγ hu
-                            exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
-                  exact finishLower_sound hSig (some (.pi A' B')) hExp hLamSound hFin
-              | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ => cases hB
-          | none =>
-              obtain ⟨rB, hrB, h1⟩ := except_ok_bind hB
-              injection h1 with hr; subst hr
-              have hSB := ihSub (.drop hEAeq.symm ec) body none hBodyTy0
-                (fun _ h => nomatch h) hrB
-              have hErB : eraseTyOpt rB.ty = rB.irTy := hSB.1.symm
-              have hBodyR : HasType S [] (.snoc Γ A) body rB.ty := .conv hBodyTy0 hSB.2.1.sym
-              cases rB with
-              | mk rty rir rex =>
-                  simp only at hErB hBodyR ⊢
-                  cases rex with
-                  | erased =>
-                      have hPiSh : eraseShape (.pi A rty) = .erased := eraseShape_pi_n hErB
-                      refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR],
-                        (TyEq.pi hAwf (.refl hAwf) hSB.2.1).trans hPiEq, (fun _ h => nomatch h), ?_⟩
-                      intro γ ρ hρ
-                      rw [hPiSh]
-                      exact (HasType.lam hAwf hBodyR).tsubst .nil hρ.subValid
-                  | kept eB =>
-                      rename_i tB
-                      have hPiSh : eraseShape (.pi A rty) = .piDrop (eraseShape rty) :=
-                        eraseShape_pi_ns hEAeq.symm hErB
-                      refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR, ← hErB],
-                        (TyEq.pi hAwf (.refl hAwf) hSB.2.1).trans hPiEq, (fun _ h => nomatch h), ?_⟩
-                      intro γ ρ hρ
-                      have hLamTy := (HasType.lam hAwf hBodyR).tsubst .nil hρ.subValid
-                      rw [hPiSh]
-                      refine ⟨hLamTy, A.tsubst γ, rty.tsubst (TSub.lift γ),
-                        .refl (hLamTy.tyWf hSig), fun u hu => ?_⟩
-                      have hSubA : SubExtRel S (.drop hEAeq.symm ec) (TSub.cons u γ) ρ := by
-                        refine ⟨?_, ?_⟩
-                        · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hu
-                        · rw [tsub_cons_tail]; exact hρ
-                      have hBRel := hSB.2.2.2 (TSub.cons u γ) ρ hSubA
-                      rw [ty_tsubst_cons, tm_tsubst_cons] at hBRel
-                      have hAppTy : HasType S [] .nil (.app ((Tm.lam A body).tsubst γ) u)
-                          ((rty.tsubst (TSub.lift γ)).tsubst1 u) := .app hLamTy hu
-                      have hAγ := hAwf.tsubst .nil hρ.subValid
-                      have hBodyγ := hBodyR.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
-                      have hBeta := TmEq.pi_beta hAγ hBodyγ hu
-                      exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
+          · next hA =>
+              have hEAeq := eraseCoreTy_ok_eq hA
+              cases exp_b with
+              | some E =>
+                  obtain ⟨hTE, hf2E⟩ := hExp_b E rfl; subst T_b
+                  cases E with
+                  | pi A0 B0' =>
+                      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2E
+                      obtain ⟨hA'A0, hB0B0'⟩ := hPiEq'.pi_inj hSig
+                      have hBodyB' : HasType S [] (.snoc Γ A') body B0' := .conv hBodyTyA' hB0B0'
+                      have hBodyB'_A : HasType S [] (.snoc Γ A) body B0' := hBodyB'.ctxConv1 hAwf hAA'
+                      obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
+                      have hSB := ihSub (.drop hEAeq.symm ec) body (some B0')
+                        hBodyB' (fun _ h => by cases h; rfl) hrB
+                      have hRBty : rB.ty = B0' := hSB.2.2.1 B0' rfl hf2E.2
+                      have hErB : eraseTyOpt B0' = rB.irTy := by rw [← hRBty]; exact hSB.1.symm
+                      have hLamSound : LowerSound S ec (.lam A body) (.pi A0 B0') none
+                          ⟨.pi A' B0', rB.irTy, rB.expr⟩ := by
+                        cases rB with
+                        | mk rty rir rex =>
+                            simp only at hRBty hErB ⊢
+                            subst hRBty
+                            cases rex with
+                            | erased =>
+                                have hPiSh : eraseShape (.pi A' rty) = .erased := eraseShape_pi_n hErB
+                                refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR],
+                                  .pi hA'wf hA'A0 (.refl (hBodyB'.tyWf hSig)), (fun _ h _ => nomatch h), ?_⟩
+                                intro γ ρ hρ
+                                rw [hPiSh]
+                                have hLamTy : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                                  .conv (.lam hAwf hBodyB'_A) (.pi hAwf hAA' (.refl (hBodyB'_A.tyWf hSig)))
+                                exact hLamTy.tsubst .nil hρ.subValid
+                            | kept eB =>
+                                rename_i tB
+                                have hPiSh : eraseShape (.pi A' rty) = .piDrop (eraseShape rty) :=
+                                  eraseShape_pi_ns hEAeq.symm hErB
+                                refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR, ← hErB],
+                                  .pi hA'wf hA'A0 (.refl (hBodyB'.tyWf hSig)), (fun _ h _ => nomatch h), ?_⟩
+                                intro γ ρ hρ
+                                have hLamTy0 : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                                  .conv (.lam hAwf hBodyB'_A) (.pi hAwf hAA' (.refl (hBodyB'_A.tyWf hSig)))
+                                have hLamTy := hLamTy0.tsubst .nil hρ.subValid
+                                rw [hPiSh]
+                                refine ⟨hLamTy, A'.tsubst γ, rty.tsubst (TSub.lift γ),
+                                  .refl (hLamTy.tyWf hSig), fun u hu => ?_⟩
+                                have hSubA : SubExtRel S (.drop hEAeq.symm ec) (TSub.cons u γ) ρ := by
+                                  refine ⟨?_, ?_⟩
+                                  · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hu
+                                  · rw [tsub_cons_tail]; exact hρ
+                                have hBRel := hSB.2.2.2 (TSub.cons u γ) ρ hSubA
+                                rw [ty_tsubst_cons, tm_tsubst_cons] at hBRel
+                                have hAppTy : HasType S [] .nil (.app ((Tm.lam A body).tsubst γ) u)
+                                    ((rty.tsubst (TSub.lift γ)).tsubst1 u) := .app hLamTy hu
+                                have hAγ := hAwf.tsubst .nil hρ.subValid
+                                have hBodyγ := hBodyB'_A.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
+                                have huA := HasType.conv hu (hAA'.sym.tsubst .nil hρ.subValid)
+                                have hBeta := TmEq.pi_beta hAγ hBodyγ huA
+                                exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
+                      exact finishLower_sound hSig (some (.pi A0 B0')) hExpOnly hLamSound hFin
+                  | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ => cases hB
+              | none =>
+                  obtain ⟨rB, hrB, h1⟩ := except_ok_bind hB
+                  injection h1 with hr; subst hr
+                  have hSB := ihSub (.drop hEAeq.symm ec) body none hBodyTyA'
+                    (fun _ h => nomatch h) hrB
+                  have hErB : eraseTyOpt rB.ty = rB.irTy := hSB.1.symm
+                  have hBodyR : HasType S [] (.snoc Γ A') body rB.ty := .conv hBodyTyA' hSB.2.1.sym
+                  have hBodyR_A : HasType S [] (.snoc Γ A) body rB.ty := hBodyR.ctxConv1 hAwf hAA'
+                  cases rB with
+                  | mk rty rir rex =>
+                      simp only at hErB hBodyR hBodyR_A ⊢
+                      cases rex with
+                      | erased =>
+                          have hPiSh : eraseShape (.pi A' rty) = .erased := eraseShape_pi_n hErB
+                          refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR],
+                            (TyEq.pi hA'wf (.refl hA'wf) hSB.2.1).trans hPiEq', (fun _ h _ => nomatch h), ?_⟩
+                          intro γ ρ hρ
+                          rw [hPiSh]
+                          have hLamTy : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                            .conv (.lam hAwf hBodyR_A) (.pi hAwf hAA' (.refl (hBodyR_A.tyWf hSig)))
+                          exact hLamTy.tsubst .nil hρ.subValid
+                      | kept eB =>
+                          rename_i tB
+                          have hPiSh : eraseShape (.pi A' rty) = .piDrop (eraseShape rty) :=
+                            eraseShape_pi_ns hEAeq.symm hErB
+                          refine ⟨by simp [eraseTyOpt, hPiSh, EShape.toIR, ← hErB],
+                            (TyEq.pi hA'wf (.refl hA'wf) hSB.2.1).trans hPiEq', (fun _ h _ => nomatch h), ?_⟩
+                          intro γ ρ hρ
+                          have hLamTy0 : HasType S [] Γ (.lam A body) (.pi A' rty) :=
+                            .conv (.lam hAwf hBodyR_A) (.pi hAwf hAA' (.refl (hBodyR_A.tyWf hSig)))
+                          have hLamTy := hLamTy0.tsubst .nil hρ.subValid
+                          rw [hPiSh]
+                          refine ⟨hLamTy, A'.tsubst γ, rty.tsubst (TSub.lift γ),
+                            .refl (hLamTy.tyWf hSig), fun u hu => ?_⟩
+                          have hSubA : SubExtRel S (.drop hEAeq.symm ec) (TSub.cons u γ) ρ := by
+                            refine ⟨?_, ?_⟩
+                            · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hu
+                            · rw [tsub_cons_tail]; exact hρ
+                          have hBRel := hSB.2.2.2 (TSub.cons u γ) ρ hSubA
+                          rw [ty_tsubst_cons, tm_tsubst_cons] at hBRel
+                          have hAppTy : HasType S [] .nil (.app ((Tm.lam A body).tsubst γ) u)
+                              ((rty.tsubst (TSub.lift γ)).tsubst1 u) := .app hLamTy hu
+                          have hAγ := hAwf.tsubst .nil hρ.subValid
+                          have hBodyγ := hBodyR_A.tsubst (.snoc .nil hAγ) (hρ.subValid.lift .nil A hAγ)
+                          have huA := HasType.conv hu (hAA'.sym.tsubst .nil hρ.subValid)
+                          have hBeta := TmEq.pi_beta hAγ hBodyγ huA
+                          exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
   | .app f u =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨A0, B0, hfTy, huTy, hTyEq⟩ := ht.inv_app hSig
-      obtain ⟨rF, hrF, h1⟩ := except_ok_bind hB
-      have hSF := ihSub ec f none hfTy (fun _ h => nomatch h) hrF
-      cases hRty : rF.ty with
-      | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
-          rw [hRty] at h1; cases h1
-      | pi A B =>
-          rw [hRty] at h1
-          have hPiEq : TyEq S [] Γ (.pi A B) (.pi A0 B0) := by rw [← hRty]; exact hSF.2.1
-          obtain ⟨hAA0, hBB0⟩ := hPiEq.pi_inj hSig
-          have huA : HasType S [] Γ u A := .conv huTy hAA0.sym
-          have hBsubEq : TyEq S [] Γ (B.tsubst1 u) T_true :=
-            (hBB0.tsubst1 ht.ctxWf huA).trans hTyEq
-          obtain ⟨eA, hEA, h2⟩ := except_ok_bind h1
-          obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
-          have hEAeq := eraseCoreTy_ok_eq hEA
-          have hEBeq := eraseCoreTy_ok_eq hEB
-          cases eB with
-          | none =>
-              have hEr : eraseTyOpt (B.tsubst1 u) = none := by rw [eraseTyOpt_tsubst1]; exact hEBeq.symm
-              refine finishLower_sound hSig exp hExp ⟨hEr.symm, hBsubEq, (fun _ h => nomatch h), ?_⟩ h3
-              intro γ ρ hρ
-              have hfAB : HasType S [] Γ f (.pi A B) := .conv hfTy hPiEq.sym
-              exact extRelSh_erased hEr ((HasType.app hfAB huA).tsubst .nil hρ.subValid)
-          | some tB =>
-              cases eA with
-              | none =>
-                  obtain ⟨irF, hirF, hFin⟩ := except_ok_bind h3
-                  refine finishLower_sound hSig exp hExp
-                    ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h => nomatch h), ?_⟩ hFin
-                  intro γ ρ hρ
-                  have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
-                  rw [hRty, eraseShape_pi_ns hEAeq.symm hEBeq.symm] at hRelF0
-                  have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
-                  have hfAll := ExtRelSh.elim_piDrop hSig hRelF
-                  rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
-                  exact hfAll (u.tsubst γ) (huA.tsubst .nil hρ.subValid)
-              | some tA =>
-                  obtain ⟨irF, hirF, h4⟩ := except_ok_bind h3
-                  obtain ⟨rU, hrU, h5⟩ := except_ok_bind h4
-                  obtain ⟨irU, hirU, hFin⟩ := except_ok_bind h5
-                  have hSU := ihSub ec u (some A) huA
-                    (fun _ h => by cases h; rfl) hrU
-                  refine finishLower_sound hSig exp hExp
-                    ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h => nomatch h), ?_⟩ hFin
-                  intro γ ρ hρ
-                  have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
-                  rw [hRty, eraseShape_pi_ss hEAeq.symm hEBeq.symm] at hRelF0
-                  have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
-                  have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
-                  rw [hSU.2.2.1 A rfl] at hRelU
-                  have hfAll := ExtRelSh.elim_piKeep hSig hRelF
-                  rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
-                  exact hfAll (u.tsubst γ) (irU.eval ρ) hRelU
+      obtain ⟨A0, B0, hfTy, huTy, hTyEq⟩ := ht_b.inv_app hSig
+      have hAppGeneral :
+          (match lowerNext chain ec f none with
+           | .ok rF =>
+               match rF.ty with
+               | .pi A B => do
+                   let eA ← eraseCoreTy A
+                   let eB ← eraseCoreTy B
+                   match eB with
+                   | none => finishLower exp_b { ty := B.tsubst1 u, irTy := none, expr := .erased }
+                   | some tB =>
+                       match eA with
+                       | none => do
+                           let irF ← expectIR tB rF
+                           finishLower exp_b { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
+                       | some tA => do
+                           let irF ← expectIR (.arr tA tB) rF
+                           let rU ← lowerNext chain ec u (some A)
+                           let irU ← expectIR tA rU
+                           finishLower exp_b
+                             { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
+               | _ => .error .expectedPi
+           | .error (.liveCubicalOp _) =>
+               match extWhnfTm normFuel S f with
+               | none => .error (.fuelExhausted chain)
+               | some f' =>
+                   if f' = f then .error (.liveCubicalOp chain)
+                   else lowerNext chain ec (.app f' u) exp_b
+           | .error err => .error err) = .ok res →
+          LowerSound S ec (.app f u) T_b exp_b res := by
+        intro hG
+        cases hrF : lowerNext chain ec f none with
+        | error err =>
+            rw [hrF] at hG
+            cases err with
+            | liveCubicalOp _ =>
+                cases hwh : extWhnfTm normFuel S f with
+                | none => rw [hwh] at hG; cases hG
+                | some f' =>
+                    rw [hwh] at hG
+                    by_cases hsame : f' = f
+                    · simp [hsame] at hG
+                    · simp only [hsame, ↓reduceIte] at hG
+                      have hred : TmRed S (.app f u) (.app f' u) := .app_step (extWhnfTm_red normFuel S hwh)
+                      exact lowerSound_of_tmRed hSig ht_b hred
+                        (ihNext (hred.sound hSig ht_b).2 hExpOnly hG)
+            | unknownEntry _ | dependsOnAxiom _ _ | dependsOnOpaque _ _ | unsupportedEmptyType
+            | erasedExportType | nonDataExportType | fuelExhausted _ | cannotInfer
+            | expectedPi | expectedSigma | expectedSum | irTypeMismatch => cases hG
+        | ok rF =>
+            rw [hrF] at hG; dsimp only at hG
+            have hSF := ihSub ec f none hfTy (fun _ h => nomatch h) hrF
+            cases hRty : rF.ty with
+            | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
+                rw [hRty] at hG; cases hG
+            | pi A B =>
+                rw [hRty] at hG
+                have hPiEq : TyEq S [] Γ (.pi A B) (.pi A0 B0) := by rw [← hRty]; exact hSF.2.1
+                obtain ⟨hAA0, hBB0⟩ := hPiEq.pi_inj hSig
+                have huA : HasType S [] Γ u A := .conv huTy hAA0.sym
+                have hBsubEq : TyEq S [] Γ (B.tsubst1 u) T_b :=
+                  (hBB0.tsubst1 ht_b.ctxWf huA).trans hTyEq
+                obtain ⟨eA, hEA, h2⟩ := except_ok_bind hG
+                obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
+                have hEAeq := eraseCoreTy_ok_eq hEA
+                have hEBeq := eraseCoreTy_ok_eq hEB
+                cases eB with
+                | none =>
+                    have hEr : eraseTyOpt (B.tsubst1 u) = none := by rw [eraseTyOpt_tsubst1]; exact hEBeq.symm
+                    refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ h3
+                    intro γ ρ hρ
+                    have hfAB : HasType S [] Γ f (.pi A B) := .conv hfTy hPiEq.sym
+                    exact extRelSh_erased hEr ((HasType.app hfAB huA).tsubst .nil hρ.subValid)
+                | some tB =>
+                    cases eA with
+                    | none =>
+                        obtain ⟨irF, hirF, hFin⟩ := except_ok_bind h3
+                        refine finishLower_sound hSig exp_b hExpOnly
+                          ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ hFin
+                        intro γ ρ hρ
+                        have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
+                        rw [hRty, eraseShape_pi_ns hEAeq.symm hEBeq.symm] at hRelF0
+                        have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
+                        have hfAll := ExtRelSh.elim_piDrop hSig hRelF
+                        rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
+                        exact hfAll (u.tsubst γ) (huA.tsubst .nil hρ.subValid)
+                    | some tA =>
+                        obtain ⟨irF, hirF, h4⟩ := except_ok_bind h3
+                        obtain ⟨rU, hrU, h5⟩ := except_ok_bind h4
+                        obtain ⟨irU, hirU, hFin⟩ := except_ok_bind h5
+                        have hSU := ihSub ec u (some A) huA
+                          (fun _ h => by cases h; rfl) hrU
+                        refine finishLower_sound hSig exp_b hExpOnly
+                          ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ hFin
+                        intro γ ρ hρ
+                        have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
+                        rw [hRty, eraseShape_pi_ss hEAeq.symm hEBeq.symm] at hRelF0
+                        have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
+                        have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
+                        rw [hSU.2.2.1 A rfl (eraseCoreTy_ok_f2 hEA)] at hRelU
+                        have hfAll := ExtRelSh.elim_piKeep hSig hRelF
+                        rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
+                        exact hfAll (u.tsubst γ) (irU.eval ρ) hRelU
+      cases f with
+      | lam A body =>
+          dsimp only at hB
+          obtain ⟨B1, hAwf, hBodyTy, hPiEq⟩ := hfTy.inv_lam hSig
+          obtain ⟨hAA0, hB1B0⟩ := hPiEq.pi_inj hSig
+          cases hNormA : extNormTy normFuel S A with
+          | none => rw [hNormA] at hB; cases hB
+          | some A' =>
+              rw [hNormA] at hB; dsimp only at hB
+              obtain ⟨hAA', hA'wf⟩ := (extNormTy_red normFuel S hNormA).sound hSig hAwf
+              split at hB
+              · next tA hA =>
+                  have hEAeq := eraseCoreTy_ok_eq hA
+                  obtain ⟨rU, hrU, h1⟩ := except_ok_bind hB
+                  obtain ⟨irU, hirU, h2⟩ := except_ok_bind h1
+                  have huA' : HasType S [] Γ u A' := .conv huTy (hAA0.sym.trans hAA')
+                  have hSU := ihSub ec u (some A') huA' (fun _ h => by cases h; rfl) hrU
+                  have hRUty : rU.ty = A' := hSU.2.2.1 A' rfl (eraseCoreTy_ok_f2 hA)
+                  let ecA : ECtx (n + 1) (.snoc Γ A') (tA :: irΓ) := .keep hEAeq.symm ec
+                  have hBodyA' : HasType S [] (.snoc Γ A') body B1 := hBodyTy.ctxConv1 hA'wf hAA'.sym
+                  cases hrB : lowerNext chain ecA body none with
+                  | error err =>
+                      rw [hrB] at h2
+                      cases err with
+                      | cannotInfer | liveCubicalOp _ =>
+                          exact lowerSound_of_tmRed hSig ht_b .pi_beta
+                            (ihNext (TmRed.pi_beta.sound hSig ht_b).2 hExpOnly h2)
+                      | unknownEntry _ | dependsOnAxiom _ _ | dependsOnOpaque _ _ | unsupportedEmptyType
+                      | erasedExportType | nonDataExportType | fuelExhausted _
+                      | expectedPi | expectedSigma | expectedSum | irTypeMismatch => cases h2
+                  | ok rB =>
+                      rw [hrB] at h2
+                      have hSB := ihSub ecA body none hBodyA' (fun _ h => nomatch h) hrB
+                      cases rB with
+                      | mk rBty rBir rBex =>
+                          have hBsubEq : TyEq S [] Γ (rBty.tsubst1 u) T_b :=
+                            ((hSB.2.1.trans (hB1B0.ctxConv1 hA'wf hAA'.sym)).tsubst1 ht_b.ctxWf huA').trans hTyEq
+                          cases rBex with
+                          | erased =>
+                              have hEr : eraseTyOpt (rBty.tsubst1 u) = none := by
+                                rw [eraseTyOpt_tsubst1]; exact hSB.1.symm
+                              refine finishLower_sound hSig exp_b hExpOnly
+                                ⟨hEr.symm, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ h2
+                              intro γ ρ hρ
+                              exact extRelSh_erased hEr
+                                ((HasType.conv ht_b hBsubEq.sym).tsubst .nil hρ.subValid)
+                          | kept eB =>
+                              rename_i tB
+                              refine finishLower_sound hSig exp_b hExpOnly
+                                ⟨by rw [eraseTyOpt_tsubst1]; exact hSB.1, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ h2
+                              intro γ ρ hρ
+                              have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
+                              rw [hRUty] at hRelU
+                              have hSubA : SubExtRel S ecA (TSub.cons (u.tsubst γ) γ) (irU.eval ρ, ρ) := by
+                                refine ⟨?_, ?_⟩
+                                · simp only [TSub.cons, Fin.cases_zero, tsub_cons_tail]; exact hRelU
+                                · rw [tsub_cons_tail]; exact hρ
+                              have hRelB := hSB.2.2.2 (TSub.cons (u.tsubst γ) γ) (irU.eval ρ, ρ) hSubA
+                              rw [ty_tsubst_cons, tm_tsubst_cons] at hRelB
+                              have hOrigTy : HasType S [] .nil ((Tm.app (.lam A body) u).tsubst γ)
+                                  ((rBty.tsubst1 u).tsubst γ) :=
+                                (HasType.conv ht_b hBsubEq.sym).tsubst .nil hρ.subValid
+                              rw [ty_tsubst_tsubst1] at hOrigTy ⊢
+                              rw [eraseShape_tsubst1]
+                              have hStep : CStep S ((Tm.app (.lam A body) u).tsubst γ)
+                                  ((body.tsubst (TSub.lift γ)).tsubst1 (u.tsubst γ)) := .pi_beta
+                              obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
+                              exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq hRelB
+              · exact lowerSound_of_tmRed hSig ht_b .pi_beta
+                  (ihNext (TmRed.pi_beta.sound hSig ht_b).2 hExpOnly hB)
+      | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+      | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | app _ _ | pair _ _
+      | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+      | fhcom _ _ _ _ _ _ | ann _ _
+      | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+      | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+      | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+          exact hAppGeneral hB
   | .pair u v =>
-      cases exp with
+      cases exp_b with
       | none => simp [lowerTmWith.lowerBody] at hB
       | some E =>
-          have hTE := hExp E rfl; subst T_true
+          have hTE := hExpOnly E rfl; subst T_b
           cases E with
           | sigma A B =>
               simp only [lowerTmWith.lowerBody] at hB
@@ -3542,11 +4081,13 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               obtain ⟨eB, hEB, h2⟩ := except_ok_bind h1
               have hEAeq := eraseCoreTy_ok_eq hEA
               have hEBeq := eraseCoreTy_ok_eq hEB
-              obtain ⟨A0, B0, hA0, hB0, hu0, hv0, hSigEq⟩ := ht.inv_pair hSig
+              have hAf2 := eraseCoreTy_ok_f2 hEA
+              have hBf2 := eraseCoreTy_ok_f2 hEB
+              obtain ⟨A0, B0, hA0, hB0, hu0, hv0, hSigEq⟩ := ht_b.inv_pair hSig
               obtain ⟨hA0A, hB0B⟩ := hSigEq.sigma_inj hSig
               have huA : HasType S [] Γ u A := .conv hu0 hA0A
               have hvB : HasType S [] Γ v (B.tsubst1 u) :=
-                .conv hv0 (hB0B.tsubst1 ht.ctxWf hu0)
+                .conv hv0 (hB0B.tsubst1 ht_b.ctxWf hu0)
               cases eA with
               | none =>
                   cases eB with
@@ -3555,8 +4096,8 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       have hSigSh : eraseShape (.sigma A B) = .erased :=
                         eraseShape_sigma_nn hEAeq.symm hEBeq.symm
                       refine ⟨by simp [eraseTyOpt, hSigSh, EShape.toIR],
-                        .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
-                      intro γ ρ hρ; rw [hSigSh]; exact ht.tsubst .nil hρ.subValid
+                        .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
+                      intro γ ρ hρ; rw [hSigSh]; exact ht_b.tsubst .nil hρ.subValid
                   | some tB =>
                       obtain ⟨rV, hrV, h3⟩ := except_ok_bind h2
                       obtain ⟨irV, hirV, h4⟩ := except_ok_bind h3
@@ -3566,11 +4107,12 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       have hSigSh : eraseShape (.sigma A B) = .sigR (eraseShape B) :=
                         eraseShape_sigma_ns hEAeq.symm hEBeq.symm
                       refine ⟨by simp only [eraseTyOpt, hSigSh, EShape.toIR]; exact hEBeq,
-                        .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
+                        .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
                       intro γ ρ hρ
-                      have hPairTy := ht.tsubst .nil hρ.subValid
+                      have hPairTy := ht_b.tsubst .nil hρ.subValid
                       have hRelV := lowerRes_ir_extRelSh hSV hirV hρ
-                      rw [hSV.2.2.1 (B.tsubst1 u) rfl, eraseShape_tsubst1, ty_tsubst_tsubst1] at hRelV
+                      rw [hSV.2.2.1 (B.tsubst1 u) rfl (by rw [isF2Skeleton_tsubst]; exact hBf2),
+                        eraseShape_tsubst1, ty_tsubst_tsubst1] at hRelV
                       rw [hSigSh]
                       refine ⟨hPairTy, A.tsubst γ, B.tsubst (TSub.lift γ), .refl (hPairTy.tyWf hSig), ?_⟩
                       have hAwf : TyWf S [] .nil (A.tsubst γ) := (tyWf_inv_sigma (hPairTy.tyWf hSig)).1
@@ -3595,11 +4137,11 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       have hSigSh : eraseShape (.sigma A B) = .sigL (eraseShape A) :=
                         eraseShape_sigma_sn hEAeq.symm hEBeq.symm
                       refine ⟨by simp only [eraseTyOpt, hSigSh, EShape.toIR]; exact hEAeq,
-                        .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
+                        .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
                       intro γ ρ hρ
-                      have hPairTy := ht.tsubst .nil hρ.subValid
+                      have hPairTy := ht_b.tsubst .nil hρ.subValid
                       have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
-                      rw [hSU.2.2.1 A rfl] at hRelU
+                      rw [hSU.2.2.1 A rfl hAf2] at hRelU
                       rw [hSigSh]
                       refine ⟨hPairTy, A.tsubst γ, B.tsubst (TSub.lift γ), .refl (hPairTy.tyWf hSig), ?_⟩
                       have hAwf : TyWf S [] .nil (A.tsubst γ) := (tyWf_inv_sigma (hPairTy.tyWf hSig)).1
@@ -3623,13 +4165,14 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       have hSigSh : eraseShape (.sigma A B) = .sigB (eraseShape A) (eraseShape B) :=
                         eraseShape_sigma_ss hEAeq.symm hEBeq.symm
                       refine ⟨by simp only [eraseTyOpt, hSigSh, EShape.toIR]; rw [show (eraseShape A).toIR = some tA from hEAeq.symm, show (eraseShape B).toIR = some tB from hEBeq.symm],
-                        .refl (ht.tyWf hSig), fun _ h => by cases h; rfl, ?_⟩
+                        .refl (ht_b.tyWf hSig), fun _ h _ => by cases h; rfl, ?_⟩
                       intro γ ρ hρ
-                      have hPairTy := ht.tsubst .nil hρ.subValid
+                      have hPairTy := ht_b.tsubst .nil hρ.subValid
                       have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
-                      rw [hSU.2.2.1 A rfl] at hRelU
+                      rw [hSU.2.2.1 A rfl hAf2] at hRelU
                       have hRelV := lowerRes_ir_extRelSh hSV hirV hρ
-                      rw [hSV.2.2.1 (B.tsubst1 u) rfl, eraseShape_tsubst1, ty_tsubst_tsubst1] at hRelV
+                      rw [hSV.2.2.1 (B.tsubst1 u) rfl (by rw [isF2Skeleton_tsubst]; exact hBf2),
+                        eraseShape_tsubst1, ty_tsubst_tsubst1] at hRelV
                       rw [hSigSh]
                       exact ⟨hPairTy, A.tsubst γ, B.tsubst (TSub.lift γ), .refl (hPairTy.tyWf hSig),
                         u.tsubst γ, v.tsubst γ, .refl, .refl hPairTy, hRelU, hRelV⟩
@@ -3637,141 +4180,261 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               simp [lowerTmWith.lowerBody] at hB
   | .fst p =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨A0, B0, hpTy, hTyEq⟩ := ht.inv_fst hSig
-      obtain ⟨rP, hrP, h1⟩ := except_ok_bind hB
-      have hSP := ihSub ec p none hpTy (fun _ h => nomatch h) hrP
-      cases hRty : rP.ty with
-      | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
-          rw [hRty] at h1; cases h1
-      | sigma A B =>
-          rw [hRty] at h1
-          have hSigEq : TyEq S [] Γ (.sigma A B) (.sigma A0 B0) := by rw [← hRty]; exact hSP.2.1
-          obtain ⟨hAA0, _⟩ := hSigEq.sigma_inj hSig
-          have hAT : TyEq S [] Γ A T_true := hAA0.trans hTyEq
-          obtain ⟨eA, hEA, h2⟩ := except_ok_bind h1
-          obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
-          have hEAeq := eraseCoreTy_ok_eq hEA
-          have hEBeq := eraseCoreTy_ok_eq hEB
-          cases eA with
-          | none =>
-              refine finishLower_sound hSig exp hExp ⟨hEAeq, hAT, (fun _ h => nomatch h), ?_⟩ h3
-              intro γ ρ hρ
-              have hpAB : HasType S [] Γ p (.sigma A B) := .conv hpTy hSigEq.sym
-              exact extRelSh_erased hEAeq.symm ((HasType.fst hpAB).tsubst .nil hρ.subValid)
-          | some tA =>
-              cases eB with
-              | none =>
-                  obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
-                  refine finishLower_sound hSig exp hExp ⟨hEAeq, hAT, (fun _ h => nomatch h), ?_⟩ hFin
-                  intro γ ρ hρ
-                  have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
-                  rw [hRty, eraseShape_sigma_sn hEAeq.symm hEBeq.symm] at hRelP0
-                  have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
-                  exact ExtRelSh.elim_sigL hSig hRelP
-              | some tB =>
-                  obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
-                  refine finishLower_sound hSig exp hExp ⟨hEAeq, hAT, (fun _ h => nomatch h), ?_⟩ hFin
-                  intro γ ρ hρ
-                  have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
-                  rw [hRty, eraseShape_sigma_ss hEAeq.symm hEBeq.symm] at hRelP0
-                  have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
-                  have hPγ := hRelP.hasType
-                  obtain ⟨t1, t2, hst, heq, h1r, h2r⟩ := ExtRelSh.elim_sigB hSig hRelP
-                  have hFstSt : CSteps S (.fst (p.tsubst γ)) t1 :=
-                    (CSteps.fst hst).trans (.single .sigma_fst)
-                  have hAwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).1
-                  have hBwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).2
-                  have hFstEq : TmEq S [] .nil (.fst (p.tsubst γ)) t1 (A.tsubst γ) :=
-                    (TmEq.fst_cong heq).trans (TmEq.sigma_fst_beta hAwf hBwf h1r.hasType h2r.hasType)
-                  exact ExtRelSh.expand hSig (.fst hPγ) hFstSt hFstEq h1r
+      obtain ⟨A0, B0, hpTy, hTyEq⟩ := ht_b.inv_fst hSig
+      cases hwh : extWhnfTm normFuel S p with
+      | none => rw [hwh] at hB; cases hB
+      | some p' =>
+          rw [hwh] at hB
+          have hredP : TmRed S p p' := extWhnfTm_red normFuel S hwh
+          have hFstGeneral :
+              (match lowerNext chain ec p none with
+               | .ok rP =>
+                   match rP.ty with
+                   | .sigma A B => do
+                       let eA ← eraseCoreTy A
+                       let eB ← eraseCoreTy B
+                       match eA, eB with
+                       | none, _ => finishLower exp_b { ty := A, irTy := none, expr := .erased }
+                       | some tA, none => do
+                           let irP ← expectIR tA rP
+                           finishLower exp_b { ty := A, irTy := some tA, expr := .kept irP }
+                       | some tA, some tB => do
+                           let irP ← expectIR (.pair tA tB) rP
+                           finishLower exp_b { ty := A, irTy := some tA, expr := .kept (.fst irP) }
+                   | _ => .error .expectedSigma
+               | .error (.liveCubicalOp _) =>
+                   if p' = p then .error (.liveCubicalOp chain)
+                   else lowerNext chain ec (.fst p') exp_b
+               | .error err => .error err) = .ok res →
+              LowerSound S ec (.fst p) T_b exp_b res := by
+            intro hG
+            cases hrP : lowerNext chain ec p none with
+            | error err =>
+                rw [hrP] at hG
+                cases err with
+                | liveCubicalOp _ =>
+                    by_cases hsame : p' = p
+                    · simp [hsame] at hG
+                    · simp only [hsame, ↓reduceIte] at hG
+                      have hred : TmRed S (.fst p) (.fst p') := .fst_step hredP
+                      exact lowerSound_of_tmRed hSig ht_b hred
+                        (ihNext (hred.sound hSig ht_b).2 hExpOnly hG)
+                | unknownEntry _ | dependsOnAxiom _ _ | dependsOnOpaque _ _ | unsupportedEmptyType
+                | erasedExportType | nonDataExportType | fuelExhausted _ | cannotInfer
+                | expectedPi | expectedSigma | expectedSum | irTypeMismatch => cases hG
+            | ok rP =>
+                rw [hrP] at hG; dsimp only at hG
+                have hSP := ihSub ec p none hpTy (fun _ h => nomatch h) hrP
+                cases hRty : rP.ty with
+                | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
+                    rw [hRty] at hG; cases hG
+                | sigma A B =>
+                    rw [hRty] at hG
+                    have hSigEq : TyEq S [] Γ (.sigma A B) (.sigma A0 B0) := by rw [← hRty]; exact hSP.2.1
+                    obtain ⟨hAA0, _⟩ := hSigEq.sigma_inj hSig
+                    have hAT : TyEq S [] Γ A T_b := hAA0.trans hTyEq
+                    obtain ⟨eA, hEA, h2⟩ := except_ok_bind hG
+                    obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
+                    have hEAeq := eraseCoreTy_ok_eq hEA
+                    have hEBeq := eraseCoreTy_ok_eq hEB
+                    cases eA with
+                    | none =>
+                        refine finishLower_sound hSig exp_b hExpOnly ⟨hEAeq, hAT, (fun _ h _ => nomatch h), ?_⟩ h3
+                        intro γ ρ hρ
+                        have hpAB : HasType S [] Γ p (.sigma A B) := .conv hpTy hSigEq.sym
+                        exact extRelSh_erased hEAeq.symm ((HasType.fst hpAB).tsubst .nil hρ.subValid)
+                    | some tA =>
+                        cases eB with
+                        | none =>
+                            obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
+                            refine finishLower_sound hSig exp_b hExpOnly ⟨hEAeq, hAT, (fun _ h _ => nomatch h), ?_⟩ hFin
+                            intro γ ρ hρ
+                            have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
+                            rw [hRty, eraseShape_sigma_sn hEAeq.symm hEBeq.symm] at hRelP0
+                            have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
+                            exact ExtRelSh.elim_sigL hSig hRelP
+                        | some tB =>
+                            obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
+                            refine finishLower_sound hSig exp_b hExpOnly ⟨hEAeq, hAT, (fun _ h _ => nomatch h), ?_⟩ hFin
+                            intro γ ρ hρ
+                            have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
+                            rw [hRty, eraseShape_sigma_ss hEAeq.symm hEBeq.symm] at hRelP0
+                            have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
+                            have hPγ := hRelP.hasType
+                            obtain ⟨t1, t2, hst, heq, h1r, h2r⟩ := ExtRelSh.elim_sigB hSig hRelP
+                            have hFstSt : CSteps S (.fst (p.tsubst γ)) t1 :=
+                              (CSteps.fst hst).trans (.single .sigma_fst)
+                            have hAwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).1
+                            have hBwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).2
+                            have hFstEq : TmEq S [] .nil (.fst (p.tsubst γ)) t1 (A.tsubst γ) :=
+                              (TmEq.fst_cong heq).trans (TmEq.sigma_fst_beta hAwf hBwf h1r.hasType h2r.hasType)
+                            exact ExtRelSh.expand hSig (.fst hPγ) hFstSt hFstEq h1r
+          cases p' with
+          | pair a b =>
+              have hred : TmRed S (.fst p) a := (TmRed.fst_step hredP).trans .sigma_fst
+              exact lowerSound_of_tmRed hSig ht_b hred
+                (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+          | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+          | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
+          | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+          | fhcom _ _ _ _ _ _ | ann _ _
+          | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+          | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+          | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+              exact hFstGeneral hB
   | .snd p =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨A0, B0, hpTy, hTyEq⟩ := ht.inv_snd hSig
-      obtain ⟨rP, hrP, h1⟩ := except_ok_bind hB
-      have hSP := ihSub ec p none hpTy (fun _ h => nomatch h) hrP
-      cases hRty : rP.ty with
-      | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
-          rw [hRty] at h1; cases h1
-      | sigma A B =>
-          rw [hRty] at h1
-          have hSigEq : TyEq S [] Γ (.sigma A B) (.sigma A0 B0) := by rw [← hRty]; exact hSP.2.1
-          obtain ⟨_, hBB0⟩ := hSigEq.sigma_inj hSig
-          have hpAB : HasType S [] Γ p (.sigma A B) := .conv hpTy hSigEq.sym
-          have hBT : TyEq S [] Γ (B.tsubst1 (.fst p)) T_true :=
-            (hBB0.tsubst1 ht.ctxWf (.fst hpAB)).trans hTyEq
-          obtain ⟨eA, hEA, h2⟩ := except_ok_bind h1
-          obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
-          have hEAeq := eraseCoreTy_ok_eq hEA
-          have hEBeq := eraseCoreTy_ok_eq hEB
-          cases eB with
-          | none =>
-              have hEr : eraseTyOpt (B.tsubst1 (.fst p)) = none := by
-                rw [eraseTyOpt_tsubst1]; exact hEBeq.symm
-              refine finishLower_sound hSig exp hExp ⟨hEr.symm, hBT, (fun _ h => nomatch h), ?_⟩ h3
-              intro γ ρ hρ
-              exact extRelSh_erased hEr ((HasType.snd hpAB).tsubst .nil hρ.subValid)
-          | some tB =>
-              cases eA with
-              | none =>
-                  obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
-                  refine finishLower_sound hSig exp hExp
-                    ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBT, (fun _ h => nomatch h), ?_⟩ hFin
-                  intro γ ρ hρ
-                  have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
-                  rw [hRty, eraseShape_sigma_ns hEAeq.symm hEBeq.symm] at hRelP0
-                  have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
-                  rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
-                  exact ExtRelSh.elim_sigR hSig hRelP
-              | some tA =>
-                  obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
-                  refine finishLower_sound hSig exp hExp
-                    ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBT, (fun _ h => nomatch h), ?_⟩ hFin
-                  intro γ ρ hρ
-                  have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
-                  rw [hRty, eraseShape_sigma_ss hEAeq.symm hEBeq.symm] at hRelP0
-                  have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
-                  have hPγ := hRelP.hasType
-                  obtain ⟨t1, t2, hst, heq, h1r, h2r⟩ := ExtRelSh.elim_sigB hSig hRelP
-                  have hAwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).1
-                  have hBwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).2
-                  have hFstPair : HasType S [] .nil (.fst (.pair t1 t2)) (A.tsubst γ) :=
-                    .fst (.pair hAwf hBwf h1r.hasType h2r.hasType)
-                  have hFstEq1 : TmEq S [] .nil (.fst (p.tsubst γ)) (.fst (.pair t1 t2)) (A.tsubst γ) :=
-                    .fst_cong heq
-                  have hFstEq2 : TmEq S [] .nil (.fst (.pair t1 t2)) t1 (A.tsubst γ) :=
-                    TmEq.sigma_fst_beta hAwf hBwf h1r.hasType h2r.hasType
-                  have hTyConv1 := (TyEq.tsubst1_cong .nil hBwf hFstPair hFstEq2).sym
-                  have hTyConv2 := (TyEq.tsubst1_cong .nil hBwf (.fst hPγ) hFstEq1).sym
-                  have hSndSt : CSteps S (.snd (p.tsubst γ)) t2 :=
-                    (CSteps.snd hst).trans (.single .sigma_snd)
-                  have hSndEq : TmEq S [] .nil (.snd (p.tsubst γ)) t2
-                      ((B.tsubst (TSub.lift γ)).tsubst1 (.fst (p.tsubst γ))) :=
-                    (TmEq.snd_cong heq).trans
-                      (((TmEq.sigma_snd_beta hAwf hBwf h1r.hasType h2r.hasType).conv hTyConv1).conv hTyConv2)
-                  have h2r' := ExtRelSh.conv (hTyConv1.trans hTyConv2) h2r
-                  rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
-                  exact ExtRelSh.expand hSig (.snd hPγ) hSndSt hSndEq h2r'
+      obtain ⟨A0, B0, hpTy, hTyEq⟩ := ht_b.inv_snd hSig
+      cases hwh : extWhnfTm normFuel S p with
+      | none => rw [hwh] at hB; cases hB
+      | some p' =>
+          rw [hwh] at hB
+          have hredP : TmRed S p p' := extWhnfTm_red normFuel S hwh
+          have hSndGeneral :
+              (match lowerNext chain ec p none with
+               | .ok rP =>
+                   match rP.ty with
+                   | .sigma A B => do
+                       let eA ← eraseCoreTy A
+                       let eB ← eraseCoreTy B
+                       match eA, eB with
+                       | _, none => finishLower exp_b { ty := B.tsubst1 (.fst p), irTy := none, expr := .erased }
+                       | none, some tB => do
+                           let irP ← expectIR tB rP
+                           finishLower exp_b { ty := B.tsubst1 (.fst p), irTy := some tB, expr := .kept irP }
+                       | some tA, some tB => do
+                           let irP ← expectIR (.pair tA tB) rP
+                           finishLower exp_b { ty := B.tsubst1 (.fst p), irTy := some tB, expr := .kept (.snd irP) }
+                   | _ => .error .expectedSigma
+               | .error (.liveCubicalOp _) =>
+                   if p' = p then .error (.liveCubicalOp chain)
+                   else lowerNext chain ec (.snd p') exp_b
+               | .error err => .error err) = .ok res →
+              LowerSound S ec (.snd p) T_b exp_b res := by
+            intro hG
+            cases hrP : lowerNext chain ec p none with
+            | error err =>
+                rw [hrP] at hG
+                cases err with
+                | liveCubicalOp _ =>
+                    by_cases hsame : p' = p
+                    · simp [hsame] at hG
+                    · simp only [hsame, ↓reduceIte] at hG
+                      have hred : TmRed S (.snd p) (.snd p') := .snd_step hredP
+                      exact lowerSound_of_tmRed hSig ht_b hred
+                        (ihNext (hred.sound hSig ht_b).2 hExpOnly hG)
+                | unknownEntry _ | dependsOnAxiom _ _ | dependsOnOpaque _ _ | unsupportedEmptyType
+                | erasedExportType | nonDataExportType | fuelExhausted _ | cannotInfer
+                | expectedPi | expectedSigma | expectedSum | irTypeMismatch => cases hG
+            | ok rP =>
+                rw [hrP] at hG; dsimp only at hG
+                have hSP := ihSub ec p none hpTy (fun _ h => nomatch h) hrP
+                cases hRty : rP.ty with
+                | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
+                    rw [hRty] at hG; cases hG
+                | sigma A B =>
+                    rw [hRty] at hG
+                    have hSigEq : TyEq S [] Γ (.sigma A B) (.sigma A0 B0) := by rw [← hRty]; exact hSP.2.1
+                    obtain ⟨_, hBB0⟩ := hSigEq.sigma_inj hSig
+                    have hpAB : HasType S [] Γ p (.sigma A B) := .conv hpTy hSigEq.sym
+                    have hBT : TyEq S [] Γ (B.tsubst1 (.fst p)) T_b :=
+                      (hBB0.tsubst1 ht_b.ctxWf (.fst hpAB)).trans hTyEq
+                    obtain ⟨eA, hEA, h2⟩ := except_ok_bind hG
+                    obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
+                    have hEAeq := eraseCoreTy_ok_eq hEA
+                    have hEBeq := eraseCoreTy_ok_eq hEB
+                    cases eB with
+                    | none =>
+                        have hEr : eraseTyOpt (B.tsubst1 (.fst p)) = none := by
+                          rw [eraseTyOpt_tsubst1]; exact hEBeq.symm
+                        refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hBT, (fun _ h _ => nomatch h), ?_⟩ h3
+                        intro γ ρ hρ
+                        exact extRelSh_erased hEr ((HasType.snd hpAB).tsubst .nil hρ.subValid)
+                    | some tB =>
+                        cases eA with
+                        | none =>
+                            obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
+                            refine finishLower_sound hSig exp_b hExpOnly
+                              ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBT, (fun _ h _ => nomatch h), ?_⟩ hFin
+                            intro γ ρ hρ
+                            have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
+                            rw [hRty, eraseShape_sigma_ns hEAeq.symm hEBeq.symm] at hRelP0
+                            have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
+                            rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
+                            exact ExtRelSh.elim_sigR hSig hRelP
+                        | some tA =>
+                            obtain ⟨irP, hirP, hFin⟩ := except_ok_bind h3
+                            refine finishLower_sound hSig exp_b hExpOnly
+                              ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBT, (fun _ h _ => nomatch h), ?_⟩ hFin
+                            intro γ ρ hρ
+                            have hRelP0 := lowerRes_ir_extRelSh hSP hirP hρ
+                            rw [hRty, eraseShape_sigma_ss hEAeq.symm hEBeq.symm] at hRelP0
+                            have hRelP := ExtRelSh.conv (hSigEq.sym.tsubst .nil hρ.subValid) hRelP0
+                            have hPγ := hRelP.hasType
+                            obtain ⟨t1, t2, hst, heq, h1r, h2r⟩ := ExtRelSh.elim_sigB hSig hRelP
+                            have hAwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).1
+                            have hBwf := (tyWf_inv_sigma (hPγ.tyWf hSig)).2
+                            have hFstPair : HasType S [] .nil (.fst (.pair t1 t2)) (A.tsubst γ) :=
+                              .fst (.pair hAwf hBwf h1r.hasType h2r.hasType)
+                            have hFstEq1 : TmEq S [] .nil (.fst (p.tsubst γ)) (.fst (.pair t1 t2)) (A.tsubst γ) :=
+                              .fst_cong heq
+                            have hFstEq2 : TmEq S [] .nil (.fst (.pair t1 t2)) t1 (A.tsubst γ) :=
+                              TmEq.sigma_fst_beta hAwf hBwf h1r.hasType h2r.hasType
+                            have hTyConv1 := (TyEq.tsubst1_cong .nil hBwf hFstPair hFstEq2).sym
+                            have hTyConv2 := (TyEq.tsubst1_cong .nil hBwf (.fst hPγ) hFstEq1).sym
+                            have hSndSt : CSteps S (.snd (p.tsubst γ)) t2 :=
+                              (CSteps.snd hst).trans (.single .sigma_snd)
+                            have hSndEq : TmEq S [] .nil (.snd (p.tsubst γ)) t2
+                                ((B.tsubst (TSub.lift γ)).tsubst1 (.fst (p.tsubst γ))) :=
+                              (TmEq.snd_cong heq).trans
+                                (((TmEq.sigma_snd_beta hAwf hBwf h1r.hasType h2r.hasType).conv hTyConv1).conv hTyConv2)
+                            have h2r' := ExtRelSh.conv (hTyConv1.trans hTyConv2) h2r
+                            rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
+                            exact ExtRelSh.expand hSig (.snd hPγ) hSndSt hSndEq h2r'
+          cases p' with
+          | pair a b =>
+              have hred : TmRed S (.snd p) b := (TmRed.snd_step hredP).trans .sigma_snd
+              exact lowerSound_of_tmRed hSig ht_b hred
+                (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+          | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+          | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
+          | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+          | fhcom _ _ _ _ _ _ | ann _ _
+          | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+          | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+          | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+              exact hSndGeneral hB
   | .plam _ => simp [lowerTmWith.lowerBody] at hB
   | .papp p r =>
+      simp only [lowerTmWith.lowerBody] at hB
+      have hPappWhnf :
+          (match extWhnfTm normFuel S p with
+           | none => Except.error (ExtractErr.fuelExhausted chain)
+           | some (.plam body) => lowerNext chain ec (body.dsubst1 r) exp_b
+           | some _ => Except.error (ExtractErr.liveCubicalOp chain)) = .ok res →
+          LowerSound S ec (.papp p r) T_b exp_b res := by
+        intro hW
+        cases hwh : extWhnfTm normFuel S p with
+        | none => rw [hwh] at hW; cases hW
+        | some p' =>
+            rw [hwh] at hW
+            cases p' with
+            | plam body =>
+                have hred : TmRed S (.papp p r) (body.dsubst1 r) :=
+                  (TmRed.papp_step (extWhnfTm_red normFuel S hwh)).trans .papp_plam
+                exact lowerSound_of_tmRed hSig ht_b hred
+                  (ihNext (hred.sound hSig ht_b).2 hExpOnly hW)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ => cases hW
       cases p with
       | plam body =>
-          simp only [lowerTmWith.lowerBody] at hB
-          obtain ⟨A, a0, a1, hpTy, hTyEq⟩ := ht.inv_papp hSig
-          obtain ⟨A', a0', a1', hA'wf, hBodyTy, h0, h1, hPathEq⟩ := hpTy.inv_plam hSig
-          have hA'A := hPathEq.pathP_inj hSig
-          have hRedTy : HasType S [] Γ (body.dsubst1 r) T_true :=
-            .conv (hBodyTy.dsubst1 r) ((hA'A.dsubst1 r).trans hTyEq)
-          obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := ihNext hRedTy hExp hB
-          refine ⟨hIr, hRTy, hRExp, ?_⟩
-          intro γ ρ hρ
-          have hRelRed := hRRel γ ρ hρ
-          rw [tm_tsubst_dsubst1] at hRelRed
-          have hOrigTy : HasType S [] .nil ((Tm.papp (.plam body) r).tsubst γ) (res.ty.tsubst γ) :=
-            (HasType.conv ht hRTy.sym).tsubst .nil hρ.subValid
-          have hStep : CStep S ((Tm.papp (.plam body) r).tsubst γ)
-              ((body.tsubst (TSub.dshift γ)).dsubst1 r) := .papp_plam
-          obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
-          exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq hRelRed
+          exact lowerSound_of_tmRed hSig ht_b .papp_plam
+            (ihNext (TmRed.papp_plam.sound hSig ht_b).2 hExpOnly hB)
       | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
       | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
       | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
@@ -3779,165 +4442,239 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
       | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
       | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
-          simp [lowerTmWith.lowerBody] at hB
+          exact hPappWhnf hB
   | .abort => simp [lowerTmWith.lowerBody] at hB
   | .split φ t1 ψ u1 =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨_, _, ht1, hu1, _⟩ := ht.inv_split hSig
       cases hφ : extCofEval0 φ with
       | true =>
           rw [hφ] at hB; simp only [↓reduceIte] at hB
-          have hφE := extCofEval0_sound hφ
-          have ht1' : HasType S [] Γ t1 T_true :=
-            ht1.faceCut (fun c hc => by cases hc with | head => exact hφE | tail _ hm => nomatch hm)
-          obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := ihNext ht1' hExp hB
-          refine ⟨hIr, hRTy, hRExp, ?_⟩
-          intro γ ρ hρ
-          have hOrigTy : HasType S [] .nil ((Tm.split φ t1 ψ u1).tsubst γ) (res.ty.tsubst γ) :=
-            (HasType.conv ht hRTy.sym).tsubst .nil hρ.subValid
-          have hStep : CStep S ((Tm.split φ t1 ψ u1).tsubst γ) (t1.tsubst γ) := .split_l hφ
-          obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
-          exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq (hRRel γ ρ hρ)
+          have hred : TmRed S (.split φ t1 ψ u1) t1 := .split_l hφ
+          exact lowerSound_of_tmRed hSig ht_b hred
+            (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
       | false =>
           rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
           cases hψ : extCofEval0 ψ with
           | true =>
               rw [hψ] at hB; simp only [↓reduceIte] at hB
-              have hψE := extCofEval0_sound hψ
-              have hu1' : HasType S [] Γ u1 T_true :=
-                hu1.faceCut (fun c hc => by cases hc with | head => exact hψE | tail _ hm => nomatch hm)
-              obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := ihNext hu1' hExp hB
-              refine ⟨hIr, hRTy, hRExp, ?_⟩
-              intro γ ρ hρ
-              have hOrigTy : HasType S [] .nil ((Tm.split φ t1 ψ u1).tsubst γ) (res.ty.tsubst γ) :=
-                (HasType.conv ht hRTy.sym).tsubst .nil hρ.subValid
-              have hStep : CStep S ((Tm.split φ t1 ψ u1).tsubst γ) (u1.tsubst γ) := .split_r hψ
-              obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hOrigTy
-              exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq (hRRel γ ρ hρ)
+              have hred : TmRed S (.split φ t1 ψ u1) u1 := .split_r hψ
+              exact lowerSound_of_tmRed hSig ht_b hred
+                (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
           | false => rw [hψ] at hB; simp at hB
   | .com A r r' φ t1 b1 =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨hAwf, ht1, hb1, hcap, hTyEq⟩ := ht.inv_com hSig
       by_cases hrr' : r = r'
       · subst hrr'
         simp only [↓reduceIte] at hB
-        obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
-        have hSB := ihSub ec b1 (some (A.dsubst1 r)) hb1 (fun _ h => by cases h; rfl) hrB
-        have hRBty : rB.ty = A.dsubst1 r := hSB.2.2.1 (A.dsubst1 r) rfl
-        have hComSound : LowerSound S ec (.com A r r φ t1 b1) T_true none
-            ⟨A.dsubst1 r, rB.irTy, rB.expr⟩ := by
-          refine ⟨by rw [← hRBty]; exact hSB.1, hTyEq, (fun _ h => nomatch h), ?_⟩
-          intro γ ρ hρ
-          have hRelB := hSB.2.2.2 γ ρ hρ
-          rw [hRBty] at hRelB
-          have hComTy : HasType S [] .nil ((Tm.com A r r φ t1 b1).tsubst γ) ((A.dsubst1 r).tsubst γ) :=
-            (HasType.com hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
-          have hStep : CStep S ((Tm.com A r r φ t1 b1).tsubst γ) (b1.tsubst γ) := .com_refl
-          obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hComTy
-          exact ExtRelSh.expand hSig hComTy (.single hStep) hTmEq hRelB
-        exact finishLower_sound hSig exp hExp hComSound hFin
+        exact lowerSound_of_tmRed hSig ht_b .com_refl
+          (ihNext (TmRed.com_refl.sound hSig ht_b).2 hExpOnly hB)
       · simp only [hrr', ↓reduceIte] at hB
         cases hφ : extCofEval0 φ with
         | true =>
             rw [hφ] at hB; simp only [↓reduceIte] at hB
-            obtain ⟨rT, hrT, hFin⟩ := except_ok_bind hB
-            have hφE := extCofEval0_sound hφ
-            have ht1r' : HasType S [] Γ (t1.dsubst1 r') (A.dsubst1 r') :=
-              (ht1.dsubst1_face r').faceCut
-                (fun c hc => by cases hc with | head => exact hφE | tail _ hm => nomatch hm)
-            have hST := ihSub ec (t1.dsubst1 r') (some (A.dsubst1 r')) ht1r'
-              (fun _ h => by cases h; rfl) hrT
-            have hRTty : rT.ty = A.dsubst1 r' := hST.2.2.1 (A.dsubst1 r') rfl
-            have hComSound : LowerSound S ec (.com A r r' φ t1 b1) T_true none rT := by
-              refine ⟨hST.1, by rw [hRTty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
-              intro γ ρ hρ
-              have hRelT := hST.2.2.2 γ ρ hρ
-              rw [hRTty, tm_tsubst_dsubst1] at hRelT
-              rw [hRTty]
-              have hComTy : HasType S [] .nil ((Tm.com A r r' φ t1 b1).tsubst γ) ((A.dsubst1 r').tsubst γ) :=
-                (HasType.com hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
-              have hStep : CStep S ((Tm.com A r r' φ t1 b1).tsubst γ)
-                  ((t1.tsubst (TSub.dshift γ)).dsubst1 r') := .com_face hφ
-              obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hComTy
-              exact ExtRelSh.expand hSig hComTy (.single hStep) hTmEq hRelT
-            exact finishLower_sound hSig exp hExp hComSound hFin
+            have hred : TmRed S (.com A r r' φ t1 b1) (t1.dsubst1 r') := .com_face hφ
+            exact lowerSound_of_tmRed hSig ht_b hred
+              (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
         | false =>
             rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
-            cases hguard : (isRefutable0 φ && A.isF2Skeleton) with
-            | true =>
-                rw [hguard] at hB; simp only [↓reduceIte] at hB
-                simp only [Bool.and_eq_true] at hguard
-                obtain ⟨href, hf2⟩ := hguard
-                obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
-                have hSB := ihSub ec b1 (some (A.dsubst1 r)) hb1
-                  (fun _ h => by cases h; rfl) hrB
-                have hRBty : rB.ty = A.dsubst1 r := hSB.2.2.1 (A.dsubst1 r) rfl
-                have hIrEq : rB.irTy = eraseTyOpt (A.dsubst1 r') := by
-                  rw [hSB.1, hRBty, Ty.dsubst1, Ty.dsubst1, eraseTyOpt_dsubst, eraseTyOpt_dsubst]
-                have hComSound : LowerSound S ec (.com A r r' φ t1 b1) T_true none
-                    ⟨A.dsubst1 r', rB.irTy, rB.expr⟩ := by
-                  refine ⟨hIrEq, hTyEq, (fun _ h => nomatch h), ?_⟩
-                  intro γ ρ hρ
-                  have hRelB := hSB.2.2.2 γ ρ hρ
-                  rw [hRBty, ty_tsubst_dsubst1, Ty.dsubst1, eraseShape_dsubst] at hRelB
-                  rw [ty_tsubst_dsubst1, Tm.tsubst, Ty.dsubst1, eraseShape_dsubst]
-                  have hAγ : TyWf S [] .nil (A.tsubst (TSub.dshift γ)) :=
-                    hAwf.tsubst .nil hρ.subValid.dshift
-                  have htγ : HasType S [φ.dshift] .nil (t1.tsubst (TSub.dshift γ)) (A.tsubst (TSub.dshift γ)) :=
-                    ht1.tsubst .nil (hρ.subValid.dshift.faceCons φ.dshift)
-                  have hf2γ : (A.tsubst (TSub.dshift γ)).isF2Skeleton = true := by
-                    rw [isF2Skeleton_tsubst]; exact hf2
-                  have hres := com_refutable_extRelSh hSig hf2γ (r' := r') href hAγ htγ
-                    (by rw [eraseShape_tsubst]; exact hRelB)
-                  rw [eraseShape_tsubst] at hres; exact hres
-                exact finishLower_sound hSig exp hExp hComSound hFin
-            | false => rw [hguard] at hB; simp at hB
+            cases hNormA : extNormTy normFuel S A with
+            | none => rw [hNormA] at hB; cases hB
+            | some A' =>
+                rw [hNormA] at hB; dsimp only at hB
+                have hStepA : TmRed S (.com A r r' φ t1 b1) (.com A' r r' φ t1 b1) :=
+                  .com_ty_step (extNormTy_red normFuel S hNormA)
+                have htA' : HasType S [] Γ (.com A' r r' φ t1 b1) T_b :=
+                  (hStepA.sound hSig ht_b).2
+                refine lowerSound_of_tmRed hSig ht_b hStepA ?_
+                cases hguard : (isRefutable0 φ && A'.isF2Skeleton) with
+                | true =>
+                    rw [hguard] at hB; simp only [↓reduceIte] at hB
+                    simp only [Bool.and_eq_true] at hguard
+                    obtain ⟨href, hf2⟩ := hguard
+                    obtain ⟨hA'wf, ht1, hb1, _, hTyEq⟩ := htA'.inv_com hSig
+                    obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
+                    have hSB := ihSub ec b1 (some (A'.dsubst1 r)) hb1
+                      (fun _ h => by cases h; rfl) hrB
+                    have hRBty : rB.ty = A'.dsubst1 r :=
+                      hSB.2.2.1 (A'.dsubst1 r) rfl (by rw [Ty.dsubst1, isF2Skeleton_dsubst]; exact hf2)
+                    have hIrEq : rB.irTy = eraseTyOpt (A'.dsubst1 r') := by
+                      rw [hSB.1, hRBty, Ty.dsubst1, Ty.dsubst1, eraseTyOpt_dsubst, eraseTyOpt_dsubst]
+                    have hComSound : LowerSound S ec (.com A' r r' φ t1 b1) T_b none
+                        ⟨A'.dsubst1 r', rB.irTy, rB.expr⟩ := by
+                      refine ⟨hIrEq, hTyEq, (fun _ h _ => nomatch h), ?_⟩
+                      intro γ ρ hρ
+                      have hRelB := hSB.2.2.2 γ ρ hρ
+                      rw [hRBty, ty_tsubst_dsubst1, Ty.dsubst1, eraseShape_dsubst] at hRelB
+                      rw [ty_tsubst_dsubst1, Tm.tsubst, Ty.dsubst1, eraseShape_dsubst]
+                      have hAγ : TyWf S [] .nil (A'.tsubst (TSub.dshift γ)) :=
+                        hA'wf.tsubst .nil hρ.subValid.dshift
+                      have htγ : HasType S [φ.dshift] .nil (t1.tsubst (TSub.dshift γ)) (A'.tsubst (TSub.dshift γ)) :=
+                        ht1.tsubst .nil (hρ.subValid.dshift.faceCons φ.dshift)
+                      have hf2γ : (A'.tsubst (TSub.dshift γ)).isF2Skeleton = true := by
+                        rw [isF2Skeleton_tsubst]; exact hf2
+                      have hres := com_refutable_extRelSh hSig hf2γ (r' := r') href hAγ htγ
+                        (by rw [eraseShape_tsubst]; exact hRelB)
+                      rw [eraseShape_tsubst] at hres; exact hres
+                    exact finishLower_sound hSig exp_b hExpOnly hComSound hFin
+                | false =>
+                    rw [hguard] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
+                    cases A' with
+                    | glue α T e B =>
+                        exact lowerSound_of_tmRed hSig htA' .com_glue
+                          (ihNext (TmRed.com_glue.sound hSig htA').2 hExpOnly hB)
+                    | pi A1 B1 =>
+                        exact lowerSound_of_tmRed hSig htA' .com_pi
+                          (ihNext (TmRed.com_pi.sound hSig htA').2 hExpOnly hB)
+                    | sigma A1 B1 =>
+                        exact lowerSound_of_tmRed hSig htA' .com_sigma
+                          (ihNext (TmRed.com_sigma.sound hSig htA').2 hExpOnly hB)
+                    | u l =>
+                        exact lowerSound_of_tmRed hSig htA' .com_u
+                          (ihNext (TmRed.com_u.sound hSig htA').2 hExpOnly hB)
+                    | el a =>
+                        cases a with
+                        | papp p d0 =>
+                            cases p with
+                            | boolRec C scr p1 p2 =>
+                                cases d0 with
+                                | var i =>
+                                    have hi : i = 0 := Fin.ext (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ i.isLt))
+                                    subst hi
+                                    cases hLift : (liftBool && isRefutable0 φ) with
+                                    | false => rw [hLift] at hB; simp at hB
+                                    | true =>
+                                        rw [hLift] at hB; simp only [↓reduceIte] at hB
+                                        simp only [Bool.and_eq_true] at hLift
+                                        obtain ⟨_, href⟩ := hLift
+                                        cases hscr : tryUnshiftTm0 scr with
+                                        | none => rw [hscr] at hB; cases hB
+                                        | some scr0 =>
+                                            cases hC0 : tryUnshiftTyVar0 C with
+                                            | none => rw [hscr, hC0] at hB; cases hB
+                                            | some C0 =>
+                                                rw [hscr, hC0] at hB
+                                                obtain ⟨rScr, hrScr, h1⟩ := except_ok_bind hB
+                                                obtain ⟨irScr, hirScr, h2⟩ := except_ok_bind h1
+                                                obtain ⟨r0, hr0, h3⟩ := except_ok_bind h2
+                                                obtain ⟨r1, hr1, h4⟩ := except_ok_bind h3
+                                                obtain ⟨hscr0, hCom1, hCom2, hA1T, hA2A1⟩ :=
+                                                  liftBool_com_branch_hasType hSig htA' href hscr hC0
+                                                have hSScr := ihSub ec scr0 (some .bool) hscr0
+                                                  (fun _ h => by cases h; rfl) hrScr
+                                                have hCom1T : HasType S [] Γ (.com (.el (.papp p1 (.var 0))) r r' φ t1 b1) T_b :=
+                                                  .conv hCom1 hA1T
+                                                have hS0 := ihSub ec (.com (.el (.papp p1 (.var 0))) r r' φ t1 b1)
+                                                  exp_b hCom1T hExpOnly hr0
+                                                have hCom2R0 : HasType S [] Γ (.com (.el (.papp p2 (.var 0))) r r' φ t1 b1) r0.ty :=
+                                                  .conv hCom2 ((hA2A1.trans hA1T).trans hS0.2.1.sym)
+                                                have hS1 := ihSub ec (.com (.el (.papp p2 (.var 0))) r r' φ t1 b1)
+                                                  (some r0.ty) hCom2R0 (fun _ h => by cases h; rfl) hr1
+                                                have hscrEq : scr0.dshift = scr := tryUnshiftTm0_sound hscr
+                                                cases r0 with
+                                                | mk r0ty r0ir r0ex =>
+                                                    cases r0ex with
+                                                    | erased =>
+                                                        have hEr : eraseTyOpt r0ty = none := hS0.1.symm
+                                                        refine finishLower_sound hSig exp_b hExpOnly
+                                                          ⟨hEr.symm, hS0.2.1, (fun _ h _ => nomatch h), ?_⟩ h4
+                                                        intro γ ρ hρ
+                                                        exact extRelSh_erased hEr
+                                                          ((HasType.conv htA' hS0.2.1.sym).tsubst .nil hρ.subValid)
+                                                    | kept ir0 =>
+                                                        rename_i T
+                                                        by_cases hShEq : eraseShape r1.ty = eraseShape r0ty
+                                                        · simp only [hShEq, ↓reduceIte] at h4
+                                                          obtain ⟨ir1, hir1, hFin⟩ := except_ok_bind h4
+                                                          refine finishLower_sound hSig exp_b hExpOnly
+                                                            (res := ⟨r0ty, some T, .kept (.ite irScr ir0 ir1)⟩)
+                                                            ⟨hS0.1, hS0.2.1, (fun _ h _ => nomatch h), ?_⟩ hFin
+                                                          intro γ ρ hρ
+                                                          have hRelScr := lowerRes_ir_extRelSh hSScr hirScr hρ
+                                                          rw [hSScr.2.2.1 .bool rfl rfl] at hRelScr
+                                                          have hRel0 := hS0.2.2.2 γ ρ hρ
+                                                          have hRel1 := lowerRes_ir_extRelSh hS1 hir1 hρ
+                                                          rw [hShEq] at hRel1
+                                                          have hComTy : HasType S [] .nil
+                                                              ((Tm.com (.el (.papp (.boolRec C scr p1 p2) (.var 0))) r r' φ t1 b1).tsubst γ)
+                                                              (r0ty.tsubst γ) :=
+                                                            (HasType.conv htA' hS0.2.1.sym).tsubst .nil hρ.subValid
+                                                          have hScrSub : scr.tsubst (TSub.dshift γ) = (scr0.tsubst γ).dshift := by
+                                                            rw [← hscrEq, tm_dshift_tsubst_dshift]
+                                                          simp only [OptIRExpr.eval, IRExpr.eval]
+                                                          cases hb : irScr.eval ρ with
+                                                          | true =>
+                                                              rw [hb] at hRelScr
+                                                              simp only [↓reduceIte]
+                                                              have hSt1 : CSteps S
+                                                                  ((Tm.com (.el (.papp (.boolRec C scr p1 p2) (.var 0))) r r' φ t1 b1).tsubst γ)
+                                                                  ((Tm.com (.el (.papp p1 (.var 0))) r r' φ t1 b1).tsubst γ) := by
+                                                                simp only [Tm.tsubst, Ty.tsubst, hScrSub]
+                                                                exact (CSteps.com_el_papp_boolRec hRelScr.2.2.1).trans
+                                                                  (.single (.red (.com_ty_step (.el_cong (.papp_step .boolRec_true)))))
+                                                              obtain ⟨hTmEq, _⟩ := hSt1.preserves hSig hComTy
+                                                              exact ExtRelSh.expand hSig hComTy hSt1 hTmEq hRel0
+                                                          | false =>
+                                                              rw [hb] at hRelScr
+                                                              simp only [Bool.false_eq_true, ↓reduceIte]
+                                                              have hSt2 : CSteps S
+                                                                  ((Tm.com (.el (.papp (.boolRec C scr p1 p2) (.var 0))) r r' φ t1 b1).tsubst γ)
+                                                                  ((Tm.com (.el (.papp p2 (.var 0))) r r' φ t1 b1).tsubst γ) := by
+                                                                simp only [Tm.tsubst, Ty.tsubst, hScrSub]
+                                                                exact (CSteps.com_el_papp_boolRec hRelScr.2.2.1).trans
+                                                                  (.single (.red (.com_ty_step (.el_cong (.papp_step .boolRec_false)))))
+                                                              obtain ⟨hTmEq, _⟩ := hSt2.preserves hSig hComTy
+                                                              exact ExtRelSh.expand hSig hComTy hSt2 hTmEq hRel1
+                                                        · simp [hShEq] at h4
+                                | zero | one => cases hB
+                            | var _ | const _ | emptyRec _ _ | tt | true | false | zero | succ _
+                            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+                            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+                            | fhcom _ _ _ _ _ _ | ann _ _
+                            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+                            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+                            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ => cases hB
+                        | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+                        | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+                        | fst _ | snd _ | plam _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+                        | fhcom _ _ _ _ _ _ | ann _ _
+                        | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+                        | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+                        | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ => cases hB
+                    | empty | unit | bool | nat | sum _ _ | pathP _ _ _ => cases hB
   | .fhcom A r r' φ t1 b1 =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨hd, hAwf, ht1, hb1, hcap, hTyEq⟩ := ht.inv_fhcom hSig
+      obtain ⟨hd, hAwf, ht1, hb1, hcap, hTyEq⟩ := ht_b.inv_fhcom hSig
       by_cases hrr' : r = r'
       · subst hrr'
         simp only [↓reduceIte] at hB
-        obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
-        have hSB := ihSub ec b1 (some A) hb1 (fun _ h => by cases h; rfl) hrB
-        have hRBty : rB.ty = A := hSB.2.2.1 A rfl
-        have hFhSound : LowerSound S ec (.fhcom A r r φ t1 b1) T_true none rB := by
-          refine ⟨hSB.1, by rw [hRBty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
-          intro γ ρ hρ
-          have hRelB := hSB.2.2.2 γ ρ hρ
-          rw [hRBty] at hRelB ⊢
-          have hFhTy : HasType S [] .nil ((Tm.fhcom A r r φ t1 b1).tsubst γ) (A.tsubst γ) :=
-            (HasType.fhcom hd hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
-          have hStep : CStep S ((Tm.fhcom A r r φ t1 b1).tsubst γ) (b1.tsubst γ) := .fhcom_refl
-          obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hFhTy
-          exact ExtRelSh.expand hSig hFhTy (.single hStep) hTmEq hRelB
-        exact finishLower_sound hSig exp hExp hFhSound hFin
+        have hb1T : HasType S [] Γ b1 T_b := .conv hb1 hTyEq
+        obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := ihNext hb1T hExpOnly hB
+        refine ⟨hIr, hRTy, hRExp, fun γ ρ hρ => ?_⟩
+        have hFhTy : HasType S [] .nil ((Tm.fhcom A r r φ t1 b1).tsubst γ) (res.ty.tsubst γ) :=
+          (HasType.conv ht_b hRTy.sym).tsubst .nil hρ.subValid
+        have hStep : CStep S ((Tm.fhcom A r r φ t1 b1).tsubst γ) (b1.tsubst γ) := .fhcom_refl
+        obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hFhTy
+        exact ExtRelSh.expand hSig hFhTy (.single hStep) hTmEq (hRRel γ ρ hρ)
       · simp only [hrr', ↓reduceIte] at hB
         cases hφ : extCofEval0 φ with
         | true =>
             rw [hφ] at hB; simp only [↓reduceIte] at hB
-            obtain ⟨rT, hrT, hFin⟩ := except_ok_bind hB
             have hφE := extCofEval0_sound hφ
-            have ht1r' : HasType S [] Γ (t1.dsubst1 r') A := by
+            have ht1r' : HasType S [] Γ (t1.dsubst1 r') T_b := by
               have h0 := (ht1.dsubst1_face r').faceCut
                 (fun c hc => by cases hc with | head => exact hφE | tail _ hm => nomatch hm)
               simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id] at h0
-              exact h0
-            have hST := ihSub ec (t1.dsubst1 r') (some A) ht1r' (fun _ h => by cases h; rfl) hrT
-            have hRTty : rT.ty = A := hST.2.2.1 A rfl
-            have hFhSound : LowerSound S ec (.fhcom A r r' φ t1 b1) T_true none rT := by
-              refine ⟨hST.1, by rw [hRTty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
-              intro γ ρ hρ
-              have hRelT := hST.2.2.2 γ ρ hρ
-              rw [hRTty, tm_tsubst_dsubst1] at hRelT
-              rw [hRTty]
-              have hFhTy : HasType S [] .nil ((Tm.fhcom A r r' φ t1 b1).tsubst γ) (A.tsubst γ) :=
-                (HasType.fhcom hd hAwf ht1 hb1 hcap).tsubst .nil hρ.subValid
-              have hStep : CStep S ((Tm.fhcom A r r' φ t1 b1).tsubst γ)
-                  ((t1.tsubst (TSub.dshift γ)).dsubst1 r') := .fhcom_face hφ
-              obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hFhTy
-              exact ExtRelSh.expand hSig hFhTy (.single hStep) hTmEq hRelT
-            exact finishLower_sound hSig exp hExp hFhSound hFin
+              exact .conv h0 hTyEq
+            obtain ⟨hIr, hRTy, hRExp, hRRel⟩ := ihNext ht1r' hExpOnly hB
+            refine ⟨hIr, hRTy, hRExp, fun γ ρ hρ => ?_⟩
+            have hRelT := hRRel γ ρ hρ
+            rw [tm_tsubst_dsubst1] at hRelT
+            have hFhTy : HasType S [] .nil ((Tm.fhcom A r r' φ t1 b1).tsubst γ) (res.ty.tsubst γ) :=
+              (HasType.conv ht_b hRTy.sym).tsubst .nil hρ.subValid
+            have hStep : CStep S ((Tm.fhcom A r r' φ t1 b1).tsubst γ)
+                ((t1.tsubst (TSub.dshift γ)).dsubst1 r') := .fhcom_face hφ
+            obtain ⟨hTmEq, _⟩ := hStep.preserves hSig hFhTy
+            exact ExtRelSh.expand hSig hFhTy (.single hStep) hTmEq hRelT
         | false =>
             rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
             cases hguard : (isRefutable0 φ && A.isF2Skeleton) with
@@ -3947,9 +4684,9 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                 obtain ⟨href, hf2⟩ := hguard
                 obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
                 have hSB := ihSub ec b1 (some A) hb1 (fun _ h => by cases h; rfl) hrB
-                have hRBty : rB.ty = A := hSB.2.2.1 A rfl
-                have hFhSound : LowerSound S ec (.fhcom A r r' φ t1 b1) T_true none rB := by
-                  refine ⟨hSB.1, by rw [hRBty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
+                have hRBty : rB.ty = A := hSB.2.2.1 A rfl hf2
+                have hFhSound : LowerSound S ec (.fhcom A r r' φ t1 b1) T_b none rB := by
+                  refine ⟨hSB.1, by rw [hRBty]; exact hTyEq, (fun _ h _ => nomatch h), ?_⟩
                   intro γ ρ hρ
                   have hRelB := hSB.2.2.2 γ ρ hρ
                   rw [hRBty] at hRelB ⊢
@@ -3966,40 +4703,90 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   have hres := fhcom_refutable_extRelSh hSig hdγ hf2γ (r := r) (r' := r') href hAγ htγ
                     (by rw [eraseShape_tsubst]; exact hRelB)
                   rw [eraseShape_tsubst] at hres; exact hres
-                exact finishLower_sound hSig exp hExp hFhSound hFin
+                exact finishLower_sound hSig exp_b hExpOnly hFhSound hFin
             | false => rw [hguard] at hB; simp at hB
   | .ann u A =>
       simp only [lowerTmWith.lowerBody] at hB
-      obtain ⟨rU, hrU, hFin⟩ := except_ok_bind hB
-      obtain ⟨hAwf, huA, hTyEq⟩ := ht.inv_ann hSig
-      have hSU := ihSub ec u (some A) huA (fun _ h => by cases h; rfl) hrU
-      have hRUty : rU.ty = A := hSU.2.2.1 A rfl
-      have hAnnSound : LowerSound S ec (.ann u A) T_true none rU := by
-        refine ⟨hSU.1, by rw [hRUty]; exact hTyEq, (fun _ h => nomatch h), ?_⟩
-        intro γ ρ hρ
-        have hRelU := hSU.2.2.2 γ ρ hρ
-        have hAnnTy : HasType S [] .nil ((Tm.ann u A).tsubst γ) (rU.ty.tsubst γ) := by
-          rw [hRUty]; exact (HasType.ann hAwf huA).tsubst .nil hρ.subValid
-        have hBeta : TmEq S [] .nil ((Tm.ann u A).tsubst γ) (u.tsubst γ) (rU.ty.tsubst γ) := by
-          rw [hRUty]
-          exact TmEq.ann_beta (hAwf.tsubst .nil hρ.subValid) (huA.tsubst .nil hρ.subValid)
-        exact ExtRelSh.expand hSig hAnnTy (.single .ann_beta) hBeta hRelU
-      exact finishLower_sound hSig exp hExp hAnnSound hFin
+      obtain ⟨hAwf, huA, hTyEq⟩ := ht_b.inv_ann hSig
+      cases hNormA : extNormTy normFuel S A with
+      | none => rw [hNormA] at hB; cases hB
+      | some A' =>
+          rw [hNormA] at hB; dsimp only at hB
+          obtain ⟨hAA', _⟩ := (extNormTy_red normFuel S hNormA).sound hSig hAwf
+          have huA' : HasType S [] Γ u A' := .conv huA hAA'
+          obtain ⟨rU, hrU, hFin⟩ := except_ok_bind hB
+          have hSU := ihSub ec u (some A') huA' (fun _ h => by cases h; rfl) hrU
+          have hAnnSound : LowerSound S ec (.ann u A) T_b none rU := by
+            refine ⟨hSU.1, (hSU.2.1.trans hAA'.sym).trans hTyEq, (fun _ h _ => nomatch h), ?_⟩
+            intro γ ρ hρ
+            have hRelU := hSU.2.2.2 γ ρ hρ
+            have hAToRU : TyEq S [] Γ A rU.ty := hAA'.trans hSU.2.1.sym
+            have hAnnTy : HasType S [] .nil ((Tm.ann u A).tsubst γ) (rU.ty.tsubst γ) :=
+              (HasType.conv (.ann hAwf huA) hAToRU).tsubst .nil hρ.subValid
+            have hBeta : TmEq S [] .nil ((Tm.ann u A).tsubst γ) (u.tsubst γ) (rU.ty.tsubst γ) :=
+              ((TmEq.ann_beta hAwf huA).conv hAToRU).tsubst .nil hρ.subValid
+            exact ExtRelSh.expand hSig hAnnTy (.single .ann_beta) hBeta hRelU
+          exact finishLower_sound hSig exp_b hExpOnly hAnnSound hFin
+  | .glueTm φ T e B u a =>
+      simp only [lowerTmWith.lowerBody] at hB
+      cases hφ : extCofEval0 φ with
+      | true =>
+          rw [hφ] at hB; simp only [↓reduceIte] at hB
+          have hred : TmRed S (.glueTm φ T e B u a) u := .glueTm_face hφ
+          exact lowerSound_of_tmRed hSig ht_b hred
+            (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+      | false => rw [hφ] at hB; simp at hB
+  | .unglue φ e B g =>
+      simp only [lowerTmWith.lowerBody] at hB
+      cases hφ : extCofEval0 φ with
+      | true =>
+          rw [hφ] at hB; simp only [↓reduceIte] at hB
+          have hred : TmRed S (.unglue φ e B g) (.app (.fst e) g) := .unglue_face hφ
+          exact lowerSound_of_tmRed hSig ht_b hred
+            (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+      | false =>
+          rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
+          cases hwh : extWhnfTm normFuel S g with
+          | none => rw [hwh] at hB; cases hB
+          | some g' =>
+              rw [hwh] at hB
+              have hredG := extWhnfTm_red normFuel S hwh
+              cases g' with
+              | glueTm φ' T' e' B' u' a' =>
+                  by_cases hmatch : (φ' = φ && e' = e && B' = B) = true
+                  · simp only [hmatch, ↓reduceIte] at hB
+                    simp only [Bool.and_eq_true, decide_eq_true_eq] at hmatch
+                    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hmatch
+                    have hred : TmRed S (.unglue φ' e' B' g) a' :=
+                      (TmRed.unglue_step hredG).trans .unglue_beta
+                    exact lowerSound_of_tmRed hSig ht_b hred
+                      (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+                  · have hmf : (decide (φ' = φ) && decide (e' = e) && decide (B' = B)) = false :=
+                      Bool.eq_false_iff.mpr hmatch
+                    simp [hmf] at hB
+              | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+              | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+              | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+              | fhcom _ _ _ _ _ _ | ann _ _
+              | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+              | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+              | lift _ | unglue _ _ _ _ => cases hB
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _ _
-  | .lift _ | .glueTm _ _ _ _ _ _ | .unglue _ _ _ _ =>
+  | .lift _ =>
       simp [lowerTmWith.lowerBody] at hB
 
-private theorem lowerTm_sound {S : Sig} (hSig : SigWf S) :
+private theorem lowerTm_sound {S : Sig} (hSig : SigWf S) (liftBool : Bool) :
     ∀ (fuel : Nat) {chain : List DeclId} {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
       {ec : ECtx n Γ irΓ} {t : Tm 0 n} {T_true : Ty 0 n} {exp : Option (Ty 0 n)}
       {res : LowerRes n irΓ},
       HasType S [] Γ t T_true → (∀ E, exp = some E → T_true = E) →
-      lowerTm fuel S chain ec t exp = .ok res →
+      lowerTm liftBool fuel S chain ec t exp = .ok res →
       LowerSound S ec t T_true exp res
   | 0, _, _, _, _, _, _, _, _, _, _, _, h => by cases h
   | fuel + 1, _, _, _, _, ec, t, _, exp, _, ht, hExp, h =>
-      lowerTmWith_sound hSig (fun ht' hExp' h' => lowerTm_sound hSig fuel ht' hExp' h') ec t exp ht hExp h
+      lowerTmWith_sound hSig liftBool (fuel + 1)
+        (fun ht' hExp' h' => lowerTm_sound hSig liftBool fuel ht' hExp' h') ec t exp ht hExp h
 
 /-! ## 8. Top-Level Entry-Point Extraction (`extractToIR`) & `extract_sound` -/
 
@@ -4086,59 +4873,90 @@ structure ExtractedProg where
   ir : IRExpr [] sig.toIRTy
   deriving DecidableEq, Repr
 
-/-- Top-level Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
-    `axiomDecl` or `opaqueDecl`), erases `PathP` proofs, verifies observable `ExportSig`,
-    and lowers to typed `CoreIR`. -/
-def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=
+/-- Parameterized Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
+    `axiomDecl` or `opaqueDecl`), normalizes `F3` entry types (`El`/static `Glue`), erases
+    `PathP` proofs, verifies observable `ExportSig`, and lowers to typed `CoreIR`
+    (with optional `--lift-bool` hoisting when `liftBool = true`). -/
+def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := false) :
+    Except ExtractErr ExtractedProg :=
   match S.lookup entry with
   | none => .error (.unknownEntry entry)
   | some ⟨_, .axiomDecl⟩ => .error (.dependsOnAxiom [entry] entry)
   | some ⟨_, .opaqueDecl _⟩ => .error (.dependsOnOpaque [entry] entry)
-  | some ⟨A, .defDecl body⟩ => do
-      let eA ← eraseCoreTy A
-      match eA with
-      | none => .error .erasedExportType
-      | some T =>
-          match irTyToExportSig T with
-          | none => .error .nonDataExportType
-          | some es => do
-              let res ← lowerTm fuel S [entry] .nil body (some A)
-              let ir ← expectIR es.toIRTy res
-              .ok { sig := es, ir := ir }
+  | some ⟨A, .defDecl body⟩ =>
+      match extNormTy fuel S A with
+      | none => .error (.fuelExhausted [entry])
+      | some A' => do
+          let eA ← eraseCoreTy A'
+          match eA with
+          | none => .error .erasedExportType
+          | some T =>
+              match irTyToExportSig T with
+              | none => .error .nonDataExportType
+              | some es => do
+                  let res ← lowerTm liftBool fuel S [entry] .nil body (some A')
+                  let ir ← expectIR es.toIRTy res
+                  .ok { sig := es, ir := ir }
 
-/-- Shape-indexed proof-erased extraction soundness. -/
-private theorem extractToIR_sound_sh {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
+/-- Top-level Stage 1 extractor (strict mode, `liftBool = false`). -/
+def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=
+  extractToIRWith fuel S entry false
+
+/-- Shape-indexed proof-erased extraction soundness (parameterized by `liftBool`). -/
+private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
+    {fuel : Nat} {entry : DeclId} {liftBool : Bool}
     {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
     (hEntry : S.lookup entry = some ⟨A, .defDecl body⟩)
-    (hExt : extractToIR fuel S entry = .ok prog) :
-    ExtRelSh S A (.const entry) (eraseShape A) (some prog.sig.toIRTy) (prog.ir.eval ()) := by
-  unfold extractToIR at hExt
-  rw [hEntry] at hExt
-  obtain ⟨eA, hEA, h1⟩ := except_ok_bind hExt
-  cases eA with
-  | none => cases h1
-  | some T =>
-      dsimp only at h1
-      cases hES : irTyToExportSig T with
-      | none => rw [hES] at h1; cases h1
-      | some es =>
-          rw [hES] at h1
-          obtain ⟨res, hLow, h2⟩ := except_ok_bind h1
-          obtain ⟨ir, hEx, h3⟩ := except_ok_bind h2
-          injection h3 with hp; subst hp
-          have hBodyTy : HasType S [] .nil body A := sigWf_lookup_def hSig hEntry
-          have hSound := lowerTm_sound hSig fuel hBodyTy (fun _ h => by cases h; rfl) hLow
-          have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
-          rw [hSound.2.2.1 A rfl, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
-          have hcTy : HasType S [] .nil (.const entry) A := by
-            have h0 : HasType S [] .nil (.const entry) A.closedShift :=
-              HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry
-            rw [ty_closedShift_zero] at h0; exact h0
-          have hdelta : TmEq S [] .nil (.const entry) body A := by
-            have h0 : TmEq S [] .nil (.const entry) body.closedShift A.closedShift :=
-              TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry
-            rw [tm_closedShift_zero, ty_closedShift_zero] at h0; exact h0
-          exact ExtRelSh.expand hSig hcTy (.single (.const_def hEntry)) hdelta hRelBody
+    (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
+    ∃ A', extNormTy fuel S A = some A' ∧
+      ExtRelSh S A (.const entry) (eraseShape A') (some prog.sig.toIRTy) (prog.ir.eval ()) := by
+  unfold extractToIRWith at hExt
+  rw [hEntry] at hExt; dsimp only at hExt
+  cases hNormA : extNormTy fuel S A with
+  | none => rw [hNormA] at hExt; cases hExt
+  | some A' =>
+      rw [hNormA] at hExt; dsimp only at hExt
+      obtain ⟨eA, hEA, h1⟩ := except_ok_bind hExt
+      cases eA with
+      | none => cases h1
+      | some T =>
+          dsimp only at h1
+          cases hES : irTyToExportSig T with
+          | none => rw [hES] at h1; cases h1
+          | some es =>
+              rw [hES] at h1
+              obtain ⟨res, hLow, h2⟩ := except_ok_bind h1
+              obtain ⟨ir, hEx, h3⟩ := except_ok_bind h2
+              injection h3 with hp; subst hp
+              have hBodyTy : HasType S [] .nil body A := sigWf_lookup_def hSig hEntry
+              obtain ⟨hAA', _⟩ := (extNormTy_red fuel S hNormA).sound hSig (hBodyTy.tyWf hSig)
+              have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
+              have hSound := lowerTm_sound hSig liftBool fuel hBodyTy'
+                (fun _ h => by cases h; rfl) hLow
+              have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
+              rw [hSound.2.2.1 A' rfl (eraseCoreTy_ok_f2 hEA), Ty.tsubst_id, Tm.tsubst_id] at hRelBody
+              have hRelBodyA := ExtRelSh.conv hAA'.sym hRelBody
+              have hcTy : HasType S [] .nil (.const entry) A := by
+                have h0 : HasType S [] .nil (.const entry) A.closedShift :=
+                  HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry
+                rw [ty_closedShift_zero] at h0; exact h0
+              have hdelta : TmEq S [] .nil (.const entry) body A := by
+                have h0 : TmEq S [] .nil (.const entry) body.closedShift A.closedShift :=
+                  TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry
+                rw [tm_closedShift_zero, ty_closedShift_zero] at h0; exact h0
+              exact ⟨A', rfl, ExtRelSh.expand hSig hcTy (.single (.const_def hEntry)) hdelta hRelBodyA⟩
+
+/-- **General Proof-Erased Extraction Soundness (`extractToIRWith`, strictly `[propext, Quot.sound]`):**
+    Covers direct `DataTy` functions, proof-carrying certified functions, `F3` `Glue`/`ua`
+    transports, and opt-in `--lift-bool` universe-path hoisting. -/
+theorem extractToIRWith_sound_erased {S : Sig} (hSig : SigWf S)
+    {fuel : Nat} {entry : DeclId} {liftBool : Bool}
+    {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
+    (hEntry : S.lookup entry = some ⟨A, .defDecl body⟩)
+    (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
+    ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) := by
+  obtain ⟨A', _, hRel⟩ := extractToIRWith_sound_sh hSig hEntry hExt
+  exact ⟨eraseShape A', hRel⟩
 
 /-- **General Proof-Erased Extraction Soundness (strictly `[propext, Quot.sound]`):**
     Covers both direct `DataTy` functions and proof-carrying certified functions such as
@@ -4148,7 +4966,7 @@ theorem extractToIR_sound_erased {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry 
     (hEntry : S.lookup entry = some ⟨A, .defDecl body⟩)
     (hExt : extractToIR fuel S entry = .ok prog) :
     ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
-  ⟨eraseShape A, extractToIR_sound_sh hSig hEntry hExt⟩
+  extractToIRWith_sound_erased hSig hEntry hExt
 
 private def ExportSig.toEShapeAux (out : DataTy) : List DataTy → EShape
   | [] => out.toEShape
@@ -4167,6 +4985,20 @@ private theorem ExportSig.toEShapeAux_toIR (out : DataTy) :
   | D :: rest => by
       simp only [ExportSig.toEShapeAux, EShape.toIR, D.toEShape_toIR, List.foldr_cons]
       rw [ExportSig.toEShapeAux_toIR out rest]
+
+private theorem isF2Skeleton_dataTy {d n : Nat} :
+    ∀ (D : DataTy), (D.toTy (d := d) (n := n)).isF2Skeleton = true
+  | .unit | .bool | .nat => rfl
+  | .pair A B | .sum A B => by
+      simp [DataTy.toTy, Ty.isF2Skeleton, isF2Skeleton_dataTy A, isF2Skeleton_dataTy B]
+
+private theorem isF2Skeleton_toCoreTyAux (out : DataTy) :
+    ∀ (ins : List DataTy) {d n : Nat},
+      (ExportSig.toCoreTyAux (d := d) (n := n) out ins).isF2Skeleton = true
+  | [], _, _ => isF2Skeleton_dataTy out
+  | D :: rest, _, _ => by
+      simp [ExportSig.toCoreTyAux, Ty.isF2Skeleton, isF2Skeleton_dataTy D,
+        isF2Skeleton_toCoreTyAux out rest]
 
 private theorem eraseShape_toCoreTyAux (out : DataTy) :
     ∀ (ins : List DataTy) {d n : Nat},
@@ -4198,22 +5030,12 @@ private theorem extRelSh_applyArgs {S : Sig} (hSig : SigWf S) :
       rw [Ty.tsubst1, ExportSig.toCoreTyAux_tsubst] at hApp
       exact extRelSh_applyArgs hSig rest out ts hs hApp hRest
 
-/-- **Headline Extraction Correctness Theorem (`extract_sound`, strictly `[propext, Quot.sound]`):**
-    For any well-formed signature `S` and checked entry declaration `entry` whose type
-    matches an observable `ExportSig` (`es.toCoreTy`), whenever `extractToIR fuel S entry = .ok prog`
-    with `prog.sig = es`, then for **all** post-compilation host inputs `xs_host : HostArgs es.inputs`
-    and canonical source inputs `xs_src` with `RepArgs xs_src xs_host`, there exists a canonical
-    source value `v_src` such that:
-    1. Strictly `defDecl`-only operational evaluation terminates:
-       `BigEval S es.output (applyArgs (.const entry) xs_src) v_src`.
-    2. Judgmental equality holds in `Feijoa.Rules`:
-       `TmEq S [] .nil (applyArgs (.const entry) xs_src) v_src es.output.toTy`.
-    3. Target `CoreIR` evaluation agrees with `v_src` via
-       `Rep es.output v_src (evalArgs ... (prog.ir.eval ()) xs_host)`. -/
-theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
+/-- **Parameterized Headline Extraction Correctness (`extractWith_sound`, strictly `[propext, Quot.sound]`):**
+    Holds identically for both strict mode (`liftBool = false`) and `--lift-bool` (`liftBool = true`). -/
+theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId} {liftBool : Bool}
     {es : ExportSig} {body : Tm 0 0} {prog : ExtractedProg}
     (hEntry : S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩)
-    (hExt : extractToIR fuel S entry = .ok prog) :
+    (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
     ∃ (hSigEq : prog.sig = es),
       ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
         RepArgs xs_src xs_host →
@@ -4222,10 +5044,14 @@ theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
           TmEq S [] .nil (applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
           Rep es.output v_src
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) := by
-  have hErased := extractToIR_sound_sh hSig hEntry hExt
+  have hF2Core : es.toCoreTy.isF2Skeleton = true := isF2Skeleton_toCoreTyAux es.output es.inputs
+  have hNormId : extNormTy fuel S es.toCoreTy = some es.toCoreTy := extNormTy_id_of_f2 fuel S hF2Core
+  obtain ⟨A', hNormA', hErased⟩ := extractToIRWith_sound_sh hSig hEntry hExt
+  rw [hNormId] at hNormA'; injection hNormA' with hA'eq; subst hA'eq
   have hSigEq : prog.sig = es := by
-    unfold extractToIR at hExt
-    rw [hEntry] at hExt
+    unfold extractToIRWith at hExt
+    rw [hEntry] at hExt; dsimp only at hExt
+    rw [hNormId] at hExt; dsimp only at hExt
     obtain ⟨eA, hEA, h1⟩ := except_ok_bind hExt
     have hEAeq := eraseCoreTy_ok_eq hEA
     have hCoreEr : eraseTyOpt es.toCoreTy = some es.toIRTy := eraseTyOpt_toCoreTyAux es.output es.inputs
@@ -4283,5 +5109,31 @@ theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
       obtain ⟨hBig, hTmEq, hRepOut⟩ := ExtRelSh.toData hSig psig.output hOutRel
       exact ⟨psig.output.reify (evalArgs psig.inputs psig.output (pir.eval ()) xs_host),
         hBig, hTmEq, hRepOut⟩
+
+/-- **Headline Extraction Correctness Theorem (`extract_sound`, strictly `[propext, Quot.sound]`):**
+    For any well-formed signature `S` and checked entry declaration `entry` whose type
+    matches an observable `ExportSig` (`es.toCoreTy`), whenever `extractToIR fuel S entry = .ok prog`
+    with `prog.sig = es`, then for **all** post-compilation host inputs `xs_host : HostArgs es.inputs`
+    and canonical source inputs `xs_src` with `RepArgs xs_src xs_host`, there exists a canonical
+    source value `v_src` such that:
+    1. Strictly `defDecl`-only operational evaluation terminates:
+       `BigEval S es.output (applyArgs (.const entry) xs_src) v_src`.
+    2. Judgmental equality holds in `Feijoa.Rules`:
+       `TmEq S [] .nil (applyArgs (.const entry) xs_src) v_src es.output.toTy`.
+    3. Target `CoreIR` evaluation agrees with `v_src` via
+       `Rep es.output v_src (evalArgs ... (prog.ir.eval ()) xs_host)`. -/
+theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
+    {es : ExportSig} {body : Tm 0 0} {prog : ExtractedProg}
+    (hEntry : S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩)
+    (hExt : extractToIR fuel S entry = .ok prog) :
+    ∃ (hSigEq : prog.sig = es),
+      ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
+        RepArgs xs_src xs_host →
+        ∃ (v_src : Tm 0 0),
+          BigEval S es.output (applyArgs (.const entry) xs_src) v_src ∧
+          TmEq S [] .nil (applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
+          Rep es.output v_src
+            (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=
+  extractWith_sound hSig hEntry hExt
 
 end Feijoa.Extract

@@ -1056,4 +1056,59 @@ set_option maxHeartbeats 1600000 in
 example :
     convTm 32 f3Sig [] nil0 (Tm.coe (.el cUClosed) .zero .one .false) .true .bool = .ok true := rfl
 
+-- 9. `M3.5` Stage 1 `F3` static `Glue`/`ua` residualization, `∀ i` refutation, and `--lift-bool`.
+example :
+    Feijoa.Extract.isRefutable0 (.call (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))) = true := rfl
+
+private def f3ExtractSig : Sig :=
+  let uaLine : Ty 1 1 := .el (.papp (.const 1) (.var 0))
+  let negByUABody : Tm 0 0 := .lam .bool (Tm.coe uaLine .zero .one (.var 0))
+  let negByUARevBody : Tm 0 0 := .lam .bool (Tm.coe uaLine .one .zero (.var 0))
+  let pathTy : Ty 1 3 := .pathP (.u 0) (.cBool 0) (.cBool 0)
+  let dynLine : Ty 1 2 :=
+    .el (.papp (.boolRec pathTy (.var 1) (.plam (.cBool 0)) (.const 1)) (.var 0))
+  let dynUABody : Tm 0 0 := .lam .bool (.lam .bool (Tm.coe dynLine .zero .one (.var 0)))
+  let s2 := f3Sig.snoc ⟨.pi .bool .bool, .defDecl negByUABody⟩
+  let s3 := s2.snoc ⟨.pi .bool .bool, .defDecl negByUARevBody⟩
+  s3.snoc ⟨.pi .bool (.pi .bool .bool), .defDecl dynUABody⟩
+
+-- `negByUA` (decl 2) residualizes in strict mode and computes Boolean negation.
+example :
+    (match Feijoa.Extract.extractToIR 64 f3ExtractSig 2 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.bool], .bool⟩ =>
+             let f : Bool → Bool := (h ▸ prog.ir).eval ()
+             f true == false && f false == true
+         | _ => false
+     | .error _ => false) = true := rfl
+
+-- `negByUARev` (decl 3) residualizes in strict mode (reverse `Glue` transport) and computes negation.
+example :
+    (match Feijoa.Extract.extractToIR 64 f3ExtractSig 3 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.bool], .bool⟩ =>
+             let f : Bool → Bool := (h ▸ prog.ir).eval ()
+             f true == false && f false == true
+         | _ => false
+     | .error _ => false) = true := rfl
+
+-- `dynUA` (decl 4) is rejected in strict mode, and succeeds under `liftBool = true`!
+example :
+    (match Feijoa.Extract.extractToIR 64 f3ExtractSig 4 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := rfl
+
+example :
+    (match Feijoa.Extract.extractToIRWith 64 f3ExtractSig 4 true with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.bool, .bool], .bool⟩ =>
+             let f : Bool → Bool → Bool := (h ▸ prog.ir).eval ()
+             f true true == true && f true false == false &&
+             f false true == false && f false false == true
+         | _ => false
+     | .error _ => false) = true := rfl
+
 end Feijoa.F3.Tests

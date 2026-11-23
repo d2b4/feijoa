@@ -506,23 +506,42 @@ example :
      | _ => false) = true := by
   decide
 
--- Reject live stuck `com` whose cofibration `forall i. i = 0 \/ i = 1` is refuted only by
--- semantic freshness in the kernel (not syntactically by Stage 1 `isRefutable0`).
+-- Reject live `coe` along an abstract runtime universe path `p : PathP (_. U 0) (cNat 0) (cNat 0)`
+-- (rejected in both strict mode and `--lift-bool` mode).
 set_option maxRecDepth 8192 in
 example :
     (match checkAndExtract (modN ["LiveCom"])
-        "module LiveCom\ndef bad : Pi (n : Nat) -> Nat := fun (n : Nat) => com (_. Nat) 0 1 [forall i. i = 0 \\/ i = 1 -> _. abort] n" 0 with
+        "module LiveCom\ndef bad : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) -> Pi (n : Nat) -> Nat := fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n" 0 with
      | .error (.liveCubicalOp _) => true
      | _ => false) = true := by
   decide
 
--- Reject live stuck `fhcom` with `forall i. i = 0 \/ i = 1`.
+-- Reject live `coe` over a runtime `Bool`-branched universe path in strict mode (`liftBool = false`),
+-- and reject live `coe` over a runtime `Nat`-branched universe path even with `liftBool = true`.
 set_option maxRecDepth 8192 in
 example :
-    (match checkAndExtract (modN ["LiveFhcom"])
-        "module LiveFhcom\ndef bad : Pi (n : Nat) -> Nat := fun (n : Nat) => fhcom Nat 0 1 [forall i. i = 0 \\/ i = 1 -> _. abort] n" 0 with
-     | .error (.liveCubicalOp _) => true
-     | _ => false) = true := by
+    (match checkCharModules
+        (fun k => if k = modN ["DynBoolStrict"] then
+          some "module DynBoolStrict\ndef bad : Pi (flag : Bool) -> Pi (n : Nat) -> Nat := fun (flag : Bool) => fun (n : Nat) => coe (i. El ((boolRec (_. PathP (_. U 0) (cNat 0) (cNat 0)) flag (<i> cNat 0) (<i> cNat 0)) @ i)) 0 1 n\n".toList
+        else none) (modN ["DynBoolStrict"]) 64 with
+     | .ok r =>
+         match extractToIR 64 r.sig 0 with
+         | .error (.liveCubicalOp _) => true
+         | _ => false
+     | .error _ => false) = true := by
+  decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match checkCharModules
+        (fun k => if k = modN ["DynNatLift"] then
+          some "module DynNatLift\ndef bad : Pi (k : Nat) -> Pi (n : Nat) -> Nat := fun (k : Nat) => fun (n : Nat) => coe (i. El ((natRec (_. PathP (_. U 0) (cNat 0) (cNat 0)) (<i> cNat 0) (_ _. <i> cNat 0) k) @ i)) 0 1 n\n".toList
+        else none) (modN ["DynNatLift"]) 64 with
+     | .ok r =>
+         match extractToIRWith 64 r.sig 0 true with
+         | .error (.liveCubicalOp _) => true
+         | _ => false
+     | .error _ => false) = true := by
   decide
 
 end ExtractF2

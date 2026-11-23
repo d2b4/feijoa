@@ -1,0 +1,1348 @@
+import Feijoa.Rules.Inversion
+
+/-!
+# Stage 1 Open `F3` Reduction & Cofibration Utilities (`Feijoa.Extract.Reduce`)
+
+Self-contained (`Extract`-layer, zero `Kernel` imports) open `defDecl`-only reduction
+and cofibration utilities backing `F3` static `Glue`/`ua` residualization and
+`--lift-bool` hoisting in `Feijoa.Extract.Residualize`, strictly within
+`[propext, Quot.sound]`:
+
+1. **Constructive cofibration satisfaction & refutation (`extCofSatBool`, `extCofEval0`,
+   `stripFresh0Aux`, `isRefutable0`):**
+   - `extCofSatBool_id_sound` certifies closed/open constant true cofibrations at any `d`.
+   - `stripFresh0Aux` uses `CofEntails.all_fresh` to refute universal boundary cofibrations
+     such as `∀ i. (i = 0 ∨ i = 1)` produced inside Angiuli et al. §2.11 `comGlueReduct`.
+2. **Dimension unshifting (`tryUnshiftTm0`):**
+   Recovers a dimension-independent term `t0 : Tm 0 n` from `t : Tm 1 n` with `t0.dshift = t`
+   (used by `--lift-bool` to hoist `Bool` scrutinees out of universe paths).
+3. **Open `defDecl`-only reduction (`TyRed`, `TmRed`):**
+   - Preserves `TyEq` / `TmEq` and `TyWf` / `HasType` at arbitrary `(d, n)` under `Φ = []`.
+   - Closed under parallel term substitution (`TyRed.tsubst`, `TmRed.tsubst`).
+   - Strictly `defDecl`-only (never unfolds `opaqueDecl` or `axiomDecl`).
+4. **Fuel-bounded open weak-head and type normalizers (`extWhnfTy`, `extWhnfTm`,
+   `extNormTy`)** with soundness proofs into `TyRed` / `TmRed`.
+-/
+
+namespace Feijoa.Extract
+
+open Feijoa.Syntax
+open Feijoa.Rules
+
+/-! ## 1. Constructive Cofibration Satisfaction & Refutation -/
+
+/-- Constructive boolean evaluator for `Cof` satisfaction under `DSub.id`. -/
+def extCofSatBool {k d : Nat} (ρ : DSub k d) : Cof d → Bool
+  | .ceq r s => decide (r.subst ρ = s.subst ρ)
+  | .cor a b => extCofSatBool ρ a || extCofSatBool ρ b
+  | .cand a b => extCofSatBool ρ a && extCofSatBool ρ b
+  | .call a => extCofSatBool (DSub.lift ρ) a
+
+/-- Constructive boolean truth value of a 0-dimensional cofibration `φ : Cof 0`. -/
+def extCofEval0 (φ : Cof 0) : Bool :=
+  extCofSatBool DSub.id φ
+
+theorem extCofSatBool_id_sound :
+    ∀ {d : Nat} {a : Cof d}, extCofSatBool (DSub.id (d := d)) a = true → CofEntails (d := d) [] a
+  | _, .ceq r s, h => by
+      simp only [extCofSatBool, Dim.subst_id, decide_eq_true_eq] at h
+      subst h
+      exact .refl r
+  | _, .cor a b, h => by
+      simp only [extCofSatBool, Bool.or_eq_true] at h
+      rcases h with ha | hb
+      · exact .or_l (extCofSatBool_id_sound ha)
+      · exact .or_r (extCofSatBool_id_sound hb)
+  | _, .cand a b, h => by
+      simp only [extCofSatBool, Bool.and_eq_true] at h
+      exact .and_intro (extCofSatBool_id_sound h.1) (extCofSatBool_id_sound h.2)
+  | d, .call a, h => by
+      simp only [extCofSatBool, DSub.lift_id] at h
+      exact .all_intro (extCofSatBool_id_sound (d := d + 1) h)
+
+theorem extCofEval0_sound {φ : Cof 0} (h : extCofEval0 φ = true) :
+    CofEntails (d := 0) [] φ :=
+  extCofSatBool_id_sound h
+
+/-- Fuel-bounded structural stripping of endpoint comparisons (`var 0 = 0`, `var 0 = 1`)
+    from disjunctions under `∀ i.` via `CofEntails.all_fresh`, turning e.g.
+    `∀ i. (i = 0 ∨ i = 1)` into `∀ i. (⊥ ∨ ⊥)` (reduces directly in Lean's kernel by `rfl`). -/
+def stripFresh0Aux : Nat → Cof 1 → Cof 1
+  | 0, c => c
+  | _ + 1, .ceq (.var _) .zero => .cbot
+  | _ + 1, .ceq .zero (.var _) => .cbot
+  | _ + 1, .ceq (.var _) .one => .cbot
+  | _ + 1, .ceq .one (.var _) => .cbot
+  | _ + 1, .ceq .zero .zero => .ceq .zero .zero
+  | _ + 1, .ceq .zero .one => .ceq .zero .one
+  | _ + 1, .ceq .one .zero => .ceq .one .zero
+  | _ + 1, .ceq .one .one => .ceq .one .one
+  | _ + 1, .ceq (.var i) (.var j) => .ceq (.var i) (.var j)
+  | fuel + 1, .cor a b => .cor (stripFresh0Aux fuel a) (stripFresh0Aux fuel b)
+  | _ + 1, .cand a b => .cand a b
+  | _ + 1, .call a => .call a
+
+private theorem cof_all_mono {Φ : FaceCtx 0} {a b : Cof 1}
+    (himp : CofEntails (a :: Φ.dshift) b) (h : CofEntails Φ (.call a)) :
+    CofEntails Φ (.call b) := by
+  refine .all_intro ?_
+  have ha : CofEntails Φ.dshift a := by
+    have h0 := CofEntails.all_elim (Dim.var 0) h.dshift
+    have hsub : (a.dsubst (DSub.lift (DSub.shift (d := 0)))).dsubst1 (.var 0) = a := by
+      rw [Cof.dsubst1, Cof.dsubst_comp]
+      have hid : DSub.comp (DSub.single (.var 0)) (DSub.lift (DSub.shift (d := 0))) = DSub.id (d := 1) := by
+        funext i
+        refine Fin.cases rfl (fun j => Fin.elim0 j) i
+      rw [hid, Cof.dsubst_id]
+    rw [hsub] at h0
+    exact h0
+  exact CofEntails.cut1 ha himp
+
+private theorem fin1_eq_zero (i : Fin 1) : i = 0 :=
+  Fin.ext (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ i.isLt))
+
+private theorem stripFresh0Aux_or_sound {Φ : FaceCtx 0} :
+    ∀ (fuel : Nat) (a k : Cof 1),
+      CofEntails Φ (.call (.cor a k)) →
+      CofEntails Φ (.call (.cor (stripFresh0Aux fuel a) k))
+  | 0, _, _, h => h
+  | _ + 1, .ceq (.var i) .zero, k, h => by
+      have hi : i = 0 := fin1_eq_zero i
+      subst hi
+      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .zero h
+      exact cof_all_mono (.or_r (.head _ _)) hk
+  | _ + 1, .ceq .zero (.var i), k, h => by
+      have hi : i = 0 := fin1_eq_zero i
+      subst hi
+      have h' : CofEntails Φ (.call (.cor (.ceq (.var 0) .zero) k)) :=
+        cof_all_mono (.or_elim (.or_l (.symm (.head _ _))) (.or_r (.head _ _)) (.head _ _)) h
+      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .zero h'
+      exact cof_all_mono (.or_r (.head _ _)) hk
+  | _ + 1, .ceq (.var i) .one, k, h => by
+      have hi : i = 0 := fin1_eq_zero i
+      subst hi
+      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .one h
+      exact cof_all_mono (.or_r (.head _ _)) hk
+  | _ + 1, .ceq .one (.var i), k, h => by
+      have hi : i = 0 := fin1_eq_zero i
+      subst hi
+      have h' : CofEntails Φ (.call (.cor (.ceq (.var 0) .one) k)) :=
+        cof_all_mono (.or_elim (.or_l (.symm (.head _ _))) (.or_r (.head _ _)) (.head _ _)) h
+      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .one h'
+      exact cof_all_mono (.or_r (.head _ _)) hk
+  | _ + 1, .ceq .zero .zero, _, h => by simp only [stripFresh0Aux]; exact h
+  | _ + 1, .ceq .zero .one, _, h => by simp only [stripFresh0Aux]; exact h
+  | _ + 1, .ceq .one .zero, _, h => by simp only [stripFresh0Aux]; exact h
+  | _ + 1, .ceq .one .one, _, h => by simp only [stripFresh0Aux]; exact h
+  | _ + 1, .ceq (.var _) (.var _), _, h => by simp only [stripFresh0Aux]; exact h
+  | _ + 1, .cand _ _, _, h => by simp only [stripFresh0Aux]; exact h
+  | _ + 1, .call _, _, h => by simp only [stripFresh0Aux]; exact h
+  | fuel + 1, .cor a b, k, h => by
+      simp only [stripFresh0Aux]
+      have h1 : CofEntails Φ (.call (.cor a (.cor b k))) :=
+        cof_all_mono (.or_elim
+          (.or_elim (.or_l (.head _ _)) (.or_r (.or_l (.head _ _))) (.head _ _))
+          (.or_r (.or_r (.head _ _)))
+          (.head _ _)) h
+      have h2 := stripFresh0Aux_or_sound fuel a (.cor b k) h1
+      have h3 : CofEntails Φ (.call (.cor b (.cor (stripFresh0Aux fuel a) k))) :=
+        cof_all_mono (.or_elim
+          (.or_r (.or_l (.head _ _)))
+          (.or_elim (.or_l (.head _ _)) (.or_r (.or_r (.head _ _))) (.head _ _))
+          (.head _ _)) h2
+      have h4 := stripFresh0Aux_or_sound fuel b (.cor (stripFresh0Aux fuel a) k) h3
+      exact cof_all_mono (.or_elim
+        (.or_l (.or_r (.head _ _)))
+        (.or_elim (.or_l (.or_l (.head _ _))) (.or_r (.head _ _)) (.head _ _))
+        (.head _ _)) h4
+
+private theorem stripFresh0Aux_sound {Φ : FaceCtx 0} (fuel : Nat) (a : Cof 1)
+    (h : CofEntails Φ (.call a)) : CofEntails Φ (.call (stripFresh0Aux fuel a)) := by
+  have h1 : CofEntails Φ (.call (.cor a .cbot)) := cof_all_mono (.or_l (.head _ _)) h
+  have h2 := stripFresh0Aux_or_sound fuel a .cbot h1
+  exact cof_all_mono
+    (.or_elim (.head _ _) (.absurd (.head _ _)) (.head _ _)) h2
+
+private def cofMeasure {d : Nat} : Cof d → Nat
+  | .ceq _ _ => 1
+  | .cor a b => cofMeasure a + cofMeasure b + 1
+  | .cand a b => cofMeasure a + cofMeasure b + 1
+  | .call a => cofMeasure a + 1
+
+/-- Structurally recursive fuel-bounded refutation check for 0-dimensional cofibrations
+    (recognizes `0 = 1`, `1 = 0`, boolean combinations, and fresh-variable universal
+    boundaries such as `∀ i. (i = 0 ∨ i = 1)` from `comGlueReduct`). -/
+def isRefutable0Aux : Nat → Cof 0 → Bool
+  | 0, _ => false
+  | fuel + 1, φ =>
+      match φ with
+      | .ceq .zero .one => true
+      | .ceq .one .zero => true
+      | .ceq _ _ => false
+      | .cor a b => isRefutable0Aux fuel a && isRefutable0Aux fuel b
+      | .cand a b => isRefutable0Aux fuel a || isRefutable0Aux fuel b
+      | .call a =>
+          let a' := stripFresh0Aux (cofMeasure a) a
+          isRefutable0Aux fuel (a'.dsubst1 .zero) || isRefutable0Aux fuel (a'.dsubst1 .one)
+
+/-- Constructive refutation check for 0-dimensional cofibrations. -/
+def isRefutable0 (φ : Cof 0) : Bool :=
+  isRefutable0Aux (cofMeasure φ) φ
+
+private theorem isRefutable0Aux_sound :
+    ∀ {fuel : Nat} {φ : Cof 0}, isRefutable0Aux fuel φ = true → CofEntails (d := 0) [φ] .cbot
+  | 0, _, h => by cases h
+  | fuel + 1, .ceq .zero .one, _ => CofEntails.head [] .cbot
+  | fuel + 1, .ceq .one .zero, _ => (CofEntails.head [] (.ceq .one .zero)).symm
+  | fuel + 1, .ceq .zero .zero, h | fuel + 1, .ceq .one .one, h => by cases h
+  | fuel + 1, .ceq (.var i) _, _ | fuel + 1, .ceq _ (.var i), _ => Fin.elim0 i
+  | fuel + 1, .cor a b, h => by
+      simp only [isRefutable0Aux, Bool.and_eq_true] at h
+      have ha : CofEntails [a, .cor a b] .cbot :=
+        (isRefutable0Aux_sound h.1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+      have hb : CofEntails [b, .cor a b] .cbot :=
+        (isRefutable0Aux_sound h.2).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+      exact .or_elim ha hb (CofEntails.head [] (.cor a b))
+  | fuel + 1, .cand a b, h => by
+      simp only [isRefutable0Aux, Bool.or_eq_true] at h
+      rcases h with ha | hb
+      · exact .and_elim (CofEntails.head [] (.cand a b))
+          ((isRefutable0Aux_sound ha).weaken (fun _ hm => by
+            cases hm with | head => exact List.mem_cons_of_mem _ List.mem_cons_self | tail _ hn => cases hn))
+      · exact .and_elim (CofEntails.head [] (.cand a b))
+          ((isRefutable0Aux_sound hb).weaken (fun _ hm => by
+            cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn))
+  | fuel + 1, .call a, h => by
+      simp only [isRefutable0Aux, Bool.or_eq_true] at h
+      have hstrip : CofEntails [.call a] (.call (stripFresh0Aux (cofMeasure a) a)) :=
+        stripFresh0Aux_sound (cofMeasure a) a (CofEntails.head [] (.call a))
+      rcases h with h0 | h1
+      · have he : CofEntails [.call a] ((stripFresh0Aux (cofMeasure a) a).dsubst1 .zero) := .all_elim .zero hstrip
+        have hbot : CofEntails [(stripFresh0Aux (cofMeasure a) a).dsubst1 .zero, .call a] .cbot :=
+          (isRefutable0Aux_sound h0).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+        exact CofEntails.cut1 he hbot
+      · have he : CofEntails [.call a] ((stripFresh0Aux (cofMeasure a) a).dsubst1 .one) := .all_elim .one hstrip
+        have hbot : CofEntails [(stripFresh0Aux (cofMeasure a) a).dsubst1 .one, .call a] .cbot :=
+          (isRefutable0Aux_sound h1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
+        exact CofEntails.cut1 he hbot
+
+theorem isRefutable0_sound {φ : Cof 0} (h : isRefutable0 φ = true) :
+    CofEntails (d := 0) [φ] .cbot :=
+  isRefutable0Aux_sound h
+
+/-! ## 2. Dimension & Binder Unshifting (`tryUnshiftTm0`, `tryUnshiftTyVar0`, for `--lift-bool`) -/
+
+/-- Certified dimension unshift: recovers `t0 : Tm 0 n` from `t : Tm 1 n` when `t` does not
+    mention dimension variable `0` (`t0.dshift = t` checked by decidable equality; zero
+    `WellFounded.fix` so it reduces directly in Lean's kernel by `rfl`). -/
+def tryUnshiftTm0 {n : Nat} (t : Tm 1 n) : Option (Tm 0 n) :=
+  let t0 := t.dsubst1 .zero
+  if t0.dshift = t then some t0 else none
+
+theorem tryUnshiftTm0_sound {n : Nat} {t : Tm 1 n} {t0 : Tm 0 n}
+    (h : tryUnshiftTm0 t = some t0) : t0.dshift = t := by
+  unfold tryUnshiftTm0 at h
+  dsimp only at h
+  by_cases heq : (t.dsubst1 .zero).dshift = t
+  · simp only [heq, ↓reduceIte, Option.some.injEq] at h
+    subst h; exact heq
+  · simp [heq] at h
+
+/-- Certified check that a type `C : Ty d (n + 1)` is independent of term variable `0`,
+    returning `some C0` with `C0.tshift = C`. -/
+def tryUnshiftTyVar0 {d n : Nat} (C : Ty d (n + 1)) : Option (Ty d n) :=
+  let C0 := C.tsubst1 .true
+  if C0.tshift = C then some C0 else none
+
+theorem tryUnshiftTyVar0_sound {d n : Nat} {C : Ty d (n + 1)} {C0 : Ty d n}
+    (h : tryUnshiftTyVar0 C = some C0) : C0.tshift = C := by
+  unfold tryUnshiftTyVar0 at h
+  dsimp only at h
+  by_cases heq : (C.tsubst1 .true).tshift = C
+  · simp only [heq, ↓reduceIte, Option.some.injEq] at h
+    subst h; exact heq
+  · simp [heq] at h
+
+/-! ## 3. Open `defDecl`-Only Reduction (`TyRed`, `TmRed`) -/
+
+mutual
+  /-- Open `defDecl`-only type reduction at arbitrary `(d, n)` under `Φ = []`. -/
+  inductive TyRed (S : Sig) : {d n : Nat} → Ty d n → Ty d n → Prop where
+    | refl {d n : Nat} {A : Ty d n} : TyRed S A A
+    | trans {d n : Nat} {A B C : Ty d n} : TyRed S A B → TyRed S B C → TyRed S A C
+    | sum {d n : Nat} {A A' B B' : Ty d n} :
+        TyRed S A A' → TyRed S B B' → TyRed S (.sum A B) (.sum A' B')
+    | pi {d n : Nat} {A A' : Ty d n} {B B' : Ty d (n + 1)} :
+        TyRed S A A' → TyRed S B B' → TyRed S (.pi A B) (.pi A' B')
+    | sigma {d n : Nat} {A A' : Ty d n} {B B' : Ty d (n + 1)} :
+        TyRed S A A' → TyRed S B B' → TyRed S (.sigma A B) (.sigma A' B')
+    | el_cong {d n : Nat} {a a' : Tm d n} :
+        TmRed S a a' → TyRed S (.el a) (.el a')
+    | el_cEmpty {d n : Nat} {l : Nat} : TyRed S (d := d) (n := n) (.el (.cEmpty l)) .empty
+    | el_cUnit {d n : Nat} {l : Nat} : TyRed S (d := d) (n := n) (.el (.cUnit l)) .unit
+    | el_cBool {d n : Nat} {l : Nat} : TyRed S (d := d) (n := n) (.el (.cBool l)) .bool
+    | el_cNat {d n : Nat} {l : Nat} : TyRed S (d := d) (n := n) (.el (.cNat l)) .nat
+    | el_cU {d n : Nat} {l j : Nat} : TyRed S (d := d) (n := n) (.el (.cU l j)) (.u j)
+    | el_cSum {d n : Nat} {a b : Tm d n} :
+        TyRed S (.el (.cSum a b)) (.sum (.el a) (.el b))
+    | el_cPi {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
+        TyRed S (.el (.cPi a b)) (.pi (.el a) (.el b))
+    | el_cSigma {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
+        TyRed S (.el (.cSigma a b)) (.sigma (.el a) (.el b))
+    | el_cPathP {d n : Nat} {a : Tm (d + 1) n} {a0 a1 : Tm d n} :
+        TyRed S (.el (.cPathP a a0 a1)) (.pathP (.el a) a0 a1)
+    | el_cGlue {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
+        TyRed S (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b))
+    | el_lift {d n : Nat} {a : Tm d n} :
+        TyRed S (.el (.lift a)) (.el a)
+    | glue_face {d n : Nat} {φ : Cof d} {T B : Ty d n} {e : Tm d n} :
+        extCofSatBool DSub.id φ = true → TyRed S (.glue φ T e B) T
+
+  /-- Open `defDecl`-only term weak-head reduction at arbitrary `(d, n)` under `Φ = []`.
+      Strictly unfolds only transparent `defDecl` entries; never unfolds `opaqueDecl` or `axiomDecl`. -/
+  inductive TmRed (S : Sig) : {d n : Nat} → Tm d n → Tm d n → Prop where
+    | refl {d n : Nat} {t : Tm d n} : TmRed S t t
+    | trans {d n : Nat} {t1 t2 t3 : Tm d n} : TmRed S t1 t2 → TmRed S t2 t3 → TmRed S t1 t3
+    | const_def {d n : Nat} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} :
+        S.lookup c = some ⟨A, .defDecl body⟩ → TmRed S (d := d) (n := n) (.const c) body.closedShift
+    | ann_beta {d n : Nat} {t : Tm d n} {A : Ty d n} : TmRed S (.ann t A) t
+    | app_step {d n : Nat} {f f' u : Tm d n} : TmRed S f f' → TmRed S (.app f u) (.app f' u)
+    | pi_beta {d n : Nat} {A : Ty d n} {body : Tm d (n + 1)} {u : Tm d n} :
+        TmRed S (.app (.lam A body) u) (body.tsubst1 u)
+    | fst_step {d n : Nat} {p p' : Tm d n} : TmRed S p p' → TmRed S (.fst p) (.fst p')
+    | sigma_fst {d n : Nat} {a b : Tm d n} : TmRed S (.fst (.pair a b)) a
+    | snd_step {d n : Nat} {p p' : Tm d n} : TmRed S p p' → TmRed S (.snd p) (.snd p')
+    | sigma_snd {d n : Nat} {a b : Tm d n} : TmRed S (.snd (.pair a b)) b
+    | papp_step {d n : Nat} {p p' : Tm d n} {r : Dim d} : TmRed S p p' → TmRed S (.papp p r) (.papp p' r)
+    | papp_plam {d n : Nat} {body : Tm (d + 1) n} {r : Dim d} :
+        TmRed S (.papp (.plam body) r) (body.dsubst1 r)
+    | boolRec_step {d n : Nat} {C : Ty d (n + 1)} {s s' u0 u1 : Tm d n} :
+        TmRed S s s' → TmRed S (.boolRec C s u0 u1) (.boolRec C s' u0 u1)
+    | boolRec_true {d n : Nat} {C : Ty d (n + 1)} {u0 u1 : Tm d n} :
+        TmRed S (.boolRec C .true u0 u1) u0
+    | boolRec_false {d n : Nat} {C : Ty d (n + 1)} {u0 u1 : Tm d n} :
+        TmRed S (.boolRec C .false u0 u1) u1
+    | natRec_step {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} {s s' : Tm d n} :
+        TmRed S s s' → TmRed S (.natRec C z step s) (.natRec C z step s')
+    | natRec_zero {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} :
+        TmRed S (.natRec C z step .zero) z
+    | natRec_succ {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} {k : Tm d n} :
+        TmRed S (.natRec C z step (.succ k)) (step.tsubst2 k (.natRec C z step k))
+    | sumRec_step {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {s s' : Tm d n} :
+        TmRed S s s' → TmRed S (.sumRec C u v s) (.sumRec C u v s')
+    | sumRec_inl {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {a : Tm d n} :
+        TmRed S (.sumRec C u v (.inl a)) (u.tsubst1 a)
+    | sumRec_inr {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {b : Tm d n} :
+        TmRed S (.sumRec C u v (.inr b)) (v.tsubst1 b)
+    | split_l {d n : Nat} {φ ψ : Cof d} {t u : Tm d n} :
+        extCofSatBool DSub.id φ = true → TmRed S (.split φ t ψ u) t
+    | split_r {d n : Nat} {φ ψ : Cof d} {t u : Tm d n} :
+        extCofSatBool DSub.id ψ = true → TmRed S (.split φ t ψ u) u
+    | lift_step {d n : Nat} {a a' : Tm d n} : TmRed S a a' → TmRed S (.lift a) (.lift a')
+    | lift_cEmpty {d n : Nat} {l : Nat} : TmRed S (d := d) (n := n) (.lift (.cEmpty l)) (.cEmpty (l + 1))
+    | lift_cUnit {d n : Nat} {l : Nat} : TmRed S (d := d) (n := n) (.lift (.cUnit l)) (.cUnit (l + 1))
+    | lift_cBool {d n : Nat} {l : Nat} : TmRed S (d := d) (n := n) (.lift (.cBool l)) (.cBool (l + 1))
+    | lift_cNat {d n : Nat} {l : Nat} : TmRed S (d := d) (n := n) (.lift (.cNat l)) (.cNat (l + 1))
+    | lift_cU {d n : Nat} {l j : Nat} : TmRed S (d := d) (n := n) (.lift (.cU l j)) (.cU (l + 1) j)
+    | lift_cSum {d n : Nat} {a b : Tm d n} :
+        TmRed S (.lift (.cSum a b)) (.cSum (.lift a) (.lift b))
+    | lift_cPi {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
+        TmRed S (.lift (.cPi a b)) (.cPi (.lift a) (.lift b))
+    | lift_cSigma {d n : Nat} {a : Tm d n} {b : Tm d (n + 1)} :
+        TmRed S (.lift (.cSigma a b)) (.cSigma (.lift a) (.lift b))
+    | lift_cPathP {d n : Nat} {a : Tm (d + 1) n} {a0 a1 : Tm d n} :
+        TmRed S (.lift (.cPathP a a0 a1)) (.cPathP (.lift a) a0 a1)
+    | lift_cGlue {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
+        TmRed S (.lift (.cGlue φ t e b)) (.cGlue φ (.lift t) e (.lift b))
+    | cGlue_face {d n : Nat} {φ : Cof d} {t e b : Tm d n} :
+        extCofSatBool DSub.id φ = true → TmRed S (.cGlue φ t e b) t
+    | glueTm_face {d n : Nat} {φ : Cof d} {T B : Ty d n} {e u a : Tm d n} :
+        extCofSatBool DSub.id φ = true → TmRed S (.glueTm φ T e B u a) u
+    | unglue_step {d n : Nat} {φ : Cof d} {e g g' : Tm d n} {B : Ty d n} :
+        TmRed S g g' → TmRed S (.unglue φ e B g) (.unglue φ e B g')
+    | unglue_face {d n : Nat} {φ : Cof d} {e g : Tm d n} {B : Ty d n} :
+        extCofSatBool DSub.id φ = true → TmRed S (.unglue φ e B g) (.app (.fst e) g)
+    | unglue_beta {d n : Nat} {φ : Cof d} {T B : Ty d n} {e u a : Tm d n} :
+        TmRed S (.unglue φ e B (.glueTm φ T e B u a)) a
+    | com_ty_step {d n : Nat} {A A' : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
+        {t : Tm (d + 1) n} {b : Tm d n} :
+        TyRed S A A' → TmRed S (.com A r r' φ t b) (.com A' r r' φ t b)
+    | com_refl {d n : Nat} {A : Ty (d + 1) n} {r : Dim d} {φ : Cof d}
+        {t : Tm (d + 1) n} {b : Tm d n} :
+        TmRed S (.com A r r φ t b) b
+    | com_face {d n : Nat} {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d}
+        {t : Tm (d + 1) n} {b : Tm d n} :
+        extCofSatBool DSub.id φ = true → TmRed S (.com A r r' φ t b) (t.dsubst1 r')
+    | com_u {d n : Nat} {l : Nat} {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+        TmRed S (.com (.u l) r r' α t b) (comUReduct r r' α t b)
+    | com_glue {d n : Nat} {α : Cof (d + 1)} {T B : Ty (d + 1) n} {e : Tm (d + 1) n}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+        TmRed S (.com (.glue α T e B) r r' φ t b) (comGlueReduct α T e B r r' φ t b)
+    | com_pi {d n : Nat} {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+        TmRed S (.com (.pi A B) r r' φ t b) (comPiReduct A B r r' φ t b)
+    | com_sigma {d n : Nat} {A : Ty (d + 1) n} {B : Ty (d + 1) (n + 1)}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
+        TmRed S (.com (.sigma A B) r r' φ t b) (comSigmaReduct A B r r' φ t b)
+end
+
+/-! ### 3a. Soundness of `TyRed` / `TmRed` (`TyEq` / `TmEq` + Subject Reduction) -/
+
+private theorem tyWf_inv_sum' {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} :
+    TyWf S Φ Γ (.sum A B) → TyWf S Φ Γ A ∧ TyWf S Φ Γ B
+  | .sum hA hB => ⟨hA, hB⟩
+
+private theorem tyWf_inv_pi' {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {B : Ty d (n + 1)} :
+    TyWf S Φ Γ (.pi A B) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ A) B
+  | .pi hA hB => ⟨hA, hB⟩
+
+private theorem tyWf_inv_sigma' {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {B : Ty d (n + 1)} :
+    TyWf S Φ Γ (.sigma A B) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc Γ A) B
+  | .sigma hA hB => ⟨hA, hB⟩
+
+mutual
+  theorem TyRed.sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n}
+      {A A' : Ty d n} (hred : TyRed S A A') (hA : TyWf S [] Γ A) :
+      TyEq S [] Γ A A' ∧ TyWf S [] Γ A' := by
+    match hred with
+    | .refl => exact ⟨.refl hA, hA⟩
+    | .trans h1 h2 =>
+        obtain ⟨he1, hB⟩ := TyRed.sound hSig h1 hA
+        obtain ⟨he2, hC⟩ := TyRed.sound hSig h2 hB
+        exact ⟨he1.trans he2, hC⟩
+    | .sum h1 h2 =>
+        obtain ⟨hA1, hA2⟩ := tyWf_inv_sum' hA
+        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
+        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hA2
+        have hEq := TyEqFrag.sum he1 he2
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .pi h1 h2 =>
+        obtain ⟨hA1, hB1⟩ := tyWf_inv_pi' hA
+        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
+        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
+        have hEq := TyEqFrag.pi hA1 he1 he2
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .sigma h1 h2 =>
+        obtain ⟨hA1, hB1⟩ := tyWf_inv_sigma' hA
+        obtain ⟨he1, _⟩ := TyRed.sound hSig h1 hA1
+        obtain ⟨he2, _⟩ := TyRed.sound hSig h2 hB1
+        have hEq := TyEqFrag.sigma hA1 he1 he2
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cong hr =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨hae, _⟩ := TmRed.sound hSig hr ha
+        have hEq := TyEqFrag.el_cong rfl hae
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cEmpty (l := l0) =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        have hEq := TyEqFrag.el_cEmpty rfl l0 ha.ctxWf
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cUnit (l := l0) =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        have hEq := TyEqFrag.el_cUnit rfl l0 ha.ctxWf
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cBool (l := l0) =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        have hEq := TyEqFrag.el_cBool rfl l0 ha.ctxWf
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cNat (l := l0) =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        have hEq := TyEqFrag.el_cNat rfl l0 ha.ctxWf
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cU =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨hjl, _⟩ := ha.inv_cU hSig
+        have hEq := TyEqFrag.el_cU rfl hjl ha.ctxWf
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cSum =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨l', hx, hy, _⟩ := ha.inv_cSum hSig
+        have hEq := TyEqFrag.el_cSum rfl hx hy
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cPi =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨l', hx, hy, _⟩ := ha.inv_cPi hSig
+        have hEq := TyEqFrag.el_cPi rfl hx hy
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cSigma =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨l', hx, hy, _⟩ := ha.inv_cSigma hSig
+        have hEq := TyEqFrag.el_cSigma rfl hx hy
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cPathP =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨l', hx, h0, h1, _⟩ := ha.inv_cPathP hSig
+        have hEq := TyEqFrag.el_cPathP rfl hx h0 h1
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_cGlue =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨l', ht, hb, he, _⟩ := ha.inv_cGlue hSig
+        have hEq := TyEqFrag.el_cGlue rfl ht hb he
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .el_lift =>
+        obtain ⟨l, ha⟩ := hA.inv_el
+        obtain ⟨l', hx, _⟩ := ha.inv_lift hSig
+        have hEq := TyEqFrag.el_lift rfl hx
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+    | .glue_face hφ =>
+        obtain ⟨hT, hB, he⟩ := hA.inv_glue
+        have hEq := TyEqFrag.glue_face rfl (extCofSatBool_id_sound hφ) hT hB he
+        exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+
+  theorem TmRed.sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n}
+      {t t' : Tm d n} {T : Ty d n} (hred : TmRed S t t') (ht : HasType S [] Γ t T) :
+      TmEq S [] Γ t t' T ∧ HasType S [] Γ t' T := by
+    match hred with
+    | .refl => exact ⟨.refl ht, ht⟩
+    | .trans h1 h2 =>
+        obtain ⟨he1, ht2⟩ := TmRed.sound hSig h1 ht
+        obtain ⟨he2, ht3⟩ := TmRed.sound hSig h2 ht2
+        exact ⟨he1.trans he2, ht3⟩
+    | .const_def hc =>
+        obtain ⟨decl, hc', hEq⟩ := ht.inv_const hSig
+        rw [hc] at hc'; injection hc' with hd; subst hd
+        have hteq := (TmEq.const_delta ht.ctxWf hc).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .ann_beta =>
+        obtain ⟨hA, ht', hEq⟩ := ht.inv_ann hSig
+        have hteq := (TmEq.ann_beta hA ht').conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .app_step hr =>
+        obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
+        obtain ⟨hfe, _⟩ := TmRed.sound hSig hr hf
+        have hteq := (TmEq.app_cong hfe (.refl hu)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .pi_beta =>
+        obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
+        obtain ⟨B', hA', hbody, hpi⟩ := hf.inv_lam hSig
+        obtain ⟨hA'A, hB'B⟩ := hpi.pi_inj hSig
+        have hu' : HasType S [] Γ _ _ := .conv hu hA'A.sym
+        have hbeta := TmEq.pi_beta hA' hbody hu'
+        have hBsub := hB'B.tsubst1 ht.ctxWf hu'
+        have hteq := (hbeta.conv hBsub).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .fst_step hr =>
+        obtain ⟨A, B, hp, hEq⟩ := ht.inv_fst hSig
+        obtain ⟨hpe, _⟩ := TmRed.sound hSig hr hp
+        have hteq := (TmEq.fst_cong hpe).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .sigma_fst =>
+        obtain ⟨A, B, hp, hEq⟩ := ht.inv_fst hSig
+        obtain ⟨A', B', hA', hB', ht1, ht2, hsig⟩ := hp.inv_pair hSig
+        obtain ⟨hA'A, _⟩ := hsig.sigma_inj hSig
+        have hteq := ((TmEq.sigma_fst_beta hA' hB' ht1 ht2).conv hA'A).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .snd_step hr =>
+        obtain ⟨A, B, hp, hEq⟩ := ht.inv_snd hSig
+        obtain ⟨hpe, _⟩ := TmRed.sound hSig hr hp
+        have hteq := (TmEq.snd_cong hpe).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .sigma_snd =>
+        obtain ⟨A, B, hp, hEq⟩ := ht.inv_snd hSig
+        obtain ⟨A', B', hA', hB', ht1, ht2, hsig⟩ := hp.inv_pair hSig
+        obtain ⟨hA'A, hB'B⟩ := hsig.sigma_inj hSig
+        have hbeta := TmEq.sigma_snd_beta hA' hB' ht1 ht2
+        have hBsub1 := hB'B.tsubst1 ht.ctxWf ht1
+        have hBwf := (tyWf_inv_sigma' (hp.tyWf hSig)).2
+        have hfstEq := (TmEq.sigma_fst_beta hA' hB' ht1 ht2).conv hA'A
+        have hBsub2 := (TyEq.tsubst1_cong ht.ctxWf hBwf (.fst hp) hfstEq).sym
+        have hteq := ((hbeta.conv hBsub1).conv hBsub2).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .papp_step hr =>
+        obtain ⟨A, a0, a1, hp, hEq⟩ := ht.inv_papp hSig
+        obtain ⟨hpe, _⟩ := TmRed.sound hSig hr hp
+        have hteq := (TmEq.papp_cong hpe (.refl _)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .papp_plam (r := r0) =>
+        obtain ⟨A, a0, a1, hp, hEq⟩ := ht.inv_papp hSig
+        obtain ⟨A', a0', a1', hA', hbody, h0, h1, hpath⟩ := hp.inv_plam hSig
+        have hA'A := hpath.pathP_inj hSig
+        have hbeta := TmEq.papp_plam r0 hA' hbody h0 h1
+        have hteq := (hbeta.conv (hA'A.dsubst1 r0)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .boolRec_step hr =>
+        obtain ⟨hC, hscr, h0, h1, hEq⟩ := ht.inv_boolRec hSig
+        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
+        have hteq := (TmEq.boolRec_cong (.refl hC) hse (.refl h0) (.refl h1)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .boolRec_true =>
+        obtain ⟨hC, _, h0, h1, hEq⟩ := ht.inv_boolRec hSig
+        have hteq := (TmEq.boolRec_true hC h0 h1).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .boolRec_false =>
+        obtain ⟨hC, _, h0, h1, hEq⟩ := ht.inv_boolRec hSig
+        have hteq := (TmEq.boolRec_false hC h0 h1).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .natRec_step hr =>
+        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
+        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
+        have hteq := (TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) hse).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .natRec_zero =>
+        obtain ⟨hC, hz, hs, _, hEq⟩ := ht.inv_natRec hSig
+        have hteq := (TmEq.natRec_zero hC hz hs).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .natRec_succ =>
+        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
+        obtain ⟨hk, _⟩ := hscr.inv_succ hSig
+        have hteq := (TmEq.natRec_succ hC hz hs hk).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .sumRec_step hr =>
+        obtain ⟨A, B, hA, hB, hC, hu, hv, hscr, hEq⟩ := ht.inv_sumRec hSig
+        obtain ⟨hse, _⟩ := TmRed.sound hSig hr hscr
+        have hteq := (TmEq.sumRec_cong hA hB (.refl hC) (.refl hu) (.refl hv) hse).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .sumRec_inl =>
+        obtain ⟨A, B, hA, hB, hC, hu, hv, hscr, hEq⟩ := ht.inv_sumRec hSig
+        obtain ⟨_, _, _, _, ha, hsum⟩ := hscr.inv_inl hSig
+        have hteq := (TmEq.sumRec_inl hA hB hC hu hv (.conv ha (hsum.sum_inj hSig).1)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .sumRec_inr =>
+        obtain ⟨A, B, hA, hB, hC, hu, hv, hscr, hEq⟩ := ht.inv_sumRec hSig
+        obtain ⟨_, _, _, _, hb, hsum⟩ := hscr.inv_inr hSig
+        have hteq := (TmEq.sumRec_inr hA hB hC hu hv (.conv hb (hsum.sum_inj hSig).2)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .split_l hφ =>
+        obtain ⟨_, hTwf, ht1, hu1, hov⟩ := ht.inv_split hSig
+        have hteq := TmEq.split_l (extCofSatBool_id_sound hφ) hTwf ht1 hu1 hov
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .split_r hψ =>
+        obtain ⟨_, hTwf, ht1, hu1, hov⟩ := ht.inv_split hSig
+        have hteq := TmEq.split_r (extCofSatBool_id_sound hψ) hTwf ht1 hu1 hov
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_step hr =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨hae, _⟩ := TmRed.sound hSig hr ha
+        have hteq := (TmEqFrag.lift_cong rfl hae).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cEmpty (l := l0) =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        have hU := ha.inv_cEmpty hSig
+        have hteq := (TmEqFrag.lift_cEmpty rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cUnit (l := l0) =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        have hU := ha.inv_cUnit hSig
+        have hteq := (TmEqFrag.lift_cUnit rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cBool (l := l0) =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        have hU := ha.inv_cBool hSig
+        have hteq := (TmEqFrag.lift_cBool rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cNat (l := l0) =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        have hU := ha.inv_cNat hSig
+        have hteq := (TmEqFrag.lift_cNat rfl l0 ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cU =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨hjl, hU⟩ := ha.inv_cU hSig
+        have hteq := (TmEqFrag.lift_cU rfl hjl ha.ctxWf).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cSum =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨l', hx, hy, hU⟩ := ha.inv_cSum hSig
+        have hteq := (TmEqFrag.lift_cSum rfl hx hy).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cPi =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨l', hx, hy, hU⟩ := ha.inv_cPi hSig
+        have hteq := (TmEqFrag.lift_cPi rfl hx hy).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cSigma =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨l', hx, hy, hU⟩ := ha.inv_cSigma hSig
+        have hteq := (TmEqFrag.lift_cSigma rfl hx hy).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cPathP =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨l', hx, h0, h1, hU⟩ := ha.inv_cPathP hSig
+        have hteq := (TmEqFrag.lift_cPathP rfl hx h0 h1).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .lift_cGlue =>
+        obtain ⟨l, ha, hEq⟩ := ht.inv_lift hSig
+        obtain ⟨l', ht1, hb1, he1, hU⟩ := ha.inv_cGlue hSig
+        have hteq := (TmEqFrag.lift_cGlue rfl ht1 hb1 he1).conv ((TyEqFrag.u_succ_cong rfl hU).trans hEq)
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .cGlue_face hφ =>
+        obtain ⟨l, ht1, hb1, he1, hEq⟩ := ht.inv_cGlue hSig
+        have hteq := (TmEqFrag.cGlue_face rfl (extCofSatBool_id_sound hφ) ht1 hb1 he1).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .glueTm_face hφ =>
+        obtain ⟨hT, hB, he, hu, ha, hbd, hEq⟩ := ht.inv_glueTm hSig
+        have hteq := (TmEqFrag.glueTm_face rfl (extCofSatBool_id_sound hφ) hT hB he hu ha hbd).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .unglue_step hr =>
+        obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
+        obtain ⟨hge, _⟩ := TmRed.sound hSig hr hg
+        have hteq := (TmEqFrag.unglue_cong rfl ⟨.head [] _, .head [] _⟩ hT0 (.refl hB) (.refl he) hge).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .unglue_face hφ =>
+        obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
+        have hteq := (TmEqFrag.unglue_face rfl (extCofSatBool_id_sound hφ) hT0 hB he hg).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .unglue_beta =>
+        obtain ⟨T0, hT0, hB, he, hg, hEq⟩ := ht.inv_unglue hSig
+        obtain ⟨hT1, hB1, he1, hu1, ha1, hbd1, _⟩ := hg.inv_glueTm hSig
+        have hteq := (TmEqFrag.unglue_beta rfl hT1 hB1 he1 hu1 ha1 hbd1).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_ty_step hAred =>
+        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        obtain ⟨hAA', _⟩ := TyRed.sound hSig hAred hAwf
+        have hteq := (TmEq.com_cong hAA' (.refl _) (.refl _)
+          ⟨.head [] _, .head [] _⟩ (.refl ht1) (.refl hb) hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_refl =>
+        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        have hteq := (TmEq.com_refl (.refl _) hAwf ht1 hb hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_face hφ =>
+        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        have hteq := (TmEq.com_face (extCofSatBool_id_sound hφ) hAwf ht1 hb hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_u (r' := r'0) =>
+        obtain ⟨hAwf, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        have hteq := (TmEqFrag.com_u rfl (r' := r'0) ht.ctxWf ht1 hb hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_glue =>
+        obtain ⟨hGlue, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        obtain ⟨hT, hB, he⟩ := hGlue.inv_glue
+        have hteq := (TmEqFrag.com_glue rfl hT hB he ht1 hb hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_pi =>
+        obtain ⟨hPi, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        obtain ⟨hA1, hB1⟩ := tyWf_inv_pi' hPi
+        have hteq := (TmEq.com_pi hA1 hB1 ht1 hb hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .com_sigma =>
+        obtain ⟨hSigTy, ht1, hb, hcap, hEq⟩ := ht.inv_com hSig
+        obtain ⟨hA1, hB1⟩ := tyWf_inv_sigma' hSigTy
+        have hteq := (TmEq.com_sigma hA1 hB1 ht1 hb hcap).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+end
+
+/-! ### 3b. Parallel Term-Substitution Closure (`TyRed.tsubst`, `TmRed.tsubst`) -/
+
+private theorem tm_closedShift_tsubst {d m n : Nat} (t : Tm 0 0) (γ : TSub d m n) :
+    (t.closedShift (d := d) (n := n)).tsubst γ = t.closedShift (d := d) (n := m) := by
+  unfold Tm.closedShift
+  rw [Tm.tsubst_tren]
+  have hcomp : (fun i : Fin 0 => γ (TRen.closed i)) = TSub.ofRen TRen.closed :=
+    funext (fun i => Fin.elim0 i)
+  rw [hcomp, Tm.tsubst_ofRen]
+
+private theorem tm_tsubst1_tsubst' {d m n : Nat} (t : Tm d (n + 1)) (u : Tm d n) (γ : TSub d m n) :
+    (t.tsubst1 u).tsubst γ = (t.tsubst (TSub.lift γ)).tsubst1 (u.tsubst γ) := by
+  rw [Tm.tsubst1, Tm.tsubst1, Tm.tsubst_comp, Tm.tsubst_comp]
+  congr 1; funext x
+  refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.comp, TSub.single, TSub.lift, Fin.cases_succ, Tm.tsubst, Tm.tsubst_tren]
+  exact (Tm.tsubst_id (γ j)).symm
+
+private theorem tm_tsubst2_tsubst' {d m n : Nat} (s : Tm d (n + 2)) (u1 u0 : Tm d n) (γ : TSub d m n) :
+    (s.tsubst2 u1 u0).tsubst γ = (s.tsubst (TSub.lift2 γ)).tsubst2 (u1.tsubst γ) (u0.tsubst γ) := by
+  rw [Tm.tsubst2, Tm.tsubst2, Tm.tsubst_comp, Tm.tsubst_comp]
+  congr 1; funext x
+  refine Fin.cases rfl (fun y => ?_) x
+  refine Fin.cases rfl (fun j => ?_) y
+  simp only [TSub.comp, TSub.lift2, TSub.lift, Fin.cases_succ, Tm.tsubst_tren, Tm.tren_comp]
+  exact (Tm.tsubst_id (γ j)).symm
+
+private theorem tm_dsubst1_tsubst' {d m n : Nat} (t : Tm (d + 1) n) (r : Dim d) (γ : TSub d m n) :
+    (t.dsubst1 r).tsubst γ = (t.tsubst (TSub.dshift γ)).dsubst1 r := by
+  rw [Tm.dsubst1, Tm.dsubst1, Tm.tsubst_dsubst_comm]
+  congr 1; funext x
+  simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id]
+
+mutual
+  theorem TyRed.tsubst {S : Sig} {d m n : Nat} {A A' : Ty d n}
+      (h : TyRed S A A') (γ : TSub d m n) : TyRed S (A.tsubst γ) (A'.tsubst γ) := by
+    match h with
+    | .refl => exact .refl
+    | .trans h1 h2 => exact .trans (TyRed.tsubst h1 γ) (TyRed.tsubst h2 γ)
+    | .sum h1 h2 => exact .sum (TyRed.tsubst h1 γ) (TyRed.tsubst h2 γ)
+    | .pi h1 h2 => exact .pi (TyRed.tsubst h1 γ) (TyRed.tsubst h2 (TSub.lift γ))
+    | .sigma h1 h2 => exact .sigma (TyRed.tsubst h1 γ) (TyRed.tsubst h2 (TSub.lift γ))
+    | .el_cong hr => exact .el_cong (TmRed.tsubst hr γ)
+    | .el_cEmpty => exact .el_cEmpty
+    | .el_cUnit => exact .el_cUnit
+    | .el_cBool => exact .el_cBool
+    | .el_cNat => exact .el_cNat
+    | .el_cU => exact .el_cU
+    | .el_cSum => exact .el_cSum
+    | .el_cPi => exact .el_cPi
+    | .el_cSigma => exact .el_cSigma
+    | .el_cPathP => exact .el_cPathP
+    | .el_cGlue => exact .el_cGlue
+    | .el_lift => exact .el_lift
+    | .glue_face hφ => exact .glue_face hφ
+
+  theorem TmRed.tsubst {S : Sig} {d m n : Nat} {t t' : Tm d n}
+      (h : TmRed S t t') (γ : TSub d m n) : TmRed S (t.tsubst γ) (t'.tsubst γ) := by
+    match h with
+    | .refl => exact .refl
+    | .trans h1 h2 => exact .trans (TmRed.tsubst h1 γ) (TmRed.tsubst h2 γ)
+    | .const_def hc =>
+        simp only [Tm.tsubst]
+        rw [tm_closedShift_tsubst]
+        exact .const_def hc
+    | .ann_beta => exact .ann_beta
+    | .app_step hr => exact .app_step (TmRed.tsubst hr γ)
+    | .pi_beta =>
+        simp only [Tm.tsubst]
+        rw [tm_tsubst1_tsubst']
+        exact .pi_beta
+    | .fst_step hr => exact .fst_step (TmRed.tsubst hr γ)
+    | .sigma_fst => exact .sigma_fst
+    | .snd_step hr => exact .snd_step (TmRed.tsubst hr γ)
+    | .sigma_snd => exact .sigma_snd
+    | .papp_step hr => exact .papp_step (TmRed.tsubst hr γ)
+    | .papp_plam =>
+        simp only [Tm.tsubst]
+        rw [tm_dsubst1_tsubst']
+        exact .papp_plam
+    | .boolRec_step hr => exact .boolRec_step (TmRed.tsubst hr γ)
+    | .boolRec_true => exact .boolRec_true
+    | .boolRec_false => exact .boolRec_false
+    | .natRec_step hr => exact .natRec_step (TmRed.tsubst hr γ)
+    | .natRec_zero => exact .natRec_zero
+    | .natRec_succ =>
+        simp only [Tm.tsubst]
+        rw [tm_tsubst2_tsubst']
+        exact .natRec_succ
+    | .sumRec_step hr => exact .sumRec_step (TmRed.tsubst hr γ)
+    | .sumRec_inl =>
+        simp only [Tm.tsubst]
+        rw [tm_tsubst1_tsubst']
+        exact .sumRec_inl
+    | .sumRec_inr =>
+        simp only [Tm.tsubst]
+        rw [tm_tsubst1_tsubst']
+        exact .sumRec_inr
+    | .split_l hφ => exact .split_l hφ
+    | .split_r hψ => exact .split_r hψ
+    | .lift_step hr => exact .lift_step (TmRed.tsubst hr γ)
+    | .lift_cEmpty => exact .lift_cEmpty
+    | .lift_cUnit => exact .lift_cUnit
+    | .lift_cBool => exact .lift_cBool
+    | .lift_cNat => exact .lift_cNat
+    | .lift_cU => exact .lift_cU
+    | .lift_cSum => exact .lift_cSum
+    | .lift_cPi => exact .lift_cPi
+    | .lift_cSigma => exact .lift_cSigma
+    | .lift_cPathP => exact .lift_cPathP
+    | .lift_cGlue => exact .lift_cGlue
+    | .cGlue_face hφ => exact .cGlue_face hφ
+    | .glueTm_face hφ => exact .glueTm_face hφ
+    | .unglue_step hr => exact .unglue_step (TmRed.tsubst hr γ)
+    | .unglue_face hφ => exact .unglue_face hφ
+    | .unglue_beta => exact .unglue_beta
+    | .com_ty_step hA => exact .com_ty_step (TyRed.tsubst hA (TSub.dshift γ))
+    | .com_refl => exact .com_refl
+    | .com_face hφ =>
+        simp only [Tm.tsubst]
+        rw [tm_dsubst1_tsubst']
+        exact .com_face hφ
+    | .com_u =>
+        simp only [Tm.tsubst]
+        rw [comUReduct_tsubst]
+        exact .com_u
+    | .com_glue =>
+        simp only [Tm.tsubst]
+        rw [comGlueReduct_tsubst]
+        exact .com_glue
+    | .com_pi =>
+        simp only [Tm.tsubst]
+        rw [comPiReduct_tsubst]
+        exact .com_pi
+    | .com_sigma =>
+        simp only [Tm.tsubst]
+        rw [comSigmaReduct_tsubst]
+        exact .com_sigma
+end
+
+/-! ## 4. Fuel-Bounded Open Weak-Head & Type Normalizers (`extWhnfTy`, `extWhnfTm`, `extNormTy`) -/
+
+mutual
+  /-- Fuel-bounded open type weak-head normalizer for Stage 1 extraction (zero `Kernel` imports).
+      Decodes `El` on canonical universe codes + `lift`, and reduces `Glue` when `φ` holds statically. -/
+  def extWhnfTy : Nat → Sig → {d n : Nat} → Ty d n → Option (Ty d n)
+    | 0, _, _, _, _ => none
+    | fuel + 1, S, _, _, A =>
+        match A with
+        | .el a =>
+            (extWhnfTm fuel S a).bind fun a' =>
+              match a' with
+              | .cEmpty _ => some .empty
+              | .cUnit _ => some .unit
+              | .cBool _ => some .bool
+              | .cNat _ => some .nat
+              | .cU _ j => some (.u j)
+              | .cSum x y => some (.sum (.el x) (.el y))
+              | .cPi x y => some (.pi (.el x) (.el y))
+              | .cSigma x y => some (.sigma (.el x) (.el y))
+              | .cPathP x x0 x1 => some (.pathP (.el x) x0 x1)
+              | .cGlue φ t e b => extWhnfTy fuel S (.glue φ (.el t) e (.el b))
+              | .lift x => extWhnfTy fuel S (.el x)
+              | _ => some (.el a')
+        | .glue φ T e B =>
+            if extCofSatBool DSub.id φ then
+              extWhnfTy fuel S T
+            else
+              some (.glue φ T e B)
+        | _ => some A
+
+  /-- Fuel-bounded open `defDecl`-only term weak-head normalizer for Stage 1 extraction.
+      Unfolds only transparent `defDecl` constants; leaves `opaqueDecl` and `axiomDecl` stuck. -/
+  def extWhnfTm : Nat → Sig → {d n : Nat} → Tm d n → Option (Tm d n)
+    | 0, _, _, _, _ => none
+    | fuel + 1, S, _, _, t =>
+        match t with
+        | .const c =>
+            match S.lookup c with
+            | some ⟨_, .defDecl body⟩ => extWhnfTm fuel S body.closedShift
+            | _ => some (.const c)
+        | .ann e _ => extWhnfTm fuel S e
+        | .app f u =>
+            (extWhnfTm fuel S f).bind fun f' =>
+              match f' with
+              | .lam _ body => extWhnfTm fuel S (body.tsubst1 u)
+              | _ => some (.app f' u)
+        | .fst p =>
+            (extWhnfTm fuel S p).bind fun p' =>
+              match p' with
+              | .pair a _ => extWhnfTm fuel S a
+              | _ => some (.fst p')
+        | .snd p =>
+            (extWhnfTm fuel S p).bind fun p' =>
+              match p' with
+              | .pair _ b => extWhnfTm fuel S b
+              | _ => some (.snd p')
+        | .papp p r =>
+            (extWhnfTm fuel S p).bind fun p' =>
+              match p' with
+              | .plam body => extWhnfTm fuel S (body.dsubst1 r)
+              | _ => some (.papp p' r)
+        | .boolRec C s u0 u1 =>
+            (extWhnfTm fuel S s).bind fun s' =>
+              match s' with
+              | .true => extWhnfTm fuel S u0
+              | .false => extWhnfTm fuel S u1
+              | _ => some (.boolRec C s' u0 u1)
+        | .natRec C z step s =>
+            (extWhnfTm fuel S s).bind fun s' =>
+              match s' with
+              | .zero => extWhnfTm fuel S z
+              | .succ k => extWhnfTm fuel S (step.tsubst2 k (.natRec C z step k))
+              | _ => some (.natRec C z step s')
+        | .sumRec C u v s =>
+            (extWhnfTm fuel S s).bind fun s' =>
+              match s' with
+              | .inl a => extWhnfTm fuel S (u.tsubst1 a)
+              | .inr b => extWhnfTm fuel S (v.tsubst1 b)
+              | _ => some (.sumRec C u v s')
+        | .split φ u1 ψ u2 =>
+            if extCofSatBool DSub.id φ then extWhnfTm fuel S u1
+            else if extCofSatBool DSub.id ψ then extWhnfTm fuel S u2
+            else some (.split φ u1 ψ u2)
+        | .lift a =>
+            (extWhnfTm fuel S a).bind fun a' =>
+              match a' with
+              | .cEmpty l => some (.cEmpty (l + 1))
+              | .cUnit l => some (.cUnit (l + 1))
+              | .cBool l => some (.cBool (l + 1))
+              | .cNat l => some (.cNat (l + 1))
+              | .cU l j => some (.cU (l + 1) j)
+              | .cSum x y => some (.cSum (.lift x) (.lift y))
+              | .cPi x y => some (.cPi (.lift x) (.lift y))
+              | .cSigma x y => some (.cSigma (.lift x) (.lift y))
+              | .cPathP x x0 x1 => some (.cPathP (.lift x) x0 x1)
+              | .cGlue φ u e b => extWhnfTm fuel S (.cGlue φ (.lift u) e (.lift b))
+              | _ => some (.lift a')
+        | .cGlue φ u e b =>
+            if extCofSatBool DSub.id φ then extWhnfTm fuel S u
+            else some (.cGlue φ u e b)
+        | .glueTm φ T e B u a =>
+            if extCofSatBool DSub.id φ then extWhnfTm fuel S u
+            else some (.glueTm φ T e B u a)
+        | .unglue φ e B g =>
+            if extCofSatBool DSub.id φ then
+              extWhnfTm fuel S (.app (.fst e) g)
+            else
+              (extWhnfTm fuel S g).bind fun g' =>
+                match g' with
+                | .glueTm φ' _ e' B' _ a =>
+                    if φ' = φ && e' = e && B' = B then extWhnfTm fuel S a
+                    else some (.unglue φ e B g')
+                | _ => some (.unglue φ e B g')
+        | .com A r r' φ u b =>
+            if r = r' then extWhnfTm fuel S b
+            else if extCofSatBool DSub.id φ then extWhnfTm fuel S (u.dsubst1 r')
+            else
+              (extWhnfTy fuel S A).bind fun A' =>
+                match A' with
+                | .u _ => extWhnfTm fuel S (comUReduct r r' φ u b)
+                | .glue α T e B => extWhnfTm fuel S (comGlueReduct α T e B r r' φ u b)
+                | .pi A1 B1 => extWhnfTm fuel S (comPiReduct A1 B1 r r' φ u b)
+                | .sigma A1 B1 => extWhnfTm fuel S (comSigmaReduct A1 B1 r r' φ u b)
+                | _ => some (.com A' r r' φ u b)
+        | _ => some t
+end
+
+private theorem option_bind_some {α β : Type} {x : Option α} {f : α → Option β} {b : β}
+    (h : x.bind f = some b) : ∃ a, x = some a ∧ f a = some b := by
+  cases x with
+  | none => cases h
+  | some a => exact ⟨a, rfl, h⟩
+
+mutual
+  theorem extWhnfTy_red (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n}
+      (h : extWhnfTy fuel S A = some A') : TyRed S A A' := by
+    cases fuel with
+    | zero => cases h
+    | succ fuel =>
+        cases A with
+        | el a =>
+            simp only [extWhnfTy] at h
+            obtain ⟨a', ha, h1⟩ := option_bind_some h
+            have hra := extWhnfTm_red fuel S ha
+            have hcong : TyRed S (.el a) (.el a') := .el_cong hra
+            cases a' with
+            | cEmpty _ => cases h1; exact hcong.trans .el_cEmpty
+            | cUnit _ => cases h1; exact hcong.trans .el_cUnit
+            | cBool _ => cases h1; exact hcong.trans .el_cBool
+            | cNat _ => cases h1; exact hcong.trans .el_cNat
+            | cU _ _ => cases h1; exact hcong.trans .el_cU
+            | cSum _ _ => cases h1; exact hcong.trans .el_cSum
+            | cPi _ _ => cases h1; exact hcong.trans .el_cPi
+            | cSigma _ _ => cases h1; exact hcong.trans .el_cSigma
+            | cPathP _ _ _ => cases h1; exact hcong.trans .el_cPathP
+            | cGlue _ _ _ _ => exact (hcong.trans .el_cGlue).trans (extWhnfTy_red fuel S h1)
+            | lift _ => exact (hcong.trans .el_lift).trans (extWhnfTy_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hcong
+        | glue φ T e B =>
+            simp only [extWhnfTy] at h
+            cases hφ : extCofSatBool DSub.id φ with
+            | true =>
+                simp only [hφ, ↓reduceIte] at h
+                exact (TyRed.glue_face hφ).trans (extWhnfTy_red fuel S h)
+            | false =>
+                simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
+                subst h; exact .refl
+        | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ =>
+            cases h; exact .refl
+
+  theorem extWhnfTm_red (fuel : Nat) (S : Sig) {d n : Nat} {t t' : Tm d n}
+      (h : extWhnfTm fuel S t = some t') : TmRed S t t' := by
+    cases fuel with
+    | zero => cases h
+    | succ fuel =>
+        cases t with
+        | const c =>
+            simp only [extWhnfTm] at h
+            cases hc : S.lookup c with
+            | none => rw [hc] at h; cases h; exact .refl
+            | some decl =>
+                rw [hc] at h
+                cases decl with
+                | mk A kind =>
+                    cases kind with
+                    | defDecl body =>
+                        exact (TmRed.const_def hc).trans (extWhnfTm_red fuel S h)
+                    | opaqueDecl _ | axiomDecl => cases h; exact .refl
+        | ann e A =>
+            simp only [extWhnfTm] at h
+            exact TmRed.ann_beta.trans (extWhnfTm_red fuel S h)
+        | app f u =>
+            simp only [extWhnfTm] at h
+            obtain ⟨f', hf, h1⟩ := option_bind_some h
+            have hrf := TmRed.app_step (u := u) (extWhnfTm_red fuel S hf)
+            cases f' with
+            | lam _ _ => exact (hrf.trans .pi_beta).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hrf
+        | fst p =>
+            simp only [extWhnfTm] at h
+            obtain ⟨p', hp, h1⟩ := option_bind_some h
+            have hrp := TmRed.fst_step (extWhnfTm_red fuel S hp)
+            cases p' with
+            | pair _ _ => exact (hrp.trans .sigma_fst).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hrp
+        | snd p =>
+            simp only [extWhnfTm] at h
+            obtain ⟨p', hp, h1⟩ := option_bind_some h
+            have hrp := TmRed.snd_step (extWhnfTm_red fuel S hp)
+            cases p' with
+            | pair _ _ => exact (hrp.trans .sigma_snd).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hrp
+        | papp p r =>
+            simp only [extWhnfTm] at h
+            obtain ⟨p', hp, h1⟩ := option_bind_some h
+            have hrp := TmRed.papp_step (r := r) (extWhnfTm_red fuel S hp)
+            cases p' with
+            | plam _ => exact (hrp.trans .papp_plam).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hrp
+        | boolRec C s u0 u1 =>
+            simp only [extWhnfTm] at h
+            obtain ⟨s', hs, h1⟩ := option_bind_some h
+            have hrs := TmRed.boolRec_step (C := C) (u0 := u0) (u1 := u1) (extWhnfTm_red fuel S hs)
+            cases s' with
+            | true => exact (hrs.trans .boolRec_true).trans (extWhnfTm_red fuel S h1)
+            | false => exact (hrs.trans .boolRec_false).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hrs
+        | natRec C z step s =>
+            simp only [extWhnfTm] at h
+            obtain ⟨s', hs, h1⟩ := option_bind_some h
+            have hrs := TmRed.natRec_step (C := C) (z := z) (step := step) (extWhnfTm_red fuel S hs)
+            cases s' with
+            | zero => exact (hrs.trans .natRec_zero).trans (extWhnfTm_red fuel S h1)
+            | succ _ => exact (hrs.trans .natRec_succ).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hrs
+        | sumRec C u v s =>
+            simp only [extWhnfTm] at h
+            obtain ⟨s', hs, h1⟩ := option_bind_some h
+            have hrs := TmRed.sumRec_step (C := C) (u := u) (v := v) (extWhnfTm_red fuel S hs)
+            cases s' with
+            | inl _ => exact (hrs.trans .sumRec_inl).trans (extWhnfTm_red fuel S h1)
+            | inr _ => exact (hrs.trans .sumRec_inr).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _
+            | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+            | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+            | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hrs
+        | split φ u1 ψ u2 =>
+            simp only [extWhnfTm] at h
+            cases hφ : extCofSatBool DSub.id φ with
+            | true =>
+                simp only [hφ, ↓reduceIte] at h
+                exact (TmRed.split_l hφ).trans (extWhnfTm_red fuel S h)
+            | false =>
+                simp only [hφ, Bool.false_eq_true, ↓reduceIte] at h
+                cases hψ : extCofSatBool DSub.id ψ with
+                | true =>
+                    simp only [hψ, ↓reduceIte] at h
+                    exact (TmRed.split_r hψ).trans (extWhnfTm_red fuel S h)
+                | false =>
+                    simp only [hψ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
+                    subst h; exact .refl
+        | lift a =>
+            simp only [extWhnfTm] at h
+            obtain ⟨a', ha, h1⟩ := option_bind_some h
+            have hra := TmRed.lift_step (extWhnfTm_red fuel S ha)
+            cases a' with
+            | cEmpty _ => cases h1; exact hra.trans .lift_cEmpty
+            | cUnit _ => cases h1; exact hra.trans .lift_cUnit
+            | cBool _ => cases h1; exact hra.trans .lift_cBool
+            | cNat _ => cases h1; exact hra.trans .lift_cNat
+            | cU _ _ => cases h1; exact hra.trans .lift_cU
+            | cSum _ _ => cases h1; exact hra.trans .lift_cSum
+            | cPi _ _ => cases h1; exact hra.trans .lift_cPi
+            | cSigma _ _ => cases h1; exact hra.trans .lift_cSigma
+            | cPathP _ _ _ => cases h1; exact hra.trans .lift_cPathP
+            | cGlue _ _ _ _ => exact (hra.trans .lift_cGlue).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+            | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+            | fhcom _ _ _ _ _ _ | ann _ _ | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ =>
+                cases h1; exact hra
+        | cGlue φ u e b =>
+            simp only [extWhnfTm] at h
+            cases hφ : extCofSatBool DSub.id φ with
+            | true =>
+                simp only [hφ, ↓reduceIte] at h
+                exact (TmRed.cGlue_face hφ).trans (extWhnfTm_red fuel S h)
+            | false =>
+                simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
+                subst h; exact .refl
+        | glueTm φ T e B u a =>
+            simp only [extWhnfTm] at h
+            cases hφ : extCofSatBool DSub.id φ with
+            | true =>
+                simp only [hφ, ↓reduceIte] at h
+                exact (TmRed.glueTm_face hφ).trans (extWhnfTm_red fuel S h)
+            | false =>
+                simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
+                subst h; exact .refl
+        | unglue φ e B g =>
+            simp only [extWhnfTm] at h
+            cases hφ : extCofSatBool DSub.id φ with
+            | true =>
+                simp only [hφ, ↓reduceIte] at h
+                exact (TmRed.unglue_face hφ).trans (extWhnfTm_red fuel S h)
+            | false =>
+                simp only [hφ, Bool.false_eq_true, ↓reduceIte] at h
+                obtain ⟨g', hg, h1⟩ := option_bind_some h
+                have hrg := TmRed.unglue_step (φ := φ) (e := e) (B := B) (extWhnfTm_red fuel S hg)
+                cases g' with
+                | glueTm φ' T' e' B' u' a' =>
+                    by_cases hmatch : (φ' = φ && e' = e && B' = B) = true
+                    · simp only [hmatch, ↓reduceIte] at h1
+                      simp only [Bool.and_eq_true, decide_eq_true_eq] at hmatch
+                      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hmatch
+                      exact (hrg.trans .unglue_beta).trans (extWhnfTm_red fuel S h1)
+                    · have hmf : (decide (φ' = φ) && decide (e' = e) && decide (B' = B)) = false :=
+                        Bool.eq_false_iff.mpr hmatch
+                      simp only [hmf, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h1
+                      subst h1; exact hrg
+                | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+                | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
+                | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
+                | fhcom _ _ _ _ _ _ | ann _ _
+                | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+                | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
+                | lift _ | unglue _ _ _ _ =>
+                    cases h1; exact hrg
+        | com A r r' φ u b =>
+            simp only [extWhnfTm] at h
+            by_cases hrr : r = r'
+            · subst hrr
+              simp only [↓reduceIte] at h
+              exact TmRed.com_refl.trans (extWhnfTm_red fuel S h)
+            · simp only [hrr, ↓reduceIte] at h
+              cases hφ : extCofSatBool DSub.id φ with
+              | true =>
+                  simp only [hφ, ↓reduceIte] at h
+                  exact (TmRed.com_face hφ).trans (extWhnfTm_red fuel S h)
+              | false =>
+                  simp only [hφ, Bool.false_eq_true, ↓reduceIte] at h
+                  obtain ⟨A', hA, h1⟩ := option_bind_some h
+                  have hrA := TmRed.com_ty_step (r := r) (r' := r') (φ := φ) (t := u) (b := b)
+                    (extWhnfTy_red fuel S hA)
+                  cases A' with
+                  | u _ => exact (hrA.trans .com_u).trans (extWhnfTm_red fuel S h1)
+                  | glue _ _ _ _ => exact (hrA.trans .com_glue).trans (extWhnfTm_red fuel S h1)
+                  | pi _ _ => exact (hrA.trans .com_pi).trans (extWhnfTm_red fuel S h1)
+                  | sigma _ _ => exact (hrA.trans .com_sigma).trans (extWhnfTm_red fuel S h1)
+                  | empty | unit | bool | nat | sum _ _ | pathP _ _ _ | el _ =>
+                      cases h1; exact hrA
+        | var _ | emptyRec _ _ | tt | true | false | zero | succ _
+        | inl _ | inr _ | lam _ _ | pair _ _ | plam _ | abort | fhcom _ _ _ _ _ _
+        | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
+        | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ =>
+            cases h; exact .refl
+end
+
+/-- Recursive open type normalizer decoding `El` / `Glue` through `Sum`/`Π`/`Σ`
+    while leaving erased `PathP` bodies untouched. -/
+private def extNormTyAux : Nat → Sig → {d n : Nat} → Ty d n → Option (Ty d n)
+  | 0, _, _, _, _ => none
+  | fuel + 1, S, _, _, A =>
+      if A.isF2Skeleton then some A
+      else
+        (extWhnfTy (fuel + 1) S A).bind fun A' =>
+          match A' with
+          | .sum A1 A2 => do
+              let B1 ← extNormTyAux fuel S A1
+              let B2 ← extNormTyAux fuel S A2
+              some (.sum B1 B2)
+          | .pi A1 A2 => do
+              let B1 ← extNormTyAux fuel S A1
+              let B2 ← extNormTyAux fuel S A2
+              some (.pi B1 B2)
+          | .sigma A1 A2 => do
+              let B1 ← extNormTyAux fuel S A1
+              let B2 ← extNormTyAux fuel S A2
+              some (.sigma B1 B2)
+          | _ => some A'
+
+/-- Normalize a core type `A` into its `F2`-skeleton / weak-head normal form.
+    Guaranteed identity (`some A`) on any type with `A.isF2Skeleton = true`. -/
+def extNormTy (fuel : Nat) (S : Sig) {d n : Nat} (A : Ty d n) : Option (Ty d n) :=
+  if A.isF2Skeleton then some A else extNormTyAux fuel S A
+
+theorem extNormTy_id_of_f2 (fuel : Nat) (S : Sig) {d n : Nat} {A : Ty d n}
+    (hf2 : A.isF2Skeleton = true) : extNormTy fuel S A = some A := by
+  simp [extNormTy, hf2]
+
+private theorem extNormTyAux_red :
+    ∀ (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n},
+      extNormTyAux fuel S A = some A' → TyRed S A A'
+  | 0, _, _, _, _, _, h => by cases h
+  | fuel + 1, S, _, _, A, A', h => by
+      simp only [extNormTyAux] at h
+      by_cases hf2 : A.isF2Skeleton = true
+      · simp only [hf2, ↓reduceIte, Option.some.injEq] at h
+        subst h; exact .refl
+      · simp only [hf2] at h
+        obtain ⟨Amid, hwh, h1⟩ := option_bind_some h
+        have hr1 := extWhnfTy_red (fuel + 1) S hwh
+        cases Amid with
+        | sum A1 A2 =>
+            obtain ⟨B1, hB1, h2⟩ := option_bind_some h1
+            obtain ⟨B2, hB2, h3⟩ := option_bind_some h2
+            cases h3
+            exact hr1.trans (.sum (extNormTyAux_red fuel S hB1) (extNormTyAux_red fuel S hB2))
+        | pi A1 A2 =>
+            obtain ⟨B1, hB1, h2⟩ := option_bind_some h1
+            obtain ⟨B2, hB2, h3⟩ := option_bind_some h2
+            cases h3
+            exact hr1.trans (.pi (extNormTyAux_red fuel S hB1) (extNormTyAux_red fuel S hB2))
+        | sigma A1 A2 =>
+            obtain ⟨B1, hB1, h2⟩ := option_bind_some h1
+            obtain ⟨B2, hB2, h3⟩ := option_bind_some h2
+            cases h3
+            exact hr1.trans (.sigma (extNormTyAux_red fuel S hB1) (extNormTyAux_red fuel S hB2))
+        | empty | unit | bool | nat | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
+            cases h1; exact hr1
+
+theorem extNormTy_red (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n}
+    (h : extNormTy fuel S A = some A') : TyRed S A A' := by
+  unfold extNormTy at h
+  by_cases hf2 : A.isF2Skeleton = true
+  · simp only [hf2, ↓reduceIte, Option.some.injEq] at h
+    subst h; exact .refl
+  · simp only [hf2] at h
+    exact extNormTyAux_red fuel S h
+
+end Feijoa.Extract
