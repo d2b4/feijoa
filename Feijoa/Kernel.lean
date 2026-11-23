@@ -3,3 +3,4 @@ import Feijoa.Kernel.Outcome
 import Feijoa.Kernel.Eval
 import Feijoa.Kernel.Conv
 import Feijoa.Kernel.Check
+import Feijoa.Kernel.Complete

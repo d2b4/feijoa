@@ -87,4 +87,66 @@ theorem map_ok {α β : Type} {f : α → β} {o : CheckOutcome α} {b : β}
 
 end CheckOutcome
 
+/-- Fuel-refinement preorder on `CheckOutcome`: increasing fuel preserves any
+    already-decided `.ok` value or `.error` diagnostic, while `.outOfFuel` may
+    refine to any outcome. -/
+def OutcomeLe {α : Type} (o₁ o₂ : CheckOutcome α) : Prop :=
+  match o₁ with
+  | .outOfFuel _ => True
+  | .ok a => o₂ = .ok a
+  | .error e => o₂ = .error e
+
+namespace OutcomeLe
+
+theorem refl {α : Type} (o : CheckOutcome α) : OutcomeLe o o := by
+  cases o <;> simp [OutcomeLe]
+
+theorem outOfFuel {α : Type} (s : FuelStage) (o₂ : CheckOutcome α) :
+    OutcomeLe (.outOfFuel s) o₂ := trivial
+
+theorem trans {α : Type} {o₁ o₂ o₃ : CheckOutcome α}
+    (h₁ : OutcomeLe o₁ o₂) (h₂ : OutcomeLe o₂ o₃) : OutcomeLe o₁ o₃ := by
+  cases o₁ with
+  | outOfFuel _ => trivial
+  | ok a => simp only [OutcomeLe] at h₁; rw [h₁] at h₂; exact h₂
+  | error e => simp only [OutcomeLe] at h₁; rw [h₁] at h₂; exact h₂
+
+theorem ok_eq {α : Type} {o₁ o₂ : CheckOutcome α} {a : α}
+    (hle : OutcomeLe o₁ o₂) (h : o₁ = .ok a) : o₂ = .ok a := by
+  rw [h] at hle; exact hle
+
+theorem error_eq {α : Type} {o₁ o₂ : CheckOutcome α} {e : KernelError}
+    (hle : OutcomeLe o₁ o₂) (h : o₁ = .error e) : o₂ = .error e := by
+  rw [h] at hle; exact hle
+
+theorem bind {α β : Type} {o₁ o₂ : CheckOutcome α} {f₁ f₂ : α → CheckOutcome β}
+    (ho : OutcomeLe o₁ o₂) (hf : ∀ a, OutcomeLe (f₁ a) (f₂ a)) :
+    OutcomeLe (o₁.bind f₁) (o₂.bind f₂) := by
+  cases o₁ with
+  | outOfFuel _ => trivial
+  | ok a =>
+      simp only [OutcomeLe] at ho
+      rw [ho]
+      exact hf a
+  | error e =>
+      simp only [OutcomeLe] at ho
+      rw [ho]
+      rfl
+
+theorem map {α β : Type} (f : α → β) {o₁ o₂ : CheckOutcome α}
+    (ho : OutcomeLe o₁ o₂) : OutcomeLe (o₁.map f) (o₂.map f) := by
+  cases o₁ with
+  | outOfFuel _ => trivial
+  | ok a => simp only [OutcomeLe] at ho; rw [ho]; rfl
+  | error e => simp only [OutcomeLe] at ho; rw [ho]; rfl
+
+theorem ite {α : Type} {p : Prop} [h : Decidable p] {a₁ a₂ b₁ b₂ : CheckOutcome α}
+    (ha : OutcomeLe a₁ a₂) (hb : OutcomeLe b₁ b₂) :
+    OutcomeLe (if p then a₁ else b₁) (if p then a₂ else b₂) := by
+  cases h with
+  | isTrue hp => simp only [hp, ite_true]; exact ha
+  | isFalse hp => simp only [hp, ite_false]; exact hb
+
+end OutcomeLe
+
 end Feijoa.Kernel

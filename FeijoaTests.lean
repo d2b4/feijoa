@@ -1335,3 +1335,61 @@ example :
      | .error _ => false) = true := by decide
 
 end Feijoa.S1.Tests
+
+/-! ## Layer `L5` (`M4.5`) Fuel Monotonicity & Annotated Bidirectional Completeness Tests -/
+
+namespace Feijoa.L5.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+-- 1. Concrete `F1`–`F4` canonical signature (Nat + List + S1 + PathP) proves `CanonSig` → `∃ fuel, checkSig fuel = .ok ()`.
+private def canonF4Sig : Sig :=
+  ((Sig.nil.snoc ⟨.list .nat, .defDecl (.cons .zero .nil)⟩).snoc
+    ⟨.pathP .s1 .base .base, .defDecl (.plam .base)⟩).snoc
+    ⟨.nat, .defDecl (.s1Rec .nat .zero .zero .base)⟩
+
+private theorem canonF4Sig_canon : CanonSig canonF4Sig := by
+  refine .snoc (.snoc (.snoc .nil ?_) ?_) ?_
+  · exact .defDecl (.list .nat) (.cons (.ofSynth rfl .zero) .nil)
+  · exact .defDecl (.pathP .s1 (.ofSynth rfl .base) (.ofSynth rfl .base))
+      (.plam (.ofSynth rfl .base))
+  · exact .defDecl .nat
+      (.ofSynth rfl (.s1Rec .nat (.ofSynth rfl .zero) (.ofSynth rfl .zero) rfl rfl (.ofSynth rfl .base)))
+
+example : ∃ fuel, checkSig fuel canonF4Sig = .ok () :=
+  canonSig_complete canonF4Sig_canon
+
+-- 2. Bidirectional completeness on non-syntactic conversion (`loop 0 ≡ base`, `loop 1 ≡ base`).
+private def bidirLoopSig : Sig :=
+  Sig.nil.snoc ⟨.pathP .s1 .base .base, .defDecl (.plam (.loop (.var 0)))⟩
+
+private theorem bidirLoopSig_ok : BidirSig bidirLoopSig :=
+  .snoc .nil
+    (.defDecl
+      (.pathP .s1 (.ofSynth rfl .base (convTyOk_refl _ _ _ _))
+        (.ofSynth rfl .base (convTyOk_refl _ _ _ _)))
+      (.plam (whnfTyOk_pathP _ _ _ _ _ _)
+        (.ofSynth rfl (.loop (.var 0)) (convTyOk_refl _ _ _ _))
+        ⟨4, rfl⟩ ⟨4, rfl⟩))
+
+example : ∃ fuel, checkSig fuel bidirLoopSig = .ok () :=
+  checkSig_complete bidirLoopSig_ok
+
+example : Feijoa.Rules.SigWf bidirLoopSig :=
+  BidirSig_sound bidirLoopSig_ok
+
+-- 3. Fuel monotonicity preserves `.ok ()` and `.error .cannotInfer` across increasing budgets.
+example : ∀ f ≥ 8, checkSig f canonF4Sig = .ok () :=
+  fun _ hf => checkSig_mono_ok hf (rfl : checkSig 8 canonF4Sig = .ok ())
+
+example : ∀ f : Nat,
+    checkType f .nil (d := 0) [] .nil (.fst (.pair .zero .zero)) .nat = .error .cannotInfer :=
+  unannotated_beta_redex_uncheckable
+
+example : ∃ f,
+    checkType f .nil (d := 0) [] .nil
+      (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))) .nat = .ok () :=
+  annotated_beta_redex_checkable
+
+end Feijoa.L5.Tests

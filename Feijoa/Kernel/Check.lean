@@ -53,7 +53,7 @@ private theorem finish_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
         have hTyEq := convTy_sound hSig fuel (ht.tyWf hSig) (hExp T rfl) heq
         exact ⟨.conv ht hTyEq, fun _ hE => by cases hE; rfl⟩
 
-private def mapMismatchToLevel {α : Type} : CheckOutcome α → CheckOutcome α
+def mapMismatchToLevel {α : Type} : CheckOutcome α → CheckOutcome α
   | .error .typeMismatch => .error .levelMismatch
   | o => o
 

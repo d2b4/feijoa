@@ -78,6 +78,18 @@ REQUIRED_THEOREMS = {
     "Feijoa.Kernel.models_iff_entails",
     "Feijoa.Kernel.cofEqDec_sound",
     "Feijoa.Kernel.cofEqDec_complete",
+    # L5 Kernel fuel monotonicity & annotated bidirectional completeness
+    "Feijoa.Kernel.whnfTy_mono",
+    "Feijoa.Kernel.whnfTm_mono",
+    "Feijoa.Kernel.convTy_mono",
+    "Feijoa.Kernel.convTm_mono",
+    "Feijoa.Kernel.checkSig_mono",
+    "Feijoa.Kernel.checkDecl_complete",
+    "Feijoa.Kernel.checkSig_complete",
+    "Feijoa.Kernel.BidirSig_sound",
+    "Feijoa.Kernel.canonSig_complete",
+    "Feijoa.Kernel.unannotated_beta_redex_hasType",
+    "Feijoa.Kernel.unannotated_beta_redex_uncheckable",
     # F1/F2/F3 Model
     "Feijoa.Model.pathLine_nontrivial",
     "Feijoa.Model.sigWf_sound",

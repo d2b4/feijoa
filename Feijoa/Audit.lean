@@ -204,6 +204,98 @@ example :
 #print axioms Feijoa.Kernel.checkDecl_sound
 #print axioms Feijoa.Kernel.checkSig_sound
 
+/-! ## Layer `L5`: Fuel Monotonicity & Annotated Bidirectional Completeness -/
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (A : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.whnfTy f₁ S Φ Γ A)
+          (Feijoa.Kernel.whnfTy f₂ S Φ Γ A) :=
+  @Feijoa.Kernel.whnfTy_mono
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (u : Bool) (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.whnfTm f₁ u S Φ Γ t)
+          (Feijoa.Kernel.whnfTm f₂ u S Φ Γ t) :=
+  @Feijoa.Kernel.whnfTm_mono
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (A B : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTy f₁ S Φ Γ A B)
+          (Feijoa.Kernel.convTy f₂ S Φ Γ A B) :=
+  @Feijoa.Kernel.convTy_mono
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
+        (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTm f₁ S Φ Γ t u A)
+          (Feijoa.Kernel.convTm f₂ S Φ Γ t u A) :=
+  @Feijoa.Kernel.convTm_mono
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.checkSig f₁ S)
+          (Feijoa.Kernel.checkSig f₂ S) :=
+  @Feijoa.Kernel.checkSig_mono
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
+      Feijoa.Kernel.BidirDecl S d →
+      ∃ fuel, Feijoa.Kernel.checkDecl fuel S d = .ok () :=
+  @Feijoa.Kernel.checkDecl_complete
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Kernel.BidirSig S →
+      ∃ fuel, Feijoa.Kernel.checkSig fuel S = .ok () :=
+  @Feijoa.Kernel.checkSig_complete
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Kernel.BidirSig S → Feijoa.Rules.SigWf S :=
+  @Feijoa.Kernel.BidirSig_sound
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Kernel.CanonSig S →
+      ∃ fuel, Feijoa.Kernel.checkSig fuel S = .ok () :=
+  @Feijoa.Kernel.canonSig_complete
+
+example :
+    Feijoa.Rules.HasType .nil (d := 0) [] .nil (.fst (.pair .zero .zero)) .nat :=
+  Feijoa.Kernel.unannotated_beta_redex_hasType
+
+example :
+    ∀ (fuel : Nat),
+      Feijoa.Kernel.checkType fuel .nil (d := 0) [] .nil (.fst (.pair .zero .zero)) .nat =
+        .error .cannotInfer :=
+  Feijoa.Kernel.unannotated_beta_redex_uncheckable
+
+#print axioms Feijoa.Kernel.whnfTy_mono
+#print axioms Feijoa.Kernel.whnfTm_mono
+#print axioms Feijoa.Kernel.convTy_mono
+#print axioms Feijoa.Kernel.convTm_mono
+#print axioms Feijoa.Kernel.checkSig_mono
+#print axioms Feijoa.Kernel.checkDecl_complete
+#print axioms Feijoa.Kernel.checkSig_complete
+#print axioms Feijoa.Kernel.BidirSig_sound
+#print axioms Feijoa.Kernel.canonSig_complete
+#print axioms Feijoa.Kernel.unannotated_beta_redex_hasType
+#print axioms Feijoa.Kernel.unannotated_beta_redex_uncheckable
+
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 4: Mathlib-Free Stratified Cubical PER Model, Consistency & Adequacy -/
 
 example :
