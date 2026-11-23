@@ -1,0 +1,220 @@
+import Feijoa
+
+open Feijoa
+
+-- A free variable becomes bound when checked in a context with one binder.
+example : (Term.var 0).isScoped 0 = false := rfl
+example : (Term.var 0).isScoped 1 = true := rfl
+
+-- λx. λy. x y refers to both binders.
+example : (Term.lam (.lam (.app (.var 1) (.var 0)))).isScoped 0 = true := rfl
+
+-- Either side of an application can introduce an out-of-scope reference.
+example : (Term.lam (.app (.var 1) (.var 0))).isScoped 0 = false := rfl
+example : (Term.lam (.app (.var 0) (.var 1))).isScoped 0 = false := rfl
+
+namespace Feijoa.Cubical.Tests
+
+-- The inner binder receives zero. The path application refers to the outer
+-- binder and must still see the original dimension after both beta steps.
+private def outer : Expr 1 1 :=
+  .lineApp (.lineApp (.pathApp 0 (.var 1)) .zero) (.var 0)
+
+example : outer.reduce Dim.var = .pathApp 0 (.var 0) := rfl
+example : outer.reduce (fun _ => .zero : Fin 1 → Dim 0) = .pathApp 0 .zero := rfl
+example : outer.reduce (fun _ => .one : Fin 1 → Dim 0) = .pathApp 0 .one := rfl
+
+private def shadow : Expr 1 1 :=
+  .lineApp (.lineApp (.pathApp 0 (.var 0)) .zero) (.var 0)
+
+example : shadow.reduce Dim.var = .pathApp 0 .zero := rfl
+
+example : negation.check.map Checked.extract = .ok ⟨true, false⟩ := rfl
+
+-- The result applies the line at one, but the other face must also check.
+example : ({ negation with left := .input } : Program).emitLean =
+    .error .leftMismatch := rfl
+example : ({ negation with right := .input } : Program).emitLean =
+    .error .rightMismatch := rfl
+
+-- Accept a boundary after Boolean reduction, even with the input still open.
+private def identityProgram : Program where
+  left := .branch (.lit false) (.lit false) .input
+  right := .input
+  line := .input
+  result := .pathApp 0 .zero
+
+example : identityProgram.check.map Checked.extract = .ok ⟨false, true⟩ := rfl
+
+-- Agreement on the two runtime inputs is not a rule of judgmental equality.
+example : ({ identityProgram with right := .branch .input (.lit true) (.lit false) } :
+    Program).emitLean = .error .rightMismatch := rfl
+
+-- Keep the result expression independent of the exporter's choice of example.
+example : ({ negation with result := .lit true } : Program).check.map Checked.extract =
+    .ok ⟨true, true⟩ := rfl
+example : ({ negation with result := .lit false } : Program).check.map Checked.extract =
+    .ok ⟨false, false⟩ := rfl
+
+end Feijoa.Cubical.Tests
+
+namespace Feijoa.Syntax.Tests
+
+-- Diagonal substitution merges two distinct dimension variables cleanly.
+private def twoDimApp : Tm 2 1 :=
+  .papp (.papp (.var 0) (.var 1)) (.var 0)
+
+example : twoDimApp.dsubst DSub.diag0 = .papp (.papp (.var 0) (.var 0)) (.var 0) := rfl
+
+-- Commutation of term and dimension substitution under a path abstraction (`plam`).
+private def plamVar : Tm 1 1 :=
+  .plam (.papp (.var 0) (.var 0))
+
+example (r : Dim 0) (u : Tm 1 0) :
+    (plamVar.tsubst1 u).dsubst1 r = (plamVar.dsubst1 r).tsubst1 (u.dsubst1 r) :=
+  Tm.tsubst1_dsubst (DSub.single r) plamVar u
+
+-- Snoc signature lookup preserves earlier DeclIds after appending.
+private def s0 : Sig := .snoc .nil { ty := .nat, kind := .defDecl .zero }
+private def s1 : Sig := .snoc s0 { ty := .bool, kind := .defDecl .true }
+
+example : s0.lookup 0 = some { ty := .nat, kind := .defDecl .zero } := rfl
+example : s1.lookup 0 = some { ty := .nat, kind := .defDecl .zero } := rfl
+example : s1.lookup 1 = some { ty := .bool, kind := .defDecl .true } := rfl
+example : s1.lookup 2 = none := rfl
+
+end Feijoa.Syntax.Tests
+
+namespace Feijoa.Kernel.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+private def natArr {d n : Nat} : Ty d n := .pi .nat .nat
+
+-- DeclId 0: add : Nat → Nat → Nat
+private def addDecl : Decl :=
+  { ty := .pi .nat (.pi .nat .nat)
+    kind := .defDecl (.lam .nat (.lam .nat (.natRec .nat (.var 0) (.succ (.var 0)) (.var 1)))) }
+
+-- DeclId 1: add_zero_left : Π (n : Nat), PathP Nat (add 0 n) n
+private def addZeroLeftDecl : Decl :=
+  { ty := .pi .nat (.pathP .nat (.app (.app (.const 0) .zero) (.var 0)) (.var 0))
+    kind := .defDecl (.lam .nat (.plam (.var 0))) }
+
+-- DeclId 2: add_zero_right : Π (n : Nat), PathP Nat (add n 0) n
+private def addZeroRightDecl : Decl :=
+  let motive : Ty 0 2 := .pathP .nat (.app (.app (.const 0) (.var 0)) .zero) (.var 0)
+  { ty := .pi .nat (.pathP .nat (.app (.app (.const 0) (.var 0)) .zero) (.var 0))
+    kind := .defDecl (.lam .nat (.natRec motive (.plam .zero)
+      (.plam (.succ (.papp (.var 0) (.var 0)))) (.var 0))) }
+
+-- DeclId 3: funext on `Nat → Nat` using open neutral `PathP` endpoint reduction `(h x) @ 0 ↦ f x`.
+private def funextDecl : Decl :=
+  let hTy : Ty 0 2 := .pi .nat (.pathP .nat (.app (.var 2) (.var 0)) (.app (.var 1) (.var 0)))
+  { ty := .pi natArr (.pi natArr (.pi hTy (.pathP natArr (.var 2) (.var 1))))
+    kind := .defDecl (.lam natArr (.lam natArr (.lam hTy
+      (.plam (.lam .nat (.papp (.app (.var 1) (.var 0)) (.var 0))))))) }
+
+-- DeclId 4: ap on `Nat → Nat`
+private def apDecl : Decl :=
+  { ty := .pi natArr (.pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0))
+      (.pathP .nat (.app (.var 3) (.var 2)) (.app (.var 3) (.var 1))))))
+    kind := .defDecl (.lam natArr (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.plam (.app (.var 3) (.papp (.var 0) (.var 0)))))))) }
+
+-- DeclId 5: unit η via PathP
+private def unitEtaDecl : Decl :=
+  { ty := .pi .unit (.pathP .unit (.var 0) .tt)
+    kind := .defDecl (.lam .unit (.plam .tt)) }
+
+-- DeclId 6: Sum swap
+private def sumSwapDecl : Decl :=
+  { ty := .pi (.sum .nat .bool) (.sum .bool .nat)
+    kind := .defDecl (.lam (.sum .nat .bool)
+      (.sumRec (.sum .bool .nat) (.inr (.var 0)) (.inl (.var 0)) (.var 0))) }
+
+-- DeclId 7: Dependent Sigma projection
+private def sigmaProjDecl : Decl :=
+  let sigTy : Ty 0 0 := .sigma .nat (.pathP .nat (.var 0) (.var 0))
+  { ty := .pi sigTy (.pathP .nat (.fst (.var 0)) (.fst (.var 0)))
+    kind := .defDecl (.lam sigTy (.snd (.var 0))) }
+
+-- DeclId 8: Empty elimination
+private def exfalsoDecl : Decl :=
+  { ty := .pi .empty .nat
+    kind := .defDecl (.lam .empty (.emptyRec .nat (.var 0))) }
+
+-- DeclId 9: Opaque definition (type-checks, does not unfold)
+private def opaqueZeroDecl : Decl :=
+  { ty := .nat
+    kind := .opaqueDecl .zero }
+
+-- DeclId 10: Axiom declaration
+private def axiomNatDecl : Decl :=
+  { ty := .nat
+    kind := .axiomDecl }
+
+private def sampleSig : Sig :=
+  Sig.nil
+    |> (·.snoc addDecl)
+    |> (·.snoc addZeroLeftDecl)
+    |> (·.snoc addZeroRightDecl)
+    |> (·.snoc funextDecl)
+    |> (·.snoc apDecl)
+    |> (·.snoc unitEtaDecl)
+    |> (·.snoc sumSwapDecl)
+    |> (·.snoc sigmaProjDecl)
+    |> (·.snoc exfalsoDecl)
+    |> (·.snoc opaqueZeroDecl)
+    |> (·.snoc axiomNatDecl)
+
+example : checkSig 64 sampleSig = .ok () := rfl
+
+-- Closed arithmetic computation: add 2 3 ≡ 5
+private def two : Tm 0 0 := .succ (.succ .zero)
+private def three : Tm 0 0 := .succ (.succ (.succ .zero))
+private def five : Tm 0 0 := .succ (.succ (.succ (.succ (.succ .zero))))
+
+example : convTm 64 sampleSig [] .nil (.app (.app (.const 0) two) three) five .nat = .ok true := rfl
+
+-- Assumption-free prefix (declarations 0..9, including opaqueZero, excluding axiomNat)
+private def afSampleSig : Sig :=
+  Sig.nil
+    |> (·.snoc addDecl)
+    |> (·.snoc addZeroLeftDecl)
+    |> (·.snoc addZeroRightDecl)
+    |> (·.snoc funextDecl)
+    |> (·.snoc apDecl)
+    |> (·.snoc unitEtaDecl)
+    |> (·.snoc sumSwapDecl)
+    |> (·.snoc sigmaProjDecl)
+    |> (·.snoc exfalsoDecl)
+    |> (·.snoc opaqueZeroDecl)
+
+private theorem afSampleSig_af : Rules.AssumptionFree afSampleSig := by
+  repeat (first | exact trivial | exact ⟨by assumption, by intro h; cases h⟩ | refine ⟨?_, by intro h; cases h⟩)
+
+private theorem afSampleSig_wf : Rules.SigWf afSampleSig :=
+  checkSig_sound 64 (by rfl)
+
+-- Semantic model consequences directly on the kernel-checked assumption-free signature
+example (t : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil t .empty :=
+  Model.consistency afSampleSig_af afSampleSig_wf t
+
+example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil p (.pathP .bool .true .false) :=
+  Model.path_bool_disjoint afSampleSig_af afSampleSig_wf p
+
+example : ¬ Rules.TmEq afSampleSig (d := 0) [] .nil .true .false .bool :=
+  Model.bool_disjoint afSampleSig_af afSampleSig_wf
+
+example : ¬ Rules.TyEq afSampleSig (d := 0) [] .nil (.u 0) (.u 1) :=
+  Model.universe_level_disjoint afSampleSig_af afSampleSig_wf (by decide)
+
+example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
+  Model.path_empty_bool_disjoint afSampleSig_af afSampleSig_wf p
+
+example : Model.EvalNat afSampleSig (.const 9) 0 :=
+  Model.Steps.single (.const_opaque (A := .nat) (body := .zero) rfl)
+
+end Feijoa.Kernel.Tests

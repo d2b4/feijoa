@@ -4,7 +4,7 @@ The principal correctness claim of Feijoa explains what a successful `feijoa che
 
 This document defines the top-level file-checking theorem, breaks the proof into verifiable Lean layers, specifies the `#print axioms` audit contract and negative test suite, and accounts for the remaining Trusted Computing Base (TCB).
 
-## Top-level file-checking theorems (verified for `F1`–`F2`)
+## Top-level file-checking theorems (verified for `F1`–`F4`, v1)
 
 To keep the constructive core strictly free of Lean `4.36.0` UTF-8 `String` `Classical.choice` (ADR-05), file checking is factored into two matching theorems, both pinned in [Feijoa/Audit.lean](../../Feijoa/Audit.lean):
 
@@ -66,7 +66,7 @@ Key consequences and explicit specification boundaries of this theorem:
 Three equally important properties have *different* proofs and are tracked separately in [capability-map.md](../capability-map.md):
 
 1. **Adequacy & consistency of the logic (`Feijoa.Model`):** Proving `checkFiles_sound` only guarantees faithful implementation of `Feijoa.Rules`; an inconsistent rule set can still have a sound checker. Consistency (`∀ S, AssumptionFree S → SigWf S → ¬ ∃ t, HasType S · · · t Empty`) and ground adequacy (`⟦Nat⟧(0) ≃ Nat`) come from `Feijoa.Model` ([model.md](model.md)).
-2. **Annotated bidirectional completeness (`Feijoa.Kernel.Complete`):** Proves that for every declaratively well-typed term in a formally specified **bidirectional checking/synthesis discipline** (distinguishing synthesizing forms from checking-only introductions like `pair`/`inl`/`inr`/`plam`/`split`/`abort`), `∃ fuel, checkDecl fuel ... = .ok ...`—or proves an annotation-inserting elaboration theorem. Unrestricted completeness over raw declarative derivations is false for the present checker (e.g. `fst (pair zero zero)` is derivable yet returns `.error .cannotInfer` for every `fuel`, whereas `fst ((zero, zero) : Sigma (x : Nat) * Nat)` checks). Proved incrementally in Phase 4; never blocks soundness.
+2. **Annotated bidirectional completeness (`Feijoa.Kernel.Complete`, verified in `M4.5`):** Proves fuel monotonicity (`OutcomeLe`) across every kernel pass, fuel-free bidirectional soundness (`BidirSig_sound`) and completeness (`checkDecl_complete`, `checkSig_complete`), and direct conversion-free canonical β-normal completeness (`canonSig_complete`), alongside the formal counterexample showing unrestricted raw declarative completeness is false (`unannotated_beta_redex_hasType` + `unannotated_beta_redex_uncheckable`, whereas the annotated form checks). Full open conversion completeness remains cleanly separated from v1.
 3. **Faithful program extraction (`Feijoa.Extract`):** Proves that extracted code terminates and agrees with Feijoa's semantics on all valid post-compilation inputs ([extraction.md](extraction.md)).
 
 ### Transitioning from `V1` to `V2` elaborators without losing `checkFiles_sound`
@@ -80,13 +80,13 @@ When `V2` adds implicit arguments, metavariable unification, and tactics, verify
 
 ## Axiom audit contract (`Feijoa/Audit.lean`)
 
-Every headline theorem claimed in [capability-map.md](../capability-map.md) is audited in [Feijoa/Audit.lean](../../Feijoa/Audit.lean) (`65` `#print axioms` declarations across v1 `F1`–`F4`), which [scripts/verify.sh](../../scripts/verify.sh) compiles and inspects mechanically. Note that `#print axioms` audits **Lean host axioms** (`propext`, `Quot.sound`, `Classical.choice`), which are independent of object-language `axiom` declarations inside `.fj` files:
+Every headline theorem claimed in [capability-map.md](../capability-map.md) is audited in [Feijoa/Audit.lean](../../Feijoa/Audit.lean) (the authoritative live theorem inventory), which [scripts/verify.sh](../../scripts/verify.sh) compiles and inspects mechanically. Note that `#print axioms` audits **Lean host axioms** (`propext`, `Quot.sound`, `Classical.choice`), which are independent of object-language `axiom` declarations inside `.fj` files:
 
 1. **Zero `sorryAx`:** Any occurrence of `sorryAx` fails verification immediately.
 2. **Zero compiler-trust escape hatches:** `Lean.ofReduceBool` and `Lean.trustCompiler` (introduced by `native_decide`) are forbidden in all audited theorems.
-3. **Constructive core budget (ADR-05):** `Feijoa.Syntax`, `Feijoa.Rules`, `Feijoa.Kernel` (`L1`–`L5`), `Feijoa.Model` (`F1`–`F4`, all `15` theorems including `circle_loop_ne_refl`), `Feijoa.Frontend` (`List Char`/token core), and `Feijoa.Extract` theorems stay strictly within `[propext, Quot.sound]` (`63/65` declarations).
+3. **Constructive core budget (ADR-05):** `Feijoa.Syntax`, `Feijoa.Rules`, `Feijoa.Kernel` (`L1`–`L5`), `Feijoa.Model` (`F1`–`F4`, including `circle_loop_ne_refl` and `circle_loop_refl_path_empty`), `Feijoa.Frontend` (`List Char`/token core), and `Feijoa.Extract` (including `extractToIRWith_noPreconds_sound` and strict-JSON codec round-trips) stay strictly within `[propext, Quot.sound]`.
 4. **Explicitly allowlisted boundary axioms:** `scripts/verify.sh` rejects `Classical.choice` everywhere except on its explicit `CLASSICAL_BOUNDARY_ALLOWLIST` (strictly the two UTF-8 `String` CLI wrappers `Feijoa.CLI.checkFiles_sound` and `Feijoa.CLI.extractFromFiles_sound`, per ADR-05).
-5. **Explicit signature pin coverage & full DAG enforcement (`M2.6`–`M4.6` verified):** All `65/65` `#print axioms` declarations in `Feijoa/Audit.lean` carry matching explicit `example : <exact type> :=` signature pins verified 1-to-1 against Gate `[4/7]`'s `REQUIRED_THEOREMS` inventory, and Gate `[5/7]` mechanically enforces every inter-layer DAG edge (`ALLOWED_LAYER_IMPORTS`) alongside `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide` and `Feijoa.Experiments` bans across all `54` mainline Lean files.
+5. **Explicit signature pin coverage & full DAG enforcement (`M2.6`–`M4.7` verified):** Every `#print axioms` declaration in `Feijoa/Audit.lean` (`67/67` as of `M4.7`) carries a matching explicit `example : <exact type> :=` signature pin verified 1-to-1 against Gate `[4/7]`'s `REQUIRED_THEOREMS` inventory, and Gate `[5/7]` mechanically enforces every inter-layer DAG edge (`ALLOWED_LAYER_IMPORTS`) alongside `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide` and `Feijoa.Experiments` bans across all `54` mainline Lean files.
 
 ## Negative test corpus (`FeijoaTests/Negative.lean` & `tests/extraction.sh`)
 

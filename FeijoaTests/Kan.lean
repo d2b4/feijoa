@@ -1,0 +1,265 @@
+import Feijoa.Kernel
+import Feijoa.Extract
+
+namespace Feijoa.Cof.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+-- Freshness + conjunction: `∀ i. ((i = j ∧ j = 0) ∨ j = 1) ⊢ j = 1`.
+example :
+    entailsDec 1
+      [.call (.cor (.cand (.ceq (.var 0) (.var 1)) (.ceq (.var 1) .zero)) (.ceq (.var 1) .one))]
+      (.ceq (.var 0) .one) = true := rfl
+
+-- Distribution of `∧` over `∨`.
+example :
+    entailsDec 2
+      [.cand (.ceq (.var 1) .zero) (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))]
+      (.cor (.cand (.ceq (.var 1) .zero) (.ceq (.var 0) .zero))
+            (.cand (.ceq (.var 0) .one) (.ceq (.var 1) .zero))) = true := rfl
+
+-- Inconsistent diagonal face `i = j, i = 0, j = 1 ⊢ ⊥`.
+example :
+    entailsDec 2 [.ceq (.var 0) (.var 1), .ceq (.var 0) .zero, .ceq (.var 1) .one] .cbot = true := rfl
+
+-- Cofibration interprovability: `(i = 0 ∧ j = 1) ∨ ⊥ ≡ (j = 1 ∧ i = 0)`.
+example :
+    cofEqDec 2 []
+      (.cor (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .one)) .cbot)
+      (.cand (.ceq (.var 1) .one) (.ceq (.var 0) .zero)) = true := rfl
+
+end Feijoa.Cof.Tests
+
+namespace Feijoa.Kan.Tests
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+
+-- Helper: `f u k := com (_. Nat) 0 u (k = 0 ∨ k = 1) (t . split (k = 0) x (k = 1) (p @ t)) x`
+-- in term scope `n = 3` (`x = var 2, y = var 1, p = var 0`).
+private def connEdge {d : Nat} (u k : Dim d) : Tm d 3 :=
+  let φ : Cof d := .cor (.ceq k .zero) (.ceq k .one)
+  let tube : Tm (d + 1) 3 :=
+    .split (.ceq k.dshift .zero) (.var 2) (.ceq k.dshift .one) (.papp (.var 0) (.var 0))
+  .com .nat .zero u φ tube (.var 2)
+
+-- DeclId 0: symNat : Π (x y : Nat) (p : PathP Nat x y), PathP Nat y x
+private def symNatDecl : Decl :=
+  let φ : Cof 1 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let tube : Tm 2 3 :=
+    .split (.ceq (.var 1) .zero) (.papp (.var 0) (.var 0)) (.ceq (.var 1) .one) (.var 2)
+  { ty := .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0))
+      (.pathP .nat (.var 1) (.var 2))))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.plam (.com .nat .zero .one φ tube (.var 2)))))) }
+
+-- DeclId 1: transNat : Π (x y z : Nat) (p : PathP Nat x y) (q : PathP Nat y z), PathP Nat x z
+private def transNatDecl : Decl :=
+  let φ : Cof 1 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let tube : Tm 2 5 :=
+    .split (.ceq (.var 1) .zero) (.var 4) (.ceq (.var 1) .one) (.papp (.var 0) (.var 0))
+  { ty := .pi .nat (.pi .nat (.pi .nat
+      (.pi (.pathP .nat (.var 2) (.var 1))
+        (.pi (.pathP .nat (.var 2) (.var 1))
+          (.pathP .nat (.var 4) (.var 2))))))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam .nat
+      (.lam (.pathP .nat (.var 2) (.var 1))
+        (.lam (.pathP .nat (.var 2) (.var 1))
+          (.plam (.com .nat .zero .one φ tube (.papp (.var 1) (.var 0))))))))) }
+
+-- DeclId 2: connNat : Cartesian connection (singleton contraction path component)
+-- Π (x y : Nat) (p : PathP Nat x y), PathP (i . PathP Nat x (p @ i)) (<j> x) p
+private def connNatDecl : Decl :=
+  let φ1 : Cof 2 := .cor (.ceq (.var 1) .zero) (.ceq (.var 0) .zero)
+  let φ2 : Cof 2 := .cor (.ceq (.var 1) .one) (.ceq (.var 0) .one)
+  let φ : Cof 2 := .cor φ1 φ2
+  let tube : Tm 3 3 :=
+    .split φ1.dshift (.var 2)
+      φ2.dshift (.split (.ceq (.var 2) .one) (connEdge (.var 1) (.var 0))
+                        (.ceq (.var 1) .one) (connEdge (.var 2) (.var 0)))
+  let retTy : Ty 0 3 :=
+    .pathP (.pathP .nat (.var 2) (.papp (.var 0) (.var 0))) (.plam (.var 2)) (.var 0)
+  { ty := .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0)) retTy))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.plam (.plam (.com .nat .zero .one φ tube (.var 2))))))) }
+
+-- Helper applying global `symNat` (DeclId 0) to 3 arguments.
+private def appSym {d n : Nat} (x y p : Tm d n) : Tm d n :=
+  .app (.app (.app (.const 0) x) y) p
+
+-- DeclId 3: symReflNat : Π (x : Nat), PathP (PathP Nat x x) (symNat x x (<j> x)) (<j> x)
+private def symReflNatDecl : Decl :=
+  let reflX {d : Nat} : Tm d 1 := .plam (.var 0)
+  let φ : Cof 2 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let tube : Tm 3 1 :=
+    .split (.ceq (.var 1) .zero) (.var 0) (.ceq (.var 1) .one) (.var 0)
+  { ty := .pi .nat (.pathP (.pathP .nat (.var 0) (.var 0))
+      (appSym (.var 0) (.var 0) reflX) reflX)
+    kind := .defDecl (.lam .nat (.plam (.plam (.com .nat (.var 1) .one φ tube (.var 0))))) }
+
+-- DeclId 4: symSymNat : Π (x y : Nat) (p : PathP Nat x y),
+--   PathP (PathP Nat x y) (symNat y x (symNat x y p)) p
+-- Proved via `coe` along `connNat` (exercises `com` in `PathP` twice!).
+private def symSymNatDecl : Decl :=
+  let reflX {d : Nat} : Tm d 3 := .plam (.var 2)
+  let r {d : Nat} : Tm d 3 := .app (.const 3) (.var 2)
+  let symReflX {d : Nat} : Tm d 3 := appSym (.var 2) (.var 2) reflX
+  let symSymReflX {d : Nat} : Tm d 3 := appSym (.var 2) (.var 2) symReflX
+  let s1 : Tm 1 3 := appSym (.var 2) (.var 2) (.papp r (.var 0))
+  let φk : Cof 1 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let baseTube : Tm 2 3 :=
+    .split (.ceq (.var 1) .zero) symSymReflX (.ceq (.var 1) .one) (.papp r (.var 0))
+  let base : Tm 0 3 :=
+    .plam (.com (.pathP .nat (.var 2) (.var 2)) .zero .one φk baseTube s1)
+  let connAtI : Tm 1 3 := .papp (.app (.app (.app (.const 2) (.var 2)) (.var 1)) (.var 0)) (.var 0)
+  let pAtI : Tm 1 3 := .papp (.var 0) (.var 0)
+  let lineA : Ty 1 3 :=
+    .pathP (.pathP .nat (.var 2) pAtI.dshift)
+      (appSym pAtI (.var 2) (appSym (.var 2) pAtI connAtI))
+      connAtI
+  let body : Tm 0 3 := Tm.coe lineA .zero .one base
+  { ty := .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0))
+      (.pathP (.pathP .nat (.var 2) (.var 1))
+        (appSym (.var 1) (.var 2) (appSym (.var 2) (.var 1) (.var 0)))
+        (.var 0))))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0)) body))) }
+
+-- DeclId 5: comPiTest : open `com` in a dependent `Π` type (verifies `comPiReduct` boundary).
+private def comPiTestDecl : Decl :=
+  let pAtI3 : Ty 1 3 := .pi (.pathP .nat (.var 2) (.papp (.var 0) (.var 0))) .nat
+  let ty03 : Ty 0 3 := .pi (.pathP .nat (.var 2) (.var 2)) .nat
+  let ty13 : Ty 0 3 := .pi (.pathP .nat (.var 2) (.var 1)) .nat
+  { ty := .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0)) (.pi ty03 ty13.tshift)))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.lam ty03 (Tm.coe pAtI3.tshift .zero .one (.var 0)))))) }
+
+-- DeclId 6: comSigmaTest : open `com` in a dependent `Σ` type (`Σ (z : Nat), PathP Nat (p @ i) z`).
+private def comSigmaTestDecl : Decl :=
+  let sigLine : Ty 1 3 := .sigma .nat (.pathP .nat (.papp (.var 1) (.var 0)) (.var 0))
+  let sig0 : Ty 0 3 := .sigma .nat (.pathP .nat (.var 3) (.var 0))
+  let sig1 : Ty 0 3 := .sigma .nat (.pathP .nat (.var 2) (.var 0))
+  { ty := .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0)) (.pi sig0 sig1.tshift)))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.lam sig0 (Tm.coe sigLine.tshift .zero .one (.var 0)))))) }
+
+-- DeclId 7: comPathPTest : open `com` directly in a dependent `PathP` type (with nontrivial tube).
+private def comPathPTestDecl : Decl :=
+  -- Π (x y : Nat) (p : PathP Nat x y),
+  --   PathP (PathP Nat x y) (com (_. PathP Nat x y) 0 1 (0 = 1) abort p) p
+  --Wait: let's compose `p` with `refl y` directly in `PathP` with a 2D face `i = 0 ∨ i = 1`!
+  let φ : Cof 1 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let tube : Tm 2 3 :=
+    .split (.ceq (.var 1) .zero) (.var 0) (.ceq (.var 1) .one) (.var 0)
+  { ty := .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0))
+      (.pathP (.pathP .nat (.var 2) (.var 1)) (.var 0) (.var 0))))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.plam (.com (.pathP .nat (.var 2) (.var 1)) .zero .one φ tube (.var 0)))))) }
+
+-- DeclId 8: coeDiscreteTest : `coe` on `Bool`, `Nat`, `Sum Nat Bool`, and `Unit`.
+private def coeDiscreteTestDecl : Decl :=
+  let bCoe {n : Nat} : Tm 0 n := Tm.coe .bool .zero .one .true
+  let nCoe {n : Nat} : Tm 0 n := Tm.coe .nat .zero .one (.succ .zero)
+  let sCoe {n : Nat} : Tm 0 n := Tm.coe (.sum .nat .bool) .zero .one (.inl .zero)
+  let uCoe {n : Nat} : Tm 0 n := Tm.coe .unit .zero .one .tt
+  { ty := .sigma (.pathP .bool bCoe .true)
+      (.sigma (.pathP .nat nCoe (.succ .zero))
+        (.sigma (.pathP (.sum .nat .bool) sCoe (.inl .zero))
+          (.pathP .unit uCoe .tt)))
+    kind := .defDecl (.pair (.plam .true)
+      (.pair (.plam (.succ .zero))
+        (.pair (.plam (.inl .zero)) (.plam .tt)))) }
+
+-- DeclId 9: diagPathComTest : diagonal cofibration `i = j` inside `com` + `split` on a 2D square,
+-- overlapping nontrivially with all four cube faces `i = 0, i = 1, j = 0, j = 1`.
+private def diagPathComTestDecl : Decl :=
+  let φj : Cof 2 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let φ : Cof 2 :=
+    .cor (.ceq (.var 1) .zero)
+      (.cor (.ceq (.var 1) .one)
+        (.cor φj (.ceq (.var 1) (.var 0))))
+  let tube : Tm 3 3 :=
+    .split (.ceq (.var 2) .zero) (.var 2)
+      (.cor (.ceq (.var 2) .one) (.cor φj.dshift (.ceq (.var 2) (.var 1))))
+      (.split (.ceq (.var 2) .one) (.var 1)
+        (.cor φj.dshift (.ceq (.var 2) (.var 1)))
+        (.split φj.dshift (.papp (.var 0) (.var 2))
+                (.ceq (.var 2) (.var 1)) (.papp (.var 0) (.var 1))))
+  let cap : Tm 2 3 := .papp (.var 0) (.var 1)
+  { ty := .pi .nat (.pi .nat (.pi (.pathP .nat (.var 1) (.var 0))
+      (.pathP (.pathP .nat (.papp (.var 0) (.var 0)) (.papp (.var 0) (.var 0)))
+        (.plam (.var 2)) (.plam (.var 1)))))
+    kind := .defDecl (.lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
+      (.plam (.plam (.com .nat .zero .one φ tube cap)))))) }
+
+-- DeclId 10: cube3DSplitTest : 3D cube boundary split (`i=0 ∨ i=1 ∨ j=0 ∨ j=1 ∨ k=0 ∨ k=1`)
+-- verifying multi-dimensional face-pruning performance inside `convTm`.
+private def cube3DSplitTestDecl : Decl :=
+  let φi : Cof 3 := .cor (.ceq (.var 2) .zero) (.ceq (.var 2) .one)
+  let φj : Cof 3 := .cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one)
+  let φk : Cof 3 := .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+  let φ : Cof 3 := .cor φi (.cor φj φk)
+  let tube : Tm 4 1 :=
+    .split φi.dshift (.var 0)
+      (.cor φj.dshift φk.dshift)
+      (.split φj.dshift (.var 0) φk.dshift (.var 0))
+  let cubeTy : Ty 0 1 :=
+    .pathP (.pathP (.pathP .nat (.var 0) (.var 0)) (.plam (.var 0)) (.plam (.var 0)))
+      (.plam (.plam (.var 0))) (.plam (.plam (.var 0)))
+  { ty := .pi .nat cubeTy
+    kind := .defDecl (.lam .nat (.plam (.plam (.plam (.com .nat .zero .one φ tube (.var 0)))))) }
+
+private def f2Sig : Sig :=
+  Sig.nil
+    |> (·.snoc symNatDecl)
+    |> (·.snoc transNatDecl)
+    |> (·.snoc connNatDecl)
+    |> (·.snoc symReflNatDecl)
+    |> (·.snoc symSymNatDecl)
+    |> (·.snoc comPiTestDecl)
+    |> (·.snoc comSigmaTestDecl)
+    |> (·.snoc comPathPTestDecl)
+    |> (·.snoc coeDiscreteTestDecl)
+    |> (·.snoc diagPathComTestDecl)
+    |> (·.snoc cube3DSplitTestDecl)
+
+-- Open regularity: `com (_. Nat) i i (0 = 1) abort n ≡ n` for open `i : I, n : Nat`.
+example :
+    convTm 32 .nil (d := 1) [] (.snoc .nil .nat)
+      (.com .nat (.var 0) (.var 0) .cbot .abort (.var 0))
+      (.var 0) .nat = .ok true := rfl
+
+-- Open `boolRec` computing through `fhcom` (via `fhcom_true` constructor reduction).
+example :
+    let fh : Tm 1 1 := .fhcom .bool .zero .one (.ceq (.var 0) .zero) .true .true
+    let lhs : Tm 1 1 := .boolRec .nat fh .zero (.succ .zero)
+    let rhs : Tm 1 1 :=
+      .com .nat .zero .one (.ceq (.var 0) .zero) (.boolRec .nat .true .zero (.succ .zero))
+        (.boolRec .nat .true .zero (.succ .zero))
+    convTm 32 .nil [] (.snoc .nil .nat) lhs rhs .nat = .ok true := rfl
+
+-- Open `natRec` computing through `fhcom` (via `fhcom_zero` constructor reduction).
+example :
+    let fh : Tm 1 1 := .fhcom .nat .zero .one (.ceq (.var 0) .zero) .zero .zero
+    let lhs : Tm 1 1 := .natRec .bool .true (.var 0) fh
+    convTm 32 .nil [] (.snoc .nil .nat) lhs .true .bool = .ok true := rfl
+
+-- Open `sumRec` computing through `fhcom` (via `fhcom_inl` constructor reduction).
+example :
+    let fh : Tm 1 1 := .fhcom (.sum .nat .bool) .zero .one (.ceq (.var 0) .zero) (.inl .zero) (.inl .zero)
+    let lhs : Tm 1 1 := .sumRec .nat (.var 0) .zero fh
+    convTm 32 .nil [] (.snoc .nil .nat) lhs .zero .nat = .ok true := rfl
+
+-- Verified full-signature check on the 11-declaration `F2` signature!
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1600000 in
+private theorem f2Sig_wf : Rules.SigWf f2Sig :=
+  checkSig_sound 64 (by rfl)
+
+-- M2.6 bidirectional annotation regression positive test:
+-- annotated `fst ((zero, zero) : Sigma (x : Nat) * Nat)` checks cleanly
+-- (paired with unannotated `fst (pair zero zero)` returning `.cannotInfer` in `Negative.lean`).
+example :
+    checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat)))⟩ = .ok () := rfl
+
+end Feijoa.Kan.Tests

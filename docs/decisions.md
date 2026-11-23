@@ -67,7 +67,7 @@ Status labels:
 - **Working preference:**
   - *Zero `sorryAx`, zero `Lean.ofReduceBool` / `Lean.trustCompiler` (`native_decide`):* strict across all verified theorems.
   - *Core kernel (`Nat`-indexed globals, structured `KernelErr`, `=` instead of `==` on `Fin`, Layer `L1`–`L5` soundness + completeness), cofibration decider, token-stream parser, full `F1`–`F4` stratified cubical PER model (`Feijoa/Model/`), and `CoreIR` residualizer/lowering:* keep strictly within `[propext, Quot.sound]` (zero `Classical.choice`; note these are **Lean host axioms**, distinct from `.fj` object-language `axiom` declarations).
-  - *UTF-8 `String` front-end / CLI boundary:* allow explicitly audited `Classical.choice` only where Lean `Init`'s `String` requires it, logged per theorem in `Feijoa/Audit.lean` (enforced with `65/65` explicit signature pins, a required-theorem inventory, and full inter-layer DAG checks in `scripts/verify.sh` across v1 `F1`–`F4`; `63/65` theorems strictly `[propext, Quot.sound]`, including all `15` `Feijoa.Model.*` theorems and all `11` Layer `L5` theorems).
+  - *UTF-8 `String` front-end / CLI boundary:* allow explicitly audited `Classical.choice` only where Lean `Init`'s `String` requires it, logged per theorem in `Feijoa/Audit.lean` (enforced with 1-to-1 explicit signature pins, a required-theorem inventory, and full inter-layer DAG checks in `scripts/verify.sh` across v1 `F1`–`F4`; see `Feijoa/Audit.lean` for live counts).
 - **Alternative:** If strict zero-`Classical.choice` is ever wanted all the way through the lexer and JSON codec, represent surface identifiers/errors as `List Char` / structured error enums internally and convert to/from `String` only at the `IO` CLI boundary.
 
 ### ADR-06: Binder representation in core syntax
@@ -75,7 +75,7 @@ Status labels:
 - **Evidence:**
   - *PoC 2 (`F1` shootout):* Well-scoped `Fin d`, `Fin n` (Variant A) took 572 total / 502 code lines, **0** casts, **0** `.scoped` checks, total `Ctx.lookup`, `3.05 s` compile time, `[propext, Quot.sound]` (vs. unscoped `Nat` Variant B: 595 total / 525 code lines, 15 `.scoped` checks, `1.46 s`).
   - *PoC 5 (`F2` stress test):* Scaling Variant A to `Cof d` (`=, ∨, ∧, ∀`), `abort`, `split`, `com`, `fhcom`, `ann`, `comPiReduct`, `comPathPReduct`, `DSub.insert1`, `DSub.swap01`, and `TSub.replace0` (2,884 lines total across `CubicalCof.lean` and `CubicalNbE.lean`) still needed **0 dependent casts**.
-  - *Mainline v1 (`F1`–`F4`, `54` files, `60,372` LOC):* Full predicative Tarski universes `U l`/`El`/`lift`/codes, `Glue`/`glueTm`/`unglue`, Angiuli et al. §2.11–§2.12 `comGlueReduct`/`comUReduct`, `List A`, Circle HIT `S¹`, Layer `L1`–`L5` kernel, open `F1`–`F4` extraction, and the modular `F1`–`F4` stratified cubical PER model all compiled with **0 dependent syntax casts**.
+  - *Mainline v1 (`F1`–`F4`, `54` mainline files):* Full predicative Tarski universes `U l`/`El`/`lift`/codes, `Glue`/`glueTm`/`unglue`, Angiuli et al. §2.11–§2.12 `comGlueReduct`/`comUReduct`, `List A`, Circle HIT `S¹`, Layer `L1`–`L5` kernel, open `F1`–`F4` extraction, and the modular `F1`–`F4` stratified cubical PER model all compiled with **0 dependent syntax casts**.
 - **Working preference:** Keep **well-scoped de Bruijn (`Fin d`, `Fin n`)** (Variant A), keeping every shift as an explicit renaming map (`Fin n → Fin m`) rather than arithmetic index addition (`n + k`) so dependent casts stay at zero, and combining it with `Nat`-indexed global signatures and `if m = n` on `Fin`.
 - **What would change our mind:** Only if post-v1 universe-polymorphic telescopes introduce arithmetic index casts (`▸`) or indexed `deriving DecidableEq` compilation grows substantially past `~2 s`.
 
@@ -121,4 +121,4 @@ Status labels:
 
 ### ADR-14: Single evolving prover codebase instead of duplicated rungs
 - **Status:** Validated across full v1 (`F1`–`F4`, 2026-11-23).
-- **Rationale:** Mainline `Feijoa/` evolved cleanly from `F1` through `F4` across one shared `54`-file tree (`60,372` LOC) with zero rung duplication; bounded PoCs live under `Feijoa/Experiments/` (excluded from default targets and mechanically barred from mainline imports by `scripts/verify.sh`).
+- **Rationale:** Mainline `Feijoa/` evolved cleanly from `F1` through `F4` across one shared `54`-file tree with zero rung duplication; bounded PoCs live under `Feijoa/Experiments/` (excluded from default targets and mechanically barred from mainline imports by `scripts/verify.sh`).

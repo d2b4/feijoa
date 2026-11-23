@@ -1,0 +1,159 @@
+import Feijoa.Frontend
+
+namespace Feijoa.Frontend.Tests
+
+open Feijoa.Frontend
+
+set_option maxRecDepth 8192
+
+private def modName (parts : List String) : ModName :=
+  parts.map String.toList
+
+private def natAddSrc : List Char :=
+  String.toList
+    "module Examples.NatAdd\n\
+     -- Worked V1 example from docs/design/language.md\n\
+     def add : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=\n\
+       fun (m : Nat) =>\n\
+         natRec (_. Pi (n : Nat) -> Nat)\n\
+           (fun (n : Nat) => n)\n\
+           (k rec. fun (n : Nat) => succ (rec n))\n\
+           m\n\
+     theorem add_zero_left :\n\
+       Pi (n : Nat) -> PathP (_. Nat) (add zero n) n :=\n\
+       fun (n : Nat) => <i> n\n"
+
+private def natAddFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["Examples", "NatAdd"] then some natAddSrc else none
+
+-- Examples.NatAdd checks cleanly, covers both decls, and has zero assumptions.
+example :
+    (match checkCharModules natAddFiles (modName ["Examples", "NatAdd"]) 64 with
+     | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
+     | .error _ => (0, 0, [])) = (1, 2, [[], []]) := by
+  decide
+
+private def funextSrc : List Char :=
+  String.toList
+    "module Examples.Funext\n\
+     theorem funext :\n\
+       Pi (f : Pi (x : Nat) -> Nat) ->\n\
+       Pi (g : Pi (x : Nat) -> Nat) ->\n\
+       Pi (h : Pi (x : Nat) -> PathP (_. Nat) (f x) (g x)) ->\n\
+       PathP (_. Pi (x : Nat) -> Nat) f g :=\n\
+       fun (f : Pi (x : Nat) -> Nat) =>\n\
+       fun (g : Pi (x : Nat) -> Nat) =>\n\
+       fun (h : Pi (x : Nat) -> PathP (_. Nat) (f x) (g x)) =>\n\
+         <i> fun (x : Nat) => (h x) @ i\n"
+
+private def funextFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["Examples", "Funext"] then some funextSrc else none
+
+example :
+    (match checkCharModules funextFiles (modName ["Examples", "Funext"]) 64 with
+     | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
+     | .error _ => (0, 0, [])) = (1, 1, [[]]) := by
+  decide
+
+private def natBaseSrc : List Char :=
+  String.toList
+    "module Examples.NatBase\n\
+     def add : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=\n\
+       fun (m : Nat) =>\n\
+         natRec (_. Pi (n : Nat) -> Nat)\n\
+           (fun (n : Nat) => n)\n\
+           (k rec. fun (n : Nat) => succ (rec n))\n\
+           m\n\
+     def one : Nat := succ zero\n\
+     def double : Pi (n : Nat) -> Nat :=\n\
+       fun (n : Nat) => add n n\n"
+
+private def natClientSrc : List Char :=
+  String.toList
+    "module Examples.NatClient\n\
+     import Examples.NatBase\n\
+     def two : Nat := Examples.NatBase.double one\n\
+     def pairDemo : Sigma (x : Nat) * Bool := (add one one, true)\n\
+     def sumDemo : Pi (s : Sum Nat Bool) -> Nat :=\n\
+       fun (s : Sum Nat Bool) =>\n\
+         sumRec (_. Nat) (a. a) (b. boolRec (_. Nat) b one zero) s\n\
+     def exfalso : Pi (e : Empty) -> Unit :=\n\
+       fun (e : Empty) => emptyRec (_. Unit) e\n\
+     theorem two_eq : PathP (_. Nat) two (succ (succ zero)) :=\n\
+       <i> succ (succ zero)\n"
+
+private def multiFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["Examples", "NatBase"] then some natBaseSrc
+  else if m = modName ["Examples", "NatClient"] then some natClientSrc
+  else none
+
+-- Multi-file import resolution: NatBase loaded strictly before NatClient, 8 total decls.
+set_option maxHeartbeats 800000 in
+example :
+    (match checkCharModules multiFiles (modName ["Examples", "NatClient"]) 64 with
+     | .ok r => (r.modules.map (·.name), r.decls.length)
+     | .error _ => ([], 0)) =
+      ([modName ["Examples", "NatBase"], modName ["Examples", "NatClient"]], 8) := by
+  decide
+
+-- Transitive assumption ledger tracks axioms across def and theorem declarations.
+private def axiomLedgerSrc : List Char :=
+  String.toList
+    "module Examples.Assumps\n\
+     axiom magic : Nat\n\
+     def useMagic : Nat := magic\n\
+     theorem thmMagic : PathP (_. Nat) useMagic magic := <i> magic\n\
+     def clean : Nat := zero\n"
+
+private def axiomLedgerFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["Examples", "Assumps"] then some axiomLedgerSrc else none
+
+example :
+    (match checkCharModules axiomLedgerFiles (modName ["Examples", "Assumps"]) 64 with
+     | .ok r => r.decls.map (fun d => d.assumptions)
+     | .error _ => []) = [[0], [0], [0], []] := by
+  decide
+
+-- Qualified name disambiguates two imported modules exporting the same symbol name.
+private def ambigASrc : List Char := String.toList "module A\ndef foo : Nat := zero\n"
+private def ambigBSrc : List Char := String.toList "module B\ndef foo : Nat := succ zero\n"
+private def qualOkSrc : List Char :=
+  String.toList "module C\nimport A\nimport B\ndef ok : Nat := A.foo\n"
+
+private def qualOkFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["A"] then some ambigASrc
+  else if m = modName ["B"] then some ambigBSrc
+  else if m = modName ["C"] then some qualOkSrc
+  else none
+
+example :
+    (match checkCharModules qualOkFiles (modName ["C"]) 64 with
+     | .ok r => r.decls.length
+     | .error _ => 0) = 3 := by
+  decide
+
+-- F2 front-end surface syntax: `hcom`, `com`, `coe`, `split`, `\/`, `/\`, `forall`, `abort`.
+private def f2FrontSrc : List Char :=
+  String.toList
+    "module Examples.F2Surface\n\
+     def coeN : Pi (n : Nat) -> Nat :=\n\
+       fun (n : Nat) => coe (_. Nat) 0 1 n\n\
+     def symN : Pi (x : Nat) -> Pi (y : Nat) -> Pi (p : PathP (_. Nat) x y) -> PathP (_. Nat) y x :=\n\
+       fun (x : Nat) => fun (y : Nat) => fun (p : PathP (_. Nat) x y) =>\n\
+         <i> hcom Nat 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x\n\
+     def fhcomN : Pi (n : Nat) -> Nat :=\n\
+       fun (n : Nat) => fhcom Nat 0 1 [0 = 1 -> _. abort] n\n\
+     def allCofTest : Pi (n : Nat) -> Nat :=\n\
+       fun (n : Nat) => com (_. Nat) 0 1 [forall i. i = 0 \\/ i = 1 -> _. abort] n\n"
+
+private def f2FrontFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["Examples", "F2Surface"] then some f2FrontSrc else none
+
+set_option maxHeartbeats 800000 in
+example :
+    (match checkCharModules f2FrontFiles (modName ["Examples", "F2Surface"]) 64 with
+     | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
+     | .error _ => (0, 0, [])) = (1, 4, [[], [], [], []]) := by
+  decide
+
+end Feijoa.Frontend.Tests

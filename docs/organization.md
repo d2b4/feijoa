@@ -23,13 +23,13 @@ Feijoa is organized as a strict directed acyclic graph (DAG) of Lean namespaces 
 flowchart TD
     Syntax["Feijoa.Syntax\n(Dim, Cof, Term, Subst, SubstLaws)"]
     Rules["Feijoa.Rules\n(CofEntails, Judgments, Stability, Inversion)"]
-    Kernel["Feijoa.Kernel\n(Cof decider, Outcome, Eval, Conv, Check)"]
+    Kernel["Feijoa.Kernel\n(Cof decider, Outcome, Eval, Conv, Check, Complete)"]
     Model["Feijoa.Model\n(Presheaf, Step, Universe, Kan, Interp, Soundness)"]
     Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Grammar, Parser, Resolve)"]
     Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
     CLI["Feijoa.CLI / Main\n(Diagnostics, Check, Extract + thin IO driver)"]
-    Audit["Feijoa.Audit\n(50 pinned headline theorem signatures\n& #print axioms checks)"]
-    Tests["FeijoaTests\n(positive unit suite + Negative.lean)"]
+    Audit["Feijoa.Audit\n(signature-pinned headline theorems\n& #print axioms checks)"]
+    Tests["FeijoaTests\n(modular positive & Negative suites)"]
 
     Syntax --> Rules
     Rules --> Kernel
@@ -61,18 +61,19 @@ feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
 │   ├── Syntax/                # Dim, Cof, Term, Subst, SubstLaws
 │   ├── Rules/                 # Cof, Judgments, Stability, Inversion
-│   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check
+│   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations}, Interp/{Base,Core,F3,Main}, Soundness
 │   ├── Frontend/              # Span, Lexer, AST, Grammar, Parser, Resolve
 │   ├── Extract/               # CoreIR, Reduce, Residualize, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Check, Extract
-│   ├── Audit.lean             # Headline theorem type pins & #print axioms verification
+│   ├── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 │   └── Experiments/           # Concluded PoC 1–6 reference code (never imported by Feijoa.lean)
-├── FeijoaTests.lean           # Positive unit test suite
-├── FeijoaTests/Negative.lean  # Negative soundness, cofibration, front-end & extraction corpus
-├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths, Univalence, BinNat)
+├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
+├── FeijoaTests/               # Modular positive (Core, Frontend, ExtractF1, ExtractF2, Kan, F3, F4) & Negative.lean suites
+├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths, Univalence, BinNat, List, Circle)
 ├── scripts/
-│   └── verify.sh              # Single 7-gate command enforcing all mechanical checks
+│   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
+│   └── bench.sh               # Reproducible checking, native C, and hot-loop univalence benchmark harness
 ├── tests/
 │   └── extraction.sh          # End-to-end CLI, --verify, and standalone native C tests
 └── docs/
@@ -87,7 +88,7 @@ feijoa/
     └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, correctness, extraction)
 ```
 
-Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F2` CLI (`feijoa check` / `feijoa extract`).
+Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F4` (v1) CLI (`feijoa check` / `feijoa extract`).
 
 ## Workstreams and ownership
 
