@@ -219,20 +219,109 @@ With `F2`, the standard library ([`examples/Path.fj`](../../examples/Path.fj) an
 
 ## 3. Fragment `F3`: Predicative Tarski Universes, `Glue`, and Univalence
 
-`F3` adds predicative Tarski universes and `Glue` types so univalence becomes a provable, computing theorem inside Feijoa.
+`F3` adds predicative Tarski universes (`U l`, `El`, `lift`, level-indexed codes) and `Glue` types so univalence becomes a provable, computing theorem inside Feijoa with zero extra axioms.
 
-- **Universes & lifts (ADR-10):**
-  - Type former `U l` (`l : Nat`), decoding `El a` (when `a : U l`).
-  - Explicit cumulative lift `lift a : U (l + 1)` with decoding equation `El (lift a) ≡ El a`.
-  - Codes for every small type former: `cEmpty`, `cUnit`, `cBool`, `cNat`, `cSum`, `cPi`, `cSigma`, `cPathP`, `cGlue`, and `cU l : U (l + 1)`, each with its judgmental decoding equation (`El (cPi a b) ≡ Pi (El a) (El b)`, etc.) and lift equations commuting `lift` into codes.
-- **`Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`):**
-  - `Equiv A B` defined in the library via contractible fibers.
-  - `Glue φ T e A` (with `Φ, φ ⊢ T type`, `Φ, φ ⊢ e : Equiv T A`, `Φ ⊢ A type`) with strict face equation: under `Φ ⊢ φ`, `Glue φ T e A ≡ T`.
-  - `glue φ t a : Glue φ T e A` (with `Φ, φ ⊢ app e.fst t ≡ a : A`), equal to `t` under `φ`.
-  - `unglue φ e g : A` (carrying typed `φ, e` as in Loquat `C2`–`C5` so stability needs no presupposition), equal to `app e.fst g` under `φ` and `unglue φ e (glue φ t a) ≡ a`.
-  - `com` in `Glue` follows Angiuli et al. §2.11 (pp. 448–449); `com` in `U l` reduces to `cGlue` along a system over `φ ∨ r = r'`, matching Loquat `C4` (`CartesianUniverses/Typing.v`).
-- **Computational univalence:**
-  - `ua : Equiv (El a) (El b) → PathP (_. U l) a b` is defined as a library function using `plam (cGlue (i=0 ∨ i=1) ...)` (exactly as in Loquat `CartesianTarget/UaTyping.v`), requiring zero extra axioms.
+### 3.1 Syntax additions (`Feijoa/Syntax/Term.lean`)
+
+```text
+Ty:    ...
+       | U l                                     (universe at level l : Nat)
+       | El a                                    (decoding of code a : U l)
+       | Glue φ T e B                            (partial type T glued onto B via e on φ)
+
+Tm:    ...
+       | cEmpty l | cUnit l | cBool l | cNat l   (base codes in U l; carrying l enables synthesis)
+       | cU l j                                  (code of U j inside U l, requiring j < l)
+       | cSum a b                                (sum code in U l)
+       | cPi a (x . b)                           (dependent function code in U l)
+       | cSigma a (x . b)                        (dependent pair code in U l)
+       | cPathP (i . a) a0 a1                    (dependent path code in U l)
+       | cGlue φ t e b                           (Glue code in U l)
+       | lift a                                  (cumulative lift U l → U (l + 1))
+       | glue φ t a                              (Glue introduction)
+       | unglue φ e g                            (Glue elimination, carrying typed φ, e)
+```
+
+Dimension substitution `dsubst`, term renaming `tren`, and term substitution `tsubst` act structurally on every subterm (binding `x` in `cPi`/`cSigma` and `i` in `cPathP`; never introducing dependent casts under well-scoped `Fin d`, `Fin n`).
+
+### 3.2 Predicative Tarski universes, decoding, and lifts (ADR-10)
+
+- **Formation & decoding:**
+  - `S ∣ Ψ ∣ Φ ∣ Γ ⊢ U l type` for any `l : Nat` when `Γ ctx`.
+  - If `S ∣ Ψ ∣ Φ ∣ Γ ⊢ a : U l`, then `S ∣ Ψ ∣ Φ ∣ Γ ⊢ El a type` (with congruence `a ≡ a' : U l ⇒ El a ≡ El a'`).
+- **Predicative code typing (no `U l : U l`):**
+  - `cEmpty l`, `cUnit l`, `cBool l`, `cNat l : U l` when `Γ ctx`.
+  - `cU l j : U l` when `Γ ctx` and **`j < l`** (strictly predicative; `cU l l` is ill-typed).
+  - `cSum a b : U l` when `a : U l` and `b : U l`.
+  - `cPi a (x . b) : U l` and `cSigma a (x . b) : U l` when `a : U l` and `Γ, x : El a ⊢ b : U l`.
+  - `cPathP (i . a) a₀ a₁ : U l` when `Ψ, i ∣ Φ↑ ∣ Γ↑ ⊢ a : U l`, `a₀ : El (a⟨0/i⟩)`, `a₁ : El (a⟨1/i⟩)`.
+  - `lift a : U (l + 1)` when `a : U l`.
+- **Judgmental decoding equations (`TyEq`):**
+  - `El (cEmpty l) ≡ Empty`, `El (cUnit l) ≡ Unit`, `El (cBool l) ≡ Bool`, `El (cNat l) ≡ Nat`
+  - `El (cU l j) ≡ U j` (when `j < l`)
+  - `El (cSum a b) ≡ Sum (El a) (El b)`
+  - `El (cPi a (x . b)) ≡ Pi (x : El a) (El b)`
+  - `El (cSigma a (x . b)) ≡ Sigma (x : El a) (El b)`
+  - `El (cPathP (i . a) a₀ a₁) ≡ PathP (i . El a) a₀ a₁`
+  - `El (cGlue φ t e b) ≡ Glue φ (El t) e (El b)`
+  - `El (lift a) ≡ El a`
+- **Lift commutation equations (`TmEq` at `U (l + 1)`):**
+  - `lift (cEmpty l) ≡ cEmpty (l + 1)` (and likewise for `cUnit`, `cBool`, `cNat`)
+  - `lift (cU l j) ≡ cU (l + 1) j` (when `j < l`)
+  - `lift (cSum a b) ≡ cSum (lift a) (lift b)`
+  - `lift (cPi a (x . b)) ≡ cPi (lift a) (x . lift b)` (and likewise for `cSigma`)
+  - `lift (cPathP (i . a) a₀ a₁) ≡ cPathP (i . lift a) a₀ a₁`
+  - `lift (cGlue φ t e b) ≡ cGlue φ (lift t) e (lift b)`
+
+### 3.3 Equivalences & `Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`)
+
+Define standard contractible-fiber equivalences purely in terms of `Σ`, `Π`, and `PathP`:
+- `hfiber A B f b := Sigma (x : A) * PathP (_. B) (f x) b`
+- `isContr C := Sigma (c : C) * Pi (x : C) -> PathP (_. C) c x`
+- `Equiv A B := Sigma (f : Pi (_ : A) -> B) * Pi (b : B) -> isContr (hfiber A B f b)`
+- `idEquiv A : Equiv A A` (with forward map `fun x => x` and fiber contraction built from Cartesian `conn` in `F2`).
+
+**`Glue` rules:**
+- **Formation:** `Glue φ T e B type` when `Φ, φ ⊢ T type`, `Φ ⊢ B type`, and `Φ, φ ⊢ e : Equiv T B`.
+- **Code formation:** `cGlue φ t e b : U l` when `Φ, φ ⊢ t : U l`, `Φ ⊢ b : U l`, and `Φ, φ ⊢ e : Equiv (El t) (El b)`.
+- **Strict face equations:**
+  - Under `Φ ⊢ φ`: `Glue φ T e B ≡ T` and `cGlue φ t e b ≡ t : U l`.
+- **Introduction (`glue`):**
+  - `glue φ t a : Glue φ T e B` when `Glue φ T e B type`, `Φ, φ ⊢ t : T`, `Φ ⊢ a : B`, and boundary agreement `Φ, φ ⊢ app (fst e) t ≡ a : B`.
+  - Under `Φ ⊢ φ`: `glue φ t a ≡ t : T`.
+- **Elimination (`unglue`, carrying typed `φ, e` so stability needs no presupposition):**
+  - `unglue φ e g : B` when `Glue φ T e B type` and `g : Glue φ T e B`.
+  - **Face equation:** Under `Φ ⊢ φ`: `unglue φ e g ≡ app (fst e) g : B`.
+  - **β-rule:** `unglue φ e (glue φ t a) ≡ a : B`.
+  - **Typed η-rule:** If `g : Glue φ T e B`, then `g ≡ glue φ g (unglue φ e g) : Glue φ T e B` (equivalently, `g ≡ g' : Glue φ T e B` when `Φ, φ ⊢ g ≡ g' : T` and `Φ ⊢ unglue φ e g ≡ unglue φ e g' : B`).
+
+### 3.4 Kan composition in `Glue` and `U l` (Angiuli et al. §§2.11–2.12)
+
+- **`com` in `Glue` (Angiuli et al. §2.11, pp. 448–449; validated in PoC 6 `UAExtractCore.lean`):**
+  Given `com (i . Glue α T f B) r r' c (i . t) b`, compose first along the base `B` via `unglue`, lift through the contractible fiber of `f⟨r'/i⟩` using `contrExtend` on the combined face `δ := c ∨ (∀ i . α) ∨ r = r'`, and assemble the result with `wglue` (`glue (α⟨r'/i⟩) ... (com B ...)`), matching `comGlueReduct` in `Feijoa/Experiments/UAExtractCore.lean`.
+- **`com` in `U l` (Angiuli et al. §2.12, p. 450; Loquat `LibCubical/ComU.v`):**
+  Given `com (_. U l) r r' α (i . t) b`, reduce to `cGlue` over `α ∨ r = r'`:
+  ```text
+  com (_. U l) r r' α (i . t) b
+    ≡ cGlue (α ∨ r = r')
+        (split [α -> t⟨r'/i⟩ | r = r' -> b])
+        (split [α      -> (fun x => coe (i. El t) r' r x,
+                           coe (j. isEquiv (fun x => coe (i. El t) r' j x)) r' r (snd (idEquiv (El (t⟨r'/i⟩)))))
+               | r = r' -> idEquiv (El b)])
+        b
+  ```
+  - Under `Φ ⊢ r = r'`, `α ∨ r = r'` holds so `cGlue` reduces to `b` (matching `com_refl`), and on the overlap `α ∧ r = r'`, both `coe` calls reduce by `com_refl` directly to `idEquiv (El b)`.
+  - Under `Φ ⊢ α`, `α ∨ r = r'` holds so `cGlue` reduces directly to `t⟨r'/i⟩` (matching `com_face`).
+
+### 3.5 Computational univalence in the library (`examples/Univalence.fj`)
+
+`ua` requires **zero extra core constructors or axioms**—it is defined directly in `.fj` library code:
+```text
+ua a b e := <i> cGlue [i = 0 \/ i = 1 -> (split [i = 0 -> a | i = 1 -> b],
+                                          split [i = 0 -> e | i = 1 -> idEquiv (El b)])] b
+            : PathP (_. U l) a b
+```
+Transporting along `ua a b e` (`coe (i. El ((ua a b e) @ i)) 0 1 x`) computes via `com` in `Glue` to `fst e x` (up to path in general, and directly to `not x` on `Bool` after Stage 1 residualization).
 
 ---
 

@@ -80,10 +80,9 @@ Status labels:
 - **What would change our mind:** Only if `F4` HITs or universe-polymorphic telescopes introduce arithmetic index casts (`▸`) or indexed `deriving DecidableEq` compilation grows substantially past `~2 s` (in which case switch `BEq` to hand-written `BEq`/`LawfulBEq`).
 
 ### ADR-07: Surface-to-core verification boundary
-- **Status:** Working preference — PoC 3 validated (2026-11-21; [PoC 3 report](experiments/poc3-file-check.md)).
-- **Evidence:** PoC 3 verified a complete 2-file `V1` pipeline (`lex` → LL(1) `parseModule` → independent inductive `ParseModule` soundness at `[propext]` → multi-file resolution/elaboration → structural `bidir` kernel check → `checkFiles_sound`) in 4.88 s (449 code lines for parser + grammar soundness; 6 positive/negative tests including ill-typed final declaration and statement tampering). Single-token LL(1) dispatch (`expectTok`/`expectIdent`) plus `except_bind_ok` kept proofs short and modular.
-- **Working preference:** Directly verify the `V1` annotated LL(1) front end for `F1`–`F3`, then transition to an untrusted elaborator + verified core validator (certifying front end) when `V2` adds implicit arguments and unification.
-- **What would change our mind:** If `F2`/`F3` surface syntax pushes direct parser soundness above ~1,000 LOC, switch early to an untrusted parser + verified canonical validator.
+- **Status:** Working preference — `F1`–`F2` verified; `F3` checkpoint (`M3.3`).
+- **Evidence:** PoC 3 and mainline `F1`–`F2` verified the complete `V1` pipeline (`lexChars` → LL(1) `parseModuleTokens` → independent inductive `ParsesTokens` soundness → multi-file resolution/elaboration → `checkCharModules_sound` at `[propext, Quot.sound]`). In `F2`, `Feijoa/Frontend/Parser.lean` reached `1,150` LOC (with `Grammar.lean` at `350` LOC), crossing our earlier `~1,000` LOC watchpoint.
+- **Working preference:** Keep direct LL(1) verification through `F3` (`M3.3`) provided adding `F3`'s unique-keyword forms (`U`, `El`, `lift`, `cEmpty`..`cU`, `Glue`, `cGlue`, `glue`, `unglue`) stays under **`~1,450` LOC** and **`< 15 s`** compile time; otherwise pivot at `M3.3` (ahead of `V2`) to an untrusted parser + tiny verified canonical AST validator preserving all 6 clauses of `checkCharModules_sound`.
 
 ### ADR-08: Include cofibration conjunction (`∧`) from `F2`
 - **Status:** Working preference — PoC 5 validated (2026-11-21; [PoC 5 report](experiments/poc5-cubical-nbe.md)).
@@ -95,10 +94,10 @@ Status labels:
 - **Decision:** For `Bool`, `Nat`, and sums, follow Loquat `C1b`/`C5` (Cohen et al.'s second option): `com` reduces when base and tube match on the same constructor (`true`/`true`, `false`/`false`, `zero`/`zero`, `succ`/`succ`, `inl`/`inl`, `inr`/`inr`)—or when the tube context `φ.dshift :: FaceShift Φ` is inconsistent (`⊥`, discharging `coe` with `abort` tubes via `TmEq.absurd`)—and otherwise stays a formal composition `fhcom`. Omit Angiuli et al.'s equality-reflection rules on `Bool`/`Nat`.
 - **Rationale:** Equality reflection on `Bool`/`Nat` breaks decidable judgmental equality (as documented in Loquat `CartesianPaths/Typing.v` and `CartesianTarget/Typing.v`). PoC 5B verified both `fhcom` non-reduction on mismatched tubes and `coe` reduction on `Bool`/`Π`, and PoC 6 proved that constant-type `coe` elimination on symbolic inputs works cleanly inside extraction Stage 1 by structural induction over canonical `Rep` values—so omitting equality reflection imposes zero runtime cost on extracted code.
 
-### ADR-10: Predicative Tarski universes with explicit lifts
-- **Status:** Provisional.
-- **Decision:** Use predicative Tarski universes `U l`, explicit decoding `El A`, codes per small type former, and explicit level lifts `lift`, rather than Russell-style cumulative subtyping.
-- **Rationale:** Univalent models for cumulative Russell subtyping lack a clean standard reference without reducing cumulativity to lifts with naturality laws; Loquat's `D3`/`D5`/`C4`/`C5` all use Tarski universes with explicit lifts. The surface language (V2) can insert `El` and `lift` automatically during elaboration.
+### ADR-10: Predicative Tarski universes with level-indexed codes and explicit lifts
+- **Status:** Concrete design ready for `F3` (`M3.0`–`M3.1`; specified in [design/rule-sheet.md](design/rule-sheet.md#3-fragment-f3-predicative-tarski-universes-glue-and-univalence)).
+- **Decision:** Use predicative Tarski universes `U l` (`l : Nat`), explicit decoding `El a`, explicit level lifts `lift a : U (l + 1)` with lift-commutation equations, and **level-indexed base codes** (`cEmpty l`, `cUnit l`, `cBool l`, `cNat l`, `cU l j` requiring `j < l`) plus compound codes (`cSum`, `cPi`, `cSigma`, `cPathP`, `cGlue`) whose level is inferred from subterms. `com` in `U l` reduces to `cGlue (α ∨ r = r')` transporting `idEquivProof` along `coe` (Angiuli et al. §2.12 p. 450; Loquat `LibCubical/ComU.v`), making the overlap `α ∧ r = r'` hold judgmentally by one `com_refl` step.
+- **Rationale:** Carrying `l` on base codes lets every universe code synthesize its exact `U l` cleanly in bidirectional `inferType` (avoiding checking-only code ambiguities), enforces strict predicativity (`j < l` rejects `cU 0 0` / `U 0 : U 0` immediately), and matches Loquat `C4`/`C5` and the univalent cubical model literature. `V2` elaboration can insert `El` and `lift` automatically later.
 
 ### ADR-11: Extraction via static cubical residualization, `CoreIR`, and self-certifying Lean emission
 - **Status:** Working preference — PoCs 4 & 6 validated (2026-11-22; [PoC 4 report](experiments/poc4-nat-extract.md), [PoC 6 report](experiments/poc6-ua-extract.md)).

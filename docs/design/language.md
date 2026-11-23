@@ -37,11 +37,18 @@ Expr       ::= "Sum" Atom Atom
              | "Pi" "(" Ident ":" Expr ")" "->" Expr
              | "Sigma" "(" Ident ":" Expr ")" "*" Expr
              | "PathP" "(" Ident "." Expr ")" Atom Atom
-             | "U" NatLit | "El" Atom | "lift" Atom                (* F3 *)
-             | "Glue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom  (* F3 *)
-             | "S1" | "List" Atom                                  (* F4 *)
+             | "U" NatLit | "El" Atom | "lift" Atom                          (* F3 *)
+             | "cEmpty" NatLit | "cUnit" NatLit | "cBool" NatLit | "cNat" NatLit  (* F3 *)
+             | "cU" NatLit NatLit                                          (* F3: cU l j, j < l *)
+             | "cSum" Atom Atom                                            (* F3 *)
+             | "cPi" "(" Ident ":" Atom ")" Atom                           (* F3 *)
+             | "cSigma" "(" Ident ":" Atom ")" Atom                        (* F3 *)
+             | "cPathP" "(" Ident "." Expr ")" Atom Atom                   (* F3 *)
+             | "Glue"  "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
+             | "cGlue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
+             | "S1" | "List" Atom                                          (* F4 *)
              | "fun" "(" Ident ":" Expr ")" "=>" Expr
-             | "<" Ident ">" Expr                                  (* plam *)
+             | "<" Ident ">" Expr                                          (* plam *)
              | "fst" Atom | "snd" Atom | "succ" Atom | "inl" Atom | "inr" Atom
              | "boolRec"  "(" Ident "." Expr ")" Atom Atom Atom
              | "natRec"   "(" Ident "." Expr ")" Atom "(" Ident Ident "." Expr ")" Atom
@@ -52,7 +59,8 @@ Expr       ::= "Sum" Atom Atom
              | "fhcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
              | "coe"   "(" Ident "." Expr ")" Dim Dim Atom                                 (* F2 *)
              | "hcom"  Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
-             | "glue" "[" Cof "->" Expr "]" Atom | "unglue" ...                            (* F3 *)
+             | "glue"   "[" Cof "->" Expr "]" Atom                                         (* F3 *)
+             | "unglue" "[" Cof "->" Expr "]" Atom                                         (* F3: carries φ, e *)
              | App
 
 App        ::= Atom (Atom | "@" Dim)*
@@ -65,6 +73,9 @@ Atom       ::= "Empty" | "Unit" | "Bool" | "Nat"
 
 - **`F1`:** [`examples/NatAdd.fj`](../../examples/NatAdd.fj) (`add`, `add_zero_left`, proof-erased `certAdd`), [`examples/Funext.fj`](../../examples/Funext.fj), and multi-file [`examples/NatBase.fj`](../../examples/NatBase.fj) + [`examples/NatClient.fj`](../../examples/NatClient.fj).
 - **`F2`:** [`examples/Path.fj`](../../examples/Path.fj) (`coeNat`, dependent-`coe` `transportCert`, `refl`, `transport`, `sym`, `trans`, `cong`, `funext`, Cartesian connection `conn`, singleton contractibility `contr`, `symRefl`, propositional `J` `symSym`) and [`examples/NatPaths.fj`](../../examples/NatPaths.fj) (`add_zero_right`, `add_succ_right`, `add_comm`, and certified dependent-`coe` `certAddComm`).
+- **`F3` (planned in `M3.4`):** `examples/Univalence.fj` (`Equiv`, `idEquiv`, `ua`, `negEquiv`, and the decisive `negByUA : Pi (b : Bool) -> Bool := fun (b : Bool) => coe (i. El ((ua (cBool 0) (cBool 0) negEquiv) @ i)) 0 1 b`) and `examples/NatBinUA.fj` (`Nat ≃ BinNat` data refinement).
+
+Note on **ADR-07 parser checkpoint at `F3`**: `Feijoa/Frontend/Parser.lean` reached `1,150` LOC in `F2`. Because all `F3` forms above start with unique leading keywords (`U`, `El`, `lift`, `cEmpty`..`cU`, `Glue`, `cGlue`, `glue`, `unglue`), they remain strictly LL(1) single-token-dispatched; at `M3.3` we keep direct LL(1) verification if `Parser.lean` stays under `~1,450` LOC and `< 15 s` compile time, or split into an untrusted parser + verified canonical AST validator preserving all 6 clauses of `checkCharModules_sound`.
 
 ```text
 module Examples.NatAdd

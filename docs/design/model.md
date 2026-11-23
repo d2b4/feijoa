@@ -150,9 +150,14 @@ PoC 1 ([report](../experiments/poc1-presheaf-model.md)) empirically measured whi
 
 ## Extension path to `F3` (Universes & `Glue`) and axiom accounting
 
-- **`F3` (Universes & `Glue`):**
-  - Model `U l` as a Hofmann–Streicher universe of small dimension-indexed Kan fibrant families (or a Kripke cubical PER over open dimensions) closed under `Glue`, so `El (ua negEquiv @ i)` is non-constant across `i`.
-  - Constructing the univalent universe of fibrant cubical sets in Lean is substantial semantic work (cf. Angiuli et al. MSCS 2021 §§3–4). Because `feijoa check` soundness and `feijoa extract` soundness do **not** depend on `Feijoa/Model` (ADR-03), `F3` checker soundness and `F3` univalence extraction can ship while the `F3` semantic universe model is developed in parallel—and if Mathlib's category theory helps for `F3` models, it can be evaluated as an optional model-only dependency (ADR-12).
+- **Staging `F2` regression safety during `M3.0`–`M3.6`:**
+  - Because `feijoa check` soundness and `feijoa extract` soundness do **not** depend on `Feijoa/Model` (ADR-03), `F3` syntax, rules, kernel, front end, and `negByUA` extraction (`M3.0`–`M3.6`) proceed without blocking on the full `F3` fibrant universe model.
+  - During `M3.0`–`M3.6`, the existing Mathlib-free 0-dimensional cubical PER model remains 100% `sorry`-free and green by explicitly scoping `Model.consistency` and `Model.adequacy_*` to an `IsF2Sig S` fragment predicate (`F2` rules remain continuously verified against regressions).
+- **`F3` semantic consistency & adequacy architecture (`M3.7` — three candidate routes):**
+  Because `El (ua negEquiv @ i)` varies genuinely with dimension `i`, `M3.7` evaluates three concrete routes before committing to the full `F3` universe model:
+  1. **Route 1 — Kripke open-dimension cubical PER over `F3` weak-head reduction (Mathlib-free):** Index `TyRel` by dimension `d` and face context `Φ`, stratify universes by level `l : Nat` (induction on `l` for `U l` / `El`), and interpret `Glue` / `com` fibrantly over open canonical forms. *Upside:* reuses our `Step`/PER machinery and stays Mathlib-free. *Risk:* open-dimension `step_dsubst` requires face-splitting inside the PER definition.
+  2. **Route 2 — `HEq`-coherent dimension-indexed fibrant presheaf families (PoC 1 blueprint, Mathlib-free):** Upgrade PoC 1's `SemTy`/`SemTm` with decidable cofibration sieves, uniform Kan `com` structure, `Glue` closure, and a Hofmann–Streicher universe `U l` in Lean `Type l`. *Upside:* aligns directly with Angiuli et al. MSCS 2021 §§3–4. *Risk:* `HEq` transport density in `com_glue` naturality (monitor against our 25% transport threshold).
+  3. **Route 3 — Optional separate Lake package `FeijoaModel` with Mathlib (ADR-12):** Only if Routes 1–2 show clear payoff from Mathlib's category/presheaf infrastructure, keeping `Feijoa` / `feijoa` strictly Mathlib-free.
 - **Axiom accounting:**
-  - `F1`–`F2` mainline `Feijoa/Model/`: **strictly `[propext, Quot.sound]`** (zero `Classical.choice`, zero Mathlib, all 9 theorems pinned in `Feijoa/Audit.lean`).
-  - `F3` fibrant universe models: if classical reasoning (`Classical.choice`) simplifies Kan fibrancy or universe closure, it is allowed **only** inside `Feijoa/Model`, explicitly audited in `Feijoa/Audit.lean`, and strictly isolated from `Feijoa/Kernel`, `Feijoa/Frontend`, and `Feijoa/Extract`.
+  - `F1`–`F2` mainline `Feijoa/Model/`: **strictly `[propext, Quot.sound]`** (zero `Classical.choice`, zero Mathlib, all 9 theorems audited in `Feijoa/Audit.lean`).
+  - `F3` fibrant universe models (`M3.7`): if classical reasoning (`Classical.choice`) simplifies Kan fibrancy or universe closure, it is allowed **only** inside `Feijoa/Model`, explicitly allowlisted under `Feijoa.Model` in `Feijoa/Audit.lean` & `scripts/verify.sh`, and strictly isolated from `Feijoa/Kernel`, `Feijoa/Frontend`, and `Feijoa/Extract` (enforced mechanically by Gate `[5/7]` DAG checks after `M2.6`).

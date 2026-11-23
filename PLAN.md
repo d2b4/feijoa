@@ -97,20 +97,32 @@ flowchart LR
 
 ---
 
-### Phase 3: Fragment `F3` — Tarski Universes, `Glue`, and Computational Univalence
+### Phase 3: Fragment `F3` — Tarski Universes, `Glue`, and Computational Univalence (`M3.0`–`M3.7`)
 
-**Entry gate (cleared 2026-11-22):** [PoC 6](docs/experiments/poc6-ua-extract.md) validated single-universe `Glue` + Angiuli et al. §2.11 `com_glue` residualization (`1.00×` hand-written `CoreIR`, `4.39–4.56 ns/call`, `[propext, Quot.sound]`, `0` dependent casts).
+**Entry gate (cleared 2026-11-22):** [PoC 6](docs/experiments/poc6-ua-extract.md) validated single-universe `Glue` + Angiuli et al. §2.11 `com_glue` residualization (`1.00×` hand-written `CoreIR`, `4.39–4.56 ns/call`, `[propext, Quot.sound]`, `0` dependent casts). Full formal specification is in [docs/design/rule-sheet.md](docs/design/rule-sheet.md#3-fragment-f3-predicative-tarski-universes-glue-and-univalence).
 
-**Deliverables:**
-1. **Predicative Tarski universes (ADR-10):** `U l`, `El`, explicit `lift`, codes for every `F2` former plus `cGlue` and `cU`, and `com` in `U l` (following Loquat `C4`).
-2. **`Glue` types:** `Glue`, `glue`, `unglue` (carrying typed `φ, e`), face equations, and `com` in `Glue`.
-3. **Computational univalence in `.fj`:** Define `Equiv` (contractible fibers) and `ua` as checked Feijoa library code (`examples/Univalence.fj`), prove `transport (ua e) x ≡ e.toFun x` (up to path / judgmental reduction as specified), and prove univalence without axioms.
-4. **Flagship extraction milestone (decisive `F3` product criterion):** Check and extract:
-   - **`negByUA : Bool → Bool`** via `coe` along `ua negEquiv` (where the type line itself carries data-flipping computation—impossible to erase by `F2`'s dimension-invariant erasure), verified end-to-end from `.fj` source with empty assumption list `[]`, related via `extract_sound` to `CoreIR` on **both** `true ↦ false` and `false ↦ true`, and executed natively on both Boolean inputs;
-   - a recursive `Nat`/`BinNat` operation transported along `ua natBinEquiv`, proving computational univalence extracts to zero-overhead native code for unbounded inputs (with ANF `letIn` sharing and opt-in `--lift-bool` from PoC 6).
-5. **Semantic model (`WS2`):** Evaluate Mathlib vs. core Lean (ADR-12) and build the `F3` dimension-indexed fibrant universe model interpreting `U l`/`El`/`Glue` and re-establishing closed `Empty` consistency (note: `F3` product claims for `feijoa check`/`extract` and `F3` consistency claims are explicitly tracked separately and may land in stages).
+**Sequenced milestones (every commit keeps `scripts/verify.sh` green, `0` `sorry`):**
+1. **`M3.0`–`M3.1` — `F3` Syntax, Rules, Kernel & `IsF2Sig` Model Staging (`Feijoa/Syntax/`, `Rules/`, `Kernel/`, `Model/`):**
+   - Add well-scoped `Ty` (`U l`, `El a`, `Glue φ T e B`) and `Tm` (`cEmpty l`..`cNat l`, `cU l j` with `j < l`, `cSum`/`cPi`/`cSigma`/`cPathP`/`cGlue`, `lift`, `glue`, `unglue`), substitution laws (`0` casts), and `comGlueReduct` (Angiuli et al. §2.11) + `comUReduct` (Angiuli et al. §2.12 via `cGlue (α ∨ r = r')`).
+   - Implement `F3` declarative judgments, stability, inversion, `whnfTy`/`whnfTm`/`convTy`/`convTm`, bidirectional `inferType`/`checkType`/`checkDecl` soundness (`[propext, Quot.sound]`), and explicitly scope the existing `F2` 0-dimensional PER model to `IsF2Sig` until `M3.7` so `F2` consistency stays verified throughout.
+2. **`M3.2` — `F3` Kernel Positive & Negative Test Suite (`FeijoaTests.lean`, `FeijoaTests/Negative.lean`):**
+   - Positive tests: `U 0 : U 1`, `El`/`lift` equations, `Glue`/`glue`/`unglue` face/β/η, `com` in `Glue` (`ua negEquiv` flipping `true`/`false`), `com` in `U 0`, `coe` in `Π` along `ua`.
+   - Mandatory negative tests: `cU 0 0` / `U 0 : U 0` (`INVALID_UNIVERSE_LEVEL`), level mismatches, Girard-style self-membership, invalid `Glue` equivalence, `glue` boundary mismatch, and `com`-in-`Glue` fuel exhaustion.
+3. **`M3.3` — `F3` `V1` Front End & ADR-07 Parser Checkpoint (`Feijoa/Frontend/`):**
+   - Add `F3` surface syntax (`U`, `El`, `lift`, `cEmpty`..`cU`, `Glue`, `cGlue`, `glue`, `unglue`) and re-prove `checkCharModules_sound` / `CLI.checkFiles_sound`. Evaluate ADR-07 budget (`≤ ~1,450` LOC direct LL(1) vs. untrusted parser + verified canonical AST validator).
+4. **`M3.4` — Checked `examples/Univalence.fj` & `examples/NatBinUA.fj` (Zero Assumptions `[]`):**
+   - Derive `hfiber`, `isContr`, `Equiv`, `idEquiv`, `ua`, `negEquiv`, `negByUA`, and `Nat ≃ BinNat` transport purely in `.fj` source files with empty assumption lists `[]`.
+5. **`M3.5` — `F3` Static `Glue`/`ua` Residualization & ANF `letIn` (`Feijoa/Extract/`, `tests/extraction.sh`):**
+   - Graduate PoC 6's `com_glue` residualizer, `CoreIR.letIn` ANF sharing, `El` type-erasure decoding (restricting `F2`'s `com_refutable_extRel` strictly to dimension-invariant type lines), and opt-in `--lift-bool` (keeping `[propext, Quot.sound]`).
+   - **Decisive `F3` product exit test:** check `examples/Univalence.fj` (`assumptions: []`), prove `extract_sound` relates `negByUA` to `CoreIR` on **both** `true ↦ false` and `false ↦ true`, verify `--verify` (`rfl`), and compile & run standalone native binaries for `negByUA` (both inputs) and unbounded `Nat`/`BinNat` transport.
+6. **`M3.6` — Production Benchmarks & `F3` Product Closeout:**
+   - Measure compiled CLI timings on `Univalence.fj`, repeated-import graphs, and wider independent face constraints (`R4` DNF watchpoint), plus native `negByUA` vs. direct `neg`. Update `docs/capability-map.md`, `docs/research-log.md`, `PLAN.md`, and `README.md` (separating `F3` product verification from `M3.7` consistency).
+7. **`M3.7` — `F3` Semantic Universe Model & Consistency (`Feijoa/Model/`):**
+   - Evaluate Route 1 (Kripke open-dimension cubical PER) vs. Route 2 (`HEq` fibrant presheaves from PoC 1) vs. Route 3 (optional Mathlib `FeijoaModel` package, ADR-12) and re-establish closed `Empty` consistency and ground adequacy for full `F3`.
 
-**Exit gate:** `examples/Univalence.fj` checks with zero assumptions; `feijoa extract` relates `negByUA` to both Boolean outcomes in `CoreIR` and compiles `negByUA` and `Nat`/`BinNat` transport to standalone native binaries passing integration tests on all target cases; Girard's paradox and `U 0 : U 0` are rejected in `FeijoaTests/Negative.lean`.
+**Exit gates (tracked separately per review guidance):**
+- *`F3` product gate (`M3.6`):* `examples/Univalence.fj` checks with empty assumption list `[]`; `feijoa extract` relates `negByUA` to both Boolean outcomes in `CoreIR` and compiles `negByUA` (flipping both bits) and `Nat`/`BinNat` transport to standalone native binaries passing `tests/extraction.sh`; `cU 0 0` / `U 0 : U 0`, Girard encodings, and bad `Glue`/`glue` terms fail in `FeijoaTests/Negative.lean`.
+- *`F3` consistency gate (`M3.7`):* `Feijoa.Model.consistency` and `adequacy_nat` hold for full `F3` signatures without `IsF2Sig` restriction, with any model axioms explicitly audited in `Feijoa/Audit.lean`.
 
 ---
 
