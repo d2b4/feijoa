@@ -8,11 +8,11 @@ This document separates the front end into three explicit stages so `feijoa chec
 
 | Stage | Status / Target phase | What authors write | How it relates to soundness |
 | --- | --- | --- | --- |
-| **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F2`)**; extending to `F3` | Explicit modules, imports, typed binders, eliminators, explicit path/cofibration/Kan annotations (`com`, `fhcom`, `coe`, `hcom`, `split`, `abort`); no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)); `F3` is a checkpoint for ADR-07 |
+| **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F3`)** | Explicit modules, imports, typed binders, eliminators, explicit path/cofibration/Kan/universe/`Glue` annotations (`com`, `fhcom`, `coe`, `hcom`, `split`, `abort`, `U`, `El`, `lift`, `cEmpty`..`cGlue`, `Glue`, `glue`, `unglue`); no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)); ADR-07 `F3` checkpoint cleared at `1,449` LOC |
 | **`V2`: Ergonomic elaborator & batch tactics** | Phase 4 (`F4`+) | Implicit arguments `{x : A}`, typed holes `?h`, scoped metavariables, Miller pattern unification, surface `match`/recursion compiled to eliminators, transport-based `rewrite`, basic tactics | Untrusted elaborator emits explicit core candidates + correspondence witnesses; **verified validator + kernel** recheck every declaration |
 | **`V3`: Interactive editor (LSP) & libraries** | Post-v1 | Document snapshots, goal-at-cursor, incremental module cache, record-based interfaces/typeclasses, specification search | Shares the same pure check entry point; cached artifacts are revalidated against source and core rules |
 
-## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F2` verified)
+## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F3` verified)
 
 `V1` prioritizes unambiguous LL(1) parsing and a small, auditable elaboration relation (`Feijoa/Frontend/Grammar.lean`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
 
@@ -41,8 +41,8 @@ Expr       ::= "Sum" Atom Atom
              | "cEmpty" NatLit | "cUnit" NatLit | "cBool" NatLit | "cNat" NatLit  (* F3 *)
              | "cU" NatLit NatLit                                          (* F3: cU l j, j < l *)
              | "cSum" Atom Atom                                            (* F3 *)
-             | "cPi" "(" Ident ":" Atom ")" Atom                           (* F3 *)
-             | "cSigma" "(" Ident ":" Atom ")" Atom                        (* F3 *)
+             | "cPi" "(" Ident ":" Atom ")" "->" Expr                      (* F3 *)
+             | "cSigma" "(" Ident ":" Atom ")" "*" Expr                    (* F3 *)
              | "cPathP" "(" Ident "." Expr ")" Atom Atom                   (* F3 *)
              | "Glue"  "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
              | "cGlue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
@@ -59,8 +59,8 @@ Expr       ::= "Sum" Atom Atom
              | "fhcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
              | "coe"   "(" Ident "." Expr ")" Dim Dim Atom                                 (* F2 *)
              | "hcom"  Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
-             | "glue"   "[" Cof "->" Expr "]" Atom                                         (* F3 *)
-             | "unglue" "[" Cof "->" Expr "]" Atom                                         (* F3: carries φ, e *)
+             | "glue"   "[" Cof "->" "(" Expr "," Expr "," Expr ")" "]" Atom Atom          (* F3: φ, T, e, t, B, a *)
+             | "unglue" "[" Cof "->" Expr "]" Atom Atom                                    (* F3: φ, e, B, g *)
              | App
 
 App        ::= Atom (Atom | "@" Dim)*
@@ -73,9 +73,9 @@ Atom       ::= "Empty" | "Unit" | "Bool" | "Nat"
 
 - **`F1`:** [`examples/NatAdd.fj`](../../examples/NatAdd.fj) (`add`, `add_zero_left`, proof-erased `certAdd`), [`examples/Funext.fj`](../../examples/Funext.fj), and multi-file [`examples/NatBase.fj`](../../examples/NatBase.fj) + [`examples/NatClient.fj`](../../examples/NatClient.fj).
 - **`F2`:** [`examples/Path.fj`](../../examples/Path.fj) (`coeNat`, dependent-`coe` `transportCert`, `refl`, `transport`, `sym`, `trans`, `cong`, `funext`, Cartesian connection `conn`, singleton contractibility `contr`, `symRefl`, propositional `J` `symSym`) and [`examples/NatPaths.fj`](../../examples/NatPaths.fj) (`add_zero_right`, `add_succ_right`, `add_comm`, and certified dependent-`coe` `certAddComm`).
-- **`F3` (planned in `M3.4`):** `examples/Univalence.fj` (`Equiv`, `idEquiv`, `ua`, `negEquiv`, and the decisive `negByUA : Pi (b : Bool) -> Bool := fun (b : Bool) => coe (i. El ((ua (cBool 0) (cBool 0) negEquiv) @ i)) 0 1 b`) and `examples/NatBinUA.fj` (`Nat ≃ BinNat` data refinement).
+- **`F3`:** [`examples/Univalence.fj`](../../examples/Univalence.fj) (`19` declarations, `assumptions: []`: polymorphic `hfiber`, `isContr`, `Equiv`, `idEquiv`, `ua`, `notBool`, `notNot`, `negEquiv`, `uaNeg`, `negByUA`, `negByUARev`, 4 judgmental β-theorems, `dynUA`, `dynNatUA`) and multi-file [`examples/BinNat.fj`](../../examples/BinNat.fj) (`3` modules / `45` total declarations, `assumptions: []`: `conn0`, `conn1`, half-adjoint equivalence constructor `haEquiv`, `ParityNat`, `parityEquiv : ParityNat ≃ Nat`, `uaParity`, `natAddViaParity`, and `natAddViaParity_2_1`).
 
-Note on **ADR-07 parser checkpoint at `F3`**: `Feijoa/Frontend/Parser.lean` reached `1,150` LOC in `F2`. Because all `F3` forms above start with unique leading keywords (`U`, `El`, `lift`, `cEmpty`..`cU`, `Glue`, `cGlue`, `glue`, `unglue`), they remain strictly LL(1) single-token-dispatched; at `M3.3` we keep direct LL(1) verification if `Parser.lean` stays under `~1,450` LOC and `< 15 s` compile time, or split into an untrusted parser + verified canonical AST validator preserving all 6 clauses of `checkCharModules_sound`.
+Note on **ADR-07 parser checkpoint at `F3` (`M3.3` concluded):** All `F3` forms start with unique leading keywords (`U`, `El`, `lift`, `cEmpty`..`cGlue`, `Glue`, `glue`, `unglue`), keeping `Feijoa/Frontend/Parser.lean` strictly LL(1) single-token-dispatched at **`1,449` lines** (`Grammar.lean` `432` lines)—clearing our `≤ ~1,450` LOC threshold while keeping all 6 clauses of `checkCharModules_sound` directly verified within `[propext, Quot.sound]`. `F4` (`S1`/`List`) is the next checkpoint to watch before `V2`.
 
 ```text
 module Examples.NatAdd
@@ -119,7 +119,7 @@ Both human and agent sessions depend on actionable errors. Every failure returns
 ```
 
 Implemented diagnostic behaviors (tested in `tests/extraction.sh`):
-- **Distinct error stages & codes:** `cli` (`USAGE_ERROR`, `IO_ERROR`, exit `2`), `lex`, `parse`, `import` (`MISSING_MODULE` exit `1`, `IMPORT_LIMIT_EXCEEDED` exit `3`), `resolve`, `kernel` (`TYPE_MISMATCH`, `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `LEFT_BOUNDARY_MISMATCH`, `RIGHT_BOUNDARY_MISMATCH`, `OUT_OF_FUEL`, etc.), and `extract` (`ENTRY_HAS_ASSUMPTIONS`, `DEPENDS_ON_AXIOM`, `DEPENDS_ON_OPAQUE`, `LIVE_CUBICAL_OP`, etc.).
+- **Distinct error stages & codes:** `cli` (`USAGE_ERROR`, `IO_ERROR`, exit `2`), `lex`, `parse` (`EXPECTED_NAT_LIT`, etc.), `import` (`MISSING_MODULE` exit `1`, `IMPORT_LIMIT_EXCEEDED` exit `3`), `resolve`, `kernel` (`TYPE_MISMATCH`, `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `LEFT_BOUNDARY_MISMATCH`, `RIGHT_BOUNDARY_MISMATCH`, `INVALID_UNIVERSE_LEVEL`, `LEVEL_MISMATCH`, `NOT_UNIVERSE`, `NOT_GLUE`, `BAD_GLUE_BOUNDARY`, `GLUE_EQUIV_MISMATCH`, `OUT_OF_FUEL`, etc.), and `extract` (`ENTRY_HAS_ASSUMPTIONS`, `DEPENDS_ON_AXIOM`, `DEPENDS_ON_OPAQUE`, `LIVE_CUBICAL_OP`, etc.).
 - **Resource exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED`):** Reports the failing stage (`whnf`, `conversion`, `typecheck`, or `import` loader budget `--max-imports`) and exits with status `3` rather than `1`.
 - **Assumption audit output:** On success, `feijoa check` prints each declaration's transitive assumption list (`[]` for assumption-free theorems), both in text and in `--json` (`status: "ok"`, `modules`, `declarations[].assumptions`).
 - **Planned `V1+`/`V2` enrichment:** Adding pretty-printed `expected`/`actual` terms (normalized under the same unfolding policy with restored binder names) and face/telescope context dumps to `Diagnostic`.
@@ -147,7 +147,7 @@ Once `F1`–`F3` check and extract cleanly in `V1`, `V2` adds ergonomic authorin
 
 | Capability | Stage | Status & observable check |
 | --- | --- | --- |
-| Unambiguous `V1` checking (`F1`–`F2`) | `V1` | **Verified:** Multi-module `.fj` files (`NatAdd`, `Funext`, `NatClient`, `Path`, `NatPaths`) check; `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, and boundary errors fail with exact `(line, col)` spans |
+| Unambiguous `V1` checking (`F1`–`F3`) | `V1` | **Verified:** Multi-module `.fj` files (`NatAdd`, `Funext`, `NatClient`, `Path`, `NatPaths`, `Univalence`, `BinNat`) check with `assumptions: []`; `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `INVALID_UNIVERSE_LEVEL`, `BAD_GLUE_BOUNDARY`, and boundary errors fail with exact `(line, col)` spans |
 | Last-declaration integrity | `V1` | **Verified:** `BadLast.fj` (ill-typed final declaration) fails with exit code `1` and `TYPE_MISMATCH` on `Examples.BadLast.bad` |
 | Scope-safe metavariables | `V2` | Planned: A metavariable solution capturing a newer binder or stronger face is rejected with its creation context displayed |
 | Hole rejection in batch mode | `V2` | Planned: `feijoa check` rejects any file containing an unresolved hole `?h` |
