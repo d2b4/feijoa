@@ -941,4 +941,72 @@ for path, code in [
     assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == code, (code, d)
 PY
 
+echo "  -> Testing M5.3 V2 match, structural recursion, V2 native C extraction & NON_STRUCTURAL_RECURSION"
+cat > "$scratch/V2MatchExtract.fj" <<'FJ'
+module V2MatchExtract
+def refl {A : U 0} {x : A} : x = x := <i> x
+def sym {A : U 0} {x y : A} (p : x = y) : y = x :=
+  <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x
+def trans {A : U 0} {x y z : A} (p : x = y) (q : y = z) : x = z :=
+  <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)
+def ap {A B : U 0} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=
+  <i> f (p @ i)
+def add (m n : Nat) : Nat :=
+  match m with | zero => n | succ k => succ (add k n) end
+def append {A : U 0} (xs ys : List A) : List A :=
+  match xs with | nil => ys | cons h t => cons h (append t ys) end
+def appendNat (xs ys : List Nat) : List Nat := append xs ys
+theorem add_zero_right (n : Nat) : add n zero = n :=
+  match n with | zero => refl | succ k => ap (fun x => succ x) (add_zero_right k) end
+theorem add_succ_right (m n : Nat) : add m (succ n) = succ (add m n) :=
+  match m with | zero => refl | succ k => ap (fun x => succ x) (add_succ_right k n) end
+theorem add_comm (m n : Nat) : add m n = add n m :=
+  match m with
+  | zero => sym (add_zero_right n)
+  | succ k => trans (ap (fun x => succ x) (add_comm k n)) (sym (add_succ_right n k))
+  end
+def certAdd (m n : Nat) : Sigma (s : Nat) * (s = add n m) := (add m n, add_comm m n)
+FJ
+lake exe feijoa extract --verify "$scratch/V2MatchExtract.fj" \
+  --entry V2MatchExtract.certAdd --output "$scratch/VerifyV2CertAdd.lean"
+lake env lean "$scratch/VerifyV2CertAdd.lean"
+lake exe feijoa extract "$scratch/V2MatchExtract.fj" \
+  --entry V2MatchExtract.certAdd --output "$scratch/ExtractedV2CertAdd.lean"
+lake exe feijoa extract "$scratch/V2MatchExtract.fj" \
+  --entry V2MatchExtract.appendNat --output "$scratch/ExtractedV2AppendNat.lean"
+lake exe feijoa extract --v1-strict examples/NatAdd.fj \
+  --entry Examples.NatAdd.add --output "$scratch/ExtractedV1StrictAdd.lean"
+(
+  cd "$scratch"
+  unset LEAN_PATH LEAN_SRC_PATH
+  "$toolchain/bin/lean" -c ExtractedV2CertAdd.c ExtractedV2CertAdd.lean
+  "$toolchain/bin/leanc" -o extracted_v2_cert_add ExtractedV2CertAdd.c
+  "$toolchain/bin/lean" -c ExtractedV2AppendNat.c ExtractedV2AppendNat.lean
+  "$toolchain/bin/leanc" -o extracted_v2_append_nat ExtractedV2AppendNat.c
+  if [[ "$(./extracted_v2_cert_add '[500000, 1]')" != "500001" || \
+        "$(./extracted_v2_append_nat '[[1, 2], [3, 4, 5]]')" != "[1,2,3,4,5]" ]]; then
+    echo "ERROR: unexpected M5.3 V2 native extracted outputs" >&2
+    exit 1
+  fi
+)
+
+cat > "$scratch/V2BadRec.fj" <<'FJ'
+module V2BadRec
+def bad (n : Nat) : Nat := match n with | zero => zero | succ k => bad (succ k) end
+FJ
+set +e
+lake exe feijoa check --json "$scratch/V2BadRec.fj" 2> "$scratch/v2_bad_rec.json" > /dev/null
+rc_rec=$?
+set -e
+if [[ "$rc_rec" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for V2BadRec, got $rc_rec" >&2
+  exit 1
+fi
+python3 - "$scratch/v2_bad_rec.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "NON_STRUCTURAL_RECURSION", d
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."

@@ -27,6 +27,14 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-23 — Milestone `M5.3` Concluded: Surface `match`, Structural Recursion (`def` & `theorem`) & Certified `V2` Extraction (`extractV2FromFiles_sound`)
+
+Completed `M5.3` cleanly on the first build (`5.3 s` incremental, **zero changes** to `Validate.lean` or `Syntax/`–`Extract/`, `74/74` signature-pinned audited theorems, all 7 gates of `scripts/verify.sh` green):
+
+- **Surface `match` & structural self-recursion (`Feijoa/Frontend/V2/Elab.lean`):** Compiled `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`) with `_m<depth>` motive inference and `_ih<depth>` name-based IH lookup (eliminating manual de Bruijn shifting across nested binders!). Supported structural self-recursion in **both** `def` AND `theorem`/`opaque` (`add`, varying-accumulator `addAcc`, polymorphic `append`, `add_zero_right`, `add_succ_right`, `add_comm`, `append_nil`), while `matchSelfArgs` rejects non-decreasing (`bad (succ k)`), varying-parameter (`bad k (succ n)`), and unguarded (`bad n`) self-calls with `NON_STRUCTURAL_RECURSION` (preventing silent semantic miscompilation).
+- **End-to-end certified `V2` extraction (`Feijoa/CLI/Extract.lean`, `Main.lean`, `Feijoa/Audit.lean`):** Factored shared `extractFromReport`/`extractFromReport_sound` and proved 9-clause **`Feijoa.CLI.extractV2FromFiles_sound`** (adding verified `V2ModsMatch` on top of `SigWf` + `ExtRel` + `ApplyNoPrecond` + `emitLeanModuleWith`, pinned in `Feijoa/Audit.lean` & `REQUIRED_THEOREMS`). Wired default `feijoa extract` through `V2` (with `--v1-strict` fallback) and verified `--verify` (`rfl`) + standalone zero-import native C execution of `V2MatchExtract.certAdd` (`500000 + 1 -> 500001`) and `V2MatchExtract.appendNat` (`[[1, 2], [3, 4, 5]] -> [1,2,3,4,5]`).
+- **Next step:** Execute **Milestone `M5.4`** (`Feijoa/Frontend/V2/Tactic.lean`, `feijoa check --goals` human/JSON goal inspection, batch cubical tactics `by { ... }`, HoTT-respecting `rewrite`, and HoTT-unsafe `rewrite` + hole negative tests).
+
 ### 2026-11-23 — Milestone `M5.2` Concluded: Scoped Cubical Metavariables, Face-Monotonic Miller Unification, Implicits, `El`/`lift` & Dual `let`
 
 Graduated the full bidirectional `V2` elaborator into mainline `Feijoa/Frontend/V2/{ElabIR,Unify,Elab}.lean` (`64` mainline files, **zero changes** to `Validate.lean` or `Syntax/`–`Extract/`, `73/73` signature-pinned audited theorems, `checkV2CharModules_sound` strictly `[propext, Quot.sound]`, all 7 gates of `scripts/verify.sh` green):

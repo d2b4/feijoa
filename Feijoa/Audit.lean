@@ -716,9 +716,41 @@ example :
           hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
   @Feijoa.CLI.extractFromFiles_sound
 
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String}
+      {root : Feijoa.CLI.ModulePath} {entry : String}
+      {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
+      {out : Feijoa.CLI.ExtractV2FileOutput},
+      Feijoa.CLI.extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
+      Feijoa.Frontend.V2.V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
+      Feijoa.Rules.SigWf out.v2Report.v1Report.sig ∧
+      out.entryDecl ∈ out.v2Report.v1Report.decls ∧
+      Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
+      out.v2Report.v1Report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
+      Feijoa.Extract.ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
+        (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
+      (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
+      (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
+        (out.hasErasedInputPreconds = false →
+          ∀ (xs_host : Feijoa.Extract.HostArgs out.prog.sig.inputs)
+            (xs_src : Feijoa.Extract.SrcArgs out.prog.sig.inputs),
+            Feijoa.Extract.RepArgs xs_src xs_host →
+            ∃ (t_res : Feijoa.Syntax.Tm 0 0) (B_out : Feijoa.Syntax.Ty 0 0) (sh_out : Feijoa.Extract.EShape),
+              Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+              sh_out.hasErasedInput = false ∧
+              sh_out.toIR = some out.prog.sig.output.toIR ∧
+              Feijoa.Extract.ExtRelSh out.v2Report.v1Report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
+                (Feijoa.Extract.evalArgs out.prog.sig.inputs out.prog.sig.output (out.prog.ir.eval ()) xs_host))) ∧
+      out.leanSource = Feijoa.Extract.emitLeanModuleWith
+        { entry := entry
+          assumptions := out.assumptions
+          hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog :=
+  @Feijoa.CLI.extractV2FromFiles_sound
+
 #print axioms Feijoa.CLI.checkFiles_sound
 #print axioms Feijoa.CLI.checkV2Files_sound
 #print axioms Feijoa.CLI.extractFromFiles_sound
+#print axioms Feijoa.CLI.extractV2FromFiles_sound
 
 /-! ## Fragment `F2` — Layer 1: Cartesian Cofibrations & Entailment Decider (`Feijoa.Kernel.Cof`) -/
 

@@ -135,6 +135,36 @@ def insertImplicits (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) 
               (.binOp .app f m) (B.tsubst1 0 m) none
         | ty' => (st, f, ty')
 
+/-- Active structural self-recursion context inside a `match` on `Nat` or `List`. -/
+structure ActiveRec where
+  scrutName : Name
+  recVar : Name
+  ihName : Name
+  deriving Repr
+
+def freshIhName (depth : Nat) : Name :=
+  '_' :: 'i' :: 'h' :: natToChars depth
+
+private def collectAppSpineAux : V2Expr → List V2Expr → V2Expr × List V2Expr
+  | .app f u, acc => collectAppSpineAux f (u :: acc)
+  | e, acc => (e, acc)
+
+private def collectAppSpine (e : V2Expr) : V2Expr × List V2Expr :=
+  collectAppSpineAux e []
+
+/-- Verify that a recursive self-call passes `recVar` in the scrutinee slot and keeps
+    every other enclosing parameter unchanged (preventing silent miscompilation of varying accumulators). -/
+def matchSelfArgs (params : List Name) (scrutName recVar : Name) : List V2Expr → Bool
+  | [] => params.isEmpty
+  | a :: as =>
+      match params with
+      | [] => false
+      | p :: ps =>
+          let expected := if nameEq p scrutName then recVar else p
+          match a with
+          | .var x => nameEq x expected && matchSelfArgs ps scrutName recVar as
+          | _ => false
+
 /-- Static elaboration context shared across recursive calls within one declaration. -/
 structure ElabEnv where
   mod : ModName
@@ -142,6 +172,9 @@ structure ElabEnv where
   decl : Name
   span : Span
   globals : List GlobalInfo
+  explicitParams : List Name := []
+  allParams : List Name := []
+  activeRec? : Option ActiveRec := none
 
 /-- Finish elaboration of a synthesized `(tm, ty)` against `expected?`:
     handles automatic `lift^k` for `U j` under `U l` (`j < l`), then unifies `ty =?= exp`. -/
@@ -461,7 +494,9 @@ mutual
                         (.leaf (.gvar none x)) g.ty expected?
                     fin st1 f' ty'
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none => .error (.unknownName env.mod env.decl env.span x)
+                | none =>
+                    if nameEq x env.decl then .error (.nonStructuralRec env.mod env.decl env.span)
+                    else .error (.unknownName env.mod env.decl env.span x)
         | .qvar m x =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g =>
@@ -477,7 +512,9 @@ mutual
                 match lookupGlobalUnqual env.globals env.mod env.impMods x with
                 | some (true, g) => fin st (.leaf (.gvar none x)) g.ty
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none => .error (.unknownName env.mod env.decl env.span x)
+                | none =>
+                    if nameEq x env.decl then .error (.nonStructuralRec env.mod env.decl env.span)
+                    else .error (.unknownName env.mod env.decl env.span x)
         | .noImpQVar m x =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => fin st (.leaf (.gvar (some m) x)) g.ty
@@ -519,16 +556,46 @@ mutual
                     let bOut := if isCheckingOnlyETm b' then .binOp .ann b' B' else b'
                     .ok (st2, .lam x A' bOut, .pi .explicit x A' B')
                 | none => .error (.cannotInfer env.mod env.decl env.span)
-        | .app f u => do
-            let (st1, f', fTy) ← elabV2Term fuel env dctx Φ lctx st f none
-            let (st2, f'', fTy') :=
-              if isNoImpHead f then (st1, f', fTy)
-              else insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st1 f' fTy none
-            match whnf st2 fTy' with
-            | .pi _ _ A B => do
-                let (st3, u', _) ← elabV2Term fuel env dctx Φ lctx st2 u (some A)
-                fin st3 (.binOp .app f'' u') (B.tsubst1 0 u')
-            | _ => .error (.expectedPi env.mod env.decl env.span)
+        | .app f u =>
+            let (hd, spArgs) := collectAppSpine (.app f u)
+            let isSelfUnqual := match hd with
+              | .var g =>
+                  nameEq g env.decl && (lookupLocalIdx g lctx).isNone &&
+                  (lookupGlobalUnqual env.globals env.mod env.impMods g).isNone
+              | _ => false
+            let isSelfNoImp := match hd with
+              | .noImpVar g =>
+                  nameEq g env.decl && (lookupLocalIdx g lctx).isNone &&
+                  (lookupGlobalUnqual env.globals env.mod env.impMods g).isNone
+              | _ => false
+            if isSelfUnqual && spArgs.length == env.explicitParams.length then
+              match env.activeRec? with
+              | some rc =>
+                  if matchSelfArgs env.explicitParams rc.scrutName rc.recVar spArgs then
+                    match lookupLocalIdx rc.ihName lctx with
+                    | some (idx, le) => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                    | none => .error (.nonStructuralRec env.mod env.decl env.span)
+                  else .error (.nonStructuralRec env.mod env.decl env.span)
+              | none => .error (.nonStructuralRec env.mod env.decl env.span)
+            else if isSelfNoImp && spArgs.length == env.allParams.length then
+              match env.activeRec? with
+              | some rc =>
+                  if matchSelfArgs env.allParams rc.scrutName rc.recVar spArgs then
+                    match lookupLocalIdx rc.ihName lctx with
+                    | some (idx, le) => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                    | none => .error (.nonStructuralRec env.mod env.decl env.span)
+                  else .error (.nonStructuralRec env.mod env.decl env.span)
+              | none => .error (.nonStructuralRec env.mod env.decl env.span)
+            else do
+              let (st1, f', fTy) ← elabV2Term fuel env dctx Φ lctx st f none
+              let (st2, f'', fTy') :=
+                if isNoImpHead f then (st1, f', fTy)
+                else insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st1 f' fTy none
+              match whnf st2 fTy' with
+              | .pi _ _ A B => do
+                  let (st3, u', _) ← elabV2Term fuel env dctx Φ lctx st2 u (some A)
+                  fin st3 (.binOp .app f'' u') (B.tsubst1 0 u')
+              | _ => .error (.expectedPi env.mod env.decl env.span)
         -- Path lambda
         | .plam i body =>
             match expected? with
@@ -754,8 +821,72 @@ mutual
               .ok (st2, .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit x A' bodyTy)) eVal', retTy)
             else
               .ok (st2, body'.tsubst1 0 eVal', retTy)
-        -- `match` (M5.3) & `by { ... }` (M5.4)
-        | .matchExpr _ _ _ => .error (.needsFeature env.mod env.decl env.span ['m', 'a', 't', 'c', 'h'])
+        -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)
+        | .matchExpr sc m? brs => do
+            let (st1, sc', scTy) ← elabV2Term fuel env dctx Φ lctx st sc none
+            let scTyW := whnf st1 scTy
+            let (st2, mVar, C) ←
+              match m? with
+              | some (mx, mE) => do
+                  let (stM, C') ← elabV2Type fuel env dctx Φ ({ name := mx, ty := scTyW } :: lctx) st1 mE
+                  .ok (stM, mx, C')
+              | none =>
+                  match expected? with
+                  | some exp =>
+                      let mNm := freshMotiveName lctx.length
+                      let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
+                      .ok (st1, mNm, C)
+                  | none => .error (.badMatch env.mod env.decl env.span)
+            let scrutName? : Option Name := match sc with | .var nm => some nm | _ => none
+            match scTyW, brs with
+            | .leaf .empty, [] =>
+                fin st2 (.emptyRec mVar C sc') (C.tsubst1 0 sc')
+            | .leaf .bool, [(.pTrue, u0), (.pFalse, u1)] => do
+                let (st3, u0', _) ← elabV2Term fuel env dctx Φ lctx st2 u0 (some (C.tsubst1 0 (.leaf .true)))
+                let (st4, u1', _) ← elabV2Term fuel env dctx Φ lctx st3 u1 (some (C.tsubst1 0 (.leaf .false)))
+                fin st4 (.boolRec mVar C sc' u0' u1') (C.tsubst1 0 sc')
+            | .leaf .nat, [(.pZero, z), (.pSucc k, s)] => do
+                let (st3, z', _) ← elabV2Term fuel env dctx Φ lctx st2 z (some (C.tsubst1 0 (.leaf .zero)))
+                let rName := freshIhName lctx.length
+                let stepCtx : List LocalEntry :=
+                  { name := rName, ty := C } :: { name := k, ty := .leaf .nat } :: lctx
+                let envRec :=
+                  match scrutName? with
+                  | some sn => { env with activeRec? := some ⟨sn, k, rName⟩ }
+                  | none => env
+                let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
+                let (st4, s', _) ← elabV2Term fuel envRec dctx Φ stepCtx st3 s (some stepExp)
+                fin st4 (.natRec mVar C z' k rName s' sc') (C.tsubst1 0 sc')
+            | .binOp .sum A B, [(.pInl a, u), (.pInr b, v)] => do
+                let (st3, u', _) ←
+                  elabV2Term fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 u
+                    (some ((C.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))))
+                let (st4, v', _) ←
+                  elabV2Term fuel env dctx Φ ({ name := b, ty := B } :: lctx) st3 v
+                    (some ((C.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))))
+                fin st4 (.sumRec mVar C a u' b v' sc') (C.tsubst1 0 sc')
+            | .unOp .list A, [(.pNil, z), (.pCons h t, c)] => do
+                let (st3, z', _) ← elabV2Term fuel env dctx Φ lctx st2 z (some (C.tsubst1 0 (.leaf .nil)))
+                let rName := freshIhName lctx.length
+                let stepCtx : List LocalEntry :=
+                  { name := rName, ty := C.tshift 1 1 } ::
+                  { name := t, ty := .unOp .list (A.tshift 0 1) } ::
+                  { name := h, ty := A } :: lctx
+                let envRec :=
+                  match scrutName? with
+                  | some sn => { env with activeRec? := some ⟨sn, t, rName⟩ }
+                  | none => env
+                let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
+                let (st4, c', _) ← elabV2Term fuel envRec dctx Φ stepCtx st3 c (some stepExp)
+                fin st4 (.listRec mVar C z' h t rName c' sc') (C.tsubst1 0 sc')
+            | .leaf .s1, [(.pBase, b), (.pLoop i, l)] => do
+                let (st3, b', _) ← elabV2Term fuel env dctx Φ lctx st2 b (some (C.tsubst1 0 (.leaf .base)))
+                let expL := (C.dshift 0 1).tsubst1 0 (.loop (.var 0))
+                let (st4, l', _) ←
+                  elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
+                fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
+            | _, _ => .error (.badMatch env.mod env.decl env.span)
+        -- `by { ... }` (M5.4)
         | .byTactics _ => .error (.needsFeature env.mod env.decl env.span ['b', 'y'])
 end
 
@@ -774,7 +905,11 @@ def elabParams (fuel : Nat) (env : ElabEnv) :
 /-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
 def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) := do
-  let env : ElabEnv := ⟨mod, impMods, d.name, d.span, globals⟩
+  let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
+  let allParams := d.params.map (·.name)
+  let env : ElabEnv :=
+    { mod := mod, impMods := impMods, decl := d.name, span := d.span, globals := globals,
+      explicitParams := expParams, allParams := allParams, activeRec? := none }
   let (paramTys, lctx, st1) ← elabParams fuel env d.params [] {}
   let (st2, retTy') ← elabV2Type fuel env [] [] lctx st1 d.retTy
   let (st3, bodyETm?) ←

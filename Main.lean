@@ -21,7 +21,7 @@ private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F4, V1/V2)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--v1-strict] [--emit-v1] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
-  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
+  "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa --help\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
@@ -89,6 +89,7 @@ private structure ExtractArgs where
   fuel : Nat := 1024
   maxImports : Nat := 4096
   json : Bool := false
+  v1Strict : Bool := false
   verify : Bool := false
   allowErasedAssumptions : Bool := false
   liftBool : Bool := false
@@ -100,6 +101,7 @@ private structure ExtractArgs where
 private def parseExtractArgs (acc : ExtractArgs) : List String → Except String ExtractArgs
   | [] => .ok acc
   | "--json" :: rest => parseExtractArgs { acc with json := true } rest
+  | "--v1-strict" :: rest => parseExtractArgs { acc with v1Strict := true } rest
   | "--verify" :: rest => parseExtractArgs { acc with verify := true } rest
   | "--allow-erased-assumptions" :: rest =>
       parseExtractArgs { acc with allowErasedAssumptions := true } rest
@@ -277,6 +279,24 @@ private def runCheck (args : List String) : IO UInt32 := do
                 | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
                 | .ok report => emitCheckSuccess cfg rootPath report.v1Report
 
+private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
+    (leanSource : String) (assumptions : List String) (hasErasedInputPreconds : Bool) : IO UInt32 := do
+  match cfg.output with
+  | none =>
+      IO.print leanSource
+      return 0
+  | some outPath =>
+      try
+        IO.FS.writeFile outPath leanSource
+      catch e =>
+        return ← emitDiag cfg.json (ioDiag s!"failed to write '{outPath}': {e}")
+      if cfg.json then
+        let assumpsJson := "[" ++ String.intercalate "," (assumptions.map jsonStr) ++ "]"
+        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify},\"liftBool\":{cfg.liftBool},\"assumptions\":{assumpsJson},\"erasedInputPreconditions\":{hasErasedInputPreconds}}"
+      else
+        IO.println s!"ok: extracted '{entry}' -> {outPath}"
+      return 0
+
 private def runExtract (args : List String) : IO UInt32 := do
   match parseExtractArgs {} args with
   | .error msg => emitDiag false (usageDiag msg)
@@ -285,27 +305,17 @@ private def runExtract (args : List String) : IO UInt32 := do
       | none, _ => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa extract'")
       | _, none => emitDiag cfg.json (usageDiag "missing required --entry <Mod.name> option for 'feijoa extract'")
       | some file, some entry =>
-          match ← loadProjectMap true file cfg.rootDir cfg.maxImports with
+          match ← loadProjectMap cfg.v1Strict file cfg.rootDir cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, filesMap) =>
-              match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
-              | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
-              | .ok out =>
-                  match cfg.output with
-                  | none =>
-                      IO.print out.leanSource
-                      return 0
-                  | some outPath =>
-                      try
-                        IO.FS.writeFile outPath out.leanSource
-                      catch e =>
-                        return ← emitDiag cfg.json (ioDiag s!"failed to write '{outPath}': {e}")
-                      if cfg.json then
-                        let assumpsJson := "[" ++ String.intercalate "," (out.assumptions.map jsonStr) ++ "]"
-                        IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr outPath.toString},\"verify\":{cfg.verify},\"liftBool\":{cfg.liftBool},\"assumptions\":{assumpsJson},\"erasedInputPreconditions\":{out.hasErasedInputPreconds}}"
-                      else
-                        IO.println s!"ok: extracted '{entry}' -> {outPath}"
-                      return 0
+              if cfg.v1Strict then
+                match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
+                | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
+                | .ok out => emitExtractSuccess cfg entry out.leanSource out.assumptions out.hasErasedInputPreconds
+              else
+                match extractV2FromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
+                | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
+                | .ok out => emitExtractSuccess cfg entry out.leanSource out.assumptions out.hasErasedInputPreconds
 
 def main (args : List String) : IO UInt32 := do
   match args with

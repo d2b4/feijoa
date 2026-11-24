@@ -326,4 +326,116 @@ private def badUnsolvedMetaSrc : String :=
   | .error (.elabErr (.unsolvedMeta _ _ _ _)) => true
   | _ => false
 
+/-! ## `M5.3` Tests: Surface `match`, Structural Recursion (`def` & `theorem`), `V2` Extraction & Negatives -/
+
+private def v2M53Src : String :=
+  "module V2M53\n\
+   def refl {A : U 0} {x : A} : x = x := <i> x\n\
+   def sym {A : U 0} {x y : A} (p : x = y) : y = x :=\n\
+     <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x\n\
+   def trans {A : U 0} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n\
+     <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n\
+   def ap {A B : U 0} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=\n\
+     <i> f (p @ i)\n\
+   def absurd {A : U 0} (e : Empty) : A := match e with end\n\
+   def notB (b : Bool) : Bool := match b with | true => false | false => true end\n\
+   def sumTag (z : Sum Nat Nat) : Bool := match z with | inl a => true | inr b => false end\n\
+   def s1Id (x : S1) : S1 := match x with | base => base | loop i => loop i end\n\
+   def add (m n : Nat) : Nat :=\n\
+     match m with\n\
+     | zero => n\n\
+     | succ k => succ (add k n)\n\
+     end\n\
+   def addAcc (m : Nat) : Nat -> Nat :=\n\
+     match m with\n\
+     | zero => fun n => n\n\
+     | succ k => fun n => addAcc k (succ n)\n\
+     end\n\
+   def append {A : U 0} (xs ys : List A) : List A :=\n\
+     match xs with\n\
+     | nil => ys\n\
+     | cons h t => cons h (append t ys)\n\
+     end\n\
+   def appendNat (xs ys : List Nat) : List Nat := append xs ys\n\
+   theorem add_zero_right (n : Nat) : add n zero = n :=\n\
+     match n with\n\
+     | zero => refl\n\
+     | succ k => ap (fun x => succ x) (add_zero_right k)\n\
+     end\n\
+   theorem add_succ_right (m n : Nat) : add m (succ n) = succ (add m n) :=\n\
+     match m with\n\
+     | zero => refl\n\
+     | succ k => ap (fun x => succ x) (add_succ_right k n)\n\
+     end\n\
+   theorem add_comm (m n : Nat) : add m n = add n m :=\n\
+     match m with\n\
+     | zero => sym (add_zero_right n)\n\
+     | succ k => trans (ap (fun x => succ x) (add_comm k n)) (sym (add_succ_right n k))\n\
+     end\n\
+   theorem append_nil {A : U 0} (xs : List A) : append xs nil = xs :=\n\
+     match xs with\n\
+     | nil => refl\n\
+     | cons h t => ap (fun ys => cons h ys) (append_nil t)\n\
+     end\n\
+   def certAdd (m n : Nat) : Sigma (s : Nat) * (s = add n m) := (add m n, add_comm m n)\n"
+
+private def v2M53Files : ModulePath → Option String := fun k =>
+  if k == "V2M53" then some v2M53Src else none
+
+-- 15. Surface `match` on all 6 types + structural recursion in `def` and `theorem` + `--emit-v1` round-trip
+#guard match checkV2Files v2M53Files "V2M53" 256 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 17 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "V2M53" then some emitted else none) "V2M53" 256 with
+          | .ok r1 => r1.decls.length == 17 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 16. Certified `extractV2FromFiles` on `V2M53.certAdd` and `V2M53.appendNat` (`assumptions = []`, `noPreconds = true`)
+#guard match extractV2FromFiles v2M53Files "V2M53" "V2M53.certAdd" 256 false false false with
+  | .ok out => out.assumptions.isEmpty && !out.hasErasedInputPreconds
+  | .error _ => false
+
+#guard match extractV2FromFiles v2M53Files "V2M53" "V2M53.appendNat" 256 false false false with
+  | .ok out => out.assumptions.isEmpty && !out.hasErasedInputPreconds
+  | .error _ => false
+
+-- 17. Negative tests (`M5.3`): non-structural recursion rejected (`NON_STRUCTURAL_RECURSION`)
+private def badNonDecSrc : String :=
+  "module BadNonDec\n\
+   def bad (n : Nat) : Nat := match n with | zero => zero | succ k => bad (succ k) end\n"
+
+private def badVaryAccSrc : String :=
+  "module BadVaryAcc\n\
+   def bad (m n : Nat) : Nat := match m with | zero => n | succ k => bad k (succ n) end\n"
+
+private def badUnguardedSrc : String :=
+  "module BadUnguarded\n\
+   def bad (n : Nat) : Nat := bad n\n"
+
+private def badMatchSrc : String :=
+  "module BadMatch\n\
+   def bad (n : Nat) : Nat := match n with | true => zero | false => zero end\n"
+
+#guard match checkV2Files (fun k => if k == "BadNonDec" then some badNonDecSrc else none) "BadNonDec" 64 with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadVaryAcc" then some badVaryAccSrc else none) "BadVaryAcc" 64 with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadUnguarded" then some badUnguardedSrc else none) "BadUnguarded" 64 with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadMatch" then some badMatchSrc else none) "BadMatch" 64 with
+  | .error (.elabErr (.badMatch _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests

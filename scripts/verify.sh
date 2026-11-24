@@ -45,6 +45,7 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.checkV2Files_sound",
     "Feijoa.CLI.extractFromFiles_sound",
+    "Feijoa.CLI.extractV2FromFiles_sound",
 }
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
@@ -132,6 +133,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.checkV2Files_sound",
     "Feijoa.CLI.extractFromFiles_sound",
+    "Feijoa.CLI.extractV2FromFiles_sound",
 }
 
 banned_always = {"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"}
