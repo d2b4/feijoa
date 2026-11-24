@@ -153,6 +153,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Model/BadDag.lean", "import Feijoa.Kernel.Check\n"),
         (troot / "Feijoa/Rules/BadRoot.lean", "import Feijoa\n"),
         (troot / "Feijoa/CLI/BadExp.lean", "import Feijoa.Experiments.Foo\n"),
+        (troot / "Feijoa/CLI/BadLspDag.lean", "import Feijoa.LSP.Server\n"),
     ]
     for path, snippet in dag_cases:
         path.write_text(snippet)
@@ -160,5 +161,5 @@ with tempfile.TemporaryDirectory() as tmp:
         assert r.returncode != 0, f"Gate 5 failed to reject DAG violation in {path.name}"
         path.unlink()
 
-print("    OK: Gate [4/7] & [5/7] negative-control self-tests passed (20 assertions)")
+print("    OK: Gate [4/7] & [5/7] negative-control self-tests passed (21 assertions)")
 PY

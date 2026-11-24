@@ -274,6 +274,7 @@ ALLOWED_LAYER_IMPORTS = {
     "Extract":  {"Syntax", "Rules", "Extract"},
     "Frontend": {"Syntax", "Rules", "Kernel", "Frontend"},
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
+    "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
 }
 
 def file_layer(p: pathlib.Path):

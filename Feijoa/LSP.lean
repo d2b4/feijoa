@@ -1,0 +1,14 @@
+import Feijoa.LSP.Protocol
+import Feijoa.LSP.Index
+import Feijoa.LSP.Server
+import Feijoa.LSP.IO
+
+/-!
+# Feijoa Total LSP 3.17 Server Barrel (`Feijoa.LSP`)
+
+Re-exports Feijoa's Phase 7b (`V3`) Language Server Protocol layer:
+- `Feijoa.LSP.Protocol`: LSP 3.17 data types, JSON-RPC 2.0 builders, `Content-Length` framing, `file://` URI codecs
+- `Feijoa.LSP.Index`: declaration symbol index, cursor token extraction, `hover`, `definition`, `documentSymbol`, `completion`, `feijoa/goals`
+- `Feijoa.LSP.Server`: pure stateful LSP server engine with verified module-prefix & declaration-prefix reuse and `lastGood` preservation
+- `Feijoa.LSP.IO`: thin total stdio transport & bounded workspace `.fj` scanner (`runLspServer`)
+-/

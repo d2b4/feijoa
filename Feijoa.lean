@@ -6,6 +6,7 @@ import Feijoa.Model
 import Feijoa.Frontend
 import Feijoa.Extract
 import Feijoa.CLI
+import Feijoa.LSP
 
 namespace Feijoa
 

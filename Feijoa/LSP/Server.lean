@@ -1,0 +1,645 @@
+import Feijoa.LSP.Index
+
+/-!
+# Pure Stateful LSP 3.17 Server Engine (`Feijoa.LSP.Server`)
+
+Pure, total (zero `IO`, zero `partial`) LSP 3.17 server state machine for `feijoa lsp`
+(Phase 7b `M7.4`, `docs/design/v3-tooling.md` §4.3–4.4, ADR-16):
+- Immutable per-URI document snapshots (`DocSnapshot`).
+- Last-known-good downstream preservation (`lastGood`): broken edits in an imported
+  module preserve its previous verified source/symbols for downstream modules.
+- In-memory **module-prefix cache** (`modPrefixCache`) reusing verified `(CheckState,
+  V2MetaEnv, List GlobalInfo)` across unchanged dependencies (backed by
+  `checkSModules_resume_sound`).
+- In-memory **declaration-prefix cache** (`declPrefixCache`) reusing verified per-declaration
+  checkpoints across unchanged leading `V2Decl`s within the active document (backed by
+  `checkDeclPrefix_resume_sound`), including incremental goal inspection on open `?h` holes
+  and unfinished `by { ... }` tactic blocks.
+- Full LSP 3.17 lifecycle enforcement (`-32700`, `-32600`, `-32601`, `-32602`, `-32002`,
+  `shutdown`/`exit` exit codes `0`/`1`).
+-/
+
+namespace Feijoa.LSP
+
+open Feijoa.Frontend
+open Feijoa.Frontend.V2
+open Feijoa.CLI
+
+/-! ## 1. Workspace Disk Map & Server State Structures -/
+
+/-- Read-only workspace disk snapshot mapping canonical `ModulePath` to `(uri, sourceText)`. -/
+abbrev WorkspaceDiskMap := ModulePath → Option (String × String)
+
+/-- Empty disk map (used in pure unit tests without filesystem files). -/
+def emptyDiskMap : WorkspaceDiskMap := fun _ => none
+
+/-- Open editor buffer tracked by URI. -/
+structure OpenDoc where
+  uri : String
+  version? : Option Nat
+  text : String
+  modName? : Option ModName
+  deriving Repr
+
+/-- Latest analysis snapshot for one open document URI. -/
+structure DocSnapshot where
+  uri : String
+  version? : Option Nat
+  text : String
+  modName? : Option ModName
+  impMods : List ModName
+  decls : List DeclEntry
+  goals : List DisplayGoal
+  diagnostics : List LspDiagnostic
+  checkedOk : Bool
+  deriving Repr
+
+/-- Last-known-good verified snapshot for a module (preserved across broken edits). -/
+structure GoodModSnapshot where
+  mod : ModName
+  uri : String
+  text : String
+  decls : List DeclEntry
+  deriving Repr
+
+/-- Verified dependency-prefix cache entry (backed by `checkSModules_resume_sound`). -/
+structure ModPrefixEntry where
+  depKeys : List (ModulePath × String)
+  fuel : Nat
+  v1Deps : List SModule
+  metaEnv : V2MetaEnv
+  globals : List GlobalInfo
+  checkState : CheckState
+  depDecls : List (ModName × List DeclEntry)
+
+/-- One verified declaration checkpoint inside a module (backed by `checkDeclPrefix_resume_sound`). -/
+structure DeclCheckpoint where
+  declKey : String
+  sDecl : SDecl
+  globalsAfter : List GlobalInfo
+  metaEnvAfter : V2MetaEnv
+  checkStateAfter : CheckState
+
+/-- Verified declaration-prefix cache entry for one module under fixed dependencies. -/
+structure DeclPrefixEntry where
+  mod : ModName
+  depKeys : List (ModulePath × String)
+  impMods : List ModName
+  fuel : Nat
+  checkpoints : List DeclCheckpoint
+
+/-- Incremental cache reuse statistics from the most recent document analysis. -/
+structure AnalysisStats where
+  reusedDepMods : Nat := 0
+  reusedDecls : Nat := 0
+  checkedDecls : Nat := 0
+  totalDecls : Nat := 0
+  deriving DecidableEq, Repr
+
+def AnalysisStats.toJson (s : AnalysisStats) : JsonVal :=
+  .obj [
+    ("reusedDepMods", .int s.reusedDepMods),
+    ("reusedDecls", .int s.reusedDecls),
+    ("checkedDecls", .int s.checkedDecls),
+    ("totalDecls", .int s.totalDecls)
+  ]
+
+/-- Complete pure LSP server state. -/
+structure ServerState where
+  initialized : Bool := false
+  shuttingDown : Bool := false
+  exited : Bool := false
+  exitCode : UInt32 := 0
+  fuel : Nat := 1024
+  openDocs : List OpenDoc := []
+  docSnapshots : List DocSnapshot := []
+  lastGood : List GoodModSnapshot := []
+  modPrefixCache : List ModPrefixEntry := []
+  declPrefixCache : List DeclPrefixEntry := []
+  lastStats : AnalysisStats := {}
+
+def initServerState (fuel : Nat := 1024) : ServerState :=
+  { fuel := fuel }
+
+/-! ## 2. Pure Map & Incremental Prefix Helpers -/
+
+/-- Canonical span-insensitive AST key for a `V2Decl` (enables prefix reuse across blank-line edits). -/
+def v2DeclKey (d : V2Decl) : String :=
+  toString (repr { d with span := ⟨0, 0⟩ })
+
+private def upsertOpenDoc (docs : List OpenDoc) (d : OpenDoc) : List OpenDoc :=
+  d :: docs.filter (fun x => x.uri != d.uri)
+
+private def upsertSnapshot (snaps : List DocSnapshot) (s : DocSnapshot) : List DocSnapshot :=
+  s :: snaps.filter (fun x => x.uri != s.uri)
+
+private def upsertLastGood (goods : List GoodModSnapshot) (g : GoodModSnapshot) : List GoodModSnapshot :=
+  g :: goods.filter (fun x => !modNameEq x.mod g.mod)
+
+private def upsertModPrefix (cache : List ModPrefixEntry) (e : ModPrefixEntry) : List ModPrefixEntry :=
+  let filtered := cache.filter (fun x => !(x.depKeys == e.depKeys && x.fuel == e.fuel))
+  (e :: filtered).take 8
+
+private def upsertDeclPrefix (cache : List DeclPrefixEntry) (e : DeclPrefixEntry) : List DeclPrefixEntry :=
+  let filtered := cache.filter (fun x => !modNameEq x.mod e.mod)
+  (e :: filtered).take 16
+
+private def findSnapshot (st : ServerState) (uri : String) : Option DocSnapshot :=
+  st.docSnapshots.find? (fun s => s.uri == uri)
+
+private def findOpenDoc (st : ServerState) (uri : String) : Option OpenDoc :=
+  st.openDocs.find? (fun d => d.uri == uri)
+
+private def findLastGood (st : ServerState) (m : ModName) : Option GoodModSnapshot :=
+  st.lastGood.find? (fun g => modNameEq g.mod m)
+
+private def lookupUriForMod (disk : WorkspaceDiskMap) (st : ServerState) (m : ModName) : String :=
+  match st.openDocs.find? (fun d => d.modName?.any (modNameEq · m)) with
+  | some od => od.uri
+  | none =>
+      match disk (modNameToPath m) with
+      | some (u, _) => u
+      | none =>
+          match findLastGood st m with
+          | some g => g.uri
+          | none => ""
+
+/-- Build the effective `ModulePath → Option String` map for checking `curMod`:
+    - `curMod` always uses its exact live buffer `curText`.
+    - Any other imported module uses its open buffer if healthy, or falls back to
+      its `lastGood` snapshot when the open buffer currently has an incomplete/broken edit,
+      or falls back to workspace disk files. -/
+private def buildEffectiveFiles (disk : WorkspaceDiskMap) (st : ServerState)
+    (curModPath : ModulePath) (curText : String) : ModulePath → Option String :=
+  fun mp =>
+    if mp == curModPath then
+      some curText
+    else
+      match st.openDocs.find? (fun d => d.modName?.map modNameToPath == some mp) with
+      | some od =>
+          let snapBroken :=
+            match findSnapshot st od.uri with
+            | some snap => !snap.checkedOk
+            | none => false
+          if snapBroken then
+            match st.lastGood.find? (fun g => modNameToPath g.mod == mp) with
+            | some g => some g.text
+            | none => some od.text
+          else
+            some od.text
+      | none =>
+          match disk mp with
+          | some (_, txt) => some txt
+          | none =>
+              (st.lastGood.find? (fun g => modNameToPath g.mod == mp)).map (·.text)
+
+/-- Elaborate a topological list of dependency modules while retaining final `List GlobalInfo`. -/
+private def elabDepModulesWithGlobals (fuel : Nat) :
+    List GlobalInfo → List V2Module → Except V2ElabErr (List SModule × List GlobalInfo)
+  | globals, [] => .ok ([], globals)
+  | globals, m :: ms => do
+      let (sm, globals1) ← elabV2Module fuel globals m
+      let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel globals1 ms
+      .ok (sm :: rest, globalsEnd)
+
+/-- Check dependency modules (`deps`) end-to-end and return verified `(v1Deps, metaEnv, globals, checkState)`. -/
+private def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
+    Except V2FrontErr (List SModule × V2MetaEnv × List GlobalInfo × CheckState) := do
+  let (v1Deps, globalsDeps) ← (elabDepModulesWithGlobals (fuel + 512) [] deps).mapError V2FrontErr.elabErr
+  let metaEnvDeps ← (checkV2ModsMatches fuel [] deps v1Deps).mapError (fun e => V2FrontErr.certErr (.valErr e))
+  let stDeps ← (checkModList fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
+  .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps)
+
+/-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/
+private def matchDeclPrefix : List DeclCheckpoint → List V2Decl → List DeclCheckpoint
+  | ck :: cks, d :: ds =>
+      if ck.declKey == v2DeclKey d then ck :: matchDeclPrefix cks ds
+      else []
+  | _, _ => []
+
+private inductive IncrDeclOutcome where
+  | allOk (newCks : List DeclCheckpoint) (globalsEnd : List GlobalInfo)
+      (metaEnvEnd : V2MetaEnv) (stEnd : CheckState)
+  | failed (okPrefixCks : List DeclCheckpoint) (globalsAtFail : List GlobalInfo)
+      (stAtFail : CheckState) (failedAndRest : List V2Decl) (err : V2FrontErr)
+
+/-- Incrementally elaborate, skeleton-validate, and kernel-check `tailDecls` one declaration
+    at a time, preserving every verified checkpoint preceding the first error or hole. -/
+private def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impMods : List ModName) :
+    List GlobalInfo → V2MetaEnv → CheckState → List V2Decl → List DeclCheckpoint → IncrDeclOutcome
+  | globals, metaEnv, st, [], revCks =>
+      .allOk revCks.reverse globals metaEnv st
+  | globals, metaEnv, st, d :: rest, revCks =>
+      match elabV2Decl (fuel + 512) curMod impMods globals d with
+      | .error e =>
+          .failed revCks.reverse globals st (d :: rest) (.elabErr e)
+      | .ok (sd, gi) =>
+          match checkV2DeclMatches fuel metaEnv curMod impMods d sd with
+          | .error ve =>
+              .failed revCks.reverse globals st (d :: rest) (.certErr (.valErr ve))
+          | .ok () =>
+              let metaEnv1 : V2MetaEnv :=
+                { mod := curMod, name := d.name, modes := declModes d, levelArity := d.levelParams.length } :: metaEnv
+              match checkOneDecl fuel curMod impMods st sd with
+              | .error fe =>
+                  .failed revCks.reverse globals st (d :: rest) (.certErr (.v1Err fe))
+              | .ok st1 =>
+                  let globals1 := gi :: globals
+                  let ck : DeclCheckpoint :=
+                    { declKey := v2DeclKey d
+                      sDecl := sd
+                      globalsAfter := globals1
+                      metaEnvAfter := metaEnv1
+                      checkStateAfter := st1 }
+                  checkDeclsIncremental fuel curMod impMods globals1 metaEnv1 st1 rest (ck :: revCks)
+
+private def isHoleOrOpenGoalErr : V2FrontErr → Bool
+  | .elabErr (.unsolvedHole _ _ _ _) => true
+  | .elabErr (.unsolvedMeta _ _ _ _) => true
+  | .elabErr (.tacticFailed _ _ _ tac _) => nameToString tac == "by"
+  | _ => false
+
+private def lspDiagOfGoal (g : DisplayGoal) : LspDiagnostic :=
+  let label := match g.holeName with | some h => s!"?{nameToString h}" | none => "?_"
+  let targetStr := prettySExpr g.target
+  { range := spanToLspRange g.span 2
+    severity := .information
+    code := "UNSOLVED_HOLE"
+    source := "feijoa/goals"
+    message := s!"open goal {label} : {targetStr}" }
+
+private def countLines (s : String) : Nat :=
+  (s.splitOn "\n").length
+
+/-- Collect all known workspace `(ModName, List DeclEntry)` tables for cross-module lookup
+    (hover, go-to-definition, completion). -/
+private def collectWorkspaceDecls (st : ServerState) : List (ModName × List DeclEntry) :=
+  let fromSnaps : List (ModName × List DeclEntry) :=
+    st.docSnapshots.filterMap fun snap =>
+      snap.modName?.map fun m =>
+        if snap.checkedOk then (m, snap.decls)
+        else
+          match findLastGood st m with
+          | some g => (m, g.decls)
+          | none => (m, snap.decls)
+  let fromGood : List (ModName × List DeclEntry) :=
+    st.lastGood.map fun g => (g.mod, g.decls)
+  let fromModCache : List (ModName × List DeclEntry) :=
+    st.modPrefixCache.foldl (fun acc e => acc ++ e.depDecls) []
+  fromSnaps ++ fromGood ++ fromModCache
+
+/-! ## 3. Core Incremental Document Analysis -/
+
+/-- Analyze one open document incrementally, updating `docSnapshots`, `lastGood`,
+    `modPrefixCache`, `declPrefixCache`, and `lastStats`, and returning the
+    `textDocument/publishDiagnostics` notification(s). -/
+def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
+    (version? : Option Nat) (text : String) : ServerState × List JsonVal :=
+  let totalLines := countLines text
+  let prevSnap? := findSnapshot st uri
+  let prevModName? := prevSnap?.bind (·.modName?)
+  match parseV2Chars text.toList with
+  | .error ferr =>
+      let diag := lspDiagOfCli (diagnosticOfFrontErr ferr)
+      let fallbackDecls := (prevSnap?.map (·.decls)).getD []
+      let fallbackImps := (prevSnap?.map (·.impMods)).getD []
+      let snap : DocSnapshot :=
+        { uri := uri, version? := version?, text := text,
+          modName? := prevModName?, impMods := fallbackImps,
+          decls := fallbackDecls, goals := [], diagnostics := [diag], checkedOk := false }
+      let st1 :=
+        { st with
+          openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := prevModName? }
+          docSnapshots := upsertSnapshot st.docSnapshots snap
+          lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := fallbackDecls.length } }
+      (st1, [publishDiagnosticsNotif uri version? [diag]])
+  | .ok parsedMod =>
+      let curModPath := modNameToPath parsedMod.name
+      let impMods := parsedMod.imports.map Prod.snd
+      let stOpen :=
+        { st with
+          openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some parsedMod.name } }
+      let effFiles := buildEffectiveFiles disk stOpen curModPath text
+      match loadV2ModuleGraph (stOpen.fuel + 64) (filesToCharMap effFiles) parsedMod.name with
+      | .error ferr =>
+          let diag := lspDiagOfCli (diagnosticOfFrontErr ferr)
+          let parsedDecls := buildDeclIndex uri parsedMod none totalLines
+          let snap : DocSnapshot :=
+            { uri := uri, version? := version?, text := text,
+              modName? := some parsedMod.name, impMods := impMods,
+              decls := parsedDecls, goals := [], diagnostics := [diag], checkedOk := false }
+          let st1 :=
+            { stOpen with
+              docSnapshots := upsertSnapshot stOpen.docSnapshots snap
+              lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := parsedMod.decls.length } }
+          (st1, [publishDiagnosticsNotif uri version? [diag]])
+      | .ok v2Mods =>
+          let (deps, rootMod) :=
+            match v2Mods.reverse with
+            | r :: revDeps => (revDeps.reverse, r)
+            | [] => ([], parsedMod)
+          let depKeys : List (ModulePath × String) :=
+            (computeGraphKeys "v2" stOpen.fuel effFiles deps).map fun k => (k.modPath, k.artifactHash)
+          -- Step A: Module-prefix cache lookup for unchanged dependencies
+          let depsStep :
+              Except V2FrontErr (ModPrefixEntry × ServerState × Nat) :=
+            match stOpen.modPrefixCache.find? (fun e => e.depKeys == depKeys && e.fuel == stOpen.fuel) with
+            | some hit =>
+                .ok (hit, stOpen, deps.length)
+            | none => do
+                let (v1Deps, metaEnvDeps, globalsDeps, stDeps) ← checkDepsPrefix stOpen.fuel deps
+                let depReport := reportOfCheckState v1Deps stDeps
+                let depDecls := deps.map fun dm =>
+                  let dUri := lookupUriForMod disk stOpen dm.name
+                  let dLines := countLines ((effFiles (modNameToPath dm.name)).getD "")
+                  (dm.name, buildDeclIndex dUri dm (some depReport) dLines)
+                let entry : ModPrefixEntry :=
+                  { depKeys := depKeys, fuel := stOpen.fuel, v1Deps := v1Deps,
+                    metaEnv := metaEnvDeps, globals := globalsDeps,
+                    checkState := stDeps, depDecls := depDecls }
+                let stCached := { stOpen with modPrefixCache := upsertModPrefix stOpen.modPrefixCache entry }
+                .ok (entry, stCached, 0)
+          match depsStep with
+          | .error ferr =>
+              let diag := lspDiagOfCli (diagnosticOfV2FrontErr ferr)
+              let parsedDecls := buildDeclIndex uri rootMod none totalLines
+              let snap : DocSnapshot :=
+                { uri := uri, version? := version?, text := text,
+                  modName? := some rootMod.name, impMods := impMods,
+                  decls := parsedDecls, goals := [], diagnostics := [diag], checkedOk := false }
+              let st1 :=
+                { stOpen with
+                  docSnapshots := upsertSnapshot stOpen.docSnapshots snap
+                  lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
+              (st1, [publishDiagnosticsNotif uri version? [diag]])
+          | .ok (depEntry, stAfterDeps, reusedDepMods) =>
+              -- Step B: Declaration-prefix cache lookup within `rootMod`
+              let rootImps := rootMod.imports.map Prod.snd
+              let prevCks : List DeclCheckpoint :=
+                match stAfterDeps.declPrefixCache.find? (fun e =>
+                    modNameEq e.mod rootMod.name &&
+                    e.depKeys == depKeys &&
+                    e.fuel == stAfterDeps.fuel &&
+                    decide (e.impMods = rootImps)) with
+                | some hit => matchDeclPrefix hit.checkpoints rootMod.decls
+                | none => []
+              let reusedDecls := prevCks.length
+              let (globalsStart, metaEnvStart, checkStateStart) :=
+                match prevCks.getLast? with
+                | some ck => (ck.globalsAfter, ck.metaEnvAfter, ck.checkStateAfter)
+                | none => (depEntry.globals, depEntry.metaEnv, depEntry.checkState)
+              let tailV2Decls := rootMod.decls.drop reusedDecls
+              -- Step C: Incrementally elaborate, validate, and kernel-check `tailV2Decls`
+              match checkDeclsIncremental stAfterDeps.fuel rootMod.name rootImps
+                  globalsStart metaEnvStart checkStateStart tailV2Decls [] with
+              | .allOk newCks _ _ stEnd =>
+                  let allCks := prevCks ++ newCks
+                  let curSMod : SModule :=
+                    { name := rootMod.name, imports := rootMod.imports, decls := allCks.map (·.sDecl) }
+                  let fullRep := reportOfCheckState (depEntry.v1Deps ++ [curSMod]) stEnd
+                  let declEntries := buildDeclIndex uri rootMod (some fullRep) totalLines
+                  let declCacheEntry : DeclPrefixEntry :=
+                    { mod := rootMod.name, depKeys := depKeys, impMods := rootImps,
+                      fuel := stAfterDeps.fuel, checkpoints := allCks }
+                  let goodEntry : GoodModSnapshot :=
+                    { mod := rootMod.name, uri := uri, text := text, decls := declEntries }
+                  let snap : DocSnapshot :=
+                    { uri := uri, version? := version?, text := text,
+                      modName? := some rootMod.name, impMods := rootImps,
+                      decls := declEntries, goals := [], diagnostics := [], checkedOk := true }
+                  let stats : AnalysisStats :=
+                    { reusedDepMods := reusedDepMods
+                      reusedDecls := reusedDecls
+                      checkedDecls := tailV2Decls.length
+                      totalDecls := rootMod.decls.length }
+                  let stDone :=
+                    { stAfterDeps with
+                      docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
+                      lastGood := upsertLastGood stAfterDeps.lastGood goodEntry
+                      declPrefixCache := upsertDeclPrefix stAfterDeps.declPrefixCache declCacheEntry
+                      lastStats := stats }
+                  (stDone, [publishDiagnosticsNotif uri version? []])
+              | .failed okPrefixCks globalsAtFail stAtFail failedAndRest ferr =>
+                  let validCks := prevCks ++ okPrefixCks
+                  let declCacheEntry : DeclPrefixEntry :=
+                    { mod := rootMod.name, depKeys := depKeys, impMods := rootImps,
+                      fuel := stAfterDeps.fuel, checkpoints := validCks }
+                  let partialSMod : SModule :=
+                    { name := rootMod.name, imports := rootMod.imports, decls := validCks.map (·.sDecl) }
+                  let partialRep := reportOfCheckState (depEntry.v1Deps ++ [partialSMod]) stAtFail
+                  let declEntries := buildDeclIndex uri rootMod (some partialRep) totalLines
+                  let stats : AnalysisStats :=
+                    { reusedDepMods := reusedDepMods
+                      reusedDecls := reusedDecls
+                      checkedDecls := okPrefixCks.length + 1
+                      totalDecls := rootMod.decls.length }
+                  -- Collect live cubical goals when failing on `?h` holes or unfinished `by { ... }`
+                  let (goals, diags) :=
+                    if isHoleOrOpenGoalErr ferr then
+                      match inspectV2DeclsGoals (stAfterDeps.fuel + 512) rootMod.name rootImps globalsAtFail failedAndRest with
+                      | .ok (gs, _) =>
+                          if gs.isEmpty then ([], [lspDiagOfCli (diagnosticOfV2FrontErr ferr)])
+                          else (gs, gs.map lspDiagOfGoal)
+                      | .error _ => ([], [lspDiagOfCli (diagnosticOfV2FrontErr ferr)])
+                    else
+                      ([], [lspDiagOfCli (diagnosticOfV2FrontErr ferr)])
+                  let snap : DocSnapshot :=
+                    { uri := uri, version? := version?, text := text,
+                      modName? := some rootMod.name, impMods := rootImps,
+                      decls := declEntries, goals := goals, diagnostics := diags, checkedOk := false }
+                  let stDone :=
+                    { stAfterDeps with
+                      docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
+                      declPrefixCache := upsertDeclPrefix stAfterDeps.declPrefixCache declCacheEntry
+                      lastStats := stats }
+                  (stDone, [publishDiagnosticsNotif uri version? diags])
+
+/-! ## 4. JSON-RPC 2.0 / LSP 3.17 Message Dispatcher -/
+
+private def initializeResult : JsonVal :=
+  .obj [
+    ("capabilities", .obj [
+      ("textDocumentSync", .int 1),
+      ("hoverProvider", .bool true),
+      ("definitionProvider", .bool true),
+      ("documentSymbolProvider", .bool true),
+      ("completionProvider", .obj []),
+      ("feijoaGoalsProvider", .bool true)
+    ]),
+    ("serverInfo", .obj [
+      ("name", .str "feijoa"),
+      ("version", .str "0.7-F5c")
+    ])
+  ]
+
+private def extractTextDocUri (params : JsonVal) : Option String := do
+  let td ← params.getField? "textDocument"
+  td.getStr? "uri"
+
+private def extractPosition (params : JsonVal) : Option LspPos := do
+  let p ← params.getField? "position"
+  LspPos.fromJson? p
+
+/-- Dispatch one parsed JSON-RPC 2.0 message against immutable `ServerState`. -/
+def handleMessage (disk : WorkspaceDiskMap) (st : ServerState) (msg : JsonVal) :
+    ServerState × List JsonVal :=
+  match msg with
+  | .obj _ =>
+      let idOpt := msg.getField? "id"
+      let isRequest := idOpt.isSome
+      let reqId := idOpt.getD .null
+      match msg.getStr? "method" with
+      | none =>
+          if isRequest then
+            (st, [rpcError reqId errInvalidRequest "invalid JSON-RPC request: missing string 'method'"])
+          else
+            (st, [rpcError .null errInvalidRequest "invalid JSON-RPC message: missing string 'method'"])
+      | some method =>
+          let params := (msg.getField? "params").getD (.obj [])
+          -- `exit` notification is always processed regardless of lifecycle state
+          if method == "exit" then
+            let code : UInt32 := if st.shuttingDown then 0 else 1
+            ({ st with exited := true, exitCode := code }, [])
+          -- After `shutdown`, reject all requests with `-32600` (LSP 3.17 §3.1.2)
+          else if st.shuttingDown then
+            if isRequest then
+              (st, [rpcError reqId errInvalidRequest s!"server is shutting down; method '{method}' rejected"])
+            else
+              (st, [])
+          -- Before `initialize`, reject all requests other than `initialize` with `-32002`
+          else if !st.initialized && method != "initialize" then
+            if isRequest then
+              (st, [rpcError reqId errServerNotInitialized s!"server not initialized; received '{method}' before 'initialize'"])
+            else
+              (st, [])
+          else
+            match method with
+            | "initialize" =>
+                let st1 := { st with initialized := true }
+                if isRequest then (st1, [rpcResult reqId initializeResult])
+                else (st1, [])
+            | "initialized" =>
+                (st, [])
+            | "shutdown" =>
+                let st1 := { st with shuttingDown := true }
+                if isRequest then (st1, [rpcResult reqId .null])
+                else (st1, [])
+            | "textDocument/didOpen" =>
+                match params.getField? "textDocument" with
+                | some td =>
+                    match td.getStr? "uri", td.getStr? "text" with
+                    | some uri, some text =>
+                        let ver? := td.getNat? "version"
+                        analyzeDocument disk st uri ver? text
+                    | _, _ => (st, [])
+                | none => (st, [])
+            | "textDocument/didChange" =>
+                match params.getField? "textDocument", params.getArr? "contentChanges" with
+                | some td, some changes =>
+                    match td.getStr? "uri", changes.getLast? with
+                    | some uri, some lastCh =>
+                        match lastCh.getStr? "text" with
+                        | some text =>
+                            let ver? := td.getNat? "version"
+                            analyzeDocument disk st uri ver? text
+                        | none => (st, [])
+                    | _, _ => (st, [])
+                | _, _ => (st, [])
+            | "textDocument/didSave" =>
+                match extractTextDocUri params with
+                | some uri =>
+                    match params.getStr? "text" with
+                    | some txt =>
+                        let ver? := (findOpenDoc st uri).bind (·.version?)
+                        analyzeDocument disk st uri ver? txt
+                    | none =>
+                        match findOpenDoc st uri with
+                        | some od => analyzeDocument disk st uri od.version? od.text
+                        | none => (st, [])
+                | none => (st, [])
+            | "textDocument/didClose" =>
+                match extractTextDocUri params with
+                | some uri =>
+                    let st1 :=
+                      { st with
+                        openDocs := st.openDocs.filter (fun d => d.uri != uri)
+                        docSnapshots := st.docSnapshots.filter (fun s => s.uri != uri) }
+                    (st1, [publishDiagnosticsNotif uri none []])
+                | none => (st, [])
+            | "textDocument/documentSymbol" =>
+                if !isRequest then (st, [])
+                else
+                  match extractTextDocUri params with
+                  | none => (st, [rpcError reqId errInvalidParams "missing textDocument.uri"])
+                  | some uri =>
+                      let decls := (findSnapshot st uri).map (·.decls) |>.getD []
+                      (st, [rpcResult reqId (computeDocumentSymbols decls)])
+            | "textDocument/definition" =>
+                if !isRequest then (st, [])
+                else
+                  match extractTextDocUri params, extractPosition params with
+                  | some uri, some pos =>
+                      match findSnapshot st uri with
+                      | none => (st, [rpcResult reqId .null])
+                      | some snap =>
+                          let wsDecls := collectWorkspaceDecls st
+                          (st, [rpcResult reqId (computeDefinition snap.text snap.decls wsDecls snap.impMods pos)])
+                  | _, _ => (st, [rpcError reqId errInvalidParams "missing textDocument.uri or position"])
+            | "textDocument/hover" =>
+                if !isRequest then (st, [])
+                else
+                  match extractTextDocUri params, extractPosition params with
+                  | some uri, some pos =>
+                      match findSnapshot st uri with
+                      | none => (st, [rpcResult reqId .null])
+                      | some snap =>
+                          let wsDecls := collectWorkspaceDecls st
+                          (st, [rpcResult reqId (computeHover snap.text snap.decls wsDecls snap.impMods snap.goals pos)])
+                  | _, _ => (st, [rpcError reqId errInvalidParams "missing textDocument.uri or position"])
+            | "textDocument/completion" =>
+                if !isRequest then (st, [])
+                else
+                  match extractTextDocUri params, extractPosition params with
+                  | some uri, some pos =>
+                      match findSnapshot st uri with
+                      | none => (st, [rpcResult reqId (.arr [])])
+                      | some snap =>
+                          let wsDecls := collectWorkspaceDecls st
+                          (st, [rpcResult reqId (computeCompletion snap.text snap.decls wsDecls snap.impMods pos)])
+                  | _, _ => (st, [rpcError reqId errInvalidParams "missing textDocument.uri or position"])
+            | "feijoa/goals" =>
+                if !isRequest then (st, [])
+                else
+                  match extractTextDocUri params with
+                  | none => (st, [rpcError reqId errInvalidParams "missing textDocument.uri"])
+                  | some uri =>
+                      match findSnapshot st uri with
+                      | none =>
+                          (st, [rpcResult reqId (.obj [("status", .str "ok"), ("goals", .arr [])])])
+                      | some snap =>
+                          let pos? := extractPosition params
+                          (st, [rpcResult reqId (computeFeijoaGoals snap.text snap.decls snap.goals pos?)])
+            | "feijoa/stats" =>
+                if !isRequest then (st, [])
+                else (st, [rpcResult reqId st.lastStats.toJson])
+            | "$/cancelRequest" =>
+                (st, [])
+            | _ =>
+                if isRequest then
+                  (st, [rpcError reqId errMethodNotFound s!"method not found: '{method}'"])
+                else
+                  (st, [])
+  | _ =>
+      (st, [rpcError .null errInvalidRequest "JSON-RPC message must be a JSON object"])
+
+/-- Parse a raw JSON-RPC message body string and dispatch it against `ServerState`.
+    Malformed JSON yields JSON-RPC `-32700` Parse Error without crashing. -/
+def handleRawMessage (disk : WorkspaceDiskMap) (st : ServerState) (rawBody : String) :
+    ServerState × List JsonVal :=
+  match parseJson rawBody with
+  | .error msg =>
+      (st, [rpcError .null errParseError s!"JSON parse error: {msg}"])
+  | .ok j =>
+      handleMessage disk st j
+
+end Feijoa.LSP

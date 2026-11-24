@@ -1,0 +1,355 @@
+import Feijoa.LSP
+
+/-!
+# LSP 3.17 Server, Incremental Prefix Cache & Protocol Negative Tests (`FeijoaTests/LSP.lean`)
+
+Phase 7b (`M7.4`) pure unit and adversarial tests for `Feijoa.LSP`:
+1. `Content-Length` framing (incl. multi-byte UTF-8), case-insensitive header parsing & `file://` URIs.
+2. LSP 3.17 / JSON-RPC 2.0 lifecycle & negative controls (`-32700`, `-32600`, `-32601`, `-32002`, `exit` codes `0`/`1`).
+3. Multi-module `didOpen` / `didChange` / `didClose`, `documentSymbol`, `hover`, `definition`, `completion`.
+4. Verified module-prefix & declaration-prefix reuse stats (`reusedDepMods`, `reusedDecls`, `checkedDecls`)
+   for tail edits, blank-line span shifts, and first-decl edits.
+5. Live cubical `?h` holes and unfinished `by { ... }` tactic blocks (`feijoa/goals` + goal hover).
+6. Last-known-good downstream preservation (`lastGood`) across broken upstream edits and strict
+   transitive invalidation once the upstream edit recovers.
+-/
+
+namespace Feijoa.LSP.Tests
+
+open Feijoa.CLI
+open Feijoa.LSP
+
+/-! ## 1. Framing, Header Parsing & URI Round-Trips -/
+
+private def sampleRpcMsg : JsonVal :=
+  rpcResult (.int 1) (.obj [("arrow", .str "A → B")])
+
+#guard
+  let frame := encodeLspFrame sampleRpcMsg
+  let body := sampleRpcMsg.render.toUTF8
+  let expectedPrefix := s!"Content-Length: {body.size}\r\n\r\n".toUTF8
+  frame.size == expectedPrefix.size + body.size &&
+  frame.extract 0 expectedPrefix.size == expectedPrefix
+
+#guard match parseContentLength ["Content-Type: application/vscode-jsonrpc; charset=utf-8", "content-length: 128"] with
+  | .ok 128 => true
+  | _ => false
+#guard match parseContentLength ["Content-Type: text/plain"] with | .error _ => true | .ok _ => false
+#guard match parseContentLength ["Content-Length: nope"] with | .error _ => true | .ok _ => false
+#guard match parseContentLength ["Content-Length: -5"] with | .error _ => true | .ok _ => false
+
+#guard uriToFilePath "file:///tmp/my%20dir/Prelude.fj" == System.FilePath.mk "/tmp/my dir/Prelude.fj"
+#guard filePathToUri (System.FilePath.mk "/tmp/Prelude.fj") == "file:///tmp/Prelude.fj"
+
+/-! ## 2. LSP 3.17 / JSON-RPC 2.0 Lifecycle & Protocol Negative Controls -/
+
+private def getErrorCode? (j : JsonVal) : Option Int := do
+  let err ← j.getField? "error"
+  err.getInt? "code"
+
+-- Malformed JSON → -32700 Parse Error
+#guard
+  let (_, out) := handleRawMessage emptyDiskMap (initServerState 128) "{bad json"
+  match out with
+  | [resp] => getErrorCode? resp == some errParseError
+  | _ => false
+
+-- Non-object JSON → -32600 Invalid Request
+#guard
+  let (_, out) := handleRawMessage emptyDiskMap (initServerState 128) "[1, 2, 3]"
+  match out with
+  | [resp] => getErrorCode? resp == some errInvalidRequest
+  | _ => false
+
+-- Request before `initialize` → -32002 ServerNotInitialized
+#guard
+  let req := "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"feijoa/stats\",\"params\":{}}"
+  let (_, out) := handleRawMessage emptyDiskMap (initServerState 128) req
+  match out with
+  | [resp] => getErrorCode? resp == some errServerNotInitialized
+  | _ => false
+
+-- `exit` before `shutdown` → exited = true, exitCode = 1 (LSP 3.17 §3.1.2)
+#guard
+  let notif := "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"
+  let (st1, out) := handleRawMessage emptyDiskMap (initServerState 128) notif
+  st1.exited && st1.exitCode == 1 && out.isEmpty
+
+-- Full lifecycle: initialize → unknown method (-32601) → unknown notif (ignored) → shutdown → post-shutdown request (-32600) → exit (0)
+#guard
+  let st0 := initServerState 128
+  let (st1, outInit) := handleRawMessage emptyDiskMap st0 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+  let initOk :=
+    st1.initialized &&
+    match outInit with
+    | [r] =>
+        match r.getField? "result" >>= (·.getField? "capabilities") with
+        | some caps =>
+            caps.getInt? "textDocumentSync" == some 1 &&
+            caps.getBool? "hoverProvider" == some true &&
+            caps.getBool? "definitionProvider" == some true &&
+            caps.getBool? "documentSymbolProvider" == some true &&
+            caps.getBool? "feijoaGoalsProvider" == some true
+        | none => false
+    | _ => false
+  let (st2, outUnkReq) := handleRawMessage emptyDiskMap st1 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"workspace/nope\",\"params\":{}}"
+  let unkReqOk := match outUnkReq with | [r] => getErrorCode? r == some errMethodNotFound | _ => false
+  let (st3, outUnkNotif) := handleRawMessage emptyDiskMap st2 "{\"jsonrpc\":\"2.0\",\"method\":\"$/unknown\"}"
+  let unkNotifOk := outUnkNotif.isEmpty
+  let (st4, outShut) := handleRawMessage emptyDiskMap st3 "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}"
+  let shutOk := st4.shuttingDown && match outShut with
+    | [r] => match r.getField? "result" with | some .null => true | _ => false
+    | _ => false
+  let (st5, outAfterShut) := handleRawMessage emptyDiskMap st4 "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"feijoa/stats\"}"
+  let afterShutOk := match outAfterShut with | [r] => getErrorCode? r == some errInvalidRequest | _ => false
+  let (st6, outExit) := handleRawMessage emptyDiskMap st5 "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"
+  let exitOk := st6.exited && st6.exitCode == 0 && outExit.isEmpty
+  initOk && unkReqOk && unkNotifOk && shutOk && afterShutOk && exitOk
+
+/-! ## 3. Multi-Module Session, Queries & Incremental Prefix Reuse -/
+
+private def libUri : String := "file:///ws/LspLib.fj"
+private def clientUri : String := "file:///ws/LspClient.fj"
+
+private def libSrcV1 : String :=
+  "module LspLib\n\n" ++
+  "def addTwo (n : Nat) : Nat := succ (succ n)\n" ++
+  "axiom myAx : Path Nat zero zero\n"
+
+private def clientSrcV1 : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib zero = succ (succ zero) := by { rfl }\n"
+
+private def clientSrcTailEdit : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib (succ zero) = succ (succ (succ zero)) := by { rfl }\n"
+
+private def clientSrcShiftLines : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "-- extra comment line shifting spans\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib (succ zero) = succ (succ (succ zero)) := by { rfl }\n"
+
+private def clientSrcFirstEdit : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo (succ n)\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib zero = succ (succ (succ zero)) := by { rfl }\n"
+
+private def mkInit (st : ServerState) : ServerState :=
+  (handleMessage emptyDiskMap st (.obj [("jsonrpc", .str "2.0"), ("id", .int 0), ("method", .str "initialize")])).1
+
+private def mkDidOpen (uri : String) (ver : Nat) (text : String) : JsonVal :=
+  rpcNotification "textDocument/didOpen"
+    (.obj [("textDocument", .obj [("uri", .str uri), ("version", .int ver), ("text", .str text)])])
+
+private def mkDidChange (uri : String) (ver : Nat) (text : String) : JsonVal :=
+  rpcNotification "textDocument/didChange"
+    (.obj [
+      ("textDocument", .obj [("uri", .str uri), ("version", .int ver)]),
+      ("contentChanges", .arr [.obj [("text", .str text)]])
+    ])
+
+private def mkReq (id : Int) (method : String) (params : JsonVal) : JsonVal :=
+  .obj [("jsonrpc", .str "2.0"), ("id", .int id), ("method", .str method), ("params", params)]
+
+private def diagCount (out : List JsonVal) : Option Nat :=
+  match out with
+  | [n] => (n.getField? "params" >>= (·.getArr? "diagnostics")).map List.length
+  | _ => none
+
+-- 3a. Multi-module didOpen, documentSymbol, cross-module hover (incl. assumptions), definition, completion,
+--     and verified incremental prefix reuse across tail edits, blank-line shifts, and first-decl edits
+#guard
+  let st0 := mkInit (initServerState 128)
+  let (st1, outLib) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
+  let (st2, outCli) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcV1)
+  let openClean := diagCount outLib == some 0 && diagCount outCli == some 0
+  -- documentSymbol returns all 4 declarations in LspClient
+  let (_, outSym) := handleMessage emptyDiskMap st2
+    (mkReq 10 "textDocument/documentSymbol" (.obj [("textDocument", .obj [("uri", .str clientUri)])]))
+  let symOk := match outSym with
+    | [r] => match r.getArr? "result" with | some syms => syms.length == 4 | none => false
+    | _ => false
+  -- Cross-module hover on `addTwo` (line 3, col 32 in clientSrcV1)
+  let (_, outHovAdd) := handleMessage emptyDiskMap st2
+    (mkReq 11 "textDocument/hover" (.obj [
+      ("textDocument", .obj [("uri", .str clientUri)]),
+      ("position", .obj [("line", .int 3), ("character", .int 32)])
+    ]))
+  let hovAddOk := match outHovAdd with
+    | [r] => match r.getField? "result" >>= (·.getField? "contents") >>= (·.getStr? "value") with
+             | some md => (md.splitOn "LspLib.addTwo").length > 1 && (md.splitOn "Assumptions: `[]`").length > 1
+             | none => false
+    | _ => false
+  -- Hover on `thm2` (line 5, col 9) reports transitive assumption `[LspLib.myAx]`
+  let (_, outHovThm2) := handleMessage emptyDiskMap st2
+    (mkReq 12 "textDocument/hover" (.obj [
+      ("textDocument", .obj [("uri", .str clientUri)]),
+      ("position", .obj [("line", .int 5), ("character", .int 9)])
+    ]))
+  let hovAssumpOk := match outHovThm2 with
+    | [r] => match r.getField? "result" >>= (·.getField? "contents") >>= (·.getStr? "value") with
+             | some md => (md.splitOn "LspLib.myAx").length > 1
+             | none => false
+    | _ => false
+  -- Cross-module go-to-definition on `addTwo` jumps straight to `libUri` line 2
+  let (_, outDef) := handleMessage emptyDiskMap st2
+    (mkReq 13 "textDocument/definition" (.obj [
+      ("textDocument", .obj [("uri", .str clientUri)]),
+      ("position", .obj [("line", .int 3), ("character", .int 32)])
+    ]))
+  let defOk := match outDef with
+    | [r] => match r.getField? "result" with
+             | some loc =>
+                 loc.getStr? "uri" == some libUri &&
+                 (loc.getField? "range" >>= (·.getField? "start") >>= (·.getNat? "line")) == some 2
+             | none => false
+    | _ => false
+  -- Context-aware completion inside `by { rfl }` (line 6, col 55) includes `rewrite` tactic
+  let (_, outComp) := handleMessage emptyDiskMap st2
+    (mkReq 14 "textDocument/completion" (.obj [
+      ("textDocument", .obj [("uri", .str clientUri)]),
+      ("position", .obj [("line", .int 6), ("character", .int 55)])
+    ]))
+  let compOk := match outComp with
+    | [r] => match r.getArr? "result" with
+             | some items => items.any (fun it => it.getStr? "label" == some "rewrite") &&
+                             items.any (fun it => it.getStr? "label" == some "addTwo")
+             | none => false
+    | _ => false
+  -- Tail edit on `thm3` reuses 1 dep mod and 3 leading decls, checking only 1 decl!
+  let (st3, outTail) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientSrcTailEdit)
+  let tailOk :=
+    diagCount outTail == some 0 &&
+    st3.lastStats == { reusedDepMods := 1, reusedDecls := 3, checkedDecls := 1, totalDecls := 4 }
+  -- Blank-line / comment shift reuses ALL 4 decls (`checkedDecls == 0`)!
+  let (st4, outShift) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 3 clientSrcShiftLines)
+  let shiftOk :=
+    diagCount outShift == some 0 &&
+    st4.lastStats == { reusedDepMods := 1, reusedDecls := 4, checkedDecls := 0, totalDecls := 4 }
+  -- First-decl edit reuses 1 dep mod and 0 decls (re-checks all 4 decls cleanly)!
+  let (st5, outFirst) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcFirstEdit)
+  let firstOk :=
+    diagCount outFirst == some 0 &&
+    st5.lastStats == { reusedDepMods := 1, reusedDecls := 0, checkedDecls := 4, totalDecls := 4 }
+  openClean && symOk && hovAddOk && hovAssumpOk && defOk && compOk && tailOk && shiftOk && firstOk
+
+/-! ## 4. Live Cubical Holes (`?h`) & Unfinished Tactic Blocks (`feijoa/goals` + Hover) -/
+
+private def clientWithCubicalHole : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem holeThm (n : Nat) : Path Nat n n := <i> ?h\n"
+
+private def clientWithOpenBy : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem tacThm : Pi (n : Nat) -> Path Nat n n := by { intro n }\n"
+
+#guard
+  let st0 := mkInit (initServerState 128)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
+  let (st2, outHole) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientWithCubicalHole)
+  -- Publishes Information-severity (3) UNSOLVED_HOLE diagnostic
+  let diagInfoOk := match outHole with
+    | [n] => match n.getField? "params" >>= (·.getArr? "diagnostics") with
+             | some [d] => d.getInt? "severity" == some 3 && d.getStr? "code" == some "UNSOLVED_HOLE"
+             | _ => false
+    | _ => false
+  -- `feijoa/goals` returns hole "h" with cubical dim ["i"] and local "n"
+  let (_, outGoals) := handleMessage emptyDiskMap st2
+    (mkReq 20 "feijoa/goals" (.obj [("textDocument", .obj [("uri", .str clientUri)])]))
+  let goalsOk := match outGoals with
+    | [r] => match r.getField? "result" with
+             | some res =>
+                 res.getStr? "status" == some "goals" &&
+                 match res.getArr? "goals" with
+                 | some [g] =>
+                     g.getStr? "hole" == some "h" &&
+                     match g.getArr? "dims" with
+                     | some [d0] => d0.asStr? == some "i"
+                     | _ => false
+                 | _ => false
+             | none => false
+    | _ => false
+  -- Hover directly on `?h` (line 4, col 48) shows live cubical goal Markdown
+  let (_, outHovGoal) := handleMessage emptyDiskMap st2
+    (mkReq 21 "textDocument/hover" (.obj [
+      ("textDocument", .obj [("uri", .str clientUri)]),
+      ("position", .obj [("line", .int 4), ("character", .int 48)])
+    ]))
+  let hovGoalOk := match outHovGoal with
+    | [r] => match r.getField? "result" >>= (·.getField? "contents") >>= (·.getStr? "value") with
+             | some md => (md.splitOn "Goal `?h`").length > 1 && (md.splitOn "dims: i").length > 1
+             | none => false
+    | _ => false
+  -- Unfinished `by { intro n }` tactic block reuses `useLib` (`reusedDecls == 1`) & reports live subgoal!
+  let (st3, outBy) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientWithOpenBy)
+  let (_, outByGoals) := handleMessage emptyDiskMap st3
+    (mkReq 22 "feijoa/goals" (.obj [("textDocument", .obj [("uri", .str clientUri)])]))
+  let byOk :=
+    st3.lastStats.reusedDepMods == 1 &&
+    st3.lastStats.reusedDecls == 1 &&
+    diagCount outBy == some 1 &&
+    match outByGoals with
+    | [r] => match r.getField? "result" with
+             | some res =>
+                 res.getStr? "status" == some "goals" &&
+                 match res.getArr? "goals" with
+                 | some [g] =>
+                     match g.getArr? "locals" with
+                     | some [loc] => loc.getStr? "name" == some "n"
+                     | _ => false
+                 | _ => false
+             | none => false
+    | _ => false
+  diagInfoOk && goalsOk && hovGoalOk && byOk
+
+/-! ## 5. Last-Known-Good Downstream Preservation & Transitive Invalidation -/
+
+private def libSrcBroken : String :=
+  "module LspLib\n\n" ++
+  "def addTwo (n : Nat) : Nat := \n" -- incomplete syntax error mid-edit
+
+private def libSrcChanged : String :=
+  "module LspLib\n\n" ++
+  "def addTwo (n : Nat) : Nat := succ (succ (succ n))\n" ++
+  "axiom myAx : Path Nat zero zero\n"
+
+#guard
+  let st0 := mkInit (initServerState 128)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
+  let (st2, _) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcV1)
+  -- Break `LspLib` mid-edit → `LspLib` gets error diagnostic, `lastGood` stays intact!
+  let (st3, outBroken) := handleMessage emptyDiskMap st2 (mkDidChange libUri 2 libSrcBroken)
+  let brokenHasErr := diagCount outBroken == some 1
+  -- Downstream `LspClient` STILL checks cleanly using `lastGood[LspLib]`!
+  let (st4, outDownstreamOk) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 2 clientSrcTailEdit)
+  let downstreamPreserved := diagCount outDownstreamOk == some 0
+  -- Now fix `LspLib` with a CHANGED semantics (`addTwo` adds 3 instead of 2) → `lastGood` updates!
+  let (st5, outFixed) := handleMessage emptyDiskMap st4 (mkDidChange libUri 3 libSrcChanged)
+  let fixedClean := diagCount outFixed == some 0
+  -- Re-checking `LspClient` invalidates `modPrefixCache` (`reusedDepMods == 0`) and catches mismatch in `thm1`!
+  let (st6, outInvalidated) := handleMessage emptyDiskMap st5 (mkDidChange clientUri 3 clientSrcV1)
+  let invalidatedCaught :=
+    st6.lastStats.reusedDepMods == 0 &&
+    diagCount outInvalidated == some 1
+  brokenHasErr && downstreamPreserved && fixedClean && invalidatedCaught
+
+end Feijoa.LSP.Tests

@@ -2,30 +2,33 @@ import Feijoa
 
 open Feijoa.Frontend
 open Feijoa.CLI
+open Feijoa.LSP
 
 /-!
 # Feijoa CLI Entry Point (`Main.lean`)
 
-Thin, total IO driver for the verified `F1`–`F5c` theorem prover and extractor:
-- `feijoa check [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>`
-- `feijoa extract [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
+Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
+- `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>`
+- `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
+- `feijoa lsp [--root DIR] [--fuel N] [--max-imports N]`
 
 Exit codes:
 - `0`: success
-- `1`: lex / parse / import / resolution / kernel / extraction error
+- `1`: lex / parse / import / resolution / kernel / extraction error (or LSP `exit` before `shutdown`)
 - `2`: CLI usage or OS file I/O error
 - `3`: fuel or import-loader budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED`)
 -/
 
 private def usageText : String :=
-  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F5c, V1/V2/V3)\n\n" ++
+  "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
   "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
+  "  feijoa lsp [--root DIR] [--fuel N] [--max-imports N]\n" ++
   "  feijoa --help\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
-  "  1  check, cache-tampering, or extraction error\n" ++
+  "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
   "  2  CLI usage or file I/O error\n" ++
   "  3  fuel or import-loader budget exhausted (OUT_OF_FUEL / IMPORT_LIMIT_EXCEEDED)\n"
 
@@ -407,6 +410,32 @@ private def runExtract (args : List String) : IO UInt32 := do
                 | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
                 | .ok out => emitExtractSuccess cfg entry out.leanSource out.assumptions out.hasErasedInputPreconds
 
+private def parseLspArgs (acc : LspConfig) : List String → Except String LspConfig
+  | [] => .ok acc
+  | "--root" :: dir :: rest =>
+      parseLspArgs { acc with rootDir := some (System.FilePath.mk dir) } rest
+  | "--root" :: [] => .error "missing argument for --root"
+  | "--fuel" :: nStr :: rest =>
+      match nStr.toNat? with
+      | some n => parseLspArgs { acc with fuel := n } rest
+      | none => .error s!"invalid --fuel value '{nStr}' (expected non-negative integer)"
+  | "--fuel" :: [] => .error "missing argument for --fuel"
+  | "--max-imports" :: nStr :: rest =>
+      match nStr.toNat? with
+      | some n => parseLspArgs { acc with maxFiles := n } rest
+      | none => .error s!"invalid --max-imports value '{nStr}' (expected non-negative integer)"
+  | "--max-imports" :: [] => .error "missing argument for --max-imports"
+  | arg :: _ =>
+      if arg.startsWith "-" then
+        .error s!"unknown option '{arg}' for 'feijoa lsp'"
+      else
+        .error s!"unexpected positional argument '{arg}' for 'feijoa lsp'"
+
+private def runLsp (args : List String) : IO UInt32 := do
+  match parseLspArgs {} args with
+  | .error msg => emitDiag false (usageDiag msg)
+  | .ok cfg => runLspServer cfg
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] | ["--help"] | ["-h"] | ["help"] =>
@@ -414,5 +443,6 @@ def main (args : List String) : IO UInt32 := do
       return 0
   | "check" :: rest => runCheck rest
   | "extract" :: rest => runExtract rest
+  | "lsp" :: rest => runLsp rest
   | cmd :: rest =>
-      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check' or 'extract')")
+      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'extract', or 'lsp')")
