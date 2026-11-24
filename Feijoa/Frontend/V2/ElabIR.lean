@@ -63,7 +63,6 @@ inductive V2ElabErr where
   | nonStructuralRec (mod : ModName) (decl : Name) (span : Span)
   | tacticFailed (mod : ModName) (decl : Name) (span : Span) (tactic : Name) (goalTy? : Option SExpr := none)
   | rewriteMotiveIllTyped (mod : ModName) (decl : Name) (span : Span)
-  | needsFeature (mod : ModName) (decl : Name) (span : Span) (feature : Name)
   deriving Repr
 
 /-! ## 2. Dimensions, Cofibrations & `faceMonotonic` (`Feijoa.Kernel.entailsDec`) -/

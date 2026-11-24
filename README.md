@@ -22,6 +22,7 @@ lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certA
 lake env lean /tmp/VerifyCertAppend.lean
 
 # 4. Extract a standalone zero-import native C program from V2.LoopSpace and run it on JSON input
+#    (run `lean -c` inside the output directory so Lean derives the module name cleanly from the relative path)
 lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output /tmp/WindPos3.lean
 (cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 # -> {"inl":3}
@@ -37,7 +38,7 @@ Ready-to-check zero-assumption libraries include the ergonomic `V2` suite ([`exa
 
 ## Where the project stands (Single-source ownership)
 
-Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.8`) and Version 2 (`V2` certifying ergonomic front end & tactics, Milestones `M5.0`–`M5.5`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`, and zero kernel modifications for `V2`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
+Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.8`) and Version 2 (`V2` certifying ergonomic front end & tactics, Milestones `M5.0`–`M5.5`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`, and zero kernel modifications for `V2`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
 
 - **Active scope, milestones & post-v1 roadmap:** [PLAN.md](PLAN.md)
 - **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh)
@@ -56,6 +57,7 @@ Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.8`) and Version 2 (`V2` certifyi
 | [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F4`, subsystems (`V1`/`V2`), PoCs, and defects |
 | [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q10`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
+| [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
 | [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-15) |
 | [PoC program](docs/pocs.md) | All seven concluded architectural PoCs (PoCs 1–6 for v1 and [PoC 7](docs/pocs.md#poc-7-bounded-v2-certifying-elaborator-and-statement-skeleton-validator) for `V2`) |
 | [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 7 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |

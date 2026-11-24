@@ -53,7 +53,7 @@ feijoa/
 ├── AGENTS.md                  # Routing and engineering preferences for agent sessions
 ├── PLAN.md                    # Phases, critical path, milestones, risk register
 ├── README.md                  # Front door: vision summary, quickstart, doc index
-├── lakefile.toml              # Pinned Lake targets (Feijoa, feijoa, FeijoaAudit, FeijoaTests, FeijoaExperiments)
+├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, feijoa, FeijoaTests)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
 ├── Main.lean                  # Thin IO wrapper over Feijoa.CLI
 ├── Feijoa.lean                # Library root exports
@@ -63,32 +63,33 @@ feijoa/
 │   ├── Rules/                 # Cof, Judgments, Stability, Inversion
 │   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations}, Interp/{Base,Core,F3,Main}, Soundness
-│   ├── Frontend/              # Span, Lexer, AST, Grammar, Parser, Resolve (planned Phase 5: V2/)
+│   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve) & V2/ (AST, Lexer, Parser, PrettyV1, Validate, ElabIR, Unify, Tactic, Elab, Lower)
 │   ├── Extract/               # CoreIR, Reduce, Residualize, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Check, Extract
-│   ├── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
-│   └── Experiments/           # Concluded PoC 1–6 reference code + planned PoC 7 (never imported by Feijoa.lean)
+│   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
-├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4) & Negative.lean suites
-├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths, Univalence, BinNat, List, Circle)
+├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, V2) & Negative.lean suites
+├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (Prelude, NatList, LoopSpace proving Ω¹(S¹) ≃ ℤ)
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
+│   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7] and [5/7]
 │   └── bench.sh               # Reproducible checking, native C, and hot-loop univalence benchmark harness
 ├── tests/
-│   └── extraction.sh          # End-to-end CLI, --verify, and standalone native C tests
+│   └── extraction.sh          # End-to-end CLI, V1/V2, --verify, prelude parity, and standalone native C tests
 └── docs/
     ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
     ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses
     ├── capability-map.md      # Living state matrix of fragments, subsystems, PoCs, defects
-    ├── pocs.md                # Sequenced PoC program (PoCs 1–6 concluded; PoC 7 planned for V2)
+    ├── pocs.md                # Concluded PoC program (PoCs 1–7)
+    ├── testing.md             # Layer-to-fast-test routing, CLI exit codes, and standalone build recipe
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
     ├── decisions.md           # Architectural decision log (ADR-01 through ADR-15)
     ├── prototype.md           # Record of the F0 Boolean path prototype
-    ├── experiments/           # Concise write-ups of concluded PoCs 1–6
+    ├── experiments/           # Concise write-ups of concluded PoCs 1–7 (trial code retired to git history)
     └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, correctness, extraction)
 ```
 
-Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F4` (v1) CLI (`feijoa check` / `feijoa extract`).
+Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F4` / `V2` CLI (`feijoa check` / `feijoa extract`). Concluded PoC 1–7 trial code under `Feijoa/Experiments/` has been retired to git history per the PoC lifecycle policy below; Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs.
 
 ## Workstreams and ownership
 
@@ -153,7 +154,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
    - Every claimed headline theorem (`Feijoa/Audit.lean` holds the authoritative live count) appears with *both* an explicit `example : <type> :=` signature pin and a `#print axioms` check, validated against Gate `[4/7]`'s `REQUIRED_THEOREMS` inventory.
    - Zero occurrences of `sorryAx`, `Lean.ofReduceBool`, or `Lean.trustCompiler` everywhere.
    - Strictly `[propext, Quot.sound]` on all constructive core theorems; `Classical.choice` is rejected unless the theorem is on the explicit ADR-05 allowlist (currently only the four UTF-8 `String` CLI wrappers `Feijoa.CLI.checkFiles_sound`, `Feijoa.CLI.checkV2Files_sound`, `Feijoa.CLI.extractFromFiles_sound`, and `Feijoa.CLI.extractV2FromFiles_sound`).
-5. **Source hygiene & DAG scan (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`).
+5. **Source hygiene, DAG scan & gate self-tests (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, `implemented_by`, `extern`, `csimp`, `opaque`, any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`), then run [`scripts/test-verify-gates.sh`](../scripts/test-verify-gates.sh) to confirm Gates `[4/7]` and `[5/7]` reject planted violations.
 6. **CLI & native extraction integration tests (`[6/7]`):** Run [tests/extraction.sh](../tests/extraction.sh) to check all `examples/*.fj` and `examples/v2/*.fj` modules (including `--v1-strict`, `--emit-v1` round-trips, and `--goals`), verify negative CLI diagnostics and exit codes (`1`/`2`/`3`), kernel-check `--verify` emissions (`exported_matches_ir := rfl`), compile standalone zero-import Lean files via `lean -c` and `leanc`, and execute the native binaries on unbounded JSON inputs.
 7. **Diff hygiene (`[7/7]`):** `git diff --check` passes cleanly.
 

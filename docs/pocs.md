@@ -4,7 +4,7 @@ Feijoa tests its highest-risk architectural bets with small, time-boxed proofs o
 
 ## Overview and sequencing
 
-All six Phase 0 / phase-gate v1 PoCs are **concluded** (their reference code remains isolated under `Feijoa/Experiments/`, `lake build FeijoaExperiments`, never imported by `Feijoa.lean` or `Main.lean`). **PoC 7** gates Phase 5 (`V2` certifying ergonomic elaborator, [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)).
+All seven architectural PoCs (PoCs 1–6 for v1 and PoC 7 for Phase 5 `V2`, [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code under `Feijoa/Experiments/` has been retired to git history (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
 
 | PoC | Gates | Core question | Status & report |
 | --- | --- | --- | --- |

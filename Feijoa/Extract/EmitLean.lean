@@ -252,12 +252,14 @@ def standaloneRuntimePrelude : String :=
   "      | c2 :: _ => match charToDigit c2 with | some _ => none | none => some (0, cs)\n" ++
   "      | [] => some (0, [])\n" ++
   "  | c :: cs => match charToDigit c with | some d => decodeNatAcc d cs | none => none\n\n" ++
-  "def isWs (c : Char) : Bool := c == ' ' || c == '\\t' || c == '\\n' || c == '\\r'\n\n" ++
+  "def isWs : Char → Bool\n" ++
+  "  | ' ' | '\\t' | '\\n' | '\\r' => true\n" ++
+  "  | _ => false\n\n" ++
   "def skipSpaces : List Char → List Char\n" ++
   "  | [] => [] | c :: cs => if isWs c then skipSpaces cs else c :: cs\n\n" ++
   "def expectChars : List Char → List Char → Option (List Char)\n" ++
   "  | [], rest => some rest\n" ++
-  "  | p :: ps, c :: cs => if p == c then expectChars ps cs else none\n" ++
+  "  | p :: ps, c :: cs => if p = c then expectChars ps cs else none\n" ++
   "  | _ :: _, [] => none\n\n" ++
   "def encodeJsonListAux {α : Type} (enc : α → List Char) : List α → List Char\n" ++
   "  | [] => []\n" ++
@@ -412,8 +414,12 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
     "  let inputStr ← match args with\n" ++
     "    | [s] => pure s\n" ++
     "    | [] => do\n" ++
-    "        let stdin ← IO.getStdin\n" ++
-    "        stdin.readToEnd\n" ++
+    "        try\n" ++
+    "          let stdin ← IO.getStdin\n" ++
+    "          stdin.readToEnd\n" ++
+    "        catch e =>\n" ++
+    "          IO.eprintln s!\"feijoa-extracted: input error: {e}\"\n" ++
+    "          return 1\n" ++
     "    | _ => do\n" ++
     "        IO.eprintln \"usage: <extracted> [json-args]\"\n" ++
     "        return 2\n" ++

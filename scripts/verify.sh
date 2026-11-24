@@ -269,7 +269,7 @@ def file_layer(p: pathlib.Path):
             return stem
     return None
 
-banned_re = re.compile(r'\b(sorry|admit|axiom|partial|unsafe|native_decide)\b')
+banned_re = re.compile(r'\b(sorry|admit|axiom|partial|unsafe|native_decide|implemented_by|extern|csimp|opaque)\b')
 import_re = re.compile(r'(?m)^\s*import\s+([A-Za-z0-9_.]+)\b')
 
 for lf in mainline_files:
@@ -300,6 +300,7 @@ if errors:
 
 print(f"    OK: Scanned {len(mainline_files)} mainline Lean files (0 hygiene/DAG violations)")
 PY
+bash scripts/test-verify-gates.sh
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh)"
 bash tests/extraction.sh

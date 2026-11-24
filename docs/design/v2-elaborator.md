@@ -226,21 +226,21 @@ feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [-
 
 - **Default mode (`V2`):** Accepts all `V1` and `V2` `.fj` files; runs `V2` parse → `V2` elab → verified `checkV2ModMatches` → verified `V1` `Resolve` + `Kernel` (and `Extract` for `feijoa extract`).
 - **`--v1-strict`:** Bypasses `V2` completely and runs the directly verified `V1` LL(1) parser (`checkFiles` / `extractFromFiles`).
-- **`--emit-v1`:** Emits the elaborated canonical `V1` `.fj` modules to stdout (after validation and kernel checking, or with `--goals` disabled).
-- **`--goals`:** Inspects open `?h` holes and reports each goal's `(Ψ, Φ, Γ)` context, expected type, and span in human or RFC 8259 `--json` format. Never exits `0` when holes remain (`exit 1` with `status: "goals"` / `UNSOLVED_HOLE`).
-- **Exit codes unchanged:** `0` accepted & hole-free, `1` syntax/elab/validation/kernel/extract/hole error, `2` CLI usage or file I/O error, `3` fuel or `--max-imports` exhaustion.
+- **`--emit-v1`:** Emits the elaborated canonical `V1` `.fj` source for the **root module** to stdout (after validation and kernel checking; cannot be combined with `--json` or `--goals`, which fail cleanly with exit `2` `USAGE_ERROR`). For multi-module projects, invoke `--emit-v1` per module as shown in [README.md](../../README.md#quick-start).
+- **`--goals`:** Inspects open `?h` holes and reports each goal's `(Ψ, Φ, Γ)` context, expected type, and span in human or RFC 8259 `--json` format (cannot be combined with `--v1-strict` or `--emit-v1`). Never exits `0` when holes remain (`exit 1` with `status: "goals"` / `UNSOLVED_HOLE`).
+- **Exit codes unchanged:** `0` accepted & hole-free, `1` syntax/elab/validation/kernel/extract/hole error, `2` CLI usage or file I/O error (JSON-formatted when `--json` is passed), `3` fuel or `--max-imports` exhaustion.
 - **New `V2` diagnostic stage & codes:** stage `elab` (`UNSOLVED_META`, `UNSOLVED_HOLE`, `AMBIGUOUS_IMPLICIT`, `META_SCOPE_ESCAPE`, `META_FACE_ESCAPE`, `CANNOT_INFER_MOTIVE`, `NON_STRUCTURAL_RECURSION`, `TACTIC_IN_TRANSPARENT_DEF`, `REWRITE_MOTIVE_ILL_TYPED`, `TACTIC_FAILED`) and stage `validate` (`V2_STMT_MISMATCH`, `V2_BODY_MISMATCH`).
 
 ---
 
 ## 8. Mandatory `V2` Negative Test Corpus
 
-Every `V2` milestone lands paired negative tests in `FeijoaTests/V2Negative.lean` and `tests/extraction.sh`:
+Every `V2` milestone lands paired negative tests in `FeijoaTests/V2.lean` and `tests/extraction.sh`:
 
 | Category | Mandatory negative tests | Target milestone |
 | --- | --- | --- |
-| **Statement tampering** | Planted buggy elaborator altering a `theorem` type (e.g., replacing `PathP` with `Unit`, swapping endpoints, dropping a binder, inserting an extra arg at an explicit slot) rejected by `checkV2ModMatches` (`V2_STMT_MISMATCH`) | `M5.1` |
-| **Transparent-`def` tampering** | Planted buggy elaborator altering a `def` body (`add` replaced with `fun _ _ => zero`, swapped `match` branch, wrong constructor head) rejected by `checkV2ModMatches` (`V2_BODY_MISMATCH`); `by { ... }` inside transparent `def` rejected (`TACTIC_IN_TRANSPARENT_DEF`) | `M5.1` / `M5.4` |
+| **Statement tampering & capture** | Planted buggy elaborator altering a `theorem` type (replacing `PathP` with `Unit`, swapping endpoints, dropping a binder, inserting an extra arg at an explicit slot) plus kernel-valid adversarial bypasses (`eqPath`/`path` dependent-carrier dim capture, `prod`/`arrow` binder capture) rejected by `checkV2ModMatches` (`V2_STMT_MISMATCH`); vacuous `¬ V2ModuleGraphValid _ _ []` | `M5.1` / post-review |
+| **Transparent-`def` tampering** | Planted buggy elaborator altering a `def` body (`add` replaced with `fun _ _ => zero`, swapped `match` branch, wrong constructor head) plus kernel-valid adversarial bypasses (`recSelfCall` argument-dropping & shadowed `recCtx`, shadowed `letEnv`, dropped unused `let`, bogus-type annotated `letZeta`) rejected by `checkV2ModMatches` (`V2_BODY_MISMATCH`); `by { ... }` inside transparent `def` rejected (`TACTIC_IN_TRANSPARENT_DEF`) | `M5.1` / `M5.4` / post-review |
 | **Term & dim scope escape** | Metavariable created outside `fun (x : Nat) => ...` or `<i> ...` cannot be solved by a term mentioning `x` or `i` (`META_SCOPE_ESCAPE` / `UNSOLVED_META`) | `M5.2` |
 | **Cubical face-strength escape** | Metavariable created under `Φ = []` cannot be instantiated inside `split [i = 0 -> ... \| i = 1 -> ...]` using face-local equations (`META_FACE_ESCAPE` / `UNSOLVED_META`) | `M5.2` |
 | **Non-pattern & ambiguous implicits** | Non-linear `?m 0 =?= true` or ambiguous `nil = nil` without carrier type is rejected (`AMBIGUOUS_IMPLICIT` / `UNSOLVED_META`), never guessed silently | `M5.2` |

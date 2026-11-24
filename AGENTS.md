@@ -22,6 +22,7 @@ Read only the documents relevant to your task:
 - **Phases, critical path, and risks:** [`PLAN.md`](PLAN.md)
 - **Proof-of-concept experiments and decision matrices:** [`docs/pocs.md`](docs/pocs.md)
 - **Codebase organization, workflow preferences, and verification gates:** [`docs/organization.md`](docs/organization.md)
+- **Fast layer-to-test routing & CLI/extraction test procedures:** [`docs/testing.md`](docs/testing.md)
 - **Architectural decisions and working assumptions (ADRs):** [`docs/decisions.md`](docs/decisions.md)
 - **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to `rule-sheet.md`, `kernel.md`, `model.md`, `language.md`, `v2-elaborator.md`, `correctness.md`, `extraction.md`)
 - **Initial `F0` prototype record:** [`docs/prototype.md`](docs/prototype.md)
@@ -30,19 +31,21 @@ Read only the documents relevant to your task:
 
 1. **Keep verified core functions total (avoid `partial`/`unsafe`).** *Why:* Lean treats `partial def` as opaque in its kernel, which blocks proving soundness theorems about it. Use structural recursion, well-founded recursion, or an explicit `fuel : Nat` returning `.outOfFuel`.
 2. **Track Lean axioms honestly.** *Why:* Silent `sorryAx`, `native_decide` (`Lean.ofReduceBool`/`Lean.trustCompiler`), or unexpected `Classical.choice` undermine what a theorem claims to guarantee. Check `#print axioms` on claimed theorems; prefer `[propext, Quot.sound]` max in core kernel/token-parser/lowering proofs, and log any `Classical.choice` (e.g., from Lean `4.36.0` UTF-8 `String` operations or `F2`–`F3` semantic models) explicitly per [ADR-05](docs/decisions.md#adr-05-lean-axiom-policy).
-3. **Evolve one mainline codebase; isolate experiments.** *Why:* Copying whole language rungs caused ~31% line duplication in Loquat before refactoring. Keep mainline `Feijoa/` as one evolving codebase across `F1`–`F4`, and place trial code under `Feijoa/Experiments/` (not imported by `Feijoa.lean` or `Main.lean`) until it graduates or is retired.
+3. **Evolve one mainline codebase; isolate and retire experiments.** *Why:* Copying whole language rungs caused ~31% line duplication in Loquat before refactoring. Keep mainline `Feijoa/` as one evolving codebase across `F1`–`F4`. Place active spike code under `Feijoa/Experiments/` (never imported by `Feijoa.lean` or `Main.lean`), and delete trial code once its report is recorded in `docs/experiments/` and the design graduates or is dropped (git history retains the code).
 4. **Keep dependency edges acyclic.** *Why:* Reverse imports (e.g., `Kernel` importing `Frontend` or `Model`) break modularity and leak axioms across layers. Follow the DAG in [`docs/organization.md`](docs/organization.md#codebase-layout-and-dependency-direction), or propose a DAG change with rationale if a design genuinely needs it.
 5. **Pair positive checks with negative tests.** *Why:* Soundness proofs catch implementation bugs inside verified code; negative tests catch specification omissions and CLI/driver bugs.
 6. **Keep single-source doc ownership & log trials.** *Why:* Repeating live counts or scope across overview pages causes drift. Let `PLAN.md` own active scope, `Feijoa/Audit.lean` + `scripts/verify.sh` own live theorem/file counts, `docs/design/extraction.md` own the native extraction TCB, and `docs/research-log.md` own dated trials and reproducible measurements.
 7. **Keep Lean modules modular (`~1,000–1,800` LOC), keep `lake test` fast, and batch compiler fixes.** *Why:* Re-elaborating monolithic `4,000–8,000`-LOC proof files takes `15–30 s` per tweak, and running multi-declaration `checkCharModules` + `extractToIR` inside Lean's uncompiled kernel `rfl` reducer can take `>100 s` per test file. Split large developments along dependency seams with thin re-export barrels, put multi-declaration `.fj` end-to-end checks in compiled `tests/extraction.sh` and core-`Sig` `rfl` checks in modular `FeijoaTests/*`, grep upstream signatures once before authoring a module, and sweep all errors from a failed `lake build` log in one batch before rebuilding the narrowest affected target.
 8. **Factor pass-through AST constructors, separate structural recursion from fuel, avoid `String.toList` in `Frontend/`, and probe early (`Lean 4.36.0`).** *Why:* Duplicating `~58` flat AST constructors across surface/IR types bloats traversals, `deriving DecidableEq/BEq` or simultaneous `match x, y` on `20+`-constructor inductives triggers `~20 s` quadratic elaboration (profile with `lake env lean -Dprofiler=true`), `let go := f ...` before `match` fails structural termination, decrementing `fuel` on structural AST descent truncates deep terms (`zonkStep` decrements `fuel` only on meta-chain unfolding), `let a := match e, v1 with ...; if a ...` + `split at h` triggers quadratic splitter blowup, and any `"word".toList` or `(toString n).toList` inside `Feijoa/Frontend/` pulls Lean `4.36.0`'s UTF-8 `Classical.choice` into `checkV2CharModules_sound` (ADR-05). Group pass-through leaves/unary/binary ops into small enums, isolate stable IR files from fast-iterated passes (`~2–6 s` rebuilds), use 1-level outer-dispatch manual `BEq`, explicit `List Char` patterns / pure `natToChars` in `Frontend/`, compose verified Boolean validators as `checkStage1 || checkStage2 || ...`, run a 2-second `lake env lean --stdin` probe on the first non-obvious elaborator/runtime failure instead of multi-turn guessing, and avoid Lean `4.36.0`'s reserved `meta` keyword as a constructor name.
+9. **Adversarially red-team every trust gate and non-formal boundary before committing.** *Why:* Soundness theorems prove code obeys a specification, not that the specification is tight—and compiler escape hatches (`@[implemented_by]`, `@[extern]`, `@[csimp]`, `opaque`) or unvalidated parser/CLI assumptions can bypass `#print axioms`. Never weaken a specification, theorem, or gate to clear a build. Any commit introducing or modifying a parser, validator (`Validate.lean`), audit gate (`Feijoa/Audit.lean`, `scripts/verify.sh`), extractor/codec (`EmitLean.lean`/`Codec.lean`), or CLI boundary (`Main.lean`) must attempt concrete adversarial bypasses—binder capture, dimension escape, argument dropping, shadowing, dropped/weakened theorem clauses, runtime escape hatches, conflicting CLI flags, and malformed/non-UTF-8 inputs—and commit them as executable negative tests (`FeijoaTests/V2.lean`, `FeijoaTests/Negative.lean`, `scripts/test-verify-gates.sh`, `tests/extraction.sh`).
 
 ## Build, benchmark, and verification commands
 
-Run from the repository root:
+Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast per-layer iteration commands):
 
 ```sh
-bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene/DAG, native extraction
+bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene/DAG, gate self-tests, native extraction
+bash scripts/test-verify-gates.sh              # fast negative-control self-test for Gates [4/7] and [5/7]
 bash scripts/bench.sh                          # reproducible V1/V2 CLI check, native C, and hot-loop univalence benchmarks
 lake build                                     # build mainline targets (Feijoa, feijoa)
 lake test                                      # run modular FeijoaTests/* suites in parallel
@@ -52,8 +55,6 @@ lake exe feijoa check --emit-v1 examples/v2/Prelude.fj
 lake exe feijoa check --goals --json examples/v2/NatList.fj
 lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
 lake env lean /tmp/VerifyCertAppend.lean       # verify emitted Lean agrees with CoreIR by rfl
-bash tests/extraction.sh                       # end-to-end CLI, V1/V2, --verify, and standalone native C tests
+bash tests/extraction.sh                       # end-to-end CLI, V1/V2, --verify, prelude parity, and standalone native C tests
 git diff --check
 ```
-
-When building optional trial experiments under `Feijoa/Experiments/`, run `lake build FeijoaExperiments` (or `lake env lean <file>`).

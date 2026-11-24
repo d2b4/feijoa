@@ -1149,4 +1149,90 @@ with open(sys.argv[1]) as f:
 assert d["status"] == "error" and d["stage"] == "extract" and d["code"] == "LIVE_CUBICAL_OP", d
 PY
 
+echo "  -> Testing F-4 standalone prelude parity & invalid UTF-8 stdin error handling"
+# Mechanical parity test: instantiate live `Feijoa.Extract.standaloneRuntimePrelude` in a sibling
+# namespace and check equality against verified `Feijoa.Extract.{CoreIR, Codec}` across all 6 DataTys.
+lake env lean --stdin > "$scratch/PreludeParity.lean" <<'LEAN'
+import Feijoa.Extract.EmitLean
+#eval IO.println (
+  "import Feijoa.Extract.CoreIR\n" ++
+  "import Feijoa.Extract.Codec\n\n" ++
+  (Feijoa.Extract.standaloneRuntimePrelude.replace "Feijoa.Extract" "Feijoa.ExtractStandalone") ++
+  "namespace ParityCheck\n" ++
+  "open Feijoa.Extract\n" ++
+  "private abbrev sUnit := Feijoa.ExtractStandalone.DataTy.unit\n" ++
+  "private abbrev sBool := Feijoa.ExtractStandalone.DataTy.bool\n" ++
+  "private abbrev sNat := Feijoa.ExtractStandalone.DataTy.nat\n" ++
+  "private abbrev sPair := Feijoa.ExtractStandalone.DataTy.pair\n" ++
+  "private abbrev sSum := Feijoa.ExtractStandalone.DataTy.sum\n" ++
+  "private abbrev sList := Feijoa.ExtractStandalone.DataTy.list\n" ++
+  "#guard Feijoa.ExtractStandalone.natFoldHost 10 (fun k a => a + k) 5 == natFoldHost 10 (fun k a => a + k) 5\n" ++
+  "#guard Feijoa.ExtractStandalone.listFoldHost ([] : List Nat) (fun h t acc => (h + t.length) :: acc) [1, 2, 3] == listFoldHost ([] : List Nat) (fun h t acc => (h + t.length) :: acc) [1, 2, 3]\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars sUnit () == encodeJsonChars .unit ()\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars sBool true == encodeJsonChars .bool true\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars sBool false == encodeJsonChars .bool false\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars sNat 0 == encodeJsonChars .nat 0\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars sNat 12345 == encodeJsonChars .nat 12345\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars (sPair sNat sBool) (7, false) == encodeJsonChars (.pair .nat .bool) (7, false)\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars (sSum sNat sBool) (.inl 42) == encodeJsonChars (.sum .nat .bool) (.inl 42)\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars (sSum sNat sBool) (.inr true) == encodeJsonChars (.sum .nat .bool) (.inr true)\n" ++
+  "#guard Feijoa.ExtractStandalone.encodeJsonChars (sList (sPair sNat sBool)) [(0, true), (9, false)] == encodeJsonChars (.list (.pair .nat .bool)) [(0, true), (9, false)]\n" ++
+  "#guard (match Feijoa.ExtractStandalone.decodeArgsChars [sUnit, sBool, sNat, sPair sNat sBool, sSum sNat sBool, sList sNat] \"[ null , true , 42 , [7,false] , {\\\"inr\\\":true} , [0,1,2] ]\".toList, decodeArgsChars [.unit, .bool, .nat, .pair .nat .bool, .sum .nat .bool, .list .nat] \"[ null , true , 42 , [7,false] , {\\\"inr\\\":true} , [0,1,2] ]\".toList with | .ok a, .ok b => a == b | _, _ => false)\n" ++
+  "#guard (match Feijoa.ExtractStandalone.decodeArgsChars [sNat] \"[00]\".toList, decodeArgsChars [.nat] \"[00]\".toList with | .error e1, .error e2 => e1.render == e2.render | _, _ => false)\n" ++
+  "#guard (match Feijoa.ExtractStandalone.decodeArgsChars [sList sNat] \"[[03]]\".toList, decodeArgsChars [.list .nat] \"[[03]]\".toList with | .error e1, .error e2 => e1.render == e2.render | _, _ => false)\n" ++
+  "#guard (match Feijoa.ExtractStandalone.decodeArgsChars [sSum sNat sBool] \"[{\\\"bad\\\":1}]\".toList, decodeArgsChars [.sum .nat .bool] \"[{\\\"bad\\\":1}]\".toList with | .error e1, .error e2 => e1.render == e2.render | _, _ => false)\n" ++
+  "#guard (match Feijoa.ExtractStandalone.decodeArgsChars [sNat] \"[1] trailing\".toList, decodeArgsChars [.nat] \"[1] trailing\".toList with | .error e1, .error e2 => e1.render == e2.render | _, _ => false)\n" ++
+  "end ParityCheck\n"
+)
+LEAN
+lake env lean "$scratch/PreludeParity.lean"
+
+# Invalid UTF-8 stdin must return exit 1 with a clean `feijoa-extracted:` stderr message (no uncaught exception)
+set +e
+printf '\xff\xfe' | "$scratch/extracted_add" > /dev/null 2> "$scratch/bad_utf8.err"
+rc_utf8=$?
+set -e
+if [[ "$rc_utf8" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for invalid UTF-8 stdin on standalone binary, got $rc_utf8" >&2
+  exit 1
+fi
+if ! grep -q '^feijoa-extracted: input error:' "$scratch/bad_utf8.err"; then
+  echo "ERROR: expected clean 'feijoa-extracted: input error:' stderr, got:" >&2
+  cat "$scratch/bad_utf8.err" >&2
+  exit 1
+fi
+if grep -qi 'uncaught exception' "$scratch/bad_utf8.err"; then
+  echo "ERROR: invalid UTF-8 stdin leaked an uncaught exception:" >&2
+  cat "$scratch/bad_utf8.err" >&2
+  exit 1
+fi
+
+echo "  -> Testing F-5 CLI --json usage errors & conflicting flag rejections"
+for tc in \
+  "check_bad_flag|check --json --bogus-flag" \
+  "extract_bad_flag|extract --json --bogus-flag" \
+  "bad_cmd|bogus-subcmd --json" \
+  "emit_v1_json|check --emit-v1 --json examples/NatAdd.fj" \
+  "emit_v1_goals|check --emit-v1 --goals --json examples/NatAdd.fj" \
+  "v1_strict_goals|check --v1-strict --goals --json examples/NatAdd.fj"
+do
+  label="${tc%%|*}"
+  cmd_args="${tc#*|}"
+  set +e
+  # shellcheck disable=SC2086
+  lake exe feijoa $cmd_args > /dev/null 2> "$scratch/cli_${label}.json"
+  rc_cli=$?
+  set -e
+  if [[ "$rc_cli" -ne 2 ]]; then
+    echo "ERROR: expected exit 2 for CLI case '$label' ($cmd_args), got $rc_cli" >&2
+    exit 1
+  fi
+  python3 - "$scratch/cli_${label}.json" "$label" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "error" and d["stage"] == "cli" and d["code"] == "USAGE_ERROR", (sys.argv[2], d)
+PY
+done
+
 echo "  -> Extraction & CLI integration tests PASSED."

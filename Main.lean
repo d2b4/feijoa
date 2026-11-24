@@ -262,10 +262,20 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath) (report :
     IO.println (renderCheckReportHuman report)
   return 0
 
+private def hasJsonFlag (args : List String) : Bool :=
+  args.any (· == "--json")
+
 private def runCheck (args : List String) : IO UInt32 := do
   match parseCheckArgs {} args with
-  | .error msg => emitDiag false (usageDiag msg)
+  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
   | .ok cfg =>
+      if cfg.emitV1 && cfg.json then
+        emitDiag true (usageDiag "--emit-v1 cannot be combined with --json")
+      else if cfg.emitV1 && cfg.goals then
+        emitDiag cfg.json (usageDiag "--emit-v1 cannot be combined with --goals")
+      else if cfg.v1Strict && cfg.goals then
+        emitDiag cfg.json (usageDiag "--goals is not supported with --v1-strict")
+      else
       match cfg.file with
       | none => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")
       | some file =>
@@ -315,7 +325,7 @@ private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
 
 private def runExtract (args : List String) : IO UInt32 := do
   match parseExtractArgs {} args with
-  | .error msg => emitDiag false (usageDiag msg)
+  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
   | .ok cfg =>
       match cfg.file, cfg.entry with
       | none, _ => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa extract'")
@@ -340,5 +350,5 @@ def main (args : List String) : IO UInt32 := do
       return 0
   | "check" :: rest => runCheck rest
   | "extract" :: rest => runExtract rest
-  | cmd :: _ =>
-      emitDiag false (usageDiag s!"unknown command '{cmd}' (expected 'check' or 'extract')")
+  | cmd :: rest =>
+      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check' or 'extract')")

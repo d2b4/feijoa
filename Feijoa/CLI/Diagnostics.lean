@@ -450,12 +450,6 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "REWRITE_MOTIVE_ILL_TYPED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"HoTT-safe 'rewrite' could not construct a well-typed cubical family in '{dStr}' (pattern not found or requires UIP/K)" }
-  | .needsFeature mod decl sp feat =>
-      let mStr := modNameToString mod
-      let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .elab, code := "NEEDS_ELAB",
-        moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"'{nameToString feat}' in '{dStr}' is scheduled for M5.3/M5.4" }
 
 def diagnosticOfV2CertErr : V2.V2CertErr → Diagnostic
   | .valErr e => diagnosticOfV2ValErr e
