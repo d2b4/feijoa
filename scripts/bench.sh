@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible Feijoa (F1-F5b, V1/V2) benchmark harness.
+# Reproducible Feijoa (F1-F5c, V1/V2) benchmark harness.
 # Usage:
 #   bash scripts/bench.sh                # default: WARMUP=1 RUNS=5 HOT_ITERS=20000000
 #   RUNS=15 HOT_ITERS=50000000 bash scripts/bench.sh
@@ -20,7 +20,7 @@ toolchain="$(lean --print-prefix)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-echo "Feijoa Benchmark Harness (F1-F5b, V1/V2)"
+echo "Feijoa Benchmark Harness (F1-F5c, V1/V2)"
 echo "  commit:    $(git rev-parse --short HEAD)"
 echo "  lean:      $(lean --version | head -n 1)"
 echo "  host:      $(uname -srm)"
@@ -87,7 +87,7 @@ for ex in examples:
     ratio = med2 / med1 if med1 > 0 else 0.0
     print(f"  {ex:<25} {len(d2['modules']):>4} {len(d2['declarations']):>5} {med1:>15.2f} {med2:>10.2f} {ratio:>7.3f}x")
 
-print("\n==> 1b. V2 Flagship Library (`examples/v2/`, incl. Ω¹(S¹) ≃ ℤ, Susp, Trunc & UniversePoly) & --emit-v1 -> --v1-strict")
+print("\n==> 1b. V2 Flagship Library (`examples/v2/`, incl. Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id) & --emit-v1 -> --v1-strict")
 v2_dir = os.path.join(scratch, "v2_emitted")
 os.makedirs(v2_dir, exist_ok=True)
 v2_examples = [
@@ -97,6 +97,7 @@ v2_examples = [
     ("examples/v2/Suspension.fj", "Suspension.fj"),
     ("examples/v2/Truncation.fj", "Truncation.fj"),
     ("examples/v2/UniversePoly.fj", "UniversePoly.fj"),
+    ("examples/v2/Identity.fj", "Identity.fj"),
 ]
 print(f"  {'V2 File':<28} {'Mods':>4} {'Decls':>5} {'V2 med (ms)':>12} {'Emit->V1 (ms)':>14} {'V2/V1':>8}")
 for v2_src, emit_name in v2_examples:
@@ -141,6 +142,8 @@ extract_cases = [
     ("examples/v2/Truncation.fj", "V2.Truncation.certTruncTwo", "[]", "2", False),
     ("examples/v2/UniversePoly.fj", "V2.UniversePoly.certPolyUA", "[true]", "false", False),
     ("examples/v2/UniversePoly.fj", "V2.UniversePoly.certPolyLiftNat", "[500000]", "500000", False),
+    ("examples/v2/Identity.fj", "V2.Identity.certIdAdd", "[500000, 1]", "500001", False),
+    ("examples/v2/Identity.fj", "V2.Identity.certIdNotByUA", "[true]", "false", False),
 ]
 print(f"  {'Entry':<34} {'Extract (ms)':>13} {'Run med (ms)':>13} {'Run range (ms)':>16}")
 for idx, (src, entry, inp, expected, from_file) in enumerate(extract_cases):

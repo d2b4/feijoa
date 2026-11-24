@@ -1,6 +1,6 @@
 # `V2` Certifying Ergonomic Elaborator & Tactics
 
-> **Status (2026-11-24):** **Implemented and verified across `F1`–`F5b` (`M5.0`–`M6.9`).** All 11 total modules under `Feijoa/Frontend/V2/`, `Feijoa/CLI/`, `Main.lean`, `FeijoaTests/V2.lean` (including 27 adversarial `Validate.lean` bypass regressions), `tests/extraction.sh`, and all 6 flagship `examples/v2/` libraries (`Prelude`, `NatList`, `LoopSpace` proving `Ω¹(S¹) ≃ ℤ`, `Suspension`, `Truncation`, and `UniversePoly` proving polymorphic `ua.{u}`, `Equiv.{u, v}`, `Lift.{u, v}`, and `ua.{1}` on `U 0` & `U 0 * U 0`) pass all 7 gates of `scripts/verify.sh` with `Feijoa.Frontend.V2.checkV2CharModules_sound` strictly within `[propext, Quot.sound]`.
+> **Status (2026-11-24):** **Implemented and verified across `F1`–`F5c` (`M5.0`–`M6.14`).** All 11 total modules under `Feijoa/Frontend/V2/`, `Feijoa/CLI/`, `Main.lean`, `FeijoaTests/V2.lean` (including 33 adversarial `Validate.lean` bypass regressions), `tests/extraction.sh`, and all 7 flagship `examples/v2/` libraries (`Prelude`, `NatList`, `LoopSpace` proving `Ω¹(S¹) ≃ ℤ`, `Suspension`, `Truncation`, `UniversePoly` proving polymorphic `ua.{u}`, `Equiv.{u, v}`, `Lift.{u, v}`, and `ua.{1}` on `U 0` & `U 0 * U 0`, and `Identity` proving Swan's `Id`, strict judgmental `J_beta`, `Id A a b ≃ PathP (_. A) a b`, `uaId`, and `loop_ne_refl_id`) pass all 7 gates of `scripts/verify.sh` with `Feijoa.Frontend.V2.checkV2CharModules_sound` strictly within `[propext, Quot.sound]`.
 
 This document specifies Feijoa's **Version 2 (`V2`) front end** (`Feijoa/Frontend/V2/`): an ergonomic surface language, scoped cubical metavariable elaborator, pattern-matching compiler, and batch tactic engine backed by a small **verified statement- and definition-body-skeleton validator** and Feijoa's existing verified `V1` checker ([ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary), [ADR-15](../decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)).
 
@@ -207,10 +207,10 @@ A `by { ... }` block initializes a single goal `?g : (Ψ, Φ, Γ) ⊢ E` (using 
 | `exact e` | Elaborates `e` against current goal `E`, closes goal |
 | `refine e` | Elaborates `e` (with `_` / `?h`) against `E`, pushes unsolved holes as subgoals |
 | `apply f` | Applies `f` to fresh metas matching `E` via Miller unification, pushes unsolved premises |
-| `rfl` | Emits `<i> a0` when goal is `PathP (i. A) a0 a1` with `a0 ≡ a1` |
-| `sym` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> ?g @ j \| i = 1 -> a]] a` |
-| `trans m` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> a \| i = 1 -> ?g2 @ j]] (?g1 @ i)` |
-| `ap f` / `cong f` | Reduces `PathP (_. B) (f a) (f b)` to `?g : PathP (_. A) a b` via `<i> f (?g @ i)` |
+| `rfl` | Emits `<i> a0` when goal is `PathP (i. A) a0 a1`, or `idIn [0 = 0] (<i> a0)` when goal is `Id A a0 a1`, with `a0 ≡ a1` |
+| `sym` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> ?g @ j \| i = 1 -> a]] a` (for `PathP`) or `idRec`-based symmetry (for `Id`) |
+| `trans m` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> a \| i = 1 -> ?g2 @ j]] (?g1 @ i)` (for `PathP`) or `idRec`-based transitivity (for `Id`) |
+| `ap f` / `cong f` | Reduces `PathP (_. B) (f a) (f b)` via `<i> f (?g @ i)` or `Id B (f a) (f b)` via `idRec` to `?g` |
 | `split` | Splits `Sigma (x : A) * B` goal into `(?g1, ?g2)` |
 | `cases x` / `induction x` | Emits `emptyRec`/`boolRec`/`natRec`/`sumRec`/`listRec`/`s1Rec` with inferred motive and one subgoal per branch |
 | `rewrite p` / `rewrite <- p` | **HoTT-respecting:** given `p : PathP (_. A) a b`, abstracts `b` (or `a`) in goal `E` to build family `i. E[p @ i / b]` and emits explicit `coe (i. E[p @ i / b]) 0 1 ?g'` (or `1 0`). Never assumes UIP/K; fails with `REWRITE_MOTIVE_ILL_TYPED` if the abstracted family is not well-typed! |
@@ -247,4 +247,5 @@ Every `V2` milestone lands paired negative tests in `FeijoaTests/V2.lean` and `t
 | **Non-structural recursion & bad `match`** | Non-decreasing recursive call `f (succ k)` rejected (`NON_STRUCTURAL_RECURSION`); incomplete `match` branches or bad `S1` `loop` boundary rejected | `M5.3` |
 | **Holes & HoTT-unsafe `rewrite`** | Batch `feijoa check` rejects any `?h` hole (`UNSOLVED_HOLE`, exit `1`); `rewrite` attempting to eliminate a self-loop `p : a = a` via UIP/K fails cleanly (`REWRITE_MOTIVE_ILL_TYPED` / `TYPE_MISMATCH`) | `M5.4` |
 | **Universe-polymorphism levels & validation (`F5b`)** | Unsolved phantom level meta (`UNSOLVED_LEVEL_META`), duplicate level params (`DUPLICATE_LEVEL_PARAM`), unknown level vars (`UNKNOWN_LEVEL_VAR`), and level arity mismatch (`LEVEL_ARITY_MISMATCH`) rejected; plus 7 adversarial kernel-valid universe-tampering regressions (`decl.levelParams` tampering, `U l` / `cBase l` / `const.{ls}` / `cU` / `rec` level tampering, `V2_STMT_MISMATCH`/`V2_BODY_MISMATCH`) | `M6.8` / `M6.9` |
-| **`V1` strict isolation** | `feijoa check --v1-strict` rejects `V2`-only syntax (`let`, `match`, `by`, `{A : U 0}`) cleanly while accepting all 10 `examples/*.fj` and all `--emit-v1` outputs | `M5.1` / `M5.5` / `M6.9` |
+| **Swan's `Id` & validation (`F5c`)** | Non-`Id` targets (`NOT_ID`) and non-constant `idIn φ p` (`BAD_ID_CONSTANT`) rejected in both `V2` and `--v1-strict`; plus 6 adversarial kernel-valid `Validate.lean` bypass regressions (`Id` endpoint swap, `cId` tampering, `idIn` cofibration swap, `idRec` branch tampering, `coeId` dim swap, `let`-shadowing through `idRec`, `40d`–`40i`) | `M6.13` / `M6.14` |
+| **`V1` strict isolation** | `feijoa check --v1-strict` rejects `V2`-only syntax (`let`, `match`, `by`, `{A : U 0}`) cleanly while accepting all 10 `examples/*.fj` and all 7 `--emit-v1` outputs | `M5.1` / `M5.5` / `M6.9` / `M6.14` |

@@ -1065,8 +1065,8 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 
-echo "  -> Testing M5.5+M6.2+M6.4+M6.9 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ, Susp, Trunc & UniversePoly), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
-for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj; do
+echo "  -> Testing M5.5+M6.2+M6.4+M6.9+M6.14 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj; do
   lake exe feijoa check --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
 import json, sys
@@ -1098,6 +1098,16 @@ if sys.argv[2].endswith("UniversePoly.fj"):
     assert "V2.UniversePoly.uaLiftU0" in names and "V2.UniversePoly.uaSwapU0" in names, names
     assert "V2.UniversePoly.uaSwapU0Beta" in names and "V2.UniversePoly.certPolyUA" in names, names
     assert "V2.UniversePoly.certPolyLiftNat" in names, names
+if sys.argv[2].endswith("Identity.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert len(d["declarations"]) == 98, len(d["declarations"])
+    assert "V2.Identity.J" in names and "V2.Identity.J_beta" in names, names
+    assert "V2.Identity.J_beta_S1" in names and "V2.Identity.J_beta_Susp" in names, names
+    assert "V2.Identity.J_beta_Trunc" in names and "V2.Identity.J_beta_U" in names, names
+    assert "V2.Identity.idEquivPath" in names and "V2.Identity.funextId" in names, names
+    assert "V2.Identity.uaId" in names and "V2.Identity.uaId_beta" in names, names
+    assert "V2.Identity.loop_ne_refl_id" in names, names
+    assert "V2.Identity.certIdAdd" in names and "V2.Identity.certIdNotByUA" in names, names
 PY
   # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
   set +e
@@ -1110,7 +1120,7 @@ PY
   fi
 done
 
-# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 6 `examples/v2/` modules
+# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 7 `examples/v2/` modules
 mkdir -p "$scratch/v2_emitted"
 lake exe feijoa check --emit-v1 examples/v2/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
 lake exe feijoa check --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
@@ -1118,11 +1128,13 @@ lake exe feijoa check --emit-v1 examples/v2/LoopSpace.fj > "$scratch/v2_emitted/
 lake exe feijoa check --emit-v1 examples/v2/Suspension.fj > "$scratch/v2_emitted/Suspension.fj"
 lake exe feijoa check --emit-v1 examples/v2/Truncation.fj > "$scratch/v2_emitted/Truncation.fj"
 lake exe feijoa check --emit-v1 examples/v2/UniversePoly.fj > "$scratch/v2_emitted/UniversePoly.fj"
+lake exe feijoa check --emit-v1 examples/v2/Identity.fj > "$scratch/v2_emitted/Identity.fj"
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/NatList.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/LoopSpace.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Suspension.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Truncation.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/UniversePoly.fj" > /dev/null
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Identity.fj" > /dev/null
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
 lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
@@ -1145,6 +1157,10 @@ lake exe feijoa extract --verify examples/v2/UniversePoly.fj --entry V2.Universe
 lake env lean "$scratch/VerifyV2PolyUA.lean"
 lake exe feijoa extract --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/VerifyV2PolyLiftNat.lean"
 lake env lean "$scratch/VerifyV2PolyLiftNat.lean"
+lake exe feijoa extract --verify examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/VerifyV2IdAdd.lean"
+lake env lean "$scratch/VerifyV2IdAdd.lean"
+lake exe feijoa extract --verify examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/VerifyV2IdNotByUA.lean"
+lake env lean "$scratch/VerifyV2IdNotByUA.lean"
 
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
@@ -1158,11 +1174,13 @@ lake exe feijoa extract examples/v2/Truncation.fj --entry V2.Truncation.certTrun
 lake exe feijoa extract examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/V2TruncTwo.lean"
 lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/V2PolyUA.lean"
 lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/V2PolyLiftNat.lean"
+lake exe feijoa extract examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/V2IdAdd.lean"
+lake exe feijoa extract examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/V2IdNotByUA.lean"
 
 (
   cd "$scratch"
   unset LEAN_PATH LEAN_SRC_PATH
-  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth V2TruncBit V2TruncTwo V2PolyUA V2PolyLiftNat; do
+  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth V2TruncBit V2TruncTwo V2PolyUA V2PolyLiftNat V2IdAdd V2IdNotByUA; do
     lean -c "${name}.c" "${name}.lean"
     leanc -o "$name" "${name}.c"
   done
@@ -1181,13 +1199,16 @@ lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.cert
   out_pua_t="$(./V2PolyUA '[true]')"
   out_pua_f="$(./V2PolyUA '[false]')"
   out_plift="$(./V2PolyLiftNat '[500000]')"
-  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" ]]; then
-    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift" >&2
+  out_id_add="$(./V2IdAdd '[500000, 1]')"
+  out_id_not_t="$(./V2IdNotByUA '[true]')"
+  out_id_not_f="$(./V2IdNotByUA '[false]')"
+  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" || "$out_id_add" != "500001" || "$out_id_not_t" != "false" || "$out_id_not_f" != "true" ]]; then
+    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift id_add=$out_id_add id_not=$out_id_not_t/$out_id_not_f" >&2
     exit 1
   fi
 )
 
-# Negative extraction check: open `natRec` over `S1` (`windRoundTrip`), `Susp` (`openSuspBit`) & `Trunc` (`openTruncUnit`) rejected with LIVE_CUBICAL_OP
+# Negative extraction check: open `S1`, `Susp`, `Trunc`, & `Id` rejected with LIVE_CUBICAL_OP
 set +e
 lake exe feijoa extract --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
 rc_live=$?
@@ -1195,12 +1216,14 @@ lake exe feijoa extract --json examples/v2/Suspension.fj --entry V2.Suspension.o
 rc_live_susp=$?
 lake exe feijoa extract --json examples/v2/Truncation.fj --entry V2.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/v2_live_trunc.json" > /dev/null
 rc_live_trunc=$?
+lake exe feijoa extract --json examples/v2/Identity.fj --entry V2.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/v2_live_id.json" > /dev/null
+rc_live_id=$?
 set -e
-if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 || "$rc_live_trunc" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for LIVE_CUBICAL_OP checks, got $rc_live / $rc_live_susp / $rc_live_trunc" >&2
+if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 || "$rc_live_trunc" -ne 1 || "$rc_live_id" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for LIVE_CUBICAL_OP checks, got $rc_live / $rc_live_susp / $rc_live_trunc / $rc_live_id" >&2
   exit 1
 fi
-python3 - "$scratch/v2_live_s1.json" "$scratch/v2_live_susp.json" "$scratch/v2_live_trunc.json" <<'PY'
+python3 - "$scratch/v2_live_s1.json" "$scratch/v2_live_susp.json" "$scratch/v2_live_trunc.json" "$scratch/v2_live_id.json" <<'PY'
 import json, sys
 for p in sys.argv[1:]:
     with open(p) as f:
@@ -1314,6 +1337,45 @@ expected = [
     ("elab", "LEVEL_ARITY_MISMATCH"),
     ("kernel", "LEVEL_ARITY_MISMATCH"),
     ("extract", "NON_DATA_EXPORT_TYPE"),
+]
+for path, (stage, code) in zip(sys.argv[1:], expected):
+    with open(path) as f:
+        d = json.load(f)
+    assert d["status"] == "error" and d["stage"] == stage and d["code"] == code, (path, stage, code, d)
+PY
+
+# Negative `M6.14` `F5c` Swan's `Id` CLI diagnostics (`NOT_ID` & `BAD_ID_CONSTANT`, V2 + V1-strict)
+cat > "$scratch/BadNotId.fj" <<'FJ'
+module BadNotId
+def bad : Nat := idIn [0 = 0] (<i> zero)
+FJ
+cat > "$scratch/BadIdConst.fj" <<'FJ'
+module BadIdConst
+def bad : Id S1 base base := idIn [0 = 0] (<i> loop i)
+FJ
+set +e
+lake exe feijoa check --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v2.json" > /dev/null
+rc_ni2=$?
+lake exe feijoa check --v1-strict --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v1.json" > /dev/null
+rc_ni1=$?
+lake exe feijoa check --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v2.json" > /dev/null
+rc_ic2=$?
+lake exe feijoa check --v1-strict --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v1.json" > /dev/null
+rc_ic1=$?
+set -e
+if [[ "$rc_ni2" -ne 1 || "$rc_ni1" -ne 1 || "$rc_ic2" -ne 1 || "$rc_ic1" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for F5c negative CLI diagnostics, got $rc_ni2 / $rc_ni1 / $rc_ic2 / $rc_ic1" >&2
+  exit 1
+fi
+python3 - \
+  "$scratch/bad_not_id_v2.json" "$scratch/bad_not_id_v1.json" \
+  "$scratch/bad_id_const_v2.json" "$scratch/bad_id_const_v1.json" <<'PY'
+import json, sys
+expected = [
+    ("elab", "NOT_ID"),
+    ("kernel", "NOT_ID"),
+    ("kernel", "BAD_ID_CONSTANT"),
+    ("kernel", "BAD_ID_CONSTANT"),
 ]
 for path, (stage, code) in zip(sys.argv[1:], expected):
     with open(path) as f:

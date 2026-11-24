@@ -1,0 +1,310 @@
+module V2.Identity
+
+import V2.UniversePoly
+
+-- ============================================================================
+-- Swan's Martin-Löf Identity Type (`F5c`: `Id A a0 a1`, strict judgmental `J`)
+-- Zero assumptions (`assumptions: []`)
+-- ============================================================================
+
+-- 1. Universe-polymorphic Martin-Löf `reflId.{u}`, `J.{u, v}`, and combinators
+def reflId.{u} {A : U u} {x : A} : Id A x x :=
+  idIn [0 = 0] (<i> x)
+
+def J.{u, v} {A : U u} {a : A}
+    (C : Pi (y : A) (p : Id A a y) -> U v)
+    (d : C a (@reflId.{u} A a))
+    {b : A} (p : Id A a b) : C b p :=
+  idRec (y q. C y q) _ _ d p
+
+def transportId.{u, v} {A : U u} (P : A -> U v) {a b : A}
+    (p : Id A a b) (w : P a) : P b :=
+  idRec (y _. P y) _ _ w p
+
+def symId.{u} {A : U u} {a b : A} (p : Id A a b) : Id A b a :=
+  idRec (y _. Id A y a) _ _ (@reflId.{u} A a) p
+
+def transId.{u} {A : U u} {a b c : A} (p : Id A a b) (q : Id A b c) : Id A a c :=
+  idRec (y _. Id A a y) _ _ p q
+
+def apId.{u, v} {A : U u} {B : U v} (f : A -> B) {a b : A} (p : Id A a b) : Id B (f a) (f b) :=
+  idRec (y _. Id B (f a) (f y)) _ _ (@reflId.{v} B (f a)) p
+
+-- 2. Strict judgmental `J` β-reduction (`by { rfl }`), even on non-regular motives!
+theorem J_beta.{u, v} {A : U u} {a : A}
+    (C : Pi (y : A) (p : Id A a y) -> U v)
+    (d : C a (@reflId.{u} A a)) :
+    Id (C a (@reflId.{u} A a)) (J.{u, v} C d (@reflId.{u} A a)) d := by { rfl }
+
+theorem J_beta_path.{u, v} {A : U u} {a : A}
+    (C : Pi (y : A) (p : Id A a y) -> U v)
+    (d : C a (@reflId.{u} A a)) :
+    J.{u, v} C d (@reflId.{u} A a) = d := by { rfl }
+
+theorem J_beta_S1 (x : S1) :
+    Id S1 (idRec (y _. S1) _ _ x (@reflId.{0} S1 x)) x := by { rfl }
+
+theorem J_beta_Susp (x : Susp Bool) :
+    Id (Susp Bool) (idRec (y _. Susp Bool) _ _ x (@reflId.{0} (Susp Bool) x)) x := by { rfl }
+
+theorem J_beta_Trunc (x : Trunc Bool) :
+    Id (Trunc Bool) (idRec (y _. Trunc Bool) _ _ x (@reflId.{0} (Trunc Bool) x)) x := by { rfl }
+
+theorem J_beta_U.{u} (A : U u) :
+    Id (U u) (idRec (y _. U u) _ _ A (@reflId.{succ u} (U u) A)) A := by { rfl }
+
+theorem transportId_refl.{u, v} {A : U u} (P : A -> U v) {a : A} (w : P a) :
+    Id (P a) (transportId.{u, v} P (@reflId.{u} A a) w) w := by { rfl }
+
+-- Tactics on `Id`: `sym`, `trans`, `ap`, and `rfl`
+theorem symId_tac.{u} {A : U u} {a b : A} (p : Id A a b) : Id A b a :=
+  by { sym; exact p }
+
+theorem transId_tac.{u} {A : U u} {a b c : A} (p : Id A a b) (q : Id A b c) : Id A a c :=
+  by { trans b; exact p; exact q }
+
+theorem apId_tac.{u, v} {A : U u} {B : U v} (f : A -> B) {a b : A} (p : Id A a b) :
+    Id B (f a) (f b) :=
+  by { ap f; exact p }
+
+-- 3. Round-trip maps `Id A a b <-> PathP (_. A) a b`
+def idToPath.{u} {A : U u} {a b : A} (p : Id A a b) : a = b :=
+  idRec (y _. a = y) _ _ (<i> a) p
+
+def pathToId.{u} {A : U u} {a b : A} (p : a = b) : Id A a b :=
+  idIn [0 = 1] p
+
+theorem idToPath_refl.{u} {A : U u} {a : A} :
+    idToPath.{u} (@reflId.{u} A a) = (<i> a) := by { rfl }
+
+theorem pathToId_idToPath.{u} {A : U u} {a b : A} (q : Id A a b) :
+    pathToId.{u} (idToPath.{u} q) = q :=
+  idRec (y r. Path (Id A a y) (pathToId.{u} (idToPath.{u} r)) r) _ _
+    (<i> idIn [i = 1] (<_> a)) q
+
+theorem idToPath_pathToId.{u} {A : U u} {a b : A} (p : a = b) :
+    idToPath.{u} (pathToId.{u} p) = p :=
+  coe (m. Path (a = (p @ m)) (idToPath.{u} (idIn [m = 0] ((conn0.{u} p) @ m))) ((conn0.{u} p) @ m))
+    0 1 (<_> (<i> a))
+
+-- 4. Polymorphic `qinvToEquiv.{u, v}` (via strict `J`!) & `Id A a b ≃ PathP (_. A) a b`
+theorem sym_refl.{u} {A : U u} {x : A} : sym.{u} (<i> x) = (<i> x) :=
+  @sym.{u} (cPathP (_. A) x x) (<i> x) (sym.{u} (<i> x))
+    (<k> <i> hcom A 0 k [i = 0 \/ i = 1 -> _. split [i = 0 -> x | i = 1 -> x]] x)
+
+theorem trans_refl_r.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} p (<i> y) = p :=
+  @sym.{u} (cPathP (_. A) x y) p (trans.{u} p (<i> y))
+    (<k> <i> hcom A 0 k [i = 0 \/ i = 1 -> _. split [i = 0 -> x | i = 1 -> y]] (p @ i))
+
+theorem trans_refl_l.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} (<i> x) p = p :=
+  coe (m. trans.{u} (<i> x) ((conn0.{u} p) @ m) = ((conn0.{u} p) @ m)) 0 1 (trans_refl_r.{u} (<i> x))
+
+theorem trans_sym_r.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} p (sym.{u} p) = (<i> x) :=
+  coe (m. trans.{u} ((conn0.{u} p) @ m) (sym.{u} ((conn0.{u} p) @ m)) = (<i> x)) 0 1
+    (trans.{u} (trans_refl_l.{u} (sym.{u} (<i> x))) (@sym_refl.{u} A x))
+
+theorem trans_sym_l.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} (sym.{u} p) p = (<i> y) :=
+  coe (m. trans.{u} (sym.{u} ((conn0.{u} p) @ m)) ((conn0.{u} p) @ m) = (<i> (p @ m))) 0 1
+    (trans.{u} (trans_refl_r.{u} (sym.{u} (<i> x))) (@sym_refl.{u} A x))
+
+theorem trans_assoc.{u} {A : U u} {x y z w : A} (p : x = y) (q : y = z) (r : z = w) :
+    trans.{u} (trans.{u} p q) r = trans.{u} p (trans.{u} q r) :=
+  coe (m. trans.{u} (trans.{u} p q) ((conn0.{u} r) @ m) = trans.{u} p (trans.{u} q ((conn0.{u} r) @ m))) 0 1
+    (trans.{u} (trans_refl_r.{u} (trans.{u} p q))
+      (sym.{u} (ap.{u, u} (fun (s : y = z) => trans.{u} p s) (trans_refl_r.{u} q))))
+
+theorem trans_cancel_r.{u} {A : U u} {x y z : A} {p q : x = y} (r : y = z)
+    (h : trans.{u} p r = trans.{u} q r) : p = q :=
+  (coe (m. (trans.{u} p ((conn0.{u} r) @ m) = trans.{u} q ((conn0.{u} r) @ m)) -> p = q) 0 1
+    (fun (h0 : trans.{u} p (<i> y) = trans.{u} q (<i> y)) =>
+      trans.{u} (sym.{u} (trans_refl_r.{u} p)) (trans.{u} h0 (trans_refl_r.{u} q)))) h
+
+def hcomLoop.{u} {B : U u} {u v : B} (p q : u = v) : v = v :=
+  <j> hcom B 0 1 [j = 0 \/ j = 1 -> k. split [j = 0 -> q @ k | j = 1 -> v]] (p @ j)
+
+theorem hcomLoop_refl_q.{u} {B : U u} {u : B} (p : u = u) :
+    hcomLoop.{u} p (<i> u) = trans.{u} (sym.{u} (<i> u)) p :=
+  trans.{u}
+    (sym.{u} (<k> <j> hcom B 0 k [j = 0 \/ j = 1 -> _. split [j = 0 -> u | j = 1 -> u]] (p @ j)))
+    (sym.{u} (trans.{u}
+      (ap.{u, u} (fun (s : u = u) => trans.{u} s p) (@sym_refl.{u} B u))
+      (trans_refl_l.{u} p)))
+
+theorem hcomLoop_eq_id.{u} {B : U u} {u v : B} (qId : Id B u v) :
+    Pi (p : u = v) -> hcomLoop.{u} p (idToPath.{u} qId) = trans.{u} (sym.{u} (idToPath.{u} qId)) p :=
+  idRec (y r. Pi (p : u = y) -> hcomLoop.{u} p (idToPath.{u} r) = trans.{u} (sym.{u} (idToPath.{u} r)) p) _ _
+    (fun (p : u = u) => hcomLoop_refl_q.{u} p) qId
+
+theorem hcomLoop_eq.{u} {B : U u} {u v : B} (p q : u = v) :
+    hcomLoop.{u} p q = trans.{u} (sym.{u} q) p :=
+  transport.{u, u}
+    (fun (s : u = v) => hcomLoop.{u} p s = trans.{u} (sym.{u} s) p)
+    (idToPath_pathToId.{u} q)
+    (hcomLoop_eq_id.{u} (pathToId.{u} q) p)
+
+theorem square_to_trans_id.{u} {B : U u} {u v : B} (pId : Id B u v) :
+    Pi (al : u = u) (be : v = v) (sq : PathP (m. ((idToPath.{u} pId) @ m) = ((idToPath.{u} pId) @ m)) al be) ->
+      trans.{u} al (idToPath.{u} pId) = trans.{u} (idToPath.{u} pId) be :=
+  idRec
+    (y r. Pi (al : u = u) (be : y = y) (sq : PathP (m. ((idToPath.{u} r) @ m) = ((idToPath.{u} r) @ m)) al be) ->
+            trans.{u} al (idToPath.{u} r) = trans.{u} (idToPath.{u} r) be)
+    _ _
+    (fun al be sq =>
+      trans.{u} (trans_refl_r.{u} al)
+        (trans.{u} sq (sym.{u} (trans_refl_l.{u} be))))
+    pId
+
+theorem square_to_trans.{u} {B : U u} {u v : B} (p : u = v) (al : u = u) (be : v = v)
+    (sq : PathP (m. (p @ m) = (p @ m)) al be) :
+    trans.{u} al p = trans.{u} p be :=
+  (coe
+    (k. Pi (sqk : PathP (m. (((idToPath_pathToId.{u} p) @ k) @ m) = (((idToPath_pathToId.{u} p) @ k) @ m)) al be) ->
+          trans.{u} al ((idToPath_pathToId.{u} p) @ k) = trans.{u} ((idToPath_pathToId.{u} p) @ k) be)
+    0 1
+    (square_to_trans_id.{u} (pathToId.{u} p) al be))
+    sq
+
+def qinvLoop.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x)
+    (y : B) : f (g y) = f (g y) :=
+  hcomLoop.{v} (ap.{u, v} f (ret (g y))) (sec (f (g y)))
+
+def qinvSec.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x)
+    (y : B) : f (g y) = y :=
+  trans.{v} (qinvLoop.{u, v} f g sec ret y) (sec y)
+
+theorem qinvCohFinish.{u} {B : U u} {x y : B} (p q : x = y) (al : x = x)
+    (hal : al = trans.{u} p (sym.{u} q)) :
+    p = trans.{u} al q :=
+  sym.{u}
+    (trans.{u} (ap.{u, u} (fun (s : x = x) => trans.{u} s q) hal)
+      (trans.{u} (trans_assoc.{u} p (sym.{u} q) q)
+        (trans.{u} (ap.{u, u} (fun (s : y = y) => trans.{u} p s) (trans_sym_l.{u} q))
+          (trans_refl_r.{u} p))))
+
+theorem qinvCohAux.{u} {B : U u} {x y : B} (p q : x = y) (al : x = x)
+    (sq : PathP (m. (p @ m) = (p @ m)) al (hcomLoop.{u} p q)) :
+    p = trans.{u} al q :=
+  qinvCohFinish.{u} p q al
+    (trans_cancel_r.{u} p
+      (trans.{u} (square_to_trans.{u} p al (hcomLoop.{u} p q) sq)
+        (trans.{u} (ap.{u, u} (fun (s : y = y) => trans.{u} p s) (hcomLoop_eq.{u} p q))
+          (sym.{u} (trans_assoc.{u} p (sym.{u} q) p)))))
+
+theorem qinvCoh.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x)
+    (x : A) :
+    (<i> f ((ret x) @ i)) = qinvSec.{u, v} f g sec ret (f x) :=
+  qinvCohAux.{v}
+    (ap.{u, v} f (ret x))
+    (sec (f x))
+    (qinvLoop.{u, v} f g sec ret (f x))
+    (<m> <j> hcom B 0 1
+      [j = 0 \/ j = 1 -> k. split [j = 0 -> (sec (f ((ret x) @ m))) @ k | j = 1 -> f ((ret x) @ m)]]
+      (f ((ret ((ret x) @ m)) @ j)))
+
+def qinvToEquiv.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x) : Equiv.{u, v} A B :=
+  haEquiv.{u, v} f g (qinvSec.{u, v} f g sec ret) ret (qinvCoh.{u, v} f g sec ret)
+
+-- Flagship equivalence: `Id A a b ≃ PathP (_. A) a b` at every universe level `u`!
+def idEquivPath.{u} {A : U u} (a b : A) : Equiv.{u, u} (Id A a b) (cPathP (_. A) a b) :=
+  qinvToEquiv.{u, u}
+    (fun (p : Id A a b) => idToPath.{u} p)
+    (fun (p : a = b) => pathToId.{u} p)
+    (fun (p : a = b) => idToPath_pathToId.{u} p)
+    (fun (q : Id A a b) => pathToId_idToPath.{u} q)
+
+-- 5. Function extensionality (`funextId`) & Univalence (`uaId`) for Swan's `Id`
+theorem funextId.{u, v} {A : U u} {B : U v} {f g : A -> B}
+    (h : Pi (x : A) -> Id B (f x) (g x)) : Id (A -> B) f g :=
+  pathToId.{max u v} (funext.{u, v} (fun x => idToPath.{v} (h x)))
+
+def uaId.{u} {A B : U u} (e : Equiv.{u, u} A B) : Id (U u) A B :=
+  pathToId.{succ u} (ua.{u} e)
+
+theorem uaId_beta.{u} {A B : U u} (e : Equiv.{u, u} A B) (a : A) :
+    (fst e) a = transportId.{succ u, u} (fun (X : U u) => X) (uaId.{u} e) a :=
+  let p : Path (U u) A B := ua.{u} e in
+  let hpath : transport.{succ u, u} (fun (X : U u) => X) (idToPath.{succ u} (uaId.{u} e)) a
+              = transportId.{succ u, u} (fun (X : U u) => X) (uaId.{u} e) a :=
+    idRec
+      (Y r. transport.{succ u, u} (fun (X : U u) => X) (idToPath.{succ u} r) a
+            = transportId.{succ u, u} (fun (X : U u) => X) r a)
+      _ _
+      (<i> coe (_. A) i 1 a)
+      (uaId.{u} e)
+  in
+  trans.{u} (uaBeta.{u} e a)
+    (trans.{u}
+      (ap.{succ u, u} (fun (q : Path (U u) A B) => transport.{succ u, u} (fun (X : U u) => X) q a)
+        (sym.{succ u} (idToPath_pathToId.{succ u} p)))
+      hpath)
+
+-- 6. Object-language failure of UIP for strict-`J` `Id` on `S1` (zero axioms!)
+def doubleCover (x : S1) : U 0 :=
+  match x return (_. U 0) with
+  | base => cBool 0
+  | loop i => uaNotPoly @ i
+  end
+
+def loopId : Id S1 base base :=
+  pathToId.{0} (<i> loop i)
+
+def parityPath (p : base = base) : Bool :=
+  coe (i. doubleCover (p @ i)) 0 1 true
+
+def boolDisc (b : Bool) : U 0 :=
+  match b return (_. U 0) with
+  | true => cUnit 0
+  | false => cEmpty 0
+  end
+
+theorem true_ne_false (p : true = false) : Empty :=
+  transport.{0, 0} boolDisc p tt
+
+theorem parity_loop_false : parityPath (<i> loop i) = false :=
+  sym.{0} (uaBeta.{0} notEquivPoly true)
+
+theorem loop_ne_refl_id (q : Id (Id S1 base base) loopId (@reflId.{0} S1 base)) : Empty :=
+  let pLoop : idToPath.{0} loopId = (<i> loop i) := idToPath_pathToId.{0} (<i> loop i) in
+  let pEq : idToPath.{0} loopId = (<i> base) :=
+    idToPath.{0} (apId.{0, 0} (fun (r : Id S1 base base) => idToPath.{0} r) q)
+  in
+  let loopEqRefl : (<i> loop i) = (<i> base) := trans.{0} (sym.{0} pLoop) pEq in
+  let falseEqTrue : false = true :=
+    trans.{0} (sym.{0} parity_loop_false) (ap.{0, 0} parityPath loopEqRefl)
+  in
+  true_ne_false (sym.{0} falseEqTrue)
+
+-- 7. Certified native C extraction entrypoints through Swan's `Id`, `J`, and `uaId`
+def addNat (m n : Nat) : Nat :=
+  match m with
+  | zero => n
+  | succ k => succ (addNat k n)
+  end
+
+theorem addNat_zero_r (n : Nat) : Id Nat (addNat n zero) n :=
+  match n return (x. Id Nat (addNat x zero) x) with
+  | zero => @reflId.{0} Nat zero
+  | succ k => apId.{0, 0} (fun (x : Nat) => succ x) (addNat_zero_r k)
+  end
+
+-- Erases the `Id` certificate and computes `m + n` at native speed via strict `J` β!
+def certIdAdd (m n : Nat) : Nat :=
+  fst
+    (idRec (y _. Nat) Nat (addNat m zero) (addNat m n) (@reflId.{0} Nat (addNat m zero)),
+     addNat_zero_r m)
+
+-- Transports a Boolean through `J` on Swan's `uaId.{0} notEquivPoly` — lowered to pure CoreIR!
+def certIdNotByUA (b : Bool) : Bool :=
+  transportId.{1, 0} (fun (X : U 0) => X) (uaId.{0} notEquivPoly) b
+
+-- Open `idRec` over a live `Id` argument (negative `LIVE_CUBICAL_OP` extraction test)
+def openIdUse (p : Id Nat zero zero) : Nat :=
+  idRec (y _. Nat) Nat zero zero p

@@ -500,8 +500,8 @@ Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR
   - `TyWf S Φ Γ A → HasType S Φ Γ a₀ A → HasType S Φ Γ a₁ A → TyWf S Φ Γ (.id A a₀ a₁)`.
   - Congruence `TyEq.id` and structural injectivity `TyEq.id_inj_ty`, `TmEq.id_inj_left`, `TmEq.id_inj_right`.
 - **Introduction (`HasType.idIn`, `TmEq.idIn_cong`):**
-  - `TyWf S Φ Γ A → HasType S Φ Γ a₀ A → HasType S Φ Γ a₁ A → HasType S Φ Γ p (.pathP A.dshift a₀ a₁) → TmEq S (φ :: Φ) Γ p (.plam a₀.dshift) (.pathP A.dshift a₀ a₁) → HasType S Φ Γ (.idIn φ p) (.id A a₀ a₁)`.
-  - `TmEq.idIn_cong`: interprovable cofibrations `CofEq Φ φ₁ φ₂` + equal paths `TmEq S Φ Γ p₁ p₂ (.pathP A.dshift a₀ a₁)` yield `TmEq S Φ Γ (.idIn φ₁ p₁) (.idIn φ₂ p₂) (.id A a₀ a₁)`.
+  - `TyWf S Φ Γ A → HasType S Φ Γ a₀ A → HasType S Φ Γ a₁ A → HasType S Φ Γ p (.pathP A.dshift a₀ a₁) → TmEq S (φ.dshift :: Φ.dshift) Γ.dshift (.papp p.dshift (.var 0)) a₀.dshift A.dshift → HasType S Φ Γ (.idIn φ p) (.id A a₀ a₁)`. *(The pointwise constancy premise `p↑ @ i ≡ a₀↑` under `(φ↑, Φ↑)` is equivalent to `p ≡ <_> a₀` by `PathP` η and matches `Kernel/Check.lean`'s direct `convTm` check.)*
+  - `TmEq.idIn_cong`: interprovable cofibrations `CofEq Φ φ₁ φ₂` + equal paths `TmEq S Φ Γ p₁ p₂ (.pathP A.dshift a₀ a₁)` + pointwise constancy on `p₁` yield `TmEq S Φ Γ (.idIn φ₁ p₁) (.idIn φ₂ p₂) (.id A a₀ a₁)`.
 - **Eliminator `J` (`HasType.idRec`, `TmEq.idRec_cong`, `TmEq.idRec_idIn`, `TmEq.idRec_fhcom`):**
   - `TyWf S Φ Γ A → HasType S Φ Γ a₀ A → TyWf S Φ (.snoc (.snoc Γ A) (.id A.tshift a₀.tshift (.var 0))) C → HasType S Φ Γ dTerm (C.tsubst2 a₀ (.reflId a₀)) → HasType S Φ Γ e (.id A a₀ a₁) → HasType S Φ Γ (.idRec A a₀ C dTerm e) (C.tsubst2 a₁ e)`.
   - **`TmEq.idRec_idIn` (Cartesian connection-free Swan reduction):**
