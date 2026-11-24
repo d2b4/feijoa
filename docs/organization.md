@@ -60,7 +60,7 @@ feijoa/
 ├── Feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
 │   ├── Syntax/                # Dim, Cof, Term, Subst, SubstLaws
-│   ├── Rules/                 # Cof, Judgments, Stability, Inversion
+│   ├── Rules/                 # Cof, Judgments, Stability/{SigFace,DSubst,TRen,TSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}
 │   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc}, Interp/{Base,Core,F3,Trunc,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve) & V2/ (AST, Lexer, Parser, PrettyV1, Validate, ElabIR, Unify, Tactic, Elab, Lower)
