@@ -96,4 +96,32 @@ theorem checkFiles_syms_sound
       cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) :=
   checkCharModules_syms_sound h
 
+/-- Pure top-level multi-file certifying checker for `V2` ergonomic `.fj` modules. -/
+def checkV2Files (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
+    Except V2.V2FrontErr V2.CheckV2Report :=
+  V2.checkV2CharModules (filesToCharMap files) (pathToModName root) fuel
+
+/-- **Top-Level Certifying `V2` File-Checking Soundness Theorem (ADR-15, ADR-05):**
+    Whenever `checkV2Files files root fuel = .ok report`:
+    1. Every declaration type skeleton AND every term-bodied transparent `def` body skeleton
+       in `report.v2Modules` matches `report.v1Report.modules` (`V2ModsMatch`), with zero `?h` holes.
+    2. Exact 1-to-1 declaration coverage (`allSourceDecls`) and `ElaboratesDecl` into `report.v1Report.sig`.
+    3. Core cubical signature validity `Feijoa.Rules.SigWf report.v1Report.sig`.
+    4. Sound transitive assumption ledger `AssumptionsSound`. -/
+theorem checkV2Files_sound
+    {files : ModulePath → Option String} {root : ModulePath} {fuel : Nat}
+    {report : V2.CheckV2Report}
+    (h : checkV2Files files root fuel = .ok report) :
+    V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
+    (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls report.v1Report.modules ∧
+     report.v1Report.sig.len = report.v1Report.decls.length) ∧
+    (∀ cd ∈ report.v1Report.decls,
+      report.v1Report.sig.lookup cd.declId = some cd.core ∧
+      ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+      (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+    SigWf report.v1Report.sig ∧
+    (AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
+     ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) :=
+  V2.checkV2CharModules_sound h
+
 end Feijoa.CLI

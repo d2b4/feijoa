@@ -27,6 +27,18 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-23 — Milestone `M5.1` Concluded: Mainline `V2` AST, Backwards-Compatible Parser, Verified Skeleton Validator & `--v1-strict`/`--emit-v1` CLI
+
+Landed the verified `V2` certifying front-end foundation under `Feijoa/Frontend/V2/{AST,Lexer,Parser,PrettyV1,Validate,Lower}.lean` (`7` new mainline modules, zero changes to `Syntax/`, `Rules/`, `Kernel/`, `Model/`, or `Extract/`), passing all 7 gates of `scripts/verify.sh` (`73/73` signature-pinned audited theorems, `61` mainline files, `0` warnings, `0` DAG/hygiene violations):
+
+- **Verified skeleton validator & constructive axiom discipline:** Factored `V2Leaf`/`V2UnOp`/`V2BinOp` cut `Validate.lean` to `1,072` LOC (`1.4 s` incremental build). Pinned `Feijoa.Frontend.checkSModules_sound`, `Feijoa.Frontend.V2.checkV2ModMatches_sound` (`[propext]`), `checkV2ModsMatches_sound` (`[propext]`), `checkV2ValidatedModules_sound` (`[propext, Quot.sound]`), `checkV2CharModules_sound` (`[propext, Quot.sound]`), and `CLI.checkV2Files_sound` in `Feijoa/Audit.lean` and `REQUIRED_THEOREMS`.
+- **CLI & backwards compatibility (`Main.lean`, `Feijoa/CLI/{Diagnostics,Check}.lean`, `tests/extraction.sh`, `FeijoaTests/V2.lean`):** Default `feijoa check` now runs the certifying `V2` pipeline while `--v1-strict` runs the directly verified `V1` LL(1) pipeline and `--emit-v1` prints canonical `V1` `.fj` source. Verified all 10 existing `examples/*.fj` files under BOTH default `V2` and `--v1-strict`, `--emit-v1` → `--v1-strict` round-trip, planted statement tampering (`V2_STMT_MISMATCH`), planted transparent-`def` tampering (`V2_BODY_MISMATCH`), `by { ... }` in transparent `def` (`TACTIC_IN_TRANSPARENT_DEF`), and named `?h` holes (`UNSOLVED_HOLE`).
+- **Process & engineering lessons discovered in `M5.1`:**
+  1. *Zero `String.toList` in `Feijoa/Frontend/V2/*` (ADR-05):* Matching tactic verb names with `"intro".toList` in `Parser.lean` initially leaked `Classical.choice` into `checkV2CharModules_sound`; switching to explicit `List Char` patterns (`['i', 'n', 't', 'r', 'o']`) restored strict `[propext, Quot.sound]` immediately (likewise avoid `(toString n).toList` in `M5.2`–`M5.4` by using a pure `natToChars` helper).
+  2. *Keep validator fuel independent of kernel `--fuel`:* Passing `fuel + 512` to `checkV2ModsMatches` while forwarding exact `fuel` to `checkSModules` keeps `--fuel 1` faithfully triggering kernel `OUT_OF_FUEL` (exit `3`) without spuriously exhausting AST validation depth.
+  3. *Multi-module `V2` header discovery in `Main.lean`:* `loadProjectMap`/`loadImportsIO` must dispatch on `v1Strict` (`parseChars` vs. `V2.parseV2Chars`) so `V2` modules importing other `V2` modules discover their transitive import closure cleanly.
+- **Next step:** Execute **Milestone `M5.2`** (`Feijoa/Frontend/V2/{ElabIR,Unify,Elab}.lean` — factored `ELeaf`/`EUnOp`/`EBinOp` IR, `{x : A}` implicits + `@f`, bidirectional `El`/code/`lift^k` coercion, dual `let`, scoped `(d, Φ, Γ)` `MetaStore`, and face-monotonic Miller pattern unification via `entailsDec`).
+
 ### 2026-11-23 — Milestone `M5.0` (PoC 7 Gate Cleared): Certifying `V2` Elaborator, Skeleton Validator & Proof-Engineering Lessons
 
 Completed **[PoC 7](experiments/poc7-v2-elab.md)** across [`Feijoa/Experiments/V2ElabCore.lean`](../Feijoa/Experiments/V2ElabCore.lean) (`1,448` LOC, `7.38 s`) and [`Feijoa/Experiments/V2Elab.lean`](../Feijoa/Experiments/V2Elab.lean) (`1,968` LOC, `28.94 s`), clearing the Phase 5 (`V2`) entry gate:

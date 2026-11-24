@@ -4,6 +4,7 @@ import Feijoa.Frontend.AST
 import Feijoa.Frontend.Grammar
 import Feijoa.Frontend.Parser
 import Feijoa.Frontend.Resolve
+import Feijoa.Frontend.V2
 
 /-!
 # Fragment `F1` Directly Verified `V1` Front End (`Feijoa.Frontend`)

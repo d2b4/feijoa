@@ -470,6 +470,85 @@ example :
 #print axioms Feijoa.Frontend.checkCharModules_sound
 #print axioms Feijoa.Frontend.checkCharModules_syms_sound
 
+/-! ## `V2` Certifying Ergonomic Front End (`Feijoa.Frontend.V2`, ADR-15) -/
+
+example :
+    ∀ {mods : List Feijoa.Frontend.SModule} {fuel : Nat}
+      {report : Feijoa.Frontend.CheckCharReport},
+      Feijoa.Frontend.checkSModules mods fuel = .ok report →
+      report.modules = mods ∧
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls mods ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ mods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.Frontend.checkSModules_sound
+
+example :
+    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.V2.V2MetaEnv}
+      {m2 : Feijoa.Frontend.V2.V2Module} {m1 : Feijoa.Frontend.SModule},
+      Feijoa.Frontend.V2.checkV2ModMatches fuel env m2 m1 = .ok env' →
+      Feijoa.Frontend.V2.V2ModMatches env m2 m1 env' :=
+  @Feijoa.Frontend.V2.checkV2ModMatches_sound
+
+example :
+    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.V2.V2MetaEnv}
+      {ms2 : List Feijoa.Frontend.V2.V2Module} {ms1 : List Feijoa.Frontend.SModule},
+      Feijoa.Frontend.V2.checkV2ModsMatches fuel env ms2 ms1 = .ok env' →
+      Feijoa.Frontend.V2.V2ModsMatch env ms2 ms1 env' :=
+  @Feijoa.Frontend.V2.checkV2ModsMatches_sound
+
+example :
+    ∀ {fuel : Nat} {v2Mods : List Feijoa.Frontend.V2.V2Module}
+      {v1Mods : List Feijoa.Frontend.SModule}
+      {env : Feijoa.Frontend.V2.V2MetaEnv} {report : Feijoa.Frontend.CheckCharReport},
+      Feijoa.Frontend.V2.checkV2ValidatedModules fuel v2Mods v1Mods = .ok (env, report) →
+      Feijoa.Frontend.V2.V2ModsMatch [] v2Mods v1Mods env ∧
+      report.modules = v1Mods ∧
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls v1Mods ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ v1Mods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.Frontend.V2.checkV2ValidatedModules_sound
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {report : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok report →
+      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
+      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
+       report.v1Report.sig.len = report.v1Report.decls.length) ∧
+      (∀ cd ∈ report.v1Report.decls,
+        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.v1Report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
+       ∀ cd ∈ report.v1Report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
+  @Feijoa.Frontend.V2.checkV2CharModules_sound
+
+#print axioms Feijoa.Frontend.checkSModules_sound
+#print axioms Feijoa.Frontend.V2.checkV2ModMatches_sound
+#print axioms Feijoa.Frontend.V2.checkV2ModsMatches_sound
+#print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
+#print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
+
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
 
 example :
@@ -590,6 +669,25 @@ example :
 
 example :
     ∀ {files : Feijoa.CLI.ModulePath → Option String}
+      {root : Feijoa.CLI.ModulePath} {fuel : Nat}
+      {report : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.CLI.checkV2Files files root fuel = .ok report →
+      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
+      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
+       report.v1Report.sig.len = report.v1Report.decls.length) ∧
+      (∀ cd ∈ report.v1Report.decls,
+        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.v1Report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
+       ∀ cd ∈ report.v1Report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
+  @Feijoa.CLI.checkV2Files_sound
+
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String}
       {root : Feijoa.CLI.ModulePath} {entry : String}
       {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
       {out : Feijoa.CLI.ExtractFileOutput},
@@ -619,6 +717,7 @@ example :
   @Feijoa.CLI.extractFromFiles_sound
 
 #print axioms Feijoa.CLI.checkFiles_sound
+#print axioms Feijoa.CLI.checkV2Files_sound
 #print axioms Feijoa.CLI.extractFromFiles_sound
 
 /-! ## Fragment `F2` — Layer 1: Cartesian Cofibrations & Entailment Decider (`Feijoa.Kernel.Cof`) -/

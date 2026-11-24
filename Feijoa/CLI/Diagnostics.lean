@@ -108,6 +108,8 @@ inductive DiagStage where
   | lex
   | parse
   | imports
+  | elab
+  | validate
   | resolve
   | kernel
   | extract
@@ -118,6 +120,8 @@ def DiagStage.render : DiagStage → String
   | .lex => "lex"
   | .parse => "parse"
   | .imports => "import"
+  | .elab => "elab"
+  | .validate => "validate"
   | .resolve => "resolve"
   | .kernel => "kernel"
   | .extract => "extract"
@@ -275,6 +279,68 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"kernel fuel exhausted during {fuelStageToString stage} of '{dStr}'",
         exitCode := 3 }
+
+def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
+  | .stmtMismatch mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .validate, code := "V2_STMT_MISMATCH",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"elaborated V1 type skeleton does not match V2 source statement for '{dStr}'" }
+  | .bodyMismatch mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .validate, code := "V2_BODY_MISMATCH",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"elaborated V1 body skeleton does not match V2 source definition for '{dStr}'" }
+  | .tacticInTransparentDef mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .validate, code := "TACTIC_IN_TRANSPARENT_DEF",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"tactic block 'by \{ ... }' is forbidden in transparent def '{dStr}'; use 'theorem' or 'opaque'" }
+  | .moduleHeaderMismatch mod =>
+      let mStr := modNameToString mod
+      { severity := .error, stage := .validate, code := "V2_MODULE_HEADER_MISMATCH",
+        moduleName := some mStr,
+        message := s!"elaborated V1 module header or imports do not match V2 module '{mStr}'" }
+  | .declCountMismatch mod =>
+      let mStr := modNameToString mod
+      { severity := .error, stage := .validate, code := "V2_DECL_COUNT_MISMATCH",
+        moduleName := some mStr,
+        message := s!"elaborated V1 declaration count does not match V2 module '{mStr}'" }
+  | .moduleCountMismatch =>
+      { severity := .error, stage := .validate, code := "V2_MODULE_COUNT_MISMATCH",
+        message := "elaborated V1 module count does not match parsed V2 module graph" }
+
+def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
+  | .unsolvedHole mod decl sp hole =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNSOLVED_HOLE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"unsolved named hole '?{nameToString hole}' in '{dStr}'" }
+  | .tacticInTransparentDef mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "TACTIC_IN_TRANSPARENT_DEF",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"tactic block 'by \{ ... }' is forbidden in transparent def '{dStr}'; use 'theorem' or 'opaque'" }
+  | .needsTypeDirectedElab mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NEEDS_ELAB",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expression in '{dStr}' requires type-directed V2 elaboration (arriving in M5.2–M5.4)" }
+
+def diagnosticOfV2CertErr : V2.V2CertErr → Diagnostic
+  | .valErr e => diagnosticOfV2ValErr e
+  | .v1Err e => diagnosticOfFrontErr e
+
+def diagnosticOfV2FrontErr : V2.V2FrontErr → Diagnostic
+  | .parseOrGraph e => diagnosticOfFrontErr e
+  | .elabErr e => diagnosticOfV2ElabErr e
+  | .certErr e => diagnosticOfV2CertErr e
 
 def lookupDeclLabel (decls : List CheckedDecl) (id : DeclId) : String :=
   match decls.find? (fun d => d.declId == id) with

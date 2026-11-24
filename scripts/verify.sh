@@ -43,6 +43,7 @@ if re.search(r'(?m)\bwarning:', out):
 # Theorems explicitly permitted to carry Lean 4.36.0 Init UTF-8 String Classical.choice (ADR-05).
 CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkFiles_sound",
+    "Feijoa.CLI.checkV2Files_sound",
     "Feijoa.CLI.extractFromFiles_sound",
 }
 
@@ -113,6 +114,12 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.loadModuleGraph_sound",
     "Feijoa.Frontend.checkCharModules_sound",
     "Feijoa.Frontend.checkCharModules_syms_sound",
+    "Feijoa.Frontend.checkSModules_sound",
+    # V2 Certifying Frontend (ADR-15)
+    "Feijoa.Frontend.V2.checkV2ModMatches_sound",
+    "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
+    "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
+    "Feijoa.Frontend.V2.checkV2CharModules_sound",
     # F1/F2/F3 Extract
     "Feijoa.Extract.extractToIRWith_sound_erased",
     "Feijoa.Extract.extractToIR_sound_erased",
@@ -121,8 +128,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.Extract.extractToIRWith_noPreconds_sound",
     "Feijoa.Extract.decodeJsonChars_encodeJsonChars",
     "Feijoa.Extract.decodeArgsChars_encodeArgsChars",
-    # F1/F2 CLI boundary
+    # F1/F2/V2 CLI boundary
     "Feijoa.CLI.checkFiles_sound",
+    "Feijoa.CLI.checkV2Files_sound",
     "Feijoa.CLI.extractFromFiles_sound",
 }
 

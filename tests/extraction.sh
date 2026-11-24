@@ -804,4 +804,67 @@ PY
   fi
 )
 
+echo "  -> Testing V2 certifying front end, --v1-strict, --emit-v1 round-trip & V2 negatives (M5.1)"
+for ex in examples/NatAdd.fj examples/Funext.fj examples/NatClient.fj examples/Path.fj examples/NatPaths.fj examples/Univalence.fj examples/BinNat.fj examples/List.fj examples/Circle.fj; do
+  lake exe feijoa check --v1-strict "$ex" > /dev/null
+done
+
+cat > "$scratch/V2CliSmoke.fj" <<'FJ'
+module Examples.V2CliSmoke
+def addPair (p : Nat * Nat) : Nat := fst p
+def reflNat (n : Nat) : Path Nat n n := <i> n
+def polyId : Pi (A : U 0) (x : El A) -> El A := fun (A : U 0) (x : El A) => x
+theorem reflThm (n : Nat) : n =[Nat] n := <i> n
+FJ
+lake exe feijoa check --json "$scratch/V2CliSmoke.fj" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert d["modules"] == ["Examples.V2CliSmoke"], d
+assert len(d["declarations"]) == 4, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
+lake exe feijoa check --emit-v1 "$scratch/V2CliSmoke.fj" > "$scratch/V2CliSmoke_emitted_v1.fj"
+lake exe feijoa check --v1-strict --json "$scratch/V2CliSmoke_emitted_v1.fj" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert d["modules"] == ["Examples.V2CliSmoke"], d
+assert len(d["declarations"]) == 4, d
+'
+
+cat > "$scratch/V2BadTacticDef.fj" <<'FJ'
+module Examples.V2BadTacticDef
+def bad (n : Nat) : Nat := by { exact n }
+FJ
+cat > "$scratch/V2BadHole.fj" <<'FJ'
+module Examples.V2BadHole
+def bad (n : Nat) : Nat := ?todo
+FJ
+set +e
+lake exe feijoa check --v1-strict --json "$scratch/V2CliSmoke.fj" 2> "$scratch/v1_rejects_v2.json" > /dev/null
+rc_v1_rej=$?
+lake exe feijoa check --json "$scratch/V2BadTacticDef.fj" 2> "$scratch/v2_tac_def.json" > /dev/null
+rc_v2_tac=$?
+lake exe feijoa check --json "$scratch/V2BadHole.fj" 2> "$scratch/v2_hole.json" > /dev/null
+rc_v2_hole=$?
+set -e
+if [[ "$rc_v1_rej" -ne 1 || "$rc_v2_tac" -ne 1 || "$rc_v2_hole" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for V2/V1-strict negative CLI checks, got $rc_v1_rej / $rc_v2_tac / $rc_v2_hole" >&2
+  exit 1
+fi
+python3 - "$scratch/v1_rejects_v2.json" "$scratch/v2_tac_def.json" "$scratch/v2_hole.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d1 = json.load(f)
+assert d1["status"] == "error" and d1["stage"] == "parse", d1
+with open(sys.argv[2]) as f:
+    d2 = json.load(f)
+assert d2["status"] == "error" and d2["stage"] == "elab" and d2["code"] == "TACTIC_IN_TRANSPARENT_DEF", d2
+with open(sys.argv[3]) as f:
+    d3 = json.load(f)
+assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSOLVED_HOLE", d3
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."

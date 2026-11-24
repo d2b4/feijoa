@@ -2314,6 +2314,68 @@ private theorem checkModList_sound {modsAll : List SModule} {fuel : Nat} :
       rw [hMap2, hMap1, List.append_assoc]
       rfl
 
+/-- Check an already-parsed topologically ordered list of canonical `V1` `SModule`s
+    through the verified resolver, elaborator, cubical kernel, and assumption ledger.
+    Reused by the certifying `V2` front end (`Feijoa.Frontend.V2`) so `V2` inherits
+    `ElaboratesDecl`, `SigWf`, `AssumptionsSound`, and symbol-table uniqueness with zero duplication. -/
+def checkSModules (mods : List SModule) (fuel : Nat) : Except FrontErr CheckCharReport := do
+  let st ← checkModList fuel initCheckState mods
+  .ok {
+    modules := mods
+    decls := st.revDecls.reverse
+    syms := st.syms.reverse
+    sig := st.sig
+    ledger := st.ledger
+  }
+
+/-- **Canonical `V1` Module-List Checking Soundness (strictly `[propext, Quot.sound]`):**
+    Whenever `checkSModules mods fuel = .ok report`, `report.modules = mods` and all
+    declaration coverage, `ElaboratesDecl`, `SigWf`, and `AssumptionsSound` invariants hold. -/
+theorem checkSModules_sound {mods : List SModule} {fuel : Nat} {report : CheckCharReport}
+    (h : checkSModules mods fuel = .ok report) :
+    report.modules = mods ∧
+    (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls mods ∧
+     report.sig.len = report.decls.length) ∧
+    (∀ cd ∈ report.decls,
+      report.sig.lookup cd.declId = some cd.core ∧
+      ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+      (∃ m ∈ mods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+    SigWf report.sig ∧
+    (AssumptionsSound report.sig report.ledger ∧
+     ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId) := by
+  unfold checkSModules at h
+  obtain ⟨st, hMods, hEq⟩ := except_bind_ok h
+  injection hEq with hrep; subst hrep
+  obtain ⟨hInv, hMap⟩ := checkModList_sound (fun _ hm => hm) (stateInv_init mods) hMods
+  simp only [initCheckState, List.reverse_nil, List.map_nil, List.nil_append] at hMap
+  refine ⟨rfl, ⟨hMap, ?_⟩, ?_, hInv.sigWf, ⟨hInv.assumps, ?_⟩⟩
+  · simp [hInv.lenEq]
+  · intro cd hcd
+    obtain ⟨hLook, _, hElab, hMod⟩ := hInv.declsOk cd (List.mem_reverse.mp hcd)
+    exact ⟨hLook, hElab, hMod⟩
+  · intro cd hcd
+    obtain ⟨_, hAss, _, _⟩ := hInv.declsOk cd (List.mem_reverse.mp hcd)
+    exact hAss
+
+/-- Symbol-table uniqueness & signature correspondence for `checkSModules`. -/
+theorem checkSModules_syms_sound {mods : List SModule} {fuel : Nat} {report : CheckCharReport}
+    (h : checkSModules mods fuel = .ok report) :
+    (∀ e1 ∈ report.syms, ∀ e2 ∈ report.syms, e1.mod = e2.mod → e1.name = e2.name → e1 = e2) ∧
+    (∀ e ∈ report.syms, ∃ cd ∈ report.decls,
+      cd.mod = e.mod ∧ cd.source.name = e.name ∧ cd.declId = e.declId ∧
+      cd.source.kind = e.kind ∧ report.sig.lookup e.declId = some cd.core) := by
+  unfold checkSModules at h
+  obtain ⟨st, hMods, hEq⟩ := except_bind_ok h
+  injection hEq with hrep; subst hrep
+  obtain ⟨hInv, _⟩ := checkModList_sound (fun _ hm => hm) (stateInv_init mods) hMods
+  refine ⟨?_, ?_⟩
+  · intro e1 he1 e2 he2 hmod hnm
+    exact hInv.symsUnique e1 (List.mem_reverse.mp he1) e2 (List.mem_reverse.mp he2) hmod hnm
+  · intro e he
+    obtain ⟨cd, hcd, h1, h2, h3, h4⟩ := hInv.symsMatch e (List.mem_reverse.mp he)
+    obtain ⟨hLook, _, _, _⟩ := hInv.declsOk cd hcd
+    exact ⟨cd, List.mem_reverse.mpr hcd, h1, h2, h3, h4, by rw [← h3]; exact hLook⟩
+
 /-- Top-level pure character-stream checker: loads the acyclic import graph rooted
     at `root`, lexes and parses every module, resolves names and elaborates every
     declaration, kernel-checks every declaration under budget `fuel`, and computes
