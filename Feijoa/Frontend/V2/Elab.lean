@@ -1361,6 +1361,17 @@ def elabV2Decls (fuel : Nat) (mod : ModName) (impMods : List ModName) :
       let (more, globals') ← elabV2Decls fuel mod impMods (gi :: globals) ds
       .ok (sd :: more, globals')
 
+/-- Elaborate declarations while recording the `List GlobalInfo` snapshot after each
+    declaration (for `V3` LSP incremental declaration-prefix caching). -/
+def elabV2DeclsTrace (fuel : Nat) (mod : ModName) (impMods : List ModName) :
+    List GlobalInfo → List V2Decl → Except V2ElabErr (List (SDecl × List GlobalInfo) × List GlobalInfo)
+  | globals, [] => .ok ([], globals)
+  | globals, d :: ds => do
+      let (sd, gi) ← elabV2Decl fuel mod impMods globals d
+      let globals1 := gi :: globals
+      let (more, globals') ← elabV2DeclsTrace fuel mod impMods globals1 ds
+      .ok ((sd, globals1) :: more, globals')
+
 def elabV2Module (fuel : Nat) (globals : List GlobalInfo) (m : V2Module) :
     Except V2ElabErr (SModule × List GlobalInfo) := do
   let impMods := m.imports.map Prod.snd
@@ -1378,6 +1389,42 @@ def elabV2ModulesAux (fuel : Nat) :
 
 def elabV2Modules (fuel : Nat) (mods : List V2Module) : Except V2ElabErr (List SModule) :=
   elabV2ModulesAux (fuel + 512) [] mods
+
+/-- Hint-assisted `V2 → V1` elaboration: whenever `hints m.name = some sm` supplies a
+    compatible cached canonical `V1` `SModule`, skips `elabV2Module` and reconstructs
+    `GlobalInfo` directly from `(m, sm)` (falling back to `elabV2Module` if `strict = false`
+    and `sm`'s headers don't match, or passing `sm` straight through to verified `Validate.lean`
+    when `strict = true` so tampered hints are surfaced explicitly). -/
+def elabV2ModulesWithHintsAux (fuel : Nat) (strict : Bool) (hints : ModName → Option SModule) :
+    List GlobalInfo → List V2Module → Except V2ElabErr (List SModule)
+  | _, [] => .ok []
+  | globals, m :: ms =>
+      match hints m.name with
+      | some sm =>
+          match globalInfosOfHint m sm globals with
+          | some globals' => do
+              let rest ← elabV2ModulesWithHintsAux fuel strict hints globals' ms
+              .ok (sm :: rest)
+          | none =>
+              if strict then do
+                let rest ← elabV2ModulesWithHintsAux fuel strict hints globals ms
+                .ok (sm :: rest)
+              else do
+                let (sm', globals') ← elabV2Module fuel globals m
+                let rest ← elabV2ModulesWithHintsAux fuel strict hints globals' ms
+                .ok (sm' :: rest)
+      | none => do
+          let (sm, globals') ← elabV2Module fuel globals m
+          let rest ← elabV2ModulesWithHintsAux fuel strict hints globals' ms
+          .ok (sm :: rest)
+
+def elabV2ModulesWithHints (fuel : Nat) (hints : ModName → Option SModule)
+    (mods : List V2Module) : Except V2ElabErr (List SModule) :=
+  elabV2ModulesWithHintsAux (fuel + 512) false hints [] mods
+
+def elabV2ModulesWithHintsStrict (fuel : Nat) (hints : ModName → Option SModule)
+    (mods : List V2Module) : Except V2ElabErr (List SModule) :=
+  elabV2ModulesWithHintsAux (fuel + 512) true hints [] mods
 
 /-! ## 4. Goal Inspection Pass for `feijoa check --goals` -/
 

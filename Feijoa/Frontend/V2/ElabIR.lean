@@ -1496,4 +1496,211 @@ def openGoalToDisplay (st : ElabState) (g : OpenGoal) : DisplayGoal :=
     locals := (convLocals g.lctx).reverse
     target := etmToSExprDisplay st g.dctx tNames g.target }
 
+/-! ## 6. Canonical `V1` `SExpr` → `ETm` Converter (for `V3` Hint-Assisted Cache Reuse) -/
+
+/-- Convert a surface `SLvl` directly to `ELvl` (zero `String`, strictly constructive). -/
+def slvlToELvl : SLvl → ELvl
+  | .nat n => ELvl.ofNat n
+  | .var x => .lparam x
+  | .succ l => .succ (slvlToELvl l)
+  | .lmax a b => .lmax (slvlToELvl a) (slvlToELvl b)
+
+/-- Find the 0-based de Bruijn index of `nm` in a binder name list. -/
+def lookupNameIdx (nm : Name) : List Name → Option Nat
+  | [] => none
+  | x :: xs =>
+      if nameEq x nm then some 0
+      else (lookupNameIdx nm xs).map (· + 1)
+
+/-- Convert a surface `SDim` into an `EDim` under `dNames`. -/
+def sdimToEDim (dNames : List Name) : SDim → Option EDim
+  | .zero => some .zero
+  | .one => some .one
+  | .var x => (lookupNameIdx x dNames).map .var
+
+/-- Convert a surface `SCof` into an `ECof` under `dNames`. -/
+def scofToECof (dNames : List Name) : SCof → Option ECof
+  | .eq r s => do return .eq (← sdimToEDim dNames r) (← sdimToEDim dNames s)
+  | .or a b => do return .or (← scofToECof dNames a) (← scofToECof dNames b)
+  | .and a b => do return .and (← scofToECof dNames a) (← scofToECof dNames b)
+  | .all i a => do return .all (← scofToECof (i :: dNames) a)
+
+/-- Convert a canonical `V1` `SExpr` back into `ETm` so cached `V1` hints can populate
+    `GlobalInfo` for downstream `V2` modules without re-elaborating unchanged dependencies. -/
+def sexprToETm (dNames tNames : List Name) : SExpr → Option ETm
+  | .empty => some (.leaf .empty)
+  | .unit => some (.leaf .unit)
+  | .bool => some (.leaf .bool)
+  | .nat => some (.leaf .nat)
+  | .s1 => some (.leaf .s1)
+  | .u l => some (.leaf (.u (slvlToELvl l)))
+  | .cEmpty l => some (.leaf (.cEmpty (slvlToELvl l)))
+  | .cUnit l => some (.leaf (.cUnit (slvlToELvl l)))
+  | .cBool l => some (.leaf (.cBool (slvlToELvl l)))
+  | .cNat l => some (.leaf (.cNat (slvlToELvl l)))
+  | .cS1 l => some (.leaf (.cS1 (slvlToELvl l)))
+  | .cU l j => some (.leaf (.cU (slvlToELvl l) (slvlToELvl j)))
+  | .tt => some (.leaf .tt)
+  | .true => some (.leaf .true)
+  | .false => some (.leaf .false)
+  | .zero => some (.leaf .zero)
+  | .nil => some (.leaf .nil)
+  | .base => some (.leaf .base)
+  | .north => some (.leaf .north)
+  | .south => some (.leaf .south)
+  | .abort => some (.leaf .abort)
+  | .var nm ls =>
+      match ls, lookupNameIdx nm tNames with
+      | [], some idx => some (.lvar idx)
+      | _, _ => some (.leaf (.gvar none nm (ls.map slvlToELvl)))
+  | .qvar mod nm ls => some (.leaf (.gvar (some mod) nm (ls.map slvlToELvl)))
+  | .el a => (sexprToETm dNames tNames a).map (.unOp .el)
+  | .lift a => (sexprToETm dNames tNames a).map (.unOp .lift)
+  | .list a => (sexprToETm dNames tNames a).map (.unOp .list)
+  | .cList a => (sexprToETm dNames tNames a).map (.unOp .cList)
+  | .susp a => (sexprToETm dNames tNames a).map (.unOp .susp)
+  | .cSusp a => (sexprToETm dNames tNames a).map (.unOp .cSusp)
+  | .trunc a => (sexprToETm dNames tNames a).map (.unOp .trunc)
+  | .cTrunc a => (sexprToETm dNames tNames a).map (.unOp .cTrunc)
+  | .inTrunc a => (sexprToETm dNames tNames a).map (.unOp .inTrunc)
+  | .succ a => (sexprToETm dNames tNames a).map (.unOp .succ)
+  | .inl a => (sexprToETm dNames tNames a).map (.unOp .inl)
+  | .inr a => (sexprToETm dNames tNames a).map (.unOp .inr)
+  | .fst a => (sexprToETm dNames tNames a).map (.unOp .fst)
+  | .snd a => (sexprToETm dNames tNames a).map (.unOp .snd)
+  | .sum a b => do return .binOp .sum (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
+  | .cSum a b => do return .binOp .cSum (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
+  | .cons a b => do return .binOp .cons (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
+  | .pair a b => do return .binOp .pair (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
+  | .app a b => do return .binOp .app (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
+  | .ann a b => do return .binOp .ann (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames b)
+  | .loop r => (sdimToEDim dNames r).map .loop
+  | .merid a r => do return .merid (← sexprToETm dNames tNames a) (← sdimToEDim dNames r)
+  | .squash x y r => do return .squash (← sexprToETm dNames tNames x) (← sexprToETm dNames tNames y) (← sdimToEDim dNames r)
+  | .pi x a b => do return .pi .explicit x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
+  | .sigma x a b => do return .sigma x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
+  | .pathP i a a0 a1 => do
+      return .pathP i (← sexprToETm (i :: dNames) tNames a)
+        (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
+  | .cPi x a b => do return .cPi x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
+  | .cSigma x a b => do return .cSigma x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
+  | .cPathP i a a0 a1 => do
+      return .cPathP i (← sexprToETm (i :: dNames) tNames a)
+        (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
+  | .id a a0 a1 => do
+      return .id (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
+  | .cId a a0 a1 => do
+      return .cId (← sexprToETm dNames tNames a) (← sexprToETm dNames tNames a0) (← sexprToETm dNames tNames a1)
+  | .idIn φ p => do return .idIn (← scofToECof dNames φ) (← sexprToETm dNames tNames p)
+  | .lam x a b => do return .lam x (← sexprToETm dNames tNames a) (← sexprToETm dNames (x :: tNames) b)
+  | .plam i b => do return .plam i (← sexprToETm (i :: dNames) tNames b)
+  | .papp p r => do return .papp (← sexprToETm dNames tNames p) (← sdimToEDim dNames r)
+  | .split φ t ψ u => do
+      return .split (← scofToECof dNames φ) (← sexprToETm dNames tNames t)
+        (← scofToECof dNames ψ) (← sexprToETm dNames tNames u)
+  | .glue φ T e B => do
+      return .glue (← scofToECof dNames φ) (← sexprToETm dNames tNames T)
+        (← sexprToETm dNames tNames e) (← sexprToETm dNames tNames B)
+  | .cGlue φ t e b => do
+      return .cGlue (← scofToECof dNames φ) (← sexprToETm dNames tNames t)
+        (← sexprToETm dNames tNames e) (← sexprToETm dNames tNames b)
+  | .glueTm φ T e t B a => do
+      return .glueTm (← scofToECof dNames φ) (← sexprToETm dNames tNames T)
+        (← sexprToETm dNames tNames e) (← sexprToETm dNames tNames t)
+        (← sexprToETm dNames tNames B) (← sexprToETm dNames tNames a)
+  | .unglue φ e B g => do
+      return .unglue (← scofToECof dNames φ) (← sexprToETm dNames tNames e)
+        (← sexprToETm dNames tNames B) (← sexprToETm dNames tNames g)
+  | .com i A r r' φ j t b => do
+      return .com i (← sexprToETm (i :: dNames) tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r')
+        (← scofToECof dNames φ) j (← sexprToETm (j :: dNames) tNames t)
+        (← sexprToETm dNames tNames b)
+  | .fhcom A r r' φ j t b => do
+      return .fhcom (← sexprToETm dNames tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r')
+        (← scofToECof dNames φ) j (← sexprToETm (j :: dNames) tNames t)
+        (← sexprToETm dNames tNames b)
+  | .coe i A r r' b => do
+      return .coe i (← sexprToETm (i :: dNames) tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+  | .coeSusp i A r r' b => do
+      return .coeSusp i (← sexprToETm (i :: dNames) tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+  | .coeTrunc i A r r' b => do
+      return .coeTrunc i (← sexprToETm (i :: dNames) tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+  | .coeId i A a0 a1 r r' b => do
+      return .coeId i (← sexprToETm (i :: dNames) tNames A)
+        (← sexprToETm (i :: dNames) tNames a0) (← sexprToETm (i :: dNames) tNames a1)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r') (← sexprToETm dNames tNames b)
+  | .hcom A r r' φ j t b => do
+      return .hcom (← sexprToETm dNames tNames A)
+        (← sdimToEDim dNames r) (← sdimToEDim dNames r')
+        (← scofToECof dNames φ) j (← sexprToETm (j :: dNames) tNames t)
+        (← sexprToETm dNames tNames b)
+  | .emptyRec x C t => do
+      return .emptyRec x (← sexprToETm dNames (x :: tNames) C) (← sexprToETm dNames tNames t)
+  | .boolRec x C t u0 u1 => do
+      return .boolRec x (← sexprToETm dNames (x :: tNames) C)
+        (← sexprToETm dNames tNames t) (← sexprToETm dNames tNames u0) (← sexprToETm dNames tNames u1)
+  | .natRec x C z k r s t => do
+      return .natRec x (← sexprToETm dNames (x :: tNames) C)
+        (← sexprToETm dNames tNames z) k r (← sexprToETm dNames (r :: k :: tNames) s)
+        (← sexprToETm dNames tNames t)
+  | .sumRec x C a u b v t => do
+      return .sumRec x (← sexprToETm dNames (x :: tNames) C)
+        a (← sexprToETm dNames (a :: tNames) u)
+        b (← sexprToETm dNames (b :: tNames) v) (← sexprToETm dNames tNames t)
+  | .listRec x C z h t r c xs => do
+      return .listRec x (← sexprToETm dNames (x :: tNames) C)
+        (← sexprToETm dNames tNames z) h t r (← sexprToETm dNames (r :: t :: h :: tNames) c)
+        (← sexprToETm dNames tNames xs)
+  | .s1Rec x C b i l sc => do
+      return .s1Rec x (← sexprToETm dNames (x :: tNames) C)
+        (← sexprToETm dNames tNames b) i (← sexprToETm (i :: dNames) tNames l) (← sexprToETm dNames tNames sc)
+  | .suspRec x C nT sT a i m sc => do
+      return .suspRec x (← sexprToETm dNames (x :: tNames) C)
+        (← sexprToETm dNames tNames nT) (← sexprToETm dNames tNames sT)
+        a i (← sexprToETm (i :: dNames) (a :: tNames) m) (← sexprToETm dNames tNames sc)
+  | .truncRec x C a f sq sc => do
+      return .truncRec x (← sexprToETm dNames (x :: tNames) C)
+        a (← sexprToETm dNames (a :: tNames) f) (← sexprToETm dNames tNames sq) (← sexprToETm dNames tNames sc)
+  | .idRec y p C A a0 d e => do
+      return .idRec y p (← sexprToETm dNames (p :: y :: tNames) C)
+        (← sexprToETm dNames tNames A) (← sexprToETm dNames tNames a0)
+        (← sexprToETm dNames tNames d) (← sexprToETm dNames tNames e)
+
+/-- Annotate outer `ETm.pi` binder modes from a `V2Decl`'s declared `BinderMode` list. -/
+def applyBinderModes : List BinderMode → ETm → ETm
+  | m :: ms, .pi _ x A B => .pi m x A (applyBinderModes ms B)
+  | _, t => t
+
+/-- Reconstruct `List GlobalInfo` for downstream modules from a cached `V1` `SModule` hint
+    paired with its `V2Module` (returning `none` if headers/decl counts/names diverge). -/
+def globalInfosOfHint (m : V2Module) (sm : SModule) (globals : List GlobalInfo) :
+    Option (List GlobalInfo) :=
+  let rec go : List GlobalInfo → List V2Decl → List SDecl → Option (List GlobalInfo)
+    | acc, [], [] => some acc
+    | acc, vd :: vds, sd :: sds =>
+        if nameEq vd.name sd.name && decide (vd.kind = sd.kind) &&
+           decide (vd.levelParams = sd.levelParams) then do
+          let tyRaw ← sexprToETm [] [] sd.ty
+          let modes := declModes vd
+          let ty := applyBinderModes modes tyRaw
+          let body? ←
+            match sd.kind, sd.body with
+            | .defDecl, some b => (sexprToETm [] [] b).map some
+            | _, _ => some none
+          let gi : GlobalInfo :=
+            { mod := m.name, name := sd.name, levelParams := sd.levelParams,
+              ty := ty, modes := modes, body? := body? }
+          go (gi :: acc) vds sds
+        else none
+    | _, _, _ => none
+  if modNameEq m.name sm.name &&
+     decide (m.imports.map Prod.snd = sm.imports.map Prod.snd) then
+    go globals m.decls sm.decls
+  else none
+
 end Feijoa.Frontend.V2

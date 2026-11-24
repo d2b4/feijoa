@@ -128,12 +128,15 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.checkCharModules_sound",
     "Feijoa.Frontend.checkCharModules_syms_sound",
     "Feijoa.Frontend.checkSModules_sound",
-    # V2 Certifying Frontend (ADR-15)
+    "Feijoa.Frontend.checkSModules_resume_sound",
+    "Feijoa.Frontend.checkDeclPrefix_resume_sound",
+    # V2 Certifying Frontend (ADR-15) & V3 Hint-Assisted Cache Revalidation (ADR-16)
     "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
     "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModules_sound",
+    "Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound",
     # F1/F2/F3 Extract
     "Feijoa.Extract.extractToIRWith_sound_erased",
     "Feijoa.Extract.extractToIR_sound_erased",

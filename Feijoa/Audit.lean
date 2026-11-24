@@ -641,12 +641,81 @@ example :
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
   @Feijoa.Frontend.V2.checkV2CharModules_sound
 
+example :
+    ∀ {pref suffix : List Feijoa.Frontend.SModule} {stPref : Feijoa.Frontend.CheckState}
+      {fuel : Nat} {report : Feijoa.Frontend.CheckCharReport},
+      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState pref = .ok stPref →
+      Feijoa.Frontend.checkSModulesFrom pref suffix stPref fuel = .ok report →
+      Feijoa.Frontend.checkSModules (pref ++ suffix) fuel = .ok report ∧
+      report.modules = pref ++ suffix ∧
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls (pref ++ suffix) ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ pref ++ suffix, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.Frontend.checkSModules_resume_sound
+
+example :
+    ∀ {deps : List Feijoa.Frontend.SModule} {m : Feijoa.Frontend.SModule}
+      {prefDecls tailDecls : List Feijoa.Frontend.SDecl}
+      {stDeps stDecls : Feijoa.Frontend.CheckState}
+      {fuel : Nat} {report : Feijoa.Frontend.CheckCharReport},
+      m.decls = prefDecls ++ tailDecls →
+      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState deps = .ok stDeps →
+      Feijoa.Frontend.checkModDecls fuel m.name (m.imports.map Prod.snd) stDeps prefDecls = .ok stDecls →
+      Feijoa.Frontend.checkDeclPrefixFrom deps m prefDecls tailDecls stDecls fuel = .ok report →
+      Feijoa.Frontend.checkSModules (deps ++ [m]) fuel = .ok report ∧
+      report.modules = deps ++ [m] ∧
+      (report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls (deps ++ [m]) ∧
+       report.sig.len = report.decls.length) ∧
+      (∀ cd ∈ report.decls,
+        report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m' ∈ deps ++ [m], m'.name = cd.mod ∧ cd.impMods = m'.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+       ∀ cd ∈ report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId) :=
+  @Feijoa.Frontend.checkDeclPrefix_resume_sound
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {report : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.Frontend.V2.checkV2CharModulesWithHints files hints root fuel = .ok report →
+      Feijoa.Frontend.V2.V2ModuleGraphValid files root report.v2Modules ∧
+      (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
+      Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
+      (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
+        Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
+       report.v1Report.sig.len = report.v1Report.decls.length) ∧
+      (∀ cd ∈ report.v1Report.decls,
+        report.v1Report.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf report.v1Report.sig ∧
+      (Feijoa.Frontend.AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
+       ∀ cd ∈ report.v1Report.decls,
+         cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
+  @Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
+
 #print axioms Feijoa.Frontend.checkSModules_sound
+#print axioms Feijoa.Frontend.checkSModules_resume_sound
+#print axioms Feijoa.Frontend.checkDeclPrefix_resume_sound
 #print axioms Feijoa.Frontend.V2.loadV2ModuleGraph_sound
 #print axioms Feijoa.Frontend.V2.checkV2ModMatches_sound
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_sound
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
+#print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
 
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 6: Verified Program Extraction (`CoreIR`, Residualizer & JSON Codec) -/
 

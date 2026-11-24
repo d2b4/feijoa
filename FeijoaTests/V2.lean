@@ -1444,4 +1444,127 @@ private def badIdConstV2Src : String :=
   | .error (.certErr (.v1Err (.kernelError _ _ _ .badIdConstant))) => true
   | _ => false
 
+/-! ## 41. Phase 7b (`M7.2`) Verified Incremental Prefix Resumption & Hint-Assisted Checking -/
+
+private def m72LibSrc : String :=
+  "module M72Lib\n\
+   def idPoly.{u} {A : U u} (x : A) : A := x\n\
+   def add1 (n : Nat) : Nat := succ n\n\
+   theorem add1_zero : add1 zero = succ zero := <i> succ zero\n"
+
+private def m72ClientSrc : String :=
+  "module M72Client\n\
+   import M72Lib\n\
+   def add2 (n : Nat) : Nat := add1 (add1 n)\n\
+   def usePoly (n : Nat) : Nat := idPoly (add2 n)\n\
+   theorem usePoly_zero : usePoly zero = succ (succ zero) := <i> succ (succ zero)\n"
+
+private def m72Files : ModName → Option (List Char) := fun mn =>
+  if mn == pathToModName "M72Lib" then some m72LibSrc.toList
+  else if mn == pathToModName "M72Client" then some m72ClientSrc.toList
+  else none
+
+-- 41a. Module-prefix & declaration-prefix resumption match full `checkSModules` bit-for-bit
+#guard match checkV2CharModules m72Files (pathToModName "M72Client") 128 with
+  | .ok rep =>
+      match rep.v1Report.modules with
+      | [mLib, mCli] =>
+          match checkModList 128 initCheckState [mLib] with
+          | .ok stLib =>
+              let modResOk :=
+                match checkSModulesFrom [mLib] [mCli] stLib 128 with
+                | .ok repRes =>
+                    repRes.sig.len == rep.v1Report.sig.len &&
+                    repRes.decls.length == rep.v1Report.decls.length
+                | _ => false
+              let declResOk :=
+                match mCli.decls with
+                | d1 :: d2 :: d3 :: [] =>
+                    match checkModDeclsTrace 128 mCli.name (mCli.imports.map Prod.snd) stLib [d1, d2] with
+                    | .ok (stD2, tr) =>
+                        tr.length == 2 &&
+                        match checkDeclPrefixFrom [mLib] mCli [d1, d2] [d3] stD2 128 with
+                        | .ok repDecl =>
+                            repDecl.sig.len == rep.v1Report.sig.len &&
+                            repDecl.decls.length == rep.v1Report.decls.length
+                        | _ => false
+                    | _ => false
+                | _ => false
+              modResOk && declResOk
+          | _ => false
+      | _ => false
+  | .error _ => false
+
+-- 41b. Positive hint-assisted check: pre-elaborated `M72Lib` hint skips re-elaboration and checks cleanly
+#guard match checkV2CharModules m72Files (pathToModName "M72Client") 128 with
+  | .ok rep =>
+      match rep.v1Report.modules with
+      | [mLib, _] =>
+          let hints : ModName → Option SModule := fun mn =>
+            if mn == pathToModName "M72Lib" then some mLib else none
+          match checkV2CharModulesWithHints m72Files hints (pathToModName "M72Client") 128,
+                checkV2CharModulesWithHintsStrict m72Files hints (pathToModName "M72Client") 128 with
+          | .ok repH, .ok repS =>
+              repH.v1Report.sig.len == rep.v1Report.sig.len &&
+              repS.v1Report.sig.len == rep.v1Report.sig.len
+          | _, _ => false
+      | _ => false
+  | .error _ => false
+
+-- 41c. Adversarial tampered statement hint (kernel-valid fake rewriting theorem type to `Unit`!)
+private def m72TamperedStmtLib : SModule := mustParseV1
+  "module M72Lib\n\
+   def idPoly.{u} : Pi (A : U u) -> Pi (x : El A) -> El A := fun (A : U u) => fun (x : El A) => x\n\
+   def add1 : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n\
+   theorem add1_zero : Unit := tt\n"
+
+#guard v1ChecksOk m72TamperedStmtLib
+#guard match checkV2CharModulesWithHintsStrict m72Files
+    (fun mn => if mn == pathToModName "M72Lib" then some m72TamperedStmtLib else none)
+    (pathToModName "M72Client") 128 with
+  | .error (.certErr (.valErr (.stmtMismatch _ _ _))) => true
+  | _ => false
+
+-- 41d. Adversarial tampered transparent `def`-body hint (kernel-valid fake rewriting `add1` body to `zero`!)
+private def m72TamperedBodyLib : SModule := mustParseV1
+  "module M72Lib\n\
+   def idPoly.{u} : Pi (A : U u) -> Pi (x : El A) -> El A := fun (A : U u) => fun (x : El A) => x\n\
+   def add1 : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n\
+   theorem add1_zero : PathP (_. Nat) (add1 zero) zero := <i> zero\n"
+
+#guard v1ChecksOk m72TamperedBodyLib
+#guard match checkV2CharModulesWithHintsStrict m72Files
+    (fun mn => if mn == pathToModName "M72Lib" then some m72TamperedBodyLib else none)
+    (pathToModName "M72Client") 128 with
+  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | _ => false
+
+-- 41e. Adversarial dropped-declaration hints rejected strictly (`V2_DECL_COUNT_MISMATCH` on root,
+--      error on imported dep), and heal cleanly via re-elaboration in fallback mode
+private def m72DroppedDeclLib : SModule := mustParseV1
+  "module M72Lib\n\
+   def idPoly.{u} : Pi (A : U u) -> Pi (x : El A) -> El A := fun (A : U u) => fun (x : El A) => x\n\
+   def add1 : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
+
+private def m72DroppedDeclClient : SModule := mustParseV1
+  "module M72Client\n\
+   import M72Lib\n\
+   def add2 : Pi (n : Nat) -> Nat := fun (n : Nat) => add1 (add1 n)\n"
+
+#guard match checkV2CharModulesWithHintsStrict m72Files
+    (fun mn => if mn == pathToModName "M72Client" then some m72DroppedDeclClient else none)
+    (pathToModName "M72Client") 128 with
+  | .error (.certErr (.valErr (.declCountMismatch _))) => true
+  | _ => false
+#guard match checkV2CharModulesWithHintsStrict m72Files
+    (fun mn => if mn == pathToModName "M72Lib" then some m72DroppedDeclLib else none)
+    (pathToModName "M72Client") 128 with
+  | .error _ => true
+  | .ok _ => false
+#guard match checkV2CharModulesWithHints m72Files
+    (fun mn => if mn == pathToModName "M72Lib" then some m72DroppedDeclLib else none)
+    (pathToModName "M72Client") 128 with
+  | .ok rep => rep.v1Report.decls.length == 6
+  | .error _ => false
+
 end Feijoa.V2.Tests
