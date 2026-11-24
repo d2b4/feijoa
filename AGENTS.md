@@ -33,21 +33,22 @@ Read only the documents relevant to your task:
 3. **Evolve one mainline codebase; isolate experiments.** *Why:* Copying whole language rungs caused ~31% line duplication in Loquat before refactoring. Keep mainline `Feijoa/` as one evolving codebase across `F1`–`F4`, and place trial code under `Feijoa/Experiments/` (not imported by `Feijoa.lean` or `Main.lean`) until it graduates or is retired.
 4. **Keep dependency edges acyclic.** *Why:* Reverse imports (e.g., `Kernel` importing `Frontend` or `Model`) break modularity and leak axioms across layers. Follow the DAG in [`docs/organization.md`](docs/organization.md#codebase-layout-and-dependency-direction), or propose a DAG change with rationale if a design genuinely needs it.
 5. **Pair positive checks with negative tests.** *Why:* Soundness proofs catch implementation bugs inside verified code; negative tests catch specification omissions and CLI/driver bugs.
-6. **Log questions, trials, and alternatives.** *Why:* Future sessions start fresh and need to know what was tried, what numbers came back, and what failed so effort is not repeated. Update [`docs/research-log.md`](docs/research-log.md) and [`docs/capability-map.md`](docs/capability-map.md) as you learn.
-7. **Keep Lean modules modular (`~1,000–1,800` LOC) and batch compiler fixes.** *Why:* Re-elaborating monolithic `4,000–8,000`-LOC proof files takes `15–30 s` per tweak and magnifies error loops. Split large developments along dependency seams with thin re-export barrels, grep upstream signatures before authoring a new module, and sweep all errors from a failed `lake build` log in one batch before rebuilding.
+6. **Keep single-source doc ownership & log trials.** *Why:* Repeating live counts or scope across overview pages causes drift. Let `PLAN.md` own active scope, `Feijoa/Audit.lean` + `scripts/verify.sh` own live theorem/file counts, `docs/design/extraction.md` own the native extraction TCB, and `docs/research-log.md` own dated trials and reproducible measurements.
+7. **Keep Lean modules modular (`~1,000–1,800` LOC), keep `lake test` fast, and batch compiler fixes.** *Why:* Re-elaborating monolithic `4,000–8,000`-LOC proof files takes `15–30 s` per tweak, and running multi-declaration `checkCharModules` + `extractToIR` inside Lean's uncompiled kernel `rfl` reducer can take `>100 s` per test file. Split large developments along dependency seams with thin re-export barrels, put multi-declaration `.fj` end-to-end checks in compiled `tests/extraction.sh` and core-`Sig` `rfl` checks in modular `FeijoaTests/*`, grep upstream signatures once before authoring a module, and sweep all errors from a failed `lake build` log in one batch before rebuilding the narrowest affected target.
 
-## Build and verification commands
+## Build, benchmark, and verification commands
 
 Run from the repository root:
 
 ```sh
-bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene, native extraction
+bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene/DAG, native extraction
+bash scripts/bench.sh                          # reproducible CLI check, native C, and hot-loop univalence benchmarks
 lake build                                     # build mainline targets (Feijoa, feijoa)
-lake test                                      # run FeijoaTests and FeijoaTests.Negative
-lake exe feijoa check examples/Path.fj         # check a V1 .fj module and print its assumption ledger
-lake exe feijoa check --json examples/NatPaths.fj
-lake exe feijoa extract --verify examples/NatPaths.fj --entry Examples.NatPaths.certAddComm --output /tmp/VerifyCertAddComm.lean
-lake env lean /tmp/VerifyCertAddComm.lean      # verify emitted Lean agrees with CoreIR by rfl
+lake test                                      # run modular FeijoaTests/* suites in parallel
+lake exe feijoa check examples/Circle.fj       # check a V1 .fj module and print its assumption ledger
+lake exe feijoa check --json examples/List.fj
+lake exe feijoa extract --verify examples/List.fj --entry Examples.ListOps.certAppend --output /tmp/VerifyCertAppend.lean
+lake env lean /tmp/VerifyCertAppend.lean       # verify emitted Lean agrees with CoreIR by rfl
 bash tests/extraction.sh                       # end-to-end CLI, --verify, and standalone native C tests
 git diff --check
 ```

@@ -2,13 +2,15 @@ import Feijoa.Syntax
 import Feijoa.Rules.Cof
 
 /-!
-# Fragment `F2`/`F3` Declarative Typing & Equality Judgments (`Feijoa.Rules.Judgments`)
+# Fragment `F1`–`F4` Declarative Typing & Equality Judgments (`Feijoa.Rules.Judgments`)
 
-Authoritative declarative specification of Fragments `F1`–`F3` matching
-`docs/design/rule-sheet.md` §§1–3: dependent path core, Cartesian cofibrations
+Authoritative declarative specification of Fragments `F1`–`F4` matching
+`docs/design/rule-sheet.md` §§1–4: dependent path core, Cartesian cofibrations
 and dependent Kan `com`/`fhcom`, predicative Tarski universes `U l`/`El`/`lift`,
 `Glue`/`glueTm`/`unglue`, Angiuli et al. §§2.11–2.12 `com` in `Glue` and `U l`,
-and structural type-former injectivity rules for `Sum`/`Π`/`Σ`/`PathP`/`U`.
+structural type-former injectivity rules for `Sum`/`Π`/`Σ`/`PathP`/`U`/`List`,
+built-in polymorphic `List A`, and Circle HIT `S¹` (`base`, `loop`, `s1Rec`,
+`s1RecFhcomReduct`).
 
 All rules include explicit well-formedness premises so signature weakening, face
 weakening/cut, dimension substitution (including diagonals), term renaming, and

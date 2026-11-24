@@ -69,7 +69,7 @@ feijoa/
 │   ├── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 │   └── Experiments/           # Concluded PoC 1–6 reference code (never imported by Feijoa.lean)
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
-├── FeijoaTests/               # Modular positive (Core, Frontend, ExtractF1, ExtractF2, Kan, F3, F4) & Negative.lean suites
+├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4) & Negative.lean suites
 ├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths, Univalence, BinNat, List, Circle)
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
@@ -150,10 +150,10 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 2. **Warning-free mainline build (`[2/7]`):** `lake build` compiles mainline `Feijoa` and `feijoa` with zero errors and zero compiler warnings.
 3. **Unit and negative tests (`[3/7]`):** `lake test` executes `FeijoaTests` and `FeijoaTests.Negative`, covering scope/syntax errors, false path boundaries, `F2` cofibrations (`i = 0 ∨ i = 1` rejection) and Kan systems, statement faithfulness, fuel exhaustion, JSON codec rejections, and `LIVE_CUBICAL_OP` / axiom-export rejections.
 4. **Axiom & signature audit (`[4/7]`):** Build and run [Feijoa/Audit.lean](../Feijoa/Audit.lean) and inspect `#print axioms` mechanically:
-   - Every claimed headline theorem (`45/45`) appears in `Feijoa/Audit.lean` with *both* an explicit `example : <type> :=` signature pin and a `#print axioms` check, validated against Gate `[4/7]`'s `REQUIRED_THEOREMS` inventory.
+   - Every claimed headline theorem (`Feijoa/Audit.lean` holds the authoritative live count) appears with *both* an explicit `example : <type> :=` signature pin and a `#print axioms` check, validated against Gate `[4/7]`'s `REQUIRED_THEOREMS` inventory.
    - Zero occurrences of `sorryAx`, `Lean.ofReduceBool`, or `Lean.trustCompiler` everywhere.
    - Strictly `[propext, Quot.sound]` on all constructive core theorems; `Classical.choice` is rejected unless the theorem is on the explicit ADR-05 allowlist (currently only the two UTF-8 `String` CLI wrappers `Feijoa.CLI.checkFiles_sound` and `Feijoa.CLI.extractFromFiles_sound`).
-5. **Source hygiene & DAG scan (`[5/7]`):** Scan all `43` mainline Lean files (stripping comments and string literals) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`).
+5. **Source hygiene & DAG scan (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`).
 6. **CLI & native extraction integration tests (`[6/7]`):** Run [tests/extraction.sh](../tests/extraction.sh) to check all `examples/*.fj` modules, verify negative CLI diagnostics and exit codes (`1`/`2`/`3`), kernel-check `--verify` emissions (`exported_matches_ir := rfl`), compile standalone zero-import Lean files via `lean -c` and `leanc`, and execute the native binaries on unbounded JSON inputs.
 7. **Diff hygiene (`[7/7]`):** `git diff --check` passes cleanly.
 

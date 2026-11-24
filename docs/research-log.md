@@ -24,6 +24,14 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-23 — `M4.8` (v1.0.1 Polish): `rule-sheet.md` Specification-Fidelity Audit & `70×` Faster `Extract` Unit Tests
+
+- **Line-by-line specification audit (`docs/design/rule-sheet.md` vs. `Feijoa/Rules/Judgments.lean`):**
+  - Synced `docs/design/rule-sheet.md`, `docs/design/README.md`, `docs/design/kernel.md`, `Feijoa/Rules/Judgments.lean` module header, and `AGENTS.md` to v1 (`F1`–`F4`), fixing six concrete doc-vs-code discrepancies: annotated `glueTm φ T e B t a` and `unglue φ e B g` core constructors, explicit structural type-former injectivity rules in `TyEq` (`sum_inj_*`, `pi_inj_*`, `sigma_inj_*`, `pathP_inj_ty`, `u_pred_inj`, `u_succ_cong`, `list_inj`), `Ty.isDiscreteHead` covering `.empty`/`.bool`/`.nat`/`.sum`/`.list`/`.s1`, `s1RecFhcomReduct` exact RHS, and exact `S¹` theorem scope (`winding_*` + `loop_ne_refl` + `circle_loop_refl_path_empty` in v1; full `Ω¹(S¹) ≃ ℤ` post-v1).
+- **Measured `FeijoaTests/Extract.lean` speedup (`171.80 s → 2.45 s`, `70×` faster):**
+  - Replaced the two oversized kernel-`rfl` `List Char` parsing+extraction blocks (`ExtractF1.lean` `55.34 s` + `ExtractF2.lean` `116.46 s`) with direct core-`Sig` `checkSig 32` + `extractToIR 32` + `IRExpr.eval` `rfl` checks covering all 12 `F1`/`F2` entries (plus `hasErasedInputPreconds` assertions on `certAdd` and `transportCert`) and a compact 2-line `checkCharModules` → `extractToIR` smoke test, while `tests/extraction.sh` continues exercising full `.fj` files via the compiled CLI.
+  - Merged `ExtractF1` + `ExtractF2` back into a single `2.45 s` `FeijoaTests/Extract.lean`, dropping the critical path of a full parallel `lake test` from `217.16 s` (monolithic) → `116.46 s` (`M4.7d`) → **`~50.5 s`** (`F3.lean` / `Frontend.lean`, **`4.3×` faster** than monolithic!).
+
 ### 2026-11-23 — Post-Review v1 Hardening (`M4.7a`–`M4.7d`): Semantic UIP Failure, Certified Precondition Metadata, RFC 8259 Hardening, Reproducible Benchmarks & Modular Tests
 
 Assessed an external audit conducted at commit `d6ba814` (`M4.1`) against the completed v1 codebase (`a33ff5a`), confirmed all four main findings plus secondary codec, benchmark-reproducibility, and test-build observations, and closed them across four verified commits:

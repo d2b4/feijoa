@@ -23,7 +23,7 @@ Implementing a verified kernel in Lean 4 introduces three hard constraints that 
 
 Feijoa has **two distinct variable scopes** (`Ψ` of `d` dimensions, `Γ` of `n` terms) plus resolved global indices (`DeclId := Nat`) into `S`. Following [PoC 2](../experiments/poc2-binders.md), [PoC 5](../experiments/poc5-cubical-nbe.md), and [PoC 6](../experiments/poc6-ua-extract.md), mainline `Feijoa/Syntax/` uses **well-scoped de Bruijn indices (`Fin d`, `Fin n`)** ([ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax)):
 
-- `Dim d`, `Cof d`, `Ty d n`, `Tm d n`, `FaceCtx d := List (Cof d)`, and `Ctx d n` enforce scope safety by construction with **zero dependent casts** across all `F1`–`F2` syntax, rules, kernel, model, and extraction proofs.
+- `Dim d`, `Cof d`, `Ty d n`, `Tm d n`, `FaceCtx d := List (Cof d)`, and `Ctx d n` enforce scope safety by construction with **zero dependent casts** across all `F1`–`F4` syntax, rules, kernel, model, and extraction proofs.
 - Every weakening, exchange, and diagonal is a plain function `DSub k d := Fin d → Dim k` or `TSub d m n := Fin n → Tm d m` (never arithmetic `n + k`), avoiding Lean index-cast boilerplate.
 - Global declarations are referenced by resolved ordinal (`DeclId := Nat`) into `S`, never by unverified UTF-8 strings (keeping the core strictly within `[propext, Quot.sound]`, per ADR-05).
 - `Feijoa/Syntax/SubstLaws.lean` proves `dsubst_id`, `dsubst_comp`, `tsubst_id`, `tsubst_dsubst_comm`, and `tsubst_comp` (all pinned in `Feijoa/Audit.lean`).
@@ -61,15 +61,15 @@ Conversion checking compares two well-typed types or terms in their current sign
 - **Callback-factored conversion helpers:** Non-recursive comparison steps (`convTmNeutral`, head/eliminator matchers) are factored out of `mutual` via callbacks to keep Lean elaboration fast and avoid `maxHeartbeats` spikes.
 - **Explicit caller fuel budget:** Default CLI `--fuel 1024` (configurable via `--fuel N`) runs in a single pass with zero fuel-search overhead, returning `.outOfFuel` honestly on exhaustion (`whnfTm_sound`, `convTy_sound`, `convTm_sound` hold for *every* `fuel : Nat`).
 
-### `F3` verified (`U l`, `El`, `lift`, `Glue`) & `F4` planned (`List A`, `S¹`, `L5`)
+### `F3` (`U l`, `El`, `lift`, `Glue`) & `F4` (`List A`, `S¹`, `L5`) — verified
 - **`F3` type-head normalization (`whnfTy`, verified):** Exposes `Ty` heads by normalizing `El a` via `whnfTm` on `a` (decoding `El (cBool l) ↦ Bool`, `El (cPi a b) ↦ Pi (El a) (El b)`, `El (cGlue φ t e b) ↦ Glue φ (El t) e (El b)`, `El (lift a) ↦ El a`, `El (cU l j) ↦ U j`), and reducing `Glue φ T e B ↦ T` whenever `entailsDec d Φ φ = true`.
-- **`F3` term reduction & conversion (`whnfTm`, `convTy`, `convTm`, verified):** Adds `lift` commutation on codes, `cGlue`/`glue` face reductions under `Φ ⊢ φ`, `unglue` face & β-reduction, `com` in `Glue` (`comGlueReduct`, §2.11), `com` in `U l` (`comUReduct`, §2.12), `Glue` typed η, `U l` level equality, and stuck `El a ≡ El a'` fallback.
-- **`F4` extensions (`M4.1`, `M4.3`):**
+- **`F3` term reduction & conversion (`whnfTm`, `convTy`, `convTm`, verified):** Adds `lift` commutation on codes, `cGlue`/`glueTm` face reductions under `Φ ⊢ φ`, `unglue` face & β-reduction, `com` in `Glue` (`comGlueReduct`, §2.11), `com` in `U l` (`comUReduct`, §2.12), `Glue` typed η, `U l` level equality, and stuck `El a ≡ El a'` fallback.
+- **`F4` extensions (`M4.1`, `M4.3`, verified):**
   - **`List A`:** `whnfTy` decodes `El (cList a) ↦ List (El a)`; `whnfTm` adds `listRec` β (`nil`/`cons`), `lift_cList`, `com_list_{nil,cons}`, and `fhcom_{nil,cons}`; `bidir` checks `nil`/`cons` against `List A`, synthesizes `cList` (`U l`) and `listRec`.
   - **Circle `S¹`:** `whnfTy` decodes `El (cS1 l) ↦ S1`; `whnfTm` adds `loop 0/1 ↦ base`, `s1Rec` on `base`/`loop r`/`fhcom .s1`, `lift_cS1`, and `com_s1 ↦ fhcom .s1`; `bidir` synthesizes `base`, `loop r`, `cS1 l`, and `s1Rec` (checking `l⟨0/i⟩ ≡ b` and `l⟨1/i⟩ ≡ b`).
-- **Layer `L5` — Fuel Monotonicity & Annotated Bidirectional Completeness (`M4.5`):**
-  - **Fuel monotonicity (`Feijoa/Kernel/Complete.lean`):** Prove that `.ok` outcomes of `whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `bidir`, `checkDecl`, and `checkSig` are preserved for every `fuel' ≥ fuel`.
-  - **Annotated bidirectional completeness:** Define inductive `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk := ∃ f, conv* f ... = .ok true`), proving both **soundness** (`BidirSig → SigWf`) and **completeness / fuel sufficiency** (`BidirDecl → ∃ fuel, checkDecl fuel ... = .ok ()`, `BidirSig → ∃ fuel, checkSig fuel ... = .ok ()`), plus direct syntactic completeness for canonical β-normal annotated derivations. *(Full open cubical conversion completeness `TmEq → ConvTmOk` remains equivalent to Sterling–Angiuli normalization and is tracked honestly as separate from `L5`.)*
+- **Layer `L5` — Fuel Monotonicity & Annotated Bidirectional Completeness (`M4.5`, verified):**
+  - **Fuel monotonicity (`Feijoa/Kernel/Complete.lean`):** Proved via `OutcomeLe` that decided `.ok` and `.error` outcomes of `whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `bidir`, `checkDecl`, and `checkSig` are preserved for every `fuel' ≥ fuel`.
+  - **Annotated bidirectional completeness:** Defined inductive `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk := ∃ f, conv* f ... = .ok true`), proved both **soundness** (`BidirSig_sound`) and **completeness / fuel sufficiency** (`checkDecl_complete`, `checkSig_complete`), proved direct conversion-free canonical β-normal completeness (`canonSig_complete`), and proved the formal unannotated β-redex counterexample (`unannotated_beta_redex_hasType` + `unannotated_beta_redex_uncheckable`). *(Full open cubical conversion completeness `TmEq → ConvTmOk` remains equivalent to Sterling–Angiuli normalization and is tracked honestly as separate from `L5`.)*
 
 ## Bidirectional typechecking
 

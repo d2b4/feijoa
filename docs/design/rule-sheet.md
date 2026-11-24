@@ -1,6 +1,6 @@
 # Object Theory Rule Sheet
 
-This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`** and **`F2`** are implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/`; **`F3`** and **`F4`** specify the planned extensions.
+This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`**, **`F2`**, **`F3`**, and **`F4`** are all implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/Judgments.lean` (audited line-by-line against `Judgments.lean` in `M4.8`).
 
 It uses named presentation for readability (the Lean core encodes dual scopes with well-scoped `Fin d`, `Fin n` per [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax), implemented with zero dependent casts in `Feijoa/Syntax/`) and leaves checking algorithms to [kernel.md](kernel.md). Where a rule follows or departs from Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
 
@@ -238,8 +238,8 @@ Tm:    ...
        | cPathP (i . a) a0 a1                    (dependent path code in U l)
        | cGlue φ t e b                           (Glue code in U l)
        | lift a                                  (cumulative lift U l → U (l + 1))
-       | glue φ t a                              (Glue introduction)
-       | unglue φ e g                            (Glue elimination, carrying typed φ, e)
+       | glueTm φ T e B t a                      (Glue introduction, annotated with T, e, B for stability)
+       | unglue φ e B g                          (Glue elimination, annotated with φ, e, B for stability)
 ```
 
 Dimension substitution `dsubst`, term renaming `tren`, and term substitution `tsubst` act structurally on every subterm (binding `x` in `cPi`/`cSigma` and `i` in `cPathP`; never introducing dependent casts under well-scoped `Fin d`, `Fin n`).
@@ -272,6 +272,14 @@ Dimension substitution `dsubst`, term renaming `tren`, and term substitution `ts
   - `lift (cPi a (x . b)) ≡ cPi (lift a) (x . lift b)` (and likewise for `cSigma`)
   - `lift (cPathP (i . a) a₀ a₁) ≡ cPathP (i . lift a) a₀ a₁`
   - `lift (cGlue φ t e b) ≡ cGlue φ (lift t) e (lift b)`
+- **Structural type-former injectivity rules (`TyEq` in `Judgments.lean`):**
+  - `sum_inj_l`, `sum_inj_r`: `Sum A₁ B₁ ≡ Sum A₂ B₂ ⇒ A₁ ≡ A₂` and `B₁ ≡ B₂`.
+  - `pi_inj_dom`, `pi_inj_cod`: `Π (x : A₁) B₁ ≡ Π (x : A₂) B₂ ⇒ A₁ ≡ A₂`, and given `a : A₁`, `B₁[a] ≡ B₂[a]`.
+  - `sigma_inj_dom`, `sigma_inj_cod`: `Σ (x : A₁) B₁ ≡ Σ (x : A₂) B₂ ⇒ A₁ ≡ A₂`, and given `a : A₁`, `B₁[a] ≡ B₂[a]`.
+  - `pathP_inj_ty`: `PathP A₁ a₀ a₁ ≡ PathP A₂ b₀ b₁ ⇒ A₁⟨r/i⟩ ≡ A₂⟨r/i⟩` for any `r : Dim d`.
+  - `u_pred_inj`, `u_succ_cong`: `U (l₁ + 1) ≡ U (l₂ + 1) ⇔ U l₁ ≡ U l₂`.
+  - `list_inj` (`F4`): `List A₁ ≡ List A₂ ⇒ A₁ ≡ A₂`.
+  *(These rules are admissible in Sterling–Angiuli 2021 and validated directly in `Feijoa/Model/Interp/Main.lean` via `semTyAt_*_inj`.)*
 
 ### 3.3 Equivalences & `Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`)
 
@@ -286,14 +294,14 @@ Define standard contractible-fiber equivalences purely in terms of `Σ`, `Π`, a
 - **Code formation:** `cGlue φ t e b : U l` when `Φ, φ ⊢ t : U l`, `Φ ⊢ b : U l`, and `Φ, φ ⊢ e : Equiv (El t) (El b)`.
 - **Strict face equations:**
   - Under `Φ ⊢ φ`: `Glue φ T e B ≡ T` and `cGlue φ t e b ≡ t : U l`.
-- **Introduction (`glue`):**
-  - `glue φ t a : Glue φ T e B` when `Glue φ T e B type`, `Φ, φ ⊢ t : T`, `Φ ⊢ a : B`, and boundary agreement `Φ, φ ⊢ app (fst e) t ≡ a : B`.
-  - Under `Φ ⊢ φ`: `glue φ t a ≡ t : T`.
-- **Elimination (`unglue`, carrying typed `φ, e` so stability needs no presupposition):**
-  - `unglue φ e g : B` when `Glue φ T e B type` and `g : Glue φ T e B`.
-  - **Face equation:** Under `Φ ⊢ φ`: `unglue φ e g ≡ app (fst e) g : B`.
-  - **β-rule:** `unglue φ e (glue φ t a) ≡ a : B`.
-  - **Typed η-rule:** If `g : Glue φ T e B`, then `g ≡ glue φ g (unglue φ e g) : Glue φ T e B` (equivalently, `g ≡ g' : Glue φ T e B` when `Φ, φ ⊢ g ≡ g' : T` and `Φ ⊢ unglue φ e g ≡ unglue φ e g' : B`).
+- **Introduction (`glueTm`, annotated with `T, e, B` in core syntax; surface `V1` syntax omits redundant type annotations where synthesized or checked):**
+  - `glueTm φ T e B t a : Glue φ T e B` when `Φ, φ ⊢ T type`, `Φ ⊢ B type`, `Φ, φ ⊢ e : Equiv T B`, `Φ, φ ⊢ t : T`, `Φ ⊢ a : B`, and boundary agreement `Φ, φ ⊢ app (fst e) t ≡ a : B`.
+  - Under `Φ ⊢ φ`: `glueTm φ T e B t a ≡ t : Glue φ T e B` (which equals `T` by `glue_face`).
+- **Elimination (`unglue`, carrying typed `φ, e, B` so stability needs no presupposition):**
+  - `unglue φ e B g : B` when `Φ, φ ⊢ T type`, `Φ ⊢ B type`, `Φ, φ ⊢ e : Equiv T B`, and `g : Glue φ T e B`.
+  - **Face equation:** Under `Φ ⊢ φ`: `unglue φ e B g ≡ app (fst e) g : B`.
+  - **β-rule:** `unglue φ e B (glueTm φ T e B t a) ≡ a : B`.
+  - **Typed η-rule:** `g₁ ≡ g₂ : Glue φ T e B` when `Φ, φ ⊢ g₁ ≡ g₂ : T` and `Φ ⊢ unglue φ e B g₁ ≡ unglue φ e B g₂ : B`.
 
 ### 3.4 Kan composition in `Glue` and `U l` (Angiuli et al. §§2.11–2.12)
 
@@ -327,7 +335,7 @@ Transporting along `ua a b e` (`coe (i. El ((ua a b e) @ i)) 0 1 x`) computes vi
 
 ## 4. Fragment `F4`: Built-in `List A` and Circle HIT `S¹`
 
-`F4` completes Feijoa's v1 object theory by adding a built-in polymorphic recursive data type (`List A`, with unbounded native extraction) and the flagship higher inductive type (Circle `S¹`, with non-trivial `π₁(S¹) ≃ ℤ` proved via `ua` + `S1Rec`). Per ADR-13, Swan's `Id` is deferred post-v1 because `PathP` cleanly handled all `F2`–`F3` path, equivalence, and univalence libraries without axioms.
+`F4` completes Feijoa's v1 object theory by adding a built-in polymorphic recursive data type (`List A`, with unbounded native extraction) and the flagship higher inductive type (Circle `S¹`, supporting `helix : S1 → U 0` via `ua`, `winding`, judgmental winding theorems `winding_{refl,loop,invLoop,loop2,cancel}`, object-language `loop_ne_refl : (loopPath = reflBase) -> Empty`, and meta-theoretic `circle_loop_ne_refl` + `circle_loop_refl_path_empty`; full loop-space equivalence `Ω¹(S¹) ≃ ℤ` is queued post-v1). Per ADR-13, Swan's `Id` is deferred post-v1 because `PathP` cleanly handled all `F2`–`F4` path, equivalence, univalence, list, and circle libraries without axioms.
 
 ### 4.1 Built-in polymorphic `List A` (`M4.1`–`M4.2`)
 
@@ -357,10 +365,10 @@ Following Sterling & Angiuli (LICS 2021, Figs. 2 & 11) and Loquat `CartesianCirc
   - **Computation rules:**
     - `s1Rec_base`: `s1Rec C b l base ≡ b : C[base]`.
     - `s1Rec_loop`: `s1Rec C b l (loop r) ≡ l⟨r/i⟩ : C[loop r]`.
-    - `s1Rec_fhcom`: `s1Rec C b l (fhcom S1 r r' φ u a) ≡ com (j. C[fhcom S1 r j φ u a]) r r' φ (j. s1Rec C↑ b↑ l↑ (u @ j)) (s1Rec C b l a)`.
+    - `s1Rec_fhcom`: `s1Rec C b l (fhcom S1 r r' φ t a) ≡ s1RecFhcomReduct C b l r r' φ t a = com (j. C[fhcom S1 r j φ t a]) r r' φ (j. s1Rec C↑ b↑ l↑ t) (s1Rec C b l a)`.
       *(Unlike discrete types, `S1` has no `fhcom_base`/`fhcom_loop` constructor-matching rule, so `fhcom S1` is a free formal constructor and `s1Rec_fhcom` has zero regularity collision.)*
 - **Kan composition & universe code:**
-  - `com (_. S1) r r' φ t b ≡ fhcom S1 r r' φ t b` (`isFhcomHead .s1 = true`, with `fhcom_refl` and `fhcom_face` only).
+  - `com (_. S1) r r' φ t b ≡ fhcom S1 r r' φ t b` (`Ty.isDiscreteHead` in `Feijoa/Syntax/Term.lean` returns `true` for `.empty`, `.bool`, `.nat`, `.sum _ _`, `.list _`, and `.s1`, admitting `fhcom` with `fhcom_refl` and `fhcom_face` for all six; `S1` intentionally omits constructor-matching `fhcom` rules).
   - `HasType.cS1` (`cS1 l : U l`), `TyEq.el_cS1` (`El (cS1 l) ≡ S1`), and `TmEq.lift_cS1` (`lift (cS1 l) ≡ cS1 (l + 1) : U (l + 1)`).
 
 ### 4.3 Post-v1 deferred extensions
