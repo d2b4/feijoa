@@ -112,6 +112,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.susp_empty_north_ne_south",
     "Feijoa.Model.susp_s1_surf_ne_refl",
     "Feijoa.Model.susp_s1_surf_refl_path_empty",
+    "Feijoa.Model.trunc_empty_empty",
+    "Feijoa.Model.trunc_no_choice_bool",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",

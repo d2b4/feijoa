@@ -412,6 +412,21 @@ example :
           (.pathP Feijoa.Model.s2LoopTy Feijoa.Model.s2Surf Feijoa.Model.s2SurfRefl) :=
   @Feijoa.Model.susp_s1_surf_refl_path_empty
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (t : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil t (.trunc .empty) :=
+  @Feijoa.Model.trunc_empty_empty
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (f : Feijoa.Syntax.Tm 0 0),
+        Feijoa.Rules.HasType S (d := 0) [] .nil f (.pi (.trunc .bool) .bool) →
+        Feijoa.Rules.TmEq S (d := 0) [] .nil (.app f (.inTrunc .true)) .true .bool →
+        Feijoa.Rules.TmEq S (d := 0) [] .nil (.app f (.inTrunc .false)) .false .bool →
+        False :=
+  @Feijoa.Model.trunc_no_choice_bool
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -431,6 +446,8 @@ example :
 #print axioms Feijoa.Model.susp_empty_north_ne_south
 #print axioms Feijoa.Model.susp_s1_surf_ne_refl
 #print axioms Feijoa.Model.susp_s1_surf_refl_path_empty
+#print axioms Feijoa.Model.trunc_empty_empty
+#print axioms Feijoa.Model.trunc_no_choice_bool
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

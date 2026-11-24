@@ -154,6 +154,8 @@ def kernelErrorInfo : KernelError → String × String
       ("NOT_LIST", "expected a list type (List)")
   | .notSusp =>
       ("NOT_SUSP", "expected a suspension type (Susp)")
+  | .notTrunc =>
+      ("NOT_TRUNC", "expected a propositional truncation type (Trunc)")
   | .notBool =>
       ("NOT_BOOL", "expected Bool")
   | .notNat =>
@@ -179,7 +181,7 @@ def kernelErrorInfo : KernelError → String × String
   | .badCap =>
       ("BAD_CAP", "composition tube does not match cap at start endpoint")
   | .notDiscreteType =>
-      ("NOT_DISCRETE_TYPE", "fhcom requires an fhcom-eligible head type (Empty, Bool, Nat, Sum, List, S1, or Susp)")
+      ("NOT_DISCRETE_TYPE", "fhcom requires an fhcom-eligible head type (Empty, Bool, Nat, Sum, List, S1, Susp, or Trunc)")
   | .cofMismatch =>
       ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
   | .notUniverse =>

@@ -84,6 +84,8 @@ mutual
         CtxWf S Φ Γ → TyWf S Φ Γ .s1
     | susp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
         TyWf S Φ Γ A → TyWf S Φ Γ (.susp A)
+    | trunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ (.trunc A)
 
   /-- Term typing `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t : A`. -/
   inductive HasType (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -291,6 +293,28 @@ mutual
         HasType S Φ Γ (.coeSusp A r r' b) (.susp (A.dsubst1 r'))
     | cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cSusp a) (.u l)
+    -- F5: Propositional Truncation HIT Trunc A
+    | inTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a : Tm d n} :
+        HasType S Φ Γ a A → HasType S Φ Γ (.inTrunc a) (.trunc A)
+    | squash {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {x y : Tm d n} (r : Dim d) :
+        HasType S Φ Γ x (.trunc A) →
+        HasType S Φ Γ y (.trunc A) →
+        HasType S Φ Γ (.squash x y r) (.trunc A)
+    | truncRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq x : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.trunc A)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.inTruncSub) →
+        HasType S Φ Γ sq (truncSqTy A C) →
+        HasType S Φ Γ x (.trunc A) →
+        HasType S Φ Γ (.truncRec C f sq x) (C.tsubst1 x)
+    | coeTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
+        {r r' : Dim d} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ Γ b (.trunc (A.dsubst1 r)) →
+        HasType S Φ Γ (.coeTrunc A r r' b) (.trunc (A.dsubst1 r'))
+    | cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+        HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cTrunc a) (.u l)
     | conv {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A B : Ty d n} :
         HasType S Φ Γ t A → TyEq S Φ Γ A B → HasType S Φ Γ t B
 
@@ -422,6 +446,13 @@ mutual
         HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cSusp a)) (.susp (.el a))
     | susp_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
         TyEq S Φ Γ (.susp A1) (.susp A2) → TyEq S Φ Γ A1 A2
+    -- F5: Propositional Truncation HIT Trunc congruence, Tarski decoding, and injectivity
+    | trunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} :
+        TyEq S Φ Γ A A' → TyEq S Φ Γ (.trunc A) (.trunc A')
+    | el_cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+        HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cTrunc a)) (.trunc (.el a))
+    | trunc_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
+        TyEq S Φ Γ (.trunc A1) (.trunc A2) → TyEq S Φ Γ A1 A2
 
   /-- Judgmental term equality `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
   inductive TmEq (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → Ty d n → Prop where
@@ -1232,6 +1263,105 @@ mutual
         TmEq S Φ Γ (.lift (.cSusp a)) (.cSusp (.lift a)) (.u (l + 1))
     | cSusp_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
         TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cSusp a) (.cSusp a') (.u l)
+    -- F5: Propositional Truncation HIT Trunc boundaries, β/fhcom/coeTrunc/com computation, lift, and congruences
+    | inTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a a' : Tm d n} :
+        TmEq S Φ Γ a a' A → TmEq S Φ Γ (.inTrunc a) (.inTrunc a') (.trunc A)
+    | squash_zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {x y : Tm d n} :
+        HasType S Φ Γ x (.trunc A) → HasType S Φ Γ y (.trunc A) →
+        TmEq S Φ Γ (.squash x y .zero) x (.trunc A)
+    | squash_one {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {x y : Tm d n} :
+        HasType S Φ Γ x (.trunc A) → HasType S Φ Γ y (.trunc A) →
+        TmEq S Φ Γ (.squash x y .one) y (.trunc A)
+    | squash_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+        {x x' y y' : Tm d n} {r r' : Dim d} :
+        TmEq S Φ Γ x x' (.trunc A) →
+        TmEq S Φ Γ y y' (.trunc A) →
+        CofEntails Φ (.ceq r r') →
+        TmEq S Φ Γ (.squash x y r) (.squash x' y' r') (.trunc A)
+    | truncRec_inTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq a : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.trunc A)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.inTruncSub) →
+        HasType S Φ Γ sq (truncSqTy A C) →
+        HasType S Φ Γ a A →
+        TmEq S Φ Γ (.truncRec C f sq (.inTrunc a)) (f.tsubst1 a) (C.tsubst1 (.inTrunc a))
+    | truncRec_squash {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq x y : Tm d n} (r : Dim d) :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.trunc A)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.inTruncSub) →
+        HasType S Φ Γ sq (truncSqTy A C) →
+        HasType S Φ Γ x (.trunc A) →
+        HasType S Φ Γ y (.trunc A) →
+        TmEq S Φ Γ (.truncRec C f sq (.squash x y r))
+          (truncRecSquashReduct C f sq x y r) (C.tsubst1 (.squash x y r))
+    | truncRec_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {sq : Tm d n}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.trunc A)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.inTruncSub) →
+        HasType S Φ Γ sq (truncSqTy A C) →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (.trunc A.dshift) →
+        HasType S Φ Γ a (.trunc A) →
+        TmEq S (φ :: Φ) Γ (t.dsubst1 r) a (.trunc A) →
+        TmEq S Φ Γ (.truncRec C f sq (.fhcom (.trunc A) r r' φ t a))
+          (truncRecFhcomReduct A C f sq r r' φ t a) (C.tsubst1 (.fhcom (.trunc A) r r' φ t a))
+    | truncRec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
+        {C C' : Ty d (n + 1)} {f f' : Tm d (n + 1)} {sq sq' x x' : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc Γ (.trunc A)) C →
+        TyEq S Φ (.snoc Γ (.trunc A)) C C' →
+        TmEq S Φ (.snoc Γ A) f f' (C.tsubst TSub.inTruncSub) →
+        TmEq S Φ Γ sq sq' (truncSqTy A C) →
+        TmEq S Φ Γ x x' (.trunc A) →
+        TmEq S Φ Γ (.truncRec C f sq x) (.truncRec C' f' sq' x') (C.tsubst1 x)
+    | coeTrunc_refl {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
+        {r r' : Dim d} {b : Tm d n} :
+        CofEntails Φ (.ceq r r') →
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ Γ b (.trunc (A.dsubst1 r)) →
+        TmEq S Φ Γ (.coeTrunc A r r' b) b (.trunc (A.dsubst1 r'))
+    | coeTrunc_inTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
+        {r r' : Dim d} {a : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ Γ a (A.dsubst1 r) →
+        TmEq S Φ Γ (.coeTrunc A r r' (.inTrunc a)) (.inTrunc (Tm.coe A r r' a)) (.trunc (A.dsubst1 r'))
+    | coeTrunc_squash {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
+        {r r' s : Dim d} {x y : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ Γ x (.trunc (A.dsubst1 r)) →
+        HasType S Φ Γ y (.trunc (A.dsubst1 r)) →
+        TmEq S Φ Γ (.coeTrunc A r r' (.squash x y s))
+          (.squash (.coeTrunc A r r' x) (.coeTrunc A r r' y) s) (.trunc (A.dsubst1 r'))
+    | coeTrunc_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
+        {r r' s s' : Dim d} {ψ : Cof d} {v : Tm (d + 1) n} {c : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S (ψ.dshift :: Φ.dshift) Γ.dshift v (.trunc (A.dsubst1 r).dshift) →
+        HasType S Φ Γ c (.trunc (A.dsubst1 r)) →
+        TmEq S (ψ :: Φ) Γ (v.dsubst1 s) c (.trunc (A.dsubst1 r)) →
+        TmEq S Φ Γ (.coeTrunc A r r' (.fhcom (.trunc (A.dsubst1 r)) s s' ψ v c))
+          (coeTruncFhcomReduct A r r' s s' ψ v c) (.trunc (A.dsubst1 r'))
+    | coeTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty (d + 1) n}
+        {r1 r2 r1' r2' : Dim d} {b1 b2 : Tm d n} :
+        TyEq S Φ.dshift Γ.dshift A A' →
+        CofEntails Φ (.ceq r1 r2) →
+        CofEntails Φ (.ceq r1' r2') →
+        TmEq S Φ Γ b1 b2 (.trunc (A.dsubst1 r1)) →
+        TmEq S Φ Γ (.coeTrunc A r1 r1' b1) (.coeTrunc A' r2 r2' b2) (.trunc (A.dsubst1 r1'))
+    | com_trunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n}
+        {r r' : Dim d} {φ : Cof d} {u : Tm (d + 1) n} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.trunc A) →
+        HasType S Φ Γ b (.trunc (A.dsubst1 r)) →
+        TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.trunc (A.dsubst1 r)) →
+        TmEq S Φ Γ (.com (.trunc A) r r' φ u b) (comTruncReduct A r r' φ u b) (.trunc (A.dsubst1 r'))
+    | lift_cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+        HasType S Φ Γ a (.u l) →
+        TmEq S Φ Γ (.lift (.cTrunc a)) (.cTrunc (.lift a)) (.u (l + 1))
+    | cTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
+        TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cTrunc a) (.cTrunc a') (.u l)
 end
 
 /-! ## Global Signature Well-Formedness (`SigWf`) & Fragment Aliases -/

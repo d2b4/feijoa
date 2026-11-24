@@ -1,7 +1,7 @@
 import Feijoa
 
 /-!
-# Fragment `F5` (`Susp A`) Kernel, Model, Completeness & Extraction Tests (`FeijoaTests.F5`)
+# Fragment `F5` (`Susp A` & `Trunc A`) Kernel, Model, Completeness & Extraction Tests (`FeijoaTests.F5`)
 -/
 
 namespace Feijoa.F5.Tests
@@ -225,5 +225,252 @@ example :
 example :
     inferType 32 .nil (d := 0) [] nil0
       (.coeSusp .bool .zero .one .true) = .error .typeMismatch := rfl
+
+/-! ## 7. Propositional Truncation (`Trunc A`) Core Typing, β-Reduction & Propositional Proofs -/
+
+-- `squash` boundary equalities (`squash x y 0 ≡ x`, `squash x y 1 ≡ y`) and `isProp (Trunc Bool)`.
+private def isPropTruncBool : Tm 0 0 :=
+  .lam (.trunc .bool)
+    (.lam (.trunc .bool)
+      (.plam (.squash (.var 1) (.var 0) (.var 0))))
+
+example :
+    checkType 64 .nil (d := 0) [] nil0 isPropTruncBool
+      (.pi (.trunc .bool) (.pi (.trunc .bool) (.pathP (.trunc .bool) (.var 1) (.var 0)))) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.squash (.inTrunc .true) (.inTrunc .false) .zero) (.inTrunc .true) (.trunc .bool) = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.squash (.inTrunc .true) (.inTrunc .false) .one) (.inTrunc .false) (.trunc .bool) = .ok true := rfl
+
+-- `truncEmpty : Trunc Empty → Empty` (using `emptyRec` in the `sq` proof!).
+private def truncEmptyToEmpty : Tm 0 0 :=
+  .lam (.trunc .empty)
+    (.truncRec .empty (.var 0)
+      (.lam (.trunc .empty)
+        (.lam (.trunc .empty)
+          (.lam .empty
+            (.lam .empty
+              (.emptyRec (.pathP .empty (.var 2) (.var 1)) (.var 1))))))
+      (.var 0))
+
+example : checkType 64 .nil (d := 0) [] nil0 truncEmptyToEmpty (.pi (.trunc .empty) .empty) = .ok () := rfl
+
+-- `truncMap : (Bool → Nat) → Trunc Bool → Trunc Nat`.
+private def truncMapBoolNat : Tm 0 0 :=
+  .lam (.pi .bool .nat)
+    (.lam (.trunc .bool)
+      (.truncRec (.trunc .nat) (.inTrunc (.app (.var 2) (.var 0)))
+        (.lam (.trunc .bool)
+          (.lam (.trunc .bool)
+            (.lam (.trunc .nat)
+              (.lam (.trunc .nat)
+                (.plam (.squash (.var 1) (.var 0) (.var 0)))))))
+        (.var 0)))
+
+example :
+    checkType 64 .nil (d := 0) [] nil0 truncMapBoolNat
+      (.pi (.pi .bool .nat) (.pi (.trunc .bool) (.trunc .nat))) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app (.app truncMapBoolNat (.lam .bool .zero)) (.inTrunc .true))
+      (.inTrunc .zero) (.trunc .nat) = .ok true := rfl
+
+-- `truncRec` computation on `squash x y i` produces `sq x y (rec x) (rec y) @ i`.
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.plam (.app (.app truncMapBoolNat.dshift (.lam .bool (.boolRec .nat (.var 0) .zero (.succ .zero))))
+        (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))))
+      (.plam (.squash (.inTrunc .zero) (.inTrunc (.succ .zero)) (.var 0)))
+      (.pathP (.trunc .nat) (.inTrunc .zero) (.inTrunc (.succ .zero))) = .ok true := rfl
+
+-- `truncJoin : Trunc (Trunc Bool) → Trunc Bool`.
+private def truncJoinBool : Tm 0 0 :=
+  .lam (.trunc (.trunc .bool))
+    (.truncRec (.trunc .bool) (.var 0)
+      (.lam (.trunc (.trunc .bool))
+        (.lam (.trunc (.trunc .bool))
+          (.lam (.trunc .bool)
+            (.lam (.trunc .bool)
+              (.plam (.squash (.var 1) (.var 0) (.var 0)))))))
+      (.var 0))
+
+example :
+    checkType 64 .nil (d := 0) [] nil0 truncJoinBool
+      (.pi (.trunc (.trunc .bool)) (.trunc .bool)) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app truncJoinBool (.inTrunc (.inTrunc .true)))
+      (.inTrunc .true) (.trunc .bool) = .ok true := rfl
+
+-- Constant `truncRec` into `Bool` (all points map to `true`, joined by `refl`).
+private def truncUnitToBool : Tm 0 0 :=
+  .lam (.trunc .unit)
+    (.truncRec .bool .true
+      (.lam (.trunc .unit)
+        (.lam (.trunc .unit)
+          (.lam .bool
+            (.lam .bool
+              (.boolRec (.pathP .bool (.var 2) (.var 1)) (.var 1)
+                (.boolRec (.pathP .bool .true (.var 1)) (.var 0) (.plam .true) (.plam .true))
+                (.plam .false))))))
+      (.var 0))
+
+-- Clean constant `truncRec` into `Unit` (which IS a proposition, so `sq` is trivial!).
+private def truncBoolToUnit : Tm 0 0 :=
+  .lam (.trunc .bool)
+    (.truncRec .unit .tt
+      (.lam (.trunc .bool)
+        (.lam (.trunc .bool)
+          (.lam .unit
+            (.lam .unit
+              (.plam .tt)))))
+      (.var 0))
+
+example : checkType 64 .nil (d := 0) [] nil0 truncBoolToUnit (.pi (.trunc .bool) .unit) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app truncBoolToUnit (.inTrunc .true)) .tt .unit = .ok true := rfl
+
+/-! ## 8. Semantic Soundness Theorems for `Trunc A` -/
+
+example (t : Tm 0 0) : ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 t (.trunc .empty) :=
+  trunc_empty_empty (S := .nil) trivial .nil t
+
+example (f : Tm 0 0)
+    (hf : Feijoa.Rules.HasType .nil (d := 0) [] nil0 f (.pi (.trunc .bool) .bool))
+    (ht : Feijoa.Rules.TmEq .nil (d := 0) [] nil0 (.app f (.inTrunc .true)) .true .bool)
+    (hfl : Feijoa.Rules.TmEq .nil (d := 0) [] nil0 (.app f (.inTrunc .false)) .false .bool) : False :=
+  trunc_no_choice_bool (S := .nil) trivial .nil f hf ht hfl
+
+/-! ## 9. `coeTrunc`, `com_trunc`, `fhcom` & Tarski `cTrunc` Codes -/
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.coeTrunc .bool .zero .one (.inTrunc .true))
+      (.inTrunc (Tm.coe .bool .zero .one .true)) (.trunc .bool) = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.plam (.coeTrunc .bool .zero .one (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))))
+      (.plam (.squash (.inTrunc .true) (.inTrunc .false) (.var 0)))
+      (.pathP (.trunc .bool) (.inTrunc .true) (.inTrunc .false)) = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.lam (.trunc .bool) (.coeTrunc .bool .zero .zero (.var 0)))
+      (.lam (.trunc .bool) (.var 0))
+      (.pi (.trunc .bool) (.trunc .bool)) = .ok true := rfl
+
+-- `com (.trunc A)` decomposes into `fhcom` via `coeTrunc` and satisfies `com_face`.
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.com (.trunc .bool) .zero .one .ctop (.squash (.inTrunc .true) (.inTrunc .false) (.var 0)) (.inTrunc .true))
+      (.trunc .bool) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.com (.trunc .bool) .zero .one .ctop (.squash (.inTrunc .true) (.inTrunc .false) (.var 0)) (.inTrunc .true))
+      (.inTrunc .false) (.trunc .bool) = .ok true := rfl
+
+-- `truncRec` computes through `fhcom` on `Trunc Bool`.
+private def truncConstUnitSq : Tm 0 0 :=
+  .lam (.trunc .bool)
+    (.lam (.trunc .bool)
+      (.lam .unit (.lam .unit (.plam .tt))))
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.truncRec .unit .tt truncConstUnitSq
+        (.fhcom (.trunc .bool) .zero .one .cbot .abort (.inTrunc .true)))
+      .unit = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.truncRec .unit .tt truncConstUnitSq
+        (.fhcom (.trunc .bool) .zero .one .cbot .abort (.inTrunc .true)))
+      .tt .unit = .ok true := rfl
+
+-- Tarski `cTrunc` decoding and `lift` commutation.
+example :
+    checkType 64 .nil (d := 0) [] nil0 (.cTrunc (.cBool 0)) (.u 0) = .ok () := rfl
+
+example :
+    convTy 64 .nil (d := 0) [] nil0 (.el (.cTrunc (.cBool 0))) (.trunc .bool) = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.lift (.cTrunc (.cBool 0))) (.cTrunc (.cBool 1)) (.u 1) = .ok true := rfl
+
+/-! ## 10. Closed `truncRec` Extraction & Annotated Completeness (`CanonSig`) -/
+
+-- Erased `Trunc` payload reduces away during extraction: `truncBoolToUnit (inTrunc true) ↦ tt`.
+private def truncExtractSig : Sig :=
+  (Sig.nil.snoc ⟨.pi (.trunc .bool) .unit, .defDecl truncBoolToUnit⟩).snoc
+    ⟨.unit, .defDecl (.app (.const 0) (.inTrunc .true))⟩
+
+example : checkSig 64 truncExtractSig = .ok () := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 64 truncExtractSig 1 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[], .unit⟩ => (h ▸ prog.ir).eval () == ()
+         | _ => false
+     | .error _ => false) = true := rfl
+
+-- Annotated completeness (`CanonSig`) with `Trunc` (`inTrunc`, `squash`, `truncRec`).
+private def canonTruncSig : Sig :=
+  ((Sig.nil.snoc ⟨.trunc .bool, .defDecl (.inTrunc .true)⟩).snoc
+    ⟨.pi (.trunc .empty) .empty, .defDecl truncEmptyToEmpty⟩).snoc
+    ⟨.trunc .bool, .defDecl (.squash (.const 0) (.const 0) .zero)⟩
+
+private theorem canonTruncSig_canon : CanonSig canonTruncSig := by
+  refine .snoc (.snoc (.snoc .nil ?_) ?_) ?_
+  · exact .defDecl (.trunc .bool) (.inTrunc (.ofSynth rfl .true))
+  · refine .defDecl (.pi (.trunc .empty) .empty) (.lam (.trunc .empty) (.ofSynth rfl ?_))
+    refine .truncRec (.var 0) .empty (.ofSynth rfl (.var 0)) ?_
+    refine .lam (.trunc .empty) (.lam (.trunc .empty) (.lam .empty (.lam .empty ?_)))
+    exact .ofSynth rfl (.emptyRec (.pathP .empty (.ofSynth rfl (.var 2)) (.ofSynth rfl (.var 1)))
+      (.ofSynth rfl (.var 1)))
+  · exact .defDecl (.trunc .bool)
+      (.squash .zero (.ofSynth rfl (.const (decl := ⟨.trunc .bool, .defDecl (.inTrunc .true)⟩) rfl))
+                     (.ofSynth rfl (.const (decl := ⟨.trunc .bool, .defDecl (.inTrunc .true)⟩) rfl)))
+
+example : ∃ fuel, checkSig fuel canonTruncSig = .ok () :=
+  canonSig_complete canonTruncSig_canon
+
+/-! ## 11. Negative Kernel Tests for `Trunc` -/
+
+-- Unannotated `inTrunc` and `squash` cannot synthesize their type.
+example : inferType 32 .nil (d := 0) [] nil0 (.inTrunc .true) = .error .cannotInfer := rfl
+example : inferType 32 .nil (d := 0) [] nil0 (.squash (.inTrunc .true) (.inTrunc .false) .zero) = .error .cannotInfer := rfl
+
+-- `inTrunc` and `squash` checked against a non-`Trunc` expected type fail with `.notTrunc`.
+example : checkType 32 .nil (d := 0) [] nil0 (.inTrunc .true) .bool = .error .notTrunc := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.squash (.inTrunc .true) (.inTrunc .false) .zero) .bool = .error .notTrunc := rfl
+
+-- `inTrunc` with ill-typed payload fails with `.typeMismatch`.
+example : checkType 32 .nil (d := 0) [] nil0 (.inTrunc .true) (.trunc .nat) = .error .typeMismatch := rfl
+
+-- `truncRec` on a non-`Trunc` scrutinee fails with `.notTrunc`.
+example :
+    inferType 32 .nil (d := 0) [] nil0
+      (.truncRec .unit .tt truncConstUnitSq .true) = .error .notTrunc := rfl
+
+-- `truncRec` with ill-typed `sq` (trying to extract `Bool` without a proof that `Bool` is a prop) fails.
+example :
+    checkType 64 .nil (d := 0) [] nil0 truncUnitToBool (.pi (.trunc .unit) .bool) = .error .rightBoundaryMismatch := rfl
+
+-- `coeTrunc` with wrong base type fails with `.typeMismatch`.
+example :
+    inferType 32 .nil (d := 0) [] nil0
+      (.coeTrunc .bool .zero .one .true) = .error .typeMismatch := rfl
 
 end Feijoa.F5.Tests

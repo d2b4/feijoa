@@ -96,6 +96,7 @@ mutual
     | _, _, _, _, _, .list hA => .list (hA.sigWeaken hS)
     | _, _, _, _, _, .s1 hΓ => .s1 (hΓ.sigWeaken hS)
     | _, _, _, _, _, .susp hA => .susp (hA.sigWeaken hS)
+    | _, _, _, _, _, .trunc hA => .trunc (hA.sigWeaken hS)
 
   theorem HasType.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -168,6 +169,12 @@ mutual
           (hm.sigWeaken hS) (hm0.sigWeaken hS) (hm1.sigWeaken hS) (hx.sigWeaken hS)
     | _, _, _, _, _, _, .coeSusp hA hb => .coeSusp (hA.sigWeaken hS) (hb.sigWeaken hS)
     | _, _, _, _, _, _, .cSusp ha => .cSusp (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .inTrunc ha => .inTrunc (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .squash r hx hy => .squash r (hx.sigWeaken hS) (hy.sigWeaken hS)
+    | _, _, _, _, _, _, .truncRec hA hC hf hsq hx =>
+        .truncRec (hA.sigWeaken hS) (hC.sigWeaken hS) (hf.sigWeaken hS) (hsq.sigWeaken hS) (hx.sigWeaken hS)
+    | _, _, _, _, _, _, .coeTrunc hA hb => .coeTrunc (hA.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .cTrunc ha => .cTrunc (ha.sigWeaken hS)
     | _, _, _, _, _, _, .conv ht hAB => .conv (ht.sigWeaken hS) (hAB.sigWeaken hS)
 
   theorem TyEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
@@ -215,6 +222,9 @@ mutual
     | _, _, _, _, _, _, .susp h => .susp (h.sigWeaken hS)
     | _, _, _, _, _, _, .el_cSusp ha => .el_cSusp (ha.sigWeaken hS)
     | _, _, _, _, _, _, .susp_inj h => .susp_inj (h.sigWeaken hS)
+    | _, _, _, _, _, _, .trunc h => .trunc (h.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cTrunc ha => .el_cTrunc (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .trunc_inj h => .trunc_inj (h.sigWeaken hS)
 
   theorem TmEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -437,6 +447,34 @@ mutual
         .com_susp (hA.sigWeaken hS) (hu.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
     | _, _, _, _, _, _, _, .lift_cSusp ha => .lift_cSusp (ha.sigWeaken hS)
     | _, _, _, _, _, _, _, .cSusp_cong ha => .cSusp_cong (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .inTrunc_cong ha => .inTrunc_cong (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .squash_zero hx hy => .squash_zero (hx.sigWeaken hS) (hy.sigWeaken hS)
+    | _, _, _, _, _, _, _, .squash_one hx hy => .squash_one (hx.sigWeaken hS) (hy.sigWeaken hS)
+    | _, _, _, _, _, _, _, .squash_cong hx hy hrr' => .squash_cong (hx.sigWeaken hS) (hy.sigWeaken hS) hrr'
+    | _, _, _, _, _, _, _, .truncRec_inTrunc hA hC hf hsq ha =>
+        .truncRec_inTrunc (hA.sigWeaken hS) (hC.sigWeaken hS) (hf.sigWeaken hS) (hsq.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .truncRec_squash r hA hC hf hsq hx hy =>
+        .truncRec_squash r (hA.sigWeaken hS) (hC.sigWeaken hS) (hf.sigWeaken hS) (hsq.sigWeaken hS)
+          (hx.sigWeaken hS) (hy.sigWeaken hS)
+    | _, _, _, _, _, _, _, .truncRec_fhcom hA hC hf hsq ht ha hcap =>
+        .truncRec_fhcom (hA.sigWeaken hS) (hC.sigWeaken hS) (hf.sigWeaken hS) (hsq.sigWeaken hS)
+          (ht.sigWeaken hS) (ha.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .truncRec_cong hA hCwf hC hf hsq hx =>
+        .truncRec_cong (hA.sigWeaken hS) (hCwf.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hsq.sigWeaken hS) (hx.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeTrunc_refl hrr' hA hb =>
+        .coeTrunc_refl hrr' (hA.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeTrunc_inTrunc hA ha => .coeTrunc_inTrunc (hA.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeTrunc_squash hA hx hy =>
+        .coeTrunc_squash (hA.sigWeaken hS) (hx.sigWeaken hS) (hy.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeTrunc_fhcom hA hv hc hcap =>
+        .coeTrunc_fhcom (hA.sigWeaken hS) (hv.sigWeaken hS) (hc.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeTrunc_cong hA hr hr' hb =>
+        .coeTrunc_cong (hA.sigWeaken hS) hr hr' (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .com_trunc hA hu hb hcap =>
+        .com_trunc (hA.sigWeaken hS) (hu.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cTrunc ha => .lift_cTrunc (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cTrunc_cong ha => .cTrunc_cong (ha.sigWeaken hS)
 end
 
 /-! ## 2. `SigWf` Declaration Lookup Lemmas -/
@@ -504,6 +542,7 @@ mutual
     | _, _, _, _, _, .list hA, _, hΨ => .list (hA.faceCut hΨ)
     | _, _, _, _, _, .s1 hΓ, _, hΨ => .s1 (hΓ.faceCut hΨ)
     | _, _, _, _, _, .susp hA, _, hΨ => .susp (hA.faceCut hΨ)
+    | _, _, _, _, _, .trunc hA, _, hΨ => .trunc (hA.faceCut hΨ)
 
   theorem HasType.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → HasType S Ψ Γ t A
@@ -570,6 +609,12 @@ mutual
           (hm.faceCut hΨ.lift) (hm0.faceCut hΨ) (hm1.faceCut hΨ) (hx.faceCut hΨ)
     | _, _, _, _, _, _, .coeSusp hA hb, _, hΨ => .coeSusp (hA.faceCut hΨ.lift) (hb.faceCut hΨ)
     | _, _, _, _, _, _, .cSusp ha, _, hΨ => .cSusp (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .inTrunc ha, _, hΨ => .inTrunc (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .squash r hx hy, _, hΨ => .squash r (hx.faceCut hΨ) (hy.faceCut hΨ)
+    | _, _, _, _, _, _, .truncRec hA hC hf hsq hx, _, hΨ =>
+        .truncRec (hA.faceCut hΨ) (hC.faceCut hΨ) (hf.faceCut hΨ) (hsq.faceCut hΨ) (hx.faceCut hΨ)
+    | _, _, _, _, _, _, .coeTrunc hA hb, _, hΨ => .coeTrunc (hA.faceCut hΨ.lift) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .cTrunc ha, _, hΨ => .cTrunc (ha.faceCut hΨ)
     | _, _, _, _, _, _, .conv ht hAB, _, hΨ => .conv (ht.faceCut hΨ) (hAB.faceCut hΨ)
 
   theorem TyEq.faceCut {S : Sig} :
@@ -616,6 +661,9 @@ mutual
     | _, _, _, _, _, _, .susp h, _, hΨ => .susp (h.faceCut hΨ)
     | _, _, _, _, _, _, .el_cSusp ha, _, hΨ => .el_cSusp (ha.faceCut hΨ)
     | _, _, _, _, _, _, .susp_inj h, _, hΨ => .susp_inj (h.faceCut hΨ)
+    | _, _, _, _, _, _, .trunc h, _, hΨ => .trunc (h.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cTrunc ha, _, hΨ => .el_cTrunc (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .trunc_inj h, _, hΨ => .trunc_inj (h.faceCut hΨ)
 
   theorem TmEq.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TmEq S Ψ Γ t u A
@@ -840,6 +888,36 @@ mutual
         .com_susp (hA.faceCut hΨ.lift) (hu.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
     | _, _, _, _, _, _, _, .lift_cSusp ha, _, hΨ => .lift_cSusp (ha.faceCut hΨ)
     | _, _, _, _, _, _, _, .cSusp_cong ha, _, hΨ => .cSusp_cong (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .inTrunc_cong ha, _, hΨ => .inTrunc_cong (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .squash_zero hx hy, _, hΨ => .squash_zero (hx.faceCut hΨ) (hy.faceCut hΨ)
+    | _, _, _, _, _, _, _, .squash_one hx hy, _, hΨ => .squash_one (hx.faceCut hΨ) (hy.faceCut hΨ)
+    | _, _, _, _, _, _, _, .squash_cong hx hy hrr', _, hΨ =>
+        .squash_cong (hx.faceCut hΨ) (hy.faceCut hΨ) (hrr'.cut_all hΨ)
+    | _, _, _, _, _, _, _, .truncRec_inTrunc hA hC hf hsq ha, _, hΨ =>
+        .truncRec_inTrunc (hA.faceCut hΨ) (hC.faceCut hΨ) (hf.faceCut hΨ) (hsq.faceCut hΨ) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .truncRec_squash r hA hC hf hsq hx hy, _, hΨ =>
+        .truncRec_squash r (hA.faceCut hΨ) (hC.faceCut hΨ) (hf.faceCut hΨ) (hsq.faceCut hΨ)
+          (hx.faceCut hΨ) (hy.faceCut hΨ)
+    | _, _, _, _, _, _, _, .truncRec_fhcom hA hC hf hsq ht ha hcap, _, hΨ =>
+        .truncRec_fhcom (hA.faceCut hΨ) (hC.faceCut hΨ) (hf.faceCut hΨ) (hsq.faceCut hΨ)
+          (ht.faceCut hΨ.lift.cons) (ha.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .truncRec_cong hA hCwf hC hf hsq hx, _, hΨ =>
+        .truncRec_cong (hA.faceCut hΨ) (hCwf.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hsq.faceCut hΨ) (hx.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coeTrunc_refl hrr' hA hb, _, hΨ =>
+        .coeTrunc_refl (hrr'.cut_all hΨ) (hA.faceCut hΨ.lift) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coeTrunc_inTrunc hA ha, _, hΨ =>
+        .coeTrunc_inTrunc (hA.faceCut hΨ.lift) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coeTrunc_squash hA hx hy, _, hΨ =>
+        .coeTrunc_squash (hA.faceCut hΨ.lift) (hx.faceCut hΨ) (hy.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coeTrunc_fhcom hA hv hc hcap, _, hΨ =>
+        .coeTrunc_fhcom (hA.faceCut hΨ.lift) (hv.faceCut hΨ.lift.cons) (hc.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .coeTrunc_cong hA hr hr' hb, _, hΨ =>
+        .coeTrunc_cong (hA.faceCut hΨ.lift) (hr.cut_all hΨ) (hr'.cut_all hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .com_trunc hA hu hb hcap, _, hΨ =>
+        .com_trunc (hA.faceCut hΨ.lift) (hu.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .lift_cTrunc ha, _, hΨ => .lift_cTrunc (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cTrunc_cong ha, _, hΨ => .cTrunc_cong (ha.faceCut hΨ)
 end
 
 theorem CtxWf.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (φ : Cof d)
@@ -1255,6 +1333,7 @@ mutual
     | _, _, _, _, _, .list hA, _, σ => .list (hA.dsubst σ)
     | _, _, _, _, _, .s1 hΓ, _, σ => .s1 (hΓ.dsubst σ)
     | _, _, _, _, _, .susp hA, _, σ => .susp (hA.dsubst σ)
+    | _, _, _, _, _, .trunc hA, _, σ => .trunc (hA.dsubst σ)
 
   theorem HasType.dsubst {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {k : Nat} (σ : DSub k d), HasType S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (A.dsubst σ)
@@ -1380,6 +1459,19 @@ mutual
         have hb' := hb.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hb'
         exact .coeSusp hA' hb'
     | _, _, _, _, _, _, .cSusp ha, _, σ => .cSusp (ha.dsubst σ)
+    | _, _, _, _, _, _, .inTrunc ha, _, σ => .inTrunc (ha.dsubst σ)
+    | _, _, _, _, _, _, .squash r hx hy, _, σ => .squash (r.subst σ) (hx.dsubst σ) (hy.dsubst σ)
+    | _, _, _, _, _, _, .truncRec hA hC hf hsq hx, _, σ => by
+        rw [Ty.tsubst1_dsubst]
+        have hf' := hf.dsubst σ; rw [Ty.inTruncSub_dsubst] at hf'
+        have hsq' := hsq.dsubst σ; rw [truncSqTy_dsubst] at hsq'
+        exact .truncRec (hA.dsubst σ) (hC.dsubst σ) hf' hsq' (hx.dsubst σ)
+    | _, _, _, _, _, _, .coeTrunc hA hb, _, σ => by
+        simp only [Ty.dsubst, Ty.dsubst1_dsubst]
+        have hA' := hA.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA'
+        have hb' := hb.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hb'
+        exact .coeTrunc hA' hb'
+    | _, _, _, _, _, _, .cTrunc ha, _, σ => .cTrunc (ha.dsubst σ)
     | _, _, _, _, _, _, .conv ht hAB, _, σ => .conv (ht.dsubst σ) (hAB.dsubst σ)
 
   theorem TyEq.dsubst {S : Sig} :
@@ -1441,6 +1533,9 @@ mutual
     | _, _, _, _, _, _, .susp h, _, σ => .susp (h.dsubst σ)
     | _, _, _, _, _, _, .el_cSusp ha, _, σ => .el_cSusp (ha.dsubst σ)
     | _, _, _, _, _, _, .susp_inj h, _, σ => .susp_inj (h.dsubst σ)
+    | _, _, _, _, _, _, .trunc h, _, σ => .trunc (h.dsubst σ)
+    | _, _, _, _, _, _, .el_cTrunc ha, _, σ => .el_cTrunc (ha.dsubst σ)
+    | _, _, _, _, _, _, .trunc_inj h, _, σ => .trunc_inj (h.dsubst σ)
 
   theorem TmEq.dsubst {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {k : Nat} (σ : DSub k d), TmEq S (Φ.dsubst σ) (Γ.dsubst σ) (t.dsubst σ) (u.dsubst σ) (A.dsubst σ)
@@ -1886,6 +1981,74 @@ mutual
         exact .com_susp hA' hu' hb' hcap'
     | _, _, _, _, _, _, _, .lift_cSusp ha, _, σ => .lift_cSusp (ha.dsubst σ)
     | _, _, _, _, _, _, _, .cSusp_cong ha, _, σ => .cSusp_cong (ha.dsubst σ)
+    | _, _, _, _, _, _, _, .inTrunc_cong ha, _, σ => .inTrunc_cong (ha.dsubst σ)
+    | _, _, _, _, _, _, _, .squash_zero hx hy, _, σ => .squash_zero (hx.dsubst σ) (hy.dsubst σ)
+    | _, _, _, _, _, _, _, .squash_one hx hy, _, σ => .squash_one (hx.dsubst σ) (hy.dsubst σ)
+    | _, _, _, _, _, _, _, .squash_cong hx hy hrr', _, σ =>
+        .squash_cong (hx.dsubst σ) (hy.dsubst σ) (hrr'.dsubst σ)
+    | _, _, _, _, _, _, _, .truncRec_inTrunc hA hC hf hsq ha, _, σ => by
+        rw [Tm.tsubst1_dsubst, Ty.tsubst1_dsubst]
+        have hf' := hf.dsubst σ; rw [Ty.inTruncSub_dsubst] at hf'
+        have hsq' := hsq.dsubst σ; rw [truncSqTy_dsubst] at hsq'
+        exact .truncRec_inTrunc (hA.dsubst σ) (hC.dsubst σ) hf' hsq' (ha.dsubst σ)
+    | _, _, _, _, _, _, _, .truncRec_squash r hA hC hf hsq hx hy, _, σ => by
+        rw [truncRecSquashReduct_dsubst, Ty.tsubst1_dsubst]
+        have hf' := hf.dsubst σ; rw [Ty.inTruncSub_dsubst] at hf'
+        have hsq' := hsq.dsubst σ; rw [truncSqTy_dsubst] at hsq'
+        exact .truncRec_squash (r.subst σ) (hA.dsubst σ) (hC.dsubst σ) hf' hsq' (hx.dsubst σ) (hy.dsubst σ)
+    | _, _, _, _, _, _, _, .truncRec_fhcom hA hC hf hsq ht ha hcap, _, σ => by
+        rw [truncRecFhcomReduct_dsubst, Ty.tsubst1_dsubst]
+        have hf' := hf.dsubst σ; rw [Ty.inTruncSub_dsubst] at hf'
+        have hsq' := hsq.dsubst σ; rw [truncSqTy_dsubst] at hsq'
+        have ht' := ht.dsubst (DSub.lift σ)
+        rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst, Ty.dsubst, ← Ty.dshift_dsubst] at ht'
+        have hcap' := hcap.dsubst σ; rw [Tm.dsubst1_dsubst] at hcap'
+        exact .truncRec_fhcom (hA.dsubst σ) (hC.dsubst σ) hf' hsq' ht' (ha.dsubst σ) hcap'
+    | _, _, _, _, _, _, _, .truncRec_cong hA hCwf hC hf hsq hx, _, σ => by
+        rw [Ty.tsubst1_dsubst]
+        have hf' := hf.dsubst σ; rw [Ty.inTruncSub_dsubst] at hf'
+        have hsq' := hsq.dsubst σ; rw [truncSqTy_dsubst] at hsq'
+        exact .truncRec_cong (hA.dsubst σ) (hCwf.dsubst σ) (hC.dsubst σ) hf' hsq' (hx.dsubst σ)
+    | _, _, _, _, _, _, _, .coeTrunc_refl hrr' hA hb, _, σ => by
+        simp only [Ty.dsubst, Ty.dsubst1_dsubst]
+        have hA' := hA.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA'
+        have hb' := hb.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hb'
+        exact .coeTrunc_refl (hrr'.dsubst σ) hA' hb'
+    | _, _, _, _, _, _, _, .coeTrunc_inTrunc hA ha, _, σ => by
+        simp only [Tm.dsubst, Tm.coe, Cof.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
+        have hA' := hA.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA'
+        have ha' := ha.dsubst σ; rw [Ty.dsubst1_dsubst] at ha'
+        exact .coeTrunc_inTrunc hA' ha'
+    | _, _, _, _, _, _, _, .coeTrunc_squash hA hx hy, _, σ => by
+        simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
+        have hA' := hA.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA'
+        have hx' := hx.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hx'
+        have hy' := hy.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hy'
+        exact .coeTrunc_squash hA' hx' hy'
+    | _, _, _, _, _, _, _, .coeTrunc_fhcom hA hv hc hcap, _, σ => by
+        rw [coeTruncFhcomReduct_dsubst]
+        simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
+        have hA' := hA.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA'
+        have hv' := hv.dsubst (DSub.lift σ)
+        rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst, Ty.dsubst, ← Ty.dshift_dsubst, Ty.dsubst1_dsubst] at hv'
+        have hc' := hc.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hc'
+        have hcap' := hcap.dsubst σ; simp only [Tm.dsubst1_dsubst, Ty.dsubst, Ty.dsubst1_dsubst] at hcap'
+        exact .coeTrunc_fhcom hA' hv' hc' hcap'
+    | _, _, _, _, _, _, _, .coeTrunc_cong hA hr hr' hb, _, σ => by
+        simp only [Ty.dsubst, Ty.dsubst1_dsubst]
+        have hA' := hA.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA'
+        have hb' := hb.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hb'
+        exact .coeTrunc_cong hA' (hr.dsubst σ) (hr'.dsubst σ) hb'
+    | _, _, _, _, _, _, _, .com_trunc hA hu hb hcap, _, σ => by
+        rw [comTruncReduct_dsubst]
+        simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst1_dsubst]
+        have hA' := hA.dsubst (DSub.lift σ); rw [FaceCtx.dshift_dsubst, ctx_dshift_dsubst] at hA'
+        have hu' := hu.dsubst (DSub.lift σ); rw [faceCtx_dshift_dsubst_cons, ctx_dshift_dsubst] at hu'
+        have hb' := hb.dsubst σ; simp only [Ty.dsubst, Ty.dsubst1_dsubst] at hb'
+        have hcap' := hcap.dsubst σ; simp only [Tm.dsubst1_dsubst, Ty.dsubst, Ty.dsubst1_dsubst] at hcap'
+        exact .com_trunc hA' hu' hb' hcap'
+    | _, _, _, _, _, _, _, .lift_cTrunc ha, _, σ => .lift_cTrunc (ha.dsubst σ)
+    | _, _, _, _, _, _, _, .cTrunc_cong ha, _, σ => .cTrunc_cong (ha.dsubst σ)
 end
 
 theorem CtxWf.dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (h : CtxWf S Φ Γ) :
@@ -2352,6 +2515,7 @@ mutual
     | _, _, _, _, _, .list hA, _, _, _ => fun hΔ hρ => .list (hA.tren hΔ hρ)
     | _, _, _, _, _, .s1 _, _, _, _ => fun hΔ _ => .s1 hΔ
     | _, _, _, _, _, .susp hA, _, _, _ => fun hΔ hρ => .susp (hA.tren hΔ hρ)
+    | _, _, _, _, _, .trunc hA, _, _, _ => fun hΔ hρ => .trunc (hA.tren hΔ hρ)
 
   theorem HasType.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → HasType S Φ Δ (t.tren ρ) (A.tren ρ)
@@ -2509,6 +2673,20 @@ mutual
         have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
         exact .coeSusp (hA.tren hΔ.dshift hρ.dshift) hb'
     | _, _, _, _, _, _, .cSusp ha, _, _, _ => fun hΔ hρ => .cSusp (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .inTrunc ha, _, _, _ => fun hΔ hρ => .inTrunc (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .squash r hx hy, _, _, _ => fun hΔ hρ => .squash r (hx.tren hΔ hρ) (hy.tren hΔ hρ)
+    | _, _, _, _, _, _, .truncRec (A := A0) hA hC hf hsq hx, _, _, ρ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hC' := hC.tren (.snoc hΔ (.trunc hA')) (hρ.lift (.trunc A0))
+        have hf' := hf.tren (.snoc hΔ hA') (hρ.lift A0); rw [Ty.inTruncSub_tren] at hf'
+        have hsq' := hsq.tren hΔ hρ; rw [truncSqTy_tren] at hsq'
+        exact .truncRec hA' hC' hf' hsq' (hx.tren hΔ hρ)
+    | _, _, _, _, _, _, .coeTrunc hA hb, _, _, ρ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren]
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        exact .coeTrunc (hA.tren hΔ.dshift hρ.dshift) hb'
+    | _, _, _, _, _, _, .cTrunc ha, _, _, _ => fun hΔ hρ => .cTrunc (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .conv ht hAB, _, _, ρ => fun hΔ hρ => .conv (ht.tren hΔ hρ) (hAB.tren hΔ hρ)
 
   theorem TyEq.tren {S : Sig} :
@@ -2579,6 +2757,9 @@ mutual
     | _, _, _, _, _, _, .susp h, _, _, _ => fun hΔ hρ => .susp (h.tren hΔ hρ)
     | _, _, _, _, _, _, .el_cSusp ha, _, _, _ => fun hΔ hρ => .el_cSusp (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .susp_inj h, _, _, _ => fun hΔ hρ => .susp_inj (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .trunc h, _, _, _ => fun hΔ hρ => .trunc (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .el_cTrunc ha, _, _, _ => fun hΔ hρ => .el_cTrunc (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .trunc_inj h, _, _, _ => fun hΔ hρ => .trunc_inj (h.tren hΔ hρ)
 
   theorem TmEq.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TmEq S Φ Δ (t.tren ρ) (u.tren ρ) (A.tren ρ)
@@ -3110,6 +3291,79 @@ mutual
         exact .com_susp (hA.tren hΔ.dshift hρ.dshift) hu' hb' hcap'
     | _, _, _, _, _, _, _, .lift_cSusp ha, _, _, _ => fun hΔ hρ => .lift_cSusp (ha.tren hΔ hρ)
     | _, _, _, _, _, _, _, .cSusp_cong ha, _, _, _ => fun hΔ hρ => .cSusp_cong (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .inTrunc_cong ha, _, _, _ => fun hΔ hρ => .inTrunc_cong (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .squash_zero hx hy, _, _, _ => fun hΔ hρ => .squash_zero (hx.tren hΔ hρ) (hy.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .squash_one hx hy, _, _, _ => fun hΔ hρ => .squash_one (hx.tren hΔ hρ) (hy.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .squash_cong hx hy hrr', _, _, _ => fun hΔ hρ =>
+        .squash_cong (hx.tren hΔ hρ) (hy.tren hΔ hρ) hrr'
+    | _, _, _, _, _, _, _, .truncRec_inTrunc (A := A0) hA hC hf hsq ha, _, _, ρ => fun hΔ hρ => by
+        rw [Tm.tsubst1_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hC' := hC.tren (.snoc hΔ (.trunc hA')) (hρ.lift (.trunc A0))
+        have hf' := hf.tren (.snoc hΔ hA') (hρ.lift A0); rw [Ty.inTruncSub_tren] at hf'
+        have hsq' := hsq.tren hΔ hρ; rw [truncSqTy_tren] at hsq'
+        exact .truncRec_inTrunc hA' hC' hf' hsq' (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .truncRec_squash (A := A0) r hA hC hf hsq hx hy, _, _, ρ => fun hΔ hρ => by
+        rw [truncRecSquashReduct_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hC' := hC.tren (.snoc hΔ (.trunc hA')) (hρ.lift (.trunc A0))
+        have hf' := hf.tren (.snoc hΔ hA') (hρ.lift A0); rw [Ty.inTruncSub_tren] at hf'
+        have hsq' := hsq.tren hΔ hρ; rw [truncSqTy_tren] at hsq'
+        exact .truncRec_squash r hA' hC' hf' hsq' (hx.tren hΔ hρ) (hy.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .truncRec_fhcom (A := A0) hA hC hf hsq ht ha hcap, _, _, ρ => fun hΔ hρ => by
+        rw [truncRecFhcomReduct_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hC' := hC.tren (.snoc hΔ (.trunc hA')) (hρ.lift (.trunc A0))
+        have hf' := hf.tren (.snoc hΔ hA') (hρ.lift A0); rw [Ty.inTruncSub_tren] at hf'
+        have hsq' := hsq.tren hΔ hρ; rw [truncSqTy_tren] at hsq'
+        have ht' := ht.tren (hΔ.dshift.faceCons _) hρ.dshift
+        rw [Ty.tren, ← Ty.dsubst_tren_comm] at ht'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ; rw [Tm.dsubst1_tren] at hcap'
+        exact .truncRec_fhcom hA' hC' hf' hsq' ht' (ha.tren hΔ hρ) hcap'
+    | _, _, _, _, _, _, _, .truncRec_cong (A := A0) hA hCwf hC hf hsq hx, _, _, ρ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hCwf' := hCwf.tren (.snoc hΔ (.trunc hA')) (hρ.lift (.trunc A0))
+        have hC' := hC.tren (.snoc hΔ (.trunc hA')) (hρ.lift (.trunc A0))
+        have hf' := hf.tren (.snoc hΔ hA') (hρ.lift A0); rw [Ty.inTruncSub_tren] at hf'
+        have hsq' := hsq.tren hΔ hρ; rw [truncSqTy_tren] at hsq'
+        exact .truncRec_cong hA' hCwf' hC' hf' hsq' (hx.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .coeTrunc_refl hrr' hA hb, _, _, ρ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren]
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        exact .coeTrunc_refl hrr' (hA.tren hΔ.dshift hρ.dshift) hb'
+    | _, _, _, _, _, _, _, .coeTrunc_inTrunc hA ha, _, _, ρ => fun hΔ hρ => by
+        simp only [Tm.tren, Tm.coe, Ty.tren, Ty.dsubst1_tren]
+        have ha' := ha.tren hΔ hρ; rw [Ty.dsubst1_tren] at ha'
+        exact .coeTrunc_inTrunc (hA.tren hΔ.dshift hρ.dshift) ha'
+    | _, _, _, _, _, _, _, .coeTrunc_squash hA hx hy, _, _, ρ => fun hΔ hρ => by
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
+        have hx' := hx.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hx'
+        have hy' := hy.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hy'
+        exact .coeTrunc_squash (hA.tren hΔ.dshift hρ.dshift) hx' hy'
+    | _, _, _, _, _, _, _, .coeTrunc_fhcom hA hv hc hcap, _, _, ρ => fun hΔ hρ => by
+        rw [coeTruncFhcomReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
+        have hv' := hv.tren (hΔ.dshift.faceCons _) hρ.dshift
+        rw [Ty.tren, ← Ty.dsubst_tren_comm, Ty.dsubst1_tren] at hv'
+        have hc' := hc.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hc'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ
+        simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
+        exact .coeTrunc_fhcom (hA.tren hΔ.dshift hρ.dshift) hv' hc' hcap'
+    | _, _, _, _, _, _, _, .coeTrunc_cong hA hr hr' hb, _, _, ρ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren]
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        exact .coeTrunc_cong (hA.tren hΔ.dshift hρ.dshift) hr hr' hb'
+    | _, _, _, _, _, _, _, .com_trunc hA hu hb hcap, _, _, ρ => fun hΔ hρ => by
+        rw [comTruncReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
+        have hu' := hu.tren (hΔ.dshift.faceCons _) hρ.dshift
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ
+        simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
+        exact .com_trunc (hA.tren hΔ.dshift hρ.dshift) hu' hb' hcap'
+    | _, _, _, _, _, _, _, .lift_cTrunc ha, _, _, _ => fun hΔ hρ => .lift_cTrunc (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .cTrunc_cong ha, _, _, _ => fun hΔ hρ => .cTrunc_cong (ha.tren hΔ hρ)
 end
 
 theorem TyWf.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
@@ -3616,6 +3870,7 @@ mutual
     | _, _, _, _, _, .list hA, _, _, _ => fun hΔ hγ => .list (hA.tsubst hΔ hγ)
     | _, _, _, _, _, .s1 _, _, _, _ => fun hΔ _ => .s1 hΔ
     | _, _, _, _, _, .susp hA, _, _, _ => fun hΔ hγ => .susp (hA.tsubst hΔ hγ)
+    | _, _, _, _, _, .trunc hA, _, _, _ => fun hΔ hγ => .trunc (hA.tsubst hΔ hγ)
 
   theorem HasType.tsubst {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → HasType S Φ Δ (t.tsubst γ) (A.tsubst γ)
@@ -3781,6 +4036,20 @@ mutual
         have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb'
         exact .coeSusp (hA.tsubst hΔ.dshift hγ.dshift) hb'
     | _, _, _, _, _, _, .cSusp ha, _, _, _ => fun hΔ hγ => .cSusp (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .inTrunc ha, _, _, _ => fun hΔ hγ => .inTrunc (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .squash r hx hy, _, _, _ => fun hΔ hγ => .squash r (hx.tsubst hΔ hγ) (hy.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .truncRec (A := A0) hA hC hf hsq hx, _, _, γ => fun hΔ hγ => by
+        rw [Ty.tsubst1_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have hC' := hC.tsubst (.snoc hΔ (.trunc hA')) (hγ.lift hΔ (.trunc A0) (.trunc hA'))
+        have hf' := hf.tsubst (.snoc hΔ hA') (hγ.lift hΔ A0 hA'); rw [Ty.inTruncSub_tsubst] at hf'
+        have hsq' := hsq.tsubst hΔ hγ; rw [truncSqTy_tsubst] at hsq'
+        exact .truncRec hA' hC' hf' hsq' (hx.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .coeTrunc hA hb, _, _, γ => fun hΔ hγ => by
+        simp only [Ty.tsubst, Ty.dsubst1_tsubst]
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb'
+        exact .coeTrunc (hA.tsubst hΔ.dshift hγ.dshift) hb'
+    | _, _, _, _, _, _, .cTrunc ha, _, _, _ => fun hΔ hγ => .cTrunc (ha.tsubst hΔ hγ)
     | _, _, _, _, _, _, .conv ht hAB, _, _, γ => fun hΔ hγ => .conv (ht.tsubst hΔ hγ) (hAB.tsubst hΔ hγ)
 
   theorem TyEq.tsubst {S : Sig} :
@@ -3852,6 +4121,9 @@ mutual
     | _, _, _, _, _, _, .susp h, _, _, _ => fun hΔ hγ => .susp (h.tsubst hΔ hγ)
     | _, _, _, _, _, _, .el_cSusp ha, _, _, _ => fun hΔ hγ => .el_cSusp (ha.tsubst hΔ hγ)
     | _, _, _, _, _, _, .susp_inj h, _, _, _ => fun hΔ hγ => .susp_inj (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .trunc h, _, _, _ => fun hΔ hγ => .trunc (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .el_cTrunc ha, _, _, _ => fun hΔ hγ => .el_cTrunc (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .trunc_inj h, _, _, _ => fun hΔ hγ => .trunc_inj (h.tsubst hΔ hγ)
 
   theorem TmEq.tsubst {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → TmEq S Φ Δ (t.tsubst γ) (u.tsubst γ) (A.tsubst γ)
@@ -4445,6 +4717,81 @@ mutual
         exact .com_susp (hA.tsubst hΔ.dshift hγ.dshift) hu' hb' hcap'
     | _, _, _, _, _, _, _, .lift_cSusp ha, _, _, _ => fun hΔ hγ => .lift_cSusp (ha.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .cSusp_cong ha, _, _, _ => fun hΔ hγ => .cSusp_cong (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .inTrunc_cong ha, _, _, _ => fun hΔ hγ => .inTrunc_cong (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .squash_zero hx hy, _, _, _ => fun hΔ hγ =>
+        .squash_zero (hx.tsubst hΔ hγ) (hy.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .squash_one hx hy, _, _, _ => fun hΔ hγ =>
+        .squash_one (hx.tsubst hΔ hγ) (hy.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .squash_cong hx hy hrr', _, _, _ => fun hΔ hγ =>
+        .squash_cong (hx.tsubst hΔ hγ) (hy.tsubst hΔ hγ) hrr'
+    | _, _, _, _, _, _, _, .truncRec_inTrunc (A := A0) hA hC hf hsq ha, _, _, γ => fun hΔ hγ => by
+        rw [Tm.tsubst1_tsubst, Ty.tsubst1_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have hC' := hC.tsubst (.snoc hΔ (.trunc hA')) (hγ.lift hΔ (.trunc A0) (.trunc hA'))
+        have hf' := hf.tsubst (.snoc hΔ hA') (hγ.lift hΔ A0 hA'); rw [Ty.inTruncSub_tsubst] at hf'
+        have hsq' := hsq.tsubst hΔ hγ; rw [truncSqTy_tsubst] at hsq'
+        exact .truncRec_inTrunc hA' hC' hf' hsq' (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .truncRec_squash (A := A0) r hA hC hf hsq hx hy, _, _, γ => fun hΔ hγ => by
+        rw [truncRecSquashReduct_tsubst, Ty.tsubst1_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have hC' := hC.tsubst (.snoc hΔ (.trunc hA')) (hγ.lift hΔ (.trunc A0) (.trunc hA'))
+        have hf' := hf.tsubst (.snoc hΔ hA') (hγ.lift hΔ A0 hA'); rw [Ty.inTruncSub_tsubst] at hf'
+        have hsq' := hsq.tsubst hΔ hγ; rw [truncSqTy_tsubst] at hsq'
+        exact .truncRec_squash r hA' hC' hf' hsq' (hx.tsubst hΔ hγ) (hy.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .truncRec_fhcom (A := A0) hA hC hf hsq ht ha hcap, _, _, γ => fun hΔ hγ => by
+        rw [truncRecFhcomReduct_tsubst, Ty.tsubst1_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have hC' := hC.tsubst (.snoc hΔ (.trunc hA')) (hγ.lift hΔ (.trunc A0) (.trunc hA'))
+        have hf' := hf.tsubst (.snoc hΔ hA') (hγ.lift hΔ A0 hA'); rw [Ty.inTruncSub_tsubst] at hf'
+        have hsq' := hsq.tsubst hΔ hγ; rw [truncSqTy_tsubst] at hsq'
+        have ht' := ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        rw [Ty.tsubst, ← Ty.dshift_tsubst] at ht'
+        have hcap' := hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [Tm.dsubst1_tsubst] at hcap'
+        exact .truncRec_fhcom hA' hC' hf' hsq' ht' (ha.tsubst hΔ hγ) hcap'
+    | _, _, _, _, _, _, _, .truncRec_cong (A := A0) hA hCwf hC hf hsq hx, _, _, γ => fun hΔ hγ => by
+        rw [Ty.tsubst1_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have hCwf' := hCwf.tsubst (.snoc hΔ (.trunc hA')) (hγ.lift hΔ (.trunc A0) (.trunc hA'))
+        have hC' := hC.tsubst (.snoc hΔ (.trunc hA')) (hγ.lift hΔ (.trunc A0) (.trunc hA'))
+        have hf' := hf.tsubst (.snoc hΔ hA') (hγ.lift hΔ A0 hA'); rw [Ty.inTruncSub_tsubst] at hf'
+        have hsq' := hsq.tsubst hΔ hγ; rw [truncSqTy_tsubst] at hsq'
+        exact .truncRec_cong hA' hCwf' hC' hf' hsq' (hx.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .coeTrunc_refl hrr' hA hb, _, _, γ => fun hΔ hγ => by
+        simp only [Ty.tsubst, Ty.dsubst1_tsubst]
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb'
+        exact .coeTrunc_refl hrr' (hA.tsubst hΔ.dshift hγ.dshift) hb'
+    | _, _, _, _, _, _, _, .coeTrunc_inTrunc hA ha, _, _, γ => fun hΔ hγ => by
+        simp only [Tm.tsubst, Tm.coe, Ty.tsubst, Ty.dsubst1_tsubst]
+        have ha' := ha.tsubst hΔ hγ; rw [Ty.dsubst1_tsubst] at ha'
+        exact .coeTrunc_inTrunc (hA.tsubst hΔ.dshift hγ.dshift) ha'
+    | _, _, _, _, _, _, _, .coeTrunc_squash hA hx hy, _, _, γ => fun hΔ hγ => by
+        simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst]
+        have hx' := hx.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hx'
+        have hy' := hy.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hy'
+        exact .coeTrunc_squash (hA.tsubst hΔ.dshift hγ.dshift) hx' hy'
+    | _, _, _, _, _, _, _, .coeTrunc_fhcom hA hv hc hcap, _, _, γ => fun hΔ hγ => by
+        rw [coeTruncFhcomReduct_tsubst]
+        simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst]
+        have hv' := hv.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        rw [Ty.tsubst, ← Ty.dshift_tsubst, Ty.dsubst1_tsubst] at hv'
+        have hc' := hc.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hc'
+        have hcap' := hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _)
+        simp only [Tm.dsubst1_tsubst, Ty.tsubst, Ty.dsubst1_tsubst] at hcap'
+        exact .coeTrunc_fhcom (hA.tsubst hΔ.dshift hγ.dshift) hv' hc' hcap'
+    | _, _, _, _, _, _, _, .coeTrunc_cong hA hr hr' hb, _, _, γ => fun hΔ hγ => by
+        simp only [Ty.tsubst, Ty.dsubst1_tsubst]
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb'
+        exact .coeTrunc_cong (hA.tsubst hΔ.dshift hγ.dshift) hr hr' hb'
+    | _, _, _, _, _, _, _, .com_trunc hA hu hb hcap, _, _, γ => fun hΔ hγ => by
+        rw [comTruncReduct_tsubst]
+        simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst]
+        have hu' := hu.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb'
+        have hcap' := hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _)
+        simp only [Tm.dsubst1_tsubst, Ty.tsubst, Ty.dsubst1_tsubst] at hcap'
+        exact .com_trunc (hA.tsubst hΔ.dshift hγ.dshift) hu' hb' hcap'
+    | _, _, _, _, _, _, _, .lift_cTrunc ha, _, _, _ => fun hΔ hγ => .lift_cTrunc (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .cTrunc_cong ha, _, _, _ => fun hΔ hγ => .cTrunc_cong (ha.tsubst hΔ hγ)
 end
 
 theorem TyWf.tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}

@@ -11,6 +11,9 @@ Constructive metatheoretic separation theorems for Fragment `F5` parameterized H
   is not judgmentally equal to the constant 2-loop `<i j> merid base j` in `S² := Susp S¹`.
 - `susp_s1_surf_refl_path_empty` (constructive `π₂(S²) ≠ 0`): no closed 3-path joins
   `surf` to the constant 2-loop in `S² := Susp S¹`.
+- `trunc_empty_empty`: no closed term inhabits `Trunc Empty`.
+- `trunc_no_choice_bool`: no closed function `f : Trunc Bool → Bool` splits both
+  `inTrunc true` to `true` and `inTrunc false` to `false`.
 -/
 
 namespace Feijoa.Model
@@ -1170,5 +1173,70 @@ theorem susp_s1_surf_refl_path_empty {S : Sig} (hAF : AssumptionFree S) (hSig : 
   have hKuhn := kuhn_cube3_boundary_zero hωc
   dsimp only at hKuhn
   omega
+
+/-! ## 3. Propositional Truncation Soundness (`Trunc Empty` & Non-Choice on `Trunc Bool`) -/
+
+private theorem truncRel_empty_false {S : Sig} {d k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : TruncRel S (EmptyPer (d := d)) ψ t1 t2) : False :=
+  TruncRel.ind (fun {_} _ _ _ => False)
+    (fun ha => ha)
+    (fun _ _ ihx _ _ => ihx)
+    (fun _ _ _ _ _ iha _ _ => iha)
+    (fun _ ih' _ => ih')
+    (fun _ ih => ih)
+    (fun _ _ ih _ => ih)
+    h
+
+/-- **Truncation of `Empty` is uninhabited (`F5`):** no closed term inhabits `Trunc Empty`
+    under any assumption-free well-formed signature. -/
+theorem trunc_empty_empty {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (t : Tm 0 0), ¬ HasType S [] .nil t (.trunc .empty) := by
+  intro t ht
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
+  exact truncRel_empty_false (closed_eval htOk (semTyAt_trunc (semTyAt_empty (l := 0))))
+
+/-- **No global choice / splitting out of `Trunc Bool` (`F5`):** no closed function
+    `f : Trunc Bool → Bool` satisfies `f (inTrunc true) ≡ true` and `f (inTrunc false) ≡ false`
+    under any assumption-free well-formed signature. -/
+theorem trunc_no_choice_bool {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (f : Tm 0 0),
+      HasType S [] .nil f (.pi (.trunc .bool) .bool) →
+      TmEq S [] .nil (.app f (.inTrunc .true)) .true .bool →
+      TmEq S [] .nil (.app f (.inTrunc .false)) .false .bool →
+      False := by
+  intro f hf ht hfl
+  have hNil0 : CtxWf S (d := 0) [] .nil := .nil
+  have hNil1 : CtxWf S (d := 1) [] .nil := .nil
+  have hInT0 : HasType S (d := 0) [] .nil (.inTrunc .true) (.trunc .bool) := .inTrunc (.true hNil0)
+  have hInF0 : HasType S (d := 0) [] .nil (.inTrunc .false) (.trunc .bool) := .inTrunc (.false hNil0)
+  have hf1 : HasType S (d := 1) [] .nil f.dshift (.pi (.trunc .bool) .bool) :=
+    hf.dsubst DSub.shift
+  have hSq1 : HasType S (d := 1) [] .nil (.squash (.inTrunc .true) (.inTrunc .false) (.var 0)) (.trunc .bool) :=
+    .squash (.var 0) (.inTrunc (.true hNil1)) (.inTrunc (.false hNil1))
+  have hBody : HasType S (d := 1) [] .nil
+      (.app f.dshift (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))) .bool :=
+    .app hf1 hSq1
+  have hDsub0 : (Tm.app f.dshift (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))).dsubst1 .zero =
+      .app f (.squash (.inTrunc .true) (.inTrunc .false) .zero) := by
+    simp only [Tm.dsubst1, Tm.dsubst, Tm.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id,
+      Dim.subst, DSub.single, Fin.cases_zero]
+  have hDsub1 : (Tm.app f.dshift (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))).dsubst1 .one =
+      .app f (.squash (.inTrunc .true) (.inTrunc .false) .one) := by
+    simp only [Tm.dsubst1, Tm.dsubst, Tm.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id,
+      Dim.subst, DSub.single, Fin.cases_zero]
+  have hEnd0 : TmEq S [] .nil
+      ((Tm.app f.dshift (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))).dsubst1 .zero) .true .bool := by
+    rw [hDsub0]
+    exact .trans (.app_cong (.refl hf) (.squash_zero hInT0 hInF0)) ht
+  have hEnd1 : TmEq S [] .nil
+      ((Tm.app f.dshift (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))).dsubst1 .one) .false .bool := by
+    rw [hDsub1]
+    exact .trans (.app_cong (.refl hf) (.squash_one hInT0 hInF0)) hfl
+  have hPath : HasType S [] .nil
+      (.plam (.app f.dshift (.squash (.inTrunc .true) (.inTrunc .false) (.var 0))))
+      (.pathP .bool .true .false) :=
+    .plam (.bool hNil1) hBody hEnd0 hEnd1
+  exact path_bool_disjoint hAF hSig _ hPath
 
 end Feijoa.Model

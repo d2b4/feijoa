@@ -61,6 +61,7 @@ mutual
     | .list A => .list (A.dsubst σ)
     | .s1 => .s1
     | .susp A => .susp (A.dsubst σ)
+    | .trunc A => .trunc (A.dsubst σ)
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
@@ -122,6 +123,12 @@ mutual
     | .coeSusp A r r' b =>
         .coeSusp (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
     | .cSusp a => .cSusp (a.dsubst σ)
+    | .inTrunc a => .inTrunc (a.dsubst σ)
+    | .squash x y r => .squash (x.dsubst σ) (y.dsubst σ) (r.subst σ)
+    | .truncRec C f sq x => .truncRec (C.dsubst σ) (f.dsubst σ) (sq.dsubst σ) (x.dsubst σ)
+    | .coeTrunc A r r' b =>
+        .coeTrunc (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
+    | .cTrunc a => .cTrunc (a.dsubst σ)
 end
 
 /-! ## Term Variable Renaming (`tren`) -/
@@ -142,6 +149,7 @@ mutual
     | .list A => .list (A.tren ρ)
     | .s1 => .s1
     | .susp A => .susp (A.tren ρ)
+    | .trunc A => .trunc (A.tren ρ)
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
@@ -199,6 +207,12 @@ mutual
         .suspRec (C.tren (TRen.lift ρ)) (nTerm.tren ρ) (sTerm.tren ρ) (m.tren (TRen.lift ρ)) (x.tren ρ)
     | .coeSusp A r r' b => .coeSusp (A.tren ρ) r r' (b.tren ρ)
     | .cSusp a => .cSusp (a.tren ρ)
+    | .inTrunc a => .inTrunc (a.tren ρ)
+    | .squash x y r => .squash (x.tren ρ) (y.tren ρ) r
+    | .truncRec C f sq x =>
+        .truncRec (C.tren (TRen.lift ρ)) (f.tren (TRen.lift ρ)) (sq.tren ρ) (x.tren ρ)
+    | .coeTrunc A r r' b => .coeTrunc (A.tren ρ) r r' (b.tren ρ)
+    | .cTrunc a => .cTrunc (a.tren ρ)
 end
 
 /-! ## Parallel Term Substitution (`TSub`, `tsubst`) -/
@@ -272,6 +286,14 @@ def inrSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
 def suspMerid {d n : Nat} : TSub (d + 1) (n + 1) (n + 1) :=
   Fin.cases (.merid (.var 0) (.var 0)) (fun x => .var x.succ)
 
+/-- Substitution `C[inTrunc a / x]` mapping `Γ, x : Trunc A` into `Γ, a : A`. -/
+def inTruncSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
+  Fin.cases (.inTrunc (.var 0)) (fun x => .var x.succ)
+
+/-- Substitution `C↑[squash x y i / z]` mapping `Γ↑, z : Trunc A↑` into `Γ↑, x, y, u, v` (dim `0` = `i`). -/
+def truncSquash {d n : Nat} : TSub (d + 1) (n + 4) (n + 1) :=
+  Fin.cases (.squash (.var 3) (.var 2) (.var 0)) (fun x => .var x.succ.succ.succ.succ)
+
 end TSub
 
 mutual
@@ -290,6 +312,7 @@ mutual
     | .list A => .list (A.tsubst γ)
     | .s1 => .s1
     | .susp A => .susp (A.tsubst γ)
+    | .trunc A => .trunc (A.tsubst γ)
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
@@ -352,6 +375,12 @@ mutual
           (m.tsubst (TSub.lift (TSub.dshift γ))) (x.tsubst γ)
     | .coeSusp A r r' b => .coeSusp (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
     | .cSusp a => .cSusp (a.tsubst γ)
+    | .inTrunc a => .inTrunc (a.tsubst γ)
+    | .squash x y r => .squash (x.tsubst γ) (y.tsubst γ) r
+    | .truncRec C f sq x =>
+        .truncRec (C.tsubst (TSub.lift γ)) (f.tsubst (TSub.lift γ)) (sq.tsubst γ) (x.tsubst γ)
+    | .coeTrunc A r r' b => .coeTrunc (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
+    | .cTrunc a => .cTrunc (a.tsubst γ)
 end
 
 /-- Composition of parallel term substitutions `(δ ∘ γ)(x) := (γ x).tsubst δ`. -/
@@ -468,6 +497,47 @@ def coeSuspFhcomReduct {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : 
   .fhcom (.susp (A.dsubst1 r')) s s' ψ
     (.coeSusp (A.dsubst DSub.wk1) r.dshift r'.dshift v)
     (.coeSusp A r r' c)
+
+/-- Derived squash-witness type for `truncRec` (`rule-sheet.md` §5.3, zero `tsubst4`):
+    `Π (x : Trunc A) → Π (y : Trunc A) → Π (u : C[x]) → Π (v : C[y]) → PathP (i. C[squash x y i]) u v`. -/
+def truncSqTy {d n : Nat} (A : Ty d n) (C : Ty d (n + 1)) : Ty d n :=
+  .pi (.trunc A)
+    (.pi (.trunc A.tshift)
+      (.pi C.tshift
+        (.pi (C.tren (TRen.lift TRen.shift)).tshift
+          (.pathP (C.dshift.tsubst TSub.truncSquash) (.var 1) (.var 0)))))
+
+/-- `truncRec` computation on `squash x y r` (`rule-sheet.md` §5.3):
+    `truncRec C f sq (squash x y r) ≡ (sq x y (truncRec C f sq x) (truncRec C f sq y)) @ r`. -/
+def truncRecSquashReduct {d n : Nat} (C : Ty d (n + 1)) (f : Tm d (n + 1))
+    (sq x y : Tm d n) (r : Dim d) : Tm d n :=
+  .papp (.app (.app (.app (.app sq x) y) (.truncRec C f sq x)) (.truncRec C f sq y)) r
+
+/-- Cavallo & Harper (POPL 2019): `truncRec C f sq (fhcom (Trunc A) r r' φ t a)`. -/
+def truncRecFhcomReduct {d n : Nat} (A : Ty d n) (C : Ty d (n + 1))
+    (f : Tm d (n + 1)) (sq : Tm d n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) : Tm d n :=
+  let fill : Tm (d + 1) n := fhcomFill (.trunc A) r φ t a
+  let C_line : Ty (d + 1) n := C.dshift.tsubst1 fill
+  let tube : Tm (d + 1) n := .truncRec C.dshift f.dshift sq.dshift t
+  let cap : Tm d n := .truncRec C f sq a
+  .com C_line r r' φ tube cap
+
+/-- Unconditional Kan `com` decomposition for `Trunc A` (`rule-sheet.md` §5.3):
+    `com (i. Trunc A) r r' φ (i. u) b ≡ fhcom (Trunc A⟨r'⟩) r r' φ (j. coeTrunc (A[wk1]) j r'↑ u) (coeTrunc A r r' b)`. -/
+def comTruncReduct {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d)
+    (u : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  .fhcom (.trunc (A.dsubst1 r')) r r' φ
+    (.coeTrunc (A.dsubst DSub.wk1) (.var 0) r'.dshift u)
+    (.coeTrunc A r r' b)
+
+/-- `coeTrunc` push-through on `fhcom` (`rule-sheet.md` §5.3):
+    `coeTrunc A r r' (fhcom (Trunc A⟨r⟩) s s' ψ v c) ≡ fhcom (Trunc A⟨r'⟩) s s' ψ (j. coeTrunc (A[wk1]) r↑ r'↑ v) (coeTrunc A r r' c)`. -/
+def coeTruncFhcomReduct {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d)
+    (v : Tm (d + 1) n) (c : Tm d n) : Tm d n :=
+  .fhcom (.trunc (A.dsubst1 r')) s s' ψ
+    (.coeTrunc (A.dsubst DSub.wk1) r.dshift r'.dshift v)
+    (.coeTrunc A r r' c)
 
 /-! ## Fragment `F3` Equivalences & Angiuli et al. §§2.11–2.12 `com` Reducts (`Glue`, `U l`) -/
 

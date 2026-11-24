@@ -176,6 +176,27 @@ private theorem subValid_suspMerid {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
     rw [hrep]
     exact .var hCtx j.succ
 
+private theorem subValid_inTruncSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} (hΓ : CtxWf S Φ Γ) (hA : TyWf S Φ Γ A) :
+    SubValid S Φ (.snoc Γ A) (.snoc Γ (.trunc A)) TSub.inTruncSub := by
+  have hCtx : CtxWf S Φ (.snoc Γ A) := .snoc hΓ hA
+  intro x
+  refine Fin.cases ?_ (fun j => ?_) x
+  · change HasType S Φ (.snoc Γ A)
+      (.inTrunc (.var 0)) ((Ty.trunc A).tshift.tsubst TSub.inTruncSub)
+    have hrep : (Ty.trunc A).tshift.tsubst TSub.inTruncSub = .trunc A.tshift := by
+      simp only [Ty.tshift, Ty.tsubst_tren]
+      exact Ty.tsubst_ofRen TRen.shift (.trunc A)
+    rw [hrep]
+    exact .inTrunc (.var hCtx 0)
+  · change HasType S Φ (.snoc Γ A)
+      (.var j.succ) ((Γ.lookup j).tshift.tsubst TSub.inTruncSub)
+    have hrep : (Γ.lookup j).tshift.tsubst TSub.inTruncSub = (Γ.lookup j).tshift := by
+      simp only [Ty.tshift, Ty.tsubst_tren]
+      exact Ty.tsubst_ofRen TRen.shift _
+    rw [hrep]
+    exact .var hCtx j.succ
+
 /-! ## Structurally Recursive Bidirectional Checker (`checkTyWf`, `bidir`) -/
 
 mutual
@@ -209,6 +230,7 @@ mutual
     | .list A => checkTyWf fuel S Φ Γ A
     | .s1 => .ok ()
     | .susp A => checkTyWf fuel S Φ Γ A
+    | .trunc A => checkTyWf fuel S Φ Γ A
 
   /-- Single-pass structural bidirectional typing (`none` = infer, `some E` = check against `E`).
       When `expected = some E` and `bidir` returns `.ok T`, `T = E`. -/
@@ -533,6 +555,36 @@ mutual
         (whnfTy fuel S Φ Γ Ta).bind fun
           | .u l => finish fuel S Φ Γ expected (.u l)
           | _ => .error .notUniverse
+    | .inTrunc a, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .trunc A => (bidir fuel S Φ Γ a (some A)).map fun _ => E
+          | _ => .error .notTrunc
+    | .inTrunc _, none => .error .cannotInfer
+    | .squash x y _, some E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .trunc A =>
+              (bidir fuel S Φ Γ x (some (.trunc A))).bind fun _ =>
+              (bidir fuel S Φ Γ y (some (.trunc A))).map fun _ => E
+          | _ => .error .notTrunc
+    | .squash _ _ _, none => .error .cannotInfer
+    | .truncRec C f sq x, expected =>
+        (bidir fuel S Φ Γ x none).bind fun Tx =>
+        (whnfTy fuel S Φ Γ Tx).bind fun
+          | .trunc A =>
+              (checkTyWf fuel S Φ (.snoc Γ (.trunc A)) C).bind fun _ =>
+              (bidir fuel S Φ (.snoc Γ A) f (some (C.tsubst TSub.inTruncSub))).bind fun _ =>
+              (bidir fuel S Φ Γ sq (some (truncSqTy A C))).bind fun _ =>
+              finish fuel S Φ Γ expected (C.tsubst1 x)
+          | _ => .error .notTrunc
+    | .coeTrunc A r r' b, expected =>
+        (checkTyWf fuel S Φ.dshift Γ.dshift A).bind fun _ =>
+        (bidir fuel S Φ Γ b (some (.trunc (A.dsubst1 r)))).bind fun _ =>
+        finish fuel S Φ Γ expected (.trunc (A.dsubst1 r'))
+    | .cTrunc a, expected =>
+        (bidir fuel S Φ Γ a none).bind fun Ta =>
+        (whnfTy fuel S Φ Γ Ta).bind fun
+          | .u l => finish fuel S Φ Γ expected (.u l)
+          | _ => .error .notUniverse
 end
 
 /-- Synthesize a type for `t` in `(Φ, Γ)`. -/
@@ -628,6 +680,9 @@ mutual
     | .susp A =>
         simp only [checkTyWf] at h
         exact .susp (checkTyWf_sound hSig fuel hΓ A h)
+    | .trunc A =>
+        simp only [checkTyWf] at h
+        exact .trunc (checkTyWf_sound hSig fuel hΓ A h)
 
   theorem bidir_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
       {Φ : FaceCtx d} {Γ : Ctx d n} (hΓ : CtxWf S Φ Γ) (t : Tm d n)
@@ -1478,6 +1533,94 @@ mutual
         cases Ta' with
         | u l =>
             exact finish_sound hSig fuel expected hExp (.cSusp (.conv ha0 hTaEq)) h2
+        | _ => cases h2
+    | .inTrunc a =>
+        cases expected with
+        | none => simp only [bidir] at h; cases h
+        | some E =>
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
+            | trunc A =>
+                obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
+                subst h3
+                cases hE' with
+                | trunc hA =>
+                    obtain ⟨ha, haeq⟩ := bidir_sound hSig fuel hΓ a (some A)
+                      (fun _ hE => by cases hE; exact hA) h2
+                    rw [haeq _ rfl] at ha
+                    exact ⟨.conv (.inTrunc ha) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
+    | .squash x y r =>
+        cases expected with
+        | none => simp only [bidir] at h; cases h
+        | some E =>
+            simp only [bidir] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
+            | trunc A =>
+                obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
+                obtain ⟨_, h4, h5⟩ := CheckOutcome.map_ok h3
+                subst h5
+                cases hE' with
+                | trunc hA =>
+                    obtain ⟨hx, hxeq⟩ := bidir_sound hSig fuel hΓ x (some (.trunc A))
+                      (fun _ hE => by cases hE; exact .trunc hA) h2
+                    rw [hxeq _ rfl] at hx
+                    obtain ⟨hy, hyeq⟩ := bidir_sound hSig fuel hΓ y (some (.trunc A))
+                      (fun _ hE => by cases hE; exact .trunc hA) h4
+                    rw [hyeq _ rfl] at hy
+                    exact ⟨.conv (.squash r hx hy) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
+    | .truncRec C f sq x =>
+        simp only [bidir] at h
+        obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTxEq, hTx'⟩ := whnfTy_sound hSig fuel (hx0.tyWf hSig) hwh
+        cases Tx' with
+        | trunc A =>
+            have hx : HasType S Φ Γ x (.trunc A) := .conv hx0 hTxEq
+            cases hTx' with
+            | trunc hA =>
+                obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+                obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+                obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
+                have hC := checkTyWf_sound hSig fuel (.snoc hΓ (.trunc hA)) C h3
+                have hInCtx : CtxWf S Φ (.snoc Γ A) := .snoc hΓ hA
+                have hInWf : TyWf S Φ (.snoc Γ A) (C.tsubst TSub.inTruncSub) :=
+                  hC.tsubst hInCtx (subValid_inTruncSub hΓ hA)
+                obtain ⟨hf, hfeq⟩ := bidir_sound hSig fuel hInCtx f
+                  (some (C.tsubst TSub.inTruncSub))
+                  (fun _ hE => by cases hE; exact hInWf) h5
+                rw [hfeq _ rfl] at hf
+                have hSqWf : TyWf S Φ Γ (truncSqTy A C) :=
+                  ((truncSqTy_tyEq hA (.refl hA) hC (.refl hC)).tyWfs hSig).1
+                obtain ⟨hsq, hsqeq⟩ := bidir_sound hSig fuel hΓ sq (some (truncSqTy A C))
+                  (fun _ hE => by cases hE; exact hSqWf) h7
+                rw [hsqeq _ rfl] at hsq
+                exact finish_sound hSig fuel expected hExp (.truncRec hA hC hf hsq hx) h8
+        | _ => cases h2
+    | .coeTrunc A r r' b =>
+        simp only [bidir] at h
+        obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+        have hA := checkTyWf_sound hSig fuel hΓ.dshift A h1
+        obtain ⟨hb, hbeq⟩ := bidir_sound hSig fuel hΓ b (some (.trunc (A.dsubst1 r)))
+          (fun _ hE => by cases hE; exact .trunc (hA.dsubst1 r)) h3
+        rw [hbeq _ rfl] at hb
+        exact finish_sound hSig fuel expected hExp (.coeTrunc hA hb) h4
+    | .cTrunc a =>
+        simp only [bidir] at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        cases Ta' with
+        | u l =>
+            exact finish_sound hSig fuel expected hExp (.cTrunc (.conv ha0 hTaEq)) h2
         | _ => cases h2
 end
 

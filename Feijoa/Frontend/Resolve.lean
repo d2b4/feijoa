@@ -1655,6 +1655,7 @@ mutual
     | .pathP A a0 a1 => tyDeps A ++ tmDeps a0 ++ tmDeps a1
     | .list A => tyDeps A
     | .susp A => tyDeps A
+    | .trunc A => tyDeps A
 
   /-- Direct `DeclId` references occurring syntactically in a core term. -/
   def tmDeps {d n : Nat} : Tm d n → List DeclId
@@ -1691,6 +1692,11 @@ mutual
     | .suspRec C nT sT m x => tyDeps C ++ tmDeps nT ++ tmDeps sT ++ tmDeps m ++ tmDeps x
     | .coeSusp A _ _ b => tyDeps A ++ tmDeps b
     | .cSusp a => tmDeps a
+    | .inTrunc a => tmDeps a
+    | .squash x y _ => tmDeps x ++ tmDeps y
+    | .truncRec C f sq x => tyDeps C ++ tmDeps f ++ tmDeps sq ++ tmDeps x
+    | .coeTrunc A _ _ b => tyDeps A ++ tmDeps b
+    | .cTrunc a => tmDeps a
 end
 
 /-- Direct `DeclId` references occurring in a core declaration's type or body. -/
@@ -1715,6 +1721,8 @@ mutual
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
     | .susp A => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
+    | .trunc A => by
+        simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
 
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
@@ -1738,7 +1746,8 @@ mutual
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t]
     | .boolRec C t u0 u1 => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t, tmDeps_dsubst σ u0, tmDeps_dsubst σ u1]
-    | .succ t | .inl t | .inr t | .fst t | .snd t | .papp t _ | .merid t _ | .cSusp t => by
+    | .succ t | .inl t | .inr t | .fst t | .snd t | .papp t _ | .merid t _ | .cSusp t
+    | .inTrunc t | .cTrunc t => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ t]
     | .plam t => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst (DSub.lift σ) t]
@@ -1766,6 +1775,12 @@ mutual
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ nT, tmDeps_dsubst σ sT,
           tmDeps_dsubst (DSub.lift σ) m, tmDeps_dsubst σ x]
     | .coeSusp A _ _ b => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ b]
+    | .squash x y _ => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ x, tmDeps_dsubst σ y]
+    | .truncRec C f sq x => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ f, tmDeps_dsubst σ sq, tmDeps_dsubst σ x]
+    | .coeTrunc A _ _ b => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ b]
 end
 
