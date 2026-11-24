@@ -86,6 +86,15 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (a0', n2) := go a0
             let (a1', n3) := go a1
             (.cPathP i a' a0' a1', n1 + n2 + n3)
+        | .id A a0 a1 =>
+            let (A', n1) := go A; let (a0', n2) := go a0; let (a1', n3) := go a1
+            (.id A' a0' a1', n1 + n2 + n3)
+        | .cId a a0 a1 =>
+            let (a', n1) := go a; let (a0', n2) := go a0; let (a1', n3) := go a1
+            (.cId a' a0' a1', n1 + n2 + n3)
+        | .idIn φ p =>
+            let (p', n) := go p
+            (.idIn φ p', n)
         | .split φ a ψ b =>
             let (a', n1) := go a
             let (b', n2) := go b
@@ -125,6 +134,12 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
             let (b', n2) := go b
             (.coeTrunc i A' r r' b', n1 + n2)
+        | .coeId i A a0 a1 r r' b =>
+            let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
+            let (a0', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl a0
+            let (a1', n3) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl a1
+            let (b', n4) := go b
+            (.coeId i A' a0' a1' r r' b', n1 + n2 + n3 + n4)
         | .hcom A r r' φ j u b =>
             let (A', n1) := go A
             let (u', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl u
@@ -175,6 +190,11 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (sq', n3) := go sq
             let (sc', n4) := go sc
             (.truncRec x C' a f' sq' sc', n1 + n2 + n3 + n4)
+        | .idRec y p C A a0 d e =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 2) needle repl C
+            let (A', n2) := go A; let (a0', n3) := go a0
+            let (d', n4) := go d; let (e', n5) := go e
+            (.idRec y p C' A' a0' d' e', n1 + n2 + n3 + n4 + n5)
         | .emeta id ds ts =>
             let rec goList : List ETm → List ETm × Nat
               | [] => ([], 0)
@@ -341,6 +361,10 @@ def runOneTactic
           let st1 ← ctx.unify g.dctx.length g.Φ g.lctx st a0 a1
           let a0Z := zonk 16 st1 a0
           .ok (solveMetaEntry st1 g.metaId (.plam ['_'] (a0Z.dshift 0 1)), [])
+      | .id _ a0 a1 => do
+          let st1 ← ctx.unify g.dctx.length g.Φ g.lctx st a0 a1
+          let a0Z := zonk 16 st1 a0
+          .ok (solveMetaEntry st1 g.metaId (eReflId a0Z), [])
       | _ => .error (tacFail ctx st g ['r', 'f', 'l'])
   | .sym =>
       match ctx.whnf st g.lctx g.target with
@@ -354,6 +378,12 @@ def runOneTactic
                    (.eq (.var 1) .one) (a1.dshift 0 2)
           let pf : ETm :=
             .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (a1.dshift 0 1))
+          .ok (solveMetaEntry st1 g.metaId pf, [g1])
+      | .id A a0 a1 =>
+          let revTy := .id A a1 a0
+          let (st1, g1Meta, g1) := mkChildGoal ctx st g.dctx g.Φ g.lctx revTy
+          let C := .id (A.tshift 0 2) (.lvar 1) (a1.tshift 0 2)
+          let pf : ETm := .idRec ['_', 'y'] ['_', 'p'] C A a1 (eReflId a1) g1Meta
           .ok (solveMetaEntry st1 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st g ['s', 'y', 'm'])
   | .trans midExpr =>
@@ -372,6 +402,15 @@ def runOneTactic
           let pf : ETm :=
             .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (.papp (g1Meta.dshift 0 1) (.var 0)))
           .ok (solveMetaEntry st3 g.metaId pf, [g1, g2])
+      | .id A a0 a1 => do
+          let (st1, mid, _) ← elabTermFn g.dctx g.Φ g.lctx st midExpr (some A)
+          let ty1 := .id A a0 mid
+          let ty2 := .id A mid a1
+          let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx ty1
+          let (st3, g2Meta, g2) := mkChildGoal ctx st2 g.dctx g.Φ g.lctx ty2
+          let C := .id (A.tshift 0 2) (a0.tshift 0 2) (.lvar 1)
+          let pf : ETm := .idRec ['_', 'y'] ['_', 'p'] C A mid g1Meta g2Meta
+          .ok (solveMetaEntry st3 g.metaId pf, [g1, g2])
       | _ => .error (tacFail ctx st g ['t', 'r', 'a', 'n', 's'])
   | .ap fnExpr =>
       match ctx.whnf st g.lctx g.target with
@@ -389,6 +428,24 @@ def runOneTactic
               let subTy := .pathP ['_'] (A.dshift 0 1) xZ yZ
               let (st7, g1Meta, g1) := mkChildGoal ctx st6 g.dctx g.Φ g.lctx subTy
               let pf : ETm := .plam ['i'] (.binOp .app (f'.dshift 0 1) (.papp (g1Meta.dshift 0 1) (.var 0)))
+              .ok (solveMetaEntry st7 g.metaId pf, [g1])
+          | _ => .error (tacFail ctx st1 g ['a', 'p'])
+      | .id B lhs rhs => do
+          let (st1, f', fTy) ← elabTermFn g.dctx g.Φ g.lctx st fnExpr none
+          match ctx.whnf st1 g.lctx fTy with
+          | .pi _ _ A _ => do
+              let (st2, xMeta) := freshMeta st1 g.dctx.length g.Φ g.lctx.length (some A)
+              let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
+              let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
+              let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
+              let st6 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st5
+              let xZ := zonk 16 st6 xMeta
+              let yZ := zonk 16 st6 yMeta
+              let subTy := .id A xZ yZ
+              let (st7, g1Meta, g1) := mkChildGoal ctx st6 g.dctx g.Φ g.lctx subTy
+              let fx := ETm.binOp .app f' xZ
+              let C := .id (B.tshift 0 2) (fx.tshift 0 2) (.binOp .app (f'.tshift 0 2) (.lvar 1))
+              let pf : ETm := .idRec ['_', 'y'] ['_', 'p'] C A xZ (eReflId fx) g1Meta
               .ok (solveMetaEntry st7 g.metaId pf, [g1])
           | _ => .error (tacFail ctx st1 g ['a', 'p'])
       | _ => .error (tacFail ctx st g ['a', 'p'])

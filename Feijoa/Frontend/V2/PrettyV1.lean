@@ -129,6 +129,13 @@ def ppSExprCore (wrap : Bool) (e : SExpr) : String :=
         s!"truncRec ({ppName x}. {ppSExprCore false C}) ({ppName a}. {ppSExprCore false f}) {ppSExprCore true sq} {ppSExprCore true sc}"
     | .coeTrunc i A r r' b =>
         s!"coeTrunc ({ppName i}. {ppSExprCore false A}) {ppSDim r} {ppSDim r'} {ppSExprCore true b}"
+    | .id A a0 a1 => s!"Id {ppSExprCore true A} {ppSExprCore true a0} {ppSExprCore true a1}"
+    | .cId a a0 a1 => s!"cId {ppSExprCore true a} {ppSExprCore true a0} {ppSExprCore true a1}"
+    | .idIn φ p => s!"idIn [{ppSCof φ}] {ppSExprCore true p}"
+    | .idRec y p C A a0 d e =>
+        s!"idRec ({ppName y} {ppName p}. {ppSExprCore false C}) {ppSExprCore true A} {ppSExprCore true a0} {ppSExprCore true d} {ppSExprCore true e}"
+    | .coeId i A a0 a1 r r' b =>
+        s!"coeId ({ppName i}. {ppSExprCore false A}, {ppSExprCore false a0}, {ppSExprCore false a1}) {ppSDim r} {ppSDim r'} {ppSExprCore true b}"
   if wrap && !isBareV1Atom e then s!"({raw})" else raw
 
 def prettySExpr (e : SExpr) : String := ppSExprCore false e

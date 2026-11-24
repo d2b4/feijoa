@@ -41,6 +41,7 @@ inductive V2UnOp where
   | el | lift | list | cList | susp | cSusp | trunc | cTrunc | inTrunc | succ | inl | inr | fst | snd
   | papp (r : SDim)
   | merid (r : SDim)
+  | idIn (φ : SCof)
   deriving DecidableEq, Repr
 
 /-- Binary pass-through `V1` type/term constructors. -/
@@ -95,6 +96,8 @@ mutual
     | cPi (x : Name) (a b : V2Expr)
     | cSigma (x : Name) (a b : V2Expr)
     | cPathP (i : Name) (a a0 a1 : V2Expr)
+    | id (A a0 a1 : V2Expr)
+    | cId (a a0 a1 : V2Expr)
     | arrow (A B : V2Expr)
     | prod (A B : V2Expr)
     | path (A a0 a1 : V2Expr)
@@ -114,6 +117,7 @@ mutual
     | coe (i : Name) (A : V2Expr) (r r' : SDim) (b : V2Expr)
     | coeSusp (i : Name) (A : V2Expr) (r r' : SDim) (b : V2Expr)
     | coeTrunc (i : Name) (A : V2Expr) (r r' : SDim) (b : V2Expr)
+    | coeId (i : Name) (A a0 a1 : V2Expr) (r r' : SDim) (b : V2Expr)
     | hcom (A : V2Expr) (r r' : SDim) (φ : SCof) (j : Name) (t b : V2Expr)
     -- Core eliminators (motive optional in V2)
     | emptyRec (motive? : Option (Name × V2Expr)) (t : V2Expr)
@@ -124,6 +128,7 @@ mutual
     | s1Rec (motive? : Option (Name × V2Expr)) (b : V2Expr) (i : Name) (l sc : V2Expr)
     | suspRec (motive? : Option (Name × V2Expr)) (nT sT : V2Expr) (a i : Name) (m sc : V2Expr)
     | truncRec (motive? : Option (Name × V2Expr)) (a : Name) (f sq sc : V2Expr)
+    | idRec (y p : Name) (C A a0 d e : V2Expr)
     -- Ergonomic V2 term forms
     | letIn (x : Name) (ty? : Option V2Expr) (e body : V2Expr)
     | matchExpr (scrut : V2Expr) (motive? : Option (Name × V2Expr)) (branches : List (V2Pat × V2Expr))

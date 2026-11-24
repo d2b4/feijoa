@@ -112,6 +112,11 @@ inductive SExpr where
   | squash (x y : SExpr) (r : SDim)
   | truncRec (x : Name) (C : SExpr) (a : Name) (f sq scrut : SExpr)
   | coeTrunc (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
+  | id (A a0 a1 : SExpr)
+  | cId (a a0 a1 : SExpr)
+  | idIn (φ : SCof) (p : SExpr)
+  | idRec (y p : Name) (C A a0 d e : SExpr)
+  | coeId (i : Name) (A a0 a1 : SExpr) (r r' : SDim) (b : SExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x lvls` or `.qvar mod x lvls` from a first segment and dot-separated tail. -/

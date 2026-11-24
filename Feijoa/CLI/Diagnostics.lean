@@ -461,6 +461,12 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "NOT_TRUNC",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"expected a propositional truncation type (Trunc) during V2 elaboration of '{dStr}'" }
+  | .expectedId mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_ID",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected an identity type (Id) during V2 elaboration of '{dStr}'" }
   | .expectedType mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

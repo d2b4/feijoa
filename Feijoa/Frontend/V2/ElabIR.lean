@@ -62,6 +62,7 @@ inductive V2ElabErr where
   | expectedList (mod : ModName) (decl : Name) (span : Span)
   | expectedSusp (mod : ModName) (decl : Name) (span : Span)
   | expectedTrunc (mod : ModName) (decl : Name) (span : Span)
+  | expectedId (mod : ModName) (decl : Name) (span : Span)
   | expectedType (mod : ModName) (decl : Name) (span : Span)
   | expectedUniverse (mod : ModName) (decl : Name) (span : Span)
   | cannotInfer (mod : ModName) (decl : Name) (span : Span)
@@ -336,6 +337,9 @@ inductive ETm where
   | cPi (x : Name) (a b : ETm)
   | cSigma (x : Name) (a b : ETm)
   | cPathP (i : Name) (a a0 a1 : ETm)
+  | id (A a0 a1 : ETm)
+  | cId (a a0 a1 : ETm)
+  | idIn (φ : ECof) (p : ETm)
   | lam (x : Name) (A body : ETm)
   | plam (i : Name) (body : ETm)
   | papp (p : ETm) (r : EDim)
@@ -349,6 +353,7 @@ inductive ETm where
   | coe (i : Name) (A : ETm) (r r' : EDim) (b : ETm)
   | coeSusp (i : Name) (A : ETm) (r r' : EDim) (b : ETm)
   | coeTrunc (i : Name) (A : ETm) (r r' : EDim) (b : ETm)
+  | coeId (i : Name) (A a0 a1 : ETm) (r r' : EDim) (b : ETm)
   | hcom (A : ETm) (r r' : EDim) (φ : ECof) (j : Name) (t b : ETm)
   | emptyRec (x : Name) (C t : ETm)
   | boolRec (x : Name) (C t u0 u1 : ETm)
@@ -358,6 +363,7 @@ inductive ETm where
   | s1Rec (x : Name) (C b : ETm) (i : Name) (l sc : ETm)
   | suspRec (x : Name) (C nT sT : ETm) (a i : Name) (m sc : ETm)
   | truncRec (x : Name) (C : ETm) (a : Name) (f sq sc : ETm)
+  | idRec (y p : Name) (C A a0 d e : ETm)
   | emeta (id : Nat) (dSpine : List EDim) (tSpine : List ETm)
   deriving Repr
 
@@ -388,6 +394,12 @@ mutual
     | .cSigma x1 a1 b1 => match y with | .cSigma x2 a2 b2 => x1 == x2 && a1.beq a2 && b1.beq b2 | _ => false
     | .cPathP i1 a1 x1 y1 => match y with
         | .cPathP i2 a2 x2 y2 => i1 == i2 && a1.beq a2 && x1.beq x2 && y1.beq y2 | _ => false
+    | .id A1 x1 y1 => match y with
+        | .id A2 x2 y2 => A1.beq A2 && x1.beq x2 && y1.beq y2 | _ => false
+    | .cId a1 x1 y1 => match y with
+        | .cId a2 x2 y2 => a1.beq a2 && x1.beq x2 && y1.beq y2 | _ => false
+    | .idIn φ1 p1 => match y with
+        | .idIn φ2 p2 => φ1 == φ2 && p1.beq p2 | _ => false
     | .lam x1 A1 b1 => match y with | .lam x2 A2 b2 => x1 == x2 && A1.beq A2 && b1.beq b2 | _ => false
     | .plam i1 b1 => match y with | .plam i2 b2 => i1 == i2 && b1.beq b2 | _ => false
     | .papp p1 r1 => match y with | .papp p2 r2 => r1 == r2 && p1.beq p2 | _ => false
@@ -417,6 +429,10 @@ mutual
         | .coeSusp i2 A2 r2 s2 b2 => i1 == i2 && r1 == r2 && s1 == s2 && A1.beq A2 && b1.beq b2 | _ => false
     | .coeTrunc i1 A1 r1 s1 b1 => match y with
         | .coeTrunc i2 A2 r2 s2 b2 => i1 == i2 && r1 == r2 && s1 == s2 && A1.beq A2 && b1.beq b2 | _ => false
+    | .coeId i1 A1 x1 y1 r1 s1 b1 => match y with
+        | .coeId i2 A2 x2 y2 r2 s2 b2 =>
+            i1 == i2 && r1 == r2 && s1 == s2 && A1.beq A2 && x1.beq x2 && y1.beq y2 && b1.beq b2
+        | _ => false
     | .hcom A1 r1 s1 φ1 j1 t1 b1 => match y with
         | .hcom A2 r2 s2 φ2 j2 t2 b2 =>
             r1 == r2 && s1 == s2 && φ1 == φ2 && j1 == j2 && A1.beq A2 && t1.beq t2 && b1.beq b2
@@ -449,6 +465,10 @@ mutual
         | .truncRec x2 C2 a2 f2 sq2 sc2 =>
             x1 == x2 && a1 == a2 && C1.beq C2 && f1.beq f2 && sq1.beq sq2 && sc1.beq sc2
         | _ => false
+    | .idRec y1 p1 C1 A1 a01 d1 e1 => match y with
+        | .idRec y2 p2 C2 A2 a02 d2 e2 =>
+            y1 == y2 && p1 == p2 && C1.beq C2 && A1.beq A2 && a01.beq a02 && d1.beq d2 && e1.beq e2
+        | _ => false
     | .emeta id1 ds1 ts1 => match y with
         | .emeta id2 ds2 ts2 => id1 == id2 && ds1 == ds2 && ETm.beqList ts1 ts2 | _ => false
 end
@@ -472,6 +492,9 @@ def ETm.tshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
   | .cPi x a b => .cPi x (a.tshift c k) (b.tshift (c + 1) k)
   | .cSigma x a b => .cSigma x (a.tshift c k) (b.tshift (c + 1) k)
   | .cPathP i a a0 a1 => .cPathP i (a.tshift c k) (a0.tshift c k) (a1.tshift c k)
+  | .id A a0 a1 => .id (A.tshift c k) (a0.tshift c k) (a1.tshift c k)
+  | .cId a a0 a1 => .cId (a.tshift c k) (a0.tshift c k) (a1.tshift c k)
+  | .idIn φ p => .idIn φ (p.tshift c k)
   | .lam x A b => .lam x (A.tshift c k) (b.tshift (c + 1) k)
   | .plam i b => .plam i (b.tshift c k)
   | .papp p r => .papp (p.tshift c k) r
@@ -485,6 +508,8 @@ def ETm.tshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
   | .coe i A r r' b => .coe i (A.tshift c k) r r' (b.tshift c k)
   | .coeSusp i A r r' b => .coeSusp i (A.tshift c k) r r' (b.tshift c k)
   | .coeTrunc i A r r' b => .coeTrunc i (A.tshift c k) r r' (b.tshift c k)
+  | .coeId i A a0 a1 r r' b =>
+      .coeId i (A.tshift c k) (a0.tshift c k) (a1.tshift c k) r r' (b.tshift c k)
   | .hcom A r r' φ j u b => .hcom (A.tshift c k) r r' φ j (u.tshift c k) (b.tshift c k)
   | .emptyRec x C u => .emptyRec x (C.tshift (c + 1) k) (u.tshift c k)
   | .boolRec x C u u0 u1 => .boolRec x (C.tshift (c + 1) k) (u.tshift c k) (u0.tshift c k) (u1.tshift c k)
@@ -498,7 +523,9 @@ def ETm.tshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
       .suspRec x (C.tshift (c + 1) k) (nT.tshift c k) (sT.tshift c k) a i (m.tshift (c + 1) k) (sc.tshift c k)
   | .truncRec x C a f sq sc =>
       .truncRec x (C.tshift (c + 1) k) a (f.tshift (c + 1) k) (sq.tshift c k) (sc.tshift c k)
-  | .emeta id ds ts => .emeta id ds (ts.map (·.tshift c k))
+  | .idRec y p C A a0 d e =>
+      .idRec y p (C.tshift (c + 2) k) (A.tshift c k) (a0.tshift c k) (d.tshift c k) (e.tshift c k)
+  | .emeta mid ds ts => .emeta mid ds (ts.map (·.tshift c k))
 
 def ETm.dshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
   match t with
@@ -515,6 +542,9 @@ def ETm.dshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
   | .cPi x a b => .cPi x (a.dshift c k) (b.dshift c k)
   | .cSigma x a b => .cSigma x (a.dshift c k) (b.dshift c k)
   | .cPathP i a a0 a1 => .cPathP i (a.dshift (c + 1) k) (a0.dshift c k) (a1.dshift c k)
+  | .id A a0 a1 => .id (A.dshift c k) (a0.dshift c k) (a1.dshift c k)
+  | .cId a a0 a1 => .cId (a.dshift c k) (a0.dshift c k) (a1.dshift c k)
+  | .idIn φ p => .idIn (φ.dshift c k) (p.dshift c k)
   | .lam x A b => .lam x (A.dshift c k) (b.dshift c k)
   | .plam i b => .plam i (b.dshift (c + 1) k)
   | .papp p r => .papp (p.dshift c k) (r.shift c k)
@@ -531,6 +561,9 @@ def ETm.dshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
   | .coe i A r r' b => .coe i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (b.dshift c k)
   | .coeSusp i A r r' b => .coeSusp i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (b.dshift c k)
   | .coeTrunc i A r r' b => .coeTrunc i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (b.dshift c k)
+  | .coeId i A a0 a1 r r' b =>
+      .coeId i (A.dshift (c + 1) k) (a0.dshift (c + 1) k) (a1.dshift (c + 1) k)
+        (r.shift c k) (r'.shift c k) (b.dshift c k)
   | .hcom A r r' φ j u b =>
       .hcom (A.dshift c k) (r.shift c k) (r'.shift c k) (φ.dshift c k) j (u.dshift (c + 1) k) (b.dshift c k)
   | .emptyRec x C u => .emptyRec x (C.dshift c k) (u.dshift c k)
@@ -544,7 +577,9 @@ def ETm.dshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
       .suspRec x (C.dshift c k) (nT.dshift c k) (sT.dshift c k) a i (m.dshift (c + 1) k) (sc.dshift c k)
   | .truncRec x C a f sq sc =>
       .truncRec x (C.dshift c k) a (f.dshift c k) (sq.dshift c k) (sc.dshift c k)
-  | .emeta id ds ts => .emeta id (ds.map (·.shift c k)) (ts.map (·.dshift c k))
+  | .idRec y p C A a0 d e =>
+      .idRec y p (C.dshift c k) (A.dshift c k) (a0.dshift c k) (d.dshift c k) (e.dshift c k)
+  | .emeta mid ds ts => .emeta mid (ds.map (·.shift c k)) (ts.map (·.dshift c k))
 
 def ETm.tsubst1 (t : ETm) (c : Nat) (val : ETm) : ETm :=
   match t with
@@ -564,6 +599,9 @@ def ETm.tsubst1 (t : ETm) (c : Nat) (val : ETm) : ETm :=
   | .cPi x a b => .cPi x (a.tsubst1 c val) (b.tsubst1 (c + 1) (val.tshift 0 1))
   | .cSigma x a b => .cSigma x (a.tsubst1 c val) (b.tsubst1 (c + 1) (val.tshift 0 1))
   | .cPathP i a a0 a1 => .cPathP i (a.tsubst1 c (val.dshift 0 1)) (a0.tsubst1 c val) (a1.tsubst1 c val)
+  | .id A a0 a1 => .id (A.tsubst1 c val) (a0.tsubst1 c val) (a1.tsubst1 c val)
+  | .cId a a0 a1 => .cId (a.tsubst1 c val) (a0.tsubst1 c val) (a1.tsubst1 c val)
+  | .idIn φ p => .idIn φ (p.tsubst1 c val)
   | .lam x A b => .lam x (A.tsubst1 c val) (b.tsubst1 (c + 1) (val.tshift 0 1))
   | .plam i b => .plam i (b.tsubst1 c (val.dshift 0 1))
   | .papp p r => .papp (p.tsubst1 c val) r
@@ -580,6 +618,9 @@ def ETm.tsubst1 (t : ETm) (c : Nat) (val : ETm) : ETm :=
   | .coe i A r r' b => .coe i (A.tsubst1 c (val.dshift 0 1)) r r' (b.tsubst1 c val)
   | .coeSusp i A r r' b => .coeSusp i (A.tsubst1 c (val.dshift 0 1)) r r' (b.tsubst1 c val)
   | .coeTrunc i A r r' b => .coeTrunc i (A.tsubst1 c (val.dshift 0 1)) r r' (b.tsubst1 c val)
+  | .coeId i A a0 a1 r r' b =>
+      let vd := val.dshift 0 1
+      .coeId i (A.tsubst1 c vd) (a0.tsubst1 c vd) (a1.tsubst1 c vd) r r' (b.tsubst1 c val)
   | .hcom A r r' φ j u b =>
       .hcom (A.tsubst1 c val) r r' φ j (u.tsubst1 c (val.dshift 0 1)) (b.tsubst1 c val)
   | .emptyRec x C u => .emptyRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (u.tsubst1 c val)
@@ -603,7 +644,10 @@ def ETm.tsubst1 (t : ETm) (c : Nat) (val : ETm) : ETm :=
   | .truncRec x C a f sq sc =>
       .truncRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) a (f.tsubst1 (c + 1) (val.tshift 0 1))
         (sq.tsubst1 c val) (sc.tsubst1 c val)
-  | .emeta id ds ts => .emeta id ds (ts.map (·.tsubst1 c val))
+  | .idRec y p C A a0 d e =>
+      .idRec y p (C.tsubst1 (c + 2) (val.tshift 0 2)) (A.tsubst1 c val) (a0.tsubst1 c val)
+        (d.tsubst1 c val) (e.tsubst1 c val)
+  | .emeta mid ds ts => .emeta mid ds (ts.map (·.tsubst1 c val))
 
 def ETm.dsubst1 (t : ETm) (c : Nat) (r : EDim) : ETm :=
   match t with
@@ -620,6 +664,9 @@ def ETm.dsubst1 (t : ETm) (c : Nat) (r : EDim) : ETm :=
   | .cPi x a b => .cPi x (a.dsubst1 c r) (b.dsubst1 c r)
   | .cSigma x a b => .cSigma x (a.dsubst1 c r) (b.dsubst1 c r)
   | .cPathP i a a0 a1 => .cPathP i (a.dsubst1 (c + 1) (r.shift 0 1)) (a0.dsubst1 c r) (a1.dsubst1 c r)
+  | .id A a0 a1 => .id (A.dsubst1 c r) (a0.dsubst1 c r) (a1.dsubst1 c r)
+  | .cId a a0 a1 => .cId (a.dsubst1 c r) (a0.dsubst1 c r) (a1.dsubst1 c r)
+  | .idIn φ p => .idIn (φ.dsubst1 c r) (p.dsubst1 c r)
   | .lam x A b => .lam x (A.dsubst1 c r) (b.dsubst1 c r)
   | .plam i b => .plam i (b.dsubst1 (c + 1) (r.shift 0 1))
   | .papp p s => .papp (p.dsubst1 c r) (s.dsubst1 c r)
@@ -638,6 +685,10 @@ def ETm.dsubst1 (t : ETm) (c : Nat) (r : EDim) : ETm :=
   | .coe i A s s' b => .coe i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
   | .coeSusp i A s s' b => .coeSusp i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
   | .coeTrunc i A s s' b => .coeTrunc i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
+  | .coeId i A a0 a1 s s' b =>
+      let r1 := r.shift 0 1
+      .coeId i (A.dsubst1 (c + 1) r1) (a0.dsubst1 (c + 1) r1) (a1.dsubst1 (c + 1) r1)
+        (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
   | .hcom A s s' φ j u b =>
       .hcom (A.dsubst1 c r) (s.dsubst1 c r) (s'.dsubst1 c r) (φ.dsubst1 c r) j
         (u.dsubst1 (c + 1) (r.shift 0 1)) (b.dsubst1 c r)
@@ -654,7 +705,9 @@ def ETm.dsubst1 (t : ETm) (c : Nat) (r : EDim) : ETm :=
         (m.dsubst1 (c + 1) (r.shift 0 1)) (sc.dsubst1 c r)
   | .truncRec x C a f sq sc =>
       .truncRec x (C.dsubst1 c r) a (f.dsubst1 c r) (sq.dsubst1 c r) (sc.dsubst1 c r)
-  | .emeta id ds ts => .emeta id (ds.map (·.dsubst1 c r)) (ts.map (·.dsubst1 c r))
+  | .idRec y p C A a0 d e =>
+      .idRec y p (C.dsubst1 c r) (A.dsubst1 c r) (a0.dsubst1 c r) (d.dsubst1 c r) (e.dsubst1 c r)
+  | .emeta mid ds ts => .emeta mid (ds.map (·.dsubst1 c r)) (ts.map (·.dsubst1 c r))
 
 /-- Simultaneous dimension + term spine instantiation for unfolding a solved metavariable body. -/
 def ETm.instSpine (t : ETm) (ds : List EDim) (ts : List ETm) : ETm :=
@@ -675,6 +728,9 @@ def ETm.instSpine (t : ETm) (ds : List EDim) (ts : List ETm) : ETm :=
   | .cPi x a b => .cPi x (a.instSpine ds ts) (b.instSpine ds ts1)
   | .cSigma x a b => .cSigma x (a.instSpine ds ts) (b.instSpine ds ts1)
   | .cPathP i a a0 a1 => .cPathP i (a.instSpine ds1 tsD) (a0.instSpine ds ts) (a1.instSpine ds ts)
+  | .id A a0 a1 => .id (A.instSpine ds ts) (a0.instSpine ds ts) (a1.instSpine ds ts)
+  | .cId a a0 a1 => .cId (a.instSpine ds ts) (a0.instSpine ds ts) (a1.instSpine ds ts)
+  | .idIn φ p => .idIn (φ.applySpine ds) (p.instSpine ds ts)
   | .lam x A b => .lam x (A.instSpine ds ts) (b.instSpine ds ts1)
   | .plam i b => .plam i (b.instSpine ds1 tsD)
   | .papp p r => .papp (p.instSpine ds ts) (r.applySpine ds)
@@ -694,6 +750,9 @@ def ETm.instSpine (t : ETm) (ds : List EDim) (ts : List ETm) : ETm :=
   | .coe i A r r' b => .coe i (A.instSpine ds1 tsD) (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
   | .coeSusp i A r r' b => .coeSusp i (A.instSpine ds1 tsD) (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
   | .coeTrunc i A r r' b => .coeTrunc i (A.instSpine ds1 tsD) (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
+  | .coeId i A a0 a1 r r' b =>
+      .coeId i (A.instSpine ds1 tsD) (a0.instSpine ds1 tsD) (a1.instSpine ds1 tsD)
+        (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
   | .hcom A r r' φ j u b =>
       .hcom (A.instSpine ds ts) (r.applySpine ds) (r'.applySpine ds) (φ.applySpine ds) j
         (u.instSpine ds1 tsD) (b.instSpine ds ts)
@@ -715,22 +774,28 @@ def ETm.instSpine (t : ETm) (ds : List EDim) (ts : List ETm) : ETm :=
         (m.instSpine ds1 ts1D) (sc.instSpine ds ts)
   | .truncRec x C a f sq sc =>
       .truncRec x (C.instSpine ds ts1) a (f.instSpine ds ts1) (sq.instSpine ds ts) (sc.instSpine ds ts)
-  | .emeta id ds' ts' => .emeta id (ds'.map (·.applySpine ds)) (ts'.map (·.instSpine ds ts))
+  | .idRec y p C A a0 d e =>
+      let ts2 := .lvar 0 :: .lvar 1 :: ts.map (·.tshift 0 2)
+      .idRec y p (C.instSpine ds ts2) (A.instSpine ds ts) (a0.instSpine ds ts)
+        (d.instSpine ds ts) (e.instSpine ds ts)
+  | .emeta mid ds' ts' => .emeta mid (ds'.map (·.applySpine ds)) (ts'.map (·.instSpine ds ts))
 
 /-- Count occurrences of `.lvar target` inside `t` (for dual `let` sharing vs. zeta lowering). -/
 def ETm.countVar (t : ETm) (target : Nat) : Nat :=
   match t with
   | .leaf _ | .loop _ => 0
   | .lvar k => if k == target then 1 else 0
-  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ => a.countVar target
+  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ | .idIn _ a => a.countVar target
   | .binOp _ a b | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b
   | .squash a b _ => a.countVar target + b.countVar target
   | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b | .lam _ a b =>
       a.countVar target + b.countVar (target + 1)
   | .emptyRec _ C u => C.countVar (target + 1) + u.countVar target
-  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .glue _ a b c | .cGlue _ a b c
   | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
       a.countVar target + b.countVar target + c.countVar target
+  | .coeId _ a b c _ _ d =>
+      a.countVar target + b.countVar target + c.countVar target + d.countVar target
   | .boolRec _ C u u0 u1 =>
       C.countVar (target + 1) + u.countVar target + u0.countVar target + u1.countVar target
   | .natRec _ C z _ _ s u =>
@@ -745,6 +810,8 @@ def ETm.countVar (t : ETm) (target : Nat) : Nat :=
       C.countVar (target + 1) + nT.countVar target + sT.countVar target + m.countVar (target + 1) + sc.countVar target
   | .truncRec _ C _ f sq sc =>
       C.countVar (target + 1) + f.countVar (target + 1) + sq.countVar target + sc.countVar target
+  | .idRec _ _ C A a0 d e =>
+      C.countVar (target + 2) + A.countVar target + a0.countVar target + d.countVar target + e.countVar target
   | .glueTm _ a b c d e =>
       a.countVar target + b.countVar target + c.countVar target + d.countVar target + e.countVar target
   | .emeta _ _ ts => ts.foldl (fun acc x => acc + x.countVar target) 0
@@ -773,6 +840,11 @@ def ETm.abstractVar (t : ETm) (depth targetIdx : Nat) : ETm :=
       .pathP i (A.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
   | .cPathP i a a0 a1 =>
       .cPathP i (a.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
+  | .id A a0 a1 =>
+      .id (A.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
+  | .cId a a0 a1 =>
+      .cId (a.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
+  | .idIn φ p => .idIn φ (p.abstractVar depth targetIdx)
   | .split φ a ψ b => .split φ (a.abstractVar depth targetIdx) ψ (b.abstractVar depth targetIdx)
   | .glue φ T e B => .glue φ (T.abstractVar depth targetIdx) (e.abstractVar depth targetIdx) (B.abstractVar depth targetIdx)
   | .cGlue φ a e b => .cGlue φ (a.abstractVar depth targetIdx) (e.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
@@ -787,6 +859,9 @@ def ETm.abstractVar (t : ETm) (depth targetIdx : Nat) : ETm :=
   | .coe i A r r' b => .coe i (A.abstractVar depth targetIdx) r r' (b.abstractVar depth targetIdx)
   | .coeSusp i A r r' b => .coeSusp i (A.abstractVar depth targetIdx) r r' (b.abstractVar depth targetIdx)
   | .coeTrunc i A r r' b => .coeTrunc i (A.abstractVar depth targetIdx) r r' (b.abstractVar depth targetIdx)
+  | .coeId i A a0 a1 r r' b =>
+      .coeId i (A.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
+        r r' (b.abstractVar depth targetIdx)
   | .hcom A r r' φ j u b =>
       .hcom (A.abstractVar depth targetIdx) r r' φ j (u.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
   | .emptyRec x C u => .emptyRec x (C.abstractVar (depth + 1) targetIdx) (u.abstractVar depth targetIdx)
@@ -812,24 +887,27 @@ def ETm.abstractVar (t : ETm) (depth targetIdx : Nat) : ETm :=
   | .truncRec x C a f sq sc =>
       .truncRec x (C.abstractVar (depth + 1) targetIdx) a (f.abstractVar (depth + 1) targetIdx)
         (sq.abstractVar depth targetIdx) (sc.abstractVar depth targetIdx)
-  | .emeta id ds ts => .emeta id ds (ts.map (·.abstractVar depth targetIdx))
+  | .idRec y p C A a0 d e =>
+      .idRec y p (C.abstractVar (depth + 2) targetIdx) (A.abstractVar depth targetIdx)
+        (a0.abstractVar depth targetIdx) (d.abstractVar depth targetIdx) (e.abstractVar depth targetIdx)
+  | .emeta mid ds ts => .emeta mid ds (ts.map (·.abstractVar depth targetIdx))
 
 /-- Occurs check for metavariable `id` inside `t`. -/
 def ETm.occursMeta (t : ETm) (id : Nat) : Bool :=
   match t with
   | .leaf _ | .lvar _ | .loop _ => false
-  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ => a.occursMeta id
+  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ | .idIn _ a => a.occursMeta id
   | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
   | .lam _ a b | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b
   | .squash a b _ | .emptyRec _ a b =>
       a.occursMeta id || b.occursMeta id
-  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .glue _ a b c | .cGlue _ a b c
   | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
       a.occursMeta id || b.occursMeta id || c.occursMeta id
   | .boolRec _ a b c d | .natRec _ a b _ _ c d | .sumRec _ a _ b _ c d
-  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d =>
+  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d | .coeId _ a b c _ _ d =>
       a.occursMeta id || b.occursMeta id || c.occursMeta id || d.occursMeta id
-  | .glueTm _ a b c d e | .suspRec _ a b c _ _ d e =>
+  | .glueTm _ a b c d e | .suspRec _ a b c _ _ d e | .idRec _ _ a b c d e =>
       a.occursMeta id || b.occursMeta id || c.occursMeta id || d.occursMeta id || e.occursMeta id
   | .emeta id' _ ts => id' == id || ts.any (·.occursMeta id)
 
@@ -837,18 +915,18 @@ def ETm.occursMeta (t : ETm) (id : Nat) : Bool :=
 def ETm.hasAnyMeta (t : ETm) : Bool :=
   match t with
   | .leaf _ | .lvar _ | .loop _ => false
-  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ => a.hasAnyMeta
+  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ | .idIn _ a => a.hasAnyMeta
   | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
   | .lam _ a b | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b
   | .squash a b _ | .emptyRec _ a b =>
       a.hasAnyMeta || b.hasAnyMeta
-  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .glue _ a b c | .cGlue _ a b c
   | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
       a.hasAnyMeta || b.hasAnyMeta || c.hasAnyMeta
   | .boolRec _ a b c d | .natRec _ a b _ _ c d | .sumRec _ a _ b _ c d
-  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d =>
+  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d | .coeId _ a b c _ _ d =>
       a.hasAnyMeta || b.hasAnyMeta || c.hasAnyMeta || d.hasAnyMeta
-  | .glueTm _ a b c d e | .suspRec _ a b c _ _ d e =>
+  | .glueTm _ a b c d e | .suspRec _ a b c _ _ d e | .idRec _ _ a b c d e =>
       a.hasAnyMeta || b.hasAnyMeta || c.hasAnyMeta || d.hasAnyMeta || e.hasAnyMeta
   | .emeta _ _ _ => true
 
@@ -870,6 +948,9 @@ def ETm.lsubst (t : ETm) (sub : List (Name × ELvl)) : ETm :=
     | .cPi x a b => .cPi x (a.lsubst sub) (b.lsubst sub)
     | .cSigma x a b => .cSigma x (a.lsubst sub) (b.lsubst sub)
     | .cPathP i a a0 a1 => .cPathP i (a.lsubst sub) (a0.lsubst sub) (a1.lsubst sub)
+    | .id A a0 a1 => .id (A.lsubst sub) (a0.lsubst sub) (a1.lsubst sub)
+    | .cId a a0 a1 => .cId (a.lsubst sub) (a0.lsubst sub) (a1.lsubst sub)
+    | .idIn φ p => .idIn φ (p.lsubst sub)
     | .lam x A b => .lam x (A.lsubst sub) (b.lsubst sub)
     | .plam i b => .plam i (b.lsubst sub)
     | .papp p r => .papp (p.lsubst sub) r
@@ -884,6 +965,8 @@ def ETm.lsubst (t : ETm) (sub : List (Name × ELvl)) : ETm :=
     | .coe i A r r' b => .coe i (A.lsubst sub) r r' (b.lsubst sub)
     | .coeSusp i A r r' b => .coeSusp i (A.lsubst sub) r r' (b.lsubst sub)
     | .coeTrunc i A r r' b => .coeTrunc i (A.lsubst sub) r r' (b.lsubst sub)
+    | .coeId i A a0 a1 r r' b =>
+        .coeId i (A.lsubst sub) (a0.lsubst sub) (a1.lsubst sub) r r' (b.lsubst sub)
     | .hcom A r r' φ j u b => .hcom (A.lsubst sub) r r' φ j (u.lsubst sub) (b.lsubst sub)
     | .emptyRec x C u => .emptyRec x (C.lsubst sub) (u.lsubst sub)
     | .boolRec x C u u0 u1 => .boolRec x (C.lsubst sub) (u.lsubst sub) (u0.lsubst sub) (u1.lsubst sub)
@@ -896,30 +979,40 @@ def ETm.lsubst (t : ETm) (sub : List (Name × ELvl)) : ETm :=
         .suspRec x (C.lsubst sub) (nT.lsubst sub) (sT.lsubst sub) a i (m.lsubst sub) (sc.lsubst sub)
     | .truncRec x C a f sq sc =>
         .truncRec x (C.lsubst sub) a (f.lsubst sub) (sq.lsubst sub) (sc.lsubst sub)
-    | .emeta id ds ts => .emeta id ds (ts.map (·.lsubst sub))
+    | .idRec y p C A a0 d e =>
+        .idRec y p (C.lsubst sub) (A.lsubst sub) (a0.lsubst sub) (d.lsubst sub) (e.lsubst sub)
+    | .emeta mid ds ts => .emeta mid ds (ts.map (·.lsubst sub))
 
 /-- Check whether `t` contains any unsolved `ELvl.lmeta`. -/
 def ETm.hasAnyLvlMeta (t : ETm) : Bool :=
   match t with
   | .leaf l => l.hasAnyLvlMeta
   | .lvar _ | .loop _ => false
-  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ => a.hasAnyLvlMeta
+  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ | .idIn _ a => a.hasAnyLvlMeta
   | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
   | .lam _ a b | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b
   | .squash a b _ | .emptyRec _ a b => a.hasAnyLvlMeta || b.hasAnyLvlMeta
-  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .glue _ a b c | .cGlue _ a b c
   | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
       a.hasAnyLvlMeta || b.hasAnyLvlMeta || c.hasAnyLvlMeta
   | .boolRec _ a b c d | .natRec _ a b _ _ c d | .sumRec _ a _ b _ c d
-  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d =>
+  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d | .coeId _ a b c _ _ d =>
       a.hasAnyLvlMeta || b.hasAnyLvlMeta || c.hasAnyLvlMeta || d.hasAnyLvlMeta
-  | .glueTm _ a b c d e | .suspRec _ a b c _ _ d e =>
+  | .glueTm _ a b c d e | .suspRec _ a b c _ _ d e | .idRec _ _ a b c d e =>
       a.hasAnyLvlMeta || b.hasAnyLvlMeta || c.hasAnyLvlMeta || d.hasAnyLvlMeta || e.hasAnyLvlMeta
   | .emeta _ _ ts => ts.any ETm.hasAnyLvlMeta
 
 /-- Substitute `inTrunc (lvar 0)` into motive `C` (matching `TSub.inTruncSub` in core syntax). -/
 def eInTruncSub (C : ETm) : ETm :=
   (C.tshift 1 1).tsubst1 0 (.unOp .inTrunc (.lvar 0))
+
+/-- Reflexivity abbreviation `reflId a0 := idIn [0 = 0] (<_> a0)` in `ETm`. -/
+def eReflId (a0 : ETm) : ETm :=
+  .idIn (.eq .zero .zero) (.plam ['_'] (a0.dshift 0 1))
+
+/-- Capture-avoiding simultaneous substitution of `(u1, u0)` for de Bruijn variables `(1, 0)` in `C`. -/
+def ETm.tsubst2 (C u1 u0 : ETm) : ETm :=
+  (C.tsubst1 0 (u0.tshift 0 1)).tsubst1 0 u1
 
 /-- Derived `truncSqTy A C` in `ETm` matching `Feijoa.Syntax.truncSqTy` exactly:
     `Π (x : Trunc A) (y : Trunc A) (u : C[x]) (v : C[y]). PathP (i. C[squash x y i]) u v`. -/
@@ -1093,6 +1186,9 @@ def zonkStep (expand : ETm → ETm) (st : ElabState) : ETm → ETm
   | .cPi x a b => .cPi x (zonkStep expand st a) (zonkStep expand st b)
   | .cSigma x a b => .cSigma x (zonkStep expand st a) (zonkStep expand st b)
   | .cPathP i a a0 a1 => .cPathP i (zonkStep expand st a) (zonkStep expand st a0) (zonkStep expand st a1)
+  | .id A a0 a1 => .id (zonkStep expand st A) (zonkStep expand st a0) (zonkStep expand st a1)
+  | .cId a a0 a1 => .cId (zonkStep expand st a) (zonkStep expand st a0) (zonkStep expand st a1)
+  | .idIn φ p => .idIn φ (zonkStep expand st p)
   | .lam x A b => .lam x (zonkStep expand st A) (zonkStep expand st b)
   | .plam i b => .plam i (zonkStep expand st b)
   | .papp p r => .papp (zonkStep expand st p) r
@@ -1110,6 +1206,8 @@ def zonkStep (expand : ETm → ETm) (st : ElabState) : ETm → ETm
   | .coe i A r r' b => .coe i (zonkStep expand st A) r r' (zonkStep expand st b)
   | .coeSusp i A r r' b => .coeSusp i (zonkStep expand st A) r r' (zonkStep expand st b)
   | .coeTrunc i A r r' b => .coeTrunc i (zonkStep expand st A) r r' (zonkStep expand st b)
+  | .coeId i A a0 a1 r r' b =>
+      .coeId i (zonkStep expand st A) (zonkStep expand st a0) (zonkStep expand st a1) r r' (zonkStep expand st b)
   | .hcom A r r' φ j u b =>
       .hcom (zonkStep expand st A) r r' φ j (zonkStep expand st u) (zonkStep expand st b)
   | .emptyRec x C u => .emptyRec x (zonkStep expand st C) (zonkStep expand st u)
@@ -1129,6 +1227,9 @@ def zonkStep (expand : ETm → ETm) (st : ElabState) : ETm → ETm
         (zonkStep expand st m) (zonkStep expand st sc)
   | .truncRec x C a f sq sc =>
       .truncRec x (zonkStep expand st C) a (zonkStep expand st f) (zonkStep expand st sq) (zonkStep expand st sc)
+  | .idRec y p C A a0 d e =>
+      .idRec y p (zonkStep expand st C) (zonkStep expand st A) (zonkStep expand st a0)
+        (zonkStep expand st d) (zonkStep expand st e)
   | .emeta id ds ts =>
       let ts' := ts.map (zonkStep expand st)
       match lookupMeta st id with
@@ -1226,6 +1327,12 @@ def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
     | .cSigma x a b => do return .cSigma x (← go dNames tNames a) (← go dNames (x :: tNames) b)
     | .cPathP i a a0 a1 => do
         return .cPathP i (← go (i :: dNames) tNames a) (← go dNames tNames a0) (← go dNames tNames a1)
+    | .id A a0 a1 => do
+        return .id (← go dNames tNames A) (← go dNames tNames a0) (← go dNames tNames a1)
+    | .cId a a0 a1 => do
+        return .cId (← go dNames tNames a) (← go dNames tNames a0) (← go dNames tNames a1)
+    | .idIn φ p => do
+        return .idIn (ecofToSCof dNames φ) (← go dNames tNames p)
     | .lam x A b => do return .lam x (← go dNames tNames A) (← go dNames (x :: tNames) b)
     | .plam i b => do return .plam i (← go (i :: dNames) tNames b)
     | .papp p r => do return .papp (← go dNames tNames p) (edimToSDim dNames r)
@@ -1252,6 +1359,9 @@ def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
         return .coeSusp i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
     | .coeTrunc i A r r' b => do
         return .coeTrunc i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
+    | .coeId i A a0 a1 r r' b => do
+        return .coeId i (← go (i :: dNames) tNames A) (← go (i :: dNames) tNames a0)
+          (← go (i :: dNames) tNames a1) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
     | .hcom A r r' φ j u b => do
         return .hcom (← go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
           (ecofToSCof dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
@@ -1277,6 +1387,9 @@ def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
     | .truncRec x C a f sq sc => do
         return .truncRec x (← go dNames (x :: tNames) C) a (← go dNames (a :: tNames) f)
           (← go dNames tNames sq) (← go dNames tNames sc)
+    | .idRec y p C A a0 d e => do
+        return .idRec y p (← go dNames (p :: y :: tNames) C) (← go dNames tNames A)
+          (← go dNames tNames a0) (← go dNames tNames d) (← go dNames tNames e)
     | .emeta id _ _ =>
         if st.sawFaceBlock then .error (.metaFaceEscape mod decl sp id)
         else if st.sawScopeEscape then .error (.metaScopeEscape mod decl sp id)
@@ -1299,6 +1412,9 @@ def etmToSExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : S
     | .cPi x a b => .cPi x (go dNames tNames a) (go dNames (x :: tNames) b)
     | .cSigma x a b => .cSigma x (go dNames tNames a) (go dNames (x :: tNames) b)
     | .cPathP i a a0 a1 => .cPathP i (go (i :: dNames) tNames a) (go dNames tNames a0) (go dNames tNames a1)
+    | .id A a0 a1 => .id (go dNames tNames A) (go dNames tNames a0) (go dNames tNames a1)
+    | .cId a a0 a1 => .cId (go dNames tNames a) (go dNames tNames a0) (go dNames tNames a1)
+    | .idIn φ p => .idIn (ecofToSCof dNames φ) (go dNames tNames p)
     | .lam x A b => .lam x (go dNames tNames A) (go dNames (x :: tNames) b)
     | .plam i b => .plam i (go (i :: dNames) tNames b)
     | .papp p r => .papp (go dNames tNames p) (edimToSDim dNames r)
@@ -1321,6 +1437,9 @@ def etmToSExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : S
         .coeSusp i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
     | .coeTrunc i A r r' b =>
         .coeTrunc i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
+    | .coeId i A a0 a1 r r' b =>
+        .coeId i (go (i :: dNames) tNames A) (go (i :: dNames) tNames a0) (go (i :: dNames) tNames a1)
+          (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
     | .hcom A r r' φ j u b =>
         .hcom (go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
           (ecofToSCof dNames φ) j (go (j :: dNames) tNames u) (go dNames tNames b)
@@ -1342,6 +1461,9 @@ def etmToSExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : S
     | .truncRec x C a f sq sc =>
         .truncRec x (go dNames (x :: tNames) C) a (go dNames (a :: tNames) f)
           (go dNames tNames sq) (go dNames tNames sc)
+    | .idRec y p C A a0 d e =>
+        .idRec y p (go dNames (p :: y :: tNames) C) (go dNames tNames A)
+          (go dNames tNames a0) (go dNames tNames d) (go dNames tNames e)
     | .emeta id _ _ => .var ('?' :: '_' :: natToChars id)
   go dNames tNames (zonk 16 st t)
 

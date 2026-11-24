@@ -32,6 +32,7 @@ inductive TokKind where
   | kwS1 | kwCS1 | kwBase | kwLoop | kwS1Rec
   | kwSusp | kwCSusp | kwNorth | kwSouth | kwMerid | kwSuspRec | kwCoeSusp
   | kwTrunc | kwCTrunc | kwInTrunc | kwSquash | kwTruncRec | kwCoeTrunc
+  | kwId | kwCId | kwIdIn | kwIdRec | kwCoeId
   | ident (name : Name)
   | natLit (n : Nat)
   | lparen | rparen | lbracket | rbracket | rbrace | dotLBrace | pipe
@@ -128,6 +129,11 @@ def keywordOrIdent (cs : Name) : TokKind :=
   | ['s', 'q', 'u', 'a', 's', 'h'] => .kwSquash
   | ['t', 'r', 'u', 'n', 'c', 'R', 'e', 'c'] => .kwTruncRec
   | ['c', 'o', 'e', 'T', 'r', 'u', 'n', 'c'] => .kwCoeTrunc
+  | ['I', 'd'] => .kwId
+  | ['c', 'I', 'd'] => .kwCId
+  | ['i', 'd', 'I', 'n'] => .kwIdIn
+  | ['i', 'd', 'R', 'e', 'c'] => .kwIdRec
+  | ['c', 'o', 'e', 'I', 'd'] => .kwCoeId
   | _ => .ident cs
 
 /-- Decimal digit value for ASCII `'0'`..`'9'` (strictly constructive). -/

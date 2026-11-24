@@ -98,6 +98,7 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           | .cPi x a b => .pi .explicit x (.unOp .el a) (.unOp .el b)
           | .cSigma x a b => .sigma x (.unOp .el a) (.unOp .el b)
           | .cPathP i a a0 a1 => .pathP i (.unOp .el a) a0 a1
+          | .cId a a0 a1 => .id (.unOp .el a) a0 a1
           | .cGlue φ a e b => .glue φ (.unOp .el a) e (.unOp .el b)
           | .unOp .lift a => go (.unOp .el a)
           | other => .unOp .el other
@@ -185,6 +186,14 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
             | .unOp .inTrunc a => go (.unOp .inTrunc (.coe i A r r' a))
             | .squash x y s => go (.squash (.coeTrunc i A r r' x) (.coeTrunc i A r r' y) s)
             | b' => .coeTrunc i A r r' b'
+      | .idRec y p C A a0 d e =>
+          match go e with
+          | .idIn (.eq r s) _ =>
+              if r == s then go d else .idRec y p C A a0 d (go e)
+          | e' => .idRec y p C A a0 d e'
+      | .coeId i A a0 a1 r r' b =>
+          if r == r' then go b
+          else .coeId i A a0 a1 r r' b
       | other => other
 
 /-! ## 2. Universe-Level Unification, Lightweight Type Synthesis & Tarski Code Reification -/
@@ -286,6 +295,7 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           let lctxD := lctx.map fun le =>
             { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
           go lctxD a
+      | .cId a _ _ => go lctx a
       | .cGlue _ _ _ b => go lctx b
       | .binOp .app f u =>
           match (go lctx f).map (whnf lctx) with
@@ -374,6 +384,9 @@ def reifyCode (lparams : List Name) (st : ElabState) (l : ELvl) : ETm → Option
   | .pathP i A a0 a1 => do
       let (st1, a) ← reifyCode lparams st l A
       some (st1, .cPathP i a a0 a1)
+  | .id A a0 a1 => do
+      let (st1, a) ← reifyCode lparams st l A
+      some (st1, .cId a a0 a1)
   | .glue φ T e B => do
       let (st1, t) ← reifyCode lparams st l T
       let (st2, b) ← reifyCode lparams st1 l B
@@ -463,6 +476,14 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
   | .cPathP i a a0 a1 => do
       return .cPathP i (← invertPattern (dDepth + 1) tDepth dPat tPat a)
         (← invertPattern dDepth tDepth dPat tPat a0) (← invertPattern dDepth tDepth dPat tPat a1)
+  | .id A a0 a1 => do
+      return .id (← invertPattern dDepth tDepth dPat tPat A)
+        (← invertPattern dDepth tDepth dPat tPat a0) (← invertPattern dDepth tDepth dPat tPat a1)
+  | .cId a a0 a1 => do
+      return .cId (← invertPattern dDepth tDepth dPat tPat a)
+        (← invertPattern dDepth tDepth dPat tPat a0) (← invertPattern dDepth tDepth dPat tPat a1)
+  | .idIn φ p => do
+      return .idIn (← invertCof dDepth dPat φ) (← invertPattern dDepth tDepth dPat tPat p)
   | .split φ t ψ u => do
       return .split (← invertCof dDepth dPat φ) (← invertPattern dDepth tDepth dPat tPat t)
         (← invertCof dDepth dPat ψ) (← invertPattern dDepth tDepth dPat tPat u)
@@ -474,6 +495,11 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
   | .coeTrunc i A r r' b => do
       return .coeTrunc i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
+        (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
+  | .coeId i A a0 a1 r r' b => do
+      return .coeId i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
+        (← invertPattern (dDepth + 1) tDepth dPat tPat a0)
+        (← invertPattern (dDepth + 1) tDepth dPat tPat a1)
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
   | .hcom A r r' φ j t b => do
       return .hcom (← invertPattern dDepth tDepth dPat tPat A)
@@ -532,6 +558,10 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       return .truncRec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
         a (← invertPattern dDepth (tDepth + 1) dPat tPat f)
         (← invertPattern dDepth tDepth dPat tPat sq) (← invertPattern dDepth tDepth dPat tPat sc)
+  | .idRec y p C A a0 d e => do
+      return .idRec y p (← invertPattern dDepth (tDepth + 2) dPat tPat C)
+        (← invertPattern dDepth tDepth dPat tPat A) (← invertPattern dDepth tDepth dPat tPat a0)
+        (← invertPattern dDepth tDepth dPat tPat d) (← invertPattern dDepth tDepth dPat tPat e)
   | .emeta id' ds' ts' => do
       return .emeta id' (← ds'.mapM (invertDim dDepth dPat))
         (← ts'.mapM (invertPattern dDepth tDepth dPat tPat))
@@ -657,6 +687,14 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
                   let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
                   let st2 ← go d Φ lctx st1 x1 x2
                   go d Φ lctx st2 y1 y2
+              | .id A1 x1 y1, .id A2 x2 y2
+              | .cId A1 x1 y1, .cId A2 x2 y2 => do
+                  let st1 ← go d Φ lctx st A1 A2
+                  let st2 ← go d Φ lctx st1 x1 x2
+                  go d Φ lctx st2 y1 y2
+              | .idIn φ1 p1, .idIn φ2 p2 =>
+                  if φ1 == φ2 then go d Φ lctx st p1 p2
+                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
               | .plam _ x, .plam _ y =>
                   let lctxD := lctx.map fun le =>
                     { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
@@ -685,6 +723,15 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
                       { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
                     let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
                     go d Φ lctx st1 b1 b2
+                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+              | .coeId _ A1 x1 y1 r1 r1' b1, .coeId _ A2 x2 y2 r2 r2' b2 =>
+                  if r1 == r2 && r1' == r2' then do
+                    let lctxD := lctx.map fun le =>
+                      { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+                    let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
+                    let st2 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st1 x1 x2
+                    let st3 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st2 y1 y2
+                    go d Φ lctx st3 b1 b2
                   else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
               | .glue φ1 T1 e1 B1, .glue φ2 T2 e2 B2
               | .cGlue φ1 T1 e1 B1, .cGlue φ2 T2 e2 B2 =>

@@ -1281,4 +1281,167 @@ private def advRecLvlV1 : SModule := mustParseV1
   | .error (.valErr (.bodyMismatch _ _ _)) => true
   | _ => false
 
+/-! ## Section 40: `M6.13` Swan's `Id` (`F5c`) `V1`/`V2` Surface Syntax, Tactics & 6 Adversarial Regressions -/
+
+-- 40a. Strict `V1` module exercising `Id`, `cId`, `idIn`, `idRec`, `coeId` directly
+private def v1IdSrc : String :=
+  "module Examples.V1Id\n\
+   def idCode : U 0 := cId (cNat 0) zero zero\n\
+   def reflZero : Id Nat zero zero := idIn [0 = 0] (<i> zero)\n\
+   def botRefl : Id Nat zero zero := idIn [0 = 1] (<i> zero)\n\
+   def jZero : Nat := idRec (y p. Nat) Nat zero (succ zero) reflZero\n\
+   def coeZero : Id Nat zero zero := coeId (i. Nat, zero, zero) 0 1 reflZero\n\
+   theorem jZeroBeta : Id Nat jZero (succ zero) := idIn [0 = 0] (<i> succ zero)\n"
+
+#guard match checkFiles (fun m => if m == "Examples.V1Id" then some v1IdSrc else none) "Examples.V1Id" 128 with
+  | .ok rep => rep.decls.length == 6 && rep.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 40b. `V2` module exercising polymorphic `reflId.{u}`, `J.{u, v}`, strict `J` β by `rfl` on
+-- non-regular motives (`S1`, `Susp Bool`, `Trunc Bool`, `U 0`), `_` inferred args in `idRec`,
+-- automatic Tarski reification `Id ↦ cId`, `coeId`, and `rfl`/`sym`/`trans`/`ap` tactics on `Id`!
+private def v2IdCleanSrc : String :=
+  "module Examples.V2Id\n\
+   def reflId.{u} {A : U u} {x : A} : Id A x x := idIn [0 = 0] (<i> x)\n\
+   def J.{u, v} {A : U u} {a : A} (C : Pi (y : A) (p : Id A a y) -> U v)\n\
+     (d : C a (@reflId.{u} A a)) {b : A} (p : Id A a b) : C b p :=\n\
+     idRec (y q. C y q) _ _ d p\n\
+   def idAsCode.{u} (A : U u) (x y : A) : U u := Id A x y\n\
+   theorem jBetaPoly.{u, v} {A : U u} {a : A} (C : Pi (y : A) (p : Id A a y) -> U v)\n\
+     (d : C a (@reflId.{u} A a)) : Id (C a (@reflId.{u} A a)) (J C d (@reflId.{u} A a)) d := by { rfl }\n\
+   theorem jBetaS1 (x : S1) : Id S1 (idRec (y q. S1) _ _ x (@reflId.{0} S1 x)) x := by { rfl }\n\
+   theorem jBetaSusp (x : Susp Bool) : Id (Susp Bool) (idRec (y q. Susp Bool) _ _ x (@reflId.{0} (Susp Bool) x)) x := by { rfl }\n\
+   theorem jBetaTrunc (x : Trunc Bool) : Id (Trunc Bool) (idRec (y q. Trunc Bool) _ _ x (@reflId.{0} (Trunc Bool) x)) x := by { rfl }\n\
+   theorem jBetaU0 (A : U 0) : Id (U 0) (idRec (y q. U 0) _ _ A (@reflId.{1} (U 0) A)) A := by { rfl }\n\
+   def coeIdConst (p : Id Nat zero zero) : Id Nat zero zero :=\n\
+     coeId (i. Nat, zero, zero) 0 1 p\n\
+   theorem symTac {A : U 0} {x y : A} (p : Id A x y) : Id A y x := by { sym; exact p }\n\
+   theorem transTac {A : U 0} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=\n\
+     by { trans y; exact p; exact q }\n\
+   theorem apTac {A B : U 0} (f : A -> B) {x y : A} (p : Id A x y) : Id B (f x) (f y) :=\n\
+     by { ap f; exact p }\n"
+
+private def v2IdFiles : ModulePath → Option String := fun m =>
+  if m == "Examples.V2Id" then some v2IdCleanSrc else none
+
+#guard match checkV2Files v2IdFiles "Examples.V2Id" 256 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 12 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 40c. `--emit-v1` (`prettySModule`) round-trip of `v2IdCleanSrc` through directly verified `V1` `checkFiles`
+#guard match checkV2Files v2IdFiles "Examples.V2Id" 256 with
+  | .ok rep =>
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "Examples.V2Id" then some emitted else none) "Examples.V2Id" 256 with
+          | .ok r1 => r1.decls.length == 12 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 40d. Adversarial `M6.13` #1: forged `Id` endpoint in `theorem` statement (`Id Bool true false` → `Id Bool true true`)
+private def advIdEndV2 : V2Module := mustParseV2
+  "module AdvIdEnd\n\
+   theorem bogus : Id Bool true false := idIn [0 = 0] (<i> true)\n"
+
+private def advIdEndV1 : SModule := mustParseV1
+  "module AdvIdEnd\n\
+   theorem bogus : Id Bool true true := idIn [0 = 0] (<i> true)\n"
+
+#guard v1ChecksOk advIdEndV1
+#guard match checkV2ValidatedModules 64 [advIdEndV2] [advIdEndV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 40e. Adversarial `M6.13` #2: forged `Id` → `PathP` substitution in `theorem` statement (both kernel-valid!)
+private def advIdToPathV2 : V2Module := mustParseV2
+  "module AdvIdToPath\n\
+   theorem bogus : Id Nat zero zero := by { rfl }\n"
+
+private def advIdToPathV1 : SModule := mustParseV1
+  "module AdvIdToPath\n\
+   theorem bogus : PathP (_. Nat) zero zero := <i> zero\n"
+
+#guard v1ChecksOk advIdToPathV1
+#guard match checkV2ValidatedModules 64 [advIdToPathV2] [advIdToPathV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 40f. Adversarial `M6.13` #3: tampered `idIn` cofibration `[0 = 1]` → `[0 = 0]` in transparent `def` body (kernel-valid!)
+private def advIdInCofV2 : V2Module := mustParseV2
+  "module AdvIdInCof\n\
+   def f : Id Nat zero zero := idIn [0 = 1] (<i> zero)\n"
+
+private def advIdInCofV1 : SModule := mustParseV1
+  "module AdvIdInCof\n\
+   def f : Id Nat zero zero := idIn [0 = 0] (<i> zero)\n"
+
+#guard v1ChecksOk advIdInCofV1
+#guard match checkV2ValidatedModules 64 [advIdInCofV2] [advIdInCofV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 40g. Adversarial `M6.13` #4: tampered `idRec` base branch `d` in transparent `def` body (kernel-valid!)
+private def advIdRecBranchV2 : V2Module := mustParseV2
+  "module AdvIdRecBranch\n\
+   def f : Nat := idRec (y p. Nat) Nat zero (succ zero) (idIn [0 = 0] (<i> zero))\n"
+
+private def advIdRecBranchV1 : SModule := mustParseV1
+  "module AdvIdRecBranch\n\
+   def f : Nat := idRec (y p. Nat) Nat zero zero (idIn [0 = 0] (<i> zero) : Id Nat zero zero)\n"
+
+#guard v1ChecksOk advIdRecBranchV1
+#guard match checkV2ValidatedModules 64 [advIdRecBranchV2] [advIdRecBranchV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 40h. Adversarial `M6.13` #5: collapsing `idRec` to constant `d` in transparent `def` body (judgmentally equal & kernel-valid!)
+private def advIdRecDropV2 : V2Module := mustParseV2
+  "module AdvIdRecDrop\n\
+   def f : Nat := idRec (y p. Nat) Nat zero zero (idIn [0 = 0] (<i> zero))\n"
+
+private def advIdRecDropV1 : SModule := mustParseV1
+  "module AdvIdRecDrop\n\
+   def f : Nat := zero\n"
+
+#guard v1ChecksOk advIdRecDropV1
+#guard match checkV2ValidatedModules 64 [advIdRecDropV2] [advIdRecDropV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 40i. Adversarial `M6.13` #6: tampered `coeId` endpoints `0 1` → `0 0` in transparent `def` body (kernel-valid!)
+private def advCoeIdEndV2 : V2Module := mustParseV2
+  "module AdvCoeIdEnd\n\
+   def f (p : Id Nat zero zero) : Id Nat zero zero := coeId (i. Nat, zero, zero) 0 1 p\n"
+
+private def advCoeIdEndV1 : SModule := mustParseV1
+  "module AdvCoeIdEnd\n\
+   def f : Pi (p : Id Nat zero zero) -> Id Nat zero zero :=\n\
+     fun (p : Id Nat zero zero) => coeId (i. Nat, zero, zero) 0 0 p\n"
+
+#guard v1ChecksOk advCoeIdEndV1
+#guard match checkV2ValidatedModules 64 [advCoeIdEndV2] [advCoeIdEndV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 40j. Negative `V2` elaboration (`NOT_ID`) & kernel constancy (`BAD_ID_CONSTANT`) checks
+private def badNotIdV2Src : String :=
+  "module BadNotId\n\
+   def bad : Nat := idIn [0 = 0] (<i> zero)\n"
+
+#guard match checkV2Files (fun m => if m == "BadNotId" then some badNotIdV2Src else none) "BadNotId" 64 with
+  | .error (.elabErr (.expectedId _ _ _)) => true
+  | _ => false
+
+private def badIdConstV2Src : String :=
+  "module BadIdConst\n\
+   def bad : Id S1 base base := idIn [0 = 0] (<i> loop i)\n"
+
+#guard match checkV2Files (fun m => if m == "BadIdConst" then some badIdConstV2Src else none) "BadIdConst" 64 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .badIdConstant))) => true
+  | _ => false
+
 end Feijoa.V2.Tests
