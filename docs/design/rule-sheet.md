@@ -483,7 +483,46 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
 
 ---
 
-## 7. Provenance and departures
+## 7. Fragment `F5c`: Swan's Identity Type (`Id A a₀ a₁`) with Judgmental `J`
+
+Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR-13](../decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c)). Adds Martin-Löf identity types with strict judgmental `J` β-reduction (`J C d (reflId a) ≡ d`, even on non-regular motives such as `S¹`, `Susp`, `Trunc`, and `U l`) by pairing a cubical path with a constancy cofibration and reusing `F2`'s cofibration `∧` (ADR-08) plus `F5`'s `fhcom` + dedicated-coercion architecture (`0` dependent casts, `0` terms inside `Cof`).
+
+### 7.1 Core Syntax (`Feijoa/Syntax/Term.lean`)
+- **Type former:** `Ty.id (A : Ty d n) (a0 a1 : Tm d n)` (`Id A a₀ a₁`), with `Ty.hasFhcom = true`, `Ty.isDiscreteHead = false`, and `Ty.isF2Skeleton = true`.
+- **Terms (4 constructors):**
+  - `Tm.idIn (φ : Cof d) (p : Tm d n)` — checking introduction pairing constancy cofibration `φ` with path `p : PathP (_. A) a₀ a₁`; reflexivity is the abbreviation `Tm.reflId a := .idIn .ctop (.plam a.dshift)` (zero extra core constructor).
+  - `Tm.idRec (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm e : Tm d n)` — synthesizing `J` eliminator with motive `C` in `(.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0)))` (reusing `Ty.tsubst2 := Ty.tsubst (TSub.pair2 y q)`).
+  - `Tm.coeId (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n)` — synthesizing line coercion across `i. Id A(i) a₀(i) a₁(i)`.
+  - `Tm.cId (a a0 a1 : Tm d n)` — synthesizing universe code at `U l`.
+
+### 7.2 Formation, Introduction, Elimination & Universe Rules
+- **Formation (`TyWf.id`, `TyEq.id`, `TyEq.id_inj_ty`, `TmEq.id_inj_left`, `TmEq.id_inj_right`):**
+  - `TyWf S Φ Γ A → HasType S Φ Γ a₀ A → HasType S Φ Γ a₁ A → TyWf S Φ Γ (.id A a₀ a₁)`.
+  - Congruence `TyEq.id` and structural injectivity `TyEq.id_inj_ty`, `TmEq.id_inj_left`, `TmEq.id_inj_right`.
+- **Introduction (`HasType.idIn`, `TmEq.idIn_cong`):**
+  - `TyWf S Φ Γ A → HasType S Φ Γ a₀ A → HasType S Φ Γ a₁ A → HasType S Φ Γ p (.pathP A.dshift a₀ a₁) → TmEq S (φ :: Φ) Γ p (.plam a₀.dshift) (.pathP A.dshift a₀ a₁) → HasType S Φ Γ (.idIn φ p) (.id A a₀ a₁)`.
+  - `TmEq.idIn_cong`: interprovable cofibrations `CofEq Φ φ₁ φ₂` + equal paths `TmEq S Φ Γ p₁ p₂ (.pathP A.dshift a₀ a₁)` yield `TmEq S Φ Γ (.idIn φ₁ p₁) (.idIn φ₂ p₂) (.id A a₀ a₁)`.
+- **Eliminator `J` (`HasType.idRec`, `TmEq.idRec_cong`, `TmEq.idRec_idIn`, `TmEq.idRec_fhcom`):**
+  - `TyWf S Φ Γ A → HasType S Φ Γ a₀ A → TyWf S Φ (.snoc (.snoc Γ A) (.id A.tshift a₀.tshift (.var 0))) C → HasType S Φ Γ dTerm (C.tsubst2 a₀ (.reflId a₀)) → HasType S Φ Γ e (.id A a₀ a₁) → HasType S Φ Γ (.idRec A a₀ C dTerm e) (C.tsubst2 a₁ e)`.
+  - **`TmEq.idRec_idIn` (Cartesian connection-free Swan reduction):**
+    Let `φ_i := φ↑ ∨ (i = 0)`, `h(i, j) := com A↑↑↑ 0 j [(φ_i↑ ∨ (i = 1)) -> k. split [φ_i↑ -> a₀↑↑↑ | i = 1 -> p↑↑↑ @ k]] a₀↑↑`, `y(i) := h(i, 1)`, `q(i) := idIn φ_i (<j> h(i, j))`. Then:
+    `idRec A a₀ C dTerm (idIn φ p) ≡ com (i. C↑[y(i), q(i)]) 0 1 [φ -> _. dTerm↑] dTerm`.
+    *(Corollary — strict judgmental `J`: when `Φ ⊢ φ`, in particular `φ = ⊤` for `reflId a₀`, `com_face` immediately yields `idRec A a₀ C dTerm (reflId a₀) ≡ dTerm` for EVERY motive `C`, regular or non-regular!)*
+  - **`TmEq.idRec_fhcom`:**
+    `idRec A a₀ C dTerm (fhcom (Id A a₀ a₁) r r' φ t b) ≡ com (i. C↑[a₁↑, fhcom (Id A↑ a₀↑ a₁↑) r↑ i φ↑ t↑ b↑]) r r' [φ -> i. idRec A↑ a₀↑ C↑ dTerm↑ t] (idRec A a₀ C dTerm b)`.
+- **Kan Composition & Coercion (`HasType.coeId`, `TmEq.com_id`, `TmEq.coeId_{refl,idIn,fhcom,cong}`):**
+  - `TmEq.com_id` (unconditional): `com (i. Id A a₀ a₁) r r' φ t b ≡ fhcom (Id A⟨r'⟩ a₀⟨r'⟩ a₁⟨r'⟩) r r' [φ -> i. coeId A a₀ a₁ i r' t] (coeId A a₀ a₁ r r' b)`.
+  - `TmEq.coeId_refl`: `CofEntails Φ (.ceq r r') → coeId A a₀ a₁ r r' b ≡ b`.
+  - `TmEq.coeId_idIn`: `coeId A a₀ a₁ r r' (idIn φ p) ≡ idIn ((r = r') ∧ φ) (<j> com A r r' [j = 0 -> a₀ | j = 1 -> a₁] (p @ j))`. *(Agrees judgmentally with `coeId_refl` at `r = r'` since `(r = r) ∧ φ ⇔ φ` and `com_refl` + `PathP` η collapse the path to `p`.)*
+  - `TmEq.coeId_fhcom`: `coeId A a₀ a₁ r r' (fhcom (Id A⟨r⟩ a₀⟨r⟩ a₁⟨r⟩) s s' ψ u b) ≡ fhcom (Id A⟨r'⟩ a₀⟨r'⟩ a₁⟨r'⟩) s s' [ψ -> j. coeId A a₀ a₁ r r' u] (coeId A a₀ a₁ r r' b)`.
+- **Universe Code (`HasType.cId`, `TyEq.el_cId`, `TmEq.lift_cId`, `TmEq.cId_cong`):**
+  - `HasType S Φ Γ a (.u l) → HasType S Φ Γ a₀ (.el a) → HasType S Φ Γ a₁ (.el a) → HasType S Φ Γ (.cId a a₀ a₁) (.u l)`.
+  - `TyEq.el_cId`: `El (cId a a₀ a₁) ≡ Id (El a) a₀ a₁`; `TmEq.lift_cId`: `lift (cId a a₀ a₁) ≡ cId (lift a) a₀ a₁`.
+- **Kernel & Elaborator Diagnostics:** `NOT_ID` (expected `Id` type in `idIn`/`idRec`/`coeId`) and `BAD_ID_CONSTANT` (`idIn φ p` fails constancy check `Φ, φ ⊢ p ≡ <_> a₀`).
+
+---
+
+## 8. Provenance and departures
 
 | Topic | Primary reference | Loquat reference (`32d2e5f8`) | Feijoa choice / departure |
 | --- | --- | --- | --- |
@@ -493,4 +532,5 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
 | Tarski universes & `Glue` | Angiuli et al., §§2.11–2.12 | `CartesianGlue/Typing.v`, `CartesianUniverses/Typing.v`, `CartesianTarget/UaTyping.v` | Tarski `U l`/`El`/`lift` (ADR-10); `unglue` carries typed `(φ, e)` |
 | Circle `S¹` | Sterling & Angiuli, LICS 2021, Figs. 2 & 11 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
 | Parameterized HITs `Susp A`, `Trunc A` | Cavallo & Harper, POPL 2019; Angiuli et al., MSCS 2021 | — (new in Feijoa `F5`) | Dedicated `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` avoiding regularity collision; `PathP`-encoded `truncSqTy` avoiding `tsubst4` |
+| Swan's `Id` with strict `J` | Swan, JLA 2016; Angiuli et al., MSCS 2021, §2.16 | `C5` (`CartesianId`) | Dedicated `coeId` + unconditional `com_id` + connection-free `idRec_idIn` (`hcom`-built `q(i)`) yielding strict `J` on all motives with `0` terms in `Cof` (`F5c`, PoC 10) |
 | Global signatures | Standard MLTT signatures | `MLTTTarget/Signature/` (`D5-Sig`) | Included from `F1` (unlike Loquat `C1`–`C5`, which had no globals) |

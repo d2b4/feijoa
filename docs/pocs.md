@@ -4,7 +4,7 @@ Feijoa tests its highest-risk architectural bets with small, time-boxed proofs o
 
 ## Overview and sequencing
 
-All nine architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), PoC 8 for Phase 6 `F5` higher HITs, and PoC 9 for Phase 6b `F5b` declaration-level universe polymorphism) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code has been retired (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
+All ten architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), PoC 8 for Phase 6 `F5` higher HITs, PoC 9 for Phase 6b `F5b` declaration-level universe polymorphism, and PoC 10 for Phase 6c `F5c` Swan's `Id`) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code has been retired (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
 
 | PoC | Gates | Core question | Status & report |
 | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ All nine architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](
 | **PoC 7: Bounded `V2` certifying elaborator & skeleton validator** | ADR-15 (`V2` architecture) | Does an untrusted total `V2 → V1` elaborator (implicit args, scoped Miller unification, `El` insertion, `match`) + verified `checkV2ModMatches` stay compact, cut authoring boilerplate `≥ 40%`, and reject statement/`def`/face tampering cleanly? | Concluded — [poc7-v2-elab.md](experiments/poc7-v2-elab.md) (clears `M5.0` gate; `70.9%` LOC reduction, `1.04×–1.07×` overhead, `[propext]`/`[propext, Quot.sound]`, all 5 negative tests rejected) |
 | **PoC 8: Parameterized Higher HITs (`Susp A`, `Trunc A`) & `π₂(S²) ≠ 0`** | Phase 6 (`F5` architecture) | Can parameterized HITs (`Susp A`, `Trunc A`) avoid the `S¹` regularity collision, stay `DSub`-stable with zero dependent syntax casts, and admit a constructive `[propext, Quot.sound]` 2-cocycle proof of `π₂(S²) ≠ 0`? | Concluded — [poc8-higher-hits.md](experiments/poc8-higher-hits.md) (clears `M6.0` gate; locks `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc`, `PathP`-encoded `truncSqTy`, `ordered_prism_all16` & `no_3cube_surf_to_refl` in `[propext, Quot.sound]`) |
 | **PoC 9: Declaration-Level Universe Polymorphism (`Lvl` & `eval0` Bridge)** | Phase 6b (`F5b` architecture) | Can declaration-level universe polymorphism avoid a 3rd AST index, decide `zero`/`succ`/`lmax`/`lvar` order without `Classical.choice`, support heterogeneous `Equiv.{u, v}`, and keep `Model/Kan/*` free of level-env threading? | Concluded — [poc9-universe-poly.md](experiments/poc9-universe-poly.md) (clears `M6.6` gate; locks `Lvl`, `leDec`/`eqDec`/`ltDec`, `exists_ne_of_not_eqv`, heterogeneous `cSum`/`cPi`/`cSigma`, and binary ground-`eval0` `Interp` in `[propext, Quot.sound]`) |
+| **PoC 10: Swan's Identity Type (`Id A a₀ a₁`) with Strict `J`** | ADR-13, Phase 6c (`F5c` architecture) | Can Swan's `Id` achieve strict judgmental `J` on non-regular motives (`S¹`, `Susp`, `Trunc`, `U l`) with `0` terms in `Cof`, `0` dependent casts, `mstep_det`, and a constructive `[propext, Quot.sound]` `IdRel`/`IdExp` PER? | Concluded — [poc10-swan-id.md](experiments/poc10-swan-id.md) (clears `M6.11` gate; locks `coeId` + unconditional `com_id`, `idIn`/`idRec`/`cId`, `strict_J_beta_s1`, and mutual `IdRel`/`IdExp` in `[propext, Quot.sound]`) |
 
 ---
 
@@ -161,3 +162,16 @@ All nine architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](
   2. Prove normal-form `leDec_iff`, `eqDec_iff`, `ltDec_iff` (sound & complete across all `ρ : Nat → Nat`) and constructive counterexample witness `exists_ne_of_not_eqv` (`[propext, Quot.sound]`).
   3. Prove binary ground-`eval0` preservation `eval0_lmap_ext` and `eval0_lmap_list_ext` (`[propext, Quot.sound]`).
 - **Decision (cleared `M6.6`):** Adopt declaration-scoped `Lvl` (`Decl.levelParams : Nat`, `Tm.const c ls`), normal-form `leDec`/`eqDec`/`ltDec`, heterogeneous `cSum`/`cPi`/`cSigma` at `U (.lmax l₁ l₂)` + library `Lift.{u, v}`, and binary ground-`eval0` interpretation in `M6.7`–`M6.9`.
+
+---
+
+## PoC 10: Swan's Identity Type (`Id A a₀ a₁`) with Strict Judgmental `J`
+
+- **Gated decision & milestone:** [ADR-13](decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c), Phase 6c (`F5c` Swan's `Id`: `M6.11` entry gate before modifying `Feijoa/Syntax/`).
+- **Risk targeted:** Achieving strict judgmental `J` (`idRec A a₀ C d (reflId a₀) ≡ d`) even on non-regular motives (`S¹`, `Susp`, `Trunc`, `U l`) without adding term-level cofibrations to `Cof`, without regularity collisions in `com_id`, with `0` dependent casts (reusing `TSub.pair2`), and with a constructive `[propext, Quot.sound]` `IdRel`/`IdExp` Kripke PER.
+- **Concrete artifact (ephemeral standalone Lean `4.36.0` spike, recorded in [poc10-swan-id.md](experiments/poc10-swan-id.md)):**
+  1. Verify well-scoped `Ty.id` + `Tm.{idIn,idRec,coeId}` and all 5 reducts (`comIdReduct`, `coeIdIdInReduct`, `coeIdFhcomReduct`, `idRecIdInReduct`, `idRecFhcomReduct`) with `0` casts and `MTm.dsubst_comp`.
+  2. Prove boundary cofibration laws (`idRec_cof_at_zero`, `idRec_cof_at_one`, `idRec_cof_under_phi`, `idRec_overlap_entails_phi`, `coeId_cof_refl`, `coeId_cof_implies`) on real `Feijoa.Syntax.Cof`.
+  3. Prove `mstep_det` and `strict_J_beta_s1` (2-step strict judgmental `J` β-reduction on non-regular `S¹` motive).
+  4. Prove `idRel_sym`, `idRel_trans`, and `idRel_res` (including `fhcom_id_refl`/`fhcom_id_face` collapse) for mutual `IdRel`/`IdExp` strictly within `[propext, Quot.sound]`.
+- **Decision (cleared `M6.11`):** Promote Swan's `Id` into `F5c` (`M6.12`–`M6.14`) using `coeId` + unconditional `com_id`, `idIn` (with `reflId` as abbreviation), `idRec` (`J`), and `cId`, completing Feijoa's foundational core type formers ahead of `V3` caching/LSP freeze.

@@ -25,9 +25,11 @@ flowchart LR
     P6["Phase 6: F5 Parameterized HITs\n(M6.1–M6.4: Susp A, π₂(S²) ≠ 0,\nTrunc A, Non-Splitting)"]
     PoC9["PoC 9 Gate (M6.5–M6.6)\n(Rules Split + Lvl Algebra\n& eval0 Bridge)"]
     P6b["Phase 6b: F5b Universe Poly\n(M6.7–M6.9: def.{u, v}, ua.{1} on U 0,\nAuto Level Inference & Extract)"]
+    PoC10["PoC 10 Gate (M6.10–M6.11)\n(Residualize/Universe Split +\nSwan Id & Strict J Spike)"]
+    P6c["Phase 6c: F5c Swan's Id\n(M6.12–M6.14: Id, idIn/reflId,\nStrict J, id_s1_not_uip)"]
     P7a["Phase 7a Speedup\n(8.72× Conv.lean)"]
 
-    P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4 --> PoC7 --> P5 --> P7a --> PoC8 --> P6 --> PoC9 --> P6b
+    P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4 --> PoC7 --> P5 --> P7a --> PoC8 --> P6 --> PoC9 --> P6b --> PoC10 --> P6c
 ```
 
 ---
@@ -249,6 +251,24 @@ flowchart LR
 **Phase 6b (`F5b` Universe Polymorphism) Exit gate (CONCLUDED 2026-11-24):**
 - All `F1`–`F5b` fragments verified with zero Mathlib dependencies, zero dependent syntax casts, zero warnings, and all `85/85` signature-pinned audited theorems in `Feijoa/Audit.lean` (`81/85` strictly `[propext, Quot.sound]`, including `Lvl.leDec_iff`, `Lvl.eqDec_iff`, `Lvl.ltDec_iff`, `Lvl.exists_ne_of_not_eqv`, `HasType.lsubst`, and generalized open-level `Model.universe_level_disjoint`).
 - All 6 `examples/v2/*.fj` libraries (`Prelude`, `NatList`, `LoopSpace`, `Suspension`, `Truncation`, `UniversePoly`) and all 10 `examples/*.fj` `V1` modules check with `assumptions: []`, round-trip cleanly via `--emit-v1` → `--v1-strict`, and compile/run certified standalone native C binaries in `tests/extraction.sh` and `scripts/bench.sh`, with all 7 gates of `scripts/verify.sh` green.
+
+### Phase 6c (`F5c` Core Calculus Extension — Swan's Identity Type `Id` with Strict `J`, `M6.10`–`M6.14`)
+
+**Goal:** Complete Feijoa's foundational core type formers before freezing any `V3` cache/LSP schema by adding Swan's Martin-Löf identity type (`Id A a₀ a₁`, `idIn φ p` / `reflId a`, `idRec`/`J` with strict judgmental `J` β-reduction even on non-regular motives, `coeId`, `cId`), proving `id_bool_disjoint` and Martin-Löf **`id_s1_not_uip`** in `Feijoa/Model/`, supporting `Id` erasure & extraction, and authoring zero-assumption `examples/v2/Identity.fj` — preserving `[propext, Quot.sound]` and zero dependent casts.
+
+**Entry gate (CLEARED 2026-11-24):** [PoC 10](docs/experiments/poc10-swan-id.md) (`M6.11`) verified all 5 reducts, boundary cofibration laws, `mstep_det`, `strict_J_beta_s1`, and mutual `IdRel`/`IdExp` (`idRel_sym`, `idRel_trans`, `idRel_res`) strictly within `[propext, Quot.sound]`.
+
+**Sequenced milestones (`M6.10`–`M6.14`):**
+1. **`M6.10` (concluded 2026-11-24, `ca30cb1`) — Pre-`F5c` Build-Health Modularization:**
+   - Split `Feijoa/Extract/Residualize.lean` (`6,844` LOC) into `Residualize/{Base,ExtRel,Lower,Sound,Entry}.lean` + thin barrel, and `Feijoa/Model/Universe.lean` (`4,613` LOC) into `Universe/{Per,SemTy,Props}.lean` + thin barrel; verified all 7 gates of `scripts/verify.sh`.
+2. **`M6.11` (concluded 2026-11-24) — PoC 10 Report & `F5c` Rule-Sheet Lock:**
+   - Recorded [PoC 10](docs/experiments/poc10-swan-id.md), updated [docs/pocs.md](docs/pocs.md) & [ADR-13](docs/decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c), and locked `F5c` in [docs/design/rule-sheet.md](docs/design/rule-sheet.md#7-fragment-f5c-swans-identity-type-id-a-a₀-a₁-with-judgmental-j).
+3. **`M6.12` — Swan's `Id` Core, Rules, Kernel (`L1`–`L5`), Model (`id_bool_disjoint`, `id_s1_not_uip`), Extract & Audit:**
+   - Add `Ty.id`, `Tm.{idIn,idRec,coeId,cId}` across `Syntax/`, `Rules/`, `Kernel/` (`Eval`, `Conv`, `Check`, `Complete`), `Model/` (`Step`, `Universe/*`, `Kan/Id.lean`, `Interp/Id.lean`, `HitSoundness.lean`), `Extract/` (`Reduce`, `Residualize/*`), `Audit.lean`, and `FeijoaTests/F5.lean`.
+4. **`M6.13` — Swan's `Id` `V1` + `V2` Front End & Adversarial `Validate.lean` Suite:**
+   - Add `Id`, `cId`, `idIn`, `reflId`, `idRec`/`J`, `coeId` across `V1` (`checkCharModules_sound`) and `V2` (`Validate.lean`, `Elab`, `Tactic` `rfl` on `Id`, `NOT_ID`/`BAD_ID_CONSTANT`), plus 6 adversarial `Validate.lean` bypass regressions in `FeijoaTests/V2.lean`.
+5. **`M6.14` — Flagship `examples/v2/Identity.fj`, Benchmarks & Phase 6c Closeout:**
+   - Author zero-assumption `examples/v2/Identity.fj` (polymorphic `reflId.{u}`, `J.{u, v}`, strict judgmental `J_beta.{u, v}` by `rfl` even on `S1`/`Susp`/`Trunc`/`U u`, `Id A a b ≃ PathP (_. A) a b`, `funextId`, `uaId`, `loop_ne_refl_id`, and certified native C extraction through `Id` + `J` + `ua`), wire into `tests/extraction.sh` & `scripts/bench.sh`, and sync standing docs.
 
 ### Phase 7 (`V3` Interactive Tooling, Performance & Distribution — separate track)
 
