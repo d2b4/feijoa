@@ -533,7 +533,7 @@ private def v2M55RegSrc : String :=
    def NatEqCode (m : Nat) : Nat -> U 0 :=\n\
      match m with\n\
      | zero => fun n => match n with | zero => cUnit 0 | succ _ => cEmpty 0 end\n\
-     | succ m1 => fun n => natRec (_. U 0) (cEmpty 0) (n1 _. NatEqCode m1 n1) n\n\
+     | succ m1 => fun n => match n with | zero => cEmpty 0 | succ n1 => NatEqCode m1 n1 end\n\
      end\n\
    theorem propCode (m : Nat) : Pi (n : Nat) -> Pi (a b : NatEqCode m n) -> a = b :=\n\
      match m with\n\

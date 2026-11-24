@@ -145,7 +145,10 @@ def NatCode (m : Nat) : Nat -> U 0 :=
       | succ _ => cEmpty 0
       end
   | succ m1 => fun n =>
-      natRec (_. U 0) (cEmpty 0) (n1 _. NatCode m1 n1) n
+      match n with
+      | zero => cEmpty 0
+      | succ n1 => NatCode m1 n1
+      end
   end
 
 theorem isPropNatCode (m : Nat) : Pi (n : Nat) -> Pi (a b : NatCode m n) -> a = b :=
@@ -179,10 +182,10 @@ def natDecode (m : Nat) : Pi (n : Nat) -> NatCode m n -> m = n :=
       | succ k => fun e => emptyRec _ e
       end
   | succ m1 => fun n =>
-      natRec (k. NatCode (succ m1) k -> succ m1 = k)
-        (fun e => emptyRec _ e)
-        (n1 _. fun c => <i> succ ((natDecode m1 n1 c) @ i))
-        n
+      match n with
+      | zero => fun e => emptyRec _ e
+      | succ n1 => fun c => <i> succ ((natDecode m1 n1 c) @ i)
+      end
   end
 
 theorem natDecodeRefl (m : Nat) : natDecode m m (natCodeRefl m) = (<i> m) :=

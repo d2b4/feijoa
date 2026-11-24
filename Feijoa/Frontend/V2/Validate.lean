@@ -275,7 +275,11 @@ mutual
         V2Matches ctx (.matchExpr sc m? [(.pTrue, u0), (.pFalse, u1)]) (.boolRec x C' sc' u0' u1')
     | matchNat {ctx sc m? z k s x C' z' r s' sc'} {selfFn? : Option Name} :
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
-        V2Matches (((ctx.bindVar k).bindVar r).withRec (selfFn?.map fun fn => ⟨fn, k, r⟩)) s s' →
+        V2Matches
+          (match selfFn? with
+            | some fn => ((ctx.bindVar k).bindVar r).withRec (some ⟨fn, k, r⟩)
+            | none => (ctx.bindVar k).bindVar r)
+          s s' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
     | matchSum {ctx sc m? a u b v x C' u' v' sc'} : V2MotiveMatch ctx m? x C' →
@@ -283,7 +287,11 @@ mutual
         V2Matches ctx (.matchExpr sc m? [(.pInl a, u), (.pInr b, v)]) (.sumRec x C' a u' b v' sc')
     | matchList {ctx sc m? z h t c x C' z' r c' sc'} {selfFn? : Option Name} :
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
-        V2Matches ((((ctx.bindVar h).bindVar t).bindVar r).withRec (selfFn?.map fun fn => ⟨fn, t, r⟩)) c c' →
+        V2Matches
+          (match selfFn? with
+            | some fn => (((ctx.bindVar h).bindVar t).bindVar r).withRec (some ⟨fn, t, r⟩)
+            | none => ((ctx.bindVar h).bindVar t).bindVar r)
+          c c' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
     | matchS1 {ctx sc m? b i l x C' b' l' sc'} : V2MotiveMatch ctx m? x C' →
@@ -517,7 +525,7 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
           checkMotive go ctx m? x C' && go ctx sc sc' && go ctx u0 u0' && go ctx u1 u1'
       | [(.pZero, z), (.pSucc k, s)], .natRec x C' z' k' r s' sc' =>
           nameEq k k' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
-          (go (((ctx.bindVar k).bindVar r).withRec none) s s' ||
+          (go ((ctx.bindVar k).bindVar r) s s' ||
             match ctx.selfFn? with
             | some fn => go (((ctx.bindVar k).bindVar r).withRec (some ⟨fn, k, r⟩)) s s'
             | none => false)
@@ -526,7 +534,7 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
           go (ctx.bindVar a) u u' && go (ctx.bindVar b) v v' && go ctx sc sc'
       | [(.pNil, z), (.pCons h t, c)], .listRec x C' z' h' t' r c' sc' =>
           nameEq h h' && nameEq t t' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
-          (go ((((ctx.bindVar h).bindVar t).bindVar r).withRec none) c c' ||
+          (go (((ctx.bindVar h).bindVar t).bindVar r) c c' ||
             match ctx.selfFn? with
             | some fn => go ((((ctx.bindVar h).bindVar t).bindVar r).withRec (some ⟨fn, t, r⟩)) c c'
             | none => false)

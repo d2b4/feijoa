@@ -35,7 +35,7 @@ Read only the documents relevant to your task:
 5. **Pair positive checks with negative tests.** *Why:* Soundness proofs catch implementation bugs inside verified code; negative tests catch specification omissions and CLI/driver bugs.
 6. **Keep single-source doc ownership & log trials.** *Why:* Repeating live counts or scope across overview pages causes drift. Let `PLAN.md` own active scope, `Feijoa/Audit.lean` + `scripts/verify.sh` own live theorem/file counts, `docs/design/extraction.md` own the native extraction TCB, and `docs/research-log.md` own dated trials and reproducible measurements.
 7. **Keep Lean modules modular (`~1,000–1,800` LOC), keep `lake test` fast, and batch compiler fixes.** *Why:* Re-elaborating monolithic `4,000–8,000`-LOC proof files takes `15–30 s` per tweak, and running multi-declaration `checkCharModules` + `extractToIR` inside Lean's uncompiled kernel `rfl` reducer can take `>100 s` per test file. Split large developments along dependency seams with thin re-export barrels, put multi-declaration `.fj` end-to-end checks in compiled `tests/extraction.sh` and core-`Sig` `rfl` checks in modular `FeijoaTests/*`, grep upstream signatures once before authoring a module, and sweep all errors from a failed `lake build` log in one batch before rebuilding the narrowest affected target.
-8. **Factor pass-through AST constructors, avoid `String.toList` in `Frontend/`, and structure Boolean checkers cleanly (`Lean 4.36.0`).** *Why:* Duplicating `~58` flat AST constructors across surface/IR types bloats traversals, `deriving DecidableEq/BEq` or simultaneous `match x, y` on `20+`-constructor inductives triggers `~20 s` quadratic elaboration (profile with `lake env lean -Dprofiler=true`), `let a := match e, v1 with ...; if a ...` + `split at h` triggers quadratic splitter blowup, and any `"word".toList` or `(toString n).toList` inside `Feijoa/Frontend/` pulls Lean `4.36.0`'s UTF-8 `Classical.choice` into `checkV2CharModules_sound` (ADR-05). Group pass-through leaves/unary/binary ops into small enums, isolate stable IR files from fast-iterated passes (`~3.8 s` rebuilds), use 1-level outer-dispatch manual `BEq`, explicit `List Char` patterns / pure `natToChars` in `Frontend/`, compose verified Boolean validators as `checkStage1 || checkStage2 || ...`, keep recursive-method receiver arguments first (`def T.f (t : T) ...`), and avoid Lean `4.36.0`'s reserved `meta` keyword as a constructor name.
+8. **Factor pass-through AST constructors, separate structural recursion from fuel, avoid `String.toList` in `Frontend/`, and probe early (`Lean 4.36.0`).** *Why:* Duplicating `~58` flat AST constructors across surface/IR types bloats traversals, `deriving DecidableEq/BEq` or simultaneous `match x, y` on `20+`-constructor inductives triggers `~20 s` quadratic elaboration (profile with `lake env lean -Dprofiler=true`), `let go := f ...` before `match` fails structural termination, decrementing `fuel` on structural AST descent truncates deep terms (`zonkStep` decrements `fuel` only on meta-chain unfolding), `let a := match e, v1 with ...; if a ...` + `split at h` triggers quadratic splitter blowup, and any `"word".toList` or `(toString n).toList` inside `Feijoa/Frontend/` pulls Lean `4.36.0`'s UTF-8 `Classical.choice` into `checkV2CharModules_sound` (ADR-05). Group pass-through leaves/unary/binary ops into small enums, isolate stable IR files from fast-iterated passes (`~2–6 s` rebuilds), use 1-level outer-dispatch manual `BEq`, explicit `List Char` patterns / pure `natToChars` in `Frontend/`, compose verified Boolean validators as `checkStage1 || checkStage2 || ...`, run a 2-second `lake env lean --stdin` probe on the first non-obvious elaborator/runtime failure instead of multi-turn guessing, and avoid Lean `4.36.0`'s reserved `meta` keyword as a constructor name.
 
 ## Build, benchmark, and verification commands
 
@@ -43,14 +43,16 @@ Run from the repository root:
 
 ```sh
 bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene/DAG, native extraction
-bash scripts/bench.sh                          # reproducible CLI check, native C, and hot-loop univalence benchmarks
+bash scripts/bench.sh                          # reproducible V1/V2 CLI check, native C, and hot-loop univalence benchmarks
 lake build                                     # build mainline targets (Feijoa, feijoa)
 lake test                                      # run modular FeijoaTests/* suites in parallel
-lake exe feijoa check examples/Circle.fj       # check a V1 .fj module and print its assumption ledger
-lake exe feijoa check --json examples/List.fj
-lake exe feijoa extract --verify examples/List.fj --entry Examples.ListOps.certAppend --output /tmp/VerifyCertAppend.lean
+lake exe feijoa check examples/v2/LoopSpace.fj # check V2 Ω¹(S¹) ≃ ℤ proof (default V2 certifying pipeline, assumptions: [])
+lake exe feijoa check --v1-strict examples/Circle.fj
+lake exe feijoa check --emit-v1 examples/v2/Prelude.fj
+lake exe feijoa check --goals --json examples/v2/NatList.fj
+lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
 lake env lean /tmp/VerifyCertAppend.lean       # verify emitted Lean agrees with CoreIR by rfl
-bash tests/extraction.sh                       # end-to-end CLI, --verify, and standalone native C tests
+bash tests/extraction.sh                       # end-to-end CLI, V1/V2, --verify, and standalone native C tests
 git diff --check
 ```
 
