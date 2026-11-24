@@ -27,6 +27,13 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-24 — Milestones `M6.5` (`114f14f`) & `M6.6` (PoC 9): Foundation Modularization & Universe Polymorphism (`F5b`) Design Lock
+
+- **Measured & modularized the `Rules/` serial build bottleneck (`M6.5`, `114f14f`):** Profiling the largest mainline Lean modules revealed `Feijoa/Rules/Stability.lean` (`4,837` LOC, **`128.56 s`**) and `Feijoa/Rules/Inversion.lean` (`6,342` LOC, **`49.80 s`**) sitting as a `178.4 s` serial bottleneck at the base of the DAG. Split `Stability` into `Stability/{SigFace,DSubst,TRen,TSubst}.lean` and `Inversion` into `Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}.lean` (keeping thin re-export barrels) and synced all `docs/design/` + `docs/decisions.md` files to `F1`–`F5` (all 7 `scripts/verify.sh` gates green).
+- **Cleared PoC 9 (`M6.6`) for declaration-level universe polymorphism ([`docs/experiments/poc9-universe-poly.md`](experiments/poc9-universe-poly.md)):**
+  - Proved sound+complete normal-form level order/equality/inequality (`leDec_iff`, `eqDec_iff`, `ltDec_iff`), constructive counterexample extraction (`exists_ne_of_not_eqv`), and binary ground-`eval0` preservation (`eval0_lmap_ext`, `eval0_lmap_list_ext`) strictly within `[propext, Quot.sound]` (zero `Classical.choice`, zero dependent casts).
+  - Locked declaration-scoped `Lvl` (avoiding a 3rd AST index across 83k LOC), heterogeneous `cSum`/`cPi`/`cSigma` at `U (.lmax l₁ l₂)` + library `Lift.{u, v} A := cSigma (_ : A) * cUnit v` (avoiding 16 duplicated `lift_c*` core rules), and the binary ground-`eval0` bridge keeping `Model/Kan/*` free of level-environment threading.
+
 ### 2026-11-24 — Phase 6 (`F5`) Concluded (`M6.1`–`M6.4`): Parameterized Higher HITs (`Susp A`, `Trunc A`), Constructive `π₂(S²) ≠ 0`, Non-Splitting & Certified `V2` Libraries
 
 Completed Milestones `M6.1` (`6500dff`), `M6.2` (`d7d4bf3`), `M6.3` (`2903f96`), and `M6.4`, clearing the **Phase 6 (`F5` Parameterized HITs) Exit Gate** (`80/80` signature-pinned audited theorems in `Feijoa/Audit.lean` with `76/80` strictly `[propext, Quot.sound]`, zero Mathlib dependencies, zero dependent syntax casts, zero warnings, all 7 gates of `scripts/verify.sh` green):

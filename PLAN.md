@@ -223,7 +223,25 @@ flowchart LR
 - All `F1`–`F5` fragments verified with zero Mathlib dependencies, zero dependent syntax casts, zero warnings, and all `80/80` signature-pinned audited theorems in `Feijoa/Audit.lean` (`76/80` strictly `[propext, Quot.sound]`, including all 5 new `F5` semantic theorems: `susp_empty_north_ne_south`, `susp_s1_surf_ne_refl`, `susp_s1_surf_refl_path_empty`, `trunc_empty_empty`, and `trunc_no_choice_bool`).
 - All 5 `examples/v2/*.fj` libraries (`Prelude`, `NatList`, `LoopSpace`, `Suspension`, `Truncation`) and all 10 `examples/*.fj` `V1` modules check with `assumptions: []`, round-trip cleanly via `--emit-v1` → `--v1-strict`, and compile/run certified standalone native C binaries in `tests/extraction.sh` and `scripts/bench.sh`, with all 7 gates of `scripts/verify.sh` green.
 
-*(Deferred future core options remain separate: universe polymorphism `D5-Lvl` and optional Swan `Id` per ADR-13.)*
+*(Deferred optional core option: Swan `Id` per ADR-13.)*
+
+### Phase 6b (`F5b` Core Calculus Extension — Declaration-Level Universe Polymorphism, `M6.6`–`M6.9`)
+
+**Goal:** Eliminate the `U 0`-only ceiling across Feijoa's HoTT libraries by adding Lean/Agda-style declaration-level universe polymorphism (`Lvl`, `def f.{u, v}`, heterogeneous `cSum`/`cPi`/`cSigma` at `U (max u v)`, automatic `V2` level inference, verified `Validate.lean` checks, and polymorphic `ua.{u}` / `Equiv.{u, v}` / `Lift.{u, v}`) before freezing any `V3` cache/LSP schema — preserving `[propext, Quot.sound]`, zero dependent syntax casts, and 100% backwards compatibility with all `F1`–`F5` examples.
+
+**Entry gate (CLEARED 2026-11-24):** [PoC 9](docs/experiments/poc9-universe-poly.md) (`M6.6`) proved sound+complete normal-form `leDec_iff`/`eqDec_iff`/`ltDec_iff`, constructive `exists_ne_of_not_eqv`, and binary ground-`eval0` preservation `eval0_lmap_list_ext` strictly within `[propext, Quot.sound]` (zero `Classical.choice`, zero casts, zero 3rd AST index).
+
+**Sequenced milestones (`M6.5`–`M6.9`):**
+1. **`M6.5` (concluded 2026-11-24, `114f14f`) — Core Build Health & Doc Sync:**
+   - Modularized `Feijoa/Rules/Stability.lean` (`128.6 s`) into `Stability/{SigFace,DSubst,TRen,TSubst}.lean` and `Feijoa/Rules/Inversion.lean` (`49.8 s`) into `Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}.lean` + synced `docs/design/` and `docs/decisions.md` to `F1`–`F5`.
+2. **`M6.6` (concluded 2026-11-24) — PoC 9 Report & `F5b` Rule-Sheet Lock:**
+   - Recorded [PoC 9](docs/experiments/poc9-universe-poly.md), updated [docs/pocs.md](docs/pocs.md), and specified `F5b` in [docs/design/rule-sheet.md](docs/design/rule-sheet.md#6-fragment-f5b-declaration-level-universe-polymorphism).
+3. **`M6.7` — `F5b` Universe Polymorphism Core, Kernel, Model & Extraction:**
+   - Add `Feijoa/Syntax/Lvl.lean`, upgrade `Ty.u` / `Tm.c*` / `Decl.levelParams` / `Tm.const c ls`, add `Feijoa/Rules/Stability/LSubst.lean`, update `Rules/` (`Judgments`, `Stability`, `Inversion`), `Kernel/` (`Eval`, `Conv`, `Check`, `Complete`), `Model/` (`eval0` + binary ground-map `Interp` + generalized `universe_level_disjoint` + polymorphic `Sig` consistency), `Extract/` (ground level instantiation), `FeijoaTests/F5.lean`, and `Feijoa/Audit.lean`.
+4. **`M6.8` — `F5b` `V1` + `V2` Front End, Level Inference & Adversarial `Validate.lean` Suite:**
+   - Extend `V1` LL(1) (`checkCharModules_sound`) with `.{u, v}` headers, `SLvl` expressions (`0`, `u`, `succ l`, `max l1 l2`), and `Mod.name.{l1, l2}` instantiations; extend `V2` with level metavariables/unification + verified `Validate.lean` checks and 6 adversarial universe-tampering regressions in `FeijoaTests/V2.lean`.
+5. **`M6.9` — Polymorphic HoTT Library (`examples/v2/UniversePoly.fj`), `ua.{1}` on `U 0`, Benchmarks & Closeout:**
+   - Author zero-assumption `examples/v2/UniversePoly.fj` (polymorphic `refl.{u}`, `Equiv.{u, v}`, `haEquiv.{u, v}`, `ua.{u}`, `Lift.{u, v}`, higher-universe **`ua.{1}` on `U 0`**, and certified native C extraction through polymorphic univalence), wire into `tests/extraction.sh` and `scripts/bench.sh`, and sync standing docs.
 
 ### Phase 7 (`V3` Interactive Tooling, Performance & Distribution — separate track)
 

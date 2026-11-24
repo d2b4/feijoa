@@ -148,3 +148,15 @@ All eight architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15]
   3. Prove `ordered_prism_all16` (signed 2-triangle coboundary identity across all 16 monotone `(r, r')` prism directions) and `kuhn_cube3_boundary_zero` / `no_3cube_surf_to_refl` (6-tetrahedron Kuhn triangulation of `I³`).
   4. Verify parameterized `TruncRel` / `SuspRel` separation (`poc8_trunc_empty_empty`, `poc8_susp_empty_north_ne_south`) and lock the `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` + `truncSqTy` rule design.
 - **Decision (cleared `M6.0`):** Adopt dedicated `coeSusp`/`coeTrunc` with unconditional `com_susp`/`com_trunc` (zero side conditions, 100% `DSub`-stable, deterministic `Step_det`), `PathP`-encoded `truncSqTy` (zero `tsubst4`), and ordered 2-cocycle `S2Eval` for constructive `π₂(S²) ≠ 0` in `M6.1`–`M6.4`.
+
+---
+
+## PoC 9: Declaration-Level Universe Polymorphism (`Lvl`, Order Decider & `eval0` Model Bridge)
+
+- **Gated milestone:** Phase 6b (`F5b` Universe Polymorphism: `M6.6` entry gate before modifying `Feijoa/Syntax/`).
+- **Risk targeted:** Avoiding a 3rd AST index (`Ty u d n`) across 83k LOC, deciding arbitrary `zero`/`succ`/`lmax`/`lvar` level equalities and inequalities without `Classical.choice`, supporting heterogeneous `Equiv.{u, v} : U (max u v)` without duplicating the 16 `lift_c*` core rules, and keeping `Feijoa/Model/{Step,Universe,Kan/*}` free of level-environment threading.
+- **Concrete artifact (ephemeral standalone Lean `4.36.0` spike, recorded in [poc9-universe-poly.md](experiments/poc9-universe-poly.md)):**
+  1. Define `Lvl` (`zero`, `succ`, `lmax`, `lvar i`), `Lvl.inScope`, `Lvl.lmap`/`Lvl.subst`, and prove `eval_subst`, `inScope_subst`, and `subst_comp` (`[propext]`).
+  2. Prove normal-form `leDec_iff`, `eqDec_iff`, `ltDec_iff` (sound & complete across all `ρ : Nat → Nat`) and constructive counterexample witness `exists_ne_of_not_eqv` (`[propext, Quot.sound]`).
+  3. Prove binary ground-`eval0` preservation `eval0_lmap_ext` and `eval0_lmap_list_ext` (`[propext, Quot.sound]`).
+- **Decision (cleared `M6.6`):** Adopt declaration-scoped `Lvl` (`Decl.levelParams : Nat`, `Tm.const c ls`), normal-form `leDec`/`eqDec`/`ltDec`, heterogeneous `cSum`/`cPi`/`cSigma` at `U (.lmax l₁ l₂)` + library `Lift.{u, v}`, and binary ground-`eval0` interpretation in `M6.7`–`M6.9`.

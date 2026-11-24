@@ -455,7 +455,35 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
 
 ---
 
-## 6. Provenance and departures
+## 6. Fragment `F5b`: Declaration-Level Universe Polymorphism (`M6.6`–`M6.9`)
+
+`F5b` extends `F1`–`F5` with Lean/Agda-style **declaration-level universe polymorphism**, allowing one polymorphic definition (e.g., `refl.{u}`, `Equiv.{u, v}`, `haEquiv.{u, v}`, `ua.{u}`, `isProp.{u}`, `Singleton.{u}`) to be instantiated at arbitrary concrete or symbolic universe levels (`U 0`, `U 1`, `U (max u v)`, `U (succ u)`) without duplicating libraries per universe level. Validated by [PoC 9](../experiments/poc9-universe-poly.md).
+
+### 6.1 Universe level expressions (`Feijoa/Syntax/Lvl.lean`)
+
+- **Syntax:** `Lvl ::= zero | succ Lvl | lmax Lvl Lvl | lvar Nat` (`ofNat : Nat → Lvl` embeds concrete levels `0, 1, 2, …`). No expression former binds level variables, so `Ty d n` and `Tm d n` keep their 2-index scope signatures with **zero dependent casts**.
+- **Semantic order & decidability:** For `ρ : Nat → Nat`, `Lvl.eval ρ` interprets `zero ↦ 0`, `succ l ↦ l + 1`, `lmax a b ↦ max a b`, `lvar i ↦ ρ i`.
+  - `Lvl.Le a b := ∀ ρ, a.eval ρ ≤ b.eval ρ`, `Lvl.Eqv a b := ∀ ρ, a.eval ρ = b.eval ρ`, `Lvl.Lt a b := ∀ ρ, a.eval ρ < b.eval ρ`.
+  - Decided soundly and completely by normal-form `Lvl.leDec`, `Lvl.eqDec`, and `Lvl.ltDec` (`[propext, Quot.sound]`), stable under simultaneous level substitution `Lvl.lmap` / `Lvl.subst`.
+
+### 6.2 Core syntax & judgment extensions
+
+- **Signatures & constants:**
+  - `Decl := { levelParams : Nat := 0, ty : Ty 0 0, kind : DeclKind }`. `SigWf.snoc` requires `decl.ty.lvlScoped decl.levelParams = true` (and `body.lvlScoped decl.levelParams = true` for `defDecl`/`opaqueDecl`).
+  - `Tm.const (c : DeclId) (ls : List Lvl)` replaces `Tm.const c` (`ls = []` for monomorphic declarations).
+  - `HasType.const`: `CtxWf S Φ Γ → S.lookup c = some decl → ls.length = decl.levelParams → HasType S Φ Γ (.const c ls) (decl.ty.lsubst ls).closedShift`.
+  - `TmEq.const_delta`: unfolds transparent `defDecl` with `body.lsubst ls` at type `A.lsubst ls`.
+  - `TmEq.const_cong`: `Lvl.ListEqv ls₁ ls₂ → TmEq S Φ Γ (.const c ls₁) (.const c ls₂) (decl.ty.lsubst ls₁).closedShift`.
+- **Universe formation, level congruence & heterogeneous codes:**
+  - `Ty.u (l : Lvl)`, `Tm.cEmpty (l : Lvl)`, `Tm.cUnit l`, `Tm.cBool l`, `Tm.cNat l`, `Tm.cS1 l`, `Tm.cU (l j : Lvl)` (requiring `Lvl.Lt j l`).
+  - `TyEq.u_cong`: `Lvl.Eqv l₁ l₂ → CtxWf S Φ Γ → TyEq S Φ Γ (.u l₁) (.u l₂)` (plus `u_pred_inj` and `u_succ_cong` on `Lvl.succ`).
+  - `TmEq.c{Empty,Unit,Bool,Nat,S1}_cong` (`Lvl.Eqv l₁ l₂`) and `TmEq.cU_cong` (`Lvl.Lt j₁ l₁`, `Lvl.Eqv l₁ l₂`, `Lvl.Eqv j₁ j₂`).
+  - **Heterogeneous compound codes:** `HasType.cSum`, `HasType.cPi`, and `HasType.cSigma` accept `a : U l₁` and `b : U l₂` and inhabit `U (.lmax l₁ l₂)` (backwards-compatible when `l₁ = l₂` via `TyEq.u_cong`; `lift_cSum`/`cPi`/`cSigma` commute via `Lvl.Eqv (.succ (.lmax l₁ l₂)) (.lmax (.succ l₁) (.succ l₂))`).
+  - Existing 1-step `Tm.lift a : U (.succ l)` stays unchanged; arbitrary cross-level lifting `U u → U (max u v)` is definable in the object language as `Lift.{u, v} A := cSigma (_ : A) * cUnit v`.
+
+---
+
+## 7. Provenance and departures
 
 | Topic | Primary reference | Loquat reference (`32d2e5f8`) | Feijoa choice / departure |
 | --- | --- | --- | --- |
