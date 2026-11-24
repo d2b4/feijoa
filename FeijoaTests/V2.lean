@@ -1567,4 +1567,60 @@ private def m72DroppedDeclClient : SModule := mustParseV1
   | .ok rep => rep.v1Report.decls.length == 6
   | .error _ => false
 
+/-! ## 42. Phase 7b (`M7.3`) Total RFC 8259 JSON Codec & `.fjc` Content-Addressed Cache Unit Tests -/
+
+-- 42a. JSON round-trip (escapes, nested objects/arrays, negative ints, booleans, null) + negative rejections
+private def sampleJsonVal : JsonVal :=
+  .obj [
+    ("ok", .bool true),
+    ("neg", .int (-42)),
+    ("nil", .null),
+    ("text", .str "line1\n\"quoted\"\\tab\t"),
+    ("arr", .arr [.int 0, .int 123, .bool false])
+  ]
+
+#guard match parseJson sampleJsonVal.render with
+  | .ok parsed =>
+      parsed.getBool? "ok" == some true &&
+      parsed.getInt? "neg" == some (-42) &&
+      parsed.getStr? "text" == some "line1\n\"quoted\"\\tab\t" &&
+      match parsed.getArr? "arr" with
+      | some [_, _, _] => true
+      | _ => false
+  | .error _ => false
+
+#guard match parseJson "{\"a\": 01}" with | .error _ => true | .ok _ => false
+#guard match parseJson "{\"a\": 1} trailing" with | .error _ => true | .ok _ => false
+#guard match parseJson "\"unterminated" with | .error _ => true | .ok _ => false
+
+-- 42b. `.fjc` CacheArtifact round-trip, transitive dependency invalidation & tampered `v1Source` detection
+#guard match checkV2Files (fun m =>
+    if m == "M72Lib" then some m72LibSrc
+    else if m == "M72Client" then some m72ClientSrc
+    else none) "M72Client" 128 with
+  | .ok rep =>
+      let fMap : ModulePath → Option String := fun m =>
+        if m == "M72Lib" then some m72LibSrc
+        else if m == "M72Client" then some m72ClientSrc
+        else none
+      let arts := buildCacheArtifacts "v2" 128 fMap rep
+      let roundTripOk := arts.length == 2 && arts.all (fun a => CacheArtifact.parse? a.render == some a)
+      let diskMap : ModulePath → Option CacheArtifact := fun mp => arts.find? (fun a => a.moduleName == mp)
+      let resHit := resolveCacheHints "v2" 128 fMap rep.v2Modules diskMap
+      let hitOk := resHit.hitMods.length == 2 && resHit.missMods.isEmpty && resHit.tamperedMods.isEmpty
+      -- Transitive invalidation: modifying M72Lib invalidates BOTH M72Lib and downstream M72Client
+      let fMapEdited : ModulePath → Option String := fun m =>
+        if m == "M72Lib" then some (m72LibSrc ++ "\n-- comment edit\n")
+        else if m == "M72Client" then some m72ClientSrc
+        else none
+      let resInv := resolveCacheHints "v2" 128 fMapEdited rep.v2Modules diskMap
+      let invOk := resInv.hitMods.isEmpty && resInv.missMods.length == 2
+      -- Tampered unparseable `v1Source` with matching hashes is flagged in `tamperedMods`
+      let diskTampered : ModulePath → Option CacheArtifact := fun mp =>
+        (diskMap mp).map fun a => if mp == "M72Lib" then { a with v1Source := "module ??? bad" } else a
+      let resTamp := resolveCacheHints "v2" 128 fMap rep.v2Modules diskTampered
+      let tampOk := resTamp.tamperedMods.length == 1
+      roundTripOk && hitOk && invOk && tampOk
+  | .error _ => false
+
 end Feijoa.V2.Tests

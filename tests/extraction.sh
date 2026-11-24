@@ -1448,7 +1448,10 @@ for tc in \
   "bad_cmd|bogus-subcmd --json" \
   "emit_v1_json|check --emit-v1 --json examples/NatAdd.fj" \
   "emit_v1_goals|check --emit-v1 --goals --json examples/NatAdd.fj" \
-  "v1_strict_goals|check --v1-strict --goals --json examples/NatAdd.fj"
+  "v1_strict_goals|check --v1-strict --goals --json examples/NatAdd.fj" \
+  "strict_cache_no_dir|check --strict-cache --json examples/NatAdd.fj" \
+  "cache_v1_strict|check --cache-dir /tmp --v1-strict --json examples/NatAdd.fj" \
+  "cache_goals|check --cache-dir /tmp --goals --json examples/NatAdd.fj"
 do
   label="${tc%%|*}"
   cmd_args="${tc#*|}"
@@ -1468,5 +1471,95 @@ with open(sys.argv[1]) as f:
 assert d["status"] == "error" and d["stage"] == "cli" and d["code"] == "USAGE_ERROR", (sys.argv[2], d)
 PY
 done
+
+echo "  -> Testing M7.3 V3 revalidated .fjc disk cache (--cache-dir, --strict-cache, tampering & invalidation)"
+mkdir -p "$scratch/cache_ws" "$scratch/cache_dir"
+cat > "$scratch/cache_ws/CacheLib.fj" <<'FJ'
+module CacheLib
+def inc (n : Nat) : Nat := succ n
+theorem inc_zero : inc zero = succ zero := <i> succ zero
+FJ
+cat > "$scratch/cache_ws/CacheCli.fj" <<'FJ'
+module CacheCli
+import CacheLib
+def inc2 (n : Nat) : Nat := inc (inc n)
+theorem inc2_zero : inc2 zero = succ (succ zero) := <i> succ (succ zero)
+FJ
+# 1. Cold check populates .fjc artifacts; warm check hits cache with identical JSON output
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_cold.json"
+if [[ ! -f "$scratch/cache_dir/CacheLib.fjc" || ! -f "$scratch/cache_dir/CacheCli.fjc" ]]; then
+  echo "ERROR: expected CacheLib.fjc and CacheCli.fjc to be written" >&2
+  exit 1
+fi
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_warm.json"
+diff -u "$scratch/cache_cold.json" "$scratch/cache_warm.json"
+
+# 2. Adversarial disk tampering: keep matching hashes, swap transparent `def inc` body to `zero` (kernel-valid fake!)
+python3 - "$scratch/cache_dir/CacheLib.fjc" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+assert d["schemaVersion"] == "feijoa-cache-v1", d
+d["v1Source"] = (
+    "module CacheLib\n"
+    "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"
+    "theorem inc_zero : PathP (_. Nat) (inc zero) zero := <i> zero\n"
+)
+json.dump(d, open(p, "w"))
+PY
+# Under --strict-cache, tampered disk artifact MUST be rejected with exit 1 & CACHE_TAMPERED
+set +e
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_tampered.json"
+rc_tamp=$?
+set -e
+if [[ "$rc_tamp" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for tampered .fjc under --strict-cache, got $rc_tamp" >&2
+  exit 1
+fi
+python3 - "$scratch/cache_tampered.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["status"] == "error" and d["stage"] == "cache" and d["code"] == "CACHE_TAMPERED", d
+PY
+# Under default --cache-dir (no --strict-cache), tampered artifact heals cleanly by re-verifying from source
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_healed.json"
+diff -u "$scratch/cache_cold.json" "$scratch/cache_healed.json"
+# After healing, --strict-cache succeeds again
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
+
+# 3. Malformed / truncated .fjc JSON never crashes default --cache-dir (clean rebuild)
+printf '{ "schemaVersion": "feijoa-cache-v1", broken' > "$scratch/cache_dir/CacheLib.fjc"
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_rebuilt.json"
+diff -u "$scratch/cache_cold.json" "$scratch/cache_rebuilt.json"
+
+# 4. Transitive dependency invalidation: editing CacheLib invalidates CacheCli's artifactHash
+old_cli_hash=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["artifactHash"])' "$scratch/cache_dir/CacheCli.fjc")
+cat > "$scratch/cache_ws/CacheLib.fj" <<'FJ'
+module CacheLib
+def inc (n : Nat) : Nat := succ (succ n)
+theorem inc_zero : inc zero = succ (succ zero) := <i> succ (succ zero)
+FJ
+# Downstream CacheCli.inc2_zero (`inc (inc zero) = 2`) must now FAIL (was 2, now 4)!
+set +e
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_inv_err.json"
+rc_inv=$?
+set -e
+if [[ "$rc_inv" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 after breaking upstream transparent def under --cache-dir, got $rc_inv" >&2
+  exit 1
+fi
+# Fix CacheCli to match updated CacheLib and verify CacheCli.fjc artifactHash changed
+cat > "$scratch/cache_ws/CacheCli.fj" <<'FJ'
+module CacheCli
+import CacheLib
+def inc2 (n : Nat) : Nat := inc (inc n)
+theorem inc2_zero : inc2 zero = succ (succ (succ (succ zero))) := <i> succ (succ (succ (succ zero)))
+FJ
+lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
+new_cli_hash=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["artifactHash"])' "$scratch/cache_dir/CacheCli.fjc")
+if [[ "$old_cli_hash" == "$new_cli_hash" ]]; then
+  echo "ERROR: expected downstream CacheCli.fjc artifactHash to change after upstream edit" >&2
+  exit 1
+fi
 
 echo "  -> Extraction & CLI integration tests PASSED."

@@ -1,0 +1,247 @@
+import Feijoa.CLI.Diagnostics
+
+/-!
+# Total RFC 8259 JSON AST, Parser & Renderer (`Feijoa.CLI.Json`)
+
+Shared total (zero-`partial`) JSON library used by both:
+- `Feijoa.CLI.Cache` (`feijoa-cache-v1` `.fjc` module artifacts, `M7.3`)
+- `Feijoa.LSP.*` (JSON-RPC 2.0 / LSP 3.17 server, `M7.4`)
+
+Supports full RFC 8259 strings (including `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`,
+and `\uXXXX` escapes), signed integers, booleans, `null`, arrays, and objects, with explicit
+fuel bounds and clean error reporting on malformed or truncated inputs.
+-/
+
+namespace Feijoa.CLI
+
+/-- General JSON value AST. -/
+inductive JsonVal where
+  | null
+  | bool (b : Bool)
+  | int (n : Int)
+  | str (s : String)
+  | arr (items : List JsonVal)
+  | obj (fields : List (String × JsonVal))
+  deriving Repr
+
+/-! ## 1. Rendering & Accessors -/
+
+mutual
+  def JsonVal.renderList : List JsonVal → String
+    | [] => ""
+    | [x] => x.render
+    | x :: xs => x.render ++ "," ++ JsonVal.renderList xs
+
+  def JsonVal.renderFields : List (String × JsonVal) → String
+    | [] => ""
+    | [(k, v)] => jsonStr k ++ ":" ++ v.render
+    | (k, v) :: rest => jsonStr k ++ ":" ++ v.render ++ "," ++ JsonVal.renderFields rest
+
+  def JsonVal.render : JsonVal → String
+    | .null => "null"
+    | .bool true => "true"
+    | .bool false => "false"
+    | .int n => toString n
+    | .str s => jsonStr s
+    | .arr xs => "[" ++ JsonVal.renderList xs ++ "]"
+    | .obj fs => "{" ++ JsonVal.renderFields fs ++ "}"
+end
+
+def JsonVal.getField? (j : JsonVal) (key : String) : Option JsonVal :=
+  match j with
+  | .obj fs => (fs.find? (fun kv => kv.1 == key)).map Prod.snd
+  | _ => none
+
+def JsonVal.asStr? : JsonVal → Option String
+  | .str s => some s
+  | _ => none
+
+def JsonVal.asBool? : JsonVal → Option Bool
+  | .bool b => some b
+  | _ => none
+
+def JsonVal.asInt? : JsonVal → Option Int
+  | .int n => some n
+  | _ => none
+
+def JsonVal.asNat? : JsonVal → Option Nat
+  | .int n => if n >= 0 then some n.toNat else none
+  | _ => none
+
+def JsonVal.asArr? : JsonVal → Option (List JsonVal)
+  | .arr xs => some xs
+  | _ => none
+
+def JsonVal.asObj? : JsonVal → Option (List (String × JsonVal))
+  | .obj fs => some fs
+  | _ => none
+
+def JsonVal.getStr? (j : JsonVal) (k : String) : Option String :=
+  (j.getField? k).bind JsonVal.asStr?
+
+def JsonVal.getBool? (j : JsonVal) (k : String) : Option Bool :=
+  (j.getField? k).bind JsonVal.asBool?
+
+def JsonVal.getInt? (j : JsonVal) (k : String) : Option Int :=
+  (j.getField? k).bind JsonVal.asInt?
+
+def JsonVal.getNat? (j : JsonVal) (k : String) : Option Nat :=
+  (j.getField? k).bind JsonVal.asNat?
+
+def JsonVal.getArr? (j : JsonVal) (k : String) : Option (List JsonVal) :=
+  (j.getField? k).bind JsonVal.asArr?
+
+def JsonVal.getObj? (j : JsonVal) (k : String) : Option (List (String × JsonVal)) :=
+  (j.getField? k).bind JsonVal.asObj?
+
+/-! ## 2. Total Fuel-Bounded RFC 8259 Parser -/
+
+private def isJsonWs (c : Char) : Bool :=
+  c == ' ' || c == '\t' || c == '\n' || c == '\r'
+
+private def skipWs : List Char → List Char
+  | c :: cs => if isJsonWs c then skipWs cs else c :: cs
+  | [] => []
+
+private def hexVal (c : Char) : Option Nat :=
+  if '0' ≤ c && c ≤ '9' then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+  else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
+  else none
+
+private def parseHex4 : List Char → Option (Nat × List Char)
+  | a :: b :: c :: d :: rest => do
+      let ha ← hexVal a
+      let hb ← hexVal b
+      let hc ← hexVal c
+      let hd ← hexVal d
+      some (ha * 4096 + hb * 256 + hc * 16 + hd, rest)
+  | _ => none
+
+private def parseJsonStrChars : Nat → List Char → List Char → Except String (String × List Char)
+  | 0, _, _ => .error "JSON string parser fuel exhausted"
+  | _ + 1, _, [] => .error "unterminated JSON string"
+  | _ + 1, acc, '"' :: rest => .ok (String.ofList acc.reverse, rest)
+  | fuel + 1, acc, '\\' :: esc :: rest =>
+      match esc with
+      | '"'  => parseJsonStrChars fuel ('"' :: acc) rest
+      | '\\' => parseJsonStrChars fuel ('\\' :: acc) rest
+      | '/'  => parseJsonStrChars fuel ('/' :: acc) rest
+      | 'b'  => parseJsonStrChars fuel (Char.ofNat 8 :: acc) rest
+      | 'f'  => parseJsonStrChars fuel (Char.ofNat 12 :: acc) rest
+      | 'n'  => parseJsonStrChars fuel ('\n' :: acc) rest
+      | 'r'  => parseJsonStrChars fuel ('\r' :: acc) rest
+      | 't'  => parseJsonStrChars fuel ('\t' :: acc) rest
+      | 'u'  =>
+          match parseHex4 rest with
+          | some (code, rest') =>
+              let ch := if code < 0xD800 || (code > 0xDFFF && code ≤ 0x10FFFF) then Char.ofNat code else '?'
+              parseJsonStrChars fuel (ch :: acc) rest'
+          | none => .error "invalid \\uXXXX escape in JSON string"
+      | other => .error s!"invalid JSON escape '\\{other}'"
+  | _ + 1, _, ['\\'] => .error "dangling backslash in JSON string"
+  | fuel + 1, acc, c :: rest =>
+      if c.toNat < 32 then .error "unescaped control character in JSON string"
+      else parseJsonStrChars fuel (c :: acc) rest
+
+private def parseDigits (acc : Nat) : List Char → Nat × List Char
+  | c :: rest =>
+      if '0' ≤ c && c ≤ '9' then
+        parseDigits (acc * 10 + (c.toNat - '0'.toNat)) rest
+      else (acc, c :: rest)
+  | [] => (acc, [])
+
+private def parseJsonInt (cs : List Char) : Except String (Int × List Char) :=
+  let (neg, cs1) :=
+    match cs with
+    | '-' :: rest => (true, rest)
+    | _ => (false, cs)
+  match cs1 with
+  | '0' :: c :: rest =>
+      if '0' ≤ c && c ≤ '9' then
+        .error "leading zeros are forbidden in RFC 8259 JSON numbers"
+      else
+        .ok (0, c :: rest)
+  | '0' :: [] => .ok (0, [])
+  | c :: rest =>
+      if '1' ≤ c && c ≤ '9' then
+        let (n, rem) := parseDigits (c.toNat - '0'.toNat) rest
+        .ok (if neg then -(Int.ofNat n) else Int.ofNat n, rem)
+      else .error "expected digit in JSON number"
+  | [] => .error "unexpected EOF in JSON number"
+
+private def matchKeyword : List Char → List Char → Option (List Char)
+  | [], rest => some rest
+  | k :: ks, c :: cs => if k == c then matchKeyword ks cs else none
+  | _ :: _, [] => none
+
+private def parseJsonVal (fuel : Nat) (cs : List Char) : Except String (JsonVal × List Char) :=
+  match fuel with
+  | 0 => .error "JSON parser fuel exhausted"
+  | fuel' + 1 =>
+      match skipWs cs with
+      | [] => .error "unexpected end of JSON input"
+      | '"' :: rest => do
+          let (s, rem) ← parseJsonStrChars (rest.length + 1) [] rest
+          .ok (.str s, rem)
+      | '[' :: rest =>
+          match skipWs rest with
+          | ']' :: rem => .ok (.arr [], rem)
+          | cs1 => parseJsonArr fuel' fuel' [] cs1
+      | '{' :: rest =>
+          match skipWs rest with
+          | '}' :: rem => .ok (.obj [], rem)
+          | cs1 => parseJsonObj fuel' fuel' [] cs1
+      | 't' :: rest =>
+          match matchKeyword ['r', 'u', 'e'] rest with
+          | some rem => .ok (.bool true, rem)
+          | none => .error "expected 'true' in JSON"
+      | 'f' :: rest =>
+          match matchKeyword ['a', 'l', 's', 'e'] rest with
+          | some rem => .ok (.bool false, rem)
+          | none => .error "expected 'false' in JSON"
+      | 'n' :: rest =>
+          match matchKeyword ['u', 'l', 'l'] rest with
+          | some rem => .ok (.null, rem)
+          | none => .error "expected 'null' in JSON"
+      | c :: rest =>
+          if c == '-' || ('0' ≤ c && c ≤ '9') then do
+            let (n, rem) ← parseJsonInt (c :: rest)
+            .ok (.int n, rem)
+          else .error s!"unexpected character '{c}' in JSON"
+where
+  parseJsonArr (valFuel : Nat) : Nat → List JsonVal → List Char → Except String (JsonVal × List Char)
+    | 0, _, _ => .error "JSON array fuel exhausted"
+    | arrFuel + 1, acc, cs => do
+        let (v, rem1) ← parseJsonVal valFuel cs
+        match skipWs rem1 with
+        | ',' :: rem2 => parseJsonArr valFuel arrFuel (v :: acc) rem2
+        | ']' :: rem2 => .ok (.arr (v :: acc).reverse, rem2)
+        | _ => .error "expected ',' or ']' in JSON array"
+
+  parseJsonObj (valFuel : Nat) : Nat → List (String × JsonVal) → List Char → Except String (JsonVal × List Char)
+    | 0, _, _ => .error "JSON object fuel exhausted"
+    | objFuel + 1, acc, cs =>
+        match skipWs cs with
+        | '"' :: rest => do
+            let (k, rem1) ← parseJsonStrChars (rest.length + 1) [] rest
+            match skipWs rem1 with
+            | ':' :: rem2 => do
+                let (v, rem3) ← parseJsonVal valFuel rem2
+                match skipWs rem3 with
+                | ',' :: rem4 => parseJsonObj valFuel objFuel ((k, v) :: acc) rem4
+                | '}' :: rem4 => .ok (.obj ((k, v) :: acc).reverse, rem4)
+                | _ => .error "expected ',' or '}' in JSON object"
+            | _ => .error "expected ':' after JSON object key"
+        | _ => .error "expected string key in JSON object"
+
+/-- Parse a complete RFC 8259 JSON document, rejecting trailing tokens. -/
+def parseJson (src : String) (maxItems : Nat := 131072) : Except String JsonVal := do
+  let cs := src.toList
+  let fuel := max 64 (min maxItems (cs.length + 64))
+  let (v, rem) ← parseJsonVal fuel cs
+  match skipWs rem with
+  | [] => .ok v
+  | c :: _ => .error s!"unexpected trailing character '{c}' after JSON document"
+
+end Feijoa.CLI

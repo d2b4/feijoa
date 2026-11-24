@@ -105,6 +105,7 @@ def Severity.render : Severity → String
 
 inductive DiagStage where
   | cli
+  | cache
   | lex
   | parse
   | imports
@@ -117,6 +118,7 @@ inductive DiagStage where
 
 def DiagStage.render : DiagStage → String
   | .cli => "cli"
+  | .cache => "cache"
   | .lex => "lex"
   | .parse => "parse"
   | .imports => "import"

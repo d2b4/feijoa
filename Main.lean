@@ -18,14 +18,14 @@ Exit codes:
 -/
 
 private def usageText : String :=
-  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F5c, V1/V2)\n\n" ++
+  "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
+  "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa --help\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
-  "  1  check or extraction error\n" ++
+  "  1  check, cache-tampering, or extraction error\n" ++
   "  2  CLI usage or file I/O error\n" ++
   "  3  fuel or import-loader budget exhausted (OUT_OF_FUEL / IMPORT_LIMIT_EXCEEDED)\n"
 
@@ -50,6 +50,10 @@ private def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
     message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
     exitCode := 3 }
 
+private def cacheTamperedDiag (modOpt : Option String) (msg : String) : Diagnostic :=
+  { severity := .error, stage := .cache, code := "CACHE_TAMPERED", moduleName := modOpt,
+    message := msg, exitCode := 1 }
+
 private structure CheckArgs where
   fuel : Nat := 1024
   maxImports : Nat := 4096
@@ -57,6 +61,8 @@ private structure CheckArgs where
   v1Strict : Bool := false
   emitV1 : Bool := false
   goals : Bool := false
+  cacheDir : Option System.FilePath := none
+  strictCache : Bool := false
   rootDir : Option System.FilePath := none
   file : Option System.FilePath := none
 
@@ -66,6 +72,10 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
   | "--v1-strict" :: rest => parseCheckArgs { acc with v1Strict := true } rest
   | "--emit-v1" :: rest => parseCheckArgs { acc with emitV1 := true } rest
   | "--goals" :: rest => parseCheckArgs { acc with goals := true } rest
+  | "--strict-cache" :: rest => parseCheckArgs { acc with strictCache := true } rest
+  | "--cache-dir" :: dir :: rest =>
+      parseCheckArgs { acc with cacheDir := some (System.FilePath.mk dir) } rest
+  | "--cache-dir" :: [] => .error "missing argument for --cache-dir"
   | "--fuel" :: nStr :: rest =>
       match nStr.toNat? with
       | some n => parseCheckArgs { acc with fuel := n } rest
@@ -265,6 +275,51 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath) (report :
 private def hasJsonFlag (args : List String) : Bool :=
   args.any (· == "--json")
 
+private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
+    (rootPath : ModulePath) (filesMap : ModulePath → Option String) : IO UInt32 := do
+  match V2.loadV2ModuleGraph (cfg.fuel + 64) (filesToCharMap filesMap) (pathToModName rootPath) with
+  | .error ferr => emitDiag cfg.json (diagnosticOfFrontErr ferr)
+  | .ok v2Mods =>
+      let diskArts ← loadDiskArtifactsIO cacheDir v2Mods
+      let res := resolveCacheHints "v2" cfg.fuel filesMap v2Mods diskArts
+      if cfg.strictCache && !res.tamperedMods.isEmpty then
+        match res.tamperedMods with
+        | (mp, why) :: _ =>
+            emitDiag cfg.json (cacheTamperedDiag (some mp) s!"cached artifact for '{mp}' failed strict revalidation: {why}")
+        | [] => emitDiag cfg.json (cacheTamperedDiag none "cached artifact failed strict revalidation")
+      else if res.hitMods.isEmpty then
+        match checkV2Files filesMap rootPath cfg.fuel with
+        | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+        | .ok report =>
+            let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
+            match ← writeDiskArtifactsIO cacheDir arts with
+            | .error msg => emitDiag cfg.json (ioDiag msg)
+            | .ok () => emitCheckSuccess cfg rootPath report.v1Report
+      else
+        match checkV2FilesWithHintsStrict filesMap res.lookupHint rootPath cfg.fuel with
+        | .ok report =>
+            if res.missMods.isEmpty then
+              emitCheckSuccess cfg rootPath report.v1Report
+            else
+              let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
+              match ← writeDiskArtifactsIO cacheDir arts with
+              | .error msg => emitDiag cfg.json (ioDiag msg)
+              | .ok () => emitCheckSuccess cfg rootPath report.v1Report
+        | .error ferr =>
+            if cfg.strictCache then
+              let inner := diagnosticOfV2FrontErr ferr
+              emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
+            else
+              -- Untrusted cache hint rejected by Validate/Kernel: discard hints and re-verify cleanly from source.
+              match checkV2Files filesMap rootPath cfg.fuel with
+              | .error ferrFresh => emitDiag cfg.json (diagnosticOfV2FrontErr ferrFresh)
+              | .ok report =>
+                  let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
+                  match ← writeDiskArtifactsIO cacheDir arts with
+                  | .error msg => emitDiag cfg.json (ioDiag msg)
+                  | .ok () => emitCheckSuccess cfg rootPath report.v1Report
+
 private def runCheck (args : List String) : IO UInt32 := do
   match parseCheckArgs {} args with
   | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
@@ -275,6 +330,12 @@ private def runCheck (args : List String) : IO UInt32 := do
         emitDiag cfg.json (usageDiag "--emit-v1 cannot be combined with --goals")
       else if cfg.v1Strict && cfg.goals then
         emitDiag cfg.json (usageDiag "--goals is not supported with --v1-strict")
+      else if cfg.strictCache && cfg.cacheDir.isNone then
+        emitDiag cfg.json (usageDiag "--strict-cache requires --cache-dir DIR")
+      else if cfg.cacheDir.isSome && cfg.v1Strict then
+        emitDiag cfg.json (usageDiag "--cache-dir is not supported with --v1-strict")
+      else if cfg.cacheDir.isSome && cfg.goals then
+        emitDiag cfg.json (usageDiag "--cache-dir cannot be combined with --goals")
       else
       match cfg.file with
       | none => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")
@@ -301,9 +362,12 @@ private def runCheck (args : List String) : IO UInt32 := do
                         IO.println (renderGoalsHuman gs)
                       return 1
               else
-                match checkV2Files filesMap rootPath cfg.fuel with
-                | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
-                | .ok report => emitCheckSuccess cfg rootPath report.v1Report
+                match cfg.cacheDir with
+                | some cdir => runCheckWithCache cfg cdir rootPath filesMap
+                | none =>
+                    match checkV2Files filesMap rootPath cfg.fuel with
+                    | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+                    | .ok report => emitCheckSuccess cfg rootPath report.v1Report
 
 private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
     (leanSource : String) (assumptions : List String) (hasErasedInputPreconds : Bool) : IO UInt32 := do
