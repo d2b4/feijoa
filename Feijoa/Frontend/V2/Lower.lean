@@ -51,16 +51,21 @@ def inspectV2CharGoals (files : ModName → Option (List Char)) (root : ModName)
   let v2Mods ← (loadV2ModuleGraph (fuel + 64) files root).mapError V2FrontErr.parseOrGraph
   (inspectV2ModulesGoals fuel v2Mods).mapError V2FrontErr.elabErr
 
-/-- **End-to-End Constructive `V2` File-Checking Soundness (strictly `[propext, Quot.sound]`):**
+/-- **End-to-End Constructive `V2` File-Checking Soundness (7 clauses, strictly `[propext, Quot.sound]`):**
     Whenever `checkV2CharModules files root fuel = .ok report`:
-    1. Every declaration type skeleton AND every term-bodied transparent `def` body skeleton
+    1. Reachable `V2` module graph is finite, acyclic, and rooted at `root` (`V2ModuleGraphValid`).
+    2. Every module in `report.v2Modules` parses from `files` (`ParsesV2CharSource`).
+    3. Every declaration type skeleton AND every term-bodied transparent `def` body skeleton
        in `report.v2Modules` matches `report.v1Report.modules` (`V2ModsMatch`), with zero `?h` holes.
-    2. Exact 1-to-1 declaration coverage (`allSourceDecls`) and `ElaboratesDecl` into `report.v1Report.sig`.
-    3. Core cubical signature validity `Feijoa.Rules.SigWf report.v1Report.sig`.
-    4. Sound transitive assumption ledger `AssumptionsSound`. -/
+    4. Exact 1-to-1 declaration coverage (`allSourceDecls`) and `report.v1Report.sig.len = decls.length`.
+    5. Every declaration satisfies `ElaboratesDecl` into `report.v1Report.sig`.
+    6. Core cubical signature validity `Feijoa.Rules.SigWf report.v1Report.sig`.
+    7. Sound transitive assumption ledger `AssumptionsSound`. -/
 theorem checkV2CharModules_sound {files : ModName → Option (List Char)} {root : ModName}
     {fuel : Nat} {report : CheckV2Report}
     (h : checkV2CharModules files root fuel = .ok report) :
+    V2ModuleGraphValid files root report.v2Modules ∧
+    (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧ ParsesV2CharSource cs m) ∧
     V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
     (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls report.v1Report.modules ∧
      report.v1Report.sig.len = report.v1Report.decls.length) ∧
@@ -72,18 +77,23 @@ theorem checkV2CharModules_sound {files : ModName → Option (List Char)} {root 
     (AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
      ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) := by
   unfold checkV2CharModules at h
-  obtain ⟨v2Mods, _, h1⟩ := except_bind_ok h
+  obtain ⟨v2Mods, hLoadMap, h1⟩ := except_bind_ok h
   obtain ⟨v1Mods, _, h2⟩ := except_bind_ok h1
   obtain ⟨res, hCert, h3⟩ := except_bind_ok h2
   rcases res with ⟨env, rep⟩
   simp only [Except.ok.injEq] at h3
   subst h3
-  cases hC : checkV2ValidatedModules fuel v2Mods v1Mods with
-  | error _ => rw [hC] at hCert; cases hCert
-  | ok p =>
-      rw [hC] at hCert; simp only [Except.mapError, Except.ok.injEq] at hCert; subst hCert
-      obtain ⟨hMatch, hModsEq, hCov, hElab, hSig, hAssump⟩ := checkV2ValidatedModules_sound hC
-      rw [← hModsEq] at hMatch hCov hElab
-      exact ⟨hMatch, hCov, hElab, hSig, hAssump⟩
+  cases hLoad : loadV2ModuleGraph (fuel + 64) files root with
+  | error _ => rw [hLoad] at hLoadMap; cases hLoadMap
+  | ok loadedMods =>
+      rw [hLoad] at hLoadMap; simp only [Except.mapError, Except.ok.injEq] at hLoadMap; subst hLoadMap
+      obtain ⟨hGraph, hParse⟩ := loadV2ModuleGraph_sound hLoad
+      cases hC : checkV2ValidatedModules fuel loadedMods v1Mods with
+      | error _ => rw [hC] at hCert; cases hCert
+      | ok p =>
+          rw [hC] at hCert; simp only [Except.mapError, Except.ok.injEq] at hCert; subst hCert
+          obtain ⟨hMatch, hModsEq, hCov, hElab, hSig, hAssump⟩ := checkV2ValidatedModules_sound hC
+          rw [← hModsEq] at hMatch hCov hElab
+          exact ⟨hGraph, hParse, hMatch, hCov, hElab, hSig, hAssump⟩
 
 end Feijoa.Frontend.V2

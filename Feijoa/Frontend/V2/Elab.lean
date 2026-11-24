@@ -842,10 +842,11 @@ mutual
             let retTy := expected?.getD (bodyTy.tsubst1 0 eVal')
             let uses := body'.countVar 0
             let usesInTy := bodyTy.countVar 0
-            if uses >= 2 && usesInTy == 0 && !usesVarInDepPos 0 body' then
+            if (uses >= 2 || uses == 0) && usesInTy == 0 && !usesVarInDepPos 0 body' then
               .ok (st2, .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit x A' bodyTy)) eVal', retTy)
             else
-              .ok (st2, body'.tsubst1 0 eVal', retTy)
+              let substVal := if ty?.isSome then .binOp .ann eVal' A' else eVal'
+              .ok (st2, body'.tsubst1 0 substVal, retTy)
         -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)
         | .matchExpr sc m? brs => do
             let (st1, sc', scTy) ← elabV2Term fuel env dctx Φ lctx st sc none

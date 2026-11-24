@@ -665,36 +665,223 @@ def hasLoadedV2 (acc : List V2Module) (mod : ModName) : Bool :=
   | [] => false
   | m :: rest => if modNameEq m.name mod then true else hasLoadedV2 rest mod
 
-mutual
-  def loadV2ModuleAux : Nat → (ModName → Option (List Char)) → List ModName → List V2Module →
-      ModName → Except FrontErr (List V2Module)
-    | 0, _, _, _, mod => .error (.loadFuelExhausted mod)
-    | fuel + 1, files, visiting, acc, mod =>
-        if hasLoadedV2 acc mod then .ok acc
-        else if memMod mod visiting then .error (.importCycle mod)
-        else
-          match files mod with
-          | none => .error (.missingModule mod)
-          | some cs => do
-              let m ← parseV2Chars cs
-              if !modNameEq m.name mod then .error (.moduleNameMismatch mod m.name)
-              else do
-                let acc' ← loadV2ImportsAux fuel files (mod :: visiting) acc m.imports
-                .ok (m :: acc')
+theorem hasLoadedV2_true_iff {acc : List V2Module} {mod : ModName} :
+    hasLoadedV2 acc mod = true ↔ ∃ m ∈ acc, m.name = mod := by
+  induction acc with
+  | nil => simp [hasLoadedV2]
+  | cons hd tl ih =>
+      simp only [hasLoadedV2]
+      cases hEq : modNameEq hd.name mod with
+      | true =>
+          simp only [↓reduceIte, true_iff]
+          exact ⟨hd, List.mem_cons_self .., modNameEq_true_iff.mp hEq⟩
+      | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, ih]
+          constructor
+          · rintro ⟨m, hm, hnm⟩; exact ⟨m, List.mem_cons_of_mem hd hm, hnm⟩
+          · rintro ⟨m, hm, hnm⟩
+            cases List.mem_cons.mp hm with
+            | inl h =>
+                subst h
+                have : modNameEq m.name mod = true := modNameEq_true_iff.mpr hnm
+                rw [this] at hEq; cases hEq
+            | inr h => exact ⟨m, h, hnm⟩
 
-  def loadV2ImportsAux : Nat → (ModName → Option (List Char)) → List ModName → List V2Module →
-      List (Span × ModName) → Except FrontErr (List V2Module)
-    | _, _, _, acc, [] => .ok acc
-    | 0, _, _, _, (_, imp) :: _ => .error (.loadFuelExhausted imp)
-    | fuel + 1, files, visiting, acc, (_, imp) :: rest => do
-        let acc1 ← loadV2ModuleAux fuel files visiting acc imp
-        loadV2ImportsAux fuel files visiting acc1 rest
-end
+theorem hasLoadedV2_false_iff {acc : List V2Module} {mod : ModName} :
+    hasLoadedV2 acc mod = false ↔ ∀ m ∈ acc, m.name ≠ mod := by
+  constructor
+  · intro h m hm hnm
+    have ht : hasLoadedV2 acc mod = true := hasLoadedV2_true_iff.mpr ⟨m, hm, hnm⟩
+    rw [ht] at h; cases h
+  · intro hall
+    cases h : hasLoadedV2 acc mod with
+    | false => rfl
+    | true =>
+        obtain ⟨m, hm, hnm⟩ := hasLoadedV2_true_iff.mp h
+        exact False.elim (hall m hm hnm)
+
+/-- `V2` source parsing relation (`docs/design/v2-elaborator.md`, ADR-07):
+    the total `V2` parser parses character stream `cs` cleanly to `m`. -/
+def ParsesV2CharSource (cs : List Char) (m : V2Module) : Prop :=
+  parseV2Chars cs = .ok m
+
+/-- Reverse-topological invariant for a loaded `V2` module list: every module parses
+    cleanly from `files`, has a distinct `ModName`, and has all its imports
+    already present strictly deeper in the tail. -/
+inductive V2RevTopoOk (files : ModName → Option (List Char)) : List V2Module → Prop where
+  | nil : V2RevTopoOk files []
+  | cons {m : V2Module} {rest : List V2Module} :
+      (∃ cs, files m.name = some cs ∧ ParsesV2CharSource cs m) →
+      (∀ m' ∈ rest, m'.name ≠ m.name) →
+      (∀ sp imp, (sp, imp) ∈ m.imports → ∃ m' ∈ rest, m'.name = imp) →
+      V2RevTopoOk files rest →
+      V2RevTopoOk files (m :: rest)
+
+/-- Declarative validity of a loaded `V2` module graph in forward topological order
+    (imports strictly before importers, rooted at `root`). -/
+def V2ModuleGraphValid (files : ModName → Option (List Char)) (root : ModName)
+    (mods : List V2Module) : Prop :=
+  V2RevTopoOk files mods.reverse ∧ (∃ m ∈ mods, m.name = root)
+
+theorem V2RevTopoOk.all_parse {files : ModName → Option (List Char)} :
+    ∀ {revMods : List V2Module}, V2RevTopoOk files revMods →
+      ∀ m ∈ revMods, ∃ cs, files m.name = some cs ∧ ParsesV2CharSource cs m
+  | [], _, _, h => nomatch h
+  | _ :: _, .cons hp _ _ hrest, m', hm' => by
+      cases List.mem_cons.mp hm' with
+      | inl heq => subst heq; exact hp
+      | inr htail => exact hrest.all_parse m' htail
+
+theorem V2ModuleGraphValid.all_parse {files : ModName → Option (List Char)} {root : ModName}
+    {mods : List V2Module} (hv : V2ModuleGraphValid files root mods) :
+    ∀ m ∈ mods, ∃ cs, files m.name = some cs ∧ ParsesV2CharSource cs m := by
+  intro m hm
+  exact hv.1.all_parse m (List.mem_reverse.mpr hm)
+
+/-- Load a list of imported `V2` module names sequentially using `step`. -/
+def loadV2ModList (step : List V2Module → ModName → Except FrontErr (List V2Module)) :
+    List V2Module → List (Span × ModName) → Except FrontErr (List V2Module)
+  | acc, [] => .ok acc
+  | acc, (_, imp) :: rest => do
+      let acc' ← step acc imp
+      loadV2ModList step acc' rest
+
+/-- Fuel-bounded DFS topological `V2` module loader (non-mutual, structurally recursive on `fuel`). -/
+def loadV2Mod : Nat → (ModName → Option (List Char)) → List ModName → List V2Module →
+    ModName → Except FrontErr (List V2Module)
+  | 0, _, _, _, mod => .error (.loadFuelExhausted mod)
+  | fuel + 1, files, visiting, acc, mod =>
+      if hasLoadedV2 acc mod then .ok acc
+      else if memMod mod visiting then .error (.importCycle mod)
+      else
+        match files mod with
+        | none => .error (.missingModule mod)
+        | some cs => do
+            let m ← parseV2Chars cs
+            if modNameEq m.name mod then do
+              let acc' ← loadV2ModList (loadV2Mod fuel files (mod :: visiting)) acc m.imports
+              .ok (m :: acc')
+            else
+              .error (.moduleNameMismatch mod m.name)
+
+private theorem loadV2ModList_sound
+    {files : ModName → Option (List Char)}
+    {visiting : List ModName}
+    {step : List V2Module → ModName → Except FrontErr (List V2Module)}
+    (hstep : ∀ {acc acc' : List V2Module} {mod : ModName},
+      V2RevTopoOk files acc →
+      (∀ v ∈ visiting, ∀ m ∈ acc, m.name ≠ v) →
+      step acc mod = .ok acc' →
+      V2RevTopoOk files acc' ∧
+      (∀ m ∈ acc, m ∈ acc') ∧
+      (∀ v ∈ visiting, ∀ m ∈ acc', m.name ≠ v) ∧
+      (∃ m ∈ acc', m.name = mod)) :
+    ∀ {imps : List (Span × ModName)} {acc acc' : List V2Module},
+      V2RevTopoOk files acc →
+      (∀ v ∈ visiting, ∀ m ∈ acc, m.name ≠ v) →
+      loadV2ModList step acc imps = .ok acc' →
+      V2RevTopoOk files acc' ∧
+      (∀ m ∈ acc, m ∈ acc') ∧
+      (∀ v ∈ visiting, ∀ m ∈ acc', m.name ≠ v) ∧
+      (∀ sp imp, (sp, imp) ∈ imps → ∃ m ∈ acc', m.name = imp)
+  | [], acc, acc', htop, hvis, h => by
+      simp only [loadV2ModList, Except.ok.injEq] at h
+      subst h
+      exact ⟨htop, fun _ hm => hm, hvis, fun _ _ hm => nomatch hm⟩
+  | (sp0, imp0) :: rest, acc, acc', htop, hvis, h => by
+      simp only [loadV2ModList] at h
+      obtain ⟨acc1, h1, h2⟩ := except_bind_ok h
+      obtain ⟨htop1, hsub1, hvis1, hhas1⟩ := hstep htop hvis h1
+      obtain ⟨htop2, hsub2, hvis2, himps2⟩ := loadV2ModList_sound hstep htop1 hvis1 h2
+      refine ⟨htop2, fun m hm => hsub2 m (hsub1 m hm), hvis2, ?_⟩
+      intro sp imp hmem
+      cases List.mem_cons.mp hmem with
+      | inl heq =>
+          injection heq with _ himp; subst himp
+          obtain ⟨m, hm, hnm⟩ := hhas1
+          exact ⟨m, hsub2 m hm, hnm⟩
+      | inr htail => exact himps2 sp imp htail
+
+private theorem loadV2Mod_sound (fuel : Nat) (files : ModName → Option (List Char)) :
+    ∀ {visiting : List ModName} {acc acc' : List V2Module} {mod : ModName},
+      V2RevTopoOk files acc →
+      (∀ v ∈ visiting, ∀ m ∈ acc, m.name ≠ v) →
+      loadV2Mod fuel files visiting acc mod = .ok acc' →
+      V2RevTopoOk files acc' ∧
+      (∀ m ∈ acc, m ∈ acc') ∧
+      (∀ v ∈ visiting, ∀ m ∈ acc', m.name ≠ v) ∧
+      (∃ m ∈ acc', m.name = mod) := by
+  induction fuel with
+  | zero => intro _ _ _ _ _ _ h; cases h
+  | succ fuel ih =>
+      intro visiting acc acc' mod htop hvis h
+      simp only [loadV2Mod] at h
+      cases hloaded : hasLoadedV2 acc mod with
+      | true =>
+          rw [hloaded] at h; simp only [↓reduceIte, Except.ok.injEq] at h; subst h
+          exact ⟨htop, fun _ hm => hm, hvis, hasLoadedV2_true_iff.mp hloaded⟩
+      | false =>
+          rw [hloaded] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+          cases hvisMem : memMod mod visiting with
+          | true => rw [hvisMem] at h; simp only [↓reduceIte] at h; cases h
+          | false =>
+              rw [hvisMem] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+              cases hfile : files mod with
+              | none => rw [hfile] at h; cases h
+              | some cs =>
+                  rw [hfile] at h
+                  obtain ⟨m, hparse, h1⟩ := except_bind_ok h
+                  cases hnm : modNameEq m.name mod with
+                  | false => rw [hnm] at h1; simp only [Bool.false_eq_true, ↓reduceIte] at h1; cases h1
+                  | true =>
+                      rw [hnm] at h1; simp only [↓reduceIte] at h1
+                      have hmName : m.name = mod := modNameEq_true_iff.mp hnm
+                      obtain ⟨acc1, hImps, h2⟩ := except_bind_ok h1
+                      injection h2 with hacc; subst hacc
+                      have hvis' : ∀ v ∈ mod :: visiting, ∀ m' ∈ acc, m'.name ≠ v := by
+                        intro v hv m' hm'
+                        cases List.mem_cons.mp hv with
+                        | inl heq => subst heq; exact hasLoadedV2_false_iff.mp hloaded m' hm'
+                        | inr htail => exact hvis v htail m' hm'
+                      obtain ⟨htop1, hsub1, hvis1, hhasImps⟩ :=
+                        loadV2ModList_sound (fun ht hv hs => ih ht hv hs) htop hvis' hImps
+                      have hfresh : ∀ m' ∈ acc1, m'.name ≠ m.name := by
+                        rw [hmName]; exact hvis1 mod (List.mem_cons_self ..)
+                      have hparsed : ∃ cs', files m.name = some cs' ∧ ParsesV2CharSource cs' m := by
+                        rw [hmName]; exact ⟨cs, hfile, hparse⟩
+                      refine ⟨.cons hparsed hfresh hhasImps htop1, ?_, ?_, ?_⟩
+                      · intro m' hm'; exact List.mem_cons_of_mem m (hsub1 m' hm')
+                      · intro v hv m' hm'
+                        cases List.mem_cons.mp hm' with
+                        | inl heq =>
+                            subst heq; rw [hmName]
+                            intro hvm; subst hvm
+                            exact memMod_false_iff.mp hvisMem hv
+                        | inr htail => exact hvis1 v (List.mem_cons_of_mem mod hv) m' htail
+                      · exact ⟨m, List.mem_cons_self .., hmName⟩
 
 /-- Load an acyclic topological list of `V2Module`s (imports strictly before importers). -/
 def loadV2ModuleGraph (fuel : Nat) (files : ModName → Option (List Char)) (root : ModName) :
     Except FrontErr (List V2Module) := do
-  let revMods ← loadV2ModuleAux fuel files [] [] root
+  let revMods ← loadV2Mod fuel files [] [] root
   .ok revMods.reverse
+
+/-- Soundness of the `V2` module graph loader (strictly `[propext]`):
+    binds `mods` directly to `files` and `root` with acyclic topological order and `ParsesV2CharSource`. -/
+theorem loadV2ModuleGraph_sound {fuel : Nat} {files : ModName → Option (List Char)}
+    {root : ModName} {mods : List V2Module}
+    (h : loadV2ModuleGraph fuel files root = .ok mods) :
+    V2ModuleGraphValid files root mods ∧
+    (∀ m ∈ mods, ∃ cs, files m.name = some cs ∧ ParsesV2CharSource cs m) := by
+  unfold loadV2ModuleGraph at h
+  obtain ⟨revMods, hLoad, hOk⟩ := except_bind_ok h
+  injection hOk with hmods; subst hmods
+  obtain ⟨htop, _, _, ⟨m, hm, hnm⟩⟩ :=
+    loadV2Mod_sound fuel files (visiting := []) .nil (fun _ hv => by cases hv) hLoad
+  have hGraph : V2ModuleGraphValid files root revMods.reverse := by
+    refine ⟨?_, ⟨m, List.mem_reverse.mpr hm, hnm⟩⟩
+    rw [List.reverse_reverse]
+    exact htop
+  exact ⟨hGraph, hGraph.all_parse⟩
 
 end Feijoa.Frontend.V2

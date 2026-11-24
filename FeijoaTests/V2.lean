@@ -556,4 +556,214 @@ private def badAmbigNilSrc : String :=
   | .error (.elabErr _) => true
   | _ => false
 
+-- ============================================================================
+-- Adversarial Trust-Boundary Tests (`F-1` & `F-2` Red-Team Regression Suite)
+-- ============================================================================
+-- Every tampering test below verifies TWO properties:
+--   (a) the tampered `V1` module passes the trusted kernel (`checkSModules = .ok _`), so the
+--       kernel alone would accept it; AND
+--   (b) `checkV2ValidatedModules` rejects the `(v2, v1)` pair with the expected `V2ValErr`.
+
+private def mustParseV2 (src : String) : V2Module :=
+  match parseV2Chars src.toList with
+  | .ok m => m
+  | .error _ => { name := [], imports := [], decls := [] }
+
+private def mustParseV1 (src : String) : SModule :=
+  match parseChars src.toList with
+  | .ok m => m
+  | .error _ => { name := [], imports := [], decls := [] }
+
+private def v1ChecksOk (m : SModule) : Bool :=
+  match checkSModules [m] 64 with
+  | .ok _ => true
+  | .error _ => false
+
+-- 23a. `F-2a` (`eqPath` dependent-carrier bypass): `V2` `true = false` cannot be matched by
+--      a `V1` `PathP (i. El (uaBool @ i)) true false` whose carrier mentions `i`.
+private def advEqPathV2 : V2Module := mustParseV2
+  "module AdvEqPath\n\
+   axiom uaBool : PathP (i. U 0) (cBool 0) (cBool 0)\n\
+   theorem bogus (p : PathP (i. El (uaBool @ i)) true false) : true = false := p\n"
+
+private def advEqPathV1 : SModule := mustParseV1
+  "module AdvEqPath\n\
+   axiom uaBool : PathP (i. U 0) (cBool 0) (cBool 0)\n\
+   theorem bogus : Pi (p : PathP (i. El (uaBool @ i)) true false) -> PathP (i. El (uaBool @ i)) true false :=\n\
+     fun (p : PathP (i. El (uaBool @ i)) true false) => p\n"
+
+#guard v1ChecksOk advEqPathV1
+#guard match checkV2ValidatedModules 64 [advEqPathV2] [advEqPathV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 23b. `F-2a` (`path` dim-capture bypass): explicit `Path Bool true false` cannot be matched by
+--      `PathP (i. El (uaBool @ i)) true false` where `i` is free in the carrier.
+private def advPathCapV2 : V2Module := mustParseV2
+  "module AdvPathCap\n\
+   axiom uaBool : PathP (i. U 0) (cBool 0) (cBool 0)\n\
+   theorem bogus (p : PathP (i. El (uaBool @ i)) true false) : Path (El (uaBool @ i)) true false := p\n"
+
+private def advPathCapV1 : SModule := mustParseV1
+  "module AdvPathCap\n\
+   axiom uaBool : PathP (i. U 0) (cBool 0) (cBool 0)\n\
+   theorem bogus : Pi (p : PathP (i. El (uaBool @ i)) true false) -> PathP (i. El (uaBool @ i)) true false :=\n\
+     fun (p : PathP (i. El (uaBool @ i)) true false) => p\n"
+
+#guard v1ChecksOk advPathCapV1
+#guard match checkV2ValidatedModules 64 [advPathCapV2] [advPathCapV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 24. `F-2b.1` (`prod` binder-capture bypass): `Nat * (x = zero)` under `(x : Nat)` cannot be
+--     matched by `Sigma (x : Nat) * PathP (_. Nat) x zero` capturing the outer `x`.
+private def advProdCapV2 : V2Module := mustParseV2
+  "module AdvProdCap\n\
+   theorem bogus (x : Nat) : Nat * (x = zero) := (zero, rfl)\n"
+
+private def advProdCapV1 : SModule := mustParseV1
+  "module AdvProdCap\n\
+   theorem bogus : Pi (x : Nat) -> Sigma (x : Nat) * PathP (_. Nat) x zero :=\n\
+     fun (x : Nat) => (zero, <i> zero)\n"
+
+#guard v1ChecksOk advProdCapV1
+#guard match checkV2ValidatedModules 64 [advProdCapV2] [advProdCapV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 25. `F-2b.2` (`arrow` binder-capture bypass): `(Nat -> x = zero) -> succ zero = zero` under
+--     `(x : Nat)` cannot be matched by `Pi (f : Pi (x : Nat) -> PathP (_. Nat) x zero) -> ...`.
+private def advArrowCapV2 : V2Module := mustParseV2
+  "module AdvArrowCap\n\
+   theorem bogus (x : Nat) : (Nat -> x = zero) -> succ zero = zero := fun f => f (succ zero)\n"
+
+private def advArrowCapV1 : SModule := mustParseV1
+  "module AdvArrowCap\n\
+   theorem bogus : Pi (x : Nat) -> Pi (f : Pi (x : Nat) -> PathP (_. Nat) x zero) -> PathP (_. Nat) (succ zero) zero :=\n\
+     fun (x : Nat) => fun (f : Pi (x : Nat) -> PathP (_. Nat) x zero) => f (succ zero)\n"
+
+#guard v1ChecksOk advArrowCapV1
+#guard match checkV2ValidatedModules 64 [advArrowCapV2] [advArrowCapV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 26a. `F-2c.1` (`recSelfCall` argument-dropping bypass): `addAcc k (succ m)` cannot be
+--      matched by bare `ih` dropping the updated accumulator argument `(succ m)`.
+private def advRecDropV2 : V2Module := mustParseV2
+  "module AdvRecDrop\n\
+   def addAcc (n m : Nat) : Nat :=\n\
+     match n with\n\
+     | zero => m\n\
+     | succ k => addAcc k (succ m)\n\
+     end\n"
+
+private def advRecDropV1 : SModule := mustParseV1
+  "module AdvRecDrop\n\
+   def addAcc : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => fun (m : Nat) => natRec (_. Nat) m (k ih. ih) n\n"
+
+#guard v1ChecksOk advRecDropV1
+#guard match checkV2ValidatedModules 64 [advRecDropV2] [advRecDropV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 26b. Positive control for accumulator-passing structural recursion (accumulator after `match`):
+private def okRecAccSrc : String :=
+  "module OkRecAcc\n\
+   def addAcc (n : Nat) : Nat -> Nat :=\n\
+     match n with\n\
+     | zero => fun m => m\n\
+     | succ k => fun m => addAcc k (succ m)\n\
+     end\n"
+
+#guard match checkV2Files (fun k => if k == "OkRecAcc" then some okRecAccSrc else none) "OkRecAcc" 64 with
+  | .ok rep => rep.v1Report.decls.length == 1 && rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 27. `F-2c.2` (shadowed `recCtx` bypass): shadowing the pattern variable `k` invalidates
+--     `recCtx` so `badShadow k` under `fun (k : Nat) => ...` cannot be matched by `ih`.
+private def advRecShadowV2 : V2Module := mustParseV2
+  "module AdvRecShadow\n\
+   def badShadow (n : Nat) : Nat :=\n\
+     match n with\n\
+     | zero => zero\n\
+     | succ k => (fun (k : Nat) => badShadow k) zero\n\
+     end\n"
+
+private def advRecShadowV1 : SModule := mustParseV1
+  "module AdvRecShadow\n\
+   def badShadow : Pi (n : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (_. Nat) zero (k ih. (fun (k : Nat) => ih) zero) n\n"
+
+#guard v1ChecksOk advRecShadowV1
+#guard match checkV2ValidatedModules 64 [advRecShadowV2] [advRecShadowV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 28. Shadowed `letEnv` bypass: inner `fun (y : Nat) => y` shadows `let y := zero`, so the
+--     validator rejects replacing the inner `y` with `zero`.
+private def advLetShadowV2 : V2Module := mustParseV2
+  "module AdvLetShadow\n\
+   def badLetShadow : Nat -> Nat := let y := zero in fun (y : Nat) => y\n"
+
+private def advLetShadowV1 : SModule := mustParseV1
+  "module AdvLetShadow\n\
+   def badLetShadow : Pi (_ : Nat) -> Nat := fun (y : Nat) => zero\n"
+
+#guard v1ChecksOk advLetShadowV1
+#guard match checkV2ValidatedModules 64 [advLetShadowV2] [advLetShadowV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 29a. Dead unused `let` drop bypass: zeta-reduction cannot silently discard an unused `let`.
+private def advDeadLetV2 : V2Module := mustParseV2
+  "module AdvDeadLet\n\
+   def badDeadLet : Nat := let x := zero in succ zero\n"
+
+private def advDeadLetV1 : SModule := mustParseV1
+  "module AdvDeadLet\n\
+   def badDeadLet : Nat := succ zero\n"
+
+#guard v1ChecksOk advDeadLetV1
+#guard match checkV2ValidatedModules 64 [advDeadLetV2] [advDeadLetV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 29b. Bogus-type annotated `letZeta` bypass: `let x : Bool := zero in x` cannot be zeta-reduced
+--      to unannotated `zero` bypassing the `: Bool` annotation.
+private def advBogusTyLetV2 : V2Module := mustParseV2
+  "module AdvBogusTyLet\n\
+   def badTyLet : Nat := let x : Bool := zero in x\n"
+
+private def advBogusTyLetV1 : SModule := mustParseV1
+  "module AdvBogusTyLet\n\
+   def badTyLet : Nat := zero\n"
+
+#guard v1ChecksOk advBogusTyLetV1
+#guard match checkV2ValidatedModules 64 [advBogusTyLetV2] [advBogusTyLetV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 29c. Positive control: honest `Elab.lean` compiles unused `let` (via `letBetaAnn`) and
+--      annotated zeta-`let` (via `.ann`) cleanly through `Validate.lean`.
+private def okLetFormsSrc : String :=
+  "module OkLetForms\n\
+   def okDeadLet : Nat := let x : Nat := zero in succ zero\n\
+   def okTyLet : Nat := let x : Nat := zero in x\n"
+
+#guard match checkV2Files (fun k => if k == "OkLetForms" then some okLetFormsSrc else none) "OkLetForms" 64 with
+  | .ok rep => rep.v1Report.decls.length == 2 && rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 30. `F-1` (`V2ModuleGraphValid` negative tests): vacuous empty `v2Modules = []` cannot satisfy
+--     `V2ModuleGraphValid`, and `loadV2ModuleGraph` rejects missing root modules.
+example (files : ModName → Option (List Char)) (root : ModName) :
+    ¬ V2ModuleGraphValid files root [] := by
+  intro ⟨_, _, hm, _⟩
+  exact List.not_mem_nil hm
+
+#guard match loadV2ModuleGraph 16 (fun _ => none) (mkMod "MissingMod") with
+  | .error (.missingModule _) => true
+  | _ => false
+
 end Feijoa.V2.Tests

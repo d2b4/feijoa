@@ -525,10 +525,20 @@ example :
   @Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 
 example :
+    ∀ {fuel : Nat} {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {root : Feijoa.Frontend.ModName} {mods : List Feijoa.Frontend.V2.V2Module},
+      Feijoa.Frontend.V2.loadV2ModuleGraph fuel files root = .ok mods →
+      Feijoa.Frontend.V2.V2ModuleGraphValid files root mods ∧
+      (∀ m ∈ mods, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) :=
+  @Feijoa.Frontend.V2.loadV2ModuleGraph_sound
+
+example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {root : Feijoa.Frontend.ModName} {fuel : Nat}
       {report : Feijoa.Frontend.V2.CheckV2Report},
       Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok report →
+      Feijoa.Frontend.V2.V2ModuleGraphValid files root report.v2Modules ∧
+      (∀ m ∈ report.v2Modules, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
       Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
       (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
         Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
@@ -544,6 +554,7 @@ example :
   @Feijoa.Frontend.V2.checkV2CharModules_sound
 
 #print axioms Feijoa.Frontend.checkSModules_sound
+#print axioms Feijoa.Frontend.V2.loadV2ModuleGraph_sound
 #print axioms Feijoa.Frontend.V2.checkV2ModMatches_sound
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_sound
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
@@ -672,6 +683,10 @@ example :
       {root : Feijoa.CLI.ModulePath} {fuel : Nat}
       {report : Feijoa.Frontend.V2.CheckV2Report},
       Feijoa.CLI.checkV2Files files root fuel = .ok report →
+      Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) report.v2Modules ∧
+      (∀ m ∈ report.v2Modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.V2.ParsesV2CharSource src.toList m) ∧
       Feijoa.Frontend.V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
       (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) =
         Feijoa.Frontend.allSourceDecls report.v1Report.modules ∧
@@ -692,6 +707,10 @@ example :
       {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
       {out : Feijoa.CLI.ExtractFileOutput},
       Feijoa.CLI.extractFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
+      Feijoa.Frontend.ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) out.report.modules ∧
+      (∀ m ∈ out.report.modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.ParsesCharSource src.toList m) ∧
       Feijoa.Rules.SigWf out.report.sig ∧
       out.entryDecl ∈ out.report.decls ∧
       Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
@@ -722,6 +741,10 @@ example :
       {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
       {out : Feijoa.CLI.ExtractV2FileOutput},
       Feijoa.CLI.extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
+      Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) out.v2Report.v2Modules ∧
+      (∀ m ∈ out.v2Report.v2Modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.V2.ParsesV2CharSource src.toList m) ∧
       Feijoa.Frontend.V2.V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
       Feijoa.Rules.SigWf out.v2Report.v1Report.sig ∧
       out.entryDecl ∈ out.v2Report.v1Report.decls ∧

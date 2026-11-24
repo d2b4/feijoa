@@ -117,6 +117,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.checkCharModules_syms_sound",
     "Feijoa.Frontend.checkSModules_sound",
     # V2 Certifying Frontend (ADR-15)
+    "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
     "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",

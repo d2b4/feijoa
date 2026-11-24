@@ -210,6 +210,9 @@ theorem extractFromFiles_sound
     {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
     {out : ExtractFileOutput}
     (h : extractFromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out) :
+    ModuleGraphValid (filesToCharMap files) (pathToModName root) out.report.modules ∧
+    (∀ m ∈ out.report.modules, ∃ src, files (modNameToPath m.name) = some src ∧
+      ParsesCharSource src.toList m) ∧
     SigWf out.report.sig ∧
     out.entryDecl ∈ out.report.decls ∧
     parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
@@ -236,8 +239,10 @@ theorem extractFromFiles_sound
   | error ferr => rw [hChk] at h; cases h
   | ok report =>
       rw [hChk] at h
-      have hS := checkFiles_sound hChk
-      exact (extractFromReport_sound hS.2.2.2.2.1 (fun cd hcd => (hS.2.2.2.1 cd hcd).1) h).2
+      obtain ⟨hGraph, hParse, _, hElab, hSigWf, _⟩ := checkFiles_sound hChk
+      obtain ⟨hRepEq, hR⟩ := extractFromReport_sound hSigWf (fun cd hcd => (hElab cd hcd).1) h
+      rw [← hRepEq] at hGraph hParse
+      exact ⟨hGraph, hParse, hR⟩
 
 /-- Pure end-to-end certifying `V2` extraction pipeline (default `feijoa extract`). -/
 def extractV2FromFiles (files : ModulePath → Option String) (root : ModulePath)
@@ -260,18 +265,22 @@ def extractV2FromFiles (files : ModulePath → Option String) (root : ModulePath
             leanSource := out.leanSource
           }
 
-/-- **End-to-End Certifying `V2` File-to-CoreIR Extraction Soundness (9 clauses, ADR-15):**
-    Composes `checkV2Files_sound` and `extractFromReport_sound`, guaranteeing BOTH:
-    1. Verified `V2ModsMatch` (every declaration type skeleton AND every term-bodied
+/-- **End-to-End Certifying `V2` File-to-CoreIR Extraction Soundness (11 clauses, ADR-15):**
+    Composes `checkV2Files_sound` and `extractFromReport_sound`, guaranteeing:
+    1. Valid acyclic `V2` module graph rooted at `root` (`V2ModuleGraphValid`) parsed from `files` (`ParsesV2CharSource`),
+    2. Verified `V2ModsMatch` (every declaration type skeleton AND every term-bodied
        transparent `def` body skeleton matches the author's `V2` source, closing
        transparent-`def` tampering all the way through native C extraction), AND
-    2. Full 8-clause `SigWf`, entry binding, `ExtRel`, assumption enforcement,
+    3. Full 8-clause `SigWf`, entry binding, `ExtRel`, assumption enforcement,
        `ApplyNoPrecond` input-precondition certification, and `emitLeanModuleWith` match. -/
 theorem extractV2FromFiles_sound
     {files : ModulePath → Option String} {root : ModulePath} {entry : String}
     {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
     {out : ExtractV2FileOutput}
     (h : extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out) :
+    V2.V2ModuleGraphValid (filesToCharMap files) (pathToModName root) out.v2Report.v2Modules ∧
+    (∀ m ∈ out.v2Report.v2Modules, ∃ src, files (modNameToPath m.name) = some src ∧
+      V2.ParsesV2CharSource src.toList m) ∧
     V2.V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
     SigWf out.v2Report.v1Report.sig ∧
     out.entryDecl ∈ out.v2Report.v1Report.decls ∧
@@ -304,11 +313,11 @@ theorem extractV2FromFiles_sound
       | ok extOut =>
           rw [hExt] at h
           injection h with hEq; subst hEq
-          have hV2 := checkV2Files_sound hChk
-          have hR := extractFromReport_sound hV2.2.2.2.1 (fun cd hcd => (hV2.2.2.1 cd hcd).1) hExt
-          rcases hR with ⟨hRepEq, hSig, hMem, hParse, hLook, hExtRel, hAss, hNoPre, hLean⟩
+          obtain ⟨hGraph, hParse, hMatch, _, hElab, hSigWf, _⟩ := checkV2Files_sound hChk
+          have hR := extractFromReport_sound hSigWf (fun cd hcd => (hElab cd hcd).1) hExt
+          rcases hR with ⟨hRepEq, hSig, hMem, hParseE, hLook, hExtRel, hAss, hNoPre, hLean⟩
           rw [hRepEq] at hSig hMem hLook hExtRel hNoPre
-          exact ⟨hV2.1, hSig, hMem, hParse, hLook, hExtRel, hAss, hNoPre, hLean⟩
+          exact ⟨hGraph, hParse, hMatch, hSig, hMem, hParseE, hLook, hExtRel, hAss, hNoPre, hLean⟩
 
 def diagnosticOfExtractFileErr : ExtractFileErr → Diagnostic
   | .checkErr ferr => diagnosticOfFrontErr ferr

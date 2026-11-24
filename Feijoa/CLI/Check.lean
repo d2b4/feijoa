@@ -106,17 +106,23 @@ def inspectV2FileGoals (files : ModulePath → Option String) (root : ModulePath
     Except V2.V2FrontErr (List V2.DisplayGoal) :=
   V2.inspectV2CharGoals (filesToCharMap files) (pathToModName root) fuel
 
-/-- **Top-Level Certifying `V2` File-Checking Soundness Theorem (ADR-15, ADR-05):**
+/-- **Top-Level Certifying `V2` File-Checking Soundness Theorem (7 clauses, ADR-15, ADR-05):**
     Whenever `checkV2Files files root fuel = .ok report`:
-    1. Every declaration type skeleton AND every term-bodied transparent `def` body skeleton
+    1. Reachable `V2` module graph is finite, acyclic, and rooted at `root` (`V2ModuleGraphValid`).
+    2. Every module in `report.v2Modules` parses from its exact `String` source in `files` (`ParsesV2CharSource`).
+    3. Every declaration type skeleton AND every term-bodied transparent `def` body skeleton
        in `report.v2Modules` matches `report.v1Report.modules` (`V2ModsMatch`), with zero `?h` holes.
-    2. Exact 1-to-1 declaration coverage (`allSourceDecls`) and `ElaboratesDecl` into `report.v1Report.sig`.
-    3. Core cubical signature validity `Feijoa.Rules.SigWf report.v1Report.sig`.
-    4. Sound transitive assumption ledger `AssumptionsSound`. -/
+    4. Exact 1-to-1 declaration coverage (`allSourceDecls`) and `report.v1Report.sig.len = decls.length`.
+    5. Every declaration satisfies `ElaboratesDecl` into `report.v1Report.sig`.
+    6. Core cubical signature validity `Feijoa.Rules.SigWf report.v1Report.sig`.
+    7. Sound transitive assumption ledger `AssumptionsSound`. -/
 theorem checkV2Files_sound
     {files : ModulePath → Option String} {root : ModulePath} {fuel : Nat}
     {report : V2.CheckV2Report}
     (h : checkV2Files files root fuel = .ok report) :
+    V2.V2ModuleGraphValid (filesToCharMap files) (pathToModName root) report.v2Modules ∧
+    (∀ m ∈ report.v2Modules, ∃ src, files (modNameToPath m.name) = some src ∧
+      V2.ParsesV2CharSource src.toList m) ∧
     V2.V2ModsMatch [] report.v2Modules report.v1Report.modules report.metaEnv ∧
     (report.v1Report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls report.v1Report.modules ∧
      report.v1Report.sig.len = report.v1Report.decls.length) ∧
@@ -126,7 +132,18 @@ theorem checkV2Files_sound
       (∃ m ∈ report.v1Report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
     SigWf report.v1Report.sig ∧
     (AssumptionsSound report.v1Report.sig report.v1Report.ledger ∧
-     ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) :=
-  V2.checkV2CharModules_sound h
+     ∀ cd ∈ report.v1Report.decls, cd.assumptions = lookupAssumptions report.v1Report.ledger cd.declId) := by
+  obtain ⟨hGraph, hParse, hMatch, hCov, hElab, hSig, hAssump⟩ := V2.checkV2CharModules_sound h
+  refine ⟨hGraph, ?_, hMatch, hCov, hElab, hSig, hAssump⟩
+  intro m hm
+  obtain ⟨cs, hMap, hP⟩ := hParse m hm
+  unfold filesToCharMap at hMap
+  cases hF : files (modNameToPath m.name) with
+  | none => rw [hF] at hMap; cases hMap
+  | some src =>
+      rw [hF] at hMap
+      simp only [Option.map_some, Option.some.injEq] at hMap
+      subst hMap
+      exact ⟨src, rfl, hP⟩
 
 end Feijoa.CLI
