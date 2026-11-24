@@ -839,6 +839,7 @@ local macro "kan_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases kan_det_nf_all_r (fun {_} => .s1) $h2 (by assumption) $hnf not_tyStep_s1; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_susp; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_trunc; done)
+    | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_id; done)
   ))
 
 theorem semTyAt_head_s1 {S : Sig} {l d k : Nat} {A T : Ty d 0} {R : CubPer d}
@@ -924,6 +925,22 @@ theorem semTyAt_head_trunc {S : Sig} {l d : Nat} {A T X : Ty d 0} {R RA : CubPer
     rw [semTyAt_unique_mid hA1 hX] at hA1
     exact ⟨_, hs1, hA1⟩
   | _ => kan_contra_r hT not_tyStep_trunc
+
+theorem semTyAt_head_id {S : Sig} {l d : Nat} {A T X : Ty d 0}
+    {x0 x1 : Tm d 0} {R RA : CubPer d}
+    (hAT : SemTyAt S l A T R) (hT : TySteps S T (.id X x0 x1))
+    (hX : SemTyAt S l X X RA) :
+    ∃ (A1 : Ty d 0) (u0 u1 : Tm d 0),
+      TySteps S A (.id A1 u0 u1) ∧ SemTyAt S l A1 X RA ∧
+      RA.rel DSub.id u0 x0 ∧ RA.rel DSub.id u1 x1 := by
+  have hAv := semTyAt_valid hX
+  cases hAT with
+  | @id _ _ _ _ _ c0 c1 _ _ _ _ RA1 hs1 hs2 hA1 hu0 hx0 hu1 hx1 _ =>
+    cases tySteps_det_nf hT hs2 not_tyStep_id not_tyStep_id
+    have eqA : RA1 = RA := semTyAt_unique_mid hA1 hX
+    subst eqA
+    exact ⟨_, _, _, hs1, hA1, hAv.trans hu0 (hAv.sym hx0), hAv.trans hu1 (hAv.sym hx1)⟩
+  | _ => kan_contra_r hT not_tyStep_id
 
 theorem semTyAt_head_pi {S : Sig} {l d : Nat} {A T X : Ty d 0} {Y : Ty d 1} {R RA : CubPer d} {RB : FamPer d}
     (hAT : SemTyAt S l A T R) (hT : TySteps S T (.pi X Y))

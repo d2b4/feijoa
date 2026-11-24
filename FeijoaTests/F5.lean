@@ -616,4 +616,201 @@ private theorem canonPolySig_canon : CanonSig canonPolySig := by
 example : ∃ fuel, checkSig fuel canonPolySig = .ok () :=
   canonSig_complete canonPolySig_canon
 
+/-! ## 13. `F5c` Swan's Identity Type (`Id A a₀ a₁`, Strict Judgmental `J`, `coeId`, `cId`, `¬ UIP`, Extraction) -/
+
+-- 1. `reflId` typing across discrete, HIT, and universe types.
+example : checkType 32 .nil (d := 0) [] nil0 (.reflId .true) (.id .bool .true .true) = .ok () := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.reflId .zero) (.id .nat .zero .zero) = .ok () := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.reflId .base) (.id .s1 .base .base) = .ok () := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.reflId (.cBool 0)) (.id (.u 0) (.cBool 0) (.cBool 0)) = .ok () := rfl
+
+-- 2. Strict judgmental `J` β-reduction (`idRec A a0 C d (reflId a0) ≡ d`) by kernel `rfl`
+--    on open variables and non-regular motives (`S1`, `Susp Bool`, `Trunc Bool`, `U 0`).
+example :
+    convTm 64 .nil (d := 0) [] (.snoc nil0 .bool)
+      (.idRec .bool (.var 0) .bool (.var 2) (.reflId (.var 0)))
+      (.var 0) .bool = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] (.snoc nil0 .nat)
+      (.idRec .nat (.var 0) .nat (.succ (.var 2)) (.reflId (.var 0)))
+      (.succ (.var 0)) .nat = .ok true := rfl
+
+-- Non-regular motive `S1` (open variable `x : S1`, proves strict `J` β without regularity!).
+example :
+    convTm 64 .nil (d := 0) [] (.snoc nil0 .s1)
+      (.idRec .s1 (.var 0) .s1 (.var 2) (.reflId (.var 0)))
+      (.var 0) .s1 = .ok true := rfl
+
+-- Non-regular motive `Susp Bool` (open variable `x : Susp Bool`).
+example :
+    convTm 64 .nil (d := 0) [] (.snoc nil0 (.susp .bool))
+      (.idRec (.susp .bool) (.var 0) (.susp .bool) (.var 2) (.reflId (.var 0)))
+      (.var 0) (.susp .bool) = .ok true := rfl
+
+-- Non-regular motive `Trunc Bool` (open variable `x : Trunc Bool`).
+example :
+    convTm 64 .nil (d := 0) [] (.snoc nil0 (.trunc .bool))
+      (.idRec (.trunc .bool) (.var 0) (.trunc .bool) (.var 2) (.reflId (.var 0)))
+      (.var 0) (.trunc .bool) = .ok true := rfl
+
+-- Non-regular motive `U 0` (open code `a : U 0`)!
+example :
+    convTm 64 .nil (d := 0) [] (.snoc nil0 (.u 0))
+      (.idRec (.u 0) (.var 0) (.u 0) (.var 2) (.reflId (.var 0)))
+      (.var 0) (.u 0) = .ok true := rfl
+
+-- 3. `pathToId` and `idToPath` (round-trip endpoint check + judgmental `idToPath (reflId a) ≡ plam a`).
+private def pathToIdBool : Tm 0 0 :=
+  .lam .bool (.lam .bool (.lam (.pathP .bool (.var 1) (.var 0)) (.idIn .cbot (.var 0))))
+
+private def idToPathBool : Tm 0 0 :=
+  .lam .bool (.lam .bool (.lam (.id .bool (.var 1) (.var 0))
+    (.idRec .bool (.var 2) (.pathP .bool (.var 4) (.var 1)) (.plam (.var 2)) (.var 0))))
+
+example :
+    checkType 64 .nil (d := 0) [] nil0 pathToIdBool
+      (.pi .bool (.pi .bool (.pi (.pathP .bool (.var 1) (.var 0)) (.id .bool (.var 2) (.var 1))))) = .ok () := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0 idToPathBool
+      (.pi .bool (.pi .bool (.pi (.id .bool (.var 1) (.var 0)) (.pathP .bool (.var 2) (.var 1))))) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app (.app (.app idToPathBool .true) .true) (.reflId .true))
+      (.plam .true) (.pathP .bool .true .true) = .ok true := rfl
+
+-- 4. `coeId`, `com (.id ...)`, and `idRec` on `fhcom (.id ...)`.
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.lam (.id .s1 .base .base) (.coeId .s1 .base .base .zero .zero (.var 0)))
+      (.lam (.id .s1 .base .base) (.var 0))
+      (.pi (.id .s1 .base .base) (.id .s1 .base .base)) = .ok true := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.coeId .s1 .base .base .zero .one (.idIn .cbot (.plam (.loop (.var 0)))))
+      (.id .s1 .base .base) = .ok () := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.com (.id .s1 .base .base) .zero .one .ctop (.reflId .base) (.reflId .base))
+      (.id .s1 .base .base) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.com (.id .s1 .base .base) .zero .one .ctop (.reflId .base) (.reflId .base))
+      (.reflId .base) (.id .s1 .base .base) = .ok true := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.idRec .s1 .base .nat .zero (.fhcom (.id .s1 .base .base) .zero .one .cbot .abort (.reflId .base)))
+      .nat = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.idRec .s1 .base .nat .zero (.fhcom (.id .s1 .base .base) .zero .one .cbot .abort (.reflId .base)))
+      .zero .nat = .ok true := rfl
+
+-- 5. Tarski `cId` decoding and `lift` commutation.
+example :
+    checkType 64 .nil (d := 0) [] nil0 (.cId (.cS1 0) .base .base) (.u 0) = .ok () := rfl
+
+example :
+    convTy 64 .nil (d := 0) [] nil0 (.el (.cId (.cS1 0) .base .base)) (.id .s1 .base .base) = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.lift (.cId (.cS1 0) .base .base)) (.cId (.cS1 1) .base .base) (.u 1) = .ok true := rfl
+
+-- 6. Semantic model soundness theorems: `id_bool_disjoint` and failure of UIP `id_s1_not_uip`.
+example (p : Tm 0 0) :
+    ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p (.id .bool .true .false) :=
+  id_bool_disjoint (S := .nil) trivial .nil p
+
+example (q : Tm 0 0) :
+    ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 q
+      (.id (.id .s1 .base .base) (.idIn .cbot (.plam (.loop (.var 0)))) (.reflId .base)) :=
+  id_s1_not_uip (S := .nil) trivial .nil q
+
+-- 7. Negative kernel tests for `Id` (`cannotInfer`, `notId`, `badIdConstant`, `typeMismatch`).
+example : inferType 32 .nil (d := 0) [] nil0 (.reflId .true) = .error .cannotInfer := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.reflId .true) .bool = .error .notId := rfl
+example :
+    inferType 32 .nil (d := 0) [] nil0
+      (.idRec .bool .true .nat .zero .true) = .error .notId := rfl
+example :
+    checkType 32 .nil (d := 0) [] nil0
+      (.idIn .ctop (.plam (.loop (.var 0)))) (.id .s1 .base .base) = .error .badIdConstant := rfl
+example :
+    inferType 32 .nil (d := 0) [] nil0
+      (.coeId .bool .true .true .zero .one .true) = .error .typeMismatch := rfl
+
+-- 8. Certified Stage 1 extraction: erased `Id` proof argument + strict `idRec` reduction on `reflId`
+--    and non-refl `idIn cbot` transport!
+private def idExtractSig : Sig :=
+  -- #0: useIdProof : Π (n : Nat). Id Nat n n → Nat := fun n p => idRec Nat n (_. _. Nat) (succ n) p
+  let s0 := Sig.nil.snoc
+    ⟨.pi .nat (.pi (.id .nat (.var 0) (.var 0)) .nat),
+     .defDecl (.lam .nat (.lam (.id .nat (.var 0) (.var 0))
+       (.idRec .nat (.var 1) .nat (.succ (.var 3)) (.var 0)))),
+     0⟩
+  -- #1: certIdRefl : Nat → Nat := fun n => useIdProof n (reflId n)
+  let s1 := s0.snoc
+    ⟨.pi .nat .nat,
+     .defDecl (.lam .nat (.app (.app (.const 0 []) (.var 0)) (.reflId (.var 0)))),
+     0⟩
+  -- #2: certIdPath : Nat → Nat := fun n => useIdProof n (idIn cbot (plam n))
+  s1.snoc
+    ⟨.pi .nat .nat,
+     .defDecl (.lam .nat (.app (.app (.const 0 []) (.var 0)) (.idIn .cbot (.plam (.var 0))))),
+     0⟩
+
+example : checkSig 64 idExtractSig = .ok () := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 64 idExtractSig 1 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.nat], .nat⟩ =>
+             let f : Nat → Nat := (h ▸ prog.ir).eval ()
+             f 0 == 1 && f 41 == 42
+         | _ => false
+     | .error _ => false) = true := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 64 idExtractSig 2 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.nat], .nat⟩ =>
+             let f : Nat → Nat := (h ▸ prog.ir).eval ()
+             f 0 == 1 && f 41 == 42
+         | _ => false
+     | .error _ => false) = true := rfl
+
+-- 9. Annotated completeness (`CanonSig`) with `Id` (`idIn`, `idRec`, `cId`).
+private def canonIdSig : Sig :=
+  (((Sig.nil.snoc ⟨.pi (.u 0) (.pi (.el (.var 0)) (.u 0)),
+      .defDecl (.lam (.u 0) (.lam (.el (.var 0)) (.cId (.var 1) (.var 0) (.var 0)))), 0⟩).snoc
+    ⟨.id .s1 .base .base, .defDecl (.reflId .base), 0⟩).snoc
+    ⟨.id .s1 .base .base, .defDecl (.idIn .cbot (.plam .base)), 0⟩).snoc
+    ⟨.nat, .defDecl (.idRec .s1 .base .nat .zero (.const 1 [])), 0⟩
+
+private theorem canonIdSig_canon : CanonSig canonIdSig := by
+  refine .snoc (.snoc (.snoc (.snoc .nil ?_) ?_) ?_) ?_
+  · exact .defDecl rfl rfl (.pi (.u 0) (.pi (.el (.var 0)) (.u 0)))
+      (.lam (.u 0) (.lam (.el (.var 0))
+        (.ofSynth rfl (.cId (.var 1) (.ofSynth rfl (.var 0)) (.ofSynth rfl (.var 0))))))
+  · exact .defDecl rfl rfl (.id .s1 (.ofSynth rfl .base) (.ofSynth rfl .base))
+      (.idInConst (.ofSynth rfl .base) rfl)
+  · exact .defDecl rfl rfl (.id .s1 (.ofSynth rfl .base) (.ofSynth rfl .base))
+      (.idInBot (.plam (.ofSynth rfl .base)))
+  · exact .defDecl rfl rfl .nat
+      (.ofSynth rfl (.idRec .s1 (.ofSynth rfl .base) .nat (.ofSynth rfl .zero)
+        (.const (decl := ⟨.id .s1 .base .base, .defDecl (.reflId .base), 0⟩) rfl rfl)))
+
+example : ∃ fuel, checkSig fuel canonIdSig = .ok () :=
+  canonSig_complete canonIdSig_canon
+
 end Feijoa.F5.Tests

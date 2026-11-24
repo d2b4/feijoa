@@ -475,6 +475,7 @@ mutual
     | _, _, _, _, _, .s1 _, _, _, _ => fun hΔ _ => .s1 hΔ
     | _, _, _, _, _, .susp hA, _, _, _ => fun hΔ hγ => .susp (hA.tsubst hΔ hγ)
     | _, _, _, _, _, .trunc hA, _, _, _ => fun hΔ hγ => .trunc (hA.tsubst hΔ hγ)
+    | _, _, _, _, _, .id hA h0 h1, _, _, _ => fun hΔ hγ => .id (hA.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ)
 
   theorem HasType.tsubst {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → HasType S Φ Δ (t.tsubst γ) (A.tsubst γ)
@@ -654,6 +655,31 @@ mutual
         have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst] at hb'
         exact .coeTrunc (hA.tsubst hΔ.dshift hγ.dshift) hb'
     | _, _, _, _, _, _, .cTrunc ha, _, _, _ => fun hΔ hγ => .cTrunc (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .idIn hA h0 h1 hp hc, _, _, γ => fun hΔ hγ => by
+        have hp' := hp.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.dshift_tsubst] at hp'
+        have hc' := hc.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        simp only [Tm.tsubst, ← Tm.dshift_tsubst, ← Ty.dshift_tsubst] at hc'
+        exact .idIn (hA.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ) hp' hc'
+    | _, _, Φ, Γ, _, _, .idRec (A := A0) (a0 := a0) hA h0 hC hd he, _, Δ, γ => fun hΔ hγ => by
+        rw [Ty.tsubst2_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have h0' := h0.tsubst hΔ hγ
+        have hΔ1 : CtxWf S Φ (.snoc Δ (A0.tsubst γ)) := .snoc hΔ hA'
+        have hIdTy : TyWf S Φ (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)) :=
+          .id (hA'.tshift hΔ hA') (h0'.tshift hΔ hA') (.var hΔ1 0)
+        have hγ2 : SubValid S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)))
+            (.snoc (.snoc Γ A0) (.id A0.tshift a0.tshift (.var 0))) (TSub.lift2 γ) := by
+          have h := (hγ.lift hΔ A0 hA').lift hΔ1 (.id A0.tshift a0.tshift (.var 0)) (by
+            simpa only [Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using hIdTy)
+          simpa only [TSub.lift2, Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using h
+        have hC' := hC.tsubst (.snoc hΔ1 hIdTy) hγ2
+        have hd' := hd.tsubst hΔ hγ; rw [Ty.tsubst2_tsubst, Tm.reflId_tsubst] at hd'
+        exact .idRec hA' h0' hC' hd' (he.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .coeId hA h0 h1 hb, _, _, γ => fun hΔ hγ => by
+        simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst]
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hb'
+        exact .coeId (hA.tsubst hΔ.dshift hγ.dshift) (h0.tsubst hΔ.dshift hγ.dshift) (h1.tsubst hΔ.dshift hγ.dshift) hb'
+    | _, _, _, _, _, _, .cId ha h0 h1, _, _, _ => fun hΔ hγ => .cId (ha.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ)
     | _, _, _, _, _, _, .conv ht hAB, _, _, γ => fun hΔ hγ => .conv (ht.tsubst hΔ hγ) (hAB.tsubst hΔ hγ)
 
   theorem TyEq.tsubst {S : Sig} :
@@ -730,6 +756,9 @@ mutual
     | _, _, _, _, _, _, .trunc h, _, _, _ => fun hΔ hγ => .trunc (h.tsubst hΔ hγ)
     | _, _, _, _, _, _, .el_cTrunc ha, _, _, _ => fun hΔ hγ => .el_cTrunc (ha.tsubst hΔ hγ)
     | _, _, _, _, _, _, .trunc_inj h, _, _, _ => fun hΔ hγ => .trunc_inj (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .id hA h0 h1, _, _, _ => fun hΔ hγ => .id (hA.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .el_cId ha h0 h1, _, _, _ => fun hΔ hγ => .el_cId (ha.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .id_inj_ty h, _, _, _ => fun hΔ hγ => .id_inj_ty (h.tsubst hΔ hγ)
 
   theorem TmEq.tsubst {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → TmEq S Φ Δ (t.tsubst γ) (u.tsubst γ) (A.tsubst γ)
@@ -1407,6 +1436,107 @@ mutual
         exact .com_trunc (hA.tsubst hΔ.dshift hγ.dshift) hu' hb' hcap'
     | _, _, _, _, _, _, _, .lift_cTrunc ha, _, _, _ => fun hΔ hγ => .lift_cTrunc (ha.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .cTrunc_cong ha, _, _, _ => fun hΔ hγ => .cTrunc_cong (ha.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .id_inj_left h, _, _, _ => fun hΔ hγ => .id_inj_left (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .id_inj_right h, _, _, _ => fun hΔ hγ => .id_inj_right (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .idIn_cong hA h0 h1 hφ hp hc, _, _, γ => fun hΔ hγ => by
+        have hp' := hp.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.dshift_tsubst] at hp'
+        have hc' := hc.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        simp only [Tm.tsubst, ← Tm.dshift_tsubst, ← Ty.dshift_tsubst] at hc'
+        exact .idIn_cong (hA.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ) hφ hp' hc'
+    | _, _, Φ, Γ, _, _, _, .idRec_idIn (A := A0) (a0 := a0) hA h0 h1 hC hd hp hc, _, Δ, γ => fun hΔ hγ => by
+        rw [idRecIdInReduct_tsubst, Ty.tsubst2_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have h0' := h0.tsubst hΔ hγ
+        have hΔ1 : CtxWf S Φ (.snoc Δ (A0.tsubst γ)) := .snoc hΔ hA'
+        have hIdTy : TyWf S Φ (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)) :=
+          .id (hA'.tshift hΔ hA') (h0'.tshift hΔ hA') (.var hΔ1 0)
+        have hγ2 : SubValid S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)))
+            (.snoc (.snoc Γ A0) (.id A0.tshift a0.tshift (.var 0))) (TSub.lift2 γ) := by
+          have h := (hγ.lift hΔ A0 hA').lift hΔ1 (.id A0.tshift a0.tshift (.var 0)) (by
+            simpa only [Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using hIdTy)
+          simpa only [TSub.lift2, Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using h
+        have hC' := hC.tsubst (.snoc hΔ1 hIdTy) hγ2
+        have hd' := hd.tsubst hΔ hγ; rw [Ty.tsubst2_tsubst, Tm.reflId_tsubst] at hd'
+        have hp' := hp.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.dshift_tsubst] at hp'
+        have hc' := hc.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        simp only [Tm.tsubst, ← Tm.dshift_tsubst, ← Ty.dshift_tsubst] at hc'
+        exact .idRec_idIn hA' h0' (h1.tsubst hΔ hγ) hC' hd' hp' hc'
+    | _, _, Φ, Γ, _, _, _, .idRec_fhcom (A := A0) (a0 := a0) hA h0 h1 hC hd ht ha hcap, _, Δ, γ => fun hΔ hγ => by
+        rw [idRecFhcomReduct_tsubst, Ty.tsubst2_tsubst]
+        have hA' := hA.tsubst hΔ hγ
+        have h0' := h0.tsubst hΔ hγ
+        have hΔ1 : CtxWf S Φ (.snoc Δ (A0.tsubst γ)) := .snoc hΔ hA'
+        have hIdTy : TyWf S Φ (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)) :=
+          .id (hA'.tshift hΔ hA') (h0'.tshift hΔ hA') (.var hΔ1 0)
+        have hγ2 : SubValid S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)))
+            (.snoc (.snoc Γ A0) (.id A0.tshift a0.tshift (.var 0))) (TSub.lift2 γ) := by
+          have h := (hγ.lift hΔ A0 hA').lift hΔ1 (.id A0.tshift a0.tshift (.var 0)) (by
+            simpa only [Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using hIdTy)
+          simpa only [TSub.lift2, Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using h
+        have hC' := hC.tsubst (.snoc hΔ1 hIdTy) hγ2
+        have hd' := hd.tsubst hΔ hγ; rw [Ty.tsubst2_tsubst, Tm.reflId_tsubst] at hd'
+        have ht' := ht.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        simp only [Ty.tsubst, ← Ty.dshift_tsubst, ← Tm.dshift_tsubst] at ht'
+        have hcap' := hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [Tm.dsubst1_tsubst] at hcap'
+        exact .idRec_fhcom hA' h0' (h1.tsubst hΔ hγ) hC' hd' ht' (ha.tsubst hΔ hγ) hcap'
+    | _, _, Φ, Γ, _, _, _, .idRec_cong (A := A0) (a0 := a0) hAwf hA h0wf h0 hCwf hC hd he, _, Δ, γ => fun hΔ hγ => by
+        rw [Ty.tsubst2_tsubst]
+        have hAwf' := hAwf.tsubst hΔ hγ
+        have h0wf' := h0wf.tsubst hΔ hγ
+        have hΔ1 : CtxWf S Φ (.snoc Δ (A0.tsubst γ)) := .snoc hΔ hAwf'
+        have hIdTy : TyWf S Φ (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)) :=
+          .id (hAwf'.tshift hΔ hAwf') (h0wf'.tshift hΔ hAwf') (.var hΔ1 0)
+        have hγ2 : SubValid S Φ (.snoc (.snoc Δ (A0.tsubst γ)) (.id (A0.tsubst γ).tshift (a0.tsubst γ).tshift (.var 0)))
+            (.snoc (.snoc Γ A0) (.id A0.tshift a0.tshift (.var 0))) (TSub.lift2 γ) := by
+          have h := (hγ.lift hΔ A0 hAwf').lift hΔ1 (.id A0.tshift a0.tshift (.var 0)) (by
+            simpa only [Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using hIdTy)
+          simpa only [TSub.lift2, Ty.tsubst, Tm.tsubst, TSub.lift, Fin.cases_zero, Ty.tshift_tsubst, Tm.tshift_tsubst] using h
+        have hCwf' := hCwf.tsubst (.snoc hΔ1 hIdTy) hγ2
+        have hC' := hC.tsubst (.snoc hΔ1 hIdTy) hγ2
+        have hd' := hd.tsubst hΔ hγ; rw [Ty.tsubst2_tsubst, Tm.reflId_tsubst] at hd'
+        exact .idRec_cong hAwf' (hA.tsubst hΔ hγ) h0wf' (h0.tsubst hΔ hγ) hCwf' hC' hd' (he.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .coeId_refl hrr' hA h0 h1 hb, _, _, γ => fun hΔ hγ => by
+        simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst]
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hb'
+        exact .coeId_refl hrr' (hA.tsubst hΔ.dshift hγ.dshift) (h0.tsubst hΔ.dshift hγ.dshift)
+          (h1.tsubst hΔ.dshift hγ.dshift) hb'
+    | _, _, _, _, _, _, _, .coeId_idIn hA h0 h1 hp hc, _, _, γ => fun hΔ hγ => by
+        rw [coeIdIdInReduct_tsubst]
+        simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst]
+        have hp' := hp.tsubst hΔ hγ
+        simp only [Ty.tsubst, ← Ty.dshift_tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hp'
+        have hc' := hc.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        simp only [Tm.tsubst, ← Tm.dshift_tsubst, ← Ty.dshift_tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hc'
+        exact .coeId_idIn (hA.tsubst hΔ.dshift hγ.dshift) (h0.tsubst hΔ.dshift hγ.dshift)
+          (h1.tsubst hΔ.dshift hγ.dshift) hp' hc'
+    | _, _, _, _, _, _, _, .coeId_fhcom hA h0 h1 hv hc hcap, _, _, γ => fun hΔ hγ => by
+        rw [coeIdFhcomReduct_tsubst]
+        simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst]
+        have hv' := hv.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        simp only [Ty.tsubst, ← Ty.dshift_tsubst, ← Tm.dshift_tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hv'
+        have hc' := hc.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hc'
+        have hcap' := hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _)
+        simp only [Tm.dsubst1_tsubst, Ty.tsubst, Ty.dsubst1_tsubst] at hcap'
+        exact .coeId_fhcom (hA.tsubst hΔ.dshift hγ.dshift) (h0.tsubst hΔ.dshift hγ.dshift)
+          (h1.tsubst hΔ.dshift hγ.dshift) hv' hc' hcap'
+    | _, _, _, _, _, _, _, .coeId_cong hA h0 h1 hr hr' hb, _, _, γ => fun hΔ hγ => by
+        simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst]
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hb'
+        exact .coeId_cong (hA.tsubst hΔ.dshift hγ.dshift) (h0.tsubst hΔ.dshift hγ.dshift)
+          (h1.tsubst hΔ.dshift hγ.dshift) hr hr' hb'
+    | _, _, _, _, _, _, _, .com_id hA h0 h1 hu hb hcap, _, _, γ => fun hΔ hγ => by
+        rw [comIdReduct_tsubst]
+        simp only [Tm.tsubst, Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst]
+        have hu' := hu.tsubst (hΔ.dshift.faceCons _) (hγ.dshift.faceCons _)
+        have hb' := hb.tsubst hΔ hγ; simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hb'
+        have hcap' := hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _)
+        simp only [Tm.dsubst1_tsubst, Ty.tsubst, Ty.dsubst1_tsubst] at hcap'
+        exact .com_id (hA.tsubst hΔ.dshift hγ.dshift) (h0.tsubst hΔ.dshift hγ.dshift)
+          (h1.tsubst hΔ.dshift hγ.dshift) hu' hb' hcap'
+    | _, _, _, _, _, _, _, .lift_cId ha h0 h1, _, _, _ => fun hΔ hγ =>
+        .lift_cId (ha.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .cId_cong ha h0 h1, _, _, _ => fun hΔ hγ =>
+        .cId_cong (ha.tsubst hΔ hγ) (h0.tsubst hΔ hγ) (h1.tsubst hΔ hγ)
 end
 
 theorem TyWf.tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -1420,6 +1550,13 @@ theorem HasType.tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     (hΓ : CtxWf S Φ Γ) (ht : HasType S Φ (.snoc Γ A) t B) (hu : HasType S Φ Γ u A) :
     HasType S Φ Γ (t.tsubst1 u) (B.tsubst1 u) :=
   ht.tsubst hΓ (SubValid.single hΓ hu)
+
+theorem TyWf.tsubst2 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {B : Ty d (n + 1)} {C : Ty d (n + 2)} {u1 u0 : Tm d n}
+    (hΓ : CtxWf S Φ Γ) (hC : TyWf S Φ (.snoc (.snoc Γ A) B) C)
+    (h1 : HasType S Φ Γ u1 A) (h0 : HasType S Φ Γ u0 (B.tsubst1 u1)) :
+    TyWf S Φ Γ (C.tsubst2 u1 u0) :=
+  hC.tsubst hΓ (SubValid.pair2 hΓ h1 h0)
 
 theorem HasType.tsubst2 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {B : Ty d (n + 1)} {C : Ty d (n + 2)} {t : Tm d (n + 2)} {u1 u0 : Tm d n}

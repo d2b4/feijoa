@@ -24,6 +24,7 @@ mutual
     | .el a => a.lvlScoped u
     | .glue _ T e B => T.lvlScoped u && e.lvlScoped u && B.lvlScoped u
     | .list A | .susp A | .trunc A => A.lvlScoped u
+    | .id A a0 a1 => A.lvlScoped u && a0.lvlScoped u && a1.lvlScoped u
 
   def Tm.lvlScoped {d n : Nat} (u : Nat) : Tm d n → Bool
     | .var _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
@@ -53,6 +54,11 @@ mutual
         C.lvlScoped u && nTerm.lvlScoped u && sTerm.lvlScoped u && m.lvlScoped u && x.lvlScoped u
     | .coeSusp A _ _ b | .coeTrunc A _ _ b => A.lvlScoped u && b.lvlScoped u
     | .truncRec C f sq x => C.lvlScoped u && f.lvlScoped u && sq.lvlScoped u && x.lvlScoped u
+    | .idIn _ p => p.lvlScoped u
+    | .idRec A a0 C dTerm e =>
+        A.lvlScoped u && a0.lvlScoped u && C.lvlScoped u && dTerm.lvlScoped u && e.lvlScoped u
+    | .coeId A a0 a1 _ _ b => A.lvlScoped u && a0.lvlScoped u && a1.lvlScoped u && b.lvlScoped u
+    | .cId a a0 a1 => a.lvlScoped u && a0.lvlScoped u && a1.lvlScoped u
 end
 
 /-- Whether all universe levels in a declaration `d` are within `d.levelParams`. -/
@@ -82,6 +88,7 @@ mutual
     | .s1 => .s1
     | .susp A => .susp (A.lmap f)
     | .trunc A => .trunc (A.lmap f)
+    | .id A a0 a1 => .id (A.lmap f) (a0.lmap f) (a1.lmap f)
 
   def Tm.lmap {d n : Nat} (f : Nat → Lvl) : Tm d n → Tm d n
     | .var x => .var x
@@ -142,6 +149,11 @@ mutual
     | .truncRec C fn sq x => .truncRec (C.lmap f) (fn.lmap f) (sq.lmap f) (x.lmap f)
     | .coeTrunc A r r' b => .coeTrunc (A.lmap f) r r' (b.lmap f)
     | .cTrunc a => .cTrunc (a.lmap f)
+    | .idIn φ p => .idIn φ (p.lmap f)
+    | .idRec A a0 C dTerm e =>
+        .idRec (A.lmap f) (a0.lmap f) (C.lmap f) (dTerm.lmap f) (e.lmap f)
+    | .coeId A a0 a1 r r' b => .coeId (A.lmap f) (a0.lmap f) (a1.lmap f) r r' (b.lmap f)
+    | .cId a a0 a1 => .cId (a.lmap f) (a0.lmap f) (a1.lmap f)
 end
 
 abbrev Ty.lsubst {d n : Nat} (ls : List Lvl) (A : Ty d n) : Ty d n :=
@@ -182,6 +194,7 @@ mutual
     | .el a => by simp only [Ty.lmap, a.lmap_id]
     | .glue _ T e B => by simp only [Ty.lmap, T.lmap_id, e.lmap_id, B.lmap_id]
     | .list A | .susp A | .trunc A => by simp only [Ty.lmap, A.lmap_id]
+    | .id A a0 a1 => by simp only [Ty.lmap, A.lmap_id, a0.lmap_id, a1.lmap_id]
 
   theorem Tm.lmap_id {d n : Nat} : (t : Tm d n) → t.lmap .lvar = t
     | .var _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
@@ -212,6 +225,12 @@ mutual
         simp only [Tm.lmap, C.lmap_id, nTerm.lmap_id, sTerm.lmap_id, m.lmap_id, x.lmap_id]
     | .coeSusp A _ _ b | .coeTrunc A _ _ b => by simp only [Tm.lmap, A.lmap_id, b.lmap_id]
     | .truncRec C f sq x => by simp only [Tm.lmap, C.lmap_id, f.lmap_id, sq.lmap_id, x.lmap_id]
+    | .idIn _ p => by simp only [Tm.lmap, p.lmap_id]
+    | .idRec A a0 C dTerm e => by
+        simp only [Tm.lmap, A.lmap_id, a0.lmap_id, C.lmap_id, dTerm.lmap_id, e.lmap_id]
+    | .coeId A a0 a1 _ _ b => by
+        simp only [Tm.lmap, A.lmap_id, a0.lmap_id, a1.lmap_id, b.lmap_id]
+    | .cId a a0 a1 => by simp only [Tm.lmap, a.lmap_id, a0.lmap_id, a1.lmap_id]
 end
 
 mutual
@@ -226,6 +245,7 @@ mutual
     | .el a => by simp only [Ty.lmap, a.lmap_comp]
     | .glue _ T e B => by simp only [Ty.lmap, T.lmap_comp, e.lmap_comp, B.lmap_comp]
     | .list A | .susp A | .trunc A => by simp only [Ty.lmap, A.lmap_comp]
+    | .id A a0 a1 => by simp only [Ty.lmap, A.lmap_comp, a0.lmap_comp, a1.lmap_comp]
 
   theorem Tm.lmap_comp {d n : Nat} (g f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).lmap g = t.lmap (fun i => (f i).lmap g)
@@ -257,6 +277,12 @@ mutual
         simp only [Tm.lmap, C.lmap_comp, nTerm.lmap_comp, sTerm.lmap_comp, m.lmap_comp, x.lmap_comp]
     | .coeSusp A _ _ b | .coeTrunc A _ _ b => by simp only [Tm.lmap, A.lmap_comp, b.lmap_comp]
     | .truncRec C fn sq x => by simp only [Tm.lmap, C.lmap_comp, fn.lmap_comp, sq.lmap_comp, x.lmap_comp]
+    | .idIn _ p => by simp only [Tm.lmap, p.lmap_comp]
+    | .idRec A a0 C dTerm e => by
+        simp only [Tm.lmap, A.lmap_comp, a0.lmap_comp, C.lmap_comp, dTerm.lmap_comp, e.lmap_comp]
+    | .coeId A a0 a1 _ _ b => by
+        simp only [Tm.lmap, A.lmap_comp, a0.lmap_comp, a1.lmap_comp, b.lmap_comp]
+    | .cId a a0 a1 => by simp only [Tm.lmap, a.lmap_comp, a0.lmap_comp, a1.lmap_comp]
 end
 
 theorem Ty.lmap_lsubst {d n : Nat} (f : Nat → Lvl) (ls : List Lvl) (A : Ty d n) :
@@ -286,6 +312,8 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.lmap, Ty.dsubst, T.dsubst_lmap_comm, e.dsubst_lmap_comm, B.dsubst_lmap_comm]
     | .list A | .susp A | .trunc A => by simp only [Ty.lmap, Ty.dsubst, A.dsubst_lmap_comm]
+    | .id A a0 a1 => by
+        simp only [Ty.lmap, Ty.dsubst, A.dsubst_lmap_comm, a0.dsubst_lmap_comm, a1.dsubst_lmap_comm]
 
   theorem Tm.dsubst_lmap_comm {k d n : Nat} (σ : DSub k d) (f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).dsubst σ = (t.dsubst σ).lmap f
@@ -334,6 +362,15 @@ mutual
     | .truncRec C fn sq x => by
         simp only [Tm.lmap, Tm.dsubst, C.dsubst_lmap_comm, fn.dsubst_lmap_comm,
           sq.dsubst_lmap_comm, x.dsubst_lmap_comm]
+    | .idIn _ p => by simp only [Tm.lmap, Tm.dsubst, p.dsubst_lmap_comm]
+    | .idRec A a0 C dTerm e => by
+        simp only [Tm.lmap, Tm.dsubst, A.dsubst_lmap_comm, a0.dsubst_lmap_comm, C.dsubst_lmap_comm,
+          dTerm.dsubst_lmap_comm, e.dsubst_lmap_comm]
+    | .coeId A a0 a1 _ _ b => by
+        simp only [Tm.lmap, Tm.dsubst, A.dsubst_lmap_comm, a0.dsubst_lmap_comm, a1.dsubst_lmap_comm,
+          b.dsubst_lmap_comm]
+    | .cId a a0 a1 => by
+        simp only [Tm.lmap, Tm.dsubst, a.dsubst_lmap_comm, a0.dsubst_lmap_comm, a1.dsubst_lmap_comm]
 end
 
 mutual
@@ -349,6 +386,8 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.lmap, Ty.tren, T.tren_lmap_comm, e.tren_lmap_comm, B.tren_lmap_comm]
     | .list A | .susp A | .trunc A => by simp only [Ty.lmap, Ty.tren, A.tren_lmap_comm]
+    | .id A a0 a1 => by
+        simp only [Ty.lmap, Ty.tren, A.tren_lmap_comm, a0.tren_lmap_comm, a1.tren_lmap_comm]
 
   theorem Tm.tren_lmap_comm {d m n : Nat} (ρ : TRen m n) (f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).tren ρ = (t.tren ρ).lmap f
@@ -397,6 +436,15 @@ mutual
     | .truncRec C fn sq x => by
         simp only [Tm.lmap, Tm.tren, C.tren_lmap_comm, fn.tren_lmap_comm,
           sq.tren_lmap_comm, x.tren_lmap_comm]
+    | .idIn _ p => by simp only [Tm.lmap, Tm.tren, p.tren_lmap_comm]
+    | .idRec A a0 C dTerm e => by
+        simp only [Tm.lmap, Tm.tren, A.tren_lmap_comm, a0.tren_lmap_comm, C.tren_lmap_comm,
+          dTerm.tren_lmap_comm, e.tren_lmap_comm]
+    | .coeId A a0 a1 _ _ b => by
+        simp only [Tm.lmap, Tm.tren, A.tren_lmap_comm, a0.tren_lmap_comm, a1.tren_lmap_comm,
+          b.tren_lmap_comm]
+    | .cId a a0 a1 => by
+        simp only [Tm.lmap, Tm.tren, a.tren_lmap_comm, a0.tren_lmap_comm, a1.tren_lmap_comm]
 end
 
 theorem TSub.lmap_lift {d m n : Nat} (f : Nat → Lvl) (γ : TSub d m n) :
@@ -434,6 +482,8 @@ mutual
     | .glue _ T e B => by
         simp only [Ty.lmap, Ty.tsubst, T.tsubst_lmap_comm, e.tsubst_lmap_comm, B.tsubst_lmap_comm]
     | .list A | .susp A | .trunc A => by simp only [Ty.lmap, Ty.tsubst, A.tsubst_lmap_comm]
+    | .id A a0 a1 => by
+        simp only [Ty.lmap, Ty.tsubst, A.tsubst_lmap_comm, a0.tsubst_lmap_comm, a1.tsubst_lmap_comm]
 
   theorem Tm.tsubst_lmap_comm {d m n : Nat} (γ : TSub d m n) (f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).tsubst (TSub.lmap f γ) = (t.tsubst γ).lmap f
@@ -493,6 +543,15 @@ mutual
     | .truncRec C fn sq x => by
         simp only [Tm.lmap, Tm.tsubst, ← TSub.lmap_lift,
           C.tsubst_lmap_comm, fn.tsubst_lmap_comm, sq.tsubst_lmap_comm, x.tsubst_lmap_comm]
+    | .idIn _ p => by simp only [Tm.lmap, Tm.tsubst, p.tsubst_lmap_comm]
+    | .idRec A a0 C dTerm e => by
+        simp only [Tm.lmap, Tm.tsubst, ← TSub.lmap_lift2, A.tsubst_lmap_comm, a0.tsubst_lmap_comm,
+          C.tsubst_lmap_comm, dTerm.tsubst_lmap_comm, e.tsubst_lmap_comm]
+    | .coeId A a0 a1 _ _ b => by
+        simp only [Tm.lmap, Tm.tsubst, ← TSub.lmap_dshift, A.tsubst_lmap_comm, a0.tsubst_lmap_comm,
+          a1.tsubst_lmap_comm, b.tsubst_lmap_comm]
+    | .cId a a0 a1 => by
+        simp only [Tm.lmap, Tm.tsubst, a.tsubst_lmap_comm, a0.tsubst_lmap_comm, a1.tsubst_lmap_comm]
 end
 
 /-! ## Corollaries for Single/Double/Triple/Closed Substitutions, Contexts & Reducts -/
@@ -574,6 +633,10 @@ theorem Ty.tsubst1_lmap {d n : Nat} (f : Nat → Lvl) (A : Ty d (n + 1)) (u : Tm
 theorem Tm.tsubst1_lmap {d n : Nat} (f : Nat → Lvl) (t : Tm d (n + 1)) (u : Tm d n) :
     (t.tsubst1 u).lmap f = (t.lmap f).tsubst1 (u.lmap f) := by
   rw [Tm.tsubst1, ← Tm.tsubst_lmap_comm, TSub.lmap_single]
+
+theorem Ty.tsubst2_lmap {d n : Nat} (f : Nat → Lvl) (A : Ty d (n + 2)) (u1 u0 : Tm d n) :
+    (A.tsubst2 u1 u0).lmap f = (A.lmap f).tsubst2 (u1.lmap f) (u0.lmap f) := by
+  rw [Ty.tsubst2, ← Ty.tsubst_lmap_comm, TSub.lmap_pair2]
 
 theorem Tm.tsubst2_lmap {d n : Nat} (f : Nat → Lvl) (t : Tm d (n + 2)) (u1 u0 : Tm d n) :
     (t.tsubst2 u1 u0).lmap f = (t.lmap f).tsubst2 (u1.lmap f) (u0.lmap f) := by
@@ -689,6 +752,45 @@ theorem coeTruncFhcomReduct_lmap {d n : Nat} (f : Nat → Lvl)
     (coeTruncFhcomReduct A r r' s s' ψ v c).lmap f =
       coeTruncFhcomReduct (A.lmap f) r r' s s' ψ (v.lmap f) (c.lmap f) := by
   simp only [coeTruncFhcomReduct, Tm.lmap, Ty.lmap, ← Ty.dsubst_lmap_comm]
+
+theorem Tm.reflId_lmap {d n : Nat} (f : Nat → Lvl) (a : Tm d n) :
+    (Tm.reflId a).lmap f = Tm.reflId (a.lmap f) := by
+  simp only [Tm.reflId, Tm.lmap, ← Tm.dsubst_lmap_comm]
+
+theorem comIdReduct_lmap {d n : Nat} (f : Nat → Lvl)
+    (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d)
+    (u : Tm (d + 1) n) (b : Tm d n) :
+    (comIdReduct A a0 a1 r r' φ u b).lmap f =
+      comIdReduct (A.lmap f) (a0.lmap f) (a1.lmap f) r r' φ (u.lmap f) (b.lmap f) := by
+  simp only [comIdReduct, Tm.lmap, Ty.lmap, ← Ty.dsubst_lmap_comm, ← Tm.dsubst_lmap_comm]
+
+theorem coeIdIdInReduct_lmap {d n : Nat} (f : Nat → Lvl)
+    (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (φ : Cof d) (p : Tm d n) :
+    (coeIdIdInReduct A a0 a1 r r' φ p).lmap f =
+      coeIdIdInReduct (A.lmap f) (a0.lmap f) (a1.lmap f) r r' φ (p.lmap f) := by
+  simp only [coeIdIdInReduct, Tm.lmap, ← Ty.dsubst_lmap_comm, ← Tm.dsubst_lmap_comm]
+
+theorem coeIdFhcomReduct_lmap {d n : Nat} (f : Nat → Lvl)
+    (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' s s' : Dim d) (ψ : Cof d)
+    (v : Tm (d + 1) n) (c : Tm d n) :
+    (coeIdFhcomReduct A a0 a1 r r' s s' ψ v c).lmap f =
+      coeIdFhcomReduct (A.lmap f) (a0.lmap f) (a1.lmap f) r r' s s' ψ (v.lmap f) (c.lmap f) := by
+  simp only [coeIdFhcomReduct, Tm.lmap, Ty.lmap, ← Ty.dsubst_lmap_comm, ← Tm.dsubst_lmap_comm]
+
+theorem idRecIdInReduct_lmap {d n : Nat} (f : Nat → Lvl)
+    (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n) (φ : Cof d) (p : Tm d n) :
+    (idRecIdInReduct A a0 C dTerm φ p).lmap f =
+      idRecIdInReduct (A.lmap f) (a0.lmap f) (C.lmap f) (dTerm.lmap f) φ (p.lmap f) := by
+  simp only [idRecIdInReduct, Tm.lmap, Ty.tsubst2_lmap, ← Ty.dsubst_lmap_comm, ← Tm.dsubst_lmap_comm]
+
+theorem idRecFhcomReduct_lmap {d n : Nat} (f : Nat → Lvl)
+    (A : Ty d n) (a0 a1 : Tm d n) (C : Ty d (n + 2)) (dTerm : Tm d n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) :
+    (idRecFhcomReduct A a0 a1 C dTerm r r' φ t a).lmap f =
+      idRecFhcomReduct (A.lmap f) (a0.lmap f) (a1.lmap f) (C.lmap f) (dTerm.lmap f)
+        r r' φ (t.lmap f) (a.lmap f) := by
+  simp only [idRecFhcomReduct, Tm.lmap, Ty.tsubst2_lmap, ← Ty.dsubst_lmap_comm,
+    ← Tm.dsubst_lmap_comm, fhcomFill_lmap, Ty.lmap]
 
 theorem hfiber_lmap {d n : Nat} (f : Nat → Lvl) (A B : Ty d n) (fn b : Tm d n) :
     (hfiber A B fn b).lmap f = hfiber (A.lmap f) (B.lmap f) (fn.lmap f) (b.lmap f) := by

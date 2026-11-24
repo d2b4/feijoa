@@ -689,7 +689,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                     u.tsubst γ, .refl, .refl hInlTy, ?_⟩
                   rw [show (eraseShape A).toIR = some tA from hEAeq.symm]
                   exact ⟨rfl, hRelU⟩
-          | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+          | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
               simp [lowerTmWith.lowerBody] at hB
   | .inr v =>
       cases exp_b with
@@ -733,7 +733,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                     v.tsubst γ, .refl, .refl hInrTy, ?_⟩
                   rw [show (eraseShape B).toIR = some tB from hEBeq.symm]
                   exact ⟨rfl, hRelV⟩
-          | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+          | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
               simp [lowerTmWith.lowerBody] at hB
   | .sumRec C u v scr =>
       simp only [lowerTmWith.lowerBody] at hB
@@ -760,7 +760,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               obtain ⟨rScr, hrScr, h2⟩ := except_ok_bind h1
               have hSScr := ihSub ec scr none hScrTy (fun _ h => nomatch h) hrScr
               cases hRty : rScr.ty with
-              | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+              | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
                   rw [hRty] at h2; cases h2
               | sum A B =>
                   rw [hRty] at h2
@@ -1004,7 +1004,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                               have huA := HasType.conv hux.hasType (hAA'.sym.tsubst .nil hρ.subValid)
                               have hBeta := TmEq.pi_beta hAγ hBodyγ huA
                               exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
-                  | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ => cases hB
+                  | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ => cases hB
               | none =>
                   obtain ⟨rB, hrB, h1⟩ := except_ok_bind hB
                   have hSB := ihSub (.keep hEAeq.symm ec) body none hBodyTyA'
@@ -1114,7 +1114,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                                 have hBeta := TmEq.pi_beta hAγ hBodyγ huA
                                 exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
                       exact finishLower_sound hSig (some (.pi A0 B0')) hExpOnly hLamSound hFin
-                  | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ => cases hB
+                  | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ => cases hB
               | none =>
                   obtain ⟨rB, hrB, h1⟩ := except_ok_bind hB
                   injection h1 with hr; subst hr
@@ -1229,7 +1229,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               rw [hrF] at hD; dsimp only at hD
               have hSF := ihSub ec f none hfTy (fun _ h => nomatch h) hrF
               cases hRty : rF.ty with
-              | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+              | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
                   rw [hRty] at hD; cases hD
               | pi A B =>
                   rw [hRty] at hD
@@ -1398,7 +1398,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
       | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
       | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ =>
+| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ =>
           exact hAppGeneral hB
   | .pair u v =>
       cases exp_b with
@@ -1507,7 +1507,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       rw [hSigSh]
                       exact ⟨hPairTy, A.tsubst γ, B.tsubst (TSub.lift γ), .refl (hPairTy.tyWf hSig),
                         u.tsubst γ, v.tsubst γ, .refl, .refl hPairTy, hRelU, hRelV⟩
-          | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+          | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
               simp [lowerTmWith.lowerBody] at hB
   | .fst p =>
       simp only [lowerTmWith.lowerBody] at hB
@@ -1557,7 +1557,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                 rw [hrP] at hG; dsimp only at hG
                 have hSP := ihSub ec p none hpTy (fun _ h => nomatch h) hrP
                 cases hRty : rP.ty with
-                | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+                | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
                     rw [hRty] at hG; cases hG
                 | sigma A B =>
                     rw [hRty] at hG
@@ -1612,7 +1612,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
           | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
           | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ =>
+| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ =>
               exact hFstGeneral hB
   | .snd p =>
       simp only [lowerTmWith.lowerBody] at hB
@@ -1662,7 +1662,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                 rw [hrP] at hG; dsimp only at hG
                 have hSP := ihSub ec p none hpTy (fun _ h => nomatch h) hrP
                 cases hRty : rP.ty with
-                | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+                | empty | unit | bool | nat | sum _ _ | pi _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
                     rw [hRty] at hG; cases hG
                 | sigma A B =>
                     rw [hRty] at hG
@@ -1735,7 +1735,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
           | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
           | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ =>
+| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ =>
               exact hSndGeneral hB
   | .plam _ => simp [lowerTmWith.lowerBody] at hB
   | .papp p r =>
@@ -1764,7 +1764,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
             | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ => cases hW
+| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ => cases hW
       cases p with
       | plam body =>
           exact lowerSound_of_tmRed hSig ht_b .papp_plam
@@ -1776,7 +1776,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
       | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
       | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ =>
+| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ =>
           exact hPappWhnf hB
   | .abort => simp [lowerTmWith.lowerBody] at hB
   | .split φ t1 ψ u1 =>
@@ -1968,7 +1968,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                             | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
                             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
                             | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ => cases hB
+| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ => cases hB
                         | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
                         | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
                         | fst _ | snd _ | plam _ | abort | split _ _ _ _ | com _ _ _ _ _ _
@@ -1976,8 +1976,8 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                         | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
                         | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
                         | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ => cases hB
-                    | empty | unit | bool | nat | sum _ _ | pathP _ _ _ | list _ | s1 | susp _ | trunc _ => cases hB
+| base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ => cases hB
+                    | empty | unit | bool | nat | sum _ _ | pathP _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ => cases hB
   | .fhcom A r r' φ t1 b1 =>
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨hd, hAwf, ht1, hb1, hcap, hTyEq⟩ := ht_b.inv_fhcom hSig
@@ -2108,7 +2108,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
               | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
               | lift _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
-              | base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ => cases hB
+              | base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ => cases hB
   | .nil =>
       cases exp_b with
       | none => simp [lowerTmWith.lowerBody] at hB
@@ -2125,7 +2125,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               intro γ ρ hρ
               have hNilTy := ht_b.tsubst .nil hρ.subValid
               exact ⟨hNilTy, A.tsubst γ, .refl (hNilTy.tyWf hSig), .refl, .refl hNilTy⟩
-          | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ =>
+          | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ | id _ _ _ =>
               simp [lowerTmWith.lowerBody] at hB
   | .cons h t =>
       cases exp_b with
@@ -2176,7 +2176,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                     h.tsubst γ, t.tsubst γ, .refl, .refl hConsTy, ?_, ExtRelSh.elim_list hRelT⟩
                   rw [show (eraseShape A).toIR = some tA from hEAeq.symm]
                   exact ⟨rfl, hRelH⟩
-          | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ =>
+          | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ | id _ _ _ =>
               simp [lowerTmWith.lowerBody] at hB
       | none =>
           simp only [lowerTmWith.lowerBody] at hB
@@ -2236,7 +2236,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   obtain ⟨rT, hrT, h1⟩ := except_ok_bind hB
                   have hST := ihSub ec t none ht0 (fun _ h => nomatch h) hrT
                   cases hRty : rT.ty with
-                  | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ =>
+                  | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ | id _ _ _ =>
                       rw [hRty] at h1; cases h1
                   | list A =>
                       rw [hRty] at h1
@@ -2314,7 +2314,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               obtain ⟨rScr, hrScr, h1⟩ := except_ok_bind hB
               have hSScr := ihSub ec scr none hScrTy (fun _ h => nomatch h) hrScr
               cases hRty : rScr.ty with
-              | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ =>
+              | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ | id _ _ _ =>
                   rw [hRty] at h1; cases h1
               | list A =>
                   rw [hRty] at h1
@@ -2608,11 +2608,36 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
             have hred := extWhnfTm_red normFuel S hwh
             exact lowerSound_of_tmRed hSig ht_b hred
               (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+  | .idRec A a0 C dTerm e =>
+      simp only [lowerTmWith.lowerBody] at hB
+      cases hwh : extWhnfTm normFuel S (.idRec A a0 C dTerm e) with
+      | none => rw [hwh] at hB; cases hB
+      | some t' =>
+          rw [hwh] at hB
+          by_cases heq : t' = .idRec A a0 C dTerm e
+          · simp [heq] at hB
+          · simp only [heq, ↓reduceIte] at hB
+            have hred := extWhnfTm_red normFuel S hwh
+            exact lowerSound_of_tmRed hSig ht_b hred
+              (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
+  | .coeId A a0 a1 r r' b =>
+      simp only [lowerTmWith.lowerBody] at hB
+      cases hwh : extWhnfTm normFuel S (.coeId A a0 a1 r r' b) with
+      | none => rw [hwh] at hB; cases hB
+      | some t' =>
+          rw [hwh] at hB
+          by_cases heq : t' = .coeId A a0 a1 r r' b
+          · simp [heq] at hB
+          · simp only [heq, ↓reduceIte] at hB
+            have hred := extWhnfTm_red normFuel S hwh
+            exact lowerSound_of_tmRed hSig ht_b hred
+              (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _ _
   | .lift _ | .cList _ | .base | .loop _ | .cS1 _
   | .north | .south | .merid _ _ | .cSusp _
-  | .inTrunc _ | .squash _ _ _ | .cTrunc _ =>
+  | .inTrunc _ | .squash _ _ _ | .cTrunc _
+  | .idIn _ _ | .cId _ _ _ =>
       simp [lowerTmWith.lowerBody] at hB
 
 theorem lowerTm_sound {S : Sig} (hSig : SigWf S) (liftBool : Bool) :

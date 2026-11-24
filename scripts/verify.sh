@@ -119,6 +119,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.susp_s1_surf_refl_path_empty",
     "Feijoa.Model.trunc_empty_empty",
     "Feijoa.Model.trunc_no_choice_bool",
+    "Feijoa.Model.id_bool_disjoint",
+    "Feijoa.Model.id_s1_not_uip",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",

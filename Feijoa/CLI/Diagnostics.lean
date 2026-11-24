@@ -156,6 +156,10 @@ def kernelErrorInfo : KernelError → String × String
       ("NOT_SUSP", "expected a suspension type (Susp)")
   | .notTrunc =>
       ("NOT_TRUNC", "expected a propositional truncation type (Trunc)")
+  | .notId =>
+      ("NOT_ID", "expected an identity type (Id)")
+  | .badIdConstant =>
+      ("BAD_ID_CONSTANT", "identity path does not satisfy constancy condition p @ i = a0 under phi")
   | .notBool =>
       ("NOT_BOOL", "expected Bool")
   | .notNat =>
@@ -181,7 +185,7 @@ def kernelErrorInfo : KernelError → String × String
   | .badCap =>
       ("BAD_CAP", "composition tube does not match cap at start endpoint")
   | .notDiscreteType =>
-      ("NOT_DISCRETE_TYPE", "fhcom requires an fhcom-eligible head type (Empty, Bool, Nat, Sum, List, S1, Susp, or Trunc)")
+      ("NOT_DISCRETE_TYPE", "fhcom requires an fhcom-eligible head type (Empty, Bool, Nat, Sum, List, S1, Susp, Trunc, or Id)")
   | .cofMismatch =>
       ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
   | .notUniverse =>

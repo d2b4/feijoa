@@ -62,6 +62,7 @@ mutual
     | .s1 => .s1
     | .susp A => .susp (A.dsubst σ)
     | .trunc A => .trunc (A.dsubst σ)
+    | .id A a0 a1 => .id (A.dsubst σ) (a0.dsubst σ) (a1.dsubst σ)
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
@@ -129,6 +130,13 @@ mutual
     | .coeTrunc A r r' b =>
         .coeTrunc (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
     | .cTrunc a => .cTrunc (a.dsubst σ)
+    | .idIn φ p => .idIn (φ.dsubst σ) (p.dsubst σ)
+    | .idRec A a0 C dTerm e =>
+        .idRec (A.dsubst σ) (a0.dsubst σ) (C.dsubst σ) (dTerm.dsubst σ) (e.dsubst σ)
+    | .coeId A a0 a1 r r' b =>
+        .coeId (A.dsubst (DSub.lift σ)) (a0.dsubst (DSub.lift σ)) (a1.dsubst (DSub.lift σ))
+          (r.subst σ) (r'.subst σ) (b.dsubst σ)
+    | .cId a a0 a1 => .cId (a.dsubst σ) (a0.dsubst σ) (a1.dsubst σ)
 end
 
 /-! ## Term Variable Renaming (`tren`) -/
@@ -150,6 +158,7 @@ mutual
     | .s1 => .s1
     | .susp A => .susp (A.tren ρ)
     | .trunc A => .trunc (A.tren ρ)
+    | .id A a0 a1 => .id (A.tren ρ) (a0.tren ρ) (a1.tren ρ)
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
@@ -213,6 +222,11 @@ mutual
         .truncRec (C.tren (TRen.lift ρ)) (f.tren (TRen.lift ρ)) (sq.tren ρ) (x.tren ρ)
     | .coeTrunc A r r' b => .coeTrunc (A.tren ρ) r r' (b.tren ρ)
     | .cTrunc a => .cTrunc (a.tren ρ)
+    | .idIn φ p => .idIn φ (p.tren ρ)
+    | .idRec A a0 C dTerm e =>
+        .idRec (A.tren ρ) (a0.tren ρ) (C.tren (TRen.lift2 ρ)) (dTerm.tren ρ) (e.tren ρ)
+    | .coeId A a0 a1 r r' b => .coeId (A.tren ρ) (a0.tren ρ) (a1.tren ρ) r r' (b.tren ρ)
+    | .cId a a0 a1 => .cId (a.tren ρ) (a0.tren ρ) (a1.tren ρ)
 end
 
 /-! ## Parallel Term Substitution (`TSub`, `tsubst`) -/
@@ -313,6 +327,7 @@ mutual
     | .s1 => .s1
     | .susp A => .susp (A.tsubst γ)
     | .trunc A => .trunc (A.tsubst γ)
+    | .id A a0 a1 => .id (A.tsubst γ) (a0.tsubst γ) (a1.tsubst γ)
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
@@ -381,6 +396,13 @@ mutual
         .truncRec (C.tsubst (TSub.lift γ)) (f.tsubst (TSub.lift γ)) (sq.tsubst γ) (x.tsubst γ)
     | .coeTrunc A r r' b => .coeTrunc (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
     | .cTrunc a => .cTrunc (a.tsubst γ)
+    | .idIn φ p => .idIn φ (p.tsubst γ)
+    | .idRec A a0 C dTerm e =>
+        .idRec (A.tsubst γ) (a0.tsubst γ) (C.tsubst (TSub.lift2 γ)) (dTerm.tsubst γ) (e.tsubst γ)
+    | .coeId A a0 a1 r r' b =>
+        .coeId (A.tsubst (TSub.dshift γ)) (a0.tsubst (TSub.dshift γ)) (a1.tsubst (TSub.dshift γ))
+          r r' (b.tsubst γ)
+    | .cId a a0 a1 => .cId (a.tsubst γ) (a0.tsubst γ) (a1.tsubst γ)
 end
 
 /-- Composition of parallel term substitutions `(δ ∘ γ)(x) := (γ x).tsubst δ`. -/
@@ -538,6 +560,60 @@ def coeTruncFhcomReduct {d n : Nat} (A : Ty (d + 1) n) (r r' s s' : Dim d) (ψ :
   .fhcom (.trunc (A.dsubst1 r')) s s' ψ
     (.coeTrunc (A.dsubst DSub.wk1) r.dshift r'.dshift v)
     (.coeTrunc A r r' c)
+
+/-- Reflexivity shorthand for Swan's `Id` (`rule-sheet.md` §7.1): `reflId a := idIn ⊤ (<_> a)`. -/
+abbrev Tm.reflId {d n : Nat} (a : Tm d n) : Tm d n :=
+  .idIn .ctop (.plam a.dshift)
+
+/-- Unconditional Kan `com` decomposition for Swan's `Id` (`rule-sheet.md` §7.2):
+    `com (i. Id A a0 a1) r r' φ (i. u) b ≡ fhcom (Id A⟨r'⟩ a0⟨r'⟩ a1⟨r'⟩) r r' φ (j. coeId (A[wk1]) (a0[wk1]) (a1[wk1]) j r'↑ u) (coeId A a0 a1 r r' b)`. -/
+def comIdReduct {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  .fhcom (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r')) r r' φ
+    (.coeId (A.dsubst DSub.wk1) (a0.dsubst DSub.wk1) (a1.dsubst DSub.wk1) (.var 0) r'.dshift u)
+    (.coeId A a0 a1 r r' b)
+
+/-- `coeId` computation on `idIn φ p` (`rule-sheet.md` §7.2):
+    `coeId A a0 a1 r r' (idIn φ p) ≡ idIn ((r = r') ∧ φ) (<j> com A r r' [j = 0 -> a0 | j = 1 -> a1] (p @ j))`. -/
+def coeIdIdInReduct {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (p : Tm d n) : Tm d n :=
+  .idIn (.cand (.ceq r r') φ)
+    (.plam (.com (A.dsubst DSub.wk1) r.dshift r'.dshift
+      (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one))
+      (.split (.ceq (.var 1) .zero) (a0.dsubst DSub.wk1) (.ceq (.var 1) .one) (a1.dsubst DSub.wk1))
+      (.papp p.dshift (.var 0))))
+
+/-- `coeId` push-through on `fhcom` (`rule-sheet.md` §7.2). -/
+def coeIdFhcomReduct {d n : Nat} (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n)
+    (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) : Tm d n :=
+  .fhcom (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r')) s s' ψ
+    (.coeId (A.dsubst DSub.wk1) (a0.dsubst DSub.wk1) (a1.dsubst DSub.wk1) r.dshift r'.dshift v)
+    (.coeId A a0 a1 r r' c)
+
+/-- Swan's `idRec` (`J`) computation on `idIn φ p` (`rule-sheet.md` §7.2):
+    connection-free `hcom` filler yielding strict judgmental `J` on `reflId` (`φ = ⊤`) for every motive `C`. -/
+def idRecIdInReduct {d n : Nat} (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2))
+    (dTerm : Tm d n) (φ : Cof d) (p : Tm d n) : Tm d n :=
+  let φ_i : Cof (d + 1) := .cor φ.dshift (.ceq (.var 0) .zero)
+  let φ_ij_l : Cof (d + 2) := φ_i.dshift
+  let φ_ij_r : Cof (d + 2) := .ceq (.var 1) .one
+  let h : Tm (d + 2) n :=
+    .com A.dshift.dshift.dshift .zero (.var 0) (.cor φ_ij_l φ_ij_r)
+      (.split φ_ij_l.dshift a0.dshift.dshift.dshift φ_ij_r.dshift
+        (.papp p.dshift.dshift.dshift (.var 0)))
+      a0.dshift.dshift
+  let y : Tm (d + 1) n := h.dsubst1 .one
+  let q : Tm (d + 1) n := .idIn φ_i (.plam h)
+  .com (C.dshift.tsubst2 y q) .zero .one φ dTerm.dshift dTerm
+
+/-- `idRec` (`J`) computation on `fhcom (Id A a0 a1) r r' φ t a` (`rule-sheet.md` §7.2). -/
+def idRecFhcomReduct {d n : Nat} (A : Ty d n) (a0 a1 : Tm d n) (C : Ty d (n + 2))
+    (dTerm : Tm d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) : Tm d n :=
+  let fill : Tm (d + 1) n := fhcomFill (.id A a0 a1) r φ t a
+  let C_line : Ty (d + 1) n := C.dshift.tsubst2 a1.dshift fill
+  let tube : Tm (d + 1) n := .idRec A.dshift a0.dshift C.dshift dTerm.dshift t
+  let cap : Tm d n := .idRec A a0 C dTerm a
+  .com C_line r r' φ tube cap
 
 /-! ## Fragment `F3` Equivalences & Angiuli et al. §§2.11–2.12 `com` Reducts (`Glue`, `U l`) -/
 

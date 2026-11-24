@@ -86,6 +86,10 @@ mutual
         TyWf S Φ Γ A → TyWf S Φ Γ (.susp A)
     | trunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
         TyWf S Φ Γ A → TyWf S Φ Γ (.trunc A)
+    -- F5c: Swan's Identity Type Id A a0 a1
+    | id {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a0 a1 : Tm d n} :
+        TyWf S Φ Γ A → HasType S Φ Γ a0 A → HasType S Φ Γ a1 A →
+        TyWf S Φ Γ (.id A a0 a1)
 
   /-- Term typing `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t : A`. -/
   inductive HasType (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -315,6 +319,35 @@ mutual
         HasType S Φ Γ (.coeTrunc A r r' b) (.trunc (A.dsubst1 r'))
     | cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cTrunc a) (.u l)
+    -- F5c: Swan's Identity Type Id A a0 a1
+    | idIn {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a0 a1 p : Tm d n}
+        {φ : Cof d} :
+        TyWf S Φ Γ A →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        HasType S Φ Γ p (.pathP A.dshift a0 a1) →
+        TmEq S (φ.dshift :: Φ.dshift) Γ.dshift (.papp p.dshift (.var 0)) a0.dshift A.dshift →
+        HasType S Φ Γ (.idIn φ p) (.id A a0 a1)
+    | idRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty d n} {a0 a1 : Tm d n} {C : Ty d (n + 2)} {dTerm e : Tm d n} :
+        TyWf S Φ Γ A →
+        HasType S Φ Γ a0 A →
+        TyWf S Φ (.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0))) C →
+        HasType S Φ Γ dTerm (C.tsubst2 a0 (.reflId a0)) →
+        HasType S Φ Γ e (.id A a0 a1) →
+        HasType S Φ Γ (.idRec A a0 C dTerm e) (C.tsubst2 a1 e)
+    | coeId {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' : Dim d} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ.dshift Γ.dshift a0 A →
+        HasType S Φ.dshift Γ.dshift a1 A →
+        HasType S Φ Γ b (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)) →
+        HasType S Φ Γ (.coeId A a0 a1 r r' b) (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r'))
+    | cId {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a0 a1 : Tm d n} :
+        HasType S Φ Γ a (.u l) →
+        HasType S Φ Γ a0 (.el a) →
+        HasType S Φ Γ a1 (.el a) →
+        HasType S Φ Γ (.cId a a0 a1) (.u l)
     | conv {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A B : Ty d n} :
         HasType S Φ Γ t A → TyEq S Φ Γ A B → HasType S Φ Γ t B
 
@@ -458,6 +491,20 @@ mutual
         HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cTrunc a)) (.trunc (.el a))
     | trunc_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
         TyEq S Φ Γ (.trunc A1) (.trunc A2) → TyEq S Φ Γ A1 A2
+    -- F5c: Swan's Identity Type Id congruence, Tarski decoding, and injectivity
+    | id {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} {a0 a0' a1 a1' : Tm d n} :
+        TyEq S Φ Γ A A' →
+        TmEq S Φ Γ a0 a0' A →
+        TmEq S Φ Γ a1 a1' A →
+        TyEq S Φ Γ (.id A a0 a1) (.id A' a0' a1')
+    | el_cId {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a0 a1 : Tm d n} :
+        HasType S Φ Γ a (.u l) →
+        HasType S Φ Γ a0 (.el a) →
+        HasType S Φ Γ a1 (.el a) →
+        TyEq S Φ Γ (.el (.cId a a0 a1)) (.id (.el a) a0 a1)
+    | id_inj_ty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 : Ty d n} {a0 a1 b0 b1 : Tm d n} :
+        TyEq S Φ Γ (.id A1 a0 a1) (.id A2 b0 b1) → TyEq S Φ Γ A1 A2
 
   /-- Judgmental term equality `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
   inductive TmEq (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → Ty d n → Prop where
@@ -1386,6 +1433,119 @@ mutual
         TmEq S Φ Γ (.lift (.cTrunc a)) (.cTrunc (.lift a)) (.u (.succ l))
     | cTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' : Tm d n} :
         TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cTrunc a) (.cTrunc a') (.u l)
+    -- F5c: Swan's Identity Type Id injectivity, J/fhcom/coeId/com computation, lift, and congruences
+    | id_inj_left {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 : Ty d n} {a0 a1 b0 b1 : Tm d n} :
+        TyEq S Φ Γ (.id A1 a0 a1) (.id A2 b0 b1) → TmEq S Φ Γ a0 b0 A1
+    | id_inj_right {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 : Ty d n} {a0 a1 b0 b1 : Tm d n} :
+        TyEq S Φ Γ (.id A1 a0 a1) (.id A2 b0 b1) → TmEq S Φ Γ a1 b1 A1
+    | idIn_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a0 a1 p1 p2 : Tm d n}
+        {φ1 φ2 : Cof d} :
+        TyWf S Φ Γ A →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        CofEq Φ φ1 φ2 →
+        TmEq S Φ Γ p1 p2 (.pathP A.dshift a0 a1) →
+        TmEq S (φ1.dshift :: Φ.dshift) Γ.dshift (.papp p1.dshift (.var 0)) a0.dshift A.dshift →
+        TmEq S Φ Γ (.idIn φ1 p1) (.idIn φ2 p2) (.id A a0 a1)
+    | idRec_idIn {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty d n} {a0 a1 : Tm d n} {C : Ty d (n + 2)} {dTerm p : Tm d n} {φ : Cof d} :
+        TyWf S Φ Γ A →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        TyWf S Φ (.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0))) C →
+        HasType S Φ Γ dTerm (C.tsubst2 a0 (.reflId a0)) →
+        HasType S Φ Γ p (.pathP A.dshift a0 a1) →
+        TmEq S (φ.dshift :: Φ.dshift) Γ.dshift (.papp p.dshift (.var 0)) a0.dshift A.dshift →
+        TmEq S Φ Γ (.idRec A a0 C dTerm (.idIn φ p))
+          (idRecIdInReduct A a0 C dTerm φ p) (C.tsubst2 a1 (.idIn φ p))
+    | idRec_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty d n} {a0 a1 : Tm d n} {C : Ty d (n + 2)} {dTerm : Tm d n}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
+        TyWf S Φ Γ A →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        TyWf S Φ (.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0))) C →
+        HasType S Φ Γ dTerm (C.tsubst2 a0 (.reflId a0)) →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (.id A.dshift a0.dshift a1.dshift) →
+        HasType S Φ Γ a (.id A a0 a1) →
+        TmEq S (φ :: Φ) Γ (t.dsubst1 r) a (.id A a0 a1) →
+        TmEq S Φ Γ (.idRec A a0 C dTerm (.fhcom (.id A a0 a1) r r' φ t a))
+          (idRecFhcomReduct A a0 a1 C dTerm r r' φ t a)
+          (C.tsubst2 a1 (.fhcom (.id A a0 a1) r r' φ t a))
+    | idRec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A A' : Ty d n} {a0 a0' a1 : Tm d n} {C C' : Ty d (n + 2)} {dTerm dTerm' e e' : Tm d n} :
+        TyWf S Φ Γ A →
+        TyEq S Φ Γ A A' →
+        HasType S Φ Γ a0 A →
+        TmEq S Φ Γ a0 a0' A →
+        TyWf S Φ (.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0))) C →
+        TyEq S Φ (.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0))) C C' →
+        TmEq S Φ Γ dTerm dTerm' (C.tsubst2 a0 (.reflId a0)) →
+        TmEq S Φ Γ e e' (.id A a0 a1) →
+        TmEq S Φ Γ (.idRec A a0 C dTerm e) (.idRec A' a0' C' dTerm' e') (C.tsubst2 a1 e)
+    | coeId_refl {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' : Dim d} {b : Tm d n} :
+        CofEntails Φ (.ceq r r') →
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ.dshift Γ.dshift a0 A →
+        HasType S Φ.dshift Γ.dshift a1 A →
+        HasType S Φ Γ b (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)) →
+        TmEq S Φ Γ (.coeId A a0 a1 r r' b) b (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r'))
+    | coeId_idIn {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' : Dim d} {φ : Cof d} {p : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ.dshift Γ.dshift a0 A →
+        HasType S Φ.dshift Γ.dshift a1 A →
+        HasType S Φ Γ p (.pathP (A.dsubst1 r).dshift (a0.dsubst1 r) (a1.dsubst1 r)) →
+        TmEq S (φ.dshift :: Φ.dshift) Γ.dshift (.papp p.dshift (.var 0)) (a0.dsubst1 r).dshift (A.dsubst1 r).dshift →
+        TmEq S Φ Γ (.coeId A a0 a1 r r' (.idIn φ p))
+          (coeIdIdInReduct A a0 a1 r r' φ p) (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r'))
+    | coeId_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' s s' : Dim d} {ψ : Cof d}
+        {v : Tm (d + 1) n} {c : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ.dshift Γ.dshift a0 A →
+        HasType S Φ.dshift Γ.dshift a1 A →
+        HasType S (ψ.dshift :: Φ.dshift) Γ.dshift v
+          (.id (A.dsubst1 r).dshift (a0.dsubst1 r).dshift (a1.dsubst1 r).dshift) →
+        HasType S Φ Γ c (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)) →
+        TmEq S (ψ :: Φ) Γ (v.dsubst1 s) c (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)) →
+        TmEq S Φ Γ (.coeId A a0 a1 r r' (.fhcom (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)) s s' ψ v c))
+          (coeIdFhcomReduct A a0 a1 r r' s s' ψ v c) (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r'))
+    | coeId_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A A' : Ty (d + 1) n} {a0 a0' a1 a1' : Tm (d + 1) n}
+        {r1 r2 r1' r2' : Dim d} {b1 b2 : Tm d n} :
+        TyEq S Φ.dshift Γ.dshift A A' →
+        TmEq S Φ.dshift Γ.dshift a0 a0' A →
+        TmEq S Φ.dshift Γ.dshift a1 a1' A →
+        CofEntails Φ (.ceq r1 r2) →
+        CofEntails Φ (.ceq r1' r2') →
+        TmEq S Φ Γ b1 b2 (.id (A.dsubst1 r1) (a0.dsubst1 r1) (a1.dsubst1 r1)) →
+        TmEq S Φ Γ (.coeId A a0 a1 r1 r1' b1) (.coeId A' a0' a1' r2 r2' b2)
+          (.id (A.dsubst1 r1') (a0.dsubst1 r1') (a1.dsubst1 r1'))
+    | com_id {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {a0 a1 : Tm (d + 1) n} {r r' : Dim d} {φ : Cof d}
+        {u : Tm (d + 1) n} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        HasType S Φ.dshift Γ.dshift a0 A →
+        HasType S Φ.dshift Γ.dshift a1 A →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.id A a0 a1) →
+        HasType S Φ Γ b (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)) →
+        TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)) →
+        TmEq S Φ Γ (.com (.id A a0 a1) r r' φ u b)
+          (comIdReduct A a0 a1 r r' φ u b) (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r'))
+    | lift_cId {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a0 a1 : Tm d n} :
+        HasType S Φ Γ a (.u l) →
+        HasType S Φ Γ a0 (.el a) →
+        HasType S Φ Γ a1 (.el a) →
+        TmEq S Φ Γ (.lift (.cId a a0 a1)) (.cId (.lift a) a0 a1) (.u (.succ l))
+    | cId_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' a0 a0' a1 a1' : Tm d n} :
+        TmEq S Φ Γ a a' (.u l) →
+        TmEq S Φ Γ a0 a0' (.el a) →
+        TmEq S Φ Γ a1 a1' (.el a) →
+        TmEq S Φ Γ (.cId a a0 a1) (.cId a' a0' a1') (.u l)
 end
 
 /-! ## Global Signature Well-Formedness (`SigWf`) & Fragment Aliases -/

@@ -153,6 +153,9 @@ mutual
     | .list _, h => congrArg Ty.list (ty_lmap_of_lvlScoped0 f h)
     | .susp _, h => congrArg Ty.susp (ty_lmap_of_lvlScoped0 f h)
     | .trunc _, h => congrArg Ty.trunc (ty_lmap_of_lvlScoped0 f h)
+    | .id _ _ _, h => by
+        simp only [Ty.lvlScoped, Bool.and_eq_true] at h
+        simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
 
   private theorem tm_lmap_of_lvlScoped0 (f : Nat → Lvl) {d n : Nat} :
       ∀ {t : Tm d n}, t.lvlScoped 0 = true → t.lmap f = t
@@ -266,6 +269,18 @@ mutual
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
     | .cTrunc _, h => congrArg Tm.cTrunc (tm_lmap_of_lvlScoped0 f h)
+    | .idIn φ _, h => congrArg (Tm.idIn φ) (tm_lmap_of_lvlScoped0 f h)
+    | .idRec _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
+          ty_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .coeId _ _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .cId _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
 end
 
 /-- Parameterized Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
@@ -405,6 +420,7 @@ private theorem dataTy_eq_of_noErased {d n : Nat} :
       A = D.toTy ∧ eraseShape A = D.toEShape
   | .empty, _, hE, _, _, _ => by cases hE
   | .pathP _ _ _, _, _, _, hEr, _ => by cases hEr
+  | .id _ _ _, _, _, _, hEr, _ => by cases hEr
   | .u _, _, _, hF2, _, _ => by cases hF2
   | .el _, _, _, hF2, _, _ => by cases hF2
   | .glue _ _ _ _, _, _, hF2, _, _ => by cases hF2
@@ -549,7 +565,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
           obtain ⟨f_step, B_next, hApp, hE', hF2', hNP', hIR', hRel'⟩ :=
             extRelSh_peelSig_arr hSig s1 hSh1 hE.1 hF2.1 hNoPre hToIR hf1 hRep
           exact ⟨f_step, B_next, fun h => ApplyNoPrecond.fst (hApp h), hE', hF2', hNP', hIR', hRel'⟩
-      | empty | unit | bool | nat | sum _ _ | list _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ =>
+      | empty | unit | bool | nat | sum _ _ | list _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ | id _ _ _ =>
           simp [eraseShape] at hSh
       | pi A1 A2 =>
           dsimp only [eraseShape] at hSh
@@ -577,7 +593,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
           obtain ⟨f_step, B_next, hApp, hE'', hF2'', hNP', hIR', hRel'⟩ :=
             extRelSh_peelSig_arr hSig s2 hSh2' hE2' hF2' hNoPre hToIR hf2 hRep
           exact ⟨f_step, B_next, fun h => ApplyNoPrecond.snd (hApp h), hE'', hF2'', hNP', hIR', hRel'⟩
-      | empty | unit | bool | nat | sum _ _ | list _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ =>
+      | empty | unit | bool | nat | sum _ _ | list _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ | id _ _ _ =>
           simp [eraseShape] at hSh
       | pi A1 A2 =>
           dsimp only [eraseShape] at hSh
@@ -615,7 +631,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
                   · rw [hSh2']; exact hNoPre.2
                   · rw [hSh2']; exact h2ir
                   · rw [hSh2']; exact hApp
-      | empty | unit | bool | nat | sum _ _ | list _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ =>
+      | empty | unit | bool | nat | sum _ _ | list _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ | id _ _ _ =>
           simp [eraseShape] at hSh
       | sigma A1 A2 =>
           dsimp only [eraseShape] at hSh

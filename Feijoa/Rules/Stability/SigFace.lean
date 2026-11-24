@@ -86,6 +86,7 @@ mutual
     | _, _, _, _, _, .s1 hΓ => .s1 (hΓ.sigWeaken hS)
     | _, _, _, _, _, .susp hA => .susp (hA.sigWeaken hS)
     | _, _, _, _, _, .trunc hA => .trunc (hA.sigWeaken hS)
+    | _, _, _, _, _, .id hA h0 h1 => .id (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
 
   theorem HasType.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -164,6 +165,13 @@ mutual
         .truncRec (hA.sigWeaken hS) (hC.sigWeaken hS) (hf.sigWeaken hS) (hsq.sigWeaken hS) (hx.sigWeaken hS)
     | _, _, _, _, _, _, .coeTrunc hA hb => .coeTrunc (hA.sigWeaken hS) (hb.sigWeaken hS)
     | _, _, _, _, _, _, .cTrunc ha => .cTrunc (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .idIn hA h0 h1 hp hc =>
+        .idIn (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS) (hp.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, .idRec hA h0 hC hd he =>
+        .idRec (hA.sigWeaken hS) (h0.sigWeaken hS) (hC.sigWeaken hS) (hd.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, .coeId hA h0 h1 hb =>
+        .coeId (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .cId ha h0 h1 => .cId (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
     | _, _, _, _, _, _, .conv ht hAB => .conv (ht.sigWeaken hS) (hAB.sigWeaken hS)
 
   theorem TyEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
@@ -216,6 +224,9 @@ mutual
     | _, _, _, _, _, _, .trunc h => .trunc (h.sigWeaken hS)
     | _, _, _, _, _, _, .el_cTrunc ha => .el_cTrunc (ha.sigWeaken hS)
     | _, _, _, _, _, _, .trunc_inj h => .trunc_inj (h.sigWeaken hS)
+    | _, _, _, _, _, _, .id hA h0 h1 => .id (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cId ha h0 h1 => .el_cId (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, .id_inj_ty h => .id_inj_ty (h.sigWeaken hS)
 
   theorem TmEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -473,6 +484,33 @@ mutual
         .com_trunc (hA.sigWeaken hS) (hu.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
     | _, _, _, _, _, _, _, .lift_cTrunc ha => .lift_cTrunc (ha.sigWeaken hS)
     | _, _, _, _, _, _, _, .cTrunc_cong ha => .cTrunc_cong (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .id_inj_left h => .id_inj_left (h.sigWeaken hS)
+    | _, _, _, _, _, _, _, .id_inj_right h => .id_inj_right (h.sigWeaken hS)
+    | _, _, _, _, _, _, _, .idIn_cong hA h0 h1 hφ hp hc =>
+        .idIn_cong (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS) hφ (hp.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, _, .idRec_idIn hA h0 h1 hC hd hp hc =>
+        .idRec_idIn (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+          (hC.sigWeaken hS) (hd.sigWeaken hS) (hp.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, _, .idRec_fhcom hA h0 h1 hC hd ht ha hcap =>
+        .idRec_fhcom (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+          (hC.sigWeaken hS) (hd.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .idRec_cong hAwf hA h0wf h0 hCwf hC hd he =>
+        .idRec_cong (hAwf.sigWeaken hS) (hA.sigWeaken hS) (h0wf.sigWeaken hS) (h0.sigWeaken hS)
+          (hCwf.sigWeaken hS) (hC.sigWeaken hS) (hd.sigWeaken hS) (he.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeId_refl hrr' hA h0 h1 hb =>
+        .coeId_refl hrr' (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeId_idIn hA h0 h1 hp hc =>
+        .coeId_idIn (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS) (hp.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeId_fhcom hA h0 h1 hv hc hcap =>
+        .coeId_fhcom (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+          (hv.sigWeaken hS) (hc.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coeId_cong hA h0 h1 hr hr' hb =>
+        .coeId_cong (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS) hr hr' (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .com_id hA h0 h1 hu hb hcap =>
+        .com_id (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+          (hu.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cId ha h0 h1 => .lift_cId (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cId_cong ha h0 h1 => .cId_cong (ha.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
 end
 
 /-! ## 2. `SigWf` Declaration Lookup Lemmas -/
@@ -560,6 +598,7 @@ mutual
     | _, _, _, _, _, .s1 hΓ, _, hΨ => .s1 (hΓ.faceCut hΨ)
     | _, _, _, _, _, .susp hA, _, hΨ => .susp (hA.faceCut hΨ)
     | _, _, _, _, _, .trunc hA, _, hΨ => .trunc (hA.faceCut hΨ)
+    | _, _, _, _, _, .id hA h0 h1, _, hΨ => .id (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
 
   theorem HasType.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → HasType S Ψ Γ t A
@@ -632,6 +671,13 @@ mutual
         .truncRec (hA.faceCut hΨ) (hC.faceCut hΨ) (hf.faceCut hΨ) (hsq.faceCut hΨ) (hx.faceCut hΨ)
     | _, _, _, _, _, _, .coeTrunc hA hb, _, hΨ => .coeTrunc (hA.faceCut hΨ.lift) (hb.faceCut hΨ)
     | _, _, _, _, _, _, .cTrunc ha, _, hΨ => .cTrunc (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .idIn hA h0 h1 hp hc, _, hΨ =>
+        .idIn (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ) (hp.faceCut hΨ) (hc.faceCut hΨ.lift.cons)
+    | _, _, _, _, _, _, .idRec hA h0 hC hd he, _, hΨ =>
+        .idRec (hA.faceCut hΨ) (h0.faceCut hΨ) (hC.faceCut hΨ) (hd.faceCut hΨ) (he.faceCut hΨ)
+    | _, _, _, _, _, _, .coeId hA h0 h1 hb, _, hΨ =>
+        .coeId (hA.faceCut hΨ.lift) (h0.faceCut hΨ.lift) (h1.faceCut hΨ.lift) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .cId ha h0 h1, _, hΨ => .cId (ha.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
     | _, _, _, _, _, _, .conv ht hAB, _, hΨ => .conv (ht.faceCut hΨ) (hAB.faceCut hΨ)
 
   theorem TyEq.faceCut {S : Sig} :
@@ -683,6 +729,9 @@ mutual
     | _, _, _, _, _, _, .trunc h, _, hΨ => .trunc (h.faceCut hΨ)
     | _, _, _, _, _, _, .el_cTrunc ha, _, hΨ => .el_cTrunc (ha.faceCut hΨ)
     | _, _, _, _, _, _, .trunc_inj h, _, hΨ => .trunc_inj (h.faceCut hΨ)
+    | _, _, _, _, _, _, .id hA h0 h1, _, hΨ => .id (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cId ha h0 h1, _, hΨ => .el_cId (ha.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, .id_inj_ty h, _, hΨ => .id_inj_ty (h.faceCut hΨ)
 
   theorem TmEq.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TmEq S Ψ Γ t u A
@@ -944,6 +993,38 @@ mutual
         .com_trunc (hA.faceCut hΨ.lift) (hu.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
     | _, _, _, _, _, _, _, .lift_cTrunc ha, _, hΨ => .lift_cTrunc (ha.faceCut hΨ)
     | _, _, _, _, _, _, _, .cTrunc_cong ha, _, hΨ => .cTrunc_cong (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .id_inj_left h, _, hΨ => .id_inj_left (h.faceCut hΨ)
+    | _, _, _, _, _, _, _, .id_inj_right h, _, hΨ => .id_inj_right (h.faceCut hΨ)
+    | _, _, _, _, _, _, _, .idIn_cong hA h0 h1 hφ hp hc, _, hΨ =>
+        .idIn_cong (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ) (hφ.cut_all hΨ)
+          (hp.faceCut hΨ) (hc.faceCut hΨ.lift.cons)
+    | _, _, _, _, _, _, _, .idRec_idIn hA h0 h1 hC hd hp hc, _, hΨ =>
+        .idRec_idIn (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
+          (hC.faceCut hΨ) (hd.faceCut hΨ) (hp.faceCut hΨ) (hc.faceCut hΨ.lift.cons)
+    | _, _, _, _, _, _, _, .idRec_fhcom hA h0 h1 hC hd ht ha hcap, _, hΨ =>
+        .idRec_fhcom (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
+          (hC.faceCut hΨ) (hd.faceCut hΨ) (ht.faceCut hΨ.lift.cons) (ha.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .idRec_cong hAwf hA h0wf h0 hCwf hC hd he, _, hΨ =>
+        .idRec_cong (hAwf.faceCut hΨ) (hA.faceCut hΨ) (h0wf.faceCut hΨ) (h0.faceCut hΨ)
+          (hCwf.faceCut hΨ) (hC.faceCut hΨ) (hd.faceCut hΨ) (he.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coeId_refl hrr' hA h0 h1 hb, _, hΨ =>
+        .coeId_refl (hrr'.cut_all hΨ) (hA.faceCut hΨ.lift) (h0.faceCut hΨ.lift) (h1.faceCut hΨ.lift) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coeId_idIn hA h0 h1 hp hc, _, hΨ =>
+        .coeId_idIn (hA.faceCut hΨ.lift) (h0.faceCut hΨ.lift) (h1.faceCut hΨ.lift)
+          (hp.faceCut hΨ) (hc.faceCut hΨ.lift.cons)
+    | _, _, _, _, _, _, _, .coeId_fhcom hA h0 h1 hv hc hcap, _, hΨ =>
+        .coeId_fhcom (hA.faceCut hΨ.lift) (h0.faceCut hΨ.lift) (h1.faceCut hΨ.lift)
+          (hv.faceCut hΨ.lift.cons) (hc.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .coeId_cong hA h0 h1 hr hr' hb, _, hΨ =>
+        .coeId_cong (hA.faceCut hΨ.lift) (h0.faceCut hΨ.lift) (h1.faceCut hΨ.lift)
+          (hr.cut_all hΨ) (hr'.cut_all hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .com_id hA h0 h1 hu hb hcap, _, hΨ =>
+        .com_id (hA.faceCut hΨ.lift) (h0.faceCut hΨ.lift) (h1.faceCut hΨ.lift)
+          (hu.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .lift_cId ha h0 h1, _, hΨ =>
+        .lift_cId (ha.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cId_cong ha h0 h1, _, hΨ =>
+        .cId_cong (ha.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
 end
 
 theorem CtxWf.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (φ : Cof d)

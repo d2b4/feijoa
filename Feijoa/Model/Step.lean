@@ -289,6 +289,27 @@ mutual
         r ≠ r' → s ≠ s' → cofEvalId ψ = false →
         Step S (.coeTrunc A r r' (.fhcom (.trunc A0) s s' ψ v c))
           (coeTruncFhcomReduct A r r' s s' ψ v c)
+    | idRec_idIn {d : Nat} (A : Ty d 0) (a0 : Tm d 0) (C : Ty d 2) (dTerm : Tm d 0)
+        (φ : Cof d) (p : Tm d 0) :
+        Step S (.idRec A a0 C dTerm (.idIn φ p)) (idRecIdInReduct A a0 C dTerm φ p)
+    | idRec_fhcom {d : Nat} (A A0 : Ty d 0) (a0 x0 x1 : Tm d 0) (C : Ty d 2) (dTerm : Tm d 0)
+        (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (a : Tm d 0) :
+        r ≠ r' → cofEvalId φ = false →
+        Step S (.idRec A a0 C dTerm (.fhcom (.id A0 x0 x1) r r' φ t a))
+          (idRecFhcomReduct A a0 x1 C dTerm r r' φ t a)
+    | coeId_refl {d : Nat} (A : Ty (d + 1) 0) (a0 a1 : Tm (d + 1) 0) (r r' : Dim d) (b : Tm d 0) :
+        r = r' →
+        Step S (.coeId A a0 a1 r r' b) b
+    | coeId_idIn {d : Nat} (A : Ty (d + 1) 0) (a0 a1 : Tm (d + 1) 0) (r r' : Dim d)
+        (φ : Cof d) (p : Tm d 0) :
+        r ≠ r' →
+        Step S (.coeId A a0 a1 r r' (.idIn φ p)) (coeIdIdInReduct A a0 a1 r r' φ p)
+    | coeId_fhcom {d : Nat} (A : Ty (d + 1) 0) (a0 a1 : Tm (d + 1) 0)
+        (A0 : Ty d 0) (x0 x1 : Tm d 0) (r r' s s' : Dim d)
+        (ψ : Cof d) (v : Tm (d + 1) 0) (c : Tm d 0) :
+        r ≠ r' → s ≠ s' → cofEvalId ψ = false →
+        Step S (.coeId A a0 a1 r r' (.fhcom (.id A0 x0 x1) s s' ψ v c))
+          (coeIdFhcomReduct A a0 a1 r r' s s' ψ v c)
     | app_lam {d : Nat} (A : Ty d 0) (t : Tm d 1) (u : Tm d 0) :
         Step S (.app (.lam A t) u) (t.tsubst1 u)
     | fst_pair {d : Nat} (t u : Tm d 0) :
@@ -338,6 +359,14 @@ mutual
     | fhcom_trunc_face {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = true →
         Step S (.fhcom (.trunc A) r r' φ t b) (t.dsubst1 r')
+    | fhcom_id_refl {d : Nat} (A : Ty d 0) (a0 a1 : Tm d 0) (r r' : Dim d) (φ : Cof d)
+        (t : Tm (d + 1) 0) (b : Tm d 0) :
+        r = r' →
+        Step S (.fhcom (.id A a0 a1) r r' φ t b) b
+    | fhcom_id_face {d : Nat} (A : Ty d 0) (a0 a1 : Tm d 0) (r r' : Dim d) (φ : Cof d)
+        (t : Tm (d + 1) 0) (b : Tm d 0) :
+        r ≠ r' → cofEvalId φ = true →
+        Step S (.fhcom (.id A a0 a1) r r' φ t b) (t.dsubst1 r')
     -- Dependent Kan composition (`com`) across all F3 type formers
     | com_refl {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         r = r' →
@@ -425,6 +454,10 @@ mutual
         (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = false →
         Step S (.com (.trunc A) r r' φ t b) (comTruncReduct A r r' φ t b)
+    | com_id {d : Nat} (A : Ty (d + 1) 0) (a0 a1 : Tm (d + 1) 0) (r r' : Dim d) (φ : Cof d)
+        (t : Tm (d + 1) 0) (b : Tm d 0) :
+        r ≠ r' → cofEvalId φ = false →
+        Step S (.com (.id A a0 a1) r r' φ t b) (comIdReduct A a0 a1 r r' φ t b)
     -- Evaluation-context congruence steps
     | emptyRec_step {d : Nat} {C : Ty d 1} {t t' : Tm d 0} :
         Step S t t' → Step S (.emptyRec C t) (.emptyRec C t')
@@ -446,6 +479,10 @@ mutual
         Step S x x' → Step S (.truncRec C f sq x) (.truncRec C f sq x')
     | coeTrunc_step {d : Nat} {A : Ty (d + 1) 0} {r r' : Dim d} {b b' : Tm d 0} :
         r ≠ r' → Step S b b' → Step S (.coeTrunc A r r' b) (.coeTrunc A r r' b')
+    | idRec_step {d : Nat} {A : Ty d 0} {a0 : Tm d 0} {C : Ty d 2} {dTerm e e' : Tm d 0} :
+        Step S e e' → Step S (.idRec A a0 C dTerm e) (.idRec A a0 C dTerm e')
+    | coeId_step {d : Nat} {A : Ty (d + 1) 0} {a0 a1 : Tm (d + 1) 0} {r r' : Dim d} {b b' : Tm d 0} :
+        r ≠ r' → Step S b b' → Step S (.coeId A a0 a1 r r' b) (.coeId A a0 a1 r r' b')
     | app_step {d : Nat} {f f' u : Tm d 0} :
         Step S f f' → Step S (.app f u) (.app f' u)
     | fst_step {d : Nat} {p p' : Tm d 0} :
@@ -475,6 +512,7 @@ mutual
     | el_cS1 {d : Nat} (l : Lvl) : TyStep S (d := d) (.el (.cS1 l)) .s1
     | el_cSusp {d : Nat} (a : Tm d 0) : TyStep S (.el (.cSusp a)) (.susp (.el a))
     | el_cTrunc {d : Nat} (a : Tm d 0) : TyStep S (.el (.cTrunc a)) (.trunc (.el a))
+    | el_cId {d : Nat} (a a0 a1 : Tm d 0) : TyStep S (.el (.cId a a0 a1)) (.id (.el a) a0 a1)
     | el_lift {d : Nat} (a : Tm d 0) : TyStep S (.el (.lift a)) (.el a)
     | el_step {d : Nat} {a a' : Tm d 0} : Step S a a' → TyStep S (.el a) (.el a')
     | glue_face {d : Nat} (φ : Cof d) (T : Ty d 0) (e : Tm d 0) (B : Ty d 0) :
@@ -573,6 +611,17 @@ theorem not_step_fhcom_trunc {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ
   | fhcom_to_com _ _ _ _ _ _ hd => cases hd
   | fhcom_trunc_refl _ _ _ _ _ _ heq => exact hne heq
   | fhcom_trunc_face _ _ _ _ _ _ _ ht => rw [hφ] at ht; cases ht
+theorem not_tyStep_id {S : Sig} {d : Nat} {A : Ty d 0} {a0 a1 : Tm d 0} (W : Ty d 0) :
+    ¬ TyStep S (.id A a0 a1) W := by intro h; cases h
+theorem not_step_idIn {S : Sig} {d : Nat} {φ : Cof d} {p : Tm d 0} (v : Tm d 0) :
+    ¬ Step S (.idIn φ p) v := by intro h; cases h
+theorem not_step_fhcom_id {S : Sig} {d : Nat} {A : Ty d 0} {a0 a1 : Tm d 0} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) (v : Tm d 0) :
+    ¬ Step S (.fhcom (.id A a0 a1) r r' φ t a) v := by
+  intro h; cases h with
+  | fhcom_to_com _ _ _ _ _ _ hd => cases hd
+  | fhcom_id_refl _ _ _ _ _ _ _ _ heq => exact hne heq
+  | fhcom_id_face _ _ _ _ _ _ _ _ _ ht => rw [hφ] at ht; cases ht
 theorem not_tyStep_pi {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.pi A B) W := by intro h; cases h
 theorem not_tyStep_sigma {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.sigma A B) W := by intro h; cases h
 theorem not_tyStep_pathP {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {a0 a1 : Tm d 0} (W : Ty d 0) :
@@ -678,6 +727,30 @@ mutual
         | coeTrunc_refl _ _ _ _ heq => exact absurd heq hne
         | coeTrunc_fhcom => rfl
         | coeTrunc_step _ h => exact absurd h (not_step_fhcom_trunc hs hψ _)
+    | _, _, _, _, .idRec_idIn _ _ _ _ _ _, h2 => by
+        cases h2 with
+        | idRec_idIn => rfl
+        | idRec_step h => cases h
+    | _, _, _, _, .idRec_fhcom _ _ _ _ _ _ _ _ _ _ _ _ hne hφ, h2 => by
+        cases h2 with
+        | idRec_fhcom => rfl
+        | idRec_step h => exact absurd h (not_step_fhcom_id hne hφ _)
+    | _, _, _, _, .coeId_refl _ _ _ _ _ _ heq, h2 => by
+        cases h2 with
+        | coeId_refl => rfl
+        | coeId_idIn _ _ _ _ _ _ _ hne => exact absurd heq hne
+        | coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne _ _ => exact absurd heq hne
+        | coeId_step hne _ => exact absurd heq hne
+    | _, _, _, _, .coeId_idIn _ _ _ _ _ _ _ hne, h2 => by
+        cases h2 with
+        | coeId_refl _ _ _ _ _ _ heq => exact absurd heq hne
+        | coeId_idIn => rfl
+        | coeId_step _ h => cases h
+    | _, _, _, _, .coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne hs hψ, h2 => by
+        cases h2 with
+        | coeId_refl _ _ _ _ _ _ heq => exact absurd heq hne
+        | coeId_fhcom => rfl
+        | coeId_step _ h => exact absurd h (not_step_fhcom_id hs hψ _)
     | _, _, _, _, .app_lam _ _ _, h2 => by cases h2 with | app_lam => rfl | app_step h => cases h
     | _, _, _, _, .fst_pair _ _, h2 => by cases h2 with | fst_pair => rfl | fst_step h => cases h
     | _, _, _, _, .snd_pair _ _, h2 => by cases h2 with | snd_pair => rfl | snd_step h => cases h
@@ -714,6 +787,8 @@ mutual
         | fhcom_susp_face => cases hd
         | fhcom_trunc_refl => cases hd
         | fhcom_trunc_face => cases hd
+        | fhcom_id_refl => cases hd
+        | fhcom_id_face => cases hd
     | _, _, _, _, .fhcom_susp_refl _ _ _ _ _ _ heq, h2 => by
         cases h2 with
         | fhcom_to_com _ _ _ _ _ _ hd => cases hd
@@ -734,6 +809,16 @@ mutual
         | fhcom_to_com _ _ _ _ _ _ hd => cases hd
         | fhcom_trunc_refl _ _ _ _ _ _ heq => exact absurd heq hne
         | fhcom_trunc_face => rfl
+    | _, _, _, _, .fhcom_id_refl _ _ _ _ _ _ _ _ heq, h2 => by
+        cases h2 with
+        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
+        | fhcom_id_refl => rfl
+        | fhcom_id_face _ _ _ _ _ _ _ _ hne _ => exact absurd heq hne
+    | _, _, _, _, .fhcom_id_face _ _ _ _ _ _ _ _ hne hφ, h2 => by
+        cases h2 with
+        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
+        | fhcom_id_refl _ _ _ _ _ _ _ _ heq => exact absurd heq hne
+        | fhcom_id_face => rfl
     | _, _, _, _, .com_refl _ _ _ _ _ _ heq, h2 => by
         cases h2 with
         | com_refl => rfl
@@ -759,6 +844,7 @@ mutual
         | com_glue _ _ _ _ _ _ _ _ _ hne _ _ => exact absurd heq hne
         | com_susp _ _ _ _ _ _ hne _ => exact absurd heq hne
         | com_trunc _ _ _ _ _ _ hne _ => exact absurd heq hne
+        | com_id _ _ _ _ _ _ _ _ hne _ => exact absurd heq hne
     | _, _, _, _, .com_face _ _ _ _ _ _ hne hφ, h2 => by
         cases h2 with
         | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
@@ -784,6 +870,7 @@ mutual
         | com_glue _ _ _ _ _ _ _ _ _ _ hφ' _ => rw [hφ] at hφ'; cases hφ'
         | com_susp _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
         | com_trunc _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
+        | com_id _ _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
     | _, _, _, _, .com_ty_step hne hφ hty1, h2 => by
         cases h2 with
         | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
@@ -809,6 +896,7 @@ mutual
         | com_glue _ _ _ _ _ _ _ _ _ _ _ hα => exact absurd hty1 (not_tyStep_glue hα _)
         | com_susp => cases hty1
         | com_trunc => cases hty1
+        | com_id => cases hty1
     | _, _, _, _, .com_unit _ _ _ _ _ hne hφ, h2 => by
         cases h2 with
         | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
@@ -945,6 +1033,12 @@ mutual
         | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
         | com_ty_step _ _ hty => cases hty
         | com_trunc => rfl
+    | _, _, _, _, .com_id _ _ _ _ _ _ _ _ hne hφ, h2 => by
+        cases h2 with
+        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
+        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
+        | com_ty_step _ _ hty => cases hty
+        | com_id => rfl
     | _, _, _, _, .emptyRec_step hs1, h2 => by
         cases h2 with | emptyRec_step hs2 => exact congrArg _ (step_det hs1 hs2)
     | _, _, _, _, .boolRec_step hs1, h2 => by
@@ -1001,6 +1095,17 @@ mutual
         | coeTrunc_squash => cases hs1
         | coeTrunc_fhcom _ _ _ _ _ _ _ _ _ _ hs hψ => exact absurd hs1 (not_step_fhcom_trunc hs hψ _)
         | coeTrunc_step _ hs2 => rw [step_det hs1 hs2]
+    | _, _, _, _, .idRec_step hs1, h2 => by
+        cases h2 with
+        | idRec_idIn => cases hs1
+        | idRec_fhcom _ _ _ _ _ _ _ _ _ _ _ _ hne hφ => exact absurd hs1 (not_step_fhcom_id hne hφ _)
+        | idRec_step hs2 => rw [step_det hs1 hs2]
+    | _, _, _, _, .coeId_step hne hs1, h2 => by
+        cases h2 with
+        | coeId_refl _ _ _ _ _ _ heq => exact absurd heq hne
+        | coeId_idIn => cases hs1
+        | coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hψ => exact absurd hs1 (not_step_fhcom_id hs hψ _)
+        | coeId_step _ hs2 => rw [step_det hs1 hs2]
     | _, _, _, _, .app_step hs1, h2 => by
         cases h2 with
         | app_lam => cases hs1
@@ -1039,6 +1144,7 @@ mutual
     | _, _, _, _, .el_cS1 _, h2 => by cases h2 with | el_cS1 => rfl | el_step h => cases h
     | _, _, _, _, .el_cSusp _, h2 => by cases h2 with | el_cSusp => rfl | el_step h => cases h
     | _, _, _, _, .el_cTrunc _, h2 => by cases h2 with | el_cTrunc => rfl | el_step h => cases h
+    | _, _, _, _, .el_cId _ _ _, h2 => by cases h2 with | el_cId => rfl | el_step h => cases h
     | _, _, _, _, .el_lift _, h2 => by cases h2 with | el_lift => rfl | el_step h => cases h
     | _, _, _, _, .el_step hs1, h2 => by
         cases h2 with
@@ -1058,6 +1164,7 @@ mutual
         | el_cS1 => cases hs1
         | el_cSusp => cases hs1
         | el_cTrunc => cases hs1
+        | el_cId => cases hs1
         | el_lift => cases hs1
         | el_step hs2 => exact congrArg Ty.el (step_det hs1 hs2)
     | _, _, _, _, .glue_face _ _ _ _ _, h2 => by cases h2; rfl
@@ -1188,6 +1295,11 @@ mutual
     | _, _, _, .coeTrunc_inTrunc _ _ _ _ hne => .coeTrunc_inTrunc _ _ _ _ hne
     | _, _, _, .coeTrunc_squash _ _ _ _ _ _ hne => .coeTrunc_squash _ _ _ _ _ _ hne
     | _, _, _, .coeTrunc_fhcom _ _ _ _ _ _ _ _ _ hne hs hψ => .coeTrunc_fhcom _ _ _ _ _ _ _ _ _ hne hs hψ
+    | _, _, _, .idRec_idIn _ _ _ _ _ _ => .idRec_idIn _ _ _ _ _ _
+    | _, _, _, .idRec_fhcom _ _ _ _ _ _ _ _ _ _ _ _ hne hφ => .idRec_fhcom _ _ _ _ _ _ _ _ _ _ _ _ hne hφ
+    | _, _, _, .coeId_refl _ _ _ _ _ _ heq => .coeId_refl _ _ _ _ _ _ heq
+    | _, _, _, .coeId_idIn _ _ _ _ _ _ _ hne => .coeId_idIn _ _ _ _ _ _ _ hne
+    | _, _, _, .coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne hs hψ => .coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne hs hψ
     | _, _, _, .app_lam _ _ _ => .app_lam _ _ _
     | _, _, _, .fst_pair _ _ => .fst_pair _ _
     | _, _, _, .snd_pair _ _ => .snd_pair _ _
@@ -1204,6 +1316,8 @@ mutual
     | _, _, _, .fhcom_susp_face _ _ _ _ _ _ hne hφ => .fhcom_susp_face _ _ _ _ _ _ hne hφ
     | _, _, _, .fhcom_trunc_refl _ _ _ _ _ _ heq => .fhcom_trunc_refl _ _ _ _ _ _ heq
     | _, _, _, .fhcom_trunc_face _ _ _ _ _ _ hne hφ => .fhcom_trunc_face _ _ _ _ _ _ hne hφ
+    | _, _, _, .fhcom_id_refl _ _ _ _ _ _ _ _ heq => .fhcom_id_refl _ _ _ _ _ _ _ _ heq
+    | _, _, _, .fhcom_id_face _ _ _ _ _ _ _ _ hne hφ => .fhcom_id_face _ _ _ _ _ _ _ _ hne hφ
     | _, _, _, .com_refl _ _ _ _ _ _ heq => .com_refl _ _ _ _ _ _ heq
     | _, _, _, .com_face _ _ _ _ _ _ hne hφ => .com_face _ _ _ _ _ _ hne hφ
     | _, _, _, .com_ty_step hne hφ hty => .com_ty_step hne hφ (tyStep_sigPrefix hPre hty)
@@ -1227,6 +1341,7 @@ mutual
     | _, _, _, .com_glue _ _ _ _ _ _ _ _ _ hne hφ hα => .com_glue _ _ _ _ _ _ _ _ _ hne hφ hα
     | _, _, _, .com_susp _ _ _ _ _ _ hne hφ => .com_susp _ _ _ _ _ _ hne hφ
     | _, _, _, .com_trunc _ _ _ _ _ _ hne hφ => .com_trunc _ _ _ _ _ _ hne hφ
+    | _, _, _, .com_id _ _ _ _ _ _ _ _ hne hφ => .com_id _ _ _ _ _ _ _ _ hne hφ
     | _, _, _, .emptyRec_step hs => .emptyRec_step (step_sigPrefix hPre hs)
     | _, _, _, .boolRec_step hs => .boolRec_step (step_sigPrefix hPre hs)
     | _, _, _, .natRec_step hs => .natRec_step (step_sigPrefix hPre hs)
@@ -1237,6 +1352,8 @@ mutual
     | _, _, _, .coeSusp_step hne hs => .coeSusp_step hne (step_sigPrefix hPre hs)
     | _, _, _, .truncRec_step hs => .truncRec_step (step_sigPrefix hPre hs)
     | _, _, _, .coeTrunc_step hne hs => .coeTrunc_step hne (step_sigPrefix hPre hs)
+    | _, _, _, .idRec_step hs => .idRec_step (step_sigPrefix hPre hs)
+    | _, _, _, .coeId_step hne hs => .coeId_step hne (step_sigPrefix hPre hs)
     | _, _, _, .app_step hs => .app_step (step_sigPrefix hPre hs)
     | _, _, _, .fst_step hs => .fst_step (step_sigPrefix hPre hs)
     | _, _, _, .snd_step hs => .snd_step (step_sigPrefix hPre hs)
@@ -1258,6 +1375,7 @@ mutual
     | _, _, _, .el_cS1 l => .el_cS1 l
     | _, _, _, .el_cSusp a => .el_cSusp a
     | _, _, _, .el_cTrunc a => .el_cTrunc a
+    | _, _, _, .el_cId a a0 a1 => .el_cId a a0 a1
     | _, _, _, .el_lift a => .el_lift a
     | _, _, _, .el_step hs => .el_step (step_sigPrefix hPre hs)
     | _, _, _, .glue_face φ T e B hφ => .glue_face φ T e B hφ
@@ -1314,6 +1432,15 @@ theorem steps_truncRec {S : Sig} {d : Nat} {C : Ty d 1} {f : Tm d 1} {sq : Tm d 
 theorem steps_coeTrunc {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {r r' : Dim d} {b b' : Tm d 0}
     (hne : r ≠ r') (h : Steps S b b') : Steps S (.coeTrunc A r r' b) (.coeTrunc A r r' b') := by
   induction h with | refl => exact .refl | head hs _ ih => exact .head (.coeTrunc_step hne hs) ih
+
+theorem steps_idRec {S : Sig} {d : Nat} {A : Ty d 0} {a0 : Tm d 0} {C : Ty d 2} {dTerm e e' : Tm d 0}
+    (h : Steps S e e') : Steps S (.idRec A a0 C dTerm e) (.idRec A a0 C dTerm e') := by
+  induction h with | refl => exact .refl | head hs _ ih => exact .head (.idRec_step hs) ih
+
+theorem steps_coeId {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {a0 a1 : Tm (d + 1) 0}
+    {r r' : Dim d} {b b' : Tm d 0} (hne : r ≠ r') (h : Steps S b b') :
+    Steps S (.coeId A a0 a1 r r' b) (.coeId A a0 a1 r r' b') := by
+  induction h with | refl => exact .refl | head hs _ ih => exact .head (.coeId_step hne hs) ih
 
 theorem steps_app {S : Sig} {d : Nat} {f f' u : Tm d 0}
     (h : Steps S f f') : Steps S (.app f u) (.app f' u) := by

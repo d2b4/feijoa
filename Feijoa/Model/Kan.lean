@@ -3,11 +3,12 @@ import Feijoa.Model.Kan.PiSigmaPath
 import Feijoa.Model.Kan.Glue
 import Feijoa.Model.Kan.Susp
 import Feijoa.Model.Kan.Trunc
+import Feijoa.Model.Kan.Id
 import Feijoa.Model.Kan.Universe
 import Feijoa.Model.Kan.Equations
 
 /-!
 # Uniform Kan Fibrancy & Composition Equations (`Feijoa.Model.Kan`)
 
-Re-exports the modularized Kan fibrancy development (`Base`, `PiSigmaPath`, `Glue`, `Susp`, `Trunc`, `Universe`, `Equations`).
+Re-exports the modularized Kan fibrancy development (`Base`, `PiSigmaPath`, `Glue`, `Susp`, `Trunc`, `Id`, `Universe`, `Equations`).
 -/

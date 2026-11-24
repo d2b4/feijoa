@@ -750,6 +750,10 @@ theorem TyWf.inv_trunc {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A 
     TyWf S Φ Γ (.trunc A) → TyWf S Φ Γ A
   | .trunc hA => hA
 
+theorem TyWf.inv_id {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a0 a1 : Tm d n} :
+    TyWf S Φ Γ (.id A a0 a1) → TyWf S Φ Γ A ∧ HasType S Φ Γ a0 A ∧ HasType S Φ Γ a1 A
+  | .id hA h0 h1 => ⟨hA, h0, h1⟩
+
 /-! ### `F3` Helper Typing: `hfiber`, `isContr`, `isEquivTy`, `equivTy`, `idEquiv`, `comGlueReduct`, `comUReduct` -/
 
 private theorem ty_tshift_tren_lift_shift {d n : Nat} (A : Ty d n) :

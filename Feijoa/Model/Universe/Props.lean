@@ -113,6 +113,10 @@ theorem semTyAt_mono {S : Sig} {l1 l2 : Nat} (hle : l1 ≤ l2) {d : Nat}
     (fun hs10 hs20 _ ihA0 hBr => .trunc hs10 hs20 ihA0 fun ψ => by
       obtain ⟨_, _, hs1, hs2, _, ihA1, _, ihA2⟩ := hBr ψ
       exact .mk hs1 hs2 ihA1 ihA2)
+    (fun hs10 hs20 _ ihA0 ha00 hb00 ha10 hb10 hBr =>
+      .id hs10 hs20 ihA0 ha00 hb00 ha10 hb10 fun ψ => by
+        obtain ⟨_, _, _, _, _, _, hs1, hs2, _, ihA1, _, ihA2, ha0, hb0, ha1, hb1⟩ := hBr ψ
+        exact .mk hs1 hs2 ihA1 ihA2 ha0 hb0 ha1 hb1)
     h
 
 /-- Constructive PER extraction for a semantic type `A` at level `l` (no `Classical.choice`). -/
@@ -198,6 +202,24 @@ theorem semTyAt_trunc {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
     .mk .refl .refl
       (semTyAt_dsubst ψ (semTyAt_refl_left hA))
       (semTyAt_dsubst ψ (semTyAt_refl_right hA))
+
+theorem semTyAt_id {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {a0 a1 b0 b1 : Tm d 0}
+    {RA : CubPer d}
+    (hA : SemTyAt S l A1 A2 RA)
+    (h0 : RA.rel DSub.id a0 b0)
+    (h1 : RA.rel DSub.id a1 b1) :
+    SemTyAt S l (.id A1 a0 a1) (.id A2 b0 b1) (IdPer S RA a0 a1) := by
+  have hAv := semTyAt_valid hA
+  refine .id .refl .refl hA (hAv.refl_left h0) (hAv.sym h0) (hAv.refl_left h1) (hAv.sym h1) fun ψ => ?_
+  have h0ψ : (RA.res ψ).rel DSub.id (a0.dsubst ψ) (b0.dsubst ψ) := by
+    rw [CubPer.res_rel, DSub.id_comp]; exact hAv.res ψ h0
+  have h1ψ : (RA.res ψ).rel DSub.id (a1.dsubst ψ) (b1.dsubst ψ) := by
+    rw [CubPer.res_rel, DSub.id_comp]; exact hAv.res ψ h1
+  have hAvψ := hAv.res_valid ψ
+  exact .mk .refl .refl
+    (semTyAt_dsubst ψ (semTyAt_refl_left hA))
+    (semTyAt_dsubst ψ (semTyAt_refl_right hA))
+    (hAvψ.refl_left h0ψ) (hAvψ.sym h0ψ) (hAvψ.refl_left h1ψ) (hAvψ.sym h1ψ)
 
 theorem semTyAt_pi {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {B1 B2 : Ty d 1}
     {RA : CubPer d} {RB : FamPer d}
@@ -373,6 +395,22 @@ theorem semTyAt_trunc_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R : CubPer d}
     cases tySteps_nf_eq hs20 not_tyStep_trunc
     exact ⟨_, hA0, rfl⟩
   | _ => sem_contra_l TySteps.refl not_tyStep_trunc
+
+theorem semTyAt_id_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {a0 a1 b0 b1 : Tm d 0}
+    {R : CubPer d} (h : SemTyAt S l (.id A1 a0 a1) (.id A2 b0 b1) R) :
+    ∃ RA : CubPer d,
+      SemTyAt S l A1 A2 RA ∧
+      RA.rel DSub.id a0 b0 ∧
+      RA.rel DSub.id a1 b1 ∧
+      R = IdPer S RA a0 a1 := by
+  cases h with
+  | @id _ _ _ _ _ c0 c1 _ _ _ _ RA hs10 hs20 hA0 ha0 hb0 ha1 hb1 _ =>
+    cases tySteps_nf_eq hs10 not_tyStep_id
+    cases tySteps_nf_eq hs20 not_tyStep_id
+    have hAv := semTyAt_valid hA0
+    exact ⟨RA, hA0, hAv.trans ha0 (hAv.sym hb0), hAv.trans ha1 (hAv.sym hb1),
+      idPer_eq hAv (hAv.sym ha0) (hAv.sym ha1)⟩
+  | _ => sem_contra_l TySteps.refl not_tyStep_id
 
 theorem semTyAt_pi_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {B1 B2 : Ty d 1} {R : CubPer d}
     (h : SemTyAt S l (.pi A1 B1) (.pi A2 B2) R) :

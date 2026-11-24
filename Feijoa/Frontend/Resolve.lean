@@ -1933,6 +1933,7 @@ mutual
     | .list A => tyDeps A
     | .susp A => tyDeps A
     | .trunc A => tyDeps A
+    | .id A a0 a1 => tyDeps A ++ tmDeps a0 ++ tmDeps a1
 
   /-- Direct `DeclId` references occurring syntactically in a core term. -/
   def tmDeps {d n : Nat} : Tm d n → List DeclId
@@ -1974,6 +1975,10 @@ mutual
     | .truncRec C f sq x => tyDeps C ++ tmDeps f ++ tmDeps sq ++ tmDeps x
     | .coeTrunc A _ _ b => tyDeps A ++ tmDeps b
     | .cTrunc a => tmDeps a
+    | .idIn _ p => tmDeps p
+    | .idRec A a0 C dTerm e => tyDeps A ++ tmDeps a0 ++ tyDeps C ++ tmDeps dTerm ++ tmDeps e
+    | .coeId A a0 a1 _ _ b => tyDeps A ++ tmDeps a0 ++ tmDeps a1 ++ tmDeps b
+    | .cId a a0 a1 => tmDeps a ++ tmDeps a0 ++ tmDeps a1
 end
 
 /-- Direct `DeclId` references occurring in a core declaration's type or body. -/
@@ -2000,6 +2005,8 @@ mutual
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
     | .trunc A => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
+    | .id A a0 a1 => by
+        simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A, tmDeps_dsubst σ a0, tmDeps_dsubst σ a1]
 
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
@@ -2059,6 +2066,16 @@ mutual
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ f, tmDeps_dsubst σ sq, tmDeps_dsubst σ x]
     | .coeTrunc A _ _ b => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ b]
+    | .idIn _ p => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ p]
+    | .idRec A a0 C dTerm e => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ A, tmDeps_dsubst σ a0, tyDeps_dsubst σ C,
+          tmDeps_dsubst σ dTerm, tmDeps_dsubst σ e]
+    | .coeId A a0 a1 _ _ b => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst (DSub.lift σ) a0,
+          tmDeps_dsubst (DSub.lift σ) a1, tmDeps_dsubst σ b]
+    | .cId a a0 a1 => by
+        simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a, tmDeps_dsubst σ a0, tmDeps_dsubst σ a1]
 end
 
 mutual

@@ -34,6 +34,7 @@ mutual
     | s1 : Ty d n
     | susp (A : Ty d n) : Ty d n
     | trunc (A : Ty d n) : Ty d n
+    | id (A : Ty d n) (a0 a1 : Tm d n) : Ty d n
     deriving DecidableEq, Repr
 
   /-- Well-scoped `F1`–`F3` terms with `d` dimension variables and `n` local term variables. -/
@@ -95,6 +96,10 @@ mutual
     | truncRec (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (x : Tm d n) : Tm d n
     | coeTrunc (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n
     | cTrunc (a : Tm d n) : Tm d n
+    | idIn (φ : Cof d) (p : Tm d n) : Tm d n
+    | idRec (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm e : Tm d n) : Tm d n
+    | coeId (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n
+    | cId (a a0 a1 : Tm d n) : Tm d n
     deriving DecidableEq, Repr
 end
 
@@ -104,17 +109,17 @@ def Ty.isDiscreteHead {d n : Nat} : Ty d n → Bool
   | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 => true
   | _ => false
 
-/-- Whether `A` admits formal homogeneous composition `fhcom A` (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`).
-    Parameterized HITs (`Susp`, `Trunc`) have `hasFhcom = true` and `isDiscreteHead = false` so `com_susp`/`com_trunc`
-    never collide with constant-line `com_fhcom` (`rule-sheet.md` §5.1). -/
+/-- Whether `A` admits formal homogeneous composition `fhcom A` (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`).
+    Parameterized HITs (`Susp`, `Trunc`) and Swan's `Id` have `hasFhcom = true` and `isDiscreteHead = false`
+    so `com_susp`/`com_trunc`/`com_id` never collide with constant-line `com_fhcom` (`rule-sheet.md` §§5, 7). -/
 def Ty.hasFhcom {d n : Nat} : Ty d n → Bool
-  | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ => true
+  | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => true
   | _ => false
 
-/-- Whether the outer type skeleton of `A` lies strictly within Fragment `F2`/`List`
+/-- Whether the outer type skeleton of `A` lies strictly within Fragment `F2`/`List`/`Id`
     (no `U l`, `El`, `Glue`, `S1`, `Susp`, or `Trunc` type constructors), ensuring dimension-invariant type erasure. -/
 def Ty.isF2Skeleton {d n : Nat} : Ty d n → Bool
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ => true
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .id _ _ _ => true
   | .sum A B | .pi A B | .sigma A B => A.isF2Skeleton && B.isF2Skeleton
   | .list A => A.isF2Skeleton
   | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ => false

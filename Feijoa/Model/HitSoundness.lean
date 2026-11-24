@@ -1239,4 +1239,329 @@ theorem trunc_no_choice_bool {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
     .plam (.bool hNil1) hBody hEnd0 hEnd1
   exact path_bool_disjoint hAF hSig _ hPath
 
+/-! ## 4. Swan's Identity Type Soundness (`id_bool_disjoint` & `id_s1_not_uip`) -/
+
+private theorem idRel_exists_pathP {S : Sig} {d k : Nat} {RA : CubPer d} (hAv : PerValid S RA)
+    {a0 a1 : Tm d 0} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : IdRel S RA a0 a1 ψ t1 t2) :
+    ∃ p : Tm k 0, (PathPPer RA.dshift a0 a1).rel ψ p p := by
+  refine IdRel.ind (fun {_} ψ _ _ => ∃ p, (PathPPer RA.dshift a0 a1).rel ψ p p)
+    ?_ ?_ ?_ ?_ ?_ h
+  · intro _ _ _ _ p1 _ _ hp _
+    exact ⟨p1, (perValid_pathP (hAv.res_valid DSub.shift)).refl_left hp⟩
+  · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ iha _ _
+    exact iha
+  · intro _ _ _ _ _ _ _ ih' _; exact ih'
+  · intro _ _ _ _ _ ih; exact ih
+  · intro _ _ _ _ _ _ _ ih1 _; exact ih1
+
+/-- **Swan `Id` boolean disjointness (`F5c`):** no closed term inhabits `Id Bool true false`
+    under any assumption-free well-formed signature. -/
+theorem id_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0), ¬ HasType S [] .nil p (.id .bool .true .false) := by
+  intro p hp
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
+  have hIdTy : SemTyAt S 0 (d := 0) (.id .bool .true .false) (.id .bool .true .false)
+      (IdPer S (BoolPer S) .true .false) :=
+    semTyAt_id (semTyAt_bool (l := 0))
+      (Or.inl fun _ => by simp only [Tm.dsubst]; exact ⟨.refl, .refl⟩)
+      (Or.inr fun _ => by simp only [Tm.dsubst]; exact ⟨.refl, .refl⟩)
+  have hRel : IdRel S (BoolPer S) .true .false DSub.id p p := closed_eval hpOk hIdTy
+  obtain ⟨q, hLine, h0, h1⟩ := idRel_exists_pathP (perValid_bool (d := 0)) hRel
+  have h1Cube := hLine (DSub.closed (d := 1)) (.var 0)
+  have hDsub0 : (Tm.papp (q.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .zero) =
+      Tm.papp q .zero := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.zero : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hDsub1 : (Tm.papp (q.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .one) =
+      Tm.papp q .one := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.one : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  rcases h1Cube with hAllTrue | hAllFalse
+  · have ⟨hq1True, _⟩ := hAllTrue (DSub.single .one)
+    rw [hDsub1] at hq1True
+    rcases h1 with h1t | h1f
+    · have ⟨_, hft⟩ := h1t DSub.id
+      rw [Tm.dsubst_id, Tm.dsubst_id] at hft
+      cases steps_nf_eq hft not_step_false
+    · have ⟨hq1False, _⟩ := h1f DSub.id
+      rw [Tm.dsubst_id] at hq1False
+      cases steps_det_nf hq1True hq1False not_step_true not_step_false
+  · have ⟨hq0False, _⟩ := hAllFalse (DSub.single .zero)
+    rw [hDsub0] at hq0False
+    rcases h0 with h0t | h0f
+    · have ⟨hq0True, _⟩ := h0t DSub.id
+      rw [Tm.dsubst_id] at hq0True
+      cases steps_det_nf hq0True hq0False not_step_true not_step_false
+    · have ⟨_, htf⟩ := h0f DSub.id
+      rw [Tm.dsubst_id, Tm.dsubst_id] at htf
+      cases steps_nf_eq htf not_step_true
+
+private inductive IdS1Eval (S : Sig) : {k : Nat} → Int → Tm k 0 → Prop where
+  | idIn {k : Nat} {φ : Cof k} {p t : Tm k 0} {α : (Fin (k + 1) → Bool) → Int} {w : Int} :
+      Steps S t (.idIn φ p) →
+      S1Eval S α (.papp p.dshift (.var 0)) →
+      (∀ v : Fin k → Bool, α (Fin.cases true v) - α (Fin.cases false v) = w) →
+      IdS1Eval S w t
+  | fhcom {k : Nat} {X : Ty k 0} {x0 x1 : Tm k 0} {r r' : Dim k} {φ : Cof k}
+      {tb : Tm (k + 1) 0} {a t : Tm k 0} {w : Int} :
+      Steps S t (.fhcom (.id X x0 x1) r r' φ tb a) →
+      r ≠ r' →
+      cofEvalId φ = false →
+      IdS1Eval S w a →
+      IdS1Eval S w t
+
+private theorem idS1Eval_expand {S : Sig} {k : Nat} {w : Int} {t u : Tm k 0}
+    (hs : Steps S t u) (h : IdS1Eval S w u) : IdS1Eval S w t := by
+  induction h with
+  | idIn h0 hα hw => exact .idIn (hs.trans h0) hα hw
+  | fhcom h0 hne hφ ha => exact .fhcom (hs.trans h0) hne hφ ha
+
+private theorem idS1Eval_unique {S : Sig} {k : Nat} {w1 w2 : Int} {t : Tm k 0}
+    (h1 : IdS1Eval S w1 t) (h2 : IdS1Eval S w2 t) : w1 = w2 := by
+  induction h1 with
+  | idIn hs1 hα1 hw1 =>
+    cases h2 with
+    | idIn hs2 hα2 hw2 =>
+      cases steps_det_nf hs1 hs2 not_step_idIn not_step_idIn
+      obtain ⟨c, hc⟩ := S1Eval_unique hα1 hα2
+      let v0 : Fin k → Bool := fun _ => false
+      have e1 := hw1 v0
+      have e2 := hw2 v0
+      have ht := hc (Fin.cases true v0)
+      have hf := hc (Fin.cases false v0)
+      omega
+    | fhcom hs2 hne2 hφ2 _ =>
+      cases steps_det_nf hs1 hs2 not_step_idIn (not_step_fhcom_id hne2 hφ2)
+  | fhcom hs1 hne1 hφ1 ha1 ih =>
+    cases h2 with
+    | idIn hs2 _ _ =>
+      cases steps_det_nf hs1 hs2 (not_step_fhcom_id hne1 hφ1) not_step_idIn
+    | fhcom hs2 hne2 hφ2 ha2 =>
+      cases steps_det_nf hs1 hs2 (not_step_fhcom_id hne1 hφ1) (not_step_fhcom_id hne2 hφ2)
+      exact ih ha2
+
+private def IdS1Nat (S : Sig) {k : Nat} (t1 t2 : Tm k 0) : Prop :=
+  ∃ w : Int, ∀ {m : Nat} (τ : DSub m k),
+    IdS1Eval S w (t1.dsubst τ) ∧ IdS1Eval S w (t2.dsubst τ)
+
+private theorem evalDSub_lift_cases {m k : Nat} (τ : DSub m k) (b : Bool) (v : Fin m → Bool) :
+    evalDSub (DSub.lift τ) (Fin.cases b v) = Fin.cases b (evalDSub τ v) := by
+  funext i
+  refine Fin.cases rfl (fun j => ?_) i
+  simp only [evalDSub, DSub.lift, Fin.cases_succ]
+  cases τ j <;> rfl
+
+private theorem idS1FhcomSub_eval {S : Sig} {k p : Nat}
+    {X : Ty k 0} {x0 x1 : Tm k 0} {r r' : Dim k} {φ : Cof k} {tb : Tm (k + 1) 0} {a : Tm k 0} {w : Int}
+    (ha : ∀ {q : Nat} (σ : DSub q k), IdS1Eval S w (a.dsubst σ))
+    (ht_all : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ wt : Int, ∀ {m : Nat} (δ : DSub m (q + 1)),
+        IdS1Eval S wt ((tb.dsubst (DSub.lift σ)).dsubst δ))
+    (hbd : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ wg : Int, IdS1Eval S wg ((tb.dsubst1 r).dsubst σ) ∧ IdS1Eval S wg (a.dsubst σ))
+    (τ : DSub p k) :
+    IdS1Eval S w ((Tm.fhcom (.id X x0 x1) r r' φ tb a).dsubst τ) := by
+  by_cases hrr : r.subst τ = r'.subst τ
+  · exact idS1Eval_expand (Steps.single (Step.fhcom_id_refl _ _ _ _ _ _ _ _ hrr)) (ha τ)
+  · cases hφτ : cofEvalId (φ.dsubst τ) with
+    | true =>
+      have hτ : CofSat τ φ := (cofEvalId_dsubst_iff τ φ).mp hφτ
+      have hstep : Steps S ((Tm.fhcom (.id X x0 x1) r r' φ tb a).dsubst τ) ((tb.dsubst1 r').dsubst τ) := by
+        simp only [Tm.dsubst, Ty.dsubst]
+        rw [Tm.dsubst1_dsubst]
+        exact Steps.single (Step.fhcom_id_face _ _ _ _ _ _ _ _ hrr hφτ)
+      obtain ⟨wt, hwt⟩ := ht_all τ hτ
+      have hEndR' : IdS1Eval S wt ((tb.dsubst1 r').dsubst τ) := by
+        have h0 := hwt (DSub.single (r'.subst τ))
+        rwa [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+      have hEndR : IdS1Eval S wt ((tb.dsubst1 r).dsubst τ) := by
+        have h0 := hwt (DSub.single (r.subst τ))
+        rwa [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+      obtain ⟨wg, hwg1, hwg2⟩ := hbd τ hτ
+      have hEq1 : wt = wg := idS1Eval_unique hEndR hwg1
+      have hEq2 : wg = w := idS1Eval_unique hwg2 (ha τ)
+      rw [hEq1, hEq2] at hEndR'
+      exact idS1Eval_expand hstep hEndR'
+    | false =>
+      exact .fhcom .refl hrr hφτ (ha τ)
+
+private theorem idRel_s1_nat {S : Sig} {d k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : IdRel S (S1Per S (d := d)) .base .base ψ t1 t2) : IdS1Nat S t1 t2 := by
+  refine IdRel.ind (fun {_} _ u1 u2 => IdS1Nat S u1 u2) ?_ ?_ ?_ ?_ ?_ h
+  · intro m _ φ1 φ2 p1 p2 _ hp _
+    have hq : S1Rel S (.papp p1.dshift (.var 0)) (.papp p2.dshift (.var 0)) := hp.1 DSub.shift (.var 0)
+    obtain ⟨α, hα⟩ := S1Rel_cochain_nat hq
+    have h0sub : (Tm.papp p1.dshift (.var 0)).dsubst (DSub.single .zero) = .papp p1 .zero := by
+      simp only [Tm.dsubst, Tm.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id,
+        Dim.subst, DSub.single, Fin.cases_zero]
+    have h1sub : (Tm.papp p1.dshift (.var 0)).dsubst (DSub.single .one) = .papp p1 .one := by
+      simp only [Tm.dsubst, Tm.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id,
+        Dim.subst, DSub.single, Fin.cases_zero]
+    obtain ⟨α0, hα0L, hα0R⟩ := S1Rel_cochain hp.2.1
+    obtain ⟨α1, hα1L, hα1R⟩ := S1Rel_cochain hp.2.2
+    have hEv0 := (hα (DSub.single .zero)).1
+    rw [h0sub] at hEv0
+    obtain ⟨c0, hc0⟩ := (S1Eval_unique hEv0 hα0L).trans (S1Eval_unique hα0R (.base .refl))
+    have hEv1 := (hα (DSub.single .one)).1
+    rw [h1sub] at hEv1
+    obtain ⟨c1, hc1⟩ := (S1Eval_unique hEv1 hα1L).trans (S1Eval_unique hα1R (.base .refl))
+    refine ⟨c1 - c0, fun τ => ?_⟩
+    have hLift := hα (DSub.lift τ)
+    have hPsub : ∀ p : Tm m 0, (Tm.papp p.dshift (.var 0)).dsubst (DSub.lift τ) = .papp (p.dsubst τ).dshift (.var 0) :=
+      fun p => by
+        simp only [Tm.dsubst, Tm.dshift, Tm.dsubst_comp, DSub.shift_lift, Dim.subst, DSub.lift, Fin.cases_zero]
+    rw [hPsub p1, hPsub p2] at hLift
+    have hDiff : ∀ v : Fin _ → Bool,
+        α (evalDSub (DSub.lift τ) (Fin.cases true v)) - α (evalDSub (DSub.lift τ) (Fin.cases false v)) = c1 - c0 := by
+      intro v
+      rw [evalDSub_lift_cases, evalDSub_lift_cases]
+      have e0 := hc0 (evalDSub τ v)
+      have e1 := hc1 (evalDSub τ v)
+      dsimp only at e0 e1
+      rw [evalDSub_single] at e0 e1
+      dsimp only [evalDim] at e0 e1
+      omega
+    exact ⟨.idIn .refl hLift.1 hDiff, .idIn .refl hLift.2 hDiff⟩
+  · intro m _ A1 A2 x01 x11 x02 x12 r r' φ1 φ2 tb1 tb2 a1 a2 _ _ _ _ hφ iht _ iha ihbd1 ihbd2
+    obtain ⟨w, ha⟩ := iha
+    refine ⟨w, fun τ => ⟨?_, ?_⟩⟩
+    · exact idS1FhcomSub_eval (fun σ => (ha σ).1)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 hσ
+          obtain ⟨wt, hwt⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hwt
+          exact ⟨wt, fun δ => (hwt δ).1⟩)
+        (fun σ hσ => by
+          obtain ⟨wg, hwg⟩ := (ihbd1 σ hσ).2
+          have ⟨h1, h2⟩ := hwg DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨wg, h1, h2⟩)
+        τ
+    · exact idS1FhcomSub_eval (fun σ => (ha σ).2)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 ((hφ σ).mpr hσ)
+          obtain ⟨wt, hwt⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hwt
+          exact ⟨wt, fun δ => (hwt δ).2⟩)
+        (fun σ hσ => by
+          obtain ⟨wg, hwg⟩ := (ihbd2 σ ((hφ σ).mpr hσ)).2
+          have ⟨h1, h2⟩ := hwg DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨wg, h1, h2⟩)
+        τ
+  · intro _ _ _ _ _ _ _ ih' hexp
+    obtain ⟨w, hw'⟩ := ih'
+    refine ⟨w, fun τ => ?_⟩
+    obtain ⟨v1, v2, hs1, hs2, _, ⟨w1, hw1⟩, _, ⟨w2, hw2⟩⟩ := hexp τ
+    have ⟨hv1, hv1'⟩ := hw1 DSub.id
+    have ⟨hv2, hv2'⟩ := hw2 DSub.id
+    rw [Tm.dsubst_id] at hv1 hv1' hv2 hv2'
+    have ⟨h1', h2'⟩ := hw' τ
+    have hEq1 : w1 = w := idS1Eval_unique hv1' h1'
+    have hEq2 : w2 = w := idS1Eval_unique hv2' h2'
+    subst hEq1; subst hEq2
+    exact ⟨idS1Eval_expand hs1 hv1, idS1Eval_expand hs2 hv2⟩
+  · intro _ _ _ _ _ ⟨w, hw⟩
+    exact ⟨w, fun τ => ⟨(hw τ).2, (hw τ).1⟩⟩
+  · intro _ _ _ _ _ _ _ ⟨w1, hw1⟩ ⟨w2, hw2⟩
+    have h21 := (hw1 DSub.id).2
+    have h22 := (hw2 DSub.id).1
+    rw [Tm.dsubst_id] at h21 h22
+    have hEq := idS1Eval_unique h21 h22
+    subst hEq
+    exact ⟨w1, fun τ => ⟨(hw1 τ).1, (hw2 τ).2⟩⟩
+
+/-- **Failure of UIP for Martin-Löf strict-`J` `Id` on `S¹` (`F5c`):**
+    in any assumption-free well-formed signature `S`, there is no closed inhabitant of
+    `Id (Id S1 base base) (idIn cbot (<i> loop i)) (reflId base)` joining the fundamental
+    circle loop to reflexivity. -/
+theorem id_s1_not_uip {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (q : Tm 0 0),
+      ¬ HasType S (d := 0) [] .nil q
+        (.id (.id .s1 .base .base) (.idIn .cbot (.plam (.loop (.var 0)))) (.reflId .base)) := by
+  intro q hq
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hqOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hq
+  have hS1v : PerValid S (S1Per S (d := 0)) := perValid_s1
+  have hLoopPath : (PathPPer (S1Per S (d := 0)).dshift .base .base).rel DSub.id
+      (.plam (.loop (.var 0))) (.plam (.loop (.var 0))) := by
+    refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+    · refine S1Rel.coh_exp (s1Rel_loop_dim r) fun δ => ?_
+      have hstep : Steps S
+          ((Tm.papp ((Tm.plam (.loop (.var 0))).dsubst τ) r).dsubst δ)
+          (.loop (r.subst δ)) := by
+        simpa only [Tm.dsubst, Tm.dsubst1, Dim.subst, DSub.lift, DSub.single, Fin.cases_zero] using
+          Steps.single (S := S) (Step.papp_plam (.loop (.var 0)) (r.subst δ))
+      exact .mk hstep hstep (s1Rel_loop_dim (r.subst δ)) (s1Rel_loop_dim (r.subst δ))
+    · exact S1Rel.coh_exp S1Rel.base fun δ =>
+        .mk ((Steps.single (Step.papp_plam (.loop (.var 0)) .zero)).trans (Steps.single .loop_zero))
+            .refl S1Rel.base S1Rel.base
+    · exact S1Rel.coh_exp S1Rel.base fun δ =>
+        .mk ((Steps.single (Step.papp_plam (.loop (.var 0)) .one)).trans (Steps.single .loop_one))
+            .refl S1Rel.base S1Rel.base
+  have hLoopId : IdRel S (S1Per S (d := 0)) .base .base DSub.id
+      (.idIn .cbot (.plam (.loop (.var 0)))) (.idIn .cbot (.plam (.loop (.var 0)))) :=
+    .idIn (fun _ => Iff.rfl) hLoopPath (fun _ _ h => by cases h)
+  have hReflId : IdRel S (S1Per S (d := 0)) .base .base DSub.id (.reflId .base) (.reflId .base) :=
+    reflId_ok hS1v S1Rel.base S1Rel.base S1Rel.base
+  have hInnerTy : SemTyAt S 0 (d := 0) (.id .s1 .base .base) (.id .s1 .base .base)
+      (IdPer S (S1Per S (d := 0)) .base .base) :=
+    semTyAt_id (semTyAt_s1 (l := 0)) S1Rel.base S1Rel.base
+  have hOuterTy := semTyAt_id hInnerTy hLoopId hReflId
+  have hRel := closed_eval hqOk hOuterTy
+  obtain ⟨p, hLine, h0, h1⟩ := idRel_exists_pathP (perValid_id hS1v) hRel
+  have h1Cube : IdRel S (S1Per S (d := 0)) .base .base (DSub.closed (d := 1))
+      (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0))
+      (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) := by
+    have h := hLine (DSub.closed (d := 1)) (.var 0)
+    rwa [CubPer.res_rel, dsubExt_shift, DSub.comp_id] at h
+  obtain ⟨w, hw⟩ := idRel_s1_nat h1Cube
+  have hDsub0 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .zero) =
+      Tm.papp p .zero := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.zero : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hDsub1 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .one) =
+      Tm.papp p .one := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.one : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hw0 := (hw (DSub.single .zero)).1
+  rw [hDsub0] at hw0
+  have hw1 := (hw (DSub.single .one)).1
+  rw [hDsub1] at hw1
+  obtain ⟨w0, h0nat⟩ := idRel_s1_nat h0
+  have ⟨hp0, hLoopEval⟩ := h0nat DSub.id
+  rw [Tm.dsubst_id] at hp0
+  rw [Tm.dsubst_id, Tm.dsubst_id] at hLoopEval
+  obtain ⟨w1, h1nat⟩ := idRel_s1_nat h1
+  have ⟨hp1, hReflEval⟩ := h1nat DSub.id
+  rw [Tm.dsubst_id] at hp1
+  rw [Tm.dsubst_id, Tm.dsubst_id] at hReflEval
+  have hLoop1 : IdS1Eval S 1 (.idIn .cbot (.plam (.loop (.var 0)))) :=
+    .idIn .refl (.loop (0 : Fin 1) (Steps.single (.papp_plam (.loop (.var 0)) (.var 0))))
+      (fun _ => rfl)
+  have hRefl0 : IdS1Eval S 0 (.reflId .base) :=
+    .idIn .refl (.base (by
+      simpa only [Tm.reflId, Tm.dshift, Tm.dsubst, Tm.dsubst1] using
+        Steps.single (S := S) (Step.papp_plam (d := 1) .base (.var 0))))
+      (fun _ => rfl)
+  have e1 : w = w0 := idS1Eval_unique hw0 hp0
+  have e2 : w0 = 1 := idS1Eval_unique hLoopEval hLoop1
+  have e3 : w = w1 := idS1Eval_unique hw1 hp1
+  have e4 : w1 = 0 := idS1Eval_unique hReflEval hRefl0
+  omega
+
 end Feijoa.Model

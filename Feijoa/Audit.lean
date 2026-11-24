@@ -460,6 +460,21 @@ example :
         False :=
   @Feijoa.Model.trunc_no_choice_bool
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil p (.id .bool .true .false) :=
+  @Feijoa.Model.id_bool_disjoint
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (q : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil q
+          (.id (.id .s1 .base .base) (.idIn .cbot (.plam (.loop (.var 0)))) (.reflId .base)) :=
+  @Feijoa.Model.id_s1_not_uip
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -481,6 +496,8 @@ example :
 #print axioms Feijoa.Model.susp_s1_surf_refl_path_empty
 #print axioms Feijoa.Model.trunc_empty_empty
 #print axioms Feijoa.Model.trunc_no_choice_bool
+#print axioms Feijoa.Model.id_bool_disjoint
+#print axioms Feijoa.Model.id_s1_not_uip
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 
