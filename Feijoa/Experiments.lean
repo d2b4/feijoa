@@ -7,6 +7,8 @@ import Feijoa.Experiments.CubicalCof
 import Feijoa.Experiments.CubicalNbE
 import Feijoa.Experiments.UAExtractCore
 import Feijoa.Experiments.UAExtract
+import Feijoa.Experiments.V2ElabCore
+import Feijoa.Experiments.V2Elab
 
 /-!
 # Feijoa Phase 0 Empirical Trials (`FeijoaExperiments`)
