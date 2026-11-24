@@ -86,6 +86,7 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           | .leaf (.cU _ j) => .leaf (.u j)
           | .binOp .cSum a b => .binOp .sum (.unOp .el a) (.unOp .el b)
           | .unOp .cList a => .unOp .list (.unOp .el a)
+          | .unOp .cSusp a => .unOp .susp (.unOp .el a)
           | .cPi x a b => .pi .explicit x (.unOp .el a) (.unOp .el b)
           | .cSigma x a b => .sigma x (.unOp .el a) (.unOp .el b)
           | .cPathP i a a0 a1 => .pathP i (.unOp .el a) a0 a1
@@ -137,6 +138,25 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           | .leaf .base => go b
           | .loop r => go (l.dsubst1 0 r)
           | sc' => .s1Rec x C b i l sc'
+      | .merid a r =>
+          match r with
+          | .zero => .leaf .north
+          | .one => .leaf .south
+          | _ => .merid a r
+      | .suspRec x C nT sT a i m sc =>
+          match go sc with
+          | .leaf .north => go nT
+          | .leaf .south => go sT
+          | .merid u r => go ((m.dsubst1 0 r).tsubst1 0 u)
+          | sc' => .suspRec x C nT sT a i m sc'
+      | .coeSusp i A r r' b =>
+          if r == r' then go b
+          else
+            match go b with
+            | .leaf .north => .leaf .north
+            | .leaf .south => .leaf .south
+            | .merid a s => go (.merid (.coe i A r r' a) s)
+            | b' => .coeSusp i A r r' b'
       | other => other
 
 /-! ## 2. General Recursive Tarski Code Reification (`reifyCode`) -/
@@ -158,6 +178,7 @@ def reifyCode (l : Nat) : ETm → Option ETm
   | .leaf (.u j) => if j < l then some (.leaf (.cU l j)) else none
   | .unOp .el a => some a
   | .unOp .list A => do return .unOp .cList (← reifyCode l A)
+  | .unOp .susp A => do return .unOp .cSusp (← reifyCode l A)
   | .binOp .sum A B => do return .binOp .cSum (← reifyCode l A) (← reifyCode l B)
   | .pi _ x A B => do return .cPi x (← reifyCode l A) (← reifyCode l B)
   | .sigma x A B => do return .cSigma x (← reifyCode l A) (← reifyCode l B)
@@ -215,6 +236,8 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       if x < tDepth then some (.lvar x)
       else (findIdxNat (x - tDepth) tPat).map fun pos => .lvar (pos + tDepth)
   | .loop r => do return .loop (← invertDim dDepth dPat r)
+  | .merid a r => do
+      return .merid (← invertPattern dDepth tDepth dPat tPat a) (← invertDim dDepth dPat r)
   | .unOp op a => do return .unOp op (← invertPattern dDepth tDepth dPat tPat a)
   | .binOp op a b => do
       return .binOp op (← invertPattern dDepth tDepth dPat tPat a) (← invertPattern dDepth tDepth dPat tPat b)
@@ -248,6 +271,9 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
         (← invertCof dDepth dPat ψ) (← invertPattern dDepth tDepth dPat tPat u)
   | .coe i A r r' b => do
       return .coe i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
+        (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
+  | .coeSusp i A r r' b => do
+      return .coeSusp i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
   | .hcom A r r' φ j t b => do
       return .hcom (← invertPattern dDepth tDepth dPat tPat A)
@@ -298,6 +324,10 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       return .s1Rec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
         (← invertPattern dDepth tDepth dPat tPat b) i
         (← invertPattern (dDepth + 1) tDepth dPat tPat l) (← invertPattern dDepth tDepth dPat tPat sc)
+  | .suspRec x C nT sT a i m sc => do
+      return .suspRec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
+        (← invertPattern dDepth tDepth dPat tPat nT) (← invertPattern dDepth tDepth dPat tPat sT)
+        a i (← invertPattern (dDepth + 1) (tDepth + 1) dPat tPat m) (← invertPattern dDepth tDepth dPat tPat sc)
   | .emeta id' ds' ts' => do
       return .emeta id' (← ds'.mapM (invertDim dDepth dPat))
         (← ts'.mapM (invertPattern dDepth tDepth dPat tPat))
@@ -392,6 +422,16 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
                   go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st x y
               | .papp p1 r1, .papp p2 r2 =>
                   if r1 == r2 then go d Φ lctx st p1 p2
+                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+              | .merid a1 r1, .merid a2 r2 =>
+                  if r1 == r2 then go d Φ lctx st a1 a2
+                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+              | .coeSusp _ A1 r1 r1' b1, .coeSusp _ A2 r2 r2' b2 =>
+                  if r1 == r2 && r1' == r2' then do
+                    let lctxD := lctx.map fun le =>
+                      { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+                    let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
+                    go d Φ lctx st1 b1 b2
                   else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
               | .glue φ1 T1 e1 B1, .glue φ2 T2 e2 B2
               | .cGlue φ1 T1 e1 B1, .cGlue φ2 T2 e2 B2 =>

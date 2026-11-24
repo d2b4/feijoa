@@ -1065,8 +1065,8 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 
-echo "  -> Testing M5.5 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
-for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj; do
+echo "  -> Testing M5.5+M6.2 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ & Susp), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj; do
   lake exe feijoa check --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
 import json, sys
@@ -1079,6 +1079,11 @@ if sys.argv[2].endswith("LoopSpace.fj"):
     assert "V2.LoopSpace.loopSpaceEquiv" in names, names
     assert "V2.LoopSpace.decodeEncode" in names and "V2.LoopSpace.encodeDecode" in names, names
     assert "V2.LoopSpace.isSetInt" in names and "V2.LoopSpace.loop_ne_refl" in names, names
+if sys.argv[2].endswith("Suspension.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert "V2.Suspension.suspEmptyEquiv" in names and "V2.Suspension.suspBoolEquiv" in names, names
+    assert "V2.Suspension.surf" in names and "V2.Suspension.coeSuspNegMerid" in names, names
+    assert "V2.Suspension.suspRefl" in names, names
 PY
   # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
   set +e
@@ -1091,13 +1096,15 @@ PY
   fi
 done
 
-# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 3 `examples/v2/` modules
+# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 4 `examples/v2/` modules
 mkdir -p "$scratch/v2_emitted"
 lake exe feijoa check --emit-v1 examples/v2/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
 lake exe feijoa check --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
 lake exe feijoa check --emit-v1 examples/v2/LoopSpace.fj > "$scratch/v2_emitted/LoopSpace.fj"
+lake exe feijoa check --emit-v1 examples/v2/Suspension.fj > "$scratch/v2_emitted/Suspension.fj"
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/NatList.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/LoopSpace.fj" > /dev/null
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Suspension.fj" > /dev/null
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
 lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
@@ -1108,17 +1115,24 @@ lake exe feijoa extract --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.w
 lake env lean "$scratch/VerifyV2Pos3.lean"
 lake exe feijoa extract --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/VerifyV2Neg2.lean"
 lake env lean "$scratch/VerifyV2Neg2.lean"
+lake exe feijoa extract --verify examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/VerifyV2SuspBit.lean"
+lake env lean "$scratch/VerifyV2SuspBit.lean"
+lake exe feijoa extract --verify examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/VerifyV2SuspNorth.lean"
+lake env lean "$scratch/VerifyV2SuspNorth.lean"
 
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
 lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windLoop2 --output "$scratch/V2WindLoop2.lean"
 lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/V2WindPos3.lean"
 lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/V2WindNeg2.lean"
+lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/V2SuspBit.lean"
+lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/V2SuspNorth.lean"
+lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptySouth --output "$scratch/V2SuspSouth.lean"
 
 (
   cd "$scratch"
   unset LEAN_PATH LEAN_SRC_PATH
-  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2; do
+  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth; do
     lean -c "${name}.c" "${name}.lean"
     leanc -o "$name" "${name}.c"
   done
@@ -1127,26 +1141,63 @@ lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecode
   out_l2="$(./V2WindLoop2 '[]')"
   out_p3="$(./V2WindPos3 '[]')"
   out_n2="$(./V2WindNeg2 '[]')"
-  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' ]]; then
-    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2" >&2
+  out_sb_t="$(./V2SuspBit '[true]')"
+  out_sb_f="$(./V2SuspBit '[false]')"
+  out_sn="$(./V2SuspNorth '[]')"
+  out_ss="$(./V2SuspSouth '[]')"
+  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" ]]; then
+    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss" >&2
     exit 1
   fi
 )
 
-# Negative extraction check: open `natRec` over `S1` (`windRoundTrip`) rejected with LIVE_CUBICAL_OP
+# Negative extraction check: open `natRec` over `S1` (`windRoundTrip`) & `Susp` (`openSuspBit`) rejected with LIVE_CUBICAL_OP
 set +e
 lake exe feijoa extract --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
 rc_live=$?
+lake exe feijoa extract --json examples/v2/Suspension.fj --entry V2.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/v2_live_susp.json" > /dev/null
+rc_live_susp=$?
 set -e
-if [[ "$rc_live" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for V2.LoopSpace.windRoundTrip LIVE_CUBICAL_OP, got $rc_live" >&2
+if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for LIVE_CUBICAL_OP checks, got $rc_live / $rc_live_susp" >&2
   exit 1
 fi
-python3 - "$scratch/v2_live_s1.json" <<'PY'
+python3 - "$scratch/v2_live_s1.json" "$scratch/v2_live_susp.json" <<'PY'
+import json, sys
+for p in sys.argv[1:]:
+    with open(p) as f:
+        d = json.load(f)
+    assert d["status"] == "error" and d["stage"] == "extract" and d["code"] == "LIVE_CUBICAL_OP", (p, d)
+PY
+
+# Negative `M6.2` `Susp` CLI diagnostics (`NOT_SUSP` & `PATH_BOUNDARY_MISMATCH`)
+cat > "$scratch/BadNotSusp.fj" <<'FJ'
+module BadNotSusp
+def bad : Nat := north
+FJ
+cat > "$scratch/BadSuspBdry.fj" <<'FJ'
+module BadSuspBdry
+def bad (x : Susp Bool) : Bool :=
+  match x with | north => true | south => false | merid a i => true end
+FJ
+set +e
+lake exe feijoa check --json "$scratch/BadNotSusp.fj" 2> "$scratch/bad_not_susp.json" > /dev/null
+rc_ns=$?
+lake exe feijoa check --json "$scratch/BadSuspBdry.fj" 2> "$scratch/bad_susp_bdry.json" > /dev/null
+rc_sb=$?
+set -e
+if [[ "$rc_ns" -ne 1 || "$rc_sb" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for Susp negative CLI diagnostics, got $rc_ns / $rc_sb" >&2
+  exit 1
+fi
+python3 - "$scratch/bad_not_susp.json" "$scratch/bad_susp_bdry.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
-    d = json.load(f)
-assert d["status"] == "error" and d["stage"] == "extract" and d["code"] == "LIVE_CUBICAL_OP", d
+    d1 = json.load(f)
+assert d1["status"] == "error" and d1["stage"] == "elab" and d1["code"] == "NOT_SUSP", d1
+with open(sys.argv[2]) as f:
+    d2 = json.load(f)
+assert d2["status"] == "error" and d2["stage"] == "kernel" and d2["code"] == "PATH_BOUNDARY_MISMATCH", d2
 PY
 
 echo "  -> Testing F-4 standalone prelude parity & invalid UTF-8 stdin error handling"

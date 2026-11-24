@@ -73,8 +73,8 @@ def usesVarInDepPos (target : Nat) : ETm → Bool
   | .lam _ A b => A.countVar target > 0 || usesVarInDepPos (target + 1) b
   | .pathP _ A a b | .cPathP _ A a b =>
       A.countVar target > 0 || a.countVar target > 0 || b.countVar target > 0
-  | .plam _ b | .papp b _ => b.countVar target > 0
-  | .split _ a _ b | .coe _ a _ _ b => a.countVar target > 0 || b.countVar target > 0
+  | .plam _ b | .papp b _ | .merid b _ => b.countVar target > 0
+  | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b => a.countVar target > 0 || b.countVar target > 0
   | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
   | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
       a.countVar target > 0 || b.countVar target > 0 || c.countVar target > 0
@@ -97,6 +97,9 @@ def usesVarInDepPos (target : Nat) : ETm → Bool
   | .s1Rec _ C b _ l sc =>
       C.countVar (target + 1) > 0 || usesVarInDepPos target b ||
       l.countVar target > 0 || usesVarInDepPos target sc
+  | .suspRec _ C nT sT _ _ m sc =>
+      C.countVar (target + 1) > 0 || usesVarInDepPos target nT ||
+      usesVarInDepPos target sT || m.countVar (target + 1) > 0 || usesVarInDepPos target sc
   | .emeta _ _ ts => ts.any (fun x => x.countVar target > 0)
 
 /-- True iff `t` is an unsolved type metavariable (`?m` or `El ?m`) waiting to be refined by a constructor. -/
@@ -108,6 +111,7 @@ def isUnsolvedTypeMeta : ETm → Bool
 /-- Check whether `ETm` is checking-only in `V1` `Kernel/Check.lean` (`bidir`). -/
 def isCheckingOnlyETm : ETm → Bool
   | .binOp .pair _ _ | .unOp .inl _ | .unOp .inr _ | .leaf .nil | .binOp .cons _ _
+  | .leaf .north | .leaf .south | .merid _ _
   | .plam _ _ | .leaf .abort | .split _ _ _ _ => true
   | _ => false
 
@@ -221,6 +225,9 @@ mutual
         | .unOp .list A => do
             let (st1, A') ← elabV2Type fuel env dctx Φ lctx st A
             .ok (st1, .unOp .list A')
+        | .unOp .susp A => do
+            let (st1, A') ← elabV2Type fuel env dctx Φ lctx st A
+            .ok (st1, .unOp .susp A')
         | .binOp .sum A B => do
             let (st1, A') ← elabV2Type fuel env dctx Φ lctx st A
             let (st2, B') ← elabV2Type fuel env dctx Φ lctx st1 B
@@ -349,6 +356,34 @@ mutual
                       .ok (st2, .leaf .nil, .unOp .list elemTy)
                     else .error (.expectedList env.mod env.decl env.span)
             | none => .error (.expectedList env.mod env.decl env.span)
+        | .leaf .north =>
+            match expected? with
+            | some exp =>
+                let expW := whnf st exp
+                match expW with
+                | .unOp .susp _ => .ok (st, .leaf .north, exp)
+                | _ =>
+                    if isUnsolvedTypeMeta expW then do
+                      let (st1, elemTy) := freshMeta st dctx.length Φ lctx.length
+                      let st2 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods
+                        dctx.length Φ lctx st1 exp (.unOp .susp elemTy)
+                      .ok (st2, .leaf .north, .unOp .susp elemTy)
+                    else .error (.expectedSusp env.mod env.decl env.span)
+            | none => .error (.expectedSusp env.mod env.decl env.span)
+        | .leaf .south =>
+            match expected? with
+            | some exp =>
+                let expW := whnf st exp
+                match expW with
+                | .unOp .susp _ => .ok (st, .leaf .south, exp)
+                | _ =>
+                    if isUnsolvedTypeMeta expW then do
+                      let (st1, elemTy) := freshMeta st dctx.length Φ lctx.length
+                      let st2 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods
+                        dctx.length Φ lctx st1 exp (.unOp .susp elemTy)
+                      .ok (st2, .leaf .south, .unOp .susp elemTy)
+                    else .error (.expectedSusp env.mod env.decl env.span)
+            | none => .error (.expectedSusp env.mod env.decl env.span)
         | .leaf .abort =>
             match expected? with
             | some exp => .ok (st, .leaf .abort, exp)
@@ -361,7 +396,7 @@ mutual
         | .leaf (.cU l j) => fin st (.leaf (.cU l j)) (.leaf (.u l))
         -- Type formers appearing in `U l` term position → automatic Tarski code reification!
         | .leaf .empty | .leaf .unit | .leaf .bool | .leaf .nat | .leaf .s1 | .leaf (.u _)
-        | .unOp .el _ | .unOp .list _ | .binOp .sum _ _
+        | .unOp .el _ | .unOp .list _ | .unOp .susp _ | .binOp .sum _ _
         | .pi _ _ _ _ | .arrow _ _ | .sigma _ _ _ | .prod _ _
         | .pathP _ _ _ _ | .path _ _ _ | .eqPath _ _ | .glue _ _ _ _ =>
             match expected? with
@@ -432,6 +467,26 @@ mutual
         | .unOp .cList a => do
             let (st1, a', tA) ← elabV2Term fuel env dctx Φ lctx st a expected?
             fin st1 (.unOp .cList a') tA
+        | .unOp .cSusp a => do
+            let (st1, a', tA) ← elabV2Term fuel env dctx Φ lctx st a expected?
+            fin st1 (.unOp .cSusp a') tA
+        | .unOp (.merid r) a => do
+            let r' ← elabSDim env.mod env.decl env.span dctx r
+            match expected? with
+            | some exp =>
+                let expW := whnf st exp
+                match expW with
+                | .unOp .susp A => do
+                    let (st1, a', _) ← elabV2Term fuel env dctx Φ lctx st a (some A)
+                    .ok (st1, .merid a' r', exp)
+                | _ =>
+                    if isUnsolvedTypeMeta expW then do
+                      let (st1, a', A) ← elabV2Term fuel env dctx Φ lctx st a none
+                      fin st1 (.merid a' r') (.unOp .susp A)
+                    else .error (.expectedSusp env.mod env.decl env.span)
+            | none => do
+                let (st1, a', A) ← elabV2Term fuel env dctx Φ lctx st a none
+                .ok (st1, .binOp .ann (.merid a' r') (.unOp .susp A), .unOp .susp A)
         -- Binary ops
         | .binOp .cSum a b => do
             let (st1, a', tA) ← elabV2Term fuel env dctx Φ lctx st a expected?
@@ -659,6 +714,13 @@ mutual
             let (st1, A') ← elabV2Type fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st A
             let (st2, b', _) ← elabV2Term fuel env dctx Φ lctx st1 b (some (A'.dsubst1 0 r1))
             fin st2 (.coe i A' r1 r2 b') (A'.dsubst1 0 r2)
+        | .coeSusp i A r r' b => do
+            let r1 ← elabSDim env.mod env.decl env.span dctx r
+            let r2 ← elabSDim env.mod env.decl env.span dctx r'
+            let (st1, A') ← elabV2Type fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st A
+            let (st2, b', _) ←
+              elabV2Term fuel env dctx Φ lctx st1 b (some (.unOp .susp (A'.dsubst1 0 r1)))
+            fin st2 (.coeSusp i A' r1 r2 b') (.unOp .susp (A'.dsubst1 0 r2))
         | .hcom A r r' φ j t b => do
             let r1 ← elabSDim env.mod env.decl env.span dctx r
             let r2 ← elabSDim env.mod env.decl env.span dctx r'
@@ -827,6 +889,30 @@ mutual
             let (st4, l', _) ←
               elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
             fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
+        | .suspRec m? nT sT a i m sc => do
+            let (st1, sc', scTy) ← elabV2Term fuel env dctx Φ lctx st sc none
+            match whnf st1 scTy with
+            | .unOp .susp A => do
+                let (st2, mVar, C) ←
+                  match m? with
+                  | some (mx, mE) => do
+                      let (stM, C') ← elabV2Type fuel env dctx Φ ({ name := mx, ty := .unOp .susp A } :: lctx) st1 mE
+                      .ok (stM, mx, C')
+                  | none =>
+                      match expected? with
+                      | some exp =>
+                          let mNm := freshMotiveName lctx.length
+                          let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
+                          .ok (st1, mNm, C)
+                      | none => .error (.cannotInfer env.mod env.decl env.span)
+                let (st3, nT', _) ← elabV2Term fuel env dctx Φ lctx st2 nT (some (C.tsubst1 0 (.leaf .north)))
+                let (st4, sT', _) ← elabV2Term fuel env dctx Φ lctx st3 sT (some (C.tsubst1 0 (.leaf .south)))
+                let meridCtx : List LocalEntry := { name := a, ty := A.dshift 0 1 } :: dshiftLctx lctx
+                let expM := ((C.dshift 0 1).tshift 1 1).tsubst1 0 (.merid (.lvar 0) (.var 0))
+                let (st5, m', _) ←
+                  elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) meridCtx st4 m (some expM)
+                fin st5 (.suspRec mVar C nT' sT' a i m' sc') (C.tsubst1 0 sc')
+            | _ => .error (.expectedSusp env.mod env.decl env.span)
         -- Dual `let` lowering: annotated sharing beta-redex (non-dep & used >= 2) vs. zeta-expansion
         | .letIn x ty? eVal body => do
             let (st1, eVal', A') ←
@@ -915,6 +1001,14 @@ mutual
                 let (st4, l', _) ←
                   elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
                 fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
+            | .unOp .susp A, [(.pNorth, nT), (.pSouth, sT), (.pMerid a i, m)] => do
+                let (st3, nT', _) ← elabV2Term fuel env dctx Φ lctx st2 nT (some (C.tsubst1 0 (.leaf .north)))
+                let (st4, sT', _) ← elabV2Term fuel env dctx Φ lctx st3 sT (some (C.tsubst1 0 (.leaf .south)))
+                let meridCtx : List LocalEntry := { name := a, ty := A.dshift 0 1 } :: dshiftLctx lctx
+                let expM := ((C.dshift 0 1).tshift 1 1).tsubst1 0 (.merid (.lvar 0) (.var 0))
+                let (st5, m', _) ←
+                  elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) meridCtx st4 m (some expM)
+                fin st5 (.suspRec mVar C nT' sT' a i m' sc') (C.tsubst1 0 sc')
             | _, _ => .error (.badMatch env.mod env.decl env.span)
         -- Batch cubical tactic block `by { ... }` (M5.4)
         | .byTactics tacs =>

@@ -31,7 +31,7 @@ def ppSCof : SCof → String
 /-- Check whether an `SExpr` prints as a bare `V1` atom without outer parentheses. -/
 def isBareV1Atom : SExpr → Bool
   | .empty | .unit | .bool | .nat | .s1 | .tt | .true | .false | .zero
-  | .nil | .base | .abort | .var _ | .qvar _ _ | .pair _ _ | .ann _ _ => true
+  | .nil | .base | .north | .south | .abort | .var _ | .qvar _ _ | .pair _ _ | .ann _ _ => true
   | _ => false
 
 /-- Structurally recursive canonical `V1` expression printer (`wrap = true` adds `(...)` for compound atoms). -/
@@ -91,6 +91,15 @@ def ppSExprCore (wrap : Bool) (e : SExpr) : String :=
         s!"listRec ({ppName x}. {ppSExprCore false C}) {ppSExprCore true z} ({ppName h} {ppName t} {ppName r}. {ppSExprCore false c}) {ppSExprCore true xs}"
     | .s1Rec x C b i l sc =>
         s!"s1Rec ({ppName x}. {ppSExprCore false C}) {ppSExprCore true b} ({ppName i}. {ppSExprCore false l}) {ppSExprCore true sc}"
+    | .susp A => s!"Susp {ppSExprCore true A}"
+    | .cSusp a => s!"cSusp {ppSExprCore true a}"
+    | .north => "north"
+    | .south => "south"
+    | .merid a r => s!"merid {ppSExprCore true a} {ppSDim r}"
+    | .suspRec x C nT sT a i m sc =>
+        s!"suspRec ({ppName x}. {ppSExprCore false C}) {ppSExprCore true nT} {ppSExprCore true sT} ({ppName a} {ppName i}. {ppSExprCore false m}) {ppSExprCore true sc}"
+    | .coeSusp i A r r' b =>
+        s!"coeSusp ({ppName i}. {ppSExprCore false A}) {ppSDim r} {ppSDim r'} {ppSExprCore true b}"
   if wrap && !isBareV1Atom e then s!"({raw})" else raw
 
 def prettySExpr (e : SExpr) : String := ppSExprCore false e

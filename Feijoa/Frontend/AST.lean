@@ -88,6 +88,13 @@ inductive SExpr where
   | base
   | loop (r : SDim)
   | s1Rec (x : Name) (C b : SExpr) (i : Name) (l scrut : SExpr)
+  | susp (A : SExpr)
+  | cSusp (a : SExpr)
+  | north
+  | south
+  | merid (a : SExpr) (r : SDim)
+  | suspRec (x : Name) (C nTerm sTerm : SExpr) (a i : Name) (m scrut : SExpr)
+  | coeSusp (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x` or `.qvar mod x` from a first segment and dot-separated tail. -/

@@ -766,4 +766,164 @@ example (files : ModName → Option (List Char)) (root : ModName) :
   | .error (.missingModule _) => true
   | _ => false
 
+-- ============================================================================
+-- `M6.2` Tests: `Susp A` Front End (`V1` + `V2`), Tactics & Adversarial Red-Team
+-- ============================================================================
+
+private def v2M62Src : String :=
+  "module V2M62\n\
+   def cS2 : U 0 := Susp S1\n\
+   def cS2Code : U 0 := cSusp (cS1 0)\n\
+   def suspEmptyToBool (x : Susp Empty) : Bool :=\n\
+     match x with\n\
+     | north => true\n\
+     | south => false\n\
+     | merid a i => (emptyRec (_. Path Bool true false) a) @ i\n\
+     end\n\
+   def suspBoolConst (x : Susp Bool) : Bool :=\n\
+     suspRec _ true true (a i. true) x\n\
+   def coeSuspId (x : Susp Bool) : Susp Bool :=\n\
+     coeSusp (i. Bool) 0 1 x\n\
+   theorem coeSuspIdNorth : coeSuspId north = north := <i> north\n\
+   theorem suspReflTac (x : Susp Bool) : x = x := by { cases x; rfl; rfl; rfl }\n"
+
+private def v2M62Files : ModulePath → Option String := fun k =>
+  if k == "V2M62" then some v2M62Src else none
+
+-- 31. `M6.2` positive test: `Susp`, `cSusp`, `north`, `south`, `merid`, `suspRec`, `coeSusp`,
+--     `match` on `Susp`, `cases` tactic on `Susp`, AND `--emit-v1` → `V1` `checkFiles` round-trip!
+#guard match checkV2Files v2M62Files "V2M62" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 7 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "V2M62" then some emitted else none) "V2M62" 128 with
+          | .ok r1 => r1.decls.length == 7 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 32. `M6.2` negative elaboration & kernel diagnostics for `Susp`
+private def badSuspMatchSrc : String :=
+  "module BadSuspMatch\n\
+   def bad (x : Susp Bool) : Bool := match x with | north => true | south => false end\n"
+
+private def badNorthTySrc : String :=
+  "module BadNorthTy\n\
+   def bad : Nat := north\n"
+
+private def badSuspBdrySrc : String :=
+  "module BadSuspBdry\n\
+   def bad (x : Susp Bool) : Bool :=\n\
+     match x with | north => true | south => false | merid a i => true end\n"
+
+#guard match checkV2Files (fun k => if k == "BadSuspMatch" then some badSuspMatchSrc else none) "BadSuspMatch" 64 with
+  | .error (.elabErr (.badMatch _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadNorthTy" then some badNorthTySrc else none) "BadNorthTy" 64 with
+  | .error (.elabErr (.expectedSusp _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadSuspBdry" then some badSuspBdrySrc else none) "BadSuspBdry" 64 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
+  | _ => false
+
+-- 33a. Adversarial `M6.2`: tampered statement `Susp Bool` → `Susp Nat` rejected by `Validate`
+private def advSuspStmtV2 : V2Module := mustParseV2
+  "module AdvSuspStmt\n\
+   theorem bogus : Susp Bool := north\n"
+
+private def advSuspStmtV1 : SModule := mustParseV1
+  "module AdvSuspStmt\n\
+   theorem bogus : Susp Nat := north\n"
+
+#guard v1ChecksOk advSuspStmtV1
+#guard match checkV2ValidatedModules 64 [advSuspStmtV2] [advSuspStmtV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 33b. Adversarial `M6.2`: tampered `north` → `south` in transparent `def` rejected by `Validate`
+private def advSuspPoleV2 : V2Module := mustParseV2
+  "module AdvSuspPole\n\
+   def pole : Susp Bool := north\n"
+
+private def advSuspPoleV1 : SModule := mustParseV1
+  "module AdvSuspPole\n\
+   def pole : Susp Bool := south\n"
+
+#guard v1ChecksOk advSuspPoleV1
+#guard match checkV2ValidatedModules 64 [advSuspPoleV2] [advSuspPoleV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 33c. Adversarial `M6.2`: tampered `merid true 0` → `merid true 1` rejected by `Validate`
+private def advSuspMeridV2 : V2Module := mustParseV2
+  "module AdvSuspMerid\n\
+   def pt : Susp Bool := merid true 0\n"
+
+private def advSuspMeridV1 : SModule := mustParseV1
+  "module AdvSuspMerid\n\
+   def pt : Susp Bool := merid true 1\n"
+
+#guard v1ChecksOk advSuspMeridV1
+#guard match checkV2ValidatedModules 64 [advSuspMeridV2] [advSuspMeridV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 33d. Adversarial `M6.2`: zeta-shadowing bypass through `match ... | merid a i => ...` binder `a`
+--      rejected by `Validate` (`ctx.bindVar a` MUST shadow outer `let a := true`)
+private def advMatchSuspShadowV2 : V2Module := mustParseV2
+  "module AdvMatchSuspShadow\n\
+   def f (x : Susp Bool) : Susp Bool :=\n\
+     let a := true in\n\
+     match x with\n\
+     | north => north\n\
+     | south => south\n\
+     | merid a i => merid a i\n\
+     end\n"
+
+private def advMatchSuspShadowV1 : SModule := mustParseV1
+  "module AdvMatchSuspShadow\n\
+   def f : Pi (x : Susp Bool) -> Susp Bool :=\n\
+     fun (x : Susp Bool) => suspRec (_. Susp Bool) north south (a i. merid true i) x\n"
+
+#guard v1ChecksOk advMatchSuspShadowV1
+#guard match checkV2ValidatedModules 64 [advMatchSuspShadowV2] [advMatchSuspShadowV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 33e. Adversarial `M6.2`: zeta-shadowing bypass through explicit `suspRec` binder `a` rejected
+private def advSuspRecShadowV2 : V2Module := mustParseV2
+  "module AdvSuspRecShadow\n\
+   def f (x : Susp Bool) : Susp Bool :=\n\
+     let a := true in\n\
+     suspRec _ north south (a i. merid a i) x\n"
+
+private def advSuspRecShadowV1 : SModule := mustParseV1
+  "module AdvSuspRecShadow\n\
+   def f : Pi (x : Susp Bool) -> Susp Bool :=\n\
+     fun (x : Susp Bool) => suspRec (_. Susp Bool) north south (a i. merid true i) x\n"
+
+#guard v1ChecksOk advSuspRecShadowV1
+#guard match checkV2ValidatedModules 64 [advSuspRecShadowV2] [advSuspRecShadowV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 33f. Adversarial `M6.2`: tampered `coeSusp` body (`north` → `south`) rejected by `Validate`
+private def advCoeSuspV2 : V2Module := mustParseV2
+  "module AdvCoeSusp\n\
+   def c : Susp Bool := coeSusp (i. Bool) 0 1 north\n"
+
+private def advCoeSuspV1 : SModule := mustParseV1
+  "module AdvCoeSusp\n\
+   def c : Susp Bool := coeSusp (i. Bool) 0 1 south\n"
+
+#guard v1ChecksOk advCoeSuspV1
+#guard match checkV2ValidatedModules 64 [advCoeSuspV2] [advCoeSuspV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests

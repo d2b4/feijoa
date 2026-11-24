@@ -32,14 +32,15 @@ inductive V2Leaf where
   | u (l : Nat)
   | cEmpty (l : Nat) | cUnit (l : Nat) | cBool (l : Nat) | cNat (l : Nat) | cS1 (l : Nat)
   | cU (l j : Nat)
-  | tt | true | false | zero | nil | base | abort
+  | tt | true | false | zero | nil | base | north | south | abort
   | loop (r : SDim)
   deriving DecidableEq, Repr
 
 /-- Unary pass-through `V1` type/term constructors. -/
 inductive V2UnOp where
-  | el | lift | list | cList | succ | inl | inr | fst | snd
+  | el | lift | list | cList | susp | cSusp | succ | inl | inr | fst | snd
   | papp (r : SDim)
+  | merid (r : SDim)
   deriving DecidableEq, Repr
 
 /-- Binary pass-through `V1` type/term constructors. -/
@@ -47,13 +48,14 @@ inductive V2BinOp where
   | sum | cSum | cons | pair | ann
   deriving DecidableEq, Repr
 
-/-- Surface `match` branch pattern across all `F1`–`F4` inductive/HIT types. -/
+/-- Surface `match` branch pattern across all `F1`–`F5` inductive/HIT types. -/
 inductive V2Pat where
   | pTrue | pFalse
   | pZero | pSucc (k : Name)
   | pInl (a : Name) | pInr (b : Name)
   | pNil | pCons (h t : Name)
   | pBase | pLoop (i : Name)
+  | pNorth | pSouth | pMerid (a i : Name)
   deriving DecidableEq, Repr
 
 mutual
@@ -108,6 +110,7 @@ mutual
     | com (i : Name) (A : V2Expr) (r r' : SDim) (φ : SCof) (j : Name) (t b : V2Expr)
     | fhcom (A : V2Expr) (r r' : SDim) (φ : SCof) (j : Name) (t b : V2Expr)
     | coe (i : Name) (A : V2Expr) (r r' : SDim) (b : V2Expr)
+    | coeSusp (i : Name) (A : V2Expr) (r r' : SDim) (b : V2Expr)
     | hcom (A : V2Expr) (r r' : SDim) (φ : SCof) (j : Name) (t b : V2Expr)
     -- Core eliminators (motive optional in V2)
     | emptyRec (motive? : Option (Name × V2Expr)) (t : V2Expr)
@@ -116,6 +119,7 @@ mutual
     | sumRec (motive? : Option (Name × V2Expr)) (a : Name) (u : V2Expr) (b : Name) (v t : V2Expr)
     | listRec (motive? : Option (Name × V2Expr)) (z : V2Expr) (h t r : Name) (c xs : V2Expr)
     | s1Rec (motive? : Option (Name × V2Expr)) (b : V2Expr) (i : Name) (l sc : V2Expr)
+    | suspRec (motive? : Option (Name × V2Expr)) (nT sT : V2Expr) (a i : Name) (m sc : V2Expr)
     -- Ergonomic V2 term forms
     | letIn (x : Name) (ty? : Option V2Expr) (e body : V2Expr)
     | matchExpr (scrut : V2Expr) (motive? : Option (Name × V2Expr)) (branches : List (V2Pat × V2Expr))

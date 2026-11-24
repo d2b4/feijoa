@@ -36,6 +36,9 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
         | .leaf l => (.leaf l, 0)
         | .lvar i => (.lvar i, 0)
         | .loop r => (.loop r, 0)
+        | .merid a r =>
+            let (a', n) := go a
+            (.merid a' r, n)
         | .unOp op a =>
             let (a', n) := go a
             (.unOp op a', n)
@@ -110,6 +113,10 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
             let (b', n2) := go b
             (.coe i A' r r' b', n1 + n2)
+        | .coeSusp i A r r' b =>
+            let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
+            let (b', n2) := go b
+            (.coeSusp i A' r r' b', n1 + n2)
         | .hcom A r r' φ j u b =>
             let (A', n1) := go A
             let (u', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl u
@@ -147,6 +154,13 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (l', n3) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl l
             let (sc', n4) := go sc
             (.s1Rec x C' b' i l' sc', n1 + n2 + n3 + n4)
+        | .suspRec x C nT sT a i m sc =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
+            let (nT', n2) := go nT
+            let (sT', n3) := go sT
+            let (m', n4) := replaceSubtermAux fuel (dDepth + 1) (tDepth + 1) needle repl m
+            let (sc', n5) := go sc
+            (.suspRec x C' nT' sT' a i m' sc', n1 + n2 + n3 + n4 + n5)
         | .emeta id ds ts =>
             let rec goList : List ETm → List ETm × Nat
               | [] => ([], 0)
@@ -419,6 +433,16 @@ def runOneTactic
               let (st2, ml, gl) :=
                 mkChildGoal ctx st1 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) (dshiftGoalLctx g.lctx) loopTy
               .ok (solveMetaEntry st2 g.metaId (.s1Rec mVar C mb iNm ml (.lvar idx)), [gb, gl])
+          | .unOp .susp A =>
+              let aNm : Name := ['a']
+              let iNm : Name := ['i']
+              let (st1, mn, gn) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .north))
+              let (st2, ms, gs) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .south))
+              let meridCtx := { name := aNm, ty := A.dshift 0 1 } :: dshiftGoalLctx g.lctx
+              let meridTy := ((C.dshift 0 1).tshift 1 1).tsubst1 0 (.merid (.lvar 0) (.var 0))
+              let (st3, mm, gm) :=
+                mkChildGoal ctx st2 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) meridCtx meridTy
+              .ok (solveMetaEntry st3 g.metaId (.suspRec mVar C mn ms aNm iNm mm (.lvar idx)), [gn, gs, gm])
           | _ => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
   | .rewrite rev pExpr => do
       let (st1, p', pTy) ← elabTermFn g.dctx g.Φ g.lctx st pExpr none

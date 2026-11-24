@@ -17,6 +17,7 @@ namespace Feijoa.Frontend
 def isAtomStart : TokKind → Bool
   | .kwEmpty | .kwUnit | .kwBool | .kwNat | .kwS1
   | .kwTt | .kwTrue | .kwFalse | .kwZero | .kwAbort | .kwNil | .kwBase
+  | .kwNorth | .kwSouth
   | .ident _ | .lparen => true
   | _ => false
 
@@ -346,6 +347,33 @@ mutual
         ParsesExpr ts3 l (tRp2 :: ts4) → tRp2.kind = .rparen →
         ParsesAtom ts4 scrut rem →
         ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.s1Rec x C b i l scrut) rem
+    | susp {tKw : Tok} {ts1 rem : List Tok} {A : SExpr} :
+        tKw.kind = .kwSusp → ParsesAtom ts1 A rem →
+        ParsesExpr (tKw :: ts1) (.susp A) rem
+    | cSusp {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwCSusp → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.cSusp a) rem
+    | merid {tKw : Tok} {ts1 ts2 rem : List Tok} {a : SExpr} {r : SDim} :
+        tKw.kind = .kwMerid → ParsesAtom ts1 a ts2 → ParsesDim ts2 r rem →
+        ParsesExpr (tKw :: ts1) (.merid a r) rem
+    | suspRec {tKw tLp1 tId1 tDot1 tRp1 tLp2 tA tI tDot2 tRp2 : Tok}
+        {ts1 ts2 ts3 ts4 ts5 rem : List Tok}
+        {x a i : Name} {C nTerm sTerm m scrut : SExpr} :
+        tKw.kind = .kwSuspRec → tLp1.kind = .lparen → tId1.kind = .ident x → tDot1.kind = .dot →
+        ParsesExpr ts1 C (tRp1 :: ts2) → tRp1.kind = .rparen →
+        ParsesAtom ts2 nTerm ts3 →
+        ParsesAtom ts3 sTerm (tLp2 :: tA :: tI :: tDot2 :: ts4) →
+        tLp2.kind = .lparen → tA.kind = .ident a → tI.kind = .ident i → tDot2.kind = .dot →
+        ParsesExpr ts4 m (tRp2 :: ts5) → tRp2.kind = .rparen →
+        ParsesAtom ts5 scrut rem →
+        ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.suspRec x C nTerm sTerm a i m scrut) rem
+    | coeSusp {tKw tLp tId1 tDot1 tRp : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {i : Name} {A b : SExpr} {r r' : SDim} :
+        tKw.kind = .kwCoeSusp → tLp.kind = .lparen → tId1.kind = .ident i → tDot1.kind = .dot →
+        ParsesExpr ts1 A (tRp :: ts2) → tRp.kind = .rparen →
+        ParsesDim ts2 r ts3 → ParsesDim ts3 r' ts4 →
+        ParsesAtom ts4 b rem →
+        ParsesExpr (tKw :: tLp :: tId1 :: tDot1 :: ts1) (.coeSusp i A r r' b) rem
     | app {ts rem : List Tok} {e : SExpr} :
         ParsesApp ts e rem → ParsesExpr ts e rem
 
@@ -385,6 +413,8 @@ mutual
     | nil {t : Tok} {rest : List Tok} : t.kind = .kwNil → ParsesAtom (t :: rest) .nil rest
     | s1 {t : Tok} {rest : List Tok} : t.kind = .kwS1 → ParsesAtom (t :: rest) .s1 rest
     | base {t : Tok} {rest : List Tok} : t.kind = .kwBase → ParsesAtom (t :: rest) .base rest
+    | north {t : Tok} {rest : List Tok} : t.kind = .kwNorth → ParsesAtom (t :: rest) .north rest
+    | south {t : Tok} {rest : List Tok} : t.kind = .kwSouth → ParsesAtom (t :: rest) .south rest
     | ident {t0 : Tok} {rest rem : List Tok} {x0 : Name} {xs : List Name} :
         t0.kind = .ident x0 →
         ParsesDotNames rest xs rem →
