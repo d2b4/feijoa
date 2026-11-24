@@ -61,6 +61,8 @@ inductive V2ElabErr where
   | cannotInfer (mod : ModName) (decl : Name) (span : Span)
   | badMatch (mod : ModName) (decl : Name) (span : Span)
   | nonStructuralRec (mod : ModName) (decl : Name) (span : Span)
+  | tacticFailed (mod : ModName) (decl : Name) (span : Span) (tactic : Name) (goalTy? : Option SExpr := none)
+  | rewriteMotiveIllTyped (mod : ModName) (decl : Name) (span : Span)
   | needsFeature (mod : ModName) (decl : Name) (span : Span) (feature : Name)
   deriving Repr
 
@@ -666,6 +668,19 @@ structure PostponedConstraint where
   rhs : ETm
   deriving Repr
 
+/-- Recorded open goal / named hole for `refine` and `feijoa check --goals` inspection. -/
+structure OpenGoal where
+  metaId : Nat
+  mod : ModName
+  decl : Name
+  span : Span
+  holeName : Option Name
+  dctx : List Name
+  Φ : List ECof
+  lctx : List LocalEntry
+  target : ETm
+  deriving Repr
+
 /-- Mutable-threaded elaboration state for one declaration. -/
 structure ElabState where
   metas : List MetaEntry := []
@@ -673,6 +688,8 @@ structure ElabState where
   postponed : List PostponedConstraint := []
   sawFaceBlock : Bool := false
   sawScopeEscape : Bool := false
+  allowHoles : Bool := false
+  recordedGoals : List OpenGoal := []
   deriving Repr
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
@@ -832,5 +849,84 @@ def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
         else if st.sawScopeEscape then .error (.metaScopeEscape mod decl sp id)
         else .error (.unsolvedMeta mod decl sp id)
   go dNames tNames t
+
+/-- Display-only `ETm → SExpr` conversion for `--goals` and diagnostics (prints unsolved metas as `?_<id>`). -/
+def etmToSExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : SExpr :=
+  let rec go (dNames tNames : List Name) : ETm → SExpr
+    | .leaf l => eleafToSExpr l
+    | .unOp op a => eunOpToSExpr op (go dNames tNames a)
+    | .binOp op a b => ebinOpToSExpr op (go dNames tNames a) (go dNames tNames b)
+    | .lvar idx => .var (tNames.getD idx ['_', 'v'])
+    | .loop r => .loop (edimToSDim dNames r)
+    | .pi _ x A B => .pi x (go dNames tNames A) (go dNames (x :: tNames) B)
+    | .sigma x A B => .sigma x (go dNames tNames A) (go dNames (x :: tNames) B)
+    | .pathP i A a0 a1 => .pathP i (go (i :: dNames) tNames A) (go dNames tNames a0) (go dNames tNames a1)
+    | .cPi x a b => .cPi x (go dNames tNames a) (go dNames (x :: tNames) b)
+    | .cSigma x a b => .cSigma x (go dNames tNames a) (go dNames (x :: tNames) b)
+    | .cPathP i a a0 a1 => .cPathP i (go (i :: dNames) tNames a) (go dNames tNames a0) (go dNames tNames a1)
+    | .lam x A b => .lam x (go dNames tNames A) (go dNames (x :: tNames) b)
+    | .plam i b => .plam i (go (i :: dNames) tNames b)
+    | .papp p r => .papp (go dNames tNames p) (edimToSDim dNames r)
+    | .split φ a ψ b => .split (ecofToSCof dNames φ) (go dNames tNames a) (ecofToSCof dNames ψ) (go dNames tNames b)
+    | .glue φ T e B => .glue (ecofToSCof dNames φ) (go dNames tNames T) (go dNames tNames e) (go dNames tNames B)
+    | .cGlue φ a e b => .cGlue (ecofToSCof dNames φ) (go dNames tNames a) (go dNames tNames e) (go dNames tNames b)
+    | .glueTm φ T e u B a =>
+        .glueTm (ecofToSCof dNames φ) (go dNames tNames T) (go dNames tNames e)
+          (go dNames tNames u) (go dNames tNames B) (go dNames tNames a)
+    | .unglue φ e B g => .unglue (ecofToSCof dNames φ) (go dNames tNames e) (go dNames tNames B) (go dNames tNames g)
+    | .com i A r r' φ j u b =>
+        .com i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
+          (ecofToSCof dNames φ) j (go (j :: dNames) tNames u) (go dNames tNames b)
+    | .fhcom A r r' φ j u b =>
+        .fhcom (go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
+          (ecofToSCof dNames φ) j (go (j :: dNames) tNames u) (go dNames tNames b)
+    | .coe i A r r' b =>
+        .coe i (go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (go dNames tNames b)
+    | .hcom A r r' φ j u b =>
+        .hcom (go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
+          (ecofToSCof dNames φ) j (go (j :: dNames) tNames u) (go dNames tNames b)
+    | .emptyRec x C u => .emptyRec x (go dNames (x :: tNames) C) (go dNames tNames u)
+    | .boolRec x C u u0 u1 =>
+        .boolRec x (go dNames (x :: tNames) C) (go dNames tNames u) (go dNames tNames u0) (go dNames tNames u1)
+    | .natRec x C z k r s u =>
+        .natRec x (go dNames (x :: tNames) C) (go dNames tNames z) k r (go dNames (r :: k :: tNames) s) (go dNames tNames u)
+    | .sumRec x C a u0 b v u =>
+        .sumRec x (go dNames (x :: tNames) C) a (go dNames (a :: tNames) u0) b (go dNames (b :: tNames) v) (go dNames tNames u)
+    | .listRec x C z h t' r col xs =>
+        .listRec x (go dNames (x :: tNames) C) (go dNames tNames z) h t' r
+          (go dNames (r :: t' :: h :: tNames) col) (go dNames tNames xs)
+    | .s1Rec x C b i l sc =>
+        .s1Rec x (go dNames (x :: tNames) C) (go dNames tNames b) i (go (i :: dNames) tNames l) (go dNames tNames sc)
+    | .emeta id _ _ => .var ('?' :: '_' :: natToChars id)
+  go dNames tNames (zonk 16 st t)
+
+/-- Display-ready goal record returned by `inspectV2CharGoals` (`feijoa check --goals`). -/
+structure DisplayGoal where
+  mod : ModName
+  decl : Name
+  span : Span
+  holeName : Option Name
+  dims : List Name
+  faces : List SCof
+  locals : List (Name × SExpr)
+  target : SExpr
+  deriving Repr
+
+/-- Convert an `OpenGoal` into a `DisplayGoal` with fully zonked `SExpr` types. -/
+def openGoalToDisplay (st : ElabState) (g : OpenGoal) : DisplayGoal :=
+  let rec convLocals : List LocalEntry → List (Name × SExpr)
+    | [] => []
+    | le :: rest =>
+        let restNames := rest.map (·.name)
+        (le.name, etmToSExprDisplay st g.dctx restNames le.ty) :: convLocals rest
+  let tNames := g.lctx.map (·.name)
+  { mod := g.mod
+    decl := g.decl
+    span := g.span
+    holeName := g.holeName
+    dims := g.dctx.reverse
+    faces := g.Φ.reverse.map (ecofToSCof g.dctx)
+    locals := (convLocals g.lctx).reverse
+    target := etmToSExprDisplay st g.dctx tNames g.target }
 
 end Feijoa.Frontend.V2

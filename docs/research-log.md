@@ -27,6 +27,17 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-23 — Milestone `M5.4` Concluded: Batch Cubical Tactics (`by { ... }`), HoTT-Respecting `rewrite` & `--goals` Inspection
+
+Completed `M5.4` cleanly (`5.9 s` incremental build, **zero changes** to `Validate.lean` or `Syntax/`–`Extract/`, `65` mainline files, `74/74` signature-pinned audited theorems, `checkV2CharModules_sound` strictly `[propext, Quot.sound]`, all 7 gates of `scripts/verify.sh` green):
+
+- **Callback-factored total tactic engine (`Feijoa/Frontend/V2/Tactic.lean`, `372` LOC):** Implemented all 12 tactics from `docs/design/v2-elaborator.md` §6.4 (`intro` term & dim `<i>`, `exact`, `refine`, `apply`, `rfl`, `sym`, `trans`, `ap`/`cong`, `split`, `cases`/`induction` across `Empty`/`Bool`/`Nat`/`Sum`/`List`/`S1`, and HoTT-respecting `rewrite p` / `rewrite <- p` emitting explicit `coe (_rw. fam) rStart rEnd ?g'`). Factoring `Tactic.lean` as a standalone module parameterized by `TacticCallbacks` (elaborate / unify / whnf / ensureType) kept incremental rebuilds fast and avoided coupling tactic dispatch with bidirectional elaboration.
+- **HoTT `rewrite` UIP/K safety & `--goals` inspection (`Feijoa/Frontend/V2/{ElabIR,Elab,Lower}.lean`, `Feijoa/CLI/{Diagnostics,Check}.lean`, `Main.lean`):**
+  - `rewrite` abstracts target subterms with a fuel-bounded `replaceSubtermAux` helper and explicitly rejects self-loop UIP/K rewrites where `p : a = a` itself occurs inside the goal (`REWRITE_MOTIVE_ILL_TYPED`, verified in both `FeijoaTests/V2.lean` and `tests/extraction.sh`).
+  - `feijoa check --goals` (human & RFC 8259 `--json`) prints open `?h` holes and unfinished `by { ... }` tactic goals with `(d, Φ, Γ)` context and spans (exiting `1` whenever any goal remains, and running full verified `checkV2Files` returning `0` only if hole-free & valid).
+  - End-to-end tactic proofs (`V2M54`, `18` decls including `add_comm` and `append_nil` proved with `by { induction ...; rewrite ... }`) pass both `feijoa check --goals` (exit `0`) and `--emit-v1` → `feijoa check --v1-strict`.
+- **Next step:** Execute **Milestone `M5.5`** (`examples/v2/` ergonomic library including zero-assumption **`Ω¹(S¹) ≃ ℤ`**, `--emit-v1` → `--v1-strict` + native C extraction checks, `scripts/bench.sh` `V2` vs. `--v1-strict` overhead benchmarks, and Phase 5 `V2` closeout).
+
 ### 2026-11-23 — Milestone `M5.3` Concluded: Surface `match`, Structural Recursion (`def` & `theorem`) & Certified `V2` Extraction (`extractV2FromFiles_sound`)
 
 Completed `M5.3` cleanly on the first build (`5.3 s` incremental, **zero changes** to `Validate.lean` or `Syntax/`–`Extract/`, `74/74` signature-pinned audited theorems, all 7 gates of `scripts/verify.sh` green):

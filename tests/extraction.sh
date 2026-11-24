@@ -1009,4 +1009,60 @@ with open(sys.argv[1]) as f:
 assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "NON_STRUCTURAL_RECURSION", d
 PY
 
+echo "  -> Testing M5.4 V2 batch cubical tactics, HoTT rewrite, --goals human/JSON & UIP rejection"
+cat > "$scratch/V2Tactics.fj" <<'FJ'
+module V2Tactics
+def add (m n : Nat) : Nat :=
+  match m with | zero => n | succ k => succ (add k n) end
+theorem add_zero_right (n : Nat) : add n zero = n := by {
+  induction n; rfl; ap (fun (k : Nat) => succ k); exact ih
+}
+theorem add_succ_right (m n : Nat) : add m (succ n) = succ (add m n) := by {
+  induction m; rfl; cong (fun (k : Nat) => succ k); exact ih
+}
+theorem add_comm (m n : Nat) : add m n = add n m := by {
+  induction m; sym; exact add_zero_right n;
+  rewrite (add_succ_right n m); ap (fun (k : Nat) => succ k); exact ih
+}
+FJ
+lake exe feijoa check --goals "$scratch/V2Tactics.fj" > /dev/null
+lake exe feijoa check --emit-v1 "$scratch/V2Tactics.fj" > "$scratch/V2Tactics_v1.fj"
+lake exe feijoa check --v1-strict "$scratch/V2Tactics_v1.fj" > /dev/null
+
+cat > "$scratch/V2GoalsWip.fj" <<'FJ'
+module V2GoalsWip
+theorem wip1 (n : Nat) : n = n := ?needRefl
+theorem wip2 (n : Nat) : n = n := by { induction n; rfl }
+FJ
+cat > "$scratch/V2BadUip.fj" <<'FJ'
+module V2BadUip
+theorem uip_bad (p : Path S1 base base) : p = (<i> base) := by { rewrite p; rfl }
+FJ
+set +e
+lake exe feijoa check --goals --json "$scratch/V2GoalsWip.fj" > "$scratch/v2_goals.json" 2> /dev/null
+rc_goals=$?
+lake exe feijoa check --json "$scratch/V2GoalsWip.fj" 2> "$scratch/v2_batch_hole.json" > /dev/null
+rc_bhole=$?
+lake exe feijoa check --json "$scratch/V2BadUip.fj" 2> "$scratch/v2_bad_uip.json" > /dev/null
+rc_uip=$?
+set -e
+if [[ "$rc_goals" -ne 1 || "$rc_bhole" -ne 1 || "$rc_uip" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for --goals/batch-hole/UIP-rewrite, got $rc_goals / $rc_bhole / $rc_uip" >&2
+  exit 1
+fi
+python3 - "$scratch/v2_goals.json" "$scratch/v2_batch_hole.json" "$scratch/v2_bad_uip.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    dg = json.load(f)
+assert dg["status"] == "goals" and dg["code"] == "UNSOLVED_HOLE" and len(dg["goals"]) == 2, dg
+assert dg["goals"][0]["hole"] == "needRefl" and dg["goals"][0]["declaration"] == "V2GoalsWip.wip1", dg
+assert dg["goals"][1]["hole"] is None and dg["goals"][1]["declaration"] == "V2GoalsWip.wip2", dg
+with open(sys.argv[2]) as f:
+    db = json.load(f)
+assert db["status"] == "error" and db["stage"] == "elab" and db["code"] == "UNSOLVED_HOLE", db
+with open(sys.argv[3]) as f:
+    du = json.load(f)
+assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."

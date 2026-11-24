@@ -438,4 +438,88 @@ private def badMatchSrc : String :=
   | .error (.elabErr (.badMatch _ _ _)) => true
   | _ => false
 
+/-! ## `M5.4` Tests: Batch Cubical Tactics (`by { ... }`), HoTT `rewrite` & `--goals` -/
+
+private def v2M54Src : String :=
+  "module V2M54\n\
+   def add (m n : Nat) : Nat :=\n\
+     match m with | zero => n | succ k => succ (add k n) end\n\
+   def append {A : U 0} (xs ys : List A) : List A :=\n\
+     match xs with | nil => ys | cons h t => cons h (append t ys) end\n\
+   theorem introExact : Nat -> Nat := by { intro n; exact n }\n\
+   theorem introDimRfl (n : Nat) : n = n := by { intro <i>; exact n }\n\
+   theorem symTactic (x y : Nat) (p : x = y) : y = x := by { sym; exact p }\n\
+   theorem transTactic (x y z : Nat) (p : x = y) (q : y = z) : x = z := by {\n\
+     trans y; exact p; exact q\n\
+   }\n\
+   theorem splitTactic (n : Nat) : Sigma (x : Nat) * (x = n) := by {\n\
+     split; exact n; rfl\n\
+   }\n\
+   theorem refineTactic (x y : Nat) (p : x = y) : y = x := by {\n\
+     refine symTactic _ _ ?sub; exact p\n\
+   }\n\
+   theorem applyTactic (x y : Nat) (p : x = y) : y = x := by {\n\
+     apply symTactic; exact p\n\
+   }\n\
+   theorem casesEmpty (e : Empty) : Nat := by { cases e }\n\
+   theorem casesBool (b : Bool) : b = b := by { cases b; rfl; rfl }\n\
+   theorem casesSum (s : Sum Nat Nat) : s = s := by { cases s; rfl; rfl }\n\
+   theorem indS1 (x : S1) : x = x := by { induction x; rfl; rfl }\n\
+   theorem add_zero_right : Pi (n : Nat) -> add n zero = n := by {\n\
+     intro n; induction n; rfl; ap (fun (k : Nat) => succ k); exact ih\n\
+   }\n\
+   theorem add_succ_right (m n : Nat) : add m (succ n) = succ (add m n) := by {\n\
+     induction m; rfl; cong (fun (k : Nat) => succ k); exact ih\n\
+   }\n\
+   theorem add_comm (m n : Nat) : add m n = add n m := by {\n\
+     induction m; sym; exact add_zero_right n;\n\
+     rewrite (add_succ_right n m); ap (fun (k : Nat) => succ k); exact ih\n\
+   }\n\
+   theorem rewriteBack (m n : Nat) (p : m = n) : n = m := by {\n\
+     rewrite <- p; rfl\n\
+   }\n\
+   theorem append_nil {A : U 0} (xs : List A) : append xs nil = xs := by {\n\
+     induction xs; rfl; ap (fun (ys : List A) => cons h ys); exact ih\n\
+   }\n"
+
+private def v2M54Files : ModulePath → Option String := fun k =>
+  if k == "V2M54" then some v2M54Src else none
+
+-- 18. All 12 tactics + HoTT `rewrite` / `rewrite <-` verify AND `--emit-v1` round-trips through `V1` `checkFiles`!
+#guard match checkV2Files v2M54Files "V2M54" 256 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 18 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "V2M54" then some emitted else none) "V2M54" 256 with
+          | .ok r1 => r1.decls.length == 18 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 19. Negative test (`M5.4`): HoTT-unsafe UIP/K self-loop `rewrite` rejected cleanly (`REWRITE_MOTIVE_ILL_TYPED`)
+private def badUipRewriteSrc : String :=
+  "module BadUipRewrite\n\
+   theorem uip_bad (p : Path S1 base base) : p = (<i> base) := by { rewrite p; rfl }\n"
+
+#guard match checkV2Files (fun k => if k == "BadUipRewrite" then some badUipRewriteSrc else none) "BadUipRewrite" 64 with
+  | .error (.elabErr (.rewriteMotiveIllTyped _ _ _)) => true
+  | _ => false
+
+-- 20. Goal inspection (`inspectV2FileGoals` for `--goals`): collects open `?h` and tactic subgoals with context
+private def goalsInspectSrc : String :=
+  "module GoalsDemo\n\
+   theorem wip1 (n : Nat) : n = n := ?needRefl\n\
+   theorem wip2 (n : Nat) : n = n := by { induction n; rfl }\n"
+
+#guard match inspectV2FileGoals (fun k => if k == "GoalsDemo" then some goalsInspectSrc else none) "GoalsDemo" 64 with
+  | .ok gs =>
+      gs.length == 2 &&
+      match gs with
+      | [g1, g2] => g1.holeName == some "needRefl".toList && g2.holeName == none && g2.locals.length == 3
+      | _ => false
+  | .error _ => false
+
 end Feijoa.V2.Tests

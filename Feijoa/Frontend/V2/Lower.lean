@@ -45,6 +45,12 @@ def checkV2CharModules (files : ModName → Option (List Char)) (root : ModName)
   let (env, rep) ← (checkV2ValidatedModules fuel v2Mods v1Mods).mapError V2FrontErr.certErr
   .ok { v2Modules := v2Mods, metaEnv := env, v1Report := rep }
 
+/-- Goal-inspection entry point for `feijoa check --goals` (does NOT certify or exit `0` when holes exist). -/
+def inspectV2CharGoals (files : ModName → Option (List Char)) (root : ModName) (fuel : Nat) :
+    Except V2FrontErr (List DisplayGoal) := do
+  let v2Mods ← (loadV2ModuleGraph (fuel + 64) files root).mapError V2FrontErr.parseOrGraph
+  (inspectV2ModulesGoals fuel v2Mods).mapError V2FrontErr.elabErr
+
 /-- **End-to-End Constructive `V2` File-Checking Soundness (strictly `[propext, Quot.sound]`):**
     Whenever `checkV2CharModules files root fuel = .ok report`:
     1. Every declaration type skeleton AND every term-bodied transparent `def` body skeleton

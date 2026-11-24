@@ -101,6 +101,11 @@ def checkV2Files (files : ModulePath → Option String) (root : ModulePath) (fue
     Except V2.V2FrontErr V2.CheckV2Report :=
   V2.checkV2CharModules (filesToCharMap files) (pathToModName root) fuel
 
+/-- Pure top-level goal inspector for `feijoa check --goals` (non-certifying inspection pass). -/
+def inspectV2FileGoals (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
+    Except V2.V2FrontErr (List V2.DisplayGoal) :=
+  V2.inspectV2CharGoals (filesToCharMap files) (pathToModName root) fuel
+
 /-- **Top-Level Certifying `V2` File-Checking Soundness Theorem (ADR-15, ADR-05):**
     Whenever `checkV2Files files root fuel = .ok report`:
     1. Every declaration type skeleton AND every term-bodied transparent `def` body skeleton

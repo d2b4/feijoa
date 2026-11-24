@@ -1,0 +1,489 @@
+import Feijoa.Frontend.V2.Unify
+
+/-!
+# `V2` Batch Cubical Tactic Engine (`Feijoa.Frontend.V2.Tactic`)
+
+Untrusted total goal-stack tactic interpreter for `by { ... }` blocks (`M5.4`, ADR-15):
+- Valid only in `theorem` / `opaque` bodies (`Validate.lean` independently forbids
+  `by { ... }` in transparent `def` bodies!).
+- Implements all 12 tactics from `docs/design/v2-elaborator.md` §6.4:
+  `intro x ...`, `intro <i>`, `exact e`, `refine e`, `apply f`, `rfl`, `sym`,
+  `trans m`, `ap f` / `cong f`, `split`, `cases x` / `induction x`, and
+  **HoTT-respecting `rewrite p` / `rewrite <- p`** emitting explicit cubical `coe`
+  (never assuming UIP/K).
+- Strictly total (`fuel : Nat`), zero `partial`, zero `String` (ADR-05).
+- Uses callback factoring (`elabTermFn`) so `Tactic.lean` stays independent of `Elab.lean`.
+-/
+
+namespace Feijoa.Frontend.V2
+
+open Feijoa.Frontend
+
+/-! ## 1. Subterm Abstraction & Replacement for HoTT-Respecting `rewrite` -/
+
+/-- Replace occurrences of `needle` (under binder offsets `dDepth`, `tDepth`) with `repl`
+    (appropriately shifted by `dDepth`/`tDepth`), returning `(result, hitCount)`. -/
+def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t : ETm) : ETm × Nat :=
+  match fuel with
+  | 0 => (t, 0)
+  | fuel + 1 =>
+      let needleAt := (needle.dshift 0 dDepth).tshift 0 tDepth
+      if t == needleAt then
+        ((repl.dshift 0 dDepth).tshift 0 tDepth, 1)
+      else
+        let go := replaceSubtermAux fuel dDepth tDepth needle repl
+        match t with
+        | .leaf l => (.leaf l, 0)
+        | .lvar i => (.lvar i, 0)
+        | .loop r => (.loop r, 0)
+        | .unOp op a =>
+            let (a', n) := go a
+            (.unOp op a', n)
+        | .binOp op a b =>
+            let (a', n1) := go a
+            let (b', n2) := go b
+            (.binOp op a' b', n1 + n2)
+        | .pi m x A B =>
+            let (A', n1) := go A
+            let (B', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl B
+            (.pi m x A' B', n1 + n2)
+        | .sigma x A B =>
+            let (A', n1) := go A
+            let (B', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl B
+            (.sigma x A' B', n1 + n2)
+        | .cPi x a b =>
+            let (a', n1) := go a
+            let (b', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl b
+            (.cPi x a' b', n1 + n2)
+        | .cSigma x a b =>
+            let (a', n1) := go a
+            let (b', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl b
+            (.cSigma x a' b', n1 + n2)
+        | .lam x A b =>
+            let (A', n1) := go A
+            let (b', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl b
+            (.lam x A' b', n1 + n2)
+        | .plam i b =>
+            let (b', n) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl b
+            (.plam i b', n)
+        | .papp p r =>
+            let (p', n) := go p
+            (.papp p' r, n)
+        | .pathP i A a0 a1 =>
+            let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
+            let (a0', n2) := go a0
+            let (a1', n3) := go a1
+            (.pathP i A' a0' a1', n1 + n2 + n3)
+        | .cPathP i a a0 a1 =>
+            let (a', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl a
+            let (a0', n2) := go a0
+            let (a1', n3) := go a1
+            (.cPathP i a' a0' a1', n1 + n2 + n3)
+        | .split φ a ψ b =>
+            let (a', n1) := go a
+            let (b', n2) := go b
+            (.split φ a' ψ b', n1 + n2)
+        | .glue φ T e B =>
+            let (T', n1) := go T; let (e', n2) := go e; let (B', n3) := go B
+            (.glue φ T' e' B', n1 + n2 + n3)
+        | .cGlue φ a e b =>
+            let (a', n1) := go a; let (e', n2) := go e; let (b', n3) := go b
+            (.cGlue φ a' e' b', n1 + n2 + n3)
+        | .glueTm φ T e u B a =>
+            let (T', n1) := go T; let (e', n2) := go e; let (u', n3) := go u
+            let (B', n4) := go B; let (a', n5) := go a
+            (.glueTm φ T' e' u' B' a', n1 + n2 + n3 + n4 + n5)
+        | .unglue φ e B g =>
+            let (e', n1) := go e; let (B', n2) := go B; let (g', n3) := go g
+            (.unglue φ e' B' g', n1 + n2 + n3)
+        | .com i A r r' φ j u b =>
+            let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
+            let (u', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl u
+            let (b', n3) := go b
+            (.com i A' r r' φ j u' b', n1 + n2 + n3)
+        | .fhcom A r r' φ j u b =>
+            let (A', n1) := go A
+            let (u', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl u
+            let (b', n3) := go b
+            (.fhcom A' r r' φ j u' b', n1 + n2 + n3)
+        | .coe i A r r' b =>
+            let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
+            let (b', n2) := go b
+            (.coe i A' r r' b', n1 + n2)
+        | .hcom A r r' φ j u b =>
+            let (A', n1) := go A
+            let (u', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl u
+            let (b', n3) := go b
+            (.hcom A' r r' φ j u' b', n1 + n2 + n3)
+        | .emptyRec x C u =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
+            let (u', n2) := go u
+            (.emptyRec x C' u', n1 + n2)
+        | .boolRec x C u u0 u1 =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
+            let (u', n2) := go u; let (u0', n3) := go u0; let (u1', n4) := go u1
+            (.boolRec x C' u' u0' u1', n1 + n2 + n3 + n4)
+        | .natRec x C z k r s u =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
+            let (z', n2) := go z
+            let (s', n3) := replaceSubtermAux fuel dDepth (tDepth + 2) needle repl s
+            let (u', n4) := go u
+            (.natRec x C' z' k r s' u', n1 + n2 + n3 + n4)
+        | .sumRec x C a u0 b v u =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
+            let (u0', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl u0
+            let (v', n3) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl v
+            let (u', n4) := go u
+            (.sumRec x C' a u0' b v' u', n1 + n2 + n3 + n4)
+        | .listRec x C z h t' r col xs =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
+            let (z', n2) := go z
+            let (col', n3) := replaceSubtermAux fuel dDepth (tDepth + 3) needle repl col
+            let (xs', n4) := go xs
+            (.listRec x C' z' h t' r col' xs', n1 + n2 + n3 + n4)
+        | .s1Rec x C b i l sc =>
+            let (C', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl C
+            let (b', n2) := go b
+            let (l', n3) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl l
+            let (sc', n4) := go sc
+            (.s1Rec x C' b' i l' sc', n1 + n2 + n3 + n4)
+        | .emeta id ds ts =>
+            let rec goList : List ETm → List ETm × Nat
+              | [] => ([], 0)
+              | e :: es =>
+                  let (e', n1) := go e
+                  let (es', n2) := goList es
+                  (e' :: es', n1 + n2)
+            let (ts', n) := goList ts
+            (.emeta id ds ts', n)
+
+def replaceSubterm (dDepth tDepth : Nat) (needle repl : ETm) (t : ETm) : ETm × Nat :=
+  replaceSubtermAux 1024 dDepth tDepth needle repl t
+
+/-- Build the `d + 1` cubical motive family `i. target[p @ i / needle]` by replacing occurrences
+    of `needle` in `target.dshift 0 1` with `p.dshift 0 1 @ var 0`. -/
+def buildRewriteFamily (needle pTerm target : ETm) : ETm × Nat :=
+  let targetD := target.dshift 0 1
+  let needleD := needle.dshift 0 1
+  let replD := .papp (pTerm.dshift 0 1) (.var 0)
+  replaceSubterm 0 0 needleD replD targetD
+
+/-- Check whether `needle` occurs anywhere inside `t` (used to detect HoTT-unsafe self-loop `rewrite`). -/
+def containsSubterm (needle t : ETm) : Bool :=
+  (replaceSubterm 0 0 needle needle t).2 > 0
+
+/-! ## 2. Tactic Execution Context & Helpers -/
+
+structure TacticCtx where
+  mod : ModName
+  impMods : List ModName
+  decl : Name
+  span : Span
+  globals : List GlobalInfo
+
+def TacticCtx.whnf (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntry) (t : ETm) : ETm :=
+  eWhnf 16 ctx.globals ctx.mod ctx.impMods st lctx t
+
+def TacticCtx.unify (ctx : TacticCtx) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
+    (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
+  Feijoa.Frontend.V2.unify 32 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods d Φ lctx st lhs rhs
+
+def tacFail (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tacName : Name) : V2ElabErr :=
+  .tacticFailed ctx.mod ctx.decl ctx.span tacName
+    (some (etmToSExprDisplay st g.dctx (g.lctx.map (·.name)) g.target))
+
+def mkChildGoal (ctx : TacticCtx) (st : ElabState) (dctx : List Name) (Φ : List ECof)
+    (lctx : List LocalEntry) (target : ETm) : ElabState × ETm × OpenGoal :=
+  let id := st.nextId
+  let (st1, m) := freshMeta st dctx.length Φ lctx.length (some target)
+  let g : OpenGoal :=
+    { metaId := id, mod := ctx.mod, decl := ctx.decl, span := ctx.span,
+      holeName := none, dctx := dctx, Φ := Φ, lctx := lctx, target := target }
+  (st1, m, g)
+
+def lookupLocalInGoal (x : Name) : List LocalEntry → Option (Nat × LocalEntry)
+  | [] => none
+  | e :: rest =>
+      if nameEq e.name x then some (0, e)
+      else (lookupLocalInGoal x rest).map fun (i, le) => (i + 1, le)
+
+def freshGoalIhName (lctx : List LocalEntry) : Name :=
+  let base : Name := ['i', 'h']
+  match lookupLocalInGoal base lctx with
+  | none => base
+  | some _ => ['i', 'h'] ++ natToChars lctx.length
+
+def dshiftGoalLctx (lctx : List LocalEntry) : List LocalEntry :=
+  lctx.map fun le => { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+
+/-! ## 3. Single-Tactic Step & Sequential Tactic Block Execution -/
+
+/-- Run a single `intro` binder (`x`) on goal `g`. -/
+def runIntroOne (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (x : Name) :
+    Except V2ElabErr (ElabState × OpenGoal) :=
+  match ctx.whnf st g.lctx g.target with
+  | .pi _ _ A B =>
+      let (st1, m, g1) := mkChildGoal ctx st g.dctx g.Φ ({ name := x, ty := A } :: g.lctx) B
+      .ok (solveMetaEntry st1 g.metaId (.lam x A m), g1)
+  | .pathP _ A _ _ =>
+      let (st1, m, g1) :=
+        mkChildGoal ctx st (x :: g.dctx) (g.Φ.map (·.dshift 0 1)) (dshiftGoalLctx g.lctx) A
+      .ok (solveMetaEntry st1 g.metaId (.plam x m), g1)
+  | _ => .error (tacFail ctx st g ['i', 'n', 't', 'r', 'o'])
+
+def runIntroList (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) :
+    List Name → Except V2ElabErr (ElabState × OpenGoal)
+  | [] => .ok (st, g)
+  | x :: xs => do
+      let (st1, g1) ← runIntroOne ctx st g x
+      runIntroList ctx st1 g1 xs
+
+/-- Peel leading `Pi` parameters of `f : fTy` for `apply`, unifying the conclusion with `target`. -/
+def applyPeel (fuel : Nat) (ctx : TacticCtx) (g : OpenGoal)
+    (st : ElabState) (f fTy : ETm) (accGoals : List OpenGoal) :
+    Except V2ElabErr (ElabState × ETm × List OpenGoal) :=
+  let targW := ctx.whnf st g.lctx g.target
+  let fTyW := ctx.whnf st g.lctx fTy
+  let directMatch :=
+    match fTyW, targW with
+    | .pi _ _ _ _, .pi _ _ _ _ => true
+    | .pi _ _ _ _, _ => false
+    | _, _ => true
+  if directMatch then do
+    let st1 ← ctx.unify g.dctx.length g.Φ g.lctx st fTy g.target
+    let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st1
+    let openSubs := accGoals.reverse.filter fun sg =>
+      match lookupMeta st2 sg.metaId with
+      | some m => m.sol.isNone
+      | none => false
+    .ok (st2, f, openSubs.map fun sg => { sg with target := zonk 16 st2 sg.target })
+  else
+    match fuel with
+    | 0 => .error (tacFail ctx st g ['a', 'p', 'p', 'l', 'y'])
+    | fuel + 1 =>
+        match fTyW with
+        | .pi _ _ A B =>
+            let (st1, m, subG) := mkChildGoal ctx st g.dctx g.Φ g.lctx A
+            applyPeel fuel ctx g st1 (.binOp .app f m) (B.tsubst1 0 m) (subG :: accGoals)
+        | _ => .error (tacFail ctx st g ['a', 'p', 'p', 'l', 'y'])
+
+/-- Execute one tactic on the top goal `g`, returning `(st', newSubgoals)`. -/
+def runOneTactic
+    (elabTermFn : List Name → List ECof → List LocalEntry → ElabState → V2Expr → Option ETm →
+      Except V2ElabErr (ElabState × ETm × ETm))
+    (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tac : V2Tactic) :
+    Except V2ElabErr (ElabState × List OpenGoal) :=
+  let g := { g with target := zonk 16 st g.target }
+  match tac with
+  | .intro xs => do
+      let (st1, g1) ← runIntroList ctx st g xs
+      .ok (st1, [g1])
+  | .introDim i =>
+      match ctx.whnf st g.lctx g.target with
+      | .pathP _ A _ _ =>
+          let (st1, m, g1) :=
+            mkChildGoal ctx st (i :: g.dctx) (g.Φ.map (·.dshift 0 1)) (dshiftGoalLctx g.lctx) A
+          .ok (solveMetaEntry st1 g.metaId (.plam i m), [g1])
+      | _ => .error (tacFail ctx st g ['i', 'n', 't', 'r', 'o'])
+  | .exact e => do
+      let (st1, tm, _) ← elabTermFn g.dctx g.Φ g.lctx st e (some g.target)
+      let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st1
+      .ok (solveMetaEntry st2 g.metaId tm, [])
+  | .refine e => do
+      let prevAllow := st.allowHoles
+      let prevRec := st.recordedGoals
+      let stPrep := { st with allowHoles := true, recordedGoals := [] }
+      let (st1, tm, _) ← elabTermFn g.dctx g.Φ g.lctx stPrep e (some g.target)
+      let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st1
+      let newHoles := st2.recordedGoals.reverse.filter fun hg =>
+        match lookupMeta st2 hg.metaId with
+        | some m => m.sol.isNone
+        | none => false
+      let st3 := { st2 with allowHoles := prevAllow, recordedGoals := prevRec }
+      let solved := solveMetaEntry st3 g.metaId tm
+      .ok (solved, newHoles.map fun hg => { hg with target := zonk 16 solved hg.target })
+  | .apply e => do
+      let (st1, f', fTy) ← elabTermFn g.dctx g.Φ g.lctx st e none
+      let (st2, applied, subs) ← applyPeel 16 ctx g st1 f' fTy []
+      .ok (solveMetaEntry st2 g.metaId applied, subs)
+  | .rfl =>
+      match ctx.whnf st g.lctx g.target with
+      | .pathP _ _ a0 a1 => do
+          let st1 ← ctx.unify g.dctx.length g.Φ g.lctx st a0 a1
+          let a0Z := zonk 16 st1 a0
+          .ok (solveMetaEntry st1 g.metaId (.plam ['_'] (a0Z.dshift 0 1)), [])
+      | _ => .error (tacFail ctx st g ['r', 'f', 'l'])
+  | .sym =>
+      match ctx.whnf st g.lctx g.target with
+      | .pathP _ A a0 a1 =>
+          let A0 := A.dsubst1 0 .zero
+          let revTy := .pathP ['_'] (A0.dshift 0 1) a1 a0
+          let (st1, g1Meta, g1) := mkChildGoal ctx st g.dctx g.Φ g.lctx revTy
+          let φi : ECof := .or (.eq (.var 0) .zero) (.eq (.var 0) .one)
+          let tube : ETm :=
+            .split (.eq (.var 1) .zero) (.papp (g1Meta.dshift 0 2) (.var 0))
+                   (.eq (.var 1) .one) (a1.dshift 0 2)
+          let pf : ETm :=
+            .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (a1.dshift 0 1))
+          .ok (solveMetaEntry st1 g.metaId pf, [g1])
+      | _ => .error (tacFail ctx st g ['s', 'y', 'm'])
+  | .trans midExpr =>
+      match ctx.whnf st g.lctx g.target with
+      | .pathP _ A a0 a1 => do
+          let A0 := A.dsubst1 0 .zero
+          let (st1, mid, _) ← elabTermFn g.dctx g.Φ g.lctx st midExpr (some A0)
+          let ty1 := .pathP ['_'] (A0.dshift 0 1) a0 mid
+          let ty2 := .pathP ['_'] (A0.dshift 0 1) mid a1
+          let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx ty1
+          let (st3, g2Meta, g2) := mkChildGoal ctx st2 g.dctx g.Φ g.lctx ty2
+          let φi : ECof := .or (.eq (.var 0) .zero) (.eq (.var 0) .one)
+          let tube : ETm :=
+            .split (.eq (.var 1) .zero) (a0.dshift 0 2)
+                   (.eq (.var 1) .one) (.papp (g2Meta.dshift 0 2) (.var 0))
+          let pf : ETm :=
+            .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (.papp (g1Meta.dshift 0 1) (.var 0)))
+          .ok (solveMetaEntry st3 g.metaId pf, [g1, g2])
+      | _ => .error (tacFail ctx st g ['t', 'r', 'a', 'n', 's'])
+  | .ap fnExpr =>
+      match ctx.whnf st g.lctx g.target with
+      | .pathP _ _ lhs rhs => do
+          let (st1, f', fTy) ← elabTermFn g.dctx g.Φ g.lctx st fnExpr none
+          match ctx.whnf st1 g.lctx fTy with
+          | .pi _ _ A _ => do
+              let (st2, xMeta) := freshMeta st1 g.dctx.length g.Φ g.lctx.length (some A)
+              let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
+              let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
+              let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
+              let st6 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st5
+              let xZ := zonk 16 st6 xMeta
+              let yZ := zonk 16 st6 yMeta
+              let subTy := .pathP ['_'] (A.dshift 0 1) xZ yZ
+              let (st7, g1Meta, g1) := mkChildGoal ctx st6 g.dctx g.Φ g.lctx subTy
+              let pf : ETm := .plam ['i'] (.binOp .app (f'.dshift 0 1) (.papp (g1Meta.dshift 0 1) (.var 0)))
+              .ok (solveMetaEntry st7 g.metaId pf, [g1])
+          | _ => .error (tacFail ctx st1 g ['a', 'p'])
+      | _ => .error (tacFail ctx st g ['a', 'p'])
+  | .splitGoal =>
+      match ctx.whnf st g.lctx g.target with
+      | .sigma _ A B =>
+          let (st1, g1Meta, g1) := mkChildGoal ctx st g.dctx g.Φ g.lctx A
+          let (st2, g2Meta, g2) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx (B.tsubst1 0 g1Meta)
+          .ok (solveMetaEntry st2 g.metaId (.binOp .pair g1Meta g2Meta), [g1, g2])
+      | _ => .error (tacFail ctx st g ['s', 'p', 'l', 'i', 't'])
+  | .cases x | .induction x =>
+      match lookupLocalInGoal x g.lctx with
+      | none => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
+      | some (idx, le) =>
+          let scTyW := ctx.whnf st g.lctx (le.ty.tshift 0 (idx + 1))
+          let mVar := freshMotiveName g.lctx.length
+          let C := g.target.abstractVar 0 idx
+          match scTyW with
+          | .leaf .empty =>
+              .ok (solveMetaEntry st g.metaId (.emptyRec mVar C (.lvar idx)), [])
+          | .leaf .bool =>
+              let (st1, m0, g0) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .true))
+              let (st2, m1, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .false))
+              .ok (solveMetaEntry st2 g.metaId (.boolRec mVar C (.lvar idx) m0 m1), [g0, g1])
+          | .leaf .nat =>
+              let ihNm := freshGoalIhName g.lctx
+              let (st1, mz, gz) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .zero))
+              let stepCtx := { name := ihNm, ty := C } :: { name := x, ty := .leaf .nat } :: g.lctx
+              let stepTy := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
+              let (st2, ms, gs) := mkChildGoal ctx st1 g.dctx g.Φ stepCtx stepTy
+              .ok (solveMetaEntry st2 g.metaId (.natRec mVar C mz x ihNm ms (.lvar idx)), [gz, gs])
+          | .binOp .sum A B =>
+              let aNm : Name := ['a']
+              let bNm : Name := ['b']
+              let lctxA := { name := aNm, ty := A } :: g.lctx
+              let tyA := (C.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))
+              let lctxB := { name := bNm, ty := B } :: g.lctx
+              let tyB := (C.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))
+              let (st1, mu, gu) := mkChildGoal ctx st g.dctx g.Φ lctxA tyA
+              let (st2, mv, gv) := mkChildGoal ctx st1 g.dctx g.Φ lctxB tyB
+              .ok (solveMetaEntry st2 g.metaId (.sumRec mVar C aNm mu bNm mv (.lvar idx)), [gu, gv])
+          | .unOp .list A =>
+              let hNm : Name := ['h']
+              let ihNm := freshGoalIhName g.lctx
+              let (st1, mz, gz) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .nil))
+              let stepCtx :=
+                { name := ihNm, ty := C.tshift 1 1 } ::
+                { name := x, ty := .unOp .list (A.tshift 0 1) } ::
+                { name := hNm, ty := A } :: g.lctx
+              let stepTy := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
+              let (st2, mc, gc) := mkChildGoal ctx st1 g.dctx g.Φ stepCtx stepTy
+              .ok (solveMetaEntry st2 g.metaId (.listRec mVar C mz hNm x ihNm mc (.lvar idx)), [gz, gc])
+          | .leaf .s1 =>
+              let iNm : Name := ['i']
+              let (st1, mb, gb) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .base))
+              let loopTy := (C.dshift 0 1).tsubst1 0 (.loop (.var 0))
+              let (st2, ml, gl) :=
+                mkChildGoal ctx st1 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) (dshiftGoalLctx g.lctx) loopTy
+              .ok (solveMetaEntry st2 g.metaId (.s1Rec mVar C mb iNm ml (.lvar idx)), [gb, gl])
+          | _ => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
+  | .rewrite rev pExpr => do
+      let (st1, p', pTy) ← elabTermFn g.dctx g.Φ g.lctx st pExpr none
+      let pZ := zonk 16 st1 p'
+      match ctx.whnf st1 g.lctx pTy with
+      | .pathP _ _ a b =>
+          let aZ := zonk 16 st1 a
+          let bZ := zonk 16 st1 b
+          let fromTm := if rev then bZ else aZ
+          let toTm := if rev then aZ else bZ
+          let rStart : EDim := if rev then .zero else .one
+          let rEnd : EDim := if rev then .one else .zero
+          -- HoTT / No-UIP guard: rewriting by a self-loop `p : a = a` when `p` occurs in the goal
+          -- cannot produce a well-typed cubical family without UIP/K!
+          if fromTm == toTm && containsSubterm pZ g.target then
+            .error (.rewriteMotiveIllTyped ctx.mod ctx.decl ctx.span)
+          else
+            let (fam, hits) := buildRewriteFamily fromTm pZ g.target
+            if hits == 0 then
+              .error (.rewriteMotiveIllTyped ctx.mod ctx.decl ctx.span)
+            else
+              let (nextTarget, _) := replaceSubterm 0 0 fromTm toTm g.target
+              let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx nextTarget
+              let pf : ETm := .coe ['_', 'r', 'w'] fam rStart rEnd g1Meta
+              .ok (solveMetaEntry st2 g.metaId pf, [g1])
+      | _ => .error (tacFail ctx st1 g ['r', 'e', 'w', 'r', 'i', 't', 'e'])
+
+/-- Execute a list of tactics sequentially over the active goal stack. -/
+def runTactics
+    (elabTermFn : List Name → List ECof → List LocalEntry → ElabState → V2Expr → Option ETm →
+      Except V2ElabErr (ElabState × ETm × ETm))
+    (ctx : TacticCtx) (st : ElabState) (goals : List OpenGoal) :
+    List V2Tactic → Except V2ElabErr (ElabState × List OpenGoal)
+  | [] => .ok (st, goals)
+  | tac :: rest =>
+      match goals with
+      | [] => .error (.tacticFailed ctx.mod ctx.decl ctx.span ['e', 'x', 't', 'r', 'a'] none)
+      | g :: more => do
+          let (st1, newSubs) ← runOneTactic elabTermFn ctx st g tac
+          runTactics elabTermFn ctx st1 (newSubs ++ more) rest
+
+/-- Run a `by { ... }` block against expected goal type `target`.
+    In batch mode (`st.allowHoles = false`), fails if any subgoal remains open;
+    in `--goals` inspection mode (`st.allowHoles = true`), records all remaining open
+    subgoals in `st.recordedGoals` and returns `rootMeta`. -/
+def runTacticBlock
+    (elabTermFn : List Name → List ECof → List LocalEntry → ElabState → V2Expr → Option ETm →
+      Except V2ElabErr (ElabState × ETm × ETm))
+    (ctx : TacticCtx) (dctx : List Name) (Φ : List ECof) (lctx : List LocalEntry)
+    (st : ElabState) (tacs : List V2Tactic) (target : ETm) :
+    Except V2ElabErr (ElabState × ETm) := do
+  let (st1, rootMeta, rootGoal) := mkChildGoal ctx st dctx Φ lctx target
+  let (st2, remGoals) ← runTactics elabTermFn ctx st1 [rootGoal] tacs
+  let st3 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st2
+  let openRem := remGoals.filter fun rg =>
+    match lookupMeta st3 rg.metaId with
+    | some m => m.sol.isNone
+    | none => false
+  match openRem with
+  | [] => .ok (st3, zonk 16 st3 rootMeta)
+  | g :: _ =>
+      if st3.allowHoles then
+        let updated := openRem.map fun rg => { rg with target := zonk 16 st3 rg.target }
+        .ok ({ st3 with recordedGoals := updated.reverse ++ st3.recordedGoals }, rootMeta)
+      else
+        .error (tacFail ctx st3 g ['b', 'y'])
+
+end Feijoa.Frontend.V2

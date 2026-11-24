@@ -434,6 +434,22 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "NON_STRUCTURAL_RECURSION",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"non-structural recursive call in '{dStr}'; recursive calls must target the immediate predecessor or tail" }
+  | .tacticFailed mod decl sp tac goalTy? =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      let goalSuffix :=
+        match goalTy? with
+        | some gTy => s!" (goal: {V2.prettySExpr gTy})"
+        | none => ""
+      { severity := .error, stage := .elab, code := "TACTIC_FAILED",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"tactic '{nameToString tac}' failed in '{dStr}'{goalSuffix}" }
+  | .rewriteMotiveIllTyped mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "REWRITE_MOTIVE_ILL_TYPED",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"HoTT-safe 'rewrite' could not construct a well-typed cubical family in '{dStr}' (pattern not found or requires UIP/K)" }
   | .needsFeature mod decl sp feat =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -584,6 +600,49 @@ def renderCheckReportJson (report : CheckCharReport) : String :=
     "\"status\":\"ok\"," ++
     s!"\"modules\":{modsJson}," ++
     s!"\"declarations\":{declsJson}" ++
+  "}"
+
+/-- Render open `--goals` entries in human-readable format with full `(Ψ, Φ, Γ)` context. -/
+def renderGoalsHuman (goals : List V2.DisplayGoal) : String :=
+  let blocks := goals.map fun g =>
+    let qname := s!"{modNameToString g.mod}.{nameToString g.decl}"
+    let label := match g.holeName with | some h => s!"?{nameToString h}" | none => "?_"
+    let hdr := s!"{modNameToString g.mod}:{g.span.line}:{g.span.col}: goal {label} [{qname}]"
+    let dimsLine :=
+      if g.dims.isEmpty then []
+      else [s!"  dims: {String.intercalate ", " (g.dims.map nameToString)}"]
+    let facesLine :=
+      if g.faces.isEmpty then []
+      else [s!"  faces: {String.intercalate ", " (g.faces.map V2.ppSCof)}"]
+    let localLines := g.locals.map fun (x, ty) => s!"  {nameToString x} : {V2.prettySExpr ty}"
+    let goalLine := [s!"  |- {V2.prettySExpr g.target}"]
+    String.intercalate "\n" ([hdr] ++ dimsLine ++ facesLine ++ localLines ++ goalLine)
+  String.intercalate "\n\n" blocks
+
+/-- Render open `--goals` entries in RFC 8259 JSON format (`status: "goals"`, `code: "UNSOLVED_HOLE"`). -/
+def renderGoalsJson (goals : List V2.DisplayGoal) : String :=
+  let goalsJson := "[" ++ String.intercalate "," (goals.map fun g =>
+    let mStr := modNameToString g.mod
+    let dStr := s!"{mStr}.{nameToString g.decl}"
+    let holeField := match g.holeName with | some h => jsonStr (nameToString h) | none => "null"
+    let dimsJson := "[" ++ String.intercalate "," (g.dims.map (fun d => jsonStr (nameToString d))) ++ "]"
+    let facesJson := "[" ++ String.intercalate "," (g.faces.map (fun f => jsonStr (V2.ppSCof f))) ++ "]"
+    let localsJson := "[" ++ String.intercalate "," (g.locals.map fun (x, ty) =>
+      s!"\{\"name\":{jsonStr (nameToString x)},\"type\":{jsonStr (V2.prettySExpr ty)}}") ++ "]"
+    "{" ++
+      s!"\"module\":{jsonStr mStr}," ++
+      s!"\"declaration\":{jsonStr dStr}," ++
+      s!"\"span\":\{\"line\":{g.span.line},\"col\":{g.span.col}}," ++
+      s!"\"hole\":{holeField}," ++
+      s!"\"dims\":{dimsJson}," ++
+      s!"\"faces\":{facesJson}," ++
+      s!"\"locals\":{localsJson}," ++
+      s!"\"target\":{jsonStr (V2.prettySExpr g.target)}" ++
+    "}") ++ "]"
+  "{" ++
+    "\"status\":\"goals\"," ++
+    "\"code\":\"UNSOLVED_HOLE\"," ++
+    s!"\"goals\":{goalsJson}" ++
   "}"
 
 end Feijoa.CLI

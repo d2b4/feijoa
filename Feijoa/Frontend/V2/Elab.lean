@@ -1,4 +1,4 @@
-import Feijoa.Frontend.V2.Unify
+import Feijoa.Frontend.V2.Tactic
 
 /-!
 # `V2` Bidirectional Type-Directed Elaborator (`Feijoa.Frontend.V2.Elab`)
@@ -269,7 +269,14 @@ mutual
         | .hole none =>
             let (st1, m) := freshMeta st dctx.length Φ lctx.length
             .ok (st1, m)
-        | .hole (some h) => .error (.unsolvedHole env.mod env.decl env.span h)
+        | .hole (some h) =>
+            if st.allowHoles then
+              let (st1, m) := freshMeta st dctx.length Φ lctx.length none
+              let g : OpenGoal :=
+                { metaId := st.nextId, mod := env.mod, decl := env.decl, span := env.span,
+                  holeName := some h, dctx := dctx, Φ := Φ, lctx := lctx, target := .leaf (.u 0) }
+              .ok ({ st1 with recordedGoals := g :: st1.recordedGoals }, m)
+            else .error (.unsolvedHole env.mod env.decl env.span h)
         | other => do
             -- Automatic Tarski `El` insertion when a `U l` term appears in type position!
             let (st1, tm, tmTy) ← elabV2Term fuel env dctx Φ lctx st other none
@@ -292,15 +299,33 @@ mutual
         let whnf (st0 : ElabState) (t : ETm) := eWhnf 16 env.globals env.mod env.impMods st0 lctx t
         let fin (st0 : ElabState) (tm ty : ETm) := finishElab env dctx.length Φ lctx st0 tm ty expected?
         match e with
-        -- Holes
-        | .hole (some h) => .error (.unsolvedHole env.mod env.decl env.span h)
+        -- Holes (`?h` rejected strictly in batch mode; recorded in `refine` / `--goals` mode)
+        | .hole (some h) =>
+            if st.allowHoles then
+              let (st1, targetTy) :=
+                match expected? with
+                | some exp => (st, exp)
+                | none => freshMeta st dctx.length Φ lctx.length none
+              let id := st1.nextId
+              let (st2, m) := freshMeta st1 dctx.length Φ lctx.length (some targetTy)
+              let g : OpenGoal :=
+                { metaId := id, mod := env.mod, decl := env.decl, span := env.span,
+                  holeName := some h, dctx := dctx, Φ := Φ, lctx := lctx, target := targetTy }
+              .ok ({ st2 with recordedGoals := g :: st2.recordedGoals }, m, targetTy)
+            else .error (.unsolvedHole env.mod env.decl env.span h)
         | .hole none =>
-            let (st1, m) := freshMeta st dctx.length Φ lctx.length expected?
-            match expected? with
-            | some exp => .ok (st1, m, exp)
-            | none =>
-                let (st2, mTy) := freshMeta st1 dctx.length Φ lctx.length
-                .ok (st2, m, mTy)
+            let (st1, targetTy) :=
+              match expected? with
+              | some exp => (st, exp)
+              | none => freshMeta st dctx.length Φ lctx.length none
+            let id := st1.nextId
+            let (st2, m) := freshMeta st1 dctx.length Φ lctx.length (some targetTy)
+            if st.allowHoles then
+              let g : OpenGoal :=
+                { metaId := id, mod := env.mod, decl := env.decl, span := env.span,
+                  holeName := none, dctx := dctx, Φ := Φ, lctx := lctx, target := targetTy }
+              .ok ({ st2 with recordedGoals := g :: st2.recordedGoals }, m, targetTy)
+            else .ok (st2, m, targetTy)
         -- Term leaves & universe code leaves
         | .leaf .tt => fin st (.leaf .tt) (.leaf .unit)
         | .leaf .true => fin st (.leaf .true) (.leaf .bool)
@@ -886,8 +911,15 @@ mutual
                   elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
                 fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
             | _, _ => .error (.badMatch env.mod env.decl env.span)
-        -- `by { ... }` (M5.4)
-        | .byTactics _ => .error (.needsFeature env.mod env.decl env.span ['b', 'y'])
+        -- Batch cubical tactic block `by { ... }` (M5.4)
+        | .byTactics tacs =>
+            match expected? with
+            | some exp => do
+                let tctx : TacticCtx := ⟨env.mod, env.impMods, env.decl, env.span, env.globals⟩
+                let (st1, pf) ←
+                  runTacticBlock (elabV2Term fuel env) tctx dctx Φ lctx st tacs exp
+                .ok (st1, pf, exp)
+            | none => .error (.cannotInfer env.mod env.decl env.span)
 end
 
 /-! ## 3. Declaration, Module & Multi-Module Elaboration -/
@@ -964,5 +996,62 @@ def elabV2ModulesAux (fuel : Nat) :
 
 def elabV2Modules (fuel : Nat) (mods : List V2Module) : Except V2ElabErr (List SModule) :=
   elabV2ModulesAux (fuel + 512) [] mods
+
+/-! ## 4. Goal Inspection Pass for `feijoa check --goals` -/
+
+/-- Elaborate one declaration with `allowHoles := true` to collect all open `?h` holes and
+    remaining tactic subgoals with their full `(Ψ, Φ, Γ)` context and zonked target type. -/
+def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
+    (globals : List GlobalInfo) (d : V2Decl) :
+    Except V2ElabErr (List DisplayGoal × GlobalInfo) := do
+  let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
+  let allParams := d.params.map (·.name)
+  let env : ElabEnv :=
+    { mod := mod, impMods := impMods, decl := d.name, span := d.span, globals := globals,
+      explicitParams := expParams, allParams := allParams, activeRec? := none }
+  let initSt : ElabState := { allowHoles := true }
+  let (paramTys, lctx, st1) ← elabParams fuel env d.params [] initSt
+  let (st2, retTy') ← elabV2Type fuel env [] [] lctx st1 d.retTy
+  let (st3, bodyETm?) ←
+    match d.body with
+    | none => .ok (st2, none)
+    | some b =>
+        if d.kind == .defDecl && b.isByTactics then
+          .error (.tacticInTransparentDef mod d.name d.span)
+        else do
+          let (stB, b', _) ← elabV2Term fuel env [] [] lctx st2 b (some retTy')
+          .ok (stB, some b')
+  let st4 ← drainPostponed 16 mod d.name d.span globals mod impMods st3
+  let openOnly := st4.recordedGoals.reverse.filter fun g =>
+    match lookupMeta st4 g.metaId with
+    | some m => m.sol.isNone
+    | none => true
+  let dispGoals := openOnly.map (openGoalToDisplay st4)
+  let fullTyZ := zonk 16 st4 (paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy')
+  let bodyZ? := bodyETm?.map fun b' =>
+    zonk 16 st4 (paramTys.foldr (fun (_, x, A) acc => .lam x A acc) b')
+  let ginfo : GlobalInfo :=
+    { mod := mod, name := d.name, ty := fullTyZ, modes := declModes d,
+      body? := if d.kind == .defDecl then bodyZ? else none }
+  .ok (dispGoals, ginfo)
+
+def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impMods : List ModName) :
+    List GlobalInfo → List V2Decl → Except V2ElabErr (List DisplayGoal × List GlobalInfo)
+  | globals, [] => .ok ([], globals)
+  | globals, d :: ds => do
+      let (gs, gi) ← inspectV2DeclGoals fuel mod impMods globals d
+      let (more, globals') ← inspectV2DeclsGoals fuel mod impMods (gi :: globals) ds
+      .ok (gs ++ more, globals')
+
+def inspectV2ModulesGoalsAux (fuel : Nat) :
+    List GlobalInfo → List V2Module → Except V2ElabErr (List DisplayGoal)
+  | _, [] => .ok []
+  | globals, m :: ms => do
+      let (gs, globals') ← inspectV2DeclsGoals fuel m.name (m.imports.map Prod.snd) globals m.decls
+      let rest ← inspectV2ModulesGoalsAux fuel globals' ms
+      .ok (gs ++ rest)
+
+def inspectV2ModulesGoals (fuel : Nat) (mods : List V2Module) : Except V2ElabErr (List DisplayGoal) :=
+  inspectV2ModulesGoalsAux (fuel + 512) [] mods
 
 end Feijoa.Frontend.V2

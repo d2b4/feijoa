@@ -20,7 +20,7 @@ Exit codes:
 private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover & Extractor (Fragments F1–F4, V1/V2)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--v1-strict] [--emit-v1] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
+  "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa --help\n\n" ++
   "Exit codes:\n" ++
@@ -56,6 +56,7 @@ private structure CheckArgs where
   json : Bool := false
   v1Strict : Bool := false
   emitV1 : Bool := false
+  goals : Bool := false
   rootDir : Option System.FilePath := none
   file : Option System.FilePath := none
 
@@ -64,6 +65,7 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
   | "--json" :: rest => parseCheckArgs { acc with json := true } rest
   | "--v1-strict" :: rest => parseCheckArgs { acc with v1Strict := true } rest
   | "--emit-v1" :: rest => parseCheckArgs { acc with emitV1 := true } rest
+  | "--goals" :: rest => parseCheckArgs { acc with goals := true } rest
   | "--fuel" :: nStr :: rest =>
       match nStr.toNat? with
       | some n => parseCheckArgs { acc with fuel := n } rest
@@ -274,6 +276,20 @@ private def runCheck (args : List String) : IO UInt32 := do
                 match checkFiles filesMap rootPath cfg.fuel with
                 | .error ferr => emitDiag cfg.json (diagnosticOfFrontErr ferr)
                 | .ok report => emitCheckSuccess cfg rootPath report
+              else if cfg.goals then
+                match inspectV2FileGoals filesMap rootPath cfg.fuel with
+                | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+                | .ok gs =>
+                    if gs.isEmpty then
+                      match checkV2Files filesMap rootPath cfg.fuel with
+                      | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+                      | .ok report => emitCheckSuccess cfg rootPath report.v1Report
+                    else do
+                      if cfg.json then
+                        IO.println (renderGoalsJson gs)
+                      else
+                        IO.println (renderGoalsHuman gs)
+                      return 1
               else
                 match checkV2Files filesMap rootPath cfg.fuel with
                 | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
