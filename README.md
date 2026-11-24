@@ -32,7 +32,7 @@ Other ready-to-check zero-assumption examples include [`examples/NatAdd.fj`](exa
 
 ## Where the project stands (Single-source ownership)
 
-Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.7`) is complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
+Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.8`) is complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`. Phase 5 (`V2` certifying ergonomic elaborator, Milestones `M5.0`–`M5.5`) is designed in [docs/design/v2-elaborator.md](docs/design/v2-elaborator.md) and gated on [PoC 7](docs/pocs.md#poc-7-bounded-v2-certifying-elaborator-and-statement-skeleton-validator). Rather than duplicating volatile counts here, each authoritative source owns its domain:
 
 - **Active scope, milestones & post-v1 roadmap:** [PLAN.md](PLAN.md)
 - **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh)
@@ -47,11 +47,11 @@ Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.7`) is complete and verified loc
 | Document | What it covers |
 | --- | --- |
 | [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Phases 0–4, milestones `M1.0`–`M4.7`, exit gates, risk register, and post-v1 (`V2`/`V3`) directions |
+| [Project plan](PLAN.md) | Phases 0–5, milestones `M1.0`–`M4.8` (v1 complete), `M5.0`–`M5.5` (`V2` roadmap), exit gates, and risk register |
 | [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F4`, subsystems, PoCs, and defects |
-| [Research log](docs/research-log.md) | Living log of open questions, empirical trials, reproducible benchmarks, and revised hypotheses |
+| [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q10`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
-| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-14) |
-| [PoC program](docs/pocs.md) | Six concluded time-boxed experiments (PoCs 1–6) |
-| [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 6 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
+| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-15) |
+| [PoC program](docs/pocs.md) | Six concluded v1 PoCs (PoCs 1–6) and planned `V2` gate ([PoC 7](docs/pocs.md#poc-7-bounded-v2-certifying-elaborator-and-statement-skeleton-validator)) |
+| [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 7 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
 | [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |

@@ -4,7 +4,7 @@ Feijoa tests its highest-risk architectural bets with small, time-boxed proofs o
 
 ## Overview and sequencing
 
-All six planned Phase 0 / phase-gate PoCs are **concluded**. Their reference code remains isolated under `Feijoa/Experiments/` (`lake build FeijoaExperiments`, never imported by `Feijoa.lean` or `Main.lean`), and their empirical findings are recorded in the linked reports and [research-log.md](research-log.md).
+All six Phase 0 / phase-gate v1 PoCs are **concluded** (their reference code remains isolated under `Feijoa/Experiments/`, `lake build FeijoaExperiments`, never imported by `Feijoa.lean` or `Main.lean`). **PoC 7** gates Phase 5 (`V2` certifying ergonomic elaborator, [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)).
 
 | PoC | Gates | Core question | Status & report |
 | --- | --- | --- | --- |
@@ -14,6 +14,7 @@ All six planned Phase 0 / phase-gate PoCs are **concluded**. Their reference cod
 | **PoC 4: Unbounded `Nat` extraction + self-certifying emission** | ADR-11 | Can `CoreIR` lower recursive `Nat` functions and emit Lean code with a kernel-checked agreement theorem + verified JSON codec? | Concluded — [poc4-nat-extract.md](experiments/poc4-nat-extract.md) (graduated into `Feijoa/Extract/`) |
 | **PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed** | `F2` architecture | Is compiled Lean fuel-bounded NbE over Cartesian cofibrations (`=, ∨, ∧, ∀`) fast enough on open terms and diagonals, with soundness proved ahead of completeness? | Concluded — [poc5-cubical-nbe.md](experiments/poc5-cubical-nbe.md) (graduated into `F2` mainline) |
 | **PoC 6: Computational univalence extraction (`ua`)** | ADR-11 (`F3` extraction) | Does static residualization compile `transport (ua negEquiv)` and `Nat ≃ BinNat` transport into zero-overhead native Lean code? | Concluded — [poc6-ua-extract.md](experiments/poc6-ua-extract.md) (clears `F3` extraction gate) |
+| **PoC 7: Bounded `V2` certifying elaborator & skeleton validator** | ADR-15 (`V2` architecture) | Does an untrusted total `V2 → V1` elaborator (implicit args, scoped Miller unification, `El` insertion, `match`) + verified `checkV2ModMatches` stay compact (`≤ 450` LOC validator), cut authoring boilerplate `≥ 40%`, and reject statement/`def`/face tampering cleanly? | Planned (`M5.0` entry gate) |
 
 ---
 
@@ -114,3 +115,24 @@ All six planned Phase 0 / phase-gate PoCs are **concluded**. Their reference cod
   - *`Glue` `com` expands into huge residual terms:* Add `let`-binding preservation (ANF / sharing) and `idEquiv` simplification passes inside Stage 1 before emitting `CoreIR`.
   - *Common programs inherently need dynamic universe paths:* Build the verified source-evaluator fallback backend described in [design/extraction.md](design/extraction.md#alternative-fallback-backend-source-evaluator-packaging).
 - **Explicitly leaves out:** Full universe hierarchy (`l > 0`), `S¹`, and general proof-irrelevance erasure.
+
+## PoC 7: Bounded `V2` certifying elaborator and statement-skeleton validator
+
+- **Gated decision & milestone:** [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), Phase 5 (`M5.0` entry gate before mainline `Feijoa/Frontend/V2/`).
+- **Risk targeted:** Three risks threaten `V2` ergonomics: (1) cubical metavariable unification over `(Ψ, Φ, Γ)` may become fragile or leak face-local equations across `split`/`Glue` boundaries; (2) validating *both* declaration statements (`V2TypeMatches`) and term-bodied transparent `def` skeletons (`V2ExprMatches`) may grow unwieldy once `let`, implicit args, `El` insertion, and `match`/recursion interact; (3) `V2` elaboration + re-checking through `V1` could slow interactive checking beyond the `< 500 ms` target.
+- **Concrete artifact (`Feijoa/Experiments/V2Elab.lean`, budget ≤ 1,400 LOC, 1–2 sessions):**
+  1. Define a minimal `V2` AST (`V2Expr`, `V2Decl`, `V2Module`) supporting parameter telescopes (`(x : A)`, `{A : U 0}`), `A -> B`, `Path` / `=`, `let`, `match ... with ... end` (on `Nat`/`Sum`/`List`/`S1`), `_`, and `?h`, plus a small total parser/combinator or AST builder.
+  2. Implement a total fuel-bounded `V2 → V1` elaborator featuring:
+     - `V2MetaEnv` tracking implicit argument slots,
+     - scoped `(d, Φ, Γ)` `MetaStore` with face-monotonic Miller pattern unification (`entailsDec` freeze check),
+     - type-position `El` insertion + code reification (`Nat ↔ cNat 0`) + motive inference for `match` / structural `Nat`/`List` recursion,
+     - dual `let` lowering (annotated beta-redex vs. definitional zeta-expansion).
+  3. Implement and prove **`checkV2ModMatches_sound`** strictly within **`[propext, Quot.sound]`**, composing it with mainline `Feijoa.Frontend.checkModList` (`SigWf` + `AssumptionsSound`) to prove a bounded end-to-end `checkV2PoC_sound`.
+  4. Benchmark on three real excerpts rewritten in `V2` from `examples/NatPaths.fj` (`add`, `add_comm`), `examples/List.fj` (`append`, `append_assoc`, `length_append`), and `examples/Circle.fj` (`succInt`, `secInt`, `cohInt`, `helix`), verifying that every elaborated `V1` `SModule` passes the unmodified mainline `V1` kernel with `assumptions: []`.
+  5. Run 5 mandatory negative tests inside the PoC: (a) planted statement-tampering elaborator (`theorem` type replaced with `Unit` → rejected by `checkV2ModMatches`), (b) planted `def`-tampering elaborator (`add` body replaced with `fun _ _ => zero` → rejected by `checkV2ModMatches`), (c) term/dim scope escape (`?m` solved using an inner binder → rejected), (d) cubical face-strength escape (`?m` created at `Φ = []` constrained inside `[i = 0 -> ...]` → frozen/rejected), and (e) unresolved hole `?h` rejected in batch check.
+- **Measurements to record:** Authoring LOC reduction (`V2` vs. `V1` excerpts), validator + soundness proof LOC (`checkV2ModMatches_sound`), exact `#print axioms` output, compile/check wall time (`V2` elab + validate + `V1` kernel vs. `V1` alone), and whether dual `let` lowering causes any validator friction.
+- **Decision matrix:**
+  - *Validator + proof ≤ 450 LOC (`[propext, Quot.sound]`), `≥ 40%` boilerplate reduction on target excerpts, all 5 negative tests rejected, check latency ≤ 2× `V1`:* Graduate ADR-15 into mainline Phase 5 (`M5.1`–`M5.5`).
+  - *`V2ExprMatches` on `let`/structural recursion exceeds ~500 LOC or breaks on zeta-inlining:* Keep `V2TypeMatches` verified in Lean and test either explicit `let`-witness annotations or a minimal `V1` `SExpr.letIn` sugar node before starting `M5.1`.
+  - *Face-aware Miller unification stalls on nested `hcom`/`Glue` terms:* Restrict `V2` unification strictly to rigid-head first-order/Miller constraints (postponing all `com`/`Glue` constraints and requiring explicit arguments there) rather than building a higher-order cubical unifier.
+- **Explicitly leaves out:** Full `V2` operator-precedence parser for all 50 `V1` keywords, `by { ... }` tactics, `--goals` JSON rendering, universe polymorphism, and LSP caching.

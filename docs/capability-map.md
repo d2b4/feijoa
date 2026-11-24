@@ -35,8 +35,8 @@ Notes:
 | CLI (`check` / `extract` / `--json`) | `Feijoa/CLI/`, `Main.lean` | verified (`F1`–`F4`, v1) | `feijoa check` and `feijoa extract`; `checkFiles_sound` (6 clauses) & `extractFromFiles_sound` (8 clauses incl. certified `hasErasedInputPreconds = false` via `ApplyNoPrecond`); catches root & imported file `IO.Error` (exit `2`, `IO_ERROR`), escapes full RFC 8259 §7 control range `U+0000`–`U+001F`, and bounds imports via `--max-imports` (exit `3`, `IMPORT_LIMIT_EXCEEDED`) |
 | Verified JSON codecs | `Feijoa/Extract/Codec.lean` | verified | Total `List Char` JSON codec for all 6 `DataTy`s (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`) + `HostArgs`, enforcing strict RFC 8259 §6 unsigned integers (rejecting leading zeros `00`/`03`) with unbounded round-trip theorems pinned in `Audit.lean` (`[propext, Quot.sound]`) |
 | Dual-mode Lean emitter | `Feijoa/Extract/EmitLean.lean` | verified (printed-form `--verify` + certified precondition headers) | `emitLeanModuleWith` emits entry/assumption/decoded-precondition headers (`prog.hasErasedInputPreconds`, proved meaningful by `extractToIRWith_noPreconds_sound`), `IRExpr.letIn`, strict RFC 8259 `decodeNatPrefix`, and tail-recursive `natFoldHost`/`listFoldHost` in standalone and `--verify` modes (see [design/extraction.md](design/extraction.md) for the exact native TCB) |
-| `V2` elaborator, metavariables & tactics | `Feijoa/Frontend/Elab/` | absent | Post-v1 (`V2`) |
-| `V3` LSP server & module cache | `Feijoa/LSP/` | absent | Post-v1 (`V3`) |
+| `V2` certifying elaborator, skeleton validator & tactics | `Feijoa/Frontend/V2/` | absent | Designed in [design/v2-elaborator.md](design/v2-elaborator.md) (ADR-15); gated by [PoC 7](pocs.md#poc-7-bounded-v2-certifying-elaborator-and-statement-skeleton-validator) (`M5.0`) |
+| `V3` LSP server & module cache | `Feijoa/LSP/` | absent | Post-`V2` (Phase 7) |
 
 ## 3. Proof-of-concept experiments
 
@@ -50,6 +50,7 @@ Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link 
 | PoC 4: Unbounded `Nat` extraction + self-certifying emission | ADR-11 | concluded | [poc4-nat-extract.md](experiments/poc4-nat-extract.md) |
 | PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed | Phase 2 (`F2`) | concluded | [poc5-cubical-nbe.md](experiments/poc5-cubical-nbe.md) |
 | PoC 6: Computational univalence extraction (`ua`) | ADR-11 (`F3` extract) | concluded | [poc6-ua-extract.md](experiments/poc6-ua-extract.md) |
+| PoC 7: Bounded `V2` certifying elaborator & skeleton validator | ADR-15 (`V2` Phase 5) | planned (`M5.0`) | *(pending)* |
 
 ## 4. Open defects
 

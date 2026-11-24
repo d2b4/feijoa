@@ -63,11 +63,11 @@ feijoa/
 │   ├── Rules/                 # Cof, Judgments, Stability, Inversion
 │   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations}, Interp/{Base,Core,F3,Main}, Soundness
-│   ├── Frontend/              # Span, Lexer, AST, Grammar, Parser, Resolve
+│   ├── Frontend/              # Span, Lexer, AST, Grammar, Parser, Resolve (planned Phase 5: V2/)
 │   ├── Extract/               # CoreIR, Reduce, Residualize, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Check, Extract
 │   ├── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
-│   └── Experiments/           # Concluded PoC 1–6 reference code (never imported by Feijoa.lean)
+│   └── Experiments/           # Concluded PoC 1–6 reference code + planned PoC 7 (never imported by Feijoa.lean)
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4) & Negative.lean suites
 ├── examples/                  # Checked .fj modules (NatAdd, Funext, NatBase, NatClient, Path, NatPaths, Univalence, BinNat, List, Circle)
@@ -80,12 +80,12 @@ feijoa/
     ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
     ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses
     ├── capability-map.md      # Living state matrix of fragments, subsystems, PoCs, defects
-    ├── pocs.md                # Sequenced PoC program (PoCs 1–6 concluded)
+    ├── pocs.md                # Sequenced PoC program (PoCs 1–6 concluded; PoC 7 planned for V2)
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
-    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-14)
+    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-15)
     ├── prototype.md           # Record of the F0 Boolean path prototype
     ├── experiments/           # Concise write-ups of concluded PoCs 1–6
-    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, correctness, extraction)
+    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, correctness, extraction)
 ```
 
 Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F4` (v1) CLI (`feijoa check` / `feijoa extract`).

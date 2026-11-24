@@ -9,10 +9,10 @@ This document separates the front end into three explicit stages so `feijoa chec
 | Stage | Status / Target phase | What authors write | How it relates to soundness |
 | --- | --- | --- | --- |
 | **`V1`: Annotated core `.fj`** | **Verified (v1 `F1`–`F4`)** | Explicit modules, imports, typed binders, eliminators, explicit path/cofibration/Kan/universe/`Glue`/`List`/`S1` annotations; no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)); `Feijoa/Frontend/Parser.lean` finished `F4` at `1,582` LOC (`Grammar.lean` `471` LOC) |
-| **`V2`: Ergonomic elaborator & batch tactics** | Post-v1 | Implicit arguments `{x : A}`, typed holes `?h`, scoped metavariables, Miller pattern unification, surface `match`/recursion compiled to eliminators, transport-based `rewrite`, basic tactics | Untrusted elaborator emits explicit core candidates + correspondence witnesses; **verified validator + kernel** recheck every declaration |
-| **`V3`: Interactive editor (LSP) & libraries** | Post-v1 | Document snapshots, goal-at-cursor, incremental module cache, record-based interfaces/typeclasses, specification search | Shares the same pure check entry point; cached artifacts are revalidated against source and core rules |
+| **`V2`: Ergonomic elaborator & batch tactics** | **Phase 5 (`M5.0`–`M5.5`, PoC 7 gated)** | Parameter telescopes, implicit arguments `{x : A}` / `@f`, `A -> B` / `A * B`, `Path` / `=`, `let`, `El`/`lift` insertion, typed holes `?h`, scoped `(Ψ, Φ, Γ)` metavariables, face-monotonic Miller unification, `match`/structural recursion compiled to eliminators, `by { ... }` batch tactics + HoTT `rewrite` | Untrusted total elaborator emits canonical `V1` `SModule`; **verified `V2` skeleton validator (`checkV2ModMatches_sound`) + verified `V1` checker** validate every declaration ([v2-elaborator.md](v2-elaborator.md)) |
+| **`V3`: Interactive editor (LSP) & libraries** | Post-`V2` (Phase 7) | Document snapshots, goal-at-cursor, incremental module cache, record-based interfaces/typeclasses, specification search | Shares the same pure check entry point; cached artifacts are revalidated against source and core rules |
 
-## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F3` verified)
+## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F4` verified)
 
 `V1` prioritizes unambiguous LL(1) parsing and a small, auditable elaboration relation (`Feijoa/Frontend/Grammar.lean`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
 

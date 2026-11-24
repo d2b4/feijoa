@@ -73,10 +73,10 @@ Three equally important properties have *different* proofs and are tracked separ
 
 In `V1`, the surface grammar is explicitly annotated, so `parse_sound` and `resolve_elab_sound` verify the parser and elaborator directly (tested in [PoC 3](../pocs.md#poc-3-end-to-end-annotated-fj-file-checker-with-soundness)).
 
-When `V2` adds implicit arguments, metavariable unification, and tactics, verifying the heuristic elaborator directly becomes impractical. Instead, `V2` uses a **certifying front end**:
-- The untrusted `V2` elaborator outputs explicit `V1` core declarations plus elaboration witnesses.
-- A small **verified validator** checks two things: (a) the elaborated declaration's *type* satisfies `ElaboratesTo` against the parsed surface statement, and (b) `Feijoa.Kernel.checkDecl` accepts the elaborated declaration.
-- Clause 4 of `checkFiles_sound` continues to hold without trusting any unification heuristic or tactic.
+When `V2` adds implicit arguments, metavariable unification, `match`, and tactics, verifying the heuristic elaborator directly becomes impractical ([ADR-15](../decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)). Instead, `V2` uses a **certifying front end** specified in [v2-elaborator.md](v2-elaborator.md):
+- The untrusted total `V2` elaborator outputs canonical `V1` `SModule` declarations (`--emit-v1` prints them as readable `V1` `.fj` source).
+- A small **verified skeleton validator** (`Feijoa/Frontend/V2/Validate.lean`, strictly `[propext, Quot.sound]`) proves `checkV2ModMatches_sound`, checking (a) declaration-type skeletons for **all** declarations (names, kinds, order, binders, heads, explicit arguments, implicit insertions strictly at declared `.implicit` slots, `El`/`lift`/code wrappers, and explicit `_`) and (b) computational body skeletons (`V2ExprMatches`) for all term-bodied transparent `def` declarations (closing transparent-`def` tampering while forbidding `by { ... }` inside transparent `def` by default).
+- The existing verified `V1` `Resolve` + `Kernel` pipeline (`checkSModules`) checks the validated `V1` modules, proving `ElaboratesDecl`, `SigWf`, and `AssumptionsSound` without trusting unification, `match` compilation, or tactics. `feijoa check --v1-strict` remains available to bypass `V2` parsing entirely (including on `--emit-v1` output).
 
 ## Axiom audit contract (`Feijoa/Audit.lean`)
 
