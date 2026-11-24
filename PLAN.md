@@ -194,15 +194,34 @@ flowchart LR
 
 ---
 
-### Post-`V2` Separate Tracks (Not Conflated with Phase 5)
+### Phase 6 (`F5` Core Calculus Extensions — Parameterized Higher HITs: `Susp A` & `Trunc A`, `M6.0`–`M6.4`)
 
-- **Phase 6 (`F5` Core Calculus Extensions — separate track):**
-  - *Scope options:* Universe polymorphism (level variables + constraints, following Loquat `D5-Lvl`), optional Swan `Id` (ADR-13), or higher HITs (propositional truncation `‖A‖`, suspension `Susp A`, `S²`).
-  - *Recommended first gate (PoC 8):* Before modifying `Feijoa/Syntax/`, spike the chosen feature's hardest metatheory obligation in `Feijoa/Experiments/` (e.g., level-variable stability + `Model/` universe stratification for `D5-Lvl`, or a 2-cell cochain/presheaf witness for `S²`/`‖A‖`), keeping `[propext, Quot.sound]` and zero dependent syntax casts (`R1`/`R2`).
-  - *Exit criterion:* All existing `F1`–`F4` + `V2` theorems, `examples/*.fj`, and `examples/v2/*.fj` remain unchanged and green under `scripts/verify.sh`.
-- **Phase 7 (`V3` Interactive Tooling, Performance & Distribution — separate track):**
-  - *Completed (`Phase 7a`):* Kernel conversion speedup via zero-fuel `stripLazyHead`, head-first `sameFastHead` neutral comparison, and higher-`DeclId` 1-step δ-unfolding in `Feijoa/Kernel/Conv.lean` (`[propext, Quot.sound]`, `L5` monotonicity preserved) — dropped `examples/v2/LoopSpace.fj` (`Ω¹(S¹) ≃ ℤ`, `81` decls) from `1,216.42 ms` to **`139.44 ms` (`8.72×` faster)** via `scripts/bench.sh`, clearing the `< 500 ms` interactive target cleanly.
-  - *Remaining scope options:* Revalidated checked-module caches, LSP server (`Feijoa/LSP/`) built over `inspectV2FileGoals`, hosted CI workflows, binary release packaging, and explicit repository licensing.
+**Goal:** Extend Feijoa's verified Cartesian cubical core, Kripke presheaf model, `V1`+`V2` front ends, and static extractor with two parameterized higher inductive types — **Suspension `Susp A`** (`S² := Susp S¹`, `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, and constructive `π₂(S²) ≠ 0`) and **Propositional Truncation `Trunc A`** (`‖A‖`, `isProp (Trunc A)`, `Trunc Empty → Empty`, `Trunc (Trunc A) ≃ Trunc A`, existential types, and semantic non-splitting `trunc_no_choice_bool`) — keeping `[propext, Quot.sound]`, zero dependent syntax casts, and all existing `F1`–`F4` + `V2` examples green.
+
+**Entry gate (CLEARED 2026-11-23):** [PoC 8](docs/experiments/poc8-higher-hits.md) (`M6.0`) proved `evalDSub_mono`, `finVertPair_choice`, `cocycleMerid`/`surf_square_eq_one`, `ordered_prism_all16` (all 16 monotone `(r, r')` prism directions), `kuhn_cube3_boundary_zero`/`no_3cube_surf_to_refl` (`π₂(S²) ≠ 0`), and `TruncRel`/`SuspRel` separation strictly within `[propext, Quot.sound]`, locking dedicated `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` and `PathP`-encoded `truncSqTy` in [docs/design/rule-sheet.md](docs/design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a).
+
+**Sequenced milestones (`M6.0`–`M6.4`):**
+1. **`M6.0` (concluded 2026-11-23) — PoC 8 Report & `F5` Rule-Sheet Specification:**
+   - Recorded [PoC 8](docs/experiments/poc8-higher-hits.md), updated [docs/pocs.md](docs/pocs.md), specified `Susp A` and `Trunc A` in [docs/design/rule-sheet.md](docs/design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a), and detailed `M6.0`–`M6.4` here.
+2. **`M6.1` — `Susp A` Core, Kernel, Semantic Model & Constructive `π₂(S²) ≠ 0`:**
+   - Add `Ty.susp`, `Tm.{north,south,merid,suspRec,coeSusp,cSusp}`, `TSub.suspMerid`, `suspRecFhcomReduct`, `comSuspReduct`, and `coeSuspFhcomReduct` across `Syntax/`, `Rules/`, `Kernel/` (`Eval`, `Conv`, `Check`, `Complete`), `Extract/{Reduce,Residualize}`, and modular `Model/` (`Step`, `Universe`, `Kan/Susp.lean`, `Interp`, `Model/HitSoundness.lean`).
+   - Prove and pin in `Feijoa/Audit.lean` (`[propext, Quot.sound]`): `susp_empty_north_ne_south`, `susp_s1_surf_ne_refl`, and **`susp_s1_surf_refl_path_empty` (`π₂(S²) ≠ 0`)**; add `FeijoaTests/F5.lean` positive & negative suites.
+3. **`M6.2` — `Susp A` `V1` + `V2` Front End, `examples/v2/Suspension.fj` & Extraction:**
+   - Add `Susp`/`cSusp`/`north`/`south`/`merid`/`suspRec`/`coeSusp` across `Frontend/` (`V1` `checkCharModules_sound`) and `Frontend/V2/` (including `match` & `cases`/`induction` + mandatory adversarial `Validate.lean` bypass regressions in `FeijoaTests/V2.lean`).
+   - Author zero-assumption `examples/v2/Suspension.fj` (`Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, `S² := Susp S¹`, `surf`, `coeSusp` over `uaNeg`) and verify `--emit-v1` → `--v1-strict` round-trip, `--verify` (`rfl`), and standalone native C extraction in `tests/extraction.sh`.
+4. **`M6.3` — `Trunc A` Core, Kernel, Semantic Model & Non-Splitting:**
+   - Add `Ty.trunc`, `Tm.{inTrunc,squash,truncRec,coeTrunc,cTrunc}`, `TSub.{inTruncSub,truncSquash}`, `truncSqTy`, `truncRecFhcomReduct`, `comTruncReduct`, and `coeTruncFhcomReduct` across `Syntax/`, `Rules/`, `Kernel/`, `Extract/`, and modular `Model/` (`Kan/Trunc.lean`, `Model/HitSoundness.lean`).
+   - Prove and pin in `Feijoa/Audit.lean` (`[propext, Quot.sound]`): **`trunc_empty_empty`** and **`trunc_no_choice_bool`**; extend `FeijoaTests/F5.lean`.
+5. **`M6.4` — `Trunc A` `V1` + `V2` Front End, `examples/v2/Truncation.fj`, Benchmarks & Phase 6 Closeout:**
+   - Add `Trunc`/`cTrunc`/`inTrunc`/`squash`/`truncRec`/`coeTrunc` across `V1` and `V2` front ends (plus adversarial `Validate.lean` regressions).
+   - Author zero-assumption `examples/v2/Truncation.fj` (`isPropTrunc`, `truncElim`, `truncMap`, `truncIdem`, `truncEmpty`, `Exists`, surjection composition, static extraction), extend `tests/extraction.sh` and `scripts/bench.sh`, and sync standing docs.
+
+*(Deferred future core options remain separate: universe polymorphism `D5-Lvl` and optional Swan `Id` per ADR-13.)*
+
+### Phase 7 (`V3` Interactive Tooling, Performance & Distribution — separate track)
+
+- *Completed (`Phase 7a`):* Kernel conversion speedup via zero-fuel `stripLazyHead`, head-first `sameFastHead` neutral comparison, and higher-`DeclId` 1-step δ-unfolding in `Feijoa/Kernel/Conv.lean` (`[propext, Quot.sound]`, `L5` monotonicity preserved) — dropped `examples/v2/LoopSpace.fj` (`Ω¹(S¹) ≃ ℤ`, `81` decls) from `1,216.42 ms` to **`139.44 ms` (`8.72×` faster)** via `scripts/bench.sh`, clearing the `< 500 ms` interactive target cleanly.
+- *Remaining scope options:* Revalidated checked-module caches, LSP server (`Feijoa/LSP/`) built over `inspectV2FileGoals`, hosted CI workflows, binary release packaging, and explicit repository licensing.
 
 ---
 

@@ -378,7 +378,84 @@ Following Sterling & Angiuli (LICS 2021, Figs. 2 & 11) and Loquat `CartesianCirc
 
 ---
 
-## 5. Provenance and departures
+## 5. Fragment `F5`: Parameterized Higher Inductive Types (`Susp A` and `Trunc A`)
+
+`F5` extends Feijoa's Cartesian cubical core with two parameterized higher inductive types following Cavallo & Harper (POPL 2019) and Angiuli et al. (MSCS 2021): **Suspension** `Susp A` (giving `S² := Susp S¹`, `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, and constructive `π₂(S²) ≠ 0`) and **Propositional Truncation** `Trunc A` (`‖A‖`, giving `isProp (Trunc A)`, `Trunc Empty → Empty`, existential types, and semantic non-splitting `trunc_no_choice_bool`). Validated by [PoC 8](../experiments/poc8-higher-hits.md).
+
+### 5.1 Design principle: dedicated `coeSusp` / `coeTrunc` and unconditional `com_susp` / `com_trunc`
+
+Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameterized HIT `H A` cannot have both a constant-`A` `com_fhcom` rule and a general `com` decomposition into `fhcom` + coercion (`coe (_. Susp S¹) 0 1 (merid base i) = merid (coe S¹ 0 1 base) i ≠ merid base i`). Nor may a declarative rule carry a side condition `φ ≠ ⊥`, since `(i = j)⟨0/i, 1/j⟩ = ⊥` breaks dimension-substitution stability. Therefore:
+
+- `fhcom (Susp A)` and `fhcom (Trunc A)` remain **canonical** values (`Ty.isDiscreteHead` returns `true` for `.susp _` and `.trunc _`, admitting `fhcom`, `fhcom_refl`, `fhcom_face`, and `fhcom_cong`, with no constructor-matching `fhcom` rule and no `fhcom_to_com` reduction in `Model/Step.lean`).
+- Coercion along a line of `Susp A` or `Trunc A` is represented by dedicated syntax constructors **`coeSusp A r r' b`** and **`coeTrunc A r r' b`**.
+- `com` on `Susp A` and `Trunc A` reduces **unconditionally** (no `φ ≠ ⊥` or constancy side conditions) to `fhcom` of `coeSusp` / `coeTrunc` — 100% `DSub`-stable, compatible with `com_refl` and `com_face`, and deterministic in `Step.lean`.
+
+### 5.2 Suspension `Susp A` (`M6.1`–`M6.2`)
+
+- **Syntax (`Feijoa/Syntax/Term.lean`, zero dependent casts):**
+  - `Ty.susp (A : Ty d n)` (`isDiscreteHead (.susp _) = true`)
+  - `Tm.north : Tm d n`, `Tm.south : Tm d n`, `Tm.merid (a : Tm d n) (r : Dim d) : Tm d n` (checking-only introductions in `Check.lean`, matching `nil`/`inl`/`inr`)
+  - `Tm.suspRec (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (x : Tm d n) : Tm d n` (synthesizes `Susp A` from `x`)
+  - `Tm.coeSusp (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n` (synthesizes `Susp (A⟨r'/i⟩)`)
+  - `Tm.cSusp (a : Tm d n) : Tm d n` (Tarski universe code in `U l`)
+  - Auxiliary substitution `TSub.suspMerid : TSub (d + 1) (n + 1) (n + 1)` mapping `0 ↦ merid (var 0) (var 0)` and `j + 1 ↦ var (j + 1)`.
+- **Formation, constructors, boundary equations, and injectivity:**
+  - `TyWf.susp`: `Γ ⊢ A type ⇒ Γ ⊢ Susp A type`.
+  - `TyEq.susp_cong`: `A₁ ≡ A₂ ⇒ Susp A₁ ≡ Susp A₂`; `TyEq.susp_inj`: `Susp A₁ ≡ Susp A₂ ⇒ A₁ ≡ A₂`.
+  - `HasType.north`, `HasType.south`: `Γ ⊢ A type ⇒ Γ ⊢ north, south : Susp A`.
+  - `HasType.merid`: `Γ ⊢ a : A ⇒ Γ ⊢ merid a r : Susp A`.
+  - **Meridian endpoints:** `merid a 0 ≡ north : Susp A`, `merid a 1 ≡ south : Susp A`, and `merid_cong` under `a₁ ≡ a₂ : A` and `Φ ⊢ r₁ = r₂`.
+- **Dependent eliminator `suspRec`:**
+  - Given `Γ ⊢ A type`, `Γ, x : Susp A ⊢ C type`, `Γ ⊢ n : C[north]`, `Γ ⊢ s : C[south]`, `Φ↑ ∣ Γ↑, a : A↑ ⊢ m : C↑[TSub.suspMerid]` with boundary equations `Φ ∣ Γ, a : A ⊢ m⟨0/i⟩ ≡ n↑ : C[north]↑` and `Φ ∣ Γ, a : A ⊢ m⟨1/i⟩ ≡ s↑ : C[south]↑`, and `Γ ⊢ x : Susp A`, conclude `Γ ⊢ suspRec C n s m x : C[x]`.
+  - **Computation rules:**
+    - `suspRec_north`: `suspRec C n s m north ≡ n : C[north]`
+    - `suspRec_south`: `suspRec C n s m south ≡ s : C[south]`
+    - `suspRec_merid`: `suspRec C n s m (merid a r) ≡ (m⟨r/i⟩)[a] : C[merid a r]`
+    - `suspRec_fhcom`: `suspRec C n s m (fhcom (Susp A) r r' φ t b) ≡ suspRecFhcomReduct A C n s m r r' φ t b = com (j. C↑[fhcomFill (Susp A) r φ t b]) r r' φ (j. suspRec C↑ n↑ s↑ (m[wk1]) t) (suspRec C n s m b)`
+- **Coercion `coeSusp` and unconditional `com_susp`:**
+  - `HasType.coeSusp`: given `Φ↑ ∣ Γ↑ ⊢ A type` and `Φ ∣ Γ ⊢ b : Susp A⟨r/i⟩`, conclude `Φ ∣ Γ ⊢ coeSusp A r r' b : Susp A⟨r'/i⟩`.
+  - `coeSusp_refl`: `Φ ⊢ r = r' ⇒ coeSusp A r r' b ≡ b : Susp A⟨r'/i⟩`.
+  - `coeSusp_north`: `coeSusp A r r' north ≡ north : Susp A⟨r'/i⟩`.
+  - `coeSusp_south`: `coeSusp A r r' south ≡ south : Susp A⟨r'/i⟩`.
+  - `coeSusp_merid`: `coeSusp A r r' (merid a s) ≡ merid (coe A r r' a) s : Susp A⟨r'/i⟩`.
+  - `coeSusp_fhcom`: `coeSusp A r r' (fhcom (Susp A⟨r/i⟩) s s' ψ v c) ≡ fhcom (Susp A⟨r'/i⟩) s s' ψ (j. coeSusp (A[wk1]) r↑ r'↑ v) (coeSusp A r r' c)`.
+  - **`com_susp` (unconditional):** `com (i. Susp A) r r' φ (i. u) b ≡ fhcom (Susp A⟨r'/i⟩) r r' φ (j. coeSusp (A[wk1]) j r'↑ u) (coeSusp A r r' b)`.
+- **Universe code:** `HasType.cSusp` (`a : U l ⇒ cSusp a : U l`), `TyEq.el_cSusp` (`El (cSusp a) ≡ Susp (El a)`), and `TmEq.lift_cSusp` (`lift (cSusp a) ≡ cSusp (lift a) : U (l + 1)`).
+
+### 5.3 Propositional Truncation `Trunc A` (`M6.3`–`M6.4`)
+
+- **Syntax (`Feijoa/Syntax/Term.lean`, zero dependent casts, zero `tsubst4`):**
+  - `Ty.trunc (A : Ty d n)` (`isDiscreteHead (.trunc _) = true`)
+  - `Tm.inTrunc (a : Tm d n) : Tm d n`, `Tm.squash (x y : Tm d n) (r : Dim d) : Tm d n` (checking-only introductions in `Check.lean`)
+  - `Tm.truncRec (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (x : Tm d n) : Tm d n` (synthesizes `Trunc A` from `x`)
+  - `Tm.coeTrunc (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n` (synthesizes `Trunc (A⟨r'/i⟩)`)
+  - `Tm.cTrunc (a : Tm d n) : Tm d n` (Tarski universe code in `U l`)
+  - Auxiliary substitutions `TSub.inTruncSub : TSub d (n + 1) (n + 1)` (`0 ↦ inTrunc (var 0)`, `j + 1 ↦ var (j + 1)`) and `TSub.truncSquash : TSub (d + 1) (n + 4) (n + 1)` (`0 ↦ squash (var 3) (var 2) (var 0)`, `j + 1 ↦ var (j + 4)`).
+  - Derived squash-witness type `truncSqTy A C := Π (x : Trunc A) → Π (y : Trunc A) → Π (u : C[x]) → Π (v : C[y]) → PathP (i. C[squash x y i]) u v`.
+- **Formation, constructors, boundary equations, and injectivity:**
+  - `TyWf.trunc`: `Γ ⊢ A type ⇒ Γ ⊢ Trunc A type`.
+  - `TyEq.trunc_cong`: `A₁ ≡ A₂ ⇒ Trunc A₁ ≡ Trunc A₂`; `TyEq.trunc_inj`: `Trunc A₁ ≡ Trunc A₂ ⇒ A₁ ≡ A₂`.
+  - `HasType.inTrunc`: `Γ ⊢ a : A ⇒ Γ ⊢ inTrunc a : Trunc A`.
+  - `HasType.squash`: `Γ ⊢ x : Trunc A`, `Γ ⊢ y : Trunc A ⇒ Γ ⊢ squash x y r : Trunc A`.
+  - **Squash endpoints:** `squash x y 0 ≡ x : Trunc A`, `squash x y 1 ≡ y : Trunc A`, and `squash_cong`.
+- **Dependent eliminator `truncRec`:**
+  - Given `Γ ⊢ A type`, `Γ, x : Trunc A ⊢ C type`, `Γ, a : A ⊢ f : C[TSub.inTruncSub]`, `Γ ⊢ sq : truncSqTy A C`, and `Γ ⊢ x : Trunc A`, conclude `Γ ⊢ truncRec C f sq x : C[x]`.
+  - **Computation rules:**
+    - `truncRec_inTrunc`: `truncRec C f sq (inTrunc a) ≡ f[a] : C[inTrunc a]`
+    - `truncRec_squash`: `truncRec C f sq (squash x y r) ≡ (sq x y (truncRec C f sq x) (truncRec C f sq y)) @ r : C[squash x y r]`
+    - `truncRec_fhcom`: `truncRec C f sq (fhcom (Trunc A) r r' φ t b) ≡ truncRecFhcomReduct A C f sq r r' φ t b = com (j. C↑[fhcomFill (Trunc A) r φ t b]) r r' φ (j. truncRec C↑ f↑ sq↑ t) (truncRec C f sq b)`
+- **Coercion `coeTrunc` and unconditional `com_trunc`:**
+  - `HasType.coeTrunc`: given `Φ↑ ∣ Γ↑ ⊢ A type` and `Φ ∣ Γ ⊢ b : Trunc A⟨r/i⟩`, conclude `Φ ∣ Γ ⊢ coeTrunc A r r' b : Trunc A⟨r'/i⟩`.
+  - `coeTrunc_refl`: `Φ ⊢ r = r' ⇒ coeTrunc A r r' b ≡ b : Trunc A⟨r'/i⟩`.
+  - `coeTrunc_inTrunc`: `coeTrunc A r r' (inTrunc a) ≡ inTrunc (coe A r r' a) : Trunc A⟨r'/i⟩`.
+  - `coeTrunc_squash`: `coeTrunc A r r' (squash x y s) ≡ squash (coeTrunc A r r' x) (coeTrunc A r r' y) s : Trunc A⟨r'/i⟩`.
+  - `coeTrunc_fhcom`: `coeTrunc A r r' (fhcom (Trunc A⟨r/i⟩) s s' ψ v c) ≡ fhcom (Trunc A⟨r'/i⟩) s s' ψ (j. coeTrunc (A[wk1]) r↑ r'↑ v) (coeTrunc A r r' c)`.
+  - **`com_trunc` (unconditional):** `com (i. Trunc A) r r' φ (i. u) b ≡ fhcom (Trunc A⟨r'/i⟩) r r' φ (j. coeTrunc (A[wk1]) j r'↑ u) (coeTrunc A r r' b)`.
+- **Universe code:** `HasType.cTrunc` (`a : U l ⇒ cTrunc a : U l`), `TyEq.el_cTrunc` (`El (cTrunc a) ≡ Trunc (El a)`), and `TmEq.lift_cTrunc` (`lift (cTrunc a) ≡ cTrunc (lift a) : U (l + 1)`).
+
+---
+
+## 6. Provenance and departures
 
 | Topic | Primary reference | Loquat reference (`32d2e5f8`) | Feijoa choice / departure |
 | --- | --- | --- | --- |
@@ -387,4 +464,5 @@ Following Sterling & Angiuli (LICS 2021, Figs. 2 & 11) and Loquat `CartesianCirc
 | `Bool`, `Nat`, `Sum` `com` | Cohen et al., TYPES 2015 / arXiv:1611.02108 §4.5 | `CartesianPaths/Typing.v`, `CartesianTarget/Typing.v` | Omit equality reflection so conversion stays decidable (ADR-09) |
 | Tarski universes & `Glue` | Angiuli et al., §§2.11–2.12 | `CartesianGlue/Typing.v`, `CartesianUniverses/Typing.v`, `CartesianTarget/UaTyping.v` | Tarski `U l`/`El`/`lift` (ADR-10); `unglue` carries typed `(φ, e)` |
 | Circle `S¹` | Sterling & Angiuli, LICS 2021, Figs. 2 & 11 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
+| Parameterized HITs `Susp A`, `Trunc A` | Cavallo & Harper, POPL 2019; Angiuli et al., MSCS 2021 | — (new in Feijoa `F5`) | Dedicated `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` avoiding regularity collision; `PathP`-encoded `truncSqTy` avoiding `tsubst4` |
 | Global signatures | Standard MLTT signatures | `MLTTTarget/Signature/` (`D5-Sig`) | Included from `F1` (unlike Loquat `C1`–`C5`, which had no globals) |

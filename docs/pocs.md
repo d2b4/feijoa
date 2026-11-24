@@ -4,7 +4,7 @@ Feijoa tests its highest-risk architectural bets with small, time-boxed proofs o
 
 ## Overview and sequencing
 
-All seven architectural PoCs (PoCs 1–6 for v1 and PoC 7 for Phase 5 `V2`, [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code under `Feijoa/Experiments/` has been retired to git history (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
+All eight architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), and PoC 8 for Phase 6 `F5` higher HITs) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code has been retired (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
 
 | PoC | Gates | Core question | Status & report |
 | --- | --- | --- | --- |
@@ -15,6 +15,7 @@ All seven architectural PoCs (PoCs 1–6 for v1 and PoC 7 for Phase 5 `V2`, [ADR
 | **PoC 5: Cofibrations, `com`, and fuel-bounded NbE speed** | `F2` architecture | Is compiled Lean fuel-bounded NbE over Cartesian cofibrations (`=, ∨, ∧, ∀`) fast enough on open terms and diagonals, with soundness proved ahead of completeness? | Concluded — [poc5-cubical-nbe.md](experiments/poc5-cubical-nbe.md) (graduated into `F2` mainline) |
 | **PoC 6: Computational univalence extraction (`ua`)** | ADR-11 (`F3` extraction) | Does static residualization compile `transport (ua negEquiv)` and `Nat ≃ BinNat` transport into zero-overhead native Lean code? | Concluded — [poc6-ua-extract.md](experiments/poc6-ua-extract.md) (clears `F3` extraction gate) |
 | **PoC 7: Bounded `V2` certifying elaborator & skeleton validator** | ADR-15 (`V2` architecture) | Does an untrusted total `V2 → V1` elaborator (implicit args, scoped Miller unification, `El` insertion, `match`) + verified `checkV2ModMatches` stay compact, cut authoring boilerplate `≥ 40%`, and reject statement/`def`/face tampering cleanly? | Concluded — [poc7-v2-elab.md](experiments/poc7-v2-elab.md) (clears `M5.0` gate; `70.9%` LOC reduction, `1.04×–1.07×` overhead, `[propext]`/`[propext, Quot.sound]`, all 5 negative tests rejected) |
+| **PoC 8: Parameterized Higher HITs (`Susp A`, `Trunc A`) & `π₂(S²) ≠ 0`** | Phase 6 (`F5` architecture) | Can parameterized HITs (`Susp A`, `Trunc A`) avoid the `S¹` regularity collision, stay `DSub`-stable with zero dependent syntax casts, and admit a constructive `[propext, Quot.sound]` 2-cocycle proof of `π₂(S²) ≠ 0`? | Concluded — [poc8-higher-hits.md](experiments/poc8-higher-hits.md) (clears `M6.0` gate; locks `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc`, `PathP`-encoded `truncSqTy`, `ordered_prism_all16` & `no_3cube_surf_to_refl` in `[propext, Quot.sound]`) |
 
 ---
 
@@ -136,3 +137,14 @@ All seven architectural PoCs (PoCs 1–6 for v1 and PoC 7 for Phase 5 `V2`, [ADR
   - *`V2ExprMatches` on `let`/structural recursion exceeds ~500 LOC or breaks on zeta-inlining:* Keep `V2TypeMatches` verified in Lean and test either explicit `let`-witness annotations or a minimal `V1` `SExpr.letIn` sugar node before starting `M5.1`.
   - *Face-aware Miller unification stalls on nested `hcom`/`Glue` terms:* Restrict `V2` unification strictly to rigid-head first-order/Miller constraints (postponing all `com`/`Glue` constraints and requiring explicit arguments there) rather than building a higher-order cubical unifier.
 - **Explicitly leaves out:** Full `V2` operator-precedence parser for all 50 `V1` keywords, `by { ... }` tactics, `--goals` JSON rendering, universe polymorphism, and LSP caching.
+
+## PoC 8: Parameterized Higher HITs (`Susp A`, `Trunc A`) & constructive `π₂(S²) ≠ 0`
+
+- **Gated milestone:** Phase 6 (`F5` Higher HITs: `M6.0` entry gate before modifying `Feijoa/Syntax/`).
+- **Risk targeted:** Parameterized HITs face three hazards that `S¹` did not encounter: (1) a regularity collision on `Susp S¹` if `com_susp` competes with constant-`A` `com_fhcom`; (2) `tsubst4` binder explosion on `truncRec`'s `squash` branch; and (3) proving constructive 2-cell non-triviality (`π₂(S²) ≠ 0`) across all 16 monotone `(r, r')` `fhcom` prism directions strictly within `[propext, Quot.sound]` without Mathlib.
+- **Concrete artifact (ephemeral standalone Lean `4.36.0` spike, recorded in [poc8-higher-hits.md](experiments/poc8-higher-hits.md)):**
+  1. Prove Cartesian cube maps `τ : DSub m k` are monotone under bitwise vertex order (`evalDSub_mono`) and derive constructive finite choice on vertex pairs (`finVertPair_choice`).
+  2. Define the ordered cup-product 2-cocycle `cocycleMerid` and verify `surf_square_eq_one` (`+1` on `merid (loop i) j`).
+  3. Prove `ordered_prism_all16` (signed 2-triangle coboundary identity across all 16 monotone `(r, r')` prism directions) and `kuhn_cube3_boundary_zero` / `no_3cube_surf_to_refl` (6-tetrahedron Kuhn triangulation of `I³`).
+  4. Verify parameterized `TruncRel` / `SuspRel` separation (`poc8_trunc_empty_empty`, `poc8_susp_empty_north_ne_south`) and lock the `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` + `truncSqTy` rule design.
+- **Decision (cleared `M6.0`):** Adopt dedicated `coeSusp`/`coeTrunc` with unconditional `com_susp`/`com_trunc` (zero side conditions, 100% `DSub`-stable, deterministic `Step_det`), `PathP`-encoded `truncSqTy` (zero `tsubst4`), and ordered 2-cocycle `S2Eval` for constructive `π₂(S²) ≠ 0` in `M6.1`–`M6.4`.

@@ -27,6 +27,14 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-23 — Milestone `M6.0` (PoC 8): Parameterized Higher HITs (`Susp A`, `Trunc A`) & Constructive `π₂(S²) ≠ 0`
+
+Completed the PoC 8 metatheory spike ([`docs/experiments/poc8-higher-hits.md`](experiments/poc8-higher-hits.md)) and locked the `F5` core specification in [`docs/design/rule-sheet.md`](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a) before touching `Feijoa/Syntax/`:
+
+- **Solved the parameterized-HIT regularity collision cleanly:** Because `S1Rel` does not satisfy constant-line regularity, `Susp A` cannot have both constant-`A` `com_fhcom` and general `com_susp` decomposition; nor can declarative rules carry `φ ≠ ⊥` side conditions (which fail `Stability.lean` under `i, j ↦ 0, 1`). Introducing dedicated coercion constructors `coeSusp` / `coeTrunc` with unconditional `com_susp` / `com_trunc` (keeping `fhcom` canonical for `Susp` and `Trunc`) eliminates the collision with zero side conditions, 100% `DSub`-stability, and deterministic `Step_det`.
+- **Eliminated `tsubst4` on `truncRec`:** Encoding `truncRec`'s squash branch via `sq : truncSqTy A C := Π (x y : Trunc A) (u : C[x]) (v : C[y]) → PathP (i. C[squash x y i]) u v` requires zero `n + 4` binders, zero `tsubst4`, and enforces both endpoints automatically via `PathP`.
+- **Constructive 2-cocycle proof of `π₂(S²) ≠ 0` (`[propext, Quot.sound]`):** Proved `evalDSub_mono`, `finVertPair_choice`, cup-product `cocycleMerid` (`surf_square_eq_one = 1`), `ordered_prism_all16` (signed 2-triangle coboundary across all 16 monotone `(r, r')` prism directions on ordered triples `u ≤ v ≤ w`), `kuhn_cube3_boundary_zero` / `no_3cube_surf_to_refl` (6-tetrahedron Kuhn triangulation of `I³`), and `TruncRel` / `SuspRel` separation — clearing `M6.0` for `M6.1`–`M6.4`.
+
 ### 2026-11-23 — Phase 7a Kernel Speedup: Lazy Head Simplification & Higher-`DeclId` δ-Unfolding (`8.72×` Faster `Ω¹(S¹) ≃ ℤ`)
 
 Eliminated the `LoopSpace.fj` (`1,216.42 ms`) checking bottleneck identified in our `309b999` profile with a localized, zero-new-axiom optimization strictly inside [`Feijoa/Kernel/Conv.lean`](../Feijoa/Kernel/Conv.lean) (zero edits to `Eval.lean` or `Complete.lean`, preserving `[propext, Quot.sound]` soundness and full `L5` `OutcomeLe` monotonicity):
