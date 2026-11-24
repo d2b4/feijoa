@@ -1,0 +1,836 @@
+import Feijoa.Kernel.Cof
+import Feijoa.Frontend.V2.AST
+
+/-!
+# `V2` Factored Elaboration IR & Scoped Cubical Metavariable Store (`Feijoa.Frontend.V2.ElabIR`)
+
+Untrusted total elaboration IR for `Feijoa.Frontend.V2` (ADR-15, `M5.2`):
+- Applies PoC 7's `ELeaf`/`EUnOp`/`EBinOp` factoring so shifting, substitution,
+  spine instantiation, zonking, occurs checks, variable abstraction, and `SExpr`
+  conversion each take ~20–30 lines and compile in `~1–2 s`.
+- Implements scoped `(d, Φ, Γ)` metavariables (`MetaEntry`, `ElabState`) and
+  **face-monotonicity checking (`faceMonotonic`)** delegating directly to the
+  verified mainline cofibration decider `Feijoa.Kernel.entailsDec`.
+- Strictly `List Char`-based (`natToChars`, zero `String` / `String.toList`) so
+  `checkV2CharModules_sound` stays strictly within `[propext, Quot.sound]` (ADR-05).
+-/
+
+namespace Feijoa.Frontend.V2
+
+open Feijoa.Syntax
+open Feijoa.Kernel
+open Feijoa.Frontend
+
+/-! ## 1. Pure `List Char` Number Formatting & Structured `V2` Elaboration Errors -/
+
+/-- Pure `List Char` decimal formatting (avoids `String.toList` `Classical.choice`, ADR-05). -/
+def natToCharsAux : Nat → Nat → List Char → List Char
+  | 0, _, acc => acc
+  | _ + 1, 0, acc => if acc.isEmpty then ['0'] else acc
+  | fuel + 1, n, acc =>
+      let d := Char.ofNat (48 + n % 10)
+      let q := n / 10
+      if q == 0 then d :: acc else natToCharsAux fuel q (d :: acc)
+
+def natToChars (n : Nat) : List Char :=
+  natToCharsAux (n + 1) n []
+
+/-- Fresh depth-indexed motive binder name `_m<depth>` (never `['_']`, avoiding `V1` wildcard lookup). -/
+def freshMotiveName (depth : Nat) : Name :=
+  '_' :: 'm' :: natToChars depth
+
+/-- Structured error kinds for type-directed `V2` elaboration (rendered in `CLI/Diagnostics.lean`). -/
+inductive V2ElabErr where
+  | outOfFuel (mod : ModName) (decl : Name) (span : Span)
+  | unsolvedHole (mod : ModName) (decl : Name) (span : Span) (hole : Name)
+  | unsolvedMeta (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
+  | metaScopeEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
+  | metaFaceEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
+  | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
+  | unknownName (mod : ModName) (decl : Name) (span : Span) (name : Name)
+  | unknownQualName (mod : ModName) (decl : Name) (span : Span) (qmod : ModName) (name : Name)
+  | ambiguousName (mod : ModName) (decl : Name) (span : Span) (name : Name)
+  | unknownDim (mod : ModName) (decl : Name) (span : Span) (dim : Name)
+  | expectedPi (mod : ModName) (decl : Name) (span : Span)
+  | expectedSigma (mod : ModName) (decl : Name) (span : Span)
+  | expectedPath (mod : ModName) (decl : Name) (span : Span)
+  | expectedSum (mod : ModName) (decl : Name) (span : Span)
+  | expectedList (mod : ModName) (decl : Name) (span : Span)
+  | expectedType (mod : ModName) (decl : Name) (span : Span)
+  | expectedUniverse (mod : ModName) (decl : Name) (span : Span)
+  | cannotInfer (mod : ModName) (decl : Name) (span : Span)
+  | badMatch (mod : ModName) (decl : Name) (span : Span)
+  | nonStructuralRec (mod : ModName) (decl : Name) (span : Span)
+  | needsFeature (mod : ModName) (decl : Name) (span : Span) (feature : Name)
+  deriving Repr
+
+/-! ## 2. Dimensions, Cofibrations & `faceMonotonic` (`Feijoa.Kernel.entailsDec`) -/
+
+/-- Unscoped elaboration dimension term (index `0` = innermost dimension binder). -/
+inductive EDim where
+  | zero
+  | one
+  | var (idx : Nat)
+  deriving DecidableEq, Repr
+
+/-- Unscoped elaboration cofibration. -/
+inductive ECof where
+  | eq (r s : EDim)
+  | or (a b : ECof)
+  | and (a b : ECof)
+  | all (a : ECof)
+  deriving DecidableEq, Repr
+
+def EDim.shift (r : EDim) (c : Nat) (k : Nat := 1) : EDim :=
+  match r with
+  | .zero => .zero
+  | .one => .one
+  | .var i => .var (if i >= c then i + k else i)
+
+def EDim.dsubst1 (r : EDim) (c : Nat) (val : EDim) : EDim :=
+  match r with
+  | .zero => .zero
+  | .one => .one
+  | .var i =>
+      if i == c then val
+      else if i > c then .var (i - 1)
+      else .var i
+
+def EDim.applySpine (r : EDim) (σ : List EDim) : EDim :=
+  match r with
+  | .zero => .zero
+  | .one => .one
+  | .var i => σ.getD i .zero
+
+def EDim.toCore (r : EDim) (d : Nat) : Option (Dim d) :=
+  match r with
+  | .zero => some .zero
+  | .one => some .one
+  | .var i => if h : i < d then some (.var ⟨i, h⟩) else none
+
+def ECof.dshift (φ : ECof) (c : Nat) (k : Nat := 1) : ECof :=
+  match φ with
+  | .eq r s => .eq (r.shift c k) (s.shift c k)
+  | .or a b => .or (a.dshift c k) (b.dshift c k)
+  | .and a b => .and (a.dshift c k) (b.dshift c k)
+  | .all a => .all (a.dshift (c + 1) k)
+
+def ECof.dsubst1 (φ : ECof) (c : Nat) (r : EDim) : ECof :=
+  match φ with
+  | .eq a b => .eq (a.dsubst1 c r) (b.dsubst1 c r)
+  | .or a b => .or (a.dsubst1 c r) (b.dsubst1 c r)
+  | .and a b => .and (a.dsubst1 c r) (b.dsubst1 c r)
+  | .all a => .all (a.dsubst1 (c + 1) (r.shift 0 1))
+
+def ECof.applySpine (φ : ECof) (σ : List EDim) : ECof :=
+  match φ with
+  | .eq r s => .eq (r.applySpine σ) (s.applySpine σ)
+  | .or a b => .or (a.applySpine σ) (b.applySpine σ)
+  | .and a b => .and (a.applySpine σ) (b.applySpine σ)
+  | .all a => .all (a.applySpine (.var 0 :: σ.map (·.shift 0 1)))
+
+def ECof.toCore (φ : ECof) (d : Nat) : Option (Cof d) :=
+  match φ with
+  | .eq r s => do return .ceq (← r.toCore d) (← s.toCore d)
+  | .or a b => do return .cor (← a.toCore d) (← b.toCore d)
+  | .and a b => do return .cand (← a.toCore d) (← b.toCore d)
+  | .all a => do return .call (← a.toCore (d + 1))
+
+/-- **Face-strength monotonicity check via verified `Feijoa.Kernel.entailsDec`:**
+    returns `true` iff every face assumption `ψ ∈ Φcur` is already entailed by `?m`'s
+    creation face `Φm` transported along dimension spine `σd`. If `false`, `?m` MUST stay frozen. -/
+def faceMonotonic (dCur : Nat) (Φm : List ECof) (σd : List EDim) (Φcur : List ECof) : Bool :=
+  let ΦmLifted := Φm.map (·.applySpine σd)
+  match ΦmLifted.mapM (fun c => c.toCore dCur), Φcur.mapM (fun c => c.toCore dCur) with
+  | some coreΦm, some coreΦcur =>
+      coreΦcur.all (fun ψ => entailsDec dCur coreΦm ψ)
+  | _, _ => false
+
+/-! ## 3. Factored `ETm` IR (`ELeaf`, `EUnOp`, `EBinOp`) -/
+
+/-- Nullary leaves and global references in `ETm`. -/
+inductive ELeaf where
+  | empty | unit | bool | nat | s1
+  | u (l : Nat)
+  | cEmpty (l : Nat) | cUnit (l : Nat) | cBool (l : Nat) | cNat (l : Nat) | cS1 (l : Nat)
+  | cU (l j : Nat)
+  | tt | true | false | zero | nil | base | abort
+  | gvar (mod? : Option ModName) (name : Name)
+  deriving BEq, Repr
+
+/-- Unary pass-through type/term constructors in `ETm`. -/
+inductive EUnOp where
+  | el | lift | list | cList | succ | inl | inr | fst | snd
+  deriving DecidableEq, Repr
+
+/-- Binary pass-through type/term constructors in `ETm`. -/
+inductive EBinOp where
+  | sum | cSum | cons | pair | app | ann
+  deriving DecidableEq, Repr
+
+/-- Factored elaboration IR (~29 constructors vs. 59 unfactored) with unscoped de Bruijn
+    term/dimension indices and scoped metavariable applications `emeta`. -/
+inductive ETm where
+  | leaf (k : ELeaf)
+  | unOp (op : EUnOp) (a : ETm)
+  | binOp (op : EBinOp) (a b : ETm)
+  | lvar (idx : Nat)
+  | loop (r : EDim)
+  | pi (mode : BinderMode) (x : Name) (A B : ETm)
+  | sigma (x : Name) (A B : ETm)
+  | pathP (i : Name) (A a0 a1 : ETm)
+  | cPi (x : Name) (a b : ETm)
+  | cSigma (x : Name) (a b : ETm)
+  | cPathP (i : Name) (a a0 a1 : ETm)
+  | lam (x : Name) (A body : ETm)
+  | plam (i : Name) (body : ETm)
+  | papp (p : ETm) (r : EDim)
+  | split (φ : ECof) (t : ETm) (ψ : ECof) (u : ETm)
+  | glue (φ : ECof) (T e B : ETm)
+  | cGlue (φ : ECof) (t e b : ETm)
+  | glueTm (φ : ECof) (T e t B a : ETm)
+  | unglue (φ : ECof) (e B g : ETm)
+  | com (i : Name) (A : ETm) (r r' : EDim) (φ : ECof) (j : Name) (t b : ETm)
+  | fhcom (A : ETm) (r r' : EDim) (φ : ECof) (j : Name) (t b : ETm)
+  | coe (i : Name) (A : ETm) (r r' : EDim) (b : ETm)
+  | hcom (A : ETm) (r r' : EDim) (φ : ECof) (j : Name) (t b : ETm)
+  | emptyRec (x : Name) (C t : ETm)
+  | boolRec (x : Name) (C t u0 u1 : ETm)
+  | natRec (x : Name) (C z : ETm) (k r : Name) (s t : ETm)
+  | sumRec (x : Name) (C : ETm) (a : Name) (u : ETm) (b : Name) (v t : ETm)
+  | listRec (x : Name) (C z : ETm) (h t r : Name) (c xs : ETm)
+  | s1Rec (x : Name) (C b : ETm) (i : Name) (l sc : ETm)
+  | emeta (id : Nat) (dSpine : List EDim) (tSpine : List ETm)
+  deriving Repr
+
+-- Manual 1-level outer-dispatch structural `BEq` for `ETm` (avoids `O(k²)` simultaneous-match blowup).
+mutual
+  def ETm.beqList : List ETm → List ETm → Bool
+    | [], [] => true
+    | x :: xs, y :: ys => x.beq y && ETm.beqList xs ys
+    | _, _ => false
+
+  def ETm.beq (x y : ETm) : Bool :=
+    match x with
+    | .leaf a => match y with | .leaf b => a == b | _ => false
+    | .unOp o1 a => match y with | .unOp o2 b => o1 == o2 && a.beq b | _ => false
+    | .binOp o1 a1 b1 => match y with | .binOp o2 a2 b2 => o1 == o2 && a1.beq a2 && b1.beq b2 | _ => false
+    | .lvar i => match y with | .lvar j => i == j | _ => false
+    | .loop r => match y with | .loop s => r == s | _ => false
+    | .pi m1 x1 A1 B1 => match y with
+        | .pi m2 x2 A2 B2 => m1 == m2 && x1 == x2 && A1.beq A2 && B1.beq B2 | _ => false
+    | .sigma x1 A1 B1 => match y with
+        | .sigma x2 A2 B2 => x1 == x2 && A1.beq A2 && B1.beq B2 | _ => false
+    | .pathP i1 A1 x1 y1 => match y with
+        | .pathP i2 A2 x2 y2 => i1 == i2 && A1.beq A2 && x1.beq x2 && y1.beq y2 | _ => false
+    | .cPi x1 a1 b1 => match y with | .cPi x2 a2 b2 => x1 == x2 && a1.beq a2 && b1.beq b2 | _ => false
+    | .cSigma x1 a1 b1 => match y with | .cSigma x2 a2 b2 => x1 == x2 && a1.beq a2 && b1.beq b2 | _ => false
+    | .cPathP i1 a1 x1 y1 => match y with
+        | .cPathP i2 a2 x2 y2 => i1 == i2 && a1.beq a2 && x1.beq x2 && y1.beq y2 | _ => false
+    | .lam x1 A1 b1 => match y with | .lam x2 A2 b2 => x1 == x2 && A1.beq A2 && b1.beq b2 | _ => false
+    | .plam i1 b1 => match y with | .plam i2 b2 => i1 == i2 && b1.beq b2 | _ => false
+    | .papp p1 r1 => match y with | .papp p2 r2 => r1 == r2 && p1.beq p2 | _ => false
+    | .split φ1 t1 ψ1 u1 => match y with
+        | .split φ2 t2 ψ2 u2 => φ1 == φ2 && ψ1 == ψ2 && t1.beq t2 && u1.beq u2 | _ => false
+    | .glue φ1 T1 e1 B1 => match y with
+        | .glue φ2 T2 e2 B2 => φ1 == φ2 && T1.beq T2 && e1.beq e2 && B1.beq B2 | _ => false
+    | .cGlue φ1 a1 e1 b1 => match y with
+        | .cGlue φ2 a2 e2 b2 => φ1 == φ2 && a1.beq a2 && e1.beq e2 && b1.beq b2 | _ => false
+    | .glueTm φ1 T1 e1 u1 B1 a1 => match y with
+        | .glueTm φ2 T2 e2 u2 B2 a2 =>
+            φ1 == φ2 && T1.beq T2 && e1.beq e2 && u1.beq u2 && B1.beq B2 && a1.beq a2
+        | _ => false
+    | .unglue φ1 e1 B1 g1 => match y with
+        | .unglue φ2 e2 B2 g2 => φ1 == φ2 && e1.beq e2 && B1.beq B2 && g1.beq g2 | _ => false
+    | .com i1 A1 r1 s1 φ1 j1 t1 b1 => match y with
+        | .com i2 A2 r2 s2 φ2 j2 t2 b2 =>
+            i1 == i2 && r1 == r2 && s1 == s2 && φ1 == φ2 && j1 == j2 && A1.beq A2 && t1.beq t2 && b1.beq b2
+        | _ => false
+    | .fhcom A1 r1 s1 φ1 j1 t1 b1 => match y with
+        | .fhcom A2 r2 s2 φ2 j2 t2 b2 =>
+            r1 == r2 && s1 == s2 && φ1 == φ2 && j1 == j2 && A1.beq A2 && t1.beq t2 && b1.beq b2
+        | _ => false
+    | .coe i1 A1 r1 s1 b1 => match y with
+        | .coe i2 A2 r2 s2 b2 => i1 == i2 && r1 == r2 && s1 == s2 && A1.beq A2 && b1.beq b2 | _ => false
+    | .hcom A1 r1 s1 φ1 j1 t1 b1 => match y with
+        | .hcom A2 r2 s2 φ2 j2 t2 b2 =>
+            r1 == r2 && s1 == s2 && φ1 == φ2 && j1 == j2 && A1.beq A2 && t1.beq t2 && b1.beq b2
+        | _ => false
+    | .emptyRec x1 C1 t1 => match y with | .emptyRec x2 C2 t2 => x1 == x2 && C1.beq C2 && t1.beq t2 | _ => false
+    | .boolRec x1 C1 t1 u1 v1 => match y with
+        | .boolRec x2 C2 t2 u2 v2 => x1 == x2 && C1.beq C2 && t1.beq t2 && u1.beq u2 && v1.beq v2
+        | _ => false
+    | .natRec x1 C1 z1 k1 r1 s1 t1 => match y with
+        | .natRec x2 C2 z2 k2 r2 s2 t2 =>
+            x1 == x2 && k1 == k2 && r1 == r2 && C1.beq C2 && z1.beq z2 && s1.beq s2 && t1.beq t2
+        | _ => false
+    | .sumRec x1 C1 a1 u1 b1 v1 t1 => match y with
+        | .sumRec x2 C2 a2 u2 b2 v2 t2 =>
+            x1 == x2 && a1 == a2 && b1 == b2 && C1.beq C2 && u1.beq u2 && v1.beq v2 && t1.beq t2
+        | _ => false
+    | .listRec x1 C1 z1 h1 t1 r1 c1 xs1 => match y with
+        | .listRec x2 C2 z2 h2 t2 r2 c2 xs2 =>
+            x1 == x2 && h1 == h2 && t1 == t2 && r1 == r2 && C1.beq C2 && z1.beq z2 && c1.beq c2 && xs1.beq xs2
+        | _ => false
+    | .s1Rec x1 C1 b1 i1 l1 sc1 => match y with
+        | .s1Rec x2 C2 b2 i2 l2 sc2 =>
+            x1 == x2 && i1 == i2 && C1.beq C2 && b1.beq b2 && l1.beq l2 && sc1.beq sc2
+        | _ => false
+    | .emeta id1 ds1 ts1 => match y with
+        | .emeta id2 ds2 ts2 => id1 == id2 && ds1 == ds2 && ETm.beqList ts1 ts2 | _ => false
+end
+
+instance : BEq ETm := ⟨ETm.beq⟩
+
+/-! ## 4. Compact Receiver-First Traversals on `ETm` -/
+
+def ETm.tshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
+  match t with
+  | .leaf l => .leaf l
+  | .unOp op a => .unOp op (a.tshift c k)
+  | .binOp op a b => .binOp op (a.tshift c k) (b.tshift c k)
+  | .lvar idx => .lvar (if idx >= c then idx + k else idx)
+  | .loop r => .loop r
+  | .pi m x A B => .pi m x (A.tshift c k) (B.tshift (c + 1) k)
+  | .sigma x A B => .sigma x (A.tshift c k) (B.tshift (c + 1) k)
+  | .pathP i A a0 a1 => .pathP i (A.tshift c k) (a0.tshift c k) (a1.tshift c k)
+  | .cPi x a b => .cPi x (a.tshift c k) (b.tshift (c + 1) k)
+  | .cSigma x a b => .cSigma x (a.tshift c k) (b.tshift (c + 1) k)
+  | .cPathP i a a0 a1 => .cPathP i (a.tshift c k) (a0.tshift c k) (a1.tshift c k)
+  | .lam x A b => .lam x (A.tshift c k) (b.tshift (c + 1) k)
+  | .plam i b => .plam i (b.tshift c k)
+  | .papp p r => .papp (p.tshift c k) r
+  | .split φ a ψ b => .split φ (a.tshift c k) ψ (b.tshift c k)
+  | .glue φ T e B => .glue φ (T.tshift c k) (e.tshift c k) (B.tshift c k)
+  | .cGlue φ a e b => .cGlue φ (a.tshift c k) (e.tshift c k) (b.tshift c k)
+  | .glueTm φ T e u B a => .glueTm φ (T.tshift c k) (e.tshift c k) (u.tshift c k) (B.tshift c k) (a.tshift c k)
+  | .unglue φ e B g => .unglue φ (e.tshift c k) (B.tshift c k) (g.tshift c k)
+  | .com i A r r' φ j u b => .com i (A.tshift c k) r r' φ j (u.tshift c k) (b.tshift c k)
+  | .fhcom A r r' φ j u b => .fhcom (A.tshift c k) r r' φ j (u.tshift c k) (b.tshift c k)
+  | .coe i A r r' b => .coe i (A.tshift c k) r r' (b.tshift c k)
+  | .hcom A r r' φ j u b => .hcom (A.tshift c k) r r' φ j (u.tshift c k) (b.tshift c k)
+  | .emptyRec x C u => .emptyRec x (C.tshift (c + 1) k) (u.tshift c k)
+  | .boolRec x C u u0 u1 => .boolRec x (C.tshift (c + 1) k) (u.tshift c k) (u0.tshift c k) (u1.tshift c k)
+  | .natRec x C z k' r s u => .natRec x (C.tshift (c + 1) k) (z.tshift c k) k' r (s.tshift (c + 2) k) (u.tshift c k)
+  | .sumRec x C a u0 b v u =>
+      .sumRec x (C.tshift (c + 1) k) a (u0.tshift (c + 1) k) b (v.tshift (c + 1) k) (u.tshift c k)
+  | .listRec x C z h t' r col xs =>
+      .listRec x (C.tshift (c + 1) k) (z.tshift c k) h t' r (col.tshift (c + 3) k) (xs.tshift c k)
+  | .s1Rec x C b i l sc => .s1Rec x (C.tshift (c + 1) k) (b.tshift c k) i (l.tshift c k) (sc.tshift c k)
+  | .emeta id ds ts => .emeta id ds (ts.map (·.tshift c k))
+
+def ETm.dshift (t : ETm) (c : Nat) (k : Nat := 1) : ETm :=
+  match t with
+  | .leaf l => .leaf l
+  | .unOp op a => .unOp op (a.dshift c k)
+  | .binOp op a b => .binOp op (a.dshift c k) (b.dshift c k)
+  | .lvar idx => .lvar idx
+  | .loop r => .loop (r.shift c k)
+  | .pi m x A B => .pi m x (A.dshift c k) (B.dshift c k)
+  | .sigma x A B => .sigma x (A.dshift c k) (B.dshift c k)
+  | .pathP i A a0 a1 => .pathP i (A.dshift (c + 1) k) (a0.dshift c k) (a1.dshift c k)
+  | .cPi x a b => .cPi x (a.dshift c k) (b.dshift c k)
+  | .cSigma x a b => .cSigma x (a.dshift c k) (b.dshift c k)
+  | .cPathP i a a0 a1 => .cPathP i (a.dshift (c + 1) k) (a0.dshift c k) (a1.dshift c k)
+  | .lam x A b => .lam x (A.dshift c k) (b.dshift c k)
+  | .plam i b => .plam i (b.dshift (c + 1) k)
+  | .papp p r => .papp (p.dshift c k) (r.shift c k)
+  | .split φ a ψ b => .split (φ.dshift c k) (a.dshift c k) (ψ.dshift c k) (b.dshift c k)
+  | .glue φ T e B => .glue (φ.dshift c k) (T.dshift c k) (e.dshift c k) (B.dshift c k)
+  | .cGlue φ a e b => .cGlue (φ.dshift c k) (a.dshift c k) (e.dshift c k) (b.dshift c k)
+  | .glueTm φ T e u B a =>
+      .glueTm (φ.dshift c k) (T.dshift c k) (e.dshift c k) (u.dshift c k) (B.dshift c k) (a.dshift c k)
+  | .unglue φ e B g => .unglue (φ.dshift c k) (e.dshift c k) (B.dshift c k) (g.dshift c k)
+  | .com i A r r' φ j u b =>
+      .com i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (φ.dshift c k) j (u.dshift (c + 1) k) (b.dshift c k)
+  | .fhcom A r r' φ j u b =>
+      .fhcom (A.dshift c k) (r.shift c k) (r'.shift c k) (φ.dshift c k) j (u.dshift (c + 1) k) (b.dshift c k)
+  | .coe i A r r' b => .coe i (A.dshift (c + 1) k) (r.shift c k) (r'.shift c k) (b.dshift c k)
+  | .hcom A r r' φ j u b =>
+      .hcom (A.dshift c k) (r.shift c k) (r'.shift c k) (φ.dshift c k) j (u.dshift (c + 1) k) (b.dshift c k)
+  | .emptyRec x C u => .emptyRec x (C.dshift c k) (u.dshift c k)
+  | .boolRec x C u u0 u1 => .boolRec x (C.dshift c k) (u.dshift c k) (u0.dshift c k) (u1.dshift c k)
+  | .natRec x C z k' r s u => .natRec x (C.dshift c k) (z.dshift c k) k' r (s.dshift c k) (u.dshift c k)
+  | .sumRec x C a u0 b v u => .sumRec x (C.dshift c k) a (u0.dshift c k) b (v.dshift c k) (u.dshift c k)
+  | .listRec x C z h t' r col xs =>
+      .listRec x (C.dshift c k) (z.dshift c k) h t' r (col.dshift c k) (xs.dshift c k)
+  | .s1Rec x C b i l sc => .s1Rec x (C.dshift c k) (b.dshift c k) i (l.dshift (c + 1) k) (sc.dshift c k)
+  | .emeta id ds ts => .emeta id (ds.map (·.shift c k)) (ts.map (·.dshift c k))
+
+def ETm.tsubst1 (t : ETm) (c : Nat) (val : ETm) : ETm :=
+  match t with
+  | .leaf l => .leaf l
+  | .unOp op a => .unOp op (a.tsubst1 c val)
+  | .binOp op a b => .binOp op (a.tsubst1 c val) (b.tsubst1 c val)
+  | .lvar idx =>
+      if idx == c then val
+      else if idx > c then .lvar (idx - 1)
+      else .lvar idx
+  | .loop r => .loop r
+  | .pi m x A B => .pi m x (A.tsubst1 c val) (B.tsubst1 (c + 1) (val.tshift 0 1))
+  | .sigma x A B => .sigma x (A.tsubst1 c val) (B.tsubst1 (c + 1) (val.tshift 0 1))
+  | .pathP i A a0 a1 => .pathP i (A.tsubst1 c (val.dshift 0 1)) (a0.tsubst1 c val) (a1.tsubst1 c val)
+  | .cPi x a b => .cPi x (a.tsubst1 c val) (b.tsubst1 (c + 1) (val.tshift 0 1))
+  | .cSigma x a b => .cSigma x (a.tsubst1 c val) (b.tsubst1 (c + 1) (val.tshift 0 1))
+  | .cPathP i a a0 a1 => .cPathP i (a.tsubst1 c (val.dshift 0 1)) (a0.tsubst1 c val) (a1.tsubst1 c val)
+  | .lam x A b => .lam x (A.tsubst1 c val) (b.tsubst1 (c + 1) (val.tshift 0 1))
+  | .plam i b => .plam i (b.tsubst1 c (val.dshift 0 1))
+  | .papp p r => .papp (p.tsubst1 c val) r
+  | .split φ a ψ b => .split φ (a.tsubst1 c val) ψ (b.tsubst1 c val)
+  | .glue φ T e B => .glue φ (T.tsubst1 c val) (e.tsubst1 c val) (B.tsubst1 c val)
+  | .cGlue φ a e b => .cGlue φ (a.tsubst1 c val) (e.tsubst1 c val) (b.tsubst1 c val)
+  | .glueTm φ T e u B a =>
+      .glueTm φ (T.tsubst1 c val) (e.tsubst1 c val) (u.tsubst1 c val) (B.tsubst1 c val) (a.tsubst1 c val)
+  | .unglue φ e B g => .unglue φ (e.tsubst1 c val) (B.tsubst1 c val) (g.tsubst1 c val)
+  | .com i A r r' φ j u b =>
+      .com i (A.tsubst1 c (val.dshift 0 1)) r r' φ j (u.tsubst1 c (val.dshift 0 1)) (b.tsubst1 c val)
+  | .fhcom A r r' φ j u b =>
+      .fhcom (A.tsubst1 c val) r r' φ j (u.tsubst1 c (val.dshift 0 1)) (b.tsubst1 c val)
+  | .coe i A r r' b => .coe i (A.tsubst1 c (val.dshift 0 1)) r r' (b.tsubst1 c val)
+  | .hcom A r r' φ j u b =>
+      .hcom (A.tsubst1 c val) r r' φ j (u.tsubst1 c (val.dshift 0 1)) (b.tsubst1 c val)
+  | .emptyRec x C u => .emptyRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (u.tsubst1 c val)
+  | .boolRec x C u u0 u1 =>
+      .boolRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (u.tsubst1 c val) (u0.tsubst1 c val) (u1.tsubst1 c val)
+  | .natRec x C z k' r s u =>
+      .natRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (z.tsubst1 c val) k' r
+        (s.tsubst1 (c + 2) (val.tshift 0 2)) (u.tsubst1 c val)
+  | .sumRec x C a u0 b v u =>
+      .sumRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) a (u0.tsubst1 (c + 1) (val.tshift 0 1))
+        b (v.tsubst1 (c + 1) (val.tshift 0 1)) (u.tsubst1 c val)
+  | .listRec x C z h t' r col xs =>
+      .listRec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (z.tsubst1 c val) h t' r
+        (col.tsubst1 (c + 3) (val.tshift 0 3)) (xs.tsubst1 c val)
+  | .s1Rec x C b i l sc =>
+      .s1Rec x (C.tsubst1 (c + 1) (val.tshift 0 1)) (b.tsubst1 c val) i
+        (l.tsubst1 c (val.dshift 0 1)) (sc.tsubst1 c val)
+  | .emeta id ds ts => .emeta id ds (ts.map (·.tsubst1 c val))
+
+def ETm.dsubst1 (t : ETm) (c : Nat) (r : EDim) : ETm :=
+  match t with
+  | .leaf l => .leaf l
+  | .unOp op a => .unOp op (a.dsubst1 c r)
+  | .binOp op a b => .binOp op (a.dsubst1 c r) (b.dsubst1 c r)
+  | .lvar idx => .lvar idx
+  | .loop s => .loop (s.dsubst1 c r)
+  | .pi m x A B => .pi m x (A.dsubst1 c r) (B.dsubst1 c r)
+  | .sigma x A B => .sigma x (A.dsubst1 c r) (B.dsubst1 c r)
+  | .pathP i A a0 a1 => .pathP i (A.dsubst1 (c + 1) (r.shift 0 1)) (a0.dsubst1 c r) (a1.dsubst1 c r)
+  | .cPi x a b => .cPi x (a.dsubst1 c r) (b.dsubst1 c r)
+  | .cSigma x a b => .cSigma x (a.dsubst1 c r) (b.dsubst1 c r)
+  | .cPathP i a a0 a1 => .cPathP i (a.dsubst1 (c + 1) (r.shift 0 1)) (a0.dsubst1 c r) (a1.dsubst1 c r)
+  | .lam x A b => .lam x (A.dsubst1 c r) (b.dsubst1 c r)
+  | .plam i b => .plam i (b.dsubst1 (c + 1) (r.shift 0 1))
+  | .papp p s => .papp (p.dsubst1 c r) (s.dsubst1 c r)
+  | .split φ a ψ b => .split (φ.dsubst1 c r) (a.dsubst1 c r) (ψ.dsubst1 c r) (b.dsubst1 c r)
+  | .glue φ T e B => .glue (φ.dsubst1 c r) (T.dsubst1 c r) (e.dsubst1 c r) (B.dsubst1 c r)
+  | .cGlue φ a e b => .cGlue (φ.dsubst1 c r) (a.dsubst1 c r) (e.dsubst1 c r) (b.dsubst1 c r)
+  | .glueTm φ T e u B a =>
+      .glueTm (φ.dsubst1 c r) (T.dsubst1 c r) (e.dsubst1 c r) (u.dsubst1 c r) (B.dsubst1 c r) (a.dsubst1 c r)
+  | .unglue φ e B g => .unglue (φ.dsubst1 c r) (e.dsubst1 c r) (B.dsubst1 c r) (g.dsubst1 c r)
+  | .com i A s s' φ j u b =>
+      .com i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (φ.dsubst1 c r) j
+        (u.dsubst1 (c + 1) (r.shift 0 1)) (b.dsubst1 c r)
+  | .fhcom A s s' φ j u b =>
+      .fhcom (A.dsubst1 c r) (s.dsubst1 c r) (s'.dsubst1 c r) (φ.dsubst1 c r) j
+        (u.dsubst1 (c + 1) (r.shift 0 1)) (b.dsubst1 c r)
+  | .coe i A s s' b => .coe i (A.dsubst1 (c + 1) (r.shift 0 1)) (s.dsubst1 c r) (s'.dsubst1 c r) (b.dsubst1 c r)
+  | .hcom A s s' φ j u b =>
+      .hcom (A.dsubst1 c r) (s.dsubst1 c r) (s'.dsubst1 c r) (φ.dsubst1 c r) j
+        (u.dsubst1 (c + 1) (r.shift 0 1)) (b.dsubst1 c r)
+  | .emptyRec x C u => .emptyRec x (C.dsubst1 c r) (u.dsubst1 c r)
+  | .boolRec x C u u0 u1 => .boolRec x (C.dsubst1 c r) (u.dsubst1 c r) (u0.dsubst1 c r) (u1.dsubst1 c r)
+  | .natRec x C z k' r' s u => .natRec x (C.dsubst1 c r) (z.dsubst1 c r) k' r' (s.dsubst1 c r) (u.dsubst1 c r)
+  | .sumRec x C a u0 b v u => .sumRec x (C.dsubst1 c r) a (u0.dsubst1 c r) b (v.dsubst1 c r) (u.dsubst1 c r)
+  | .listRec x C z h t' r' col xs =>
+      .listRec x (C.dsubst1 c r) (z.dsubst1 c r) h t' r' (col.dsubst1 c r) (xs.dsubst1 c r)
+  | .s1Rec x C b i l sc =>
+      .s1Rec x (C.dsubst1 c r) (b.dsubst1 c r) i (l.dsubst1 (c + 1) (r.shift 0 1)) (sc.dsubst1 c r)
+  | .emeta id ds ts => .emeta id (ds.map (·.dsubst1 c r)) (ts.map (·.dsubst1 c r))
+
+/-- Simultaneous dimension + term spine instantiation for unfolding a solved metavariable body. -/
+def ETm.instSpine (t : ETm) (ds : List EDim) (ts : List ETm) : ETm :=
+  let ds1 := .var 0 :: ds.map (·.shift 0 1)
+  let tsD := ts.map (·.dshift 0 1)
+  let ts1 := .lvar 0 :: ts.map (·.tshift 0 1)
+  match t with
+  | .leaf l => .leaf l
+  | .unOp op a => .unOp op (a.instSpine ds ts)
+  | .binOp op a b => .binOp op (a.instSpine ds ts) (b.instSpine ds ts)
+  | .lvar idx => ts.getD idx (.lvar idx)
+  | .loop r => .loop (r.applySpine ds)
+  | .pi m x A B => .pi m x (A.instSpine ds ts) (B.instSpine ds ts1)
+  | .sigma x A B => .sigma x (A.instSpine ds ts) (B.instSpine ds ts1)
+  | .pathP i A a0 a1 => .pathP i (A.instSpine ds1 tsD) (a0.instSpine ds ts) (a1.instSpine ds ts)
+  | .cPi x a b => .cPi x (a.instSpine ds ts) (b.instSpine ds ts1)
+  | .cSigma x a b => .cSigma x (a.instSpine ds ts) (b.instSpine ds ts1)
+  | .cPathP i a a0 a1 => .cPathP i (a.instSpine ds1 tsD) (a0.instSpine ds ts) (a1.instSpine ds ts)
+  | .lam x A b => .lam x (A.instSpine ds ts) (b.instSpine ds ts1)
+  | .plam i b => .plam i (b.instSpine ds1 tsD)
+  | .papp p r => .papp (p.instSpine ds ts) (r.applySpine ds)
+  | .split φ a ψ b => .split (φ.applySpine ds) (a.instSpine ds ts) (ψ.applySpine ds) (b.instSpine ds ts)
+  | .glue φ T e B => .glue (φ.applySpine ds) (T.instSpine ds ts) (e.instSpine ds ts) (B.instSpine ds ts)
+  | .cGlue φ a e b => .cGlue (φ.applySpine ds) (a.instSpine ds ts) (e.instSpine ds ts) (b.instSpine ds ts)
+  | .glueTm φ T e u B a =>
+      .glueTm (φ.applySpine ds) (T.instSpine ds ts) (e.instSpine ds ts) (u.instSpine ds ts)
+        (B.instSpine ds ts) (a.instSpine ds ts)
+  | .unglue φ e B g => .unglue (φ.applySpine ds) (e.instSpine ds ts) (B.instSpine ds ts) (g.instSpine ds ts)
+  | .com i A r r' φ j u b =>
+      .com i (A.instSpine ds1 tsD) (r.applySpine ds) (r'.applySpine ds) (φ.applySpine ds) j
+        (u.instSpine ds1 tsD) (b.instSpine ds ts)
+  | .fhcom A r r' φ j u b =>
+      .fhcom (A.instSpine ds ts) (r.applySpine ds) (r'.applySpine ds) (φ.applySpine ds) j
+        (u.instSpine ds1 tsD) (b.instSpine ds ts)
+  | .coe i A r r' b => .coe i (A.instSpine ds1 tsD) (r.applySpine ds) (r'.applySpine ds) (b.instSpine ds ts)
+  | .hcom A r r' φ j u b =>
+      .hcom (A.instSpine ds ts) (r.applySpine ds) (r'.applySpine ds) (φ.applySpine ds) j
+        (u.instSpine ds1 tsD) (b.instSpine ds ts)
+  | .emptyRec x C u => .emptyRec x (C.instSpine ds ts1) (u.instSpine ds ts)
+  | .boolRec x C u u0 u1 => .boolRec x (C.instSpine ds ts1) (u.instSpine ds ts) (u0.instSpine ds ts) (u1.instSpine ds ts)
+  | .natRec x C z k' r s u =>
+      let ts2 := .lvar 0 :: .lvar 1 :: ts.map (·.tshift 0 2)
+      .natRec x (C.instSpine ds ts1) (z.instSpine ds ts) k' r (s.instSpine ds ts2) (u.instSpine ds ts)
+  | .sumRec x C a u0 b v u =>
+      .sumRec x (C.instSpine ds ts1) a (u0.instSpine ds ts1) b (v.instSpine ds ts1) (u.instSpine ds ts)
+  | .listRec x C z h t' r col xs =>
+      let ts3 := .lvar 0 :: .lvar 1 :: .lvar 2 :: ts.map (·.tshift 0 3)
+      .listRec x (C.instSpine ds ts1) (z.instSpine ds ts) h t' r (col.instSpine ds ts3) (xs.instSpine ds ts)
+  | .s1Rec x C b i l sc =>
+      .s1Rec x (C.instSpine ds ts1) (b.instSpine ds ts) i (l.instSpine ds1 tsD) (sc.instSpine ds ts)
+  | .emeta id ds' ts' => .emeta id (ds'.map (·.applySpine ds)) (ts'.map (·.instSpine ds ts))
+
+/-- Count occurrences of `.lvar target` inside `t` (for dual `let` sharing vs. zeta lowering). -/
+def ETm.countVar (t : ETm) (target : Nat) : Nat :=
+  match t with
+  | .leaf _ | .loop _ => 0
+  | .lvar k => if k == target then 1 else 0
+  | .unOp _ a | .plam _ a | .papp a _ => a.countVar target
+  | .binOp _ a b | .split _ a _ b | .coe _ a _ _ b => a.countVar target + b.countVar target
+  | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b | .lam _ a b =>
+      a.countVar target + b.countVar (target + 1)
+  | .emptyRec _ C u => C.countVar (target + 1) + u.countVar target
+  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
+      a.countVar target + b.countVar target + c.countVar target
+  | .boolRec _ C u u0 u1 =>
+      C.countVar (target + 1) + u.countVar target + u0.countVar target + u1.countVar target
+  | .natRec _ C z _ _ s u =>
+      C.countVar (target + 1) + z.countVar target + s.countVar (target + 2) + u.countVar target
+  | .sumRec _ C _ u0 _ v u =>
+      C.countVar (target + 1) + u0.countVar (target + 1) + v.countVar (target + 1) + u.countVar target
+  | .listRec _ C z _ _ _ c xs =>
+      C.countVar (target + 1) + z.countVar target + c.countVar (target + 3) + xs.countVar target
+  | .s1Rec _ C b _ l sc =>
+      C.countVar (target + 1) + b.countVar target + l.countVar target + sc.countVar target
+  | .glueTm _ a b c d e =>
+      a.countVar target + b.countVar target + c.countVar target + d.countVar target + e.countVar target
+  | .emeta _ _ ts => ts.foldl (fun acc x => acc + x.countVar target) 0
+
+/-- Abstract occurrences of local variable `targetIdx` into binder `0` for motive inference. -/
+def ETm.abstractVar (t : ETm) (depth targetIdx : Nat) : ETm :=
+  match t with
+  | .leaf l => .leaf l
+  | .loop r => .loop r
+  | .lvar k =>
+      if k == targetIdx + depth then .lvar depth
+      else if k < depth then .lvar k
+      else .lvar (k + 1)
+  | .unOp op a => .unOp op (a.abstractVar depth targetIdx)
+  | .binOp op a b => .binOp op (a.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
+  | .pi m x a b => .pi m x (a.abstractVar depth targetIdx) (b.abstractVar (depth + 1) targetIdx)
+  | .sigma x a b => .sigma x (a.abstractVar depth targetIdx) (b.abstractVar (depth + 1) targetIdx)
+  | .cPi x a b => .cPi x (a.abstractVar depth targetIdx) (b.abstractVar (depth + 1) targetIdx)
+  | .cSigma x a b => .cSigma x (a.abstractVar depth targetIdx) (b.abstractVar (depth + 1) targetIdx)
+  | .lam x a b => .lam x (a.abstractVar depth targetIdx) (b.abstractVar (depth + 1) targetIdx)
+  | .plam i b => .plam i (b.abstractVar depth targetIdx)
+  | .papp p r => .papp (p.abstractVar depth targetIdx) r
+  | .pathP i A a0 a1 =>
+      .pathP i (A.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
+  | .cPathP i a a0 a1 =>
+      .cPathP i (a.abstractVar depth targetIdx) (a0.abstractVar depth targetIdx) (a1.abstractVar depth targetIdx)
+  | .split φ a ψ b => .split φ (a.abstractVar depth targetIdx) ψ (b.abstractVar depth targetIdx)
+  | .glue φ T e B => .glue φ (T.abstractVar depth targetIdx) (e.abstractVar depth targetIdx) (B.abstractVar depth targetIdx)
+  | .cGlue φ a e b => .cGlue φ (a.abstractVar depth targetIdx) (e.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
+  | .glueTm φ T e u B a =>
+      .glueTm φ (T.abstractVar depth targetIdx) (e.abstractVar depth targetIdx)
+        (u.abstractVar depth targetIdx) (B.abstractVar depth targetIdx) (a.abstractVar depth targetIdx)
+  | .unglue φ e B g => .unglue φ (e.abstractVar depth targetIdx) (B.abstractVar depth targetIdx) (g.abstractVar depth targetIdx)
+  | .com i A r r' φ j u b =>
+      .com i (A.abstractVar depth targetIdx) r r' φ j (u.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
+  | .fhcom A r r' φ j u b =>
+      .fhcom (A.abstractVar depth targetIdx) r r' φ j (u.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
+  | .coe i A r r' b => .coe i (A.abstractVar depth targetIdx) r r' (b.abstractVar depth targetIdx)
+  | .hcom A r r' φ j u b =>
+      .hcom (A.abstractVar depth targetIdx) r r' φ j (u.abstractVar depth targetIdx) (b.abstractVar depth targetIdx)
+  | .emptyRec x C u => .emptyRec x (C.abstractVar (depth + 1) targetIdx) (u.abstractVar depth targetIdx)
+  | .boolRec x C u u0 u1 =>
+      .boolRec x (C.abstractVar (depth + 1) targetIdx) (u.abstractVar depth targetIdx)
+        (u0.abstractVar depth targetIdx) (u1.abstractVar depth targetIdx)
+  | .natRec x C z k r s u =>
+      .natRec x (C.abstractVar (depth + 1) targetIdx) (z.abstractVar depth targetIdx) k r
+        (s.abstractVar (depth + 2) targetIdx) (u.abstractVar depth targetIdx)
+  | .sumRec x C a u0 b v u =>
+      .sumRec x (C.abstractVar (depth + 1) targetIdx) a (u0.abstractVar (depth + 1) targetIdx)
+        b (v.abstractVar (depth + 1) targetIdx) (u.abstractVar depth targetIdx)
+  | .listRec x C z h t' r col xs =>
+      .listRec x (C.abstractVar (depth + 1) targetIdx) (z.abstractVar depth targetIdx) h t' r
+        (col.abstractVar (depth + 3) targetIdx) (xs.abstractVar depth targetIdx)
+  | .s1Rec x C b i l sc =>
+      .s1Rec x (C.abstractVar (depth + 1) targetIdx) (b.abstractVar depth targetIdx) i
+        (l.abstractVar depth targetIdx) (sc.abstractVar depth targetIdx)
+  | .emeta id ds ts => .emeta id ds (ts.map (·.abstractVar depth targetIdx))
+
+/-- Occurs check for metavariable `id` inside `t`. -/
+def ETm.occursMeta (t : ETm) (id : Nat) : Bool :=
+  match t with
+  | .leaf _ | .lvar _ | .loop _ => false
+  | .unOp _ a | .plam _ a | .papp a _ => a.occursMeta id
+  | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
+  | .lam _ a b | .split _ a _ b | .coe _ a _ _ b | .emptyRec _ a b =>
+      a.occursMeta id || b.occursMeta id
+  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
+      a.occursMeta id || b.occursMeta id || c.occursMeta id
+  | .boolRec _ a b c d | .natRec _ a b _ _ c d | .sumRec _ a _ b _ c d
+  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d =>
+      a.occursMeta id || b.occursMeta id || c.occursMeta id || d.occursMeta id
+  | .glueTm _ a b c d e =>
+      a.occursMeta id || b.occursMeta id || c.occursMeta id || d.occursMeta id || e.occursMeta id
+  | .emeta id' _ ts => id' == id || ts.any (·.occursMeta id)
+
+/-- Check whether `t` contains any remaining `emeta`. -/
+def ETm.hasAnyMeta (t : ETm) : Bool :=
+  match t with
+  | .leaf _ | .lvar _ | .loop _ => false
+  | .unOp _ a | .plam _ a | .papp a _ => a.hasAnyMeta
+  | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
+  | .lam _ a b | .split _ a _ b | .coe _ a _ _ b | .emptyRec _ a b =>
+      a.hasAnyMeta || b.hasAnyMeta
+  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
+      a.hasAnyMeta || b.hasAnyMeta || c.hasAnyMeta
+  | .boolRec _ a b c d | .natRec _ a b _ _ c d | .sumRec _ a _ b _ c d
+  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d =>
+      a.hasAnyMeta || b.hasAnyMeta || c.hasAnyMeta || d.hasAnyMeta
+  | .glueTm _ a b c d e =>
+      a.hasAnyMeta || b.hasAnyMeta || c.hasAnyMeta || d.hasAnyMeta || e.hasAnyMeta
+  | .emeta _ _ _ => true
+
+/-- Contractible-fiber `Equiv A B` type matching `Feijoa.Syntax.equivTy` exactly. -/
+def mkEquivTy (A B : ETm) : ETm :=
+  let hfiber (A' B' fn b : ETm) : ETm :=
+    .sigma ['x'] A'
+      (.pathP ['_'] ((B'.dshift 0 1).tshift 0 1) (.binOp .app (fn.tshift 0 1) (.lvar 0)) (b.tshift 0 1))
+  let isContr (C : ETm) : ETm :=
+    .sigma ['c'] C
+      (.pi .explicit ['w'] (C.tshift 0 1)
+        (.pathP ['_'] (((C.dshift 0 1).tshift 0 1).tshift 0 1) (.lvar 1) (.lvar 0)))
+  let isEquiv (A' B' fn : ETm) : ETm :=
+    .pi .explicit ['y'] B' (isContr (hfiber (A'.tshift 0 1) (B'.tshift 0 1) (fn.tshift 0 1) (.lvar 0)))
+  .sigma ['f'] (.pi .explicit ['x'] A (B.tshift 0 1)) (isEquiv (A.tshift 0 1) (B.tshift 0 1) (.lvar 0))
+
+/-! ## 5. Global, Local & Metavariable State Structures -/
+
+/-- Global declaration info tracked across topologically ordered `V2` modules. -/
+structure GlobalInfo where
+  mod : ModName
+  name : Name
+  ty : ETm
+  modes : List BinderMode
+  body? : Option ETm -- `some` only for transparent `def`
+  deriving Repr
+
+/-- Local variable entry (`val? = some e` for definitional `let` bindings). -/
+structure LocalEntry where
+  name : Name
+  ty : ETm
+  val? : Option ETm := none
+  deriving Repr
+
+/-- Scoped cubical metavariable created in context `(d, Φ, n)` with optional expected type. -/
+structure MetaEntry where
+  id : Nat
+  d : Nat
+  Φ : List ECof
+  n : Nat
+  ty? : Option ETm := none
+  sol : Option ETm := none
+  deriving Repr
+
+/-- Postponed unification constraint retaining its exact `(d, Φ, lctx)` context. -/
+structure PostponedConstraint where
+  d : Nat
+  Φ : List ECof
+  lctx : List LocalEntry
+  lhs : ETm
+  rhs : ETm
+  deriving Repr
+
+/-- Mutable-threaded elaboration state for one declaration. -/
+structure ElabState where
+  metas : List MetaEntry := []
+  nextId : Nat := 0
+  postponed : List PostponedConstraint := []
+  sawFaceBlock : Bool := false
+  sawScopeEscape : Bool := false
+  deriving Repr
+
+def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
+  st.metas.find? (·.id == id)
+
+def solveMetaEntry (st : ElabState) (id : Nat) (sol : ETm) : ElabState :=
+  { st with metas := st.metas.map fun m => if m.id == id then { m with sol := some sol } else m }
+
+def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Option ETm := none) :
+    ElabState × ETm :=
+  let id := st.nextId
+  let ds := (List.range d).map EDim.var
+  let ts := (List.range n).map ETm.lvar
+  let entry : MetaEntry := { id := id, d := d, Φ := Φ, n := n, ty? := ty?, sol := none }
+  ({ st with metas := entry :: st.metas, nextId := id + 1 }, .emeta id ds ts)
+
+/-- Unfold all solved metavariables in `t` up to `fuel`. -/
+def zonk (fuel : Nat) (st : ElabState) (t : ETm) : ETm :=
+  match fuel with
+  | 0 => t
+  | fuel + 1 =>
+      let z := zonk fuel st
+      match t with
+      | .leaf l => .leaf l
+      | .lvar idx => .lvar idx
+      | .loop r => .loop r
+      | .unOp op a => .unOp op (z a)
+      | .binOp op a b => .binOp op (z a) (z b)
+      | .pi m x A B => .pi m x (z A) (z B)
+      | .sigma x A B => .sigma x (z A) (z B)
+      | .pathP i A a0 a1 => .pathP i (z A) (z a0) (z a1)
+      | .cPi x a b => .cPi x (z a) (z b)
+      | .cSigma x a b => .cSigma x (z a) (z b)
+      | .cPathP i a a0 a1 => .cPathP i (z a) (z a0) (z a1)
+      | .lam x A b => .lam x (z A) (z b)
+      | .plam i b => .plam i (z b)
+      | .papp p r => .papp (z p) r
+      | .split φ a ψ b => .split φ (z a) ψ (z b)
+      | .glue φ T e B => .glue φ (z T) (z e) (z B)
+      | .cGlue φ a e b => .cGlue φ (z a) (z e) (z b)
+      | .glueTm φ T e u B a => .glueTm φ (z T) (z e) (z u) (z B) (z a)
+      | .unglue φ e B g => .unglue φ (z e) (z B) (z g)
+      | .com i A r r' φ j u b => .com i (z A) r r' φ j (z u) (z b)
+      | .fhcom A r r' φ j u b => .fhcom (z A) r r' φ j (z u) (z b)
+      | .coe i A r r' b => .coe i (z A) r r' (z b)
+      | .hcom A r r' φ j u b => .hcom (z A) r r' φ j (z u) (z b)
+      | .emptyRec x C u => .emptyRec x (z C) (z u)
+      | .boolRec x C u u0 u1 => .boolRec x (z C) (z u) (z u0) (z u1)
+      | .natRec x C z0 k r s u => .natRec x (z C) (z z0) k r (z s) (z u)
+      | .sumRec x C a u0 b v u => .sumRec x (z C) a (z u0) b (z v) (z u)
+      | .listRec x C z0 h t' r col xs => .listRec x (z C) (z z0) h t' r (z col) (z xs)
+      | .s1Rec x C b i l sc => .s1Rec x (z C) (z b) i (z l) (z sc)
+      | .emeta id ds ts =>
+          match lookupMeta st id with
+          | some m =>
+              match m.sol with
+              | some sol => z (sol.instSpine ds (ts.map z))
+              | none => .emeta id ds (ts.map z)
+          | none => .emeta id ds (ts.map z)
+
+/-! ## 6. Canonical `ETm → SExpr` Emission (Rejecting Any Unsolved Meta) -/
+
+def edimToSDim (dNames : List Name) : EDim → SDim
+  | .zero => .zero
+  | .one => .one
+  | .var i => .var (dNames.getD i ['_', 'd'])
+
+def ecofToSCof (dNames : List Name) : ECof → SCof
+  | .eq r s => .eq (edimToSDim dNames r) (edimToSDim dNames s)
+  | .or a b => .or (ecofToSCof dNames a) (ecofToSCof dNames b)
+  | .and a b => .and (ecofToSCof dNames a) (ecofToSCof dNames b)
+  | .all a =>
+      let fresh := '_' :: 'q' :: natToChars dNames.length
+      .all fresh (ecofToSCof (fresh :: dNames) a)
+
+def eleafToSExpr : ELeaf → SExpr
+  | .empty => .empty | .unit => .unit | .bool => .bool | .nat => .nat | .s1 => .s1
+  | .u l => .u l
+  | .cEmpty l => .cEmpty l | .cUnit l => .cUnit l | .cBool l => .cBool l
+  | .cNat l => .cNat l | .cS1 l => .cS1 l | .cU l j => .cU l j
+  | .tt => .tt | .true => .true | .false => .false | .zero => .zero
+  | .nil => .nil | .base => .base | .abort => .abort
+  | .gvar none nm => .var nm
+  | .gvar (some m) nm => .qvar m nm
+
+def eunOpToSExpr : EUnOp → SExpr → SExpr
+  | .el, a => .el a | .lift, a => .lift a | .list, a => .list a | .cList, a => .cList a
+  | .succ, a => .succ a | .inl, a => .inl a | .inr, a => .inr a
+  | .fst, a => .fst a | .snd, a => .snd a
+
+def ebinOpToSExpr : EBinOp → SExpr → SExpr → SExpr
+  | .sum, a, b => .sum a b | .cSum, a, b => .cSum a b
+  | .cons, a, b => .cons a b | .pair, a, b => .pair a b
+  | .app, a, b => .app a b | .ann, a, b => .ann a b
+
+/-- Convert a zonked `ETm` to canonical `V1` `SExpr`, reporting the exact metavariable error
+    (`metaFaceEscape` / `metaScopeEscape` / `unsolvedMeta`) if any unsolved `emeta` remains. -/
+def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
+    (dNames tNames : List Name) (t : ETm) : Except V2ElabErr SExpr :=
+  let rec go (dNames tNames : List Name) : ETm → Except V2ElabErr SExpr
+    | .leaf l => .ok (eleafToSExpr l)
+    | .unOp op a => do return eunOpToSExpr op (← go dNames tNames a)
+    | .binOp op a b => do return ebinOpToSExpr op (← go dNames tNames a) (← go dNames tNames b)
+    | .lvar idx => .ok (.var (tNames.getD idx ['_', 'v']))
+    | .loop r => .ok (.loop (edimToSDim dNames r))
+    | .pi _ x A B => do return .pi x (← go dNames tNames A) (← go dNames (x :: tNames) B)
+    | .sigma x A B => do return .sigma x (← go dNames tNames A) (← go dNames (x :: tNames) B)
+    | .pathP i A a0 a1 => do
+        return .pathP i (← go (i :: dNames) tNames A) (← go dNames tNames a0) (← go dNames tNames a1)
+    | .cPi x a b => do return .cPi x (← go dNames tNames a) (← go dNames (x :: tNames) b)
+    | .cSigma x a b => do return .cSigma x (← go dNames tNames a) (← go dNames (x :: tNames) b)
+    | .cPathP i a a0 a1 => do
+        return .cPathP i (← go (i :: dNames) tNames a) (← go dNames tNames a0) (← go dNames tNames a1)
+    | .lam x A b => do return .lam x (← go dNames tNames A) (← go dNames (x :: tNames) b)
+    | .plam i b => do return .plam i (← go (i :: dNames) tNames b)
+    | .papp p r => do return .papp (← go dNames tNames p) (edimToSDim dNames r)
+    | .split φ a ψ b => do
+        return .split (ecofToSCof dNames φ) (← go dNames tNames a) (ecofToSCof dNames ψ) (← go dNames tNames b)
+    | .glue φ T e B => do
+        return .glue (ecofToSCof dNames φ) (← go dNames tNames T) (← go dNames tNames e) (← go dNames tNames B)
+    | .cGlue φ a e b => do
+        return .cGlue (ecofToSCof dNames φ) (← go dNames tNames a) (← go dNames tNames e) (← go dNames tNames b)
+    | .glueTm φ T e u B a => do
+        return .glueTm (ecofToSCof dNames φ) (← go dNames tNames T) (← go dNames tNames e)
+          (← go dNames tNames u) (← go dNames tNames B) (← go dNames tNames a)
+    | .unglue φ e B g => do
+        return .unglue (ecofToSCof dNames φ) (← go dNames tNames e) (← go dNames tNames B) (← go dNames tNames g)
+    | .com i A r r' φ j u b => do
+        return .com i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
+          (ecofToSCof dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
+    | .fhcom A r r' φ j u b => do
+        return .fhcom (← go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
+          (ecofToSCof dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
+    | .coe i A r r' b => do
+        return .coe i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
+    | .hcom A r r' φ j u b => do
+        return .hcom (← go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
+          (ecofToSCof dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
+    | .emptyRec x C u => do return .emptyRec x (← go dNames (x :: tNames) C) (← go dNames tNames u)
+    | .boolRec x C u u0 u1 => do
+        return .boolRec x (← go dNames (x :: tNames) C) (← go dNames tNames u)
+          (← go dNames tNames u0) (← go dNames tNames u1)
+    | .natRec x C z k r s u => do
+        return .natRec x (← go dNames (x :: tNames) C) (← go dNames tNames z) k r
+          (← go dNames (r :: k :: tNames) s) (← go dNames tNames u)
+    | .sumRec x C a u0 b v u => do
+        return .sumRec x (← go dNames (x :: tNames) C) a (← go dNames (a :: tNames) u0)
+          b (← go dNames (b :: tNames) v) (← go dNames tNames u)
+    | .listRec x C z h t' r col xs => do
+        return .listRec x (← go dNames (x :: tNames) C) (← go dNames tNames z) h t' r
+          (← go dNames (r :: t' :: h :: tNames) col) (← go dNames tNames xs)
+    | .s1Rec x C b i l sc => do
+        return .s1Rec x (← go dNames (x :: tNames) C) (← go dNames tNames b) i
+          (← go (i :: dNames) tNames l) (← go dNames tNames sc)
+    | .emeta id _ _ =>
+        if st.sawFaceBlock then .error (.metaFaceEscape mod decl sp id)
+        else if st.sawScopeEscape then .error (.metaScopeEscape mod decl sp id)
+        else .error (.unsolvedMeta mod decl sp id)
+  go dNames tNames t
+
+end Feijoa.Frontend.V2

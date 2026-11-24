@@ -1,16 +1,16 @@
 import Feijoa.Frontend.V2.Validate
 import Feijoa.Frontend.V2.Parser
 import Feijoa.Frontend.V2.PrettyV1
+import Feijoa.Frontend.V2.Elab
 
 /-!
 # `V2` Certifying Front-End Entry Point (`Feijoa.Frontend.V2.Lower`)
 
-`M5.1` structural desugaring + verified certifying check entry point (`checkV2CharModules`):
+End-to-end certifying `V2` checking pipeline (`checkV2CharModules`):
 1. Loads the acyclic `V2Module` graph via `loadV2ModuleGraph`.
-2. Runs the untrusted total `V2 → V1` lowerer (`lowerV2Modules` — handling 100% of `V1`
-   plus `M5.1` telescopes, `A -> B`, `A * B`, `Path A a0 a1`, and multi-binders; `M5.2`–`M5.4`
-   upgrade this untrusted pass with scoped metas, Miller unification, `El`/`lift`, `let`,
-   `match`, and `by { ... }` tactics without touching `Validate.lean` or `checkV2CharModules_sound`!).
+2. Runs the untrusted total bidirectional `V2 → V1` elaborator (`elabV2Modules`:
+   telescopes, `{x : A}` implicits + `@f`, bidirectional `El`/code/`lift^k`, dual `let`,
+   scoped `(d, Φ, Γ)` metas & face-monotonic Miller pattern unification via `entailsDec`).
 3. Passes `(v2Mods, v1Mods)` through the verified gate `checkV2ValidatedModules`, proving
    **`checkV2CharModules_sound`** strictly within **`[propext, Quot.sound]`**!
 -/
@@ -21,19 +21,12 @@ open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
 
-/-- Structured `V2` elaboration errors (extended in `M5.2`–`M5.4`). -/
-inductive V2ElabErr where
-  | unsolvedHole (mod : ModName) (decl : Name) (span : Span) (hole : Name)
-  | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
-  | needsTypeDirectedElab (mod : ModName) (decl : Name) (span : Span)
-  deriving DecidableEq, Repr
-
 /-- Unified `V2` front-end error type. -/
 inductive V2FrontErr where
   | parseOrGraph (err : FrontErr)
   | elabErr (err : V2ElabErr)
   | certErr (err : V2CertErr)
-  deriving DecidableEq, Repr
+  deriving Repr
 
 /-- Verified report returned by `checkV2CharModules`. -/
 structure CheckV2Report where
@@ -42,118 +35,13 @@ structure CheckV2Report where
   v1Report : CheckCharReport
   deriving Repr
 
-/-- Lower a `V2Leaf` directly to canonical `V1` `SExpr`. -/
-def lowerLeaf : V2Leaf → SExpr
-  | .empty => .empty | .unit => .unit | .bool => .bool | .nat => .nat | .s1 => .s1
-  | .u l => .u l
-  | .cEmpty l => .cEmpty l | .cUnit l => .cUnit l | .cBool l => .cBool l
-  | .cNat l => .cNat l | .cS1 l => .cS1 l | .cU l j => .cU l j
-  | .tt => .tt | .true => .true | .false => .false | .zero => .zero
-  | .nil => .nil | .base => .base | .abort => .abort | .loop r => .loop r
-
-def lowerUnOp : V2UnOp → SExpr → SExpr
-  | .el, a => .el a | .lift, a => .lift a | .list, a => .list a | .cList, a => .cList a
-  | .succ, a => .succ a | .inl, a => .inl a | .inr, a => .inr a
-  | .fst, a => .fst a | .snd, a => .snd a | .papp r, p => .papp p r
-
-def lowerBinOp : V2BinOp → SExpr → SExpr → SExpr
-  | .sum, a, b => .sum a b | .cSum, a, b => .cSum a b
-  | .cons, a, b => .cons a b | .pair, a, b => .pair a b | .ann, a, b => .ann a b
-
-/-- `M5.1` structural desugaring of non-meta `V2Expr` into canonical `V1` `SExpr`
-    (upgraded in `M5.2`–`M5.4` by full bidirectional metavariable/match/tactic elaboration). -/
-def lowerV2Expr (mod : ModName) (decl : Name) (sp : Span) : V2Expr → Except V2ElabErr SExpr
-  | .leaf k => .ok (lowerLeaf k)
-  | .unOp op a => do return lowerUnOp op (← lowerV2Expr mod decl sp a)
-  | .binOp op a b => do return lowerBinOp op (← lowerV2Expr mod decl sp a) (← lowerV2Expr mod decl sp b)
-  | .var x => .ok (.var x)
-  | .qvar m x => .ok (.qvar m x)
-  | .noImpVar x => .ok (.var x)
-  | .noImpQVar m x => .ok (.qvar m x)
-  | .pi _ x A B => do return .pi x (← lowerV2Expr mod decl sp A) (← lowerV2Expr mod decl sp B)
-  | .sigma x A B => do return .sigma x (← lowerV2Expr mod decl sp A) (← lowerV2Expr mod decl sp B)
-  | .pathP i A a0 a1 => do
-      return .pathP i (← lowerV2Expr mod decl sp A) (← lowerV2Expr mod decl sp a0) (← lowerV2Expr mod decl sp a1)
-  | .cPi x a b => do return .cPi x (← lowerV2Expr mod decl sp a) (← lowerV2Expr mod decl sp b)
-  | .cSigma x a b => do return .cSigma x (← lowerV2Expr mod decl sp a) (← lowerV2Expr mod decl sp b)
-  | .cPathP i a a0 a1 => do
-      return .cPathP i (← lowerV2Expr mod decl sp a) (← lowerV2Expr mod decl sp a0) (← lowerV2Expr mod decl sp a1)
-  | .arrow A B => do return .pi ['_'] (← lowerV2Expr mod decl sp A) (← lowerV2Expr mod decl sp B)
-  | .prod A B => do return .sigma ['_'] (← lowerV2Expr mod decl sp A) (← lowerV2Expr mod decl sp B)
-  | .path A a0 a1 => do
-      return .pathP ['_'] (← lowerV2Expr mod decl sp A) (← lowerV2Expr mod decl sp a0) (← lowerV2Expr mod decl sp a1)
-  | .lam x (some A) body => do return .lam x (← lowerV2Expr mod decl sp A) (← lowerV2Expr mod decl sp body)
-  | .app f u => do return .app (← lowerV2Expr mod decl sp f) (← lowerV2Expr mod decl sp u)
-  | .plam i b => do return .plam i (← lowerV2Expr mod decl sp b)
-  | .split φ t ψ u => do return .split φ (← lowerV2Expr mod decl sp t) ψ (← lowerV2Expr mod decl sp u)
-  | .glue φ T e B => do
-      return .glue φ (← lowerV2Expr mod decl sp T) (← lowerV2Expr mod decl sp e) (← lowerV2Expr mod decl sp B)
-  | .cGlue φ t e b => do
-      return .cGlue φ (← lowerV2Expr mod decl sp t) (← lowerV2Expr mod decl sp e) (← lowerV2Expr mod decl sp b)
-  | .glueTm φ T e t B a => do
-      return .glueTm φ (← lowerV2Expr mod decl sp T) (← lowerV2Expr mod decl sp e)
-        (← lowerV2Expr mod decl sp t) (← lowerV2Expr mod decl sp B) (← lowerV2Expr mod decl sp a)
-  | .unglue φ e B g => do
-      return .unglue φ (← lowerV2Expr mod decl sp e) (← lowerV2Expr mod decl sp B) (← lowerV2Expr mod decl sp g)
-  | .com i A r r' φ j t b => do
-      return .com i (← lowerV2Expr mod decl sp A) r r' φ j (← lowerV2Expr mod decl sp t) (← lowerV2Expr mod decl sp b)
-  | .fhcom A r r' φ j t b => do
-      return .fhcom (← lowerV2Expr mod decl sp A) r r' φ j (← lowerV2Expr mod decl sp t) (← lowerV2Expr mod decl sp b)
-  | .coe i A r r' b => do
-      return .coe i (← lowerV2Expr mod decl sp A) r r' (← lowerV2Expr mod decl sp b)
-  | .hcom A r r' φ j t b => do
-      return .hcom (← lowerV2Expr mod decl sp A) r r' φ j (← lowerV2Expr mod decl sp t) (← lowerV2Expr mod decl sp b)
-  | .emptyRec (some (x, C)) t => do
-      return .emptyRec x (← lowerV2Expr mod decl sp C) (← lowerV2Expr mod decl sp t)
-  | .boolRec (some (x, C)) t u0 u1 => do
-      return .boolRec x (← lowerV2Expr mod decl sp C) (← lowerV2Expr mod decl sp t)
-        (← lowerV2Expr mod decl sp u0) (← lowerV2Expr mod decl sp u1)
-  | .natRec (some (x, C)) z k r s t => do
-      return .natRec x (← lowerV2Expr mod decl sp C) (← lowerV2Expr mod decl sp z) k r
-        (← lowerV2Expr mod decl sp s) (← lowerV2Expr mod decl sp t)
-  | .sumRec (some (x, C)) a u b v t => do
-      return .sumRec x (← lowerV2Expr mod decl sp C) a (← lowerV2Expr mod decl sp u)
-        b (← lowerV2Expr mod decl sp v) (← lowerV2Expr mod decl sp t)
-  | .listRec (some (x, C)) z h t r c xs => do
-      return .listRec x (← lowerV2Expr mod decl sp C) (← lowerV2Expr mod decl sp z) h t r
-        (← lowerV2Expr mod decl sp c) (← lowerV2Expr mod decl sp xs)
-  | .s1Rec (some (x, C)) b i l sc => do
-      return .s1Rec x (← lowerV2Expr mod decl sp C) (← lowerV2Expr mod decl sp b) i
-        (← lowerV2Expr mod decl sp l) (← lowerV2Expr mod decl sp sc)
-  | .hole (some h) => .error (.unsolvedHole mod decl sp h)
-  | _ => .error (.needsTypeDirectedElab mod decl sp)
-
-def lowerV2Decl (mod : ModName) (d : V2Decl) : Except V2ElabErr SDecl := do
-  let v1Params ← d.params.mapM fun p => do
-    let ty ← lowerV2Expr mod d.name d.span p.ty
-    .ok (p.name, ty)
-  let retTy ← lowerV2Expr mod d.name d.span d.retTy
-  let fullTy := v1Params.foldr (fun (x, A) acc => .pi x A acc) retTy
-  let body? ←
-    match d.body with
-    | none => .ok none
-    | some b =>
-        if d.kind == .defDecl && b.isByTactics then
-          .error (.tacticInTransparentDef mod d.name d.span)
-        else do
-          let b1 ← lowerV2Expr mod d.name d.span b
-          .ok (some (v1Params.foldr (fun (x, A) acc => .lam x A acc) b1))
-  .ok { span := d.span, kind := d.kind, name := d.name, ty := fullTy, body := body? }
-
-def lowerV2Module (m : V2Module) : Except V2ElabErr SModule := do
-  let ds ← m.decls.mapM (lowerV2Decl m.name)
-  .ok { name := m.name, imports := m.imports, decls := ds }
-
-def lowerV2Modules (ms : List V2Module) : Except V2ElabErr (List SModule) :=
-  ms.mapM lowerV2Module
-
 /-- Top-level pure character-stream `V2` certifying checker (`[propext, Quot.sound]`):
     loads acyclic `V2` module graph → runs untrusted `V2 → V1` elaboration → verifies
     every module through `checkV2ValidatedModules` (`checkV2ModsMatches` + verified `checkSModules`). -/
 def checkV2CharModules (files : ModName → Option (List Char)) (root : ModName) (fuel : Nat) :
     Except V2FrontErr CheckV2Report := do
   let v2Mods ← (loadV2ModuleGraph (fuel + 64) files root).mapError V2FrontErr.parseOrGraph
-  let v1Mods ← (lowerV2Modules v2Mods).mapError V2FrontErr.elabErr
+  let v1Mods ← (elabV2Modules fuel v2Mods).mapError V2FrontErr.elabErr
   let (env, rep) ← (checkV2ValidatedModules fuel v2Mods v1Mods).mapError V2FrontErr.certErr
   .ok { v2Modules := v2Mods, metaEnv := env, v1Report := rep }
 

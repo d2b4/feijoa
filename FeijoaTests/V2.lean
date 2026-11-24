@@ -215,4 +215,115 @@ example :
     checkV2ModMatches 64 [] v2HoleMod v1HoleBypassMod =
       .error (.bodyMismatch (mkMod "BadHole") (mkName "h") ⟨2, 1⟩) := rfl
 
+/-! ## `M5.2` Tests: Implicits, `@f`, `El`/Code/`lift^k`, Dual `let`, Optional Motives & Scoped Metas -/
+
+private def v2M52LibSrc : String :=
+  "module V2M52Lib\n\
+   def polyId {A : U 0} (x : A) : A := x\n\
+   def refl {A : U 0} {x : A} : x = x := <i> x\n\
+   def sym {A : U 0} {x y : A} (p : x = y) : y = x :=\n\
+     <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x\n\
+   def trans {A : U 0} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n\
+     <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n\
+   def ap {A B : U 0} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=\n\
+     <i> f (p @ i)\n"
+
+private def v2M52ClientSrc : String :=
+  "module V2M52Client\n\
+   import V2M52Lib\n\
+   def usePolyNat : Nat := polyId zero\n\
+   def usePolyList : List Nat := polyId (cons zero nil)\n\
+   def useExplicitAt : Nat := @polyId Nat (succ zero)\n\
+   def codeArrow : U 0 := Nat -> Bool\n\
+   def codeListSum : U 0 := List (Sum Nat Bool)\n\
+   def codePath : U 0 := Path Nat zero zero\n\
+   def autoLift2 : U 2 := cNat 0\n\
+   def autoLift1 : U 1 := Nat\n\
+   def letShare (n : Nat) : Nat * Nat :=\n\
+     let y := succ n in (y, y)\n\
+   def letDep (n : Nat) : succ n = succ n :=\n\
+     let y := succ n in (<i> y : y = succ n)\n\
+   def addAutoMotive (m n : Nat) : Nat :=\n\
+     natRec _ n (k r. succ r) m\n\
+   def addZeroR (n : Nat) : addAutoMotive n zero = n :=\n\
+     natRec _ refl (k r. ap (fun x => succ x) r) n\n\
+   def chainPaths (n : Nat) : addAutoMotive n zero = n :=\n\
+     trans (addZeroR n) (sym refl)\n\
+   def okSameFace : Path Nat zero zero :=\n\
+     <i> hcom Nat 0 1 [i = 0 -> _. let m : Nat := _ in (refl : Path Nat m zero) @ i] zero\n"
+
+private def v2M52Files : ModulePath → Option String := fun m =>
+  if m == "V2M52Lib" then some v2M52LibSrc
+  else if m == "V2M52Client" then some v2M52ClientSrc
+  else none
+
+-- 9. Multi-module M5.2 suite passes certifying `checkV2Files` with 0 assumptions
+#guard match checkV2Files v2M52Files "V2M52Client" 256 with
+  | .ok rep =>
+      rep.v1Report.modules.length == 2 &&
+      rep.v1Report.decls.length == 19 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 10. Multi-module `--emit-v1` (`prettySModule`) round-trips cleanly through strict `V1` `checkFiles`
+#guard match checkV2Files v2M52Files "V2M52Client" 256 with
+  | .ok rep =>
+      match rep.v1Report.modules with
+      | [mLib, mCli] =>
+          let sLib := prettySModule mLib
+          let sCli := prettySModule mCli
+          let v1Map : ModulePath → Option String := fun k =>
+            if k == "V2M52Lib" then some sLib
+            else if k == "V2M52Client" then some sCli
+            else none
+          match checkFiles v1Map "V2M52Client" 256 with
+          | .ok r1 => r1.decls.length == 19 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 11. Negative test (`M5.2`): term binder scope escape rejected (`META_SCOPE_ESCAPE`)
+private def badTermScopeSrc : String :=
+  "module BadTermScope\n\
+   def reflN {x : Nat} : Path Nat x x := <i> x\n\
+   def bad : Pi (x : Nat) -> Path Nat x x :=\n\
+     let m : Nat := _ in fun (x : Nat) => (reflN : Path Nat m x)\n"
+
+#guard match checkV2Files (fun k => if k == "BadTermScope" then some badTermScopeSrc else none) "BadTermScope" 64 with
+  | .error (.elabErr (.metaScopeEscape _ _ _ _)) => true
+  | _ => false
+
+-- 12. Negative test (`M5.2`): dimension binder scope escape rejected (`META_SCOPE_ESCAPE`)
+private def badDimScopeSrc : String :=
+  "module BadDimScope\n\
+   def reflS {x : S1} : Path S1 x x := <i> x\n\
+   def bad : Path S1 base base :=\n\
+     let m : S1 := _ in <i> (reflS : Path S1 m (loop i)) @ i\n"
+
+#guard match checkV2Files (fun k => if k == "BadDimScope" then some badDimScopeSrc else none) "BadDimScope" 64 with
+  | .error (.elabErr (.metaScopeEscape _ _ _ _)) => true
+  | _ => false
+
+-- 13. Negative test (`M5.2`): cubical face-strength escape frozen via `entailsDec` (`META_FACE_ESCAPE`)
+private def badFaceEscapeSrc : String :=
+  "module BadFaceEscape\n\
+   def reflN {x : Nat} : Path Nat x x := <i> x\n\
+   def bad : Path Nat zero zero :=\n\
+     let m : Nat := _ in\n\
+     <i> hcom Nat 0 1 [i = 0 -> _. (reflN : Path Nat m zero) @ i] zero\n"
+
+#guard match checkV2Files (fun k => if k == "BadFaceEscape" then some badFaceEscapeSrc else none) "BadFaceEscape" 64 with
+  | .error (.elabErr (.metaFaceEscape _ _ _ _)) => true
+  | _ => false
+
+-- 14. Negative test (`M5.2`): ambiguous/unconstrained implicit rejected cleanly (`UNSOLVED_META`)
+private def badUnsolvedMetaSrc : String :=
+  "module BadUnsolvedMeta\n\
+   def ignore {A : U 0} (n : Nat) : Nat := n\n\
+   def bad : Nat := ignore zero\n"
+
+#guard match checkV2Files (fun k => if k == "BadUnsolvedMeta" then some badUnsolvedMetaSrc else none) "BadUnsolvedMeta" 64 with
+  | .error (.elabErr (.unsolvedMeta _ _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests

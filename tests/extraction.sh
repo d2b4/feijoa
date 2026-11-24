@@ -867,4 +867,78 @@ with open(sys.argv[3]) as f:
 assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "UNSOLVED_HOLE", d3
 PY
 
+echo "  -> Testing M5.2 V2 implicits, @f, El/code/lift, dual let & scope/face/meta CLI diagnostics"
+mkdir -p "$scratch/v2m52"
+cat > "$scratch/v2m52/Lib.fj" <<'FJ'
+module Lib
+def polyId {A : U 0} (x : A) : A := x
+def refl {A : U 0} {x : A} : x = x := <i> x
+def ap {A B : U 0} (f : A -> B) {x y : A} (p : x = y) : f x = f y := <i> f (p @ i)
+FJ
+cat > "$scratch/v2m52/Client.fj" <<'FJ'
+module Client
+import Lib
+def usePoly : List Nat := polyId (cons zero nil)
+def useAt : Nat := @polyId Nat zero
+def lift2 : U 2 := cNat 0
+def addM (m n : Nat) : Nat := natRec _ n (k r. succ r) m
+def addZeroR (n : Nat) : addM n zero = n := natRec _ refl (k r. ap (fun x => succ x) r) n
+def letBoth (n : Nat) : Nat * Nat := let y := succ n in (y, y)
+FJ
+lake exe feijoa check --root "$scratch/v2m52" --json "$scratch/v2m52/Client.fj" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["status"] == "ok", d
+assert d["modules"] == ["Lib", "Client"], d
+assert len(d["declarations"]) == 9, d
+for decl in d["declarations"]:
+    assert decl["assumptions"] == [], decl
+'
+mkdir -p "$scratch/v2m52_v1"
+lake exe feijoa check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Lib.fj" > "$scratch/v2m52_v1/Lib.fj"
+lake exe feijoa check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Client.fj" > "$scratch/v2m52_v1/Client.fj"
+lake exe feijoa check --v1-strict --root "$scratch/v2m52_v1" "$scratch/v2m52_v1/Client.fj" > /dev/null
+
+cat > "$scratch/V2BadScope.fj" <<'FJ'
+module V2BadScope
+def reflN {x : Nat} : Path Nat x x := <i> x
+def bad : Pi (x : Nat) -> Path Nat x x :=
+  let m : Nat := _ in fun (x : Nat) => (reflN : Path Nat m x)
+FJ
+cat > "$scratch/V2BadFace.fj" <<'FJ'
+module V2BadFace
+def reflN {x : Nat} : Path Nat x x := <i> x
+def bad : Path Nat zero zero :=
+  let m : Nat := _ in
+  <i> hcom Nat 0 1 [i = 0 -> _. (reflN : Path Nat m zero) @ i] zero
+FJ
+cat > "$scratch/V2BadUnsolved.fj" <<'FJ'
+module V2BadUnsolved
+def ignore {A : U 0} (n : Nat) : Nat := n
+def bad : Nat := ignore zero
+FJ
+set +e
+lake exe feijoa check --json "$scratch/V2BadScope.fj" 2> "$scratch/v2_scope.json" > /dev/null
+rc_scope=$?
+lake exe feijoa check --json "$scratch/V2BadFace.fj" 2> "$scratch/v2_face.json" > /dev/null
+rc_face=$?
+lake exe feijoa check --json "$scratch/V2BadUnsolved.fj" 2> "$scratch/v2_unsolved.json" > /dev/null
+rc_unsolved=$?
+set -e
+if [[ "$rc_scope" -ne 1 || "$rc_face" -ne 1 || "$rc_unsolved" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for M5.2 scope/face/unsolved CLI negatives, got $rc_scope / $rc_face / $rc_unsolved" >&2
+  exit 1
+fi
+python3 - "$scratch/v2_scope.json" "$scratch/v2_face.json" "$scratch/v2_unsolved.json" <<'PY'
+import json, sys
+for path, code in [
+    (sys.argv[1], "META_SCOPE_ESCAPE"),
+    (sys.argv[2], "META_FACE_ESCAPE"),
+    (sys.argv[3], "UNSOLVED_META"),
+]:
+    with open(path) as f:
+        d = json.load(f)
+    assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == code, (code, d)
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."

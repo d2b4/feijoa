@@ -314,24 +314,132 @@ def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
         message := "elaborated V1 module count does not match parsed V2 module graph" }
 
 def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
+  | .outOfFuel mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "OUT_OF_FUEL",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"V2 elaborator fuel exhausted while elaborating '{dStr}'", exitCode := 3 }
   | .unsolvedHole mod decl sp hole =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "UNSOLVED_HOLE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"unsolved named hole '?{nameToString hole}' in '{dStr}'" }
+  | .unsolvedMeta mod decl sp id =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNSOLVED_META",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"could not determine implicit argument or placeholder (?_{id}) in '{dStr}'; supply an explicit annotation or use '@'" }
+  | .metaScopeEscape mod decl sp id =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "META_SCOPE_ESCAPE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"metavariable (?_{id}) in '{dStr}' cannot depend on a locally bound term or dimension variable outside its creation scope" }
+  | .metaFaceEscape mod decl sp id =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "META_FACE_ESCAPE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"metavariable (?_{id}) in '{dStr}' is frozen under a stronger cubical face constraint than its creation face" }
   | .tacticInTransparentDef mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "TACTIC_IN_TRANSPARENT_DEF",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"tactic block 'by \{ ... }' is forbidden in transparent def '{dStr}'; use 'theorem' or 'opaque'" }
-  | .needsTypeDirectedElab mod decl sp =>
+  | .unknownName mod decl sp nm =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNKNOWN_NAME",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"unknown identifier '{nameToString nm}' in '{dStr}'" }
+  | .unknownQualName mod decl sp qm nm =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNKNOWN_QUAL_NAME",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"unknown qualified declaration '{modNameToString qm}.{nameToString nm}' in '{dStr}'" }
+  | .ambiguousName mod decl sp nm =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "AMBIGUOUS_NAME",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"ambiguous unqualified name '{nameToString nm}' in '{dStr}'; qualify with its module name" }
+  | .unknownDim mod decl sp i =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNKNOWN_DIM_VAR",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"unknown dimension variable '{nameToString i}' in '{dStr}'" }
+  | .expectedPi mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_PI",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a function type (Pi) during V2 elaboration of '{dStr}'" }
+  | .expectedSigma mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_SIGMA",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a pair type (Sigma) during V2 elaboration of '{dStr}'" }
+  | .expectedPath mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_PATH",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a path type (PathP) during V2 elaboration of '{dStr}'" }
+  | .expectedSum mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_SUM",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a sum type (Sum) during V2 elaboration of '{dStr}'" }
+  | .expectedList mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_LIST",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a list type (List) during V2 elaboration of '{dStr}'" }
+  | .expectedType mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "EXPECTED_TYPE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expression is not a valid type or universe code in '{dStr}'" }
+  | .expectedUniverse mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_UNIVERSE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a universe type U l during V2 elaboration of '{dStr}'" }
+  | .cannotInfer mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "CANNOT_INFER",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"cannot infer type for expression in '{dStr}'; add an explicit annotation" }
+  | .badMatch mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "BAD_MATCH",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"invalid match expression or branches in '{dStr}'" }
+  | .nonStructuralRec mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NON_STRUCTURAL_RECURSION",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"non-structural recursive call in '{dStr}'; recursive calls must target the immediate predecessor or tail" }
+  | .needsFeature mod decl sp feat =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "NEEDS_ELAB",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"expression in '{dStr}' requires type-directed V2 elaboration (arriving in M5.2–M5.4)" }
+        message := s!"'{nameToString feat}' in '{dStr}' is scheduled for M5.3/M5.4" }
 
 def diagnosticOfV2CertErr : V2.V2CertErr → Diagnostic
   | .valErr e => diagnosticOfV2ValErr e

@@ -27,6 +27,21 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-23 — Milestone `M5.2` Concluded: Scoped Cubical Metavariables, Face-Monotonic Miller Unification, Implicits, `El`/`lift` & Dual `let`
+
+Graduated the full bidirectional `V2` elaborator into mainline `Feijoa/Frontend/V2/{ElabIR,Unify,Elab}.lean` (`64` mainline files, **zero changes** to `Validate.lean` or `Syntax/`–`Extract/`, `73/73` signature-pinned audited theorems, `checkV2CharModules_sound` strictly `[propext, Quot.sound]`, all 7 gates of `scripts/verify.sh` green):
+
+- **Verified capabilities (`FeijoaTests/V2.lean`, `tests/extraction.sh`, all 10 existing `examples/*.fj`):**
+  - Multi-module `GlobalInfo` table with exact `V1` scoping, `{x : A}` implicit argument insertion + `@f` override (including curried implicits and multi-module imports), bidirectional `El`/recursive `reifyCode`/`lift^k` coercion (`U 0`/`U 1`/`U 2`), dual `let` lowering (annotated sharing beta-redex vs. dependent zeta-expansion), unannotated lambdas, and optional `_` eliminator motives with depth-indexed `_m<depth>` inference.
+  - Scoped `(d, Φ, Γ)` `MetaStore`, face-monotonic Miller pattern unification (`faceMonotonic` delegating to verified `Feijoa.Kernel.entailsDec`), postponed constraints with saved local contexts, and exact unit + CLI negative tests (`META_SCOPE_ESCAPE` for both term & dim binders, `META_FACE_ESCAPE` + same-face positive control, and `UNSOLVED_META` on underconstrained implicits).
+  - Multi-module `V2` `--emit-v1` → `--v1-strict` round-trip passes cleanly on both `V2M52Lib`/`V2M52Client` (`19` decls) and all 10 existing `examples/*.fj` files.
+- **Process & Lean `4.36.0` engineering lessons discovered in `M5.2`:**
+  1. *Isolate stable IR definitions from fast-iterated logic:* Splitting `ElabIR.lean` (base IR types & traversals) from `Unify.lean` and `Elab.lean` kept incremental rebuilds of `Elab.lean` + `feijoa` + `Audit` at **`3.8 s`**.
+  2. *Avoid `O(k²)` simultaneous matches & `deriving DecidableEq/BEq` on `20+`-constructor inductives:* Profiling with `lean -Dprofiler=true` showed `deriving DecidableEq`/`BEq` and simultaneous 2-arg `match x, y` on `30`-constructor `ETm` triggered `~22 s` of metaprogramming/tactic generation (`tactic execution 11.7 s`); 1-level outer-dispatch manual `ETm.beq` avoids the quadratic matcher entirely.
+  3. *Dual `let` safety predicate (`usesVarInDepPos`):* Counting occurrences in `body'` alone is insufficient when a `let`-bound variable appears in both a term and an inline type annotation `(<i> y : y = succ n)` (where `uses = 2` yet `V1` needs `y ≡ succ n` definitionally); guarding beta-redex sharing with `!usesVarInDepPos 0 body'` preserves sharing on pure computational lets (`(y, y)`) while zeta-expanding dependent/path lets reliably.
+  4. *Metavariable-aware constructor checking (`isUnsolvedTypeMeta`):* When a checking-only constructor (`cons`, `nil`, `pair`, `lam`, `plam`) checks against an unsolved type meta (`?m` or `El ?m`, e.g. `polyId (cons zero nil)`), synthesizing and unifying against `exp` resolves `?m := cList (cNat 0)` cleanly without extra annotations.
+- **Next step:** Execute **Milestone `M5.3`** (surface `match`, motive inference, structural self-recursion on `Nat`/`List` for both `def` and `theorem`/`opaque`, and `feijoa extract` wired through `checkV2Files` + verified `CLI.extractV2FromFiles_sound`).
+
 ### 2026-11-23 — Milestone `M5.1` Concluded: Mainline `V2` AST, Backwards-Compatible Parser, Verified Skeleton Validator & `--v1-strict`/`--emit-v1` CLI
 
 Landed the verified `V2` certifying front-end foundation under `Feijoa/Frontend/V2/{AST,Lexer,Parser,PrettyV1,Validate,Lower}.lean` (`7` new mainline modules, zero changes to `Syntax/`, `Rules/`, `Kernel/`, `Model/`, or `Extract/`), passing all 7 gates of `scripts/verify.sh` (`73/73` signature-pinned audited theorems, `61` mainline files, `0` warnings, `0` DAG/hygiene violations):
