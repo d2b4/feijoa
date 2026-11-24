@@ -1,0 +1,232 @@
+module V2.UniversePoly
+
+-- ============================================================================
+-- Universe-Polymorphic Cubical HoTT Library (`F5b`, zero axioms)
+-- ============================================================================
+
+-- 1. Polymorphic path combinators across arbitrary universe levels `u, v`
+def refl.{u} {A : U u} {x : A} : x = x := <i> x
+
+def sym.{u} {A : U u} {x y : A} (p : x = y) : y = x :=
+  <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x
+
+def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=
+  <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)
+
+def ap.{u, v} {A : U u} {B : U v} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=
+  <i> f (p @ i)
+
+def transport.{u, v} {A : U u} (P : A -> U v) {x y : A} (p : x = y) (w : P x) : P y :=
+  coe (i. P (p @ i)) 0 1 w
+
+theorem funext.{u, v} {A : U u} {B : U v} {f g : A -> B} (h : Pi (x : A) -> f x = g x) : f = g :=
+  <i> fun x => (h x) @ i
+
+theorem coeCancel.{u} {A B : U u} (P : Path (U u) A B) (y : B) :
+  coe (i. P @ i) 0 1 (coe (i. P @ i) 1 0 y) = y :=
+  <i> coe (m. P @ m) i 1 (coe (m. P @ m) 1 i y)
+
+-- 2. Polymorphic Cartesian connections at arbitrary universe level `u`
+def conn0.{u} {A : U u} {x y : A} (p : x = y) :
+  PathP (m. x = (p @ m)) (<i> x) p :=
+  <m> <s>
+    hcom A 0 1
+      [(m = 0 \/ s = 0) \/ (m = 1 \/ s = 1) ->
+        k. split
+          [ m = 0 \/ s = 0 -> x
+          | m = 1 \/ s = 1 ->
+              split
+                [ m = 1 -> hcom A 0 s [k = 0 \/ k = 1 -> t. split [k = 0 -> x | k = 1 -> p @ t]] x
+                | s = 1 -> hcom A 0 m [k = 0 \/ k = 1 -> t. split [k = 0 -> x | k = 1 -> p @ t]] x
+                ]
+          ]]
+      x
+
+def conn1.{u} {A : U u} {x y : A} (p : x = y) :
+  PathP (k. (p @ k) = y) p (<i> y) :=
+  <k> <m>
+    hcom A 1 0
+      [(k = 1 \/ m = 1) \/ (k = 0 \/ m = 0) ->
+        r. split
+          [ k = 1 \/ m = 1 -> y
+          | k = 0 \/ m = 0 ->
+              split
+                [ k = 0 -> hcom A 1 m [r = 1 \/ r = 0 -> t. split [r = 1 -> y | r = 0 -> p @ t]] y
+                | m = 0 -> hcom A 1 k [r = 1 \/ r = 0 -> t. split [r = 1 -> y | r = 0 -> p @ t]] y
+                ]
+          ]]
+      y
+
+-- 3. Polymorphic homotopy levels & heterogeneous cross-universe equivalences (`U (max u v)`)
+def isProp.{u} (A : U u) : U u :=
+  cPi (x : A) -> cPi (y : A) -> cPathP (_. A) x y
+
+def isSet.{u} (A : U u) : U u :=
+  cPi (x : A) -> cPi (y : A) -> isProp.{u} (cPathP (_. A) x y)
+
+def hfiber.{u, v} (A : U u) (B : U v) (f : A -> B) (y : B) : U (max u v) :=
+  cSigma (x : A) * cPathP (_. B) (f x) y
+
+def isContr.{u} (A : U u) : U u :=
+  cSigma (c : A) * cPi (x : A) -> cPathP (_. A) c x
+
+def Equiv.{u, v} (A : U u) (B : U v) : U (max u v) :=
+  cSigma (f : cPi (x : A) -> B) * cPi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B f y)
+
+def idEquiv.{u} (A : U u) : Equiv.{u, u} A A :=
+  (fun x => x,
+   fun y =>
+     ((y, <i> y),
+      fun w =>
+        <i> (hcom A 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y,
+             <k> hcom A 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)))
+
+def haEquiv.{u, v} {A : U u} {B : U v}
+  (f : A -> B)
+  (g : B -> A)
+  (sec : Pi (y : B) -> f (g y) = y)
+  (ret : Pi (x : A) -> g (f x) = x)
+  (coh : Pi (x : A) -> (<i> f ((ret x) @ i)) = sec (f x)) :
+  Equiv.{u, v} A B :=
+  (f,
+   fun y =>
+     ((g y, sec y),
+      fun w =>
+        <i>
+          (hcom A 0 1
+             [i = 0 \/ i = 1 -> s. split [i = 0 -> g y | i = 1 -> (ret (fst w)) @ s]]
+             (g (hcom B 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)),
+           <k> hcom B 1 0
+                 [(k = 0 \/ k = 1) \/ (i = 0 \/ i = 1) ->
+                   m. split
+                     [ k = 0 \/ k = 1 ->
+                         split
+                           [ k = 0 ->
+                               hcom B 0 1
+                                 [(m = 0 \/ m = 1) \/ (i = 0 \/ i = 1) ->
+                                   s. split
+                                     [ m = 0 \/ m = 1 ->
+                                         split
+                                           [ m = 0 ->
+                                               f (hcom A 0 s
+                                                    [i = 0 \/ i = 1 -> u. split [i = 0 -> g y | i = 1 -> (ret (fst w)) @ u]]
+                                                    (g (hcom B 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)))
+                                           | m = 1 ->
+                                               (sec (hcom B 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)) @ s
+                                           ]
+                                     | i = 0 \/ i = 1 ->
+                                         split
+                                           [ i = 0 -> ((conn0 (sec y)) @ m) @ s
+                                           | i = 1 -> ((coh (fst w)) @ m) @ s
+                                           ]
+                                     ]]
+                                 (f (g (hcom B 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)))
+                           | k = 1 -> y
+                           ]
+                     | i = 0 \/ i = 1 ->
+                         split
+                           [ i = 0 -> ((conn1 (sec y)) @ k) @ m
+                           | i = 1 -> (snd w) @ k
+                           ]
+                     ]]
+                 (hcom B 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y))))
+
+-- 4. Polymorphic Univalence (`ua.{u}` and `uaBeta.{u}` at EVERY universe level `U u`)
+def ua.{u} {A B : U u} (e : Equiv.{u, u} A B) : Path (U u) A B :=
+  <i> cGlue [i = 0 \/ i = 1 -> (split [i = 0 -> A | i = 1 -> B], split [i = 0 -> e | i = 1 -> idEquiv.{u} B])] B
+
+theorem uaBeta.{u} {A B : U u} (e : Equiv.{u, u} A B) (a : A) :
+  (fst e) a = coe (i. (ua.{u} e) @ i) 0 1 a :=
+  <m> unglue [m = 0 \/ m = 1 -> split [m = 0 -> e | m = 1 -> idEquiv.{u} B]] B
+        (coe (i. (ua.{u} e) @ i) 0 m a)
+
+-- 5. Library-defined cross-level `Lift.{u, v} : U u -> U (max u v)` & its equivalence
+def Lift.{u, v} (A : U u) : U (max u v) :=
+  cSigma (_ : A) * cUnit v
+
+def liftIn.{u, v} {A : U u} (x : A) : Lift.{u, v} A := (x, tt)
+
+def liftOut.{u, v} {A : U u} (p : Lift.{u, v} A) : A := fst p
+
+def liftEquiv.{u, v} (A : U u) : Equiv.{u, max u v} A (Lift.{u, v} A) :=
+  haEquiv.{u, max u v}
+    (fun (x : A) => (x, tt))
+    (fun (p : Lift.{u, v} A) => fst p)
+    (fun (p : Lift.{u, v} A) => <i> (fst p, tt))
+    (fun (x : A) => <i> x)
+    (fun (x : A) => <i> <j> (x, tt))
+
+-- 6. Higher-universe univalence: `ua.{1}` on `U 0` and on `U 0 * U 0` in `U 1`!
+def uaLiftU0 : Path (U 1) (cU 1 0) (Lift.{1, 1} (cU 1 0)) :=
+  ua.{1} (liftEquiv.{1, 1} (cU 1 0))
+
+theorem uaLiftU0Beta (A : U 0) :
+  (A, tt) = coe (i. uaLiftU0 @ i) 0 1 A :=
+  uaBeta.{1} (liftEquiv.{1, 1} (cU 1 0)) A
+
+def u0PairCode : U 1 := cSigma (_ : cU 1 0) * cU 1 0
+
+def swapU0 (p : u0PairCode) : u0PairCode := (snd p, fst p)
+
+def swapU0Equiv : Equiv.{1, 1} u0PairCode u0PairCode :=
+  haEquiv.{1, 1}
+    swapU0
+    swapU0
+    (fun p => <i> p)
+    (fun p => <i> p)
+    (fun p => <i> <j> swapU0 p)
+
+def uaSwapU0 : Path (U 1) u0PairCode u0PairCode :=
+  ua.{1} swapU0Equiv
+
+def swappedBoolNat : u0PairCode :=
+  coe (i. uaSwapU0 @ i) 0 1 ((cBool 0, cNat 0) : u0PairCode)
+
+theorem uaSwapU0Beta :
+  (cNat 0, cBool 0) = swappedBoolNat :=
+  uaBeta.{1} swapU0Equiv (cBool 0, cNat 0)
+
+-- Automatic level-meta inference across `U 0`, `U 1`, and `U 2`:
+theorem reflU0Bool : Path (U 0) (cBool 0) (cBool 0) := refl
+theorem reflU1Code : Path (U 1) (cU 1 0) (cU 1 0) := refl
+
+-- 7. Monomorphic computational entrypoints through polymorphic `ua.{0}` & `Lift.{0, 1}`
+--    for certified zero-import native C extraction
+def notBool (b : Bool) : Bool :=
+  match b with
+  | true => false
+  | false => true
+  end
+
+def notNot (b : Bool) : notBool (notBool b) = b :=
+  match b with
+  | true => <i> true
+  | false => <i> false
+  end
+
+def notCoh (b : Bool) : (<i> notBool ((notNot b) @ i)) = notNot (notBool b) :=
+  match b with
+  | true => <i> <j> false
+  | false => <i> <j> true
+  end
+
+def notEquivPoly : Equiv.{0, 0} Bool Bool :=
+  haEquiv notBool notBool notNot notNot notCoh
+
+def uaNotPoly : Path (U 0) Bool Bool :=
+  ua notEquivPoly
+
+def negViaPolyUA (b : Bool) : Bool :=
+  coe (i. uaNotPoly @ i) 0 1 b
+
+theorem negViaPolyUABeta (b : Bool) : notBool b = negViaPolyUA b :=
+  uaBeta notEquivPoly b
+
+def certPolyUA (b : Bool) : Bool :=
+  fst (negViaPolyUA b, negViaPolyUABeta b)
+
+def liftRoundTripNat (n : Nat) : Nat :=
+  liftOut.{0, 1} (liftIn.{0, 1} n)
+
+def certPolyLiftNat (n : Nat) : Nat :=
+  fst (liftRoundTripNat n, (refl : liftRoundTripNat n = n))

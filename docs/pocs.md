@@ -4,7 +4,7 @@ Feijoa tests its highest-risk architectural bets with small, time-boxed proofs o
 
 ## Overview and sequencing
 
-All eight architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), and PoC 8 for Phase 6 `F5` higher HITs) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code has been retired (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
+All nine architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator), PoC 8 for Phase 6 `F5` higher HITs, and PoC 9 for Phase 6b `F5b` declaration-level universe polymorphism) are **concluded**. Per the [PoC lifecycle](organization.md#proof-of-concept-poc-lifecycle), their reports are retained under `docs/experiments/` and their concluded trial code has been retired (Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs).
 
 | PoC | Gates | Core question | Status & report |
 | --- | --- | --- | --- |
@@ -16,6 +16,7 @@ All eight architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15]
 | **PoC 6: Computational univalence extraction (`ua`)** | ADR-11 (`F3` extraction) | Does static residualization compile `transport (ua negEquiv)` and `Nat ≃ BinNat` transport into zero-overhead native Lean code? | Concluded — [poc6-ua-extract.md](experiments/poc6-ua-extract.md) (clears `F3` extraction gate) |
 | **PoC 7: Bounded `V2` certifying elaborator & skeleton validator** | ADR-15 (`V2` architecture) | Does an untrusted total `V2 → V1` elaborator (implicit args, scoped Miller unification, `El` insertion, `match`) + verified `checkV2ModMatches` stay compact, cut authoring boilerplate `≥ 40%`, and reject statement/`def`/face tampering cleanly? | Concluded — [poc7-v2-elab.md](experiments/poc7-v2-elab.md) (clears `M5.0` gate; `70.9%` LOC reduction, `1.04×–1.07×` overhead, `[propext]`/`[propext, Quot.sound]`, all 5 negative tests rejected) |
 | **PoC 8: Parameterized Higher HITs (`Susp A`, `Trunc A`) & `π₂(S²) ≠ 0`** | Phase 6 (`F5` architecture) | Can parameterized HITs (`Susp A`, `Trunc A`) avoid the `S¹` regularity collision, stay `DSub`-stable with zero dependent syntax casts, and admit a constructive `[propext, Quot.sound]` 2-cocycle proof of `π₂(S²) ≠ 0`? | Concluded — [poc8-higher-hits.md](experiments/poc8-higher-hits.md) (clears `M6.0` gate; locks `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc`, `PathP`-encoded `truncSqTy`, `ordered_prism_all16` & `no_3cube_surf_to_refl` in `[propext, Quot.sound]`) |
+| **PoC 9: Declaration-Level Universe Polymorphism (`Lvl` & `eval0` Bridge)** | Phase 6b (`F5b` architecture) | Can declaration-level universe polymorphism avoid a 3rd AST index, decide `zero`/`succ`/`lmax`/`lvar` order without `Classical.choice`, support heterogeneous `Equiv.{u, v}`, and keep `Model/Kan/*` free of level-env threading? | Concluded — [poc9-universe-poly.md](experiments/poc9-universe-poly.md) (clears `M6.6` gate; locks `Lvl`, `leDec`/`eqDec`/`ltDec`, `exists_ne_of_not_eqv`, heterogeneous `cSum`/`cPi`/`cSigma`, and binary ground-`eval0` `Interp` in `[propext, Quot.sound]`) |
 
 ---
 

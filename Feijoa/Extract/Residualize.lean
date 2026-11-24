@@ -3062,31 +3062,35 @@ where
                     | .error err => .error err
                 | _ => lowerNext chain ec (body.tsubst1 u) exp
         | _ =>
-            match lowerNext chain ec f none with
-            | .ok rF =>
-                match rF.ty with
-                | .pi A B => do
-                    let eA ← eraseCoreTy A
-                    let eB ← eraseCoreTy B
-                    match eB with
-                    | none => finishLower exp { ty := B.tsubst1 u, irTy := none, expr := .erased }
-                    | some tB =>
-                        match eA with
-                        | none => do
-                            let irF ← expectIR tB rF
-                            finishLower exp { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
-                        | some tA => do
-                            let irF ← expectIR (.arr tA tB) rF
-                            let rU ← lowerNext chain ec u (some A)
-                            let irU ← expectIR tA rU
-                            finishLower exp
-                              { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
-                | _ => .error .expectedPi
-            | .error (.liveCubicalOp _) =>
+            let appDirect : Except ExtractErr (LowerRes n irΓ) :=
+              match lowerNext chain ec f none with
+              | .ok rF =>
+                  match rF.ty with
+                  | .pi A B => do
+                      let eA ← eraseCoreTy A
+                      let eB ← eraseCoreTy B
+                      match eB with
+                      | none => finishLower exp { ty := B.tsubst1 u, irTy := none, expr := .erased }
+                      | some tB =>
+                          match eA with
+                          | none => do
+                              let irF ← expectIR tB rF
+                              finishLower exp { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
+                          | some tA => do
+                              let irF ← expectIR (.arr tA tB) rF
+                              let rU ← lowerNext chain ec u (some A)
+                              let irU ← expectIR tA rU
+                              finishLower exp
+                                { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
+                  | _ => .error .expectedPi
+              | .error err => .error err
+            match appDirect with
+            | .ok res => .ok res
+            | .error (.liveCubicalOp _) | .error .cannotInfer | .error .irTypeMismatch | .error .expectedPi =>
                 match extWhnfTm normFuel S f with
                 | none => .error (.fuelExhausted chain)
                 | some f' =>
-                    if f' = f then .error (.liveCubicalOp chain)
+                    if f' = f then appDirect
                     else lowerNext chain ec (.app f' u) exp
             | .error err => .error err
     | .pair u v, some (.sigma A B) => do
@@ -4533,40 +4537,148 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨A0, B0, hfTy, huTy, hTyEq⟩ := ht_b.inv_app hSig
       have hAppGeneral :
-          (match lowerNext chain ec f none with
-           | .ok rF =>
-               match rF.ty with
-               | .pi A B => do
-                   let eA ← eraseCoreTy A
-                   let eB ← eraseCoreTy B
-                   match eB with
-                   | none => finishLower exp_b { ty := B.tsubst1 u, irTy := none, expr := .erased }
-                   | some tB =>
-                       match eA with
-                       | none => do
-                           let irF ← expectIR tB rF
-                           finishLower exp_b { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
-                       | some tA => do
-                           let irF ← expectIR (.arr tA tB) rF
-                           let rU ← lowerNext chain ec u (some A)
-                           let irU ← expectIR tA rU
-                           finishLower exp_b
-                             { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
-               | _ => .error .expectedPi
-           | .error (.liveCubicalOp _) =>
+          (let appDirect : Except ExtractErr (LowerRes n irΓ) :=
+            match lowerNext chain ec f none with
+            | .ok rF =>
+                match rF.ty with
+                | .pi A B => do
+                    let eA ← eraseCoreTy A
+                    let eB ← eraseCoreTy B
+                    match eB with
+                    | none => finishLower exp_b { ty := B.tsubst1 u, irTy := none, expr := .erased }
+                    | some tB =>
+                        match eA with
+                        | none => do
+                            let irF ← expectIR tB rF
+                            finishLower exp_b { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
+                        | some tA => do
+                            let irF ← expectIR (.arr tA tB) rF
+                            let rU ← lowerNext chain ec u (some A)
+                            let irU ← expectIR tA rU
+                            finishLower exp_b
+                              { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
+                | _ => .error .expectedPi
+            | .error err => .error err
+           match appDirect with
+           | .ok res => Except.ok res
+           | .error (.liveCubicalOp _) | .error .cannotInfer | .error .irTypeMismatch | .error .expectedPi =>
                match extWhnfTm normFuel S f with
-               | none => .error (.fuelExhausted chain)
+               | none => Except.error (ExtractErr.fuelExhausted chain)
                | some f' =>
-                   if f' = f then .error (.liveCubicalOp chain)
+                   if f' = f then appDirect
                    else lowerNext chain ec (.app f' u) exp_b
-           | .error err => .error err) = .ok res →
+           | .error err => Except.error err) = .ok res →
           LowerSound S ec (.app f u) T_b exp_b res := by
         intro hG
-        cases hrF : lowerNext chain ec f none with
+        have hDirectSound : ∀ {res' : LowerRes n irΓ},
+            (match lowerNext chain ec f none with
+             | .ok rF =>
+                 match rF.ty with
+                 | .pi A B => do
+                     let eA ← eraseCoreTy A
+                     let eB ← eraseCoreTy B
+                     match eB with
+                     | none => finishLower exp_b { ty := B.tsubst1 u, irTy := none, expr := .erased }
+                     | some tB =>
+                         match eA with
+                         | none => do
+                             let irF ← expectIR tB rF
+                             finishLower exp_b { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
+                         | some tA => do
+                             let irF ← expectIR (.arr tA tB) rF
+                             let rU ← lowerNext chain ec u (some A)
+                             let irU ← expectIR tA rU
+                             finishLower exp_b
+                               { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
+                 | _ => .error .expectedPi
+             | .error err => .error err) = .ok res' →
+            LowerSound S ec (.app f u) T_b exp_b res' := by
+          intro res' hD
+          cases hrF : lowerNext chain ec f none with
+          | error err => rw [hrF] at hD; cases hD
+          | ok rF =>
+              rw [hrF] at hD; dsimp only at hD
+              have hSF := ihSub ec f none hfTy (fun _ h => nomatch h) hrF
+              cases hRty : rF.ty with
+              | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
+                  rw [hRty] at hD; cases hD
+              | pi A B =>
+                  rw [hRty] at hD
+                  have hPiEq : TyEq S [] Γ (.pi A B) (.pi A0 B0) := by rw [← hRty]; exact hSF.2.1
+                  obtain ⟨hAA0, hBB0⟩ := hPiEq.pi_inj hSig
+                  have huA : HasType S [] Γ u A := .conv huTy hAA0.sym
+                  have hBsubEq : TyEq S [] Γ (B.tsubst1 u) T_b :=
+                    (hBB0.tsubst1 ht_b.ctxWf huA).trans hTyEq
+                  obtain ⟨eA, hEA, h2⟩ := except_ok_bind hD
+                  obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
+                  have hEAeq := eraseCoreTy_ok_eq hEA
+                  have hEBeq := eraseCoreTy_ok_eq hEB
+                  cases eB with
+                  | none =>
+                      have hEr : eraseTyOpt (B.tsubst1 u) = none := by rw [eraseTyOpt_tsubst1]; exact hEBeq.symm
+                      refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ h3
+                      intro γ ρ hρ
+                      have hfAB : HasType S [] Γ f (.pi A B) := .conv hfTy hPiEq.sym
+                      exact extRelSh_erased hEr ((HasType.app hfAB huA).tsubst .nil hρ.subValid)
+                  | some tB =>
+                      cases eA with
+                      | none =>
+                          obtain ⟨irF, hirF, hFin⟩ := except_ok_bind h3
+                          refine finishLower_sound hSig exp_b hExpOnly
+                            ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ hFin
+                          intro γ ρ hρ
+                          have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
+                          rw [hRty, eraseShape_pi_ns hEAeq.symm hEBeq.symm] at hRelF0
+                          have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
+                          have hfAll := ExtRelSh.elim_piDrop hSig hRelF
+                          rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
+                          exact hfAll (u.tsubst γ) (huA.tsubst .nil hρ.subValid)
+                      | some tA =>
+                          obtain ⟨irF, hirF, h4⟩ := except_ok_bind h3
+                          obtain ⟨rU, hrU, h5⟩ := except_ok_bind h4
+                          obtain ⟨irU, hirU, hFin⟩ := except_ok_bind h5
+                          have hSU := ihSub ec u (some A) huA
+                            (fun _ h => by cases h; rfl) hrU
+                          refine finishLower_sound hSig exp_b hExpOnly
+                            ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ hFin
+                          intro γ ρ hρ
+                          have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
+                          rw [hRty, eraseShape_pi_ss hEAeq.symm hEBeq.symm] at hRelF0
+                          have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
+                          have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
+                          rw [hSU.2.2.1 A rfl (eraseCoreTy_ok_f2 hEA)] at hRelU
+                          have hfAll := ExtRelSh.elim_piKeep hSig hRelF
+                          rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
+                          exact hfAll (u.tsubst γ) (irU.eval ρ) hRelU
+        dsimp only at hG
+        generalize hDir : (match lowerNext chain ec f none with
+          | .ok rF =>
+              match rF.ty with
+              | .pi A B => do
+                  let eA ← eraseCoreTy A
+                  let eB ← eraseCoreTy B
+                  match eB with
+                  | none => finishLower exp_b { ty := B.tsubst1 u, irTy := none, expr := .erased }
+                  | some tB =>
+                      match eA with
+                      | none => do
+                          let irF ← expectIR tB rF
+                          finishLower exp_b { ty := B.tsubst1 u, irTy := some tB, expr := .kept irF }
+                      | some tA => do
+                          let irF ← expectIR (.arr tA tB) rF
+                          let rU ← lowerNext chain ec u (some A)
+                          let irU ← expectIR tA rU
+                          finishLower exp_b
+                            { ty := B.tsubst1 u, irTy := some tB, expr := .kept (.app irF irU) }
+              | _ => .error .expectedPi
+          | .error err => .error err) = dirRes at hG
+        cases dirRes with
+        | ok res' =>
+            cases hG
+            exact hDirectSound hDir
         | error err =>
-            rw [hrF] at hG
             cases err with
-            | liveCubicalOp _ =>
+            | liveCubicalOp _ | cannotInfer | irTypeMismatch | expectedPi =>
                 cases hwh : extWhnfTm normFuel S f with
                 | none => rw [hwh] at hG; cases hG
                 | some f' =>
@@ -4578,62 +4690,8 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       exact lowerSound_of_tmRed hSig ht_b hred
                         (ihNext (hred.sound hSig ht_b).2 hExpOnly hG)
             | unknownEntry _ | dependsOnAxiom _ _ | dependsOnOpaque _ _ | unsupportedEmptyType
-            | erasedExportType | nonDataExportType | fuelExhausted _ | cannotInfer
-            | expectedPi | expectedSigma | expectedSum | expectedList | irTypeMismatch => cases hG
-        | ok rF =>
-            rw [hrF] at hG; dsimp only at hG
-            have hSF := ihSub ec f none hfTy (fun _ h => nomatch h) hrF
-            cases hRty : rF.ty with
-            | empty | unit | bool | nat | sum _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
-                rw [hRty] at hG; cases hG
-            | pi A B =>
-                rw [hRty] at hG
-                have hPiEq : TyEq S [] Γ (.pi A B) (.pi A0 B0) := by rw [← hRty]; exact hSF.2.1
-                obtain ⟨hAA0, hBB0⟩ := hPiEq.pi_inj hSig
-                have huA : HasType S [] Γ u A := .conv huTy hAA0.sym
-                have hBsubEq : TyEq S [] Γ (B.tsubst1 u) T_b :=
-                  (hBB0.tsubst1 ht_b.ctxWf huA).trans hTyEq
-                obtain ⟨eA, hEA, h2⟩ := except_ok_bind hG
-                obtain ⟨eB, hEB, h3⟩ := except_ok_bind h2
-                have hEAeq := eraseCoreTy_ok_eq hEA
-                have hEBeq := eraseCoreTy_ok_eq hEB
-                cases eB with
-                | none =>
-                    have hEr : eraseTyOpt (B.tsubst1 u) = none := by rw [eraseTyOpt_tsubst1]; exact hEBeq.symm
-                    refine finishLower_sound hSig exp_b hExpOnly ⟨hEr.symm, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ h3
-                    intro γ ρ hρ
-                    have hfAB : HasType S [] Γ f (.pi A B) := .conv hfTy hPiEq.sym
-                    exact extRelSh_erased hEr ((HasType.app hfAB huA).tsubst .nil hρ.subValid)
-                | some tB =>
-                    cases eA with
-                    | none =>
-                        obtain ⟨irF, hirF, hFin⟩ := except_ok_bind h3
-                        refine finishLower_sound hSig exp_b hExpOnly
-                          ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ hFin
-                        intro γ ρ hρ
-                        have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
-                        rw [hRty, eraseShape_pi_ns hEAeq.symm hEBeq.symm] at hRelF0
-                        have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
-                        have hfAll := ExtRelSh.elim_piDrop hSig hRelF
-                        rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
-                        exact hfAll (u.tsubst γ) (huA.tsubst .nil hρ.subValid)
-                    | some tA =>
-                        obtain ⟨irF, hirF, h4⟩ := except_ok_bind h3
-                        obtain ⟨rU, hrU, h5⟩ := except_ok_bind h4
-                        obtain ⟨irU, hirU, hFin⟩ := except_ok_bind h5
-                        have hSU := ihSub ec u (some A) huA
-                          (fun _ h => by cases h; rfl) hrU
-                        refine finishLower_sound hSig exp_b hExpOnly
-                          ⟨by rw [eraseTyOpt_tsubst1]; exact hEBeq, hBsubEq, (fun _ h _ => nomatch h), ?_⟩ hFin
-                        intro γ ρ hρ
-                        have hRelF0 := lowerRes_ir_extRelSh hSF hirF hρ
-                        rw [hRty, eraseShape_pi_ss hEAeq.symm hEBeq.symm] at hRelF0
-                        have hRelF := ExtRelSh.conv (hPiEq.sym.tsubst .nil hρ.subValid) hRelF0
-                        have hRelU := lowerRes_ir_extRelSh hSU hirU hρ
-                        rw [hSU.2.2.1 A rfl (eraseCoreTy_ok_f2 hEA)] at hRelU
-                        have hfAll := ExtRelSh.elim_piKeep hSig hRelF
-                        rw [ty_tsubst_tsubst1, eraseShape_tsubst1]
-                        exact hfAll (u.tsubst γ) (irU.eval ρ) hRelU
+            | erasedExportType | nonDataExportType | fuelExhausted _
+            | expectedSigma | expectedSum | expectedList => cases hG
       cases f with
       | lam A body =>
           dsimp only at hB

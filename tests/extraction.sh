@@ -1065,8 +1065,8 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 
-echo "  -> Testing M5.5+M6.2+M6.4 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ, Susp & Trunc), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
-for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj; do
+echo "  -> Testing M5.5+M6.2+M6.4+M6.9 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ, Susp, Trunc & UniversePoly), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj; do
   lake exe feijoa check --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
 import json, sys
@@ -1090,6 +1090,14 @@ if sys.argv[2].endswith("Truncation.fj"):
     assert "V2.Truncation.truncIdemEquiv" in names and "V2.Truncation.truncEmptyEquiv" in names, names
     assert "V2.Truncation.surjComp" in names and "V2.Truncation.coeTruncNegIn" in names, names
     assert "V2.Truncation.truncReflTac" in names and "V2.Truncation.certTruncTwo" in names, names
+if sys.argv[2].endswith("UniversePoly.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert len(d["declarations"]) == 42, len(d["declarations"])
+    assert "V2.UniversePoly.ua" in names and "V2.UniversePoly.uaBeta" in names, names
+    assert "V2.UniversePoly.Lift" in names and "V2.UniversePoly.liftEquiv" in names, names
+    assert "V2.UniversePoly.uaLiftU0" in names and "V2.UniversePoly.uaSwapU0" in names, names
+    assert "V2.UniversePoly.uaSwapU0Beta" in names and "V2.UniversePoly.certPolyUA" in names, names
+    assert "V2.UniversePoly.certPolyLiftNat" in names, names
 PY
   # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
   set +e
@@ -1102,17 +1110,19 @@ PY
   fi
 done
 
-# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 5 `examples/v2/` modules
+# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 6 `examples/v2/` modules
 mkdir -p "$scratch/v2_emitted"
 lake exe feijoa check --emit-v1 examples/v2/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
 lake exe feijoa check --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
 lake exe feijoa check --emit-v1 examples/v2/LoopSpace.fj > "$scratch/v2_emitted/LoopSpace.fj"
 lake exe feijoa check --emit-v1 examples/v2/Suspension.fj > "$scratch/v2_emitted/Suspension.fj"
 lake exe feijoa check --emit-v1 examples/v2/Truncation.fj > "$scratch/v2_emitted/Truncation.fj"
+lake exe feijoa check --emit-v1 examples/v2/UniversePoly.fj > "$scratch/v2_emitted/UniversePoly.fj"
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/NatList.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/LoopSpace.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Suspension.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Truncation.fj" > /dev/null
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/UniversePoly.fj" > /dev/null
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
 lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
@@ -1131,6 +1141,10 @@ lake exe feijoa extract --verify examples/v2/Truncation.fj --entry V2.Truncation
 lake env lean "$scratch/VerifyV2TruncBit.lean"
 lake exe feijoa extract --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/VerifyV2TruncTwo.lean"
 lake env lean "$scratch/VerifyV2TruncTwo.lean"
+lake exe feijoa extract --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/VerifyV2PolyUA.lean"
+lake env lean "$scratch/VerifyV2PolyUA.lean"
+lake exe feijoa extract --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/VerifyV2PolyLiftNat.lean"
+lake env lean "$scratch/VerifyV2PolyLiftNat.lean"
 
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
@@ -1142,11 +1156,13 @@ lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.coeSuspE
 lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptySouth --output "$scratch/V2SuspSouth.lean"
 lake exe feijoa extract examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output "$scratch/V2TruncBit.lean"
 lake exe feijoa extract examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/V2TruncTwo.lean"
+lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/V2PolyUA.lean"
+lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/V2PolyLiftNat.lean"
 
 (
   cd "$scratch"
   unset LEAN_PATH LEAN_SRC_PATH
-  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth V2TruncBit V2TruncTwo; do
+  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth V2TruncBit V2TruncTwo V2PolyUA V2PolyLiftNat; do
     lean -c "${name}.c" "${name}.lean"
     leanc -o "$name" "${name}.c"
   done
@@ -1162,8 +1178,11 @@ lake exe feijoa extract examples/v2/Truncation.fj --entry V2.Truncation.certTrun
   out_tb_t="$(./V2TruncBit '[true]')"
   out_tb_f="$(./V2TruncBit '[false]')"
   out_t2="$(./V2TruncTwo '[]')"
-  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" ]]; then
-    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2" >&2
+  out_pua_t="$(./V2PolyUA '[true]')"
+  out_pua_f="$(./V2PolyUA '[false]')"
+  out_plift="$(./V2PolyLiftNat '[500000]')"
+  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" ]]; then
+    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift" >&2
     exit 1
   fi
 )
@@ -1236,6 +1255,70 @@ assert d3["status"] == "error" and d3["stage"] == "elab" and d3["code"] == "NOT_
 with open(sys.argv[4]) as f:
     d4 = json.load(f)
 assert d4["status"] == "error" and d4["stage"] == "kernel" and d4["code"] == "PATH_BOUNDARY_MISMATCH", d4
+PY
+
+# Negative `M6.9` `F5b` universe-polymorphism CLI diagnostics (V2 + V1-strict + polymorphic extraction rejection)
+cat > "$scratch/BadUnsolvedLvl.fj" <<'FJ'
+module BadUnsolvedLvl
+def phantom.{u} : Bool := true
+def bad : Bool := phantom
+FJ
+cat > "$scratch/BadDupLvl.fj" <<'FJ'
+module BadDupLvl
+def dup.{u, u} : Pi (A : U u) -> Pi (_ : El A) -> El A := fun (A : U u) => fun (x : El A) => x
+FJ
+cat > "$scratch/BadUnknownLvl.fj" <<'FJ'
+module BadUnknownLvl
+def bad.{u} : U v := cNat 0
+FJ
+cat > "$scratch/BadArityLvl.fj" <<'FJ'
+module BadArityLvl
+def idp.{u} : Pi (A : U u) -> Pi (x : El A) -> El A := fun (A : U u) => fun (x : El A) => x
+def bad : Bool := idp.{0, 1} (cBool 0) true
+FJ
+set +e
+lake exe feijoa check --json "$scratch/BadUnsolvedLvl.fj" 2> "$scratch/bad_unsolved_lvl.json" > /dev/null
+rc_ul=$?
+lake exe feijoa check --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v2.json" > /dev/null
+rc_dl2=$?
+lake exe feijoa check --v1-strict --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v1.json" > /dev/null
+rc_dl1=$?
+lake exe feijoa check --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v2.json" > /dev/null
+rc_uk2=$?
+lake exe feijoa check --v1-strict --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v1.json" > /dev/null
+rc_uk1=$?
+lake exe feijoa check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v2.json" > /dev/null
+rc_ar2=$?
+lake exe feijoa check --v1-strict --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v1.json" > /dev/null
+rc_ar1=$?
+lake exe feijoa extract --json examples/v2/UniversePoly.fj --entry V2.UniversePoly.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
+rc_pe=$?
+set -e
+if [[ "$rc_ul" -ne 1 || "$rc_dl2" -ne 1 || "$rc_dl1" -ne 1 || "$rc_uk2" -ne 1 || "$rc_uk1" -ne 1 || "$rc_ar2" -ne 1 || "$rc_ar1" -ne 1 || "$rc_pe" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for F5b negative CLI diagnostics, got $rc_ul / $rc_dl2 / $rc_dl1 / $rc_uk2 / $rc_uk1 / $rc_ar2 / $rc_ar1 / $rc_pe" >&2
+  exit 1
+fi
+python3 - \
+  "$scratch/bad_unsolved_lvl.json" \
+  "$scratch/bad_dup_lvl_v2.json" "$scratch/bad_dup_lvl_v1.json" \
+  "$scratch/bad_unk_lvl_v2.json" "$scratch/bad_unk_lvl_v1.json" \
+  "$scratch/bad_ar_lvl_v2.json" "$scratch/bad_ar_lvl_v1.json" \
+  "$scratch/bad_poly_ext.json" <<'PY'
+import json, sys
+expected = [
+    ("elab", "UNSOLVED_LEVEL_META"),
+    ("elab", "DUPLICATE_LEVEL_PARAM"),
+    ("resolve", "DUPLICATE_LEVEL_PARAM"),
+    ("elab", "UNKNOWN_LEVEL_VAR"),
+    ("resolve", "UNKNOWN_LEVEL_VAR"),
+    ("elab", "LEVEL_ARITY_MISMATCH"),
+    ("kernel", "LEVEL_ARITY_MISMATCH"),
+    ("extract", "NON_DATA_EXPORT_TYPE"),
+]
+for path, (stage, code) in zip(sys.argv[1:], expected):
+    with open(path) as f:
+        d = json.load(f)
+    assert d["status"] == "error" and d["stage"] == stage and d["code"] == code, (path, stage, code, d)
 PY
 
 echo "  -> Testing F-4 standalone prelude parity & invalid UTF-8 stdin error handling"

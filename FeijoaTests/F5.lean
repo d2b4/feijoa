@@ -553,6 +553,44 @@ example :
          | _ => false
      | .error _ => false) = true := rfl
 
+-- Certified extraction through library-defined polymorphic `Lift.{u, v}` (`liftOut.{0, 1} (cNat 0) (liftIn.{0, 1} (cNat 0) n)`)
+-- exercises the `.app` whnf-monomorphization fallback when a polymorphic helper's uninstantiated return type is `El A`.
+private def polyLiftSig : Sig :=
+  -- #0: Lift.{u, v} : Π (A : U u). U (max u v) := fun A => cSigma (_ : A) * cUnit v
+  let s0 := Sig.nil.snoc
+    ⟨.pi (.u (.lvar 0)) (.u (.lmax (.lvar 0) (.lvar 1))),
+     .defDecl (.lam (.u (.lvar 0)) (.cSigma (.var 0) (.cUnit (.lvar 1)))),
+     2⟩
+  -- #1: liftIn.{u, v} : Π (A : U u). El A → El (Lift.{u, v} A) := fun A x => (x, tt)
+  let s1 := s0.snoc
+    ⟨.pi (.u (.lvar 0)) (.pi (.el (.var 0)) (.el (.app (.const 0 [.lvar 0, .lvar 1]) (.var 1)))),
+     .defDecl (.lam (.u (.lvar 0)) (.lam (.el (.var 0)) (.pair (.var 0) .tt))),
+     2⟩
+  -- #2: liftOut.{u, v} : Π (A : U u). El (Lift.{u, v} A) → El A := fun A p => fst p
+  let s2 := s1.snoc
+    ⟨.pi (.u (.lvar 0)) (.pi (.el (.app (.const 0 [.lvar 0, .lvar 1]) (.var 0))) (.el (.var 1))),
+     .defDecl (.lam (.u (.lvar 0)) (.lam (.el (.app (.const 0 [.lvar 0, .lvar 1]) (.var 0))) (.fst (.var 0)))),
+     2⟩
+  -- #3: liftRoundTripNat : Nat → Nat := fun n => liftOut.{0, 1} (cNat 0) (liftIn.{0, 1} (cNat 0) n)
+  s2.snoc
+    ⟨.pi .nat .nat,
+     .defDecl (.lam .nat
+       (.app (.app (.const 2 [0, 1]) (.cNat 0))
+         (.app (.app (.const 1 [0, 1]) (.cNat 0)) (.var 0)))),
+     0⟩
+
+example : checkSig 32 polyLiftSig = .ok () := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 64 polyLiftSig 3 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.nat], .nat⟩ =>
+             let f : Nat → Nat := (h ▸ prog.ir).eval ()
+             f 0 == 0 && f 42 == 42
+         | _ => false
+     | .error _ => false) = true := rfl
+
 -- Extracting a polymorphic declaration (`levelParams > 0`) is rejected with `.nonDataExportType`.
 example :
     Feijoa.Extract.extractToIR 64 polySig 0 = .error .nonDataExportType := rfl
