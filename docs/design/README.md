@@ -8,11 +8,12 @@ This document defines the overall system architecture, compares the candidate ch
 
 | Document | Responsibility |
 | --- | --- |
-| [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F5` |
+| [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F5c` |
 | [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded NbE, bidirectional checker, and soundness-first proof layers |
 | [Lean cubical model](model.md) | Presheaf model of Cartesian cubes in Lean (`Type`-valued paths, `Prop`-valued laws), semantic consistency, and adequacy |
 | [Language and proof development](language.md) | Staged `.fj` surface grammar (`V1` annotated core → `V2` elaborator/tactics → `V3` LSP), diagnostics, and module artifacts |
 | [`V2` certifying elaborator](v2-elaborator.md) | `V2` ergonomic surface grammar, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, and verified statement/`def`-body skeleton validator |
+| [`V3` interactive tooling & caching](v3-tooling.md) | Revalidated `.fjc` disk cache (`--cache-dir`), Lean-verified incremental prefix resumption, and total LSP 3.17 server (`feijoa lsp`, `feijoa/goals`) |
 | [Correctness of the prover](correctness.md) | Layered Lean theorems culminating in `checkFiles` / `checkV2Files`, `#print axioms` audit contract, negative tests, and TCB accounting |
 | [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, and computational univalence extraction |
 

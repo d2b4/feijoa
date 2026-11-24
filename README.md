@@ -53,12 +53,12 @@ Fragments `F1`–`F5c` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Pha
 | Document | What it covers |
 | --- | --- |
 | [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Phases 0–6c (`F1`–`F5c` + `V2` complete) & Phase 7a speedup, exit gates, and risk register |
-| [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F5c`, subsystems (`V1`/`V2`), PoCs, and defects |
+| [Project plan](PLAN.md) | Phases 0–6c (`F1`–`F5c` + `V2` complete) & Phase 7 (`7a` speedup + active `7b` `V3` cache/LSP), exit gates, and risk register |
+| [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F5c`, subsystems (`V1`/`V2`/`V3`), PoCs, and defects |
 | [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q10`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
 | [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
-| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-15) |
+| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-16) |
 | [PoC program](docs/pocs.md) | All ten concluded architectural PoCs (PoCs 1–6 for v1, PoC 7 for `V2`, [PoC 8](docs/experiments/poc8-higher-hits.md) for `F5` higher HITs, [PoC 9](docs/experiments/poc9-universe-poly.md) for `F5b` universe polymorphism, [PoC 10](docs/experiments/poc10-swan-id.md) for `F5c` Swan's `Id`) |
-| [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 7 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
+| [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 8 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [`V3` tooling/LSP](docs/design/v3-tooling.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
 | [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |

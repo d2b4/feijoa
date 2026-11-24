@@ -27,7 +27,8 @@ flowchart TD
     Model["Feijoa.Model\n(Presheaf, Step, Universe, Kan, Interp, Soundness)"]
     Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Grammar, Parser, Resolve)"]
     Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
-    CLI["Feijoa.CLI / Main\n(Diagnostics, Check, Extract + thin IO driver)"]
+    CLI["Feijoa.CLI / Main\n(Diagnostics, Check, Cache, Extract + thin IO driver)"]
+    LSP["Feijoa.LSP\n(Json, Protocol, Index, Server, IO — Phase 7b)"]
     Audit["Feijoa.Audit\n(signature-pinned headline theorems\n& #print axioms checks)"]
     Tests["FeijoaTests\n(modular positive & Negative suites)"]
 
@@ -38,9 +39,10 @@ flowchart TD
     Kernel --> Frontend
     Frontend --> CLI
     Extract --> CLI
+    CLI --> LSP
     CLI --> Audit
     Model --> Audit
-    CLI --> Tests
+    LSP --> Tests
     Model --> Tests
 ```
 
@@ -65,10 +67,11 @@ feijoa/
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id}, Interp/{Base,Core,F3,Trunc,Id,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve) & V2/ (AST, Lexer, Parser, PrettyV1, Validate, ElabIR, Unify, Tactic, Elab, Lower)
 │   ├── Extract/               # CoreIR, Reduce, Residualize/{Base,ExtRel,Lower,Sound,Entry}, Codec, EmitLean
-│   ├── CLI/                   # Diagnostics, Check, Extract
+│   ├── CLI/                   # Diagnostics, Check, Cache (M7.3), Extract
+│   ├── LSP/                   # Json, Protocol, Index, Server, IO (M7.4)
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
-├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2) & Negative.lean suites
+├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2, LSP) & Negative.lean suites
 ├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (Prelude, NatList, LoopSpace, Suspension, Truncation, UniversePoly, Identity)
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
@@ -83,10 +86,10 @@ feijoa/
     ├── pocs.md                # Concluded PoC program (PoCs 1–10)
     ├── testing.md             # Layer-to-fast-test routing, CLI exit codes, and standalone build recipe
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
-    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-15)
+    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-16)
     ├── prototype.md           # Record of the F0 Boolean path prototype
     ├── experiments/           # Concise write-ups of concluded PoCs 1–10 (trial code retired to git history)
-    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, correctness, extraction)
+    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, v3-tooling, correctness, extraction)
 ```
 
 Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F5c` / `V2` CLI (`feijoa check` / `feijoa extract`). Concluded PoC 1–10 trial code under `Feijoa/Experiments/` has been retired to git history per the PoC lifecycle policy below; Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs.

@@ -10,7 +10,7 @@ This document separates the front end into three explicit stages so `feijoa chec
 | --- | --- | --- | --- |
 | **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F5c`)** | Explicit modules, imports, optional `.{u, v}` level binders & `Mod.name.{l1, l2}` instantiations (`SLvl`: `0`, `u`, `succ l`, `max l1 l2`), typed binders, eliminators, explicit path/cofibration/Kan/universe/`Glue`/`List`/`S1`/`Susp`/`Trunc`/`Id` annotations; no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)) |
 | **`V2`: Ergonomic elaborator & batch tactics** | **Verified (`F1`–`F5c`, `M5.0`–`M6.14`)** | Parameter telescopes, `.{u, v}` level params & automatic level-meta inference (`ELvl`), implicit arguments `{x : A}` / `@f`, `A -> B` / `A * B`, `Path` / `=` / `Id`, `let`, `El`/`lift` insertion, typed holes `?h`, scoped `(Ψ, Φ, Γ)` metavariables, face-monotonic Miller unification, `match`/structural recursion compiled to eliminators (incl. `Susp` & `Trunc`), `by { ... }` batch tactics (incl. `rfl`/`sym`/`trans`/`ap` on `Id` + HoTT `rewrite`) | Untrusted total elaborator emits canonical `V1` `SModule`; **verified `V2` skeleton validator (`checkV2ModMatches_sound`) + verified `V1` checker** validate every declaration ([v2-elaborator.md](v2-elaborator.md)) |
-| **`V3`: Interactive editor (LSP) & libraries** | Post-`V2` (Phase 7) | Document snapshots, goal-at-cursor, incremental module cache, record-based interfaces/typeclasses, specification search | Shares the same pure check entry point; cached artifacts are revalidated against source and core rules |
+| **`V3`: Interactive editor (LSP) & revalidated caches** | **Phase 7b active (`M7.1`–`M7.5`)** | Revalidated `.fjc` (`feijoa-cache-v1`) module cache (`--cache-dir`, `--strict-cache`), LSP 3.17 server (`feijoa lsp`), live diagnostics, hover, go-to-definition, document symbols, completion, `feijoa/goals` at cursor, and in-memory verified incremental prefix reuse | Shares the same verified checker; disk cache hints are always re-validated (`checkV2CharModulesWithHints_sound`), and in-memory LSP prefix reuse is backed by `checkSModules_resume_sound` / `checkDeclPrefix_resume_sound` ([v3-tooling.md](v3-tooling.md)) |
 
 ## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F4` verified)
 
@@ -140,11 +140,13 @@ Once `F1`–`F3` check and extract cleanly in `V1`, `V2` adds ergonomic authorin
    - **HoTT-respecting `rewrite`:** Given a path `p : PathP (_. A) a b` and a goal in a family `C`, infer or request `C` and build an explicit `transport` term (`coe`)—never silently assume UIP/K.
 5. **Certifying elaboration contract:** Any `V2` heuristic elaborator must output explicit core terms plus evidence showing the elaborated *statement* matches the author's surface type annotation (preventing a buggy elaborator from silently changing the theorem statement before calling the kernel).
 
-## Stage `V3`: Module artifacts, caching, and interactive editing
+## Stage `V3`: Module artifacts, caching, and interactive editing (Phase 7b)
 
-- **Module artifacts:** Store resolved core types/bodies, transparency flags, assumption lists, dependency hashes, and source maps in a versioned binary/JSON artifact.
-- **Cache safety:** A disk cache may supply candidate declarations to skip re-elaboration, **never** to skip trust: on a verified check, cached entries are validated against source hashes, dependency versions, and kernel rules (ADR-03 / [correctness.md](correctness.md)).
-- **Interactive editing (LSP):** Operate on immutable document snapshots: an incomplete edit exposes goals at holes while preserving the last complete build artifact for downstream modules.
+Full specification in [v3-tooling.md](v3-tooling.md) and [ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture):
+
+- **Module artifacts (`.fjc`, `feijoa-cache-v1`):** Store schema version, mode, fuel, FNV-1a 64-bit source hash, transitive dependency artifact hashes, canonical `V1` source (`v1Source`), and declaration summaries (`assumptions`, `span`, `declId`).
+- **Cache safety:** Disk `.fjc` artifacts supply untrusted canonical `V1` elaboration hints to `checkV2CharModulesWithHints` (`[propext, Quot.sound]`), **never** bypassing `Validate.lean` or the verified kernel (ADR-03 / ADR-16). Tampered `.fjc` files fail explicitly with `CACHE_TAMPERED` under `--strict-cache` or heal transparently by re-elaborating from source.
+- **Interactive editing (`feijoa lsp`, LSP 3.17):** Operates on immutable document snapshots with Lean-verified in-memory module-prefix and declaration-prefix reuse (`checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`), exposing diagnostics, hover (signatures, assumptions, and live cubical goal states), go-to-definition, document symbols, completion, and `feijoa/goals` while preserving each module's last-known-good snapshot for downstream dependents on broken edits.
 - **Libraries and abstraction:** Start with plain parameterized modules and `Σ`/record interfaces (operations + laws). Defer typeclass instance search until the standard library demonstrates concrete need, keeping instance search strictly untrusted behind the kernel.
 
 ## Acceptance checks
