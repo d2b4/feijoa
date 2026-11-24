@@ -1,6 +1,6 @@
 # Feijoa
 
-Feijoa is a standalone theorem prover and verified program extractor for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check`, and compile runnable native executables from the checked definitions with `feijoa extract`.
+Feijoa is a standalone theorem prover, verified program extractor, and LSP 3.17 language server for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check` (optionally with revalidated `--cache-dir` `.fjc` caches), edit them interactively via `feijoa lsp`, and compile runnable native executables from checked definitions with `feijoa extract`.
 
 Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalence compute. Its verified core (`F1`–`F5c`) pairs a standalone syntactic kernel (`feijoa check --v1-strict`) with a Mathlib-free Lean cubical PER model (`Feijoa/Model`, establishing consistency, open-level universe separation, adequacy, `S¹` failure of UIP for both `PathP` and Martin-Löf `Id`, constructive `π₂(S²) ≠ 0`, and `Trunc` non-splitting) and a verified extraction pipeline that lowers static cubical operations (including monomorphized polymorphic helpers and strict-`J` `Id` eliminations) into typed `CoreIR` and standalone Lean/C executables. Its default ergonomic front end (`V2`, used by `feijoa check` and `feijoa extract`) adds declaration-level universe polymorphism (`.{u, v}` with automatic level inference), Swan's identity type `Id` with strict judgmental `J`, implicit arguments, face-monotonic cubical Miller unification, automatic `El`/`lift` coercion, `let`, `match` with structural recursion, batch cubical tactics (`by { ... }`) with HoTT-respecting `rewrite`, `--goals`, and `--emit-v1`—backed by a verified skeleton validator (`Feijoa/Frontend/V2/Validate.lean`) and the verified `V1` kernel ([Vision](docs/vision.md) · [Architecture](docs/design/README.md) · [`V2` Elaborator](docs/design/v2-elaborator.md) · [Extraction trust boundary](docs/design/extraction.md)).
 
@@ -27,10 +27,16 @@ lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecode
 (cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 # -> {"inl":3}
 
-# 5. Run the full 7-gate verification suite (build, tests, axiom/signature audit, hygiene/DAG, CLI & native C tests)
+# 5. Check with revalidated `.fjc` disk cache (tamper-proof; always re-runs Validate + V1 kernel)
+lake exe feijoa check --cache-dir /tmp/feijoa-cache --strict-cache examples/v2/LoopSpace.fj
+
+# 6. Start the total LSP 3.17 stdio server (sub-10 ms incremental tail edits, hover, definition, feijoa/goals)
+lake exe feijoa lsp --root examples/v2
+
+# 7. Run the full 7-gate verification suite (build, tests, axiom/signature audit, hygiene/DAG, CLI/LSP & native C tests)
 bash scripts/verify.sh
 
-# 6. Replay reproducible V1/V2 checking, native C, and hot-loop univalence benchmarks
+# 8. Replay reproducible V1/V2/V3 checking, cache, incremental LSP, native C, and hot-loop univalence benchmarks
 bash scripts/bench.sh
 ```
 
@@ -38,7 +44,7 @@ Ready-to-check zero-assumption libraries include the 7-module ergonomic `V2` sui
 
 ## Where the project stands (Single-source ownership)
 
-Fragments `F1`–`F5c` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Phase 7a` kernel speedup, parameterized HITs `Susp A` & `Trunc A` `M6.0`–`M6.4`, declaration-level universe polymorphism `M6.5`–`M6.9`, and Swan's identity type `Id` with strict judgmental `J` `M6.10`–`M6.14`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
+Fragments `F1`–`F5c` and `V1`/`V2`/`V3` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Phase 7a` kernel speedup, parameterized HITs `Susp A` & `Trunc A` `M6.0`–`M6.4`, declaration-level universe polymorphism `M6.5`–`M6.9`, Swan's identity type `Id` with strict judgmental `J` `M6.10`–`M6.14`, and `V3` revalidated `.fjc` module cache & total LSP 3.17 server `M7.1`–`M7.5`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
 
 - **Active scope, milestones & roadmap:** [PLAN.md](PLAN.md)
 - **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh)
@@ -53,7 +59,7 @@ Fragments `F1`–`F5c` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Pha
 | Document | What it covers |
 | --- | --- |
 | [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Phases 0–6c (`F1`–`F5c` + `V2` complete) & Phase 7 (`7a` speedup + active `7b` `V3` cache/LSP), exit gates, and risk register |
+| [Project plan](PLAN.md) | Phases 0–7b (`F1`–`F5c`, `V1`/`V2`/`V3` all complete), exit gates, and risk register |
 | [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F5c`, subsystems (`V1`/`V2`/`V3`), PoCs, and defects |
 | [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q10`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |

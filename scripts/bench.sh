@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible Feijoa (F1-F5c, V1/V2) benchmark harness.
+# Reproducible Feijoa (F1-F5c, V1/V2/V3) benchmark harness.
 # Usage:
 #   bash scripts/bench.sh                # default: WARMUP=1 RUNS=5 HOT_ITERS=20000000
 #   RUNS=15 HOT_ITERS=50000000 bash scripts/bench.sh
@@ -20,7 +20,7 @@ toolchain="$(lean --print-prefix)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-echo "Feijoa Benchmark Harness (F1-F5c, V1/V2)"
+echo "Feijoa Benchmark Harness (F1-F5c, V1/V2/V3)"
 echo "  commit:    $(git rev-parse --short HEAD)"
 echo "  lean:      $(lean --version | head -n 1)"
 echo "  host:      $(uname -srm)"
@@ -236,4 +236,118 @@ ratio = ua_med / dir_med if dir_med > 0 else 0.0
 print(f"  notBool (direct):   median {dir_med:.3f} ns/call (range {min(direct_ns):.3f}-{max(direct_ns):.3f})")
 print(f"  negByUA (via ua):   median {ua_med:.3f} ns/call (range {min(ua_ns):.3f}-{max(ua_ns):.3f})")
 print(f"  ratio (ua/direct):  {ratio:.3f}x")
+
+print("\n==> 4. V3 Revalidated `.fjc` Disk Cache & Incremental `feijoa lsp` Tail-Edit Latency")
+print("  4a. Batch `feijoa check --cache-dir` (cold populate vs. warm revalidated hit: median ms)")
+print(f"  {'V2 File':<28} {'Cold (ms)':>11} {'Warm .fjc (ms)':>15} {'Speedup':>9}")
+for v2_src in ["examples/v2/LoopSpace.fj", "examples/v2/Identity.fj"]:
+    tag = os.path.splitext(os.path.basename(v2_src))[0]
+    cold_times, warm_times = [], []
+    # Warmup once
+    cdir_w = os.path.join(scratch, f"cache_warm_{tag}")
+    os.makedirs(cdir_w, exist_ok=True)
+    subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir_w, v2_src], capture_output=True, check=True)
+    subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir_w, "--strict-cache", v2_src], capture_output=True, check=True)
+    for r_idx in range(runs):
+        cdir = os.path.join(scratch, f"cache_{tag}_{r_idx}")
+        os.makedirs(cdir, exist_ok=True)
+        t0 = time.perf_counter()
+        rc0 = subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir, v2_src], capture_output=True)
+        cold_times.append((time.perf_counter() - t0) * 1000.0)
+        assert rc0.returncode == 0, rc0.stderr.decode(errors="replace")
+        t1 = time.perf_counter()
+        rc1 = subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir, "--strict-cache", v2_src], capture_output=True)
+        warm_times.append((time.perf_counter() - t1) * 1000.0)
+        assert rc1.returncode == 0, rc1.stderr.decode(errors="replace")
+    c_med = statistics.median(cold_times)
+    w_med = statistics.median(warm_times)
+    sp = c_med / w_med if w_med > 0 else 0.0
+    print(f"  {v2_src:<28} {c_med:>11.2f} {w_med:>15.2f} {sp:>8.2f}x")
+
+print("\n  4b. Stdio `feijoa lsp` Incremental Tail-Edit Latency (didOpen cold vs. tail didChange: median ms)")
+print(f"  {'V2 File':<28} {'Open (ms)':>11} {'Tail Edit (ms)':>15} {'Speedup':>9} {'Reused':>12}")
+
+def lsp_send(proc, obj):
+    body = json.dumps(obj).encode("utf-8")
+    proc.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body)
+    proc.stdin.flush()
+
+def lsp_recv(proc):
+    headers = {}
+    while True:
+        line = proc.stdout.readline()
+        assert line, "unexpected EOF from feijoa lsp"
+        s = line.decode("utf-8").strip()
+        if s == "":
+            break
+        if ":" in s:
+            k, v = s.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
+    n = int(headers["content-length"])
+    return json.loads(proc.stdout.read(n).decode("utf-8"))
+
+lsp_cases = [
+    ("examples/v2/LoopSpace.fj",
+     "\ntheorem benchTail : windLoop2 = int2 := <i> int2\n",
+     "\ntheorem benchTail : windDecodePos3 = inl (succ (succ (succ zero))) := <i> inl (succ (succ (succ zero)))\n"),
+    ("examples/v2/Identity.fj",
+     "\ntheorem benchTail : Id Nat (addNat zero zero) zero := @reflId.{0} Nat zero\n",
+     "\ntheorem benchTail : Id Nat (addNat (succ zero) zero) (succ zero) := @reflId.{0} Nat (succ zero)\n"),
+]
+v2_abs_root = os.path.abspath("examples/v2")
+for v2_src, tail_a, tail_b in lsp_cases:
+    abs_path = os.path.abspath(v2_src)
+    uri = "file://" + abs_path
+    base_src = open(abs_path, "r", encoding="utf-8").read()
+    proc = subprocess.Popen(
+        [feijoa, "lsp", "--root", v2_abs_root],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    lsp_send(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"rootUri": "file://" + v2_abs_root}})
+    lsp_recv(proc)
+    lsp_send(proc, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
+    t0 = time.perf_counter()
+    lsp_send(proc, {"jsonrpc": "2.0", "method": "textDocument/didOpen",
+                    "params": {"textDocument": {"uri": uri, "version": 1, "text": base_src}}})
+    n_open = lsp_recv(proc)
+    open_ms = (time.perf_counter() - t0) * 1000.0
+    assert n_open["params"]["diagnostics"] == [], n_open
+    # Warmup tail edits
+    ver = 2
+    for _ in range(warmup):
+        lsp_send(proc, {"jsonrpc": "2.0", "method": "textDocument/didChange",
+                        "params": {"textDocument": {"uri": uri, "version": ver},
+                                   "contentChanges": [{"text": base_src + tail_a}]}})
+        assert lsp_recv(proc)["params"]["diagnostics"] == []
+        ver += 1
+        lsp_send(proc, {"jsonrpc": "2.0", "method": "textDocument/didChange",
+                        "params": {"textDocument": {"uri": uri, "version": ver},
+                                   "contentChanges": [{"text": base_src + tail_b}]}})
+        assert lsp_recv(proc)["params"]["diagnostics"] == []
+        ver += 1
+    edit_times = []
+    last_stats = None
+    for i in range(runs):
+        tail = tail_a if (i % 2 == 0) else tail_b
+        t1 = time.perf_counter()
+        lsp_send(proc, {"jsonrpc": "2.0", "method": "textDocument/didChange",
+                        "params": {"textDocument": {"uri": uri, "version": ver},
+                                   "contentChanges": [{"text": base_src + tail}]}})
+        n_ed = lsp_recv(proc)
+        edit_times.append((time.perf_counter() - t1) * 1000.0)
+        assert n_ed["params"]["diagnostics"] == [], n_ed
+        ver += 1
+        lsp_send(proc, {"jsonrpc": "2.0", "id": 100 + i, "method": "feijoa/stats", "params": {}})
+        last_stats = lsp_recv(proc)["result"]
+        assert last_stats["reusedDepMods"] >= 1 and last_stats["reusedDecls"] >= 40 and last_stats["checkedDecls"] == 1, last_stats
+    lsp_send(proc, {"jsonrpc": "2.0", "id": 999, "method": "shutdown", "params": None})
+    lsp_recv(proc)
+    lsp_send(proc, {"jsonrpc": "2.0", "method": "exit", "params": None})
+    assert proc.wait(timeout=10) == 0
+    ed_med = statistics.median(edit_times)
+    sp = open_ms / ed_med if ed_med > 0 else 0.0
+    reused_lbl = f"{last_stats['reusedDecls']}/{last_stats['totalDecls']}+{last_stats['reusedDepMods']}d"
+    print(f"  {v2_src:<28} {open_ms:>11.2f} {ed_med:>15.2f} {sp:>8.1f}x {reused_lbl:>12}")
 PY

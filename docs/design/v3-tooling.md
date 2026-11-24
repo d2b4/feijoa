@@ -1,12 +1,12 @@
 # `V3` Interactive Tooling, Revalidated Module Cache & LSP (`Feijoa/LSP/` & `Feijoa/CLI/Cache.lean`)
 
-> **Status (2026-11-24):** **Specification locked for Phase 7b (`M7.1`–`M7.5`).** Built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
+> **Status (2026-11-24):** **Implemented & verified (Phase 7b `M7.1`–`M7.5` concluded).** Built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
 
 This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling and caching architecture ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
 
-1. **Verified incremental prefix resumption** (`checkSModules_resume_sound` and `checkDeclPrefix_resume_sound` in `Feijoa/Frontend/Resolve.lean`) and **verified hint-assisted checking** (`checkV2CharModulesWithHints_sound` in `Feijoa/Frontend/V2/Lower.lean`), all strictly within **`[propext, Quot.sound]`** and pinned in `Feijoa/Audit.lean`.
-2. **Content-addressed revalidated disk module cache** (`Feijoa/CLI/Cache.lean`, `.fjc` `feijoa-cache-v1` artifacts, `feijoa check --cache-dir DIR [--strict-cache]`) that skips `V2` re-elaboration while **never** skipping `Validate.lean` or `Feijoa.Kernel.checkDecl`.
-3. **Total, zero-`partial` Language Server Protocol (`LSP 3.17`) server** (`Feijoa/LSP/{Json,Protocol,Index,Server,IO}.lean`, `feijoa lsp`) delivering immutable document snapshots, in-memory verified prefix reuse (skipping re-checking of unchanged imported modules and unchanged leading declarations!), last-known-good downstream preservation, live diagnostics, hover (signatures, assumptions, and cubical goals-at-cursor), go-to-definition, document symbols, completion, and the custom `feijoa/goals` query.
+1. **Verified incremental prefix resumption** (`checkSModules_resume_sound` and `checkDeclPrefix_resume_sound` in `Feijoa/Frontend/Resolve.lean`) and **verified hint-assisted checking** (`checkV2CharModulesWithHints_sound` in `Feijoa/Frontend/V2/Lower.lean`), all strictly within **`[propext, Quot.sound]`** and pinned in `Feijoa/Audit.lean` (`90/90` audited theorems).
+2. **Shared total RFC 8259 JSON codec & content-addressed revalidated disk module cache** (`Feijoa/CLI/Json.lean`, `Feijoa/CLI/Cache.lean`, `.fjc` `feijoa-cache-v1` artifacts, `feijoa check --cache-dir DIR [--strict-cache]`) that skips `V2` re-elaboration while **never** skipping `Validate.lean` or `Feijoa.Kernel.checkDecl`.
+3. **Total, zero-`partial` Language Server Protocol (`LSP 3.17`) server** (`Feijoa/LSP/{Protocol,Index,Server,IO}.lean`, `Feijoa/LSP.lean`, `feijoa lsp`) delivering immutable document snapshots, in-memory verified prefix reuse (`8.70 ms` / `37.8×` speedup on `LoopSpace.fj`, `7.16 ms` / `162.6×` speedup on `Identity.fj`), last-known-good downstream preservation, live diagnostics, hover (signatures, assumptions, and cubical goals-at-cursor), go-to-definition, document symbols, completion, and the custom `feijoa/goals` and `feijoa/stats` queries.
 
 ---
 
@@ -49,11 +49,11 @@ def checkV2CharModulesWithHints (files : ModName → Option (List Char)) (hints 
 
 ### 2.2 Verified Prefix Resumption (`Feijoa/Frontend/Resolve.lean`)
 
-`Resolve.lean` already checks declarations sequentially via `checkDeclList` / `checkModList` threading `CheckState` (`sig`, `syms`, `ledger`, `revDecls`, `nextId`) with invariant `StateInv mods st`. Exposing:
+`Resolve.lean` checks declarations sequentially via `checkModDecls` / `checkModList` threading `CheckState` (`sig`, `syms`, `ledger`, `revDecls`, `nextId`) with invariant `StateInv mods st`. Exposing:
 
-- **`CheckPrefix`** (an opaque-to-callers verified checkpoint bundling `checkedMods`, `checkedState`, or public `StateInv`-preserving `checkModListFrom` / `checkDeclListFrom`),
-- **`checkSModules_resume_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** If checking a prefix `pref : List SModule` succeeds yielding `st₁`, and resuming `checkModList fuel st₁ suffix` succeeds yielding `st₂`, then the combined result equals a full `checkSModules (pref ++ suffix) fuel` check with `SigWf st₂.sig`, exact 1-to-1 declaration coverage of `allSourceDecls (pref ++ suffix)`, `ElaboratesDecl`, and `AssumptionsSound`!
-- **`checkDeclPrefix_resume_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** For a single module `m` whose declarations split as `m.decls = prefDecls ++ tailDecls`, checking `prefDecls` into `st₁` and resuming `checkDeclList fuel m.name impMods st₁ tailDecls` into `st₂` satisfies the exact same `StateInv` (`SigWf`, `ElaboratesDecl`, `AssumptionsSound`, exact `allSourceDecls` coverage) as checking `m` from scratch!
+- Public `initCheckState`, `reportOfCheckState`, `checkModDeclsTrace` (`checkModDeclsTrace_end_eq`), `checkSModulesFrom`, and `checkDeclPrefixFrom`,
+- **`checkSModules_resume_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** If checking a prefix `pref : List SModule` succeeds yielding `st₁`, and resuming `checkSModulesFrom pref suffix st₁ fuel` succeeds yielding `report`, then `checkSModules (pref ++ suffix) fuel = .ok report` with `SigWf report.sig`, exact 1-to-1 declaration coverage of `allSourceDecls (pref ++ suffix)`, `ElaboratesDecl`, and `AssumptionsSound`!
+- **`checkDeclPrefix_resume_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** For a module `m` whose declarations split as `m.decls = prefDecls ++ tailDecls`, checking `deps` into `stDeps`, checking `prefDecls` into `stDecls`, and resuming `checkDeclPrefixFrom deps m prefDecls tailDecls stDecls fuel` yields the exact same `CheckCharReport` (`SigWf`, `ElaboratesDecl`, `AssumptionsSound`, exact `allSourceDecls` coverage) as checking `deps ++ [m]` from scratch!
 
 ---
 
@@ -106,21 +106,21 @@ feijoa check [--cache-dir DIR] [--strict-cache] [--v1-strict] [--emit-v1] [--goa
 ### 4.1 CLI Entry Point
 
 ```sh
-feijoa lsp [--root DIR] [--fuel N] [--max-imports N] [--cache-dir DIR]
+feijoa lsp [--root DIR] [--fuel N] [--max-imports N]
 ```
 
-Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Content-Length: N\r\n\r\n<body>`). All protocol diagnostics and internal errors stay strictly off `stdout` (using `stderr` only for fatal transport errors if needed).
+Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Content-Length: N\r\n\r\n<body>`). All protocol diagnostics and internal errors stay strictly off `stdout` (using `stderr` only for CLI usage errors).
 
-### 4.2 Module Decomposition (`Feijoa/LSP/`)
+### 4.2 Module Decomposition (`Feijoa/CLI/Json.lean` & `Feijoa/LSP/`)
 
-| Module | Responsibility | Target size |
-| --- | --- | --- |
-| `Feijoa/LSP/Json.lean` | Total fuel-bounded RFC 8259 JSON AST (`JsonVal`), parser (`parseJson`), object lookup helpers, and renderer | ~300 LOC |
-| `Feijoa/LSP/Protocol.lean` | `Content-Length` frame encoder/decoder, LSP 3.17 data types (`Position`, `Range`, `Location`, `LspDiagnostic`, `DocumentSymbol`, `CompletionItem`, `Hover`), JSON-RPC 2.0 request/response/error builders | ~350 LOC |
-| `Feijoa/LSP/Index.lean` | Symbol & hover index over `V2Module` + optional `CheckV2Report` + `List DisplayGoal`; identifier-at-cursor extraction; `hover` (incl. goal-at-cursor), `definition`, `documentSymbol`, `completion`, and `feijoa/goals` | ~400 LOC |
-| `Feijoa/LSP/Server.lean` | Pure stateful LSP state machine (`ServerState` → `handleMessage : ServerState → JsonVal → ServerState × List JsonVal`); immutable document snapshots; in-memory verified prefix cache (`modPrefixCache`, `declPrefixCache`); last-known-good downstream snapshot preservation | ~450 LOC |
-| `Feijoa/LSP/IO.lean` | Thin total stdio transport loop (`runLspServer`), `file://` URI ↔ filesystem path resolution, workspace disk fallback for unopened imported modules, optional `.fjc` warm-up | ~250 LOC |
-| `Feijoa/LSP.lean` | Thin re-export barrel | ~15 LOC |
+| Module | Responsibility |
+| --- | --- |
+| `Feijoa/CLI/Json.lean` | Shared total fuel-bounded RFC 8259 JSON AST (`JsonVal`), parser (`parseJson`), object lookup helpers, and renderer (used by both `.fjc` cache and LSP JSON-RPC) |
+| `Feijoa/LSP/Protocol.lean` | `Content-Length` frame encoder/decoder, LSP 3.17 data types (`LspPos`, `LspRange`, `LspLocation`, `LspDiagnostic`, `LspDocSymbol`, `LspCompletionItem`), `file://` URI codecs, JSON-RPC 2.0 request/response/error builders |
+| `Feijoa/LSP/Index.lean` | Symbol & hover index over `V2Module` + optional `CheckCharReport` + `List DisplayGoal`; identifier-at-cursor extraction; `hover` (incl. goal-at-cursor), `definition`, `documentSymbol`, `completion`, and `feijoa/goals` |
+| `Feijoa/LSP/Server.lean` | Pure stateful LSP state machine (`ServerState` → `handleMessage : WorkspaceDiskMap → ServerState → JsonVal → ServerState × List JsonVal`); immutable document snapshots; in-memory verified prefix cache (`modPrefixCache`, `declPrefixCache`); last-known-good downstream snapshot preservation (`lastGood`) |
+| `Feijoa/LSP/IO.lean` | Thin total stdio transport loop (`runLspServer` via `repeat do`), `file://` URI ↔ filesystem path resolution, bounded workspace `.fj` disk scanner for unopened imported modules |
+| `Feijoa/LSP.lean` | Thin re-export barrel |
 
 ### 4.3 Supported LSP Methods & Capabilities
 
@@ -135,14 +135,15 @@ Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Co
 | `textDocument/documentSymbol` | Request | Returns all declarations in the document (`def`, `theorem`, `opaque`, `axiom`) with LSP `SymbolKind` and line/col ranges. |
 | `textDocument/completion` | Request | Suggests visible local declarations, imported module declarations, `V2` cubical keywords, and batch tactics inside `by { ... }`. |
 | `feijoa/goals` | Custom Request | Accepts `{ textDocument: { uri }, position?: { line, character } }` and returns `{ status, goals: [{ module, declaration, span, hole, dims, faces, locals, target }] }` (all document goals, or filtered/ranked to the enclosing declaration & nearest hole when `position` is supplied). |
+| `feijoa/stats` | Custom Request | Returns `{ reusedDepMods, reusedDecls, checkedDecls, totalDecls }` for the most recent incremental document analysis (used by integration tests and `scripts/bench.sh` Section 4b). |
 
 ### 4.4 Incremental Prefix Reuse & Snapshot Isolation in `Server.lean`
 
 When a document `M` changes (`didChange`):
 1. Parse `M` via `parseV2Chars` (fast, `< 2 ms`). If parsing fails, publish the exact lex/parse diagnostic immediately and keep `M`'s previous `lastGood` snapshot untouched so downstream modules importing `M` continue working against the last valid checked interface.
 2. Resolve `M`'s transitive imports from open buffers (falling back to workspace disk files, or `lastGood` when an imported module currently has an incomplete edit!).
-3. **Module-prefix hit:** If all imported dependencies `M₁, …, Mₖ` match the cached `(modName, sourceHash, depHashes, fuel)` in `ServerState.modPrefixCache`, reuse their verified `(CheckState, V2MetaEnv, List GlobalInfo)` directly without re-elaborating or re-checking any dependency!
-4. **Declaration-prefix hit (within `M`):** Compare `M.decls` against the cached `prevDecls` checked under the same dependency prefix. Find the longest identical leading prefix `0..p-1` (comparing parsed `V2Decl` ASTs ignoring line/col shifts!). Reuse the verified `(CheckState, V2MetaEnv, GlobalInfo)` at declaration `p` and only elaborate, validate, and kernel-check declarations `p..end` via **`checkDeclListFrom`** (backed by `checkDeclPrefix_resume_sound`)!
+3. **Module-prefix hit:** If all imported dependencies `M₁, …, Mₖ` match the cached `(modName, artifactHash, fuel)` in `ServerState.modPrefixCache`, reuse their verified `(CheckState, V2MetaEnv, List GlobalInfo)` directly without re-elaborating or re-checking any dependency!
+4. **Declaration-prefix hit (within `M`):** Compare `M.decls` against the cached `DeclCheckpoint`s checked under the same dependency prefix. Find the longest identical leading prefix `0..p-1` (comparing parsed `V2Decl` ASTs ignoring line/col shifts via `v2DeclKey`!). Reuse the verified `(CheckState, V2MetaEnv, GlobalInfo)` at declaration `p` and only elaborate, validate, and kernel-check declarations `p..end` one-by-one (preserving every verified checkpoint up to the first error/hole, backed by `checkDeclPrefix_resume_sound`)!
 5. Run goal inspection (`inspectV2DeclsGoals`) when open `?h` holes or incomplete `by { ... }` blocks are present, publishing `Information`-severity diagnostics for open holes alongside exact `Error`-severity diagnostics for type/kernel errors.
 
 ---

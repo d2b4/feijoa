@@ -27,8 +27,8 @@ flowchart TD
     Model["Feijoa.Model\n(Presheaf, Step, Universe, Kan, Interp, Soundness)"]
     Frontend["Feijoa.Frontend\n(Span, Lexer, AST, Grammar, Parser, Resolve)"]
     Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
-    CLI["Feijoa.CLI / Main\n(Diagnostics, Check, Cache, Extract + thin IO driver)"]
-    LSP["Feijoa.LSP\n(Json, Protocol, Index, Server, IO — Phase 7b)"]
+    CLI["Feijoa.CLI / Main\n(Diagnostics, Json, Check, Cache, Extract + thin IO driver)"]
+    LSP["Feijoa.LSP\n(Protocol, Index, Server, IO)"]
     Audit["Feijoa.Audit\n(signature-pinned headline theorems\n& #print axioms checks)"]
     Tests["FeijoaTests\n(modular positive & Negative suites)"]
 
@@ -67,8 +67,8 @@ feijoa/
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id}, Interp/{Base,Core,F3,Trunc,Id,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve) & V2/ (AST, Lexer, Parser, PrettyV1, Validate, ElabIR, Unify, Tactic, Elab, Lower)
 │   ├── Extract/               # CoreIR, Reduce, Residualize/{Base,ExtRel,Lower,Sound,Entry}, Codec, EmitLean
-│   ├── CLI/                   # Diagnostics, Check, Cache (M7.3), Extract
-│   ├── LSP/                   # Json, Protocol, Index, Server, IO (M7.4)
+│   ├── CLI/                   # Diagnostics, Json, Check, Cache, Extract
+│   ├── LSP/                   # Protocol, Index, Server, IO
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2, LSP) & Negative.lean suites

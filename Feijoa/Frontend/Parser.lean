@@ -1867,11 +1867,10 @@ def parseAll : Nat → ParseFns
         appRest := fun _ ts => .error (.parseFuelExhausted (tokSpan ts))
         atom := fun ts => .error (.parseFuelExhausted (tokSpan ts)) }
   | fuel + 1 =>
-      let prev := parseAll fuel
-      let cof := (parseCofAll (fuel + 1)).cof
-      let lvlAtom := (parseLvlAll (fuel + 1)).atom
-      { expr := parseExprStep prev cof lvlAtom
+      { expr := fun ts =>
+          parseExprStep (parseAll fuel) (parseCofAll (fuel + 1)).cof (parseLvlAll (fuel + 1)).atom ts
         app := fun ts => do
+          let prev := parseAll fuel
           let (head, ts1) ← prev.atom ts
           prev.appRest head ts1
         appRest := fun e ts =>
@@ -1880,13 +1879,14 @@ def parseAll : Nat → ParseFns
           | t :: rest =>
               if t.kind = .atSign then do
                 let (r, ts1) ← parseDim rest
-                prev.appRest (.papp e r) ts1
+                (parseAll fuel).appRest (.papp e r) ts1
               else if isAtomStart t.kind then do
+                let prev := parseAll fuel
                 let (arg, ts1) ← prev.atom (t :: rest)
                 prev.appRest (.app e arg) ts1
               else
                 .ok (e, t :: rest)
-        atom := parseAtomStep prev (fuel + 1) }
+        atom := fun ts => parseAtomStep (parseAll fuel) (fuel + 1) ts }
 
 private theorem parseAll_sound : ∀ (fuel : Nat), ParseFnsSound (parseAll fuel)
   | 0 =>

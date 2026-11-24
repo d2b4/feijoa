@@ -1562,4 +1562,211 @@ if [[ "$old_cli_hash" == "$new_cli_hash" ]]; then
   exit 1
 fi
 
+echo "  -> Testing M7.5 end-to-end stdio JSON-RPC 'feijoa lsp' server & negative protocol controls"
+set +e
+lake exe feijoa lsp --unknown-flag > /dev/null 2>&1
+rc_lsp_bad=$?
+set -e
+if [[ "$rc_lsp_bad" -ne 2 ]]; then
+  echo "ERROR: expected exit 2 for 'feijoa lsp --unknown-flag', got $rc_lsp_bad" >&2
+  exit 1
+fi
+
+python3 - "$(pwd)/.lake/build/bin/feijoa" "$(pwd)/examples/v2" "$scratch" <<'PY'
+import json
+import os
+import subprocess
+import sys
+
+feijoa_bin, v2_root, scratch = sys.argv[1], sys.argv[2], sys.argv[3]
+
+def send_raw(proc, body_bytes):
+    hdr = f"Content-Length: {len(body_bytes)}\r\n\r\n".encode("ascii")
+    proc.stdin.write(hdr + body_bytes)
+    proc.stdin.flush()
+
+def send_msg(proc, obj):
+    send_raw(proc, json.dumps(obj).encode("utf-8"))
+
+def recv_msg(proc):
+    headers = {}
+    while True:
+        line = proc.stdout.readline()
+        assert line, "unexpected EOF reading LSP headers"
+        s = line.decode("utf-8").strip()
+        if s == "":
+            break
+        if ":" in s:
+            k, v = s.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
+    length = int(headers["content-length"])
+    body = proc.stdout.read(length)
+    assert len(body) == length, (len(body), length)
+    return json.loads(body.decode("utf-8"))
+
+proc = subprocess.Popen(
+    [feijoa_bin, "lsp", "--root", v2_root],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+)
+
+# 1. Malformed JSON body -> -32700 Parse Error
+send_raw(proc, b"{not valid json")
+r_parse = recv_msg(proc)
+assert r_parse["error"]["code"] == -32700, r_parse
+
+# 2. Request before initialize -> -32002 ServerNotInitialized
+send_msg(proc, {"jsonrpc": "2.0", "id": 1, "method": "feijoa/stats", "params": {}})
+r_uninit = recv_msg(proc)
+assert r_uninit["error"]["code"] == -32002, r_uninit
+
+# 3. initialize + initialized
+send_msg(proc, {
+    "jsonrpc": "2.0", "id": 2, "method": "initialize",
+    "params": {"rootUri": "file://" + os.path.abspath(v2_root)}
+})
+r_init = recv_msg(proc)
+caps = r_init["result"]["capabilities"]
+assert caps["textDocumentSync"] == 1 and caps["hoverProvider"] is True, r_init
+assert caps["definitionProvider"] is True and caps["documentSymbolProvider"] is True, r_init
+assert caps["feijoaGoalsProvider"] is True, r_init
+assert r_init["result"]["serverInfo"]["name"] == "feijoa", r_init
+send_msg(proc, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
+
+# 4. didOpen real examples/v2/LoopSpace.fj -> 0 diagnostics
+loop_path = os.path.abspath(os.path.join(v2_root, "LoopSpace.fj"))
+loop_uri = "file://" + loop_path
+loop_src = open(loop_path, "r", encoding="utf-8").read()
+send_msg(proc, {
+    "jsonrpc": "2.0", "method": "textDocument/didOpen",
+    "params": {"textDocument": {"uri": loop_uri, "version": 1, "text": loop_src}}
+})
+n_open = recv_msg(proc)
+assert n_open["method"] == "textDocument/publishDiagnostics", n_open
+assert n_open["params"]["uri"] == loop_uri and n_open["params"]["diagnostics"] == [], n_open
+
+# 5. documentSymbol returns all LoopSpace declarations including flagship loopSpaceEquiv
+send_msg(proc, {
+    "jsonrpc": "2.0", "id": 3, "method": "textDocument/documentSymbol",
+    "params": {"textDocument": {"uri": loop_uri}}
+})
+r_syms = recv_msg(proc)
+sym_names = [s["name"] for s in r_syms["result"]]
+assert len(sym_names) >= 50 and "loopSpaceEquiv" in sym_names and "loop_ne_refl" in sym_names, sym_names
+
+# 6. Cross-module go-to-definition from LoopSpace.fj (`haEquiv`) jumps to Prelude.fj!
+lines = loop_src.splitlines()
+ha_line = next(i for i, ln in enumerate(lines) if "haEquiv winding" in ln)
+ha_col = lines[ha_line].index("haEquiv") + 2
+send_msg(proc, {
+    "jsonrpc": "2.0", "id": 4, "method": "textDocument/definition",
+    "params": {"textDocument": {"uri": loop_uri}, "position": {"line": ha_line, "character": ha_col}}
+})
+r_def = recv_msg(proc)
+assert r_def["result"]["uri"].endswith("Prelude.fj"), r_def
+
+# 7. Hover on `loopSpaceEquiv` shows verified signature and empty assumptions []
+eq_line = next(i for i, ln in enumerate(lines) if ln.startswith("def loopSpaceEquiv"))
+eq_col = lines[eq_line].index("loopSpaceEquiv") + 2
+send_msg(proc, {
+    "jsonrpc": "2.0", "id": 5, "method": "textDocument/hover",
+    "params": {"textDocument": {"uri": loop_uri}, "position": {"line": eq_line, "character": eq_col}}
+})
+r_hov = recv_msg(proc)
+hov_md = r_hov["result"]["contents"]["value"]
+assert "V2.LoopSpace.loopSpaceEquiv" in hov_md and "Assumptions: `[]`" in hov_md, hov_md
+
+# 8. Incremental tail didChange on LoopSpace.fj reuses Prelude + all leading declarations!
+loop_src_tail = loop_src + "\ntheorem lspTailCheck : windLoop2 = int2 := <i> int2\n"
+send_msg(proc, {
+    "jsonrpc": "2.0", "method": "textDocument/didChange",
+    "params": {
+        "textDocument": {"uri": loop_uri, "version": 2},
+        "contentChanges": [{"text": loop_src_tail}]
+    }
+})
+n_tail = recv_msg(proc)
+assert n_tail["params"]["diagnostics"] == [], n_tail
+send_msg(proc, {"jsonrpc": "2.0", "id": 6, "method": "feijoa/stats", "params": {}})
+r_stats = recv_msg(proc)
+st = r_stats["result"]
+assert st["reusedDepMods"] == 1 and st["reusedDecls"] >= 50 and st["checkedDecls"] == 1, st
+
+# 9. Open cubical hole `?goal1` + `feijoa/goals` + goal hover + completion inside `by { ... }`
+hole_uri = "file://" + os.path.abspath(os.path.join(scratch, "LspHole.fj"))
+hole_src = (
+    "module LspHole\n"
+    "import V2.Prelude\n\n"
+    "theorem liveGoal (n : Nat) : Path Nat n n := <i> ?goal1\n"
+)
+send_msg(proc, {
+    "jsonrpc": "2.0", "method": "textDocument/didOpen",
+    "params": {"textDocument": {"uri": hole_uri, "version": 1, "text": hole_src}}
+})
+n_hole = recv_msg(proc)
+assert len(n_hole["params"]["diagnostics"]) == 1, n_hole
+assert n_hole["params"]["diagnostics"][0]["severity"] == 3, n_hole
+assert n_hole["params"]["diagnostics"][0]["code"] == "UNSOLVED_HOLE", n_hole
+
+send_msg(proc, {
+    "jsonrpc": "2.0", "id": 7, "method": "feijoa/goals",
+    "params": {"textDocument": {"uri": hole_uri}}
+})
+r_goals = recv_msg(proc)
+assert r_goals["result"]["status"] == "goals", r_goals
+g0 = r_goals["result"]["goals"][0]
+assert g0["hole"] == "goal1" and g0["dims"] == ["i"], g0
+
+send_msg(proc, {
+    "jsonrpc": "2.0", "id": 8, "method": "textDocument/hover",
+    "params": {"textDocument": {"uri": hole_uri}, "position": {"line": 3, "character": 51}}
+})
+r_ghov = recv_msg(proc)
+assert "Goal `?goal1`" in r_ghov["result"]["contents"]["value"], r_ghov
+
+by_src = "module LspHole\nimport V2.Prelude\n\ntheorem tacComp : Pi (n : Nat) -> Path Nat n n := by { intro n }\n"
+send_msg(proc, {
+    "jsonrpc": "2.0", "method": "textDocument/didChange",
+    "params": {"textDocument": {"uri": hole_uri, "version": 2}, "contentChanges": [{"text": by_src}]}
+})
+n_by = recv_msg(proc)
+assert len(n_by["params"]["diagnostics"]) == 1, n_by
+send_msg(proc, {
+    "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
+    "params": {"textDocument": {"uri": hole_uri}, "position": {"line": 3, "character": 59}}
+})
+r_comp = recv_msg(proc)
+comp_labels = {it["label"] for it in r_comp["result"]}
+assert "rewrite" in comp_labels and "rfl" in comp_labels and "haEquiv" in comp_labels, comp_labels
+
+# 10. Unknown method -> -32601, shutdown -> null, post-shutdown -> -32600, exit -> code 0
+send_msg(proc, {"jsonrpc": "2.0", "id": 10, "method": "workspace/unknown", "params": {}})
+r_unk = recv_msg(proc)
+assert r_unk["error"]["code"] == -32601, r_unk
+
+send_msg(proc, {"jsonrpc": "2.0", "id": 11, "method": "shutdown", "params": None})
+r_shut = recv_msg(proc)
+assert r_shut["result"] is None, r_shut
+
+send_msg(proc, {"jsonrpc": "2.0", "id": 12, "method": "feijoa/stats", "params": {}})
+r_post = recv_msg(proc)
+assert r_post["error"]["code"] == -32600, r_post
+
+send_msg(proc, {"jsonrpc": "2.0", "method": "exit", "params": None})
+rc = proc.wait(timeout=10)
+assert rc == 0, f"expected clean exit 0 after shutdown+exit, got {rc}"
+
+# 11. Ungraceful exit before shutdown -> exit code 1 (LSP 3.17 §3.1.2)
+proc2 = subprocess.Popen(
+    [feijoa_bin, "lsp"],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+)
+send_msg(proc2, {"jsonrpc": "2.0", "method": "exit", "params": None})
+rc2 = proc2.wait(timeout=10)
+assert rc2 == 1, f"expected exit 1 on exit-without-shutdown, got {rc2}"
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."
