@@ -760,7 +760,25 @@ example :
 set_option maxRecDepth 8192 in
 example :
     (match f3FrontCheck "BadUNat" "module BadUNat\ndef bad : U x := cBool 0\n" with
-     | .error (.expectedNatLit ⟨2, 13⟩) => true
+     | .error (.unknownLevelVar ⟨2, 1⟩ ['x']) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadULvl" "module BadULvl\ndef bad : U -> := cBool 0\n" with
+     | .error (.expectedLevel ⟨2, 13⟩) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadDupLvl" "module BadDupLvl\ndef bad.{u, u} : U u := cBool u\n" with
+     | .error (.duplicateLevelParam ⟨2, 1⟩ ['u']) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadLvlArity" "module BadLvlArity\ndef id.{u} : U u := cBool u\ndef bad : U 0 := id.{0, 1}\n" with
+     | .error (.kernelError ⟨3, 1⟩ _ _ .levelArityMismatch) => true
      | _ => false) = true := by decide
 
 end KernelF3

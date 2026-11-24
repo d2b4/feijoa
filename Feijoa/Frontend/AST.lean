@@ -10,6 +10,17 @@ so all syntax operations stay strictly within `[propext]`.
 
 namespace Feijoa.Frontend
 
+/-- Surface universe level expression (`0`, `1`, `u`, `succ l`, `max l1 l2`). -/
+inductive SLvl where
+  | nat (n : Nat)
+  | var (name : Name)
+  | succ (l : SLvl)
+  | lmax (a b : SLvl)
+  deriving DecidableEq, Repr
+
+instance (n : Nat) : OfNat SLvl n where
+  ofNat := .nat n
+
 /-- Surface dimension expression (`0`, `1`, or dimension binder name). -/
 inductive SDim where
   | zero
@@ -35,8 +46,8 @@ inductive SExpr where
   | pi (x : Name) (A B : SExpr)
   | sigma (x : Name) (A B : SExpr)
   | pathP (i : Name) (A a0 a1 : SExpr)
-  | var (name : Name)
-  | qvar (mod : ModName) (name : Name)
+  | var (name : Name) (lvls : List SLvl := [])
+  | qvar (mod : ModName) (name : Name) (lvls : List SLvl := [])
   | emptyRec (x : Name) (C t : SExpr)
   | tt
   | true
@@ -62,14 +73,14 @@ inductive SExpr where
   | coe (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
   | hcom (A : SExpr) (r r' : SDim) (φ : SCof) (j : Name) (t b : SExpr)
   | ann (t A : SExpr)
-  | u (l : Nat)
+  | u (l : SLvl)
   | el (a : SExpr)
   | glue (φ : SCof) (T e B : SExpr)
-  | cEmpty (l : Nat)
-  | cUnit (l : Nat)
-  | cBool (l : Nat)
-  | cNat (l : Nat)
-  | cU (l j : Nat)
+  | cEmpty (l : SLvl)
+  | cUnit (l : SLvl)
+  | cBool (l : SLvl)
+  | cNat (l : SLvl)
+  | cU (l j : SLvl)
   | cSum (a b : SExpr)
   | cPi (x : Name) (a b : SExpr)
   | cSigma (x : Name) (a b : SExpr)
@@ -84,7 +95,7 @@ inductive SExpr where
   | cons (h t : SExpr)
   | listRec (x : Name) (C z : SExpr) (h t r : Name) (c xs : SExpr)
   | s1
-  | cS1 (l : Nat)
+  | cS1 (l : SLvl)
   | base
   | loop (r : SDim)
   | s1Rec (x : Name) (C b : SExpr) (i : Name) (l scrut : SExpr)
@@ -103,16 +114,16 @@ inductive SExpr where
   | coeTrunc (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
   deriving DecidableEq, Repr
 
-/-- Helper building `.var x` or `.qvar mod x` from a first segment and dot-separated tail. -/
-def mkQualExprAux (revMod : List Name) (curr : Name) : List Name → SExpr
+/-- Helper building `.var x lvls` or `.qvar mod x lvls` from a first segment and dot-separated tail. -/
+def mkQualExprAux (revMod : List Name) (curr : Name) (lvls : List SLvl) : List Name → SExpr
   | [] =>
       match revMod with
-      | [] => .var curr
-      | _ => .qvar revMod.reverse curr
-  | next :: rest => mkQualExprAux (curr :: revMod) next rest
+      | [] => .var curr lvls
+      | _ => .qvar revMod.reverse curr lvls
+  | next :: rest => mkQualExprAux (curr :: revMod) next lvls rest
 
-def mkQualExpr (first : Name) (rest : List Name) : SExpr :=
-  mkQualExprAux [] first rest
+def mkQualExpr (first : Name) (rest : List Name) (lvls : List SLvl := []) : SExpr :=
+  mkQualExprAux [] first lvls rest
 
 /-- Surface declaration kinds (`def`, `opaque`, `theorem`, `axiom`). -/
 inductive SDeclKind where
@@ -122,11 +133,12 @@ inductive SDeclKind where
   | axiomDecl
   deriving DecidableEq, Repr
 
-/-- Surface top-level declaration with source span. -/
+/-- Surface top-level declaration with source span and optional universe level parameters. -/
 structure SDecl where
   span : Span
   kind : SDeclKind
   name : Name
+  levelParams : List Name := []
   ty : SExpr
   body : Option SExpr
   deriving DecidableEq, Repr

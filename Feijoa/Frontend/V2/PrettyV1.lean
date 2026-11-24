@@ -22,6 +22,27 @@ def ppSDim : SDim → String
   | .one => "1"
   | .var x => ppName x
 
+def ppSLvlCore (wrap : Bool) : SLvl → String
+  | .nat n => toString n
+  | .var x => ppName x
+  | .succ l =>
+      let raw := s!"succ {ppSLvlCore true l}"
+      if wrap then s!"({raw})" else raw
+  | .lmax a b =>
+      let raw := s!"max {ppSLvlCore true a} {ppSLvlCore true b}"
+      if wrap then s!"({raw})" else raw
+
+def ppSLvlAtom (l : SLvl) : String := ppSLvlCore true l
+def ppSLvlExpr (l : SLvl) : String := ppSLvlCore false l
+
+def ppSLvlInst (ls : List SLvl) : String :=
+  if ls.isEmpty then ""
+  else ".{" ++ String.intercalate ", " (ls.map ppSLvlExpr) ++ "}"
+
+def ppSLvlParams (ps : List Name) : String :=
+  if ps.isEmpty then ""
+  else ".{" ++ String.intercalate ", " (ps.map ppName) ++ "}"
+
 def ppSCof : SCof → String
   | .eq r s => s!"{ppSDim r} = {ppSDim s}"
   | .or a b => s!"({ppSCof a} \\/ {ppSCof b})"
@@ -31,7 +52,7 @@ def ppSCof : SCof → String
 /-- Check whether an `SExpr` prints as a bare `V1` atom without outer parentheses. -/
 def isBareV1Atom : SExpr → Bool
   | .empty | .unit | .bool | .nat | .s1 | .tt | .true | .false | .zero
-  | .nil | .base | .north | .south | .abort | .var _ | .qvar _ _ | .pair _ _ | .ann _ _ => true
+  | .nil | .base | .north | .south | .abort | .var _ _ | .qvar _ _ _ | .pair _ _ | .ann _ _ => true
   | _ => false
 
 /-- Structurally recursive canonical `V1` expression printer (`wrap = true` adds `(...)` for compound atoms). -/
@@ -39,22 +60,22 @@ def ppSExprCore (wrap : Bool) (e : SExpr) : String :=
   let raw : String :=
     match e with
     | .empty => "Empty" | .unit => "Unit" | .bool => "Bool" | .nat => "Nat" | .s1 => "S1"
-    | .u l => s!"U {l}" | .el a => s!"El {ppSExprCore true a}" | .lift a => s!"lift {ppSExprCore true a}"
+    | .u l => s!"U {ppSLvlAtom l}" | .el a => s!"El {ppSExprCore true a}" | .lift a => s!"lift {ppSExprCore true a}"
     | .sum A B => s!"Sum {ppSExprCore true A} {ppSExprCore true B}"
     | .list A => s!"List {ppSExprCore true A}"
     | .pi x A B => s!"Pi ({ppName x} : {ppSExprCore false A}) -> {ppSExprCore false B}"
     | .sigma x A B => s!"Sigma ({ppName x} : {ppSExprCore false A}) * {ppSExprCore false B}"
     | .pathP i A a0 a1 => s!"PathP ({ppName i}. {ppSExprCore false A}) {ppSExprCore true a0} {ppSExprCore true a1}"
     | .glue φ T e B => s!"Glue [{ppSCof φ} -> ({ppSExprCore false T}, {ppSExprCore false e})] {ppSExprCore true B}"
-    | .cEmpty l => s!"cEmpty {l}" | .cUnit l => s!"cUnit {l}" | .cBool l => s!"cBool {l}"
-    | .cNat l => s!"cNat {l}" | .cS1 l => s!"cS1 {l}" | .cU l j => s!"cU {l} {j}"
+    | .cEmpty l => s!"cEmpty {ppSLvlAtom l}" | .cUnit l => s!"cUnit {ppSLvlAtom l}" | .cBool l => s!"cBool {ppSLvlAtom l}"
+    | .cNat l => s!"cNat {ppSLvlAtom l}" | .cS1 l => s!"cS1 {ppSLvlAtom l}" | .cU l j => s!"cU {ppSLvlAtom l} {ppSLvlAtom j}"
     | .cSum a b => s!"cSum {ppSExprCore true a} {ppSExprCore true b}"
     | .cList a => s!"cList {ppSExprCore true a}"
     | .cPi x a b => s!"cPi ({ppName x} : {ppSExprCore false a}) -> {ppSExprCore false b}"
     | .cSigma x a b => s!"cSigma ({ppName x} : {ppSExprCore false a}) * {ppSExprCore false b}"
     | .cPathP i a a0 a1 => s!"cPathP ({ppName i}. {ppSExprCore false a}) {ppSExprCore true a0} {ppSExprCore true a1}"
     | .cGlue φ t e b => s!"cGlue [{ppSCof φ} -> ({ppSExprCore false t}, {ppSExprCore false e})] {ppSExprCore true b}"
-    | .var x => ppName x | .qvar m x => s!"{ppModName m}.{ppName x}"
+    | .var x ls => s!"{ppName x}{ppSLvlInst ls}" | .qvar m x ls => s!"{ppModName m}.{ppName x}{ppSLvlInst ls}"
     | .tt => "tt" | .true => "true" | .false => "false" | .zero => "zero"
     | .nil => "nil" | .base => "base" | .abort => "abort"
     | .succ t => s!"succ {ppSExprCore true t}"
@@ -115,9 +136,10 @@ def prettySExpr (e : SExpr) : String := ppSExprCore false e
 def prettySDecl (d : SDecl) : String :=
   let kw := match d.kind with
     | .defDecl => "def" | .opaqueDecl => "opaque" | .theoremDecl => "theorem" | .axiomDecl => "axiom"
+  let lps := ppSLvlParams d.levelParams
   match d.body with
-  | none => s!"{kw} {ppName d.name} : {prettySExpr d.ty}"
-  | some b => s!"{kw} {ppName d.name} : {prettySExpr d.ty} :=\n  {prettySExpr b}"
+  | none => s!"{kw} {ppName d.name}{lps} : {prettySExpr d.ty}"
+  | some b => s!"{kw} {ppName d.name}{lps} : {prettySExpr d.ty} :=\n  {prettySExpr b}"
 
 def prettySModule (m : SModule) : String :=
   let hdr := s!"module {ppModName m.name}\n\n"

@@ -20,6 +20,7 @@ Implements scoped cubical metavariable unification for `Feijoa.Frontend.V2` (ADR
 
 namespace Feijoa.Frontend.V2
 
+open Feijoa.Syntax
 open Feijoa.Frontend
 
 /-! ## 1. Global Resolution & Shallow Cubical `eWhnf` -/
@@ -45,14 +46,14 @@ def lookupGlobalQual (globals : List GlobalInfo) (curMod : ModName) (impMods : L
     globals.find? (fun g => modNameEq g.mod m && nameEq g.name x)
   else none
 
-/-- Lookup a global body for shallow `eWhnf` unfolding (prefers exact module when qualified). -/
-def lookupGlobalBody (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (m? : Option ModName) (x : Name) : Option ETm :=
+/-- Lookup full `GlobalInfo` (prefers exact module when qualified). -/
+def lookupGlobalInfo (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (m? : Option ModName) (x : Name) : Option GlobalInfo :=
   match m? with
-  | some m => (lookupGlobalQual globals curMod impMods m x).bind (·.body?)
+  | some m => lookupGlobalQual globals curMod impMods m x
   | none =>
       match lookupGlobalUnqual globals curMod impMods x with
-      | some (true, g) => g.body?
+      | some (true, g) => some g
       | _ => none
 
 /-- Shallow weak-head reduction on `ETm` for bidirectional elaboration and Miller unification. -/
@@ -72,9 +73,15 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
               | some v => go (v.tshift 0 (idx + 1))
               | none => t'
           | none => t'
-      | .leaf (.gvar m? nm) =>
-          match lookupGlobalBody globals curMod impMods m? nm with
-          | some b => go b
+      | .leaf (.gvar m? nm ls) =>
+          match lookupGlobalInfo globals curMod impMods m? nm with
+          | some g =>
+              match g.body? with
+              | some b =>
+                  if ls.length == g.levelParams.length then
+                    go (b.lsubst (g.levelParams.zip ls))
+                  else t'
+              | none => t'
           | none => t'
       | .unOp .el inner =>
           match go inner with
@@ -180,7 +187,124 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
             | b' => .coeTrunc i A r r' b'
       | other => other
 
-/-! ## 2. General Recursive Tarski Code Reification (`reifyCode`) -/
+/-! ## 2. Universe-Level Unification, Lightweight Type Synthesis & Tarski Code Reification -/
+
+/-- Check strict universe inequality `j < l` using constant-offset matching and verified `Lvl.ltDec`. -/
+def elvlLt (lparams : List Name) (j l : ELvl) : Bool :=
+  if (ELvl.strictDiff? j l).isSome then true
+  else
+    match j.toCoreLvl? lparams, l.toCoreLvl? lparams with
+    | some cj, some cl => Lvl.ltDec cj cl
+    | _, _ => false
+
+/-- Check semantic level equivalence on meta-free `ELvl`s via verified `Lvl.eqDec`. -/
+def elvlEqv (lparams : List Name) (a b : ELvl) : Bool :=
+  if a.norm == b.norm then true
+  else
+    match a.toCoreLvl? lparams, b.toCoreLvl? lparams with
+    | some ca, some cb => Lvl.eqDec ca cb
+    | _, _ => false
+
+/-- Unify two universe level expressions, delegating meta-free checks to verified `Lvl.eqDec`
+    and postponing ambiguous `max` constraints without silent guessing. -/
+def unifyLvl (fuel : Nat) (lparams : List Name) (st : ElabState) (lhs rhs : ELvl) : ElabState :=
+  match fuel with
+  | 0 => { st with postponedLvls := (lhs, rhs) :: st.postponedLvls }
+  | fuel + 1 =>
+      let a := zonkLvl 8 st lhs
+      let b := zonkLvl 8 st rhs
+      if a == b then st
+      else if !a.hasAnyMeta && !b.hasAnyMeta then
+        if elvlEqv lparams a b then st
+        else { st with postponedLvls := (a, b) :: st.postponedLvls }
+      else
+        match a, b with
+        | .lmeta id, l | l, .lmeta id =>
+            if !l.occursMeta id then
+              solveLvlMeta st id l
+            else if st.reifiedBaseLvls.contains id then
+              match l with
+              | .lmax (.lmeta id') other =>
+                  if id' == id && !other.occursMeta id then solveLvlMeta st id other
+                  else { st with postponedLvls := (a, b) :: st.postponedLvls }
+              | .lmax other (.lmeta id') =>
+                  if id' == id && !other.occursMeta id then solveLvlMeta st id other
+                  else { st with postponedLvls := (a, b) :: st.postponedLvls }
+              | _ => { st with postponedLvls := (a, b) :: st.postponedLvls }
+            else
+              { st with postponedLvls := (a, b) :: st.postponedLvls }
+        | .succ a1, .succ b1 => unifyLvl fuel lparams st a1 b1
+        | .lmax x y, .zero | .zero, .lmax x y =>
+            let st1 := unifyLvl fuel lparams st x .zero
+            unifyLvl fuel lparams st1 y .zero
+        | _, _ => { st with postponedLvls := (a, b) :: st.postponedLvls }
+
+/-- Default any still-unsolved level metavariables that were lower-bounded ONLY by reifying
+    a ground base type (`Empty`/`Unit`/`Bool`/`Nat`/`S1`) to level `0`. Unconstrained phantom
+    level metas are NEVER defaulted and fail strictly with `UNSOLVED_LEVEL_META`. -/
+def defaultReifiedBaseLvls (st : ElabState) : ElabState :=
+  st.reifiedBaseLvls.foldl (fun acc id =>
+    match lookupLvlMeta acc id with
+    | some none => solveLvlMeta acc id .zero
+    | _ => acc) st
+
+/-- Lightweight fuel-bounded type synthesis for `ETm` used to propagate universe levels
+    when solving code metavariables (`?A : U ?u := t`) and reifying compound types. -/
+def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (st : ElabState) (lctx : List LocalEntry) (t : ETm) : Option ETm :=
+  match fuel with
+  | 0 => none
+  | fuel + 1 =>
+      let go := inferETmType? fuel globals curMod impMods st
+      let whnf := eWhnf 16 globals curMod impMods st
+      match zonk 8 st t with
+      | .lvar idx => (lctx[idx]?).map fun le => le.ty.tshift 0 (idx + 1)
+      | .leaf (.gvar m? nm ls) =>
+          (lookupGlobalInfo globals curMod impMods m? nm).map fun g =>
+            g.ty.lsubst (g.levelParams.zip ls)
+      | .leaf (.cEmpty l) | .leaf (.cUnit l) | .leaf (.cBool l)
+      | .leaf (.cNat l) | .leaf (.cS1 l) | .leaf (.cU l _) => some (.leaf (.u l))
+      | .binOp .ann _ A => some A
+      | .unOp .lift a =>
+          match (go lctx a).map (whnf lctx) with
+          | some (.leaf (.u l)) => some (.leaf (.u (.succ l)))
+          | _ => none
+      | .unOp .cList a | .unOp .cSusp a | .unOp .cTrunc a => go lctx a
+      | .binOp .cSum a b =>
+          match (go lctx a).map (whnf lctx), (go lctx b).map (whnf lctx) with
+          | some (.leaf (.u la)), some (.leaf (.u lb)) => some (.leaf (.u (ELvl.mkLMax la lb)))
+          | _, _ => none
+      | .cPi x a b | .cSigma x a b =>
+          match (go lctx a).map (whnf lctx) with
+          | some (.leaf (.u la)) =>
+              let lctx' := { name := x, ty := .unOp .el a } :: lctx
+              match (go lctx' b).map (whnf lctx') with
+              | some (.leaf (.u lb)) => some (.leaf (.u (ELvl.mkLMax la lb)))
+              | _ => none
+          | _ => none
+      | .cPathP _ a _ _ =>
+          let lctxD := lctx.map fun le =>
+            { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+          go lctxD a
+      | .cGlue _ _ _ b => go lctx b
+      | .binOp .app f u =>
+          match (go lctx f).map (whnf lctx) with
+          | some (.pi _ _ _ B) => some (B.tsubst1 0 u)
+          | _ => none
+      | .unOp .fst p =>
+          match (go lctx p).map (whnf lctx) with
+          | some (.sigma _ A _) => some A
+          | _ => none
+      | .unOp .snd p =>
+          match (go lctx p).map (whnf lctx) with
+          | some (.sigma _ _ B) => some (B.tsubst1 0 (.unOp .fst p))
+          | _ => none
+      | .papp p r =>
+          match (go lctx p).map (whnf lctx) with
+          | some (.pathP _ A _ _) => some (A.dsubst1 0 r)
+          | _ => none
+      | .emeta id ds ts => ((lookupMeta st id).bind (·.ty?)).map (·.instSpine ds ts)
+      | _ => none
 
 /-- Apply `k` copies of `lift` to a universe code. -/
 def applyLifts : Nat → ETm → ETm
@@ -188,24 +312,72 @@ def applyLifts : Nat → ETm → ETm
   | k + 1, a => .unOp .lift (applyLifts k a)
 
 /-- Reify an `ETm` type expression into a level-`l` Tarski code (`U l`) when structurally possible.
-    Handles all `F1`–`F4` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
-    `Sum`, `List`, `Pi`, `Sigma`, `PathP`, `Glue`, and `El a`). -/
-def reifyCode (l : Nat) : ETm → Option ETm
-  | .leaf .empty => some (.leaf (.cEmpty l))
-  | .leaf .unit => some (.leaf (.cUnit l))
-  | .leaf .bool => some (.leaf (.cBool l))
-  | .leaf .nat => some (.leaf (.cNat l))
-  | .leaf .s1 => some (.leaf (.cS1 l))
-  | .leaf (.u j) => if j < l then some (.leaf (.cU l j)) else none
-  | .unOp .el a => some a
-  | .unOp .list A => do return .unOp .cList (← reifyCode l A)
-  | .unOp .susp A => do return .unOp .cSusp (← reifyCode l A)
-  | .unOp .trunc A => do return .unOp .cTrunc (← reifyCode l A)
-  | .binOp .sum A B => do return .binOp .cSum (← reifyCode l A) (← reifyCode l B)
-  | .pi _ x A B => do return .cPi x (← reifyCode l A) (← reifyCode l B)
-  | .sigma x A B => do return .cSigma x (← reifyCode l A) (← reifyCode l B)
-  | .pathP i A a0 a1 => do return .cPathP i (← reifyCode l A) a0 a1
-  | .glue φ T e B => do return .cGlue φ (← reifyCode l T) e (← reifyCode l B)
+    Handles all `F1`–`F5b` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
+    `Sum`, `List`, `Susp`, `Trunc`, `Pi`, `Sigma`, `PathP`, `Glue`, and `El a`). When `l` is an
+    unsolved level meta and `T = U j`, solves `l := succ j`; when reifying a ground base type at
+    an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. -/
+def reifyCode (lparams : List Name) (st : ElabState) (l : ELvl) : ETm → Option (ElabState × ETm)
+  | .leaf .empty =>
+      let l' := zonkLvl 8 st l
+      let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
+      some (st1, .leaf (.cEmpty l'))
+  | .leaf .unit =>
+      let l' := zonkLvl 8 st l
+      let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
+      some (st1, .leaf (.cUnit l'))
+  | .leaf .bool =>
+      let l' := zonkLvl 8 st l
+      let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
+      some (st1, .leaf (.cBool l'))
+  | .leaf .nat =>
+      let l' := zonkLvl 8 st l
+      let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
+      some (st1, .leaf (.cNat l'))
+  | .leaf .s1 =>
+      let l' := zonkLvl 8 st l
+      let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
+      some (st1, .leaf (.cS1 l'))
+  | .leaf (.u j) =>
+      let l' := zonkLvl 8 st l
+      let j' := zonkLvl 8 st j
+      if elvlLt lparams j' l' then some (st, .leaf (.cU l' j'))
+      else
+        match l' with
+        | .lmeta id =>
+            if !j'.occursMeta id then
+              let lSol := ELvl.succ j'
+              some (solveLvlMeta st id lSol, .leaf (.cU lSol j'))
+            else none
+        | _ => none
+  | .unOp .el a => some (st, a)
+  | .unOp .list A => do
+      let (st1, a) ← reifyCode lparams st l A
+      some (st1, .unOp .cList a)
+  | .unOp .susp A => do
+      let (st1, a) ← reifyCode lparams st l A
+      some (st1, .unOp .cSusp a)
+  | .unOp .trunc A => do
+      let (st1, a) ← reifyCode lparams st l A
+      some (st1, .unOp .cTrunc a)
+  | .binOp .sum A B => do
+      let (st1, a) ← reifyCode lparams st l A
+      let (st2, b) ← reifyCode lparams st1 l B
+      some (st2, .binOp .cSum a b)
+  | .pi _ x A B => do
+      let (st1, a) ← reifyCode lparams st l A
+      let (st2, b) ← reifyCode lparams st1 l B
+      some (st2, .cPi x a b)
+  | .sigma x A B => do
+      let (st1, a) ← reifyCode lparams st l A
+      let (st2, b) ← reifyCode lparams st1 l B
+      some (st2, .cSigma x a b)
+  | .pathP i A a0 a1 => do
+      let (st1, a) ← reifyCode lparams st l A
+      some (st1, .cPathP i a a0 a1)
+  | .glue φ T e B => do
+      let (st1, t) ← reifyCode lparams st l T
+      let (st2, b) ← reifyCode lparams st1 l B
+      some (st2, .cGlue φ t e b)
   | _ => none
 
 /-! ## 3. Miller Pattern Extraction & Scope-Safe Inversion -/
@@ -373,13 +545,13 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
     - Postpones non-pattern constraints and meta-free deep cubical mismatches (the verified
       `V1` kernel decides meta-free cubical conversion, preserving exact `KernelError` diagnostics). -/
 def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
-    (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
   match fuel with
   | 0 => .ok { st with postponed := ⟨d, Φ, lctx, lhs, rhs⟩ :: st.postponed }
   | fuel + 1 =>
-      let go := unify fuel mod decl sp globals curMod impMods
+      let go := unify fuel mod decl sp lparams globals curMod impMods
       let a := zonk 8 st lhs
       let b := zonk 8 st rhs
       if a == b then .ok st
@@ -398,7 +570,22 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
                     match extractDimPattern ds, extractTermPattern ts with
                     | some dPat, some tPat =>
                         match invertPattern 0 0 dPat tPat t with
-                        | some sol => .ok (solveMetaEntry st id sol)
+                        | some sol =>
+                            let st1 := solveMetaEntry st id sol
+                            match m.ty? with
+                            | some mTy =>
+                                let mTyInst := zonk 8 st1 (mTy.instSpine ds ts)
+                                if mTyInst.hasAnyLvlMeta then
+                                  match inferETmType? 16 globals curMod impMods st1 lctx t with
+                                  | some tTy =>
+                                      match eWhnf 16 globals curMod impMods st1 lctx mTyInst,
+                                            eWhnf 16 globals curMod impMods st1 lctx tTy with
+                                      | .leaf (.u l1), .leaf (.u l2) =>
+                                          .ok (unifyLvl 16 lparams st1 l1 l2)
+                                      | _, _ => .ok st1
+                                  | none => .ok st1
+                                else .ok st1
+                            | none => .ok st1
                         | none =>
                             -- Term or dimension binder scope escape!
                             .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed, sawScopeEscape := true }
@@ -412,22 +599,44 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
             else
               match a', b' with
               | .emeta _ _ _, _ | _, .emeta _ _ _ => go d Φ lctx st a' b'
+              | .leaf l1, .leaf l2 =>
+                  match l1, l2 with
+                  | .u u1, .u u2
+                  | .cEmpty u1, .cEmpty u2 | .cUnit u1, .cUnit u2 | .cBool u1, .cBool u2
+                  | .cNat u1, .cNat u2 | .cS1 u1, .cS1 u2 =>
+                      .ok (unifyLvl 16 lparams st u1 u2)
+                  | .cU u1 j1, .cU u2 j2 =>
+                      let st1 := unifyLvl 16 lparams st u1 u2
+                      .ok (unifyLvl 16 lparams st1 j1 j2)
+                  | .gvar m1 n1 ls1, .gvar m2 n2 ls2 =>
+                      if m1 == m2 && nameEq n1 n2 && ls1.length == ls2.length then
+                        .ok ((ls1.zip ls2).foldl (fun acc (x, y) => unifyLvl 16 lparams acc x y) st)
+                      else
+                        .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                  | _, _ =>
+                      .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
               | .unOp op1 x, .unOp op2 y =>
                   if op1 == op2 then go d Φ lctx st x y
                   else
                     match a', b' with
                     | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
                         let lvl := match (lookupMeta st id).bind (·.ty?) with
-                          | some (.leaf (.u l)) => l | _ => 0
-                        match reifyCode lvl T with
-                        | some code => go d Φ lctx st (.emeta id ds ts) code
+                          | some mTy =>
+                              match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
+                              | .leaf (.u l) => l | _ => .zero
+                          | none => .zero
+                        match reifyCode lparams st lvl T with
+                        | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
                         | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                     | _, _ => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
               | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
                   let lvl := match (lookupMeta st id).bind (·.ty?) with
-                    | some (.leaf (.u l)) => l | _ => 0
-                  match reifyCode lvl T with
-                  | some code => go d Φ lctx st (.emeta id ds ts) code
+                    | some mTy =>
+                        match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
+                        | .leaf (.u l) => l | _ => .zero
+                    | none => .zero
+                  match reifyCode lparams st lvl T with
+                  | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
                   | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
               | .binOp op1 x1 y1, .binOp op2 x2 y2 =>
                   if op1 == op2 then do
@@ -488,22 +697,31 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
                   -- Postpone deep cubical mismatches (if meta-free, verified V1 kernel checks conversion)
                   .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
 
-/-- Retry postponed unification constraints until a fixed point or fuel exhaustion. -/
+/-- Retry postponed term and universe-level unification constraints until a fixed point or fuel exhaustion. -/
 def drainPostponed (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
-    (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (st : ElabState) : Except V2ElabErr ElabState :=
   match fuel with
   | 0 => .ok st
   | fuel + 1 =>
-      if st.postponed.isEmpty then .ok st
+      if st.postponed.isEmpty && st.postponedLvls.isEmpty then .ok st
       else do
+        let solvedBefore := countSolvedMetas st
+        let lvlSolvedBefore := countSolvedLvlMetas st
         let queue := st.postponed.reverse
-        let st0 := { st with postponed := [] }
+        let lvlQueue := st.postponedLvls.reverse
+        let st0 := { st with postponed := [], postponedLvls := [] }
+        let stL := lvlQueue.foldl (fun acc (a, b) => unifyLvl 16 lparams acc a b) st0
         let st1 ← queue.foldlM
-          (fun acc c => unify 32 mod decl sp globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
-          st0
-        if st1.postponed.length < queue.length then
-          drainPostponed fuel mod decl sp globals curMod impMods st1
+          (fun acc c => unify 32 mod decl sp lparams globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
+          stL
+        let madeProgress :=
+          countSolvedMetas st1 > solvedBefore ||
+          countSolvedLvlMetas st1 > lvlSolvedBefore ||
+          st1.postponed.length < queue.length ||
+          st1.postponedLvls.length < lvlQueue.length
+        if madeProgress then
+          drainPostponed fuel mod decl sp lparams globals curMod impMods st1
         else
           .ok st1
 

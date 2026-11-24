@@ -34,7 +34,7 @@ inductive TokKind where
   | kwTrunc | kwCTrunc | kwInTrunc | kwSquash | kwTruncRec | kwCoeTrunc
   | ident (name : Name)
   | natLit (n : Nat)
-  | lparen | rparen | lbracket | rbracket | pipe
+  | lparen | rparen | lbracket | rbracket | rbrace | dotLBrace | pipe
   | colon | colonEq | eqSign | arrow | fatArrow | orOp | andOp | star | comma | dot
   | lt | gt | atSign
   deriving DecidableEq, Repr
@@ -200,10 +200,16 @@ def lexLoop : Nat → Nat → Nat → List Char → List Tok → Except FrontErr
       | ')' => lexLoop fuel line (col + 1) cs ({ kind := .rparen, span := ⟨line, col⟩ } :: acc)
       | '[' => lexLoop fuel line (col + 1) cs ({ kind := .lbracket, span := ⟨line, col⟩ } :: acc)
       | ']' => lexLoop fuel line (col + 1) cs ({ kind := .rbracket, span := ⟨line, col⟩ } :: acc)
+      | '}' => lexLoop fuel line (col + 1) cs ({ kind := .rbrace, span := ⟨line, col⟩ } :: acc)
       | '|' => lexLoop fuel line (col + 1) cs ({ kind := .pipe, span := ⟨line, col⟩ } :: acc)
       | '*' => lexLoop fuel line (col + 1) cs ({ kind := .star, span := ⟨line, col⟩ } :: acc)
       | ',' => lexLoop fuel line (col + 1) cs ({ kind := .comma, span := ⟨line, col⟩ } :: acc)
-      | '.' => lexLoop fuel line (col + 1) cs ({ kind := .dot, span := ⟨line, col⟩ } :: acc)
+      | '.' =>
+          match cs with
+          | '{' :: rest =>
+              lexLoop fuel line (col + 2) rest ({ kind := .dotLBrace, span := ⟨line, col⟩ } :: acc)
+          | _ =>
+              lexLoop fuel line (col + 1) cs ({ kind := .dot, span := ⟨line, col⟩ } :: acc)
       | '<' => lexLoop fuel line (col + 1) cs ({ kind := .lt, span := ⟨line, col⟩ } :: acc)
       | '>' => lexLoop fuel line (col + 1) cs ({ kind := .gt, span := ⟨line, col⟩ } :: acc)
       | '@' => lexLoop fuel line (col + 1) cs ({ kind := .atSign, span := ⟨line, col⟩ } :: acc)

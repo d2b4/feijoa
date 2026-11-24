@@ -44,6 +44,10 @@ inductive V2ElabErr where
   | outOfFuel (mod : ModName) (decl : Name) (span : Span)
   | unsolvedHole (mod : ModName) (decl : Name) (span : Span) (hole : Name)
   | unsolvedMeta (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
+  | unsolvedLvlMeta (mod : ModName) (decl : Name) (span : Span) (lvlId : Nat)
+  | unknownLevelVar (mod : ModName) (decl : Name) (span : Span) (name : Name)
+  | duplicateLevelParam (mod : ModName) (decl : Name) (span : Span) (name : Name)
+  | levelArityMismatch (mod : ModName) (decl : Name) (span : Span) (name : Name) (expected found : Nat)
   | metaScopeEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
   | metaFaceEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
   | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
@@ -149,17 +153,162 @@ def faceMonotonic (dCur : Nat) (Φm : List ECof) (σd : List EDim) (Φcur : List
       coreΦcur.all (fun ψ => entailsDec dCur coreΦm ψ)
   | _, _ => false
 
+/-! ## 2b. Universe Level Expressions & Metavariables (`ELvl`) -/
+
+/-- Elaboration-time universe level expression with declaration parameters and level metas. -/
+inductive ELvl where
+  | zero
+  | succ (l : ELvl)
+  | lmax (a b : ELvl)
+  | lparam (name : Name)
+  | lmeta (id : Nat)
+  deriving DecidableEq, Repr
+
+namespace ELvl
+
+def ofNat : Nat → ELvl
+  | 0 => .zero
+  | n + 1 => .succ (ofNat n)
+
+instance (n : Nat) : OfNat ELvl n where
+  ofNat := ofNat n
+
+def ofSLvl (mod : ModName) (decl : Name) (sp : Span) (lparams : List Name) :
+    SLvl → Except V2ElabErr ELvl
+  | .nat n => .ok (ofNat n)
+  | .var x =>
+      if lparams.any (nameEq · x) then .ok (.lparam x)
+      else .error (.unknownLevelVar mod decl sp x)
+  | .succ l => do return .succ (← ofSLvl mod decl sp lparams l)
+  | .lmax a b => do return .lmax (← ofSLvl mod decl sp lparams a) (← ofSLvl mod decl sp lparams b)
+
+def lsubst (sub : List (Name × ELvl)) : ELvl → ELvl
+  | .zero => .zero
+  | .succ l => .succ (l.lsubst sub)
+  | .lmax a b => .lmax (a.lsubst sub) (b.lsubst sub)
+  | .lparam x =>
+      match sub.find? (fun p => nameEq p.1 x) with
+      | some (_, v) => v
+      | none => .lparam x
+  | .lmeta id => .lmeta id
+
+def occursMeta (id : Nat) : ELvl → Bool
+  | .zero | .lparam _ => false
+  | .succ l => l.occursMeta id
+  | .lmax a b => a.occursMeta id || b.occursMeta id
+  | .lmeta id' => id' == id
+
+def hasAnyMeta : ELvl → Bool
+  | .zero | .lparam _ => false
+  | .succ l => l.hasAnyMeta
+  | .lmax a b => a.hasAnyMeta || b.hasAnyMeta
+  | .lmeta _ => true
+
+def peelSucc : ELvl → ELvl × Nat
+  | .succ l =>
+      let (b, k) := l.peelSucc
+      (b, k + 1)
+  | l => (l, 0)
+
+def mkLMax : ELvl → ELvl → ELvl
+  | .zero, y => y
+  | x, .zero => x
+  | .succ x, .succ y => .succ (mkLMax x y)
+  | x, y =>
+      let (xb, xk) := x.peelSucc
+      let (yb, yk) := y.peelSucc
+      if xb == yb then (if xk >= yk then x else y)
+      else .lmax x y
+
+def norm : ELvl → ELvl
+  | .zero => .zero
+  | .lparam x => .lparam x
+  | .lmeta id => .lmeta id
+  | .succ l => .succ l.norm
+  | .lmax a b => mkLMax a.norm b.norm
+
+/-- Constant strict positive lift offset `k > 0` such that `l ≡ succ^k j` (or `l = m + k, j = m`). -/
+def strictDiff? (j l : ELvl) : Option Nat :=
+  let (jb, jk) := j.norm.peelSucc
+  let (lb, lk) := l.norm.peelSucc
+  if jb == lb && jk < lk then some (lk - jk)
+  else none
+
+/-- Convert a meta-free `ELvl` into core `Syntax.Lvl` for exact checks via `Lvl.eqDec`/`Lvl.ltDec`. -/
+def toCoreLvl? (lparams : List Name) : ELvl → Option Lvl
+  | .zero => some .zero
+  | .succ l => (l.toCoreLvl? lparams).map .succ
+  | .lmax a b => do return .lmax (← a.toCoreLvl? lparams) (← b.toCoreLvl? lparams)
+  | .lparam x =>
+      let rec idxOf : List Name → Nat → Option Nat
+        | [], _ => none
+        | y :: ys, i => if nameEq x y then some i else idxOf ys (i + 1)
+      (idxOf lparams 0).map .lvar
+  | .lmeta _ => none
+
+/-- Convert a meta-free `ELvl` to canonical `SLvl`, rejecting any remaining level meta. -/
+def toSLvl (mod : ModName) (decl : Name) (sp : Span) (l : ELvl) : Except V2ElabErr SLvl :=
+  let rec go : ELvl → Except V2ElabErr SLvl
+    | .zero => .ok (.nat 0)
+    | .lparam x => .ok (.var x)
+    | .lmeta id => .error (.unsolvedLvlMeta mod decl sp id)
+    | .succ inner =>
+        match inner.peelSucc with
+        | (.zero, k) => .ok (.nat (k + 1))
+        | _ => do return .succ (← go inner)
+    | .lmax a b => do return .lmax (← go a) (← go b)
+  go l.norm
+
+/-- Display-only `ELvl → SLvl` for `--goals` and diagnostics (prints unsolved metas as `?_u<id>`). -/
+def toSLvlDisplay (l : ELvl) : SLvl :=
+  let rec go : ELvl → SLvl
+    | .zero => .nat 0
+    | .lparam x => .var x
+    | .lmeta id => .var ('?' :: '_' :: 'u' :: natToChars id)
+    | .succ inner =>
+        match inner.peelSucc with
+        | (.zero, k) => .nat (k + 1)
+        | _ => .succ (go inner)
+    | .lmax a b => .lmax (go a) (go b)
+  go l.norm
+
+end ELvl
+
+def checkDistinctLvlParams (mod : ModName) (decl : Name) (sp : Span) :
+    List Name → Except V2ElabErr Unit
+  | [] => .ok ()
+  | x :: xs =>
+      if xs.any (nameEq · x) then .error (.duplicateLevelParam mod decl sp x)
+      else checkDistinctLvlParams mod decl sp xs
+
 /-! ## 3. Factored `ETm` IR (`ELeaf`, `EUnOp`, `EBinOp`) -/
 
 /-- Nullary leaves and global references in `ETm`. -/
 inductive ELeaf where
   | empty | unit | bool | nat | s1
-  | u (l : Nat)
-  | cEmpty (l : Nat) | cUnit (l : Nat) | cBool (l : Nat) | cNat (l : Nat) | cS1 (l : Nat)
-  | cU (l j : Nat)
+  | u (l : ELvl)
+  | cEmpty (l : ELvl) | cUnit (l : ELvl) | cBool (l : ELvl) | cNat (l : ELvl) | cS1 (l : ELvl)
+  | cU (l j : ELvl)
   | tt | true | false | zero | nil | base | north | south | abort
-  | gvar (mod? : Option ModName) (name : Name)
+  | gvar (mod? : Option ModName) (name : Name) (lvls : List ELvl := [])
   deriving BEq, Repr
+
+def ELeaf.lsubst (sub : List (Name × ELvl)) : ELeaf → ELeaf
+  | .u l => .u (l.lsubst sub)
+  | .cEmpty l => .cEmpty (l.lsubst sub)
+  | .cUnit l => .cUnit (l.lsubst sub)
+  | .cBool l => .cBool (l.lsubst sub)
+  | .cNat l => .cNat (l.lsubst sub)
+  | .cS1 l => .cS1 (l.lsubst sub)
+  | .cU l j => .cU (l.lsubst sub) (j.lsubst sub)
+  | .gvar m? nm ls => .gvar m? nm (ls.map (·.lsubst sub))
+  | other => other
+
+def ELeaf.hasAnyLvlMeta : ELeaf → Bool
+  | .u l | .cEmpty l | .cUnit l | .cBool l | .cNat l | .cS1 l => l.hasAnyMeta
+  | .cU l j => l.hasAnyMeta || j.hasAnyMeta
+  | .gvar _ _ ls => ls.any ELvl.hasAnyMeta
+  | _ => Bool.false
 
 /-- Unary pass-through type/term constructors in `ETm`. -/
 inductive EUnOp where
@@ -703,6 +852,71 @@ def ETm.hasAnyMeta (t : ETm) : Bool :=
       a.hasAnyMeta || b.hasAnyMeta || c.hasAnyMeta || d.hasAnyMeta || e.hasAnyMeta
   | .emeta _ _ _ => true
 
+/-- Substitute declaration universe level parameters across an `ETm`. -/
+def ETm.lsubst (t : ETm) (sub : List (Name × ELvl)) : ETm :=
+  if sub.isEmpty then t
+  else
+    match t with
+    | .leaf l => .leaf (l.lsubst sub)
+    | .lvar idx => .lvar idx
+    | .loop r => .loop r
+    | .merid a r => .merid (a.lsubst sub) r
+    | .squash x y r => .squash (x.lsubst sub) (y.lsubst sub) r
+    | .unOp op a => .unOp op (a.lsubst sub)
+    | .binOp op a b => .binOp op (a.lsubst sub) (b.lsubst sub)
+    | .pi m x A B => .pi m x (A.lsubst sub) (B.lsubst sub)
+    | .sigma x A B => .sigma x (A.lsubst sub) (B.lsubst sub)
+    | .pathP i A a0 a1 => .pathP i (A.lsubst sub) (a0.lsubst sub) (a1.lsubst sub)
+    | .cPi x a b => .cPi x (a.lsubst sub) (b.lsubst sub)
+    | .cSigma x a b => .cSigma x (a.lsubst sub) (b.lsubst sub)
+    | .cPathP i a a0 a1 => .cPathP i (a.lsubst sub) (a0.lsubst sub) (a1.lsubst sub)
+    | .lam x A b => .lam x (A.lsubst sub) (b.lsubst sub)
+    | .plam i b => .plam i (b.lsubst sub)
+    | .papp p r => .papp (p.lsubst sub) r
+    | .split φ a ψ b => .split φ (a.lsubst sub) ψ (b.lsubst sub)
+    | .glue φ T e B => .glue φ (T.lsubst sub) (e.lsubst sub) (B.lsubst sub)
+    | .cGlue φ a e b => .cGlue φ (a.lsubst sub) (e.lsubst sub) (b.lsubst sub)
+    | .glueTm φ T e u B a =>
+        .glueTm φ (T.lsubst sub) (e.lsubst sub) (u.lsubst sub) (B.lsubst sub) (a.lsubst sub)
+    | .unglue φ e B g => .unglue φ (e.lsubst sub) (B.lsubst sub) (g.lsubst sub)
+    | .com i A r r' φ j u b => .com i (A.lsubst sub) r r' φ j (u.lsubst sub) (b.lsubst sub)
+    | .fhcom A r r' φ j u b => .fhcom (A.lsubst sub) r r' φ j (u.lsubst sub) (b.lsubst sub)
+    | .coe i A r r' b => .coe i (A.lsubst sub) r r' (b.lsubst sub)
+    | .coeSusp i A r r' b => .coeSusp i (A.lsubst sub) r r' (b.lsubst sub)
+    | .coeTrunc i A r r' b => .coeTrunc i (A.lsubst sub) r r' (b.lsubst sub)
+    | .hcom A r r' φ j u b => .hcom (A.lsubst sub) r r' φ j (u.lsubst sub) (b.lsubst sub)
+    | .emptyRec x C u => .emptyRec x (C.lsubst sub) (u.lsubst sub)
+    | .boolRec x C u u0 u1 => .boolRec x (C.lsubst sub) (u.lsubst sub) (u0.lsubst sub) (u1.lsubst sub)
+    | .natRec x C z k r s u => .natRec x (C.lsubst sub) (z.lsubst sub) k r (s.lsubst sub) (u.lsubst sub)
+    | .sumRec x C a u0 b v u => .sumRec x (C.lsubst sub) a (u0.lsubst sub) b (v.lsubst sub) (u.lsubst sub)
+    | .listRec x C z h t' r col xs =>
+        .listRec x (C.lsubst sub) (z.lsubst sub) h t' r (col.lsubst sub) (xs.lsubst sub)
+    | .s1Rec x C b i l sc => .s1Rec x (C.lsubst sub) (b.lsubst sub) i (l.lsubst sub) (sc.lsubst sub)
+    | .suspRec x C nT sT a i m sc =>
+        .suspRec x (C.lsubst sub) (nT.lsubst sub) (sT.lsubst sub) a i (m.lsubst sub) (sc.lsubst sub)
+    | .truncRec x C a f sq sc =>
+        .truncRec x (C.lsubst sub) a (f.lsubst sub) (sq.lsubst sub) (sc.lsubst sub)
+    | .emeta id ds ts => .emeta id ds (ts.map (·.lsubst sub))
+
+/-- Check whether `t` contains any unsolved `ELvl.lmeta`. -/
+def ETm.hasAnyLvlMeta (t : ETm) : Bool :=
+  match t with
+  | .leaf l => l.hasAnyLvlMeta
+  | .lvar _ | .loop _ => false
+  | .unOp _ a | .plam _ a | .papp a _ | .merid a _ => a.hasAnyLvlMeta
+  | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
+  | .lam _ a b | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b
+  | .squash a b _ | .emptyRec _ a b => a.hasAnyLvlMeta || b.hasAnyLvlMeta
+  | .pathP _ a b c | .cPathP _ a b c | .glue _ a b c | .cGlue _ a b c
+  | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c | .unglue _ a b c =>
+      a.hasAnyLvlMeta || b.hasAnyLvlMeta || c.hasAnyLvlMeta
+  | .boolRec _ a b c d | .natRec _ a b _ _ c d | .sumRec _ a _ b _ c d
+  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d =>
+      a.hasAnyLvlMeta || b.hasAnyLvlMeta || c.hasAnyLvlMeta || d.hasAnyLvlMeta
+  | .glueTm _ a b c d e | .suspRec _ a b c _ _ d e =>
+      a.hasAnyLvlMeta || b.hasAnyLvlMeta || c.hasAnyLvlMeta || d.hasAnyLvlMeta || e.hasAnyLvlMeta
+  | .emeta _ _ ts => ts.any ETm.hasAnyLvlMeta
+
 /-- Substitute `inTrunc (lvar 0)` into motive `C` (matching `TSub.inTruncSub` in core syntax). -/
 def eInTruncSub (C : ETm) : ETm :=
   (C.tshift 1 1).tsubst1 0 (.unOp .inTrunc (.lvar 0))
@@ -740,6 +954,7 @@ def mkEquivTy (A B : ETm) : ETm :=
 structure GlobalInfo where
   mod : ModName
   name : Name
+  levelParams : List Name := []
   ty : ETm
   modes : List BinderMode
   body? : Option ETm -- `some` only for transparent `def`
@@ -788,7 +1003,11 @@ structure OpenGoal where
 structure ElabState where
   metas : List MetaEntry := []
   nextId : Nat := 0
+  lvlMetas : List (Nat × Option ELvl) := []
+  nextLvlId : Nat := 0
   postponed : List PostponedConstraint := []
+  postponedLvls : List (ELvl × ELvl) := []
+  reifiedBaseLvls : List Nat := []
   sawFaceBlock : Bool := false
   sawScopeEscape : Bool := false
   allowHoles : Bool := false
@@ -801,6 +1020,55 @@ def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
 def solveMetaEntry (st : ElabState) (id : Nat) (sol : ETm) : ElabState :=
   { st with metas := st.metas.map fun m => if m.id == id then { m with sol := some sol } else m }
 
+def lookupLvlMeta (st : ElabState) (id : Nat) : Option (Option ELvl) :=
+  (st.lvlMetas.find? (·.1 == id)).map Prod.snd
+
+def solveLvlMeta (st : ElabState) (id : Nat) (sol : ELvl) : ElabState :=
+  { st with lvlMetas := st.lvlMetas.map fun p => if p.1 == id then (p.1, some sol) else p }
+
+def freshLvlMeta (st : ElabState) : ElabState × Nat × ELvl :=
+  let id := st.nextLvlId
+  ({ st with lvlMetas := (id, none) :: st.lvlMetas, nextLvlId := id + 1 }, id, .lmeta id)
+
+def freshLvlMetas (st : ElabState) : Nat → ElabState × List ELvl
+  | 0 => (st, [])
+  | k + 1 =>
+      let (st1, _, l) := freshLvlMeta st
+      let (st2, ls) := freshLvlMetas st1 k
+      (st2, l :: ls)
+
+def countSolvedMetas (st : ElabState) : Nat :=
+  st.metas.foldl (fun acc m => if m.sol.isSome then acc + 1 else acc) 0
+
+def countSolvedLvlMetas (st : ElabState) : Nat :=
+  st.lvlMetas.foldl (fun acc p => if p.2.isSome then acc + 1 else acc) 0
+
+def zonkLvl (fuel : Nat) (st : ElabState) (l : ELvl) : ELvl :=
+  match fuel with
+  | 0 => l.norm
+  | fuel + 1 =>
+      let rec go : ELvl → ELvl
+        | .zero => .zero
+        | .lparam x => .lparam x
+        | .succ a => .succ (go a)
+        | .lmax a b => ELvl.mkLMax (go a) (go b)
+        | .lmeta id =>
+            match lookupLvlMeta st id with
+            | some (some sol) => zonkLvl fuel st sol
+            | _ => .lmeta id
+      (go l).norm
+
+def ELeaf.zonk (st : ElabState) : ELeaf → ELeaf
+  | .u l => .u (zonkLvl 8 st l)
+  | .cEmpty l => .cEmpty (zonkLvl 8 st l)
+  | .cUnit l => .cUnit (zonkLvl 8 st l)
+  | .cBool l => .cBool (zonkLvl 8 st l)
+  | .cNat l => .cNat (zonkLvl 8 st l)
+  | .cS1 l => .cS1 (zonkLvl 8 st l)
+  | .cU l j => .cU (zonkLvl 8 st l) (zonkLvl 8 st j)
+  | .gvar m? nm ls => .gvar m? nm (ls.map (zonkLvl 8 st))
+  | other => other
+
 def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Option ETm := none) :
     ElabState × ETm :=
   let id := st.nextId
@@ -812,7 +1080,7 @@ def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Optio
 /-- One structural pass unfolding solved metavariables across unbounded AST depth;
     calls `expand` only when a solved meta body itself may contain chained metas. -/
 def zonkStep (expand : ETm → ETm) (st : ElabState) : ETm → ETm
-  | .leaf l => .leaf l
+  | .leaf l => .leaf (l.zonk st)
   | .lvar idx => .lvar idx
   | .loop r => .loop r
   | .merid a r => .merid (zonkStep expand st a) r
@@ -892,15 +1160,39 @@ def ecofToSCof (dNames : List Name) : ECof → SCof
       let fresh := '_' :: 'q' :: natToChars dNames.length
       .all fresh (ecofToSCof (fresh :: dNames) a)
 
-def eleafToSExpr : ELeaf → SExpr
+def eleafToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) :
+    ELeaf → Except V2ElabErr SExpr
+  | .empty => .ok .empty | .unit => .ok .unit | .bool => .ok .bool | .nat => .ok .nat | .s1 => .ok .s1
+  | .u l => do return .u (← (zonkLvl 8 st l).toSLvl mod decl sp)
+  | .cEmpty l => do return .cEmpty (← (zonkLvl 8 st l).toSLvl mod decl sp)
+  | .cUnit l => do return .cUnit (← (zonkLvl 8 st l).toSLvl mod decl sp)
+  | .cBool l => do return .cBool (← (zonkLvl 8 st l).toSLvl mod decl sp)
+  | .cNat l => do return .cNat (← (zonkLvl 8 st l).toSLvl mod decl sp)
+  | .cS1 l => do return .cS1 (← (zonkLvl 8 st l).toSLvl mod decl sp)
+  | .cU l j => do
+      return .cU (← (zonkLvl 8 st l).toSLvl mod decl sp) (← (zonkLvl 8 st j).toSLvl mod decl sp)
+  | .tt => .ok .tt | .true => .ok .true | .false => .ok .false | .zero => .ok .zero
+  | .nil => .ok .nil | .base => .ok .base | .north => .ok .north | .south => .ok .south | .abort => .ok .abort
+  | .gvar none nm ls => do
+      let sls ← ls.mapM fun l => (zonkLvl 8 st l).toSLvl mod decl sp
+      .ok (.var nm sls)
+  | .gvar (some m) nm ls => do
+      let sls ← ls.mapM fun l => (zonkLvl 8 st l).toSLvl mod decl sp
+      .ok (.qvar m nm sls)
+
+def eleafToSExprDisplay (st : ElabState) : ELeaf → SExpr
   | .empty => .empty | .unit => .unit | .bool => .bool | .nat => .nat | .s1 => .s1
-  | .u l => .u l
-  | .cEmpty l => .cEmpty l | .cUnit l => .cUnit l | .cBool l => .cBool l
-  | .cNat l => .cNat l | .cS1 l => .cS1 l | .cU l j => .cU l j
+  | .u l => .u (zonkLvl 8 st l).toSLvlDisplay
+  | .cEmpty l => .cEmpty (zonkLvl 8 st l).toSLvlDisplay
+  | .cUnit l => .cUnit (zonkLvl 8 st l).toSLvlDisplay
+  | .cBool l => .cBool (zonkLvl 8 st l).toSLvlDisplay
+  | .cNat l => .cNat (zonkLvl 8 st l).toSLvlDisplay
+  | .cS1 l => .cS1 (zonkLvl 8 st l).toSLvlDisplay
+  | .cU l j => .cU (zonkLvl 8 st l).toSLvlDisplay (zonkLvl 8 st j).toSLvlDisplay
   | .tt => .tt | .true => .true | .false => .false | .zero => .zero
   | .nil => .nil | .base => .base | .north => .north | .south => .south | .abort => .abort
-  | .gvar none nm => .var nm
-  | .gvar (some m) nm => .qvar m nm
+  | .gvar none nm ls => .var nm (ls.map fun l => (zonkLvl 8 st l).toSLvlDisplay)
+  | .gvar (some m) nm ls => .qvar m nm (ls.map fun l => (zonkLvl 8 st l).toSLvlDisplay)
 
 def eunOpToSExpr : EUnOp → SExpr → SExpr
   | .el, a => .el a | .lift, a => .lift a | .list, a => .list a | .cList, a => .cList a
@@ -915,11 +1207,11 @@ def ebinOpToSExpr : EBinOp → SExpr → SExpr → SExpr
   | .app, a, b => .app a b | .ann, a, b => .ann a b
 
 /-- Convert a zonked `ETm` to canonical `V1` `SExpr`, reporting the exact metavariable error
-    (`metaFaceEscape` / `metaScopeEscape` / `unsolvedMeta`) if any unsolved `emeta` remains. -/
+    (`metaFaceEscape` / `metaScopeEscape` / `unsolvedMeta` / `unsolvedLvlMeta`) if any meta remains. -/
 def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
     (dNames tNames : List Name) (t : ETm) : Except V2ElabErr SExpr :=
   let rec go (dNames tNames : List Name) : ETm → Except V2ElabErr SExpr
-    | .leaf l => .ok (eleafToSExpr l)
+    | .leaf l => eleafToSExpr mod decl sp st l
     | .unOp op a => do return eunOpToSExpr op (← go dNames tNames a)
     | .binOp op a b => do return ebinOpToSExpr op (← go dNames tNames a) (← go dNames tNames b)
     | .lvar idx => .ok (.var (tNames.getD idx ['_', 'v']))
@@ -994,7 +1286,7 @@ def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
 /-- Display-only `ETm → SExpr` conversion for `--goals` and diagnostics (prints unsolved metas as `?_<id>`). -/
 def etmToSExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : SExpr :=
   let rec go (dNames tNames : List Name) : ETm → SExpr
-    | .leaf l => eleafToSExpr l
+    | .leaf l => eleafToSExprDisplay st l
     | .unOp op a => eunOpToSExpr op (go dNames tNames a)
     | .binOp op a b => ebinOpToSExpr op (go dNames tNames a) (go dNames tNames b)
     | .lvar idx => .var (tNames.getD idx ['_', 'v'])

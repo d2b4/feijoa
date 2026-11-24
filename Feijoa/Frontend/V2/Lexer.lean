@@ -95,7 +95,12 @@ def lexV2Loop : Nat → Nat → Nat → List Char → List V2Tok → Except Fron
       | '|' => lexV2Loop fuel line (col + 1) cs ({ kind := .v1 .pipe, span := ⟨line, col⟩ } :: acc)
       | '*' => lexV2Loop fuel line (col + 1) cs ({ kind := .v1 .star, span := ⟨line, col⟩ } :: acc)
       | ',' => lexV2Loop fuel line (col + 1) cs ({ kind := .v1 .comma, span := ⟨line, col⟩ } :: acc)
-      | '.' => lexV2Loop fuel line (col + 1) cs ({ kind := .v1 .dot, span := ⟨line, col⟩ } :: acc)
+      | '.' =>
+          match cs with
+          | '{' :: rest =>
+              lexV2Loop fuel line (col + 2) rest ({ kind := .v1 .dotLBrace, span := ⟨line, col⟩ } :: acc)
+          | _ =>
+              lexV2Loop fuel line (col + 1) cs ({ kind := .v1 .dot, span := ⟨line, col⟩ } :: acc)
       | '>' => lexV2Loop fuel line (col + 1) cs ({ kind := .v1 .gt, span := ⟨line, col⟩ } :: acc)
       | '@' => lexV2Loop fuel line (col + 1) cs ({ kind := .v1 .atSign, span := ⟨line, col⟩ } :: acc)
       | _ =>

@@ -29,9 +29,9 @@ inductive BinderMode where
 /-- Nullary `V1` leaf types, universe codes, and term constructors. -/
 inductive V2Leaf where
   | empty | unit | bool | nat | s1
-  | u (l : Nat)
-  | cEmpty (l : Nat) | cUnit (l : Nat) | cBool (l : Nat) | cNat (l : Nat) | cS1 (l : Nat)
-  | cU (l j : Nat)
+  | u (l : SLvl)
+  | cEmpty (l : SLvl) | cUnit (l : SLvl) | cBool (l : SLvl) | cNat (l : SLvl) | cS1 (l : SLvl)
+  | cU (l j : SLvl)
   | tt | true | false | zero | nil | base | north | south | abort
   | loop (r : SDim)
   deriving DecidableEq, Repr
@@ -83,11 +83,11 @@ mutual
     | leaf (k : V2Leaf)
     | unOp (op : V2UnOp) (a : V2Expr)
     | binOp (op : V2BinOp) (a b : V2Expr)
-    -- Variables & `@f` implicit-suppression override
-    | var (name : Name)
-    | qvar (mod : ModName) (name : Name)
-    | noImpVar (name : Name)
-    | noImpQVar (mod : ModName) (name : Name)
+    -- Variables & `@f` implicit-suppression override (optional explicit `.{l1, ...}` levels)
+    | var (name : Name) (lvls? : Option (List SLvl) := none)
+    | qvar (mod : ModName) (name : Name) (lvls? : Option (List SLvl) := none)
+    | noImpVar (name : Name) (lvls? : Option (List SLvl) := none)
+    | noImpQVar (mod : ModName) (name : Name) (lvls? : Option (List SLvl) := none)
     -- Dependent & non-dependent type/path formers
     | pi (mode : BinderMode) (x : Name) (A B : V2Expr)
     | sigma (x : Name) (A B : V2Expr)
@@ -144,6 +144,7 @@ structure V2Decl where
   span : Span
   kind : SDeclKind
   name : Name
+  levelParams : List Name := []
   params : List V2Param
   retTy : V2Expr
   body : Option V2Expr
@@ -156,11 +157,12 @@ structure V2Module where
   decls : List V2Decl
   deriving Repr
 
-/-- Declaration binder-mode signature collected deterministically from parsed `V2` modules. -/
+/-- Declaration binder-mode and universe-level-arity signature collected deterministically from parsed `V2` modules. -/
 structure V2MetaEntry where
   mod : ModName
   name : Name
   modes : List BinderMode
+  levelArity : Nat := 0
   deriving DecidableEq, Repr
 
 abbrev V2MetaEnv := List V2MetaEntry
@@ -186,6 +188,20 @@ def lookupQualMetaModes (env : V2MetaEnv) (mod : ModName) (x : Name) : List Bind
   match env.find? (fun e => modNameEq e.mod mod && nameEq e.name x) with
   | some e => e.modes
   | none => []
+
+def lookupMetaLvlArity (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
+    (x : Name) : Nat :=
+  match env.find? (fun e => modNameEq e.mod curMod && nameEq e.name x) with
+  | some e => e.levelArity
+  | none =>
+      match env.find? (fun e => memMod e.mod impMods && nameEq e.name x) with
+      | some e => e.levelArity
+      | none => 0
+
+def lookupQualMetaLvlArity (env : V2MetaEnv) (mod : ModName) (x : Name) : Nat :=
+  match env.find? (fun e => modNameEq e.mod mod && nameEq e.name x) with
+  | some e => e.levelArity
+  | none => 0
 
 /-- Check if a `V2Expr` uses a top-level `by { ... }` tactic block. -/
 def V2Expr.isByTactics : V2Expr → Bool

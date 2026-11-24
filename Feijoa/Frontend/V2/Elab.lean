@@ -57,7 +57,7 @@ def dshiftLctx (lctx : List LocalEntry) : List LocalEntry :=
 
 /-- True iff `e`'s application head is an explicit `@f` override suppressing implicit insertion. -/
 def isNoImpHead : V2Expr → Bool
-  | .noImpVar _ | .noImpQVar _ _ => true
+  | .noImpVar _ _ | .noImpQVar _ _ _ => true
   | .app f _ => isNoImpHead f
   | _ => false
 
@@ -171,8 +171,14 @@ def matchSelfArgs (params : List Name) (scrutName recVar : Name) : List V2Expr �
       | p :: ps =>
           let expected := if nameEq p scrutName then recVar else p
           match a with
-          | .var x => nameEq x expected && matchSelfArgs ps scrutName recVar as
+          | .var x none => nameEq x expected && matchSelfArgs ps scrutName recVar as
           | _ => false
+
+/-- Check structural self-call level arguments: omitted (`none`) or exact enclosing `levelParams`. -/
+def matchSelfLvls (lparams : List Name) (lvls? : Option (List SLvl)) : Bool :=
+  match lvls? with
+  | none => true
+  | some ls => decide (ls = lparams.map SLvl.var)
 
 /-- Static elaboration context shared across recursive calls within one declaration. -/
 structure ElabEnv where
@@ -180,13 +186,32 @@ structure ElabEnv where
   impMods : List ModName
   decl : Name
   span : Span
+  levelParams : List Name := []
   globals : List GlobalInfo
   explicitParams : List Name := []
   allParams : List Name := []
   activeRec? : Option ActiveRec := none
 
+def elabSLvl (env : ElabEnv) (sl : SLvl) : Except V2ElabErr ELvl :=
+  ELvl.ofSLvl env.mod env.decl env.span env.levelParams sl
+
+/-- Instantiate a polymorphic global declaration's level parameters from explicit `.{...}` args
+    or fresh level metavariables when omitted (`none`). -/
+def instGlobalLvls (env : ElabEnv) (st : ElabState) (g : GlobalInfo) (lvls? : Option (List SLvl)) :
+    Except V2ElabErr (ElabState × List ELvl × ETm) :=
+  match lvls? with
+  | some sls =>
+      if sls.length != g.levelParams.length then
+        .error (.levelArityMismatch env.mod env.decl env.span g.name g.levelParams.length sls.length)
+      else do
+        let els ← sls.mapM (elabSLvl env)
+        .ok (st, els, g.ty.lsubst (g.levelParams.zip els))
+  | none =>
+      let (st1, els) := freshLvlMetas st g.levelParams.length
+      .ok (st1, els, g.ty.lsubst (g.levelParams.zip els))
+
 /-- Finish elaboration of a synthesized `(tm, ty)` against `expected?`:
-    handles automatic `lift^k` for `U j` under `U l` (`j < l`), then unifies `ty =?= exp`. -/
+    handles automatic `lift^k` for `U j` under `U l` (`l ≡ succ^k j`), then unifies `ty =?= exp`. -/
 def finishElab (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (tm ty : ETm) (expected? : Option ETm) :
     Except V2ElabErr (ElabState × ETm × ETm) :=
@@ -197,13 +222,13 @@ def finishElab (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntr
       let tyW := eWhnf 16 env.globals env.mod env.impMods st lctx ty
       match expW, tyW with
       | .leaf (.u l), .leaf (.u j) =>
-          if j < l then
-            .ok (st, applyLifts (l - j) tm, exp)
-          else do
-            let st1 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods d Φ lctx st ty exp
-            .ok (st1, tm, exp)
+          match ELvl.strictDiff? j l with
+          | some k => .ok (st, applyLifts k tm, exp)
+          | none =>
+              let st1 := unifyLvl 16 env.levelParams st j l
+              .ok (st1, tm, exp)
       | _, _ => do
-          let st1 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods d Φ lctx st ty exp
+          let st1 ← unify 32 env.mod env.decl env.span env.levelParams env.globals env.mod env.impMods d Φ lctx st ty exp
           .ok (st1, tm, exp)
 
 /-! ## 2. Bidirectional Type & Term Elaboration (`elabV2Type` / `elabV2Term`) -/
@@ -223,7 +248,9 @@ mutual
         | .leaf .bool => .ok (st, .leaf .bool)
         | .leaf .nat => .ok (st, .leaf .nat)
         | .leaf .s1 => .ok (st, .leaf .s1)
-        | .leaf (.u l) => .ok (st, .leaf (.u l))
+        | .leaf (.u sl) => do
+            let l ← elabSLvl env sl
+            .ok (st, .leaf (.u l))
         | .unOp .el a => do
             let (st1, a', _) ← elabV2Term fuel env dctx Φ lctx st a none
             .ok (st1, .unOp .el a')
@@ -298,9 +325,10 @@ mutual
             match eWhnf 16 env.globals env.mod env.impMods st1 lctx tmTy with
             | .leaf (.u _) => .ok (st1, .unOp .el tm)
             | .emeta _ _ _ => do
-                let st2 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods
-                  dctx.length Φ lctx st1 tmTy (.leaf (.u 0))
-                .ok (st2, .unOp .el tm)
+                let (st2, lid, lm) := freshLvlMeta st1
+                let st3 ← unify 32 env.mod env.decl env.span env.levelParams env.globals env.mod env.impMods
+                  dctx.length Φ lctx st2 tmTy (.leaf (.u lm))
+                .ok ({ st3 with reifiedBaseLvls := lid :: st3.reifiedBaseLvls }, .unOp .el tm)
             | _ => .error (.expectedType env.mod env.decl env.span)
 
   /-- Elaborate a `V2Expr` in term position (synthesizing when `expected? = none`,
@@ -359,7 +387,7 @@ mutual
                 | _ =>
                     if isUnsolvedTypeMeta expW then do
                       let (st1, elemTy) := freshMeta st dctx.length Φ lctx.length
-                      let st2 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods
+                      let st2 ← unify 32 env.mod env.decl env.span env.levelParams env.globals env.mod env.impMods
                         dctx.length Φ lctx st1 exp (.unOp .list elemTy)
                       .ok (st2, .leaf .nil, .unOp .list elemTy)
                     else .error (.expectedList env.mod env.decl env.span)
@@ -373,7 +401,7 @@ mutual
                 | _ =>
                     if isUnsolvedTypeMeta expW then do
                       let (st1, elemTy) := freshMeta st dctx.length Φ lctx.length
-                      let st2 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods
+                      let st2 ← unify 32 env.mod env.decl env.span env.levelParams env.globals env.mod env.impMods
                         dctx.length Φ lctx st1 exp (.unOp .susp elemTy)
                       .ok (st2, .leaf .north, .unOp .susp elemTy)
                     else .error (.expectedSusp env.mod env.decl env.span)
@@ -387,7 +415,7 @@ mutual
                 | _ =>
                     if isUnsolvedTypeMeta expW then do
                       let (st1, elemTy) := freshMeta st dctx.length Φ lctx.length
-                      let st2 ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods
+                      let st2 ← unify 32 env.mod env.decl env.span env.levelParams env.globals env.mod env.impMods
                         dctx.length Φ lctx st1 exp (.unOp .susp elemTy)
                       .ok (st2, .leaf .south, .unOp .susp elemTy)
                     else .error (.expectedSusp env.mod env.decl env.span)
@@ -396,12 +424,15 @@ mutual
             match expected? with
             | some exp => .ok (st, .leaf .abort, exp)
             | none => .error (.cannotInfer env.mod env.decl env.span)
-        | .leaf (.cEmpty l) => fin st (.leaf (.cEmpty l)) (.leaf (.u l))
-        | .leaf (.cUnit l) => fin st (.leaf (.cUnit l)) (.leaf (.u l))
-        | .leaf (.cBool l) => fin st (.leaf (.cBool l)) (.leaf (.u l))
-        | .leaf (.cNat l) => fin st (.leaf (.cNat l)) (.leaf (.u l))
-        | .leaf (.cS1 l) => fin st (.leaf (.cS1 l)) (.leaf (.u l))
-        | .leaf (.cU l j) => fin st (.leaf (.cU l j)) (.leaf (.u l))
+        | .leaf (.cEmpty sl) => do let l ← elabSLvl env sl; fin st (.leaf (.cEmpty l)) (.leaf (.u l))
+        | .leaf (.cUnit sl) => do let l ← elabSLvl env sl; fin st (.leaf (.cUnit l)) (.leaf (.u l))
+        | .leaf (.cBool sl) => do let l ← elabSLvl env sl; fin st (.leaf (.cBool l)) (.leaf (.u l))
+        | .leaf (.cNat sl) => do let l ← elabSLvl env sl; fin st (.leaf (.cNat l)) (.leaf (.u l))
+        | .leaf (.cS1 sl) => do let l ← elabSLvl env sl; fin st (.leaf (.cS1 l)) (.leaf (.u l))
+        | .leaf (.cU sl sj) => do
+            let l ← elabSLvl env sl
+            let j ← elabSLvl env sj
+            fin st (.leaf (.cU l j)) (.leaf (.u l))
         -- Type formers appearing in `U l` term position → automatic Tarski code reification!
         | .leaf .empty | .leaf .unit | .leaf .bool | .leaf .nat | .leaf .s1 | .leaf (.u _)
         | .unOp .el _ | .unOp .list _ | .unOp .susp _ | .unOp .trunc _ | .binOp .sum _ _
@@ -412,8 +443,11 @@ mutual
                 match whnf st exp with
                 | .leaf (.u l) => do
                     let (st1, ty') ← elabV2Type fuel env dctx Φ lctx st e
-                    match reifyCode l ty' with
-                    | some code => .ok (st1, code, exp)
+                    match reifyCode env.levelParams st1 l ty' with
+                    | some (st2, code) =>
+                        match inferETmType? 16 env.globals env.mod env.impMods st2 lctx code with
+                        | some cTy => fin st2 code cTy
+                        | none => .ok (st2, code, exp)
                     | none => .error (.expectedUniverse env.mod env.decl env.span)
                 | _ => .error (.expectedUniverse env.mod env.decl env.span)
             | none => .error (.expectedUniverse env.mod env.decl env.span)
@@ -459,18 +493,18 @@ mutual
             match expected? with
             | some exp =>
                 match whnf st exp with
-                | .leaf (.u (l + 1)) => do
+                | .leaf (.u (.succ l)) => do
                     let (st1, a', _) ← elabV2Term fuel env dctx Φ lctx st a (some (.leaf (.u l)))
                     .ok (st1, .unOp .lift a', exp)
                 | _ => do
                     let (st1, a', tA) ← elabV2Term fuel env dctx Φ lctx st a none
                     match whnf st1 tA with
-                    | .leaf (.u l) => fin st1 (.unOp .lift a') (.leaf (.u (l + 1)))
+                    | .leaf (.u l) => fin st1 (.unOp .lift a') (.leaf (.u (.succ l)))
                     | _ => .error (.expectedUniverse env.mod env.decl env.span)
             | none => do
                 let (st1, a', tA) ← elabV2Term fuel env dctx Φ lctx st a none
                 match whnf st1 tA with
-                | .leaf (.u l) => .ok (st1, .unOp .lift a', .leaf (.u (l + 1)))
+                | .leaf (.u l) => .ok (st1, .unOp .lift a', .leaf (.u (.succ l)))
                 | _ => .error (.expectedUniverse env.mod env.decl env.span)
         | .unOp .cList a => do
             let (st1, a', tA) ← elabV2Term fuel env dctx Φ lctx st a expected?
@@ -542,9 +576,25 @@ mutual
                     .ok (st2, .binOp .ann (.squash x' y' r') (.unOp .trunc A), .unOp .trunc A)
                 | _ => .error (.expectedTrunc env.mod env.decl env.span)
         | .binOp .cSum a b => do
-            let (st1, a', tA) ← elabV2Term fuel env dctx Φ lctx st a expected?
-            let (st2, b', _) ← elabV2Term fuel env dctx Φ lctx st1 b (some tA)
-            fin st2 (.binOp .cSum a' b') tA
+            let (st1, a', tA) ←
+              match elabV2Term fuel env dctx Φ lctx st a none with
+              | .ok (s1, x1, ty1) =>
+                  match whnf s1 ty1 with
+                  | .leaf (.u l1) => .ok (s1, x1, .leaf (.u l1))
+                  | _ => elabV2Term fuel env dctx Φ lctx st a expected?
+              | .error _ => elabV2Term fuel env dctx Φ lctx st a expected?
+            let (st2, b', tB) ←
+              match elabV2Term fuel env dctx Φ lctx st1 b none with
+              | .ok (s2, x2, ty2) =>
+                  match whnf s2 ty2 with
+                  | .leaf (.u l2) => .ok (s2, x2, .leaf (.u l2))
+                  | _ => elabV2Term fuel env dctx Φ lctx st1 b expected?
+              | .error _ => elabV2Term fuel env dctx Φ lctx st1 b expected?
+            let resTy :=
+              match whnf st2 tA, whnf st2 tB with
+              | .leaf (.u la), .leaf (.u lb) => .leaf (.u (ELvl.mkLMax la lb))
+              | _, _ => tA
+            fin st2 (.binOp .cSum a' b') resTy
         | .binOp .cons h t =>
             match expected? with
             | some exp =>
@@ -591,13 +641,47 @@ mutual
             fin st2 (.binOp .ann t' A') A'
         -- Universe code binders (`cPi`, `cSigma`, `cPathP`, `cGlue`)
         | .cPi x a b => do
-            let (st1, a', tU) ← elabV2Term fuel env dctx Φ lctx st a expected?
-            let (st2, b', _) ← elabV2Term fuel env dctx Φ ({ name := x, ty := .unOp .el a' } :: lctx) st1 b (some tU)
-            fin st2 (.cPi x a' b') tU
+            let (st1, a', tA) ←
+              match elabV2Term fuel env dctx Φ lctx st a none with
+              | .ok (s1, x1, ty1) =>
+                  match whnf s1 ty1 with
+                  | .leaf (.u l1) => .ok (s1, x1, .leaf (.u l1))
+                  | _ => elabV2Term fuel env dctx Φ lctx st a expected?
+              | .error _ => elabV2Term fuel env dctx Φ lctx st a expected?
+            let lctx' := { name := x, ty := .unOp .el a' } :: lctx
+            let (st2, b', tB) ←
+              match elabV2Term fuel env dctx Φ lctx' st1 b none with
+              | .ok (s2, x2, ty2) =>
+                  match eWhnf 16 env.globals env.mod env.impMods s2 lctx' ty2 with
+                  | .leaf (.u l2) => .ok (s2, x2, .leaf (.u l2))
+                  | _ => elabV2Term fuel env dctx Φ lctx' st1 b expected?
+              | .error _ => elabV2Term fuel env dctx Φ lctx' st1 b expected?
+            let resTy :=
+              match whnf st2 tA, eWhnf 16 env.globals env.mod env.impMods st2 lctx' tB with
+              | .leaf (.u la), .leaf (.u lb) => .leaf (.u (ELvl.mkLMax la lb))
+              | _, _ => tA
+            fin st2 (.cPi x a' b') resTy
         | .cSigma x a b => do
-            let (st1, a', tU) ← elabV2Term fuel env dctx Φ lctx st a expected?
-            let (st2, b', _) ← elabV2Term fuel env dctx Φ ({ name := x, ty := .unOp .el a' } :: lctx) st1 b (some tU)
-            fin st2 (.cSigma x a' b') tU
+            let (st1, a', tA) ←
+              match elabV2Term fuel env dctx Φ lctx st a none with
+              | .ok (s1, x1, ty1) =>
+                  match whnf s1 ty1 with
+                  | .leaf (.u l1) => .ok (s1, x1, .leaf (.u l1))
+                  | _ => elabV2Term fuel env dctx Φ lctx st a expected?
+              | .error _ => elabV2Term fuel env dctx Φ lctx st a expected?
+            let lctx' := { name := x, ty := .unOp .el a' } :: lctx
+            let (st2, b', tB) ←
+              match elabV2Term fuel env dctx Φ lctx' st1 b none with
+              | .ok (s2, x2, ty2) =>
+                  match eWhnf 16 env.globals env.mod env.impMods s2 lctx' ty2 with
+                  | .leaf (.u l2) => .ok (s2, x2, .leaf (.u l2))
+                  | _ => elabV2Term fuel env dctx Φ lctx' st1 b expected?
+              | .error _ => elabV2Term fuel env dctx Φ lctx' st1 b expected?
+            let resTy :=
+              match whnf st2 tA, eWhnf 16 env.globals env.mod env.impMods st2 lctx' tB with
+              | .leaf (.u la), .leaf (.u lb) => .leaf (.u (ELvl.mkLMax la lb))
+              | _, _ => tA
+            fin st2 (.cSigma x a' b') resTy
         | .cPathP i a a0 a1 => do
             let lctxD := dshiftLctx lctx
             let (st1, a', tU) ← elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) lctxD st a (expected?.map (·.dshift 0 1))
@@ -612,45 +696,57 @@ mutual
               elabV2Term fuel env dctx (φ' :: Φ) lctx st2 e' (some (mkEquivTy (.unOp .el t') (.unOp .el b')))
             fin st3 (.cGlue φ' t' e'' b') tU
         -- Variables & `@f` explicit override
-        | .var x =>
+        | .var x lvls? =>
             match lookupLocalIdx x lctx with
             | some (idx, le) =>
-                let ty0 := le.ty.tshift 0 (idx + 1)
-                let (st1, f', ty') :=
-                  insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st (.lvar idx) ty0 expected?
-                fin st1 f' ty'
+                match lvls? with
+                | some sls => .error (.levelArityMismatch env.mod env.decl env.span x 0 sls.length)
+                | none =>
+                    let ty0 := le.ty.tshift 0 (idx + 1)
+                    let (st1, f', ty') :=
+                      insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st (.lvar idx) ty0 expected?
+                    fin st1 f' ty'
             | none =>
                 match lookupGlobalUnqual env.globals env.mod env.impMods x with
-                | some (true, g) =>
+                | some (true, g) => do
+                    let (st0, els, gTy) ← instGlobalLvls env st g lvls?
                     let (st1, f', ty') :=
-                      insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st
-                        (.leaf (.gvar none x)) g.ty expected?
+                      insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st0
+                        (.leaf (.gvar none x els)) gTy expected?
                     fin st1 f' ty'
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
                 | none =>
                     if nameEq x env.decl then .error (.nonStructuralRec env.mod env.decl env.span)
                     else .error (.unknownName env.mod env.decl env.span x)
-        | .qvar m x =>
+        | .qvar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
-            | some g =>
+            | some g => do
+                let (st0, els, gTy) ← instGlobalLvls env st g lvls?
                 let (st1, f', ty') :=
-                  insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st
-                    (.leaf (.gvar (some m) x)) g.ty expected?
+                  insertImplicits 16 env.globals env.mod env.impMods dctx.length Φ lctx st0
+                    (.leaf (.gvar (some m) x els)) gTy expected?
                 fin st1 f' ty'
             | none => .error (.unknownQualName env.mod env.decl env.span m x)
-        | .noImpVar x =>
+        | .noImpVar x lvls? =>
             match lookupLocalIdx x lctx with
-            | some (idx, le) => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+            | some (idx, le) =>
+                match lvls? with
+                | some sls => .error (.levelArityMismatch env.mod env.decl env.span x 0 sls.length)
+                | none => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
             | none =>
                 match lookupGlobalUnqual env.globals env.mod env.impMods x with
-                | some (true, g) => fin st (.leaf (.gvar none x)) g.ty
+                | some (true, g) => do
+                    let (st0, els, gTy) ← instGlobalLvls env st g lvls?
+                    fin st0 (.leaf (.gvar none x els)) gTy
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
                 | none =>
                     if nameEq x env.decl then .error (.nonStructuralRec env.mod env.decl env.span)
                     else .error (.unknownName env.mod env.decl env.span x)
-        | .noImpQVar m x =>
+        | .noImpQVar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
-            | some g => fin st (.leaf (.gvar (some m) x)) g.ty
+            | some g => do
+                let (st0, els, gTy) ← instGlobalLvls env st g lvls?
+                fin st0 (.leaf (.gvar (some m) x els)) gTy
             | none => .error (.unknownQualName env.mod env.decl env.span m x)
         -- Lambda & Application
         | .lam x A? body =>
@@ -663,7 +759,7 @@ mutual
                       match A? with
                       | some A => do
                           let (stA, A') ← elabV2Type fuel env dctx Φ lctx st A
-                          let stU ← unify 32 env.mod env.decl env.span env.globals env.mod env.impMods
+                          let stU ← unify 32 env.mod env.decl env.span env.levelParams env.globals env.mod env.impMods
                             dctx.length Φ lctx stA A' expA
                           .ok (stU, A')
                       | none => .ok (st, expA)
@@ -692,13 +788,15 @@ mutual
         | .app f u =>
             let (hd, spArgs) := collectAppSpine (.app f u)
             let isSelfUnqual := match hd with
-              | .var g =>
-                  nameEq g env.decl && (lookupLocalIdx g lctx).isNone &&
+              | .var g lvls? =>
+                  nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
+                  (lookupLocalIdx g lctx).isNone &&
                   (lookupGlobalUnqual env.globals env.mod env.impMods g).isNone
               | _ => false
             let isSelfNoImp := match hd with
-              | .noImpVar g =>
-                  nameEq g env.decl && (lookupLocalIdx g lctx).isNone &&
+              | .noImpVar g lvls? =>
+                  nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
+                  (lookupLocalIdx g lctx).isNone &&
                   (lookupGlobalUnqual env.globals env.mod env.impMods g).isNone
               | _ => false
             if isSelfUnqual && spArgs.length == env.explicitParams.length then
@@ -1030,7 +1128,7 @@ mutual
                       let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                       .ok (st1, mNm, C)
                   | none => .error (.badMatch env.mod env.decl env.span)
-            let scrutName? : Option Name := match sc with | .var nm => some nm | _ => none
+            let scrutName? : Option Name := match sc with | .var nm none => some nm | _ => none
             match scTyW, brs with
             | .leaf .empty, [] =>
                 fin st2 (.emptyRec mVar C sc') (C.tsubst1 0 sc')
@@ -1100,7 +1198,7 @@ mutual
         | .byTactics tacs =>
             match expected? with
             | some exp => do
-                let tctx : TacticCtx := ⟨env.mod, env.impMods, env.decl, env.span, env.globals⟩
+                let tctx : TacticCtx := ⟨env.mod, env.impMods, env.decl, env.span, env.levelParams, env.globals⟩
                 let (st1, pf) ←
                   runTacticBlock (elabV2Term fuel env) tctx dctx Φ lctx st tacs exp
                 .ok (st1, pf, exp)
@@ -1122,10 +1220,12 @@ def elabParams (fuel : Nat) (env : ElabEnv) :
 /-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
 def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) := do
+  checkDistinctLvlParams mod d.name d.span d.levelParams
   let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d.params.map (·.name)
   let env : ElabEnv :=
-    { mod := mod, impMods := impMods, decl := d.name, span := d.span, globals := globals,
+    { mod := mod, impMods := impMods, decl := d.name, span := d.span,
+      levelParams := d.levelParams, globals := globals,
       explicitParams := expParams, allParams := allParams, activeRec? := none }
   let (paramTys, lctx, st1) ← elabParams fuel env d.params [] {}
   let (st2, retTy') ← elabV2Type fuel env [] [] lctx st1 d.retTy
@@ -1138,7 +1238,9 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
         else do
           let (stB, b', _) ← elabV2Term fuel env [] [] lctx st2 b (some retTy')
           .ok (stB, some b')
-  let st4 ← drainPostponed 16 mod d.name d.span globals mod impMods st3
+  let st4a ← drainPostponed 16 mod d.name d.span d.levelParams globals mod impMods st3
+  let st4b := defaultReifiedBaseLvls st4a
+  let st4 ← drainPostponed 16 mod d.name d.span d.levelParams globals mod impMods st4b
   let fullTyETm := paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy'
   let fullTyZ := zonk 16 st4 fullTyETm
   let fullTyS ← etmToSExpr mod d.name d.span st4 [] [] fullTyZ
@@ -1151,9 +1253,11 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
         let fullBS ← etmToSExpr mod d.name d.span st4 [] [] fullBZ
         .ok (some fullBS, if d.kind == .defDecl then some fullBZ else none)
   let sdecl : SDecl :=
-    { span := d.span, kind := d.kind, name := d.name, ty := fullTyS, body := bodyS? }
+    { span := d.span, kind := d.kind, name := d.name, levelParams := d.levelParams,
+      ty := fullTyS, body := bodyS? }
   let ginfo : GlobalInfo :=
-    { mod := mod, name := d.name, ty := fullTyZ, modes := declModes d, body? := bodyETmFull? }
+    { mod := mod, name := d.name, levelParams := d.levelParams,
+      ty := fullTyZ, modes := declModes d, body? := bodyETmFull? }
   .ok (sdecl, ginfo)
 
 def elabV2Decls (fuel : Nat) (mod : ModName) (impMods : List ModName) :
@@ -1189,10 +1293,12 @@ def elabV2Modules (fuel : Nat) (mods : List V2Module) : Except V2ElabErr (List S
 def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
     (globals : List GlobalInfo) (d : V2Decl) :
     Except V2ElabErr (List DisplayGoal × GlobalInfo) := do
+  checkDistinctLvlParams mod d.name d.span d.levelParams
   let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d.params.map (·.name)
   let env : ElabEnv :=
-    { mod := mod, impMods := impMods, decl := d.name, span := d.span, globals := globals,
+    { mod := mod, impMods := impMods, decl := d.name, span := d.span,
+      levelParams := d.levelParams, globals := globals,
       explicitParams := expParams, allParams := allParams, activeRec? := none }
   let initSt : ElabState := { allowHoles := true }
   let (paramTys, lctx, st1) ← elabParams fuel env d.params [] initSt
@@ -1206,7 +1312,9 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
         else do
           let (stB, b', _) ← elabV2Term fuel env [] [] lctx st2 b (some retTy')
           .ok (stB, some b')
-  let st4 ← drainPostponed 16 mod d.name d.span globals mod impMods st3
+  let st4a ← drainPostponed 16 mod d.name d.span d.levelParams globals mod impMods st3
+  let st4b := defaultReifiedBaseLvls st4a
+  let st4 ← drainPostponed 16 mod d.name d.span d.levelParams globals mod impMods st4b
   let openOnly := st4.recordedGoals.reverse.filter fun g =>
     match lookupMeta st4 g.metaId with
     | some m => m.sol.isNone
@@ -1216,7 +1324,8 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
   let bodyZ? := bodyETm?.map fun b' =>
     zonk 16 st4 (paramTys.foldr (fun (_, x, A) acc => .lam x A acc) b')
   let ginfo : GlobalInfo :=
-    { mod := mod, name := d.name, ty := fullTyZ, modes := declModes d,
+    { mod := mod, name := d.name, levelParams := d.levelParams,
+      ty := fullTyZ, modes := declModes d,
       body? := if d.kind == .defDecl then bodyZ? else none }
   .ok (dispGoals, ginfo)
 

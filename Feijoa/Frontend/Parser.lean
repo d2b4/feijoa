@@ -160,6 +160,222 @@ theorem parseDim_sound {ts rem : List Tok} {r : SDim}
           subst hr; subst hrem; exact .var hk
       · cases h
 
+/-! ## 2a. Structurally Recursive Universe Level & `.{...}` Parsers -/
+
+def isLvlAtomStart : TokKind → Bool
+  | .natLit _ | .ident _ | .lparen => true
+  | _ => false
+
+structure LvlFns where
+  atom : List Tok → Except FrontErr (SLvl × List Tok)
+  expr : List Tok → Except FrontErr (SLvl × List Tok)
+
+def parseLvlAll : Nat → LvlFns
+  | 0 =>
+      { atom := fun ts => .error (.parseFuelExhausted (tokSpan ts))
+        expr := fun ts => .error (.parseFuelExhausted (tokSpan ts)) }
+  | fuel + 1 =>
+      { atom := fun ts =>
+          match ts with
+          | [] => .error (.unexpectedEof ⟨0, 0⟩)
+          | t :: rest =>
+              match t.kind with
+              | .natLit n => .ok (.nat n, rest)
+              | .ident x => .ok (.var x, rest)
+              | .lparen => do
+                  let (l, ts1) ← (parseLvlAll fuel).expr rest
+                  let (_, rem) ← expectTok .rparen ts1
+                  .ok (l, rem)
+              | _ => .error (.expectedLevel t.span)
+        expr := fun ts =>
+          match ts with
+          | [] => .error (.unexpectedEof ⟨0, 0⟩)
+          | t :: rest =>
+              match t.kind with
+              | .kwSucc => do
+                  let (l, rem) ← (parseLvlAll fuel).atom rest
+                  .ok (.succ l, rem)
+              | .ident ['m', 'a', 'x'] =>
+                  match rest with
+                  | tNext :: rest' =>
+                      if isLvlAtomStart tNext.kind then do
+                        let (a, ts1) ← (parseLvlAll fuel).atom (tNext :: rest')
+                        let (b, rem) ← (parseLvlAll fuel).atom ts1
+                        .ok (.lmax a b, rem)
+                      else
+                        (parseLvlAll fuel).atom (t :: rest)
+                  | [] => (parseLvlAll fuel).atom (t :: rest)
+              | _ => (parseLvlAll fuel).atom (t :: rest) }
+
+theorem parseLvlAll_sound : ∀ (fuel : Nat),
+    (∀ {ts rem l}, (parseLvlAll fuel).atom ts = .ok (l, rem) → ParsesLvlAtom ts l rem) ∧
+    (∀ {ts rem l}, (parseLvlAll fuel).expr ts = .ok (l, rem) → ParsesLvlExpr ts l rem)
+  | 0 => ⟨fun h => by simp [parseLvlAll] at h, fun h => by simp [parseLvlAll] at h⟩
+  | fuel + 1 => by
+      obtain ⟨ihAtom, ihExpr⟩ := parseLvlAll_sound fuel
+      refine ⟨?_, ?_⟩
+      · intro ts rem l h
+        cases ts with
+        | nil => simp [parseLvlAll] at h
+        | cons t rest =>
+            simp only [parseLvlAll] at h
+            split at h
+            · next n hk =>
+                injection h with hp; injection hp with hl hrem; subst hl; subst hrem
+                exact .nat hk
+            · next x hk =>
+                injection h with hp; injection hp with hl hrem; subst hl; subst hrem
+                exact .var hk
+            · next hk =>
+                obtain ⟨⟨l', ts1⟩, hL, h1⟩ := except_bind_ok h
+                obtain ⟨⟨_, rem'⟩, hRp, h2⟩ := except_bind_ok h1
+                obtain ⟨tRp, rfl, hkRp, _⟩ := expectTok_ok hRp
+                injection h2 with hp; injection hp with hl hrem; subst hl; subst hrem
+                exact .paren hk (ihExpr hL) hkRp
+            · cases h
+      · intro ts rem l h
+        cases ts with
+        | nil => simp [parseLvlAll] at h
+        | cons t rest =>
+            simp only [parseLvlAll] at h
+            split at h
+            · next hk =>
+                obtain ⟨⟨l', rem'⟩, hL, h1⟩ := except_bind_ok h
+                injection h1 with hp; injection hp with hl hrem; subst hl; subst hrem
+                exact .succ hk (ihAtom hL)
+            · next hk =>
+                cases rest with
+                | nil => exact .atom (ihAtom h)
+                | cons tNext rest' =>
+                    dsimp only at h
+                    split at h
+                    · obtain ⟨⟨a, ts1⟩, hA, h1⟩ := except_bind_ok h
+                      obtain ⟨⟨b, rem'⟩, hB, h2⟩ := except_bind_ok h1
+                      injection h2 with hp; injection hp with hl hrem; subst hl; subst hrem
+                      exact .lmax hk (ihAtom hA) (ihAtom hB)
+                    · exact .atom (ihAtom h)
+            · exact .atom (ihAtom h)
+
+def parseLvlListRest (lvlFuel : Nat) : Nat → List Tok → Except FrontErr (List SLvl × List Tok)
+  | 0, ts => .error (.parseFuelExhausted (tokSpan ts))
+  | _ + 1, [] => .error (.unexpectedEof ⟨0, 0⟩)
+  | fuel + 1, t :: rest =>
+      match t.kind with
+      | .rbrace => .ok ([], rest)
+      | .comma => do
+          let (l, ts1) ← (parseLvlAll lvlFuel).expr rest
+          let (ls, rem) ← parseLvlListRest lvlFuel fuel ts1
+          .ok (l :: ls, rem)
+      | _ => .error (.expectedToken t.span)
+
+theorem parseLvlListRest_sound {lvlFuel : Nat} :
+    ∀ (fuel : Nat) {ts rem : List Tok} {ls : List SLvl},
+      parseLvlListRest lvlFuel fuel ts = .ok (ls, rem) → ParsesLvlListRest ts ls rem
+  | 0, _, _, _, h => by simp [parseLvlListRest] at h
+  | _ + 1, [], _, _, h => by simp [parseLvlListRest] at h
+  | fuel + 1, t :: rest, rem, ls, h => by
+      simp only [parseLvlListRest] at h
+      split at h
+      · next hk =>
+          injection h with hp; injection hp with hls hrem; subst hls; subst hrem
+          exact .nil hk
+      · next hk =>
+          obtain ⟨⟨l, ts1⟩, hL, h1⟩ := except_bind_ok h
+          obtain ⟨⟨ls', rem'⟩, hRec, h2⟩ := except_bind_ok h1
+          injection h2 with hp; injection hp with hls hrem; subst hls; subst hrem
+          exact .cons hk ((parseLvlAll_sound lvlFuel).2 hL) (parseLvlListRest_sound fuel hRec)
+      · cases h
+
+def parseOptLvlInst (fuel : Nat) : List Tok → Except FrontErr (List SLvl × List Tok)
+  | [] => .ok ([], [])
+  | t :: rest =>
+      if t.kind = .dotLBrace then do
+        let (l, ts1) ← (parseLvlAll fuel).expr rest
+        let (ls, rem) ← parseLvlListRest fuel fuel ts1
+        .ok (l :: ls, rem)
+      else
+        .ok ([], t :: rest)
+
+theorem parseOptLvlInst_sound {fuel : Nat} {ts rem : List Tok} {ls : List SLvl}
+    (h : parseOptLvlInst fuel ts = .ok (ls, rem)) : ParsesOptLvlInst ts ls rem := by
+  cases ts with
+  | nil =>
+      simp only [parseOptLvlInst, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact .none (Or.inl rfl)
+  | cons t rest =>
+      simp only [parseOptLvlInst] at h
+      split at h
+      · next hk =>
+          obtain ⟨⟨l, ts1⟩, hL, h1⟩ := except_bind_ok h
+          obtain ⟨⟨ls', rem'⟩, hRest, h2⟩ := except_bind_ok h1
+          injection h2 with hp; injection hp with hls hrem; subst hls; subst hrem
+          exact .some hk ((parseLvlAll_sound fuel).2 hL) (parseLvlListRest_sound fuel hRest)
+      · next hnk =>
+          injection h with hp; injection hp with hls hrem; subst hls; subst hrem
+          exact .none (Or.inr ⟨t, rest, rfl, hnk⟩)
+
+def parseLvlParamsRest : Nat → List Tok → Except FrontErr (List Name × List Tok)
+  | 0, ts => .error (.parseFuelExhausted (tokSpan ts))
+  | _ + 1, [] => .error (.unexpectedEof ⟨0, 0⟩)
+  | fuel + 1, t :: rest =>
+      match t.kind with
+      | .rbrace => .ok ([], rest)
+      | .comma => do
+          let (_, u, ts1) ← expectIdent rest
+          let (us, rem) ← parseLvlParamsRest fuel ts1
+          .ok (u :: us, rem)
+      | _ => .error (.expectedToken t.span)
+
+theorem parseLvlParamsRest_sound :
+    ∀ (fuel : Nat) {ts rem : List Tok} {us : List Name},
+      parseLvlParamsRest fuel ts = .ok (us, rem) → ParsesLvlParamsRest ts us rem
+  | 0, _, _, _, h => by simp [parseLvlParamsRest] at h
+  | _ + 1, [], _, _, h => by simp [parseLvlParamsRest] at h
+  | fuel + 1, t :: rest, rem, us, h => by
+      simp only [parseLvlParamsRest] at h
+      split at h
+      · next hk =>
+          injection h with hp; injection hp with hus hrem; subst hus; subst hrem
+          exact .nil hk
+      · next hk =>
+          obtain ⟨⟨_, u, ts1⟩, hId, h1⟩ := except_bind_ok h
+          obtain ⟨tId, rfl, hkId, _⟩ := expectIdent_ok hId
+          obtain ⟨⟨us', rem'⟩, hRec, h2⟩ := except_bind_ok h1
+          injection h2 with hp; injection hp with hus hrem; subst hus; subst hrem
+          exact .cons hk hkId (parseLvlParamsRest_sound fuel hRec)
+      · cases h
+
+def parseOptLvlParams (fuel : Nat) : List Tok → Except FrontErr (List Name × List Tok)
+  | [] => .ok ([], [])
+  | t :: rest =>
+      if t.kind = .dotLBrace then do
+        let (_, u, ts1) ← expectIdent rest
+        let (us, rem) ← parseLvlParamsRest fuel ts1
+        .ok (u :: us, rem)
+      else
+        .ok ([], t :: rest)
+
+theorem parseOptLvlParams_sound {fuel : Nat} {ts rem : List Tok} {us : List Name}
+    (h : parseOptLvlParams fuel ts = .ok (us, rem)) : ParsesOptLvlParams ts us rem := by
+  cases ts with
+  | nil =>
+      simp only [parseOptLvlParams, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact .none (Or.inl rfl)
+  | cons t rest =>
+      simp only [parseOptLvlParams] at h
+      split at h
+      · next hk =>
+          obtain ⟨⟨_, u, ts1⟩, hId, h1⟩ := except_bind_ok h
+          obtain ⟨tId, rfl, hkId, _⟩ := expectIdent_ok hId
+          obtain ⟨⟨us', rem'⟩, hRest, h2⟩ := except_bind_ok h1
+          injection h2 with hp; injection hp with hus hrem; subst hus; subst hrem
+          exact .some hk hkId (parseLvlParamsRest_sound fuel hRest)
+      · next hnk =>
+          injection h with hp; injection hp with hus hrem; subst hus; subst hrem
+          exact .none (Or.inr ⟨t, rest, rfl, hnk⟩)
+
 /-! ## 2b. Structurally Recursive Cofibration Parser (`CofFns` + `parseCofAll`) -/
 
 structure CofFns where
@@ -325,10 +541,11 @@ private def ParseFnsSound (fns : ParseFns) : Prop :=
 
 /-- Single-token dispatch for `F3` surface expression forms (`U`, `El`, `lift`, codes, `Glue`). -/
 private def parseF3Expr? (fns : ParseFns) (cof : List Tok → Except FrontErr (SCof × List Tok))
+    (lvlAtom : List Tok → Except FrontErr (SLvl × List Tok))
     (t : Tok) (rest : List Tok) : Option (Except FrontErr (SExpr × List Tok)) :=
   match t.kind with
   | .kwU => some do
-      let (_, l, rem) ← expectNatLit rest
+      let (l, rem) ← lvlAtom rest
       .ok (.u l, rem)
   | .kwEl => some do
       let (a, rem) ← fns.atom rest
@@ -337,20 +554,20 @@ private def parseF3Expr? (fns : ParseFns) (cof : List Tok → Except FrontErr (S
       let (a, rem) ← fns.atom rest
       .ok (.lift a, rem)
   | .kwCEmpty => some do
-      let (_, l, rem) ← expectNatLit rest
+      let (l, rem) ← lvlAtom rest
       .ok (.cEmpty l, rem)
   | .kwCUnit => some do
-      let (_, l, rem) ← expectNatLit rest
+      let (l, rem) ← lvlAtom rest
       .ok (.cUnit l, rem)
   | .kwCBool => some do
-      let (_, l, rem) ← expectNatLit rest
+      let (l, rem) ← lvlAtom rest
       .ok (.cBool l, rem)
   | .kwCNat => some do
-      let (_, l, rem) ← expectNatLit rest
+      let (l, rem) ← lvlAtom rest
       .ok (.cNat l, rem)
   | .kwCU => some do
-      let (_, l, ts1) ← expectNatLit rest
-      let (_, j, rem) ← expectNatLit ts1
+      let (l, ts1) ← lvlAtom rest
+      let (j, rem) ← lvlAtom ts1
       .ok (.cU l j, rem)
   | .kwCSum => some do
       let (a, ts1) ← fns.atom rest
@@ -458,7 +675,7 @@ private def parseF3Expr? (fns : ParseFns) (cof : List Tok → Except FrontErr (S
       let (xs, rem) ← fns.atom ts13
       .ok (.listRec x C z h tl r c xs, rem)
   | .kwCS1 => some do
-      let (_, l, rem) ← expectNatLit rest
+      let (l, rem) ← lvlAtom rest
       .ok (.cS1 l, rem)
   | .kwLoop => some do
       let (r, rem) ← parseDim rest
@@ -555,20 +772,21 @@ private def parseF3Expr? (fns : ParseFns) (cof : List Tok → Except FrontErr (S
 
 private theorem parseF3Expr?_sound {fns : ParseFns}
     {cof : List Tok → Except FrontErr (SCof × List Tok)}
+    {lvlAtom : List Tok → Except FrontErr (SLvl × List Tok)}
     (hfns : ParseFnsSound fns)
     (hcof : ∀ {ts rem c}, cof ts = .ok (c, rem) → ParsesCof ts c rem)
+    (hlvl : ∀ {ts rem l}, lvlAtom ts = .ok (l, rem) → ParsesLvlAtom ts l rem)
     {t : Tok} {rest rem : List Tok} {e : SExpr}
-    (h : parseF3Expr? fns cof t rest = some (.ok (e, rem))) :
+    (h : parseF3Expr? fns cof lvlAtom t rest = some (.ok (e, rem))) :
     ParsesExpr (t :: rest) e rem := by
   have ⟨ihExpr, _, _, ihAtom⟩ := hfns
   unfold parseF3Expr? at h
   split at h
   · next hk =>
       injection h with h
-      obtain ⟨⟨_, l, rem'⟩, hL, h1⟩ := except_bind_ok h
-      obtain ⟨tN, rfl, hkN, _⟩ := expectNatLit_ok hL
+      obtain ⟨⟨l, rem'⟩, hL, h1⟩ := except_bind_ok h
       injection h1 with hp; injection hp with he hrem; subst he; subst hrem
-      exact .u hk hkN
+      exact .u hk (hlvl hL)
   · next hk =>
       injection h with h
       obtain ⟨⟨a, rem'⟩, hA, h1⟩ := except_bind_ok h
@@ -581,36 +799,30 @@ private theorem parseF3Expr?_sound {fns : ParseFns}
       exact .lift hk (ihAtom hA)
   · next hk =>
       injection h with h
-      obtain ⟨⟨_, l, rem'⟩, hL, h1⟩ := except_bind_ok h
-      obtain ⟨tN, rfl, hkN, _⟩ := expectNatLit_ok hL
+      obtain ⟨⟨l, rem'⟩, hL, h1⟩ := except_bind_ok h
       injection h1 with hp; injection hp with he hrem; subst he; subst hrem
-      exact .cEmpty hk hkN
+      exact .cEmpty hk (hlvl hL)
   · next hk =>
       injection h with h
-      obtain ⟨⟨_, l, rem'⟩, hL, h1⟩ := except_bind_ok h
-      obtain ⟨tN, rfl, hkN, _⟩ := expectNatLit_ok hL
+      obtain ⟨⟨l, rem'⟩, hL, h1⟩ := except_bind_ok h
       injection h1 with hp; injection hp with he hrem; subst he; subst hrem
-      exact .cUnit hk hkN
+      exact .cUnit hk (hlvl hL)
   · next hk =>
       injection h with h
-      obtain ⟨⟨_, l, rem'⟩, hL, h1⟩ := except_bind_ok h
-      obtain ⟨tN, rfl, hkN, _⟩ := expectNatLit_ok hL
+      obtain ⟨⟨l, rem'⟩, hL, h1⟩ := except_bind_ok h
       injection h1 with hp; injection hp with he hrem; subst he; subst hrem
-      exact .cBool hk hkN
+      exact .cBool hk (hlvl hL)
   · next hk =>
       injection h with h
-      obtain ⟨⟨_, l, rem'⟩, hL, h1⟩ := except_bind_ok h
-      obtain ⟨tN, rfl, hkN, _⟩ := expectNatLit_ok hL
+      obtain ⟨⟨l, rem'⟩, hL, h1⟩ := except_bind_ok h
       injection h1 with hp; injection hp with he hrem; subst he; subst hrem
-      exact .cNat hk hkN
+      exact .cNat hk (hlvl hL)
   · next hk =>
       injection h with h
-      obtain ⟨⟨_, l, ts1⟩, hL, h1⟩ := except_bind_ok h
-      obtain ⟨tL, rfl, hkL, _⟩ := expectNatLit_ok hL
-      obtain ⟨⟨_, j, rem'⟩, hJ, h2⟩ := except_bind_ok h1
-      obtain ⟨tJ, rfl, hkJ, _⟩ := expectNatLit_ok hJ
+      obtain ⟨⟨l, ts1⟩, hL, h1⟩ := except_bind_ok h
+      obtain ⟨⟨j, rem'⟩, hJ, h2⟩ := except_bind_ok h1
       injection h2 with hp; injection hp with he hrem; subst he; subst hrem
-      exact .cU hk hkL hkJ
+      exact .cU hk (hlvl hL) (hlvl hJ)
   · next hk =>
       injection h with h
       obtain ⟨⟨a, ts1⟩, hA, h1⟩ := except_bind_ok h
@@ -790,10 +1002,9 @@ private theorem parseF3Expr?_sound {fns : ParseFns}
         hkLp2 hkH hkT hkR hkDot2 (ihExpr hSc) hkRp2 (ihAtom hXs)
   · next hk =>
       injection h with h
-      obtain ⟨⟨_, l, rem'⟩, hL, h1⟩ := except_bind_ok h
-      obtain ⟨tN, rfl, hkN, _⟩ := expectNatLit_ok hL
+      obtain ⟨⟨l, rem'⟩, hL, h1⟩ := except_bind_ok h
       injection h1 with hp; injection hp with he hrem; subst he; subst hrem
-      exact .cS1 hk hkN
+      exact .cS1 hk (hlvl hL)
   · next hk =>
       injection h with h
       obtain ⟨⟨r, rem'⟩, hR, h1⟩ := except_bind_ok h
@@ -953,6 +1164,7 @@ private theorem parseF3Expr?_sound {fns : ParseFns}
 
 /-- Single-token dispatch for `F1`/`F2` expression forms, falling back to `parseF3Expr?` and `fns.app`. -/
 private def parseExprStep (fns : ParseFns) (cof : List Tok → Except FrontErr (SCof × List Tok))
+    (lvlAtom : List Tok → Except FrontErr (SLvl × List Tok))
     (ts : List Tok) : Except FrontErr (SExpr × List Tok) :=
   match ts with
   | [] => .error (.unexpectedEof ⟨0, 0⟩)
@@ -1134,16 +1346,18 @@ private def parseExprStep (fns : ParseFns) (cof : List Tok → Except FrontErr (
           let (b, rem) ← fns.atom ts10
           .ok (.hcom A r r' φ j t1 b, rem)
       | _ =>
-          match parseF3Expr? fns cof t rest with
+          match parseF3Expr? fns cof lvlAtom t rest with
           | some res => res
           | none => fns.app (t :: rest)
 
 private theorem parseExprStep_sound {fns : ParseFns}
     {cof : List Tok → Except FrontErr (SCof × List Tok)}
+    {lvlAtom : List Tok → Except FrontErr (SLvl × List Tok)}
     (hfns : ParseFnsSound fns)
     (hcof : ∀ {ts rem c}, cof ts = .ok (c, rem) → ParsesCof ts c rem)
+    (hlvl : ∀ {ts rem l}, lvlAtom ts = .ok (l, rem) → ParsesLvlAtom ts l rem)
     {ts rem : List Tok} {e : SExpr}
-    (h : parseExprStep fns cof ts = .ok (e, rem)) : ParsesExpr ts e rem := by
+    (h : parseExprStep fns cof lvlAtom ts = .ok (e, rem)) : ParsesExpr ts e rem := by
   have ⟨ihExpr, ihApp, _, ihAtom⟩ := hfns
   cases ts with
   | nil => simp [parseExprStep] at h
@@ -1431,12 +1645,12 @@ private theorem parseExprStep_sound {fns : ParseFns}
           injection h11 with hp; injection hp with he hrem; subst he; subst hrem
           exact .hcom hk (ihAtom hA) (parseDim_sound hr) (parseDim_sound hr') hkLb
             (hcof hφ) hkArr hkId2 hkDot2 (ihExpr ht1) hkRb (ihAtom hb)
-      · cases h3 : parseF3Expr? fns cof t rest with
+      · cases h3 : parseF3Expr? fns cof lvlAtom t rest with
         | some res =>
             rw [h3] at h
             dsimp only at h
             rw [h] at h3
-            exact parseF3Expr?_sound hfns hcof h3
+            exact parseF3Expr?_sound hfns hcof hlvl h3
         | none =>
             rw [h3] at h
             exact .app (ihApp h)
@@ -1463,8 +1677,9 @@ private def parseAtomStep (fns : ParseFns) (dotFuel : Nat) (ts : List Tok) :
       | .kwNorth => .ok (.north, rest)
       | .kwSouth => .ok (.south, rest)
       | .ident x0 => do
-          let (xs, rem) ← parseDotNames dotFuel rest
-          .ok (mkQualExpr x0 xs, rem)
+          let (xs, ts1) ← parseDotNames dotFuel rest
+          let (ls, rem) ← parseOptLvlInst dotFuel ts1
+          .ok (mkQualExpr x0 xs ls, rem)
       | .lparen => do
           let (e1, ts1) ← fns.expr rest
           match ts1 with
@@ -1507,9 +1722,10 @@ private theorem parseAtomStep_sound {fns : ParseFns} {dotFuel : Nat}
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .north hk
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .south hk
       · next x0 hk =>
-          obtain ⟨⟨xs, rem'⟩, hDot, h1⟩ := except_bind_ok h
-          injection h1 with hp; injection hp with he hrem; subst he; subst hrem
-          exact .ident hk (parseDotNames_sound dotFuel hDot)
+          obtain ⟨⟨xs, ts1⟩, hDot, h1⟩ := except_bind_ok h
+          obtain ⟨⟨ls, rem'⟩, hInst, h2⟩ := except_bind_ok h1
+          injection h2 with hp; injection hp with he hrem; subst he; subst hrem
+          exact .ident hk (parseDotNames_sound dotFuel hDot) (parseOptLvlInst_sound hInst)
       · next hk =>
           obtain ⟨⟨e1, ts1⟩, hE1, h1⟩ := except_bind_ok h
           cases ts1 with
@@ -1544,7 +1760,8 @@ def parseAll : Nat → ParseFns
   | fuel + 1 =>
       let prev := parseAll fuel
       let cof := (parseCofAll (fuel + 1)).cof
-      { expr := parseExprStep prev cof
+      let lvlAtom := (parseLvlAll (fuel + 1)).atom
+      { expr := parseExprStep prev cof lvlAtom
         app := fun ts => do
           let (head, ts1) ← prev.atom ts
           prev.appRest head ts1
@@ -1573,7 +1790,7 @@ private theorem parseAll_sound : ∀ (fuel : Nat), ParseFnsSound (parseAll fuel)
       have ⟨_, _, ihAppRest, ihAtom⟩ := hPrev
       refine ⟨?_, ?_, ?_, ?_⟩
       · intro ts rem e h
-        exact parseExprStep_sound hPrev (parseCofAll_sound (fuel + 1)).1 h
+        exact parseExprStep_sound hPrev (parseCofAll_sound (fuel + 1)).1 (parseLvlAll_sound (fuel + 1)).1 h
       · intro ts rem e h
         simp only [parseAll] at h
         obtain ⟨⟨head, ts1⟩, hAt, hRest⟩ := except_bind_ok h
@@ -1613,31 +1830,35 @@ def parseDecl (fuel : Nat) (ts : List Tok) : Except FrontErr (SDecl × List Tok)
   | t :: rest =>
       match t.kind with
       | .kwDef => do
-          let (_, x, ts1) ← expectIdent rest
+          let (_, x, ts0) ← expectIdent rest
+          let (us, ts1) ← parseOptLvlParams fuel ts0
           let (_, ts2) ← expectTok .colon ts1
           let (ty, ts3) ← expr ts2
           let (_, ts4) ← expectTok .colonEq ts3
           let (body, rem) ← expr ts4
-          .ok ({ span := t.span, kind := .defDecl, name := x, ty := ty, body := some body }, rem)
+          .ok ({ span := t.span, kind := .defDecl, name := x, levelParams := us, ty := ty, body := some body }, rem)
       | .kwOpaque => do
-          let (_, x, ts1) ← expectIdent rest
+          let (_, x, ts0) ← expectIdent rest
+          let (us, ts1) ← parseOptLvlParams fuel ts0
           let (_, ts2) ← expectTok .colon ts1
           let (ty, ts3) ← expr ts2
           let (_, ts4) ← expectTok .colonEq ts3
           let (body, rem) ← expr ts4
-          .ok ({ span := t.span, kind := .opaqueDecl, name := x, ty := ty, body := some body }, rem)
+          .ok ({ span := t.span, kind := .opaqueDecl, name := x, levelParams := us, ty := ty, body := some body }, rem)
       | .kwTheorem => do
-          let (_, x, ts1) ← expectIdent rest
+          let (_, x, ts0) ← expectIdent rest
+          let (us, ts1) ← parseOptLvlParams fuel ts0
           let (_, ts2) ← expectTok .colon ts1
           let (ty, ts3) ← expr ts2
           let (_, ts4) ← expectTok .colonEq ts3
           let (body, rem) ← expr ts4
-          .ok ({ span := t.span, kind := .theoremDecl, name := x, ty := ty, body := some body }, rem)
+          .ok ({ span := t.span, kind := .theoremDecl, name := x, levelParams := us, ty := ty, body := some body }, rem)
       | .kwAxiom => do
-          let (_, x, ts1) ← expectIdent rest
+          let (_, x, ts0) ← expectIdent rest
+          let (us, ts1) ← parseOptLvlParams fuel ts0
           let (_, ts2) ← expectTok .colon ts1
           let (ty, rem) ← expr ts2
-          .ok ({ span := t.span, kind := .axiomDecl, name := x, ty := ty, body := none }, rem)
+          .ok ({ span := t.span, kind := .axiomDecl, name := x, levelParams := us, ty := ty, body := none }, rem)
       | _ => .error (.expectedToken t.span)
 
 theorem parseDecl_sound {fuel : Nat} {ts rem : List Tok} {d : SDecl}
@@ -1651,46 +1872,50 @@ theorem parseDecl_sound {fuel : Nat} {ts rem : List Tok} {d : SDecl}
       simp only [parseDecl] at h
       split at h
       · next hk =>
-          obtain ⟨⟨_, x, ts1⟩, hId, h1⟩ := except_bind_ok h
+          obtain ⟨⟨_, x, ts0⟩, hId, h1⟩ := except_bind_ok h
           obtain ⟨tId, rfl, hkId, _⟩ := expectIdent_ok hId
-          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1
+          obtain ⟨⟨us, ts1⟩, hUs, h1'⟩ := except_bind_ok h1
+          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1'
           obtain ⟨tCol, rfl, hkCol, _⟩ := expectTok_ok hCol
           obtain ⟨⟨ty, ts3⟩, hTy, h3⟩ := except_bind_ok h2
           obtain ⟨⟨_, ts4⟩, hCe, h4⟩ := except_bind_ok h3
           obtain ⟨tCe, rfl, hkCe, _⟩ := expectTok_ok hCe
           obtain ⟨⟨body, rem'⟩, hB, h5⟩ := except_bind_ok h4
           injection h5 with hp; injection hp with hd hrem; subst hd; subst hrem
-          exact .defDecl hk hkId hkCol (hExpr hTy) hkCe (hExpr hB)
+          exact .defDecl hk hkId (parseOptLvlParams_sound hUs) hkCol (hExpr hTy) hkCe (hExpr hB)
       · next hk =>
-          obtain ⟨⟨_, x, ts1⟩, hId, h1⟩ := except_bind_ok h
+          obtain ⟨⟨_, x, ts0⟩, hId, h1⟩ := except_bind_ok h
           obtain ⟨tId, rfl, hkId, _⟩ := expectIdent_ok hId
-          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1
+          obtain ⟨⟨us, ts1⟩, hUs, h1'⟩ := except_bind_ok h1
+          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1'
           obtain ⟨tCol, rfl, hkCol, _⟩ := expectTok_ok hCol
           obtain ⟨⟨ty, ts3⟩, hTy, h3⟩ := except_bind_ok h2
           obtain ⟨⟨_, ts4⟩, hCe, h4⟩ := except_bind_ok h3
           obtain ⟨tCe, rfl, hkCe, _⟩ := expectTok_ok hCe
           obtain ⟨⟨body, rem'⟩, hB, h5⟩ := except_bind_ok h4
           injection h5 with hp; injection hp with hd hrem; subst hd; subst hrem
-          exact .opaqueDecl hk hkId hkCol (hExpr hTy) hkCe (hExpr hB)
+          exact .opaqueDecl hk hkId (parseOptLvlParams_sound hUs) hkCol (hExpr hTy) hkCe (hExpr hB)
       · next hk =>
-          obtain ⟨⟨_, x, ts1⟩, hId, h1⟩ := except_bind_ok h
+          obtain ⟨⟨_, x, ts0⟩, hId, h1⟩ := except_bind_ok h
           obtain ⟨tId, rfl, hkId, _⟩ := expectIdent_ok hId
-          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1
+          obtain ⟨⟨us, ts1⟩, hUs, h1'⟩ := except_bind_ok h1
+          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1'
           obtain ⟨tCol, rfl, hkCol, _⟩ := expectTok_ok hCol
           obtain ⟨⟨ty, ts3⟩, hTy, h3⟩ := except_bind_ok h2
           obtain ⟨⟨_, ts4⟩, hCe, h4⟩ := except_bind_ok h3
           obtain ⟨tCe, rfl, hkCe, _⟩ := expectTok_ok hCe
           obtain ⟨⟨body, rem'⟩, hB, h5⟩ := except_bind_ok h4
           injection h5 with hp; injection hp with hd hrem; subst hd; subst hrem
-          exact .theoremDecl hk hkId hkCol (hExpr hTy) hkCe (hExpr hB)
+          exact .theoremDecl hk hkId (parseOptLvlParams_sound hUs) hkCol (hExpr hTy) hkCe (hExpr hB)
       · next hk =>
-          obtain ⟨⟨_, x, ts1⟩, hId, h1⟩ := except_bind_ok h
+          obtain ⟨⟨_, x, ts0⟩, hId, h1⟩ := except_bind_ok h
           obtain ⟨tId, rfl, hkId, _⟩ := expectIdent_ok hId
-          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1
+          obtain ⟨⟨us, ts1⟩, hUs, h1'⟩ := except_bind_ok h1
+          obtain ⟨⟨_, ts2⟩, hCol, h2⟩ := except_bind_ok h1'
           obtain ⟨tCol, rfl, hkCol, _⟩ := expectTok_ok hCol
           obtain ⟨⟨ty, rem'⟩, hTy, h3⟩ := except_bind_ok h2
           injection h3 with hp; injection hp with hd hrem; subst hd; subst hrem
-          exact .axiomDecl hk hkId hkCol (hExpr hTy)
+          exact .axiomDecl hk hkId (parseOptLvlParams_sound hUs) hkCol (hExpr hTy)
       · cases h
 
 def parseImports (nameFuel : Nat) : Nat → List Tok → Except FrontErr (List (Span × ModName) × List Tok)

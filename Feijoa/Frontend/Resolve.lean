@@ -597,319 +597,355 @@ inductive ElabCof : (dctx : List Name) → SCof → Cof dctx.length → Prop whe
   | all {dctx i sa a} :
       ElabCof (i :: dctx) sa a → ElabCof dctx (.all i sa) (.call a)
 
+/-- Declarative universe-level elaboration relation against declaration level parameters `lctx`. -/
+inductive ElabLvl (lctx : List Name) : SLvl → Lvl → Prop where
+  | nat {n} : ElabLvl lctx (.nat n) (.ofNat n)
+  | var {x} {i : Fin lctx.length} :
+      lookupLocal lctx x = some i → ElabLvl lctx (.var x) (.lvar i.val)
+  | succ {sl l} : ElabLvl lctx sl l → ElabLvl lctx (.succ sl) (.succ l)
+  | lmax {sa sb a b} :
+      ElabLvl lctx sa a → ElabLvl lctx sb b → ElabLvl lctx (.lmax sa sb) (.lmax a b)
+
+/-- Declarative elaboration of a level instantiation list. -/
+inductive ElabLvls (lctx : List Name) : List SLvl → List Lvl → Prop where
+  | nil : ElabLvls lctx [] []
+  | cons {sl sls l ls} :
+      ElabLvl lctx sl l → ElabLvls lctx sls ls → ElabLvls lctx (sl :: sls) (l :: ls)
+
+/-- Pairwise distinctness of declaration level parameter names. -/
+def DistinctNames : List Name → Prop
+  | [] => True
+  | x :: xs => (∀ y ∈ xs, x ≠ y) ∧ DistinctNames xs
+
 mutual
   /-- Declarative `V1` surface-to-core type elaboration relation. -/
-  inductive ElabTy (syms : List SymEntry) (curMod : ModName) (impMods : List ModName) :
+  inductive ElabTy (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
+      (lctx : List Name) :
       (dctx tctx : List Name) → SExpr → Ty dctx.length tctx.length → Prop where
-    | empty {dctx tctx} : ElabTy syms curMod impMods dctx tctx .empty .empty
-    | unit {dctx tctx} : ElabTy syms curMod impMods dctx tctx .unit .unit
-    | bool {dctx tctx} : ElabTy syms curMod impMods dctx tctx .bool .bool
-    | nat {dctx tctx} : ElabTy syms curMod impMods dctx tctx .nat .nat
+    | empty {dctx tctx} : ElabTy syms curMod impMods lctx dctx tctx .empty .empty
+    | unit {dctx tctx} : ElabTy syms curMod impMods lctx dctx tctx .unit .unit
+    | bool {dctx tctx} : ElabTy syms curMod impMods lctx dctx tctx .bool .bool
+    | nat {dctx tctx} : ElabTy syms curMod impMods lctx dctx tctx .nat .nat
     | sum {dctx tctx sA sB A B} :
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTy syms curMod impMods dctx tctx sB B →
-        ElabTy syms curMod impMods dctx tctx (.sum sA sB) (.sum A B)
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx tctx sB B →
+        ElabTy syms curMod impMods lctx dctx tctx (.sum sA sB) (.sum A B)
     | pi {dctx tctx x sA sB A B} :
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTy syms curMod impMods dctx (x :: tctx) sB B →
-        ElabTy syms curMod impMods dctx tctx (.pi x sA sB) (.pi A B)
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sB B →
+        ElabTy syms curMod impMods lctx dctx tctx (.pi x sA sB) (.pi A B)
     | sigma {dctx tctx x sA sB A B} :
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTy syms curMod impMods dctx (x :: tctx) sB B →
-        ElabTy syms curMod impMods dctx tctx (.sigma x sA sB) (.sigma A B)
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sB B →
+        ElabTy syms curMod impMods lctx dctx tctx (.sigma x sA sB) (.sigma A B)
     | pathP {dctx tctx i sA sa0 sa1 A a0 a1} :
-        ElabTy syms curMod impMods (i :: dctx) tctx sA A →
-        ElabTm syms curMod impMods dctx tctx sa0 a0 →
-        ElabTm syms curMod impMods dctx tctx sa1 a1 →
-        ElabTy syms curMod impMods dctx tctx (.pathP i sA sa0 sa1) (.pathP A a0 a1)
-    | u {dctx tctx l} :
-        ElabTy syms curMod impMods dctx tctx (.u l) (.u (.ofNat l))
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sA A →
+        ElabTm syms curMod impMods lctx dctx tctx sa0 a0 →
+        ElabTm syms curMod impMods lctx dctx tctx sa1 a1 →
+        ElabTy syms curMod impMods lctx dctx tctx (.pathP i sA sa0 sa1) (.pathP A a0 a1)
+    | u {dctx tctx sl l} :
+        ElabLvl lctx sl l →
+        ElabTy syms curMod impMods lctx dctx tctx (.u sl) (.u l)
     | el {dctx tctx sa a} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTy syms curMod impMods dctx tctx (.el sa) (.el a)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTy syms curMod impMods lctx dctx tctx (.el sa) (.el a)
     | glue {dctx tctx sφ sT se sB φ T e B} :
         ElabCof dctx sφ φ →
-        ElabTy syms curMod impMods dctx tctx sT T →
-        ElabTm syms curMod impMods dctx tctx se e →
-        ElabTy syms curMod impMods dctx tctx sB B →
-        ElabTy syms curMod impMods dctx tctx (.glue sφ sT se sB) (.glue φ T e B)
+        ElabTy syms curMod impMods lctx dctx tctx sT T →
+        ElabTm syms curMod impMods lctx dctx tctx se e →
+        ElabTy syms curMod impMods lctx dctx tctx sB B →
+        ElabTy syms curMod impMods lctx dctx tctx (.glue sφ sT se sB) (.glue φ T e B)
     | list {dctx tctx sA A} :
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTy syms curMod impMods dctx tctx (.list sA) (.list A)
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx tctx (.list sA) (.list A)
     | s1 {dctx tctx} :
-        ElabTy syms curMod impMods dctx tctx .s1 .s1
+        ElabTy syms curMod impMods lctx dctx tctx .s1 .s1
     | susp {dctx tctx sA A} :
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTy syms curMod impMods dctx tctx (.susp sA) (.susp A)
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx tctx (.susp sA) (.susp A)
     | trunc {dctx tctx sA A} :
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTy syms curMod impMods dctx tctx (.trunc sA) (.trunc A)
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx tctx (.trunc sA) (.trunc A)
 
   /-- Declarative `V1` surface-to-core term elaboration relation. -/
-  inductive ElabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName) :
+  inductive ElabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
+      (lctx : List Name) :
       (dctx tctx : List Name) → SExpr → Tm dctx.length tctx.length → Prop where
     | var_local {dctx tctx x idx} :
         lookupLocal tctx x = some idx →
-        ElabTm syms curMod impMods dctx tctx (.var x) (.var idx)
-    | var_global {dctx tctx x c} :
+        ElabTm syms curMod impMods lctx dctx tctx (.var x []) (.var idx)
+    | var_global {dctx tctx x sls c ls} :
         lookupLocal tctx x = none →
         ResolvesGlobal syms curMod impMods x c →
-        ElabTm syms curMod impMods dctx tctx (.var x) (.const c [])
-    | qvar {dctx tctx mod x c} :
+        ElabLvls lctx sls ls →
+        ElabTm syms curMod impMods lctx dctx tctx (.var x sls) (.const c ls)
+    | qvar {dctx tctx mod x sls c ls} :
         ResolvesQualGlobal syms curMod impMods mod x c →
-        ElabTm syms curMod impMods dctx tctx (.qvar mod x) (.const c [])
+        ElabLvls lctx sls ls →
+        ElabTm syms curMod impMods lctx dctx tctx (.qvar mod x sls) (.const c ls)
     | emptyRec {dctx tctx x sC st C t} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.emptyRec x sC st) (.emptyRec C t)
-    | tt {dctx tctx} : ElabTm syms curMod impMods dctx tctx .tt .tt
-    | true {dctx tctx} : ElabTm syms curMod impMods dctx tctx .true .true
-    | false {dctx tctx} : ElabTm syms curMod impMods dctx tctx .false .false
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.emptyRec x sC st) (.emptyRec C t)
+    | tt {dctx tctx} : ElabTm syms curMod impMods lctx dctx tctx .tt .tt
+    | true {dctx tctx} : ElabTm syms curMod impMods lctx dctx tctx .true .true
+    | false {dctx tctx} : ElabTm syms curMod impMods lctx dctx tctx .false .false
     | boolRec {dctx tctx x sC st su0 su1 C t u0 u1} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx su0 u0 →
-        ElabTm syms curMod impMods dctx tctx su1 u1 →
-        ElabTm syms curMod impMods dctx tctx (.boolRec x sC st su0 su1) (.boolRec C t u0 u1)
-    | zero {dctx tctx} : ElabTm syms curMod impMods dctx tctx .zero .zero
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx su0 u0 →
+        ElabTm syms curMod impMods lctx dctx tctx su1 u1 →
+        ElabTm syms curMod impMods lctx dctx tctx (.boolRec x sC st su0 su1) (.boolRec C t u0 u1)
+    | zero {dctx tctx} : ElabTm syms curMod impMods lctx dctx tctx .zero .zero
     | succ {dctx tctx st t} :
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.succ st) (.succ t)
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.succ st) (.succ t)
     | natRec {dctx tctx x sC sz k r ss st C z s t} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx tctx sz z →
-        ElabTm syms curMod impMods dctx (r :: k :: tctx) ss s →
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.natRec x sC sz k r ss st) (.natRec C z s t)
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx tctx sz z →
+        ElabTm syms curMod impMods lctx dctx (r :: k :: tctx) ss s →
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.natRec x sC sz k r ss st) (.natRec C z s t)
     | inl {dctx tctx st t} :
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.inl st) (.inl t)
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.inl st) (.inl t)
     | inr {dctx tctx st t} :
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.inr st) (.inr t)
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.inr st) (.inr t)
     | sumRec {dctx tctx x sC a su b sv st C u v t} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx (a :: tctx) su u →
-        ElabTm syms curMod impMods dctx (b :: tctx) sv v →
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.sumRec x sC a su b sv st) (.sumRec C u v t)
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx (a :: tctx) su u →
+        ElabTm syms curMod impMods lctx dctx (b :: tctx) sv v →
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.sumRec x sC a su b sv st) (.sumRec C u v t)
     | lam {dctx tctx x sA st A t} :
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTm syms curMod impMods dctx (x :: tctx) st t →
-        ElabTm syms curMod impMods dctx tctx (.lam x sA st) (.lam A t)
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTm syms curMod impMods lctx dctx (x :: tctx) st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.lam x sA st) (.lam A t)
     | app {dctx tctx sf su f u} :
-        ElabTm syms curMod impMods dctx tctx sf f →
-        ElabTm syms curMod impMods dctx tctx su u →
-        ElabTm syms curMod impMods dctx tctx (.app sf su) (.app f u)
+        ElabTm syms curMod impMods lctx dctx tctx sf f →
+        ElabTm syms curMod impMods lctx dctx tctx su u →
+        ElabTm syms curMod impMods lctx dctx tctx (.app sf su) (.app f u)
     | pair {dctx tctx st su t u} :
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx su u →
-        ElabTm syms curMod impMods dctx tctx (.pair st su) (.pair t u)
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx su u →
+        ElabTm syms curMod impMods lctx dctx tctx (.pair st su) (.pair t u)
     | fst {dctx tctx sp p} :
-        ElabTm syms curMod impMods dctx tctx sp p →
-        ElabTm syms curMod impMods dctx tctx (.fst sp) (.fst p)
+        ElabTm syms curMod impMods lctx dctx tctx sp p →
+        ElabTm syms curMod impMods lctx dctx tctx (.fst sp) (.fst p)
     | snd {dctx tctx sp p} :
-        ElabTm syms curMod impMods dctx tctx sp p →
-        ElabTm syms curMod impMods dctx tctx (.snd sp) (.snd p)
+        ElabTm syms curMod impMods lctx dctx tctx sp p →
+        ElabTm syms curMod impMods lctx dctx tctx (.snd sp) (.snd p)
     | plam {dctx tctx i st t} :
-        ElabTm syms curMod impMods (i :: dctx) tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.plam i st) (.plam t)
+        ElabTm syms curMod impMods lctx (i :: dctx) tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.plam i st) (.plam t)
     | papp {dctx tctx sp sr p r} :
-        ElabTm syms curMod impMods dctx tctx sp p →
+        ElabTm syms curMod impMods lctx dctx tctx sp p →
         ElabDim dctx sr r →
-        ElabTm syms curMod impMods dctx tctx (.papp sp sr) (.papp p r)
+        ElabTm syms curMod impMods lctx dctx tctx (.papp sp sr) (.papp p r)
     | abort {dctx tctx} :
-        ElabTm syms curMod impMods dctx tctx .abort .abort
+        ElabTm syms curMod impMods lctx dctx tctx .abort .abort
     | split {dctx tctx sφ st sψ su φ t ψ u} :
         ElabCof dctx sφ φ →
-        ElabTm syms curMod impMods dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx st t →
         ElabCof dctx sψ ψ →
-        ElabTm syms curMod impMods dctx tctx su u →
-        ElabTm syms curMod impMods dctx tctx (.split sφ st sψ su) (.split φ t ψ u)
+        ElabTm syms curMod impMods lctx dctx tctx su u →
+        ElabTm syms curMod impMods lctx dctx tctx (.split sφ st sψ su) (.split φ t ψ u)
     | com {dctx tctx i sA sr sr' sφ j st sb A r r' φ t b} :
-        ElabTy syms curMod impMods (i :: dctx) tctx sA A →
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sA A →
         ElabDim dctx sr r →
         ElabDim dctx sr' r' →
         ElabCof dctx sφ φ →
-        ElabTm syms curMod impMods (j :: dctx) tctx st t →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.com i sA sr sr' sφ j st sb) (.com A r r' φ t b)
+        ElabTm syms curMod impMods lctx (j :: dctx) tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.com i sA sr sr' sφ j st sb) (.com A r r' φ t b)
     | fhcom {dctx tctx sA sr sr' sφ j st sb A r r' φ t b} :
-        ElabTy syms curMod impMods dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
         ElabDim dctx sr r →
         ElabDim dctx sr' r' →
         ElabCof dctx sφ φ →
-        ElabTm syms curMod impMods (j :: dctx) tctx st t →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.fhcom sA sr sr' sφ j st sb) (.fhcom A r r' φ t b)
+        ElabTm syms curMod impMods lctx (j :: dctx) tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.fhcom sA sr sr' sφ j st sb) (.fhcom A r r' φ t b)
     | coe {dctx tctx i sA sr sr' sb A r r' b} :
-        ElabTy syms curMod impMods (i :: dctx) tctx sA A →
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sA A →
         ElabDim dctx sr r →
         ElabDim dctx sr' r' →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.coe i sA sr sr' sb) (Tm.coe A r r' b)
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.coe i sA sr sr' sb) (Tm.coe A r r' b)
     | hcom {dctx tctx sA sr sr' sφ j st sb A r r' φ t b} :
-        ElabTy syms curMod impMods dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
         ElabDim dctx sr r →
         ElabDim dctx sr' r' →
         ElabCof dctx sφ φ →
-        ElabTm syms curMod impMods (j :: dctx) tctx st t →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.hcom sA sr sr' sφ j st sb) (Tm.hcom A r r' φ t b)
+        ElabTm syms curMod impMods lctx (j :: dctx) tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.hcom sA sr sr' sφ j st sb) (Tm.hcom A r r' φ t b)
     | ann {dctx tctx st sA t A} :
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTy syms curMod impMods dctx tctx sA A →
-        ElabTm syms curMod impMods dctx tctx (.ann st sA) (.ann t A)
-    | cEmpty {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cEmpty l) (.cEmpty (.ofNat l))
-    | cUnit {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cUnit l) (.cUnit (.ofNat l))
-    | cBool {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cBool l) (.cBool (.ofNat l))
-    | cNat {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cNat l) (.cNat (.ofNat l))
-    | cU {dctx tctx l j} :
-        ElabTm syms curMod impMods dctx tctx (.cU l j) (.cU (.ofNat l) (.ofNat j))
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTm syms curMod impMods lctx dctx tctx (.ann st sA) (.ann t A)
+    | cEmpty {dctx tctx sl l} :
+        ElabLvl lctx sl l →
+        ElabTm syms curMod impMods lctx dctx tctx (.cEmpty sl) (.cEmpty l)
+    | cUnit {dctx tctx sl l} :
+        ElabLvl lctx sl l →
+        ElabTm syms curMod impMods lctx dctx tctx (.cUnit sl) (.cUnit l)
+    | cBool {dctx tctx sl l} :
+        ElabLvl lctx sl l →
+        ElabTm syms curMod impMods lctx dctx tctx (.cBool sl) (.cBool l)
+    | cNat {dctx tctx sl l} :
+        ElabLvl lctx sl l →
+        ElabTm syms curMod impMods lctx dctx tctx (.cNat sl) (.cNat l)
+    | cU {dctx tctx sl sj l j} :
+        ElabLvl lctx sl l →
+        ElabLvl lctx sj j →
+        ElabTm syms curMod impMods lctx dctx tctx (.cU sl sj) (.cU l j)
     | cSum {dctx tctx sa sb a b} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.cSum sa sb) (.cSum a b)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.cSum sa sb) (.cSum a b)
     | cPi {dctx tctx x sa sb a b} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx (x :: tctx) sb b →
-        ElabTm syms curMod impMods dctx tctx (.cPi x sa sb) (.cPi a b)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx (x :: tctx) sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.cPi x sa sb) (.cPi a b)
     | cSigma {dctx tctx x sa sb a b} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx (x :: tctx) sb b →
-        ElabTm syms curMod impMods dctx tctx (.cSigma x sa sb) (.cSigma a b)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx (x :: tctx) sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.cSigma x sa sb) (.cSigma a b)
     | cPathP {dctx tctx i sa sa0 sa1 a a0 a1} :
-        ElabTm syms curMod impMods (i :: dctx) tctx sa a →
-        ElabTm syms curMod impMods dctx tctx sa0 a0 →
-        ElabTm syms curMod impMods dctx tctx sa1 a1 →
-        ElabTm syms curMod impMods dctx tctx (.cPathP i sa sa0 sa1) (.cPathP a a0 a1)
+        ElabTm syms curMod impMods lctx (i :: dctx) tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx sa0 a0 →
+        ElabTm syms curMod impMods lctx dctx tctx sa1 a1 →
+        ElabTm syms curMod impMods lctx dctx tctx (.cPathP i sa sa0 sa1) (.cPathP a a0 a1)
     | cGlue {dctx tctx sφ st se sb φ t e b} :
         ElabCof dctx sφ φ →
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx se e →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.cGlue sφ st se sb) (.cGlue φ t e b)
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx se e →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.cGlue sφ st se sb) (.cGlue φ t e b)
     | lift {dctx tctx sa a} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx tctx (.lift sa) (.lift a)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx (.lift sa) (.lift a)
     | glueTm {dctx tctx sφ sT se st sB sa φ T e t B a} :
         ElabCof dctx sφ φ →
-        ElabTy syms curMod impMods dctx tctx sT T →
-        ElabTm syms curMod impMods dctx tctx se e →
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTy syms curMod impMods dctx tctx sB B →
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx tctx (.glueTm sφ sT se st sB sa) (.glueTm φ T e B t a)
+        ElabTy syms curMod impMods lctx dctx tctx sT T →
+        ElabTm syms curMod impMods lctx dctx tctx se e →
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTy syms curMod impMods lctx dctx tctx sB B →
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx (.glueTm sφ sT se st sB sa) (.glueTm φ T e B t a)
     | unglue {dctx tctx sφ se sB sg φ e B g} :
         ElabCof dctx sφ φ →
-        ElabTm syms curMod impMods dctx tctx se e →
-        ElabTy syms curMod impMods dctx tctx sB B →
-        ElabTm syms curMod impMods dctx tctx sg g →
-        ElabTm syms curMod impMods dctx tctx (.unglue sφ se sB sg) (.unglue φ e B g)
+        ElabTm syms curMod impMods lctx dctx tctx se e →
+        ElabTy syms curMod impMods lctx dctx tctx sB B →
+        ElabTm syms curMod impMods lctx dctx tctx sg g →
+        ElabTm syms curMod impMods lctx dctx tctx (.unglue sφ se sB sg) (.unglue φ e B g)
     | nil {dctx tctx} :
-        ElabTm syms curMod impMods dctx tctx .nil .nil
+        ElabTm syms curMod impMods lctx dctx tctx .nil .nil
     | cons {dctx tctx sh st h t} :
-        ElabTm syms curMod impMods dctx tctx sh h →
-        ElabTm syms curMod impMods dctx tctx st t →
-        ElabTm syms curMod impMods dctx tctx (.cons sh st) (.cons h t)
+        ElabTm syms curMod impMods lctx dctx tctx sh h →
+        ElabTm syms curMod impMods lctx dctx tctx st t →
+        ElabTm syms curMod impMods lctx dctx tctx (.cons sh st) (.cons h t)
     | listRec {dctx tctx x sC sz h t r sc sxs C z c xs} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx tctx sz z →
-        ElabTm syms curMod impMods dctx (r :: t :: h :: tctx) sc c →
-        ElabTm syms curMod impMods dctx tctx sxs xs →
-        ElabTm syms curMod impMods dctx tctx (.listRec x sC sz h t r sc sxs) (.listRec C z c xs)
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx tctx sz z →
+        ElabTm syms curMod impMods lctx dctx (r :: t :: h :: tctx) sc c →
+        ElabTm syms curMod impMods lctx dctx tctx sxs xs →
+        ElabTm syms curMod impMods lctx dctx tctx (.listRec x sC sz h t r sc sxs) (.listRec C z c xs)
     | cList {dctx tctx sa a} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx tctx (.cList sa) (.cList a)
-    | cS1 {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cS1 l) (.cS1 (.ofNat l))
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx (.cList sa) (.cList a)
+    | cS1 {dctx tctx sl l} :
+        ElabLvl lctx sl l →
+        ElabTm syms curMod impMods lctx dctx tctx (.cS1 sl) (.cS1 l)
     | base {dctx tctx} :
-        ElabTm syms curMod impMods dctx tctx .base .base
+        ElabTm syms curMod impMods lctx dctx tctx .base .base
     | loop {dctx tctx sr r} :
         ElabDim dctx sr r →
-        ElabTm syms curMod impMods dctx tctx (.loop sr) (.loop r)
+        ElabTm syms curMod impMods lctx dctx tctx (.loop sr) (.loop r)
     | s1Rec {dctx tctx x sC sb i sl sx C b l x'} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods (i :: dctx) tctx sl l →
-        ElabTm syms curMod impMods dctx tctx sx x' →
-        ElabTm syms curMod impMods dctx tctx (.s1Rec x sC sb i sl sx) (.s1Rec C b l x')
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx (i :: dctx) tctx sl l →
+        ElabTm syms curMod impMods lctx dctx tctx sx x' →
+        ElabTm syms curMod impMods lctx dctx tctx (.s1Rec x sC sb i sl sx) (.s1Rec C b l x')
     | cSusp {dctx tctx sa a} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx tctx (.cSusp sa) (.cSusp a)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx (.cSusp sa) (.cSusp a)
     | north {dctx tctx} :
-        ElabTm syms curMod impMods dctx tctx .north .north
+        ElabTm syms curMod impMods lctx dctx tctx .north .north
     | south {dctx tctx} :
-        ElabTm syms curMod impMods dctx tctx .south .south
+        ElabTm syms curMod impMods lctx dctx tctx .south .south
     | merid {dctx tctx sa sr a r} :
-        ElabTm syms curMod impMods dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
         ElabDim dctx sr r →
-        ElabTm syms curMod impMods dctx tctx (.merid sa sr) (.merid a r)
+        ElabTm syms curMod impMods lctx dctx tctx (.merid sa sr) (.merid a r)
     | suspRec {dctx tctx x sC sn ss a i sm sx C nT sT m x'} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx tctx sn nT →
-        ElabTm syms curMod impMods dctx tctx ss sT →
-        ElabTm syms curMod impMods (i :: dctx) (a :: tctx) sm m →
-        ElabTm syms curMod impMods dctx tctx sx x' →
-        ElabTm syms curMod impMods dctx tctx (.suspRec x sC sn ss a i sm sx) (.suspRec C nT sT m x')
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx tctx sn nT →
+        ElabTm syms curMod impMods lctx dctx tctx ss sT →
+        ElabTm syms curMod impMods lctx (i :: dctx) (a :: tctx) sm m →
+        ElabTm syms curMod impMods lctx dctx tctx sx x' →
+        ElabTm syms curMod impMods lctx dctx tctx (.suspRec x sC sn ss a i sm sx) (.suspRec C nT sT m x')
     | coeSusp {dctx tctx i sA sr sr' sb A r r' b} :
-        ElabTy syms curMod impMods (i :: dctx) tctx sA A →
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sA A →
         ElabDim dctx sr r →
         ElabDim dctx sr' r' →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.coeSusp i sA sr sr' sb) (.coeSusp A r r' b)
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.coeSusp i sA sr sr' sb) (.coeSusp A r r' b)
     | cTrunc {dctx tctx sa a} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx tctx (.cTrunc sa) (.cTrunc a)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx (.cTrunc sa) (.cTrunc a)
     | inTrunc {dctx tctx sa a} :
-        ElabTm syms curMod impMods dctx tctx sa a →
-        ElabTm syms curMod impMods dctx tctx (.inTrunc sa) (.inTrunc a)
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx (.inTrunc sa) (.inTrunc a)
     | squash {dctx tctx sx sy sr x y r} :
-        ElabTm syms curMod impMods dctx tctx sx x →
-        ElabTm syms curMod impMods dctx tctx sy y →
+        ElabTm syms curMod impMods lctx dctx tctx sx x →
+        ElabTm syms curMod impMods lctx dctx tctx sy y →
         ElabDim dctx sr r →
-        ElabTm syms curMod impMods dctx tctx (.squash sx sy sr) (.squash x y r)
+        ElabTm syms curMod impMods lctx dctx tctx (.squash sx sy sr) (.squash x y r)
     | truncRec {dctx tctx x sC a sf ssq sx C f sq x'} :
-        ElabTy syms curMod impMods dctx (x :: tctx) sC C →
-        ElabTm syms curMod impMods dctx (a :: tctx) sf f →
-        ElabTm syms curMod impMods dctx tctx ssq sq →
-        ElabTm syms curMod impMods dctx tctx sx x' →
-        ElabTm syms curMod impMods dctx tctx (.truncRec x sC a sf ssq sx) (.truncRec C f sq x')
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sC C →
+        ElabTm syms curMod impMods lctx dctx (a :: tctx) sf f →
+        ElabTm syms curMod impMods lctx dctx tctx ssq sq →
+        ElabTm syms curMod impMods lctx dctx tctx sx x' →
+        ElabTm syms curMod impMods lctx dctx tctx (.truncRec x sC a sf ssq sx) (.truncRec C f sq x')
     | coeTrunc {dctx tctx i sA sr sr' sb A r r' b} :
-        ElabTy syms curMod impMods (i :: dctx) tctx sA A →
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sA A →
         ElabDim dctx sr r →
         ElabDim dctx sr' r' →
-        ElabTm syms curMod impMods dctx tctx sb b →
-        ElabTm syms curMod impMods dctx tctx (.coeTrunc i sA sr sr' sb) (.coeTrunc A r r' b)
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.coeTrunc i sA sr sr' sb) (.coeTrunc A r r' b)
 end
 
-/-- Declarative faithfulness of top-level declaration elaboration: binds BOTH
-    the declaration's statement type and body/transparency kind. -/
+/-- Declarative faithfulness of top-level declaration elaboration: binds the
+    declaration's level parameters, statement type, and body/transparency kind. -/
 inductive ElaboratesDecl (syms : List SymEntry) (curMod : ModName) (impMods : List ModName) :
     SDecl → Decl → Prop where
   | defDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .defDecl → sd.body = some sb →
-      ElabTy syms curMod impMods [] [] sd.ty ty →
-      ElabTm syms curMod impMods [] [] sb body →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .defDecl body, 0⟩
+      DistinctNames sd.levelParams →
+      ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
+      ElabTm syms curMod impMods sd.levelParams [] [] sb body →
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .defDecl body, sd.levelParams.length⟩
   | opaqueDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .opaqueDecl → sd.body = some sb →
-      ElabTy syms curMod impMods [] [] sd.ty ty →
-      ElabTm syms curMod impMods [] [] sb body →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, 0⟩
+      DistinctNames sd.levelParams →
+      ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
+      ElabTm syms curMod impMods sd.levelParams [] [] sb body →
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, sd.levelParams.length⟩
   | theoremDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .theoremDecl → sd.body = some sb →
-      ElabTy syms curMod impMods [] [] sd.ty ty →
-      ElabTm syms curMod impMods [] [] sb body →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, 0⟩
+      DistinctNames sd.levelParams →
+      ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
+      ElabTm syms curMod impMods sd.levelParams [] [] sb body →
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, sd.levelParams.length⟩
   | axiomDecl {sd : SDecl} {ty : Ty 0 0} :
       sd.kind = .axiomDecl → sd.body = none →
-      ElabTy syms curMod impMods [] [] sd.ty ty →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .axiomDecl, 0⟩
+      DistinctNames sd.levelParams →
+      ElabTy syms curMod impMods sd.levelParams [] [] sd.ty ty →
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .axiomDecl, sd.levelParams.length⟩
 
 /-- Elaborate a surface dimension expression into `Dim dctx.length`. -/
 def elabDim (dctx : List Name) (sp : Span) : SDim → Except FrontErr (Dim dctx.length)
@@ -976,290 +1012,400 @@ theorem elabCof_sound {sp : Span} :
       injection h1 with hc; subst hc
       exact .all (elabCof_sound ha)
 
+/-- Elaborate a surface universe level expression against declaration level parameters `lctx`. -/
+def elabLvl (lctx : List Name) (sp : Span) : SLvl → Except FrontErr Lvl
+  | .nat n => .ok (.ofNat n)
+  | .var x =>
+      match lookupLocal lctx x with
+      | some i => .ok (.lvar i.val)
+      | none => .error (.unknownLevelVar sp x)
+  | .succ sl => do
+      let l ← elabLvl lctx sp sl
+      .ok (.succ l)
+  | .lmax sa sb => do
+      let a ← elabLvl lctx sp sa
+      let b ← elabLvl lctx sp sb
+      .ok (.lmax a b)
+
+theorem elabLvl_sound {lctx : List Name} {sp : Span} :
+    ∀ {sl : SLvl} {l : Lvl}, elabLvl lctx sp sl = .ok l → ElabLvl lctx sl l
+  | .nat _, _, h => by simp [elabLvl] at h; subst h; exact .nat
+  | .var x, _, h => by
+      simp only [elabLvl] at h
+      cases hl : lookupLocal lctx x with
+      | none => rw [hl] at h; cases h
+      | some i => rw [hl] at h; injection h with hl'; subst hl'; exact .var hl
+  | .succ _, _, h => by
+      simp only [elabLvl] at h
+      obtain ⟨l, hl, h1⟩ := except_bind_ok h
+      injection h1 with hr; subst hr
+      exact .succ (elabLvl_sound hl)
+  | .lmax _ _, _, h => by
+      simp only [elabLvl] at h
+      obtain ⟨a, ha, h1⟩ := except_bind_ok h
+      obtain ⟨b, hb, h2⟩ := except_bind_ok h1
+      injection h2 with hr; subst hr
+      exact .lmax (elabLvl_sound ha) (elabLvl_sound hb)
+
+/-- Elaborate a list of surface universe levels against `lctx`. -/
+def elabLvls (lctx : List Name) (sp : Span) : List SLvl → Except FrontErr (List Lvl)
+  | [] => .ok []
+  | sl :: rest => do
+      let l ← elabLvl lctx sp sl
+      let ls ← elabLvls lctx sp rest
+      .ok (l :: ls)
+
+theorem elabLvls_sound {lctx : List Name} {sp : Span} :
+    ∀ {sls : List SLvl} {ls : List Lvl}, elabLvls lctx sp sls = .ok ls → ElabLvls lctx sls ls
+  | [], _, h => by simp [elabLvls] at h; subst h; exact .nil
+  | _ :: _, _, h => by
+      simp only [elabLvls] at h
+      obtain ⟨l, hl, h1⟩ := except_bind_ok h
+      obtain ⟨ls, hls, h2⟩ := except_bind_ok h1
+      injection h2 with hr; subst hr
+      exact .cons (elabLvl_sound hl) (elabLvls_sound hls)
+
+private def hasName (x : Name) : List Name → Bool
+  | [] => false
+  | y :: ys => if x = y then true else hasName x ys
+
+private theorem hasName_false_iff {x : Name} :
+    ∀ {xs : List Name}, hasName x xs = false → ∀ y ∈ xs, x ≠ y
+  | [], _, _, hy => nomatch hy
+  | y :: ys, h, z, hz => by
+      simp only [hasName] at h
+      by_cases hxy : x = y
+      · simp [hxy] at h
+      · simp [hxy] at h
+        cases List.mem_cons.mp hz with
+        | inl heq => subst heq; exact hxy
+        | inr htail => exact hasName_false_iff h z htail
+
+/-- Check that declaration level parameters are pairwise distinct. -/
+def checkDistinctNames (sp : Span) : List Name → Except FrontErr Unit
+  | [] => .ok ()
+  | x :: xs =>
+      if hasName x xs then .error (.duplicateLevelParam sp x)
+      else checkDistinctNames sp xs
+
+theorem checkDistinctNames_sound {sp : Span} :
+    ∀ {xs : List Name}, checkDistinctNames sp xs = .ok () → DistinctNames xs
+  | [], _ => trivial
+  | x :: xs, h => by
+      simp only [checkDistinctNames] at h
+      cases hh : hasName x xs with
+      | true => rw [hh] at h; simp at h
+      | false =>
+          rw [hh] at h
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          exact ⟨hasName_false_iff hh, checkDistinctNames_sound h⟩
+
 mutual
   /-- Structurally recursive `V1` type elaborator. -/
   def elabTy (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
-      (sp : Span) (dctx tctx : List Name) : SExpr → Except FrontErr (Ty dctx.length tctx.length)
+      (lctx : List Name) (sp : Span) (dctx tctx : List Name) :
+      SExpr → Except FrontErr (Ty dctx.length tctx.length)
     | .empty => .ok .empty
     | .unit => .ok .unit
     | .bool => .ok .bool
     | .nat => .ok .nat
     | .sum sA sB => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
-        let B ← elabTy syms curMod impMods sp dctx tctx sB
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
+        let B ← elabTy syms curMod impMods lctx sp dctx tctx sB
         .ok (.sum A B)
     | .pi x sA sB => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
-        let B ← elabTy syms curMod impMods sp dctx (x :: tctx) sB
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
+        let B ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sB
         .ok (.pi A B)
     | .sigma x sA sB => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
-        let B ← elabTy syms curMod impMods sp dctx (x :: tctx) sB
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
+        let B ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sB
         .ok (.sigma A B)
     | .pathP i sA sa0 sa1 => do
-        let A ← elabTy syms curMod impMods sp (i :: dctx) tctx sA
-        let a0 ← elabTm syms curMod impMods sp dctx tctx sa0
-        let a1 ← elabTm syms curMod impMods sp dctx tctx sa1
+        let A ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sA
+        let a0 ← elabTm syms curMod impMods lctx sp dctx tctx sa0
+        let a1 ← elabTm syms curMod impMods lctx sp dctx tctx sa1
         .ok (.pathP A a0 a1)
-    | .u l => .ok (.u (.ofNat l))
+    | .u sl => do
+        let l ← elabLvl lctx sp sl
+        .ok (.u l)
     | .el sa => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         .ok (.el a)
     | .glue sφ sT se sB => do
         let φ ← elabCof dctx sp sφ
-        let T ← elabTy syms curMod impMods sp dctx tctx sT
-        let e ← elabTm syms curMod impMods sp dctx tctx se
-        let B ← elabTy syms curMod impMods sp dctx tctx sB
+        let T ← elabTy syms curMod impMods lctx sp dctx tctx sT
+        let e ← elabTm syms curMod impMods lctx sp dctx tctx se
+        let B ← elabTy syms curMod impMods lctx sp dctx tctx sB
         .ok (.glue φ T e B)
     | .list sA => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
         .ok (.list A)
     | .s1 => .ok .s1
     | .susp sA => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
         .ok (.susp A)
     | .trunc sA => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
         .ok (.trunc A)
     | _ => .error (.expectedType sp)
 
   /-- Structurally recursive `V1` term elaborator. -/
   def elabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
-      (sp : Span) (dctx tctx : List Name) : SExpr → Except FrontErr (Tm dctx.length tctx.length)
-    | .var x =>
+      (lctx : List Name) (sp : Span) (dctx tctx : List Name) :
+      SExpr → Except FrontErr (Tm dctx.length tctx.length)
+    | .var x sls =>
         match lookupLocal tctx x with
-        | some idx => .ok (.var idx)
+        | some idx =>
+            match sls with
+            | [] => .ok (.var idx)
+            | _ :: _ => .error (.expectedTerm sp)
         | none => do
             let c ← resolveGlobal syms curMod impMods sp x
-            .ok (.const c [])
-    | .qvar mod x => do
+            let ls ← elabLvls lctx sp sls
+            .ok (.const c ls)
+    | .qvar mod x sls => do
         let c ← resolveQualGlobal syms curMod impMods sp mod x
-        .ok (.const c [])
+        let ls ← elabLvls lctx sp sls
+        .ok (.const c ls)
     | .emptyRec x sC st => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.emptyRec C t)
     | .tt => .ok .tt
     | .true => .ok .true
     | .false => .ok .false
     | .boolRec x sC st su0 su1 => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let t ← elabTm syms curMod impMods sp dctx tctx st
-        let u0 ← elabTm syms curMod impMods sp dctx tctx su0
-        let u1 ← elabTm syms curMod impMods sp dctx tctx su1
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
+        let u0 ← elabTm syms curMod impMods lctx sp dctx tctx su0
+        let u1 ← elabTm syms curMod impMods lctx sp dctx tctx su1
         .ok (.boolRec C t u0 u1)
     | .zero => .ok .zero
     | .succ st => do
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.succ t)
     | .natRec x sC sz k r ss st => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let z ← elabTm syms curMod impMods sp dctx tctx sz
-        let s ← elabTm syms curMod impMods sp dctx (r :: k :: tctx) ss
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let z ← elabTm syms curMod impMods lctx sp dctx tctx sz
+        let s ← elabTm syms curMod impMods lctx sp dctx (r :: k :: tctx) ss
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.natRec C z s t)
     | .inl st => do
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.inl t)
     | .inr st => do
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.inr t)
     | .sumRec x sC a su b sv st => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let u ← elabTm syms curMod impMods sp dctx (a :: tctx) su
-        let v ← elabTm syms curMod impMods sp dctx (b :: tctx) sv
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let u ← elabTm syms curMod impMods lctx sp dctx (a :: tctx) su
+        let v ← elabTm syms curMod impMods lctx sp dctx (b :: tctx) sv
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.sumRec C u v t)
     | .lam x sA st => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
-        let t ← elabTm syms curMod impMods sp dctx (x :: tctx) st
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
+        let t ← elabTm syms curMod impMods lctx sp dctx (x :: tctx) st
         .ok (.lam A t)
     | .app sf su => do
-        let f ← elabTm syms curMod impMods sp dctx tctx sf
-        let u ← elabTm syms curMod impMods sp dctx tctx su
+        let f ← elabTm syms curMod impMods lctx sp dctx tctx sf
+        let u ← elabTm syms curMod impMods lctx sp dctx tctx su
         .ok (.app f u)
     | .pair st su => do
-        let t ← elabTm syms curMod impMods sp dctx tctx st
-        let u ← elabTm syms curMod impMods sp dctx tctx su
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
+        let u ← elabTm syms curMod impMods lctx sp dctx tctx su
         .ok (.pair t u)
     | .fst sp' => do
-        let p ← elabTm syms curMod impMods sp dctx tctx sp'
+        let p ← elabTm syms curMod impMods lctx sp dctx tctx sp'
         .ok (.fst p)
     | .snd sp' => do
-        let p ← elabTm syms curMod impMods sp dctx tctx sp'
+        let p ← elabTm syms curMod impMods lctx sp dctx tctx sp'
         .ok (.snd p)
     | .plam i st => do
-        let t ← elabTm syms curMod impMods sp (i :: dctx) tctx st
+        let t ← elabTm syms curMod impMods lctx sp (i :: dctx) tctx st
         .ok (.plam t)
     | .papp sp' sr => do
-        let p ← elabTm syms curMod impMods sp dctx tctx sp'
+        let p ← elabTm syms curMod impMods lctx sp dctx tctx sp'
         let r ← elabDim dctx sp sr
         .ok (.papp p r)
     | .abort => .ok .abort
     | .split sφ st sψ su => do
         let φ ← elabCof dctx sp sφ
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         let ψ ← elabCof dctx sp sψ
-        let u ← elabTm syms curMod impMods sp dctx tctx su
+        let u ← elabTm syms curMod impMods lctx sp dctx tctx su
         .ok (.split φ t ψ u)
     | .com i sA sr sr' sφ j st sb => do
-        let A ← elabTy syms curMod impMods sp (i :: dctx) tctx sA
+        let A ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sA
         let r ← elabDim dctx sp sr
         let r' ← elabDim dctx sp sr'
         let φ ← elabCof dctx sp sφ
-        let t ← elabTm syms curMod impMods sp (j :: dctx) tctx st
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let t ← elabTm syms curMod impMods lctx sp (j :: dctx) tctx st
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (.com A r r' φ t b)
     | .fhcom sA sr sr' sφ j st sb => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
         let r ← elabDim dctx sp sr
         let r' ← elabDim dctx sp sr'
         let φ ← elabCof dctx sp sφ
-        let t ← elabTm syms curMod impMods sp (j :: dctx) tctx st
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let t ← elabTm syms curMod impMods lctx sp (j :: dctx) tctx st
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (.fhcom A r r' φ t b)
     | .coe i sA sr sr' sb => do
-        let A ← elabTy syms curMod impMods sp (i :: dctx) tctx sA
+        let A ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sA
         let r ← elabDim dctx sp sr
         let r' ← elabDim dctx sp sr'
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (Tm.coe A r r' b)
     | .hcom sA sr sr' sφ j st sb => do
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
         let r ← elabDim dctx sp sr
         let r' ← elabDim dctx sp sr'
         let φ ← elabCof dctx sp sφ
-        let t ← elabTm syms curMod impMods sp (j :: dctx) tctx st
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let t ← elabTm syms curMod impMods lctx sp (j :: dctx) tctx st
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (Tm.hcom A r r' φ t b)
     | .ann st sA => do
-        let t ← elabTm syms curMod impMods sp dctx tctx st
-        let A ← elabTy syms curMod impMods sp dctx tctx sA
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
         .ok (.ann t A)
-    | .cEmpty l => .ok (.cEmpty (.ofNat l))
-    | .cUnit l => .ok (.cUnit (.ofNat l))
-    | .cBool l => .ok (.cBool (.ofNat l))
-    | .cNat l => .ok (.cNat (.ofNat l))
-    | .cU l j => .ok (.cU (.ofNat l) (.ofNat j))
+    | .cEmpty sl => do
+        let l ← elabLvl lctx sp sl
+        .ok (.cEmpty l)
+    | .cUnit sl => do
+        let l ← elabLvl lctx sp sl
+        .ok (.cUnit l)
+    | .cBool sl => do
+        let l ← elabLvl lctx sp sl
+        .ok (.cBool l)
+    | .cNat sl => do
+        let l ← elabLvl lctx sp sl
+        .ok (.cNat l)
+    | .cU sl sj => do
+        let l ← elabLvl lctx sp sl
+        let j ← elabLvl lctx sp sj
+        .ok (.cU l j)
     | .cSum sa sb => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (.cSum a b)
     | .cPi x sa sb => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
-        let b ← elabTm syms curMod impMods sp dctx (x :: tctx) sb
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
+        let b ← elabTm syms curMod impMods lctx sp dctx (x :: tctx) sb
         .ok (.cPi a b)
     | .cSigma x sa sb => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
-        let b ← elabTm syms curMod impMods sp dctx (x :: tctx) sb
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
+        let b ← elabTm syms curMod impMods lctx sp dctx (x :: tctx) sb
         .ok (.cSigma a b)
     | .cPathP i sa sa0 sa1 => do
-        let a ← elabTm syms curMod impMods sp (i :: dctx) tctx sa
-        let a0 ← elabTm syms curMod impMods sp dctx tctx sa0
-        let a1 ← elabTm syms curMod impMods sp dctx tctx sa1
+        let a ← elabTm syms curMod impMods lctx sp (i :: dctx) tctx sa
+        let a0 ← elabTm syms curMod impMods lctx sp dctx tctx sa0
+        let a1 ← elabTm syms curMod impMods lctx sp dctx tctx sa1
         .ok (.cPathP a a0 a1)
     | .cGlue sφ st se sb => do
         let φ ← elabCof dctx sp sφ
-        let t ← elabTm syms curMod impMods sp dctx tctx st
-        let e ← elabTm syms curMod impMods sp dctx tctx se
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
+        let e ← elabTm syms curMod impMods lctx sp dctx tctx se
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (.cGlue φ t e b)
     | .lift sa => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         .ok (.lift a)
     | .glueTm sφ sT se st sB sa => do
         let φ ← elabCof dctx sp sφ
-        let T ← elabTy syms curMod impMods sp dctx tctx sT
-        let e ← elabTm syms curMod impMods sp dctx tctx se
-        let t ← elabTm syms curMod impMods sp dctx tctx st
-        let B ← elabTy syms curMod impMods sp dctx tctx sB
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let T ← elabTy syms curMod impMods lctx sp dctx tctx sT
+        let e ← elabTm syms curMod impMods lctx sp dctx tctx se
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
+        let B ← elabTy syms curMod impMods lctx sp dctx tctx sB
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         .ok (.glueTm φ T e B t a)
     | .unglue sφ se sB sg => do
         let φ ← elabCof dctx sp sφ
-        let e ← elabTm syms curMod impMods sp dctx tctx se
-        let B ← elabTy syms curMod impMods sp dctx tctx sB
-        let g ← elabTm syms curMod impMods sp dctx tctx sg
+        let e ← elabTm syms curMod impMods lctx sp dctx tctx se
+        let B ← elabTy syms curMod impMods lctx sp dctx tctx sB
+        let g ← elabTm syms curMod impMods lctx sp dctx tctx sg
         .ok (.unglue φ e B g)
     | .nil => .ok .nil
     | .cons sh st => do
-        let h ← elabTm syms curMod impMods sp dctx tctx sh
-        let t ← elabTm syms curMod impMods sp dctx tctx st
+        let h ← elabTm syms curMod impMods lctx sp dctx tctx sh
+        let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.cons h t)
     | .listRec x sC sz h t r sc sxs => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let z ← elabTm syms curMod impMods sp dctx tctx sz
-        let c ← elabTm syms curMod impMods sp dctx (r :: t :: h :: tctx) sc
-        let xs ← elabTm syms curMod impMods sp dctx tctx sxs
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let z ← elabTm syms curMod impMods lctx sp dctx tctx sz
+        let c ← elabTm syms curMod impMods lctx sp dctx (r :: t :: h :: tctx) sc
+        let xs ← elabTm syms curMod impMods lctx sp dctx tctx sxs
         .ok (.listRec C z c xs)
     | .cList sa => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         .ok (.cList a)
-    | .cS1 l => .ok (.cS1 (.ofNat l))
+    | .cS1 sl => do
+        let l ← elabLvl lctx sp sl
+        .ok (.cS1 l)
     | .base => .ok .base
     | .loop sr => do
         let r ← elabDim dctx sp sr
         .ok (.loop r)
     | .s1Rec x sC sb i sl sx => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
-        let l ← elabTm syms curMod impMods sp (i :: dctx) tctx sl
-        let x' ← elabTm syms curMod impMods sp dctx tctx sx
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
+        let l ← elabTm syms curMod impMods lctx sp (i :: dctx) tctx sl
+        let x' ← elabTm syms curMod impMods lctx sp dctx tctx sx
         .ok (.s1Rec C b l x')
     | .cSusp sa => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         .ok (.cSusp a)
     | .north => .ok .north
     | .south => .ok .south
     | .merid sa sr => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         let r ← elabDim dctx sp sr
         .ok (.merid a r)
     | .suspRec x sC sn ss a i sm sx => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let nT ← elabTm syms curMod impMods sp dctx tctx sn
-        let sT ← elabTm syms curMod impMods sp dctx tctx ss
-        let m ← elabTm syms curMod impMods sp (i :: dctx) (a :: tctx) sm
-        let x' ← elabTm syms curMod impMods sp dctx tctx sx
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let nT ← elabTm syms curMod impMods lctx sp dctx tctx sn
+        let sT ← elabTm syms curMod impMods lctx sp dctx tctx ss
+        let m ← elabTm syms curMod impMods lctx sp (i :: dctx) (a :: tctx) sm
+        let x' ← elabTm syms curMod impMods lctx sp dctx tctx sx
         .ok (.suspRec C nT sT m x')
     | .coeSusp i sA sr sr' sb => do
-        let A ← elabTy syms curMod impMods sp (i :: dctx) tctx sA
+        let A ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sA
         let r ← elabDim dctx sp sr
         let r' ← elabDim dctx sp sr'
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (.coeSusp A r r' b)
     | .cTrunc sa => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         .ok (.cTrunc a)
     | .inTrunc sa => do
-        let a ← elabTm syms curMod impMods sp dctx tctx sa
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
         .ok (.inTrunc a)
     | .squash sx sy sr => do
-        let x ← elabTm syms curMod impMods sp dctx tctx sx
-        let y ← elabTm syms curMod impMods sp dctx tctx sy
+        let x ← elabTm syms curMod impMods lctx sp dctx tctx sx
+        let y ← elabTm syms curMod impMods lctx sp dctx tctx sy
         let r ← elabDim dctx sp sr
         .ok (.squash x y r)
     | .truncRec x sC a sf ssq sx => do
-        let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
-        let f ← elabTm syms curMod impMods sp dctx (a :: tctx) sf
-        let sq ← elabTm syms curMod impMods sp dctx tctx ssq
-        let x' ← elabTm syms curMod impMods sp dctx tctx sx
+        let C ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sC
+        let f ← elabTm syms curMod impMods lctx sp dctx (a :: tctx) sf
+        let sq ← elabTm syms curMod impMods lctx sp dctx tctx ssq
+        let x' ← elabTm syms curMod impMods lctx sp dctx tctx sx
         .ok (.truncRec C f sq x')
     | .coeTrunc i sA sr sr' sb => do
-        let A ← elabTy syms curMod impMods sp (i :: dctx) tctx sA
+        let A ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sA
         let r ← elabDim dctx sp sr
         let r' ← elabDim dctx sp sr'
-        let b ← elabTm syms curMod impMods sp dctx tctx sb
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (.coeTrunc A r r' b)
     | _ => .error (.expectedTerm sp)
 end
 
 mutual
   theorem elabTy_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-      {sp : Span} {dctx tctx : List Name} :
+      {lctx : List Name} {sp : Span} {dctx tctx : List Name} :
       ∀ {se : SExpr} {A : Ty dctx.length tctx.length},
-        elabTy syms curMod impMods sp dctx tctx se = .ok A →
-        ElabTy syms curMod impMods dctx tctx se A
+        elabTy syms curMod impMods lctx sp dctx tctx se = .ok A →
+        ElabTy syms curMod impMods lctx dctx tctx se A
     | .empty, _, h => by simp [elabTy] at h; subst h; exact .empty
     | .unit, _, h => by simp [elabTy] at h; subst h; exact .unit
     | .bool, _, h => by simp [elabTy] at h; subst h; exact .bool
@@ -1289,7 +1435,11 @@ mutual
         obtain ⟨a1, ha1, h3⟩ := except_bind_ok h2
         injection h3 with hE; subst hE
         exact .pathP (elabTy_sound hA) (elabTm_sound ha0) (elabTm_sound ha1)
-    | .u l, _, h => by simp [elabTy] at h; subst h; exact .u
+    | .u sl, _, h => by
+        simp only [elabTy] at h
+        obtain ⟨l, hl, h1⟩ := except_bind_ok h
+        injection h1 with hE; subst hE
+        exact .u (elabLvl_sound hl)
     | .el sa, _, h => by
         simp only [elabTy] at h
         obtain ⟨a, ha, h1⟩ := except_bind_ok h
@@ -1319,7 +1469,7 @@ mutual
         obtain ⟨A, hA, h1⟩ := except_bind_ok h
         injection h1 with hE; subst hE
         exact .trunc (elabTy_sound hA)
-    | .var _, _, h | .qvar _ _, _, h | .emptyRec _ _ _, _, h | .tt, _, h
+    | .var _ _, _, h | .qvar _ _ _, _, h | .emptyRec _ _ _, _, h | .tt, _, h
     | .true, _, h | .false, _, h | .boolRec _ _ _ _ _, _, h | .zero, _, h
     | .succ _, _, h | .natRec _ _ _ _ _ _ _, _, h | .inl _, _, h | .inr _, _, h
     | .sumRec _ _ _ _ _ _ _, _, h | .lam _ _ _, _, h | .app _ _, _, h
@@ -1340,27 +1490,32 @@ mutual
         simp [elabTy] at h
 
   theorem elabTm_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
-      {sp : Span} {dctx tctx : List Name} :
+      {lctx : List Name} {sp : Span} {dctx tctx : List Name} :
       ∀ {se : SExpr} {t : Tm dctx.length tctx.length},
-        elabTm syms curMod impMods sp dctx tctx se = .ok t →
-        ElabTm syms curMod impMods dctx tctx se t
-    | .var x, _, h => by
+        elabTm syms curMod impMods lctx sp dctx tctx se = .ok t →
+        ElabTm syms curMod impMods lctx dctx tctx se t
+    | .var x sls, _, h => by
         simp only [elabTm] at h
         cases hl : lookupLocal tctx x with
         | some idx =>
             rw [hl] at h
-            injection h with ht; subst ht
-            exact .var_local hl
+            cases sls with
+            | nil =>
+                injection h with ht; subst ht
+                exact .var_local hl
+            | cons _ _ => cases h
         | none =>
             rw [hl] at h
             obtain ⟨c, hc, h1⟩ := except_bind_ok h
-            injection h1 with ht; subst ht
-            exact .var_global hl (resolveGlobal_sound hc)
-    | .qvar mod x, _, h => by
+            obtain ⟨ls, hls, h2⟩ := except_bind_ok h1
+            injection h2 with ht; subst ht
+            exact .var_global hl (resolveGlobal_sound hc) (elabLvls_sound hls)
+    | .qvar mod x sls, _, h => by
         simp only [elabTm] at h
         obtain ⟨c, hc, h1⟩ := except_bind_ok h
-        injection h1 with ht; subst ht
-        exact .qvar (resolveQualGlobal_sound hc)
+        obtain ⟨ls, hls, h2⟩ := except_bind_ok h1
+        injection h2 with ht; subst ht
+        exact .qvar (resolveQualGlobal_sound hc) (elabLvls_sound hls)
     | .emptyRec x sC st, _, h => by
         simp only [elabTm] at h
         obtain ⟨C, hC, h1⟩ := except_bind_ok h
@@ -1505,11 +1660,32 @@ mutual
         obtain ⟨A, hA, h2⟩ := except_bind_ok h1
         injection h2 with hE; subst hE
         exact .ann (elabTm_sound ht) (elabTy_sound hA)
-    | .cEmpty l, _, h => by simp [elabTm] at h; subst h; exact .cEmpty
-    | .cUnit l, _, h => by simp [elabTm] at h; subst h; exact .cUnit
-    | .cBool l, _, h => by simp [elabTm] at h; subst h; exact .cBool
-    | .cNat l, _, h => by simp [elabTm] at h; subst h; exact .cNat
-    | .cU l j, _, h => by simp [elabTm] at h; subst h; exact .cU
+    | .cEmpty sl, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨l, hl, h1⟩ := except_bind_ok h
+        injection h1 with hE; subst hE
+        exact .cEmpty (elabLvl_sound hl)
+    | .cUnit sl, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨l, hl, h1⟩ := except_bind_ok h
+        injection h1 with hE; subst hE
+        exact .cUnit (elabLvl_sound hl)
+    | .cBool sl, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨l, hl, h1⟩ := except_bind_ok h
+        injection h1 with hE; subst hE
+        exact .cBool (elabLvl_sound hl)
+    | .cNat sl, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨l, hl, h1⟩ := except_bind_ok h
+        injection h1 with hE; subst hE
+        exact .cNat (elabLvl_sound hl)
+    | .cU sl sj, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨l, hl, h1⟩ := except_bind_ok h
+        obtain ⟨j, hj, h2⟩ := except_bind_ok h1
+        injection h2 with hE; subst hE
+        exact .cU (elabLvl_sound hl) (elabLvl_sound hj)
     | .cSum sa sb, _, h => by
         simp only [elabTm] at h
         obtain ⟨a, ha, h1⟩ := except_bind_ok h
@@ -1588,8 +1764,11 @@ mutual
         obtain ⟨a, hA, h1⟩ := except_bind_ok h
         injection h1 with ht; subst ht
         exact .cList (elabTm_sound hA)
-    | .cS1 _, _, h => by
-        simp only [elabTm] at h; injection h with ht; subst ht; exact .cS1
+    | .cS1 sl, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨l, hl, h1⟩ := except_bind_ok h
+        injection h1 with ht; subst ht
+        exact .cS1 (elabLvl_sound hl)
     | .base, _, h => by
         simp only [elabTm] at h; injection h with ht; subst ht; exact .base
     | .loop sr, _, h => by
@@ -1680,19 +1859,21 @@ end
 /-- Elaborate a top-level surface declaration into a core `Decl`. -/
 def elabDecl (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
     (sd : SDecl) : Except FrontErr Decl := do
-  let ty ← elabTy syms curMod impMods sd.span [] [] sd.ty
+  checkDistinctNames sd.span sd.levelParams
+  let lctx := sd.levelParams
+  let ty ← elabTy syms curMod impMods lctx sd.span [] [] sd.ty
   match sd.kind, sd.body with
   | .defDecl, some sb => do
-      let body ← elabTm syms curMod impMods sd.span [] [] sb
-      .ok ⟨ty, .defDecl body, 0⟩
+      let body ← elabTm syms curMod impMods lctx sd.span [] [] sb
+      .ok ⟨ty, .defDecl body, lctx.length⟩
   | .opaqueDecl, some sb => do
-      let body ← elabTm syms curMod impMods sd.span [] [] sb
-      .ok ⟨ty, .opaqueDecl body, 0⟩
+      let body ← elabTm syms curMod impMods lctx sd.span [] [] sb
+      .ok ⟨ty, .opaqueDecl body, lctx.length⟩
   | .theoremDecl, some sb => do
-      let body ← elabTm syms curMod impMods sd.span [] [] sb
-      .ok ⟨ty, .opaqueDecl body, 0⟩
+      let body ← elabTm syms curMod impMods lctx sd.span [] [] sb
+      .ok ⟨ty, .opaqueDecl body, lctx.length⟩
   | .axiomDecl, none =>
-      .ok ⟨ty, .axiomDecl, 0⟩
+      .ok ⟨ty, .axiomDecl, lctx.length⟩
   | _, _ => .error (.expectedTerm sd.span)
 
 theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
@@ -1700,7 +1881,10 @@ theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List
     (h : elabDecl syms curMod impMods sd = .ok d) :
     ElaboratesDecl syms curMod impMods sd d := by
   unfold elabDecl at h
-  obtain ⟨ty, hTy, h1⟩ := except_bind_ok h
+  obtain ⟨u, hDist, h0⟩ := except_bind_ok h
+  cases u
+  obtain ⟨ty, hTy, h1⟩ := except_bind_ok h0
+  have hD := checkDistinctNames_sound hDist
   cases hk : sd.kind with
   | defDecl =>
       cases hb : sd.body with
@@ -1709,7 +1893,7 @@ theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List
           rw [hk, hb] at h1
           obtain ⟨body, hBody, h2⟩ := except_bind_ok h1
           injection h2 with hd; subst hd
-          exact .defDecl hk hb (elabTy_sound hTy) (elabTm_sound hBody)
+          exact .defDecl hk hb hD (elabTy_sound hTy) (elabTm_sound hBody)
   | opaqueDecl =>
       cases hb : sd.body with
       | none => rw [hk, hb] at h1; cases h1
@@ -1717,7 +1901,7 @@ theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List
           rw [hk, hb] at h1
           obtain ⟨body, hBody, h2⟩ := except_bind_ok h1
           injection h2 with hd; subst hd
-          exact .opaqueDecl hk hb (elabTy_sound hTy) (elabTm_sound hBody)
+          exact .opaqueDecl hk hb hD (elabTy_sound hTy) (elabTm_sound hBody)
   | theoremDecl =>
       cases hb : sd.body with
       | none => rw [hk, hb] at h1; cases h1
@@ -1725,14 +1909,14 @@ theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List
           rw [hk, hb] at h1
           obtain ⟨body, hBody, h2⟩ := except_bind_ok h1
           injection h2 with hd; subst hd
-          exact .theoremDecl hk hb (elabTy_sound hTy) (elabTm_sound hBody)
+          exact .theoremDecl hk hb hD (elabTy_sound hTy) (elabTm_sound hBody)
   | axiomDecl =>
       cases hb : sd.body with
       | some sb => rw [hk, hb] at h1; cases h1
       | none =>
           rw [hk, hb] at h1
           injection h1 with hd; subst hd
-          exact .axiomDecl hk hb (elabTy_sound hTy)
+          exact .axiomDecl hk hb hD (elabTy_sound hTy)
 
 /-! ## 5. Syntactic Dependencies & Transitive Assumption Ledger -/
 
@@ -1879,10 +2063,10 @@ end
 
 mutual
   private theorem elabTy_deps_lt {syms : List SymEntry} {curMod : ModName}
-      {impMods : List ModName} {bound : Nat}
+      {impMods : List ModName} {lctx : List Name} {bound : Nat}
       (hB : ∀ e ∈ syms, e.declId < bound) :
       ∀ {dctx tctx : List Name} {se : SExpr} {A : Ty dctx.length tctx.length},
-        ElabTy syms curMod impMods dctx tctx se A →
+        ElabTy syms curMod impMods lctx dctx tctx se A →
         ∀ dep ∈ tyDeps A, dep < bound
     | _, _, _, _, .empty, _, h => nomatch h
     | _, _, _, _, .unit, _, h => nomatch h
@@ -1909,7 +2093,7 @@ mutual
         · exact elabTy_deps_lt hB hA dep h1
         · exact elabTm_deps_lt hB ha0 dep h2
         · exact elabTm_deps_lt hB ha1 dep h3
-    | _, _, _, _, .u, _, h => nomatch h
+    | _, _, _, _, .u _, _, h => nomatch h
     | _, _, _, _, .el ha, dep, h => elabTm_deps_lt hB ha dep h
     | _, _, _, _, .glue _ hT he hB', dep, h => by
         simp only [tyDeps, List.mem_append] at h
@@ -1923,18 +2107,18 @@ mutual
     | _, _, _, _, .trunc hA, dep, h => elabTy_deps_lt hB hA dep h
 
   private theorem elabTm_deps_lt {syms : List SymEntry} {curMod : ModName}
-      {impMods : List ModName} {bound : Nat}
+      {impMods : List ModName} {lctx : List Name} {bound : Nat}
       (hB : ∀ e ∈ syms, e.declId < bound) :
       ∀ {dctx tctx : List Name} {se : SExpr} {t : Tm dctx.length tctx.length},
-        ElabTm syms curMod impMods dctx tctx se t →
+        ElabTm syms curMod impMods lctx dctx tctx se t →
         ∀ dep ∈ tmDeps t, dep < bound
     | _, _, _, _, .var_local _, _, h => nomatch h
-    | _, _, _, _, .var_global _ hres, dep, h => by
+    | _, _, _, _, .var_global _ hres _, dep, h => by
         simp only [tmDeps, List.mem_singleton] at h
         subst h
         obtain ⟨e, he, hc⟩ := hres.mem_syms
         rw [← hc]; exact hB e he
-    | _, _, _, _, .qvar hres, dep, h => by
+    | _, _, _, _, .qvar hres _, dep, h => by
         simp only [tmDeps, List.mem_singleton] at h
         subst h
         obtain ⟨e, he, hc⟩ := hres.mem_syms
@@ -2025,8 +2209,8 @@ mutual
         cases h with
         | inl h1 => exact elabTm_deps_lt hB ht dep h1
         | inr h2 => exact elabTy_deps_lt hB hA dep h2
-    | _, _, _, _, .cEmpty, _, h | _, _, _, _, .cUnit, _, h | _, _, _, _, .cBool, _, h
-    | _, _, _, _, .cNat, _, h | _, _, _, _, .cU, _, h => nomatch h
+    | _, _, _, _, .cEmpty _, _, h | _, _, _, _, .cUnit _, _, h | _, _, _, _, .cBool _, _, h
+    | _, _, _, _, .cNat _, _, h | _, _, _, _, .cU _ _, _, h => nomatch h
     | _, _, _, _, .cSum ha hb, dep, h | _, _, _, _, .cPi ha hb, dep, h
     | _, _, _, _, .cSigma ha hb, dep, h => by
         simp only [tmDeps, List.mem_append] at h
@@ -2074,7 +2258,7 @@ mutual
         · exact elabTm_deps_lt hB hc dep h3
         · exact elabTm_deps_lt hB hxs dep h4
     | _, _, _, _, .cList ha, dep, h => elabTm_deps_lt hB ha dep h
-    | _, _, _, _, .cS1, _, h => nomatch h
+    | _, _, _, _, .cS1 _, _, h => nomatch h
     | _, _, _, _, .base, _, h => nomatch h
     | _, _, _, _, .loop _, _, h => nomatch h
     | _, _, _, _, .s1Rec hC hb hl hx, dep, h => by
@@ -2128,13 +2312,13 @@ private theorem elabDecl_deps_lt {syms : List SymEntry} {curMod : ModName}
     {sd : SDecl} {d : Decl} (hElab : ElaboratesDecl syms curMod impMods sd d) :
     ∀ dep ∈ declDeps d, dep < bound := by
   cases hElab with
-  | defDecl _ _ hTy hBody | opaqueDecl _ _ hTy hBody | theoremDecl _ _ hTy hBody =>
+  | defDecl _ _ _ hTy hBody | opaqueDecl _ _ _ hTy hBody | theoremDecl _ _ _ hTy hBody =>
       intro dep hmem
       simp only [declDeps, List.mem_append] at hmem
       cases hmem with
       | inl h1 => exact elabTy_deps_lt hB hTy dep h1
       | inr h2 => exact elabTm_deps_lt hB hBody dep h2
-  | axiomDecl _ _ hTy =>
+  | axiomDecl _ _ _ hTy =>
       intro dep hmem
       exact elabTy_deps_lt hB hTy dep hmem
 

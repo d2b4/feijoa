@@ -84,9 +84,30 @@ def collectSAppAux : SExpr → List SExpr → SExpr × List SExpr
 
 def collectSApp (e : SExpr) : SExpr × List SExpr := collectSAppAux e []
 
+/-- Universe-level instantiation check for surface variable / global references:
+    - Local variables (term-bound or `let`-bound) must carry no level arguments in either `V2` or `V1`.
+    - Explicit `V2` instantiations `.{l1, ...}` must match `V1` syntactically and match declared `arity`.
+    - Omitted `V2` instantiations (`none`, elaborator-inferred) must still match declared `arity`. -/
+def lvlsMatch (isLocal : Bool) (arity : Nat)
+    (v2Lvls? : Option (List SLvl)) (v1Lvls : List SLvl) : Bool :=
+  if isLocal then
+    v2Lvls?.isNone && v1Lvls.isEmpty
+  else
+    match v2Lvls? with
+    | some ls => decide (ls = v1Lvls) && decide (v1Lvls.length = arity)
+    | none => decide (v1Lvls.length = arity)
+
+/-- Structural self-call level-instantiation check: either omitted (`none`) or
+    passing the enclosing declaration's own level parameters unchanged in exact order. -/
+def recLvlsMatch (selfLvlParams : List Name) (v2Lvls? : Option (List SLvl)) : Bool :=
+  match v2Lvls? with
+  | none => true
+  | some ls => decide (ls = selfLvlParams.map SLvl.var)
+
 /-- Enclosing declaration parameter info for validating structural self-recursion. -/
 structure SelfDeclInfo where
   selfFn : Name
+  selfLvlParams : List Name
   expParams : List Name
   allParams : List Name
   liveParams : List Name
@@ -95,6 +116,7 @@ structure SelfDeclInfo where
 /-- Active structural self-recursion context bound inside a `match` on a live declaration param. -/
 structure RecCtx where
   selfFn : Name
+  selfLvlParams : List Name
   expParams : List Name
   allParams : List Name
   scrutName : Name
@@ -138,10 +160,10 @@ def ValCtx.bindLet (ctx : ValCtx) (x : Name) (e : V2Expr) : ValCtx := { ctx with
 def ValCtx.withRec (ctx : ValCtx) (rc : Option RecCtx) : ValCtx := { ctx with recCtx := rc }
 
 /-- Exact 1-to-1 structural self-call argument check: `v2Args` must match `params` in length,
-    passing `.var recVar` at `scrutName` and `.var p` unchanged at every other parameter slot. -/
+    passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other parameter slot. -/
 def matchRecArgs (scrutName recVar : Name) : List Name → List V2Expr → Bool
   | [], [] => true
-  | p :: ps, .var a :: as =>
+  | p :: ps, .var a none :: as =>
       (if nameEq p scrutName then nameEq a recVar else nameEq a p) &&
       matchRecArgs scrutName recVar ps as
   | _, _ => false
@@ -159,7 +181,7 @@ def sCofHasDim (d : Name) : SCof → Bool
 
 /-- Check whether dimension variable `d` occurs free in a canonical `V1` `SExpr`. -/
 def sExprDimFree (d : Name) : SExpr → Bool
-  | .empty | .unit | .bool | .nat | .var _ | .qvar _ _ | .tt | .true | .false
+  | .empty | .unit | .bool | .nat | .var _ _ | .qvar _ _ _ | .tt | .true | .false
   | .zero | .abort | .u _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .nil | .s1 | .cS1 _ | .base | .north | .south => false
   | .loop r => sDimHasVar d r
@@ -203,8 +225,8 @@ def dimNotFreeIn (i : Name) (e : SExpr) : Bool := !sExprDimFree i e
 
 /-- Check whether term variable `v` occurs free in a canonical `V1` `SExpr`. -/
 def sExprVarFree (v : Name) : SExpr → Bool
-  | .var x => nameEq v x
-  | .empty | .unit | .bool | .nat | .qvar _ _ | .tt | .true | .false | .zero
+  | .var x _ => nameEq v x
+  | .empty | .unit | .bool | .nat | .qvar _ _ _ | .tt | .true | .false | .zero
   | .abort | .u _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .nil | .s1 | .cS1 _ | .base | .loop _ | .north | .south => false
   | .succ a | .inl a | .inr a | .fst a | .snd a | .plam _ a | .papp a _
@@ -252,8 +274,8 @@ def v2PatBinds (v : Name) : V2Pat → Bool
 mutual
   /-- Check whether term variable `v` occurs free in a `V2Expr` (forbids unchecked dead `letZeta`). -/
   def v2VarFree (v : Name) : V2Expr → Bool
-    | .var x | .noImpVar x => nameEq v x
-    | .leaf _ | .qvar _ _ | .noImpQVar _ _ | .hole _ | .byTactics _ => false
+    | .var x _ | .noImpVar x _ => nameEq v x
+    | .leaf _ | .qvar _ _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => false
     | .unOp _ a | .plam _ a => v2VarFree v a
     | .binOp _ a b | .arrow a b | .prod a b | .app a b | .eqPath a b
     | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
@@ -337,35 +359,48 @@ mutual
     | binOp {ctx op a b v1 a' b'} : binOpUnwrap op v1 = some (a', b') →
         V2Matches ctx a a' → V2Matches ctx b b' → V2Matches ctx (.binOp op a b) v1
     -- Variables, explicit overrides, zeta-expanded lets, and implicit-slot global spines
-    | varSame {ctx x} : V2Matches ctx (.var x) (.var x)
-    | qvarSame {ctx m x} : V2Matches ctx (.qvar m x) (.qvar m x)
-    | noImpVarSame {ctx x} : V2Matches ctx (.noImpVar x) (.var x)
-    | noImpQVarSame {ctx m x} : V2Matches ctx (.noImpQVar m x) (.qvar m x)
+    | varSame {ctx x lvls? v1Lvls} :
+        lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
+          (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls = true →
+        V2Matches ctx (.var x lvls?) (.var x v1Lvls)
+    | qvarSame {ctx m x lvls? v1Lvls} :
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls = true →
+        V2Matches ctx (.qvar m x lvls?) (.qvar m x v1Lvls)
+    | noImpVarSame {ctx x lvls? v1Lvls} :
+        lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
+          (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls = true →
+        V2Matches ctx (.noImpVar x lvls?) (.var x v1Lvls)
+    | noImpQVarSame {ctx m x lvls? v1Lvls} :
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls = true →
+        V2Matches ctx (.noImpQVar m x lvls?) (.qvar m x v1Lvls)
     | letVarZeta {ctx x e outerEnv v1} :
         lookupLet x ctx.letEnv = some (e, outerEnv) →
         V2Matches { ctx with letEnv := outerEnv } e v1 →
-        V2Matches ctx (.var x) v1
-    | globalApp {ctx g v2Expr v1Expr v2Args v1Args} :
-        collectV2App v2Expr = (.var g, v2Args) →
-        collectSApp v1Expr = (.var g, v1Args) →
+        V2Matches ctx (.var x none) v1
+    | globalApp {ctx g lvls? v1Lvls v2Expr v1Expr v2Args v1Args} :
+        collectV2App v2Expr = (.var g lvls?, v2Args) →
+        collectSApp v1Expr = (.var g v1Lvls, v1Args) →
         memName g ctx.tctx = false →
         lookupLet g ctx.letEnv = none →
+        lvlsMatch false (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods g) lvls? v1Lvls = true →
         V2ArgsMatch ctx (lookupMetaModes ctx.metaEnv ctx.curMod ctx.impMods g) v2Args v1Args →
         V2Matches ctx v2Expr v1Expr
-    | qualGlobalApp {ctx m g v2Expr v1Expr v2Args v1Args} :
-        collectV2App v2Expr = (.qvar m g, v2Args) →
-        collectSApp v1Expr = (.qvar m g, v1Args) →
+    | qualGlobalApp {ctx m g lvls? v1Lvls v2Expr v1Expr v2Args v1Args} :
+        collectV2App v2Expr = (.qvar m g lvls?, v2Args) →
+        collectSApp v1Expr = (.qvar m g v1Lvls, v1Args) →
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls = true →
         V2ArgsMatch ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args →
         V2Matches ctx v2Expr v1Expr
     | noImpApp {ctx f u f' u'} : V2Matches ctx f f' → V2Matches ctx u u' →
         V2Matches ctx (.app f u) (.app f' u')
-    | recSelfCall {ctx rc v2Expr v2Args} :
+    | recSelfCall {ctx rc v2Expr v2Args lvls?} :
         ctx.recCtx = some rc →
-        ((collectV2App v2Expr = (.var rc.selfFn, v2Args) ∧
+        recLvlsMatch rc.selfLvlParams lvls? = true →
+        ((collectV2App v2Expr = (.var rc.selfFn lvls?, v2Args) ∧
             matchRecArgs rc.scrutName rc.recVar rc.expParams v2Args = true) ∨
-         (collectV2App v2Expr = (.noImpVar rc.selfFn, v2Args) ∧
+         (collectV2App v2Expr = (.noImpVar rc.selfFn lvls?, v2Args) ∧
             matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args = true)) →
-        V2Matches ctx v2Expr (.var rc.ihVar)
+        V2Matches ctx v2Expr (.var rc.ihVar [])
     -- Binders, arrows, products, paths & codes
     | pi {ctx m x A B A' B'} : V2Matches ctx A A' → V2Matches (ctx.bindVar x) B B' →
         V2Matches ctx (.pi m x A B) (.pi x A' B')
@@ -496,9 +531,9 @@ mutual
         ctx.selfDecl? = some sd → memName scrutName sd.liveParams = true →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
         V2Matches (((ctx.bindVar k).bindVar r).withRec
-          (some ⟨sd.selfFn, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s' →
-        V2Matches ctx (.var scrutName) sc' →
-        V2Matches ctx (.matchExpr (.var scrutName) m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
+          (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s' →
+        V2Matches ctx (.var scrutName none) sc' →
+        V2Matches ctx (.matchExpr (.var scrutName none) m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
     | matchSum {ctx sc m? a u b v x C' u' v' sc'} : V2MotiveMatch ctx m? x C' →
         V2Matches (ctx.bindVar a) u u' → V2Matches (ctx.bindVar b) v v' → V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pInl a, u), (.pInr b, v)]) (.sumRec x C' a u' b v' sc')
@@ -511,9 +546,9 @@ mutual
         ctx.selfDecl? = some sd → memName scrutName sd.liveParams = true →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
         V2Matches ((((ctx.bindVar h).bindVar t).bindVar r).withRec
-          (some ⟨sd.selfFn, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c' →
-        V2Matches ctx (.var scrutName) sc' →
-        V2Matches ctx (.matchExpr (.var scrutName) m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
+          (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c' →
+        V2Matches ctx (.var scrutName none) sc' →
+        V2Matches ctx (.matchExpr (.var scrutName none) m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
     | matchS1 {ctx sc m? b i l x C' b' l' sc'} : V2MotiveMatch ctx m? x C' →
         V2Matches ctx b b' → V2Matches ctx l l' → V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pBase, b), (.pLoop i, l)]) (.s1Rec x C' b' i l' sc')
@@ -544,8 +579,8 @@ def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
   let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d2.params.map (·.name)
   let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none, none⟩
-  let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, expParams, allParams, allParams⟩, none⟩
-  d2.kind = d1.kind ∧ d2.name = d1.name ∧
+  let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩
+  d2.kind = d1.kind ∧ d2.name = d1.name ∧ d2.levelParams = d1.levelParams ∧
   V2ParamsTyMatch tyCtx d2.params d2.retTy d1.ty ∧
   match d2.kind with
   | .axiomDecl => d2.body = none ∧ d1.body = none
@@ -560,7 +595,8 @@ inductive V2DeclsMatch (curMod : ModName) (impMods : List ModName) :
   | nil {env} : V2DeclsMatch curMod impMods env [] [] env
   | cons {env env' d2 d1 ds2 ds1} :
       V2DeclMatches env curMod impMods d2 d1 →
-      V2DeclsMatch curMod impMods ({ mod := curMod, name := d2.name, modes := declModes d2 } :: env)
+      V2DeclsMatch curMod impMods
+        ({ mod := curMod, name := d2.name, modes := declModes d2, levelArity := d2.levelParams.length } :: env)
         ds2 ds1 env' →
       V2DeclsMatch curMod impMods env (d2 :: ds2) (d1 :: ds1) env'
 
@@ -642,10 +678,28 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .leaf k => leafMatches k v1
   | .unOp op a => match unOpUnwrap op v1 with | some a' => go ctx a a' | none => false
   | .binOp op a b => match binOpUnwrap op v1 with | some (a', b') => go ctx a a' && go ctx b b' | none => false
-  | .var x => match v1 with | .var x' => nameEq x x' | _ => false
-  | .qvar m x => match v1 with | .qvar m' x' => modNameEq m m' && nameEq x x' | _ => false
-  | .noImpVar x => match v1 with | .var x' => nameEq x x' | _ => false
-  | .noImpQVar m x => match v1 with | .qvar m' x' => modNameEq m m' && nameEq x x' | _ => false
+  | .var x lvls? => match v1 with
+      | .var x' v1Lvls =>
+          nameEq x x' &&
+          lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
+            (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
+      | _ => false
+  | .qvar m x lvls? => match v1 with
+      | .qvar m' x' v1Lvls =>
+          modNameEq m m' && nameEq x x' &&
+          lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls
+      | _ => false
+  | .noImpVar x lvls? => match v1 with
+      | .var x' v1Lvls =>
+          nameEq x x' &&
+          lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
+            (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
+      | _ => false
+  | .noImpQVar m x lvls? => match v1 with
+      | .qvar m' x' v1Lvls =>
+          modNameEq m m' && nameEq x x' &&
+          lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls
+      | _ => false
   | .pi _ x A B => match v1 with
       | .pi x' A' B' => nameEq x x' && go ctx A A' && go (ctx.bindVar x) B B'
       | .cPi x' a b => nameEq x x' && go ctx A a && go (ctx.bindVar x) B b
@@ -773,10 +827,10 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
           nameEq k k' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
           (go ((ctx.bindVar k).bindVar r) s s' ||
             match sc, ctx.selfDecl? with
-            | .var scrutName, some sd =>
+            | .var scrutName none, some sd =>
                 memName scrutName sd.liveParams &&
                 go (((ctx.bindVar k).bindVar r).withRec
-                  (some ⟨sd.selfFn, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s'
+                  (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s'
             | _, _ => false)
       | [(.pInl a, u), (.pInr b, v)], .sumRec x C' a' u' b' v' sc' =>
           nameEq a a' && nameEq b b' && checkMotive go ctx m? x C' &&
@@ -785,10 +839,10 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
           nameEq h h' && nameEq t t' && checkMotive go ctx m? x C' && go ctx z z' && go ctx sc sc' &&
           (go (((ctx.bindVar h).bindVar t).bindVar r) c c' ||
             match sc, ctx.selfDecl? with
-            | .var scrutName, some sd =>
+            | .var scrutName none, some sd =>
                 memName scrutName sd.liveParams &&
                 go ((((ctx.bindVar h).bindVar t).bindVar r).withRec
-                  (some ⟨sd.selfFn, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c'
+                  (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c'
             | _, _ => false)
       | [(.pBase, b), (.pLoop i, l)], .s1Rec x C' b' i' l' sc' =>
           nameEq i i' && checkMotive go ctx m? x C' && go ctx b b' && go ctx l l' && go ctx sc sc'
@@ -820,19 +874,23 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
         rcases p with ⟨a', b'⟩
         rw [hb] at h; simp only [Bool.and_eq_true] at h
         exact .binOp hb (ih _ _ _ h.1) (ih _ _ _ h.2)
-  · split at h; · have hx := nameEq_true_iff.mp h; subst hx; exact .varSame
+  · split at h
+    · simp only [Bool.and_eq_true] at h
+      have hx := nameEq_true_iff.mp h.1; subst hx; exact .varSame h.2
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h
-      have hm := modNameEq_true_iff.mp h.1; have hx := nameEq_true_iff.mp h.2
-      subst hm; subst hx; exact .qvarSame
-    · cases h
-  · split at h; · have hx := nameEq_true_iff.mp h; subst hx; exact .noImpVarSame
+      have hm := modNameEq_true_iff.mp h.1.1; have hx := nameEq_true_iff.mp h.1.2
+      subst hm; subst hx; exact .qvarSame h.2
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h
-      have hm := modNameEq_true_iff.mp h.1; have hx := nameEq_true_iff.mp h.2
-      subst hm; subst hx; exact .noImpQVarSame
+      have hx := nameEq_true_iff.mp h.1; subst hx; exact .noImpVarSame h.2
+    · cases h
+  · split at h
+    · simp only [Bool.and_eq_true] at h
+      have hm := modNameEq_true_iff.mp h.1.1; have hx := nameEq_true_iff.mp h.1.2
+      subst hm; subst hx; exact .noImpQVarSame h.2
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h; have hx := nameEq_true_iff.mp h.1.1; subst hx
@@ -1023,17 +1081,20 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
             (ih _ _ _ h.1.1.2) (ih _ _ _ hNoRec) (ih _ _ _ h.1.2)
       | inr hRec =>
           cases hsc : sc with
-          | var scrutName =>
+          | var scrutName lvls? =>
               rw [hsc] at hRec
-              cases hsd : ctx.selfDecl? with
-              | none => rw [hsd] at hRec; cases hRec
-              | some sd =>
-                  rw [hsd] at hRec
-                  simp only [Bool.and_eq_true] at hRec
-                  have hscM := ih _ _ _ h.1.2
-                  rw [hsc] at hscM
-                  exact .matchNatRec hsd hRec.1 (checkMotive_sound ih h.1.1.1.2)
-                    (ih _ _ _ h.1.1.2) (ih _ _ _ hRec.2) hscM
+              cases lvls? with
+              | some _ => cases hRec
+              | none =>
+                  cases hsd : ctx.selfDecl? with
+                  | none => rw [hsd] at hRec; cases hRec
+                  | some sd =>
+                      rw [hsd] at hRec
+                      simp only [Bool.and_eq_true] at hRec
+                      have hscM := ih _ _ _ h.1.2
+                      rw [hsc] at hscM
+                      exact .matchNatRec hsd hRec.1 (checkMotive_sound ih h.1.1.1.2)
+                        (ih _ _ _ h.1.1.2) (ih _ _ _ hRec.2) hscM
           | _ => rw [hsc] at hRec; cases hRec
     · simp only [Bool.and_eq_true] at h
       have ha := nameEq_true_iff.mp h.1.1.1.1.1; have hb := nameEq_true_iff.mp h.1.1.1.1.2
@@ -1048,17 +1109,20 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
             (ih _ _ _ h.1.1.2) (ih _ _ _ hNoRec) (ih _ _ _ h.1.2)
       | inr hRec =>
           cases hsc : sc with
-          | var scrutName =>
+          | var scrutName lvls? =>
               rw [hsc] at hRec
-              cases hsd : ctx.selfDecl? with
-              | none => rw [hsd] at hRec; cases hRec
-              | some sd =>
-                  rw [hsd] at hRec
-                  simp only [Bool.and_eq_true] at hRec
-                  have hscM := ih _ _ _ h.1.2
-                  rw [hsc] at hscM
-                  exact .matchListRec hsd hRec.1 (checkMotive_sound ih h.1.1.1.2)
-                    (ih _ _ _ h.1.1.2) (ih _ _ _ hRec.2) hscM
+              cases lvls? with
+              | some _ => cases hRec
+              | none =>
+                  cases hsd : ctx.selfDecl? with
+                  | none => rw [hsd] at hRec; cases hRec
+                  | some sd =>
+                      rw [hsd] at hRec
+                      simp only [Bool.and_eq_true] at hRec
+                      have hscM := ih _ _ _ h.1.2
+                      rw [hsc] at hscM
+                      exact .matchListRec hsd hRec.1 (checkMotive_sound ih h.1.1.1.2)
+                        (ih _ _ _ h.1.1.2) (ih _ _ _ hRec.2) hscM
           | _ => rw [hsc] at hRec; cases hRec
     · simp only [Bool.and_eq_true] at h
       have hi := nameEq_true_iff.mp h.1.1.1.1; subst hi
@@ -1085,7 +1149,7 @@ def checkV2LetZeta (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e
   | .letIn x ty? e' body =>
       v2VarFree x body &&
       go (ctx.bindLet x (match ty? with | some T => .binOp .ann e' T | none => e')) body v1
-  | .var x => match lookupLet x ctx.letEnv with
+  | .var x none => match lookupLet x ctx.letEnv with
       | some (e', outerEnv) => go { ctx with letEnv := outerEnv } e' v1
       | none => false
   | _ => false
@@ -1105,19 +1169,25 @@ theorem checkV2LetZeta_sound {go : ValCtx → V2Expr → SExpr → Bool}
 def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
   let globalOk : Bool :=
     match collectV2App e, collectSApp v1 with
-    | (.var g, v2Args), (.var g', v1Args) =>
+    | (.var g lvls?, v2Args), (.var g' v1Lvls, v1Args) =>
         nameEq g g' && !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone &&
+        lvlsMatch false (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods g) lvls? v1Lvls &&
         checkV2Args go ctx (lookupMetaModes ctx.metaEnv ctx.curMod ctx.impMods g) v2Args v1Args
-    | (.qvar m g, v2Args), (.qvar m' g', v1Args) =>
+    | (.qvar m g lvls?, v2Args), (.qvar m' g' v1Lvls, v1Args) =>
         modNameEq m m' && nameEq g g' &&
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls &&
         checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args
     | _, _ => false
   let recOk : Bool :=
     match ctx.recCtx, collectV2App e, v1 with
-    | some rc, (.var g, v2Args), .var v1Name =>
-        nameEq g rc.selfFn && nameEq v1Name rc.ihVar && matchRecArgs rc.scrutName rc.recVar rc.expParams v2Args
-    | some rc, (.noImpVar g, v2Args), .var v1Name =>
-        nameEq g rc.selfFn && nameEq v1Name rc.ihVar && matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
+    | some rc, (.var g lvls?, v2Args), .var v1Name [] =>
+        nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+        recLvlsMatch rc.selfLvlParams lvls? &&
+        matchRecArgs rc.scrutName rc.recVar rc.expParams v2Args
+    | some rc, (.noImpVar g lvls?, v2Args), .var v1Name [] =>
+        nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+        recLvlsMatch rc.selfLvlParams lvls? &&
+        matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
     | _, _, _ => false
   let appOk : Bool :=
     match e, v1 with | .app f u, .app f' u' => go ctx f f' && go ctx u u' | _, _ => false
@@ -1134,29 +1204,35 @@ theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
     cases hd2 <;> cases hd1 <;>
       simp only [Bool.and_eq_true, Bool.not_eq_true', Option.isNone_iff_eq_none] at hGlob
     all_goals try exact False.elim (Bool.false_ne_true hGlob)
-    · have hg := nameEq_true_iff.mp hGlob.1.1.1; subst hg
-      exact .globalApp hC2 hC1 hGlob.1.1.2 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
-    · have hm := modNameEq_true_iff.mp hGlob.1.1; have hg := nameEq_true_iff.mp hGlob.1.2
-      subst hm; subst hg; exact .qualGlobalApp hC2 hC1 (checkV2Args_sound ih hGlob.2)
+    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1; subst hg
+      exact .globalApp hC2 hC1 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
+    · have hm := modNameEq_true_iff.mp hGlob.1.1.1; have hg := nameEq_true_iff.mp hGlob.1.1.2
+      subst hm; subst hg; exact .qualGlobalApp hC2 hC1 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
   · cases hrc : ctx.recCtx with
     | none => rw [hrc] at hRec; cases hRec
     | some rc =>
       cases hC2 : collectV2App e with | mk hd2 v2Args =>
       rw [hrc, hC2] at hRec
       cases hd2 with
-      | var g =>
+      | var g lvls? =>
           cases v1 with
-          | var v1Name =>
-              simp only [Bool.and_eq_true] at hRec
-              have hg := nameEq_true_iff.mp hRec.1.1; have hv := nameEq_true_iff.mp hRec.1.2
-              subst hg; subst hv; exact .recSelfCall hrc (Or.inl ⟨hC2, hRec.2⟩)
+          | var v1Name v1Lvls =>
+              cases v1Lvls with
+              | cons _ _ => cases hRec
+              | nil =>
+                  simp only [Bool.and_eq_true] at hRec
+                  have hg := nameEq_true_iff.mp hRec.1.1.1; have hv := nameEq_true_iff.mp hRec.1.1.2
+                  subst hg; subst hv; exact .recSelfCall hrc hRec.1.2 (Or.inl ⟨hC2, hRec.2⟩)
           | _ => cases hRec
-      | noImpVar g =>
+      | noImpVar g lvls? =>
           cases v1 with
-          | var v1Name =>
-              simp only [Bool.and_eq_true] at hRec
-              have hg := nameEq_true_iff.mp hRec.1.1; have hv := nameEq_true_iff.mp hRec.1.2
-              subst hg; subst hv; exact .recSelfCall hrc (Or.inr ⟨hC2, hRec.2⟩)
+          | var v1Name v1Lvls =>
+              cases v1Lvls with
+              | cons _ _ => cases hRec
+              | nil =>
+                  simp only [Bool.and_eq_true] at hRec
+                  have hg := nameEq_true_iff.mp hRec.1.1.1; have hv := nameEq_true_iff.mp hRec.1.1.2
+                  subst hg; subst hv; exact .recSelfCall hrc hRec.1.2 (Or.inr ⟨hC2, hRec.2⟩)
           | _ => cases hRec
       | _ => cases hRec
   · cases e with
@@ -1239,13 +1315,13 @@ theorem checkV2ParamsBody_sound {fuel : Nat} :
 
 def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
     (d2 : V2Decl) (d1 : SDecl) : Except V2ValErr Unit :=
-  if !(d2.kind == d1.kind && nameEq d2.name d1.name) then
+  if !(d2.kind == d1.kind && nameEq d2.name d1.name && decide (d2.levelParams = d1.levelParams)) then
     .error (.stmtMismatch curMod d2.name d2.span)
   else
     let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
     let allParams := d2.params.map (·.name)
     let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none, none⟩
-    let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, expParams, allParams, allParams⟩, none⟩
+    let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩
     if !checkV2ParamsTy fuel tyCtx d2.params d2.retTy d1.ty then
       .error (.stmtMismatch curMod d2.name d2.span)
     else
@@ -1270,16 +1346,16 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
     (h : checkV2DeclMatches fuel env curMod impMods d2 d1 = .ok ()) :
     V2DeclMatches env curMod impMods d2 d1 := by
   unfold checkV2DeclMatches at h; dsimp only at h
-  cases hHdr : (d2.kind == d1.kind && nameEq d2.name d1.name) with
+  cases hHdr : (d2.kind == d1.kind && nameEq d2.name d1.name && decide (d2.levelParams = d1.levelParams)) with
   | false => rw [hHdr] at h; cases h
   | true =>
       rw [hHdr] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Bool.and_eq_true, beq_iff_eq] at hHdr
+      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hHdr
       cases hTy : checkV2ParamsTy fuel ⟨env, curMod, impMods, [], [], none, none⟩ d2.params d2.retTy d1.ty with
       | false => rw [hTy] at h; cases h
       | true =>
           rw [hTy] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-          refine ⟨hHdr.1, nameEq_true_iff.mp hHdr.2, checkV2ParamsTy_sound hTy, ?_⟩
+          refine ⟨hHdr.1.1, nameEq_true_iff.mp hHdr.1.2, hHdr.2, checkV2ParamsTy_sound hTy, ?_⟩
           cases hk : d2.kind with
           | axiomDecl =>
               rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
@@ -1293,7 +1369,7 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
                   rw [ht] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
                   let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
                   let allParams := d2.params.map (·.name)
-                  cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], some ⟨d2.name, expParams, allParams, allParams⟩, none⟩ d2.params b2 b1 with
+                  cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩ d2.params b2 b1 with
                   | false => rw [hB] at h; cases h
                   | true => exact ⟨b2, b1, rfl, rfl, ht, checkV2ParamsBody_sound hB⟩
           | opaqueDecl =>
@@ -1309,7 +1385,7 @@ def checkV2DeclsMatches (fuel : Nat) (curMod : ModName) (impMods : List ModName)
   | env, d2 :: ds2, d1 :: ds1 => do
       checkV2DeclMatches fuel env curMod impMods d2 d1
       checkV2DeclsMatches fuel curMod impMods
-        ({ mod := curMod, name := d2.name, modes := declModes d2 } :: env) ds2 ds1
+        ({ mod := curMod, name := d2.name, modes := declModes d2, levelArity := d2.levelParams.length } :: env) ds2 ds1
   | _, _, _ => .error (.declCountMismatch curMod)
 
 theorem checkV2DeclsMatches_sound {fuel curMod impMods} :

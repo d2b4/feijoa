@@ -207,6 +207,7 @@ structure TacticCtx where
   impMods : List ModName
   decl : Name
   span : Span
+  levelParams : List Name
   globals : List GlobalInfo
 
 def TacticCtx.whnf (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntry) (t : ETm) : ETm :=
@@ -214,7 +215,7 @@ def TacticCtx.whnf (ctx : TacticCtx) (st : ElabState) (lctx : List LocalEntry) (
 
 def TacticCtx.unify (ctx : TacticCtx) (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
-  Feijoa.Frontend.V2.unify 32 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods d Φ lctx st lhs rhs
+  Feijoa.Frontend.V2.unify 32 ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods d Φ lctx st lhs rhs
 
 def tacFail (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tacName : Name) : V2ElabErr :=
   .tacticFailed ctx.mod ctx.decl ctx.span tacName
@@ -279,7 +280,7 @@ def applyPeel (fuel : Nat) (ctx : TacticCtx) (g : OpenGoal)
     | _, _ => true
   if directMatch then do
     let st1 ← ctx.unify g.dctx.length g.Φ g.lctx st fTy g.target
-    let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st1
+    let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st1
     let openSubs := accGoals.reverse.filter fun sg =>
       match lookupMeta st2 sg.metaId with
       | some m => m.sol.isNone
@@ -315,14 +316,14 @@ def runOneTactic
       | _ => .error (tacFail ctx st g ['i', 'n', 't', 'r', 'o'])
   | .exact e => do
       let (st1, tm, _) ← elabTermFn g.dctx g.Φ g.lctx st e (some g.target)
-      let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st1
+      let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st1
       .ok (solveMetaEntry st2 g.metaId tm, [])
   | .refine e => do
       let prevAllow := st.allowHoles
       let prevRec := st.recordedGoals
       let stPrep := { st with allowHoles := true, recordedGoals := [] }
       let (st1, tm, _) ← elabTermFn g.dctx g.Φ g.lctx stPrep e (some g.target)
-      let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st1
+      let st2 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st1
       let newHoles := st2.recordedGoals.reverse.filter fun hg =>
         match lookupMeta st2 hg.metaId with
         | some m => m.sol.isNone
@@ -382,7 +383,7 @@ def runOneTactic
               let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
               let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
               let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
-              let st6 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st5
+              let st6 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st5
               let xZ := zonk 16 st6 xMeta
               let yZ := zonk 16 st6 yMeta
               let subTy := .pathP ['_'] (A.dshift 0 1) xZ yZ
@@ -517,7 +518,7 @@ def runTacticBlock
     Except V2ElabErr (ElabState × ETm) := do
   let (st1, rootMeta, rootGoal) := mkChildGoal ctx st dctx Φ lctx target
   let (st2, remGoals) ← runTactics elabTermFn ctx st1 [rootGoal] tacs
-  let st3 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.globals ctx.mod ctx.impMods st2
+  let st3 ← drainPostponed 16 ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st2
   let openRem := remGoals.filter fun rg =>
     match lookupMeta st3 rg.metaId with
     | some m => m.sol.isNone

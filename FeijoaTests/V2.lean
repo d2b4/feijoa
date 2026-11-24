@@ -1100,4 +1100,185 @@ private def advCoeTruncV1 : SModule := mustParseV1
   | .error (.valErr (.bodyMismatch _ _ _)) => true
   | _ => false
 
+-- ============================================================================
+-- `M6.8` Tests: `F5b` Universe Polymorphism (`V2` Level Inference + 7 Adversarial `Validate` Regressions)
+-- ============================================================================
+
+private def v2M68Src : String :=
+  "module V2M68\n\
+   def id.{u} {A : U u} (x : A) : A := x\n\
+   def refl.{u} {A : U u} (x : A) : x = x := <_> x\n\
+   def comp.{u, v, w} {A : U u} {B : U v} {C : U w} (g : B -> C) (f : A -> B) (x : A) : C := g (f x)\n\
+   def Lift.{u, v} (A : U u) : U (max u v) := cSigma (_ : A) * cUnit v\n\
+   def useIdBool : Bool := id true\n\
+   def useIdPoly.{u} {A : U u} (x : A) : A := id x\n\
+   def useIdU0 : U 0 := id (cBool 0)\n\
+   def useReflU0 : Path (U 0) (cBool 0) (cBool 0) := refl (cBool 0)\n\
+   def useComp.{u} {A : U u} (f : A -> A) : A -> A := comp f f\n\
+   def useExplicit : Bool := id.{0} true\n\
+   def useAtExplicit : Bool := @id.{0} (cBool 0) true\n\
+   def useLift : U 1 := Lift.{0, 1} Bool\n\
+   theorem reflTac.{u} {A : U u} (x : A) : id x = x := by { rfl }\n"
+
+private def v2M68Files : ModulePath → Option String := fun k =>
+  if k == "V2M68" then some v2M68Src else none
+
+-- 37. `M6.8` positive test: polymorphic decls, automatic level-meta inference (base types,
+--     level params, `U 0` → `.{1}`, heterogeneous `Lift.{u, v}`), tactics, AND `--emit-v1` → `V1` round-trip!
+#guard match checkV2Files v2M68Files "V2M68" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 13 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "V2M68" then some emitted else none) "V2M68" 128 with
+          | .ok r1 => r1.decls.length == 13 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 38. `M6.8` negative `V2` elaboration diagnostics (`UNSOLVED_LEVEL_META`, `UNKNOWN_LEVEL_VAR`,
+--     `DUPLICATE_LEVEL_PARAM`, `LEVEL_ARITY_MISMATCH`)
+private def badUnsolvedLvlSrc : String :=
+  "module BadUnsolvedLvl\n\
+   def phantom.{u} : Nat := zero\n\
+   def bad : Nat := phantom\n"
+
+private def badUnknownLvlSrc : String :=
+  "module BadUnknownLvl\n\
+   def bad.{u} : U v := cBool 0\n"
+
+private def badDupLvlSrc : String :=
+  "module BadDupLvl\n\
+   def bad.{u, u} : U u := cBool u\n"
+
+private def badArityLvlSrc : String :=
+  "module BadArityLvl\n\
+   def id.{u} {A : U u} (x : A) : A := x\n\
+   def bad : Bool := id.{0, 1} true\n"
+
+#guard match checkV2Files (fun k => if k == "BadUnsolvedLvl" then some badUnsolvedLvlSrc else none) "BadUnsolvedLvl" 64 with
+  | .error (.elabErr (.unsolvedLvlMeta _ _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadUnknownLvl" then some badUnknownLvlSrc else none) "BadUnknownLvl" 64 with
+  | .error (.elabErr (.unknownLevelVar _ _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadDupLvl" then some badDupLvlSrc else none) "BadDupLvl" 64 with
+  | .error (.elabErr (.duplicateLevelParam _ _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadArityLvl" then some badArityLvlSrc else none) "BadArityLvl" 64 with
+  | .error (.elabErr (.levelArityMismatch _ _ _ _ 1 2)) => true
+  | _ => false
+
+-- 39a. Adversarial `M6.8` #1: forged declaration level arity (dropped `.{u}`) rejected by `Validate`
+private def advDropLvlV2 : V2Module := mustParseV2
+  "module AdvDropLvl\n\
+   theorem bogus.{u} : Nat := zero\n"
+
+private def advDropLvlV1 : SModule := mustParseV1
+  "module AdvDropLvl\n\
+   theorem bogus : Nat := zero\n"
+
+#guard v1ChecksOk advDropLvlV1
+#guard match checkV2ValidatedModules 64 [advDropLvlV2] [advDropLvlV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 39b. Adversarial `M6.8` #2: swapped/permuted level parameter order (`.{u, v}` vs `.{v, u}`) rejected
+private def advSwapLvlV2 : V2Module := mustParseV2
+  "module AdvSwapLvl\n\
+   theorem bogus.{u, v} (A : U u) (B : U v) : Nat := zero\n"
+
+private def advSwapLvlV1 : SModule := mustParseV1
+  "module AdvSwapLvl\n\
+   theorem bogus.{v, u} : Pi (A : U u) -> Pi (B : U v) -> Nat := fun (A : U u) => fun (B : U v) => zero\n"
+
+#guard v1ChecksOk advSwapLvlV1
+#guard match checkV2ValidatedModules 64 [advSwapLvlV2] [advSwapLvlV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 39c. Adversarial `M6.8` #3: forged explicit `.{...}` instantiation (`g.{1}` → `g.{0}`) rejected
+private def advForgeExplicitLvlV2 : V2Module := mustParseV2
+  "module AdvForgeExplicitLvl\n\
+   def g.{u} : Nat := zero\n\
+   def f : Nat := g.{1}\n"
+
+private def advForgeExplicitLvlV1 : SModule := mustParseV1
+  "module AdvForgeExplicitLvl\n\
+   def g.{u} : Nat := zero\n\
+   def f : Nat := g.{0}\n"
+
+#guard v1ChecksOk advForgeExplicitLvlV1
+#guard match checkV2ValidatedModules 64 [advForgeExplicitLvlV2] [advForgeExplicitLvlV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 39d. Adversarial `M6.8` #4: forged level arity on bare/inferred global ref (`g` → `g.{0, 1}`) rejected
+private def advForgeArityV2 : V2Module := mustParseV2
+  "module AdvForgeArity\n\
+   def g.{u} : Nat := zero\n\
+   def f : Nat := g\n"
+
+private def advForgeArityV1 : SModule := mustParseV1
+  "module AdvForgeArity\n\
+   def g.{u} : Nat := zero\n\
+   def f : Nat := g.{0, 1}\n"
+
+#guard match checkV2ModsMatches 64 [] [advForgeArityV2] [advForgeArityV1] with
+  | .error (.bodyMismatch _ _ _) => true
+  | _ => false
+
+-- 39e. Adversarial `M6.8` #5: forged universe level in type signature (`U u` → `U 0`) rejected
+private def advForgeSigLvlV2 : V2Module := mustParseV2
+  "module AdvForgeSigLvl\n\
+   theorem bogus.{u} (A : U u) : U u := A\n"
+
+private def advForgeSigLvlV1 : SModule := mustParseV1
+  "module AdvForgeSigLvl\n\
+   theorem bogus.{u} : Pi (A : U 0) -> U 0 := fun (A : U 0) => A\n"
+
+#guard v1ChecksOk advForgeSigLvlV1
+#guard match checkV2ValidatedModules 64 [advForgeSigLvlV2] [advForgeSigLvlV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 39f. Adversarial `M6.8` #6: forged level instantiation attached to shadowed local var rejected
+private def advLocalLvlV2 : V2Module := mustParseV2
+  "module AdvLocalLvl\n\
+   def g.{u} : Nat := zero\n\
+   def f (g : Nat) : Nat := g\n"
+
+private def advLocalLvlV1 : SModule := mustParseV1
+  "module AdvLocalLvl\n\
+   def g.{u} : Nat := zero\n\
+   def f : Pi (g : Nat) -> Nat := fun (g : Nat) => g.{0}\n"
+
+#guard match checkV2ModsMatches 64 [] [advLocalLvlV2] [advLocalLvlV1] with
+  | .error (.bodyMismatch _ _ _) => true
+  | _ => false
+
+-- 39g. Adversarial `M6.8` #7: forged level arg on recursive self-call (`recFn.{0} k` inside `recFn.{u}`) rejected
+private def advRecLvlV2 : V2Module := mustParseV2
+  "module AdvRecLvl\n\
+   def recFn.{u} (n : Nat) : Nat :=\n\
+     match n with\n\
+     | zero => zero\n\
+     | succ k => recFn.{0} k\n\
+     end\n"
+
+private def advRecLvlV1 : SModule := mustParseV1
+  "module AdvRecLvl\n\
+   def recFn.{u} : Pi (n : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (_. Nat) zero (k ih. ih) n\n"
+
+#guard v1ChecksOk advRecLvlV1
+#guard match checkV2ValidatedModules 64 [advRecLvlV2] [advRecLvlV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests

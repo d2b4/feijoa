@@ -48,6 +48,71 @@ inductive ParsesDim : List Tok → SDim → List Tok → Prop where
       t.kind = .ident x → ParsesDim (t :: rest) (.var x) rest
 
 mutual
+  /-- Atomic universe level `Nat | Ident | "(" LvlExpr ")"`. -/
+  inductive ParsesLvlAtom : List Tok → SLvl → List Tok → Prop where
+    | nat {t : Tok} {rest : List Tok} {n : Nat} :
+        t.kind = .natLit n → ParsesLvlAtom (t :: rest) (.nat n) rest
+    | var {t : Tok} {rest : List Tok} {x : Name} :
+        t.kind = .ident x → ParsesLvlAtom (t :: rest) (.var x) rest
+    | paren {tLp tRp : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tLp.kind = .lparen →
+        ParsesLvlExpr ts1 l (tRp :: rem) → tRp.kind = .rparen →
+        ParsesLvlAtom (tLp :: ts1) l rem
+
+  /-- Universe level expression `"succ" LvlAtom | "max" LvlAtom LvlAtom | LvlAtom`. -/
+  inductive ParsesLvlExpr : List Tok → SLvl → List Tok → Prop where
+    | succ {tKw : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tKw.kind = .kwSucc → ParsesLvlAtom ts1 l rem →
+        ParsesLvlExpr (tKw :: ts1) (.succ l) rem
+    | lmax {tKw : Tok} {ts1 ts2 rem : List Tok} {a b : SLvl} :
+        tKw.kind = .ident ['m', 'a', 'x'] →
+        ParsesLvlAtom ts1 a ts2 → ParsesLvlAtom ts2 b rem →
+        ParsesLvlExpr (tKw :: ts1) (.lmax a b) rem
+    | atom {ts rem : List Tok} {l : SLvl} :
+        ParsesLvlAtom ts l rem → ParsesLvlExpr ts l rem
+end
+
+/-- Comma-separated tail of level expressions ending with `}`. -/
+inductive ParsesLvlListRest : List Tok → List SLvl → List Tok → Prop where
+  | nil {tRb : Tok} {rem : List Tok} :
+      tRb.kind = .rbrace → ParsesLvlListRest (tRb :: rem) [] rem
+  | cons {tComma : Tok} {ts1 ts2 rem : List Tok} {l : SLvl} {ls : List SLvl} :
+      tComma.kind = .comma →
+      ParsesLvlExpr ts1 l ts2 →
+      ParsesLvlListRest ts2 ls rem →
+      ParsesLvlListRest (tComma :: ts1) (l :: ls) rem
+
+/-- Optional level instantiation `.{ l1, l2, ... }` following a global name. -/
+inductive ParsesOptLvlInst : List Tok → List SLvl → List Tok → Prop where
+  | none {ts : List Tok} :
+      (ts = [] ∨ ∃ t rest, ts = t :: rest ∧ t.kind ≠ .dotLBrace) →
+      ParsesOptLvlInst ts [] ts
+  | some {tDLB : Tok} {ts1 ts2 rem : List Tok} {l : SLvl} {ls : List SLvl} :
+      tDLB.kind = .dotLBrace →
+      ParsesLvlExpr ts1 l ts2 →
+      ParsesLvlListRest ts2 ls rem →
+      ParsesOptLvlInst (tDLB :: ts1) (l :: ls) rem
+
+/-- Comma-separated tail of level parameter names ending with `}`. -/
+inductive ParsesLvlParamsRest : List Tok → List Name → List Tok → Prop where
+  | nil {tRb : Tok} {rem : List Tok} :
+      tRb.kind = .rbrace → ParsesLvlParamsRest (tRb :: rem) [] rem
+  | cons {tComma tId : Tok} {ts1 rem : List Tok} {u : Name} {us : List Name} :
+      tComma.kind = .comma → tId.kind = .ident u →
+      ParsesLvlParamsRest ts1 us rem →
+      ParsesLvlParamsRest (tComma :: tId :: ts1) (u :: us) rem
+
+/-- Optional declaration level parameters `.{ u, v, ... }` following a declaration name. -/
+inductive ParsesOptLvlParams : List Tok → List Name → List Tok → Prop where
+  | none {ts : List Tok} :
+      (ts = [] ∨ ∃ t rest, ts = t :: rest ∧ t.kind ≠ .dotLBrace) →
+      ParsesOptLvlParams ts [] ts
+  | some {tDLB tId : Tok} {ts1 rem : List Tok} {u : Name} {us : List Name} :
+      tDLB.kind = .dotLBrace → tId.kind = .ident u →
+      ParsesLvlParamsRest ts1 us rem →
+      ParsesOptLvlParams (tDLB :: tId :: ts1) (u :: us) rem
+
+mutual
   /-- Surface Cartesian cofibration (`forall i. φ` or disjunction `φ \/ ψ`). -/
   inductive ParsesCof : List Tok → SCof → List Tok → Prop where
     | all {tKw tId tDot : Tok} {ts1 rem : List Tok} {i : Name} {a : SCof} :
@@ -229,30 +294,30 @@ mutual
         ParsesExpr ts5 t (tRb :: ts6) → tRb.kind = .rbracket →
         ParsesAtom ts6 b rem →
         ParsesExpr (tKw :: ts1) (.hcom A r r' φ j t b) rem
-    | u {tKw tN : Tok} {rem : List Tok} {l : Nat} :
-        tKw.kind = .kwU → tN.kind = .natLit l →
-        ParsesExpr (tKw :: tN :: rem) (.u l) rem
+    | u {tKw : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tKw.kind = .kwU → ParsesLvlAtom ts1 l rem →
+        ParsesExpr (tKw :: ts1) (.u l) rem
     | el {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
         tKw.kind = .kwEl → ParsesAtom ts1 a rem →
         ParsesExpr (tKw :: ts1) (.el a) rem
     | lift {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
         tKw.kind = .kwLift → ParsesAtom ts1 a rem →
         ParsesExpr (tKw :: ts1) (.lift a) rem
-    | cEmpty {tKw tN : Tok} {rem : List Tok} {l : Nat} :
-        tKw.kind = .kwCEmpty → tN.kind = .natLit l →
-        ParsesExpr (tKw :: tN :: rem) (.cEmpty l) rem
-    | cUnit {tKw tN : Tok} {rem : List Tok} {l : Nat} :
-        tKw.kind = .kwCUnit → tN.kind = .natLit l →
-        ParsesExpr (tKw :: tN :: rem) (.cUnit l) rem
-    | cBool {tKw tN : Tok} {rem : List Tok} {l : Nat} :
-        tKw.kind = .kwCBool → tN.kind = .natLit l →
-        ParsesExpr (tKw :: tN :: rem) (.cBool l) rem
-    | cNat {tKw tN : Tok} {rem : List Tok} {l : Nat} :
-        tKw.kind = .kwCNat → tN.kind = .natLit l →
-        ParsesExpr (tKw :: tN :: rem) (.cNat l) rem
-    | cU {tKw tL tJ : Tok} {rem : List Tok} {l j : Nat} :
-        tKw.kind = .kwCU → tL.kind = .natLit l → tJ.kind = .natLit j →
-        ParsesExpr (tKw :: tL :: tJ :: rem) (.cU l j) rem
+    | cEmpty {tKw : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tKw.kind = .kwCEmpty → ParsesLvlAtom ts1 l rem →
+        ParsesExpr (tKw :: ts1) (.cEmpty l) rem
+    | cUnit {tKw : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tKw.kind = .kwCUnit → ParsesLvlAtom ts1 l rem →
+        ParsesExpr (tKw :: ts1) (.cUnit l) rem
+    | cBool {tKw : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tKw.kind = .kwCBool → ParsesLvlAtom ts1 l rem →
+        ParsesExpr (tKw :: ts1) (.cBool l) rem
+    | cNat {tKw : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tKw.kind = .kwCNat → ParsesLvlAtom ts1 l rem →
+        ParsesExpr (tKw :: ts1) (.cNat l) rem
+    | cU {tKw : Tok} {ts1 ts2 rem : List Tok} {l j : SLvl} :
+        tKw.kind = .kwCU → ParsesLvlAtom ts1 l ts2 → ParsesLvlAtom ts2 j rem →
+        ParsesExpr (tKw :: ts1) (.cU l j) rem
     | cSum {tKw : Tok} {ts1 ts2 rem : List Tok} {a b : SExpr} :
         tKw.kind = .kwCSum →
         ParsesAtom ts1 a ts2 → ParsesAtom ts2 b rem →
@@ -331,9 +396,9 @@ mutual
         ParsesExpr ts3 c (tRp2 :: ts4) → tRp2.kind = .rparen →
         ParsesAtom ts4 xs rem →
         ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.listRec x C z h t r c xs) rem
-    | cS1 {tKw tN : Tok} {rem : List Tok} {l : Nat} :
-        tKw.kind = .kwCS1 → tN.kind = .natLit l →
-        ParsesExpr (tKw :: tN :: rem) (.cS1 l) rem
+    | cS1 {tKw : Tok} {ts1 rem : List Tok} {l : SLvl} :
+        tKw.kind = .kwCS1 → ParsesLvlAtom ts1 l rem →
+        ParsesExpr (tKw :: ts1) (.cS1 l) rem
     | loop {tKw : Tok} {ts1 rem : List Tok} {r : SDim} :
         tKw.kind = .kwLoop → ParsesDim ts1 r rem →
         ParsesExpr (tKw :: ts1) (.loop r) rem
@@ -444,10 +509,11 @@ mutual
     | base {t : Tok} {rest : List Tok} : t.kind = .kwBase → ParsesAtom (t :: rest) .base rest
     | north {t : Tok} {rest : List Tok} : t.kind = .kwNorth → ParsesAtom (t :: rest) .north rest
     | south {t : Tok} {rest : List Tok} : t.kind = .kwSouth → ParsesAtom (t :: rest) .south rest
-    | ident {t0 : Tok} {rest rem : List Tok} {x0 : Name} {xs : List Name} :
+    | ident {t0 : Tok} {rest ts1 rem : List Tok} {x0 : Name} {xs : List Name} {ls : List SLvl} :
         t0.kind = .ident x0 →
-        ParsesDotNames rest xs rem →
-        ParsesAtom (t0 :: rest) (mkQualExpr x0 xs) rem
+        ParsesDotNames rest xs ts1 →
+        ParsesOptLvlInst ts1 ls rem →
+        ParsesAtom (t0 :: rest) (mkQualExpr x0 xs ls) rem
     | paren {tLp tRp : Tok} {ts1 rem : List Tok} {e : SExpr} :
         tLp.kind = .lparen →
         ParsesExpr ts1 e (tRp :: rem) → tRp.kind = .rparen →
@@ -464,31 +530,39 @@ mutual
         ParsesAtom (tLp :: ts1) (.ann e ty) rem
 end
 
-/-- Top-level declaration (`def`, `opaque`, `theorem`, `axiom`). -/
+/-- Top-level declaration (`def`, `opaque`, `theorem`, `axiom`) with optional `.{u, v}`. -/
 inductive ParsesDecl : List Tok → SDecl → List Tok → Prop where
-  | defDecl {tKw tId tCol tCe : Tok} {ts1 ts2 rem : List Tok} {x : Name} {ty body : SExpr} :
-      tKw.kind = .kwDef → tId.kind = .ident x → tCol.kind = .colon →
+  | defDecl {tKw tId tCol tCe : Tok} {ts0 ts1 ts2 rem : List Tok}
+      {x : Name} {us : List Name} {ty body : SExpr} :
+      tKw.kind = .kwDef → tId.kind = .ident x →
+      ParsesOptLvlParams ts0 us (tCol :: ts1) → tCol.kind = .colon →
       ParsesExpr ts1 ty (tCe :: ts2) → tCe.kind = .colonEq →
       ParsesExpr ts2 body rem →
-      ParsesDecl (tKw :: tId :: tCol :: ts1)
-        { span := tKw.span, kind := .defDecl, name := x, ty := ty, body := some body } rem
-  | opaqueDecl {tKw tId tCol tCe : Tok} {ts1 ts2 rem : List Tok} {x : Name} {ty body : SExpr} :
-      tKw.kind = .kwOpaque → tId.kind = .ident x → tCol.kind = .colon →
+      ParsesDecl (tKw :: tId :: ts0)
+        { span := tKw.span, kind := .defDecl, name := x, levelParams := us, ty := ty, body := some body } rem
+  | opaqueDecl {tKw tId tCol tCe : Tok} {ts0 ts1 ts2 rem : List Tok}
+      {x : Name} {us : List Name} {ty body : SExpr} :
+      tKw.kind = .kwOpaque → tId.kind = .ident x →
+      ParsesOptLvlParams ts0 us (tCol :: ts1) → tCol.kind = .colon →
       ParsesExpr ts1 ty (tCe :: ts2) → tCe.kind = .colonEq →
       ParsesExpr ts2 body rem →
-      ParsesDecl (tKw :: tId :: tCol :: ts1)
-        { span := tKw.span, kind := .opaqueDecl, name := x, ty := ty, body := some body } rem
-  | theoremDecl {tKw tId tCol tCe : Tok} {ts1 ts2 rem : List Tok} {x : Name} {ty body : SExpr} :
-      tKw.kind = .kwTheorem → tId.kind = .ident x → tCol.kind = .colon →
+      ParsesDecl (tKw :: tId :: ts0)
+        { span := tKw.span, kind := .opaqueDecl, name := x, levelParams := us, ty := ty, body := some body } rem
+  | theoremDecl {tKw tId tCol tCe : Tok} {ts0 ts1 ts2 rem : List Tok}
+      {x : Name} {us : List Name} {ty body : SExpr} :
+      tKw.kind = .kwTheorem → tId.kind = .ident x →
+      ParsesOptLvlParams ts0 us (tCol :: ts1) → tCol.kind = .colon →
       ParsesExpr ts1 ty (tCe :: ts2) → tCe.kind = .colonEq →
       ParsesExpr ts2 body rem →
-      ParsesDecl (tKw :: tId :: tCol :: ts1)
-        { span := tKw.span, kind := .theoremDecl, name := x, ty := ty, body := some body } rem
-  | axiomDecl {tKw tId tCol : Tok} {ts1 rem : List Tok} {x : Name} {ty : SExpr} :
-      tKw.kind = .kwAxiom → tId.kind = .ident x → tCol.kind = .colon →
+      ParsesDecl (tKw :: tId :: ts0)
+        { span := tKw.span, kind := .theoremDecl, name := x, levelParams := us, ty := ty, body := some body } rem
+  | axiomDecl {tKw tId tCol : Tok} {ts0 ts1 rem : List Tok}
+      {x : Name} {us : List Name} {ty : SExpr} :
+      tKw.kind = .kwAxiom → tId.kind = .ident x →
+      ParsesOptLvlParams ts0 us (tCol :: ts1) → tCol.kind = .colon →
       ParsesExpr ts1 ty rem →
-      ParsesDecl (tKw :: tId :: tCol :: ts1)
-        { span := tKw.span, kind := .axiomDecl, name := x, ty := ty, body := none } rem
+      ParsesDecl (tKw :: tId :: ts0)
+        { span := tKw.span, kind := .axiomDecl, name := x, levelParams := us, ty := ty, body := none } rem
 
 /-- Zero or more `import ModName` directives. -/
 inductive ParsesImports : List Tok → List (Span × ModName) → List Tok → Prop where

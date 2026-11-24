@@ -229,6 +229,9 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .expectedNatLit sp =>
       { severity := .error, stage := .parse, code := "EXPECTED_NAT_LIT", span := some sp,
         message := "expected natural number literal" }
+  | .expectedLevel sp =>
+      { severity := .error, stage := .parse, code := "EXPECTED_LEVEL", span := some sp,
+        message := "expected universe level expression" }
   | .trailingTokens sp =>
       { severity := .error, stage := .parse, code := "TRAILING_TOKENS", span := some sp,
         message := "unexpected trailing tokens after module" }
@@ -258,6 +261,12 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .unknownDimVar sp name =>
       { severity := .error, stage := .resolve, code := "UNKNOWN_DIM_VAR", span := some sp,
         message := s!"unknown dimension variable '{nameToString name}'" }
+  | .duplicateLevelParam sp name =>
+      { severity := .error, stage := .resolve, code := "DUPLICATE_LEVEL_PARAM", span := some sp,
+        message := s!"duplicate universe level parameter '{nameToString name}'" }
+  | .unknownLevelVar sp name =>
+      { severity := .error, stage := .resolve, code := "UNKNOWN_LEVEL_VAR", span := some sp,
+        message := s!"unknown universe level variable '{nameToString name}'" }
   | .unknownName sp name =>
       { severity := .error, stage := .resolve, code := "UNKNOWN_NAME", span := some sp,
         message := s!"unknown identifier '{nameToString name}'" }
@@ -340,6 +349,30 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "UNSOLVED_META",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"could not determine implicit argument or placeholder (?_{id}) in '{dStr}'; supply an explicit annotation or use '@'" }
+  | .unsolvedLvlMeta mod decl sp id =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNSOLVED_LEVEL_META",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"could not determine universe level argument (?_u{id}) in '{dStr}'; supply an explicit '.\{...}' level instantiation" }
+  | .unknownLevelVar mod decl sp name =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNKNOWN_LEVEL_VAR",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"unknown universe level variable '{nameToString name}' in '{dStr}'" }
+  | .duplicateLevelParam mod decl sp name =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "DUPLICATE_LEVEL_PARAM",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"duplicate universe level parameter '{nameToString name}' in '{dStr}'" }
+  | .levelArityMismatch mod decl sp name expected found =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "LEVEL_ARITY_MISMATCH",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"'{nameToString name}' in '{dStr}' expects {expected} universe level argument(s), got {found}" }
   | .metaScopeEscape mod decl sp id =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

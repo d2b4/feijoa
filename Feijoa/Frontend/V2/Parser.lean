@@ -63,6 +63,68 @@ def expectV2NatLit : List V2Tok → Except FrontErr (Nat × List V2Tok)
   | { kind := .v1 (.natLit n), .. } :: rest => .ok (n, rest)
   | ts => .error (.expectedNatLit (v2TokSpan ts))
 
+def isV2LvlAtomStart : V2TokKind → Bool
+  | .v1 (.natLit _) | .v1 (.ident _) | .v1 .lparen => true
+  | _ => false
+
+mutual
+  def parseV2LvlAtom : Nat → List V2Tok → Except FrontErr (SLvl × List V2Tok)
+    | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+    | _ + 1, { kind := .v1 (.natLit n), .. } :: rest => .ok (.nat n, rest)
+    | _ + 1, { kind := .v1 (.ident x), .. } :: rest => .ok (.var x, rest)
+    | fuel + 1, { kind := .v1 .lparen, .. } :: rest => do
+        let (l, r1) ← parseV2LvlExpr fuel rest
+        let r2 ← expectV1Tok .rparen r1
+        .ok (l, r2)
+    | _, ts => .error (.expectedLevel (v2TokSpan ts))
+
+  def parseV2LvlExpr : Nat → List V2Tok → Except FrontErr (SLvl × List V2Tok)
+    | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+    | fuel + 1, { kind := .v1 .kwSucc, .. } :: rest => do
+        let (l, r1) ← parseV2LvlAtom fuel rest
+        .ok (.succ l, r1)
+    | fuel + 1, { kind := .v1 (.ident ['m', 'a', 'x']), .. } :: rest =>
+        if match rest with | t :: _ => isV2LvlAtomStart t.kind | [] => false then do
+          let (a, r1) ← parseV2LvlAtom fuel rest
+          let (b, r2) ← parseV2LvlAtom fuel r1
+          .ok (.lmax a b, r2)
+        else
+          .ok (.var ['m', 'a', 'x'], rest)
+    | fuel + 1, ts => parseV2LvlAtom fuel ts
+end
+
+def parseV2LvlListRest : Nat → List V2Tok → Except FrontErr (List SLvl × List V2Tok)
+  | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+  | _ + 1, { kind := .rbrace, .. } :: rest => .ok ([], rest)
+  | fuel + 1, { kind := .v1 .comma, .. } :: rest => do
+      let (l, r1) ← parseV2LvlExpr fuel rest
+      let (more, r2) ← parseV2LvlListRest fuel r1
+      .ok (l :: more, r2)
+  | _, ts => .error (.expectedToken (v2TokSpan ts))
+
+def parseV2OptLvlInst (fuel : Nat) : List V2Tok → Except FrontErr (Option (List SLvl) × List V2Tok)
+  | { kind := .v1 .dotLBrace, .. } :: rest => do
+      let (l, r1) ← parseV2LvlExpr fuel rest
+      let (more, r2) ← parseV2LvlListRest fuel r1
+      .ok (some (l :: more), r2)
+  | ts => .ok (none, ts)
+
+def parseV2LvlParamsRest : Nat → List V2Tok → Except FrontErr (List Name × List V2Tok)
+  | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+  | _ + 1, { kind := .rbrace, .. } :: rest => .ok ([], rest)
+  | fuel + 1, { kind := .v1 .comma, .. } :: rest => do
+      let (x, r1) ← expectV2Ident rest
+      let (more, r2) ← parseV2LvlParamsRest fuel r1
+      .ok (x :: more, r2)
+  | _, ts => .error (.expectedToken (v2TokSpan ts))
+
+def parseV2OptLvlParams (fuel : Nat) : List V2Tok → Except FrontErr (List Name × List V2Tok)
+  | { kind := .v1 .dotLBrace, .. } :: rest => do
+      let (x, r1) ← expectV2Ident rest
+      let (more, r2) ← parseV2LvlParamsRest fuel r1
+      .ok (x :: more, r2)
+  | ts => .ok ([], ts)
+
 /-! ## 1. Cofibration Parser -/
 
 mutual
@@ -344,16 +406,16 @@ mutual
               let (a1, r3) ← parseV2Atom fuel r2
               .ok (.path A a0 a1, r3)
             else parseV2App fuel ts
-        | { kind := .v1 .kwU, .. } :: rest => do let (l, r) ← expectV2NatLit rest; .ok (.leaf (.u l), r)
+        | { kind := .v1 .kwU, .. } :: rest => do let (l, r) ← parseV2LvlAtom fuel rest; .ok (.leaf (.u l), r)
         | { kind := .v1 .kwEl, .. } :: rest => do let (a, r) ← parseV2Atom fuel rest; .ok (.unOp .el a, r)
         | { kind := .v1 .kwLift, .. } :: rest => do let (a, r) ← parseV2Atom fuel rest; .ok (.unOp .lift a, r)
-        | { kind := .v1 .kwCEmpty, .. } :: rest => do let (l, r) ← expectV2NatLit rest; .ok (.leaf (.cEmpty l), r)
-        | { kind := .v1 .kwCUnit, .. } :: rest => do let (l, r) ← expectV2NatLit rest; .ok (.leaf (.cUnit l), r)
-        | { kind := .v1 .kwCBool, .. } :: rest => do let (l, r) ← expectV2NatLit rest; .ok (.leaf (.cBool l), r)
-        | { kind := .v1 .kwCNat, .. } :: rest => do let (l, r) ← expectV2NatLit rest; .ok (.leaf (.cNat l), r)
-        | { kind := .v1 .kwCS1, .. } :: rest => do let (l, r) ← expectV2NatLit rest; .ok (.leaf (.cS1 l), r)
+        | { kind := .v1 .kwCEmpty, .. } :: rest => do let (l, r) ← parseV2LvlAtom fuel rest; .ok (.leaf (.cEmpty l), r)
+        | { kind := .v1 .kwCUnit, .. } :: rest => do let (l, r) ← parseV2LvlAtom fuel rest; .ok (.leaf (.cUnit l), r)
+        | { kind := .v1 .kwCBool, .. } :: rest => do let (l, r) ← parseV2LvlAtom fuel rest; .ok (.leaf (.cBool l), r)
+        | { kind := .v1 .kwCNat, .. } :: rest => do let (l, r) ← parseV2LvlAtom fuel rest; .ok (.leaf (.cNat l), r)
+        | { kind := .v1 .kwCS1, .. } :: rest => do let (l, r) ← parseV2LvlAtom fuel rest; .ok (.leaf (.cS1 l), r)
         | { kind := .v1 .kwCU, .. } :: rest => do
-            let (l, r1) ← expectV2NatLit rest; let (j, r2) ← expectV2NatLit r1
+            let (l, r1) ← parseV2LvlAtom fuel rest; let (j, r2) ← parseV2LvlAtom fuel r1
             .ok (.leaf (.cU l j), r2)
         | { kind := .v1 .kwCSum, .. } :: rest => do
             let (a, r1) ← parseV2Atom fuel rest; let (b, r2) ← parseV2Atom fuel r1
@@ -623,17 +685,19 @@ mutual
         | { kind := .question, .. } :: rest => do
             let (h, r) ← expectV2Ident rest; .ok (.hole (some h), r)
         | { kind := .v1 .atSign, .. } :: rest => do
-            let (segs, r) ← parseV2ModName fuel rest
+            let (segs, r1) ← parseV2ModName fuel rest
+            let (lvls?, r2) ← parseV2OptLvlInst fuel r1
             match segs.reverse with
             | [] => .error (.expectedIdent (v2TokSpan rest))
-            | [x] => .ok (.noImpVar x, r)
-            | x :: revMod => .ok (.noImpQVar revMod.reverse x, r)
+            | [x] => .ok (.noImpVar x lvls?, r2)
+            | x :: revMod => .ok (.noImpQVar revMod.reverse x lvls?, r2)
         | { kind := .v1 (.ident x), .. } :: rest => do
-            let (xs, rem) ← parseV2DotNames fuel rest
+            let (xs, rem1) ← parseV2DotNames fuel rest
+            let (lvls?, rem2) ← parseV2OptLvlInst fuel rem1
             match (x :: xs).reverse with
-            | [] => .ok (.var x, rem)
-            | [single] => .ok (.var single, rem)
-            | last :: revMod => .ok (.qvar revMod.reverse last, rem)
+            | [] => .ok (.var x lvls?, rem2)
+            | [single] => .ok (.var single lvls?, rem2)
+            | last :: revMod => .ok (.qvar revMod.reverse last lvls?, rem2)
         | { kind := .v1 .lparen, .. } :: rest => do
             let (e1, r1) ← parseV2Expr fuel rest
             match r1 with
@@ -655,35 +719,39 @@ end
 def parseV2Decl (fuel : Nat) (ts : List V2Tok) : Except FrontErr (V2Decl × List V2Tok) :=
   match ts with
   | { kind := .v1 .kwDef, span := sp } :: rest => do
-      let (nm, r1) ← expectV2Ident rest
+      let (nm, r0) ← expectV2Ident rest
+      let (lps, r1) ← parseV2OptLvlParams fuel r0
       let (ps, r2) ← parseV2Params fuel r1
       let r3 ← expectV1Tok .colon r2
       let (retTy, r4) ← parseV2Expr fuel r3
       let r5 ← expectV1Tok .colonEq r4
       let (body, r6) ← parseV2Expr fuel r5
-      .ok ({ span := sp, kind := .defDecl, name := nm, params := ps, retTy := retTy, body := some body }, r6)
+      .ok ({ span := sp, kind := .defDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
   | { kind := .v1 .kwOpaque, span := sp } :: rest => do
-      let (nm, r1) ← expectV2Ident rest
+      let (nm, r0) ← expectV2Ident rest
+      let (lps, r1) ← parseV2OptLvlParams fuel r0
       let (ps, r2) ← parseV2Params fuel r1
       let r3 ← expectV1Tok .colon r2
       let (retTy, r4) ← parseV2Expr fuel r3
       let r5 ← expectV1Tok .colonEq r4
       let (body, r6) ← parseV2Expr fuel r5
-      .ok ({ span := sp, kind := .opaqueDecl, name := nm, params := ps, retTy := retTy, body := some body }, r6)
+      .ok ({ span := sp, kind := .opaqueDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
   | { kind := .v1 .kwTheorem, span := sp } :: rest => do
-      let (nm, r1) ← expectV2Ident rest
+      let (nm, r0) ← expectV2Ident rest
+      let (lps, r1) ← parseV2OptLvlParams fuel r0
       let (ps, r2) ← parseV2Params fuel r1
       let r3 ← expectV1Tok .colon r2
       let (retTy, r4) ← parseV2Expr fuel r3
       let r5 ← expectV1Tok .colonEq r4
       let (body, r6) ← parseV2Expr fuel r5
-      .ok ({ span := sp, kind := .theoremDecl, name := nm, params := ps, retTy := retTy, body := some body }, r6)
+      .ok ({ span := sp, kind := .theoremDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
   | { kind := .v1 .kwAxiom, span := sp } :: rest => do
-      let (nm, r1) ← expectV2Ident rest
+      let (nm, r0) ← expectV2Ident rest
+      let (lps, r1) ← parseV2OptLvlParams fuel r0
       let (ps, r2) ← parseV2Params fuel r1
       let r3 ← expectV1Tok .colon r2
       let (retTy, r4) ← parseV2Expr fuel r3
-      .ok ({ span := sp, kind := .axiomDecl, name := nm, params := ps, retTy := retTy, body := none }, r4)
+      .ok ({ span := sp, kind := .axiomDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := none }, r4)
   | _ => .error (.expectedToken (v2TokSpan ts))
 
 def parseV2Imports : Nat → List V2Tok → Except FrontErr (List (Span × ModName) × List V2Tok)
