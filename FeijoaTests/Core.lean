@@ -217,4 +217,47 @@ example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil p (.pathP (.u 0) (.c
 example : Model.EvalNat afSampleSig (.const 9) 0 :=
   Model.Steps.single (.const_opaque (A := .nat) (body := .zero) rfl)
 
+-- ============================================================================
+-- Phase 7a: `convTm` head-first neutral & higher-DeclId 1-step δ-unfolding tests
+-- ============================================================================
+
+private def lazyDeltaSig : Sig :=
+  .snoc (.snoc (.snoc (.snoc .nil
+    -- #0: idNat : Nat -> Nat := fun n => n
+    ⟨.pi .nat .nat, .defDecl (.lam .nat (.var 0))⟩)
+    -- #1: constZero : Nat -> Nat := fun _ => zero
+    ⟨.pi .nat .nat, .defDecl (.lam .nat .zero)⟩)
+    -- #2: wrapId : Nat -> Nat := fun n => idNat n
+    ⟨.pi .nat .nat, .defDecl (.lam .nat (.app (.const 0) (.var 0)))⟩)
+    -- #3: wrapOne : Nat -> Nat := fun _ => succ zero
+    ⟨.pi .nat .nat, .defDecl (.lam .nat (.succ .zero))⟩
+
+example : checkSig 16 lazyDeltaSig = .ok () := rfl
+
+-- Positive fast-path: higher-DeclId `wrapId` (#2) unfolds once to `idNat` (#0), then matches head
+example :
+    convTm 8 lazyDeltaSig (d := 0) [] (.snoc .nil .nat)
+      (.app (.const 2) (.var 0)) (.app (.const 0) (.var 0)) .nat = .ok true := rfl
+
+-- Positive fallback: same head `constZero` (#1) with unequal args falls back to δ-unfolding and succeeds
+example :
+    convTm 8 lazyDeltaSig (d := 0) [] .nil
+      (.app (.const 1) .zero) (.app (.const 1) (.succ .zero)) .nat = .ok true := rfl
+
+-- Negative control: same head `idNat` (#0) with unequal args must still reject (`false`)
+example :
+    convTm 8 lazyDeltaSig (d := 0) [] .nil
+      (.app (.const 0) .zero) (.app (.const 0) (.succ .zero)) .nat = .ok false := rfl
+
+-- Negative control: distinct heads (`constZero` #1 vs `wrapOne` #3) returning unequal values reject (`false`)
+example :
+    convTm 8 lazyDeltaSig (d := 0) [] .nil
+      (.app (.const 1) .zero) (.app (.const 3) .zero) .nat = .ok false := rfl
+
+-- Positive lazy `com` endpoint-reflexivity (`0 = 0`) + higher-DeclId unfolding without unfolding `idNat`
+example :
+    convTm 8 lazyDeltaSig (d := 0) [] (.snoc .nil .nat)
+      (.com .nat .zero .zero .cbot .abort (.app (.const 0) (.var 0)))
+      (.app (.const 2) (.var 0)) .nat = .ok true := rfl
+
 end Feijoa.Kernel.Tests
