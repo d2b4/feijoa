@@ -215,9 +215,10 @@ private def stripLazyHead {d n : Nat} (Φ : FaceCtx d) : Tm d n → Tm d n
     spine (`.app`/`.fst`/`.snd`/`.papp`). Returns `(c, t')` iff `c` is a
     transparent `defDecl`. -/
 private def unfoldConstHeadOnce (S : Sig) {d n : Nat} : Tm d n → Option (DeclId × Tm d n)
-  | .const c =>
+  | .const c ls =>
       match S.lookup c with
-      | some ⟨_, .defDecl body⟩ => some (c, body.closedShift)
+      | some ⟨_, .defDecl body, u⟩ =>
+          if ls.length = u then some (c, (body.lsubst ls).closedShift) else none
       | _ => none
   | .app f u => (unfoldConstHeadOnce S f).map fun (c, f') => (c, .app f' u)
   | .fst p => (unfoldConstHeadOnce S p).map fun (c, p') => (c, .fst p')
@@ -231,7 +232,7 @@ private def unfoldConstHeadOnce (S : Sig) {d n : Nat} : Tm d n → Option (DeclI
     or share a `com`/`fhcom`/`natRec`/`listRec`/`s1Rec` head with syntactically
     identical motive/tube parameters. -/
 private def sameFastHead {d n : Nat} : Tm d n → Tm d n → Bool
-  | .const c1, .const c2 => if c1 = c2 then true else false
+  | .const c1 ls1, .const c2 ls2 => if c1 = c2 && Lvl.listEqDec ls1 ls2 then true else false
   | .var x1, .var x2 => if x1 = x2 then true else false
   | .app f1 _, .app f2 _ => sameFastHead f1 f2
   | .fst p1, .fst p2 => sameFastHead p1 p2
@@ -282,6 +283,7 @@ private def convTyDirect (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn
                 convAnd (cty Φ.dshift Γ.dshift A1 A2) fun _ =>
                   convAnd (ctm Φ Γ a0 a1 (A1.dsubst1 .zero)) fun _ =>
                     ctm Φ Γ b0 b1 (A1.dsubst1 .one)
+            | .u l1, .u l2 => .ok (Lvl.eqDec l1 l2)
             | .glue φ1 T1 e1 B1, .glue φ2 T2 e2 B2 =>
                 if cofEqDec d Φ φ1 φ2 then
                   convAnd (cty (φ1 :: Φ) Γ T1 T2) fun _ =>
@@ -319,10 +321,16 @@ private def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn
       match u with
       | .var y => if x = y then .ok (some (Γ.lookup x)) else .ok none
       | _ => .ok none
-  | .const c1 =>
+  | .const c1 ls1 =>
       match u with
-      | .const c2 =>
-          if c1 = c2 then .ok ((S.lookup c1).map (fun decl => decl.ty.closedShift))
+      | .const c2 ls2 =>
+          if c1 = c2 then
+            match S.lookup c1 with
+            | some decl =>
+                if ls1.length = decl.levelParams && Lvl.listEqDec ls1 ls2 then
+                  .ok (some (decl.ty.lsubst ls1).closedShift)
+                else .ok none
+            | none => .ok none
           else .ok none
       | _ => .ok none
   | .app f1 u1 =>
@@ -520,7 +528,54 @@ private def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn
       | _ => .ok none
   | _ => .ok none
 
-private def convTmCanonCore (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
+/-- Synthesize the universe level `k` of a universe-code term `a : U l`, returning
+    `some k` with `HasType S Φ Γ a (.u k)`. Handles all canonical universe codes
+    and all neutral terms via `synthNeutralTyWith` + `whnfTy`. -/
+private def inferCodeLvl (fuel : Nat) (S : Sig) :
+    {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Option Lvl)
+  | _, _, _, _, .cEmpty l | _, _, _, _, .cUnit l | _, _, _, _, .cBool l
+  | _, _, _, _, .cNat l | _, _, _, _, .cU l _ | _, _, _, _, .cS1 l => .ok (some l)
+  | _, _, Φ, Γ, .cSum a b =>
+      (inferCodeLvl fuel S Φ Γ a).bind fun
+        | none => .ok none
+        | some l1 =>
+            (inferCodeLvl fuel S Φ Γ b).bind fun
+              | none => .ok none
+              | some l2 => .ok (some (.lmax l1 l2))
+  | _, _, Φ, Γ, .cPi a b =>
+      (inferCodeLvl fuel S Φ Γ a).bind fun
+        | none => .ok none
+        | some l1 =>
+            (inferCodeLvl fuel S Φ (.snoc Γ (.el a)) b).bind fun
+              | none => .ok none
+              | some l2 => .ok (some (.lmax l1 l2))
+  | _, _, Φ, Γ, .cSigma a b =>
+      (inferCodeLvl fuel S Φ Γ a).bind fun
+        | none => .ok none
+        | some l1 =>
+            (inferCodeLvl fuel S Φ (.snoc Γ (.el a)) b).bind fun
+              | none => .ok none
+              | some l2 => .ok (some (.lmax l1 l2))
+  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvl fuel S Φ.dshift Γ.dshift a
+  | _, _, Φ, Γ, .cGlue φ t _ b =>
+      (inferCodeLvl fuel S (φ :: Φ) Γ t).bind fun
+        | none => .ok none
+        | some lt =>
+            (inferCodeLvl fuel S Φ Γ b).bind fun
+              | none => .ok none
+              | some lb => if Lvl.eqDec lt lb then .ok (some lb) else .ok none
+  | _, _, Φ, Γ, .lift a => (inferCodeLvl fuel S Φ Γ a).map (Option.map .succ)
+  | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a =>
+      inferCodeLvl fuel S Φ Γ a
+  | _, _, Φ, Γ, t =>
+      (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ t).bind fun
+        | none => .ok none
+        | some T =>
+            (whnfTy fuel S Φ Γ T).bind fun
+              | .u l => .ok (some l)
+              | _ => .ok none
+
+private def convTmCanonCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
   match A with
   | .bool =>
@@ -580,22 +635,67 @@ private def convTmCanonCore (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
       | _ => convNeutBool cneut Φ Γ t u
   | .u l =>
       match t with
-      | .cEmpty l1 => match u with | .cEmpty l2 => if l1 = l2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
-      | .cUnit l1 => match u with | .cUnit l2 => if l1 = l2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
-      | .cBool l1 => match u with | .cBool l2 => if l1 = l2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
-      | .cNat l1 => match u with | .cNat l2 => if l1 = l2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
-      | .cU l1 j1 => match u with | .cU l2 j2 => if l1 = l2 ∧ j1 = j2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
+      | .cEmpty l1 => match u with | .cEmpty l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cUnit l1 => match u with | .cUnit l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cBool l1 => match u with | .cBool l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cNat l1 => match u with | .cNat l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cU l1 j1 => match u with | .cU l2 j2 => .ok (Lvl.eqDec l1 l2 && Lvl.eqDec j1 j2) | _ => convNeutBool cneut Φ Γ t u
       | .cSum a1 b1 =>
           match u with
-          | .cSum a2 b2 => convAnd (ctm Φ Γ a1 a2 (.u l)) fun _ => ctm Φ Γ b1 b2 (.u l)
+          | .cSum a2 b2 =>
+              (inferCodeLvl fuel S Φ Γ a1).bind fun
+                | none => convNeutBool cneut Φ Γ t u
+                | some k1 =>
+                    (inferCodeLvl fuel S Φ Γ a2).bind fun
+                      | none => convNeutBool cneut Φ Γ t u
+                      | some k1' =>
+                          (inferCodeLvl fuel S Φ Γ b1).bind fun
+                            | none => convNeutBool cneut Φ Γ t u
+                            | some k2 =>
+                                (inferCodeLvl fuel S Φ Γ b2).bind fun
+                                  | none => convNeutBool cneut Φ Γ t u
+                                  | some k2' =>
+                                      if Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l then
+                                        convAnd (ctm Φ Γ a1 a2 (.u k1)) fun _ => ctm Φ Γ b1 b2 (.u k2)
+                                      else .ok false
           | _ => convNeutBool cneut Φ Γ t u
       | .cPi a1 b1 =>
           match u with
-          | .cPi a2 b2 => convAnd (ctm Φ Γ a1 a2 (.u l)) fun _ => ctm Φ (.snoc Γ (.el a1)) b1 b2 (.u l)
+          | .cPi a2 b2 =>
+              (inferCodeLvl fuel S Φ Γ a1).bind fun
+                | none => convNeutBool cneut Φ Γ t u
+                | some k1 =>
+                    (inferCodeLvl fuel S Φ Γ a2).bind fun
+                      | none => convNeutBool cneut Φ Γ t u
+                      | some k1' =>
+                          (inferCodeLvl fuel S Φ (.snoc Γ (.el a1)) b1).bind fun
+                            | none => convNeutBool cneut Φ Γ t u
+                            | some k2 =>
+                                (inferCodeLvl fuel S Φ (.snoc Γ (.el a2)) b2).bind fun
+                                  | none => convNeutBool cneut Φ Γ t u
+                                  | some k2' =>
+                                      if Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l then
+                                        convAnd (ctm Φ Γ a1 a2 (.u k1)) fun _ => ctm Φ (.snoc Γ (.el a1)) b1 b2 (.u k2)
+                                      else .ok false
           | _ => convNeutBool cneut Φ Γ t u
       | .cSigma a1 b1 =>
           match u with
-          | .cSigma a2 b2 => convAnd (ctm Φ Γ a1 a2 (.u l)) fun _ => ctm Φ (.snoc Γ (.el a1)) b1 b2 (.u l)
+          | .cSigma a2 b2 =>
+              (inferCodeLvl fuel S Φ Γ a1).bind fun
+                | none => convNeutBool cneut Φ Γ t u
+                | some k1 =>
+                    (inferCodeLvl fuel S Φ Γ a2).bind fun
+                      | none => convNeutBool cneut Φ Γ t u
+                      | some k1' =>
+                          (inferCodeLvl fuel S Φ (.snoc Γ (.el a1)) b1).bind fun
+                            | none => convNeutBool cneut Φ Γ t u
+                            | some k2 =>
+                                (inferCodeLvl fuel S Φ (.snoc Γ (.el a2)) b2).bind fun
+                                  | none => convNeutBool cneut Φ Γ t u
+                                  | some k2' =>
+                                      if Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l then
+                                        convAnd (ctm Φ Γ a1 a2 (.u k1)) fun _ => ctm Φ (.snoc Γ (.el a1)) b1 b2 (.u k2)
+                                      else .ok false
           | _ => convNeutBool cneut Φ Γ t u
       | .cPathP a1 u0 v0 =>
           match u with
@@ -617,7 +717,7 @@ private def convTmCanonCore (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
           match u with
           | .cList a2 => ctm Φ Γ a1 a2 (.u l)
           | _ => convNeutBool cneut Φ Γ t u
-      | .cS1 l1 => match u with | .cS1 l2 => if l1 = l2 then .ok true else .ok false | _ => convNeutBool cneut Φ Γ t u
+      | .cS1 l1 => match u with | .cS1 l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
       | .cSusp a1 =>
           match u with
           | .cSusp a2 => ctm Φ Γ a1 a2 (.u l)
@@ -630,13 +730,22 @@ private def convTmCanonCore (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
           match u with
           | .lift a2 =>
               match l with
-              | k + 1 => ctm Φ Γ a1 a2 (.u k)
-              | 0 => convNeutBool cneut Φ Γ t u
+              | .succ k => ctm Φ Γ a1 a2 (.u k)
+              | _ =>
+                  (inferCodeLvl fuel S Φ Γ a1).bind fun
+                    | none => convNeutBool cneut Φ Γ t u
+                    | some k1 =>
+                        (inferCodeLvl fuel S Φ Γ a2).bind fun
+                          | none => convNeutBool cneut Φ Γ t u
+                          | some k2 =>
+                              if Lvl.eqDec k1 k2 && Lvl.eqDec (.succ k1) l then
+                                ctm Φ Γ a1 a2 (.u k1)
+                              else .ok false
           | _ => convNeutBool cneut Φ Γ t u
       | _ => convNeutBool cneut Φ Γ t u
   | _ => convNeutBool cneut Φ Γ t u
 
-private def convTmCanon (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
+private def convTmCanon (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
   if t = u then .ok true
   else
@@ -647,7 +756,7 @@ private def convTmCanon (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
         match u with
         | .split φ2 t2 ψ2 u2 =>
             convAnd (ctm (φ2 :: Φ) Γ t t2 A) fun _ => ctm (ψ2 :: Φ) Γ t u2 A
-        | _ => convTmCanonCore ctm cneut Φ Γ t u A
+        | _ => convTmCanonCore fuel S ctm cneut Φ Γ t u A
 
 private def convTmFastNeut (cneut : ConvNeutFn) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) : CheckOutcome Bool :=
@@ -676,7 +785,7 @@ private def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : Co
             else
               (whnfTm fuel true S Φ Γ t1).bind fun t2 =>
                 (whnfTm fuel true S Φ Γ u1).bind fun u2 =>
-                  convTmCanon ctm cneut Φ Γ t2 u2 A'
+                  convTmCanon fuel S ctm cneut Φ Γ t2 u2 A'
 
 private def convTmDirect (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
@@ -873,7 +982,7 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
       | _ =>
           rw [hsp] at hCong
           exact ⟨hCong, (hCong.hasTypes hSig).2⟩
-  | .var _, _, ht | .const _, _, ht | .emptyRec _ _, _, ht | .tt, _, ht
+  | .var _, _, ht | .const _ _, _, ht | .emptyRec _ _, _, ht | .tt, _, ht
   | .true, _, ht | .false, _, ht | .boolRec _ _ _ _, _, ht | .zero, _, ht
   | .succ _, _, ht | .natRec _ _ _ _, _, ht | .inl _, _, ht | .inr _, _, ht
   | .sumRec _ _ _ _, _, ht | .lam _ _, _, ht | .pair _ _, _, ht | .plam _, _, ht
@@ -894,17 +1003,18 @@ private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
     ∀ {t t' : Tm d n} {T : Ty d n} {c : DeclId},
       HasType S Φ Γ t T → unfoldConstHeadOnce S t = some (c, t') →
       TmEq S Φ Γ t t' T ∧ HasType S Φ Γ t' T
-  | .const c0, t', T, c, ht, h => by
+  | .const c0 ls, t', T, c, ht, h => by
       simp only [unfoldConstHeadOnce] at h
-      obtain ⟨decl, hc, hTyEq⟩ := ht.inv_const hSig
+      obtain ⟨decl, hc, hlen, hTyEq⟩ := ht.inv_const hSig
       rw [hc] at h
       cases decl with
-      | mk A kind =>
+      | mk A kind u =>
           cases kind with
           | defDecl body =>
-              cases h
-              have hEq : TmEq S Φ Γ (.const c0) body.closedShift T :=
-                .conv (.const_delta ht.ctxWf hc) hTyEq
+              simp only [hlen, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl⟩ := h
+              have hEq : TmEq S Φ Γ (.const c0 ls) (body.lsubst ls).closedShift T :=
+                .conv (.const_delta ht.ctxWf hc hlen) hTyEq
               exact ⟨hEq, (hEq.hasTypes hSig).2⟩
           | opaqueDecl _ => cases h
           | axiomDecl => cases h
@@ -1079,6 +1189,12 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               have hb1' := HasType.conv hb1 (hAeq.dsubst1 .one).sym
               exact hAEq.trans ((TyEq.pathP hAeq (ihTm ha0 ha1' h2) (ihTm hb0 hb1' h3)).trans hBEq.sym)
         | _ => cases h
+    | u l1 =>
+        cases B' with
+        | u l2 =>
+            simp only [CheckOutcome.ok.injEq] at h
+            exact hAEq.trans ((TyEq.u_cong hA'.ctxWf ((Lvl.eqDec_iff _ _).mp h)).trans hBEq.sym)
+        | _ => cases h
     | glue φ1 T1 e1 B1 =>
         cases B' with
         | glue φ2 T2 e2 B2 =>
@@ -1158,7 +1274,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   exact hAEq.trans (hmid.trans hBEq.sym)
               | _ => exact hRhs h
         | _ => cases h
-    | empty | unit | bool | nat | s1 | u _ => cases h
+    | empty | unit | bool | nat | s1 => cases h
 
 private theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {cty : ConvTyFn} {ctm : ConvTmFn} {cneut : ConvNeutFn}
@@ -1201,9 +1317,177 @@ private theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               have hEqC := TyEq.of_unifier θ hθ hAC hBC (hEqθ.faceCut (FaceEntails.empty _))
               exact hEqC.faceWeaken (fun _ hm => List.mem_append_left _ hm)
 
-private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn} {cneut : ConvNeutFn}
+private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
+    ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
+      HasType S Φ Γ a (.u l) →
+      inferCodeLvl fuel S Φ Γ a = .ok (some k) →
+      HasType S Φ Γ a (.u k)
+  | _, _, _, _, .cEmpty l', _, _, ha, h => by
+      simp only [inferCodeLvl, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact .cEmpty l' ha.ctxWf
+  | _, _, _, _, .cUnit l', _, _, ha, h => by
+      simp only [inferCodeLvl, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact .cUnit l' ha.ctxWf
+  | _, _, _, _, .cBool l', _, _, ha, h => by
+      simp only [inferCodeLvl, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact .cBool l' ha.ctxWf
+  | _, _, _, _, .cNat l', _, _, ha, h => by
+      simp only [inferCodeLvl, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact .cNat l' ha.ctxWf
+  | _, _, _, _, .cU l' j, _, _, ha, h => by
+      simp only [inferCodeLvl, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact .cU (ha.inv_cU hSig).1 ha.ctxWf
+  | _, _, _, _, .cS1 l', _, _, ha, h => by
+      simp only [inferCodeLvl, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact .cS1 l' ha.ctxWf
+  | _, _, _, _, .cSum a b, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨oa, ha_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oa with
+      | none => cases h
+      | some k1 =>
+          obtain ⟨ob, hb_ok, h⟩ := CheckOutcome.bind_ok h
+          cases ob with
+          | none => cases h
+          | some k2 =>
+              simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+              subst h
+              obtain ⟨_, _, ha1, hb1, _⟩ := ha.inv_cSum hSig
+              exact .cSum (inferCodeLvl_sound hSig fuel ha1 ha_ok) (inferCodeLvl_sound hSig fuel hb1 hb_ok)
+  | _, _, _, _, .cPi a b, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨oa, ha_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oa with
+      | none => cases h
+      | some k1 =>
+          obtain ⟨ob, hb_ok, h⟩ := CheckOutcome.bind_ok h
+          cases ob with
+          | none => cases h
+          | some k2 =>
+              simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+              subst h
+              obtain ⟨_, _, ha1, hb1, _⟩ := ha.inv_cPi hSig
+              exact .cPi (inferCodeLvl_sound hSig fuel ha1 ha_ok) (inferCodeLvl_sound hSig fuel hb1 hb_ok)
+  | _, _, _, _, .cSigma a b, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨oa, ha_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oa with
+      | none => cases h
+      | some k1 =>
+          obtain ⟨ob, hb_ok, h⟩ := CheckOutcome.bind_ok h
+          cases ob with
+          | none => cases h
+          | some k2 =>
+              simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+              subst h
+              obtain ⟨_, _, ha1, hb1, _⟩ := ha.inv_cSigma hSig
+              exact .cSigma (inferCodeLvl_sound hSig fuel ha1 ha_ok) (inferCodeLvl_sound hSig fuel hb1 hb_ok)
+  | _, _, _, _, .cPathP a a0 a1, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨_, ha1, h0, h1, _⟩ := ha.inv_cPathP hSig
+      exact .cPathP (inferCodeLvl_sound hSig fuel ha1 h) h0 h1
+  | _, _, _, _, .cGlue φ t e b, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨ot, ht_ok, h⟩ := CheckOutcome.bind_ok h
+      cases ot with
+      | none => cases h
+      | some kt =>
+          obtain ⟨ob, hb_ok, h⟩ := CheckOutcome.bind_ok h
+          cases ob with
+          | none => cases h
+          | some kb =>
+              cases heq : Lvl.eqDec kt kb with
+              | false => simp only [heq, Bool.false_eq_true, ↓reduceIte] at h; cases h
+              | true =>
+                  simp only [heq, ↓reduceIte, CheckOutcome.ok.injEq, Option.some.injEq] at h
+                  subst h
+                  obtain ⟨_, ht1, hb1, he1, _⟩ := ha.inv_cGlue hSig
+                  have ht_kt := inferCodeLvl_sound hSig fuel ht1 ht_ok
+                  have hb_kb := inferCodeLvl_sound hSig fuel hb1 hb_ok
+                  exact .cGlue (.conv ht_kt (.u_cong ht_kt.ctxWf ((Lvl.eqDec_iff _ _).mp heq))) hb_kb he1
+  | _, _, _, _, .lift a, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨oa, ha_ok, hmap⟩ := CheckOutcome.map_ok h
+      cases oa with
+      | none => cases hmap
+      | some k1 =>
+          simp only [Option.map_some, Option.some.injEq] at hmap
+          subst hmap
+          obtain ⟨_, ha1, _⟩ := ha.inv_lift hSig
+          exact .lift (inferCodeLvl_sound hSig fuel ha1 ha_ok)
+  | _, _, _, _, .cList a, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨_, ha1, _⟩ := ha.inv_cList hSig
+      exact .cList (inferCodeLvl_sound hSig fuel ha1 h)
+  | _, _, _, _, .cSusp a, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨_, ha1, _⟩ := ha.inv_cSusp hSig
+      exact .cSusp (inferCodeLvl_sound hSig fuel ha1 h)
+  | _, _, _, _, .cTrunc a, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨_, ha1, _⟩ := ha.inv_cTrunc hSig
+      exact .cTrunc (inferCodeLvl_sound hSig fuel ha1 h)
+  | _, _, Φ, Γ, .var x, _, _, ha, h
+  | _, _, Φ, Γ, .const _ _, _, _, ha, h
+  | _, _, Φ, Γ, .emptyRec _ _, _, _, ha, h
+  | _, _, Φ, Γ, .tt, _, _, ha, h
+  | _, _, Φ, Γ, .true, _, _, ha, h
+  | _, _, Φ, Γ, .false, _, _, ha, h
+  | _, _, Φ, Γ, .boolRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .zero, _, _, ha, h
+  | _, _, Φ, Γ, .succ _, _, _, ha, h
+  | _, _, Φ, Γ, .natRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .inl _, _, _, ha, h
+  | _, _, Φ, Γ, .inr _, _, _, ha, h
+  | _, _, Φ, Γ, .sumRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .lam _ _, _, _, ha, h
+  | _, _, Φ, Γ, .app _ _, _, _, ha, h
+  | _, _, Φ, Γ, .pair _ _, _, _, ha, h
+  | _, _, Φ, Γ, .fst _, _, _, ha, h
+  | _, _, Φ, Γ, .snd _, _, _, ha, h
+  | _, _, Φ, Γ, .plam _, _, _, ha, h
+  | _, _, Φ, Γ, .papp _ _, _, _, ha, h
+  | _, _, Φ, Γ, .abort, _, _, ha, h
+  | _, _, Φ, Γ, .split _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .com _ _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .fhcom _ _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .ann _ _, _, _, ha, h
+  | _, _, Φ, Γ, .glueTm _ _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .unglue _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .nil, _, _, ha, h
+  | _, _, Φ, Γ, .cons _ _, _, _, ha, h
+  | _, _, Φ, Γ, .listRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .base, _, _, ha, h
+  | _, _, Φ, Γ, .loop _, _, _, ha, h
+  | _, _, Φ, Γ, .s1Rec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .north, _, _, ha, h
+  | _, _, Φ, Γ, .south, _, _, ha, h
+  | _, _, Φ, Γ, .merid _ _, _, _, ha, h
+  | _, _, Φ, Γ, .suspRec _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .coeSusp _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .inTrunc _, _, _, ha, h
+  | _, _, Φ, Γ, .squash _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .truncRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .coeTrunc _ _ _ _, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨oT, hS_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oT with
+      | none => cases h
+      | some T =>
+          obtain ⟨T', hW_ok, h⟩ := CheckOutcome.bind_ok h
+          cases T' with
+          | u k' =>
+              simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+              subst h
+              have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => whnfTy_sound hSig fuel hA hw) ha hS_ok
+              have hEq2 := (whnfTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
+              exact .conv ha (hEq1.sym.trans hEq2)
+          | _ => cases h
+
+private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
+    {ctm : ConvTmFn} {cneut : ConvNeutFn}
     (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
-    ConvTmSound S (convTmCanonCore ctm cneut) := by
+    ConvTmSound S (convTmCanonCore fuel S ctm cneut) := by
   intro d n Φ Γ t u A ht hu h
   have hNeut : convNeutBool cneut Φ Γ t u = .ok true → TmEq S Φ Γ t u A :=
     convNeutBool_sound ihNeut ht hu
@@ -1327,81 +1611,157 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
           cases u with
           | cEmpty l2 =>
               dsimp only [convTmCanonCore] at h
-              split at h
-              · next heq => subst heq; exact .refl ht
-              · cases h
+              simp only [CheckOutcome.ok.injEq] at h
+              exact .conv (.cEmpty_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp h)) (ht.inv_cEmpty hSig)
           | _ => exact hNeut h
       | cUnit l1 =>
           cases u with
           | cUnit l2 =>
               dsimp only [convTmCanonCore] at h
-              split at h
-              · next heq => subst heq; exact .refl ht
-              · cases h
+              simp only [CheckOutcome.ok.injEq] at h
+              exact .conv (.cUnit_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp h)) (ht.inv_cUnit hSig)
           | _ => exact hNeut h
       | cBool l1 =>
           cases u with
           | cBool l2 =>
               dsimp only [convTmCanonCore] at h
-              split at h
-              · next heq => subst heq; exact .refl ht
-              · cases h
+              simp only [CheckOutcome.ok.injEq] at h
+              exact .conv (.cBool_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp h)) (ht.inv_cBool hSig)
           | _ => exact hNeut h
       | cNat l1 =>
           cases u with
           | cNat l2 =>
               dsimp only [convTmCanonCore] at h
-              split at h
-              · next heq => subst heq; exact .refl ht
-              · cases h
+              simp only [CheckOutcome.ok.injEq] at h
+              exact .conv (.cNat_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp h)) (ht.inv_cNat hSig)
           | _ => exact hNeut h
       | cU l1 j1 =>
           cases u with
           | cU l2 j2 =>
               dsimp only [convTmCanonCore] at h
-              split at h
-              · next heq => rcases heq with ⟨rfl, rfl⟩; exact .refl ht
-              · cases h
+              simp only [CheckOutcome.ok.injEq, Bool.and_eq_true] at h
+              obtain ⟨hlt1, hU1⟩ := ht.inv_cU hSig
+              exact .conv (.cU_cong ht.ctxWf hlt1 ((Lvl.eqDec_iff _ _).mp h.1) ((Lvl.eqDec_iff _ _).mp h.2)) hU1
           | _ => exact hNeut h
       | cSum a1 b1 =>
           cases u with
           | cSum a2 b2 =>
               dsimp only [convTmCanonCore] at h
-              obtain ⟨h1, h2⟩ := convAnd_true h
-              obtain ⟨_, ha1, hb1, hEq1⟩ := ht.inv_cSum hSig
-              obtain ⟨_, ha2, hb2, hEq2⟩ := hu.inv_cSum hSig
-              exact .cSum_cong (ihTm (.conv ha1 hEq1) (.conv ha2 hEq2) h1)
-                (ihTm (.conv hb1 hEq1) (.conv hb2 hEq2) h2)
+              obtain ⟨o1, h1_ok, h⟩ := CheckOutcome.bind_ok h
+              cases o1 with
+              | none => exact hNeut h
+              | some k1 =>
+                  obtain ⟨o1', h1'_ok, h⟩ := CheckOutcome.bind_ok h
+                  cases o1' with
+                  | none => exact hNeut h
+                  | some k1' =>
+                      obtain ⟨o2, h2_ok, h⟩ := CheckOutcome.bind_ok h
+                      cases o2 with
+                      | none => exact hNeut h
+                      | some k2 =>
+                          obtain ⟨o2', h2'_ok, h⟩ := CheckOutcome.bind_ok h
+                          cases o2' with
+                          | none => exact hNeut h
+                          | some k2' =>
+                              cases hcond : (Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l) with
+                              | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
+                              | true =>
+                                  simp only [hcond, ↓reduceIte] at h
+                                  simp only [Bool.and_eq_true] at hcond
+                                  obtain ⟨⟨hk1, hk2⟩, hmax⟩ := hcond
+                                  obtain ⟨h1, h2⟩ := convAnd_true h
+                                  obtain ⟨_, _, ha1_0, hb1_0, _⟩ := ht.inv_cSum hSig
+                                  obtain ⟨_, _, ha2_0, hb2_0, _⟩ := hu.inv_cSum hSig
+                                  have ha1 := inferCodeLvl_sound hSig fuel ha1_0 h1_ok
+                                  have ha2 := HasType.conv (inferCodeLvl_sound hSig fuel ha2_0 h1'_ok)
+                                    (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hk1).symm)
+                                  have hb1 := inferCodeLvl_sound hSig fuel hb1_0 h2_ok
+                                  have hb2 := HasType.conv (inferCodeLvl_sound hSig fuel hb2_0 h2'_ok)
+                                    (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hk2).symm)
+                                  exact .conv (.cSum_cong (ihTm ha1 ha2 h1) (ihTm hb1 hb2 h2))
+                                    (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hmax))
           | _ => exact hNeut h
       | cPi a1 b1 =>
           cases u with
           | cPi a2 b2 =>
               dsimp only [convTmCanonCore] at h
-              obtain ⟨h1, h2⟩ := convAnd_true h
-              obtain ⟨_, ha1, hb1, hEq1⟩ := ht.inv_cPi hSig
-              obtain ⟨_, ha2, hb2, hEq2⟩ := hu.inv_cPi hSig
-              have ha1' := HasType.conv ha1 hEq1
-              have haEq := ihTm ha1' (.conv ha2 hEq2) h1
-              have hb1' : HasType S Φ (.snoc Γ (.el a1)) b1 (.u l) :=
-                .conv hb1 (hEq1.tshift ha1.ctxWf (.el ha1))
-              have hb2' : HasType S Φ (.snoc Γ (.el a1)) b2 (.u l) :=
-                (HasType.conv hb2 (hEq2.tshift ha2.ctxWf (.el ha2))).ctxConv1 (.el ha1) (.el_cong haEq)
-              exact .cPi_cong ha1' haEq (ihTm hb1' hb2' h2)
+              obtain ⟨o1, h1_ok, h⟩ := CheckOutcome.bind_ok h
+              cases o1 with
+              | none => exact hNeut h
+              | some k1 =>
+                  obtain ⟨o1', h1'_ok, h⟩ := CheckOutcome.bind_ok h
+                  cases o1' with
+                  | none => exact hNeut h
+                  | some k1' =>
+                      obtain ⟨o2, h2_ok, h⟩ := CheckOutcome.bind_ok h
+                      cases o2 with
+                      | none => exact hNeut h
+                      | some k2 =>
+                          obtain ⟨o2', h2'_ok, h⟩ := CheckOutcome.bind_ok h
+                          cases o2' with
+                          | none => exact hNeut h
+                          | some k2' =>
+                              cases hcond : (Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l) with
+                              | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
+                              | true =>
+                                  simp only [hcond, ↓reduceIte] at h
+                                  simp only [Bool.and_eq_true] at hcond
+                                  obtain ⟨⟨hk1, hk2⟩, hmax⟩ := hcond
+                                  obtain ⟨h1, h2⟩ := convAnd_true h
+                                  obtain ⟨_, _, ha1_0, hb1_0, _⟩ := ht.inv_cPi hSig
+                                  obtain ⟨_, _, ha2_0, hb2_0, _⟩ := hu.inv_cPi hSig
+                                  have ha1 := inferCodeLvl_sound hSig fuel ha1_0 h1_ok
+                                  have ha2 := HasType.conv (inferCodeLvl_sound hSig fuel ha2_0 h1'_ok)
+                                    (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hk1).symm)
+                                  have haEq := ihTm ha1 ha2 h1
+                                  have hb1 := inferCodeLvl_sound hSig fuel hb1_0 h2_ok
+                                  have hb2_raw := inferCodeLvl_sound hSig fuel hb2_0 h2'_ok
+                                  have hb2 : HasType S Φ (.snoc Γ (.el a1)) b2 (.u k2) :=
+                                    (HasType.conv hb2_raw (.u_cong hb2_raw.ctxWf ((Lvl.eqDec_iff _ _).mp hk2).symm)).ctxConv1
+                                      (.el ha1) (.el_cong haEq)
+                                  exact .conv (.cPi_cong ha1 haEq (ihTm hb1 hb2 h2))
+                                    (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hmax))
           | _ => exact hNeut h
       | cSigma a1 b1 =>
           cases u with
           | cSigma a2 b2 =>
               dsimp only [convTmCanonCore] at h
-              obtain ⟨h1, h2⟩ := convAnd_true h
-              obtain ⟨_, ha1, hb1, hEq1⟩ := ht.inv_cSigma hSig
-              obtain ⟨_, ha2, hb2, hEq2⟩ := hu.inv_cSigma hSig
-              have ha1' := HasType.conv ha1 hEq1
-              have haEq := ihTm ha1' (.conv ha2 hEq2) h1
-              have hb1' : HasType S Φ (.snoc Γ (.el a1)) b1 (.u l) :=
-                .conv hb1 (hEq1.tshift ha1.ctxWf (.el ha1))
-              have hb2' : HasType S Φ (.snoc Γ (.el a1)) b2 (.u l) :=
-                (HasType.conv hb2 (hEq2.tshift ha2.ctxWf (.el ha2))).ctxConv1 (.el ha1) (.el_cong haEq)
-              exact .cSigma_cong ha1' haEq (ihTm hb1' hb2' h2)
+              obtain ⟨o1, h1_ok, h⟩ := CheckOutcome.bind_ok h
+              cases o1 with
+              | none => exact hNeut h
+              | some k1 =>
+                  obtain ⟨o1', h1'_ok, h⟩ := CheckOutcome.bind_ok h
+                  cases o1' with
+                  | none => exact hNeut h
+                  | some k1' =>
+                      obtain ⟨o2, h2_ok, h⟩ := CheckOutcome.bind_ok h
+                      cases o2 with
+                      | none => exact hNeut h
+                      | some k2 =>
+                          obtain ⟨o2', h2'_ok, h⟩ := CheckOutcome.bind_ok h
+                          cases o2' with
+                          | none => exact hNeut h
+                          | some k2' =>
+                              cases hcond : (Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l) with
+                              | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
+                              | true =>
+                                  simp only [hcond, ↓reduceIte] at h
+                                  simp only [Bool.and_eq_true] at hcond
+                                  obtain ⟨⟨hk1, hk2⟩, hmax⟩ := hcond
+                                  obtain ⟨h1, h2⟩ := convAnd_true h
+                                  obtain ⟨_, _, ha1_0, hb1_0, _⟩ := ht.inv_cSigma hSig
+                                  obtain ⟨_, _, ha2_0, hb2_0, _⟩ := hu.inv_cSigma hSig
+                                  have ha1 := inferCodeLvl_sound hSig fuel ha1_0 h1_ok
+                                  have ha2 := HasType.conv (inferCodeLvl_sound hSig fuel ha2_0 h1'_ok)
+                                    (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hk1).symm)
+                                  have haEq := ihTm ha1 ha2 h1
+                                  have hb1 := inferCodeLvl_sound hSig fuel hb1_0 h2_ok
+                                  have hb2_raw := inferCodeLvl_sound hSig fuel hb2_0 h2'_ok
+                                  have hb2 : HasType S Φ (.snoc Γ (.el a1)) b2 (.u k2) :=
+                                    (HasType.conv hb2_raw (.u_cong hb2_raw.ctxWf ((Lvl.eqDec_iff _ _).mp hk2).symm)).ctxConv1
+                                      (.el ha1) (.el_cong haEq)
+                                  exact .conv (.cSigma_cong ha1 haEq (ihTm hb1 hb2 h2))
+                                    (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hmax))
           | _ => exact hNeut h
       | cPathP a1 u0 v0 =>
           cases u with
@@ -1452,9 +1812,8 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
           cases u with
           | cS1 l2 =>
               dsimp only [convTmCanonCore] at h
-              split at h
-              · next heq => subst heq; exact .refl ht
-              · cases h
+              simp only [CheckOutcome.ok.injEq] at h
+              exact .conv (.cS1_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp h)) (ht.inv_cS1 hSig)
           | _ => exact hNeut h
       | cSusp a1 =>
           cases u with
@@ -1476,19 +1835,59 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn
           cases u with
           | lift a2 =>
               dsimp only [convTmCanonCore] at h
+              have hLiftFallback : ∀ (l' : Lvl),
+                  HasType S Φ Γ (.lift a1) (.u l') →
+                  HasType S Φ Γ (.lift a2) (.u l') →
+                  (∀ (hc : convNeutBool cneut Φ Γ (.lift a1) (.lift a2) = .ok true),
+                    TmEq S Φ Γ (.lift a1) (.lift a2) (.u l')) →
+                  ((inferCodeLvl fuel S Φ Γ a1).bind fun
+                    | none => convNeutBool cneut Φ Γ (.lift a1) (.lift a2)
+                    | some k1 =>
+                        (inferCodeLvl fuel S Φ Γ a2).bind fun
+                          | none => convNeutBool cneut Φ Γ (.lift a1) (.lift a2)
+                          | some k2 =>
+                              if Lvl.eqDec k1 k2 && Lvl.eqDec (.succ k1) l' then
+                                ctm Φ Γ a1 a2 (.u k1)
+                              else .ok false) = .ok true →
+                  TmEq S Φ Γ (.lift a1) (.lift a2) (.u l') := by
+                intro l' ht' hu' hNeut' h'
+                obtain ⟨o1, h1_ok, h'⟩ := CheckOutcome.bind_ok h'
+                cases o1 with
+                | none => exact hNeut' h'
+                | some k1 =>
+                    obtain ⟨o2, h2_ok, h'⟩ := CheckOutcome.bind_ok h'
+                    cases o2 with
+                    | none => exact hNeut' h'
+                    | some k2 =>
+                        cases hcond : (Lvl.eqDec k1 k2 && Lvl.eqDec (.succ k1) l') with
+                        | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h'; cases h'
+                        | true =>
+                            simp only [hcond, ↓reduceIte] at h'
+                            simp only [Bool.and_eq_true] at hcond
+                            obtain ⟨hk, hsucc⟩ := hcond
+                            obtain ⟨_, ha1_0, _⟩ := ht'.inv_lift hSig
+                            obtain ⟨_, ha2_0, _⟩ := hu'.inv_lift hSig
+                            have ha1 := inferCodeLvl_sound hSig fuel ha1_0 h1_ok
+                            have ha2 := HasType.conv (inferCodeLvl_sound hSig fuel ha2_0 h2_ok)
+                              (.u_cong ht'.ctxWf ((Lvl.eqDec_iff _ _).mp hk).symm)
+                            exact .conv (.lift_cong (ihTm ha1 ha2 h'))
+                              (.u_cong ht'.ctxWf ((Lvl.eqDec_iff _ _).mp hsucc))
               cases l with
-              | zero => exact hNeut h
               | succ k =>
                   obtain ⟨_, ha1, hEq1⟩ := ht.inv_lift hSig
                   obtain ⟨_, ha2, hEq2⟩ := hu.inv_lift hSig
                   exact .lift_cong (ihTm (.conv ha1 (TyEq.u_pred_inj hEq1)) (.conv ha2 (TyEq.u_pred_inj hEq2)) h)
+              | zero => exact hLiftFallback .zero ht hu hNeut h
+              | lmax l1 l2 => exact hLiftFallback (.lmax l1 l2) ht hu hNeut h
+              | lvar i => exact hLiftFallback (.lvar i) ht hu hNeut h
           | _ => exact hNeut h
       | _ => exact hNeut h
   | _ => exact hNeut h
 
-private theorem convTmCanon_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn} {cneut : ConvNeutFn}
+private theorem convTmCanon_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
+    {ctm : ConvTmFn} {cneut : ConvNeutFn}
     (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
-    ConvTmSound S (convTmCanon ctm cneut) := by
+    ConvTmSound S (convTmCanon fuel S ctm cneut) := by
   intro d n Φ Γ t u A ht hu h
   unfold convTmCanon at h
   by_cases heq : t = u
@@ -1528,7 +1927,7 @@ private theorem convTmCanon_sound {S : Sig} (hSig : SigWf S) {ctm : ConvTmFn} {c
               (hov.faceWeaken fun _ hx => by
                 cases hx with | head => exact .head _ | tail _ hx2 => cases hx2 with | head => exact .tail _ (.head _) | tail _ h' => exact .tail _ (.tail _ (.tail _ h')))
           exact .split hcov ht hu ((ihTm (ht.faceCons φ2) ht2 h1).trans hL.sym) ((ihTm (ht.faceCons ψ2) hu2 h2).trans hR.sym)
-      · exact convTmCanonCore_sound hSig ihTm ihNeut ht hu h
+      · exact convTmCanonCore_sound hSig fuel ihTm ihNeut ht hu h
 
 private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {ctm : ConvTmFn} {cneut : ConvNeutFn}
@@ -1615,7 +2014,7 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
         obtain ⟨u2, hu2_ok, h⟩ := CheckOutcome.bind_ok h
         obtain ⟨ht2Eq, ht2⟩ := whnfTm_sound hSig fuel true ht1 ht2_ok
         obtain ⟨hu2Eq, hu2⟩ := whnfTm_sound hSig fuel true hu1 hu2_ok
-        have hmid := convTmCanon_sound hSig ihTm ihNeut ht2 hu2 h
+        have hmid := convTmCanon_sound hSig fuel ihTm ihNeut ht2 hu2 h
         exact .conv ((ht1Eq.trans ht2Eq).trans (hmid.trans (hu1Eq.trans hu2Eq).sym)) hAEq.sym
 
 private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
@@ -1717,19 +2116,26 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               exact ⟨.refl (.var ht.ctxWf _), ht.inv_var hSig, hu.inv_var hSig⟩
           · cases h
       | _ => simp only [convNeutStep] at h; cases h
-  | const c1 =>
+  | const c1 ls1 =>
       cases u with
-      | const c2 =>
+      | const c2 ls2 =>
           simp only [convNeutStep] at h
           split at h
           · next heq =>
               subst heq
-              obtain ⟨decl, hc, hT1⟩ := ht.inv_const hSig
-              obtain ⟨decl', hc', hT2⟩ := hu.inv_const hSig
+              obtain ⟨decl, hc, hlen1, hT1⟩ := ht.inv_const hSig
+              obtain ⟨decl', hc', _, hT2⟩ := hu.inv_const hSig
               rw [hc] at h hc'
-              cases hc'; simp only [Option.map_some, CheckOutcome.ok.injEq, Option.some.injEq] at h
-              subst h
-              exact ⟨.refl (.const ht.ctxWf hc), hT1, hT2⟩
+              cases hc'
+              cases hcond : (decide (ls1.length = decl.levelParams) && Lvl.listEqDec ls1 ls2) with
+              | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
+              | true =>
+                  simp only [hcond, ↓reduceIte, CheckOutcome.ok.injEq, Option.some.injEq] at h
+                  subst h
+                  simp only [Bool.and_eq_true] at hcond
+                  have hListEq := (Lvl.listEqDec_iff _ _).mp hcond.2
+                  have hT2' := (((hSig.lookup_tyWf hc).lsubst_cong hListEq).closedShift ht.ctxWf).trans hT2
+                  exact ⟨.const_cong ht.ctxWf hc hlen1 hListEq, hT1, hT2'⟩
           · cases h
       | _ => simp only [convNeutStep] at h; cases h
   | emptyRec C1 t1 =>
@@ -2437,11 +2843,55 @@ private theorem convNeutBool_mono {c₁ c₂ : ConvNeutFn}
   refine (hc Φ Γ t u).bind fun res => ?_
   cases res <;> exact .refl _
 
-private theorem convTmCanonCore_mono {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ : ConvNeutFn}
+private theorem inferCodeLvl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) :
+    ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n),
+      OutcomeLe (inferCodeLvl f₁ S Φ Γ t) (inferCodeLvl f₂ S Φ Γ t)
+  | _, _, _, _, .cEmpty _ | _, _, _, _, .cUnit _ | _, _, _, _, .cBool _
+  | _, _, _, _, .cNat _ | _, _, _, _, .cU _ _ | _, _, _, _, .cS1 _ => .refl _
+  | _, _, Φ, Γ, .cSum a b =>
+      (inferCodeLvl_mono hle S Φ Γ a).bind fun
+        | none => .refl _
+        | some _ => (inferCodeLvl_mono hle S Φ Γ b).bind fun _ => .refl _
+  | _, _, Φ, Γ, .cPi a b =>
+      (inferCodeLvl_mono hle S Φ Γ a).bind fun
+        | none => .refl _
+        | some _ => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a)) b).bind fun _ => .refl _
+  | _, _, Φ, Γ, .cSigma a b =>
+      (inferCodeLvl_mono hle S Φ Γ a).bind fun
+        | none => .refl _
+        | some _ => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a)) b).bind fun _ => .refl _
+  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvl_mono hle S Φ.dshift Γ.dshift a
+  | _, _, Φ, Γ, .cGlue φ t _ b =>
+      (inferCodeLvl_mono hle S (φ :: Φ) Γ t).bind fun
+        | none => .refl _
+        | some _ => (inferCodeLvl_mono hle S Φ Γ b).bind fun _ => .refl _
+  | _, _, Φ, Γ, .lift a => (inferCodeLvl_mono hle S Φ Γ a).map _
+  | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a =>
+      inferCodeLvl_mono hle S Φ Γ a
+  | _, _, Φ, Γ, .var _ | _, _, Φ, Γ, .const _ _ | _, _, Φ, Γ, .emptyRec _ _
+  | _, _, Φ, Γ, .tt | _, _, Φ, Γ, .true | _, _, Φ, Γ, .false | _, _, Φ, Γ, .boolRec _ _ _ _
+  | _, _, Φ, Γ, .zero | _, _, Φ, Γ, .succ _ | _, _, Φ, Γ, .natRec _ _ _ _
+  | _, _, Φ, Γ, .inl _ | _, _, Φ, Γ, .inr _ | _, _, Φ, Γ, .sumRec _ _ _ _
+  | _, _, Φ, Γ, .lam _ _ | _, _, Φ, Γ, .app _ _ | _, _, Φ, Γ, .pair _ _
+  | _, _, Φ, Γ, .fst _ | _, _, Φ, Γ, .snd _ | _, _, Φ, Γ, .plam _ | _, _, Φ, Γ, .papp _ _
+  | _, _, Φ, Γ, .abort | _, _, Φ, Γ, .split _ _ _ _ | _, _, Φ, Γ, .com _ _ _ _ _ _
+  | _, _, Φ, Γ, .fhcom _ _ _ _ _ _ | _, _, Φ, Γ, .ann _ _ | _, _, Φ, Γ, .glueTm _ _ _ _ _ _
+  | _, _, Φ, Γ, .unglue _ _ _ _ | _, _, Φ, Γ, .nil | _, _, Φ, Γ, .cons _ _
+  | _, _, Φ, Γ, .listRec _ _ _ _ | _, _, Φ, Γ, .base | _, _, Φ, Γ, .loop _
+  | _, _, Φ, Γ, .s1Rec _ _ _ _ | _, _, Φ, Γ, .north | _, _, Φ, Γ, .south
+  | _, _, Φ, Γ, .merid _ _ | _, _, Φ, Γ, .suspRec _ _ _ _ _ | _, _, Φ, Γ, .coeSusp _ _ _ _
+  | _, _, Φ, Γ, .inTrunc _ | _, _, Φ, Γ, .squash _ _ _ | _, _, Φ, Γ, .truncRec _ _ _ _
+  | _, _, Φ, Γ, .coeTrunc _ _ _ _ =>
+      (synthNeutralTyWith_mono (fun A => whnfTy_mono hle S Φ Γ A) S Γ _).bind fun
+        | none => .refl _
+        | some T => (whnfTy_mono hle S Φ Γ T).bind fun _ => .refl _
+
+private theorem convTmCanonCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
+    {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ : ConvNeutFn}
     (hTm : ∀ {d n} Φ Γ (t u : Tm d n) (A : Ty d n), OutcomeLe (ctm₁ Φ Γ t u A) (ctm₂ Φ Γ t u A))
     (hNeut : ∀ {d n} Φ Γ (t u : Tm d n), OutcomeLe (cneut₁ Φ Γ t u) (cneut₂ Φ Γ t u))
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
-    OutcomeLe (convTmCanonCore ctm₁ cneut₁ Φ Γ t u A) (convTmCanonCore ctm₂ cneut₂ Φ Γ t u A) := by
+    OutcomeLe (convTmCanonCore f₁ S ctm₁ cneut₁ Φ Γ t u A) (convTmCanonCore f₂ S ctm₂ cneut₂ Φ Γ t u A) := by
   have hnb : ∀ {t' u' : Tm d n},
       OutcomeLe (convNeutBool cneut₁ Φ Γ t' u') (convNeutBool cneut₂ Φ Γ t' u') :=
     fun {_ _} => convNeutBool_mono hNeut Φ Γ _ _
@@ -2510,17 +2960,45 @@ private theorem convTmCanonCore_mono {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut�
           cases u <;> first | exact .refl _ | exact hnb
       | cSum a1 b1 =>
           cases u with
-          | cSum a2 b2 => exact convAnd_mono (hTm Φ Γ a1 a2 (.u l)) (hTm Φ Γ b1 b2 (.u l))
+          | cSum a2 b2 =>
+              refine (inferCodeLvl_mono hle S Φ Γ a1).bind fun
+                | none => hnb
+                | some k1 => (inferCodeLvl_mono hle S Φ Γ a2).bind fun
+                    | none => hnb
+                    | some k1' => (inferCodeLvl_mono hle S Φ Γ b1).bind fun
+                        | none => hnb
+                        | some k2 => (inferCodeLvl_mono hle S Φ Γ b2).bind fun
+                            | none => hnb
+                            | some k2' =>
+                                .ite (convAnd_mono (hTm Φ Γ a1 a2 (.u k1)) (hTm Φ Γ b1 b2 (.u k2))) (.refl _)
           | _ => exact hnb
       | cPi a1 b1 =>
           cases u with
           | cPi a2 b2 =>
-              exact convAnd_mono (hTm Φ Γ a1 a2 (.u l)) (hTm Φ (.snoc Γ (.el a1)) b1 b2 (.u l))
+              refine (inferCodeLvl_mono hle S Φ Γ a1).bind fun
+                | none => hnb
+                | some k1 => (inferCodeLvl_mono hle S Φ Γ a2).bind fun
+                    | none => hnb
+                    | some k1' => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a1)) b1).bind fun
+                        | none => hnb
+                        | some k2 => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a2)) b2).bind fun
+                            | none => hnb
+                            | some k2' =>
+                                .ite (convAnd_mono (hTm Φ Γ a1 a2 (.u k1)) (hTm Φ (.snoc Γ (.el a1)) b1 b2 (.u k2))) (.refl _)
           | _ => exact hnb
       | cSigma a1 b1 =>
           cases u with
           | cSigma a2 b2 =>
-              exact convAnd_mono (hTm Φ Γ a1 a2 (.u l)) (hTm Φ (.snoc Γ (.el a1)) b1 b2 (.u l))
+              refine (inferCodeLvl_mono hle S Φ Γ a1).bind fun
+                | none => hnb
+                | some k1 => (inferCodeLvl_mono hle S Φ Γ a2).bind fun
+                    | none => hnb
+                    | some k1' => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a1)) b1).bind fun
+                        | none => hnb
+                        | some k2 => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a2)) b2).bind fun
+                            | none => hnb
+                            | some k2' =>
+                                .ite (convAnd_mono (hTm Φ Γ a1 a2 (.u k1)) (hTm Φ (.snoc Γ (.el a1)) b1 b2 (.u k2))) (.refl _)
           | _ => exact hnb
       | cPathP a1 u0 v0 =>
           cases u with
@@ -2555,17 +3033,23 @@ private theorem convTmCanonCore_mono {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut�
           cases u with
           | lift a2 =>
               cases l with
-              | zero => exact hnb
               | succ k => exact hTm Φ Γ a1 a2 (.u k)
+              | zero | lmax _ _ | lvar _ =>
+                  refine (inferCodeLvl_mono hle S Φ Γ a1).bind fun
+                    | none => hnb
+                    | some k1 => (inferCodeLvl_mono hle S Φ Γ a2).bind fun
+                        | none => hnb
+                        | some k2 => .ite (hTm Φ Γ a1 a2 (.u k1)) (.refl _)
           | _ => exact hnb
       | _ => exact hnb
   | _ => exact hnb
 
-private theorem convTmCanon_mono {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ : ConvNeutFn}
+private theorem convTmCanon_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
+    {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ : ConvNeutFn}
     (hTm : ∀ {d n} Φ Γ (t u : Tm d n) (A : Ty d n), OutcomeLe (ctm₁ Φ Γ t u A) (ctm₂ Φ Γ t u A))
     (hNeut : ∀ {d n} Φ Γ (t u : Tm d n), OutcomeLe (cneut₁ Φ Γ t u) (cneut₂ Φ Γ t u))
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
-    OutcomeLe (convTmCanon ctm₁ cneut₁ Φ Γ t u A) (convTmCanon ctm₂ cneut₂ Φ Γ t u A) := by
+    OutcomeLe (convTmCanon f₁ S ctm₁ cneut₁ Φ Γ t u A) (convTmCanon f₂ S ctm₂ cneut₂ Φ Γ t u A) := by
   simp only [convTmCanon]
   refine .ite (.refl _) ?_
   have hRhs : ∀ x : Tm d n,
@@ -2573,15 +3057,15 @@ private theorem convTmCanon_mono {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ :
         (match u with
          | .split φ2 t2 ψ2 u2 =>
              convAnd (ctm₁ (φ2 :: Φ) Γ x t2 A) fun _ => ctm₁ (ψ2 :: Φ) Γ x u2 A
-         | _ => convTmCanonCore ctm₁ cneut₁ Φ Γ x u A)
+         | _ => convTmCanonCore f₁ S ctm₁ cneut₁ Φ Γ x u A)
         (match u with
          | .split φ2 t2 ψ2 u2 =>
              convAnd (ctm₂ (φ2 :: Φ) Γ x t2 A) fun _ => ctm₂ (ψ2 :: Φ) Γ x u2 A
-         | _ => convTmCanonCore ctm₂ cneut₂ Φ Γ x u A) := fun x => by
+         | _ => convTmCanonCore f₂ S ctm₂ cneut₂ Φ Γ x u A) := fun x => by
     cases u with
     | split φ2 t2 ψ2 u2 =>
         exact convAnd_mono (hTm (φ2 :: Φ) Γ x t2 A) (hTm (ψ2 :: Φ) Γ x u2 A)
-    | _ => exact convTmCanonCore_mono hTm hNeut Φ Γ x _ A
+    | _ => exact convTmCanonCore_mono hle S hTm hNeut Φ Γ x _ A
   cases t with
   | split φ1 t1 ψ1 u1 =>
       exact convAnd_mono (hTm (φ1 :: Φ) Γ t1 u A) (hTm (ψ1 :: Φ) Γ u1 u A)
@@ -2684,7 +3168,11 @@ private theorem convTyDirect_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
               exact convAnd_mono (hTy (φ1 :: Φ) Γ (.el t1) (.el a2)) (hTy (ψ1 :: Φ) Γ (.el u1) (.el a2))
           | _ => exact hRhs _
       | _ => exact .refl _
-  | empty | unit | bool | nat | u _ | s1 => exact .refl _
+  | u l1 =>
+      cases B' with
+      | u _ => exact .refl _
+      | _ => exact .refl _
+  | empty | unit | bool | nat | s1 => exact .refl _
 
 private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
     {cty₁ cty₂ : ConvTyFn} {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ : ConvNeutFn}
@@ -2696,7 +3184,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       (convNeutStep f₂ S cty₂ ctm₂ cneut₂ Φ Γ t u) := by
   simp only [convNeutStep]
   cases t with
-  | var _ | const _ => cases u <;> exact .refl _
+  | var _ | const _ _ => cases u <;> exact .refl _
   | app f1 u1 =>
       cases u with
       | app f2 u2 =>
@@ -2910,7 +3398,7 @@ private theorem convAll_mono (S : Sig) :
                 refine .ite (.refl _) ?_
                 refine (whnfTm_mono hle' true S Φ Γ t1).bind fun t2 => ?_
                 refine (whnfTm_mono hle' true S Φ Γ u1).bind fun u2 => ?_
-                exact convTmCanon_mono ihTm ihNeut Φ Γ t2 u2 _
+                exact convTmCanon_mono hle' S ihTm ihNeut Φ Γ t2 u2 _
           simp only [convTmDirect]
           refine .ite (.refl _) ?_
           refine (convTmFastNeut_mono ihNeut Φ Γ _ _).bind fun okFast => ?_

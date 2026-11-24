@@ -47,6 +47,8 @@ inductive KernelError where
   | notUniverse
   | invalidUniverseLevel
   | levelMismatch
+  | levelArityMismatch
+  | unboundLevelVar
   | notGlue
   | badGlueBoundary
   | glueEquivMismatch

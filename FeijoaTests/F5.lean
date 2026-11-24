@@ -160,8 +160,8 @@ example :
 /-! ## 4. Closed `suspRec` Extraction to Canonical Ground Values -/
 
 private def suspExtractSig : Sig :=
-  (Sig.nil.snoc ⟨.pi (.susp .empty) .bool, .defDecl suspEmptyToBool⟩).snoc
-    ⟨.bool, .defDecl (.app (.const 0) .north)⟩
+  (Sig.nil.snoc ⟨.pi (.susp .empty) .bool, .defDecl suspEmptyToBool, 0⟩).snoc
+    ⟨.bool, .defDecl (.app (.const 0) .north), 0⟩
 
 example : checkSig 64 suspExtractSig = .ok () := rfl
 
@@ -176,14 +176,14 @@ example :
 /-! ## 5. Annotated Completeness (`CanonSig`) with `Susp` -/
 
 private def canonSuspSig : Sig :=
-  (Sig.nil.snoc ⟨.susp .bool, .defDecl .north⟩).snoc
-    ⟨.nat, .defDecl (.suspRec .nat .zero .zero .zero (.const 0))⟩
+  (Sig.nil.snoc ⟨.susp .bool, .defDecl .north, 0⟩).snoc
+    ⟨.nat, .defDecl (.suspRec .nat .zero .zero .zero (.const 0)), 0⟩
 
 private theorem canonSuspSig_canon : CanonSig canonSuspSig := by
   refine .snoc (.snoc .nil ?_) ?_
-  · exact .defDecl (.susp .bool) .north
-  · exact .defDecl .nat
-      (.ofSynth rfl (.suspRec (.const (decl := ⟨.susp .bool, .defDecl .north⟩) rfl)
+  · exact .defDecl rfl rfl (.susp .bool) .north
+  · exact .defDecl rfl rfl .nat
+      (.ofSynth rfl (.suspRec (.const (decl := ⟨.susp .bool, .defDecl .north, 0⟩) rfl rfl)
         .nat (.ofSynth rfl .zero) (.ofSynth rfl .zero) (.ofSynth rfl .zero) rfl rfl))
 
 example : ∃ fuel, checkSig fuel canonSuspSig = .ok () :=
@@ -412,8 +412,8 @@ example :
 
 -- Erased `Trunc` payload reduces away during extraction: `truncBoolToUnit (inTrunc true) ↦ tt`.
 private def truncExtractSig : Sig :=
-  (Sig.nil.snoc ⟨.pi (.trunc .bool) .unit, .defDecl truncBoolToUnit⟩).snoc
-    ⟨.unit, .defDecl (.app (.const 0) (.inTrunc .true))⟩
+  (Sig.nil.snoc ⟨.pi (.trunc .bool) .unit, .defDecl truncBoolToUnit, 0⟩).snoc
+    ⟨.unit, .defDecl (.app (.const 0) (.inTrunc .true)), 0⟩
 
 example : checkSig 64 truncExtractSig = .ok () := rfl
 
@@ -427,21 +427,21 @@ example :
 
 -- Annotated completeness (`CanonSig`) with `Trunc` (`inTrunc`, `squash`, `truncRec`).
 private def canonTruncSig : Sig :=
-  ((Sig.nil.snoc ⟨.trunc .bool, .defDecl (.inTrunc .true)⟩).snoc
-    ⟨.pi (.trunc .empty) .empty, .defDecl truncEmptyToEmpty⟩).snoc
-    ⟨.trunc .bool, .defDecl (.squash (.const 0) (.const 0) .zero)⟩
+  ((Sig.nil.snoc ⟨.trunc .bool, .defDecl (.inTrunc .true), 0⟩).snoc
+    ⟨.pi (.trunc .empty) .empty, .defDecl truncEmptyToEmpty, 0⟩).snoc
+    ⟨.trunc .bool, .defDecl (.squash (.const 0) (.const 0) .zero), 0⟩
 
 private theorem canonTruncSig_canon : CanonSig canonTruncSig := by
   refine .snoc (.snoc (.snoc .nil ?_) ?_) ?_
-  · exact .defDecl (.trunc .bool) (.inTrunc (.ofSynth rfl .true))
-  · refine .defDecl (.pi (.trunc .empty) .empty) (.lam (.trunc .empty) (.ofSynth rfl ?_))
+  · exact .defDecl rfl rfl (.trunc .bool) (.inTrunc (.ofSynth rfl .true))
+  · refine .defDecl rfl rfl (.pi (.trunc .empty) .empty) (.lam (.trunc .empty) (.ofSynth rfl ?_))
     refine .truncRec (.var 0) .empty (.ofSynth rfl (.var 0)) ?_
     refine .lam (.trunc .empty) (.lam (.trunc .empty) (.lam .empty (.lam .empty ?_)))
     exact .ofSynth rfl (.emptyRec (.pathP .empty (.ofSynth rfl (.var 2)) (.ofSynth rfl (.var 1)))
       (.ofSynth rfl (.var 1)))
-  · exact .defDecl (.trunc .bool)
-      (.squash .zero (.ofSynth rfl (.const (decl := ⟨.trunc .bool, .defDecl (.inTrunc .true)⟩) rfl))
-                     (.ofSynth rfl (.const (decl := ⟨.trunc .bool, .defDecl (.inTrunc .true)⟩) rfl)))
+  · exact .defDecl rfl rfl (.trunc .bool)
+      (.squash .zero (.ofSynth rfl (.const (decl := ⟨.trunc .bool, .defDecl (.inTrunc .true), 0⟩) rfl rfl))
+                     (.ofSynth rfl (.const (decl := ⟨.trunc .bool, .defDecl (.inTrunc .true), 0⟩) rfl rfl)))
 
 example : ∃ fuel, checkSig fuel canonTruncSig = .ok () :=
   canonSig_complete canonTruncSig_canon
@@ -472,5 +472,110 @@ example :
 example :
     inferType 32 .nil (d := 0) [] nil0
       (.coeTrunc .bool .zero .one .true) = .error .typeMismatch := rfl
+
+/-! ## 12. `F5b` Declaration-Level Universe Polymorphism (`Lvl`, Polymorphic `Decl`, Heterogeneous `cPi`/`cSum`/`cSigma`, Extraction) -/
+
+-- 1. Universe level algebra deciders (`leDec`, `eqDec`, `ltDec`) on open level variables.
+example : Lvl.eqDec (.lmax (.lvar 0) (.lvar 1)) (.lmax (.lvar 1) (.lvar 0)) = true := rfl
+example : Lvl.eqDec (.lmax (.lvar 0) (.succ (.lvar 0))) (.succ (.lvar 0)) = true := rfl
+example : Lvl.eqDec (.lmax (.lvar 0) .zero) (.lvar 0) = true := rfl
+example : Lvl.ltDec (.lvar 0) (.succ (.lvar 0)) = true := rfl
+example : Lvl.ltDec (.lvar 0) (.lvar 0) = false := rfl
+example : Lvl.eqDec (.lvar 0) (.lvar 1) = false := rfl
+
+-- 2. Universe conversion respects `Lvl.Eqv` (`U (max u v) ≡ U (max v u)`).
+example :
+    convTy 16 .nil (d := 0) [] nil0
+      (.u (.lmax (.lvar 0) (.lvar 1))) (.u (.lmax (.lvar 1) (.lvar 0))) = .ok true := rfl
+
+-- 3. Heterogeneous `cSum`/`cPi`/`cSigma` infer `U (lmax l1 l2)` and preserve `El` decoding & `lift`.
+example :
+    checkType 16 .nil (d := 0) [] nil0 (.cSum (.cBool 0) (.cNat 1)) (.u 1) = .ok () := rfl
+example :
+    checkType 16 .nil (d := 0) [] nil0 (.cPi (.cU 1 0) (.var 0)) (.u 1) = .ok () := rfl
+example :
+    checkType 16 .nil (d := 0) [] nil0 (.cSigma (.cBool 0) (.cNat 1)) (.u 1) = .ok () := rfl
+example :
+    checkType 16 .nil (d := 0) [] nil0 (.cU (.succ (.lvar 0)) (.lvar 0)) (.u (.succ (.lvar 0))) = .ok () := rfl
+
+-- 4. Semantic `universe_level_disjoint` holds on open level variables via constructive counterexample!
+example : ¬ Feijoa.Rules.TyEq .nil (d := 0) [] nil0 (.u (.lvar 0)) (.u (.succ (.lvar 0))) :=
+  universe_level_disjoint (S := .nil) trivial .nil (fun h => by have := h (fun _ => 0); cases this)
+
+example : ¬ Feijoa.Rules.TyEq .nil (d := 0) [] nil0 (.u (.lvar 0)) (.u (.lvar 1)) :=
+  universe_level_disjoint (S := .nil) trivial .nil (fun h => by
+    have := h (fun i => if i = 0 then 0 else 1); cases this)
+
+-- 5. Polymorphic `polyId.{u}` and `polyConst.{u, v}` instantiated at levels `0`, `1`, and `max u v`,
+--    plus certified Stage 1 extraction through polymorphic helpers and rejection of polymorphic entries!
+private def polySig : Sig :=
+  -- #0: polyId.{u} : Π (A : U u). El A → El A
+  let s0 := Sig.nil.snoc
+    ⟨.pi (.u (.lvar 0)) (.pi (.el (.var 0)) (.el (.var 1))),
+     .defDecl (.lam (.u (.lvar 0)) (.lam (.el (.var 0)) (.var 0))),
+     1⟩
+  -- #1: polyConst.{u, v} : Π (A : U u). Π (B : U v). El A → El B → El A
+  let s1 := s0.snoc
+    ⟨.pi (.u (.lvar 0)) (.pi (.u (.lvar 1)) (.pi (.el (.var 1)) (.pi (.el (.var 1)) (.el (.var 3))))),
+     .defDecl (.lam (.u (.lvar 0)) (.lam (.u (.lvar 1)) (.lam (.el (.var 1)) (.lam (.el (.var 1)) (.var 1))))),
+     2⟩
+  -- #2: usePolyAt0And1 : Nat → Nat := fun n => polyConst.{0, 1} (cNat 0) (cU 1 0) (polyId.{0} (cNat 0) (succ n)) (cBool 0)
+  let s2 := s1.snoc
+    ⟨.pi .nat .nat,
+     .defDecl (.lam .nat
+       (.app (.app (.app (.app (.const 1 [0, 1]) (.cNat 0)) (.cU 1 0))
+         (.app (.app (.const 0 [0]) (.cNat 0)) (.succ (.var 0)))) (.cBool 0))),
+     0⟩
+  -- #3: polyIdAt1 : U 0 := polyId.{1} (cU 1 0) (cNat 0)
+  s2.snoc
+    ⟨.u 0,
+     .defDecl (.app (.app (.const 0 [1]) (.cU 1 0)) (.cNat 0)),
+     0⟩
+
+example : checkSig 32 polySig = .ok () := rfl
+
+example :
+    convTm 32 polySig (d := 0) [] nil0
+      (.app (.const 2 []) (.succ .zero)) (.succ (.succ .zero)) .nat = .ok true := rfl
+
+example :
+    convTm 32 polySig (d := 0) [] nil0
+      (.const 3 []) (.cNat 0) (.u 0) = .ok true := rfl
+
+-- Certified extraction through polymorphic helpers `polyId.{0}` and `polyConst.{0, 1}` computes `n + 1`!
+example :
+    (match Feijoa.Extract.extractToIR 64 polySig 2 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.nat], .nat⟩ =>
+             let f : Nat → Nat := (h ▸ prog.ir).eval ()
+             f 0 == 1 && f 41 == 42
+         | _ => false
+     | .error _ => false) = true := rfl
+
+-- Extracting a polymorphic declaration (`levelParams > 0`) is rejected with `.nonDataExportType`.
+example :
+    Feijoa.Extract.extractToIR 64 polySig 0 = .error .nonDataExportType := rfl
+
+-- Polymorphic `CanonSig` completeness (`CanonDecl` with `levelParams = 1` and `CanonSynth.const` with `[0]`).
+private def canonPolySig : Sig :=
+  (Sig.nil.snoc
+    ⟨.pi (.u (.lvar 0)) (.pi (.el (.var 0)) (.el (.var 1))),
+     .defDecl (.lam (.u (.lvar 0)) (.lam (.el (.var 0)) (.var 0))),
+     1⟩).snoc
+    ⟨.pi (.el (.cNat 0)) (.el (.cNat 0)), .defDecl (.app (.const 0 [0]) (.cNat 0)), 0⟩
+
+private theorem canonPolySig_canon : CanonSig canonPolySig := by
+  refine .snoc (.snoc .nil ?_) ?_
+  · exact .defDecl rfl rfl
+      (.pi (.u (.lvar 0)) (.pi (.el (.var 0)) (.el (.var 1))))
+      (.lam (.u (.lvar 0)) (.lam (.el (.var 0)) (.ofSynth rfl (.var 0))))
+  · refine .defDecl rfl rfl (.pi (.el (.cNat 0)) (.el (.cNat 0))) (.ofSynth rfl ?_)
+    refine .app (A := .u 0) (B := .pi (.el (.var 0)) (.el (.var 1))) ?_ (.ofSynth rfl (.cNat 0))
+    exact .const (decl := ⟨.pi (.u (.lvar 0)) (.pi (.el (.var 0)) (.el (.var 1))),
+      .defDecl (.lam (.u (.lvar 0)) (.lam (.el (.var 0)) (.var 0))), 1⟩) rfl rfl
+
+example : ∃ fuel, checkSig fuel canonPolySig = .ok () :=
+  canonSig_complete canonPolySig_canon
 
 end Feijoa.F5.Tests

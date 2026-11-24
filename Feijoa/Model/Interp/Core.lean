@@ -21,47 +21,80 @@ theorem termOk_var {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (x : Fi
   subst hEq; exact hx
 
 theorem termOk_const {S_top S : Sig} (hPref : SigPrefix S S_top) (hSigOk : SigOk S_top S)
-    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {decl : Decl}
-    (hlook : S.lookup c = some decl) :
-    TermOk S_top Φ Γ (.const c) decl.ty.closedShift := by
+    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {ls : List Lvl} {decl : Decl}
+    (hlook : S.lookup c = some decl) (hlen : ls.length = decl.levelParams) :
+    TermOk S_top Φ Γ (.const c ls) (decl.ty.lsubst ls).closedShift := by
   intro k ρ σ1 σ2 _ _ l R hA
   obtain ⟨_, body, hkind, hbody⟩ := hSigOk c decl hlook
   have htop : S_top.lookup c = some decl := hPref c decl hlook
   rw [ty_eval_closedShift, ty_eval_closedShift] at hA
-  have hA0 : SemTyAt S_top l ((decl.ty.dsubst (DSub.closed (d := k))).tsubst TSub.id)
-      ((decl.ty.dsubst (DSub.closed (d := k))).tsubst TSub.id) R := by
+  have hA0 : SemTyAt S_top l (((decl.ty.lsubst ls).dsubst (DSub.closed (d := k))).tsubst TSub.id)
+      (((decl.ty.lsubst ls).dsubst (DSub.closed (d := k))).tsubst TSub.id) R := by
     rwa [ty_closedShift_dsubst0]
-  have hb := hbody (k := k) (ρ := DSub.closed) (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial hA0
+  have hb := hbody ls ls hlen (Lvl.ListEqv.refl ls)
+    (k := k) (ρ := DSub.closed) (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial hA0
   rw [tm_closedShift_dsubst0] at hb
-  have hStep : ∀ {m : Nat} (τ : DSub m k), Steps S_top ((Tm.const c).dsubst τ) (body.closedShift.dsubst τ) := by
+  have hStep : ∀ {m : Nat} (τ : DSub m k),
+      Steps S_top ((Tm.const c ls).dsubst τ) ((body.lsubst ls).closedShift.dsubst τ) := by
     intro m τ
     rcases hkind with hdef | hopq
-    · have hdecl : decl = ⟨decl.ty, .defDecl body⟩ := by cases decl; cases hdef; rfl
+    · have hdecl : decl = ⟨decl.ty, .defDecl body, decl.levelParams⟩ := by cases decl; cases hdef; rfl
       rw [hdecl] at htop
-      simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_def htop)
-    · have hdecl : decl = ⟨decl.ty, .opaqueDecl body⟩ := by cases decl; cases hopq; rfl
+      simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_def htop hlen)
+    · have hdecl : decl = ⟨decl.ty, .opaqueDecl body, decl.levelParams⟩ := by cases decl; cases hopq; rfl
       rw [hdecl] at htop
-      simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_opaque htop)
+      simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_opaque htop hlen)
   exact (semTyAt_valid hA).coh_exp_step_both hb hStep hStep
 
 theorem tmEqOk_const_delta {S_top S : Sig} (hPref : SigPrefix S S_top) (hSigOk : SigOk S_top S)
-    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0}
-    (hlook : S.lookup c = some ⟨A, .defDecl body⟩) :
-    TmEqOk S_top Φ Γ (.const c) body.closedShift A.closedShift := by
+    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {ls : List Lvl}
+    {A : Ty 0 0} {body : Tm 0 0} {u : Nat}
+    (hlook : S.lookup c = some ⟨A, .defDecl body, u⟩) (hlen : ls.length = u) :
+    TmEqOk S_top Φ Γ (.const c ls) (body.lsubst ls).closedShift (A.lsubst ls).closedShift := by
   intro k ρ σ1 σ2 _ _ l R hA
-  obtain ⟨_, body', hkind, hbody⟩ := hSigOk c ⟨A, .defDecl body⟩ hlook
+  obtain ⟨_, body', hkind, hbody⟩ := hSigOk c ⟨A, .defDecl body, u⟩ hlook
   have hbeq : body' = body := by rcases hkind with h | h <;> cases h; rfl
   subst hbeq
-  have htop : S_top.lookup c = some ⟨A, .defDecl body'⟩ := hPref c _ hlook
+  have htop : S_top.lookup c = some ⟨A, .defDecl body', u⟩ := hPref c _ hlook
   rw [ty_eval_closedShift, ty_eval_closedShift] at hA
-  have hA0 : SemTyAt S_top l ((A.dsubst (DSub.closed (d := k))).tsubst TSub.id)
-      ((A.dsubst (DSub.closed (d := k))).tsubst TSub.id) R := by
+  have hA0 : SemTyAt S_top l (((A.lsubst ls).dsubst (DSub.closed (d := k))).tsubst TSub.id)
+      (((A.lsubst ls).dsubst (DSub.closed (d := k))).tsubst TSub.id) R := by
     rwa [ty_closedShift_dsubst0]
-  have hb := hbody (k := k) (ρ := DSub.closed) (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial hA0
+  have hb := hbody ls ls hlen (Lvl.ListEqv.refl ls)
+    (k := k) (ρ := DSub.closed) (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial hA0
   rw [tm_closedShift_dsubst0] at hb
   simp only [Tm.dsubst, Tm.tsubst, tm_eval_closedShift]
   refine (semTyAt_valid hA).coh_exp_step_left hb fun τ => ?_
-  simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_def htop)
+  simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_def htop hlen)
+
+theorem tmEqOk_const_cong {S_top S : Sig} (hPref : SigPrefix S S_top) (hSigOk : SigOk S_top S)
+    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {ls1 ls2 : List Lvl} {decl : Decl}
+    (hlook : S.lookup c = some decl) (hlen : ls1.length = decl.levelParams)
+    (hls : Lvl.ListEqv ls1 ls2) :
+    TmEqOk S_top Φ Γ (.const c ls1) (.const c ls2) (decl.ty.lsubst ls1).closedShift := by
+  intro k ρ σ1 σ2 _ _ l R hA
+  obtain ⟨_, body, hkind, hbody⟩ := hSigOk c decl hlook
+  have htop : S_top.lookup c = some decl := hPref c decl hlook
+  have hlen2 : ls2.length = decl.levelParams := hls.length_eq.symm.trans hlen
+  rw [ty_eval_closedShift, ty_eval_closedShift] at hA
+  have hA0 : SemTyAt S_top l (((decl.ty.lsubst ls1).dsubst (DSub.closed (d := k))).tsubst TSub.id)
+      (((decl.ty.lsubst ls1).dsubst (DSub.closed (d := k))).tsubst TSub.id) R := by
+    rwa [ty_closedShift_dsubst0]
+  have hb := hbody ls1 ls2 hlen hls
+    (k := k) (ρ := DSub.closed) (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial hA0
+  rw [tm_closedShift_dsubst0, tm_closedShift_dsubst0] at hb
+  have hStep : ∀ (ls : List Lvl), ls.length = decl.levelParams →
+      ∀ {m : Nat} (τ : DSub m k),
+        Steps S_top ((Tm.const c ls).dsubst τ) ((body.lsubst ls).closedShift.dsubst τ) := by
+    intro ls hlen' m τ
+    rcases hkind with hdef | hopq
+    · have hdecl : decl = ⟨decl.ty, .defDecl body, decl.levelParams⟩ := by cases decl; cases hdef; rfl
+      rw [hdecl] at htop
+      simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_def htop hlen')
+    · have hdecl : decl = ⟨decl.ty, .opaqueDecl body, decl.levelParams⟩ := by cases decl; cases hopq; rfl
+      rw [hdecl] at htop
+      simpa only [Tm.dsubst, Tm.closedShift_dsubst] using Steps.single (Step.const_opaque htop hlen')
+  exact (semTyAt_valid hA).coh_exp_step_both hb (hStep ls1 hlen) (hStep ls2 hlen2)
 
 theorem tmEqOk_ann_beta {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t : Tm d n} {A : Ty d n} (ht : TermOk S Φ Γ t A) :

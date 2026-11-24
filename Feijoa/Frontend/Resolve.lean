@@ -623,7 +623,7 @@ mutual
         ElabTm syms curMod impMods dctx tctx sa1 a1 →
         ElabTy syms curMod impMods dctx tctx (.pathP i sA sa0 sa1) (.pathP A a0 a1)
     | u {dctx tctx l} :
-        ElabTy syms curMod impMods dctx tctx (.u l) (.u l)
+        ElabTy syms curMod impMods dctx tctx (.u l) (.u (.ofNat l))
     | el {dctx tctx sa a} :
         ElabTm syms curMod impMods dctx tctx sa a →
         ElabTy syms curMod impMods dctx tctx (.el sa) (.el a)
@@ -654,10 +654,10 @@ mutual
     | var_global {dctx tctx x c} :
         lookupLocal tctx x = none →
         ResolvesGlobal syms curMod impMods x c →
-        ElabTm syms curMod impMods dctx tctx (.var x) (.const c)
+        ElabTm syms curMod impMods dctx tctx (.var x) (.const c [])
     | qvar {dctx tctx mod x c} :
         ResolvesQualGlobal syms curMod impMods mod x c →
-        ElabTm syms curMod impMods dctx tctx (.qvar mod x) (.const c)
+        ElabTm syms curMod impMods dctx tctx (.qvar mod x) (.const c [])
     | emptyRec {dctx tctx x sC st C t} :
         ElabTy syms curMod impMods dctx (x :: tctx) sC C →
         ElabTm syms curMod impMods dctx tctx st t →
@@ -761,15 +761,15 @@ mutual
         ElabTy syms curMod impMods dctx tctx sA A →
         ElabTm syms curMod impMods dctx tctx (.ann st sA) (.ann t A)
     | cEmpty {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cEmpty l) (.cEmpty l)
+        ElabTm syms curMod impMods dctx tctx (.cEmpty l) (.cEmpty (.ofNat l))
     | cUnit {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cUnit l) (.cUnit l)
+        ElabTm syms curMod impMods dctx tctx (.cUnit l) (.cUnit (.ofNat l))
     | cBool {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cBool l) (.cBool l)
+        ElabTm syms curMod impMods dctx tctx (.cBool l) (.cBool (.ofNat l))
     | cNat {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cNat l) (.cNat l)
+        ElabTm syms curMod impMods dctx tctx (.cNat l) (.cNat (.ofNat l))
     | cU {dctx tctx l j} :
-        ElabTm syms curMod impMods dctx tctx (.cU l j) (.cU l j)
+        ElabTm syms curMod impMods dctx tctx (.cU l j) (.cU (.ofNat l) (.ofNat j))
     | cSum {dctx tctx sa sb a b} :
         ElabTm syms curMod impMods dctx tctx sa a →
         ElabTm syms curMod impMods dctx tctx sb b →
@@ -826,7 +826,7 @@ mutual
         ElabTm syms curMod impMods dctx tctx sa a →
         ElabTm syms curMod impMods dctx tctx (.cList sa) (.cList a)
     | cS1 {dctx tctx l} :
-        ElabTm syms curMod impMods dctx tctx (.cS1 l) (.cS1 l)
+        ElabTm syms curMod impMods dctx tctx (.cS1 l) (.cS1 (.ofNat l))
     | base {dctx tctx} :
         ElabTm syms curMod impMods dctx tctx .base .base
     | loop {dctx tctx sr r} :
@@ -895,21 +895,21 @@ inductive ElaboratesDecl (syms : List SymEntry) (curMod : ModName) (impMods : Li
       sd.kind = .defDecl → sd.body = some sb →
       ElabTy syms curMod impMods [] [] sd.ty ty →
       ElabTm syms curMod impMods [] [] sb body →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .defDecl body⟩
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .defDecl body, 0⟩
   | opaqueDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .opaqueDecl → sd.body = some sb →
       ElabTy syms curMod impMods [] [] sd.ty ty →
       ElabTm syms curMod impMods [] [] sb body →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body⟩
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, 0⟩
   | theoremDecl {sd : SDecl} {sb : SExpr} {ty : Ty 0 0} {body : Tm 0 0} :
       sd.kind = .theoremDecl → sd.body = some sb →
       ElabTy syms curMod impMods [] [] sd.ty ty →
       ElabTm syms curMod impMods [] [] sb body →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body⟩
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .opaqueDecl body, 0⟩
   | axiomDecl {sd : SDecl} {ty : Ty 0 0} :
       sd.kind = .axiomDecl → sd.body = none →
       ElabTy syms curMod impMods [] [] sd.ty ty →
-      ElaboratesDecl syms curMod impMods sd ⟨ty, .axiomDecl⟩
+      ElaboratesDecl syms curMod impMods sd ⟨ty, .axiomDecl, 0⟩
 
 /-- Elaborate a surface dimension expression into `Dim dctx.length`. -/
 def elabDim (dctx : List Name) (sp : Span) : SDim → Except FrontErr (Dim dctx.length)
@@ -1001,7 +1001,7 @@ mutual
         let a0 ← elabTm syms curMod impMods sp dctx tctx sa0
         let a1 ← elabTm syms curMod impMods sp dctx tctx sa1
         .ok (.pathP A a0 a1)
-    | .u l => .ok (.u l)
+    | .u l => .ok (.u (.ofNat l))
     | .el sa => do
         let a ← elabTm syms curMod impMods sp dctx tctx sa
         .ok (.el a)
@@ -1031,10 +1031,10 @@ mutual
         | some idx => .ok (.var idx)
         | none => do
             let c ← resolveGlobal syms curMod impMods sp x
-            .ok (.const c)
+            .ok (.const c [])
     | .qvar mod x => do
         let c ← resolveQualGlobal syms curMod impMods sp mod x
-        .ok (.const c)
+        .ok (.const c [])
     | .emptyRec x sC st => do
         let C ← elabTy syms curMod impMods sp dctx (x :: tctx) sC
         let t ← elabTm syms curMod impMods sp dctx tctx st
@@ -1136,11 +1136,11 @@ mutual
         let t ← elabTm syms curMod impMods sp dctx tctx st
         let A ← elabTy syms curMod impMods sp dctx tctx sA
         .ok (.ann t A)
-    | .cEmpty l => .ok (.cEmpty l)
-    | .cUnit l => .ok (.cUnit l)
-    | .cBool l => .ok (.cBool l)
-    | .cNat l => .ok (.cNat l)
-    | .cU l j => .ok (.cU l j)
+    | .cEmpty l => .ok (.cEmpty (.ofNat l))
+    | .cUnit l => .ok (.cUnit (.ofNat l))
+    | .cBool l => .ok (.cBool (.ofNat l))
+    | .cNat l => .ok (.cNat (.ofNat l))
+    | .cU l j => .ok (.cU (.ofNat l) (.ofNat j))
     | .cSum sa sb => do
         let a ← elabTm syms curMod impMods sp dctx tctx sa
         let b ← elabTm syms curMod impMods sp dctx tctx sb
@@ -1195,7 +1195,7 @@ mutual
     | .cList sa => do
         let a ← elabTm syms curMod impMods sp dctx tctx sa
         .ok (.cList a)
-    | .cS1 l => .ok (.cS1 l)
+    | .cS1 l => .ok (.cS1 (.ofNat l))
     | .base => .ok .base
     | .loop sr => do
         let r ← elabDim dctx sp sr
@@ -1684,15 +1684,15 @@ def elabDecl (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
   match sd.kind, sd.body with
   | .defDecl, some sb => do
       let body ← elabTm syms curMod impMods sd.span [] [] sb
-      .ok ⟨ty, .defDecl body⟩
+      .ok ⟨ty, .defDecl body, 0⟩
   | .opaqueDecl, some sb => do
       let body ← elabTm syms curMod impMods sd.span [] [] sb
-      .ok ⟨ty, .opaqueDecl body⟩
+      .ok ⟨ty, .opaqueDecl body, 0⟩
   | .theoremDecl, some sb => do
       let body ← elabTm syms curMod impMods sd.span [] [] sb
-      .ok ⟨ty, .opaqueDecl body⟩
+      .ok ⟨ty, .opaqueDecl body, 0⟩
   | .axiomDecl, none =>
-      .ok ⟨ty, .axiomDecl⟩
+      .ok ⟨ty, .axiomDecl, 0⟩
   | _, _ => .error (.expectedTerm sd.span)
 
 theorem elabDecl_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
@@ -1753,7 +1753,7 @@ mutual
   /-- Direct `DeclId` references occurring syntactically in a core term. -/
   def tmDeps {d n : Nat} : Tm d n → List DeclId
     | .var _ => []
-    | .const c => [c]
+    | .const c _ => [c]
     | .emptyRec C t => tyDeps C ++ tmDeps t
     | .tt | .true | .false | .zero => []
     | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ => []
@@ -1819,7 +1819,7 @@ mutual
 
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
-    | .var _ | .const _ | .tt | .true | .false | .zero | .abort
+    | .var _ | .const _ _ | .tt | .true | .false | .zero | .abort
     | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ | .base | .loop _
     | .north | .south => rfl
     | .cSum a b | .cPi a b | .cSigma a b => by
@@ -2242,15 +2242,15 @@ def computeDeclAssumps (ledger : List (DeclId × List DeclId)) (c : DeclId) (d :
     2. Every `axiomDecl` records itself.
     3. Every declaration inherits all assumptions of every declaration it references. -/
 def AssumptionsSound (S : Sig) (ledger : List (DeclId × List DeclId)) : Prop :=
-  (∀ c a, a ∈ lookupAssumptions ledger c → ∃ ty, S.lookup a = some ⟨ty, .axiomDecl⟩) ∧
-  (∀ c ty, S.lookup c = some ⟨ty, .axiomDecl⟩ → c ∈ lookupAssumptions ledger c) ∧
+  (∀ c a, a ∈ lookupAssumptions ledger c → ∃ ty u, S.lookup a = some ⟨ty, .axiomDecl, u⟩) ∧
+  (∀ c ty u, S.lookup c = some ⟨ty, .axiomDecl, u⟩ → c ∈ lookupAssumptions ledger c) ∧
   (∀ c d dep a, S.lookup c = some d → dep ∈ declDeps d →
     a ∈ lookupAssumptions ledger dep → a ∈ lookupAssumptions ledger c)
 
 private theorem assumptionsSound_nil : AssumptionsSound .nil [] := by
   refine ⟨?_, ?_, ?_⟩
   · intro _ _ h; simp [lookupAssumptions] at h
-  · intro _ _ h; cases h
+  · intro _ _ _ h; cases h
   · intro _ _ _ _ h; cases h
 
 private theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List DeclId)} {d : Decl}
@@ -2282,18 +2282,18 @@ private theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List D
       cases (hv_mem a).mp ha with
       | inl hax =>
           obtain ⟨hk, rfl⟩ := hax
-          refine ⟨d.ty, ?_⟩
+          refine ⟨d.ty, d.levelParams, ?_⟩
           rw [Sig.lookup_snoc_eq]
           cases d; simp only at hk; subst hk; rfl
       | inr hdep =>
           obtain ⟨dep, _, haDep⟩ := hdep
-          obtain ⟨ty, hLook⟩ := hAllAx dep a haDep
-          exact ⟨ty, Sig.lookup_snoc_of_some hLook⟩
+          obtain ⟨ty, u, hLook⟩ := hAllAx dep a haDep
+          exact ⟨ty, u, Sig.lookup_snoc_of_some hLook⟩
     · rw [lookupAssumptions_cons_ne hc] at ha
-      obtain ⟨ty, hLook⟩ := hAllAx c a ha
-      exact ⟨ty, Sig.lookup_snoc_of_some hLook⟩
+      obtain ⟨ty, u, hLook⟩ := hAllAx c a ha
+      exact ⟨ty, u, Sig.lookup_snoc_of_some hLook⟩
   · -- Clause 2: every axiom records itself
-    intro c ty hLook
+    intro c ty u hLook
     by_cases hc : c = S.len
     · subst hc
       rw [Sig.lookup_snoc_eq] at hLook
@@ -2302,7 +2302,7 @@ private theorem assumptionsSound_snoc {S : Sig} {ledger : List (DeclId × List D
       exact (hv_mem S.len).mpr (Or.inl ⟨by rw [hd], rfl⟩)
     · rw [Sig.lookup_snoc_of_ne hc] at hLook
       rw [lookupAssumptions_cons_ne hc]
-      exact hSelfAx c ty hLook
+      exact hSelfAx c ty u hLook
   · -- Clause 3: closed under syntactic references
     intro c d' dep a hLook hDep haDep
     by_cases hc : c = S.len

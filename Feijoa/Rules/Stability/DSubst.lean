@@ -250,7 +250,7 @@ private theorem dsubst_mk_com_glue {S : Sig} {k d n : Nat} (σ : DSub k d)
   exact .com_glue hT hB he ht hb hcap
 
 private theorem dsubst_mk_com_u {S : Sig} {k d n : Nat} (σ : DSub k d)
-    {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
     {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
     (hΓ : CtxWf S (Φ.dsubst σ) (Γ.dsubst σ))
     (ht : HasType S (FaceCtx.dsubst (DSub.lift σ) (α.dshift :: Φ.dshift)) (Γ.dshift.dsubst (DSub.lift σ)) (t.dsubst (DSub.lift σ)) (.u l))
@@ -389,9 +389,9 @@ mutual
     | _, _, _, _, _, _, .var hΓ x, _, σ => by
         rw [← Ctx.lookup_dsubst]
         exact .var (hΓ.dsubst σ) x
-    | _, _, _, _, _, _, .const hΓ hc, _, σ => by
+    | _, _, _, _, _, _, .const hΓ hc hlen, _, σ => by
         rw [Ty.closedShift_dsubst]
-        exact .const (hΓ.dsubst σ) hc
+        exact .const (hΓ.dsubst σ) hc hlen
     | _, _, _, _, _, _, .emptyRec hC ht, _, σ => by
         rw [Ty.tsubst1_dsubst]
         exact .emptyRec (hC.dsubst σ) (ht.dsubst σ)
@@ -539,6 +539,7 @@ mutual
         have h0' := h0.dsubst σ; rw [Ty.dsubst1_dsubst] at h0'
         have h1' := h1.dsubst σ; rw [Ty.dsubst1_dsubst] at h1'
         exact .pathP hA' h0' h1'
+    | _, _, _, _, _, _, .u_cong hΓ hEq, _, σ => .u_cong (hΓ.dsubst σ) hEq
     | _, _, _, _, _, _, .el_cong ha, _, σ => .el_cong (ha.dsubst σ)
     | _, _, _, _, _, _, .el_cEmpty l hΓ, _, σ => .el_cEmpty l (hΓ.dsubst σ)
     | _, _, _, _, _, _, .el_cUnit l hΓ, _, σ => .el_cUnit l (hΓ.dsubst σ)
@@ -575,6 +576,7 @@ mutual
         rw [Ty.dsubst1_dsubst, Ty.dsubst1_dsubst]; exact .pathP_inj_ty (r.subst σ) (h.dsubst σ)
     | _, _, _, _, _, _, .u_pred_inj h, _, σ => .u_pred_inj (h.dsubst σ)
     | _, _, _, _, _, _, .u_succ_cong h, _, σ => .u_succ_cong (h.dsubst σ)
+    | _, _, _, _, _, _, .u_lmax_cong h1 h2, _, σ => .u_lmax_cong (h1.dsubst σ) (h2.dsubst σ)
     | _, _, _, _, _, _, .list h, _, σ => .list (h.dsubst σ)
     | _, _, _, _, _, _, .el_cList ha, _, σ => .el_cList (ha.dsubst σ)
     | _, _, _, _, _, _, .list_inj h, _, σ => .list_inj (h.dsubst σ)
@@ -595,9 +597,12 @@ mutual
     | _, _, _, _, _, _, _, .absurd hbot ht hu, _, σ => .absurd (hbot.dsubst σ) (ht.dsubst σ) (hu.dsubst σ)
     | _, _, _, _, _, _, _, .split hcov ht hu h1 h2, _, σ =>
         .split (hcov.dsubst σ) (ht.dsubst σ) (hu.dsubst σ) (h1.dsubst σ) (h2.dsubst σ)
-    | _, _, _, _, _, _, _, .const_delta hΓ hc, _, σ => by
+    | _, _, _, _, _, _, _, .const_delta hΓ hc hlen, _, σ => by
         rw [Tm.closedShift_dsubst, Ty.closedShift_dsubst]
-        exact .const_delta (hΓ.dsubst σ) hc
+        exact .const_delta (hΓ.dsubst σ) hc hlen
+    | _, _, _, _, _, _, _, .const_cong hΓ hc hlen hEq, _, σ => by
+        rw [Ty.closedShift_dsubst]
+        exact .const_cong (hΓ.dsubst σ) hc hlen hEq
     | _, _, _, _, _, _, _, .ann_beta hA ht, _, σ => .ann_beta (hA.dsubst σ) (ht.dsubst σ)
     | _, _, _, _, _, _, _, .unit_eta ht hu, _, σ => .unit_eta (ht.dsubst σ) (hu.dsubst σ)
     | _, _, _, _, _, _, _, .boolRec_true hC h0 h1, _, σ => by
@@ -833,6 +838,11 @@ mutual
     | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung, _, σ => by
         have he' := he.dsubst σ; rw [equivTy_dsubst] at he'
         exact .glue_eta (hT.dsubst σ) (hB.dsubst σ) he' (hg1.dsubst σ) (hg2.dsubst σ) (hface.dsubst σ) (hung.dsubst σ)
+    | _, _, _, _, _, _, _, .cEmpty_cong hΓ hEq, _, σ => .cEmpty_cong (hΓ.dsubst σ) hEq
+    | _, _, _, _, _, _, _, .cUnit_cong hΓ hEq, _, σ => .cUnit_cong (hΓ.dsubst σ) hEq
+    | _, _, _, _, _, _, _, .cBool_cong hΓ hEq, _, σ => .cBool_cong (hΓ.dsubst σ) hEq
+    | _, _, _, _, _, _, _, .cNat_cong hΓ hEq, _, σ => .cNat_cong (hΓ.dsubst σ) hEq
+    | _, _, _, _, _, _, _, .cU_cong hΓ hlt hl hj, _, σ => .cU_cong (hΓ.dsubst σ) hlt hl hj
     | _, _, _, _, _, _, _, .cSum_cong ha hb, _, σ => .cSum_cong (ha.dsubst σ) (hb.dsubst σ)
     | _, _, _, _, _, _, _, .cPi_cong hawf ha hb, _, σ => .cPi_cong (hawf.dsubst σ) (ha.dsubst σ) (hb.dsubst σ)
     | _, _, _, _, _, _, _, .cSigma_cong hawf ha hb, _, σ => .cSigma_cong (hawf.dsubst σ) (ha.dsubst σ) (hb.dsubst σ)
@@ -919,6 +929,7 @@ mutual
         have hcap' := hcap.dsubst σ; rw [Tm.dsubst1_dsubst] at hcap'
         exact .s1Rec_fhcom (hC.dsubst σ) hb' hl' hl0' hl1' ht' (ha.dsubst σ) hcap'
     | _, _, _, _, _, _, _, .lift_cS1 l hΓ, _, σ => .lift_cS1 l (hΓ.dsubst σ)
+    | _, _, _, _, _, _, _, .cS1_cong hΓ hEq, _, σ => .cS1_cong (hΓ.dsubst σ) hEq
     | _, _, _, _, _, _, _, .s1Rec_cong hCwf hC hb hl hl0 hl1 hx, _, σ => by
         rw [Ty.tsubst1_dsubst]
         have hb' := hb.dsubst σ; rw [Ty.tsubst1_dsubst] at hb'

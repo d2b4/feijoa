@@ -239,19 +239,25 @@ theorem path_bool_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
       rw [Tm.dsubst_id, Tm.dsubst_id] at htf
       cases steps_nf_eq htf not_step_true
 
-/-- **Predicative universe level separation (`F3`):** distinct Tarski universe levels
-    `U l1` and `U l2` (`l1 ≠ l2`) are never judgmentally equal in an assumption-free
-    well-formed `F3` signature. -/
+/-- **Predicative universe level separation (`F3` + `F5b`):** semantically distinct Tarski
+    universe levels `U l1` and `U l2` (`¬ Lvl.Eqv l1 l2`, including open polymorphic level
+    expressions) are never judgmentally equal in an assumption-free well-formed signature. -/
 theorem universe_level_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
-    {l1 l2 : Nat} (hne : l1 ≠ l2) :
+    {l1 l2 : Lvl} (hne : ¬ Lvl.Eqv l1 l2) :
     ¬ TyEq S (d := 0) [] .nil (.u l1) (.u l2) := by
   intro heq
+  obtain ⟨ρ, hρ⟩ := Lvl.exists_ne_of_not_eqv hne
+  let f : Nat → Lvl := fun i => Lvl.ofNat (ρ i)
+  have heq' : TyEq S (d := 0) [] .nil (.u (l1.lmap f)) (.u (l2.lmap f)) := by
+    simpa only [Ctx.lmap, Ty.lmap] using heq.lmap f
   have hSigOk := sigWf_sound hAF hSig
-  have ⟨_, l, hTyEq⟩ := interp_tyEq (SigPrefix.refl S) hSigOk heq
-  obtain ⟨R, hR⟩ := hTyEq (k := 0) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id)
+  have ⟨_, _, hTyEq⟩ := interp_tyEq (SigPrefix.refl S) hSigOk heq'
+  obtain ⟨_, hR⟩ := hTyEq (k := 0) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id)
     (faceSat_nil _) trivial
   rw [Ty.dsubst_id, Ty.tsubst_id, Ty.dsubst_id, Ty.tsubst_id] at hR
-  exact hne (semTyAt_u_inj hR).1
+  have hEv := (semTyAt_u_inj hR).1
+  simp only [Lvl.eval0, Lvl.eval_lmap, f, Lvl.eval_ofNat] at hEv
+  exact hρ hEv
 
 /-- **Univalent universe path separation (`F3`):** no closed path in `U 0` connects
     the codes `cEmpty 0` and `cBool 0` under an assumption-free `F3` signature

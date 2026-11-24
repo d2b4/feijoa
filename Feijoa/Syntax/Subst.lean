@@ -65,7 +65,7 @@ mutual
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
-    | .const c => .const c
+    | .const c ls => .const c ls
     | .emptyRec C t => .emptyRec (C.dsubst σ) (t.dsubst σ)
     | .tt => .tt
     | .true => .true
@@ -153,7 +153,7 @@ mutual
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
-    | .const c => .const c
+    | .const c ls => .const c ls
     | .emptyRec C t => .emptyRec (C.tren (TRen.lift ρ)) (t.tren ρ)
     | .tt => .tt
     | .true => .true
@@ -316,7 +316,7 @@ mutual
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
-    | .const c => .const c
+    | .const c ls => .const c ls
     | .emptyRec C t => .emptyRec (C.tsubst (TSub.lift γ)) (t.tsubst γ)
     | .tt => .tt
     | .true => .true

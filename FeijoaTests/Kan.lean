@@ -260,6 +260,6 @@ private theorem f2Sig_wf : Rules.SigWf f2Sig :=
 -- annotated `fst ((zero, zero) : Sigma (x : Nat) * Nat)` checks cleanly
 -- (paired with unannotated `fst (pair zero zero)` returning `.cannotInfer` in `Negative.lean`).
 example :
-    checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat)))⟩ = .ok () := rfl
+    checkDecl 16 .nil ⟨.nat, .defDecl (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))), 0⟩ = .ok () := rfl
 
 end Feijoa.Kan.Tests

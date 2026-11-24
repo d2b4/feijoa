@@ -11,7 +11,7 @@ mutual
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
         HasType S Φ Γ t A → TyWf S Φ Γ A
     | _, _, _, _, _, _, .var hΓ x => hΓ.lookup_tyWf x
-    | _, _, _, _, _, _, .const hΓ hc => ((hSig.lookup_tyWf hc).closedShift hΓ)
+    | _, _, _, _, _, _, .const (ls := ls) hΓ hc _ => ((hSig.lookup_tyWf hc).lsubst ls).closedShift hΓ
     | _, _, _, _, _, _, .emptyRec hC ht => hC.tsubst1 ht.ctxWf ht
     | _, _, _, _, _, _, .tt hΓ => .unit hΓ
     | _, _, _, _, _, _, .true hΓ => .bool hΓ
@@ -95,6 +95,7 @@ mutual
         let ⟨ha1, ha1', _⟩ := h1.presup hSig
         ⟨.pathP hA1 ha0 ha1,
           .pathP hA2 (.conv ha0' (hA.dsubst1 .zero)) (.conv ha1' (hA.dsubst1 .one))⟩
+    | _, _, _, _, _, _, .u_cong hΓ _ => ⟨.u _ hΓ, .u _ hΓ⟩
     | _, _, _, _, _, _, .el_cong ha =>
         let ⟨ha1, ha2, _⟩ := ha.presup hSig
         ⟨.el ha1, .el ha2⟩
@@ -139,6 +140,7 @@ mutual
         ⟨h1.inv_pathP.1.dsubst1 r, h2.inv_pathP.1.dsubst1 r⟩
     | _, _, _, _, _, _, .u_pred_inj h => ⟨.u _ h.ctxWf, .u _ h.ctxWf⟩
     | _, _, _, _, _, _, .u_succ_cong h => ⟨.u _ h.ctxWf, .u _ h.ctxWf⟩
+    | _, _, _, _, _, _, .u_lmax_cong h1 _ => ⟨.u _ h1.ctxWf, .u _ h1.ctxWf⟩
     | _, _, _, _, _, _, .list hA =>
         let ⟨hA1, hA2⟩ := hA.tyWfs hSig
         ⟨.list hA1, .list hA2⟩
@@ -178,9 +180,14 @@ mutual
         ⟨.conv h1 hAB, .conv h2 hAB, (hAB.tyWfs hSig).2⟩
     | _, _, _, _, _, _, _, .absurd _ ht hu => ⟨ht, hu, ht.tyWf hSig⟩
     | _, _, _, _, _, _, _, .split _ ht hu _ _ => ⟨ht, hu, ht.tyWf hSig⟩
-    | _, _, _, _, _, _, _, .const_delta hΓ hc =>
-        ⟨.const hΓ hc, (hSig.lookup_def_hasType hc).closedShift hΓ,
-          (hSig.lookup_tyWf hc).closedShift hΓ⟩
+    | _, _, _, _, _, _, _, .const_delta (ls := ls) hΓ hc hlen =>
+        ⟨.const hΓ hc hlen, ((hSig.lookup_def_hasType hc).lsubst ls).closedShift hΓ,
+          ((hSig.lookup_tyWf hc).lsubst ls).closedShift hΓ⟩
+    | _, _, _, _, _, _, _, .const_cong (ls1 := ls1) (ls2 := ls2) hΓ hc hlen hEq =>
+        let hlen2 : ls2.length = _ := hEq.length_eq.symm.trans hlen
+        let hTy := hSig.lookup_tyWf hc
+        let hConv := (hTy.lsubst_cong hEq.symm).closedShift hΓ
+        ⟨.const hΓ hc hlen, .conv (.const hΓ hc hlen2) hConv, (hTy.lsubst ls1).closedShift hΓ⟩
     | _, _, _, _, _, _, _, .ann_beta hA ht => ⟨.ann hA ht, ht, hA⟩
     | _, _, _, _, _, _, _, .unit_eta ht hu => ⟨ht, hu, .unit ht.ctxWf⟩
     | _, _, _, _, _, _, _, .boolRec_true hC h0 h1 =>
@@ -392,20 +399,26 @@ mutual
           (TyWf.glue hT hB he).dsubst1 _⟩
     | _, _, _, _, _, _, _, .com_u hΓ ht hb hcap =>
         ⟨.com (.u _ hΓ.dshift) ht hb hcap, comUReduct_hasType hΓ ht hb hcap, .u _ hΓ⟩
-    | _, _, _, _, _, _, _, .lift_cEmpty l hΓ => ⟨.lift (.cEmpty l hΓ), .cEmpty (l + 1) hΓ, .u (l + 1) hΓ⟩
-    | _, _, _, _, _, _, _, .lift_cUnit l hΓ => ⟨.lift (.cUnit l hΓ), .cUnit (l + 1) hΓ, .u (l + 1) hΓ⟩
-    | _, _, _, _, _, _, _, .lift_cBool l hΓ => ⟨.lift (.cBool l hΓ), .cBool (l + 1) hΓ, .u (l + 1) hΓ⟩
-    | _, _, _, _, _, _, _, .lift_cNat l hΓ => ⟨.lift (.cNat l hΓ), .cNat (l + 1) hΓ, .u (l + 1) hΓ⟩
+    | _, _, _, _, _, _, _, .lift_cEmpty l hΓ => ⟨.lift (.cEmpty l hΓ), .cEmpty (.succ l) hΓ, .u (.succ l) hΓ⟩
+    | _, _, _, _, _, _, _, .lift_cUnit l hΓ => ⟨.lift (.cUnit l hΓ), .cUnit (.succ l) hΓ, .u (.succ l) hΓ⟩
+    | _, _, _, _, _, _, _, .lift_cBool l hΓ => ⟨.lift (.cBool l hΓ), .cBool (.succ l) hΓ, .u (.succ l) hΓ⟩
+    | _, _, _, _, _, _, _, .lift_cNat l hΓ => ⟨.lift (.cNat l hΓ), .cNat (.succ l) hΓ, .u (.succ l) hΓ⟩
     | _, _, _, _, _, _, _, .lift_cU hjl hΓ =>
-        ⟨.lift (.cU hjl hΓ), .cU (Nat.lt_succ_of_lt hjl) hΓ, .u _ hΓ⟩
+        ⟨.lift (.cU hjl hΓ), .cU hjl.succ_right hΓ, .u _ hΓ⟩
     | _, _, _, _, _, _, _, .lift_cSum ha hb =>
-        ⟨.lift (.cSum ha hb), .cSum (.lift ha) (.lift hb), .u _ ha.ctxWf⟩
+        ⟨.lift (.cSum ha hb),
+          .conv (.cSum (.lift ha) (.lift hb)) (.u_cong ha.ctxWf (Lvl.Eqv.succ_lmax _ _).symm),
+          .u _ ha.ctxWf⟩
     | _, _, _, _, _, _, _, .lift_cPi ha hb =>
         let hb' := hb.ctxConv1 (.el (.lift ha)) (.el_lift ha)
-        ⟨.lift (.cPi ha hb), .cPi (.lift ha) (.lift hb'), .u _ ha.ctxWf⟩
+        ⟨.lift (.cPi ha hb),
+          .conv (.cPi (.lift ha) (.lift hb')) (.u_cong ha.ctxWf (Lvl.Eqv.succ_lmax _ _).symm),
+          .u _ ha.ctxWf⟩
     | _, _, _, _, _, _, _, .lift_cSigma ha hb =>
         let hb' := hb.ctxConv1 (.el (.lift ha)) (.el_lift ha)
-        ⟨.lift (.cSigma ha hb), .cSigma (.lift ha) (.lift hb'), .u _ ha.ctxWf⟩
+        ⟨.lift (.cSigma ha hb),
+          .conv (.cSigma (.lift ha) (.lift hb')) (.u_cong ha.ctxWf (Lvl.Eqv.succ_lmax _ _).symm),
+          .u _ ha.ctxWf⟩
     | _, _, _, _, _, _, _, .lift_cPathP ha h0 h1 =>
         let h0' := HasType.conv h0 (TyEq.el_lift (ha.dsubst1 .zero)).sym
         let h1' := HasType.conv h1 (TyEq.el_lift (ha.dsubst1 .one)).sym
@@ -431,18 +444,28 @@ mutual
         ⟨.unglue hT hB he (.glueTm hT hB he ht ha hbd), ha, hB⟩
     | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 _ _ =>
         ⟨hg1, hg2, .glue hT hB he⟩
+    | _, _, _, _, _, _, _, .cEmpty_cong hΓ hEq =>
+        ⟨.cEmpty _ hΓ, .conv (.cEmpty _ hΓ) (.u_cong hΓ hEq.symm), .u _ hΓ⟩
+    | _, _, _, _, _, _, _, .cUnit_cong hΓ hEq =>
+        ⟨.cUnit _ hΓ, .conv (.cUnit _ hΓ) (.u_cong hΓ hEq.symm), .u _ hΓ⟩
+    | _, _, _, _, _, _, _, .cBool_cong hΓ hEq =>
+        ⟨.cBool _ hΓ, .conv (.cBool _ hΓ) (.u_cong hΓ hEq.symm), .u _ hΓ⟩
+    | _, _, _, _, _, _, _, .cNat_cong hΓ hEq =>
+        ⟨.cNat _ hΓ, .conv (.cNat _ hΓ) (.u_cong hΓ hEq.symm), .u _ hΓ⟩
+    | _, _, _, _, _, _, _, .cU_cong hΓ hlt hl hj =>
+        ⟨.cU hlt hΓ, .conv (.cU (hlt.of_eqv hj hl) hΓ) (.u_cong hΓ hl.symm), .u _ hΓ⟩
     | _, _, _, _, _, _, _, .cSum_cong ha hb =>
-        let ⟨ha1, ha2, hU⟩ := ha.presup hSig
+        let ⟨ha1, ha2, _⟩ := ha.presup hSig
         let ⟨hb1, hb2, _⟩ := hb.presup hSig
-        ⟨.cSum ha1 hb1, .cSum ha2 hb2, hU⟩
+        ⟨.cSum ha1 hb1, .cSum ha2 hb2, .u _ ha1.ctxWf⟩
     | _, _, _, _, _, _, _, .cPi_cong ha1 ha hb =>
-        let ⟨_, ha2, hU⟩ := ha.presup hSig
+        let ⟨_, ha2, _⟩ := ha.presup hSig
         let ⟨hb1, hb2, _⟩ := hb.presup hSig
-        ⟨.cPi ha1 hb1, .cPi ha2 (hb2.ctxConv1 (.el ha2) (TyEq.el_cong ha).sym), hU⟩
+        ⟨.cPi ha1 hb1, .cPi ha2 (hb2.ctxConv1 (.el ha2) (TyEq.el_cong ha).sym), .u _ ha1.ctxWf⟩
     | _, _, _, _, _, _, _, .cSigma_cong ha1 ha hb =>
-        let ⟨_, ha2, hU⟩ := ha.presup hSig
+        let ⟨_, ha2, _⟩ := ha.presup hSig
         let ⟨hb1, hb2, _⟩ := hb.presup hSig
-        ⟨.cSigma ha1 hb1, .cSigma ha2 (hb2.ctxConv1 (.el ha2) (TyEq.el_cong ha).sym), hU⟩
+        ⟨.cSigma ha1 hb1, .cSigma ha2 (hb2.ctxConv1 (.el ha2) (TyEq.el_cong ha).sym), .u _ ha1.ctxWf⟩
     | _, _, _, _, _, _, _, .cPathP_cong ha h0 h1 =>
         let ⟨ha1, ha2, _⟩ := ha.presup hSig
         let ⟨h01, h02, _⟩ := h0.presup hSig
@@ -543,7 +566,9 @@ mutual
         ⟨.s1Rec hC hb hl hl0 hl1 hfh,
           s1RecFhcomReduct_hasType hC hb hl hl0 hl1 ht ha hcap,
           hC.tsubst1 hΓ hfh⟩
-    | _, _, _, _, _, _, _, .lift_cS1 l hΓ => ⟨.lift (.cS1 l hΓ), .cS1 (l + 1) hΓ, .u (l + 1) hΓ⟩
+    | _, _, _, _, _, _, _, .lift_cS1 l hΓ => ⟨.lift (.cS1 l hΓ), .cS1 (.succ l) hΓ, .u (.succ l) hΓ⟩
+    | _, _, _, _, _, _, _, .cS1_cong hΓ hEq =>
+        ⟨.cS1 _ hΓ, .conv (.cS1 _ hΓ) (.u_cong hΓ hEq.symm), .u _ hΓ⟩
     | _, _, _, _, _, _, _, .s1Rec_cong hC1 hC hb hl hl0 hl1 hx =>
         let ⟨_, hC2⟩ := hC.tyWfs hSig
         let ⟨hb1, hb2, _⟩ := hb.presup hSig
@@ -716,7 +741,7 @@ theorem TyEq.pathP_inj {S : Sig} (_hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} 
 
 private def HasTypeHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : Tm d n → Ty d n → Prop
   | .var x, T => TyEq S Φ Γ (Γ.lookup x) T
-  | .const c, T => ∃ decl, S.lookup c = some decl ∧ TyEq S Φ Γ decl.ty.closedShift T
+  | .const c ls, T => ∃ decl, S.lookup c = some decl ∧ ls.length = decl.levelParams ∧ TyEq S Φ Γ (decl.ty.lsubst ls).closedShift T
   | .emptyRec C t, T =>
       TyWf S Φ (.snoc Γ .empty) C ∧ HasType S Φ Γ t .empty ∧ TyEq S Φ Γ (C.tsubst1 t) T
   | .tt, T => TyEq S Φ Γ .unit T
@@ -779,10 +804,10 @@ private def HasTypeHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : 
   | .cUnit l, T => TyEq S Φ Γ (.u l) T
   | .cBool l, T => TyEq S Φ Γ (.u l) T
   | .cNat l, T => TyEq S Φ Γ (.u l) T
-  | .cU l j, T => j < l ∧ TyEq S Φ Γ (.u l) T
-  | .cSum a b, T => ∃ l, HasType S Φ Γ a (.u l) ∧ HasType S Φ Γ b (.u l) ∧ TyEq S Φ Γ (.u l) T
-  | .cPi a b, T => ∃ l, HasType S Φ Γ a (.u l) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l) ∧ TyEq S Φ Γ (.u l) T
-  | .cSigma a b, T => ∃ l, HasType S Φ Γ a (.u l) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l) ∧ TyEq S Φ Γ (.u l) T
+  | .cU l j, T => Lvl.Lt j l ∧ TyEq S Φ Γ (.u l) T
+  | .cSum a b, T => ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧ HasType S Φ Γ b (.u l2) ∧ TyEq S Φ Γ (.u (.lmax l1 l2)) T
+  | .cPi a b, T => ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l2) ∧ TyEq S Φ Γ (.u (.lmax l1 l2)) T
+  | .cSigma a b, T => ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l2) ∧ TyEq S Φ Γ (.u (.lmax l1 l2)) T
   | .cPathP a a0 a1, T =>
       ∃ l, HasType S Φ.dshift Γ.dshift a (.u l) ∧
         HasType S Φ Γ a0 (.el (a.dsubst1 .zero)) ∧
@@ -791,7 +816,7 @@ private def HasTypeHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : 
   | .cGlue φ t e b, T =>
       ∃ l, HasType S (φ :: Φ) Γ t (.u l) ∧ HasType S Φ Γ b (.u l) ∧
         HasType S (φ :: Φ) Γ e (equivTy (.el t) (.el b)) ∧ TyEq S Φ Γ (.u l) T
-  | .lift a, T => ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u (l + 1)) T
+  | .lift a, T => ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u (.succ l)) T
   | .glueTm φ U e B t a, T =>
       TyWf S (φ :: Φ) Γ U ∧ TyWf S Φ Γ B ∧ HasType S (φ :: Φ) Γ e (equivTy U B) ∧
       HasType S (φ :: Φ) Γ t U ∧ HasType S Φ Γ a B ∧
@@ -851,7 +876,7 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
     HasTypeHead S Φ Γ t T2 := by
   cases t with
   | var _ => exact .trans h hT
-  | const _ => let ⟨decl, hl, heq⟩ := h; exact ⟨decl, hl, .trans heq hT⟩
+  | const _ _ => let ⟨decl, hl, hlen, heq⟩ := h; exact ⟨decl, hl, hlen, .trans heq hT⟩
   | emptyRec _ _ => exact ⟨h.1, h.2.1, .trans h.2.2 hT⟩
   | tt => exact .trans h hT
   | true => exact .trans h hT
@@ -886,9 +911,9 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
   | cBool _ => exact .trans h hT
   | cNat _ => exact .trans h hT
   | cU _ _ => exact ⟨h.1, .trans h.2 hT⟩
-  | cSum _ _ => let ⟨l, ha, hb, heq⟩ := h; exact ⟨l, ha, hb, .trans heq hT⟩
-  | cPi _ _ => let ⟨l, ha, hb, heq⟩ := h; exact ⟨l, ha, hb, .trans heq hT⟩
-  | cSigma _ _ => let ⟨l, ha, hb, heq⟩ := h; exact ⟨l, ha, hb, .trans heq hT⟩
+  | cSum _ _ => let ⟨l1, l2, ha, hb, heq⟩ := h; exact ⟨l1, l2, ha, hb, .trans heq hT⟩
+  | cPi _ _ => let ⟨l1, l2, ha, hb, heq⟩ := h; exact ⟨l1, l2, ha, hb, .trans heq hT⟩
+  | cSigma _ _ => let ⟨l1, l2, ha, hb, heq⟩ := h; exact ⟨l1, l2, ha, hb, .trans heq hT⟩
   | cPathP _ _ _ => let ⟨l, ha, h0, h1, heq⟩ := h; exact ⟨l, ha, h0, h1, .trans heq hT⟩
   | cGlue _ _ _ _ => let ⟨l, ht, hb, he, heq⟩ := h; exact ⟨l, ht, hb, he, .trans heq hT⟩
   | lift _ => let ⟨l, ha, heq⟩ := h; exact ⟨l, ha, .trans heq hT⟩
@@ -925,7 +950,7 @@ private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
     ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {T : Ty d n},
       HasType S Φ Γ t T → HasTypeHead S Φ Γ t T
   | _, _, _, _, _, _, .var hΓ x => .refl (hΓ.lookup_tyWf x)
-  | _, _, _, _, _, _, .const hΓ hc => ⟨_, hc, .refl ((hSig.lookup_tyWf hc).closedShift hΓ)⟩
+  | _, _, _, _, _, _, .const (ls := ls) hΓ hc hlen => ⟨_, hc, hlen, .refl (((hSig.lookup_tyWf hc).lsubst ls).closedShift hΓ)⟩
   | _, _, _, _, _, _, .emptyRec hC ht => ⟨hC, ht, .refl (hC.tsubst1 ht.ctxWf ht)⟩
   | _, _, _, _, _, _, .tt hΓ => .refl (.unit hΓ)
   | _, _, _, _, _, _, .true hΓ => .refl (.bool hΓ)
@@ -959,9 +984,9 @@ private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
   | _, _, _, _, _, _, .cBool l hΓ => .refl (.u l hΓ)
   | _, _, _, _, _, _, .cNat l hΓ => .refl (.u l hΓ)
   | _, _, _, _, _, _, .cU hjl hΓ => ⟨hjl, .refl (.u _ hΓ)⟩
-  | _, _, _, _, _, _, .cSum ha hb => ⟨_, ha, hb, .refl (.u _ ha.ctxWf)⟩
-  | _, _, _, _, _, _, .cPi ha hb => ⟨_, ha, hb, .refl (.u _ ha.ctxWf)⟩
-  | _, _, _, _, _, _, .cSigma ha hb => ⟨_, ha, hb, .refl (.u _ ha.ctxWf)⟩
+  | _, _, _, _, _, _, .cSum ha hb => ⟨_, _, ha, hb, .refl (.u _ ha.ctxWf)⟩
+  | _, _, _, _, _, _, .cPi ha hb => ⟨_, _, ha, hb, .refl (.u _ ha.ctxWf)⟩
+  | _, _, _, _, _, _, .cSigma ha hb => ⟨_, _, ha, hb, .refl (.u _ ha.ctxWf)⟩
   | _, _, _, _, _, _, .cPathP ha h0 h1 => ⟨_, ha, h0, h1, .refl (.u _ h0.ctxWf)⟩
   | _, _, _, _, _, _, .cGlue ht hb he => ⟨_, ht, hb, he, .refl (.u _ hb.ctxWf)⟩
   | _, _, _, _, _, _, .lift ha => ⟨_, ha, .refl (.u _ ha.ctxWf)⟩
@@ -999,8 +1024,8 @@ theorem HasType.inv_var {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} 
   h.toHead hSig
 
 theorem HasType.inv_const {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {c : DeclId} {T : Ty d n} (h : HasType S Φ Γ (.const c) T) :
-    ∃ decl, S.lookup c = some decl ∧ TyEq S Φ Γ decl.ty.closedShift T :=
+    {c : DeclId} {ls : List Lvl} {T : Ty d n} (h : HasType S Φ Γ (.const c ls) T) :
+    ∃ decl, S.lookup c = some decl ∧ ls.length = decl.levelParams ∧ TyEq S Φ Γ (decl.ty.lsubst ls).closedShift T :=
   h.toHead hSig
 
 theorem HasType.inv_ann {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -1124,38 +1149,38 @@ theorem HasType.inv_fhcom {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
   h.toHead hSig
 
 theorem HasType.inv_cEmpty {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {l : Nat} {T : Ty d n} (h : HasType S Φ Γ (.cEmpty l) T) : TyEq S Φ Γ (.u l) T :=
+    {l : Lvl} {T : Ty d n} (h : HasType S Φ Γ (.cEmpty l) T) : TyEq S Φ Γ (.u l) T :=
   h.toHead hSig
 
 theorem HasType.inv_cUnit {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {l : Nat} {T : Ty d n} (h : HasType S Φ Γ (.cUnit l) T) : TyEq S Φ Γ (.u l) T :=
+    {l : Lvl} {T : Ty d n} (h : HasType S Φ Γ (.cUnit l) T) : TyEq S Φ Γ (.u l) T :=
   h.toHead hSig
 
 theorem HasType.inv_cBool {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {l : Nat} {T : Ty d n} (h : HasType S Φ Γ (.cBool l) T) : TyEq S Φ Γ (.u l) T :=
+    {l : Lvl} {T : Ty d n} (h : HasType S Φ Γ (.cBool l) T) : TyEq S Φ Γ (.u l) T :=
   h.toHead hSig
 
 theorem HasType.inv_cNat {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {l : Nat} {T : Ty d n} (h : HasType S Φ Γ (.cNat l) T) : TyEq S Φ Γ (.u l) T :=
+    {l : Lvl} {T : Ty d n} (h : HasType S Φ Γ (.cNat l) T) : TyEq S Φ Γ (.u l) T :=
   h.toHead hSig
 
 theorem HasType.inv_cU {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {l j : Nat} {T : Ty d n} (h : HasType S Φ Γ (.cU l j) T) : j < l ∧ TyEq S Φ Γ (.u l) T :=
+    {l j : Lvl} {T : Ty d n} (h : HasType S Φ Γ (.cU l j) T) : Lvl.Lt j l ∧ TyEq S Φ Γ (.u l) T :=
   h.toHead hSig
 
 theorem HasType.inv_cSum {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a b : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.cSum a b) T) :
-    ∃ l, HasType S Φ Γ a (.u l) ∧ HasType S Φ Γ b (.u l) ∧ TyEq S Φ Γ (.u l) T :=
+    ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧ HasType S Φ Γ b (.u l2) ∧ TyEq S Φ Γ (.u (.lmax l1 l2)) T :=
   h.toHead hSig
 
 theorem HasType.inv_cPi {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} {b : Tm d (n + 1)} {T : Ty d n} (h : HasType S Φ Γ (.cPi a b) T) :
-    ∃ l, HasType S Φ Γ a (.u l) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l) ∧ TyEq S Φ Γ (.u l) T :=
+    ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l2) ∧ TyEq S Φ Γ (.u (.lmax l1 l2)) T :=
   h.toHead hSig
 
 theorem HasType.inv_cSigma {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} {b : Tm d (n + 1)} {T : Ty d n} (h : HasType S Φ Γ (.cSigma a b) T) :
-    ∃ l, HasType S Φ Γ a (.u l) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l) ∧ TyEq S Φ Γ (.u l) T :=
+    ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧ HasType S Φ (.snoc Γ (.el a)) b (.u l2) ∧ TyEq S Φ Γ (.u (.lmax l1 l2)) T :=
   h.toHead hSig
 
 theorem HasType.inv_cPathP {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -1174,7 +1199,7 @@ theorem HasType.inv_cGlue {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
 
 theorem HasType.inv_lift {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.lift a) T) :
-    ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u (l + 1)) T :=
+    ∃ l, HasType S Φ Γ a (.u l) ∧ TyEq S Φ Γ (.u (.succ l)) T :=
   h.toHead hSig
 
 theorem HasType.inv_glueTm {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -1234,7 +1259,7 @@ theorem HasType.inv_s1Rec {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
   h.toHead hSig
 
 theorem HasType.inv_cS1 {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {l : Nat} {T : Ty d n} (h : HasType S Φ Γ (.cS1 l) T) : TyEq S Φ Γ (.u l) T :=
+    {l : Lvl} {T : Ty d n} (h : HasType S Φ Γ (.cS1 l) T) : TyEq S Φ Γ (.u l) T :=
   h.toHead hSig
 
 theorem HasType.inv_north {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}

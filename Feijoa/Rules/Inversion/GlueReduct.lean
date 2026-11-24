@@ -534,7 +534,7 @@ theorem comGlueReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d
         ((TmEq.conv hRefl hGlueFaceR.sym).faceWeaken fun _ hm => by cases hm with | head => exact .head _ | tail _ h => exact .tail _ (.tail _ h))
   exact icomGlue_hasType hT hB hf htExt hb hCapExt
 
-theorem comUReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+theorem comUReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
     {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
     (hΓ : CtxWf S Φ Γ)
     (ht : HasType S (α.dshift :: Φ.dshift) Γ.dshift t (.u l))

@@ -1,15 +1,14 @@
 import Feijoa.Syntax.Dim
 import Feijoa.Syntax.Cof
+import Feijoa.Syntax.Lvl
 
 /-!
-# Fragment `F1`–`F3` Core Abstract Syntax (`Feijoa.Syntax.Term`)
+# Fragment `F1`–`F5b` Core Abstract Syntax (`Feijoa.Syntax.Term`)
 
 Well-scoped dual-indexed types `Ty d n` and terms `Tm d n` (`d` dimension
-variables, `n` local term variables, `Nat`-indexed global declarations) matching
-`docs/design/rule-sheet.md` §§1–3 (dependent path core, Cartesian cubical
-`abort`/`split`/`com`/`fhcom`, predicative Tarski universes `U l`/`El`/`lift`,
-and `Glue`/`glueTm`/`unglue`), together with global signatures `Sig` and local
-telescopes `Ctx`.
+variables, `n` local term variables, `Nat`-indexed global declarations, and
+declaration-scoped universe levels `Lvl`) matching `docs/design/rule-sheet.md`
+§§1–6, together with global signatures `Sig` and local telescopes `Ctx`.
 -/
 
 namespace Feijoa.Syntax
@@ -28,7 +27,7 @@ mutual
     | pi (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
     | sigma (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
     | pathP (A : Ty (d + 1) n) (a0 a1 : Tm d n) : Ty d n
-    | u (l : Nat) : Ty d n
+    | u (l : Lvl) : Ty d n
     | el (a : Tm d n) : Ty d n
     | glue (φ : Cof d) (T : Ty d n) (e : Tm d n) (B : Ty d n) : Ty d n
     | list (A : Ty d n) : Ty d n
@@ -40,7 +39,7 @@ mutual
   /-- Well-scoped `F1`–`F3` terms with `d` dimension variables and `n` local term variables. -/
   inductive Tm : Nat → Nat → Type where
     | var (x : Fin n) : Tm d n
-    | const (c : DeclId) : Tm d n
+    | const (c : DeclId) (ls : List Lvl := []) : Tm d n
     | emptyRec (C : Ty d (n + 1)) (t : Tm d n) : Tm d n
     | tt : Tm d n
     | true : Tm d n
@@ -64,11 +63,11 @@ mutual
     | com (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
     | fhcom (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
     | ann (t : Tm d n) (A : Ty d n) : Tm d n
-    | cEmpty (l : Nat) : Tm d n
-    | cUnit (l : Nat) : Tm d n
-    | cBool (l : Nat) : Tm d n
-    | cNat (l : Nat) : Tm d n
-    | cU (l j : Nat) : Tm d n
+    | cEmpty (l : Lvl) : Tm d n
+    | cUnit (l : Lvl) : Tm d n
+    | cBool (l : Lvl) : Tm d n
+    | cNat (l : Lvl) : Tm d n
+    | cU (l j : Lvl) : Tm d n
     | cSum (a b : Tm d n) : Tm d n
     | cPi (a : Tm d n) (b : Tm d (n + 1)) : Tm d n
     | cSigma (a : Tm d n) (b : Tm d (n + 1)) : Tm d n
@@ -84,7 +83,7 @@ mutual
     | base : Tm d n
     | loop (r : Dim d) : Tm d n
     | s1Rec (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (x : Tm d n) : Tm d n
-    | cS1 (l : Nat) : Tm d n
+    | cS1 (l : Lvl) : Tm d n
     | north : Tm d n
     | south : Tm d n
     | merid (a : Tm d n) (r : Dim d) : Tm d n
@@ -129,10 +128,11 @@ inductive DeclKind where
   | axiomDecl
   deriving DecidableEq, Repr
 
-/-- A closed global declaration checked in empty `(Ψ = 0, Γ = 0)`. -/
+/-- A closed global declaration checked in empty `(Ψ = 0, Γ = 0)` with `levelParams` universe parameters. -/
 structure Decl where
   ty : Ty 0 0
   kind : DeclKind
+  levelParams : Nat := 0
   deriving DecidableEq, Repr
 
 /-- Chronological snoc-list of global declarations.

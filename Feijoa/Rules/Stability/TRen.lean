@@ -294,7 +294,7 @@ private theorem tren_mk_com_glue {S : Sig} {d m n : Nat} (ρ : TRen m n)
   exact .com_glue hT hB he ht hb hcap
 
 private theorem tren_mk_com_u {S : Sig} {d m n : Nat} (ρ : TRen m n)
-    {Φ : FaceCtx d} {Δ : Ctx d m} {l : Nat}
+    {Φ : FaceCtx d} {Δ : Ctx d m} {l : Lvl}
     {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
     (hΔ : CtxWf S Φ Δ)
     (ht : HasType S (α.dshift :: Φ.dshift) Δ.dshift (t.tren ρ) (.u l))
@@ -410,7 +410,7 @@ mutual
   theorem HasType.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → HasType S Φ Δ (t.tren ρ) (A.tren ρ)
     | _, _, _, _, _, _, .var _ x, _, _, ρ => fun hΔ hρ => by rw [hρ x]; exact .var hΔ _
-    | _, _, _, _, _, _, .const _ hc, _, _, ρ => fun hΔ hρ => by rw [Ty.closedShift_tren]; exact .const hΔ hc
+    | _, _, _, _, _, _, .const _ hc hlen, _, _, ρ => fun hΔ _ => by rw [Ty.closedShift_tren]; exact .const hΔ hc hlen
     | _, _, _, _, _, _, .emptyRec hC ht, _, _, ρ => fun hΔ hρ => by
         rw [Ty.tsubst1_tren]
         exact .emptyRec (hC.tren (.snoc hΔ (.empty hΔ)) (hρ.lift .empty)) (ht.tren hΔ hρ)
@@ -600,6 +600,7 @@ mutual
         have h0' := h0.tren hΔ hρ; rw [Ty.dsubst1_tren] at h0'
         have h1' := h1.tren hΔ hρ; rw [Ty.dsubst1_tren] at h1'
         exact .pathP hA' h0' h1'
+    | _, _, _, _, _, _, .u_cong _ hEq, _, _, _ => fun hΔ _ => .u_cong hΔ hEq
     | _, _, _, _, _, _, .el_cong ha, _, _, _ => fun hΔ hρ => .el_cong (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .el_cEmpty l _, _, _, _ => fun hΔ _ => .el_cEmpty l hΔ
     | _, _, _, _, _, _, .el_cUnit l _, _, _, _ => fun hΔ _ => .el_cUnit l hΔ
@@ -640,6 +641,7 @@ mutual
         rw [Ty.dsubst1_tren, Ty.dsubst1_tren]; exact .pathP_inj_ty r (h.tren hΔ hρ)
     | _, _, _, _, _, _, .u_pred_inj h, _, _, _ => fun hΔ hρ => .u_pred_inj (h.tren hΔ hρ)
     | _, _, _, _, _, _, .u_succ_cong h, _, _, _ => fun hΔ hρ => .u_succ_cong (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .u_lmax_cong h1 h2, _, _, _ => fun hΔ hρ => .u_lmax_cong (h1.tren hΔ hρ) (h2.tren hΔ hρ)
     | _, _, _, _, _, _, .list h, _, _, _ => fun hΔ hρ => .list (h.tren hΔ hρ)
     | _, _, _, _, _, _, .el_cList ha, _, _, _ => fun hΔ hρ => .el_cList (ha.tren hΔ hρ)
     | _, _, _, _, _, _, .list_inj h, _, _, _ => fun hΔ hρ => .list_inj (h.tren hΔ hρ)
@@ -661,9 +663,12 @@ mutual
     | _, _, _, _, _, _, _, .split hcov ht hu h1 h2, _, _, ρ => fun hΔ hρ =>
         .split hcov (ht.tren hΔ hρ) (hu.tren hΔ hρ)
           (h1.tren (hΔ.faceCons _) hρ) (h2.tren (hΔ.faceCons _) hρ)
-    | _, _, _, _, _, _, _, .const_delta _ hc, _, _, ρ => fun hΔ hρ => by
+    | _, _, _, _, _, _, _, .const_delta _ hc hlen, _, _, ρ => fun hΔ _ => by
         rw [Tm.closedShift_tren, Ty.closedShift_tren]
-        exact .const_delta hΔ hc
+        exact .const_delta hΔ hc hlen
+    | _, _, _, _, _, _, _, .const_cong _ hc hlen hEq, _, _, ρ => fun hΔ _ => by
+        rw [Ty.closedShift_tren]
+        exact .const_cong hΔ hc hlen hEq
     | _, _, _, _, _, _, _, .ann_beta hA ht, _, _, ρ => fun hΔ hρ => .ann_beta (hA.tren hΔ hρ) (ht.tren hΔ hρ)
     | _, _, _, _, _, _, _, .unit_eta ht hu, _, _, ρ => fun hΔ hρ => .unit_eta (ht.tren hΔ hρ) (hu.tren hΔ hρ)
     | _, _, _, _, _, _, _, .boolRec_true hC h0 h1, _, _, ρ => fun hΔ hρ => by
@@ -920,6 +925,11 @@ mutual
         have he' := he.tren (hΔ.faceCons _) hρ; rw [equivTy_tren] at he'
         exact .glue_eta (hT.tren (hΔ.faceCons _) hρ) (hB.tren hΔ hρ) he'
           (hg1.tren hΔ hρ) (hg2.tren hΔ hρ) (hface.tren (hΔ.faceCons _) hρ) (hung.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .cEmpty_cong _ hEq, _, _, _ => fun hΔ _ => .cEmpty_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cUnit_cong _ hEq, _, _, _ => fun hΔ _ => .cUnit_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cBool_cong _ hEq, _, _, _ => fun hΔ _ => .cBool_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cNat_cong _ hEq, _, _, _ => fun hΔ _ => .cNat_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cU_cong _ hlt hl hj, _, _, _ => fun hΔ _ => .cU_cong hΔ hlt hl hj
     | _, _, _, _, _, _, _, .cSum_cong ha hb, _, _, _ => fun hΔ hρ => .cSum_cong (ha.tren hΔ hρ) (hb.tren hΔ hρ)
     | _, _, _, _, _, _, _, .cPi_cong hawf ha hb, _, _, _ => fun hΔ hρ =>
         let hawf' := hawf.tren hΔ hρ
@@ -1057,6 +1067,7 @@ mutual
         have hcap' := hcap.tren (hΔ.faceCons _) hρ; rw [Tm.dsubst1_tren] at hcap'
         exact .s1Rec_fhcom hC' hb' hl' hl0' hl1' ht' (ha.tren hΔ hρ) hcap'
     | _, _, _, _, _, _, _, .lift_cS1 l _, _, _, _ => fun hΔ _ => .lift_cS1 l hΔ
+    | _, _, _, _, _, _, _, .cS1_cong _ hEq, _, _, _ => fun hΔ _ => .cS1_cong hΔ hEq
     | _, _, _, _, _, _, _, .s1Rec_cong hCwf hC hb hl hl0 hl1 hx, _, _, ρ => fun hΔ hρ => by
         rw [Ty.tsubst1_tren]
         have hCwf' := hCwf.tren (.snoc hΔ (.s1 hΔ)) (hρ.lift .s1)
@@ -1288,6 +1299,15 @@ theorem HasType.closedShift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n
   have h1 : HasType S [] (Ctx.nil (d := d)) (t.dsubst DSub.closed) (A.dsubst DSub.closed) :=
     ht.dsubst DSub.closed
   have h2 : HasType S Φ (Ctx.nil (d := d)) (t.dsubst DSub.closed) (A.dsubst DSub.closed) :=
+    h1.faceCut (FaceEntails.empty Φ)
+  exact h2.tren hΓ (fun x => Fin.elim0 x)
+
+theorem TyEq.closedShift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A B : Ty 0 0}
+    (hΓ : CtxWf S Φ Γ) (hAB : TyEq S [] .nil A B) : TyEq S Φ Γ A.closedShift B.closedShift := by
+  have h1 : TyEq S [] (Ctx.nil (d := d)) (A.dsubst DSub.closed) (B.dsubst DSub.closed) :=
+    hAB.dsubst DSub.closed
+  have h2 : TyEq S Φ (Ctx.nil (d := d)) (A.dsubst DSub.closed) (B.dsubst DSub.closed) :=
     h1.faceCut (FaceEntails.empty Φ)
   exact h2.tren hΓ (fun x => Fin.elim0 x)
 

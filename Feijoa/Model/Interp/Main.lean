@@ -93,9 +93,10 @@ mutual
     | _, _, _, _, _, _, .var hΓ x => by
       have hΓ' := interp_ctxWf hPref hSigOk hΓ
       exact ⟨hΓ', ctxOk_lookup hΓ' x, termOk_var x⟩
-    | _, _, _, _, _, _, .const hΓ hlook => by
+    | _, _, _, _, _, _, .const hΓ hlook hlen => by
       have hΓ' := interp_ctxWf hPref hSigOk hΓ
-      exact ⟨hΓ', tyOk_closedShift (hSigOk _ _ hlook).1, termOk_const hPref hSigOk hlook⟩
+      exact ⟨hΓ', tyOk_closedShift ((hSigOk _ _ hlook).1 _ _ hlen (Lvl.ListEqv.refl _)),
+        termOk_const hPref hSigOk hlook hlen⟩
     | _, _, _, _, _, _, .emptyRec hC ht => by
       have ⟨_, hC'⟩ := interp_tyWf hPref hSigOk hC
       have ⟨hΓ, _, ht'⟩ := interp_hasType hPref hSigOk ht
@@ -363,6 +364,8 @@ mutual
       have ⟨hΓ, _, ha0'⟩ := interp_tmEq hPref hSigOk ha0
       have ⟨_, _, ha1'⟩ := interp_tmEq hPref hSigOk ha1
       exact ⟨hΓ, tyEqOk_pathP hA' ha0' ha1'⟩
+    | _, _, _, _, _, _, .u_cong hΓ hl => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyEqOk_u_cong hl⟩
     | _, _, _, _, _, _, .el_cong ha => by
       have ⟨hΓ, _, ha'⟩ := interp_tmEq hPref hSigOk ha
       exact ⟨hΓ, tyEqOk_el ha'⟩
@@ -435,6 +438,10 @@ mutual
     | _, _, _, _, _, _, .u_succ_cong h => by
       have ⟨hΓ, h'⟩ := interp_tyEq hPref hSigOk h
       exact ⟨hΓ, tyEqOk_u_succ_cong h'⟩
+    | _, _, _, _, _, _, .u_lmax_cong h1 h2 => by
+      have ⟨hΓ, h1'⟩ := interp_tyEq hPref hSigOk h1
+      have ⟨_, h2'⟩ := interp_tyEq hPref hSigOk h2
+      exact ⟨hΓ, tyEqOk_u_lmax_cong h1' h2'⟩
     | _, _, _, _, _, _, .list hA => by
       have ⟨hΓ, hA'⟩ := interp_tyEq hPref hSigOk hA
       exact ⟨hΓ, tyEqOk_list hA'⟩
@@ -487,9 +494,14 @@ mutual
       have ⟨_, _, h1'⟩ := interp_tmEq hPref hSigOk h1
       have ⟨_, _, h2'⟩ := interp_tmEq hPref hSigOk h2
       exact ⟨hΓ, hA, tmEqOk_split hcov h1' h2'⟩
-    | _, _, _, _, _, _, _, .const_delta hΓ hlook => by
+    | _, _, _, _, _, _, _, .const_delta hΓ hlook hlen => by
       have hΓ' := interp_ctxWf hPref hSigOk hΓ
-      exact ⟨hΓ', tyOk_closedShift (hSigOk _ _ hlook).1, tmEqOk_const_delta hPref hSigOk hlook⟩
+      exact ⟨hΓ', tyOk_closedShift ((hSigOk _ _ hlook).1 _ _ hlen (Lvl.ListEqv.refl _)),
+        tmEqOk_const_delta hPref hSigOk hlook hlen⟩
+    | _, _, _, _, _, _, _, .const_cong hΓ hlook hlen hls => by
+      have hΓ' := interp_ctxWf hPref hSigOk hΓ
+      exact ⟨hΓ', tyOk_closedShift ((hSigOk _ _ hlook).1 _ _ hlen (Lvl.ListEqv.refl _)),
+        tmEqOk_const_cong hPref hSigOk hlook hlen hls⟩
     | _, _, _, _, _, _, _, .ann_beta hA ht => by
       have ⟨hΓ, hA'⟩ := interp_tyWf hPref hSigOk hA
       have ⟨_, _, ht'⟩ := interp_hasType hPref hSigOk ht
@@ -873,6 +885,16 @@ mutual
       have ⟨hΓ, hA'⟩ := interp_tyEq hPref hSigOk hA
       have ⟨_, _, ht'⟩ := interp_tmEq hPref hSigOk ht
       exact ⟨hΓ, tyEqOk_refl_left hA', tmEqOk_ann_cong ht'⟩
+    | _, _, _, _, _, _, _, .cEmpty_cong hΓ _ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u _, tmEqOk_cEmpty_cong⟩
+    | _, _, _, _, _, _, _, .cUnit_cong hΓ _ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u _, tmEqOk_cUnit_cong⟩
+    | _, _, _, _, _, _, _, .cBool_cong hΓ _ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u _, tmEqOk_cBool_cong⟩
+    | _, _, _, _, _, _, _, .cNat_cong hΓ _ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u _, tmEqOk_cNat_cong⟩
+    | _, _, _, _, _, _, _, .cU_cong hΓ hjl _ hj => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u _, tmEqOk_cU_cong hjl hj⟩
     | _, _, _, _, _, _, _, .cSum_cong ha hb => by
       have ⟨hΓ, _, ha'⟩ := interp_tmEq hPref hSigOk ha
       have ⟨_, _, hb'⟩ := interp_tmEq hPref hSigOk hb
@@ -1016,7 +1038,9 @@ mutual
             ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht' ha' hbd'),
         tmEqOk_s1Rec_fhcom hC' hb' hl' hl0' hl1' ht' ha' hbd'⟩
     | _, _, _, _, _, _, _, .lift_cS1 l hΓ => by
-      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u (l + 1), tmEqOk_lift_cS1 l⟩
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u (.succ l), tmEqOk_lift_cS1 l⟩
+    | _, _, _, _, _, _, _, .cS1_cong hΓ _ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_u _, tmEqOk_cS1_cong⟩
     | _, _, _, _, _, _, _, .s1Rec_cong _ hC hb hl hl0 hl1 hx => by
       have ⟨_, hC'⟩ := interp_tyEq hPref hSigOk hC
       have ⟨hΓ, _, hb'⟩ := interp_tmEq hPref hSigOk hb
@@ -1204,33 +1228,33 @@ end
 theorem sigWf_ok {S_top : Sig} :
     ∀ {S : Sig}, SigPrefix S S_top → AssumptionFree S → SigWf S → SigOk S_top S
   | .nil, _, _, .nil => fun _ _ h => by simp [Sig.lookup] at h
-  | .snoc S ⟨A, .defDecl body⟩, hPref, ⟨hAF, _⟩, .defDecl hSig hA hbody => by
+  | .snoc S ⟨A, .defDecl body, u⟩, hPref, ⟨hAF, _⟩, .defDecl hSig _ _ hA hbody => by
       have hPrefPrev : SigPrefix S S_top := SigPrefix.trans (SigPrefix.snoc S _) hPref
       have hPrev : SigOk S_top S := sigWf_ok hPrefPrev hAF hSig
-      have ⟨_, hA'⟩ := interp_tyWf hPrefPrev hPrev hA
-      have ⟨_, _, hb'⟩ := interp_hasType hPrefPrev hPrev hbody
       intro c decl hlook
       by_cases hEq : c = S.len
       · subst hEq
         rw [Sig.lookup_snoc_eq] at hlook
         cases hlook
-        exact ⟨hA', body, Or.inl rfl, hb'⟩
+        refine ⟨fun ls1 ls2 _ hls => (interp_tyEq hPrefPrev hPrev (hA.lsubst_cong hls)).2,
+          body, Or.inl rfl, fun ls1 ls2 _ hls => ?_⟩
+        exact (interp_tmEq hPrefPrev hPrev (hbody.lmap_cong (fun i => hls.getD_eqv i))).2.2
       · rw [Sig.lookup_snoc_of_ne hEq] at hlook
         exact hPrev c decl hlook
-  | .snoc S ⟨A, .opaqueDecl body⟩, hPref, ⟨hAF, _⟩, .opaqueDecl hSig hA hbody => by
+  | .snoc S ⟨A, .opaqueDecl body, u⟩, hPref, ⟨hAF, _⟩, .opaqueDecl hSig _ _ hA hbody => by
       have hPrefPrev : SigPrefix S S_top := SigPrefix.trans (SigPrefix.snoc S _) hPref
       have hPrev : SigOk S_top S := sigWf_ok hPrefPrev hAF hSig
-      have ⟨_, hA'⟩ := interp_tyWf hPrefPrev hPrev hA
-      have ⟨_, _, hb'⟩ := interp_hasType hPrefPrev hPrev hbody
       intro c decl hlook
       by_cases hEq : c = S.len
       · subst hEq
         rw [Sig.lookup_snoc_eq] at hlook
         cases hlook
-        exact ⟨hA', body, Or.inr rfl, hb'⟩
+        refine ⟨fun ls1 ls2 _ hls => (interp_tyEq hPrefPrev hPrev (hA.lsubst_cong hls)).2,
+          body, Or.inr rfl, fun ls1 ls2 _ hls => ?_⟩
+        exact (interp_tmEq hPrefPrev hPrev (hbody.lmap_cong (fun i => hls.getD_eqv i))).2.2
       · rw [Sig.lookup_snoc_of_ne hEq] at hlook
         exact hPrev c decl hlook
-  | .snoc _ ⟨_, .axiomDecl⟩, _, ⟨_, hne⟩, .axiomDecl _ _ => False.elim (hne rfl)
+  | .snoc _ ⟨_, .axiomDecl, _⟩, _, ⟨_, hne⟩, .axiomDecl _ _ _ => False.elim (hne rfl)
 
 /-- Every assumption-free well-formed `F3` signature is semantically valid in itself. -/
 theorem sigWf_sound {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) : SigOk S S :=

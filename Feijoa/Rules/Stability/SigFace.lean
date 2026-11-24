@@ -91,7 +91,7 @@ mutual
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
         HasType S Φ Γ t A → HasType S' Φ Γ t A
     | _, _, _, _, _, _, .var hΓ x => .var (hΓ.sigWeaken hS) x
-    | _, _, _, _, _, _, .const hΓ hc => .const (hΓ.sigWeaken hS) (hS _ _ hc)
+    | _, _, _, _, _, _, .const hΓ hc hlen => .const (hΓ.sigWeaken hS) (hS _ _ hc) hlen
     | _, _, _, _, _, _, .emptyRec hC ht => .emptyRec (hC.sigWeaken hS) (ht.sigWeaken hS)
     | _, _, _, _, _, _, .tt hΓ => .tt (hΓ.sigWeaken hS)
     | _, _, _, _, _, _, .true hΓ => .true (hΓ.sigWeaken hS)
@@ -179,6 +179,7 @@ mutual
     | _, _, _, _, _, _, .pi hAwf hA hB => .pi (hAwf.sigWeaken hS) (hA.sigWeaken hS) (hB.sigWeaken hS)
     | _, _, _, _, _, _, .sigma hAwf hA hB => .sigma (hAwf.sigWeaken hS) (hA.sigWeaken hS) (hB.sigWeaken hS)
     | _, _, _, _, _, _, .pathP hA h0 h1 => .pathP (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, .u_cong hΓ hEq => .u_cong (hΓ.sigWeaken hS) hEq
     | _, _, _, _, _, _, .el_cong ha => .el_cong (ha.sigWeaken hS)
     | _, _, _, _, _, _, .el_cEmpty l hΓ => .el_cEmpty l (hΓ.sigWeaken hS)
     | _, _, _, _, _, _, .el_cUnit l hΓ => .el_cUnit l (hΓ.sigWeaken hS)
@@ -204,6 +205,7 @@ mutual
     | _, _, _, _, _, _, .pathP_inj_ty r h => .pathP_inj_ty r (h.sigWeaken hS)
     | _, _, _, _, _, _, .u_pred_inj h => .u_pred_inj (h.sigWeaken hS)
     | _, _, _, _, _, _, .u_succ_cong h => .u_succ_cong (h.sigWeaken hS)
+    | _, _, _, _, _, _, .u_lmax_cong h1 h2 => .u_lmax_cong (h1.sigWeaken hS) (h2.sigWeaken hS)
     | _, _, _, _, _, _, .list h => .list (h.sigWeaken hS)
     | _, _, _, _, _, _, .el_cList ha => .el_cList (ha.sigWeaken hS)
     | _, _, _, _, _, _, .list_inj h => .list_inj (h.sigWeaken hS)
@@ -225,7 +227,8 @@ mutual
     | _, _, _, _, _, _, _, .absurd hbot ht hu => .absurd hbot (ht.sigWeaken hS) (hu.sigWeaken hS)
     | _, _, _, _, _, _, _, .split hcov ht hu h1 h2 =>
         .split hcov (ht.sigWeaken hS) (hu.sigWeaken hS) (h1.sigWeaken hS) (h2.sigWeaken hS)
-    | _, _, _, _, _, _, _, .const_delta hΓ hc => .const_delta (hΓ.sigWeaken hS) (hS _ _ hc)
+    | _, _, _, _, _, _, _, .const_delta hΓ hc hlen => .const_delta (hΓ.sigWeaken hS) (hS _ _ hc) hlen
+    | _, _, _, _, _, _, _, .const_cong hΓ hc hlen hEq => .const_cong (hΓ.sigWeaken hS) (hS _ _ hc) hlen hEq
     | _, _, _, _, _, _, _, .ann_beta hA ht => .ann_beta (hA.sigWeaken hS) (ht.sigWeaken hS)
     | _, _, _, _, _, _, _, .unit_eta ht hu => .unit_eta (ht.sigWeaken hS) (hu.sigWeaken hS)
     | _, _, _, _, _, _, _, .boolRec_true hC h0 h1 =>
@@ -354,6 +357,11 @@ mutual
         .unglue_beta (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (ht.sigWeaken hS) (ha.sigWeaken hS) (hbd.sigWeaken hS)
     | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung =>
         .glue_eta (hT.sigWeaken hS) (hB.sigWeaken hS) (he.sigWeaken hS) (hg1.sigWeaken hS) (hg2.sigWeaken hS) (hface.sigWeaken hS) (hung.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cEmpty_cong hΓ hEq => .cEmpty_cong (hΓ.sigWeaken hS) hEq
+    | _, _, _, _, _, _, _, .cUnit_cong hΓ hEq => .cUnit_cong (hΓ.sigWeaken hS) hEq
+    | _, _, _, _, _, _, _, .cBool_cong hΓ hEq => .cBool_cong (hΓ.sigWeaken hS) hEq
+    | _, _, _, _, _, _, _, .cNat_cong hΓ hEq => .cNat_cong (hΓ.sigWeaken hS) hEq
+    | _, _, _, _, _, _, _, .cU_cong hΓ hlt hl hj => .cU_cong (hΓ.sigWeaken hS) hlt hl hj
     | _, _, _, _, _, _, _, .cSum_cong ha hb => .cSum_cong (ha.sigWeaken hS) (hb.sigWeaken hS)
     | _, _, _, _, _, _, _, .cPi_cong hawf ha hb => .cPi_cong (hawf.sigWeaken hS) (ha.sigWeaken hS) (hb.sigWeaken hS)
     | _, _, _, _, _, _, _, .cSigma_cong hawf ha hb => .cSigma_cong (hawf.sigWeaken hS) (ha.sigWeaken hS) (hb.sigWeaken hS)
@@ -401,6 +409,7 @@ mutual
           (hl0.sigWeaken hS) (hl1.sigWeaken hS) (ht.sigWeaken hS)
           (ha.sigWeaken hS) (hcap.sigWeaken hS)
     | _, _, _, _, _, _, _, .lift_cS1 l hΓ => .lift_cS1 l (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cS1_cong hΓ hEq => .cS1_cong (hΓ.sigWeaken hS) hEq
     | _, _, _, _, _, _, _, .s1Rec_cong hCwf hC hb hl hl0 hl1 hx =>
         .s1Rec_cong (hCwf.sigWeaken hS) (hC.sigWeaken hS) (hb.sigWeaken hS) (hl.sigWeaken hS)
           (hl0.sigWeaken hS) (hl1.sigWeaken hS) (hx.sigWeaken hS)
@@ -471,40 +480,59 @@ end
 theorem SigWf.lookup_tyWf : ∀ {S : Sig} {c : DeclId} {decl : Decl},
     SigWf S → S.lookup c = some decl → TyWf S [] .nil decl.ty
   | _, _, _, .nil, h => nomatch h
-  | _, _, _, .defDecl (S := S) hS hA _, h => by
+  | _, _, _, .defDecl (S := S) hS _ _ hA _, h => by
       unfold Sig.lookup at h
       split at h
       · cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
       · exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, .opaqueDecl (S := S) hS hA _, h => by
+  | _, _, _, .opaqueDecl (S := S) hS _ _ hA _, h => by
       unfold Sig.lookup at h
       split at h
       · cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
       · exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, .axiomDecl (S := S) hS hA, h => by
+  | _, _, _, .axiomDecl (S := S) hS _ hA, h => by
       unfold Sig.lookup at h
       split at h
       · cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
       · exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
 
-theorem SigWf.lookup_def_hasType : ∀ {S : Sig} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0},
-    SigWf S → S.lookup c = some ⟨A, .defDecl body⟩ → HasType S [] .nil body A
-  | _, _, _, _, .nil, h => nomatch h
-  | _, _, _, _, .defDecl (S := S) hS _ hbody, h => by
+theorem SigWf.lookup_def_hasType : ∀ {S : Sig} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} {u : Nat},
+    SigWf S → S.lookup c = some ⟨A, .defDecl body, u⟩ → HasType S [] .nil body A
+  | _, _, _, _, _, .nil, h => nomatch h
+  | _, _, _, _, _, .defDecl (S := S) hS _ _ _ hbody, h => by
       unfold Sig.lookup at h
       split at h
       · cases h; exact hbody.sigWeaken (SigPrefix.snoc S _)
       · exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, _, .opaqueDecl (S := S) hS _ _, h => by
+  | _, _, _, _, _, .opaqueDecl (S := S) hS _ _ _ _, h => by
       unfold Sig.lookup at h
       split at h
       · cases h
       · exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, _, .axiomDecl (S := S) hS _, h => by
+  | _, _, _, _, _, .axiomDecl (S := S) hS _ _, h => by
       unfold Sig.lookup at h
       split at h
       · cases h
       · exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
+
+theorem SigWf.lookup_lvlScoped : ∀ {S : Sig} {c : DeclId} {decl : Decl},
+    SigWf S → S.lookup c = some decl → decl.lvlScoped = true
+  | _, _, _, .nil, h => nomatch h
+  | _, _, _, .defDecl hS hAs hBs _ _, h => by
+      unfold Sig.lookup at h
+      split at h
+      · cases h; simp [Decl.lvlScoped, hAs, hBs]
+      · exact hS.lookup_lvlScoped h
+  | _, _, _, .opaqueDecl hS hAs hBs _ _, h => by
+      unfold Sig.lookup at h
+      split at h
+      · cases h; simp [Decl.lvlScoped, hAs, hBs]
+      · exact hS.lookup_lvlScoped h
+  | _, _, _, .axiomDecl hS hAs _, h => by
+      unfold Sig.lookup at h
+      split at h
+      · cases h; simp [Decl.lvlScoped, hAs]
+      · exact hS.lookup_lvlScoped h
 
 /-! ## 3. Face-Context Cut & Weakening (`faceCut`, `faceWeaken`, `faceCons`) -/
 
@@ -536,7 +564,7 @@ mutual
   theorem HasType.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → HasType S Ψ Γ t A
     | _, _, _, _, _, _, .var hΓ x, _, hΨ => .var (hΓ.faceCut hΨ) x
-    | _, _, _, _, _, _, .const hΓ hc, _, hΨ => .const (hΓ.faceCut hΨ) hc
+    | _, _, _, _, _, _, .const hΓ hc hlen, _, hΨ => .const (hΓ.faceCut hΨ) hc hlen
     | _, _, _, _, _, _, .emptyRec hC ht, _, hΨ => .emptyRec (hC.faceCut hΨ) (ht.faceCut hΨ)
     | _, _, _, _, _, _, .tt hΓ, _, hΨ => .tt (hΓ.faceCut hΨ)
     | _, _, _, _, _, _, .true hΓ, _, hΨ => .true (hΓ.faceCut hΨ)
@@ -618,6 +646,7 @@ mutual
     | _, _, _, _, _, _, .pi hAwf hA hB, _, hΨ => .pi (hAwf.faceCut hΨ) (hA.faceCut hΨ) (hB.faceCut hΨ)
     | _, _, _, _, _, _, .sigma hAwf hA hB, _, hΨ => .sigma (hAwf.faceCut hΨ) (hA.faceCut hΨ) (hB.faceCut hΨ)
     | _, _, _, _, _, _, .pathP hA h0 h1, _, hΨ => .pathP (hA.faceCut hΨ.lift) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, .u_cong hΓ hEq, _, hΨ => .u_cong (hΓ.faceCut hΨ) hEq
     | _, _, _, _, _, _, .el_cong ha, _, hΨ => .el_cong (ha.faceCut hΨ)
     | _, _, _, _, _, _, .el_cEmpty l hΓ, _, hΨ => .el_cEmpty l (hΓ.faceCut hΨ)
     | _, _, _, _, _, _, .el_cUnit l hΓ, _, hΨ => .el_cUnit l (hΓ.faceCut hΨ)
@@ -643,6 +672,7 @@ mutual
     | _, _, _, _, _, _, .pathP_inj_ty r h, _, hΨ => .pathP_inj_ty r (h.faceCut hΨ)
     | _, _, _, _, _, _, .u_pred_inj h, _, hΨ => .u_pred_inj (h.faceCut hΨ)
     | _, _, _, _, _, _, .u_succ_cong h, _, hΨ => .u_succ_cong (h.faceCut hΨ)
+    | _, _, _, _, _, _, .u_lmax_cong h1 h2, _, hΨ => .u_lmax_cong (h1.faceCut hΨ) (h2.faceCut hΨ)
     | _, _, _, _, _, _, .list h, _, hΨ => .list (h.faceCut hΨ)
     | _, _, _, _, _, _, .el_cList ha, _, hΨ => .el_cList (ha.faceCut hΨ)
     | _, _, _, _, _, _, .list_inj h, _, hΨ => .list_inj (h.faceCut hΨ)
@@ -663,7 +693,8 @@ mutual
     | _, _, _, _, _, _, _, .absurd hbot ht hu, _, hΨ => .absurd (hbot.cut_all hΨ) (ht.faceCut hΨ) (hu.faceCut hΨ)
     | _, _, _, _, _, _, _, .split hcov ht hu h1 h2, _, hΨ =>
         .split (hcov.cut_all hΨ) (ht.faceCut hΨ) (hu.faceCut hΨ) (h1.faceCut hΨ.cons) (h2.faceCut hΨ.cons)
-    | _, _, _, _, _, _, _, .const_delta hΓ hc, _, hΨ => .const_delta (hΓ.faceCut hΨ) hc
+    | _, _, _, _, _, _, _, .const_delta hΓ hc hlen, _, hΨ => .const_delta (hΓ.faceCut hΨ) hc hlen
+    | _, _, _, _, _, _, _, .const_cong hΓ hc hlen hEq, _, hΨ => .const_cong (hΓ.faceCut hΨ) hc hlen hEq
     | _, _, _, _, _, _, _, .ann_beta hA ht, _, hΨ => .ann_beta (hA.faceCut hΨ) (ht.faceCut hΨ)
     | _, _, _, _, _, _, _, .unit_eta ht hu, _, hΨ => .unit_eta (ht.faceCut hΨ) (hu.faceCut hΨ)
     | _, _, _, _, _, _, _, .boolRec_true hC h0 h1, _, hΨ => .boolRec_true (hC.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
@@ -791,6 +822,11 @@ mutual
         .unglue_beta (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (ht.faceCut hΨ.cons) (ha.faceCut hΨ) (hbd.faceCut hΨ.cons)
     | _, _, _, _, _, _, _, .glue_eta hT hB he hg1 hg2 hface hung, _, hΨ =>
         .glue_eta (hT.faceCut hΨ.cons) (hB.faceCut hΨ) (he.faceCut hΨ.cons) (hg1.faceCut hΨ) (hg2.faceCut hΨ) (hface.faceCut hΨ.cons) (hung.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cEmpty_cong hΓ hEq, _, hΨ => .cEmpty_cong (hΓ.faceCut hΨ) hEq
+    | _, _, _, _, _, _, _, .cUnit_cong hΓ hEq, _, hΨ => .cUnit_cong (hΓ.faceCut hΨ) hEq
+    | _, _, _, _, _, _, _, .cBool_cong hΓ hEq, _, hΨ => .cBool_cong (hΓ.faceCut hΨ) hEq
+    | _, _, _, _, _, _, _, .cNat_cong hΓ hEq, _, hΨ => .cNat_cong (hΓ.faceCut hΨ) hEq
+    | _, _, _, _, _, _, _, .cU_cong hΓ hlt hl hj, _, hΨ => .cU_cong (hΓ.faceCut hΨ) hlt hl hj
     | _, _, _, _, _, _, _, .cSum_cong ha hb, _, hΨ => .cSum_cong (ha.faceCut hΨ) (hb.faceCut hΨ)
     | _, _, _, _, _, _, _, .cPi_cong hawf ha hb, _, hΨ => .cPi_cong (hawf.faceCut hΨ) (ha.faceCut hΨ) (hb.faceCut hΨ)
     | _, _, _, _, _, _, _, .cSigma_cong hawf ha hb, _, hΨ => .cSigma_cong (hawf.faceCut hΨ) (ha.faceCut hΨ) (hb.faceCut hΨ)
@@ -842,6 +878,7 @@ mutual
           (hl0.faceCut hΨ) (hl1.faceCut hΨ) (ht.faceCut hΨ.lift.cons)
           (ha.faceCut hΨ) (hcap.faceCut hΨ.cons)
     | _, _, _, _, _, _, _, .lift_cS1 l hΓ, _, hΨ => .lift_cS1 l (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cS1_cong hΓ hEq, _, hΨ => .cS1_cong (hΓ.faceCut hΨ) hEq
     | _, _, _, _, _, _, _, .s1Rec_cong hCwf hC hb hl hl0 hl1 hx, _, hΨ =>
         .s1Rec_cong (hCwf.faceCut hΨ) (hC.faceCut hΨ) (hb.faceCut hΨ) (hl.faceCut hΨ.lift)
           (hl0.faceCut hΨ) (hl1.faceCut hΨ) (hx.faceCut hΨ)

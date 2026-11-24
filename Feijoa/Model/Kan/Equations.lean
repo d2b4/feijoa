@@ -1239,26 +1239,26 @@ theorem semTyAt_com_glue_eq {S : Sig} {l d : Nat} {α : Cof (d + 1)}
     exact Steps.single (.com_glue _ _ _ _ _ _ _ _ _ hrrτ hf hαf)
 
 /-- `com (.u j) r r' φ t b ~ comUReduct r r' φ t b` (Angiuli et al. §2.12). -/
-theorem semTyAt_com_u_eq {S : Sig} {j d : Nat}
+theorem semTyAt_com_u_eq {S : Sig} {d : Nat} {j : Lvl}
     (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0)
     (ht : ∀ {m : Nat} (τ : DSub m d), CofSat τ φ →
-      (UnivPer S j).rel (DSub.lift τ) (t.dsubst (DSub.lift τ)) (t.dsubst (DSub.lift τ)))
-    (hb : (UnivPer S j).rel (DSub.single r) b b)
+      (UnivPer S j.eval0).rel (DSub.lift τ) (t.dsubst (DSub.lift τ)) (t.dsubst (DSub.lift τ)))
+    (hb : (UnivPer S j.eval0).rel (DSub.single r) b b)
     (hbd : ∀ {m : Nat} (τ : DSub m d), CofSat τ φ →
-      (UnivPer S j).rel (DSub.comp τ (DSub.single r)) ((t.dsubst1 r).dsubst τ) (b.dsubst τ)) :
-    (UnivPer S j).rel (DSub.single r') (.com (.u j) r r' φ t b) (comUReduct r r' φ t b) := by
-  have hUv : PerValid S (UnivPer S j (d := d + 1)) := perValid_univ
-  have hWok : (UnivPer S j).rel (DSub.single r') (comUReduct r r' φ t b) (comUReduct r r' φ t b) :=
-    comUReduct_ok (Nat.lt_succ_self j) (fun {_} _ => semTyAt_kanTy _) (fun _ => Iff.rfl) ht hb hbd
+      (UnivPer S j.eval0).rel (DSub.comp τ (DSub.single r)) ((t.dsubst1 r).dsubst τ) (b.dsubst τ)) :
+    (UnivPer S j.eval0).rel (DSub.single r') (.com (.u j) r r' φ t b) (comUReduct r r' φ t b) := by
+  have hUv : PerValid S (UnivPer S j.eval0 (d := d + 1)) := perValid_univ
+  have hWok : (UnivPer S j.eval0).rel (DSub.single r') (comUReduct r r' φ t b) (comUReduct r r' φ t b) :=
+    comUReduct_ok (Nat.lt_succ_self j.eval0) (fun {_} _ => semTyAt_kanTy _) (fun _ => Iff.rfl) ht hb hbd
   refine com_eq_reduct hUv hWok ?_ ?_ ?_
   · intro m τ hrr
-    have hUvm : PerValid S (UnivPer S j (d := m)) := perValid_univ
+    have hUvm : PerValid S (UnivPer S j.eval0 (d := m)) := perValid_univ
     rw [comUReduct_dsubst]
     have hrrId : CofSat DSub.id (.ceq (r.subst τ) (r'.subst τ)) := by
       simp only [CofSat, Dim.subst_id]; exact hrr
     have hCov : CofSat DSub.id (.cor (φ.dsubst τ) (.ceq (r.subst τ) (r'.subst τ))) := Or.inr hrrId
     obtain ⟨RB, hB⟩ := hb
-    have hSp : (UnivPer S j).rel DSub.id
+    have hSp : (UnivPer S j.eval0).rel DSub.id
         (.split (φ.dsubst τ) ((t.dsubst (DSub.lift τ)).dsubst1 (r'.subst τ))
           (.ceq (r.subst τ) (r'.subst τ)) (b.dsubst τ)) (b.dsubst τ) := by
       refine split_r_eq hUvm hrrId ⟨RB.res τ, semTyAt_dsubst τ hB⟩ fun ν hν => ?_
@@ -1276,7 +1276,7 @@ theorem semTyAt_com_u_eq {S : Sig} {j d : Nat}
       exact hR
     exact hUvm.sym (hUvm.trans (cGlue_face_ok hCov (hUvm.refl_left hSp)) hSp)
   · intro m τ hτ
-    have hUvm : PerValid S (UnivPer S j (d := m)) := perValid_univ
+    have hUvm : PerValid S (UnivPer S j.eval0 (d := m)) := perValid_univ
     rw [comUReduct_dsubst]
     have hφId : CofSat DSub.id (φ.dsubst τ) :=
       (cofSat_dsubst DSub.id τ φ).mpr (by simpa only [DSub.id_comp] using hτ)
@@ -1284,7 +1284,7 @@ theorem semTyAt_com_u_eq {S : Sig} {j d : Nat}
     obtain ⟨R_l, hL⟩ := ht τ hτ
     have hDr' := semTyAt_dsubst (DSub.single (r'.subst τ)) hL
     simp only [Ty.dsubst] at hDr'
-    have hSp : (UnivPer S j).rel DSub.id
+    have hSp : (UnivPer S j.eval0).rel DSub.id
         (.split (φ.dsubst τ) ((t.dsubst (DSub.lift τ)).dsubst1 (r'.subst τ))
           (.ceq (r.subst τ) (r'.subst τ)) (b.dsubst τ)) ((t.dsubst1 r').dsubst τ) := by
       rw [Tm.dsubst1_dsubst]

@@ -59,10 +59,12 @@ abbrev TermOk (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n)
 /-- Semantic validity of prefix `S` inside ambient signature `S_top`. -/
 def SigOk (S_top S : Sig) : Prop :=
   ∀ (c : DeclId) (decl : Decl), S.lookup c = some decl →
-    TyOk S_top [] .nil decl.ty ∧
+    (∀ (ls1 ls2 : List Lvl), ls1.length = decl.levelParams → Lvl.ListEqv ls1 ls2 →
+      TyEqOk S_top [] .nil (decl.ty.lsubst ls1) (decl.ty.lsubst ls2)) ∧
     ∃ body : Tm 0 0,
       (decl.kind = .defDecl body ∨ decl.kind = .opaqueDecl body) ∧
-      TermOk S_top [] .nil body decl.ty
+      (∀ (ls1 ls2 : List Lvl), ls1.length = decl.levelParams → Lvl.ListEqv ls1 ls2 →
+        TmEqOk S_top [] .nil (body.lsubst ls1) (body.lsubst ls2) (decl.ty.lsubst ls1))
 
 /-! ### 1A. Context, Substitution & Face Helpers -/
 
@@ -483,8 +485,12 @@ theorem tyOk_nat {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
 theorem tyOk_s1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
     TyOk S Φ Γ .s1 := ⟨0, fun _ _ => ⟨S1Per S, semTyAt_s1⟩⟩
 
-theorem tyOk_u {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
-    TyOk S Φ Γ (.u l) := ⟨l + 1, fun _ _ => ⟨UnivPer S l, semTyAt_u (Nat.lt_succ_self l)⟩⟩
+theorem tyOk_u {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
+    TyOk S Φ Γ (.u l) := ⟨l.eval0 + 1, fun _ _ => ⟨UnivPer S l.eval0, semTyAt_u (Nat.lt_succ_self l.eval0)⟩⟩
+
+theorem tyEqOk_u_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
+    (hl : Lvl.Eqv l1 l2) : TyEqOk S Φ Γ (.u l1) (.u l2) :=
+  ⟨l1.eval0 + 1, fun _ _ => ⟨UnivPer S l1.eval0, semTyAt_u_eq (hl (fun _ => 0)) (Nat.lt_succ_self _)⟩⟩
 
 theorem tyEqOk_sum {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A A' B B' : Ty d n} (hA : TyEqOk S Φ Γ A A') (hB : TyEqOk S Φ Γ B B') :
@@ -607,11 +613,11 @@ theorem tyEqOk_pathP {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   simp only [Ty.dsubst, Ty.tsubst]
   exact semTyAt_pathP hRA' h0 h1
 
-theorem tyEqOk_el {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_el {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a a' : Tm d n} (ha : TmEqOk S Φ Γ a a' (.u l)) :
     TyEqOk S Φ Γ (.el a) (.el a') := by
-  refine ⟨l, fun hΦ hΓ => ?_⟩
-  exact ha hΦ hΓ (semTyAt_u (l := l + 1) (Nat.lt_succ_self l))
+  refine ⟨l.eval0, fun hΦ hΓ => ?_⟩
+  exact ha hΦ hΓ (semTyAt_u (l := l.eval0 + 1) (Nat.lt_succ_self l.eval0))
 
 theorem tyEqOk_glue {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {φ1 φ2 : Cof d} {T1 T2 B1 B2 : Ty d n} {e1 e2 : Tm d n}
@@ -794,60 +800,74 @@ theorem tyEqOk_pathP_inj_ty {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n
   rw [← Ty.dsubst1, ← Ty.dsubst1, ← ty_eval_dsubst1, ← ty_eval_dsubst1] at hD
   exact ⟨RA.res _, hD⟩
 
-theorem tyEqOk_u_pred_inj {S : Sig} {d n l1 l2 : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    (h : TyEqOk S Φ Γ (.u (l1 + 1)) (.u (l2 + 1))) : TyEqOk S Φ Γ (.u l1) (.u l2) := by
+theorem tyEqOk_u_pred_inj {S : Sig} {d n : Nat} {l1 l2 : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
+    (h : TyEqOk S Φ Γ (.u (.succ l1)) (.u (.succ l2))) : TyEqOk S Φ Γ (.u l1) (.u l2) := by
   obtain ⟨l, h⟩ := h
-  refine ⟨max l1 l2 + 1, fun hΦ hΓ => ?_⟩
+  refine ⟨max l1.eval0 l2.eval0 + 1, fun hΦ hΓ => ?_⟩
   obtain ⟨R, hR⟩ := h hΦ hΓ
   obtain ⟨heq, _, _⟩ := semTyAt_u_inj hR
-  have hll : l1 = l2 := Nat.succ.inj heq
-  subst hll
-  exact ⟨UnivPer S l1, semTyAt_u (by omega)⟩
+  have hll : l1.eval0 = l2.eval0 := Nat.succ.inj heq
+  exact ⟨UnivPer S l1.eval0, semTyAt_u_eq hll (by omega)⟩
 
-theorem tyEqOk_u_succ_cong {S : Sig} {d n l1 l2 : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    (h : TyEqOk S Φ Γ (.u l1) (.u l2)) : TyEqOk S Φ Γ (.u (l1 + 1)) (.u (l2 + 1)) := by
+theorem tyEqOk_u_succ_cong {S : Sig} {d n : Nat} {l1 l2 : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
+    (h : TyEqOk S Φ Γ (.u l1) (.u l2)) : TyEqOk S Φ Γ (.u (.succ l1)) (.u (.succ l2)) := by
   obtain ⟨l, h⟩ := h
-  refine ⟨max l1 l2 + 2, fun hΦ hΓ => ?_⟩
+  refine ⟨max l1.eval0 l2.eval0 + 2, fun hΦ hΓ => ?_⟩
   obtain ⟨R, hR⟩ := h hΦ hΓ
   obtain ⟨heq, _, _⟩ := semTyAt_u_inj hR
-  subst heq
-  exact ⟨UnivPer S (l1 + 1), semTyAt_u (by omega)⟩
+  exact ⟨UnivPer S (l1.eval0 + 1),
+    semTyAt_u_eq (congrArg Nat.succ heq) (show l1.eval0 + 1 < max l1.eval0 l2.eval0 + 2 by omega)⟩
+
+theorem tyEqOk_u_lmax_cong {S : Sig} {d n : Nat} {l1 l1' l2 l2' : Lvl}
+    {Φ : FaceCtx d} {Γ : Ctx d n}
+    (h1 : TyEqOk S Φ Γ (.u l1) (.u l1')) (h2 : TyEqOk S Φ Γ (.u l2) (.u l2')) :
+    TyEqOk S Φ Γ (.u (.lmax l1 l2)) (.u (.lmax l1' l2')) := by
+  obtain ⟨_, h1⟩ := h1
+  obtain ⟨_, h2⟩ := h2
+  refine ⟨max l1.eval0 l2.eval0 + 1, fun hΦ hΓ => ?_⟩
+  obtain ⟨_, hR1⟩ := h1 hΦ hΓ
+  obtain ⟨_, hR2⟩ := h2 hΦ hΓ
+  obtain ⟨heq1, _, _⟩ := semTyAt_u_inj hR1
+  obtain ⟨heq2, _, _⟩ := semTyAt_u_inj hR2
+  have heq : (Lvl.lmax l1 l2).eval0 = (Lvl.lmax l1' l2').eval0 := by
+    show Nat.max l1.eval0 l2.eval0 = Nat.max l1'.eval0 l2'.eval0; rw [heq1, heq2]
+  exact ⟨UnivPer S (Lvl.lmax l1 l2).eval0, semTyAt_u_eq heq (Nat.lt_succ_self _)⟩
 
 /-! ### 2A. Tarski `El` Decoding Equations -/
 
-theorem tyEqOk_el_cEmpty {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+theorem tyEqOk_el_cEmpty {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
     TyEqOk S Φ Γ (.el (.cEmpty l)) .empty :=
   ⟨0, fun _ _ => ⟨EmptyPer, semTyAt_step_left semTyAt_empty fun _ => .el_cEmpty l⟩⟩
 
-theorem tyEqOk_el_cUnit {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+theorem tyEqOk_el_cUnit {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
     TyEqOk S Φ Γ (.el (.cUnit l)) .unit :=
   ⟨0, fun _ _ => ⟨UnitPer S, semTyAt_step_left semTyAt_unit fun _ => .el_cUnit l⟩⟩
 
-theorem tyEqOk_el_cBool {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+theorem tyEqOk_el_cBool {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
     TyEqOk S Φ Γ (.el (.cBool l)) .bool :=
   ⟨0, fun _ _ => ⟨BoolPer S, semTyAt_step_left semTyAt_bool fun _ => .el_cBool l⟩⟩
 
-theorem tyEqOk_el_cNat {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+theorem tyEqOk_el_cNat {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
     TyEqOk S Φ Γ (.el (.cNat l)) .nat :=
   ⟨0, fun _ _ => ⟨NatPer S, semTyAt_step_left semTyAt_nat fun _ => .el_cNat l⟩⟩
 
-theorem tyEqOk_el_cS1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+theorem tyEqOk_el_cS1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
     TyEqOk S Φ Γ (.el (.cS1 l)) .s1 :=
   ⟨0, fun _ _ => ⟨S1Per S, semTyAt_step_left semTyAt_s1 fun _ => .el_cS1 l⟩⟩
 
-theorem tyEqOk_el_cU {S : Sig} {d n l j : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    (hjl : j < l) : TyEqOk S Φ Γ (.el (.cU l j)) (.u j) :=
-  ⟨l, fun _ _ => ⟨UnivPer S j, semTyAt_step_left (semTyAt_u hjl) fun _ => .el_cU l j⟩⟩
+theorem tyEqOk_el_cU {S : Sig} {d n : Nat} {l j : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
+    (hjl : Lvl.Lt j l) : TyEqOk S Φ Γ (.el (.cU l j)) (.u j) :=
+  ⟨l.eval0, fun _ _ => ⟨UnivPer S j.eval0, semTyAt_step_left (semTyAt_u (hjl (fun _ => 0))) fun _ => .el_cU l j⟩⟩
 
-theorem tyEqOk_el_cSum {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {a b : Tm d n} (ha : TermOk S Φ Γ a (.u l)) (hb : TermOk S Φ Γ b (.u l)) :
+theorem tyEqOk_el_cSum {S : Sig} {d n : Nat} {l1 l2 : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {a b : Tm d n} (ha : TermOk S Φ Γ a (.u l1)) (hb : TermOk S Φ Γ b (.u l2)) :
     TyEqOk S Φ Γ (.el (.cSum a b)) (.sum (.el a) (.el b)) := by
   obtain ⟨lS, hS⟩ := tyEqOk_sum (tyEqOk_el ha) (tyEqOk_el hb)
   refine ⟨lS, fun hΦ hΓ => ?_⟩
   obtain ⟨R, hR⟩ := hS hΦ hΓ
   exact ⟨R, semTyAt_step_left hR fun _ => .el_cSum _ _⟩
 
-theorem tyEqOk_el_cList {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_el_cList {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} (ha : TermOk S Φ Γ a (.u l)) :
     TyEqOk S Φ Γ (.el (.cList a)) (.list (.el a)) := by
   obtain ⟨lL, hL⟩ := tyEqOk_list (tyEqOk_el ha)
@@ -855,25 +875,25 @@ theorem tyEqOk_el_cList {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   obtain ⟨R, hR⟩ := hL hΦ hΓ
   exact ⟨R, semTyAt_step_left hR fun _ => .el_cList _⟩
 
-theorem tyEqOk_el_cPi {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_el_cPi {S : Sig} {d n : Nat} {l1 l2 : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} {b : Tm d (n + 1)}
-    (ha : TermOk S Φ Γ a (.u l)) (hb : TermOk S Φ (.snoc Γ (.el a)) b (.u l)) :
+    (ha : TermOk S Φ Γ a (.u l1)) (hb : TermOk S Φ (.snoc Γ (.el a)) b (.u l2)) :
     TyEqOk S Φ Γ (.el (.cPi a b)) (.pi (.el a) (.el b)) := by
   obtain ⟨lP, hP⟩ := tyEqOk_pi (tyEqOk_el ha) (tyEqOk_el hb)
   refine ⟨lP, fun hΦ hΓ => ?_⟩
   obtain ⟨R, hR⟩ := hP hΦ hΓ
   exact ⟨R, semTyAt_step_left hR fun _ => .el_cPi _ _⟩
 
-theorem tyEqOk_el_cSigma {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_el_cSigma {S : Sig} {d n : Nat} {l1 l2 : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} {b : Tm d (n + 1)}
-    (ha : TermOk S Φ Γ a (.u l)) (hb : TermOk S Φ (.snoc Γ (.el a)) b (.u l)) :
+    (ha : TermOk S Φ Γ a (.u l1)) (hb : TermOk S Φ (.snoc Γ (.el a)) b (.u l2)) :
     TyEqOk S Φ Γ (.el (.cSigma a b)) (.sigma (.el a) (.el b)) := by
   obtain ⟨lS, hS⟩ := tyEqOk_sigma (tyEqOk_el ha) (tyEqOk_el hb)
   refine ⟨lS, fun hΦ hΓ => ?_⟩
   obtain ⟨R, hR⟩ := hS hΦ hΓ
   exact ⟨R, semTyAt_step_left hR fun _ => .el_cSigma _ _⟩
 
-theorem tyEqOk_el_cPathP {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_el_cPathP {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm (d + 1) n} {a0 a1 : Tm d n}
     (ha : TermOk S Φ.dshift Γ.dshift a (.u l))
     (ha0 : TermOk S Φ Γ a0 (.el (a.dsubst1 .zero)))
@@ -884,14 +904,14 @@ theorem tyEqOk_el_cPathP {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   obtain ⟨R, hR⟩ := hP hΦ hΓ
   exact ⟨R, semTyAt_step_left hR fun _ => .el_cPathP _ _ _⟩
 
-theorem tyEqOk_el_cGlue {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_el_cGlue {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {φ : Cof d} {t e b : Tm d n}
     (ht : TermOk S (φ :: Φ) Γ t (.u l))
     (hb : TermOk S Φ Γ b (.u l))
     (he : TermOk S (φ :: Φ) Γ e (equivTy (.el t) (.el b))) :
     TyEqOk S Φ Γ (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b)) := by
-  refine ⟨l, fun {k ρ σ1 σ2} hΦ hΓ => ?_⟩
-  obtain ⟨RB, hRB⟩ := hb hΦ hΓ (semTyAt_u (l := l + 1) (Nat.lt_succ_self l))
+  refine ⟨l.eval0, fun {k ρ σ1 σ2} hΦ hΓ => ?_⟩
+  obtain ⟨RB, hRB⟩ := hb hΦ hΓ (semTyAt_u (l := l.eval0 + 1) (Nat.lt_succ_self l.eval0))
   let t1 := (t.dsubst ρ).tsubst σ1
   let t2 := (t.dsubst ρ).tsubst σ2
   let e1 := (e.dsubst ρ).tsubst σ1
@@ -899,17 +919,17 @@ theorem tyEqOk_el_cGlue {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   let b1 := (b.dsubst ρ).tsubst σ1
   let b2 := (b.dsubst ρ).tsubst σ2
   let φ' := φ.dsubst ρ
-  let RT := SplitElPer S l t1
+  let RT := SplitElPer S l.eval0 t1
   have ht' : ∀ {m : Nat} (ψ : DSub m k), CofSat ψ φ' →
-      (UnivPer S l).rel ψ (t1.dsubst ψ) (t2.dsubst ψ) := fun ψ hψ => by
+      (UnivPer S l.eval0).rel ψ (t1.dsubst ψ) (t2.dsubst ψ) := fun ψ hψ => by
     rw [cofSat_dsubst] at hψ
     have h0 := ht (faceSat_cons hψ (faceSat_mono ψ hΦ)) (ctxRel_res ψ hΓ)
-      (semTyAt_u (l := l + 1) (Nat.lt_succ_self l))
+      (semTyAt_u (l := l.eval0 + 1) (Nat.lt_succ_self l.eval0))
     obtain ⟨R, hR⟩ := h0
     rw [← Tm.dsubst_comp, ← Tm.tsubst_dsubst_comm, ← Tm.tsubst_dsubst_comm] at hR
     exact ⟨R, hR⟩
   have hG : ∀ {m : Nat} (ψ : DSub m k), CofSat ψ φ' →
-      SemTyAt S l ((Ty.el t1).dsubst ψ) ((Ty.el t2).dsubst ψ) (RT.res ψ) := fun ψ hψ => by
+      SemTyAt S l.eval0 ((Ty.el t1).dsubst ψ) ((Ty.el t2).dsubst ψ) (RT.res ψ) := fun ψ hψ => by
     obtain ⟨R, hR⟩ := ht' ψ hψ
     rwa [splitElPer_res_eq hR]
   have he' : ∀ {m : Nat} (ψ : DSub m k), CofSat ψ φ' →
@@ -943,7 +963,7 @@ theorem tyEqOk_el_cGlue {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
       TySteps.head (.el_cGlue _ _ _ _ hf1) .refl, .refl,
       semTyAt_dsubst ψ (semTyAt_refl_left h2), semTyAt_dsubst ψ (semTyAt_refl_right h2)⟩
 
-theorem tyEqOk_el_lift {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_el_lift {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} (ha : TermOk S Φ Γ a (.u l)) :
     TyEqOk S Φ Γ (.el (.lift a)) (.el a) := by
   obtain ⟨lE, hE⟩ := tyEqOk_el ha

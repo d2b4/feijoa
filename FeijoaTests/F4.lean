@@ -209,7 +209,7 @@ example (p : Tm 0 0) :
 
 -- 5. Closed `s1Rec` application reduces and extracts cleanly to canonical `Nat`.
 private def s1ExtractSig : Sig :=
-  Sig.nil.snoc ⟨.nat, .defDecl (.s1Rec .nat (.succ .zero) (.succ .zero) .base)⟩
+  Sig.nil.snoc ⟨.nat, .defDecl (.s1Rec .nat (.succ .zero) (.succ .zero) .base), 0⟩
 
 example : checkSig 32 s1ExtractSig = .ok () := rfl
 example :
@@ -247,16 +247,16 @@ open Feijoa.Kernel
 
 -- 1. Concrete `F1`–`F4` canonical signature (Nat + List + S1 + PathP) proves `CanonSig` → `∃ fuel, checkSig fuel = .ok ()`.
 private def canonF4Sig : Sig :=
-  ((Sig.nil.snoc ⟨.list .nat, .defDecl (.cons .zero .nil)⟩).snoc
-    ⟨.pathP .s1 .base .base, .defDecl (.plam .base)⟩).snoc
-    ⟨.nat, .defDecl (.s1Rec .nat .zero .zero .base)⟩
+  ((Sig.nil.snoc ⟨.list .nat, .defDecl (.cons .zero .nil), 0⟩).snoc
+    ⟨.pathP .s1 .base .base, .defDecl (.plam .base), 0⟩).snoc
+    ⟨.nat, .defDecl (.s1Rec .nat .zero .zero .base), 0⟩
 
 private theorem canonF4Sig_canon : CanonSig canonF4Sig := by
   refine .snoc (.snoc (.snoc .nil ?_) ?_) ?_
-  · exact .defDecl (.list .nat) (.cons (.ofSynth rfl .zero) .nil)
-  · exact .defDecl (.pathP .s1 (.ofSynth rfl .base) (.ofSynth rfl .base))
+  · exact .defDecl rfl rfl (.list .nat) (.cons (.ofSynth rfl .zero) .nil)
+  · exact .defDecl rfl rfl (.pathP .s1 (.ofSynth rfl .base) (.ofSynth rfl .base))
       (.plam (.ofSynth rfl .base))
-  · exact .defDecl .nat
+  · exact .defDecl rfl rfl .nat
       (.ofSynth rfl (.s1Rec .nat (.ofSynth rfl .zero) (.ofSynth rfl .zero) rfl rfl (.ofSynth rfl .base)))
 
 example : ∃ fuel, checkSig fuel canonF4Sig = .ok () :=
@@ -264,11 +264,11 @@ example : ∃ fuel, checkSig fuel canonF4Sig = .ok () :=
 
 -- 2. Bidirectional completeness on non-syntactic conversion (`loop 0 ≡ base`, `loop 1 ≡ base`).
 private def bidirLoopSig : Sig :=
-  Sig.nil.snoc ⟨.pathP .s1 .base .base, .defDecl (.plam (.loop (.var 0)))⟩
+  Sig.nil.snoc ⟨.pathP .s1 .base .base, .defDecl (.plam (.loop (.var 0))), 0⟩
 
 private theorem bidirLoopSig_ok : BidirSig bidirLoopSig :=
   .snoc .nil
-    (.defDecl
+    (.defDecl rfl rfl
       (.pathP .s1 (.ofSynth rfl .base (convTyOk_refl _ _ _ _))
         (.ofSynth rfl .base (convTyOk_refl _ _ _ _)))
       (.plam (whnfTyOk_pathP _ _ _ _ _ _)

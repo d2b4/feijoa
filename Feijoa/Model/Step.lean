@@ -195,12 +195,14 @@ mutual
   /-- One-step deterministic weak-head reduction on open-dimension, term-closed `F3` terms
       (unfolding both transparent and opaque definitions in the semantic model). -/
   inductive Step (S : Sig) : {d : Nat} → Tm d 0 → Tm d 0 → Prop where
-    | const_def {d : Nat} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} :
-        S.lookup c = some ⟨A, .defDecl body⟩ →
-        Step S (d := d) (.const c) body.closedShift
-    | const_opaque {d : Nat} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} :
-        S.lookup c = some ⟨A, .opaqueDecl body⟩ →
-        Step S (d := d) (.const c) body.closedShift
+    | const_def {d : Nat} {c : DeclId} {ls : List Lvl} {A : Ty 0 0} {body : Tm 0 0} {u : Nat} :
+        S.lookup c = some ⟨A, .defDecl body, u⟩ →
+        ls.length = u →
+        Step S (d := d) (.const c ls) (body.lsubst ls).closedShift
+    | const_opaque {d : Nat} {c : DeclId} {ls : List Lvl} {A : Ty 0 0} {body : Tm 0 0} {u : Nat} :
+        S.lookup c = some ⟨A, .opaqueDecl body, u⟩ →
+        ls.length = u →
+        Step S (d := d) (.const c ls) (body.lsubst ls).closedShift
     | ann {d : Nat} (t : Tm d 0) (A : Ty d 0) :
         Step S (.ann t A) t
     | boolRec_true {d : Nat} (C : Ty d 1) (u0 u1 : Tm d 0) :
@@ -408,7 +410,7 @@ mutual
         (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = false →
         Step S (.com (.pathP A a0 a1) r r' φ t b) (comPathPReduct A a0 a1 r r' φ t b)
-    | com_u {d : Nat} (l : Nat) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
+    | com_u {d : Nat} (l : Lvl) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = false →
         Step S (.com (.u l) r r' φ t b) (comUReduct r r' φ t b)
     | com_glue {d : Nat} (α : Cof (d + 1)) (T : Ty (d + 1) 0) (e : Tm (d + 1) 0) (B : Ty (d + 1) 0)
@@ -455,11 +457,11 @@ mutual
 
   /-- One-step deterministic weak-head type reduction (`El` decoding + `Glue` face). -/
   inductive TyStep (S : Sig) : {d : Nat} → Ty d 0 → Ty d 0 → Prop where
-    | el_cEmpty {d : Nat} (l : Nat) : TyStep S (d := d) (.el (.cEmpty l)) .empty
-    | el_cUnit {d : Nat} (l : Nat) : TyStep S (d := d) (.el (.cUnit l)) .unit
-    | el_cBool {d : Nat} (l : Nat) : TyStep S (d := d) (.el (.cBool l)) .bool
-    | el_cNat {d : Nat} (l : Nat) : TyStep S (d := d) (.el (.cNat l)) .nat
-    | el_cU {d : Nat} (l j : Nat) : TyStep S (d := d) (.el (.cU l j)) (.u j)
+    | el_cEmpty {d : Nat} (l : Lvl) : TyStep S (d := d) (.el (.cEmpty l)) .empty
+    | el_cUnit {d : Nat} (l : Lvl) : TyStep S (d := d) (.el (.cUnit l)) .unit
+    | el_cBool {d : Nat} (l : Lvl) : TyStep S (d := d) (.el (.cBool l)) .bool
+    | el_cNat {d : Nat} (l : Lvl) : TyStep S (d := d) (.el (.cNat l)) .nat
+    | el_cU {d : Nat} (l j : Lvl) : TyStep S (d := d) (.el (.cU l j)) (.u j)
     | el_cSum {d : Nat} (a b : Tm d 0) : TyStep S (.el (.cSum a b)) (.sum (.el a) (.el b))
     | el_cPi {d : Nat} (a : Tm d 0) (b : Tm d 1) : TyStep S (.el (.cPi a b)) (.pi (.el a) (.el b))
     | el_cSigma {d : Nat} (a : Tm d 0) (b : Tm d 1) :
@@ -470,7 +472,7 @@ mutual
         cofEvalId φ = false →
         TyStep S (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b))
     | el_cList {d : Nat} (a : Tm d 0) : TyStep S (.el (.cList a)) (.list (.el a))
-    | el_cS1 {d : Nat} (l : Nat) : TyStep S (d := d) (.el (.cS1 l)) .s1
+    | el_cS1 {d : Nat} (l : Lvl) : TyStep S (d := d) (.el (.cS1 l)) .s1
     | el_cSusp {d : Nat} (a : Tm d 0) : TyStep S (.el (.cSusp a)) (.susp (.el a))
     | el_cTrunc {d : Nat} (a : Tm d 0) : TyStep S (.el (.cTrunc a)) (.trunc (.el a))
     | el_lift {d : Nat} (a : Tm d 0) : TyStep S (.el (.lift a)) (.el a)
@@ -535,7 +537,7 @@ theorem not_tyStep_empty {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .empty W
 theorem not_tyStep_unit {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .unit W := by intro h; cases h
 theorem not_tyStep_bool {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .bool W := by intro h; cases h
 theorem not_tyStep_nat {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .nat W := by intro h; cases h
-theorem not_tyStep_u {S : Sig} {d : Nat} {l : Nat} (W : Ty d 0) : ¬ TyStep S (.u l) W := by intro h; cases h
+theorem not_tyStep_u {S : Sig} {d : Nat} {l : Lvl} (W : Ty d 0) : ¬ TyStep S (.u l) W := by intro h; cases h
 theorem not_tyStep_sum {S : Sig} {d : Nat} {A B : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.sum A B) W := by intro h; cases h
 theorem not_step_base {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .base v := by intro h; cases h
 theorem not_step_loop_var {S : Sig} {d : Nat} {i : Fin d} (v : Tm d 0) : ¬ Step S (.loop (.var i)) v := by intro h; cases h
@@ -584,14 +586,14 @@ set_option maxHeartbeats 600000 in
 mutual
   theorem step_det {S : Sig} :
       ∀ {d : Nat} {t t1 t2 : Tm d 0}, Step S t t1 → Step S t t2 → t1 = t2
-    | _, _, _, _, .const_def hlu1, h2 => by
+    | _, _, _, _, .const_def hlu1 _, h2 => by
         cases h2 with
-        | const_def hlu2 => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq; rfl
-        | const_opaque hlu2 => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq
-    | _, _, _, _, .const_opaque hlu1, h2 => by
+        | const_def hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq; rfl
+        | const_opaque hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq
+    | _, _, _, _, .const_opaque hlu1 _, h2 => by
         cases h2 with
-        | const_def hlu2 => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq
-        | const_opaque hlu2 => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq; rfl
+        | const_def hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq
+        | const_opaque hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq; rfl
     | _, _, _, _, .ann _ _, h2 => by cases h2; rfl
     | _, _, _, _, .boolRec_true _ _ _, h2 => by cases h2 with | boolRec_true => rfl | boolRec_step h => cases h
     | _, _, _, _, .boolRec_false _ _ _, h2 => by cases h2 with | boolRec_false => rfl | boolRec_step h => cases h
@@ -1150,8 +1152,8 @@ theorem tySteps_nf_eq {S : Sig} {d : Nat} {V W : Ty d 0}
 mutual
   theorem step_sigPrefix {S S' : Sig} (hPre : SigPrefix S S') :
       ∀ {d : Nat} {t t' : Tm d 0}, Step S t t' → Step S' t t'
-    | _, _, _, .const_def hlu => .const_def (hPre _ _ hlu)
-    | _, _, _, .const_opaque hlu => .const_opaque (hPre _ _ hlu)
+    | _, _, _, .const_def hlu hlen => .const_def (hPre _ _ hlu) hlen
+    | _, _, _, .const_opaque hlu hlen => .const_opaque (hPre _ _ hlu) hlen
     | _, _, _, .ann _ _ => .ann _ _
     | _, _, _, .boolRec_true _ _ _ => .boolRec_true _ _ _
     | _, _, _, .boolRec_false _ _ _ => .boolRec_false _ _ _

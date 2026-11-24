@@ -76,7 +76,7 @@ mutual
 
   theorem Tm.dsubst_id {d n : Nat} : (t : Tm d n) → t.dsubst DSub.id = t
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.dsubst, C.dsubst_id, t.dsubst_id]
     | .tt => rfl
     | .true => rfl
@@ -169,7 +169,7 @@ mutual
   theorem Tm.dsubst_comp {m k d n : Nat} (τ : DSub m k) (σ : DSub k d) :
       (t : Tm d n) → (t.dsubst σ).dsubst τ = t.dsubst (DSub.comp τ σ)
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.dsubst, C.dsubst_comp, t.dsubst_comp]
     | .tt => rfl
     | .true => rfl
@@ -260,7 +260,7 @@ mutual
 
   theorem Tm.tren_id {d n : Nat} : (t : Tm d n) → t.tren TRen.id = t
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.tren, TRen.lift_id, C.tren_id, t.tren_id]
     | .tt => rfl
     | .true => rfl
@@ -340,7 +340,7 @@ mutual
   theorem Tm.tren_comp {d p m n : Nat} (ρ₂ : TRen p m) (ρ₁ : TRen m n) :
       (t : Tm d n) → (t.tren ρ₁).tren ρ₂ = t.tren (TRen.comp ρ₂ ρ₁)
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.tren, C.tren_comp, TRen.lift_comp, t.tren_comp]
     | .tt => rfl
     | .true => rfl
@@ -422,7 +422,7 @@ mutual
   theorem Tm.dsubst_tren_comm {k d m n : Nat} (σ : DSub k d) (ρ : TRen m n) :
       (t : Tm d n) → (t.tren ρ).dsubst σ = (t.dsubst σ).tren ρ
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.tren, Tm.dsubst, C.dsubst_tren_comm, t.dsubst_tren_comm]
     | .tt => rfl
     | .true => rfl
@@ -565,7 +565,7 @@ mutual
 
   theorem Tm.tsubst_id {d n : Nat} : (t : Tm d n) → t.tsubst TSub.id = t
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.tsubst, TSub.lift_id, C.tsubst_id, t.tsubst_id]
     | .tt => rfl
     | .true => rfl
@@ -655,7 +655,7 @@ mutual
   theorem Tm.tsubst_dsubst_comm {k d m n : Nat} (σ : DSub k d) (γ : TSub d m n) :
       (t : Tm d n) → (t.tsubst γ).dsubst σ = (t.dsubst σ).tsubst (TSub.dsubst σ γ)
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by
         simp only [Tm.tsubst, Tm.dsubst, C.tsubst_dsubst_comm, TSub.dsubst_lift, t.tsubst_dsubst_comm]
     | .tt => rfl
@@ -761,7 +761,7 @@ mutual
   theorem Tm.tsubst_ofRen {d m n : Nat} (ρ : TRen m n) :
       (t : Tm d n) → t.tsubst (TSub.ofRen ρ) = t.tren ρ
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by
         simp only [Tm.tsubst, Tm.tren, ← TSub.ofRen_lift, C.tsubst_ofRen, t.tsubst_ofRen]
     | .tt => rfl
@@ -900,7 +900,7 @@ mutual
   theorem Tm.tsubst_tren {d p m n : Nat} (γ : TSub d p m) (ρ : TRen m n) :
       (t : Tm d n) → (t.tren ρ).tsubst γ = t.tsubst (fun x => γ (ρ x))
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by
         simp only [Tm.tren, Tm.tsubst, C.tsubst_tren, TSub.lift_comp_ren, t.tsubst_tren]
     | .tt => rfl
@@ -997,7 +997,7 @@ mutual
   theorem Tm.tren_tsubst {d p m n : Nat} (ρ : TRen p m) (γ : TSub d m n) :
       (t : Tm d n) → (t.tsubst γ).tren ρ = t.tsubst (fun x => (γ x).tren ρ)
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by
         simp only [Tm.tsubst, Tm.tren, C.tren_tsubst, TSub.ren_comp_lift, t.tren_tsubst]
     | .tt => rfl
@@ -1283,7 +1283,7 @@ mutual
   theorem Tm.tsubst_comp {d p m n : Nat} (δ : TSub d p m) (γ : TSub d m n) :
       (t : Tm d n) → (t.tsubst γ).tsubst δ = t.tsubst (TSub.comp δ γ)
     | .var _ => rfl
-    | .const _ => rfl
+    | .const _ _ => rfl
     | .emptyRec C t => by simp only [Tm.tsubst, C.tsubst_comp, TSub.lift_comp, t.tsubst_comp]
     | .tt => rfl
     | .true => rfl

@@ -466,8 +466,9 @@ def ECtx.lookup : ∀ {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy},
 /-- One-step computational weak-head reduction (unfolds ONLY transparent `defDecl`;
     never unfolds `opaqueDecl` or `axiomDecl`). -/
 inductive CStep (S : Sig) : Tm 0 0 → Tm 0 0 → Prop where
-  | const_def {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} :
-      S.lookup c = some ⟨A, .defDecl body⟩ → CStep S (.const c) body
+  | const_def {c : DeclId} {ls : List Lvl} {A : Ty 0 0} {body : Tm 0 0} {u : Nat} :
+      S.lookup c = some ⟨A, .defDecl body, u⟩ → ls.length = u →
+      CStep S (.const c ls) (body.lsubst ls)
   | ann_beta {t : Tm 0 0} {A : Ty 0 0} :
       CStep S (.ann t A) t
   | boolRec_step {C : Ty 0 1} {t t' u0 u1 : Tm 0 0} :
@@ -688,32 +689,36 @@ private theorem tyWf_inv_pathP {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx 
   | .pathP hA h0 h1 => ⟨hA, h0, h1⟩
 
 private theorem sigWf_lookup_def {S : Sig} (hSig : SigWf S) :
-    ∀ {c : DeclId} {A : Ty 0 0} {body : Tm 0 0},
-      S.lookup c = some ⟨A, .defDecl body⟩ → HasType S [] .nil body A := by
+    ∀ {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} {u : Nat},
+      S.lookup c = some ⟨A, .defDecl body, u⟩ →
+      A.lvlScoped u = true ∧ body.lvlScoped u = true ∧ HasType S [] .nil body A := by
   induction hSig with
-  | nil => intro _ _ _ h; cases h
-  | @defDecl S' A' body' _ _ hBody ih =>
-      intro c A body hc
+  | nil => intro _ _ _ _ h; cases h
+  | @defDecl S' A' body' u' _ hScA hScB _ hBody ih =>
+      intro c A body u hc
       by_cases heq : c = S'.len
       · subst heq
         rw [Sig.lookup_snoc_eq] at hc
-        injection hc with hd; injection hd with hA hK; injection hK with hB
-        subst hA; subst hB
-        exact hBody.sigWeaken (SigPrefix.snoc S' _)
+        injection hc with hd; injection hd with hA hK hu; injection hK with hB
+        subst hA; subst hB; subst hu
+        exact ⟨hScA, hScB, hBody.sigWeaken (SigPrefix.snoc S' _)⟩
       · rw [Sig.lookup_snoc_of_ne heq] at hc
-        exact (ih hc).sigWeaken (SigPrefix.snoc S' _)
-  | @opaqueDecl S' _ _ _ _ _ ih =>
-      intro c A body hc
+        obtain ⟨h1, h2, h3⟩ := ih hc
+        exact ⟨h1, h2, h3.sigWeaken (SigPrefix.snoc S' _)⟩
+  | @opaqueDecl S' _ _ _ _ _ _ _ _ ih =>
+      intro c A body u hc
       by_cases heq : c = S'.len
       · subst heq; rw [Sig.lookup_snoc_eq] at hc; cases hc
       · rw [Sig.lookup_snoc_of_ne heq] at hc
-        exact (ih hc).sigWeaken (SigPrefix.snoc S' _)
-  | @axiomDecl S' _ _ _ ih =>
-      intro c A body hc
+        obtain ⟨h1, h2, h3⟩ := ih hc
+        exact ⟨h1, h2, h3.sigWeaken (SigPrefix.snoc S' _)⟩
+  | @axiomDecl S' _ _ _ _ _ ih =>
+      intro c A body u hc
       by_cases heq : c = S'.len
       · subst heq; rw [Sig.lookup_snoc_eq] at hc; cases hc
       · rw [Sig.lookup_snoc_of_ne heq] at hc
-        exact (ih hc).sigWeaken (SigPrefix.snoc S' _)
+        obtain ⟨h1, h2, h3⟩ := ih hc
+        exact ⟨h1, h2, h3.sigWeaken (SigPrefix.snoc S' _)⟩
 
 private theorem hasType_inv_ground {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {T : Ty d n}
     (h : HasType S Φ Γ t T) :
@@ -730,7 +735,7 @@ private theorem hasType_inv_ground {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
       have ih := hasType_inv_ground h'
       exact ⟨fun ht => (ih.1 ht).trans hEq, fun ht => (ih.2.1 ht).trans hEq,
         fun ht => (ih.2.2.1 ht).trans hEq, fun ht => (ih.2.2.2 ht).trans hEq⟩
-  | .var _ _ | .const _ _ | .emptyRec _ _ | .boolRec _ _ _ _ | .succ _
+  | .var _ _ | .const _ _ _ | .emptyRec _ _ | .boolRec _ _ _ _ | .succ _
   | .natRec _ _ _ _ | .inl _ _ _ | .inr _ _ _ | .sumRec _ _ _ _ _ _ | .lam _ _
   | .app _ _ | .pair _ _ _ _ | .fst _ | .snd _ | .plam _ _ _ _ | .papp _ _
   | .abort _ _ | .split _ _ _ _ _ | .com _ _ _ _ | .fhcom _ _ _ _ _ | .ann _ _
@@ -748,11 +753,11 @@ theorem CStep.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
     (hstep : CStep S t t') (ht : HasType S [] .nil t T) :
     TmEq S [] .nil t t' T ∧ HasType S [] .nil t' T := by
   induction hstep generalizing T with
-  | @const_def c A body hc =>
-      obtain ⟨decl, hc', hEq⟩ := ht.inv_const hSig
+  | @const_def c ls A body u hc hlen =>
+      obtain ⟨decl, hc', _, hEq⟩ := ht.inv_const hSig
       rw [hc] at hc'; injection hc' with hd; subst hd
-      have hdelta : TmEq S [] .nil (.const c) body.closedShift A.closedShift :=
-        TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
+      have hdelta : TmEq S [] .nil (.const c ls) (body.lsubst ls).closedShift (A.lsubst ls).closedShift :=
+        TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc hlen
       rw [tm_closedShift_zero, ty_closedShift_zero] at hdelta
       rw [ty_closedShift_zero] at hEq
       have hteq := TmEq.conv hdelta hEq
@@ -2885,23 +2890,28 @@ where
             finishLower exp { ty := Γ.lookup x, irTy := none, expr := .erased }
         | .kept T _ m =>
             finishLower exp { ty := Γ.lookup x, irTy := some T, expr := .kept (.var m) }
-    | .const c, exp =>
+    | .const c ls, exp =>
         match S.lookup c with
         | none => .error (.unknownEntry c)
-        | some ⟨_, .axiomDecl⟩ => .error (.dependsOnAxiom (chain ++ [c]) c)
-        | some ⟨_, .opaqueDecl _⟩ => .error (.dependsOnOpaque (chain ++ [c]) c)
-        | some ⟨A, .defDecl body⟩ =>
-            match extNormTy normFuel S A with
-            | none => .error (.fuelExhausted (chain ++ [c]))
-            | some A' =>
-                match eraseCoreTy A' with
-                | .error err => .error err
-                | .ok none =>
-                    finishLower exp { ty := A'.closedShift, irTy := none, expr := .erased }
-                | .ok (some _) => do
-                    let res ← lowerNext (chain ++ [c]) .nil body (some A')
-                    finishLower exp
-                      { ty := A'.closedShift, irTy := res.irTy, expr := res.expr.weakenClosed }
+        | some ⟨_, .axiomDecl, _⟩ => .error (.dependsOnAxiom (chain ++ [c]) c)
+        | some ⟨_, .opaqueDecl _, _⟩ => .error (.dependsOnOpaque (chain ++ [c]) c)
+        | some ⟨A, .defDecl body, u⟩ =>
+            if ls.length = u then
+              let A_inst := A.lsubst ls
+              let body_inst := body.lsubst ls
+              match extNormTy normFuel S A_inst with
+              | none => .error (.fuelExhausted (chain ++ [c]))
+              | some A' =>
+                  match eraseCoreTy A' with
+                  | .error err => .error err
+                  | .ok none =>
+                      finishLower exp { ty := A'.closedShift, irTy := none, expr := .erased }
+                  | .ok (some _) => do
+                      let res ← lowerNext (chain ++ [c]) .nil body_inst (some A')
+                      finishLower exp
+                        { ty := A'.closedShift, irTy := res.irTy, expr := res.expr.weakenClosed }
+            else
+              .error .nonDataExportType
     | .emptyRec _ _, _ => .error .unsupportedEmptyType
     | .tt, exp => finishLower exp { ty := .unit, irTy := some .unit, expr := .kept .unitLit }
     | .true, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit true) }
@@ -3656,28 +3666,31 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           have hLk := hρ.lookup_sound ec x
           rw [hL] at hLk
           exact hLk
-  | .const c =>
+  | .const c ls =>
       simp only [lowerTmWith.lowerBody] at hB
       cases hc : S.lookup c with
       | none => rw [hc] at hB; cases hB
       | some decl =>
           cases decl with
-          | mk A kind =>
+          | mk A kind u =>
               cases kind with
               | axiomDecl => rw [hc] at hB; cases hB
               | opaqueDecl _ => rw [hc] at hB; cases hB
               | defDecl body =>
                   rw [hc] at hB
                   dsimp only at hB
-                  obtain ⟨decl', hc', hTyEq⟩ := ht_b.inv_const hSig
+                  obtain ⟨decl', hc', hlen, hTyEq⟩ := ht_b.inv_const hSig
                   rw [hc] at hc'; injection hc' with hd; subst hd
-                  cases hNormA : extNormTy normFuel S A with
+                  dsimp only at hlen hTyEq
+                  simp only [hlen, ↓reduceIte] at hB
+                  cases hNormA : extNormTy normFuel S (A.lsubst ls) with
                   | none => rw [hNormA] at hB; cases hB
                   | some A' =>
                       rw [hNormA] at hB; dsimp only at hB
-                      have hBodyTy : HasType S [] .nil body A := sigWf_lookup_def hSig hc
+                      have hBodyTy : HasType S [] .nil (body.lsubst ls) (A.lsubst ls) :=
+                        (sigWf_lookup_def hSig hc).2.2.lsubst ls
                       obtain ⟨hAA', _⟩ := (extNormTy_red normFuel S hNormA).sound hSig (hBodyTy.tyWf hSig)
-                      have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
+                      have hBodyTy' : HasType S [] .nil (body.lsubst ls) A' := .conv hBodyTy hAA'
                       have hTyEq' : TyEq S [] Γ (A'.closedShift (d := 0) (n := n)) T_b :=
                         (tyEq_closedShift ht_b.ctxWf hAA'.sym).trans hTyEq
                       cases hA : eraseCoreTy A' with
@@ -3691,8 +3704,8 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                               refine finishLower_sound hSig exp_b hExpOnly
                                 ⟨hErShift.symm, hTyEq', (fun _ h _ => nomatch h), ?_⟩ hB
                               intro γ ρ hρ
-                              have hConstA' : HasType S [] Γ (.const c) (A'.closedShift (d := 0) (n := n)) :=
-                                .conv (.const ht_b.ctxWf hc) (tyEq_closedShift ht_b.ctxWf hAA')
+                              have hConstA' : HasType S [] Γ (.const c ls) (A'.closedShift (d := 0) (n := n)) :=
+                                .conv (.const ht_b.ctxWf hc hlen) (tyEq_closedShift ht_b.ctxWf hAA')
                               exact extRelSh_erased hErShift (hConstA'.tsubst .nil hρ.subValid)
                           | some T =>
                               rw [hA] at hB
@@ -3715,17 +3728,17 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                               rw [Tm.tsubst, hATsub, eraseShape_closedShift, OptIRExpr.eval_weakenClosed]
                               have hbr := hBodyRel TSub.id () trivial
                               rw [hBodyEqA, Ty.tsubst_id, Tm.tsubst_id] at hbr
-                              have hcTy : HasType S [] .nil (.const c) A' := by
-                                have h0 : HasType S [] .nil (.const c) A.closedShift :=
-                                  HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
+                              have hcTy : HasType S [] .nil (.const c ls) A' := by
+                                have h0 : HasType S [] .nil (.const c ls) (A.lsubst ls).closedShift :=
+                                  HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hc hlen
                                 rw [ty_closedShift_zero] at h0
                                 exact .conv h0 hAA'
-                              have hdelta : TmEq S [] .nil (.const c) body A' := by
-                                have h0 : TmEq S [] .nil (.const c) body.closedShift A.closedShift :=
-                                  TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc
+                              have hdelta : TmEq S [] .nil (.const c ls) (body.lsubst ls) A' := by
+                                have h0 : TmEq S [] .nil (.const c ls) (body.lsubst ls).closedShift (A.lsubst ls).closedShift :=
+                                  TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hc hlen
                                 rw [tm_closedShift_zero, ty_closedShift_zero] at h0
                                 exact TmEq.conv h0 hAA'
-                              exact ExtRelSh.expand hSig hcTy (.single (.const_def hc)) hdelta hbr
+                              exact ExtRelSh.expand hSig hcTy (.single (.const_def hc hlen)) hdelta hbr
   | .emptyRec _ _ => simp [lowerTmWith.lowerBody] at hB
   | .tt =>
       simp only [lowerTmWith.lowerBody] at hB
@@ -4691,7 +4704,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                               exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq hRelB
               · exact lowerSound_of_tmRed hSig ht_b .pi_beta
                   (ihNext (TmRed.pi_beta.sound hSig ht_b).2 hExpOnly hB)
-      | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+      | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
       | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | app _ _ | pair _ _
       | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
       | fhcom _ _ _ _ _ _ | ann _ _
@@ -4905,7 +4918,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               have hred : TmRed S (.fst p) a := (TmRed.fst_step hredP).trans .sigma_fst
               exact lowerSound_of_tmRed hSig ht_b hred
                 (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
-          | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+          | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
           | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
           | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
           | fhcom _ _ _ _ _ _ | ann _ _
@@ -5028,7 +5041,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               have hred : TmRed S (.snd p) b := (TmRed.snd_step hredP).trans .sigma_snd
               exact lowerSound_of_tmRed hSig ht_b hred
                 (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
-          | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+          | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
           | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
           | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
           | fhcom _ _ _ _ _ _ | ann _ _
@@ -5057,7 +5070,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   (TmRed.papp_step (extWhnfTm_red normFuel S hwh)).trans .papp_plam
                 exact lowerSound_of_tmRed hSig ht_b hred
                   (ihNext (hred.sound hSig ht_b).2 hExpOnly hW)
-            | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -5069,7 +5082,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       | plam body =>
           exact lowerSound_of_tmRed hSig ht_b .papp_plam
             (ihNext (TmRed.papp_plam.sound hSig ht_b).2 hExpOnly hB)
-      | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+      | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
       | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
       | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
       | fhcom _ _ _ _ _ _ | ann _ _
@@ -5261,7 +5274,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                                                               exact ExtRelSh.expand hSig hComTy hSt2 hTmEq hRel1
                                                         · simp [hShEq] at h4
                                 | zero | one => cases hB
-                            | var _ | const _ | emptyRec _ _ | tt | true | false | zero | succ _
+                            | var _ | const _ _ | emptyRec _ _ | tt | true | false | zero | succ _
                             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
                             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
                             | fhcom _ _ _ _ _ _ | ann _ _
@@ -5269,7 +5282,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
                             | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
 | base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ => cases hB
-                        | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+                        | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
                         | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
                         | fst _ | snd _ | plam _ | abort | split _ _ _ _ | com _ _ _ _ _ _
                         | fhcom _ _ _ _ _ _ | ann _ _
@@ -5401,7 +5414,7 @@ private theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   · have hmf : (decide (φ' = φ) && decide (e' = e) && decide (B' = B)) = false :=
                       Bool.eq_false_iff.mpr hmatch
                     simp [hmf] at hB
-              | var _ | const _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
               | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
               | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
               | fhcom _ _ _ _ _ _ | ann _ _
@@ -6035,17 +6048,173 @@ structure ExtractedProg where
 def ExtractedProg.hasErasedInputPreconds (p : ExtractedProg) : Bool :=
   p.shape.hasErasedInput
 
+private theorem lvl_lmap_of_inScope0 (f : Nat → Lvl) :
+    ∀ {l : Lvl}, l.inScope 0 = true → l.lmap f = l
+  | .zero, _ => rfl
+  | .succ l, h => congrArg Lvl.succ (lvl_lmap_of_inScope0 f h)
+  | .lmax _ _, h => by
+      simp only [Lvl.inScope, Bool.and_eq_true] at h
+      simp only [Lvl.lmap, lvl_lmap_of_inScope0 f h.1, lvl_lmap_of_inScope0 f h.2]
+  | .lvar _, h => by simp [Lvl.inScope] at h
+
+private theorem list_lmap_of_all_inScope0 (f : Nat → Lvl) :
+    ∀ {ls : List Lvl}, ls.all (Lvl.inScope 0) = true → ls.map (Lvl.lmap f) = ls
+  | [], _ => rfl
+  | _ :: _, h => by
+      simp only [List.all_cons, Bool.and_eq_true] at h
+      simp only [List.map_cons, lvl_lmap_of_inScope0 f h.1, list_lmap_of_all_inScope0 f h.2]
+
+mutual
+  private theorem ty_lmap_of_lvlScoped0 (f : Nat → Lvl) {d n : Nat} :
+      ∀ {A : Ty d n}, A.lvlScoped 0 = true → A.lmap f = A
+    | .empty, _ | .unit, _ | .bool, _ | .nat, _ | .s1, _ => rfl
+    | .u _, h => congrArg Ty.u (lvl_lmap_of_inScope0 f h)
+    | .sum _ _, h => by
+        simp only [Ty.lvlScoped, Bool.and_eq_true] at h
+        simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1, ty_lmap_of_lvlScoped0 f h.2]
+    | .pi _ _, h => by
+        simp only [Ty.lvlScoped, Bool.and_eq_true] at h
+        simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1, ty_lmap_of_lvlScoped0 f h.2]
+    | .sigma _ _, h => by
+        simp only [Ty.lvlScoped, Bool.and_eq_true] at h
+        simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1, ty_lmap_of_lvlScoped0 f h.2]
+    | .pathP _ _ _, h => by
+        simp only [Ty.lvlScoped, Bool.and_eq_true] at h
+        simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .el _, h => congrArg Ty.el (tm_lmap_of_lvlScoped0 f h)
+    | .glue _ _ _ _, h => by
+        simp only [Ty.lvlScoped, Bool.and_eq_true] at h
+        simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, ty_lmap_of_lvlScoped0 f h.2]
+    | .list _, h => congrArg Ty.list (ty_lmap_of_lvlScoped0 f h)
+    | .susp _, h => congrArg Ty.susp (ty_lmap_of_lvlScoped0 f h)
+    | .trunc _, h => congrArg Ty.trunc (ty_lmap_of_lvlScoped0 f h)
+
+  private theorem tm_lmap_of_lvlScoped0 (f : Nat → Lvl) {d n : Nat} :
+      ∀ {t : Tm d n}, t.lvlScoped 0 = true → t.lmap f = t
+    | .var _, _ | .tt, _ | .true, _ | .false, _ | .zero, _ | .abort, _
+    | .nil, _ | .base, _ | .loop _, _ | .north, _ | .south, _ => rfl
+    | .const _ _, h => by simp only [Tm.lmap, list_lmap_of_all_inScope0 f h]
+    | .emptyRec _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .boolRec _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .succ _, h => congrArg Tm.succ (tm_lmap_of_lvlScoped0 f h)
+    | .natRec _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .inl _, h => congrArg Tm.inl (tm_lmap_of_lvlScoped0 f h)
+    | .inr _, h => congrArg Tm.inr (tm_lmap_of_lvlScoped0 f h)
+    | .sumRec _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .lam _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .app _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .pair _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .fst _, h => congrArg Tm.fst (tm_lmap_of_lvlScoped0 f h)
+    | .snd _, h => congrArg Tm.snd (tm_lmap_of_lvlScoped0 f h)
+    | .plam _, h => congrArg Tm.plam (tm_lmap_of_lvlScoped0 f h)
+    | .papp _ r, h => congrArg (fun x => Tm.papp x r) (tm_lmap_of_lvlScoped0 f h)
+    | .split _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .com _ _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .fhcom _ _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .ann _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, ty_lmap_of_lvlScoped0 f h.2]
+    | .cEmpty _, h => congrArg Tm.cEmpty (lvl_lmap_of_inScope0 f h)
+    | .cUnit _, h => congrArg Tm.cUnit (lvl_lmap_of_inScope0 f h)
+    | .cBool _, h => congrArg Tm.cBool (lvl_lmap_of_inScope0 f h)
+    | .cNat _, h => congrArg Tm.cNat (lvl_lmap_of_inScope0 f h)
+    | .cU _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, lvl_lmap_of_inScope0 f h.1, lvl_lmap_of_inScope0 f h.2]
+    | .cSum _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .cPi _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .cSigma _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .cPathP _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .cGlue _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .lift _, h => congrArg Tm.lift (tm_lmap_of_lvlScoped0 f h)
+    | .glueTm _ _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
+          ty_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .unglue _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1, ty_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .cons _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .listRec _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .cList _, h => congrArg Tm.cList (tm_lmap_of_lvlScoped0 f h)
+    | .s1Rec _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .cS1 _, h => congrArg Tm.cS1 (lvl_lmap_of_inScope0 f h)
+    | .merid _ r, h => congrArg (fun x => Tm.merid x r) (tm_lmap_of_lvlScoped0 f h)
+    | .suspRec _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .coeSusp _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .cSusp _, h => congrArg Tm.cSusp (tm_lmap_of_lvlScoped0 f h)
+    | .inTrunc _, h => congrArg Tm.inTrunc (tm_lmap_of_lvlScoped0 f h)
+    | .squash _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .truncRec _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .coeTrunc _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .cTrunc _, h => congrArg Tm.cTrunc (tm_lmap_of_lvlScoped0 f h)
+end
+
 /-- Parameterized Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
-    `axiomDecl` or `opaqueDecl`), normalizes `F3` entry types (`El`/static `Glue`), erases
-    `PathP` proofs, verifies observable `ExportSig`, and lowers to typed `CoreIR`
-    (with optional `--lift-bool` hoisting when `liftBool = true`). -/
+    `axiomDecl` or `opaqueDecl`, monomorphic `levelParams = 0`), normalizes `F3` entry types
+    (`El`/static `Glue`), erases `PathP` proofs, verifies observable `ExportSig`, and lowers
+    to typed `CoreIR` (with optional `--lift-bool` hoisting when `liftBool = true`). -/
 def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := false) :
     Except ExtractErr ExtractedProg :=
   match S.lookup entry with
   | none => .error (.unknownEntry entry)
-  | some ⟨_, .axiomDecl⟩ => .error (.dependsOnAxiom [entry] entry)
-  | some ⟨_, .opaqueDecl _⟩ => .error (.dependsOnOpaque [entry] entry)
-  | some ⟨A, .defDecl body⟩ =>
+  | some ⟨_, .axiomDecl, _⟩ => .error (.dependsOnAxiom [entry] entry)
+  | some ⟨_, .opaqueDecl _, _⟩ => .error (.dependsOnOpaque [entry] entry)
+  | some ⟨_, .defDecl _, _ + 1⟩ => .error .nonDataExportType
+  | some ⟨A, .defDecl body, 0⟩ =>
       match extNormTy fuel S A with
       | none => .error (.fuelExhausted [entry])
       | some A' => do
@@ -6068,15 +6237,15 @@ def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr Extr
 private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
     {fuel : Nat} {entry : DeclId} {liftBool : Bool}
     {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
-    (hEntry : S.lookup entry = some ⟨A, .defDecl body⟩)
+    (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
     ∃ A', extNormTy fuel S A = some A' ∧
       hasEmpty A' = false ∧
       A'.isF2Skeleton = true ∧
       prog.shape = eraseShape A' ∧
       prog.shape.toIR = some prog.sig.toIRTy ∧
-      ExtRelSh S A' (.const entry) prog.shape (some prog.sig.toIRTy) (prog.ir.eval ()) ∧
-      ExtRelSh S A (.const entry) prog.shape (some prog.sig.toIRTy) (prog.ir.eval ()) := by
+      ExtRelSh S A' (.const entry []) prog.shape (some prog.sig.toIRTy) (prog.ir.eval ()) ∧
+      ExtRelSh S A (.const entry []) prog.shape (some prog.sig.toIRTy) (prog.ir.eval ()) := by
   unfold extractToIRWith at hExt
   rw [hEntry] at hExt; dsimp only at hExt
   cases hNormA : extNormTy fuel S A with
@@ -6098,24 +6267,28 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               obtain ⟨ir, hEx, h3⟩ := except_ok_bind h2
               injection h3 with hp; subst hp
               have hEqIR : T = es.toIRTy := irTyToExportSig_toIRTy hES
-              have hBodyTy : HasType S [] .nil body A := sigWf_lookup_def hSig hEntry
+              obtain ⟨hScA, hScB, hBodyTy⟩ := sigWf_lookup_def hSig hEntry
+              have hAlnil : A.lsubst [] = A := ty_lmap_of_lvlScoped0 _ hScA
+              have hBlnil : body.lsubst [] = body := tm_lmap_of_lvlScoped0 _ hScB
               obtain ⟨hAA', _⟩ := (extNormTy_red fuel S hNormA).sound hSig (hBodyTy.tyWf hSig)
               have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
               have hSound := lowerTm_sound hSig liftBool fuel hBodyTy'
                 (fun _ h => by cases h; rfl) hLow
               have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
               rw [hSound.2.2.1 A' rfl hF2, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
-              have hcTy : HasType S [] .nil (.const entry) A := by
-                have h0 : HasType S [] .nil (.const entry) A.closedShift :=
-                  HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry
-                rw [ty_closedShift_zero] at h0; exact h0
-              have hcTy' : HasType S [] .nil (.const entry) A' := .conv hcTy hAA'
-              have hdelta : TmEq S [] .nil (.const entry) body A := by
-                have h0 : TmEq S [] .nil (.const entry) body.closedShift A.closedShift :=
-                  TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry
-                rw [tm_closedShift_zero, ty_closedShift_zero] at h0; exact h0
-              have hdelta' : TmEq S [] .nil (.const entry) body A' := .conv hdelta hAA'
-              have hRelA' := ExtRelSh.expand hSig hcTy' (.single (.const_def hEntry)) hdelta' hRelBody
+              have hcTy : HasType S [] .nil (.const entry []) A := by
+                have h0 : HasType S [] .nil (.const entry []) (A.lsubst []).closedShift :=
+                  HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry rfl
+                rw [hAlnil, ty_closedShift_zero] at h0; exact h0
+              have hcTy' : HasType S [] .nil (.const entry []) A' := .conv hcTy hAA'
+              have hdelta : TmEq S [] .nil (.const entry []) body A := by
+                have h0 : TmEq S [] .nil (.const entry []) (body.lsubst []).closedShift (A.lsubst []).closedShift :=
+                  TmEq.const_delta (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry rfl
+                rw [hBlnil, hAlnil, tm_closedShift_zero, ty_closedShift_zero] at h0; exact h0
+              have hdelta' : TmEq S [] .nil (.const entry []) body A' := .conv hdelta hAA'
+              have hstep : CStep S (.const entry []) body := by
+                rw [← hBlnil]; exact .const_def hEntry rfl
+              have hRelA' := ExtRelSh.expand hSig hcTy' (.single hstep) hdelta' hRelBody
               have hRelA := ExtRelSh.conv hAA'.sym hRelA'
               rw [← hShEq] at hRelA' hRelA
               rw [hEqIR] at hToIR
@@ -6127,9 +6300,9 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
 theorem extractToIRWith_sound_erased {S : Sig} (hSig : SigWf S)
     {fuel : Nat} {entry : DeclId} {liftBool : Bool}
     {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
-    (hEntry : S.lookup entry = some ⟨A, .defDecl body⟩)
+    (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
-    ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) := by
+    ExtRel S A (.const entry []) (some prog.sig.toIRTy) (prog.ir.eval ()) := by
   obtain ⟨_, _, _, _, _, _, _, hRel⟩ := extractToIRWith_sound_sh hSig hEntry hExt
   exact ⟨prog.shape, hRel⟩
 
@@ -6138,9 +6311,9 @@ theorem extractToIRWith_sound_erased {S : Sig} (hSig : SigWf S)
     `certAdd : Nat → Nat → Σ (s : Nat), PathP ...` (whose erased return type is `Nat`). -/
 theorem extractToIR_sound_erased {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
     {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
-    (hEntry : S.lookup entry = some ⟨A, .defDecl body⟩)
+    (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIR fuel S entry = .ok prog) :
-    ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
+    ExtRel S A (.const entry []) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
   extractToIRWith_sound_erased hSig hEntry hExt
 
 /-- Relating a source term `f` applied to host-represented arguments `xs_src`
@@ -6420,13 +6593,13 @@ private theorem extRelSh_applyArgs_noPreconds {S : Sig} (hSig : SigWf S) :
 theorem extractToIRWith_noPreconds_sound {S : Sig} (hSig : SigWf S)
     {fuel : Nat} {entry : DeclId} {liftBool : Bool}
     {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
-    (hEntry : S.lookup entry = some ⟨A, .defDecl body⟩)
+    (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog)
     (hNoPre : prog.hasErasedInputPreconds = false) :
     ∀ (xs_host : HostArgs prog.sig.inputs) (xs_src : SrcArgs prog.sig.inputs),
       RepArgs xs_src xs_host →
       ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
-        ApplyNoPrecond (.const entry) xs_src t_res ∧
+        ApplyNoPrecond (.const entry []) xs_src t_res ∧
         sh_out.hasErasedInput = false ∧
         sh_out.toIR = some prog.sig.output.toIR ∧
         ExtRelSh S B_out t_res sh_out (some prog.sig.output.toIR)
@@ -6506,14 +6679,14 @@ private theorem extRelSh_applyArgs {S : Sig} (hSig : SigWf S) :
     Holds identically for both strict mode (`liftBool = false`) and `--lift-bool` (`liftBool = true`). -/
 theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId} {liftBool : Bool}
     {es : ExportSig} {body : Tm 0 0} {prog : ExtractedProg}
-    (hEntry : S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩)
+    (hEntry : S.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
     ∃ (hSigEq : prog.sig = es),
       ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
         RepArgs xs_src xs_host →
         ∃ (v_src : Tm 0 0),
-          BigEval S es.output (applyArgs (.const entry) xs_src) v_src ∧
-          TmEq S [] .nil (applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
+          BigEval S es.output (applyArgs (.const entry []) xs_src) v_src ∧
+          TmEq S [] .nil (applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
           Rep es.output v_src
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) := by
   have hF2Core : es.toCoreTy.isF2Skeleton = true := isF2Skeleton_toCoreTyAux es.output es.inputs
@@ -6598,14 +6771,14 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
        `Rep es.output v_src (evalArgs ... (prog.ir.eval ()) xs_host)`. -/
 theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
     {es : ExportSig} {body : Tm 0 0} {prog : ExtractedProg}
-    (hEntry : S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩)
+    (hEntry : S.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩)
     (hExt : extractToIR fuel S entry = .ok prog) :
     ∃ (hSigEq : prog.sig = es),
       ∀ (xs_host : HostArgs es.inputs) (xs_src : SrcArgs es.inputs),
         RepArgs xs_src xs_host →
         ∃ (v_src : Tm 0 0),
-          BigEval S es.output (applyArgs (.const entry) xs_src) v_src ∧
-          TmEq S [] .nil (applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
+          BigEval S es.output (applyArgs (.const entry []) xs_src) v_src ∧
+          TmEq S [] .nil (applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
           Rep es.output v_src
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=
   extractWith_sound hSig hEntry hExt

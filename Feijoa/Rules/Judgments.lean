@@ -66,10 +66,10 @@ mutual
         HasType S Φ Γ a0 (A.dsubst1 .zero) →
         HasType S Φ Γ a1 (A.dsubst1 .one) →
         TyWf S Φ Γ (.pathP A a0 a1)
-    -- F3: Predicative Tarski universes, decoding, and Glue types
-    | u {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    -- F3/F5b: Predicative Tarski universes, decoding, and Glue types
+    | u {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → TyWf S Φ Γ (.u l)
-    | el {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | el {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → TyWf S Φ Γ (.el a)
     | glue {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
         {φ : Cof d} {T B : Ty d n} {e : Tm d n} :
@@ -91,9 +91,9 @@ mutual
   inductive HasType (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
     | var {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
         CtxWf S Φ Γ → (x : Fin n) → HasType S Φ Γ (.var x) (Γ.lookup x)
-    | const {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {decl : Decl} :
-        CtxWf S Φ Γ → S.lookup c = some decl →
-        HasType S Φ Γ (.const c) decl.ty.closedShift
+    | const {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {ls : List Lvl} {decl : Decl} :
+        CtxWf S Φ Γ → S.lookup c = some decl → ls.length = decl.levelParams →
+        HasType S Φ Γ (.const c ls) (decl.ty.lsubst ls).closedShift
     | emptyRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)} {t : Tm d n} :
         TyWf S Φ (.snoc Γ .empty) C →
         HasType S Φ Γ t .empty →
@@ -184,42 +184,42 @@ mutual
         HasType S Φ Γ (.fhcom A r r' φ t b) A
     | ann {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n} :
         TyWf S Φ Γ A → HasType S Φ Γ t A → HasType S Φ Γ (.ann t A) A
-    -- F3: Universe codes, cumulative lifts, and Glue introduction/elimination
-    | cEmpty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    -- F3/F5b: Universe codes, cumulative lifts, and Glue introduction/elimination
+    | cEmpty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → HasType S Φ Γ (.cEmpty l) (.u l)
-    | cUnit {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | cUnit {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → HasType S Φ Γ (.cUnit l) (.u l)
-    | cBool {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | cBool {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → HasType S Φ Γ (.cBool l) (.u l)
-    | cNat {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | cNat {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → HasType S Φ Γ (.cNat l) (.u l)
-    | cU {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l j : Nat} :
-        j < l → CtxWf S Φ Γ → HasType S Φ Γ (.cU l j) (.u l)
-    | cSum {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a b : Tm d n} :
-        HasType S Φ Γ a (.u l) → HasType S Φ Γ b (.u l) →
-        HasType S Φ Γ (.cSum a b) (.u l)
-    | cPi {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | cU {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l j : Lvl} :
+        Lvl.Lt j l → CtxWf S Φ Γ → HasType S Φ Γ (.cU l j) (.u l)
+    | cSum {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} {a b : Tm d n} :
+        HasType S Φ Γ a (.u l1) → HasType S Φ Γ b (.u l2) →
+        HasType S Φ Γ (.cSum a b) (.u (.lmax l1 l2))
+    | cPi {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a : Tm d n} {b : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) → HasType S Φ (.snoc Γ (.el a)) b (.u l) →
-        HasType S Φ Γ (.cPi a b) (.u l)
-    | cSigma {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        HasType S Φ Γ a (.u l1) → HasType S Φ (.snoc Γ (.el a)) b (.u l2) →
+        HasType S Φ Γ (.cPi a b) (.u (.lmax l1 l2))
+    | cSigma {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a : Tm d n} {b : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) → HasType S Φ (.snoc Γ (.el a)) b (.u l) →
-        HasType S Φ Γ (.cSigma a b) (.u l)
-    | cPathP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        HasType S Φ Γ a (.u l1) → HasType S Φ (.snoc Γ (.el a)) b (.u l2) →
+        HasType S Φ Γ (.cSigma a b) (.u (.lmax l1 l2))
+    | cPathP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {a : Tm (d + 1) n} {a0 a1 : Tm d n} :
         HasType S Φ.dshift Γ.dshift a (.u l) →
         HasType S Φ Γ a0 (.el (a.dsubst1 .zero)) →
         HasType S Φ Γ a1 (.el (a.dsubst1 .one)) →
         HasType S Φ Γ (.cPathP a a0 a1) (.u l)
-    | cGlue {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | cGlue {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {φ : Cof d} {t e b : Tm d n} :
         HasType S (φ :: Φ) Γ t (.u l) →
         HasType S Φ Γ b (.u l) →
         HasType S (φ :: Φ) Γ e (equivTy (.el t) (.el b)) →
         HasType S Φ Γ (.cGlue φ t e b) (.u l)
-    | lift {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
-        HasType S Φ Γ a (.u l) → HasType S Φ Γ (.lift a) (.u (l + 1))
+    | lift {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
+        HasType S Φ Γ a (.u l) → HasType S Φ Γ (.lift a) (.u (.succ l))
     | glueTm {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
         {φ : Cof d} {T B : Ty d n} {e t a : Tm d n} :
         TyWf S (φ :: Φ) Γ T →
@@ -250,7 +250,7 @@ mutual
           c (C.tsubst TSub.listStep) →
         HasType S Φ Γ xs (.list A) →
         HasType S Φ Γ (.listRec C z c xs) (C.tsubst1 xs)
-    | cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cList a) (.u l)
     -- F4: Circle HIT S1
     | base {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
@@ -266,7 +266,7 @@ mutual
         TmEq S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base) →
         HasType S Φ Γ x .s1 →
         HasType S Φ Γ (.s1Rec C b l x) (C.tsubst1 x)
-    | cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → HasType S Φ Γ (.cS1 l) (.u l)
     -- F5: Suspension HIT Susp A
     | north {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
@@ -291,7 +291,7 @@ mutual
         TyWf S Φ.dshift Γ.dshift A →
         HasType S Φ Γ b (.susp (A.dsubst1 r)) →
         HasType S Φ Γ (.coeSusp A r r' b) (.susp (A.dsubst1 r'))
-    | cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cSusp a) (.u l)
     -- F5: Propositional Truncation HIT Trunc A
     | inTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a : Tm d n} :
@@ -313,7 +313,7 @@ mutual
         TyWf S Φ.dshift Γ.dshift A →
         HasType S Φ Γ b (.trunc (A.dsubst1 r)) →
         HasType S Φ Γ (.coeTrunc A r r' b) (.trunc (A.dsubst1 r'))
-    | cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → HasType S Φ Γ (.cTrunc a) (.u l)
     | conv {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A B : Ty d n} :
         HasType S Φ Γ t A → TyEq S Φ Γ A B → HasType S Φ Γ t B
@@ -347,43 +347,45 @@ mutual
         TmEq S Φ Γ a0 a0' (A.dsubst1 .zero) →
         TmEq S Φ Γ a1 a1' (A.dsubst1 .one) →
         TyEq S Φ Γ (.pathP A a0 a1) (.pathP A' a0' a1')
-    -- F3: Tarski El decoding, Glue face/congruence, and structural type-former injectivity
-    | el_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
+    -- F3/F5b: Universe level congruence, Tarski El decoding, Glue face/congruence, and injectivity
+    | u_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        CtxWf S Φ Γ → Lvl.Eqv l1 l2 → TyEq S Φ Γ (.u l1) (.u l2)
+    | el_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' : Tm d n} :
         TmEq S Φ Γ a a' (.u l) → TyEq S Φ Γ (.el a) (.el a')
-    | el_cEmpty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | el_cEmpty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cEmpty l)) .empty
-    | el_cUnit {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | el_cUnit {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cUnit l)) .unit
-    | el_cBool {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | el_cBool {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cBool l)) .bool
-    | el_cNat {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | el_cNat {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cNat l)) .nat
-    | el_cU {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l j : Nat} :
-        j < l → CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cU l j)) (.u j)
-    | el_cSum {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a b : Tm d n} :
-        HasType S Φ Γ a (.u l) → HasType S Φ Γ b (.u l) →
+    | el_cU {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l j : Lvl} :
+        Lvl.Lt j l → CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cU l j)) (.u j)
+    | el_cSum {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} {a b : Tm d n} :
+        HasType S Φ Γ a (.u l1) → HasType S Φ Γ b (.u l2) →
         TyEq S Φ Γ (.el (.cSum a b)) (.sum (.el a) (.el b))
-    | el_cPi {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | el_cPi {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a : Tm d n} {b : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) → HasType S Φ (.snoc Γ (.el a)) b (.u l) →
+        HasType S Φ Γ a (.u l1) → HasType S Φ (.snoc Γ (.el a)) b (.u l2) →
         TyEq S Φ Γ (.el (.cPi a b)) (.pi (.el a) (.el b))
-    | el_cSigma {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | el_cSigma {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a : Tm d n} {b : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) → HasType S Φ (.snoc Γ (.el a)) b (.u l) →
+        HasType S Φ Γ a (.u l1) → HasType S Φ (.snoc Γ (.el a)) b (.u l2) →
         TyEq S Φ Γ (.el (.cSigma a b)) (.sigma (.el a) (.el b))
-    | el_cPathP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | el_cPathP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {a : Tm (d + 1) n} {a0 a1 : Tm d n} :
         HasType S Φ.dshift Γ.dshift a (.u l) →
         HasType S Φ Γ a0 (.el (a.dsubst1 .zero)) →
         HasType S Φ Γ a1 (.el (a.dsubst1 .one)) →
         TyEq S Φ Γ (.el (.cPathP a a0 a1)) (.pathP (.el a) a0 a1)
-    | el_cGlue {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | el_cGlue {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {φ : Cof d} {t e b : Tm d n} :
         HasType S (φ :: Φ) Γ t (.u l) →
         HasType S Φ Γ b (.u l) →
         HasType S (φ :: Φ) Γ e (equivTy (.el t) (.el b)) →
         TyEq S Φ Γ (.el (.cGlue φ t e b)) (.glue φ (.el t) e (.el b))
-    | el_lift {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | el_lift {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.lift a)) (.el a)
     | glue_face {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
         {φ : Cof d} {T B : Ty d n} {e : Tm d n} :
@@ -425,31 +427,34 @@ mutual
         {A1 A2 : Ty (d + 1) n} {a0 a1 b0 b1 : Tm d n} (r : Dim d) :
         TyEq S Φ Γ (.pathP A1 a0 a1) (.pathP A2 b0 b1) →
         TyEq S Φ Γ (A1.dsubst1 r) (A2.dsubst1 r)
-    | u_pred_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Nat} :
-        TyEq S Φ Γ (.u (l1 + 1)) (.u (l2 + 1)) → TyEq S Φ Γ (.u l1) (.u l2)
-    | u_succ_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Nat} :
-        TyEq S Φ Γ (.u l1) (.u l2) → TyEq S Φ Γ (.u (l1 + 1)) (.u (l2 + 1))
+    | u_pred_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        TyEq S Φ Γ (.u (.succ l1)) (.u (.succ l2)) → TyEq S Φ Γ (.u l1) (.u l2)
+    | u_succ_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        TyEq S Φ Γ (.u l1) (.u l2) → TyEq S Φ Γ (.u (.succ l1)) (.u (.succ l2))
+    | u_lmax_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l1' l2 l2' : Lvl} :
+        TyEq S Φ Γ (.u l1) (.u l1') → TyEq S Φ Γ (.u l2) (.u l2') →
+        TyEq S Φ Γ (.u (.lmax l1 l2)) (.u (.lmax l1' l2'))
     -- F4: List congruence, Tarski decoding, and injectivity
     | list {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} :
         TyEq S Φ Γ A A' → TyEq S Φ Γ (.list A) (.list A')
-    | el_cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | el_cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cList a)) (.list (.el a))
     | list_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
         TyEq S Φ Γ (.list A1) (.list A2) → TyEq S Φ Γ A1 A2
     -- F4: Circle HIT S1 Tarski decoding
-    | el_cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
+    | el_cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
         CtxWf S Φ Γ → TyEq S Φ Γ (.el (.cS1 l)) .s1
     -- F5: Suspension HIT Susp congruence, Tarski decoding, and injectivity
     | susp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} :
         TyEq S Φ Γ A A' → TyEq S Φ Γ (.susp A) (.susp A')
-    | el_cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | el_cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cSusp a)) (.susp (.el a))
     | susp_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
         TyEq S Φ Γ (.susp A1) (.susp A2) → TyEq S Φ Γ A1 A2
     -- F5: Propositional Truncation HIT Trunc congruence, Tarski decoding, and injectivity
     | trunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} :
         TyEq S Φ Γ A A' → TyEq S Φ Γ (.trunc A) (.trunc A')
-    | el_cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | el_cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) → TyEq S Φ Γ (.el (.cTrunc a)) (.trunc (.el a))
     | trunc_inj {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A1 A2 : Ty d n} :
         TyEq S Φ Γ (.trunc A1) (.trunc A2) → TyEq S Φ Γ A1 A2
@@ -473,10 +478,16 @@ mutual
         TmEq S (φ :: Φ) Γ t u A →
         TmEq S (ψ :: Φ) Γ t u A →
         TmEq S Φ Γ t u A
-    -- Transparent δ-unfolding (opaque and axiom have no δ-rule)
-    | const_delta {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} :
-        CtxWf S Φ Γ → S.lookup c = some ⟨A, .defDecl body⟩ →
-        TmEq S Φ Γ (.const c) body.closedShift A.closedShift
+    -- Transparent δ-unfolding (opaque and axiom have no δ-rule) & level-argument congruence
+    | const_delta {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {ls : List Lvl}
+        {A : Ty 0 0} {body : Tm 0 0} {u : Nat} :
+        CtxWf S Φ Γ → S.lookup c = some ⟨A, .defDecl body, u⟩ → ls.length = u →
+        TmEq S Φ Γ (.const c ls) (body.lsubst ls).closedShift (A.lsubst ls).closedShift
+    | const_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {c : DeclId} {ls1 ls2 : List Lvl}
+        {decl : Decl} :
+        CtxWf S Φ Γ → S.lookup c = some decl → ls1.length = decl.levelParams →
+        Lvl.ListEqv ls1 ls2 →
+        TmEq S Φ Γ (.const c ls1) (.const c ls2) (decl.ty.lsubst ls1).closedShift
     -- Annotation computation
     | ann_beta {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n} :
         TyWf S Φ Γ A → HasType S Φ Γ t A → TmEq S Φ Γ (.ann t A) t A
@@ -688,50 +699,50 @@ mutual
         TmEq S (φ :: Φ) Γ (t.dsubst1 r) b ((Ty.glue α T e B).dsubst1 r) →
         TmEq S Φ Γ (.com (.glue α T e B) r r' φ t b)
           (comGlueReduct α T e B r r' φ t b) ((Ty.glue α T e B).dsubst1 r')
-    | com_u {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | com_u {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n} :
         CtxWf S Φ Γ →
         HasType S (α.dshift :: Φ.dshift) Γ.dshift t (.u l) →
         HasType S Φ Γ b (.u l) →
         TmEq S (α :: Φ) Γ (t.dsubst1 r) b (.u l) →
         TmEq S Φ Γ (.com (.u l) r r' α t b) (comUReduct r r' α t b) (.u l)
-    -- F3: Lift commutation equations
-    | lift_cEmpty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
-        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cEmpty l)) (.cEmpty (l + 1)) (.u (l + 1))
-    | lift_cUnit {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
-        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cUnit l)) (.cUnit (l + 1)) (.u (l + 1))
-    | lift_cBool {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
-        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cBool l)) (.cBool (l + 1)) (.u (l + 1))
-    | lift_cNat {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
-        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cNat l)) (.cNat (l + 1)) (.u (l + 1))
-    | lift_cU {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l j : Nat} :
-        j < l → CtxWf S Φ Γ →
-        TmEq S Φ Γ (.lift (.cU l j)) (.cU (l + 1) j) (.u (l + 1))
-    | lift_cSum {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a b : Tm d n} :
-        HasType S Φ Γ a (.u l) → HasType S Φ Γ b (.u l) →
-        TmEq S Φ Γ (.lift (.cSum a b)) (.cSum (.lift a) (.lift b)) (.u (l + 1))
-    | lift_cPi {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    -- F3/F5b: Lift commutation equations
+    | lift_cEmpty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cEmpty l)) (.cEmpty (.succ l)) (.u (.succ l))
+    | lift_cUnit {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cUnit l)) (.cUnit (.succ l)) (.u (.succ l))
+    | lift_cBool {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cBool l)) (.cBool (.succ l)) (.u (.succ l))
+    | lift_cNat {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cNat l)) (.cNat (.succ l)) (.u (.succ l))
+    | lift_cU {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l j : Lvl} :
+        Lvl.Lt j l → CtxWf S Φ Γ →
+        TmEq S Φ Γ (.lift (.cU l j)) (.cU (.succ l) j) (.u (.succ l))
+    | lift_cSum {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} {a b : Tm d n} :
+        HasType S Φ Γ a (.u l1) → HasType S Φ Γ b (.u l2) →
+        TmEq S Φ Γ (.lift (.cSum a b)) (.cSum (.lift a) (.lift b)) (.u (.succ (.lmax l1 l2)))
+    | lift_cPi {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a : Tm d n} {b : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) → HasType S Φ (.snoc Γ (.el a)) b (.u l) →
-        TmEq S Φ Γ (.lift (.cPi a b)) (.cPi (.lift a) (.lift b)) (.u (l + 1))
-    | lift_cSigma {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        HasType S Φ Γ a (.u l1) → HasType S Φ (.snoc Γ (.el a)) b (.u l2) →
+        TmEq S Φ Γ (.lift (.cPi a b)) (.cPi (.lift a) (.lift b)) (.u (.succ (.lmax l1 l2)))
+    | lift_cSigma {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a : Tm d n} {b : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) → HasType S Φ (.snoc Γ (.el a)) b (.u l) →
-        TmEq S Φ Γ (.lift (.cSigma a b)) (.cSigma (.lift a) (.lift b)) (.u (l + 1))
-    | lift_cPathP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        HasType S Φ Γ a (.u l1) → HasType S Φ (.snoc Γ (.el a)) b (.u l2) →
+        TmEq S Φ Γ (.lift (.cSigma a b)) (.cSigma (.lift a) (.lift b)) (.u (.succ (.lmax l1 l2)))
+    | lift_cPathP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {a : Tm (d + 1) n} {a0 a1 : Tm d n} :
         HasType S Φ.dshift Γ.dshift a (.u l) →
         HasType S Φ Γ a0 (.el (a.dsubst1 .zero)) →
         HasType S Φ Γ a1 (.el (a.dsubst1 .one)) →
-        TmEq S Φ Γ (.lift (.cPathP a a0 a1)) (.cPathP (.lift a) a0 a1) (.u (l + 1))
-    | lift_cGlue {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        TmEq S Φ Γ (.lift (.cPathP a a0 a1)) (.cPathP (.lift a) a0 a1) (.u (.succ l))
+    | lift_cGlue {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {φ : Cof d} {t e b : Tm d n} :
         HasType S (φ :: Φ) Γ t (.u l) →
         HasType S Φ Γ b (.u l) →
         HasType S (φ :: Φ) Γ e (equivTy (.el t) (.el b)) →
-        TmEq S Φ Γ (.lift (.cGlue φ t e b)) (.cGlue φ (.lift t) e (.lift b)) (.u (l + 1))
+        TmEq S Φ Γ (.lift (.cGlue φ t e b)) (.cGlue φ (.lift t) e (.lift b)) (.u (.succ l))
     -- F3: cGlue / glueTm / unglue face, β, and typed η equations
-    | cGlue_face {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | cGlue_face {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {φ : Cof d} {t e b : Tm d n} :
         CofEntails Φ φ →
         HasType S (φ :: Φ) Γ t (.u l) →
@@ -960,38 +971,49 @@ mutual
         TyEq S Φ Γ A A' →
         TmEq S Φ Γ t t' A →
         TmEq S Φ Γ (.ann t A) (.ann t' A') A
-    -- F3 congruences
-    | cSum_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    -- F3/F5b congruences
+    | cEmpty_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        CtxWf S Φ Γ → Lvl.Eqv l1 l2 → TmEq S Φ Γ (.cEmpty l1) (.cEmpty l2) (.u l1)
+    | cUnit_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        CtxWf S Φ Γ → Lvl.Eqv l1 l2 → TmEq S Φ Γ (.cUnit l1) (.cUnit l2) (.u l1)
+    | cBool_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        CtxWf S Φ Γ → Lvl.Eqv l1 l2 → TmEq S Φ Γ (.cBool l1) (.cBool l2) (.u l1)
+    | cNat_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        CtxWf S Φ Γ → Lvl.Eqv l1 l2 → TmEq S Φ Γ (.cNat l1) (.cNat l2) (.u l1)
+    | cU_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 j1 j2 : Lvl} :
+        CtxWf S Φ Γ → Lvl.Lt j1 l1 → Lvl.Eqv l1 l2 → Lvl.Eqv j1 j2 →
+        TmEq S Φ Γ (.cU l1 j1) (.cU l2 j2) (.u l1)
+    | cSum_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a a' b b' : Tm d n} :
-        TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ b b' (.u l) →
-        TmEq S Φ Γ (.cSum a b) (.cSum a' b') (.u l)
-    | cPi_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        TmEq S Φ Γ a a' (.u l1) → TmEq S Φ Γ b b' (.u l2) →
+        TmEq S Φ Γ (.cSum a b) (.cSum a' b') (.u (.lmax l1 l2))
+    | cPi_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a a' : Tm d n} {b b' : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) →
-        TmEq S Φ Γ a a' (.u l) →
-        TmEq S Φ (.snoc Γ (.el a)) b b' (.u l) →
-        TmEq S Φ Γ (.cPi a b) (.cPi a' b') (.u l)
-    | cSigma_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        HasType S Φ Γ a (.u l1) →
+        TmEq S Φ Γ a a' (.u l1) →
+        TmEq S Φ (.snoc Γ (.el a)) b b' (.u l2) →
+        TmEq S Φ Γ (.cPi a b) (.cPi a' b') (.u (.lmax l1 l2))
+    | cSigma_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
         {a a' : Tm d n} {b b' : Tm d (n + 1)} :
-        HasType S Φ Γ a (.u l) →
-        TmEq S Φ Γ a a' (.u l) →
-        TmEq S Φ (.snoc Γ (.el a)) b b' (.u l) →
-        TmEq S Φ Γ (.cSigma a b) (.cSigma a' b') (.u l)
-    | cPathP_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+        HasType S Φ Γ a (.u l1) →
+        TmEq S Φ Γ a a' (.u l1) →
+        TmEq S Φ (.snoc Γ (.el a)) b b' (.u l2) →
+        TmEq S Φ Γ (.cSigma a b) (.cSigma a' b') (.u (.lmax l1 l2))
+    | cPathP_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {a a' : Tm (d + 1) n} {a0 a0' a1 a1' : Tm d n} :
         TmEq S Φ.dshift Γ.dshift a a' (.u l) →
         TmEq S Φ Γ a0 a0' (.el (a.dsubst1 .zero)) →
         TmEq S Φ Γ a1 a1' (.el (a.dsubst1 .one)) →
         TmEq S Φ Γ (.cPathP a a0 a1) (.cPathP a' a0' a1') (.u l)
-    | cGlue_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat}
+    | cGlue_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl}
         {φ1 φ2 : Cof d} {t1 t2 e1 e2 b1 b2 : Tm d n} :
         CofEq Φ φ1 φ2 →
         TmEq S (φ1 :: Φ) Γ t1 t2 (.u l) →
         TmEq S Φ Γ b1 b2 (.u l) →
         TmEq S (φ1 :: Φ) Γ e1 e2 (equivTy (.el t1) (.el b1)) →
         TmEq S Φ Γ (.cGlue φ1 t1 e1 b1) (.cGlue φ2 t2 e2 b2) (.u l)
-    | lift_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
-        TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.lift a) (.lift a') (.u (l + 1))
+    | lift_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' : Tm d n} :
+        TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.lift a) (.lift a') (.u (.succ l))
     | glueTm_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
         {φ1 φ2 : Cof d} {T1 T2 B1 B2 : Ty d n} {e1 e2 t1 t2 a1 a2 : Tm d n} :
         CofEq Φ φ1 φ2 →
@@ -1081,9 +1103,9 @@ mutual
         TmEq S (φ :: Φ) Γ (tt.dsubst1 r) bt (.list A) →
         TmEq S Φ Γ (.fhcom (.list A) r r' φ t b)
           (.cons (.com A.dshift r r' φ th bh) (.fhcom (.list A) r r' φ tt bt)) (.list A)
-    | lift_cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | lift_cList {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) →
-        TmEq S Φ Γ (.lift (.cList a)) (.cList (.lift a)) (.u (l + 1))
+        TmEq S Φ Γ (.lift (.cList a)) (.cList (.lift a)) (.u (.succ l))
     | cons_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {h h' t t' : Tm d n} :
         TmEq S Φ Γ h h' A →
         TmEq S Φ Γ t t' (.list A) →
@@ -1098,7 +1120,7 @@ mutual
           c c' (C.tsubst TSub.listStep) →
         TmEq S Φ Γ xs xs' (.list A) →
         TmEq S Φ Γ (.listRec C z c xs) (.listRec C' z' c' xs') (C.tsubst1 xs)
-    | cList_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
+    | cList_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' : Tm d n} :
         TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cList a) (.cList a') (.u l)
     -- F4: Circle HIT S1 boundaries, β/fhcom computation, lift, and congruences
     | loop_zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
@@ -1136,8 +1158,10 @@ mutual
         TmEq S (φ :: Φ) Γ (t.dsubst1 r) a .s1 →
         TmEq S Φ Γ (.s1Rec C b l (.fhcom .s1 r r' φ t a))
           (s1RecFhcomReduct C b l r r' φ t a) (C.tsubst1 (.fhcom .s1 r r' φ t a))
-    | lift_cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Nat) :
-        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cS1 l)) (.cS1 (l + 1)) (.u (l + 1))
+    | lift_cS1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (l : Lvl) :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.lift (.cS1 l)) (.cS1 (.succ l)) (.u (.succ l))
+    | cS1_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl} :
+        CtxWf S Φ Γ → Lvl.Eqv l1 l2 → TmEq S Φ Γ (.cS1 l1) (.cS1 l2) (.u l1)
     | s1Rec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
         {C C' : Ty d (n + 1)} {b b' : Tm d n} {l l' : Tm (d + 1) n} {x x' : Tm d n} :
         TyWf S Φ (.snoc Γ .s1) C →
@@ -1258,10 +1282,10 @@ mutual
         HasType S Φ Γ b (.susp (A.dsubst1 r)) →
         TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.susp (A.dsubst1 r)) →
         TmEq S Φ Γ (.com (.susp A) r r' φ u b) (comSuspReduct A r r' φ u b) (.susp (A.dsubst1 r'))
-    | lift_cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | lift_cSusp {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) →
-        TmEq S Φ Γ (.lift (.cSusp a)) (.cSusp (.lift a)) (.u (l + 1))
-    | cSusp_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
+        TmEq S Φ Γ (.lift (.cSusp a)) (.cSusp (.lift a)) (.u (.succ l))
+    | cSusp_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' : Tm d n} :
         TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cSusp a) (.cSusp a') (.u l)
     -- F5: Propositional Truncation HIT Trunc boundaries, β/fhcom/coeTrunc/com computation, lift, and congruences
     | inTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a a' : Tm d n} :
@@ -1357,33 +1381,39 @@ mutual
         HasType S Φ Γ b (.trunc (A.dsubst1 r)) →
         TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.trunc (A.dsubst1 r)) →
         TmEq S Φ Γ (.com (.trunc A) r r' φ u b) (comTruncReduct A r r' φ u b) (.trunc (A.dsubst1 r'))
-    | lift_cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a : Tm d n} :
+    | lift_cTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a : Tm d n} :
         HasType S Φ Γ a (.u l) →
-        TmEq S Φ Γ (.lift (.cTrunc a)) (.cTrunc (.lift a)) (.u (l + 1))
-    | cTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Nat} {a a' : Tm d n} :
+        TmEq S Φ Γ (.lift (.cTrunc a)) (.cTrunc (.lift a)) (.u (.succ l))
+    | cTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l : Lvl} {a a' : Tm d n} :
         TmEq S Φ Γ a a' (.u l) → TmEq S Φ Γ (.cTrunc a) (.cTrunc a') (.u l)
 end
 
 /-! ## Global Signature Well-Formedness (`SigWf`) & Fragment Aliases -/
 
-/-- Well-formed global signature `⊢ S sig` (`rule-sheet.md` §1.3).
-    Every declaration is checked in empty `(Ψ = 0, Φ = [], Γ = 0)` over strictly earlier declarations. -/
+/-- Well-formed global signature `⊢ S sig` (`rule-sheet.md` §§1.3, 6.2).
+    Every declaration is checked in empty `(Ψ = 0, Φ = [], Γ = 0)` over strictly earlier declarations,
+    with universe level variables bounded by `u = decl.levelParams`. -/
 inductive SigWf : Sig → Prop where
   | nil : SigWf .nil
-  | defDecl {S : Sig} {A : Ty 0 0} {body : Tm 0 0} :
+  | defDecl {S : Sig} {A : Ty 0 0} {body : Tm 0 0} {u : Nat} :
       SigWf S →
+      A.lvlScoped u = true →
+      body.lvlScoped u = true →
       TyWf S [] .nil A →
       HasType S [] .nil body A →
-      SigWf (S.snoc ⟨A, .defDecl body⟩)
-  | opaqueDecl {S : Sig} {A : Ty 0 0} {body : Tm 0 0} :
+      SigWf (S.snoc ⟨A, .defDecl body, u⟩)
+  | opaqueDecl {S : Sig} {A : Ty 0 0} {body : Tm 0 0} {u : Nat} :
       SigWf S →
+      A.lvlScoped u = true →
+      body.lvlScoped u = true →
       TyWf S [] .nil A →
       HasType S [] .nil body A →
-      SigWf (S.snoc ⟨A, .opaqueDecl body⟩)
-  | axiomDecl {S : Sig} {A : Ty 0 0} :
+      SigWf (S.snoc ⟨A, .opaqueDecl body, u⟩)
+  | axiomDecl {S : Sig} {A : Ty 0 0} {u : Nat} :
       SigWf S →
+      A.lvlScoped u = true →
       TyWf S [] .nil A →
-      SigWf (S.snoc ⟨A, .axiomDecl⟩)
+      SigWf (S.snoc ⟨A, .axiomDecl, u⟩)
 
 
 end Feijoa.Rules

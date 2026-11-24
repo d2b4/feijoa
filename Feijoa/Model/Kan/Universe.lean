@@ -1284,7 +1284,9 @@ theorem comUReduct_ok {S : Sig} {l j k : Nat} (hj : j < l)
 
 /-- `U j` (`j < l`) is `KanTy` (Angiuli et al. §2.12), parameterized by outer strong IH `ihBelow`. -/
 theorem kanTy_u {S : Sig} {l j d : Nat} (hj : j < l) {T1 T2 : Ty d 0}
-    (hSteps : ∀ {k : Nat} (ψ : DSub k d), TySteps S (T1.dsubst ψ) (.u j) ∧ TySteps S (T2.dsubst ψ) (.u j))
+    (hSteps : ∀ {k : Nat} (ψ : DSub k d),
+      (∃ j1 : Lvl, j1.eval0 = j ∧ TySteps S (T1.dsubst ψ) (.u j1)) ∧
+      (∃ j2 : Lvl, j2.eval0 = j ∧ TySteps S (T2.dsubst ψ) (.u j2)))
     (ihBelow : ∀ {j' : Nat}, j' < l → ∀ {d' : Nat} {A1 A2 : Ty d' 0} {R : CubPer d'},
       SemTyAt S j' A1 A2 R → KanTy S j' A1 A2 R) :
     KanTy S l T1 T2 (UnivPer S j) := by
@@ -1385,14 +1387,16 @@ theorem kanTy_u {S : Sig} {l j d : Nat} (hj : j < l) {T1 T2 : Ty d 0}
     have hφτ2 : ¬ CofSat τ φ2 := fun h => hφτ ((hφ τ).mpr h)
     have hf1 := (cofEvalId_dsubst_false_iff τ φ1).mpr hφτ
     have hf2 := (cofEvalId_dsubst_false_iff τ φ2).mpr hφτ2
-    have hs1 := semTyAt_head_u hA1 (hSteps σ).1 (DSub.lift τ)
-    have hs2 := semTyAt_head_u hA2 (hSteps σ).2 (DSub.lift τ)
+    obtain ⟨_, _, hT1⟩ := (hSteps σ).1
+    obtain ⟨_, _, hT2⟩ := (hSteps σ).2
+    obtain ⟨j1, _, hs1⟩ := semTyAt_head_u hA1 hT1 (DSub.lift τ)
+    obtain ⟨j2, _, hs2⟩ := semTyAt_head_u hA2 hT2 (DSub.lift τ)
     refine ⟨w1.dsubst τ, w2.dsubst τ, ?_, ?_,
       hUv.refl_left (hUv.res τ hw12), hUv.refl_right (hUv.res τ hw12)⟩
     · rw [comUReduct_dsubst]
-      exact (steps_com_ty hrrτ hf1 hs1).trans (Steps.single (.com_u j _ _ _ _ _ hrrτ hf1))
+      exact (steps_com_ty hrrτ hf1 hs1).trans (Steps.single (.com_u j1 _ _ _ _ _ hrrτ hf1))
     · rw [comUReduct_dsubst]
-      exact (steps_com_ty hrrτ hf2 hs2).trans (Steps.single (.com_u j _ _ _ _ _ hrrτ hf2))
+      exact (steps_com_ty hrrτ hf2 hs2).trans (Steps.single (.com_u j2 _ _ _ _ _ hrrτ hf2))
 
 /-! ## 7. Main Theorem (`semTyAt_kanTy`) and Corollaries for `Interp.lean` -/
 

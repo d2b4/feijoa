@@ -23,7 +23,7 @@ example : checkType 16 .nil [] nil0 (.cU 1 0) (.u 1) = .ok () := rfl
 example : checkType 16 .nil [] nil0 (.cU 2 1) (.u 2) = .ok () := rfl
 example : inferType 16 .nil [] nil0 (.cU 0 0) = .error .invalidUniverseLevel := rfl
 example : inferType 16 .nil [] nil0 (.cU 1 2) = .error .invalidUniverseLevel := rfl
-example : inferType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
+example : checkType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch := rfl
 
 -- 2. `El` decoding across all 10 code constructors & neutral `El (lift a) ≡ El a`
 example : convTy 16 .nil [] nil0 (.el (.cEmpty 0)) .empty = .ok true := rfl
@@ -159,8 +159,8 @@ private def uaNegViaConst : Tm 0 0 :=
 
 private def f3Sig : Sig :=
   .snoc
-    (.snoc .nil ⟨equivTy .bool .bool, .defDecl negEquiv⟩)
-    ⟨.pathP (.u 0) (.cBool 0) (.cBool 0), .defDecl uaNegViaConst⟩
+    (.snoc .nil ⟨equivTy .bool .bool, .defDecl negEquiv, 0⟩)
+    ⟨.pathP (.u 0) (.cBool 0) (.cBool 0), .defDecl uaNegViaConst, 0⟩
 
 -- Verified full-signature check: certifies `negEquiv` and `uaNeg` once into `Rules.SigWf f3Sig`.
 set_option maxRecDepth 16384 in
@@ -176,7 +176,7 @@ example (t : Tm 0 0) : ¬ Rules.HasType f3Sig [] nil0 t .empty :=
   Model.consistency f3Sig_af f3Sig_wf t
 
 example : ¬ Rules.TyEq f3Sig (d := 0) [] nil0 (.u 0) (.u 1) :=
-  Model.universe_level_disjoint f3Sig_af f3Sig_wf (by decide)
+  Model.universe_level_disjoint f3Sig_af f3Sig_wf (fun h => by cases h (fun _ => 0))
 
 example (p : Tm 0 0) : ¬ Rules.HasType f3Sig [] nil0 p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
   Model.path_empty_bool_disjoint f3Sig_af f3Sig_wf p
@@ -258,9 +258,9 @@ private def f3ExtractSig : Sig :=
   let dynLine : Ty 1 2 :=
     .el (.papp (.boolRec pathTy (.var 1) (.plam (.cBool 0)) (.const 1)) (.var 0))
   let dynUABody : Tm 0 0 := .lam .bool (.lam .bool (Tm.coe dynLine .zero .one (.var 0)))
-  let s2 := f3Sig.snoc ⟨.pi .bool .bool, .defDecl negByUABody⟩
-  let s3 := s2.snoc ⟨.pi .bool .bool, .defDecl negByUARevBody⟩
-  s3.snoc ⟨.pi .bool (.pi .bool .bool), .defDecl dynUABody⟩
+  let s2 := f3Sig.snoc ⟨.pi .bool .bool, .defDecl negByUABody, 0⟩
+  let s3 := s2.snoc ⟨.pi .bool .bool, .defDecl negByUARevBody, 0⟩
+  s3.snoc ⟨.pi .bool (.pi .bool .bool), .defDecl dynUABody, 0⟩
 
 -- `negByUA` (decl 2) residualizes in strict mode and computes Boolean negation.
 example :

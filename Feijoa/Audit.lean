@@ -73,11 +73,35 @@ example :
       (t.tsubst γ).tsubst δ = t.tsubst (Feijoa.Syntax.TSub.comp δ γ) :=
   @Feijoa.Syntax.Tm.tsubst_comp
 
+example :
+    ∀ (a b : Feijoa.Syntax.Lvl),
+      Feijoa.Syntax.Lvl.leDec a b = true ↔ Feijoa.Syntax.Lvl.Le a b :=
+  @Feijoa.Syntax.Lvl.leDec_iff
+
+example :
+    ∀ (a b : Feijoa.Syntax.Lvl),
+      Feijoa.Syntax.Lvl.eqDec a b = true ↔ Feijoa.Syntax.Lvl.Eqv a b :=
+  @Feijoa.Syntax.Lvl.eqDec_iff
+
+example :
+    ∀ (a b : Feijoa.Syntax.Lvl),
+      Feijoa.Syntax.Lvl.ltDec a b = true ↔ Feijoa.Syntax.Lvl.Lt a b :=
+  @Feijoa.Syntax.Lvl.ltDec_iff
+
+example :
+    ∀ {a b : Feijoa.Syntax.Lvl}, ¬ Feijoa.Syntax.Lvl.Eqv a b →
+      ∃ ρ : Nat → Nat, a.eval ρ ≠ b.eval ρ :=
+  @Feijoa.Syntax.Lvl.exists_ne_of_not_eqv
+
 #print axioms Feijoa.Syntax.Ty.dsubst_id
 #print axioms Feijoa.Syntax.Ty.dsubst_comp
 #print axioms Feijoa.Syntax.Tm.tsubst_id
 #print axioms Feijoa.Syntax.Tm.tsubst_dsubst_comm
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
+#print axioms Feijoa.Syntax.Lvl.leDec_iff
+#print axioms Feijoa.Syntax.Lvl.eqDec_iff
+#print axioms Feijoa.Syntax.Lvl.ltDec_iff
+#print axioms Feijoa.Syntax.Lvl.exists_ne_of_not_eqv
 
 /-! ## Fragment `F1`/`F2` — Layer 2: Declarative Rules & Structural Stability -/
 
@@ -114,10 +138,19 @@ example :
         Feijoa.Rules.HasType S Φ Δ (t.tsubst γ) (A.tsubst γ) :=
   @Feijoa.Rules.HasType.tsubst
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
+      {Γ : Feijoa.Syntax.Ctx d n} {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n}
+      (ls : List Feijoa.Syntax.Lvl),
+      Feijoa.Rules.HasType S Φ Γ t A →
+      Feijoa.Rules.HasType S Φ (Γ.lsubst ls) (t.lsubst ls) (A.lsubst ls) :=
+  @Feijoa.Rules.HasType.lsubst
+
 #print axioms Feijoa.Rules.HasType.sigWeaken
 #print axioms Feijoa.Rules.HasType.dsubst
 #print axioms Feijoa.Rules.HasType.tren
 #print axioms Feijoa.Rules.HasType.tsubst
+#print axioms Feijoa.Rules.HasType.lsubst
 
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 3: Verified Fuel-Bounded Kernel -/
 
@@ -351,7 +384,7 @@ example :
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
-      ∀ {l1 l2 : Nat}, l1 ≠ l2 →
+      ∀ {l1 l2 : Feijoa.Syntax.Lvl}, ¬ Feijoa.Syntax.Lvl.Eqv l1 l2 →
         ¬ Feijoa.Rules.TyEq S (d := 0) [] .nil (.u l1) (.u l2) :=
   @Feijoa.Model.universe_level_disjoint
 
@@ -604,25 +637,25 @@ example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {liftBool : Bool} {A : Feijoa.Syntax.Ty 0 0}
         {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
-        S.lookup entry = some ⟨A, .defDecl body⟩ →
+        S.lookup entry = some ⟨A, .defDecl body, 0⟩ →
         Feijoa.Extract.extractToIRWith fuel S entry liftBool = .ok prog →
-        Feijoa.Extract.ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
+        Feijoa.Extract.ExtRel S A (.const entry []) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
   @Feijoa.Extract.extractToIRWith_sound_erased
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {A : Feijoa.Syntax.Ty 0 0}
         {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
-        S.lookup entry = some ⟨A, .defDecl body⟩ →
+        S.lookup entry = some ⟨A, .defDecl body, 0⟩ →
         Feijoa.Extract.extractToIR fuel S entry = .ok prog →
-        Feijoa.Extract.ExtRel S A (.const entry) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
+        Feijoa.Extract.ExtRel S A (.const entry []) (some prog.sig.toIRTy) (prog.ir.eval ()) :=
   @Feijoa.Extract.extractToIR_sound_erased
 
 example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {liftBool : Bool} {es : Feijoa.Extract.ExportSig}
         {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
-        S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩ →
+        S.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩ →
         Feijoa.Extract.extractToIRWith fuel S entry liftBool = .ok prog →
         ∃ (hSigEq : prog.sig = es),
           ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
@@ -630,9 +663,9 @@ example :
             Feijoa.Extract.RepArgs xs_src xs_host →
             ∃ (v_src : Feijoa.Syntax.Tm 0 0),
               Feijoa.Extract.BigEval S es.output
-                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src ∧
+                (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src ∧
               Feijoa.Rules.TmEq S [] .nil
-                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
+                (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
               Feijoa.Extract.Rep es.output v_src
                 (Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=
   @Feijoa.Extract.extractWith_sound
@@ -641,7 +674,7 @@ example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {es : Feijoa.Extract.ExportSig}
         {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
-        S.lookup entry = some ⟨es.toCoreTy, .defDecl body⟩ →
+        S.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩ →
         Feijoa.Extract.extractToIR fuel S entry = .ok prog →
         ∃ (hSigEq : prog.sig = es),
           ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
@@ -649,9 +682,9 @@ example :
             Feijoa.Extract.RepArgs xs_src xs_host →
             ∃ (v_src : Feijoa.Syntax.Tm 0 0),
               Feijoa.Extract.BigEval S es.output
-                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src ∧
+                (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src ∧
               Feijoa.Rules.TmEq S [] .nil
-                (Feijoa.Extract.applyArgs (.const entry) xs_src) v_src es.output.toTy ∧
+                (Feijoa.Extract.applyArgs (.const entry []) xs_src) v_src es.output.toTy ∧
               Feijoa.Extract.Rep es.output v_src
                 (Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=
   @Feijoa.Extract.extract_sound
@@ -660,14 +693,14 @@ example :
     ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
       ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {liftBool : Bool} {A : Feijoa.Syntax.Ty 0 0}
         {body : Feijoa.Syntax.Tm 0 0} {prog : Feijoa.Extract.ExtractedProg},
-        S.lookup entry = some ⟨A, .defDecl body⟩ →
+        S.lookup entry = some ⟨A, .defDecl body, 0⟩ →
         Feijoa.Extract.extractToIRWith fuel S entry liftBool = .ok prog →
         prog.hasErasedInputPreconds = false →
         ∀ (xs_host : Feijoa.Extract.HostArgs prog.sig.inputs)
           (xs_src : Feijoa.Extract.SrcArgs prog.sig.inputs),
           Feijoa.Extract.RepArgs xs_src xs_host →
           ∃ (t_res : Feijoa.Syntax.Tm 0 0) (B_out : Feijoa.Syntax.Ty 0 0) (sh_out : Feijoa.Extract.EShape),
-            Feijoa.Extract.ApplyNoPrecond (.const entry) xs_src t_res ∧
+            Feijoa.Extract.ApplyNoPrecond (.const entry []) xs_src t_res ∧
             sh_out.hasErasedInput = false ∧
             sh_out.toIR = some prog.sig.output.toIR ∧
             Feijoa.Extract.ExtRelSh S B_out t_res sh_out (some prog.sig.output.toIR)
@@ -753,7 +786,7 @@ example :
       out.entryDecl ∈ out.report.decls ∧
       Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
       out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-      Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
+      Feijoa.Extract.ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
         (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
       (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
       (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
@@ -762,7 +795,7 @@ example :
             (xs_src : Feijoa.Extract.SrcArgs out.prog.sig.inputs),
             Feijoa.Extract.RepArgs xs_src xs_host →
             ∃ (t_res : Feijoa.Syntax.Tm 0 0) (B_out : Feijoa.Syntax.Ty 0 0) (sh_out : Feijoa.Extract.EShape),
-              Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+              Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
               sh_out.hasErasedInput = false ∧
               sh_out.toIR = some out.prog.sig.output.toIR ∧
               Feijoa.Extract.ExtRelSh out.report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
@@ -788,7 +821,7 @@ example :
       out.entryDecl ∈ out.v2Report.v1Report.decls ∧
       Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
       out.v2Report.v1Report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-      Feijoa.Extract.ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
+      Feijoa.Extract.ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
         (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
       (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
       (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
@@ -797,7 +830,7 @@ example :
             (xs_src : Feijoa.Extract.SrcArgs out.prog.sig.inputs),
             Feijoa.Extract.RepArgs xs_src xs_host →
             ∃ (t_res : Feijoa.Syntax.Tm 0 0) (B_out : Feijoa.Syntax.Ty 0 0) (sh_out : Feijoa.Extract.EShape),
-              Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+              Feijoa.Extract.ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
               sh_out.hasErasedInput = false ∧
               sh_out.toIR = some out.prog.sig.output.toIR ∧
               Feijoa.Extract.ExtRelSh out.v2Report.v1Report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)

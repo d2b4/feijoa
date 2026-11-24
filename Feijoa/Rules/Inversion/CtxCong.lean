@@ -42,7 +42,7 @@ mutual
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
         HasType S Φ Γ t A → CtxWf S Φ Γ
     | _, _, _, _, _, _, .var hΓ _ => hΓ
-    | _, _, _, _, _, _, .const hΓ _ => hΓ
+    | _, _, _, _, _, _, .const hΓ _ _ => hΓ
     | _, _, _, _, _, _, .emptyRec _ ht => ht.ctxWf
     | _, _, _, _, _, _, .tt hΓ => hΓ
     | _, _, _, _, _, _, .true hΓ => hΓ
@@ -111,6 +111,7 @@ mutual
     | _, _, _, _, _, _, .pi hAwf _ _ => hAwf.ctxWf
     | _, _, _, _, _, _, .sigma hAwf _ _ => hAwf.ctxWf
     | _, _, _, _, _, _, .pathP _ h0 _ => h0.ctxWf
+    | _, _, _, _, _, _, .u_cong hΓ _ => hΓ
     | _, _, _, _, _, _, .el_cong ha => ha.ctxWf
     | _, _, _, _, _, _, .el_cEmpty _ hΓ => hΓ
     | _, _, _, _, _, _, .el_cUnit _ hΓ => hΓ
@@ -134,6 +135,7 @@ mutual
     | _, _, _, _, _, _, .pathP_inj_ty _ h => h.ctxWf
     | _, _, _, _, _, _, .u_pred_inj h => h.ctxWf
     | _, _, _, _, _, _, .u_succ_cong h => h.ctxWf
+    | _, _, _, _, _, _, .u_lmax_cong h1 _ => h1.ctxWf
     | _, _, _, _, _, _, .list hA => hA.ctxWf
     | _, _, _, _, _, _, .el_cList ha => ha.ctxWf
     | _, _, _, _, _, _, .list_inj h => h.ctxWf
@@ -154,7 +156,8 @@ mutual
     | _, _, _, _, _, _, _, .conv h' _ => h'.ctxWf
     | _, _, _, _, _, _, _, .absurd _ ht _ => ht.ctxWf
     | _, _, _, _, _, _, _, .split _ ht _ _ _ => ht.ctxWf
-    | _, _, _, _, _, _, _, .const_delta hΓ _ => hΓ
+    | _, _, _, _, _, _, _, .const_delta hΓ _ _ => hΓ
+    | _, _, _, _, _, _, _, .const_cong hΓ _ _ _ => hΓ
     | _, _, _, _, _, _, _, .ann_beta hA _ => hA.ctxWf
     | _, _, _, _, _, _, _, .unit_eta ht _ => ht.ctxWf
     | _, _, _, _, _, _, _, .boolRec_true _ h0 _ => h0.ctxWf
@@ -225,6 +228,11 @@ mutual
     | _, _, _, _, _, _, _, .com_cong _ _ _ _ _ hb _ => hb.ctxWf
     | _, _, _, _, _, _, _, .fhcom_cong _ _ hA _ _ _ _ _ _ => hA.ctxWf
     | _, _, _, _, _, _, _, .ann_cong hA _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .cEmpty_cong hΓ _ => hΓ
+    | _, _, _, _, _, _, _, .cUnit_cong hΓ _ => hΓ
+    | _, _, _, _, _, _, _, .cBool_cong hΓ _ => hΓ
+    | _, _, _, _, _, _, _, .cNat_cong hΓ _ => hΓ
+    | _, _, _, _, _, _, _, .cU_cong hΓ _ _ _ => hΓ
     | _, _, _, _, _, _, _, .cSum_cong ha _ => ha.ctxWf
     | _, _, _, _, _, _, _, .cPi_cong hawf _ _ => hawf.ctxWf
     | _, _, _, _, _, _, _, .cSigma_cong hawf _ _ => hawf.ctxWf
@@ -250,6 +258,7 @@ mutual
     | _, _, _, _, _, _, _, .s1Rec_loop _ _ hb _ _ _ => hb.ctxWf
     | _, _, _, _, _, _, _, .s1Rec_fhcom _ hb _ _ _ _ _ _ => hb.ctxWf
     | _, _, _, _, _, _, _, .lift_cS1 _ hΓ => hΓ
+    | _, _, _, _, _, _, _, .cS1_cong hΓ _ => hΓ
     | _, _, _, _, _, _, _, .s1Rec_cong _ _ hb _ _ _ _ => hb.ctxWf
     | _, _, _, _, _, _, _, .merid_zero ha => ha.ctxWf
     | _, _, _, _, _, _, _, .merid_one ha => ha.ctxWf
@@ -508,8 +517,8 @@ mutual
           CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → SubEq S Φ Δ Γ γ γ' →
           TmEq S Φ Δ (t.tsubst γ) (t.tsubst γ') (A.tsubst γ)
     | _, _, _, _, _, _, .var _ x, _, _, _, _ => fun _ _ hEq => hEq x
-    | _, _, _, _, _, _, .const _ hc, _, _, _, _ => fun hΔ _ _ => by
-        rw [Ty.closedShift_tsubst]; exact .refl (.const hΔ hc)
+    | _, _, _, _, _, _, .const _ hc hlen, _, _, _, _ => fun hΔ _ _ => by
+        rw [Ty.closedShift_tsubst]; exact .refl (.const hΔ hc hlen)
     | _, _, _, _, _, _, .emptyRec hC ht, _, _, _, _ => fun hΔ hγ hEq => by
         rw [Ty.tsubst1_tsubst]
         exact .emptyRec_cong
@@ -939,9 +948,9 @@ mutual
     | _, _, _, _, _, _, .var hΓ x, _, _, σ₁, _ => fun hΨ _ => by
         rw [← Ctx.lookup_dsubst]
         exact .refl (.var ((hΓ.dsubst σ₁).faceCut hΨ) x)
-    | _, _, _, _, _, _, .const hΓ hc, _, _, σ₁, _ => fun hΨ _ => by
+    | _, _, _, _, _, _, .const hΓ hc hlen, _, _, σ₁, _ => fun hΨ _ => by
         rw [Ty.closedShift_dsubst]
-        exact .refl (.const ((hΓ.dsubst σ₁).faceCut hΨ) hc)
+        exact .refl (.const ((hΓ.dsubst σ₁).faceCut hΨ) hc hlen)
     | _, _, _, _, _, _, .emptyRec hC ht, _, _, _, _ => fun hΨ hσ => by
         rw [Ty.tsubst1_dsubst]
         exact .emptyRec_cong (hC.dsubst_cong hΨ hσ) (ht.dsubst_cong hΨ hσ)

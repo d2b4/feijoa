@@ -209,13 +209,13 @@ example : ¬ Rules.TmEq afSampleSig (d := 0) [] .nil .true .false .bool :=
   Model.bool_disjoint afSampleSig_af afSampleSig_wf
 
 example : ¬ Rules.TyEq afSampleSig (d := 0) [] .nil (.u 0) (.u 1) :=
-  Model.universe_level_disjoint afSampleSig_af afSampleSig_wf (by decide)
+  Model.universe_level_disjoint afSampleSig_af afSampleSig_wf (fun h => by cases h (fun _ => 0))
 
 example (p : Tm 0 0) : ¬ Rules.HasType afSampleSig [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0)) :=
   Model.path_empty_bool_disjoint afSampleSig_af afSampleSig_wf p
 
 example : Model.EvalNat afSampleSig (.const 9) 0 :=
-  Model.Steps.single (.const_opaque (A := .nat) (body := .zero) rfl)
+  Model.Steps.single (.const_opaque (A := .nat) (body := .zero) (u := 0) rfl rfl)
 
 -- ============================================================================
 -- Phase 7a: `convTm` head-first neutral & higher-DeclId 1-step δ-unfolding tests
@@ -224,13 +224,13 @@ example : Model.EvalNat afSampleSig (.const 9) 0 :=
 private def lazyDeltaSig : Sig :=
   .snoc (.snoc (.snoc (.snoc .nil
     -- #0: idNat : Nat -> Nat := fun n => n
-    ⟨.pi .nat .nat, .defDecl (.lam .nat (.var 0))⟩)
+    ⟨.pi .nat .nat, .defDecl (.lam .nat (.var 0)), 0⟩)
     -- #1: constZero : Nat -> Nat := fun _ => zero
-    ⟨.pi .nat .nat, .defDecl (.lam .nat .zero)⟩)
+    ⟨.pi .nat .nat, .defDecl (.lam .nat .zero), 0⟩)
     -- #2: wrapId : Nat -> Nat := fun n => idNat n
-    ⟨.pi .nat .nat, .defDecl (.lam .nat (.app (.const 0) (.var 0)))⟩)
+    ⟨.pi .nat .nat, .defDecl (.lam .nat (.app (.const 0) (.var 0))), 0⟩)
     -- #3: wrapOne : Nat -> Nat := fun _ => succ zero
-    ⟨.pi .nat .nat, .defDecl (.lam .nat (.succ .zero))⟩
+    ⟨.pi .nat .nat, .defDecl (.lam .nat (.succ .zero)), 0⟩
 
 example : checkSig 16 lazyDeltaSig = .ok () := rfl
 

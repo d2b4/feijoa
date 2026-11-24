@@ -196,6 +196,10 @@ def kernelErrorInfo : KernelError → String × String
       ("BAD_GLUE_BOUNDARY", "glue term does not satisfy boundary condition fst e t = a under phi")
   | .glueEquivMismatch =>
       ("GLUE_EQUIV_MISMATCH", "unglue cofibration, equivalence, or base type does not match glued value")
+  | .levelArityMismatch =>
+      ("LEVEL_ARITY_MISMATCH", "universe level instantiation count does not match declaration level parameters")
+  | .unboundLevelVar =>
+      ("UNBOUND_LEVEL_VAR", "universe level variable is out of declaration level-parameter scope")
 
 def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .lexFuelExhausted sp =>

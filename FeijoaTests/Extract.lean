@@ -15,12 +15,12 @@ private def modN (segs : List String) : ModName := segs.map String.toList
 
 private def extractF1Sig : Sig :=
   -- 0: axiom unusedAx : Bool
-  let s0 := Sig.nil.snoc ⟨.bool, .axiomDecl⟩
+  let s0 := Sig.nil.snoc ⟨.bool, .axiomDecl, 0⟩
   -- 1: def add : Nat -> Nat -> Nat
   let addTy : Ty 0 0 := .pi .nat (.pi .nat .nat)
   let addBody : Tm 0 0 :=
     .lam .nat (.lam .nat (.natRec .nat (.var 0) (.succ (.var 0)) (.var 1)))
-  let s1 := s0.snoc ⟨addTy, .defDecl addBody⟩
+  let s1 := s0.snoc ⟨addTy, .defDecl addBody, 0⟩
   -- 2: def certAdd : Pi (m n : Nat) -> Sigma (s : Nat) * PathP (_. Nat) s (add m n)
   let certAddTy : Ty 0 0 :=
     .pi .nat (.pi .nat (.sigma .nat (.pathP .nat (.var 0) (.app (.app (.const 1) (.var 2)) (.var 1)))))
@@ -28,9 +28,9 @@ private def extractF1Sig : Sig :=
     .lam .nat (.lam .nat
       (.pair (.app (.app (.const 1) (.var 1)) (.var 0))
         (.plam (.app (.app (.const 1) (.var 1)) (.var 0)))))
-  let s2 := s1.snoc ⟨certAddTy, .defDecl certAddBody⟩
+  let s2 := s1.snoc ⟨certAddTy, .defDecl certAddBody, 0⟩
   -- 3: def cleanDouble : Nat -> Nat := fun n => add n n
-  let s3 := s2.snoc ⟨.pi .nat .nat, .defDecl (.lam .nat (.app (.app (.const 1) (.var 0)) (.var 0)))⟩
+  let s3 := s2.snoc ⟨.pi .nat .nat, .defDecl (.lam .nat (.app (.app (.const 1) (.var 0)) (.var 0))), 0⟩
   -- 4: def dataDemo : Sigma (Sum Nat Bool) * Unit -> Sum (Sigma Bool * Nat) Unit
   let inTy : Ty 0 0 := .sigma (.sum .nat .bool) .unit
   let outTy : Ty 0 0 := .sum (.sigma .bool .nat) .unit
@@ -42,7 +42,7 @@ private def extractF1Sig : Sig :=
           (.inl (.pair .false .zero))
           (.inr (.snd (.var 1))))
         (.fst (.var 0)))
-  s3.snoc ⟨.pi inTy outTy.tshift, .defDecl dataBody⟩
+  s3.snoc ⟨.pi inTy outTy.tshift, .defDecl dataBody, 0⟩
 
 example : checkSig 32 extractF1Sig = .ok () := rfl
 
@@ -109,13 +109,13 @@ example :
 
 private def extractF2Sig : Sig :=
   -- 0: coeNat : Nat -> Nat
-  let s0 := Sig.nil.snoc ⟨.pi .nat .nat, .defDecl (.lam .nat (Tm.coe .nat .zero .one (.var 0)))⟩
+  let s0 := Sig.nil.snoc ⟨.pi .nat .nat, .defDecl (.lam .nat (Tm.coe .nat .zero .one (.var 0))), 0⟩
   -- 1: coeSum : Sum Nat Bool -> Sum Nat Bool
   let sumTy : Ty 0 0 := .sum .nat .bool
-  let s1 := s0.snoc ⟨.pi sumTy sumTy.tshift, .defDecl (.lam sumTy (Tm.coe sumTy.tshift.dshift .zero .one (.var 0)))⟩
+  let s1 := s0.snoc ⟨.pi sumTy sumTy.tshift, .defDecl (.lam sumTy (Tm.coe sumTy.tshift.dshift .zero .one (.var 0))), 0⟩
   -- 2: coePiApp : Nat -> Nat
   let s2 := s1.snoc ⟨.pi .nat .nat,
-    .defDecl (.lam .nat (.app (Tm.coe (.pi .nat .nat) .zero .one (.lam .nat (.succ (.var 0)))) (.var 0)))⟩
+    .defDecl (.lam .nat (.app (Tm.coe (.pi .nat .nat) .zero .one (.lam .nat (.succ (.var 0)))) (.var 0))), 0⟩
   -- 3: transportCert : Pi (x y : Nat) (p : PathP Nat x y) (s : Sigma (n : Nat) * PathP Nat x n) -> Sigma (n : Nat) * PathP Nat y n
   let sigX : Ty 0 3 := .sigma .nat (.pathP .nat (.var 3) (.var 0))
   let sigY : Ty 0 4 := .sigma .nat (.pathP .nat (.var 3) (.var 0))
@@ -125,19 +125,19 @@ private def extractF2Sig : Sig :=
   let transportBody : Tm 0 0 :=
     .lam .nat (.lam .nat (.lam (.pathP .nat (.var 1) (.var 0))
       (.lam sigX (Tm.coe sigLine .zero .one (.var 0)))))
-  let s3 := s2.snoc ⟨transportTy, .defDecl transportBody⟩
+  let s3 := s2.snoc ⟨transportTy, .defDecl transportBody, 0⟩
   -- 4: comRefl : Nat -> Nat
   let s4 := s3.snoc ⟨.pi .nat .nat,
-    .defDecl (.lam .nat (.com .nat .zero .zero (.ceq .zero .zero) (.succ (.var 0)) (.succ (.var 0))))⟩
+    .defDecl (.lam .nat (.com .nat .zero .zero (.ceq .zero .zero) (.succ (.var 0)) (.succ (.var 0)))), 0⟩
   -- 5: comFace : Nat -> Nat
   let s5 := s4.snoc ⟨.pi .nat .nat,
-    .defDecl (.lam .nat (.com .nat .zero .one (.ceq .zero .zero) (.succ (.var 0)) (.succ (.var 0))))⟩
+    .defDecl (.lam .nat (.com .nat .zero .one (.ceq .zero .zero) (.succ (.var 0)) (.succ (.var 0)))), 0⟩
   -- 6: fhcomRefut : Nat -> Nat
   let s6 := s5.snoc ⟨.pi .nat .nat,
-    .defDecl (.lam .nat (.fhcom .nat .zero .one (.ceq .zero .one) .abort (.succ (.var 0))))⟩
+    .defDecl (.lam .nat (.fhcom .nat .zero .one (.ceq .zero .one) .abort (.succ (.var 0)))), 0⟩
   -- 7: splitStatic : Nat -> Nat
   s6.snoc ⟨.pi .nat .nat,
-    .defDecl (.lam .nat (.split (.ceq .zero .zero) (.succ (.var 0)) (.ceq .zero .one) .zero))⟩
+    .defDecl (.lam .nat (.split (.ceq .zero .zero) (.succ (.var 0)) (.ceq .zero .one) .zero)), 0⟩
 
 example : checkSig 32 extractF2Sig = .ok () := rfl
 

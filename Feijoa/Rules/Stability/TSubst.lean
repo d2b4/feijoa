@@ -363,7 +363,7 @@ private theorem tsubst_mk_com_glue {S : Sig} {d m n : Nat} (γ : TSub d m n)
   exact .com_glue hT hB he ht hb hcap
 
 private theorem tsubst_mk_com_u {S : Sig} {d m n : Nat} (γ : TSub d m n)
-    {Φ : FaceCtx d} {Δ : Ctx d m} {l : Nat}
+    {Φ : FaceCtx d} {Δ : Ctx d m} {l : Lvl}
     {r r' : Dim d} {α : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
     (hΔ : CtxWf S Φ Δ)
     (ht : HasType S (α.dshift :: Φ.dshift) Δ.dshift (t.tsubst γ.dshift) (.u l))
@@ -479,7 +479,7 @@ mutual
   theorem HasType.tsubst {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {γ : TSub d m n}, CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → HasType S Φ Δ (t.tsubst γ) (A.tsubst γ)
     | _, _, _, _, _, _, .var _ x, _, _, γ => fun hΔ hγ => hγ x
-    | _, _, _, _, _, _, .const _ hc, _, _, γ => fun hΔ hγ => by rw [Ty.closedShift_tsubst]; exact .const hΔ hc
+    | _, _, _, _, _, _, .const _ hc hlen, _, _, γ => fun hΔ _ => by rw [Ty.closedShift_tsubst]; exact .const hΔ hc hlen
     | _, _, _, _, _, _, .emptyRec hC ht, _, _, γ => fun hΔ hγ => by
         rw [Ty.tsubst1_tsubst]
         exact .emptyRec (hC.tsubst (.snoc hΔ (.empty hΔ)) (hγ.lift hΔ .empty (.empty hΔ))) (ht.tsubst hΔ hγ)
@@ -678,6 +678,7 @@ mutual
         have h0' := h0.tsubst hΔ hγ; rw [Ty.dsubst1_tsubst] at h0'
         have h1' := h1.tsubst hΔ hγ; rw [Ty.dsubst1_tsubst] at h1'
         exact .pathP hA' h0' h1'
+    | _, _, _, _, _, _, .u_cong _ hEq, _, _, _ => fun hΔ _ => .u_cong hΔ hEq
     | _, _, _, _, _, _, .el_cong ha, _, _, _ => fun hΔ hγ => .el_cong (ha.tsubst hΔ hγ)
     | _, _, _, _, _, _, .el_cEmpty l _, _, _, _ => fun hΔ _ => .el_cEmpty l hΔ
     | _, _, _, _, _, _, .el_cUnit l _, _, _, _ => fun hΔ _ => .el_cUnit l hΔ
@@ -718,6 +719,7 @@ mutual
         rw [Ty.dsubst1_tsubst, Ty.dsubst1_tsubst]; exact .pathP_inj_ty r (h.tsubst hΔ hγ)
     | _, _, _, _, _, _, .u_pred_inj h, _, _, _ => fun hΔ hγ => .u_pred_inj (h.tsubst hΔ hγ)
     | _, _, _, _, _, _, .u_succ_cong h, _, _, _ => fun hΔ hγ => .u_succ_cong (h.tsubst hΔ hγ)
+    | _, _, _, _, _, _, .u_lmax_cong h1 h2, _, _, _ => fun hΔ hγ => .u_lmax_cong (h1.tsubst hΔ hγ) (h2.tsubst hΔ hγ)
     | _, _, _, _, _, _, .list h, _, _, _ => fun hΔ hγ => .list (h.tsubst hΔ hγ)
     | _, _, _, _, _, _, .el_cList ha, _, _, _ => fun hΔ hγ => .el_cList (ha.tsubst hΔ hγ)
     | _, _, _, _, _, _, .list_inj h, _, _, _ => fun hΔ hγ => .list_inj (h.tsubst hΔ hγ)
@@ -740,9 +742,12 @@ mutual
         .split hcov (ht.tsubst hΔ hγ) (hu.tsubst hΔ hγ)
           (h1.tsubst (hΔ.faceCons _) (hγ.faceCons _))
           (h2.tsubst (hΔ.faceCons _) (hγ.faceCons _))
-    | _, _, _, _, _, _, _, .const_delta _ hc, _, _, γ => fun hΔ hγ => by
+    | _, _, _, _, _, _, _, .const_delta _ hc hlen, _, _, γ => fun hΔ _ => by
         rw [Tm.closedShift_tsubst, Ty.closedShift_tsubst]
-        exact .const_delta hΔ hc
+        exact .const_delta hΔ hc hlen
+    | _, _, _, _, _, _, _, .const_cong _ hc hlen hEq, _, _, γ => fun hΔ _ => by
+        rw [Ty.closedShift_tsubst]
+        exact .const_cong hΔ hc hlen hEq
     | _, _, _, _, _, _, _, .ann_beta hA ht, _, _, γ => fun hΔ hγ => .ann_beta (hA.tsubst hΔ hγ) (ht.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .unit_eta ht hu, _, _, γ => fun hΔ hγ => .unit_eta (ht.tsubst hΔ hγ) (hu.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .boolRec_true hC h0 h1, _, _, γ => fun hΔ hγ => by
@@ -1029,6 +1034,11 @@ mutual
         have he' := he.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [equivTy_tsubst] at he'
         exact .glue_eta (hT.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hB.tsubst hΔ hγ) he'
           (hg1.tsubst hΔ hγ) (hg2.tsubst hΔ hγ) (hface.tsubst (hΔ.faceCons _) (hγ.faceCons _)) (hung.tsubst hΔ hγ)
+    | _, _, _, _, _, _, _, .cEmpty_cong _ hEq, _, _, _ => fun hΔ _ => .cEmpty_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cUnit_cong _ hEq, _, _, _ => fun hΔ _ => .cUnit_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cBool_cong _ hEq, _, _, _ => fun hΔ _ => .cBool_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cNat_cong _ hEq, _, _, _ => fun hΔ _ => .cNat_cong hΔ hEq
+    | _, _, _, _, _, _, _, .cU_cong _ hlt hl hj, _, _, _ => fun hΔ _ => .cU_cong hΔ hlt hl hj
     | _, _, _, _, _, _, _, .cSum_cong ha hb, _, _, _ => fun hΔ hγ => .cSum_cong (ha.tsubst hΔ hγ) (hb.tsubst hΔ hγ)
     | _, _, _, _, _, _, _, .cPi_cong (a := a0) hawf ha hb, _, _, _ => fun hΔ hγ =>
         let hawf' := hawf.tsubst hΔ hγ
@@ -1182,6 +1192,7 @@ mutual
         have hcap' := hcap.tsubst (hΔ.faceCons _) (hγ.faceCons _); rw [Tm.dsubst1_tsubst] at hcap'
         exact .s1Rec_fhcom hC' hb' hl' hl0' hl1' ht' (ha.tsubst hΔ hγ) hcap'
     | _, _, _, _, _, _, _, .lift_cS1 l _, _, _, _ => fun hΔ _ => .lift_cS1 l hΔ
+    | _, _, _, _, _, _, _, .cS1_cong _ hEq, _, _, _ => fun hΔ _ => .cS1_cong hΔ hEq
     | _, _, _, _, _, _, _, .s1Rec_cong hCwf hC hb hl hl0 hl1 hx, _, _, γ => fun hΔ hγ => by
         rw [Ty.tsubst1_tsubst]
         have hCwf' := hCwf.tsubst (.snoc hΔ (.s1 hΔ)) (hγ.lift hΔ .s1 (.s1 hΔ))

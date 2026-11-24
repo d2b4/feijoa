@@ -34,31 +34,31 @@ theorem tyEqOk_susp_inj {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A
   obtain ⟨RA, hRA, _⟩ := semTyAt_susp_inj hS
   exact ⟨RA, hRA⟩
 
-theorem tyEqOk_el_cSusp {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n}
+theorem tyEqOk_el_cSusp {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n}
     (ha : TermOk S Φ Γ a (.u l)) : TyEqOk S Φ Γ (.el (.cSusp a)) (.susp (.el a)) := by
-  refine ⟨l, fun hΦ hΓ => ?_⟩
-  obtain ⟨RA, hRA⟩ := ha hΦ hΓ (semTyAt_u (l := l + 1) (Nat.lt_succ_self l))
+  refine ⟨l.eval0, fun hΦ hΓ => ?_⟩
+  obtain ⟨RA, hRA⟩ := ha hΦ hΓ (semTyAt_u (l := l.eval0 + 1) (Nat.lt_succ_self l.eval0))
   exact ⟨SuspPer S RA, semTyAt_step_left (semTyAt_susp hRA) fun _ => .el_cSusp _⟩
 
-theorem tmEqOk_cSusp_cong {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tmEqOk_cSusp_cong {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a a' : Tm d n} (ha : TmEqOk S Φ Γ a a' (.u l)) :
     TmEqOk S Φ Γ (.cSusp a) (.cSusp a') (.u l) := by
   intro k ρ σ1 σ2 hΦ hΓ l0 R hR
   obtain ⟨_, _, hEq⟩ := semTyAt_u_inj hR
   subst hEq
-  obtain ⟨RA, hRA⟩ := ha hΦ hΓ (semTyAt_u (l := l + 1) (Nat.lt_succ_self l))
+  obtain ⟨RA, hRA⟩ := ha hΦ hΓ (semTyAt_u (l := l.eval0 + 1) (Nat.lt_succ_self l.eval0))
   exact ⟨SuspPer S RA, semTyAt_steps_both (semTyAt_susp hRA)
     (fun _ => TySteps.head (.el_cSusp _) .refl) (fun _ => TySteps.head (.el_cSusp _) .refl)⟩
 
-theorem tmEqOk_lift_cSusp {S : Sig} {d n l : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tmEqOk_lift_cSusp {S : Sig} {d n : Nat} {l : Lvl} {Φ : FaceCtx d} {Γ : Ctx d n}
     {a : Tm d n} (ha : TermOk S Φ Γ a (.u l)) :
-    TmEqOk S Φ Γ (.lift (.cSusp a)) (.cSusp (.lift a)) (.u (l + 1)) := by
+    TmEqOk S Φ Γ (.lift (.cSusp a)) (.cSusp (.lift a)) (.u (.succ l)) := by
   intro k ρ σ1 σ2 hΦ hΓ l0 R hR
   obtain ⟨_, _, hEq⟩ := semTyAt_u_inj hR
   subst hEq
-  obtain ⟨RA, hRA⟩ := ha hΦ hΓ (semTyAt_u (l := l + 1) (Nat.lt_succ_self l))
+  obtain ⟨RA, hRA⟩ := ha hΦ hΓ (semTyAt_u (l := l.eval0 + 1) (Nat.lt_succ_self l.eval0))
   have hRA' := semTyAt_step_right (T2 := .el (.lift ((a.dsubst ρ).tsubst σ2)))
-    (semTyAt_mono (Nat.le_succ l) hRA) fun _ => .el_lift _
+    (semTyAt_mono (Nat.le_succ l.eval0) hRA) fun _ => .el_lift _
   exact ⟨SuspPer S RA, semTyAt_steps_both (semTyAt_susp hRA')
     (fun _ => TySteps.head (.el_lift _) (TySteps.head (.el_cSusp _) .refl))
     (fun _ => TySteps.head (.el_cSusp _) .refl)⟩

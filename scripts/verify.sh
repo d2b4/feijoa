@@ -54,17 +54,22 @@ REQUIRED_THEOREMS = {
     "Feijoa.Cubical.Expr.reduce_correct",
     "Feijoa.Cubical.Checked.endpoints_correct",
     "Feijoa.Cubical.Checked.extract_correct",
-    # F1/F2 Syntax
+    # F1/F2/F5b Syntax
     "Feijoa.Syntax.Ty.dsubst_id",
     "Feijoa.Syntax.Ty.dsubst_comp",
     "Feijoa.Syntax.Tm.tsubst_id",
     "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
     "Feijoa.Syntax.Tm.tsubst_comp",
-    # F1/F2 Rules
+    "Feijoa.Syntax.Lvl.leDec_iff",
+    "Feijoa.Syntax.Lvl.eqDec_iff",
+    "Feijoa.Syntax.Lvl.ltDec_iff",
+    "Feijoa.Syntax.Lvl.exists_ne_of_not_eqv",
+    # F1/F2/F5b Rules
     "Feijoa.Rules.HasType.sigWeaken",
     "Feijoa.Rules.HasType.dsubst",
     "Feijoa.Rules.HasType.tren",
     "Feijoa.Rules.HasType.tsubst",
+    "Feijoa.Rules.HasType.lsubst",
     # F1/F2/F3 Kernel
     "Feijoa.Kernel.whnfTy_sound",
     "Feijoa.Kernel.whnfTm_sound",

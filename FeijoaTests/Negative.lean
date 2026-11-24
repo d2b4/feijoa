@@ -563,7 +563,7 @@ example : HasType .nil [] .nil unannotatedProj .nat :=
   .fst (.pair (B := .nat) (.nat .nil) (.nat (.snoc .nil (.nat .nil))) (.zero .nil) (.zero .nil))
 
 example (fuel : Nat) :
-    checkDecl fuel .nil ⟨.nat, .defDecl unannotatedProj⟩ = .error .cannotInfer := rfl
+    checkDecl fuel .nil ⟨.nat, .defDecl unannotatedProj, 0⟩ = .error .cannotInfer := rfl
 
 -- Finding 2 (`Conditional.witness`): an axiom appearing only inside an erased `PathP` field
 -- appears in `Conditional.witness`'s checked assumption ledger `[0]` (while `Conditional.clean`
@@ -619,12 +619,12 @@ private def reviewPrecondSig : Feijoa.Syntax.Sig :=
     .lam .nat (.pair (.lam (.pathP .nat (.var 0) .zero) (.var 1)) (.plam (.var 0)))
   let boolIdBody : Feijoa.Syntax.Tm 0 0 := .lam .bool (.var 0)
   ((((((Feijoa.Syntax.Sig.nil
-    |>.snoc ⟨directTy, .defDecl directBody⟩)
-    |>.snoc ⟨indirectTy, .defDecl directBody⟩)
-    |>.snoc ⟨sneakyTy, .defDecl sneakyBody⟩)
-    |>.snoc ⟨.pi .bool .bool, .defDecl boolIdBody⟩)
-    |>.snoc ⟨.pi (.el (.cBool 0)) .bool, .defDecl boolIdBody⟩)
-    |>.snoc ⟨.el (.cPi (.cBool 0) (.cBool 0)), .defDecl boolIdBody⟩)
+    |>.snoc ⟨directTy, .defDecl directBody, 0⟩)
+    |>.snoc ⟨indirectTy, .defDecl directBody, 0⟩)
+    |>.snoc ⟨sneakyTy, .defDecl sneakyBody, 0⟩)
+    |>.snoc ⟨.pi .bool .bool, .defDecl boolIdBody, 0⟩)
+    |>.snoc ⟨.pi (.el (.cBool 0)) .bool, .defDecl boolIdBody, 0⟩)
+    |>.snoc ⟨.el (.cPi (.cBool 0) (.cBool 0)), .defDecl boolIdBody, 0⟩)
 
 example :
     ([0, 1, 2, 3, 4, 5].map fun id =>
@@ -653,21 +653,36 @@ example : inferType 16 .nil [] nil0 (.cU 1 2) = .error .invalidUniverseLevel := 
 example : checkType 16 .nil [] nil0 (.cU 2 0) (.u 1) = .error .typeMismatch := rfl
 -- Self-referential `Π (X : U 0). U 1` at level `1` fails `j < l`.
 example : inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 1 1)) = .error .invalidUniverseLevel := rfl
--- Cross-level `Π (X : U 0). U 1` (domain in `U 1`, codomain in `U 2`) fails level equality.
-example : inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 2 1)) = .error .levelMismatch := rfl
--- Impredicative `Π (X : U 0). X` lives in `U 1`, NOT `U 0`!
+-- Under `F5b` heterogeneous `cPi`/`cSum`/`cSigma`, `cPi (cU 1 0) (cU 2 1)` lives in `U (lmax 1 2) ≡ U 2`, NOT `U 1`!
+example : checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.cU 2 1)) (.u 1) = .error .typeMismatch := rfl
+-- Impredicative `Π (X : U 0). X` lives in `U (lmax 1 0) ≡ U 1`, NOT `U 0`!
 example :
     checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.lift (.var 0))) (.u 0) = .error .typeMismatch := rfl
 example :
-    inferType 16 .nil [] nil0 (.cPi (.cU 1 0) (.var 0)) = .error .levelMismatch := rfl
+    checkType 16 .nil [] nil0 (.cPi (.cU 1 0) (.var 0)) (.u 0) = .error .typeMismatch := rfl
 
--- 3. Level mismatch in compound universe codes (`cSum`, `cPi`, `cSigma`, `cPathP`, `cGlue`).
-example : inferType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
-example : inferType 16 .nil [] nil0 (.cPi (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
-example : inferType 16 .nil [] nil0 (.cSigma (.cBool 0) (.cNat 1)) = .error .levelMismatch := rfl
+-- 3. Level mismatch in `cGlue`, `cPathP`, and heterogeneous `cSum`/`cPi`/`cSigma` lower-level rejection.
+example : checkType 16 .nil [] nil0 (.cSum (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch := rfl
+example : checkType 16 .nil [] nil0 (.cPi (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch := rfl
+example : checkType 16 .nil [] nil0 (.cSigma (.cBool 0) (.cNat 1)) (.u 0) = .error .typeMismatch := rfl
 example : checkType 16 .nil [] nil0 (.cPathP (.cBool 0) .true .true) (.u 1) = .error .typeMismatch := rfl
 example :
     inferType 32 .nil [] nil0 (.cGlue .ctop (.cBool 1) (idEquiv .bool) (.cBool 0)) = .error .levelMismatch := rfl
+
+-- 3b. `F5b` Universe Polymorphism negative checks (predicativity on `lvar`, arity mismatch, unbound level var).
+example : inferType 16 .nil [] nil0 (.cU (.lvar 0) (.lvar 0)) = .error .invalidUniverseLevel := rfl
+example : inferType 16 .nil [] nil0 (.cU (.succ (.lvar 0)) (.succ (.lvar 0))) = .error .invalidUniverseLevel := rfl
+example : inferType 16 .nil [] nil0 (.cU (.lvar 1) (.lvar 0)) = .error .invalidUniverseLevel := rfl
+example : checkDecl 16 .nil ⟨.u (.lvar 0), .axiomDecl, 0⟩ = .error .unboundLevelVar := rfl
+example : checkDecl 16 .nil ⟨.u (.lvar 1), .axiomDecl, 1⟩ = .error .unboundLevelVar := rfl
+example :
+    let polySig := Sig.nil.snoc ⟨.pi (.u (.lvar 0)) (.pi (.el (.var 0)) (.el (.var 1))),
+      .defDecl (.lam (.u (.lvar 0)) (.lam (.el (.var 0)) (.var 0))), 1⟩
+    inferType 16 polySig [] nil0 (.const 0 []) = .error .levelArityMismatch ∧
+    inferType 16 polySig [] nil0 (.const 0 [0, 1]) = .error .levelArityMismatch := ⟨rfl, rfl⟩
+example :
+    let monoSig := Sig.nil.snoc ⟨.nat, .defDecl .zero, 0⟩
+    inferType 16 monoSig [] nil0 (.const 0 [0]) = .error .levelArityMismatch := rfl
 
 -- 4. Non-universe terms rejected by `El`, `lift`, and universe code formers.
 example : checkTyWf 16 .nil [] nil0 (.el .true) = .error .notUniverse := rfl
@@ -727,6 +742,12 @@ example :
 set_option maxRecDepth 8192 in
 example :
     (match f3FrontCheck "BadLevel" "module BadLevel\ndef bad : U 0 := cSum (cBool 0) (cNat 1)\n" with
+     | .error (.kernelError ⟨2, 1⟩ _ _ .typeMismatch) => true
+     | _ => false) = true := by decide
+
+set_option maxRecDepth 8192 in
+example :
+    (match f3FrontCheck "BadGlueLevel" "module BadGlueLevel\ndef bad : U 0 := cGlue [0 = 0 -> (cBool 1, true)] (cBool 0)\n" with
      | .error (.kernelError ⟨2, 1⟩ _ _ .levelMismatch) => true
      | _ => false) = true := by decide
 
@@ -847,7 +868,7 @@ example :
 
 -- 5. Extraction rejects a function taking `S1` as a runtime argument (`liveCubicalOp`).
 private def badS1FnSig : Sig :=
-  Sig.nil.snoc ⟨.pi .s1 .nat, .defDecl (.lam .s1 (.s1Rec .nat .zero .zero (.var 0)))⟩
+  Sig.nil.snoc ⟨.pi .s1 .nat, .defDecl (.lam .s1 (.s1Rec .nat .zero .zero (.var 0))), 0⟩
 
 example :
     (match Feijoa.Extract.extractToIR 32 badS1FnSig 0 with

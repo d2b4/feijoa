@@ -808,6 +808,15 @@ private theorem kan_det_nf_all_r {S : Sig} {d : Nat} {T T' U : Ty d 0}
   have h0 := (hall DSub.id).2; rw [Ty.dsubst_id] at h0
   exact tySteps_det_nf h2 h0 hnf1 hnf2
 
+private theorem kan_det_nf_u_r_contra {S : Sig} {d : Nat} {T T' U : Ty d 0} {j : Nat}
+    (h2 : TySteps S T' U)
+    (hall : ∀ {k : Nat} (ψ : DSub k d),
+      (∃ j1 : Lvl, j1.eval0 = j ∧ TySteps S (T.dsubst ψ) (.u j1)) ∧
+      (∃ j2 : Lvl, j2.eval0 = j ∧ TySteps S (T'.dsubst ψ) (.u j2)))
+    (hnf1 : ∀ W, ¬ TyStep S U W) (hnotu : ∀ l, U ≠ .u l) : False := by
+  obtain ⟨j2, _, h0⟩ := (hall DSub.id).2; rw [Ty.dsubst_id] at h0
+  exact hnotu j2 (tySteps_det_nf h2 h0 hnf1 not_tyStep_u)
+
 private theorem kan_det_nf_glue {S : Sig} {d : Nat} {T U G B : Ty d 0} {φ : Cof d} {e : Tm d 0}
     (h1 : TySteps S T U) (h2 : TySteps S T (.glue φ G e B))
     (hnf : ∀ W, ¬ TyStep S U W) (hf : cofEvalId φ = false) : U = .glue φ G e B :=
@@ -820,7 +829,7 @@ local macro "kan_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases kan_det_nf_all_r (fun {_} => .unit) $h2 (by assumption) $hnf not_tyStep_unit; done)
     | (cases kan_det_nf_all_r (fun {_} => .bool) $h2 (by assumption) $hnf not_tyStep_bool; done)
     | (cases kan_det_nf_all_r (fun {_} => .nat) $h2 (by assumption) $hnf not_tyStep_nat; done)
-    | (cases kan_det_nf_all_r (fun {_} => .u _) $h2 (by assumption) $hnf not_tyStep_u; done)
+    | (exfalso; apply kan_det_nf_u_r_contra $h2; assumption; exact $hnf; intro _ h; cases h; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_sum; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_pi; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_sigma; done)
@@ -860,14 +869,15 @@ theorem semTyAt_head_nat {S : Sig} {l d k : Nat} {A T : Ty d 0} {R : CubPer d}
   | nat h => exact (h ψ).1
   | _ => kan_contra_r hT not_tyStep_nat
 
-theorem semTyAt_head_u {S : Sig} {l d k j : Nat} {A T : Ty d 0} {R : CubPer d}
+theorem semTyAt_head_u {S : Sig} {l d k : Nat} {j : Lvl} {A T : Ty d 0} {R : CubPer d}
     (hAT : SemTyAt S l A T R) (hT : TySteps S T (.u j)) (ψ : DSub k d) :
-    TySteps S (A.dsubst ψ) (.u j) := by
+    ∃ j1 : Lvl, j1.eval0 = j.eval0 ∧ TySteps S (A.dsubst ψ) (.u j1) := by
   cases hAT with
   | u j' _ h =>
-    have h2 := (h DSub.id).2; rw [Ty.dsubst_id] at h2
+    obtain ⟨j2, hj2, h2⟩ := (h DSub.id).2; rw [Ty.dsubst_id] at h2
     cases tySteps_det_nf hT h2 not_tyStep_u not_tyStep_u
-    exact (h ψ).1
+    obtain ⟨j1, hj1, h1⟩ := (h ψ).1
+    exact ⟨j1, hj1.trans hj2.symm, h1⟩
   | _ => kan_contra_r hT not_tyStep_u
 
 theorem semTyAt_head_sum {S : Sig} {l d : Nat} {A T X Y : Ty d 0} {R RA RB : CubPer d}

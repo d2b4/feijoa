@@ -2167,7 +2167,8 @@ mutual
         SemTyStep S Below T1 T2 (NatPer S)
     | u {d : Nat} {T1 T2 : Ty d 0} (j : Nat) (hj : j < l) :
         (∀ {k : Nat} (ψ : DSub k d),
-          TySteps S (T1.dsubst ψ) (.u j) ∧ TySteps S (T2.dsubst ψ) (.u j)) →
+          (∃ j1 : Lvl, j1.eval0 = j ∧ TySteps S (T1.dsubst ψ) (.u j1)) ∧
+          (∃ j2 : Lvl, j2.eval0 = j ∧ TySteps S (T2.dsubst ψ) (.u j2))) →
         SemTyStep S Below T1 T2 (UnivPerBelow Below j hj)
     | sum {d : Nat} {T1 T2 A10 B10 A20 B20 : Ty d 0} {RA RB : CubPer d} :
         TySteps S T1 (.sum A10 B10) →
@@ -2369,7 +2370,8 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       P T1 T2 (NatPer S))
     (hu : ∀ {d : Nat} {T1 T2 : Ty d 0} (j : Nat) (hj : j < l),
       (∀ {k : Nat} (ψ : DSub k d),
-        TySteps S (T1.dsubst ψ) (.u j) ∧ TySteps S (T2.dsubst ψ) (.u j)) →
+        (∃ j1 : Lvl, j1.eval0 = j ∧ TySteps S (T1.dsubst ψ) (.u j1)) ∧
+        (∃ j2 : Lvl, j2.eval0 = j ∧ TySteps S (T2.dsubst ψ) (.u j2))) →
       P T1 T2 (UnivPerBelow Below j hj))
     (hsum : ∀ {d : Nat} {T1 T2 A10 B10 A20 B20 : Ty d 0} {RA RB : CubPer d},
       TySteps S T1 (.sum A10 B10) → TySteps S T2 (.sum A20 B20) →
@@ -2699,6 +2701,24 @@ private theorem tySteps_det_nf_all_r {S : Sig} {d : Nat} {T T' U : Ty d 0}
   have h0 := (hall DSub.id).2; rw [Ty.dsubst_id] at h0
   exact tySteps_det_nf h2 h0 hnf1 hnf2
 
+private theorem tySteps_det_nf_u_l_contra {S : Sig} {d : Nat} {T T' U : Ty d 0} {j : Nat}
+    (h1 : TySteps S T U)
+    (hall : ∀ {k : Nat} (ψ : DSub k d),
+      (∃ j1 : Lvl, j1.eval0 = j ∧ TySteps S (T.dsubst ψ) (.u j1)) ∧
+      (∃ j2 : Lvl, j2.eval0 = j ∧ TySteps S (T'.dsubst ψ) (.u j2)))
+    (hnf1 : ∀ W, ¬ TyStep S U W) (hnotu : ∀ l, U ≠ .u l) : False := by
+  obtain ⟨j1, _, h0⟩ := (hall DSub.id).1; rw [Ty.dsubst_id] at h0
+  exact hnotu j1 (tySteps_det_nf h1 h0 hnf1 not_tyStep_u)
+
+private theorem tySteps_det_nf_u_r_contra {S : Sig} {d : Nat} {T T' U : Ty d 0} {j : Nat}
+    (h2 : TySteps S T' U)
+    (hall : ∀ {k : Nat} (ψ : DSub k d),
+      (∃ j1 : Lvl, j1.eval0 = j ∧ TySteps S (T.dsubst ψ) (.u j1)) ∧
+      (∃ j2 : Lvl, j2.eval0 = j ∧ TySteps S (T'.dsubst ψ) (.u j2)))
+    (hnf1 : ∀ W, ¬ TyStep S U W) (hnotu : ∀ l, U ≠ .u l) : False := by
+  obtain ⟨j2, _, h0⟩ := (hall DSub.id).2; rw [Ty.dsubst_id] at h0
+  exact hnotu j2 (tySteps_det_nf h2 h0 hnf1 not_tyStep_u)
+
 private theorem tySteps_det_nf_glue {S : Sig} {d : Nat} {T U G B : Ty d 0} {φ : Cof d} {e : Tm d 0}
     (h1 : TySteps S T U) (h2 : TySteps S T (.glue φ G e B))
     (hnf : ∀ W, ¬ TyStep S U W) (hf : cofEvalId φ = false) : U = .glue φ G e B :=
@@ -2711,7 +2731,7 @@ local macro "sem_contra_l" h1:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf_all_l (fun {_} => .unit) $h1 (by assumption) $hnf not_tyStep_unit; done)
     | (cases tySteps_det_nf_all_l (fun {_} => .bool) $h1 (by assumption) $hnf not_tyStep_bool; done)
     | (cases tySteps_det_nf_all_l (fun {_} => .nat) $h1 (by assumption) $hnf not_tyStep_nat; done)
-    | (cases tySteps_det_nf_all_l (fun {_} => .u _) $h1 (by assumption) $hnf not_tyStep_u; done)
+    | (exfalso; apply tySteps_det_nf_u_l_contra $h1; assumption; exact $hnf; intro _ h; cases h; done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_sum; done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_pi; done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_sigma; done)
@@ -2730,7 +2750,7 @@ local macro "sem_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf_all_r (fun {_} => .unit) $h2 (by assumption) $hnf not_tyStep_unit; done)
     | (cases tySteps_det_nf_all_r (fun {_} => .bool) $h2 (by assumption) $hnf not_tyStep_bool; done)
     | (cases tySteps_det_nf_all_r (fun {_} => .nat) $h2 (by assumption) $hnf not_tyStep_nat; done)
-    | (cases tySteps_det_nf_all_r (fun {_} => .u _) $h2 (by assumption) $hnf not_tyStep_u; done)
+    | (exfalso; apply tySteps_det_nf_u_r_contra $h2; assumption; exact $hnf; intro _ h; cases h; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_sum; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_pi; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_sigma; done)
@@ -2832,28 +2852,33 @@ theorem semTyStep_core {S : Sig} {l : Nat} {Below : BelowPred l}
       | _ => sem_contra_l h2 not_tyStep_nat
   · -- u
     intro d T1 T2 j hj h
-    have h1 := (h DSub.id).1; have h2 := (h DSub.id).2
+    obtain ⟨j1, hj1, h1⟩ := (h DSub.id).1
+    obtain ⟨j2, hj2, h2⟩ := (h DSub.id).2
     rw [Ty.dsubst_id] at h1 h2
     refine ⟨perValid_univBelow hBP j hj, ?_, ?_, ?_, .u j hj fun ψ => ⟨(h ψ).2, (h ψ).1⟩, ?_⟩
     · intro T3 R2 h'; cases h' with
-      | u j2 hj2 h' =>
-        have h0 := (h' DSub.id).1; rw [Ty.dsubst_id] at h0
-        cases tySteps_det_nf h1 h0 not_tyStep_u not_tyStep_u; rfl
+      | u j' hj' h' =>
+        obtain ⟨j1', hj1', h0⟩ := (h' DSub.id).1; rw [Ty.dsubst_id] at h0
+        cases tySteps_det_nf h1 h0 not_tyStep_u not_tyStep_u
+        have hEq : j = j' := hj1.symm.trans hj1'; subst hEq; rfl
       | _ => sem_contra_l h1 not_tyStep_u
     · intro T3 R2 h'; cases h' with
-      | u j2 hj2 h' =>
-        have h0 := (h' DSub.id).2; rw [Ty.dsubst_id] at h0
-        cases tySteps_det_nf h2 h0 not_tyStep_u not_tyStep_u; rfl
+      | u j' hj' h' =>
+        obtain ⟨j2', hj2', h0⟩ := (h' DSub.id).2; rw [Ty.dsubst_id] at h0
+        cases tySteps_det_nf h2 h0 not_tyStep_u not_tyStep_u
+        have hEq : j = j' := hj2.symm.trans hj2'; subst hEq; rfl
       | _ => sem_contra_r h2 not_tyStep_u
     · intro T3 R2 h'; cases h' with
-      | u j2 hj2 h' =>
-        have h0 := (h' DSub.id).1; rw [Ty.dsubst_id] at h0
-        cases tySteps_det_nf h2 h0 not_tyStep_u not_tyStep_u; rfl
+      | u j' hj' h' =>
+        obtain ⟨j1', hj1', h0⟩ := (h' DSub.id).1; rw [Ty.dsubst_id] at h0
+        cases tySteps_det_nf h2 h0 not_tyStep_u not_tyStep_u
+        have hEq : j = j' := hj2.symm.trans hj1'; subst hEq; rfl
       | _ => sem_contra_l h2 not_tyStep_u
     · intro T3 R2 h'; cases h' with
-      | u j2 hj2 h' =>
-        have h0 := (h' DSub.id).1; rw [Ty.dsubst_id] at h0
+      | u j' hj' h' =>
+        obtain ⟨j1', hj1', h0⟩ := (h' DSub.id).1; rw [Ty.dsubst_id] at h0
         cases tySteps_det_nf h2 h0 not_tyStep_u not_tyStep_u
+        have hEq : j = j' := hj2.symm.trans hj1'; subst hEq
         exact .u j hj fun ψ => ⟨(h ψ).1, (h' ψ).2⟩
       | _ => sem_contra_l h2 not_tyStep_u
   · -- sum
@@ -3324,7 +3349,7 @@ theorem semTyStep_dsubst {S : Sig} {l : Nat} {Below : BelowPred l}
   · intro _ _ _ h _ σ; rw [unitPer_res]; exact .unit fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ h _ σ; rw [boolPer_res]; exact .bool fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ h _ σ; rw [natPer_res]; exact .nat fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
-  · intro _ _ _ j hj h _ σ; rw [univPerBelow_res]; exact .u j hj fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
+  · intro _ _ _ j hj h _ σ; rw [univPerBelow_res]; exact .u j hj fun τ => by simp only [Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ _ _ _ _ _ _ _ _ _ ihA0 _ ihB0 hBr _ σ
     rw [sumPer_res]
     obtain ⟨_, _, _, _, hs1σ, hs2σ, hA1σ, ihA1σ, hB1σ, ihB1σ, hA2σ, ihA2σ, hB2σ, ihB2σ⟩ := hBr σ
@@ -3560,20 +3585,28 @@ theorem semTyStep_coh_exp {S : Sig} {l : Nat} {Below : BelowPred l}
     intro d T1' T2' j hj h T1 T2 hexp
     refine .u j hj fun ψ => ?_
     obtain ⟨U1, U2, _, _, hs1, hs2, h1, h2⟩ := hexp ψ
-    have ⟨ht1, ht2⟩ := h ψ
-    have hu1 : TySteps S U1 (.u j) := by
+    obtain ⟨⟨j1', hj1', ht1⟩, ⟨j2', hj2', ht2⟩⟩ := h ψ
+    have hu1 : ∃ j1 : Lvl, j1.eval0 = j ∧ TySteps S U1 (.u j1) := by
       cases h1 with
       | u j' _ h' =>
-        have h0 := (h' DSub.id).1; have h0' := (h' DSub.id).2; rw [Ty.dsubst_id] at h0 h0'
-        cases tySteps_det_nf ht1 h0' not_tyStep_u not_tyStep_u; exact h0
+        obtain ⟨j1, hj1, h0⟩ := (h' DSub.id).1
+        obtain ⟨j1'', hj1'', h0'⟩ := (h' DSub.id).2
+        rw [Ty.dsubst_id] at h0 h0'
+        cases tySteps_det_nf ht1 h0' not_tyStep_u not_tyStep_u
+        exact ⟨j1, hj1.trans (hj1''.symm.trans hj1'), h0⟩
       | _ => sem_contra_r ht1 not_tyStep_u
-    have hu2 : TySteps S U2 (.u j) := by
+    have hu2 : ∃ j2 : Lvl, j2.eval0 = j ∧ TySteps S U2 (.u j2) := by
       cases h2 with
       | u j' _ h' =>
-        have h0 := (h' DSub.id).1; have h0' := (h' DSub.id).2; rw [Ty.dsubst_id] at h0 h0'
-        cases tySteps_det_nf ht2 h0' not_tyStep_u not_tyStep_u; exact h0
+        obtain ⟨j2, hj2, h0⟩ := (h' DSub.id).1
+        obtain ⟨j2'', hj2'', h0'⟩ := (h' DSub.id).2
+        rw [Ty.dsubst_id] at h0 h0'
+        cases tySteps_det_nf ht2 h0' not_tyStep_u not_tyStep_u
+        exact ⟨j2, hj2.trans (hj2''.symm.trans hj2'), h0⟩
       | _ => sem_contra_r ht2 not_tyStep_u
-    exact ⟨hs1.trans hu1, hs2.trans hu2⟩
+    obtain ⟨j1, hj1, hsu1⟩ := hu1
+    obtain ⟨j2, hj2, hsu2⟩ := hu2
+    exact ⟨⟨j1, hj1, hs1.trans hsu1⟩, ⟨j2, hj2, hs2.trans hsu2⟩⟩
   · -- sum
     intro d T1' T2' A10' B10' A20' B20' RA RB hs10' hs20' hA0' _ hB0' _ hBr' T1 T2 hexp
     have hstep : ∀ {k : Nat} {U V A' B' : Ty k 0} {RA' RB' RU : CubPer k},
@@ -4141,10 +4174,15 @@ theorem semTyAt_s1 {S : Sig} {l d : Nat} :
     SemTyAt S l (.s1 : Ty d 0) .s1 (S1Per S) :=
   .s1 fun _ => ⟨.refl, .refl⟩
 
-theorem semTyAt_u {S : Sig} {l j d : Nat} (hj : j < l) :
-    SemTyAt S l (.u j : Ty d 0) (.u j) (UnivPer S j) := by
+theorem semTyAt_u_eq {S : Sig} {l d : Nat} {j1 j2 : Lvl}
+    (heq : j1.eval0 = j2.eval0) (hj : j1.eval0 < l) :
+    SemTyAt S l (.u j1 : Ty d 0) (.u j2) (UnivPer S j1.eval0) := by
   rw [← univPerBelow_eq_univPer hj]
-  exact .u j hj fun _ => ⟨.refl, .refl⟩
+  exact .u j1.eval0 hj fun _ => ⟨⟨j1, rfl, .refl⟩, ⟨j2, heq.symm, .refl⟩⟩
+
+theorem semTyAt_u {S : Sig} {l d : Nat} {j : Lvl} (hj : j.eval0 < l) :
+    SemTyAt S l (.u j : Ty d 0) (.u j) (UnivPer S j.eval0) :=
+  semTyAt_u_eq rfl hj
 
 theorem semTyAt_sum {S : Sig} {l d : Nat} {A1 A2 B1 B2 : Ty d 0} {RA RB : CubPer d}
     (hA : SemTyAt S l A1 A2 RA) (hB : SemTyAt S l B1 B2 RB) :
@@ -4397,15 +4435,18 @@ theorem semTyAt_pathP_inj {S : Sig} {l d : Nat} {A1 A2 : Ty (d + 1) 0} {a0 a1 b0
       pathPPer_eq hAv (hAv.sym ha0) (hAv.sym ha1)⟩
   | _ => sem_contra_l TySteps.refl not_tyStep_pathP
 
-theorem semTyAt_u_inj {S : Sig} {l d j1 j2 : Nat} {R : CubPer d}
-    (h : SemTyAt S l (.u j1) (.u j2) R) : j1 = j2 ∧ j1 < l ∧ R = UnivPer S j1 := by
+theorem semTyAt_u_inj {S : Sig} {l d : Nat} {j1 j2 : Lvl} {R : CubPer d}
+    (h : SemTyAt S l (.u j1) (.u j2) R) :
+    j1.eval0 = j2.eval0 ∧ j1.eval0 < l ∧ R = UnivPer S j1.eval0 := by
   cases h with
   | u j hj h =>
-    have h1 := (h DSub.id).1; have h2 := (h DSub.id).2
+    obtain ⟨j1', hj1', h1⟩ := (h DSub.id).1
+    obtain ⟨j2', hj2', h2⟩ := (h DSub.id).2
     rw [Ty.dsubst_id] at h1 h2
     cases tySteps_nf_eq h1 not_tyStep_u
     cases tySteps_nf_eq h2 not_tyStep_u
-    exact ⟨rfl, hj, univPerBelow_eq_univPer hj⟩
+    subst hj1'
+    exact ⟨hj2'.symm, hj, univPerBelow_eq_univPer hj⟩
   | _ => sem_contra_l TySteps.refl not_tyStep_u
 
 /-! ## 8. Semantic Type Formers for Equivalences (`hfiber`, `isContr`, `isEquivTy`, `equivTy`) -/

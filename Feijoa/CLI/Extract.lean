@@ -105,7 +105,7 @@ theorem extractFromReport_sound
     out.entryDecl ∈ out.report.decls ∧
     parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
     out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-    ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
+    ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
       (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
     (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
     (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
@@ -113,7 +113,7 @@ theorem extractFromReport_sound
         ∀ (xs_host : HostArgs out.prog.sig.inputs) (xs_src : SrcArgs out.prog.sig.inputs),
           RepArgs xs_src xs_host →
           ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
-            ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+            ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
             sh_out.hasErasedInput = false ∧
             sh_out.toIR = some out.prog.sig.output.toIR ∧
             ExtRelSh out.report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
@@ -159,22 +159,27 @@ theorem extractFromReport_sound
                     | ok prog =>
                         rw [hExt] at h
                         injection h with hOut; subst hOut
-                        have hCoreEq : cd.core = ⟨cd.core.ty, .defDecl body⟩ := by
+                        have hEntryLook : report.sig.lookup sym.declId =
+                            some ⟨cd.core.ty, .defDecl body, 0⟩ := by
                           cases hC : cd.core with
-                          | mk ty kind =>
+                          | mk ty kind u =>
                               rw [hC] at hKind
                               dsimp only at hKind
-                              subst hKind; rfl
-                        have hEntryLook : report.sig.lookup sym.declId =
-                            some ⟨cd.core.ty, .defDecl body⟩ := by
-                          rw [← hCdId, hCdLook, hCoreEq]
+                              subst hKind
+                              cases u with
+                              | zero => rw [← hCdId, hCdLook, hC]
+                              | succ u' =>
+                                  have hLookS : report.sig.lookup sym.declId = some ⟨ty, .defDecl body, u' + 1⟩ := by
+                                    rw [← hCdId, hCdLook, hC]
+                                  unfold extractToIRWith at hExt
+                                  rw [hLookS] at hExt; cases hExt
                         have hExtRel := extractToIRWith_sound_erased hSigWf hEntryLook hExt
                         rw [← hCdId] at hExtRel
                         have hNoPreSound : prog.hasErasedInputPreconds = false →
                             ∀ (xs_host : HostArgs prog.sig.inputs) (xs_src : SrcArgs prog.sig.inputs),
                               RepArgs xs_src xs_host →
                               ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
-                                ApplyNoPrecond (.const cd.declId) xs_src t_res ∧
+                                ApplyNoPrecond (.const cd.declId []) xs_src t_res ∧
                                 sh_out.hasErasedInput = false ∧
                                 sh_out.toIR = some prog.sig.output.toIR ∧
                                 ExtRelSh report.sig B_out t_res sh_out (some prog.sig.output.toIR)
@@ -217,7 +222,7 @@ theorem extractFromFiles_sound
     out.entryDecl ∈ out.report.decls ∧
     parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
     out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-    ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
+    ExtRel out.report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
       (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
     (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
     (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
@@ -225,7 +230,7 @@ theorem extractFromFiles_sound
         ∀ (xs_host : HostArgs out.prog.sig.inputs) (xs_src : SrcArgs out.prog.sig.inputs),
           RepArgs xs_src xs_host →
           ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
-            ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+            ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
             sh_out.hasErasedInput = false ∧
             sh_out.toIR = some out.prog.sig.output.toIR ∧
             ExtRelSh out.report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
@@ -286,7 +291,7 @@ theorem extractV2FromFiles_sound
     out.entryDecl ∈ out.v2Report.v1Report.decls ∧
     parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
     out.v2Report.v1Report.sig.lookup out.entryDecl.declId = some out.entryDecl.core ∧
-    ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId)
+    ExtRel out.v2Report.v1Report.sig out.entryDecl.core.ty (.const out.entryDecl.declId [])
       (some out.prog.sig.toIRTy) (out.prog.ir.eval ()) ∧
     (allowErasedAssumptions = false → out.entryDecl.assumptions = []) ∧
     (out.hasErasedInputPreconds = out.prog.hasErasedInputPreconds ∧
@@ -294,7 +299,7 @@ theorem extractV2FromFiles_sound
         ∀ (xs_host : HostArgs out.prog.sig.inputs) (xs_src : SrcArgs out.prog.sig.inputs),
           RepArgs xs_src xs_host →
           ∃ (t_res : Tm 0 0) (B_out : Ty 0 0) (sh_out : EShape),
-            ApplyNoPrecond (.const out.entryDecl.declId) xs_src t_res ∧
+            ApplyNoPrecond (.const out.entryDecl.declId []) xs_src t_res ∧
             sh_out.hasErasedInput = false ∧
             sh_out.toIR = some out.prog.sig.output.toIR ∧
             ExtRelSh out.v2Report.v1Report.sig B_out t_res sh_out (some out.prog.sig.output.toIR)
