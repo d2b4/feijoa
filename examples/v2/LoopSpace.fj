@@ -1,0 +1,321 @@
+module V2.LoopSpace
+
+import V2.Prelude
+
+-- ============================================================================
+-- Part 1: Signed integers `Int := Sum Nat Nat` and the successor equivalence
+--   `inl n` represents `+n`; `inr m` represents `-(m + 1)`.
+-- ============================================================================
+
+def cInt : U 0 := cSum (cNat 0) (cNat 0)
+
+def int0 : Sum Nat Nat := inl zero
+def int1 : Sum Nat Nat := inl (succ zero)
+def int2 : Sum Nat Nat := inl (succ (succ zero))
+def intNeg1 : Sum Nat Nat := inr zero
+
+def succInt (z : Sum Nat Nat) : Sum Nat Nat :=
+  match z with
+  | inl n => inl (succ n)
+  | inr m =>
+      match m with
+      | zero => inl zero
+      | succ k => inr k
+      end
+  end
+
+def predInt (z : Sum Nat Nat) : Sum Nat Nat :=
+  match z with
+  | inl n =>
+      match n with
+      | zero => inr zero
+      | succ k => inl k
+      end
+  | inr m => inr (succ m)
+  end
+
+def secInt (y : Sum Nat Nat) : succInt (predInt y) = y :=
+  match y with
+  | inl n =>
+      match n with
+      | zero => <i> inl zero
+      | succ k => <i> inl (succ k)
+      end
+  | inr m => <i> inr m
+  end
+
+def retInt (x : Sum Nat Nat) : predInt (succInt x) = x :=
+  match x with
+  | inl n => <i> inl n
+  | inr m =>
+      match m with
+      | zero => <i> inr zero
+      | succ k => <i> inr (succ k)
+      end
+  end
+
+def cohInt (x : Sum Nat Nat) : (<i> succInt ((retInt x) @ i)) = secInt (succInt x) :=
+  match x with
+  | inl n => <j> <i> inl (succ n)
+  | inr m =>
+      match m with
+      | zero => <j> <i> inl zero
+      | succ k => <j> <i> inr k
+      end
+  end
+
+def succPredIntEquiv : Equiv cInt cInt :=
+  haEquiv succInt predInt secInt retInt cohInt
+
+def uaSuccInt : Path (U 0) cInt cInt :=
+  ua succPredIntEquiv
+
+-- ============================================================================
+-- Part 2: Universal cover `helix`, `encode`, `winding`, and loop algebra
+-- ============================================================================
+
+def helix (x : S1) : U 0 :=
+  match x with
+  | base => cInt
+  | loop i => uaSuccInt @ i
+  end
+
+def encode (x : S1) (p : base = x) : helix x :=
+  coe (i. helix (p @ i)) 0 1 int0
+
+def winding (p : base = base) : Sum Nat Nat :=
+  encode base p
+
+def reflBase : base = base := <i> base
+def loopPath : base = base := <i> loop i
+
+def compWithLoop (p : base = base) : base = base :=
+  <i> hcom S1 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> base | i = 1 -> loop j]] (p @ i)
+
+def compWithInv (p : base = base) : base = base :=
+  <i> hcom S1 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> base | i = 1 -> loop j]] (p @ i)
+
+def invLoop : base = base := compWithInv reflBase
+def loop2 : base = base := compWithLoop loopPath
+def loopCancel : base = base := compWithInv loopPath
+
+-- 2D cubical fillers: `compWithLoop` and `compWithInv` are strict inverses up to path
+theorem compLoopInv (p : base = base) : compWithLoop (compWithInv p) = p :=
+  <m> <i>
+    hcom S1 m 1
+      [i = 0 \/ i = 1 -> j. split [i = 0 -> base | i = 1 -> loop j]]
+      (hcom S1 1 m [i = 0 \/ i = 1 -> j. split [i = 0 -> base | i = 1 -> loop j]] (p @ i))
+
+theorem compInvLoop (p : base = base) : p = compWithInv (compWithLoop p) :=
+  <m> <i>
+    hcom S1 m 0
+      [i = 0 \/ i = 1 -> j. split [i = 0 -> base | i = 1 -> loop j]]
+      (hcom S1 0 m [i = 0 \/ i = 1 -> j. split [i = 0 -> base | i = 1 -> loop j]] (p @ i))
+
+-- ============================================================================
+-- Part 3: `decode : (x : S1) -> helix x -> (base = x)` & `decodeEncode`
+-- ============================================================================
+
+def decodePos (n : Nat) : base = base :=
+  match n with
+  | zero => reflBase
+  | succ k => compWithLoop (decodePos k)
+  end
+
+def decodeNeg (m : Nat) : base = base :=
+  match m with
+  | zero => compWithInv reflBase
+  | succ k => compWithInv (decodeNeg k)
+  end
+
+def decodeBase (z : Sum Nat Nat) : base = base :=
+  match z with
+  | inl n => decodePos n
+  | inr m => decodeNeg m
+  end
+
+def fillLoop (p : base = base) : PathP (m. base = loop m) p (compWithLoop p) :=
+  <m> <j> hcom S1 0 m [j = 0 \/ j = 1 -> k. split [j = 0 -> base | j = 1 -> loop k]] (p @ j)
+
+def fillInvLoop (p : base = base) : PathP (m. base = loop m) (compWithInv p) p :=
+  <m> <j> hcom S1 1 m [j = 0 \/ j = 1 -> k. split [j = 0 -> base | j = 1 -> loop k]] (p @ j)
+
+theorem decodePredSucc (z : Sum Nat Nat) : compWithInv (decodeBase (succInt z)) = decodeBase z :=
+  match z with
+  | inl n => sym (compInvLoop (decodePos n))
+  | inr m =>
+      match m with
+      | zero => <i> decodeNeg zero
+      | succ k => <i> decodeNeg (succ k)
+      end
+  end
+
+def decode (x : S1) : helix x -> (base = x) :=
+  s1Rec (y. helix y -> (base = y))
+    decodeBase
+    (i. fun (u : uaSuccInt @ i) =>
+      <j> hcom S1 0 1
+            [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
+              k. split
+                [ i = 0 \/ i = 1 ->
+                    split
+                      [ i = 0 -> ((decodePredSucc u) @ k) @ j
+                      | i = 1 -> (decodeBase u) @ j
+                      ]
+                | j = 0 \/ j = 1 ->
+                    split
+                      [ j = 0 -> base
+                      | j = 1 -> loop i
+                      ]
+                ]]
+            (((fillInvLoop
+                (decodeBase
+                  (unglue [i = 0 \/ i = 1 -> split [i = 0 -> succPredIntEquiv | i = 1 -> idEquiv cInt]]
+                    (Sum Nat Nat) u))) @ i) @ j))
+    x
+
+-- Retraction: `decodeBase (winding p) = p` (1-line transport along Cartesian connection `conn0`)
+theorem decodeEncode (x : S1) (p : base = x) : decode x (encode x p) = p :=
+  coe (m. decode (p @ m) (encode (p @ m) ((conn0 p) @ m)) = ((conn0 p) @ m)) 0 1 (<k> reflBase)
+
+theorem decodeEncodeBase (p : base = base) : decodeBase (winding p) = p :=
+  decodeEncode base p
+
+-- ============================================================================
+-- Part 4: Section `encodeDecode : (z : Int) -> winding (decodeBase z) = z`
+-- ============================================================================
+
+theorem coe_uaSuccInt (z : Sum Nat Nat) : coe (m. uaSuccInt @ m) 0 1 z =[Sum Nat Nat] succInt z :=
+  sym (uaBeta succPredIntEquiv z)
+
+theorem coe_uaSuccInt_inv (z : Sum Nat Nat) : coe (m. uaSuccInt @ m) 1 0 z =[Sum Nat Nat] predInt z :=
+  let u : Sum Nat Nat := coe (m. uaSuccInt @ m) 1 0 z in
+  trans
+    (sym (retInt u))
+    (ap predInt (trans (sym (coe_uaSuccInt u)) (coeCancel uaSuccInt z)))
+
+theorem winding_compWithLoop (p : base = base) : winding (compWithLoop p) = succInt (winding p) :=
+  let step : coe (m. uaSuccInt @ m) 0 1 (winding p) =[Sum Nat Nat] winding (compWithLoop p) :=
+    <i> coe (m. uaSuccInt @ m) i 1 (encode (loop i) ((fillLoop p) @ i))
+  in
+  trans (sym step) (coe_uaSuccInt (winding p))
+
+theorem winding_compWithInv (p : base = base) : winding (compWithInv p) = predInt (winding p) :=
+  let step : winding (compWithInv p) =[Sum Nat Nat] coe (m. uaSuccInt @ m) 1 0 (winding p) :=
+    <i> coe (m. uaSuccInt @ m) i 0 (encode (loop i) ((fillInvLoop p) @ i))
+  in
+  trans step (coe_uaSuccInt_inv (winding p))
+
+theorem encodeDecodePos (n : Nat) : winding (decodePos n) = inl n :=
+  match n with
+  | zero => <i> int0
+  | succ k => trans (winding_compWithLoop (decodePos k)) (ap succInt (encodeDecodePos k))
+  end
+
+theorem encodeDecodeNeg (m : Nat) : winding (decodeNeg m) = inr m :=
+  match m with
+  | zero => <i> intNeg1
+  | succ k => trans (winding_compWithInv (decodeNeg k)) (ap predInt (encodeDecodeNeg k))
+  end
+
+theorem encodeDecode (z : Sum Nat Nat) : winding (decodeBase z) = z :=
+  match z with
+  | inl n => encodeDecodePos n
+  | inr m => encodeDecodeNeg m
+  end
+
+-- ============================================================================
+-- Part 5: Constructive h-set proof for `Int = Sum Nat Nat` (zero axioms)
+-- ============================================================================
+
+def IntCode (x y : Sum Nat Nat) : U 0 :=
+  match x with
+  | inl m =>
+      match y with
+      | inl n => NatCode m n
+      | inr _ => cEmpty 0
+      end
+  | inr m =>
+      match y with
+      | inl _ => cEmpty 0
+      | inr n => NatCode m n
+      end
+  end
+
+theorem isPropIntCode (x y : Sum Nat Nat) : Pi (a b : IntCode x y) -> a = b :=
+  match x with
+  | inl m =>
+      match y with
+      | inl n => fun a b => isPropNatCode m n a b
+      | inr k => fun a b => emptyRec _ a
+      end
+  | inr m =>
+      match y with
+      | inl k => fun a b => emptyRec _ a
+      | inr n => fun a b => isPropNatCode m n a b
+      end
+  end
+
+def intCodeRefl (x : Sum Nat Nat) : IntCode x x :=
+  match x with
+  | inl n => natCodeRefl n
+  | inr m => natCodeRefl m
+  end
+
+def intEncode (x y : Sum Nat Nat) (p : x = y) : IntCode x y :=
+  coe (i. IntCode x (p @ i)) 0 1 (intCodeRefl x)
+
+def intDecode (x y : Sum Nat Nat) : IntCode x y -> x = y :=
+  match x with
+  | inl m =>
+      match y with
+      | inl n => fun c => <i> inl ((natDecode m n c) @ i)
+      | inr k => fun e => emptyRec _ e
+      end
+  | inr m =>
+      match y with
+      | inl k => fun e => emptyRec _ e
+      | inr n => fun c => <i> inr ((natDecode m n c) @ i)
+      end
+  end
+
+theorem intDecodeRefl (x : Sum Nat Nat) : intDecode x x (intCodeRefl x) = (<i> x) :=
+  match x with
+  | inl n => <j> <i> inl (((natDecodeRefl n) @ j) @ i)
+  | inr m => <j> <i> inr (((natDecodeRefl m) @ j) @ i)
+  end
+
+theorem intDecodeEncode (x y : Sum Nat Nat) (p : x = y) : intDecode x y (intEncode x y p) = p :=
+  let baseEq : intDecode x x (intEncode x x (<i> x)) = (<i> x) :=
+    trans (ap (intDecode x x) (isPropIntCode x x (intEncode x x (<i> x)) (intCodeRefl x))) (intDecodeRefl x)
+  in
+  coe (i. intDecode x (p @ i) (intEncode x (p @ i) ((conn0 p) @ i)) = ((conn0 p) @ i)) 0 1 baseEq
+
+theorem isSetInt (x y : Sum Nat Nat) (p q : x = y) : p = q :=
+  trans
+    (sym (intDecodeEncode x y p))
+    (trans
+      (ap (intDecode x y) (isPropIntCode x y (intEncode x y p) (intEncode x y q)))
+      (intDecodeEncode x y q))
+
+-- ============================================================================
+-- Part 6: Flagship Theorem — Full Loop-Space Equivalence `Ω¹(S¹) ≃ ℤ`!
+-- ============================================================================
+
+theorem loopSpaceCoh (p : base = base) :
+  (<i> winding ((decodeEncodeBase p) @ i)) = encodeDecode (winding p) :=
+  isSetInt (winding (decodeBase (winding p))) (winding p)
+    (<i> winding ((decodeEncodeBase p) @ i))
+    (encodeDecode (winding p))
+
+def loopSpaceEquiv : Equiv (cPathP (_. cS1 0) base base) cInt :=
+  haEquiv winding decodeBase encodeDecode decodeEncodeBase loopSpaceCoh
+
+-- Object-language failure of UIP (`loopPath ≠ reflBase`) & extractable winding computations
+theorem loop_ne_refl (p : loopPath = reflBase) : Empty :=
+  coe (i. IntCode (winding (p @ i)) int0) 1 0 tt
+
+def windLoop2 : Sum Nat Nat := winding loop2
+def windDecodePos3 : Sum Nat Nat := winding (decodeBase (inl (succ (succ (succ zero)))))
+def windDecodeNeg2 : Sum Nat Nat := winding (decodeBase (inr (succ zero)))
+def windRoundTrip (z : Sum Nat Nat) : Sum Nat Nat := winding (decodeBase z)

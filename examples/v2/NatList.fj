@@ -1,0 +1,118 @@
+module V2.NatList
+
+import V2.Prelude
+
+-- Natural-number addition and commutativity (via surface `match` + batch cubical tactics)
+def add (m n : Nat) : Nat :=
+  match m with
+  | zero => n
+  | succ k => succ (add k n)
+  end
+
+theorem add_zero_right (n : Nat) : add n zero = n := by {
+  induction n;
+  rfl;
+  ap (fun (z : Nat) => succ z);
+  exact ih
+}
+
+theorem add_succ_right (m n : Nat) : add m (succ n) = succ (add m n) := by {
+  induction m;
+  rfl;
+  ap (fun (z : Nat) => succ z);
+  exact ih
+}
+
+theorem add_comm (m n : Nat) : add m n = add n m := by {
+  induction m;
+  sym;
+  exact add_zero_right n;
+  rewrite add_succ_right n m;
+  ap (fun (z : Nat) => succ z);
+  exact ih
+}
+
+-- Certified commutative addition: transports `(add m n, refl)` along `add_comm m n`.
+-- Stage 1 extraction erases both `coe` and the `PathP` certificate to a pure `Nat -> Nat -> Nat` binary.
+def certAddComm (m n : Nat) : Sigma (s : Nat) * (add n m = s) :=
+  coe (i. Sigma (s : Nat) * (((add_comm m n) @ i) = s)) 0 1 (add m n, <i> add m n)
+
+-- Polymorphic list operations with implicit `{A B : U 0}` type parameters
+def length {A : U 0} (xs : List A) : Nat :=
+  match xs with
+  | nil => zero
+  | cons _ t => succ (length t)
+  end
+
+def append {A : U 0} (xs ys : List A) : List A :=
+  match xs with
+  | nil => ys
+  | cons h t => cons h (append t ys)
+  end
+
+def map {A B : U 0} (f : A -> B) (xs : List A) : List B :=
+  match xs with
+  | nil => nil
+  | cons h t => cons (f h) (map f t)
+  end
+
+def snoc {A : U 0} (xs : List A) (x : A) : List A :=
+  match xs with
+  | nil => cons x nil
+  | cons h t => cons h (snoc t x)
+  end
+
+def reverse {A : U 0} (xs : List A) : List A :=
+  match xs with
+  | nil => nil
+  | cons h t => snoc (reverse t) h
+  end
+
+def flatten {A : U 0} (xss : List (List A)) : List A :=
+  match xss with
+  | nil => nil
+  | cons h t => append h (flatten t)
+  end
+
+-- Polymorphic list theorems proved with batch cubical tactics (zero assumptions)
+theorem append_nil_right {A : U 0} (xs : List A) : append xs nil = xs := by {
+  induction xs;
+  rfl;
+  ap (fun (r : List A) => cons h r);
+  exact ih
+}
+
+theorem append_assoc {A : U 0} (xs ys zs : List A) :
+  append (append xs ys) zs = append xs (append ys zs) := by {
+  induction xs;
+  rfl;
+  ap (fun (r : List A) => cons h r);
+  exact ih
+}
+
+theorem length_append {A : U 0} (xs ys : List A) :
+  length (append xs ys) = add (length xs) (length ys) := by {
+  induction xs;
+  rfl;
+  ap (fun (z : Nat) => succ z);
+  exact ih
+}
+
+theorem length_map {A B : U 0} (f : A -> B) (xs : List A) :
+  length (map f xs) = length xs := by {
+  induction xs;
+  rfl;
+  ap (fun (z : Nat) => succ z);
+  exact ih
+}
+
+-- Monomorphic extractable instantiations (zero-overhead native C via `feijoa extract`)
+def lengthNat (xs : List Nat) : Nat := length xs
+def appendNat (xs ys : List Nat) : List Nat := append xs ys
+def mapSucc (xs : List Nat) : List Nat := map (fun (n : Nat) => succ n) xs
+def reverseNat (xs : List Nat) : List Nat := reverse xs
+def flattenNat (xss : List (List Nat)) : List Nat := flatten xss
+
+def certAppend (xs ys : List Nat) :
+  Sigma (zs : List Nat) * (lengthNat zs = add (lengthNat xs) (lengthNat ys)) :=
+  (appendNat xs ys, length_append xs ys)

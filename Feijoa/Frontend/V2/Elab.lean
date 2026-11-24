@@ -133,7 +133,7 @@ def insertImplicits (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) 
             let (st1, m) := freshMeta st d Φ lctx.length (some A)
             insertImplicits fuel globals curMod impMods d Φ lctx st1
               (.binOp .app f m) (B.tsubst1 0 m) none
-        | ty' => (st, f, ty')
+        | _ => (st, f, ty)
 
 /-- Active structural self-recursion context inside a `match` on `Nat` or `List`. -/
 structure ActiveRec where
@@ -877,7 +877,9 @@ mutual
                   { name := rName, ty := C } :: { name := k, ty := .leaf .nat } :: lctx
                 let envRec :=
                   match scrutName? with
-                  | some sn => { env with activeRec? := some ⟨sn, k, rName⟩ }
+                  | some sn =>
+                      if env.allParams.any (nameEq · sn) then { env with activeRec? := some ⟨sn, k, rName⟩ }
+                      else env
                   | none => env
                 let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
                 let (st4, s', _) ← elabV2Term fuel envRec dctx Φ stepCtx st3 s (some stepExp)
@@ -899,7 +901,9 @@ mutual
                   { name := h, ty := A } :: lctx
                 let envRec :=
                   match scrutName? with
-                  | some sn => { env with activeRec? := some ⟨sn, t, rName⟩ }
+                  | some sn =>
+                      if env.allParams.any (nameEq · sn) then { env with activeRec? := some ⟨sn, t, rName⟩ }
+                      else env
                   | none => env
                 let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
                 let (st4, c', _) ← elabV2Term fuel envRec dctx Φ stepCtx st3 c (some stepExp)

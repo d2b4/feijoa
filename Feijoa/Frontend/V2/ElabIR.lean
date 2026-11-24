@@ -706,49 +706,64 @@ def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Optio
   let entry : MetaEntry := { id := id, d := d, Φ := Φ, n := n, ty? := ty?, sol := none }
   ({ st with metas := entry :: st.metas, nextId := id + 1 }, .emeta id ds ts)
 
-/-- Unfold all solved metavariables in `t` up to `fuel`. -/
+/-- One structural pass unfolding solved metavariables across unbounded AST depth;
+    calls `expand` only when a solved meta body itself may contain chained metas. -/
+def zonkStep (expand : ETm → ETm) (st : ElabState) : ETm → ETm
+  | .leaf l => .leaf l
+  | .lvar idx => .lvar idx
+  | .loop r => .loop r
+  | .unOp op a => .unOp op (zonkStep expand st a)
+  | .binOp op a b => .binOp op (zonkStep expand st a) (zonkStep expand st b)
+  | .pi m x A B => .pi m x (zonkStep expand st A) (zonkStep expand st B)
+  | .sigma x A B => .sigma x (zonkStep expand st A) (zonkStep expand st B)
+  | .pathP i A a0 a1 => .pathP i (zonkStep expand st A) (zonkStep expand st a0) (zonkStep expand st a1)
+  | .cPi x a b => .cPi x (zonkStep expand st a) (zonkStep expand st b)
+  | .cSigma x a b => .cSigma x (zonkStep expand st a) (zonkStep expand st b)
+  | .cPathP i a a0 a1 => .cPathP i (zonkStep expand st a) (zonkStep expand st a0) (zonkStep expand st a1)
+  | .lam x A b => .lam x (zonkStep expand st A) (zonkStep expand st b)
+  | .plam i b => .plam i (zonkStep expand st b)
+  | .papp p r => .papp (zonkStep expand st p) r
+  | .split φ a ψ b => .split φ (zonkStep expand st a) ψ (zonkStep expand st b)
+  | .glue φ T e B => .glue φ (zonkStep expand st T) (zonkStep expand st e) (zonkStep expand st B)
+  | .cGlue φ a e b => .cGlue φ (zonkStep expand st a) (zonkStep expand st e) (zonkStep expand st b)
+  | .glueTm φ T e u B a =>
+      .glueTm φ (zonkStep expand st T) (zonkStep expand st e) (zonkStep expand st u)
+        (zonkStep expand st B) (zonkStep expand st a)
+  | .unglue φ e B g => .unglue φ (zonkStep expand st e) (zonkStep expand st B) (zonkStep expand st g)
+  | .com i A r r' φ j u b =>
+      .com i (zonkStep expand st A) r r' φ j (zonkStep expand st u) (zonkStep expand st b)
+  | .fhcom A r r' φ j u b =>
+      .fhcom (zonkStep expand st A) r r' φ j (zonkStep expand st u) (zonkStep expand st b)
+  | .coe i A r r' b => .coe i (zonkStep expand st A) r r' (zonkStep expand st b)
+  | .hcom A r r' φ j u b =>
+      .hcom (zonkStep expand st A) r r' φ j (zonkStep expand st u) (zonkStep expand st b)
+  | .emptyRec x C u => .emptyRec x (zonkStep expand st C) (zonkStep expand st u)
+  | .boolRec x C u u0 u1 =>
+      .boolRec x (zonkStep expand st C) (zonkStep expand st u) (zonkStep expand st u0) (zonkStep expand st u1)
+  | .natRec x C z0 k r s u =>
+      .natRec x (zonkStep expand st C) (zonkStep expand st z0) k r (zonkStep expand st s) (zonkStep expand st u)
+  | .sumRec x C a u0 b v u =>
+      .sumRec x (zonkStep expand st C) a (zonkStep expand st u0) b (zonkStep expand st v) (zonkStep expand st u)
+  | .listRec x C z0 h t' r col xs =>
+      .listRec x (zonkStep expand st C) (zonkStep expand st z0) h t' r
+        (zonkStep expand st col) (zonkStep expand st xs)
+  | .s1Rec x C b i l sc =>
+      .s1Rec x (zonkStep expand st C) (zonkStep expand st b) i (zonkStep expand st l) (zonkStep expand st sc)
+  | .emeta id ds ts =>
+      let ts' := ts.map (zonkStep expand st)
+      match lookupMeta st id with
+      | some m =>
+          match m.sol with
+          | some sol => expand (sol.instSpine ds ts')
+          | none => .emeta id ds ts'
+      | none => .emeta id ds ts'
+
+/-- Unfold all solved metavariables in `t` across unbounded AST depth, bounding meta-chain
+    expansion depth by `fuel`. -/
 def zonk (fuel : Nat) (st : ElabState) (t : ETm) : ETm :=
   match fuel with
   | 0 => t
-  | fuel + 1 =>
-      let z := zonk fuel st
-      match t with
-      | .leaf l => .leaf l
-      | .lvar idx => .lvar idx
-      | .loop r => .loop r
-      | .unOp op a => .unOp op (z a)
-      | .binOp op a b => .binOp op (z a) (z b)
-      | .pi m x A B => .pi m x (z A) (z B)
-      | .sigma x A B => .sigma x (z A) (z B)
-      | .pathP i A a0 a1 => .pathP i (z A) (z a0) (z a1)
-      | .cPi x a b => .cPi x (z a) (z b)
-      | .cSigma x a b => .cSigma x (z a) (z b)
-      | .cPathP i a a0 a1 => .cPathP i (z a) (z a0) (z a1)
-      | .lam x A b => .lam x (z A) (z b)
-      | .plam i b => .plam i (z b)
-      | .papp p r => .papp (z p) r
-      | .split φ a ψ b => .split φ (z a) ψ (z b)
-      | .glue φ T e B => .glue φ (z T) (z e) (z B)
-      | .cGlue φ a e b => .cGlue φ (z a) (z e) (z b)
-      | .glueTm φ T e u B a => .glueTm φ (z T) (z e) (z u) (z B) (z a)
-      | .unglue φ e B g => .unglue φ (z e) (z B) (z g)
-      | .com i A r r' φ j u b => .com i (z A) r r' φ j (z u) (z b)
-      | .fhcom A r r' φ j u b => .fhcom (z A) r r' φ j (z u) (z b)
-      | .coe i A r r' b => .coe i (z A) r r' (z b)
-      | .hcom A r r' φ j u b => .hcom (z A) r r' φ j (z u) (z b)
-      | .emptyRec x C u => .emptyRec x (z C) (z u)
-      | .boolRec x C u u0 u1 => .boolRec x (z C) (z u) (z u0) (z u1)
-      | .natRec x C z0 k r s u => .natRec x (z C) (z z0) k r (z s) (z u)
-      | .sumRec x C a u0 b v u => .sumRec x (z C) a (z u0) b (z v) (z u)
-      | .listRec x C z0 h t' r col xs => .listRec x (z C) (z z0) h t' r (z col) (z xs)
-      | .s1Rec x C b i l sc => .s1Rec x (z C) (z b) i (z l) (z sc)
-      | .emeta id ds ts =>
-          match lookupMeta st id with
-          | some m =>
-              match m.sol with
-              | some sol => z (sol.instSpine ds (ts.map z))
-              | none => .emeta id ds (ts.map z)
-          | none => .emeta id ds (ts.map z)
+  | fuel + 1 => zonkStep (zonk fuel st) st t
 
 /-! ## 6. Canonical `ETm → SExpr` Emission (Rejecting Any Unsolved Meta) -/
 

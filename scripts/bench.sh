@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible Feijoa v1 (F1-F4) benchmark harness.
+# Reproducible Feijoa (F1-F4, V1/V2) benchmark harness.
 # Usage:
 #   bash scripts/bench.sh                # default: WARMUP=1 RUNS=5 HOT_ITERS=20000000
 #   RUNS=15 HOT_ITERS=50000000 bash scripts/bench.sh
@@ -20,7 +20,7 @@ toolchain="$(lean --print-prefix)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-echo "Feijoa v1 Benchmark Harness"
+echo "Feijoa Benchmark Harness (F1-F4, V1/V2)"
 echo "  commit:    $(git rev-parse --short HEAD)"
 echo "  lean:      $(lean --version | head -n 1)"
 echo "  host:      $(uname -srm)"
@@ -63,7 +63,7 @@ def bench_cmd(cmd, cwd=None, env=None):
         last_out = r.stdout
     return statistics.median(times), min(times), max(times), last_out
 
-print("==> 1. Compiled CLI `feijoa check --json` (elapsed ms: median, min-max)")
+print("==> 1. Compiled CLI `feijoa check --json` (V2 default vs. --v1-strict overhead: median ms)")
 examples = [
     "examples/NatAdd.fj",
     "examples/Funext.fj",
@@ -75,13 +75,41 @@ examples = [
     "examples/BinNat.fj",
     "examples/Circle.fj",
 ]
-print(f"  {'File':<25} {'Mods':>4} {'Decls':>5} {'Median (ms)':>12} {'Range (ms)':>18}")
+print(f"  {'File':<25} {'Mods':>4} {'Decls':>5} {'V1-strict (ms)':>15} {'V2 (ms)':>10} {'Ratio':>8}")
 for ex in examples:
-    med, lo, hi, out = bench_cmd([feijoa, "check", "--json", ex])
-    d = json.loads(out.decode("utf-8"))
-    assert d["status"] == "ok", d
-    assert all(decl["assumptions"] == [] for decl in d["declarations"]), d
-    print(f"  {ex:<25} {len(d['modules']):>4} {len(d['declarations']):>5} {med:>12.2f} {f'{lo:.2f}-{hi:.2f}':>18}")
+    med1, _, _, out1 = bench_cmd([feijoa, "check", "--v1-strict", "--json", ex])
+    med2, _, _, out2 = bench_cmd([feijoa, "check", "--json", ex])
+    d1 = json.loads(out1.decode("utf-8"))
+    d2 = json.loads(out2.decode("utf-8"))
+    assert d1["status"] == "ok" and d2["status"] == "ok", (d1, d2)
+    assert len(d1["declarations"]) == len(d2["declarations"]), (ex, d1, d2)
+    assert all(decl["assumptions"] == [] for decl in d2["declarations"]), d2
+    ratio = med2 / med1 if med1 > 0 else 0.0
+    print(f"  {ex:<25} {len(d2['modules']):>4} {len(d2['declarations']):>5} {med1:>15.2f} {med2:>10.2f} {ratio:>7.3f}x")
+
+print("\n==> 1b. V2 Flagship Library (`examples/v2/`, incl. zero-assumption Ω¹(S¹) ≃ ℤ) & --emit-v1 -> --v1-strict")
+v2_dir = os.path.join(scratch, "v2_emitted")
+os.makedirs(v2_dir, exist_ok=True)
+v2_examples = [
+    ("examples/v2/Prelude.fj", "Prelude.fj"),
+    ("examples/v2/NatList.fj", "NatList.fj"),
+    ("examples/v2/LoopSpace.fj", "LoopSpace.fj"),
+]
+print(f"  {'V2 File':<28} {'Mods':>4} {'Decls':>5} {'V2 med (ms)':>12} {'Emit->V1 (ms)':>14} {'V2/V1':>8}")
+for v2_src, emit_name in v2_examples:
+    med_v2, _, _, out_v2 = bench_cmd([feijoa, "check", "--json", v2_src])
+    d_v2 = json.loads(out_v2.decode("utf-8"))
+    assert d_v2["status"] == "ok", d_v2
+    assert all(decl["assumptions"] == [] for decl in d_v2["declarations"]), d_v2
+    r_emit = subprocess.run([feijoa, "check", "--emit-v1", v2_src], capture_output=True, check=True)
+    emit_path = os.path.join(v2_dir, emit_name)
+    with open(emit_path, "wb") as f:
+        f.write(r_emit.stdout)
+    med_v1, _, _, out_v1 = bench_cmd([feijoa, "check", "--v1-strict", "--json", "--root", v2_dir, emit_path])
+    d_v1 = json.loads(out_v1.decode("utf-8"))
+    assert d_v1["status"] == "ok" and len(d_v1["declarations"]) == len(d_v2["declarations"]), (v2_src, d_v1, d_v2)
+    r_v2v1 = med_v2 / med_v1 if med_v1 > 0 else 0.0
+    print(f"  {v2_src:<28} {len(d_v2['modules']):>4} {len(d_v2['declarations']):>5} {med_v2:>12.2f} {med_v1:>14.2f} {r_v2v1:>7.3f}x")
 
 print("\n==> 2. Standalone zero-import native C extraction & execution (elapsed ms: median, min-max)")
 list_20k = json.dumps([list(range(20000))])
@@ -101,6 +129,10 @@ extract_cases = [
     ("examples/Circle.fj", "Examples.Circle.windLoop2", "[]", '{"inl":2}', False),
     ("examples/Circle.fj", "Examples.Circle.windLoopCancel", "[]", '{"inl":0}', False),
     ("examples/Circle.fj", "Examples.Circle.windChoice", "[false]", '{"inr":0}', False),
+    ("examples/v2/NatList.fj", "V2.NatList.certAddComm", "[500000, 1]", "500001", False),
+    ("examples/v2/NatList.fj", "V2.NatList.certAppend", "[[1,2,3],[4,5]]", "[1,2,3,4,5]", False),
+    ("examples/v2/LoopSpace.fj", "V2.LoopSpace.windDecodePos3", "[]", '{"inl":3}', False),
+    ("examples/v2/LoopSpace.fj", "V2.LoopSpace.windDecodeNeg2", "[]", '{"inr":1}', False),
 ]
 print(f"  {'Entry':<34} {'Extract (ms)':>13} {'Run med (ms)':>13} {'Run range (ms)':>16}")
 for idx, (src, entry, inp, expected, from_file) in enumerate(extract_cases):

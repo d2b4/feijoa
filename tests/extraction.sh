@@ -1065,4 +1065,88 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 
+echo "  -> Testing M5.5 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj; do
+  lake exe feijoa check --json "$v2ex" > "$scratch/v2_ex.json"
+  python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "ok", (sys.argv[2], d)
+assert all(decl["assumptions"] == [] for decl in d["declarations"]), (sys.argv[2], d)
+if sys.argv[2].endswith("LoopSpace.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert "V2.LoopSpace.loopSpaceEquiv" in names, names
+    assert "V2.LoopSpace.decodeEncode" in names and "V2.LoopSpace.encodeDecode" in names, names
+    assert "V2.LoopSpace.isSetInt" in names and "V2.LoopSpace.loop_ne_refl" in names, names
+PY
+  # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
+  set +e
+  lake exe feijoa check --v1-strict "$v2ex" > /dev/null 2>&1
+  rc_strict=$?
+  set -e
+  if [[ "$rc_strict" -ne 1 ]]; then
+    echo "ERROR: expected --v1-strict to reject $v2ex with exit 1, got $rc_strict" >&2
+    exit 1
+  fi
+done
+
+# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 3 `examples/v2/` modules
+mkdir -p "$scratch/v2_emitted"
+lake exe feijoa check --emit-v1 examples/v2/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
+lake exe feijoa check --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
+lake exe feijoa check --emit-v1 examples/v2/LoopSpace.fj > "$scratch/v2_emitted/LoopSpace.fj"
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/NatList.fj" > /dev/null
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/LoopSpace.fj" > /dev/null
+
+# Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
+lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
+lake env lean "$scratch/VerifyV2CertAddComm.lean"
+lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/VerifyV2CertAppend.lean"
+lake env lean "$scratch/VerifyV2CertAppend.lean"
+lake exe feijoa extract --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/VerifyV2Pos3.lean"
+lake env lean "$scratch/VerifyV2Pos3.lean"
+lake exe feijoa extract --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/VerifyV2Neg2.lean"
+lake env lean "$scratch/VerifyV2Neg2.lean"
+
+lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
+lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
+lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windLoop2 --output "$scratch/V2WindLoop2.lean"
+lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/V2WindPos3.lean"
+lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/V2WindNeg2.lean"
+
+(
+  cd "$scratch"
+  unset LEAN_PATH LEAN_SRC_PATH
+  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2; do
+    lean -c "${name}.c" "${name}.lean"
+    leanc -o "$name" "${name}.c"
+  done
+  out_add="$(./V2CertAddComm '[500000, 1]')"
+  out_app="$(./V2CertAppend '[[1, 2, 3], [4, 5]]')"
+  out_l2="$(./V2WindLoop2 '[]')"
+  out_p3="$(./V2WindPos3 '[]')"
+  out_n2="$(./V2WindNeg2 '[]')"
+  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' ]]; then
+    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2" >&2
+    exit 1
+  fi
+)
+
+# Negative extraction check: open `natRec` over `S1` (`windRoundTrip`) rejected with LIVE_CUBICAL_OP
+set +e
+lake exe feijoa extract --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
+rc_live=$?
+set -e
+if [[ "$rc_live" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for V2.LoopSpace.windRoundTrip LIVE_CUBICAL_OP, got $rc_live" >&2
+  exit 1
+fi
+python3 - "$scratch/v2_live_s1.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    d = json.load(f)
+assert d["status"] == "error" and d["stage"] == "extract" and d["code"] == "LIVE_CUBICAL_OP", d
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."

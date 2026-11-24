@@ -1,5 +1,7 @@
 # `V2` Certifying Ergonomic Elaborator & Tactics
 
+> **Status (2026-11-23):** **Implemented and verified across Phase 5 (`M5.0`–`M5.5`).** All 11 total modules (`5,213` LOC under `Feijoa/Frontend/V2/`), `Feijoa/CLI/`, `Main.lean`, `FeijoaTests/V2.lean`, `tests/extraction.sh`, and the flagship `examples/v2/` library (including the zero-assumption proof of **`Ω¹(S¹) ≃ ℤ`** in [`examples/v2/LoopSpace.fj`](../../examples/v2/LoopSpace.fj)) pass all 7 gates of `scripts/verify.sh` with zero edits to `Feijoa/Syntax/`–`Feijoa/Extract/` and `Feijoa.Frontend.V2.checkV2CharModules_sound` strictly within `[propext, Quot.sound]`.
+
 This document specifies Feijoa's **Version 2 (`V2`) front end** (`Feijoa/Frontend/V2/`): an ergonomic surface language, scoped cubical metavariable elaborator, pattern-matching compiler, and batch tactic engine backed by a small **verified statement- and definition-body-skeleton validator** and Feijoa's existing verified `V1` checker ([ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary), [ADR-15](../decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)).
 
 The core rule of `V2` is **zero kernel expansion**: `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, and `Feijoa/Extract/` remain untouched. Every `V2` feature lowers into canonical `V1` `SModule` AST (and optionally prints canonical `V1` `.fj` source via `--emit-v1`), validated first for structural correspondence against what the author wrote and then checked by the verified `F1`–`F4` cubical kernel.

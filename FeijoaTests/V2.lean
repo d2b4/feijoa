@@ -522,4 +522,38 @@ private def goalsInspectSrc : String :=
       | _ => false
   | .error _ => false
 
+-- 21. `M5.5` regression: unbounded AST depth `zonk` (> 16 nested nodes), nested `match` preserving
+--     outer structural recursion, and `insertImplicits` preserving folded type aliases
+private def v2M55RegSrc : String :=
+  "module V2M55Reg\n\
+   def idPoly {A : U 0} (x : A) : A := x\n\
+   def deepZonk (n : Nat) : Nat :=\n\
+     succ (succ (succ (succ (succ (succ (succ (succ (succ (succ\n\
+     (succ (succ (succ (succ (succ (succ (succ (succ (idPoly n))))))))))))))))))\n\
+   def NatEqCode (m : Nat) : Nat -> U 0 :=\n\
+     match m with\n\
+     | zero => fun n => match n with | zero => cUnit 0 | succ _ => cEmpty 0 end\n\
+     | succ m1 => fun n => natRec (_. U 0) (cEmpty 0) (n1 _. NatEqCode m1 n1) n\n\
+     end\n\
+   theorem propCode (m : Nat) : Pi (n : Nat) -> Pi (a b : NatEqCode m n) -> a = b :=\n\
+     match m with\n\
+     | zero => fun n =>\n\
+         match n with | zero => fun a b => <i> tt | succ k => fun a b => emptyRec _ a end\n\
+     | succ m1 => fun n =>\n\
+         match n with | zero => fun a b => emptyRec _ a | succ n1 => fun a b => propCode m1 n1 a b end\n\
+     end\n"
+
+#guard match checkV2Files (fun k => if k == "V2M55Reg" then some v2M55RegSrc else none) "V2M55Reg" 128 with
+  | .ok rep => rep.v1Report.decls.length == 4 && rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 22. Negative test (`M5.5` Category 5): ambiguous `nil = nil` without carrier type rejected cleanly
+private def badAmbigNilSrc : String :=
+  "module BadAmbigNil\n\
+   theorem bad : nil = nil := rfl\n"
+
+#guard match checkV2Files (fun k => if k == "BadAmbigNil" then some badAmbigNilSrc else none) "BadAmbigNil" 64 with
+  | .error (.elabErr _) => true
+  | _ => false
+
 end Feijoa.V2.Tests
