@@ -62,9 +62,9 @@ feijoa/
 │   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws
 │   ├── Rules/                 # Cof, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}
 │   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check, Complete
-│   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc}, Interp/{Base,Core,F3,Trunc,Main}, Soundness, HitSoundness
+│   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc}, Interp/{Base,Core,F3,Trunc,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve) & V2/ (AST, Lexer, Parser, PrettyV1, Validate, ElabIR, Unify, Tactic, Elab, Lower)
-│   ├── Extract/               # CoreIR, Reduce, Residualize, Codec, EmitLean
+│   ├── Extract/               # CoreIR, Reduce, Residualize/{Base,ExtRel,Lower,Sound,Entry}, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Check, Extract
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
