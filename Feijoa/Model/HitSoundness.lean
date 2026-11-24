@@ -1,0 +1,1174 @@
+import Feijoa.Model.Soundness
+
+/-!
+# Parameterized Higher Inductive Type Soundness (`Feijoa.Model.HitSoundness`)
+
+Constructive metatheoretic separation theorems for Fragment `F5` parameterized HITs
+(strictly within `[propext, Quot.sound]`, zero `Classical.choice`, zero Mathlib):
+
+- `susp_empty_north_ne_south`: `north ≠ south` in `Susp Empty`.
+- `susp_s1_surf_ne_refl`: the 2-sphere surface generator `surf = <i j> merid (loop i) j`
+  is not judgmentally equal to the constant 2-loop `<i j> merid base j` in `S² := Susp S¹`.
+- `susp_s1_surf_refl_path_empty` (constructive `π₂(S²) ≠ 0`): no closed 3-path joins
+  `surf` to the constant 2-loop in `S² := Susp S¹`.
+-/
+
+namespace Feijoa.Model
+
+open Feijoa.Syntax
+open Feijoa.Rules
+
+/-! ## 1. `Susp Empty` Pole Disjointness (`north ≠ south`) -/
+
+private inductive SuspEmptyEval (S : Sig) : {k : Nat} → Bool → Tm k 0 → Prop where
+  | north {k : Nat} {t : Tm k 0} :
+      Steps S t .north → SuspEmptyEval S true t
+  | south {k : Nat} {t : Tm k 0} :
+      Steps S t .south → SuspEmptyEval S false t
+  | fhcom {k : Nat} {X : Ty k 0} {r r' : Dim k} {φ : Cof k} {tb : Tm (k + 1) 0} {a t : Tm k 0}
+      {b : Bool} :
+      Steps S t (.fhcom (.susp X) r r' φ tb a) →
+      r ≠ r' →
+      cofEvalId φ = false →
+      SuspEmptyEval S b a →
+      SuspEmptyEval S b t
+
+private theorem suspEmptyEval_expand {S : Sig} {k : Nat} {b : Bool} {t u : Tm k 0}
+    (hs : Steps S t u) (h : SuspEmptyEval S b u) : SuspEmptyEval S b t := by
+  induction h with
+  | north h0 => exact .north (hs.trans h0)
+  | south h0 => exact .south (hs.trans h0)
+  | fhcom h0 hne hφ ha => exact .fhcom (hs.trans h0) hne hφ ha
+
+private theorem suspEmptyEval_unique {S : Sig} {k : Nat} {b1 b2 : Bool} {t : Tm k 0}
+    (h1 : SuspEmptyEval S b1 t) (h2 : SuspEmptyEval S b2 t) : b1 = b2 := by
+  induction h1 with
+  | north hs1 =>
+    cases h2 with
+    | north _ => rfl
+    | south hs2 => cases steps_det_nf hs1 hs2 not_step_north not_step_south
+    | fhcom hs2 hne2 hφ2 _ => cases steps_det_nf hs1 hs2 not_step_north (not_step_fhcom_susp hne2 hφ2)
+  | south hs1 =>
+    cases h2 with
+    | north hs2 => cases steps_det_nf hs1 hs2 not_step_south not_step_north
+    | south _ => rfl
+    | fhcom hs2 hne2 hφ2 _ => cases steps_det_nf hs1 hs2 not_step_south (not_step_fhcom_susp hne2 hφ2)
+  | fhcom hs1 hne1 hφ1 ha1 ih =>
+    cases h2 with
+    | north hs2 => cases steps_det_nf hs1 hs2 (not_step_fhcom_susp hne1 hφ1) not_step_north
+    | south hs2 => cases steps_det_nf hs1 hs2 (not_step_fhcom_susp hne1 hφ1) not_step_south
+    | fhcom hs2 hne2 hφ2 ha2 =>
+      cases steps_det_nf hs1 hs2 (not_step_fhcom_susp hne1 hφ1) (not_step_fhcom_susp hne2 hφ2)
+      exact ih ha2
+
+private def SuspEmptyNat (S : Sig) {k : Nat} (t1 t2 : Tm k 0) : Prop :=
+  ∃ b : Bool, ∀ {m : Nat} (τ : DSub m k),
+    SuspEmptyEval S b (t1.dsubst τ) ∧ SuspEmptyEval S b (t2.dsubst τ)
+
+private theorem suspEmptyFhcomSub_eval {S : Sig} {k p : Nat}
+    {X : Ty k 0} {r r' : Dim k} {φ : Cof k} {tb : Tm (k + 1) 0} {a : Tm k 0} {b : Bool}
+    (ha : ∀ {q : Nat} (σ : DSub q k), SuspEmptyEval S b (a.dsubst σ))
+    (ht_all : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ bt : Bool, ∀ {m : Nat} (δ : DSub m (q + 1)),
+        SuspEmptyEval S bt ((tb.dsubst (DSub.lift σ)).dsubst δ))
+    (hbd : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ bg : Bool, SuspEmptyEval S bg ((tb.dsubst1 r).dsubst σ) ∧ SuspEmptyEval S bg (a.dsubst σ))
+    (τ : DSub p k) :
+    SuspEmptyEval S b ((Tm.fhcom (.susp X) r r' φ tb a).dsubst τ) := by
+  by_cases hrr : r.subst τ = r'.subst τ
+  · exact suspEmptyEval_expand (Steps.single (Step.fhcom_susp_refl _ _ _ _ _ _ hrr)) (ha τ)
+  · cases hφτ : cofEvalId (φ.dsubst τ) with
+    | true =>
+      have hτ : CofSat τ φ := (cofEvalId_dsubst_iff τ φ).mp hφτ
+      have hstep : Steps S ((Tm.fhcom (.susp X) r r' φ tb a).dsubst τ) ((tb.dsubst1 r').dsubst τ) := by
+        simp only [Tm.dsubst, Ty.dsubst]
+        rw [Tm.dsubst1_dsubst]
+        exact Steps.single (Step.fhcom_susp_face _ _ _ _ _ _ hrr hφτ)
+      obtain ⟨bt, hbt⟩ := ht_all τ hτ
+      have hEndR' : SuspEmptyEval S bt ((tb.dsubst1 r').dsubst τ) := by
+        have h0 := hbt (DSub.single (r'.subst τ))
+        rwa [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+      have hEndR : SuspEmptyEval S bt ((tb.dsubst1 r).dsubst τ) := by
+        have h0 := hbt (DSub.single (r.subst τ))
+        rwa [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+      obtain ⟨bg, hbg1, hbg2⟩ := hbd τ hτ
+      have hEq1 : bt = bg := suspEmptyEval_unique hEndR hbg1
+      have hEq2 : bg = b := suspEmptyEval_unique hbg2 (ha τ)
+      rw [hEq1, hEq2] at hEndR'
+      exact suspEmptyEval_expand hstep hEndR'
+    | false =>
+      exact .fhcom .refl hrr hφτ (ha τ)
+
+private theorem suspRel_empty_nat {S : Sig} {d k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : SuspRel S (EmptyPer (d := d)) ψ t1 t2) : SuspEmptyNat S t1 t2 := by
+  refine SuspRel.ind (fun {_} _ u1 u2 => SuspEmptyNat S u1 u2)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+  · intro _ _; exact ⟨true, fun _ => ⟨.north .refl, .north .refl⟩⟩
+  · intro _ _; exact ⟨false, fun _ => ⟨.south .refl, .south .refl⟩⟩
+  · intro _ _ _ _ _ ha; exact False.elim ha
+  · intro m _ A1 A2 r r' φ1 φ2 tb1 tb2 a1 a2 _ _ hφ iht _ iha ihbd1 ihbd2
+    obtain ⟨b, ha⟩ := iha
+    refine ⟨b, fun τ => ⟨?_, ?_⟩⟩
+    · exact suspEmptyFhcomSub_eval (fun σ => (ha σ).1)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 hσ
+          obtain ⟨bt, hbt⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hbt
+          exact ⟨bt, fun δ => (hbt δ).1⟩)
+        (fun σ hσ => by
+          obtain ⟨bg, hbg⟩ := (ihbd1 σ hσ).2
+          have ⟨h1, h2⟩ := hbg DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨bg, h1, h2⟩)
+        τ
+    · exact suspEmptyFhcomSub_eval (fun σ => (ha σ).2)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 ((hφ σ).mpr hσ)
+          obtain ⟨bt, hbt⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hbt
+          exact ⟨bt, fun δ => (hbt δ).2⟩)
+        (fun σ hσ => by
+          obtain ⟨bg, hbg⟩ := (ihbd2 σ ((hφ σ).mpr hσ)).2
+          have ⟨h1, h2⟩ := hbg DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨bg, h1, h2⟩)
+        τ
+  · intro _ _ _ _ _ _ _ ih' hexp
+    obtain ⟨b, hb'⟩ := ih'
+    refine ⟨b, fun τ => ?_⟩
+    obtain ⟨v1, v2, hs1, hs2, _, ⟨b1, hb1⟩, _, ⟨b2, hb2⟩⟩ := hexp τ
+    have ⟨hv1, hv1'⟩ := hb1 DSub.id
+    have ⟨hv2, hv2'⟩ := hb2 DSub.id
+    rw [Tm.dsubst_id] at hv1 hv1' hv2 hv2'
+    have ⟨h1', h2'⟩ := hb' τ
+    have hEq1 : b1 = b := suspEmptyEval_unique hv1' h1'
+    have hEq2 : b2 = b := suspEmptyEval_unique hv2' h2'
+    subst hEq1; subst hEq2
+    exact ⟨suspEmptyEval_expand hs1 hv1, suspEmptyEval_expand hs2 hv2⟩
+  · intro _ _ _ _ _ ⟨b, hb⟩
+    exact ⟨b, fun τ => ⟨(hb τ).2, (hb τ).1⟩⟩
+  · intro _ _ _ _ _ _ _ ⟨b1, hb1⟩ ⟨b2, hb2⟩
+    have h21 := (hb1 DSub.id).2
+    have h22 := (hb2 DSub.id).1
+    rw [Tm.dsubst_id] at h21 h22
+    have hEq := suspEmptyEval_unique h21 h22
+    subst hEq
+    exact ⟨b1, fun τ => ⟨(hb1 τ).1, (hb2 τ).2⟩⟩
+
+/-- **Suspension of `Empty` pole disjointness (`F5`):** `north` and `south` are never
+    judgmentally equal in `Susp Empty` under any assumption-free well-formed signature. -/
+theorem susp_empty_north_ne_south {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ¬ TmEq S (d := 0) [] .nil .north .south (.susp .empty) := by
+  intro heq
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hRel : SuspRel S (EmptyPer (d := 0)) DSub.id .north .south :=
+    closed_eval hEqOk (semTyAt_susp (semTyAt_empty (l := 0)))
+  obtain ⟨b, hb⟩ := suspRel_empty_nat hRel
+  have ⟨hN, hS⟩ := hb DSub.id
+  have h1 := suspEmptyEval_unique hN (.north .refl)
+  have h2 := suspEmptyEval_unique hS (.south .refl)
+  rw [h1] at h2
+  cases h2
+
+/-! ## 2. Constructive Simplicial 2-Cocycle Algebra (`π₂(S²) ≠ 0`) -/
+
+private abbrev Vert (k : Nat) := Fin k → Bool
+private abbrev Simp2 (k : Nat) := Vert k → Vert k → Vert k → Int
+
+private def bInt (b : Bool) : Int := if b then 1 else 0
+
+private def vertLe {k : Nat} (u v : Vert k) : Prop :=
+  ∀ i : Fin k, u i = true → v i = true
+
+private theorem vertLe_refl {k : Nat} (u : Vert k) : vertLe u u := fun _ h => h
+
+private theorem vertLe_trans {k : Nat} {u v w : Vert k}
+    (h1 : vertLe u v) (h2 : vertLe v w) : vertLe u w := fun i hi => h2 i (h1 i hi)
+
+private def vertLeBool : {k : Nat} → Vert k → Vert k → Bool
+  | 0, _, _ => true
+  | _ + 1, u, v => (!(u 0) || v 0) && vertLeBool (fun i => u i.succ) (fun i => v i.succ)
+
+private theorem vertLeBool_iff :
+    ∀ {k : Nat} {u v : Vert k}, vertLeBool u v = true ↔ vertLe u v
+  | 0, _, _ => ⟨fun _ i => Fin.elim0 i, fun _ => rfl⟩
+  | _ + 1, u, v => by
+    simp only [vertLeBool, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', vertLeBool_iff]
+    constructor
+    · intro ⟨h0, htail⟩ i
+      refine Fin.cases (fun hu0 => ?_) (fun j => htail j) i
+      rcases h0 with hf | ht
+      · rw [hu0] at hf; cases hf
+      · exact ht
+    · intro h
+      refine ⟨?_, fun j hj => h j.succ hj⟩
+      cases hu0 : u 0 with
+      | false => exact Or.inl rfl
+      | true => exact Or.inr (h 0 hu0)
+
+private theorem evalDim_mono {k : Nat} {u v : Vert k} (h : vertLe u v) :
+    ∀ (r : Dim k), evalDim u r = true → evalDim v r = true
+  | .zero, h0 => by cases h0
+  | .one, _ => rfl
+  | .var i, hi => h i hi
+
+private theorem evalDSub_mono {m k : Nat} (τ : DSub m k) {u v : Vert m} (h : vertLe u v) :
+    vertLe (evalDSub τ u) (evalDSub τ v) :=
+  fun i hi => evalDim_mono h (τ i) hi
+
+private theorem finVertPair_choice {k : Nat} {β : Type} {P : Vert k → Vert k → β → Prop}
+    (h : ∀ x y : Vert k, ∃ z : β, P x y z) :
+    ∃ f : Vert k → Vert k → β, ∀ x y : Vert k, P x y (f x y) :=
+  finBool_choice (fun x => finBool_choice (fun y => h x y))
+
+private def mk2 (a b : Bool) : Vert 2 := Fin.cases a (fun _ => b)
+private def mk3 (a b c : Bool) : Vert 3 := Fin.cases a (Fin.cases b (fun _ => c))
+
+private def edgeSub {k : Nat} (x y : Vert k) : DSub 1 k :=
+  fun i => if x i then .one else if y i then .var 0 else .zero
+
+private theorem edgeSub_evalDSub {m k : Nat} (τ : DSub m k) (x y : Vert m) :
+    edgeSub (evalDSub τ x) (evalDSub τ y) = DSub.comp (edgeSub x y) τ := by
+  funext i
+  simp only [edgeSub, evalDSub, DSub.comp]
+  have haux : ∀ r : Dim m,
+      (if evalDim x r = true then .one else if evalDim y r = true then .var 0 else .zero) =
+      Dim.subst (edgeSub x y) r := fun r => by cases r <;> rfl
+  exact haux (τ i)
+
+private theorem evalDSub_lift_edgeSub {p : Nat} {x y : Vert p} (hxy : vertLe x y) (a b : Bool) :
+    evalDSub (DSub.lift (edgeSub x y)) (mk2 a b) = Fin.cases a (if b then y else x) := by
+  funext i
+  refine Fin.cases rfl (fun j => ?_) i
+  simp only [evalDSub, DSub.lift, Fin.cases_succ, edgeSub]
+  cases hx : x j with
+  | true =>
+    have hy : y j = true := hxy j hx
+    cases b <;> simp [Dim.subst, evalDim, hx, hy]
+  | false =>
+    cases hy : y j with
+    | true =>
+      cases b <;> (simp [Dim.subst, DSub.shift, evalDim, mk2, hx, hy]; rfl)
+    | false =>
+      cases b <;> simp [Dim.subst, evalDim, hx, hy]
+
+private def IsCocycle2 {k : Nat} (ω : Simp2 k) : Prop :=
+  ∀ a b c d : Vert k, vertLe a b → vertLe b c → vertLe c d →
+    ω b c d - ω a c d + ω a b d - ω a b c = 0
+
+private def edgeDeltaHi (Ω : Simp2 2) : Int :=
+  Ω (mk2 false false) (mk2 false true) (mk2 true true)
+
+private def edgeDeltaLo (Ω : Simp2 2) : Int :=
+  Ω (mk2 false false) (mk2 true false) (mk2 true true)
+
+private def fhcomEta {k : Nat} (r r' : Dim k) (φ : Cof k)
+    (ω_edge : Vert k → Vert k → Simp2 2) (x y : Vert k) : Int :=
+  if cofEvalId (φ.dsubst (edgeSub x y)) then
+    (bInt (evalDim y r') - bInt (evalDim y r)) * edgeDeltaHi (ω_edge x y) -
+    (bInt (evalDim x r') - bInt (evalDim x r)) * edgeDeltaLo (ω_edge x y)
+  else 0
+
+private def fhcomCocycle {k : Nat} (r r' : Dim k) (φ : Cof k)
+    (ω_a : Simp2 k) (ω_edge : Vert k → Vert k → Simp2 2) : Simp2 k :=
+  fun u v w =>
+    ω_a u v w - fhcomEta r r' φ ω_edge v w + fhcomEta r r' φ ω_edge u w - fhcomEta r r' φ ω_edge u v
+
+private theorem isCocycle2_zero {k : Nat} : IsCocycle2 (fun _ _ _ : Vert k => (0 : Int)) := by
+  intro _ _ _ _ _ _ _; rfl
+
+private theorem isCocycle2_merid {k : Nat} (α : Vert k → Int) (i : Fin k) :
+    IsCocycle2 (fun u v w => (α v - α u) * (bInt (w i) - bInt (v i))) := by
+  intro a b c d _ _ _
+  simp only [Int.sub_mul, Int.mul_sub]
+  omega
+
+private theorem isCocycle2_fhcom {k : Nat} (r r' : Dim k) (φ : Cof k)
+    {ω_a : Simp2 k} (hω : IsCocycle2 ω_a) (ω_edge : Vert k → Vert k → Simp2 2) :
+    IsCocycle2 (fhcomCocycle r r' φ ω_a ω_edge) := by
+  intro a b c d hab hbc hcd
+  have h0 := hω a b c d hab hbc hcd
+  dsimp only [fhcomCocycle]
+  omega
+
+private theorem vertLe_finCases {p : Nat} {a b : Bool} {u v : Vert p}
+    (hab : a = true → b = true) (huv : vertLe u v) :
+    vertLe (Fin.cases a u) (Fin.cases b v) := by
+  intro i
+  exact Fin.cases hab (fun j => huv j) i
+
+/-- **All-16-directions ordered prism coboundary identity:**
+    for any closed 2-cocycle `Ω` on the `(p + 1)`-cube, any ordered triple `u ≤ v ≤ w`,
+    and any pair of monotone boolean levels `ru ≤ rv ≤ rw` and `r'u ≤ r'v ≤ r'w`,
+    the signed 2-triangle coboundary maps the `r`-section of `Ω` identically to the `r'`-section. -/
+private theorem ordered_prism_all16 {p : Nat} {Ω : Simp2 (p + 1)} (hΩ : IsCocycle2 Ω)
+    {u v w : Vert p} (huv : vertLe u v) (hvw : vertLe v w)
+    {ru rv rw r'u r'v r'w : Bool}
+    (hruv : ru = true → rv = true) (hrvw : rv = true → rw = true)
+    (hr'uv : r'u = true → r'v = true) (hr'vw : r'v = true → r'w = true) :
+    let dHi := fun x y => Ω (Fin.cases false x) (Fin.cases false y) (Fin.cases true y)
+    let dLo := fun x y => Ω (Fin.cases false x) (Fin.cases true x) (Fin.cases true y)
+    let eta := fun (rx ry r'x r'y : Bool) (x y : Vert p) =>
+      (bInt r'y - bInt ry) * dHi x y - (bInt r'x - bInt rx) * dLo x y
+    Ω (Fin.cases ru u) (Fin.cases rv v) (Fin.cases rw w)
+      - eta rv rw r'v r'w v w + eta ru rw r'u r'w u w - eta ru rv r'u r'v u v =
+    Ω (Fin.cases r'u u) (Fin.cases r'v v) (Fin.cases r'w w) := by
+  have huw : vertLe u w := vertLe_trans huv hvw
+  have hT1 := hΩ (Fin.cases false u) (Fin.cases false v) (Fin.cases false w) (Fin.cases true w)
+    (vertLe_finCases (fun h => by cases h) huv)
+    (vertLe_finCases (fun h => by cases h) hvw)
+    (vertLe_finCases (fun _ => rfl) (vertLe_refl w))
+  have hT2 := hΩ (Fin.cases false u) (Fin.cases false v) (Fin.cases true v) (Fin.cases true w)
+    (vertLe_finCases (fun h => by cases h) huv)
+    (vertLe_finCases (fun _ => rfl) (vertLe_refl v))
+    (vertLe_finCases (fun h => h) hvw)
+  have hT3 := hΩ (Fin.cases false u) (Fin.cases true u) (Fin.cases true v) (Fin.cases true w)
+    (vertLe_finCases (fun _ => rfl) (vertLe_refl u))
+    (vertLe_finCases (fun h => h) huv)
+    (vertLe_finCases (fun h => h) hvw)
+  dsimp only
+  cases ru <;> cases rv <;> cases rw <;> cases r'u <;> cases r'v <;> cases r'w <;>
+    (try exact Bool.noConfusion (hruv rfl)) <;>
+    (try exact Bool.noConfusion (hrvw rfl)) <;>
+    (try exact Bool.noConfusion (hr'uv rfl)) <;>
+    (try exact Bool.noConfusion (hr'vw rfl)) <;>
+    (simp only [bInt, ↓reduceIte, Bool.false_eq_true, Int.sub_self, Int.sub_zero, Int.zero_sub,
+      Int.zero_mul, Int.one_mul, Int.neg_mul]; omega)
+
+private def cube2Sum (ω : Simp2 2) : Int :=
+  ω (mk2 false false) (mk2 true false) (mk2 true true) -
+  ω (mk2 false false) (mk2 false true) (mk2 true true)
+
+/-- **6-tetrahedron Kuhn triangulation of `I³`:** for any closed 2-cocycle `ω` on `I³`,
+    the signed sum of its six 2-cube boundary faces is `0`. -/
+private theorem kuhn_cube3_boundary_zero {ω : Simp2 3} (hω : IsCocycle2 ω) :
+    let faceX0 := ω (mk3 false false false) (mk3 false true false) (mk3 false true true) -
+                  ω (mk3 false false false) (mk3 false false true) (mk3 false true true)
+    let faceX1 := ω (mk3 true false false) (mk3 true true false) (mk3 true true true) -
+                  ω (mk3 true false false) (mk3 true false true) (mk3 true true true)
+    let faceY0 := ω (mk3 false false false) (mk3 true false false) (mk3 true false true) -
+                  ω (mk3 false false false) (mk3 false false true) (mk3 true false true)
+    let faceY1 := ω (mk3 false true false) (mk3 true true false) (mk3 true true true) -
+                  ω (mk3 false true false) (mk3 false true true) (mk3 true true true)
+    let faceZ0 := ω (mk3 false false false) (mk3 true false false) (mk3 true true false) -
+                  ω (mk3 false false false) (mk3 false true false) (mk3 true true false)
+    let faceZ1 := ω (mk3 false false true) (mk3 true false true) (mk3 true true true) -
+                  ω (mk3 false false true) (mk3 false true true) (mk3 true true true)
+    faceX1 - faceX0 - faceY1 + faceY0 + faceZ1 - faceZ0 = 0 := by
+  have le3 : ∀ a1 b1 c1 a2 b2 c2 : Bool,
+      vertLeBool (mk3 a1 b1 c1) (mk3 a2 b2 c2) = true → vertLe (mk3 a1 b1 c1) (mk3 a2 b2 c2) :=
+    fun _ _ _ _ _ _ h => vertLeBool_iff.mp h
+  have h1 := hω (mk3 false false false) (mk3 true false false) (mk3 true true false) (mk3 true true true)
+    (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl)
+  have h2 := hω (mk3 false false false) (mk3 true false false) (mk3 true false true) (mk3 true true true)
+    (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl)
+  have h3 := hω (mk3 false false false) (mk3 false true false) (mk3 true true false) (mk3 true true true)
+    (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl)
+  have h4 := hω (mk3 false false false) (mk3 false true false) (mk3 false true true) (mk3 true true true)
+    (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl)
+  have h5 := hω (mk3 false false false) (mk3 false false true) (mk3 true false true) (mk3 true true true)
+    (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl)
+  have h6 := hω (mk3 false false false) (mk3 false false true) (mk3 false true true) (mk3 true true true)
+    (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl) (le3 _ _ _ _ _ _ rfl)
+  omega
+
+/-! ## 3. Constructive 2-Cocycle Witness Relation (`S2Eval`) on `Susp S¹` -/
+
+private inductive S2Eval (S : Sig) : {k : Nat} → Simp2 k → Tm k 0 → Prop where
+  | north {k : Nat} {t : Tm k 0} :
+      Steps S t .north → S2Eval S (fun _ _ _ => 0) t
+  | south {k : Nat} {t : Tm k 0} :
+      Steps S t .south → S2Eval S (fun _ _ _ => 0) t
+  | merid {k : Nat} {a : Tm k 0} (i : Fin k) {t : Tm k 0} {α : Vert k → Int} :
+      Steps S t (.merid a (.var i)) →
+      S1Eval S α a →
+      S2Eval S (fun u v w => (α v - α u) * (bInt (w i) - bInt (v i))) t
+  | fhcom {k : Nat} {X : Ty k 0} {r r' : Dim k} {φ : Cof k} {tb : Tm (k + 1) 0} {a t : Tm k 0}
+      {ω_a : Simp2 k} {ω_edge : Vert k → Vert k → Simp2 2} :
+      Steps S t (.fhcom (.susp X) r r' φ tb a) →
+      r ≠ r' →
+      cofEvalId φ = false →
+      S2Eval S ω_a a →
+      (∀ x y : Vert k, vertLe x y → CofSat (edgeSub x y) φ →
+        S2Eval S (ω_edge x y) (tb.dsubst (DSub.lift (edgeSub x y)))) →
+      S2Eval S (fhcomCocycle r r' φ ω_a ω_edge) t
+  | eq_ord {k : Nat} {ω1 ω2 : Simp2 k} {t : Tm k 0} :
+      (∀ u v w : Vert k, vertLe u v → vertLe v w → ω1 u v w = ω2 u v w) →
+      S2Eval S ω1 t → S2Eval S ω2 t
+
+private theorem s2Eval_expand {S : Sig} {k : Nat} {ω : Simp2 k} {t u : Tm k 0}
+    (hs : Steps S t u) (h : S2Eval S ω u) : S2Eval S ω t := by
+  induction h with
+  | north h0 => exact .north (hs.trans h0)
+  | south h0 => exact .south (hs.trans h0)
+  | merid i h0 ha => exact .merid i (hs.trans h0) ha
+  | fhcom h0 hne hφ ha he => exact .fhcom (hs.trans h0) hne hφ ha he
+  | eq_ord hEq _ ih => exact .eq_ord hEq (ih hs)
+
+private theorem s2Eval_unique {S : Sig} {k : Nat} {ω1 ω2 : Simp2 k} {t : Tm k 0}
+    (h1 : S2Eval S ω1 t) (h2 : S2Eval S ω2 t) :
+    ∀ u v w : Vert k, vertLe u v → vertLe v w → ω1 u v w = ω2 u v w := by
+  induction h1 with
+  | eq_ord hEq _ ih =>
+    intro u v w huv hvw
+    rw [← hEq u v w huv hvw]
+    exact ih h2 u v w huv hvw
+  | north hs1 =>
+    induction h2 with
+    | north _ => intro _ _ _ _ _; rfl
+    | south hs2 => cases steps_det_nf hs1 hs2 not_step_north not_step_south
+    | merid _ hs2 _ => cases steps_det_nf hs1 hs2 not_step_north not_step_merid_var
+    | fhcom hs2 hne2 hφ2 _ _ =>
+      cases steps_det_nf hs1 hs2 not_step_north (not_step_fhcom_susp hne2 hφ2)
+    | eq_ord hEq _ ih2 =>
+      intro u v w huv hvw
+      rw [← hEq u v w huv hvw]
+      exact ih2 hs1 u v w huv hvw
+  | south hs1 =>
+    induction h2 with
+    | north hs2 => cases steps_det_nf hs1 hs2 not_step_south not_step_north
+    | south _ => intro _ _ _ _ _; rfl
+    | merid _ hs2 _ => cases steps_det_nf hs1 hs2 not_step_south not_step_merid_var
+    | fhcom hs2 hne2 hφ2 _ _ =>
+      cases steps_det_nf hs1 hs2 not_step_south (not_step_fhcom_susp hne2 hφ2)
+    | eq_ord hEq _ ih2 =>
+      intro u v w huv hvw
+      rw [← hEq u v w huv hvw]
+      exact ih2 hs1 u v w huv hvw
+  | merid i hs1 ha1 =>
+    induction h2 with
+    | north hs2 => cases steps_det_nf hs1 hs2 not_step_merid_var not_step_north
+    | south hs2 => cases steps_det_nf hs1 hs2 not_step_merid_var not_step_south
+    | merid j hs2 ha2 =>
+      cases steps_det_nf hs1 hs2 not_step_merid_var not_step_merid_var
+      obtain ⟨c, hc⟩ := S1Eval_unique ha1 ha2
+      intro u v w _ _
+      have hu := hc u
+      have hv := hc v
+      exact congrArg (· * _) (by omega)
+    | fhcom hs2 hne2 hφ2 _ _ =>
+      cases steps_det_nf hs1 hs2 not_step_merid_var (not_step_fhcom_susp hne2 hφ2)
+    | eq_ord hEq _ ih2 =>
+      intro u v w huv hvw
+      rw [← hEq u v w huv hvw]
+      exact ih2 i hs1 ha1 u v w huv hvw
+  | @fhcom k1 _ _ _ _ _ _ _ _ ωe1 hs1 hne1 hφ1 ha1 he1 iha ihe =>
+    induction h2 with
+    | north hs2 => cases steps_det_nf hs1 hs2 (not_step_fhcom_susp hne1 hφ1) not_step_north
+    | south hs2 => cases steps_det_nf hs1 hs2 (not_step_fhcom_susp hne1 hφ1) not_step_south
+    | merid _ hs2 _ => cases steps_det_nf hs1 hs2 (not_step_fhcom_susp hne1 hφ1) not_step_merid_var
+    | eq_ord hEq _ ih2 =>
+      intro u v w huv hvw
+      rw [← hEq u v w huv hvw]
+      exact ih2 hs1 hne1 hφ1 ha1 he1 iha ihe u v w huv hvw
+    | @fhcom k2 _ r2 r2' φ2 _ _ _ _ ωe2 hs2 hne2 hφ2 ha2 he2 _ _ =>
+      cases steps_det_nf hs1 hs2 (not_step_fhcom_susp hne1 hφ1) (not_step_fhcom_susp hne2 hφ2)
+      intro u v w huv hvw
+      have hA := iha ha2 u v w huv hvw
+      have hEta : ∀ x y : Vert k2, vertLe x y →
+          fhcomEta r2 r2' φ2 ωe1 x y = fhcomEta r2 r2' φ2 ωe2 x y := by
+        intro x y hxy
+        dsimp only [fhcomEta]
+        cases hcf : cofEvalId (φ2.dsubst (edgeSub x y)) with
+        | false => rfl
+        | true =>
+          have hsat : CofSat (edgeSub x y) φ2 := (cofEvalId_dsubst_iff (edgeSub x y) φ2).mp hcf
+          have hE := ihe x y hxy hsat (he2 x y hxy hsat)
+          have hHi := hE (mk2 false false) (mk2 false true) (mk2 true true)
+            (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)
+          have hLo := hE (mk2 false false) (mk2 true false) (mk2 true true)
+            (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)
+          dsimp only [edgeDeltaHi, edgeDeltaLo]
+          rw [hHi, hLo]
+      dsimp only [fhcomCocycle]
+      rw [hA, hEta v w hvw, hEta u w (vertLe_trans huv hvw), hEta u v huv]
+
+private theorem s2FhcomSub_eval {S : Sig} {k p : Nat}
+    {X : Ty k 0} {r r' : Dim k} {φ : Cof k} {tb : Tm (k + 1) 0} {a : Tm k 0}
+    {ω_a : Simp2 k} {ω_edge : Vert k → Vert k → Simp2 2}
+    (ha : ∀ {q : Nat} (σ : DSub q k),
+      S2Eval S (fun u v w => ω_a (evalDSub σ u) (evalDSub σ v) (evalDSub σ w)) (a.dsubst σ))
+    (he_xy : ∀ x y : Vert k, vertLe x y → CofSat (edgeSub x y) φ →
+      S2Eval S (ω_edge x y) (tb.dsubst (DSub.lift (edgeSub x y))))
+    (ht_all : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ Ω : Simp2 (q + 1), IsCocycle2 Ω ∧ ∀ {m : Nat} (δ : DSub m (q + 1)),
+        S2Eval S (fun u v w => Ω (evalDSub δ u) (evalDSub δ v) (evalDSub δ w))
+          ((tb.dsubst (DSub.lift σ)).dsubst δ))
+    (hbd : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ γ : Simp2 q,
+        S2Eval S γ ((tb.dsubst1 r).dsubst σ) ∧ S2Eval S γ (a.dsubst σ))
+    (τ : DSub p k) :
+    S2Eval S
+      (fun u v w =>
+        fhcomCocycle r r' φ ω_a ω_edge (evalDSub τ u) (evalDSub τ v) (evalDSub τ w))
+      ((Tm.fhcom (.susp X) r r' φ tb a).dsubst τ) := by
+  by_cases hrr : r.subst τ = r'.subst τ
+  · have hstep : Steps S ((Tm.fhcom (.susp X) r r' φ tb a).dsubst τ) (a.dsubst τ) :=
+      Steps.single (Step.fhcom_susp_refl _ _ _ _ _ _ hrr)
+    refine s2Eval_expand hstep (.eq_ord (fun u v w _ _ => ?_) (ha τ))
+    have hEtaZero : ∀ x y : Vert p,
+        fhcomEta r r' φ ω_edge (evalDSub τ x) (evalDSub τ y) = 0 := by
+      intro x y
+      simp only [fhcomEta, evalDim_subst, hrr]
+      split <;> omega
+    dsimp only [fhcomCocycle]
+    rw [hEtaZero v w, hEtaZero u w, hEtaZero u v]
+    omega
+  · cases hφτ : cofEvalId (φ.dsubst τ) with
+    | true =>
+      have hτ : CofSat τ φ := (cofEvalId_dsubst_iff τ φ).mp hφτ
+      have hstep : Steps S ((Tm.fhcom (.susp X) r r' φ tb a).dsubst τ) ((tb.dsubst1 r').dsubst τ) := by
+        simp only [Tm.dsubst, Ty.dsubst]
+        rw [Tm.dsubst1_dsubst]
+        exact Steps.single (Step.fhcom_susp_face _ _ _ _ _ _ hrr hφτ)
+      obtain ⟨Ω, hΩc, hΩ⟩ := ht_all τ hτ
+      have hEndR' : S2Eval S
+          (fun u v w => Ω (Fin.cases (evalDim u (r'.subst τ)) u)
+            (Fin.cases (evalDim v (r'.subst τ)) v) (Fin.cases (evalDim w (r'.subst τ)) w))
+          ((tb.dsubst1 r').dsubst τ) := by
+        have h0 := hΩ (DSub.single (r'.subst τ))
+        rw [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+        simpa only [evalDSub_single] using h0
+      have hEndR : S2Eval S
+          (fun u v w => Ω (Fin.cases (evalDim u (r.subst τ)) u)
+            (Fin.cases (evalDim v (r.subst τ)) v) (Fin.cases (evalDim w (r.subst τ)) w))
+          ((tb.dsubst1 r).dsubst τ) := by
+        have h0 := hΩ (DSub.single (r.subst τ))
+        rw [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+        simpa only [evalDSub_single] using h0
+      obtain ⟨γ, hγ1, hγ2⟩ := hbd τ hτ
+      refine s2Eval_expand hstep (.eq_ord (fun u v w huv hvw => ?_) hEndR')
+      have hBase : ω_a (evalDSub τ u) (evalDSub τ v) (evalDSub τ w) =
+          Ω (Fin.cases (evalDim u (r.subst τ)) u)
+            (Fin.cases (evalDim v (r.subst τ)) v)
+            (Fin.cases (evalDim w (r.subst τ)) w) := by
+        have h1 := s2Eval_unique (ha τ) hγ2 u v w huv hvw
+        have h2 := s2Eval_unique hγ1 hEndR u v w huv hvw
+        exact h1.trans h2
+      have hEdge : ∀ x y : Vert p, vertLe x y →
+          fhcomEta r r' φ ω_edge (evalDSub τ x) (evalDSub τ y) =
+          (bInt (evalDim y (r'.subst τ)) - bInt (evalDim y (r.subst τ))) *
+            Ω (Fin.cases false x) (Fin.cases false y) (Fin.cases true y) -
+          (bInt (evalDim x (r'.subst τ)) - bInt (evalDim x (r.subst τ))) *
+            Ω (Fin.cases false x) (Fin.cases true x) (Fin.cases true y) := by
+        intro x y hxy
+        have hsat_xy : CofSat (edgeSub (evalDSub τ x) (evalDSub τ y)) φ := by
+          rw [edgeSub_evalDSub]
+          exact cofSat_mono (edgeSub x y) τ φ hτ
+        have hbool_xy : cofEvalId (φ.dsubst (edgeSub (evalDSub τ x) (evalDSub τ y))) = true :=
+          (cofEvalId_dsubst_iff _ φ).mpr hsat_xy
+        have hT1 : S2Eval S (ω_edge (evalDSub τ x) (evalDSub τ y))
+            (tb.dsubst (DSub.lift (edgeSub (evalDSub τ x) (evalDSub τ y)))) :=
+          he_xy (evalDSub τ x) (evalDSub τ y) (evalDSub_mono τ hxy) hsat_xy
+        have hT2 : S2Eval S
+            (fun a b c => Ω (evalDSub (DSub.lift (edgeSub x y)) a)
+              (evalDSub (DSub.lift (edgeSub x y)) b) (evalDSub (DSub.lift (edgeSub x y)) c))
+            (tb.dsubst (DSub.lift (edgeSub (evalDSub τ x) (evalDSub τ y)))) := by
+          have h0 := hΩ (DSub.lift (edgeSub x y))
+          rwa [Tm.dsubst_comp, DSub.lift_comp, ← edgeSub_evalDSub] at h0
+        have hUniq := s2Eval_unique hT1 hT2
+        have hHi : edgeDeltaHi (ω_edge (evalDSub τ x) (evalDSub τ y)) =
+            Ω (Fin.cases false x) (Fin.cases false y) (Fin.cases true y) := by
+          have h0 := hUniq (mk2 false false) (mk2 false true) (mk2 true true)
+            (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)
+          simpa only [edgeDeltaHi, evalDSub_lift_edgeSub hxy, Bool.false_eq_true, ↓reduceIte] using h0
+        have hLo : edgeDeltaLo (ω_edge (evalDSub τ x) (evalDSub τ y)) =
+            Ω (Fin.cases false x) (Fin.cases true x) (Fin.cases true y) := by
+          have h0 := hUniq (mk2 false false) (mk2 true false) (mk2 true true)
+            (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)
+          simpa only [edgeDeltaLo, evalDSub_lift_edgeSub hxy, Bool.false_eq_true, ↓reduceIte] using h0
+        dsimp only [fhcomEta]
+        simp only [hbool_xy, ↓reduceIte, evalDim_subst, hHi, hLo]
+      have hPrism := ordered_prism_all16 hΩc huv hvw
+        (evalDim_mono huv (r.subst τ)) (evalDim_mono hvw (r.subst τ))
+        (evalDim_mono huv (r'.subst τ)) (evalDim_mono hvw (r'.subst τ))
+      dsimp only [fhcomCocycle]
+      rw [hBase, hEdge v w hvw, hEdge u w (vertLe_trans huv hvw), hEdge u v huv]
+      exact hPrism.symm
+    | false =>
+      have hsub_edge : ∀ x y : Vert p, vertLe x y → CofSat (edgeSub x y) (φ.dsubst τ) →
+          S2Eval S (ω_edge (evalDSub τ x) (evalDSub τ y))
+            ((tb.dsubst (DSub.lift τ)).dsubst (DSub.lift (edgeSub x y))) := by
+        intro x y hxy hsat
+        rw [Tm.dsubst_comp, DSub.lift_comp, ← edgeSub_evalDSub]
+        have hsat' : CofSat (edgeSub (evalDSub τ x) (evalDSub τ y)) φ := by
+          rw [edgeSub_evalDSub]
+          exact (cofSat_dsubst (edgeSub x y) τ φ).mp hsat
+        exact he_xy (evalDSub τ x) (evalDSub τ y) (evalDSub_mono τ hxy) hsat'
+      have hFh := S2Eval.fhcom (S := S) (t := (Tm.fhcom (.susp X) r r' φ tb a).dsubst τ)
+        (ω_a := fun u v w => ω_a (evalDSub τ u) (evalDSub τ v) (evalDSub τ w))
+        (ω_edge := fun x y => ω_edge (evalDSub τ x) (evalDSub τ y))
+        .refl hrr hφτ (ha τ) hsub_edge
+      refine .eq_ord (fun u v w _ _ => ?_) hFh
+      have hEtaEq : ∀ x y : Vert p,
+          fhcomEta (r.subst τ) (r'.subst τ) (φ.dsubst τ)
+            (fun x0 y0 => ω_edge (evalDSub τ x0) (evalDSub τ y0)) x y =
+          fhcomEta r r' φ ω_edge (evalDSub τ x) (evalDSub τ y) := by
+        intro x y
+        simp only [fhcomEta, Cof.dsubst_comp, ← edgeSub_evalDSub, evalDim_subst]
+      dsimp only [fhcomCocycle]
+      rw [hEtaEq v w, hEtaEq u w, hEtaEq u v]
+
+/-- Natural closed 2-cocycle invariant on `SuspRel S (S1Per S)`. -/
+private def S2Nat (S : Sig) {k : Nat} (t1 t2 : Tm k 0) : Prop :=
+  ∃ ω : Simp2 k, IsCocycle2 ω ∧
+    ∀ {m : Nat} (τ : DSub m k),
+      S2Eval S (fun u v w => ω (evalDSub τ u) (evalDSub τ v) (evalDSub τ w)) (t1.dsubst τ) ∧
+      S2Eval S (fun u v w => ω (evalDSub τ u) (evalDSub τ v) (evalDSub τ w)) (t2.dsubst τ)
+
+private theorem suspRel_s1_cocycle_nat {S : Sig} {d k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : SuspRel S (S1Per S (d := d)) ψ t1 t2) : S2Nat S t1 t2 := by
+  refine SuspRel.ind (fun {_} _ u1 u2 => S2Nat S u1 u2)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+  · intro _ _
+    exact ⟨fun _ _ _ => 0, isCocycle2_zero, fun _ => ⟨.north .refl, .north .refl⟩⟩
+  · intro _ _
+    exact ⟨fun _ _ _ => 0, isCocycle2_zero, fun _ => ⟨.south .refl, .south .refl⟩⟩
+  · intro m _ a1 a2 i ha
+    obtain ⟨α, hα⟩ := S1Rel_cochain_nat ha
+    refine ⟨fun u v w => (α v - α u) * (bInt (w i) - bInt (v i)),
+      isCocycle2_merid α i, fun {q} τ => ?_⟩
+    have ⟨ha1, ha2⟩ := hα τ
+    simp only [Tm.dsubst, Dim.subst, evalDSub]
+    cases hτi : τ i with
+    | zero =>
+      have hZ : ∀ u v w : Vert q, (α (evalDSub τ v) - α (evalDSub τ u)) *
+          (bInt (evalDim w .zero) - bInt (evalDim v .zero)) = 0 := by
+        intro _ _ _; simp only [evalDim, bInt, Bool.false_eq_true, ↓reduceIte, Int.sub_self, Int.mul_zero]
+      exact ⟨.eq_ord (fun u v w _ _ => (hZ u v w).symm) (.north (Steps.single (.merid_zero _))),
+             .eq_ord (fun u v w _ _ => (hZ u v w).symm) (.north (Steps.single (.merid_zero _)))⟩
+    | one =>
+      have hZ : ∀ u v w : Vert q, (α (evalDSub τ v) - α (evalDSub τ u)) *
+          (bInt (evalDim w .one) - bInt (evalDim v .one)) = 0 := by
+        intro _ _ _; simp only [evalDim, bInt, ↓reduceIte, Int.sub_self, Int.mul_zero]
+      exact ⟨.eq_ord (fun u v w _ _ => (hZ u v w).symm) (.south (Steps.single (.merid_one _))),
+             .eq_ord (fun u v w _ _ => (hZ u v w).symm) (.south (Steps.single (.merid_one _)))⟩
+    | var j =>
+      exact ⟨.merid j .refl ha1, .merid j .refl ha2⟩
+  · intro m _ A1 A2 r r' φ1 φ2 tb1 tb2 a1 a2 _ _ hφ iht _ iha ihbd1 ihbd2
+    obtain ⟨ω_a, hωa_c, ha⟩ := iha
+    have hEdgeEx : ∀ x y : Vert m, ∃ Ω : Simp2 2,
+        vertLe x y → CofSat (edgeSub x y) φ1 →
+          S2Eval S Ω (tb1.dsubst (DSub.lift (edgeSub x y))) ∧
+          S2Eval S Ω (tb2.dsubst (DSub.lift (edgeSub x y))) := by
+      intro x y
+      cases hle : vertLeBool x y with
+      | false =>
+        refine ⟨fun _ _ _ => 0, fun hxy _ => ?_⟩
+        have ht := vertLeBool_iff.mpr hxy
+        rw [hle] at ht; cases ht
+      | true =>
+        cases hcf : cofEvalId (φ1.dsubst (edgeSub x y)) with
+        | false =>
+          refine ⟨fun _ _ _ => 0, fun _ hsat => ?_⟩
+          have ht := (cofEvalId_dsubst_iff (edgeSub x y) φ1).mpr hsat
+          rw [hcf] at ht; cases ht
+        | true =>
+          have hsat := (cofEvalId_dsubst_iff (edgeSub x y) φ1).mp hcf
+          have hSh := cofSat_mono DSub.shift (edgeSub x y) φ1 hsat
+          obtain ⟨Ω, _, hΩ⟩ := (iht (DSub.comp DSub.shift (edgeSub x y)) (.var 0) hSh).2
+          have ⟨h1, h2⟩ := hΩ DSub.id
+          rw [dsubExt_shift_var0, Tm.dsubst_id] at h1 h2
+          have hId : (fun u v w => Ω (evalDSub DSub.id u) (evalDSub DSub.id v) (evalDSub DSub.id w)) = Ω := by
+            funext u v w; simp only [evalDSub_id]
+          rw [hId] at h1 h2
+          exact ⟨Ω, fun _ _ => ⟨h1, h2⟩⟩
+    obtain ⟨ω_edge, hω_edge⟩ := finVertPair_choice hEdgeEx
+    have hCofEq : ∀ x y : Vert m,
+        cofEvalId (φ1.dsubst (edgeSub x y)) = cofEvalId (φ2.dsubst (edgeSub x y)) := by
+      intro x y
+      cases h1 : cofEvalId (φ1.dsubst (edgeSub x y)) <;>
+        cases h2 : cofEvalId (φ2.dsubst (edgeSub x y))
+      · rfl
+      · have hs1 := (hφ (edgeSub x y)).mpr ((cofEvalId_dsubst_iff _ φ2).mp h2)
+        have ht := (cofEvalId_dsubst_iff _ φ1).mpr hs1
+        rw [h1] at ht; cases ht
+      · have hs2 := (hφ (edgeSub x y)).mp ((cofEvalId_dsubst_iff _ φ1).mp h1)
+        have ht := (cofEvalId_dsubst_iff _ φ2).mpr hs2
+        rw [h2] at ht; cases ht
+      · rfl
+    refine ⟨fhcomCocycle r r' φ1 ω_a ω_edge, isCocycle2_fhcom r r' φ1 hωa_c ω_edge, fun τ => ?_⟩
+    constructor
+    · exact s2FhcomSub_eval (fun σ => (ha σ).1)
+        (fun x y hxy hsat => (hω_edge x y hxy hsat).1)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 hσ
+          obtain ⟨Ω, hΩc, hΩ⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hΩ
+          exact ⟨Ω, hΩc, fun δ => (hΩ δ).1⟩)
+        (fun σ hσ => by
+          obtain ⟨γ, _, hγ⟩ := (ihbd1 σ hσ).2
+          have ⟨h1, h2⟩ := hγ DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨_, h1, h2⟩)
+        τ
+    · have h2 := s2FhcomSub_eval (X := A2) (r := r) (r' := r') (φ := φ2) (tb := tb2) (a := a2)
+        (fun σ => (ha σ).2)
+        (fun x y hxy hsat => (hω_edge x y hxy ((hφ (edgeSub x y)).mpr hsat)).2)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 ((hφ σ).mpr hσ)
+          obtain ⟨Ω, hΩc, hΩ⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hΩ
+          exact ⟨Ω, hΩc, fun δ => (hΩ δ).2⟩)
+        (fun σ hσ => by
+          obtain ⟨γ, _, hγ⟩ := (ihbd2 σ ((hφ σ).mpr hσ)).2
+          have ⟨h1, h2⟩ := hγ DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨_, h1, h2⟩)
+        τ
+      have hEqFun :
+          (fun u v w => fhcomCocycle r r' φ2 ω_a ω_edge (evalDSub τ u) (evalDSub τ v) (evalDSub τ w)) =
+          (fun u v w => fhcomCocycle r r' φ1 ω_a ω_edge (evalDSub τ u) (evalDSub τ v) (evalDSub τ w)) := by
+        funext u v w
+        dsimp only [fhcomCocycle, fhcomEta]
+        rw [hCofEq (evalDSub τ v) (evalDSub τ w),
+            hCofEq (evalDSub τ u) (evalDSub τ w),
+            hCofEq (evalDSub τ u) (evalDSub τ v)]
+      rwa [hEqFun] at h2
+  · intro _ _ _ _ _ _ _ ih' hexp
+    obtain ⟨ω', hω'c, hω'⟩ := ih'
+    refine ⟨ω', hω'c, fun τ => ?_⟩
+    obtain ⟨v1, v2, hs1, hs2, _, ⟨ω1, _, hω1⟩, _, ⟨ω2, _, hω2⟩⟩ := hexp τ
+    have ⟨hv1, hv1'⟩ := hω1 DSub.id
+    have ⟨hv2, hv2'⟩ := hω2 DSub.id
+    rw [Tm.dsubst_id] at hv1 hv1' hv2 hv2'
+    have ⟨h1', h2'⟩ := hω' τ
+    exact ⟨s2Eval_expand hs1 (.eq_ord (s2Eval_unique hv1' h1') hv1),
+           s2Eval_expand hs2 (.eq_ord (s2Eval_unique hv2' h2') hv2)⟩
+  · intro _ _ _ _ _ ⟨ω, hωc, hω⟩
+    exact ⟨ω, hωc, fun τ => ⟨(hω τ).2, (hω τ).1⟩⟩
+  · intro _ _ _ _ _ _ _ ⟨ω1, hω1c, hω1⟩ ⟨ω2, _, hω2⟩
+    have h21 := (hω1 DSub.id).2
+    have h22 := (hω2 DSub.id).1
+    rw [Tm.dsubst_id] at h21 h22
+    have hId1 : (fun u v w => ω1 (evalDSub DSub.id u) (evalDSub DSub.id v) (evalDSub DSub.id w)) = ω1 := by
+      funext u v w; simp only [evalDSub_id]
+    have hId2 : (fun u v w => ω2 (evalDSub DSub.id u) (evalDSub DSub.id v) (evalDSub DSub.id w)) = ω2 := by
+      funext u v w; simp only [evalDSub_id]
+    rw [hId1] at h21; rw [hId2] at h22
+    have hEq := s2Eval_unique h22 h21
+    exact ⟨ω1, hω1c, fun τ => ⟨(hω1 τ).1,
+      .eq_ord (fun u v w huv hvw => hEq _ _ _ (evalDSub_mono τ huv) (evalDSub_mono τ hvw)) (hω2 τ).2⟩⟩
+
+private theorem suspRel_s1_cocycle {S : Sig} {d k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : SuspRel S (S1Per S (d := d)) ψ t1 t2) :
+    ∃ ω : Simp2 k, IsCocycle2 ω ∧ S2Eval S ω t1 ∧ S2Eval S ω t2 := by
+  obtain ⟨ω, hωc, hω⟩ := suspRel_s1_cocycle_nat h
+  have ⟨h1, h2⟩ := hω DSub.id
+  rw [Tm.dsubst_id] at h1 h2
+  have hId : (fun u v w => ω (evalDSub DSub.id u) (evalDSub DSub.id v) (evalDSub DSub.id w)) = ω := by
+    funext u v w; simp only [evalDSub_id]
+  rw [hId] at h1 h2
+  exact ⟨ω, hωc, h1, h2⟩
+
+/-! ## 4. Constructive `π₂(S²) ≠ 0` (`susp_s1_surf_ne_refl` & `susp_s1_surf_refl_path_empty`) -/
+
+/-- Canonical meridian path `<i> merid base i : PathP (_. Susp S1) north south`. -/
+def s2MeridBase {d n : Nat} : Tm d n := .plam (.merid .base (.var 0))
+
+/-- Canonical 2-sphere surface generator `<i j> merid (loop i) j`
+    in `PathP (_. PathP (_. Susp S1) north south) (<i> merid base i) (<i> merid base i)`. -/
+def s2Surf {d n : Nat} : Tm d n := .plam (.plam (.merid (.loop (.var 1)) (.var 0)))
+
+/-- Constant 2-loop `<i j> merid base j` at `<i> merid base i`. -/
+def s2SurfRefl {d n : Nat} : Tm d n := .plam (.plam (.merid .base (.var 0)))
+
+/-- The 2-sphere loop-space type `Ω(Path (Susp S¹) north south, merid base) ≃ Ω²(S²)`. -/
+def s2LoopTy {d n : Nat} : Ty d n :=
+  .pathP (.pathP (.susp .s1) .north .south) s2MeridBase s2MeridBase
+
+private theorem suspRel_merid_dim {S : Sig} {d m : Nat} {ψ : DSub m d} {a1 a2 : Tm m 0}
+    (ha : S1Rel S a1 a2) : ∀ (r : Dim m), SuspRel S (S1Per S (d := d)) ψ (.merid a1 r) (.merid a2 r)
+  | .zero => SuspRel.coh_exp SuspRel.north fun _ =>
+      .mk (Steps.single (.merid_zero _)) (Steps.single (.merid_zero _)) SuspRel.north SuspRel.north
+  | .one => SuspRel.coh_exp SuspRel.south fun _ =>
+      .mk (Steps.single (.merid_one _)) (Steps.single (.merid_one _)) SuspRel.south SuspRel.south
+  | .var j => SuspRel.merid j ha
+
+private theorem s2MeridBase_rel {S : Sig} {d k : Nat} (σ : DSub k d) :
+    (PathPPer (SuspPer S (S1Per S (d := d + 1))) .north .south).rel σ s2MeridBase s2MeridBase := by
+  refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+  · refine SuspRel.coh_exp (suspRel_merid_dim S1Rel.base r) fun δ => ?_
+    have hstep : Steps S
+        ((Tm.papp ((s2MeridBase (d := k) (n := 0)).dsubst τ) r).dsubst δ)
+        (.merid .base (r.subst δ)) := by
+      simpa only [s2MeridBase, Tm.dsubst, Tm.dsubst1, Dim.subst, DSub.lift, DSub.single, Fin.cases_zero] using
+        Steps.single (S := S) (Step.papp_plam (.merid .base (.var 0)) (r.subst δ))
+    exact .mk hstep hstep (suspRel_merid_dim S1Rel.base (r.subst δ)) (suspRel_merid_dim S1Rel.base (r.subst δ))
+  · exact SuspRel.coh_exp SuspRel.north fun δ =>
+      .mk ((Steps.single (Step.papp_plam (.merid .base (.var 0)) .zero)).trans (Steps.single (.merid_zero _)))
+        .refl SuspRel.north SuspRel.north
+  · exact SuspRel.coh_exp SuspRel.south fun δ =>
+      .mk ((Steps.single (Step.papp_plam (.merid .base (.var 0)) .one)).trans (Steps.single (.merid_one _)))
+        .refl SuspRel.south SuspRel.south
+
+private theorem papp_papp_s2Surf_steps {S : Sig} {m : Nat} (r1 r2 : Dim m) :
+    Steps S (.papp (.papp (s2Surf (d := m) (n := 0)) r1) r2) (.merid (.loop r1) r2) := by
+  have h1 : Step S (.papp (s2Surf (d := m) (n := 0)) r1)
+      (.plam (.merid (.loop r1.dshift) (.var 0))) := by
+    have h0 := Step.papp_plam (S := S) (t := (Tm.plam (.merid (.loop (.var 1)) (.var 0)) : Tm (m + 1) 0)) r1
+    have hEq : ((Tm.plam (.merid (.loop (.var 1)) (.var 0)) : Tm (m + 1) 0).dsubst1 r1) =
+        .plam (.merid (.loop r1.dshift) (.var 0)) := rfl
+    rwa [hEq] at h0
+  have h2 : Step S (.papp (.plam (.merid (.loop r1.dshift) (.var 0))) r2) (.merid (.loop r1) r2) := by
+    have h0 := Step.papp_plam (S := S) (t := (Tm.merid (.loop r1.dshift) (.var 0) : Tm (m + 1) 0)) r2
+    have hEq : (Tm.merid (.loop r1.dshift) (.var 0) : Tm (m + 1) 0).dsubst1 r2 =
+        (Tm.merid (.loop r1) r2 : Tm m 0) := by
+      simp only [Tm.dsubst1, Tm.dsubst, Dim.dshift, Dim.subst_comp, DSub.single_shift, Dim.subst_id]
+      rfl
+    rwa [hEq] at h0
+  exact (Steps.single (Step.papp_step h1)).trans (Steps.single h2)
+
+private theorem papp_papp_s2SurfRefl_steps {S : Sig} {m : Nat} (r1 r2 : Dim m) :
+    Steps S (.papp (.papp (s2SurfRefl (d := m) (n := 0)) r1) r2) (.merid .base r2) := by
+  have h1 : Step S (.papp (s2SurfRefl (d := m) (n := 0)) r1) (.plam (.merid .base (.var 0))) := by
+    simpa only [s2SurfRefl, Tm.dsubst1, Tm.dsubst, Dim.subst, DSub.lift, DSub.single, Fin.cases_zero] using
+      Step.papp_plam (S := S) (.plam (.merid .base (.var 0))) r1
+  have h2 : Step S (.papp (.plam (.merid .base (.var 0))) r2) (.merid .base r2) := by
+    simpa only [Tm.dsubst1, Tm.dsubst, Dim.subst, DSub.single, Fin.cases_zero] using
+      Step.papp_plam (S := S) (.merid .base (.var 0)) r2
+  exact (Steps.single (Step.papp_step h1)).trans (Steps.single h2)
+
+private theorem s2Surf_dsubst {m k : Nat} (τ : DSub m k) :
+    (s2Surf (d := k) (n := 0)).dsubst τ = s2Surf := rfl
+
+private theorem s2SurfRefl_dsubst {m k : Nat} (τ : DSub m k) :
+    (s2SurfRefl (d := k) (n := 0)).dsubst τ = s2SurfRefl := by
+  simp only [s2SurfRefl, Tm.dsubst, Dim.subst, DSub.lift, Fin.cases_zero]
+
+private theorem s2MeridBase_dsubst {m k : Nat} (τ : DSub m k) :
+    (s2MeridBase (d := k) (n := 0)).dsubst τ = s2MeridBase := by
+  simp only [s2MeridBase, Tm.dsubst, Dim.subst, DSub.lift, Fin.cases_zero]
+
+private theorem s2Surf_rel {S : Sig} {d k : Nat} (σ : DSub k d) :
+    (PathPPer (PathPPer (SuspPer S (S1Per S (d := d + 2))) .north .south) s2MeridBase s2MeridBase).rel
+      σ s2Surf s2Surf := by
+  have hLoop0 : ∀ {q : Nat}, S1Rel S (k := q) (.loop .zero) .base :=
+    S1Rel.coh_exp S1Rel.base fun _ => .mk (Steps.single .loop_zero) .refl S1Rel.base S1Rel.base
+  have hLoop1 : ∀ {q : Nat}, S1Rel S (k := q) (.loop .one) .base :=
+    S1Rel.coh_exp S1Rel.base fun _ => .mk (Steps.single .loop_one) .refl S1Rel.base S1Rel.base
+  refine ⟨fun {m} τ r1 => ⟨fun {p} ρ r2 => ?_, ?_, ?_⟩, ?_, ?_⟩
+  · refine SuspRel.coh_exp (suspRel_merid_dim (s1Rel_loop_dim (r1.subst ρ)) r2) fun δ => ?_
+    have hstep : Steps S
+        ((Tm.papp ((Tm.papp ((s2Surf (d := k) (n := 0)).dsubst τ) r1).dsubst ρ) r2).dsubst δ)
+        (.merid (.loop ((r1.subst ρ).subst δ)) (r2.subst δ)) := by
+      simp only [Tm.dsubst, s2Surf_dsubst]
+      exact papp_papp_s2Surf_steps ((r1.subst ρ).subst δ) (r2.subst δ)
+    exact .mk hstep hstep
+      (suspRel_merid_dim (s1Rel_loop_dim ((r1.subst ρ).subst δ)) (r2.subst δ))
+      (suspRel_merid_dim (s1Rel_loop_dim ((r1.subst ρ).subst δ)) (r2.subst δ))
+  · refine SuspRel.coh_exp SuspRel.north fun δ => ?_
+    have hstep : Steps S
+        ((Tm.papp (Tm.papp ((s2Surf (d := k) (n := 0)).dsubst τ) r1) .zero).dsubst δ) .north := by
+      simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+      exact (papp_papp_s2Surf_steps (r1.subst δ) .zero).trans (Steps.single (.merid_zero _))
+    exact .mk hstep .refl SuspRel.north SuspRel.north
+  · refine SuspRel.coh_exp SuspRel.south fun δ => ?_
+    have hstep : Steps S
+        ((Tm.papp (Tm.papp ((s2Surf (d := k) (n := 0)).dsubst τ) r1) .one).dsubst δ) .south := by
+      simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+      exact (papp_papp_s2Surf_steps (r1.subst δ) .one).trans (Steps.single (.merid_one _))
+    exact .mk hstep .refl SuspRel.south SuspRel.south
+  · refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+    · refine SuspRel.coh_exp (suspRel_merid_dim hLoop0 r) fun δ => ?_
+      have hL : Steps S ((Tm.papp ((Tm.papp s2Surf .zero).dsubst τ) r).dsubst δ)
+          (.merid (.loop .zero) (r.subst δ)) := by
+        simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+        exact papp_papp_s2Surf_steps .zero (r.subst δ)
+      have hR : Steps S ((Tm.papp ((s2MeridBase (d := k) (n := 0)).dsubst τ) r).dsubst δ)
+          (.merid .base (r.subst δ)) := by
+        simp only [Tm.dsubst, s2MeridBase_dsubst]
+        simpa only [s2MeridBase, Tm.dsubst1, Tm.dsubst, Dim.subst, DSub.single, Fin.cases_zero] using
+          Steps.single (S := S) (Step.papp_plam (.merid .base (.var 0)) (r.subst δ))
+      exact .mk hL hR
+        (suspRel_merid_dim (s1Rel_loop_dim .zero) (r.subst δ))
+        (suspRel_merid_dim S1Rel.base (r.subst δ))
+    · refine SuspRel.coh_exp SuspRel.north fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2Surf .zero) .zero).dsubst δ) .north := by
+        simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+        exact (papp_papp_s2Surf_steps .zero .zero).trans (Steps.single (.merid_zero _))
+      exact .mk hstep .refl SuspRel.north SuspRel.north
+    · refine SuspRel.coh_exp SuspRel.south fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2Surf .zero) .one).dsubst δ) .south := by
+        simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+        exact (papp_papp_s2Surf_steps .zero .one).trans (Steps.single (.merid_one _))
+      exact .mk hstep .refl SuspRel.south SuspRel.south
+  · refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+    · refine SuspRel.coh_exp (suspRel_merid_dim hLoop1 r) fun δ => ?_
+      have hL : Steps S ((Tm.papp ((Tm.papp s2Surf .one).dsubst τ) r).dsubst δ)
+          (.merid (.loop .one) (r.subst δ)) := by
+        simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+        exact papp_papp_s2Surf_steps .one (r.subst δ)
+      have hR : Steps S ((Tm.papp ((s2MeridBase (d := k) (n := 0)).dsubst τ) r).dsubst δ)
+          (.merid .base (r.subst δ)) := by
+        simp only [Tm.dsubst, s2MeridBase_dsubst]
+        simpa only [s2MeridBase, Tm.dsubst1, Tm.dsubst, Dim.subst, DSub.single, Fin.cases_zero] using
+          Steps.single (S := S) (Step.papp_plam (.merid .base (.var 0)) (r.subst δ))
+      exact .mk hL hR
+        (suspRel_merid_dim (s1Rel_loop_dim .one) (r.subst δ))
+        (suspRel_merid_dim S1Rel.base (r.subst δ))
+    · refine SuspRel.coh_exp SuspRel.north fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2Surf .one) .zero).dsubst δ) .north := by
+        simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+        exact (papp_papp_s2Surf_steps .one .zero).trans (Steps.single (.merid_zero _))
+      exact .mk hstep .refl SuspRel.north SuspRel.north
+    · refine SuspRel.coh_exp SuspRel.south fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2Surf .one) .one).dsubst δ) .south := by
+        simp only [Tm.dsubst, s2Surf_dsubst, Dim.subst]
+        exact (papp_papp_s2Surf_steps .one .one).trans (Steps.single (.merid_one _))
+      exact .mk hstep .refl SuspRel.south SuspRel.south
+
+private theorem s2SurfRefl_rel {S : Sig} {d k : Nat} (σ : DSub k d) :
+    (PathPPer (PathPPer (SuspPer S (S1Per S (d := d + 2))) .north .south) s2MeridBase s2MeridBase).rel
+      σ s2SurfRefl s2SurfRefl := by
+  refine ⟨fun {m} τ r1 => ⟨fun {p} ρ r2 => ?_, ?_, ?_⟩, ?_, ?_⟩
+  · refine SuspRel.coh_exp (suspRel_merid_dim S1Rel.base r2) fun δ => ?_
+    have hstep : Steps S
+        ((Tm.papp ((Tm.papp ((s2SurfRefl (d := k) (n := 0)).dsubst τ) r1).dsubst ρ) r2).dsubst δ)
+        (.merid .base (r2.subst δ)) := by
+      simp only [Tm.dsubst, s2SurfRefl_dsubst]
+      exact papp_papp_s2SurfRefl_steps ((r1.subst ρ).subst δ) (r2.subst δ)
+    exact .mk hstep hstep
+      (suspRel_merid_dim S1Rel.base (r2.subst δ))
+      (suspRel_merid_dim S1Rel.base (r2.subst δ))
+  · refine SuspRel.coh_exp SuspRel.north fun δ => ?_
+    have hstep : Steps S
+        ((Tm.papp (Tm.papp ((s2SurfRefl (d := k) (n := 0)).dsubst τ) r1) .zero).dsubst δ) .north := by
+      simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+      exact (papp_papp_s2SurfRefl_steps (r1.subst δ) .zero).trans (Steps.single (.merid_zero _))
+    exact .mk hstep .refl SuspRel.north SuspRel.north
+  · refine SuspRel.coh_exp SuspRel.south fun δ => ?_
+    have hstep : Steps S
+        ((Tm.papp (Tm.papp ((s2SurfRefl (d := k) (n := 0)).dsubst τ) r1) .one).dsubst δ) .south := by
+      simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+      exact (papp_papp_s2SurfRefl_steps (r1.subst δ) .one).trans (Steps.single (.merid_one _))
+    exact .mk hstep .refl SuspRel.south SuspRel.south
+  · refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+    · refine SuspRel.coh_exp (suspRel_merid_dim S1Rel.base r) fun δ => ?_
+      have hL : Steps S ((Tm.papp ((Tm.papp s2SurfRefl .zero).dsubst τ) r).dsubst δ)
+          (.merid .base (r.subst δ)) := by
+        simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+        exact papp_papp_s2SurfRefl_steps .zero (r.subst δ)
+      have hR : Steps S ((Tm.papp ((s2MeridBase (d := k) (n := 0)).dsubst τ) r).dsubst δ)
+          (.merid .base (r.subst δ)) := by
+        simp only [Tm.dsubst, s2MeridBase_dsubst]
+        simpa only [s2MeridBase, Tm.dsubst1, Tm.dsubst, Dim.subst, DSub.single, Fin.cases_zero] using
+          Steps.single (S := S) (Step.papp_plam (.merid .base (.var 0)) (r.subst δ))
+      exact .mk hL hR
+        (suspRel_merid_dim S1Rel.base (r.subst δ))
+        (suspRel_merid_dim S1Rel.base (r.subst δ))
+    · refine SuspRel.coh_exp SuspRel.north fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2SurfRefl .zero) .zero).dsubst δ) .north := by
+        simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+        exact (papp_papp_s2SurfRefl_steps .zero .zero).trans (Steps.single (.merid_zero _))
+      exact .mk hstep .refl SuspRel.north SuspRel.north
+    · refine SuspRel.coh_exp SuspRel.south fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2SurfRefl .zero) .one).dsubst δ) .south := by
+        simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+        exact (papp_papp_s2SurfRefl_steps .zero .one).trans (Steps.single (.merid_one _))
+      exact .mk hstep .refl SuspRel.south SuspRel.south
+  · refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+    · refine SuspRel.coh_exp (suspRel_merid_dim S1Rel.base r) fun δ => ?_
+      have hL : Steps S ((Tm.papp ((Tm.papp s2SurfRefl .one).dsubst τ) r).dsubst δ)
+          (.merid .base (r.subst δ)) := by
+        simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+        exact papp_papp_s2SurfRefl_steps .one (r.subst δ)
+      have hR : Steps S ((Tm.papp ((s2MeridBase (d := k) (n := 0)).dsubst τ) r).dsubst δ)
+          (.merid .base (r.subst δ)) := by
+        simp only [Tm.dsubst, s2MeridBase_dsubst]
+        simpa only [s2MeridBase, Tm.dsubst1, Tm.dsubst, Dim.subst, DSub.single, Fin.cases_zero] using
+          Steps.single (S := S) (Step.papp_plam (.merid .base (.var 0)) (r.subst δ))
+      exact .mk hL hR
+        (suspRel_merid_dim S1Rel.base (r.subst δ))
+        (suspRel_merid_dim S1Rel.base (r.subst δ))
+    · refine SuspRel.coh_exp SuspRel.north fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2SurfRefl .one) .zero).dsubst δ) .north := by
+        simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+        exact (papp_papp_s2SurfRefl_steps .one .zero).trans (Steps.single (.merid_zero _))
+      exact .mk hstep .refl SuspRel.north SuspRel.north
+    · refine SuspRel.coh_exp SuspRel.south fun δ => ?_
+      have hstep : Steps S ((Tm.papp (Tm.papp s2SurfRefl .one) .one).dsubst δ) .south := by
+        simp only [Tm.dsubst, s2SurfRefl_dsubst, Dim.subst]
+        exact (papp_papp_s2SurfRefl_steps .one .one).trans (Steps.single (.merid_one _))
+      exact .mk hstep .refl SuspRel.south SuspRel.south
+
+/-- **2-sphere (`Susp S¹`) non-triviality:** the canonical surface 2-loop
+    `<i j> merid (loop i) j` is not judgmentally equal to the constant 2-loop
+    `<i j> merid base j` under any assumption-free well-formed signature. -/
+theorem susp_s1_surf_ne_refl {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ¬ TmEq S (d := 0) [] .nil s2Surf s2SurfRefl s2LoopTy := by
+  intro heq
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hInner : SemTyAt S 0 (d := 1) (.pathP (.susp .s1) .north .south)
+      (.pathP (.susp .s1) .north .south)
+      (PathPPer (SuspPer S (S1Per S (d := 2))) .north .south) :=
+    semTyAt_pathP (semTyAt_susp (semTyAt_s1 (l := 0))) SuspRel.north SuspRel.south
+  have hLoopTy : SemTyAt S 0 (d := 0) s2LoopTy s2LoopTy
+      (PathPPer (PathPPer (SuspPer S (S1Per S (d := 2))) .north .south) s2MeridBase s2MeridBase) :=
+    semTyAt_pathP hInner (s2MeridBase_rel (DSub.single .zero)) (s2MeridBase_rel (DSub.single .one))
+  have ⟨hLine, _, _⟩ := closed_eval hEqOk hLoopTy
+  have h2 := (hLine (DSub.closed (d := 2)) (.var (0 : Fin 2))).1 DSub.id (.var (1 : Fin 2))
+  simp only [SuspPer, Tm.dsubst, s2Surf_dsubst, s2SurfRefl_dsubst, Dim.subst, DSub.id] at h2
+  obtain ⟨ω, _, hL, hR⟩ := suspRel_s1_cocycle h2
+  have hSurfEval : S2Eval S
+      (fun u v w : Vert 2 => ((if v 0 then (1 : Int) else 0) - (if u 0 then 1 else 0)) * (bInt (w 1) - bInt (v 1)))
+      (.papp (.papp (s2Surf (d := 2) (n := 0)) (.var 0)) (.var 1)) :=
+    .merid (1 : Fin 2) (papp_papp_s2Surf_steps (.var 0) (.var 1)) (.loop (0 : Fin 2) .refl)
+  have hReflEval : S2Eval S
+      (fun u v w : Vert 2 => ((0 : Int) - 0) * (bInt (w 1) - bInt (v 1)))
+      (.papp (.papp (s2SurfRefl (d := 2) (n := 0)) (.var 0)) (.var 1)) :=
+    .merid (1 : Fin 2) (papp_papp_s2SurfRefl_steps (.var 0) (.var 1)) (.base .refl)
+  have h1 := s2Eval_unique hSurfEval hL (mk2 false false) (mk2 true false) (mk2 true true)
+    (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)
+  have h2' := s2Eval_unique hR hReflEval (mk2 false false) (mk2 true false) (mk2 true true)
+    (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)
+  have hEq := h1.trans h2'
+  exact absurd hEq (by decide)
+
+/-- **Constructive `π₂(S²) ≠ 0` (`Susp S¹` 3-path separation):** in any assumption-free
+    well-formed signature `S`, there is no closed 3-path inhabitant of
+    `PathP (_. s2LoopTy) s2Surf s2SurfRefl` contracting the 2-sphere surface generator
+    to the constant 2-loop. -/
+theorem susp_s1_surf_refl_path_empty {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0), ¬ HasType S (d := 0) [] .nil p (.pathP s2LoopTy s2Surf s2SurfRefl) := by
+  intro p hp
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
+  have hInner1 : SemTyAt S 0 (d := 2) (.pathP (.susp .s1) .north .south)
+      (.pathP (.susp .s1) .north .south)
+      (PathPPer (SuspPer S (S1Per S (d := 3))) .north .south) :=
+    semTyAt_pathP (semTyAt_susp (semTyAt_s1 (l := 0))) SuspRel.north SuspRel.south
+  have hInner2 : SemTyAt S 0 (d := 1) s2LoopTy s2LoopTy
+      (PathPPer (PathPPer (SuspPer S (S1Per S (d := 3))) .north .south) s2MeridBase s2MeridBase) :=
+    semTyAt_pathP hInner1 (s2MeridBase_rel (DSub.single .zero)) (s2MeridBase_rel (DSub.single .one))
+  have hOuter : SemTyAt S 0 (d := 0) (.pathP s2LoopTy s2Surf s2SurfRefl)
+      (.pathP s2LoopTy s2Surf s2SurfRefl)
+      (PathPPer (PathPPer (PathPPer (SuspPer S (S1Per S (d := 3))) .north .south) s2MeridBase s2MeridBase)
+        s2Surf s2SurfRefl) :=
+    semTyAt_pathP hInner2 (s2Surf_rel (DSub.single .zero)) (s2SurfRefl_rel (DSub.single .one))
+  have ⟨hLineOut, hEnd0Out, hEnd1Out⟩ := closed_eval hpOk hOuter
+  -- Form the 3-cube `q(x, y, z) := ((p @ x) @ y) @ z` (`x = var 0`, `y = var 1`, `z = var 2`).
+  let q : Tm 3 0 := .papp (.papp (.papp (p.dsubst (DSub.closed (d := 3))) (.var 0)) (.var 1)) (.var 2)
+  have hq := ((hLineOut (DSub.closed (d := 3)) (.var (0 : Fin 3))).1
+    DSub.id (.var (1 : Fin 3))).1 DSub.id (.var (2 : Fin 3))
+  simp only [SuspPer, Tm.dsubst_id] at hq
+  change SuspRel S (S1Per S (d := 3)) _ q q at hq
+  obtain ⟨ω, hωc, hω⟩ := suspRel_s1_cocycle_nat hq
+  have hcompClosed : ∀ (δ : DSub 2 3), DSub.comp δ (DSub.closed (d := 3)) = DSub.closed (d := 2) :=
+    fun _ => funext fun k => Fin.elim0 k
+  -- Helper: evaluate a 2-cube face `δ : DSub 2 3` of `ω` by comparing `q.dsubst δ` to a known target.
+  have hFaceEval : ∀ (δ : DSub 2 3) {t : Tm 2 0} {ω_t : Simp2 2} {ψ : DSub 2 3},
+      SuspRel S (S1Per S (d := 3)) ψ (q.dsubst δ) t →
+      S2Eval S ω_t t →
+      cube2Sum (fun u v w => ω (evalDSub δ u) (evalDSub δ v) (evalDSub δ w)) = cube2Sum ω_t := by
+    intro δ t ω_t ψ hRel ht
+    obtain ⟨ω', _, hL, hR⟩ := suspRel_s1_cocycle hRel
+    have h1 := (s2Eval_unique (hω δ).1 hL (mk2 false false) (mk2 true false) (mk2 true true)
+      (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)).trans
+      (s2Eval_unique hR ht (mk2 false false) (mk2 true false) (mk2 true true)
+        (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl))
+    have h2 := (s2Eval_unique (hω δ).1 hL (mk2 false false) (mk2 false true) (mk2 true true)
+      (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl)).trans
+      (s2Eval_unique hR ht (mk2 false false) (mk2 false true) (mk2 true true)
+        (vertLeBool_iff.mp rfl) (vertLeBool_iff.mp rfl))
+    dsimp only [cube2Sum]
+    omega
+  -- Face `x = 0`: `δX0 (y, z) = (0, y, z)`, `q[0/x] ~ surf @ y @ z` ⇒ `faceX0 = 1`.
+  let δX0 : DSub 2 3 := Fin.cases .zero (Fin.cases (.var 0) (fun _ => .var 1))
+  have hEqX0 : q.dsubst δX0 = .papp (.papp ((Tm.papp p .zero).dsubst (DSub.closed (d := 2))) (.var 0)) (.var 1) := by
+    simp only [q, δX0, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRelX0 := (hEnd0Out.1 (DSub.closed (d := 2)) (.var (0 : Fin 2))).1 DSub.id (.var (1 : Fin 2))
+  simp only [SuspPer, Tm.dsubst_id, s2Surf_dsubst] at hRelX0
+  rw [← hEqX0] at hRelX0
+  have hSurf2 : S2Eval S
+      (fun u v w : Vert 2 => ((if v 0 then (1 : Int) else 0) - (if u 0 then 1 else 0)) * (bInt (w 1) - bInt (v 1)))
+      (.papp (.papp (s2Surf (d := 2) (n := 0)) (.var 0)) (.var 1)) :=
+    .merid (1 : Fin 2) (papp_papp_s2Surf_steps (.var 0) (.var 1)) (.loop (0 : Fin 2) .refl)
+  have hFX0 := hFaceEval δX0 hRelX0 hSurf2
+  -- Face `x = 1`: `δX1 (y, z) = (1, y, z)`, `q[1/x] ~ surfRefl @ y @ z` ⇒ `faceX1 = 0`.
+  let δX1 : DSub 2 3 := Fin.cases .one (Fin.cases (.var 0) (fun _ => .var 1))
+  have hEqX1 : q.dsubst δX1 = .papp (.papp ((Tm.papp p .one).dsubst (DSub.closed (d := 2))) (.var 0)) (.var 1) := by
+    simp only [q, δX1, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRelX1 := (hEnd1Out.1 (DSub.closed (d := 2)) (.var (0 : Fin 2))).1 DSub.id (.var (1 : Fin 2))
+  simp only [SuspPer, Tm.dsubst_id, s2SurfRefl_dsubst] at hRelX1
+  rw [← hEqX1] at hRelX1
+  have hRefl2 : S2Eval S
+      (fun u v w : Vert 2 => ((0 : Int) - 0) * (bInt (w 1) - bInt (v 1)))
+      (.papp (.papp (s2SurfRefl (d := 2) (n := 0)) (.var 0)) (.var 1)) :=
+    .merid (1 : Fin 2) (papp_papp_s2SurfRefl_steps (.var 0) (.var 1)) (.base .refl)
+  have hFX1 := hFaceEval δX1 hRelX1 hRefl2
+  -- Face `y = 0`: `δY0 (x, z) = (x, 0, z)`, `q[0/y] ~ s2MeridBase @ z` ⇒ `faceY0 = 0`.
+  let δY0 : DSub 2 3 := Fin.cases (.var 0) (Fin.cases .zero (fun _ => .var 1))
+  have hEqY0 : q.dsubst δY0 = .papp (.papp (.papp (p.dsubst (DSub.closed (d := 2))) (.var 0)) .zero) (.var 1) := by
+    simp only [q, δY0, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRelY0 := (hLineOut (DSub.closed (d := 2)) (.var (0 : Fin 2))).2.1.1 DSub.id (.var (1 : Fin 2))
+  simp only [SuspPer, Tm.dsubst_id, s2MeridBase_dsubst] at hRelY0
+  rw [← hEqY0] at hRelY0
+  have hMeridBase2 : S2Eval S
+      (fun u v w : Vert 2 => ((0 : Int) - 0) * (bInt (w 1) - bInt (v 1)))
+      (.papp (s2MeridBase (d := 2) (n := 0)) (.var 1)) :=
+    .merid (1 : Fin 2)
+      (by
+        simpa only [s2MeridBase, Tm.dsubst1, Tm.dsubst, Dim.subst, DSub.single, Fin.cases_zero] using
+          Steps.single (S := S) (Step.papp_plam (.merid .base (.var 0)) (.var (1 : Fin 2))))
+      (.base .refl)
+  have hFY0 := hFaceEval δY0 hRelY0 hMeridBase2
+  -- Face `y = 1`: `δY1 (x, z) = (x, 1, z)`, `q[1/y] ~ s2MeridBase @ z` ⇒ `faceY1 = 0`.
+  let δY1 : DSub 2 3 := Fin.cases (.var 0) (Fin.cases .one (fun _ => .var 1))
+  have hEqY1 : q.dsubst δY1 = .papp (.papp (.papp (p.dsubst (DSub.closed (d := 2))) (.var 0)) .one) (.var 1) := by
+    simp only [q, δY1, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRelY1 := (hLineOut (DSub.closed (d := 2)) (.var (0 : Fin 2))).2.2.1 DSub.id (.var (1 : Fin 2))
+  simp only [SuspPer, Tm.dsubst_id, s2MeridBase_dsubst] at hRelY1
+  rw [← hEqY1] at hRelY1
+  have hFY1 := hFaceEval δY1 hRelY1 hMeridBase2
+  -- Face `z = 0`: `δZ0 (x, y) = (x, y, 0)`, `q[0/z] ~ north` ⇒ `faceZ0 = 0`.
+  let δZ0 : DSub 2 3 := Fin.cases (.var 0) (Fin.cases (.var 1) (fun _ => .zero))
+  have hEqZ0 : q.dsubst δZ0 = .papp (.papp (.papp (p.dsubst (DSub.closed (d := 2))) (.var 0)) (.var 1)) .zero := by
+    simp only [q, δZ0, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRelZ0 := ((hLineOut (DSub.closed (d := 2)) (.var (0 : Fin 2))).1 DSub.id (.var (1 : Fin 2))).2.1
+  simp only [SuspPer, Tm.dsubst_id] at hRelZ0
+  rw [← hEqZ0] at hRelZ0
+  have hFZ0 := hFaceEval δZ0 hRelZ0 (.north .refl)
+  -- Face `z = 1`: `δZ1 (x, y) = (x, y, 1)`, `q[1/z] ~ south` ⇒ `faceZ1 = 0`.
+  let δZ1 : DSub 2 3 := Fin.cases (.var 0) (Fin.cases (.var 1) (fun _ => .one))
+  have hEqZ1 : q.dsubst δZ1 = .papp (.papp (.papp (p.dsubst (DSub.closed (d := 2))) (.var 0)) (.var 1)) .one := by
+    simp only [q, δZ1, Tm.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst]; rfl
+  have hRelZ1 := ((hLineOut (DSub.closed (d := 2)) (.var (0 : Fin 2))).1 DSub.id (.var (1 : Fin 2))).2.2
+  simp only [SuspPer, Tm.dsubst_id] at hRelZ1
+  rw [← hEqZ1] at hRelZ1
+  have hFZ1 := hFaceEval δZ1 hRelZ1 (.south .refl)
+  -- Identify each face's `evalDSub` vertices with `mk3` and close by `kuhn_cube3_boundary_zero`!
+  have hEvX0 : ∀ a b : Bool, evalDSub δX0 (mk2 a b) = mk3 false a b := fun a b => by
+    funext i
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun k => Fin.cases rfl (fun l => Fin.elim0 l) k) j) i
+  have hEvX1 : ∀ a b : Bool, evalDSub δX1 (mk2 a b) = mk3 true a b := fun a b => by
+    funext i
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun k => Fin.cases rfl (fun l => Fin.elim0 l) k) j) i
+  have hEvY0 : ∀ a b : Bool, evalDSub δY0 (mk2 a b) = mk3 a false b := fun a b => by
+    funext i
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun k => Fin.cases rfl (fun l => Fin.elim0 l) k) j) i
+  have hEvY1 : ∀ a b : Bool, evalDSub δY1 (mk2 a b) = mk3 a true b := fun a b => by
+    funext i
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun k => Fin.cases rfl (fun l => Fin.elim0 l) k) j) i
+  have hEvZ0 : ∀ a b : Bool, evalDSub δZ0 (mk2 a b) = mk3 a b false := fun a b => by
+    funext i
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun k => Fin.cases rfl (fun l => Fin.elim0 l) k) j) i
+  have hEvZ1 : ∀ a b : Bool, evalDSub δZ1 (mk2 a b) = mk3 a b true := fun a b => by
+    funext i
+    refine Fin.cases rfl (fun j => Fin.cases rfl (fun k => Fin.cases rfl (fun l => Fin.elim0 l) k) j) i
+  have hSurfVal : cube2Sum
+      (fun u v w : Vert 2 => ((if v 0 then (1 : Int) else 0) - (if u 0 then 1 else 0)) * (bInt (w 1) - bInt (v 1))) = 1 := rfl
+  have hZeroVal : cube2Sum (fun u v w : Vert 2 => ((0 : Int) - 0) * (bInt (w 1) - bInt (v 1))) = 0 := rfl
+  have hZeroConst : cube2Sum (fun _ _ _ : Vert 2 => (0 : Int)) = 0 := rfl
+  rw [hSurfVal] at hFX0
+  rw [hZeroVal] at hFX1 hFY0 hFY1
+  rw [hZeroConst] at hFZ0 hFZ1
+  dsimp only [cube2Sum] at hFX0 hFX1 hFY0 hFY1 hFZ0 hFZ1
+  simp only [hEvX0, hEvX1, hEvY0, hEvY1, hEvZ0, hEvZ1] at hFX0 hFX1 hFY0 hFY1 hFZ0 hFZ1
+  have hKuhn := kuhn_cube3_boundary_zero hωc
+  dsimp only at hKuhn
+  omega
+
+end Feijoa.Model

@@ -324,6 +324,99 @@ theorem S1Rel.ind {S : Sig} (P : ∀ {k : Nat}, Tm k 0 → Tm k 0 → Prop)
 def S1Per (S : Sig) {d : Nat} : CubPer d where
   rel {_} _ t1 t2 := S1Rel S t1 t2
 
+mutual
+  /-- Constructive inductive cubical PER for the parameterized suspension HIT `Susp A`
+      over a cubical PER `RA : CubPer d`.
+      Includes canonical `north`, `south`, `merid a i`, stuck `fhcom (Susp A) r r' φ t b`,
+      coherent head expansion across all cube restrictions, symmetry, and transitivity. -/
+  inductive SuspRel (S : Sig) {d : Nat} (RA : CubPer d) :
+      {k : Nat} → DSub k d → Tm k 0 → Tm k 0 → Prop where
+    | north {k : Nat} {ψ : DSub k d} : SuspRel S RA ψ .north .north
+    | south {k : Nat} {ψ : DSub k d} : SuspRel S RA ψ .south .south
+    | merid {k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0} (i : Fin k) :
+        RA.rel ψ a1 a2 →
+        SuspRel S RA ψ (.merid a1 (.var i)) (.merid a2 (.var i))
+    | fhcom {k : Nat} {ψ : DSub k d} {A1 A2 : Ty k 0} {r r' : Dim k}
+        {φ1 φ2 : Cof k} {t1 t2 : Tm (k + 1) 0} {a1 a2 : Tm k 0} :
+        r ≠ r' →
+        cofEvalId φ1 = false →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 ↔ CofSat τ φ2) →
+        (∀ {m : Nat} (τ : DSub m k) (s : Dim m), CofSat τ φ1 →
+          SuspRel S RA (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s))) →
+        SuspRel S RA ψ a1 a2 →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+          SuspRel S RA (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+          SuspRel S RA (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ)) →
+        SuspRel S RA ψ (.fhcom (.susp A1) r r' φ1 t1 a1) (.fhcom (.susp A2) r r' φ2 t2 a2)
+    | coh_exp {k : Nat} {ψ : DSub k d} {t1 t2 t1' t2' : Tm k 0} :
+        SuspRel S RA ψ t1' t2' →
+        (∀ {m : Nat} (τ : DSub m k),
+          SuspExp S RA (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ) (t1'.dsubst τ) (t2'.dsubst τ)) →
+        SuspRel S RA ψ t1 t2
+    | sym {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} :
+        SuspRel S RA ψ t1 t2 → SuspRel S RA ψ t2 t1
+    | trans {k : Nat} {ψ : DSub k d} {t1 t2 t3 : Tm k 0} :
+        SuspRel S RA ψ t1 t2 → SuspRel S RA ψ t2 t3 → SuspRel S RA ψ t1 t3
+
+  inductive SuspExp (S : Sig) {d : Nat} (RA : CubPer d) :
+      {m : Nat} → DSub m d → Tm m 0 → Tm m 0 → Tm m 0 → Tm m 0 → Prop where
+    | mk {m : Nat} {ρ : DSub m d} {t1 t2 t1' t2' u1 u2 : Tm m 0} :
+        Steps S t1 u1 → Steps S t2 u2 →
+        SuspRel S RA ρ u1 t1' → SuspRel S RA ρ u2 t2' →
+        SuspExp S RA ρ t1 t2 t1' t2'
+end
+
+theorem SuspRel.ind {S : Sig} {d : Nat} {RA : CubPer d}
+    (P : ∀ {k : Nat}, DSub k d → Tm k 0 → Tm k 0 → Prop)
+    (hnorth : ∀ {k : Nat} {ψ : DSub k d}, P ψ .north .north)
+    (hsouth : ∀ {k : Nat} {ψ : DSub k d}, P ψ .south .south)
+    (hmerid : ∀ {k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0} (i : Fin k),
+      RA.rel ψ a1 a2 → P ψ (.merid a1 (.var i)) (.merid a2 (.var i)))
+    (hfhcom : ∀ {k : Nat} {ψ : DSub k d} {A1 A2 : Ty k 0} {r r' : Dim k}
+      {φ1 φ2 : Cof k} {t1 t2 : Tm (k + 1) 0} {a1 a2 : Tm k 0},
+      r ≠ r' → cofEvalId φ1 = false →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 ↔ CofSat τ φ2) →
+      (∀ {m : Nat} (τ : DSub m k) (s : Dim m), CofSat τ φ1 →
+        SuspRel S RA (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s)) ∧
+        P (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s))) →
+      SuspRel S RA ψ a1 a2 → P ψ a1 a2 →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+        SuspRel S RA (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ) ∧
+        P (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+        SuspRel S RA (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ) ∧
+        P (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ)) →
+      P ψ (.fhcom (.susp A1) r r' φ1 t1 a1) (.fhcom (.susp A2) r r' φ2 t2 a2))
+    (hcoh : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 t1' t2' : Tm k 0},
+      SuspRel S RA ψ t1' t2' → P ψ t1' t2' →
+      (∀ {m : Nat} (τ : DSub m k), ∃ u1 u2 : Tm m 0,
+        Steps S (t1.dsubst τ) u1 ∧ Steps S (t2.dsubst τ) u2 ∧
+        SuspRel S RA (DSub.comp τ ψ) u1 (t1'.dsubst τ) ∧ P (DSub.comp τ ψ) u1 (t1'.dsubst τ) ∧
+        SuspRel S RA (DSub.comp τ ψ) u2 (t2'.dsubst τ) ∧ P (DSub.comp τ ψ) u2 (t2'.dsubst τ)) →
+      P ψ t1 t2)
+    (hsym : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}, SuspRel S RA ψ t1 t2 → P ψ t1 t2 → P ψ t2 t1)
+    (htrans : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 t3 : Tm k 0},
+      SuspRel S RA ψ t1 t2 → SuspRel S RA ψ t2 t3 → P ψ t1 t2 → P ψ t2 t3 → P ψ t1 t3)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} (h : SuspRel S RA ψ t1 t2) : P ψ t1 t2 :=
+  SuspRel.rec
+    (motive_1 := fun ψ t1 t2 _ => P ψ t1 t2)
+    (motive_2 := fun ρ t1 t2 t1' t2' _ => ∃ u1 u2,
+      Steps S t1 u1 ∧ Steps S t2 u2 ∧
+      SuspRel S RA ρ u1 t1' ∧ P ρ u1 t1' ∧ SuspRel S RA ρ u2 t2' ∧ P ρ u2 t2')
+    hnorth hsouth hmerid
+    (fun hne hφ1 hφ ht ha hbd1 hbd2 iht iha ihbd1 ihbd2 =>
+      hfhcom hne hφ1 hφ (fun τ s hτ => ⟨ht τ s hτ, iht τ s hτ⟩) ha iha
+        (fun τ hτ => ⟨hbd1 τ hτ, ihbd1 τ hτ⟩) (fun τ hτ => ⟨hbd2 τ hτ, ihbd2 τ hτ⟩))
+    (fun h' _ ih' ihexp => hcoh h' ih' ihexp)
+    (fun h ih => hsym h ih)
+    (fun h1 h2 ih1 ih2 => htrans h1 h2 ih1 ih2)
+    (fun hs1 hs2 hu1 hu2 ihu1 ihu2 => ⟨_, _, hs1, hs2, hu1, ihu1, hu2, ihu2⟩)
+    h
+
+def SuspPer (S : Sig) {d : Nat} (RA : CubPer d) : CubPer d where
+  rel {_} ψ t1 t2 := SuspRel S RA ψ t1 t2
+
 def PiPer {d : Nat} (RA : CubPer d) (RB : FamPer d) : CubPer d where
   rel {k} ψ f1 f2 :=
     ∀ {m : Nat} (τ : DSub m k) (a1 a2 : Tm m 0),
@@ -854,6 +947,172 @@ theorem perValid_s1 {S : Sig} {d : Nat} : PerValid S (S1Per S (d := d)) where
   trans h1 h2 := h1.trans h2
   res τ h := h.res τ
   coh_exp h' hexp := S1Rel.coh_exp h' fun τ =>
+    let ⟨_, _, hs1, hs2, hu1, hu2⟩ := hexp τ
+    .mk hs1 hs2 hu1 hu2
+
+theorem SuspRel.refl_left {S : Sig} {d k : Nat} {RA : CubPer d} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : SuspRel S RA ψ t1 t2) : SuspRel S RA ψ t1 t1 := h.trans h.sym
+
+theorem SuspRel.refl_right {S : Sig} {d k : Nat} {RA : CubPer d} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : SuspRel S RA ψ t1 t2) : SuspRel S RA ψ t2 t2 := h.sym.trans h
+
+theorem SuspRel.res {S : Sig} {d : Nat} {RA : CubPer d} (hA : PerValid S RA)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} (h : SuspRel S RA ψ t1 t2)
+    {m : Nat} (τ : DSub m k) : SuspRel S RA (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ) := by
+  revert m τ
+  refine SuspRel.ind
+    (fun {k} ψ t1 t2 => ∀ {m : Nat} (τ : DSub m k), SuspRel S RA (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ))
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+  · intro _ _ _ _; exact .north
+  · intro _ _ _ _; exact .south
+  · intro _ ψ a1 a2 i ha _ τ
+    simp only [Tm.dsubst, Dim.subst]
+    cases τ i with
+    | zero =>
+        exact .coh_exp .north fun _ => .mk (.single (.merid_zero _)) (.single (.merid_zero _)) .north .north
+    | one =>
+        exact .coh_exp .south fun _ => .mk (.single (.merid_one _)) (.single (.merid_one _)) .south .south
+    | var j => exact .merid j (hA.res τ ha)
+  · intro k ψ A1 A2 r r' φ1 φ2 t1 t2 a1 a2 _ _ hφ ht _ iha hbd1 hbd2 m τ
+    simp only [Tm.dsubst, Ty.dsubst]
+    by_cases hrr : r.subst τ = r'.subst τ
+    · refine .coh_exp (iha τ) fun {p} ρ => ?_
+      have hrrρ : (r.subst τ).subst ρ = (r'.subst τ).subst ρ := congrArg (Dim.subst ρ) hrr
+      have h1 := (iha (DSub.comp ρ τ)).refl_left
+      have h2 := (iha (DSub.comp ρ τ)).refl_right
+      rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+      exact .mk (.single (.fhcom_susp_refl _ _ _ _ _ _ hrrρ))
+        (.single (.fhcom_susp_refl _ _ _ _ _ _ hrrρ)) h1 h2
+    · cases hφτ : cofEvalId (φ1.dsubst τ) with
+      | true =>
+          have hsat1 : CofSat τ φ1 := by
+            have h0 := (cofSatBool_iff DSub.id (φ1.dsubst τ)).mp hφτ
+            rwa [cofSat_dsubst, DSub.id_comp] at h0
+          have ht12 : SuspRel S RA (DSub.comp τ ψ) ((t1.dsubst1 r').dsubst τ) ((t2.dsubst1 r').dsubst τ) := by
+            rw [Tm.dsubst1, Tm.dsubst_comp, dsub_comp_single_ext, Tm.dsubst1, Tm.dsubst_comp, dsub_comp_single_ext]
+            exact (ht τ (r'.subst τ) hsat1).1
+          refine .coh_exp ht12 fun {p} ρ => ?_
+          have hsat1ρ : CofSat (DSub.comp ρ τ) φ1 := cofSat_mono ρ τ φ1 hsat1
+          have hsat2ρ : CofSat (DSub.comp ρ τ) φ2 := (hφ (DSub.comp ρ τ)).mp hsat1ρ
+          by_cases hrrρ : (r.subst τ).subst ρ = (r'.subst τ).subst ρ
+          · have heqR : r.subst (DSub.comp ρ τ) = r'.subst (DSub.comp ρ τ) := by
+              simpa only [Dim.subst_comp] using hrrρ
+            have h1eq : ((t1.dsubst1 r').dsubst τ).dsubst ρ = (t1.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_comp_single_ext, ← heqR, ← dsub_comp_single_ext]
+            have h2eq : ((t2.dsubst1 r').dsubst τ).dsubst ρ = (t2.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_comp_single_ext, ← heqR, ← dsub_comp_single_ext]
+            refine .mk (.single (.fhcom_susp_refl _ _ _ _ _ _ hrrρ))
+              (.single (.fhcom_susp_refl _ _ _ _ _ _ hrrρ)) ?_ ?_
+            · rw [h1eq, Tm.dsubst_comp, DSub.comp_assoc]; exact (hbd1 (DSub.comp ρ τ) hsat1ρ).1.sym
+            · rw [h2eq, Tm.dsubst_comp, DSub.comp_assoc]; exact (hbd2 (DSub.comp ρ τ) hsat1ρ).1.sym
+          · have hc1 : cofEvalId ((φ1.dsubst τ).dsubst ρ) = true := by
+              apply (cofSatBool_iff DSub.id _).mpr
+              rw [cofSat_dsubst, cofSat_dsubst, DSub.id_comp]; exact hsat1ρ
+            have hc2 : cofEvalId ((φ2.dsubst τ).dsubst ρ) = true := by
+              apply (cofSatBool_iff DSub.id _).mpr
+              rw [cofSat_dsubst, cofSat_dsubst, DSub.id_comp]; exact hsat2ρ
+            have hs1_eq : ((t1.dsubst (DSub.lift τ)).dsubst (DSub.lift ρ)).dsubst1 ((r'.subst τ).subst ρ) =
+                ((t1.dsubst1 r').dsubst τ).dsubst ρ := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_single_subst_lift, ← DSub.comp_assoc, dsub_single_subst_lift]
+            have hs2_eq : ((t2.dsubst (DSub.lift τ)).dsubst (DSub.lift ρ)).dsubst1 ((r'.subst τ).subst ρ) =
+                ((t2.dsubst1 r').dsubst τ).dsubst ρ := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_single_subst_lift, ← DSub.comp_assoc, dsub_single_subst_lift]
+            have htr : SuspRel S RA (DSub.comp ρ (DSub.comp τ ψ))
+                (((t1.dsubst1 r').dsubst τ).dsubst ρ) (((t2.dsubst1 r').dsubst τ).dsubst ρ) := by
+              have h0 := (ht (DSub.comp ρ τ) (r'.subst (DSub.comp ρ τ)) hsat1ρ).1
+              rw [← dsub_comp_single_ext, ← DSub.comp_assoc] at h0
+              simpa only [Tm.dsubst1, Tm.dsubst_comp, ← DSub.comp_assoc] using h0
+            refine .mk ?_ ?_ htr.refl_left htr.refl_right
+            · rw [← hs1_eq]; exact .single (.fhcom_susp_face _ _ _ _ _ _ hrrρ hc1)
+            · rw [← hs2_eq]; exact .single (.fhcom_susp_face _ _ _ _ _ _ hrrρ hc2)
+      | false =>
+          refine .fhcom hrr hφτ (fun ρ => by rw [cofSat_dsubst, cofSat_dsubst]; exact hφ _)
+            (fun ρ s hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst_comp, Tm.dsubst_comp, dsubExt_comp_lift, DSub.comp_assoc]
+              exact (ht (DSub.comp ρ τ) s hρ).1)
+            (iha τ)
+            (fun ρ hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst_comp, Tm.dsubst_comp,
+                ← DSub.comp_assoc, dsub_single_subst_lift, DSub.comp_assoc, DSub.comp_assoc]
+              simpa only [Tm.dsubst1, Tm.dsubst_comp] using (hbd1 (DSub.comp ρ τ) hρ).1)
+            (fun ρ hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst_comp, Tm.dsubst_comp,
+                ← DSub.comp_assoc, dsub_single_subst_lift, DSub.comp_assoc, DSub.comp_assoc]
+              simpa only [Tm.dsubst1, Tm.dsubst_comp] using (hbd2 (DSub.comp ρ τ) hρ).1)
+  · intro k ψ t1 t2 t1' t2' _ ih12' hexp m τ
+    refine .coh_exp (ih12' τ) fun ρ => ?_
+    obtain ⟨u1, u2, hs1, hs2, hu1, _, hu2, _⟩ := hexp (DSub.comp ρ τ)
+    rw [← Tm.dsubst_comp] at hs1 hs2
+    rw [← Tm.dsubst_comp, ← DSub.comp_assoc] at hu1 hu2
+    exact .mk hs1 hs2 hu1 hu2
+  · intro _ _ _ _ _ ih _ τ; exact .sym (ih τ)
+  · intro _ _ _ _ _ _ _ ih1 ih2 _ τ; exact .trans (ih1 τ) (ih2 τ)
+
+theorem suspPer_res {S : Sig} {k d : Nat} (RA : CubPer d) (σ : DSub k d) :
+    (SuspPer S RA).res σ = SuspPer S (RA.res σ) := by
+  ext m ψ t1 t2
+  simp only [CubPer.res_rel, SuspPer]
+  constructor
+  · intro h
+    have hgen : ∀ {p : Nat} {ρ : DSub p d} {u1 u2 : Tm p 0},
+        SuspRel S RA ρ u1 u2 → ∀ (ψ' : DSub p k), ρ = DSub.comp ψ' σ →
+        SuspRel S (RA.res σ) ψ' u1 u2 := by
+      intro p ρ u1 u2 h0
+      refine SuspRel.ind
+        (fun {p} ρ u1 u2 => ∀ (ψ' : DSub p k), ρ = DSub.comp ψ' σ → SuspRel S (RA.res σ) ψ' u1 u2)
+        (fun _ _ => .north)
+        (fun _ _ => .south)
+        (fun i ha ψ' hρ => by subst hρ; exact .merid i ha)
+        (fun hne hφ1 hφ ht _ iha hbd1 hbd2 ψ' hρ => by
+          subst hρ
+          refine .fhcom hne hφ1 hφ
+            (fun τ s hτ => (ht τ s hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (iha ψ' rfl)
+            (fun τ hτ => (hbd1 τ hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ hτ => (hbd2 τ hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ)))
+        (fun _ ih' hexp ψ' hρ => by
+          subst hρ
+          refine .coh_exp (ih' ψ' rfl) fun τ => ?_
+          obtain ⟨w1, w2, hs1, hs2, _, ihw1, _, ihw2⟩ := hexp τ
+          exact .mk hs1 hs2 (ihw1 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (ihw2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ)))
+        (fun _ ih ψ' hρ => .sym (ih ψ' hρ))
+        (fun _ _ ih1 ih2 ψ' hρ => .trans (ih1 ψ' hρ) (ih2 ψ' hρ))
+        h0
+    exact hgen h ψ rfl
+  · intro h
+    refine SuspRel.ind
+      (fun {p} ψ' u1 u2 => SuspRel S RA (DSub.comp ψ' σ) u1 u2)
+      .north .south
+      (fun i ha => .merid i ha)
+      (fun hne hφ1 hφ ht _ iha hbd1 hbd2 =>
+        .fhcom hne hφ1 hφ
+          (fun τ s hτ => by rw [DSub.comp_assoc]; exact (ht τ s hτ).2)
+          iha
+          (fun τ hτ => by rw [DSub.comp_assoc]; exact (hbd1 τ hτ).2)
+          (fun τ hτ => by rw [DSub.comp_assoc]; exact (hbd2 τ hτ).2))
+      (fun _ ih' hexp =>
+        .coh_exp ih' fun τ => by
+          obtain ⟨w1, w2, hs1, hs2, _, ihw1, _, ihw2⟩ := hexp τ
+          rw [DSub.comp_assoc]
+          exact .mk hs1 hs2 ihw1 ihw2)
+      (fun _ ih => .sym ih)
+      (fun _ _ ih1 ih2 => .trans ih1 ih2)
+      h
+
+theorem perValid_susp {S : Sig} {d : Nat} {RA : CubPer d} (hA : PerValid S RA) :
+    PerValid S (SuspPer S RA) where
+  sym h := h.sym
+  trans h1 h2 := h1.trans h2
+  res τ h := h.res hA τ
+  coh_exp h' hexp := SuspRel.coh_exp h' fun τ =>
     let ⟨_, _, hs1, hs2, hu1, hu2⟩ := hexp τ
     .mk hs1 hs2 hu1 hu2
 
@@ -1720,6 +1979,14 @@ mutual
         (∀ {k : Nat} (ψ : DSub k d),
           TySteps S (T1.dsubst ψ) .s1 ∧ TySteps S (T2.dsubst ψ) .s1) →
         SemTyStep S Below T1 T2 (S1Per S)
+    | susp {d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d} :
+        TySteps S T1 (.susp A10) →
+        TySteps S T2 (.susp A20) →
+        SemTyStep S Below A10 A20 RA →
+        (∀ {k : Nat} (ψ : DSub k d),
+          SuspBranch S Below (T1.dsubst ψ) (T2.dsubst ψ)
+            (A10.dsubst ψ) (A20.dsubst ψ) (RA.res ψ)) →
+        SemTyStep S Below T1 T2 (SuspPer S RA)
 
   inductive SumBranch (S : Sig) {l : Nat} (Below : BelowPred l) :
       {k : Nat} → Ty k 0 → Ty k 0 → Ty k 0 → Ty k 0 → Ty k 0 → Ty k 0 → CubPer k → CubPer k → Prop where
@@ -1786,6 +2053,13 @@ mutual
         TySteps S T1 (.list A1) → TySteps S T2 (.list A2) →
         SemTyStep S Below A1 A10 RA → SemTyStep S Below A2 A20 RA →
         ListBranch S Below T1 T2 A10 A20 RA
+
+  inductive SuspBranch (S : Sig) {l : Nat} (Below : BelowPred l) :
+      {k : Nat} → Ty k 0 → Ty k 0 → Ty k 0 → Ty k 0 → CubPer k → Prop where
+    | mk {k : Nat} {T1 T2 A10 A20 A1 A2 : Ty k 0} {RA : CubPer k} :
+        TySteps S T1 (.susp A1) → TySteps S T2 (.susp A2) →
+        SemTyStep S Below A1 A10 RA → SemTyStep S Below A2 A20 RA →
+        SuspBranch S Below T1 T2 A10 A20 RA
 end
 
 /-- Unpacked structural induction principle on `SemTyStep`, hiding the auxiliary `*Branch` types. -/
@@ -1929,6 +2203,14 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       (∀ {k : Nat} (ψ : DSub k d),
         TySteps S (T1.dsubst ψ) .s1 ∧ TySteps S (T2.dsubst ψ) .s1) →
       P T1 T2 (S1Per S))
+    (hsusp : ∀ {d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d},
+      TySteps S T1 (.susp A10) → TySteps S T2 (.susp A20) →
+      SemTyStep S Below A10 A20 RA → P A10 A20 RA →
+      (∀ {k : Nat} (ψ : DSub k d), ∃ A1 A2,
+        TySteps S (T1.dsubst ψ) (.susp A1) ∧ TySteps S (T2.dsubst ψ) (.susp A2) ∧
+        SemTyStep S Below A1 (A10.dsubst ψ) (RA.res ψ) ∧ P A1 (A10.dsubst ψ) (RA.res ψ) ∧
+        SemTyStep S Below A2 (A20.dsubst ψ) (RA.res ψ) ∧ P A2 (A20.dsubst ψ) (RA.res ψ)) →
+      P T1 T2 (SuspPer S RA))
     {d : Nat} {T1 T2 : Ty d 0} {R : CubPer d} (h : SemTyStep S Below T1 T2 R) :
     P T1 T2 R :=
   SemTyStep.rec
@@ -1985,6 +2267,10 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       TySteps S T1 (.list A1) ∧ TySteps S T2 (.list A2) ∧
       SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
       SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA)
+    (motive_8 := fun T1 T2 A10 A20 RA _ => ∃ A1 A2,
+      TySteps S T1 (.susp A1) ∧ TySteps S T2 (.susp A2) ∧
+      SemTyStep S Below A1 A10 RA ∧ P A1 A10 RA ∧
+      SemTyStep S Below A2 A20 RA ∧ P A2 A20 RA)
     (fun h => hempty h)
     (fun h => hunit h)
     (fun h => hbool h)
@@ -2003,6 +2289,7 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
         (fun ψ hψ => ⟨hF2 ψ hψ, ihF2 ψ hψ⟩) ihBody)
     (fun hs10 hs20 hA0 _ ihA0 ihBr => hlist hs10 hs20 hA0 ihA0 ihBr)
     (fun h => hs1 h)
+    (fun hs10 hs20 hA0 _ ihA0 ihBr => hsusp hs10 hs20 hA0 ihA0 ihBr)
     (fun hs1 hs2 hA1 hB1 hA2 hB2 ihA1 ihB1 ihA2 ihB2 =>
       ⟨_, _, _, _, hs1, hs2, hA1, ihA1, hB1, ihB1, hA2, ihA2, hB2, ihB2⟩)
     (fun hs1 hs2 hA1 hA2 hB1 hB2 ihA1 ihA2 ihB1 ihB2 =>
@@ -2019,6 +2306,7 @@ theorem SemTyStep.ind {S : Sig} {l : Nat} {Below : BelowPred l}
       ⟨_, _, _, _, _, _, _, _, hf1, hf2, hs1, hs2, hφ1, hφ2,
         fun τ hτ => ⟨hG1 τ hτ, ihG1 τ hτ⟩, fun τ hτ => ⟨hG2 τ hτ, ihG2 τ hτ⟩,
         hB1, ihB1, hB2, ihB2, he⟩)
+    (fun hs1 hs2 hA1 hA2 ihA1 ihA2 => ⟨_, _, hs1, hs2, hA1, ihA1, hA2, ihA2⟩)
     (fun hs1 hs2 hA1 hA2 ihA1 ihA2 => ⟨_, _, hs1, hs2, hA1, ihA1, hA2, ihA2⟩)
     h
 
@@ -2131,6 +2419,7 @@ local macro "sem_contra_l" h1:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf_glue $h1 (by assumption) $hnf (by assumption); done)
     | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_list; done)
     | (cases tySteps_det_nf_all_l (fun {_} => .s1) $h1 (by assumption) $hnf not_tyStep_s1; done)
+    | (cases tySteps_det_nf $h1 (by assumption) $hnf not_tyStep_susp; done)
   ))
 
 local macro "sem_contra_r" h2:term:max hnf:term:max : tactic =>
@@ -2148,6 +2437,7 @@ local macro "sem_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf_glue $h2 (by assumption) $hnf (by assumption); done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_list; done)
     | (cases tySteps_det_nf_all_r (fun {_} => .s1) $h2 (by assumption) $hnf not_tyStep_s1; done)
+    | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_susp; done)
   ))
 
 /-- 6-part structural induction on `SemTyStep S Below`: proves validity, left/right/mid
@@ -2169,7 +2459,7 @@ theorem semTyStep_core {S : Sig} {l : Nat} {Below : BelowPred l}
       (∀ {T3 : Ty d 0} {R2 : CubPer d}, SemTyStep S Below T2 T3 R2 → R = R2) ∧
       SemTyStep S Below T2 T1 R ∧
       (∀ {T3 : Ty d 0} {R2 : CubPer d}, SemTyStep S Below T2 T3 R2 → SemTyStep S Below T1 T3 R))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
   · -- empty
     intro d T1 T2 h
     have h1 := (h DSub.id).1; have h2 := (h DSub.id).2
@@ -2653,6 +2943,36 @@ theorem semTyStep_core {S : Sig} {l : Nat} {Below : BelowPred l}
     · intro T3 R2 h'; cases h' with
       | s1 h' => exact .s1 fun ψ => ⟨(h ψ).1, (h' ψ).2⟩
       | _ => sem_contra_l h2 not_tyStep_s1
+  · -- susp
+    intro d T1 T2 A10 A20 RA hs10 hs20 _ ihA0 hBr
+    refine ⟨perValid_susp ihA0.1, ?_, ?_, ?_, ?_, ?_⟩
+    · intro T3 R2 h'; cases h' with
+      | susp hs10' _ hA0' _ =>
+        cases tySteps_det_nf hs10 hs10' not_tyStep_susp not_tyStep_susp
+        rw [ihA0.2.1 hA0']
+      | _ => sem_contra_l hs10 not_tyStep_susp
+    · intro T3 R2 h'; cases h' with
+      | susp _ hs20' hA0' _ =>
+        cases tySteps_det_nf hs20 hs20' not_tyStep_susp not_tyStep_susp
+        rw [ihA0.2.2.1 hA0']
+      | _ => sem_contra_r hs20 not_tyStep_susp
+    · intro T3 R2 h'; cases h' with
+      | susp hs10' _ hA0' _ =>
+        cases tySteps_det_nf hs20 hs10' not_tyStep_susp not_tyStep_susp
+        rw [ihA0.2.2.2.1 hA0']
+      | _ => sem_contra_l hs20 not_tyStep_susp
+    · refine .susp hs20 hs10 ihA0.2.2.2.2.1 fun ψ => ?_
+      obtain ⟨_, _, hs1, hs2, hA1, _, hA2, _⟩ := hBr ψ
+      exact .mk hs2 hs1 hA2 hA1
+    · intro T3 R2 h'; cases h' with
+      | @susp _ _ _ _ _ RA2 hs20' hs30 hA0' hBr' =>
+        cases tySteps_det_nf hs20 hs20' not_tyStep_susp not_tyStep_susp
+        have eqA : RA = RA2 := ihA0.2.2.2.1 hA0'; subst eqA
+        refine .susp hs10 hs30 (ihA0.2.2.2.2.2 hA0') fun ψ => ?_
+        obtain ⟨_, _, hs1, _, hA1, _, _, _⟩ := hBr ψ
+        obtain ⟨_, hs3, _, hA3⟩ := hBr' ψ
+        exact .mk hs1 hs3 hA1 hA3
+      | _ => sem_contra_l hs20 not_tyStep_susp
 
 /-- Cube restriction closure of `SemTyStep`, preserving top-level normal-form witness coherence. -/
 theorem semTyStep_dsubst {S : Sig} {l : Nat} {Below : BelowPred l}
@@ -2667,7 +2987,7 @@ theorem semTyStep_dsubst {S : Sig} {l : Nat} {Below : BelowPred l}
   revert k σ
   refine SemTyStep.ind
     (fun {d} T1 T2 R => ∀ {k : Nat} (σ : DSub k d), SemTyStep S Below (T1.dsubst σ) (T2.dsubst σ) (R.res σ))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
   · intro _ _ _ h _ σ; rw [emptyPer_res]; exact .empty fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ h _ σ; rw [unitPer_res]; exact .unit fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
   · intro _ _ _ h _ σ; rw [boolPer_res]; exact .bool fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
@@ -2809,6 +3129,13 @@ theorem semTyStep_dsubst {S : Sig} {l : Nat} {Below : BelowPred l}
     simp only [← Ty.dsubst_comp, ← CubPer.res_comp] at hs1 hs2 hA1 hA2
     exact .mk hs1 hs2 (trans hA1 (sym (ihA1σ τ))) (trans hA2 (sym (ihA2σ τ)))
   · intro _ _ _ h _ σ; rw [s1Per_res]; exact .s1 fun τ => by rw [Ty.dsubst_comp, Ty.dsubst_comp]; exact h (DSub.comp τ σ)
+  · intro _ _ _ _ _ _ _ _ _ ihA0 hBr _ σ
+    rw [suspPer_res]
+    obtain ⟨_, _, hs1σ, hs2σ, hA1σ, ihA1σ, hA2σ, ihA2σ⟩ := hBr σ
+    refine .susp hs1σ hs2σ (trans (trans hA1σ (ihA0 σ)) (sym hA2σ)) fun τ => ?_
+    obtain ⟨_, _, hs1, hs2, hA1, _, hA2, _⟩ := hBr (DSub.comp τ σ)
+    simp only [← Ty.dsubst_comp, ← CubPer.res_comp] at hs1 hs2 hA1 hA2
+    exact .mk hs1 hs2 (trans hA1 (sym (ihA1σ τ))) (trans hA2 (sym (ihA2σ τ)))
 
 /-- Coherent head expansion closure for `SemTyStep S Below`, by structural induction on the target `h'`. -/
 theorem semTyStep_coh_exp {S : Sig} {l : Nat} {Below : BelowPred l}
@@ -2833,7 +3160,7 @@ theorem semTyStep_coh_exp {S : Sig} {l : Nat} {Below : BelowPred l}
         TySteps S (T1.dsubst ψ) U1 ∧ TySteps S (T2.dsubst ψ) U2 ∧
         SemTyStep S Below U1 (T1'.dsubst ψ) R1 ∧ SemTyStep S Below U2 (T2'.dsubst ψ) R2) →
       SemTyStep S Below T1 T2 R')
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h'
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h'
   · -- empty
     intro d T1' T2' h T1 T2 hexp
     refine .empty fun ψ => ?_
@@ -3216,6 +3543,34 @@ theorem semTyStep_coh_exp {S : Sig} {l : Nat} {Below : BelowPred l}
       | s1 h' => have h0 := (h' DSub.id).1; rwa [Ty.dsubst_id] at h0
       | _ => sem_contra_r ht2 not_tyStep_s1
     exact ⟨hs1.trans hu1, hs2.trans hu2⟩
+  · -- susp
+    intro d T1' T2' A10' A20' RA hs10' hs20' hA0' _ hBr' T1 T2 hexp
+    have hstep : ∀ {k : Nat} {U V A' : Ty k 0} {RA' RU : CubPer k},
+        TySteps S V (.susp A') →
+        SemTyStep S Below U V RU →
+        (∃ X, SemTyStep S Below A' X RA') →
+        ∃ A, TySteps S U (.susp A) ∧ SemTyStep S Below A A' RA' := by
+      intro k U V A' RA' RU hv huv ⟨X, hAX⟩
+      cases huv with
+      | susp hu hv' hA _ =>
+        cases tySteps_det_nf hv hv' not_tyStep_susp not_tyStep_susp
+        have eqA := (semTyStep_core hBP hA).2.2.2.1 hAX
+        rw [eqA] at hA
+        exact ⟨_, hu, hA⟩
+      | _ => sem_contra_r hv not_tyStep_susp
+    obtain ⟨U10, U20, _, _, hs1u0, hs2u0, h10, h20⟩ := hexp DSub.id
+    rw [Ty.dsubst_id] at hs1u0 hs2u0 h10 h20
+    obtain ⟨A10, hu10, hA10⟩ := hstep hs10' h10 ⟨_, hA0'⟩
+    obtain ⟨A20, hu20, hA20⟩ := hstep hs20' h20 ⟨_, sym hA0'⟩
+    refine .susp (hs1u0.trans hu10) (hs2u0.trans hu20)
+      (trans (trans hA10 hA0') (sym hA20)) fun ψ => ?_
+    obtain ⟨U1, U2, _, _, hs1, hs2, h1, h2⟩ := hexp ψ
+    obtain ⟨A1', A2', ht1, ht2, hA1', _, hA2', _⟩ := hBr' ψ
+    obtain ⟨A1, hu1, hA1⟩ := hstep ht1 h1 ⟨_, hA1'⟩
+    obtain ⟨A2, hu2, hA2⟩ := hstep ht2 h2 ⟨_, hA2'⟩
+    exact .mk (hs1.trans hu1) (hs2.trans hu2)
+      (trans (trans hA1 hA1') (sym (dsubst ψ hA10)))
+      (trans (trans hA2 hA2') (sym (dsubst ψ hA20)))
 
 theorem semTyBelow_props (S : Sig) (l : Nat) : BelowProps S (SemTyBelow S l) := by
   induction l with
@@ -3369,6 +3724,9 @@ theorem semTyAt_mono {S : Sig} {l1 l2 : Nat} (hle : l1 ≤ l2) {d : Nat}
       obtain ⟨_, _, hs1, hs2, _, ihA1, _, ihA2⟩ := hBr ψ
       exact .mk hs1 hs2 ihA1 ihA2)
     (fun h => .s1 h)
+    (fun hs10 hs20 _ ihA0 hBr => .susp hs10 hs20 ihA0 fun ψ => by
+      obtain ⟨_, _, hs1, hs2, _, ihA1, _, ihA2⟩ := hBr ψ
+      exact .mk hs1 hs2 ihA1 ihA2)
     h
 
 /-- Constructive PER extraction for a semantic type `A` at level `l` (no `Classical.choice`). -/
@@ -3430,6 +3788,14 @@ theorem semTyAt_list {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
     (hA : SemTyAt S l A1 A2 RA) :
     SemTyAt S l (.list A1) (.list A2) (ListPer S RA) :=
   .list .refl .refl hA fun ψ =>
+    .mk .refl .refl
+      (semTyAt_dsubst ψ (semTyAt_refl_left hA))
+      (semTyAt_dsubst ψ (semTyAt_refl_right hA))
+
+theorem semTyAt_susp {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {RA : CubPer d}
+    (hA : SemTyAt S l A1 A2 RA) :
+    SemTyAt S l (.susp A1) (.susp A2) (SuspPer S RA) :=
+  .susp .refl .refl hA fun ψ =>
     .mk .refl .refl
       (semTyAt_dsubst ψ (semTyAt_refl_left hA))
       (semTyAt_dsubst ψ (semTyAt_refl_right hA))
@@ -3588,6 +3954,16 @@ theorem semTyAt_list_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R : CubPer d}
     cases tySteps_nf_eq hs20 not_tyStep_list
     exact ⟨_, hA0, rfl⟩
   | _ => sem_contra_l TySteps.refl not_tyStep_list
+
+theorem semTyAt_susp_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R : CubPer d}
+    (h : SemTyAt S l (.susp A1) (.susp A2) R) :
+    ∃ RA : CubPer d, SemTyAt S l A1 A2 RA ∧ R = SuspPer S RA := by
+  cases h with
+  | susp hs10 hs20 hA0 _ =>
+    cases tySteps_nf_eq hs10 not_tyStep_susp
+    cases tySteps_nf_eq hs20 not_tyStep_susp
+    exact ⟨_, hA0, rfl⟩
+  | _ => sem_contra_l TySteps.refl not_tyStep_susp
 
 theorem semTyAt_pi_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {B1 B2 : Ty d 1} {R : CubPer d}
     (h : SemTyAt S l (.pi A1 B1) (.pi A2 B2) R) :

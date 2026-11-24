@@ -1448,8 +1448,8 @@ private theorem s1_fhcom_ok {S : Sig} {k : Nat} {r r' : Dim k} {φ1 φ2 : Cof k}
         exact ht (DSub.comp DSub.shift τ) (.var 0) (cofSat_mono DSub.shift τ φ1 hτ))
       ha hbd
   exact (perValid_s1 (d := k)).coh_exp_step_both (ψ := DSub.id) hCom
-    (fun _ => Steps.single (.fhcom_to_com _ _ _ _ _ _))
-    (fun _ => Steps.single (.fhcom_to_com _ _ _ _ _ _))
+    (fun _ => Steps.single (.fhcom_to_com _ _ _ _ _ _ rfl))
+    (fun _ => Steps.single (.fhcom_to_com _ _ _ _ _ _ rfl))
 
 private theorem s1_fhcomFill_ok {S : Sig} {k : Nat} {r : Dim k} {φ1 φ2 : Cof k}
     {t1 t2 : Tm (k + 1) 0} {a1 a2 : Tm k 0}
@@ -1487,7 +1487,7 @@ private theorem s1_fhcomFill_at_r {S : Sig} {k : Nat} {r : Dim k} {φ : Cof k}
     rfl
   rw [hEq]
   exact (perValid_s1 (d := k)).coh_exp_step_left (ψ := DSub.id) ha fun _ =>
-    (Steps.single (.fhcom_to_com _ _ _ _ _ _)).trans (Steps.single (.com_refl _ _ _ _ _ _ rfl))
+    (Steps.single (.fhcom_to_com _ _ _ _ _ _ rfl)).trans (Steps.single (.com_refl _ _ _ _ _ _ rfl))
 
 private theorem s1_fhcomFill_at_r' {S : Sig} {k : Nat} {r r' : Dim k} {φ : Cof k}
     {t : Tm (k + 1) 0} {a : Tm k 0}
@@ -1500,7 +1500,7 @@ private theorem s1_fhcomFill_at_r' {S : Sig} {k : Nat} {r r' : Dim k} {φ : Cof 
     rfl
   rw [hEq]
   exact (perValid_s1 (d := k)).coh_exp_step_left (ψ := DSub.id) hCom fun _ =>
-    Steps.single (.fhcom_to_com _ _ _ _ _ _)
+    Steps.single (.fhcom_to_com _ _ _ _ _ _ rfl)
 
 private theorem s1_fhcomFill_face {S : Sig} {m k : Nat} (τ : DSub m k)
     {r : Dim k} {φ : Cof k} {t : Tm (k + 1) 0} {a : Tm k 0}
@@ -1521,7 +1521,7 @@ private theorem s1_fhcomFill_face {S : Sig} {m k : Nat} (τ : DSub m k)
         Cof.dshift, Cof.dsubst_comp, Tm.dshift, Tm.dsubst_comp]
       rfl
     rw [hEq]
-    exact Steps.single (.fhcom_to_com _ _ _ _ _ _)
+    exact Steps.single (.fhcom_to_com _ _ _ _ _ _ rfl)
   have hT_var0 : ((t.dsubst DSub.wk1).dsubst (DSub.lift (DSub.lift τ))).dsubst1 (.var 0) =
       t.dsubst (DSub.lift τ) := by
     rw [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst_comp, ← DSub.comp_assoc, dsub_lift_lift_wk1_eq,
@@ -1604,7 +1604,7 @@ private theorem tsub_dsubst_single_dshift {k n : Nat} (r : Dim k) (σ : TSub k 0
   funext x
   simp only [TSub.dsubst, TSub.dshift, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id]
 
-private theorem tyEqOk_tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem tyEqOk_tsubst1 {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {C1 C2 : Ty d (n + 1)} {t1 t2 : Tm d n}
     (hA : TyOk S Φ Γ A) (hC : TyEqOk S Φ (.snoc Γ A) C1 C2) (ht : TmEqOk S Φ Γ t1 t2 A) :
     TyEqOk S Φ Γ (C1.tsubst1 t1) (C2.tsubst1 t2) := by
@@ -2715,7 +2715,7 @@ theorem tmEqOk_s1Rec_fhcom {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
       (s1RecFhcomReduct C2' b2' l2' rk rk' φk t2 a2) := by
     refine (hRCv.res_valid (DSub.single rk')).coh_exp_step_left
       (by simpa only [CubPer.res_rel_id] using hComStep) fun τ => ?_
-    exact steps_s1Rec (Steps.single (.fhcom_to_com _ _ _ _ _ _))
+    exact steps_s1Rec (Steps.single (.fhcom_to_com _ _ _ _ _ _ rfl))
   rw [hRC_r'] at hFhcomStep
   simpa only [Tm.dsubst, Tm.tsubst, Ty.dsubst, Ty.tsubst, s1RecFhcomReduct_dsubst,
     s1RecFhcomReduct_tsubst, C1', C2', b1', b2', l1', l2', t1, t2, a1, a2, rk, rk', φk] using hFhcomStep

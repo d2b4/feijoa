@@ -28,6 +28,7 @@ inductive KernelError where
   | notPathP
   | notSum
   | notList
+  | notSusp
   | notBool
   | notNat
   | notEmpty

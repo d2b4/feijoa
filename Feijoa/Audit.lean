@@ -394,6 +394,24 @@ example :
           (.pathP (.pathP .s1 .base .base) (.plam (.loop (.var 0))) (.plam .base)) :=
   @Feijoa.Model.circle_loop_refl_path_empty
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil .north .south (.susp .empty) :=
+  @Feijoa.Model.susp_empty_north_ne_south
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil
+        Feijoa.Model.s2Surf Feijoa.Model.s2SurfRefl Feijoa.Model.s2LoopTy :=
+  @Feijoa.Model.susp_s1_surf_ne_refl
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil p
+          (.pathP Feijoa.Model.s2LoopTy Feijoa.Model.s2Surf Feijoa.Model.s2SurfRefl) :=
+  @Feijoa.Model.susp_s1_surf_refl_path_empty
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -410,6 +428,9 @@ example :
 #print axioms Feijoa.Model.list_nil_cons_disjoint
 #print axioms Feijoa.Model.circle_loop_ne_refl
 #print axioms Feijoa.Model.circle_loop_refl_path_empty
+#print axioms Feijoa.Model.susp_empty_north_ne_south
+#print axioms Feijoa.Model.susp_s1_surf_ne_refl
+#print axioms Feijoa.Model.susp_s1_surf_refl_path_empty
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

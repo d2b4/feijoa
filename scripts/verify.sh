@@ -109,6 +109,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.list_nil_cons_disjoint",
     "Feijoa.Model.circle_loop_ne_refl",
     "Feijoa.Model.circle_loop_refl_path_empty",
+    "Feijoa.Model.susp_empty_north_ne_south",
+    "Feijoa.Model.susp_s1_surf_ne_refl",
+    "Feijoa.Model.susp_s1_surf_refl_path_empty",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",

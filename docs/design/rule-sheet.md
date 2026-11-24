@@ -386,14 +386,14 @@ Following Sterling & Angiuli (LICS 2021, Figs. 2 & 11) and Loquat `CartesianCirc
 
 Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameterized HIT `H A` cannot have both a constant-`A` `com_fhcom` rule and a general `com` decomposition into `fhcom` + coercion (`coe (_. Susp S¹) 0 1 (merid base i) = merid (coe S¹ 0 1 base) i ≠ merid base i`). Nor may a declarative rule carry a side condition `φ ≠ ⊥`, since `(i = j)⟨0/i, 1/j⟩ = ⊥` breaks dimension-substitution stability. Therefore:
 
-- `fhcom (Susp A)` and `fhcom (Trunc A)` remain **canonical** values (`Ty.isDiscreteHead` returns `true` for `.susp _` and `.trunc _`, admitting `fhcom`, `fhcom_refl`, `fhcom_face`, and `fhcom_cong`, with no constructor-matching `fhcom` rule and no `fhcom_to_com` reduction in `Model/Step.lean`).
+- `fhcom (Susp A)` and `fhcom (Trunc A)` remain **canonical** values (`Ty.hasFhcom` returns `true` for `.susp _` and `.trunc _` — admitting `fhcom`, `fhcom_refl`, `fhcom_face`, and `fhcom_cong` — while `Ty.isDiscreteHead` stays `false` so constant-line `com_fhcom` never fires on parameterized HITs, with no constructor-matching `fhcom` rule and no `fhcom_to_com` reduction in `Model/Step.lean`).
 - Coercion along a line of `Susp A` or `Trunc A` is represented by dedicated syntax constructors **`coeSusp A r r' b`** and **`coeTrunc A r r' b`**.
 - `com` on `Susp A` and `Trunc A` reduces **unconditionally** (no `φ ≠ ⊥` or constancy side conditions) to `fhcom` of `coeSusp` / `coeTrunc` — 100% `DSub`-stable, compatible with `com_refl` and `com_face`, and deterministic in `Step.lean`.
 
 ### 5.2 Suspension `Susp A` (`M6.1`–`M6.2`)
 
 - **Syntax (`Feijoa/Syntax/Term.lean`, zero dependent casts):**
-  - `Ty.susp (A : Ty d n)` (`isDiscreteHead (.susp _) = true`)
+  - `Ty.susp (A : Ty d n)` (`hasFhcom (.susp _) = true`, `isDiscreteHead (.susp _) = false`)
   - `Tm.north : Tm d n`, `Tm.south : Tm d n`, `Tm.merid (a : Tm d n) (r : Dim d) : Tm d n` (checking-only introductions in `Check.lean`, matching `nil`/`inl`/`inr`)
   - `Tm.suspRec (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (x : Tm d n) : Tm d n` (synthesizes `Susp A` from `x`)
   - `Tm.coeSusp (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n` (synthesizes `Susp (A⟨r'/i⟩)`)
@@ -425,7 +425,7 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
 ### 5.3 Propositional Truncation `Trunc A` (`M6.3`–`M6.4`)
 
 - **Syntax (`Feijoa/Syntax/Term.lean`, zero dependent casts, zero `tsubst4`):**
-  - `Ty.trunc (A : Ty d n)` (`isDiscreteHead (.trunc _) = true`)
+  - `Ty.trunc (A : Ty d n)` (`hasFhcom (.trunc _) = true`, `isDiscreteHead (.trunc _) = false`)
   - `Tm.inTrunc (a : Tm d n) : Tm d n`, `Tm.squash (x y : Tm d n) (r : Dim d) : Tm d n` (checking-only introductions in `Check.lean`)
   - `Tm.truncRec (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (x : Tm d n) : Tm d n` (synthesizes `Trunc A` from `x`)
   - `Tm.coeTrunc (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n` (synthesizes `Trunc (A⟨r'/i⟩)`)

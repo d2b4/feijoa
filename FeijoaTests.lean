@@ -5,4 +5,5 @@ import FeijoaTests.Extract
 import FeijoaTests.Kan
 import FeijoaTests.F3
 import FeijoaTests.F4
+import FeijoaTests.F5
 import FeijoaTests.V2

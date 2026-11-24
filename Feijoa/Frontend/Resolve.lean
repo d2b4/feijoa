@@ -1563,6 +1563,7 @@ mutual
     | .sigma A B => tyDeps A ++ tyDeps B
     | .pathP A a0 a1 => tyDeps A ++ tmDeps a0 ++ tmDeps a1
     | .list A => tyDeps A
+    | .susp A => tyDeps A
 
   /-- Direct `DeclId` references occurring syntactically in a core term. -/
   def tmDeps {d n : Nat} : Tm d n → List DeclId
@@ -1594,6 +1595,11 @@ mutual
     | .cList a => tmDeps a
     | .base | .loop _ => []
     | .s1Rec C b l x => tyDeps C ++ tmDeps b ++ tmDeps l ++ tmDeps x
+    | .north | .south => []
+    | .merid a _ => tmDeps a
+    | .suspRec C nT sT m x => tyDeps C ++ tmDeps nT ++ tmDeps sT ++ tmDeps m ++ tmDeps x
+    | .coeSusp A _ _ b => tyDeps A ++ tmDeps b
+    | .cSusp a => tmDeps a
 end
 
 /-- Direct `DeclId` references occurring in a core declaration's type or body. -/
@@ -1616,11 +1622,14 @@ mutual
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ a0, tmDeps_dsubst σ a1]
     | .list A => by
         simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
+    | .susp A => by
+        simp [Ty.dsubst, tyDeps, tyDeps_dsubst σ A]
 
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
     | .var _ | .const _ | .tt | .true | .false | .zero | .abort
-    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ | .base | .loop _ => rfl
+    | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ | .base | .loop _
+    | .north | .south => rfl
     | .cSum a b | .cPi a b | .cSigma a b => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ a, tmDeps_dsubst σ b]
     | .cPathP a a0 a1 => by
@@ -1638,7 +1647,7 @@ mutual
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t]
     | .boolRec C t u0 u1 => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ t, tmDeps_dsubst σ u0, tmDeps_dsubst σ u1]
-    | .succ t | .inl t | .inr t | .fst t | .snd t | .papp t _ => by
+    | .succ t | .inl t | .inr t | .fst t | .snd t | .papp t _ | .merid t _ | .cSusp t => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst σ t]
     | .plam t => by
         simp [Tm.dsubst, tmDeps, tmDeps_dsubst (DSub.lift σ) t]
@@ -1662,6 +1671,11 @@ mutual
     | .s1Rec C b l x => by
         simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ b, tmDeps_dsubst (DSub.lift σ) l,
           tmDeps_dsubst σ x]
+    | .suspRec C nT sT m x => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst σ C, tmDeps_dsubst σ nT, tmDeps_dsubst σ sT,
+          tmDeps_dsubst (DSub.lift σ) m, tmDeps_dsubst σ x]
+    | .coeSusp A _ _ b => by
+        simp [Tm.dsubst, tmDeps, tyDeps_dsubst (DSub.lift σ) A, tmDeps_dsubst σ b]
 end
 
 mutual

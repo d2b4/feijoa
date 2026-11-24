@@ -828,6 +828,7 @@ local macro "kan_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases kan_det_nf_glue $h2 (by assumption) $hnf (by assumption); done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_list; done)
     | (cases kan_det_nf_all_r (fun {_} => .s1) $h2 (by assumption) $hnf not_tyStep_s1; done)
+    | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_susp; done)
   ))
 
 theorem semTyAt_head_s1 {S : Sig} {l d k : Nat} {A T : Ty d 0} {R : CubPer d}
@@ -890,6 +891,17 @@ theorem semTyAt_head_list {S : Sig} {l d : Nat} {A T X : Ty d 0} {R RA : CubPer 
     rw [semTyAt_unique_mid hA1 hX] at hA1
     exact ⟨_, hs1, hA1⟩
   | _ => kan_contra_r hT not_tyStep_list
+
+theorem semTyAt_head_susp {S : Sig} {l d : Nat} {A T X : Ty d 0} {R RA : CubPer d}
+    (hAT : SemTyAt S l A T R) (hT : TySteps S T (.susp X))
+    (hX : SemTyAt S l X X RA) :
+    ∃ A1 : Ty d 0, TySteps S A (.susp A1) ∧ SemTyAt S l A1 X RA := by
+  cases hAT with
+  | susp hs1 hs2 hA1 _ =>
+    cases tySteps_det_nf hT hs2 not_tyStep_susp not_tyStep_susp
+    rw [semTyAt_unique_mid hA1 hX] at hA1
+    exact ⟨_, hs1, hA1⟩
+  | _ => kan_contra_r hT not_tyStep_susp
 
 theorem semTyAt_head_pi {S : Sig} {l d : Nat} {A T X : Ty d 0} {Y : Ty d 1} {R RA : CubPer d} {RB : FamPer d}
     (hAT : SemTyAt S l A T R) (hT : TySteps S T (.pi X Y))

@@ -89,7 +89,7 @@ private theorem natPer_exists_evalNat {S : Sig} {t1 t2 : Tm 0 0}
   obtain ⟨n, hn⟩ := h
   exact ⟨n, natPerN_evalNat hn⟩
 
-private theorem closed_eval {S : Sig} {l : Nat} {t u : Tm 0 0} {A : Ty 0 0} {R : CubPer 0}
+theorem closed_eval {S : Sig} {l : Nat} {t u : Tm 0 0} {A : Ty 0 0} {R : CubPer 0}
     (h : TmEqOk S [] .nil t u A) (hA : SemTyAt S l A A R) :
     R.rel DSub.id t u := by
   have hA' : SemTyAt S l ((A.dsubst DSub.id).tsubst TSub.id) ((A.dsubst DSub.id).tsubst TSub.id) R := by
@@ -405,7 +405,7 @@ theorem list_nil_cons_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf 
 
 /-! ## 4. Circle HIT (`S¹`) Non-Triviality (`loop ≠ refl`) -/
 
-private theorem finBool_choice :
+theorem finBool_choice :
     ∀ {k : Nat} {β : Type} {P : (Fin k → Bool) → β → Prop},
       (∀ v : Fin k → Bool, ∃ y : β, P v y) →
       ∃ f : (Fin k → Bool) → β, ∀ v : Fin k → Bool, P v (f v)
@@ -430,32 +430,32 @@ private theorem finBool_choice :
           funext i; refine Fin.cases hv0 (fun _ => rfl) i
         simpa only [hv0, ↓reduceIte] using hv ▸ hf1 (fun i => v i.succ)
 
-private def pt {k : Nat} (v : Fin k → Bool) : DSub 0 k :=
+def pt {k : Nat} (v : Fin k → Bool) : DSub 0 k :=
   fun i => if v i then .one else .zero
 
-private def evalDim {k : Nat} (v : Fin k → Bool) : Dim k → Bool
+def evalDim {k : Nat} (v : Fin k → Bool) : Dim k → Bool
   | .zero => false
   | .one => true
   | .var i => v i
 
-private def evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) : Fin k → Bool :=
+def evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) : Fin k → Bool :=
   fun i => evalDim w (τ i)
 
-private theorem evalDim_subst {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) :
+theorem evalDim_subst {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) :
     ∀ (r : Dim k), evalDim (evalDSub τ w) r = evalDim w (r.subst τ)
   | .zero => rfl
   | .one => rfl
   | .var _ => rfl
 
-private theorem evalDSub_id {k : Nat} (w : Fin k → Bool) : evalDSub DSub.id w = w := by
+theorem evalDSub_id {k : Nat} (w : Fin k → Bool) : evalDSub DSub.id w = w := by
   funext i; rfl
 
-private theorem evalDSub_comp {p m k : Nat} (σ : DSub p m) (τ : DSub m k) (w : Fin p → Bool) :
+theorem evalDSub_comp {p m k : Nat} (σ : DSub p m) (τ : DSub m k) (w : Fin p → Bool) :
     evalDSub (DSub.comp σ τ) w = evalDSub τ (evalDSub σ w) := by
   funext i
   simp only [evalDSub, DSub.comp, evalDim_subst]
 
-private theorem pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) :
+theorem pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) :
     pt (evalDSub τ w) = DSub.comp (pt w) τ := by
   funext i
   simp only [pt, evalDSub, DSub.comp]
@@ -464,7 +464,7 @@ private theorem pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) :
     intro r; cases r <;> rfl
   exact haux (τ i)
 
-private theorem cofSatBool_pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) (φ : Cof k) :
+theorem cofSatBool_pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m → Bool) (φ : Cof k) :
     cofSatBool (pt (evalDSub τ w)) φ = cofSatBool (pt w) (φ.dsubst τ) := by
   cases h1 : cofSatBool (pt (evalDSub τ w)) φ <;> cases h2 : cofSatBool (pt w) (φ.dsubst τ)
   · rfl
@@ -480,35 +480,35 @@ private theorem cofSatBool_pt_evalDSub {m k : Nat} (τ : DSub m k) (w : Fin m �
     rw [h2] at ht; cases ht
   · rfl
 
-private theorem evalDSub_single {m : Nat} (r : Dim m) (w : Fin m → Bool) :
+theorem evalDSub_single {m : Nat} (r : Dim m) (w : Fin m → Bool) :
     evalDSub (DSub.single r) w = Fin.cases (evalDim w r) w := by
   funext i
   refine Fin.cases rfl (fun _ => rfl) i
 
-private theorem evalDSub_lift_pt {m : Nat} (w : Fin m → Bool) (b : Fin 1 → Bool) :
+theorem evalDSub_lift_pt {m : Nat} (w : Fin m → Bool) (b : Fin 1 → Bool) :
     evalDSub (DSub.lift (pt w)) b = Fin.cases (b 0) w := by
   funext i
   refine Fin.cases rfl (fun j => ?_) i
   simp only [evalDSub, DSub.lift, Fin.cases_succ, pt]
   cases w j <;> rfl
 
-private def CoEq {k : Nat} (α β : (Fin k → Bool) → Int) : Prop :=
+def CoEq {k : Nat} (α β : (Fin k → Bool) → Int) : Prop :=
   ∃ c : Int, ∀ v : Fin k → Bool, α v = β v + c
 
-private theorem CoEq.refl {k : Nat} (α : (Fin k → Bool) → Int) : CoEq α α :=
+theorem CoEq.refl {k : Nat} (α : (Fin k → Bool) → Int) : CoEq α α :=
   ⟨0, fun v => by omega⟩
 
-private theorem CoEq.symm {k : Nat} {α β : (Fin k → Bool) → Int} (h : CoEq α β) : CoEq β α := by
+theorem CoEq.symm {k : Nat} {α β : (Fin k → Bool) → Int} (h : CoEq α β) : CoEq β α := by
   obtain ⟨c, hc⟩ := h
   exact ⟨-c, fun v => by have := hc v; omega⟩
 
-private theorem CoEq.trans {k : Nat} {α β γ : (Fin k → Bool) → Int}
+theorem CoEq.trans {k : Nat} {α β γ : (Fin k → Bool) → Int}
     (h1 : CoEq α β) (h2 : CoEq β γ) : CoEq α γ := by
   obtain ⟨c1, hc1⟩ := h1
   obtain ⟨c2, hc2⟩ := h2
   exact ⟨c1 + c2, fun v => by have := hc1 v; have := hc2 v; omega⟩
 
-private theorem CoEq.comp {m k : Nat} (τ : DSub m k) {α β : (Fin k → Bool) → Int} (h : CoEq α β) :
+theorem CoEq.comp {m k : Nat} (τ : DSub m k) {α β : (Fin k → Bool) → Int} (h : CoEq α β) :
     CoEq (fun w => α (evalDSub τ w)) (fun w => β (evalDSub τ w)) := by
   obtain ⟨c, hc⟩ := h
   exact ⟨c, fun w => hc (evalDSub τ w)⟩
@@ -517,7 +517,7 @@ private theorem CoEq.comp {m k : Nat} (τ : DSub m k) {α β : (Fin k → Bool) 
     a vertex integer function `α : (Fin k → Bool) → Int` unique up to a global constant shift.
     `base` has constant cochain `0`, `loop i` has step cochain `v i ↦ 1/0`, and stuck `com S1`
     adds the tube's endpoint difference `α_tube(v, r') - α_tube(v, r)` on satisfied faces. -/
-private inductive S1Eval (S : Sig) : {k : Nat} → ((Fin k → Bool) → Int) → Tm k 0 → Prop where
+inductive S1Eval (S : Sig) : {k : Nat} → ((Fin k → Bool) → Int) → Tm k 0 → Prop where
   | base {k : Nat} {t : Tm k 0} :
       Steps S t .base → S1Eval S (fun _ => 0) t
   | loop {k : Nat} (i : Fin k) {t : Tm k 0} :
@@ -535,7 +535,7 @@ private inductive S1Eval (S : Sig) : {k : Nat} → ((Fin k → Bool) → Int) �
   | coEq {k : Nat} {α β : (Fin k → Bool) → Int} {t : Tm k 0} :
       CoEq α β → S1Eval S α t → S1Eval S β t
 
-private theorem S1Eval_expand {S : Sig} {k : Nat} {α : (Fin k → Bool) → Int} {t u : Tm k 0}
+theorem S1Eval_expand {S : Sig} {k : Nat} {α : (Fin k → Bool) → Int} {t u : Tm k 0}
     (hs : Steps S t u) (h : S1Eval S α u) : S1Eval S α t := by
   induction h with
   | base h0 => exact .base (hs.trans h0)
@@ -543,7 +543,7 @@ private theorem S1Eval_expand {S : Sig} {k : Nat} {α : (Fin k → Bool) → Int
   | com h0 hne hφ ha ht => exact .com (hs.trans h0) hne hφ ha ht
   | coEq hEq _ ih => exact .coEq hEq (ih hs)
 
-private theorem S1Eval_unique {S : Sig} {k : Nat} {α1 α2 : (Fin k → Bool) → Int} {t : Tm k 0}
+theorem S1Eval_unique {S : Sig} {k : Nat} {α1 α2 : (Fin k → Bool) → Int} {t : Tm k 0}
     (h1 : S1Eval S α1 t) (h2 : S1Eval S α2 t) : CoEq α1 α2 := by
   induction h1 with
   | coEq hEq _ ih =>
@@ -588,7 +588,7 @@ private theorem S1Eval_unique {S : Sig} {k : Nat} {α1 α2 : (Fin k → Bool) �
         simp only [hfv, Bool.false_eq_true, ↓reduceIte, hca v]
         omega
 
-private theorem dsubExt_shift_var0 {p k : Nat} (τ : DSub p k) :
+theorem dsubExt_shift_var0 {p k : Nat} (τ : DSub p k) :
     dsubExt (DSub.comp DSub.shift τ) (.var 0) = DSub.lift τ := by
   funext i
   refine Fin.cases rfl (fun j => ?_) i
@@ -721,13 +721,13 @@ private theorem s1ComSub_eval {S : Sig} {k p : Nat}
 /-- Natural 0-cochain invariant on `S1Rel`: every `S1Rel`-related pair of `k`-cubes
     shares a single vertex integer function `α : (Fin k → Bool) → Int` that commutes
     (up to `CoEq`) with ALL cube restrictions `τ : DSub m k`. -/
-private def S1Nat (S : Sig) {k : Nat} (t1 t2 : Tm k 0) : Prop :=
+def S1Nat (S : Sig) {k : Nat} (t1 t2 : Tm k 0) : Prop :=
   ∃ α : (Fin k → Bool) → Int,
     ∀ {m : Nat} (τ : DSub m k),
       S1Eval S (fun w => α (evalDSub τ w)) (t1.dsubst τ) ∧
       S1Eval S (fun w => α (evalDSub τ w)) (t2.dsubst τ)
 
-private theorem S1Rel_cochain_nat {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S t1 t2) :
+theorem S1Rel_cochain_nat {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S t1 t2) :
     S1Nat S t1 t2 := by
   refine S1Rel.ind (fun {m} u1 u2 => S1Nat S u1 u2)
     ?_ ?_ ?_ ?_ ?_ ?_ h
@@ -844,7 +844,7 @@ private theorem S1Rel_cochain_nat {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Re
     have hEq := S1Eval_unique h22 h21
     exact ⟨α1, fun τ => ⟨(hα1 τ).1, .coEq (hEq.comp τ) (hα2 τ).2⟩⟩
 
-private theorem S1Rel_cochain {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S t1 t2) :
+theorem S1Rel_cochain {S : Sig} {k : Nat} {t1 t2 : Tm k 0} (h : S1Rel S t1 t2) :
     ∃ α : (Fin k → Bool) → Int, S1Eval S α t1 ∧ S1Eval S α t2 := by
   obtain ⟨α, hα⟩ := S1Rel_cochain_nat h
   have ⟨h1, h2⟩ := hα DSub.id
@@ -882,7 +882,7 @@ theorem circle_loop_ne_refl {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) 
   simp at h0 h1
   omega
 
-private theorem s1Rel_loop_dim {S : Sig} {m : Nat} : ∀ (r : Dim m), S1Rel S (.loop r) (.loop r)
+theorem s1Rel_loop_dim {S : Sig} {m : Nat} : ∀ (r : Dim m), S1Rel S (.loop r) (.loop r)
   | .zero => S1Rel.coh_exp S1Rel.base fun _ =>
       .mk (Steps.single .loop_zero) (Steps.single .loop_zero) S1Rel.base S1Rel.base
   | .one => S1Rel.coh_exp S1Rel.base fun _ =>

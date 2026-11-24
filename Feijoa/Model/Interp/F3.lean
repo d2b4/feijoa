@@ -11,7 +11,7 @@ open Feijoa.Rules
 
 /-! ## 4. Fragment `F3` Term Rules: Universe Codes, `lift`, `Glue`, `com`, `fhcom` -/
 
-private theorem semTyAt_steps_both {S : Sig} {l d : Nat} {T1 T1' T2 T2' : Ty d 0} {R : CubPer d}
+theorem semTyAt_steps_both {S : Sig} {l d : Nat} {T1 T1' T2 T2' : Ty d 0} {R : CubPer d}
     (h : SemTyAt S l T1' T2' R)
     (hs1 : ∀ {k : Nat} (ψ : DSub k d), TySteps S (T1.dsubst ψ) (T1'.dsubst ψ))
     (hs2 : ∀ {k : Nat} (ψ : DSub k d), TySteps S (T2.dsubst ψ) (T2'.dsubst ψ)) :
@@ -20,7 +20,7 @@ private theorem semTyAt_steps_both {S : Sig} {l d : Nat} {T1 T1' T2 T2' : Ty d 0
     ⟨T1'.dsubst ψ, T2'.dsubst ψ, R.res ψ, R.res ψ, hs1 ψ, hs2 ψ,
       semTyAt_dsubst ψ (semTyAt_refl_left h), semTyAt_dsubst ψ (semTyAt_refl_right h)⟩
 
-private theorem semTyAt_step_right {S : Sig} {l d : Nat} {T1 T2 T2' : Ty d 0} {R : CubPer d}
+theorem semTyAt_step_right {S : Sig} {l d : Nat} {T1 T2 T2' : Ty d 0} {R : CubPer d}
     (h : SemTyAt S l T1 T2' R)
     (hs : ∀ {k : Nat} (ψ : DSub k d), TyStep S (T2.dsubst ψ) (T2'.dsubst ψ)) :
     SemTyAt S l T1 T2 R :=
@@ -941,6 +941,7 @@ private theorem semTyAt_dshift_lift_eval {S : Sig} {l k m d n : Nat}
 theorem tmEqOk_fhcom_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A A' : Ty d n} {r1 r2 r1' r2' : Dim d} {φ1 φ2 : Cof d}
     {t1 t2 : Tm (d + 1) n} {b1 b2 : Tm d n}
+    (hf1 : A.hasFhcom = true) (hf2 : A'.hasFhcom = true)
     (hA : TyEqOk S Φ Γ A A')
     (hrr : CofEntails Φ (.ceq r1 r2)) (hrr' : CofEntails Φ (.ceq r1' r2'))
     (hφ : CofEq Φ φ1 φ2)
@@ -965,7 +966,10 @@ theorem tmEqOk_fhcom_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   subst R
   have hrrEq : r1.subst ρ = r2.subst ρ := cofEntails_models hrr ρ hΦ
   have hrr'Eq : r1'.subst ρ = r2'.subst ρ := cofEntails_models hrr' ρ hΦ
-  have hFh := semTyAt_fhcom hRAm (r1.subst ρ) (r1'.subst ρ) (φ1.dsubst ρ) (φ2.dsubst ρ)
+  have hFh := semTyAt_fhcom hRAm
+    (by simpa only [Ty.hasFhcom_tsubst, Ty.hasFhcom_dsubst] using hf1)
+    (by simpa only [Ty.hasFhcom_tsubst, Ty.hasFhcom_dsubst] using hf2)
+    (r1.subst ρ) (r1'.subst ρ) (φ1.dsubst ρ) (φ2.dsubst ρ)
     ((t1.dsubst (DSub.lift ρ)).tsubst (TSub.dshift σ1))
     ((t2.dsubst (DSub.lift ρ)).tsubst (TSub.dshift σ2))
     ((b1.dsubst ρ).tsubst σ1) ((b2.dsubst ρ).tsubst σ2)
@@ -1053,19 +1057,23 @@ theorem tmEqOk_com_face {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
 
 theorem tmEqOk_com_fhcom {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (hd : A.isDiscreteHead = true)
     (hA : TyOk S Φ Γ A)
     (ht : TermOk S (φ.dshift :: Φ.dshift) Γ.dshift t A.dshift)
     (hb : TermOk S Φ Γ b A)
     (hbd : TmEqOk S (φ :: Φ) Γ (t.dsubst1 r) b A) :
     TmEqOk S Φ Γ (.com A.dshift r r' φ t b) (.fhcom A r r' φ t b) A := by
+  have hf : A.hasFhcom = true := Ty.hasFhcom_of_isDiscreteHead hd
   have hCong : TermOk S Φ Γ (.fhcom A r r' φ t b) A :=
-    tmEqOk_fhcom_cong hA (CofEntails.refl r) (CofEntails.refl r')
+    tmEqOk_fhcom_cong hf hf hA (CofEntails.refl r) (CofEntails.refl r')
       ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht hb hbd
   intro k ρ σ1 σ2 hΦ hΓ l R hR
   have hRv := semTyAt_valid hR
   have hFh12 := hCong hΦ hΓ hR
   have hA1 := semTyAt_refl_left hR
-  have hEq1 := semTyAt_com_fhcom_eq hA1 (r.subst ρ) (r'.subst ρ) (φ.dsubst ρ)
+  have hEq1 := semTyAt_com_fhcom_eq hA1
+    (by simpa only [Ty.isDiscreteHead_tsubst, Ty.isDiscreteHead_dsubst] using hd)
+    (r.subst ρ) (r'.subst ρ) (φ.dsubst ρ)
     ((t.dsubst (DSub.lift ρ)).tsubst (TSub.dshift σ1)) ((b.dsubst ρ).tsubst σ1)
     (fun τ hτ => by
       rw [cofSat_dsubst] at hτ
@@ -1637,6 +1645,7 @@ theorem tmEqOk_com_u {S : Sig} {d n j : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
 
 theorem tmEqOk_fhcom_refl {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (hf : A.hasFhcom = true)
     (hrr : CofEntails Φ (.ceq r r'))
     (ht : TermOk S (φ.dshift :: Φ.dshift) Γ.dshift t A.dshift)
     (hb : TermOk S Φ Γ b A)
@@ -1646,7 +1655,9 @@ theorem tmEqOk_fhcom_refl {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   have hRv := semTyAt_valid hR
   have hb12 := hb hΦ hΓ hR
   have hA1 := semTyAt_refl_left hR
-  have hEq1 := semTyAt_fhcom_refl_eq hA1 (r.subst ρ) (r'.subst ρ) (φ.dsubst ρ)
+  have hEq1 := semTyAt_fhcom_refl_eq hA1
+    (by simpa only [Ty.hasFhcom_tsubst, Ty.hasFhcom_dsubst] using hf)
+    (r.subst ρ) (r'.subst ρ) (φ.dsubst ρ)
     ((t.dsubst (DSub.lift ρ)).tsubst (TSub.dshift σ1)) ((b.dsubst ρ).tsubst σ1)
     (cofEntails_models hrr ρ hΦ)
     (fun τ hτ => by
@@ -1668,6 +1679,7 @@ theorem tmEqOk_fhcom_refl {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
 
 theorem tmEqOk_fhcom_face {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
+    (hf : A.hasFhcom = true)
     (hφ : CofEntails Φ φ)
     (ht : TermOk S (φ.dshift :: Φ.dshift) Γ.dshift t A.dshift)
     (hb : TermOk S Φ Γ b A)
@@ -1692,7 +1704,9 @@ theorem tmEqOk_fhcom_face {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     rw [Tm.dsubst1, Tm.dsubst_comp, dsub_comp_single]
   rw [htrEq, htrEq] at ht12
   have hA1 := semTyAt_refl_left hR
-  have hEq1 := semTyAt_fhcom_face_eq hA1 (r.subst ρ) (r'.subst ρ) (φ.dsubst ρ)
+  have hEq1 := semTyAt_fhcom_face_eq hA1
+    (by simpa only [Ty.hasFhcom_tsubst, Ty.hasFhcom_dsubst] using hf)
+    (r.subst ρ) (r'.subst ρ) (φ.dsubst ρ)
     ((t.dsubst (DSub.lift ρ)).tsubst (TSub.dshift σ1)) ((b.dsubst ρ).tsubst σ1)
     hφId
     (fun τ hτ => by
@@ -1778,7 +1792,7 @@ theorem tmEqOk_fhcom_succ {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     (hbd0 : TmEqOk S (φ :: Φ) Γ (t0.dsubst1 r) b0 .nat) :
     TmEqOk S Φ Γ (.fhcom .nat r r' φ t b) (.succ (.fhcom .nat r r' φ t0 b0)) .nat := by
   have hCong : TermOk S Φ Γ (.fhcom .nat r r' φ t b) .nat :=
-    tmEqOk_fhcom_cong tyOk_nat (CofEntails.refl r) (CofEntails.refl r')
+    tmEqOk_fhcom_cong rfl rfl tyOk_nat (CofEntails.refl r) (CofEntails.refl r')
       ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht hb hbd
   intro k ρ σ1 σ2 hΦ hΓ l R hR
   have hREq : R = NatPer S := semTyAt_unique_left hR semTyAt_nat
@@ -1826,7 +1840,7 @@ theorem tmEqOk_fhcom_inl {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     (hbd0 : TmEqOk S (φ :: Φ) Γ (t0.dsubst1 r) b0 A) :
     TmEqOk S Φ Γ (.fhcom (.sum A B) r r' φ t b) (.inl (.com A.dshift r r' φ t0 b0)) (.sum A B) := by
   have hCong : TermOk S Φ Γ (.fhcom (.sum A B) r r' φ t b) (.sum A B) :=
-    tmEqOk_fhcom_cong (tyEqOk_sum hA hB) (CofEntails.refl r) (CofEntails.refl r')
+    tmEqOk_fhcom_cong rfl rfl (tyEqOk_sum hA hB) (CofEntails.refl r) (CofEntails.refl r')
       ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht hb hbd
   obtain ⟨lA, hA⟩ := hA
   obtain ⟨lB, hB⟩ := hB
@@ -1888,7 +1902,7 @@ theorem tmEqOk_fhcom_inr {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     (hbd0 : TmEqOk S (φ :: Φ) Γ (t0.dsubst1 r) b0 B) :
     TmEqOk S Φ Γ (.fhcom (.sum A B) r r' φ t b) (.inr (.com B.dshift r r' φ t0 b0)) (.sum A B) := by
   have hCong : TermOk S Φ Γ (.fhcom (.sum A B) r r' φ t b) (.sum A B) :=
-    tmEqOk_fhcom_cong (tyEqOk_sum hA hB) (CofEntails.refl r) (CofEntails.refl r')
+    tmEqOk_fhcom_cong rfl rfl (tyEqOk_sum hA hB) (CofEntails.refl r) (CofEntails.refl r')
       ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht hb hbd
   obtain ⟨lA, hA⟩ := hA
   obtain ⟨lB, hB⟩ := hB
@@ -2136,7 +2150,7 @@ theorem tmEqOk_fhcom_cons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     TmEqOk S Φ Γ (.fhcom (.list A) r r' φ t b)
       (.cons (.com A.dshift r r' φ th bh) (.fhcom (.list A) r r' φ tt bt)) (.list A) := by
   have hCong : TermOk S Φ Γ (.fhcom (.list A) r r' φ t b) (.list A) :=
-    tmEqOk_fhcom_cong (tyEqOk_list hA) (CofEntails.refl r) (CofEntails.refl r')
+    tmEqOk_fhcom_cong rfl rfl (tyEqOk_list hA) (CofEntails.refl r) (CofEntails.refl r')
       ⟨CofEntails.head _ _, CofEntails.head _ _⟩ ht hb hbd
   obtain ⟨lA, hA⟩ := hA
   intro k ρ σ1 σ2 hΦ hΓ l R hR

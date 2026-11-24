@@ -152,6 +152,8 @@ def kernelErrorInfo : KernelError → String × String
       ("NOT_SUM", "expected a disjoint sum type (Sum)")
   | .notList =>
       ("NOT_LIST", "expected a list type (List)")
+  | .notSusp =>
+      ("NOT_SUSP", "expected a suspension type (Susp)")
   | .notBool =>
       ("NOT_BOOL", "expected Bool")
   | .notNat =>
@@ -177,7 +179,7 @@ def kernelErrorInfo : KernelError → String × String
   | .badCap =>
       ("BAD_CAP", "composition tube does not match cap at start endpoint")
   | .notDiscreteType =>
-      ("NOT_DISCRETE_TYPE", "fhcom requires a discrete or circle head type (Empty, Unit, Bool, Nat, Sum, List, or S1)")
+      ("NOT_DISCRETE_TYPE", "fhcom requires an fhcom-eligible head type (Empty, Bool, Nat, Sum, List, S1, or Susp)")
   | .cofMismatch =>
       ("COF_MISMATCH", "cofibration formulas are not equivalent under face context")
   | .notUniverse =>
