@@ -95,6 +95,12 @@ inductive SExpr where
   | merid (a : SExpr) (r : SDim)
   | suspRec (x : Name) (C nTerm sTerm : SExpr) (a i : Name) (m scrut : SExpr)
   | coeSusp (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
+  | trunc (A : SExpr)
+  | cTrunc (a : SExpr)
+  | inTrunc (a : SExpr)
+  | squash (x y : SExpr) (r : SDim)
+  | truncRec (x : Name) (C : SExpr) (a : Name) (f sq scrut : SExpr)
+  | coeTrunc (i : Name) (A : SExpr) (r r' : SDim) (b : SExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x` or `.qvar mod x` from a first segment and dot-separated tail. -/

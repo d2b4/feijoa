@@ -926,4 +926,178 @@ private def advCoeSuspV1 : SModule := mustParseV1
   | .error (.valErr (.bodyMismatch _ _ _)) => true
   | _ => false
 
+-- ============================================================================
+-- `M6.4` Tests: `Trunc A` Front End (`V1` + `V2`), Tactics & Adversarial Red-Team
+-- ============================================================================
+
+private def v2M64Src : String :=
+  "module V2M64\n\
+   def cTruncBool : U 0 := Trunc Bool\n\
+   def cTruncCode : U 0 := cTrunc (cBool 0)\n\
+   def truncToUnit (x : Trunc Bool) : Unit :=\n\
+     match x with\n\
+     | inTrunc _ => tt\n\
+     | squash => fun _ _ _ _ => <i> tt\n\
+     end\n\
+   def truncMapId (x : Trunc Bool) : Trunc Bool :=\n\
+     truncRec _ (a. inTrunc a) (fun _ _ u v => <i> squash u v i) x\n\
+   def coeTruncId (x : Trunc Bool) : Trunc Bool :=\n\
+     coeTrunc (i. Bool) 0 1 x\n\
+   theorem coeTruncIdIn : coeTruncId (inTrunc true) = inTrunc true := <i> inTrunc true\n\
+   theorem truncReflTac (x : Trunc Bool) : x = x := by {\n\
+     cases x; rfl; intro x0; intro y0; intro u; intro v; exact (<j> <i> squash (u @ i) (v @ i) j)\n\
+   }\n"
+
+private def v2M64Files : ModulePath → Option String := fun k =>
+  if k == "V2M64" then some v2M64Src else none
+
+-- 34. `M6.4` positive test: `Trunc`, `cTrunc`, `inTrunc`, `squash`, `truncRec`, `coeTrunc`,
+--     `match` on `Trunc`, `cases` tactic on `Trunc`, AND `--emit-v1` → `V1` `checkFiles` round-trip!
+#guard match checkV2Files v2M64Files "V2M64" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 7 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "V2M64" then some emitted else none) "V2M64" 128 with
+          | .ok r1 => r1.decls.length == 7 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 35. `M6.4` negative elaboration & kernel diagnostics for `Trunc`
+private def badTruncMatchSrc : String :=
+  "module BadTruncMatch\n\
+   def bad (x : Trunc Bool) : Unit := match x with | inTrunc _ => tt end\n"
+
+private def badInTruncTySrc : String :=
+  "module BadInTruncTy\n\
+   def bad : Nat := inTrunc true\n"
+
+private def badSquashTySrc : String :=
+  "module BadSquashTy\n\
+   def bad : Nat := squash (inTrunc true) (inTrunc false) 0\n"
+
+private def badTruncSqSrc : String :=
+  "module BadTruncSq\n\
+   def bad (x : Trunc Bool) : Bool :=\n\
+     match x with | inTrunc b => b | squash => fun _ _ _ _ => <i> true end\n"
+
+#guard match checkV2Files (fun k => if k == "BadTruncMatch" then some badTruncMatchSrc else none) "BadTruncMatch" 64 with
+  | .error (.elabErr (.badMatch _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadInTruncTy" then some badInTruncTySrc else none) "BadInTruncTy" 64 with
+  | .error (.elabErr (.expectedTrunc _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadSquashTy" then some badSquashTySrc else none) "BadSquashTy" 64 with
+  | .error (.elabErr (.expectedTrunc _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "BadTruncSq" then some badTruncSqSrc else none) "BadTruncSq" 64 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .leftBoundaryMismatch))) => true
+  | _ => false
+
+-- 36a. Adversarial `M6.4`: tampered statement `Trunc Bool` → `Trunc Nat` rejected by `Validate`
+private def advTruncStmtV2 : V2Module := mustParseV2
+  "module AdvTruncStmt\n\
+   theorem bogus : Trunc Bool := inTrunc true\n"
+
+private def advTruncStmtV1 : SModule := mustParseV1
+  "module AdvTruncStmt\n\
+   theorem bogus : Trunc Nat := inTrunc zero\n"
+
+#guard v1ChecksOk advTruncStmtV1
+#guard match checkV2ValidatedModules 64 [advTruncStmtV2] [advTruncStmtV1] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true
+  | _ => false
+
+-- 36b. Adversarial `M6.4`: tampered `inTrunc true` → `inTrunc false` rejected by `Validate`
+private def advTruncInV2 : V2Module := mustParseV2
+  "module AdvTruncIn\n\
+   def pt : Trunc Bool := inTrunc true\n"
+
+private def advTruncInV1 : SModule := mustParseV1
+  "module AdvTruncIn\n\
+   def pt : Trunc Bool := inTrunc false\n"
+
+#guard v1ChecksOk advTruncInV1
+#guard match checkV2ValidatedModules 64 [advTruncInV2] [advTruncInV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 36c. Adversarial `M6.4`: tampered `squash ... 0` → `squash ... 1` rejected by `Validate`
+private def advTruncSquashV2 : V2Module := mustParseV2
+  "module AdvTruncSquash\n\
+   def pt : Trunc Bool := squash (inTrunc true) (inTrunc false) 0\n"
+
+private def advTruncSquashV1 : SModule := mustParseV1
+  "module AdvTruncSquash\n\
+   def pt : Trunc Bool := squash (inTrunc true) (inTrunc false) 1\n"
+
+#guard v1ChecksOk advTruncSquashV1
+#guard match checkV2ValidatedModules 64 [advTruncSquashV2] [advTruncSquashV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 36d. Adversarial `M6.4`: zeta-shadowing bypass through `match ... | inTrunc a => ...` binder `a`
+--      rejected by `Validate` (`ctx.bindVar a` MUST shadow outer `let a := true`)
+private def advMatchTruncShadowV2 : V2Module := mustParseV2
+  "module AdvMatchTruncShadow\n\
+   def f (x : Trunc Bool) : Trunc Bool :=\n\
+     let a := true in\n\
+     match x with\n\
+     | inTrunc a => inTrunc a\n\
+     | squash => fun _ _ u v => <i> squash u v i\n\
+     end\n"
+
+private def advMatchTruncShadowV1 : SModule := mustParseV1
+  "module AdvMatchTruncShadow\n\
+   def f : Pi (x : Trunc Bool) -> Trunc Bool :=\n\
+     fun (x : Trunc Bool) =>\n\
+       truncRec (_. Trunc Bool) (a. inTrunc true)\n\
+         (fun (x0 : Trunc Bool) => fun (y0 : Trunc Bool) =>\n\
+           fun (u : Trunc Bool) => fun (v : Trunc Bool) => <i> squash u v i) x\n"
+
+#guard v1ChecksOk advMatchTruncShadowV1
+#guard match checkV2ValidatedModules 64 [advMatchTruncShadowV2] [advMatchTruncShadowV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 36e. Adversarial `M6.4`: zeta-shadowing bypass through explicit `truncRec` binder `a` rejected
+private def advTruncRecShadowV2 : V2Module := mustParseV2
+  "module AdvTruncRecShadow\n\
+   def f (x : Trunc Bool) : Trunc Bool :=\n\
+     let a := true in\n\
+     truncRec _ (a. inTrunc a) (fun _ _ u v => <i> squash u v i) x\n"
+
+private def advTruncRecShadowV1 : SModule := mustParseV1
+  "module AdvTruncRecShadow\n\
+   def f : Pi (x : Trunc Bool) -> Trunc Bool :=\n\
+     fun (x : Trunc Bool) =>\n\
+       truncRec (_. Trunc Bool) (a. inTrunc true)\n\
+         (fun (x0 : Trunc Bool) => fun (y0 : Trunc Bool) =>\n\
+           fun (u : Trunc Bool) => fun (v : Trunc Bool) => <i> squash u v i) x\n"
+
+#guard v1ChecksOk advTruncRecShadowV1
+#guard match checkV2ValidatedModules 64 [advTruncRecShadowV2] [advTruncRecShadowV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 36f. Adversarial `M6.4`: tampered `coeTrunc` body (`inTrunc true` → `inTrunc false`) rejected
+private def advCoeTruncV2 : V2Module := mustParseV2
+  "module AdvCoeTrunc\n\
+   def c : Trunc Bool := coeTrunc (i. Bool) 0 1 (inTrunc true)\n"
+
+private def advCoeTruncV1 : SModule := mustParseV1
+  "module AdvCoeTrunc\n\
+   def c : Trunc Bool := coeTrunc (i. Bool) 0 1 (inTrunc false)\n"
+
+#guard v1ChecksOk advCoeTruncV1
+#guard match checkV2ValidatedModules 64 [advCoeTruncV2] [advCoeTruncV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests

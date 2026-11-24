@@ -374,6 +374,35 @@ mutual
         ParsesDim ts2 r ts3 → ParsesDim ts3 r' ts4 →
         ParsesAtom ts4 b rem →
         ParsesExpr (tKw :: tLp :: tId1 :: tDot1 :: ts1) (.coeSusp i A r r' b) rem
+    | trunc {tKw : Tok} {ts1 rem : List Tok} {A : SExpr} :
+        tKw.kind = .kwTrunc → ParsesAtom ts1 A rem →
+        ParsesExpr (tKw :: ts1) (.trunc A) rem
+    | cTrunc {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwCTrunc → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.cTrunc a) rem
+    | inTrunc {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwInTrunc → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.inTrunc a) rem
+    | squash {tKw : Tok} {ts1 ts2 ts3 rem : List Tok} {x y : SExpr} {r : SDim} :
+        tKw.kind = .kwSquash → ParsesAtom ts1 x ts2 → ParsesAtom ts2 y ts3 → ParsesDim ts3 r rem →
+        ParsesExpr (tKw :: ts1) (.squash x y r) rem
+    | truncRec {tKw tLp1 tId1 tDot1 tRp1 tLp2 tA tDot2 tRp2 : Tok}
+        {ts1 ts2 ts3 ts4 rem : List Tok}
+        {x a : Name} {C f sq scrut : SExpr} :
+        tKw.kind = .kwTruncRec → tLp1.kind = .lparen → tId1.kind = .ident x → tDot1.kind = .dot →
+        ParsesExpr ts1 C (tRp1 :: tLp2 :: tA :: tDot2 :: ts2) → tRp1.kind = .rparen →
+        tLp2.kind = .lparen → tA.kind = .ident a → tDot2.kind = .dot →
+        ParsesExpr ts2 f (tRp2 :: ts3) → tRp2.kind = .rparen →
+        ParsesAtom ts3 sq ts4 →
+        ParsesAtom ts4 scrut rem →
+        ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.truncRec x C a f sq scrut) rem
+    | coeTrunc {tKw tLp tId1 tDot1 tRp : Tok} {ts1 ts2 ts3 ts4 rem : List Tok}
+        {i : Name} {A b : SExpr} {r r' : SDim} :
+        tKw.kind = .kwCoeTrunc → tLp.kind = .lparen → tId1.kind = .ident i → tDot1.kind = .dot →
+        ParsesExpr ts1 A (tRp :: ts2) → tRp.kind = .rparen →
+        ParsesDim ts2 r ts3 → ParsesDim ts3 r' ts4 →
+        ParsesAtom ts4 b rem →
+        ParsesExpr (tKw :: tLp :: tId1 :: tDot1 :: ts1) (.coeTrunc i A r r' b) rem
     | app {ts rem : List Tok} {e : SExpr} :
         ParsesApp ts e rem → ParsesExpr ts e rem
 

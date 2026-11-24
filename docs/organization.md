@@ -62,14 +62,14 @@ feijoa/
 │   ├── Syntax/                # Dim, Cof, Term, Subst, SubstLaws
 │   ├── Rules/                 # Cof, Judgments, Stability, Inversion
 │   ├── Kernel/                # Cof, Outcome, Eval, Conv, Check, Complete
-│   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations}, Interp/{Base,Core,F3,Main}, Soundness
+│   ├── Model/                 # Presheaf, Step, Universe, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc}, Interp/{Base,Core,F3,Trunc,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve) & V2/ (AST, Lexer, Parser, PrettyV1, Validate, ElabIR, Unify, Tactic, Elab, Lower)
 │   ├── Extract/               # CoreIR, Reduce, Residualize, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Check, Extract
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
-├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, V2) & Negative.lean suites
-├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (Prelude, NatList, LoopSpace proving Ω¹(S¹) ≃ ℤ)
+├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2) & Negative.lean suites
+├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (Prelude, NatList, LoopSpace, Suspension, Truncation)
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7] and [5/7]
@@ -80,16 +80,16 @@ feijoa/
     ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
     ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses
     ├── capability-map.md      # Living state matrix of fragments, subsystems, PoCs, defects
-    ├── pocs.md                # Concluded PoC program (PoCs 1–7)
+    ├── pocs.md                # Concluded PoC program (PoCs 1–8)
     ├── testing.md             # Layer-to-fast-test routing, CLI exit codes, and standalone build recipe
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
     ├── decisions.md           # Architectural decision log (ADR-01 through ADR-15)
     ├── prototype.md           # Record of the F0 Boolean path prototype
-    ├── experiments/           # Concise write-ups of concluded PoCs 1–7 (trial code retired to git history)
+    ├── experiments/           # Concise write-ups of concluded PoCs 1–8 (trial code retired to git history)
     └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, correctness, extraction)
 ```
 
-Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F4` / `V2` CLI (`feijoa check` / `feijoa extract`). Concluded PoC 1–7 trial code under `Feijoa/Experiments/` has been retired to git history per the PoC lifecycle policy below; Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs.
+Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F5` / `V2` CLI (`feijoa check` / `feijoa extract`). Concluded PoC 1–8 trial code under `Feijoa/Experiments/` has been retired to git history per the PoC lifecycle policy below; Gate `[5/7]` retains the `import Feijoa.Experiments` ban for any future PoCs.
 
 ## Workstreams and ownership
 

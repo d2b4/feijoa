@@ -100,6 +100,14 @@ def ppSExprCore (wrap : Bool) (e : SExpr) : String :=
         s!"suspRec ({ppName x}. {ppSExprCore false C}) {ppSExprCore true nT} {ppSExprCore true sT} ({ppName a} {ppName i}. {ppSExprCore false m}) {ppSExprCore true sc}"
     | .coeSusp i A r r' b =>
         s!"coeSusp ({ppName i}. {ppSExprCore false A}) {ppSDim r} {ppSDim r'} {ppSExprCore true b}"
+    | .trunc A => s!"Trunc {ppSExprCore true A}"
+    | .cTrunc a => s!"cTrunc {ppSExprCore true a}"
+    | .inTrunc a => s!"inTrunc {ppSExprCore true a}"
+    | .squash x y r => s!"squash {ppSExprCore true x} {ppSExprCore true y} {ppSDim r}"
+    | .truncRec x C a f sq sc =>
+        s!"truncRec ({ppName x}. {ppSExprCore false C}) ({ppName a}. {ppSExprCore false f}) {ppSExprCore true sq} {ppSExprCore true sc}"
+    | .coeTrunc i A r r' b =>
+        s!"coeTrunc ({ppName i}. {ppSExprCore false A}) {ppSDim r} {ppSDim r'} {ppSExprCore true b}"
   if wrap && !isBareV1Atom e then s!"({raw})" else raw
 
 def prettySExpr (e : SExpr) : String := ppSExprCore false e

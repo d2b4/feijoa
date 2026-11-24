@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible Feijoa (F1-F4, V1/V2) benchmark harness.
+# Reproducible Feijoa (F1-F5, V1/V2) benchmark harness.
 # Usage:
 #   bash scripts/bench.sh                # default: WARMUP=1 RUNS=5 HOT_ITERS=20000000
 #   RUNS=15 HOT_ITERS=50000000 bash scripts/bench.sh
@@ -20,7 +20,7 @@ toolchain="$(lean --print-prefix)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-echo "Feijoa Benchmark Harness (F1-F4, V1/V2)"
+echo "Feijoa Benchmark Harness (F1-F5, V1/V2)"
 echo "  commit:    $(git rev-parse --short HEAD)"
 echo "  lean:      $(lean --version | head -n 1)"
 echo "  host:      $(uname -srm)"
@@ -87,13 +87,15 @@ for ex in examples:
     ratio = med2 / med1 if med1 > 0 else 0.0
     print(f"  {ex:<25} {len(d2['modules']):>4} {len(d2['declarations']):>5} {med1:>15.2f} {med2:>10.2f} {ratio:>7.3f}x")
 
-print("\n==> 1b. V2 Flagship Library (`examples/v2/`, incl. zero-assumption Ω¹(S¹) ≃ ℤ) & --emit-v1 -> --v1-strict")
+print("\n==> 1b. V2 Flagship Library (`examples/v2/`, incl. Ω¹(S¹) ≃ ℤ, Susp & Trunc) & --emit-v1 -> --v1-strict")
 v2_dir = os.path.join(scratch, "v2_emitted")
 os.makedirs(v2_dir, exist_ok=True)
 v2_examples = [
     ("examples/v2/Prelude.fj", "Prelude.fj"),
     ("examples/v2/NatList.fj", "NatList.fj"),
     ("examples/v2/LoopSpace.fj", "LoopSpace.fj"),
+    ("examples/v2/Suspension.fj", "Suspension.fj"),
+    ("examples/v2/Truncation.fj", "Truncation.fj"),
 ]
 print(f"  {'V2 File':<28} {'Mods':>4} {'Decls':>5} {'V2 med (ms)':>12} {'Emit->V1 (ms)':>14} {'V2/V1':>8}")
 for v2_src, emit_name in v2_examples:
@@ -133,6 +135,9 @@ extract_cases = [
     ("examples/v2/NatList.fj", "V2.NatList.certAppend", "[[1,2,3],[4,5]]", "[1,2,3,4,5]", False),
     ("examples/v2/LoopSpace.fj", "V2.LoopSpace.windDecodePos3", "[]", '{"inl":3}', False),
     ("examples/v2/LoopSpace.fj", "V2.LoopSpace.windDecodeNeg2", "[]", '{"inr":1}', False),
+    ("examples/v2/Suspension.fj", "V2.Suspension.certSuspEmptyBit", "[true]", "true", False),
+    ("examples/v2/Truncation.fj", "V2.Truncation.certTruncBit", "[true]", "true", False),
+    ("examples/v2/Truncation.fj", "V2.Truncation.certTruncTwo", "[]", "2", False),
 ]
 print(f"  {'Entry':<34} {'Extract (ms)':>13} {'Run med (ms)':>13} {'Run range (ms)':>16}")
 for idx, (src, entry, inp, expected, from_file) in enumerate(extract_cases):

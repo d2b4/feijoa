@@ -2,7 +2,7 @@
 
 Feijoa is a standalone theorem prover and verified program extractor for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check`, and compile runnable native executables from the checked definitions with `feijoa extract`.
 
-Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalence compute. Version 1 (`F1`–`F4`) pairs a standalone verified syntactic kernel (`feijoa check --v1-strict`) with a Mathlib-free Lean cubical PER model (`Feijoa/Model`, establishing consistency, adequacy, and `S¹` failure of UIP) and a verified extraction pipeline that lowers static cubical operations into typed `CoreIR` and standalone Lean/C executables. Version 2 (`V2`, default on `feijoa check` and `feijoa extract`) adds a certifying ergonomic front end—implicit arguments, face-monotonic cubical Miller unification, automatic `El`/`lift` coercion, `let`, `match` with structural recursion, batch cubical tactics (`by { ... }`) with HoTT-respecting `rewrite`, `--goals`, and `--emit-v1`—backed by a verified skeleton validator (`Feijoa/Frontend/V2/Validate.lean`) and the unmodified `V1` kernel ([Vision](docs/vision.md) · [Architecture](docs/design/README.md) · [`V2` Elaborator](docs/design/v2-elaborator.md) · [Extraction trust boundary](docs/design/extraction.md)).
+Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalence compute. Its verified core (`F1`–`F5`) pairs a standalone syntactic kernel (`feijoa check --v1-strict`) with a Mathlib-free Lean cubical PER model (`Feijoa/Model`, establishing consistency, adequacy, `S¹` failure of UIP, constructive `π₂(S²) ≠ 0`, and `Trunc` non-splitting) and a verified extraction pipeline that lowers static cubical operations into typed `CoreIR` and standalone Lean/C executables. Its default ergonomic front end (`V2`, used by `feijoa check` and `feijoa extract`) adds implicit arguments, face-monotonic cubical Miller unification, automatic `El`/`lift` coercion, `let`, `match` with structural recursion, batch cubical tactics (`by { ... }`) with HoTT-respecting `rewrite`, `--goals`, and `--emit-v1`—backed by a verified skeleton validator (`Feijoa/Frontend/V2/Validate.lean`) and the verified `V1` kernel ([Vision](docs/vision.md) · [Architecture](docs/design/README.md) · [`V2` Elaborator](docs/design/v2-elaborator.md) · [Extraction trust boundary](docs/design/extraction.md)).
 
 ## Quick start
 
@@ -34,13 +34,13 @@ bash scripts/verify.sh
 bash scripts/bench.sh
 ```
 
-Ready-to-check zero-assumption libraries include the ergonomic `V2` suite ([`examples/v2/Prelude.fj`](examples/v2/Prelude.fj), [`examples/v2/NatList.fj`](examples/v2/NatList.fj), [`examples/v2/LoopSpace.fj`](examples/v2/LoopSpace.fj) proving `Ω¹(S¹) ≃ ℤ`) as well as all 10 `V1` examples ([`examples/NatAdd.fj`](examples/NatAdd.fj), [`examples/Funext.fj`](examples/Funext.fj), [`examples/Path.fj`](examples/Path.fj), [`examples/NatPaths.fj`](examples/NatPaths.fj), [`examples/Univalence.fj`](examples/Univalence.fj), [`examples/BinNat.fj`](examples/BinNat.fj), [`examples/List.fj`](examples/List.fj), [`examples/Circle.fj`](examples/Circle.fj)), all accepted identically under both default `V2` and `--v1-strict`.
+Ready-to-check zero-assumption libraries include the ergonomic `V2` suite ([`examples/v2/Prelude.fj`](examples/v2/Prelude.fj), [`examples/v2/NatList.fj`](examples/v2/NatList.fj), [`examples/v2/LoopSpace.fj`](examples/v2/LoopSpace.fj) proving `Ω¹(S¹) ≃ ℤ`, [`examples/v2/Suspension.fj`](examples/v2/Suspension.fj) proving `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, `S² := Susp S¹`, and [`examples/v2/Truncation.fj`](examples/v2/Truncation.fj) proving `isProp (Trunc A)`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Exists`, `surjComp`, and certified Singleton extraction) as well as all 10 `V1` examples ([`examples/NatAdd.fj`](examples/NatAdd.fj), [`examples/Funext.fj`](examples/Funext.fj), [`examples/Path.fj`](examples/Path.fj), [`examples/NatPaths.fj`](examples/NatPaths.fj), [`examples/Univalence.fj`](examples/Univalence.fj), [`examples/BinNat.fj`](examples/BinNat.fj), [`examples/List.fj`](examples/List.fj), [`examples/Circle.fj`](examples/Circle.fj)), all accepted identically under both default `V2` and `--v1-strict`.
 
 ## Where the project stands (Single-source ownership)
 
-Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.8`) and Version 2 (`V2` certifying ergonomic front end & tactics, Milestones `M5.0`–`M5.5`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`, and zero kernel modifications for `V2`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
+Fragments `F1`–`F5` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, parameterized HITs `Susp A` & `Trunc A` `M6.0`–`M6.4`, and `Phase 7a` kernel speedup) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
 
-- **Active scope, milestones & post-v1 roadmap:** [PLAN.md](PLAN.md)
+- **Active scope, milestones & roadmap:** [PLAN.md](PLAN.md)
 - **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh)
 - **Fragment & subsystem verification matrix:** [docs/capability-map.md](docs/capability-map.md)
 - **Exact extraction guarantees & native TCB boundary:** [docs/design/extraction.md](docs/design/extraction.md) (source-to-`CoreIR` lowering and `hasErasedInputPreconds = false` are proved in Lean; the pretty-printer, standalone runtime prelude, `lean -c`/`leanc`, and OS runtime remain in the native TCB)
@@ -53,12 +53,12 @@ Version 1 (`F1`–`F4`, Milestones `M1.0`–`M4.8`) and Version 2 (`V2` certifyi
 | Document | What it covers |
 | --- | --- |
 | [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Phases 0–5 (`M1.0`–`M4.8` v1 + `M5.0`–`M5.5` `V2` complete), post-`V2` tracks, exit gates, and risk register |
-| [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F4`, subsystems (`V1`/`V2`), PoCs, and defects |
+| [Project plan](PLAN.md) | Phases 0–6 (`F1`–`F5` + `V2` complete) & Phase 7a speedup, exit gates, and risk register |
+| [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F5`, subsystems (`V1`/`V2`), PoCs, and defects |
 | [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q10`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
 | [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
 | [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-15) |
-| [PoC program](docs/pocs.md) | All seven concluded architectural PoCs (PoCs 1–6 for v1 and [PoC 7](docs/pocs.md#poc-7-bounded-v2-certifying-elaborator-and-statement-skeleton-validator) for `V2`) |
+| [PoC program](docs/pocs.md) | All eight concluded architectural PoCs (PoCs 1–6 for v1, PoC 7 for `V2`, [PoC 8](docs/experiments/poc8-higher-hits.md) for `F5` higher HITs) |
 | [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 7 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
 | [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |

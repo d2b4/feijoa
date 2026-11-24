@@ -27,7 +27,7 @@ Unlike `S¹` (`F4`, non-parameterized, closed type former), parameterized HITs (
 
 ### 1. Dedicated `coeSusp` / `coeTrunc` + unconditional `com_susp` / `com_trunc` (Cavallo–Harper 2019 / Angiuli et al. 2021)
 
-- Keep `fhcom (Susp A)` and `fhcom (Trunc A)` as **canonical** values in `SuspRel` / `TruncRel` (restricting `Step.fhcom_to_com` in `Feijoa/Model/Step.lean` away from `.susp`/`.trunc`, adding direct `Step.fhcom_susp_{refl,face}` and `Step.fhcom_trunc_{refl,face}`, and setting `Ty.isDiscreteHead (.susp _) = true` and `Ty.isDiscreteHead (.trunc _) = true`).
+- Keep `fhcom (Susp A)` and `fhcom (Trunc A)` as **canonical** values in `SuspRel` / `TruncRel` (restricting `Step.fhcom_to_com` in `Feijoa/Model/Step.lean` away from `.susp`/`.trunc`, adding direct `Step.fhcom_susp_{refl,face}` and `Step.fhcom_trunc_{refl,face}`, and splitting `Ty.hasFhcom` (`true` for `.susp`/`.trunc` as well as discrete heads) from `Ty.isDiscreteHead` (`false` for `.susp`/`.trunc`, keeping `com_fhcom` restricted to genuinely discrete types)).
 - Add dedicated coercion constructors **`Tm.coeSusp A r r' b`** and **`Tm.coeTrunc A r r' b`** with unconditional `DSub`-stable decomposition rules:
   ```text
   com (i. Susp A) r r' φ (i. u) b

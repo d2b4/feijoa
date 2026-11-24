@@ -1,0 +1,273 @@
+module V2.Truncation
+
+import V2.Prelude
+
+-- ============================================================================
+-- Part 1: Propositions, `isProp -> isSet`, and equivalence between propositions
+-- ============================================================================
+
+theorem isPropEmpty : isProp Empty :=
+  fun x y => emptyRec _ x
+
+theorem isPropUnit : isProp Unit :=
+  fun _ _ => <i> tt
+
+theorem isPropProd {A B : U 0} (hA : isProp A) (hB : isProp B) : isProp (A * B) :=
+  fun p q => <i> ((hA (fst p) (fst q)) @ i, (hB (snd p) (snd q)) @ i)
+
+-- Every proposition is a set (HoTT Lemma 3.3.4 / Theorem 7.1.7)
+theorem isSetOfIsProp {A : U 0} (h : isProp A) : isSet A :=
+  fun x y p q =>
+    <j> <i>
+      hcom A 0 1
+        [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
+          k. split
+            [ i = 0 \/ i = 1 ->
+                split
+                  [ i = 0 -> (h x x) @ k
+                  | i = 1 -> (h x y) @ k
+                  ]
+            | j = 0 \/ j = 1 ->
+                split
+                  [ j = 0 -> (h x (p @ i)) @ k
+                  | j = 1 -> (h x (q @ i)) @ k
+                  ]
+            ]]
+        x
+
+def propEquiv {A B : U 0} (hA : isProp A) (hB : isProp B)
+  (f : A -> B) (g : B -> A) : Equiv A B :=
+  haEquiv f g
+    (fun y => hB (f (g y)) y)
+    (fun x => hA (g (f x)) x)
+    (fun x => isSetOfIsProp hB (f (g (f x))) (f x)
+                (<i> f ((hA (g (f x)) x) @ i))
+                (hB (f (g (f x))) (f x)))
+
+-- ============================================================================
+-- Part 2: Propositional truncation `Trunc A` — core API & dependent induction
+-- ============================================================================
+
+theorem isPropTrunc {A : U 0} : isProp (Trunc A) :=
+  fun x y => <i> squash x y i
+
+theorem isSetTrunc {A : U 0} : isSet (Trunc A) :=
+  isSetOfIsProp isPropTrunc
+
+-- Non-dependent recursion into any proposition (using `match`)
+def truncRecProp {A B : U 0} (hB : isProp B) (f : A -> B) (x : Trunc A) : B :=
+  match x with
+  | inTrunc a => f a
+  | squash => fun _ _ u v => hB u v
+  end
+
+-- Dependent induction into any family of propositions (using explicit `truncRec`)
+def truncInd {A : U 0} (P : Trunc A -> U 0)
+  (hP : Pi (x : Trunc A) -> isProp (P x))
+  (f : Pi (a : A) -> P (inTrunc a))
+  (x : Trunc A) : P x :=
+  truncRec (z. P z)
+    (a. f a)
+    (fun x0 y0 u v =>
+      <i> hcom (P (squash x0 y0 i)) 0 1
+            [i = 0 \/ i = 1 ->
+              k. split
+                [ i = 0 -> u
+                | i = 1 -> (hP y0 (coe (j. P (squash x0 y0 j)) 0 1 u) v) @ k
+                ]]
+            (coe (j. P (squash x0 y0 j)) 0 i u))
+    x
+
+-- Functor & monad structure on `Trunc`
+def truncMap {A B : U 0} (f : A -> B) (x : Trunc A) : Trunc B :=
+  truncRecProp isPropTrunc (fun a => inTrunc (f a)) x
+
+def truncBind {A B : U 0} (x : Trunc A) (f : A -> Trunc B) : Trunc B :=
+  truncRecProp isPropTrunc f x
+
+def truncJoin {A : U 0} (x : Trunc (Trunc A)) : Trunc A :=
+  truncBind x (fun y => y)
+
+theorem truncMapId {A : U 0} (x : Trunc A) : truncMap (fun a => a) x = x :=
+  isPropTrunc (truncMap (fun a => a) x) x
+
+theorem truncMapComp {A B C : U 0} (g : B -> C) (f : A -> B) (x : Trunc A) :
+  truncMap g (truncMap f x) = truncMap (fun a => g (f a)) x :=
+  isPropTrunc (truncMap g (truncMap f x)) (truncMap (fun a => g (f a)) x)
+
+-- ============================================================================
+-- Part 3: Univalent truncation equivalences (`Empty`, `Unit`, idempotence, ×)
+-- ============================================================================
+
+def truncIsPropEquiv {A : U 0} (hA : isProp A) : Equiv (Trunc A) A :=
+  propEquiv isPropTrunc hA (truncRecProp hA (fun a => a)) (fun a => inTrunc a)
+
+def uaTruncIsProp {A : U 0} (hA : isProp A) : Path (U 0) (Trunc A) A :=
+  ua (truncIsPropEquiv hA)
+
+def truncIdemEquiv {A : U 0} : Equiv (Trunc (Trunc A)) (Trunc A) :=
+  truncIsPropEquiv isPropTrunc
+
+def uaTruncIdem {A : U 0} : Path (U 0) (Trunc (Trunc A)) (Trunc A) :=
+  ua truncIdemEquiv
+
+def truncEmptyToEmpty (x : Trunc Empty) : Empty :=
+  truncRecProp isPropEmpty (fun e => e) x
+
+def truncEmptyEquiv : Equiv (Trunc Empty) Empty :=
+  truncIsPropEquiv isPropEmpty
+
+def uaTruncEmpty : Path (U 0) (Trunc Empty) Empty :=
+  ua truncEmptyEquiv
+
+def truncUnitToUnit (x : Trunc Unit) : Unit :=
+  truncRecProp isPropUnit (fun u => u) x
+
+def truncUnitEquiv : Equiv (Trunc Unit) Unit :=
+  truncIsPropEquiv isPropUnit
+
+def uaTruncUnit : Path (U 0) (Trunc Unit) Unit :=
+  ua truncUnitEquiv
+
+def truncProdEquiv {A B : U 0} : Equiv (Trunc (A * B)) (Trunc A * Trunc B) :=
+  propEquiv isPropTrunc (isPropProd isPropTrunc isPropTrunc)
+    (fun p => (truncMap (fun (ab : A * B) => fst ab) p, truncMap (fun (ab : A * B) => snd ab) p))
+    (fun pq => truncBind (fst pq) (fun (a : A) => truncMap (fun (b : B) => (a, b)) (snd pq)))
+
+def uaTruncProd {A B : U 0} : Path (U 0) (Trunc (A * B)) (Trunc A * Trunc B) :=
+  ua truncProdEquiv
+
+-- ============================================================================
+-- Part 4: Mere existence (`Exists`) & surjections (HoTT §3.7, §4.6)
+-- ============================================================================
+
+def Exists (A : U 0) (B : A -> U 0) : U 0 :=
+  Trunc (cSigma (x : A) * B x)
+
+theorem isPropExists {A : U 0} {B : A -> U 0} : isProp (Exists A B) :=
+  isPropTrunc
+
+def existsIntro {A : U 0} {B : A -> U 0} (a : A) (b : B a) : Exists A B :=
+  inTrunc (a, b)
+
+def existsElim {A : U 0} {B : A -> U 0} {P : U 0}
+  (hP : isProp P) (f : Pi (a : A) -> B a -> P) (e : Exists A B) : P :=
+  truncRecProp hP (fun (p : cSigma (x : A) * B x) => f (fst p) (snd p)) e
+
+def isSurj {A B : U 0} (f : A -> B) : U 0 :=
+  cPi (y : B) -> Trunc (hfiber A B f y)
+
+theorem surjId {A : U 0} : isSurj (fun (a : A) => a) :=
+  fun y => inTrunc (y, <i> y)
+
+theorem surjComp {A B C : U 0} {g : B -> C} {f : A -> B}
+  (hg : isSurj g) (hf : isSurj f) : isSurj (fun a => g (f a)) :=
+  fun c =>
+    truncBind (hg c) (fun (fibB : hfiber B C g c) =>
+      truncMap (fun (fibA : hfiber A B f (fst fibB)) =>
+        (fst fibA, trans (ap g (snd fibA)) (snd fibB)))
+        (hf (fst fibB)))
+
+-- ============================================================================
+-- Part 5: `coeTrunc` over univalent Boolean negation (`uaNeg`)
+-- ============================================================================
+
+def notBool (b : Bool) : Bool :=
+  match b with
+  | true => false
+  | false => true
+  end
+
+def notInvol (b : Bool) : notBool (notBool b) = b :=
+  match b with
+  | true => <i> true
+  | false => <i> false
+  end
+
+def notCoh (b : Bool) : (<i> notBool ((notInvol b) @ i)) = notInvol (notBool b) :=
+  match b with
+  | true => <j> <i> false
+  | false => <j> <i> true
+  end
+
+def negEquiv : Equiv Bool Bool :=
+  haEquiv notBool notBool notInvol notInvol notCoh
+
+def uaNeg : Path (U 0) Bool Bool :=
+  ua negEquiv
+
+theorem coeTruncNegIn :
+  coeTrunc (i. uaNeg @ i) 0 1 (inTrunc true) =[Trunc Bool] inTrunc false :=
+  <k> inTrunc ((sym (uaBeta negEquiv true)) @ k)
+
+theorem coeTruncNegSquash :
+  coeTrunc (i. uaNeg @ i) 0 1 (squash (inTrunc true) (inTrunc false) 0) =[Trunc Bool] inTrunc false :=
+  coeTruncNegIn
+
+theorem coeToCoeTruncNeg (b : Trunc (uaNeg @ 0)) :
+  coeTrunc (i. uaNeg @ i) 0 1 b =[Trunc Bool] coe (i. Trunc (uaNeg @ i)) 0 1 b :=
+  <k> fhcom (Trunc Bool) 0 k [0 = 1 -> j. coeTrunc (i. uaNeg @ i) j 1 abort] (coeTrunc (i. uaNeg @ i) 0 1 b)
+
+-- ============================================================================
+-- Part 6: Tactic-checked `Trunc` theorems & certified extractable entry points
+-- ============================================================================
+
+theorem truncReflTac {A : U 0} (x : Trunc A) : x = x := by {
+  cases x; rfl; intro x0; intro y0; intro u; intro v; exact (<j> <i> squash (u @ i) (v @ i) j)
+}
+
+theorem truncUnitConstTac (x : Trunc Bool) : truncRecProp isPropUnit (fun _ => tt) x = tt := by {
+  cases x; rfl; intro x0; intro y0; intro u; intro v; exact (<j> <i> tt)
+}
+
+def coeTruncUnit : Unit :=
+  coe (i. uaTruncUnit @ i) 0 1 (inTrunc tt : Trunc Unit)
+
+theorem coeTruncUnit_eq : coeTruncUnit = tt :=
+  sym (uaBeta truncUnitEquiv (inTrunc tt : Trunc Unit))
+
+def coeTruncIdemUnit : Unit :=
+  coe (i. uaTruncUnit @ i) 0 1
+    (coe (i. (@uaTruncIdem Unit) @ i) 0 1 (inTrunc (inTrunc tt) : Trunc (Trunc Unit)))
+
+theorem coeTruncIdemUnit_eq : coeTruncIdemUnit = tt :=
+  trans
+    (ap (fun z => coe (i. uaTruncUnit @ i) 0 1 z)
+      (sym (uaBeta (@truncIdemEquiv Unit) (inTrunc (inTrunc tt) : Trunc (Trunc Unit)))))
+    coeTruncUnit_eq
+
+def Singleton {A : U 0} (a : A) : U 0 :=
+  cSigma (x : A) * cPathP (_. A) x a
+
+theorem isContrSingleton {A : U 0} (a : A) : isContr (Singleton a) :=
+  ((a, <i> a),
+   fun w => sym (<i> ((snd w) @ i, (conn1 (snd w)) @ i)))
+
+theorem isPropOfIsContr {A : U 0} (c : isContr A) : isProp A :=
+  fun x y => trans (sym ((snd c) x)) ((snd c) y)
+
+def truncSingletonEquiv {A : U 0} (a : A) : Equiv (Trunc (Singleton a)) (Singleton a) :=
+  truncIsPropEquiv (isPropOfIsContr (isContrSingleton a))
+
+def uaTruncSingleton {A : U 0} (a : A) : Path (U 0) (Trunc (Singleton a)) (Singleton a) :=
+  ua (truncSingletonEquiv a)
+
+def coeTruncSinglTrue : Sigma (r : Bool) * (r = true) :=
+  coe (i. (uaTruncSingleton true) @ i) 0 1 (inTrunc (true, <i> true) : Trunc (Singleton true))
+
+def coeTruncSinglFalse : Sigma (r : Bool) * (r = false) :=
+  coe (i. (uaTruncSingleton false) @ i) 0 1 (inTrunc (false, <i> false) : Trunc (Singleton false))
+
+def certTruncBit (b : Bool) : Sigma (r : Bool) * (r = b) :=
+  match b with
+  | true => coeTruncSinglTrue
+  | false => coeTruncSinglFalse
+  end
+
+def certTruncTwo : Sigma (m : Nat) * (m = succ (succ zero)) :=
+  coe (i. (uaTruncSingleton (succ (succ zero))) @ i) 0 1
+    (inTrunc (succ (succ zero), <i> succ (succ zero)) : Trunc (Singleton (succ (succ zero))))
+
+-- Open `natRec` returning `Trunc Unit` (exercises `LIVE_CUBICAL_OP` rejection at extract time)
+def openTruncUnit (n : Nat) : Unit :=
+  truncUnitToUnit (match n with | zero => inTrunc tt | succ _ => inTrunc tt end)

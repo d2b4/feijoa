@@ -87,6 +87,7 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           | .binOp .cSum a b => .binOp .sum (.unOp .el a) (.unOp .el b)
           | .unOp .cList a => .unOp .list (.unOp .el a)
           | .unOp .cSusp a => .unOp .susp (.unOp .el a)
+          | .unOp .cTrunc a => .unOp .trunc (.unOp .el a)
           | .cPi x a b => .pi .explicit x (.unOp .el a) (.unOp .el b)
           | .cSigma x a b => .sigma x (.unOp .el a) (.unOp .el b)
           | .cPathP i a a0 a1 => .pathP i (.unOp .el a) a0 a1
@@ -157,6 +158,26 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
             | .leaf .south => .leaf .south
             | .merid a s => go (.merid (.coe i A r r' a) s)
             | b' => .coeSusp i A r r' b'
+      | .squash x y r =>
+          match r with
+          | .zero => go x
+          | .one => go y
+          | _ => .squash x y r
+      | .truncRec x C a f sq sc =>
+          match go sc with
+          | .unOp .inTrunc u => go (f.tsubst1 0 u)
+          | .squash x0 y0 r =>
+              let rx := ETm.truncRec x C a f sq x0
+              let ry := ETm.truncRec x C a f sq y0
+              go (.papp (.binOp .app (.binOp .app (.binOp .app (.binOp .app sq x0) y0) rx) ry) r)
+          | sc' => .truncRec x C a f sq sc'
+      | .coeTrunc i A r r' b =>
+          if r == r' then go b
+          else
+            match go b with
+            | .unOp .inTrunc a => go (.unOp .inTrunc (.coe i A r r' a))
+            | .squash x y s => go (.squash (.coeTrunc i A r r' x) (.coeTrunc i A r r' y) s)
+            | b' => .coeTrunc i A r r' b'
       | other => other
 
 /-! ## 2. General Recursive Tarski Code Reification (`reifyCode`) -/
@@ -179,6 +200,7 @@ def reifyCode (l : Nat) : ETm → Option ETm
   | .unOp .el a => some a
   | .unOp .list A => do return .unOp .cList (← reifyCode l A)
   | .unOp .susp A => do return .unOp .cSusp (← reifyCode l A)
+  | .unOp .trunc A => do return .unOp .cTrunc (← reifyCode l A)
   | .binOp .sum A B => do return .binOp .cSum (← reifyCode l A) (← reifyCode l B)
   | .pi _ x A B => do return .cPi x (← reifyCode l A) (← reifyCode l B)
   | .sigma x A B => do return .cSigma x (← reifyCode l A) (← reifyCode l B)
@@ -238,6 +260,9 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
   | .loop r => do return .loop (← invertDim dDepth dPat r)
   | .merid a r => do
       return .merid (← invertPattern dDepth tDepth dPat tPat a) (← invertDim dDepth dPat r)
+  | .squash x y r => do
+      return .squash (← invertPattern dDepth tDepth dPat tPat x)
+        (← invertPattern dDepth tDepth dPat tPat y) (← invertDim dDepth dPat r)
   | .unOp op a => do return .unOp op (← invertPattern dDepth tDepth dPat tPat a)
   | .binOp op a b => do
       return .binOp op (← invertPattern dDepth tDepth dPat tPat a) (← invertPattern dDepth tDepth dPat tPat b)
@@ -274,6 +299,9 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
   | .coeSusp i A r r' b => do
       return .coeSusp i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
+        (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
+  | .coeTrunc i A r r' b => do
+      return .coeTrunc i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
   | .hcom A r r' φ j t b => do
       return .hcom (← invertPattern dDepth tDepth dPat tPat A)
@@ -328,6 +356,10 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       return .suspRec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
         (← invertPattern dDepth tDepth dPat tPat nT) (← invertPattern dDepth tDepth dPat tPat sT)
         a i (← invertPattern (dDepth + 1) (tDepth + 1) dPat tPat m) (← invertPattern dDepth tDepth dPat tPat sc)
+  | .truncRec x C a f sq sc => do
+      return .truncRec x (← invertPattern dDepth (tDepth + 1) dPat tPat C)
+        a (← invertPattern dDepth (tDepth + 1) dPat tPat f)
+        (← invertPattern dDepth tDepth dPat tPat sq) (← invertPattern dDepth tDepth dPat tPat sc)
   | .emeta id' ds' ts' => do
       return .emeta id' (← ds'.mapM (invertDim dDepth dPat))
         (← ts'.mapM (invertPattern dDepth tDepth dPat tPat))
@@ -426,7 +458,19 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
               | .merid a1 r1, .merid a2 r2 =>
                   if r1 == r2 then go d Φ lctx st a1 a2
                   else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+              | .squash x1 y1 r1, .squash x2 y2 r2 =>
+                  if r1 == r2 then do
+                    let st1 ← go d Φ lctx st x1 x2
+                    go d Φ lctx st1 y1 y2
+                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
               | .coeSusp _ A1 r1 r1' b1, .coeSusp _ A2 r2 r2' b2 =>
+                  if r1 == r2 && r1' == r2' then do
+                    let lctxD := lctx.map fun le =>
+                      { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+                    let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
+                    go d Φ lctx st1 b1 b2
+                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+              | .coeTrunc _ A1 r1 r1' b1, .coeTrunc _ A2 r2 r2' b2 =>
                   if r1 == r2 && r1' == r2' then do
                     let lctxD := lctx.map fun le =>
                       { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }

@@ -141,6 +141,8 @@ def parseV2Pat : List V2Tok → Except FrontErr (V2Pat × List V2Tok)
       let (a, r1) ← expectV2Ident rest
       let (i, r2) ← expectV2Ident r1
       .ok (.pMerid a i, r2)
+  | { kind := .v1 .kwInTrunc, .. } :: rest => do let (a, r) ← expectV2Ident rest; .ok (.pInTrunc a, r)
+  | { kind := .v1 .kwSquash, .. } :: rest => .ok (.pSquash, rest)
   | ts => .error (.expectedToken (v2TokSpan ts))
 
 mutual
@@ -360,6 +362,8 @@ mutual
         | { kind := .v1 .kwCList, .. } :: rest => do let (a, r) ← parseV2Atom fuel rest; .ok (.unOp .cList a, r)
         | { kind := .v1 .kwSusp, .. } :: rest => do let (A, r) ← parseV2Atom fuel rest; .ok (.unOp .susp A, r)
         | { kind := .v1 .kwCSusp, .. } :: rest => do let (a, r) ← parseV2Atom fuel rest; .ok (.unOp .cSusp a, r)
+        | { kind := .v1 .kwTrunc, .. } :: rest => do let (A, r) ← parseV2Atom fuel rest; .ok (.unOp .trunc A, r)
+        | { kind := .v1 .kwCTrunc, .. } :: rest => do let (a, r) ← parseV2Atom fuel rest; .ok (.unOp .cTrunc a, r)
         | { kind := .v1 .kwCPi, .. } :: rest => do
             let r1 ← expectV1Tok .lparen rest; let (x, r2) ← expectV2Ident r1
             let r3 ← expectV1Tok .colon r2; let (a, r4) ← parseV2Expr fuel r3
@@ -428,6 +432,14 @@ mutual
         | { kind := .v1 .kwMerid, .. } :: rest => do
             let (a, r1) ← parseV2Atom fuel rest; let (d, r2) ← parseV2Dim r1
             .ok (.unOp (.merid d) a, r2)
+        | { kind := .v1 .kwInTrunc, .. } :: rest => do
+            let (a, r) ← parseV2Atom fuel rest
+            .ok (.unOp .inTrunc a, r)
+        | { kind := .v1 .kwSquash, .. } :: rest => do
+            let (x, r1) ← parseV2Atom fuel rest
+            let (y, r2) ← parseV2Atom fuel r1
+            let (d, r3) ← parseV2Dim r2
+            .ok (.binOp (.squash d) x y, r3)
         | { kind := .v1 .kwEmptyRec, .. } :: rest => do
             let (m?, r1) ← parseV2OptMotive fuel rest; let (t, r2) ← parseV2Atom fuel r1
             .ok (.emptyRec m? t, r2)
@@ -477,6 +489,14 @@ mutual
             let (m, r8) ← parseV2Expr fuel r7
             let r9 ← expectV1Tok .rparen r8; let (sc, r10) ← parseV2Atom fuel r9
             .ok (.suspRec m? nT sT a i m sc, r10)
+        | { kind := .v1 .kwTruncRec, .. } :: rest => do
+            let (m?, r1) ← parseV2OptMotive fuel rest
+            let r2 ← expectV1Tok .lparen r1; let (a, r3) ← expectV2Ident r2
+            let r4 ← expectV1Tok .dot r3; let (f, r5) ← parseV2Expr fuel r4
+            let r6 ← expectV1Tok .rparen r5
+            let (sq, r7) ← parseV2Atom fuel r6
+            let (sc, r8) ← parseV2Atom fuel r7
+            .ok (.truncRec m? a f sq sc, r8)
         | { kind := .v1 .kwSplit, .. } :: rest => do
             let r1 ← expectV1Tok .lbracket rest; let (φ, r2) ← parseV2Cof fuel r1
             let r3 ← expectV1Tok .arrow r2; let (t, r4) ← parseV2Expr fuel r3
@@ -516,6 +536,13 @@ mutual
             let (r, r6) ← parseV2Dim r5; let (r', r7) ← parseV2Dim r6
             let (b, r8) ← parseV2Atom fuel r7
             .ok (.coeSusp i A r r' b, r8)
+        | { kind := .v1 .kwCoeTrunc, .. } :: rest => do
+            let r1 ← expectV1Tok .lparen rest; let (i, r2) ← expectV2Ident r1
+            let r3 ← expectV1Tok .dot r2; let (A, r4) ← parseV2Expr fuel r3
+            let r5 ← expectV1Tok .rparen r4
+            let (r, r6) ← parseV2Dim r5; let (r', r7) ← parseV2Dim r6
+            let (b, r8) ← parseV2Atom fuel r7
+            .ok (.coeTrunc i A r r' b, r8)
         | { kind := .v1 .kwHcom, .. } :: rest => do
             let (A, r1) ← parseV2Atom fuel rest
             let (r, r2) ← parseV2Dim r1; let (r', r3) ← parseV2Dim r2
