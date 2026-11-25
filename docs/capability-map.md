@@ -59,6 +59,7 @@ Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link 
 | PoC 8: Parameterized HITs (`Susp A`, `Trunc A`) & constructive `π₂(S²) ≠ 0` | Phase 6 (`F5` `M6.0`–`M6.4`) | concluded | [poc8-higher-hits.md](experiments/poc8-higher-hits.md) |
 | PoC 9: Declaration-level universe polymorphism (`Lvl` & `eval0` bridge) | Phase 6b (`F5b` `M6.6`–`M6.9`) | concluded | [poc9-universe-poly.md](experiments/poc9-universe-poly.md) |
 | PoC 10: Swan's Identity Type (`Id`) & Strict Judgmental `J` | ADR-13 (`F5c` `M6.11`–`M6.14`) | concluded | [poc10-swan-id.md](experiments/poc10-swan-id.md) |
+| PoC 11: `F6` Set Quotients (`Quot A R`) & Homotopy Pushouts (`Pushout A B C f g`) | Phase 10 (`F6` `M10.0`–`M10.4`) | concluded | [poc11-f6-quot-pushout.md](experiments/poc11-f6-quot-pushout.md) |
 
 ## 4. Open defects
 

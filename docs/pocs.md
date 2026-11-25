@@ -178,11 +178,11 @@ All ten architectural PoCs (PoCs 1–6 for v1, PoC 7 for Phase 5 `V2` [ADR-15](d
 
 ---
 
-## PoC 11 (Planned): `F6` Set Quotients (`Quot A R`) and Homotopy Pushouts (`Pushout A B C f g`)
+## PoC 11: `F6` Set Quotients (`Quot A R`) and Homotopy Pushouts (`Pushout A B C f g`)
 
-- **Gated milestone:** Phase 10 (`F6` core calculus extensions for Quince-scale algebra, analysis, and topology).
-- **Risk targeted:** Extending `F1`–`F5c` with (1) set quotients `Quot A R` (relation-indexed path constructor `quotEq` + h-set truncation constructor `quotTrunc` + `coeQuot`) and/or (2) homotopy pushouts `Pushout A B C f g` (higher-order term parameters `f : C → A`, `g : C → B` inside a `Ty` constructor + `coePushout`) without introducing dependent syntax casts, regularity collisions, `Classical.choice`, or non-deterministic `Step` reductions.
-- **Planned concrete artifact (ephemeral Lean `4.36.0` spike before modifying `Feijoa/Syntax/`):**
-  1. Prototype `Quot A R` and `Pushout A B C f g` ASTs, substitution laws (`0` casts), dedicated `coeQuot`/`coePushout` + unconditional `com_quot`/`com_pushout` reducts, and `mstep_det`.
-  2. Prototype constructive `[propext, Quot.sound]` Kripke PER models (`QuotRel`/`QuotExp`, `PushoutRel`/`PushoutExp`) proving key separation/effectiveness theorems (e.g., effective quotient separation on `Bool`/`Nat` equivalence relations and `Pushout` non-triviality).
-  3. Benchmark incremental build impact and confirm whether `Quot` and `Pushout` should land sequentially (`F6a` Set Quotients first for Quince algebra/analysis, then `F6b` Pushouts for topology & `total Hopf ≃ S³`).
+- **Gated milestone:** Phase 10 (`F6` core calculus extensions for Quince-scale algebra, analysis, and topology: `M10.0`–`M10.4`).
+- **Risk targeted:** Extending `F1`–`F5c` with (1) set quotients `Quot A R` (`quotTrunc` 4-boundary determinism, binder-minimal `quotRec`, filler-based `coeQuot`, and constructive non-trivial quotient separation) and (2) homotopy pushouts `Pushout A B C f g` (untyped `Step` `glueP` endpoints, Cavallo–Harper 1-`fhcom` `coePushout` glue coherence, and empty-span/loop separation) without dependent syntax casts, regularity collisions, or `Classical.choice`.
+- **Concrete artifact (ephemeral standalone Lean `4.36.0` spike, recorded in [poc11-f6-quot-pushout.md](experiments/poc11-f6-quot-pushout.md)):**
+  1. Verified zero-cast `MTy`/`MTm` syntax (`MTm.dsubst_comp`), binder-minimal `quotEqTy`/`quotSetTy`, dedicated `coeQuot`/`coePushout` + Cavallo–Harper `coePushoutGlueReduct`, and exact operational determinism `mstep_det` (`[propext]`).
+  2. Proved full restriction stability (`QuotRel.res`, `PushoutRel.res`), all-4-corner `quotTrunc_ok`, Cavallo–Harper `coePushoutGlue_at_{zero,one,refl}`, non-trivial mod-2 `Nat` quotient separation (`poc11_quot_parity_zero_ne_one`, `poc11_quot_parity_no_path`), empty-span separation (`poc11_pushout_empty_inl_ne_inr`), and `Pushout Unit Unit Bool` 1-cochain loop separation (`poc11_pushout_s1_glue_winding_distinct`) strictly within `[propext, Quot.sound]`.
+- **Decision (cleared `M10.0`):** Land `F6a` (`Quot A R`, `M10.1`–`M10.2`), `V2` named structures over nested `Σ` (`M10.3`), and `F6b` (`Pushout A B C f g`, `M10.4`) sequentially.

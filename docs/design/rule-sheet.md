@@ -517,7 +517,48 @@ Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR
 
 ---
 
-## 8. Provenance and departures
+## 8. Fragment `F6`: Set Quotients (`Quot A R`) and Homotopy Pushouts (`Pushout A B C f g`)
+
+Fragment `F6` adds the two foundational colimit/quotient HITs required for Quince-scale algebra, analysis, and synthetic homotopy theory (validated in [PoC 11](../experiments/poc11-f6-quot-pushout.md)), sequenced into `F6a` (`Quot A R`) and `F6b` (`Pushout A B C f g`). Both follow the `F5`/`F5c` parameterized-HIT discipline: `hasFhcom = true`, `isDiscreteHead = false`, `isF2Skeleton = false`, dedicated coercion operators (`coeQuot`, `coePushout`), unconditional `DSub`-stable `com` decompositions, and zero dependent AST casts.
+
+### 8.1 Set Quotients `Quot A R` (`F6a`, `M10.1`–`M10.2`)
+
+- **Syntax (`Ty.quot`, `Tm.{quotIn,quotEq,quotTrunc,quotRec,coeQuot,cQuot}`):**
+  - `Ty.quot (A : Ty d n) (R : Ty d (n + 2)) : Ty d n` (with `(Γ, x : A, y : A ⊢ R type)`).
+  - `Tm.quotIn (a : Tm d n) : Tm d n`
+  - `Tm.quotEq (a0 a1 rel : Tm d n) (r : Dim d) : Tm d n`
+  - `Tm.quotTrunc (x y p q : Tm d n) (r s : Dim d) : Tm d n`
+  - `Tm.quotRec (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr x : Tm d n) : Tm d n`
+  - `Tm.coeQuot (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (b : Tm d n) : Tm d n`
+  - `Tm.cQuot (a : Tm d n) (r : Tm d (n + 2)) : Tm d n`
+- **Formation, Introduction & Boundaries (`TyWf.quot`, `HasType.{quotIn,quotEq,quotTrunc}`):**
+  - `A type`, `x : A, y : A ⊢ R type ⟹ Quot A R type`.
+  - `a : A ⟹ quotIn a : Quot A R`.
+  - `a₀, a₁ : A`, `rel : R[a₀, a₁]`, `r : 𝕀 ⟹ quotEq a₀ a₁ rel r : Quot A R`, with `quotEq a₀ a₁ rel 0 ≡ quotIn a₀` and `quotEq a₀ a₁ rel 1 ≡ quotIn a₁`.
+  - `x, y : Quot A R`, `p, q : PathP (_. Quot A R) x y`, `r, s : 𝕀 ⟹ quotTrunc x y p q r s : Quot A R`, with all four boundaries `r = 0 ↦ p @ s`, `r = 1 ↦ q @ s`, `s = 0 ↦ x`, `s = 1 ↦ y` (deterministic priority in `Step`: `r = 0/1` first, `s = 0/1` guarded by `r ≠ 0 ∧ r ≠ 1`).
+- **Binder-Minimal Eliminator (`HasType.quotRec`, `quotEqTy`, `quotSetTy`):**
+  - `C : Ty d (n + 1)` over `z : Quot A R`; `f : Tm d (n + 1)` in `(Γ, a : A ⊢ f : C[quotIn a])`; `eq : quotEqTy A R C f`; `tr : quotSetTy A R C`; `x : Quot A R ⟹ quotRec C f eq tr x : C[x]`.
+  - `quotRec C f eq tr (quotIn a) ≡ f[a]`.
+  - `quotRec C f eq tr (quotEq a₀ a₁ rel r) ≡ (eq a₀ a₁ rel) @ r`.
+  - `quotRec C f eq tr (quotTrunc x y p q r s) ≡ (tr x y p q (rec x) (rec y) (<j> rec (p @ j)) (<j> rec (q @ j))) @ r @ s`.
+  - `quotRec C f eq tr (fhcom (Quot A R) r r' φ t a) ≡ com (i. C[fhcomFill (Quot A R) r φ t a]) r r' φ (i. quotRec ... t) (quotRec ... a)`.
+- **Kan Composition, `coeQuot` & Universe Code:**
+  - `com (i. Quot A R) r r' φ (i. u) b ≡ fhcom (Quot A⟨r'⟩ R⟨r'⟩) r r' φ (j. coeQuot A[wk1] R[wk1] j r'↑ u) (coeQuot A R r r' b)`.
+  - `coeQuot A R r r b ≡ b`; `coeQuot A R r r' (quotIn a) ≡ quotIn (coe A r r' a)`; `coeQuot A R r r' (quotEq a₀ a₁ rel s) ≡ quotEq (coe A r r' a₀) (coe A r r' a₁) (coe (j. R[j, coe A r j a₀, coe A r j a₁]) r r' rel) s`; `coeQuot A R t₀ t₁ (quotTrunc x y p q r s) ≡ quotTrunc x' y' p' q' r s` (pushing `coeQuot` inside `x, y, p, q`); `coeQuot` pushes structurally through `fhcom (Quot ...)`.
+  - `a : U l₁`, `(x, y : El a ⊢ r : U l₂) ⟹ cQuot a r : U (lmax l₁ l₂)`, `El (cQuot a r) ≡ Quot (El a) (El r)`, `lift (cQuot a r) ≡ cQuot (lift a) (lift r)`.
+
+### 8.2 Homotopy Pushouts `Pushout A B C f g` (`F6b`, `M10.4`)
+
+- **Syntax (`Ty.pushout`, `Tm.{inlP,inrP,glueP,pushoutRec,coePushout,cPushout}`):**
+  - `Ty.pushout (A B C : Ty d n) (f g : Tm d n) : Ty d n` (`f : C → A`, `g : C → B`).
+  - `Tm.inlP (a : Tm d n)`, `Tm.inrP (b : Tm d n)`, `Tm.glueP (f g c : Tm d n) (r : Dim d)` (with `glueP f g c 0 ≡ inlP (app f c)` and `glueP f g c 1 ≡ inrP (app g c)`).
+  - `Tm.pushoutRec (C : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (x : Tm d n)` (with `fg⟨0⟩ ≡ fl[f c]`, `fg⟨1⟩ ≡ fr[g c]`, and `fhcom` reduction matching `suspRec`).
+  - `Tm.coePushout (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n)` computing via `inlP (coe A ...)`, `inrP (coe B ...)`, Cavallo–Harper's 1-`fhcom` `coePushoutGlueReduct` on `glueP _ _ c s`, and structural push-through on `fhcom`.
+  - `Tm.cPushout (a b c f g : Tm d n) : U (lmax l₁ (lmax l₂ l₃))` with `El (cPushout a b c f g) ≡ Pushout (El a) (El b) (El c) f g`.
+
+---
+
+## 9. Provenance and departures
 
 | Topic | Primary reference | Loquat reference (`32d2e5f8`) | Feijoa choice / departure |
 | --- | --- | --- | --- |

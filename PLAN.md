@@ -361,16 +361,17 @@ flowchart LR
 
 ---
 
-### Phase 10: Core Calculus `F6` & `V2` Structures for Quince-Scale Mathematics (Planned, PoC 11 Gated)
+### Phase 10: Core Calculus `F6` & `V2` Structures for Quince-Scale Mathematics (`M10.0`–`M10.4`)
 
 **Goal:** Supply the exact minimal core and surface primitives required for a scalable HoTT mathematics library covering algebra, analysis, topology, category theory, and measure/probability without bloating the verified `V1` kernel.
 
-- **Entry gate — [PoC 11](docs/pocs.md#poc-11-planned-f6-set-quotients-quot-a-r-and-homotopy-pushouts-pushout-a-b-c-f-g):** Time-boxed spike validating `Quot A R` (`quotIn`, `quotEq`, `quotTrunc`, `quotRec`, `coeQuot`) and/or `Pushout A B C f g` (`inlP`, `inrP`, `glueP`, `pushoutRec`, `coePushout`) with `0` dependent casts, `mstep_det`, and `[propext, Quot.sound]` Kripke PER models before touching mainline `Feijoa/Syntax/`.
-- **Deliverables:**
-  1. **`F6a` — Set Quotients (`Quot A R`):** Essential for Quince's `ℤ` (`Nat × Nat / ~`), `ℚ`, quotient groups/rings, finite multisets/sets, and `L^p` measure spaces, with built-in h-set truncation constructor.
-  2. **`F6b` — Homotopy Pushouts (`Pushout A B C f g`):** Universal 1-cell HIT yielding joins (`A * B`), wedges (`A ∨ B`), cofibers, and the clean cubical proof of `Σ (x : S²), Hopf x ≃ S³` (`S³ ≃ Join S¹ S¹`).
-  3. **`V2` Named Structures & Refinement Hierarchy (`structure` / `extends` / `.field` projections compiled strictly to nested `Σ` types in `Feijoa/Frontend/V2/`):** Zero kernel changes, verified by `Validate.lean`, giving Quince's single-definition algebraic/order/category refinement hierarchy (`Poset → Lattice → CompleteLattice → DCPO`, `Monoid → Group → Ring → Field`, `Precategory → UnivalentCategory`, `MDP`) first-class ergonomics.
-  4. **Indexed / User-Defined Data (`Fin n`, finite trees, or `W`-types) as needed for finite sets and MDPs.**
+- **Entry gate (cleared 2026-11-25) — [PoC 11](docs/experiments/poc11-f6-quot-pushout.md):** Ephemeral Lean `4.36.0` spike (`1,940` LOC, `6.24 s`, `0` warnings, `0` casts, `12/12` theorems strictly within `[propext, Quot.sound]`) validated both `Quot A R` (`quotTrunc` 4-boundary determinism `mstep_det`, binder-minimal `quotEqTy`/`quotSetTy`, filler-based `coeQuot`, `QuotRel.res`, `quotTrunc_ok`, non-trivial mod-2 `Nat` separation) and `Pushout A B C f g` (`glueP f g c r`, Cavallo–Harper 1-`fhcom` `coePushoutGlueReduct`, `PushoutRel.res`, empty-span separation, and `Pushout Unit Unit Bool` 1-cochain loop separation), locking [docs/design/rule-sheet.md](docs/design/rule-sheet.md#8-fragment-f6-set-quotients-quot-a-r-and-homotopy-pushouts-pushout-a-b-c-f-g).
+- **Sequenced milestones (`M10.0`–`M10.4`):**
+  1. **`M10.0` (concluded 2026-11-25) — PoC 11 Spike & Rule-Sheet §8 Lock:** Validated `Quot A R` & `Pushout A B C f g` in Lean `4.36.0`, recorded [PoC 11](docs/experiments/poc11-f6-quot-pushout.md), locked [rule-sheet.md §8](docs/design/rule-sheet.md#8-fragment-f6-set-quotients-quot-a-r-and-homotopy-pushouts-pushout-a-b-c-f-g).
+  2. **`M10.1` (active) — `F6a` Set Quotients Core (`Quot A R`):** Implement `Ty.quot`, `Tm.{quotIn,quotEq,quotTrunc,quotRec,coeQuot,cQuot}` across `Syntax`, `Rules`, `Kernel` (`L1`–`L5`), `Model` (`RelPer`, `QuotRel`/`QuotExp`, `Kan/Quot.lean`, `Interp/Quot.lean`, proving `quot_empty_rel_disjoint` & `quot_parity_zero_ne_one` strictly in `[propext, Quot.sound]`), `Extract`, and `Audit`.
+  3. **`M10.2` — `F6a` Front End (`V1` + `V2`), Adversarial `Validate.lean` Tests & `examples/v2/Quotient.fj`:** `V1` + `V2` parsing/elaboration/validation + adversarial `Validate.lean` bypass suite + zero-assumption `examples/v2/Quotient.fj` (`isSetQuot`, `quotInd`, quotient effectiveness, quotient `ℤ := Quot (Nat * Nat) (~)`, arithmetic & ring laws, certified native extraction).
+  4. **`M10.3` — `V2` Named Structures (`structure` / `extends` / `.field` over nested `Σ`) & `examples/v2/Algebra.fj`:** Zero kernel changes; verified in `Validate.lean` with adversarial red-team suite, enabling Quince's single-definition refinement hierarchy (`Preorder → Poset → Lattice`, `Magma → Semigroup → Monoid → Group → AbGroup → Ring`).
+  5. **`M10.4` — `F6b` Homotopy Pushouts (`Pushout A B C f g`) Core + Front End + `examples/v2/Pushout.fj`:** `Ty.pushout`, `Tm.{inlP,inrP,glueP,pushoutRec,coePushout,cPushout}`, Cavallo–Harper `coePushoutGlueReduct`, `Kan/Pushout.lean`, `Interp/Pushout.lean`, `pushout_empty_inl_ne_inr` & `pushout_bool_loop_ne_refl`, and zero-assumption `examples/v2/Pushout.fj` (Joins, Wedges, Cofibers, `Susp A ≃ Pushout Unit Unit A`, `S¹ ≃ Pushout Unit Unit Bool`, `S³ := Join S¹ S¹`).
 
 ---
 
@@ -416,4 +417,4 @@ flowchart LR
 
 ## Immediate next step
 
-**Phase 9 (`M9.1`–`M9.4`) is complete.** Next up is **Phase 10 (`F6` Core & `V2` Structures)**: launch bounded **[PoC 11](docs/pocs.md#poc-11-planned-f6-set-quotients-quot-a-r-and-homotopy-pushouts-pushout-a-b-c-f-g)** (validating Set Quotients `Quot A R` and Homotopy Pushouts `Pushout A B C f g` with `0` dependent casts, `mstep_det`, and `[propext, Quot.sound]` Kripke PER models) alongside `V2` named `structure` / `extends` / `.field` elaboration over nested `Σ` types to unlock the Quince-convergence mathematical library (Phase 12).
+**Phase 10 (`M10.0` PoC 11) cleared cleanly.** Immediate execution order: **`M10.1`** (`F6a` Set Quotients `Quot A R` core across `Syntax`, `Rules`, `Kernel` `L1`–`L5`, `Model`, `Extract`, `Audit`) → **`M10.2`** (`F6a` `V1` + `V2` front end + `examples/v2/Quotient.fj`) → **`M10.3`** (`V2` named `structure`/`extends`/`.field` over nested `Σ` + `examples/v2/Algebra.fj`) → **`M10.4`** (`F6b` Homotopy Pushouts `Pushout A B C f g` + `examples/v2/Pushout.fj`).
