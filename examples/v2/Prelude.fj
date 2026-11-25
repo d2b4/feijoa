@@ -1,30 +1,34 @@
 module V2.Prelude
 
--- Core cubical path combinators (polymorphic over `U 0` with implicit arguments)
-def refl {A : U 0} {x : A} : x = x := <i> x
+-- ============================================================================
+-- Unified Universe-Polymorphic Cubical HoTT Standard Library (`V2.Prelude`)
+-- Zero assumptions (`assumptions: []`)
+-- ============================================================================
 
-def sym {A : U 0} {x y : A} (p : x = y) : y = x :=
+-- 1. Universe-polymorphic cubical path combinators (`U u`, `U v`)
+def refl.{u} {A : U u} {x : A} : x = x := <i> x
+
+def sym.{u} {A : U u} {x y : A} (p : x = y) : y = x :=
   <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> p @ j | i = 1 -> x]] x
 
-def trans {A : U 0} {x y z : A} (p : x = y) (q : y = z) : x = z :=
+def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=
   <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)
 
-def ap {A B : U 0} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=
+def ap.{u, v} {A : U u} {B : U v} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=
   <i> f (p @ i)
 
-def transport {A : U 0} (P : A -> U 0) {x y : A} (p : x = y) (u : P x) : P y :=
-  coe (i. P (p @ i)) 0 1 u
+def transport.{u, v} {A : U u} (P : A -> U v) {x y : A} (p : x = y) (w : P x) : P y :=
+  coe (i. P (p @ i)) 0 1 w
 
-theorem funext {A B : U 0} {f g : A -> B} (h : Pi (x : A) -> f x = g x) : f = g :=
+theorem funext.{u, v} {A : U u} {B : U v} {f g : A -> B} (h : Pi (x : A) -> f x = g x) : f = g :=
   <i> fun x => (h x) @ i
 
--- Dependent path coercion helpers
-theorem coeCancel {A B : U 0} (P : Path (U 0) A B) (y : B) :
+theorem coeCancel.{u} {A B : U u} (P : Path (U u) A B) (y : B) :
   coe (i. P @ i) 0 1 (coe (i. P @ i) 1 0 y) = y :=
   <i> coe (m. P @ m) i 1 (coe (m. P @ m) 1 i y)
 
--- Cartesian connections in `U 0`
-def conn0 {A : U 0} {x y : A} (p : x = y) :
+-- 2. Polymorphic Cartesian connections at arbitrary universe level `u`
+def conn0.{u} {A : U u} {x y : A} (p : x = y) :
   PathP (m. x = (p @ m)) (<i> x) p :=
   <m> <s>
     hcom A 0 1
@@ -39,7 +43,7 @@ def conn0 {A : U 0} {x y : A} (p : x = y) :
           ]]
       x
 
-def conn1 {A : U 0} {x y : A} (p : x = y) :
+def conn1.{u} {A : U u} {x y : A} (p : x = y) :
   PathP (k. (p @ k) = y) p (<i> y) :=
   <k> <m>
     hcom A 1 0
@@ -54,23 +58,23 @@ def conn1 {A : U 0} {x y : A} (p : x = y) :
           ]]
       y
 
--- Homotopy levels & contractible-fiber equivalences in `U 0`
-def isProp (A : U 0) : U 0 :=
+-- 3. Polymorphic homotopy levels, contractible fibers, equivalences & univalence
+def isProp.{u} (A : U u) : U u :=
   cPi (x : A) -> cPi (y : A) -> cPathP (_. A) x y
 
-def isSet (A : U 0) : U 0 :=
-  cPi (x : A) -> cPi (y : A) -> isProp (cPathP (_. A) x y)
+def isSet.{u} (A : U u) : U u :=
+  cPi (x : A) -> cPi (y : A) -> isProp.{u} (cPathP (_. A) x y)
 
-def hfiber (A B : U 0) (f : A -> B) (y : B) : U 0 :=
+def hfiber.{u, v} (A : U u) (B : U v) (f : A -> B) (y : B) : U (max u v) :=
   cSigma (x : A) * cPathP (_. B) (f x) y
 
-def isContr (A : U 0) : U 0 :=
+def isContr.{u} (A : U u) : U u :=
   cSigma (c : A) * cPi (x : A) -> cPathP (_. A) c x
 
-def Equiv (A B : U 0) : U 0 :=
-  cSigma (f : cPi (x : A) -> B) * cPi (y : B) -> isContr (hfiber A B f y)
+def Equiv.{u, v} (A : U u) (B : U v) : U (max u v) :=
+  cSigma (f : cPi (x : A) -> B) * cPi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B f y)
 
-def idEquiv (A : U 0) : Equiv A A :=
+def idEquiv.{u} (A : U u) : Equiv.{u, u} A A :=
   (fun x => x,
    fun y =>
      ((y, <i> y),
@@ -78,21 +82,21 @@ def idEquiv (A : U 0) : Equiv A A :=
         <i> (hcom A 1 0 [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y,
              <k> hcom A 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y)))
 
-def ua {A B : U 0} (e : Equiv A B) : Path (U 0) A B :=
-  <i> cGlue [i = 0 \/ i = 1 -> (split [i = 0 -> A | i = 1 -> B], split [i = 0 -> e | i = 1 -> idEquiv B])] B
+def ua.{u} {A B : U u} (e : Equiv.{u, u} A B) : Path (U u) A B :=
+  <i> cGlue [i = 0 \/ i = 1 -> (split [i = 0 -> A | i = 1 -> B], split [i = 0 -> e | i = 1 -> idEquiv.{u} B])] B
 
-theorem uaBeta {A B : U 0} (e : Equiv A B) (a : A) :
-  (fst e) a = coe (i. (ua e) @ i) 0 1 a :=
-  <m> unglue [m = 0 \/ m = 1 -> split [m = 0 -> e | m = 1 -> idEquiv B]] B
-        (coe (i. (ua e) @ i) 0 m a)
+theorem uaBeta.{u} {A B : U u} (e : Equiv.{u, u} A B) (a : A) :
+  (fst e) a = coe (i. (ua.{u} e) @ i) 0 1 a :=
+  <m> unglue [m = 0 \/ m = 1 -> split [m = 0 -> e | m = 1 -> idEquiv.{u} B]] B
+        (coe (i. (ua.{u} e) @ i) 0 m a)
 
-def haEquiv {A B : U 0}
+def haEquiv.{u, v} {A : U u} {B : U v}
   (f : A -> B)
   (g : B -> A)
   (sec : Pi (y : B) -> f (g y) = y)
   (ret : Pi (x : A) -> g (f x) = x)
   (coh : Pi (x : A) -> (<i> f ((ret x) @ i)) = sec (f x)) :
-  Equiv A B :=
+  Equiv.{u, v} A B :=
   (f,
    fun y =>
      ((g y, sec y),
@@ -121,7 +125,7 @@ def haEquiv {A B : U 0}
                                            ]
                                      | i = 0 \/ i = 1 ->
                                          split
-                                           [ i = 0 -> ((conn0 (sec y)) @ m) @ s
+                                           [ i = 0 -> ((conn0.{v} (sec y)) @ m) @ s
                                            | i = 1 -> ((coh (fst w)) @ m) @ s
                                            ]
                                      ]]
@@ -130,13 +134,207 @@ def haEquiv {A B : U 0}
                            ]
                      | i = 0 \/ i = 1 ->
                          split
-                           [ i = 0 -> ((conn1 (sec y)) @ k) @ m
+                           [ i = 0 -> ((conn1.{v} (sec y)) @ k) @ m
                            | i = 1 -> (snd w) @ k
                            ]
                      ]]
                  (hcom B 1 k [i = 0 \/ i = 1 -> j. split [i = 0 -> y | i = 1 -> (snd w) @ j]] y))))
 
--- Constructive h-set proof for `Nat` via cubical encode-decode (zero axioms)
+-- 4. Foundational h-level, singleton & dependent-pair path lemmas (HoTT §2.7, §3.3, §7.1)
+def Singleton.{u} {A : U u} (a : A) : U u :=
+  cSigma (x : A) * cPathP (_. A) x a
+
+theorem isContrSingleton.{u} {A : U u} (a : A) : isContr.{u} (Singleton.{u} a) :=
+  ((a, <i> a),
+   fun w => sym.{u} (<i> ((snd w) @ i, (conn1.{u} (snd w)) @ i)))
+
+theorem isPropOfIsContr.{u} {A : U u} (c : isContr.{u} A) : isProp.{u} A :=
+  fun x y => trans.{u} (sym.{u} ((snd c) x)) ((snd c) y)
+
+theorem isPropEmpty : isProp.{0} Empty :=
+  fun x y => emptyRec _ x
+
+theorem isPropUnit : isProp.{0} Unit :=
+  fun x y => <i> tt
+
+theorem isPropPi.{u, v} {A : U u} {B : A -> U v}
+  (hB : Pi (x : A) -> isProp.{v} (B x)) : isProp.{max u v} (cPi (x : A) -> B x) :=
+  fun f g => <i> fun x => (hB x (f x) (g x)) @ i
+
+theorem isPropProd.{u, v} {A : U u} {B : U v}
+  (hA : isProp.{u} A) (hB : isProp.{v} B) : isProp.{max u v} (cSigma (_ : A) * B) :=
+  fun p q => <i> ((hA (fst p) (fst q)) @ i, (hB (snd p) (snd q)) @ i)
+
+def sigmaPath.{u, v} {A : U u} {B : A -> U v} {p q : cSigma (x : A) * B x}
+  (p1 : fst p = fst q) (p2 : PathP (i. B (p1 @ i)) (snd p) (snd q)) : p = q :=
+  <i> (p1 @ i, p2 @ i)
+
+theorem isPropSigma.{u, v} {A : U u} {B : A -> U v}
+  (hA : isProp.{u} A) (hB : Pi (x : A) -> isProp.{v} (B x)) :
+  isProp.{max u v} (cSigma (x : A) * B x) :=
+  fun p q =>
+    let p1 : fst p = fst q := hA (fst p) (fst q) in
+    <i> (p1 @ i,
+         hcom (B (p1 @ i)) 0 1
+           [i = 0 \/ i = 1 ->
+             k. split
+               [ i = 0 -> snd p
+               | i = 1 -> (hB (fst q) (coe (j. B (p1 @ j)) 0 1 (snd p)) (snd q)) @ k
+               ]]
+           (coe (j. B (p1 @ j)) 0 i (snd p)))
+
+theorem isSetOfIsProp.{u} {A : U u} (h : isProp.{u} A) : isSet.{u} A :=
+  fun x y p q =>
+    <j> <i>
+      hcom A 0 1
+        [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
+          k. split
+            [ i = 0 \/ i = 1 ->
+                split
+                  [ i = 0 -> (h x x) @ k
+                  | i = 1 -> (h x y) @ k
+                  ]
+            | j = 0 \/ j = 1 ->
+                split
+                  [ j = 0 -> (h x (p @ i)) @ k
+                  | j = 1 -> (h x (q @ i)) @ k
+                  ]
+            ]]
+        x
+
+def propEquiv.{u, v} {A : U u} {B : U v}
+  (hA : isProp.{u} A) (hB : isProp.{v} B)
+  (f : A -> B) (g : B -> A) : Equiv.{u, v} A B :=
+  haEquiv.{u, v} f g
+    (fun y => hB (f (g y)) y)
+    (fun x => hA (g (f x)) x)
+    (fun x => isSetOfIsProp.{v} hB (f (g (f x))) (f x)
+                (<i> f ((hA (g (f x)) x) @ i))
+                (hB (f (g (f x))) (f x)))
+
+-- 5. Library-defined cross-level `Lift.{u, v} : U u -> U (max u v)` & its equivalence
+def Lift.{u, v} (A : U u) : U (max u v) :=
+  cSigma (_ : A) * cUnit v
+
+def liftIn.{u, v} {A : U u} (x : A) : Lift.{u, v} A := (x, tt)
+
+def liftOut.{u, v} {A : U u} (p : Lift.{u, v} A) : A := fst p
+
+def liftEquiv.{u, v} (A : U u) : Equiv.{u, max u v} A (Lift.{u, v} A) :=
+  haEquiv.{u, max u v}
+    (fun (x : A) => (x, tt))
+    (fun (p : Lift.{u, v} A) => fst p)
+    (fun (p : Lift.{u, v} A) => <i> (fst p, tt))
+    (fun (x : A) => <i> x)
+    (fun (x : A) => <i> <j> (x, tt))
+
+-- 6. Booleans: negation univalence, disjointness & constructive `isSetBool`
+def notBool (b : Bool) : Bool :=
+  match b with
+  | true => false
+  | false => true
+  end
+
+def notInvol (b : Bool) : notBool (notBool b) = b :=
+  match b with
+  | true => <i> true
+  | false => <i> false
+  end
+
+def notCoh (b : Bool) : (<i> notBool ((notInvol b) @ i)) = notInvol (notBool b) :=
+  match b with
+  | true => <j> <i> false
+  | false => <j> <i> true
+  end
+
+def negEquiv : Equiv.{0, 0} Bool Bool :=
+  haEquiv.{0, 0} notBool notBool notInvol notInvol notCoh
+
+def uaNeg : Path (U 0) Bool Bool :=
+  ua.{0} negEquiv
+
+def boolDisc (b : Bool) : U 0 :=
+  match b return (_. U 0) with
+  | true => cUnit 0
+  | false => cEmpty 0
+  end
+
+theorem true_ne_false (p : true = false) : Empty :=
+  transport.{0, 0} boolDisc p tt
+
+def BoolCode (a b : Bool) : U 0 :=
+  match a with
+  | true =>
+      match b with
+      | true => cUnit 0
+      | false => cEmpty 0
+      end
+  | false =>
+      match b with
+      | true => cEmpty 0
+      | false => cUnit 0
+      end
+  end
+
+theorem isPropBoolCode (a b : Bool) : Pi (x y : BoolCode a b) -> x = y :=
+  match a with
+  | true =>
+      match b with
+      | true => fun x y => <i> tt
+      | false => fun x y => emptyRec _ x
+      end
+  | false =>
+      match b with
+      | true => fun x y => emptyRec _ x
+      | false => fun x y => <i> tt
+      end
+  end
+
+def boolCodeRefl (a : Bool) : BoolCode a a :=
+  match a with
+  | true => tt
+  | false => tt
+  end
+
+def boolEncode (a b : Bool) (p : a = b) : BoolCode a b :=
+  coe (i. BoolCode a (p @ i)) 0 1 (boolCodeRefl a)
+
+def boolDecode (a b : Bool) : BoolCode a b -> a = b :=
+  match a with
+  | true =>
+      match b with
+      | true => fun c => <i> true
+      | false => fun e => emptyRec _ e
+      end
+  | false =>
+      match b with
+      | true => fun e => emptyRec _ e
+      | false => fun c => <i> false
+      end
+  end
+
+theorem boolDecodeRefl (a : Bool) : boolDecode a a (boolCodeRefl a) = (<i> a) :=
+  match a with
+  | true => <j> <i> true
+  | false => <j> <i> false
+  end
+
+theorem boolDecodeEncode (a b : Bool) (p : a = b) : boolDecode a b (boolEncode a b p) = p :=
+  let baseEq : boolDecode a a (boolEncode a a (<i> a)) = (<i> a) :=
+    trans.{0}
+      (ap.{0, 0} (boolDecode a a) (isPropBoolCode a a (boolEncode a a (<i> a)) (boolCodeRefl a)))
+      (boolDecodeRefl a)
+  in
+  coe (i. boolDecode a (p @ i) (boolEncode a (p @ i) ((conn0.{0} p) @ i)) = ((conn0.{0} p) @ i)) 0 1 baseEq
+
+theorem isSetBool (a b : Bool) (p q : a = b) : p = q :=
+  trans.{0}
+    (sym.{0} (boolDecodeEncode a b p))
+    (trans.{0}
+      (ap.{0, 0} (boolDecode a b) (isPropBoolCode a b (boolEncode a b p) (boolEncode a b q)))
+      (boolDecodeEncode a b q))
+
+-- 7. Natural numbers: constructive h-set proof via cubical encode-decode (zero axioms)
 def NatCode (m : Nat) : Nat -> U 0 :=
   match m with
   | zero => fun n =>
@@ -178,7 +376,7 @@ def natDecode (m : Nat) : Pi (n : Nat) -> NatCode m n -> m = n :=
   match m with
   | zero => fun n =>
       match n with
-      | zero => fun _ => <i> zero
+      | zero => fun c => <i> zero
       | succ k => fun e => emptyRec _ e
       end
   | succ m1 => fun n =>
@@ -196,13 +394,13 @@ theorem natDecodeRefl (m : Nat) : natDecode m m (natCodeRefl m) = (<i> m) :=
 
 theorem natDecodeEncode (m n : Nat) (p : m = n) : natDecode m n (natEncode m n p) = p :=
   let baseEq : natDecode m m (natEncode m m (<i> m)) = (<i> m) :=
-    trans (ap (natDecode m m) (isPropNatCode m m (natEncode m m (<i> m)) (natCodeRefl m))) (natDecodeRefl m)
+    trans.{0} (ap.{0, 0} (natDecode m m) (isPropNatCode m m (natEncode m m (<i> m)) (natCodeRefl m))) (natDecodeRefl m)
   in
-  coe (i. natDecode m (p @ i) (natEncode m (p @ i) ((conn0 p) @ i)) = ((conn0 p) @ i)) 0 1 baseEq
+  coe (i. natDecode m (p @ i) (natEncode m (p @ i) ((conn0.{0} p) @ i)) = ((conn0.{0} p) @ i)) 0 1 baseEq
 
 theorem isSetNat (m n : Nat) (p q : m = n) : p = q :=
-  trans
-    (sym (natDecodeEncode m n p))
-    (trans
-      (ap (natDecode m n) (isPropNatCode m n (natEncode m n p) (natEncode m n q)))
+  trans.{0}
+    (sym.{0} (natDecodeEncode m n p))
+    (trans.{0}
+      (ap.{0, 0} (natDecode m n) (isPropNatCode m n (natEncode m n p) (natEncode m n q)))
       (natDecodeEncode m n q))

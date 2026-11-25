@@ -75,7 +75,7 @@ feijoa/
 ├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (Prelude, NatList, LoopSpace, Suspension, Truncation, UniversePoly, Identity)
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
-│   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7] and [5/7]
+│   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]
 │   └── bench.sh               # Reproducible checking, cache, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
@@ -84,6 +84,7 @@ feijoa/
 ├── tests/
 │   └── extraction.sh          # End-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
 └── docs/
+    ├── guide.md               # Author-facing handbook: V2 syntax, cubical primitives, tactics, LSP/MCP, V2.Prelude & extraction
     ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
     ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses
     ├── capability-map.md      # Living state matrix of fragments, subsystems, PoCs, defects
@@ -161,9 +162,9 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
    - Every claimed headline theorem (`Feijoa/Audit.lean` holds the authoritative live count) appears with *both* an explicit `example : <type> :=` signature pin and a `#print axioms` check, validated against Gate `[4/7]`'s `REQUIRED_THEOREMS` inventory.
    - Zero occurrences of `sorryAx`, `Lean.ofReduceBool`, or `Lean.trustCompiler` everywhere.
    - Strictly `[propext, Quot.sound]` on all constructive core theorems; `Classical.choice` is rejected unless the theorem is on the explicit ADR-05 allowlist (currently only the four UTF-8 `String` CLI wrappers `Feijoa.CLI.checkFiles_sound`, `Feijoa.CLI.checkV2Files_sound`, `Feijoa.CLI.extractFromFiles_sound`, and `Feijoa.CLI.extractV2FromFiles_sound`).
-5. **Source hygiene, DAG scan & gate self-tests (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, `implemented_by`, `extern`, `csimp`, `opaque`, any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`), then run [`scripts/test-verify-gates.sh`](../scripts/test-verify-gates.sh) to confirm Gates `[4/7]` and `[5/7]` reject planted violations.
+5. **Source hygiene, DAG scan & gate self-tests (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, `implemented_by`, `extern`, `csimp`, `opaque`, any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`), then run [`scripts/test-verify-gates.sh`](../scripts/test-verify-gates.sh) to confirm Gates `[4/7]`, `[5/7]`, and `[7/7]` reject planted violations.
 6. **CLI & native extraction integration tests (`[6/7]`):** Run [tests/extraction.sh](../tests/extraction.sh) to check all `examples/*.fj` and `examples/v2/*.fj` modules (including `--v1-strict`, `--emit-v1` round-trips, and `--goals`), verify negative CLI diagnostics and exit codes (`1`/`2`/`3`), kernel-check `--verify` emissions (`exported_matches_ir := rfl`), compile standalone zero-import Lean files via `lean -c` and `leanc`, and execute the native binaries on unbounded JSON inputs.
-7. **Diff hygiene (`[7/7]`):** `git diff --check` passes cleanly.
+7. **Diff hygiene, Markdown link/anchor audit & Python syntax (`[7/7]`):** `git diff --check` passes cleanly, all repository Markdown files (`*.md`, `docs/**/*.md`) have zero dead relative links, zero out-of-repo links, and zero broken `#section-anchor` references, and `PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py` succeeds.
 
 ## Lean 4 & Verification Workflow Preferences (Distilled from Phases 0–5)
 

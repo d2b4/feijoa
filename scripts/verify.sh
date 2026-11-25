@@ -321,7 +321,103 @@ bash scripts/test-verify-gates.sh
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh)"
 bash tests/extraction.sh
 
-echo "==> [7/7] Checking git diff formatting (git diff --check)"
+echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, and Python bridge syntax"
 git diff --check
+python3 - --check-docs <<'PY'
+import pathlib, re, sys, urllib.parse
+
+root = pathlib.Path(".").resolve()
+
+def github_slug(heading: str) -> str:
+    s = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', heading)
+    s = s.replace('`', '')
+    s = s.strip().lower()
+    out = []
+    for ch in s:
+        if ch.isalnum() or ch in ('_', '-', ' '):
+            out.append('-' if ch == ' ' else ch)
+    return ''.join(out)
+
+def iter_non_fenced_lines(text: str):
+    fence_char = None
+    fence_len = 0
+    for lineno, line in enumerate(text.splitlines(), 1):
+        m = re.match(r'^\s*(`{3,}|~{3,})(.*)$', line)
+        if m:
+            tok = m.group(1)
+            rest = m.group(2)
+            if fence_char is None:
+                fence_char = tok[0]
+                fence_len = len(tok)
+                continue
+            elif tok[0] == fence_char and len(tok) >= fence_len and rest.strip() == "":
+                fence_char = None
+                fence_len = 0
+                continue
+        if fence_char is None:
+            yield lineno, line
+
+def collect_anchors(md_path: pathlib.Path):
+    anchors = set()
+    counts = {}
+    for _, line in iter_non_fenced_lines(md_path.read_text(encoding='utf-8')):
+        m = re.match(r'^#{1,6}\s+(.*?)\s*#*\s*$', line)
+        if m:
+            base = github_slug(m.group(1))
+            n = counts.get(base, 0)
+            counts[base] = n + 1
+            anchors.add(base if n == 0 else f"{base}-{n}")
+    return anchors
+
+md_files = sorted(
+    p for p in pathlib.Path(".").rglob("*.md")
+    if ".lake" not in p.parts and ".git" not in p.parts
+)
+anchor_cache = {p.resolve(): collect_anchors(p) for p in md_files}
+errors = []
+inline_link_re = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
+ref_def_re = re.compile(r'^\s*\[[^\]]+\]:\s*(\S+)')
+
+for md in md_files:
+    for lineno, line in iter_non_fenced_lines(md.read_text(encoding='utf-8')):
+        targets = []
+        m_ref = ref_def_re.match(line)
+        if m_ref:
+            targets.append(m_ref.group(1).strip('<>'))
+        else:
+            cleaned = re.sub(r'`[^`]*`', '', line)
+            for m in inline_link_re.finditer(cleaned):
+                targets.append(m.group(1))
+        for raw in targets:
+            if raw.startswith(('http://', 'https://', 'mailto:')):
+                continue
+            if '#' in raw:
+                target_part, anchor = raw.split('#', 1)
+                anchor = urllib.parse.unquote(anchor)
+            else:
+                target_part, anchor = raw, None
+            target = (md.parent / target_part).resolve() if target_part else md.resolve()
+            if target != root and root not in target.parents:
+                errors.append(f"{md}:{lineno}: link escapes repository root '{raw}'")
+            elif not target.exists():
+                errors.append(f"{md}:{lineno}: dead link target '{raw}'")
+            elif anchor is not None and target.suffix == '.md':
+                known = anchor_cache.get(target)
+                if known is None:
+                    known = collect_anchors(target)
+                    anchor_cache[target] = known
+                if anchor not in known:
+                    errors.append(f"{md}:{lineno}: broken anchor '#{anchor}' in '{raw}'")
+
+if errors:
+    print("MARKDOWN LINK / ANCHOR AUDIT FAILED:", file=sys.stderr)
+    for e in errors:
+        print(f"  - {e}", file=sys.stderr)
+    sys.exit(1)
+
+print(f"    OK: Audited {len(md_files)} Markdown files (0 dead links, 0 broken anchors)")
+PY
+PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py
+echo "    OK: Python bridge scripts syntax-checked (tools/*.py)"
 
 echo "ALL VERIFICATION GATES PASSED."

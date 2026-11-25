@@ -18,9 +18,15 @@ m_gate5 = re.search(
     verify_src,
     flags=re.S,
 )
-assert m_gate4 and m_gate5, "Could not extract Gate [4/7] and [5/7] Python scripts from scripts/verify.sh"
+m_gate7 = re.search(
+    r'python3 - --check-docs <<\'PY\'\n(.*?)\nPY\n',
+    verify_src,
+    flags=re.S,
+)
+assert m_gate4 and m_gate5 and m_gate7, "Could not extract Gate [4/7], [5/7], and [7/7] Python scripts from scripts/verify.sh"
 gate4_code = m_gate4.group(1)
 gate5_code = m_gate5.group(1)
+gate7_code = m_gate7.group(1)
 
 # Parse REQUIRED_THEOREMS and CLASSICAL_BOUNDARY_ALLOWLIST directly from Gate [4/7].
 ns = {}
@@ -59,6 +65,14 @@ def run_gate4(cwd, audit_out):
 def run_gate5(cwd):
     return subprocess.run(
         [sys.executable, "-c", gate5_code],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+    )
+
+def run_gate7(cwd):
+    return subprocess.run(
+        [sys.executable, "-c", gate7_code, "--check-docs"],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -161,5 +175,48 @@ with tempfile.TemporaryDirectory() as tmp:
         assert r.returncode != 0, f"Gate 5 failed to reject DAG violation in {path.name}"
         path.unlink()
 
-print("    OK: Gate [4/7] & [5/7] negative-control self-tests passed (21 assertions)")
+    # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
+    (troot / "docs").mkdir()
+    (troot / "docs/other.md").write_text(
+        "# Other `Guide` (v1)\n\n"
+        "## Section\n\n"
+        "## Section\n\n"
+        "Back to [index](../README.md#top-level).\n"
+    )
+    (troot / "README.md").write_text(
+        "# Top Level\n\n"
+        "See [other](docs/other.md#other-guide-v1), [dup](docs/other.md#section-1), "
+        "[web](https://example.com), and inline `[ignored](missing.md)`.\n\n"
+        "```markdown\n"
+        "[fenced](does-not-exist.md#nope)\n"
+        "```\n"
+    )
+    ok7 = run_gate7(troot)
+    assert ok7.returncode == 0, f"Gate 7 baseline unexpectedly failed:\n{ok7.stdout}\n{ok7.stderr}"
+
+    # 10. Gate [7/7] negative: dead relative link, broken same-file & cross-file anchors, out-of-repo escape
+    md_bad_cases = [
+        ("dead_file", "# Top Level\n\n[dead](docs/missing.md)\n"),
+        ("bad_local_anchor", "# Top Level\n\n[bad](#no-such-heading)\n"),
+        ("bad_cross_anchor", "# Top Level\n\n[bad](docs/other.md#no-such-heading)\n"),
+        ("escape_root", "# Top Level\n\n[escape](../README.md)\n"),
+    ]
+    for label, content in md_bad_cases:
+        (troot / "README.md").write_text(content)
+        r = run_gate7(troot)
+        assert r.returncode != 0, f"Gate 7 failed to reject Markdown issue '{label}'"
+
+    # 11. Gate [7/7] negative: py_compile rejects broken Python bridge syntax
+    bad_py = troot / "bad_bridge.py"
+    bad_py.write_text("def broken(:\n    pass\n")
+    r_py = subprocess.run(
+        [sys.executable, "-m", "py_compile", str(bad_py)],
+        cwd=troot,
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+    )
+    assert r_py.returncode != 0, "Gate 7 py_compile failed to reject Python syntax error"
+
+print("    OK: Gate [4/7], [5/7] & [7/7] negative-control self-tests passed (27 assertions)")
 PY

@@ -37,69 +37,69 @@ theorem add_comm (m n : Nat) : add m n = add n m := by {
 def certAddComm (m n : Nat) : Sigma (s : Nat) * (add n m = s) :=
   coe (i. Sigma (s : Nat) * (((add_comm m n) @ i) = s)) 0 1 (add m n, <i> add m n)
 
--- Polymorphic list operations with implicit `{A B : U 0}` type parameters
-def length {A : U 0} (xs : List A) : Nat :=
+-- Universe-polymorphic list operations with implicit `{A : U u}` type parameters
+def length.{u} {A : U u} (xs : List A) : Nat :=
   match xs with
   | nil => zero
-  | cons _ t => succ (length t)
+  | cons _ t => succ (length.{u} t)
   end
 
-def append {A : U 0} (xs ys : List A) : List A :=
+def append.{u} {A : U u} (xs ys : List A) : List A :=
   match xs with
   | nil => ys
-  | cons h t => cons h (append t ys)
+  | cons h t => cons h (append.{u} t ys)
   end
 
-def map {A B : U 0} (f : A -> B) (xs : List A) : List B :=
+def map.{u, v} {A : U u} {B : U v} (f : A -> B) (xs : List A) : List B :=
   match xs with
   | nil => nil
-  | cons h t => cons (f h) (map f t)
+  | cons h t => cons (f h) (map.{u, v} f t)
   end
 
-def snoc {A : U 0} (xs : List A) (x : A) : List A :=
+def snoc.{u} {A : U u} (xs : List A) (x : A) : List A :=
   match xs with
   | nil => cons x nil
-  | cons h t => cons h (snoc t x)
+  | cons h t => cons h (snoc.{u} t x)
   end
 
-def reverse {A : U 0} (xs : List A) : List A :=
+def reverse.{u} {A : U u} (xs : List A) : List A :=
   match xs with
   | nil => nil
-  | cons h t => snoc (reverse t) h
+  | cons h t => snoc.{u} (reverse.{u} t) h
   end
 
-def flatten {A : U 0} (xss : List (List A)) : List A :=
+def flatten.{u} {A : U u} (xss : List (List A)) : List A :=
   match xss with
   | nil => nil
-  | cons h t => append h (flatten t)
+  | cons h t => append.{u} h (flatten.{u} t)
   end
 
--- Polymorphic list theorems proved with batch cubical tactics (zero assumptions)
-theorem append_nil_right {A : U 0} (xs : List A) : append xs nil = xs := by {
+-- Universe-polymorphic list theorems proved with batch cubical tactics (zero assumptions)
+theorem append_nil_right.{u} {A : U u} (xs : List A) : append.{u} xs nil = xs := by {
   induction xs;
   rfl;
   ap (fun (r : List A) => cons h r);
   exact ih
 }
 
-theorem append_assoc {A : U 0} (xs ys zs : List A) :
-  append (append xs ys) zs = append xs (append ys zs) := by {
+theorem append_assoc.{u} {A : U u} (xs ys zs : List A) :
+  append.{u} (append.{u} xs ys) zs = append.{u} xs (append.{u} ys zs) := by {
   induction xs;
   rfl;
   ap (fun (r : List A) => cons h r);
   exact ih
 }
 
-theorem length_append {A : U 0} (xs ys : List A) :
-  length (append xs ys) = add (length xs) (length ys) := by {
+theorem length_append.{u} {A : U u} (xs ys : List A) :
+  length.{u} (append.{u} xs ys) = add (length.{u} xs) (length.{u} ys) := by {
   induction xs;
   rfl;
   ap (fun (z : Nat) => succ z);
   exact ih
 }
 
-theorem length_map {A B : U 0} (f : A -> B) (xs : List A) :
-  length (map f xs) = length xs := by {
+theorem length_map.{u, v} {A : U u} {B : U v} (f : A -> B) (xs : List A) :
+  length.{v} (map.{u, v} f xs) = length.{u} xs := by {
   induction xs;
   rfl;
   ap (fun (z : Nat) => succ z);

@@ -8,7 +8,7 @@ The repository builds a working Lean `4.36.0` library (`Feijoa`), CLI (`feijoa`)
 
 ## Roadmap and phase gates
 
-The project advances through five phases. Every phase ends with an **observable end-to-end exit gate** and keeps `main` green. Risky bets are resolved up front by time-boxed PoCs ([docs/pocs.md](docs/pocs.md)) rather than discovered mid-rewrite.
+The project advances through staged phases (`F1`–`F5c`, `V1`–`V3`, and Phase 8 hardening). Every phase ends with an **observable end-to-end exit gate** and keeps `main` green. Risky bets are resolved up front by time-boxed PoCs ([docs/pocs.md](docs/pocs.md)) rather than discovered mid-rewrite.
 
 ```mermaid
 flowchart LR
@@ -29,8 +29,9 @@ flowchart LR
     P6c["Phase 6c: F5c Swan's Id\n(M6.12–M6.14: Id, idIn/reflId,\nStrict J, id_s1_not_uip)"]
     P7a["Phase 7a Speedup\n(8.72× Conv.lean)"]
     P7b["Phase 7b: V3 Tooling\n(M7.1–M7.6: Verified Prefix Cache,\n.fjc Disk Cache, feijoa lsp & Agent Bridges)"]
+    P8["Phase 8: Library, Docs & Quality\n(M8.1–M8.5: Doc/Link Gate, Unified V2.Prelude,\ndocs/guide.md, Obs Adequacy & Monolith Splits)"]
 
-    P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4 --> PoC7 --> P5 --> P7a --> PoC8 --> P6 --> PoC9 --> P6b --> PoC10 --> P6c --> P7b
+    P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4 --> PoC7 --> P5 --> P7a --> PoC8 --> P6 --> PoC9 --> P6b --> PoC10 --> P6c --> P7b --> P8
 ```
 
 ---
@@ -301,6 +302,30 @@ flowchart LR
 
 ---
 
+### Phase 8: Library Unification, Documentation & Quality Hardening (`M8.1`–`M8.5`)
+
+**Goal:** Improve the organization, documentation, library ergonomics, metatheory audit coverage, and long-term maintainability of Feijoa without weakening any verification boundary or adding external dependencies.
+
+**Sequenced milestones (`M8.1`–`M8.5`):**
+1. **`M8.1` (concluded 2026-11-24) — Planning/Design Update & Automated Doc-Link / Python Verification Gate (`PLAN.md`, `scripts/verify.sh`, `scripts/test-verify-gates.sh`, `docs/`):**
+   - Recorded Phase 8 across standing planning/design docs.
+   - Upgraded `scripts/verify.sh` Gate `[7/7]` to enforce: (a) `git diff --check`, (b) zero dead relative Markdown file links, zero out-of-repo links, and zero broken `#section-anchor` references across all `*.md` / `docs/**/*.md` files (respecting fenced code blocks and inline code spans), and (c) `PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py`.
+   - Extended `scripts/test-verify-gates.sh` (`27` assertions) with positive and negative self-test controls covering Gate `[7/7]`'s Markdown link/anchor validator and Python syntax gate.
+2. **`M8.2` (concluded 2026-11-24) — Unified Universe-Polymorphic `.fj` HoTT Standard Library (`examples/v2/`, `tests/extraction.sh`, `scripts/bench.sh`):**
+   - Upgraded [`examples/v2/Prelude.fj`](examples/v2/Prelude.fj) (`56` decls, `assumptions: []`) to be the single universe-polymorphic (`.{u, v}`) HoTT standard library shared by all 6 specialized libraries (`NatList`, `LoopSpace`, `Suspension`, `Truncation`, `UniversePoly`, `Identity`), eliminating **100% of cross-file declaration duplication** (`0` duplicate declaration names across `285` unique declarations — removing 18 duplicated core defs, 4 duplicated `Lift*` defs, 3× duplicated `notBool`/`negEquiv`/`uaNeg`, 8 scattered `isProp`/`isContr`/`Singleton` defs, and duplicated `boolDisc`/`true_ne_false`), generalizing `NatList.fj`'s polymorphic `List` API to `.{u}`/`.{u, v}`, and adding `isPropPi.{u, v}`, `isPropSigma.{u, v}`, `sigmaPath.{u, v}`, and constructive `isSetBool` (while keeping `qinvToEquiv` in `Identity.fj` where strict `J` proves it so cold `V2.Prelude` stays fast at `282.0 ms`).
+   - Re-verified all 7 `examples/v2/*.fj` libraries (`assumptions: []`), `--emit-v1` → `--v1-strict` round-trips (`V2/V1` `1.021×–1.070×`), all `--verify` & standalone native C extractions (`tests/extraction.sh`), LSP cross-module jumps, and `scripts/bench.sh` (`LoopSpace.fj` `8.77 ms` / `53.3×`, `Identity.fj` `7.65 ms` / `177.7×` warm LSP tail edits).
+3. **`M8.3` (concluded 2026-11-24) — Author-Facing Language, Proving & Extraction Guide (`docs/guide.md`):**
+   - Authored concise, example-driven user & agent handbook [`docs/guide.md`](docs/guide.md) covering CLI commands, warm LSP/MCP agent workflows (`tools/feijoa-lsp-ctl.py`, `tools/feijoa-mcp.py`), `V2` syntax & `.{u, v}` universe polymorphism, cubical primitives (`PathP`/`Path`/`=`, cofibrations, `split`, `coe`/`hcom`/`com`, `Glue`/`ua`, HITs `S¹`/`Susp`/`Trunc`, Swan `Id` + strict `J`), all 12 batch tactics (`by { ... }` + HoTT `rewrite`), unified `V2.Prelude` tour, verified native extraction, and a practical diagnostics quick-fix table; linked from `README.md`, `AGENTS.md`, `docs/organization.md`, and `docs/design/README.md`.
+4. **`M8.4` (in progress) — Metatheory Audit & Full Observable-Type Adequacy (`Feijoa/Model/Soundness.lean`, `Feijoa/Audit.lean`, `scripts/verify.sh`):**
+   - Pin existing syntactic presupposition theorems (`Feijoa.Rules.HasType.tyWf`, `TyEq.tyWfs`, `TmEq.presup` from `Feijoa/Rules/Inversion/Presup.lean`) in `Feijoa/Audit.lean` & `REQUIRED_THEOREMS`.
+   - Prove full recursive observable-type semantic adequacy (`ObsTy` covering arbitrary nested `Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List` — plus `adequacy_unit`, `adequacy_pair`, `adequacy_sum`, `sum_inl_inr_disjoint`, `adequacy_obs`, `adequacy_obs_eq`) in `Feijoa/Model/Soundness.lean` strictly within `[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`.
+5. **`M8.5` (planned) — Modularize Remaining Oversized Lean Monoliths (`Feijoa/Kernel/{Eval,Conv}.lean`, `Feijoa/Frontend/Resolve.lean`):**
+   - Split the largest remaining mainline files (`Kernel/Conv.lean` `3,861` LOC, `Kernel/Eval.lean` `3,688` LOC, `Frontend/Resolve.lean` `3,172` LOC) along clean dependency/proof seams behind thin re-export barrels (`~1,000–1,800` LOC target per `AGENTS.md` #7) with zero API, theorem-statement, or DAG changes.
+
+**Phase 8 Exit gate:** All `M8.1`–`M8.5` deliverables land on `main` with zero duplication in `examples/v2/`, zero dead Markdown links or broken anchors enforced mechanically in Gate `[7/7]`, concise `docs/guide.md`, full syntactic presupposition + arbitrary-`ObsTy` adequacy pinned in `Feijoa/Audit.lean` strictly within `[propext, Quot.sound]`, modular `Kernel/{Eval,Conv}` and `Frontend/Resolve`, and all 7 gates of `scripts/verify.sh` green.
+
+---
+
 ## Risk register
 
 | Risk | Severity | Current status & active signal | Mitigation / Fallback |
@@ -311,7 +336,7 @@ flowchart LR
 | **R4: Face-decider DNF expansion or nested `Glue` face splits slow checking** | Low | **Resolved (`Phase 7a` + `M6.14` + `M7.5` `scripts/bench.sh`):** Batch default `V2` checks `UniversePoly.fj` **`71.4 ms`**, `Prelude.fj` `143.3 ms`, `NatList.fj` `191.7 ms`, `Suspension.fj` **`205.4 ms`**, **`LoopSpace.fj` (`Ω¹(S¹) ≃ ℤ`, `81` decls) `327.4 ms`**, `Truncation.fj` (`83` decls) **`351.0 ms`**, and `Identity.fj` (`98` decls) **`1,198.1 ms`**; interactive `feijoa lsp` incremental tail edits check **`LoopSpace.fj` in `8.70 ms` (`37.8×`)** and **`Identity.fj` in `7.16 ms` (`162.6×`)**! | Monitor batch `V1` kernel checking if future libraries exceed ~200 declarations per file |
 | **R5: `Glue`/`com` residualization code blowup or dynamic universe paths** | Low | **Resolved across `F1`–`F5c` (`M3.5`–`M6.14`):** Static residualization + `letIn` + `--lift-bool` + `listFoldHost` + `.app` polymorphic monomorphization + `Id`/`idRec`/`coeId` erasure & lowering + certified `hasErasedInputPreconds` extracts `negByUA` (`0.950×` direct `notBool`, `0.298 ns/call` in `-O3` hot loop), `V2.NatList.certAddComm` (`17.2 ms` on `500000+1`), `ListOps.mapSucc` (`34.8 ms` on 20k elements), `V2.LoopSpace.windDecode{Pos3,Neg2}` (`2.05–2.21 ms`), `V2.Suspension.certSuspEmptyBit` (`1.90 ms`), `V2.Truncation.certTrunc{Bit,Two}` (`2.06–2.19 ms`), polymorphic `V2.UniversePoly.certPoly{UA,LiftNat}` (`1.95–1.96 ms`), and Swan-`Id` `V2.Identity.certIdAdd` (`17.3 ms` on `500000+1`) & `V2.Identity.certIdNotByUA` (`1.96 ms` native C) | Fall back to verified interpreter backend only if future workloads need unbounded dynamic `ua` |
 | **R6: Scope creep into tactics, LSP, or Mathlib-scale libraries** | Low | **Controlled:** v1 (`F1`–`F4`), `V2`, `Phase 7a` speedup, Phase 6 (`F5` `Susp A` & `Trunc A`), Phase 6b (`F5b` universe polymorphism), Phase 6c (`F5c` Swan's `Id`), and Phase 7b (`V3` `.fjc` cache & `feijoa lsp`) all shipped strictly on scope | Keep hosted CI, binary packaging, licensing, and future HITs cleanly separated |
-| **R7: Audit drift (unpinned theorem signatures, missing theorems, or DAG bypasses)** | Low | **Mitigated (`M2.6`–`M7.5`):** All **`90/90`** headline declarations carry matching explicit signature pins + `REQUIRED_THEOREMS` check in Gate `[4/7]` (`Feijoa/Audit.lean`); Gate `[5/7]` mechanically enforces every inter-layer DAG edge (including `LSP` strictly above `CLI`) plus `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque` bans and runs `scripts/test-verify-gates.sh` (`21` negative-control self-tests) | Keep Gate `[4/7]` & `[5/7]` + `test-verify-gates.sh` synced with any future public theorem or layer |
+| **R7: Audit drift (unpinned theorem signatures, missing theorems, dead doc links, or DAG bypasses)** | Low | **Mitigated (`M2.6`–`M8.1`):** All **`90/90`** headline declarations carry matching explicit signature pins + `REQUIRED_THEOREMS` check in Gate `[4/7]` (`Feijoa/Audit.lean`); Gate `[5/7]` mechanically enforces every inter-layer DAG edge (including `LSP` strictly above `CLI`) plus `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque` bans; Gate `[7/7]` mechanically validates all Markdown relative links/anchors and `tools/*.py` syntax; `scripts/test-verify-gates.sh` runs negative-control self-tests across Gates `[4/7]`, `[5/7]`, and `[7/7]` | Keep Gates `[4/7]`, `[5/7]`, `[7/7]` + `test-verify-gates.sh` synced with any future public theorem, layer, or doc surface |
 | **R8: Cubical face-context & Miller unification complexity (`V2`)** | Low | **Resolved across `F1`–`F5c` (`M5.2`–`M6.14`):** `faceMonotonic` (`Feijoa.Kernel.entailsDec` freeze) and `ELvl` level-metavariable unification (`unifyLvl`) pass `META_SCOPE_ESCAPE`/`META_FACE_ESCAPE`/`UNSOLVED_LEVEL_META` negative tests and cleanly elaborated all 7 `examples/v2/` libraries (`LoopSpace`, `Suspension`, `Truncation`, `UniversePoly`, `Identity`) | Revisit only if future work adds higher-order universe-level constraint solving (`max ?u ?v =?= ...`) |
 | **R9: Statement/`def`-body skeleton validator complexity & soundness (`V2`)** | Low | **Hardened in mainline (`M5.1`–`M7.2`):** Factored `V2Leaf`/`V2UnOp`/`V2BinOp` keeps `Validate.lean` compact and fast; `loadV2ModuleGraph_sound` (`[propext, Quot.sound]`), `checkV2ModMatches_sound` (`[propext]`), 7-clause `checkV2CharModules_sound`, and 7-clause `checkV2CharModulesWithHints_sound` (`[propext, Quot.sound]`) are pinned in `Audit.lean` with `33` adversarial `Validate.lean` bypass regressions + `§41` tampered-hint regressions in `FeijoaTests/V2.lean` | Preserve `Validate.lean` separation and adversarial red-team tests (`AGENTS.md` #9) for any future surface sugar |
 | **R10: `V2` elaboration + `V1` recheck latency overhead** | Low | **Resolved (`M5.5`–`M7.5` `scripts/bench.sh`):** After fixing eager `V1` `parseAll` (`M7.5`), default `V2` checking adds only **`2.1%–9.0%`** over `Emit->V1` across all 7 `examples/v2/` modules (`Prelude.fj` `143.3` vs `140.3 ms`, `LoopSpace.fj` `327.4` vs `318.2 ms`, `Identity.fj` `1198.1` vs `1099.4 ms`), while warm `.fjc` revalidated hits save `V2` elaboration cleanly (`1.01×–1.06×`) and `feijoa lsp` incremental prefix reuse runs in **`7.16–8.70 ms`** | Keep `scripts/bench.sh` Sections 1–4 tracking `V2/V1`, `--cache-dir`, and incremental LSP latency |
@@ -319,4 +344,4 @@ flowchart LR
 
 ## Immediate next step
 
-**Phase 7b (`V3` Interactive Tooling, Revalidated Module Cache & Agent LSP/MCP Bridges, `M7.1`–`M7.6`) is complete and verified.** The repository is at a clean green baseline across all planned phases (`F1`–`F5c`, `V1`/`V2`/`V3`, `90/90` audited theorems, `7` flagship `examples/v2/` libraries, `feijoa check --cache-dir`, `feijoa extract`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`). Future optional tracks (awaiting owner prioritization) include: (a) editor client extensions (VS Code / Neovim / Emacs wiring over `feijoa lsp`), (b) additional HoTT libraries/HITs (Hopf fibration `π₃(S²)`, pushouts, quotients), (c) cold batch kernel optimization, or (d) hosted CI / binary release packaging / explicit repository license when desired.
+**Phase 8 (`M8.1`–`M8.3` concluded; `M8.4`–`M8.5` active).** Next up: `M8.4` (audit-pin syntactic presupposition + prove full arbitrary-`ObsTy` semantic adequacy in `Feijoa/Model/Soundness.lean`) → `M8.5` (modularize `Kernel/{Eval,Conv}.lean` & `Frontend/Resolve.lean` behind thin barrels). Longer-term optional tracks (editor plugins, additional HITs/pushouts/quotients, Stage 3 prelude TCB reduction, hosted CI/packaging/license) remain queued after Phase 8.

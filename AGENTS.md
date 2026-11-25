@@ -16,6 +16,7 @@ The only truly firm principles are **scientific and mathematical honesty**: neve
 
 Read only the documents relevant to your task:
 
+- **Author-facing `.fj` language, tactics, LSP/MCP & extraction handbook:** [`docs/guide.md`](docs/guide.md)
 - **Vision, v1 working scope, and rationale:** [`docs/vision.md`](docs/vision.md)
 - **Research log and active open questions:** [`docs/research-log.md`](docs/research-log.md)
 - **Current status of fragments, subsystems, PoCs, and defects:** [`docs/capability-map.md`](docs/capability-map.md)

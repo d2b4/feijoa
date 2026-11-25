@@ -1,0 +1,276 @@
+# Feijoa User & Agent Guide
+
+This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, `V2` surface language over the verified `F1`–`F5c` Cartesian cubical kernel).
+
+For formal typing rules, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([rule sheet](design/rule-sheet.md), [`V2` elaborator](design/v2-elaborator.md), [`V3` tooling & LSP](design/v3-tooling.md), [extraction](design/extraction.md)).
+
+---
+
+## 1. Building & Core CLI Commands
+
+Build the compiled `feijoa` binary once with the pinned Lean `4.36.0` toolchain:
+
+```sh
+lake build feijoa
+```
+
+All commands accept `--root DIR` (import search root, default: the root file's directory), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
+
+```sh
+# Check a module and all transitive imports (default V2 certifying pipeline)
+.lake/build/bin/feijoa check examples/v2/LoopSpace.fj
+
+# Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json)
+.lake/build/bin/feijoa check --goals examples/v2/NatList.fj
+
+# Emit canonical V1 source and re-verify under the standalone V1 kernel
+.lake/build/bin/feijoa check --emit-v1 examples/v2/Prelude.fj > /tmp/Prelude.fj
+.lake/build/bin/feijoa check --v1-strict /tmp/Prelude.fj
+
+# Check with a tamper-proof revalidated `.fjc` disk cache
+.lake/build/bin/feijoa check --cache-dir /tmp/fj-cache --strict-cache examples/v2/LoopSpace.fj
+
+# Extract a checked definition to self-certifying (--verify) or standalone native Lean/C
+.lake/build/bin/feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/Verify.lean
+lake env lean /tmp/Verify.lean
+```
+
+**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or file I/O error, `3` resource budget reached (`OUT_OF_FUEL` or `IMPORT_LIMIT_EXCEEDED`).
+
+---
+
+## 2. Interactive Proof Authoring (LSP, Warm CLI Daemon & MCP)
+
+Cold batch checking re-verifies every imported module on each invocation (`~300–1,400 ms`). For interactive authoring—both for editors and for coding agents—`feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks):
+
+### Persistent warm CLI daemon (`tools/feijoa-lsp-ctl.py`)
+
+Zero external dependencies (Python 3 stdlib only); auto-starts one background daemon per workspace and uses **1-based** `line` and `column` coordinates:
+
+```sh
+# Check a file (auto-syncs any modified workspace imports from disk)
+python3 tools/feijoa-lsp-ctl.py check examples/v2/Identity.fj
+
+# Speculatively probe a new lemma in memory WITHOUT editing disk (~7-10 ms warm!)
+python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj \
+  --append 'theorem demo (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
+
+# Inspect live cubical goals (?holes and unfinished tactic states)
+python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
+
+# Query hover signature/assumptions, cross-module go-to-definition, symbols, completions
+python3 tools/feijoa-lsp-ctl.py hover examples/v2/Identity.fj 216 5
+python3 tools/feijoa-lsp-ctl.py def examples/v2/Identity.fj 229 23
+python3 tools/feijoa-lsp-ctl.py symbols examples/v2/Prelude.fj
+python3 tools/feijoa-lsp-ctl.py complete examples/v2/LoopSpace.fj 312 6
+
+# Stop the workspace daemon cleanly (or `--all` for every running daemon)
+python3 tools/feijoa-lsp-ctl.py stop
+```
+
+### Zero-dependency MCP stdio server (`tools/feijoa-mcp.py`)
+
+Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent to expose 7 native tools backed by a persistent `feijoa lsp` worker: `feijoa_check`, `feijoa_goals`, `feijoa_hover`, `feijoa_definition`, `feijoa_symbols`, `feijoa_complete`, and `feijoa_try_edit`. Both `tools/` bridges sit 100% outside Feijoa's soundness TCB ([docs/design/v3-tooling.md](design/v3-tooling.md#45-agent-usable-bridges-tools-milestone-m76)); always run batch `feijoa check` (or `bash scripts/verify.sh`) before committing.
+
+---
+
+## 3. `V2` Surface Language Essentials
+
+### Modules, imports, and declarations
+
+Every `.fj` file starts with a `module` header followed by acyclic `import` lines and top-level declarations:
+
+```text
+module MyProject.Demo
+
+import V2.Prelude
+
+def double (n : Nat) : Nat :=
+  match n with
+  | zero => zero
+  | succ k => succ (succ (double k))
+  end
+
+theorem double_zero : double zero = zero := by { rfl }
+
+opaque hidden : Nat := succ zero
+
+axiom assumptionDemo : Nat
+```
+
+Declaration kinds carry strict semantic roles:
+
+| Kind | Kernel δ-unfolding | Allowed in `feijoa extract`? | `by { ... }` tactics allowed? |
+| --- | --- | --- | --- |
+| `def` | Transparent (unfolds in conversion) | Yes (subject to export rules) | **No** (`TACTIC_IN_TRANSPARENT_DEF` — `Validate.lean` checks `def` body skeletons directly) |
+| `theorem` | Opaque (hides body from kernel conversion) | Proof-only (erased when inside `Σ` certificates) | **Yes** |
+| `opaque` | Opaque | Rejected if live in extracted runtime code | **Yes** |
+| `axiom` | No body; tracked transitively in `assumptions` | Rejected by default (`ENTRY_HAS_ASSUMPTIONS`) | N/A |
+
+### Telescopes, implicits, `@f`, `let`, and `El`/`lift` coercion
+
+- **Binders & arrows:** `(x y : A)` declares explicit parameters; `{A : U u}` declares implicit parameters solved by face-monotonic Miller unification. Use `@name` to pass implicit arguments explicitly.
+- **Non-dependent shorthands:** `A -> B` (`Pi (_ : A) -> B`), `A * B` (`Sigma (_ : A) * B`), `Path A a b` (`PathP (_. A) a b`), `a =[A] b` (`Path A a b`), and `a = b` (inferred `Path _ a b`).
+- **Universe polymorphism (`.{u, v}`):** Declare universe parameters on any `def`/`theorem`/`opaque`/`axiom` using `.{u, v}`. Level expressions support `0`, `1`, `u`, `succ l`, and `max l1 l2`. Level arguments are inferred automatically when constrained by context, or passed explicitly as `ua.{1}`, `Equiv.{u, v}`, `Lift.{0, 1}`.
+- **Automatic `El`/`lift`/code coercion:** `V2` automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
+- **Local bindings:** `let x := e in body` or `let x : A := e in body` preserves sharing for non-dependent uses and expands cleanly when `x` appears in dependent types.
+- **Wildcards in `fun`:** Anonymous term lambdas use explicit binder names (`fun x y => ...`, `fun (x : A) => ...`); `_` is reserved for metavariable placeholders (e.g., `emptyRec _ e`) and unused match/dimension binders (`| succ _ => ...`, `(_. A)`).
+
+### Surface `match` & structural recursion
+
+`match scrut (return (x. C))? with ... end` elaborates to primitive eliminators across all 6 inductive/HIT types (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`):
+
+```text
+def append.{u} {A : U u} (xs ys : List A) : List A :=
+  match xs with
+  | nil => ys
+  | cons h t => cons h (append.{u} t ys)
+  end
+```
+
+- Self-recursive calls inside `Nat` (`| succ k => ...`) and `List` (`| cons h t => ...`) branches are compiled into primitive `natRec`/`listRec` (supporting varying accumulators like `Nat -> Nat`). Non-decreasing or unguarded self-calls are rejected with `NON_STRUCTURAL_RECURSION`.
+- Omit `return (x. C)` whenever the expected type determines the motive; supply `return (x. C)` when eliminating into a universe (`U l`) or dependent family whose dependence on `x` is ambiguous.
+
+---
+
+## 4. Cubical Primitives & HoTT Type Formers
+
+### Paths, cofibrations, and Kan operations
+
+- **Path introduction & elimination:** `<i> e` introduces a path (binding dimension `i`); `p @ r` applies a path to dimension `r` (`0`, `1`, or a dimension variable `i`).
+- **Cofibrations & partial elements (`split`, `abort`):** Cofibrations combine `r = s`, `φ \/ ψ`, `φ /\ ψ`, and `forall i. φ`. Partial elements have the form `split [φ -> t | ψ -> u]` (branches must agree on overlaps `φ /\ ψ`); under an unsatisfiable face (such as `0 = 1`), `abort` inhabits any type.
+- **Coercion & Kan composition:**
+  - `coe (i. A) r r' b` transports `b : A[r/i]` to `A[r'/i]`.
+  - `hcom A r r' [φ -> j. u] b` performs homogeneous composition in `A` from `r` to `r'` with tube `u` (matching `b` at `j = r` under `φ`).
+  - `com (i. A) r r' [φ -> j. u] b` performs heterogeneous composition along line `i. A`.
+  - `fhcom A r r' [φ -> j. u] b` is the formal homogeneous filler head on discrete types and HITs (`Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`).
+
+### `Glue` and computational univalence (`ua`)
+
+`Glue [φ -> (T, e)] B`, `glue [φ -> (T, e, t)] B a`, and `unglue [φ -> e] B g` turn any contractible-fiber equivalence `e : Equiv.{u, u} A B` into a universe path `ua.{u} e : Path (U u) A B` (defined in `V2.Prelude`) that computes directly under `coe` with propositional β-law `uaBeta.{u}`.
+
+### Higher Inductive Types (`S1`, `Susp A`, `Trunc A`)
+
+- **Circle (`S1`):** Constructors `base`, `loop r` (with `loop 0 ≡ base`, `loop 1 ≡ base`); eliminate via `match x with | base => ... | loop i => ... end` or `s1Rec (x. C) b (i. l) x`.
+- **Suspension (`Susp A`):** Constructors `north`, `south`, `merid a r` (`merid a 0 ≡ north`, `merid a 1 ≡ south`); eliminate via `match x with | north => ... | south => ... | merid a i => ... end` or `suspRec`; transport across varying `A` uses `coeSusp`.
+- **Propositional truncation (`Trunc A`):** Constructors `inTrunc a`, `squash x y r` (`squash x y 0 ≡ x`, `squash x y 1 ≡ y`); eliminate via `match x with | inTrunc a => ... | squash => fun x0 y0 u v => ... end` or `truncRec`; transport uses `coeTrunc`.
+
+### Swan's Identity Type (`Id A a0 a1`) with strict judgmental `J`
+
+Feijoa provides Swan's cubical Martin-Löf identity type alongside `PathP`:
+
+- **Formation & introduction:** `Id A a0 a1` (code `cId a a0 a1`), `idIn [φ] p` (where `p : Path A a0 a1` must be judgmentally constant under `φ`). Reflexivity is `reflId.{u} := idIn [0 = 0] (<i> x)` in [`examples/v2/Identity.fj`](../examples/v2/Identity.fj).
+- **Elimination (`idRec` / `J`) & strict β:** `idRec (y q. C) A a0 d p` (wrapped as `J.{u, v}` in `V2.Identity`) computes **strictly by `rfl`** on `reflId` even for non-regular motives (`S1`, `Susp`, `Trunc`, `U u`). `Id A a b` is equivalent to `Path A a b` (`V2.Identity.idEquivPath`) and does **not** satisfy UIP (`V2.Identity.loop_ne_refl_id`, plus semantic `Feijoa.Model.id_s1_not_uip`).
+
+---
+
+## 5. Batch Tactics (`by { ... }`) & HoTT-Respecting `rewrite`
+
+Inside any `theorem` or `opaque` body, `by { t1; t2; ... }` runs a semicolon-separated sequence of tactics on an explicit goal stack (each goal tracks dimension context `d`, face context `Φ`, local variables `Γ`, and target type).
+
+| Tactic | Effect |
+| --- | --- |
+| `intro x y ...` | Introduces one or more term binders (`Pi` / `->`) |
+| `intro <i>` | Introduces a path dimension binder (`PathP` / `Path` / `=`) |
+| `exact e` | Closes the current goal with term `e` |
+| `refine e` | Closes the goal with `e`, turning named holes `?sub` in `e` into new subgoals |
+| `apply f` | Applies `f` to fresh metavariables/subgoals matching the current target |
+| `rfl` | Closes a reflexive `PathP`/`Path`/`=` goal with `<i> a` or a reflexive `Id` goal with `idIn [0 = 0] (<i> a)` |
+| `sym` | Flips an equality goal `a = b` (or `Id A a b`) to `b = a` (or `Id A b a`) |
+| `trans m` | Splits `a = c` (or `Id A a c`) into subgoals `a = m` and `m = c` |
+| `ap f` / `cong f` | Reduces `f x = f y` (or `Id B (f x) (f y)`) to `x = y` (or `Id A x y`) |
+| `split` | Splits a `Sigma` / `*` goal into two subgoals |
+| `cases x` | Case-splits `x` on `Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, or `Trunc` |
+| `induction x` | Like `cases x`, binding inductive hypothesis `ih` on recursive branches (`Nat`, `List`) |
+| `rewrite p` / `rewrite <- p` | Rewrites occurrences of the LHS (or RHS with `<-`) of path `p` in the goal using explicit cubical `coe` |
+
+### Example: proving commutativity of addition
+
+```text
+theorem add_comm (m n : Nat) : add m n = add n m := by {
+  induction m;
+  sym;
+  exact add_zero_right n;
+  rewrite add_succ_right n m;
+  ap (fun (z : Nat) => succ z);
+  exact ih
+}
+```
+
+### Interactive hole & goal inspection
+
+Insert `?name` inside a term or stop partway through a `by { ... }` block, then inspect live goals via `feijoa check --goals` or `tools/feijoa-lsp-ctl.py goals` / `try`. Batch `feijoa check` strictly rejects any remaining `?hole` (`UNSOLVED_HOLE`).
+
+### Why `rewrite` respects HoTT (no UIP)
+
+`rewrite p` abstracts the rewritten subterm into a line `i. C[p @ i]` and emits explicit `coe`. If rewriting would require UIP/K (for instance, `theorem bad (p : Path S1 base base) : p = (<i> base) := by { rewrite p; rfl }`), the abstracted motive is ill-typed and rejected cleanly with `REWRITE_MOTIVE_ILL_TYPED`.
+
+---
+
+## 6. Tour of the Unified `examples/v2/` Standard Library
+
+All 7 zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph rooted at one unified, universe-polymorphic **`V2.Prelude`** (zero duplicated definitions across the tree):
+
+- **[`examples/v2/Prelude.fj`](../examples/v2/Prelude.fj) (`V2.Prelude`, `56` decls):**
+  - Polymorphic path algebra & connections: `refl.{u}`, `sym.{u}`, `trans.{u}`, `ap.{u, v}`, `transport.{u, v}`, `funext.{u, v}`, `coeCancel.{u}`, `conn0.{u}`, `conn1.{u}`.
+  - Homotopy levels, equivalences & univalence: `isProp.{u}`, `isSet.{u}`, `hfiber.{u, v}`, `isContr.{u}`, `Equiv.{u, v}`, `idEquiv.{u}`, `haEquiv.{u, v}`, `ua.{u}`, `uaBeta.{u}`.
+  - Closure & dependent-pair lemmas: `Singleton.{u}`, `isContrSingleton.{u}`, `isPropOfIsContr.{u}`, `isPropEmpty`, `isPropUnit`, `isPropPi.{u, v}`, `isPropProd.{u, v}`, `sigmaPath.{u, v}`, `isPropSigma.{u, v}`, `isSetOfIsProp.{u}`, `propEquiv.{u, v}`.
+  - Cross-level lifting: `Lift.{u, v}`, `liftIn.{u, v}`, `liftOut.{u, v}`, `liftEquiv.{u, v}`.
+  - Booleans & Naturals: `notBool`, `notInvol`, `notCoh`, `negEquiv`, `uaNeg`, `boolDisc`, `true_ne_false`, `isSetBool`, and constructive `NatCode`/`isSetNat`.
+- **[`examples/v2/NatList.fj`](../examples/v2/NatList.fj) (`V2.NatList`):** Natural-number arithmetic (`add_comm`, certified `certAddComm`) and universe-polymorphic `List` functions/theorems (`length.{u}`, `append.{u}`, `map.{u, v}`, `reverse.{u}`, `flatten.{u}`, `append_nil_right.{u}`, `append_assoc.{u}`, `length_append.{u}`, `length_map.{u, v}`, certified `certAppend`).
+- **[`examples/v2/LoopSpace.fj`](../examples/v2/LoopSpace.fj) (`V2.LoopSpace`):** Complete zero-assumption proof of the fundamental group of the circle **`Ω¹(S¹) ≃ ℤ`** (`loopSpaceEquiv`), constructive `isSetInt`, object-language `¬ UIP` (`loop_ne_refl`), and extractable winding-number computations.
+- **[`examples/v2/Suspension.fj`](../examples/v2/Suspension.fj) (`V2.Suspension`):** `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, 2-sphere `S² := Susp S¹` and `surf`, `coeSusp` over `uaNeg`, and certified `certSuspEmptyBit`.
+- **[`examples/v2/Truncation.fj`](../examples/v2/Truncation.fj) (`V2.Truncation`):** `isPropTrunc`, `truncRecProp`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Trunc Empty ≃ Empty`, `Trunc Unit ≃ Unit`, `Trunc (A * B) ≃ Trunc A * Trunc B`, `Exists`, `isSurj`/`surjComp`, `coeTrunc` over `uaNeg`, and certified Singleton extractions `certTruncBit`/`certTruncTwo`.
+- **[`examples/v2/UniversePoly.fj`](../examples/v2/UniversePoly.fj) (`V2.UniversePoly`):** Higher-universe univalence **`ua.{1}` on `U 0` (`uaLiftU0`) and `U 0 * U 0` (`uaSwapU0`)**, cross-level `isPropLiftUnit`/`liftUnitEquivUnit`, and certified native C `certPolyUA`/`certPolyLiftNat`.
+- **[`examples/v2/Identity.fj`](../examples/v2/Identity.fj) (`V2.Identity`):** Polymorphic Swan `reflId.{u}` & `J.{u, v}`, strict judgmental `J_beta` on non-regular motives (`S1`, `Susp`, `Trunc`, `U u`), polymorphic `qinvToEquiv.{u, v}`, **`Id A a b ≃ PathP (_. A) a b` (`idEquivPath`)**, `funextId`, `uaId`/`uaId_beta`, object-language `¬ UIP` for `Id` (`loop_ne_refl_id`), and certified native C `certIdAdd`/`certIdNotByUA`.
+
+---
+
+## 7. Verified Program Extraction (`feijoa extract`)
+
+`feijoa extract` checks your `.fj` program, statically residualizes all cubical operations (`com`, `coe`, `fhcom`, `Glue`, `ua`, `S1`, `Susp`, `Trunc`, `Id`/`J`, monomorphized polymorphic helpers), erases `PathP`/`Id` proof fields, and emits either `--verify` Lean code or a zero-import standalone Lean/C executable.
+
+### Exportability rules
+
+1. **Monomorphic first-order observable signature:** Entry points must have zero free universe parameters (`levelParams = 0`; polymorphic entries are rejected with `NON_DATA_EXPORT_TYPE`, while internal calls to polymorphic helpers in `V2.Prelude` monomorphize automatically). Observable inputs and outputs range over arbitrarily nested `Unit`, `Bool`, `Nat`, `Pair` (`*` / `Sigma`), `Sum`, and `List`, with `PathP` and `Id` fields erased automatically.
+2. **Assumptions guard:** Entries transitively depending on any `axiom` fail by default with `ENTRY_HAS_ASSUMPTIONS`. Pass `--allow-erased-assumptions` only when an axiom lives strictly in erased proof fields (live runtime axioms still fail with `DEPENDS_ON_AXIOM`).
+3. **Static cubical elimination:** Any cubical operation or HIT eliminator stuck on a runtime argument is rejected with `LIVE_CUBICAL_OP`. Pass `--lift-bool` to hoist finite `Bool`-indexed type paths (`coe (i. if b then uaNeg @ i else ...)`) into runtime branches.
+4. **Erased input preconditions:** Emitted files carry a certified header (`erased-input-preconditions: none` vs. `yes`). When `none`, `extractToIRWith_noPreconds_sound` certifies unconditional input validity for every JSON argument tuple; when `yes`, the caller is responsible for ensuring the erased source proof preconditions hold.
+
+### Compiling and running a standalone native binary
+
+Always invoke `lean -c` inside the directory containing the emitted `.lean` file so Lean derives a clean module name from the relative path:
+
+```sh
+scratch=$(mktemp -d)
+.lake/build/bin/feijoa extract examples/v2/NatList.fj \
+  --entry V2.NatList.certAddComm --output "$scratch/CertAddComm.lean"
+(
+  cd "$scratch"
+  unset LEAN_PATH LEAN_SRC_PATH
+  lean -c CertAddComm.c CertAddComm.lean
+  leanc -o cert_add_comm CertAddComm.c
+  ./cert_add_comm '[500000, 1]'   # -> 500001
+)
+rm -rf "$scratch"
+```
+
+**JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
+
+See [docs/design/extraction.md](design/extraction.md) for the exact proof coverage and native TCB boundary (`EmitLean.lean` pretty-printer, standalone prelude, `lean -c`/`leanc`, and OS runtime).
+
+---
+
+## 8. Common Diagnostics & Quick Fixes
+
+| Diagnostic code | Typical cause | Fix |
+| --- | --- | --- |
+| `UNSOLVED_META` | Implicit argument or `_` was under-constrained | Add a type annotation `(e : T)` or pass implicits explicitly with `@f` |
+| `UNSOLVED_LEVEL_META` | Polymorphic `.{u}` level argument not fixed by context (e.g. `ap` into a raw `Ty` path) | Supply explicit level arguments such as `ap.{0, 0}` or `ua.{1}` |
+| `META_SCOPE_ESCAPE` / `META_FACE_ESCAPE` | Metavariable would depend on a later local variable or face hypothesis | Move the placeholder inside the binder/face or annotate the outer type explicitly |
+| `REWRITE_MOTIVE_ILL_TYPED` | `rewrite p` attempted a UIP-dependent substitution | Reformulate using `PathP`/dependent transport or `J` (`V2.Identity`) |
+| `TACTIC_IN_TRANSPARENT_DEF` | `by { ... }` used inside a transparent `def` | Change `def` to `theorem`/`opaque`, or write an explicit term/`match` body |
+| `NON_STRUCTURAL_RECURSION` | Recursive `match` call does not decrease on the matched `Nat`/`List` subterm | Recurse strictly on `k` (`succ k`) or `t` (`cons h t`) with fixed outer parameters |
+| `PATH_BOUNDARY_MISMATCH` | HIT/path endpoints (`loop`, `merid`, `squash`, `plam`) do not reduce to declared faces | Check endpoints at `0` and `1` (use `feijoa check --goals` or `hover`) |
+| `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`suspRec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
+| `OUT_OF_FUEL` (exit `3`) | Kernel reduction budget exceeded | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |

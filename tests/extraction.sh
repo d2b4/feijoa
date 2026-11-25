@@ -1074,33 +1074,49 @@ with open(sys.argv[1]) as f:
     d = json.load(f)
 assert d["status"] == "ok", (sys.argv[2], d)
 assert all(decl["assumptions"] == [] for decl in d["declarations"]), (sys.argv[2], d)
+if sys.argv[2].endswith("Prelude.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["V2.Prelude"], d["modules"]
+    assert len(d["declarations"]) == 56, len(d["declarations"])
+    assert "V2.Prelude.ua" in names and "V2.Prelude.uaBeta" in names, names
+    assert "V2.Prelude.Lift" in names and "V2.Prelude.liftEquiv" in names, names
+    assert "V2.Prelude.isPropPi" in names and "V2.Prelude.isPropSigma" in names, names
+    assert "V2.Prelude.sigmaPath" in names and "V2.Prelude.isSetOfIsProp" in names, names
+    assert "V2.Prelude.propEquiv" in names and "V2.Prelude.uaNeg" in names, names
+    assert "V2.Prelude.true_ne_false" in names and "V2.Prelude.isSetBool" in names, names
+    assert "V2.Prelude.isSetNat" in names, names
 if sys.argv[2].endswith("LoopSpace.fj"):
     names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["V2.Prelude", "V2.LoopSpace"], d["modules"]
     assert "V2.LoopSpace.loopSpaceEquiv" in names, names
     assert "V2.LoopSpace.decodeEncode" in names and "V2.LoopSpace.encodeDecode" in names, names
     assert "V2.LoopSpace.isSetInt" in names and "V2.LoopSpace.loop_ne_refl" in names, names
 if sys.argv[2].endswith("Suspension.fj"):
     names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["V2.Prelude", "V2.Suspension"], d["modules"]
     assert "V2.Suspension.suspEmptyEquiv" in names and "V2.Suspension.suspBoolEquiv" in names, names
     assert "V2.Suspension.surf" in names and "V2.Suspension.coeSuspNegMerid" in names, names
     assert "V2.Suspension.suspRefl" in names, names
 if sys.argv[2].endswith("Truncation.fj"):
     names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["V2.Prelude", "V2.Truncation"], d["modules"]
     assert "V2.Truncation.isPropTrunc" in names and "V2.Truncation.truncInd" in names, names
     assert "V2.Truncation.truncIdemEquiv" in names and "V2.Truncation.truncEmptyEquiv" in names, names
     assert "V2.Truncation.surjComp" in names and "V2.Truncation.coeTruncNegIn" in names, names
     assert "V2.Truncation.truncReflTac" in names and "V2.Truncation.certTruncTwo" in names, names
 if sys.argv[2].endswith("UniversePoly.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert len(d["declarations"]) == 42, len(d["declarations"])
-    assert "V2.UniversePoly.ua" in names and "V2.UniversePoly.uaBeta" in names, names
-    assert "V2.UniversePoly.Lift" in names and "V2.UniversePoly.liftEquiv" in names, names
+    assert d["modules"] == ["V2.Prelude", "V2.UniversePoly"], d["modules"]
+    assert len(d["declarations"]) == 74, len(d["declarations"])
+    assert "V2.Prelude.ua" in names and "V2.Prelude.Lift" in names, names
     assert "V2.UniversePoly.uaLiftU0" in names and "V2.UniversePoly.uaSwapU0" in names, names
-    assert "V2.UniversePoly.uaSwapU0Beta" in names and "V2.UniversePoly.certPolyUA" in names, names
-    assert "V2.UniversePoly.certPolyLiftNat" in names, names
+    assert "V2.UniversePoly.uaSwapU0Beta" in names and "V2.UniversePoly.isPropLiftUnitSigma" in names, names
+    assert "V2.UniversePoly.liftUnitEquivUnit" in names, names
+    assert "V2.UniversePoly.certPolyUA" in names and "V2.UniversePoly.certPolyLiftNat" in names, names
 if sys.argv[2].endswith("Identity.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert len(d["declarations"]) == 98, len(d["declarations"])
+    assert d["modules"] == ["V2.Prelude", "V2.Identity"], d["modules"]
+    assert len(d["declarations"]) == 110, len(d["declarations"])
     assert "V2.Identity.J" in names and "V2.Identity.J_beta" in names, names
     assert "V2.Identity.J_beta_S1" in names and "V2.Identity.J_beta_Susp" in names, names
     assert "V2.Identity.J_beta_Trunc" in names and "V2.Identity.J_beta_U" in names, names
@@ -1314,7 +1330,7 @@ lake exe feijoa check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v
 rc_ar2=$?
 lake exe feijoa check --v1-strict --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v1.json" > /dev/null
 rc_ar1=$?
-lake exe feijoa extract --json examples/v2/UniversePoly.fj --entry V2.UniversePoly.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
+lake exe feijoa extract --json examples/v2/Prelude.fj --entry V2.Prelude.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
 rc_pe=$?
 set -e
 if [[ "$rc_ul" -ne 1 || "$rc_dl2" -ne 1 || "$rc_dl1" -ne 1 || "$rc_uk2" -ne 1 || "$rc_uk1" -ne 1 || "$rc_ar2" -ne 1 || "$rc_ar1" -ne 1 || "$rc_pe" -ne 1 ]]; then

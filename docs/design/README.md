@@ -2,7 +2,7 @@
 
 Feijoa is a standalone theorem prover and verified program extractor for Cartesian cubical type theory, implemented and verified in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` source files; `feijoa check` verifies those files against Feijoa's cubical rules, and `feijoa extract` compiles selected definitions into standalone native executables.
 
-This document defines the overall system architecture, compares the candidate checking strategies (resolving the tension between model-based and syntactic checking), specifies the CLI contract and core interfaces, and records the end-to-end trust boundary. Detailed rules and subsystem specifications live in the eight linked documents below.
+This document defines the overall system architecture, compares the candidate checking strategies (resolving the tension between model-based and syntactic checking), specifies the CLI contract and core interfaces, and records the end-to-end trust boundary. For a practical `.fj` authoring, tactics, LSP/MCP, and extraction handbook, see [docs/guide.md](../guide.md). Detailed rules and subsystem specifications live in the eight linked documents below.
 
 ## Design documents
 

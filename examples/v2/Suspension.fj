@@ -170,31 +170,7 @@ def surf : Path (Path (Susp S1) north south) meridBase meridBase :=
 def surfRefl : Path (Path (Susp S1) north south) meridBase meridBase :=
   <i> <j> merid base j
 
--- Boolean negation equivalence & univalent transport across `Susp (uaNeg @ i)`
-def notBool (b : Bool) : Bool :=
-  match b with
-  | true => false
-  | false => true
-  end
-
-def notInvol (b : Bool) : notBool (notBool b) = b :=
-  match b with
-  | true => <i> true
-  | false => <i> false
-  end
-
-def notCoh (b : Bool) : (<i> notBool ((notInvol b) @ i)) = notInvol (notBool b) :=
-  match b with
-  | true => <j> <i> false
-  | false => <j> <i> true
-  end
-
-def negEquiv : Equiv Bool Bool :=
-  haEquiv notBool notBool notInvol notInvol notCoh
-
-def uaNeg : Path (U 0) Bool Bool :=
-  ua negEquiv
-
+-- Univalent transport across `Susp (uaNeg @ i)` (using `negEquiv`/`uaNeg` from `V2.Prelude`)
 theorem coeSuspNegNorth : coeSusp (i. uaNeg @ i) 0 1 north =[Susp Bool] north :=
   <i> north
 

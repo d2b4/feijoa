@@ -1,6 +1,6 @@
 module V2.Identity
 
-import V2.UniversePoly
+import V2.Prelude
 
 -- ============================================================================
 -- Swan's Martin-Löf Identity Type (`F5c`: `Id A a0 a1`, strict judgmental `J`)
@@ -250,7 +250,7 @@ theorem uaId_beta.{u} {A B : U u} (e : Equiv.{u, u} A B) (a : A) :
 def doubleCover (x : S1) : U 0 :=
   match x return (_. U 0) with
   | base => cBool 0
-  | loop i => uaNotPoly @ i
+  | loop i => uaNeg @ i
   end
 
 def loopId : Id S1 base base :=
@@ -259,17 +259,8 @@ def loopId : Id S1 base base :=
 def parityPath (p : base = base) : Bool :=
   coe (i. doubleCover (p @ i)) 0 1 true
 
-def boolDisc (b : Bool) : U 0 :=
-  match b return (_. U 0) with
-  | true => cUnit 0
-  | false => cEmpty 0
-  end
-
-theorem true_ne_false (p : true = false) : Empty :=
-  transport.{0, 0} boolDisc p tt
-
 theorem parity_loop_false : parityPath (<i> loop i) = false :=
-  sym.{0} (uaBeta.{0} notEquivPoly true)
+  sym.{0} (uaBeta.{0} negEquiv true)
 
 theorem loop_ne_refl_id (q : Id (Id S1 base base) loopId (@reflId.{0} S1 base)) : Empty :=
   let pLoop : idToPath.{0} loopId = (<i> loop i) := idToPath_pathToId.{0} (<i> loop i) in
@@ -301,9 +292,9 @@ def certIdAdd (m n : Nat) : Nat :=
     (idRec (y _. Nat) Nat (addNat m zero) (addNat m n) (@reflId.{0} Nat (addNat m zero)),
      addNat_zero_r m)
 
--- Transports a Boolean through `J` on Swan's `uaId.{0} notEquivPoly` — lowered to pure CoreIR!
+-- Transports a Boolean through `J` on Swan's `uaId.{0} negEquiv` — lowered to pure CoreIR!
 def certIdNotByUA (b : Bool) : Bool :=
-  transportId.{1, 0} (fun (X : U 0) => X) (uaId.{0} notEquivPoly) b
+  transportId.{1, 0} (fun (X : U 0) => X) (uaId.{0} negEquiv) b
 
 -- Open `idRec` over a live `Id` argument (negative `LIVE_CUBICAL_OP` extraction test)
 def openIdUse (p : Id Nat zero zero) : Nat :=

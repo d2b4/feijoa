@@ -3,49 +3,9 @@ module V2.Truncation
 import V2.Prelude
 
 -- ============================================================================
--- Part 1: Propositions, `isProp -> isSet`, and equivalence between propositions
--- ============================================================================
-
-theorem isPropEmpty : isProp Empty :=
-  fun x y => emptyRec _ x
-
-theorem isPropUnit : isProp Unit :=
-  fun _ _ => <i> tt
-
-theorem isPropProd {A B : U 0} (hA : isProp A) (hB : isProp B) : isProp (A * B) :=
-  fun p q => <i> ((hA (fst p) (fst q)) @ i, (hB (snd p) (snd q)) @ i)
-
--- Every proposition is a set (HoTT Lemma 3.3.4 / Theorem 7.1.7)
-theorem isSetOfIsProp {A : U 0} (h : isProp A) : isSet A :=
-  fun x y p q =>
-    <j> <i>
-      hcom A 0 1
-        [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
-          k. split
-            [ i = 0 \/ i = 1 ->
-                split
-                  [ i = 0 -> (h x x) @ k
-                  | i = 1 -> (h x y) @ k
-                  ]
-            | j = 0 \/ j = 1 ->
-                split
-                  [ j = 0 -> (h x (p @ i)) @ k
-                  | j = 1 -> (h x (q @ i)) @ k
-                  ]
-            ]]
-        x
-
-def propEquiv {A B : U 0} (hA : isProp A) (hB : isProp B)
-  (f : A -> B) (g : B -> A) : Equiv A B :=
-  haEquiv f g
-    (fun y => hB (f (g y)) y)
-    (fun x => hA (g (f x)) x)
-    (fun x => isSetOfIsProp hB (f (g (f x))) (f x)
-                (<i> f ((hA (g (f x)) x) @ i))
-                (hB (f (g (f x))) (f x)))
-
--- ============================================================================
--- Part 2: Propositional truncation `Trunc A` — core API & dependent induction
+-- Part 1: Propositional truncation `Trunc A` — core API & dependent induction
+--   (uses polymorphic `isProp*`, `isSetOfIsProp`, `propEquiv`, `Singleton`,
+--    `isContrSingleton`, `isPropOfIsContr`, and `uaNeg` from `V2.Prelude`)
 -- ============================================================================
 
 theorem isPropTrunc {A : U 0} : isProp (Trunc A) :=
@@ -96,7 +56,7 @@ theorem truncMapComp {A B C : U 0} (g : B -> C) (f : A -> B) (x : Trunc A) :
   isPropTrunc (truncMap g (truncMap f x)) (truncMap (fun a => g (f a)) x)
 
 -- ============================================================================
--- Part 3: Univalent truncation equivalences (`Empty`, `Unit`, idempotence, ×)
+-- Part 2: Univalent truncation equivalences (`Empty`, `Unit`, idempotence, ×)
 -- ============================================================================
 
 def truncIsPropEquiv {A : U 0} (hA : isProp A) : Equiv (Trunc A) A :=
@@ -138,7 +98,7 @@ def uaTruncProd {A B : U 0} : Path (U 0) (Trunc (A * B)) (Trunc A * Trunc B) :=
   ua truncProdEquiv
 
 -- ============================================================================
--- Part 4: Mere existence (`Exists`) & surjections (HoTT §3.7, §4.6)
+-- Part 3: Mere existence (`Exists`) & surjections (HoTT §3.7, §4.6)
 -- ============================================================================
 
 def Exists (A : U 0) (B : A -> U 0) : U 0 :=
@@ -169,32 +129,8 @@ theorem surjComp {A B C : U 0} {g : B -> C} {f : A -> B}
         (hf (fst fibB)))
 
 -- ============================================================================
--- Part 5: `coeTrunc` over univalent Boolean negation (`uaNeg`)
+-- Part 4: `coeTrunc` over univalent Boolean negation (`uaNeg` from `V2.Prelude`)
 -- ============================================================================
-
-def notBool (b : Bool) : Bool :=
-  match b with
-  | true => false
-  | false => true
-  end
-
-def notInvol (b : Bool) : notBool (notBool b) = b :=
-  match b with
-  | true => <i> true
-  | false => <i> false
-  end
-
-def notCoh (b : Bool) : (<i> notBool ((notInvol b) @ i)) = notInvol (notBool b) :=
-  match b with
-  | true => <j> <i> false
-  | false => <j> <i> true
-  end
-
-def negEquiv : Equiv Bool Bool :=
-  haEquiv notBool notBool notInvol notInvol notCoh
-
-def uaNeg : Path (U 0) Bool Bool :=
-  ua negEquiv
 
 theorem coeTruncNegIn :
   coeTrunc (i. uaNeg @ i) 0 1 (inTrunc true) =[Trunc Bool] inTrunc false :=
@@ -209,7 +145,7 @@ theorem coeToCoeTruncNeg (b : Trunc (uaNeg @ 0)) :
   <k> fhcom (Trunc Bool) 0 k [0 = 1 -> j. coeTrunc (i. uaNeg @ i) j 1 abort] (coeTrunc (i. uaNeg @ i) 0 1 b)
 
 -- ============================================================================
--- Part 6: Tactic-checked `Trunc` theorems & certified extractable entry points
+-- Part 5: Tactic-checked `Trunc` theorems & certified extractable entry points
 -- ============================================================================
 
 theorem truncReflTac {A : U 0} (x : Trunc A) : x = x := by {
@@ -235,16 +171,6 @@ theorem coeTruncIdemUnit_eq : coeTruncIdemUnit = tt :=
     (ap (fun z => coe (i. uaTruncUnit @ i) 0 1 z)
       (sym (uaBeta (@truncIdemEquiv Unit) (inTrunc (inTrunc tt) : Trunc (Trunc Unit)))))
     coeTruncUnit_eq
-
-def Singleton {A : U 0} (a : A) : U 0 :=
-  cSigma (x : A) * cPathP (_. A) x a
-
-theorem isContrSingleton {A : U 0} (a : A) : isContr (Singleton a) :=
-  ((a, <i> a),
-   fun w => sym (<i> ((snd w) @ i, (conn1 (snd w)) @ i)))
-
-theorem isPropOfIsContr {A : U 0} (c : isContr A) : isProp A :=
-  fun x y => trans (sym ((snd c) x)) ((snd c) y)
 
 def truncSingletonEquiv {A : U 0} (a : A) : Equiv (Trunc (Singleton a)) (Singleton a) :=
   truncIsPropEquiv (isPropOfIsContr (isContrSingleton a))

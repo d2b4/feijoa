@@ -287,7 +287,7 @@ theorem intDecodeRefl (x : Sum Nat Nat) : intDecode x x (intCodeRefl x) = (<i> x
 
 theorem intDecodeEncode (x y : Sum Nat Nat) (p : x = y) : intDecode x y (intEncode x y p) = p :=
   let baseEq : intDecode x x (intEncode x x (<i> x)) = (<i> x) :=
-    trans (ap (intDecode x x) (isPropIntCode x x (intEncode x x (<i> x)) (intCodeRefl x))) (intDecodeRefl x)
+    trans (ap.{0, 0} (intDecode x x) (isPropIntCode x x (intEncode x x (<i> x)) (intCodeRefl x))) (intDecodeRefl x)
   in
   coe (i. intDecode x (p @ i) (intEncode x (p @ i) ((conn0 p) @ i)) = ((conn0 p) @ i)) 0 1 baseEq
 
@@ -295,7 +295,7 @@ theorem isSetInt (x y : Sum Nat Nat) (p q : x = y) : p = q :=
   trans
     (sym (intDecodeEncode x y p))
     (trans
-      (ap (intDecode x y) (isPropIntCode x y (intEncode x y p) (intEncode x y q)))
+      (ap.{0, 0} (intDecode x y) (isPropIntCode x y (intEncode x y p) (intEncode x y q)))
       (intDecodeEncode x y q))
 
 -- ============================================================================
