@@ -1,6 +1,6 @@
 # `V3` Interactive Tooling, Revalidated Module Cache & LSP (`Feijoa/LSP/` & `Feijoa/CLI/Cache.lean`)
 
-> **Status (2026-11-24):** **Implemented & verified (Phase 7b `M7.1`–`M7.5` concluded).** Built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
+> **Status (2026-11-24):** **Implemented & verified (Phase 7b `M7.1`–`M7.6` concluded).** Built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
 
 This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling and caching architecture ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
 
@@ -146,6 +146,18 @@ When a document `M` changes (`didChange`):
 4. **Declaration-prefix hit (within `M`):** Compare `M.decls` against the cached `DeclCheckpoint`s checked under the same dependency prefix. Find the longest identical leading prefix `0..p-1` (comparing parsed `V2Decl` ASTs ignoring line/col shifts via `v2DeclKey`!). Reuse the verified `(CheckState, V2MetaEnv, GlobalInfo)` at declaration `p` and only elaborate, validate, and kernel-check declarations `p..end` one-by-one (preserving every verified checkpoint up to the first error/hole, backed by `checkDeclPrefix_resume_sound`)!
 5. Run goal inspection (`inspectV2DeclsGoals`) when open `?h` holes or incomplete `by { ... }` blocks are present, publishing `Information`-severity diagnostics for open holes alongside exact `Error`-severity diagnostics for type/kernel errors.
 
+### 4.5 Agent-Usable Bridges (`tools/`, Milestone `M7.6`)
+
+Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notifications) is awkward for shell-oriented coding agents because each shell tool call exits and discards the warm in-memory `modPrefixCache`/`declPrefixCache` (`~1.2 s` cold open vs. `~7 ms` incremental tail edit). Feijoa therefore provides **zero-dependency Python 3 stdlib** agent interfaces under `tools/` wrapping a persistent `.lake/build/bin/feijoa lsp` worker:
+
+| File | Role |
+| --- | --- |
+| `tools/feijoa_lsp_client.py` | Shared pure-stdlib `FeijoaLspSession` managing a persistent `feijoa lsp` child process: exact UTF-8 `Content-Length` framing, thread-safe request/response correlation, unsolicited `publishDiagnostics` capture, automatic mtime-based workspace disk sync (pushing `didOpen`/`didChange` for edited imported modules so cross-file edits stay live), 1-based ↔ 0-based coordinate conversion, and in-memory speculative `try_edit` without touching disk (auto-reconciling real disk state before checking other files). |
+| `tools/feijoa-lsp-ctl.py` | Persistent Unix-domain-socket daemon CLI (`0o700` per-user runtime dir, idle auto-exit timeout, automatic stale-socket recovery) giving any shell-capable agent `< 10 ms` warm one-liners: `check`, `goals`, `hover`, `def`, `symbols`, `complete`, `try` (`--append` / `--replace` / `--stdin`), `status`, and `stop` (all supporting `--json`, 1-based line/column arguments). |
+| `tools/feijoa-mcp.py` | Zero-dependency **Model Context Protocol (MCP)** stdio JSON-RPC 2.0 server (auto-detecting newline-delimited JSON and `Content-Length` framing) backed by `FeijoaLspSession`, exposing 7 typed native tools to MCP-capable agents (`feijoa_check`, `feijoa_goals`, `feijoa_hover`, `feijoa_definition`, `feijoa_symbols`, `feijoa_complete`, `feijoa_try_edit`) with clean EOF/SIGTERM child shutdown. |
+
+**Agent coordinate convention:** Every command in `tools/feijoa-lsp-ctl.py` and every tool parameter/response in `tools/feijoa-mcp.py` uses **1-based `line` and 1-based `column`** matching `feijoa check` diagnostics and standard line-numbered file readers, converting to/from LSP 0-based coordinates internally.
+
 ---
 
 ## 5. Trust Boundary Accounting (`V3` Additions)
@@ -156,6 +168,7 @@ When a document `M` changes (`didChange`):
 | Incremental prefix resumption (`checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`) | **Yes** | `[propext, Quot.sound]` | Pure `CheckState` prefix composition proved equivalent to full-signature checking |
 | Disk `.fjc` cache codec & FNV-1a fingerprint (`Feijoa/CLI/Cache.lean`) | **No** (untrusted hint store) | N/A | Cannot compromise soundness because batch `--cache-dir` always re-runs verified `checkV2ValidatedModules` (`V2ModsMatch` + `SigWf`) |
 | LSP server & JSON-RPC transport (`Feijoa/LSP/*`) | **No** (interactive shell over verified checker) | N/A | Interactive editor responses (`hover`, `definition`, `completion`, `feijoa/goals`); batch soundness remains governed by `feijoa check` |
+| Agent CLI daemon & MCP server (`tools/feijoa*.py`) | **No** (Python stdlib client shell over `feijoa lsp`) | N/A | Interactive convenience layer only; 100% outside the soundness TCB; batch checking & extraction remain governed by `feijoa check` / `feijoa extract` |
 
 ---
 
@@ -176,3 +189,6 @@ Per [`AGENTS.md`](../../AGENTS.md) #9, Phase 7b requires executable negative & a
    - Malformed JSON (`-32700`), unknown request method (`-32601`), request before `initialize` (`-32002`), request after `shutdown` (`-32600`), invalid `Content-Length`, and `exit` before `shutdown` (exit code `1`) all conform to LSP 3.17 / JSON-RPC 2.0.
 6. **Layer DAG negative control (`scripts/test-verify-gates.sh`):**
    - Planted `import Feijoa.LSP.Server` inside `Feijoa/CLI/` or `Feijoa/Frontend/` is rejected by Gate `[5/7]`.
+7. **Agent bridge negative & lifecycle tests (`tests/extraction.sh`, `M7.6`):**
+   - `feijoa-lsp-ctl.py`: cold check, warm `try --append` (`reusedDecls >= 50`), `goals`/`hover`/`def`/`symbols`/`complete`, live invalidation after editing an imported `.fj` file on disk, invalid file / bad arguments returning non-zero cleanly, and clean daemon `stop` removing the socket.
+   - `feijoa-mcp.py`: full MCP JSON-RPC lifecycle (`initialize` → `tools/list` → `feijoa_check`, `feijoa_definition`, `feijoa_hover`, `feijoa_try_edit` + `feijoa_goals`, unknown tool error handling, clean EOF child exit).

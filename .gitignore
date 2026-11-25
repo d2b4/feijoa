@@ -15,7 +15,9 @@ scratch/
 *.log
 *.tmp
 
-# OS and editor artifacts
+# OS, Python, and editor artifacts
+__pycache__/
+*.pyc
 .DS_Store
 *.swp
 *~

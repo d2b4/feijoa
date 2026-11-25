@@ -76,9 +76,13 @@ feijoa/
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7] and [5/7]
-│   └── bench.sh               # Reproducible checking, native C, and hot-loop univalence benchmark harness
+│   └── bench.sh               # Reproducible checking, cache, LSP, native C, and hot-loop univalence benchmark harness
+├── tools/
+│   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
+│   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
+│   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (7 native tools over `feijoa lsp`)
 ├── tests/
-│   └── extraction.sh          # End-to-end CLI, V1/V2, --verify, prelude parity, and standalone native C tests
+│   └── extraction.sh          # End-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
 └── docs/
     ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
     ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses

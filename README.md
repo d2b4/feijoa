@@ -30,8 +30,10 @@ lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecode
 # 5. Check with revalidated `.fjc` disk cache (tamper-proof; always re-runs Validate + V1 kernel)
 lake exe feijoa check --cache-dir /tmp/feijoa-cache --strict-cache examples/v2/LoopSpace.fj
 
-# 6. Start the total LSP 3.17 stdio server (sub-10 ms incremental tail edits, hover, definition, feijoa/goals)
+# 6. Start the total LSP 3.17 stdio server (or use the agent-friendly warm CLI / MCP server under tools/)
 lake exe feijoa lsp --root examples/v2
+python3 tools/feijoa-lsp-ctl.py check examples/v2/LoopSpace.fj
+python3 tools/feijoa-mcp.py --root examples/v2
 
 # 7. Run the full 7-gate verification suite (build, tests, axiom/signature audit, hygiene/DAG, CLI/LSP & native C tests)
 bash scripts/verify.sh

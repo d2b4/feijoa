@@ -1769,4 +1769,179 @@ rc2 = proc2.wait(timeout=10)
 assert rc2 == 1, f"expected exit 1 on exit-without-shutdown, got {rc2}"
 PY
 
+echo "  -> Testing M7.6 agent-usable LSP bridges (tools/feijoa-lsp-ctl.py persistent daemon & tools/feijoa-mcp.py MCP server)"
+ctl_sock="$scratch/test-feijoa-lsp.sock"
+# 1. Persistent warm CLI daemon over isolated scratch socket: cold check -> warm speculative try -> def/hover/symbols/complete -> stop
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json check examples/v2/LoopSpace.fj > "$scratch/ctl_check1.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json try examples/v2/LoopSpace.fj \
+  --append 'theorem ctlDraft (n : Nat) : Path Nat n n := <i> ?hCtl' > "$scratch/ctl_try_hole.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json try examples/v2/LoopSpace.fj \
+  --append 'theorem ctlDraft : windLoop2 = int2 := <i> int2' > "$scratch/ctl_try_ok.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json def examples/v2/LoopSpace.fj 312 5 > "$scratch/ctl_def.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json hover examples/v2/LoopSpace.fj 311 7 > "$scratch/ctl_hover.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json symbols examples/v2/LoopSpace.fj > "$scratch/ctl_syms.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json status > "$scratch/ctl_status.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json stop > "$scratch/ctl_stop.json"
+
+# Negative control: missing file exits non-zero cleanly (exit 2)
+set +e
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json check "$scratch/no_such_file.fj" > /dev/null 2>&1
+rc_ctl_missing=$?
+set -e
+if [[ "$rc_ctl_missing" -ne 2 ]]; then
+  echo "ERROR: expected exit 2 for missing file in feijoa-lsp-ctl.py, got $rc_ctl_missing" >&2
+  exit 1
+fi
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json stop > /dev/null
+
+# Live cross-file disk edit propagation test on a scratch workspace
+mkdir -p "$scratch/ctl_ws"
+ctl_ws_sock="$scratch/test-feijoa-ws.sock"
+cat > "$scratch/ctl_ws/DepLib.fj" <<'FJ'
+module DepLib
+def baseVal : Nat := succ zero
+FJ
+cat > "$scratch/ctl_ws/DepCli.fj" <<'FJ'
+module DepCli
+import DepLib
+theorem checkBase : baseVal = succ zero := <i> succ zero
+FJ
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_ws_sock" --root "$scratch/ctl_ws" --json check "$scratch/ctl_ws/DepCli.fj" > "$scratch/ctl_dep_ok.json"
+# Modify imported DepLib.fj on disk so DepCli.fj now fails -> warm daemon must detect mtime change and report error (exit 1)
+sleep 0.05
+cat > "$scratch/ctl_ws/DepLib.fj" <<'FJ'
+module DepLib
+def baseVal : Nat := zero
+FJ
+set +e
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_ws_sock" --root "$scratch/ctl_ws" --json check "$scratch/ctl_ws/DepCli.fj" > "$scratch/ctl_dep_err.json"
+rc_dep_err=$?
+set -e
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_ws_sock" --root "$scratch/ctl_ws" --json stop > /dev/null
+if [[ "$rc_dep_err" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 after editing imported DepLib.fj on disk, got $rc_dep_err" >&2
+  exit 1
+fi
+
+python3 - "$scratch" "$ctl_sock" "$ctl_ws_sock" <<'PY'
+import json, os, sys
+scratch, sock1, sock2 = sys.argv[1], sys.argv[2], sys.argv[3]
+
+c1 = json.load(open(os.path.join(scratch, "ctl_check1.json")))
+assert c1["ok"] is True and c1["diagnostics"] == [], c1
+
+th = json.load(open(os.path.join(scratch, "ctl_try_hole.json")))
+assert th["ok"] is False and th["goalStatus"] == "goals", th
+assert th["goals"][0]["hole"] == "hCtl" and th["goals"][0]["dims"] == ["i"], th
+assert th["stats"]["reusedDepMods"] == 1 and th["stats"]["reusedDecls"] >= 50 and th["stats"]["checkedDecls"] == 1, th
+
+tok = json.load(open(os.path.join(scratch, "ctl_try_ok.json")))
+assert tok["ok"] is True and tok["diagnostics"] == [], tok
+assert tok["stats"]["reusedDepMods"] == 1 and tok["stats"]["reusedDecls"] >= 50 and tok["stats"]["checkedDecls"] == 1, tok
+
+d = json.load(open(os.path.join(scratch, "ctl_def.json")))
+assert d["location"]["file"].endswith("Prelude.fj") and d["location"]["line"] >= 1, d
+
+h = json.load(open(os.path.join(scratch, "ctl_hover.json")))
+assert "V2.LoopSpace.loopSpaceEquiv" in h["markdown"] and "Assumptions: `[]`" in h["markdown"], h
+
+sy = json.load(open(os.path.join(scratch, "ctl_syms.json")))
+assert sy["count"] >= 50 and any(s["name"] == "loopSpaceEquiv" for s in sy["symbols"]), sy
+
+st = json.load(open(os.path.join(scratch, "ctl_status.json")))
+assert st["running"] is True, st
+
+sp = json.load(open(os.path.join(scratch, "ctl_stop.json")))
+assert sp["stopped"] is True, sp
+
+dep_ok = json.load(open(os.path.join(scratch, "ctl_dep_ok.json")))
+dep_err = json.load(open(os.path.join(scratch, "ctl_dep_err.json")))
+assert dep_ok["ok"] is True and dep_err["ok"] is False and len(dep_err["diagnostics"]) == 1, (dep_ok, dep_err)
+
+assert not os.path.exists(sock1) and not os.path.exists(sock2), (sock1, sock2)
+PY
+
+# 2. Zero-dependency MCP stdio server (`tools/feijoa-mcp.py`) end-to-end JSON-RPC session
+python3 - "$(pwd)/tools/feijoa-mcp.py" "$(pwd)/examples/v2" <<'PY'
+import json, os, subprocess, sys
+
+mcp_script, v2_root = sys.argv[1], sys.argv[2]
+proc = subprocess.Popen(
+    [sys.executable, mcp_script, "--root", v2_root],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+)
+
+def rpc(obj):
+    proc.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
+    proc.stdin.flush()
+    if "id" not in obj:
+        return None
+    line = proc.stdout.readline()
+    assert line, "unexpected EOF from feijoa-mcp.py"
+    return json.loads(line.decode("utf-8"))
+
+r_init = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+assert r_init["result"]["serverInfo"]["name"] == "feijoa-mcp", r_init
+rpc({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+
+r_ping = rpc({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+assert r_ping["result"] == {}, r_ping
+
+r_list = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+tool_names = {t["name"] for t in r_list["result"]["tools"]}
+assert tool_names == {
+    "feijoa_check", "feijoa_goals", "feijoa_hover", "feijoa_definition",
+    "feijoa_symbols", "feijoa_complete", "feijoa_try_edit",
+}, tool_names
+
+# Check LoopSpace.fj via relative path
+r_chk = rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+             "params": {"name": "feijoa_check", "arguments": {"file": "LoopSpace.fj"}}})
+assert r_chk["result"]["isError"] is False, r_chk
+d_chk = r_chk["result"]["structuredContent"]
+assert d_chk["ok"] is True and d_chk["diagnostics"] == [], d_chk
+
+# Cross-module definition from LoopSpace.fj line 312 col 5 (`haEquiv`) -> Prelude.fj
+r_def = rpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+             "params": {"name": "feijoa_definition", "arguments": {"file": "LoopSpace.fj", "line": 312, "column": 5}}})
+assert r_def["result"]["structuredContent"]["location"]["file"].endswith("Prelude.fj"), r_def
+
+# Hover on loopSpaceEquiv (line 311 col 7)
+r_hov = rpc({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+             "params": {"name": "feijoa_hover", "arguments": {"file": "LoopSpace.fj", "line": 311, "column": 7}}})
+assert "V2.LoopSpace.loopSpaceEquiv" in r_hov["result"]["structuredContent"]["markdown"], r_hov
+
+# Speculative try_edit with open tactic goal -> returns live goals and reuses 55/56 decls!
+r_try1 = rpc({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+              "params": {"name": "feijoa_try_edit",
+                         "arguments": {"file": "LoopSpace.fj",
+                                       "append": "theorem mcpDemo : Pi (n : Nat) -> Path Nat n n := by { intro n }"}}})
+d_try1 = r_try1["result"]["structuredContent"]
+assert d_try1["ok"] is False and d_try1["goalStatus"] == "goals" and len(d_try1["goals"]) == 1, d_try1
+assert d_try1["stats"]["reusedDepMods"] == 1 and d_try1["stats"]["reusedDecls"] >= 50, d_try1
+
+# Close proof via try_edit -> ok: True in ~8 ms
+r_try2 = rpc({"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+              "params": {"name": "feijoa_try_edit",
+                         "arguments": {"file": "LoopSpace.fj",
+                                       "append": "theorem mcpDemo : Pi (n : Nat) -> Path Nat n n := by { intro n; rfl }"}}})
+d_try2 = r_try2["result"]["structuredContent"]
+assert d_try2["ok"] is True and d_try2["diagnostics"] == [] and d_try2["stats"]["reusedDecls"] >= 50, d_try2
+
+# Negative controls: unknown tool -> isError: True; unknown method -> -32601
+r_bad_tool = rpc({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                  "params": {"name": "feijoa_nope", "arguments": {}}})
+assert r_bad_tool["result"]["isError"] is True, r_bad_tool
+
+r_bad_meth = rpc({"jsonrpc": "2.0", "id": 10, "method": "resources/nope"})
+assert r_bad_meth["error"]["code"] == -32601, r_bad_meth
+
+# Clean EOF shutdown terminates MCP server & child feijoa lsp with exit 0
+proc.stdin.close()
+rc = proc.wait(timeout=10)
+assert rc == 0, f"expected clean exit 0 on MCP EOF, got {rc}"
+PY
+
 echo "  -> Extraction & CLI integration tests PASSED."

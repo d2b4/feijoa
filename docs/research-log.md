@@ -27,6 +27,14 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-24 — Milestone `M7.6` Concluded: Agent-Usable Warm LSP CLI Daemon & Zero-Dependency MCP Server (`tools/`)
+
+Added pure Python 3 stdlib agent bridges under `tools/` (100% outside the soundness TCB, zero external dependencies, `sys.dont_write_bytecode = True`):
+- `tools/feijoa_lsp_client.py`: shared thread-safe `FeijoaLspSession` over `.lake/build/bin/feijoa lsp` with exact UTF-8 `Content-Length` framing, workspace `.fj` mtime sync (automatically propagating disk edits of imported modules), 1-based ↔ 0-based coordinate translation, and speculative in-memory `try_edit`.
+- `tools/feijoa-lsp-ctl.py`: persistent Unix-socket CLI daemon (`0o700` runtime dir, idle auto-shutdown, `stop --all`) preserving `feijoa lsp`'s warm verified prefix cache across independent shell calls. Live dogfooding across separate shell invocations on `examples/v2/Identity.fj` (`98` decls): cold `check` **`1,193.43 ms`** → warm `try --append 'by { cases b }'` **`7.64 ms`** (returning 2 live `Id` subgoals, reusing `56/57` decls + `1` dep) → warm `try --append 'by { cases b; rfl; rfl }'` **`10.51 ms`** (`try[ok]`).
+- `tools/feijoa-mcp.py`: zero-dependency Model Context Protocol stdio server (auto-detecting NDJSON and `Content-Length` framing) exposing 7 typed native tools (`feijoa_check`, `feijoa_goals`, `feijoa_hover`, `feijoa_definition`, `feijoa_symbols`, `feijoa_complete`, `feijoa_try_edit`).
+- Verified end-to-end in `tests/extraction.sh` (daemon persistence, cross-file disk edit invalidation, speculative goal & proof checks, missing-file error handling, socket cleanup, and full MCP JSON-RPC session + negative controls) with all 7 gates of `scripts/verify.sh` green.
+
 ### 2026-11-24 — Phase 7b (`V3`) Concluded (`M7.1`–`M7.5`): Verified Prefix Resumption, Revalidated `.fjc` Disk Cache, Total LSP 3.17 Server & Lazy `V1` `parseAll` Fix
 
 Completed Milestones `M7.1` (`6e1573e`), `M7.2` (`b98da17`), `M7.3` (`a138cc4`), `M7.4` (`99288be`), and `M7.5`, clearing the **Phase 7b (`V3` Interactive Tooling & Revalidated Module Cache) Exit Gate** with **zero edits to frozen `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**, **`90/90`** signature-pinned audited theorems in `Feijoa/Audit.lean` (`86/90` strictly `[propext, Quot.sound]`), zero `partial`/`unsafe`/`sorry`/warnings across all mainline modules (including `Feijoa/LSP/*` and `Main.lean`), `21` negative gate self-tests in `scripts/test-verify-gates.sh`, and all 7 gates of `scripts/verify.sh` green:

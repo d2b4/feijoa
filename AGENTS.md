@@ -55,6 +55,25 @@ lake exe feijoa check --emit-v1 examples/v2/Prelude.fj
 lake exe feijoa check --goals --json examples/v2/NatList.fj
 lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
 lake env lean /tmp/VerifyCertAppend.lean       # verify emitted Lean agrees with CoreIR by rfl
-bash tests/extraction.sh                       # end-to-end CLI, V1/V2, --verify, prelude parity, and standalone native C tests
+bash tests/extraction.sh                       # end-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
 git diff --check
 ```
+
+## Interactive `.fj` proof authoring via `feijoa lsp` (for agents)
+
+When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks vs. `~320–1,200 ms` cold checks; all `line`/`col` arguments are **1-based**):
+
+```sh
+# Persistent warm CLI daemon (auto-starts per workspace, auto-exits on idle or `stop`):
+python3 tools/feijoa-lsp-ctl.py check examples/v2/Identity.fj
+python3 tools/feijoa-lsp-ctl.py try examples/v2/Identity.fj --append 'theorem t (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
+python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
+python3 tools/feijoa-lsp-ctl.py hover examples/v2/Identity.fj 216 5
+python3 tools/feijoa-lsp-ctl.py def examples/v2/Identity.fj 229 23
+python3 tools/feijoa-lsp-ctl.py stop
+
+# Zero-dependency stdio MCP server (register with MCP-capable agents):
+python3 tools/feijoa-mcp.py --root examples/v2
+```
+
+Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).
