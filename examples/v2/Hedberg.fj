@@ -1,0 +1,387 @@
+module V2.Hedberg
+
+import V2.Prelude
+
+-- ============================================================================
+-- Polymorphic Hedberg's Theorem & Decidable Equality Combinators (`V2.Hedberg`)
+-- Zero assumptions (`assumptions: []`)
+-- ============================================================================
+
+-- 1. Constant-endomap lemma (direct 1-hcom cubical proof) & Hedberg's Theorem
+theorem isSetOfConstEndo.{u} {A : U u}
+  (f : Pi (x y : A) -> (x = y) -> (x = y))
+  (hConst : Pi (x y : A) -> Pi (p q : x = y) -> f x y p = f x y q) :
+  isSet.{u} A :=
+  fun x y p q =>
+    <j> <m>
+      hcom A 0 1
+        [(j = 0 \/ j = 1) \/ (m = 0 \/ m = 1) ->
+          k. split
+            [ j = 0 \/ j = 1 ->
+                split
+                  [ j = 0 -> (f x (p @ m) ((conn0.{u} p) @ m)) @ k
+                  | j = 1 -> (f x (q @ m) ((conn0.{u} q) @ m)) @ k
+                  ]
+            | m = 0 \/ m = 1 ->
+                split
+                  [ m = 0 -> (f x x (<i> x)) @ k
+                  | m = 1 -> ((hConst x y p q) @ j) @ k
+                  ]
+            ]]
+        x
+
+def Dec.{u} (A : U u) : U u :=
+  cSum A (cPi (_ : A) -> cEmpty u)
+
+def Discrete.{u} (A : U u) : U u :=
+  cPi (x : A) -> cPi (y : A) -> Dec.{u} (cPathP (_. A) x y)
+
+def decEndoAux.{u} {A : U u} {x y : A}
+  (w : Dec.{u} (cPathP (_. A) x y)) (p : x = y) : x = y :=
+  match w with
+  | inl q => q
+  | inr ne => emptyRec _ (ne p)
+  end
+
+theorem decEndoAuxConst.{u} {A : U u} {x y : A}
+  (w : Dec.{u} (cPathP (_. A) x y)) (p q : x = y) :
+  decEndoAux.{u} w p = decEndoAux.{u} w q :=
+  match w with
+  | inl r => <i> r
+  | inr ne => emptyRec _ (ne p)
+  end
+
+theorem hedberg.{u} {A : U u} (d : Discrete.{u} A) : isSet.{u} A :=
+  isSetOfConstEndo.{u}
+    (fun x y p => decEndoAux.{u} (d x y) p)
+    (fun x y p q => decEndoAuxConst.{u} (d x y) p q)
+
+-- 2. Base discrete types: `Empty`, `Unit`, `Bool`, `Nat`
+def decEmpty : Discrete.{0} Empty :=
+  fun x _ => inl (emptyRec _ x)
+
+def decUnit : Discrete.{0} Unit :=
+  fun _ _ => inl (<i> tt)
+
+def decBool : Discrete.{0} Bool :=
+  fun a b =>
+    match a with
+    | true =>
+        match b with
+        | true => inl (<i> true)
+        | false => inr true_ne_false
+        end
+    | false =>
+        match b with
+        | true => inr (fun p => true_ne_false (sym p))
+        | false => inl (<i> false)
+        end
+    end
+
+def natIsZero (n : Nat) : U 0 :=
+  match n with
+  | zero => Unit
+  | succ _ => Empty
+  end
+
+theorem zero_ne_succ (n : Nat) (p : zero = succ n) : Empty :=
+  coe (i. natIsZero (p @ i)) 0 1 tt
+
+def natPred (n : Nat) : Nat :=
+  match n with
+  | zero => zero
+  | succ k => k
+  end
+
+def succInj {m n : Nat} (p : succ m = succ n) : m = n :=
+  <i> natPred (p @ i)
+
+def decNat (m : Nat) : Pi (n : Nat) -> Dec.{0} (cPathP (_. cNat 0) m n) :=
+  match m with
+  | zero =>
+      fun n =>
+        match n with
+        | zero => inl (<i> zero)
+        | succ k => inr (zero_ne_succ k)
+        end
+  | succ m0 =>
+      fun n =>
+        match n with
+        | zero => inr (fun p => zero_ne_succ m0 (sym p))
+        | succ n0 =>
+            match decNat m0 n0 with
+            | inl p => inl (<i> succ (p @ i))
+            | inr ne => inr (fun p => ne (succInj p))
+            end
+        end
+  end
+
+-- 3. Polymorphic combinators: `Sum`, `Prod`, `List`
+def sumIsLeft.{u, v} {A : U u} {B : U v} (x : Sum A B) : U 0 :=
+  match x with
+  | inl _ => Unit
+  | inr _ => Empty
+  end
+
+theorem inl_ne_inr.{u, v} {A : U u} {B : U v} {a : A} {b : B}
+  (p : Path (Sum A B) (inl a) (inr b)) : Empty :=
+  coe (i. sumIsLeft.{u, v} (p @ i)) 0 1 tt
+
+def inlInj.{u, v} {A : U u} {B : U v} {a1 a2 : A}
+  (p : Path (Sum A B) (inl a1) (inl a2)) : a1 = a2 :=
+  <i> match p @ i with
+      | inl a => a
+      | inr _ => a1
+      end
+
+def inrInj.{u, v} {A : U u} {B : U v} {b1 b2 : B}
+  (p : Path (Sum A B) (inr b1) (inr b2)) : b1 = b2 :=
+  <i> match p @ i with
+      | inl _ => b1
+      | inr b => b
+      end
+
+def decSum.{u, v} {A : U u} {B : U v}
+  (dA : Discrete.{u} A) (dB : Discrete.{v} B) : Discrete.{max u v} (cSum A B) :=
+  fun x y =>
+    match x with
+    | inl a1 =>
+        match y with
+        | inl a2 =>
+            match dA a1 a2 with
+            | inl p => inl (<i> inl (p @ i))
+            | inr ne => inr (fun p => ne (inlInj.{u, v} p))
+            end
+        | inr b => inr (fun p => inl_ne_inr.{u, v} p)
+        end
+    | inr b1 =>
+        match y with
+        | inl a => inr (fun p => inl_ne_inr.{u, v} (sym.{max u v} p))
+        | inr b2 =>
+            match dB b1 b2 with
+            | inl p => inl (<i> inr (p @ i))
+            | inr ne => inr (fun p => ne (inrInj.{u, v} p))
+            end
+        end
+    end
+
+def decProd.{u, v} {A : U u} {B : U v}
+  (dA : Discrete.{u} A) (dB : Discrete.{v} B) : Discrete.{max u v} (cSigma (_ : A) * B) :=
+  fun p q =>
+    match dA (fst p) (fst q) with
+    | inl p1 =>
+        match dB (snd p) (snd q) with
+        | inl p2 => inl (<i> (p1 @ i, p2 @ i))
+        | inr ne2 => inr (fun h => ne2 (<i> snd (h @ i)))
+        end
+    | inr ne1 => inr (fun h => ne1 (<i> fst (h @ i)))
+    end
+
+def listIsNil.{u} {A : U u} (xs : List A) : U 0 :=
+  match xs with
+  | nil => Unit
+  | cons _ _ => Empty
+  end
+
+theorem nil_ne_cons.{u} {A : U u} {h : A} {t : List A}
+  (p : Path (List A) nil (cons h t)) : Empty :=
+  coe (i. listIsNil.{u} (p @ i)) 0 1 tt
+
+def consHeadInj.{u} {A : U u} {h1 h2 : A} {t1 t2 : List A}
+  (p : Path (List A) (cons h1 t1) (cons h2 t2)) : h1 = h2 :=
+  <i> match p @ i with
+      | nil => h1
+      | cons h _ => h
+      end
+
+def consTailInj.{u} {A : U u} {h1 h2 : A} {t1 t2 : List A}
+  (p : Path (List A) (cons h1 t1) (cons h2 t2)) : t1 = t2 :=
+  <i> match p @ i with
+      | nil => t1
+      | cons _ t => t
+      end
+
+def decList.{u} {A : U u} (dA : Discrete.{u} A) (xs : List A) :
+  Pi (ys : List A) -> Dec.{u} (cPathP (_. cList A) xs ys) :=
+  match xs with
+  | nil =>
+      fun ys =>
+        match ys with
+        | nil => inl (<i> nil)
+        | cons h t => inr (fun p => nil_ne_cons.{u} p)
+        end
+  | cons h1 t1 =>
+      fun ys =>
+        match ys with
+        | nil => inr (fun p => nil_ne_cons.{u} (sym.{u} p))
+        | cons h2 t2 =>
+            match dA h1 h2 with
+            | inl ph =>
+                match decList.{u} dA t1 t2 with
+                | inl pt => inl (<i> cons (ph @ i) (pt @ i))
+                | inr net => inr (fun p => net (consTailInj.{u} p))
+                end
+            | inr neh => inr (fun p => neh (consHeadInj.{u} p))
+            end
+        end
+  end
+
+-- 4. Uniform `isSet` corollaries via Hedberg's Theorem
+theorem isSetSum.{u, v} {A : U u} {B : U v}
+  (dA : Discrete.{u} A) (dB : Discrete.{v} B) : isSet.{max u v} (cSum A B) :=
+  hedberg.{max u v} (decSum.{u, v} dA dB)
+
+theorem isSetProdDiscrete.{u, v} {A : U u} {B : U v}
+  (dA : Discrete.{u} A) (dB : Discrete.{v} B) : isSet.{max u v} (cSigma (_ : A) * B) :=
+  hedberg.{max u v} (decProd.{u, v} dA dB)
+
+theorem isSetList.{u} {A : U u} (dA : Discrete.{u} A) : isSet.{u} (cList A) :=
+  hedberg.{u} (decList.{u} dA)
+
+theorem isSetListNat : isSet.{0} (cList (cNat 0)) :=
+  isSetList.{0} decNat
+
+theorem isSetIntHedberg : isSet.{0} (cSum (cNat 0) (cNat 0)) :=
+  isSetSum.{0, 0} decNat decNat
+
+-- 5. Certified extractable Boolean equality tests backed by Hedberg `Dec` proofs
+def decToBool.{u} {A : U u} (d : Dec.{u} A) : Bool :=
+  match d with
+  | inl _ => true
+  | inr _ => false
+  end
+
+def eqNatBool (m : Nat) : Nat -> Bool :=
+  match m with
+  | zero =>
+      fun n =>
+        match n with
+        | zero => true
+        | succ _ => false
+        end
+  | succ m0 =>
+      fun n =>
+        match n with
+        | zero => false
+        | succ n0 => eqNatBool m0 n0
+        end
+  end
+
+theorem decSumMapBool.{u, v} {A : U u} {B : U v}
+  (f : A -> B) (g : (A -> Empty) -> (B -> Empty)) (w : Dec.{u} A) :
+  decToBool.{u} w = @decToBool.{v} B (match w with | inl a => inl (f a) | inr ne => inr (g ne) end) :=
+  match w with
+  | inl _ => <i> true
+  | inr _ => <i> false
+  end
+
+theorem eqNatBool_spec (m : Nat) : Pi (n : Nat) -> eqNatBool m n = decToBool.{0} (decNat m n) :=
+  match m with
+  | zero =>
+      fun n =>
+        match n with
+        | zero => <i> true
+        | succ _ => <i> false
+        end
+  | succ m0 =>
+      let ih : Pi (n : Nat) -> eqNatBool m0 n = decToBool.{0} (decNat m0 n) :=
+        eqNatBool_spec m0
+      in
+      fun n =>
+        match n with
+        | zero => <i> false
+        | succ n0 =>
+            trans
+              (ih n0)
+              (@decSumMapBool.{0, 0}
+                (cPathP (_. cNat 0) m0 n0)
+                (cPathP (_. cNat 0) (succ m0) (succ n0))
+                (fun p => ((<i> succ (p @ i)) : succ m0 = succ n0))
+                (fun ne p => ne (succInj p))
+                (decNat m0 n0))
+        end
+  end
+
+def eqListNatBool (xs : List Nat) : List Nat -> Bool :=
+  match xs with
+  | nil =>
+      fun ys =>
+        match ys with
+        | nil => true
+        | cons _ _ => false
+        end
+  | cons h1 t1 =>
+      fun ys =>
+        match ys with
+        | nil => false
+        | cons h2 t2 =>
+            match eqNatBool h1 h2 with
+            | true => eqListNatBool t1 t2
+            | false => false
+            end
+        end
+  end
+
+theorem decAndBool.{u, v, w} {A : U u} {B : U v} {C : U w}
+  (f : A -> B -> C)
+  (g1 : (A -> Empty) -> (C -> Empty))
+  (g2 : A -> (B -> Empty) -> (C -> Empty))
+  (wa : Dec.{u} A) (wb : Dec.{v} B) :
+  Path Bool
+    (match decToBool.{u} wa with | true => decToBool.{v} wb | false => false end)
+    (@decToBool.{w} C
+      (match wa with
+       | inl a => match wb with | inl b => inl (f a b) | inr nb => inr (g2 a nb) end
+       | inr na => inr (g1 na)
+       end)) :=
+  match wa with
+  | inl a =>
+      match wb return
+        (w0. Path Bool (decToBool.{v} w0)
+               (@decToBool.{w} C (match w0 with | inl b => inl (f a b) | inr nb => inr (g2 a nb) end))) with
+      | inl _ => <i> true
+      | inr _ => <i> false
+      end
+  | inr _ => <i> false
+  end
+
+theorem eqListNatBool_spec (xs : List Nat) :
+  Pi (ys : List Nat) -> eqListNatBool xs ys = decToBool.{0} (decList.{0} decNat xs ys) :=
+  match xs with
+  | nil =>
+      fun ys =>
+        match ys with
+        | nil => <i> true
+        | cons h t => <i> false
+        end
+  | cons h1 t1 =>
+      let ih : Pi (ys : List Nat) -> eqListNatBool t1 ys = decToBool.{0} (decList.{0} decNat t1 ys) :=
+        eqListNatBool_spec t1
+      in
+      fun ys =>
+        match ys with
+        | nil => <i> false
+        | cons h2 t2 =>
+            trans
+              (<i> match (eqNatBool_spec h1 h2) @ i with
+                   | true => (ih t2) @ i
+                   | false => false
+                   end)
+              (@decAndBool.{0, 0, 0}
+                (cPathP (_. cNat 0) h1 h2)
+                (cPathP (_. cList (cNat 0)) t1 t2)
+                (cPathP (_. cList (cNat 0)) (cons h1 t1) (cons h2 t2))
+                (fun ph pt => ((<i> cons (ph @ i) (pt @ i)) : cons h1 t1 = cons h2 t2))
+                (fun neh p => neh (consHeadInj.{0} p))
+                (fun _ net p => net (consTailInj.{0} p))
+                (decNat h1 h2)
+                (decList.{0} decNat t1 t2))
+        end
+  end
+
+def certDecEqNat (m n : Nat) : Sigma (b : Bool) * (b = decToBool.{0} (decNat m n)) :=
+  (eqNatBool m n, eqNatBool_spec m n)
+
+def certDecEqListNat (xs ys : List Nat) :
+  Sigma (b : Bool) * (b = decToBool.{0} (decList.{0} decNat xs ys)) :=
+  (eqListNatBool xs ys, eqListNatBool_spec xs ys)

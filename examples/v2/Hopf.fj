@@ -1,0 +1,171 @@
+module V2.Hopf
+
+import V2.Prelude
+import V2.Equiv
+import V2.LoopSpace
+
+-- ============================================================================
+-- The Cubical Hopf Fibration `Hopf : S² -> U 0` & Internal `π₂(S²) ≠ 0`
+-- Zero assumptions (`assumptions: []`)
+-- ============================================================================
+
+-- 1. Cartesian cubical circle rotation (`mulS1 : S1 -> S1 -> S1`) & equivalence
+def rotLoop (y : S1) : y = y :=
+  match y with
+  | base => loopPath
+  | loop j =>
+      <i> hcom S1 0 1
+        [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
+          k. split
+            [ i = 0 \/ i = 1 ->
+                split
+                  [ i = 0 -> loop j
+                  | i = 1 -> ((conn0.{0} loopPath) @ j) @ k
+                  ]
+            | j = 0 \/ j = 1 ->
+                split
+                  [ j = 0 -> loop i
+                  | j = 1 -> ((conn0.{0} loopPath) @ i) @ k
+                  ]
+            ]]
+        (((conn1.{0} loopPath) @ i) @ j)
+  end
+
+def mulS1 (x : S1) : S1 -> S1 :=
+  match x with
+  | base => fun y => y
+  | loop i => fun y => (rotLoop y) @ i
+  end
+
+theorem mulS1_base_left (y : S1) : mulS1 base y = y :=
+  <i> y
+
+theorem mulS1_base_right (x : S1) : mulS1 x base = x :=
+  match x with
+  | base => <i> base
+  | loop i => <j> loop i
+  end
+
+def rotIsEquiv (x : S1) :
+  Pi (y : S1) -> isContr.{0} (hfiber.{0, 0} (cS1 0) (cS1 0) (mulS1 x) y) :=
+  let e0 : Pi (y : S1) -> isContr.{0} (hfiber.{0, 0} (cS1 0) (cS1 0) (fun z => z) y) :=
+    snd (idEquiv.{0} (cS1 0))
+  in
+  match x with
+  | base => e0
+  | loop i =>
+      hcom (Pi (y : S1) -> isContr.{0} (hfiber.{0, 0} (cS1 0) (cS1 0) (mulS1 (loop i)) y)) 0 1
+        [i = 0 \/ i = 1 ->
+          k. split
+            [ i = 0 -> e0
+            | i = 1 ->
+                (isPropIsEquiv.{0, 0} (fun z => z)
+                  (coe (j. Pi (y : S1) -> isContr.{0} (hfiber.{0, 0} (cS1 0) (cS1 0) (mulS1 (loop j)) y)) 0 1 e0)
+                  e0) @ k
+            ]]
+        (coe (j. Pi (y : S1) -> isContr.{0} (hfiber.{0, 0} (cS1 0) (cS1 0) (mulS1 (loop j)) y)) 0 i e0)
+  end
+
+def rotEquiv (x : S1) : Equiv.{0, 0} (cS1 0) (cS1 0) :=
+  (mulS1 x, rotIsEquiv x)
+
+-- 2. The Hopf Fibration `Hopf : Susp S1 -> U 0` (`S¹ → TotalHopf → S²`)
+def Hopf (x : Susp S1) : U 0 :=
+  match x with
+  | north => cS1 0
+  | south => cS1 0
+  | merid s i => (ua.{0} (rotEquiv s)) @ i
+  end
+
+def TotalHopf : U 0 :=
+  cSigma (x : cSusp (cS1 0)) * Hopf x
+
+def hopfProj (w : TotalHopf) : Susp S1 :=
+  fst w
+
+theorem hopfTransportMerid (s y : S1) :
+  mulS1 s y = coe (i. Hopf (merid s i)) 0 1 y :=
+  uaBeta.{0} (rotEquiv s) y
+
+theorem hopfTransportBase (y : S1) :
+  y = coe (i. Hopf (merid base i)) 0 1 y :=
+  hopfTransportMerid base y
+
+-- 3. Surface clutching generator `surfMerid` of `π₂(S²)` & Hopf fiber monodromy
+def hopfMeridBase : Path (Susp S1) north south :=
+  <i> merid base i
+
+def surfMerid : Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase :=
+  <j> <i> merid (loop j) i
+
+def hopfBasePt : S1 :=
+  coe (i. Hopf (merid base i)) 0 1 base
+
+def hopfBasePath : base = hopfBasePt :=
+  hopfTransportMerid base base
+
+def hopfMonodromy (s : Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase) : base = base :=
+  <i> hcom S1 1 0
+        [i = 0 \/ i = 1 -> k. split [i = 0 -> hopfBasePath @ k | i = 1 -> hopfBasePath @ k]]
+        (coe (t. Hopf ((s @ i) @ t)) 0 1 base)
+
+theorem hopfMonodromy_surfMerid : loopPath = hopfMonodromy surfMerid :=
+  <m> <i> hcom S1 m 0
+        [i = 0 \/ i = 1 -> k. split [i = 0 -> hopfBasePath @ k | i = 1 -> hopfBasePath @ k]]
+        ((hopfTransportMerid (loop i) base) @ m)
+
+theorem hopfMonodromy_refl : reflBase = hopfMonodromy (<_> hopfMeridBase) :=
+  <m> <i> hcom S1 m 0
+        [i = 0 \/ i = 1 -> k. split [i = 0 -> hopfBasePath @ k | i = 1 -> hopfBasePath @ k]]
+        (hopfBasePath @ m)
+
+-- 4. Landmark Theorems: internal `π₂(S²) ≠ 0` (`surfMerid ≠ refl`) & non-triviality of `Hopf`
+theorem surfMerid_ne_refl
+  (h : Path (Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase) surfMerid (<_> hopfMeridBase)) :
+  Empty :=
+  loop_ne_refl
+    (trans
+      hopfMonodromy_surfMerid
+      (trans
+        (<i> hopfMonodromy (h @ i))
+        (sym hopfMonodromy_refl)))
+
+theorem hopf_not_const (h : Path (Susp S1 -> U 0) Hopf (fun _ => cS1 0)) : Empty :=
+  let baseLine : PathP (_. S1) hopfBasePt
+                   (coe (k. (h @ k) south) 1 0
+                     (coe (_. S1) 0 1 (coe (k. (h @ k) north) 0 1 base))) :=
+    <m> coe (k. (h @ k) south) m 0
+          (coe (t. (h @ m) (hopfMeridBase @ t)) 0 1
+            (coe (k. (h @ k) north) 0 m base))
+  in
+  let pLine : PathP (m. base = (baseLine @ m))
+                hopfBasePath
+                (coe (m. base = (baseLine @ m)) 0 1 hopfBasePath) :=
+    <m> coe (r. base = (baseLine @ r)) 0 m hopfBasePath
+  in
+  let mono : Pi (s : Path (Path (Susp S1) north south) hopfMeridBase hopfMeridBase) ->
+               PathP (_. (base = base))
+                 (hopfMonodromy s)
+                 (<i> hcom S1 1 0
+                        [i = 0 \/ i = 1 -> k. split [i = 0 -> (pLine @ 1) @ k | i = 1 -> (pLine @ 1) @ k]]
+                        (baseLine @ 1)) :=
+    fun s =>
+      <m> <i> hcom S1 1 0
+                [i = 0 \/ i = 1 -> k. split [i = 0 -> (pLine @ m) @ k | i = 1 -> (pLine @ m) @ k]]
+                (coe (k. (h @ k) south) m 0
+                  (coe (t. (h @ m) ((s @ i) @ t)) 0 1
+                    (coe (k. (h @ k) north) 0 m base)))
+  in
+  loop_ne_refl
+    (trans
+      hopfMonodromy_surfMerid
+      (trans
+        (trans (mono surfMerid) (sym (mono (<_> hopfMeridBase))))
+        (sym hopfMonodromy_refl)))
+
+-- 5. Winding number of the Hopf monodromy (`+1`) & certified native extraction
+theorem hopfWinding_eq_pos1 : winding (hopfMonodromy surfMerid) = inl (succ zero) :=
+  sym (<i> winding (hopfMonodromy_surfMerid @ i))
+
+def certHopfWinding : Sigma (z : Sum Nat Nat) * (z = winding (hopfMonodromy surfMerid)) :=
+  (inl (succ zero), sym hopfWinding_eq_pos1)

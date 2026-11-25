@@ -1,0 +1,250 @@
+module V2.Equiv
+
+import V2.Prelude
+
+-- ============================================================================
+-- Equivalence Algebra, Retracts, H-Level Closure & Propositional Univalence
+-- Zero assumptions (`assumptions: []`)
+-- ============================================================================
+
+-- 1. Equivalence projections & pointwise inverse laws
+def equivFun.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) : A -> B :=
+  fst e
+
+def equivInv.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) : B -> A :=
+  fun y => fst (fst ((snd e) y))
+
+def equivSec.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (y : B) :
+  equivFun.{u, v} e (equivInv.{u, v} e y) = y :=
+  snd (fst ((snd e) y))
+
+def equivRet.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (x : A) :
+  equivInv.{u, v} e (equivFun.{u, v} e x) = x :=
+  <i> fst (((snd ((snd e) (equivFun.{u, v} e x))) (x, <i> equivFun.{u, v} e x)) @ i)
+
+-- 2. Retracts & h-level closure (`isContr`, `isProp`, `isSet`)
+def Retract.{u, v} (A : U u) (B : U v) : U (max u v) :=
+  cSigma (r : cPi (_ : B) -> A) *
+  cSigma (s : cPi (_ : A) -> B) *
+  cPi (x : A) -> cPathP (_. A) (r (s x)) x
+
+def retractIsContr.{u, v} {A : U u} {B : U v}
+  (ret : Retract.{u, v} A B) (cB : isContr.{v} B) : isContr.{u} A :=
+  let r : B -> A := fst ret in
+  let s : A -> B := fst (snd ret) in
+  let h : Pi (x : A) -> r (s x) = x := snd (snd ret) in
+  (r (fst cB),
+   fun x => trans.{u} (ap.{v, u} r ((snd cB) (s x))) (h x))
+
+theorem retractIsProp.{u, v} {A : U u} {B : U v}
+  (ret : Retract.{u, v} A B) (hB : isProp.{v} B) : isProp.{u} A :=
+  let r : B -> A := fst ret in
+  let s : A -> B := fst (snd ret) in
+  let h : Pi (x : A) -> r (s x) = x := snd (snd ret) in
+  fun x y => trans.{u} (sym.{u} (h x)) (trans.{u} (ap.{v, u} r (hB (s x) (s y))) (h y))
+
+def retractPath.{u, v} {A : U u} {B : U v}
+  (ret : Retract.{u, v} A B) (x y : A) :
+  Retract.{u, v} (cPathP (_. A) x y) (cPathP (_. B) ((fst (snd ret)) x) ((fst (snd ret)) y)) :=
+  let r : B -> A := fst ret in
+  let s : A -> B := fst (snd ret) in
+  let h : Pi (a : A) -> r (s a) = a := snd (snd ret) in
+  (fun q => <i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> (h x) @ j | i = 1 -> (h y) @ j]] (r (q @ i)),
+   (fun p => <i> s (p @ i),
+    fun p => <k> <i> hcom A k 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> (h x) @ j | i = 1 -> (h y) @ j]] ((h (p @ i)) @ k)))
+
+theorem retractIsSet.{u, v} {A : U u} {B : U v}
+  (ret : Retract.{u, v} A B) (hB : isSet.{v} B) : isSet.{u} A :=
+  fun x y => retractIsProp.{u, v} (retractPath.{u, v} ret x y) (hB ((fst (snd ret)) x) ((fst (snd ret)) y))
+
+def equivToRetract.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) : Retract.{u, v} A B :=
+  (equivInv.{u, v} e, (equivFun.{u, v} e, equivRet.{u, v} e))
+
+def equivToRetractInv.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) : Retract.{v, u} B A :=
+  (equivFun.{u, v} e, (equivInv.{u, v} e, equivSec.{u, v} e))
+
+theorem equivIsContr.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (cA : isContr.{u} A) : isContr.{v} B :=
+  retractIsContr.{v, u} (equivToRetractInv.{u, v} e) cA
+
+theorem equivIsProp.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (hA : isProp.{u} A) : isProp.{v} B :=
+  retractIsProp.{v, u} (equivToRetractInv.{u, v} e) hA
+
+theorem equivIsSet.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) (hA : isSet.{u} A) : isSet.{v} B :=
+  retractIsSet.{v, u} (equivToRetractInv.{u, v} e) hA
+
+-- 3. Contractible Σ-closure & propositionality of `isContr`, `isProp`, `isSet`, `isEquiv`
+def isContrSigma.{u, v} {A : U u} {B : A -> U v}
+  (cA : isContr.{u} A) (cB : Pi (x : A) -> isContr.{v} (B x)) :
+  isContr.{max u v} (cSigma (x : A) * B x) :=
+  ((fst cA, fst (cB (fst cA))),
+   fun p =>
+     let p1 : fst cA = fst p := (snd cA) (fst p) in
+     <i> (p1 @ i,
+          hcom (B (p1 @ i)) 0 1
+            [i = 0 \/ i = 1 ->
+              k. split
+                [ i = 0 -> fst (cB (fst cA))
+                | i = 1 ->
+                    (trans.{v}
+                      (sym.{v} ((snd (cB (fst p))) (coe (j. B (p1 @ j)) 0 1 (fst (cB (fst cA))))))
+                      ((snd (cB (fst p))) (snd p))) @ k
+                ]]
+            (coe (j. B (p1 @ j)) 0 i (fst (cB (fst cA))))))
+
+theorem isPropIsContr.{u} {A : U u} : isProp.{u} (isContr.{u} A) :=
+  fun c1 c2 =>
+    <i> (((snd c1) (fst c2)) @ i,
+         fun x =>
+           <j> hcom A 0 1
+                 [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
+                   k. split
+                     [ i = 0 \/ i = 1 ->
+                         split
+                           [ i = 0 -> ((snd c1) (((snd c1) x) @ j)) @ k
+                           | i = 1 -> ((snd c1) (((snd c2) x) @ j)) @ k
+                           ]
+                     | j = 0 \/ j = 1 ->
+                         split
+                           [ j = 0 -> ((snd c1) (((snd c1) (fst c2)) @ i)) @ k
+                           | j = 1 -> ((snd c1) x) @ k
+                           ]
+                     ]]
+                 (fst c1))
+
+theorem isPropIsProp.{u} {A : U u} : isProp.{u} (isProp.{u} A) :=
+  fun h1 h2 => <i> fun x y => (isSetOfIsProp.{u} h1 x y (h1 x y) (h2 x y)) @ i
+
+theorem isPropIsSet.{u} {A : U u} : isProp.{u} (isSet.{u} A) :=
+  fun h1 h2 => <i> fun x y => (isPropIsProp.{u} (h1 x y) (h2 x y)) @ i
+
+theorem isPropIsEquiv.{u, v} {A : U u} {B : U v} (f : A -> B) :
+  isProp.{max u v} (cPi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B f y)) :=
+  fun e1 e2 => <i> fun y => (isPropIsContr.{max u v} (e1 y) (e2 y)) @ i
+
+theorem equivPath.{u, v} {A : U u} {B : U v} {e1 e2 : Equiv.{u, v} A B}
+  (h : fst e1 = fst e2) : e1 = e2 :=
+  <i> (h @ i,
+       hcom (Pi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B (h @ i) y)) 0 1
+         [i = 0 \/ i = 1 ->
+           k. split
+             [ i = 0 -> snd e1
+             | i = 1 ->
+                 (isPropIsEquiv.{u, v} (fst e2)
+                   (coe (j. Pi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B (h @ j) y)) 0 1 (snd e1))
+                   (snd e2)) @ k
+             ]]
+         (coe (j. Pi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B (h @ j) y)) 0 i (snd e1)))
+
+theorem isPropEquivProp.{u, v} {P : U u} {Q : U v} (hQ : isProp.{v} Q) :
+  isProp.{max u v} (Equiv.{u, v} P Q) :=
+  fun e1 e2 => equivPath.{u, v} (<i> fun x => (hQ ((fst e1) x) ((fst e2) x)) @ i)
+
+-- 4. Full Equivalence Algebra: `pathToEquiv`, `compEquiv`, `invEquiv`, `uaIdEquiv`
+def pathToEquiv.{u} {A B : U u} (P : Path (U u) A B) : Equiv.{u, u} A B :=
+  coe (i. Equiv.{u, u} A (P @ i)) 0 1 (idEquiv.{u} A)
+
+def compEquiv.{u, v, w} {A : U u} {B : U v} {C : U w}
+  (e1 : Equiv.{u, v} A B) (e2 : Equiv.{v, w} B C) : Equiv.{u, w} A C :=
+  let f : A -> B := fst e1 in
+  let g : B -> C := fst e2 in
+  (fun x => g (f x),
+   fun z =>
+     let retFib : Retract.{max u w, max u (max v w)}
+           (hfiber.{u, w} A C (fun x => g (f x)) z)
+           (cSigma (w : hfiber.{v, w} B C g z) * hfiber.{u, v} A B f (fst w)) :=
+       (fun pair =>
+          (fst (snd pair),
+           coe (i. g ((snd (snd pair)) @ i) = z) 1 0 (snd (fst pair))),
+        (fun fib => ((f (fst fib), snd fib), (fst fib, <i> f (fst fib))),
+         fun fib =>
+           let p : Path (hfiber.{u, w} A C (fun x => g (f x)) z)
+                     fib (fst fib, coe (_. g (f (fst fib)) = z) 1 0 (snd fib)) :=
+             <i> (fst fib, coe (_. g (f (fst fib)) = z) i 0 (snd fib))
+           in
+           sym.{max u w} p))
+     in
+     retractIsContr.{max u w, max u (max v w)} retFib
+       (@isContrSigma.{max v w, max u v}
+         (hfiber.{v, w} B C g z)
+         (fun w => hfiber.{u, v} A B f (fst w))
+         ((snd e2) z)
+         (fun w => (snd e1) (fst w))))
+
+def liftEquivInv.{u, v} (A : U u) : Equiv.{max u v, u} (Lift.{u, v} A) A :=
+  haEquiv.{max u v, u}
+    (fun (p : Lift.{u, v} A) => fst p)
+    (fun (x : A) => (x, tt))
+    (fun (x : A) => <i> x)
+    (fun (p : Lift.{u, v} A) => <i> (fst p, tt))
+    (fun (p : Lift.{u, v} A) => <j> <i> fst p)
+
+def invEquivSame.{u} {A B : U u} (e : Equiv.{u, u} A B) : Equiv.{u, u} B A :=
+  pathToEquiv.{u} (sym.{succ u} (ua.{u} e))
+
+def invEquiv.{u, v} {A : U u} {B : U v} (e : Equiv.{u, v} A B) : Equiv.{v, u} B A :=
+  let eLift : Equiv.{max u v, max u v} (Lift.{u, v} A) (Lift.{v, u} B) :=
+    compEquiv.{max u v, v, max u v}
+      (compEquiv.{max u v, u, v} (liftEquivInv.{u, v} A) e)
+      (liftEquiv.{v, u} B)
+  in
+  compEquiv.{v, max u v, u}
+    (compEquiv.{v, max u v, max u v} (liftEquiv.{v, u} B) (invEquivSame.{max u v} eLift))
+    (liftEquivInv.{u, v} A)
+
+theorem uaIdEquiv.{u} (A : U u) : ua.{u} (idEquiv.{u} A) = (<i> A) :=
+  <j> <i>
+    cGlue
+      [(i = 0 \/ i = 1) \/ j = 1 ->
+        (split [i = 0 \/ i = 1 -> A | j = 1 -> A],
+         split [i = 0 \/ i = 1 -> idEquiv.{u} A | j = 1 -> idEquiv.{u} A])]
+      A
+
+-- 5. Propositional Univalence, `HProp.{u}` and `HSet.{u}`
+def HProp.{u} : U (succ u) :=
+  cSigma (A : cU (succ u) u) * isProp.{u} A
+
+def HSet.{u} : U (succ u) :=
+  cSigma (A : cU (succ u) u) * isSet.{u} A
+
+def propUnivalence.{u} {P Q : U u}
+  (hP : isProp.{u} P) (hQ : isProp.{u} Q)
+  (f : P -> Q) (g : Q -> P) : Path (U u) P Q :=
+  ua.{u} (propEquiv.{u, u} hP hQ f g)
+
+theorem hpropPath.{u} {P Q : HProp.{u}}
+  (f : fst P -> fst Q) (g : fst Q -> fst P) : P = Q :=
+  let pA : Path (U u) (fst P) (fst Q) :=
+    propUnivalence.{u} (snd P) (snd Q) f g
+  in
+  <i> (pA @ i,
+       hcom (isProp.{u} (pA @ i)) 0 1
+         [i = 0 \/ i = 1 ->
+           k. split
+             [ i = 0 -> snd P
+             | i = 1 ->
+                 (isPropIsProp.{u}
+                   (coe (j. isProp.{u} (pA @ j)) 0 1 (snd P))
+                   (snd Q)) @ k
+             ]]
+         (coe (j. isProp.{u} (pA @ j)) 0 i (snd P)))
+
+theorem hsetPath.{u} {A B : HSet.{u}} (e : Equiv.{u, u} (fst A) (fst B)) : A = B :=
+  let pA : Path (U u) (fst A) (fst B) := ua.{u} e in
+  <i> (pA @ i,
+       hcom (isSet.{u} (pA @ i)) 0 1
+         [i = 0 \/ i = 1 ->
+           k. split
+             [ i = 0 -> snd A
+             | i = 1 ->
+                 (isPropIsSet.{u}
+                   (coe (j. isSet.{u} (pA @ j)) 0 1 (snd A))
+                   (snd B)) @ k
+             ]]
+         (coe (j. isSet.{u} (pA @ j)) 0 i (snd A)))
+
+-- 6. Concrete certified extraction using `compEquiv` / `ua` on `negEquiv`
+def negCompNeg : Equiv.{0, 0} Bool Bool :=
+  compEquiv.{0, 0, 0} negEquiv negEquiv
+
+def certCompNeg (b : Bool) : Sigma (r : Bool) * (r = b) :=
+  ((equivFun.{0, 0} negCompNeg) b, notInvol b)

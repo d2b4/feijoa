@@ -1065,8 +1065,8 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 
-echo "  -> Testing M5.5+M6.2+M6.4+M6.9+M6.14 flagship examples/v2/ library (incl. Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
-for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj; do
+echo "  -> Testing flagship examples/v2/ library (10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj examples/v2/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj; do
   lake exe feijoa check --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
 import json, sys
@@ -1124,6 +1124,33 @@ if sys.argv[2].endswith("Identity.fj"):
     assert "V2.Identity.uaId" in names and "V2.Identity.uaId_beta" in names, names
     assert "V2.Identity.loop_ne_refl_id" in names, names
     assert "V2.Identity.certIdAdd" in names and "V2.Identity.certIdNotByUA" in names, names
+if sys.argv[2].endswith("Equiv.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["V2.Prelude", "V2.Equiv"], d["modules"]
+    assert "V2.Equiv.Retract" in names and "V2.Equiv.retractIsSet" in names, names
+    assert "V2.Equiv.isPropIsContr" in names and "V2.Equiv.isPropIsProp" in names, names
+    assert "V2.Equiv.isPropIsSet" in names and "V2.Equiv.isPropIsEquiv" in names, names
+    assert "V2.Equiv.compEquiv" in names and "V2.Equiv.invEquiv" in names, names
+    assert "V2.Equiv.uaIdEquiv" in names and "V2.Equiv.propUnivalence" in names, names
+    assert "V2.Equiv.hpropPath" in names and "V2.Equiv.hsetPath" in names, names
+    assert "V2.Equiv.certCompNeg" in names, names
+if sys.argv[2].endswith("Hedberg.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["V2.Prelude", "V2.Hedberg"], d["modules"]
+    assert "V2.Hedberg.isSetOfConstEndo" in names and "V2.Hedberg.hedberg" in names, names
+    assert "V2.Hedberg.decBool" in names and "V2.Hedberg.decNat" in names, names
+    assert "V2.Hedberg.decSum" in names and "V2.Hedberg.decProd" in names, names
+    assert "V2.Hedberg.decList" in names and "V2.Hedberg.isSetList" in names, names
+    assert "V2.Hedberg.isSetListNat" in names and "V2.Hedberg.certDecEqNat" in names, names
+    assert "V2.Hedberg.certDecEqListNat" in names, names
+if sys.argv[2].endswith("Hopf.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["V2.Prelude", "V2.Equiv", "V2.LoopSpace", "V2.Hopf"], d["modules"]
+    assert "V2.Hopf.mulS1" in names and "V2.Hopf.rotEquiv" in names, names
+    assert "V2.Hopf.Hopf" in names and "V2.Hopf.TotalHopf" in names, names
+    assert "V2.Hopf.hopfTransportMerid" in names and "V2.Hopf.hopfMonodromy_surfMerid" in names, names
+    assert "V2.Hopf.surfMerid_ne_refl" in names and "V2.Hopf.hopf_not_const" in names, names
+    assert "V2.Hopf.hopfWinding_eq_pos1" in names and "V2.Hopf.certHopfWinding" in names, names
 PY
   # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
   set +e
@@ -1136,7 +1163,7 @@ PY
   fi
 done
 
-# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 7 `examples/v2/` modules
+# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 10 `examples/v2/` modules
 mkdir -p "$scratch/v2_emitted"
 lake exe feijoa check --emit-v1 examples/v2/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
 lake exe feijoa check --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
@@ -1145,12 +1172,18 @@ lake exe feijoa check --emit-v1 examples/v2/Suspension.fj > "$scratch/v2_emitted
 lake exe feijoa check --emit-v1 examples/v2/Truncation.fj > "$scratch/v2_emitted/Truncation.fj"
 lake exe feijoa check --emit-v1 examples/v2/UniversePoly.fj > "$scratch/v2_emitted/UniversePoly.fj"
 lake exe feijoa check --emit-v1 examples/v2/Identity.fj > "$scratch/v2_emitted/Identity.fj"
+lake exe feijoa check --emit-v1 examples/v2/Equiv.fj > "$scratch/v2_emitted/Equiv.fj"
+lake exe feijoa check --emit-v1 examples/v2/Hedberg.fj > "$scratch/v2_emitted/Hedberg.fj"
+lake exe feijoa check --emit-v1 examples/v2/Hopf.fj > "$scratch/v2_emitted/Hopf.fj"
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/NatList.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/LoopSpace.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Suspension.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Truncation.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/UniversePoly.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Identity.fj" > /dev/null
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Equiv.fj" > /dev/null
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Hedberg.fj" > /dev/null
+lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Hopf.fj" > /dev/null
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
 lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
@@ -1177,6 +1210,14 @@ lake exe feijoa extract --verify examples/v2/Identity.fj --entry V2.Identity.cer
 lake env lean "$scratch/VerifyV2IdAdd.lean"
 lake exe feijoa extract --verify examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/VerifyV2IdNotByUA.lean"
 lake env lean "$scratch/VerifyV2IdNotByUA.lean"
+lake exe feijoa extract --verify examples/v2/Equiv.fj --entry V2.Equiv.certCompNeg --output "$scratch/VerifyV2CompNeg.lean"
+lake env lean "$scratch/VerifyV2CompNeg.lean"
+lake exe feijoa extract --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/VerifyV2DecEqNat.lean"
+lake env lean "$scratch/VerifyV2DecEqNat.lean"
+lake exe feijoa extract --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/VerifyV2DecEqListNat.lean"
+lake env lean "$scratch/VerifyV2DecEqListNat.lean"
+lake exe feijoa extract --verify examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/VerifyV2HopfWind.lean"
+lake env lean "$scratch/VerifyV2HopfWind.lean"
 
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
 lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
@@ -1192,11 +1233,15 @@ lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.cert
 lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/V2PolyLiftNat.lean"
 lake exe feijoa extract examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/V2IdAdd.lean"
 lake exe feijoa extract examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/V2IdNotByUA.lean"
+lake exe feijoa extract examples/v2/Equiv.fj --entry V2.Equiv.certCompNeg --output "$scratch/V2CompNeg.lean"
+lake exe feijoa extract examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/V2DecEqNat.lean"
+lake exe feijoa extract examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/V2DecEqListNat.lean"
+lake exe feijoa extract examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/V2HopfWind.lean"
 
 (
   cd "$scratch"
   unset LEAN_PATH LEAN_SRC_PATH
-  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth V2TruncBit V2TruncTwo V2PolyUA V2PolyLiftNat V2IdAdd V2IdNotByUA; do
+  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth V2TruncBit V2TruncTwo V2PolyUA V2PolyLiftNat V2IdAdd V2IdNotByUA V2CompNeg V2DecEqNat V2DecEqListNat V2HopfWind; do
     lean -c "${name}.c" "${name}.lean"
     leanc -o "$name" "${name}.c"
   done
@@ -1218,8 +1263,15 @@ lake exe feijoa extract examples/v2/Identity.fj --entry V2.Identity.certIdNotByU
   out_id_add="$(./V2IdAdd '[500000, 1]')"
   out_id_not_t="$(./V2IdNotByUA '[true]')"
   out_id_not_f="$(./V2IdNotByUA '[false]')"
-  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" || "$out_id_add" != "500001" || "$out_id_not_t" != "false" || "$out_id_not_f" != "true" ]]; then
-    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift id_add=$out_id_add id_not=$out_id_not_t/$out_id_not_f" >&2
+  out_cn_t="$(./V2CompNeg '[true]')"
+  out_cn_f="$(./V2CompNeg '[false]')"
+  out_dn_t="$(./V2DecEqNat '[42, 42]')"
+  out_dn_f="$(./V2DecEqNat '[42, 43]')"
+  out_dl_t="$(./V2DecEqListNat '[[1, 2, 3], [1, 2, 3]]')"
+  out_dl_f="$(./V2DecEqListNat '[[1, 2, 3], [1, 2, 4]]')"
+  out_hw="$(./V2HopfWind '[]')"
+  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" || "$out_id_add" != "500001" || "$out_id_not_t" != "false" || "$out_id_not_f" != "true" || "$out_cn_t" != "true" || "$out_cn_f" != "false" || "$out_dn_t" != "true" || "$out_dn_f" != "false" || "$out_dl_t" != "true" || "$out_dl_f" != "false" || "$out_hw" != '{"inl":1}' ]]; then
+    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift id_add=$out_id_add id_not=$out_id_not_t/$out_id_not_f cn=$out_cn_t/$out_cn_f dn=$out_dn_t/$out_dn_f dl=$out_dl_t/$out_dl_f hw=$out_hw" >&2
     exit 1
   fi
 )

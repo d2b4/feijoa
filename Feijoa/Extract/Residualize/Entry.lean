@@ -307,7 +307,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := 
               | some es => do
                   let res ← lowerTm liftBool fuel S [entry] .nil body (some A')
                   let ir ← expectIR es.toIRTy res
-                  .ok { sig := es, shape := sh, ir := ir }
+                  .ok { sig := es, shape := sh, ir := ir.optCase }
 
 /-- Top-level Stage 1 extractor (strict mode, `liftBool = false`). -/
 def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=
@@ -372,7 +372,8 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               have hRelA := ExtRelSh.conv hAA'.sym hRelA'
               rw [← hShEq] at hRelA' hRelA
               rw [hEqIR] at hToIR
-              exact ⟨A', rfl, hNoE, hF2, hShEq, hToIR, hRelA', hRelA⟩
+              exact ⟨A', rfl, hNoE, hF2, hShEq, hToIR, by rw [IRExpr.eval_optCase]; exact hRelA',
+                by rw [IRExpr.eval_optCase]; exact hRelA⟩
 
 /-- **General Proof-Erased Extraction Soundness (`extractToIRWith`, strictly `[propext, Quot.sound]`):**
     Covers direct `DataTy` functions, proof-carrying certified functions, `F3` `Glue`/`ua`

@@ -359,6 +359,8 @@ inductive IRExpr : List IRTy → IRTy → Type where
   | succ {Γ : List IRTy} : IRExpr Γ .nat → IRExpr Γ .nat
   | ite {Γ : List IRTy} {A : IRTy} :
       IRExpr Γ .bool → IRExpr Γ A → IRExpr Γ A → IRExpr Γ A
+  | natCase {Γ : List IRTy} {A : IRTy} :
+      IRExpr Γ A → IRExpr (.nat :: Γ) A → IRExpr Γ .nat → IRExpr Γ A
   | natFold {Γ : List IRTy} {A : IRTy} :
       IRExpr Γ A → IRExpr (A :: .nat :: Γ) A → IRExpr Γ .nat → IRExpr Γ A
   | pair {Γ : List IRTy} {A B : IRTy} :
@@ -376,6 +378,8 @@ inductive IRExpr : List IRTy → IRTy → Type where
   | nil {Γ : List IRTy} {A : IRTy} : IRExpr Γ (.list A)
   | cons {Γ : List IRTy} {A : IRTy} :
       IRExpr Γ A → IRExpr Γ (.list A) → IRExpr Γ (.list A)
+  | listCase {Γ : List IRTy} {A B : IRTy} :
+      IRExpr Γ B → IRExpr (.list A :: A :: Γ) B → IRExpr Γ (.list A) → IRExpr Γ B
   | listFold {Γ : List IRTy} {A B : IRTy} :
       IRExpr Γ B → IRExpr (B :: .list A :: A :: Γ) B → IRExpr Γ (.list A) → IRExpr Γ B
   | lam {Γ : List IRTy} {A B : IRTy} :
@@ -394,6 +398,7 @@ def IRExpr.eval {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → EnvIR Γ → A.den
   | .nLit n, _ => n
   | .succ e, ρ => Nat.succ (e.eval ρ)
   | .ite c t e, ρ => if c.eval ρ then t.eval ρ else e.eval ρ
+  | .natCase z s n, ρ => Nat.casesOn (n.eval ρ) (z.eval ρ) (fun k => s.eval (k, ρ))
   | .natFold z s n, ρ => natFoldHost (z.eval ρ) (fun k ih => s.eval (ih, k, ρ)) (n.eval ρ)
   | .pair a b, ρ => (a.eval ρ, b.eval ρ)
   | .fst p, ρ => (p.eval ρ).1
@@ -406,6 +411,7 @@ def IRExpr.eval {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → EnvIR Γ → A.den
       | .inr b => v.eval (b, ρ)
   | .nil, _ => []
   | .cons h t, ρ => h.eval ρ :: t.eval ρ
+  | .listCase z c xs, ρ => List.casesOn (xs.eval ρ) (z.eval ρ) (fun h t => c.eval (t, h, ρ))
   | .listFold z c xs, ρ => listFoldHost (z.eval ρ) (fun h t ih => c.eval (ih, t, h, ρ)) (xs.eval ρ)
   | .lam body, ρ => fun x => body.eval (x, ρ)
   | .app f u, ρ => f.eval ρ (u.eval ρ)
@@ -427,6 +433,7 @@ def IRExpr.rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ) : IRExpr Γ A
   | .nLit n => .nLit n
   | .succ e => .succ (e.rename r)
   | .ite c t e => .ite (c.rename r) (t.rename r) (e.rename r)
+  | .natCase z s n => .natCase (z.rename r) (s.rename r.lift) (n.rename r)
   | .natFold z s n => .natFold (z.rename r) (s.rename (IRRen.lift (IRRen.lift r))) (n.rename r)
   | .pair a b => .pair (a.rename r) (b.rename r)
   | .fst p => .fst (p.rename r)
@@ -436,6 +443,8 @@ def IRExpr.rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ) : IRExpr Γ A
   | .sumCase u v s => .sumCase (u.rename r.lift) (v.rename r.lift) (s.rename r)
   | .nil => .nil
   | .cons h t => .cons (h.rename r) (t.rename r)
+  | .listCase z c xs =>
+      .listCase (z.rename r) (c.rename (IRRen.lift (IRRen.lift r))) (xs.rename r)
   | .listFold z c xs =>
       .listFold (z.rename r) (c.rename (IRRen.lift (IRRen.lift (IRRen.lift r)))) (xs.rename r)
   | .lam body => .lam (body.rename r.lift)
@@ -451,6 +460,13 @@ theorem IRExpr.eval_rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ)
   | unitLit | bLit _ | nLit _ => rfl
   | succ e ih => simp only [rename, eval, ih r hρ]
   | ite c t e ihc iht ihe => simp only [rename, eval, ihc r hρ, iht r hρ, ihe r hρ]
+  | natCase z s n ihz ihs ihn =>
+      simp only [rename, eval, ihn r hρ]
+      cases n.eval ρΓ with
+      | zero => exact ihz r hρ
+      | succ k =>
+          refine ihs r.lift ?_
+          intro B m; cases m with | here => rfl | there m => exact hρ m
   | natFold z s n ihz ihs ihn =>
       simp only [rename, eval, ihz r hρ, ihn r hρ]
       congr 1
@@ -479,6 +495,19 @@ theorem IRExpr.eval_rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ)
           intro B m; cases m with | here => rfl | there m => exact hρ m
   | nil => rfl
   | cons h t ihh iht => simp only [rename, eval, ihh r hρ, iht r hρ]
+  | listCase z c xs ihz ihc ihxs =>
+      simp only [rename, eval, ihxs r hρ]
+      cases xs.eval ρΓ with
+      | nil => exact ihz r hρ
+      | cons h t =>
+          refine ihc (IRRen.lift (IRRen.lift r)) ?_
+          intro B m
+          cases m with
+          | here => rfl
+          | there m =>
+              cases m with
+              | here => rfl
+              | there m => exact hρ m
   | listFold z c xs ihz ihc ihxs =>
       simp only [rename, eval, ihz r hρ, ihxs r hρ]
       congr 1
@@ -525,5 +554,311 @@ def IRExpr.weakenClosed {Γ : List IRTy} {A : IRTy} (e : IRExpr [] A) : IRExpr �
 theorem IRExpr.eval_weakenClosed {Γ : List IRTy} {A : IRTy} (e : IRExpr [] A) (ρ : EnvIR Γ) :
     (e.weakenClosed (Γ := Γ)).eval ρ = e.eval () :=
   e.eval_rename IRRen.ofNil (fun {_} m => by cases m)
+
+/-! ## 6. Verified `O(1)` Non-Recursive Case-Split Specialization (`optCase`) -/
+
+/-- Partial well-typed renaming between `CoreIR` contexts (`Γ ⇀ Δ`). -/
+abbrev IRPRen (Δ Γ : List IRTy) := ∀ {A : IRTy}, IRMem Γ A → Option (IRMem Δ A)
+
+def IRPRen.lift {Δ Γ : List IRTy} {B : IRTy} (r : IRPRen Δ Γ) : IRPRen (B :: Δ) (B :: Γ)
+  | _, .here => some .here
+  | _, .there m => (r m).map .there
+
+/-- Partial renaming dropping binder `0` (`X :: Γ ⇀ Γ`), failing iff binder `0` is referenced. -/
+def IRPRen.drop0 {Γ : List IRTy} {X : IRTy} : IRPRen Γ (X :: Γ)
+  | _, .here => none
+  | _, .there m => some m
+
+private def optMap {α β : Type} (f : α → β) : Option α → Option β
+  | none => none
+  | some a => some (f a)
+
+private def optBind {α β : Type} (o : Option α) (f : α → Option β) : Option β :=
+  match o with
+  | none => none
+  | some a => f a
+
+/-- Structurally recursive partial renaming on `IRExpr` (no `WellFounded.fix`; reduces by `rfl`). -/
+def IRExpr.prename {Δ Γ : List IRTy} {A : IRTy} (r : IRPRen Δ Γ) : IRExpr Γ A → Option (IRExpr Δ A)
+  | .var m => optMap .var (r m)
+  | .unitLit => some .unitLit
+  | .bLit b => some (.bLit b)
+  | .nLit n => some (.nLit n)
+  | .succ e => optMap .succ (e.prename r)
+  | .ite c t e =>
+      optBind (c.prename r) fun c' =>
+      optBind (t.prename r) fun t' =>
+      optMap (IRExpr.ite c' t') (e.prename r)
+  | .natCase z s n =>
+      optBind (z.prename r) fun z' =>
+      optBind (s.prename r.lift) fun s' =>
+      optMap (IRExpr.natCase z' s') (n.prename r)
+  | .natFold z s n =>
+      optBind (z.prename r) fun z' =>
+      optBind (s.prename (IRPRen.lift (IRPRen.lift r))) fun s' =>
+      optMap (IRExpr.natFold z' s') (n.prename r)
+  | .pair a b =>
+      optBind (a.prename r) fun a' =>
+      optMap (IRExpr.pair a') (b.prename r)
+  | .fst p => optMap .fst (p.prename r)
+  | .snd p => optMap .snd (p.prename r)
+  | .inl a => optMap .inl (a.prename r)
+  | .inr b => optMap .inr (b.prename r)
+  | .sumCase u v s =>
+      optBind (u.prename r.lift) fun u' =>
+      optBind (v.prename r.lift) fun v' =>
+      optMap (IRExpr.sumCase u' v') (s.prename r)
+  | .nil => some .nil
+  | .cons h t =>
+      optBind (h.prename r) fun h' =>
+      optMap (IRExpr.cons h') (t.prename r)
+  | .listCase z c xs =>
+      optBind (z.prename r) fun z' =>
+      optBind (c.prename (IRPRen.lift (IRPRen.lift r))) fun c' =>
+      optMap (IRExpr.listCase z' c') (xs.prename r)
+  | .listFold z c xs =>
+      optBind (z.prename r) fun z' =>
+      optBind (c.prename (IRPRen.lift (IRPRen.lift (IRPRen.lift r)))) fun c' =>
+      optMap (IRExpr.listFold z' c') (xs.prename r)
+  | .lam body => optMap .lam (body.prename r.lift)
+  | .app f u =>
+      optBind (f.prename r) fun f' =>
+      optMap (IRExpr.app f') (u.prename r)
+  | .letIn e body =>
+      optBind (e.prename r) fun e' =>
+      optMap (IRExpr.letIn e') (body.prename r.lift)
+
+private theorem optBind_some {α β : Type} {o : Option α} {f : α → Option β} {b : β}
+    (h : optBind o f = some b) : ∃ a, o = some a ∧ f a = some b := by
+  cases o with
+  | none => cases h
+  | some a => exact ⟨a, rfl, h⟩
+
+private theorem optMap_some {α β : Type} {o : Option α} {f : α → β} {b : β}
+    (h : optMap f o = some b) : ∃ a, o = some a ∧ f a = b := by
+  cases o with
+  | none => cases h
+  | some a => cases h; exact ⟨a, rfl, rfl⟩
+
+private theorem pr_lift_ok {Δ Γ : List IRTy} {X : IRTy} {r : IRPRen Δ Γ}
+    {ρΔ : EnvIR Δ} {ρΓ : EnvIR Γ}
+    (hρ : ∀ {B} (m : IRMem Γ B) (m' : IRMem Δ B), r m = some m' → EnvIR.get m' ρΔ = EnvIR.get m ρΓ)
+    (x : X.denote) :
+    ∀ {B} (m : IRMem (X :: Γ) B) (m' : IRMem (X :: Δ) B),
+      r.lift m = some m' → EnvIR.get m' (x, ρΔ) = EnvIR.get m (x, ρΓ)
+  | _, .here, _, h => by cases h; rfl
+  | _, .there m, m', h => by
+      cases hr : r m with
+      | none => simp [IRPRen.lift, hr] at h
+      | some m0 =>
+          simp only [IRPRen.lift, hr, Option.map_some, Option.some.injEq] at h
+          subst h
+          exact hρ m m0 hr
+
+theorem IRExpr.eval_prename {Δ Γ : List IRTy} {A : IRTy} (r : IRPRen Δ Γ)
+    (e : IRExpr Γ A) {e' : IRExpr Δ A} {ρΔ : EnvIR Δ} {ρΓ : EnvIR Γ}
+    (hρ : ∀ {B} (m : IRMem Γ B) (m' : IRMem Δ B), r m = some m' → EnvIR.get m' ρΔ = EnvIR.get m ρΓ)
+    (he : e.prename r = some e') :
+    e'.eval ρΔ = e.eval ρΓ := by
+  induction e generalizing Δ with
+  | var m =>
+      obtain ⟨m', hm, rfl⟩ := optMap_some he
+      exact hρ m m' hm
+  | unitLit | bLit _ | nLit _ | nil => cases he; rfl
+  | succ e ih =>
+      obtain ⟨e0, h0, rfl⟩ := optMap_some he
+      exact congrArg Nat.succ (ih r hρ h0)
+  | ite c t e ihc iht ihe =>
+      obtain ⟨c', hc, h1⟩ := optBind_some he
+      obtain ⟨t', ht, h2⟩ := optBind_some h1
+      obtain ⟨e0, he0, rfl⟩ := optMap_some h2
+      simp only [eval, ihc r hρ hc, iht r hρ ht, ihe r hρ he0]
+  | natCase z s n ihz ihs ihn =>
+      obtain ⟨z', hz, h1⟩ := optBind_some he
+      obtain ⟨s', hs, h2⟩ := optBind_some h1
+      obtain ⟨n', hn, rfl⟩ := optMap_some h2
+      simp only [eval, ihn r hρ hn]
+      cases n.eval ρΓ with
+      | zero => exact ihz r hρ hz
+      | succ k => exact ihs r.lift (pr_lift_ok (X := .nat) hρ k) hs
+  | natFold z s n ihz ihs ihn =>
+      obtain ⟨z', hz, h1⟩ := optBind_some he
+      obtain ⟨s', hs, h2⟩ := optBind_some h1
+      obtain ⟨n', hn, rfl⟩ := optMap_some h2
+      simp only [eval, ihz r hρ hz, ihn r hρ hn]
+      congr 1; funext k ih
+      exact ihs (IRPRen.lift (IRPRen.lift r)) (pr_lift_ok (pr_lift_ok (X := .nat) hρ k) ih) hs
+  | pair a b iha ihb =>
+      obtain ⟨a', ha, h1⟩ := optBind_some he
+      obtain ⟨b', hb, rfl⟩ := optMap_some h1
+      simp only [eval, iha r hρ ha, ihb r hρ hb]
+  | fst p ihp =>
+      obtain ⟨p', hp, rfl⟩ := optMap_some he
+      exact congrArg Prod.fst (ihp r hρ hp)
+  | snd p ihp =>
+      obtain ⟨p', hp, rfl⟩ := optMap_some he
+      exact congrArg Prod.snd (ihp r hρ hp)
+  | inl a iha =>
+      obtain ⟨a', ha, rfl⟩ := optMap_some he
+      exact congrArg Sum.inl (iha r hρ ha)
+  | inr b ihb =>
+      obtain ⟨b', hb, rfl⟩ := optMap_some he
+      exact congrArg Sum.inr (ihb r hρ hb)
+  | sumCase u v s ihu ihv ihs =>
+      obtain ⟨u', hu, h1⟩ := optBind_some he
+      obtain ⟨v', hv, h2⟩ := optBind_some h1
+      obtain ⟨s', hs, rfl⟩ := optMap_some h2
+      simp only [eval, ihs r hρ hs]
+      cases s.eval ρΓ with
+      | inl a => exact ihu r.lift (pr_lift_ok hρ a) hu
+      | inr b => exact ihv r.lift (pr_lift_ok hρ b) hv
+  | cons hd tl ihh iht =>
+      obtain ⟨h', hh, h1⟩ := optBind_some he
+      obtain ⟨t', ht, rfl⟩ := optMap_some h1
+      simp only [eval, ihh r hρ hh, iht r hρ ht]
+  | listCase z c xs ihz ihc ihxs =>
+      obtain ⟨z', hz, h1⟩ := optBind_some he
+      obtain ⟨c', hc, h2⟩ := optBind_some h1
+      obtain ⟨xs', hxs, rfl⟩ := optMap_some h2
+      simp only [eval, ihxs r hρ hxs]
+      cases xs.eval ρΓ with
+      | nil => exact ihz r hρ hz
+      | cons hd tl =>
+          exact ihc (IRPRen.lift (IRPRen.lift r)) (pr_lift_ok (X := .list _) (pr_lift_ok hρ hd) tl) hc
+  | listFold z c xs ihz ihc ihxs =>
+      obtain ⟨z', hz, h1⟩ := optBind_some he
+      obtain ⟨c', hc, h2⟩ := optBind_some h1
+      obtain ⟨xs', hxs, rfl⟩ := optMap_some h2
+      simp only [eval, ihz r hρ hz, ihxs r hρ hxs]
+      congr 1; funext hd tl ih
+      exact ihc (IRPRen.lift (IRPRen.lift (IRPRen.lift r)))
+        (pr_lift_ok (pr_lift_ok (X := .list _) (pr_lift_ok hρ hd) tl) ih) hc
+  | lam body ihb =>
+      obtain ⟨body', hb, rfl⟩ := optMap_some he
+      simp only [eval]; funext x
+      exact ihb r.lift (pr_lift_ok hρ x) hb
+  | app f u ihf ihu =>
+      obtain ⟨f', hf, h1⟩ := optBind_some he
+      obtain ⟨u', hu, rfl⟩ := optMap_some h1
+      simp only [eval, ihf r hρ hf, ihu r hρ hu]
+  | letIn e body ihe ihb =>
+      obtain ⟨e0, he0, h1⟩ := optBind_some he
+      obtain ⟨body', hb, rfl⟩ := optMap_some h1
+      simp only [eval, ihe r hρ he0]
+      exact ihb r.lift (pr_lift_ok hρ (e.eval ρΓ)) hb
+
+/-- Specialize any `natFold` or `listFold` whose step branch never uses its inductive
+    accumulator `ih` into an `O(1)` `natCase` or `listCase` (eliminating exponential blowup
+    in simultaneous-recursion functions such as `eqNatBool` and `eqListNatBool`). -/
+def IRExpr.optCase {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
+  | .var m => .var m
+  | .unitLit => .unitLit
+  | .bLit b => .bLit b
+  | .nLit n => .nLit n
+  | .succ e => .succ e.optCase
+  | .ite c t e => .ite c.optCase t.optCase e.optCase
+  | .natCase z s n => .natCase z.optCase s.optCase n.optCase
+  | .natFold z s n =>
+      let z' := z.optCase
+      let s' := s.optCase
+      let n' := n.optCase
+      match s'.prename IRPRen.drop0 with
+      | some s'' => .natCase z' s'' n'
+      | none => .natFold z' s' n'
+  | .pair a b => .pair a.optCase b.optCase
+  | .fst p => .fst p.optCase
+  | .snd p => .snd p.optCase
+  | .inl a => .inl a.optCase
+  | .inr b => .inr b.optCase
+  | .sumCase u v s => .sumCase u.optCase v.optCase s.optCase
+  | .nil => .nil
+  | .cons h t => .cons h.optCase t.optCase
+  | .listCase z c xs => .listCase z.optCase c.optCase xs.optCase
+  | .listFold z c xs =>
+      let z' := z.optCase
+      let c' := c.optCase
+      let xs' := xs.optCase
+      match c'.prename IRPRen.drop0 with
+      | some c'' => .listCase z' c'' xs'
+      | none => .listFold z' c' xs'
+  | .lam body => .lam body.optCase
+  | .app f u => .app f.optCase u.optCase
+  | .letIn e body => .letIn e.optCase body.optCase
+
+/-- `IRExpr.optCase` preserves exact denotational semantics (strictly `[propext, Quot.sound]`). -/
+theorem IRExpr.eval_optCase {Γ : List IRTy} {A : IRTy} :
+    ∀ (e : IRExpr Γ A) (ρ : EnvIR Γ), e.optCase.eval ρ = e.eval ρ
+  | .var _, _ | .unitLit, _ | .bLit _, _ | .nLit _, _ | .nil, _ => rfl
+  | .succ e, ρ => congrArg Nat.succ (eval_optCase e ρ)
+  | .ite c t e, ρ => by simp only [optCase, eval, eval_optCase c ρ, eval_optCase t ρ, eval_optCase e ρ]
+  | .natCase z s n, ρ => by
+      simp only [optCase, eval, eval_optCase n ρ]
+      cases n.eval ρ with
+      | zero => exact eval_optCase z ρ
+      | succ k => exact eval_optCase s (k, ρ)
+  | .natFold z s n, ρ => by
+      dsimp only [optCase]
+      cases hs : s.optCase.prename IRPRen.drop0 with
+      | none =>
+          simp only [eval, eval_optCase z ρ, eval_optCase n ρ]
+          congr 1; funext k ih; exact eval_optCase s (ih, k, ρ)
+      | some s'' =>
+          simp only [eval, eval_optCase n ρ]
+          cases hn : n.eval ρ with
+          | zero =>
+              rw [natFoldHost_zero]
+              exact eval_optCase z ρ
+          | succ k =>
+              rw [natFoldHost_succ]
+              dsimp only
+              have hEq := eval_prename IRPRen.drop0 s.optCase
+                (ρΔ := (k, ρ))
+                (ρΓ := (natFoldHost (z.eval ρ) (fun k ih => s.eval (ih, k, ρ)) k, k, ρ))
+                (fun m m' hm => by cases m with | here => cases hm | there m0 => cases hm; rfl)
+                hs
+              rw [hEq, eval_optCase s]
+  | .pair a b, ρ => by simp only [optCase, eval, eval_optCase a ρ, eval_optCase b ρ]
+  | .fst p, ρ => congrArg Prod.fst (eval_optCase p ρ)
+  | .snd p, ρ => congrArg Prod.snd (eval_optCase p ρ)
+  | .inl a, ρ => congrArg Sum.inl (eval_optCase a ρ)
+  | .inr b, ρ => congrArg Sum.inr (eval_optCase b ρ)
+  | .sumCase u v s, ρ => by
+      simp only [optCase, eval, eval_optCase s ρ]
+      cases s.eval ρ with
+      | inl a => exact eval_optCase u (a, ρ)
+      | inr b => exact eval_optCase v (b, ρ)
+  | .cons h t, ρ => by simp only [optCase, eval, eval_optCase h ρ, eval_optCase t ρ]
+  | .listCase z c xs, ρ => by
+      simp only [optCase, eval, eval_optCase xs ρ]
+      cases xs.eval ρ with
+      | nil => exact eval_optCase z ρ
+      | cons hd tl => exact eval_optCase c (tl, hd, ρ)
+  | .listFold z c xs, ρ => by
+      dsimp only [optCase]
+      cases hc : c.optCase.prename IRPRen.drop0 with
+      | none =>
+          simp only [eval, eval_optCase z ρ, eval_optCase xs ρ]
+          congr 1; funext hd tl ih; exact eval_optCase c (ih, tl, hd, ρ)
+      | some c'' =>
+          simp only [eval, eval_optCase xs ρ]
+          cases hxs : xs.eval ρ with
+          | nil =>
+              rw [listFoldHost_nil]
+              exact eval_optCase z ρ
+          | cons hd tl =>
+              rw [listFoldHost_cons]
+              dsimp only
+              have hEq := eval_prename IRPRen.drop0 c.optCase
+                (ρΔ := (tl, hd, ρ))
+                (ρΓ := (listFoldHost (z.eval ρ) (fun h t ih => c.eval (ih, t, h, ρ)) tl, tl, hd, ρ))
+                (fun m m' hm => by cases m with | here => cases hm | there m0 => cases hm; rfl)
+                hc
+              rw [hEq, eval_optCase c]
+  | .lam body, ρ => by
+      simp only [optCase, eval]; funext x; exact eval_optCase body (x, ρ)
+  | .app f u, ρ => by simp only [optCase, eval, eval_optCase f ρ, eval_optCase u ρ]
+  | .letIn e body, ρ => by
+      simp only [optCase, eval, eval_optCase e ρ]
+      exact eval_optCase body (e.eval ρ, ρ)
 
 end Feijoa.Extract

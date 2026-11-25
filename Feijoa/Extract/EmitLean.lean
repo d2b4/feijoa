@@ -75,6 +75,8 @@ def emitIRExprAST {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → String
   | .succ e => s!"(Feijoa.Extract.IRExpr.succ {emitIRExprAST e})"
   | .ite c t e =>
       s!"(Feijoa.Extract.IRExpr.ite {emitIRExprAST c} {emitIRExprAST t} {emitIRExprAST e})"
+  | .natCase z s n =>
+      s!"(Feijoa.Extract.IRExpr.natCase {emitIRExprAST z} {emitIRExprAST s} {emitIRExprAST n})"
   | .natFold z s n =>
       s!"(Feijoa.Extract.IRExpr.natFold {emitIRExprAST z} {emitIRExprAST s} {emitIRExprAST n})"
   | .pair a b =>
@@ -93,6 +95,8 @@ def emitIRExprAST {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → String
       s!"(@Feijoa.Extract.IRExpr.nil _ {emitIRTyAST A0})"
   | @IRExpr.cons _ A0 h t =>
       s!"(@Feijoa.Extract.IRExpr.cons _ {emitIRTyAST A0} {emitIRExprAST h} {emitIRExprAST t})"
+  | @IRExpr.listCase _ A0 B0 z c xs =>
+      s!"(@Feijoa.Extract.IRExpr.listCase _ {emitIRTyAST A0} {emitIRTyAST B0} {emitIRExprAST z} {emitIRExprAST c} {emitIRExprAST xs})"
   | @IRExpr.listFold _ A0 B0 z c xs =>
       s!"(@Feijoa.Extract.IRExpr.listFold _ {emitIRTyAST A0} {emitIRTyAST B0} {emitIRExprAST z} {emitIRExprAST c} {emitIRExprAST xs})"
   | .lam body =>
@@ -121,6 +125,12 @@ def emitIRExpr (depth : Nat) (names : List String) {Γ : List IRTy} {A : IRTy} :
   | .succ e => s!"(Nat.succ {emitIRExpr depth names e})"
   | .ite c t e =>
       s!"(if {emitIRExpr depth names c} then {emitIRExpr depth names t} else {emitIRExpr depth names e})"
+  | .natCase z s n =>
+      let vk := s!"_v{depth}"
+      let ez := emitIRExpr depth names z
+      let es := emitIRExpr (depth + 1) (vk :: names) s
+      let en := emitIRExpr depth names n
+      s!"(Nat.casesOn {en} {ez} (fun ({vk} : Nat) => {es}))"
   | @IRExpr.natFold _ A0 z s n =>
       let vk := s!"_v{depth}"
       let vih := s!"_v{depth + 1}"
@@ -146,6 +156,13 @@ def emitIRExpr (depth : Nat) (names : List String) {Γ : List IRTy} {A : IRTy} :
       s!"(([] : List {emitIRTy A0}))"
   | .cons h t =>
       s!"(({emitIRExpr depth names h} :: {emitIRExpr depth names t}))"
+  | @IRExpr.listCase _ A0 _ z c xs =>
+      let vh := s!"_v{depth}"
+      let vt := s!"_v{depth + 1}"
+      let ez := emitIRExpr depth names z
+      let ec := emitIRExpr (depth + 2) (vt :: vh :: names) c
+      let exs := emitIRExpr depth names xs
+      s!"(List.casesOn {exs} {ez} (fun ({vh} : {emitIRTy A0}) ({vt} : List {emitIRTy A0}) => {ec}))"
   | @IRExpr.listFold _ A0 B0 z c xs =>
       let vh := s!"_v{depth}"
       let vt := s!"_v{depth + 1}"
