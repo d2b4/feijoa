@@ -64,13 +64,6 @@ private theorem mapMismatchToLevel_ok {α : Type} {o : CheckOutcome α} {v : α}
   | error e => cases e <;> cases h
   | outOfFuel _ => cases h
 
-private theorem faceEntails_cons_of_cofEq {d : Nat} {Φ : FaceCtx d} {φ₁ φ₂ : Cof d}
-    (h : CofEq Φ φ₁ φ₂) : FaceEntails (φ₂ :: Φ) (φ₁ :: Φ) := by
-  intro χ hm
-  cases hm with
-  | head => exact h.2
-  | tail _ h' => exact .hyp (List.mem_cons_of_mem _ h')
-
 /-! ## `SubValid` Lemmas for Eliminator Motive Substitutions -/
 
 private theorem subValid_natStep {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)}

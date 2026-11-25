@@ -1,0 +1,906 @@
+import Feijoa.Kernel.Eval
+
+/-!
+# Type-Directed Face-Splitting Conversion Checking & Soundness (`Feijoa.Kernel.Conv`)
+
+Fuel-bounded conversion checking for Fragment `F3`:
+- `convTy`: face-splitting + unifier-pruning type conversion normalizing through
+  `whnfTy` (decoding `El` codes and reducing `Glue` faces, handling `U l`,
+  `Glue`, `El` split/neutral congruence, and `PathP` endpoints via `convTm`).
+- `convTm`: face-splitting + unifier-pruning type-directed term conversion
+  normalizing the type via `whnfTy`, with typed η for `Unit`, `Π`, `Σ`, `PathP`,
+  and `Glue`, fast syntactic short-circuit, lazy transparent δ-unfolding, `split`
+  case-splitting, canonical universe-code comparison at `U l`, and neutral comparison.
+- `convNeut`: bidirectional neutral comparison synthesizing (and normalizing via
+  `whnfTy`) the shared neutral type (including `papp` up to `Φ ⊢ r1 = r2`, `com`,
+  `fhcom`, and `unglue`).
+- Soundness (`convTy_sound`, `convTm_sound`, `convNeut_sound`), strictly `[propext, Quot.sound]`.
+-/
+
+namespace Feijoa.Kernel
+
+open Feijoa.Syntax
+open Feijoa.Rules
+
+/-! ## Callback-Factored Conversion Helpers -/
+
+abbrev ConvTyFn := {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → Ty d n → CheckOutcome Bool
+abbrev ConvTmFn := {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → Ty d n → CheckOutcome Bool
+abbrev ConvNeutFn := {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → CheckOutcome (Option (Ty d n))
+
+def convAnd (a : CheckOutcome Bool) (b : Unit → CheckOutcome Bool) : CheckOutcome Bool :=
+  a.bind fun ok => if ok then b () else .ok false
+
+theorem convAnd_true {a : CheckOutcome Bool} {b : Unit → CheckOutcome Bool}
+    (h : convAnd a b = .ok true) : a = .ok true ∧ b () = .ok true := by
+  obtain ⟨ok, ha, hb⟩ := CheckOutcome.bind_ok h
+  cases ok with
+  | true => exact ⟨ha, hb⟩
+  | false => cases hb
+
+def convBranches {α : Type} : List α → (α → CheckOutcome Bool) → CheckOutcome Bool
+  | [], _ => .ok true
+  | x :: xs, f => convAnd (f x) fun _ => convBranches xs f
+
+theorem convBranches_true {α : Type} {xs : List α} {f : α → CheckOutcome Bool}
+    (h : convBranches xs f = .ok true) : ∀ x ∈ xs, f x = .ok true := by
+  induction xs with
+  | nil => intro _ hx; cases hx
+  | cons x xs ih =>
+      obtain ⟨h1, h2⟩ := convAnd_true h
+      intro y hy
+      cases hy with
+      | head => exact h1
+      | tail _ ht => exact ih h2 y ht
+
+/-! ## Face-Splitting & Unifier Lifting Helpers -/
+
+private theorem faceCtx_dshift_eq {d : Nat} (Φ : FaceCtx d) :
+    Φ.dshift = FaceCtx.dsubst DSub.shift Φ := by
+  induction Φ with
+  | nil => rfl
+  | cons φ Φ ih => exact congrArg (φ.dshift :: ·) ih
+
+theorem cofEq_dshift {d : Nat} {Φ : FaceCtx d} {φ ψ : Cof d}
+    (h : CofEq Φ φ ψ) : CofEq Φ.dshift φ.dshift ψ.dshift := by
+  rw [faceCtx_dshift_eq]; exact h.dsubst DSub.shift
+
+theorem faceEntails_cons_of_cofEq {d : Nat} {Φ : FaceCtx d} {φ₁ φ₂ : Cof d}
+    (h : CofEq Φ φ₁ φ₂) : FaceEntails (φ₂ :: Φ) (φ₁ :: Φ) := by
+  intro χ hm
+  cases hm with
+  | head => exact h.2
+  | tail _ h' => exact .hyp (List.mem_cons_of_mem _ h')
+
+theorem faceEntails_of_choices {d : Nat} {Φ : FaceCtx d} {C : List (DimEqn d)}
+    (hC : C ∈ choices (Φ.map cofNf)) : FaceEntails (C.map eqc) Φ := by
+  intro c hc
+  obtain ⟨C0, hC0, hsub⟩ := choices_pick (Φ.map cofNf) C (cofNf c) hC (List.mem_map_of_mem hc)
+  refine (cofNf_equiv c (C.map eqc)).2 (in_dnf hC0 (conj_intro C0 fun e he => ?_))
+  exact .hyp (List.mem_map_of_mem (hsub e he))
+
+theorem faceEntails_empty_unifier {d : Nat} {C : List (DimEqn d)} {θ : DSub d d}
+    (hun : ∀ e ∈ C, e.1.subst θ = e.2.subst θ) :
+    FaceEntails [] (FaceCtx.dsubst θ (C.map eqc)) := by
+  intro χ hχ
+  induction C with
+  | nil => cases hχ
+  | cons e rest ih =>
+      cases hχ with
+      | head =>
+          have heq := hun e List.mem_cons_self
+          change CofEntails [] (.ceq (e.1.subst θ) (e.2.subst θ))
+          rw [heq]; exact .refl _
+      | tail _ ht =>
+          exact ih (fun e' he' => hun e' (List.mem_cons_of_mem _ he')) ht
+
+private theorem tyEq_dnf_elim {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A B : Ty d n} {Ds : List (List (DimEqn d))}
+    (h : CofEntails Φ (dnf Ds)) (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B)
+    (hC : ∀ C ∈ Ds, TyEq S (conj C :: Φ) Γ A B) : TyEq S Φ Γ A B := by
+  induction Ds generalizing Φ with
+  | nil => exact .absurd h hA hB
+  | cons C Ds ih =>
+      refine .split h hA hB (hC C List.mem_cons_self) ?_
+      refine ih (.head _ _) (hA.faceCons _) (hB.faceCons _) fun C' hC' => ?_
+      exact (hC C' (List.mem_cons_of_mem _ hC')).faceWeaken fun _ hx => by
+        cases hx with
+        | head => exact List.mem_cons_self
+        | tail _ ht => exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ht)
+
+theorem tyEq_split_choices {S : Sig} {d n : Nat} {Γ : Ctx d n} {A B : Ty d n}
+    (Ds : List (List (List (DimEqn d)))) :
+    ∀ (Φ : FaceCtx d),
+      (∀ D ∈ Ds, CofEntails Φ (dnf D)) →
+      TyWf S Φ Γ A → TyWf S Φ Γ B →
+      (∀ C ∈ choices Ds, TyEq S (C.map eqc ++ Φ) Γ A B) →
+      TyEq S Φ Γ A B := by
+  induction Ds with
+  | nil =>
+      intro Φ _ _ _ hC
+      exact hC [] List.mem_cons_self
+  | cons D Ds ih =>
+      intro Φ hD hA hB hC
+      refine tyEq_dnf_elim (hD D List.mem_cons_self) hA hB fun C0 hC0 => ?_
+      refine ih (conj C0 :: Φ) (fun D' hD' => ?_) (hA.faceCons _) (hB.faceCons _) fun C' hC' => ?_
+      · exact (hD D' (List.mem_cons_of_mem _ hD')).weaken fun _ hx => List.mem_cons_of_mem _ hx
+      · have hmem : C0 ++ C' ∈ choices (D :: Ds) :=
+          List.mem_flatMap.mpr ⟨C0, hC0, List.mem_map_of_mem hC'⟩
+        refine (hC (C0 ++ C') hmem).faceCut fun x hx => ?_
+        rw [List.map_append, List.append_assoc] at hx
+        rcases List.mem_append.mp hx with h1 | h2
+        · rcases List.mem_map.mp h1 with ⟨e, he, rfl⟩
+          exact conj_proj he (.hyp (List.mem_append_right _ List.mem_cons_self))
+        · rcases List.mem_append.mp h2 with h21 | h22
+          · exact .hyp (List.mem_append_left _ h21)
+          · exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ h22))
+
+private theorem tmEq_dnf_elim {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {t u : Tm d n} {A : Ty d n} {Ds : List (List (DimEqn d))}
+    (h : CofEntails Φ (dnf Ds)) (ht : HasType S Φ Γ t A) (hu : HasType S Φ Γ u A)
+    (hC : ∀ C ∈ Ds, TmEq S (conj C :: Φ) Γ t u A) : TmEq S Φ Γ t u A := by
+  induction Ds generalizing Φ with
+  | nil => exact .absurd h ht hu
+  | cons C Ds ih =>
+      refine .split h ht hu (hC C List.mem_cons_self) ?_
+      refine ih (.head _ _) (ht.faceCons _) (hu.faceCons _) fun C' hC' => ?_
+      exact (hC C' (List.mem_cons_of_mem _ hC')).faceWeaken fun _ hx => by
+        cases hx with
+        | head => exact List.mem_cons_self
+        | tail _ ht => exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ht)
+
+theorem tmEq_split_choices {S : Sig} {d n : Nat} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
+    (Ds : List (List (List (DimEqn d)))) :
+    ∀ (Φ : FaceCtx d),
+      (∀ D ∈ Ds, CofEntails Φ (dnf D)) →
+      HasType S Φ Γ t A → HasType S Φ Γ u A →
+      (∀ C ∈ choices Ds, TmEq S (C.map eqc ++ Φ) Γ t u A) →
+      TmEq S Φ Γ t u A := by
+  induction Ds with
+  | nil =>
+      intro Φ _ _ _ hC
+      exact hC [] List.mem_cons_self
+  | cons D Ds ih =>
+      intro Φ hD ht hu hC
+      refine tmEq_dnf_elim (hD D List.mem_cons_self) ht hu fun C0 hC0 => ?_
+      refine ih (conj C0 :: Φ) (fun D' hD' => ?_) (ht.faceCons _) (hu.faceCons _) fun C' hC' => ?_
+      · exact (hD D' (List.mem_cons_of_mem _ hD')).weaken fun _ hx => List.mem_cons_of_mem _ hx
+      · have hmem : C0 ++ C' ∈ choices (D :: Ds) :=
+          List.mem_flatMap.mpr ⟨C0, hC0, List.mem_map_of_mem hC'⟩
+        refine (hC (C0 ++ C') hmem).faceCut fun x hx => ?_
+        rw [List.map_append, List.append_assoc] at hx
+        rcases List.mem_append.mp hx with h1 | h2
+        · rcases List.mem_map.mp h1 with ⟨e, he, rfl⟩
+          exact conj_proj he (.hyp (List.mem_append_right _ List.mem_cons_self))
+        · rcases List.mem_append.mp h2 with h21 | h22
+          · exact .hyp (List.mem_append_left _ h21)
+          · exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ h22))
+
+/-! ## Step Functions (`convTyStep`, `convNeutStep`, `convTmCanon`, `convTmStep`) -/
+
+def convNeutBool (cneut : ConvNeutFn) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) : CheckOutcome Bool :=
+  (cneut Φ Γ t u).bind fun
+    | some _ => .ok true
+    | none => .ok false
+
+/-- Zero-fuel lazy head simplifier (no transparent δ-unfolding): strips `.ann`,
+    reduces endpoint-reflexive `com`/`fhcom` (`Φ ⊢ r = r'`), and performs 1-step
+    head β-reductions on `.app`/`.fst`/`.snd`/`.papp`. -/
+def stripLazyHead {d n : Nat} (Φ : FaceCtx d) : Tm d n → Tm d n
+  | .ann e _ => stripLazyHead Φ e
+  | .com A r r' φ u b =>
+      if entailsDec d Φ (.ceq r r') then stripLazyHead Φ b else .com A r r' φ u b
+  | .fhcom A r r' φ u b =>
+      if entailsDec d Φ (.ceq r r') then stripLazyHead Φ b else .fhcom A r r' φ u b
+  | .app f u =>
+      match stripLazyHead Φ f with
+      | .lam _ body => body.tsubst1 u
+      | f' => .app f' u
+  | .fst p =>
+      match stripLazyHead Φ p with
+      | .pair a _ => a
+      | p' => .fst p'
+  | .snd p =>
+      match stripLazyHead Φ p with
+      | .pair _ b => b
+      | p' => .snd p'
+  | .papp p r =>
+      match stripLazyHead Φ p with
+      | .plam body => body.dsubst1 r
+      | p' => .papp p' r
+  | t => t
+
+/-- Zero-fuel 1-step δ-unfolding of the head `.const c` under an elimination
+    spine (`.app`/`.fst`/`.snd`/`.papp`). Returns `(c, t')` iff `c` is a
+    transparent `defDecl`. -/
+def unfoldConstHeadOnce (S : Sig) {d n : Nat} : Tm d n → Option (DeclId × Tm d n)
+  | .const c ls =>
+      match S.lookup c with
+      | some ⟨_, .defDecl body, u⟩ =>
+          if ls.length = u then some (c, (body.lsubst ls).closedShift) else none
+      | _ => none
+  | .app f u => (unfoldConstHeadOnce S f).map fun (c, f') => (c, .app f' u)
+  | .fst p => (unfoldConstHeadOnce S p).map fun (c, p') => (c, .fst p')
+  | .snd p => (unfoldConstHeadOnce S p).map fun (c, p') => (c, .snd p')
+  | .papp p r => (unfoldConstHeadOnce S p).map fun (c, p') => (c, .papp p' r)
+  | _ => none
+
+/-- Zero-fuel structural head check guarding the speculative head-first neutral
+    fast path in `convTyDirect` and `convTmDirect`: returns `true` iff `t` and `u`
+    share an identical elimination spine headed by the same constant/variable,
+    or share a `com`/`fhcom`/`natRec`/`listRec`/`s1Rec` head with syntactically
+    identical motive/tube parameters. -/
+def sameFastHead {d n : Nat} : Tm d n → Tm d n → Bool
+  | .const c1 ls1, .const c2 ls2 => if c1 = c2 && Lvl.listEqDec ls1 ls2 then true else false
+  | .var x1, .var x2 => if x1 = x2 then true else false
+  | .app f1 _, .app f2 _ => sameFastHead f1 f2
+  | .fst p1, .fst p2 => sameFastHead p1 p2
+  | .snd p1, .snd p2 => sameFastHead p1 p2
+  | .papp p1 _, .papp p2 _ => sameFastHead p1 p2
+  | .com A1 _ _ _ t1 _, .com A2 _ _ _ t2 _ => if A1 = A2 ∧ t1 = t2 then true else false
+  | .fhcom A1 _ _ _ t1 _, .fhcom A2 _ _ _ t2 _ => if A1 = A2 ∧ t1 = t2 then true else false
+  | .natRec C1 z1 s1 _, .natRec C2 z2 s2 _ => if C1 = C2 ∧ z1 = z2 ∧ s1 = s2 then true else false
+  | .listRec C1 z1 c1 _, .listRec C2 z2 c2 _ => if C1 = C2 ∧ z1 = z2 ∧ c1 = c2 then true else false
+  | .s1Rec C1 b1 l1 _, .s1Rec C2 b2 l2 _ => if C1 = C2 ∧ b1 = b2 ∧ l1 = l2 then true else false
+  | .suspRec C1 n1 s1 m1 _, .suspRec C2 n2 s2 m2 _ =>
+      if C1 = C2 ∧ n1 = n2 ∧ s1 = s2 ∧ m1 = m2 then true else false
+  | .coeSusp A1 r1 r1' _, .coeSusp A2 r2 r2' _ =>
+      if A1 = A2 ∧ r1 = r2 ∧ r1' = r2' then true else false
+  | .truncRec C1 f1 sq1 _, .truncRec C2 f2 sq2 _ =>
+      if C1 = C2 ∧ f1 = f2 ∧ sq1 = sq2 then true else false
+  | .coeTrunc A1 r1 r1' _, .coeTrunc A2 r2 r2' _ =>
+      if A1 = A2 ∧ r1 = r2 ∧ r1' = r2' then true else false
+  | .idRec A1 a1 C1 d1 _, .idRec A2 a2 C2 d2 _ =>
+      if A1 = A2 ∧ a1 = a2 ∧ C1 = C2 ∧ d1 = d2 then true else false
+  | .coeId A1 a01 a11 r1 r1' _, .coeId A2 a02 a12 r2 r2' _ =>
+      if A1 = A2 ∧ a01 = a02 ∧ a11 = a12 ∧ r1 = r2 ∧ r1' = r2' then true else false
+  | _, _ => false
+
+def convTyFastEl (cneut : ConvNeutFn) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) : Ty d n → Ty d n → CheckOutcome Bool
+  | .el a1, .el a2 =>
+      let a1' := stripLazyHead Φ a1
+      let a2' := stripLazyHead Φ a2
+      if a1' = a2' then .ok true
+      else if sameFastHead a1' a2' then convNeutBool cneut Φ Γ a1' a2'
+      else .ok false
+  | _, _ => .ok false
+
+def convTyDirect (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut : ConvNeutFn)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) : CheckOutcome Bool :=
+  (convTyFastEl cneut Φ Γ A B).bind fun okFast =>
+    if okFast then .ok true
+    else
+      (whnfTy fuel S Φ Γ A).bind fun A' =>
+        (whnfTy fuel S Φ Γ B).bind fun B' =>
+          if A' = B' then .ok true
+          else
+            match A', B' with
+            | .sum A1 B1, .sum A2 B2 => convAnd (cty Φ Γ A1 A2) fun _ => cty Φ Γ B1 B2
+            | .list A1, .list A2 => cty Φ Γ A1 A2
+            | .susp A1, .susp A2 => cty Φ Γ A1 A2
+            | .trunc A1, .trunc A2 => cty Φ Γ A1 A2
+            | .id A1 a0 b0, .id A2 a1 b1 =>
+                convAnd (cty Φ Γ A1 A2) fun _ =>
+                  convAnd (ctm Φ Γ a0 a1 A1) fun _ =>
+                    ctm Φ Γ b0 b1 A1
+            | .pi A1 B1, .pi A2 B2 => convAnd (cty Φ Γ A1 A2) fun _ => cty Φ (.snoc Γ A1) B1 B2
+            | .sigma A1 B1, .sigma A2 B2 => convAnd (cty Φ Γ A1 A2) fun _ => cty Φ (.snoc Γ A1) B1 B2
+            | .pathP A1 a0 b0, .pathP A2 a1 b1 =>
+                convAnd (cty Φ.dshift Γ.dshift A1 A2) fun _ =>
+                  convAnd (ctm Φ Γ a0 a1 (A1.dsubst1 .zero)) fun _ =>
+                    ctm Φ Γ b0 b1 (A1.dsubst1 .one)
+            | .u l1, .u l2 => .ok (Lvl.eqDec l1 l2)
+            | .glue φ1 T1 e1 B1, .glue φ2 T2 e2 B2 =>
+                if cofEqDec d Φ φ1 φ2 then
+                  convAnd (cty (φ1 :: Φ) Γ T1 T2) fun _ =>
+                    convAnd (cty Φ Γ B1 B2) fun _ =>
+                      ctm (φ1 :: Φ) Γ e1 e2 (equivTy T1 B1)
+                else .ok false
+            | .el a1, .el a2 =>
+                match a1 with
+                | .split φ1 t1 ψ1 u1 =>
+                    convAnd (cty (φ1 :: Φ) Γ (.el t1) (.el a2)) fun _ =>
+                      cty (ψ1 :: Φ) Γ (.el u1) (.el a2)
+                | _ =>
+                    match a2 with
+                    | .split φ2 t2 ψ2 u2 =>
+                        convAnd (cty (φ2 :: Φ) Γ (.el a1) (.el t2)) fun _ =>
+                          cty (ψ2 :: Φ) Γ (.el a1) (.el u2)
+                    | _ => convNeutBool cneut Φ Γ a1 a2
+            | _, _ => .ok false
+
+def convTyStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut : ConvNeutFn)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) : CheckOutcome Bool :=
+  if A = B then .ok true
+  else if Φ.isEmpty then
+    convTyDirect fuel S cty ctm cneut Φ Γ A B
+  else
+    convBranches (choices (Φ.map cofNf)) fun C =>
+      match cofSolve DSub.id C with
+      | none => .ok true
+      | some θ => cty [] (Γ.dsubst θ) (A.dsubst θ) (B.dsubst θ)
+
+def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut : ConvNeutFn)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) : CheckOutcome (Option (Ty d n)) :=
+  match t with
+  | .var x =>
+      match u with
+      | .var y => if x = y then .ok (some (Γ.lookup x)) else .ok none
+      | _ => .ok none
+  | .const c1 ls1 =>
+      match u with
+      | .const c2 ls2 =>
+          if c1 = c2 then
+            match S.lookup c1 with
+            | some decl =>
+                if ls1.length = decl.levelParams && Lvl.listEqDec ls1 ls2 then
+                  .ok (some (decl.ty.lsubst ls1).closedShift)
+                else .ok none
+            | none => .ok none
+          else .ok none
+      | _ => .ok none
+  | .app f1 u1 =>
+      match u with
+      | .app f2 u2 =>
+          (cneut Φ Γ f1 f2).bind fun
+            | some Tf =>
+                (whnfTy fuel S Φ Γ Tf).bind fun
+                  | .pi Dom Cod =>
+                      (ctm Φ Γ u1 u2 Dom).bind fun ok =>
+                        if ok then .ok (some (Cod.tsubst1 u1)) else .ok none
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .fst p1 =>
+      match u with
+      | .fst p2 =>
+          (cneut Φ Γ p1 p2).bind fun
+            | some Tp =>
+                (whnfTy fuel S Φ Γ Tp).bind fun
+                  | .sigma Dom _ => .ok (some Dom)
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .snd p1 =>
+      match u with
+      | .snd p2 =>
+          (cneut Φ Γ p1 p2).bind fun
+            | some Tp =>
+                (whnfTy fuel S Φ Γ Tp).bind fun
+                  | .sigma _ Cod => .ok (some (Cod.tsubst1 (.fst p1)))
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .papp p1 r1 =>
+      match u with
+      | .papp p2 r2 =>
+          if entailsDec d Φ (.ceq r1 r2) then
+            (cneut Φ Γ p1 p2).bind fun
+              | some Tp =>
+                  (whnfTy fuel S Φ Γ Tp).bind fun
+                    | .pathP Body _ _ => .ok (some (Body.dsubst1 r1))
+                    | _ => .ok none
+              | none => .ok none
+          else .ok none
+      | _ => .ok none
+  | .emptyRec C1 t1 =>
+      match u with
+      | .emptyRec C2 t2 =>
+          (convAnd (cty Φ (.snoc Γ .empty) C1 C2) fun _ => ctm Φ Γ t1 t2 .empty).bind fun ok =>
+            if ok then .ok (some (C1.tsubst1 t1)) else .ok none
+      | _ => .ok none
+  | .boolRec C1 t1 u0 v0 =>
+      match u with
+      | .boolRec C2 t2 u1 v1 =>
+          let checks :=
+            convAnd (cty Φ (.snoc Γ .bool) C1 C2) fun _ =>
+              convAnd (ctm Φ Γ t1 t2 .bool) fun _ =>
+                convAnd (ctm Φ Γ u0 u1 (C1.tsubst1 .true)) fun _ =>
+                  ctm Φ Γ v0 v1 (C1.tsubst1 .false)
+          checks.bind fun ok => if ok then .ok (some (C1.tsubst1 t1)) else .ok none
+      | _ => .ok none
+  | .natRec C1 z1 s1 t1 =>
+      match u with
+      | .natRec C2 z2 s2 t2 =>
+          let checks :=
+            convAnd (cty Φ (.snoc Γ .nat) C1 C2) fun _ =>
+              convAnd (ctm Φ Γ z1 z2 (C1.tsubst1 .zero)) fun _ =>
+                convAnd (ctm Φ (.snoc (.snoc Γ .nat) C1) s1 s2 (C1.tsubst TSub.natStep)) fun _ =>
+                  ctm Φ Γ t1 t2 .nat
+          checks.bind fun ok => if ok then .ok (some (C1.tsubst1 t1)) else .ok none
+      | _ => .ok none
+  | .sumRec C1 u1 v1 t1 =>
+      match u with
+      | .sumRec C2 u2 v2 t2 =>
+          (cneut Φ Γ t1 t2).bind fun
+            | some Ts =>
+                (whnfTy fuel S Φ Γ Ts).bind fun
+                  | .sum A1 B1 =>
+                      let checks :=
+                        convAnd (cty Φ (.snoc Γ (.sum A1 B1)) C1 C2) fun _ =>
+                          convAnd (ctm Φ (.snoc Γ A1) u1 u2 (C1.tsubst TSub.inlSub)) fun _ =>
+                            ctm Φ (.snoc Γ B1) v1 v2 (C1.tsubst TSub.inrSub)
+                      checks.bind fun ok => if ok then .ok (some (C1.tsubst1 t1)) else .ok none
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .listRec C1 z1 c1 xs1 =>
+      match u with
+      | .listRec C2 z2 c2 xs2 =>
+          (cneut Φ Γ xs1 xs2).bind fun
+            | some Ts =>
+                (whnfTy fuel S Φ Γ Ts).bind fun
+                  | .list A0 =>
+                      let checks :=
+                        convAnd (cty Φ (.snoc Γ (.list A0)) C1 C2) fun _ =>
+                          convAnd (ctm Φ Γ z1 z2 (C1.tsubst1 .nil)) fun _ =>
+                            ctm Φ (.snoc (.snoc (.snoc Γ A0) (.list A0.tshift)) (C1.tren TRen.listMotive))
+                              c1 c2 (C1.tsubst TSub.listStep)
+                      checks.bind fun ok => if ok then .ok (some (C1.tsubst1 xs1)) else .ok none
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .s1Rec C1 b1 l1 x1 =>
+      match u with
+      | .s1Rec C2 b2 l2 x2 =>
+          let checks :=
+            convAnd (cty Φ (.snoc Γ .s1) C1 C2) fun _ =>
+              convAnd (ctm Φ Γ b1 b2 (C1.tsubst1 .base)) fun _ =>
+                convAnd (ctm Φ.dshift Γ.dshift l1 l2 (C1.dshift.tsubst1 (.loop (.var 0)))) fun _ =>
+                  ctm Φ Γ x1 x2 .s1
+          checks.bind fun ok => if ok then .ok (some (C1.tsubst1 x1)) else .ok none
+      | _ => .ok none
+  | .suspRec C1 n1 s1 m1 x1 =>
+      match u with
+      | .suspRec C2 n2 s2 m2 x2 =>
+          (cneut Φ Γ x1 x2).bind fun
+            | some Ts =>
+                (whnfTy fuel S Φ Γ Ts).bind fun
+                  | .susp A0 =>
+                      let checks :=
+                        convAnd (cty Φ (.snoc Γ (.susp A0)) C1 C2) fun _ =>
+                          convAnd (ctm Φ Γ n1 n2 (C1.tsubst1 .north)) fun _ =>
+                            convAnd (ctm Φ Γ s1 s2 (C1.tsubst1 .south)) fun _ =>
+                              ctm Φ.dshift (.snoc Γ.dshift A0.dshift) m1 m2 (C1.dshift.tsubst TSub.suspMerid)
+                      checks.bind fun ok => if ok then .ok (some (C1.tsubst1 x1)) else .ok none
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .coeSusp A1 r1 r1' b1 =>
+      match u with
+      | .coeSusp A2 r2 r2' b2 =>
+          if entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') then
+            let checks :=
+              convAnd (cty Φ.dshift Γ.dshift A1 A2) fun _ =>
+                ctm Φ Γ b1 b2 (.susp (A1.dsubst1 r1))
+            checks.bind fun ok => if ok then .ok (some (.susp (A1.dsubst1 r1'))) else .ok none
+          else .ok none
+      | _ => .ok none
+  | .truncRec C1 f1 sq1 x1 =>
+      match u with
+      | .truncRec C2 f2 sq2 x2 =>
+          (cneut Φ Γ x1 x2).bind fun
+            | some Ts =>
+                (whnfTy fuel S Φ Γ Ts).bind fun
+                  | .trunc A0 =>
+                      let checks :=
+                        convAnd (cty Φ (.snoc Γ (.trunc A0)) C1 C2) fun _ =>
+                          convAnd (ctm Φ (.snoc Γ A0) f1 f2 (C1.tsubst TSub.inTruncSub)) fun _ =>
+                            ctm Φ Γ sq1 sq2 (truncSqTy A0 C1)
+                      checks.bind fun ok => if ok then .ok (some (C1.tsubst1 x1)) else .ok none
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .coeTrunc A1 r1 r1' b1 =>
+      match u with
+      | .coeTrunc A2 r2 r2' b2 =>
+          if entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') then
+            let checks :=
+              convAnd (cty Φ.dshift Γ.dshift A1 A2) fun _ =>
+                ctm Φ Γ b1 b2 (.trunc (A1.dsubst1 r1))
+            checks.bind fun ok => if ok then .ok (some (.trunc (A1.dsubst1 r1'))) else .ok none
+          else .ok none
+      | _ => .ok none
+  | .idRec A1 a01 C1 d1 e1 =>
+      match u with
+      | .idRec A2 a02 C2 d2 e2 =>
+          (cneut Φ Γ e1 e2).bind fun
+            | some Te =>
+                (whnfTy fuel S Φ Γ Te).bind fun
+                  | .id _ _ a1 =>
+                      let checks :=
+                        convAnd (cty Φ Γ A1 A2) fun _ =>
+                          convAnd (ctm Φ Γ a01 a02 A1) fun _ =>
+                            convAnd (cty Φ (.snoc (.snoc Γ A1) (.id A1.tshift a01.tshift (.var 0))) C1 C2) fun _ =>
+                              ctm Φ Γ d1 d2 (C1.tsubst2 a01 (.reflId a01))
+                      checks.bind fun ok => if ok then .ok (some (C1.tsubst2 a1 e1)) else .ok none
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .coeId A1 a01 a11 r1 r1' b1 =>
+      match u with
+      | .coeId A2 a02 a12 r2 r2' b2 =>
+          if entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') then
+            let checks :=
+              convAnd (cty Φ.dshift Γ.dshift A1 A2) fun _ =>
+                convAnd (ctm Φ.dshift Γ.dshift a01 a02 A1) fun _ =>
+                  convAnd (ctm Φ.dshift Γ.dshift a11 a12 A1) fun _ =>
+                    ctm Φ Γ b1 b2 (.id (A1.dsubst1 r1) (a01.dsubst1 r1) (a11.dsubst1 r1))
+            checks.bind fun ok =>
+              if ok then .ok (some (.id (A1.dsubst1 r1') (a01.dsubst1 r1') (a11.dsubst1 r1'))) else .ok none
+          else .ok none
+      | _ => .ok none
+  | .com A1 r1 r1' φ1 t1 b1 =>
+      match u with
+      | .com A2 r2 r2' φ2 t2 b2 =>
+          if entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') && cofEqDec d Φ φ1 φ2 then
+            let checks :=
+              convAnd (cty Φ.dshift Γ.dshift A1 A2) fun _ =>
+                convAnd (ctm (φ1.dshift :: Φ.dshift) Γ.dshift t1 t2 A1) fun _ =>
+                  ctm Φ Γ b1 b2 (A1.dsubst1 r1)
+            checks.bind fun ok => if ok then .ok (some (A1.dsubst1 r1')) else .ok none
+          else .ok none
+      | _ => .ok none
+  | .fhcom A1 r1 r1' φ1 t1 b1 =>
+      match u with
+      | .fhcom A2 r2 r2' φ2 t2 b2 =>
+          if entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') && cofEqDec d Φ φ1 φ2 then
+            let checks :=
+              convAnd (cty Φ Γ A1 A2) fun _ =>
+                convAnd (ctm (φ1.dshift :: Φ.dshift) Γ.dshift t1 t2 A1.dshift) fun _ =>
+                  ctm Φ Γ b1 b2 A1
+            checks.bind fun ok => if ok then .ok (some A1) else .ok none
+          else .ok none
+      | _ => .ok none
+  | .unglue φ1 e1 B1 g1 =>
+      match u with
+      | .unglue φ2 e2 B2 g2 =>
+          if φ1 = φ2 ∧ e1 = e2 ∧ B1 = B2 then
+            (cneut Φ Γ g1 g2).bind fun
+              | some _ => .ok (some B1)
+              | none => .ok none
+          else .ok none
+      | _ => .ok none
+  | _ => .ok none
+
+/-- Synthesize the universe level `k` of a universe-code term `a : U l`, returning
+    `some k` with `HasType S Φ Γ a (.u k)`. Handles all canonical universe codes
+    and all neutral terms via `synthNeutralTyWith` + `whnfTy`. -/
+def inferCodeLvl (fuel : Nat) (S : Sig) :
+    {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Option Lvl)
+  | _, _, _, _, .cEmpty l | _, _, _, _, .cUnit l | _, _, _, _, .cBool l
+  | _, _, _, _, .cNat l | _, _, _, _, .cU l _ | _, _, _, _, .cS1 l => .ok (some l)
+  | _, _, Φ, Γ, .cSum a b =>
+      (inferCodeLvl fuel S Φ Γ a).bind fun
+        | none => .ok none
+        | some l1 =>
+            (inferCodeLvl fuel S Φ Γ b).bind fun
+              | none => .ok none
+              | some l2 => .ok (some (.lmax l1 l2))
+  | _, _, Φ, Γ, .cPi a b =>
+      (inferCodeLvl fuel S Φ Γ a).bind fun
+        | none => .ok none
+        | some l1 =>
+            (inferCodeLvl fuel S Φ (.snoc Γ (.el a)) b).bind fun
+              | none => .ok none
+              | some l2 => .ok (some (.lmax l1 l2))
+  | _, _, Φ, Γ, .cSigma a b =>
+      (inferCodeLvl fuel S Φ Γ a).bind fun
+        | none => .ok none
+        | some l1 =>
+            (inferCodeLvl fuel S Φ (.snoc Γ (.el a)) b).bind fun
+              | none => .ok none
+              | some l2 => .ok (some (.lmax l1 l2))
+  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvl fuel S Φ.dshift Γ.dshift a
+  | _, _, Φ, Γ, .cGlue φ t _ b =>
+      (inferCodeLvl fuel S (φ :: Φ) Γ t).bind fun
+        | none => .ok none
+        | some lt =>
+            (inferCodeLvl fuel S Φ Γ b).bind fun
+              | none => .ok none
+              | some lb => if Lvl.eqDec lt lb then .ok (some lb) else .ok none
+  | _, _, Φ, Γ, .lift a => (inferCodeLvl fuel S Φ Γ a).map (Option.map .succ)
+  | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a
+  | _, _, Φ, Γ, .cId a _ _ =>
+      inferCodeLvl fuel S Φ Γ a
+  | _, _, Φ, Γ, t =>
+      (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ t).bind fun
+        | none => .ok none
+        | some T =>
+            (whnfTy fuel S Φ Γ T).bind fun
+              | .u l => .ok (some l)
+              | _ => .ok none
+
+def convTmCanonCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
+  match A with
+  | .bool =>
+      match t with
+      | .true => match u with | .true => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | .false => match u with | .false => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .nat =>
+      match t with
+      | .zero => match u with | .zero => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | .succ k1 => match u with | .succ k2 => ctm Φ Γ k1 k2 .nat | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .sum A1 A2 =>
+      match t with
+      | .inl a1 => match u with | .inl a2 => ctm Φ Γ a1 a2 A1 | _ => convNeutBool cneut Φ Γ t u
+      | .inr b1 => match u with | .inr b2 => ctm Φ Γ b1 b2 A2 | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .list A1 =>
+      match t with
+      | .nil => match u with | .nil => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | .cons h1 t1 =>
+          match u with
+          | .cons h2 t2 => convAnd (ctm Φ Γ h1 h2 A1) fun _ => ctm Φ Γ t1 t2 (.list A1)
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .s1 =>
+      match t with
+      | .base => match u with | .base => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | .loop r1 =>
+          match u with
+          | .loop r2 => if entailsDec d Φ (.ceq r1 r2) then .ok true else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .susp A1 =>
+      match t with
+      | .north => match u with | .north => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | .south => match u with | .south => .ok true | _ => convNeutBool cneut Φ Γ t u
+      | .merid a1 r1 =>
+          match u with
+          | .merid a2 r2 =>
+              if entailsDec d Φ (.ceq r1 r2) then ctm Φ Γ a1 a2 A1 else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .trunc A1 =>
+      match t with
+      | .inTrunc a1 =>
+          match u with
+          | .inTrunc a2 => ctm Φ Γ a1 a2 A1
+          | _ => convNeutBool cneut Φ Γ t u
+      | .squash x1 y1 r1 =>
+          match u with
+          | .squash x2 y2 r2 =>
+              if entailsDec d Φ (.ceq r1 r2) then
+                convAnd (ctm Φ Γ x1 x2 (.trunc A1)) fun _ => ctm Φ Γ y1 y2 (.trunc A1)
+              else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .id A1 a0 a1 =>
+      match t with
+      | .idIn φ1 p1 =>
+          match u with
+          | .idIn φ2 p2 =>
+              if cofEqDec d Φ φ1 φ2 then
+                ctm Φ Γ p1 p2 (.pathP A1.dshift a0 a1)
+              else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .u l =>
+      match t with
+      | .cEmpty l1 => match u with | .cEmpty l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cUnit l1 => match u with | .cUnit l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cBool l1 => match u with | .cBool l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cNat l1 => match u with | .cNat l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cU l1 j1 => match u with | .cU l2 j2 => .ok (Lvl.eqDec l1 l2 && Lvl.eqDec j1 j2) | _ => convNeutBool cneut Φ Γ t u
+      | .cSum a1 b1 =>
+          match u with
+          | .cSum a2 b2 =>
+              (inferCodeLvl fuel S Φ Γ a1).bind fun
+                | none => convNeutBool cneut Φ Γ t u
+                | some k1 =>
+                    (inferCodeLvl fuel S Φ Γ a2).bind fun
+                      | none => convNeutBool cneut Φ Γ t u
+                      | some k1' =>
+                          (inferCodeLvl fuel S Φ Γ b1).bind fun
+                            | none => convNeutBool cneut Φ Γ t u
+                            | some k2 =>
+                                (inferCodeLvl fuel S Φ Γ b2).bind fun
+                                  | none => convNeutBool cneut Φ Γ t u
+                                  | some k2' =>
+                                      if Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l then
+                                        convAnd (ctm Φ Γ a1 a2 (.u k1)) fun _ => ctm Φ Γ b1 b2 (.u k2)
+                                      else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cPi a1 b1 =>
+          match u with
+          | .cPi a2 b2 =>
+              (inferCodeLvl fuel S Φ Γ a1).bind fun
+                | none => convNeutBool cneut Φ Γ t u
+                | some k1 =>
+                    (inferCodeLvl fuel S Φ Γ a2).bind fun
+                      | none => convNeutBool cneut Φ Γ t u
+                      | some k1' =>
+                          (inferCodeLvl fuel S Φ (.snoc Γ (.el a1)) b1).bind fun
+                            | none => convNeutBool cneut Φ Γ t u
+                            | some k2 =>
+                                (inferCodeLvl fuel S Φ (.snoc Γ (.el a2)) b2).bind fun
+                                  | none => convNeutBool cneut Φ Γ t u
+                                  | some k2' =>
+                                      if Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l then
+                                        convAnd (ctm Φ Γ a1 a2 (.u k1)) fun _ => ctm Φ (.snoc Γ (.el a1)) b1 b2 (.u k2)
+                                      else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cSigma a1 b1 =>
+          match u with
+          | .cSigma a2 b2 =>
+              (inferCodeLvl fuel S Φ Γ a1).bind fun
+                | none => convNeutBool cneut Φ Γ t u
+                | some k1 =>
+                    (inferCodeLvl fuel S Φ Γ a2).bind fun
+                      | none => convNeutBool cneut Φ Γ t u
+                      | some k1' =>
+                          (inferCodeLvl fuel S Φ (.snoc Γ (.el a1)) b1).bind fun
+                            | none => convNeutBool cneut Φ Γ t u
+                            | some k2 =>
+                                (inferCodeLvl fuel S Φ (.snoc Γ (.el a2)) b2).bind fun
+                                  | none => convNeutBool cneut Φ Γ t u
+                                  | some k2' =>
+                                      if Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l then
+                                        convAnd (ctm Φ Γ a1 a2 (.u k1)) fun _ => ctm Φ (.snoc Γ (.el a1)) b1 b2 (.u k2)
+                                      else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cPathP a1 u0 v0 =>
+          match u with
+          | .cPathP a2 u1 v1 =>
+              convAnd (ctm Φ.dshift Γ.dshift a1 a2 (.u l)) fun _ =>
+                convAnd (ctm Φ Γ u0 u1 (.el (a1.dsubst1 .zero))) fun _ =>
+                  ctm Φ Γ v0 v1 (.el (a1.dsubst1 .one))
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cGlue φ1 t1 e1 b1 =>
+          match u with
+          | .cGlue φ2 t2 e2 b2 =>
+              if cofEqDec d Φ φ1 φ2 then
+                convAnd (ctm (φ1 :: Φ) Γ t1 t2 (.u l)) fun _ =>
+                  convAnd (ctm Φ Γ b1 b2 (.u l)) fun _ =>
+                    ctm (φ1 :: Φ) Γ e1 e2 (equivTy (.el t1) (.el b1))
+              else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cList a1 =>
+          match u with
+          | .cList a2 => ctm Φ Γ a1 a2 (.u l)
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cS1 l1 => match u with | .cS1 l2 => .ok (Lvl.eqDec l1 l2) | _ => convNeutBool cneut Φ Γ t u
+      | .cSusp a1 =>
+          match u with
+          | .cSusp a2 => ctm Φ Γ a1 a2 (.u l)
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cTrunc a1 =>
+          match u with
+          | .cTrunc a2 => ctm Φ Γ a1 a2 (.u l)
+          | _ => convNeutBool cneut Φ Γ t u
+      | .cId a1 u0 v0 =>
+          match u with
+          | .cId a2 u1 v1 =>
+              convAnd (ctm Φ Γ a1 a2 (.u l)) fun _ =>
+                convAnd (ctm Φ Γ u0 u1 (.el a1)) fun _ =>
+                  ctm Φ Γ v0 v1 (.el a1)
+          | _ => convNeutBool cneut Φ Γ t u
+      | .lift a1 =>
+          match u with
+          | .lift a2 =>
+              match l with
+              | .succ k => ctm Φ Γ a1 a2 (.u k)
+              | _ =>
+                  (inferCodeLvl fuel S Φ Γ a1).bind fun
+                    | none => convNeutBool cneut Φ Γ t u
+                    | some k1 =>
+                        (inferCodeLvl fuel S Φ Γ a2).bind fun
+                          | none => convNeutBool cneut Φ Γ t u
+                          | some k2 =>
+                              if Lvl.eqDec k1 k2 && Lvl.eqDec (.succ k1) l then
+                                ctm Φ Γ a1 a2 (.u k1)
+                              else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | _ => convNeutBool cneut Φ Γ t u
+
+def convTmCanon (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
+  if t = u then .ok true
+  else
+    match t with
+    | .split φ1 t1 ψ1 u1 =>
+        convAnd (ctm (φ1 :: Φ) Γ t1 u A) fun _ => ctm (ψ1 :: Φ) Γ u1 u A
+    | _ =>
+        match u with
+        | .split φ2 t2 ψ2 u2 =>
+            convAnd (ctm (φ2 :: Φ) Γ t t2 A) fun _ => ctm (ψ2 :: Φ) Γ t u2 A
+        | _ => convTmCanonCore fuel S ctm cneut Φ Γ t u A
+
+def convTmFastNeut (cneut : ConvNeutFn) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) : CheckOutcome Bool :=
+  if sameFastHead t u then convNeutBool cneut Φ Γ t u else .ok false
+
+def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
+  (whnfTy fuel S Φ Γ A).bind fun A' =>
+    match A' with
+    | .unit => .ok true
+    | .pi Dom Cod =>
+        ctm Φ (.snoc Γ Dom) (.app t.tshift (.var 0)) (.app u.tshift (.var 0)) Cod
+    | .sigma Dom Cod =>
+        convAnd (ctm Φ Γ (.fst t) (.fst u) Dom) fun _ =>
+          ctm Φ Γ (.snd t) (.snd u) (Cod.tsubst1 (.fst t))
+    | .pathP Body _ _ =>
+        ctm Φ.dshift Γ.dshift (.papp t.dshift (.var 0)) (.papp u.dshift (.var 0)) Body
+    | .glue φ T e B =>
+        convAnd (ctm (φ :: Φ) Γ t u T) fun _ =>
+          ctm Φ Γ (.unglue φ e B t) (.unglue φ e B u) B
+    | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .u _ | .el _ =>
+        -- Lazy δ-unfolding: first reduce without unfolding top-level transparent constants.
+        (whnfTm fuel false S Φ Γ t).bind fun t1 =>
+          (whnfTm fuel false S Φ Γ u).bind fun u1 =>
+            if t1 = u1 then .ok true
+            else
+              (whnfTm fuel true S Φ Γ t1).bind fun t2 =>
+                (whnfTm fuel true S Φ Γ u1).bind fun u2 =>
+                  convTmCanon fuel S ctm cneut Φ Γ t2 u2 A'
+
+def convTmDirect (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
+  let t0 := stripLazyHead Φ t
+  let u0 := stripLazyHead Φ u
+  if t0 = u0 then .ok true
+  else
+    (convTmFastNeut cneut Φ Γ t0 u0).bind fun okFast =>
+      if okFast then .ok true
+      else
+        match unfoldConstHeadOnce S t0, unfoldConstHeadOnce S u0 with
+        | some (c1, t1), some (c2, u1) =>
+            if c1 > c2 then ctm Φ Γ t1 u0 A
+            else if c2 > c1 then ctm Φ Γ t0 u1 A
+            else convTmDirectCore fuel S ctm cneut Φ Γ t0 u0 A
+        | _, _ => convTmDirectCore fuel S ctm cneut Φ Γ t0 u0 A
+
+def convTmStep (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
+  if t = u then .ok true
+  else if Φ.isEmpty then
+    convTmDirect fuel S ctm cneut Φ Γ t u A
+  else
+    convBranches (choices (Φ.map cofNf)) fun C =>
+      match cofSolve DSub.id C with
+      | none => .ok true
+      | some θ => ctm [] (Γ.dsubst θ) (t.dsubst θ) (u.dsubst θ) (A.dsubst θ)
+
+/-! ## Top-Level Fuel Recursion (Structural `Nat` Recursion) -/
+
+structure ConvFns where
+  ty : ConvTyFn
+  tm : ConvTmFn
+  neut : ConvNeutFn
+
+def convAll : Nat → Sig → ConvFns
+  | 0, _ =>
+      { ty := fun _ _ _ _ => .outOfFuel .conv
+        tm := fun _ _ _ _ _ => .outOfFuel .conv
+        neut := fun _ _ _ _ => .outOfFuel .conv }
+  | fuel + 1, S =>
+      let prev := convAll fuel S
+      { ty := convTyStep fuel S prev.ty prev.tm prev.neut
+        tm := convTmStep fuel S prev.tm prev.neut
+        neut := convNeutStep fuel S prev.ty prev.tm prev.neut }
+
+/-- Fuel-bounded judgmental type conversion `S ∣ Ψ ∣ Φ ∣ Γ ⊢ A ≡ B`. -/
+def convTy (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (A B : Ty d n) : CheckOutcome Bool :=
+  (convAll fuel S).ty Φ Γ A B
+
+/-- Fuel-bounded type-directed judgmental term conversion `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
+def convTm (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
+  (convAll fuel S).tm Φ Γ t u A
+
+/-- Fuel-bounded structural neutral comparison returning the shared synthesized type. -/
+def convNeut (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (t u : Tm d n) : CheckOutcome (Option (Ty d n)) :=
+  (convAll fuel S).neut Φ Γ t u
+
+
+end Feijoa.Kernel

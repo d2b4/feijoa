@@ -46,7 +46,7 @@ Ready-to-check zero-assumption libraries form a unified 7-module `V2` standard l
 
 ## Where the project stands (Single-source ownership)
 
-Fragments `F1`–`F5c` and `V1`/`V2`/`V3` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Phase 7a` kernel speedup, parameterized HITs `Susp A` & `Trunc A` `M6.0`–`M6.4`, declaration-level universe polymorphism `M6.5`–`M6.9`, Swan's identity type `Id` with strict judgmental `J` `M6.10`–`M6.14`, and `V3` revalidated `.fjc` module cache, total LSP 3.17 server & agent bridges `M7.1`–`M7.6`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
+Fragments `F1`–`F5c`, `V1`/`V2`/`V3`, and Phase 8 hardening (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Phase 7a` kernel speedup, parameterized HITs `Susp A` & `Trunc A` `M6.0`–`M6.4`, declaration-level universe polymorphism `M6.5`–`M6.9`, Swan's identity type `Id` with strict judgmental `J` `M6.10`–`M6.14`, `V3` revalidated `.fjc` module cache, total LSP 3.17 server & agent bridges `M7.1`–`M7.6`, and Phase 8 `M8.1`–`M8.5` doc/link gate, unified `V2.Prelude`, `docs/guide.md`, full `ObsTy` adequacy + presupposition audit pins, and `Kernel`/`Frontend` modularization) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
 
 - **Active scope, milestones & roadmap:** [PLAN.md](PLAN.md)
 - **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh)
@@ -62,7 +62,7 @@ Fragments `F1`–`F5c` and `V1`/`V2`/`V3` (v1 `M1.0`–`M4.8`, `V2` front end `M
 | --- | --- |
 | [User & Agent Guide](docs/guide.md) | Practical handbook for writing `.fj` proofs & programs: `V2` syntax, cubical primitives, tactics, LSP/MCP agent tools, unified `V2.Prelude`, and native extraction |
 | [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Phases 0–8 (`F1`–`F5c`, `V1`/`V2`/`V3` complete; Phase 8 hardening active), exit gates, and risk register |
+| [Project plan](PLAN.md) | Phases 0–8 (`F1`–`F5c`, `V1`/`V2`/`V3`, and Phase 8 hardening all complete), exit gates, and risk register |
 | [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F5c`, subsystems (`V1`/`V2`/`V3`), PoCs, and defects |
 | [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q10`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |

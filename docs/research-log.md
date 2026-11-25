@@ -27,6 +27,13 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-24 — Milestone `M8.5` & Phase 8 Closeout: Modularized `Kernel/{Eval,Conv}` and `Frontend/Resolve` Monoliths
+Split all three remaining `3,000+`-LOC mainline Lean files behind thin re-export barrels with zero API, theorem-statement, or DAG changes (`110` mainline `.lean` files, `102,959` LOC total, largest remaining file `2,756` LOC):
+- `Feijoa/Kernel/Eval.lean` (`3,688` LOC) → `Eval/Base.lean` (`1,597` LOC), `Eval/Sound.lean` (`1,706` LOC), `Eval/Mono.lean` (`403` LOC) + barrel (`Sound` and `Mono` compile in parallel).
+- `Feijoa/Kernel/Conv.lean` (`3,861` LOC) → `Conv/Core.lean` (`906` LOC), `Conv/SoundTm.lean` (`1,327` LOC), `Conv/Sound.lean` (`843` LOC), `Conv/Mono.lean` (`812` LOC) + barrel (`SoundTm` and `Mono` compile in parallel; removed duplicate `faceEntails_cons_of_cofEq` in `Feijoa/Kernel/Check.lean`).
+- `Feijoa/Frontend/Resolve.lean` (`3,172` LOC) → `Resolve/Graph.lean` (`581` LOC), `Resolve/Elab.lean` (`1,451` LOC), `Resolve/Check.lean` (`1,160` LOC) + barrel (`0` private cross-seam symbols).
+- Cleared the **Phase 8 (`M8.1`–`M8.5`) Exit Gate** with all 7 verification gates of `scripts/verify.sh` passing (`96/96` audited theorems, `27` gate self-test assertions, `31` Markdown files audited with `0` dead links / `0` broken anchors, `0` warnings).
+
 ### 2026-11-24 — Milestone `M8.4` Concluded: Syntactic Presupposition Audit Pins & Full Arbitrary Observable-Type Adequacy (`ObsTy`)
 Strengthened Feijoa's audited metatheory inventory in [`Feijoa/Model/Soundness.lean`](../Feijoa/Model/Soundness.lean) and [`Feijoa/Audit.lean`](../Feijoa/Audit.lean) from `90/90` to **`96/96`** signature-pinned headline theorems (**`92/96`** strictly within `[propext, Quot.sound]`):
 - **Syntactic presupposition audit pins:** Pinned `Feijoa.Rules.HasType.tyWf`, `Feijoa.Rules.TyEq.tyWfs`, and `Feijoa.Rules.TmEq.presup` (covering all `F1`–`F5c` rules in `Feijoa/Rules/Inversion/Presup.lean`) in `Feijoa/Audit.lean` and `scripts/verify.sh` `REQUIRED_THEOREMS` — all three strictly `[propext, Quot.sound]`.
