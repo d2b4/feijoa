@@ -1017,4 +1017,98 @@ example :
 #print axioms Feijoa.Kernel.cofEqDec_sound
 #print axioms Feijoa.Kernel.cofEqDec_complete
 
+/-! ## End-to-End Semantic Extraction Bridge (`Feijoa.Bridge`, `M9.4`) -/
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {entry : Feijoa.Syntax.DeclId} {liftBool : Bool}
+        {es : Feijoa.Extract.ExportSig} {body : Feijoa.Syntax.Tm 0 0}
+        {prog : Feijoa.Extract.ExtractedProg},
+        S.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩ →
+        Feijoa.Extract.extractToIRWith fuel S entry liftBool = .ok prog →
+        ∃ (hSigEq : prog.sig = es),
+          ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
+            (xs_src : Feijoa.Extract.SrcArgs es.inputs),
+            Feijoa.Extract.RepArgs xs_src xs_host →
+            let outHost :=
+              Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host
+            Feijoa.Model.EvalObs S (Feijoa.Bridge.dataTyToObs es.output)
+              (Feijoa.Extract.applyArgs (.const entry []) xs_src)
+              (Feijoa.Bridge.hostToObs es.output outHost) ∧
+            ∀ (w : (Feijoa.Bridge.dataTyToObs es.output).Host),
+              Feijoa.Model.EvalObs S (Feijoa.Bridge.dataTyToObs es.output)
+                (Feijoa.Extract.applyArgs (.const entry []) xs_src) w →
+              w = Feijoa.Bridge.hostToObs es.output outHost :=
+  @Feijoa.Bridge.extractWith_semantic_adequacy
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {rep : Feijoa.Frontend.V2.CheckV2Report}
+      {entry : Feijoa.Syntax.DeclId} {liftBool : Bool}
+      {es : Feijoa.Extract.ExportSig} {body : Feijoa.Syntax.Tm 0 0}
+      {prog : Feijoa.Extract.ExtractedProg},
+      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok rep →
+      Feijoa.Rules.AssumptionFree rep.v1Report.sig →
+      rep.v1Report.sig.lookup entry = some ⟨es.toCoreTy, .defDecl body, 0⟩ →
+      Feijoa.Extract.extractToIRWith fuel rep.v1Report.sig entry liftBool = .ok prog →
+      Feijoa.Frontend.V2.V2ModuleGraphValid files root rep.v2Modules ∧
+      (∀ m ∈ rep.v2Modules, ∃ cs, files m.name = some cs ∧
+        Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
+      Feijoa.Frontend.V2.V2ModsMatch [] rep.v2Modules rep.v1Report.modules rep.metaEnv ∧
+      Feijoa.Rules.SigWf rep.v1Report.sig ∧
+      ∃ (hSigEq : prog.sig = es),
+        ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
+          (xs_src : Feijoa.Extract.SrcArgs es.inputs),
+          Feijoa.Extract.RepArgs xs_src xs_host →
+          let outHost :=
+            Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host
+          Feijoa.Model.EvalObs rep.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+            (Feijoa.Extract.applyArgs (.const entry []) xs_src)
+            (Feijoa.Bridge.hostToObs es.output outHost) ∧
+          ∀ (w : (Feijoa.Bridge.dataTyToObs es.output).Host),
+            Feijoa.Model.EvalObs rep.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+              (Feijoa.Extract.applyArgs (.const entry []) xs_src) w →
+            w = Feijoa.Bridge.hostToObs es.output outHost :=
+  @Feijoa.Bridge.extractV2CharModules_semantic_adequacy
+
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String}
+      {root : Feijoa.CLI.ModulePath} {entry : String}
+      {fuel : Nat} {verify : Bool} {allowErasedAssumptions : Bool} {liftBool : Bool}
+      {es : Feijoa.Extract.ExportSig} {out : Feijoa.CLI.ExtractV2FileOutput},
+      Feijoa.CLI.extractV2FromFiles files root entry fuel verify allowErasedAssumptions liftBool = .ok out →
+      Feijoa.Rules.AssumptionFree out.v2Report.v1Report.sig →
+      out.entryDecl.core.ty = es.toCoreTy →
+      Feijoa.Frontend.V2.V2ModuleGraphValid (Feijoa.CLI.filesToCharMap files)
+        (Feijoa.CLI.pathToModName root) out.v2Report.v2Modules ∧
+      (∀ m ∈ out.v2Report.v2Modules, ∃ src, files (Feijoa.CLI.modNameToPath m.name) = some src ∧
+        Feijoa.Frontend.V2.ParsesV2CharSource src.toList m) ∧
+      Feijoa.Frontend.V2.V2ModsMatch [] out.v2Report.v2Modules out.v2Report.v1Report.modules out.v2Report.metaEnv ∧
+      Feijoa.Rules.SigWf out.v2Report.v1Report.sig ∧
+      Feijoa.CLI.parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name) ∧
+      out.leanSource = Feijoa.Extract.emitLeanModuleWith
+        { entry := entry
+          assumptions := out.assumptions
+          hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog ∧
+      ∃ (hSigEq : out.prog.sig = es),
+        ∀ (xs_host : Feijoa.Extract.HostArgs es.inputs)
+          (xs_src : Feijoa.Extract.SrcArgs es.inputs),
+          Feijoa.Extract.RepArgs xs_src xs_host →
+          let outHost :=
+            Feijoa.Extract.evalArgs es.inputs es.output ((hSigEq ▸ out.prog.ir).eval ()) xs_host
+          Feijoa.Model.EvalObs out.v2Report.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+            (Feijoa.Extract.applyArgs (.const out.entryDecl.declId []) xs_src)
+            (Feijoa.Bridge.hostToObs es.output outHost) ∧
+          ∀ (w : (Feijoa.Bridge.dataTyToObs es.output).Host),
+            Feijoa.Model.EvalObs out.v2Report.v1Report.sig (Feijoa.Bridge.dataTyToObs es.output)
+              (Feijoa.Extract.applyArgs (.const out.entryDecl.declId []) xs_src) w →
+            w = Feijoa.Bridge.hostToObs es.output outHost :=
+  @Feijoa.Bridge.extractV2FromFiles_semantic_adequacy
+
+#print axioms Feijoa.Bridge.extractWith_semantic_adequacy
+#print axioms Feijoa.Bridge.extractV2CharModules_semantic_adequacy
+#print axioms Feijoa.Bridge.extractV2FromFiles_semantic_adequacy
+
 end Feijoa.Audit

@@ -83,14 +83,16 @@ IRTy   ::= unit | bool | nat | pair IRTy IRTy | sum IRTy IRTy | arr IRTy IRTy
 IRExpr ::= var m | unitLit | bLit b | nLit n | succ e
          | ite c t f
          | natFold z s n                          (* tail-recursive natFoldHost: O(1) stack in C *)
+         | natCase z s n                          (* M9.3 verified O(1) non-recursive Nat.casesOn via optCase *)
          | pair a b | fst p | snd p | inl a | inr b
          | sumCase u v s
          | lam body | app f u                     (* internal higher-order; first-order DataTy at export boundary *)
          | letIn e1 e2                            (* F3 ANF sharing — verified *)
-         | nil | cons h t | listFold z c l        (* F4 *)
+         | nil | cons h t | listFold z c l        (* F4 tail-recursive listFoldHost *)
+         | listCase z c l                         (* M9.3 verified O(1) non-recursive List.casesOn via optCase *)
 ```
 
-Because `CoreIR` allows only structural folds (`natFold` backed by tail-recursive `natFoldLoop` / `natFoldHost`, and later `listFold`) and simply typed β-normalizing functions, **every well-typed `CoreIR` expression terminates on all inputs by structural recursion**, with a tiny total evaluator `IRExpr.eval`.
+Because `CoreIR` allows only structural folds (`natFold` backed by tail-recursive `natFoldLoop` / `natFoldHost`, and `listFold`), non-recursive `O(1)` case splits (`natCase`/`listCase` via built-in `Nat.casesOn`/`List.casesOn`, specialized automatically by the verified pass `IRExpr.optCase` + `IRExpr.eval_optCase` strictly within `[propext, Quot.sound]` to eliminate exponential blowup on simultaneous-recursion extractions such as `V2.Hedberg.certDecEqNat`), and simply typed β-normalizing functions, **every well-typed `CoreIR` expression terminates on all inputs by structural recursion**, with a tiny total evaluator `IRExpr.eval`.
 
 ### Stage 3: Dual-mode Lean emission & exact trust boundary (`Feijoa/Extract/EmitLean.lean`)
 
@@ -129,14 +131,19 @@ Five extraction soundness theorems (`extractToIRWith_sound_erased`, `extractToIR
    `decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars` prove round-trip correctness over `List Char` for all 6 `DataTy`s (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`) and arbitrary argument lists.
 4. **Top-level CLI composition (`Feijoa.CLI.extractFromFiles_sound` — 10 clauses — and `Feijoa.CLI.extractV2FromFiles_sound` — 11 clauses — pinned in `Feijoa/Audit.lean`):**
    Connect raw `.fj` source files (universally over `liftBool : Bool`) directly to `ModuleGraphValid`/`ParsesCharSource` (and `V2ModuleGraphValid`/`ParsesV2CharSource`/`V2ModsMatch` for `V2`), `SigWf`, `out.entryDecl ∈ out.report.decls`, `parseQualifiedEntry entry = some (out.entryDecl.mod, out.entryDecl.source.name)`, `out.report.sig.lookup out.entryDecl.declId = some out.entryDecl.core`, `ExtRel` for `out.entryDecl` and `out.prog.ir`, `allowErasedAssumptions = false → out.entryDecl.assumptions = []`, `out.hasErasedInputPreconds = false → ApplyNoPrecond` unconditional input validity, and `out.leanSource = emitLeanModuleWith { entry, assumptions := out.assumptions, hasErasedInputPreconds := out.hasErasedInputPreconds } verify out.prog`.
+5. **End-to-end semantic extraction bridge (`Feijoa/Bridge.lean`, verified in `M9.4`):**
+   Pinned in `Feijoa/Audit.lean` as a top-level DAG leaf strictly above `Model` and `CLI` (`CLI`/`LSP` never import `Bridge`/`Model`), composing `extractWith_sound` / `checkV2CharModules_sound` / `CLI.extractV2FromFiles_sound` with `Feijoa.Model.adequacy_obs_eq` and `evalObs_det`:
+   - `Feijoa.Bridge.extractWith_semantic_adequacy` (`[propext, Quot.sound]`)
+   - `Feijoa.Bridge.extractV2CharModules_semantic_adequacy` (`[propext, Quot.sound]`)
+   - `Feijoa.Bridge.extractV2FromFiles_semantic_adequacy` (allowlisted `String` CLI boundary)
+   Together these prove that for any assumption-free well-formed program and any observable `DataTy` input tuple `xs_host` / `xs_src`, the extracted `CoreIR` host value is the **unique** canonical operational normal form (`Feijoa.Model.EvalObs`) of `applyArgs (.const entry []) xs_src` under `Feijoa.Model`'s small-step semantics.
 
 Notice two essential properties of `extract_sound`:
 - **No partial-correctness loophole:** Both source evaluation and target evaluation must terminate. Because `CoreIR.eval` is total by structural recursion, target termination holds unconditionally; source termination follows from Stage 1's soundness proof (every residualization step preserves Feijoa judgmental equality and `CoreIR` constructors correspond to canonical Feijoa values).
-- **Transferring source theorems to extracted code:** If an author also proved an assumption-free Feijoa theorem `p : ∀ x : A, Spec x (f x)` and `Spec` respects `Rep A` / `Rep B` (via `Feijoa.Model` adequacy), `extract_sound` transfers `Spec` directly to `CoreIR.eval ir x_host` (and, subject to the Stage 3 emitter/runtime TCB above, to the compiled Lean `exported` binary).
+- **Transferring source theorems to extracted code:** If an author also proved an assumption-free Feijoa theorem `p : ∀ x : A, Spec x (f x)` and `Spec` respects `Rep A` / `Rep B` (via `Feijoa.Model` adequacy), `extractWith_semantic_adequacy` transfers `Spec` directly to `CoreIR.eval ir x_host` (and, subject to the Stage 3 emitter/runtime TCB above, to the compiled Lean `exported` binary).
 
-### Planned trust-boundary tightenings (Phases 9 & 11)
+### Planned trust-boundary tightenings (Phase 11)
 
-- **End-to-end semantic extraction bridge (`M9.4`, `Feijoa/Bridge.lean`):** Compose `extractWith_sound` / `CLI.extractV2FromFiles_sound` with `M8.4`'s `Feijoa.Model.adequacy_obs_eq` in a top-level bridge module strictly above `Model` and `CLI` (keeping `CLI`/`LSP` decoupled from `Model`), pinning an audited theorem that for any assumption-free checked `.fj` file and observable input tuple `xs_host`, the extracted `CoreIR` host value is the unique canonical `Feijoa.Model.EvalObs` normal form of `applyArgs entry xs_src`.
 - **Stage 3 standalone prelude TCB reduction (`Phase 11`):** Eliminate manual string duplication in `EmitLean.lean`'s `standaloneRuntimePrelude` (via generation or proof-checked equivalence against `CoreIR.lean`/`Codec.lean`) and evaluate an optional source-replay `--verify-replay` check.
 
 ### Alternative fallback backend (source-evaluator packaging)

@@ -7,6 +7,7 @@ import Feijoa.Frontend
 import Feijoa.Extract
 import Feijoa.CLI
 import Feijoa.LSP
+import Feijoa.Bridge
 
 namespace Feijoa
 

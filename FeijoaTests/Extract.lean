@@ -1,13 +1,19 @@
 import Feijoa.Kernel
 import Feijoa.Extract
 import Feijoa.CLI
+import Feijoa.Bridge
 
 namespace Feijoa.Extract.Tests
 
 open Feijoa.Syntax
+open Feijoa.Rules
 open Feijoa.Kernel
+open Feijoa.Model
 open Feijoa.Frontend
+open Feijoa.Frontend.V2
 open Feijoa.Extract
+open Feijoa.CLI
+open Feijoa.Bridge
 
 private def modN (segs : List String) : ModName := segs.map String.toList
 
@@ -190,5 +196,145 @@ example :
                some (f 41)
              else none
          | .error _ => none) = some 42 := rfl
+
+/-! ## 5. End-to-End Semantic Extraction Bridge (`Feijoa.Bridge`) Concrete Instantiations -/
+
+private theorem extractF2Sig_assumptionFree : AssumptionFree extractF2Sig := by
+  simp [extractF2Sig, AssumptionFree]
+
+private theorem extractF2Sig_wf : SigWf extractF2Sig :=
+  checkSig_sound 32 (S := extractF2Sig) (by rfl)
+
+/-- Concrete instantiation of `Feijoa.Bridge.extractWith_semantic_adequacy`:
+    for `coeNat` (`id = 0` in `extractF2Sig`), the extracted `CoreIR` program proves
+    `EvalObs` and uniqueness for **every** natural number `n : Nat`. -/
+example (n : Nat) :
+    ∃ prog : ExtractedProg,
+      extractToIRWith 32 extractF2Sig 0 false = .ok prog ∧
+      ∃ (hSigEq : prog.sig = { inputs := [.nat], output := .nat }),
+        let outHost := evalArgs [.nat] .nat ((hSigEq ▸ prog.ir).eval ()) (n, ())
+        EvalObs extractF2Sig .nat (.app (.const 0 []) (reifyNat n)) outHost ∧
+        ∀ w : Nat,
+          EvalObs extractF2Sig .nat (.app (.const 0 []) (reifyNat n)) w →
+          w = outHost := by
+  cases hExt : extractToIRWith 32 extractF2Sig 0 false with
+  | error e =>
+      have hOk : (extractToIRWith 32 extractF2Sig 0 false).isOk = true := by rfl
+      rw [hExt] at hOk; cases hOk
+  | ok prog =>
+      have hEntry : extractF2Sig.lookup 0 =
+          some ⟨ExportSig.toCoreTy { inputs := [.nat], output := .nat },
+            .defDecl (.lam .nat (Tm.coe .nat .zero .one (.var 0))), 0⟩ := rfl
+      obtain ⟨hSigEq, hAll⟩ :=
+        extractWith_semantic_adequacy extractF2Sig_assumptionFree extractF2Sig_wf hEntry hExt
+      refine ⟨prog, rfl, hSigEq, ?_⟩
+      exact hAll (n, ()) (.cons (D := .nat) (reifyNat n) .nil) ⟨Rep.reifyNat n, trivial⟩
+
+/-- Concrete nested `Sum Nat Bool` instantiation of `Feijoa.Bridge.extractWith_semantic_adequacy`
+    on `coeSum` (`id = 1` in `extractF2Sig`): for every `x : Nat ⊕ Bool`, `EvalObs` and
+    uniqueness hold at `dataTyToObs (.sum .nat .bool) = .sum .nat .bool`. -/
+example (x : Nat ⊕ Bool) :
+    ∃ prog : ExtractedProg,
+      extractToIRWith 32 extractF2Sig 1 false = .ok prog ∧
+      ∃ (hSigEq : prog.sig = { inputs := [.sum .nat .bool], output := .sum .nat .bool }),
+        let outHost := evalArgs [.sum .nat .bool] (.sum .nat .bool)
+          ((hSigEq ▸ prog.ir).eval ()) (x, ())
+        EvalObs extractF2Sig (.sum .nat .bool)
+          (.app (.const 1 []) (DataTy.reify (.sum .nat .bool) x)) outHost ∧
+        ∀ w : Nat ⊕ Bool,
+          EvalObs extractF2Sig (.sum .nat .bool)
+            (.app (.const 1 []) (DataTy.reify (.sum .nat .bool) x)) w →
+          w = outHost := by
+  cases hExt : extractToIRWith 32 extractF2Sig 1 false with
+  | error e =>
+      have hOk : (extractToIRWith 32 extractF2Sig 1 false).isOk = true := by rfl
+      rw [hExt] at hOk; cases hOk
+  | ok prog =>
+      have hEntry : extractF2Sig.lookup 1 =
+          some ⟨ExportSig.toCoreTy { inputs := [.sum .nat .bool], output := .sum .nat .bool },
+            .defDecl (.lam (.sum .nat .bool)
+              (Tm.coe ((.sum .nat .bool : Ty 0 0).tshift.dshift) .zero .one (.var 0))), 0⟩ := rfl
+      obtain ⟨hSigEq, hAll⟩ :=
+        extractWith_semantic_adequacy extractF2Sig_assumptionFree extractF2Sig_wf hEntry hExt
+      have hRep : Rep (.sum .nat .bool) (DataTy.reify (.sum .nat .bool) x) x := by
+        cases x with
+        | inl n => exact .inl (Rep.reifyNat n)
+        | inr b => cases b <;> exact .inr (by constructor)
+      have hId : ∀ y : Nat ⊕ Bool, hostToObs (.sum .nat .bool) y = y := by
+        intro y; cases y <;> rfl
+      refine ⟨prog, rfl, hSigEq, ?_⟩
+      simpa [applyArgs, dataTyToObs, ObsTy.Host, hId] using
+        hAll (x, ()) (.cons (D := .sum .nat .bool) (DataTy.reify (.sum .nat .bool) x) .nil)
+          ⟨hRep, trivial⟩
+
+private def bridgeV2Src : String :=
+  "module BridgeV2\ndef inc (n : Nat) : Nat := succ n\n"
+
+private def bridgeV2CharFiles : ModName → Option (List Char) := fun m =>
+  if m = modN ["BridgeV2"] then some bridgeV2Src.toList else none
+
+private def bridgeV2StrFiles : ModulePath → Option String := fun m =>
+  if m = "BridgeV2" then some bridgeV2Src else none
+
+#guard
+  match checkV2CharModules bridgeV2CharFiles (modN ["BridgeV2"]) 32 with
+  | .error _ => false
+  | .ok rep =>
+      match extractToIRWith 32 rep.v1Report.sig 0 false with
+      | .error _ => false
+      | .ok prog =>
+          if h : prog.sig = { inputs := [.nat], output := .nat } then
+            ((h ▸ prog.ir).eval ()) 41 == 42
+          else false
+
+#guard
+  match extractV2FromFiles bridgeV2StrFiles "BridgeV2" "BridgeV2.inc" 32 false false false with
+  | .error _ => false
+  | .ok out =>
+      out.assumptions.isEmpty &&
+      !out.hasErasedInputPreconds &&
+      (if h : out.prog.sig = { inputs := [.nat], output := .nat } then
+         ((h ▸ out.prog.ir).eval ()) 41 == 42
+       else false)
+
+/-- End-to-end instantiation of `Feijoa.Bridge.extractV2CharModules_semantic_adequacy`
+    and `Feijoa.Bridge.extractV2FromFiles_semantic_adequacy` on a `Nat → Nat` `V2` export. -/
+example {rep : CheckV2Report} {body : Tm 0 0} {prog : ExtractedProg}
+    (hChk : checkV2CharModules bridgeV2CharFiles (modN ["BridgeV2"]) 32 = .ok rep)
+    (hAF : AssumptionFree rep.v1Report.sig)
+    (hEntry : rep.v1Report.sig.lookup 0 =
+      some ⟨ExportSig.toCoreTy { inputs := [.nat], output := .nat }, .defDecl body, 0⟩)
+    (hExt : extractToIRWith 32 rep.v1Report.sig 0 false = .ok prog) :
+    V2ModuleGraphValid bridgeV2CharFiles (modN ["BridgeV2"]) rep.v2Modules ∧
+    V2ModsMatch [] rep.v2Modules rep.v1Report.modules rep.metaEnv ∧
+    SigWf rep.v1Report.sig ∧
+    ∃ (hSigEq : prog.sig = { inputs := [.nat], output := .nat }),
+      ∀ n : Nat,
+        let outHost := evalArgs [.nat] .nat ((hSigEq ▸ prog.ir).eval ()) (n, ())
+        EvalObs rep.v1Report.sig .nat (.app (.const 0 []) (reifyNat n)) outHost ∧
+        ∀ w : Nat, EvalObs rep.v1Report.sig .nat (.app (.const 0 []) (reifyNat n)) w → w = outHost := by
+  obtain ⟨hGraph, _, hMatch, hSigWf, hSigEq, hAll⟩ :=
+    extractV2CharModules_semantic_adequacy hChk hAF hEntry hExt
+  exact ⟨hGraph, hMatch, hSigWf, hSigEq, fun n =>
+    hAll (n, ()) (.cons (reifyNat n) .nil) ⟨Rep.reifyNat n, trivial⟩⟩
+
+example {out : ExtractV2FileOutput}
+    (h : extractV2FromFiles bridgeV2StrFiles "BridgeV2" "BridgeV2.inc" 32 false false false = .ok out)
+    (hAF : AssumptionFree out.v2Report.v1Report.sig)
+    (hTy : out.entryDecl.core.ty = ExportSig.toCoreTy { inputs := [.nat], output := .nat }) :
+    SigWf out.v2Report.v1Report.sig ∧
+    ∃ (hSigEq : out.prog.sig = { inputs := [.nat], output := .nat }),
+      ∀ n : Nat,
+        let outHost := evalArgs [.nat] .nat ((hSigEq ▸ out.prog.ir).eval ()) (n, ())
+        EvalObs out.v2Report.v1Report.sig .nat
+          (.app (.const out.entryDecl.declId []) (reifyNat n)) outHost ∧
+        ∀ w : Nat,
+          EvalObs out.v2Report.v1Report.sig .nat
+            (.app (.const out.entryDecl.declId []) (reifyNat n)) w →
+          w = outHost := by
+  obtain ⟨_, _, _, hSigWf, _, _, hSigEq, hAll⟩ :=
+    extractV2FromFiles_semantic_adequacy h hAF hTy
+  exact ⟨hSigWf, hSigEq, fun n =>
+    hAll (n, ()) (.cons (reifyNat n) .nil) ⟨Rep.reifyNat n, trivial⟩⟩
 
 end Feijoa.Extract.Tests

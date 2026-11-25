@@ -46,6 +46,8 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkV2Files_sound",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
+    # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
+    "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
 }
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
@@ -156,6 +158,10 @@ REQUIRED_THEOREMS = {
     "Feijoa.CLI.checkV2Files_sound",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
+    # M9.4 End-to-End Semantic Extraction Bridge
+    "Feijoa.Bridge.extractWith_semantic_adequacy",
+    "Feijoa.Bridge.extractV2CharModules_semantic_adequacy",
+    "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
 }
 
 banned_always = {"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"}
@@ -281,6 +287,7 @@ ALLOWED_LAYER_IMPORTS = {
     "Frontend": {"Syntax", "Rules", "Kernel", "Frontend"},
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
+    "Bridge":   {"Syntax", "Rules", "Kernel", "Model", "Frontend", "Extract", "CLI", "Bridge"},
 }
 
 def file_layer(p: pathlib.Path):

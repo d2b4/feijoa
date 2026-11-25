@@ -29,6 +29,7 @@ flowchart TD
     Extract["Feijoa.Extract\n(CoreIR, Reduce, Residualize, Codec, EmitLean)"]
     CLI["Feijoa.CLI / Main\n(Diagnostics, Json, Check, Cache, Extract + thin IO driver)"]
     LSP["Feijoa.LSP\n(Protocol, Index, Server, IO)"]
+    Bridge["Feijoa.Bridge\n(End-to-End Semantic Extraction Bridge)"]
     Audit["Feijoa.Audit\n(signature-pinned headline theorems\n& #print axioms checks)"]
     Tests["FeijoaTests\n(modular positive & Negative suites)"]
 
@@ -40,13 +41,14 @@ flowchart TD
     Frontend --> CLI
     Extract --> CLI
     CLI --> LSP
-    CLI --> Audit
-    Model --> Audit
+    CLI --> Bridge
+    Model --> Bridge
+    Bridge --> Audit
     LSP --> Tests
-    Model --> Tests
+    Bridge --> Tests
 ```
 
-Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), and `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, and `CLI`.
+Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so production `CLI`/`LSP` binaries never pull in `Feijoa.Model`.
 
 ### Current directory structure
 
@@ -69,10 +71,11 @@ feijoa/
 │   ├── Extract/               # CoreIR, Reduce, Residualize/{Base,ExtRel,Lower,Sound,Entry}, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Json, Check, Cache, Extract
 │   ├── LSP/                   # Protocol, Index, Server, IO
+│   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2, LSP) & Negative.lean suites
-├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (Prelude, NatList, LoopSpace, Suspension, Truncation, UniversePoly, Identity)
+├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (10 unified modules: Prelude, NatList, Equiv, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity)
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]

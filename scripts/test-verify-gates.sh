@@ -132,6 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "Feijoa/Kernel").mkdir()
     (troot / "Feijoa/Model").mkdir()
     (troot / "Feijoa/CLI").mkdir()
+    (troot / "Feijoa/LSP").mkdir()
     (troot / "Feijoa/Rules").mkdir()
     (troot / "Feijoa/Kernel/Clean.lean").write_text(
         "-- sorry admit axiom partial unsafe native_decide implemented_by extern csimp opaque\n"
@@ -168,6 +169,8 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Rules/BadRoot.lean", "import Feijoa\n"),
         (troot / "Feijoa/CLI/BadExp.lean", "import Feijoa.Experiments.Foo\n"),
         (troot / "Feijoa/CLI/BadLspDag.lean", "import Feijoa.LSP.Server\n"),
+        (troot / "Feijoa/CLI/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
+        (troot / "Feijoa/LSP/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
     ]
     for path, snippet in dag_cases:
         path.write_text(snippet)
@@ -218,5 +221,5 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     assert r_py.returncode != 0, "Gate 7 py_compile failed to reject Python syntax error"
 
-print("    OK: Gate [4/7], [5/7] & [7/7] negative-control self-tests passed (27 assertions)")
+print("    OK: Gate [4/7], [5/7] & [7/7] negative-control self-tests passed (29 assertions)")
 PY
