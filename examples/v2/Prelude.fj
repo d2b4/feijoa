@@ -152,10 +152,10 @@ theorem isPropOfIsContr.{u} {A : U u} (c : isContr.{u} A) : isProp.{u} A :=
   fun x y => trans.{u} (sym.{u} ((snd c) x)) ((snd c) y)
 
 theorem isPropEmpty : isProp.{0} Empty :=
-  fun x y => emptyRec _ x
+  fun x _ => emptyRec _ x
 
 theorem isPropUnit : isProp.{0} Unit :=
-  fun x y => <i> tt
+  fun _ _ => <i> tt
 
 theorem isPropPi.{u, v} {A : U u} {B : A -> U v}
   (hB : Pi (x : A) -> isProp.{v} (B x)) : isProp.{max u v} (cPi (x : A) -> B x) :=

@@ -114,7 +114,7 @@ Declaration kinds carry strict semantic roles:
 - **Universe polymorphism (`.{u, v}`):** Declare universe parameters on any `def`/`theorem`/`opaque`/`axiom` using `.{u, v}`. Level expressions support `0`, `1`, `u`, `succ l`, and `max l1 l2`. Level arguments are inferred automatically when constrained by context, or passed explicitly as `ua.{1}`, `Equiv.{u, v}`, `Lift.{0, 1}`.
 - **Automatic `El`/`lift`/code coercion:** `V2` automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
 - **Local bindings:** `let x := e in body` or `let x : A := e in body` preserves sharing for non-dependent uses and expands cleanly when `x` appears in dependent types.
-- **Wildcards in `fun`:** Anonymous term lambdas use explicit binder names (`fun x y => ...`, `fun (x : A) => ...`); `_` is reserved for metavariable placeholders (e.g., `emptyRec _ e`) and unused match/dimension binders (`| succ _ => ...`, `(_. A)`).
+- **Wildcards in `fun` and `intro`:** Unannotated and annotated lambdas accept wildcard `_` binders (`fun _ _ => <i> tt`, `fun x _ => emptyRec _ x`, `by { intro x _; ... }`), elaborated to capture-free fresh binders `_w<k>` and validated without shadowing in `Validate.lean`. `_` in expression position remains a metavariable placeholder (`emptyRec _ e`).
 
 ### Surface `match` & structural recursion
 
@@ -182,7 +182,7 @@ Inside any `theorem` or `opaque` body, `by { t1; t2; ... }` runs a semicolon-sep
 | `split` | Splits a `Sigma` / `*` goal into two subgoals |
 | `cases x` | Case-splits `x` on `Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, or `Trunc` |
 | `induction x` | Like `cases x`, binding inductive hypothesis `ih` on recursive branches (`Nat`, `List`) |
-| `rewrite p` / `rewrite <- p` | Rewrites occurrences of the LHS (or RHS with `<-`) of path `p` in the goal using explicit cubical `coe` |
+| `rewrite p` / `rewrite <- p` | Rewrites occurrences of the LHS (or RHS with `<-`) of `p : a = b` (via cubical `coe`) or `p : Id A a b` (via `idRec`) |
 
 ### Example: proving commutativity of addition
 
@@ -203,7 +203,7 @@ Insert `?name` inside a term or stop partway through a `by { ... }` block, then 
 
 ### Why `rewrite` respects HoTT (no UIP)
 
-`rewrite p` abstracts the rewritten subterm into a line `i. C[p @ i]` and emits explicit `coe`. If rewriting would require UIP/K (for instance, `theorem bad (p : Path S1 base base) : p = (<i> base) := by { rewrite p; rfl }`), the abstracted motive is ill-typed and rejected cleanly with `REWRITE_MOTIVE_ILL_TYPED`.
+For `p : a = b`, `rewrite p` abstracts the rewritten subterm into a line `i. C[p @ i]` and emits explicit `coe`; for Swan `p : Id A a b`, it abstracts into an `idRec` motive `(y q. C[y])` (retaining strict judgmental reduction on `reflId`). If rewriting would require UIP/K (for instance, `theorem bad (p : Path S1 base base) : p = (<i> base) := by { rewrite p; rfl }`, or the analogous self-loop on `Id`), the abstracted motive is ill-typed and rejected cleanly with `REWRITE_MOTIVE_ILL_TYPED`.
 
 ---
 

@@ -313,8 +313,49 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           match (go lctx p).map (whnf lctx) with
           | some (.pathP _ A _ _) => some (A.dsubst1 0 r)
           | _ => none
+      | .emptyRec _ C sc | .boolRec _ C sc _ _ | .natRec _ C _ _ _ _ sc
+      | .sumRec _ C _ _ _ _ sc | .listRec _ C _ _ _ _ _ sc | .s1Rec _ C _ _ _ sc
+      | .suspRec _ C _ _ _ _ _ sc | .truncRec _ C _ _ _ sc =>
+          some (C.tsubst1 0 sc)
+      | .idRec _ _ C _ _ _ e =>
+          match (go lctx e).map (whnf lctx) with
+          | some (.id _ _ a1) => some ((C.tsubst1 0 e).tsubst1 0 a1)
+          | _ => none
+      | .coe _ A _ r' _ | .com _ A _ r' _ _ _ _ => some (A.dsubst1 0 r')
+      | .coeSusp _ A _ r' _ => some (.unOp .susp (A.dsubst1 0 r'))
+      | .coeTrunc _ A _ r' _ => some (.unOp .trunc (A.dsubst1 0 r'))
+      | .coeId _ A a0 a1 _ r' _ =>
+          some (.id (A.dsubst1 0 r') (a0.dsubst1 0 r') (a1.dsubst1 0 r'))
+      | .hcom A _ _ _ _ _ _ | .fhcom A _ _ _ _ _ _ => some A
+      | .unglue _ _ B _ => some B
+      | .glueTm φ T e _ B _ => some (.glue φ T e B)
+      | .lam x A b => (go ({ name := x, ty := A } :: lctx) b).map (.pi .explicit x A)
+      | .plam i b =>
+          let lctxD := lctx.map fun le =>
+            { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+          (go lctxD b).map fun B => .pathP i B (b.dsubst1 0 .zero) (b.dsubst1 0 .one)
+      | .leaf .tt => some (.leaf .unit)
+      | .leaf .true | .leaf .false => some (.leaf .bool)
+      | .leaf .zero | .unOp .succ _ => some (.leaf .nat)
+      | .leaf .base | .loop _ => some (.leaf .s1)
       | .emeta id ds ts => ((lookupMeta st id).bind (·.ty?)).map (·.instSpine ds ts)
       | _ => none
+
+/-- Pick a fresh `_w<k>` binder name for a wildcard lambda `fun _ => ...` that avoids every
+    name in `lctx`, `globals`, and any extra predicate `avoid` (guaranteeing capture-free
+    elaboration passing `Validate.lamWild` and `V1` `Resolve.lookupLocal`). -/
+def pickFreshWildName (lctx : List LocalEntry) (globals : List GlobalInfo)
+    (avoid : Name → Bool := fun _ => false) : Name :=
+  let rec go : Nat → Nat → Name
+    | 0, k => freshWildName k
+    | fuel + 1, k =>
+        let cand := freshWildName k
+        let clash :=
+          lctx.any (fun le => nameEq le.name cand) ||
+          globals.any (fun g => nameEq g.name cand) ||
+          avoid cand
+        if clash then go fuel (k + 1) else cand
+  go 128 lctx.length
 
 /-- Apply `k` copies of `lift` to a universe code. -/
 def applyLifts : Nat → ETm → ETm

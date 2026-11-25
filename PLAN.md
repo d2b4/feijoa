@@ -30,8 +30,12 @@ flowchart LR
     P7a["Phase 7a Speedup\n(8.72× Conv.lean)"]
     P7b["Phase 7b: V3 Tooling\n(M7.1–M7.6: Verified Prefix Cache,\n.fjc Disk Cache, feijoa lsp & Agent Bridges)"]
     P8["Phase 8: Library, Docs & Quality\n(M8.1–M8.5: Doc/Link Gate, Unified V2.Prelude,\ndocs/guide.md, Obs Adequacy & Monolith Splits)"]
+    P9["Phase 9: HoTT Foundations, V2 Ergonomics\n& Semantic Extraction Bridge (M9.1–M9.4)"]
+    P10["Phase 10: F6 Core & V2 Structures\n(PoC 11: Quot A R, Pushout,\nV2 structure/records over Σ)"]
+    P11["Phase 11: Stage 3 TCB, Cold Speed\n& Library Tooling"]
+    P12["Phase 12: Quince-Convergence Library\n(Order, Algebra, Dedekind Reals,\nTopology, Measure/Prob, Cat, MDPs)"]
 
-    P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4 --> PoC7 --> P5 --> P7a --> PoC8 --> P6 --> PoC9 --> P6b --> PoC10 --> P6c --> P7b --> P8
+    P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4 --> PoC7 --> P5 --> P7a --> PoC8 --> P6 --> PoC9 --> P6b --> PoC10 --> P6c --> P7b --> P8 --> P9 --> P10 --> P11 --> P12
 ```
 
 ---
@@ -330,6 +334,64 @@ flowchart LR
 
 ---
 
+### Phase 9: Landmark HoTT Libraries, `V2` Ergonomics & Semantic Extraction Bridge (`M9.1`–`M9.4`)
+
+**Goal:** Deliver high-leverage zero-kernel-churn improvements that directly strengthen Feijoa's HoTT library, authoring ergonomics, and end-to-end semantic trust story while establishing the foundational HoTT layer needed for long-term convergence with Quince's mathematical library effort ([docs/vision.md](docs/vision.md#long-term-library-vision-converging-with-quince)).
+
+**Sequenced milestones (`M9.1`–`M9.4`):**
+1. **`M9.1` (concluded 2026-11-24) — Planning & Design Roadmap Update (`PLAN.md`, `docs/vision.md`, `docs/pocs.md`, `docs/design/`):**
+   - Recorded Phases 9–12 covering all four post-Phase-8 tracks (HoTT libraries, `F6` Pushouts/Quotients + `V2` structures, Stage 3 TCB & semantic extraction bridge, `V2` ergonomics / cold batch speedup / editor packaging) and the long-term Quince-convergence architecture (including planned PoC 11 charter).
+2. **`M9.2` (concluded 2026-11-24) — Targeted `V2` Authoring Ergonomics (`Feijoa/Frontend/V2/`, `FeijoaTests/V2.lean`, `examples/v2/`, `docs/guide.md`):**
+   - Supported wildcard `_` binders in term lambdas (`fun _ _ => <i> tt`, `fun x _ => emptyRec _ x`) and `intro _`, elaborating `_` to capture-free fresh `_w<k>` binders (`pickFreshWildName`) and validating via `V2Matches.lamWild` with strict `v2VarFree = false` + `letEnvVarFree = false` capture guards (`checkV2ModMatches_sound` strictly `[propext]`).
+   - Completed `inferETmType?` in `Feijoa/Frontend/V2/Unify.lean` across all eliminators (`emptyRec`–`truncRec`, `idRec`) and cubical ops (`coe*`, `hcom`/`com`/`fhcom`, `glueTm`/`unglue`, `lam`/`plam`), fixing `UNSOLVED_LEVEL_META` when polymorphic functions like `ap` meet `match`-defined type families (`IntCode`, `Hopf`, etc.) and raw `PathP` codomains (dropping explicit `ap.{0, 0}` workarounds in `examples/v2/LoopSpace.fj`).
+   - Added HoTT-respecting `rewrite p` / `rewrite <- p` for Swan's `Id` in `Feijoa/Frontend/V2/Tactic.lean` (emitting explicit `idRec` with strict `reflId` computation while rejecting UIP-assuming self-loop rewrites with `REWRITE_MOTIVE_ILL_TYPED`).
+   - Added positive and adversarial red-team regressions (`§43a`–`§45b` in `FeijoaTests/V2.lean`: direct/`let`-zeta/global capture bypass attacks, eliminator/PathP level inference, and Swan `Id` forward/reverse + No-UIP `rewrite`).
+3. **`M9.3` (next) — Landmark HoTT Foundations & Topology Libraries (`examples/v2/{Equiv,Hedberg,Hopf}.fj`, `tests/extraction.sh`, `scripts/bench.sh`):**
+   - **`examples/v2/Equiv.fj` (`V2.Equiv`):** Full equivalence algebra (`invEquiv.{u, v}`, `compEquiv.{u, v, w}`, `uaIdEquiv`, `Retract.{u, v}` preserving `isContr`/`isProp`/`isSet`, `isPropIsContr`, `isPropIsProp`, `isPropIsSet`, and **Propositional Univalence** `propUnivalence.{u}` — foundational for subsets, order theory, Dedekind cuts, and univalent categories).
+   - **`examples/v2/Hedberg.fj` (`V2.Hedberg`):** Decidable propositions & discrete types (`Dec.{u}`, `Discrete.{u}`), **polymorphic Hedberg's Theorem** (`hedberg.{u} : Discrete.{u} A → isSet.{u} A`), and decidability combinators (`decBool`, `decNat`, `decSum`, `decProd`, `decList`) yielding `isSet (List A)` and uniform `isSet` instances across algebraic data.
+   - **`examples/v2/Hopf.fj` (`V2.Hopf`):** Construct the **Hopf fibration** `Hopf : Susp S1 → U 0` (`S² := Susp S¹`) via circle rotation `rotEquiv : S1 → Equiv S1 S1` and `ua.{0}`, prove fiber/transport laws around `surf`, and exercise certified extraction + `--emit-v1` → `--v1-strict` round-trip.
+4. **`M9.4` (planned) — End-to-End Semantic Extraction Bridge (`Feijoa/Bridge.lean`, `Feijoa/Audit.lean`, `scripts/verify.sh`, `docs/organization.md`):**
+   - Introduce a leaf-top `Bridge` layer (`Feijoa/Bridge.lean`, strictly above `Model` and `CLI` so `CLI`/`LSP` never import `Model`) combining `Feijoa.Extract.extractWith_sound` / `Feijoa.CLI.extractV2FromFiles_sound` with `M8.4`'s `Feijoa.Model.adequacy_obs_eq` into audited theorems (`Feijoa.Bridge.extractWith_semantic_adequacy` strictly `[propext, Quot.sound]`, plus `Feijoa.Bridge.extractV2FromFiles_semantic_adequacy`): for any assumption-free checked `.fj` file and any observable `DataTy` input tuple, the extracted `CoreIR` host value is the **unique canonical operational normal form (`EvalObs`)** of the applied source term under `Feijoa.Model`'s small-step semantics.
+
+---
+
+### Phase 10: Core Calculus `F6` & `V2` Structures for Quince-Scale Mathematics (Planned, PoC 11 Gated)
+
+**Goal:** Supply the exact minimal core and surface primitives required for a scalable HoTT mathematics library covering algebra, analysis, topology, category theory, and measure/probability without bloating the verified `V1` kernel.
+
+- **Entry gate — [PoC 11](docs/pocs.md#poc-11-planned-f6-set-quotients-quot-a-r-and-homotopy-pushouts-pushout-a-b-c-f-g):** Time-boxed spike validating `Quot A R` (`quotIn`, `quotEq`, `quotTrunc`, `quotRec`, `coeQuot`) and/or `Pushout A B C f g` (`inlP`, `inrP`, `glueP`, `pushoutRec`, `coePushout`) with `0` dependent casts, `mstep_det`, and `[propext, Quot.sound]` Kripke PER models before touching mainline `Feijoa/Syntax/`.
+- **Deliverables:**
+  1. **`F6a` — Set Quotients (`Quot A R`):** Essential for Quince's `ℤ` (`Nat × Nat / ~`), `ℚ`, quotient groups/rings, finite multisets/sets, and `L^p` measure spaces, with built-in h-set truncation constructor.
+  2. **`F6b` — Homotopy Pushouts (`Pushout A B C f g`):** Universal 1-cell HIT yielding joins (`A * B`), wedges (`A ∨ B`), cofibers, and the clean cubical proof of `Σ (x : S²), Hopf x ≃ S³` (`S³ ≃ Join S¹ S¹`).
+  3. **`V2` Named Structures & Refinement Hierarchy (`structure` / `extends` / `.field` projections compiled strictly to nested `Σ` types in `Feijoa/Frontend/V2/`):** Zero kernel changes, verified by `Validate.lean`, giving Quince's single-definition algebraic/order/category refinement hierarchy (`Poset → Lattice → CompleteLattice → DCPO`, `Monoid → Group → Ring → Field`, `Precategory → UnivalentCategory`, `MDP`) first-class ergonomics.
+  4. **Indexed / User-Defined Data (`Fin n`, finite trees, or `W`-types) as needed for finite sets and MDPs.**
+
+---
+
+### Phase 11: Stage 3 Extraction TCB Reduction, Cold Batch Speed & Library Tooling (Planned)
+
+**Goal:** Shrink the remaining native-extraction TCB and keep batch checking fast as library size scales from `~10` to `100+` modules.
+
+- **Stage 3 [EmitLean.lean](Feijoa/Extract/EmitLean.lean) TCB reduction:** Replace hand-maintained `standaloneRuntimePrelude` duplication with generated or proof-checked equivalence against `Feijoa/Extract/{CoreIR,Codec}.lean`, and evaluate an optional source-replay `--verify-replay` check.
+- **Cold batch kernel optimization:** Profile `Feijoa/Kernel/{Conv,Eval}` on heavy libraries (`examples/v2/Identity.fj` `~1.39 s` cold, `~885 ms` in `qinvToEquiv`) and eliminate hot-path overhead (plus optional fast verified multi-module batch reuse across large library trees).
+- **Library scaling & distribution:** Multi-root module search (`lib/` vs `examples/`), selective/qualified import controls in `V2`, editor client packaging (VS Code / Neovim over `feijoa lsp`), hosted CI running `scripts/verify.sh`, and repository license when desired.
+
+---
+
+### Phase 12: Quince-Convergence Mathematical Library Track (`lib/`, Planned)
+
+**Goal:** Progressively build and migrate Quince's mathematical domains into computational cubical HoTT in Feijoa—eliminating `funext`/`ua`/HIT axioms (passing classical hypotheses such as excluded middle or choice explicitly only where mathematically required, e.g., Dedekind real completeness) while gaining verified native C extraction for computable algorithms:
+
+1. **Foundations:** Unified `Prelude`, `Equiv`, `Hedberg`, `HProp`/`HSet`, subtypes, set quotients (`F6a`).
+2. **Order Theory:** Preorders, posets, lattices, complete lattices, Galois connections, DCPOs, fixed-point theorems.
+3. **Algebra:** `ℤ`, `ℚ`, monoids, groups, subgroups/quotients, rings, ideals, fields, vector spaces.
+4. **Analysis:** Dedekind reals (tracking classical hypotheses explicitly), metric spaces, continuity, limits, sequences/series.
+5. **Topology:** Point-set topology, synthetic homotopy theory (`S¹`, `S²`, `Hopf`, pushouts, `S³`, van Kampen).
+6. **Category Theory:** Precategories, univalent categories, functors, natural transformations, adjunctions, limits.
+7. **Measure Theory, Probability, Statistics & MDPs:** σ-algebras, measures, distributions, statistical theorems, and finite/discounted Markov decision processes with verified native extraction for computable solvers.
+
+---
+
 ## Risk register
 
 | Risk | Severity | Current status & active signal | Mitigation / Fallback |
@@ -348,4 +410,4 @@ flowchart LR
 
 ## Immediate next step
 
-**Phase 8 (Library Unification, Documentation & Quality Hardening, `M8.1`–`M8.5`) is complete and verified.** The repository is at a clean green baseline across all planned phases (`F1`–`F5c`, `V1`/`V2`/`V3`, Phase 8: **`96/96`** audited theorems, unified universe-polymorphic `V2.Prelude` shared across `7` zero-duplication `examples/v2/` libraries, [`docs/guide.md`](docs/guide.md), automated Gate `[7/7]` Markdown link/anchor + Python syntax enforcement, modular `Kernel/{Eval,Conv}` & `Frontend/Resolve` with zero `3,000+`-LOC files, `feijoa check --cache-dir`, `feijoa extract`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`). Future optional tracks (awaiting owner prioritization) include: (a) shrinking the Stage 3 `EmitLean.lean` standalone prelude TCB, (b) deeper HoTT libraries / `F6` HITs (Hopf fibration `π₃(S²)`, pushouts, quotients), (c) editor client plugins (VS Code / Neovim / Emacs wiring over `feijoa lsp`), or (d) hosted CI / binary release packaging / explicit repository license.
+**Phase 9 (Landmark HoTT Libraries, `V2` Ergonomics & Semantic Extraction Bridge, `M9.1`–`M9.4`) is active.** Immediate execution order: `M9.1` (planning/design updates recording Phases 9–12 and long-term Quince convergence) → `M9.2` (`V2` wildcard `fun _ =>`, `PathP` codomain `ELvl` inference, Swan `Id` `rewrite`) → `M9.3` (`examples/v2/{Equiv,Hedberg,Hopf}.fj`) → `M9.4` (`Feijoa/Bridge.lean` end-to-end semantic extraction bridge pinned in `Feijoa/Audit.lean`), followed by PoC 11 (`F6` Set Quotients & Pushouts) and `V2` structures in Phase 10.

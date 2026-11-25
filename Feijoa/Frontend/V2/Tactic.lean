@@ -272,8 +272,9 @@ def runIntroOne (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (x : Name) :
     Except V2ElabErr (ElabState × OpenGoal) :=
   match ctx.whnf st g.lctx g.target with
   | .pi _ _ A B =>
-      let (st1, m, g1) := mkChildGoal ctx st g.dctx g.Φ ({ name := x, ty := A } :: g.lctx) B
-      .ok (solveMetaEntry st1 g.metaId (.lam x A m), g1)
+      let x' := if nameEq x ['_'] then pickFreshWildName g.lctx ctx.globals else x
+      let (st1, m, g1) := mkChildGoal ctx st g.dctx g.Φ ({ name := x', ty := A } :: g.lctx) B
+      .ok (solveMetaEntry st1 g.metaId (.lam x' A m), g1)
   | .pathP _ A _ _ =>
       let (st1, m, g1) :=
         mkChildGoal ctx st (x :: g.dctx) (g.Φ.map (·.dshift 0 1)) (dshiftGoalLctx g.lctx) A
@@ -526,6 +527,7 @@ def runOneTactic
   | .rewrite rev pExpr => do
       let (st1, p', pTy) ← elabTermFn g.dctx g.Φ g.lctx st pExpr none
       let pZ := zonk 16 st1 p'
+      let targZ := zonk 16 st1 g.target
       match ctx.whnf st1 g.lctx pTy with
       | .pathP _ _ a b =>
           let aZ := zonk 16 st1 a
@@ -536,16 +538,44 @@ def runOneTactic
           let rEnd : EDim := if rev then .one else .zero
           -- HoTT / No-UIP guard: rewriting by a self-loop `p : a = a` when `p` occurs in the goal
           -- cannot produce a well-typed cubical family without UIP/K!
-          if fromTm == toTm && containsSubterm pZ g.target then
+          if fromTm == toTm && containsSubterm pZ targZ then
             .error (.rewriteMotiveIllTyped ctx.mod ctx.decl ctx.span)
           else
-            let (fam, hits) := buildRewriteFamily fromTm pZ g.target
+            let (fam, hits) := buildRewriteFamily fromTm pZ targZ
             if hits == 0 then
               .error (.rewriteMotiveIllTyped ctx.mod ctx.decl ctx.span)
             else
-              let (nextTarget, _) := replaceSubterm 0 0 fromTm toTm g.target
+              let (nextTarget, _) := replaceSubterm 0 0 fromTm toTm targZ
               let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx nextTarget
               let pf : ETm := .coe ['_', 'r', 'w'] fam rStart rEnd g1Meta
+              .ok (solveMetaEntry st2 g.metaId pf, [g1])
+      | .id A a b =>
+          let AZ := zonk 16 st1 A
+          let aZ := zonk 16 st1 a
+          let bZ := zonk 16 st1 b
+          let fromTm := if rev then bZ else aZ
+          let toTm := if rev then aZ else bZ
+          -- HoTT / No-UIP guard: rewriting by a self-loop `p : Id A a a` when `p` occurs in the
+          -- goal cannot form a valid `idRec` motive without UIP/K!
+          if fromTm == toTm && containsSubterm pZ targZ then
+            .error (.rewriteMotiveIllTyped ctx.mod ctx.decl ctx.span)
+          else
+            let (motiveC, hits) :=
+              replaceSubterm 0 0 (fromTm.tshift 0 2) (.lvar 1) (targZ.tshift 0 2)
+            if hits == 0 then
+              .error (.rewriteMotiveIllTyped ctx.mod ctx.decl ctx.span)
+            else
+              let (nextTarget, _) := replaceSubterm 0 0 fromTm toTm targZ
+              let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx nextTarget
+              let pf : ETm :=
+                if rev then
+                  -- `rewrite <- p` (`b ↦ a`): direct `idRec` along `p : Id A a b` (strict β on `reflId`)
+                  .idRec ['_', 'y'] ['_', 'p'] motiveC AZ aZ g1Meta pZ
+                else
+                  -- `rewrite p` (`a ↦ b`): invert `p` to `Id A b a`, then eliminate via `idRec` (strict β on `reflId`)
+                  let symC := .id (AZ.tshift 0 2) (.lvar 1) (aZ.tshift 0 2)
+                  let symP := ETm.idRec ['_', 'y'] ['_', 'p'] symC AZ aZ (eReflId aZ) pZ
+                  .idRec ['_', 'y'] ['_', 'p'] motiveC AZ bZ g1Meta symP
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st1 g ['r', 'e', 'w', 'r', 'i', 't', 'e'])
 

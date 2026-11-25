@@ -134,6 +134,11 @@ Notice two essential properties of `extract_sound`:
 - **No partial-correctness loophole:** Both source evaluation and target evaluation must terminate. Because `CoreIR.eval` is total by structural recursion, target termination holds unconditionally; source termination follows from Stage 1's soundness proof (every residualization step preserves Feijoa judgmental equality and `CoreIR` constructors correspond to canonical Feijoa values).
 - **Transferring source theorems to extracted code:** If an author also proved an assumption-free Feijoa theorem `p : ∀ x : A, Spec x (f x)` and `Spec` respects `Rep A` / `Rep B` (via `Feijoa.Model` adequacy), `extract_sound` transfers `Spec` directly to `CoreIR.eval ir x_host` (and, subject to the Stage 3 emitter/runtime TCB above, to the compiled Lean `exported` binary).
 
+### Planned trust-boundary tightenings (Phases 9 & 11)
+
+- **End-to-end semantic extraction bridge (`M9.4`, `Feijoa/Bridge.lean`):** Compose `extractWith_sound` / `CLI.extractV2FromFiles_sound` with `M8.4`'s `Feijoa.Model.adequacy_obs_eq` in a top-level bridge module strictly above `Model` and `CLI` (keeping `CLI`/`LSP` decoupled from `Model`), pinning an audited theorem that for any assumption-free checked `.fj` file and observable input tuple `xs_host`, the extracted `CoreIR` host value is the unique canonical `Feijoa.Model.EvalObs` normal form of `applyArgs entry xs_src`.
+- **Stage 3 standalone prelude TCB reduction (`Phase 11`):** Eliminate manual string duplication in `EmitLean.lean`'s `standaloneRuntimePrelude` (via generation or proof-checked equivalence against `CoreIR.lean`/`Codec.lean`) and evaluate an optional source-replay `--verify-replay` check.
+
 ### Alternative fallback backend (source-evaluator packaging)
 
 If a future workload genuinely requires **dynamic (runtime-input-dependent) cubical transport or `Glue`**, Feijoa can optionally package the verified `Feijoa.Kernel` evaluator as an interpreter backend for that entry point—paying runtime interpretation cost while preserving the exact same `Rep A` / `Rep B` contract. In v1, static residualization + `CoreIR` is the primary backend, and live unresidualized cubical operations are diagnosed clearly at export time.

@@ -1674,4 +1674,124 @@ private def holeOpaqueValidV1Hint : SModule := mustParseV1
   | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
   | _ => false
 
+-- ============================================================================
+-- `M9.2` Tests: Wildcard `fun _ =>`, `ELvl` Inference on Eliminator/PathP, & Swan `Id` `rewrite`
+-- ============================================================================
+
+-- 43a. Positive wildcard `fun _ =>` / `intro _` (including dependent motives referencing `_`)
+private def m92WildSrc : String :=
+  "module M92Wild\n\
+   def isProp.{u} (A : U u) : U u := Pi (x y : A) -> Path A x y\n\
+   def refl.{u} {A : U u} {x : A} : x = x := <i> x\n\
+   def propEmpty : isProp.{0} Empty := fun x _ => emptyRec _ x\n\
+   def propUnit : isProp.{0} Unit := fun _ _ => refl\n\
+   def constBool (a : Bool) : Bool -> Bool := fun _ => a\n\
+   theorem propEmptyTac : isProp.{0} Empty := by { intro x _; exact emptyRec _ x }\n"
+
+#guard match checkV2Files (fun k => if k == "M92Wild" then some m92WildSrc else none) "M92Wild" 128 with
+  | .ok rep => rep.v1Report.decls.length == 6 && rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 43b. Adversarial `Validate.lean` capture red-team (`lamWild` MUST block direct, `let`-zeta, and global capture!)
+private def advWildDirectCapV2 : V2Module := mustParseV2
+  "module AdvWildCap\n\
+   def constBool (a : Bool) : Bool -> Bool := fun _ => a\n"
+
+private def advWildDirectCapV1 : SModule := mustParseV1
+  "module AdvWildCap\n\
+   def constBool : Pi (a : Bool) -> Pi (_ : Bool) -> Bool := fun (a : Bool) => fun (a : Bool) => a\n"
+
+#guard v1ChecksOk advWildDirectCapV1
+#guard match checkV2ValidatedModules 64 [advWildDirectCapV2] [advWildDirectCapV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+private def advWildLetCapV2 : V2Module := mustParseV2
+  "module AdvWildLetCap\n\
+   def constLet (a : Bool) : Bool -> Bool := let y := a in fun _ => y\n"
+
+private def advWildLetCapV1 : SModule := mustParseV1
+  "module AdvWildLetCap\n\
+   def constLet : Pi (a : Bool) -> Pi (_ : Bool) -> Bool := fun (a : Bool) => fun (a : Bool) => a\n"
+
+#guard v1ChecksOk advWildLetCapV1
+#guard match checkV2ValidatedModules 64 [advWildLetCapV2] [advWildLetCapV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+private def advWildGlobalCapV2 : V2Module := mustParseV2
+  "module AdvWildGlobalCap\n\
+   def g : Bool := true\n\
+   def f : Bool -> Bool := fun _ => g\n"
+
+private def advWildGlobalCapV1 : SModule := mustParseV1
+  "module AdvWildGlobalCap\n\
+   def g : Bool := true\n\
+   def f : Pi (_ : Bool) -> Bool := fun (g : Bool) => g\n"
+
+#guard v1ChecksOk advWildGlobalCapV1
+#guard match checkV2ValidatedModules 64 [advWildGlobalCapV2] [advWildGlobalCapV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 44. `ELvl` inference through `match`-defined type families and raw `PathP` codomains (no `.{0, 0}` needed!)
+private def m92LvlInferSrc : String :=
+  "module M92LvlInfer\n\
+   def ap.{u, v} {A : U u} {B : U v} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=\n\
+     <i> f (p @ i)\n\
+   def Code (x y : Bool) : U 0 :=\n\
+     match x with\n\
+     | true => match y with | true => Unit | false => Empty end\n\
+     | false => match y with | true => Empty | false => Unit end\n\
+     end\n\
+   def decode (x y : Bool) : Code x y -> x = y :=\n\
+     match x with\n\
+     | true => match y with | true => fun _ => <i> true | false => fun e => emptyRec _ e end\n\
+     | false => match y with | true => fun e => emptyRec _ e | false => fun _ => <i> false end\n\
+     end\n\
+   theorem apOnCode (x y : Bool) (c1 c2 : Code x y) (p : c1 = c2) : decode x y c1 = decode x y c2 :=\n\
+     ap (decode x y) p\n"
+
+#guard match checkV2Files (fun k => if k == "M92LvlInfer" then some m92LvlInferSrc else none) "M92LvlInfer" 128 with
+  | .ok rep => rep.v1Report.decls.length == 4 && rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 45. HoTT-respecting Swan `Id` `rewrite` / `rewrite <-` (positive + strict `reflId` computation + No-UIP rejection)
+private def m92IdRewriteSrc : String :=
+  "module M92IdRewrite\n\
+   def reflId.{u} {A : U u} (a : A) : Id A a a := idIn [0 = 0] (<i> a)\n\
+   theorem idRwFwd (A : U 0) (P : A -> U 0) (a b : A) (p : Id A a b) (pb : P b) : P a :=\n\
+     by { rewrite p; exact pb }\n\
+   theorem idRwRev (A : U 0) (P : A -> U 0) (a b : A) (p : Id A a b) (pa : P a) : P b :=\n\
+     by { rewrite <- p; exact pa }\n\
+   theorem idRwTrans (A : U 0) (a b c : A) (p : Id A a b) (q : Id A b c) : Id A a c :=\n\
+     by { rewrite p; exact q }\n\
+   theorem idRwReflFwd (A : U 0) (P : A -> U 0) (a : A) (pa : P a) : P a :=\n\
+     by { rewrite (reflId a); exact pa }\n\
+   theorem idRwReflRev (A : U 0) (P : A -> U 0) (a : A) (pa : P a) : P a :=\n\
+     by { rewrite <- (reflId a); exact pa }\n"
+
+#guard match checkV2Files (fun k => if k == "M92IdRewrite" then some m92IdRewriteSrc else none) "M92IdRewrite" 128 with
+  | .ok rep => rep.v1Report.decls.length == 6 && rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 45b. Adversarial No-UIP / K guard for Swan `Id` `rewrite` (both forward and reverse MUST fail with `rewriteMotiveIllTyped`)
+private def m92IdBadKSrc : String :=
+  "module M92IdBadK\n\
+   theorem badIdK (A : U 0) (a : A) (p : Id A a a) : Id (Id A a a) p (idIn [0 = 0] (<i> a)) :=\n\
+     by { rewrite p; rfl }\n"
+
+private def m92IdBadKRevSrc : String :=
+  "module M92IdBadKRev\n\
+   theorem badIdKRev (A : U 0) (a : A) (p : Id A a a) : Id (Id A a a) p (idIn [0 = 0] (<i> a)) :=\n\
+     by { rewrite <- p; rfl }\n"
+
+#guard match checkV2Files (fun k => if k == "M92IdBadK" then some m92IdBadKSrc else none) "M92IdBadK" 128 with
+  | .error (.elabErr (.rewriteMotiveIllTyped _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "M92IdBadKRev" then some m92IdBadKRevSrc else none) "M92IdBadKRev" 128 with
+  | .error (.elabErr (.rewriteMotiveIllTyped _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests

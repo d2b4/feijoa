@@ -344,6 +344,12 @@ mutual
     | (p, b) :: rest => (!v2PatBinds v p && v2VarFree v b) || v2BranchesVarFree v rest
 end
 
+/-- `true` iff `v` occurs free in any `let`-bound RHS in `letEnv` (closing indirect zeta-capture
+    attacks when elaborating wildcard binders `fun _ => body` into fresh names `_w<k>`). -/
+def letEnvVarFree (v : Name) : List (Name × V2Expr) → Bool
+  | [] => false
+  | (_, e) :: rest => v2VarFree v e || letEnvVarFree v rest
+
 /-! ## 3. Declarative Skeleton Correspondence (`V2Matches`, `V2DeclMatches`, `V2ModsMatch`) -/
 
 mutual
@@ -481,6 +487,11 @@ mutual
     | lam {ctx x A? body A' body'} :
         V2OptMatch ctx A? A' → V2Matches (ctx.bindVar x) body body' →
         V2Matches ctx (.lam x A? body) (.lam x A' body')
+    | lamWild {ctx x' A? body A' body'} :
+        v2VarFree x' body = false →
+        letEnvVarFree x' ctx.letEnv = false →
+        V2OptMatch ctx A? A' → V2Matches (ctx.bindVar x') body body' →
+        V2Matches ctx (.lam ['_'] A? body) (.lam x' A' body')
     | plam {ctx i t t'} : V2Matches ctx t t' → V2Matches ctx (.plam i t) (.plam i t')
     -- Cubical operations & Glue
     | split {ctx φ t ψ u t' u'} : V2Matches ctx t t' → V2Matches ctx u u' →
@@ -782,7 +793,10 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
       | .pathP i A' a0' a1' => dimNotFreeIn i A' && go ctx a0 a0' && go ctx a1 a1'
       | _ => false
   | .lam x A? body => match v1 with
-      | .lam x' A' body' => nameEq x x' && checkOpt go ctx A? A' && go (ctx.bindVar x) body body'
+      | .lam x' A' body' =>
+          (nameEq x x' && checkOpt go ctx A? A' && go (ctx.bindVar x) body body') ||
+          (nameEq x ['_'] && !v2VarFree x' body && !letEnvVarFree x' ctx.letEnv &&
+           checkOpt go ctx A? A' && go (ctx.bindVar x') body body')
       | _ => false
   | .app _ _ => false
   | .plam i t => match v1 with | .plam i' t' => nameEq i i' && go ctx t t' | _ => false
@@ -1008,8 +1022,12 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
     · simp only [Bool.and_eq_true] at h; exact .eqPath h.1.1 (ih _ _ _ h.1.2) (ih _ _ _ h.2)
     · cases h
   · split at h
-    · simp only [Bool.and_eq_true] at h; have hx := nameEq_true_iff.mp h.1.1; subst hx
-      exact .lam (checkOpt_sound ih h.1.2) (ih _ _ _ h.2)
+    · simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at h
+      rcases h with ⟨⟨hx, hOpt⟩, hBody⟩ | ⟨⟨⟨⟨hw, hFree⟩, hLet⟩, hOpt⟩, hBody⟩
+      · have hx := nameEq_true_iff.mp hx; subst hx
+        exact .lam (checkOpt_sound ih hOpt) (ih _ _ _ hBody)
+      · have hw := nameEq_true_iff.mp hw; subst hw
+        exact .lamWild hFree hLet (checkOpt_sound ih hOpt) (ih _ _ _ hBody)
     · cases h
   · cases h
   · split at h

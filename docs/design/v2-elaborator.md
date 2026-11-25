@@ -253,3 +253,16 @@ Every `V2` milestone lands paired negative tests in `FeijoaTests/V2.lean` and `t
 | **Universe-polymorphism levels & validation (`F5b`)** | Unsolved phantom level meta (`UNSOLVED_LEVEL_META`), duplicate level params (`DUPLICATE_LEVEL_PARAM`), unknown level vars (`UNKNOWN_LEVEL_VAR`), and level arity mismatch (`LEVEL_ARITY_MISMATCH`) rejected; plus 7 adversarial kernel-valid universe-tampering regressions (`decl.levelParams` tampering, `U l` / `cBase l` / `const.{ls}` / `cU` / `rec` level tampering, `V2_STMT_MISMATCH`/`V2_BODY_MISMATCH`) | `M6.8` / `M6.9` |
 | **Swan's `Id` & validation (`F5c`)** | Non-`Id` targets (`NOT_ID`) and non-constant `idIn φ p` (`BAD_ID_CONSTANT`) rejected in both `V2` and `--v1-strict`; plus 6 adversarial kernel-valid `Validate.lean` bypass regressions (`Id` endpoint swap, `cId` tampering, `idIn` cofibration swap, `idRec` branch tampering, `coeId` dim swap, `let`-shadowing through `idRec`, `40d`–`40i`) | `M6.13` / `M6.14` |
 | **`V1` strict isolation** | `feijoa check --v1-strict` rejects `V2`-only syntax (`let`, `match`, `by`, `{A : U 0}`) cleanly while accepting all 10 `examples/*.fj` and all 7 `--emit-v1` outputs | `M5.1` / `M5.5` / `M6.9` / `M6.14` |
+
+---
+
+## 9. `V2` Extensions (Phases 9–10)
+
+Two zero-kernel-change surface upgrades extend `V2` for larger HoTT and Quince-scale mathematical libraries while keeping `Feijoa/Rules` and the verified `V1` kernel untouched:
+
+1. **Targeted authoring ergonomics (implemented in `M9.2`):**
+   - Wildcard `_` binders in term lambdas (`fun _ _ => <i> tt`, `fun x _ => emptyRec _ x`) and `intro _`, lowered to capture-free fresh `_w<k>` binder names (`pickFreshWildName`) and verified by `V2Matches.lamWild` (`v2VarFree = false`, `letEnvVarFree = false`).
+   - Complete eliminator/cubical type synthesis in `inferETmType?` (`Unify.lean`), enabling automatic `ELvl` inference when polymorphic combinators (`ap`, `trans`, `transport`) meet `match`-defined type families and raw `PathP` codomains without explicit `.{0, 0}` annotations.
+   - HoTT-respecting `rewrite p` / `rewrite <- p` for Swan's `Id` (`Tactic.lean`), emitting explicit `idRec` transport with strict `reflId` computation while rejecting UIP-assuming self-loops with `REWRITE_MOTIVE_ILL_TYPED`.
+2. **Named `structure` / record hierarchies (planned for `Phase 10`):**
+   - `structure Name.{u} (params...) (extends Parent...)? where field : Ty ...` and `.field` projections compiled strictly into nested `Σ` types and `fst`/`snd` chains in `Feijoa/Frontend/V2/`, validated by `Validate.lean` — enabling Quince-style single-definition algebraic, order-theoretic, and categorical hierarchies with zero kernel complexity.

@@ -791,6 +791,9 @@ mutual
             | none => .error (.unknownQualName env.mod env.decl env.span m x)
         -- Lambda & Application
         | .lam x A? body =>
+            let x' := if nameEq x ['_'] then
+                pickFreshWildName lctx env.globals (fun c => nameEq c env.decl)
+              else x
             match expected? with
             | some exp =>
                 let expW := whnf st exp
@@ -805,16 +808,16 @@ mutual
                           .ok (stU, A')
                       | none => .ok (st, expA)
                     let (st2, b', _) ←
-                      elabV2Term fuel env dctx Φ ({ name := x, ty := domA } :: lctx) st1 body (some expB)
-                    .ok (st2, .lam x domA b', exp)
+                      elabV2Term fuel env dctx Φ ({ name := x', ty := domA } :: lctx) st1 body (some expB)
+                    .ok (st2, .lam x' domA b', exp)
                 | _ =>
                     if isUnsolvedTypeMeta expW then
                       match A? with
                       | some A => do
                           let (st1, A') ← elabV2Type fuel env dctx Φ lctx st A
                           let (st2, b', B') ←
-                            elabV2Term fuel env dctx Φ ({ name := x, ty := A' } :: lctx) st1 body none
-                          fin st2 (.lam x A' b') (.pi .explicit x A' B')
+                            elabV2Term fuel env dctx Φ ({ name := x', ty := A' } :: lctx) st1 body none
+                          fin st2 (.lam x' A' b') (.pi .explicit x' A' B')
                       | none => .error (.expectedPi env.mod env.decl env.span)
                     else .error (.expectedPi env.mod env.decl env.span)
             | none =>
@@ -822,9 +825,9 @@ mutual
                 | some A => do
                     let (st1, A') ← elabV2Type fuel env dctx Φ lctx st A
                     let (st2, b', B') ←
-                      elabV2Term fuel env dctx Φ ({ name := x, ty := A' } :: lctx) st1 body none
+                      elabV2Term fuel env dctx Φ ({ name := x', ty := A' } :: lctx) st1 body none
                     let bOut := if isCheckingOnlyETm b' then .binOp .ann b' B' else b'
-                    .ok (st2, .lam x A' bOut, .pi .explicit x A' B')
+                    .ok (st2, .lam x' A' bOut, .pi .explicit x' A' B')
                 | none => .error (.cannotInfer env.mod env.decl env.span)
         | .app f u =>
             let (hd, spArgs) := collectAppSpine (.app f u)

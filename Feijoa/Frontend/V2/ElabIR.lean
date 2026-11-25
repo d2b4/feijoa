@@ -39,6 +39,10 @@ def natToChars (n : Nat) : List Char :=
 def freshMotiveName (depth : Nat) : Name :=
   '_' :: 'm' :: natToChars depth
 
+/-- Fresh depth-indexed wildcard lambda binder name `_w<depth>` (never `['_']`, avoiding `V1` wildcard lookup). -/
+def freshWildName (depth : Nat) : Name :=
+  '_' :: 'w' :: natToChars depth
+
 /-- Structured error kinds for type-directed `V2` elaboration (rendered in `CLI/Diagnostics.lean`). -/
 inductive V2ElabErr where
   | outOfFuel (mod : ModName) (decl : Name) (span : Span)
