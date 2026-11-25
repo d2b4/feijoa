@@ -128,7 +128,7 @@ Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Co
 | --- | --- | --- |
 | `initialize` | Request | Negotiates server capabilities (`textDocumentSync: Full (1)`, `hoverProvider`, `definitionProvider`, `documentSymbolProvider`, `completionProvider`, `feijoaGoalsProvider: true`) and server info (`name: "feijoa"`, `version: "0.7-F5c"`). |
 | `initialized` | Notification | Transitions lifecycle to ready. |
-| `shutdown` / `exit` | Request / Notif | Marks server shut down (`shutdown` returns `null`); `exit` terminates cleanly with code `0` (if shut down) or `1` (otherwise), per LSP 3.17 §3.1.2. |
+| `shutdown` / `exit` | Request / Notif | Marks server shut down (`shutdown` returns `null`); `exit` terminates cleanly with code `0` (if shut down) or `1` (otherwise), per LSP 3.17 Base Protocol (`exit` notification). |
 | `textDocument/didOpen`, `didChange`, `didSave`, `didClose` | Notification | Updates immutable document snapshot (`uri ↦ (version, text)`), runs incremental verification + goal inspection, updates `lastGood` on clean check (preserving prior `lastGood` on broken edits for downstream dependents!), and emits `textDocument/publishDiagnostics`. |
 | `textDocument/hover` | Request | On a declaration name or reference: renders Markdown code block with declaration kind, level parameters, signature type, and `assumptions: [...]`. On/inside a `?h` hole or `by { ... }` tactic block with open goals: renders the live cubical goal context (`dims`, `faces`, `locals`, `|- target`). |
 | `textDocument/definition` | Request | Resolves unqualified and qualified (`Mod.name`) references at cursor to the target declaration's `(uri, range)` across open buffers and workspace disk modules. |

@@ -3,7 +3,7 @@ import Feijoa.Kernel.Check
 /-!
 # Layer `L5`: Fuel Monotonicity & Annotated Bidirectional Completeness (`Feijoa.Kernel.Complete`)
 
-Proves the Layer `L5` quality guarantees for the verified `F1`–`F4` cubical kernel:
+Proves the Layer `L5` quality guarantees for the verified `F1`–`F5c` cubical kernel:
 
 1. **Full Fuel Monotonicity (`OutcomeLe`):**
    `checkTyWf_mono`, `bidir_mono`, `inferType_mono`, `checkType_mono`,

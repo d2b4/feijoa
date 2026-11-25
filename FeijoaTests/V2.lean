@@ -1623,4 +1623,55 @@ private def sampleJsonVal : JsonVal :=
       roundTripOk && hitOk && invOk && tampOk
   | .error _ => false
 
+-- 42c. Adversarial `?h` named-hole bypass under kernel-valid `.fjc` hints (self-review hardening):
+--      `checkV2CharModulesWithHints` and `checkV2CharModulesWithHintsStrict` MUST reject `?h`
+--      inside `theorem` and `opaque` bodies (including inside `by { refine ?h }`) even when a
+--      tampered `.fjc` hint supplies a kernel-valid `V1` proof!
+private def holeThmV2Src : String :=
+  "module HoleBypass\n\
+   theorem badThm : Nat := ?h\n"
+
+private def holeOpaqueByV2Src : String :=
+  "module HoleBypassOp\n\
+   opaque badOp : Nat := by { refine ?h }\n"
+
+private def holeThmValidV1Hint : SModule := mustParseV1
+  "module HoleBypass\n\
+   theorem badThm : Nat := zero\n"
+
+private def holeOpaqueValidV1Hint : SModule := mustParseV1
+  "module HoleBypassOp\n\
+   opaque badOp : Nat := zero\n"
+
+#guard v1ChecksOk holeThmValidV1Hint
+#guard v1ChecksOk holeOpaqueValidV1Hint
+
+#guard match checkV2CharModulesWithHintsStrict
+    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
+    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)
+    (pathToModName "HoleBypass") 128 with
+  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | _ => false
+
+#guard match checkV2CharModulesWithHints
+    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
+    (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)
+    (pathToModName "HoleBypass") 128 with
+  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | _ => false
+
+#guard match checkV2CharModulesWithHintsStrict
+    (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueByV2Src.toList else none)
+    (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueValidV1Hint else none)
+    (pathToModName "HoleBypassOp") 128 with
+  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | _ => false
+
+#guard match checkV2CharModulesWithHints
+    (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueByV2Src.toList else none)
+    (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueValidV1Hint else none)
+    (pathToModName "HoleBypassOp") 128 with
+  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | _ => false
+
 end Feijoa.V2.Tests

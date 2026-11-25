@@ -28,7 +28,7 @@ flowchart LR
     PoC10["PoC 10 Gate (M6.10–M6.11)\n(Residualize/Universe Split +\nSwan Id & Strict J Spike)"]
     P6c["Phase 6c: F5c Swan's Id\n(M6.12–M6.14: Id, idIn/reflId,\nStrict J, id_s1_not_uip)"]
     P7a["Phase 7a Speedup\n(8.72× Conv.lean)"]
-    P7b["Phase 7b: V3 Tooling\n(M7.1–M7.5: Verified Prefix Cache,\n.fjc Disk Cache & feijoa lsp)"]
+    P7b["Phase 7b: V3 Tooling\n(M7.1–M7.6: Verified Prefix Cache,\n.fjc Disk Cache, feijoa lsp & Agent Bridges)"]
 
     P0 --> P1 --> PoC5 --> P2 --> PoC6 --> P3 --> P4 --> PoC7 --> P5 --> P7a --> PoC8 --> P6 --> PoC9 --> P6b --> PoC10 --> P6c --> P7b
 ```
@@ -44,7 +44,7 @@ flowchart LR
 2. **Run [PoC 2](docs/pocs.md#poc-2-binder-and-syntax-representation-shootout)** (well-scoped `Fin` vs. unscoped `Nat` dual-scope syntax and `subst_dsubst_comm`) → decides **ADR-06**.
 3. **Run [PoC 3](docs/pocs.md#poc-3-end-to-end-annotated-fj-file-checker-with-soundness)** (total `V1` parser + `checkFiles_sound` on a 2-file `.fj` program) → decides **ADR-07**.
 4. **Run [PoC 4](docs/pocs.md#poc-4-unbounded-nat-extraction-and-self-certifying-lean-emission)** (`CoreIR` + unbounded `Nat` extraction + self-certifying Lean emission + verified JSON codec) → informs **ADR-11**.
-5. **Review initial working assumptions** in [docs/vision.md](docs/vision.md#current-working-assumptions-validated-through-v1-f1f4-open-to-revision-for-v2) against the empirical data collected in PoCs 1–4, updating [docs/decisions.md](docs/decisions.md) and [docs/research-log.md](docs/research-log.md).
+5. **Review initial working assumptions** in [docs/vision.md](docs/vision.md#current-working-assumptions-validated-through-f1f5c--v2-guiding-phase-7b-v3) against the empirical data collected in PoCs 1–4, updating [docs/decisions.md](docs/decisions.md) and [docs/research-log.md](docs/research-log.md).
 
 **Exit gate (concluded 2026-11-21):** All four PoC reports exist in `docs/experiments/` ([PoC 1](docs/experiments/poc1-presheaf-model.md), [PoC 2](docs/experiments/poc2-binders.md), [PoC 3](docs/experiments/poc3-file-check.md), [PoC 4](docs/experiments/poc4-nat-extract.md)), `lake build FeijoaExperiments` compiles cleanly (5.84 s, 0 warnings, 0 `sorry`), and ADRs 03, 05, 06, 07, 11, and 12 are updated in [docs/decisions.md](docs/decisions.md) and [docs/research-log.md](docs/research-log.md) with empirical findings and revisable working preferences.
 
@@ -238,7 +238,7 @@ flowchart LR
 1. **`M6.5` (concluded 2026-11-24, `114f14f`) — Core Build Health & Doc Sync:**
    - Modularized `Feijoa/Rules/Stability.lean` (`128.6 s`) into `Stability/{SigFace,DSubst,TRen,TSubst}.lean` and `Feijoa/Rules/Inversion.lean` (`49.8 s`) into `Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}.lean` + synced `docs/design/` and `docs/decisions.md` to `F1`–`F5`.
 2. **`M6.6` (concluded 2026-11-24, `3eee16c`) — PoC 9 Report & `F5b` Rule-Sheet Lock:**
-   - Recorded [PoC 9](docs/experiments/poc9-universe-poly.md), updated [docs/pocs.md](docs/pocs.md), and specified `F5b` in [docs/design/rule-sheet.md](docs/design/rule-sheet.md#6-fragment-f5b-declaration-level-universe-polymorphism).
+   - Recorded [PoC 9](docs/experiments/poc9-universe-poly.md), updated [docs/pocs.md](docs/pocs.md), and specified `F5b` in [docs/design/rule-sheet.md](docs/design/rule-sheet.md#6-fragment-f5b-declaration-level-universe-polymorphism-m66m69).
 3. **`M6.7` (concluded 2026-11-24, `59e31e5`) — `F5b` Universe Polymorphism Core, Kernel, Model & Extraction:**
    - Added `Feijoa/Syntax/Lvl.lean`, upgraded `Ty.u` / `Tm.c*` / `Decl.levelParams` / `Tm.const c ls` (zero 3rd AST index, zero dependent casts), added `Feijoa/Rules/Stability/LSubst.lean`, updated `Rules/` (`Judgments`, `Stability`, `Inversion`), `Kernel/` (`Eval`, `Conv`, `Check`, `Complete`), `Model/` (`eval0` + binary ground-map `Interp` + generalized `universe_level_disjoint` on open levels + polymorphic `SigOk`/`sigWf_sound`), `Extract/` (ground level instantiation + `NON_DATA_EXPORT_TYPE` rejection of polymorphic entries), `FeijoaTests/F5.lean`, and `Feijoa/Audit.lean` (`85/85` signature-pinned theorems, `81/85` strictly `[propext, Quot.sound]`).
 4. **`M6.8` (concluded 2026-11-24, `d4d9949`) — `F5b` `V1` + `V2` Front End, Level Inference & Adversarial `Validate.lean` Suite:**
@@ -273,13 +273,13 @@ flowchart LR
 - All `F1`–`F5c` fragments verified with zero Mathlib dependencies, zero dependent syntax casts, zero warnings, and all `87/87` signature-pinned audited theorems in `Feijoa/Audit.lean` (`83/87` strictly `[propext, Quot.sound]`, including all `23` `Feijoa.Model.*` theorems — adding `id_bool_disjoint` and Martin-Löf `id_s1_not_uip`).
 - All 7 `examples/v2/*.fj` libraries (`Prelude`, `NatList`, `LoopSpace`, `Suspension`, `Truncation`, `UniversePoly`, `Identity`) and all 10 `examples/*.fj` `V1` modules check with `assumptions: []`, round-trip cleanly via `--emit-v1` → `--v1-strict`, and compile/run certified standalone native C binaries in `tests/extraction.sh` and `scripts/bench.sh`, with all 7 gates of `scripts/verify.sh` green.
 
-### Phase 7 (`V3` Interactive Tooling & Revalidated Module Cache — `Phase 7a` + `M7.1`–`M7.5`)
+### Phase 7 (`V3` Interactive Tooling, Revalidated Module Cache & Agent Bridges — `Phase 7a` + `M7.1`–`M7.6`)
 
 **Goal:** Deliver interactive editing (`feijoa lsp`, LSP 3.17) and tamper-proof revalidated module caching (`--cache-dir`, `.fjc` `feijoa-cache-v1` + in-memory verified prefix resumption) over the frozen `F1`–`F5c` core calculus with **zero kernel expansion and zero weakening of batch soundness** ([docs/design/v3-tooling.md](docs/design/v3-tooling.md), [ADR-16](docs/decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)). *(Hosted CI workflows, binary release packaging, and explicit repository licensing remain intentionally deferred per owner direction.)*
 
 - *Completed (`Phase 7a`):* Kernel conversion speedup via zero-fuel `stripLazyHead`, head-first `sameFastHead` neutral comparison, and higher-`DeclId` 1-step δ-unfolding in `Feijoa/Kernel/Conv.lean` (`[propext, Quot.sound]`, `L5` monotonicity preserved) — dropped `examples/v2/LoopSpace.fj` (`Ω¹(S¹) ≃ ℤ`, `81` decls) from `1,216.42 ms` to **`~140–325 ms`** (clearing the `< 500 ms` interactive target cleanly across `F1`–`F5c`).
 
-**Sequenced Phase 7b milestones (`M7.1`–`M7.5` ALL CONCLUDED 2026-11-24):**
+**Sequenced Phase 7b milestones (`M7.1`–`M7.6` ALL CONCLUDED 2026-11-24):**
 1. **`M7.1` (concluded 2026-11-24, `6e1573e`) — Planning & Design Review + `V3` Specification Lock:**
    - Authored [`docs/design/v3-tooling.md`](docs/design/v3-tooling.md) (locking `feijoa-cache-v1` `.fjc` schema, verified hint-assisted & prefix-resumption theorems, `Feijoa/LSP/` DAG layer, LSP 3.17 + `feijoa/goals` protocol, and mandatory adversarial negative corpus), added [ADR-16](docs/decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture), and synced `docs/vision.md`, `docs/decisions.md`, `AGENTS.md`, `PLAN.md`, `README.md`, `docs/organization.md`, `docs/capability-map.md`, `docs/testing.md`, and `docs/design/{README,language,correctness}.md`.
 2. **`M7.2` (concluded 2026-11-24, `b98da17`) — Verified Incremental Prefix Resumption & Hint-Assisted Checking (`Feijoa/Frontend/Resolve.lean`, `Feijoa/Frontend/V2/{ElabIR,Elab,Lower}.lean`, `Feijoa/Audit.lean`):**

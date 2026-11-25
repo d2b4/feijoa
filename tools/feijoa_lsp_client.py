@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import subprocess
 import threading
@@ -241,7 +242,18 @@ class FeijoaLspSession:
             try:
                 if proc.poll() is None:
                     try:
-                        self._request("shutdown", None)
+                        req_id = self._next_id
+                        self._next_id += 1
+                        self._send_raw({"jsonrpc": "2.0", "id": req_id, "method": "shutdown", "params": None})
+                        deadline = time.monotonic() + 2.0
+                        while proc.stdout is not None and time.monotonic() < deadline:
+                            rem = max(0.05, deadline - time.monotonic())
+                            ready, _, _ = select.select([proc.stdout], [], [], rem)
+                            if not ready:
+                                break
+                            msg = self._read_message()
+                            if msg.get("id") == req_id:
+                                break
                         self._notify("exit", None)
                     except Exception:
                         pass
@@ -415,8 +427,20 @@ class FeijoaLspSession:
                     else:
                         info["speculative"] = False
 
-        # 2. Detect disk mtime/size changes across watched workspace directories
+        # 2. Detect disk mtime/size changes (and deletions) across watched workspace directories
         cur_mtimes = _scan_fj_mtimes(self._watched_dirs)
+        for p in list(self._disk_mtimes.keys()):
+            if p not in cur_mtimes:
+                self._disk_mtimes.pop(p, None)
+                if p == exclude_abs:
+                    continue
+                uri = path_to_uri(p)
+                if uri in self._open_docs:
+                    self._notify("textDocument/didClose", {"textDocument": {"uri": uri}})
+                    self._open_docs.pop(uri, None)
+                    self._latest_diags.pop(uri, None)
+                    self._latest_stats.pop(uri, None)
+                    any_changed = True
         for p, mt in cur_mtimes.items():
             prev = self._disk_mtimes.get(p)
             if prev != mt:

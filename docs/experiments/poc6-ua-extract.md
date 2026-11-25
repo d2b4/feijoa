@@ -2,8 +2,8 @@
 
 - **Date:** 2026-11-22
 - **Artifacts:**
-  - [`Feijoa/Experiments/UAExtractCore.lean`](../../Feijoa/Experiments/UAExtractCore.lean) (well-scoped `F3` syntax `Bool`/`Nat`/`Pos`/`BinNat`/`Π`/`Σ`/`PathP`/`U 0`/`El`/`Glue`/`com`/`letIn`, zero-cast substitution algebra, real Angiuli et al. §2.8/§2.9/§2.11 `Glue`/`ua`/`com_glue` combinators, declarative `TyEq`/`TmEq`, and dimension/term substitution stability)
-  - [`Feijoa/Experiments/UAExtract.lean`](../../Feijoa/Experiments/UAExtract.lean) (host `PosHost`/`BinNatHost` with proved bijection `Nat ≃ BinNatHost`, typed `CoreIR`, fuel-bounded Stage 1 static cubical residualizer with ANF `letIn` sharing and optional finite-`Bool` branch lifting, `whnfSrc_sound`/`res_sound` + unbounded `extract_sound` proofs for Cases A, B1, B2, C, negative test, and Stage 3 self-certifying Lean emitter)
+  - `Feijoa/Experiments/UAExtractCore.lean` *(retired to git history after graduation)* (well-scoped `F3` syntax `Bool`/`Nat`/`Pos`/`BinNat`/`Π`/`Σ`/`PathP`/`U 0`/`El`/`Glue`/`com`/`letIn`, zero-cast substitution algebra, real Angiuli et al. §2 / §2.11 `Glue`/`ua`/`com_glue` combinators, declarative `TyEq`/`TmEq`, and dimension/term substitution stability)
+  - `Feijoa/Experiments/UAExtract.lean` *(retired to git history after graduation)* (host `PosHost`/`BinNatHost` with proved bijection `Nat ≃ BinNatHost`, typed `CoreIR`, fuel-bounded Stage 1 static cubical residualizer with ANF `letIn` sharing and optional finite-`Bool` branch lifting, `whnfSrc_sound`/`res_sound` + unbounded `extract_sound` proofs for Cases A, B1, B2, C, negative test, and Stage 3 self-certifying Lean emitter)
 - **Gated milestones / decisions:** [ADR-11](../decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission) (`F3` extraction architecture, [Q4](../research-log.md#active-research-questions)), [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax) (`Fin d`, `Fin n` stress test at `F3` `Glue` scale), [ADR-05](../decisions.md#adr-05-lean-axiom-policy) (axiom hygiene), [ADR-09](../decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection) (constant-type `coe` elimination without equality reflection)
 - **Status:** Concluded (all PoC 6 decision criteria passed: **`1.00×`** AST size on all 4 flagship cases vs. `≤ 3×` gate, **`1.00×–1.02×`** native speed on Boolean univalence transport, **`0` dependent casts** at `F3` `Glue` scale, and **`[propext, Quot.sound]`** max axioms with zero `Classical.choice` and zero `sorry`)
 
@@ -43,16 +43,16 @@
 
 | Module | Total lines | Code lines | Dependent casts (`▸`/`cast`) | Clean compile (`lake env lean`) | Warnings / `sorry` / `partial` |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [`Feijoa/Experiments/UAExtractCore.lean`](../../Feijoa/Experiments/UAExtractCore.lean) | 1,700 | 1,573 | **0** | `16.99 s` real | `0 / 0 / 0` |
-| [`Feijoa/Experiments/UAExtract.lean`](../../Feijoa/Experiments/UAExtract.lean) | 1,871 | 1,720 | **0** | `10.77 s` real | `0 / 0 / 0` |
+| `Feijoa/Experiments/UAExtractCore.lean` | 1,700 | 1,573 | **0** | `16.99 s` real | `0 / 0 / 0` |
+| `Feijoa/Experiments/UAExtract.lean` | 1,871 | 1,720 | **0** | `10.77 s` real | `0 / 0 / 0` |
 | **Total PoC 6** | **3,571** | **3,293** | **0** | `27.76 s` (sequential) | **`0 / 0 / 0`** |
 
-Breakdown of [`UAExtractCore.lean`](../../Feijoa/Experiments/UAExtractCore.lean):
+Breakdown of `UAExtractCore.lean`:
 - Well-scoped `F3` `Ty d n` (`10` constructors) and `Tm d n` (`33` constructors), zero-cast `dsubst`/`tren`/`tsubst`, and complete substitution algebra (`dsubst_id`/`comp`, `dsubst_tren_comm`, `tsubst_id`/`dsubst_comm`/`tren`/`tren_tsubst`/`comp`, `tsubst1_tsubst`, `pair2_tsubst`, `dsubst1_tsubst`, `dsubst1_dsubst`): 605 lines.
-- Real Angiuli et al. §2.8/§2.9/§2.11 combinators (`hfiber`, `isContr`, `equivTy`, `idEquiv`, `ua`, `comPiReduct`, `comSigmaReduct`, `glueToFiber`, `contrExtend`, `wglue`, `icomGlue`, `comGlueReduct`) and their `tsubst`/`dsubst` commutation lemmas: 765 lines.
+- Real Angiuli et al. §2 / §2.11 combinators (`hfiber`, `isContr`, `equivTy`, `idEquiv`, `ua`, `comPiReduct`, `comSigmaReduct`, `glueToFiber`, `contrExtend`, `wglue`, `icomGlue`, `comGlueReduct`) and their `tsubst`/`dsubst` commutation lemmas: 765 lines.
 - Declarative `TyEq`/`TmEq` (including `com_pi`, `com_sigma`, `com_glue`, `glue_beta`, `glue_face`, discrete `com`, `letIn` beta) and substitution stability (`TyEq.tsubst`/`TmEq.tsubst`, `TyEq.dsubst`/`TmEq.dsubst`/`TmEq.dshift`): 330 lines.
 
-Breakdown of [`UAExtract.lean`](../../Feijoa/Experiments/UAExtract.lean):
+Breakdown of `UAExtract.lean`:
 - Host `PosHost`/`BinNatHost` + proved bijection `Nat ≃ BinNatHost` (`fromBin_toBin`, `toBin_fromBin`, `fromBin_binAdd_toBin`, `toBin_succ_fromBin`): 162 lines.
 - Typed `CoreIR` (`IRTy`, `IRCtx`, `EnvIR`, `IRExpr`, total structural `eval` via `natFold`/`posFold`/`binFold`, `astSize`), canonical representations (`repBool`/`repNat`/`repPos`/`repBin`), logical relation `ValRel`/`EnvRel`, and constant-type `coe` elimination lemmas: 325 lines.
 - Stage 1 fuel-bounded residualizer (`whnfTy`, `whnfSrc`, `tryUnshiftDimFuel`, `resCheckCore`/`resInferCore`, `resCheck`/`resInfer` with `letIn` sharing and `liftBool` mode) + `whnfSrc_sound`, `res_sound`, `resCheck_sound`: 715 lines.

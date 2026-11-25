@@ -1,7 +1,7 @@
 # PoC 2 Report: Dual-Scope Binder Representation Shootout
 
 - **Date:** 2026-11-21
-- **Artifacts:** [`Feijoa/Experiments/BindersScoped.lean`](../../Feijoa/Experiments/BindersScoped.lean) (Variant A) and [`Feijoa/Experiments/BindersUnscoped.lean`](../../Feijoa/Experiments/BindersUnscoped.lean) (Variant B)
+- **Artifacts:** `Feijoa/Experiments/BindersScoped.lean` (Variant A) and `Feijoa/Experiments/BindersUnscoped.lean` (Variant B) *(retired to git history after graduation)*
 - **Gated decision:** [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax)
 - **Status:** Concluded (provisional preference selected with clear trade-off caveats)
 

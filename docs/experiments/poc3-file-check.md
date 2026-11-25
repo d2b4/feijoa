@@ -1,7 +1,7 @@
 # PoC 3 Report: End-to-End Verified `.fj` File Checking (`V1` Subset)
 
 - **Date:** 2026-11-21
-- **Artifact:** [`Feijoa/Experiments/FileCheck.lean`](../../Feijoa/Experiments/FileCheck.lean)
+- **Artifact:** `Feijoa/Experiments/FileCheck.lean` *(retired to git history after graduation)*
 - **Gated decision:** [ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary) (also yielded major evidence for [ADR-05](../decisions.md#adr-05-lean-axiom-policy))
 - **Status:** Concluded (direct verified `V1` parser + elaborator succeeded cleanly, with two concrete architectural lessons)
 

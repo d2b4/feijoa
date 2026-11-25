@@ -4,7 +4,7 @@
 
 This document specifies Feijoa's **Version 2 (`V2`) front end** (`Feijoa/Frontend/V2/`): an ergonomic surface language, scoped cubical metavariable elaborator, pattern-matching compiler, and batch tactic engine backed by a small **verified statement- and definition-body-skeleton validator** and Feijoa's existing verified `V1` checker ([ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary), [ADR-15](../decisions.md#adr-15-certifying-v2-elaborator-and-verified-skeleton-validator)).
 
-The core rule of `V2` is **zero kernel expansion**: `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, and `Feijoa/Extract/` remain untouched. Every `V2` feature lowers into canonical `V1` `SModule` AST (and optionally prints canonical `V1` `.fj` source via `--emit-v1`), validated first for structural correspondence against what the author wrote and then checked by the verified `F1`–`F4` cubical kernel.
+The core rule of `V2` is **zero kernel expansion**: `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, and `Feijoa/Extract/` remain untouched by surface sugar. Every `V2` feature lowers into canonical `V1` `SModule` AST (and optionally prints canonical `V1` `.fj` source via `--emit-v1`), validated first for structural correspondence against what the author wrote and then checked by the verified `F1`–`F5c` cubical kernel.
 
 ---
 
@@ -68,8 +68,9 @@ Scanning all `V1` files in `examples/` surfaced two real keyword collisions that
 ### `V2` Extensions Over `V1` Grammar
 
 ```ebnf
-Decl       ::= ("def" | "opaque" | "theorem") Ident Param* ":" Expr ":=" Expr
-             | "axiom" Ident Param* ":" Expr
+Decl       ::= ("def" | "opaque" | "theorem") Ident LevelParams? Param* ":" Expr ":=" Expr
+             | "axiom" Ident LevelParams? Param* ":" Expr
+LevelParams ::= ".{" Ident ("," Ident)* "}"
 
 Param      ::= "(" Ident+ ":" Expr ")"             (* explicit multi-binder *)
              | "{" Ident+ ":" Expr "}"             (* implicit multi-binder *)
@@ -81,7 +82,7 @@ PathEqExpr ::= CoreExpr ("=" CoreExpr | "=[" Expr "]" CoreExpr)?
                                                    (* a = b  ==>  PathP (_. _) a b *)
                                                    (* a =[A] b  ==>  PathP (_. A) a b *)
 
-CoreExpr   ::= ...all V1 Expr forms...
+CoreExpr   ::= ...all V1 Expr forms (incl. F5–F5c Susp/Trunc/Id/SLvl)...
              | "Pi" Param+ "->" Expr               (* explicit/implicit multi-binders *)
              | "Sigma" "(" Ident+ ":" Expr ")" "*" Expr
              | "fun" LamParam+ "=>" Expr           (* typed or untyped: fun x (y z : A) => ... *)
@@ -93,15 +94,18 @@ CoreExpr   ::= ...all V1 Expr forms...
 
 LamParam   ::= Ident | "(" Ident+ ":" Expr ")" | "{" Ident+ ":" Expr "}"
 Branch     ::= "|" Pat "=>" Expr
-Pat        ::= "true" | "false" | "zero" | "succ" Ident
+Pat        ::= "true" | "false"
+             | "zero" | "succ" Ident
              | "inl" Ident | "inr" Ident
              | "nil" | "cons" Ident Ident
              | "base" | "loop" Ident
+             | "north" | "south" | "merid" Ident Ident
+             | "inTrunc" Ident | "squash"
 
 Atom       ::= ...all V1 Atom forms...
              | "_"                                 (* anonymous metavariable / placeholder *)
              | "?" Ident                           (* named typed hole; rejected in batch check *)
-             | "@" ModName                         (* suppress implicit insertion for global *)
+             | "@" ModName LevelInst?              (* suppress implicit insertion for global *)
 ```
 
 *Note on `_` in binder vs. expression position:* As in `V1`, `_` remains a wildcard binder name in `(_. Nat)`, `(_ _. ...)`, `fun (_ : Nat) => ...`; in expression/motive position (`natRec _ z ...`, `append _ xs ys`), `_` creates a fresh anonymous metavariable in the current `(Ψ, Φ, Γ)` scope.
@@ -116,7 +120,7 @@ A subtle soundness hazard in certifying elaborators is that validating only `the
 
 > **Counterexample (Transparent-`def` Tampering):** Suppose an author writes `def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end` followed by `theorem add_comm (m n : Nat) : add m n = add n m := by { ... }`. If a buggy elaborator silently replaces `add`'s body with `fun (m : Nat) => fun (n : Nat) => zero`, then *both* `add`'s type and `add_comm`'s type still match the author's statements, and `add_comm` trivially checks with `<i> zero`—certifying a completely wrong function!
 
-`V2` closes **both** loopholes cleanly with a two-part verified structural correspondence relation (`Feijoa/Frontend/V2/Validate.lean`, target `~300–450` LOC, strictly `[propext, Quot.sound]`):
+`V2` closes **both** loopholes cleanly with a two-part verified structural correspondence relation (`Feijoa/Frontend/V2/Validate.lean`, `1,568` LOC across full `F1`–`F5c`, strictly `[propext, Quot.sound]`, also enforcing `V2Decl.hasNamedHole = false` on all declarations including `theorem`/`opaque` bodies even under untrusted `.fjc` cache hints):
 
 1. **Declaration-type skeleton validation (`V2TypeMatches metaEnv v2Ty v1Ty`) — mandatory on ALL declarations (`def`, `opaque`, `theorem`, `axiom`):**
    - Declaration name, `SDeclKind`, module membership, and declaration order must match 1-to-1 (no dropped, reordered, or inserted declarations).
@@ -170,7 +174,7 @@ Every metavariable `?m` in `MetaStore` carries its exact creation triple context
    - If `entailsDec d_cur (Φ_m⟨σ_d⟩) Φ_cur` is **false** (meaning `Φ_cur` is strictly stronger than `?m`'s creation face—for instance inside a `split` branch `[i = 0 -> ...]` or `Glue` partial element), `?m` is treated as **rigid/frozen** and the constraint is postponed rather than instantiating `?m` with a face-dependent solution!
    - Even when `Φ_cur` is not stronger, every candidate solution is re-checked in `?m`'s original `(d_m, Φ_m, Γ_m)` before committing.
 4. **Occurs check & rigid-rigid decomposition:** Standard structural decomposition on `Sum`/`Pi`/`Sigma`/`PathP`/`List`/`Glue`/constructors and `whnf` unfolding up to fuel. Rigid-flex non-pattern constraints (e.g., `?m 0 =?= true`, `?m x x =?= x`) are pushed to the postponed queue and retried once other metas resolve.
-5. **No silent guessing:** Any remaining unsolved anonymous metavariable (`_`/implicit) or postponed constraint at the end of a declaration fails cleanly with `UNSOLVED_META` / `AMBIGUOUS_IMPLICIT` carrying the metavariable's creation span and expected type.
+5. **No silent guessing:** Any remaining unsolved anonymous metavariable (`_`/implicit) or postponed constraint at the end of a declaration fails cleanly with `UNSOLVED_META` carrying the metavariable's creation span and expected type.
 
 ---
 
@@ -194,8 +198,8 @@ Therefore, `V2` elaborates `let x (: A)? := e in body` with a clean two-mode low
   - Otherwise (single use or dependent boundary/type), emit zeta-substituted `body'[e'/x]`, preserving full definitional equality in the unmodified `V1` kernel.
 
 ### 6.3 Surface `match` & Structural Recursion Compilation
-- Supported scrutinee types (`F1`–`F4`): `Empty`, `Bool`, `Nat`, `Sum A B`, `List A`, `S1`.
-- **Motive inference:** When `return (x. C)` is omitted and checking against expected type `E`, abstract occurrences of `scrut` in `E` to form `(x. E[x/scrut])`. If `scrut` is non-variable and abstraction is ambiguous, report `CANNOT_INFER_MOTIVE` asking for `return (x. C)`.
+- Supported scrutinee types (`F1`–`F5`): `Empty`, `Bool`, `Nat`, `Sum A B`, `List A`, `S1`, `Susp A`, `Trunc A` (Swan's `Id` uses `idRec` directly or `by { rfl | sym | trans | ap }`).
+- **Motive inference:** When `return (x. C)` is omitted and checking against expected type `E`, abstract occurrences of `scrut` in `E` to form `(x. E[x/scrut])`. If `scrut` is non-variable or motive inference is ambiguous, report `CANNOT_INFER` / `BAD_MATCH` asking for `return (x. C)`.
 - **Structural recursion on `Nat` and `List`:** Inside `def f ... (x : Nat) (y₁ : B₁) ... : R := match x with | zero => ... | succ k => ... end`, detect direct structural self-calls `f ... k u₁ ...`, generalize the recursor motive over trailing parameters `Pi (y₁ : B₁) -> ... -> R`, and rewrite each `f ... k u₁ ...` to `ih u₁ ...`. Non-structural recursive calls fail cleanly with `NON_STRUCTURAL_RECURSION` (keeping termination checking strictly outside the kernel!).
 
 ### 6.4 Batch Cubical Tactics (`by { ... }`) & HoTT-Respecting `rewrite`
@@ -220,7 +224,7 @@ A `by { ... }` block initializes a single goal `?g : (Ψ, Φ, Γ) ⊢ E` (using 
 ## 7. CLI Contract & Diagnostics
 
 ```sh
-feijoa check   [--v1-strict] [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>
+feijoa check   [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>
 feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]
 ```
 
@@ -229,7 +233,7 @@ feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [-
 - **`--emit-v1`:** Emits the elaborated canonical `V1` `.fj` source for the **root module** to stdout (after validation and kernel checking; cannot be combined with `--json` or `--goals`, which fail cleanly with exit `2` `USAGE_ERROR`). For multi-module projects, invoke `--emit-v1` per module as shown in [README.md](../../README.md#quick-start).
 - **`--goals`:** Inspects open `?h` holes and reports each goal's `(Ψ, Φ, Γ)` context, expected type, and span in human or RFC 8259 `--json` format (cannot be combined with `--v1-strict` or `--emit-v1`). Never exits `0` when holes remain (`exit 1` with `status: "goals"` / `UNSOLVED_HOLE`).
 - **Exit codes unchanged:** `0` accepted & hole-free, `1` syntax/elab/validation/kernel/extract/hole error, `2` CLI usage or file I/O error (JSON-formatted when `--json` is passed), `3` fuel or `--max-imports` exhaustion.
-- **New `V2` diagnostic stage & codes:** stage `elab` (`UNSOLVED_META`, `UNSOLVED_LEVEL_META`, `UNSOLVED_HOLE`, `AMBIGUOUS_IMPLICIT`, `DUPLICATE_LEVEL_PARAM`, `UNKNOWN_LEVEL_VAR`, `LEVEL_ARITY_MISMATCH`, `META_SCOPE_ESCAPE`, `META_FACE_ESCAPE`, `CANNOT_INFER_MOTIVE`, `NON_STRUCTURAL_RECURSION`, `TACTIC_IN_TRANSPARENT_DEF`, `REWRITE_MOTIVE_ILL_TYPED`, `TACTIC_FAILED`) and stage `validate` (`V2_STMT_MISMATCH`, `V2_BODY_MISMATCH`).
+- **New `V2` diagnostic stage & codes (`Feijoa/CLI/Diagnostics.lean`):** stage `elab` (`OUT_OF_FUEL`, `UNSOLVED_HOLE`, `UNSOLVED_META`, `UNSOLVED_LEVEL_META`, `UNKNOWN_LEVEL_VAR`, `DUPLICATE_LEVEL_PARAM`, `LEVEL_ARITY_MISMATCH`, `META_SCOPE_ESCAPE`, `META_FACE_ESCAPE`, `TACTIC_IN_TRANSPARENT_DEF`, `UNKNOWN_NAME`, `UNKNOWN_QUAL_NAME`, `AMBIGUOUS_NAME`, `UNKNOWN_DIM_VAR`, `NOT_PI`, `NOT_SIGMA`, `NOT_PATH`, `NOT_SUM`, `NOT_LIST`, `NOT_SUSP`, `NOT_TRUNC`, `NOT_ID`, `EXPECTED_TYPE`, `NOT_UNIVERSE`, `CANNOT_INFER`, `BAD_MATCH`, `NON_STRUCTURAL_RECURSION`, `REWRITE_MOTIVE_ILL_TYPED`, `TACTIC_FAILED`) and stage `validate` (`V2_STMT_MISMATCH`, `V2_BODY_MISMATCH`, `TACTIC_IN_TRANSPARENT_DEF`, `V2_MODULE_HEADER_MISMATCH`, `V2_DECL_COUNT_MISMATCH`, `V2_MODULE_COUNT_MISMATCH`).
 
 ---
 
@@ -243,7 +247,7 @@ Every `V2` milestone lands paired negative tests in `FeijoaTests/V2.lean` and `t
 | **Transparent-`def` tampering** | Planted buggy elaborator altering a `def` body (`add` replaced with `fun _ _ => zero`, swapped `match` branch, wrong constructor head) plus kernel-valid adversarial bypasses (`recSelfCall` argument-dropping & shadowed `recCtx`, shadowed `letEnv`, dropped unused `let`, bogus-type annotated `letZeta`) rejected by `checkV2ModMatches` (`V2_BODY_MISMATCH`); `by { ... }` inside transparent `def` rejected (`TACTIC_IN_TRANSPARENT_DEF`) | `M5.1` / `M5.4` / post-review |
 | **Term & dim scope escape** | Metavariable created outside `fun (x : Nat) => ...` or `<i> ...` cannot be solved by a term mentioning `x` or `i` (`META_SCOPE_ESCAPE` / `UNSOLVED_META`) | `M5.2` |
 | **Cubical face-strength escape** | Metavariable created under `Φ = []` cannot be instantiated inside `split [i = 0 -> ... \| i = 1 -> ...]` using face-local equations (`META_FACE_ESCAPE` / `UNSOLVED_META`) | `M5.2` |
-| **Non-pattern & ambiguous implicits** | Non-linear `?m 0 =?= true` or ambiguous `nil = nil` without carrier type is rejected (`AMBIGUOUS_IMPLICIT` / `UNSOLVED_META`), never guessed silently | `M5.2` |
+| **Non-pattern & ambiguous implicits** | Non-linear `?m 0 =?= true` or ambiguous `nil = nil` without carrier type is rejected (`UNSOLVED_META` / `CANNOT_INFER`), never guessed silently | `M5.2` |
 | **Non-structural recursion & bad `match`** | Non-decreasing recursive call `f (succ k)` rejected (`NON_STRUCTURAL_RECURSION`); incomplete `match` branches or bad `S1` `loop` boundary rejected | `M5.3` |
 | **Holes & HoTT-unsafe `rewrite`** | Batch `feijoa check` rejects any `?h` hole (`UNSOLVED_HOLE`, exit `1`); `rewrite` attempting to eliminate a self-loop `p : a = a` via UIP/K fails cleanly (`REWRITE_MOTIVE_ILL_TYPED` / `TYPE_MISMATCH`) | `M5.4` |
 | **Universe-polymorphism levels & validation (`F5b`)** | Unsolved phantom level meta (`UNSOLVED_LEVEL_META`), duplicate level params (`DUPLICATE_LEVEL_PARAM`), unknown level vars (`UNKNOWN_LEVEL_VAR`), and level arity mismatch (`LEVEL_ARITY_MISMATCH`) rejected; plus 7 adversarial kernel-valid universe-tampering regressions (`decl.levelParams` tampering, `U l` / `cBase l` / `const.{ls}` / `cU` / `rec` level tampering, `V2_STMT_MISMATCH`/`V2_BODY_MISMATCH`) | `M6.8` / `M6.9` |

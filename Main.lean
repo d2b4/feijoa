@@ -311,8 +311,33 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
         | .error ferr =>
             if cfg.strictCache then
               let inner := diagnosticOfV2FrontErr ferr
-              emitDiag cfg.json (cacheTamperedDiag inner.moduleName
-                s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
+              let isHitMod := match inner.moduleName with
+                | some m => res.hitMods.any (· == m)
+                | none => false
+              match ferr with
+              | .certErr (.valErr _) =>
+                  emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                    s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
+              | _ =>
+                  if isHitMod then
+                    emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                      s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
+                  else
+                    -- Failing module was an uncached miss: cross-check without hints so genuine
+                    -- user errors keep their exact span/code while hint-induced mismatches still
+                    -- surface as `CACHE_TAMPERED`.
+                    match checkV2Files filesMap rootPath cfg.fuel with
+                    | .ok _ =>
+                        emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                          s!"cached artifact caused revalidation failure ({inner.code}): {inner.message}")
+                    | .error ferrFresh =>
+                        let freshDiag := diagnosticOfV2FrontErr ferrFresh
+                        if freshDiag.stage == inner.stage && freshDiag.code == inner.code &&
+                           freshDiag.moduleName == inner.moduleName then
+                          emitDiag cfg.json freshDiag
+                        else
+                          emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                            s!"cached artifact diverged from source ({inner.code}): {inner.message}")
             else
               -- Untrusted cache hint rejected by Validate/Kernel: discard hints and re-verify cleanly from source.
               match checkV2Files filesMap rootPath cfg.fuel with

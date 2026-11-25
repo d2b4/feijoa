@@ -5,13 +5,13 @@ import Feijoa.Rules.Inversion
 /-!
 # Stage 1 Static Residualization, Proof Erasure & `extract_sound` (`Feijoa.Extract.Residualize`)
 
-Implements certified lowering from checked Fragment `F1`–`F3` core signatures
+Implements certified lowering from checked Fragment `F1`–`F5c` core signatures
 (`Feijoa.Syntax.Sig` with `Feijoa.Rules.SigWf`) to typed `CoreIR` (`Feijoa.Extract.CoreIR`),
 strictly within `[propext, Quot.sound]`:
 
 1. **Type normalization & erasure (`extNormTy`, `eraseTyOpt`, `eraseCoreTy`):**
    Decodes Tarski `El`/codes and static `Glue` heads, erases computationally irrelevant
-   `PathP` proofs (`none`), stripping proof components from dependent pairs
+   `PathP` and `Id` proofs (`none`), stripping proof components from dependent pairs
    (`Sigma (s : Nat) * PathP ... ↦ Nat`) and proof arguments (`Pi (_ : PathP ...) -> B ↦ B`),
    invariant under `dsubst`, `tsubst`, and `TyEq`.
 2. **Admissibility & dependency chains (`ExtractErr`):**

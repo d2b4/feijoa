@@ -4,9 +4,9 @@ import Feijoa.Frontend.Resolve
 # `V2` Ergonomic Surface AST (`Feijoa.Frontend.V2.AST`)
 
 Factored `V2` surface abstract syntax tree (ADR-15, PoC 7 refinement):
-- Groups the `20` nullary `V1` leaves into `V2Leaf`, `10` unary pass-throughs into
-  `V2UnOp`, and `5` binary pass-throughs into `V2BinOp`, cutting validator and
-  elaboration-IR boilerplate by `~2.5×` while preserving 100% of `F1`–`F4` syntax.
+- Groups nullary `V1` leaves into `V2Leaf`, unary pass-throughs into
+  `V2UnOp`, and binary pass-throughs into `V2BinOp`, cutting validator and
+  elaboration-IR boilerplate by `~2.5×` while preserving 100% of `F1`–`F5c` syntax.
 - Adds ergonomic `V2` forms: parameter telescopes (`(x : A)`, `{A : U 0}`),
   non-dependent `A -> B` / `A * B`, `Path A a0 a1` / `a = b`, `@f` explicit
   override, optional lambda domain annotations, optional eliminator motives,
@@ -212,5 +212,84 @@ def lookupQualMetaLvlArity (env : V2MetaEnv) (mod : ModName) (x : Name) : Nat :=
 def V2Expr.isByTactics : V2Expr → Bool
   | .byTactics _ => true
   | _ => false
+
+mutual
+  /-- Check whether a `V2Tactic` contains any named hole `?h`. -/
+  def V2Tactic.hasNamedHole : V2Tactic → Bool
+    | .intro _ | .introDim _ | .rfl | .sym | .splitGoal | .cases _ | .induction _ => false
+    | .exact e | .refine e | .apply e | .trans e | .ap e | .rewrite _ e => e.hasNamedHole
+
+  /-- Check whether a tactic list contains an unclosed named hole `?h`:
+      non-`refine` tactics forbid `?h` unconditionally; a trailing `refine ... ?h`
+      with no subsequent tactic to discharge its subgoal is also rejected. -/
+  def V2Tactics.hasNamedHole : List V2Tactic → Bool
+    | [] => false
+    | [.refine e] => e.hasNamedHole
+    | .refine _ :: rest => V2Tactics.hasNamedHole rest
+    | t :: ts => t.hasNamedHole || V2Tactics.hasNamedHole ts
+
+  /-- Check whether any `match` branch body contains a named hole `?h`. -/
+  def V2Branches.hasNamedHole : List (V2Pat × V2Expr) → Bool
+    | [] => false
+    | (_, e) :: bs => e.hasNamedHole || V2Branches.hasNamedHole bs
+
+  /-- Check whether a `V2Expr` (including nested `by { ... }` tactics, motives,
+      `let` annotations, and `match` branches) contains any named hole `?h`. -/
+  def V2Expr.hasNamedHole : V2Expr → Bool
+    | .leaf _ | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ => false
+    | .hole (some _) => true
+    | .hole none => false
+    | .unOp _ a | .plam _ a => a.hasNamedHole
+    | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
+    | .arrow a b | .prod a b | .eqPath a b | .app a b
+    | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
+        a.hasNamedHole || b.hasNamedHole
+    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
+    | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
+    | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
+        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole
+    | .coeId _ a b c _ _ d =>
+        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole || d.hasNamedHole
+    | .glueTm _ a b c d e | .idRec _ _ a b c d e =>
+        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole || d.hasNamedHole || e.hasNamedHole
+    | .lam _ a? b => (match a? with | none => false | some a => a.hasNamedHole) || b.hasNamedHole
+    | .emptyRec m? t =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) || t.hasNamedHole
+    | .boolRec m? t u0 u1 =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        t.hasNamedHole || u0.hasNamedHole || u1.hasNamedHole
+    | .natRec m? z _ _ s t =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        z.hasNamedHole || s.hasNamedHole || t.hasNamedHole
+    | .sumRec m? _ u _ v t =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        u.hasNamedHole || v.hasNamedHole || t.hasNamedHole
+    | .listRec m? z _ _ _ c xs =>
+        (match m? with | none => false | some (_, m) => m.hasNamedHole) ||
+        z.hasNamedHole || c.hasNamedHole || xs.hasNamedHole
+    | .s1Rec m? b _ l sc =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        b.hasNamedHole || l.hasNamedHole || sc.hasNamedHole
+    | .suspRec m? nT sT _ _ m sc =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        nT.hasNamedHole || sT.hasNamedHole || m.hasNamedHole || sc.hasNamedHole
+    | .truncRec m? _ f sq sc =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        f.hasNamedHole || sq.hasNamedHole || sc.hasNamedHole
+    | .letIn _ ty? e body =>
+        (match ty? with | none => false | some ty => ty.hasNamedHole) ||
+        e.hasNamedHole || body.hasNamedHole
+    | .matchExpr scrut m? branches =>
+        scrut.hasNamedHole ||
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        V2Branches.hasNamedHole branches
+    | .byTactics tacs => V2Tactics.hasNamedHole tacs
+end
+
+/-- Check whether any parameter type, return type, or body of a `V2Decl` contains a named hole `?h`. -/
+def V2Decl.hasNamedHole (d : V2Decl) : Bool :=
+  d.params.any (fun p => p.ty.hasNamedHole) ||
+  d.retTy.hasNamedHole ||
+  (match d.body with | none => false | some b => b.hasNamedHole)
 
 end Feijoa.Frontend.V2

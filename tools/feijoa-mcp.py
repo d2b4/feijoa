@@ -29,7 +29,8 @@ from feijoa_lsp_client import FeijoaLspSession, find_feijoa_binary, repo_root_fr
 
 SERVER_NAME = "feijoa-mcp"
 SERVER_VERSION = "0.7-F5c"
-DEFAULT_PROTOCOL_VERSION = "2024-11-05"
+DEFAULT_PROTOCOL_VERSION = "2025-06-18"
+STRUCTURED_CONTENT_MIN_VERSION = "2025-06-18"
 
 
 TOOL_SPECS: List[Dict[str, Any]] = [
@@ -222,12 +223,14 @@ def _rpc_error(req_id: Any, code: int, message: str) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
-def _tool_ok(data: Any) -> Dict[str, Any]:
-    return {
+def _tool_ok(data: Any, include_structured: bool = True) -> Dict[str, Any]:
+    res: Dict[str, Any] = {
         "content": [{"type": "text", "text": json.dumps(data, indent=2)}],
-        "structuredContent": data,
         "isError": False,
     }
+    if include_structured:
+        res["structuredContent"] = data
+    return res
 
 
 def _tool_err(message: str) -> Dict[str, Any]:
@@ -237,30 +240,36 @@ def _tool_err(message: str) -> Dict[str, Any]:
     }
 
 
-def _dispatch_tool(session: FeijoaLspSession, root_dir: Path, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+def _dispatch_tool(
+    session: FeijoaLspSession,
+    root_dir: Path,
+    name: str,
+    args: Dict[str, Any],
+    include_structured: bool = True,
+) -> Dict[str, Any]:
     if not isinstance(args, dict):
         return _tool_err("tool arguments must be a JSON object")
     try:
         if name == "feijoa_check":
             f = _resolve_tool_file(root_dir, str(args["file"]))
-            return _tool_ok(session.check(f, force=bool(args.get("force", False))))
+            return _tool_ok(session.check(f, force=bool(args.get("force", False))), include_structured)
         if name == "feijoa_goals":
             f = _resolve_tool_file(root_dir, str(args["file"]))
             line = int(args["line"]) if args.get("line") is not None else None
             col = int(args["column"]) if args.get("column") is not None else None
-            return _tool_ok(session.goals(f, line=line, column=col))
+            return _tool_ok(session.goals(f, line=line, column=col), include_structured)
         if name == "feijoa_hover":
             f = _resolve_tool_file(root_dir, str(args["file"]))
-            return _tool_ok(session.hover(f, int(args["line"]), int(args["column"])))
+            return _tool_ok(session.hover(f, int(args["line"]), int(args["column"])), include_structured)
         if name == "feijoa_definition":
             f = _resolve_tool_file(root_dir, str(args["file"]))
-            return _tool_ok(session.definition(f, int(args["line"]), int(args["column"])))
+            return _tool_ok(session.definition(f, int(args["line"]), int(args["column"])), include_structured)
         if name == "feijoa_symbols":
             f = _resolve_tool_file(root_dir, str(args["file"]))
-            return _tool_ok(session.symbols(f))
+            return _tool_ok(session.symbols(f), include_structured)
         if name == "feijoa_complete":
             f = _resolve_tool_file(root_dir, str(args["file"]))
-            return _tool_ok(session.complete(f, int(args["line"]), int(args["column"])))
+            return _tool_ok(session.complete(f, int(args["line"]), int(args["column"])), include_structured)
         if name == "feijoa_try_edit":
             f = _resolve_tool_file(root_dir, str(args["file"]))
             return _tool_ok(
@@ -270,7 +279,8 @@ def _dispatch_tool(session: FeijoaLspSession, root_dir: Path, name: str, args: D
                     append=args.get("append"),
                     replace_old=args.get("replace_old"),
                     replace_new=args.get("replace_new"),
-                )
+                ),
+                include_structured,
             )
         return _tool_err(f"unknown tool: {name!r}")
     except KeyError as exc:
@@ -293,6 +303,7 @@ def run_mcp_server(root_dir: Path, feijoa_bin: str, fuel: int) -> int:
     stdin = sys.stdin.buffer
     stdout = sys.stdout.buffer
     framing = "ndjson"
+    negotiated_proto = DEFAULT_PROTOCOL_VERSION
 
     try:
         while not stop_flag:
@@ -323,6 +334,7 @@ def run_mcp_server(root_dir: Path, feijoa_bin: str, fuel: int) -> int:
                 proto = params.get("protocolVersion") if isinstance(params, dict) else None
                 if not isinstance(proto, str) or not proto:
                     proto = DEFAULT_PROTOCOL_VERSION
+                negotiated_proto = proto
                 if is_request:
                     _write_mcp_message(
                         stdout,
@@ -350,7 +362,14 @@ def run_mcp_server(root_dir: Path, feijoa_bin: str, fuel: int) -> int:
                 if not isinstance(params, dict) or not isinstance(params.get("name"), str):
                     _write_mcp_message(stdout, _rpc_error(req_id, -32602, "Missing tool 'name'"), framing)
                     continue
-                tool_res = _dispatch_tool(session, root_dir, params["name"], params.get("arguments", {}))
+                include_structured = negotiated_proto >= STRUCTURED_CONTENT_MIN_VERSION
+                tool_res = _dispatch_tool(
+                    session,
+                    root_dir,
+                    params["name"],
+                    params.get("arguments", {}),
+                    include_structured=include_structured,
+                )
                 _write_mcp_message(stdout, _rpc_result(req_id, tool_res), framing)
             else:
                 if is_request:

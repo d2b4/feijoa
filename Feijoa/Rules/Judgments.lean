@@ -2,15 +2,15 @@ import Feijoa.Syntax
 import Feijoa.Rules.Cof
 
 /-!
-# Fragment `F1`–`F4` Declarative Typing & Equality Judgments (`Feijoa.Rules.Judgments`)
+# Fragment `F1`–`F5c` Declarative Typing & Equality Judgments (`Feijoa.Rules.Judgments`)
 
-Authoritative declarative specification of Fragments `F1`–`F4` matching
-`docs/design/rule-sheet.md` §§1–4: dependent path core, Cartesian cofibrations
-and dependent Kan `com`/`fhcom`, predicative Tarski universes `U l`/`El`/`lift`,
-`Glue`/`glueTm`/`unglue`, Angiuli et al. §§2.11–2.12 `com` in `Glue` and `U l`,
-structural type-former injectivity rules for `Sum`/`Π`/`Σ`/`PathP`/`U`/`List`,
-built-in polymorphic `List A`, and Circle HIT `S¹` (`base`, `loop`, `s1Rec`,
-`s1RecFhcomReduct`).
+Authoritative declarative specification of Fragments `F1`–`F5c` matching
+`docs/design/rule-sheet.md` §§1–7: dependent path core, Cartesian cofibrations
+and dependent Kan `com`/`fhcom`, predicative Tarski universes `U l`/`El`/`lift`
+with declaration-level universe polymorphism (`Lvl`), `Glue`/`glueTm`/`unglue`,
+Angiuli et al. §§2.11–2.12 `com` in `Glue` and `U l`, structural type-former
+injectivity rules, built-in polymorphic `List A`, Circle HIT `S¹`, parameterized
+HITs (`Susp A`, `Trunc A`), and Swan's Martin-Löf identity type `Id` with strict `J`.
 
 All rules include explicit well-formedness premises so signature weakening, face
 weakening/cut, dimension substitution (including diagonals), term renaming, and

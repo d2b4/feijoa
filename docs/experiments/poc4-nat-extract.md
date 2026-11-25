@@ -1,7 +1,7 @@
 # PoC 4 Report: Unbounded `Nat` Extraction, Proof Erasure, Self-Certifying Lean Emission, and Verified JSON Codec
 
 - **Date:** 2026-11-21
-- **Artifact:** [`Feijoa/Experiments/NatExtract.lean`](../../Feijoa/Experiments/NatExtract.lean)
+- **Artifact:** `Feijoa/Experiments/NatExtract.lean` *(retired to git history after graduation)*
 - **Gated decision:** [ADR-11](../decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission)
 - **Status:** Concluded (strong confirmation of `CoreIR` + self-certifying Lean emission)
 

@@ -10,9 +10,9 @@ This document separates the front end into three explicit stages so `feijoa chec
 | --- | --- | --- | --- |
 | **`V1`: Annotated core `.fj`** | **Verified (`F1`–`F5c`)** | Explicit modules, imports, optional `.{u, v}` level binders & `Mod.name.{l1, l2}` instantiations (`SLvl`: `0`, `u`, `succ l`, `max l1 l2`), typed binders, eliminators, explicit path/cofibration/Kan/universe/`Glue`/`List`/`S1`/`Susp`/`Trunc`/`Id` annotations; no implicit arguments or tactics | Parser, resolver, and elaborator are **directly verified** in Lean against `Feijoa/Frontend/Grammar.lean` (`checkCharModules_sound`, `CLI.checkFiles_sound`) ([correctness.md](correctness.md)) |
 | **`V2`: Ergonomic elaborator & batch tactics** | **Verified (`F1`–`F5c`, `M5.0`–`M6.14`)** | Parameter telescopes, `.{u, v}` level params & automatic level-meta inference (`ELvl`), implicit arguments `{x : A}` / `@f`, `A -> B` / `A * B`, `Path` / `=` / `Id`, `let`, `El`/`lift` insertion, typed holes `?h`, scoped `(Ψ, Φ, Γ)` metavariables, face-monotonic Miller unification, `match`/structural recursion compiled to eliminators (incl. `Susp` & `Trunc`), `by { ... }` batch tactics (incl. `rfl`/`sym`/`trans`/`ap` on `Id` + HoTT `rewrite`) | Untrusted total elaborator emits canonical `V1` `SModule`; **verified `V2` skeleton validator (`checkV2ModMatches_sound`) + verified `V1` checker** validate every declaration ([v2-elaborator.md](v2-elaborator.md)) |
-| **`V3`: Interactive editor (LSP) & revalidated caches** | **Phase 7b active (`M7.1`–`M7.5`)** | Revalidated `.fjc` (`feijoa-cache-v1`) module cache (`--cache-dir`, `--strict-cache`), LSP 3.17 server (`feijoa lsp`), live diagnostics, hover, go-to-definition, document symbols, completion, `feijoa/goals` at cursor, and in-memory verified incremental prefix reuse | Shares the same verified checker; disk cache hints are always re-validated (`checkV2CharModulesWithHints_sound`), and in-memory LSP prefix reuse is backed by `checkSModules_resume_sound` / `checkDeclPrefix_resume_sound` ([v3-tooling.md](v3-tooling.md)) |
+| **`V3`: Interactive editor (LSP) & revalidated caches** | **Verified (`M7.1`–`M7.6`)** | Revalidated `.fjc` (`feijoa-cache-v1`) module cache (`--cache-dir`, `--strict-cache`), LSP 3.17 server (`feijoa lsp`), live diagnostics, hover, go-to-definition, document symbols, completion, `feijoa/goals` at cursor, in-memory verified incremental prefix reuse, and zero-dependency Python CLI/MCP agent bridges (`tools/`) | Shares the same verified checker; disk cache hints are always re-validated (`checkV2CharModulesWithHints_sound`), in-memory LSP prefix reuse is backed by `checkSModules_resume_sound` / `checkDeclPrefix_resume_sound`, and `tools/` sit 100% outside the TCB ([v3-tooling.md](v3-tooling.md)) |
 
-## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F4` verified)
+## Stage `V1`: Concrete annotated `.fj` grammar (`F1`–`F5c` verified)
 
 `V1` prioritizes unambiguous LL(1) parsing and a small, auditable elaboration relation (`Feijoa/Frontend/Grammar.lean`). Every binder carries its type, eliminators name their motives explicitly, and syntax maps almost 1-to-1 to [rule-sheet.md](rule-sheet.md).
 
@@ -20,10 +20,14 @@ This document separates the front end into three explicit stages so `feijoa chec
 Module     ::= "module" ModName Import* Decl*
 Import     ::= "import" ModName
 
-Decl       ::= "def"     Ident ":" Expr ":=" Expr     (* transparent *)
-             | "opaque"  Ident ":" Expr ":=" Expr     (* opaque *)
-             | "theorem" Ident ":" Expr ":=" Expr     (* opaque proof *)
-             | "axiom"   Ident ":" Expr               (* assumption *)
+LevelParams ::= ".{" Ident ("," Ident)* "}"                           (* F5b *)
+LevelInst   ::= ".{" Lvl ("," Lvl)* "}"                               (* F5b *)
+Lvl         ::= NatLit | Ident | "(" "succ" Lvl ")" | "(" "max" Lvl Lvl ")"
+
+Decl       ::= "def"     Ident LevelParams? ":" Expr ":=" Expr        (* transparent *)
+             | "opaque"  Ident LevelParams? ":" Expr ":=" Expr        (* opaque *)
+             | "theorem" Ident LevelParams? ":" Expr ":=" Expr        (* opaque proof *)
+             | "axiom"   Ident LevelParams? ":" Expr                  (* assumption *)
 
 Dim        ::= "0" | "1" | Ident
 
@@ -37,39 +41,50 @@ Expr       ::= "Sum" Atom Atom
              | "Pi" "(" Ident ":" Expr ")" "->" Expr
              | "Sigma" "(" Ident ":" Expr ")" "*" Expr
              | "PathP" "(" Ident "." Expr ")" Atom Atom
-             | "U" NatLit | "El" Atom | "lift" Atom                          (* F3 *)
-             | "cEmpty" NatLit | "cUnit" NatLit | "cBool" NatLit | "cNat" NatLit  (* F3 *)
-             | "cU" NatLit NatLit                                          (* F3: cU l j, j < l *)
-             | "cSum" Atom Atom                                            (* F3 *)
-             | "cPi" "(" Ident ":" Atom ")" "->" Expr                      (* F3 *)
-             | "cSigma" "(" Ident ":" Atom ")" "*" Expr                    (* F3 *)
-             | "cPathP" "(" Ident "." Expr ")" Atom Atom                   (* F3 *)
-             | "Glue"  "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
-             | "cGlue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom         (* F3 *)
-             | "List" Atom | "cList" Atom | "cS1" NatLit                                    (* F4 *)
+             | "U" Lvl | "El" Atom | "lift" Atom                                   (* F3/F5b *)
+             | "cEmpty" Lvl | "cUnit" Lvl | "cBool" Lvl | "cNat" Lvl               (* F3/F5b *)
+             | "cU" Lvl Lvl                                                        (* F3/F5b: j < l *)
+             | "cSum" Atom Atom                                                    (* F3/F5b *)
+             | "cPi" "(" Ident ":" Atom ")" "->" Expr                              (* F3/F5b *)
+             | "cSigma" "(" Ident ":" Atom ")" "*" Expr                            (* F3/F5b *)
+             | "cPathP" "(" Ident "." Expr ")" Atom Atom                           (* F3 *)
+             | "Glue"  "[" Cof "->" "(" Expr "," Expr ")" "]" Atom                 (* F3 *)
+             | "cGlue" "[" Cof "->" "(" Expr "," Expr ")" "]" Atom                 (* F3 *)
+             | "List" Atom | "cList" Atom | "cS1" Lvl                              (* F4/F5b *)
+             | "Susp" Atom | "cSusp" Atom | "Trunc" Atom | "cTrunc" Atom           (* F5 *)
+             | "Id" Atom Atom Atom | "cId" Atom Atom Atom                          (* F5c *)
              | "fun" "(" Ident ":" Expr ")" "=>" Expr
-             | "<" Ident ">" Expr                                          (* plam *)
+             | "<" Ident ">" Expr                                                  (* plam *)
              | "fst" Atom | "snd" Atom | "succ" Atom | "inl" Atom | "inr" Atom
-             | "cons" Atom Atom | "loop" Dim                                                (* F4 *)
+             | "cons" Atom Atom | "loop" Dim                                       (* F4 *)
+             | "merid" Atom Dim | "inTrunc" Atom | "squash" Atom Atom Dim          (* F5 *)
+             | "idIn" "[" Cof "]" Atom | "reflId" Atom                             (* F5c *)
              | "boolRec"  "(" Ident "." Expr ")" Atom Atom Atom
              | "natRec"   "(" Ident "." Expr ")" Atom "(" Ident Ident "." Expr ")" Atom
              | "sumRec"   "(" Ident "." Expr ")" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom
              | "emptyRec" "(" Ident "." Expr ")" Atom
              | "listRec"  "(" Ident "." Expr ")" Atom "(" Ident Ident Ident "." Expr ")" Atom (* F4 *)
              | "s1Rec"    "(" Ident "." Expr ")" Atom "(" Ident "." Expr ")" Atom             (* F4 *)
-             | "split" "[" Cof "->" Expr "|" Cof "->" Expr "]"                             (* F2 *)
-             | "com"   "(" Ident "." Expr ")" Dim Dim "[" Cof "->" Ident "." Expr "]" Atom (* F2 *)
-             | "fhcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
-             | "coe"   "(" Ident "." Expr ")" Dim Dim Atom                                 (* F2 *)
-             | "hcom"  Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                   (* F2 *)
-             | "glue"   "[" Cof "->" "(" Expr "," Expr "," Expr ")" "]" Atom Atom          (* F3: φ, T, e, t, B, a *)
-             | "unglue" "[" Cof "->" Expr "]" Atom Atom                                    (* F3: φ, e, B, g *)
+             | "suspRec"  "(" Ident "." Expr ")" Atom Atom "(" Ident Ident "." Expr ")" Atom  (* F5 *)
+             | "truncRec" "(" Ident "." Expr ")" "(" Ident "." Expr ")" Atom Atom             (* F5 *)
+             | "idRec"    "(" Ident Ident "." Expr ")" Atom Atom Atom Atom                    (* F5c *)
+             | "split" "[" Cof "->" Expr "|" Cof "->" Expr "]"                                (* F2 *)
+             | "com"   "(" Ident "." Expr ")" Dim Dim "[" Cof "->" Ident "." Expr "]" Atom    (* F2 *)
+             | "fhcom" Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                      (* F2 *)
+             | "coe"   "(" Ident "." Expr ")" Dim Dim Atom                                    (* F2 *)
+             | "coeSusp" "(" Ident "." Expr ")" Dim Dim Atom                                  (* F5 *)
+             | "coeTrunc" "(" Ident "." Expr ")" Dim Dim Atom                                 (* F5 *)
+             | "coeId" "(" Ident "." Expr "," Expr "," Expr ")" Dim Dim Atom                  (* F5c *)
+             | "hcom"  Atom Dim Dim "[" Cof "->" Ident "." Expr "]" Atom                      (* F2 *)
+             | "glue"   "[" Cof "->" "(" Expr "," Expr "," Expr ")" "]" Atom Atom             (* F3: φ, T, e, t, B, a *)
+             | "unglue" "[" Cof "->" Expr "]" Atom Atom                                       (* F3: φ, e, B, g *)
              | App
 
 App        ::= Atom (Atom | "@" Dim)*
 Atom       ::= "Empty" | "Unit" | "Bool" | "Nat" | "S1"
-             | "tt" | "true" | "false" | "zero" | "abort" | "nil" | "base"                  (* F2/F4 *)
-             | ModName | "(" Expr "," Expr ")" | "(" Expr ":" Expr ")" | "(" Expr ")"
+             | "tt" | "true" | "false" | "zero" | "abort" | "nil" | "base"                    (* F2/F4 *)
+             | "north" | "south"                                                              (* F5 *)
+             | ModName LevelInst? | "(" Expr "," Expr ")" | "(" Expr ":" Expr ")" | "(" Expr ")"
 ```
 
 ### Checked `V1` examples (`examples/`)
@@ -123,7 +138,7 @@ Both human and agent sessions depend on actionable errors. Every failure returns
 ```
 
 Implemented diagnostic behaviors (tested in `tests/extraction.sh`):
-- **Distinct error stages & codes:** `cli` (`USAGE_ERROR`, `IO_ERROR` covering both root and imported file read failures, exit `2`), `lex`, `parse` (`EXPECTED_NAT_LIT`, etc.), `import` (`MISSING_MODULE` exit `1`, `IMPORT_LIMIT_EXCEEDED` exit `3`), `resolve`, `kernel` (`TYPE_MISMATCH`, `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `LEFT_BOUNDARY_MISMATCH`, `RIGHT_BOUNDARY_MISMATCH`, `INVALID_UNIVERSE_LEVEL`, `LEVEL_MISMATCH`, `NOT_UNIVERSE`, `NOT_GLUE`, `BAD_GLUE_BOUNDARY`, `GLUE_EQUIV_MISMATCH`, `OUT_OF_FUEL`, etc.), and `extract` (`ENTRY_HAS_ASSUMPTIONS`, `DEPENDS_ON_AXIOM`, `DEPENDS_ON_OPAQUE`, `LIVE_CUBICAL_OP`, etc.). JSON diagnostic strings escape `"`, `\`, and the full RFC 8259 §7 control-character range (`U+0000`–`U+001F`).
+- **Distinct error stages & codes (`Feijoa/CLI/Diagnostics.lean`):** `cli` (`USAGE_ERROR`, `IO_ERROR` covering both root and imported file read failures, exit `2`), `cache` (`CACHE_TAMPERED`), `lex`, `parse` (`EXPECTED_NAT_LIT`, `EXPECTED_LEVEL`, etc.), `import` (`MISSING_MODULE` exit `1`, `IMPORT_LIMIT_EXCEEDED` exit `3`), `elab`, `validate` (`V2_STMT_MISMATCH`, `V2_BODY_MISMATCH`, `TACTIC_IN_TRANSPARENT_DEF`, etc.), `resolve`, `kernel` (`TYPE_MISMATCH`, `COVER_NOT_ENTAILED`, `BAD_OVERLAP`, `BAD_CAP`, `PATH_BOUNDARY_MISMATCH`, `INVALID_UNIVERSE_LEVEL`, `LEVEL_MISMATCH`, `LEVEL_ARITY_MISMATCH`, `UNBOUND_LEVEL_VAR`, `NOT_UNIVERSE`, `NOT_GLUE`, `BAD_GLUE_BOUNDARY`, `GLUE_EQUIV_MISMATCH`, `NOT_SUSP`, `NOT_TRUNC`, `NOT_ID`, `BAD_ID_CONSTANT`, `OUT_OF_FUEL`, etc.), and `extract` (`ENTRY_HAS_ASSUMPTIONS`, `DEPENDS_ON_AXIOM`, `DEPENDS_ON_OPAQUE`, `LIVE_CUBICAL_OP`, etc.). JSON diagnostic strings escape `"`, `\`, and the full RFC 8259 §7 control-character range (`U+0000`–`U+001F`).
 - **Resource exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED`):** Reports the failing stage (`whnf`, `conversion`, `typecheck`, or `import` loader budget `--max-imports`) and exits with status `3` rather than `1`.
 - **Assumption audit output:** On success, `feijoa check` prints each declaration's transitive assumption list (`[]` for assumption-free theorems), both in text and in `--json` (`status: "ok"`, `modules`, `declarations[].assumptions`).
 - **Planned `V1+`/`V2` enrichment:** Adding pretty-printed `expected`/`actual` terms (normalized under the same unfolding policy with restored binder names) and face/telescope context dumps to `Diagnostic`.
@@ -136,7 +151,7 @@ Once `F1`–`F3` check and extract cleanly in `V1`, `V2` adds ergonomic authorin
 2. **Implicit arguments and level/lift insertion:** `{x : A}` binders, inferred motives where unambiguous, and automatic insertion of `El` and `lift` over Tarski universes.
 3. **Surface pattern matching and structural recursion:** Compile `match` and structurally recursive definitions to `boolRec`/`natRec`/`sumRec`/`listRec`/`S1Rec` eliminators during elaboration. Keeping guardedness checkers for general `fix` out of the kernel avoids a historically common source of prover soundness bugs.
 4. **Batch proof tactics and transport rewriting:**
-   - Core tactics: `intro`, `exact`, `refine`, `apply`, `cases`, `induction`, `rfl`, `simp` (recording every propositional rewrite), and typed holes `?h` (accepted only in interactive/goal-inspection mode, **never** by `feijoa check`).
+   - Core tactics: `intro` (including `intro <i>`), `exact`, `refine`, `apply`, `rfl`, `sym`, `trans`, `ap`/`cong`, `split`, `cases`, `induction`, `rewrite` (`rewrite p` / `rewrite <- p`), and typed holes `?h` (accepted only in interactive/goal-inspection mode, **never** by `feijoa check`).
    - **HoTT-respecting `rewrite`:** Given a path `p : PathP (_. A) a b` and a goal in a family `C`, infer or request `C` and build an explicit `transport` term (`coe`)—never silently assume UIP/K.
 5. **Certifying elaboration contract:** Any `V2` heuristic elaborator must output explicit core terms plus evidence showing the elaborated *statement* matches the author's surface type annotation (preventing a buggy elaborator from silently changing the theorem statement before calling the kernel).
 
@@ -157,4 +172,4 @@ Full specification in [v3-tooling.md](v3-tooling.md) and [ADR-16](../decisions.m
 | Last-declaration integrity | `V1` | **Verified:** `BadLast.fj` (ill-typed final declaration) fails with exit code `1` and `TYPE_MISMATCH` on `Examples.BadLast.bad` |
 | Scope-safe metavariables | `V2` | **Verified:** A metavariable solution capturing a newer binder (`META_SCOPE_ESCAPE`) or stronger face (`META_FACE_ESCAPE`) is rejected with its creation context displayed |
 | Hole rejection in batch mode | `V2` | **Verified:** `feijoa check` rejects any file containing an unresolved hole `?h` (`UNSOLVED_HOLE`), while `feijoa check --goals` reports open goals and exits `1` |
-| Reproducible & tamper-proof caching | `V3` | Planned: Modifying a cached artifact body or changing a transparent dependency invalidates and detects mismatch on recheck |
+| Reproducible & tamper-proof caching | `V3` | **Verified (`M7.1`–`M7.6`):** Modifying a cached `.fjc` artifact or changing a transparent dependency invalidates or rejects tampered hints (`CACHE_TAMPERED` under `--strict-cache`, automatic fallback re-elaboration otherwise; verified in `FeijoaTests/V2.lean` & `tests/extraction.sh`) |

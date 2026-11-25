@@ -10,7 +10,9 @@ Implements ADR-15 (`docs/design/v2-elaborator.md`, validated by PoC 7):
 - Validates **every** term-bodied transparent `def`'s computational body skeleton
   (`V2ParamsBodyMatch`), forbidding `by { ... }` in transparent `def` bodies and
   closing transparent-`def` tampering alongside theorem-statement tampering.
-- Forbids named holes `.hole (some h)` everywhere in batch checking (no rule in `V2Matches`).
+- Forbids named holes `.hole (some h)` everywhere in batch checking (no rule in
+  `V2Matches`, plus explicit `V2Decl.hasNamedHole = false` guarding `theorem`/`opaque`
+  bodies and nested `by { ... }` tactics even under untrusted `.fjc` cache hints).
 - Composes `checkV2ModsMatches_sound` (`[propext]`) directly with mainline
   `Feijoa.Frontend.checkSModules_sound` (`[propext, Quot.sound]`) into
   `checkV2ValidatedModules_sound` strictly within **`[propext, Quot.sound]`**.
@@ -620,6 +622,7 @@ def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
   let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none, none⟩
   let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩
   d2.kind = d1.kind ∧ d2.name = d1.name ∧ d2.levelParams = d1.levelParams ∧
+  d2.hasNamedHole = false ∧
   V2ParamsTyMatch tyCtx d2.params d2.retTy d1.ty ∧
   match d2.kind with
   | .axiomDecl => d2.body = none ∧ d1.body = none
@@ -1406,6 +1409,8 @@ def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impMod
     let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩
     if !checkV2ParamsTy fuel tyCtx d2.params d2.retTy d1.ty then
       .error (.stmtMismatch curMod d2.name d2.span)
+    else if d2.hasNamedHole then
+      .error (.bodyMismatch curMod d2.name d2.span)
     else
       match d2.kind with
       | .axiomDecl =>
@@ -1437,29 +1442,33 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
       | false => rw [hTy] at h; cases h
       | true =>
           rw [hTy] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-          refine ⟨hHdr.1.1, nameEq_true_iff.mp hHdr.1.2, hHdr.2, checkV2ParamsTy_sound hTy, ?_⟩
-          cases hk : d2.kind with
-          | axiomDecl =>
-              rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-              exact ⟨rfl, rfl⟩
-          | defDecl =>
-              rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-              rename_i b2 b1; dsimp only at h
-              cases ht : b2.isByTactics with
-              | true => rw [ht] at h; cases h
-              | false =>
-                  rw [ht] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
-                  let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
-                  let allParams := d2.params.map (·.name)
-                  cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩ d2.params b2 b1 with
-                  | false => rw [hB] at h; cases h
-                  | true => exact ⟨b2, b1, rfl, rfl, ht, checkV2ParamsBody_sound hB⟩
-          | opaqueDecl =>
-              rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-              exact ⟨_, _, rfl, rfl⟩
-          | theoremDecl =>
-              rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
-              exact ⟨_, _, rfl, rfl⟩
+          cases hHole : d2.hasNamedHole with
+          | true => rw [hHole] at h; cases h
+          | false =>
+              rw [hHole] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+              refine ⟨hHdr.1.1, nameEq_true_iff.mp hHdr.1.2, hHdr.2, hHole, checkV2ParamsTy_sound hTy, ?_⟩
+              cases hk : d2.kind with
+              | axiomDecl =>
+                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
+                  exact ⟨rfl, rfl⟩
+              | defDecl =>
+                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
+                  rename_i b2 b1; dsimp only at h
+                  cases ht : b2.isByTactics with
+                  | true => rw [ht] at h; cases h
+                  | false =>
+                      rw [ht] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+                      let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
+                      let allParams := d2.params.map (·.name)
+                      cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩ d2.params b2 b1 with
+                      | false => rw [hB] at h; cases h
+                      | true => exact ⟨b2, b1, rfl, rfl, ht, checkV2ParamsBody_sound hB⟩
+              | opaqueDecl =>
+                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
+                  exact ⟨_, _, rfl, rfl⟩
+              | theoremDecl =>
+                  rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
+                  exact ⟨_, _, rfl, rfl⟩
 
 def checkV2DeclsMatches (fuel : Nat) (curMod : ModName) (impMods : List ModName) :
     V2MetaEnv → List V2Decl → List SDecl → Except V2ValErr V2MetaEnv

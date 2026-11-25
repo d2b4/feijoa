@@ -2,9 +2,9 @@
 
 - **Date:** 2026-11-21
 - **Artifacts:**
-  - [`Feijoa/Experiments/CubicalCof.lean`](../../Feijoa/Experiments/CubicalCof.lean) (PoC 5A: well-scoped Cartesian cofibrations `=, ∨, ∧, ∀`, cube satisfaction, DNF normalizer, unifier, and verified sound & complete decider)
-  - [`Feijoa/Experiments/CubicalNbE.lean`](../../Feijoa/Experiments/CubicalNbE.lean) (PoC 5B: well-scoped `F2` syntax `Bool`/`Π`/`PathP`/`abort`/`split`/`com`/`fhcom`/`ann`, fuel-bounded face-aware conversion, structural bidirectional checker, `check_sound`, and 10 stress + 4 negative tests)
-- **Gated milestones / decisions:** Phase 2 (`F2`) entry gate ([Q5](../research-log.md#active-research-questions)), [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax) (`Fin d`, `Fin n` stress test), [ADR-05](../decisions.md#adr-05-lean-axiom-policy) (axiom hygiene), [ADR-08](../decisions.md#adr-08-include-cofibration-conjunction-from-f2) (`∧`/`∀` cofibrations), [ADR-09](../decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection) (`fhcom` on `Bool`)
+  - `Feijoa/Experiments/CubicalCof.lean` *(retired to git history after graduation)* (PoC 5A: well-scoped Cartesian cofibrations `=, ∨, ∧, ∀`, cube satisfaction, DNF normalizer, unifier, and verified sound & complete decider)
+  - `Feijoa/Experiments/CubicalNbE.lean` *(retired to git history after graduation)* (PoC 5B: well-scoped `F2` syntax `Bool`/`Π`/`PathP`/`abort`/`split`/`com`/`fhcom`/`ann`, fuel-bounded face-aware conversion, structural bidirectional checker, `check_sound`, and 10 stress + 4 negative tests)
+- **Gated milestones / decisions:** Phase 2 (`F2`) entry gate ([Q5](../research-log.md#active-research-questions)), [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax) (`Fin d`, `Fin n` stress test), [ADR-05](../decisions.md#adr-05-lean-axiom-policy) (axiom hygiene), [ADR-08](../decisions.md#adr-08-include-cofibration-conjunction--from-f2) (`∧`/`∀` cofibrations), [ADR-09](../decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection) (`fhcom` on `Bool`)
 - **Status:** Concluded (all Phase 2 entry-gate criteria passed by >1,000× margin on native speed, with zero dependent casts and zero `Classical.choice`)
 
 ## Findings and recommendations
@@ -24,7 +24,7 @@
 **Working preference (revisable):**
 - **Clear the Phase 2 (`F2`) entry gate (`Q5`):** Keep explicit fuel-bounded face-aware conversion (`convTy`/`convTm` with face-context pruning `C.map eqc` and structured `CheckOutcome`/`KernelErr`) + soundness proved ahead of normalization/completeness. Do not add conversion memoization yet—revisit only if `F3` `Glue` face splits exceed ~5 ms on real benchmarks.
 - **Retain well-scoped `Fin d`, `Fin n` ([ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax)) through `F1` and `F2`:** Zero casts and `0.43 s` `deriving DecidableEq` remove the main `F2` scaling worry from PoC 2. Keep the unscoped fallback documented only in case `F3` `Glue` systems introduce arithmetic telescope casts.
-- **Keep `∧`/`∀` cofibrations ([ADR-08](../decisions.md#adr-08-include-cofibration-conjunction-from-f2)) and `fhcom` on discrete types ([ADR-09](../decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)):** Both worked smoothly in PoC 5 with zero friction.
+- **Keep `∧`/`∀` cofibrations ([ADR-08](../decisions.md#adr-08-include-cofibration-conjunction--from-f2)) and `fhcom` on discrete types ([ADR-09](../decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)):** Both worked smoothly in PoC 5 with zero friction.
 
 ---
 
@@ -32,18 +32,18 @@
 
 | Module | Total lines | Code lines | Dependent casts (`▸`/`cast`) | Clean compile (`lake env lean`) | Warnings / `sorry` / `partial` |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [`Feijoa/Experiments/CubicalCof.lean`](../../Feijoa/Experiments/CubicalCof.lean) | 1,230 | 1,119 | **0** | `0.65 s` real | `0 / 0 / 0` |
-| [`Feijoa/Experiments/CubicalNbE.lean`](../../Feijoa/Experiments/CubicalNbE.lean) | 1,654 | 1,552 | **0** | `8.97 s` real | `0 / 0 / 0` |
+| `Feijoa/Experiments/CubicalCof.lean` | 1,230 | 1,119 | **0** | `0.65 s` real | `0 / 0 / 0` |
+| `Feijoa/Experiments/CubicalNbE.lean` | 1,654 | 1,552 | **0** | `8.97 s` real | `0 / 0 / 0` |
 | **Total PoC 5** | **2,884** | **2,671** | **0** | `9.62 s` (sequential) | **`0 / 0 / 0`** |
 
-Breakdown of [`CubicalCof.lean`](../../Feijoa/Experiments/CubicalCof.lean):
+Breakdown of `CubicalCof.lean`:
 - Dimensions, substitutions, and `Cof` syntax (`=, ∨, ∧, ∀, ⊥, ⊤`): 163 lines.
 - Declarative `Entails` (all 12 Cartesian rules including `all_intro`, `all_elim`, `all_fresh`) + cube satisfaction `Sat`/`Models`: 280 lines.
 - DNF normalizer `nf` (with `keep0`/`down0` quantifier elimination), `nf_equiv`, and `sat_nf`: 387 lines.
 - Equation unifier `solve`, `choices`, `entailsDec`, `cofEqDec`, soundness (`entailsDec_sound`), completeness (`entailsDec_complete`), and cube-model completeness (`models_iff_entails`): 346 lines.
 - Positive + mandatory negative `rfl` tests (including `test_reject_dim_em` rejecting `[] ⊢ i = 0 ∨ i = 1`): 38 lines.
 
-Breakdown of [`CubicalNbE.lean`](../../Feijoa/Experiments/CubicalNbE.lean):
+Breakdown of `CubicalNbE.lean`:
 - Structured `CheckOutcome`/`KernelErr`, well-scoped `Ty d n` (3 constructors) & `Tm d n` (13 constructors), zero-cast substitutions, and derived `comPiReduct` / `comPathPReduct`: 196 lines.
 - Contexts `Ctx d n` (`dsubst`), declarative `TyEq`/`TmEq`/`HasType`, and DNF face-splitting helpers: 218 lines.
 - Structural fuel-bounded `whnfTm` + `whnfTm_sound` (L2): 260 lines.

@@ -352,4 +352,22 @@ private def libSrcChanged : String :=
     diagCount outInvalidated == some 1
   brokenHasErr && downstreamPreserved && fixedClean && invalidatedCaught
 
+/-! ## 6. `isLikelyInByBlock` Edge Cases (Implicit `{...}`, Universe `.{u}`, Nested Braces, Comments) -/
+
+#guard
+  let s1 := "theorem f {A : U 0} (x : A) : x = x := by { rfl }\n"
+  let s2 := "theorem g.{u} (A : U u) (x : A) : x = x := by { rfl }\n"
+  let s3 := "theorem h : Nat = Nat := by {\n  refine (fun {A : U 0} => _)\n  rfl\n}\n"
+  let s4 := "-- by {\ndef notBy (n : Nat) : Nat := n\n"
+  let s5 := "def aby {A : U 0} (x : A) : A := x\n"
+  isLikelyInByBlock s1 ⟨0, 44⟩ == true &&
+  isLikelyInByBlock s1 ⟨0, 49⟩ == false &&
+  isLikelyInByBlock s1 ⟨0, 12⟩ == false &&
+  isLikelyInByBlock s2 ⟨0, 48⟩ == true &&
+  isLikelyInByBlock s2 ⟨0, 53⟩ == false &&
+  isLikelyInByBlock s3 ⟨2, 3⟩ == true &&
+  isLikelyInByBlock s3 ⟨3, 1⟩ == false &&
+  isLikelyInByBlock s4 ⟨1, 10⟩ == false &&
+  isLikelyInByBlock s5 ⟨0, 15⟩ == false
+
 end Feijoa.LSP.Tests

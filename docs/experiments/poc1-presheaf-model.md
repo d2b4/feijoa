@@ -1,7 +1,7 @@
 # PoC 1 Report: Cartesian Cubical Presheaf Model in Lean 4
 
 - **Date:** 2026-11-21
-- **Artifact:** [`Feijoa/Experiments/PresheafModel.lean`](../../Feijoa/Experiments/PresheafModel.lean)
+- **Artifact:** `Feijoa/Experiments/PresheafModel.lean` *(retired to git history after graduation)*
 - **Gated decisions:** [ADR-03](../decisions.md#adr-03-checking-architecture-standalone-verified-kernel-vs-lean-model-translation), [ADR-12](../decisions.md#adr-12-mathlib-dependency-policy)
 - **Status:** Concluded (working preference confirmed, with a major representation refinement for [`docs/design/model.md`](../design/model.md))
 

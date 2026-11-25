@@ -46,7 +46,7 @@ Ready-to-check zero-assumption libraries include the 7-module ergonomic `V2` sui
 
 ## Where the project stands (Single-source ownership)
 
-Fragments `F1`–`F5c` and `V1`/`V2`/`V3` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Phase 7a` kernel speedup, parameterized HITs `Susp A` & `Trunc A` `M6.0`–`M6.4`, declaration-level universe polymorphism `M6.5`–`M6.9`, Swan's identity type `Id` with strict judgmental `J` `M6.10`–`M6.14`, and `V3` revalidated `.fjc` module cache & total LSP 3.17 server `M7.1`–`M7.5`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
+Fragments `F1`–`F5c` and `V1`/`V2`/`V3` (v1 `M1.0`–`M4.8`, `V2` front end `M5.0`–`M5.5`, `Phase 7a` kernel speedup, parameterized HITs `Susp A` & `Trunc A` `M6.0`–`M6.4`, declaration-level universe polymorphism `M6.5`–`M6.9`, Swan's identity type `Id` with strict judgmental `J` `M6.10`–`M6.14`, and `V3` revalidated `.fjc` module cache, total LSP 3.17 server & agent bridges `M7.1`–`M7.6`) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
 
 - **Active scope, milestones & roadmap:** [PLAN.md](PLAN.md)
 - **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/verify.sh](scripts/verify.sh)

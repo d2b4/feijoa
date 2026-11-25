@@ -1757,7 +1757,7 @@ send_msg(proc, {"jsonrpc": "2.0", "method": "exit", "params": None})
 rc = proc.wait(timeout=10)
 assert rc == 0, f"expected clean exit 0 after shutdown+exit, got {rc}"
 
-# 11. Ungraceful exit before shutdown -> exit code 1 (LSP 3.17 §3.1.2)
+# 11. Ungraceful exit before shutdown -> exit code 1 (LSP 3.17 Base Protocol / exit notification)
 proc2 = subprocess.Popen(
     [feijoa_bin, "lsp"],
     stdin=subprocess.PIPE,
@@ -1882,8 +1882,9 @@ def rpc(obj):
     assert line, "unexpected EOF from feijoa-mcp.py"
     return json.loads(line.decode("utf-8"))
 
-r_init = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+r_init = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
 assert r_init["result"]["serverInfo"]["name"] == "feijoa-mcp", r_init
+assert r_init["result"]["protocolVersion"] == "2025-06-18", r_init
 rpc({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
 
 r_ping = rpc({"jsonrpc": "2.0", "id": 2, "method": "ping"})
@@ -1942,6 +1943,91 @@ assert r_bad_meth["error"]["code"] == -32601, r_bad_meth
 proc.stdin.close()
 rc = proc.wait(timeout=10)
 assert rc == 0, f"expected clean exit 0 on MCP EOF, got {rc}"
+
+# 2b. Verify MCP 2024-11-05 omits `structuredContent` while returning full JSON in `content[0].text`
+proc_old = subprocess.Popen(
+    [sys.executable, mcp_script, "--root", v2_root],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+)
+def rpc_old(obj):
+    proc_old.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
+    proc_old.stdin.flush()
+    if "id" not in obj:
+        return None
+    line = proc_old.stdout.readline()
+    assert line, "unexpected EOF from feijoa-mcp.py (2024-11-05)"
+    return json.loads(line.decode("utf-8"))
+r_i24 = rpc_old({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+assert r_i24["result"]["protocolVersion"] == "2024-11-05", r_i24
+r_c24 = rpc_old({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                 "params": {"name": "feijoa_symbols", "arguments": {"file": "Prelude.fj"}}})
+assert "structuredContent" not in r_c24["result"], r_c24
+parsed_c24 = json.loads(r_c24["result"]["content"][0]["text"])
+assert parsed_c24["count"] >= 10, parsed_c24
+proc_old.stdin.close()
+assert proc_old.wait(timeout=10) == 0
+PY
+
+echo "  -> Testing self-review cache hardening (--strict-cache error attribution & ?h-in-theorem hint rejection)"
+python3 - "$(pwd)/.lake/build/bin/feijoa" "$scratch" <<'PY'
+import json, os, subprocess, sys
+
+feijoa_bin, scratch = sys.argv[1], sys.argv[2]
+ws = os.path.join(scratch, "strict_cache_ws")
+cdir = os.path.join(scratch, "strict_cache_dir")
+os.makedirs(ws, exist_ok=True)
+lib = os.path.join(ws, "ScLib.fj")
+cli = os.path.join(ws, "ScCli.fj")
+open(lib, "w").write("module ScLib\ndef x : Nat := zero\n")
+open(cli, "w").write("module ScCli\nimport ScLib\ndef y : Nat := x\n")
+
+# 1. Warm cache
+r1 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir, "--json", cli], capture_output=True, text=True)
+assert r1.returncode == 0, (r1.returncode, r1.stdout, r1.stderr)
+
+# 2. Introduce a normal user typo in uncached ScCli.fj (ScLib.fjc stays a valid hit):
+#    --strict-cache MUST report the real UNKNOWN_NAME error with span, NOT CACHE_TAMPERED!
+open(cli, "w").write("module ScCli\nimport ScLib\ndef y : Nat := doesNotExist\n")
+r2 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir, "--strict-cache", "--json", cli], capture_output=True, text=True)
+assert r2.returncode == 1, r2
+d2 = json.loads(r2.stderr)
+assert d2["stage"] == "elab" and d2["code"] == "UNKNOWN_NAME" and d2["span"] is not None, d2
+
+# 3. Forged .fjc artifact with matching sourceHash/artifactHash for `theorem bad : Nat := ?h`
+#    MUST be rejected under BOTH --strict-cache (CACHE_TAMPERED) and default --cache-dir (UNSOLVED_HOLE)!
+hole_file = os.path.join(ws, "ScHole.fj")
+hole_src = "module ScHole\ntheorem bad : Nat := ?h\n"
+open(hole_file, "w").write("module ScHole\ntheorem bad : Nat := zero\n")
+cdir2 = os.path.join(scratch, "strict_cache_hole")
+r3 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
+assert r3.returncode == 0, (r3.returncode, r3.stderr)
+# Compute FNV-1a 64-bit matching Feijoa/CLI/Cache.lean so the forged .fjc passes hash check
+def fnv1a64(s: str) -> str:
+    h = 0xcbf29ce484222325
+    for b in s.encode("utf-8"):
+        h ^= b
+        h = (h * 0x100000001b3) & 0xffffffffffffffff
+    return f"{h:016x}"
+
+fjc_path = os.path.join(cdir2, "ScHole.fjc")
+art = json.load(open(fjc_path))
+open(hole_file, "w").write(hole_src)
+art["sourceHash"] = f"{fnv1a64(hole_src)}:{len(hole_src)}"
+art_payload = f"{art['schemaVersion']}|{art['mode']}|{art['moduleName']}|{art['fuel']}|{art['sourceHash']}|"
+art["artifactHash"] = fnv1a64(art_payload)
+json.dump(art, open(fjc_path, "w"))
+
+r4 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--strict-cache", "--json", hole_file], capture_output=True, text=True)
+assert r4.returncode == 1, (r4.returncode, r4.stdout, r4.stderr)
+d4 = json.loads(r4.stderr)
+assert d4["code"] == "CACHE_TAMPERED" and "V2_BODY_MISMATCH" in d4["message"], d4
+
+r5 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
+assert r5.returncode == 1, (r5.returncode, r5.stdout, r5.stderr)
+d5 = json.loads(r5.stderr)
+assert d5["code"] == "UNSOLVED_HOLE", d5
 PY
 
 echo "  -> Extraction & CLI integration tests PASSED."

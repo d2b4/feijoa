@@ -3,12 +3,12 @@ import Feijoa.Syntax.Cof
 import Feijoa.Syntax.Lvl
 
 /-!
-# Fragment `F1`–`F5b` Core Abstract Syntax (`Feijoa.Syntax.Term`)
+# Fragment `F1`–`F5c` Core Abstract Syntax (`Feijoa.Syntax.Term`)
 
 Well-scoped dual-indexed types `Ty d n` and terms `Tm d n` (`d` dimension
 variables, `n` local term variables, `Nat`-indexed global declarations, and
 declaration-scoped universe levels `Lvl`) matching `docs/design/rule-sheet.md`
-§§1–6, together with global signatures `Sig` and local telescopes `Ctx`.
+§§1–7, together with global signatures `Sig` and local telescopes `Ctx`.
 -/
 
 namespace Feijoa.Syntax
@@ -17,7 +17,7 @@ namespace Feijoa.Syntax
 abbrev DeclId := Nat
 
 mutual
-  /-- Well-scoped `F1`–`F3` types with `d` dimension variables and `n` local term variables. -/
+  /-- Well-scoped `F1`–`F5c` types with `d` dimension variables and `n` local term variables. -/
   inductive Ty : Nat → Nat → Type where
     | empty : Ty d n
     | unit : Ty d n
@@ -37,7 +37,7 @@ mutual
     | id (A : Ty d n) (a0 a1 : Tm d n) : Ty d n
     deriving DecidableEq, Repr
 
-  /-- Well-scoped `F1`–`F3` terms with `d` dimension variables and `n` local term variables. -/
+  /-- Well-scoped `F1`–`F5c` terms with `d` dimension variables and `n` local term variables. -/
   inductive Tm : Nat → Nat → Type where
     | var (x : Fin n) : Tm d n
     | const (c : DeclId) (ls : List Lvl := []) : Tm d n

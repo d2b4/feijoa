@@ -134,23 +134,59 @@ def splitQualToken (tok : String) : Option String × String :=
     | [single] => (none, single)
     | nm :: revMod => (some (String.intercalate "." revMod.reverse), nm)
 
+private inductive ByScanState where
+  | outside
+  | afterBy
+  | inBy (depth : Nat)
+
+/-- Structurally scan characters of one source line, tracking brace nesting depth once
+    inside a `by { ... }` block so implicit `{A : U 0}` and universe `.{u}` braces
+    before `by {` are ignored. -/
+private def scanLineByState (prevIdent : Bool) (st : ByScanState) : List Char → ByScanState
+  | [] => match st with | .inBy d => .inBy d | _ => .outside
+  | '-' :: '-' :: _ => match st with | .inBy d => .inBy d | _ => .outside
+  | 'b' :: 'y' :: rest =>
+      match st with
+      | .outside =>
+          if !prevIdent then
+            match rest with
+            | c :: _ =>
+                if isIdentChar c then scanLineByState true .outside rest
+                else scanLineByState false .afterBy rest
+            | [] => .outside
+          else
+            scanLineByState true .outside rest
+      | .afterBy => scanLineByState true .outside rest
+      | .inBy d => scanLineByState true (.inBy d) rest
+  | c :: rest =>
+      match st with
+      | .outside => scanLineByState (isIdentChar c) .outside rest
+      | .afterBy =>
+          if c == ' ' || c == '\t' then scanLineByState false .afterBy rest
+          else if c == '{' then scanLineByState false (.inBy 1) rest
+          else scanLineByState (isIdentChar c) .outside rest
+      | .inBy d =>
+          if c == '{' then scanLineByState false (.inBy (d + 1)) rest
+          else if c == '}' then
+            if d <= 1 then scanLineByState false .outside rest
+            else scanLineByState false (.inBy (d - 1)) rest
+          else scanLineByState (isIdentChar c) (.inBy d) rest
+
 /-- Check if cursor position appears inside a `by { ... }` block on the current or recent lines. -/
 def isLikelyInByBlock (src : String) (pos : LspPos) : Bool :=
   let lines := splitLines src
-  let lo := if pos.line >= 8 then pos.line - 8 else 0
-  let rec scan (fuel i : Nat) (sawBy : Bool) : Bool :=
+  let lo := if pos.line >= 16 then pos.line - 16 else 0
+  let rec scan (fuel i : Nat) (st : ByScanState) : Bool :=
     match fuel with
-    | 0 => sawBy
+    | 0 => match st with | .inBy _ => true | _ => false
     | fuel' + 1 =>
-        if i > pos.line then sawBy
+        if i > pos.line then match st with | .inBy _ => true | _ => false
         else
           let ln := (lines[i]?).getD ""
           let pref := if i == pos.line then (ln.take (pos.character + 1)).toString else ln
-          let hasByOpen := (pref.splitOn "by {").length > 1 || (pref.splitOn "by{").length > 1
-          let hasClose := (pref.splitOn "}").length > 1
-          let nextSaw := if hasByOpen then !hasClose else if sawBy then !hasClose else false
-          scan fuel' (i + 1) nextSaw
-  scan (pos.line - lo + 1) lo false
+          let nextSt := scanLineByState false st pref.toList
+          scan fuel' (i + 1) nextSt
+  scan (pos.line - lo + 1) lo .outside
 
 /-! ## 3. LSP Queries (`documentSymbol`, `definition`, `hover`, `completion`, `feijoa/goals`) -/
 

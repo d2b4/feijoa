@@ -1,6 +1,6 @@
 # Object Theory Rule Sheet
 
-This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`**, **`F2`**, **`F3`**, and **`F4`** are all implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/Judgments.lean` (audited line-by-line against `Judgments.lean` in `M4.8`).
+This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`–`F5c`** are all implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/Judgments.lean`.
 
 It uses named presentation for readability (the Lean core encodes dual scopes with well-scoped `Fin d`, `Fin n` per [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax), implemented with zero dependent casts in `Feijoa/Syntax/`) and leaves checking algorithms to [kernel.md](kernel.md). Where a rule follows or departs from Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
 
@@ -17,7 +17,7 @@ A judgment operates in three contexts:
 - **`Ψ`**: a dimension context of `d` dimension variables (`i₀, …, i_{d-1}`).
 - **`Γ`**: a dependent telescope of `n` term variables (`x₀ : A₀, …, x_{n-1} : A_{n-1}`), where each `A_k` may mention dimensions in `Ψ` and earlier variables `x₀, …, x_{k-1}`.
 
-Abstract syntax (written in named presentation for readability; binder encoding is fixed by PoC 2):
+Abstract syntax (written in named presentation for readability; core well-scoped `Fin d`, `Fin n` encoding validated in PoC 2):
 
 ```text
 Dim:   r, s ::= 0 | 1 | i
@@ -167,7 +167,7 @@ All five ground types are well formed in any valid `S ∣ Ψ ⊢ Γ ctx`. Their 
 
 ### 2.1 Cofibrations and entailment (`Ψ ∣ Φ ⊢ φ`)
 
-Following Angiuli et al. (§2.4, §2.16) and Loquat `C1a-Conj` ([ADR-08](../decisions.md#adr-08-include-cofibration-conjunction-from-f2)):
+Following Angiuli et al. (§2.4, §2.16) and Loquat `C1a-Conj` ([ADR-08](../decisions.md#adr-08-include-cofibration-conjunction--from-f2)):
 
 ```text
 Cof:   φ, ψ ::= r = s | φ ∨ ψ | φ ∧ ψ | ∀ (i . φ)
@@ -205,9 +205,9 @@ Entailment rules:
   - **Tube face:** If `Φ ⊢ φ`, then `com (i . A) r r' φ (i . t) b ≡ t⟨r'/i⟩ : A⟨r'/i⟩`.
 - **Type-directed computation of `com`:**
   - **`Unit`:** `com (_. Unit) r r' φ t b ≡ tt : Unit` (follows from `Unit`-η).
-  - **`Pi (x : A) B`:** Computes pointwise to `lam x . com (i . B[coe^{-1} x / x]) ...` following Angiuli et al. §2.8 (p. 444).
-  - **`Sigma (x : A) B`:** First projection composes in `A`; second projection composes in `B` over the filler path of the first projection (Angiuli et al. §2.9, p. 445).
-  - **`PathP (j . A) a₀ a₁` (where `A`, `a₀`, `a₁` vary with the composition dimension `i`):** Computes to `plam (j . com (i . A) r r' (φ ∨ j=0 ∨ j=1) [φ ↦ i. papp t j | j=0 ↦ i. a₀ | j=1 ↦ i. a₁] (papp b j))` (Angiuli et al. §2.10, p. 447; Loquat `CartesianPaths/Typing.v:50`).
+  - **`Pi (x : A) B`:** Computes pointwise to `lam x . com (i . B[coe^{-1} x / x]) ...` following Angiuli et al. (MSCS 2021, §2).
+  - **`Sigma (x : A) B`:** First projection composes in `A`; second projection composes in `B` over the filler path of the first projection (Angiuli et al., MSCS 2021, §2).
+  - **`PathP (j . A) a₀ a₁` (where `A`, `a₀`, `a₁` vary with the composition dimension `i`):** Computes to `plam (j . com (i . A) r r' (φ ∨ j=0 ∨ j=1) [φ ↦ i. papp t j | j=0 ↦ i. a₀ | j=1 ↦ i. a₁] (papp b j))` (Angiuli et al., MSCS 2021, §2; Loquat `CartesianPaths/Typing.v:50`).
   - **`Empty`:** Remains formal (no closed values exist).
   - **`Bool`, `Nat`, `Sum` and formal `fhcom` (ADR-09):** Follow Loquat `C1b`/`C5` (Cohen et al.'s second option, no equality reflection):
     - `com` at a discrete head (`Bool`, `Nat`, `Sum`) reduces to `fhcom A r r' φ t b` (for `Bool`/`Nat` constant types) or reduces on matching constructors (`true`/`true`, `false`/`false`, `zero`/`zero`, `succ`/`succ`, `inl`/`inl`, `inr`/`inr`) when both base and tube match on that constructor (including when the tube face is inconsistent `Φ↑, φ↑ ⊢ ⊥` via `TmEq.absurd`, covering `coe` with `abort` tubes); otherwise it remains a formal `fhcom` value.
@@ -225,19 +225,19 @@ With `F2`, the standard library ([`examples/Path.fj`](../../examples/Path.fj) an
 
 ```text
 Ty:    ...
-       | U l                                     (universe at level l : Nat)
+       | U l                                     (universe at level l : Lvl; concrete Nat in F3, generalized in F5b §6)
        | El a                                    (decoding of code a : U l)
        | Glue φ T e B                            (partial type T glued onto B via e on φ)
 
 Tm:    ...
        | cEmpty l | cUnit l | cBool l | cNat l   (base codes in U l; carrying l enables synthesis)
        | cU l j                                  (code of U j inside U l, requiring j < l)
-       | cSum a b                                (sum code in U l)
-       | cPi a (x . b)                           (dependent function code in U l)
-       | cSigma a (x . b)                        (dependent pair code in U l)
+       | cSum a b                                (sum code in U (max l1 l2))
+       | cPi a (x . b)                           (dependent function code in U (max l1 l2))
+       | cSigma a (x . b)                        (dependent pair code in U (max l1 l2))
        | cPathP (i . a) a0 a1                    (dependent path code in U l)
        | cGlue φ t e b                           (Glue code in U l)
-       | lift a                                  (cumulative lift U l → U (l + 1))
+       | lift a                                  (cumulative lift U l → U (succ l))
        | glueTm φ T e B t a                      (Glue introduction, annotated with T, e, B for stability)
        | unglue φ e B g                          (Glue elimination, annotated with φ, e, B for stability)
 ```
@@ -247,15 +247,15 @@ Dimension substitution `dsubst`, term renaming `tren`, and term substitution `ts
 ### 3.2 Predicative Tarski universes, decoding, and lifts (ADR-10)
 
 - **Formation & decoding:**
-  - `S ∣ Ψ ∣ Φ ∣ Γ ⊢ U l type` for any `l : Nat` when `Γ ctx`.
+  - `S ∣ Ψ ∣ Φ ∣ Γ ⊢ U l type` for any `l : Lvl` when `Γ ctx`.
   - If `S ∣ Ψ ∣ Φ ∣ Γ ⊢ a : U l`, then `S ∣ Ψ ∣ Φ ∣ Γ ⊢ El a type` (with congruence `a ≡ a' : U l ⇒ El a ≡ El a'`).
 - **Predicative code typing (no `U l : U l`):**
   - `cEmpty l`, `cUnit l`, `cBool l`, `cNat l : U l` when `Γ ctx`.
-  - `cU l j : U l` when `Γ ctx` and **`j < l`** (strictly predicative; `cU l l` is ill-typed).
-  - `cSum a b : U l` when `a : U l` and `b : U l`.
-  - `cPi a (x . b) : U l` and `cSigma a (x . b) : U l` when `a : U l` and `Γ, x : El a ⊢ b : U l`.
+  - `cU l j : U l` when `Γ ctx` and **`Lvl.Lt j l`** (strictly predicative; `cU l l` is ill-typed).
+  - `cSum a b : U (max l₁ l₂)` when `a : U l₁` and `b : U l₂` (homogeneous `U l` when `l₁ = l₂`, generalized in `F5b` §6.2).
+  - `cPi a (x . b) : U (max l₁ l₂)` and `cSigma a (x . b) : U (max l₁ l₂)` when `a : U l₁` and `Γ, x : El a ⊢ b : U l₂`.
   - `cPathP (i . a) a₀ a₁ : U l` when `Ψ, i ∣ Φ↑ ∣ Γ↑ ⊢ a : U l`, `a₀ : El (a⟨0/i⟩)`, `a₁ : El (a⟨1/i⟩)`.
-  - `lift a : U (l + 1)` when `a : U l`.
+  - `lift a : U (succ l)` when `a : U l`.
 - **Judgmental decoding equations (`TyEq`):**
   - `El (cEmpty l) ≡ Empty`, `El (cUnit l) ≡ Unit`, `El (cBool l) ≡ Bool`, `El (cNat l) ≡ Nat`
   - `El (cU l j) ≡ U j` (when `j < l`)
@@ -305,9 +305,9 @@ Define standard contractible-fiber equivalences purely in terms of `Σ`, `Π`, a
 
 ### 3.4 Kan composition in `Glue` and `U l` (Angiuli et al. §§2.11–2.12)
 
-- **`com` in `Glue` (Angiuli et al. §2.11, pp. 448–449; validated in PoC 6 `UAExtractCore.lean`):**
-  Given `com (i . Glue α T f B) r r' c (i . t) b`, compose first along the base `B` via `unglue`, lift through the contractible fiber of `f⟨r'/i⟩` using `contrExtend` on the combined face `δ := c ∨ (∀ i . α) ∨ r = r'`, and assemble the result with `wglue` (`glue (α⟨r'/i⟩) ... (com B ...)`), matching `comGlueReduct` in `Feijoa/Experiments/UAExtractCore.lean`.
-- **`com` in `U l` (Angiuli et al. §2.12, p. 450; Loquat `LibCubical/ComU.v`):**
+- **`com` in `Glue` (Angiuli et al. §2.11; implemented in `Feijoa/Syntax/Subst.lean`):**
+  Given `com (i . Glue α T f B) r r' c (i . t) b`, compose first along the base `B` via `unglue`, lift through the contractible fiber of `f⟨r'/i⟩` using `contrExtend` on the combined face `δ := c ∨ (∀ i . α) ∨ r = r'`, and assemble the result with `wglue` (`glue (α⟨r'/i⟩) ... (com B ...)`), matching `comGlueReduct` in `Feijoa/Syntax/Subst.lean`.
+- **`com` in `U l` (Angiuli et al. §2.12; Loquat `LibCubical/ComU.v`):**
   Given `com (_. U l) r r' α (i . t) b`, reduce to `cGlue` over `α ∨ r = r'`:
   ```text
   com (_. U l) r r' α (i . t) b
@@ -335,7 +335,7 @@ Transporting along `ua a b e` (`coe (i. El ((ua a b e) @ i)) 0 1 x`) computes vi
 
 ## 4. Fragment `F4`: Built-in `List A` and Circle HIT `S¹`
 
-`F4` completes Feijoa's v1 object theory by adding a built-in polymorphic recursive data type (`List A`, with unbounded native extraction) and the flagship higher inductive type (Circle `S¹`, supporting `helix : S1 → U 0` via `ua`, `winding`, judgmental winding theorems `winding_{refl,loop,invLoop,loop2,cancel}`, object-language `loop_ne_refl : (loopPath = reflBase) -> Empty`, and meta-theoretic `circle_loop_ne_refl` + `circle_loop_refl_path_empty`; full loop-space equivalence `Ω¹(S¹) ≃ ℤ` is queued post-v1). Per ADR-13, Swan's `Id` is deferred post-v1 because `PathP` cleanly handled all `F2`–`F4` path, equivalence, univalence, list, and circle libraries without axioms.
+`F4` completed Feijoa's v1 object theory by adding a built-in polymorphic recursive data type (`List A`, with unbounded native extraction) and the flagship higher inductive type (Circle `S¹`, supporting `helix : S1 → U 0` via `ua`, `winding`, judgmental winding theorems `winding_{refl,loop,invLoop,loop2,cancel}`, object-language `loop_ne_refl : (loopPath = reflBase) -> Empty`, meta-theoretic `circle_loop_ne_refl` + `circle_loop_refl_path_empty`, and the full loop-space equivalence `Ω¹(S¹) ≃ ℤ` in `examples/v2/LoopSpace.fj`). Parameterized HITs (`F5`), universe polymorphism (`F5b`), and Swan's `Id` (`F5c`) follow in §§5–7.
 
 ### 4.1 Built-in polymorphic `List A` (`M4.1`–`M4.2`)
 
@@ -354,9 +354,9 @@ Transporting along `ua a b e` (`coe (i. El ((ua a b e) @ i)) 0 1 x`) computes vi
 
 ### 4.2 Circle higher inductive type `S¹` (`M4.3`–`M4.4`)
 
-Following Sterling & Angiuli (LICS 2021, Figs. 2 & 11) and Loquat `CartesianCircle/Typing.v`:
+Following Sterling & Angiuli (LICS 2021, §2 / Fig. 2) and Loquat `CartesianCircle/Typing.v`:
 
-- **Syntax:** `Ty.s1`, `Tm.base`, `Tm.loop (r : Dim d)`, `Tm.s1Rec (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (x : Tm d n)`, and Tarski code `Tm.cS1 (l : Nat)`.
+- **Syntax:** `Ty.s1`, `Tm.base`, `Tm.loop (r : Dim d)`, `Tm.s1Rec (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (x : Tm d n)`, and Tarski code `Tm.cS1 (l : Lvl)`.
 - **Formation, constructors, boundary equations:**
   - `TyWf.s1`: `Γ ⊢ S1 type`; `HasType.base : S1`; `HasType.loop r : S1`.
   - **Loop boundary equations:** `loop 0 ≡ base : S1` and `loop 1 ≡ base : S1` (plus `loop_cong` under `Φ ⊢ r = r'`).
@@ -369,12 +369,7 @@ Following Sterling & Angiuli (LICS 2021, Figs. 2 & 11) and Loquat `CartesianCirc
       *(Unlike discrete types, `S1` has no `fhcom_base`/`fhcom_loop` constructor-matching rule, so `fhcom S1` is a free formal constructor and `s1Rec_fhcom` has zero regularity collision.)*
 - **Kan composition & universe code:**
   - `com (_. S1) r r' φ t b ≡ fhcom S1 r r' φ t b` (`Ty.isDiscreteHead` in `Feijoa/Syntax/Term.lean` returns `true` for `.empty`, `.bool`, `.nat`, `.sum _ _`, `.list _`, and `.s1`, admitting `fhcom` with `fhcom_refl` and `fhcom_face` for all six; `S1` intentionally omits constructor-matching `fhcom` rules).
-  - `HasType.cS1` (`cS1 l : U l`), `TyEq.el_cS1` (`El (cS1 l) ≡ S1`), and `TmEq.lift_cS1` (`lift (cS1 l) ≡ cS1 (l + 1) : U (l + 1)`).
-
-### 4.3 Post-v1 deferred extensions
-
-- **Optional Swan `Id` (ADR-13):** `Id A a₀ a₁`, `idpair φ p`, and `J` with judgmental β on `refl` (Angiuli et al. §2.16; Loquat `C5`). Reuses `F2`'s cofibration `∧` without modifying the interval layer.
-- **Universe polymorphism (post-v1):** Level variables under constraints, following Loquat `D5-Lvl` instantiation semantics.
+  - `HasType.cS1` (`cS1 l : U l`), `TyEq.el_cS1` (`El (cS1 l) ≡ S1`), and `TmEq.lift_cS1` (`lift (cS1 l) ≡ cS1 (succ l) : U (succ l)`).
 
 ---
 
@@ -401,7 +396,7 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
   - Auxiliary substitution `TSub.suspMerid : TSub (d + 1) (n + 1) (n + 1)` mapping `0 ↦ merid (var 0) (var 0)` and `j + 1 ↦ var (j + 1)`.
 - **Formation, constructors, boundary equations, and injectivity:**
   - `TyWf.susp`: `Γ ⊢ A type ⇒ Γ ⊢ Susp A type`.
-  - `TyEq.susp_cong`: `A₁ ≡ A₂ ⇒ Susp A₁ ≡ Susp A₂`; `TyEq.susp_inj`: `Susp A₁ ≡ Susp A₂ ⇒ A₁ ≡ A₂`.
+  - `TyEq.susp`: `A₁ ≡ A₂ ⇒ Susp A₁ ≡ Susp A₂`; `TyEq.susp_inj`: `Susp A₁ ≡ Susp A₂ ⇒ A₁ ≡ A₂`.
   - `HasType.north`, `HasType.south`: `Γ ⊢ A type ⇒ Γ ⊢ north, south : Susp A`.
   - `HasType.merid`: `Γ ⊢ a : A ⇒ Γ ⊢ merid a r : Susp A`.
   - **Meridian endpoints:** `merid a 0 ≡ north : Susp A`, `merid a 1 ≡ south : Susp A`, and `merid_cong` under `a₁ ≡ a₂ : A` and `Φ ⊢ r₁ = r₂`.
@@ -434,7 +429,7 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
   - Derived squash-witness type `truncSqTy A C := Π (x : Trunc A) → Π (y : Trunc A) → Π (u : C[x]) → Π (v : C[y]) → PathP (i. C[squash x y i]) u v`.
 - **Formation, constructors, boundary equations, and injectivity:**
   - `TyWf.trunc`: `Γ ⊢ A type ⇒ Γ ⊢ Trunc A type`.
-  - `TyEq.trunc_cong`: `A₁ ≡ A₂ ⇒ Trunc A₁ ≡ Trunc A₂`; `TyEq.trunc_inj`: `Trunc A₁ ≡ Trunc A₂ ⇒ A₁ ≡ A₂`.
+  - `TyEq.trunc`: `A₁ ≡ A₂ ⇒ Trunc A₁ ≡ Trunc A₂`; `TyEq.trunc_inj`: `Trunc A₁ ≡ Trunc A₂ ⇒ A₁ ≡ A₂`.
   - `HasType.inTrunc`: `Γ ⊢ a : A ⇒ Γ ⊢ inTrunc a : Trunc A`.
   - `HasType.squash`: `Γ ⊢ x : Trunc A`, `Γ ⊢ y : Trunc A ⇒ Γ ⊢ squash x y r : Trunc A`.
   - **Squash endpoints:** `squash x y 0 ≡ x : Trunc A`, `squash x y 1 ≡ y : Trunc A`, and `squash_cong`.
@@ -469,14 +464,14 @@ Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameteriz
 ### 6.2 Core syntax & judgment extensions
 
 - **Signatures & constants:**
-  - `Decl := { levelParams : Nat := 0, ty : Ty 0 0, kind : DeclKind }`. `SigWf.snoc` requires `decl.ty.lvlScoped decl.levelParams = true` (and `body.lvlScoped decl.levelParams = true` for `defDecl`/`opaqueDecl`).
+  - `Decl := { levelParams : Nat := 0, ty : Ty 0 0, kind : DeclKind }`. `SigWf.{defDecl,opaqueDecl,axiomDecl}` require `decl.ty.lvlScoped decl.levelParams = true` (and `body.lvlScoped decl.levelParams = true` for `defDecl`/`opaqueDecl`).
   - `Tm.const (c : DeclId) (ls : List Lvl)` replaces `Tm.const c` (`ls = []` for monomorphic declarations).
   - `HasType.const`: `CtxWf S Φ Γ → S.lookup c = some decl → ls.length = decl.levelParams → HasType S Φ Γ (.const c ls) (decl.ty.lsubst ls).closedShift`.
   - `TmEq.const_delta`: unfolds transparent `defDecl` with `body.lsubst ls` at type `A.lsubst ls`.
   - `TmEq.const_cong`: `Lvl.ListEqv ls₁ ls₂ → TmEq S Φ Γ (.const c ls₁) (.const c ls₂) (decl.ty.lsubst ls₁).closedShift`.
 - **Universe formation, level congruence & heterogeneous codes:**
   - `Ty.u (l : Lvl)`, `Tm.cEmpty (l : Lvl)`, `Tm.cUnit l`, `Tm.cBool l`, `Tm.cNat l`, `Tm.cS1 l`, `Tm.cU (l j : Lvl)` (requiring `Lvl.Lt j l`).
-  - `TyEq.u_cong`: `Lvl.Eqv l₁ l₂ → CtxWf S Φ Γ → TyEq S Φ Γ (.u l₁) (.u l₂)` (plus `u_pred_inj` and `u_succ_cong` on `Lvl.succ`).
+  - `TyEq.u_cong`: `Lvl.Eqv l₁ l₂ → CtxWf S Φ Γ → TyEq S Φ Γ (.u l₁) (.u l₂)` (plus `u_pred_inj`, `u_succ_cong`, and `u_lmax_cong` on `Lvl.succ`/`Lvl.lmax`).
   - `TmEq.c{Empty,Unit,Bool,Nat,S1}_cong` (`Lvl.Eqv l₁ l₂`) and `TmEq.cU_cong` (`Lvl.Lt j₁ l₁`, `Lvl.Eqv l₁ l₂`, `Lvl.Eqv j₁ j₂`).
   - **Heterogeneous compound codes:** `HasType.cSum`, `HasType.cPi`, and `HasType.cSigma` accept `a : U l₁` and `b : U l₂` and inhabit `U (.lmax l₁ l₂)` (backwards-compatible when `l₁ = l₂` via `TyEq.u_cong`; `lift_cSum`/`cPi`/`cSigma` commute via `Lvl.Eqv (.succ (.lmax l₁ l₂)) (.lmax (.succ l₁) (.succ l₂))`).
   - Existing 1-step `Tm.lift a : U (.succ l)` stays unchanged; arbitrary cross-level lifting `U u → U (max u v)` is definable in the object language as `Lift.{u, v} A := cSigma (_ : A) * cUnit v`.
@@ -530,7 +525,7 @@ Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR
 | Dependent `PathP`, systems, `com` | Angiuli et al., §§2.4–2.10 | `CartesianPaths/Typing.v`, `CartesianPiSigma/Typing.v` | Split `F1` (no `com`) from `F2` (`com`); use `TE_absurd`/`TE_split` instead of type-level systems |
 | `Bool`, `Nat`, `Sum` `com` | Cohen et al., TYPES 2015 / arXiv:1611.02108 §4.5 | `CartesianPaths/Typing.v`, `CartesianTarget/Typing.v` | Omit equality reflection so conversion stays decidable (ADR-09) |
 | Tarski universes & `Glue` | Angiuli et al., §§2.11–2.12 | `CartesianGlue/Typing.v`, `CartesianUniverses/Typing.v`, `CartesianTarget/UaTyping.v` | Tarski `U l`/`El`/`lift` (ADR-10); `unglue` carries typed `(φ, e)` |
-| Circle `S¹` | Sterling & Angiuli, LICS 2021, Figs. 2 & 11 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
+| Circle `S¹` | Sterling & Angiuli, LICS 2021, §2 / Fig. 2 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
 | Parameterized HITs `Susp A`, `Trunc A` | Cavallo & Harper, POPL 2019; Angiuli et al., MSCS 2021 | — (new in Feijoa `F5`) | Dedicated `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` avoiding regularity collision; `PathP`-encoded `truncSqTy` avoiding `tsubst4` |
-| Swan's `Id` with strict `J` | Swan, JLA 2016; Angiuli et al., MSCS 2021, §2.16 | `C5` (`CartesianId`) | Dedicated `coeId` + unconditional `com_id` + connection-free `idRec_idIn` (`hcom`-built `q(i)`) yielding strict `J` on all motives with `0` terms in `Cof` (`F5c`, PoC 10) |
+| Swan's `Id` with strict `J` | Swan, JLA 2016 & arXiv:1808.00915/00920; Angiuli et al., MSCS 2021, §2.16 | `C5` (`CartesianId`) | Dedicated `coeId` + unconditional `com_id` + connection-free `idRec_idIn` (`hcom`-built `q(i)`) yielding strict `J` on all motives with `0` terms in `Cof` (`F5c`, PoC 10) |
 | Global signatures | Standard MLTT signatures | `MLTTTarget/Signature/` (`D5-Sig`) | Included from `F1` (unlike Loquat `C1`–`C5`, which had no globals) |

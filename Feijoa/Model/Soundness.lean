@@ -2,11 +2,11 @@ import Feijoa.Model.Interp
 import Feijoa.Rules.Stability
 
 /-!
-# Fragment `F3` Consistency, Disjointness & Adequacy (`Feijoa.Model.Soundness`)
+# Fragment `F1`–`F5c` Core Consistency, Disjointness, Adequacy & `S¹` Non-Triviality (`Feijoa.Model.Soundness`)
 
 Corollaries of `interp_hasType`, `interp_tyEq`, `interp_tmEq`, and `sigWf_sound` for
-assumption-free full `F3` signatures (including predicative Tarski universes `U l`/`El`/`lift`,
-`Glue`/`glue`/`unglue`, dependent `com`, Cohen `fhcom`, `split`, `abort`, `PathP`, `Π`/`Σ` βη):
+assumption-free well-formed `F1`–`F5c` signatures (complemented by `HitSoundness.lean`
+for `Susp`/`Trunc`/`Id` corollaries):
 
 - `consistency`: `¬ HasType S [] .nil t .empty`
 - `bool_disjoint`: `¬ TmEq S [] .nil .true .false .bool`
@@ -15,9 +15,11 @@ assumption-free full `F3` signatures (including predicative Tarski universes `U 
   canonical Lean `Bool` (`(Psh.bool).obj 0`)
 - `adequacy_nat` & `adequacy_nat_eq`: every closed `Nat` term evaluates to a unique
   canonical Lean `Nat` (`(Psh.nat).obj 0`)
+- `adequacy_list`, `adequacy_list_eq` & `list_nil_cons_disjoint`
 - `path_bool_disjoint`: `¬ HasType S [] .nil p (.pathP .bool .true .false)`
-- `universe_level_disjoint`: `l1 ≠ l2 → ¬ TyEq S [] .nil (.u l1) (.u l2)`
+- `universe_level_disjoint`: `¬ Lvl.Eqv l1 l2 → ¬ TyEq S [] .nil (.u l1) (.u l2)`
 - `path_empty_bool_disjoint`: `¬ HasType S [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0))`
+- `circle_loop_ne_refl` & `circle_loop_refl_path_empty` (`¬ UIP` for `PathP` on `S¹`)
 
 All proofs stay strictly within `[propext, Quot.sound]` (zero `Classical.choice`, zero Mathlib).
 -/
