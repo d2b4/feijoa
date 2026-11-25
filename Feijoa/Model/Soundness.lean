@@ -16,6 +16,10 @@ for `Susp`/`Trunc`/`Id` corollaries):
 - `adequacy_nat` & `adequacy_nat_eq`: every closed `Nat` term evaluates to a unique
   canonical Lean `Nat` (`(Psh.nat).obj 0`)
 - `adequacy_list`, `adequacy_list_eq` & `list_nil_cons_disjoint`
+- `sum_inl_inr_disjoint`: `¬ TmEq S [] .nil (.inl a) (.inr b) (.sum A B)`
+- `ObsTy`, `EvalObs`, `evalObs_det`, `evalObs_ofHost`, `adequacy_obs`, `adequacy_obs_eq`,
+  `adequacy_unit`, `adequacy_pair`, `adequacy_sum`: full recursive adequacy for arbitrary
+  nested first-order observable types (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`)
 - `path_bool_disjoint`: `¬ HasType S [] .nil p (.pathP .bool .true .false)`
 - `universe_level_disjoint`: `¬ Lvl.Eqv l1 l2 → ¬ TyEq S [] .nil (.u l1) (.u l2)`
 - `path_empty_bool_disjoint`: `¬ HasType S [] .nil p (.pathP (.u 0) (.cEmpty 0) (.cBool 0))`
@@ -410,6 +414,356 @@ theorem list_nil_cons_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf 
     obtain ⟨_, _, _, _, hs1, _, _, _, _, _⟩ := hst DSub.id
     rw [Tm.dsubst_id] at hs1
     cases steps_nf_eq hs1 not_step_nil
+
+/-! ## 3b. Arbitrary First-Order Observable-Type Adequacy (`ObsTy`) & Sum Disjointness -/
+
+/-- First-order observable ground types matching all 6 `DataTy` shapes (`Unit`, `Bool`,
+    `Nat`, non-dependent `Pair`, `Sum`, `List`) under arbitrary nesting. -/
+inductive ObsTy : Type where
+  | unit
+  | bool
+  | nat
+  | pair (A B : ObsTy)
+  | sum (A B : ObsTy)
+  | list (A : ObsTy)
+  deriving DecidableEq, Repr
+
+/-- Constant dependent `FamPer` ignoring the index term. -/
+def constFamPer {d : Nat} (R : CubPer d) : FamPer d where
+  rel {_} ψ _ t1 t2 := R.rel ψ t1 t2
+
+/-- Embed an observable type into Feijoa core `Ty d n` (closed under all dimension/term vars). -/
+def ObsTy.toTy {d n : Nat} : ObsTy → Ty d n
+  | .unit => .unit
+  | .bool => .bool
+  | .nat => .nat
+  | .pair A B => .sigma A.toTy B.toTy
+  | .sum A B => .sum A.toTy B.toTy
+  | .list A => .list A.toTy
+
+/-- Canonical Lean host type for an observable type `τ`. -/
+def ObsTy.Host : ObsTy → Type
+  | .unit => Unit
+  | .bool => Bool
+  | .nat => Nat
+  | .pair A B => A.Host × B.Host
+  | .sum A B => Sum A.Host B.Host
+  | .list A => List A.Host
+
+/-- Structurally recursive list embedding helper for `ObsTy.ofHost`. -/
+def ofHostList {d n : Nat} {α : Type} (f : α → Tm d n) : List α → Tm d n
+  | [] => .nil
+  | x :: xs => .cons (f x) (ofHostList f xs)
+
+/-- Canonical numeral/constructor embedding for host values of `τ`. -/
+def ObsTy.ofHost {d n : Nat} : (τ : ObsTy) → τ.Host → Tm d n
+  | .unit, _ => .tt
+  | .bool, b => ofBool b
+  | .nat, k => ofNat k
+  | .pair A B, (a, b) => .pair (A.ofHost a) (B.ofHost b)
+  | .sum A _, .inl a => .inl (A.ofHost a)
+  | .sum _ B, .inr b => .inr (B.ofHost b)
+  | .list A, xs => ofHostList (A.ofHost) xs
+
+/-- Canonical cubical PER for an observable type `τ` at cube dimension `d`. -/
+def ObsTy.toPer (S : Sig) {d : Nat} : ObsTy → CubPer d
+  | .unit => UnitPer S
+  | .bool => BoolPer S
+  | .nat => NatPer S
+  | .pair A B => SigmaPer (A.toPer S) (constFamPer (B.toPer S))
+  | .sum A B => SumPer S (A.toPer S) (B.toPer S)
+  | .list A => ListPer S (A.toPer S)
+
+/-- Structurally recursive list evaluation helper for `EvalObs`. -/
+def EvalObsList (S : Sig) {α : Type} (E : Tm 0 0 → α → Prop) : Tm 0 0 → List α → Prop
+  | t, [] => Steps S t .nil
+  | t, x :: xs => ∃ h r : Tm 0 0, Steps S t (.cons h r) ∧ E h x ∧ EvalObsList S E r xs
+
+/-- Canonical operational evaluation of a closed term `t : τ.toTy` to a Lean host value
+    `v : τ.Host` (`Pair` is observed negatively via `.fst`/`.snd`, matching `Σ`-η). -/
+def EvalObs (S : Sig) : (τ : ObsTy) → Tm 0 0 → τ.Host → Prop
+  | .unit, t, () => Steps S t .tt
+  | .bool, t, b => EvalBool S t b
+  | .nat, t, n => EvalNat S t n
+  | .pair A B, t, (a, b) => EvalObs S A (.fst t) a ∧ EvalObs S B (.snd t) b
+  | .sum A _, t, .inl a => ∃ u : Tm 0 0, Steps S t (.inl u) ∧ EvalObs S A u a
+  | .sum _ B, t, .inr b => ∃ u : Tm 0 0, Steps S t (.inr u) ∧ EvalObs S B u b
+  | .list A, t, xs => EvalObsList S (EvalObs S A) t xs
+
+private theorem evalObsList_det {S : Sig} {α : Type} {E : Tm 0 0 → α → Prop}
+    (hdet : ∀ (t : Tm 0 0) (a1 a2 : α), E t a1 → E t a2 → a1 = a2) :
+    ∀ {xs ys : List α} {t : Tm 0 0},
+      EvalObsList S E t xs → EvalObsList S E t ys → xs = ys
+  | [], [], _, _, _ => rfl
+  | [], _ :: _, _, h0, ⟨_, _, hs, _, _⟩ => by
+      cases steps_det_nf h0 hs not_step_nil not_step_cons
+  | _ :: _, [], _, ⟨_, _, hs, _, _⟩, h0 => by
+      cases steps_det_nf hs h0 not_step_cons not_step_nil
+  | _ :: _, _ :: _, _, ⟨h1, r1, hs1, hh1, hr1⟩, ⟨h2, r2, hs2, hh2, hr2⟩ => by
+      cases steps_det_nf hs1 hs2 not_step_cons not_step_cons
+      have ha := hdet h1 _ _ hh1 hh2
+      have hxs := evalObsList_det (E := E) hdet hr1 hr2
+      rw [ha, hxs]
+
+/-- Determinism of `EvalObs`: every closed observable term evaluates to at most one host value. -/
+theorem evalObs_det {S : Sig} :
+    ∀ {τ : ObsTy} {t : Tm 0 0} {v1 v2 : τ.Host},
+      EvalObs S τ t v1 → EvalObs S τ t v2 → v1 = v2
+  | .unit, _, (), (), _, _ => rfl
+  | .bool, _, _, _, h1, h2 => evalBool_det h1 h2
+  | .nat, _, _, _, h1, h2 => evalNat_det h1 h2
+  | .pair _ _, _, (_, _), (_, _), ⟨h1a, h1b⟩, ⟨h2a, h2b⟩ => by
+      rw [evalObs_det h1a h2a, evalObs_det h1b h2b]
+  | .sum _ _, _, .inl _, .inl _, ⟨_, hs1, h1⟩, ⟨_, hs2, h2⟩ => by
+      cases steps_det_nf hs1 hs2 not_step_inl not_step_inl
+      exact congrArg Sum.inl (evalObs_det h1 h2)
+  | .sum _ _, _, .inl _, .inr _, ⟨_, hs1, _⟩, ⟨_, hs2, _⟩ => by
+      cases steps_det_nf hs1 hs2 not_step_inl not_step_inr
+  | .sum _ _, _, .inr _, .inl _, ⟨_, hs1, _⟩, ⟨_, hs2, _⟩ => by
+      cases steps_det_nf hs1 hs2 not_step_inr not_step_inl
+  | .sum _ _, _, .inr _, .inr _, ⟨_, hs1, h1⟩, ⟨_, hs2, h2⟩ => by
+      cases steps_det_nf hs1 hs2 not_step_inr not_step_inr
+      exact congrArg Sum.inr (evalObs_det h1 h2)
+  | .list A, _, _, _, h1, h2 =>
+      evalObsList_det (E := EvalObs S A) (fun _ _ _ ha hb => evalObs_det ha hb) h1 h2
+
+private theorem evalNat_of_steps {S : Sig} :
+    ∀ {n : Nat} {t t' : Tm 0 0}, Steps S t t' → EvalNat S t' n → EvalNat S t n
+  | 0, _, _, h, h0 => h.trans h0
+  | _ + 1, _, _, h, ⟨u, hs, hu⟩ => ⟨u, h.trans hs, hu⟩
+
+private theorem evalObsList_of_steps {S : Sig} {α : Type} {E : Tm 0 0 → α → Prop} :
+    ∀ {xs : List α} {t t' : Tm 0 0},
+      Steps S t t' → EvalObsList S E t' xs → EvalObsList S E t xs
+  | [], _, _, h, h0 => h.trans h0
+  | _ :: _, _, _, h, ⟨hd, tl, hs, hhd, htl⟩ => ⟨hd, tl, h.trans hs, hhd, htl⟩
+
+theorem evalObs_of_steps {S : Sig} :
+    ∀ {τ : ObsTy} {t t' : Tm 0 0} {v : τ.Host},
+      Steps S t t' → EvalObs S τ t' v → EvalObs S τ t v
+  | .unit, _, _, (), h, h' => h.trans h'
+  | .bool, _, _, _, h, h' => h.trans h'
+  | .nat, _, _, _, h, h' => evalNat_of_steps h h'
+  | .pair _ _, _, _, (_, _), h, ⟨ha, hb⟩ =>
+      ⟨evalObs_of_steps (steps_fst h) ha, evalObs_of_steps (steps_snd h) hb⟩
+  | .sum _ _, _, _, .inl _, h, ⟨u, hs, hu⟩ => ⟨u, h.trans hs, hu⟩
+  | .sum _ _, _, _, .inr _, h, ⟨u, hs, hu⟩ => ⟨u, h.trans hs, hu⟩
+  | .list _, _, _, _, h, h' => evalObsList_of_steps h h'
+
+private theorem evalObsList_ofHost {S : Sig} (A : ObsTy)
+    (ihA : ∀ a : A.Host, EvalObs S A (A.ofHost a) a) :
+    ∀ xs : List A.Host, EvalObsList S (EvalObs S A) (ofHostList A.ofHost xs) xs
+  | [] => .refl
+  | x :: xs => ⟨A.ofHost x, ofHostList A.ofHost xs, .refl, ihA x, evalObsList_ofHost A ihA xs⟩
+
+/-- Every canonical host embedding `τ.ofHost v` evaluates back to `v`. -/
+theorem evalObs_ofHost {S : Sig} :
+    ∀ (τ : ObsTy) (v : τ.Host), EvalObs S τ (τ.ofHost v) v
+  | .unit, () => .refl
+  | .bool, _ => .refl
+  | .nat, n => evalNat_ofNat n
+  | .pair A B, (a, b) =>
+      ⟨evalObs_of_steps (Steps.single (.fst_pair _ _)) (evalObs_ofHost A a),
+       evalObs_of_steps (Steps.single (.snd_pair _ _)) (evalObs_ofHost B b)⟩
+  | .sum A _, .inl a => ⟨A.ofHost a, .refl, evalObs_ofHost A a⟩
+  | .sum _ B, .inr b => ⟨B.ofHost b, .refl, evalObs_ofHost B b⟩
+  | .list A, xs => evalObsList_ofHost A (evalObs_ofHost A) xs
+
+private theorem ObsTy.toTy_dsubst {k d n : Nat} (σ : DSub k d) :
+    ∀ (τ : ObsTy), (τ.toTy (d := d) (n := n)).dsubst σ = τ.toTy
+  | .unit => rfl
+  | .bool => rfl
+  | .nat => rfl
+  | .pair A B => by
+      simp only [ObsTy.toTy, Ty.dsubst, ObsTy.toTy_dsubst σ A, ObsTy.toTy_dsubst σ B]
+  | .sum A B => by
+      simp only [ObsTy.toTy, Ty.dsubst, ObsTy.toTy_dsubst σ A, ObsTy.toTy_dsubst σ B]
+  | .list A => by
+      simp only [ObsTy.toTy, Ty.dsubst, ObsTy.toTy_dsubst σ A]
+
+private theorem ObsTy.toTy_tsubst {d m n : Nat} (γ : TSub d m n) :
+    ∀ (τ : ObsTy), (τ.toTy (d := d) (n := n)).tsubst γ = τ.toTy
+  | .unit => rfl
+  | .bool => rfl
+  | .nat => rfl
+  | .pair A B => by
+      simp only [ObsTy.toTy, Ty.tsubst, ObsTy.toTy_tsubst γ A, ObsTy.toTy_tsubst (TSub.lift γ) B]
+  | .sum A B => by
+      simp only [ObsTy.toTy, Ty.tsubst, ObsTy.toTy_tsubst γ A, ObsTy.toTy_tsubst γ B]
+  | .list A => by
+      simp only [ObsTy.toTy, Ty.tsubst, ObsTy.toTy_tsubst γ A]
+
+private theorem constFamPer_res {k d : Nat} (R : CubPer d) (ψ : DSub k d) :
+    (constFamPer R).res ψ = constFamPer (R.res ψ) := by
+  ext m τ a t1 t2; rfl
+
+private theorem ObsTy.toPer_res (S : Sig) {k d : Nat} (ψ : DSub k d) :
+    ∀ (τ : ObsTy), (τ.toPer S (d := d)).res ψ = τ.toPer S (d := k)
+  | .unit => by ext m τ t1 t2; rfl
+  | .bool => by ext m τ t1 t2; rfl
+  | .nat => by
+      ext m τ t1 t2
+      simp only [ObsTy.toPer, CubPer.res_rel, NatPer]
+      constructor <;> (rintro ⟨n, hn⟩; exact ⟨n, by cases n <;> exact hn⟩)
+  | .pair A B => by
+      simp only [ObsTy.toPer, sigmaPer_res, constFamPer_res,
+        ObsTy.toPer_res S ψ A, ObsTy.toPer_res S ψ B]
+  | .sum A B => by
+      simp only [ObsTy.toPer, sumPer_res,
+        ObsTy.toPer_res S ψ A, ObsTy.toPer_res S ψ B]
+  | .list A => by
+      simp only [ObsTy.toPer, listPer_res, ObsTy.toPer_res S ψ A]
+
+private theorem obsTy_semTyAt {S : Sig} {l : Nat} :
+    ∀ {d : Nat} (τ : ObsTy), SemTyAt S l (d := d) τ.toTy τ.toTy (τ.toPer S)
+  | _, .unit => semTyAt_unit
+  | _, .bool => semTyAt_bool
+  | _, .nat => semTyAt_nat
+  | d, .pair A B =>
+      semTyAt_sigma (obsTy_semTyAt A) fun {k} ψ {a1 a2} _ => by
+        have hTy : ((B.toTy (d := d) (n := 1)).dsubst ψ).tsubst1 a1 = B.toTy := by
+          rw [ObsTy.toTy_dsubst, Ty.tsubst1, ObsTy.toTy_tsubst]
+        have hTy2 : ((B.toTy (d := d) (n := 1)).dsubst ψ).tsubst1 a2 = B.toTy := by
+          rw [ObsTy.toTy_dsubst, Ty.tsubst1, ObsTy.toTy_tsubst]
+        have hPer : (constFamPer (B.toPer S (d := d))).at ψ a1 = B.toPer S (d := k) := by
+          ext m ρ u1 u2
+          have hres := congrArg (fun R => R.rel ρ u1 u2) (ObsTy.toPer_res S ψ B)
+          simp only [FamPer.at_rel, constFamPer, CubPer.res_rel] at hres ⊢
+          rw [hres]
+        rw [hTy, hTy2, hPer]
+        exact obsTy_semTyAt B
+  | _, .sum A B => semTyAt_sum (obsTy_semTyAt A) (obsTy_semTyAt B)
+  | _, .list A => semTyAt_list (obsTy_semTyAt A)
+
+private theorem listPerN_obs_evalObsList {S : Sig} {A : ObsTy}
+    (hAv : PerValid S (A.toPer S (d := 0)))
+    (ihA : ∀ {t1 t2 : Tm 0 0}, (A.toPer S (d := 0)).rel DSub.id t1 t2 →
+      ∃ a : A.Host, EvalObs S A t1 a ∧ EvalObs S A t2 a) :
+    ∀ {n : Nat} {t1 t2 : Tm 0 0},
+      (ListPerN S n (A.toPer S (d := 0))).rel DSub.id t1 t2 →
+      ∃ xs : List A.Host,
+        EvalObsList S (EvalObs S A) t1 xs ∧ EvalObsList S (EvalObs S A) t2 xs
+  | 0, _, _, h => by
+      have ⟨h1, h2⟩ := h DSub.id
+      rw [Tm.dsubst_id] at h1 h2
+      exact ⟨[], h1, h2⟩
+  | n + 1, _, _, ⟨h1, h2, r1, r2, hh, hr, hst⟩ => by
+      obtain ⟨vh1, vh2, vr1, vr2, hs1, hs2, hvh1, hvh2, hvr1, hvr2⟩ := hst DSub.id
+      rw [Tm.dsubst_id] at hs1 hs2
+      rw [DSub.id_comp, Tm.dsubst_id] at hvh1 hvh2 hvr1 hvr2
+      have hTv := perValid_listPerN n hAv
+      have hvh12 := hAv.trans hvh1 (hAv.trans hh (hAv.sym hvh2))
+      have hvr12 := hTv.trans hvr1 (hTv.trans hr (hTv.sym hvr2))
+      obtain ⟨x, hx1, hx2⟩ := ihA hvh12
+      obtain ⟨xs, hxs1, hxs2⟩ := listPerN_obs_evalObsList hAv ihA hvr12
+      exact ⟨x :: xs, ⟨vh1, vr1, hs1, hx1, hxs1⟩, ⟨vh2, vr2, hs2, hx2, hxs2⟩⟩
+
+private theorem obsPer_exists_evalObs {S : Sig} :
+    ∀ (τ : ObsTy) {t1 t2 : Tm 0 0},
+      (τ.toPer S (d := 0)).rel DSub.id t1 t2 →
+      ∃ v : τ.Host, EvalObs S τ t1 v ∧ EvalObs S τ t2 v
+  | .unit, _, _, h => by
+      have ⟨h1, h2⟩ := h DSub.id
+      rw [Tm.dsubst_id] at h1 h2
+      exact ⟨(), h1, h2⟩
+  | .bool, _, _, h => by
+      rcases h with ht | hf
+      · have ⟨h1, h2⟩ := ht DSub.id
+        rw [Tm.dsubst_id] at h1 h2
+        exact ⟨true, h1, h2⟩
+      · have ⟨h1, h2⟩ := hf DSub.id
+        rw [Tm.dsubst_id] at h1 h2
+        exact ⟨false, h1, h2⟩
+  | .nat, _, _, h => natPer_exists_evalNat h
+  | .pair A B, _, _, ⟨hfst, hsnd⟩ => by
+      obtain ⟨a, ha1, ha2⟩ := obsPer_exists_evalObs A hfst
+      obtain ⟨b, hb1, hb2⟩ := obsPer_exists_evalObs B hsnd
+      exact ⟨(a, b), ⟨ha1, hb1⟩, ⟨ha2, hb2⟩⟩
+  | .sum A B, _, _, h => by
+      have hAv : PerValid S (A.toPer S (d := 0)) := semTyAt_valid (obsTy_semTyAt (l := 0) A)
+      have hBv : PerValid S (B.toPer S (d := 0)) := semTyAt_valid (obsTy_semTyAt (l := 0) B)
+      rcases h with ⟨a1, a2, ha, hst⟩ | ⟨b1, b2, hb, hst⟩
+      · obtain ⟨v1, v2, hs1, hs2, hv1, hv2⟩ := hst DSub.id
+        rw [Tm.dsubst_id] at hs1 hs2
+        rw [DSub.id_comp, Tm.dsubst_id] at hv1 hv2
+        have hv12 := hAv.trans hv1 (hAv.trans ha (hAv.sym hv2))
+        obtain ⟨a, ha1, ha2⟩ := obsPer_exists_evalObs A hv12
+        exact ⟨.inl a, ⟨v1, hs1, ha1⟩, ⟨v2, hs2, ha2⟩⟩
+      · obtain ⟨v1, v2, hs1, hs2, hv1, hv2⟩ := hst DSub.id
+        rw [Tm.dsubst_id] at hs1 hs2
+        rw [DSub.id_comp, Tm.dsubst_id] at hv1 hv2
+        have hv12 := hBv.trans hv1 (hBv.trans hb (hBv.sym hv2))
+        obtain ⟨b, hb1, hb2⟩ := obsPer_exists_evalObs B hv12
+        exact ⟨.inr b, ⟨v1, hs1, hb1⟩, ⟨v2, hs2, hb2⟩⟩
+  | .list A, _, _, ⟨n, hn⟩ => by
+      have hAv : PerValid S (A.toPer S (d := 0)) := semTyAt_valid (obsTy_semTyAt (l := 0) A)
+      exact listPerN_obs_evalObsList hAv (obsPer_exists_evalObs A) hn
+
+/-- **Sum constructor disjointness:** `inl a` and `inr b` are never judgmentally equal
+    at `Sum A B` in any assumption-free well-formed signature. -/
+theorem sum_inl_inr_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {A B : Ty 0 0} {a b : Tm 0 0} :
+    ¬ TmEq S [] .nil (.inl a) (.inr b) (.sum A B) := by
+  intro heq
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, ⟨l, hL⟩, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  obtain ⟨R, hR⟩ := hL (k := 0) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id) (faceSat_nil _) trivial
+  rw [Ty.dsubst_id, Ty.tsubst_id] at hR
+  obtain ⟨RA, RB, _, _, hEqR⟩ := semTyAt_sum_inj hR
+  subst hEqR
+  have hr := closed_eval hEqOk hR
+  rcases hr with ⟨_, _, _, hst⟩ | ⟨_, _, _, hst⟩
+  · obtain ⟨_, _, _, hs2, _, _⟩ := hst DSub.id
+    rw [Tm.dsubst_id] at hs2
+    cases steps_nf_eq hs2 not_step_inr
+  · obtain ⟨_, _, hs1, _, _, _⟩ := hst DSub.id
+    rw [Tm.dsubst_id] at hs1
+    cases steps_nf_eq hs1 not_step_inl
+
+/-- **Full arbitrary observable-type adequacy (`ObsTy`):** every closed term of any
+    arbitrarily nested first-order data type (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`)
+    evaluates to a canonical Lean host value (unique by `evalObs_det`). -/
+theorem adequacy_obs {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    (τ : ObsTy) {t : Tm 0 0} (ht : HasType S [] .nil t τ.toTy) :
+    ∃ v : τ.Host, EvalObs S τ t v := by
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, htOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk ht
+  have hrel := closed_eval htOk (obsTy_semTyAt (l := 0) τ)
+  obtain ⟨v, hv, _⟩ := obsPer_exists_evalObs τ hrel
+  exact ⟨v, hv⟩
+
+/-- **Full arbitrary observable-type equational adequacy (`ObsTy`):** judgmentally equal
+    closed terms of any observable type `τ` evaluate to the exact same Lean host value. -/
+theorem adequacy_obs_eq {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    (τ : ObsTy) {t u : Tm 0 0} (heq : TmEq S [] .nil t u τ.toTy) :
+    ∃ v : τ.Host, EvalObs S τ t v ∧ EvalObs S τ u v := by
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hrel := closed_eval hEqOk (obsTy_semTyAt (l := 0) τ)
+  exact obsPer_exists_evalObs τ hrel
+
+/-- Ground `Unit` adequacy corollary. -/
+theorem adequacy_unit {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    {t : Tm 0 0} (ht : HasType S [] .nil t .unit) : Steps S t .tt := by
+  obtain ⟨u, h⟩ := adequacy_obs hAF hSig .unit ht
+  exact h
+
+/-- Ground `Pair` (`A × B`) adequacy corollary for observable `A, B`. -/
+theorem adequacy_pair {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    (A B : ObsTy) {t : Tm 0 0} (ht : HasType S [] .nil t (ObsTy.pair A B).toTy) :
+    ∃ (a : A.Host) (b : B.Host), EvalObs S A (.fst t) a ∧ EvalObs S B (.snd t) b := by
+  obtain ⟨⟨a, b⟩, ha, hb⟩ := adequacy_obs hAF hSig (.pair A B) ht
+  exact ⟨a, b, ha, hb⟩
+
+/-- Ground `Sum` (`A + B`) adequacy corollary for observable `A, B`. -/
+theorem adequacy_sum {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S)
+    (A B : ObsTy) {t : Tm 0 0} (ht : HasType S [] .nil t (ObsTy.sum A B).toTy) :
+    (∃ (a : A.Host) (u : Tm 0 0), Steps S t (.inl u) ∧ EvalObs S A u a) ∨
+    (∃ (b : B.Host) (u : Tm 0 0), Steps S t (.inr u) ∧ EvalObs S B u b) := by
+  obtain ⟨v, hv⟩ := adequacy_obs hAF hSig (.sum A B) ht
+  cases v with
+  | inl a => obtain ⟨u, hs, hu⟩ := hv; exact Or.inl ⟨a, u, hs, hu⟩
+  | inr b => obtain ⟨u, hs, hu⟩ := hv; exact Or.inr ⟨b, u, hs, hu⟩
 
 /-! ## 4. Circle HIT (`S¹`) Non-Triviality (`loop ≠ refl`) -/
 

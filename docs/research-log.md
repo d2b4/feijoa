@@ -27,6 +27,11 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-24 — Milestone `M8.4` Concluded: Syntactic Presupposition Audit Pins & Full Arbitrary Observable-Type Adequacy (`ObsTy`)
+Strengthened Feijoa's audited metatheory inventory in [`Feijoa/Model/Soundness.lean`](../Feijoa/Model/Soundness.lean) and [`Feijoa/Audit.lean`](../Feijoa/Audit.lean) from `90/90` to **`96/96`** signature-pinned headline theorems (**`92/96`** strictly within `[propext, Quot.sound]`):
+- **Syntactic presupposition audit pins:** Pinned `Feijoa.Rules.HasType.tyWf`, `Feijoa.Rules.TyEq.tyWfs`, and `Feijoa.Rules.TmEq.presup` (covering all `F1`–`F5c` rules in `Feijoa/Rules/Inversion/Presup.lean`) in `Feijoa/Audit.lean` and `scripts/verify.sh` `REQUIRED_THEOREMS` — all three strictly `[propext, Quot.sound]`.
+- **Full recursive observable-type semantic adequacy (`ObsTy`) & `Sum` disjointness:** Added `ObsTy` (matching all 6 extractable `DataTy` shapes under arbitrary nesting: `Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`), structurally recursive `EvalObs` / `EvalObsList` / `ObsTy.ofHost`, determinism (`evalObs_det`), round-trip (`evalObs_ofHost`), **`Feijoa.Model.sum_inl_inr_disjoint`**, **`Feijoa.Model.adequacy_obs`**, **`Feijoa.Model.adequacy_obs_eq`**, and 1-line corollaries `adequacy_{unit,pair,sum}` — all strictly `[propext, Quot.sound]` with zero Mathlib or `Extract` DAG imports, exercised on `ObsTy.list (.pair .nat (.sum .bool .unit))` in `FeijoaTests/F4.lean`.
+
 ### 2026-11-24 — Phase 8 (`M8.1`–`M8.3`) Concluded: Automated Doc/Link Gate, Unified Universe-Polymorphic `V2.Prelude` & `docs/guide.md`
 Completed the first three Phase 8 milestones cleanly with zero regressions:
 1. **`M8.1` — Mechanical Markdown link/anchor & Python bridge syntax gate (`scripts/verify.sh` Gate `[7/7]`, `scripts/test-verify-gates.sh`):**

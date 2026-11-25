@@ -146,11 +146,37 @@ example :
       Feijoa.Rules.HasType S Φ (Γ.lsubst ls) (t.lsubst ls) (A.lsubst ls) :=
   @Feijoa.Rules.HasType.lsubst
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
+        {t : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+        Feijoa.Rules.HasType S Φ Γ t A → Feijoa.Rules.TyWf S Φ Γ A :=
+  @Feijoa.Rules.HasType.tyWf
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
+        {A B : Feijoa.Syntax.Ty d n},
+        Feijoa.Rules.TyEq S Φ Γ A B →
+        Feijoa.Rules.TyWf S Φ Γ A ∧ Feijoa.Rules.TyWf S Φ Γ B :=
+  @Feijoa.Rules.TyEq.tyWfs
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
+        {t u : Feijoa.Syntax.Tm d n} {A : Feijoa.Syntax.Ty d n},
+        Feijoa.Rules.TmEq S Φ Γ t u A →
+        Feijoa.Rules.HasType S Φ Γ t A ∧ Feijoa.Rules.HasType S Φ Γ u A ∧ Feijoa.Rules.TyWf S Φ Γ A :=
+  @Feijoa.Rules.TmEq.presup
+
 #print axioms Feijoa.Rules.HasType.sigWeaken
 #print axioms Feijoa.Rules.HasType.dsubst
 #print axioms Feijoa.Rules.HasType.tren
 #print axioms Feijoa.Rules.HasType.tsubst
 #print axioms Feijoa.Rules.HasType.lsubst
+#print axioms Feijoa.Rules.HasType.tyWf
+#print axioms Feijoa.Rules.TyEq.tyWfs
+#print axioms Feijoa.Rules.TmEq.presup
 
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 3: Verified Fuel-Bounded Kernel -/
 
@@ -475,6 +501,29 @@ example :
           (.id (.id .s1 .base .base) (.idIn .cbot (.plam (.loop (.var 0)))) (.reflId .base)) :=
   @Feijoa.Model.id_s1_not_uip
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ {A B : Feijoa.Syntax.Ty 0 0} {a b : Feijoa.Syntax.Tm 0 0},
+        ¬ Feijoa.Rules.TmEq S [] .nil (.inl a) (.inr b) (.sum A B) :=
+  @Feijoa.Model.sum_inl_inr_disjoint
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (τ : Feijoa.Model.ObsTy) {t : Feijoa.Syntax.Tm 0 0},
+        Feijoa.Rules.HasType S [] .nil t τ.toTy →
+        ∃ v : τ.Host, Feijoa.Model.EvalObs S τ t v :=
+  @Feijoa.Model.adequacy_obs
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (τ : Feijoa.Model.ObsTy) {t u : Feijoa.Syntax.Tm 0 0},
+        Feijoa.Rules.TmEq S [] .nil t u τ.toTy →
+        ∃ v : τ.Host, Feijoa.Model.EvalObs S τ t v ∧ Feijoa.Model.EvalObs S τ u v :=
+  @Feijoa.Model.adequacy_obs_eq
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -498,6 +547,9 @@ example :
 #print axioms Feijoa.Model.trunc_no_choice_bool
 #print axioms Feijoa.Model.id_bool_disjoint
 #print axioms Feijoa.Model.id_s1_not_uip
+#print axioms Feijoa.Model.sum_inl_inr_disjoint
+#print axioms Feijoa.Model.adequacy_obs
+#print axioms Feijoa.Model.adequacy_obs_eq
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

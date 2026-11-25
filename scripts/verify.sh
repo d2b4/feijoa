@@ -70,6 +70,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.Rules.HasType.tren",
     "Feijoa.Rules.HasType.tsubst",
     "Feijoa.Rules.HasType.lsubst",
+    "Feijoa.Rules.HasType.tyWf",
+    "Feijoa.Rules.TyEq.tyWfs",
+    "Feijoa.Rules.TmEq.presup",
     # F1/F2/F3 Kernel
     "Feijoa.Kernel.whnfTy_sound",
     "Feijoa.Kernel.whnfTm_sound",
@@ -121,6 +124,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.trunc_no_choice_bool",
     "Feijoa.Model.id_bool_disjoint",
     "Feijoa.Model.id_s1_not_uip",
+    "Feijoa.Model.sum_inl_inr_disjoint",
+    "Feijoa.Model.adequacy_obs",
+    "Feijoa.Model.adequacy_obs_eq",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",

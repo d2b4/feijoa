@@ -294,4 +294,36 @@ example : ∃ f,
       (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))) .nat = .ok () :=
   annotated_beta_redex_checkable
 
+-- 4. Phase 8 (`M8.4`) full observable-type adequacy (`ObsTy`), `sum_inl_inr_disjoint` & presupposition
+private def nestedObsTy : Feijoa.Model.ObsTy :=
+  .list (.pair .nat (.sum .bool .unit))
+
+private def nestedObsVal : nestedObsTy.Host :=
+  [((1 : Nat), .inl true), ((0 : Nat), .inr ())]
+
+private theorem nestedObsTm_hasType :
+    Feijoa.Rules.HasType .nil (d := 0) [] .nil (nestedObsTy.ofHost nestedObsVal) nestedObsTy.toTy := by
+  have hΓ : Feijoa.Rules.CtxWf .nil (d := 0) [] .nil := .nil
+  have hNat : Feijoa.Rules.TyWf .nil (d := 0) [] .nil .nat := .nat hΓ
+  have hBool : Feijoa.Rules.TyWf .nil (d := 0) [] .nil .bool := .bool hΓ
+  have hUnit : Feijoa.Rules.TyWf .nil (d := 0) [] .nil .unit := .unit hΓ
+  have hSum : Feijoa.Rules.TyWf .nil (d := 0) [] (.snoc .nil .nat) (.sum .bool .unit) :=
+    .sum (.bool (.snoc hΓ hNat)) (.unit (.snoc hΓ hNat))
+  have hPair : Feijoa.Rules.TyWf .nil (d := 0) [] .nil (.sigma .nat (.sum .bool .unit)) :=
+    .sigma hNat hSum
+  refine .cons (.pair hNat hSum (.succ (.zero hΓ)) (.inl hBool hUnit (.true hΓ))) ?_
+  refine .cons (.pair hNat hSum (.zero hΓ) (.inr hBool hUnit (.tt hΓ))) ?_
+  exact .nil hPair
+
+example : Feijoa.Rules.TyWf .nil (d := 0) [] .nil nestedObsTy.toTy :=
+  Feijoa.Rules.HasType.tyWf .nil nestedObsTm_hasType
+
+example : ∃ v : nestedObsTy.Host,
+    Feijoa.Model.EvalObs .nil nestedObsTy (nestedObsTy.ofHost nestedObsVal) v ∧ v = nestedObsVal :=
+  let ⟨v, hv⟩ := Feijoa.Model.adequacy_obs (S := .nil) trivial .nil nestedObsTy nestedObsTm_hasType
+  ⟨v, hv, Feijoa.Model.evalObs_det hv (Feijoa.Model.evalObs_ofHost nestedObsTy nestedObsVal)⟩
+
+example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] .nil (.inl .zero) (.inr .true) (.sum .nat .bool) :=
+  Feijoa.Model.sum_inl_inr_disjoint (S := .nil) trivial .nil
+
 end Feijoa.L5.Tests
