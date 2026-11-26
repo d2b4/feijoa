@@ -54,6 +54,7 @@ inductive V2ElabErr where
   | levelArityMismatch (mod : ModName) (decl : Name) (span : Span) (name : Name) (expected found : Nat)
   | metaScopeEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
   | metaFaceEscape (mod : ModName) (decl : Name) (span : Span) (metaId : Nat)
+  | nameCapture (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
   | unknownName (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | unknownQualName (mod : ModName) (decl : Name) (span : Span) (qmod : ModName) (name : Name)
@@ -1311,18 +1312,62 @@ def ebinOpToSExpr : EBinOp → SExpr → SExpr → SExpr
   | .cons, a, b => .cons a b | .pair, a, b => .pair a b
   | .app, a, b => .app a b | .ann, a, b => .ann a b
 
+/-! ### Emission hygiene (defect `D4`, 2026-11-26 review)
+
+`ETm` refers to binders by de Bruijn index; canonical `V1` `SExpr` refers to them by name and
+resolves a name to its **nearest** binder. Zeta-expanded `let`, solved implicit arguments,
+generated binder names and inferred motives can all place a reference to an outer binder under
+an inner binder of the same name. Printing such a reference by name would silently retarget it,
+so emission refuses with `nameCapture` instead of producing a different program. -/
+
+/-- `true` iff the name at de Bruijn position `idx` is also bound at a nearer position. -/
+def nameShadowedAt (names : List Name) (idx : Nat) : Bool :=
+  (names.take idx).any (fun n => nameEq n (names.getD idx []))
+
+/-- The captured dimension name, if printing `r` by name would resolve to a nearer binder. -/
+def edimCaptured (dNames : List Name) : EDim → Option Name
+  | .var i => if nameShadowedAt dNames i then some (dNames.getD i []) else none
+  | _ => none
+
+/-- The first captured dimension name inside a cofibration (mirrors `ecofToSCof` naming). -/
+def ecofCaptured (dNames : List Name) : ECof → Option Name
+  | .eq r s =>
+      match edimCaptured dNames r with
+      | some n => some n
+      | none => edimCaptured dNames s
+  | .or a b | .and a b =>
+      match ecofCaptured dNames a with
+      | some n => some n
+      | none => ecofCaptured dNames b
+  | .all a => ecofCaptured (('_' :: 'q' :: natToChars dNames.length) :: dNames) a
+
 /-- Convert a zonked `ETm` to canonical `V1` `SExpr`, reporting the exact metavariable error
-    (`metaFaceEscape` / `metaScopeEscape` / `unsolvedMeta` / `unsolvedLvlMeta`) if any meta remains. -/
+    (`metaFaceEscape` / `metaScopeEscape` / `unsolvedMeta` / `unsolvedLvlMeta`) if any meta remains,
+    and `nameCapture` if printing a de Bruijn reference by name would resolve to a nearer binder. -/
 def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
     (dNames tNames : List Name) (t : ETm) : Except V2ElabErr SExpr :=
+  let dimS (dNames : List Name) (r : EDim) : Except V2ElabErr SDim :=
+    match edimCaptured dNames r with
+    | some nm => .error (.nameCapture mod decl sp nm)
+    | none => .ok (edimToSDim dNames r)
+  let cofS (dNames : List Name) (φ : ECof) : Except V2ElabErr SCof :=
+    match ecofCaptured dNames φ with
+    | some nm => .error (.nameCapture mod decl sp nm)
+    | none => .ok (ecofToSCof dNames φ)
   let rec go (dNames tNames : List Name) : ETm → Except V2ElabErr SExpr
+    | .leaf (.gvar none nm ls) =>
+        -- An unqualified global printed under a local binder of the same name would be captured.
+        if tNames.any (fun n => nameEq n nm) then .error (.nameCapture mod decl sp nm)
+        else eleafToSExpr mod decl sp st (.gvar none nm ls)
     | .leaf l => eleafToSExpr mod decl sp st l
     | .unOp op a => do return eunOpToSExpr op (← go dNames tNames a)
     | .binOp op a b => do return ebinOpToSExpr op (← go dNames tNames a) (← go dNames tNames b)
-    | .lvar idx => .ok (.var (tNames.getD idx ['_', 'v']))
-    | .loop r => .ok (.loop (edimToSDim dNames r))
-    | .merid a r => do return .merid (← go dNames tNames a) (edimToSDim dNames r)
-    | .squash x y r => do return .squash (← go dNames tNames x) (← go dNames tNames y) (edimToSDim dNames r)
+    | .lvar idx =>
+        if nameShadowedAt tNames idx then .error (.nameCapture mod decl sp (tNames.getD idx []))
+        else .ok (.var (tNames.getD idx ['_', 'v']))
+    | .loop r => do return .loop (← dimS dNames r)
+    | .merid a r => do return .merid (← go dNames tNames a) (← dimS dNames r)
+    | .squash x y r => do return .squash (← go dNames tNames x) (← go dNames tNames y) (← dimS dNames r)
     | .pi _ x A B => do return .pi x (← go dNames tNames A) (← go dNames (x :: tNames) B)
     | .sigma x A B => do return .sigma x (← go dNames tNames A) (← go dNames (x :: tNames) B)
     | .pathP i A a0 a1 => do
@@ -1336,39 +1381,39 @@ def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
     | .cId a a0 a1 => do
         return .cId (← go dNames tNames a) (← go dNames tNames a0) (← go dNames tNames a1)
     | .idIn φ p => do
-        return .idIn (ecofToSCof dNames φ) (← go dNames tNames p)
+        return .idIn (← cofS dNames φ) (← go dNames tNames p)
     | .lam x A b => do return .lam x (← go dNames tNames A) (← go dNames (x :: tNames) b)
     | .plam i b => do return .plam i (← go (i :: dNames) tNames b)
-    | .papp p r => do return .papp (← go dNames tNames p) (edimToSDim dNames r)
+    | .papp p r => do return .papp (← go dNames tNames p) (← dimS dNames r)
     | .split φ a ψ b => do
-        return .split (ecofToSCof dNames φ) (← go dNames tNames a) (ecofToSCof dNames ψ) (← go dNames tNames b)
+        return .split (← cofS dNames φ) (← go dNames tNames a) (← cofS dNames ψ) (← go dNames tNames b)
     | .glue φ T e B => do
-        return .glue (ecofToSCof dNames φ) (← go dNames tNames T) (← go dNames tNames e) (← go dNames tNames B)
+        return .glue (← cofS dNames φ) (← go dNames tNames T) (← go dNames tNames e) (← go dNames tNames B)
     | .cGlue φ a e b => do
-        return .cGlue (ecofToSCof dNames φ) (← go dNames tNames a) (← go dNames tNames e) (← go dNames tNames b)
+        return .cGlue (← cofS dNames φ) (← go dNames tNames a) (← go dNames tNames e) (← go dNames tNames b)
     | .glueTm φ T e u B a => do
-        return .glueTm (ecofToSCof dNames φ) (← go dNames tNames T) (← go dNames tNames e)
+        return .glueTm (← cofS dNames φ) (← go dNames tNames T) (← go dNames tNames e)
           (← go dNames tNames u) (← go dNames tNames B) (← go dNames tNames a)
     | .unglue φ e B g => do
-        return .unglue (ecofToSCof dNames φ) (← go dNames tNames e) (← go dNames tNames B) (← go dNames tNames g)
+        return .unglue (← cofS dNames φ) (← go dNames tNames e) (← go dNames tNames B) (← go dNames tNames g)
     | .com i A r r' φ j u b => do
-        return .com i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
-          (ecofToSCof dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
+        return .com i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r')
+          (← cofS dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
     | .fhcom A r r' φ j u b => do
-        return .fhcom (← go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
-          (ecofToSCof dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
+        return .fhcom (← go dNames tNames A) (← dimS dNames r) (← dimS dNames r')
+          (← cofS dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
     | .coe i A r r' b => do
-        return .coe i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
+        return .coe i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
     | .coeSusp i A r r' b => do
-        return .coeSusp i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
+        return .coeSusp i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
     | .coeTrunc i A r r' b => do
-        return .coeTrunc i (← go (i :: dNames) tNames A) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
+        return .coeTrunc i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
     | .coeId i A a0 a1 r r' b => do
         return .coeId i (← go (i :: dNames) tNames A) (← go (i :: dNames) tNames a0)
-          (← go (i :: dNames) tNames a1) (edimToSDim dNames r) (edimToSDim dNames r') (← go dNames tNames b)
+          (← go (i :: dNames) tNames a1) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
     | .hcom A r r' φ j u b => do
-        return .hcom (← go dNames tNames A) (edimToSDim dNames r) (edimToSDim dNames r')
-          (ecofToSCof dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
+        return .hcom (← go dNames tNames A) (← dimS dNames r) (← dimS dNames r')
+          (← cofS dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
     | .emptyRec x C u => do return .emptyRec x (← go dNames (x :: tNames) C) (← go dNames tNames u)
     | .boolRec x C u u0 u1 => do
         return .boolRec x (← go dNames (x :: tNames) C) (← go dNames tNames u)

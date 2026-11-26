@@ -331,8 +331,9 @@ print(f"    OK: Scanned {len(mainline_files)} mainline Lean files (0 hygiene/DAG
 PY
 bash scripts/test-verify-gates.sh
 
-echo "==> [6/7] Running native extraction integration test (tests/extraction.sh)"
+echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"
 bash tests/extraction.sh
+bash tests/boundaries.sh
 
 echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, and Python bridge syntax"
 git diff --check

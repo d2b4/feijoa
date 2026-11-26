@@ -135,32 +135,9 @@ structure ValCtx where
   letEnv : List (Name × V2Expr)
   selfDecl? : Option SelfDeclInfo
   recCtx : Option RecCtx
-
-/-- Bind one top-level declaration parameter (keeping `selfDecl?` live unless `x` shadows `selfFn`). -/
-def ValCtx.bindParam (ctx : ValCtx) (x : Name) : ValCtx :=
-  { ctx with
-    tctx := x :: ctx.tctx
-    letEnv := ctx.letEnv.filter (fun p => !nameEq p.1 x)
-    selfDecl? := ctx.selfDecl?.bind fun sd => if nameEq x sd.selfFn then none else some sd }
-
-/-- Bind a local variable inside an expression body:
-    - shadows any outer `let` entry for `x` (closing zeta-capture attacks),
-    - removes `x` from `selfDecl?.liveParams` (or clears `selfDecl?` if `x = selfFn`),
-    - invalidates `recCtx` if `x` shadows `selfFn`, `recVar`, `ihVar`, or any non-scrutinee param. -/
-def ValCtx.bindVar (ctx : ValCtx) (x : Name) : ValCtx :=
-  { ctx with
-    tctx := x :: ctx.tctx
-    letEnv := ctx.letEnv.filter (fun p => !nameEq p.1 x)
-    selfDecl? := ctx.selfDecl?.bind fun sd =>
-      if nameEq x sd.selfFn then none
-      else some { sd with liveParams := sd.liveParams.filter (fun p => !nameEq p x) }
-    recCtx := ctx.recCtx.bind fun rc =>
-      if nameEq x rc.selfFn || nameEq x rc.recVar || nameEq x rc.ihVar ||
-         (memName x rc.allParams && !nameEq x rc.scrutName) then none
-      else some rc }
-
-def ValCtx.bindLet (ctx : ValCtx) (x : Name) (e : V2Expr) : ValCtx := { ctx with letEnv := (x, e) :: ctx.letEnv }
-def ValCtx.withRec (ctx : ValCtx) (rc : Option RecCtx) : ValCtx := { ctx with recCtx := rc }
+  /-- Zeta-`let` names in `V2` scope whose expansion a later binder would capture.
+      They have no `V1` binder and may no longer be expanded, so nothing matches them. -/
+  blocked : List Name
 
 /-- Exact 1-to-1 structural self-call argument check: `v2Args` must match `params` in length,
     passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other parameter slot. -/
@@ -350,6 +327,161 @@ def letEnvVarFree (v : Name) : List (Name × V2Expr) → Bool
   | [] => false
   | (_, e) :: rest => v2VarFree v e || letEnvVarFree v rest
 
+/-! ### Binder hygiene for zeta-expanded `let` (defects `D4`–`D5`, 2026-11-26 review)
+
+`V2Matches` relates *named* terms. A zeta-expanded `let` has no `V1` binder, so every binder
+the `V1` side introduces is checked against the `let` environment:
+
+- an entry *named* like a new term binder is shadowed and dropped (the `V2` name now means the binder);
+- an entry whose right-hand side *mentions* the new term or dimension binder can no longer be
+  expanded under it (the expansion would capture), so its name moves to `blocked`;
+- an active or `blocked` zeta-`let` name is never matched by name (`nameMatchable`).
+
+`v2DimOccurs` is deliberately conservative: it ignores dimension binders inside the
+right-hand side, which can only block more expansions. -/
+
+def v2LeafDimOccurs (d : Name) : V2Leaf → Bool
+  | .loop r => sDimHasVar d r
+  | _ => false
+
+def v2UnOpDimOccurs (d : Name) : V2UnOp → Bool
+  | .papp r | .merid r => sDimHasVar d r
+  | .idIn φ => sCofHasDim d φ
+  | _ => false
+
+def v2BinOpDimOccurs (d : Name) : V2BinOp → Bool
+  | .squash r => sDimHasVar d r
+  | _ => false
+
+mutual
+  /-- Conservative check that dimension name `d` is mentioned anywhere in a `V2Expr`. -/
+  def v2DimOccurs (d : Name) : V2Expr → Bool
+    | .leaf k => v2LeafDimOccurs d k
+    | .unOp op a => v2UnOpDimOccurs d op || v2DimOccurs d a
+    | .binOp op a b => v2BinOpDimOccurs d op || v2DimOccurs d a || v2DimOccurs d b
+    | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ | .hole _ => false
+    | .byTactics _ => true
+    | .plam _ a => v2DimOccurs d a
+    | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
+    | .arrow a b | .prod a b | .app a b | .eqPath a b =>
+        v2DimOccurs d a || v2DimOccurs d b
+    | .lam _ A? b => v2OptDimOccurs d A? || v2DimOccurs d b
+    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c =>
+        v2DimOccurs d a || v2DimOccurs d b || v2DimOccurs d c
+    | .split φ a ψ b => sCofHasDim d φ || sCofHasDim d ψ || v2DimOccurs d a || v2DimOccurs d b
+    | .glue φ a b c | .cGlue φ a b c | .unglue φ a b c =>
+        sCofHasDim d φ || v2DimOccurs d a || v2DimOccurs d b || v2DimOccurs d c
+    | .glueTm φ a b c e f =>
+        sCofHasDim d φ || v2DimOccurs d a || v2DimOccurs d b || v2DimOccurs d c ||
+        v2DimOccurs d e || v2DimOccurs d f
+    | .com _ a r r' φ _ b c | .fhcom a r r' φ _ b c | .hcom a r r' φ _ b c =>
+        sDimHasVar d r || sDimHasVar d r' || sCofHasDim d φ ||
+        v2DimOccurs d a || v2DimOccurs d b || v2DimOccurs d c
+    | .coe _ a r r' b | .coeSusp _ a r r' b | .coeTrunc _ a r r' b =>
+        sDimHasVar d r || sDimHasVar d r' || v2DimOccurs d a || v2DimOccurs d b
+    | .coeId _ a b c r r' e =>
+        sDimHasVar d r || sDimHasVar d r' ||
+        v2DimOccurs d a || v2DimOccurs d b || v2DimOccurs d c || v2DimOccurs d e
+    | .emptyRec m? t => v2MotiveDimOccurs d m? || v2DimOccurs d t
+    | .boolRec m? t u0 u1 =>
+        v2MotiveDimOccurs d m? || v2DimOccurs d t || v2DimOccurs d u0 || v2DimOccurs d u1
+    | .natRec m? z _ _ s t =>
+        v2MotiveDimOccurs d m? || v2DimOccurs d z || v2DimOccurs d s || v2DimOccurs d t
+    | .sumRec m? _ u _ w t =>
+        v2MotiveDimOccurs d m? || v2DimOccurs d u || v2DimOccurs d w || v2DimOccurs d t
+    | .listRec m? z _ _ _ c xs =>
+        v2MotiveDimOccurs d m? || v2DimOccurs d z || v2DimOccurs d c || v2DimOccurs d xs
+    | .s1Rec m? b _ l sc =>
+        v2MotiveDimOccurs d m? || v2DimOccurs d b || v2DimOccurs d l || v2DimOccurs d sc
+    | .suspRec m? nT sT _ _ m sc =>
+        v2MotiveDimOccurs d m? || v2DimOccurs d nT || v2DimOccurs d sT ||
+        v2DimOccurs d m || v2DimOccurs d sc
+    | .truncRec m? _ f sq sc =>
+        v2MotiveDimOccurs d m? || v2DimOccurs d f || v2DimOccurs d sq || v2DimOccurs d sc
+    | .idRec _ _ C A a0 dT e =>
+        v2DimOccurs d C || v2DimOccurs d A || v2DimOccurs d a0 || v2DimOccurs d dT || v2DimOccurs d e
+    | .letIn _ ty? e body => v2OptDimOccurs d ty? || v2DimOccurs d e || v2DimOccurs d body
+    | .matchExpr sc m? brs => v2DimOccurs d sc || v2MotiveDimOccurs d m? || v2BranchesDimOccurs d brs
+
+  def v2OptDimOccurs (d : Name) : Option V2Expr → Bool
+    | none => false
+    | some e => v2DimOccurs d e
+
+  def v2MotiveDimOccurs (d : Name) : Option (Name × V2Expr) → Bool
+    | none => false
+    | some (_, C) => v2DimOccurs d C
+
+  def v2BranchesDimOccurs (d : Name) : List (V2Pat × V2Expr) → Bool
+    | [] => false
+    | (_, b) :: rest => v2DimOccurs d b || v2BranchesDimOccurs d rest
+end
+
+/-- Zeta-`let` entries that stay expandable under a new term binder `x`. -/
+def letEnvKeepVar (x : Name) (env : List (Name × V2Expr)) : List (Name × V2Expr) :=
+  env.filter (fun p => !nameEq p.1 x && !v2VarFree x p.2)
+
+/-- Names of zeta-`let` entries whose expansion under a new term binder `x` would capture `x`. -/
+def letEnvCapturedVar (x : Name) (env : List (Name × V2Expr)) : List Name :=
+  (env.filter (fun p => !nameEq p.1 x && v2VarFree x p.2)).map (·.1)
+
+/-- Blocked names after a new term binder or `let` named `x`: newly captured entries are added,
+    and `x` itself is removed because the `V2` name is rebound. -/
+def blockedAfterVar (x : Name) (captured blocked : List Name) : List Name :=
+  (captured ++ blocked).filter (fun b => !nameEq b x)
+
+/-- Bind one top-level declaration parameter (keeping `selfDecl?` live unless `x` shadows `selfFn`). -/
+def ValCtx.bindParam (ctx : ValCtx) (x : Name) : ValCtx :=
+  { ctx with
+    tctx := x :: ctx.tctx
+    letEnv := letEnvKeepVar x ctx.letEnv
+    blocked := blockedAfterVar x (letEnvCapturedVar x ctx.letEnv) ctx.blocked
+    selfDecl? := ctx.selfDecl?.bind fun sd => if nameEq x sd.selfFn then none else some sd }
+
+/-- Bind a local variable inside an expression body:
+    - shadows any outer `let` entry for `x` and blocks every `let` whose right-hand side mentions `x`
+      (closing zeta-capture attacks),
+    - removes `x` from `selfDecl?.liveParams` (or clears `selfDecl?` if `x = selfFn`),
+    - invalidates `recCtx` if `x` shadows `selfFn`, `recVar`, `ihVar`, or any non-scrutinee param. -/
+def ValCtx.bindVar (ctx : ValCtx) (x : Name) : ValCtx :=
+  { ctx with
+    tctx := x :: ctx.tctx
+    letEnv := letEnvKeepVar x ctx.letEnv
+    blocked := blockedAfterVar x (letEnvCapturedVar x ctx.letEnv) ctx.blocked
+    selfDecl? := ctx.selfDecl?.bind fun sd =>
+      if nameEq x sd.selfFn then none
+      else some { sd with liveParams := sd.liveParams.filter (fun p => !nameEq p x) }
+    recCtx := ctx.recCtx.bind fun rc =>
+      if nameEq x rc.selfFn || nameEq x rc.recVar || nameEq x rc.ihVar ||
+         (memName x rc.allParams && !nameEq x rc.scrutName) then none
+      else some rc }
+
+/-- Enter a dimension binder `i`: every zeta-`let` whose right-hand side mentions `i` is blocked. -/
+def ValCtx.bindDim (ctx : ValCtx) (i : Name) : ValCtx :=
+  { ctx with
+    letEnv := ctx.letEnv.filter (fun p => !v2DimOccurs i p.2)
+    blocked := (ctx.letEnv.filter (fun p => v2DimOccurs i p.2)).map (·.1) ++ ctx.blocked }
+
+/-- Enter the body of a zeta-expanded `let x := e`. The `V2` name `x` is rebound, so it shadows
+    the enclosing declaration, its parameters and the recursion variables exactly as a binder does. -/
+def ValCtx.bindLet (ctx : ValCtx) (x : Name) (e : V2Expr) : ValCtx :=
+  { ctx with
+    letEnv := (x, e) :: ctx.letEnv
+    blocked := blockedAfterVar x [] ctx.blocked
+    selfDecl? := ctx.selfDecl?.bind fun sd =>
+      if nameEq x sd.selfFn then none
+      else some { sd with liveParams := sd.liveParams.filter (fun p => !nameEq p x) }
+    recCtx := ctx.recCtx.bind fun rc =>
+      if nameEq x rc.selfFn || nameEq x rc.recVar || nameEq x rc.ihVar ||
+         (memName x rc.allParams && !nameEq x rc.scrutName) then none
+      else some rc }
+
+def ValCtx.withRec (ctx : ValCtx) (rc : Option RecCtx) : ValCtx := { ctx with recCtx := rc }
+
+/-- A `V2` variable may be matched *by name* only if the name is neither an active zeta-`let`
+    (which has no `V1` binder) nor a `let` whose expansion a later binder invalidated. -/
+def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
+  (lookupLet x ctx.letEnv).isNone && !memName x ctx.blocked
+
 /-! ## 3. Declarative Skeleton Correspondence (`V2Matches`, `V2DeclMatches`, `V2ModsMatch`) -/
 
 mutual
@@ -391,6 +523,7 @@ mutual
         V2Matches ctx a a' → V2Matches ctx b b' → V2Matches ctx (.binOp op a b) v1
     -- Variables, explicit overrides, zeta-expanded lets, and implicit-slot global spines
     | varSame {ctx x lvls? v1Lvls} :
+        nameMatchable ctx x = true →
         lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
           (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls = true →
         V2Matches ctx (.var x lvls?) (.var x v1Lvls)
@@ -398,6 +531,7 @@ mutual
         lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls = true →
         V2Matches ctx (.qvar m x lvls?) (.qvar m x v1Lvls)
     | noImpVarSame {ctx x lvls? v1Lvls} :
+        nameMatchable ctx x = true →
         lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
           (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls = true →
         V2Matches ctx (.noImpVar x lvls?) (.var x v1Lvls)
@@ -413,6 +547,7 @@ mutual
         collectSApp v1Expr = (.var g v1Lvls, v1Args) →
         memName g ctx.tctx = false →
         lookupLet g ctx.letEnv = none →
+        memName g ctx.blocked = false →
         lvlsMatch false (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods g) lvls? v1Lvls = true →
         V2ArgsMatch ctx (lookupMetaModes ctx.metaEnv ctx.curMod ctx.impMods g) v2Args v1Args →
         V2Matches ctx v2Expr v1Expr
@@ -442,17 +577,17 @@ mutual
     | sigmaCode {ctx x A B a b} : V2Matches ctx A a → V2Matches (ctx.bindVar x) B b →
         V2Matches ctx (.sigma x A B) (.cSigma x a b)
     | pathP {ctx i A a0 a1 A' a0' a1'} :
-        V2Matches ctx A A' → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
+        V2Matches (ctx.bindDim i) A A' → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
         V2Matches ctx (.pathP i A a0 a1) (.pathP i A' a0' a1')
     | pathPCode {ctx i A a0 a1 a a0' a1'} :
-        V2Matches ctx A a → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
+        V2Matches (ctx.bindDim i) A a → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
         V2Matches ctx (.pathP i A a0 a1) (.cPathP i a a0' a1')
     | cPi {ctx x a b a' b'} : V2Matches ctx a a' → V2Matches (ctx.bindVar x) b b' →
         V2Matches ctx (.cPi x a b) (.cPi x a' b')
     | cSigma {ctx x a b a' b'} : V2Matches ctx a a' → V2Matches (ctx.bindVar x) b b' →
         V2Matches ctx (.cSigma x a b) (.cSigma x a' b')
     | cPathP {ctx i a a0 a1 a' a0' a1'} :
-        V2Matches ctx a a' → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
+        V2Matches (ctx.bindDim i) a a' → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
         V2Matches ctx (.cPathP i a a0 a1) (.cPathP i a' a0' a1')
     | id {ctx A a0 a1 A' a0' a1'} :
         V2Matches ctx A A' → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
@@ -492,7 +627,7 @@ mutual
         letEnvVarFree x' ctx.letEnv = false →
         V2OptMatch ctx A? A' → V2Matches (ctx.bindVar x') body body' →
         V2Matches ctx (.lam ['_'] A? body) (.lam x' A' body')
-    | plam {ctx i t t'} : V2Matches ctx t t' → V2Matches ctx (.plam i t) (.plam i t')
+    | plam {ctx i t t'} : V2Matches (ctx.bindDim i) t t' → V2Matches ctx (.plam i t) (.plam i t')
     -- Cubical operations & Glue
     | split {ctx φ t ψ u t' u'} : V2Matches ctx t t' → V2Matches ctx u u' →
         V2Matches ctx (.split φ t ψ u) (.split φ t' ψ u')
@@ -510,25 +645,26 @@ mutual
         V2Matches ctx e e' → V2Matches ctx B B' → V2Matches ctx g g' →
         V2Matches ctx (.unglue φ e B g) (.unglue φ e' B' g')
     | com {ctx i A r r' φ j t b A' t' b'} :
-        V2Matches ctx A A' → V2Matches ctx t t' → V2Matches ctx b b' →
+        V2Matches (ctx.bindDim i) A A' → V2Matches (ctx.bindDim j) t t' → V2Matches ctx b b' →
         V2Matches ctx (.com i A r r' φ j t b) (.com i A' r r' φ j t' b')
     | fhcom {ctx A r r' φ j t b A' t' b'} :
-        V2Matches ctx A A' → V2Matches ctx t t' → V2Matches ctx b b' →
+        V2Matches ctx A A' → V2Matches (ctx.bindDim j) t t' → V2Matches ctx b b' →
         V2Matches ctx (.fhcom A r r' φ j t b) (.fhcom A' r r' φ j t' b')
     | coe {ctx i A r r' b A' b'} :
-        V2Matches ctx A A' → V2Matches ctx b b' →
+        V2Matches (ctx.bindDim i) A A' → V2Matches ctx b b' →
         V2Matches ctx (.coe i A r r' b) (.coe i A' r r' b')
     | coeSusp {ctx i A r r' b A' b'} :
-        V2Matches ctx A A' → V2Matches ctx b b' →
+        V2Matches (ctx.bindDim i) A A' → V2Matches ctx b b' →
         V2Matches ctx (.coeSusp i A r r' b) (.coeSusp i A' r r' b')
     | coeTrunc {ctx i A r r' b A' b'} :
-        V2Matches ctx A A' → V2Matches ctx b b' →
+        V2Matches (ctx.bindDim i) A A' → V2Matches ctx b b' →
         V2Matches ctx (.coeTrunc i A r r' b) (.coeTrunc i A' r r' b')
     | coeId {ctx i A a0 a1 r r' b A' a0' a1' b'} :
-        V2Matches ctx A A' → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' → V2Matches ctx b b' →
+        V2Matches (ctx.bindDim i) A A' → V2Matches (ctx.bindDim i) a0 a0' →
+        V2Matches (ctx.bindDim i) a1 a1' → V2Matches ctx b b' →
         V2Matches ctx (.coeId i A a0 a1 r r' b) (.coeId i A' a0' a1' r r' b')
     | hcom {ctx A r r' φ j t b A' t' b'} :
-        V2Matches ctx A A' → V2Matches ctx t t' → V2Matches ctx b b' →
+        V2Matches ctx A A' → V2Matches (ctx.bindDim j) t t' → V2Matches ctx b b' →
         V2Matches ctx (.hcom A r r' φ j t b) (.hcom A' r r' φ j t' b')
     -- Core eliminators
     | emptyRec {ctx m? t x C' t'} : V2MotiveMatch ctx m? x C' → V2Matches ctx t t' →
@@ -546,10 +682,11 @@ mutual
         V2Matches ctx z z' → V2Matches (((ctx.bindVar h).bindVar t).bindVar r) c c' →
         V2Matches ctx xs xs' → V2Matches ctx (.listRec m? z h t r c xs) (.listRec x C' z' h t r c' xs')
     | s1Rec {ctx m? b i l sc x C' b' l' sc'} : V2MotiveMatch ctx m? x C' →
-        V2Matches ctx b b' → V2Matches ctx l l' → V2Matches ctx sc sc' →
+        V2Matches ctx b b' → V2Matches (ctx.bindDim i) l l' → V2Matches ctx sc sc' →
         V2Matches ctx (.s1Rec m? b i l sc) (.s1Rec x C' b' i l' sc')
     | suspRec {ctx m? nT sT a i m sc x C' nT' sT' m' sc'} : V2MotiveMatch ctx m? x C' →
-        V2Matches ctx nT nT' → V2Matches ctx sT sT' → V2Matches (ctx.bindVar a) m m' → V2Matches ctx sc sc' →
+        V2Matches ctx nT nT' → V2Matches ctx sT sT' → V2Matches ((ctx.bindVar a).bindDim i) m m' →
+        V2Matches ctx sc sc' →
         V2Matches ctx (.suspRec m? nT sT a i m sc) (.suspRec x C' nT' sT' a i m' sc')
     | truncRec {ctx m? a f sq sc x C' f' sq' sc'} : V2MotiveMatch ctx m? x C' →
         V2Matches (ctx.bindVar a) f f' → V2Matches ctx sq sq' → V2Matches ctx sc sc' →
@@ -575,11 +712,13 @@ mutual
         V2Matches ctx sc sc' → V2Matches ctx u0 u0' → V2Matches ctx u1 u1' →
         V2Matches ctx (.matchExpr sc m? [(.pTrue, u0), (.pFalse, u1)]) (.boolRec x C' sc' u0' u1')
     | matchNat {ctx sc m? z k s x C' z' r s' sc'} :
+        v2VarFree r s = false →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
         V2Matches ((ctx.bindVar k).bindVar r) s s' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
     | matchNatRec {ctx sd scrutName m? z k s x C' z' r s' sc'} :
+        v2VarFree r s = false →
         ctx.selfDecl? = some sd → memName scrutName sd.liveParams = true →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
         V2Matches (((ctx.bindVar k).bindVar r).withRec
@@ -590,11 +729,13 @@ mutual
         V2Matches (ctx.bindVar a) u u' → V2Matches (ctx.bindVar b) v v' → V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pInl a, u), (.pInr b, v)]) (.sumRec x C' a u' b v' sc')
     | matchList {ctx sc m? z h t c x C' z' r c' sc'} :
+        v2VarFree r c = false →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
         V2Matches (((ctx.bindVar h).bindVar t).bindVar r) c c' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
     | matchListRec {ctx sd scrutName m? z h t c x C' z' r c' sc'} :
+        v2VarFree r c = false →
         ctx.selfDecl? = some sd → memName scrutName sd.liveParams = true →
         V2MotiveMatch ctx m? x C' → V2Matches ctx z z' →
         V2Matches ((((ctx.bindVar h).bindVar t).bindVar r).withRec
@@ -602,10 +743,11 @@ mutual
         V2Matches ctx (.var scrutName none) sc' →
         V2Matches ctx (.matchExpr (.var scrutName none) m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
     | matchS1 {ctx sc m? b i l x C' b' l' sc'} : V2MotiveMatch ctx m? x C' →
-        V2Matches ctx b b' → V2Matches ctx l l' → V2Matches ctx sc sc' →
+        V2Matches ctx b b' → V2Matches (ctx.bindDim i) l l' → V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pBase, b), (.pLoop i, l)]) (.s1Rec x C' b' i l' sc')
     | matchSusp {ctx sc m? nT sT a i m x C' nT' sT' m' sc'} : V2MotiveMatch ctx m? x C' →
-        V2Matches ctx nT nT' → V2Matches ctx sT sT' → V2Matches (ctx.bindVar a) m m' → V2Matches ctx sc sc' →
+        V2Matches ctx nT nT' → V2Matches ctx sT sT' → V2Matches ((ctx.bindVar a).bindDim i) m m' →
+        V2Matches ctx sc sc' →
         V2Matches ctx (.matchExpr sc m? [(.pNorth, nT), (.pSouth, sT), (.pMerid a i, m)])
           (.suspRec x C' nT' sT' a i m' sc')
     | matchTrunc {ctx sc m? a f sq x C' f' sq' sc'} : V2MotiveMatch ctx m? x C' →
@@ -630,8 +772,8 @@ def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
     (d2 : V2Decl) (d1 : SDecl) : Prop :=
   let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d2.params.map (·.name)
-  let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none, none⟩
-  let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩
+  let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none, none, []⟩
+  let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none, []⟩
   d2.kind = d1.kind ∧ d2.name = d1.name ∧ d2.levelParams = d1.levelParams ∧
   d2.hasNamedHole = false ∧
   V2ParamsTyMatch tyCtx d2.params d2.retTy d1.ty ∧
@@ -733,7 +875,7 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .binOp op a b => match binOpUnwrap op v1 with | some (a', b') => go ctx a a' && go ctx b b' | none => false
   | .var x lvls? => match v1 with
       | .var x' v1Lvls =>
-          nameEq x x' &&
+          nameEq x x' && nameMatchable ctx x &&
           lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
             (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
       | _ => false
@@ -744,7 +886,7 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
       | _ => false
   | .noImpVar x lvls? => match v1 with
       | .var x' v1Lvls =>
-          nameEq x x' &&
+          nameEq x x' && nameMatchable ctx x &&
           lvlsMatch (memName x ctx.tctx || (lookupLet x ctx.letEnv).isSome)
             (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
       | _ => false
@@ -762,13 +904,13 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
       | .cSigma x' a b => nameEq x x' && go ctx A a && go (ctx.bindVar x) B b
       | _ => false
   | .pathP i A a0 a1 => match v1 with
-      | .pathP i' A' a0' a1' => nameEq i i' && go ctx A A' && go ctx a0 a0' && go ctx a1 a1'
-      | .cPathP i' a a0' a1' => nameEq i i' && go ctx A a && go ctx a0 a0' && go ctx a1 a1'
+      | .pathP i' A' a0' a1' => nameEq i i' && go (ctx.bindDim i) A A' && go ctx a0 a0' && go ctx a1 a1'
+      | .cPathP i' a a0' a1' => nameEq i i' && go (ctx.bindDim i) A a && go ctx a0 a0' && go ctx a1 a1'
       | _ => false
   | .cPi x a b => match v1 with | .cPi x' a' b' => nameEq x x' && go ctx a a' && go (ctx.bindVar x) b b' | _ => false
   | .cSigma x a b => match v1 with | .cSigma x' a' b' => nameEq x x' && go ctx a a' && go (ctx.bindVar x) b b' | _ => false
   | .cPathP i a a0 a1 => match v1 with
-      | .cPathP i' a' a0' a1' => nameEq i i' && go ctx a a' && go ctx a0 a0' && go ctx a1 a1'
+      | .cPathP i' a' a0' a1' => nameEq i i' && go (ctx.bindDim i) a a' && go ctx a0 a0' && go ctx a1 a1'
       | _ => false
   | .id A a0 a1 => match v1 with
       | .id A' a0' a1' => go ctx A A' && go ctx a0 a0' && go ctx a1 a1'
@@ -799,7 +941,7 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
            checkOpt go ctx A? A' && go (ctx.bindVar x') body body')
       | _ => false
   | .app _ _ => false
-  | .plam i t => match v1 with | .plam i' t' => nameEq i i' && go ctx t t' | _ => false
+  | .plam i t => match v1 with | .plam i' t' => nameEq i i' && go (ctx.bindDim i) t t' | _ => false
   | .split φ t ψ u => match v1 with
       | .split φ' t' ψ' u' => decide (φ = φ') && decide (ψ = ψ') && go ctx t t' && go ctx u u'
       | _ => false
@@ -819,31 +961,31 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .com i A r r' φ j t b => match v1 with
       | .com i' A' r0 r1 φ' j' t' b' =>
           nameEq i i' && nameEq j j' && decide (r = r0) && decide (r' = r1) &&
-          decide (φ = φ') && go ctx A A' && go ctx t t' && go ctx b b'
+          decide (φ = φ') && go (ctx.bindDim i) A A' && go (ctx.bindDim j) t t' && go ctx b b'
       | _ => false
   | .fhcom A r r' φ j t b => match v1 with
       | .fhcom A' r0 r1 φ' j' t' b' =>
           nameEq j j' && decide (r = r0) && decide (r' = r1) &&
-          decide (φ = φ') && go ctx A A' && go ctx t t' && go ctx b b'
+          decide (φ = φ') && go ctx A A' && go (ctx.bindDim j) t t' && go ctx b b'
       | _ => false
   | .coe i A r r' b => match v1 with
-      | .coe i' A' r0 r1 b' => nameEq i i' && decide (r = r0) && decide (r' = r1) && go ctx A A' && go ctx b b'
+      | .coe i' A' r0 r1 b' => nameEq i i' && decide (r = r0) && decide (r' = r1) && go (ctx.bindDim i) A A' && go ctx b b'
       | _ => false
   | .coeSusp i A r r' b => match v1 with
-      | .coeSusp i' A' r0 r1 b' => nameEq i i' && decide (r = r0) && decide (r' = r1) && go ctx A A' && go ctx b b'
+      | .coeSusp i' A' r0 r1 b' => nameEq i i' && decide (r = r0) && decide (r' = r1) && go (ctx.bindDim i) A A' && go ctx b b'
       | _ => false
   | .coeTrunc i A r r' b => match v1 with
-      | .coeTrunc i' A' r0 r1 b' => nameEq i i' && decide (r = r0) && decide (r' = r1) && go ctx A A' && go ctx b b'
+      | .coeTrunc i' A' r0 r1 b' => nameEq i i' && decide (r = r0) && decide (r' = r1) && go (ctx.bindDim i) A A' && go ctx b b'
       | _ => false
   | .coeId i A a0 a1 r r' b => match v1 with
       | .coeId i' A' a0' a1' r0 r1 b' =>
           nameEq i i' && decide (r = r0) && decide (r' = r1) &&
-          go ctx A A' && go ctx a0 a0' && go ctx a1 a1' && go ctx b b'
+          go (ctx.bindDim i) A A' && go (ctx.bindDim i) a0 a0' && go (ctx.bindDim i) a1 a1' && go ctx b b'
       | _ => false
   | .hcom A r r' φ j t b => match v1 with
       | .hcom A' r0 r1 φ' j' t' b' =>
           nameEq j j' && decide (r = r0) && decide (r' = r1) &&
-          decide (φ = φ') && go ctx A A' && go ctx t t' && go ctx b b'
+          decide (φ = φ') && go ctx A A' && go (ctx.bindDim j) t t' && go ctx b b'
       | _ => false
   | .emptyRec m? t => match v1 with
       | .emptyRec x C' t' => checkMotive go ctx m? x C' && go ctx t t'
@@ -868,12 +1010,12 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
       | _ => false
   | .s1Rec m? b i l sc => match v1 with
       | .s1Rec x C' b' i' l' sc' =>
-          nameEq i i' && checkMotive go ctx m? x C' && go ctx b b' && go ctx l l' && go ctx sc sc'
+          nameEq i i' && checkMotive go ctx m? x C' && go ctx b b' && go (ctx.bindDim i) l l' && go ctx sc sc'
       | _ => false
   | .suspRec m? nT sT a i m sc => match v1 with
       | .suspRec x C' nT' sT' a' i' m' sc' =>
           nameEq a a' && nameEq i i' && checkMotive go ctx m? x C' &&
-          go ctx nT nT' && go ctx sT sT' && go (ctx.bindVar a) m m' && go ctx sc sc'
+          go ctx nT nT' && go ctx sT sT' && go ((ctx.bindVar a).bindDim i) m m' && go ctx sc sc'
       | _ => false
   | .truncRec m? a f sq sc => match v1 with
       | .truncRec x C' a' f' sq' sc' =>
@@ -905,7 +1047,8 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
                 memName scrutName sd.liveParams &&
                 go (((ctx.bindVar k).bindVar r).withRec
                   (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)) s s'
-            | _, _ => false)
+            | _, _ => false) &&
+          !v2VarFree r s
       | [(.pInl a, u), (.pInr b, v)], .sumRec x C' a' u' b' v' sc' =>
           nameEq a a' && nameEq b b' && checkMotive go ctx m? x C' &&
           go (ctx.bindVar a) u u' && go (ctx.bindVar b) v v' && go ctx sc sc'
@@ -917,12 +1060,13 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
                 memName scrutName sd.liveParams &&
                 go ((((ctx.bindVar h).bindVar t).bindVar r).withRec
                   (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)) c c'
-            | _, _ => false)
+            | _, _ => false) &&
+          !v2VarFree r c
       | [(.pBase, b), (.pLoop i, l)], .s1Rec x C' b' i' l' sc' =>
-          nameEq i i' && checkMotive go ctx m? x C' && go ctx b b' && go ctx l l' && go ctx sc sc'
+          nameEq i i' && checkMotive go ctx m? x C' && go ctx b b' && go (ctx.bindDim i) l l' && go ctx sc sc'
       | [(.pNorth, nT), (.pSouth, sT), (.pMerid a i, m)], .suspRec x C' nT' sT' a' i' m' sc' =>
           nameEq a a' && nameEq i i' && checkMotive go ctx m? x C' &&
-          go ctx nT nT' && go ctx sT sT' && go (ctx.bindVar a) m m' && go ctx sc sc'
+          go ctx nT nT' && go ctx sT sT' && go ((ctx.bindVar a).bindDim i) m m' && go ctx sc sc'
       | [(.pInTrunc a, f), (.pSquash, sq)], .truncRec x C' a' f' sq' sc' =>
           nameEq a a' && checkMotive go ctx m? x C' &&
           go (ctx.bindVar a) f f' && go ctx sq sq' && go ctx sc sc'
@@ -950,7 +1094,7 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
         exact .binOp hb (ih _ _ _ h.1) (ih _ _ _ h.2)
   · split at h
     · simp only [Bool.and_eq_true] at h
-      have hx := nameEq_true_iff.mp h.1; subst hx; exact .varSame h.2
+      have hx := nameEq_true_iff.mp h.1.1; subst hx; exact .varSame h.1.2 h.2
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h
@@ -959,7 +1103,7 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h
-      have hx := nameEq_true_iff.mp h.1; subst hx; exact .noImpVarSame h.2
+      have hx := nameEq_true_iff.mp h.1.1; subst hx; exact .noImpVarSame h.1.2 h.2
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h
@@ -1176,12 +1320,12 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
       exact .matchEmpty (checkMotive_sound ih h.1) (ih _ _ _ h.2)
     · simp only [Bool.and_eq_true] at h
       exact .matchBool (checkMotive_sound ih h.1.1.1) (ih _ _ _ h.1.1.2) (ih _ _ _ h.1.2) (ih _ _ _ h.2)
-    · simp only [Bool.and_eq_true, Bool.or_eq_true] at h
-      have hk := nameEq_true_iff.mp h.1.1.1.1; subst hk
-      cases h.2 with
+    · simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
+      have hk := nameEq_true_iff.mp h.1.1.1.1.1; subst hk
+      cases h.1.2 with
       | inl hNoRec =>
-          exact .matchNat (checkMotive_sound ih h.1.1.1.2)
-            (ih _ _ _ h.1.1.2) (ih _ _ _ hNoRec) (ih _ _ _ h.1.2)
+          exact .matchNat h.2 (checkMotive_sound ih h.1.1.1.1.2)
+            (ih _ _ _ h.1.1.1.2) (ih _ _ _ hNoRec) (ih _ _ _ h.1.1.2)
       | inr hRec =>
           cases hsc : sc with
           | var scrutName lvls? =>
@@ -1194,22 +1338,22 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
                   | some sd =>
                       rw [hsd] at hRec
                       simp only [Bool.and_eq_true] at hRec
-                      have hscM := ih _ _ _ h.1.2
+                      have hscM := ih _ _ _ h.1.1.2
                       rw [hsc] at hscM
-                      exact .matchNatRec hsd hRec.1 (checkMotive_sound ih h.1.1.1.2)
-                        (ih _ _ _ h.1.1.2) (ih _ _ _ hRec.2) hscM
+                      exact .matchNatRec h.2 hsd hRec.1 (checkMotive_sound ih h.1.1.1.1.2)
+                        (ih _ _ _ h.1.1.1.2) (ih _ _ _ hRec.2) hscM
           | _ => rw [hsc] at hRec; cases hRec
     · simp only [Bool.and_eq_true] at h
       have ha := nameEq_true_iff.mp h.1.1.1.1.1; have hb := nameEq_true_iff.mp h.1.1.1.1.2
       subst ha; subst hb
       exact .matchSum (checkMotive_sound ih h.1.1.1.2) (ih _ _ _ h.1.1.2) (ih _ _ _ h.1.2) (ih _ _ _ h.2)
-    · simp only [Bool.and_eq_true, Bool.or_eq_true] at h
-      have hh := nameEq_true_iff.mp h.1.1.1.1.1; have ht := nameEq_true_iff.mp h.1.1.1.1.2
+    · simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
+      have hh := nameEq_true_iff.mp h.1.1.1.1.1.1; have ht := nameEq_true_iff.mp h.1.1.1.1.1.2
       subst hh; subst ht
-      cases h.2 with
+      cases h.1.2 with
       | inl hNoRec =>
-          exact .matchList (checkMotive_sound ih h.1.1.1.2)
-            (ih _ _ _ h.1.1.2) (ih _ _ _ hNoRec) (ih _ _ _ h.1.2)
+          exact .matchList h.2 (checkMotive_sound ih h.1.1.1.1.2)
+            (ih _ _ _ h.1.1.1.2) (ih _ _ _ hNoRec) (ih _ _ _ h.1.1.2)
       | inr hRec =>
           cases hsc : sc with
           | var scrutName lvls? =>
@@ -1222,10 +1366,10 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
                   | some sd =>
                       rw [hsd] at hRec
                       simp only [Bool.and_eq_true] at hRec
-                      have hscM := ih _ _ _ h.1.2
+                      have hscM := ih _ _ _ h.1.1.2
                       rw [hsc] at hscM
-                      exact .matchListRec hsd hRec.1 (checkMotive_sound ih h.1.1.1.2)
-                        (ih _ _ _ h.1.1.2) (ih _ _ _ hRec.2) hscM
+                      exact .matchListRec h.2 hsd hRec.1 (checkMotive_sound ih h.1.1.1.1.2)
+                        (ih _ _ _ h.1.1.1.2) (ih _ _ _ hRec.2) hscM
           | _ => rw [hsc] at hRec; cases hRec
     · simp only [Bool.and_eq_true] at h
       have hi := nameEq_true_iff.mp h.1.1.1.1; subst hi
@@ -1274,6 +1418,7 @@ def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (
     match collectV2App e, collectSApp v1 with
     | (.var g lvls?, v2Args), (.var g' v1Lvls, v1Args) =>
         nameEq g g' && !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone &&
+        !memName g ctx.blocked &&
         lvlsMatch false (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods g) lvls? v1Lvls &&
         checkV2Args go ctx (lookupMetaModes ctx.metaEnv ctx.curMod ctx.impMods g) v2Args v1Args
     | (.qvar m g lvls?, v2Args), (.qvar m' g' v1Lvls, v1Args) =>
@@ -1307,8 +1452,9 @@ theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
     cases hd2 <;> cases hd1 <;>
       simp only [Bool.and_eq_true, Bool.not_eq_true', Option.isNone_iff_eq_none] at hGlob
     all_goals try exact False.elim (Bool.false_ne_true hGlob)
-    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1; subst hg
-      exact .globalApp hC2 hC1 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
+    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1.1; subst hg
+      exact .globalApp hC2 hC1 hGlob.1.1.1.1.2 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
+        (checkV2Args_sound ih hGlob.2)
     · have hm := modNameEq_true_iff.mp hGlob.1.1.1; have hg := nameEq_true_iff.mp hGlob.1.1.2
       subst hm; subst hg; exact .qualGlobalApp hC2 hC1 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
   · cases hrc : ctx.recCtx with
@@ -1423,8 +1569,8 @@ def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impMod
   else
     let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
     let allParams := d2.params.map (·.name)
-    let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none, none⟩
-    let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩
+    let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none, none, []⟩
+    let bodyCtx : ValCtx := ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none, []⟩
     if !checkV2ParamsTy fuel tyCtx d2.params d2.retTy d1.ty then
       .error (.stmtMismatch curMod d2.name d2.span)
     else if d2.hasNamedHole then
@@ -1456,7 +1602,7 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
   | true =>
       rw [hHdr] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
       simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hHdr
-      cases hTy : checkV2ParamsTy fuel ⟨env, curMod, impMods, [], [], none, none⟩ d2.params d2.retTy d1.ty with
+      cases hTy : checkV2ParamsTy fuel ⟨env, curMod, impMods, [], [], none, none, []⟩ d2.params d2.retTy d1.ty with
       | false => rw [hTy] at h; cases h
       | true =>
           rw [hTy] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
@@ -1478,7 +1624,7 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
                       rw [ht] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
                       let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
                       let allParams := d2.params.map (·.name)
-                      cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none⟩ d2.params b2 b1 with
+                      cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], some ⟨d2.name, d2.levelParams, expParams, allParams, allParams⟩, none, []⟩ d2.params b2 b1 with
                       | false => rw [hB] at h; cases h
                       | true => exact ⟨b2, b1, rfl, rfl, ht, checkV2ParamsBody_sound hB⟩
               | opaqueDecl =>

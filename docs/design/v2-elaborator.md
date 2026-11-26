@@ -162,6 +162,29 @@ theorem checkV2CharModules_sound
 
 ---
 
+### Binder hygiene (defects `D4`/`D5`)
+
+`V2Matches` relates *named* terms, and `V1` resolves a name to its nearest binder. The two sides do not always have the same binders, so each one-sided form needs an explicit guard. The 2026-11-26 review found two forms without one: the induction-hypothesis binder of a surface `match` (`D4`), and a zeta-expanded `let` used under a later binder (`D5`). Both let an accepted file compute and state something other than its text. The table lists every one-sided form and its guard; **a new binder form is not done until it has a row here, an adversarial pair in `FeijoaTests/V2.lean` §46, and a template in `tests/alpha_invariance.py`.**
+
+| One-sided form | Side that has the binder | Guard in `V2Matches` and `checkV2Direct` |
+| --- | --- | --- |
+| `A -> B`, `A * B` | `V1` binds a variable `x` | `varNotFreeIn x B'`: the `V1` codomain does not mention `x` |
+| `Path A a b`, `a = b` | `V1` binds a dimension `i` | `dimNotFreeIn i A'` |
+| `fun _ => body` | `V1` binds a fresh `x'` | `v2VarFree x' body = false` and `letEnvVarFree x' ctx.letEnv = false` |
+| `match` on `Nat` / `List` | `V1` binds the induction hypothesis `r` | `v2VarFree r s = false` on all four rules (`matchNat`, `matchNatRec`, `matchList`, `matchListRec`) — added for `D4` |
+| Omitted motive | `V1` binds the motive variable | Nothing in the `V2` text is matched under it |
+| `let x := e in body`, zeta form | `V2` binds `x`; `V1` has no binder | See the three rules below — added for `D5` |
+
+Zeta-`let` rules (`ValCtx.letEnv`, `ValCtx.blocked`):
+
+1. **A `let` name never matches by name.** `varSame`, `noImpVarSame` and `globalApp` require `nameMatchable`: the name is neither an active zeta-`let` nor blocked. The only way to match a use of `x` is `letVarZeta`, which matches the right-hand side.
+2. **A later binder blocks what it would capture.** `bindVar x` (any term binder, including pattern variables and `V1`-only binders) drops the entry *named* `x`, and moves every entry whose right-hand side mentions `x` to `blocked`. `bindDim i` does the same for right-hand sides that mention dimension `i`; `v2DimOccurs` is conservative and ignores binders inside the right-hand side. Nothing matches a blocked name, so the validator rejects.
+3. **A `let` shadows like a binder.** `bindLet x` invalidates the structural-recursion context when `x` is the enclosing function, the recursion variable or a parameter, so `let f := … in f k` is never read as a self-call.
+
+The untrusted elaborator has the matching guard at the one place where de Bruijn indices become names. `etmToSExpr` returns `NAME_CAPTURE` when a term variable, a dimension variable or an unqualified global would be printed under a nearer binder of the same name. This covers every source of such references at once (zeta-expansion, solved implicit arguments, inferred motives, generated names). Generated binders are chosen by `pickFreshGenName`, which skips names used by a local, a global or the current declaration, so a parameter called `_ih2` keeps its meaning.
+
+One consequence is visible to authors: `let y := a in fun (a : Bool) => y` is refused with `NAME_CAPTURE` and a request to rename a binder, because no `V1` term with those binder names expresses it in zeta form. Lowering such a `let` to its β-redex form is a Phase 11 follow-up ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)).
+
 ## 5. Scoped Cubical Metavariables & Face-Monotonic Miller Unification
 
 Every metavariable `?m` in `MetaStore` carries its exact creation triple context `(d, Φ, Γ)`, expected type, source `Span`, and optional user hole name `Option Name`.

@@ -996,7 +996,7 @@ mutual
               | none =>
                   match expected? with
                   | some exp =>
-                      let mNm := freshMotiveName lctx.length
+                      let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                       let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                       .ok (st1, mNm, C)
                   | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1011,7 +1011,7 @@ mutual
               | none =>
                   match expected? with
                   | some exp =>
-                      let mNm := freshMotiveName lctx.length
+                      let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                       let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                       .ok (st1, mNm, C)
                   | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1028,7 +1028,7 @@ mutual
               | none =>
                   match expected? with
                   | some exp =>
-                      let mNm := freshMotiveName lctx.length
+                      let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                       let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                       .ok (st1, mNm, C)
                   | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1049,7 +1049,7 @@ mutual
                   | none =>
                       match expected? with
                       | some exp =>
-                          let mNm := freshMotiveName lctx.length
+                          let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                           let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1073,7 +1073,7 @@ mutual
                   | none =>
                       match expected? with
                       | some exp =>
-                          let mNm := freshMotiveName lctx.length
+                          let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                           let C := match xs' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1096,7 +1096,7 @@ mutual
               | none =>
                   match expected? with
                   | some exp =>
-                      let mNm := freshMotiveName lctx.length
+                      let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                       let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                       .ok (st1, mNm, C)
                   | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1117,7 +1117,7 @@ mutual
                   | none =>
                       match expected? with
                       | some exp =>
-                          let mNm := freshMotiveName lctx.length
+                          let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                           let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1141,7 +1141,7 @@ mutual
                   | none =>
                       match expected? with
                       | some exp =>
-                          let mNm := freshMotiveName lctx.length
+                          let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                           let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
@@ -1220,7 +1220,7 @@ mutual
               | none =>
                   match expected? with
                   | some exp =>
-                      let mNm := freshMotiveName lctx.length
+                      let mNm := pickFreshGenName freshMotiveName lctx env.globals (fun c => nameEq c env.decl)
                       let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                       .ok (st1, mNm, C)
                   | none => .error (.badMatch env.mod env.decl env.span)
@@ -1234,7 +1234,8 @@ mutual
                 fin st4 (.boolRec mVar C sc' u0' u1') (C.tsubst1 0 sc')
             | .leaf .nat, [(.pZero, z), (.pSucc k, s)] => do
                 let (st3, z', _) ← elabV2Term fuel env dctx Φ lctx st2 z (some (C.tsubst1 0 (.leaf .zero)))
-                let rName := freshIhName lctx.length
+                let rName := pickFreshGenName freshIhName lctx env.globals
+                  (fun c => nameEq c env.decl || nameEq c k)
                 let stepCtx : List LocalEntry :=
                   { name := rName, ty := C } :: { name := k, ty := .leaf .nat } :: lctx
                 let envRec :=
@@ -1256,7 +1257,8 @@ mutual
                 fin st4 (.sumRec mVar C a u' b v' sc') (C.tsubst1 0 sc')
             | .unOp .list A, [(.pNil, z), (.pCons h t, c)] => do
                 let (st3, z', _) ← elabV2Term fuel env dctx Φ lctx st2 z (some (C.tsubst1 0 (.leaf .nil)))
-                let rName := freshIhName lctx.length
+                let rName := pickFreshGenName freshIhName lctx env.globals
+                  (fun c => nameEq c env.decl || nameEq c h || nameEq c t)
                 let stepCtx : List LocalEntry :=
                   { name := rName, ty := C.tshift 1 1 } ::
                   { name := t, ty := .unOp .list (A.tshift 0 1) } ::

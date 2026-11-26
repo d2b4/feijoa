@@ -57,6 +57,7 @@ lake exe feijoa check --goals --json examples/v2/NatList.fj
 lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
 lake env lean /tmp/VerifyCertAppend.lean       # verify emitted Lean agrees with CoreIR by rfl
 bash tests/extraction.sh                       # end-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
+bash tests/boundaries.sh                       # renaming invariance, batch/agent verdict parity, import roots, cache, LSP framing, socket dir, --timeout-ms
 git diff --check
 ```
 

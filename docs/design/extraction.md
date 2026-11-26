@@ -15,6 +15,8 @@ Feijoa answers both problems with **static cubical residualization into a first-
 
 ## The export contract
 
+> **Which declaration is extracted.** Extraction starts from the checked `V1` core declaration. For a `V2` source file that is the module `feijoa check --emit-v1` prints, which matches the author's text on its skeleton ([correctness.md](correctness.md#transitioning-from-v1-to-v2-elaborators-without-losing-checkfiles_sound)). Before milestone `M10.0r` a variable capture in the `V2` front end could make that declaration compute something other than the text (defects `D4`/`D5`, [capability-map.md §4](../capability-map.md#4-open-defects)); the extraction theorems were unaffected, because they relate `CoreIR` to the checked declaration.
+
 ### Supported observable interfaces (v1)
 
 An export names a closed checked declaration `f : A → B` (or multi-argument curried function `A₁ → … → Aₖ → B`) in a `CheckedSig`. Every exported input and output type must belong to the observable data grammar:

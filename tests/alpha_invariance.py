@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Renaming-invariance (metamorphic) test for the default `feijoa check` pipeline.
+
+Why this exists: the 2026-11-26 full-repository review found that a parameter named like a
+binder the V2 elaborator generates (`_ih<depth>`) was silently captured, so an accepted file
+computed and stated something different from its text. The existing adversarial tests were
+written rule by rule and missed the rule without a freshness guard. This test checks the
+property directly instead of the rules:
+
+    Renaming a bound variable consistently never changes the verdict.
+
+Each template carries a witness theorem that pins the *as-written* meaning, plus a twin with a
+false witness. For every candidate name the true twin must be accepted (or refused with the
+explicit `NAME_CAPTURE` diagnostic), and the false twin must never be accepted.
+
+Usage: alpha_invariance.py <path-to-feijoa-binary>
+"""
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+FEIJOA = sys.argv[1]
+
+# Names an author may legally write that collide with generated binders at some depth,
+# plus ordinary controls. `X` is the renamed binder; `Y` is a second binder for templates
+# that need two.
+GENERATED = [f"{p}{d}" for p in ("_ih", "_m", "_w", "_q", "_v", "_d") for d in range(0, 7)]
+CONTROLS = ["q", "ih", "r", "x", "acc", "_", "_0"]
+NAMES = [n for n in GENERATED + CONTROLS if n != "_"]
+
+TWO = "succ (succ zero)"
+
+# Names of other binders in scope. Reusing one for an inner binder that the body never refers
+# to by that name is ordinary shadowing and must not change the meaning either: this is how a
+# zeta-expanded `let` right-hand side was captured (defect D5).
+SHADOWING = ["a", "n", "s", "p", "f", "plainOther"]
+
+# (label, source template, true witness, false witness[, candidate names for X])
+TEMPLATES = [
+    ("nat-match-nonrec",
+     "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => zero\n  | succ k => X\n  end\n",
+     f"theorem w : f ({TWO}) (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) (succ zero) = zero := <i> zero\n"),
+    ("nat-match-rec",
+     "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => succ (f X k)\n  end\n",
+     f"theorem w : f (succ zero) (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ zero) (succ zero) = succ zero := <i> succ zero\n"),
+    ("list-match-nonrec",
+     "def f (X : Nat) (xs : List Nat) : Nat :=\n  match xs with\n  | nil => zero\n  | cons h t => X\n  end\n",
+     f"theorem w : f ({TWO}) (cons zero nil) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) (cons zero nil) = zero := <i> zero\n"),
+    ("list-match-rec",
+     "def f (X : Nat) (xs : List Nat) : Nat :=\n  match xs with\n  | nil => X\n  | cons h t => succ (f X t)\n  end\n",
+     f"theorem w : f (succ zero) (cons zero nil) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ zero) (cons zero nil) = succ zero := <i> succ zero\n"),
+    ("sum-match",
+     "def f (X : Nat) (s : Sum Nat Nat) : Nat :=\n  match s with\n  | inl a => X\n  | inr b => b\n  end\n",
+     f"theorem w : f ({TWO}) (inl zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) (inl zero) = zero := <i> zero\n"),
+    ("wildcard-lambda",
+     "def f (X : Nat) : Nat -> Nat := fun _ => X\n",
+     f"theorem w : f ({TWO}) zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) zero = zero := <i> zero\n"),
+    ("nested-wildcards",
+     "def f (X : Nat) : Nat -> Nat -> Nat := fun _ => fun _ => X\n",
+     f"theorem w : f ({TWO}) zero zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) zero zero = zero := <i> zero\n"),
+    ("let-zeta-under-lambda",
+     "def f (X : Nat) : Nat -> Nat := let y := X in fun (b : Nat) => y\n",
+     f"theorem w : f ({TWO}) zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) zero = zero := <i> zero\n"),
+    ("let-then-match",
+     "def f (X : Nat) (n : Nat) : Nat :=\n  let y := X in\n  match n with\n  | zero => zero\n  | succ k => y\n  end\n",
+     f"theorem w : f ({TWO}) (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) (succ zero) = zero := <i> zero\n"),
+    ("match-in-statement",
+     "def g (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => X\n  end\n",
+     f"theorem w (n : Nat) : g ({TWO}) n = {TWO} :=\n  match n with\n  | zero => <i> {TWO}\n  | succ k => <i> {TWO}\n  end\n",
+     "theorem w (X : Nat) (n : Nat) :\n    (match n with | zero => zero | succ k => X end) = zero :=\n"
+     "  match n with\n  | zero => <i> zero\n  | succ k => w X k\n  end\n"),
+    ("global-named-like-generated",
+     "def X : Nat := succ (succ zero)\n\ndef f (n : Nat) : Nat :=\n  match n with\n  | zero => zero\n  | succ k => X\n  end\n",
+     f"theorem w : f (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ zero) = zero := <i> zero\n"),
+    ("shadow-let-under-lambda",
+     "def f (a : Nat) : Nat -> Nat := let y := a in fun (X : Nat) => y\n",
+     f"theorem w : f ({TWO}) zero = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) zero = zero := <i> zero\n",
+     SHADOWING + GENERATED),
+    ("shadow-let-under-nat-pattern",
+     "def f (a : Nat) (n : Nat) : Nat :=\n  let y := a in\n  match n with\n  | zero => zero\n  | succ X => y\n  end\n",
+     f"theorem w : f ({TWO}) (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) (succ zero) = zero := <i> zero\n",
+     SHADOWING + GENERATED),
+    ("shadow-let-under-sum-pattern",
+     "def f (a : Nat) (s : Sum Nat Nat) : Nat :=\n  let y := a in\n  match s with\n  | inl X => y\n  | inr c => c\n  end\n",
+     f"theorem w : f ({TWO}) (inl zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) (inl zero) = zero := <i> zero\n",
+     SHADOWING + GENERATED),
+    ("shadow-let-under-list-pattern",
+     "def f (a : Nat) (xs : List Nat) : Nat :=\n  let y := a in\n  match xs with\n  | nil => zero\n  | cons X t => y\n  end\n",
+     f"theorem w : f ({TWO}) (cons zero nil) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) (cons zero nil) = zero := <i> zero\n",
+     SHADOWING + GENERATED),
+    ("dimension-binder",
+     "def f (p : Path Nat zero zero) : Path Nat zero zero := <X> p @ X\n",
+     "theorem w (p : Path Nat zero zero) : f p = p := <j> p\n",
+     "theorem w (p : Path Nat zero zero) : f p = (<k> succ zero) := <j> <k> succ zero\n"),
+]
+
+
+def run(src: str, workdir: pathlib.Path):
+    path = workdir / "A.fj"
+    path.write_text("module A\n\n" + src)
+    r = subprocess.run([FEIJOA, "check", "--json", str(path)], capture_output=True, text=True)
+    code = None
+    if r.returncode != 0:
+        try:
+            code = json.loads(r.stderr.strip().splitlines()[-1]).get("code")
+        except (ValueError, IndexError):
+            code = "UNPARSEABLE_DIAGNOSTIC"
+    return r.returncode, code
+
+
+def main() -> int:
+    failures = []
+    runs = 0
+    refused = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        work = pathlib.Path(tmp)
+        for label, body, good, bad, *rest in TEMPLATES:
+            names = rest[0] if rest else NAMES
+            base_good = run((body + "\n" + good).replace("X", "plainName"), work)
+            base_bad = run((body + "\n" + bad).replace("X", "plainName"), work)
+            if base_good != (0, None):
+                failures.append(f"{label}: baseline true witness not accepted: {base_good}")
+                continue
+            if base_bad[0] == 0:
+                failures.append(f"{label}: baseline false witness accepted")
+                continue
+            for name in names:
+                rc, code = run((body + "\n" + good).replace("X", name), work)
+                runs += 1
+                if rc == 0:
+                    pass
+                elif rc == 1 and code == "NAME_CAPTURE":
+                    refused += 1
+                else:
+                    failures.append(
+                        f"{label}: renaming the binder to '{name}' changed the true witness "
+                        f"verdict to exit {rc} ({code})")
+                rc, code = run((body + "\n" + bad).replace("X", name), work)
+                runs += 1
+                if rc == 0:
+                    failures.append(
+                        f"{label}: renaming the binder to '{name}' made a FALSE witness check")
+    if failures:
+        print("RENAMING-INVARIANCE TEST FAILED:", file=sys.stderr)
+        for f in failures:
+            print("  - " + f, file=sys.stderr)
+        return 1
+    print(f"  OK: {len(TEMPLATES)} templates, {runs} checks, "
+          f"{refused} explicit NAME_CAPTURE refusals, 0 verdict changes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

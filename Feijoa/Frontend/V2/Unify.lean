@@ -357,6 +357,22 @@ def pickFreshWildName (lctx : List LocalEntry) (globals : List GlobalInfo)
         if clash then go fuel (k + 1) else cand
   go 128 lctx.length
 
+/-- Pick the first name `mk k`, starting at the local context depth, that no local, global or
+    `avoid`-ed name uses. Generated binders (`_ih<k>`, `_m<k>`) are `V1`-only, so a collision
+    with an author's name would capture it (defect `D4`, 2026-11-26 review). -/
+def pickFreshGenName (mk : Nat → Name) (lctx : List LocalEntry) (globals : List GlobalInfo)
+    (avoid : Name → Bool := fun _ => false) : Name :=
+  let rec go : Nat → Nat → Name
+    | 0, k => mk k
+    | fuel + 1, k =>
+        let cand := mk k
+        let clash :=
+          lctx.any (fun le => nameEq le.name cand) ||
+          globals.any (fun g => nameEq g.name cand) ||
+          avoid cand
+        if clash then go fuel (k + 1) else cand
+  go 128 lctx.length
+
 /-- Apply `k` copies of `lift` to a universe code. -/
 def applyLifts : Nat → ETm → ETm
   | 0, a => a

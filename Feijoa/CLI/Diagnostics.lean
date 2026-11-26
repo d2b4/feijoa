@@ -385,6 +385,12 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "META_SCOPE_ESCAPE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"metavariable (?_{id}) in '{dStr}' cannot depend on a locally bound term or dimension variable outside its creation scope" }
+  | .nameCapture mod decl sp name =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NAME_CAPTURE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"elaborating '{dStr}' would refer to '{nameToString name}' under an inner binder of the same name, which would capture it; rename one of the two binders" }
   | .metaFaceEscape mod decl sp id =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

@@ -1794,4 +1794,219 @@ private def m92IdBadKRevSrc : String :=
   | .error (.elabErr (.rewriteMotiveIllTyped _ _ _)) => true
   | _ => false
 
+-- 46. Binder-hygiene red team (2026-11-26 full-repository review, defects `D4`/`D5`).
+--     Every pair below is kernel-valid `V1` that computes or states something different from the
+--     `V2` text. Before the fix `checkV2ValidatedModules` accepted all of them.
+private def hygVerdict (v2 : V2Module) (v1 : SModule) : Nat :=
+  match checkV2ValidatedModules 64 [v2] [v1] with
+  | .ok _ => 0
+  | .error (.valErr (.bodyMismatch _ _ _)) => 1
+  | .error (.valErr (.stmtMismatch _ _ _)) => 2
+  | .error _ => 3
+
+-- 46a. `V1`-only induction-hypothesis binder capturing an outer parameter (`Nat` and `List`).
+private def hygIhV2 : V2Module := mustParseV2
+  "module HygIh\n\
+   def pick (r : Nat) (n : Nat) : Nat := match n with | zero => zero | succ k => r end\n"
+
+private def hygIhFaithfulV1 : SModule := mustParseV1
+  "module HygIh\n\
+   def pick : Pi (r : Nat) -> Pi (n : Nat) -> Nat :=\n\
+     fun (r : Nat) => fun (n : Nat) => natRec (x. Nat) zero (k ih. r) n\n"
+
+private def hygIhCapturedV1 : SModule := mustParseV1
+  "module HygIh\n\
+   def pick : Pi (r : Nat) -> Pi (n : Nat) -> Nat :=\n\
+     fun (r : Nat) => fun (n : Nat) => natRec (x. Nat) zero (k r. r) n\n"
+
+#guard v1ChecksOk hygIhFaithfulV1 && v1ChecksOk hygIhCapturedV1
+#guard hygVerdict hygIhV2 hygIhFaithfulV1 == 0
+#guard hygVerdict hygIhV2 hygIhCapturedV1 == 1
+
+private def hygIhListV2 : V2Module := mustParseV2
+  "module HygIhList\n\
+   def pickL (r : Nat) (xs : List Nat) : Nat := match xs with | nil => zero | cons h t => r end\n"
+
+private def hygIhListCapturedV1 : SModule := mustParseV1
+  "module HygIhList\n\
+   def pickL : Pi (r : Nat) -> Pi (xs : List Nat) -> Nat :=\n\
+     fun (r : Nat) => fun (xs : List Nat) => listRec (x. Nat) zero (h t r. r) xs\n"
+
+#guard v1ChecksOk hygIhListCapturedV1
+#guard hygVerdict hygIhListV2 hygIhListCapturedV1 == 1
+
+-- 46b. The same capture inside a theorem *statement*: as written the statement is false.
+private def hygStmtV2 : V2Module := mustParseV2
+  "module HygStmt\n\
+   theorem st (r : Nat) (n : Nat) : (match n with | zero => zero | succ k => r end) = zero := <i> zero\n"
+
+private def hygStmtCapturedV1 : SModule := mustParseV1
+  "module HygStmt\n\
+   theorem st : Pi (r : Nat) -> Pi (n : Nat) -> PathP (_. Nat) (natRec (x. Nat) zero (k r. r) n) zero :=\n\
+     fun (r : Nat) => fun (n : Nat) =>\n\
+       natRec (m. PathP (_. Nat) (natRec (x. Nat) zero (k r. r) m) zero) (<i> zero) (k ih. ih) n\n"
+
+#guard v1ChecksOk hygStmtCapturedV1
+#guard hygVerdict hygStmtV2 hygStmtCapturedV1 == 2
+
+-- 46c. Zeta-expanded `let` under a later binder that rebinds a variable its right-hand side
+--      mentions: explicit lambda, `match` pattern binders, a transitive chain, and a blocked
+--      name that must not fall back to an outer binder of the same name.
+private def hygLetLamV2 : V2Module := mustParseV2
+  "module HygLetLam\n\
+   def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n"
+
+private def hygLetLamV1 : SModule := mustParseV1
+  "module HygLetLam\n\
+   def f : Pi (a : Bool) -> Pi (_ : Bool) -> Bool := fun (a : Bool) => fun (a : Bool) => a\n"
+
+#guard v1ChecksOk hygLetLamV1
+#guard hygVerdict hygLetLamV2 hygLetLamV1 == 1
+
+private def hygLetPatV2 : V2Module := mustParseV2
+  "module HygLetPat\n\
+   def f (k : Nat) (n : Nat) : Nat := let y := k in match n with | zero => zero | succ k => y end\n"
+
+private def hygLetPatV1 : SModule := mustParseV1
+  "module HygLetPat\n\
+   def f : Pi (k : Nat) -> Pi (n : Nat) -> Nat :=\n\
+     fun (k : Nat) => fun (n : Nat) => natRec (x. Nat) zero (k r. k) n\n"
+
+#guard v1ChecksOk hygLetPatV1
+#guard hygVerdict hygLetPatV2 hygLetPatV1 == 1
+
+private def hygLetSumV2 : V2Module := mustParseV2
+  "module HygLetSum\n\
+   def f (a : Nat) (s : Sum Nat Nat) : Nat := let y := a in match s with | inl a => y | inr b => y end\n"
+
+private def hygLetSumV1 : SModule := mustParseV1
+  "module HygLetSum\n\
+   def f : Pi (a : Nat) -> Pi (s : Sum Nat Nat) -> Nat :=\n\
+     fun (a : Nat) => fun (s : Sum Nat Nat) => sumRec (x. Nat) (a. a) (b. a) s\n"
+
+#guard v1ChecksOk hygLetSumV1
+#guard hygVerdict hygLetSumV2 hygLetSumV1 == 1
+
+private def hygLetChainV2 : V2Module := mustParseV2
+  "module HygLetChain\n\
+   def f (a : Bool) : Bool -> Bool := let z := a in let y := z in fun (a : Bool) => y\n"
+
+private def hygLetChainV1 : SModule := mustParseV1
+  "module HygLetChain\n\
+   def f : Pi (a : Bool) -> Pi (_ : Bool) -> Bool := fun (a : Bool) => fun (a : Bool) => a\n"
+
+#guard v1ChecksOk hygLetChainV1
+#guard hygVerdict hygLetChainV2 hygLetChainV1 == 1
+
+private def hygLetBlockedV2 : V2Module := mustParseV2
+  "module HygLetBlocked\n\
+   def f (y : Bool) (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n"
+
+private def hygLetBlockedV1 : SModule := mustParseV1
+  "module HygLetBlocked\n\
+   def f : Pi (y : Bool) -> Pi (a : Bool) -> Pi (_ : Bool) -> Bool :=\n\
+     fun (y : Bool) => fun (a : Bool) => fun (a : Bool) => y\n"
+
+#guard v1ChecksOk hygLetBlockedV1
+#guard hygVerdict hygLetBlockedV2 hygLetBlockedV1 == 1
+
+-- 46d. A zeta-`let` name has no `V1` binder, so it can never match an outer variable by name.
+private def hygLetNameV2 : V2Module := mustParseV2
+  "module HygLetName\n\
+   def f (x : Nat) : Nat := let x := zero in x\n"
+
+private def hygLetNameV1 : SModule := mustParseV1
+  "module HygLetName\n\
+   def f : Pi (x : Nat) -> Nat := fun (x : Nat) => x\n"
+
+#guard v1ChecksOk hygLetNameV1
+#guard hygVerdict hygLetNameV2 hygLetNameV1 == 1
+
+-- 46e. A `let` that rebinds the enclosing function inside a recursive branch is not a self-call.
+private def hygLetRecV2 : V2Module := mustParseV2
+  "module HygLetRec\n\
+   def f (n : Nat) : Nat :=\n\
+     match n with | zero => zero | succ k => let f := (fun (m : Nat) => succ zero) in f k end\n"
+
+private def hygLetRecV1 : SModule := mustParseV1
+  "module HygLetRec\n\
+   def f : Pi (n : Nat) -> Nat := fun (n : Nat) => natRec (x. Nat) zero (k ih. ih) n\n"
+
+#guard v1ChecksOk hygLetRecV1
+#guard hygVerdict hygLetRecV2 hygLetRecV1 == 1
+
+-- 46f. Dimension binders block a zeta-`let` whose right-hand side mentions the rebound dimension.
+private def hygLetDimV2 : V2Module := mustParseV2
+  "module HygLetDim\n\
+   def g (p : Path Nat zero zero) : Path Nat zero zero := <i> let y := p @ i in ((<i> y) @ i)\n"
+
+private def hygLetDimV1 : SModule := mustParseV1
+  "module HygLetDim\n\
+   def g : Pi (p : PathP (_. Nat) zero zero) -> PathP (_. Nat) zero zero :=\n\
+     fun (p : PathP (_. Nat) zero zero) => <i> ((<i> p @ i) @ i)\n"
+
+#guard hygLetDimV2.decls.length == 1 && hygLetDimV1.decls.length == 1
+#guard hygVerdict hygLetDimV2 hygLetDimV1 == 1
+
+-- 46g. Positive controls: zeta-`let` stays usable when no later binder rebinds what it mentions.
+private def hygLetOkV2 : V2Module := mustParseV2
+  "module HygLetOk\n\
+   def f (a : Bool) : Bool -> Bool := let y := a in fun (b : Bool) => y\n\
+   def g (p : Path Nat zero zero) : Path Nat zero zero := <i> let y := p @ i in y\n"
+
+private def hygLetOkV1 : SModule := mustParseV1
+  "module HygLetOk\n\
+   def f : Pi (a : Bool) -> Pi (_ : Bool) -> Bool := fun (a : Bool) => fun (b : Bool) => a\n\
+   def g : Pi (p : PathP (_. Nat) zero zero) -> PathP (_. Nat) zero zero :=\n\
+     fun (p : PathP (_. Nat) zero zero) => <i> p @ i\n"
+
+#guard v1ChecksOk hygLetOkV1
+#guard hygVerdict hygLetOkV2 hygLetOkV1 == 0
+
+-- 46h. End to end through `checkV2Files`: a parameter or global named like a generated binder
+--      keeps its written meaning, and a capture the elaborator cannot avoid is an error.
+private def hygFile (name src : String) : Except V2FrontErr CheckV2Report :=
+  checkV2Files (fun k => if k == name then some src else none) name 128
+
+#guard match hygFile "HygE1"
+    "module HygE1\n\
+     def pick (_ih2 : Nat) (n : Nat) : Nat := match n with | zero => zero | succ k => _ih2 end\n\
+     theorem asWritten : pick (succ (succ zero)) (succ zero) = succ (succ zero) := <i> succ (succ zero)\n" with
+  | .ok rep => rep.v1Report.decls.length == 2
+  | .error _ => false
+
+#guard match hygFile "HygE2"
+    "module HygE2\n\
+     def pick (_ih2 : Nat) (n : Nat) : Nat := match n with | zero => zero | succ k => _ih2 end\n\
+     theorem captured : pick (succ (succ zero)) (succ zero) = zero := <i> zero\n" with
+  | .error (.certErr (.v1Err _)) => true
+  | _ => false
+
+#guard match hygFile "HygE3"
+    "module HygE3\n\
+     def _ih1 : Nat := succ zero\n\
+     def useGlobal (n : Nat) : Nat := match n with | zero => zero | succ k => _ih1 end\n\
+     theorem asWritten : useGlobal (succ zero) = succ zero := <i> succ zero\n" with
+  | .ok rep => rep.v1Report.decls.length == 3
+  | .error _ => false
+
+#guard match hygFile "HygE4"
+    "module HygE4\n\
+     def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n" with
+  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
+  | _ => false
+
+#guard match hygFile "HygE5"
+    "module HygE5\n\
+     def g (p : Path Nat zero zero) : Path Nat zero zero := <i> let y := p @ i in ((<i> y) @ i)\n" with
+  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "i".toList
+  | _ => false
+
+#guard match hygFile "HygE6"
+    "module HygE6\n\
+     def f (a : Bool) : Bool -> Bool := let y := a in fun (b : Bool) => y\n\
+     theorem asWritten : f true false = true := <i> true\n" with
+  | .ok rep => rep.v1Report.decls.length == 2
+  | .error _ => false
+
 end Feijoa.V2.Tests
