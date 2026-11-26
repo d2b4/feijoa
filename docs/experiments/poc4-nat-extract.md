@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-21
 - **Artifact:** `Feijoa/Experiments/NatExtract.lean` *(retired to git history after graduation)*
+- **Replay:** retained in Git history. `Feijoa/Experiments/NatExtract.lean` is in the tree at `50a425c` (the parent of the retirement commit `901d640`); build it there with `lake build FeijoaExperiments`.
 - **Gated decision:** [ADR-11](../decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission)
 - **Status:** Concluded (strong confirmation of `CoreIR` + self-certifying Lean emission)
 

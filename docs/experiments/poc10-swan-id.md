@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-24
 - **Milestone / Gate:** Phase 6c (`F5c` — `M6.11` entry gate before modifying `Feijoa/Syntax/`).
+- **Replay:** not retained. The spike was compiled outside the repository and never committed, so the counts and timings below are a project report that cannot be replayed (recorded by the 2026-11-26 review, defect `D11`). The results that matter are re-established by the mainline theorems the gated milestone pins.
 - **Decision record:** Updates [ADR-13](../decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c) and locks [docs/design/rule-sheet.md](../design/rule-sheet.md#7-fragment-f5c-swans-identity-type-id-a-a₀-a₁-with-judgmental-j).
 
 ## Question & Risks Targeted

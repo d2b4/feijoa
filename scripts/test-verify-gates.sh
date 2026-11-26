@@ -94,8 +94,10 @@ def run_gate7(cwd):
 with tempfile.TemporaryDirectory() as tmp:
     troot = pathlib.Path(tmp)
     (troot / "Feijoa").mkdir()
+    (troot / "docs").mkdir()
     shutil.copy2("Feijoa/Audit.lean", troot / "Feijoa/Audit.lean")
     shutil.copy2("Main.lean", troot / "Main.lean")
+    shutil.copy2("docs/capability-map.md", troot / "docs/capability-map.md")
 
     # 1. Gate [4/7] positive baseline
     expect_ok(run_gate4(troot, make_audit_out()), "Gate 4 baseline")
@@ -118,6 +120,15 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2FilesWithHintsStrict",
                 "production entry point without its own pin")
     (troot / "Feijoa/Audit.lean").write_text(orig_audit0)
+
+    # 2d. Gate [4/7] negative: the capability map states a stale headline count
+    orig_cap = (troot / "docs/capability-map.md").read_text()
+    import re as _re
+    stale = _re.sub(r"`(\d+)/(\d+)` headline theorems", "`1/1` headline theorems", orig_cap)
+    assert stale != orig_cap, "capability map must state `N/N` headline theorems"
+    (troot / "docs/capability-map.md").write_text(stale)
+    expect_fail(run_gate4(troot, make_audit_out()), "states 1/1 headline theorems", "stale headline count")
+    (troot / "docs/capability-map.md").write_text(orig_cap)
 
     # 3. Gate [4/7] negative: unauthorized Classical.choice on non-allowlisted theorem
     r = run_gate4(
@@ -157,6 +168,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # 6. Gate [5/7] positive baseline (including comments & string literals with banned words)
     (troot / "Feijoa.lean").write_text("import Feijoa.Kernel.Clean\n")
     (troot / "Main.lean").write_text("import Feijoa\n")
+    (troot / "docs/capability-map.md").unlink()
+    (troot / "docs").rmdir()
     (troot / "Feijoa/Kernel").mkdir()
     (troot / "Feijoa/Model").mkdir()
     (troot / "Feijoa/CLI").mkdir()
@@ -255,6 +268,11 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "docs/experiments/poc1-good.md").write_text(
         "# PoC 1\n\n- **Artifact:** spike\n- **Replay:** `abc1234` holds `Feijoa/Experiments/Spike.lean`\n")
     expect_ok(run_gate7(troot), "Gate 7 baseline")
+
+    # 9b. Gate [7/7] negative: a PoC report that does not say whether its code can be replayed
+    (troot / "docs/experiments/poc2-noreplay.md").write_text("# PoC 2\n\n- **Artifact:** ephemeral spike\n")
+    expect_fail(run_gate7(troot), "missing '- **Replay:**' line", "PoC report without replay line")
+    (troot / "docs/experiments/poc2-noreplay.md").unlink()
 
     # 10. Gate [7/7] negative: dead relative link, broken same-file & cross-file anchors, out-of-repo escape
     md_bad_cases = [

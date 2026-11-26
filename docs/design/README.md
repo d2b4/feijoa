@@ -108,7 +108,7 @@ Every claim Feijoa makes distinguishes what Lean's kernel proves from what remai
 
 ## Staged language fragments
 
-Feijoa grew through five cumulative fragments on one codebase ([PLAN.md](../../PLAN.md), [capability-map.md](../capability-map.md)):
+Feijoa grew through cumulative fragments on one codebase ([PLAN.md](../../PLAN.md), [capability-map.md](../capability-map.md)):
 
 1. **`F0` (Baseline prototype):** Single named Boolean path, dimension substitution, 2-row table extraction ([prototype.md](../prototype.md)).
 2. **`F1` (Dependent Path Core — verified):** Multi-file `.fj` modules, global signatures, `Empty`/`Unit`/`Bool`/`Nat`/`Sum`, `Π` (βη), `Σ` (βη), dependent `PathP`, unbounded `Nat` extraction, end-to-end `checkFiles_sound`.

@@ -82,7 +82,7 @@ Feijoa is a long-running scientific project. The principles below record our cur
 5. **Evidence before large commitments.** Risky architectural choices—cubical model ergonomics, binder representation, verified parsing, cubical NbE speed, `ua`/`Glue` extraction, `V2` elaboration, higher HITs, universe polymorphism, and Swan's `Id`—are tested with time-boxed proofs of concept ([pocs.md](pocs.md)) and logged in [research-log.md](research-log.md) before committing mainline code.
 6. **Passing verification on `main`.** All 7 gates of [scripts/verify.sh](../scripts/verify.sh) (toolchain, warning-free `lake build`, `lake test`, `Feijoa/Audit.lean`, hygiene/DAG scan, `tests/extraction.sh`, and `git diff --check`) pass on `main`.
 
-## Current working assumptions (validated through `F1`–`F5c` + `V2`; guiding Phase 7b `V3`)
+## Current working assumptions (validated through `F1`–`F5c` + `V2`; guiding Phase 10 `F6`)
 
 These five working assumptions guided development across Phases 0–6c (PoCs 1–10 and Fragments `F1`–`F5c` + `V2`) and continue to guide Phase 7b (`V3` interactive tooling):
 

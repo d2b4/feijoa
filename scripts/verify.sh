@@ -236,6 +236,19 @@ else:
         if not re.search(r'Feijoa\.CLI\.' + re.escape(fn) + r'\b', audit_src):
             errors.append(f"entry point '{fn}': Feijoa/Audit.lean has no pin stating a property of Feijoa.CLI.{fn}")
 
+# The capability map repeats the headline count; keep it equal to the inventory (defect D11).
+cap_path = pathlib.Path("docs/capability-map.md")
+if not cap_path.exists():
+    errors.append("docs/capability-map.md not found: cannot check the stated headline theorem count")
+else:
+    stated = re.findall(r'`(\d+)/(\d+)` headline theorems', cap_path.read_text())
+    if not stated:
+        errors.append("docs/capability-map.md does not state '`N/N` headline theorems'")
+    for a, b in stated:
+        if int(a) != len(REQUIRED_THEOREMS) or int(b) != len(REQUIRED_THEOREMS):
+            errors.append(
+                f"docs/capability-map.md states {a}/{b} headline theorems; REQUIRED_THEOREMS has {len(REQUIRED_THEOREMS)}")
+
 for name, axioms in entries:
     for ax in axioms:
         if ax in banned_always:
@@ -498,6 +511,13 @@ for md in md_files:
                     anchor_cache[target] = known
                 if anchor not in known:
                     errors.append(f"{md}:{lineno}: broken anchor '#{anchor}' in '{raw}'")
+
+# A proof-of-concept report is evidence for a plan gate. It must say whether its code can be
+# replayed (a commit that holds it) or was not retained, so a project report is never mistaken
+# for a reproducible result (2026-11-26 review, defect D11).
+for poc in sorted(pathlib.Path("docs/experiments").glob("poc*.md")) if pathlib.Path("docs/experiments").is_dir() else []:
+    if not re.search(r'(?m)^- \*\*Replay:\*\*', poc.read_text(encoding='utf-8')):
+        errors.append(f"{poc}: missing '- **Replay:**' line (commit holding the spike, or 'not retained')")
 
 if errors:
     print("MARKDOWN LINK / ANCHOR AUDIT FAILED:", file=sys.stderr)

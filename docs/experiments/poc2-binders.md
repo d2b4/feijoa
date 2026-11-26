@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-21
 - **Artifacts:** `Feijoa/Experiments/BindersScoped.lean` (Variant A) and `Feijoa/Experiments/BindersUnscoped.lean` (Variant B) *(retired to git history after graduation)*
+- **Replay:** retained in Git history. `Feijoa/Experiments/Binders{Scoped,Unscoped}.lean` is in the tree at `50a425c` (the parent of the retirement commit `901d640`); build it there with `lake build FeijoaExperiments`.
 - **Gated decision:** [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax)
 - **Status:** Concluded (provisional preference selected with clear trade-off caveats)
 

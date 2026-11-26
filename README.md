@@ -9,7 +9,7 @@ Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalenc
 **Prerequisites:** [Elan](https://lean-lang.org/install/) (which installs the pinned Lean `4.36.0` toolchain from [lean-toolchain](lean-toolchain) and `leanc`), plus Bash and Python 3 for the verification and benchmark scripts.
 
 ```sh
-# 1. Check the zero-assumption V2 proof of Ω¹(S¹) ≃ ℤ (V2.LoopSpace.loopSpaceEquiv, 81 decls, assumptions: [])
+# 1. Check the zero-assumption V2 proof of Ω¹(S¹) ≃ ℤ (V2.LoopSpace.loopSpaceEquiv, assumptions: [])
 lake exe feijoa check examples/v2/LoopSpace.fj
 
 # 2. Emit canonical V1 source from V2 and independently re-verify it under --v1-strict
@@ -64,12 +64,12 @@ Fragments `F1`–`F5c`, `V1`/`V2`/`V3`, and Phase 8 hardening (v1 `M1.0`–`M4.8
 | --- | --- |
 | [User & Agent Guide](docs/guide.md) | Practical handbook for writing `.fj` proofs & programs: `V2` syntax, cubical primitives, tactics, LSP/MCP agent tools, unified `V2.Prelude`, and native extraction |
 | [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Phases 0–8 (`F1`–`F5c`, `V1`/`V2`/`V3`, and Phase 8 hardening all complete), exit gates, and risk register |
+| [Project plan](PLAN.md) | Active scope (Phase 10: `F6`), the Phase 10 exit gate, planned phases, and the risk register; concluded phases 0–9 are in [docs/plan-history.md](docs/plan-history.md) |
 | [Capability map](docs/capability-map.md) | Current verification state of fragments `F0`–`F5c`, subsystems (`V1`/`V2`/`V3`), PoCs, and defects |
 | [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q10`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
 | [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
 | [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-16) |
-| [PoC program](docs/pocs.md) | All ten concluded architectural PoCs (PoCs 1–6 for v1, PoC 7 for `V2`, [PoC 8](docs/experiments/poc8-higher-hits.md) for `F5` higher HITs, [PoC 9](docs/experiments/poc9-universe-poly.md) for `F5b` universe polymorphism, [PoC 10](docs/experiments/poc10-swan-id.md) for `F5c` Swan's `Id`) |
+| [PoC program](docs/pocs.md) | All eleven concluded architectural PoCs, each stating whether its spike can be replayed (PoCs 1–6 for v1, PoC 7 for `V2`, [PoC 8](docs/experiments/poc8-higher-hits.md) for `F5` higher HITs, [PoC 9](docs/experiments/poc9-universe-poly.md) for `F5b` universe polymorphism, [PoC 10](docs/experiments/poc10-swan-id.md) for `F5c` Swan's `Id`) |
 | [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 8 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [`V3` tooling/LSP](docs/design/v3-tooling.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
 | [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |

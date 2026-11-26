@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-25
 - **Artifact:** Ephemeral standalone Lean `4.36.0` verification spike (`1,940` LOC compiled against mainline `Feijoa.Syntax.{Dim,Cof}`, `Feijoa.Kernel.Cof`, and `Feijoa.Model.Kan.Base` in `6.24 s`, strictly Mathlib-free, retired after recording results per [organization.md](../organization.md#proof-of-concept-poc-lifecycle))
+- **Replay:** not retained. The spike was compiled outside the repository and never committed, so the counts and timings below are a project report that cannot be replayed (recorded by the 2026-11-26 review, defect `D11`). The results that matter are re-established by the mainline theorems the gated milestone pins, once `M10.1`–`M10.4` land.
 - **Gated milestones / decisions:** Phase 10 (`F6` Core & `V2` Structures: `M10.0`–`M10.4`), [docs/design/rule-sheet.md](../design/rule-sheet.md#8-fragment-f6-set-quotients-quot-a-r-and-homotopy-pushouts-pushout-a-b-c-f-g)
 - **Status:** **Concluded — clears `M10.0` gate cleanly.** All `12` constructive syntax, operational determinism, Cavallo–Harper boundary, and Kripke PER separation theorems compiled with **0 errors, 0 warnings, 0 dependent casts, and strictly `[propext, Quot.sound]`** (zero `Classical.choice`, zero `sorryAx`, zero Mathlib).
 

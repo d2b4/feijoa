@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-21
 - **Artifact:** `Feijoa/Experiments/PresheafModel.lean` *(retired to git history after graduation)*
+- **Replay:** retained in Git history. `Feijoa/Experiments/PresheafModel.lean` is in the tree at `50a425c` (the parent of the retirement commit `901d640`); build it there with `lake build FeijoaExperiments`.
 - **Gated decisions:** [ADR-03](../decisions.md#adr-03-checking-architecture-standalone-verified-kernel-vs-lean-model-translation), [ADR-12](../decisions.md#adr-12-mathlib-dependency-policy)
 - **Status:** Concluded (working preference confirmed, with a major representation refinement for [`docs/design/model.md`](../design/model.md))
 

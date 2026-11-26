@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-24
 - **Artifact:** Ephemeral standalone Lean `4.36.0` verification spike (strictly Mathlib-free, retired after recording results per [organization.md](../organization.md#proof-of-concept-poc-lifecycle))
+- **Replay:** not retained. The spike was compiled outside the repository and never committed, so the counts and timings below are a project report that cannot be replayed (recorded by the 2026-11-26 review, defect `D11`). The results that matter are re-established by the mainline theorems the gated milestone pins.
 - **Gated milestones / decisions:** Phase 6b (`F5b` Universe Polymorphism: `M6.6`–`M6.9`), Risk `R2`, [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax), [ADR-10](../decisions.md#adr-10-predicative-tarski-universes-with-level-indexed-codes-explicit-lifts--declaration-level-polymorphism), [docs/design/rule-sheet.md](../design/rule-sheet.md#6-fragment-f5b-declaration-level-universe-polymorphism-m66m69)
 - **Status:** **Concluded — clears `M6.6` gate with four clean design locks (`Lvl` without 3rd AST index, sound+complete normal-form `leDec`/`eqDec`/`ltDec`, heterogeneous `cSum`/`cPi`/`cSigma` at `lmax` + library `Lift.{u, v}`, and binary ground-`eval0` semantic model bridge).** All 9 metatheory lemmas and 17 symbolic/concrete `#guard`s compiled cleanly in Lean `4.36.0` strictly within **`[propext, Quot.sound]`** (zero `Classical.choice`, zero `sorryAx`, zero Mathlib, zero dependent syntax casts).
 

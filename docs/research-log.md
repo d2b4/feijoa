@@ -388,7 +388,7 @@ Completed Milestone `M3.7` and closed the Phase 3 (`F3`) consistency gate via **
   - Applied `consistency`, `universe_level_disjoint`, and `path_empty_bool_disjoint` directly to the kernel-checked univalent signature `f3Sig` (`negEquiv` + `uaNeg`) in `FeijoaTests.lean`.
 - **Key soundness finding (Swan regularity on discrete `fhcom`):** Constructing the open-dimension Kan model surfaced that the 4 open discrete eliminator push-through rules (`emptyRec_fhcom`, `boolRec_fhcom`, `natRec_fhcom`, `sumRec_fhcom`) collide with open `fhcom_refl` regularity on non-constant motives while being redundant whenever base and tube match on a constructor (`fhcom_true`..`fhcom_inr`). Removing those 4 rules kept every `F1`–`F3` library, test, and extraction green while making the open-dimension PER model 100% sound.
 - **Audit result:** All `50/50` headline theorems in `Feijoa/Audit.lean` (`48/50` strictly `[propext, Quot.sound]`, including all `11` `Feijoa.Model.*` theorems; `2/50` allowlisted UTF-8 `String` CLI wrappers; `0` warnings, `0` forbidden axioms, `0` hygiene/DAG violations across `45` mainline files) pass `scripts/verify.sh`.
-- **Next step:** Begin **Phase 4 (`F4` — Circle `S¹`, `List`, Optional Swan `Id`, and Annotated Bidirectional Completeness `L5`)** per [PLAN.md](../PLAN.md#phase-4-fragment-f4-v1-completion--m40m46--path-to-v2).
+- **Next step:** Begin **Phase 4 (`F4` — Circle `S¹`, `List`, Optional Swan `Id`, and Annotated Bidirectional Completeness `L5`)** per [PLAN.md](plan-history.md#phase-4-fragment-f4-v1-completion--m40m46--path-to-v2).
 
 ### 2026-11-23 — Phase 3 Product Gate Concluded (`M3.0`–`M3.6`): Fragment `F3` Univalence, `Glue`, and Native Extraction Verified (`M3.7` Semantic Model Next)
 
@@ -442,7 +442,7 @@ Closed all three open defects (`D1`–`D3`) and the bidirectional-completeness r
 - **Lean `4.36.0` engineering notes:**
   - `meta` is a reserved keyword in Lean `4.36.0` (renamed parameter to `info` in `EmitLean.lean`/`Extract.lean`).
   - Generalizing `hasErasedInputPreconds` to polymorphic `{d n : Nat}` avoids `WellFounded.fix` on fixed-index `Ty 0 n` and restores instant kernel `rfl` reduction.
-- **Next step:** Begin **Phase 3 (`M3.0`–`M3.1`: `F3` Syntax, Rules, Kernel & `IsF2Sig` Model Staging)** per [PLAN.md](../PLAN.md#phase-3-fragment-f3--tarski-universes-glue-and-computational-univalence-m30m37).
+- **Next step:** Begin **Phase 3 (`M3.0`–`M3.1`: `F3` Syntax, Rules, Kernel & `IsF2Sig` Model Staging)** per [PLAN.md](plan-history.md#phase-3-fragment-f3--tarski-universes-glue-and-computational-univalence-m30m37).
 
 ### 2026-11-22 — Independent `F2` Milestone Audit (`066311a`): Reproduction, Baselines & Five Actionable Findings
 

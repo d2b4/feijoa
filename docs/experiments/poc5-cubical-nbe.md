@@ -4,6 +4,7 @@
 - **Artifacts:**
   - `Feijoa/Experiments/CubicalCof.lean` *(retired to git history after graduation)* (PoC 5A: well-scoped Cartesian cofibrations `=, ∨, ∧, ∀`, cube satisfaction, DNF normalizer, unifier, and verified sound & complete decider)
   - `Feijoa/Experiments/CubicalNbE.lean` *(retired to git history after graduation)* (PoC 5B: well-scoped `F2` syntax `Bool`/`Π`/`PathP`/`abort`/`split`/`com`/`fhcom`/`ann`, fuel-bounded face-aware conversion, structural bidirectional checker, `check_sound`, and 10 stress + 4 negative tests)
+- **Replay:** retained in Git history. `Feijoa/Experiments/Cubical{Cof,NbE}.lean` is in the tree at `50a425c` (the parent of the retirement commit `901d640`); build it there with `lake build FeijoaExperiments`.
 - **Gated milestones / decisions:** Phase 2 (`F2`) entry gate ([Q5](../research-log.md#active-research-questions)), [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax) (`Fin d`, `Fin n` stress test), [ADR-05](../decisions.md#adr-05-lean-axiom-policy) (axiom hygiene), [ADR-08](../decisions.md#adr-08-include-cofibration-conjunction--from-f2) (`∧`/`∀` cofibrations), [ADR-09](../decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection) (`fhcom` on `Bool`)
 - **Status:** Concluded (all Phase 2 entry-gate criteria passed by >1,000× margin on native speed, with zero dependent casts and zero `Classical.choice`)
 

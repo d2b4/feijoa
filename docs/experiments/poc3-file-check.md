@@ -2,6 +2,7 @@
 
 - **Date:** 2026-11-21
 - **Artifact:** `Feijoa/Experiments/FileCheck.lean` *(retired to git history after graduation)*
+- **Replay:** retained in Git history. `Feijoa/Experiments/FileCheck.lean` is in the tree at `50a425c` (the parent of the retirement commit `901d640`); build it there with `lake build FeijoaExperiments`.
 - **Gated decision:** [ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary) (also yielded major evidence for [ADR-05](../decisions.md#adr-05-lean-axiom-policy))
 - **Status:** Concluded (direct verified `V1` parser + elaborator succeeded cleanly, with two concrete architectural lessons)
 
