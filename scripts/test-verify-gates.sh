@@ -29,7 +29,7 @@ gate5_code = m_gate5.group(1)
 gate7_code = m_gate7.group(1)
 
 # Parse REQUIRED_THEOREMS and CLASSICAL_BOUNDARY_ALLOWLIST directly from Gate [4/7].
-ns = {}
+ns = {"re": re}
 sets_block = gate4_code.split("CLASSICAL_BOUNDARY_ALLOWLIST =", 1)[1].split("banned_always =", 1)[0]
 exec("CLASSICAL_BOUNDARY_ALLOWLIST =" + sets_block, ns)
 req_theorems = sorted(ns["REQUIRED_THEOREMS"])
@@ -53,6 +53,19 @@ def make_audit_out(overrides=None, drop=None):
         else:
             lines.append(f"'{name}' does not depend on any axioms")
     return "\n".join(lines) + "\n"
+
+# Every gate invocation is counted, and every negative control must fail *for the stated reason*:
+# asserting only a non-zero exit let a control pass while the gate failed for an unrelated cause.
+CHECKS = [0]
+
+def expect_ok(r, label):
+    CHECKS[0] += 1
+    assert r.returncode == 0, f"{label}: unexpectedly failed:\n{r.stdout}\n{r.stderr}"
+
+def expect_fail(r, needle, label):
+    CHECKS[0] += 1
+    assert r.returncode != 0, f"{label}: gate did not fail"
+    assert needle in (r.stdout + r.stderr), f"{label}: gate failed without mentioning {needle!r}:\n{r.stdout}\n{r.stderr}"
 
 def run_gate4(cwd, audit_out):
     return subprocess.run(
@@ -82,14 +95,29 @@ with tempfile.TemporaryDirectory() as tmp:
     troot = pathlib.Path(tmp)
     (troot / "Feijoa").mkdir()
     shutil.copy2("Feijoa/Audit.lean", troot / "Feijoa/Audit.lean")
+    shutil.copy2("Main.lean", troot / "Main.lean")
 
     # 1. Gate [4/7] positive baseline
-    ok4 = run_gate4(troot, make_audit_out())
-    assert ok4.returncode == 0, f"Gate 4 baseline unexpectedly failed:\n{ok4.stdout}\n{ok4.stderr}"
+    expect_ok(run_gate4(troot, make_audit_out()), "Gate 4 baseline")
 
     # 2. Gate [4/7] negative: dropped required theorem from #print axioms
     r = run_gate4(troot, make_audit_out(drop=["Feijoa.Frontend.V2.loadV2ModuleGraph_sound"]))
-    assert r.returncode != 0, "Gate 4 failed to reject dropped required theorem"
+    expect_fail(r, "required headline theorem missing from #print axioms", "dropped required theorem")
+
+    # 2b. Gate [4/7] negative: Main.lean calls an accepting entry point with no pinned theorem
+    orig_main = (troot / "Main.lean").read_text()
+    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesUnpinned\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "checkV2FilesUnpinned", "unpinned production entry point")
+    (troot / "Main.lean").write_text(orig_main)
+
+    # 2c. Gate [4/7] negative: the pin for a production entry point is removed from the audit file
+    orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
+    assert "Feijoa.CLI.checkV2FilesWithHintsStrict files" in orig_audit0
+    (troot / "Feijoa/Audit.lean").write_text(
+        orig_audit0.replace("Feijoa.CLI.checkV2FilesWithHintsStrict files", "Feijoa.CLI.somethingElse files"))
+    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2FilesWithHintsStrict",
+                "production entry point without its own pin")
+    (troot / "Feijoa/Audit.lean").write_text(orig_audit0)
 
     # 3. Gate [4/7] negative: unauthorized Classical.choice on non-allowlisted theorem
     r = run_gate4(
@@ -104,7 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
             }
         ),
     )
-    assert r.returncode != 0, "Gate 4 failed to reject unauthorized Classical.choice"
+    expect_fail(r, "uses Classical.choice outside audited boundary allowlist", "unauthorized Classical.choice")
 
     # 4. Gate [4/7] negative: forbidden sorryAx and Lean.ofReduceBool
     for bad_ax in ("sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"):
@@ -112,7 +140,7 @@ with tempfile.TemporaryDirectory() as tmp:
             troot,
             make_audit_out(overrides={"Feijoa.Model.consistency": ["propext", bad_ax]}),
         )
-        assert r.returncode != 0, f"Gate 4 failed to reject forbidden axiom {bad_ax}"
+        expect_fail(r, f"uses forbidden axiom {bad_ax}", f"forbidden axiom {bad_ax}")
 
     # 5. Gate [4/7] negative: dropped signature pin in Feijoa/Audit.lean
     orig_audit = (troot / "Feijoa/Audit.lean").read_text()
@@ -123,7 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert mutated_audit != orig_audit, "Expected loadV2ModuleGraph_sound pin in Feijoa/Audit.lean"
     (troot / "Feijoa/Audit.lean").write_text(mutated_audit)
     r = run_gate4(troot, make_audit_out())
-    assert r.returncode != 0, "Gate 4 failed to reject missing signature pin"
+    expect_fail(r, "missing explicit signature pin", "missing signature pin")
     (troot / "Feijoa/Audit.lean").write_text(orig_audit)
 
     # 6. Gate [5/7] positive baseline (including comments & string literals with banned words)
@@ -137,10 +165,15 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "Feijoa/Kernel/Clean.lean").write_text(
         "-- sorry admit axiom partial unsafe native_decide implemented_by extern csimp opaque\n"
         "/- nested /- sorry opaque implemented_by -/ extern csimp -/\n"
-        'def msg : String := "sorry implemented_by extern csimp opaque"\n'
+        'def msg : String := "sorry partial unsafe opaque"\n'
+        "def quote : Char := '\"'\n"
+        "def apostrophe : Char := '\\''\n"
+        "def x' : Nat := 0\n"
+        "theorem ok' : x' = x' := rfl\n"
+        "set_option maxHeartbeats 400000 in\n"
+        "theorem ok'' : 0 = 0 := rfl\n"
     )
-    ok5 = run_gate5(troot)
-    assert ok5.returncode == 0, f"Gate 5 baseline unexpectedly failed:\n{ok5.stdout}\n{ok5.stderr}"
+    expect_ok(run_gate5(troot), "Gate 5 baseline")
 
     # 7. Gate [5/7] negative: every banned keyword / compiler escape hatch
     bad_snippets = [
@@ -154,12 +187,36 @@ with tempfile.TemporaryDirectory() as tmp:
         ("extern", '@[extern "c_bad"] def bad : Nat := 0\n'),
         ("csimp", "@[csimp] theorem bad : 0 = 0 := rfl\n"),
         ("opaque", "opaque bad : Nat := 0\n"),
+        ("lcProof", "theorem bad : False := lcProof\n"),
+        ("unsafeCast", "def bad : Nat := unsafeCast ()\n"),
+        ("bv_decide", "theorem bad : 1 = 1 := by bv_decide\n"),
     ]
     bad_file = troot / "Feijoa/Kernel/Bad.lean"
     for label, snippet in bad_snippets:
         bad_file.write_text(snippet)
-        r = run_gate5(troot)
-        assert r.returncode != 0, f"Gate 5 failed to reject banned keyword '{label}'"
+        expect_fail(run_gate5(troot), label, f"banned keyword '{label}'")
+
+    # 7b. Gate [5/7] negative: lexical forms that used to blind the scan, and non-keyword escapes
+    #     (2026-11-26 review, defect D6). A quote character literal must not open a string.
+    lexical_cases = [
+        ("forbidden keyword 'sorry'",
+         "def quote : Char := '\"'\ntheorem bad : False := sorry\n"),
+        ("forbidden keyword 'implemented_by'",
+         "def quote : Char := '\"'\ndef impl : Nat := 0\n@[implemented_by impl] def bad : Nat := 1\n"),
+        ("forbidden keyword 'partial'",
+         "def a : Char := '\"'\ndef b : Char := '\\''\npartial def bad (n : Nat) : Nat := bad n\n"),
+        ("forbidden keyword 'sorry'",
+         "def x' : Nat := 0\ntheorem bad : x' = 1 := sorry\n"),
+        ("'+native'", "theorem bad : 2 + 2 = 4 := by decide +native\n"),
+        ("skipKernelTC", "set_option debug.skipKernelTC true in\ntheorem bad : True := trivial\n"),
+        ("option 'autoImplicit' is not in the mainline allowlist",
+         "set_option autoImplicit true\ndef bad : Nat := 0\n"),
+        ("escape hatch in raw text",
+         "/- hidden from the stripped scan: @[implemented_by impl] -/\ndef bad : Nat := 0\n"),
+    ]
+    for needle, snippet in lexical_cases:
+        bad_file.write_text(snippet)
+        expect_fail(run_gate5(troot), needle, f"lexical case {needle!r}")
     bad_file.unlink()
 
     # 8. Gate [5/7] negative: layer DAG violations & Experiments import ban
@@ -174,8 +231,8 @@ with tempfile.TemporaryDirectory() as tmp:
     ]
     for path, snippet in dag_cases:
         path.write_text(snippet)
-        r = run_gate5(troot)
-        assert r.returncode != 0, f"Gate 5 failed to reject DAG violation in {path.name}"
+        expect_fail(run_gate5(troot), "mainline module imports" if "Experiments" in snippet else "layer DAG violation",
+                    f"DAG violation in {path.name}")
         path.unlink()
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
@@ -194,20 +251,21 @@ with tempfile.TemporaryDirectory() as tmp:
         "[fenced](does-not-exist.md#nope)\n"
         "```\n"
     )
-    ok7 = run_gate7(troot)
-    assert ok7.returncode == 0, f"Gate 7 baseline unexpectedly failed:\n{ok7.stdout}\n{ok7.stderr}"
+    (troot / "docs/experiments").mkdir()
+    (troot / "docs/experiments/poc1-good.md").write_text(
+        "# PoC 1\n\n- **Artifact:** spike\n- **Replay:** `abc1234` holds `Feijoa/Experiments/Spike.lean`\n")
+    expect_ok(run_gate7(troot), "Gate 7 baseline")
 
     # 10. Gate [7/7] negative: dead relative link, broken same-file & cross-file anchors, out-of-repo escape
     md_bad_cases = [
-        ("dead_file", "# Top Level\n\n[dead](docs/missing.md)\n"),
-        ("bad_local_anchor", "# Top Level\n\n[bad](#no-such-heading)\n"),
-        ("bad_cross_anchor", "# Top Level\n\n[bad](docs/other.md#no-such-heading)\n"),
-        ("escape_root", "# Top Level\n\n[escape](../README.md)\n"),
+        ("dead link target", "# Top Level\n\n[dead](docs/missing.md)\n"),
+        ("broken anchor", "# Top Level\n\n[bad](#no-such-heading)\n"),
+        ("broken anchor", "# Top Level\n\n[bad](docs/other.md#no-such-heading)\n"),
+        ("link escapes repository root", "# Top Level\n\n[escape](../README.md)\n"),
     ]
-    for label, content in md_bad_cases:
+    for needle, content in md_bad_cases:
         (troot / "README.md").write_text(content)
-        r = run_gate7(troot)
-        assert r.returncode != 0, f"Gate 7 failed to reject Markdown issue '{label}'"
+        expect_fail(run_gate7(troot), needle, f"Markdown issue '{needle}'")
 
     # 11. Gate [7/7] negative: py_compile rejects broken Python bridge syntax
     bad_py = troot / "bad_bridge.py"
@@ -219,7 +277,8 @@ with tempfile.TemporaryDirectory() as tmp:
         capture_output=True,
         text=True,
     )
+    CHECKS[0] += 1
     assert r_py.returncode != 0, "Gate 7 py_compile failed to reject Python syntax error"
 
-print("    OK: Gate [4/7], [5/7] & [7/7] negative-control self-tests passed (29 assertions)")
+print(f"    OK: Gate [4/7], [5/7] & [7/7] self-tests passed ({CHECKS[0]} gate runs, each failure checked for its reason)")
 PY

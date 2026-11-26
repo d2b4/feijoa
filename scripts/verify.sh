@@ -7,7 +7,8 @@ echo "==> [1/7] Checking Lean toolchain matches lean-toolchain"
 expected_tc=$(tr -d '[:space:]' < lean-toolchain)
 expected_ver="${expected_tc##*:v}"
 actual_ver=$(lean --version)
-if [[ "$actual_ver" != *"$expected_ver"* ]]; then
+# Match the exact version token: a release candidate such as 4.36.0-rc1 must not pass for 4.36.0.
+if [[ "$actual_ver" != *"version ${expected_ver},"* ]]; then
   echo "ERROR: lean --version ($actual_ver) does not match lean-toolchain ($expected_tc)" >&2
   exit 1
 fi
@@ -44,6 +45,8 @@ if re.search(r'(?m)\bwarning:', out):
 CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.checkV2Files_sound",
+    # Same kind of String wrapper, for the checker `--cache-dir` runs (2026-11-26 review, defect D6)
+    "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
@@ -145,6 +148,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound",
+    # The exact checker `feijoa check --cache-dir` runs (2026-11-26 review, defect D6)
+    "Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound",
     # F1/F2/F3 Extract
     "Feijoa.Extract.extractToIRWith_sound_erased",
     "Feijoa.Extract.extractToIR_sound_erased",
@@ -156,6 +161,7 @@ REQUIRED_THEOREMS = {
     # F1/F2/V2 CLI boundary
     "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.checkV2Files_sound",
+    "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge
@@ -163,6 +169,20 @@ REQUIRED_THEOREMS = {
     "Feijoa.Bridge.extractV2CharModules_semantic_adequacy",
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
 }
+
+# Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
+# about that exact function. The audit used to be keyed to a theorem inventory only, so it pinned
+# a sibling of the checker that `--cache-dir` actually runs (2026-11-26 review, defect D6).
+PRODUCTION_ENTRY_THEOREMS = {
+    "checkFiles": "Feijoa.CLI.checkFiles_sound",
+    "checkV2Files": "Feijoa.CLI.checkV2Files_sound",
+    "checkV2FilesWithHintsStrict": "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
+    "extractFromFiles": "Feijoa.CLI.extractFromFiles_sound",
+    "extractV2FromFiles": "Feijoa.CLI.extractV2FromFiles_sound",
+}
+# Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
+NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
+ENTRY_POINT_RE = re.compile(r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*)\b')
 
 banned_always = {"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"}
 
@@ -197,6 +217,25 @@ for name in printed_names:
     if name not in pinned_set:
         errors.append(f"{name} has #print axioms but no matching `example : ... :=` signature pin")
 
+# Production entry points: each one called from Main.lean needs a pinned theorem about itself.
+main_path = pathlib.Path("Main.lean")
+if not main_path.exists():
+    errors.append("Main.lean not found: cannot audit production entry points")
+else:
+    main_src = main_path.read_text()
+    main_code = "\n".join(l.split("--", 1)[0] for l in main_src.splitlines())
+    for fn in sorted(set(ENTRY_POINT_RE.findall(main_code))):
+        if fn in NON_ACCEPTING_ENTRY_POINTS:
+            continue
+        thm = PRODUCTION_ENTRY_THEOREMS.get(fn)
+        if thm is None:
+            errors.append(f"Main.lean calls entry point '{fn}' with no theorem in PRODUCTION_ENTRY_THEOREMS")
+            continue
+        if thm not in REQUIRED_THEOREMS:
+            errors.append(f"entry point '{fn}': theorem {thm} is not in REQUIRED_THEOREMS")
+        if not re.search(r'Feijoa\.CLI\.' + re.escape(fn) + r'\b', audit_src):
+            errors.append(f"entry point '{fn}': Feijoa/Audit.lean has no pin stating a property of Feijoa.CLI.{fn}")
+
 for name, axioms in entries:
     for ax in axioms:
         if ax in banned_always:
@@ -222,8 +261,12 @@ import pathlib, re, sys
 root = pathlib.Path(".")
 errors = []
 
+CHAR_LIT_RE = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)|[^\\'\n])'")
+
 def strip_comments_and_strings(src: str) -> str:
-    # Handle nested Lean block comments /- ... -/, line comments -- ..., and string literals "..."
+    # Handle nested Lean block comments /- ... -/, line comments -- ..., string literals "...",
+    # and character literals such as '"' (which must NOT open a string: before the 2026-11-26
+    # review a quote character literal hid everything up to the next quote from this scan).
     out = []
     i = 0
     n = len(src)
@@ -262,6 +305,15 @@ def strip_comments_and_strings(src: str) -> str:
             elif src[i] == '"':
                 in_str = True
                 i += 1
+            elif src[i] == "'":
+                prev = src[i - 1] if i > 0 else " "
+                m = None if (prev.isalnum() or prev in "_'!?") else CHAR_LIT_RE.match(src, i)
+                if m:
+                    out.append("' '")
+                    i = m.end()
+                else:
+                    out.append(src[i])
+                    i += 1
             else:
                 out.append(src[i])
                 i += 1
@@ -298,7 +350,21 @@ def file_layer(p: pathlib.Path):
             return stem
     return None
 
-banned_re = re.compile(r'\b(sorry|admit|axiom|partial|unsafe|native_decide|implemented_by|extern|csimp|opaque)\b')
+banned_re = re.compile(
+    r'\b(sorry|admit|axiom|partial|unsafe|native_decide|implemented_by|extern|csimp|opaque'
+    r'|ofReduceBool|trustCompiler|lcProof|unsafeCast|bv_decide)\b')
+# Compiler-trusting or kernel-skipping forms that are not single keywords.
+banned_form_res = [
+    (re.compile(r'\+\s*native\b'), "'+native' (compiler-trusting decision procedure)"),
+    (re.compile(r'\bskipKernelTC\b'), "'debug.skipKernelTC' (skips the kernel)"),
+]
+# Only resource options may be set in mainline files.
+ALLOWED_OPTIONS = {"maxHeartbeats", "maxRecDepth"}
+set_option_re = re.compile(r'\bset_option\s+([A-Za-z0-9_.]+)')
+# Second net, independent of the stripper: attribute syntax for a runtime replacement is rejected
+# even inside a comment or string, so a future stripper bug cannot hide one. Prose may still name
+# the keywords; only the `@[...]` form is matched.
+raw_escape_re = re.compile(r'@\[[^\]\n]*\b(implemented_by|extern|csimp)\b')
 import_re = re.compile(r'(?m)^\s*import\s+([A-Za-z0-9_.]+)\b')
 
 for lf in mainline_files:
@@ -320,6 +386,16 @@ for lf in mainline_files:
     for lineno, line in enumerate(cleaned.splitlines(), 1):
         for m in banned_re.finditer(line):
             errors.append(f"{lf}:{lineno}: forbidden keyword '{m.group(1)}'")
+        for form_re, label in banned_form_res:
+            if form_re.search(line):
+                errors.append(f"{lf}:{lineno}: forbidden form {label}")
+        for m in set_option_re.finditer(line):
+            if m.group(1) not in ALLOWED_OPTIONS:
+                errors.append(f"{lf}:{lineno}: option '{m.group(1)}' is not in the mainline allowlist")
+    for lineno, line in enumerate(raw.splitlines(), 1):
+        m = raw_escape_re.search(line)
+        if m:
+            errors.append(f"{lf}:{lineno}: escape hatch in raw text '{m.group(0).strip()}'")
 
 if errors:
     print("HYGIENE / DAG SCAN FAILED:", file=sys.stderr)
