@@ -78,4 +78,4 @@ python3 tools/feijoa-lsp-ctl.py stop
 python3 tools/feijoa-mcp.py --root examples/v2
 ```
 
-Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).
+`check` prints `ok` and exits `0` only when batch `feijoa check` would accept the file; a file with an open goal prints `goals` and exits `1`. Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).

@@ -4,7 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 toolchain=$(lean --print-prefix)
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+# Stop any agent daemon this script started before removing its socket directory, so a failing
+# step cannot leave a daemon running until its idle timeout (2026-11-26 review).
+cleanup() {
+  for sock in "$scratch/test-feijoa-lsp.sock" "$scratch/test-feijoa-ws.sock"; do
+    if [[ -S "$sock" ]]; then
+      python3 tools/feijoa-lsp-ctl.py --socket "$sock" stop > /dev/null 2>&1 || true
+    fi
+  done
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
 
 lake build feijoa Feijoa.Extract
 

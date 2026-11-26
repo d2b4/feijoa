@@ -18,6 +18,7 @@ import json
 import os
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -32,17 +33,35 @@ from feijoa_lsp_client import FeijoaLspSession, find_feijoa_binary, repo_root_fr
 DEFAULT_IDLE_TIMEOUT = 1800  # 30 minutes
 
 
+class UnsafeSocketDir(RuntimeError):
+    """The default socket directory exists but is not a private directory we own."""
+
+
 def _runtime_dir() -> Path:
+    """Private per-user directory for daemon sockets.
+
+    The socket name is predictable, so the directory must not be something another local user
+    could have prepared (a pre-created world-writable directory or a symlink): a client would
+    then talk to that user's fake daemon and receive fabricated verdicts. We therefore create
+    the directory with mode 0700, never follow a symlink, and refuse a directory we do not own
+    (2026-11-26 review, defect D9).
+    """
     xdg = os.environ.get("XDG_RUNTIME_DIR")
     if xdg and os.path.isdir(xdg) and os.access(xdg, os.W_OK):
         d = Path(xdg) / "feijoa-lsp"
     else:
         d = Path(f"/tmp/feijoa-lsp-{os.getuid()}")
-    d.mkdir(parents=True, exist_ok=True)
     try:
-        os.chmod(d, 0o700)
-    except OSError:
+        os.mkdir(d, 0o700)
+    except FileExistsError:
         pass
+    st = os.lstat(d)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise UnsafeSocketDir(
+            f"refusing to use socket directory '{d}': it must be a real directory owned by the "
+            f"current user (pass --socket PATH to choose another location)")
+    if st.st_mode & 0o077:
+        os.chmod(d, 0o700)
     return d
 
 
@@ -493,7 +512,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         diags = res.get("diagnostics", [])
         stats_s = _fmt_stats_brief(res.get("stats", {}))
         ms = res.get("elapsedMs", 0.0)
-        tag = "ok (cached)" if res.get("cachedNoOp") else ("ok" if res.get("ok") else "error")
+        has_error = any(d.get("severity") == "error" for d in diags)
+        if res.get("ok"):
+            tag = "ok (cached)" if res.get("cachedNoOp") else "ok"
+        else:
+            tag = "error" if has_error else "goals"
         print(f"{tag}: {res['file']} ({ms:.2f} ms; {stats_s})")
         if diags:
             print(_fmt_diags_human(diags))
@@ -544,4 +567,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except UnsafeSocketDir as exc:
+        if "--json" in sys.argv[1:]:
+            print(json.dumps({"ok": False, "error": str(exc)}))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)

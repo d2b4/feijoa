@@ -65,6 +65,27 @@ def uri_to_path(uri: str) -> str:
     return uri
 
 
+OPEN_GOAL_SOURCE = "feijoa/goals"
+OPEN_GOAL_CODE = "UNSOLVED_HOLE"
+
+
+def diags_accepted(diags: List[Dict[str, Any]]) -> bool:
+    """True only if batch `feijoa check` would accept the document.
+
+    The server publishes an open goal (`?h` or an unfinished `by { ... }`) as an
+    *information* diagnostic so editors can show it without an error squiggle, but batch
+    `feijoa check` rejects the same file with `UNSOLVED_HOLE` (exit 1). `ok` therefore has to
+    count open goals as well as errors; otherwise the agent tools report a file as accepted
+    that the batch command rejects (2026-11-26 review, defect D7).
+    """
+    for d in diags:
+        if d.get("severity") == "error":
+            return False
+        if d.get("source") == OPEN_GOAL_SOURCE or d.get("code") == OPEN_GOAL_CODE:
+            return False
+    return True
+
+
 def _format_diag(d: Dict[str, Any]) -> Dict[str, Any]:
     rng = d.get("range", {})
     st = rng.get("start", {})
@@ -490,7 +511,7 @@ class FeijoaLspSession:
                 stats = self._latest_stats.get(uri, {})
                 return {
                     "file": abs_p,
-                    "ok": not any(d["severity"] == "error" for d in diags),
+                    "ok": diags_accepted(diags),
                     "cachedNoOp": True,
                     "elapsedMs": 0.0,
                     "diagnostics": diags,
@@ -502,7 +523,7 @@ class FeijoaLspSession:
             )
             return {
                 "file": abs_p,
-                "ok": not any(d["severity"] == "error" for d in diags),
+                "ok": diags_accepted(diags),
                 "cachedNoOp": False,
                 "elapsedMs": elapsed_ms,
                 "diagnostics": diags,
@@ -670,8 +691,7 @@ class FeijoaLspSession:
             return {
                 "file": abs_p,
                 "speculative": True,
-                "ok": not any(d["severity"] == "error" for d in diags)
-                and goals_res.get("status", "ok") == "ok",
+                "ok": diags_accepted(diags) and goals_res.get("status", "ok") == "ok",
                 "elapsedMs": elapsed_ms,
                 "diagnostics": diags,
                 "goalStatus": goals_res.get("status", "ok"),
