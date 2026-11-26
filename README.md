@@ -54,6 +54,8 @@ Fragments `F1`–`F5c`, `V1`/`V2`/`V3`, and Phase 8 hardening (v1 `M1.0`–`M4.8
 - **Exact extraction guarantees & native TCB boundary:** [docs/design/extraction.md](docs/design/extraction.md) (source-to-`CoreIR` lowering and `hasErasedInputPreconds = false` are proved in Lean; the pretty-printer, standalone runtime prelude, `lean -c`/`leanc`, and OS runtime remain in the native TCB)
 - **Dated measurements, test profiling & benchmark methodology:** [docs/research-log.md](docs/research-log.md) and [scripts/bench.sh](scripts/bench.sh)
 
+*What an acceptance means:* `feijoa check --v1-strict` checks the declarations as written. The default `V2` front end checks a `V1` module that matches the written text on names, binders and explicit arguments; `feijoa check --emit-v1` prints that module, which is the statement of record. A full-repository review on 2026-11-26 found and this repository has since closed two ways in which that module could differ from the text through variable capture; they and the remaining limits are listed in [docs/capability-map.md §4](docs/capability-map.md#4-open-defects).
+
 *Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
 
 *Distribution note:* Feijoa is currently a source-built research repository verified locally via `bash scripts/verify.sh`; hosted CI workflows, binary release packaging, and a repository license file are not yet configured.

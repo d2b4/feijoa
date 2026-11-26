@@ -51,3 +51,25 @@ Before committing to `main`, run the full 7-gate suite from the repository root:
 bash scripts/verify.sh             # all 7 gates (incl. scripts/test-verify-gates.sh, tests/extraction.sh and tests/boundaries.sh)
 bash scripts/bench.sh              # reproducible V1/V2 CLI check, native C, and hot-loop univalence timings
 ```
+
+## 5. Test design lessons from the 2026-11-26 review
+
+The review found eight defects in code that passed all seven gates, 635 Lean-checked assertions and a 2,100-line CLI suite. Each one traces to a kind of test the suite did not have. The table records the gap and the test that now covers it, so that the next feature starts from the property and not only from examples.
+
+| What was missed (defect) | Why the existing tests passed | Property now tested | Where |
+| --- | --- | --- | --- |
+| An author's variable captured by a generated binder or under a later binder (`D4`, `D5`) | The validator had 36 adversarial tests, each written for one rule by the author of that rule's guard. A rule without a guard had no test, and nothing tested the pipeline's behaviour as a whole. | **Renaming invariance:** renaming a bound variable consistently never changes a verdict. Each template has a witness theorem pinning the as-written meaning and a twin with a false witness; candidate names include every generated-name pattern at several depths and the names of other binders in scope. A refusal with `NAME_CAPTURE` is allowed; an accepted false witness never is. | `tests/alpha_invariance.py` (run on the pre-fix binary it reports both defects, including capture of a global) |
+| Same | Same | **One-sided binders are enumerated.** Every form in which only one side of the validator has a binder is listed with its guard, and each has a kernel-valid adversarial pair. | Table in `docs/design/v2-elaborator.md`; `FeijoaTests/V2.lean` §46 |
+| A quote character literal blinded the escape-hatch scan; `+native` was not banned (`D6`) | The self-test planted each banned keyword in a clean one-line file, so the scanner's lexer was never exercised, and each control asserted only a non-zero exit. | **A control fails for its stated reason,** and the scanner is tested on lexical forms (character literals, primes in identifiers, comments). A second net matches attribute syntax in raw text, independent of the lexer. | `scripts/test-verify-gates.sh` (`expect_fail(result, reason, …)`) |
+| The audit pinned a sibling of the function the CLI runs (`D6`) | The audit was keyed to a hand-kept list of theorems, with no link to what `Main.lean` calls. | **Every accepting entry point has a pinned theorem about itself.** | Gate `[4/7]` `PRODUCTION_ENTRY_THEOREMS`, with controls for an unmapped call and a removed pin |
+| The agent tools said `ok` on a file with an open goal (`D7`) | Tests compared the tool's output with expected output for accepted files and for errors, never with the batch command on the same file. | **Verdict parity:** every entry point that reports acceptance agrees with batch `feijoa check` on accepted, rejected, open-goal and unfinished-tactic files. | `tests/boundaries.sh` |
+| Result depended on the working directory; an unwritable cache failed a valid check; a bad frame desynchronized the server (`D8`) | Tests ran from the repository root with writable scratch directories and well-formed frames followed by nothing. | **Independence from the environment:** the same command gives the same verdict from another directory and with an unusable cache; after a bad frame the server says so and stops. | `tests/boundaries.sh` |
+| Predictable socket directory accepted without an ownership check (`D9`) | No test supplied a hostile environment. | **Refusal:** a symlinked or foreign directory is rejected; an owned one is tightened to `0700`. | `tests/boundaries.sh` |
+| Time not bounded by `--fuel` (`D10`) | Benchmarks measured the shipped examples; no input was chosen to be expensive. | **A budget that bounds time exists and is honoured;** the two expensive workloads are recorded. | `tests/boundaries.sh`; `scripts/bench.sh` |
+| Stale counts and unreplayable evidence (`D11`) | Documents were checked for dead links only. | **Stated counts equal computed counts, or are not stated;** each PoC report says whether it can be replayed. | Gates `[4/7]` and `[7/7]` |
+
+Three habits follow for new work:
+
+1. **Write the property before the examples.** Ask what must stay invariant (under renaming, under a different working directory, between two entry points) and test that over generated inputs. Keep the rule-by-rule adversarial tests as well: they localize a failure that a property test only detects.
+2. **Check the reason for a rejection, not only the exit status.** A negative test that passes because of an unrelated failure protects nothing.
+3. **Tie every audit list to what the product runs.** A list kept by hand drifts; derive it, or add a gate that compares it with the code.
