@@ -190,16 +190,20 @@ private def readHeaderLines (stdin : IO.FS.Stream) : IO HeaderReadResult := do
 private inductive FrameReadResult where
   | eof
   | body (raw : String)
+  /-- The body was read in full but is not valid UTF-8: the stream is still in step. -/
   | frameErr (msg : String)
+  /-- The header gave no usable length, so the body's extent is unknown and every later byte
+      would be misread as a header. The server reports the error and stops (defect `D8`). -/
+  | desynced (msg : String)
 
 /-- Read one complete `Content-Length`-framed UTF-8 JSON body from `stdin`. -/
 private def readLspFrame (stdin : IO.FS.Stream) : IO FrameReadResult := do
   match ← readHeaderLines stdin with
   | .eof => return .eof
-  | .malformed msg => return .frameErr msg
+  | .malformed msg => return .desynced msg
   | .ok headers =>
       match parseContentLength headers with
-      | .error msg => return .frameErr msg
+      | .error msg => return .desynced msg
       | .ok len =>
           match ← readExactBytes stdin len with
           | none => return .eof
@@ -258,6 +262,10 @@ def runLspServer (cfg : LspConfig) : IO UInt32 := do
     | .eof => break
     | .frameErr msg =>
         writeLspFrames stdout [rpcError .null errParseError s!"LSP frame error: {msg}"]
+    | .desynced msg =>
+        writeLspFrames stdout
+          [rpcError .null errParseError s!"LSP frame error: {msg}; the stream cannot be resynchronized, closing"]
+        return 1
     | .body raw =>
         match parseJson raw with
         | .error msg =>

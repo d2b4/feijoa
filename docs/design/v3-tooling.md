@@ -192,3 +192,15 @@ Per [`AGENTS.md`](../../AGENTS.md) #9, Phase 7b requires executable negative & a
 7. **Agent bridge negative & lifecycle tests (`tests/extraction.sh`, `M7.6`):**
    - `feijoa-lsp-ctl.py`: cold check, warm `try --append` (`reusedDecls >= 50`), `goals`/`hover`/`def`/`symbols`/`complete`, live invalidation after editing an imported `.fj` file on disk, invalid file / bad arguments returning non-zero cleanly, and clean daemon `stop` removing the socket.
    - `feijoa-mcp.py`: full MCP JSON-RPC lifecycle (`initialize` → `tools/list` → `feijoa_check`, `feijoa_definition`, `feijoa_hover`, `feijoa_try_edit` + `feijoa_goals`, unknown tool error handling, clean EOF child exit).
+
+## Review hardening (2026-11-26, defects `D6`–`D9`)
+
+The full-repository review exercised the tooling boundary. Four behaviours changed; `tests/boundaries.sh` holds the regression tests.
+
+- **`ok` means "batch `feijoa check` would accept this file".** The server publishes an open goal (`?h`, or an unfinished `by { ... }`) as an *information* diagnostic from source `feijoa/goals`, so an editor shows it without an error marker. The Python client used to compute `ok` from error diagnostics only, so `feijoa-lsp-ctl.py check` and the MCP `feijoa_check` tool reported `ok` and exited `0` on a file that batch check rejects with `UNSOLVED_HOLE`. `diags_accepted` in `tools/feijoa_lsp_client.py` now counts open goals; the human output tags such a file `goals`, and the exit status is `1`.
+- **The pinned theorem is about the checker that runs.** `feijoa check --cache-dir` calls `checkV2FilesWithHintsStrict`. The audit used to pin only the non-strict sibling. `CLI.checkV2FilesWithHintsStrict_sound` and `Frontend.V2.checkV2CharModulesWithHintsStrict_sound` are now pinned and required, and Gate `[4/7]` fails if `Main.lean` calls an accepting entry point that has no pinned theorem.
+- **A cache is an optimisation.** If the cache directory cannot be written, the check result is reported as usual and a `CACHE_WRITE_FAILED` warning goes to stderr (as a JSON object under `--json`). `--strict-cache` still fails on a tampered artifact.
+- **A frame without a usable length ends the session.** After a missing or malformed `Content-Length` the server cannot know where the body ends. It replies once with `-32700` and exits `1`. A body that was read in full but is not valid JSON or UTF-8 still gets an error reply and the session continues, because the stream is still in step.
+- **The daemon's default socket directory must be private.** `feijoa-lsp-ctl.py` creates it with mode `0700`, does not follow a symlink, refuses a directory owned by another user (exit `2`), and tightens the mode of a directory it owns. `--socket PATH` remains available for an explicit location.
+
+The LSP server composes verified pieces (`checkModList`, `checkV2DeclMatches`, `elabV2Decl`) in `Feijoa/LSP/Server.lean` without an end-to-end theorem of its own. Batch `feijoa check` is the acceptance authority.

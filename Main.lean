@@ -12,6 +12,9 @@ Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, a
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa lsp [--root DIR] [--fuel N] [--max-imports N]`
 
+Imported modules are looked up under `--root DIR` (when given) and then beside the checked file.
+The current working directory is never searched implicitly.
+
 Exit codes:
 - `0`: success
 - `1`: lex / parse / import / resolution / kernel / extraction error (or LSP `exit` before `shutdown`)
@@ -26,6 +29,7 @@ private def usageText : String :=
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa lsp [--root DIR] [--fuel N] [--max-imports N]\n" ++
   "  feijoa --help\n\n" ++
+  "Imports resolve under --root DIR, then beside the checked file; the working directory is not searched.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
@@ -52,6 +56,12 @@ private def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
     moduleName := some (modNameToString nextMod)
     message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
     exitCode := 3 }
+
+/-- A cache is an optimisation. Failing to write it is reported as a warning on stderr and never
+    turns an accepted check into a failure (2026-11-26 review, defect `D8`). -/
+private def cacheWriteWarning (msg : String) : Diagnostic :=
+  { severity := .warning, stage := .cache, code := "CACHE_WRITE_FAILED",
+    message := s!"{msg}; the check result is unaffected", exitCode := 0 }
 
 private def cacheTamperedDiag (modOpt : Option String) (msg : String) : Diagnostic :=
   { severity := .error, stage := .cache, code := "CACHE_TAMPERED", moduleName := modOpt,
@@ -245,10 +255,12 @@ private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirOp
     catch e =>
       return .error (ioDiag s!"failed to read '{file}': {e}")
   let fileDir : System.FilePath := file.parent.getD (System.FilePath.mk ".")
+  -- The working directory is deliberately not a search root: the same command must resolve the
+  -- same files wherever it is run from (2026-11-26 review, defect `D8`).
   let searchDirs : List System.FilePath :=
     match rootDirOpt with
     | some d => [d, fileDir]
-    | none => [fileDir, System.FilePath.mk "."]
+    | none => [fileDir]
   let (rootPath, initialImps) :=
     match parseHeaderForLoader v1Strict content with
     | some (nm, imps) => (modNameToPath nm, imps)
@@ -278,6 +290,12 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath) (report :
 private def hasJsonFlag (args : List String) : Bool :=
   args.any (· == "--json")
 
+private def writeCacheBestEffort (cfg : CheckArgs) (cacheDir : System.FilePath)
+    (arts : List CacheArtifact) : IO Unit := do
+  match ← writeDiskArtifactsIO cacheDir arts with
+  | .ok () => pure ()
+  | .error msg => let _ ← emitDiag cfg.json (cacheWriteWarning msg)
+
 private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
     (rootPath : ModulePath) (filesMap : ModulePath → Option String) : IO UInt32 := do
   match V2.loadV2ModuleGraph (cfg.fuel + 64) (filesToCharMap filesMap) (pathToModName rootPath) with
@@ -295,9 +313,8 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
         | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
         | .ok report =>
             let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
-            match ← writeDiskArtifactsIO cacheDir arts with
-            | .error msg => emitDiag cfg.json (ioDiag msg)
-            | .ok () => emitCheckSuccess cfg rootPath report.v1Report
+            writeCacheBestEffort cfg cacheDir arts
+            emitCheckSuccess cfg rootPath report.v1Report
       else
         match checkV2FilesWithHintsStrict filesMap res.lookupHint rootPath cfg.fuel with
         | .ok report =>
@@ -305,9 +322,8 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
               emitCheckSuccess cfg rootPath report.v1Report
             else
               let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
-              match ← writeDiskArtifactsIO cacheDir arts with
-              | .error msg => emitDiag cfg.json (ioDiag msg)
-              | .ok () => emitCheckSuccess cfg rootPath report.v1Report
+              writeCacheBestEffort cfg cacheDir arts
+              emitCheckSuccess cfg rootPath report.v1Report
         | .error ferr =>
             if cfg.strictCache then
               let inner := diagnosticOfV2FrontErr ferr
@@ -344,9 +360,8 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
               | .error ferrFresh => emitDiag cfg.json (diagnosticOfV2FrontErr ferrFresh)
               | .ok report =>
                   let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
-                  match ← writeDiskArtifactsIO cacheDir arts with
-                  | .error msg => emitDiag cfg.json (ioDiag msg)
-                  | .ok () => emitCheckSuccess cfg rootPath report.v1Report
+                  writeCacheBestEffort cfg cacheDir arts
+                  emitCheckSuccess cfg rootPath report.v1Report
 
 private def runCheck (args : List String) : IO UInt32 := do
   match parseCheckArgs {} args with
