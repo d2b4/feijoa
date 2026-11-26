@@ -62,6 +62,7 @@ The CLI is a thin `IO` shell ([Main.lean](../../Main.lean)) around pure, total L
 feijoa check   [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>
 feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]
 feijoa lsp     [--root DIR] [--fuel N] [--max-imports N]
+# check and extract also accept: --timeout-ms N   (wall-clock budget; exit 3, TIMEOUT)
 ```
 
 - **`feijoa check`:** Reads the root file and its transitive imports (searching `--root DIR` and the file's directory, deduplicating imports up to `--max-imports 4096`), checks every declaration in dependency order (default `--fuel 1024`), and exits `0` only if every reachable module is complete, hole-free, and well typed.

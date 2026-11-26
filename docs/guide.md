@@ -16,6 +16,8 @@ lake build feijoa
 
 All commands accept `--root DIR` (import search root, default: the root file's directory), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
 
+`feijoa check` and `feijoa extract` also accept `--timeout-ms N`. `--fuel` bounds how *deep* the kernel recurses, not how long it runs: a function that uses its recursive result twice does exponential work inside a small depth. When you check a file you did not write, give a time budget; on expiry the command reports `TIMEOUT` and exits `3`. (`feijoa lsp` takes `--root`, `--fuel` and `--max-imports` only, and has no `--json`.)
+
 Imports are looked up under `--root DIR` when given, and then beside the checked file. The directory you run the command from is never searched, so the same command checks the same files from anywhere.
 
 **Shadowing and `let`.** A `let` whose value is used once, or whose body's type depends on it, is expanded in place. If a later binder reuses a name that the `let` value mentions — `let y := a in fun (a : Bool) => y` — the expansion would capture the inner `a`. Feijoa refuses with `NAME_CAPTURE` and asks you to rename one of the binders; it never checks a different program than the one you wrote. Names such as `_ih2` or `_m3` are ordinary identifiers: the binders the elaborator generates avoid them.

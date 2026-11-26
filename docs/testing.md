@@ -27,7 +27,7 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
   - `feijoa extract`: emitted `.lean` source on stdout (without `--output`), or human/JSON metadata on stdout (with `--output <path>`).
 - **`1` (object-level or goal failure):** lex, parse, import (`MISSING_MODULE`, cycles), resolution, elaboration, validation (`V2_STMT_MISMATCH`, `V2_BODY_MISMATCH`), kernel, open holes/goals (`--goals` prints goals to stdout with `status: "goals"` and exits `1`), or extraction rejection (`ENTRY_HAS_ASSUMPTIONS`, `LIVE_CUBICAL_OP`, etc.). Diagnostics write to stderr.
 - **`2` (CLI usage or OS I/O error):** unknown command/option, conflicting flags (`--emit-v1` + `--json`, `--emit-v1` + `--goals`, `--v1-strict` + `--goals`), missing required arguments, or unreadable root/imported/output file (`USAGE_ERROR` / `IO_ERROR` on stderr; formatted as JSON whenever `--json` is present).
-- **`3` (resource budget exhaustion):** kernel `--fuel` exhaustion (`OUT_OF_FUEL`) or import-loader `--max-imports` exhaustion (`IMPORT_LIMIT_EXCEEDED`). Never silently truncated or conflated with exit `1`.
+- **`3` (resource budget exhaustion):** kernel `--fuel` exhaustion (`OUT_OF_FUEL`), import-loader `--max-imports` exhaustion (`IMPORT_LIMIT_EXCEEDED`), or wall-clock `--timeout-ms` expiry (`TIMEOUT`). Never silently truncated or conflated with exit `1`.
 
 ## 3. Standalone Compilation & Native Verification Recipe
 

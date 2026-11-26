@@ -358,3 +358,60 @@ for v2_src, tail_a, tail_b in lsp_cases:
     reused_lbl = f"{last_stats['reusedDecls']}/{last_stats['totalDecls']}+{last_stats['reusedDepMods']}d"
     print(f"  {v2_src:<28} {open_ms:>11.2f} {ed_med:>15.2f} {sp:>8.1f}x {reused_lbl:>12}")
 PY
+
+# Adversarial cost workloads (2026-11-26 review, defect D10). Kernel fuel bounds recursion depth,
+# not total work, so these grow with the input while staying inside the default fuel. They are
+# recorded here so the growth is measured, not only described.
+python3 - "$scratch" <<'PY'
+import subprocess
+import sys
+import time
+
+scratch = sys.argv[1]
+feijoa = ".lake/build/bin/feijoa"
+
+def numeral(n):
+    return "succ (" * n + "zero" + ")" * n
+
+def timed(args):
+    t0 = time.perf_counter()
+    r = subprocess.run([feijoa, "check", *args], capture_output=True, text=True)
+    return r.returncode, (time.perf_counter() - t0) * 1000.0
+
+print("\n==> 5. Adversarial cost workloads (single runs; depth-bounded fuel does not bound work)")
+print("  blow n := andb (blow (n-1)) (blow (n-1)), check `blow n = true` at default --fuel 1024")
+for n in (14, 16, 18, 20):
+    path = f"{scratch}/Blow{n}.fj"
+    open(path, "w").write(f"""module Blow{n}
+
+def andb (a b : Bool) : Bool :=
+  match a with
+  | true => b
+  | false => false
+  end
+
+def blow (n : Nat) : Bool :=
+  match n with
+  | zero => true
+  | succ k => andb (blow k) (blow k)
+  end
+
+theorem t : blow ({numeral(n)}) = true := <i> true
+""")
+    rc, ms = timed([path])
+    assert rc == 0, (n, rc)
+    print(f"    n = {n:<3} {ms:>10.1f} ms")
+for fuel in ("64", "32"):
+    rc, ms = timed(["--fuel", fuel, f"{scratch}/Blow20.fj"])
+    outcome = "accepted" if rc == 0 else ("OUT_OF_FUEL" if rc == 3 else f"exit {rc}")
+    print(f"    n = 20 with --fuel {fuel}: {outcome} in {ms:.1f} ms")
+rc, ms = timed(["--timeout-ms", "200", f"{scratch}/Blow20.fj"])
+print(f"    n = 20 with --timeout-ms 200: exit {rc} in {ms:.1f} ms")
+print("  unary numeral of depth d as a definition body")
+for d, fuel in ((250, None), (500, None), (1000, None), (2000, "8192")):
+    path = f"{scratch}/Num{d}.fj"
+    open(path, "w").write(f"module Num{d}\n\ndef x : Nat := {numeral(d)}\n")
+    rc, ms = timed(([] if fuel is None else ["--fuel", fuel]) + [path])
+    assert rc == 0, (d, rc)
+    print(f"    d = {d:<5} {ms:>10.1f} ms" + ("" if fuel is None else f"  (--fuel {fuel})"))
+PY

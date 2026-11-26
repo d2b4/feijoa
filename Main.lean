@@ -12,6 +12,9 @@ Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, a
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa lsp [--root DIR] [--fuel N] [--max-imports N]`
 
+`check` and `extract` also accept `--timeout-ms N`, a wall-clock budget for the whole command.
+`--fuel` bounds recursion depth, not total work, so it does not bound time.
+
 Imported modules are looked up under `--root DIR` (when given) and then beside the checked file.
 The current working directory is never searched implicitly.
 
@@ -19,7 +22,7 @@ Exit codes:
 - `0`: success
 - `1`: lex / parse / import / resolution / kernel / extraction error (or LSP `exit` before `shutdown`)
 - `2`: CLI usage or OS file I/O error
-- `3`: fuel or import-loader budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED`)
+- `3`: fuel, import-loader or wall-clock budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED` / `TIMEOUT`)
 -/
 
 private def usageText : String :=
@@ -29,12 +32,13 @@ private def usageText : String :=
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa lsp [--root DIR] [--fuel N] [--max-imports N]\n" ++
   "  feijoa --help\n\n" ++
+  "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
   "Imports resolve under --root DIR, then beside the checked file; the working directory is not searched.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
   "  2  CLI usage or file I/O error\n" ++
-  "  3  fuel or import-loader budget exhausted (OUT_OF_FUEL / IMPORT_LIMIT_EXCEEDED)\n"
+  "  3  fuel, import-loader or wall-clock budget exhausted (OUT_OF_FUEL / IMPORT_LIMIT_EXCEEDED / TIMEOUT)\n"
 
 private def emitDiag (jsonMode : Bool) (d : Diagnostic) : IO UInt32 := do
   if jsonMode then
@@ -55,6 +59,11 @@ private def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
     code := "IMPORT_LIMIT_EXCEEDED"
     moduleName := some (modNameToString nextMod)
     message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
+    exitCode := 3 }
+
+private def timeoutDiag (ms : Nat) : Diagnostic :=
+  { severity := .error, stage := .cli, code := "TIMEOUT",
+    message := s!"wall-clock budget of {ms} ms (--timeout-ms) exhausted before the command finished; --fuel bounds recursion depth, not total work"
     exitCode := 3 }
 
 /-- A cache is an optimisation. Failing to write it is reported as a warning on stderr and never
@@ -476,13 +485,48 @@ private def runLsp (args : List String) : IO UInt32 := do
   | .error msg => emitDiag false (usageDiag msg)
   | .ok cfg => runLspServer cfg
 
+/-- Split `--timeout-ms N` out of a `check`/`extract` argument list. -/
+private def takeTimeout : List String → Except String (Option Nat × List String)
+  | [] => .ok (none, [])
+  | "--timeout-ms" :: nStr :: rest =>
+      match nStr.toNat? with
+      | some n => do
+          let (_, rest') ← takeTimeout rest
+          .ok (some n, rest')
+      | none => .error s!"invalid --timeout-ms value '{nStr}' (expected non-negative integer)"
+  | "--timeout-ms" :: [] => .error "missing argument for --timeout-ms"
+  | arg :: rest => do
+      let (t, rest') ← takeTimeout rest
+      .ok (t, arg :: rest')
+
+/-- Run a command under an optional wall-clock budget. Kernel fuel bounds recursion *depth*; a
+    term that uses a recursive result twice does exponential work inside a fixed depth, so a
+    caller checking untrusted input needs a time bound as well (2026-11-26 review, defect `D10`).
+    On expiry the process reports `TIMEOUT` and exits `3`; nothing is reported as accepted. -/
+private def runWithTimeout (args : List String) (run : List String → IO UInt32) : IO UInt32 := do
+  match takeTimeout args with
+  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
+  | .ok (none, rest) => run rest
+  | .ok (some ms, rest) =>
+      let work ← IO.asTask (prio := .dedicated) (run rest)
+      let timer ← IO.asTask (prio := .dedicated) (IO.sleep (UInt32.ofNat (min ms 4000000000)))
+      let first ← IO.waitAny
+        [work.map (fun r => some r), timer.map (fun _ => (none : Option (Except IO.Error UInt32)))]
+      match first with
+      | some (.ok code) => return code
+      | some (.error e) => throw e
+      | none =>
+          let code ← emitDiag (hasJsonFlag args) (timeoutDiag ms)
+          (← IO.getStdout).flush
+          IO.Process.exit code.toUInt8
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] | ["--help"] | ["-h"] | ["help"] =>
       IO.print usageText
       return 0
-  | "check" :: rest => runCheck rest
-  | "extract" :: rest => runExtract rest
+  | "check" :: rest => runWithTimeout rest runCheck
+  | "extract" :: rest => runWithTimeout rest runExtract
   | "lsp" :: rest => runLsp rest
   | cmd :: rest =>
       emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'extract', or 'lsp')")

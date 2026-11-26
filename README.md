@@ -54,6 +54,8 @@ Fragments `F1`–`F5c`, `V1`/`V2`/`V3`, and Phase 8 hardening (v1 `M1.0`–`M4.8
 - **Exact extraction guarantees & native TCB boundary:** [docs/design/extraction.md](docs/design/extraction.md) (source-to-`CoreIR` lowering and `hasErasedInputPreconds = false` are proved in Lean; the pretty-printer, standalone runtime prelude, `lean -c`/`leanc`, and OS runtime remain in the native TCB)
 - **Dated measurements, test profiling & benchmark methodology:** [docs/research-log.md](docs/research-log.md) and [scripts/bench.sh](scripts/bench.sh)
 
+*Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
+
 *Distribution note:* Feijoa is currently a source-built research repository verified locally via `bash scripts/verify.sh`; hosted CI workflows, binary release packaging, and a repository license file are not yet configured.
 
 ## Documentation map

@@ -7,6 +7,7 @@
 #   D7     every entry point that reports acceptance agrees with batch `feijoa check`
 #   D8     results do not depend on the working directory, the cache, or a bad LSP frame
 #   D9     the agent daemon refuses a socket directory it does not own
+#   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -183,5 +184,45 @@ rm "$scratch/rt/feijoa-lsp"
 mkdir -m 0777 "$scratch/rt/feijoa-lsp"
 XDG_RUNTIME_DIR="$scratch/rt" python3 tools/feijoa-lsp-ctl.py --json status > /dev/null 2>&1 || true
 [[ "$(stat -c '%a' "$scratch/rt/feijoa-lsp")" == "700" ]] || fail "owned socket directory was not tightened to 0700"
+
+echo "  -> [D10] --fuel bounds depth, --timeout-ms bounds time"
+python3 - "$scratch/Blow.fj" <<'PY'
+import sys
+n = 30
+num = "succ (" * n + "zero" + ")" * n
+open(sys.argv[1], "w").write(f"""module Blow
+
+def andb (a b : Bool) : Bool :=
+  match a with
+  | true => b
+  | false => false
+  end
+
+def blow (n : Nat) : Bool :=
+  match n with
+  | zero => true
+  | succ k => andb (blow k) (blow k)
+  end
+
+theorem t : blow ({num}) = true := <i> true
+""")
+PY
+start=$(date +%s)
+set +e
+"$feijoa_bin" check --json --timeout-ms 500 "$scratch/Blow.fj" > /dev/null 2> "$scratch/to.err"
+rc_to=$?
+"$feijoa_bin" check --json --fuel 64 "$scratch/Blow.fj" > /dev/null 2> "$scratch/fuel.err"
+rc_fuel=$?
+"$feijoa_bin" check --timeout-ms nope "$scratch/parity/Good.fj" > /dev/null 2>&1
+rc_usage=$?
+set -e
+elapsed=$(( $(date +%s) - start ))
+[[ "$rc_to" -eq 3 ]] || fail "expected exit 3 (TIMEOUT), got $rc_to"
+grep -q '"code":"TIMEOUT"' "$scratch/to.err" || fail "missing TIMEOUT diagnostic: $(cat "$scratch/to.err")"
+[[ "$rc_fuel" -eq 3 ]] || fail "expected exit 3 (OUT_OF_FUEL), got $rc_fuel"
+grep -q '"code":"OUT_OF_FUEL"' "$scratch/fuel.err" || fail "missing OUT_OF_FUEL diagnostic"
+[[ "$rc_usage" -eq 2 ]] || fail "expected exit 2 for a malformed --timeout-ms, got $rc_usage"
+[[ "$elapsed" -lt 30 ]] || fail "budgeted runs took ${elapsed}s"
+"$feijoa_bin" check --timeout-ms 60000 "$scratch/parity/Good.fj" > /dev/null || fail "a generous --timeout-ms must not change an accepted check"
 
 echo "  -> Boundary and parity tests PASSED."
