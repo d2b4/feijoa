@@ -227,9 +227,9 @@ def checkTyWfStep
       (recTy Φ Γ A).bind fun _ =>
       recTy Φ (.snoc Γ A) B
   | .pathP A a0 a1 =>
-      (recTy Φ.dshift Γ.dshift A).bind fun _ =>
-      (recTm Φ Γ a0 (some (A.dsubst1 .zero))).bind fun _ =>
-      (recTm Φ Γ a1 (some (A.dsubst1 .one))).map fun _ => ()
+      (recTy Φ.dshift Γ.dshiftFast A).bind fun _ =>
+      (recTm Φ Γ a0 (some (A.dsubst1Fast .zero))).bind fun _ =>
+      (recTm Φ Γ a1 (some (A.dsubst1Fast .one))).map fun _ => ()
   | .u _ => .ok ()
   | .el a =>
       (recTm Φ Γ a none).bind fun Ta =>
@@ -258,19 +258,19 @@ def bidirStep
     (t : Tm d n) (expected : Option (Ty d n)) : CheckOutcome (Ty d n) :=
   match t with
   | .var x =>
-      finish fuel S Φ Γ expected (Γ.lookup x)
+      finish fuel S Φ Γ expected (Γ.lookupFast x)
   | .const c ls =>
       match S.lookup c with
       | some decl =>
           if ls.length = decl.levelParams then
-            finish fuel S Φ Γ expected (decl.ty.lsubst ls).closedShift
+            finish fuel S Φ Γ expected (decl.ty.lsubst ls).closedShiftFast
           else
             .error .levelArityMismatch
       | none => .error (.unknownConst c)
   | .emptyRec C t =>
       (recTy Φ (.snoc Γ .empty) C).bind fun _ =>
       (recTm Φ Γ t (some .empty)).bind fun _ =>
-      finish fuel S Φ Γ expected (C.tsubst1 t)
+      finish fuel S Φ Γ expected (C.tsubst1Fast t)
   | .tt =>
       finish fuel S Φ Γ expected .unit
   | .true =>
@@ -280,9 +280,9 @@ def bidirStep
   | .boolRec C t u0 u1 =>
       (recTy Φ (.snoc Γ .bool) C).bind fun _ =>
       (recTm Φ Γ t (some .bool)).bind fun _ =>
-      (recTm Φ Γ u0 (some (C.tsubst1 .true))).bind fun _ =>
-      (recTm Φ Γ u1 (some (C.tsubst1 .false))).bind fun _ =>
-      finish fuel S Φ Γ expected (C.tsubst1 t)
+      (recTm Φ Γ u0 (some (C.tsubst1Fast .true))).bind fun _ =>
+      (recTm Φ Γ u1 (some (C.tsubst1Fast .false))).bind fun _ =>
+      finish fuel S Φ Γ expected (C.tsubst1Fast t)
   | .zero =>
       finish fuel S Φ Γ expected .nat
   | .natLit _ =>
@@ -292,10 +292,10 @@ def bidirStep
       finish fuel S Φ Γ expected .nat
   | .natRec C z s t =>
       (recTy Φ (.snoc Γ .nat) C).bind fun _ =>
-      (recTm Φ Γ z (some (C.tsubst1 .zero))).bind fun _ =>
-      (recTm Φ (.snoc (.snoc Γ .nat) C) s (some (C.tsubst TSub.natStep))).bind fun _ =>
+      (recTm Φ Γ z (some (C.tsubst1Fast .zero))).bind fun _ =>
+      (recTm Φ (.snoc (.snoc Γ .nat) C) s (some (C.tsubstFast .natStep))).bind fun _ =>
       (recTm Φ Γ t (some .nat)).bind fun _ =>
-      finish fuel S Φ Γ expected (C.tsubst1 t)
+      finish fuel S Φ Γ expected (C.tsubst1Fast t)
   | .inl t =>
       withExpected expected fun E =>
         (whnfTy fuel S Φ Γ E).bind fun
@@ -311,9 +311,9 @@ def bidirStep
       (whnfTy fuel S Φ Γ Tt).bind fun
         | .sum A B =>
             (recTy Φ (.snoc Γ (.sum A B)) C).bind fun _ =>
-            (recTm Φ (.snoc Γ A) u (some (C.tsubst TSub.inlSub))).bind fun _ =>
-            (recTm Φ (.snoc Γ B) v (some (C.tsubst TSub.inrSub))).bind fun _ =>
-            finish fuel S Φ Γ expected (C.tsubst1 t)
+            (recTm Φ (.snoc Γ A) u (some (C.tsubstFast .inlSub))).bind fun _ =>
+            (recTm Φ (.snoc Γ B) v (some (C.tsubstFast .inrSub))).bind fun _ =>
+            finish fuel S Φ Γ expected (C.tsubst1Fast t)
         | _ => .error .notSum
   | .lam A t =>
       withLamExpected expected
@@ -334,14 +334,14 @@ def bidirStep
       (whnfTy fuel S Φ Γ Tf).bind fun
         | .pi A B =>
             (recTm Φ Γ u (some A)).bind fun _ =>
-            finish fuel S Φ Γ expected (B.tsubst1 u)
+            finish fuel S Φ Γ expected (B.tsubst1Fast u)
         | _ => .error .notPi
   | .pair t u =>
       withExpected expected fun E =>
         (whnfTy fuel S Φ Γ E).bind fun
           | .sigma A B =>
               (recTm Φ Γ t (some A)).bind fun _ =>
-              (recTm Φ Γ u (some (B.tsubst1 t))).map fun _ => E
+              (recTm Φ Γ u (some (B.tsubst1Fast t))).map fun _ => E
           | _ => .error .notSigma
   | .fst p =>
       (recTm Φ Γ p none).bind fun Tp =>
@@ -351,16 +351,16 @@ def bidirStep
   | .snd p =>
       (recTm Φ Γ p none).bind fun Tp =>
       (whnfTy fuel S Φ Γ Tp).bind fun
-        | .sigma _ B => finish fuel S Φ Γ expected (B.tsubst1 (.fst p))
+        | .sigma _ B => finish fuel S Φ Γ expected (B.tsubst1Fast (.fst p))
         | _ => .error .notSigma
   | .plam t =>
       withExpected expected fun E =>
         (whnfTy fuel S Φ Γ E).bind fun
           | .pathP A a0 a1 =>
-              (recTm Φ.dshift Γ.dshift t (some A)).bind fun _ =>
-              (convTm fuel S Φ Γ (t.dsubst1 .zero) a0 (A.dsubst1 .zero)).bind fun ok0 =>
+              (recTm Φ.dshift Γ.dshiftFast t (some A)).bind fun _ =>
+              (convTm fuel S Φ Γ (t.dsubst1Fast .zero) a0 (A.dsubst1Fast .zero)).bind fun ok0 =>
                 if ok0 then
-                  (convTm fuel S Φ Γ (t.dsubst1 .one) a1 (A.dsubst1 .one)).bind fun ok1 =>
+                  (convTm fuel S Φ Γ (t.dsubst1Fast .one) a1 (A.dsubst1Fast .one)).bind fun ok1 =>
                     if ok1 then
                       .ok E
                     else
@@ -371,7 +371,7 @@ def bidirStep
   | .papp p r =>
       (recTm Φ Γ p none).bind fun Tp =>
       (whnfTy fuel S Φ Γ Tp).bind fun
-        | .pathP A _ _ => finish fuel S Φ Γ expected (A.dsubst1 r)
+        | .pathP A _ _ => finish fuel S Φ Γ expected (A.dsubst1Fast r)
         | _ => .error .notPathP
   | .abort =>
       withExpected expected fun E =>
@@ -386,20 +386,20 @@ def bidirStep
         else
           .error .coverNotEntailed
   | .com A r r' φ t b =>
-      (recTy Φ.dshift Γ.dshift A).bind fun _ =>
-      (recTm (φ.dshift :: Φ.dshift) Γ.dshift t (some A)).bind fun _ =>
-      (recTm Φ Γ b (some (A.dsubst1 r))).bind fun _ =>
-      (convTm fuel S (φ :: Φ) Γ (t.dsubst1 r) b (A.dsubst1 r)).bind fun ok =>
+      (recTy Φ.dshift Γ.dshiftFast A).bind fun _ =>
+      (recTm (φ.dshift :: Φ.dshift) Γ.dshiftFast t (some A)).bind fun _ =>
+      (recTm Φ Γ b (some (A.dsubst1Fast r))).bind fun _ =>
+      (convTm fuel S (φ :: Φ) Γ (t.dsubst1Fast r) b (A.dsubst1Fast r)).bind fun ok =>
         if ok then
-          finish fuel S Φ Γ expected (A.dsubst1 r')
+          finish fuel S Φ Γ expected (A.dsubst1Fast r')
         else
           .error .badCap
   | .fhcom A r _ φ t b =>
       if A.hasFhcom then
         (recTy Φ Γ A).bind fun _ =>
-        (recTm (φ.dshift :: Φ.dshift) Γ.dshift t (some A.dshift)).bind fun _ =>
+        (recTm (φ.dshift :: Φ.dshift) Γ.dshiftFast t (some A.dshiftFast)).bind fun _ =>
         (recTm Φ Γ b (some A)).bind fun _ =>
-        (convTm fuel S (φ :: Φ) Γ (t.dsubst1 r) b A).bind fun ok =>
+        (convTm fuel S (φ :: Φ) Γ (t.dsubst1Fast r) b A).bind fun ok =>
           if ok then
             finish fuel S Φ Γ expected A
           else
@@ -451,11 +451,11 @@ def bidirStep
               | _ => .error .notUniverse
         | _ => .error .notUniverse
   | .cPathP a a0 a1 =>
-      (recTm Φ.dshift Γ.dshift a none).bind fun Ta =>
-      (whnfTy fuel S Φ.dshift Γ.dshift Ta).bind fun
+      (recTm Φ.dshift Γ.dshiftFast a none).bind fun Ta =>
+      (whnfTy fuel S Φ.dshift Γ.dshiftFast Ta).bind fun
         | .u l =>
-            (recTm Φ Γ a0 (some (.el (a.dsubst1 .zero)))).bind fun _ =>
-            (recTm Φ Γ a1 (some (.el (a.dsubst1 .one)))).bind fun _ =>
+            (recTm Φ Γ a0 (some (.el (a.dsubst1Fast .zero)))).bind fun _ =>
+            (recTm Φ Γ a1 (some (.el (a.dsubst1Fast .one)))).bind fun _ =>
             finish fuel S Φ Γ expected (.u l)
         | _ => .error .notUniverse
   | .cGlue φ t e b =>
@@ -523,10 +523,10 @@ def bidirStep
       (whnfTy fuel S Φ Γ Txs).bind fun
         | .list A =>
             (recTy Φ (.snoc Γ (.list A)) C).bind fun _ =>
-            (recTm Φ Γ z (some (C.tsubst1 .nil))).bind fun _ =>
-            (recTm Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
-              c (some (C.tsubst TSub.listStep))).bind fun _ =>
-            finish fuel S Φ Γ expected (C.tsubst1 xs)
+            (recTm Φ Γ z (some (C.tsubst1Fast .nil))).bind fun _ =>
+            (recTm Φ (.snoc (.snoc (.snoc Γ A) (.list A.tshiftFast)) C.listMotiveFast)
+              c (some (C.tsubstFast .listStep))).bind fun _ =>
+            finish fuel S Φ Γ expected (C.tsubst1Fast xs)
         | _ => .error .notList
   | .cList a =>
       (recTm Φ Γ a none).bind fun Ta =>
@@ -537,16 +537,16 @@ def bidirStep
   | .loop _ => finish fuel S Φ Γ expected .s1
   | .s1Rec C b l x =>
       (recTy Φ (.snoc Γ .s1) C).bind fun _ =>
-      (recTm Φ Γ b (some (C.tsubst1 .base))).bind fun _ =>
-      (recTm Φ.dshift Γ.dshift l (some (C.dshift.tsubst1 (.loop (.var 0))))).bind fun _ =>
-      (convTm fuel S Φ Γ (l.dsubst1 .zero) b (C.tsubst1 .base)).bind fun ok0 =>
+      (recTm Φ Γ b (some (C.tsubst1Fast .base))).bind fun _ =>
+      (recTm Φ.dshift Γ.dshiftFast l (some (C.dshiftFast.tsubst1Fast (.loop (.var 0))))).bind fun _ =>
+      (convTm fuel S Φ Γ (l.dsubst1Fast .zero) b (C.tsubst1Fast .base)).bind fun ok0 =>
         if !ok0 then .error .leftBoundaryMismatch
         else
-          (convTm fuel S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base)).bind fun ok1 =>
+          (convTm fuel S Φ Γ (l.dsubst1Fast .one) b (C.tsubst1Fast .base)).bind fun ok1 =>
             if !ok1 then .error .rightBoundaryMismatch
             else
               (recTm Φ Γ x (some .s1)).bind fun _ =>
-              finish fuel S Φ Γ expected (C.tsubst1 x)
+              finish fuel S Φ Γ expected (C.tsubst1Fast x)
   | .cS1 l => finish fuel S Φ Γ expected (.u l)
   | .north =>
       withExpected expected fun E =>
@@ -568,22 +568,22 @@ def bidirStep
       (whnfTy fuel S Φ Γ Tx).bind fun
         | .susp A =>
             (recTy Φ (.snoc Γ (.susp A)) C).bind fun _ =>
-            (recTm Φ Γ nTerm (some (C.tsubst1 .north))).bind fun _ =>
-            (recTm Φ Γ sTerm (some (C.tsubst1 .south))).bind fun _ =>
-            (recTm Φ.dshift (.snoc Γ.dshift A.dshift) m
-              (some (C.dshift.tsubst TSub.suspMerid))).bind fun _ =>
-            (convTm fuel S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift (C.tsubst1 .north).tshift).bind fun ok0 =>
+            (recTm Φ Γ nTerm (some (C.tsubst1Fast .north))).bind fun _ =>
+            (recTm Φ Γ sTerm (some (C.tsubst1Fast .south))).bind fun _ =>
+            (recTm Φ.dshift (.snoc Γ.dshiftFast A.dshiftFast) m
+              (some (C.dshiftFast.tsubstFast .suspMerid))).bind fun _ =>
+            (convTm fuel S Φ (.snoc Γ A) (m.dsubst1Fast .zero) nTerm.tshiftFast (C.tsubst1Fast .north).tshiftFast).bind fun ok0 =>
               if !ok0 then .error .leftBoundaryMismatch
               else
-                (convTm fuel S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift (C.tsubst1 .south).tshift).bind fun ok1 =>
+                (convTm fuel S Φ (.snoc Γ A) (m.dsubst1Fast .one) sTerm.tshiftFast (C.tsubst1Fast .south).tshiftFast).bind fun ok1 =>
                   if !ok1 then .error .rightBoundaryMismatch
                   else
-                    finish fuel S Φ Γ expected (C.tsubst1 x)
+                    finish fuel S Φ Γ expected (C.tsubst1Fast x)
         | _ => .error .notSusp
   | .coeSusp A r r' b =>
-      (recTy Φ.dshift Γ.dshift A).bind fun _ =>
-      (recTm Φ Γ b (some (.susp (A.dsubst1 r)))).bind fun _ =>
-      finish fuel S Φ Γ expected (.susp (A.dsubst1 r'))
+      (recTy Φ.dshift Γ.dshiftFast A).bind fun _ =>
+      (recTm Φ Γ b (some (.susp (A.dsubst1Fast r)))).bind fun _ =>
+      finish fuel S Φ Γ expected (.susp (A.dsubst1Fast r'))
   | .cSusp a =>
       (recTm Φ Γ a none).bind fun Ta =>
       (whnfTy fuel S Φ Γ Ta).bind fun
@@ -606,14 +606,14 @@ def bidirStep
       (whnfTy fuel S Φ Γ Tx).bind fun
         | .trunc A =>
             (recTy Φ (.snoc Γ (.trunc A)) C).bind fun _ =>
-            (recTm Φ (.snoc Γ A) f (some (C.tsubst TSub.inTruncSub))).bind fun _ =>
+            (recTm Φ (.snoc Γ A) f (some (C.tsubstFast .inTruncSub))).bind fun _ =>
             (recTm Φ Γ sq (some (truncSqTy A C))).bind fun _ =>
-            finish fuel S Φ Γ expected (C.tsubst1 x)
+            finish fuel S Φ Γ expected (C.tsubst1Fast x)
         | _ => .error .notTrunc
   | .coeTrunc A r r' b =>
-      (recTy Φ.dshift Γ.dshift A).bind fun _ =>
-      (recTm Φ Γ b (some (.trunc (A.dsubst1 r)))).bind fun _ =>
-      finish fuel S Φ Γ expected (.trunc (A.dsubst1 r'))
+      (recTy Φ.dshift Γ.dshiftFast A).bind fun _ =>
+      (recTm Φ Γ b (some (.trunc (A.dsubst1Fast r)))).bind fun _ =>
+      finish fuel S Φ Γ expected (.trunc (A.dsubst1Fast r'))
   | .cTrunc a =>
       (recTm Φ Γ a none).bind fun Ta =>
       (whnfTy fuel S Φ Γ Ta).bind fun
@@ -623,15 +623,15 @@ def bidirStep
       withExpected expected fun E =>
         (whnfTy fuel S Φ Γ E).bind fun
           | .id A a0 a1 =>
-              (recTm Φ Γ p (some (.pathP A.dshift a0 a1))).bind fun _ =>
-              (convTm fuel S (φ.dshift :: Φ.dshift) Γ.dshift (.papp p.dshift (.var 0)) a0.dshift A.dshift).bind fun ok =>
+              (recTm Φ Γ p (some (.pathP A.dshiftFast a0 a1))).bind fun _ =>
+              (convTm fuel S (φ.dshift :: Φ.dshift) Γ.dshiftFast (.papp p.dshiftFast (.var 0)) a0.dshiftFast A.dshiftFast).bind fun ok =>
                 if ok then .ok E else .error .badIdConstant
           | _ => .error .notId
   | .idRec A a0 C dTerm e =>
       (recTy Φ Γ A).bind fun _ =>
       (recTm Φ Γ a0 (some A)).bind fun _ =>
-      (recTy Φ (.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0))) C).bind fun _ =>
-      (recTm Φ Γ dTerm (some (C.tsubst2 a0 (.reflId a0)))).bind fun _ =>
+      (recTy Φ (.snoc (.snoc Γ A) (.id A.tshiftFast a0.tshiftFast (.var 0))) C).bind fun _ =>
+      (recTm Φ Γ dTerm (some (C.tsubst2Fast a0 (.reflId a0)))).bind fun _ =>
       (recTm Φ Γ e none).bind fun Te =>
       (whnfTy fuel S Φ Γ Te).bind fun
         | .id A' a0' a1 =>
@@ -640,14 +640,14 @@ def bidirStep
               else
                 (convTm fuel S Φ Γ a0 a0' A).bind fun ok0 =>
                   if !ok0 then .error .termMismatch
-                  else finish fuel S Φ Γ expected (C.tsubst2 a1 e)
+                  else finish fuel S Φ Γ expected (C.tsubst2Fast a1 e)
         | _ => .error .notId
   | .coeId A a0 a1 r r' b =>
-      (recTy Φ.dshift Γ.dshift A).bind fun _ =>
-      (recTm Φ.dshift Γ.dshift a0 (some A)).bind fun _ =>
-      (recTm Φ.dshift Γ.dshift a1 (some A)).bind fun _ =>
-      (recTm Φ Γ b (some (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)))).bind fun _ =>
-      finish fuel S Φ Γ expected (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r'))
+      (recTy Φ.dshift Γ.dshiftFast A).bind fun _ =>
+      (recTm Φ.dshift Γ.dshiftFast a0 (some A)).bind fun _ =>
+      (recTm Φ.dshift Γ.dshiftFast a1 (some A)).bind fun _ =>
+      (recTm Φ Γ b (some (.id (A.dsubst1Fast r) (a0.dsubst1Fast r) (a1.dsubst1Fast r)))).bind fun _ =>
+      finish fuel S Φ Γ expected (.id (A.dsubst1Fast r') (a0.dsubst1Fast r') (a1.dsubst1Fast r'))
   | .cId a a0 a1 =>
       (recTm Φ Γ a none).bind fun Ta =>
       (whnfTy fuel S Φ Γ Ta).bind fun
@@ -1192,6 +1192,7 @@ mutual
         exact .sigma hA (checkTyWf_sound hSig fuel (.snoc hΓ hA) B h2)
     | .pathP A a0 a1 =>
         rw [checkTyWf_unfold] at h; dsimp only [checkTyWfStep] at h
+        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, _⟩ := CheckOutcome.map_ok h4
@@ -1258,6 +1259,7 @@ mutual
     match t with
     | .var x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        rw [Ctx.lookupFast_eq] at h
         exact finish_sound hSig fuel expected hExp (.var hΓ x) h
     | .const c ls =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
@@ -1266,11 +1268,13 @@ mutual
         | some decl =>
             rw [hlu] at h
             dsimp only at h
+            simp only [Ty.closedShiftFast_eq] at h
             split at h
             · next hlen => exact finish_sound hSig fuel expected hExp (.const hΓ hlu hlen) h
             · cases h
     | .emptyRec C t =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         have hC := checkTyWf_sound hSig fuel (.snoc hΓ (.empty hΓ)) C h1
@@ -1289,6 +1293,7 @@ mutual
         exact finish_sound hSig fuel expected hExp (.false hΓ) h
     | .boolRec C t u0 u1 =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -1319,6 +1324,7 @@ mutual
         exact finish_sound hSig fuel expected hExp (.succ ht) h2
     | .natRec C z s t =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -1375,6 +1381,7 @@ mutual
             | _ => cases h1
     | .sumRec C u v t =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
         obtain ⟨Tt, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tt', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ht0, _⟩ := bidir_sound hSig fuel hΓ t none (fun _ hE => nomatch hE) h1
@@ -1437,6 +1444,7 @@ mutual
             | _ => cases h
     | .app f u =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubst1Fast_eq] at h
         obtain ⟨Tf, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tf', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hf0, _⟩ := bidir_sound hSig fuel hΓ f none (fun _ hE => nomatch hE) h1
@@ -1457,6 +1465,7 @@ mutual
         | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
+            simp only [Ty.tsubst1Fast_eq] at h
             obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
             obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
@@ -1487,6 +1496,7 @@ mutual
         | _ => cases h2
     | .snd p =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubst1Fast_eq] at h
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
@@ -1500,6 +1510,7 @@ mutual
         | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
+            simp only [Ctx.dshiftFast_eq, Tm.dsubst1Fast_eq, Ty.dsubst1Fast_eq] at h
             obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
             obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
@@ -1523,6 +1534,7 @@ mutual
             | _ => cases h
     | .papp p r =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.dsubst1Fast_eq] at h
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
@@ -1572,6 +1584,7 @@ mutual
                     fun _ h' => by cases h'; rfl⟩
     | .com A r r' φ t b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -1589,6 +1602,7 @@ mutual
           exact finish_sound hSig fuel expected hExp (.com hA ht hb hcap) h8
     | .fhcom A r r' φ t b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dsubst1Fast_eq] at h
         cases hd : A.hasFhcom with
         | false => simp only [hd, Bool.false_eq_true, ↓reduceIte] at h; cases h
         | true =>
@@ -1696,6 +1710,7 @@ mutual
         | _ => cases h2
     | .cPathP a a0 a1 =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ctx.dshiftFast_eq, Tm.dsubst1Fast_eq] at h
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ.dshift a none (fun _ hE => nomatch hE) h1
@@ -1858,6 +1873,7 @@ mutual
             | _ => cases h1
     | .listRec C z c xs =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tshiftFast_eq, Ty.listMotiveFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub] at h
         obtain ⟨Txs, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Txs', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hxs0, _⟩ := bidir_sound hSig fuel hΓ xs none (fun _ hE => nomatch hE) h1
@@ -1906,6 +1922,7 @@ mutual
         exact finish_sound hSig fuel expected hExp (.loop r hΓ) h
     | .s1Rec C b l x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubst1Fast_eq, Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -1992,6 +2009,8 @@ mutual
             | _ => cases h1
     | .suspRec C nTerm sTerm m x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub,
+          Tm.dsubst1Fast_eq, Tm.tshiftFast_eq, Ty.tshiftFast_eq] at h
         obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
@@ -2101,6 +2120,7 @@ mutual
         | _ => cases h2
     | .coeSusp A r r' b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         have hA := checkTyWf_sound hSig fuel hΓ.dshift A h1
@@ -2160,6 +2180,7 @@ mutual
             | _ => cases h1
     | .truncRec C f sq x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
         obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
@@ -2189,6 +2210,7 @@ mutual
         | _ => cases h2
     | .coeTrunc A r r' b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         have hA := checkTyWf_sound hSig fuel hΓ.dshift A h1
@@ -2211,6 +2233,7 @@ mutual
         | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
+            simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dshiftFast_eq] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
             obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
@@ -2238,6 +2261,7 @@ mutual
             | _ => cases h1
     | .idRec A a0 C dTerm e =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ty.tshiftFast_eq, Tm.tshiftFast_eq, Ty.tsubst2Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -2283,6 +2307,7 @@ mutual
         | _ => cases h10
     | .coeId A a0 a1 r r' b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4

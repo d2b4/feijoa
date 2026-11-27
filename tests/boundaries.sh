@@ -561,4 +561,40 @@ rc_two=0; "$feijoa_bin" lsp --root "$mr/dupA" --root "$mr/dupA-link" < /dev/null
 [[ "$rc_two" -eq "$rc_one" ]] && ! grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-two.err" \
   || fail "a root named twice through a symlink must behave as one root (exit $rc_two vs $rc_one): $(cat "$mr/lsp-two.err")"
 
+echo "  -> [D17] Higher-path substitution probe checks cleanly within wall-clock budget (V2 and --v1-strict)"
+mkdir -p "$scratch/d17/Probe"
+cat > "$scratch/d17/Probe/PP.fj" <<'FJ'
+module Probe.PP
+def idpath.{u} {A : U u} {x : A} : Id A x x := idIn [0 = 0] (<i> x)
+def concat.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=
+  (idRec (w _. Pi (z0 : A) -> Id A w z0 -> Id A x z0) _ _
+     (fun z0 q0 => idRec (v _. Id A x v) _ _ (@idpath.{u} A x) q0) p) z q
+def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : Id A z w) :
+    Id (Id A x w) (concat (concat p q) r) (concat p (concat q r)) :=
+  (idRec (y0 p0. Pi (z0 : A) (q0 : Id A y0 z0) (w0 : A) (r0 : Id A z0 w0) ->
+           Id (Id A x w0) (concat (concat p0 q0) r0) (concat p0 (concat q0 r0))) _ _
+     (fun z0 q0 =>
+        idRec (z1 q1. Pi (w0 : A) (r0 : Id A z1 w0) ->
+                Id (Id A x w0) (concat (concat idpath q1) r0) (concat idpath (concat q1 r0))) _ _
+          (fun w0 r0 =>
+             idRec (w1 r1. Id (Id A x w1) (concat (concat idpath idpath) r1) (concat idpath (concat idpath r1))) _ _
+               idpath r0)
+          q0)
+     p) z q w r
+FJ
+"$feijoa_bin" check --timeout-ms 5000 --json "$scratch/d17/Probe/PP.fj" > "$scratch/d17/pp.v2.json" 2> "$scratch/d17/pp.v2.err" \
+  || fail "D17 two-path concat probe failed V2 check within 5s: $(cat "$scratch/d17/pp.v2.err")"
+"$feijoa_bin" check --emit-v1 "$scratch/d17/Probe/PP.fj" > "$scratch/d17/PP.v1.fj" 2> "$scratch/d17/pp.emit.err" \
+  || fail "D17 probe --emit-v1 failed: $(cat "$scratch/d17/pp.emit.err")"
+"$feijoa_bin" check --v1-strict --timeout-ms 5000 --json "$scratch/d17/PP.v1.fj" > "$scratch/d17/pp.v1.json" 2> "$scratch/d17/pp.v1.err" \
+  || fail "D17 two-path concat probe failed --v1-strict check within 5s: $(cat "$scratch/d17/pp.v1.err")"
+python3 - "$scratch/d17/pp.v2.json" "$scratch/d17/pp.v1.json" <<'PY' || fail "D17 probe JSON verdict mismatch"
+import json, sys
+d2, d1 = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+assert d2["status"] == "ok" and d1["status"] == "ok", (d2, d1)
+assert len(d2["declarations"]) == 3 and len(d1["declarations"]) == 3, (d2, d1)
+assert all(d["assumptions"] == [] for d in d2["declarations"]), d2
+assert all(d["assumptions"] == [] for d in d1["declarations"]), d1
+PY
+
 echo "  -> Boundary and parity tests PASSED."

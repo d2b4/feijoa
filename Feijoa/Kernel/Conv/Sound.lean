@@ -15,6 +15,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | var y =>
           dsimp only [convNeutStep] at h
+          simp only [Ctx.lookupFast_eq] at h
           split at h
           · next heq =>
               subst heq; cases h
@@ -25,6 +26,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | const c2 ls2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.closedShiftFast_eq] at h
           split at h
           · next heq =>
               subst heq
@@ -47,6 +49,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | emptyRec C2 t2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubst1Fast_eq] at h
           obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
           cases ok with
           | false => cases h
@@ -64,6 +67,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | boolRec C2 t2 u1 v1 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubst1Fast_eq] at h
           obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
           cases ok with
           | false => cases h
@@ -86,6 +90,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | natRec C2 z2 s2 t2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
           obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
           cases ok with
           | false => cases h
@@ -120,6 +125,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | sumRec C2 u2 v2 t2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
           obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
           cases res with
           | none => cases h
@@ -197,6 +203,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | listRec C2 z2 c2 xs2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tshiftFast_eq, Ty.listMotiveFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub] at h
           obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
           cases res with
           | none => cases h
@@ -270,6 +277,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | app f2 u2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubst1Fast_eq] at h
           obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
           cases res with
           | none => cases h
@@ -329,6 +337,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | snd p2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubst1Fast_eq] at h
           obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
           cases res with
           | none => cases h
@@ -361,6 +370,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | papp p2 r2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.dsubst1Fast_eq] at h
           cases hrDec : entailsDec d Φ (.ceq r1 r2) with
           | false => simp only [hrDec, Bool.false_eq_true, ↓reduceIte] at h; cases h
           | true =>
@@ -393,6 +403,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | s1Rec C2 b2 l2 x2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubst1Fast_eq, Ctx.dshiftFast_eq, Ty.dshiftFast_eq] at h
           obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
           cases ok with
           | false => cases h
@@ -415,6 +426,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | suspRec C2 n2 s2 m2 x2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub] at h
           obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
           cases res with
           | none => cases h
@@ -482,6 +494,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | coeSusp A2 r2 r2' b2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
           cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
           | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
           | true =>
@@ -511,6 +524,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | truncRec C2 f2 sq2 x2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
           obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
           cases res with
           | none => cases h
@@ -576,6 +590,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | coeTrunc A2 r2 r2' b2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
           cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
           | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
           | true =>
@@ -605,6 +620,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | idRec A2 a02 C2 d2 e2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ty.tshiftFast_eq, Tm.tshiftFast_eq, Ty.tsubst2Fast_eq] at h
           obtain ⟨res, hr, h⟩ := CheckOutcome.bind_ok h
           cases res with
           | none => cases h
@@ -682,6 +698,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | coeId A2 a02 a12 r2 r2' b2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq] at h
           cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
           | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
           | true =>
@@ -726,6 +743,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | com A2 r2 r2' φ2 t2 b2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
           cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') && cofEqDec d Φ φ1 φ2) with
           | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
           | true =>
@@ -760,6 +778,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       cases u with
       | fhcom A2 r2 r2' φ2 t2 b2 =>
           dsimp only [convNeutStep] at h
+          simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq] at h
           cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') && cofEqDec d Φ φ1 φ2) with
           | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
           | true =>
@@ -816,18 +835,28 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
 
 private theorem conv_sound_all {S : Sig} (hSig : SigWf S) :
     ∀ fuel : Nat,
-      ConvTySound S (convAll fuel S).ty ∧
-      ConvTmSound S (convAll fuel S).tm ∧
-      ConvNeutSound S (convAll fuel S).neut
+      ConvTySound S (convTy fuel S) ∧
+      ConvTmSound S (convTm fuel S) ∧
+      ConvNeutSound S (convNeut fuel S)
   | 0 =>
-      ⟨fun _ _ h => (by cases h),
-       fun _ _ h => (by cases h),
-       fun _ _ h => (by cases h)⟩
+      ⟨fun _ _ h => (by simp only [convTy] at h; cases h),
+       fun _ _ h => (by simp only [convTm] at h; cases h),
+       fun _ _ h => (by simp only [convNeut] at h; cases h)⟩
   | fuel + 1 =>
       let ⟨ihTy, ihTm, ihNeut⟩ := conv_sound_all hSig fuel
-      ⟨convTyStep_sound hSig fuel ihTy ihTm ihNeut,
-       convTmStep_sound hSig fuel ihTm ihNeut,
-       convNeutStep_sound hSig fuel ihTy ihTm ihNeut⟩
+      ⟨fun hA hB h => by
+         simp only [convTy] at h
+         split at h
+         · next heq => subst heq; exact .refl hA
+         · exact convTyStep_sound hSig fuel ihTy ihTm ihNeut hA hB h,
+       fun ht hu h => by
+         simp only [convTm] at h
+         split at h
+         · next heq => subst heq; exact .refl ht
+         · exact convTmStep_sound hSig fuel ihTm ihNeut ht hu h,
+       fun ht hu h => by
+         simp only [convNeut] at h
+         exact convNeutStep_sound hSig fuel ihTy ihTm ihNeut ht hu h⟩
 
 theorem convTy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A B : Ty d n} (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B)

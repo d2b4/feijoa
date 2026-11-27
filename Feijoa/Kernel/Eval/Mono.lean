@@ -180,7 +180,7 @@ theorem whnf_mono (S : Sig) :
             refine (ihTm true Φ Γ x).bind fun x' => ?_
             cases x' with
             | base => exact ihTm u Φ Γ b
-            | loop r => exact ihTm u Φ Γ (l.dsubst1 r)
+            | loop r => exact ihTm u Φ Γ (l.dsubst1Fast r)
             | fhcom A r r' φ u0 a =>
                 cases A <;> first | exact .refl _ | exact ihTm u Φ Γ _
             | _ => exact .refl _
@@ -192,7 +192,7 @@ theorem whnf_mono (S : Sig) :
             cases x' with
             | north => exact ihTm u Φ Γ nTerm
             | south => exact ihTm u Φ Γ sTerm
-            | merid a r => exact ihTm u Φ Γ ((m.dsubst1 r).tsubst1 a)
+            | merid a r => exact ihTm u Φ Γ ((m.dsubst1Fast r).tsubst1Fast a)
             | fhcom A r r' φ u0 a =>
                 cases A <;> first | exact .refl _ | exact ihTm u Φ Γ _
             | _ => exact .refl _
@@ -212,7 +212,7 @@ theorem whnf_mono (S : Sig) :
             simp only [whnfTm]
             refine (ihTm true Φ Γ x).bind fun x' => ?_
             cases x' with
-            | inTrunc a => exact ihTm u Φ Γ (f.tsubst1 a)
+            | inTrunc a => exact ihTm u Φ Γ (f.tsubst1Fast a)
             | squash x0 y0 r => exact ihTm u Φ Γ (truncRecSquashReduct C f sq x0 y0 r)
             | fhcom A r r' φ u0 a =>
                 cases A <;> first | exact .refl _ | exact ihTm u Φ Γ _
@@ -248,8 +248,8 @@ theorem whnf_mono (S : Sig) :
             exact .ite (ihTm u Φ Γ t1) (.ite (ihTm u Φ Γ t2) (.refl _))
         | com A r r' φ t1 b =>
             simp only [whnfTm]
-            refine .ite (ihTm u Φ Γ b) (.ite (ihTm u Φ Γ (t1.dsubst1 r')) ?_)
-            refine (ihTy Φ.dshift Γ.dshift A).bind fun A' => ?_
+            refine .ite (ihTm u Φ Γ b) (.ite (ihTm u Φ Γ (t1.dsubst1Fast r')) ?_)
+            refine (ihTy Φ.dshift Γ.dshiftFast A).bind fun A' => ?_
             cases A' with
             | unit | el _ => exact .refl _
             | empty | bool | nat | s1 | susp _ | trunc _ | id _ _ _ | pi _ _ | sigma _ _ | pathP _ _ _
@@ -269,13 +269,13 @@ theorem whnf_mono (S : Sig) :
                 cases b' with
                 | inl b0 =>
                     refine .ite (ihTm u Φ Γ _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' with
                     | inl u0 => exact ihTm u Φ Γ _
                     | _ => exact hfb
                 | inr b0 =>
                     refine .ite (ihTm u Φ Γ _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' with
                     | inr u0 => exact ihTm u Φ Γ _
                     | _ => exact hfb
@@ -295,27 +295,27 @@ theorem whnf_mono (S : Sig) :
                 cases b' with
                 | nil =>
                     refine .ite (.refl _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' with
                     | nil => exact .refl _
                     | _ => exact hfb
                 | cons bh bt =>
                     refine .ite (ihTm u Φ Γ _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' with
                     | cons uh ut => exact ihTm u Φ Γ _
                     | _ => exact hfb
                 | _ => exact hfb
         | fhcom A r r' φ t1 b =>
             simp only [whnfTm]
-            refine .ite (ihTm u Φ Γ b) (.ite (ihTm u Φ Γ (t1.dsubst1 r')) ?_)
+            refine .ite (ihTm u Φ Γ b) (.ite (ihTm u Φ Γ (t1.dsubst1Fast r')) ?_)
             cases A with
             | bool =>
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
                 cases b' with
                 | true | false =>
                     refine .ite (.refl _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' <;> exact .refl _
                 | _ => exact .refl _
             | nat =>
@@ -325,12 +325,12 @@ theorem whnf_mono (S : Sig) :
                 cases b'' with
                 | zero =>
                     refine .ite (.refl _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     generalize natCanon u' = u''
                     cases u'' <;> exact .refl _
                 | succ b0 =>
                     refine .ite (ihTm u Φ Γ _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     generalize natCanon u' = u''
                     cases u'' <;> first | exact .refl _ | exact ihTm u Φ Γ _
                 | _ => exact .refl _
@@ -339,11 +339,11 @@ theorem whnf_mono (S : Sig) :
                 cases b' with
                 | inl b0 =>
                     refine .ite (ihTm u Φ Γ _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' <;> first | exact .refl _ | exact ihTm u Φ Γ _
                 | inr b0 =>
                     refine .ite (ihTm u Φ Γ _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' <;> first | exact .refl _ | exact ihTm u Φ Γ _
                 | _ => exact .refl _
             | list A0 =>
@@ -351,11 +351,11 @@ theorem whnf_mono (S : Sig) :
                 cases b' with
                 | nil =>
                     refine .ite (.refl _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' <;> exact .refl _
                 | cons bh bt =>
                     refine .ite (ihTm u Φ Γ _) ?_
-                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
+                    refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshiftFast t1).bind fun u' => ?_
                     cases u' <;> first | exact .refl _ | exact ihTm u Φ Γ _
                 | _ => exact .refl _
             | _ => exact .refl _

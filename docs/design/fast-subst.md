@@ -69,21 +69,30 @@ Every call to `convTy 1024` or `convTm 1024` (invoked by `finish` on every `.var
 `.app`, `.lam`, and `.idRec`) eagerly allocates and immediately frees **1,024 `ConvFns` structs
 and 3,072 closures** before even checking syntactic equality `if A = B then .ok true`.
 
-### 1.4 Measured baseline (`origin/main` `42faf75`, development container)
+### 1.4 Measured before/after results (`origin/main` `42faf75` vs. `M10.0d`, development container)
 
-| Workload | `--fuel 32` | `--fuel 1024` (default) | Notes |
-| --- | ---: | ---: | --- |
-| `Probe/PP.fj` (`V2` default) | — | 23.33 s | 2-path `concat` + `concat_pp_p` (2,225 B emitted `V1`) |
-| `Probe/PP.fj` (`--v1-strict`) | 22.17 s | 23.34 s | 94% fuel-independent (`Fin.cases`/subst); ~1.4 s `convAll` |
-| `PP_small.v1.fj` (`concat_1p`/`p1`) | — | 0.127 s | Callgrind: ~75% in `convAll` + `lean_del_core_other` |
-| `PP_diag.v1.fj` (`just_ty` + `just_base`) | 0.026 s | 0.137 s | 5.3× fuel-1024 overhead purely from `convAll` |
-| `EH_1_app.fj` (one 8-arg `concat_pp_p` under 16 vars, `--v1-strict`) | 2.96 s | — | 0.96 s `Foundations.Identity` + **2.00 s** for one 8-arg app |
-| `EH_mini.fj` (`concat_square_vert` alone, `--v1-strict`) | 10.75 s | 11.82 s | 16 vars, 5 `concat`s, zero `idRec` reductions |
-| `EckmannHiltonSquares` lines 1..111 (through `rlucancel_sVs_1_pp_ty`) | — | 81.94 s | 54.5 s for `rlucancel_sVs_1_pp_ty` alone |
-| Full `EckmannHiltonSquares.fj` (38 decls) | — | ~900 s (pilot) | Deferred in `lib/LEDGER.md` while `D17` is open |
+Best of 3 wall-clock runs (except the pilot's ~900 s baseline on full `EckmannHiltonSquares.fj`):
 
-*(After-measurements will be recorded here and in [research-log.md](../research-log.md) upon
-completion of the implementation.)*
+| Workload | Before (`42faf75`, `--fuel 32`) | Before (`42faf75`, `--fuel 1024`) | After (`M10.0d`, `--fuel 1024`) | Speedup (`--fuel 1024`) | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `Probe/PP.fj` (`V2` default) | — | 23.33 s | **23.0 ms** | **1,014×** | 2-path `concat` + `concat_pp_p` (2,225 B emitted `V1`) |
+| `Probe/PP.fj` (`--v1-strict`) | 22.17 s | 23.34 s | **16.7 ms** (17.1 ms at fuel 32) | **1,398×** | Fuel-independent; ~1.4 s `convAll` overhead gone |
+| `PP_small.v1.fj` (`concat_1p`/`p1`) | — | 127 ms | **8.0 ms** | **15.9×** | `convAll` + `lean_del_core_other` eliminated |
+| `PP_diag.v1.fj` (`just_ty` + `just_base`) | 26 ms | 137 ms | **5.1 ms** (8.0 ms at fuel 32) | **26.9×** | 5.3× fuel-1024 `convAll` penalty eliminated |
+| `EH_1_app.fj` (one 8-arg `concat_pp_p` under 16 vars, `--v1-strict`) | 2.96 s | — | **23.9 ms** (at fuel 32) | **124×** (at fuel 32) | Includes `Foundations.Identity` |
+| `EH_mini.fj` (`concat_square_vert` alone, `--v1-strict`) | 10.75 s | 11.82 s | **25.9 ms** (32.0 ms at fuel 32) | **456×** | 16 vars, 5 `concat`s, zero `idRec` reductions |
+| `EckmannHiltonSquares` lines 1..111 (`rlucancel_sVs_1_pp_ty`, `V2`) | — | 81.94 s | **134.4 ms** | **610×** | `rlucancel_sVs_1_pp_ty` dropped from 54.5 s to <100 ms |
+| Full `EckmannHiltonSquares.fj` (`V2` default, 38 decls) | — | ~900 s (pilot) | **1.21 s** | **~745×** | Deferral removed from `lib/Lib.fj` & `lib/LEDGER.md` |
+| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 38 decls) | — | ~900 s (pilot) | **696.3 ms** | **~1,290×** | Pure verified `V1` kernel time |
+| `examples/v2/Identity.fj` (`V2` / `Emit->V1`, 110 decls, `bench.sh`) | — | 1,184 ms (`V2`) | **283.2 ms** / **129.6 ms** | **4.2×** (`V2`) | Broader win across existing libraries (`LoopSpace`: 327 → 126 ms) |
+
+**Post-fix callgrind (`EckmannHiltonSquares.fj`, default `V2`):** the entire 38-declaration file
+now executes **8.46 G instructions total** (vs. 64 G for a 4-second slice before the fix).
+`Fin.induction.go`, `Fin.cases`, `TSub.lift`, `Tm.tren`, and `convAll` are at **0.00%**. Self
+instruction share is flat across `V2` elaboration (`List.beq` on `List Char` identifiers ~9.8%,
+`zonkStep` 3.9%, `ETm.tsubst1`/`tshift` 4.8%) and the verified `V1` kernel (`Sig.len` 6.4%,
+`Tm.tsubstFastAt` 5.4%, `FastTSub.applyVar` 3.4%, `Tm.shiftDT` 1.7%), with no dominant secondary
+bottleneck.
 
 ## 2. Requirements
 
@@ -181,7 +190,7 @@ specification in `Feijoa/Syntax/Subst.lean`:
 ### 4.2 Direct mutual `convTy` / `convTm` / `convNeut` (`Feijoa/Kernel/Conv/Core.lean`)
 
 Replace the strict closure-tower `convAll : Nat → Sig → ConvFns` with direct mutual structural
-recursion on `fuel : Nat`:
+recursion on `fuel : Nat` (`termination_by structural fuel`):
 
 ```lean
 mutual
@@ -189,11 +198,19 @@ mutual
     | 0, _, _, _, _, _, _, _ => .outOfFuel .conv
     | fuel + 1, S, _, _, Φ, Γ, A, B =>
         if A = B then .ok true
-        else convTyStep fuel S (convTy fuel S) (convTm fuel S) (convNeut fuel S) Φ Γ A B
+        else convTyStep fuel S
+          (fun Φ Γ A B => convTy fuel S Φ Γ A B)
+          (fun Φ Γ t u A => convTm fuel S Φ Γ t u A)
+          (fun Φ Γ t u => convNeut fuel S Φ Γ t u) Φ Γ A B
   ...
+termination_by structural fuel
 end
 ```
 
+- Using `termination_by structural fuel` (with eta-expanded callbacks) compiles via `Nat.brecOn`
+  rather than `@[irreducible] WellFounded.fix` + `PSum`/`PSigma` boxing, so both Lean kernel
+  `rfl`/`decide` reduction (`Feijoa/Kernel/Complete.lean`, `FeijoaTests/*`) and direct zero-boxing
+  C code generation work cleanly.
 - Syntactically equal types and terms return `.ok true` immediately with **zero** closure
   allocations.
 - Non-equal comparisons allocate callback closures only for the actual recursion depth visited
@@ -213,27 +230,28 @@ end
   `convTm_sound`, `checkTyWf_sound`, `bidir_sound`, `checkDecl_sound`, `checkSig_sound`, fuel
   monotonicity (`Mono.lean`), and Layer `L5` completeness (`Complete.lean`) keep their exact
   statements and discharge the fast calls via `rw [*Fast_eq]`.
-- `Feijoa/Audit.lean` and `scripts/verify.sh` pin the headline `FastSubst` equivalence theorems
-  (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`, `Ty.tsubstFast_eq`, `Tm.tsubstFast_eq`, `Ctx.lookupFast_eq`)
-  and audit them strictly within `[propext, Quot.sound]`.
+- `Feijoa/Audit.lean` and `scripts/verify.sh` pin all eight headline `FastSubst` equivalence
+  theorems (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`, `Ctx.lookupFast_eq`, `Ty.tsubstFast_eq`,
+  `Tm.tsubstFast_eq`, `Ty.dsubstFast_eq`, `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`) and audit them
+  strictly within `[propext, Quot.sound]`.
 
 ## 5. Verification and test plan
 
-1. **Formal equivalence & axiom audit:** `Feijoa/Audit.lean` pins the five `FastSubst`
-   equivalence theorems and keeps all existing pins unchanged; Gate `[4/7]` verifies strictly
-   `[propext, Quot.sound]` with zero `Classical.choice` and zero escape hatches (Gate `[5/7]`).
+1. **Formal equivalence & axiom audit:** `Feijoa/Audit.lean` pins the eight `FastSubst`
+   equivalence theorems and keeps all existing pins unchanged (`111/111` total); Gate `[4/7]`
+   verifies strictly `[propext, Quot.sound]` with zero `Classical.choice` and zero escape hatches
+   (Gate `[5/7]`).
 2. **Unit & differential tests (`FeijoaTests/Core.lean`):** test every `FastSubst` operation
-   (`shiftDT`, `tshiftFast`, `dshiftFast`, `closedShiftFast`, `Ctx.lookupFast`, `tsubst1Fast`,
-   `tsubst2Fast`, `tsubst3Fast`, `tsubstFast` for every `FastTSub` constructor, `dsubst1Fast`,
-   `dsubstFast`, `listMotiveFast`) under nested term and dimension binders, confirming concrete
-   agreement with `Subst.lean`.
+   (`shiftDT`, `tshiftFast`, `dshiftFast`, `closedShiftFast`, `Ctx.lookupFast`, `Ctx.dshiftFast`,
+   `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, `tsubstFast` for all 10 `FastTSub` constructors,
+   `dsubst1Fast`, `dsubstFast`, `listMotiveFast`) under nested term and dimension binders,
+   confirming concrete agreement with `Subst.lean`.
 3. **Profiling probes & regression checks (`scripts/bench.sh`, `tests/boundaries.sh`):** preserve
    the `Probe/PP.fj` two-path `concat` probe and verify both `Probe/PP.fj` (default `V2` and
    `--v1-strict`) and `lib/SyntheticHomotopy/EckmannHiltonSquares.fj` check fast under default
    fuel.
-4. **Post-fix callgrind check:** profile `EckmannHiltonSquares.fj` and `Probe/PP.fj` after the
-   fix to confirm no secondary bottleneck dominates (e.g., `checkAll`, `Sig.lookup`, or
-   structural equality).
+4. **Post-fix callgrind check:** profile `EckmannHiltonSquares.fj` after the fix to confirm no
+   secondary bottleneck dominates (§1.4: 8.46 G instructions total, flat profile).
 5. **Library gate (`lib/` separate commit):** remove the `D17` deferral of
    `SyntheticHomotopy.EckmannHiltonSquares` from `lib/Lib.fj` and `lib/LEDGER.md`, and run both
    `bash scripts/verify.sh` and `bash scripts/verify-lib.sh --bench`.

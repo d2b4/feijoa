@@ -414,4 +414,36 @@ for d, fuel in ((250, None), (500, None), (1000, None), (2000, "8192")):
     rc, ms = timed(([] if fuel is None else ["--fuel", fuel]) + [path])
     assert rc == 0, (d, rc)
     print(f"    d = {d:<5} {ms:>10.1f} ms" + ("" if fuel is None else f"  (--fuel {fuel})"))
+
+print("\n==> 6. Higher-path substitution & conversion probes (D17 / M10.0d)")
+pp_path = f"{scratch}/PP.fj"
+open(pp_path, "w").write("""module Probe.PP
+def idpath.{u} {A : U u} {x : A} : Id A x x := idIn [0 = 0] (<i> x)
+def concat.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=
+  (idRec (w _. Pi (z0 : A) -> Id A w z0 -> Id A x z0) _ _
+     (fun z0 q0 => idRec (v _. Id A x v) _ _ (@idpath.{u} A x) q0) p) z q
+def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : Id A z w) :
+    Id (Id A x w) (concat (concat p q) r) (concat p (concat q r)) :=
+  (idRec (y0 p0. Pi (z0 : A) (q0 : Id A y0 z0) (w0 : A) (r0 : Id A z0 w0) ->
+           Id (Id A x w0) (concat (concat p0 q0) r0) (concat p0 (concat q0 r0))) _ _
+     (fun z0 q0 =>
+        idRec (z1 q1. Pi (w0 : A) (r0 : Id A z1 w0) ->
+                Id (Id A x w0) (concat (concat idpath q1) r0) (concat idpath (concat q1 r0))) _ _
+          (fun w0 r0 =>
+             idRec (w1 r1. Id (Id A x w1) (concat (concat idpath idpath) r1) (concat idpath (concat idpath r1))) _ _
+               idpath r0)
+          q0)
+     p) z q w r
+""")
+rc, ms_v2 = timed([pp_path])
+assert rc == 0, rc
+r_emit = subprocess.run([feijoa, "check", "--emit-v1", pp_path], capture_output=True, check=True)
+pp_v1 = f"{scratch}/PP.v1.fj"
+open(pp_v1, "wb").write(r_emit.stdout)
+rc, ms_v1 = timed(["--v1-strict", pp_v1])
+assert rc == 0, rc
+print(f"  Probe/PP.fj (2-path concat_pp_p)        V2: {ms_v2:>8.1f} ms   V1-strict: {ms_v1:>8.1f} ms")
+rc, eh_v2 = timed(["--root", "lib", "lib/SyntheticHomotopy/EckmannHiltonSquares.fj"])
+assert rc == 0, rc
+print(f"  EckmannHiltonSquares.fj (38 decls)      V2: {eh_v2:>8.1f} ms")
 PY

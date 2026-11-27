@@ -83,6 +83,74 @@ example : s1.lookup 0 = some { ty := .nat, kind := .defDecl .zero } := rfl
 example : s1.lookup 1 = some { ty := .bool, kind := .defDecl .true } := rfl
 example : s1.lookup 2 = none := rfl
 
+-- Verified zero-closure substitution (`Feijoa/Syntax/FastSubst.lean`, D17) agrees with
+-- `Subst.lean` by kernel `rfl` across nested term and dimension binders.
+private def nestedTm : Tm 2 3 :=
+  .lam (.pathP (.id .nat (.var 0) (.var 1)) (.var 2) (.var 0))
+    (.plam (.papp (.app (.var 1) (.var 0)) (.var 2)))
+
+private def nestedTy : Ty 2 3 :=
+  .pi (.id .nat (.var 0) (.var 2))
+    (.pathP (.el (.papp (.var 0) (.var 1))) (.var 3) (.var 1))
+
+private def sampleCtx : Ctx 1 3 :=
+  .snoc (.snoc (.snoc .nil .nat) (.id .nat (.var 0) .zero))
+    (.pathP (.id .nat (.var 1) (.var 0)) (.var 0) (.var 0))
+
+-- Combined single-pass `shiftDT` (cut > 0, delta > 0 on both dim and term axes).
+example :
+    nestedTm.shiftDT 1 2 (by omega) 1 2 (by omega) =
+      (nestedTm.dsubst (DSub.shiftAt (d' := 4) 1 2 (by omega))).tren
+        (TRen.shiftAt (n' := 5) 1 2 (by omega)) := rfl
+
+example :
+    nestedTy.shiftDT 1 2 (by omega) 1 2 (by omega) =
+      (nestedTy.dsubst (DSub.shiftAt (d' := 4) 1 2 (by omega))).tren
+        (TRen.shiftAt (n' := 5) 1 2 (by omega)) := rfl
+
+-- Specializations: `tshiftFast`, `dshiftFast`, `closedShiftFast`, `listMotiveFast`, `Ctx.lookupFast`, `Ctx.dshiftFast`.
+example : nestedTy.tshiftFast = nestedTy.tshift := rfl
+example : nestedTm.tshiftFast = nestedTm.tshift := rfl
+example : nestedTy.dshiftFast = nestedTy.dshift := rfl
+example : nestedTm.dshiftFast = nestedTm.dshift := rfl
+example : (Ty.pi .nat (.id .nat (.var 0) .zero)).closedShiftFast (d := 0) (n := 0) =
+    (Ty.pi .nat (.id .nat (.var 0) .zero)).closedShift := rfl
+example : (Ty.pi .nat (.id .nat (.var 0) .zero)).closedShiftFast (d := 2) (n := 3) =
+    (Ty.pi .nat (.id .nat (.var 0) .zero)).closedShift := rfl
+example : (Tm.lam .nat (.plam (.var 0))).closedShiftFast (d := 2) (n := 3) =
+    (Tm.lam .nat (.plam (.var 0))).closedShift := rfl
+example : nestedTy.listMotiveFast = nestedTy.tren TRen.listMotive := rfl
+example : sampleCtx.lookupFast 0 = sampleCtx.lookup 0 := rfl
+example : sampleCtx.lookupFast 1 = sampleCtx.lookup 1 := rfl
+example : sampleCtx.lookupFast 2 = sampleCtx.lookup 2 := rfl
+example : sampleCtx.dshiftFast = sampleCtx.dshift := rfl
+
+-- Every `FastTSub` constructor under nested term and dimension binders.
+private def subArg0 : Tm 2 2 := .papp (.var 0) (.var 1)
+private def subArg1 : Tm 2 1 := .succ (.papp (.var 0) (.var 0))
+private def subArg2 : Tm 2 0 := .plam (.papp (.loop (.var 0)) (.var 2))
+
+example : nestedTm.tsubst1Fast subArg0 = nestedTm.tsubst1 subArg0 := rfl
+example : nestedTy.tsubst1Fast subArg0 = nestedTy.tsubst1 subArg0 := rfl
+example : nestedTm.tsubst2Fast subArg1 (.var 0) = nestedTm.tsubst2 subArg1 (.var 0) := rfl
+example : nestedTy.tsubst2Fast subArg1 (.var 0) = nestedTy.tsubst2 subArg1 (.var 0) := rfl
+example : nestedTm.tsubst3Fast subArg2 .zero .true = nestedTm.tsubst3 subArg2 .zero .true := rfl
+example : nestedTm.tsubstFast (.replace0 (.app (.var 1) (.var 0))) =
+    nestedTm.tsubst (TSub.replace0 (.app (.var 1) (.var 0))) := rfl
+example : nestedTy.tsubstFast .natStep = nestedTy.tsubst TSub.natStep := rfl
+example : nestedTy.tsubstFast .listStep = nestedTy.tsubst TSub.listStep := rfl
+example : nestedTy.tsubstFast .inlSub = nestedTy.tsubst TSub.inlSub := rfl
+example : nestedTy.tsubstFast .inrSub = nestedTy.tsubst TSub.inrSub := rfl
+example : nestedTy.tsubstFast .suspMerid = nestedTy.tsubst TSub.suspMerid := rfl
+example : nestedTy.tsubstFast .inTruncSub = nestedTy.tsubst TSub.inTruncSub := rfl
+
+-- `FastDSub` (`.single` and `.fn`) on `Ty`, `Tm`, and `Ctx` under nested binders.
+example : nestedTm.dsubst1Fast (.var 0) = nestedTm.dsubst1 (.var 0) := rfl
+example : nestedTy.dsubst1Fast .one = nestedTy.dsubst1 .one := rfl
+example : nestedTm.dsubstFast (.fn DSub.diag0) = nestedTm.dsubst DSub.diag0 := rfl
+example : nestedTy.dsubstFast (.fn DSub.diag0) = nestedTy.dsubst DSub.diag0 := rfl
+example : sampleCtx.dsubstFast (.single .zero) = sampleCtx.dsubst (DSub.single .zero) := rfl
+
 end Feijoa.Syntax.Tests
 
 namespace Feijoa.Kernel.Tests

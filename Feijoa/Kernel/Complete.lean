@@ -77,9 +77,9 @@ mutual
         exact (checkTyWf_mono hle S Φ Γ A).bind fun _ => checkTyWf_mono hle S Φ (.snoc Γ A) B
     | .pathP A a0 a1 =>
         rw [checkTyWf_unfold, checkTyWf_unfold]; dsimp only [checkTyWfStep]
-        refine (checkTyWf_mono hle S Φ.dshift Γ.dshift A).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ a0 (some (A.dsubst1 .zero))).bind fun _ => ?_
-        exact (bidir_mono hle S Φ Γ a1 (some (A.dsubst1 .one))).map _
+        refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ a0 (some (A.dsubst1Fast .zero))).bind fun _ => ?_
+        exact (bidir_mono hle S Φ Γ a1 (some (A.dsubst1Fast .one))).map _
     | .el a =>
         rw [checkTyWf_unfold, checkTyWf_unfold]; dsimp only [checkTyWfStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
@@ -109,17 +109,17 @@ mutual
       OutcomeLe (bidir f₁ S Φ Γ t expected) (bidir f₂ S Φ Γ t expected) := by
     match t, expected with
     | .var x, expected =>
-        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected (Γ.lookup x)
+        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected (Γ.lookupFast x)
     | .const c ls, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         cases S.lookup c with
         | none => exact .refl _
-        | some decl => exact .ite (finish_mono hle S Φ Γ expected (decl.ty.lsubst ls).closedShift) (.refl _)
+        | some decl => exact .ite (finish_mono hle S Φ Γ expected (decl.ty.lsubst ls).closedShiftFast) (.refl _)
     | .emptyRec C t, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S Φ (.snoc Γ .empty) C).bind fun _ => ?_
         refine (bidir_mono hle S Φ Γ t (some .empty)).bind fun _ => ?_
-        exact finish_mono hle S Φ Γ expected (C.tsubst1 t)
+        exact finish_mono hle S Φ Γ expected (C.tsubst1Fast t)
     | .tt, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .unit
     | .true, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .bool
     | .false, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .bool
@@ -127,9 +127,9 @@ mutual
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S Φ (.snoc Γ .bool) C).bind fun _ => ?_
         refine (bidir_mono hle S Φ Γ t (some .bool)).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ u0 (some (C.tsubst1 .true))).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ u1 (some (C.tsubst1 .false))).bind fun _ => ?_
-        exact finish_mono hle S Φ Γ expected (C.tsubst1 t)
+        refine (bidir_mono hle S Φ Γ u0 (some (C.tsubst1Fast .true))).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ u1 (some (C.tsubst1Fast .false))).bind fun _ => ?_
+        exact finish_mono hle S Φ Γ expected (C.tsubst1Fast t)
     | .zero, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .nat
     | .natLit _, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .nat
     | .succ t, expected =>
@@ -139,10 +139,10 @@ mutual
     | .natRec C z s t, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S Φ (.snoc Γ .nat) C).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ z (some (C.tsubst1 .zero))).bind fun _ => ?_
-        refine (bidir_mono hle S Φ (.snoc (.snoc Γ .nat) C) s (some (C.tsubst TSub.natStep))).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ z (some (C.tsubst1Fast .zero))).bind fun _ => ?_
+        refine (bidir_mono hle S Φ (.snoc (.snoc Γ .nat) C) s (some (C.tsubstFast .natStep))).bind fun _ => ?_
         refine (bidir_mono hle S Φ Γ t (some .nat)).bind fun _ => ?_
-        exact finish_mono hle S Φ Γ expected (C.tsubst1 t)
+        exact finish_mono hle S Φ Γ expected (C.tsubst1Fast t)
     | .inl t, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
@@ -164,9 +164,9 @@ mutual
         cases Tt' with
         | sum A B =>
             refine (checkTyWf_mono hle S Φ (.snoc Γ (.sum A B)) C).bind fun _ => ?_
-            refine (bidir_mono hle S Φ (.snoc Γ A) u (some (C.tsubst TSub.inlSub))).bind fun _ => ?_
-            refine (bidir_mono hle S Φ (.snoc Γ B) v (some (C.tsubst TSub.inrSub))).bind fun _ => ?_
-            exact finish_mono hle S Φ Γ expected (C.tsubst1 t)
+            refine (bidir_mono hle S Φ (.snoc Γ A) u (some (C.tsubstFast .inlSub))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ (.snoc Γ B) v (some (C.tsubstFast .inrSub))).bind fun _ => ?_
+            exact finish_mono hle S Φ Γ expected (C.tsubst1Fast t)
         | _ => exact .refl _
     | .lam A t, none =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withLamExpected]
@@ -188,7 +188,7 @@ mutual
         cases Tf' with
         | pi A B =>
             refine (bidir_mono hle S Φ Γ u (some A)).bind fun _ => ?_
-            exact finish_mono hle S Φ Γ expected (B.tsubst1 u)
+            exact finish_mono hle S Φ Γ expected (B.tsubst1Fast u)
         | _ => exact .refl _
     | .pair t u, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
@@ -196,7 +196,7 @@ mutual
         cases E' with
         | sigma A B =>
             refine (bidir_mono hle S Φ Γ t (some A)).bind fun _ => ?_
-            exact (bidir_mono hle S Φ Γ u (some (B.tsubst1 t))).map _
+            exact (bidir_mono hle S Φ Γ u (some (B.tsubst1Fast t))).map _
         | _ => exact .refl _
     | .pair _ _, none => exact .refl _
     | .fst p, expected =>
@@ -211,16 +211,16 @@ mutual
         refine (bidir_mono hle S Φ Γ p none).bind fun Tp => ?_
         refine (whnfTy_mono hle S Φ Γ Tp).bind fun Tp' => ?_
         cases Tp' with
-        | sigma _ B => exact finish_mono hle S Φ Γ expected (B.tsubst1 (.fst p))
+        | sigma _ B => exact finish_mono hle S Φ Γ expected (B.tsubst1Fast (.fst p))
         | _ => exact .refl _
     | .plam t, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
         cases E' with
         | pathP A a0 a1 =>
-            refine (bidir_mono hle S Φ.dshift Γ.dshift t (some A)).bind fun _ => ?_
-            refine (convTm_mono hle S Φ Γ (t.dsubst1 .zero) a0 (A.dsubst1 .zero)).bind fun ok0 => ?_
-            exact .ite ((convTm_mono hle S Φ Γ (t.dsubst1 .one) a1 (A.dsubst1 .one)).bind fun _ => .refl _) (.refl _)
+            refine (bidir_mono hle S Φ.dshift Γ.dshiftFast t (some A)).bind fun _ => ?_
+            refine (convTm_mono hle S Φ Γ (t.dsubst1Fast .zero) a0 (A.dsubst1Fast .zero)).bind fun ok0 => ?_
+            exact .ite ((convTm_mono hle S Φ Γ (t.dsubst1Fast .one) a1 (A.dsubst1Fast .one)).bind fun _ => .refl _) (.refl _)
         | _ => exact .refl _
     | .plam _, none => exact .refl _
     | .papp p r, expected =>
@@ -228,7 +228,7 @@ mutual
         refine (bidir_mono hle S Φ Γ p none).bind fun Tp => ?_
         refine (whnfTy_mono hle S Φ Γ Tp).bind fun Tp' => ?_
         cases Tp' with
-        | pathP A _ _ => exact finish_mono hle S Φ Γ expected (A.dsubst1 r)
+        | pathP A _ _ => exact finish_mono hle S Φ Γ expected (A.dsubst1Fast r)
         | _ => exact .refl _
     | .abort, some _ => exact .refl _
     | .abort, none => exact .refl _
@@ -241,18 +241,18 @@ mutual
     | .split _ _ _ _, none => exact .refl _
     | .com A r r' φ t b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
-        refine (checkTyWf_mono hle S Φ.dshift Γ.dshift A).bind fun _ => ?_
-        refine (bidir_mono hle S (φ.dshift :: Φ.dshift) Γ.dshift t (some A)).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ b (some (A.dsubst1 r))).bind fun _ => ?_
-        refine (convTm_mono hle S (φ :: Φ) Γ (t.dsubst1 r) b (A.dsubst1 r)).bind fun ok => ?_
-        exact .ite (finish_mono hle S Φ Γ expected (A.dsubst1 r')) (.refl _)
+        refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
+        refine (bidir_mono hle S (φ.dshift :: Φ.dshift) Γ.dshiftFast t (some A)).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ b (some (A.dsubst1Fast r))).bind fun _ => ?_
+        refine (convTm_mono hle S (φ :: Φ) Γ (t.dsubst1Fast r) b (A.dsubst1Fast r)).bind fun ok => ?_
+        exact .ite (finish_mono hle S Φ Γ expected (A.dsubst1Fast r')) (.refl _)
     | .fhcom A r _ φ t b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine .ite ?_ (.refl _)
         refine (checkTyWf_mono hle S Φ Γ A).bind fun _ => ?_
-        refine (bidir_mono hle S (φ.dshift :: Φ.dshift) Γ.dshift t (some A.dshift)).bind fun _ => ?_
+        refine (bidir_mono hle S (φ.dshift :: Φ.dshift) Γ.dshiftFast t (some A.dshiftFast)).bind fun _ => ?_
         refine (bidir_mono hle S Φ Γ b (some A)).bind fun _ => ?_
-        refine (convTm_mono hle S (φ :: Φ) Γ (t.dsubst1 r) b A).bind fun ok => ?_
+        refine (convTm_mono hle S (φ :: Φ) Γ (t.dsubst1Fast r) b A).bind fun ok => ?_
         exact .ite (finish_mono hle S Φ Γ expected A) (.refl _)
     | .ann t A, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
@@ -304,12 +304,12 @@ mutual
         | _ => exact .refl _
     | .cPathP a a0 a1, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
-        refine (bidir_mono hle S Φ.dshift Γ.dshift a none).bind fun Ta => ?_
-        refine (whnfTy_mono hle S Φ.dshift Γ.dshift Ta).bind fun Ta' => ?_
+        refine (bidir_mono hle S Φ.dshift Γ.dshiftFast a none).bind fun Ta => ?_
+        refine (whnfTy_mono hle S Φ.dshift Γ.dshiftFast Ta).bind fun Ta' => ?_
         cases Ta' with
         | u l =>
-            refine (bidir_mono hle S Φ Γ a0 (some (.el (a.dsubst1 .zero)))).bind fun _ => ?_
-            refine (bidir_mono hle S Φ Γ a1 (some (.el (a.dsubst1 .one)))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ a0 (some (.el (a.dsubst1Fast .zero)))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ a1 (some (.el (a.dsubst1Fast .one)))).bind fun _ => ?_
             exact finish_mono hle S Φ Γ expected (.u l)
         | _ => exact .refl _
     | .cGlue φ t e b, expected =>
@@ -375,11 +375,11 @@ mutual
         cases Txs' with
         | list A =>
             refine (checkTyWf_mono hle S Φ (.snoc Γ (.list A)) C).bind fun _ => ?_
-            refine (bidir_mono hle S Φ Γ z (some (C.tsubst1 .nil))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ z (some (C.tsubst1Fast .nil))).bind fun _ => ?_
             refine (bidir_mono hle S Φ
-              (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C.tren TRen.listMotive))
-              c (some (C.tsubst TSub.listStep))).bind fun _ => ?_
-            exact finish_mono hle S Φ Γ expected (C.tsubst1 xs)
+              (.snoc (.snoc (.snoc Γ A) (.list A.tshiftFast)) C.listMotiveFast)
+              c (some (C.tsubstFast .listStep))).bind fun _ => ?_
+            exact finish_mono hle S Φ Γ expected (C.tsubst1Fast xs)
         | _ => exact .refl _
     | .cList a, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
@@ -393,15 +393,15 @@ mutual
     | .s1Rec C b l x, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S Φ (.snoc Γ .s1) C).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ b (some (C.tsubst1 .base))).bind fun _ => ?_
-        refine (bidir_mono hle S Φ.dshift Γ.dshift l
-          (some (C.dshift.tsubst1 (.loop (.var 0))))).bind fun _ => ?_
-        refine (convTm_mono hle S Φ Γ (l.dsubst1 .zero) b (C.tsubst1 .base)).bind fun ok0 => ?_
+        refine (bidir_mono hle S Φ Γ b (some (C.tsubst1Fast .base))).bind fun _ => ?_
+        refine (bidir_mono hle S Φ.dshift Γ.dshiftFast l
+          (some (C.dshiftFast.tsubst1Fast (.loop (.var 0))))).bind fun _ => ?_
+        refine (convTm_mono hle S Φ Γ (l.dsubst1Fast .zero) b (C.tsubst1Fast .base)).bind fun ok0 => ?_
         refine .ite (.refl _) ?_
-        refine (convTm_mono hle S Φ Γ (l.dsubst1 .one) b (C.tsubst1 .base)).bind fun ok1 => ?_
+        refine (convTm_mono hle S Φ Γ (l.dsubst1Fast .one) b (C.tsubst1Fast .base)).bind fun ok1 => ?_
         refine .ite (.refl _) ?_
         refine (bidir_mono hle S Φ Γ x (some .s1)).bind fun _ => ?_
-        exact finish_mono hle S Φ Γ expected (C.tsubst1 x)
+        exact finish_mono hle S Φ Γ expected (C.tsubst1Fast x)
     | .cS1 l, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected (.u l)
     | .north, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
@@ -425,23 +425,23 @@ mutual
         cases Tx' with
         | susp A =>
             refine (checkTyWf_mono hle S Φ (.snoc Γ (.susp A)) C).bind fun _ => ?_
-            refine (bidir_mono hle S Φ Γ nTerm (some (C.tsubst1 .north))).bind fun _ => ?_
-            refine (bidir_mono hle S Φ Γ sTerm (some (C.tsubst1 .south))).bind fun _ => ?_
-            refine (bidir_mono hle S Φ.dshift (.snoc Γ.dshift A.dshift) m
-              (some (C.dshift.tsubst TSub.suspMerid))).bind fun _ => ?_
-            refine (convTm_mono hle S Φ (.snoc Γ A) (m.dsubst1 .zero) nTerm.tshift
-              (C.tsubst1 .north).tshift).bind fun ok0 => ?_
+            refine (bidir_mono hle S Φ Γ nTerm (some (C.tsubst1Fast .north))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ sTerm (some (C.tsubst1Fast .south))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ.dshift (.snoc Γ.dshiftFast A.dshiftFast) m
+              (some (C.dshiftFast.tsubstFast .suspMerid))).bind fun _ => ?_
+            refine (convTm_mono hle S Φ (.snoc Γ A) (m.dsubst1Fast .zero) nTerm.tshiftFast
+              (C.tsubst1Fast .north).tshiftFast).bind fun ok0 => ?_
             refine .ite (.refl _) ?_
-            refine (convTm_mono hle S Φ (.snoc Γ A) (m.dsubst1 .one) sTerm.tshift
-              (C.tsubst1 .south).tshift).bind fun ok1 => ?_
+            refine (convTm_mono hle S Φ (.snoc Γ A) (m.dsubst1Fast .one) sTerm.tshiftFast
+              (C.tsubst1Fast .south).tshiftFast).bind fun ok1 => ?_
             refine .ite (.refl _) ?_
-            exact finish_mono hle S Φ Γ expected (C.tsubst1 x)
+            exact finish_mono hle S Φ Γ expected (C.tsubst1Fast x)
         | _ => exact .refl _
     | .coeSusp A r r' b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
-        refine (checkTyWf_mono hle S Φ.dshift Γ.dshift A).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ b (some (.susp (A.dsubst1 r)))).bind fun _ => ?_
-        exact finish_mono hle S Φ Γ expected (.susp (A.dsubst1 r'))
+        refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ b (some (.susp (A.dsubst1Fast r)))).bind fun _ => ?_
+        exact finish_mono hle S Φ Γ expected (.susp (A.dsubst1Fast r'))
     | .cSusp a, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
@@ -472,15 +472,15 @@ mutual
         cases Tx' with
         | trunc A =>
             refine (checkTyWf_mono hle S Φ (.snoc Γ (.trunc A)) C).bind fun _ => ?_
-            refine (bidir_mono hle S Φ (.snoc Γ A) f (some (C.tsubst TSub.inTruncSub))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ (.snoc Γ A) f (some (C.tsubstFast .inTruncSub))).bind fun _ => ?_
             refine (bidir_mono hle S Φ Γ sq (some (truncSqTy A C))).bind fun _ => ?_
-            exact finish_mono hle S Φ Γ expected (C.tsubst1 x)
+            exact finish_mono hle S Φ Γ expected (C.tsubst1Fast x)
         | _ => exact .refl _
     | .coeTrunc A r r' b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
-        refine (checkTyWf_mono hle S Φ.dshift Γ.dshift A).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ b (some (.trunc (A.dsubst1 r)))).bind fun _ => ?_
-        exact finish_mono hle S Φ Γ expected (.trunc (A.dsubst1 r'))
+        refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ b (some (.trunc (A.dsubst1Fast r)))).bind fun _ => ?_
+        exact finish_mono hle S Φ Γ expected (.trunc (A.dsubst1Fast r'))
     | .cTrunc a, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
@@ -493,16 +493,16 @@ mutual
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
         cases E' with
         | id A a0 a1 =>
-            refine (bidir_mono hle S Φ Γ p (some (.pathP A.dshift a0 a1))).bind fun _ => ?_
-            exact (convTm_mono hle S (φ.dshift :: Φ.dshift) Γ.dshift (.papp p.dshift (.var 0)) a0.dshift A.dshift).bind fun _ => .refl _
+            refine (bidir_mono hle S Φ Γ p (some (.pathP A.dshiftFast a0 a1))).bind fun _ => ?_
+            exact (convTm_mono hle S (φ.dshift :: Φ.dshift) Γ.dshiftFast (.papp p.dshiftFast (.var 0)) a0.dshiftFast A.dshiftFast).bind fun _ => .refl _
         | _ => exact .refl _
     | .idIn _ _, none => exact .refl _
     | .idRec A a0 C dTerm e, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S Φ Γ A).bind fun _ => ?_
         refine (bidir_mono hle S Φ Γ a0 (some A)).bind fun _ => ?_
-        refine (checkTyWf_mono hle S Φ (.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0))) C).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ dTerm (some (C.tsubst2 a0 (.reflId a0)))).bind fun _ => ?_
+        refine (checkTyWf_mono hle S Φ (.snoc (.snoc Γ A) (.id A.tshiftFast a0.tshiftFast (.var 0))) C).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ dTerm (some (C.tsubst2Fast a0 (.reflId a0)))).bind fun _ => ?_
         refine (bidir_mono hle S Φ Γ e none).bind fun Te => ?_
         refine (whnfTy_mono hle S Φ Γ Te).bind fun Te' => ?_
         cases Te' with
@@ -511,15 +511,15 @@ mutual
             refine .ite (.refl _) ?_
             refine (convTm_mono hle S Φ Γ a0 a0' A).bind fun ok0 => ?_
             refine .ite (.refl _) ?_
-            exact finish_mono hle S Φ Γ expected (C.tsubst2 a1 e)
+            exact finish_mono hle S Φ Γ expected (C.tsubst2Fast a1 e)
         | _ => exact .refl _
     | .coeId A a0 a1 r r' b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
-        refine (checkTyWf_mono hle S Φ.dshift Γ.dshift A).bind fun _ => ?_
-        refine (bidir_mono hle S Φ.dshift Γ.dshift a0 (some A)).bind fun _ => ?_
-        refine (bidir_mono hle S Φ.dshift Γ.dshift a1 (some A)).bind fun _ => ?_
-        refine (bidir_mono hle S Φ Γ b (some (.id (A.dsubst1 r) (a0.dsubst1 r) (a1.dsubst1 r)))).bind fun _ => ?_
-        exact finish_mono hle S Φ Γ expected (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r'))
+        refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
+        refine (bidir_mono hle S Φ.dshift Γ.dshiftFast a0 (some A)).bind fun _ => ?_
+        refine (bidir_mono hle S Φ.dshift Γ.dshiftFast a1 (some A)).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ b (some (.id (A.dsubst1Fast r) (a0.dsubst1Fast r) (a1.dsubst1Fast r)))).bind fun _ => ?_
+        exact finish_mono hle S Φ Γ expected (.id (A.dsubst1Fast r') (a0.dsubst1Fast r') (a1.dsubst1Fast r'))
     | .cId a a0 a1, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
@@ -1531,6 +1531,7 @@ mutual
         have hle2 : f2 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have hle3 : f3 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [checkTyWf_unfold]; simp only [checkTyWfStep, CheckOutcome.bind, CheckOutcome.map,
+          Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq,
           checkTyWf_mono_ok hle1 hf1, bidir_mono_ok hle2 hf2, bidir_mono_ok hle3 hf3]
     | _, _, _, _, _, .el ha hwh => by
         obtain ⟨f1, hf1⟩ := bidirSynth_complete ha
@@ -1574,17 +1575,18 @@ mutual
   private theorem bidirSynth_complete {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
         BidirSynth S Φ Γ t A → ∃ fuel, bidir fuel S Φ Γ t none = .ok A
-    | _, _, _, _, _, _, .var _ | _, _, _, _, _, _, .tt | _, _, _, _, _, _, .true
+    | _, _, _, _, _, _, .var _ => by exact ⟨0, by rw [bidir_unfold]; simp only [bidirStep, finish, Ctx.lookupFast_eq]⟩
+    | _, _, _, _, _, _, .tt | _, _, _, _, _, _, .true
     | _, _, _, _, _, _, .false | _, _, _, _, _, _, .zero | _, _, _, _, _, _, .natLit _
     | _, _, _, _, _, _, .cEmpty _
     | _, _, _, _, _, _, .cUnit _ | _, _, _, _, _, _, .cBool _ | _, _, _, _, _, _, .cNat _
     | _, _, _, _, _, _, .base | _, _, _, _, _, _, .loop _ | _, _, _, _, _, _, .cS1 _ => by exact ⟨0, rfl⟩
-    | _, _, _, _, _, _, .const hlu hlen => by exact ⟨0, by rw [bidir_unfold]; simp [bidirStep, hlu, hlen, finish]⟩
+    | _, _, _, _, _, _, .const hlu hlen => by exact ⟨0, by rw [bidir_unfold]; simp [bidirStep, hlu, hlen, finish, Ty.closedShiftFast_eq]⟩
     | _, _, _, _, _, _, .emptyRec hC ht => by
         obtain ⟨f1, hf1⟩ := bidirTyWf_complete hC
         obtain ⟨f2, hf2⟩ := bidirCheck_complete ht
         refine ⟨max f1 f2, ?_⟩
-        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind, Ty.tsubst1Fast_eq,
           checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
           bidir_mono_ok (Nat.le_max_right f1 f2) hf2]
     | _, _, _, _, _, _, .boolRec hC ht hu0 hu1 => by
@@ -1598,7 +1600,7 @@ mutual
         have h2 : f2 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
-        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind, Ty.tsubst1Fast_eq,
           checkTyWf_mono_ok h1 hf1, bidir_mono_ok h2 hf2,
           bidir_mono_ok h3 hf3, bidir_mono_ok h4 hf4]
     | _, _, _, _, _, _, .succ ht => by
@@ -1617,6 +1619,7 @@ mutual
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tsubstFast_eq, FastTSub.toTSub,
           checkTyWf_mono_ok h1 hf1, bidir_mono_ok h2 hf2,
           bidir_mono_ok h3 hf3, bidir_mono_ok h4 hf4]
     | _, _, _, _, _, _, .sumRec ht hwh hC hu hv => by
@@ -1633,6 +1636,7 @@ mutual
         have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         have h5 : f5 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tsubstFast_eq, FastTSub.toTSub,
           bidir_mono_ok h1 hf1, whnfTy_mono_ok h2 hf2,
           checkTyWf_mono_ok h3 hf3, bidir_mono_ok h4 hf4, bidir_mono_ok h5 hf5]
     | _, _, _, _, _, _, .lam hA ht => by
@@ -1651,7 +1655,7 @@ mutual
         have h1 : f1 ≤ f := Nat.le_max_left _ _
         have h2 : f2 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
-        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind, Ty.tsubst1Fast_eq,
           bidir_mono_ok h1 hf1, whnfTy_mono_ok h2 hf2, bidir_mono_ok h3 hf3]
     | _, _, _, _, _, _, .fst hp hwh => by
         obtain ⟨f1, hf1⟩ := bidirSynth_complete hp
@@ -1664,14 +1668,14 @@ mutual
         obtain ⟨f1, hf1⟩ := bidirSynth_complete hp
         obtain ⟨f2, hf2⟩ := hwh
         refine ⟨max f1 f2, ?_⟩
-        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind, Ty.tsubst1Fast_eq,
           bidir_mono_ok (Nat.le_max_left f1 f2) hf1,
           whnfTy_mono_ok (Nat.le_max_right f1 f2) hf2]
     | _, _, _, _, _, _, .papp hp hwh => by
         obtain ⟨f1, hf1⟩ := bidirSynth_complete hp
         obtain ⟨f2, hf2⟩ := hwh
         refine ⟨max f1 f2, ?_⟩
-        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind, Ty.dsubst1Fast_eq,
           bidir_mono_ok (Nat.le_max_left f1 f2) hf1,
           whnfTy_mono_ok (Nat.le_max_right f1 f2) hf2]
     | _, _, _, _, _, _, .com hA ht hb hcap => by
@@ -1686,6 +1690,7 @@ mutual
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq,
           checkTyWf_mono_ok h1 hf1, bidir_mono_ok h2 hf2,
           bidir_mono_ok h3 hf3, convTm_mono_ok h4 hf4, ite_true]
     | _, _, _, _, _, _, .fhcom hdisc hA ht hb hcap => by
@@ -1700,6 +1705,7 @@ mutual
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, hdisc, ite_true, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dsubst1Fast_eq,
           checkTyWf_mono_ok h1 hf1, bidir_mono_ok h2 hf2,
           bidir_mono_ok h3 hf3, convTm_mono_ok h4 hf4]
     | _, _, _, _, _, _, .ann hA ht => by
@@ -1764,6 +1770,7 @@ mutual
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Tm.dsubst1Fast_eq,
           bidir_mono_ok h1 hf1, whnfTy_mono_ok h2 hf2,
           bidir_mono_ok h3 hf3, bidir_mono_ok h4 hf4]
     | _, _, _, _, _, _, .cGlue hb hwh ht he => by
@@ -1854,6 +1861,7 @@ mutual
         have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         have h5 : f5 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tshiftFast_eq, Ty.listMotiveFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub,
           bidir_mono_ok h1 hf1, whnfTy_mono_ok h2 hf2,
           checkTyWf_mono_ok h3 hf3, bidir_mono_ok h4 hf4, bidir_mono_ok h5 hf5]
     | _, _, _, _, _, _, .cList ha hwh => by
@@ -1879,6 +1887,7 @@ mutual
         have hle5 : f5 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         have hle6 : f6 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tsubst1Fast_eq, Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dsubst1Fast_eq,
           checkTyWf_mono_ok hle1 hf1, bidir_mono_ok hle2 hf2, bidir_mono_ok hle3 hf3,
           convTm_mono_ok hle4 hf4, convTm_mono_ok hle5 hf5,
           Bool.not_true, Bool.false_eq_true, ite_false, bidir_mono_ok hle6 hf6]
@@ -1902,6 +1911,8 @@ mutual
         have hle7 : f7 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         have hle8 : f8 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub,
+          Tm.dsubst1Fast_eq, Tm.tshiftFast_eq, Ty.tshiftFast_eq,
           bidir_mono_ok hle1 hf1, whnfTy_mono_ok hle2 hf2,
           checkTyWf_mono_ok hle3 hf3, bidir_mono_ok hle4 hf4,
           bidir_mono_ok hle5 hf5, bidir_mono_ok hle6 hf6,
@@ -1912,6 +1923,7 @@ mutual
         obtain ⟨f2, hf2⟩ := bidirCheck_complete hb
         refine ⟨max f1 f2, ?_⟩
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq,
           checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
           bidir_mono_ok (Nat.le_max_right f1 f2) hf2]
     | _, _, _, _, _, _, .cSusp ha hwh => by
@@ -1935,6 +1947,7 @@ mutual
         have hle4 : f4 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         have hle5 : f5 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tsubstFast_eq, FastTSub.toTSub,
           bidir_mono_ok hle1 hf1, whnfTy_mono_ok hle2 hf2,
           checkTyWf_mono_ok hle3 hf3, bidir_mono_ok hle4 hf4,
           bidir_mono_ok hle5 hf5]
@@ -1943,6 +1956,7 @@ mutual
         obtain ⟨f2, hf2⟩ := bidirCheck_complete hb
         refine ⟨max f1 f2, ?_⟩
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq,
           checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
           bidir_mono_ok (Nat.le_max_right f1 f2) hf2]
     | _, _, _, _, _, _, .cTrunc ha hwh => by
@@ -1972,6 +1986,7 @@ mutual
         have hle7 : f7 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         have hle8 : f8 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tshiftFast_eq, Tm.tshiftFast_eq, Ty.tsubst2Fast_eq,
           checkTyWf_mono_ok hle1 hf1, bidir_mono_ok hle2 hf2,
           checkTyWf_mono_ok hle3 hf3, bidir_mono_ok hle4 hf4,
           bidir_mono_ok hle5 hf5, whnfTy_mono_ok hle6 hf6,
@@ -1989,6 +2004,7 @@ mutual
         have hle3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have hle4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq,
           checkTyWf_mono_ok hle1 hf1, bidir_mono_ok hle2 hf2,
           bidir_mono_ok hle3 hf3, bidir_mono_ok hle4 hf4]
     | _, _, _, _, _, _, .cId ha hwh h0 h1 => by
@@ -2047,6 +2063,7 @@ mutual
         have h2 : f2 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, withExpected, CheckOutcome.bind, CheckOutcome.map,
+          Ty.tsubst1Fast_eq,
           whnfTy_mono_ok h1 hf1, bidir_mono_ok h2 hf2, bidir_mono_ok h3 hf3]
     | _, _, _, _, _, _, .plam hwh ht h0 h1 => by
         obtain ⟨f1, hf1⟩ := hwh
@@ -2060,6 +2077,7 @@ mutual
         have hle3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have hle4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, withExpected, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Tm.dsubst1Fast_eq, Ty.dsubst1Fast_eq,
           whnfTy_mono_ok hle1 hf1, bidir_mono_ok hle2 hf2,
           convTm_mono_ok hle3 hf3, convTm_mono_ok hle4 hf4, ite_true]
     | _, _, _, _, _, _, .abort hbot => by
@@ -2130,6 +2148,7 @@ mutual
         have h2 : f2 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
         have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [bidir_unfold]; simp only [bidirStep, withExpected, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dshiftFast_eq,
           whnfTy_mono_ok h1 hf1, bidir_mono_ok h2 hf2, convTm_mono_ok h3 hf3, ite_true]
     | _, _, _, _, _, _, .ofSynth hsw hs hc => by
         obtain ⟨f1, hf1⟩ := bidirSynth_complete hs
