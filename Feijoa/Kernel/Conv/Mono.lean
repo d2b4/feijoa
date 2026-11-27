@@ -310,30 +310,15 @@ private theorem convTmCanonCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S 
       | true | false => cases u <;> first | exact .refl _ | exact hnb
       | _ => exact hnb
   | nat =>
-      cases t with
-      | zero =>
-          cases u with
-          | natLit k => cases k <;> first | exact .refl _ | exact hnb
-          | _ => first | exact .refl _ | exact hnb
+      dsimp only [convTmCanonCore]
+      generalize natCanon t = t'
+      generalize natCanon u = u'
+      cases t' with
+      | zero => cases u' <;> first | exact .refl _ | exact hnb
       | succ k1 =>
-          cases u with
+          cases u' with
           | succ k2 => exact hTm Φ Γ k1 k2 .nat
-          | natLit k =>
-              cases k with
-              | zero => exact hnb
-              | succ k => exact hTm Φ Γ k1 (.natLit k) .nat
           | _ => exact hnb
-      | natLit a =>
-          cases a with
-          | zero =>
-              cases u with
-              | natLit k => cases k <;> first | exact .refl _ | exact hnb
-              | _ => first | exact .refl _ | exact hnb
-          | succ a =>
-              cases u with
-              | succ k2 => exact hTm Φ Γ (.natLit a) k2 .nat
-              | natLit b => exact .refl _
-              | _ => exact hnb
       | _ => exact hnb
   | sum A1 A2 =>
       cases t with

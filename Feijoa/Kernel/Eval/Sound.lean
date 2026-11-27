@@ -696,12 +696,18 @@ mutual
           simp only [whnfTm] at h
           obtain ⟨s', hs_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨hC, hz, hstep, hs, hTyEq⟩ := ht.inv_natRec hSig
-          obtain ⟨hsEq, hs'⟩ := whnfTm_sound hSig fuel true hs hs_ok
-          have hCong : TmEq S Φ Γ (.natRec C z step s) (.natRec C z step s') T :=
+          obtain ⟨hsEq0, hs'0⟩ := whnfTm_sound hSig fuel true hs hs_ok
+          have hCong0 : TmEq S Φ Γ (.natRec C z step s) (.natRec C z step s') T :=
+            .conv (.natRec_cong hC (.refl hC) (.refl hz) (.refl hstep) hsEq0) hTyEq
+          -- A literal scrutinee is read as the constructor it stands for (`natCanon_sound`).
+          obtain ⟨hcEq, hs'⟩ := natCanon_sound hs'0
+          have hsEq := hsEq0.trans hcEq
+          have hCong : TmEq S Φ Γ (.natRec C z step s) (.natRec C z step (natCanon s')) T :=
             .conv (.natRec_cong hC (.refl hC) (.refl hz) (.refl hstep) hsEq) hTyEq
-          have hCConv : TyEq S Φ Γ (C.tsubst1 s') T :=
+          have hCConv : TyEq S Φ Γ (C.tsubst1 (natCanon s')) T :=
             (TyEq.tsubst1_cong hs.ctxWf hC hs hsEq).sym.trans hTyEq
-          cases s' with
+          generalize natCanon s' = s'' at h hs' hCong hCConv
+          cases s'' with
           | zero =>
               have hBeta : TmEq S Φ Γ (.natRec C z step .zero) z T :=
                 .conv (.natRec_zero hC hz hstep) hCConv
@@ -713,34 +719,7 @@ mutual
                 .conv (.natRec_succ hC hz hstep hk) hCConv
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
-          | natLit k =>
-              -- `natLit k` is first rewritten to the constructor it stands for (`natLit_zero`,
-              -- `natLit_succ`), under `natRec_cong`; then the β rule applies.
-              have hΓ := hs.ctxWf
-              cases k with
-              | zero =>
-                  have hLit : TmEq S Φ Γ (.natRec C z step (.natLit 0)) (.natRec C z step .zero)
-                      (C.tsubst1 (.natLit 0)) :=
-                    .natRec_cong hC (.refl hC) (.refl hz) (.refl hstep) (.natLit_zero hΓ)
-                  have hCz : TyEq S Φ Γ (C.tsubst1 .zero) T :=
-                    (TyEq.tsubst1_cong hΓ hC (.natLit 0 hΓ) (.natLit_zero hΓ)).sym.trans hCConv
-                  have hBeta : TmEq S Φ Γ (.natRec C z step .zero) z T :=
-                    .conv (.natRec_zero hC hz hstep) hCz
-                  exact whnf_step hSig (hCong.trans ((TmEq.conv hLit hCConv).trans hBeta))
-                    (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
-              | succ k =>
-                  have hk : HasType S Φ Γ (.natLit k) .nat := .natLit k hΓ
-                  have hLit : TmEq S Φ Γ (.natRec C z step (.natLit (k + 1)))
-                      (.natRec C z step (.succ (.natLit k))) (C.tsubst1 (.natLit (k + 1))) :=
-                    .natRec_cong hC (.refl hC) (.refl hz) (.refl hstep) (.natLit_succ k hΓ)
-                  have hCs : TyEq S Φ Γ (C.tsubst1 (.succ (.natLit k))) T :=
-                    (TyEq.tsubst1_cong hΓ hC (.natLit (k + 1) hΓ) (.natLit_succ k hΓ)).sym.trans hCConv
-                  have hBeta : TmEq S Φ Γ (.natRec C z step (.succ (.natLit k)))
-                      (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k))) T :=
-                    .conv (.natRec_succ hC hz hstep hk) hCs
-                  exact whnf_step hSig (hCong.trans ((TmEq.conv hLit hCConv).trans hBeta))
-                    (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
-          | _ => cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
+          | _ => cases h; exact ⟨hCong0, (hCong0.hasTypes hSig).2⟩
       | sumRec C u v s =>
           simp only [whnfTm] at h
           obtain ⟨s', hs_ok, h⟩ := CheckOutcome.bind_ok h

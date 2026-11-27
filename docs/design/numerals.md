@@ -125,9 +125,11 @@ over the extended rules with unchanged statements.
   `coe` at a constant `Nat` family reduces to this form, so transporting a literal costs no fuel
   per unit of its value. Under a satisfiable face the cap is still read one `succ` at a time.
 - **Inference.** `natLit k` infers `Nat`.
-- **`convTmCanonCore` at `Nat`.** Two literals are equal iff their numbers are. `natLit 0`
-  equals `zero`. `natLit (k+1)` against `succ u` compares `natLit k` with `u`, in either
-  order. `natLit (k+1)` against `zero`, and `natLit 0` against `succ u`, are unequal.
+- **`convTmCanonCore` at `Nat`.** Both sides are read through `natCanon`, as in `whnfTm`'s
+  `natRec` case: `natLit 0` equals `zero`, `natLit (k+1)` against `succ u` compares `natLit k`
+  with `u`, in either order, and `natLit (k+1)` against `zero` is unequal. Two literals reach
+  this comparison only from the lazy path, when constants unfold to them; their predecessors
+  are compared one level down, where the literal hook decides.
 
 ### 6.2 The literal evaluator
 

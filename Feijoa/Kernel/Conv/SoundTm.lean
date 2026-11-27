@@ -678,45 +678,22 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       | false => cases u with | false => exact .refl ht | _ => exact hNeut h
       | _ => exact hNeut h
   | nat =>
-      have hΓ := ht.ctxWf
-      cases t with
+      obtain ⟨htC, ht'⟩ := natCanon_sound ht
+      obtain ⟨huC, hu'⟩ := natCanon_sound hu
+      dsimp only [convTmCanonCore] at h
+      generalize natCanon t = t' at h htC ht'
+      generalize natCanon u = u' at h huC hu'
+      cases t' with
       | zero =>
-          cases u with
-          | zero => exact .refl ht
-          | natLit k =>
-              cases k with
-              | zero => exact (TmEq.natLit_zero hΓ).sym
-              | succ k => exact hNeut h
+          cases u' with
+          | zero => exact htC.trans huC.sym
           | _ => exact hNeut h
       | succ k1 =>
-          cases u with
-          | succ k2 => exact .succ_cong (ihTm (ht.inv_succ hSig).1 (hu.inv_succ hSig).1 h)
-          | natLit k =>
-              cases k with
-              | zero => exact hNeut h
-              | succ k =>
-                  exact (TmEq.succ_cong (ihTm (ht.inv_succ hSig).1 (.natLit k hΓ) h)).trans
-                    (TmEq.natLit_succ k hΓ).sym
+          cases u' with
+          | succ k2 =>
+              exact htC.trans ((TmEq.succ_cong (ihTm (ht'.inv_succ hSig).1 (hu'.inv_succ hSig).1 h)).trans
+                huC.sym)
           | _ => exact hNeut h
-      | natLit a =>
-          cases a with
-          | zero =>
-              cases u with
-              | zero => exact TmEq.natLit_zero hΓ
-              | natLit k =>
-                  cases k with
-                  | zero => exact .refl ht
-                  | succ k => exact hNeut h
-              | _ => exact hNeut h
-          | succ a =>
-              cases u with
-              | succ k2 =>
-                  exact (TmEq.natLit_succ a hΓ).trans
-                    (.succ_cong (ihTm (.natLit a hΓ) (hu.inv_succ hSig).1 h))
-              | natLit b =>
-                  simp only [convTmCanonCore, CheckOutcome.ok.injEq, decide_eq_true_eq] at h
-                  subst h; exact .refl ht
-              | _ => exact hNeut h
       | _ => exact hNeut h
   | sum A1 A2 =>
       cases t with

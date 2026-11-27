@@ -1278,12 +1278,10 @@ mutual
           | _ => .ok (.boolRec C s' u0 u1)
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .natRec C z step s =>
         (whnfTm fuel true S Φ Γ s).bind fun s' =>
-          match s' with
+          -- A literal scrutinee is read as the constructor it stands for (`natCanon`).
+          match natCanon s' with
           | .zero => whnfTm fuel unfoldConst S Φ Γ z
           | .succ k => whnfTm fuel unfoldConst S Φ Γ (step.tsubst2 k (.natRec C z step k))
-          | .natLit 0 => whnfTm fuel unfoldConst S Φ Γ z
-          | .natLit (k + 1) =>
-              whnfTm fuel unfoldConst S Φ Γ (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k)))
           | _ => .ok (.natRec C z step s')
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .sumRec C u v s =>
         (whnfTm fuel true S Φ Γ s).bind fun s' =>

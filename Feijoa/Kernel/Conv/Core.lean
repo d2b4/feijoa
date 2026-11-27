@@ -622,24 +622,15 @@ def convTmCanonCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
       | .false => match u with | .false => .ok true | _ => convNeutBool cneut Φ Γ t u
       | _ => convNeutBool cneut Φ Γ t u
   | .nat =>
-      match t with
+      -- A literal is read as the constructor it stands for (`natCanon`).
+      match natCanon t with
       | .zero =>
-          match u with
-          | .zero | .natLit 0 => .ok true
+          match natCanon u with
+          | .zero => .ok true
           | _ => convNeutBool cneut Φ Γ t u
       | .succ k1 =>
-          match u with
+          match natCanon u with
           | .succ k2 => ctm Φ Γ k1 k2 .nat
-          | .natLit (k + 1) => ctm Φ Γ k1 (.natLit k) .nat
-          | _ => convNeutBool cneut Φ Γ t u
-      | .natLit 0 =>
-          match u with
-          | .zero | .natLit 0 => .ok true
-          | _ => convNeutBool cneut Φ Γ t u
-      | .natLit (a + 1) =>
-          match u with
-          | .succ k2 => ctm Φ Γ (.natLit a) k2 .nat
-          | .natLit b => .ok (decide (a + 1 = b))
           | _ => convNeutBool cneut Φ Γ t u
       | _ => convNeutBool cneut Φ Γ t u
   | .sum A1 A2 =>

@@ -74,10 +74,10 @@ def litRec {d n : Nat} (ev : Nat → Tm d n → LitResult) (z : Tm d n) (s : Tm 
   if (peelSucc 0 s).2 = .var 0 then litAdd ((peelSucc 0 s).1 * cnt) (ev b z)
   else
     match cnt with
-    | 0 => litRecIter ev z s 0 b
+    | 0 => ev b z
     | k + 1 =>
-        if s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) = s.tsubst2 (.natLit k) (.natLit 0)
-        then ev b (s.tsubst2 (.natLit k) (.natLit 0))
+        let body0 := s.tsubst2 (.natLit k) (.natLit 0)
+        if s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) = body0 then ev b body0
         else litRecIter ev z s (k + 1) b
 
 /-- The evaluator on a term with no leading `succ`, given the evaluator `ev` one fuel level down.
@@ -109,10 +109,11 @@ def litHead (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
         | .succ u => litAdd 1 (ev b u)
         | _ => .ok none
 
-/-- One fuel level of the evaluator. -/
+/-- One fuel level of the evaluator: count the leading `succ`s, then evaluate the rest. -/
 def litStep (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (ev : Nat → Tm d n → LitResult) (b : Nat) (t : Tm d n) : LitResult :=
-  litAdd (peelSucc 0 t).1 (litHead fuel S Φ Γ ev b (peelSucc 0 t).2)
+  let p := peelSucc 0 t
+  if p.1 = 0 then litHead fuel S Φ Γ ev b p.2 else litAdd p.1 (litHead fuel S Φ Γ ev b p.2)
 
 /-- The evaluator with `fuel` levels and step budget `b`. -/
 def litAll (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : Nat → Nat → Tm d n → LitResult
@@ -285,7 +286,10 @@ theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
         exact natRec_succIter_sound hSig hz (hev hz hz_ok) hs cnt
   · simp only [hadd, ↓reduceIte] at h
     cases cnt with
-    | zero => exact litRecIter_sound hev hC hz hs h
+    | zero =>
+        -- natRec Nat z s 0 ≡ natRec Nat z s zero ≡ z
+        exact ((TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_zero hΓ)).trans
+          (TmEq.natRec_zero hC hz hs)).trans (hev hz h)
     | succ k =>
         dsimp only at h
         split at h
@@ -381,7 +385,16 @@ theorem litStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
     LitSound S Φ Γ (litStep fuel S Φ Γ ev) := by
   intro b t r b' ht h
   obtain ⟨i, hi1, hi2⟩ := peelSucc_spec 0 t
-  unfold litStep litAdd at h
+  unfold litStep at h
+  dsimp only at h
+  split at h
+  · rename_i h0
+    rw [hi1, Nat.zero_add] at h0
+    subst h0
+    simp only [succIter] at hi2
+    rw [hi2] at h
+    exact litHead_sound hSig fuel hev ht h
+  unfold litAdd at h
   obtain ⟨o, hhead, hmap⟩ := CheckOutcome.map_ok h
   cases o with
   | none => cases hmap
@@ -492,7 +505,7 @@ theorem litRec_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (he
   · simp only [hadd, ↓reduceIte]; exact LitLe.add _ (hev z hb)
   · simp only [hadd, ↓reduceIte]
     cases cnt with
-    | zero => exact litRecIter_mono hev z s 0 hb
+    | zero => exact hev z hb
     | succ k =>
         dsimp only
         by_cases hind : s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) =
@@ -569,8 +582,12 @@ theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Na
 
 theorem litStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat} (Φ : FaceCtx d)
     (Γ : Ctx d n) {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂) :
-    LitMono (litStep f₁ S Φ Γ ev₁) (litStep f₂ S Φ Γ ev₂) := fun t hb =>
-  LitLe.add _ (litHead_mono hle S Φ Γ hev (peelSucc 0 t).2 hb)
+    LitMono (litStep f₁ S Φ Γ ev₁) (litStep f₂ S Φ Γ ev₂) := fun t hb => by
+  unfold litStep
+  dsimp only
+  by_cases h0 : (peelSucc 0 t).1 = 0
+  · simp only [h0, ↓reduceIte]; exact litHead_mono hle S Φ Γ hev _ hb
+  · simp only [h0, ↓reduceIte]; exact LitLe.add _ (litHead_mono hle S Φ Γ hev _ hb)
 
 theorem litAll_mono (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) :
     ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → LitMono (litAll S Φ Γ f₁) (litAll S Φ Γ f₂)

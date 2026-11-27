@@ -163,9 +163,8 @@ theorem whnf_mono (S : Sig) :
         | natRec C z step s =>
             simp only [whnfTm]
             refine (ihTm true Φ Γ s).bind fun s' => ?_
-            cases s' with
-            | natLit k => cases k <;> exact ihTm u Φ Γ _
-            | _ => first | exact .refl _ | exact ihTm u Φ Γ _
+            generalize natCanon s' = s''
+            cases s'' <;> first | exact .refl _ | exact ihTm u Φ Γ _
         | sumRec C u0 v0 s =>
             simp only [whnfTm]
             refine (ihTm true Φ Γ s).bind fun s' => ?_
