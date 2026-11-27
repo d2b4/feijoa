@@ -480,5 +480,5 @@ eh_v1_med, eh_v1_min, _, _ = bench_cmd([
     feijoa, "check", "--v1-strict", "--root", eh_v1_root,
     os.path.join(eh_v1_root, "SyntheticHomotopy", "EckmannHiltonSquares.fj"),
 ])
-print(f"  EckmannHiltonSquares.fj (38 decls)      V2: {eh_v2_med:>7.1f} (best {eh_v2_min:>5.1f}) ms   V1-strict: {eh_v1_med:>7.1f} (best {eh_v1_min:>5.1f}) ms")
+print(f"  EckmannHiltonSquares.fj (34 decls)      V2: {eh_v2_med:>7.1f} (best {eh_v2_min:>5.1f}) ms   V1-strict: {eh_v1_med:>7.1f} (best {eh_v1_min:>5.1f}) ms")
 PY
