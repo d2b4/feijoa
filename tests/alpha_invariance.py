@@ -104,6 +104,27 @@ TEMPLATES = [
      f"theorem w : f ({TWO}) (cons zero nil) = {TWO} := <i> {TWO}\n",
      "theorem w : f (succ (succ zero)) (cons zero nil) = zero := <i> zero\n",
      SHADOWING + GENERATED),
+    # Same-head argument rule (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
+    # at a concrete instance. `fun a b => b` also satisfies `IsU`, so the witness pins `add`.
+    ("same-head-args",
+     "def add (m n : Nat) : Nat :=\n  match m with\n  | zero => n\n  | succ k => succ (add k n)\n  end\n\n"
+     "def IsU (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x\n\n"
+     "def opOf {X : Nat -> Nat -> Nat} (h : IsU X) : Nat -> Nat -> Nat := X\n\n"
+     "def natU : IsU add := fun X => <i> X\n\n"
+     "def two : Nat := opOf natU (succ zero) (succ zero)\n",
+     f"theorem w : two = {TWO} := <i> {TWO}\n",
+     "theorem w : two = succ zero := <i> succ zero\n",
+     NAMES + ["add", "op", "two", "natU", "opOf", "k", "m", "n"]),
+    # The same rule's fallback: the unfoldings get stuck, the arguments disagree, and the stuck
+    # constraint is kept until `q` fixes the implicit `X := succ zero`.
+    ("same-head-fallback",
+     "def pred (n : Nat) : Nat :=\n  match n with\n  | zero => zero\n  | succ k => k\n  end\n\n"
+     "def Q2 (x y : Nat) : U 0 := Path Nat (match x with | zero => zero | succ k => k end) (pred y)\n\n"
+     "def useQ2 {X : Nat} (h : Q2 X zero) (p : Path Nat X (succ zero)) : Nat := X\n\n"
+     "def t (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : Nat := useQ2 h0 q\n",
+     "theorem w (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : t h0 q = succ zero := <i> succ zero\n",
+     "theorem w (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : t h0 q = zero := <i> zero\n",
+     NAMES + ["pred", "q", "h0", "t", "k", "x", "y"]),
     ("dimension-binder",
      "def f (p : Path Nat zero zero) : Path Nat zero zero := <X> p @ X\n",
      "theorem w (p : Path Nat zero zero) : f p = p := <j> p\n",

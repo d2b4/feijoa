@@ -1,6 +1,6 @@
 module V2.Identity
 
-import V2.Prelude
+import Foundations.Prelude
 
 -- ============================================================================
 -- Swan's Martin-Löf Identity Type (`F5c`: `Id A a0 a1`, strict judgmental `J`)

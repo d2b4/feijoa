@@ -8,15 +8,17 @@ open Feijoa.LSP
 # Feijoa CLI Entry Point (`Main.lean`)
 
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
-- `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>`
-- `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]`
-- `feijoa lsp [--root DIR] [--fuel N] [--max-imports N]`
+- `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>`
+- `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
+- `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
 
 `check` and `extract` also accept `--timeout-ms N`, a wall-clock budget for the whole command.
 `--fuel` bounds recursion depth, not total work, so it does not bound time.
 
-Imported modules are looked up under `--root DIR` (when given) and then beside the checked file.
-The current working directory is never searched implicitly.
+Every `--root DIR` is asked for each imported module, and the checked file's directory only when
+no root offers it. If two roots offer different files for one module the loader refuses
+(`AMBIGUOUS_MODULE`) instead of choosing by flag order. The current working directory is never
+searched implicitly.
 
 Exit codes:
 - `0`: success
@@ -28,12 +30,14 @@ Exit codes:
 private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>\n" ++
-  "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
-  "  feijoa lsp [--root DIR] [--fuel N] [--max-imports N]\n" ++
+  "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>\n" ++
+  "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
+  "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa --help\n\n" ++
   "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
-  "Imports resolve under --root DIR, then beside the checked file; the working directory is not searched.\n\n" ++
+  "Every --root DIR is asked for each import; one offer is used, and two roots offering different\n" ++
+  "files for one module is an error (AMBIGUOUS_MODULE). The checked file's directory is asked only\n" ++
+  "when no root offers the module; the working directory is never searched.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
@@ -61,6 +65,14 @@ private def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
     message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
     exitCode := 3 }
 
+private def ambiguousModuleDiag (imp : ModName) (p1 p2 : System.FilePath) : Diagnostic :=
+  { severity := .error
+    stage := .imports
+    code := "AMBIGUOUS_MODULE"
+    moduleName := some (modNameToString imp)
+    message := s!"module '{modNameToString imp}' is offered by two --root directories ('{p1}' and '{p2}'); remove one root or rename one module"
+    exitCode := 1 }
+
 private def timeoutDiag (ms : Nat) : Diagnostic :=
   { severity := .error, stage := .cli, code := "TIMEOUT",
     message := s!"wall-clock budget of {ms} ms (--timeout-ms) exhausted before the command finished; --fuel bounds recursion depth, not total work"
@@ -85,7 +97,7 @@ private structure CheckArgs where
   goals : Bool := false
   cacheDir : Option System.FilePath := none
   strictCache : Bool := false
-  rootDir : Option System.FilePath := none
+  rootDirs : List System.FilePath := []
   file : Option System.FilePath := none
 
 private def parseCheckArgs (acc : CheckArgs) : List String → Except String CheckArgs
@@ -109,7 +121,7 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
       | none => .error s!"invalid --max-imports value '{nStr}' (expected non-negative integer)"
   | "--max-imports" :: [] => .error "missing argument for --max-imports"
   | "--root" :: dir :: rest =>
-      parseCheckArgs { acc with rootDir := some (System.FilePath.mk dir) } rest
+      parseCheckArgs { acc with rootDirs := acc.rootDirs ++ [System.FilePath.mk dir] } rest
   | "--root" :: [] => .error "missing argument for --root"
   | arg :: rest =>
       if arg.startsWith "-" then
@@ -127,7 +139,7 @@ private structure ExtractArgs where
   verify : Bool := false
   allowErasedAssumptions : Bool := false
   liftBool : Bool := false
-  rootDir : Option System.FilePath := none
+  rootDirs : List System.FilePath := []
   file : Option System.FilePath := none
   entry : Option String := none
   output : Option System.FilePath := none
@@ -152,7 +164,7 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
       | none => .error s!"invalid --max-imports value '{nStr}' (expected non-negative integer)"
   | "--max-imports" :: [] => .error "missing argument for --max-imports"
   | "--root" :: dir :: rest =>
-      parseExtractArgs { acc with rootDir := some (System.FilePath.mk dir) } rest
+      parseExtractArgs { acc with rootDirs := acc.rootDirs ++ [System.FilePath.mk dir] } rest
   | "--root" :: [] => .error "missing argument for --root"
   | "--entry" :: e :: rest =>
       parseExtractArgs { acc with entry := some e } rest
@@ -171,30 +183,49 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
         | none => parseExtractArgs { acc with file := some (System.FilePath.mk arg) } rest
         | some _ => .error s!"unexpected extra positional argument '{arg}'"
 
-/-- Build candidate filesystem paths for an imported module name. -/
+/-- The candidate paths of `mod` under each directory in turn (`candidatePathsIn`, shared with
+    `feijoa lsp`). -/
 private def candidatePaths (searchDirs : List System.FilePath) (mod : ModName) :
     List System.FilePath :=
-  let segs := mod.map String.ofList
-  let dotted := modNameToPath mod
-  searchDirs.foldr (fun dir acc =>
-    let hier : List System.FilePath :=
-      match segs.reverse with
-      | [] => []
-      | last :: revInit =>
-          let base := revInit.reverse.foldl (fun p seg => p / seg) dir
-          [base / s!"{last}.fj"]
-    let flat : List System.FilePath :=
-      match segs.reverse with
-      | [] => []
-      | last :: _ => [dir / s!"{last}.fj"]
-    let dotPath : List System.FilePath := [dir / s!"{dotted}.fj"]
-    hier ++ flat ++ dotPath ++ acc) []
+  searchDirs.foldr (fun dir acc => candidatePathsIn dir (modNameToPath mod) ++ acc) []
 
 private def findFirstExisting : List System.FilePath → IO (Option System.FilePath)
   | [] => pure none
   | p :: ps => do
       if ← p.pathExists then pure (some p)
       else findFirstExisting ps
+
+/-- The file a root offers for `imp` (`rootOfferIO`, shared with `feijoa lsp`): its first existing
+    candidate whose header names `imp` or cannot be read. -/
+private def rootOffer (imp : ModName) (root : System.FilePath) : IO (Option System.FilePath) := do
+  return (← rootOfferIO root (modNameToPath imp)).map (·.1)
+
+private def canonicalPath (p : System.FilePath) : IO System.FilePath := do
+  try IO.FS.realPath p catch _ => pure p
+
+/-- Resolve an import. Each `--root` may offer one file for it. One offer is used; offers of two
+    different files (after resolving symlinks) are refused with `AMBIGUOUS_MODULE` instead of
+    being decided by flag order (`M12.1`). With no root's offer, the checked file's directory is
+    asked the same way, so a root's same-named file for another module cannot hide the real one
+    there (PR #1 review); with no offer at all, the first existing candidate under the roots and
+    then beside the checked file is used as before, which reports `MODULE_NAME_MISMATCH`. -/
+private def resolveImportIO (roots : List System.FilePath) (fileDir : System.FilePath)
+    (imp : ModName) : IO (Except Diagnostic (Option System.FilePath)) := do
+  let mut offers : List (System.FilePath × System.FilePath) := []
+  for r in roots do
+    match ← rootOffer imp r with
+    | some p =>
+        let c ← canonicalPath p
+        if !(offers.any (fun o => o.1 == c)) then
+          offers := offers ++ [(c, p)]
+    | none => pure ()
+  match offers with
+  | [(_, p)] => return .ok (some p)
+  | (_, p1) :: (_, p2) :: _ => return .error (ambiguousModuleDiag imp p1 p2)
+  | [] =>
+      match ← rootOffer imp fileDir with
+      | some p => return .ok (some p)
+      | none => return .ok (← findFirstExisting (candidatePaths (roots ++ [fileDir]) imp))
 
 /-- Strip leading already-seen modules from the import worklist without charging budget. -/
 private def dropSeen (seen : List ModulePath) : List ModName → List ModName
@@ -221,10 +252,11 @@ private def parseHeaderForLoader (v1Strict : Bool) (content : String) :
     verified pure `Feijoa.CLI.checkFiles` / `checkV2Files` / `extractFromFiles`.
     Deduplicates seen modules before charging budget, and returns an explicit
     exit-3 `IMPORT_LIMIT_EXCEEDED` diagnostic if the distinct-module budget runs out. -/
-private def loadImportsIO (v1Strict : Bool) (limit : Nat) : Nat → List System.FilePath → List ModName →
+private def loadImportsIO (v1Strict : Bool) (limit : Nat) (roots : List System.FilePath)
+    (fileDir : System.FilePath) : Nat → List ModName →
     List ModulePath → List (ModulePath × String) →
     IO (Except Diagnostic (List (ModulePath × String)))
-  | rem, searchDirs, worklist, seen, loaded =>
+  | rem, worklist, seen, loaded =>
       match dropSeen seen worklist with
       | [] => pure (.ok loaded)
       | imp :: rest =>
@@ -232,10 +264,11 @@ private def loadImportsIO (v1Strict : Bool) (limit : Nat) : Nat → List System.
           | 0 => pure (.error (importLimitDiag limit imp))
           | rem' + 1 => do
               let key := modNameToPath imp
-              match ← findFirstExisting (candidatePaths searchDirs imp) with
-              | none =>
-                  loadImportsIO v1Strict limit rem' searchDirs rest (key :: seen) loaded
-              | some path =>
+              match ← resolveImportIO roots fileDir imp with
+              | .error d => pure (.error d)
+              | .ok none =>
+                  loadImportsIO v1Strict limit roots fileDir rem' rest (key :: seen) loaded
+              | .ok (some path) =>
                   let content ←
                     try
                       IO.FS.readFile path
@@ -246,14 +279,14 @@ private def loadImportsIO (v1Strict : Bool) (limit : Nat) : Nat → List System.
                     match parseHeaderForLoader v1Strict content with
                     | some (_, imps) => imps
                     | none => []
-                  loadImportsIO v1Strict limit rem' searchDirs (nextImps ++ rest) (key :: seen) ((key, content) :: loaded)
+                  loadImportsIO v1Strict limit roots fileDir rem' (nextImps ++ rest) (key :: seen) ((key, content) :: loaded)
 
 private def deriveFallbackModName (file : System.FilePath) : ModulePath :=
   match file.fileStem with
   | some stem => if stem.isEmpty then "Main" else stem
   | none => "Main"
 
-private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirOpt : Option System.FilePath)
+private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs : List System.FilePath)
     (maxImports : Nat) :
     IO (Except Diagnostic (ModulePath × (ModulePath → Option String))) := do
   if !(← file.pathExists) then
@@ -265,16 +298,13 @@ private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirOp
       return .error (ioDiag s!"failed to read '{file}': {e}")
   let fileDir : System.FilePath := file.parent.getD (System.FilePath.mk ".")
   -- The working directory is deliberately not a search root: the same command must resolve the
-  -- same files wherever it is run from (2026-11-26 review, defect `D8`).
-  let searchDirs : List System.FilePath :=
-    match rootDirOpt with
-    | some d => [d, fileDir]
-    | none => [fileDir]
+  -- same files wherever it is run from (2026-11-26 review, defect `D8`). Roots come first, in the
+  -- order given, then the checked file's directory.
   let (rootPath, initialImps) :=
     match parseHeaderForLoader v1Strict content with
     | some (nm, imps) => (modNameToPath nm, imps)
     | none => (deriveFallbackModName file, [])
-  match ← loadImportsIO v1Strict maxImports maxImports searchDirs initialImps [rootPath] [(rootPath, content)] with
+  match ← loadImportsIO v1Strict maxImports rootDirs fileDir maxImports initialImps [rootPath] [(rootPath, content)] with
   | .error d => return .error d
   | .ok loaded =>
       let filesMap : ModulePath → Option String := fun k =>
@@ -392,7 +422,7 @@ private def runCheck (args : List String) : IO UInt32 := do
       match cfg.file with
       | none => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")
       | some file =>
-          match ← loadProjectMap cfg.v1Strict file cfg.rootDir cfg.maxImports with
+          match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, filesMap) =>
               if cfg.v1Strict then
@@ -447,7 +477,7 @@ private def runExtract (args : List String) : IO UInt32 := do
       | none, _ => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa extract'")
       | _, none => emitDiag cfg.json (usageDiag "missing required --entry <Mod.name> option for 'feijoa extract'")
       | some file, some entry =>
-          match ← loadProjectMap cfg.v1Strict file cfg.rootDir cfg.maxImports with
+          match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, filesMap) =>
               if cfg.v1Strict then
@@ -462,7 +492,7 @@ private def runExtract (args : List String) : IO UInt32 := do
 private def parseLspArgs (acc : LspConfig) : List String → Except String LspConfig
   | [] => .ok acc
   | "--root" :: dir :: rest =>
-      parseLspArgs { acc with rootDir := some (System.FilePath.mk dir) } rest
+      parseLspArgs { acc with rootDirs := acc.rootDirs ++ [System.FilePath.mk dir] } rest
   | "--root" :: [] => .error "missing argument for --root"
   | "--fuel" :: nStr :: rest =>
       match nStr.toNat? with
@@ -502,7 +532,10 @@ private def takeTimeout : List String → Except String (Option Nat × List Stri
 /-- Run a command under an optional wall-clock budget. Kernel fuel bounds recursion *depth*; a
     term that uses a recursive result twice does exponential work inside a fixed depth, so a
     caller checking untrusted input needs a time bound as well (2026-11-26 review, defect `D10`).
-    On expiry the process reports `TIMEOUT` and exits `3`; nothing is reported as accepted. -/
+    On expiry the process reports `TIMEOUT` and exits `3`; nothing is reported as accepted.
+    Either way the process exits as soon as the first task finishes: returning from `main` would
+    wait for the sleeping timer task, so a fast check under `--timeout-ms N` took `N` ms (PR #1
+    review). -/
 private def runWithTimeout (args : List String) (run : List String → IO UInt32) : IO UInt32 := do
   match takeTimeout args with
   | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
@@ -513,8 +546,15 @@ private def runWithTimeout (args : List String) (run : List String → IO UInt32
       let first ← IO.waitAny
         [work.map (fun r => some r), timer.map (fun _ => (none : Option (Except IO.Error UInt32)))]
       match first with
-      | some (.ok code) => return code
-      | some (.error e) => throw e
+      | some (.ok code) =>
+          (← IO.getStdout).flush
+          (← IO.getStderr).flush
+          IO.Process.exit code.toUInt8
+      | some (.error e) =>
+          IO.eprintln s!"uncaught exception: {e}"
+          (← IO.getStdout).flush
+          (← IO.getStderr).flush
+          IO.Process.exit 1
       | none =>
           let code ← emitDiag (hasJsonFlag args) (timeoutDiag ms)
           (← IO.getStdout).flush

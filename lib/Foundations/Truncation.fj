@@ -1,0 +1,21 @@
+-- Origin: written for Feijoa in milestone M12.1. The propositional truncation `Trunc` is a type
+-- former of the kernel; this module gives the universe-polymorphic interface the ports use, which
+-- Quince takes from Coq-HoTT's Truncations: `merely` is `Trunc`, `tr` is `inTrunc`, and
+-- `strip_truncations` into a proposition is `truncRecProp`. `IsSurjection f` is Coq-HoTT's
+-- `IsConnMap (-1) f`: every fibre has a contractible truncation.
+
+module Foundations.Truncation
+
+import Foundations.Prelude
+
+theorem isPropTrunc.{u} {A : U u} : isProp.{u} (Trunc A) :=
+  fun x y => <i> squash x y i
+
+def truncRecProp.{u, v} {A : U u} {B : U v} (hB : isProp.{v} B) (f : A -> B) (x : Trunc A) : B :=
+  match x with
+  | inTrunc a => f a
+  | squash => fun _ _ p q => hB p q
+  end
+
+def IsSurjection.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
+  Pi (b : B) -> isContr.{max u v} (Trunc (hfiber.{u, v} A B f b))

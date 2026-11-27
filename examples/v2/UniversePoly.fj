@@ -1,6 +1,6 @@
 module V2.UniversePoly
 
-import V2.Prelude
+import Foundations.Prelude
 
 -- ============================================================================
 -- Higher-Universe Univalence (`F5b`: `ua.{1}` on `U 0` & `U 0 * U 0`,

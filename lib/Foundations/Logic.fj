@@ -1,0 +1,30 @@
+-- Origin: written for Feijoa in milestone M12.1. Decidability, which Quince takes from Coq-HoTT's
+-- Basics (`Decidable`, `DecidablePaths` with its field `dec_paths`), as definitions rather than
+-- classes, with the instances the ports use for `Bool`.
+
+module Foundations.Logic
+
+import Foundations.Prelude
+
+def Decidable.{u} (A : U u) : U u := Sum A (A -> Empty)
+
+def DecidablePaths.{u} (A : U u) : U u := Pi (x y : A) -> Decidable.{u} (Path A x y)
+
+theorem isPropEmptyAt.{u} : isProp.{u} Empty := fun x _ => emptyRec _ x
+
+theorem false_ne_true (p : false = true) : Empty := true_ne_false (sym p)
+
+def bool_dec_paths : DecidablePaths.{0} Bool :=
+  fun x y =>
+    match x with
+    | true =>
+        match y with
+        | true => inl (<i> true)
+        | false => inr true_ne_false
+        end
+    | false =>
+        match y with
+        | true => inr false_ne_true
+        | false => inl (<i> false)
+        end
+    end

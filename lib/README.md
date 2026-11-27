@@ -1,0 +1,61 @@
+# `lib/`: the library ported from Quince
+
+`lib/` holds mathematics written in Feijoa's `V2` language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md). The verified core never imports it. Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
+
+**State:** owned by the ledger and by `M12.1` in [PLAN.md](../PLAN.md). `Foundations/` holds the prelude and the equivalence module, moved from `examples/v2/` (`V2.Prelude` and `V2.Equiv` became `Foundations.Prelude` and `Foundations.Equiv`); they carry the h-level definitions (`isContr`, `isProp`, `isSet`, `HProp`, `HSet`) and are written for Feijoa, not ported.
+
+## Gate
+
+```sh
+bash scripts/verify-lib.sh               # check every module under lib/
+bash scripts/verify-lib.sh --bench       # the same, plus each module's check time per declaration
+bash scripts/verify-lib.sh --self-test   # negative controls; scripts/verify.sh Gate [7/7] runs this
+```
+
+For every module the gate checks a provenance header, a unique module name, exactly one reviewed ledger row, acceptance by the default pipeline with an empty assumption list on every declaration, a recheck of the emitted `V1` (`--emit-v1` of the module and of everything it imports) under the directly verified `--v1-strict` pipeline with the same declarations and no assumptions, and that the root module `Lib.fj` imports every module that is not deferred (below). It prints Feijoa lines and declarations for each module, and with `--bench` also the check time per declaration (the best of three checks of the module minus the best of three of a stub with its imports; the default gate does not time, so a measurement never affects the verdict), and fails with `BUDGET` when its checking exceeds the stop threshold (`FEIJOA_LIB_BUDGET_S`, default 600 seconds, from PLAN.md's first-guess stop conditions). Runs made only to measure are not charged to the budget, and every check is stopped when the budget runs out, so a module that hangs fails the gate instead of hanging it. The gate is separate from `scripts/verify.sh`: a failure here is a finding about the library or the front end, not about the verified core.
+
+**Deferred modules.** A module whose ledger row's `Defects` cell says `deferred: Dnn` is not checked by the default pipeline or the `--v1-strict` recheck while defect `Dnn` is open in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects); its header and ledger row are still checked, and the gate names it in its output. The deferral fails the gate (`DEFERRAL`) as soon as the defect is no longer open, when the defect is not listed, and when a checked module (`Lib.fj` included) imports the deferred one. `bash scripts/verify-lib.sh --include-deferred` checks it anyway. This exists for one case: `SyntheticHomotopy.EckmannHiltonSquares` is ported and reviewed, but takes about 900 s per check because of the kernel cost `D17`, which would keep the gate from ever passing. A deferral is not a way to keep a module that fails its checks.
+
+## Layout and names
+
+- A module's name is its path under `lib/`: `lib/Numbers/NatArithmetic.fj` declares `module Numbers.NatArithmetic`. Check a file with `feijoa check --root lib <file>`; files elsewhere that import library modules add `--root lib` (`--root` repeats, and two roots offering one module are refused with `AMBIGUOUS_MODULE`).
+- A segment of a module name cannot be a keyword of the language. `Pilot.Nat` does not parse (`Nat` is a type former), so a Quince file `Nat.v` needs another name here; record the rename in the ledger row.
+- Identifiers cannot contain `'`: a Rocq name `x'` becomes `x_prime` (`ineq_sub'` is `ineq_sub_prime`). Rocq's `n > m` is written `lt m n`. Other renames are recorded in the ledger row.
+- Recursion that changes a trailing argument names that argument in a `Pi` after the colon (`(n : Nat) : Pi (m : Nat) -> ...` instead of `(n m : Nat) : ...`; defect `D15`). The kernel-level statement is the same.
+- A hypothesis that a case split must refine is taken by a helper after the split variable, and the statement as Quince writes it is then one line that calls the helper.
+- An instance argument (`` `{IsSurjection f} ``, `` `{DecidablePaths X} ``) is an explicit argument in the same position, and a class is a definition (ADR-19). A `Context` of an axiom that Feijoa proves (`Funext`) is dropped; the ledger row says so.
+- A `Section`'s variables are written on each declaration that uses them, as Rocq adds them when the section closes (sections are `M10.3s`); a variable that no argument determines is passed with `@` at the uses.
+- Rocq's `Type` is `U u`, with one universe parameter per independent `Type` of the original. `~ A` is `A -> Empty`, `merely` is `Trunc` and `tr` is `inTrunc` ([Foundations/Truncation.fj](Foundations/Truncation.fj)).
+- In a file whose statements or `Example`s compute with paths (the Eckmann-Hilton files), Rocq's `x = y` is Swan's `Id A x y`, whose eliminator computes on `idpath` as Rocq's does, and the path operations are those of [Foundations/Identity.fj](Foundations/Identity.fj) under Coq-HoTT's names. Its `concat` inducts on the second path only, as agda-unimath's does, not on both as Coq-HoTT's does: the two agree when both paths are `idpath`, where Quince's examples compute, and with the two-path version the module takes 37 s to check instead of 1 s (`D17`). Elsewhere `x = y` is `Path X x y` (or the surface `x = y`).
+- Rocq's `p @ q @ r` is `(p @ q) @ r`: Coq-HoTT declares `@` without an associativity, which Rocq parses as left associativity (the `no_associativity` footnote of the Rocq manual's chapter on notations). `p^` is `inverse p`, `1` is `idpath` with the arguments the statement needs, and a square `s [-] t` is `concat_square_vert s t`, written with all sixteen arguments (`@concat_square_vert`) where Rocq fixes them by unification.
+- A proof by path induction whose all-`idpath` case is a long computation names the statement as a family (`*_ty`), which keeps the eliminators' motives small, and proves the all-`idpath` case as its own declaration over the fewest variables (`*_base`). The kernel's cost grows with the length of the context (`D17`): in the full context the same case took minutes. A helper is a `def` when the declaration it serves is `Defined` in Quince, so that it computes, and a `theorem` when it is `Qed`.
+- One module per file, with qualified references across files ([ADR-18](../docs/decisions.md#adr-18-no-ml-style-modules-or-functors-for-now)).
+- `Lib.fj` imports every module that is not deferred, so `feijoa check --root lib lib/Lib.fj` checks the whole library apart from those.
+
+## Provenance header
+
+A ported file starts with exactly these two lines before `module` (other comment lines may follow them):
+
+```text
+-- Ported from Quince: <path of the .v file in Quince> at <Quince commit>
+-- Upstream source: <the original source that Quince's own provenance header names, or "none, original to Quince"> (license: <that source's license>)
+```
+
+A file written for Feijoa (for example a lemma the port needed and Quince proves elsewhere) starts with `-- Origin: written for Feijoa` and the reason. Quince's provenance headers and its `docs/sources/` give the upstream source and license; copy them, do not infer them. Choosing a license for this repository is a prerequisite for distributing the library, not for writing it (PLAN.md Phase 12).
+
+## Ledger
+
+[LEDGER.md](LEDGER.md) has one row per module. The `Reviewed` column is filled only after someone compared every declaration's *kernel-level* statement (`feijoa check --emit-v1 --root lib <file>`) with the Quince original, not the surface text: implicit arguments, omitted motives and the carrier of `a = b` are chosen by the unverified elaborator, and `--emit-v1` shows what the kernel checked. Write the reviewer and date, or why a statement differs from the original.
+
+The pilot records three numbers per ported file: Feijoa lines per Rocq line (both counted without blank and comment lines), check time per declaration (the gate prints it with `--bench`), and defects filed against Feijoa. A defect goes in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects) with its reproduction; the ledger row names it.
+
+## Commits
+
+These rules shape the commits a pull request is developed and reviewed in:
+
+- One ported file per commit, with its ledger row, so that each port can be reviewed on its own.
+- A commit to `lib/` touches no file under `Feijoa/` or `Main.lean`. A front-end fix that a port needs is a separate commit under Feijoa's own rules ([AGENTS.md](../AGENTS.md)), with its own tests, and `scripts/verify.sh` before it.
+
+When it lands, a pull request may be squashed into one commit on `main` (the owner's choice for PR #1, 2026-11-27); its review history stays on the pull request. Documents therefore do not cite a pull request's intermediate commits by hash.
+- Open defects to work around rather than fix in passing: `D13` (`a = b` as the value of a type-valued definition; write `Path X a b`), `D14` (`fst p x` needs parentheses: `(fst p) x`), `D15` (above), `D16` (name a pair or a function applied inside the domain of a function-type code) and `D17` (kernel time grows with context length; see the path-induction convention above).
+- License notices of upstream sources that `lib/` files derive from are kept verbatim in [licenses/](licenses/).

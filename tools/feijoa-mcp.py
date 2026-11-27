@@ -24,7 +24,7 @@ from typing import Any, BinaryIO, Dict, List, Optional, Tuple
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from feijoa_lsp_client import FeijoaLspSession, find_feijoa_binary, repo_root_from_tools  # noqa: E402
+from feijoa_lsp_client import FeijoaLspSession, default_roots_and_fallback, find_feijoa_binary  # noqa: E402
 
 
 SERVER_NAME = "feijoa-mcp"
@@ -149,16 +149,19 @@ TOOL_SPECS: List[Dict[str, Any]] = [
 ]
 
 
-def _resolve_tool_file(root_dir: Path, raw_file: str) -> str:
+def _resolve_tool_file(roots: List[Path], raw_file: str) -> str:
+    """An absolute path as given; a relative one against the working directory, then each root in
+    order (every root, not only the first: PR #1 self-review)."""
     p = Path(raw_file)
     if p.is_absolute():
         return str(p.resolve())
     cand_cwd = (Path.cwd() / p).resolve()
     if cand_cwd.is_file():
         return str(cand_cwd)
-    cand_root = (root_dir / p).resolve()
-    if cand_root.is_file():
-        return str(cand_root)
+    for root in roots:
+        cand_root = (root / p).resolve()
+        if cand_root.is_file():
+            return str(cand_root)
     return str(cand_cwd)
 
 
@@ -249,29 +252,31 @@ def _dispatch_tool(
 ) -> Dict[str, Any]:
     if not isinstance(args, dict):
         return _tool_err("tool arguments must be a JSON object")
+    # A relative path is the workspace's first (the fallback directory, by default), then each root's.
+    search_roots = ([session.fallback_dir] if session.fallback_dir else []) + [root_dir] + list(session.extra_roots)
     try:
         if name == "feijoa_check":
-            f = _resolve_tool_file(root_dir, str(args["file"]))
+            f = _resolve_tool_file(search_roots, str(args["file"]))
             return _tool_ok(session.check(f, force=bool(args.get("force", False))), include_structured)
         if name == "feijoa_goals":
-            f = _resolve_tool_file(root_dir, str(args["file"]))
+            f = _resolve_tool_file(search_roots, str(args["file"]))
             line = int(args["line"]) if args.get("line") is not None else None
             col = int(args["column"]) if args.get("column") is not None else None
             return _tool_ok(session.goals(f, line=line, column=col), include_structured)
         if name == "feijoa_hover":
-            f = _resolve_tool_file(root_dir, str(args["file"]))
+            f = _resolve_tool_file(search_roots, str(args["file"]))
             return _tool_ok(session.hover(f, int(args["line"]), int(args["column"])), include_structured)
         if name == "feijoa_definition":
-            f = _resolve_tool_file(root_dir, str(args["file"]))
+            f = _resolve_tool_file(search_roots, str(args["file"]))
             return _tool_ok(session.definition(f, int(args["line"]), int(args["column"])), include_structured)
         if name == "feijoa_symbols":
-            f = _resolve_tool_file(root_dir, str(args["file"]))
+            f = _resolve_tool_file(search_roots, str(args["file"]))
             return _tool_ok(session.symbols(f), include_structured)
         if name == "feijoa_complete":
-            f = _resolve_tool_file(root_dir, str(args["file"]))
+            f = _resolve_tool_file(search_roots, str(args["file"]))
             return _tool_ok(session.complete(f, int(args["line"]), int(args["column"])), include_structured)
         if name == "feijoa_try_edit":
-            f = _resolve_tool_file(root_dir, str(args["file"]))
+            f = _resolve_tool_file(search_roots, str(args["file"]))
             return _tool_ok(
                 session.try_edit(
                     f,
@@ -289,8 +294,10 @@ def _dispatch_tool(
         return _tool_err(str(exc))
 
 
-def run_mcp_server(root_dir: Path, feijoa_bin: str, fuel: int) -> int:
-    session = FeijoaLspSession(root_dir=root_dir, feijoa_bin=feijoa_bin, fuel=fuel)
+def run_mcp_server(root_dir: Path, feijoa_bin: str, fuel: int, extra_roots: Optional[List[Path]] = None,
+                   fallback_dir: Optional[Path] = None) -> int:
+    session = FeijoaLspSession(root_dir=root_dir, feijoa_bin=feijoa_bin, fuel=fuel, extra_roots=extra_roots or [],
+                               fallback_dir=fallback_dir)
     stop_flag = False
 
     def _handle_sig(_signum: int, _frame: Any) -> None:
@@ -390,18 +397,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     p.add_argument(
         "--root",
+        action="append",
         default=None,
-        help="Workspace root directory (default: repo's examples/v2 if present, else cwd)",
+        help="Import root; repeatable (default: the repo's lib/, with examples/v2 if present, else the "
+             "working directory, searched for modules lib/ does not offer, as `feijoa check --root lib` does)",
     )
     p.add_argument("--fuel", type=int, default=1024, help="Kernel checking fuel (default: 1024)")
     p.add_argument("--bin", dest="feijoa_bin", default=None, help="Path to compiled feijoa executable")
     ns = p.parse_args(argv)
 
-    if ns.root:
-        root_dir = Path(ns.root).resolve()
-    else:
-        v2_dir = repo_root_from_tools() / "examples" / "v2"
-        root_dir = v2_dir.resolve() if v2_dir.is_dir() else Path.cwd().resolve()
+    # The same default as feijoa-lsp-ctl.py: lib/ is the only root and the workspace is the fallback,
+    # so a copy of a lib/ module in the workspace does not stop the server (PR #1 re-review).
+    roots, fallback = default_roots_and_fallback(ns.root)
+    root_dir = roots[0]
 
     try:
         feijoa_bin = find_feijoa_binary(ns.feijoa_bin)
@@ -409,7 +417,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    return run_mcp_server(root_dir, feijoa_bin, ns.fuel)
+    return run_mcp_server(root_dir, feijoa_bin, ns.fuel, roots[1:], fallback)
 
 
 if __name__ == "__main__":

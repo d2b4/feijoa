@@ -1,0 +1,383 @@
+-- Origin: written for Feijoa in milestone M12.1. The arithmetic and order on the natural numbers
+-- that Quince's Nat files take from Coq-HoTT's Spaces.Nat.Core, which is not part of Quince.
+-- Definitions compute as Rocq's Nat.add, Nat.pred, Nat.sub and Nat.mul do (recursion on the first
+-- argument); lemma names follow the Coq-HoTT lemmas that the ported files cite. Statements are
+-- added here only when a ported file needs them.
+
+module Foundations.Naturals
+
+import Foundations.Prelude
+import Foundations.Logic
+
+-- ----------------------------------------------------------------------------
+-- 1. Operations
+-- ----------------------------------------------------------------------------
+
+def add (n m : Nat) : Nat :=
+  match n with
+  | zero => m
+  | succ k => succ (add k m)
+  end
+
+def pred (n : Nat) : Nat :=
+  match n with
+  | zero => zero
+  | succ k => k
+  end
+
+-- Truncated subtraction. The second argument is matched under the recursion on the first, so the
+-- trailing parameter is written as a `Pi` (defect D15).
+def sub (n : Nat) : Nat -> Nat :=
+  match n with
+  | zero => fun m => zero
+  | succ k => fun m =>
+      match m with
+      | zero => succ k
+      | succ j => sub k j
+      end
+  end
+
+-- ----------------------------------------------------------------------------
+-- 2. Order
+-- ----------------------------------------------------------------------------
+
+-- `leq` is defined by recursion rather than as Coq-HoTT's inductive family (Feijoa has no
+-- user-defined inductive families), so `leq (succ n) (succ m)` is `leq n m` by computation and
+-- `leq (succ n) zero` is `Empty`. Section 4 proves it equivalent to `Sigma k, add k n = m`.
+def leq (n : Nat) : Nat -> U 0 :=
+  match n with
+  | zero => fun m => Unit
+  | succ k => fun m =>
+      match m return (_. U 0) with
+      | zero => Empty
+      | succ j => leq k j
+      end
+  end
+
+def lt (n m : Nat) : U 0 := leq (succ n) m
+
+theorem leq_refl (n : Nat) : leq n n :=
+  match n with
+  | zero => tt
+  | succ k => leq_refl k
+  end
+
+theorem leq_succ_r (n : Nat) : Pi (m : Nat) -> leq n m -> leq n (succ m) :=
+  match n with
+  | zero => fun m h => tt
+  | succ k => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ j => fun h => leq_succ_r k j h
+      end
+  end
+
+theorem leq_trans (n : Nat) : Pi (m k : Nat) -> leq n m -> leq m k -> leq n k :=
+  match n with
+  | zero => fun m k h1 h2 => tt
+  | succ n0 => fun m =>
+      match m with
+      | zero => fun k h1 h2 => emptyRec _ h1
+      | succ m0 => fun k =>
+          match k with
+          | zero => fun h1 h2 => emptyRec _ h2
+          | succ k0 => fun h1 h2 => leq_trans n0 m0 k0 h1 h2
+          end
+      end
+  end
+
+-- ----------------------------------------------------------------------------
+-- 3. Addition and subtraction against the order
+-- ----------------------------------------------------------------------------
+
+theorem nat_add_zero_r (n : Nat) : add n zero = n :=
+  match n with
+  | zero => <i> zero
+  | succ k => ap (fun (x : Nat) => succ x) (nat_add_zero_r k)
+  end
+
+theorem nat_add_succ_r (n m : Nat) : add n (succ m) = succ (add n m) :=
+  match n with
+  | zero => <i> succ m
+  | succ k => ap (fun (x : Nat) => succ x) (nat_add_succ_r k m)
+  end
+
+theorem nat_sub_zero_r (n : Nat) : sub n zero = n :=
+  match n with
+  | zero => <i> zero
+  | succ k => <i> succ k
+  end
+
+theorem leq_add_r (n m : Nat) : leq n (add n m) :=
+  match n with
+  | zero => tt
+  | succ k => leq_add_r k m
+  end
+
+theorem leq_sub_l (n : Nat) : Pi (m : Nat) -> leq (sub n m) n :=
+  match n with
+  | zero => fun m => tt
+  | succ k => fun m =>
+      match m with
+      | zero => leq_refl k
+      | succ j => leq_succ_r (sub k j) k (leq_sub_l k j)
+      end
+  end
+
+-- ----------------------------------------------------------------------------
+-- 4. The recursive order agrees with `Sigma k, add k n = m`
+-- ----------------------------------------------------------------------------
+
+theorem leq_add_l (k n : Nat) : leq n (add k n) :=
+  match k with
+  | zero => leq_refl n
+  | succ j => leq_succ_r n (add j n) (leq_add_l j n)
+  end
+
+theorem leq_of_exists_add (n m : Nat) (h : Sigma (k : Nat) * (add k n = m)) : leq n m :=
+  transport (fun (x : Nat) => leq n x) (snd h) (leq_add_l (fst h) n)
+
+theorem leq_exists_add (n : Nat) : Pi (m : Nat) -> leq n m -> Sigma (k : Nat) * (add k n = m) :=
+  match n with
+  | zero => fun m h => (m, nat_add_zero_r m)
+  | succ n0 => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ m0 => fun h =>
+          let r := leq_exists_add n0 m0 h in
+          (fst r, trans (nat_add_succ_r (fst r) n0) (ap (fun (x : Nat) => succ x) (snd r)))
+      end
+  end
+
+-- ----------------------------------------------------------------------------
+-- 5. Multiplication, powers and monotonicity (for Combinatorics/NatPow)
+-- ----------------------------------------------------------------------------
+
+def mul (n m : Nat) : Nat :=
+  match n with
+  | zero => zero
+  | succ k => add m (mul k m)
+  end
+
+-- `nat_pow n m` is `n` to the power `m`, by recursion on the exponent as in Coq-HoTT.
+def nat_pow (n m : Nat) : Nat :=
+  match m with
+  | zero => succ zero
+  | succ k => mul n (nat_pow n k)
+  end
+
+theorem leq_succ_l (n : Nat) : Pi (m : Nat) -> lt n m -> leq n m :=
+  match n with
+  | zero => fun m h => tt
+  | succ k => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ j => fun h => leq_succ_l k j h
+      end
+  end
+
+theorem lt_leq_lt_trans (n m k : Nat) (h1 : leq n m) (h2 : lt m k) : lt n k :=
+  leq_trans (succ n) (succ m) k h1 h2
+
+theorem lt_lt_leq_trans (n m k : Nat) (h1 : lt n m) (h2 : leq m k) : lt n k :=
+  leq_trans (succ n) m k h1 h2
+
+theorem leq_add_mono_l (k : Nat) : Pi (a b : Nat) -> leq a b -> leq (add k a) (add k b) :=
+  match k with
+  | zero => fun a b h => h
+  | succ j => fun a b h => leq_add_mono_l j a b h
+  end
+
+theorem leq_add_mono_r (a : Nat) : Pi (b c : Nat) -> leq a b -> leq (add a c) (add b c) :=
+  match a with
+  | zero => fun b c h => leq_add_l b c
+  | succ a0 => fun b =>
+      match b with
+      | zero => fun c h => emptyRec _ h
+      | succ b0 => fun c h => leq_add_mono_r a0 b0 c h
+      end
+  end
+
+theorem leq_add_mono (a b c d : Nat) (h1 : leq a b) (h2 : leq c d) : leq (add a c) (add b d) :=
+  leq_trans (add a c) (add b c) (add b d) (leq_add_mono_r a b c h1) (leq_add_mono_l b c d h2)
+
+theorem lt_add_mono_l (k a b : Nat) (h : lt a b) : lt (add k a) (add k b) :=
+  leq_trans (succ (add k a)) (add k (succ a)) (add k b)
+    (transport (fun (x : Nat) => leq (succ (add k a)) x) (sym (nat_add_succ_r k a)) (leq_refl (add k a)))
+    (leq_add_mono_l k (succ a) b h)
+
+theorem leq_mul_mono_r (n : Nat) : Pi (a b : Nat) -> leq a b -> leq (mul n a) (mul n b) :=
+  match n with
+  | zero => fun a b h => tt
+  | succ k => fun a b h => leq_add_mono a b (mul k a) (mul k b) h (leq_mul_mono_r k a b h)
+  end
+
+theorem leq_mul_mono_l (a : Nat) : Pi (b c : Nat) -> leq a b -> leq (mul a c) (mul b c) :=
+  match a with
+  | zero => fun b c h => tt
+  | succ a0 => fun b =>
+      match b with
+      | zero => fun c h => emptyRec _ h
+      | succ b0 => fun c h => leq_add_mono_l c (mul a0 c) (mul b0 c) (leq_mul_mono_l a0 b0 c h)
+      end
+  end
+
+theorem lt_zero_add_l (p q : Nat) (h : lt zero p) : lt zero (add p q) :=
+  leq_trans (succ zero) p (add p q) h (leq_add_r p q)
+
+-- Coq-HoTT's `nat_mul_r_strictly_monotone`: multiplying on the right by a positive number.
+theorem nat_mul_r_strictly_monotone (k : Nat) (hk : lt zero k) (n : Nat) :
+    Pi (m : Nat) -> lt n m -> lt (mul n k) (mul m k) :=
+  match n with
+  | zero => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ m0 => fun h => lt_zero_add_l k (mul m0 k) hk
+      end
+  | succ n0 => fun m =>
+      match m with
+      | zero => fun h => emptyRec _ h
+      | succ m0 => fun h => lt_add_mono_l k (mul n0 k) (mul m0 k) (nat_mul_r_strictly_monotone k hk n0 m0 h)
+      end
+  end
+
+theorem nat_mul_one_r (n : Nat) : mul n (succ zero) = n :=
+  match n with
+  | zero => <i> zero
+  | succ k => ap (fun (x : Nat) => succ x) (nat_mul_one_r k)
+  end
+
+theorem nat_mul_one_l (n : Nat) : mul (succ zero) n = n := nat_add_zero_r n
+
+-- Coq-HoTT's `nat_pow_r_monotone`: the power is monotone in the base.
+theorem nat_pow_r_monotone (k : Nat) : Pi (n m : Nat) -> leq n m -> leq (nat_pow n k) (nat_pow m k) :=
+  match k with
+  | zero => fun n m h => tt
+  | succ j => fun n m h =>
+      leq_trans (mul n (nat_pow n j)) (mul m (nat_pow n j)) (mul m (nat_pow m j))
+        (leq_mul_mono_l n m (nat_pow n j) h)
+        (leq_mul_mono_r m (nat_pow n j) (nat_pow m j) (nat_pow_r_monotone j n m h))
+  end
+
+-- ----------------------------------------------------------------------------
+-- 6. Semiring laws, cancellation and antisymmetry (for Combinatorics/NatDivides)
+-- ----------------------------------------------------------------------------
+
+theorem nat_add_assoc (a b c : Nat) : add (add a b) c = add a (add b c) :=
+  match a with
+  | zero => <i> add b c
+  | succ k => ap (fun (x : Nat) => succ x) (nat_add_assoc k b c)
+  end
+
+theorem nat_add_comm (a b : Nat) : add a b = add b a :=
+  match a with
+  | zero => sym (nat_add_zero_r b)
+  | succ k => trans (ap (fun (x : Nat) => succ x) (nat_add_comm k b)) (sym (nat_add_succ_r b k))
+  end
+
+theorem nat_add_swap (a b c : Nat) : add a (add b c) = add b (add a c) :=
+  trans (sym (nat_add_assoc a b c))
+    (trans (ap (fun (x : Nat) => add x c) (nat_add_comm a b)) (nat_add_assoc b a c))
+
+theorem nat_mul_zero_r (n : Nat) : mul n zero = zero :=
+  match n with
+  | zero => <i> zero
+  | succ k => nat_mul_zero_r k
+  end
+
+theorem nat_mul_succ_r (n m : Nat) : mul n (succ m) = add n (mul n m) :=
+  match n with
+  | zero => <i> zero
+  | succ k =>
+      ap (fun (x : Nat) => succ x)
+        (trans (ap (fun (x : Nat) => add m x) (nat_mul_succ_r k m)) (nat_add_swap m k (mul k m)))
+  end
+
+theorem nat_mul_comm (n m : Nat) : mul n m = mul m n :=
+  match n with
+  | zero => sym (nat_mul_zero_r m)
+  | succ k => trans (ap (fun (x : Nat) => add m x) (nat_mul_comm k m)) (sym (nat_mul_succ_r m k))
+  end
+
+theorem nat_dist_r (a b c : Nat) : mul (add a b) c = add (mul a c) (mul b c) :=
+  match a with
+  | zero => <i> mul b c
+  | succ k =>
+      trans (ap (fun (x : Nat) => add c x) (nat_dist_r k b c)) (sym (nat_add_assoc c (mul k c) (mul b c)))
+  end
+
+theorem nat_mul_assoc (a b c : Nat) : mul (mul a b) c = mul a (mul b c) :=
+  match a with
+  | zero => <i> zero
+  | succ k => trans (nat_dist_r b (mul k b) c) (ap (fun (x : Nat) => add (mul b c) x) (nat_mul_assoc k b c))
+  end
+
+theorem nat_add_sub_cancel_l (m l : Nat) : sub (add m l) m = l :=
+  match m with
+  | zero => nat_sub_zero_r l
+  | succ k => nat_add_sub_cancel_l k l
+  end
+
+theorem nat_sub_add_cancel (c x y : Nat) : sub (add c x) (add c y) = sub x y :=
+  match c with
+  | zero => <i> sub x y
+  | succ k => nat_sub_add_cancel k x y
+  end
+
+-- Coq-HoTT's `nat_dist_sub_r`: `(a - b) * c = a * c - b * c`.
+theorem nat_dist_sub_r (a : Nat) : Pi (b c : Nat) -> mul (sub a b) c = sub (mul a c) (mul b c) :=
+  match a with
+  | zero => fun b c => <i> zero
+  | succ a0 => fun b =>
+      match b with
+      | zero => fun c => sym (nat_sub_zero_r (mul (succ a0) c))
+      | succ b0 => fun c =>
+          trans (nat_dist_sub_r a0 b0 c) (sym (nat_sub_add_cancel c (mul a0 c) (mul b0 c)))
+      end
+  end
+
+theorem nat_zero_or_gt_zero (n : Nat) : Sum (n = zero) (lt zero n) :=
+  match n with
+  | zero => inl (<i> zero)
+  | succ k => inr tt
+  end
+
+theorem leq_antisym (n : Nat) : Pi (m : Nat) -> leq n m -> leq m n -> n = m :=
+  match n with
+  | zero => fun m =>
+      match m with
+      | zero => fun h1 h2 => <i> zero
+      | succ m0 => fun h1 h2 => emptyRec _ h2
+      end
+  | succ n0 => fun m =>
+      match m with
+      | zero => fun h1 h2 => emptyRec _ h1
+      | succ m0 => fun h1 h2 => ap (fun (x : Nat) => succ x) (leq_antisym n0 m0 h1 h2)
+      end
+  end
+
+-- ----------------------------------------------------------------------------
+-- 7. Decidable paths (for Combinatorics/Cantor)
+-- ----------------------------------------------------------------------------
+
+theorem neq_nat_zero_succ (n : Nat) (p : zero = succ n) : Empty :=
+  transport (fun (x : Nat) => leq x zero) p tt
+
+-- The type is `DecidablePaths Nat` unfolded, so that the recursion is on a parameter.
+def nat_dec_paths (m : Nat) : Pi (n : Nat) -> Decidable.{0} (Path Nat m n) :=
+  match m with
+  | zero => fun n =>
+      match n with
+      | zero => inl (<i> zero)
+      | succ k => inr (neq_nat_zero_succ k)
+      end
+  | succ m0 => fun n =>
+      match n with
+      | zero => inr (fun p => neq_nat_zero_succ m0 (sym p))
+      | succ n0 =>
+          match nat_dec_paths m0 n0 with
+          | inl p => inl (ap (fun (x : Nat) => succ x) p)
+          | inr ne => inr (fun p => ne (ap pred p))
+          end
+      end
+  end

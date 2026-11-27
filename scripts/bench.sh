@@ -87,28 +87,28 @@ for ex in examples:
     ratio = med2 / med1 if med1 > 0 else 0.0
     print(f"  {ex:<25} {len(d2['modules']):>4} {len(d2['declarations']):>5} {med1:>15.2f} {med2:>10.2f} {ratio:>7.3f}x")
 
-print("\n==> 1b. V2 Flagship Library (`examples/v2/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id) & --emit-v1 -> --v1-strict")
+print("\n==> 1b. V2 Flagship Library (`examples/v2/` + `lib/Foundations/`, 10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id) & --emit-v1 -> --v1-strict")
 v2_dir = os.path.join(scratch, "v2_emitted")
 os.makedirs(v2_dir, exist_ok=True)
 v2_examples = [
-    ("examples/v2/Prelude.fj", "Prelude.fj"),
+    ("lib/Foundations/Prelude.fj", "Prelude.fj"),
     ("examples/v2/NatList.fj", "NatList.fj"),
     ("examples/v2/LoopSpace.fj", "LoopSpace.fj"),
     ("examples/v2/Suspension.fj", "Suspension.fj"),
     ("examples/v2/Truncation.fj", "Truncation.fj"),
     ("examples/v2/UniversePoly.fj", "UniversePoly.fj"),
     ("examples/v2/Identity.fj", "Identity.fj"),
-    ("examples/v2/Equiv.fj", "Equiv.fj"),
+    ("lib/Foundations/Equiv.fj", "Equiv.fj"),
     ("examples/v2/Hedberg.fj", "Hedberg.fj"),
     ("examples/v2/Hopf.fj", "Hopf.fj"),
 ]
 print(f"  {'V2 File':<28} {'Mods':>4} {'Decls':>5} {'V2 med (ms)':>12} {'Emit->V1 (ms)':>14} {'V2/V1':>8}")
 for v2_src, emit_name in v2_examples:
-    med_v2, _, _, out_v2 = bench_cmd([feijoa, "check", "--json", v2_src])
+    med_v2, _, _, out_v2 = bench_cmd([feijoa, "check", "--json", "--root", "lib", v2_src])
     d_v2 = json.loads(out_v2.decode("utf-8"))
     assert d_v2["status"] == "ok", d_v2
     assert all(decl["assumptions"] == [] for decl in d_v2["declarations"]), d_v2
-    r_emit = subprocess.run([feijoa, "check", "--emit-v1", v2_src], capture_output=True, check=True)
+    r_emit = subprocess.run([feijoa, "check", "--emit-v1", "--root", "lib", v2_src], capture_output=True, check=True)
     emit_path = os.path.join(v2_dir, emit_name)
     with open(emit_path, "wb") as f:
         f.write(r_emit.stdout)
@@ -147,7 +147,7 @@ extract_cases = [
     ("examples/v2/UniversePoly.fj", "V2.UniversePoly.certPolyLiftNat", "[500000]", "500000", False),
     ("examples/v2/Identity.fj", "V2.Identity.certIdAdd", "[500000, 1]", "500001", False),
     ("examples/v2/Identity.fj", "V2.Identity.certIdNotByUA", "[true]", "false", False),
-    ("examples/v2/Equiv.fj", "V2.Equiv.certCompNeg", "[true]", "true", False),
+    ("lib/Foundations/Equiv.fj", "Foundations.Equiv.certCompNeg", "[true]", "true", False),
     ("examples/v2/Hedberg.fj", "V2.Hedberg.certDecEqNat", "[42, 42]", "true", False),
     ("examples/v2/Hedberg.fj", "V2.Hedberg.certDecEqListNat", "[[1,2,3],[1,2,3]]", "true", False),
     ("examples/v2/Hopf.fj", "V2.Hopf.certHopfWinding", "[]", '{"inl":1}', False),
@@ -158,7 +158,7 @@ for idx, (src, entry, inp, expected, from_file) in enumerate(extract_cases):
     c_name = f"Bench_{idx}.c"
     bin_name = f"bench_{idx}"
     lean_path = os.path.join(scratch, lean_name)
-    ext_med, _, _, _ = bench_cmd([feijoa, "extract", src, "--entry", entry, "--output", lean_path])
+    ext_med, _, _, _ = bench_cmd([feijoa, "extract", "--root", "lib", src, "--entry", entry, "--output", lean_path])
     subprocess.run([lean_bin, "-c", c_name, lean_name], cwd=scratch, env=clean_env, check=True)
     subprocess.run([leanc_bin, "-o", bin_name, c_name], cwd=scratch, env=clean_env, check=True)
     bin_path = os.path.join(scratch, bin_name)
@@ -253,17 +253,17 @@ for v2_src in ["examples/v2/LoopSpace.fj", "examples/v2/Identity.fj"]:
     # Warmup once
     cdir_w = os.path.join(scratch, f"cache_warm_{tag}")
     os.makedirs(cdir_w, exist_ok=True)
-    subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir_w, v2_src], capture_output=True, check=True)
-    subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir_w, "--strict-cache", v2_src], capture_output=True, check=True)
+    subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir_w, v2_src], capture_output=True, check=True)
+    subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir_w, "--strict-cache", v2_src], capture_output=True, check=True)
     for r_idx in range(runs):
         cdir = os.path.join(scratch, f"cache_{tag}_{r_idx}")
         os.makedirs(cdir, exist_ok=True)
         t0 = time.perf_counter()
-        rc0 = subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir, v2_src], capture_output=True)
+        rc0 = subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir, v2_src], capture_output=True)
         cold_times.append((time.perf_counter() - t0) * 1000.0)
         assert rc0.returncode == 0, rc0.stderr.decode(errors="replace")
         t1 = time.perf_counter()
-        rc1 = subprocess.run([feijoa, "check", "--json", "--cache-dir", cdir, "--strict-cache", v2_src], capture_output=True)
+        rc1 = subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir, "--strict-cache", v2_src], capture_output=True)
         warm_times.append((time.perf_counter() - t1) * 1000.0)
         assert rc1.returncode == 0, rc1.stderr.decode(errors="replace")
     c_med = statistics.median(cold_times)
@@ -307,7 +307,7 @@ for v2_src, tail_a, tail_b in lsp_cases:
     uri = "file://" + abs_path
     base_src = open(abs_path, "r", encoding="utf-8").read()
     proc = subprocess.Popen(
-        [feijoa, "lsp", "--root", v2_abs_root],
+        [feijoa, "lsp", "--root", v2_abs_root, "--root", os.path.abspath("lib")],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

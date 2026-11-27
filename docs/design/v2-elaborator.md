@@ -198,6 +198,7 @@ Every metavariable `?m` in `MetaStore` carries its exact creation triple context
    - Even when `Φ_cur` is not stronger, every candidate solution is re-checked in `?m`'s original `(d_m, Φ_m, Γ_m)` before committing.
 4. **Occurs check & rigid-rigid decomposition:** Standard structural decomposition on `Sum`/`Pi`/`Sigma`/`PathP`/`List`/`Glue`/constructors and `whnf` unfolding up to fuel. Rigid-flex non-pattern constraints (e.g., `?m 0 =?= true`, `?m x x =?= x`) are pushed to the postponed queue and retried once other metas resolve.
 5. **No silent guessing:** Any remaining unsolved anonymous metavariable (`_`/implicit) or postponed constraint at the end of a declaration fails cleanly with `UNSOLVED_META` carrying the metavariable's creation span and expected type.
+6. **Same-head rule (`M10.0u`, defect `D12`):** when two terms apply the same transparent global (both heads resolved under module visibility, so `M.f` and `f` agree, and looking through a shared `El`) to the same non-zero number of arguments, `unify` first compares the unfoldings as in rule 4. Only if that postpones a new term or level constraint, or fails, does it unify the level arguments and then the arguments pairwise; it keeps that result if it postpones nothing new, and otherwise the unfoldings' result. So `IsU ?op =?= IsU add` solves `?op := add` although the unfolding `?op zero x =?= x` has lost `?op`. Unfolding comes first because trying arguments first commits solutions the unfoldings never ask for: it rejected three programs the unifier accepted before (a definition that ignores or computes away its argument, while a later argument fixes the implicit), and it guessed an implicit that nothing determines ([research log](../research-log.md), `FeijoaTests/V2.lean` §47). The rule remains incomplete for a head that is not injective: inside a stuck comparison a nested argument attempt can commit an implicit before a later argument asks for another value (§47g); `@f` supplies it. The argument attempt runs only when one side contains a term or level metavariable (otherwise there is nothing to solve and the kernel decides the conversion), and an attempt may itself attempt only `sameHeadRetries` (2) levels deep: each attempt re-unifies arguments the unfoldings already compared, so without the bound `k` nested transparent wrappers cost `2^k` steps (PR #1 review, §47i).
 
 ---
 
@@ -247,8 +248,8 @@ A `by { ... }` block initializes a single goal `?g : (Ψ, Φ, Γ) ⊢ E` (using 
 ## 7. CLI Contract & Diagnostics
 
 ```sh
-feijoa check   [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>
-feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR] <file.fj> --entry <Mod.name> [--output <path.lean>]
+feijoa check   [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>
+feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]
 ```
 
 - **Default mode (`V2`):** Accepts all `V1` and `V2` `.fj` files; runs `V2` parse → `V2` elab → verified `checkV2ModMatches` → verified `V1` `Resolve` + `Kernel` (and `Extract` for `feijoa extract`).
@@ -289,3 +290,17 @@ Two zero-kernel-change surface upgrades extend `V2` for larger HoTT and Quince-s
    - HoTT-respecting `rewrite p` / `rewrite <- p` for Swan's `Id` (`Tactic.lean`), emitting explicit `idRec` transport with strict `reflId` computation while rejecting UIP-assuming self-loops with `REWRITE_MOTIVE_ILL_TYPED`.
 2. **Named `structure` / record hierarchies (planned for `Phase 10`):**
    - `structure Name.{u} (params...) (extends Parent...)? where field : Ty ...` and `.field` projections compiled strictly into nested `Σ` types and `fst`/`snd` chains in `Feijoa/Frontend/V2/`, validated by `Validate.lean` — enabling Quince-style single-definition algebraic, order-theoretic, and categorical hierarchies with zero kernel complexity.
+
+### Planned abstraction features
+
+The owner set the order of these on 2026-11-26. The preferences behind them are ADR-18 and ADR-19 in [decisions.md](../decisions.md), and each remains open to revision by a stage report.
+
+1. **Unify arguments when unfolding gets stuck (`M10.0u`, defect `D12`; landed).** Rule 6 of §5 above. The plan proposed trying the arguments *before* unfolding; measurement reversed the order, because arguments first committed solutions for definitions that ignore or compute away an argument and rejected programs the unifier had accepted. The rule looks through `El`, so it fires on types, and it can only produce a solution that the kernel then checks, so it adds no trusted code. For `M10.3` this means a folded structure type such as `IsMonoid op unit` is still unfolded first at a concrete instance, and its arguments are compared when the unfoldings get stuck.
+2. **Named structures (`M10.3`), with four acceptance criteria.**
+   - A structure's type is a named head: `IsMonoid op unit` stays folded during inference, so rule 1 applies to it.
+   - `extends` generates the parent projection as a named function, so that proofs, and any later instance search, share one path through a hierarchy.
+   - A property structure (proved a proposition) and a structure that carries data use the same declaration form. An operation class is a plain definition, such as `Plus A := A -> A -> A`.
+   - A structure that a carrier can carry twice takes its operations as parameters. This keeps additive and multiplicative monoids on one carrier apart without a search rule.
+3. **Sections (`M10.3s`).** `section`, `universe`, `variable`, `include` and `end`. A declaration receives the section variables its signature mentions, closed under the variables their types mention, in the order declared; a variable used only in a proof must be named by `include`, so a proof never decides a statement. One pure function expands sections to ordinary declarations before elaboration. `V2ModsMatch` is then stated on the expanded module and `Validate.lean` is unchanged. The expansion joins the parser as code a reader trusts to read the file, and its specification is pinned: each expanded telescope is the included variables followed by the declaration's own parameters. Section abbreviations expand to `let` and therefore enter only with a row in the binder-hygiene table above.
+4. **Instance arguments (not scheduled; ADR-19).** If `M12.2` asks for search: a third binder form, `instance` declarations and one operator table, with search in the untrusted elaborator and a verified check on what an instance slot may hold. Two questions are open before any trial: which token is multiplication, since `A * B` is the product of types today, and whether one candidate per goal is enough.
+5. **Not planned now (ADR-18).** Module types, functors, canonical structures, instance priorities, coercions and user-defined notation.

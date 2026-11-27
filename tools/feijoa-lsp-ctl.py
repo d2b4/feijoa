@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from feijoa_lsp_client import FeijoaLspSession, find_feijoa_binary, repo_root_from_tools  # noqa: E402
+from feijoa_lsp_client import FeijoaLspSession, default_roots_and_fallback, find_feijoa_binary  # noqa: E402
 
 
 DEFAULT_IDLE_TIMEOUT = 1800  # 30 minutes
@@ -65,8 +65,12 @@ def _runtime_dir() -> Path:
     return d
 
 
-def default_socket_path(root_dir: Path, fuel: int, feijoa_bin: str) -> Path:
-    key = f"{root_dir.resolve()}|{fuel}|{os.path.abspath(feijoa_bin)}"
+def default_socket_path(roots: List[Path], fallback: Optional[Path], fuel: int, feijoa_bin: str) -> Path:
+    """One daemon per configuration. The roots and the fallback are separate fields of the key:
+    `--root lib --root W` (two roots, where two offers are refused) and the default for a file in
+    `W` (root `lib`, fallback `W`) must not share a daemon (PR #1 re-review)."""
+    key = (f"roots={'|'.join(str(r.resolve()) for r in roots)};"
+           f"fallback={fallback.resolve() if fallback else ''};{fuel};{os.path.abspath(feijoa_bin)}")
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
     return _runtime_dir() / f"feijoa-{digest}.sock"
 
@@ -92,10 +96,11 @@ def _send_socket_request(sock_path: Path, req: Dict[str, Any], timeout: float = 
 
 def _run_daemon(
     sock_path: Path,
-    root_dir: Path,
+    roots: List[Path],
     feijoa_bin: str,
     fuel: int,
     idle_timeout: int,
+    fallback_dir: Optional[Path] = None,
 ) -> int:
     sock_path.parent.mkdir(parents=True, exist_ok=True)
     if sock_path.exists():
@@ -104,7 +109,8 @@ def _run_daemon(
         except OSError:
             pass
 
-    session = FeijoaLspSession(root_dir=root_dir, feijoa_bin=feijoa_bin, fuel=fuel)
+    session = FeijoaLspSession(root_dir=roots[0], feijoa_bin=feijoa_bin, fuel=fuel, extra_roots=roots[1:],
+                               fallback_dir=fallback_dir)
     stop_flag = False
 
     def _handle_sig(_signum: int, _frame: Any) -> None:
@@ -123,7 +129,14 @@ def _run_daemon(
             pass
         srv.listen(16)
         srv.settimeout(1.0)
-        session.ensure_started()
+        # If `feijoa lsp` refuses to start (for example AMBIGUOUS_MODULE), answer the client's
+        # first request with the reason and exit, instead of dying silently and leaving the client
+        # to time out (PR #1 self-review).
+        startup_error: Optional[str] = None
+        try:
+            session.ensure_started()
+        except Exception as exc:  # noqa: BLE001 - reported to the client verbatim
+            startup_error = f"feijoa lsp did not start: {exc}"
         last_activity = time.monotonic()
 
         while not stop_flag:
@@ -150,6 +163,13 @@ def _run_daemon(
                 raw = buf.decode("utf-8", errors="replace").strip()
                 if not raw:
                     continue
+                if startup_error is not None:
+                    try:
+                        conn.sendall((json.dumps({"ok": False, "error": startup_error, "startupError": True},
+                                                 separators=(",", ":")) + "\n").encode("utf-8"))
+                    except OSError:
+                        pass
+                    break
                 try:
                     req = json.loads(raw)
                     op = req.get("op")
@@ -208,16 +228,23 @@ def _run_daemon(
     return 0
 
 
+def _check_started(resp: Dict[str, Any]) -> None:
+    """Raise with the server's own reason when the daemon reports that `feijoa lsp` did not start."""
+    if isinstance(resp, dict) and resp.get("startupError"):
+        raise RuntimeError(str(resp.get("error", "feijoa lsp did not start")))
+
+
 def _ensure_daemon(
     sock_path: Path,
-    root_dir: Path,
+    roots: List[Path],
     feijoa_bin: str,
     fuel: int,
     idle_timeout: int,
+    fallback_dir: Optional[Path] = None,
 ) -> None:
     if sock_path.exists():
         try:
-            _send_socket_request(sock_path, {"op": "status", "args": {}}, timeout=3.0)
+            _check_started(_send_socket_request(sock_path, {"op": "status", "args": {}}, timeout=3.0))
             return
         except OSError:
             try:
@@ -231,8 +258,12 @@ def _ensure_daemon(
         "--_daemon",
         "--socket",
         str(sock_path),
-        "--root",
-        str(root_dir),
+    ]
+    for r in roots:
+        cmd += ["--root", str(r)]
+    if fallback_dir is not None:
+        cmd += ["--_fallback-dir", str(fallback_dir)]
+    cmd += [
         "--bin",
         feijoa_bin,
         "--fuel",
@@ -251,7 +282,7 @@ def _ensure_daemon(
     while time.monotonic() < deadline:
         if sock_path.exists():
             try:
-                _send_socket_request(sock_path, {"op": "status", "args": {}}, timeout=3.0)
+                _check_started(_send_socket_request(sock_path, {"op": "status", "args": {}}, timeout=3.0))
                 return
             except OSError:
                 pass
@@ -295,14 +326,24 @@ def _fmt_stats_brief(stats: Dict[str, Any]) -> str:
     )
 
 
-def _build_parser() -> argparse.ArgumentParser:
+def _common_parser(root_dest: str) -> argparse.ArgumentParser:
+    """Options accepted both before and after the subcommand. `--root` is collected under a
+    different name on each side (`root_dest`), so that roots given on both sides are all kept, in
+    command-line order (PR #1 review: the subcommand's list replaced the top-level one)."""
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--root", default=argparse.SUPPRESS, help="Workspace root directory (default: examples/v2 or cwd)")
+    common.add_argument("--root", dest=root_dest, action="append", default=argparse.SUPPRESS,
+                        help="Import root; repeatable (default: the repository's lib/, with the file's "
+                             "directory searched for modules lib/ does not offer)")
     common.add_argument("--fuel", type=int, default=argparse.SUPPRESS, help="Kernel checking fuel (default: 1024)")
     common.add_argument("--bin", dest="feijoa_bin", default=argparse.SUPPRESS, help="Path to compiled feijoa executable")
     common.add_argument("--socket", default=argparse.SUPPRESS, help="Explicit Unix socket path for the daemon")
     common.add_argument("--idle-timeout", type=int, default=argparse.SUPPRESS, help=f"Daemon idle exit seconds (default: {DEFAULT_IDLE_TIMEOUT})")
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Emit structured JSON output")
+    return common
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    common = _common_parser("root")
 
     p = argparse.ArgumentParser(
         prog="feijoa-lsp-ctl",
@@ -310,9 +351,10 @@ def _build_parser() -> argparse.ArgumentParser:
             "Persistent warm CLI wrapper over `feijoa lsp` for coding agents "
             "(all line/column coordinates are 1-based)."
         ),
-        parents=[common],
+        parents=[_common_parser("top_root")],
     )
     p.add_argument("--_daemon", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--_fallback-dir", dest="_fallback_dir", default=None, help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd")
 
     p_chk = sub.add_parser("check", parents=[common], help="Sync file from disk and check incrementally (exit 1 on error)")
@@ -359,22 +401,11 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _infer_root(explicit_root: Optional[str], file_arg: Optional[str]) -> Path:
-    if explicit_root:
-        return Path(explicit_root).resolve()
-    if file_arg:
-        return Path(file_arg).resolve().parent
-    v2_dir = repo_root_from_tools() / "examples" / "v2"
-    if v2_dir.is_dir():
-        return v2_dir.resolve()
-    return Path.cwd().resolve()
-
-
 def main(argv: Optional[List[str]] = None) -> int:
     parser = _build_parser()
     ns = parser.parse_args(argv)
 
-    explicit_root = getattr(ns, "root", None)
+    explicit_roots = (getattr(ns, "top_root", None) or []) + (getattr(ns, "root", None) or []) or None
     fuel = getattr(ns, "fuel", 1024)
     feijoa_bin_arg = getattr(ns, "feijoa_bin", None)
     explicit_sock = getattr(ns, "socket", None)
@@ -383,9 +414,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if ns._daemon:
         feijoa_bin = find_feijoa_binary(feijoa_bin_arg)
-        root_dir = Path(explicit_root).resolve() if explicit_root else Path.cwd().resolve()
-        sock_path = Path(explicit_sock) if explicit_sock else default_socket_path(root_dir, fuel, feijoa_bin)
-        return _run_daemon(sock_path, root_dir, feijoa_bin, fuel, idle_timeout)
+        roots = [Path(r).resolve() for r in explicit_roots] if explicit_roots else [Path.cwd().resolve()]
+        fb_arg = getattr(ns, "_fallback_dir", None)
+        fallback = Path(fb_arg).resolve() if fb_arg else None
+        sock_path = Path(explicit_sock) if explicit_sock else default_socket_path(roots, fallback, fuel, feijoa_bin)
+        return _run_daemon(sock_path, roots, feijoa_bin, fuel, idle_timeout, fallback)
 
     if not ns.cmd:
         parser.print_help()
@@ -401,8 +434,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     file_arg = getattr(ns, "file", None)
-    root_dir = _infer_root(explicit_root, file_arg)
-    sock_path = Path(explicit_sock) if explicit_sock else default_socket_path(root_dir, fuel, feijoa_bin)
+    roots, fallback = default_roots_and_fallback(explicit_roots, file_arg)
+    root_dir = roots[0]
+    # One daemon per configuration: the roots and the fallback directory are both in the key.
+    sock_path = Path(explicit_sock) if explicit_sock else default_socket_path(roots, fallback, fuel, feijoa_bin)
 
     # `status` and `stop` should not auto-start a dead daemon
     if ns.cmd == "stop" and getattr(ns, "all", False):
@@ -485,7 +520,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 2
 
     try:
-        _ensure_daemon(sock_path, root_dir, feijoa_bin, fuel, idle_timeout)
+        _ensure_daemon(sock_path, roots, feijoa_bin, fuel, idle_timeout, fallback)
         resp = _send_socket_request(sock_path, {"op": ns.cmd, "args": req_args}, timeout=120.0)
     except Exception as exc:
         if json_mode:

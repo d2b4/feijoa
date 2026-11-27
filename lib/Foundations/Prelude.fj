@@ -1,7 +1,9 @@
-module V2.Prelude
+-- Origin: written for Feijoa; moved from examples/v2/Prelude.fj (module V2.Prelude) in milestone M12.1.
+
+module Foundations.Prelude
 
 -- ============================================================================
--- Unified Universe-Polymorphic Cubical HoTT Standard Library (`V2.Prelude`)
+-- Unified Universe-Polymorphic Cubical HoTT Standard Library (`Foundations.Prelude`)
 -- Zero assumptions (`assumptions: []`)
 -- ============================================================================
 

@@ -1,6 +1,6 @@
 module V2.NatList
 
-import V2.Prelude
+import Foundations.Prelude
 
 -- Natural-number addition and commutativity (via surface `match` + batch cubical tactics)
 def add (m n : Nat) : Nat :=

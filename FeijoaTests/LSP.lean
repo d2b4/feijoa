@@ -39,6 +39,11 @@ private def sampleRpcMsg : JsonVal :=
 #guard match parseContentLength ["Content-Length: -5"] with | .error _ => true | .ok _ => false
 
 #guard uriToFilePath "file:///tmp/my%20dir/Prelude.fj" == System.FilePath.mk "/tmp/my dir/Prelude.fj"
+-- Escapes are UTF-8 bytes (PR #1 final review): `caf%C3%A9` is `café`, not two Latin-1 characters;
+-- an escape that is not valid UTF-8 is kept one character per escape, as before.
+#guard uriToFilePath "file:///tmp/caf%C3%A9/Prelude.fj" == System.FilePath.mk "/tmp/café/Prelude.fj"
+#guard uriToFilePath "file:///tmp/%41%42/P.fj" == System.FilePath.mk "/tmp/AB/P.fj"
+#guard uriToFilePath "file:///tmp/%zz/P.fj" == System.FilePath.mk "/tmp/%zz/P.fj"
 #guard filePathToUri (System.FilePath.mk "/tmp/Prelude.fj") == "file:///tmp/Prelude.fj"
 
 /-! ## 2. LSP 3.17 / JSON-RPC 2.0 Lifecycle & Protocol Negative Controls -/

@@ -1,0 +1,179 @@
+-- Ported from Quince: theories/Combinatorics/Cantor.v at b351c18
+-- Upstream source: agda-unimath modules foundation.lawveres-fixed-point-theorem, foundation.cantors-theorem and set-theory.cantors-diagonal-argument, commit 75518656f287c203b41cb7f71df46e02b987a084, adapted in Quince (license: MIT; notice in lib/licenses/agda-unimath.md)
+--
+-- Cantor's theorem and Lawvere's fixed point theorem. If `f : A -> (A -> B)` is onto, or only
+-- double-negation dense, every endomap of `B` has, not not, a fixed point; on a surjection the
+-- fixed point exists merely. An endomap without fixed points therefore rules out every such `f`:
+-- negation of `Bool` gives Cantor's theorem for `A -> Bool`, negation of propositions gives it
+-- for the power type `A -> HProp`, and on a type with two distinct points where each `m = x` is
+-- merely inhabited or empty, a diagonal endomap gives Cantor's diagonal argument.
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `~ A` is `A -> Empty`, `merely`
+-- is `Trunc`, and an instance argument (`IsSurjection f`, `DecidablePaths X`) is explicit
+-- (ADR-19). Quince's section `PowerType` assumes `Funext`; Feijoa proves function
+-- extensionality, so its statements take no such argument. Section `Diagonal`'s variables are
+-- written on each declaration that uses them, as Rocq adds them when the section closes.
+
+module Combinatorics.Cantor
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+
+-- 1. Lawvere's fixed point theorem
+
+def IsNotNotDense.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
+  Pi (b : B) -> (hfiber.{u, v} A B f b -> Empty) -> Empty
+
+theorem notnot_dense_surjection.{u, v} {A : U u} {B : U v} (f : A -> B) (s : IsSurjection.{u, v} f) :
+    IsNotNotDense.{u, v} f :=
+  fun b nb => truncRecProp isPropEmptyAt.{max u v} nb (fst (s b))
+
+def lawvere_fixed_point_hfiber.{u, v} {A : U u} {B : U v} (f : A -> A -> B) (h : B -> B)
+    (x : hfiber.{u, max u v} A (A -> B) f (fun (a : A) => h (f a a))) :
+    Sigma (b : B) * (h b = b) :=
+  (f (fst x) (fst x), sym (<i> ((snd x) @ i) (fst x)))
+
+theorem lawvere_fixed_point.{u, v} {A : U u} {B : U v} (f : A -> A -> B) (s : IsSurjection.{u, max u v} f)
+    (h : B -> B) : Trunc (Sigma (b : B) * (h b = b)) :=
+  truncRecProp isPropTrunc (fun x => inTrunc (lawvere_fixed_point_hfiber.{u, v} f h x))
+    (fst (s (fun (a : A) => h (f a a))))
+
+theorem lawvere_fixed_point_dense.{u, v} {A : U u} {B : U v} (f : A -> A -> B)
+    (d : IsNotNotDense.{u, max u v} f) (h : B -> B) : ((Sigma (b : B) * (h b = b)) -> Empty) -> Empty :=
+  fun n => d (fun (a : A) => h (f a a)) (fun x => n (lawvere_fixed_point_hfiber.{u, v} f h x))
+
+theorem not_dense_fixed_point_free.{u, v} {A : U u} {B : U v} (h : B -> B)
+    (nh : Pi (b : B) -> (h b = b) -> Empty) (f : A -> A -> B) : IsNotNotDense.{u, max u v} f -> Empty :=
+  fun d => lawvere_fixed_point_dense.{u, v} f d h (fun bp => nh (fst bp) (snd bp))
+
+theorem not_surjection_fixed_point_free.{u, v} {A : U u} {B : U v} (h : B -> B)
+    (nh : Pi (b : B) -> (h b = b) -> Empty) (f : A -> A -> B) : IsSurjection.{u, max u v} f -> Empty :=
+  fun s => not_dense_fixed_point_free.{u, v} h nh f (notnot_dense_surjection.{u, max u v} f s)
+
+-- 2. Cantor's theorem for `A -> Bool`
+
+theorem negb_no_fixed_point (b : Bool) : (notBool b = b) -> Empty :=
+  match b with
+  | true => false_ne_true
+  | false => true_ne_false
+  end
+
+def cantor_diagonal_bool.{u} {A : U u} (f : A -> A -> Bool) : A -> Bool :=
+  fun x => notBool (f x x)
+
+theorem cantor_diagonal_bool_example :
+    cantor_diagonal_bool.{0} (fun (m n : Nat) => match n with | zero => true | succ k => false end) zero = false :=
+  <i> false
+
+theorem cantor_diagonal_bool_not_in_image.{u} {A : U u} (f : A -> A -> Bool) (x : A) :
+    (f x = cantor_diagonal_bool.{u} f) -> Empty :=
+  fun e => negb_no_fixed_point (f x x) (sym (<i> (e @ i) x))
+
+theorem cantor_bool_not_dense.{u} {A : U u} (f : A -> A -> Bool) : IsNotNotDense.{u, u} f -> Empty :=
+  not_dense_fixed_point_free.{u, 0} notBool negb_no_fixed_point f
+
+theorem cantor_bool.{u} {A : U u} (f : A -> A -> Bool) : IsSurjection.{u, u} f -> Empty :=
+  not_surjection_fixed_point_free.{u, 0} notBool negb_no_fixed_point f
+
+-- 3. Cantor's theorem for the power type
+
+def hprop_not.{u} (P : HProp.{u}) : HProp.{u} :=
+  (fst P -> Empty,
+   @isPropPi.{u, u} (fst P) (fun (_ : fst P) => Empty) (fun (_ : fst P) => isPropEmptyAt.{u}))
+
+-- Quince's `Build_HProp Unit` is the named `unit_hprop`: written inline, the kernel does not reduce
+-- the projection inside the `cPi` domain before comparing (defect D16).
+def unit_hprop : HProp.{0} := (Unit, isPropUnit)
+
+theorem hprop_not_example : Path (U 0) (fst (hprop_not.{0} unit_hprop)) (Unit -> Empty) :=
+  <i> (Unit -> Empty)
+
+theorem hprop_not_no_fixed_point.{u} (P : HProp.{u}) : (hprop_not.{u} P = P) -> Empty :=
+  fun e =>
+    let toP : (fst P -> Empty) -> fst P :=
+      transport.{succ u, u} (fun (Q : HProp.{u}) => (fst P -> Empty) -> fst Q) e (fun x => x) in
+    let fromP : fst P -> fst P -> Empty :=
+      transport.{succ u, u} (fun (Q : HProp.{u}) => fst Q -> fst P -> Empty) e (fun x => x) in
+    let np : fst P -> Empty := fun p => fromP p p in
+    np (toP np)
+
+def cantor_diagonal.{u, v} {A : U u} (f : A -> A -> HProp.{v}) : A -> HProp.{v} :=
+  fun x => hprop_not.{v} (f x x)
+
+-- The constant family `fun _ _ : nat => Build_HProp Unit` is named for the same reason (D16).
+def const_unit_hprop (m n : Nat) : HProp.{0} := unit_hprop
+
+theorem cantor_diagonal_example :
+    Path (U 0) (fst (cantor_diagonal.{0, 0} const_unit_hprop zero)) (Unit -> Empty) :=
+  <i> (Unit -> Empty)
+
+theorem cantor_diagonal_not_in_image.{u, v} {A : U u} (f : A -> A -> HProp.{v}) (x : A) :
+    (f x = cantor_diagonal.{u, v} f) -> Empty :=
+  fun e => hprop_not_no_fixed_point.{v} (f x x) (sym (<i> (e @ i) x))
+
+theorem cantor_power_not_dense.{u, v} {A : U u} (f : A -> A -> HProp.{v}) :
+    IsNotNotDense.{u, max u (succ v)} f -> Empty :=
+  not_dense_fixed_point_free.{u, succ v} hprop_not.{v} hprop_not_no_fixed_point.{v} f
+
+theorem cantor_power.{u, v} {A : U u} (f : A -> A -> HProp.{v}) :
+    IsSurjection.{u, max u (succ v)} f -> Empty :=
+  not_surjection_fixed_point_free.{u, succ v} hprop_not.{v} hprop_not_no_fixed_point.{v} f
+
+-- 4. Cantor's diagonal argument
+
+-- The case split of `diagonal_endomap`, over any decision `s`, so that the proof below can split on
+-- it; `diagonal_endomap H x` is `diagonal_choice w (H x)` by unfolding.
+def diagonal_choice.{u} {X : U u} {m x : X} (w : X) (s : Sum (Trunc (m = x)) ((m = x) -> Empty)) : X :=
+  match s with
+  | inl q => w
+  | inr nq => m
+  end
+
+def diagonal_endomap.{u} {X : U u} {m w : X} (H : Pi (x : X) -> Sum (Trunc (m = x)) ((m = x) -> Empty))
+    (x : X) : X :=
+  diagonal_choice.{u} w (H x)
+
+theorem diagonal_choice_no_fixed_point.{u} {X : U u} {m w : X} (d : (m = w) -> Empty) (x : X)
+    (s : Sum (Trunc (m = x)) ((m = x) -> Empty)) : (diagonal_choice.{u} w s = x) -> Empty :=
+  match s with
+  | inl q => fun e => truncRecProp isPropEmptyAt.{u} (fun (q0 : m = x) => d (trans q0 (sym e))) q
+  | inr nq => fun e => nq e
+  end
+
+theorem diagonal_endomap_no_fixed_point.{u} {X : U u} {m w : X}
+    (H : Pi (x : X) -> Sum (Trunc (m = x)) ((m = x) -> Empty)) (d : (m = w) -> Empty) (x : X) :
+    (@diagonal_endomap.{u} X m w H x = x) -> Empty :=
+  diagonal_choice_no_fixed_point.{u} d x (H x)
+
+theorem cantor_diagonal_argument.{u, v} {X : U u} {m w : X}
+    (H : Pi (x : X) -> Sum (Trunc (m = x)) ((m = x) -> Empty)) (d : (m = w) -> Empty)
+    {N : U v} (E : N -> N -> X) : IsSurjection.{v, max v u} E -> Empty :=
+  not_surjection_fixed_point_free.{v, u} (@diagonal_endomap.{u} X m w H) (diagonal_endomap_no_fixed_point.{u} H d) E
+
+theorem cantor_diagonal_argument_dense.{u, v} {X : U u} {m w : X}
+    (H : Pi (x : X) -> Sum (Trunc (m = x)) ((m = x) -> Empty)) (d : (m = w) -> Empty)
+    {N : U v} (E : N -> N -> X) : IsNotNotDense.{v, max v u} E -> Empty :=
+  not_dense_fixed_point_free.{v, u} (@diagonal_endomap.{u} X m w H) (diagonal_endomap_no_fixed_point.{u} H d) E
+
+def decide_merely_paths.{u} {X : U u} (dp : DecidablePaths.{u} X) (m x : X) :
+    Sum (Trunc (m = x)) ((m = x) -> Empty) :=
+  match dp m x with
+  | inl p => inl (inTrunc p)
+  | inr np => inr np
+  end
+
+theorem diagonal_endomap_bool :
+    (@diagonal_endomap.{0} Bool true false (decide_merely_paths.{0} bool_dec_paths true) true,
+     @diagonal_endomap.{0} Bool true false (decide_merely_paths.{0} bool_dec_paths true) false)
+      =[Bool * Bool] (false, true) :=
+  <i> (false, true)
+
+theorem cantor_diagonal_decidable.{u, v} {X : U u} {N : U v} (dp : DecidablePaths.{u} X) (m w : X)
+    (d : (m = w) -> Empty) (E : N -> N -> X) : IsSurjection.{v, max v u} E -> Empty :=
+  cantor_diagonal_argument.{u, v} (decide_merely_paths.{u} dp m) d E
+
+theorem nat_sequences_not_surjection (E : Nat -> Nat -> Nat) : IsSurjection.{0, 0} E -> Empty :=
+  cantor_diagonal_decidable.{0, 0} nat_dec_paths zero (succ zero) (fun e => neq_nat_zero_succ zero e) E

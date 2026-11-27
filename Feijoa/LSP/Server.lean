@@ -117,6 +117,12 @@ structure ServerState where
   modPrefixCache : List ModPrefixEntry := []
   declPrefixCache : List DeclPrefixEntry := []
   lastStats : AnalysisStats := {}
+  /-- The modules a `--root` offers, each with the URIs known to name the root's file: the URI of
+      its resolved path, and any URI a client opened that resolves to the same file (through a
+      symlink, or written differently; `runLspServer` adds those). Another file that imports such
+      a module gets the root's file, as in batch `check`; an open buffer replaces it only when it
+      is that file (PR #1 reviews). -/
+  rootPins : List (ModulePath × List String) := []
 
 def initServerState (fuel : Nat := 1024) : ServerState :=
   { fuel := fuel }
@@ -153,8 +159,18 @@ private def findOpenDoc (st : ServerState) (uri : String) : Option OpenDoc :=
 private def findLastGood (st : ServerState) (m : ModName) : Option GoodModSnapshot :=
   st.lastGood.find? (fun g => modNameEq g.mod m)
 
+/-- Whether the document at `uri` may stand in for module `mp` when another file imports it: for
+    a module a root offers, only the root's own file may (one of its pinned URIs, or the same path
+    once decoded, since clients percent-encode URIs and the server's scan does not); for any other
+    module, any open buffer that declares it. -/
+def openDocMayServe (st : ServerState) (mp : ModulePath) (uri : String) : Bool :=
+  match st.rootPins.find? (·.1 == mp) with
+  | some (_, pinned) => pinned.any (fun p => p == uri || uriToFilePath p == uriToFilePath uri)
+  | none => true
+
 private def lookupUriForMod (disk : WorkspaceDiskMap) (st : ServerState) (m : ModName) : String :=
-  match st.openDocs.find? (fun d => d.modName?.any (modNameEq · m)) with
+  match st.openDocs.find? (fun d => d.modName?.any (modNameEq · m) &&
+      openDocMayServe st (modNameToPath m) d.uri) with
   | some od => od.uri
   | none =>
       match disk (modNameToPath m) with
@@ -175,14 +191,17 @@ private def buildEffectiveFiles (disk : WorkspaceDiskMap) (st : ServerState)
     if mp == curModPath then
       some curText
     else
-      match st.openDocs.find? (fun d => d.modName?.map modNameToPath == some mp) with
+      match st.openDocs.find? (fun d => d.modName?.map modNameToPath == some mp &&
+          openDocMayServe st mp d.uri) with
       | some od =>
           let snapBroken :=
             match findSnapshot st od.uri with
             | some snap => !snap.checkedOk
             | none => false
           if snapBroken then
-            match st.lastGood.find? (fun g => modNameToPath g.mod == mp) with
+            -- The last good text of this module from a file that may serve it: for a root's
+            -- module, never a stray copy's (PR #1 final review).
+            match st.lastGood.find? (fun g => modNameToPath g.mod == mp && openDocMayServe st mp g.uri) with
             | some g => some g.text
             | none => some od.text
           else
@@ -415,7 +434,11 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let stDone :=
                     { stAfterDeps with
                       docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
-                      lastGood := upsertLastGood stAfterDeps.lastGood goodEntry
+                      -- A stray copy of a root's module never becomes its last good text, so a
+                      -- broken buffer of the root's file falls back to the root's own text.
+                      lastGood := if openDocMayServe stAfterDeps (modNameToPath rootMod.name) uri then
+                          upsertLastGood stAfterDeps.lastGood goodEntry
+                        else stAfterDeps.lastGood
                       declPrefixCache := upsertDeclPrefix stAfterDeps.declPrefixCache declCacheEntry
                       lastStats := stats }
                   (stDone, [publishDiagnosticsNotif uri version? []])

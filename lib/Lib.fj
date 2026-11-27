@@ -1,0 +1,17 @@
+-- Root module of the library: imports every module under lib/ that is not deferred (lib/README.md),
+-- so that `feijoa check --root lib lib/Lib.fj` checks the whole library apart from those.
+-- Deferred while defect D17 is open: SyntheticHomotopy.EckmannHiltonSquares (about 900 s per check).
+
+module Lib
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Numbers.NatArithmetic
+import Combinatorics.NatPow
+import Combinatorics.NatDivides
+import Combinatorics.Cantor
+import Foundations.Identity

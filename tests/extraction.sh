@@ -1075,57 +1075,57 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 
-echo "  -> Testing flagship examples/v2/ library (10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
-for v2ex in examples/v2/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj examples/v2/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj; do
-  lake exe feijoa check --json "$v2ex" > "$scratch/v2_ex.json"
+echo "  -> Testing flagship examples/v2/ + lib/Foundations library (10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj; do
+  lake exe feijoa check --root lib --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d = json.load(f)
 assert d["status"] == "ok", (sys.argv[2], d)
 assert all(decl["assumptions"] == [] for decl in d["declarations"]), (sys.argv[2], d)
-if sys.argv[2].endswith("Prelude.fj"):
+if sys.argv[2].endswith("lib/Foundations/Prelude.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude"], d["modules"]
     assert len(d["declarations"]) == 56, len(d["declarations"])
-    assert "V2.Prelude.ua" in names and "V2.Prelude.uaBeta" in names, names
-    assert "V2.Prelude.Lift" in names and "V2.Prelude.liftEquiv" in names, names
-    assert "V2.Prelude.isPropPi" in names and "V2.Prelude.isPropSigma" in names, names
-    assert "V2.Prelude.sigmaPath" in names and "V2.Prelude.isSetOfIsProp" in names, names
-    assert "V2.Prelude.propEquiv" in names and "V2.Prelude.uaNeg" in names, names
-    assert "V2.Prelude.true_ne_false" in names and "V2.Prelude.isSetBool" in names, names
-    assert "V2.Prelude.isSetNat" in names, names
+    assert "Foundations.Prelude.ua" in names and "Foundations.Prelude.uaBeta" in names, names
+    assert "Foundations.Prelude.Lift" in names and "Foundations.Prelude.liftEquiv" in names, names
+    assert "Foundations.Prelude.isPropPi" in names and "Foundations.Prelude.isPropSigma" in names, names
+    assert "Foundations.Prelude.sigmaPath" in names and "Foundations.Prelude.isSetOfIsProp" in names, names
+    assert "Foundations.Prelude.propEquiv" in names and "Foundations.Prelude.uaNeg" in names, names
+    assert "Foundations.Prelude.true_ne_false" in names and "Foundations.Prelude.isSetBool" in names, names
+    assert "Foundations.Prelude.isSetNat" in names, names
 if sys.argv[2].endswith("LoopSpace.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.LoopSpace"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "V2.LoopSpace"], d["modules"]
     assert "V2.LoopSpace.loopSpaceEquiv" in names, names
     assert "V2.LoopSpace.decodeEncode" in names and "V2.LoopSpace.encodeDecode" in names, names
     assert "V2.LoopSpace.isSetInt" in names and "V2.LoopSpace.loop_ne_refl" in names, names
 if sys.argv[2].endswith("Suspension.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.Suspension"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "V2.Suspension"], d["modules"]
     assert "V2.Suspension.suspEmptyEquiv" in names and "V2.Suspension.suspBoolEquiv" in names, names
     assert "V2.Suspension.surf" in names and "V2.Suspension.coeSuspNegMerid" in names, names
     assert "V2.Suspension.suspRefl" in names, names
 if sys.argv[2].endswith("Truncation.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.Truncation"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "V2.Truncation"], d["modules"]
     assert "V2.Truncation.isPropTrunc" in names and "V2.Truncation.truncInd" in names, names
     assert "V2.Truncation.truncIdemEquiv" in names and "V2.Truncation.truncEmptyEquiv" in names, names
     assert "V2.Truncation.surjComp" in names and "V2.Truncation.coeTruncNegIn" in names, names
     assert "V2.Truncation.truncReflTac" in names and "V2.Truncation.certTruncTwo" in names, names
 if sys.argv[2].endswith("UniversePoly.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.UniversePoly"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "V2.UniversePoly"], d["modules"]
     assert len(d["declarations"]) == 74, len(d["declarations"])
-    assert "V2.Prelude.ua" in names and "V2.Prelude.Lift" in names, names
+    assert "Foundations.Prelude.ua" in names and "Foundations.Prelude.Lift" in names, names
     assert "V2.UniversePoly.uaLiftU0" in names and "V2.UniversePoly.uaSwapU0" in names, names
     assert "V2.UniversePoly.uaSwapU0Beta" in names and "V2.UniversePoly.isPropLiftUnitSigma" in names, names
     assert "V2.UniversePoly.liftUnitEquivUnit" in names, names
     assert "V2.UniversePoly.certPolyUA" in names and "V2.UniversePoly.certPolyLiftNat" in names, names
 if sys.argv[2].endswith("Identity.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.Identity"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "V2.Identity"], d["modules"]
     assert len(d["declarations"]) == 110, len(d["declarations"])
     assert "V2.Identity.J" in names and "V2.Identity.J_beta" in names, names
     assert "V2.Identity.J_beta_S1" in names and "V2.Identity.J_beta_Susp" in names, names
@@ -1136,17 +1136,17 @@ if sys.argv[2].endswith("Identity.fj"):
     assert "V2.Identity.certIdAdd" in names and "V2.Identity.certIdNotByUA" in names, names
 if sys.argv[2].endswith("Equiv.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.Equiv"], d["modules"]
-    assert "V2.Equiv.Retract" in names and "V2.Equiv.retractIsSet" in names, names
-    assert "V2.Equiv.isPropIsContr" in names and "V2.Equiv.isPropIsProp" in names, names
-    assert "V2.Equiv.isPropIsSet" in names and "V2.Equiv.isPropIsEquiv" in names, names
-    assert "V2.Equiv.compEquiv" in names and "V2.Equiv.invEquiv" in names, names
-    assert "V2.Equiv.uaIdEquiv" in names and "V2.Equiv.propUnivalence" in names, names
-    assert "V2.Equiv.hpropPath" in names and "V2.Equiv.hsetPath" in names, names
-    assert "V2.Equiv.certCompNeg" in names, names
+    assert d["modules"] == ["Foundations.Prelude", "Foundations.Equiv"], d["modules"]
+    assert "Foundations.Equiv.Retract" in names and "Foundations.Equiv.retractIsSet" in names, names
+    assert "Foundations.Equiv.isPropIsContr" in names and "Foundations.Equiv.isPropIsProp" in names, names
+    assert "Foundations.Equiv.isPropIsSet" in names and "Foundations.Equiv.isPropIsEquiv" in names, names
+    assert "Foundations.Equiv.compEquiv" in names and "Foundations.Equiv.invEquiv" in names, names
+    assert "Foundations.Equiv.uaIdEquiv" in names and "Foundations.Equiv.propUnivalence" in names, names
+    assert "Foundations.Equiv.hpropPath" in names and "Foundations.Equiv.hsetPath" in names, names
+    assert "Foundations.Equiv.certCompNeg" in names, names
 if sys.argv[2].endswith("Hedberg.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.Hedberg"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "V2.Hedberg"], d["modules"]
     assert "V2.Hedberg.isSetOfConstEndo" in names and "V2.Hedberg.hedberg" in names, names
     assert "V2.Hedberg.decBool" in names and "V2.Hedberg.decNat" in names, names
     assert "V2.Hedberg.decSum" in names and "V2.Hedberg.decProd" in names, names
@@ -1155,7 +1155,7 @@ if sys.argv[2].endswith("Hedberg.fj"):
     assert "V2.Hedberg.certDecEqListNat" in names, names
 if sys.argv[2].endswith("Hopf.fj"):
     names = {decl["name"] for decl in d["declarations"]}
-    assert d["modules"] == ["V2.Prelude", "V2.Equiv", "V2.LoopSpace", "V2.Hopf"], d["modules"]
+    assert d["modules"] == ["Foundations.Prelude", "Foundations.Equiv", "V2.LoopSpace", "V2.Hopf"], d["modules"]
     assert "V2.Hopf.mulS1" in names and "V2.Hopf.rotEquiv" in names, names
     assert "V2.Hopf.Hopf" in names and "V2.Hopf.TotalHopf" in names, names
     assert "V2.Hopf.hopfTransportMerid" in names and "V2.Hopf.hopfMonodromy_surfMerid" in names, names
@@ -1164,7 +1164,7 @@ if sys.argv[2].endswith("Hopf.fj"):
 PY
   # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
   set +e
-  lake exe feijoa check --v1-strict "$v2ex" > /dev/null 2>&1
+  lake exe feijoa check --root lib --v1-strict "$v2ex" > /dev/null 2>&1
   rc_strict=$?
   set -e
   if [[ "$rc_strict" -ne 1 ]]; then
@@ -1175,16 +1175,16 @@ done
 
 # Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 10 `examples/v2/` modules
 mkdir -p "$scratch/v2_emitted"
-lake exe feijoa check --emit-v1 examples/v2/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
-lake exe feijoa check --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
-lake exe feijoa check --emit-v1 examples/v2/LoopSpace.fj > "$scratch/v2_emitted/LoopSpace.fj"
-lake exe feijoa check --emit-v1 examples/v2/Suspension.fj > "$scratch/v2_emitted/Suspension.fj"
-lake exe feijoa check --emit-v1 examples/v2/Truncation.fj > "$scratch/v2_emitted/Truncation.fj"
-lake exe feijoa check --emit-v1 examples/v2/UniversePoly.fj > "$scratch/v2_emitted/UniversePoly.fj"
-lake exe feijoa check --emit-v1 examples/v2/Identity.fj > "$scratch/v2_emitted/Identity.fj"
-lake exe feijoa check --emit-v1 examples/v2/Equiv.fj > "$scratch/v2_emitted/Equiv.fj"
-lake exe feijoa check --emit-v1 examples/v2/Hedberg.fj > "$scratch/v2_emitted/Hedberg.fj"
-lake exe feijoa check --emit-v1 examples/v2/Hopf.fj > "$scratch/v2_emitted/Hopf.fj"
+lake exe feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/LoopSpace.fj > "$scratch/v2_emitted/LoopSpace.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/Suspension.fj > "$scratch/v2_emitted/Suspension.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/Truncation.fj > "$scratch/v2_emitted/Truncation.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/UniversePoly.fj > "$scratch/v2_emitted/UniversePoly.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/Identity.fj > "$scratch/v2_emitted/Identity.fj"
+lake exe feijoa check --root lib --emit-v1 lib/Foundations/Equiv.fj > "$scratch/v2_emitted/Equiv.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/Hedberg.fj > "$scratch/v2_emitted/Hedberg.fj"
+lake exe feijoa check --root lib --emit-v1 examples/v2/Hopf.fj > "$scratch/v2_emitted/Hopf.fj"
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/NatList.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/LoopSpace.fj" > /dev/null
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Suspension.fj" > /dev/null
@@ -1196,57 +1196,57 @@ lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emit
 lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Hopf.fj" > /dev/null
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
-lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
+lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
 lake env lean "$scratch/VerifyV2CertAddComm.lean"
-lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/VerifyV2CertAppend.lean"
+lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/VerifyV2CertAppend.lean"
 lake env lean "$scratch/VerifyV2CertAppend.lean"
-lake exe feijoa extract --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/VerifyV2Pos3.lean"
+lake exe feijoa extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/VerifyV2Pos3.lean"
 lake env lean "$scratch/VerifyV2Pos3.lean"
-lake exe feijoa extract --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/VerifyV2Neg2.lean"
+lake exe feijoa extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/VerifyV2Neg2.lean"
 lake env lean "$scratch/VerifyV2Neg2.lean"
-lake exe feijoa extract --verify examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/VerifyV2SuspBit.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/VerifyV2SuspBit.lean"
 lake env lean "$scratch/VerifyV2SuspBit.lean"
-lake exe feijoa extract --verify examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/VerifyV2SuspNorth.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/VerifyV2SuspNorth.lean"
 lake env lean "$scratch/VerifyV2SuspNorth.lean"
-lake exe feijoa extract --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output "$scratch/VerifyV2TruncBit.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output "$scratch/VerifyV2TruncBit.lean"
 lake env lean "$scratch/VerifyV2TruncBit.lean"
-lake exe feijoa extract --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/VerifyV2TruncTwo.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/VerifyV2TruncTwo.lean"
 lake env lean "$scratch/VerifyV2TruncTwo.lean"
-lake exe feijoa extract --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/VerifyV2PolyUA.lean"
+lake exe feijoa extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/VerifyV2PolyUA.lean"
 lake env lean "$scratch/VerifyV2PolyUA.lean"
-lake exe feijoa extract --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/VerifyV2PolyLiftNat.lean"
+lake exe feijoa extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/VerifyV2PolyLiftNat.lean"
 lake env lean "$scratch/VerifyV2PolyLiftNat.lean"
-lake exe feijoa extract --verify examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/VerifyV2IdAdd.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/VerifyV2IdAdd.lean"
 lake env lean "$scratch/VerifyV2IdAdd.lean"
-lake exe feijoa extract --verify examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/VerifyV2IdNotByUA.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/VerifyV2IdNotByUA.lean"
 lake env lean "$scratch/VerifyV2IdNotByUA.lean"
-lake exe feijoa extract --verify examples/v2/Equiv.fj --entry V2.Equiv.certCompNeg --output "$scratch/VerifyV2CompNeg.lean"
+lake exe feijoa extract --root lib --verify lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output "$scratch/VerifyV2CompNeg.lean"
 lake env lean "$scratch/VerifyV2CompNeg.lean"
-lake exe feijoa extract --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/VerifyV2DecEqNat.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/VerifyV2DecEqNat.lean"
 lake env lean "$scratch/VerifyV2DecEqNat.lean"
-lake exe feijoa extract --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/VerifyV2DecEqListNat.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/VerifyV2DecEqListNat.lean"
 lake env lean "$scratch/VerifyV2DecEqListNat.lean"
-lake exe feijoa extract --verify examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/VerifyV2HopfWind.lean"
+lake exe feijoa extract --root lib --verify examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/VerifyV2HopfWind.lean"
 lake env lean "$scratch/VerifyV2HopfWind.lean"
 
-lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
-lake exe feijoa extract examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
-lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windLoop2 --output "$scratch/V2WindLoop2.lean"
-lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/V2WindPos3.lean"
-lake exe feijoa extract examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/V2WindNeg2.lean"
-lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/V2SuspBit.lean"
-lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/V2SuspNorth.lean"
-lake exe feijoa extract examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptySouth --output "$scratch/V2SuspSouth.lean"
-lake exe feijoa extract examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output "$scratch/V2TruncBit.lean"
-lake exe feijoa extract examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/V2TruncTwo.lean"
-lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/V2PolyUA.lean"
-lake exe feijoa extract examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/V2PolyLiftNat.lean"
-lake exe feijoa extract examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/V2IdAdd.lean"
-lake exe feijoa extract examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/V2IdNotByUA.lean"
-lake exe feijoa extract examples/v2/Equiv.fj --entry V2.Equiv.certCompNeg --output "$scratch/V2CompNeg.lean"
-lake exe feijoa extract examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/V2DecEqNat.lean"
-lake exe feijoa extract examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/V2DecEqListNat.lean"
-lake exe feijoa extract examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/V2HopfWind.lean"
+lake exe feijoa extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
+lake exe feijoa extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
+lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windLoop2 --output "$scratch/V2WindLoop2.lean"
+lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/V2WindPos3.lean"
+lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/V2WindNeg2.lean"
+lake exe feijoa extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/V2SuspBit.lean"
+lake exe feijoa extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/V2SuspNorth.lean"
+lake exe feijoa extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptySouth --output "$scratch/V2SuspSouth.lean"
+lake exe feijoa extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output "$scratch/V2TruncBit.lean"
+lake exe feijoa extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/V2TruncTwo.lean"
+lake exe feijoa extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/V2PolyUA.lean"
+lake exe feijoa extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/V2PolyLiftNat.lean"
+lake exe feijoa extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/V2IdAdd.lean"
+lake exe feijoa extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/V2IdNotByUA.lean"
+lake exe feijoa extract --root lib lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output "$scratch/V2CompNeg.lean"
+lake exe feijoa extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/V2DecEqNat.lean"
+lake exe feijoa extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/V2DecEqListNat.lean"
+lake exe feijoa extract --root lib examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/V2HopfWind.lean"
 
 (
   cd "$scratch"
@@ -1288,13 +1288,13 @@ lake exe feijoa extract examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --ou
 
 # Negative extraction check: open `S1`, `Susp`, `Trunc`, & `Id` rejected with LIVE_CUBICAL_OP
 set +e
-lake exe feijoa extract --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
+lake exe feijoa extract --root lib --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
 rc_live=$?
-lake exe feijoa extract --json examples/v2/Suspension.fj --entry V2.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/v2_live_susp.json" > /dev/null
+lake exe feijoa extract --root lib --json examples/v2/Suspension.fj --entry V2.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/v2_live_susp.json" > /dev/null
 rc_live_susp=$?
-lake exe feijoa extract --json examples/v2/Truncation.fj --entry V2.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/v2_live_trunc.json" > /dev/null
+lake exe feijoa extract --root lib --json examples/v2/Truncation.fj --entry V2.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/v2_live_trunc.json" > /dev/null
 rc_live_trunc=$?
-lake exe feijoa extract --json examples/v2/Identity.fj --entry V2.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/v2_live_id.json" > /dev/null
+lake exe feijoa extract --root lib --json examples/v2/Identity.fj --entry V2.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/v2_live_id.json" > /dev/null
 rc_live_id=$?
 set -e
 if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 || "$rc_live_trunc" -ne 1 || "$rc_live_id" -ne 1 ]]; then
@@ -1392,7 +1392,7 @@ lake exe feijoa check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v
 rc_ar2=$?
 lake exe feijoa check --v1-strict --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v1.json" > /dev/null
 rc_ar1=$?
-lake exe feijoa extract --json examples/v2/Prelude.fj --entry V2.Prelude.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
+lake exe feijoa extract --root lib --json lib/Foundations/Prelude.fj --entry Foundations.Prelude.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
 rc_pe=$?
 set -e
 if [[ "$rc_ul" -ne 1 || "$rc_dl2" -ne 1 || "$rc_dl1" -ne 1 || "$rc_uk2" -ne 1 || "$rc_uk1" -ne 1 || "$rc_ar2" -ne 1 || "$rc_ar1" -ne 1 || "$rc_pe" -ne 1 ]]; then
@@ -1683,7 +1683,7 @@ def recv_msg(proc):
     return json.loads(body.decode("utf-8"))
 
 proc = subprocess.Popen(
-    [feijoa_bin, "lsp", "--root", v2_root],
+    [feijoa_bin, "lsp", "--root", v2_root, "--root", os.path.join(v2_root, "..", "..", "lib")],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
@@ -1742,7 +1742,7 @@ send_msg(proc, {
     "params": {"textDocument": {"uri": loop_uri}, "position": {"line": ha_line, "character": ha_col}}
 })
 r_def = recv_msg(proc)
-assert r_def["result"]["uri"].endswith("Prelude.fj"), r_def
+assert r_def["result"]["uri"].endswith("lib/Foundations/Prelude.fj"), r_def
 
 # 7. Hover on `loopSpaceEquiv` shows verified signature and empty assumptions []
 eq_line = next(i for i, ln in enumerate(lines) if ln.startswith("def loopSpaceEquiv"))
@@ -1775,7 +1775,7 @@ assert st["reusedDepMods"] == 1 and st["reusedDecls"] >= 50 and st["checkedDecls
 hole_uri = "file://" + os.path.abspath(os.path.join(scratch, "LspHole.fj"))
 hole_src = (
     "module LspHole\n"
-    "import V2.Prelude\n\n"
+    "import Foundations.Prelude\n\n"
     "theorem liveGoal (n : Nat) : Path Nat n n := <i> ?goal1\n"
 )
 send_msg(proc, {
@@ -1803,7 +1803,7 @@ send_msg(proc, {
 r_ghov = recv_msg(proc)
 assert "Goal `?goal1`" in r_ghov["result"]["contents"]["value"], r_ghov
 
-by_src = "module LspHole\nimport V2.Prelude\n\ntheorem tacComp : Pi (n : Nat) -> Path Nat n n := by { intro n }\n"
+by_src = "module LspHole\nimport Foundations.Prelude\n\ntheorem tacComp : Pi (n : Nat) -> Path Nat n n := by { intro n }\n"
 send_msg(proc, {
     "jsonrpc": "2.0", "method": "textDocument/didChange",
     "params": {"textDocument": {"uri": hole_uri, "version": 2}, "contentChanges": [{"text": by_src}]}
@@ -1850,27 +1850,27 @@ PY
 echo "  -> Testing M7.6 agent-usable LSP bridges (tools/feijoa-lsp-ctl.py persistent daemon & tools/feijoa-mcp.py MCP server)"
 ctl_sock="$scratch/test-feijoa-lsp.sock"
 # 1. Persistent warm CLI daemon over isolated scratch socket: cold check -> warm speculative try -> def/hover/symbols/complete -> stop
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json check examples/v2/LoopSpace.fj > "$scratch/ctl_check1.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json try examples/v2/LoopSpace.fj \
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json check examples/v2/LoopSpace.fj > "$scratch/ctl_check1.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json try examples/v2/LoopSpace.fj \
   --append 'theorem ctlDraft (n : Nat) : Path Nat n n := <i> ?hCtl' > "$scratch/ctl_try_hole.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json try examples/v2/LoopSpace.fj \
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json try examples/v2/LoopSpace.fj \
   --append 'theorem ctlDraft : windLoop2 = int2 := <i> int2' > "$scratch/ctl_try_ok.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json def examples/v2/LoopSpace.fj 312 5 > "$scratch/ctl_def.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json hover examples/v2/LoopSpace.fj 311 7 > "$scratch/ctl_hover.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json symbols examples/v2/LoopSpace.fj > "$scratch/ctl_syms.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json status > "$scratch/ctl_status.json"
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json stop > "$scratch/ctl_stop.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json def examples/v2/LoopSpace.fj 312 5 > "$scratch/ctl_def.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json hover examples/v2/LoopSpace.fj 311 7 > "$scratch/ctl_hover.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json symbols examples/v2/LoopSpace.fj > "$scratch/ctl_syms.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json status > "$scratch/ctl_status.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json stop > "$scratch/ctl_stop.json"
 
 # Negative control: missing file exits non-zero cleanly (exit 2)
 set +e
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json check "$scratch/no_such_file.fj" > /dev/null 2>&1
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json check "$scratch/no_such_file.fj" > /dev/null 2>&1
 rc_ctl_missing=$?
 set -e
 if [[ "$rc_ctl_missing" -ne 2 ]]; then
   echo "ERROR: expected exit 2 for missing file in feijoa-lsp-ctl.py, got $rc_ctl_missing" >&2
   exit 1
 fi
-python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --json stop > /dev/null
+python3 tools/feijoa-lsp-ctl.py --socket "$ctl_sock" --root examples/v2 --root lib --json stop > /dev/null
 
 # Live cross-file disk edit propagation test on a scratch workspace
 mkdir -p "$scratch/ctl_ws"
@@ -1918,7 +1918,7 @@ assert tok["ok"] is True and tok["diagnostics"] == [], tok
 assert tok["stats"]["reusedDepMods"] == 1 and tok["stats"]["reusedDecls"] >= 50 and tok["stats"]["checkedDecls"] == 1, tok
 
 d = json.load(open(os.path.join(scratch, "ctl_def.json")))
-assert d["location"]["file"].endswith("Prelude.fj") and d["location"]["line"] >= 1, d
+assert d["location"]["file"].endswith("lib/Foundations/Prelude.fj") and d["location"]["line"] >= 1, d
 
 h = json.load(open(os.path.join(scratch, "ctl_hover.json")))
 assert "V2.LoopSpace.loopSpaceEquiv" in h["markdown"] and "Assumptions: `[]`" in h["markdown"], h
@@ -1945,7 +1945,7 @@ import json, os, subprocess, sys
 
 mcp_script, v2_root = sys.argv[1], sys.argv[2]
 proc = subprocess.Popen(
-    [sys.executable, mcp_script, "--root", v2_root],
+    [sys.executable, mcp_script, "--root", v2_root, "--root", os.path.join(v2_root, "..", "..", "lib")],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
@@ -1982,10 +1982,10 @@ assert r_chk["result"]["isError"] is False, r_chk
 d_chk = r_chk["result"]["structuredContent"]
 assert d_chk["ok"] is True and d_chk["diagnostics"] == [], d_chk
 
-# Cross-module definition from LoopSpace.fj line 312 col 5 (`haEquiv`) -> Prelude.fj
+# Cross-module definition from LoopSpace.fj line 312 col 5 (`haEquiv`) -> lib/Foundations/Prelude.fj
 r_def = rpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
              "params": {"name": "feijoa_definition", "arguments": {"file": "LoopSpace.fj", "line": 312, "column": 5}}})
-assert r_def["result"]["structuredContent"]["location"]["file"].endswith("Prelude.fj"), r_def
+assert r_def["result"]["structuredContent"]["location"]["file"].endswith("lib/Foundations/Prelude.fj"), r_def
 
 # Hover on loopSpaceEquiv (line 311 col 7)
 r_hov = rpc({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
@@ -2024,7 +2024,7 @@ assert rc == 0, f"expected clean exit 0 on MCP EOF, got {rc}"
 
 # 2b. Verify MCP 2024-11-05 omits `structuredContent` while returning full JSON in `content[0].text`
 proc_old = subprocess.Popen(
-    [sys.executable, mcp_script, "--root", v2_root],
+    [sys.executable, mcp_script, "--root", v2_root, "--root", os.path.join(v2_root, "..", "..", "lib")],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
@@ -2040,7 +2040,7 @@ def rpc_old(obj):
 r_i24 = rpc_old({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
 assert r_i24["result"]["protocolVersion"] == "2024-11-05", r_i24
 r_c24 = rpc_old({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                 "params": {"name": "feijoa_symbols", "arguments": {"file": "Prelude.fj"}}})
+                 "params": {"name": "feijoa_symbols", "arguments": {"file": "NatList.fj"}}})
 assert "structuredContent" not in r_c24["result"], r_c24
 parsed_c24 = json.loads(r_c24["result"]["content"][0]["text"])
 assert parsed_c24["count"] >= 10, parsed_c24

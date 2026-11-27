@@ -2009,4 +2009,165 @@ private def hygFile (name src : String) : Except V2FrontErr CheckV2Report :=
   | .ok rep => rep.v1Report.decls.length == 2
   | .error _ => false
 
+/-! ## 47. Same-head argument rule (`M10.0u`, defect `D12`) -/
+
+-- When comparing two unfoldings gets stuck and both sides apply one transparent global, the
+-- unifier unifies the arguments instead (`unifySameHeadArgs?` in `Unify.lean`). Each case below
+-- fails on exactly one wrong variant of the rule, measured on 2026-11-26 (research log): no rule
+-- (47a), heads compared as written (47b, 47c), an argument result kept although it postponed a
+-- constraint (47d), arguments tried before the unfoldings (47e). 47g pins the incompleteness the
+-- rule accepts. Every accepting case carries a witness theorem that pins the solution chosen.
+private def shFiles (files : List (String × String)) : ModulePath → Option String :=
+  fun k => (files.find? (fun p => p.1 == k)).map Prod.snd
+
+private def shCheck (files : List (String × String)) (root : String) :
+    Except V2FrontErr CheckV2Report :=
+  checkV2Files (shFiles files) root 128
+
+private def shAccepted (files : List (String × String)) (root : String) : Bool :=
+  match shCheck files root with
+  | .ok rep => rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+/-- The elaborator succeeded and the kernel rejected declaration `decl` with error `e`. A false
+    witness fails at its left path boundary; a wrong implicit solution fails as a type mismatch. -/
+private def shKernelRejects (files : List (String × String)) (root decl : String)
+    (e : Feijoa.Kernel.KernelError) : Bool :=
+  match shCheck files root with
+  | .error (.certErr (.v1Err (.kernelError _ _ d e'))) => d == decl.toList && e' == e
+  | _ => false
+
+private def shAddIsU (m : String) : String :=
+  "module " ++ m ++ "\n\
+   def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n\
+   def IsU (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x\n\
+   def opOf {op : Nat -> Nat -> Nat} (h : IsU op) : Nat -> Nat -> Nat := op\n"
+
+-- 47a. The defect itself: an implicit operation inferred from a hypothesis at a concrete
+--      instance. `IsU ?op` against `IsU add` unfolds to `?op zero x` against `x`, which loses
+--      `?op`. `fun a b => b` also satisfies `IsU`, so the witness pins the written `add`.
+#guard shAccepted [("ShA", shAddIsU "ShA" ++
+    "def natU : IsU add := fun x => <i> x\n\
+     def useU {op : Nat -> Nat -> Nat} (h : IsU op) : IsU op := h\n\
+     def t : IsU add := useU natU\n\
+     def two : Nat := opOf natU (succ zero) (succ zero)\n\
+     theorem w : two = succ (succ zero) := <i> succ (succ zero)\n")] "ShA"
+#guard shKernelRejects [("ShAf", shAddIsU "ShAf" ++
+    "def natU : IsU add := fun x => <i> x\n\
+     def two : Nat := opOf natU (succ zero) (succ zero)\n\
+     theorem w : two = succ zero := <i> succ zero\n")] "ShAf" "w"
+    .leftBoundaryMismatch
+
+-- 47b. Heads are resolved before they are compared: `ShB.IsU ShB.add` (qualified, in the hypothesis)
+--      against `IsU ?op` (unqualified, in `opOf`). Comparing the heads as written fails here.
+#guard shAccepted [("ShB", shAddIsU "ShB" ++
+    "def natU : ShB.IsU ShB.add := fun x => <i> x\n\
+     def two : Nat := opOf natU (succ zero) (succ zero)\n\
+     theorem w : two = succ (succ zero) := <i> succ (succ zero)\n")] "ShB"
+
+-- 47c. The same across modules: the client names the library's definitions with their module.
+#guard shAccepted
+    [("ShCLib", shAddIsU "ShCLib"),
+     ("ShC", "module ShC\n\
+       import ShCLib\n\
+       def natU : ShCLib.IsU ShCLib.add := fun x => <i> x\n\
+       def two : Nat := opOf natU (succ zero) (succ zero)\n\
+       theorem w : two = succ (succ zero) := <i> succ (succ zero)\n")] "ShC"
+
+-- 47d. Fallback: the unfoldings get stuck (`match ?m` against `zero`) and the arguments disagree
+--      (`zero` against `succ zero`), so the argument attempt is dropped and the stuck constraint
+--      is kept. It resolves once `q` fixes `?m := succ zero`. Keeping the partial argument result
+--      would have committed `?m := zero` and failed in the kernel.
+private def shFallback (m witness : String) : String :=
+  "module " ++ m ++ "\n\
+   def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+   def Q2 (x y : Nat) : U 0 := Path Nat (match x with | zero => zero | succ k => k end) (pred y)\n\
+   def useQ2 {m : Nat} (h : Q2 m zero) (p : Path Nat m (succ zero)) : Nat := m\n\
+   def t (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : Nat := useQ2 h0 q\n\
+   theorem w (h0 : Q2 zero (succ zero)) (q : Path Nat (succ zero) (succ zero)) : t h0 q = " ++
+    witness ++ " := <i> " ++ witness ++ "\n"
+#guard shAccepted [("ShD", shFallback "ShD" "succ zero")] "ShD"
+#guard shKernelRejects [("ShDf", shFallback "ShDf" "zero")] "ShDf" "w" .leftBoundaryMismatch
+
+-- 47e. Unfolding first: when the unfoldings agree, the arguments are never compared. `K` ignores
+--      its argument and `mulZ zero x` computes it away, so `?m := zero` from the arguments would
+--      be wrong; `q` fixes `?m := succ zero`. Trying the arguments first rejects both files.
+#guard shAccepted [("ShE1", "module ShE1\n\
+    def K (x : Nat) : U 0 := Nat\n\
+    def useK {m : Nat} (h : K m) (p : Path Nat m (succ zero)) : Nat := m\n\
+    def t (n : K zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useK n q\n\
+    theorem w (n : K zero) (q : Path Nat (succ zero) (succ zero)) : t n q = succ zero := <i> succ zero\n")] "ShE1"
+#guard shAccepted [("ShE2", "module ShE2\n\
+    def mulZ (a b : Nat) : Nat := match a with | zero => zero | succ k => b end\n\
+    def Q (x : Nat) : U 0 := Path Nat (mulZ zero x) zero\n\
+    def useQ {m : Nat} (h : Q m) (p : Path Nat m (succ zero)) : Nat := m\n\
+    def t (h : Q zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useQ h q\n\
+    theorem w (h : Q zero) (q : Path Nat (succ zero) (succ zero)) : t h q = succ zero := <i> succ zero\n")] "ShE2"
+
+-- 47f. Level arguments that disagree make the argument attempt fail. `KL` is stuck on `x`, so the
+--      unfoldings postpone `match ?m` against `zero` and the arguments are tried: they would
+--      solve `?m := zero`, but `KL.{1}` against `KL.{0}` postpones a level constraint, so that
+--      attempt is discarded and `q` solves `?m := succ zero`. Keeping the attempt (dropping the
+--      `postponedLvls` check in `unifySameHeadArgs?`) makes `q` fail. (Until the PR #1 review
+--      `KL` ignored `x`, the unfoldings agreed and the rule was never reached.)
+#guard shAccepted [("ShF", "module ShF\n\
+    def KL.{u} (x : Nat) : U 0 := Path Nat (match x with | zero => zero | succ k => k end) zero\n\
+    def useKL {m : Nat} (h : KL.{0} m) (p : Path Nat m (succ zero)) : Nat := m\n\
+    def t (n : KL.{1} zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useKL n q\n\
+    theorem w (n : KL.{1} zero) (q : Path Nat (succ zero) (succ zero)) : t n q = succ zero := <i> succ zero\n")] "ShF"
+
+-- 47g. Accepted incompleteness, pinned so that a change is noticed. `P` is not injective
+--      (`P zero` and `P (succ zero)` agree), the unfoldings get stuck inside `pred ?m`, and the
+--      nested argument attempt commits `?m := zero` before `q` asks for `succ zero`. The unifier
+--      without the rule accepted this file; `@useP (succ zero)` is the workaround. An ambiguous
+--      implicit that nothing determines is still reported, not guessed.
+private def shNonInjective (m call : String) : String :=
+  "module " ++ m ++ "\n\
+   def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+   def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
+   def useP {m : Nat} (h : P m) (p : Path Nat m (succ zero)) : Nat := m\n\
+   def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := " ++ call ++ "\n"
+#guard shKernelRejects [("ShG1", shNonInjective "ShG1" "useP h0 q")] "ShG1" "t" .typeMismatch
+#guard shAccepted [("ShG2", shNonInjective "ShG2" "@useP (succ zero) h0 q")] "ShG2"
+#guard match shCheck [("ShG3", "module ShG3\n\
+    def K (x : Nat) : U 0 := Nat\n\
+    def useK {m : Nat} (h : K m) : Nat := m\n\
+    def t (n : K zero) : Nat := useK n\n")] "ShG3" with
+  | .error (.elabErr (.unsolvedMeta _ d _ _)) => d == "t".toList
+  | _ => false
+
+-- 47h. The rule unifies level arguments: `opOfL natU` must solve both `?op := add` and the level
+--      `?u := 0` of `IsUL.{?u} ?op` against `IsUL.{0} add`. Nothing else mentions `u`, so without the
+--      level fold the file fails with `UNSOLVED_LEVEL_META`; the witness pins `?op := add`.
+#guard shAccepted [("ShH", "module ShH\n\
+    def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n\
+    def IsUL.{u} (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x\n\
+    def natU : IsUL.{0} add := fun x => <i> x\n\
+    def opOfL.{u} {op : Nat -> Nat -> Nat} (h : IsUL.{u} op) : Nat -> Nat -> Nat := op\n\
+    def two : Nat := opOfL natU (succ zero) (succ zero)\n\
+    theorem w : two = succ (succ zero) := <i> succ (succ zero)\n")] "ShH"
+
+-- 47i. Nesting depth costs polynomial time (PR #1 review). `wrap` and `Box` are transparent
+--      wrappers nested 30 deep. Each check would take `2^30` steps without the bound on same-head
+--      retries (`sameHeadRetries`; the implicit `f` is stuck at the bottom of `ShI1`) or with the
+--      eager alternatives `checkV2AppSpine` had (`ShI2`, `ShI3`); either regression makes this
+--      section run for hours instead of seconds. A meta-free mismatch at this depth is still
+--      exponential in the kernel's conversion (defect `D18`), so it is not tested here.
+private def shNest (k : Nat) (x : String) : String :=
+  "(" ++ String.join (List.replicate k "wrap (") ++ x ++ String.join (List.replicate k ")") ++ ")"
+private def shNestBox (k : Nat) (x : String) : String :=
+  "(" ++ String.join (List.replicate k "Box (") ++ x ++ String.join (List.replicate k ")") ++ ")"
+#guard match shCheck [("ShI1", "module ShI1\n\
+    def wrap (x : Nat) : Nat := succ x\n\
+    def useK {f : Nat -> Nat} (q : Path Nat " ++ shNest 30 "f zero" ++ " " ++ shNest 30 "zero" ++ ") : Nat := zero\n\
+    def t (q0 : Path Nat " ++ shNest 30 "succ zero" ++ " " ++ shNest 30 "zero" ++ ") : Nat := useK q0\n")] "ShI1" with
+  | .error (.elabErr (.unsolvedMeta _ d _ _)) => d == "t".toList
+  | _ => false
+#guard shAccepted [("ShI2", "module ShI2\n\
+    def wrap (x : Nat) : Nat := succ x\n\
+    theorem t : Path Nat " ++ shNest 30 "zero" ++ " " ++ shNest 30 "zero" ++ " := <i> " ++ shNest 30 "zero" ++ "\n")] "ShI2"
+#guard shAccepted [("ShI3", "module ShI3\n\
+    def Box (A : U 0) : U 0 := cSigma (_ : A) * cNat 0\n\
+    theorem t : Path (U 0) " ++ shNestBox 30 "cNat 0" ++ " " ++ shNestBox 30 "cNat 0" ++ " := <i> " ++ shNestBox 30 "cNat 0" ++ "\n")] "ShI3"
+
 end Feijoa.V2.Tests
