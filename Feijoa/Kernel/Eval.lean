@@ -1,6 +1,7 @@
 import Feijoa.Kernel.Eval.Base
 import Feijoa.Kernel.Eval.Sound
 import Feijoa.Kernel.Eval.Mono
+import Feijoa.Kernel.Eval.Lit
 
 /-!
 # Fuel-Bounded Weak-Head Reduction & Subject Reduction (`Feijoa.Kernel.Eval`)
@@ -9,4 +10,5 @@ Thin re-export barrel combining:
 - `Feijoa.Kernel.Eval.Base`: `tyDown0`, `synthNeutralTy`, and `whnfTy`/`whnfTm`.
 - `Feijoa.Kernel.Eval.Sound`: mutual subject reduction `whnfTy_sound` and `whnfTm_sound`.
 - `Feijoa.Kernel.Eval.Mono`: Layer `L5` fuel monotonicity `whnfTy_mono` and `whnfTm_mono`.
+- `Feijoa.Kernel.Eval.Lit`: the literal evaluator `evalNatLit` with `evalNatLit_sound` and `evalNatLit_mono` (`M10.0n`).
 -/

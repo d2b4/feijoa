@@ -260,4 +260,28 @@ example :
       (.com .nat .zero .zero .cbot .abort (.app (.const 0) (.var 0)))
       (.app (.const 2) (.var 0)) .nat = .ok true := rfl
 
+/-! ## `M10.0n` literal evaluation and literal conversion -/
+
+/-- `add m n` over literals, with `add` (#0) recursing on its first argument. -/
+private def addLit (m n : Nat) : Tm 0 0 := .app (.app (.const 0) (.natLit m)) (.natLit n)
+
+-- `add` over literals computes by iteration: the depth stays small, and the work is `m` steps.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil (addLit 300 4) == .ok (some 304)
+-- A unary numeral is counted structurally, at no fuel cost.
+#guard evalNatLit 2 sampleSig (d := 0) [] .nil (.succ (.succ (.natLit 5))) == .ok (some 7)
+-- A neutral has no value, so the lazy path decides.
+#guard evalNatLit 8 sampleSig (d := 0) [] (.snoc .nil .nat)
+    (.app (.app (.const 0) (.var 0)) (.natLit 1)) == .ok none
+-- The step budget is `fuel * 1024`: at fuel 8, 8192 iterations; past it, `.outOfFuel`.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil (addLit 8000 1) == .ok (some 8001)
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil (addLit 9000 1) == .outOfFuel .whnf
+-- Conversion at `Nat` with a literal side compares values, in either order.
+#guard convTm 8 sampleSig (d := 0) [] .nil (addLit 2 3) (.natLit 5) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 5) (addLit 2 3) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (addLit 2 3) (.natLit 6) .nat == .ok false
+-- A literal against a unary numeral, and against `succ` of a literal (canonical cases).
+#guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 2) (.succ (.succ .zero)) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (.succ (.natLit 9)) (.natLit 10) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 0) .zero .nat == .ok true
+
 end Feijoa.Kernel.Tests

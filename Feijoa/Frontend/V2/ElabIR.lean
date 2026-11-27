@@ -296,6 +296,7 @@ inductive ELeaf where
   | cEmpty (l : ELvl) | cUnit (l : ELvl) | cBool (l : ELvl) | cNat (l : ELvl) | cS1 (l : ELvl)
   | cU (l j : ELvl)
   | tt | true | false | zero | nil | base | north | south | abort
+  | natLit (k : Nat)
   | gvar (mod? : Option ModName) (name : Name) (lvls : List ELvl := [])
   deriving BEq, Repr
 
@@ -1278,6 +1279,7 @@ def eleafToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) :
   | .cU l j => do
       return .cU (← (zonkLvl 8 st l).toSLvl mod decl sp) (← (zonkLvl 8 st j).toSLvl mod decl sp)
   | .tt => .ok .tt | .true => .ok .true | .false => .ok .false | .zero => .ok .zero
+  | .natLit k => .ok (.natLit k)
   | .nil => .ok .nil | .base => .ok .base | .north => .ok .north | .south => .ok .south | .abort => .ok .abort
   | .gvar none nm ls => do
       let sls ← ls.mapM fun l => (zonkLvl 8 st l).toSLvl mod decl sp
@@ -1296,6 +1298,7 @@ def eleafToSExprDisplay (st : ElabState) : ELeaf → SExpr
   | .cS1 l => .cS1 (zonkLvl 8 st l).toSLvlDisplay
   | .cU l j => .cU (zonkLvl 8 st l).toSLvlDisplay (zonkLvl 8 st j).toSLvlDisplay
   | .tt => .tt | .true => .true | .false => .false | .zero => .zero
+  | .natLit k => .natLit k
   | .nil => .nil | .base => .base | .north => .north | .south => .south | .abort => .abort
   | .gvar none nm ls => .var nm (ls.map fun l => (zonkLvl 8 st l).toSLvlDisplay)
   | .gvar (some m) nm ls => .qvar m nm (ls.map fun l => (zonkLvl 8 st l).toSLvlDisplay)
@@ -1593,6 +1596,7 @@ def sexprToETm (dNames tNames : List Name) : SExpr → Option ETm
   | .true => some (.leaf .true)
   | .false => some (.leaf .false)
   | .zero => some (.leaf .zero)
+  | .natLit k => some (.leaf (.natLit k))
   | .nil => some (.leaf .nil)
   | .base => some (.leaf .base)
   | .north => some (.leaf .north)

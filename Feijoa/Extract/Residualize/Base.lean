@@ -479,6 +479,8 @@ inductive CStep (S : Sig) : Tm 0 0 → Tm 0 0 → Prop where
       CStep S (.boolRec C .false u0 u1) u1
   | natRec_step {C : Ty 0 1} {z : Tm 0 0} {s : Tm 0 2} {t t' : Tm 0 0} :
       CStep S t t' → CStep S (.natRec C z s t) (.natRec C z s t')
+  | natLit_zero : CStep S (.natLit 0) .zero
+  | natLit_succ (k : Nat) : CStep S (.natLit (k + 1)) (.succ (.natLit k))
   | natRec_zero {C : Ty 0 1} {z : Tm 0 0} {s : Tm 0 2} :
       CStep S (.natRec C z s .zero) z
   | natRec_succ {C : Ty 0 1} {z : Tm 0 0} {s : Tm 0 2} {t : Tm 0 0} :
@@ -735,7 +737,7 @@ theorem hasType_inv_ground {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
       have ih := hasType_inv_ground h'
       exact ⟨fun ht => (ih.1 ht).trans hEq, fun ht => (ih.2.1 ht).trans hEq,
         fun ht => (ih.2.2.1 ht).trans hEq, fun ht => (ih.2.2.2 ht).trans hEq⟩
-  | .var _ _ | .const _ _ _ | .emptyRec _ _ | .boolRec _ _ _ _ | .succ _
+  | .var _ _ | .const _ _ _ | .emptyRec _ _ | .boolRec _ _ _ _ | .succ _ | .natLit _ _
   | .natRec _ _ _ _ | .inl _ _ _ | .inr _ _ _ | .sumRec _ _ _ _ _ _ | .lam _ _
   | .app _ _ | .pair _ _ _ _ | .fst _ | .snd _ | .plam _ _ _ _ | .papp _ _
   | .abort _ _ | .split _ _ _ _ _ | .com _ _ _ _ | .fhcom _ _ _ _ _ | .ann _ _
@@ -785,6 +787,12 @@ theorem CStep.preserves {S : Sig} (hSig : SigWf S) {t t' : Tm 0 0} {T : Ty 0 0}
       obtain ⟨hteq, _⟩ := ih hscr
       have hcon := (TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hstep') hteq).conv hEq
       exact ⟨hcon, (hcon.hasTypes hSig).2⟩
+  | natLit_zero =>
+      have hteq := (TmEq.natLit_zero .nil).conv (ht.inv_natLit hSig)
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+  | natLit_succ k =>
+      have hteq := (TmEq.natLit_succ k .nil).conv (ht.inv_natLit hSig)
+      exact ⟨hteq, (hteq.hasTypes hSig).2⟩
   | natRec_zero =>
       obtain ⟨hC, hz, hstep', _, hEq⟩ := ht.inv_natRec hSig
       have hteq := (TmEq.natRec_zero hC hz hstep').conv hEq
@@ -1175,6 +1183,17 @@ theorem BigEval.tmEq_nat {S : Sig} (hSig : SigWf S) {t v : Tm 0 0}
       obtain ⟨hu, _⟩ := hts.inv_succ hSig
       exact h1.trans (.succ_cong (ih hu rfl))
   | unit _ | bTrue _ | bFalse _ | pair _ _ _ | inl _ _ | inr _ _ | nil _ | cons _ _ _ => cases hD
+
+/-- A literal evaluates to its unary numeral (`M10.0n`), by `CStep.natLit_zero` and
+    `CStep.natLit_succ`. -/
+theorem BigEval.natLit {S : Sig} : ∀ k : Nat, BigEval S .nat (.natLit k) (reifyNat k)
+  | 0 => .zero (CSteps.single .natLit_zero)
+  | k + 1 => .succ (CSteps.single (.natLit_succ k)) (BigEval.natLit k)
+
+/-- A literal is its unary numeral (`natLit_zero`, `natLit_succ`). -/
+theorem natLit_tmEq_reifyNat {S : Sig} : ∀ k : Nat, TmEq S [] .nil (.natLit k) (reifyNat k) .nat
+  | 0 => .natLit_zero .nil
+  | k + 1 => (TmEq.natLit_succ k .nil).trans (.succ_cong (natLit_tmEq_reifyNat k))
 
 
 end Feijoa.Extract

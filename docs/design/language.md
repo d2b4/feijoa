@@ -84,8 +84,11 @@ App        ::= Atom (Atom | "@" Dim)*
 Atom       ::= "Empty" | "Unit" | "Bool" | "Nat" | "S1"
              | "tt" | "true" | "false" | "zero" | "abort" | "nil" | "base"                    (* F2/F4 *)
              | "north" | "south"                                                              (* F5 *)
+             | NatLit                                                     (* M10.0n: Nat literal *)
              | ModName LevelInst? | "(" Expr "," Expr ")" | "(" Expr ":" Expr ")" | "(" Expr ")"
 ```
+
+**Numerals (`M10.0n`).** A `NatLit` token is a maximal string of decimal digits (`007` is `7`). In an `Atom` it is a `Nat` literal (core `natLit k`, [numerals.md](numerals.md)). In a `Dim` slot it is still the endpoint `0` or `1`, and in a `Lvl` slot a level. Those slots ask for `Dim` or `Lvl`, never `Atom`, and none follows an application spine directly, so `p @ 0`, `U 0` and `.{0}` keep their meaning and every program accepted before parses to the same tree. `--emit-v1` prints a literal in decimal.
 
 ### Checked `V1` examples (`examples/`)
 

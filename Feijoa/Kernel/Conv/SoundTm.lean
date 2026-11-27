@@ -141,7 +141,7 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
           rw [hsp] at hCong
           exact ⟨hCong, (hCong.hasTypes hSig).2⟩
   | .var _, _, ht | .const _ _, _, ht | .emptyRec _ _, _, ht | .tt, _, ht
-  | .true, _, ht | .false, _, ht | .boolRec _ _ _ _, _, ht | .zero, _, ht
+  | .true, _, ht | .false, _, ht | .boolRec _ _ _ _, _, ht | .zero, _, ht | .natLit _, _, ht
   | .succ _, _, ht | .natRec _ _ _ _, _, ht | .inl _, _, ht | .inr _, _, ht
   | .sumRec _ _ _ _, _, ht | .lam _ _, _, ht | .pair _ _, _, ht | .plam _, _, ht
   | .abort, _, ht | .split _ _ _ _, _, ht | .cEmpty _, _, ht | .cUnit _, _, ht
@@ -678,12 +678,45 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
       | false => cases u with | false => exact .refl ht | _ => exact hNeut h
       | _ => exact hNeut h
   | nat =>
+      have hΓ := ht.ctxWf
       cases t with
-      | zero => cases u with | zero => exact .refl ht | _ => exact hNeut h
+      | zero =>
+          cases u with
+          | zero => exact .refl ht
+          | natLit k =>
+              cases k with
+              | zero => exact (TmEq.natLit_zero hΓ).sym
+              | succ k => exact hNeut h
+          | _ => exact hNeut h
       | succ k1 =>
           cases u with
           | succ k2 => exact .succ_cong (ihTm (ht.inv_succ hSig).1 (hu.inv_succ hSig).1 h)
+          | natLit k =>
+              cases k with
+              | zero => exact hNeut h
+              | succ k =>
+                  exact (TmEq.succ_cong (ihTm (ht.inv_succ hSig).1 (.natLit k hΓ) h)).trans
+                    (TmEq.natLit_succ k hΓ).sym
           | _ => exact hNeut h
+      | natLit a =>
+          cases a with
+          | zero =>
+              cases u with
+              | zero => exact TmEq.natLit_zero hΓ
+              | natLit k =>
+                  cases k with
+                  | zero => exact .refl ht
+                  | succ k => exact hNeut h
+              | _ => exact hNeut h
+          | succ a =>
+              cases u with
+              | succ k2 =>
+                  exact (TmEq.natLit_succ a hΓ).trans
+                    (.succ_cong (ihTm (.natLit a hΓ) (hu.inv_succ hSig).1 h))
+              | natLit b =>
+                  simp only [convTmCanonCore, CheckOutcome.ok.injEq, decide_eq_true_eq] at h
+                  subst h; exact .refl ht
+              | _ => exact hNeut h
       | _ => exact hNeut h
   | sum A1 A2 =>
       cases t with
@@ -1152,6 +1185,50 @@ private theorem convTmCanon_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           exact .split hcov ht hu ((ihTm (ht.faceCons φ2) ht2 h1).trans hL.sym) ((ihTm (ht.faceCons ψ2) hu2 h2).trans hR.sym)
       · exact convTmCanonCore_sound hSig fuel ihTm ihNeut ht hu h
 
+private theorem convTmLazy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
+    {ctm : ConvTmFn} {cneut : ConvNeutFn}
+    (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) {d n : Nat} {Φ : FaceCtx d}
+    {Γ : Ctx d n} {t u : Tm d n} {A' : Ty d n}
+    (ht0 : HasType S Φ Γ t A') (hu0 : HasType S Φ Γ u A')
+    (h : convTmLazy fuel S ctm cneut Φ Γ t u A' = .ok true) : TmEq S Φ Γ t u A' := by
+  unfold convTmLazy at h
+  obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
+  obtain ⟨u1, hu1_ok, h⟩ := CheckOutcome.bind_ok h
+  obtain ⟨ht1Eq, ht1⟩ := whnfTm_sound hSig fuel false ht0 ht1_ok
+  obtain ⟨hu1Eq, hu1⟩ := whnfTm_sound hSig fuel false hu0 hu1_ok
+  by_cases h1 : t1 = u1
+  · subst h1; exact ht1Eq.trans hu1Eq.sym
+  · simp only [h1, ↓reduceIte] at h
+    obtain ⟨t2, ht2_ok, h⟩ := CheckOutcome.bind_ok h
+    obtain ⟨u2, hu2_ok, h⟩ := CheckOutcome.bind_ok h
+    obtain ⟨ht2Eq, ht2⟩ := whnfTm_sound hSig fuel true ht1 ht2_ok
+    obtain ⟨hu2Eq, hu2⟩ := whnfTm_sound hSig fuel true hu1 hu2_ok
+    have hmid := convTmCanon_sound hSig fuel ihTm ihNeut ht2 hu2 h
+    exact (ht1Eq.trans ht2Eq).trans (hmid.trans (hu1Eq.trans hu2Eq).sym)
+
+/-- The literal hook is sound: equal values from `evalNatLit` give equal terms (`M10.0n`). -/
+private theorem convNatLit_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
+    {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {k : Unit → CheckOutcome Bool}
+    (ht : HasType S Φ Γ t .nat) (hu : HasType S Φ Γ u .nat)
+    (hk : k () = .ok true → TmEq S Φ Γ t u .nat)
+    (h : convNatLit fuel S Φ Γ t u k = .ok true) : TmEq S Φ Γ t u .nat := by
+  unfold convNatLit at h
+  split at h
+  · obtain ⟨oa, ha, h⟩ := CheckOutcome.bind_ok h
+    cases oa with
+    | none => exact hk h
+    | some a =>
+        dsimp only at h
+        obtain ⟨ob, hb, h⟩ := CheckOutcome.bind_ok h
+        cases ob with
+        | none => exact hk h
+        | some b =>
+            dsimp only at h
+            simp only [CheckOutcome.ok.injEq, decide_eq_true_eq] at h
+            subst h
+            exact (evalNatLit_sound hSig ht ha).trans (evalNatLit_sound hSig hu hb).sym
+  · exact hk h
+
 private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {ctm : ConvTmFn} {cneut : ConvNeutFn}
     (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
@@ -1225,20 +1302,11 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           have hTeq := ihTm htT huT h1
           have hBeq := ihTm (.unglue hT hB he ht0) (.unglue hT hB he hu0) h2
           exact .conv (.glue_eta hT hB he ht0 hu0 hTeq hBeq) hAEq.sym
-  | empty | bool | nat | sum _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ | u _ | el _ =>
-      obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
-      obtain ⟨u1, hu1_ok, h⟩ := CheckOutcome.bind_ok h
-      obtain ⟨ht1Eq, ht1⟩ := whnfTm_sound hSig fuel false ht0 ht1_ok
-      obtain ⟨hu1Eq, hu1⟩ := whnfTm_sound hSig fuel false hu0 hu1_ok
-      by_cases h1 : t1 = u1
-      · subst h1; exact .conv (ht1Eq.trans hu1Eq.sym) hAEq.sym
-      · simp only [h1, ↓reduceIte] at h
-        obtain ⟨t2, ht2_ok, h⟩ := CheckOutcome.bind_ok h
-        obtain ⟨u2, hu2_ok, h⟩ := CheckOutcome.bind_ok h
-        obtain ⟨ht2Eq, ht2⟩ := whnfTm_sound hSig fuel true ht1 ht2_ok
-        obtain ⟨hu2Eq, hu2⟩ := whnfTm_sound hSig fuel true hu1 hu2_ok
-        have hmid := convTmCanon_sound hSig fuel ihTm ihNeut ht2 hu2 h
-        exact .conv ((ht1Eq.trans ht2Eq).trans (hmid.trans (hu1Eq.trans hu2Eq).sym)) hAEq.sym
+  | nat =>
+      exact .conv (convNatLit_sound hSig fuel ht0 hu0
+        (convTmLazy_sound hSig fuel ihTm ihNeut ht0 hu0) h) hAEq.sym
+  | empty | bool | sum _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ | u _ | el _ =>
+      exact .conv (convTmLazy_sound hSig fuel ihTm ihNeut ht0 hu0 h) hAEq.sym
 
 private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {ctm : ConvTmFn} {cneut : ConvNeutFn}

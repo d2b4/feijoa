@@ -285,6 +285,8 @@ def bidirStep
       finish fuel S Φ Γ expected (C.tsubst1 t)
   | .zero =>
       finish fuel S Φ Γ expected .nat
+  | .natLit _ =>
+      finish fuel S Φ Γ expected .nat
   | .succ t =>
       (recTm Φ Γ t (some .nat)).bind fun _ =>
       finish fuel S Φ Γ expected .nat
@@ -668,6 +670,7 @@ mutual
   /-- Computable AST height of a term expression (used as structural recursion bound for `bidir`). -/
   def tmDepth : {d n : Nat} → Tm d n → Nat
     | _, _, .var _ | _, _, .const _ _ | _, _, .tt | _, _, .true | _, _, .false | _, _, .zero
+    | _, _, .natLit _
     | _, _, .abort | _, _, .cEmpty _ | _, _, .cUnit _ | _, _, .cBool _ | _, _, .cNat _
     | _, _, .cU _ _ | _, _, .nil | _, _, .base | _, _, .loop _ | _, _, .cS1 _
     | _, _, .north | _, _, .south => 1
@@ -778,7 +781,7 @@ private theorem bidirStep_congr
     (hg : ∀ {d' n'} Φ' Γ' (u : Tm d' n') e, tmDepth u < tmDepth t → g₁ Φ' Γ' u e = g₂ Φ' Γ' u e) :
     bidirStep f₁ g₁ fuel S Φ Γ t expected = bidirStep f₂ g₂ fuel S Φ Γ t expected := by
   cases t with
-  | var _ | const _ _ | tt | true | false | zero | abort
+  | var _ | const _ _ | tt | true | false | zero | natLit _ | abort
   | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _ | nil | base | loop _ | cS1 _ | north | south =>
       rfl
   | emptyRec C t =>
@@ -1304,6 +1307,9 @@ mutual
     | .zero =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
         exact finish_sound hSig fuel expected hExp (.zero hΓ) h
+    | .natLit k =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        exact finish_sound hSig fuel expected hExp (.natLit k hΓ) h
     | .succ t =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h

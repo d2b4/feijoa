@@ -704,6 +704,7 @@ mutual
         | { kind := .v1 .kwTrue, .. } :: rest => .ok (.leaf .true, rest)
         | { kind := .v1 .kwFalse, .. } :: rest => .ok (.leaf .false, rest)
         | { kind := .v1 .kwZero, .. } :: rest => .ok (.leaf .zero, rest)
+        | { kind := .v1 (.natLit k), .. } :: rest => .ok (.leaf (.natLit k), rest)
         | { kind := .v1 .kwAbort, .. } :: rest => .ok (.leaf .abort, rest)
         | { kind := .v1 .kwNil, .. } :: rest => .ok (.leaf .nil, rest)
         | { kind := .v1 .kwBase, .. } :: rest => .ok (.leaf .base, rest)

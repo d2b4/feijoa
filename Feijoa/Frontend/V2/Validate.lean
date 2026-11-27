@@ -41,6 +41,7 @@ def leafMatches (k : V2Leaf) (v1 : SExpr) : Bool :=
   | .cU l j, .cU l' j' => decide (l = l') && decide (j = j')
   | .tt, .tt | .true, .true | .false, .false | .zero, .zero
   | .nil, .nil | .base, .base | .north, .north | .south, .south | .abort, .abort => true
+  | .natLit a, .natLit b => decide (a = b)
   | .loop r, .loop r' => decide (r = r')
   | _, _ => false
 
@@ -162,7 +163,7 @@ def sCofHasDim (d : Name) : SCof → Bool
 /-- Check whether dimension variable `d` occurs free in a canonical `V1` `SExpr`. -/
 def sExprDimFree (d : Name) : SExpr → Bool
   | .empty | .unit | .bool | .nat | .var _ _ | .qvar _ _ _ | .tt | .true | .false
-  | .zero | .abort | .u _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
+  | .zero | .natLit _ | .abort | .u _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .nil | .s1 | .cS1 _ | .base | .north | .south => false
   | .loop r => sDimHasVar d r
   | .succ a | .inl a | .inr a | .fst a | .snd a | .el a | .lift a
@@ -214,7 +215,7 @@ def dimNotFreeIn (i : Name) (e : SExpr) : Bool := !sExprDimFree i e
 /-- Check whether term variable `v` occurs free in a canonical `V1` `SExpr`. -/
 def sExprVarFree (v : Name) : SExpr → Bool
   | .var x _ => nameEq v x
-  | .empty | .unit | .bool | .nat | .qvar _ _ _ | .tt | .true | .false | .zero
+  | .empty | .unit | .bool | .nat | .qvar _ _ _ | .tt | .true | .false | .zero | .natLit _
   | .abort | .u _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .nil | .s1 | .cS1 _ | .base | .loop _ | .north | .south => false
   | .succ a | .inl a | .inr a | .fst a | .snd a | .plam _ a | .papp a _

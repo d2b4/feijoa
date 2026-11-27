@@ -102,6 +102,7 @@ mutual
         | some C', some t', some u0', some u1' => some (.boolRec C' t' u0' u1')
         | _, _, _, _ => none
     | .zero => some .zero
+    | .natLit k => some (.natLit k)
     | .succ t => (tmDownAt k t).map .succ
     | .natRec C z s t =>
         match tyDownAt k C, tmDownAt k z, tmDownAt k s, tmDownAt k t with
@@ -414,6 +415,7 @@ mutual
                 simp only [Tm.dsubst, tyDownAt_sound k _ _ hC, tmDownAt_sound k _ _ ht,
                   tmDownAt_sound k _ _ h0, tmDownAt_sound k _ _ h1]
     | _, _, .zero, _, h => by simp only [tmDownAt, Option.some.injEq] at h; subst h; rfl
+    | _, _, .natLit _, _, h => by simp only [tmDownAt, Option.some.injEq] at h; subst h; rfl
     | _, k, .succ t, _, h => by
         simp only [tmDownAt, Option.map_eq_some_iff] at h
         rcases h with ⟨t0, ht0, rfl⟩
@@ -941,7 +943,7 @@ def synthNeutralTyWith {d n : Nat}
   | .cEmpty l | .cUnit l | .cBool l | .cNat l | .cU l _ | .cS1 l => .ok (some (.u l))
   | .glueTm φ U e B _ _ => .ok (some (.glue φ U e B))
   | .unglue _ _ B _ => .ok (some B)
-  | .tt | .true | .false | .zero | .succ _ | .inl _ | .inr _
+  | .tt | .true | .false | .zero | .natLit _ | .succ _ | .inl _ | .inr _
   | .lam _ _ | .pair _ _ | .plam _ | .abort | .split _ _ _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _ _ | .lift _
   | .nil | .cons _ _ | .cList _ | .base | .loop _
@@ -1139,6 +1141,7 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
       obtain ⟨_, _, _, _, _, hEq⟩ := ht.inv_unglue hSig
       exact hEq
   | .tt, _, _, _, hs | .true, _, _, _, hs | .false, _, _, _, hs | .zero, _, _, _, hs
+  | .natLit _, _, _, _, hs
   | .succ _, _, _, _, hs | .inl _, _, _, _, hs | .inr _, _, _, _, hs | .lam _ _, _, _, _, hs
   | .pair _ _, _, _, _, hs | .plam _, _, _, _, hs | .abort, _, _, _, hs
   | .split _ _ _ _, _, _, _, hs
@@ -1150,6 +1153,14 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
   | .inTrunc _, _, _, _, hs | .squash _ _ _, _, _, _, hs | .cTrunc _, _, _, _, hs
   | .idIn _ _, _, _, _, hs | .cId _ _ _, _, _, _, hs => by
       cases hs
+
+/-- A literal as the constructor it stands for (`M10.0n`): `natLit 0` is `zero` and
+    `natLit (k + 1)` is `succ (natLit k)` (rules `natLit_zero`, `natLit_succ`); any other term is
+    returned unchanged. Kan composition at `Nat` matches on this form of its cap and tube. -/
+def natCanon {d n : Nat} : Tm d n → Tm d n
+  | .natLit 0 => .zero
+  | .natLit (k + 1) => .succ (.natLit k)
+  | t => t
 
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
 
@@ -1252,6 +1263,9 @@ mutual
           match s' with
           | .zero => whnfTm fuel unfoldConst S Φ Γ z
           | .succ k => whnfTm fuel unfoldConst S Φ Γ (step.tsubst2 k (.natRec C z step k))
+          | .natLit 0 => whnfTm fuel unfoldConst S Φ Γ z
+          | .natLit (k + 1) =>
+              whnfTm fuel unfoldConst S Φ Γ (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k)))
           | _ => .ok (.natRec C z step s')
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .sumRec C u v s =>
         (whnfTm fuel true S Φ Γ s).bind fun s' =>
@@ -1457,13 +1471,13 @@ mutual
                 | _ => .ok (.fhcom .bool r r' φ u b)
           | .nat =>
               (whnfTm fuel true S Φ Γ b).bind fun b' =>
-                match b' with
+                match natCanon b' with
                 | .zero =>
                     if entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot then
                       .ok .zero
                     else
                       (whnfTm fuel true S (φ.dshift :: Φ.dshift) Γ.dshift u).bind fun u' =>
-                        match u' with
+                        match natCanon u' with
                         | .zero => .ok .zero
                         | _ => .ok (.fhcom .nat r r' φ u b)
                 | .succ b0 =>
@@ -1471,7 +1485,7 @@ mutual
                       whnfTm fuel unfoldConst S Φ Γ (.succ (.fhcom .nat r r' φ .abort b0))
                     else
                       (whnfTm fuel true S (φ.dshift :: Φ.dshift) Γ.dshift u).bind fun u' =>
-                        match u' with
+                        match natCanon u' with
                         | .succ u0 => whnfTm fuel unfoldConst S Φ Γ (.succ (.fhcom .nat r r' φ u0 b0))
                         | _ => .ok (.fhcom .nat r r' φ u b)
                 | _ => .ok (.fhcom .nat r r' φ u b)
@@ -1563,6 +1577,7 @@ mutual
     | _ + 1, _, _, _, _, _, _, .true => .ok .true
     | _ + 1, _, _, _, _, _, _, .false => .ok .false
     | _ + 1, _, _, _, _, _, _, .zero => .ok .zero
+    | _ + 1, _, _, _, _, _, _, .natLit k => .ok (.natLit k)
     | _ + 1, _, _, _, _, _, _, .succ k => .ok (.succ k)
     | _ + 1, _, _, _, _, _, _, .inl a => .ok (.inl a)
     | _ + 1, _, _, _, _, _, _, .inr b => .ok (.inr b)

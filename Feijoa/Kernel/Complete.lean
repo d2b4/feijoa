@@ -131,6 +131,7 @@ mutual
         refine (bidir_mono hle S Φ Γ u1 (some (C.tsubst1 .false))).bind fun _ => ?_
         exact finish_mono hle S Φ Γ expected (C.tsubst1 t)
     | .zero, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .nat
+    | .natLit _, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .nat
     | .succ t, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ t (some .nat)).bind fun _ => ?_
@@ -696,7 +697,7 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
       obtain ⟨_, ht, h3⟩ := CheckOutcome.bind_ok h2
       simp only [finish] at h3; cases h3
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 ht, hfin]
-  | tt | true | false | zero | base | loop _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cS1 _ =>
+  | tt | true | false | zero | natLit _ | base | loop _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cS1 _ =>
       rw [bidir_unfold] at hs ⊢; simp only [bidirStep, finish] at hs ⊢
       cases hs; exact hfin
   | boolRec C t u0 u1 =>
@@ -1160,6 +1161,7 @@ mutual
         BidirCheck S Φ Γ u1 (C.tsubst1 .false) →
         BidirSynth S Φ Γ (.boolRec C t u0 u1) (C.tsubst1 t)
     | zero {d n} {Φ : FaceCtx d} {Γ : Ctx d n} : BidirSynth S Φ Γ .zero .nat
+    | natLit {d n} {Φ : FaceCtx d} {Γ : Ctx d n} (k : Nat) : BidirSynth S Φ Γ (.natLit k) .nat
     | succ {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} :
         BidirCheck S Φ Γ t .nat →
         BidirSynth S Φ Γ (.succ t) .nat
@@ -1573,7 +1575,8 @@ mutual
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
         BidirSynth S Φ Γ t A → ∃ fuel, bidir fuel S Φ Γ t none = .ok A
     | _, _, _, _, _, _, .var _ | _, _, _, _, _, _, .tt | _, _, _, _, _, _, .true
-    | _, _, _, _, _, _, .false | _, _, _, _, _, _, .zero | _, _, _, _, _, _, .cEmpty _
+    | _, _, _, _, _, _, .false | _, _, _, _, _, _, .zero | _, _, _, _, _, _, .natLit _
+    | _, _, _, _, _, _, .cEmpty _
     | _, _, _, _, _, _, .cUnit _ | _, _, _, _, _, _, .cBool _ | _, _, _, _, _, _, .cNat _
     | _, _, _, _, _, _, .base | _, _, _, _, _, _, .loop _ | _, _, _, _, _, _, .cS1 _ => by exact ⟨0, rfl⟩
     | _, _, _, _, _, _, .const hlu hlen => by exact ⟨0, by rw [bidir_unfold]; simp [bidirStep, hlu, hlen, finish]⟩
@@ -2274,6 +2277,7 @@ mutual
         CanonCheck S Φ Γ u1 (C.tsubst1 .false) →
         CanonSynth S Φ Γ (.boolRec C t u0 u1) (C.tsubst1 t)
     | zero {d n} {Φ : FaceCtx d} {Γ : Ctx d n} : CanonSynth S Φ Γ .zero .nat
+    | natLit {d n} {Φ : FaceCtx d} {Γ : Ctx d n} (k : Nat) : CanonSynth S Φ Γ (.natLit k) .nat
     | succ {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} :
         CanonCheck S Φ Γ t .nat → CanonSynth S Φ Γ (.succ t) .nat
     | natRec {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)}
@@ -2539,6 +2543,7 @@ mutual
         .boolRec (canonTy_to_bidir hC) (canonCheck_to_bidir ht)
           (canonCheck_to_bidir hu0) (canonCheck_to_bidir hu1)
     | _, _, _, _, _, _, .zero => .zero
+    | _, _, _, _, _, _, .natLit k => .natLit k
     | _, _, _, _, _, _, .succ ht => .succ (canonCheck_to_bidir ht)
     | _, _, _, _, _, _, .natRec hC hz hs ht =>
         .natRec (canonTy_to_bidir hC) (canonCheck_to_bidir hz)

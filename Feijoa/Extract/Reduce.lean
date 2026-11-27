@@ -1742,6 +1742,7 @@ mutual
     | _ + 1, _, _, _, .true => some .true
     | _ + 1, _, _, _, .false => some .false
     | _ + 1, _, _, _, .zero => some .zero
+    | _ + 1, _, _, _, .natLit k => some (.natLit k)
     | _ + 1, _, _, _, .succ k => some (.succ k)
     | _ + 1, _, _, _, .inl a => some (.inl a)
     | _ + 1, _, _, _, .inr b => some (.inr b)
@@ -1808,7 +1809,7 @@ mutual
             | cTrunc _ => cases h1; exact hcong.trans .el_cTrunc
             | cId _ _ _ => cases h1; exact hcong.trans .el_cId
             | lift _ => exact (hcong.trans .el_lift).trans (extWhnfTy_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _
@@ -1860,7 +1861,7 @@ mutual
             have hrf := TmRed.app_step (u := u) (extWhnfTm_red fuel S hf)
             cases f' with
             | lam _ _ => exact (hrf.trans .pi_beta).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1878,7 +1879,7 @@ mutual
             have hrp := TmRed.fst_step (extWhnfTm_red fuel S hp)
             cases p' with
             | pair _ _ => exact (hrp.trans .sigma_fst).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1896,7 +1897,7 @@ mutual
             have hrp := TmRed.snd_step (extWhnfTm_red fuel S hp)
             cases p' with
             | pair _ _ => exact (hrp.trans .sigma_snd).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1914,7 +1915,7 @@ mutual
             have hrp := TmRed.papp_step (r := r) (extWhnfTm_red fuel S hp)
             cases p' with
             | plam _ => exact (hrp.trans .papp_plam).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1933,7 +1934,7 @@ mutual
             cases s' with
             | true => exact (hrs.trans .boolRec_true).trans (extWhnfTm_red fuel S h1)
             | false => exact (hrs.trans .boolRec_false).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1952,7 +1953,7 @@ mutual
             cases s' with
             | zero => exact (hrs.trans .natRec_zero).trans (extWhnfTm_red fuel S h1)
             | succ _ => exact (hrs.trans .natRec_succ).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | natLit _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1971,7 +1972,7 @@ mutual
             cases s' with
             | inl _ => exact (hrs.trans .sumRec_inl).trans (extWhnfTm_red fuel S h1)
             | inr _ => exact (hrs.trans .sumRec_inr).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1990,7 +1991,7 @@ mutual
             cases xs' with
             | nil => exact (hrxs.trans .listRec_nil).trans (extWhnfTm_red fuel S h1)
             | cons _ _ => exact (hrxs.trans .listRec_cons).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -2020,7 +2021,7 @@ mutual
                 | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _
                 | u _ | el _ | glue _ _ _ _ | list _ | susp _ | trunc _ | id _ _ _ =>
                     cases h1; exact hrx
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | ann _ _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
@@ -2050,7 +2051,7 @@ mutual
                 | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _
                 | u _ | el _ | glue _ _ _ _ | list _ | s1 | trunc _ | id _ _ _ =>
                     cases h1; exact hrx
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | ann _ _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
@@ -2079,7 +2080,7 @@ mutual
                   | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _
                   | u _ | el _ | glue _ _ _ _ | list _ | s1 | trunc _ | id _ _ _ =>
                       cases h1; exact hrb
-              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
               | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
               | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
               | ann _ _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
@@ -2111,7 +2112,7 @@ mutual
                 | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _
                 | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | id _ _ _ =>
                     cases h1; exact hrx
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | ann _ _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
@@ -2140,7 +2141,7 @@ mutual
                   | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _
                   | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | id _ _ _ =>
                       cases h1; exact hrb
-              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
               | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
               | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
               | ann _ _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
@@ -2163,7 +2164,7 @@ mutual
                 | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _
                 | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
                     cases h1; exact hre
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | ann _ _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
@@ -2191,7 +2192,7 @@ mutual
                   | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _ | pathP _ _ _
                   | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ =>
                       cases h1; exact hrb
-              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
               | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
               | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
               | ann _ _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
@@ -2237,7 +2238,7 @@ mutual
             | cSusp _ => cases h1; exact hra.trans .lift_cSusp
             | cTrunc _ => cases h1; exact hra.trans .lift_cTrunc
             | cId _ _ _ => cases h1; exact hra.trans .lift_cId
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _ | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _
@@ -2285,7 +2286,7 @@ mutual
                         Bool.eq_false_iff.mpr hmatch
                       simp only [hmf, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h1
                       subst h1; exact hrg
-                | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+                | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
                 | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
                 | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
                 | fhcom _ _ _ _ _ _ | ann _ _
@@ -2338,7 +2339,7 @@ mutual
               | false =>
                   simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
                   subst h; exact .refl
-        | var _ | emptyRec _ _ | tt | true | false | zero | succ _
+        | var _ | emptyRec _ _ | tt | true | false | zero | natLit _ | succ _
         | inl _ | inr _ | lam _ _ | pair _ _ | plam _ | abort
         | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
         | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | nil | cons _ _ | cList _

@@ -137,6 +137,10 @@ def append.{u} {A : U u} (xs ys : List A) : List A :=
 - Self-recursive calls inside `Nat` (`| succ k => ...`) and `List` (`| cons h t => ...`) branches are compiled into primitive `natRec`/`listRec` (supporting varying accumulators like `Nat -> Nat`). Non-decreasing or unguarded self-calls are rejected with `NON_STRUCTURAL_RECURSION`.
 - Omit `return (x. C)` whenever the expected type determines the motive; supply `return (x. C)` when eliminating into a universe (`U l`) or dependent family whose dependence on `x` is ambiguous.
 
+### Numeric literals
+
+A decimal numeral in term position is a `Nat` literal: `nat_pow 2 10 = 1024 := <i> 1024` checks at the default fuel ([design/numerals.md](design/numerals.md)). A literal is one core node whatever its value, equal to `succ^k zero`, so `match` on it, `succ 1023 = 1024` and `5 = succ (succ (succ (succ (succ zero))))` all hold. When one side of an equation is a literal, the kernel evaluates recursion with motive `Nat` (as in `add`, `mul` and `nat_pow` defined by `match`) by iteration, within a step budget of `1024 × --fuel` iterations; past it the check stops with `OUT_OF_FUEL`, and more `--fuel` raises the budget. `p @ 0`, `U 0` and `.{0}` keep their meaning: digits in those slots are dimensions and levels. There are no literal patterns (`| 3 => ...`) yet.
+
 ---
 
 ## 4. Cubical Primitives & HoTT Type Formers

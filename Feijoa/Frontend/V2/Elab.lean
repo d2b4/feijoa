@@ -384,6 +384,7 @@ mutual
         | .leaf .true => fin st (.leaf .true) (.leaf .bool)
         | .leaf .false => fin st (.leaf .false) (.leaf .bool)
         | .leaf .zero => fin st (.leaf .zero) (.leaf .nat)
+        | .leaf (.natLit k) => fin st (.leaf (.natLit k)) (.leaf .nat)
         | .leaf .base => fin st (.leaf .base) (.leaf .s1)
         | .leaf (.loop r) => do
             let r' ← elabSDim env.mod env.decl env.span dctx r

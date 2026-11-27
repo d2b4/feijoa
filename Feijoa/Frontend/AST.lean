@@ -55,6 +55,8 @@ inductive SExpr where
   | boolRec (x : Name) (C t u0 u1 : SExpr)
   | zero
   | succ (t : SExpr)
+  /-- Decimal numeral (`M10.0n`). -/
+  | natLit (k : Nat)
   | natRec (x : Name) (C z : SExpr) (k r : Name) (s t : SExpr)
   | inl (t : SExpr)
   | inr (t : SExpr)

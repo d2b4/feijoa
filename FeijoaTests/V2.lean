@@ -2170,4 +2170,67 @@ private def shNestBox (k : Nat) (x : String) : String :=
     def Box (A : U 0) : U 0 := cSigma (_ : A) * cNat 0\n\
     theorem t : Path (U 0) " ++ shNestBox 30 "cNat 0" ++ " " ++ shNestBox 30 "cNat 0" ++ " := <i> " ++ shNestBox 30 "cNat 0" ++ "\n")] "ShI3"
 
+
+/-! ## 48. Numeric literals (`M10.0n`, issue #9) -/
+
+-- A decimal numeral in term position is a `Nat` literal (`docs/design/numerals.md`). The kernel
+-- evaluates recursion with motive `Nat` over literals when a side of a comparison is a literal, so
+-- arithmetic is checked at a fuel that unary numerals of the same values exhaust.
+private def litAdd (m : String) : String :=
+  "module " ++ m ++ "\n\
+   def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n\
+   def mul (m n : Nat) : Nat := match m with | zero => zero | succ k => add n (mul k n) end\n\
+   def pow (n m : Nat) : Nat := match m with | zero => 1 | succ k => mul n (pow n k) end\n"
+
+-- 48a. Arithmetic on literals, and 2^10 at fuel 128 (the unary version needs more than 1024).
+#guard shAccepted [("LitA", litAdd "LitA" ++
+    "theorem t : add 3 4 = 7 := <i> 7\n\
+     theorem p : pow 2 10 = 1024 := <i> 1024\n")] "LitA"
+-- 48b. A false equation is rejected by the kernel at its left boundary, not accepted by evaluation.
+#guard shKernelRejects [("LitB", litAdd "LitB" ++ "theorem t : pow 2 10 = 1023 := <i> 1023\n")] "LitB" "t"
+    .leftBoundaryMismatch
+-- 48c. A literal equals its unary numeral and `succ` of its predecessor, in both orders.
+#guard shAccepted [("LitC", litAdd "LitC" ++
+    "theorem u : 3 = succ (succ (succ zero)) := <i> 3\n\
+     theorem v : succ (succ (succ zero)) = 3 := <i> succ (succ (succ zero))\n\
+     theorem w : succ 9 = 10 := <i> 10\n\
+     theorem z : 0 = zero := <i> zero\n")] "LitC"
+-- 48d. `natRec` on a literal reduces during elaboration and in the kernel: a dependent motive
+--      over a literal computes to `Unit`.
+#guard shAccepted [("LitD", litAdd "LitD" ++
+    "def leq (n : Nat) : Nat -> U 0 := match n with | zero => fun m => Unit | succ k => fun m => match m return (_. U 0) with | zero => Empty | succ j => leq k j end end\n\
+     theorem l : leq 3 5 := tt\n")] "LitD"
+-- 48e. Digits in dimension and level slots keep their meaning.
+#guard shAccepted [("LitE",
+    "module LitE\n\
+     theorem ends (p : Path Nat 0 1) : Path Nat (p @ 0) (p @ 1) := <i> p @ i\n\
+     def idU (A : U 0) : U 0 := A\n")] "LitE"
+
+-- 48f. The validator relates a literal only to the same literal: a `V1` statement whose numeral
+--      is written `succ 2` where the source has `3` is a statement mismatch.
+private def v2LitMod : V2Module :=
+  { name := mkMod "TamperLit"
+    imports := []
+    decls :=
+      [{ span := ⟨1, 1⟩
+         kind := .theoremDecl
+         name := mkName "t"
+         params := []
+         retTy := .path (.leaf .nat) (.leaf (.natLit 3)) (.leaf (.natLit 3))
+         body := some (.plam (mkName "i") (.leaf (.natLit 3))) }] }
+
+private def v1TamperedLitMod : SModule :=
+  { name := mkMod "TamperLit"
+    imports := []
+    decls :=
+      [{ span := ⟨1, 1⟩
+         kind := .theoremDecl
+         name := mkName "t"
+         ty := .pathP (mkName "_") .nat (.succ (.natLit 2)) (.succ (.natLit 2))
+         body := some (.plam (mkName "i") (.natLit 3)) }] }
+
+example :
+    checkV2ModMatches 64 [] v2LitMod v1TamperedLitMod =
+      .error (.stmtMismatch (mkMod "TamperLit") (mkName "t") ⟨1, 1⟩) := rfl
+
 end Feijoa.V2.Tests

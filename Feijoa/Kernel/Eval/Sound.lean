@@ -17,6 +17,17 @@ private theorem whnfTy_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx
   let ⟨heq, hA'⟩ := ih hmid
   exact ⟨hstep.trans heq, hA'⟩
 
+/-- `natCanon` keeps a term's meaning (`natLit_zero`, `natLit_succ`). -/
+theorem natCanon_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n}
+    (ht : HasType S Φ Γ t .nat) :
+    TmEq S Φ Γ t (natCanon t) .nat ∧ HasType S Φ Γ (natCanon t) .nat := by
+  have hΓ := ht.ctxWf
+  unfold natCanon
+  split
+  · exact ⟨.natLit_zero hΓ, .zero hΓ⟩
+  · rename_i k; exact ⟨.natLit_succ k hΓ, .succ (.natLit k hΓ)⟩
+  · exact ⟨.refl ht, ht⟩
+
 /-- Helper: given a single step `TmEq S Φ Γ t mid T`, compose with an IH call on `mid`. -/
 private theorem whnf_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t mid t' : Tm d n} {T : Ty d n}
@@ -676,6 +687,33 @@ mutual
                 .conv (.natRec_succ hC hz hstep hk) hCConv
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+          | natLit k =>
+              -- `natLit k` is first rewritten to the constructor it stands for (`natLit_zero`,
+              -- `natLit_succ`), under `natRec_cong`; then the β rule applies.
+              have hΓ := hs.ctxWf
+              cases k with
+              | zero =>
+                  have hLit : TmEq S Φ Γ (.natRec C z step (.natLit 0)) (.natRec C z step .zero)
+                      (C.tsubst1 (.natLit 0)) :=
+                    .natRec_cong hC (.refl hC) (.refl hz) (.refl hstep) (.natLit_zero hΓ)
+                  have hCz : TyEq S Φ Γ (C.tsubst1 .zero) T :=
+                    (TyEq.tsubst1_cong hΓ hC (.natLit 0 hΓ) (.natLit_zero hΓ)).sym.trans hCConv
+                  have hBeta : TmEq S Φ Γ (.natRec C z step .zero) z T :=
+                    .conv (.natRec_zero hC hz hstep) hCz
+                  exact whnf_step hSig (hCong.trans ((TmEq.conv hLit hCConv).trans hBeta))
+                    (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
+              | succ k =>
+                  have hk : HasType S Φ Γ (.natLit k) .nat := .natLit k hΓ
+                  have hLit : TmEq S Φ Γ (.natRec C z step (.natLit (k + 1)))
+                      (.natRec C z step (.succ (.natLit k))) (C.tsubst1 (.natLit (k + 1))) :=
+                    .natRec_cong hC (.refl hC) (.refl hz) (.refl hstep) (.natLit_succ k hΓ)
+                  have hCs : TyEq S Φ Γ (C.tsubst1 (.succ (.natLit k))) T :=
+                    (TyEq.tsubst1_cong hΓ hC (.natLit (k + 1) hΓ) (.natLit_succ k hΓ)).sym.trans hCConv
+                  have hBeta : TmEq S Φ Γ (.natRec C z step (.succ (.natLit k)))
+                      (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k))) T :=
+                    .conv (.natRec_succ hC hz hstep hk) hCs
+                  exact whnf_step hSig (hCong.trans ((TmEq.conv hLit hCConv).trans hBeta))
+                    (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
           | _ => cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | sumRec C u v s =>
           simp only [whnfTm] at h
@@ -1419,8 +1457,11 @@ mutual
                   | nat =>
                       dsimp only at h
                       obtain ⟨b', hb_ok, h⟩ := CheckOutcome.bind_ok h
-                      obtain ⟨hbEq, hb'⟩ := whnfTm_sound hSig fuel true hb hb_ok
-                      cases b' with
+                      obtain ⟨hbEq0, hb'0⟩ := whnfTm_sound hSig fuel true hb hb_ok
+                      obtain ⟨hbC, hb'⟩ := natCanon_sound hb'0
+                      have hbEq := hbEq0.trans hbC
+                      generalize natCanon b' = b'' at h hbEq hb'
+                      cases b'' with
                       | zero =>
                           dsimp only at h
                           cases hbot : entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot with
@@ -1435,8 +1476,11 @@ mutual
                           | false =>
                               simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                               obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                              obtain ⟨huEq, _⟩ := whnfTm_sound hSig fuel true hu hu_ok
-                              cases u' with
+                              obtain ⟨huEq0, hu'0⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                              obtain ⟨huC, hu'⟩ := natCanon_sound hu'0
+                              have huEq := huEq0.trans huC
+                              generalize natCanon u' = u'' at h huEq hu'
+                              cases u'' with
                               | zero =>
                                   cases h
                                   have hstep := TmEq.conv (.fhcom_zero (r := r) (r' := r') hu hb huEq hbEq) hTyEq
@@ -1461,8 +1505,11 @@ mutual
                           | false =>
                               simp only [hbot, Bool.false_eq_true, ↓reduceIte] at h
                               obtain ⟨u', hu_ok, h⟩ := CheckOutcome.bind_ok h
-                              obtain ⟨huEq, hu'⟩ := whnfTm_sound hSig fuel true hu hu_ok
-                              cases u' with
+                              obtain ⟨huEq0, hu'0⟩ := whnfTm_sound hSig fuel true hu hu_ok
+                              obtain ⟨huC, hu'⟩ := natCanon_sound hu'0
+                              have huEq := huEq0.trans huC
+                              generalize natCanon u' = u'' at h huEq hu'
+                              cases u'' with
                               | succ u0 =>
                                   dsimp only at h
                                   have hu0 : HasType S (φ.dshift :: Φ.dshift) Γ.dshift u0 .nat :=
@@ -1692,7 +1739,7 @@ mutual
               exact ⟨hstep, (hstep.hasTypes hSig).2⟩
           | _ =>
               cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
-      | var _ | tt | true | false | zero | succ _ | inl _ | inr _
+      | var _ | tt | true | false | zero | natLit _ | succ _ | inl _ | inr _
       | lam _ _ | pair _ _ | plam _ | abort
       | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
       | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _

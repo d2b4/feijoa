@@ -21,9 +21,13 @@ Measured on `main` at the start of `M10.0n` (one run each, the development conta
 | `nat_pow 2 10 = 1024`, unary numerals, `lib/Foundations/Naturals` | `OUT_OF_FUEL` (whnf), 1.6 s | accepted, 6.0 s |
 | `nat_pow 2 9 = 512`, unary | accepted, 1.7 s | — |
 
-So the `M12.1` port of `Combinatorics/NatPow.v` states Quince's
+With literals (`M10.0n`), `nat_pow 2 10 = 1024` checks at the default fuel in 1.37 s, about the
+cost of importing `Foundations.Naturals` (1.34 s); the [research log](../research-log.md) has the
+other measurements.
+
+Before `M10.0n`, the `M12.1` port of `Combinatorics/NatPow.v` stated Quince's
 `nat_pow_example : (nat_pow 3 4, nat_pow 2 10) = (81, 1024)` for its first component only, and
-`Combinatorics/NatDivides` writes its numerals in unary.
+`Combinatorics/NatDivides` wrote its numerals in unary.
 
 ## 2. Requirements
 
@@ -112,8 +116,9 @@ over the extended rules with unchanged statements.
 
 - **`whnfTm`.** A literal is a weak-head value. `natRec` whose scrutinee reduces to `natLit 0`
   continues with `z`; to `natLit (k+1)`, with `s[natLit k, natRec C z s (natLit k)]`. That is
-  one lazy step, exactly as for `succ`. `com`/`hcom`/`fhcom` at `Nat` treat a literal cap as
-  `zero` or `succ (natLit k)`. The soundness of each case is the derived equation of §4.
+  one lazy step, exactly as for `succ`. `fhcom` at `Nat`, which `com` at `Nat` reduces to, reads
+  a literal cap or tube through `natCanon` (`natLit 0` as `zero`, `natLit (k+1)` as
+  `succ (natLit k)`). The soundness of each case is the derived equation of §4.
 - **Inference.** `natLit k` infers `Nat`.
 - **`convTmCanonCore` at `Nat`.** Two literals are equal iff their numbers are. `natLit 0`
   equals `zero`. `natLit (k+1)` against `succ u` compares `natLit k` with `u`, in either
@@ -126,12 +131,14 @@ Lazy reduction alone leaves the depth problem of §1: `nat_pow 2 10` reduces to
 evaluator computes instead:
 
 ```
-evalNatLit fuel budget t : CheckOutcome (Option (Nat × Nat))   -- value, budget left
+litAll S Φ Γ fuel budget t : CheckOutcome (Option (Nat × Nat))   -- value, budget left
+evalNatLit fuel S Φ Γ t    : CheckOutcome (Option Nat)           -- litAll at litBudget fuel
 ```
 
 - `natLit k` is `k`. `zero` is `0`. A syntactic chain `succ^j u` is `j + (value of u)`; the chain
   is counted by a structural loop, so hand-written unary numerals cost no fuel.
-- `natRec C z s m`, where the motive `C` is the constant type `Nat`: evaluate `m` to `n`, then
+- `natRec C z s m`, where the motive `C` is the constant type `Nat`: evaluate `m` to `n` (first,
+  so that a neutral scrutinee stops the evaluation before `z` is computed), then `z`, then
   iterate `r₀ = value of z`, `r_{i+1} = value of s[natLit i, natLit r_i]` for `i < n`. The
   iteration is a tail-recursive loop over `n` that costs one unit of `budget` per step and no
   fuel. Each body is evaluated with `fuel − 1`.
@@ -148,7 +155,8 @@ of a number. `nat_pow 2 10` takes about two thousand iterations. The cost is `O(
 side, as given, is a literal: both sides are evaluated with
 `budget = litBudget fuel := fuel × 1024`. Two values decide the comparison (equal numbers give
 `true`, different numbers `false`); `.ok none` on either side falls back to the existing lazy
-path; `.outOfFuel` is returned. The canonical case `natLit (k+1)` against `succ u` reaches this
+path, which the hook receives as a thunk so that it runs only then; `.outOfFuel` is returned.
+The canonical case `natLit (k+1)` against `succ u` reaches this
 hook again through its recursive call, so a literal produced by reduction is also handled.
 
 Two consequences follow from that guard:
@@ -185,9 +193,10 @@ case.
 `CoreIR` already has `IRExpr.nLit : Nat → IRExpr Γ .nat`, run with host `Nat` arithmetic in
 emitted code. Residualization maps `natLit k` to `nLit k`. The closed step relation `CStep`
 gains the two steps of §5, and `ExtRel` at `Nat`, stated with the unary `reifyNat`, is met by
-`natLit k` because `natLit k` evaluates to `reifyNat k` by those steps. `extract_sound` and the
-`Codec` round-trip keep their statements. The term codec gains a literal tag that carries its
-number in decimal. `EmitLean` needs no change.
+`natLit k` because `natLit k` evaluates to `reifyNat k` by those steps (`BigEval.natLit`,
+`natLit_tmEq_reifyNat`). The extraction reducer `extWhnfTm` treats a literal as a value, so
+`natRec` over a literal is residualized to a host-`Nat` fold over `nLit k`. `extract_sound` and
+the `Codec` round-trip keep their statements, and `Codec` and `EmitLean` need no change.
 
 ## 8. Surface syntax
 
@@ -219,8 +228,7 @@ print a literal in decimal and leave `succ` chains as written.
 
 - **Parser.** A `NatLit` atom gives a `V2Leaf.natLit n` leaf. `isV2AtomStart` derives from
   `isAtomStart`, so it follows.
-- **Elaboration.** A literal infers `Nat`. It checks against `Nat`, or `El (cNat l)` after the
-  usual decoding.
+- **Elaboration.** A literal infers `Nat`.
 - **Elaborator reduction (`eWhnf`).** `natRec` on a literal takes one step, as in the kernel, so
   a dependent `match` on a literal (`leq 3 5`) reduces during elaboration.
 - **Unification.** Two literals unify iff their numbers are equal. `natLit 0` unifies with
@@ -244,11 +252,13 @@ print a literal in decimal and leave `succ` chains as written.
   unary chain and against `succ` of a literal; a value above `2^64`; `p @ 0`, `p @ 1`,
   `U 0` and `.{0}` unchanged; and a computation past `litBudget` reported as `OUT_OF_FUEL` at
   the default fuel and accepted with more fuel.
-- `tests/extraction.sh`: a certified entry computing `nat_pow 2 10` natively (`1024`), with the
-  boundary inputs `0` and `2^64 + 1`.
-- `FeijoaTests`: parser cases for each slot of §8.1 in `V1` and `V2`, evaluator results by
-  `#guard`, and adversarial `Validate.lean` pairs.
-- `Feijoa/Audit.lean`: `evalNatLit_sound` and the literal rules join the pins, and every
+- `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
+  `1` at the boundary `n = 0`) and adding a literal above `2^64` (`2^64 + 1`).
+- `FeijoaTests`: evaluator and conversion results by `#guard`, the budget boundary on both sides
+  (`Core.lean`); acceptance, rejection, the dimension and level slots, and a validator pair whose
+  `V1` statement writes `succ 2` for the source's `3` (`V2.lean` §48). The `V1` parser's slots
+  are exercised by the `--v1-strict` recheck of the emitted file in `tests/boundaries.sh`.
+- `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
   existing pin keeps its statement.
 
 ## 10. Open questions and later stages

@@ -310,6 +310,25 @@ example :
           (Feijoa.Kernel.checkSig f₂ S) :=
   @Feijoa.Kernel.checkSig_mono
 
+-- `M10.0n`: the literal evaluator used by conversion at `Nat` is sound and fuel-monotone.
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n}
+        {t : Feijoa.Syntax.Tm d n} {r : Nat},
+        Feijoa.Rules.HasType S Φ Γ t .nat →
+        Feijoa.Kernel.evalNatLit fuel S Φ Γ t = .ok (some r) →
+        Feijoa.Rules.TmEq S Φ Γ t (.natLit r) .nat :=
+  @Feijoa.Kernel.evalNatLit_sound
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.evalNatLit f₁ S Φ Γ t)
+          (Feijoa.Kernel.evalNatLit f₂ S Φ Γ t) :=
+  @Feijoa.Kernel.evalNatLit_mono
+
 example :
     ∀ {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
       Feijoa.Kernel.BidirDecl S d →
@@ -348,6 +367,8 @@ example :
 #print axioms Feijoa.Kernel.convTy_mono
 #print axioms Feijoa.Kernel.convTm_mono
 #print axioms Feijoa.Kernel.checkSig_mono
+#print axioms Feijoa.Kernel.evalNatLit_sound
+#print axioms Feijoa.Kernel.evalNatLit_mono
 #print axioms Feijoa.Kernel.checkDecl_complete
 #print axioms Feijoa.Kernel.checkSig_complete
 #print axioms Feijoa.Kernel.BidirSig_sound

@@ -25,7 +25,7 @@ private theorem noLazyHead_dsubst {d' d n : Nat} (θ : DSub d' d) :
   | .ann _ _, h | .com _ _ _ _ _ _, h | .fhcom _ _ _ _ _ _, h
   | .app _ _, h | .fst _, h | .snd _, h | .papp _ _, h => by cases h
   | .var _, _ | .const _ _, _ | .emptyRec _ _, _ | .tt, _ | .true, _ | .false, _
-  | .boolRec _ _ _ _, _ | .zero, _ | .succ _, _ | .natRec _ _ _ _, _
+  | .boolRec _ _ _ _, _ | .zero, _ | .natLit _, _ | .succ _, _ | .natRec _ _ _ _, _
   | .inl _, _ | .inr _, _ | .sumRec _ _ _ _, _ | .lam _ _, _ | .pair _ _, _
   | .plam _, _ | .abort, _ | .split _ _ _ _, _
   | .cEmpty _, _ | .cUnit _, _ | .cBool _, _ | .cNat _, _ | .cU _ _, _
@@ -42,7 +42,7 @@ private theorem stripLazyHead_eq_self {d n : Nat} (Φ : FaceCtx d) :
   | .ann _ _, h | .com _ _ _ _ _ _, h | .fhcom _ _ _ _ _ _, h
   | .app _ _, h | .fst _, h | .snd _, h | .papp _ _, h => by cases h
   | .var _, _ | .const _ _, _ | .emptyRec _ _, _ | .tt, _ | .true, _ | .false, _
-  | .boolRec _ _ _ _, _ | .zero, _ | .succ _, _ | .natRec _ _ _ _, _
+  | .boolRec _ _ _ _, _ | .zero, _ | .natLit _, _ | .succ _, _ | .natRec _ _ _ _, _
   | .inl _, _ | .inr _, _ | .sumRec _ _ _ _, _ | .lam _ _, _ | .pair _ _, _
   | .plam _, _ | .abort, _ | .split _ _ _ _, _
   | .cEmpty _, _ | .cUnit _, _ | .cBool _, _ | .cNat _, _ | .cU _ _, _
@@ -170,7 +170,7 @@ private theorem inferCodeLvl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       inferCodeLvl_mono hle S Φ Γ a
   | _, _, Φ, Γ, .var _ | _, _, Φ, Γ, .const _ _ | _, _, Φ, Γ, .emptyRec _ _
   | _, _, Φ, Γ, .tt | _, _, Φ, Γ, .true | _, _, Φ, Γ, .false | _, _, Φ, Γ, .boolRec _ _ _ _
-  | _, _, Φ, Γ, .zero | _, _, Φ, Γ, .succ _ | _, _, Φ, Γ, .natRec _ _ _ _
+  | _, _, Φ, Γ, .zero | _, _, Φ, Γ, .natLit _ | _, _, Φ, Γ, .succ _ | _, _, Φ, Γ, .natRec _ _ _ _
   | _, _, Φ, Γ, .inl _ | _, _, Φ, Γ, .inr _ | _, _, Φ, Γ, .sumRec _ _ _ _
   | _, _, Φ, Γ, .lam _ _ | _, _, Φ, Γ, .app _ _ | _, _, Φ, Γ, .pair _ _
   | _, _, Φ, Γ, .fst _ | _, _, Φ, Γ, .snd _ | _, _, Φ, Γ, .plam _ | _, _, Φ, Γ, .papp _ _
@@ -311,11 +311,29 @@ private theorem convTmCanonCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S 
       | _ => exact hnb
   | nat =>
       cases t with
-      | zero => cases u <;> first | exact .refl _ | exact hnb
+      | zero =>
+          cases u with
+          | natLit k => cases k <;> first | exact .refl _ | exact hnb
+          | _ => first | exact .refl _ | exact hnb
       | succ k1 =>
           cases u with
           | succ k2 => exact hTm Φ Γ k1 k2 .nat
+          | natLit k =>
+              cases k with
+              | zero => exact hnb
+              | succ k => exact hTm Φ Γ k1 (.natLit k) .nat
           | _ => exact hnb
+      | natLit a =>
+          cases a with
+          | zero =>
+              cases u with
+              | natLit k => cases k <;> first | exact .refl _ | exact hnb
+              | _ => first | exact .refl _ | exact hnb
+          | succ a =>
+              cases u with
+              | succ k2 => exact hTm Φ Γ (.natLit a) k2 .nat
+              | natLit b => exact .refl _
+              | _ => exact hnb
       | _ => exact hnb
   | sum A1 A2 =>
       cases t with
@@ -705,13 +723,42 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       | unglue _ _ _ g2 =>
           exact .ite ((hNeut Φ Γ g1 g2).bind fun _ => .refl _) (.refl _)
       | _ => exact .refl _
-  | tt | true | false | zero | succ _ | inl _ | inr _ | lam _ _ | pair _ _ | plam _
+  | tt | true | false | zero | natLit _ | succ _ | inl _ | inr _ | lam _ _ | pair _ _ | plam _
   | abort | split _ _ _ _ | ann _ _
   | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
   | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _ | lift _ | glueTm _ _ _ _ _ _
   | nil | cons _ _ | cList _ | base | loop _ | cS1 _
   | north | south | merid _ _ | cSusp _ | inTrunc _ | squash _ _ _ | cTrunc _
   | idIn _ _ | cId _ _ _ => exact .refl _
+
+private theorem convTmLazy_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
+    {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ : ConvNeutFn}
+    (hTm : ∀ {d n} Φ Γ (t u : Tm d n) (A : Ty d n), OutcomeLe (ctm₁ Φ Γ t u A) (ctm₂ Φ Γ t u A))
+    (hNeut : ∀ {d n} Φ Γ (t u : Tm d n), OutcomeLe (cneut₁ Φ Γ t u) (cneut₂ Φ Γ t u))
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
+    OutcomeLe (convTmLazy f₁ S ctm₁ cneut₁ Φ Γ t u A) (convTmLazy f₂ S ctm₂ cneut₂ Φ Γ t u A) := by
+  simp only [convTmLazy]
+  refine (whnfTm_mono hle false S Φ Γ t).bind fun t1 => ?_
+  refine (whnfTm_mono hle false S Φ Γ u).bind fun u1 => ?_
+  refine .ite (.refl _) ?_
+  refine (whnfTm_mono hle true S Φ Γ t1).bind fun t2 => ?_
+  refine (whnfTm_mono hle true S Φ Γ u1).bind fun u2 => ?_
+  exact convTmCanon_mono hle S hTm hNeut Φ Γ t2 u2 _
+
+/-- The literal hook is fuel-monotone: `evalNatLit` is (`evalNatLit_mono`), and so is the lazy
+    path it falls back to (`M10.0n`). -/
+private theorem convNatLit_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) {k₁ k₂ : Unit → CheckOutcome Bool}
+    (hk : OutcomeLe (k₁ ()) (k₂ ())) :
+    OutcomeLe (convNatLit f₁ S Φ Γ t u k₁) (convNatLit f₂ S Φ Γ t u k₂) := by
+  simp only [convNatLit]
+  refine .ite ?_ hk
+  refine (evalNatLit_mono hle S Φ Γ t).bind fun
+    | some _ => ?_
+    | none => hk
+  refine (evalNatLit_mono hle S Φ Γ u).bind fun
+    | some _ => .refl _
+    | none => hk
 
 private theorem convAll_mono (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
@@ -754,13 +801,10 @@ private theorem convAll_mono (S : Sig) :
             | glue φ T e B =>
                 exact convAnd_mono (ihTm (φ :: Φ) Γ t0 u0 T)
                   (ihTm Φ Γ (.unglue φ e B t0) (.unglue φ e B u0) B)
-            | empty | bool | nat | sum _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ | u _ | el _ =>
-                refine (whnfTm_mono hle' false S Φ Γ t0).bind fun t1 => ?_
-                refine (whnfTm_mono hle' false S Φ Γ u0).bind fun u1 => ?_
-                refine .ite (.refl _) ?_
-                refine (whnfTm_mono hle' true S Φ Γ t1).bind fun t2 => ?_
-                refine (whnfTm_mono hle' true S Φ Γ u1).bind fun u2 => ?_
-                exact convTmCanon_mono hle' S ihTm ihNeut Φ Γ t2 u2 _
+            | nat =>
+                exact convNatLit_mono hle' S Φ Γ t0 u0 (convTmLazy_mono hle' S ihTm ihNeut Φ Γ t0 u0 _)
+            | empty | bool | sum _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ | u _ | el _ =>
+                exact convTmLazy_mono hle' S ihTm ihNeut Φ Γ t0 u0 _
           simp only [convTmDirect]
           refine .ite (.refl _) ?_
           refine (convTmFastNeut_mono ihNeut Φ Γ _ _).bind fun okFast => ?_

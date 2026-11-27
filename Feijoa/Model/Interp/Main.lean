@@ -117,6 +117,7 @@ mutual
       have ⟨_, _, hu1'⟩ := interp_hasType hPref hSigOk hu1
       exact ⟨hΓ, tyOk_tsubst1 tyOk_bool hC' ht', tmEqOk_boolRec_cong hC' ht' hu0' hu1'⟩
     | _, _, _, _, _, _, .zero hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_nat, termOk_zero⟩
+    | _, _, _, _, _, _, .natLit k hΓ => by exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_nat, termOk_natLit k⟩
     | _, _, _, _, _, _, .succ ht => by
       have ⟨hΓ, _, ht'⟩ := interp_hasType hPref hSigOk ht
       exact ⟨hΓ, tyOk_nat, tmEqOk_succ_cong ht'⟩
@@ -564,6 +565,10 @@ mutual
     | _, _, _, _, _, _, _, .boolRec_false _ _ hu1 => by
       have ⟨hΓ, hA, hu1'⟩ := interp_hasType hPref hSigOk hu1
       exact ⟨hΓ, hA, tmEqOk_boolRec_false hu1'⟩
+    | _, _, _, _, _, _, _, .natLit_zero hΓ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_nat, tmEqOk_natLit_zero⟩
+    | _, _, _, _, _, _, _, .natLit_succ m hΓ => by
+      exact ⟨interp_ctxWf hPref hSigOk hΓ, tyOk_nat, tmEqOk_natLit_succ m⟩
     | _, _, _, _, _, _, _, .natRec_zero _ hz _ => by
       have ⟨hΓ, hA, hz'⟩ := interp_hasType hPref hSigOk hz
       exact ⟨hΓ, hA, tmEqOk_natRec_zero hz'⟩

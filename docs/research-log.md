@@ -28,6 +28,13 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-27 — `M10.0n` Implementation: Literals Check in Constant Depth; an Eager Argument Cost 13×
+
+- **What landed:** `Tm.natLit` with its typing rule and two equations through `Syntax`, `Rules` (every stability, inversion and congruence induction gained leaf cases), the model (two `Step` rules; `natLit_natPerN`), the kernel (`whnfTm`, `natCanon` for `fhcom` at `Nat`, canonical conversion, `Eval/Lit.lean`, the `convNatLit` hook), extraction (`nLit`, `BigEval.natLit`), and both front ends. `evalNatLit_sound` and `evalNatLit_mono` are pinned, so the audit holds 103 headline theorems.
+- **Measured after (one run each, same container as the baseline):** `nat_pow 2 10 = 1024` with literals checks at the default fuel in 1.37 s, against 1.34 s for importing `Foundations.Naturals` alone. The unary version stopped with `OUT_OF_FUEL` (1.6 s) and needed `--fuel 4096` (6.0 s). `nat_pow 2 16 = 65536` takes 3.3 s. `add 1500000 1 = 1500001` stops with `OUT_OF_FUEL` at the default budget (1,048,576 iterations) in 1.5 s and checks at `--fuel 2048` in 2.9 s. The full `nat_pow_example` and the library gate pass, with `--v1-strict` rechecking the emitted literals.
+- **Finding: a plain argument is evaluated before the call.** The first build took 17.3 s for `2^10`, and 48 s under `#eval` at fuel 1024 against 1.4 s at fuel 64, while `evalNatLit` alone took 90 ms at every fuel. The hook took the lazy path as an ordinary argument (`convNatLit … (convTmLazy …)`), and compiled Lean evaluates arguments first. So the lazy comparison ran, at full fuel, on every comparison the evaluator then decided. The fallback is now a thunk (`Unit → CheckOutcome Bool`), the same class of mistake as the eager `let` found in `Parser.lean` (`M7.5`) and `Unify.lean` (PR #1 review).
+- **What the evaluator does not cover:** a motive that only reduces to `Nat` takes the lazy path, as do Kan operations whose cap is not a literal after `whnf`. Both are sound, only slower. Literal patterns are not part of this milestone.
+
 ### 2026-11-27 — `M10.0n` Design: Numeric Literals as a Core Value With a Verified Evaluator (Issue #9)
 
 - **Owner input:** issue #9 is scheduled now, ahead of `M10.1`, as design plus every stage in one pull request.

@@ -44,7 +44,7 @@ theorem synthNeutralTyWith_mono {d n : Nat} {w₁ w₂ : Ty d n → CheckOutcome
   | .com _ _ _ _ _ _ | .fhcom _ _ _ _ _ _ | .ann _ _
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cS1 _ | .cU _ _
   | .glueTm _ _ _ _ _ _ | .unglue _ _ _ _
-  | .tt | .true | .false | .zero | .succ _ | .inl _ | .inr _
+  | .tt | .true | .false | .zero | .natLit _ | .succ _ | .inl _ | .inr _
   | .lam _ _ | .pair _ _ | .plam _ | .abort | .split _ _ _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cGlue _ _ _ _ | .lift _
   | .nil | .cons _ _ | .cList _ | .base | .loop _
@@ -163,7 +163,9 @@ theorem whnf_mono (S : Sig) :
         | natRec C z step s =>
             simp only [whnfTm]
             refine (ihTm true Φ Γ s).bind fun s' => ?_
-            cases s' <;> first | exact .refl _ | exact ihTm u Φ Γ _
+            cases s' with
+            | natLit k => cases k <;> exact ihTm u Φ Γ _
+            | _ => first | exact .refl _ | exact ihTm u Φ Γ _
         | sumRec C u0 v0 s =>
             simp only [whnfTm]
             refine (ihTm true Φ Γ s).bind fun s' => ?_
@@ -319,15 +321,18 @@ theorem whnf_mono (S : Sig) :
                 | _ => exact .refl _
             | nat =>
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
-                cases b' with
+                generalize natCanon b' = b''
+                cases b'' with
                 | zero =>
                     refine .ite (.refl _) ?_
                     refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
-                    cases u' <;> exact .refl _
+                    generalize natCanon u' = u''
+                    cases u'' <;> exact .refl _
                 | succ b0 =>
                     refine .ite (ihTm u Φ Γ _) ?_
                     refine (ihTm true (φ.dshift :: Φ.dshift) Γ.dshift t1).bind fun u' => ?_
-                    cases u' <;> first | exact .refl _ | exact ihTm u Φ Γ _
+                    generalize natCanon u' = u''
+                    cases u'' <;> first | exact .refl _ | exact ihTm u Φ Γ _
                 | _ => exact .refl _
             | sum A0 B0 =>
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
@@ -373,7 +378,7 @@ theorem whnf_mono (S : Sig) :
             cases a' with
             | cGlue _ _ _ _ => exact ihTm u Φ Γ _
             | _ => exact .refl _
-        | var _ | tt | true | false | zero | succ _ | inl _ | inr _
+        | var _ | tt | true | false | zero | natLit _ | succ _ | inl _ | inr _
         | lam _ _ | pair _ _ | plam _ | abort
         | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
         | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _

@@ -159,7 +159,7 @@ mutual
 
   private theorem tm_lmap_of_lvlScoped0 (f : Nat → Lvl) {d n : Nat} :
       ∀ {t : Tm d n}, t.lvlScoped 0 = true → t.lmap f = t
-    | .var _, _ | .tt, _ | .true, _ | .false, _ | .zero, _ | .abort, _
+    | .var _, _ | .tt, _ | .true, _ | .false, _ | .zero, _ | .natLit _, _ | .abort, _
     | .nil, _ | .base, _ | .loop _, _ | .north, _ | .south, _ => rfl
     | .const _ _, h => by simp only [Tm.lmap, list_lmap_of_all_inScope0 f h]
     | .emptyRec _ _, h => by
