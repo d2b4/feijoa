@@ -28,6 +28,16 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-27 — `M10.0n` Second Review: The Evaluator Must See the Recursion a Definition Unfolds To
+
+The owner's second review of PR #13 found that defined functions over literals mostly never reached the evaluator's iteration. Every reproduction failed on the PR build and checks now in about 1.3 s, the time `Foundations.Naturals` takes to import.
+
+- **`whnfTm` unrolled the recursion first.** The evaluator put any term it did not recognize in weak-head normal form, and `whnfTm` reduces a `natRec` over a literal lazily, one fuel level per recursive call. So `mul 500 0 = 0`, `nat_pow 1 300 = 1` and a `constZero 1100` defined by `match` stopped with `OUT_OF_FUEL`, and the iteration ran only when `whnfTm` happened to stop at a `succ`. The evaluator now takes head steps itself: δ for a constant, the annotation rule, and β after `whnfTm` of an application's head. The `natRec` a definition unfolds to then reaches the iteration.
+- **The first review's fallback fix caused a regression.** To avoid reducing twice, `convNatLit` had put both sides in weak-head normal form before evaluating them, which unrolled the recursion before the evaluator saw it. The hook evaluates the terms as given again and falls back to the lazy path, which reduces from the start.
+- **The guard saw only a literal side.** `mul 32 32 = nat_pow 2 10` never reached the evaluator, since neither side is a literal. The guard is now `hasLitArg`: a literal along either side's application spine.
+- **`add` needed one iteration per unit.** The owner proposed a closed form for a step `succ^c ih`: the value is `z + c · n` (`natRec_succIter_sound`, by induction on `n`). `add 1500000 1` now needs no iteration, `mul n m` needs `n`, and `nat_pow 2 64` needs 192.
+- **What is still slow:** each iteration of a step that calls a definition unfolds it again, about 10 µs here. `mul 1000000 3` checks in 11 s, and `mul 1100000 3` stops at the default budget. The budget test now uses a recursion that inspects its result, which stops at the default budget in 2.0 s and checks at `--fuel 2048` in 3.5 s.
+
 ### 2026-11-27 — `M10.0n` Review: Literals Must Compute Wherever Unary Numerals Did
 
 A review of PR #13 found three places where a literal behaved worse than the unary numeral it replaces. Each was reproduced on the PR build and passes after the fix.
@@ -40,9 +50,9 @@ A review of PR #13 found three places where a literal behaved worse than the una
 ### 2026-11-27 — `M10.0n` Implementation: Literals Check in Constant Depth; an Eager Argument Cost 13×
 
 - **What landed:** `Tm.natLit` with its typing rule and two equations through `Syntax`, `Rules` (every stability, inversion and congruence induction gained leaf cases), the model (two `Step` rules; `natLit_natPerN`), the kernel (`whnfTm`, `natCanon` for `fhcom` at `Nat`, canonical conversion, `Eval/Lit.lean`, the `convNatLit` hook), extraction (`nLit`, `BigEval.natLit`), and both front ends. `evalNatLit_sound` and `evalNatLit_mono` are pinned, so the audit holds 103 headline theorems.
-- **Measured after (one run each, same container as the baseline):** `nat_pow 2 10 = 1024` with literals checks at the default fuel in 1.37 s, against 1.34 s for importing `Foundations.Naturals` alone. The unary version stopped with `OUT_OF_FUEL` (1.6 s) and needed `--fuel 4096` (6.0 s). `nat_pow 2 16 = 65536` takes 3.3 s. `add 1500000 1 = 1500001` stops with `OUT_OF_FUEL` at the default budget (1,048,576 iterations) in 1.5 s and checks at `--fuel 2048` in 2.9 s. The full `nat_pow_example` and the library gate pass, with `--v1-strict` rechecking the emitted literals.
+- **Measured after (one run each, same container as the baseline):** `nat_pow 2 10 = 1024` with literals checks at the default fuel in 1.37 s, against 1.34 s for importing `Foundations.Naturals` alone. The unary version stopped with `OUT_OF_FUEL` (1.6 s) and needed `--fuel 4096` (6.0 s). `nat_pow 2 16 = 65536` takes 3.3 s. `add 1500000 1 = 1500001` stops with `OUT_OF_FUEL` at the default budget (1023 × 1024 = 1,047,552 iterations at a top-level path endpoint) in 1.5 s and checks at `--fuel 2048` in 2.9 s. The full `nat_pow_example` and the library gate pass, with `--v1-strict` rechecking the emitted literals.
 - **Finding: a plain argument is evaluated before the call.** The first build took 17.3 s for `2^10`, and 48 s under `#eval` at fuel 1024 against 1.4 s at fuel 64, while `evalNatLit` alone took 90 ms at every fuel. The hook took the lazy path as an ordinary argument (`convNatLit … (convTmLazy …)`), and compiled Lean evaluates arguments first. So the lazy comparison ran, at full fuel, on every comparison the evaluator then decided. The fallback is now a thunk (`Unit → CheckOutcome Bool`), the same class of mistake as the eager `let` found in `Parser.lean` (`M7.5`) and `Unify.lean` (PR #1 review).
-- **What the evaluator does not cover:** a motive that only reduces to `Nat` takes the lazy path, as do Kan operations whose cap is not a literal after `whnf`. Both are sound, only slower. Literal patterns are not part of this milestone.
+- **What the evaluator does not cover:** a motive that only reduces to `Nat` takes the lazy path, as do Kan operations whose cap is not a literal after `whnf`. Both are sound but depth-bounded like unary numerals, so they stop with `OUT_OF_FUEL` past about `--fuel`. Literal patterns are not part of this milestone.
 
 ### 2026-11-27 — `M10.0n` Design: Numeric Literals as a Core Value With a Verified Evaluator (Issue #9)
 

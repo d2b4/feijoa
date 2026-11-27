@@ -1209,34 +1209,25 @@ private theorem convTmLazy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
 /-- The literal hook is sound: equal values from `evalNatLit` give equal terms, and the fallback
     compares terms the kernel has reduced from them (`M10.0n`). -/
 private theorem convNatLit_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
-    {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {canon : Tm d n → Tm d n → CheckOutcome Bool}
-    {k : Unit → CheckOutcome Bool}
+    {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {k : Unit → CheckOutcome Bool}
     (ht : HasType S Φ Γ t .nat) (hu : HasType S Φ Γ u .nat)
-    (hcanon : ∀ {t1 u1 : Tm d n}, HasType S Φ Γ t1 .nat → HasType S Φ Γ u1 .nat →
-      canon t1 u1 = .ok true → TmEq S Φ Γ t1 u1 .nat)
     (hk : k () = .ok true → TmEq S Φ Γ t u .nat)
-    (h : convNatLit fuel S Φ Γ canon t u k = .ok true) : TmEq S Φ Γ t u .nat := by
+    (h : convNatLit fuel S Φ Γ t u k = .ok true) : TmEq S Φ Γ t u .nat := by
   unfold convNatLit at h
   split at h
-  · obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
-    obtain ⟨u1, hu1_ok, h⟩ := CheckOutcome.bind_ok h
-    obtain ⟨ht1Eq, ht1⟩ := whnfTm_sound hSig fuel true ht ht1_ok
-    obtain ⟨hu1Eq, hu1⟩ := whnfTm_sound hSig fuel true hu hu1_ok
-    have hback : TmEq S Φ Γ t1 u1 .nat → TmEq S Φ Γ t u .nat :=
-      fun hmid => ht1Eq.trans (hmid.trans hu1Eq.sym)
-    obtain ⟨oa, ha, h⟩ := CheckOutcome.bind_ok h
+  · obtain ⟨oa, ha, h⟩ := CheckOutcome.bind_ok h
     cases oa with
-    | none => exact hback (hcanon ht1 hu1 h)
+    | none => exact hk h
     | some a =>
         dsimp only at h
         obtain ⟨ob, hb, h⟩ := CheckOutcome.bind_ok h
         cases ob with
-        | none => exact hback (hcanon ht1 hu1 h)
+        | none => exact hk h
         | some b =>
             dsimp only at h
             simp only [CheckOutcome.ok.injEq, decide_eq_true_eq] at h
             subst h
-            exact hback ((evalNatLit_sound hSig ht1 ha).trans (evalNatLit_sound hSig hu1 hb).sym)
+            exact (evalNatLit_sound hSig ht ha).trans (evalNatLit_sound hSig hu hb).sym
   · exact hk h
 
 private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
@@ -1314,7 +1305,6 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           exact .conv (.glue_eta hT hB he ht0 hu0 hTeq hBeq) hAEq.sym
   | nat =>
       exact .conv (convNatLit_sound hSig fuel ht0 hu0
-        (fun ht1 hu1 hc => convTmCanon_sound hSig fuel ihTm ihNeut ht1 hu1 hc)
         (convTmLazy_sound hSig fuel ihTm ihNeut ht0 hu0) h) hAEq.sym
   | empty | bool | sum _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ | u _ | el _ =>
       exact .conv (convTmLazy_sound hSig fuel ihTm ihNeut ht0 hu0 h) hAEq.sym

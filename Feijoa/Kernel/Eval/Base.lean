@@ -1168,6 +1168,18 @@ def isNatLit {d n : Nat} : Tm d n → Bool
   | .natLit _ => true
   | _ => false
 
+/-- Whether a literal occurs in `t` along an application spine (`M10.0n`): as the term itself,
+    under `succ` or an annotation, as an argument of an application, or as the base case or
+    scrutinee of a `natRec`. The guard of the conversion hook: syntactic and fuel-free, so it
+    chooses which path computes an answer and never changes one. -/
+def hasLitArg {d n : Nat} : Tm d n → Bool
+  | .natLit _ => true
+  | .succ t => hasLitArg t
+  | .ann t _ => hasLitArg t
+  | .app f a => hasLitArg f || hasLitArg a
+  | .natRec _ z _ m => hasLitArg z || hasLitArg m
+  | _ => false
+
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
 
 mutual

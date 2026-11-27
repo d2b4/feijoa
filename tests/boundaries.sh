@@ -341,6 +341,16 @@ def predS (n : Nat) : Nat := succ (match n with | zero => 0 | succ k => k end)
 theorem skip : predS 2000000 = 2000000 := <i> 2000000
 -- Transport along a constant family returns a literal whole, whatever its value.
 theorem coeLit : PathP (_. Nat) (coe (_. Nat) 0 1 2000) 2000 := <i> 2000
+-- Defined functions over literals are unfolded to their recursion, which is then computed: both
+-- sides computed, a result of 0 or 1, and add's closed form (its step adds one per unit).
+theorem mulZero : mul 500 0 = 0 := <i> 0
+theorem powOne : nat_pow 1 300 = 1 := <i> 1
+theorem both : mul 32 32 = nat_pow 2 10 := <i> mul 32 32
+theorem addBig : add 1500000 1 = 1500001 := <i> 1500001
+theorem pow64 : nat_pow 2 64 = 18446744073709551616 := <i> 18446744073709551616
+-- A literal argument against an expensive one, where the comparison falls back to unfolding K.
+def K (n : Nat) : Nat := 7
+theorem kfall (p : Path Nat (K 2) 7) : Path Nat (K (nat_pow 2 21)) 7 := p
 -- Digits in dimension and level slots keep their meaning.
 theorem ends (p : Path Nat 0 1) : Path Nat (p @ 0) (p @ 1) := <i> p @ i
 def idU (A : U 0) : U 0 := A
@@ -380,15 +390,20 @@ set -e
 grep -q '"code":"UNEXPECTED_CHAR"' "$lit/typo.err" || fail "unexpected diagnostic for 2n: $(cat "$lit/typo.err")"
 # The literal evaluator's budget is litBudget fuel = fuel * 1024 iterations, for the conversion
 # fuel left at that comparison: about 1023 * 1024 = 1,047,552 at a top-level path endpoint under the
-# default --fuel 1024, less under nested conversion. add recurses on its first argument once per
-# unit, so 1,500,000 units exceed the default budget and fit at --fuel 2048. The verdict is
-# OUT_OF_FUEL, deterministic, never a different answer.
+# default --fuel 1024, less under nested conversion. inspect's step inspects its recursive result,
+# so neither shortcut applies and it is iterated once per unit: 1,500,000 units exceed the default
+# budget and fit at --fuel 2048. The verdict is OUT_OF_FUEL, deterministic, never a different answer.
 cat > "$lit/Budget.fj" <<'FJ'
 module Budget
 
 import Foundations.Naturals
 
-theorem far : add 1500000 1 = 1500001 := <i> 1500001
+def inspect (n : Nat) : Nat :=
+  match n with
+  | zero => 0
+  | succ k => match inspect k with | zero => 1 | succ j => succ (succ j) end
+  end
+theorem far : inspect 1500000 = 1500000 := <i> 1500000
 FJ
 set +e
 "$feijoa_bin" check --json --root lib "$lit/Budget.fj" > /dev/null 2> "$lit/budget.err"

@@ -142,44 +142,59 @@ evalNatLit fuel S Φ Γ t    : CheckOutcome (Option Nat)           -- litAll at 
 
 - `natLit k` is `k`. `zero` is `0`. A syntactic chain `succ^j u` is `j + (value of u)`; the chain
   is counted by a structural loop, so hand-written unary numerals cost no fuel.
-- `natRec C z s m`, where the motive `C` is the constant type `Nat`: evaluate `m` to `n` (first,
-  so that a neutral scrutinee stops the evaluation before `z` is computed), then `z`, then
-  iterate `r₀ = value of z`, `r_{i+1} = value of s[natLit i, natLit r_i]` for `i < n`. The
-  iteration is a tail-recursive loop over `n` that costs one unit of `budget` per step and no
-  fuel. Each body is evaluated with `fuel − 1`.
-- **A step that ignores its recursive result** is evaluated once. When `n = k + 1` and
-  `s[natLit k, natRec C z s (natLit k)]` is the same term as `s[natLit k, natLit 0]`, the value
-  is that of `s[natLit k, natLit 0]`, and `z` is not evaluated. This covers a predecessor and a
-  `match` on a literal whose branches do not recurse. The test compares two substitution
-  results, so it needs no occurrence check and does not depend on fuel; soundness is
-  `natRec_succ` followed by that equality.
+- `natRec C z s m`, where the motive `C` is the constant type `Nat`: evaluate `m` to `n` first,
+  so that a neutral scrutinee stops the evaluation before `z` is computed. Then, by the shape
+  of the step `s` (`litRec`):
+  - **A step `succ^c ih`** adds `c` per unit, so the value is `value of z + c · n`, with no
+    iteration. `add` is such a recursion. The closed form is proved by induction on `n`
+    (`natRec_succIter_sound`). `c = 0`, a step that returns its recursive result, gives `z`.
+  - **A step that ignores its recursive result** is evaluated once. When `n = k + 1` and
+    `s[natLit k, natRec C z s (natLit k)]` is the same term as `s[natLit k, natLit 0]`, the
+    value is that of `s[natLit k, natLit 0]`, and `z` is not evaluated. This covers a
+    predecessor and a `match` on a literal whose branches do not recurse. The test compares
+    two substitution results, so it needs no occurrence check and does not depend on fuel;
+    soundness is `natRec_succ` followed by that equality. It runs once per `natRec`, before
+    any iteration.
+  - **Any other step** is iterated: `r₀ = value of z`, `r_{i+1} = value of s[natLit i, natLit r_i]`
+    for `i < n`. The iteration is a tail-recursive loop over `n` that costs one unit of
+    `budget` per step and no fuel. Each body is evaluated with `fuel − 1`.
+- **A constant, an annotation, or an application** whose head reduces to a λ takes one head
+  step (δ, the annotation rule, or β after `whnfTm` of the head) and is evaluated again. A
+  definition such as `mul` therefore unfolds to its `natRec`, which the cases above compute;
+  `whnfTm` would instead unroll that `natRec` lazily, one fuel level per recursive call. An
+  application whose head is not a λ after `whnfTm`, and a constant that does not unfold, give
+  `.ok none`.
 - Anything else is put in weak-head normal form with `whnfTm fuel` and examined once more.
   A neutral, a `natRec` whose motive is not `Nat`, or any non-numeral head gives `.ok none`.
 - Exhausting `fuel` or `budget` gives `.outOfFuel .whnf`.
 
 Because the iteration substitutes the numeral `natLit r_i` for the recursive call, nesting
 depth is the nesting of definitions (three for `nat_pow` over `mul` over `add`), not the size
-of a number. `nat_pow 2 10` takes about two thousand iterations. The cost is `O(value)` for
-`add`, `O(n·m)` for `mul`, and so on: arithmetic is unary in time but not in depth or space.
+of a number. Iterations: `add` none; `mul n m` one per unit of `n`; `nat_pow n m` one per unit
+of `m`, plus `n` for each `mul`, so `nat_pow 2 64` takes 192. A recursion whose step is neither
+additive nor ignoring is unary in time, though not in depth or space.
 
-**Where it is used.** In `convTmDirectCore`, when the type reduces to `Nat` and at least one
-side, as given, is a literal: both sides are put in weak-head normal form once and evaluated
-with `budget = litBudget fuel := fuel × 1024`. Here `fuel` is the conversion fuel left at that
-comparison: about `1024 × --fuel` for a top-level equation (`1023 × 1024` at a path endpoint
-under the default `--fuel 1024`), and less when the comparison sits inside conversion at other
-types (η for `Σ` and `Π`, path endpoints, the canonical `succ` case). Two values decide the
-comparison (equal numbers give `true`, different numbers `false`); `.ok none` on either side
-falls back to the canonical comparison of the two normal forms already computed, so the
-fallback repeats no reduction; `.outOfFuel` is returned. A comparison with no literal side
-takes the existing lazy path, which the hook receives as a thunk so that it runs only then.
-The canonical case `natLit (k+1)` against `succ u` reaches this
-hook again through its recursive call, so a literal produced by reduction is also handled.
+**Where it is used.** In `convTmDirectCore`, when the type reduces to `Nat` and a literal
+occurs along the application spine of either side (`hasLitArg`: the term itself, under `succ`
+or an annotation, an argument of an application, or the base case or scrutinee of a
+`natRec`). Both sides are evaluated as given, with `budget = litBudget fuel := fuel × 1024`.
+They are not put in weak-head normal form first, since `whnfTm` would unroll a `natRec` over
+a literal lazily before the evaluator could compute it. Here `fuel` is the conversion fuel
+left at that comparison: about `1024 × --fuel` for a top-level equation (`1023 × 1024` at a
+path endpoint under the default `--fuel 1024`), and less when the comparison sits inside
+conversion at other types (η for `Σ` and `Π`, path endpoints, the canonical `succ` case). Two
+values decide the comparison (equal numbers give `true`, different numbers `false`); `.ok none`
+on either side falls back to the existing lazy path, which the hook receives as a thunk so that
+it runs only then; `.outOfFuel` is returned. The fallback reduces the terms again, from the
+start: the evaluator does not hand back what it reduced. The canonical case `natLit (k+1)`
+against `succ u` reaches this hook again through its recursive call, so a literal produced by
+reduction is also handled.
 
 Two consequences follow from that guard:
 
 1. **No change for files without literals.** A term with no `natLit` never reaches the
-   evaluator, and every other new case needs a literal to fire. A file with no literal is
-   checked by exactly the same computation as before.
+   evaluator, and every other new case needs a literal to fire. A file with no literal gets
+   the same answers from the same computation as before, plus the syntactic scan of the guard.
 2. **Deterministic work on literals.** The evaluator's loop is bounded by `litBudget fuel`, so
    arithmetic on literals is the first part of the kernel bounded in work as well as depth.
    The general step budget of `D10` stays open.
@@ -271,18 +286,22 @@ print a literal in decimal and leave `succ` chains as written.
   `(nat_pow 3 4, nat_pow 2 10) = (81, 1024)`. The unary numerals of `lib/` become literals
   (`Foundations.Naturals` and the ports `NatArithmetic`, `NatPow`, `NatDivides` and `Cantor`),
   and their ledger rows are re-reviewed.
-- `tests/boundaries.sh`, block `D10`: the full example at the default fuel; the false
+- `tests/boundaries.sh`, block `[M10.0n]`: the full example at the default fuel; the false
   `nat_pow 2 10 = 1023` rejected with the code a false path endpoint gets; a literal against a
   unary chain and against `succ` of a literal; a value above `2^64`; a step that ignores its
-  recursive result over `2000000`; `coe` at `Nat` on `2000`; `p @ 0`, `p @ 1`, `U 0` and
-  `.{0}` unchanged, in `V2` and in the `--v1-strict` recheck; `2n` rejected as
-  `UNEXPECTED_CHAR`; and a computation past `litBudget` reported as `OUT_OF_FUEL` at the
-  default fuel and accepted with more fuel.
+  recursive result over `2000000`; `coe` at `Nat` on `2000`; defined functions over literals
+  (`mul 500 0`, `nat_pow 1 300`, `mul 32 32 = nat_pow 2 10`, `add 1500000 1`,
+  `nat_pow 2 64`), and a literal argument against an expensive one under a function that
+  ignores it; `p @ 0`, `p @ 1`, `U 0` and `.{0}` unchanged, in `V2` and in the `--v1-strict`
+  recheck; `2n` rejected as `UNEXPECTED_CHAR`; and a recursion that inspects its recursive
+  result past `litBudget`, reported as `OUT_OF_FUEL` at the default fuel and accepted with more
+  fuel.
 - `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
   `1` at the boundary `n = 0`), adding a literal above `2^64` (`2^64 + 1`), and returning a
   value of the type family `Tup 2`.
 - `FeijoaTests`: evaluator and conversion results by `#guard`, the budget boundary on both sides,
-  a step that ignores its recursive result, and `fhcom` under an empty face (`Core.lean`); the
+  the closed form of an additive step, a step that ignores its recursive result, both sides
+  computed over literals, and `fhcom` under an empty face (`Core.lean`); the
   `V1` lexer's token boundary (`Negative.lean`); acceptance, rejection, the dimension and level
   slots, a validator pair whose `V1` statement writes `succ 2` for the source's `3`, and the `V2`
   lexer's token boundary (`V2.lean` §48). The `V1` parser's slots are exercised by the
@@ -293,15 +312,18 @@ print a literal in decimal and leave `succ` chains as written.
 ## 10. Open questions and later stages
 
 - **Primitive arithmetic (Option C).** If library arithmetic on large values becomes the cost
-  that matters (`mul` of two six-digit numbers takes `10^12` iterations and stops at the
-  budget), a declaration-to-primitive binding with host arithmetic can be added on top of
-  `natLit` without changing its rules.
+  that matters, a declaration-to-primitive binding with host arithmetic can be added on top of
+  `natLit` without changing its rules. Today `mul n m` iterates once per unit of `n`, and each
+  iteration unfolds `add` again: `mul 1000000 3` checks in about 11 s, and `mul 1100000 3`
+  stops at the default budget.
 - **Motive recognition.** The evaluator accelerates only the motive written `Nat`. A motive
-  `El (cNat l)` or one that reduces to `Nat` takes the lazy path; it is sound, only slower.
+  `El (cNat l)` or one that reduces to `Nat` takes the lazy path, which is depth-bounded like
+  unary numerals: past about `--fuel` units it stops with `OUT_OF_FUEL`.
 - **Kan operations under a satisfiable face.** `fhcom` at `Nat` returns a literal cap whole only
   under an empty face (§6.1), which is what `coe` and `transport` at a constant family produce.
   When the tube also reduces to the same literal, the same induction on `k` would justify the
-  shortcut. It is not implemented, so such an `hcom` still reads the cap one `succ` per level.
+  shortcut. It is not implemented, so such an `hcom` still reads the cap one `succ` per level
+  and stops with `OUT_OF_FUEL` past about `--fuel`.
 - **The step that ignores its recursive result** is recognized by comparing two substitution
   results (§6.2). A step that uses the result only in a branch it does not take (for example
   under a `boolRec` on a constant) is still iterated.

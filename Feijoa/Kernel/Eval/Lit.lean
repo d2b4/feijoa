@@ -65,7 +65,25 @@ def litRecIter {d n : Nat} (ev : Nat → Tm d n → LitResult) (z : Tm d n) (s :
 def litAdd (j : Nat) (o : LitResult) : LitResult :=
   o.map (Option.map fun p => (p.1 + j, p.2))
 
-/-- The evaluator on a term with no leading `succ`, given the evaluator `ev` one fuel level down. -/
+/-- `natRec Nat z s` over the value `cnt` (design note §6.2). A step `succ^c ih` adds `c` per unit,
+    so the value is `z + c * cnt` with no iteration (`add` is such a recursion). A step that
+    ignores its recursive result (`match` without recursion) is evaluated once: substituting the
+    recursive call or `0` for it gives the same term. Any other step is iterated. -/
+def litRec {d n : Nat} (ev : Nat → Tm d n → LitResult) (z : Tm d n) (s : Tm d (n + 2))
+    (cnt b : Nat) : LitResult :=
+  if (peelSucc 0 s).2 = .var 0 then litAdd ((peelSucc 0 s).1 * cnt) (ev b z)
+  else
+    match cnt with
+    | 0 => litRecIter ev z s 0 b
+    | k + 1 =>
+        if s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) = s.tsubst2 (.natLit k) (.natLit 0)
+        then ev b (s.tsubst2 (.natLit k) (.natLit 0))
+        else litRecIter ev z s (k + 1) b
+
+/-- The evaluator on a term with no leading `succ`, given the evaluator `ev` one fuel level down.
+    A constant, an annotation, or an application whose head reduces to a λ takes one head step and
+    is evaluated again by `ev`. A `natRec` with motive `Nat` that a definition unfolds to therefore
+    reaches `litRec`, where `whnfTm` would unroll it lazily, one fuel level per step. -/
 def litHead (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (ev : Nat → Tm d n → LitResult) (b : Nat) : Tm d n → LitResult
   | .natLit k => .ok (some (k, b))
@@ -73,13 +91,17 @@ def litHead (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
   | .natRec .nat z s m =>
       (ev b m).bind fun
         | none => .ok none
-        | some (0, b1) => litRecIter ev z s 0 b1
-        | some (k + 1, b1) =>
-            -- A step that ignores its recursive result (`match` without recursion) is evaluated
-            -- once: substituting the recursive call or `0` for it gives the same term.
-            if s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) = s.tsubst2 (.natLit k) (.natLit 0)
-            then ev b1 (s.tsubst2 (.natLit k) (.natLit 0))
-            else litRecIter ev z s (k + 1) b1
+        | some (cnt, b1) => litRec ev z s cnt b1
+  | .const c ls =>
+      match S.lookup c with
+      | some ⟨_, .defDecl body, u⟩ =>
+          if ls.length = u then ev b (body.lsubst ls).closedShift else .ok none
+      | _ => .ok none
+  | .ann e _ => ev b e
+  | .app f a =>
+      (whnfTm fuel true S Φ Γ f).bind fun
+        | .lam _ body => ev b (body.tsubst1 a)
+        | _ => .ok none
   | t =>
       (whnfTm fuel true S Φ Γ t).bind fun
         | .natLit k => .ok (some (k, b))
@@ -198,6 +220,90 @@ theorem litRecIter_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
       have hloop := litIter_sound hev hz hs cnt 0 r0 b2 r b' h0 h
       rwa [Nat.zero_add] at hloop
 
+theorem succIter_tsubst {d m n : Nat} (γ : TSub d m n) :
+    ∀ (c : Nat) (t : Tm d n), (succIter c t).tsubst γ = succIter c (t.tsubst γ)
+  | 0, _ => rfl
+  | c + 1, t => by simp only [succIter, Tm.tsubst, succIter_tsubst γ c t]
+
+/-- An additive recursion has a closed form: `natRec Nat z (succ^c ih) cnt ≡ z + c * cnt`. -/
+theorem natRec_succIter_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d}
+    {Γ : Ctx d n} {z : Tm d n} {r0 c : Nat} (hz : HasType S Φ Γ z .nat)
+    (hzv : TmEq S Φ Γ z (.natLit r0) .nat)
+    (hs : HasType S Φ (.snoc (.snoc Γ .nat) .nat) (succIter c (.var 0)) .nat) :
+    ∀ cnt : Nat, TmEq S Φ Γ (.natRec .nat z (succIter c (.var 0)) (.natLit cnt))
+      (.natLit (r0 + c * cnt)) .nat
+  | 0 => by
+      have hΓ := hz.ctxWf
+      have hC : TyWf S Φ (.snoc Γ .nat) .nat := .nat (.snoc hΓ (.nat hΓ))
+      have h0 : TmEq S Φ Γ (.natRec .nat z (succIter c (.var 0)) (.natLit 0)) (.natLit r0) .nat :=
+        ((TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_zero hΓ)).trans
+          (TmEq.natRec_zero hC hz hs)).trans hzv
+      simpa using h0
+  | cnt + 1 => by
+      have hΓ := hz.ctxWf
+      have hC : TyWf S Φ (.snoc Γ .nat) .nat := .nat (.snoc hΓ (.nat hΓ))
+      have hk : HasType S Φ Γ (.natLit cnt) .nat := .natLit cnt hΓ
+      -- natRec (cnt+1) ≡ natRec (succ cnt) ≡ succ^c (natRec cnt) ≡ succ^c (r0 + c * cnt)
+      have h1 : TmEq S Φ Γ (.natRec .nat z (succIter c (.var 0)) (.natLit (cnt + 1)))
+          (.natRec .nat z (succIter c (.var 0)) (.succ (.natLit cnt))) .nat :=
+        .natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_succ cnt hΓ)
+      have h2 : TmEq S Φ Γ (.natRec .nat z (succIter c (.var 0)) (.succ (.natLit cnt)))
+          ((succIter c (.var 0)).tsubst2 (.natLit cnt)
+            (.natRec .nat z (succIter c (.var 0)) (.natLit cnt))) .nat :=
+        .natRec_succ hC hz hs hk
+      have hsub : (succIter c (.var 0)).tsubst2 (.natLit cnt)
+            (.natRec .nat z (succIter c (.var 0)) (.natLit cnt)) =
+          succIter c (.natRec .nat z (succIter c (.var 0)) (.natLit cnt)) := by
+        simp only [Tm.tsubst2, succIter_tsubst]; rfl
+      rw [hsub] at h2
+      obtain ⟨_, hval⟩ := succIter_sound hSig c (h2.hasTypes hSig).2
+      have h3 := hval (natRec_succIter_sound hSig hz hzv hs cnt)
+      rw [show r0 + c * (cnt + 1) = r0 + c * cnt + c by rw [Nat.mul_succ]; omega]
+      exact h1.trans (h2.trans h3)
+
+theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {ev : Nat → Tm d n → LitResult} (hev : LitSound S Φ Γ ev) {z : Tm d n} {s : Tm d (n + 2)}
+    (hC : TyWf S Φ (.snoc Γ .nat) .nat)
+    (hz : HasType S Φ Γ z .nat) (hs : HasType S Φ (.snoc (.snoc Γ .nat) .nat) s .nat)
+    {cnt b r b' : Nat} (h : litRec ev z s cnt b = .ok (some (r, b'))) :
+    TmEq S Φ Γ (.natRec .nat z s (.natLit cnt)) (.natLit r) .nat := by
+  have hΓ := hz.ctxWf
+  unfold litRec at h
+  by_cases hadd : (peelSucc 0 s).2 = .var 0
+  · simp only [hadd, ↓reduceIte, litAdd] at h
+    obtain ⟨o, hz_ok, hmap⟩ := CheckOutcome.map_ok h
+    cases o with
+    | none => cases hmap
+    | some p =>
+        obtain ⟨r0, b2⟩ := p
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hmap
+        obtain ⟨rfl, -⟩ := hmap
+        obtain ⟨i, hi1, hi2⟩ := peelSucc_spec 0 s
+        rw [hadd] at hi2
+        rw [hi1, Nat.zero_add]
+        subst hi2
+        exact natRec_succIter_sound hSig hz (hev hz hz_ok) hs cnt
+  · simp only [hadd, ↓reduceIte] at h
+    cases cnt with
+    | zero => exact litRecIter_sound hev hC hz hs h
+    | succ k =>
+        dsimp only at h
+        split at h
+        · rename_i hind
+          -- natRec (k+1) ≡ natRec (succ k) ≡ s[k, natRec k], which is s[k, 0] as a term
+          have hk : HasType S Φ Γ (.natLit k) .nat := .natLit k hΓ
+          have h1 : TmEq S Φ Γ (.natRec .nat z s (.natLit (k + 1)))
+              (.natRec .nat z s (.succ (.natLit k))) .nat :=
+            .natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_succ k hΓ)
+          have h2 : TmEq S Φ Γ (.natRec .nat z s (.succ (.natLit k)))
+              (s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k))) .nat :=
+            .natRec_succ hC hz hs hk
+          rw [hind] at h2
+          have hbody : HasType S Φ Γ (s.tsubst2 (.natLit k) (.natLit 0)) .nat :=
+            HasType.tsubst2 (C := .nat) hΓ hs hk (.natLit 0 hΓ)
+          exact h1.trans (h2.trans (hev hbody h))
+        · exact litRecIter_sound hev hC hz hs h
+
 theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d}
     {Γ : Ctx d n} {ev : Nat → Tm d n → LitResult} (hev : LitSound S Φ Γ ev) :
     LitSound S Φ Γ (litHead fuel S Φ Γ ev) := by
@@ -219,26 +325,40 @@ theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
     | none => cases h
     | some p1 =>
         obtain ⟨cnt, b1⟩ := p1
-        have hmEq := hev hm hm_ok
-        cases cnt with
-        | zero => exact (hcong hmEq).trans (litRecIter_sound hev hC hz' hs' h)
-        | succ k =>
-            dsimp only at h
-            split at h
-            · rename_i hind
-              -- natRec (k+1) ≡ natRec (succ k) ≡ s[k, natRec k], which is s[k, 0] as a term
-              have hk : HasType S Φ Γ (.natLit k) .nat := .natLit k hΓ
-              have h1 : TmEq S Φ Γ (.natRec .nat z s (.natLit (k + 1)))
-                  (.natRec .nat z s (.succ (.natLit k))) .nat :=
-                .natRec_cong hC (.refl hC) (.refl hz') (.refl hs') (.natLit_succ k hΓ)
-              have h2 : TmEq S Φ Γ (.natRec .nat z s (.succ (.natLit k)))
-                  (s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k))) .nat :=
-                .natRec_succ hC hz' hs' hk
-              rw [hind] at h2
-              have hbody : HasType S Φ Γ (s.tsubst2 (.natLit k) (.natLit 0)) .nat :=
-                HasType.tsubst2 (C := .nat) hΓ hs' hk (.natLit 0 hΓ)
-              exact (hcong hmEq).trans (h1.trans (h2.trans (hev hbody h)))
-            · exact (hcong hmEq).trans (litRecIter_sound hev hC hz' hs' h)
+        exact (hcong (hev hm hm_ok)).trans (litRec_sound hSig hev hC hz' hs' h)
+  · rename_i c ls
+    obtain ⟨decl, hc, hlen, hTyEq⟩ := ht.inv_const hSig
+    rw [hc] at h
+    cases decl with
+    | mk A kind u =>
+        cases kind with
+        | defDecl body =>
+            simp only [hlen, ↓reduceIte] at h
+            have hstep : TmEq S Φ Γ (.const c ls) (body.lsubst ls).closedShift .nat :=
+              .conv (.const_delta hΓ hc hlen) hTyEq
+            exact hstep.trans (hev (hstep.hasTypes hSig).2 h)
+        | opaqueDecl _ => cases h
+        | axiomDecl => cases h
+  · rename_i e A
+    obtain ⟨hA, he, hTyEq⟩ := ht.inv_ann hSig
+    have hstep : TmEq S Φ Γ (.ann e A) e .nat := .conv (.ann_beta hA he) hTyEq
+    exact hstep.trans (hev (hstep.hasTypes hSig).2 h)
+  · rename_i f a
+    obtain ⟨f', hf_ok, h⟩ := CheckOutcome.bind_ok h
+    obtain ⟨A, B, hf, ha, hTyEq⟩ := ht.inv_app hSig
+    obtain ⟨hfEq, hf'⟩ := whnfTm_sound hSig fuel true hf hf_ok
+    have hCong : TmEq S Φ Γ (.app f a) (.app f' a) .nat := .conv (.app_cong hfEq (.refl ha)) hTyEq
+    split at h
+    · rename_i A' body
+      obtain ⟨B', hA', hbody, hPiEq⟩ := hf'.inv_lam hSig
+      obtain ⟨hA'A, hB'B⟩ := hPiEq.pi_inj hSig
+      have ha' : HasType S Φ Γ a A' := .conv ha hA'A.sym
+      have hBeta : TmEq S Φ Γ (.app (.lam A' body) a) (body.tsubst1 a) (B'.tsubst1 a) :=
+        .pi_beta hA' hbody ha'
+      have hBConv : TyEq S Φ Γ (B'.tsubst1 a) .nat := (hB'B.tsubst1 hΓ ha').trans hTyEq
+      have hstep : TmEq S Φ Γ (.app f a) (body.tsubst1 a) .nat := hCong.trans (.conv hBeta hBConv)
+      exact hstep.trans (hev (hstep.hasTypes hSig).2 h)
+    · cases h
   · obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
     obtain ⟨ht1Eq, ht1⟩ := whnfTm_sound hSig fuel true ht ht1_ok
     split at h
@@ -364,6 +484,22 @@ theorem litRecIter_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult}
           rw [h]
           exact litIter_mono hev s cnt 0 r0 d1 d2 hd
 
+theorem litRec_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂)
+    (z : Tm d n) (s : Tm d (n + 2)) (cnt : Nat) {b₁ b₂ : Nat} (hb : b₁ ≤ b₂) :
+    LitLe (litRec ev₁ z s cnt b₁) (litRec ev₂ z s cnt b₂) := by
+  unfold litRec
+  by_cases hadd : (peelSucc 0 s).2 = .var 0
+  · simp only [hadd, ↓reduceIte]; exact LitLe.add _ (hev z hb)
+  · simp only [hadd, ↓reduceIte]
+    cases cnt with
+    | zero => exact litRecIter_mono hev z s 0 hb
+    | succ k =>
+        dsimp only
+        by_cases hind : s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) =
+            s.tsubst2 (.natLit k) (.natLit 0)
+        · simp only [hind, ↓reduceIte]; exact hev _ hb
+        · simp only [hind, ↓reduceIte]; exact litRecIter_mono hev z s (k + 1) hb
+
 theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat} (Φ : FaceCtx d)
     (Γ : Ctx d n) {ev₁ ev₂ : Nat → Tm d n → LitResult} (hev : LitMono ev₁ ev₂) :
     LitMono (litHead f₁ S Φ Γ ev₁) (litHead f₂ S Φ Γ ev₂) := by
@@ -386,15 +522,35 @@ theorem litHead_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Na
             intro h
             obtain ⟨c2, hc, h⟩ := h
             rw [h]
-            simp only [CheckOutcome.bind]
-            cases cnt with
-            | zero => exact litRecIter_mono hev z s 0 hc
-            | succ k =>
-                dsimp only
-                by_cases hind : s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) =
-                    s.tsubst2 (.natLit k) (.natLit 0)
-                · simp only [hind, ↓reduceIte]; exact hev _ hc
-                · simp only [hind, ↓reduceIte]; exact litRecIter_mono hev z s (k + 1) hc
+            exact litRec_mono hev z s cnt hc
+  · rename_i c ls
+    cases S.lookup c with
+    | none => rfl
+    | some e =>
+        obtain ⟨A, kind, u⟩ := e
+        cases kind with
+        | defDecl body =>
+            dsimp only
+            split
+            · exact hev _ hb
+            · rfl
+        | opaqueDecl _ => rfl
+        | axiomDecl => rfl
+  · exact hev _ hb
+  · rename_i f a
+    have hw := whnfTm_mono hle true S Φ Γ f
+    revert hw
+    cases whnfTm f₁ true S Φ Γ f with
+    | outOfFuel _ => intro _; trivial
+    | error e => intro h; simp only [OutcomeLe] at h; rw [h]; rfl
+    | ok f' =>
+        intro h
+        simp only [OutcomeLe] at h
+        rw [h]
+        simp only [CheckOutcome.bind]
+        split
+        · exact hev _ hb
+        · rfl
   · have hw := whnfTm_mono hle true S Φ Γ t
     revert hw
     cases whnfTm f₁ true S Φ Γ t with

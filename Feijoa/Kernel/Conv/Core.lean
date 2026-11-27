@@ -845,26 +845,25 @@ def convTmLazy (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
           (whnfTm fuel true S Φ Γ u1).bind fun u2 =>
             convTmCanon fuel S ctm cneut Φ Γ t2 u2 A'
 
-/-- Literal comparison at `Nat` (`M10.0n`, design note §6.2). When a side is a literal, both sides
-    are put in weak-head normal form once and evaluated by `evalNatLit`, and their values decide;
-    when either has no value, `canon` compares the two reduced terms, so the fallback does not
-    reduce them again. The step budget is `litBudget fuel` for the `fuel` left at this comparison:
-    about `1024 × --fuel` at a top-level comparison, less under nested conversion (η, path
-    endpoints, the canonical `succ` case). A comparison with no literal side is `k ()` unchanged.
-    `k` is a thunk: compiled Lean evaluates an argument before the call, so a plain argument would
-    run the lazy path, at full fuel, on every comparison the evaluator decides. -/
-def convNatLit (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
-    (canon : Tm d n → Tm d n → CheckOutcome Bool) (t u : Tm d n)
+/-- Literal comparison at `Nat` (`M10.0n`, design note §6.2). When a literal occurs along the
+    application spine of either side (`hasLitArg`), both sides are evaluated by `evalNatLit` as
+    given, and their values decide; when either has no value, `k` (the lazy path) decides. The
+    terms are not put in weak-head normal form first: `whnfTm` would unroll a `natRec` over a
+    literal lazily, one fuel level per step, before the evaluator could iterate it. The step budget
+    is `litBudget fuel` for the `fuel` left at this comparison: about `1024 × --fuel` at a
+    top-level comparison, less under nested conversion (η, path endpoints, the canonical `succ`
+    case). A comparison with no literal is `k ()` unchanged. `k` is a thunk: compiled Lean
+    evaluates an argument before the call, so a plain argument would run the lazy path, at full
+    fuel, on every comparison the evaluator decides. -/
+def convNatLit (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n)
     (k : Unit → CheckOutcome Bool) : CheckOutcome Bool :=
-  if isNatLit t || isNatLit u then
-    (whnfTm fuel true S Φ Γ t).bind fun t1 =>
-      (whnfTm fuel true S Φ Γ u).bind fun u1 =>
-        (evalNatLit fuel S Φ Γ t1).bind fun
-          | some a =>
-              (evalNatLit fuel S Φ Γ u1).bind fun
-                | some b => .ok (decide (a = b))
-                | none => canon t1 u1
-          | none => canon t1 u1
+  if hasLitArg t || hasLitArg u then
+    (evalNatLit fuel S Φ Γ t).bind fun
+      | some a =>
+          (evalNatLit fuel S Φ Γ u).bind fun
+            | some b => .ok (decide (a = b))
+            | none => k ()
+      | none => k ()
   else k ()
 
 def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
@@ -883,7 +882,7 @@ def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn
         convAnd (ctm (φ :: Φ) Γ t u T) fun _ =>
           ctm Φ Γ (.unglue φ e B t) (.unglue φ e B u) B
     | .nat =>
-        convNatLit fuel S Φ Γ (fun t1 u1 => convTmCanon fuel S ctm cneut Φ Γ t1 u1 .nat) t u
+        convNatLit fuel S Φ Γ t u
           (fun _ => convTmLazy fuel S ctm cneut Φ Γ t u .nat)
     | .empty | .bool | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .u _ | .el _ =>
         convTmLazy fuel S ctm cneut Φ Γ t u A'
