@@ -757,6 +757,18 @@ def finishElab (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntr
           let st1 ← env.unify d Φ lctx st ty exp
           .ok (st1, tm, exp)
 
+/-- (Investigation #12, on demand.) When elaboration needs a type in weak head normal form and
+    it is stuck, drain the postponed constraints first; at the fixed point the drain tries the
+    recorded same-head pairs. A drain error other than `.outOfFuel` is left for the final drain
+    to report. -/
+def onDemandDrain (env : ElabEnv) (st : ElabState) : Except V2ElabErr ElabState :=
+  if st.sameHeadCands.isEmpty then .ok st
+  else match drainPostponed env.fuel env.fuel env.mod env.decl env.span env.levelParams env.globals
+      env.mod env.impMods st with
+    | .ok s => .ok s
+    | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+    | .error _ => .ok st
+
 /-! ## 2. Bidirectional Type & Term Elaboration (`elabV2Type` / `elabV2Term`) -/
 
 private def projChainBaseVar? : V2Expr → List Name → Option (Name × List Name)
@@ -1622,6 +1634,9 @@ mutual
               else x
             match expected? with
             | some exp => do
+                let st ← match ← whnf st exp with
+                  | .pi .. => pure st
+                  | _ => onDemandDrain env st
                 let expW ← whnf st exp
                 match expW with
                 | .pi _ _ expA expB => do
@@ -1701,6 +1716,9 @@ mutual
               let (st2, f'', fTy') ←
                 if isNoImpHead f then .ok (st1, f', fTy)
                 else insertImplicits env.fuel env dctx.length Φ lctx st1 f' fTy none
+              let st2 ← match ← whnf st2 fTy' with
+                | .pi .. => pure st2
+                | _ => onDemandDrain env st2
               match ← whnf st2 fTy' with
               | .pi _ _ A B => do
                   let (st3, u', _) ← elabV2Term fuel env dctx Φ lctx st2 u (some A)
