@@ -79,6 +79,9 @@ structure ElabState where
   sawScopeEscape : Bool := false
   allowHoles : Bool := false
   recordedGoals : List OpenGoal := []
+  /-- (Investigation #12.) Same-head pairs whose unfoldings got stuck, kept so that the argument
+      rule can be tried as a last resort when draining makes no more progress. -/
+  sameHeadCands : List PostponedConstraint := []
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
   st.metas.find? (·.id == id)
