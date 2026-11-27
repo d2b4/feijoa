@@ -1,0 +1,140 @@
+# Same-Head Unification: Problem, Literature, and a Proposed Design
+
+Status: **proposal for issue [#12](https://github.com/d2b4/feijoa/issues/12)**, written before any change to the rule. The rule described in [v2-elaborator.md](v2-elaborator.md) (rule 6, milestone `M10.0u`) is unchanged on `main` and in PR #1. The prototypes and measurements below are on the branch `investigate/same-head-12`.
+
+## 1. The problem
+
+`M10.0u` closed defect `D12` with a *same-head rule* in `Feijoa/Frontend/V2/Unify.lean`. When two terms apply the same transparent definition, `f a₁ … aₙ =?= f b₁ … bₙ`, the unifier first compares the unfoldings. If that postpones a new constraint or fails, it unifies the arguments pairwise and keeps the result when it postpones nothing new.
+
+`D12` is the case that needs it:
+
+```
+def IsU (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x
+def opOf {op : Nat -> Nat -> Nat} (h : IsU op) : Nat -> Nat -> Nat := op
+def natU : IsU add := fun x => <i> x
+def two : Nat := opOf natU (succ zero) (succ zero)
+```
+
+`IsU ?op =?= IsU add` unfolds to `?op zero x =?= x`. That is not a pattern (`?op` is applied to `zero`, not to distinct bound variables), so it is postponed, and nothing else mentions `?op`. The rule solves `?op := add`.
+
+The rule is the **first-order approximation**: from `f a ≡ f b` it concludes `a ≡ b`. That conclusion keeps every solution only when `f a ≡ f b` forces `a ≡ b`, and the rule runs exactly when that is in doubt. Three consequences, all pinned in `FeijoaTests/V2.lean` §47:
+
+- **It loses solutions.** In `ShG1` (§47g), `P n := Path Nat (pred n) zero`, so `P zero ≡ P (succ zero)`. `P ?m =?= P zero` gets stuck on `pred ?m`, and the rule commits `?m := zero`. A later argument `q : Path Nat (succ zero) (succ zero)` needs `?m := succ zero`, and the kernel rejects the declaration (`TYPE_MISMATCH`). The unifier before `M10.0u` accepted it.
+- **It depends on order.** With the deciding argument first (`useP q h0`, probe `N3` below), `q` solves `?m` before the rule runs, and the file is accepted.
+- **It chooses silently among solutions.** `IsU op` holds for `add` and for `fun a b => b` alike; the rule picks the one written in the hypothesis. Both type-check, so the kernel recheck cannot tell which was meant, and §47a needs a witness theorem to pin the choice. Soundness is not at stake (every accepted term is rechecked by the verified kernel), but the elaborated *meaning* of a program depends on the heuristic.
+
+`M10.0u` settled the order of "unfold first, arguments after" by measurement (research log, 2026-11-26), without placing the rule in the literature. That is what this note does.
+
+## 2. What the literature does
+
+- **Higher-order unification is undecidable.** Huet showed this for third order (1973) and Goldfarb for second order (1981). Every practical system therefore solves a decidable fragment and postpones or guesses outside it.
+- **Miller's pattern fragment** (Miller 1991): a metavariable applied to distinct bound variables has a most general solution, found by inversion. Feijoa's unifier is a pattern unifier, made face-monotonic for cubical contexts.
+- **Dynamic pattern unification** (Abel and Pientka, TLCA 2011; see also Gundry's thesis, 2013, and the twin-types approach of Gundry and McBride, 2012) extends this to dependent types with postponement. A constraint that is not yet a pattern waits until other constraints instantiate enough metavariables to make it one. The guiding principle, as this note understands these works (see §8), is that the unifier takes only steps that preserve the problem's solutions, so its answer never depends on a guess. Even so, getting those steps right is subtle: Abel's errata for the TLCA paper report that the pruning described there is overzealous and loses solutions.
+- **Coq** uses the first-order approximation as a deliberate heuristic. Ziliani and Sozeau (ICFP 2015; JFP 2017) document Coq's unifier, which tries first-order unification to favour syntactic solutions, and note that a unification problem may have several incomparable solutions.
+- **Lean**'s kernel uses lazy delta reduction: it unfolds definitions guided by their heights, and when both sides apply the same declaration it first compares the arguments. In the kernel, without metavariables, this is only a shortcut before unfolding. How the elaborator's `isDefEq` treats the same step when the arguments contain metavariables was not checked for this note (see §8).
+- **Agda** inverts definitions only where a syntactic analysis shows it is safe. Its *constructor-headedness* analysis (`Agda.TypeChecking.Injectivity`) applies to a function defined by pattern matching whose clauses' right-hand sides start with distinct constructors. A constraint such as `isZero ?X = false` then determines the clause, giving `?X := suc ?Y`. This inverts `f ?x = c …` against a constructor; it is not a same-head rule for `f a = f b`.
+- **Postponement is standard practice.** Elaborators commonly postpone problems they cannot yet solve and resume them when more is known. This note did not verify how Coq or Lean do it (§8). The design in §4 has that shape.
+
+## 3. Where Feijoa stands
+
+The unifier's core (pattern inversion, occurs check, face-monotonic freezing, postponement, `drainPostponed` to a fixed point) is the principled design of §2. The same-head rule is the one step that guesses, and it guesses inside the core, at the moment the unfoldings get stuck. Three facts narrow the options.
+
+1. **"Only for injective definitions" covers nothing the rule does.** If a parameter of `f` occurs in the body only at rigid positions (under type formers and constructors), comparing the unfoldings reaches that position and solves the metavariable there, so the rule adds nothing for it. The rule runs only when the parameter sits under a stuck computation (`pred ?m`, `?op zero x`). Those are exactly the positions where `f` may be non-injective (`ShG1`, `D12`), or injective only for reasons that depend on the context.
+2. **The library depends on the rule.** `lib/Combinatorics/NatDivides.fj` needs it in `nat_divides_mul_l` and `nat_divides_mul_r`. There `NatDivides n m := Sigma (k : Nat) * Path Nat (mul k n) m`, so the implicit `n` of `nat_divides_trans` occurs only under `mul k _`, with `k` bound. The solution there appears to be unique, from how `mul` and `add` compute on bound variables. That is not a property of `NatDivides` itself, and it is not proved. Without the rule the module, and so `lib/Lib.fj`, fails with `UNSOLVED_META`. With the implicits written out (`@nat_divides_trans n m (mul m l) …`) it passes.
+3. **Elaboration sometimes needs the guess early.** When an application's head has a type stuck on an unsolved implicit, elaboration needs a function type at once. Postponing the guess to the end then fails with `NOT_PI` (probes `N1`, `N2` below).
+
+## 4. Proposed design
+
+**(a) Keep unification principled.** Unification proper takes only solution-preserving steps (as now), and the same-head step is removed from it. When the unfoldings get stuck and the pair has the same head, the pair is *recorded*, not solved.
+
+**(b) Guess explicitly and late.** A recorded pair is tried with the first-order approximation only:
+- when `drainPostponed` reaches a fixed point with constraints left (the end of a declaration, or any other drain); or
+- when elaboration is blocked on a type that is stuck: an application whose head's type must be a function, or a lambda checked against an expected type that must be one. The elaborator drains first, which tries the recorded pairs, and looks again.
+
+Pairs are tried oldest first, and a pair whose sides no longer contain a metavariable is dropped. A guess still has to postpone nothing new, as now. This keeps `D12`, `N1` and `N2` (the guess is made when it is needed), and accepts `ShG1` and `N4` (the deciding argument is seen before any guess).
+
+**(c) Report guesses.** When a declaration that used a guess is rejected later (by the unifier or the kernel), the diagnostic names the guess (`?m := zero` from `P ?m =?= P zero`) and the workaround (`@useP (succ zero)`). Today the kernel's `TYPE_MISMATCH` gives no hint of where the wrong value came from.
+
+**(d) Document the residue.** The design still guesses when elaboration is blocked before the deciding argument is seen. Probe `N5` is such a program: `useP3 {m} (h : P m) : Ret2 m` is applied to `h0 : P zero` and then to `q`, where `Ret2 zero := Nat` and `Ret2 (succ k)` is a function type. All four variants measured here, including the unifier before `M10.0u`, reject it with `NOT_PI`, and all four accept `@useP3 (succ zero) h0 q`.
+
+## 5. What to prove in Lean, and what stays empirical
+
+Soundness does not depend on any of this. The elaborator, `Unify.lean` included, is untrusted, and `checkV2CharModules_sound` covers everything it produces. The properties at stake are completeness and predictability. Some of them can be stated and proved.
+
+- **Isolation (cheap).** The solving core never applies the first-order approximation: every assignment it makes comes from pattern inversion or a rigid decomposition, and only the guess step of (b) assigns from a same-head pair. This is a property of the code's structure, provable once the step is separated as in (a).
+- **Solution preservation of the core (milestone-sized).** Each solving step preserves the set of solutions, where a solution is a substitution under which the kernel's conversion accepts both sides. This needs a completeness statement for conversion on the relevant fragment, and is a project of its own. Whether the kernel's existing `L5` completeness theorems, which are about annotated checking, give one has not been checked. It would show that every non-unique choice is made in the guess step.
+- **Pinned counterexamples (cheap).** The rejection of `ShG1` is already pinned by a `#guard`. The equality behind it, `P zero ≡ P (succ zero)` in the kernel, can be stated as a theorem, which shows that the first-order approximation does not preserve solutions.
+- **Uniqueness criteria (open).** A criterion that marks some guesses as *forced* would turn them into solving steps with a proof. Agda-style constructor-headedness is one candidate; the `NatDivides` case, a neutral spine stuck on a bound variable, would need another. Neither is designed yet.
+
+What cannot be proved is whether a heuristic accepts the programs people write. That stays empirical, measured with the probes and the corpus below, but confined to step (b).
+
+## 6. Evidence so far (prototypes on `investigate/same-head-12`)
+
+The four binaries are built from `445cffa`, which is the code on PR #1:
+- *current*: the `M10.0u` rule;
+- *no rule*: `sameHeadRetries := 0`, the unifier before `M10.0u`;
+- *last resort*: (b) at the fixed point only, commit `e16e7e8`;
+- *on demand*: (b) in full, commit `ef1d3c3`.
+
+**Probes.** These are the 16 cases of §47, written out as files, and five new ones:
+- `N1`: a Bool implicit fixed only by the rule decides a result type that must be a function (`Ret b := match b with | true => Nat -> Nat | false => Nat end`), and the result is applied to an argument.
+- `N2`: the same, with a lambda checked against `Ret ?b`.
+- `N3`: `ShG1` with the deciding argument first.
+- `N4`: `ShG1` and a `D12` case in one module.
+- `N5`: the implicit is needed early *and* a later argument decides it (§4 (d)).
+
+| Probe | No rule | Current | Last resort | On demand |
+| --- | --- | --- | --- | --- |
+| `D12` cases `ShA`, `ShB`, `ShC`, `ShH` | `UNSOLVED_META` / `UNSOLVED_LEVEL_META` | ok | ok | ok |
+| `ShG1` (non-injective, later argument decides) | ok | `TYPE_MISMATCH` | ok | ok |
+| `N4` (`ShG1` and `D12` in one module) | `UNSOLVED_META` | `TYPE_MISMATCH` | ok | ok |
+| `N1`, `N2` (implicit needed early) | `NOT_PI` | ok | `NOT_PI` | ok |
+| `N3`, `ShD`, `ShE1`, `ShE2`, `ShF`, `ShG2`, `ShI2`, `ShI3` | ok | ok | ok | ok |
+| `N5` (needed early, decided later) | `NOT_PI` | `NOT_PI` | `NOT_PI` | `NOT_PI` |
+| `ShAf`, `ShDf` (false witnesses) | `UNSOLVED_META` / `PATH_BOUNDARY_MISMATCH` | `PATH_BOUNDARY_MISMATCH` | `PATH_BOUNDARY_MISMATCH` | `PATH_BOUNDARY_MISMATCH` |
+| `ShG3` (ambiguous), `ShI1` (depth 30) | `UNSOLVED_META` | `UNSOLVED_META` | `UNSOLVED_META` | `UNSOLVED_META` |
+
+On demand accepts every probe that any variant accepts. It rejects every probe that the current rule rejects on purpose (the false witnesses, the ambiguous implicit, the depth-30 stuck implicit). `N4` also rules out a whole-file fallback, "the current rule, else no rule": it fails under both.
+
+**Corpus.** Every file in `examples/`, `examples/v2/` and `lib/` (30 files) was checked with `check --json --root lib` and `check --emit-v1 --root lib`; `EckmannHiltonSquares`, about 15 minutes per check, was left out.
+- Last resort and on demand give the same verdict as the current rule on every file, and byte-identical emitted `V1`.
+- No rule fails `lib/Combinatorics/NatDivides.fj` and `lib/Lib.fj`.
+
+**Reproducing.** The probes, the script that writes them and the two runners are in [`docs/experiments/same-head-12/`](../experiments/same-head-12/). Build `feijoa` at four points and copy each binary into one directory as `feijoa.<variant>`:
+- `445cffa` for *current*;
+- this branch with `sameHeadRetries := 0` and `sameHeadLastResort := false` in `Unify.lean` for *no rule*;
+- `e16e7e8` for *last resort*;
+- `ef1d3c3` for *on demand*.
+
+Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from the repository root, `python3 docs/experiments/same-head-12/run_corpus.py <dir>`.
+
+**Not measured yet:**
+- timings (median of five, as in `M10.0u`);
+- `EckmannHiltonSquares`;
+- probes that reach the drains inside tactics and `idRec` (`Tactic.lean`, `Elab.lean`), where on demand may guess before the end of a declaration;
+- the `FeijoaTests` suites, where §47g pins the current rule and fails on both prototypes by design.
+
+## 7. Open questions for the owner
+
+1. Adopt (a)–(c) as the successor of the `M10.0u` rule, pending the measurements above? It changes when the rule commits, not whether it can.
+2. Is (c), naming the guess in diagnostics, wanted independently, even if the rule stays as it is?
+3. Is the solution-preservation proof of §5 worth a milestone of its own now, or later, once the guess step is separated?
+4. Which further corpora should the measurements cover (the remaining Quince files, `M12.2` probes)?
+
+## 8. References and what was checked
+
+Checked through search results only (bibliographic details and the passages quoted above, not the full texts):
+- Abel and Pientka, *Higher-Order Dynamic Pattern Unification for Dependent Types and Records*, TLCA 2011, LNCS 6690, pp. 10–26, and Abel's errata for it (pruning "overzealous and loses solutions").
+- Ziliani and Sozeau, *A Unification Algorithm for Coq Featuring Universe Polymorphism and Overloading*, ICFP 2015, and *A comprehensible guide to a new unifier for CIC including universe polymorphism and overloading*, JFP 27 (2017) e10.
+- Agda's `Agda.TypeChecking.Injectivity` API documentation (constructor-headedness).
+- *Type Checking in Lean 4* (lazy delta reduction and the same-declaration argument check in the kernel).
+- Gundry, *Type Inference, Haskell and Dependent Types*, PhD thesis, Strathclyde, 2013.
+
+Standard results cited from the literature without rereading them: Huet 1973 and Goldfarb 1981 (undecidability), Miller 1991 (patterns).
+
+Not verified, because the hosts were outside this environment's network allowlist: the full texts of the papers above, beyond their abstracts and the passages quoted in search results. In particular:
+- the exact rules of Abel and Pientka's algorithm and their theorems about it;
+- the details of Coq's first-order approximation;
+- how Lean's elaborator (`Lean.Meta.ExprDefEq`) treats a same-head pair whose arguments contain metavariables.
+
+These should be checked against the sources before §2 is relied on in a decision.

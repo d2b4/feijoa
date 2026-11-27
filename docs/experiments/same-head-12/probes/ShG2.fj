@@ -1,0 +1,5 @@
+module ShG2
+def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end
+def P (n : Nat) : U 0 := Path Nat (pred n) zero
+def useP {m : Nat} (h : P m) (p : Path Nat m (succ zero)) : Nat := m
+def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := @useP (succ zero) h0 q

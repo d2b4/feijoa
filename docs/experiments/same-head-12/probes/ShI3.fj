@@ -1,0 +1,3 @@
+module ShI3
+def Box (A : U 0) : U 0 := cSigma (_ : A) * cNat 0
+theorem t : Path (U 0) (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (cNat 0))))))))))))))))))))))))))))))) (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (cNat 0))))))))))))))))))))))))))))))) := <i> (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (Box (cNat 0)))))))))))))))))))))))))))))))

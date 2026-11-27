@@ -530,6 +530,13 @@ A last review of the four fix commits of the re-review round, read by a fresh ag
 - **Owner decisions:** PR #1 lands as one squashed commit. The rules in `lib/README.md`, `PLAN.md` and `docs/testing.md` (one ported file per commit; a commit to `lib/` touches no file under `Feijoa/` or `Main.lean`) now govern how work is developed and reviewed, not how a pull request lands. The docs no longer cite the PR's intermediate commits by hash.
 - **Tooling note:** `find_feijoa_binary` silently falls back to another binary (the repository's build, then `PATH`) when the path it is given does not exist, so a mistyped `--bin` tests a different binary without saying so. Not changed here.
 
+### 2026-11-27 — Issue #12: The Same-Head Rule Is the First-Order Approximation; Prototypes of a Late, Explicit Guess
+
+- **Question (owner, 2026-11-27):** the `M10.0u` same-head rule was tuned by measurement; what does the unification literature say, and what should be proved rather than measured? Design note: [docs/design/same-head-unification.md](design/same-head-unification.md).
+- **Finding:** the rule is the first-order approximation, a known heuristic (Coq uses it deliberately), not a solution-preserving step of dynamic pattern unification. `§47g` is its textbook failure. Restricting it to injective definitions covers nothing it does, since it runs only where the argument sits under a stuck computation. The library depends on it in `NatDivides` (`nat_divides_mul_l`, `nat_divides_mul_r`).
+- **Prototypes** (branch `investigate/same-head-12`, not on `main`): record the pair instead of guessing, and guess at a drain's fixed point (*last resort*, `e16e7e8`), or also when elaboration is blocked on a stuck type (*on demand*, `ef1d3c3`). On 21 probes, on demand accepts everything any variant accepts, including `ShG1` and both "needed early" probes, and rejects every probe the current rule rejects on purpose. On the 30 corpus files, both prototypes give the current rule's verdicts and byte-identical emitted `V1`. Timings, `EckmannHiltonSquares` and the drains inside tactics are not yet measured.
+- **Not verified:** the papers' full texts were outside the network allowlist; the note lists what was checked only through search results.
+
 ### 2026-11-27 — PR #1 Re-Review: The Agent Tools Load What Batch Loads; One Offer Rule; Headers Read as Tokens
 
 A re-review of the PR after its third review round, and the reviewer's notes on it, found that the agent tools could still accept what batch refuses, and the other way round. Each case below was reproduced with the built binary first, and each new check fails on the code before its fix.

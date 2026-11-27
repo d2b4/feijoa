@@ -1,0 +1,7 @@
+module ShH
+def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end
+def IsUL.{u} (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x
+def natU : IsUL.{0} add := fun x => <i> x
+def opOfL.{u} {op : Nat -> Nat -> Nat} (h : IsUL.{u} op) : Nat -> Nat -> Nat := op
+def two : Nat := opOfL natU (succ zero) (succ zero)
+theorem w : two = succ (succ zero) := <i> succ (succ zero)
