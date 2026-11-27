@@ -28,6 +28,15 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-27 — `M10.0n` Design: Numeric Literals as a Core Value With a Verified Evaluator (Issue #9)
+
+- **Owner input:** issue #9 is scheduled now, ahead of `M10.1`, as design plus every stage in one pull request.
+- **Baseline on `main`:** `nat_pow 2 10 = 1024` in unary numerals over `lib/Foundations/Naturals` stops with `OUT_OF_FUEL` (whnf) at the default `--fuel 1024` after 1.6 s and checks at `--fuel 4096` in 6.0 s; the file is 14.5 kB. Conversion peels one `succ` per recursive call, so the fuel needed grows with the number.
+- **What the library's arithmetic elaborates to:** `--emit-v1` on `add` gives `natRec (_m2. Nat) m (k _ih2. succ _ih2) n`, so the motive is literally `Nat`. An evaluator that iterates `natRec` with motive `Nat` over a literal therefore applies to `add`, `mul` and `nat_pow` as written, with no primitive bound to a library name.
+- **Proof route checked before choosing:** the evaluator replaces a recursive call by its numeral inside the step body, which needs substitution to respect equality. `HasType.tsubst_cong` and `SubEq.pair2` (`Feijoa/Rules/Inversion/CtxCong.lean`) already give that, so the declarative system gains only the typing rule and two equations.
+- **Monotonicity constraint found:** `convTm_mono` is pinned. An evaluator that fell back to the lazy path when its budget ran out could answer `false` at one fuel and `true` at a larger one, so budget exhaustion is `OUT_OF_FUEL` instead.
+- **Decision:** [ADR-20](decisions.md#adr-20-numeric-literals-as-a-core-value-with-a-verified-evaluator); specification in [design/numerals.md](design/numerals.md).
+
 ### 2026-11-27 — PR #1 Pre-Merge Review: Root Files Recognized However the Client Names Them; What Still Differs From Batch
 
 A last review of the four fix commits of the re-review round, read by a fresh agent, reproduced one regression and three older gaps; each was reproduced here too, on the build before and after the fix.
