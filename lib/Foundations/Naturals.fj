@@ -162,7 +162,7 @@ def mul (n m : Nat) : Nat :=
 -- `nat_pow n m` is `n` to the power `m`, by recursion on the exponent as in Coq-HoTT.
 def nat_pow (n m : Nat) : Nat :=
   match m with
-  | zero => succ zero
+  | zero => 1
   | succ k => mul n (nat_pow n k)
   end
 
@@ -223,7 +223,7 @@ theorem leq_mul_mono_l (a : Nat) : Pi (b c : Nat) -> leq a b -> leq (mul a c) (m
   end
 
 theorem lt_zero_add_l (p q : Nat) (h : lt zero p) : lt zero (add p q) :=
-  leq_trans (succ zero) p (add p q) h (leq_add_r p q)
+  leq_trans 1 p (add p q) h (leq_add_r p q)
 
 -- Coq-HoTT's `nat_mul_r_strictly_monotone`: multiplying on the right by a positive number.
 theorem nat_mul_r_strictly_monotone (k : Nat) (hk : lt zero k) (n : Nat) :
@@ -241,13 +241,13 @@ theorem nat_mul_r_strictly_monotone (k : Nat) (hk : lt zero k) (n : Nat) :
       end
   end
 
-theorem nat_mul_one_r (n : Nat) : mul n (succ zero) = n :=
+theorem nat_mul_one_r (n : Nat) : mul n 1 = n :=
   match n with
   | zero => <i> zero
   | succ k => ap (fun (x : Nat) => succ x) (nat_mul_one_r k)
   end
 
-theorem nat_mul_one_l (n : Nat) : mul (succ zero) n = n := nat_add_zero_r n
+theorem nat_mul_one_l (n : Nat) : mul 1 n = n := nat_add_zero_r n
 
 -- Coq-HoTT's `nat_pow_r_monotone`: the power is monotone in the base.
 theorem nat_pow_r_monotone (k : Nat) : Pi (n m : Nat) -> leq n m -> leq (nat_pow n k) (nat_pow m k) :=
