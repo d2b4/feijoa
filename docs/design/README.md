@@ -17,6 +17,7 @@ This document defines the overall system architecture, compares the candidate ch
 | [Correctness of the prover](correctness.md) | Layered Lean theorems culminating in `checkFiles` / `checkV2Files`, `#print axioms` audit contract, negative tests, and TCB accounting |
 | [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, and computational univalence extraction |
 | [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax in `V1`/`V2` |
+| [Fast substitution & conversion dispatch](fast-subst.md) | `D17` (issue #2): verified zero-closure `FastSubst` (`shiftDT`, `Ctx.lookupFast`, `FastTSub`, `FastDSub`) proved equal to `Subst`, and direct mutual `convTy`/`convTm`/`convNeut` |
 
 ## Checking architecture comparison
 
