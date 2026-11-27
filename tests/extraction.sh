@@ -2108,4 +2108,45 @@ d5 = json.loads(r5.stderr)
 assert d5["code"] == "UNSOLVED_HOLE", d5
 PY
 
+echo "  -> Testing M10.0n numeric literals: a literal extracts to IRExpr.nLit and runs natively with host Nat"
+cat > "$scratch/Lits.fj" <<'FJ'
+module Lits
+
+import Foundations.Naturals
+
+-- `nat_pow` over the literal 2, and a literal above 2^64 (host `Nat` has no fixed width).
+def certPow (n : Nat) : Nat := nat_pow 2 n
+def certBig (n : Nat) : Nat := add n 18446744073709551616
+-- A type family over a literal: extraction reduces `Tup 2` to `Nat * (Nat * Unit)`, as it does
+-- `Tup (succ (succ zero))`.
+def Tup (n : Nat) : U 0 :=
+  match n with
+  | zero => cUnit 0
+  | succ k => cSigma (_ : cNat 0) * Tup k
+  end
+def certTup (n : Nat) : Tup 2 := (n, (2, tt))
+FJ
+for e in certPow certBig certTup; do
+  lake exe feijoa extract --root lib --verify "$scratch/Lits.fj" --entry "Lits.$e" --output "$scratch/VerifyLits_$e.lean"
+  lake env lean "$scratch/VerifyLits_$e.lean"
+  lake exe feijoa extract --root lib "$scratch/Lits.fj" --entry "Lits.$e" --output "$scratch/Lits_$e.lean"
+done
+(
+  cd "$scratch"
+  unset LEAN_PATH LEAN_SRC_PATH
+  for e in certPow certBig certTup; do
+    lean -c "Lits_$e.c" "Lits_$e.lean"
+    leanc -o "Lits_$e" "Lits_$e.c"
+  done
+  out_pow10="$(./Lits_certPow '[10]')"
+  out_pow0="$(./Lits_certPow '[0]')"
+  out_big="$(./Lits_certBig '[1]')"
+  out_tup="$(./Lits_certTup '[7]')"
+  if [[ "$out_pow10" != "1024" || "$out_pow0" != "1" || "$out_big" != "18446744073709551617" \
+        || "$out_tup" != "[7,[2,null]]" ]]; then
+    echo "ERROR: literal extraction outputs mismatch: pow10=$out_pow10 pow0=$out_pow0 big=$out_big tup=$out_tup" >&2
+    exit 1
+  fi
+)
+
 echo "  -> Extraction & CLI integration tests PASSED."

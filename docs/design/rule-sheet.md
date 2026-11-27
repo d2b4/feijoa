@@ -35,6 +35,7 @@ Tm:    t, u, v ::=
        | tt                                      (Unit constructor)
        | true | false | boolRec (x . C) t u0 u1  (Bool constructors & eliminator)
        | zero | succ t | natRec (x . C) z (n r . s) t  (Nat constructors & eliminator)
+       | k                                     (Nat literal, decimal, M10.0n)
        | inl t | inr t | sumRec (x . C) (y . u) (z . v) t  (Sum constructors & eliminator)
        | lam (x : A) t | app t u                 (Pi intro & elim)
        | pair t u | fst t | snd t                (Sigma intro & elims)
@@ -112,6 +113,11 @@ All five ground types are well formed in any valid `S ∣ Ψ ⊢ Γ ctx`. Their 
   - **β-rules:**
     - `natRec C z s zero ≡ z : C[zero/x]`
     - `natRec C z s (succ t) ≡ s[t/n, natRec C z s t / r] : C[succ t/x]`.
+  - **Literals (`M10.0n`, [numerals.md](numerals.md)):** a decimal literal `k` (core `natLit k`) has `k : Nat` in any valid context, with
+    - `0 ≡ zero : Nat`
+    - `k+1 ≡ succ k : Nat` (where `k+1` and `k` are literals).
+
+    A literal is one node whatever its value. By induction on `k`, `k ≡ succ^k zero`; with `natRec`'s congruence and β-rules, `natRec` on a literal reduces one `succ` at a time.
 - **`Sum A B`:**
   - Well formed when `A type` and `B type`.
   - `inl t : Sum A B` when `A type`, `B type`, `t : A`; `inr u : Sum A B` when `A type`, `B type`, `u : B`.

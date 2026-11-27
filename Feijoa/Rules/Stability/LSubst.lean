@@ -59,6 +59,7 @@ mutual
         have h1' := h1.lmap f; rw [Ty.tsubst1_lmap] at h1'
         exact .boolRec (hC.lmap f) (ht.lmap f) h0' h1'
     | _, _, _, _, _, _, .zero hΓ => .zero (hΓ.lmap f)
+    | _, _, _, _, _, _, .natLit k hΓ => .natLit k (hΓ.lmap f)
     | _, _, _, _, _, _, .succ ht => .succ (ht.lmap f)
     | _, _, _, _, _, _, .natRec hC hz hs ht => by
         rw [Ty.tsubst1_lmap]
@@ -301,6 +302,8 @@ mutual
         have h0' := h0.lmap f; rw [Ty.tsubst1_lmap] at h0'
         have h1' := h1.lmap f; rw [Ty.tsubst1_lmap] at h1'
         exact .boolRec_false (hC.lmap f) h0' h1'
+    | _, _, _, _, _, _, _, .natLit_zero hΓ => .natLit_zero (hΓ.lmap f)
+    | _, _, _, _, _, _, _, .natLit_succ k hΓ => .natLit_succ k (hΓ.lmap f)
     | _, _, _, _, _, _, _, .natRec_zero hC hz hs => by
         rw [Ty.tsubst1_lmap]
         have hz' := hz.lmap f; rw [Ty.tsubst1_lmap] at hz'
@@ -990,6 +993,7 @@ mutual
         have h1' := h1.lmap_cong hfg; rw [Ty.tsubst1_lmap] at h1'
         exact .boolRec_cong (hC.lmap_cong hfg) (ht.lmap_cong hfg) h0' h1'
     | _, _, _, _, _, _, h@(.zero _) => .refl (h.lmap f)
+    | _, _, _, _, _, _, h@(.natLit _ _) => .refl (h.lmap f)
     | _, _, _, _, _, _, .succ ht => .succ_cong (ht.lmap_cong hfg)
     | _, _, _, _, _, _, .natRec hC hz hs ht => by
         rw [Ty.tsubst1_lmap]

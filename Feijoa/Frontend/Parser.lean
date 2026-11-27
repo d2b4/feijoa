@@ -1779,6 +1779,7 @@ private def parseAtomStep (fns : ParseFns) (dotFuel : Nat) (ts : List Tok) :
       | .kwTrue => .ok (.true, rest)
       | .kwFalse => .ok (.false, rest)
       | .kwZero => .ok (.zero, rest)
+      | .natLit k => .ok (.natLit k, rest)
       | .kwAbort => .ok (.abort, rest)
       | .kwNil => .ok (.nil, rest)
       | .kwS1 => .ok (.s1, rest)
@@ -1824,6 +1825,7 @@ private theorem parseAtomStep_sound {fns : ParseFns} {dotFuel : Nat}
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .true hk
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .false hk
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .zero hk
+      · next k hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .natLit hk
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .abort hk
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .nil hk
       · next hk => injection h with hp; injection hp with he hrem; subst he; subst hrem; exact .s1 hk

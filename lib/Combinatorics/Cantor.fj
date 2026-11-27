@@ -176,4 +176,4 @@ theorem cantor_diagonal_decidable.{u, v} {X : U u} {N : U v} (dp : DecidablePath
   cantor_diagonal_argument.{u, v} (decide_merely_paths.{u} dp m) d E
 
 theorem nat_sequences_not_surjection (E : Nat -> Nat -> Nat) : IsSurjection.{0, 0} E -> Empty :=
-  cantor_diagonal_decidable.{0, 0} nat_dec_paths zero (succ zero) (fun e => neq_nat_zero_succ zero e) E
+  cantor_diagonal_decidable.{0, 0} nat_dec_paths zero 1 (fun e => neq_nat_zero_succ zero e) E

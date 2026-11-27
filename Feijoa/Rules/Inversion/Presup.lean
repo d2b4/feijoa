@@ -18,6 +18,7 @@ mutual
     | _, _, _, _, _, _, .false hΓ => .bool hΓ
     | _, _, _, _, _, _, .boolRec hC ht _ _ => hC.tsubst1 ht.ctxWf ht
     | _, _, _, _, _, _, .zero hΓ => .nat hΓ
+    | _, _, _, _, _, _, .natLit _ hΓ => .nat hΓ
     | _, _, _, _, _, _, .succ ht => .nat ht.ctxWf
     | _, _, _, _, _, _, .natRec hC _ _ ht => hC.tsubst1 ht.ctxWf ht
     | _, _, _, _, _, _, .inl hA hB _ => .sum hA hB
@@ -211,6 +212,8 @@ mutual
     | _, _, _, _, _, _, _, .boolRec_false hC h0 h1 =>
         let hΓ := h0.ctxWf
         ⟨.boolRec hC (.false hΓ) h0 h1, h1, hC.tsubst1 hΓ (.false hΓ)⟩
+    | _, _, _, _, _, _, _, .natLit_zero hΓ => ⟨.natLit 0 hΓ, .zero hΓ, .nat hΓ⟩
+    | _, _, _, _, _, _, _, .natLit_succ k hΓ => ⟨.natLit (k + 1) hΓ, .succ (.natLit k hΓ), .nat hΓ⟩
     | _, _, _, _, _, _, _, .natRec_zero hC hz hs =>
         let hΓ := hz.ctxWf
         ⟨.natRec hC hz hs (.zero hΓ), hz, hC.tsubst1 hΓ (.zero hΓ)⟩
@@ -832,6 +835,7 @@ private def HasTypeHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : 
       HasType S Φ Γ u0 (C.tsubst1 .true) ∧ HasType S Φ Γ u1 (C.tsubst1 .false) ∧
       TyEq S Φ Γ (C.tsubst1 t) T
   | .zero, T => TyEq S Φ Γ .nat T
+  | .natLit _, T => TyEq S Φ Γ .nat T
   | .succ t, T => HasType S Φ Γ t .nat ∧ TyEq S Φ Γ .nat T
   | .natRec C z s t, T =>
       TyWf S Φ (.snoc Γ .nat) C ∧ HasType S Φ Γ z (C.tsubst1 .zero) ∧
@@ -982,6 +986,7 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
   | false => exact .trans h hT
   | boolRec _ _ _ _ => exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, .trans h.2.2.2.2 hT⟩
   | zero => exact .trans h hT
+  | natLit _ => exact .trans h hT
   | succ _ => exact ⟨h.1, .trans h.2 hT⟩
   | natRec _ _ _ _ => exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, .trans h.2.2.2.2 hT⟩
   | inl _ => let ⟨A, B, hA, hB, ht, heq⟩ := h; exact ⟨A, B, hA, hB, ht, .trans heq hT⟩
@@ -1064,6 +1069,7 @@ private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
   | _, _, _, _, _, _, .false hΓ => .refl (.bool hΓ)
   | _, _, _, _, _, _, .boolRec hC ht h0 h1 => ⟨hC, ht, h0, h1, .refl (hC.tsubst1 ht.ctxWf ht)⟩
   | _, _, _, _, _, _, .zero hΓ => .refl (.nat hΓ)
+  | _, _, _, _, _, _, .natLit _ hΓ => .refl (.nat hΓ)
   | _, _, _, _, _, _, .succ ht => ⟨ht, .refl (.nat ht.ctxWf)⟩
   | _, _, _, _, _, _, .natRec hC hz hs ht => ⟨hC, hz, hs, ht, .refl (hC.tsubst1 ht.ctxWf ht)⟩
   | _, _, _, _, _, _, .inl hA hB ht => ⟨_, _, hA, hB, ht, .refl (.sum hA hB)⟩
@@ -1223,6 +1229,10 @@ theorem HasType.inv_sumRec {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx 
       HasType S Φ (.snoc Γ A) u (C.tsubst TSub.inlSub) ∧
       HasType S Φ (.snoc Γ B) v (C.tsubst TSub.inrSub) ∧
       HasType S Φ Γ t (.sum A B) ∧ TyEq S Φ Γ (C.tsubst1 t) T :=
+  h.toHead hSig
+
+theorem HasType.inv_natLit {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {k : Nat} {T : Ty d n} (h : HasType S Φ Γ (.natLit k) T) : TyEq S Φ Γ .nat T :=
   h.toHead hSig
 
 theorem HasType.inv_succ {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}

@@ -51,7 +51,7 @@ def ppSCof : SCof → String
 
 /-- Check whether an `SExpr` prints as a bare `V1` atom without outer parentheses. -/
 def isBareV1Atom : SExpr → Bool
-  | .empty | .unit | .bool | .nat | .s1 | .tt | .true | .false | .zero
+  | .empty | .unit | .bool | .nat | .s1 | .tt | .true | .false | .zero | .natLit _
   | .nil | .base | .north | .south | .abort | .var _ _ | .qvar _ _ _ | .pair _ _ | .ann _ _ => true
   | _ => false
 
@@ -77,6 +77,7 @@ def ppSExprCore (wrap : Bool) (e : SExpr) : String :=
     | .cGlue φ t e b => s!"cGlue [{ppSCof φ} -> ({ppSExprCore false t}, {ppSExprCore false e})] {ppSExprCore true b}"
     | .var x ls => s!"{ppName x}{ppSLvlInst ls}" | .qvar m x ls => s!"{ppModName m}.{ppName x}{ppSLvlInst ls}"
     | .tt => "tt" | .true => "true" | .false => "false" | .zero => "zero"
+    | .natLit k => toString k
     | .nil => "nil" | .base => "base" | .abort => "abort"
     | .succ t => s!"succ {ppSExprCore true t}"
     | .inl t => s!"inl {ppSExprCore true t}"

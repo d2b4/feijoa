@@ -85,6 +85,7 @@ mutual
     | .boolRec C t u0 u1 => by
         simp only [Tm.dsubst, C.dsubst_id, t.dsubst_id, u0.dsubst_id, u1.dsubst_id]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.dsubst, t.dsubst_id]
     | .natRec C z s t => by
         simp only [Tm.dsubst, C.dsubst_id, z.dsubst_id, s.dsubst_id, t.dsubst_id]
@@ -185,6 +186,7 @@ mutual
     | .boolRec C t u0 u1 => by
         simp only [Tm.dsubst, C.dsubst_comp, t.dsubst_comp, u0.dsubst_comp, u1.dsubst_comp]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.dsubst, t.dsubst_comp]
     | .natRec C z s t => by
         simp only [Tm.dsubst, C.dsubst_comp, z.dsubst_comp, s.dsubst_comp, t.dsubst_comp]
@@ -283,6 +285,7 @@ mutual
     | .boolRec C t u0 u1 => by
         simp only [Tm.tren, TRen.lift_id, C.tren_id, t.tren_id, u0.tren_id, u1.tren_id]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tren, t.tren_id]
     | .natRec C z s t => by
         simp only [Tm.tren, TRen.lift_id, TRen.lift2_id, C.tren_id, z.tren_id, s.tren_id, t.tren_id]
@@ -369,6 +372,7 @@ mutual
     | .boolRec C t u0 u1 => by
         simp only [Tm.tren, C.tren_comp, TRen.lift_comp, t.tren_comp, u0.tren_comp, u1.tren_comp]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tren, t.tren_comp]
     | .natRec C z s t => by
         simp only [Tm.tren, C.tren_comp, TRen.lift_comp, TRen.lift2_comp, z.tren_comp, s.tren_comp, t.tren_comp]
@@ -459,6 +463,7 @@ mutual
         simp only [Tm.tren, Tm.dsubst, C.dsubst_tren_comm, t.dsubst_tren_comm,
           u0.dsubst_tren_comm, u1.dsubst_tren_comm]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tren, Tm.dsubst, t.dsubst_tren_comm]
     | .natRec C z s t => by
         simp only [Tm.tren, Tm.dsubst, C.dsubst_tren_comm, z.dsubst_tren_comm,
@@ -610,6 +615,7 @@ mutual
     | .boolRec C t u0 u1 => by
         simp only [Tm.tsubst, TSub.lift_id, C.tsubst_id, t.tsubst_id, u0.tsubst_id, u1.tsubst_id]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tsubst, t.tsubst_id]
     | .natRec C z s t => by
         simp only [Tm.tsubst, TSub.lift_id, TSub.lift2_id, C.tsubst_id, z.tsubst_id, s.tsubst_id, t.tsubst_id]
@@ -710,6 +716,7 @@ mutual
         simp only [Tm.tsubst, Tm.dsubst, C.tsubst_dsubst_comm, TSub.dsubst_lift,
           t.tsubst_dsubst_comm, u0.tsubst_dsubst_comm, u1.tsubst_dsubst_comm]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tsubst, Tm.dsubst, t.tsubst_dsubst_comm]
     | .natRec C z s t => by
         simp only [Tm.tsubst, Tm.dsubst, C.tsubst_dsubst_comm, TSub.dsubst_lift, TSub.dsubst_lift2,
@@ -826,6 +833,7 @@ mutual
         simp only [Tm.tsubst, Tm.tren, ← TSub.ofRen_lift, C.tsubst_ofRen,
           t.tsubst_ofRen, u0.tsubst_ofRen, u1.tsubst_ofRen]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tsubst, Tm.tren, t.tsubst_ofRen]
     | .natRec C z s t => by
         simp only [Tm.tsubst, Tm.tren, ← TSub.ofRen_lift, ← TSub.ofRen_lift2,
@@ -974,6 +982,7 @@ mutual
         simp only [Tm.tren, Tm.tsubst, C.tsubst_tren, TSub.lift_comp_ren,
           t.tsubst_tren, u0.tsubst_tren, u1.tsubst_tren]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tren, Tm.tsubst, t.tsubst_tren]
     | .natRec C z s t => by
         simp only [Tm.tren, Tm.tsubst, C.tsubst_tren, TSub.lift_comp_ren, TSub.lift2_comp_ren,
@@ -1080,6 +1089,7 @@ mutual
         simp only [Tm.tsubst, Tm.tren, C.tren_tsubst, TSub.ren_comp_lift,
           t.tren_tsubst, u0.tren_tsubst, u1.tren_tsubst]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tsubst, Tm.tren, t.tren_tsubst]
     | .natRec C z s t => by
         simp only [Tm.tsubst, Tm.tren, C.tren_tsubst, TSub.ren_comp_lift, TSub.ren_comp_lift2,
@@ -1373,6 +1383,7 @@ mutual
     | .boolRec C t u0 u1 => by
         simp only [Tm.tsubst, C.tsubst_comp, TSub.lift_comp, t.tsubst_comp, u0.tsubst_comp, u1.tsubst_comp]
     | .zero => rfl
+    | .natLit _ => rfl
     | .succ t => by simp only [Tm.tsubst, t.tsubst_comp]
     | .natRec C z s t => by
         simp only [Tm.tsubst, C.tsubst_comp, TSub.lift_comp, TSub.lift2_comp,

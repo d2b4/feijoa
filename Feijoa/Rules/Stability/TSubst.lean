@@ -493,6 +493,7 @@ mutual
         have h1' := h1.tsubst hΔ hγ; rw [Ty.tsubst1_tsubst] at h1'
         exact .boolRec (hC.tsubst (.snoc hΔ (.bool hΔ)) (hγ.lift hΔ .bool (.bool hΔ))) (ht.tsubst hΔ hγ) h0' h1'
     | _, _, _, _, _, _, .zero _, _, _, γ => fun hΔ hγ => .zero hΔ
+    | _, _, _, _, _, _, .natLit k _, _, _, _ => fun hΔ _ => .natLit k hΔ
     | _, _, _, _, _, _, .succ ht, _, _, γ => fun hΔ hγ => .succ (ht.tsubst hΔ hγ)
     | _, _, _, _, _, _, .natRec hC hz hs ht, _, _, γ => fun hΔ hγ => by
         rw [Ty.tsubst1_tsubst]
@@ -789,6 +790,8 @@ mutual
         have h0' := h0.tsubst hΔ hγ; rw [Ty.tsubst1_tsubst] at h0'
         have h1' := h1.tsubst hΔ hγ; rw [Ty.tsubst1_tsubst] at h1'
         exact .boolRec_false (hC.tsubst (.snoc hΔ (.bool hΔ)) (hγ.lift hΔ .bool (.bool hΔ))) h0' h1'
+    | _, _, _, _, _, _, _, .natLit_zero _, _, _, _ => fun hΔ _ => .natLit_zero hΔ
+    | _, _, _, _, _, _, _, .natLit_succ k _, _, _, _ => fun hΔ _ => .natLit_succ k hΔ
     | _, _, _, _, _, _, _, .natRec_zero hC hz hs, _, _, γ => fun hΔ hγ => by
         rw [Ty.tsubst1_tsubst]
         have hC' := hC.tsubst (.snoc hΔ (.nat hΔ)) (hγ.lift hΔ .nat (.nat hΔ))

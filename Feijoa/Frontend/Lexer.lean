@@ -223,7 +223,12 @@ def lexLoop : Nat → Nat → Nat → List Char → List Tok → Except FrontErr
           match digitVal c with
           | some d =>
               let (n, count, rest) := takeNatChars d 1 cs
-              lexLoop fuel line (col + count) rest ({ kind := .natLit n, span := ⟨line, col⟩ } :: acc)
+              -- A numeral ends at a token boundary (`M10.0n`): `2n` is an error, not `2` then `n`.
+              match rest with
+              | c' :: _ =>
+                  if isIdentCont c' then .error (.unexpectedChar ⟨line, col + count⟩ c')
+                  else lexLoop fuel line (col + count) rest ({ kind := .natLit n, span := ⟨line, col⟩ } :: acc)
+              | [] => lexLoop fuel line (col + count) rest ({ kind := .natLit n, span := ⟨line, col⟩ } :: acc)
           | none =>
               if isIdentStart c then
                 let (tail, rest) := takeIdentChars cs

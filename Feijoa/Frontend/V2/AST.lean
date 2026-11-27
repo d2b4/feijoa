@@ -33,6 +33,7 @@ inductive V2Leaf where
   | cEmpty (l : SLvl) | cUnit (l : SLvl) | cBool (l : SLvl) | cNat (l : SLvl) | cS1 (l : SLvl)
   | cU (l j : SLvl)
   | tt | true | false | zero | nil | base | north | south | abort
+  | natLit (k : Nat)
   | loop (r : SDim)
   deriving DecidableEq, Repr
 

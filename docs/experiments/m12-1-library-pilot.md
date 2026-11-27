@@ -28,7 +28,7 @@ Over the five ported files: 559 Rocq lines, 670 Feijoa lines (**1.20**), 1,045 w
 
 File 5 has 28 Quince declarations and 10 helpers: `lrucancel_inv` (Quince writes `lrucancel^-1` inside an eliminator), and for each of `rlucancel_sVs_1_pp`, `lrucancel_sHs_1_pp`, `eh_1p_gen`, `eh_p1_gen` a named family (`*_ty`) and its all-`idpath` case (`*_base`), plus `wlrnat_ty`. The helpers are the `D17` workaround (next section) and take 77 of the 300 lines; the statements of `eh_1p_gen` and `eh_p1_gen` are written out twice, once as the statement and once as the family. Without the helpers the ratio is 1.49. Most of the rest of the excess is what Rocq infers and Feijoa needs written: the squares' sixteen arguments in `eh_1p_gen` and `eh_p1_gen`, `@idpath` with its type where nothing determines it, and the carrier of every `=`.
 
-Not everything was ported as stated. `NatPow.v`'s `Example nat_pow_example` is a pair whose second component computes `2^10 = 1024`; the unary numeral 1024 exhausts the kernel's default fuel (`D10`), so only the first component is ported. Every other declaration is ported with its statement.
+Not everything was ported as stated. `NatPow.v`'s `Example nat_pow_example` is a pair whose second component computes `2^10 = 1024`; the unary numeral 1024 exhausts the kernel's default fuel (`D10`), so only the first component is ported. Every other declaration is ported with its statement. (Since `M10.0n`, 2026-11-27, numerals in `lib/` are decimal literals and the example is ported in full; see the module's ledger row.)
 
 ## Stop conditions: first guesses and what was measured
 

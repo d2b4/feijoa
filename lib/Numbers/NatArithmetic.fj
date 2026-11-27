@@ -51,7 +51,7 @@ theorem i_lt_n_sum_m (n : Nat) : Pi (m i : Nat) -> lt i (sub n m) -> leq m n :=
       end
   end
 
-theorem predeqminus1 {n : Nat} : sub n (succ zero) = pred n :=
+theorem predeqminus1 {n : Nat} : sub n 1 = pred n :=
   match n with
   | zero => <i> zero
   | succ k => nat_sub_zero_r k

@@ -8,6 +8,8 @@
 #   D8     results do not depend on the working directory, the cache, or a bad LSP frame
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
+#   M10.0n decimal literals compute at the default fuel, keep dimension and level slots, and stop
+#          at the literal budget with OUT_OF_FUEL
 #   M12.1  with several --root directories, a module two roots offer is refused, never chosen
 #          by flag order, and a same-named file that declares another module is not an offer
 set -euo pipefail
@@ -318,6 +320,98 @@ elapsed=$(( $(date +%s) - start ))
 [[ "$elapsed" -lt 20 ]] || fail "a fast check under --timeout-ms 60000 took ${elapsed}s: the timer kept the process alive"
 python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] == "ok" and r["declarations"], r' "$scratch/to-fast.json" \
   || fail "the report of a check under --timeout-ms is incomplete: $(cat "$scratch/to-fast.json")"
+
+echo "  -> [M10.0n] Numeric literals: arithmetic on literals at the default fuel, slots, budget, emit-v1"
+lit="$scratch/literals"
+mkdir -p "$lit"
+cat > "$lit/Lit.fj" <<'FJ'
+module Lit
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- Quince's nat_pow_example, which the unary encoding could not check at the default fuel.
+theorem pow : ((nat_pow 3 4, nat_pow 2 10) : Nat * Nat) = (81, 1024) := <i> (81, 1024)
+-- A literal against a unary chain, against succ of a literal, and above 2^64.
+theorem unary : 5 = succ (succ (succ (succ (succ zero)))) := <i> 5
+theorem succLit : succ 1023 = 1024 := <i> 1024
+theorem big : succ 18446744073709551616 = 18446744073709551617 := <i> 18446744073709551617
+-- A step that ignores its recursive result costs one step, not one per unit of the value.
+def predS (n : Nat) : Nat := succ (match n with | zero => 0 | succ k => k end)
+theorem skip : predS 2000000 = 2000000 := <i> 2000000
+-- Transport along a constant family returns a literal whole, whatever its value.
+theorem coeLit : PathP (_. Nat) (coe (_. Nat) 0 1 2000) 2000 := <i> 2000
+-- Defined functions over literals are unfolded to their recursion, which is then computed: both
+-- sides computed, a result of 0 or 1, and add's closed form (its step adds one per unit).
+theorem mulZero : mul 500 0 = 0 := <i> 0
+theorem powOne : nat_pow 1 300 = 1 := <i> 1
+theorem both : mul 32 32 = nat_pow 2 10 := <i> mul 32 32
+theorem addBig : add 1500000 1 = 1500001 := <i> 1500001
+theorem pow64 : nat_pow 2 64 = 18446744073709551616 := <i> 18446744073709551616
+-- A literal argument against an expensive one, where the comparison falls back to unfolding K.
+def K (n : Nat) : Nat := 7
+theorem kfall (p : Path Nat (K 2) 7) : Path Nat (K (nat_pow 2 21)) 7 := p
+-- Digits in dimension and level slots keep their meaning.
+theorem ends (p : Path Nat 0 1) : Path Nat (p @ 0) (p @ 1) := <i> p @ i
+def idU (A : U 0) : U 0 := A
+def constN.{u} (A : U u) (n : Nat) : Nat := n
+theorem lvl : constN.{0} Unit 3 = 3 := <i> 3
+FJ
+"$feijoa_bin" check --json --root lib "$lit/Lit.fj" > "$lit/ok.json" || fail "literal file rejected: $(cat "$lit/ok.json")"
+# The strict recheck reads V1 only, so the imported modules are emitted too (as verify-lib.sh does).
+mkdir -p "$lit/v1/Foundations"
+for m in Prelude Logic Naturals; do
+  "$feijoa_bin" check --emit-v1 --root lib "lib/Foundations/$m.fj" > "$lit/v1/Foundations/$m.fj" \
+    || fail "--emit-v1 failed on Foundations.$m"
+done
+"$feijoa_bin" check --emit-v1 --root lib "$lit/Lit.fj" > "$lit/v1/Lit.fj" || fail "--emit-v1 failed on the literal file"
+grep -q '(81, 1024)' "$lit/v1/Lit.fj" || fail "--emit-v1 does not print literals in decimal"
+"$feijoa_bin" check --v1-strict --root "$lit/v1" "$lit/v1/Lit.fj" > /dev/null || fail "--v1-strict rejected the emitted literal file"
+cat > "$lit/Bad.fj" <<'FJ'
+module Bad
+
+import Foundations.Naturals
+
+theorem bad : nat_pow 2 10 = 1023 := <i> 1023
+FJ
+set +e
+"$feijoa_bin" check --json --root lib "$lit/Bad.fj" > /dev/null 2> "$lit/bad.err"
+rc_bad=$?
+set -e
+[[ "$rc_bad" -eq 1 ]] || fail "a false literal equation must be rejected with exit 1, got $rc_bad"
+grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$lit/bad.err" || fail "unexpected diagnostic for a false literal equation: $(cat "$lit/bad.err")"
+# A numeral ends at a token boundary: `2n` is a lexical error, not the two arguments `2` and `n`.
+printf 'module Typo\n\nimport Foundations.Naturals\n\ntheorem t : add 2n 3 = 5 := <i> 5\n' > "$lit/Typo.fj"
+set +e
+"$feijoa_bin" check --json --root lib "$lit/Typo.fj" > /dev/null 2> "$lit/typo.err"
+rc_typo=$?
+set -e
+[[ "$rc_typo" -eq 1 ]] || fail "a digit run followed by a letter must be rejected with exit 1, got $rc_typo"
+grep -q '"code":"UNEXPECTED_CHAR"' "$lit/typo.err" || fail "unexpected diagnostic for 2n: $(cat "$lit/typo.err")"
+# The literal evaluator's budget is litBudget fuel = fuel * 1024 iterations, for the conversion
+# fuel left at that comparison: about 1023 * 1024 = 1,047,552 at a top-level path endpoint under the
+# default --fuel 1024, less under nested conversion. inspect's step inspects its recursive result,
+# so neither shortcut applies and it is iterated once per unit: 1,500,000 units exceed the default
+# budget and fit at --fuel 2048. The verdict is OUT_OF_FUEL, deterministic, never a different answer.
+cat > "$lit/Budget.fj" <<'FJ'
+module Budget
+
+import Foundations.Naturals
+
+def inspect (n : Nat) : Nat :=
+  match n with
+  | zero => 0
+  | succ k => match inspect k with | zero => 1 | succ j => succ (succ j) end
+  end
+theorem far : inspect 1500000 = 1500000 := <i> 1500000
+FJ
+set +e
+"$feijoa_bin" check --json --root lib "$lit/Budget.fj" > /dev/null 2> "$lit/budget.err"
+rc_budget=$?
+set -e
+[[ "$rc_budget" -eq 3 ]] || fail "a computation past the literal budget must stop with exit 3, got $rc_budget"
+grep -q '"code":"OUT_OF_FUEL"' "$lit/budget.err" || fail "missing OUT_OF_FUEL for the literal budget: $(cat "$lit/budget.err")"
+"$feijoa_bin" check --fuel 2048 --root lib "$lit/Budget.fj" > /dev/null || fail "more fuel must raise the literal budget"
 
 echo "  -> [M12.1] Several --root directories: one offer is used, two offers are refused"
 mr="$scratch/multiroot"

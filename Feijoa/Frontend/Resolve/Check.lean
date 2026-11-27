@@ -28,7 +28,7 @@ mutual
     | .var _ => []
     | .const c _ => [c]
     | .emptyRec C t => tyDeps C ++ tmDeps t
-    | .tt | .true | .false | .zero => []
+    | .tt | .true | .false | .zero | .natLit _ => []
     | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ => []
     | .cSum a b | .cPi a b | .cSigma a b => tmDeps a ++ tmDeps b
     | .cPathP a a0 a1 => tmDeps a ++ tmDeps a0 ++ tmDeps a1
@@ -98,7 +98,7 @@ mutual
 
   private theorem tmDeps_dsubst {k d n : Nat} (σ : DSub k d) :
       ∀ (t : Tm d n), tmDeps (t.dsubst σ) = tmDeps t
-    | .var _ | .const _ _ | .tt | .true | .false | .zero | .abort
+    | .var _ | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort
     | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ | .base | .loop _
     | .north | .south => rfl
     | .cSum a b | .cPi a b | .cSigma a b => by
@@ -250,6 +250,7 @@ mutual
         · exact elabTm_deps_lt hB hu0 dep h3
         · exact elabTm_deps_lt hB hu1 dep h4
     | _, _, _, _, .zero, _, h => nomatch h
+    | _, _, _, _, .natLit _, _, h => nomatch h
     | _, _, _, _, .succ ht, dep, h => elabTm_deps_lt hB ht dep h
     | _, _, _, _, .natRec hC hz hs ht, dep, h => by
         simp only [tmDeps, List.mem_append] at h

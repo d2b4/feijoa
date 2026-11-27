@@ -405,6 +405,7 @@ mutual
         have h1' := h1.dsubst σ; rw [Ty.tsubst1_dsubst] at h1'
         exact .boolRec (hC.dsubst σ) (ht.dsubst σ) h0' h1'
     | _, _, _, _, _, _, .zero hΓ, _, σ => .zero (hΓ.dsubst σ)
+    | _, _, _, _, _, _, .natLit k hΓ, _, σ => .natLit k (hΓ.dsubst σ)
     | _, _, _, _, _, _, .succ ht, _, σ => .succ (ht.dsubst σ)
     | _, _, _, _, _, _, .natRec hC hz hs ht, _, σ => by
         rw [Ty.tsubst1_dsubst]
@@ -640,6 +641,8 @@ mutual
         have h0' := h0.dsubst σ; rw [Ty.tsubst1_dsubst] at h0'
         have h1' := h1.dsubst σ; rw [Ty.tsubst1_dsubst] at h1'
         exact .boolRec_false (hC.dsubst σ) h0' h1'
+    | _, _, _, _, _, _, _, .natLit_zero hΓ, _, σ => .natLit_zero (hΓ.dsubst σ)
+    | _, _, _, _, _, _, _, .natLit_succ k hΓ, _, σ => .natLit_succ k (hΓ.dsubst σ)
     | _, _, _, _, _, _, _, .natRec_zero hC hz hs, _, σ => by
         rw [Ty.tsubst1_dsubst]
         have hz' := hz.dsubst σ; rw [Ty.tsubst1_dsubst] at hz'

@@ -73,6 +73,7 @@ mutual
     | .false => .false
     | .boolRec C t u0 u1 => .boolRec (C.dsubst σ) (t.dsubst σ) (u0.dsubst σ) (u1.dsubst σ)
     | .zero => .zero
+    | .natLit k => .natLit k
     | .succ t => .succ (t.dsubst σ)
     | .natRec C z s t => .natRec (C.dsubst σ) (z.dsubst σ) (s.dsubst σ) (t.dsubst σ)
     | .inl t => .inl (t.dsubst σ)
@@ -169,6 +170,7 @@ mutual
     | .false => .false
     | .boolRec C t u0 u1 => .boolRec (C.tren (TRen.lift ρ)) (t.tren ρ) (u0.tren ρ) (u1.tren ρ)
     | .zero => .zero
+    | .natLit k => .natLit k
     | .succ t => .succ (t.tren ρ)
     | .natRec C z s t => .natRec (C.tren (TRen.lift ρ)) (z.tren ρ) (s.tren (TRen.lift2 ρ)) (t.tren ρ)
     | .inl t => .inl (t.tren ρ)
@@ -338,6 +340,7 @@ mutual
     | .false => .false
     | .boolRec C t u0 u1 => .boolRec (C.tsubst (TSub.lift γ)) (t.tsubst γ) (u0.tsubst γ) (u1.tsubst γ)
     | .zero => .zero
+    | .natLit k => .natLit k
     | .succ t => .succ (t.tsubst γ)
     | .natRec C z s t => .natRec (C.tsubst (TSub.lift γ)) (z.tsubst γ) (s.tsubst (TSub.lift2 γ)) (t.tsubst γ)
     | .inl t => .inl (t.tsubst γ)

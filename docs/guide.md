@@ -137,6 +137,10 @@ def append.{u} {A : U u} (xs ys : List A) : List A :=
 - Self-recursive calls inside `Nat` (`| succ k => ...`) and `List` (`| cons h t => ...`) branches are compiled into primitive `natRec`/`listRec` (supporting varying accumulators like `Nat -> Nat`). Non-decreasing or unguarded self-calls are rejected with `NON_STRUCTURAL_RECURSION`.
 - Omit `return (x. C)` whenever the expected type determines the motive; supply `return (x. C)` when eliminating into a universe (`U l`) or dependent family whose dependence on `x` is ambiguous.
 
+### Numeric literals
+
+A decimal numeral in term position is a `Nat` literal: `nat_pow 2 10 = 1024 := <i> 1024` checks at the default fuel ([design/numerals.md](design/numerals.md)). A literal is one core node whatever its value, equal to `succ^k zero`, so `match` on it, `succ 1023 = 1024` and `5 = succ (succ (succ (succ (succ zero))))` all hold. When a literal occurs in an equation's sides, as an argument or the term itself, the kernel computes recursion with motive `Nat` (as in `add`, `mul` and `nat_pow` defined by `match`) on the values. A recursion whose step adds a constant to its result, as `add`'s does, has a closed form, so `add 1500000 1 = 1500001` is immediate; a `match` whose branches do not recurse costs one step; other recursions take one iteration per unit (`mul n m` takes `n`, and `nat_pow 2 64` 192 in all), within a step budget of about `1024 × --fuel` iterations (less for an equation nested inside a larger comparison, such as a component of a pair). Past the budget the check stops with `OUT_OF_FUEL`, and more `--fuel` raises it. `coe (_. Nat) 0 1 2000` is `2000` at once. `p @ 0`, `U 0` and `.{0}` keep their meaning: digits in those slots are dimensions and levels. A numeral ends at a token boundary: `2n` is a lexical error, not `2 n`. There are no literal patterns (`| 3 => ...`) yet.
+
 ---
 
 ## 4. Cubical Primitives & HoTT Type Formers

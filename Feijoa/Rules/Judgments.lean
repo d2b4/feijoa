@@ -114,6 +114,8 @@ mutual
     | zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} : CtxWf S Φ Γ → HasType S Φ Γ .zero .nat
     | succ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} :
         HasType S Φ Γ t .nat → HasType S Φ Γ (.succ t) .nat
+    | natLit {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (k : Nat) :
+        CtxWf S Φ Γ → HasType S Φ Γ (.natLit k) .nat
     | natRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)} {z : Tm d n}
         {s : Tm d (n + 2)} {t : Tm d n} :
         TyWf S Φ (.snoc Γ .nat) C →
@@ -565,6 +567,11 @@ mutual
         HasType S Φ (.snoc (.snoc Γ .nat) C) s (C.tsubst TSub.natStep) →
         HasType S Φ Γ t .nat →
         TmEq S Φ Γ (.natRec C z s (.succ t)) (s.tsubst2 t (.natRec C z s t)) (C.tsubst1 (.succ t))
+    -- Numeric literals (`M10.0n`): a literal unfolds one `succ` at a time
+    | natLit_zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.natLit 0) .zero .nat
+    | natLit_succ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (k : Nat) :
+        CtxWf S Φ Γ → TmEq S Φ Γ (.natLit (k + 1)) (.succ (.natLit k)) .nat
     -- Sum β
     | sumRec_inl {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {C : Ty d (n + 1)}
         {u v : Tm d (n + 1)} {a : Tm d n} :

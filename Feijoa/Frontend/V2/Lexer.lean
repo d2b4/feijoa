@@ -107,7 +107,12 @@ def lexV2Loop : Nat → Nat → Nat → List Char → List V2Tok → Except Fron
           match digitVal c with
           | some d =>
               let (n, count, rest) := takeNatChars d 1 cs
-              lexV2Loop fuel line (col + count) rest ({ kind := .v1 (.natLit n), span := ⟨line, col⟩ } :: acc)
+              -- A numeral ends at a token boundary (`M10.0n`): `2n` is an error, not `2` then `n`.
+              match rest with
+              | c' :: _ =>
+                  if isIdentCont c' then .error (.unexpectedChar ⟨line, col + count⟩ c')
+                  else lexV2Loop fuel line (col + count) rest ({ kind := .v1 (.natLit n), span := ⟨line, col⟩ } :: acc)
+              | [] => lexV2Loop fuel line (col + count) rest ({ kind := .v1 (.natLit n), span := ⟨line, col⟩ } :: acc)
           | none =>
               if isIdentStart c then
                 let (tail, rest) := takeIdentChars cs

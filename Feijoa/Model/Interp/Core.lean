@@ -145,6 +145,21 @@ theorem termOk_zero {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
   have hEq : R = NatPer S := semTyAt_unique_left hA semTyAt_nat
   subst hEq; exact ⟨0, fun _ => ⟨.refl, .refl⟩⟩
 
+/-- A literal `natLit k` is the numeral `k` of the model (`M10.0n`): it steps to `zero` or to
+    `succ (natLit (k - 1))` (`Step.natLit_zero`, `Step.natLit_succ`). -/
+theorem natLit_natPerN {S : Sig} : ∀ (k : Nat) {d j : Nat} {ψ : DSub j d},
+    (NatPerN S k).rel ψ (.natLit k) (.natLit k)
+  | 0, _, _, _ => fun _ => ⟨Steps.single .natLit_zero, Steps.single .natLit_zero⟩
+  | k + 1, _, _, _ => fun _ =>
+      ⟨.natLit k, .natLit k, Steps.single (.natLit_succ k), Steps.single (.natLit_succ k),
+        natLit_natPerN k⟩
+
+theorem termOk_natLit {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (k : Nat) :
+    TermOk S Φ Γ (.natLit k) .nat := by
+  intro j ρ σ1 σ2 _ _ l R hA
+  have hEq : R = NatPer S := semTyAt_unique_left hA semTyAt_nat
+  subst hEq; exact ⟨k, natLit_natPerN k⟩
+
 theorem tmEqOk_succ_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t t' : Tm d n} (ht : TmEqOk S Φ Γ t t' .nat) :
     TmEqOk S Φ Γ (.succ t) (.succ t') .nat := by
@@ -432,6 +447,17 @@ theorem tmEqOk_natRec_cong {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   obtain ⟨m, hm⟩ := ht hΦ hΓ (semTyAt_nat (l := 0))
   rw [ty_eval_tsubst1, ty_eval_tsubst1] at hR
   exact hInd m hz hs hΦ hΓ hm hR
+
+theorem tmEqOk_natLit_zero {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+    TmEqOk S Φ Γ (.natLit 0) .zero .nat := by
+  intro k ρ σ1 σ2 hΦ hΓ l R hR
+  exact (semTyAt_valid hR).coh_exp_step_left (termOk_zero hΦ hΓ hR) fun _ => Steps.single .natLit_zero
+
+theorem tmEqOk_natLit_succ {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (m : Nat) :
+    TmEqOk S Φ Γ (.natLit (m + 1)) (.succ (.natLit m)) .nat := by
+  intro k ρ σ1 σ2 hΦ hΓ l R hR
+  exact (semTyAt_valid hR).coh_exp_step_left (tmEqOk_succ_cong (termOk_natLit m) hΦ hΓ hR)
+    fun _ => Steps.single (.natLit_succ m)
 
 theorem tmEqOk_natRec_zero {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {C : Ty d (n + 1)} {z : Tm d n} {s : Tm d (n + 2)}

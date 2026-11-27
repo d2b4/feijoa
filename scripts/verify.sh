@@ -99,6 +99,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Kernel.convTy_mono",
     "Feijoa.Kernel.convTm_mono",
     "Feijoa.Kernel.checkSig_mono",
+    "Feijoa.Kernel.evalNatLit_sound",
+    "Feijoa.Kernel.evalNatLit_mono",
     "Feijoa.Kernel.checkDecl_complete",
     "Feijoa.Kernel.checkSig_complete",
     "Feijoa.Kernel.BidirSig_sound",

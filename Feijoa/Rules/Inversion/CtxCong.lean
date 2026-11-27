@@ -50,6 +50,7 @@ mutual
     | _, _, _, _, _, _, .false hΓ => hΓ
     | _, _, _, _, _, _, .boolRec _ ht _ _ => ht.ctxWf
     | _, _, _, _, _, _, .zero hΓ => hΓ
+    | _, _, _, _, _, _, .natLit _ hΓ => hΓ
     | _, _, _, _, _, _, .succ ht => ht.ctxWf
     | _, _, _, _, _, _, .natRec _ _ _ ht => ht.ctxWf
     | _, _, _, _, _, _, .inl hA _ _ => hA.ctxWf
@@ -170,6 +171,8 @@ mutual
     | _, _, _, _, _, _, _, .unit_eta ht _ => ht.ctxWf
     | _, _, _, _, _, _, _, .boolRec_true _ h0 _ => h0.ctxWf
     | _, _, _, _, _, _, _, .boolRec_false _ h0 _ => h0.ctxWf
+    | _, _, _, _, _, _, _, .natLit_zero hΓ => hΓ
+    | _, _, _, _, _, _, _, .natLit_succ _ hΓ => hΓ
     | _, _, _, _, _, _, _, .natRec_zero _ hz _ => hz.ctxWf
     | _, _, _, _, _, _, _, .natRec_succ _ hz _ _ => hz.ctxWf
     | _, _, _, _, _, _, _, .sumRec_inl hA _ _ _ _ _ => hA.ctxWf
@@ -558,6 +561,7 @@ mutual
           (hC.tsubst_cong (.snoc hΔ (.bool hΔ)) (hγ.lift hΔ .bool (.bool hΔ)) (hEq.lift hΔ .bool (.bool hΔ)))
           (ht.tsubst_cong hΔ hγ hEq) h0eq h1eq
     | _, _, _, _, _, _, .zero _, _, _, _, _ => fun hΔ _ _ => .refl (.zero hΔ)
+    | _, _, _, _, _, _, .natLit k _, _, _, _, _ => fun hΔ _ _ => .refl (.natLit k hΔ)
     | _, _, _, _, _, _, .succ ht, _, _, _, _ => fun hΔ hγ hEq => .succ_cong (ht.tsubst_cong hΔ hγ hEq)
     | _, _, _, _, _, _, .natRec hC hz hs ht, _, _, γ, γ' => fun hΔ hγ hEq => by
         rw [Ty.tsubst1_tsubst]
@@ -1053,6 +1057,7 @@ mutual
         have h1eq := h1.dsubst_cong hΨ hσ; rw [Ty.tsubst1_dsubst] at h1eq
         exact .boolRec_cong (hC.dsubst_cong hΨ hσ) (ht.dsubst_cong hΨ hσ) h0eq h1eq
     | _, _, _, _, _, _, .zero hΓ, _, _, σ₁, _ => fun hΨ _ => .refl (.zero ((hΓ.dsubst σ₁).faceCut hΨ))
+    | _, _, _, _, _, _, .natLit k hΓ, _, _, σ₁, _ => fun hΨ _ => .refl (.natLit k ((hΓ.dsubst σ₁).faceCut hΨ))
     | _, _, _, _, _, _, .succ ht, _, _, _, _ => fun hΨ hσ => .succ_cong (ht.dsubst_cong hΨ hσ)
     | _, _, _, _, _, _, .natRec hC hz hs ht, _, _, σ₁, _ => fun hΨ hσ => by
         rw [Ty.tsubst1_dsubst]

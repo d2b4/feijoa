@@ -273,6 +273,7 @@ where
                 let ir1 ← expectIR T r1
                 finishLower exp { ty := C'.tsubst1 scr, irTy := some T, expr := .kept (.ite irScr ir0 ir1) }
     | .zero, exp => finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.nLit 0) }
+    | .natLit k, exp => finishLower exp { ty := .nat, irTy := some .nat, expr := .kept (.nLit k) }
     | .succ u, exp => do
         let rU ← lowerNext chain ec u (some .nat)
         let irU ← expectIR .nat rU

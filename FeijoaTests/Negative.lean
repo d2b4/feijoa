@@ -145,6 +145,29 @@ example :
      | _ => false) = true := by
   decide
 
+-- `M10.0n`: in `V1` a numeral after an application spine is a literal argument (a parse error
+-- before), a literal equals `succ` of its predecessor, and `0`/`1` after `@` stay dimensions.
+#guard (match checkCharModules (singleFile (modN ["Lit"])
+    "module Lit\n\
+     def f : Pi (n : Nat) -> Nat := fun (n : Nat) => n\n\
+     theorem t : PathP (_. Nat) (f 3) (succ 2) := <i> 3\n\
+     theorem e : Pi (p : PathP (_. Nat) 0 1) -> PathP (_. Nat) (p @ 0) 0 := fun (p : PathP (_. Nat) 0 1) => <i> p @ 0")
+    (modN ["Lit"]) 32 with
+  | .ok _ => true
+  | _ => false)
+
+-- A numeral ends at a token boundary: `2n` is a lexical error, not the arguments `2` and `n`.
+#guard (match checkCharModules (singleFile (modN ["Lit"]) "module Lit\ndef x : Nat := 2n")
+    (modN ["Lit"]) 32 with
+  | .error (.unexpectedChar _ 'n') => true
+  | _ => false)
+
+-- A false literal equation is rejected by the kernel.
+#guard (match checkCharModules (singleFile (modN ["Lit"])
+    "module Lit\ntheorem t : PathP (_. Nat) (succ 2) 4 := <i> 4") (modN ["Lit"]) 32 with
+  | .ok _ => false
+  | _ => true)
+
 -- Missing imported module is rejected.
 example :
     (match checkCharModules (singleFile (modN ["A"]) "module A\nimport Missing\ndef x : Nat := zero") (modN ["A"]) 32 with

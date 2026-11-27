@@ -48,6 +48,9 @@ mutual
     | boolRec (C : Ty d (n + 1)) (t u0 u1 : Tm d n) : Tm d n
     | zero : Tm d n
     | succ (t : Tm d n) : Tm d n
+    /-- Decimal numeral `k` (`M10.0n`, `docs/design/numerals.md`): one node whatever its value,
+        equal to `succ^k zero` by the rules `natLit_zero` and `natLit_succ`. -/
+    | natLit (k : Nat) : Tm d n
     | natRec (C : Ty d (n + 1)) (z : Tm d n) (s : Tm d (n + 2)) (t : Tm d n) : Tm d n
     | inl (t : Tm d n) : Tm d n
     | inr (t : Tm d n) : Tm d n

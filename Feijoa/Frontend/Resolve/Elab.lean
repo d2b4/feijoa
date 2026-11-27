@@ -131,6 +131,7 @@ mutual
         ElabTm syms curMod impMods lctx dctx tctx su1 u1 →
         ElabTm syms curMod impMods lctx dctx tctx (.boolRec x sC st su0 su1) (.boolRec C t u0 u1)
     | zero {dctx tctx} : ElabTm syms curMod impMods lctx dctx tctx .zero .zero
+    | natLit {dctx tctx} (k : Nat) : ElabTm syms curMod impMods lctx dctx tctx (.natLit k) (.natLit k)
     | succ {dctx tctx st t} :
         ElabTm syms curMod impMods lctx dctx tctx st t →
         ElabTm syms curMod impMods lctx dctx tctx (.succ st) (.succ t)
@@ -645,6 +646,7 @@ mutual
         let u1 ← elabTm syms curMod impMods lctx sp dctx tctx su1
         .ok (.boolRec C t u0 u1)
     | .zero => .ok .zero
+    | .natLit k => .ok (.natLit k)
     | .succ st => do
         let t ← elabTm syms curMod impMods lctx sp dctx tctx st
         .ok (.succ t)
@@ -964,7 +966,7 @@ mutual
         injection h3 with hE; subst hE
         exact .id (elabTy_sound hA) (elabTm_sound h0) (elabTm_sound h1')
     | .var _ _, _, h | .qvar _ _ _, _, h | .emptyRec _ _ _, _, h | .tt, _, h
-    | .true, _, h | .false, _, h | .boolRec _ _ _ _ _, _, h | .zero, _, h
+    | .true, _, h | .false, _, h | .boolRec _ _ _ _ _, _, h | .zero, _, h | .natLit _, _, h
     | .succ _, _, h | .natRec _ _ _ _ _ _ _, _, h | .inl _, _, h | .inr _, _, h
     | .sumRec _ _ _ _ _ _ _, _, h | .lam _ _ _, _, h | .app _ _, _, h
     | .pair _ _, _, h | .fst _, _, h | .snd _, _, h | .plam _ _, _, h
@@ -1030,6 +1032,7 @@ mutual
         injection h4 with hE; subst hE
         exact .boolRec (elabTy_sound hC) (elabTm_sound ht) (elabTm_sound hu0) (elabTm_sound hu1)
     | .zero, _, h => by simp [elabTm] at h; subst h; exact .zero
+    | .natLit _, _, h => by simp [elabTm] at h; subst h; exact .natLit _
     | .succ st, _, h => by
         simp only [elabTm] at h
         obtain ⟨t, ht, h1⟩ := except_bind_ok h

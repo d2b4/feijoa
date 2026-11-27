@@ -27,7 +27,7 @@ mutual
     | .id A a0 a1 => A.lvlScoped u && a0.lvlScoped u && a1.lvlScoped u
 
   def Tm.lvlScoped {d n : Nat} (u : Nat) : Tm d n → Bool
-    | .var _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
+    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
     | .north | .south => true
     | .const _ ls => ls.all (Lvl.inScope u)
     | .emptyRec C t => C.lvlScoped u && t.lvlScoped u
@@ -99,6 +99,7 @@ mutual
     | .false => .false
     | .boolRec C t u0 u1 => .boolRec (C.lmap f) (t.lmap f) (u0.lmap f) (u1.lmap f)
     | .zero => .zero
+    | .natLit k => .natLit k
     | .succ t => .succ (t.lmap f)
     | .natRec C z s t => .natRec (C.lmap f) (z.lmap f) (s.lmap f) (t.lmap f)
     | .inl t => .inl (t.lmap f)
@@ -197,7 +198,7 @@ mutual
     | .id A a0 a1 => by simp only [Ty.lmap, A.lmap_id, a0.lmap_id, a1.lmap_id]
 
   theorem Tm.lmap_id {d n : Nat} : (t : Tm d n) → t.lmap .lvar = t
-    | .var _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
+    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
     | .north | .south => rfl
     | .const _ ls => by simp only [Tm.lmap, list_map_lmap_id]
     | .emptyRec C t => by simp only [Tm.lmap, C.lmap_id, t.lmap_id]
@@ -249,7 +250,7 @@ mutual
 
   theorem Tm.lmap_comp {d n : Nat} (g f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).lmap g = t.lmap (fun i => (f i).lmap g)
-    | .var _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
+    | .var _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
     | .north | .south => rfl
     | .const _ ls => by simp only [Tm.lmap, list_map_lmap_comp]
     | .emptyRec C t => by simp only [Tm.lmap, C.lmap_comp, t.lmap_comp]
@@ -317,7 +318,7 @@ mutual
 
   theorem Tm.dsubst_lmap_comm {k d n : Nat} (σ : DSub k d) (f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).dsubst σ = (t.dsubst σ).lmap f
-    | .var _ | .const _ _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
+    | .var _ | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
     | .north | .south | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ => rfl
     | .emptyRec C t => by simp only [Tm.lmap, Tm.dsubst, C.dsubst_lmap_comm, t.dsubst_lmap_comm]
     | .boolRec C t u0 u1 => by
@@ -391,7 +392,7 @@ mutual
 
   theorem Tm.tren_lmap_comm {d m n : Nat} (ρ : TRen m n) (f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).tren ρ = (t.tren ρ).lmap f
-    | .var _ | .const _ _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
+    | .var _ | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
     | .north | .south | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ => rfl
     | .emptyRec C t => by simp only [Tm.lmap, Tm.tren, C.tren_lmap_comm, t.tren_lmap_comm]
     | .boolRec C t u0 u1 => by
@@ -488,7 +489,7 @@ mutual
   theorem Tm.tsubst_lmap_comm {d m n : Nat} (γ : TSub d m n) (f : Nat → Lvl) :
       (t : Tm d n) → (t.lmap f).tsubst (TSub.lmap f γ) = (t.tsubst γ).lmap f
     | .var _ => rfl
-    | .const _ _ | .tt | .true | .false | .zero | .abort | .nil | .base | .loop _
+    | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort | .nil | .base | .loop _
     | .north | .south | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .cS1 _ => rfl
     | .emptyRec C t => by
         simp only [Tm.lmap, Tm.tsubst, ← TSub.lmap_lift, C.tsubst_lmap_comm, t.tsubst_lmap_comm]

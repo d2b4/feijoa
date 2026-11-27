@@ -20,9 +20,9 @@ def NatDivides (n m : Nat) : U 0 := Sigma (k : Nat) * Path Nat (mul k n) m
 
 def nat_divides_zero_r (n : Nat) : NatDivides n zero := (zero, <i> zero)
 
-def nat_divides_one_l (n : Nat) : NatDivides (succ zero) n := (n, nat_mul_one_r n)
+def nat_divides_one_l (n : Nat) : NatDivides 1 n := (n, nat_mul_one_r n)
 
-def nat_divides_refl (n : Nat) : NatDivides n n := (succ zero, nat_mul_one_l n)
+def nat_divides_refl (n : Nat) : NatDivides n n := (1, nat_mul_one_l n)
 
 def reflexive_nat_divides : Reflexive NatDivides := nat_divides_refl
 
@@ -103,10 +103,10 @@ def leq_divides_cases (n m x : Nat) : Path Nat (mul x n) m -> lt zero m -> leq n
 def leq_divides (n m : Nat) : lt zero m -> NatDivides n m -> leq n m :=
   fun h1 d => leq_divides_cases n m (fst d) (snd d) h1
 
-def lt_divides (n m : Nat) (d : NatDivides n m) (gt0 : lt zero m) (gt1 : lt (succ zero) (fst d)) : lt n m :=
+def lt_divides (n m : Nat) (d : NatDivides n m) (gt0 : lt zero m) (gt1 : lt 1 (fst d)) : lt n m :=
   transport (fun (t : Nat) => lt n t) (snd d)
     (transport (fun (t : Nat) => lt t (mul (fst d) n)) (nat_mul_one_l n)
-      (nat_mul_r_strictly_monotone n (gt_zero_divides n m d gt0) (succ zero) (fst d) gt1))
+      (nat_mul_r_strictly_monotone n (gt_zero_divides n m d gt0) 1 (fst d) gt1))
 
 def nat_divides_antisym (n m : Nat) : NatDivides n m -> NatDivides m n -> n = m :=
   match m with
@@ -127,9 +127,9 @@ def divides_divisor (n m : Nat) (h : NatDivides n m) : NatDivides (fst h) m :=
 
 -- 2. Examples
 
-def nat_divides_three_twelve : NatDivides (succ (succ (succ zero))) (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))) := (succ (succ (succ (succ zero))), <i> succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero))))))))))))
+def nat_divides_three_twelve : NatDivides 3 12 := (4, <i> 12)
 
-def nat_divides_twelve_trans : NatDivides (succ (succ zero)) (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))) :=
+def nat_divides_twelve_trans : NatDivides 2 12 :=
   nat_divides_trans
-    ((succ (succ zero), <i> succ (succ (succ (succ zero)))) : NatDivides (succ (succ zero)) (succ (succ (succ (succ zero)))))
-    ((succ (succ (succ zero)), <i> succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))) : NatDivides (succ (succ (succ (succ zero)))) (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))))
+    ((2, <i> 4) : NatDivides 2 4)
+    ((3, <i> 12) : NatDivides 4 12)

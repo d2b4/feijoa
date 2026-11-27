@@ -18,7 +18,7 @@ def isAtomStart : TokKind → Bool
   | .kwEmpty | .kwUnit | .kwBool | .kwNat | .kwS1
   | .kwTt | .kwTrue | .kwFalse | .kwZero | .kwAbort | .kwNil | .kwBase
   | .kwNorth | .kwSouth
-  | .ident _ | .lparen => true
+  | .natLit _ | .ident _ | .lparen => true
   | _ => false
 
 /-- Zero or more `. Ident` segments following an initial identifier. -/
@@ -531,6 +531,8 @@ mutual
     | true {t : Tok} {rest : List Tok} : t.kind = .kwTrue → ParsesAtom (t :: rest) .true rest
     | false {t : Tok} {rest : List Tok} : t.kind = .kwFalse → ParsesAtom (t :: rest) .false rest
     | zero {t : Tok} {rest : List Tok} : t.kind = .kwZero → ParsesAtom (t :: rest) .zero rest
+    | natLit {t : Tok} {rest : List Tok} {k : Nat} :
+        t.kind = .natLit k → ParsesAtom (t :: rest) (.natLit k) rest
     | abort {t : Tok} {rest : List Tok} : t.kind = .kwAbort → ParsesAtom (t :: rest) .abort rest
     | nil {t : Tok} {rest : List Tok} : t.kind = .kwNil → ParsesAtom (t :: rest) .nil rest
     | s1 {t : Tok} {rest : List Tok} : t.kind = .kwS1 → ParsesAtom (t :: rest) .s1 rest

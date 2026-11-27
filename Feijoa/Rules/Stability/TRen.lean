@@ -424,6 +424,7 @@ mutual
         have h1' := h1.tren hΔ hρ; rw [Ty.tsubst1_tren] at h1'
         exact .boolRec (hC.tren (.snoc hΔ (.bool hΔ)) (hρ.lift .bool)) (ht.tren hΔ hρ) h0' h1'
     | _, _, _, _, _, _, .zero _, _, _, ρ => fun hΔ hρ => .zero hΔ
+    | _, _, _, _, _, _, .natLit k _, _, _, _ => fun hΔ _ => .natLit k hΔ
     | _, _, _, _, _, _, .succ ht, _, _, ρ => fun hΔ hρ => .succ (ht.tren hΔ hρ)
     | _, _, _, _, _, _, .natRec hC hz hs ht, _, _, ρ => fun hΔ hρ => by
         rw [Ty.tsubst1_tren]
@@ -714,6 +715,8 @@ mutual
         have h0' := h0.tren hΔ hρ; rw [Ty.tsubst1_tren] at h0'
         have h1' := h1.tren hΔ hρ; rw [Ty.tsubst1_tren] at h1'
         exact .boolRec_false (hC.tren (.snoc hΔ (.bool hΔ)) (hρ.lift .bool)) h0' h1'
+    | _, _, _, _, _, _, _, .natLit_zero _, _, _, _ => fun hΔ _ => .natLit_zero hΔ
+    | _, _, _, _, _, _, _, .natLit_succ k _, _, _, _ => fun hΔ _ => .natLit_succ k hΔ
     | _, _, _, _, _, _, _, .natRec_zero hC hz hs, _, _, ρ => fun hΔ hρ => by
         rw [Ty.tsubst1_tren]
         have hC' := hC.tren (.snoc hΔ (.nat hΔ)) (hρ.lift .nat)

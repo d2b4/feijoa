@@ -100,6 +100,7 @@ mutual
     | _, _, _, _, _, _, .boolRec hC ht h0 h1 =>
         .boolRec (hC.sigWeaken hS) (ht.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
     | _, _, _, _, _, _, .zero hΓ => .zero (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, .natLit k hΓ => .natLit k (hΓ.sigWeaken hS)
     | _, _, _, _, _, _, .succ ht => .succ (ht.sigWeaken hS)
     | _, _, _, _, _, _, .natRec hC hz hs ht =>
         .natRec (hC.sigWeaken hS) (hz.sigWeaken hS) (hs.sigWeaken hS) (ht.sigWeaken hS)
@@ -246,6 +247,8 @@ mutual
         .boolRec_true (hC.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
     | _, _, _, _, _, _, _, .boolRec_false hC h0 h1 =>
         .boolRec_false (hC.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, _, .natLit_zero hΓ => .natLit_zero (hΓ.sigWeaken hS)
+    | _, _, _, _, _, _, _, .natLit_succ k hΓ => .natLit_succ k (hΓ.sigWeaken hS)
     | _, _, _, _, _, _, _, .natRec_zero hC hz hs =>
         .natRec_zero (hC.sigWeaken hS) (hz.sigWeaken hS) (hs.sigWeaken hS)
     | _, _, _, _, _, _, _, .natRec_succ hC hz hs ht =>
@@ -610,6 +613,7 @@ mutual
     | _, _, _, _, _, _, .false hΓ, _, hΨ => .false (hΓ.faceCut hΨ)
     | _, _, _, _, _, _, .boolRec hC ht h0 h1, _, hΨ => .boolRec (hC.faceCut hΨ) (ht.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
     | _, _, _, _, _, _, .zero hΓ, _, hΨ => .zero (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, .natLit k hΓ, _, hΨ => .natLit k (hΓ.faceCut hΨ)
     | _, _, _, _, _, _, .succ ht, _, hΨ => .succ (ht.faceCut hΨ)
     | _, _, _, _, _, _, .natRec hC hz hs ht, _, hΨ => .natRec (hC.faceCut hΨ) (hz.faceCut hΨ) (hs.faceCut hΨ) (ht.faceCut hΨ)
     | _, _, _, _, _, _, .inl hA hB ht, _, hΨ => .inl (hA.faceCut hΨ) (hB.faceCut hΨ) (ht.faceCut hΨ)
@@ -748,6 +752,8 @@ mutual
     | _, _, _, _, _, _, _, .unit_eta ht hu, _, hΨ => .unit_eta (ht.faceCut hΨ) (hu.faceCut hΨ)
     | _, _, _, _, _, _, _, .boolRec_true hC h0 h1, _, hΨ => .boolRec_true (hC.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
     | _, _, _, _, _, _, _, .boolRec_false hC h0 h1, _, hΨ => .boolRec_false (hC.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, _, .natLit_zero hΓ, _, hΨ => .natLit_zero (hΓ.faceCut hΨ)
+    | _, _, _, _, _, _, _, .natLit_succ k hΓ, _, hΨ => .natLit_succ k (hΓ.faceCut hΨ)
     | _, _, _, _, _, _, _, .natRec_zero hC hz hs, _, hΨ => .natRec_zero (hC.faceCut hΨ) (hz.faceCut hΨ) (hs.faceCut hΨ)
     | _, _, _, _, _, _, _, .natRec_succ hC hz hs ht, _, hΨ =>
         .natRec_succ (hC.faceCut hΨ) (hz.faceCut hΨ) (hs.faceCut hΨ) (ht.faceCut hΨ)

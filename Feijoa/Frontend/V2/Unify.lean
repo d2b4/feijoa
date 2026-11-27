@@ -132,6 +132,11 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           | .unOp .succ n =>
               let ih := .natRec x C z k r s n
               go ((s.tsubst1 0 ih).tsubst1 0 n)
+          | .leaf (.natLit 0) => go z
+          | .leaf (.natLit (m + 1)) =>
+              let n : ETm := .leaf (.natLit m)
+              let ih := .natRec x C z k r s n
+              go ((s.tsubst1 0 ih).tsubst1 0 n)
           | sc' => .natRec x C z k r s sc'
       | .sumRec x C a u0 b v sc =>
           match go sc with
@@ -339,7 +344,7 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           (go lctxD b).map fun B => .pathP i B (b.dsubst1 0 .zero) (b.dsubst1 0 .one)
       | .leaf .tt => some (.leaf .unit)
       | .leaf .true | .leaf .false => some (.leaf .bool)
-      | .leaf .zero | .unOp .succ _ => some (.leaf .nat)
+      | .leaf .zero | .leaf (.natLit _) | .unOp .succ _ => some (.leaf .nat)
       | .leaf .base | .loop _ => some (.leaf .s1)
       | .emeta id ds ts => ((lookupMeta st id).bind (·.ty?)).map (·.instSpine ds ts)
       | _ => none
@@ -753,8 +758,14 @@ def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
               else
                 match a', b' with
                 | .emeta _ _ _, _ | _, .emeta _ _ _ => go d Φ lctx st a' b'
+                -- A literal against `succ` (`M10.0n`): peel one `succ` only when the other side has
+                -- a metavariable to solve; a meta-free problem is left to the kernel.
+                | .leaf (.natLit (m + 1)), .unOp .succ y | .unOp .succ y, .leaf (.natLit (m + 1)) =>
+                    if y.hasAnyMeta || y.hasAnyLvlMeta then go d Φ lctx st (.leaf (.natLit m)) y
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                 | .leaf l1, .leaf l2 =>
                     match l1, l2 with
+                    | .zero, .natLit 0 | .natLit 0, .zero => .ok st
                     | .u u1, .u u2
                     | .cEmpty u1, .cEmpty u2 | .cUnit u1, .cUnit u2 | .cBool u1, .cBool u2
                     | .cNat u1, .cNat u2 | .cS1 u1, .cS1 u2 =>

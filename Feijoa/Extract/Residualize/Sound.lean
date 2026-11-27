@@ -397,6 +397,12 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
         ⟨rfl, (hasType_inv_ground ht_b).2.2.2 rfl, (fun _ h _ => nomatch h), ?_⟩ hB
       intro γ ρ _
       exact ⟨.zero .nil, .refl (.nat .nil), .zero .refl, .refl (.zero .nil)⟩
+  | .natLit k =>
+      simp only [lowerTmWith.lowerBody] at hB
+      refine finishLower_sound hSig exp_b hExpOnly
+        ⟨rfl, ht_b.inv_natLit hSig, (fun _ h _ => nomatch h), ?_⟩ hB
+      intro γ ρ _
+      exact ⟨.natLit k .nil, .refl (.nat .nil), BigEval.natLit k, natLit_tmEq_reifyNat k⟩
   | .succ u =>
       simp only [lowerTmWith.lowerBody] at hB
       obtain ⟨rU, hrU, h1⟩ := except_ok_bind hB
@@ -1391,7 +1397,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                               exact ExtRelSh.expand hSig hOrigTy (.single hStep) hTmEq hRelB
               · exact lowerSound_of_tmRed hSig ht_b .pi_beta
                   (ihNext (TmRed.pi_beta.sound hSig ht_b).2 hExpOnly hB)
-      | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+      | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
       | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | app _ _ | pair _ _
       | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
       | fhcom _ _ _ _ _ _ | ann _ _
@@ -1605,7 +1611,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               have hred : TmRed S (.fst p) a := (TmRed.fst_step hredP).trans .sigma_fst
               exact lowerSound_of_tmRed hSig ht_b hred
                 (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
-          | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+          | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
           | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
           | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
           | fhcom _ _ _ _ _ _ | ann _ _
@@ -1728,7 +1734,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               have hred : TmRed S (.snd p) b := (TmRed.snd_step hredP).trans .sigma_snd
               exact lowerSound_of_tmRed hSig ht_b hred
                 (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
-          | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+          | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
           | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _
           | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
           | fhcom _ _ _ _ _ _ | ann _ _
@@ -1757,7 +1763,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   (TmRed.papp_step (extWhnfTm_red normFuel S hwh)).trans .papp_plam
                 exact lowerSound_of_tmRed hSig ht_b hred
                   (ihNext (hred.sound hSig ht_b).2 hExpOnly hW)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1769,7 +1775,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       | plam body =>
           exact lowerSound_of_tmRed hSig ht_b .papp_plam
             (ihNext (TmRed.papp_plam.sound hSig ht_b).2 hExpOnly hB)
-      | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+      | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
       | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
       | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
       | fhcom _ _ _ _ _ _ | ann _ _
@@ -1961,7 +1967,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                                                               exact ExtRelSh.expand hSig hComTy hSt2 hTmEq hRel1
                                                         · simp [hShEq] at h4
                                 | zero | one => cases hB
-                            | var _ | const _ _ | emptyRec _ _ | tt | true | false | zero | succ _
+                            | var _ | const _ _ | emptyRec _ _ | tt | true | false | zero | natLit _ | succ _
                             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
                             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
                             | fhcom _ _ _ _ _ _ | ann _ _
@@ -1969,7 +1975,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                             | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _
                             | lift _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _ | nil | cons _ _ | listRec _ _ _ _ | cList _
 | base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ => cases hB
-                        | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+                        | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
                         | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
                         | fst _ | snd _ | plam _ | abort | split _ _ _ _ | com _ _ _ _ _ _
                         | fhcom _ _ _ _ _ _ | ann _ _
@@ -2101,7 +2107,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                   · have hmf : (decide (φ' = φ) && decide (e' = e) && decide (B' = B)) = false :=
                       Bool.eq_false_iff.mpr hmatch
                     simp [hmf] at hB
-              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | succ _
+              | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
               | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
               | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
               | fhcom _ _ _ _ _ _ | ann _ _

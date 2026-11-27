@@ -260,4 +260,55 @@ example :
       (.com .nat .zero .zero .cbot .abort (.app (.const 0) (.var 0)))
       (.app (.const 2) (.var 0)) .nat = .ok true := rfl
 
+/-! ## `M10.0n` literal evaluation and literal conversion -/
+
+/-- `add m n` over literals, with `add` (#0) recursing on its first argument. -/
+private def addLit (m n : Nat) : Tm 0 0 := .app (.app (.const 0) (.natLit m)) (.natLit n)
+
+/-- `natRec Nat 0 (k ih. match ih with | zero => 1 | succ j => succ (succ j)) k`, whose value is `k`. -/
+private def inspectRec (k : Nat) : Tm 0 0 :=
+  .natRec .nat (.natLit 0) (.natRec .nat (.natLit 1) (.succ (.succ (.var 1))) (.var 0)) (.natLit k)
+
+-- `add`'s step is `succ ih`, which adds one per unit: its value has a closed form, so it needs no
+-- iteration however large the argument (the budget at fuel 8 is 8192 iterations).
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil (addLit 300 4) == .ok (some 304)
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil (addLit 1000000 1) == .ok (some 1000001)
+-- A unary numeral is counted structurally, at no fuel cost.
+#guard evalNatLit 2 sampleSig (d := 0) [] .nil (.succ (.succ (.natLit 5))) == .ok (some 7)
+-- A neutral has no value, so the lazy path decides.
+#guard evalNatLit 8 sampleSig (d := 0) [] (.snoc .nil .nat)
+    (.app (.app (.const 0) (.var 0)) (.natLit 1)) == .ok none
+-- The step budget is `fuel * 1024`: at fuel 8, 8192 iterations; past it, `.outOfFuel`. A step
+-- that inspects its recursive result (`match ih with | zero => 1 | succ j => succ (succ j)`) is
+-- iterated, one budget unit a step; the inner `match` ignores its own recursive result.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil (inspectRec 8000) == .ok (some 8000)
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil (inspectRec 9000) == .outOfFuel .whnf
+-- Conversion at `Nat` with a literal side compares values, in either order.
+#guard convTm 8 sampleSig (d := 0) [] .nil (addLit 2 3) (.natLit 5) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 5) (addLit 2 3) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (addLit 2 3) (.natLit 6) .nat == .ok false
+-- A literal against a unary numeral, and against `succ` of a literal (canonical cases).
+#guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 2) (.succ (.succ .zero)) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (.succ (.natLit 9)) (.natLit 10) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 0) .zero .nat == .ok true
+-- A step that ignores its recursive result is evaluated once, not once per unit: the predecessor
+-- `natRec Nat 0 (k _. k) 100000` needs one step, while the budget at fuel 8 is 8192 iterations.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil
+    (.natRec .nat (.natLit 0) (.var 1) (.natLit 100000)) == .ok (some 99999)
+-- A step `succ^c ih` is computed in closed form, `z + c * n`; `c = 0` returns `z`.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil
+    (.natRec .nat (.natLit 0) (.succ (.succ (.var 0))) (.natLit 100000)) == .ok (some 200000)
+#guard convTm 8 sampleSig (d := 0) [] .nil
+    (.natRec .nat .zero (.var 0) (.natLit 1500)) (.natLit 0) .nat == .ok true
+-- Both sides computed over literals: the evaluator decides, where peeling one `succ` per
+-- conversion level would run out at fuel 8.
+#guard convTm 8 sampleSig (d := 0) [] .nil (addLit 2000 3000) (addLit 3000 2000) .nat == .ok true
+#guard convTm 8 sampleSig (d := 0) [] .nil (addLit 2000 3000) (addLit 3000 2001) .nat == .ok false
+-- `fhcom` at `Nat` under an empty face returns a literal cap whole, so transport along a constant
+-- family costs no fuel per unit of the value.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil
+    (.fhcom .nat .zero .one .cbot .abort (.natLit 5000)) == .ok (some 5000)
+#guard convTm 8 sampleSig (d := 0) [] .nil
+    (.fhcom .nat .zero .one .cbot .abort (.natLit 5000)) (.natLit 5000) .nat == .ok true
+
 end Feijoa.Kernel.Tests

@@ -209,6 +209,8 @@ mutual
         Step S (.boolRec C .true u0 u1) u0
     | boolRec_false {d : Nat} (C : Ty d 1) (u0 u1 : Tm d 0) :
         Step S (.boolRec C .false u0 u1) u1
+    | natLit_zero {d : Nat} : Step S (d := d) (.natLit 0) .zero
+    | natLit_succ {d : Nat} (k : Nat) : Step S (d := d) (.natLit (k + 1)) (.succ (.natLit k))
     | natRec_zero {d : Nat} (C : Ty d 1) (z : Tm d 0) (s : Tm d 2) :
         Step S (.natRec C z s .zero) z
     | natRec_succ {d : Nat} (C : Ty d 1) (z : Tm d 0) (s : Tm d 2) (t : Tm d 0) :
@@ -646,6 +648,8 @@ mutual
     | _, _, _, _, .ann _ _, h2 => by cases h2; rfl
     | _, _, _, _, .boolRec_true _ _ _, h2 => by cases h2 with | boolRec_true => rfl | boolRec_step h => cases h
     | _, _, _, _, .boolRec_false _ _ _, h2 => by cases h2 with | boolRec_false => rfl | boolRec_step h => cases h
+    | _, _, _, _, .natLit_zero, h2 => by cases h2; rfl
+    | _, _, _, _, .natLit_succ _, h2 => by cases h2; rfl
     | _, _, _, _, .natRec_zero _ _ _, h2 => by cases h2 with | natRec_zero => rfl | natRec_step h => cases h
     | _, _, _, _, .natRec_succ _ _ _ _, h2 => by cases h2 with | natRec_succ => rfl | natRec_step h => cases h
     | _, _, _, _, .sumRec_inl _ _ _ _, h2 => by cases h2 with | sumRec_inl => rfl | sumRec_step h => cases h
@@ -1264,6 +1268,8 @@ mutual
     | _, _, _, .ann _ _ => .ann _ _
     | _, _, _, .boolRec_true _ _ _ => .boolRec_true _ _ _
     | _, _, _, .boolRec_false _ _ _ => .boolRec_false _ _ _
+    | _, _, _, .natLit_zero => .natLit_zero
+    | _, _, _, .natLit_succ k => .natLit_succ k
     | _, _, _, .natRec_zero _ _ _ => .natRec_zero _ _ _
     | _, _, _, .natRec_succ _ _ _ _ => .natRec_succ _ _ _ _
     | _, _, _, .sumRec_inl _ _ _ _ => .sumRec_inl _ _ _ _

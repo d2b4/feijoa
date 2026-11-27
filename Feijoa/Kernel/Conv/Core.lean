@@ -622,9 +622,16 @@ def convTmCanonCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
       | .false => match u with | .false => .ok true | _ => convNeutBool cneut Φ Γ t u
       | _ => convNeutBool cneut Φ Γ t u
   | .nat =>
-      match t with
-      | .zero => match u with | .zero => .ok true | _ => convNeutBool cneut Φ Γ t u
-      | .succ k1 => match u with | .succ k2 => ctm Φ Γ k1 k2 .nat | _ => convNeutBool cneut Φ Γ t u
+      -- A literal is read as the constructor it stands for (`natCanon`).
+      match natCanon t with
+      | .zero =>
+          match natCanon u with
+          | .zero => .ok true
+          | _ => convNeutBool cneut Φ Γ t u
+      | .succ k1 =>
+          match natCanon u with
+          | .succ k2 => ctm Φ Γ k1 k2 .nat
+          | _ => convNeutBool cneut Φ Γ t u
       | _ => convNeutBool cneut Φ Γ t u
   | .sum A1 A2 =>
       match t with
@@ -817,6 +824,39 @@ def convTmFastNeut (cneut : ConvNeutFn) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) : CheckOutcome Bool :=
   if sameFastHead t u then convNeutBool cneut Φ Γ t u else .ok false
 
+/-- Comparison at a type without an η rule: reduce both sides without unfolding top-level
+    transparent constants (lazy δ-unfolding), then fully, then compare heads. -/
+def convTmLazy (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
+    {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A' : Ty d n) : CheckOutcome Bool :=
+  (whnfTm fuel false S Φ Γ t).bind fun t1 =>
+    (whnfTm fuel false S Φ Γ u).bind fun u1 =>
+      if t1 = u1 then .ok true
+      else
+        (whnfTm fuel true S Φ Γ t1).bind fun t2 =>
+          (whnfTm fuel true S Φ Γ u1).bind fun u2 =>
+            convTmCanon fuel S ctm cneut Φ Γ t2 u2 A'
+
+/-- Literal comparison at `Nat` (`M10.0n`, design note §6.2). When a literal occurs along the
+    application spine of either side (`hasLitArg`), both sides are evaluated by `evalNatLit` as
+    given, and their values decide; when either has no value, `k` (the lazy path) decides. The
+    terms are not put in weak-head normal form first: `whnfTm` would unroll a `natRec` over a
+    literal lazily, one fuel level per step, before the evaluator could iterate it. The step budget
+    is `litBudget fuel` for the `fuel` left at this comparison: about `1024 × --fuel` at a
+    top-level comparison, less under nested conversion (η, path endpoints, the canonical `succ`
+    case). A comparison with no literal is `k ()` unchanged. `k` is a thunk: compiled Lean
+    evaluates an argument before the call, so a plain argument would run the lazy path, at full
+    fuel, on every comparison the evaluator decides. -/
+def convNatLit (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n)
+    (k : Unit → CheckOutcome Bool) : CheckOutcome Bool :=
+  if hasLitArg t || hasLitArg u then
+    (evalNatLit fuel S Φ Γ t).bind fun
+      | some a =>
+          (evalNatLit fuel S Φ Γ u).bind fun
+            | some b => .ok (decide (a = b))
+            | none => k ()
+      | none => k ()
+  else k ()
+
 def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
   (whnfTy fuel S Φ Γ A).bind fun A' =>
@@ -832,15 +872,11 @@ def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn
     | .glue φ T e B =>
         convAnd (ctm (φ :: Φ) Γ t u T) fun _ =>
           ctm Φ Γ (.unglue φ e B t) (.unglue φ e B u) B
-    | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .u _ | .el _ =>
-        -- Lazy δ-unfolding: first reduce without unfolding top-level transparent constants.
-        (whnfTm fuel false S Φ Γ t).bind fun t1 =>
-          (whnfTm fuel false S Φ Γ u).bind fun u1 =>
-            if t1 = u1 then .ok true
-            else
-              (whnfTm fuel true S Φ Γ t1).bind fun t2 =>
-                (whnfTm fuel true S Φ Γ u1).bind fun u2 =>
-                  convTmCanon fuel S ctm cneut Φ Γ t2 u2 A'
+    | .nat =>
+        convNatLit fuel S Φ Γ t u
+          (fun _ => convTmLazy fuel S ctm cneut Φ Γ t u .nat)
+    | .empty | .bool | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .u _ | .el _ =>
+        convTmLazy fuel S ctm cneut Φ Γ t u A'
 
 def convTmDirect (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=

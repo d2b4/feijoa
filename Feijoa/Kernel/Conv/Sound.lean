@@ -805,7 +805,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                     hT1, hT2⟩
           · cases h
       | _ => dsimp only [convNeutStep] at h; cases h
-  | tt | true | false | zero | succ _ | inl _ | inr _ | lam _ _ | pair _ _ | plam _
+  | tt | true | false | zero | natLit _ | succ _ | inl _ | inr _ | lam _ _ | pair _ _ | plam _
   | abort | split _ _ _ _ | ann _ _
   | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
   | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _ | cGlue _ _ _ _ | lift _ | glueTm _ _ _ _ _ _
