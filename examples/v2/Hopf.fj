@@ -1,7 +1,7 @@
 module V2.Hopf
 
-import V2.Prelude
-import V2.Equiv
+import Foundations.Prelude
+import Foundations.Equiv
 import V2.LoopSpace
 
 -- ============================================================================

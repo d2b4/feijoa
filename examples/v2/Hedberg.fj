@@ -1,6 +1,6 @@
 module V2.Hedberg
 
-import V2.Prelude
+import Foundations.Prelude
 
 -- ============================================================================
 -- Polymorphic Hedberg's Theorem & Decidable Equality Combinators (`V2.Hedberg`)

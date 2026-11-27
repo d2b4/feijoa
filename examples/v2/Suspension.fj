@@ -1,6 +1,6 @@
 module V2.Suspension
 
-import V2.Prelude
+import Foundations.Prelude
 
 -- ============================================================================
 -- Part 1: Suspension of `Empty` is equivalent to `Bool` (`Susp Empty ≃ Bool`)
@@ -170,7 +170,7 @@ def surf : Path (Path (Susp S1) north south) meridBase meridBase :=
 def surfRefl : Path (Path (Susp S1) north south) meridBase meridBase :=
   <i> <j> merid base j
 
--- Univalent transport across `Susp (uaNeg @ i)` (using `negEquiv`/`uaNeg` from `V2.Prelude`)
+-- Univalent transport across `Susp (uaNeg @ i)` (using `negEquiv`/`uaNeg` from `Foundations.Prelude`)
 theorem coeSuspNegNorth : coeSusp (i. uaNeg @ i) 0 1 north =[Susp Bool] north :=
   <i> north
 

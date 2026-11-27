@@ -1,0 +1,135 @@
+-- Ported from Quince: theories/Combinatorics/NatDivides.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Nat.Division, lines 10-165, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Divisibility of natural numbers: reflexive, transitive and antisymmetric, closed under products,
+-- sums and differences, and bounded by a positive multiple. Statements are Quince's, in its order.
+-- Quince's class `NatDivides` with notation `(n | m)` is the definition `NatDivides n m`; an
+-- `Instance` is a named definition passed explicitly (ADR-19). Rocq's `Defined` (the proof is data
+-- or computes) becomes `def`, and `Qed` becomes `theorem`. `k * n = m` inside the type-valued
+-- definition is written `Path Nat (mul k n) m` (defect D13).
+
+module Combinatorics.NatDivides
+
+import Foundations.Prelude
+import Foundations.Relations
+import Foundations.Naturals
+
+-- 1. Divisibility
+
+def NatDivides (n m : Nat) : U 0 := Sigma (k : Nat) * Path Nat (mul k n) m
+
+def nat_divides_zero_r (n : Nat) : NatDivides n zero := (zero, <i> zero)
+
+def nat_divides_one_l (n : Nat) : NatDivides (succ zero) n := (n, nat_mul_one_r n)
+
+def nat_divides_refl (n : Nat) : NatDivides n n := (succ zero, nat_mul_one_l n)
+
+def reflexive_nat_divides : Reflexive NatDivides := nat_divides_refl
+
+def nat_divides_trans {n m l : Nat} (h1 : NatDivides n m) (h2 : NatDivides m l) : NatDivides n l :=
+  (mul (fst h2) (fst h1),
+   trans (nat_mul_assoc (fst h2) (fst h1) n)
+     (trans (ap (fun (x : Nat) => mul (fst h2) x) (snd h1)) (snd h2)))
+
+def transitive_nat_divides : Transitive NatDivides :=
+  fun x y z h1 h2 => @nat_divides_trans x y z h1 h2
+
+def nat_divides_mul_l_prime (n m : Nat) : NatDivides n (mul n m) := (m, nat_mul_comm m n)
+
+def nat_divides_mul_r_prime (n m : Nat) : NatDivides m (mul n m) := (n, <i> mul n m)
+
+def nat_divides_mul_l {n m : Nat} (l : Nat) (h : NatDivides n m) : NatDivides n (mul m l) :=
+  nat_divides_trans h (nat_divides_mul_l_prime m l)
+
+def nat_divides_mul_r {n m : Nat} (l : Nat) (h : NatDivides n m) : NatDivides n (mul l m) :=
+  nat_divides_trans h (nat_divides_mul_r_prime l m)
+
+-- `(x * y) * (n * l) = (x * n) * (y * l)`, by associativity and commutativity.
+theorem nat_mul_interchange (x y n l : Nat) : mul (mul x y) (mul n l) = mul (mul x n) (mul y l) :=
+  trans (nat_mul_assoc x y (mul n l))
+    (trans (ap (fun (t : Nat) => mul x t) (sym (nat_mul_assoc y n l)))
+      (trans (ap (fun (t : Nat) => mul x (mul t l)) (nat_mul_comm y n))
+        (trans (ap (fun (t : Nat) => mul x t) (nat_mul_assoc n y l))
+          (sym (nat_mul_assoc x n (mul y l))))))
+
+def nat_divides_mul_monotone (n m l p : Nat) (h1 : NatDivides n m) (h2 : NatDivides l p) :
+    NatDivides (mul n l) (mul m p) :=
+  (mul (fst h1) (fst h2),
+   trans (nat_mul_interchange (fst h1) (fst h2) n l)
+     (trans (ap (fun (t : Nat) => mul t (mul (fst h2) l)) (snd h1))
+       (ap (fun (t : Nat) => mul m t) (snd h2))))
+
+def nat_divides_add (n m l : Nat) (h1 : NatDivides n m) (h2 : NatDivides n l) : NatDivides n (add m l) :=
+  (add (fst h1) (fst h2),
+   trans (nat_dist_r (fst h1) (fst h2) n)
+     (trans (ap (fun (t : Nat) => add t (mul (fst h2) n)) (snd h1))
+       (ap (fun (t : Nat) => add m t) (snd h2))))
+
+def nat_divides_add_r (n m l : Nat) (h1 : NatDivides n m) (h2 : NatDivides n (add m l)) : NatDivides n l :=
+  (sub (fst h2) (fst h1),
+   trans (nat_dist_sub_r (fst h2) (fst h1) n)
+     (trans (ap (fun (t : Nat) => sub t (mul (fst h1) n)) (snd h2))
+       (trans (ap (fun (t : Nat) => sub (add m l) t) (snd h1)) (nat_add_sub_cancel_l m l))))
+
+def nat_divides_add_l (n m l : Nat) (h1 : NatDivides n l) (h2 : NatDivides n (add m l)) : NatDivides n m :=
+  nat_divides_add_r n l m h1
+    (transport (fun (t : Nat) => NatDivides n t) (nat_add_comm m l) h2)
+
+def nat_divides_sub (n m l : Nat) (h1 : NatDivides n m) (h2 : NatDivides n l) : NatDivides n (sub m l) :=
+  (sub (fst h1) (fst h2),
+   trans (nat_dist_sub_r (fst h1) (fst h2) n)
+     (trans (ap (fun (t : Nat) => sub t (mul (fst h2) n)) (snd h1))
+       (ap (fun (t : Nat) => sub m t) (snd h2))))
+
+-- The case split on `n` refines the divisibility hypothesis, so it is a helper taking it after `n`.
+theorem gt_zero_divides_cases (n m : Nat) : NatDivides n m -> lt zero m -> lt zero n :=
+  match n with
+  | zero => fun d gt0 =>
+      emptyRec _
+        (transport (fun (t : Nat) => lt zero t)
+          (sym (trans (sym (nat_mul_zero_r (fst d))) (snd d))) gt0)
+  | succ n0 => fun d gt0 => tt
+  end
+
+theorem gt_zero_divides (n m : Nat) (d : NatDivides n m) (gt0 : lt zero m) : lt zero n :=
+  gt_zero_divides_cases n m d gt0
+
+def leq_divides_cases (n m x : Nat) : Path Nat (mul x n) m -> lt zero m -> leq n m :=
+  match x with
+  | zero => fun p h1 => emptyRec _ (transport (fun (t : Nat) => lt zero t) (sym p) h1)
+  | succ x0 => fun p h1 => transport (fun (t : Nat) => leq n t) p (leq_add_r n (mul x0 n))
+  end
+
+def leq_divides (n m : Nat) : lt zero m -> NatDivides n m -> leq n m :=
+  fun h1 d => leq_divides_cases n m (fst d) (snd d) h1
+
+def lt_divides (n m : Nat) (d : NatDivides n m) (gt0 : lt zero m) (gt1 : lt (succ zero) (fst d)) : lt n m :=
+  transport (fun (t : Nat) => lt n t) (snd d)
+    (transport (fun (t : Nat) => lt t (mul (fst d) n)) (nat_mul_one_l n)
+      (nat_mul_r_strictly_monotone n (gt_zero_divides n m d gt0) (succ zero) (fst d) gt1))
+
+def nat_divides_antisym (n m : Nat) : NatDivides n m -> NatDivides m n -> n = m :=
+  match m with
+  | zero => fun h1 h2 => trans (sym (snd h2)) (nat_mul_zero_r (fst h2))
+  | succ m0 =>
+      match n with
+      | zero => fun h1 h2 => trans (sym (nat_mul_zero_r (fst h1))) (snd h1)
+      | succ n0 => fun h1 h2 =>
+          leq_antisym (succ n0) (succ m0)
+            (leq_divides (succ n0) (succ m0) tt h1) (leq_divides (succ m0) (succ n0) tt h2)
+      end
+  end
+
+def antisymmetric_divides : AntiSymmetric NatDivides := nat_divides_antisym
+
+def divides_divisor (n m : Nat) (h : NatDivides n m) : NatDivides (fst h) m :=
+  (n, trans (nat_mul_comm n (fst h)) (snd h))
+
+-- 2. Examples
+
+def nat_divides_three_twelve : NatDivides (succ (succ (succ zero))) (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))) := (succ (succ (succ (succ zero))), <i> succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero))))))))))))
+
+def nat_divides_twelve_trans : NatDivides (succ (succ zero)) (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))) :=
+  nat_divides_trans
+    ((succ (succ zero), <i> succ (succ (succ (succ zero)))) : NatDivides (succ (succ zero)) (succ (succ (succ (succ zero)))))
+    ((succ (succ (succ zero)), <i> succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))) : NatDivides (succ (succ (succ (succ zero)))) (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))))

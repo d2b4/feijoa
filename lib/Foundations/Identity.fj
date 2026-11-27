@@ -1,0 +1,75 @@
+-- Origin: written for Feijoa in milestone M12.1. Coq-HoTT's path groupoid (Basics.Overture and
+-- Basics.PathGroupoids) over Swan's identity type `Id`, whose eliminator computes on `idpath` as
+-- Rocq's does, for the ports whose statements and examples compute with paths (the Eckmann-Hilton
+-- files). Names and statements follow Coq-HoTT.
+--
+-- `concat p q` is defined by induction on `q` alone, as agda-unimath defines it, so `concat p idpath`
+-- is `p` by computation; Coq-HoTT inducts on both paths. The two are equal by a path, and agree by
+-- computation when both paths are `idpath`, which is where Quince's examples compute. The choice is
+-- a kernel cost: with induction on both paths, `concat_pp_p` takes 12 s and `concat_conj_retr` 24 s
+-- to check, against 0.3 s for this file (defect D17).
+
+module Foundations.Identity
+
+def idpath.{u} {A : U u} {x : A} : Id A x x := idIn [0 = 0] (<i> x)
+
+def concat.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=
+  idRec (w _. Id A x w) _ _ p q
+
+def inverse.{u} {A : U u} {x y : A} (p : Id A x y) : Id A y x :=
+  idRec (w _. Id A w x) _ _ (@idpath.{u} A x) p
+
+def transport.{u, v} {A : U u} (P : A -> U v) {x y : A} (p : Id A x y) (w : P x) : P y :=
+  idRec (z _. P z) _ _ w p
+
+def ap.{u, v} {A : U u} {B : U v} (f : A -> B) {x y : A} (p : Id A x y) : Id B (f x) (f y) :=
+  idRec (w _. Id B (f x) (f w)) _ _ (@idpath.{v} B (f x)) p
+
+-- Unit laws and associativity.
+def concat_1p.{u} {A : U u} {x y : A} (p : Id A x y) : Id (Id A x y) (concat idpath p) p :=
+  idRec (w q. Id (Id A x w) (concat idpath q) q) _ _ idpath p
+
+def concat_p1.{u} {A : U u} {x y : A} (p : Id A x y) : Id (Id A x y) (concat p idpath) p :=
+  idpath
+
+def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : Id A z w) :
+    Id (Id A x w) (concat (concat p q) r) (concat p (concat q r)) :=
+  idRec (w0 r0. Id (Id A x w0) (concat (concat p q) r0) (concat p (concat q r0))) _ _ idpath r
+
+def concat_p_pp.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : Id A z w) :
+    Id (Id A x w) (concat p (concat q r)) (concat (concat p q) r) :=
+  inverse (concat_pp_p p q r)
+
+-- `concat2 h k : p @ q = p' @ q'` and the whiskerings, by induction on the 2-paths.
+def concat2.{u} {A : U u} {x y z : A} {p p1 : Id A x y} {q q1 : Id A y z}
+    (h : Id (Id A x y) p p1) (k : Id (Id A y z) q q1) : Id (Id A x z) (concat p q) (concat p1 q1) :=
+  (idRec (p2 _. Pi (q2 : Id A y z) -> Id (Id A y z) q q2 -> Id (Id A x z) (concat p q) (concat p2 q2)) _ _
+     (fun q2 k0 => idRec (q3 _. Id (Id A x z) (concat p q) (concat p q3)) _ _ idpath k0)
+     h) q1 k
+
+def whiskerL.{u} {A : U u} {x y z : A} (p : Id A x y) {q r : Id A y z} (h : Id (Id A y z) q r) :
+    Id (Id A x z) (concat p q) (concat p r) :=
+  concat2 (@idpath.{u} (Id A x y) p) h
+
+def whiskerR.{u} {A : U u} {x y z : A} {p r : Id A x y} (h : Id (Id A x y) p r) (q : Id A y z) :
+    Id (Id A x z) (concat p q) (concat r q) :=
+  concat2 h (@idpath.{u} (Id A y z) q)
+
+-- The unit cancellations: the maps of Coq-HoTT's equivalences `equiv_p1_1q : p = q <~> p @ 1 = 1 @ q`
+-- and `equiv_1p_q1 : p = q <~> 1 @ p = q @ 1`, by concatenation with the unit laws.
+def equiv_p1_1q.{u} {X : U u} {a b : X} {p q : Id X a b} (h : Id (Id X a b) p q) :
+    Id (Id X a b) (concat p idpath) (concat idpath q) :=
+  concat (concat (concat_p1 p) h) (inverse (concat_1p q))
+
+def equiv_1p_q1.{u} {X : U u} {a b : X} {p q : Id X a b} (h : Id (Id X a b) p q) :
+    Id (Id X a b) (concat idpath p) (concat q idpath) :=
+  concat (concat (concat_1p p) h) (inverse (concat_p1 q))
+
+-- Conjugating by `c1` and `c2` and back is the identity; the retraction of both cancellations.
+def concat_conj_retr.{u} {T : U u} {al be ga de : T} (c1 : Id T al be) (s : Id T al ga) (c2 : Id T ga de) :
+    Id (Id T al ga) (concat (concat c1 (concat (concat (inverse c1) s) c2)) (inverse c2)) s :=
+  idRec (de0 c20. Id (Id T al ga) (concat (concat c1 (concat (concat (inverse c1) s) c20)) (inverse c20)) s) _ _
+    (idRec (ga0 s0. Id (Id T al ga0) (concat c1 (concat (inverse c1) s0)) s0) _ _
+       (idRec (be0 c10. Id (Id T al al) (concat c10 (concat (inverse c10) idpath)) idpath) _ _ idpath c1)
+       s)
+    c2

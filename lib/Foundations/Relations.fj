@@ -1,0 +1,18 @@
+-- Origin: written for Feijoa in milestone M12.1. The relation properties that Quince takes from
+-- Coq-HoTT's Basics (`Reflexive`, `Symmetric`, `Transitive`, `AntiSymmetric`), as definitions
+-- rather than classes: a property is an ordinary type family, and a proof of it is passed or
+-- named explicitly (ADR-19). `AntiSymmetric` concludes with `Path A x y` (defect D13).
+
+module Foundations.Relations
+
+def Reflexive.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Pi (x : A) -> R x x
+
+def Symmetric.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Pi (x y : A) -> R x y -> R y x
+
+def Transitive.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Pi (x y z : A) -> R x y -> R y z -> R x z
+
+def AntiSymmetric.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Pi (x y : A) -> R x y -> R y x -> Path A x y

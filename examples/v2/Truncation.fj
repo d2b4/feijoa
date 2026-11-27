@@ -1,11 +1,11 @@
 module V2.Truncation
 
-import V2.Prelude
+import Foundations.Prelude
 
 -- ============================================================================
 -- Part 1: Propositional truncation `Trunc A` — core API & dependent induction
 --   (uses polymorphic `isProp*`, `isSetOfIsProp`, `propEquiv`, `Singleton`,
---    `isContrSingleton`, `isPropOfIsContr`, and `uaNeg` from `V2.Prelude`)
+--    `isContrSingleton`, `isPropOfIsContr`, and `uaNeg` from `Foundations.Prelude`)
 -- ============================================================================
 
 theorem isPropTrunc {A : U 0} : isProp (Trunc A) :=
@@ -129,7 +129,7 @@ theorem surjComp {A B C : U 0} {g : B -> C} {f : A -> B}
         (hf (fst fibB)))
 
 -- ============================================================================
--- Part 4: `coeTrunc` over univalent Boolean negation (`uaNeg` from `V2.Prelude`)
+-- Part 4: `coeTrunc` over univalent Boolean negation (`uaNeg` from `Foundations.Prelude`)
 -- ============================================================================
 
 theorem coeTruncNegIn :

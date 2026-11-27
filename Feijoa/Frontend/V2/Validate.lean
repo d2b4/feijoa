@@ -1412,10 +1412,13 @@ theorem checkV2LetZeta_sound {go : ValCtx → V2Expr → SExpr → Bool}
     | some p => rw [hl] at h; exact .letVarZeta hl (ih _ _ _ h)
   · cases h
 
-/-- Stage 3: Global implicit-slot spine application, structural self-call, or ordinary app. -/
+/-- Stage 3: Global implicit-slot spine application, structural self-call, or ordinary app.
+    The three are tried in that order and the first success ends the check: the
+    alternatives are written inline in one `||` chain, which Lean evaluates lazily, because `let`
+    bindings are evaluated eagerly and made each level try all three (time `2^k` in the depth `k`
+    of nested applications, PR #1 review; `FeijoaTests/V2.lean` §47i). -/
 def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
-  let globalOk : Bool :=
-    match collectV2App e, collectSApp v1 with
+  (match collectV2App e, collectSApp v1 with
     | (.var g lvls?, v2Args), (.var g' v1Lvls, v1Args) =>
         nameEq g g' && !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone &&
         !memName g ctx.blocked &&
@@ -1425,9 +1428,8 @@ def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (
         modNameEq m m' && nameEq g g' &&
         lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls &&
         checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args
-    | _, _ => false
-  let recOk : Bool :=
-    match ctx.recCtx, collectV2App e, v1 with
+    | _, _ => false) ||
+  (match ctx.recCtx, collectV2App e, v1 with
     | some rc, (.var g lvls?, v2Args), .var v1Name [] =>
         nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
         recLvlsMatch rc.selfLvlParams lvls? &&
@@ -1436,10 +1438,8 @@ def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (
         nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
         recLvlsMatch rc.selfLvlParams lvls? &&
         matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
-    | _, _, _ => false
-  let appOk : Bool :=
-    match e, v1 with | .app f u, .app f' u' => go ctx f f' && go ctx u u' | _, _ => false
-  globalOk || recOk || appOk
+    | _, _, _ => false) ||
+  (match e, v1 with | .app f u, .app f' u' => go ctx f f' && go ctx u u' | _, _ => false)
 
 theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
     (ih : ∀ ctx e v1, go ctx e v1 = true → V2Matches ctx e v1)

@@ -1,6 +1,6 @@
 module V2.LoopSpace
 
-import V2.Prelude
+import Foundations.Prelude
 
 -- ============================================================================
 -- Part 1: Signed integers `Int := Sum Nat Nat` and the successor equivalence

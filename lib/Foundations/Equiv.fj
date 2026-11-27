@@ -1,6 +1,8 @@
-module V2.Equiv
+-- Origin: written for Feijoa; moved from examples/v2/Equiv.fj (module V2.Equiv) in milestone M12.1.
 
-import V2.Prelude
+module Foundations.Equiv
+
+import Foundations.Prelude
 
 -- ============================================================================
 -- Equivalence Algebra, Retracts, H-Level Closure & Propositional Univalence

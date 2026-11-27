@@ -208,13 +208,31 @@ private def percentDecodeChars : List Char → List Char
   | c :: rest => c :: percentDecodeChars rest
   | [] => []
 
+/-- The bytes a percent-encoded string stands for: each `%XX` escape is one byte, and every other
+    character stands for its own UTF-8 bytes. A malformed escape is kept as written. -/
+private def percentDecodeBytes : List Char → ByteArray → ByteArray
+  | '%' :: h1 :: h2 :: rest, acc =>
+      match hexDigitVal h1, hexDigitVal h2 with
+      | some a, some b => percentDecodeBytes rest (acc.push (UInt8.ofNat (a * 16 + b)))
+      | _, _ => percentDecodeBytes (h1 :: h2 :: rest) (acc.append "%".toUTF8)
+  | c :: rest, acc => percentDecodeBytes rest (acc.append (String.singleton c).toUTF8)
+  | [], acc => acc
+
+/-- Decode a percent-encoded string as UTF-8 (RFC 3986), so `caf%C3%A9` is `café`. Escapes that
+    do not form valid UTF-8 fall back to one character per escape, as before (PR #1 final review:
+    every escape was decoded as one Latin-1 character, so a non-ASCII path never matched). -/
+def percentDecode (s : String) : String :=
+  match String.fromUTF8? (percentDecodeBytes s.toList ByteArray.empty) with
+  | some t => t
+  | none => String.ofList (percentDecodeChars s.toList)
+
 /-- Convert a `file://` URI into a local `System.FilePath`. -/
 def uriToFilePath (uri : String) : System.FilePath :=
   let stripped :=
     if uri.startsWith "file://" then
       (uri.drop 7).toString
     else uri
-  System.FilePath.mk (String.ofList (percentDecodeChars stripped.toList))
+  System.FilePath.mk (percentDecode stripped)
 
 /-- Convert a local `System.FilePath` into a `file://` URI. -/
 def filePathToUri (p : System.FilePath) : String :=

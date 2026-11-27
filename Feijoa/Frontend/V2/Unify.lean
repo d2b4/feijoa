@@ -16,6 +16,9 @@ Implements scoped cubical metavariable unification for `Feijoa.Frontend.V2` (ADR
    (via verified `Feijoa.Kernel.entailsDec`), postponing non-pattern or deep cubical
    constraints without silent guessing, and deferring meta-free cubical conversion to
    the verified `V1` kernel.
+5. The same-head rule (`M10.0u`, defect `D12`): when comparing two unfoldings gets stuck and
+   both sides apply one transparent global, the arguments are unified pairwise instead, so
+   `IsU ?op` against `IsU add` solves `?op := add` although `add zero x` reduces away.
 -/
 
 namespace Feijoa.Frontend.V2
@@ -623,6 +626,62 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
       return .emeta id' (← ds'.mapM (invertDim dDepth dPat))
         (← ts'.mapM (invertPattern dDepth tDepth dPat tPat))
 
+/-! ## 3b. Same-Head Argument Rule (`M10.0u`, defect `D12`) -/
+
+/-- Split an application spine `f u₁ … uₙ` into its head and its arguments. -/
+def eAppSpine : ETm → List ETm → ETm × List ETm
+  | .binOp .app f u, acc => eAppSpine f (u :: acc)
+  | t, acc => (t, acc)
+
+/-- Whether two written global references name the same declaration. Both are resolved under the
+    module-visibility rules first, so `M.f` and `f` agree when `f` resolves to `M.f`; references
+    that do not resolve are compared as written, as before. -/
+def sameGlobalRef (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (m1 : Option ModName) (n1 : Name) (m2 : Option ModName) (n2 : Name) : Bool :=
+  (m1 == m2 && nameEq n1 n2) ||
+    match lookupGlobalInfo globals curMod impMods m1 n1,
+          lookupGlobalInfo globals curMod impMods m2 n2 with
+    | some g1, some g2 => modNameEq g1.mod g2.mod && nameEq g1.name g2.name
+    | _, _ => false
+
+/-- The transparent global (one with a body `eWhnf` would unfold) that a head names, with the
+    level arguments written at it. -/
+def transparentHead? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
+    ETm → Option (GlobalInfo × List ELvl)
+  | .leaf (.gvar m? nm ls) =>
+      match lookupGlobalInfo globals curMod impMods m? nm with
+      | some g => if g.body?.isSome then some (g, ls) else none
+      | none => none
+  | _ => none
+
+/-- **Same-head rule.** When `a` and `b`, looking through a shared `El`, apply the same
+    transparent global to the same non-zero number of arguments, unify the level arguments and
+    then the arguments pairwise with `go`. The resulting state is returned only when it postpones
+    no new term or level constraint; otherwise `none`. `unify` calls this only after comparing the
+    unfoldings postponed a new constraint or failed, and keeps that result when this returns `none`. -/
+def unifySameHeadArgs? (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName)
+    (impMods : List ModName) (go : ElabState → ETm → ETm → Except V2ElabErr ElabState)
+    (st : ElabState) (a b : ETm) : Option ElabState :=
+  let (a0, b0) := match a, b with
+    | .unOp .el x, .unOp .el y => (x, y)
+    | _, _ => (a, b)
+  let (h1, as1) := eAppSpine a0 []
+  let (h2, as2) := eAppSpine b0 []
+  match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
+  | some (g1, ls1), some (g2, ls2) =>
+      if modNameEq g1.mod g2.mod && nameEq g1.name g2.name && ls1.length == ls2.length
+          && as1.length == as2.length && !as1.isEmpty then
+        let st0 := (ls1.zip ls2).foldl (fun acc (x, y) => unifyLvl 16 lparams acc x y) st
+        -- Stops at the first pair that fails, with that error (as the manual accumulator did).
+        let r := (as1.zip as2).foldlM (fun s (xy : ETm × ETm) => go s xy.1 xy.2) st0
+        match r with
+        | .ok s =>
+            if s.postponed.length == st.postponed.length
+                && s.postponedLvls.length == st.postponedLvls.length then some s else none
+        | .error _ => none
+      else none
+  | _, _ => none
+
 /-! ## 4. Face-Monotonic Miller Pattern Unifier & Constraint Draining -/
 
 /-- **Face-monotonic Miller pattern unifier:**
@@ -630,15 +689,21 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
     - Freezes metavariables under strictly stronger faces (`faceMonotonic = false` via `entailsDec`).
     - Rejects term/dim scope escapes (`invertPattern = none`), recording `sawScopeEscape`.
     - Postpones non-pattern constraints and meta-free deep cubical mismatches (the verified
-      `V1` kernel decides meta-free cubical conversion, preserving exact `KernelError` diagnostics). -/
-def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
+      `V1` kernel decides meta-free cubical conversion, preserving exact `KernelError` diagnostics).
+    - Same-head rule (`unifySameHeadArgs?`): if comparing the unfoldings postpones a new constraint
+      or fails, at least one side contains a term or level metavariable, and both apply the same
+      transparent global (resolved, so `M.f` and `f` agree), the arguments are unified pairwise
+      and that result is kept when it postpones nothing new. Like any first-order rule it picks
+      one solution when the global is not injective; the kernel checks whatever is chosen.
+      `retries` bounds how deeply a retry may itself retry (`sameHeadRetries`). -/
+def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
   match fuel with
   | 0 => .ok { st with postponed := ⟨d, Φ, lctx, lhs, rhs⟩ :: st.postponed }
   | fuel + 1 =>
-      let go := unify fuel mod decl sp lparams globals curMod impMods
+      let go := unifyWith fuel retries mod decl sp lparams globals curMod impMods
       let a := zonk 8 st lhs
       let b := zonk 8 st rhs
       if a == b then .ok st
@@ -680,126 +745,164 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
                         -- Non-pattern spine (endpoint `0`/`1` or duplicate var): postpone
                         .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed }
         | _, _ =>
-            let a' := eWhnf 16 globals curMod impMods st lctx a
-            let b' := eWhnf 16 globals curMod impMods st lctx b
-            if a' == b' then .ok st
-            else
-              match a', b' with
-              | .emeta _ _ _, _ | _, .emeta _ _ _ => go d Φ lctx st a' b'
-              | .leaf l1, .leaf l2 =>
-                  match l1, l2 with
-                  | .u u1, .u u2
-                  | .cEmpty u1, .cEmpty u2 | .cUnit u1, .cUnit u2 | .cBool u1, .cBool u2
-                  | .cNat u1, .cNat u2 | .cS1 u1, .cS1 u2 =>
-                      .ok (unifyLvl 16 lparams st u1 u2)
-                  | .cU u1 j1, .cU u2 j2 =>
-                      let st1 := unifyLvl 16 lparams st u1 u2
-                      .ok (unifyLvl 16 lparams st1 j1 j2)
-                  | .gvar m1 n1 ls1, .gvar m2 n2 ls2 =>
-                      if m1 == m2 && nameEq n1 n2 && ls1.length == ls2.length then
-                        .ok ((ls1.zip ls2).foldl (fun acc (x, y) => unifyLvl 16 lparams acc x y) st)
-                      else
+            -- Compare the unfoldings first, exactly as before `M10.0u`.
+            let unfolded : Except V2ElabErr ElabState :=
+              let a' := eWhnf 16 globals curMod impMods st lctx a
+              let b' := eWhnf 16 globals curMod impMods st lctx b
+              if a' == b' then .ok st
+              else
+                match a', b' with
+                | .emeta _ _ _, _ | _, .emeta _ _ _ => go d Φ lctx st a' b'
+                | .leaf l1, .leaf l2 =>
+                    match l1, l2 with
+                    | .u u1, .u u2
+                    | .cEmpty u1, .cEmpty u2 | .cUnit u1, .cUnit u2 | .cBool u1, .cBool u2
+                    | .cNat u1, .cNat u2 | .cS1 u1, .cS1 u2 =>
+                        .ok (unifyLvl 16 lparams st u1 u2)
+                    | .cU u1 j1, .cU u2 j2 =>
+                        let st1 := unifyLvl 16 lparams st u1 u2
+                        .ok (unifyLvl 16 lparams st1 j1 j2)
+                    | .gvar m1 n1 ls1, .gvar m2 n2 ls2 =>
+                        if sameGlobalRef globals curMod impMods m1 n1 m2 n2 && ls1.length == ls2.length then
+                          .ok ((ls1.zip ls2).foldl (fun acc (x, y) => unifyLvl 16 lparams acc x y) st)
+                        else
+                          .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                    | _, _ =>
                         .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-                  | _, _ =>
-                      .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .unOp op1 x, .unOp op2 y =>
-                  if op1 == op2 then go d Φ lctx st x y
-                  else
-                    match a', b' with
-                    | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
-                        let lvl := match (lookupMeta st id).bind (·.ty?) with
-                          | some mTy =>
-                              match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
-                              | .leaf (.u l) => l | _ => .zero
-                          | none => .zero
-                        match reifyCode lparams st lvl T with
-                        | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
-                        | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-                    | _, _ => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
-                  let lvl := match (lookupMeta st id).bind (·.ty?) with
-                    | some mTy =>
-                        match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
-                        | .leaf (.u l) => l | _ => .zero
-                    | none => .zero
-                  match reifyCode lparams st lvl T with
-                  | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
-                  | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .binOp op1 x1 y1, .binOp op2 x2 y2 =>
-                  if op1 == op2 then do
-                    let st1 ← go d Φ lctx st x1 x2
-                    go d Φ lctx st1 y1 y2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .pi _ x A1 B1, .pi _ _ A2 B2
-              | .cPi x A1 B1, .cPi _ A2 B2
-              | .sigma x A1 B1, .sigma _ A2 B2
-              | .cSigma x A1 B1, .cSigma _ A2 B2
-              | .lam x A1 B1, .lam _ A2 B2 => do
-                  let st1 ← go d Φ lctx st A1 A2
-                  go d Φ ({ name := x, ty := A1 } :: lctx) st1 B1 B2
-              | .pathP _ A1 x1 y1, .pathP _ A2 x2 y2
-              | .cPathP _ A1 x1 y1, .cPathP _ A2 x2 y2 => do
-                  let lctxD := lctx.map fun le =>
-                    { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
-                  let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
-                  let st2 ← go d Φ lctx st1 x1 x2
-                  go d Φ lctx st2 y1 y2
-              | .id A1 x1 y1, .id A2 x2 y2
-              | .cId A1 x1 y1, .cId A2 x2 y2 => do
-                  let st1 ← go d Φ lctx st A1 A2
-                  let st2 ← go d Φ lctx st1 x1 x2
-                  go d Φ lctx st2 y1 y2
-              | .idIn φ1 p1, .idIn φ2 p2 =>
-                  if φ1 == φ2 then go d Φ lctx st p1 p2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .plam _ x, .plam _ y =>
-                  let lctxD := lctx.map fun le =>
-                    { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
-                  go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st x y
-              | .papp p1 r1, .papp p2 r2 =>
-                  if r1 == r2 then go d Φ lctx st p1 p2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .merid a1 r1, .merid a2 r2 =>
-                  if r1 == r2 then go d Φ lctx st a1 a2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .squash x1 y1 r1, .squash x2 y2 r2 =>
-                  if r1 == r2 then do
-                    let st1 ← go d Φ lctx st x1 x2
-                    go d Φ lctx st1 y1 y2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .coeSusp _ A1 r1 r1' b1, .coeSusp _ A2 r2 r2' b2 =>
-                  if r1 == r2 && r1' == r2' then do
+                | .unOp op1 x, .unOp op2 y =>
+                    if op1 == op2 then go d Φ lctx st x y
+                    else
+                      match a', b' with
+                      | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
+                          let lvl := match (lookupMeta st id).bind (·.ty?) with
+                            | some mTy =>
+                                match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
+                                | .leaf (.u l) => l | _ => .zero
+                            | none => .zero
+                          match reifyCode lparams st lvl T with
+                          | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
+                          | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                      | _, _ => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
+                    let lvl := match (lookupMeta st id).bind (·.ty?) with
+                      | some mTy =>
+                          match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
+                          | .leaf (.u l) => l | _ => .zero
+                      | none => .zero
+                    match reifyCode lparams st lvl T with
+                    | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
+                    | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .binOp op1 x1 y1, .binOp op2 x2 y2 =>
+                    if op1 == op2 then do
+                      let st1 ← go d Φ lctx st x1 x2
+                      go d Φ lctx st1 y1 y2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .pi _ x A1 B1, .pi _ _ A2 B2
+                | .cPi x A1 B1, .cPi _ A2 B2
+                | .sigma x A1 B1, .sigma _ A2 B2
+                | .cSigma x A1 B1, .cSigma _ A2 B2
+                | .lam x A1 B1, .lam _ A2 B2 => do
+                    let st1 ← go d Φ lctx st A1 A2
+                    go d Φ ({ name := x, ty := A1 } :: lctx) st1 B1 B2
+                | .pathP _ A1 x1 y1, .pathP _ A2 x2 y2
+                | .cPathP _ A1 x1 y1, .cPathP _ A2 x2 y2 => do
                     let lctxD := lctx.map fun le =>
                       { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
                     let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
-                    go d Φ lctx st1 b1 b2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .coeTrunc _ A1 r1 r1' b1, .coeTrunc _ A2 r2 r2' b2 =>
-                  if r1 == r2 && r1' == r2' then do
+                    let st2 ← go d Φ lctx st1 x1 x2
+                    go d Φ lctx st2 y1 y2
+                | .id A1 x1 y1, .id A2 x2 y2
+                | .cId A1 x1 y1, .cId A2 x2 y2 => do
+                    let st1 ← go d Φ lctx st A1 A2
+                    let st2 ← go d Φ lctx st1 x1 x2
+                    go d Φ lctx st2 y1 y2
+                | .idIn φ1 p1, .idIn φ2 p2 =>
+                    if φ1 == φ2 then go d Φ lctx st p1 p2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .plam _ x, .plam _ y =>
                     let lctxD := lctx.map fun le =>
                       { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
-                    let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
-                    go d Φ lctx st1 b1 b2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .coeId _ A1 x1 y1 r1 r1' b1, .coeId _ A2 x2 y2 r2 r2' b2 =>
-                  if r1 == r2 && r1' == r2' then do
-                    let lctxD := lctx.map fun le =>
-                      { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
-                    let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
-                    let st2 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st1 x1 x2
-                    let st3 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st2 y1 y2
-                    go d Φ lctx st3 b1 b2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | .glue φ1 T1 e1 B1, .glue φ2 T2 e2 B2
-              | .cGlue φ1 T1 e1 B1, .cGlue φ2 T2 e2 B2 =>
-                  if φ1 == φ2 then do
-                    let st1 ← go d (φ1 :: Φ) lctx st T1 T2
-                    let st2 ← go d (φ1 :: Φ) lctx st1 e1 e2
-                    go d Φ lctx st2 B1 B2
-                  else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-              | _, _ =>
-                  -- Postpone deep cubical mismatches (if meta-free, verified V1 kernel checks conversion)
-                  .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                    go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st x y
+                | .papp p1 r1, .papp p2 r2 =>
+                    if r1 == r2 then go d Φ lctx st p1 p2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .merid a1 r1, .merid a2 r2 =>
+                    if r1 == r2 then go d Φ lctx st a1 a2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .squash x1 y1 r1, .squash x2 y2 r2 =>
+                    if r1 == r2 then do
+                      let st1 ← go d Φ lctx st x1 x2
+                      go d Φ lctx st1 y1 y2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .coeSusp _ A1 r1 r1' b1, .coeSusp _ A2 r2 r2' b2 =>
+                    if r1 == r2 && r1' == r2' then do
+                      let lctxD := lctx.map fun le =>
+                        { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+                      let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
+                      go d Φ lctx st1 b1 b2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .coeTrunc _ A1 r1 r1' b1, .coeTrunc _ A2 r2 r2' b2 =>
+                    if r1 == r2 && r1' == r2' then do
+                      let lctxD := lctx.map fun le =>
+                        { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+                      let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
+                      go d Φ lctx st1 b1 b2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .coeId _ A1 x1 y1 r1 r1' b1, .coeId _ A2 x2 y2 r2 r2' b2 =>
+                    if r1 == r2 && r1' == r2' then do
+                      let lctxD := lctx.map fun le =>
+                        { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+                      let st1 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st A1 A2
+                      let st2 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st1 x1 x2
+                      let st3 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxD st2 y1 y2
+                      go d Φ lctx st3 b1 b2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .glue φ1 T1 e1 B1, .glue φ2 T2 e2 B2
+                | .cGlue φ1 T1 e1 B1, .cGlue φ2 T2 e2 B2 =>
+                    if φ1 == φ2 then do
+                      let st1 ← go d (φ1 :: Φ) lctx st T1 T2
+                      let st2 ← go d (φ1 :: Φ) lctx st1 e1 e2
+                      go d Φ lctx st2 B1 B2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | _, _ =>
+                    -- Postpone deep cubical mismatches (if meta-free, verified V1 kernel checks conversion)
+                    .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+            -- Same-head rule (`M10.0u`, defect `D12`): when comparing the unfoldings postponed a new
+            -- constraint or failed, and both sides apply one transparent global, try the arguments.
+            -- Unfolding first keeps every comparison that already succeeded unchanged; trying the
+            -- arguments first was measured to reject programs the unfoldings accept (research log).
+            -- A retry compares again what the unfolding compared, so it is skipped when there is
+            -- nothing to solve (no metavariable on either side: the kernel decides meta-free
+            -- conversion), and a retry may itself retry only `retries` deep. Without these, `k`
+            -- nested transparent wrappers cost `2^k` calls (PR #1 review, `FeijoaTests/V2.lean` §47i).
+            -- The cheap tests come first and the metavariable scans last, inside one `&&` chain:
+            -- compiled Lean evaluates a `let` eagerly, so a `let`-bound scan ran on every
+            -- comparison, including every one that succeeded (PR #1 review).
+            let gotStuck : Bool :=
+              match unfolded with
+              | .ok s => s.postponed.length != st.postponed.length
+                  || s.postponedLvls.length != st.postponedLvls.length
+              | .error _ => true
+            if retries > 0 && gotStuck
+                && (a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta) then
+              let retry := unifyWith fuel (retries - 1) mod decl sp lparams globals curMod impMods d Φ lctx
+              match unifySameHeadArgs? lparams globals curMod impMods retry st a b with
+              | some s => .ok s
+              | none => unfolded
+            else unfolded
+
+/-- How deeply a same-head retry may itself retry. A retry re-unifies arguments that comparing the
+    unfoldings already compared, so `k` nested transparent wrappers cost `O(k ^ (sameHeadRetries + 1))`
+    calls instead of `2 ^ k`. The `M10.0u` tests need one level; two leave room for a structure
+    passed to a wrapper. -/
+def sameHeadRetries : Nat := 2
+
+/-- The unifier with the default bound on same-head retries (`unifyWith`). -/
+def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
+    (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
+    (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
+  unifyWith fuel sameHeadRetries mod decl sp lparams globals curMod impMods d Φ lctx st lhs rhs
 
 /-- Retry postponed term and universe-level unification constraints until a fixed point or fuel exhaustion. -/
 def drainPostponed (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)

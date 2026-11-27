@@ -22,7 +22,7 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
 SEVERITY_NAMES = {
@@ -37,6 +37,34 @@ SKIP_DIRS = {".git", ".lake", "build", "__pycache__", "node_modules"}
 
 def repo_root_from_tools() -> Path:
     return Path(__file__).resolve().parent.parent
+
+
+def default_roots_and_fallback(
+    explicit_roots: Optional[Sequence[str | Path]], file_arg: Optional[str | Path] = None
+) -> Tuple[List[Path], Optional[Path]]:
+    """The import roots and the fallback directory of `feijoa-lsp-ctl.py` and `feijoa-mcp.py`,
+    computed in one place (PR #1 re-review).
+
+    Roots that are given are used as they are, with no fallback. By default the repository's
+    `lib/` is the only root, which matches batch `feijoa check --root lib <file>`, and the
+    workspace (the file's directory, else `examples/v2`, else the working directory) is the
+    fallback: batch searches the checked file's directory only for modules no root offers, so a
+    copy of a `lib/` module there must not make the server refuse to start. A workspace inside
+    `lib/` has no fallback, so every `lib/` subdirectory shares one daemon; without `lib/`, the
+    workspace is the only root."""
+    if explicit_roots:
+        return [Path(r).resolve() for r in explicit_roots], None
+    if file_arg:
+        ws = Path(file_arg).resolve().parent
+    else:
+        v2_dir = repo_root_from_tools() / "examples" / "v2"
+        ws = v2_dir.resolve() if v2_dir.is_dir() else Path.cwd().resolve()
+    lib_dir = (repo_root_from_tools() / "lib").resolve()
+    if not lib_dir.is_dir():
+        return [ws], None
+    if ws == lib_dir or lib_dir in ws.parents:
+        return [lib_dir], None
+    return [lib_dir], ws
 
 
 def find_feijoa_binary(explicit: Optional[str] = None) -> str:
@@ -194,8 +222,19 @@ class FeijoaLspSession:
         feijoa_bin: Optional[str] = None,
         fuel: int = 1024,
         max_imports: int = 4096,
+        extra_roots: Sequence[str | Path] = (),
+        fallback_dir: Optional[str | Path] = None,
     ) -> None:
         self.root_dir = Path(root_dir).resolve()
+        # A directory searched only for modules no root offers, as batch `feijoa check` searches
+        # the checked file's directory (PR #1 self-review). It is sent as the LSP `rootUri`, which
+        # `feijoa lsp` scans without letting it replace a root's module, and never as a `--root`,
+        # so it cannot make the server refuse to start with AMBIGUOUS_MODULE.
+        self.fallback_dir: Optional[Path] = Path(fallback_dir).resolve() if fallback_dir else None
+        # Further import roots, passed to `feijoa lsp` as repeated `--root` flags after the
+        # workspace root (M12.1); the server refuses roots that offer one module twice.
+        self.extra_roots: List[Path] = [Path(r).resolve() for r in extra_roots
+                                        if Path(r).resolve() != self.root_dir]
         self.feijoa_bin = find_feijoa_binary(feijoa_bin)
         self.fuel = int(fuel)
         self.max_imports = int(max_imports)
@@ -206,7 +245,8 @@ class FeijoaLspSession:
         self._latest_diags: Dict[str, List[Dict[str, Any]]] = {}
         self._latest_stats: Dict[str, Dict[str, Any]] = {}
         self._disk_mtimes: Dict[str, Tuple[int, int]] = {}
-        self._watched_dirs: List[Path] = [self.root_dir]
+        self._watched_dirs: List[Path] = [self.root_dir] + self.extra_roots + (
+            [self.fallback_dir] if self.fallback_dir else [])
         self._started_at: float = 0.0
         self._server_info: Dict[str, Any] = {}
 
@@ -218,11 +258,10 @@ class FeijoaLspSession:
             if self.is_running():
                 return
             self._reset_state()
-            cmd = [
-                self.feijoa_bin,
-                "lsp",
-                "--root",
-                str(self.root_dir),
+            cmd = [self.feijoa_bin, "lsp", "--root", str(self.root_dir)]
+            for extra in self.extra_roots:
+                cmd += ["--root", str(extra)]
+            cmd += [
                 "--fuel",
                 str(self.fuel),
                 "--max-imports",
@@ -240,7 +279,7 @@ class FeijoaLspSession:
                 "initialize",
                 {
                     "processId": os.getpid(),
-                    "rootUri": path_to_uri(self.root_dir),
+                    "rootUri": path_to_uri(self.fallback_dir or self.root_dir),
                     "capabilities": {},
                 },
             )
@@ -705,6 +744,8 @@ class FeijoaLspSession:
                 "running": self.is_running(),
                 "pid": self._proc.pid if self._proc is not None else None,
                 "root": str(self.root_dir),
+                "extraRoots": [str(r) for r in self.extra_roots],
+                "fallbackDir": str(self.fallback_dir) if self.fallback_dir else None,
                 "feijoaBin": self.feijoa_bin,
                 "fuel": self.fuel,
                 "serverInfo": self._server_info,

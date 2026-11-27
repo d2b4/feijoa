@@ -71,10 +71,10 @@ One `.fjc` file per module stored under `<cache-dir>/<Mod.Name>.fjc` (sanitizing
   "fuel": 1024,
   "sourceHash": "a1b2c3d4e5f60718:4821",
   "depHashes": [
-    { "module": "V2.Prelude", "artifactHash": "9f8e7d6c5b4a3210:2104" }
+    { "module": "Foundations.Prelude", "artifactHash": "9f8e7d6c5b4a3210:2104" }
   ],
   "artifactHash": "1122334455667788",
-  "v1Source": "module V2.LoopSpace\nimport V2.Prelude\n...",
+  "v1Source": "module V2.LoopSpace\nimport Foundations.Prelude\n...",
   "declarations": [
     { "name": "loopSpaceEquiv", "kind": "def", "levelParams": [], "declId": 80, "line": 212, "col": 1, "assumptions": [] }
   ]
@@ -87,7 +87,7 @@ One `.fjc` file per module stored under `<cache-dir>/<Mod.Name>.fjc` (sanitizing
 ### 3.2 CLI Flags & Behavior
 
 ```sh
-feijoa check [--cache-dir DIR] [--strict-cache] [--v1-strict] [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--root DIR] <file.fj>
+feijoa check [--cache-dir DIR] [--strict-cache] [--v1-strict] [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>
 ```
 
 - **`--cache-dir DIR` (opt-in):**
@@ -106,7 +106,7 @@ feijoa check [--cache-dir DIR] [--strict-cache] [--v1-strict] [--emit-v1] [--goa
 ### 4.1 CLI Entry Point
 
 ```sh
-feijoa lsp [--root DIR] [--fuel N] [--max-imports N]
+feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]
 ```
 
 Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Content-Length: N\r\n\r\n<body>`). All protocol diagnostics and internal errors stay strictly off `stdout` (using `stderr` only for CLI usage errors).

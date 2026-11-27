@@ -48,13 +48,14 @@ Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast 
 bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene/DAG, gate self-tests, native extraction
 bash scripts/test-verify-gates.sh              # fast negative-control self-test for Gates [4/7] and [5/7]
 bash scripts/bench.sh                          # reproducible V1/V2 CLI check, native C, and hot-loop univalence benchmarks
+bash scripts/verify-lib.sh                     # library gate for lib/ (Phase 12; conventions in lib/README.md)
 lake build                                     # build mainline targets (Feijoa, feijoa)
 lake test                                      # run modular FeijoaTests/* suites in parallel
-lake exe feijoa check examples/v2/LoopSpace.fj # check V2 Ω¹(S¹) ≃ ℤ proof (default V2 certifying pipeline, assumptions: [])
+lake exe feijoa check --root lib examples/v2/LoopSpace.fj # check V2 Ω¹(S¹) ≃ ℤ proof (default V2 certifying pipeline, assumptions: [])
 lake exe feijoa check --v1-strict examples/Circle.fj
-lake exe feijoa check --emit-v1 examples/v2/Prelude.fj
-lake exe feijoa check --goals --json examples/v2/NatList.fj
-lake exe feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
+lake exe feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj
+lake exe feijoa check --root lib --goals --json examples/v2/NatList.fj
+lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/VerifyCertAppend.lean
 lake env lean /tmp/VerifyCertAppend.lean       # verify emitted Lean agrees with CoreIR by rfl
 bash tests/extraction.sh                       # end-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
 bash tests/boundaries.sh                       # renaming invariance, batch/agent verdict parity, import roots, cache, LSP framing, socket dir, --timeout-ms
@@ -63,7 +64,7 @@ git diff --check
 
 ## Interactive `.fj` proof authoring via `feijoa lsp` (for agents)
 
-When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks vs. `~320–1,200 ms` cold checks; all `line`/`col` arguments are **1-based**):
+When authoring or debugging multi-declaration `.fj` files (e.g. `examples/v2/`), prefer the warm persistent LSP daemon or MCP bridge over cold batch `feijoa check --root lib` to reuse verified in-memory module and declaration prefixes (`~7–10 ms` tail checks vs. `~320–1,200 ms` cold checks; all `line`/`col` arguments are **1-based**):
 
 ```sh
 # Persistent warm CLI daemon (auto-starts per workspace, auto-exits on idle or `stop`):
@@ -75,7 +76,7 @@ python3 tools/feijoa-lsp-ctl.py def examples/v2/Identity.fj 229 23
 python3 tools/feijoa-lsp-ctl.py stop
 
 # Zero-dependency stdio MCP server (register with MCP-capable agents):
-python3 tools/feijoa-mcp.py --root examples/v2
+python3 tools/feijoa-mcp.py   # default: lib/ as the root, examples/v2 searched for modules lib/ does not offer
 ```
 
-`check` prints `ok` and exits `0` only when batch `feijoa check` would accept the file; a file with an open goal prints `goals` and exits `1`. Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).
+`check` prints `ok` and exits `0` only when batch `feijoa check` with the same roots would accept the file (by default, `feijoa check --root lib <file>`); a file with an open goal prints `goals` and exits `1`. Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).

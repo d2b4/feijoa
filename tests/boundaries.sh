@@ -8,6 +8,8 @@
 #   D8     results do not depend on the working directory, the cache, or a bad LSP frame
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
+#   M12.1  with several --root directories, a module two roots offer is refused, never chosen
+#          by flag order, and a same-named file that declares another module is not an offer
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -91,6 +93,89 @@ assert human.startswith("ok") == (rc == 0), (human[:40], rc)
 PY
 done
 python3 tools/feijoa-lsp-ctl.py --socket "$parity_sock" stop > /dev/null 2>&1 || true
+
+echo "  -> [M12.1] Agent tools use the roots they are given; by default the file's directory and lib/"
+# Default roots (none given) are the file's directory plus the repository's lib/, the same as batch
+# `feijoa check --root lib <file>`; explicit roots are used exactly as given, with no hidden lib/.
+roots_sock_default="$scratch/roots-default.sock"; roots_sock_explicit="$scratch/roots-explicit.sock"
+ctl_socks+=("$roots_sock_default" "$roots_sock_explicit")
+set +e
+"$feijoa_bin" check --root lib examples/v2/NatList.fj > /dev/null 2>&1; rc_batch_lib=$?
+"$feijoa_bin" check examples/v2/NatList.fj > /dev/null 2>&1; rc_batch_bare=$?
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_default" --json check examples/v2/NatList.fj > /dev/null 2>&1; rc_ctl_default=$?
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_explicit" --root examples/v2 --json check examples/v2/NatList.fj > /dev/null 2>&1; rc_ctl_explicit=$?
+set -e
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_default" stop > /dev/null 2>&1 || true
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_explicit" stop > /dev/null 2>&1 || true
+[[ "$rc_batch_lib" -eq 0 && "$rc_ctl_default" -eq 0 ]] \
+  || fail "default tool roots must match batch --root lib (batch $rc_batch_lib, tool $rc_ctl_default)"
+[[ "$rc_batch_bare" -eq 1 && "$rc_ctl_explicit" -eq 1 ]] \
+  || fail "explicit tool roots must not add lib/ (batch $rc_batch_bare, tool $rc_ctl_explicit)"
+# A file inside lib/ gets lib/ as its only root, so lib/'s subdirectories share one daemon and no
+# subdirectory is scanned twice (PR #1 review); a file elsewhere gets lib/ as its root and its
+# directory as the fallback, and the MCP server the same default.
+python3 - <<'PY' || fail "the agent tools' default roots, fallback and daemon key must match batch with --root lib"
+import importlib.util, pathlib
+spec = importlib.util.spec_from_file_location("ctl", "tools/feijoa-lsp-ctl.py")
+ctl = importlib.util.module_from_spec(spec); spec.loader.exec_module(ctl)
+lib = pathlib.Path("lib").resolve()
+ex = pathlib.Path("examples/v2").resolve()
+for f in ["lib/Combinatorics/Cantor.fj", "lib/Foundations/Prelude.fj", "lib/Lib.fj"]:
+    got = ctl.default_roots_and_fallback(None, f)
+    assert got == ([lib], None), (f, got)
+# Outside lib/, lib/ is the only root and the file's directory the fallback, as in batch.
+got = ctl.default_roots_and_fallback(None, "examples/v2/NatList.fj")
+assert got == ([lib], ex), got
+got = ctl.default_roots_and_fallback(["lib/Combinatorics"], "lib/Combinatorics/Cantor.fj")
+assert got == ([pathlib.Path("lib/Combinatorics").resolve()], None), got
+# The default for a file in W (root lib, fallback W) and an explicit `--root lib --root W` are
+# different configurations, so they get different daemons (PR #1 re-review).
+assert ctl.default_socket_path([lib], ex, 1024, "feijoa") != ctl.default_socket_path([lib, ex], None, 1024, "feijoa")
+# The MCP server starts with the same default (PR #1 re-review): lib/ the only root, examples/v2
+# the fallback, instead of two roots that refuse a copy of a lib/ module in the workspace.
+mspec = importlib.util.spec_from_file_location("mcp", "tools/feijoa-mcp.py")
+mcp = importlib.util.module_from_spec(mspec); mspec.loader.exec_module(mcp)
+seen = {}
+mcp.run_mcp_server = lambda root, b, fuel, extra, fallback: seen.update(root=root, extra=extra, fallback=fallback) or 0
+assert mcp.main([]) == 0
+assert seen == {"root": lib, "extra": [], "fallback": ex}, seen
+# --root before and after the subcommand are both kept, in order (PR #1 review).
+ns = ctl._build_parser().parse_args(["--root", "a", "check", "--root", "b", "F.fj"])
+got = (getattr(ns, "top_root", None) or []) + (getattr(ns, "root", None) or [])
+assert got == ["a", "b"], got
+PY
+roots_sock_lib="$scratch/roots-lib.sock"; ctl_socks+=("$roots_sock_lib")
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_lib" check lib/Combinatorics/NatPow.fj > "$scratch/ctl-lib.txt" 2>&1 \
+  || fail "a lib/ file must check through the agent tool with the default roots: $(cat "$scratch/ctl-lib.txt")"
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_lib" stop > /dev/null 2>&1 || true
+# A copy of a lib/ module beside the checked file: batch accepts it, so the tool must too, instead of
+# the server refusing to start because two roots offer the module (PR #1 self-review).
+mkdir -p "$scratch/libcopy"; cp lib/Combinatorics/NatPow.fj "$scratch/libcopy/NatPow.fj"
+"$feijoa_bin" check --root lib "$scratch/libcopy/NatPow.fj" > /dev/null || fail "batch must accept a copy of a lib module"
+roots_sock_copy="$scratch/roots-copy.sock"; ctl_socks+=("$roots_sock_copy")
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_copy" check "$scratch/libcopy/NatPow.fj" > "$scratch/ctl-copy.txt" 2>&1 \
+  || fail "the agent tool must accept what batch accepts (a lib module copied beside the file): $(cat "$scratch/ctl-copy.txt")"
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_copy" stop > /dev/null 2>&1 || true
+# The server's own refusal reaches the user at once, with its reason, not as a daemon timeout.
+roots_sock_amb="$scratch/roots-amb.sock"; ctl_socks+=("$roots_sock_amb")
+mkdir -p "$scratch/amb/a/Lib" "$scratch/amb/b/Lib"
+printf 'module Lib.Base\n\ndef v : Nat := zero\n' > "$scratch/amb/a/Lib/Base.fj"; cp "$scratch/amb/a/Lib/Base.fj" "$scratch/amb/b/Lib/Base.fj"
+printf 'module C\n\nimport Lib.Base\n\ntheorem t : Lib.Base.v = zero := <i> zero\n' > "$scratch/amb/C.fj"
+start=$(date +%s); rc_amb=0
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_amb" --root "$scratch/amb/a" --root "$scratch/amb/b" check "$scratch/amb/C.fj" > "$scratch/ctl-amb.txt" 2>&1 || rc_amb=$?
+elapsed=$(( $(date +%s) - start ))
+[[ "$rc_amb" -ne 0 ]] && grep -q 'AMBIGUOUS_MODULE' "$scratch/ctl-amb.txt" && [[ "$elapsed" -lt 8 ]] \
+  || fail "a server that refuses to start must be reported with its reason at once (rc $rc_amb, ${elapsed}s): $(cat "$scratch/ctl-amb.txt")"
+# The MCP server resolves a relative path against every root, not only the first.
+python3 - <<'PY' || fail "feijoa-mcp must resolve a relative path against its second root"
+import importlib.util, pathlib, sys
+sys.path.insert(0, "tools")
+spec = importlib.util.spec_from_file_location("mcp", "tools/feijoa-mcp.py")
+mcp = importlib.util.module_from_spec(spec); spec.loader.exec_module(mcp)
+roots = [pathlib.Path("examples/v2").resolve(), pathlib.Path("lib").resolve()]
+got = mcp._resolve_tool_file(roots, "Foundations/Prelude.fj")
+assert got == str(pathlib.Path("lib/Foundations/Prelude.fj").resolve()), got
+PY
 [[ "$("$feijoa_bin" check "$scratch/parity/Good.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "Good.fj must be accepted"
 grep -q '^goals' "$scratch/parity/Hole.ctl.txt" || fail "open goal must be tagged 'goals', got: $(head -1 "$scratch/parity/Hole.ctl.txt")"
 
@@ -224,5 +309,162 @@ grep -q '"code":"OUT_OF_FUEL"' "$scratch/fuel.err" || fail "missing OUT_OF_FUEL 
 [[ "$rc_usage" -eq 2 ]] || fail "expected exit 2 for a malformed --timeout-ms, got $rc_usage"
 [[ "$elapsed" -lt 30 ]] || fail "budgeted runs took ${elapsed}s"
 "$feijoa_bin" check --timeout-ms 60000 "$scratch/parity/Good.fj" > /dev/null || fail "a generous --timeout-ms must not change an accepted check"
+# The process exits when the check finishes, not when the budget runs out, and its report is complete
+# (PR #1 review: returning from main waited for the timer, so this took the full 60 s).
+start=$(date +%s)
+"$feijoa_bin" check --json --timeout-ms 60000 "$scratch/parity/Good.fj" > "$scratch/to-fast.json" \
+  || fail "a generous --timeout-ms must not change an accepted check (--json)"
+elapsed=$(( $(date +%s) - start ))
+[[ "$elapsed" -lt 20 ]] || fail "a fast check under --timeout-ms 60000 took ${elapsed}s: the timer kept the process alive"
+python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"] == "ok" and r["declarations"], r' "$scratch/to-fast.json" \
+  || fail "the report of a check under --timeout-ms is incomplete: $(cat "$scratch/to-fast.json")"
+
+echo "  -> [M12.1] Several --root directories: one offer is used, two offers are refused"
+mr="$scratch/multiroot"
+mkdir -p "$mr/a/Lib" "$mr/b/Lib" "$mr/c/Lib" "$mr/e" "$mr/decoy" "$mr/proj" "$mr/cwd/Lib"
+printf 'module Lib.Base\n\ndef v : Nat := zero\n' > "$mr/a/Lib/Base.fj"
+printf 'module Lib.Extra\n\ndef w : Nat := succ zero\n' > "$mr/c/Lib/Extra.fj"
+cp "$mr/a/Lib/Base.fj" "$mr/b/Lib/Base.fj"
+cp "$mr/c/Lib/Extra.fj" "$mr/b/Lib/Extra.fj"
+cp "$mr/a/Lib/Base.fj" "$mr/cwd/Lib/Base.fj"
+ln -s "$mr/a" "$mr/a-link"
+# A flat-name decoy: the loader's `Base.fj` candidate for `Lib.Base`, whose header names another module.
+printf 'module Other.Base\n\ndef v : Nat := succ (succ zero)\n' > "$mr/decoy/Base.fj"
+cat > "$mr/proj/Client.fj" <<'FJ'
+module Client
+
+import Lib.Base
+import Lib.Extra
+
+theorem t : Lib.Base.v = zero := <i> zero
+theorem u : Lib.Extra.w = succ zero := <i> succ zero
+FJ
+printf 'module ClientV1\n\nimport Lib.Base\n\ntheorem t : PathP (_. Nat) Lib.Base.v zero := <i> zero\n' > "$mr/proj/ClientV1.fj"
+# expect_code <exit> <code> <description> -- <feijoa args...>: run, check exit status and JSON code.
+expect_code() {
+  local want_rc=$1 want_code=$2 what=$3; shift 4
+  local rc=0
+  "$feijoa_bin" "$@" > /dev/null 2> "$mr/last.err" || rc=$?
+  [[ "$rc" -eq "$want_rc" ]] || fail "$what: expected exit $want_rc, got $rc: $(cat "$mr/last.err")"
+  [[ -z "$want_code" ]] || grep -q "\"code\":\"$want_code\"" "$mr/last.err" \
+    || fail "$what: expected $want_code, got: $(cat "$mr/last.err")"
+}
+expect_code 0 "" "modules spread over two roots resolve" -- check --json --root "$mr/a" --root "$mr/c" "$mr/proj/Client.fj"
+expect_code 1 MISSING_MODULE "a module no root offers" -- check --json --root "$mr/a" --root "$mr/e" "$mr/proj/Client.fj"
+expect_code 1 AMBIGUOUS_MODULE "two roots offering Lib.Base" -- check --json --root "$mr/a" --root "$mr/b" "$mr/proj/Client.fj"
+grep -q "$mr/a/Lib/Base.fj" "$mr/last.err" && grep -q "$mr/b/Lib/Base.fj" "$mr/last.err" \
+  || fail "AMBIGUOUS_MODULE must name both files: $(cat "$mr/last.err")"
+expect_code 1 AMBIGUOUS_MODULE "the refusal does not depend on flag order" -- check --json --root "$mr/b" --root "$mr/a" "$mr/proj/Client.fj"
+expect_code 0 "" "--v1-strict resolves over two roots" -- check --v1-strict --json --root "$mr/a" --root "$mr/c" "$mr/proj/ClientV1.fj"
+expect_code 1 AMBIGUOUS_MODULE "--v1-strict refuses the same ambiguity" -- check --v1-strict --json --root "$mr/a" --root "$mr/b" "$mr/proj/ClientV1.fj"
+expect_code 1 AMBIGUOUS_MODULE "extract refuses the same ambiguity" -- extract --json --root "$mr/a" --root "$mr/b" "$mr/proj/Client.fj" --entry Lib.Base.v
+expect_code 0 "" "one directory twice (once through a symlink) plus a decoy is not ambiguous" -- check --json --root "$mr/a" --root "$mr/a-link" --root "$mr/decoy" --root "$mr/c" "$mr/proj/Client.fj"
+expect_code 0 "" "a same-named file that declares another module is not taken for Lib.Base" -- check --json --root "$mr/decoy" --root "$mr/a" --root "$mr/c" "$mr/proj/Client.fj"
+expect_code 1 AMBIGUOUS_MODULE "a decoy root does not hide a real ambiguity" -- check --json --root "$mr/decoy" --root "$mr/a" --root "$mr/b" "$mr/proj/Client.fj"
+rc_cwd_mr=0
+(cd "$mr/cwd" && "$feijoa_bin" check --json --root "$mr/e" --root "$mr/c" "$mr/proj/Client.fj" > /dev/null 2> "$mr/cwd.err") || rc_cwd_mr=$?
+[[ "$rc_cwd_mr" -eq 1 ]] && grep -q '"code":"MISSING_MODULE"' "$mr/cwd.err" \
+  || fail "with several roots the working directory must still not be searched (exit $rc_cwd_mr)"
+# A copy whose header cannot be read still counts as an offer, so a broken file in one root is
+# never passed over silently for another root's copy.
+printf 'this is not a module header\n' > "$mr/decoy/Base.fj"
+expect_code 1 AMBIGUOUS_MODULE "a headerless copy in one root makes the import ambiguous" -- check --json --root "$mr/decoy" --root "$mr/a" --root "$mr/c" "$mr/proj/Client.fj"
+# With no root's offer, the checked file's directory is asked before any root's same-named file for
+# another module is taken (PR #1 review: the decoy's Base.fj shadowed proj2/Lib/Base.fj).
+mkdir -p "$mr/proj2/Lib" "$mr/proj3" "$mr/decoy2"
+printf 'module Other.Base\n\ndef v : Nat := succ (succ zero)\n' > "$mr/decoy2/Base.fj"
+cp "$mr/a/Lib/Base.fj" "$mr/proj2/Lib/Base.fj"
+printf 'module ClientB\n\nimport Lib.Base\n\ntheorem t : Lib.Base.v = zero := <i> zero\n' > "$mr/proj2/ClientB.fj"
+cp "$mr/proj2/ClientB.fj" "$mr/proj3/ClientB.fj"
+expect_code 0 "" "a root's decoy does not hide the module beside the checked file" -- check --json --root "$mr/decoy2" "$mr/proj2/ClientB.fj"
+expect_code 0 "" "the same with a second root that has no offer" -- check --json --root "$mr/decoy2" --root "$mr/e" "$mr/proj2/ClientB.fj"
+expect_code 1 MODULE_NAME_MISMATCH "with no offer anywhere the decoy is still reported" -- check --json --root "$mr/decoy2" "$mr/proj3/ClientB.fj"
+# The language server refuses to start on roots that offer one module twice.
+rc_lsp=0; "$feijoa_bin" lsp --root "$mr/a" --root "$mr/b" < /dev/null > /dev/null 2> "$mr/lsp.err" || rc_lsp=$?
+[[ "$rc_lsp" -eq 1 ]] && grep -q 'AMBIGUOUS_MODULE' "$mr/lsp.err" \
+  || fail "feijoa lsp must refuse two roots offering one module with exit 1, as check does (exit $rc_lsp): $(cat "$mr/lsp.err")"
+rc_lsp_ok=0; "$feijoa_bin" lsp --root "$mr/a" --root "$mr/c" < /dev/null > /dev/null 2> "$mr/lsp-ok.err" || rc_lsp_ok=$?
+[[ "$rc_lsp_ok" -eq 0 ]] && ! grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-ok.err" \
+  || fail "feijoa lsp must start on disjoint roots (exit $rc_lsp_ok)"
+# A header with spaces around its dots names the same module (`module Q . Dep` is `Q.Dep`), so two
+# roots offering Q.Dep in the two spellings are ambiguous, in both flag orders and in the server
+# (PR #1 review: the quick header reader stopped at the first space).
+mkdir -p "$mr/sp1/Q" "$mr/sp2/Q" "$mr/sp3/Q" "$mr/sp4/archive"
+printf 'module Q . Dep\n\ndef v : Nat := zero\n' > "$mr/sp1/Q/Dep.fj"
+printf 'module Q.Dep\n\ndef v : Nat := succ zero\n' > "$mr/sp2/Q/Dep.fj"
+printf 'module SpClient\n\nimport Q.Dep\n\ntheorem t : Q.Dep.v = zero := <i> zero\n' > "$mr/proj/SpClient.fj"
+expect_code 1 AMBIGUOUS_MODULE "a spaced header and a compact one for Q.Dep" -- check --json --root "$mr/sp1" --root "$mr/sp2" "$mr/proj/SpClient.fj"
+expect_code 1 AMBIGUOUS_MODULE "the same in the other flag order" -- check --json --root "$mr/sp2" --root "$mr/sp1" "$mr/proj/SpClient.fj"
+rc_sp=0; "$feijoa_bin" lsp --root "$mr/sp1" --root "$mr/sp2" < /dev/null > /dev/null 2> "$mr/lsp-sp.err" || rc_sp=$?
+[[ "$rc_sp" -eq 1 ]] && grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-sp.err" \
+  || fail "feijoa lsp must refuse a spaced and a compact header for one module (exit $rc_sp): $(cat "$mr/lsp-sp.err")"
+# A root's file at a path batch never loads for the module (archive/Old.fj declaring Q.Dep) is not an
+# offer: batch uses the other root's Q/Dep.fj, and the server must start and use it too (PR #1 review).
+cp "$mr/sp1/Q/Dep.fj" "$mr/sp3/Q/Dep.fj"
+printf 'module Q.Dep\n\ndef v : Nat := succ zero\n' > "$mr/sp4/archive/Old.fj"
+expect_code 0 "" "a stray copy outside the candidate paths is not an offer" -- check --json --root "$mr/sp3" --root "$mr/sp4" "$mr/proj/SpClient.fj"
+python3 - "$feijoa_bin" "$mr/sp3" "$mr/sp4" "$mr/proj/SpClient.fj" <<'PY' || fail "feijoa lsp must use the root's candidate file, not a stray copy elsewhere in another root"
+import sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+binary, r1, r2, client = sys.argv[1:5]
+s = FeijoaLspSession(root_dir=r1, extra_roots=[r2], feijoa_bin=binary)
+try:
+    r = s.check(client)
+    assert r["ok"], r
+finally:
+    s.close()
+PY
+# A root's candidate file without a header is an offer in batch (`mayProvide`), so it conflicts with
+# another root's Q.Dep instead of being passed over; the server must refuse it too.
+mkdir -p "$mr/sp5/Q"
+printf 'def v : Nat := zero\n' > "$mr/sp5/Q/Dep.fj"
+expect_code 1 AMBIGUOUS_MODULE "a headerless candidate and a real Q.Dep" -- check --json --root "$mr/sp5" --root "$mr/sp2" "$mr/proj/SpClient.fj"
+rc_hd=0; "$feijoa_bin" lsp --root "$mr/sp5" --root "$mr/sp2" < /dev/null > /dev/null 2> "$mr/lsp-hd.err" || rc_hd=$?
+[[ "$rc_hd" -eq 1 ]] && grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-hd.err" \
+  || fail "feijoa lsp must refuse a headerless candidate against another root's module, as batch does (exit $rc_hd)"
+# A `--` comment right after `module` is still a header (`module--note`, the name on the next line):
+# such a file declaring Other.Base is no offer of Lib.Base, so there is no conflict (PR #1 re-review).
+mkdir -p "$mr/cm1" "$mr/cm2/Lib"
+printf 'module--note\nOther.Base\n\ndef x : Nat := zero\n' > "$mr/cm1/Base.fj"
+printf 'module Lib.Base\n\ndef y : Nat := zero\n' > "$mr/cm2/Lib/Base.fj"
+printf 'module CmClient\n\nimport Lib.Base\n\ndef z : Nat := Lib.Base.y\n' > "$mr/proj/CmClient.fj"
+expect_code 0 "" "a comment right after 'module' in another root's Base.fj" -- check --json --root "$mr/cm1" --root "$mr/cm2" "$mr/proj/CmClient.fj"
+rc_cm=0; "$feijoa_bin" lsp --root "$mr/cm1" --root "$mr/cm2" < /dev/null > /dev/null 2> "$mr/lsp-cm.err" || rc_cm=$?
+[[ "$rc_cm" -eq 0 ]] || fail "feijoa lsp must start when one root's file has a comment after 'module' (exit $rc_cm): $(cat "$mr/lsp-cm.err")"
+# A file at a path batch never loads for its module is not in the server's index either: batch reports
+# MISSING_MODULE for `import Q.Dep` with only archive/Old.fj, and so must the agent tools (PR #1 re-review).
+mkdir -p "$mr/nc/archive" "$mr/ncw"
+printf 'module Q.Dep\n\ndef v : Nat := zero\n' > "$mr/nc/archive/Old.fj"
+printf 'module NcClient\n\nimport Q.Dep\n\ndef w : Nat := Q.Dep.v\n' > "$mr/ncw/NcClient.fj"
+expect_code 1 MISSING_MODULE "a module only at a non-candidate path" -- check --json --root "$mr/nc" "$mr/ncw/NcClient.fj"
+python3 - "$feijoa_bin" "$mr/nc" "$mr/ncw" <<'PY' || fail "the agent tools must report a module only at a non-candidate path as missing, as batch does"
+import sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+binary, root, work = sys.argv[1:4]
+s = FeijoaLspSession(root_dir=root, fallback_dir=work, feijoa_bin=binary)
+try:
+    r = s.check(work + "/NcClient.fj")
+    assert not r["ok"] and any(d.get("code") == "MISSING_MODULE" for d in r["diagnostics"]), r
+finally:
+    s.close()
+PY
+# An open document at another path never stands in for a root's module (PR #1 re-review).
+python3 tests/lsp_open_doc_precedence.py "$feijoa_bin" > "$mr/open-doc.txt" 2>&1 \
+  || fail "an open document replaced a module that a --root offers: $(cat "$mr/open-doc.txt")"
+# A directory the server scans after startup never replaces a root's module (PR #1 self-review).
+python3 tests/lsp_root_precedence.py "$feijoa_bin" > "$mr/precedence.txt" 2>&1 \
+  || fail "an opened document's directory replaced a module that a --root offers: $(cat "$mr/precedence.txt")"
+# One directory named twice (once through a symlink) is one root, even when it has a duplicate
+# inside: that keeps the single-root behaviour instead of a cross-root refusal (PR #1 review).
+mkdir -p "$mr/dupA/Sub"
+printf 'module Dup.X\n\ndef v : Nat := zero\n' > "$mr/dupA/X.fj"
+cp "$mr/dupA/X.fj" "$mr/dupA/Sub/X.fj"
+ln -s "$mr/dupA" "$mr/dupA-link"
+rc_one=0; "$feijoa_bin" lsp --root "$mr/dupA" < /dev/null > /dev/null 2> "$mr/lsp-one.err" || rc_one=$?
+rc_two=0; "$feijoa_bin" lsp --root "$mr/dupA" --root "$mr/dupA-link" < /dev/null > /dev/null 2> "$mr/lsp-two.err" || rc_two=$?
+[[ "$rc_two" -eq "$rc_one" ]] && ! grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-two.err" \
+  || fail "a root named twice through a symlink must behave as one root (exit $rc_two vs $rc_one): $(cat "$mr/lsp-two.err")"
 
 echo "  -> Boundary and parity tests PASSED."

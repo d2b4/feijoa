@@ -75,9 +75,11 @@ feijoa/
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2, LSP) & Negative.lean suites
-├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (10 unified modules: Prelude, NatList, Equiv, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity)
+├── examples/                  # Checked V1 .fj modules (NatAdd..Circle) & v2/ (8 modules over lib/Foundations: NatList, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity; checked with --root lib)
+├── lib/                       # Library (Phase 12): Foundations/ (Prelude, Equiv), ports from Quince, Lib.fj root module, LEDGER.md, README.md; never imported by Feijoa/
 ├── scripts/
 │   ├── verify.sh              # Single 7-gate command enforcing all mechanical checks
+│   ├── verify-lib.sh          # Library gate for lib/ (provenance, ledger review, default + --v1-strict recheck, pilot numbers); self-test runs in Gate [7/7]
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]
 │   └── bench.sh               # Reproducible checking, cache, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
@@ -87,14 +89,14 @@ feijoa/
 ├── tests/
 │   └── extraction.sh          # End-to-end CLI, V1/V2, cache, LSP/MCP, --verify, prelude parity, and native C tests
 └── docs/
-    ├── guide.md               # Author-facing handbook: V2 syntax, cubical primitives, tactics, LSP/MCP, V2.Prelude & extraction
+    ├── guide.md               # Author-facing handbook: V2 syntax, cubical primitives, tactics, LSP/MCP, Foundations.Prelude & extraction
     ├── vision.md              # Product vision, v1 boundary, principles, working assumptions
     ├── research-log.md        # Living log of open questions, trials, dead ends, hypotheses
     ├── capability-map.md      # Living state matrix of fragments, subsystems, PoCs, defects
     ├── pocs.md                # Concluded PoC program (PoCs 1–11)
     ├── testing.md             # Layer-to-fast-test routing, CLI exit codes, and standalone build recipe
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
-    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-16)
+    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-19)
     ├── prototype.md           # Record of the F0 Boolean path prototype
     ├── experiments/           # Write-ups of concluded PoCs 1–11; each has a `Replay` line saying whether its code is in Git history
     └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, v3-tooling, correctness, extraction)

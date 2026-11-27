@@ -424,7 +424,7 @@ echo "==> [6/7] Running native extraction integration test (tests/extraction.sh)
 bash tests/extraction.sh
 bash tests/boundaries.sh
 
-echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, and Python bridge syntax"
+echo "==> [7/7] Checking git diff hygiene, Markdown links/anchors, Python bridge syntax, and the library gate self-test"
 git diff --check
 python3 - --check-docs <<'PY'
 import pathlib, re, sys, urllib.parse
@@ -529,5 +529,8 @@ print(f"    OK: Audited {len(md_files)} Markdown files (0 dead links, 0 broken a
 PY
 PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py
 echo "    OK: Python bridge scripts syntax-checked (tools/*.py)"
+# The library gate (scripts/verify-lib.sh) checks lib/ separately; its self-test runs here so the
+# gate keeps failing for the right reasons as the front end changes (PLAN.md Phase 12, M12.1).
+bash scripts/verify-lib.sh --self-test
 
 echo "ALL VERIFICATION GATES PASSED."

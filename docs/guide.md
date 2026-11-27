@@ -14,30 +14,30 @@ Build the compiled `feijoa` binary once with the pinned Lean `4.36.0` toolchain:
 lake build feijoa
 ```
 
-All commands accept `--root DIR` (import search root, default: the root file's directory), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
+All commands accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
 
 `feijoa check` and `feijoa extract` also accept `--timeout-ms N`. `--fuel` bounds how *deep* the kernel recurses, not how long it runs: a function that uses its recursive result twice does exponential work inside a small depth. When you check a file you did not write, give a time budget; on expiry the command reports `TIMEOUT` and exits `3`. (`feijoa lsp` takes `--root`, `--fuel` and `--max-imports` only, and has no `--json`.)
 
-Imports are looked up under `--root DIR` when given, and then beside the checked file. The directory you run the command from is never searched, so the same command checks the same files from anywhere.
+Each import is looked up under every `--root DIR`, and beside the checked file only when no root offers it; flag order never decides between roots. The directory you run the command from is never searched, so the same command checks the same files from anywhere. If two roots offer different files for one module, the command refuses with `AMBIGUOUS_MODULE` (exit `1`) rather than pick one by flag order; a file whose header declares a different module (such as `Base.fj` declaring `module Other.Base` when `Lib.Base` is imported) is not an offer, but a file whose header cannot be read is. A root offers `Q.Dep` only at the paths an import of it is looked up at, `Q/Dep.fj`, then `Dep.fj`, then `Q.Dep.fj`; a copy elsewhere under the root (`archive/Old.fj`) is not an offer. `feijoa lsp` counts offers the same way and refuses to start on roots that offer one module twice (exit `1`). A file at another path under a root is not imported by the agent tools either, and an open document stands in for a root's module only when it is the root's own file, however the client names it (through a symlink, or with a percent-encoded URI). The server keeps one index for all open documents, so three differences from batch remain: a module beside one opened document can satisfy an import in another; a root's candidate file whose header cannot be read is passed over when no root file declares that module, where batch reports it; and a root's candidate that declares another module gives `MISSING_MODULE`, where batch gives `MODULE_NAME_MISMATCH`. A directory the server scans later (an opened document's directory) only adds modules that no root offers, as the batch commands do. With no `--root`, `tools/feijoa-lsp-ctl.py` uses the repository's `lib/` as the root and the file's directory as that fallback, so it accepts what `feijoa check --root lib <file>` accepts.
 
 **Shadowing and `let`.** A `let` whose value is used once, or whose body's type depends on it, is expanded in place. If a later binder reuses a name that the `let` value mentions — `let y := a in fun (a : Bool) => y` — the expansion would capture the inner `a`. Feijoa refuses with `NAME_CAPTURE` and asks you to rename one of the binders; it never checks a different program than the one you wrote. Names such as `_ih2` or `_m3` are ordinary identifiers: the binders the elaborator generates avoid them.
 
 ```sh
 # Check a module and all transitive imports (default V2 certifying pipeline)
-.lake/build/bin/feijoa check examples/v2/LoopSpace.fj
+.lake/build/bin/feijoa check --root lib examples/v2/LoopSpace.fj
 
 # Inspect open ?holes and unfinished `by { ... }` tactic goals (human or --json)
-.lake/build/bin/feijoa check --goals examples/v2/NatList.fj
+.lake/build/bin/feijoa check --root lib --goals examples/v2/NatList.fj
 
 # Emit canonical V1 source and re-verify under the standalone V1 kernel
-.lake/build/bin/feijoa check --emit-v1 examples/v2/Prelude.fj > /tmp/Prelude.fj
+.lake/build/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj > /tmp/Prelude.fj
 .lake/build/bin/feijoa check --v1-strict /tmp/Prelude.fj
 
 # Check with a tamper-proof revalidated `.fjc` disk cache
-.lake/build/bin/feijoa check --cache-dir /tmp/fj-cache --strict-cache examples/v2/LoopSpace.fj
+.lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --strict-cache examples/v2/LoopSpace.fj
 
 # Extract a checked definition to self-certifying (--verify) or standalone native Lean/C
-.lake/build/bin/feijoa extract --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/Verify.lean
+.lake/build/bin/feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/Verify.lean
 lake env lean /tmp/Verify.lean
 ```
 
@@ -67,7 +67,7 @@ python3 tools/feijoa-lsp-ctl.py goals examples/v2/Identity.fj
 # Query hover signature/assumptions, cross-module go-to-definition, symbols, completions
 python3 tools/feijoa-lsp-ctl.py hover examples/v2/Identity.fj 216 5
 python3 tools/feijoa-lsp-ctl.py def examples/v2/Identity.fj 229 23
-python3 tools/feijoa-lsp-ctl.py symbols examples/v2/Prelude.fj
+python3 tools/feijoa-lsp-ctl.py symbols lib/Foundations/Prelude.fj
 python3 tools/feijoa-lsp-ctl.py complete examples/v2/LoopSpace.fj 312 6
 
 # Stop the workspace daemon cleanly (or `--all` for every running daemon)
@@ -89,7 +89,7 @@ Every `.fj` file starts with a `module` header followed by acyclic `import` line
 ```text
 module MyProject.Demo
 
-import V2.Prelude
+import Foundations.Prelude
 
 def double (n : Nat) : Nat :=
   match n with
@@ -115,7 +115,7 @@ Declaration kinds carry strict semantic roles:
 
 ### Telescopes, implicits, `@f`, `let`, and `El`/`lift` coercion
 
-- **Binders & arrows:** `(x y : A)` declares explicit parameters; `{A : U u}` declares implicit parameters solved by face-monotonic Miller unification. Use `@name` to pass implicit arguments explicitly.
+- **Binders & arrows:** `(x y : A)` declares explicit parameters; `{A : U u}` declares implicit parameters solved by face-monotonic Miller unification. Use `@name` to pass implicit arguments explicitly. An implicit that a hypothesis's type mentions inside a definition, such as `op` in `{op : Nat -> Nat -> Nat} (h : IsU op)`, is inferred from the argument written at that definition (`h : IsU add` gives `op := add`) when comparing the two unfoldings does not determine it. If the definition is not injective in that argument (two different arguments give equal unfoldings), a later argument may ask for a different value than the one inferred, and the kernel reports a type mismatch; pass the implicit with `@` in that case.
 - **Non-dependent shorthands:** `A -> B` (`Pi (_ : A) -> B`), `A * B` (`Sigma (_ : A) * B`), `Path A a b` (`PathP (_. A) a b`), `a =[A] b` (`Path A a b`), and `a = b` (inferred `Path _ a b`).
 - **Universe polymorphism (`.{u, v}`):** Declare universe parameters on any `def`/`theorem`/`opaque`/`axiom` using `.{u, v}`. Level expressions support `0`, `1`, `u`, `succ l`, and `max l1 l2`. Level arguments are inferred automatically when constrained by context, or passed explicitly as `ua.{1}`, `Equiv.{u, v}`, `Lift.{0, 1}`.
 - **Automatic `El`/`lift`/code coercion:** `V2` automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
@@ -153,7 +153,7 @@ def append.{u} {A : U u} (xs ys : List A) : List A :=
 
 ### `Glue` and computational univalence (`ua`)
 
-`Glue [φ -> (T, e)] B`, `glue [φ -> (T, e, t)] B a`, and `unglue [φ -> e] B g` turn any contractible-fiber equivalence `e : Equiv.{u, u} A B` into a universe path `ua.{u} e : Path (U u) A B` (defined in `V2.Prelude`) that computes directly under `coe` with propositional β-law `uaBeta.{u}`.
+`Glue [φ -> (T, e)] B`, `glue [φ -> (T, e, t)] B a`, and `unglue [φ -> e] B g` turn any contractible-fiber equivalence `e : Equiv.{u, u} A B` into a universe path `ua.{u} e : Path (U u) A B` (defined in `Foundations.Prelude`) that computes directly under `coe` with propositional β-law `uaBeta.{u}`.
 
 ### Higher Inductive Types (`S1`, `Susp A`, `Trunc A`)
 
@@ -215,9 +215,9 @@ For `p : a = b`, `rewrite p` abstracts the rewritten subterm into a line `i. C[p
 
 ## 6. Tour of the Unified `examples/v2/` Standard Library
 
-All 7 zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph rooted at one unified, universe-polymorphic **`V2.Prelude`** (zero duplicated definitions across the tree):
+All 7 zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`** (zero duplicated definitions across the tree). `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
 
-- **[`examples/v2/Prelude.fj`](../examples/v2/Prelude.fj) (`V2.Prelude`, `56` decls):**
+- **[`lib/Foundations/Prelude.fj`](../lib/Foundations/Prelude.fj) (`Foundations.Prelude`, `56` decls):**
   - Polymorphic path algebra & connections: `refl.{u}`, `sym.{u}`, `trans.{u}`, `ap.{u, v}`, `transport.{u, v}`, `funext.{u, v}`, `coeCancel.{u}`, `conn0.{u}`, `conn1.{u}`.
   - Homotopy levels, equivalences & univalence: `isProp.{u}`, `isSet.{u}`, `hfiber.{u, v}`, `isContr.{u}`, `Equiv.{u, v}`, `idEquiv.{u}`, `haEquiv.{u, v}`, `ua.{u}`, `uaBeta.{u}`.
   - Closure & dependent-pair lemmas: `Singleton.{u}`, `isContrSingleton.{u}`, `isPropOfIsContr.{u}`, `isPropEmpty`, `isPropUnit`, `isPropPi.{u, v}`, `isPropProd.{u, v}`, `sigmaPath.{u, v}`, `isPropSigma.{u, v}`, `isSetOfIsProp.{u}`, `propEquiv.{u, v}`.
@@ -229,7 +229,7 @@ All 7 zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph
 - **[`examples/v2/Truncation.fj`](../examples/v2/Truncation.fj) (`V2.Truncation`):** `isPropTrunc`, `truncRecProp`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Trunc Empty ≃ Empty`, `Trunc Unit ≃ Unit`, `Trunc (A * B) ≃ Trunc A * Trunc B`, `Exists`, `isSurj`/`surjComp`, `coeTrunc` over `uaNeg`, and certified Singleton extractions `certTruncBit`/`certTruncTwo`.
 - **[`examples/v2/UniversePoly.fj`](../examples/v2/UniversePoly.fj) (`V2.UniversePoly`):** Higher-universe univalence **`ua.{1}` on `U 0` (`uaLiftU0`) and `U 0 * U 0` (`uaSwapU0`)**, cross-level `isPropLiftUnit`/`liftUnitEquivUnit`, and certified native C `certPolyUA`/`certPolyLiftNat`.
 - **[`examples/v2/Identity.fj`](../examples/v2/Identity.fj) (`V2.Identity`):** Polymorphic Swan `reflId.{u}` & `J.{u, v}`, strict judgmental `J_beta` on non-regular motives (`S1`, `Susp`, `Trunc`, `U u`), polymorphic `qinvToEquiv.{u, v}`, **`Id A a b ≃ PathP (_. A) a b` (`idEquivPath`)**, `funextId`, `uaId`/`uaId_beta`, object-language `¬ UIP` for `Id` (`loop_ne_refl_id`), and certified native C `certIdAdd`/`certIdNotByUA`.
-- **[`examples/v2/Equiv.fj`](../examples/v2/Equiv.fj) (`V2.Equiv`):** Full equivalence algebra (`equivFun`/`equivInv`/`equivSec`/`equivRet`, `pathToEquiv.{u}`, `compEquiv.{u, v, w}`, `invEquiv.{u, v}`, `uaIdEquiv.{u}`), retract closure of h-levels (`Retract.{u, v}`, `retractIsContr`/`retractIsProp`/`retractIsSet`, `equivIsContr`/`equivIsProp`/`equivIsSet`), `isPropIsContr`, `isPropIsProp`, `isPropIsSet`, `isPropIsEquiv`, `equivPath`, **Propositional Univalence** (`HProp.{u}`, `HSet.{u}`, `propUnivalence.{u}`, `hpropPath.{u}`, `hsetPath.{u}`), and certified `certCompNeg`.
+- **[`lib/Foundations/Equiv.fj`](../lib/Foundations/Equiv.fj) (`Foundations.Equiv`):** Full equivalence algebra (`equivFun`/`equivInv`/`equivSec`/`equivRet`, `pathToEquiv.{u}`, `compEquiv.{u, v, w}`, `invEquiv.{u, v}`, `uaIdEquiv.{u}`), retract closure of h-levels (`Retract.{u, v}`, `retractIsContr`/`retractIsProp`/`retractIsSet`, `equivIsContr`/`equivIsProp`/`equivIsSet`), `isPropIsContr`, `isPropIsProp`, `isPropIsSet`, `isPropIsEquiv`, `equivPath`, **Propositional Univalence** (`HProp.{u}`, `HSet.{u}`, `propUnivalence.{u}`, `hpropPath.{u}`, `hsetPath.{u}`), and certified `certCompNeg`.
 - **[`examples/v2/Hedberg.fj`](../examples/v2/Hedberg.fj) (`V2.Hedberg`):** Direct 1-`hcom` constant-endomap theorem (`isSetOfConstEndo.{u}`), `Dec.{u}`/`Discrete.{u}`, **polymorphic Hedberg's Theorem** (`hedberg.{u} : Discrete.{u} A -> isSet.{u} A`), decidable equality combinators (`decEmpty`, `decUnit`, `decBool`, `decNat`, `decSum.{u, v}`, `decProd.{u, v}`, `decList.{u}`), uniform `isSet` instances (`isSetList.{u}`, `isSetListNat`, `isSetIntHedberg`), and certified native C `certDecEqNat` / `certDecEqListNat`.
 - **[`examples/v2/Hopf.fj`](../examples/v2/Hopf.fj) (`V2.Hopf`):** Cartesian cubical circle multiplication `mulS1 : S1 -> S1 -> S1` & `rotEquiv : S1 -> Equiv.{0, 0} S1 S1`, the **Hopf fibration `Hopf : Susp S1 -> U 0`** (`S¹ → TotalHopf → S²`) via `ua.{0}`, meridian transport (`hopfTransportMerid`), clutching monodromy around `surfMerid`, internal zero-assumption proofs of **`π₂(S²) ≠ 0` (`surfMerid_ne_refl`)** and **non-triviality of `Hopf` (`hopf_not_const`)**, and certified `certHopfWinding` (`+1`).
 
@@ -241,7 +241,7 @@ All 7 zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph
 
 ### Exportability rules
 
-1. **Monomorphic first-order observable signature:** Entry points must have zero free universe parameters (`levelParams = 0`; polymorphic entries are rejected with `NON_DATA_EXPORT_TYPE`, while internal calls to polymorphic helpers in `V2.Prelude` monomorphize automatically). Observable inputs and outputs range over arbitrarily nested `Unit`, `Bool`, `Nat`, `Pair` (`*` / `Sigma`), `Sum`, and `List`, with `PathP` and `Id` fields erased automatically.
+1. **Monomorphic first-order observable signature:** Entry points must have zero free universe parameters (`levelParams = 0`; polymorphic entries are rejected with `NON_DATA_EXPORT_TYPE`, while internal calls to polymorphic helpers in `Foundations.Prelude` monomorphize automatically). Observable inputs and outputs range over arbitrarily nested `Unit`, `Bool`, `Nat`, `Pair` (`*` / `Sigma`), `Sum`, and `List`, with `PathP` and `Id` fields erased automatically.
 2. **Assumptions guard:** Entries transitively depending on any `axiom` fail by default with `ENTRY_HAS_ASSUMPTIONS`. Pass `--allow-erased-assumptions` only when an axiom lives strictly in erased proof fields (live runtime axioms still fail with `DEPENDS_ON_AXIOM`).
 3. **Static cubical elimination:** Any cubical operation or HIT eliminator stuck on a runtime argument is rejected with `LIVE_CUBICAL_OP`. Pass `--lift-bool` to hoist finite `Bool`-indexed type paths (`coe (i. if b then uaNeg @ i else ...)`) into runtime branches.
 4. **Erased input preconditions:** Emitted files carry a certified header (`erased-input-preconditions: none` vs. `yes`). When `none`, `extractToIRWith_noPreconds_sound` certifies unconditional input validity for every JSON argument tuple; when `yes`, the caller is responsible for ensuring the erased source proof preconditions hold.
@@ -252,7 +252,7 @@ Always invoke `lean -c` inside the directory containing the emitted `.lean` file
 
 ```sh
 scratch=$(mktemp -d)
-.lake/build/bin/feijoa extract examples/v2/NatList.fj \
+.lake/build/bin/feijoa extract --root lib examples/v2/NatList.fj \
   --entry V2.NatList.certAddComm --output "$scratch/CertAddComm.lean"
 (
   cd "$scratch"
