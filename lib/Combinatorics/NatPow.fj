@@ -5,8 +5,7 @@
 -- exponent for `0 < n` and strictly for `1 < n`, strictly monotone in the base for a positive
 -- exponent, and above its exponent for `1 < n`; with the base-two instances. Statements are
 -- Quince's, in its order, with `n <= m` written `leq n m` and `n < m` written `lt n m`.
--- Quince's `Example nat_pow_example : (nat_pow 3 4, nat_pow 2 10) = (81, 1024)` is ported for
--- its first component only: the unary numeral 1024 exhausts the default kernel fuel (D10).
+-- Quince's `Example nat_pow_example` is stated with decimal literals (M10.0n).
 
 module Combinatorics.NatPow
 
@@ -15,7 +14,7 @@ import Foundations.Naturals
 
 -- 1. Powers and the order
 
-theorem nat_pow_example_first : nat_pow (succ (succ (succ zero))) (succ (succ (succ (succ zero)))) = succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) := <i> succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+theorem nat_pow_example : ((nat_pow 3 4, nat_pow 2 10) : Nat * Nat) = (81, 1024) := <i> (81, 1024)
 
 theorem nat_pow_pos (n k : Nat) (hn : lt zero n) : lt zero (nat_pow n k) :=
   match k with
@@ -43,23 +42,23 @@ theorem nat_pow_lt_base (n m k : Nat) (h : lt n m) : lt (nat_pow n (succ k)) (na
     (nat_mul_r_strictly_monotone (nat_pow m k)
       (nat_pow_pos m k (lt_leq_lt_trans zero n m tt h)) n m h)
 
-theorem nat_pow_lt_exp (n i j : Nat) (hn : lt (succ zero) n) (h : lt i j) : lt (nat_pow n i) (nat_pow n j) :=
+theorem nat_pow_lt_exp (n i j : Nat) (hn : lt 1 n) (h : lt i j) : lt (nat_pow n i) (nat_pow n j) :=
   lt_lt_leq_trans (nat_pow n i) (nat_pow n (succ i)) (nat_pow n j)
     (transport (fun (t : Nat) => lt t (mul n (nat_pow n i))) (nat_mul_one_l (nat_pow n i))
-      (nat_mul_r_strictly_monotone (nat_pow n i) (nat_pow_pos n i (leq_succ_l (succ zero) n hn))
-        (succ zero) n hn))
-    (nat_pow_le_exp n (succ i) j (leq_succ_l (succ zero) n hn) h)
+      (nat_mul_r_strictly_monotone (nat_pow n i) (nat_pow_pos n i (leq_succ_l 1 n hn))
+        1 n hn))
+    (nat_pow_le_exp n (succ i) j (leq_succ_l 1 n hn) h)
 
 theorem nat_le_pow (n k : Nat) (hk : lt zero k) : leq n (nat_pow n k) :=
   match n return (x. leq x (nat_pow x k)) with
   | zero => tt
   | succ n0 =>
-      leq_trans (succ n0) (nat_pow (succ n0) (succ zero)) (nat_pow (succ n0) k)
+      leq_trans (succ n0) (nat_pow (succ n0) 1) (nat_pow (succ n0) k)
         (transport (fun (t : Nat) => leq (succ n0) t) (sym (nat_mul_one_r (succ n0))) (leq_refl n0))
-        (nat_pow_le_exp (succ n0) (succ zero) k tt hk)
+        (nat_pow_le_exp (succ n0) 1 k tt hk)
   end
 
-theorem nat_lt_pow (n k : Nat) (hn : lt (succ zero) n) : lt k (nat_pow n k) :=
+theorem nat_lt_pow (n k : Nat) (hn : lt 1 n) : lt k (nat_pow n k) :=
   match k with
   | zero => tt
   | succ k0 =>
@@ -70,11 +69,11 @@ theorem nat_lt_pow (n k : Nat) (hn : lt (succ zero) n) : lt k (nat_pow n k) :=
 
 -- 2. Base two
 
-theorem nat_pow_two_pos (n : Nat) : lt zero (nat_pow (succ (succ zero)) n) :=
-  nat_pow_pos (succ (succ zero)) n tt
+theorem nat_pow_two_pos (n : Nat) : lt zero (nat_pow 2 n) :=
+  nat_pow_pos 2 n tt
 
-theorem nat_pow_two_lt {i j : Nat} (h : lt i j) : lt (nat_pow (succ (succ zero)) i) (nat_pow (succ (succ zero)) j) :=
-  nat_pow_lt_exp (succ (succ zero)) i j tt h
+theorem nat_pow_two_lt {i j : Nat} (h : lt i j) : lt (nat_pow 2 i) (nat_pow 2 j) :=
+  nat_pow_lt_exp 2 i j tt h
 
-theorem nat_lt_pow_two (n : Nat) : lt n (nat_pow (succ (succ zero)) n) :=
-  nat_lt_pow (succ (succ zero)) n tt
+theorem nat_lt_pow_two (n : Nat) : lt n (nat_pow 2 n) :=
+  nat_lt_pow 2 n tt
