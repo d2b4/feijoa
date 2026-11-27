@@ -119,6 +119,11 @@ over the extended rules with unchanged statements.
   one lazy step, exactly as for `succ`. `fhcom` at `Nat`, which `com` at `Nat` reduces to, reads
   a literal cap or tube through `natCanon` (`natLit 0` as `zero`, `natLit (k+1)` as
   `succ (natLit k)`). The soundness of each case is the derived equation of §4.
+- **`fhcom` at `Nat` under an empty face.** When `φ, Φ` entails `⊥` and the cap reduces to a
+  literal, `fhcom Nat r r' φ u (natLit k)` is `natLit k` at once. The equation follows by
+  induction on `k` from the `fhcom` rules for `zero` and `succ` (`fhcom_nat_natLit_bot`).
+  `coe` at a constant `Nat` family reduces to this form, so transporting a literal costs no fuel
+  per unit of its value. Under a satisfiable face the cap is still read one `succ` at a time.
 - **Inference.** `natLit k` infers `Nat`.
 - **`convTmCanonCore` at `Nat`.** Two literals are equal iff their numbers are. `natLit 0`
   equals `zero`. `natLit (k+1)` against `succ u` compares `natLit k` with `u`, in either
@@ -142,6 +147,12 @@ evalNatLit fuel S Φ Γ t    : CheckOutcome (Option Nat)           -- litAll at 
   iterate `r₀ = value of z`, `r_{i+1} = value of s[natLit i, natLit r_i]` for `i < n`. The
   iteration is a tail-recursive loop over `n` that costs one unit of `budget` per step and no
   fuel. Each body is evaluated with `fuel − 1`.
+- **A step that ignores its recursive result** is evaluated once. When `n = k + 1` and
+  `s[natLit k, natRec C z s (natLit k)]` is the same term as `s[natLit k, natLit 0]`, the value
+  is that of `s[natLit k, natLit 0]`, and `z` is not evaluated. This covers a predecessor and a
+  `match` on a literal whose branches do not recurse. The test compares two substitution
+  results, so it needs no occurrence check and does not depend on fuel; soundness is
+  `natRec_succ` followed by that equality.
 - Anything else is put in weak-head normal form with `whnfTm fuel` and examined once more.
   A neutral, a `natRec` whose motive is not `Nat`, or any non-numeral head gives `.ok none`.
 - Exhausting `fuel` or `budget` gives `.outOfFuel .whnf`.
@@ -152,10 +163,15 @@ of a number. `nat_pow 2 10` takes about two thousand iterations. The cost is `O(
 `add`, `O(n·m)` for `mul`, and so on: arithmetic is unary in time but not in depth or space.
 
 **Where it is used.** In `convTmDirectCore`, when the type reduces to `Nat` and at least one
-side, as given, is a literal: both sides are evaluated with
-`budget = litBudget fuel := fuel × 1024`. Two values decide the comparison (equal numbers give
-`true`, different numbers `false`); `.ok none` on either side falls back to the existing lazy
-path, which the hook receives as a thunk so that it runs only then; `.outOfFuel` is returned.
+side, as given, is a literal: both sides are put in weak-head normal form once and evaluated
+with `budget = litBudget fuel := fuel × 1024`. Here `fuel` is the conversion fuel left at that
+comparison: about `1024 × --fuel` for a top-level equation (`1023 × 1024` at a path endpoint
+under the default `--fuel 1024`), and less when the comparison sits inside conversion at other
+types (η for `Σ` and `Π`, path endpoints, the canonical `succ` case). Two values decide the
+comparison (equal numbers give `true`, different numbers `false`); `.ok none` on either side
+falls back to the canonical comparison of the two normal forms already computed, so the
+fallback repeats no reduction; `.outOfFuel` is returned. A comparison with no literal side
+takes the existing lazy path, which the hook receives as a thunk so that it runs only then.
 The canonical case `natLit (k+1)` against `succ u` reaches this
 hook again through its recursive call, so a literal produced by reduction is also handled.
 
@@ -194,16 +210,23 @@ case.
 emitted code. Residualization maps `natLit k` to `nLit k`. The closed step relation `CStep`
 gains the two steps of §5, and `ExtRel` at `Nat`, stated with the unary `reifyNat`, is met by
 `natLit k` because `natLit k` evaluates to `reifyNat k` by those steps (`BigEval.natLit`,
-`natLit_tmEq_reifyNat`). The extraction reducer `extWhnfTm` treats a literal as a value, so
-`natRec` over a literal is residualized to a host-`Nat` fold over `nLit k`. `extract_sound` and
-the `Codec` round-trip keep their statements, and `Codec` and `EmitLean` need no change.
+`natLit_tmEq_reifyNat`). The extraction reducer `extWhnfTm`, which residualization applies to
+types, function heads and projection scrutinees, treats a literal as a value and steps `natRec`
+on one as `whnfTm` does (`TmRed.natRec_natLit_zero`, `TmRed.natRec_natLit_succ`, sound by the
+equations of §4 under `natRec_cong`). A type family over a literal therefore reduces to a
+skeleton: `Tup 2` erases to `Nat × (Nat × Unit)`, as `Tup (succ (succ zero))` does. A `natRec`
+over a literal in data position is residualized to a host-`Nat` fold over `nLit k`.
+`extract_sound` and the `Codec` round-trip keep their statements, and `Codec` and `EmitLean`
+need no change.
 
 ## 8. Surface syntax
 
 ### 8.1 `V1`
 
-The lexer already reads maximal decimal digit strings as `natLit n` tokens (`007` is `7`). The
-grammar gains one atom:
+The lexer already reads maximal decimal digit strings as `natLit n` tokens (`007` is `7`). A
+numeral now ends at a token boundary: a digit run followed by a letter or `_` is a lexical
+error (`UNEXPECTED_CHAR`), so `f 2n` is not read as `f 2 n`. No file in the repository wrote a
+numeral against an identifier. Both lexers apply the rule. The grammar gains one atom:
 
 ```
 Atom ::= … | NatLit
@@ -245,19 +268,25 @@ print a literal in decimal and leave `succ` chains as written.
 ## 9. Library and tests
 
 - `lib/Combinatorics/NatPow.fj` states Quince's `nat_pow_example` in full:
-  `(nat_pow 3 4, nat_pow 2 10) = (81, 1024)`. The unary numerals of the `M12.1` ports become
-  literals, and their ledger rows are re-reviewed.
+  `(nat_pow 3 4, nat_pow 2 10) = (81, 1024)`. The unary numerals of `lib/` become literals
+  (`Foundations.Naturals` and the ports `NatArithmetic`, `NatPow`, `NatDivides` and `Cantor`),
+  and their ledger rows are re-reviewed.
 - `tests/boundaries.sh`, block `D10`: the full example at the default fuel; the false
   `nat_pow 2 10 = 1023` rejected with the code a false path endpoint gets; a literal against a
-  unary chain and against `succ` of a literal; a value above `2^64`; `p @ 0`, `p @ 1`,
-  `U 0` and `.{0}` unchanged; and a computation past `litBudget` reported as `OUT_OF_FUEL` at
-  the default fuel and accepted with more fuel.
+  unary chain and against `succ` of a literal; a value above `2^64`; a step that ignores its
+  recursive result over `2000000`; `coe` at `Nat` on `2000`; `p @ 0`, `p @ 1`, `U 0` and
+  `.{0}` unchanged, in `V2` and in the `--v1-strict` recheck; `2n` rejected as
+  `UNEXPECTED_CHAR`; and a computation past `litBudget` reported as `OUT_OF_FUEL` at the
+  default fuel and accepted with more fuel.
 - `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
-  `1` at the boundary `n = 0`) and adding a literal above `2^64` (`2^64 + 1`).
-- `FeijoaTests`: evaluator and conversion results by `#guard`, the budget boundary on both sides
-  (`Core.lean`); acceptance, rejection, the dimension and level slots, and a validator pair whose
-  `V1` statement writes `succ 2` for the source's `3` (`V2.lean` §48). The `V1` parser's slots
-  are exercised by the `--v1-strict` recheck of the emitted file in `tests/boundaries.sh`.
+  `1` at the boundary `n = 0`), adding a literal above `2^64` (`2^64 + 1`), and returning a
+  value of the type family `Tup 2`.
+- `FeijoaTests`: evaluator and conversion results by `#guard`, the budget boundary on both sides,
+  a step that ignores its recursive result, and `fhcom` under an empty face (`Core.lean`); the
+  `V1` lexer's token boundary (`Negative.lean`); acceptance, rejection, the dimension and level
+  slots, a validator pair whose `V1` statement writes `succ 2` for the source's `3`, and the `V2`
+  lexer's token boundary (`V2.lean` §48). The `V1` parser's slots are exercised by the
+  `--v1-strict` recheck of the emitted file in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
   existing pin keeps its statement.
 
@@ -269,4 +298,11 @@ print a literal in decimal and leave `succ` chains as written.
   `natLit` without changing its rules.
 - **Motive recognition.** The evaluator accelerates only the motive written `Nat`. A motive
   `El (cNat l)` or one that reduces to `Nat` takes the lazy path; it is sound, only slower.
+- **Kan operations under a satisfiable face.** `fhcom` at `Nat` returns a literal cap whole only
+  under an empty face (§6.1), which is what `coe` and `transport` at a constant family produce.
+  When the tube also reduces to the same literal, the same induction on `k` would justify the
+  shortcut. It is not implemented, so such an `hcom` still reads the cap one `succ` per level.
+- **The step that ignores its recursive result** is recognized by comparing two substitution
+  results (§6.2). A step that uses the result only in a branch it does not take (for example
+  under a `boolRec` on a constant) is still iterated.
 - **Literal patterns** and a `Nat` literal notation for levels are left for a later change.

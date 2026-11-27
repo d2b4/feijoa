@@ -156,6 +156,12 @@ example :
   | .ok _ => true
   | _ => false)
 
+-- A numeral ends at a token boundary: `2n` is a lexical error, not the arguments `2` and `n`.
+#guard (match checkCharModules (singleFile (modN ["Lit"]) "module Lit\ndef x : Nat := 2n")
+    (modN ["Lit"]) 32 with
+  | .error (.unexpectedChar _ 'n') => true
+  | _ => false)
+
 -- A false literal equation is rejected by the kernel.
 #guard (match checkCharModules (singleFile (modN ["Lit"])
     "module Lit\ntheorem t : PathP (_. Nat) (succ 2) 4 := <i> 4") (modN ["Lit"]) 32 with

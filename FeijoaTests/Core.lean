@@ -283,5 +283,18 @@ private def addLit (m n : Nat) : Tm 0 0 := .app (.app (.const 0) (.natLit m)) (.
 #guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 2) (.succ (.succ .zero)) .nat == .ok true
 #guard convTm 8 sampleSig (d := 0) [] .nil (.succ (.natLit 9)) (.natLit 10) .nat == .ok true
 #guard convTm 8 sampleSig (d := 0) [] .nil (.natLit 0) .zero .nat == .ok true
+-- A step that ignores its recursive result is evaluated once, not once per unit: the predecessor
+-- `natRec Nat 0 (k _. k) 100000` needs one step, while the budget at fuel 8 is 8192 iterations.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil
+    (.natRec .nat (.natLit 0) (.var 1) (.natLit 100000)) == .ok (some 99999)
+-- A step that uses its recursive result still iterates, and stops at the budget.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil
+    (.natRec .nat (.natLit 0) (.succ (.var 0)) (.natLit 100000)) == .outOfFuel .whnf
+-- `fhcom` at `Nat` under an empty face returns a literal cap whole, so transport along a constant
+-- family costs no fuel per unit of the value.
+#guard evalNatLit 8 sampleSig (d := 0) [] .nil
+    (.fhcom .nat .zero .one .cbot .abort (.natLit 5000)) == .ok (some 5000)
+#guard convTm 8 sampleSig (d := 0) [] .nil
+    (.fhcom .nat .zero .one .cbot .abort (.natLit 5000)) (.natLit 5000) .nat == .ok true
 
 end Feijoa.Kernel.Tests

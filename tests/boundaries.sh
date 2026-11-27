@@ -336,9 +336,16 @@ theorem pow : ((nat_pow 3 4, nat_pow 2 10) : Nat * Nat) = (81, 1024) := <i> (81,
 theorem unary : 5 = succ (succ (succ (succ (succ zero)))) := <i> 5
 theorem succLit : succ 1023 = 1024 := <i> 1024
 theorem big : succ 18446744073709551616 = 18446744073709551617 := <i> 18446744073709551617
+-- A step that ignores its recursive result costs one step, not one per unit of the value.
+def predS (n : Nat) : Nat := succ (match n with | zero => 0 | succ k => k end)
+theorem skip : predS 2000000 = 2000000 := <i> 2000000
+-- Transport along a constant family returns a literal whole, whatever its value.
+theorem coeLit : PathP (_. Nat) (coe (_. Nat) 0 1 2000) 2000 := <i> 2000
 -- Digits in dimension and level slots keep their meaning.
 theorem ends (p : Path Nat 0 1) : Path Nat (p @ 0) (p @ 1) := <i> p @ i
 def idU (A : U 0) : U 0 := A
+def constN.{u} (A : U u) (n : Nat) : Nat := n
+theorem lvl : constN.{0} Unit 3 = 3 := <i> 3
 FJ
 "$feijoa_bin" check --json --root lib "$lit/Lit.fj" > "$lit/ok.json" || fail "literal file rejected: $(cat "$lit/ok.json")"
 # The strict recheck reads V1 only, so the imported modules are emitted too (as verify-lib.sh does).
@@ -363,9 +370,19 @@ rc_bad=$?
 set -e
 [[ "$rc_bad" -eq 1 ]] || fail "a false literal equation must be rejected with exit 1, got $rc_bad"
 grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$lit/bad.err" || fail "unexpected diagnostic for a false literal equation: $(cat "$lit/bad.err")"
-# The literal evaluator's budget is litBudget fuel = fuel * 1024 iterations: add recurses on its
-# first argument once per unit, so 1,500,000 units exceed the default budget (1,048,576) and fit
-# at --fuel 2048. The verdict is OUT_OF_FUEL, deterministic, never a different answer.
+# A numeral ends at a token boundary: `2n` is a lexical error, not the two arguments `2` and `n`.
+printf 'module Typo\n\nimport Foundations.Naturals\n\ntheorem t : add 2n 3 = 5 := <i> 5\n' > "$lit/Typo.fj"
+set +e
+"$feijoa_bin" check --json --root lib "$lit/Typo.fj" > /dev/null 2> "$lit/typo.err"
+rc_typo=$?
+set -e
+[[ "$rc_typo" -eq 1 ]] || fail "a digit run followed by a letter must be rejected with exit 1, got $rc_typo"
+grep -q '"code":"UNEXPECTED_CHAR"' "$lit/typo.err" || fail "unexpected diagnostic for 2n: $(cat "$lit/typo.err")"
+# The literal evaluator's budget is litBudget fuel = fuel * 1024 iterations, for the conversion
+# fuel left at that comparison: about 1023 * 1024 = 1,047,552 at a top-level path endpoint under the
+# default --fuel 1024, less under nested conversion. add recurses on its first argument once per
+# unit, so 1,500,000 units exceed the default budget and fit at --fuel 2048. The verdict is
+# OUT_OF_FUEL, deterministic, never a different answer.
 cat > "$lit/Budget.fj" <<'FJ'
 module Budget
 

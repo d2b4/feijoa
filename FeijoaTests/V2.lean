@@ -2204,7 +2204,9 @@ private def litAdd (m : String) : String :=
 #guard shAccepted [("LitE",
     "module LitE\n\
      theorem ends (p : Path Nat 0 1) : Path Nat (p @ 0) (p @ 1) := <i> p @ i\n\
-     def idU (A : U 0) : U 0 := A\n")] "LitE"
+     def idU (A : U 0) : U 0 := A\n\
+     def constN.{u} (A : U u) (n : Nat) : Nat := n\n\
+     theorem lvl : constN.{0} Unit 3 = 3 := <i> 3\n")] "LitE"
 
 -- 48f. The validator relates a literal only to the same literal: a `V1` statement whose numeral
 --      is written `succ 2` where the source has `3` is a statement mismatch.
@@ -2232,5 +2234,9 @@ private def v1TamperedLitMod : SModule :=
 example :
     checkV2ModMatches 64 [] v2LitMod v1TamperedLitMod =
       .error (.stmtMismatch (mkMod "TamperLit") (mkName "t") ⟨1, 1⟩) := rfl
+
+-- 48g. A numeral ends at a token boundary: `2n` is a lexical error, `2 n` two tokens.
+#guard (match lexV2Chars "add 2n 3".toList with | .error (.unexpectedChar _ 'n') => true | _ => false)
+#guard (match lexV2Chars "add 2 n 3".toList with | .ok _ => true | _ => false)
 
 end Feijoa.V2.Tests

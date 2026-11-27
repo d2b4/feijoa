@@ -1162,6 +1162,12 @@ def natCanon {d n : Nat} : Tm d n → Tm d n
   | .natLit (k + 1) => .succ (.natLit k)
   | t => t
 
+/-- Whether a term is a literal (`M10.0n`): the guard of the conversion hook, and of `fhcom` at
+    `Nat` returning a literal cap whole when no face holds. -/
+def isNatLit {d n : Nat} : Tm d n → Bool
+  | .natLit _ => true
+  | _ => false
+
 /-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
 
 mutual
@@ -1471,6 +1477,10 @@ mutual
                 | _ => .ok (.fhcom .bool r r' φ u b)
           | .nat =>
               (whnfTm fuel true S Φ Γ b).bind fun b' =>
+                -- With no face holding, composition at `Nat` is its cap: a literal cap is returned
+                -- whole rather than peeled one `succ` per step (`fhcom_nat_natLit_bot`).
+                if isNatLit b' && entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot then .ok b'
+                else
                 match natCanon b' with
                 | .zero =>
                     if entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot then

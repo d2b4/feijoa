@@ -28,6 +28,32 @@ theorem natCanon_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t 
   · rename_i k; exact ⟨.natLit_succ k hΓ, .succ (.natLit k hΓ)⟩
   · exact ⟨.refl ht, ht⟩
 
+/-- With no face holding, composition at `Nat` over a literal cap is that literal (`M10.0n`): by
+    induction on `k`, `fhcom_succ` unfolds one `succ` and the tube becomes `abort`. -/
+theorem fhcom_nat_natLit_bot {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {r r' : Dim d} {φ : Cof d} (hbot : CofEntails (φ.dshift :: Φ.dshift) .cbot) :
+    ∀ (k : Nat) {u : Tm (d + 1) n} {b : Tm d n},
+      HasType S (φ.dshift :: Φ.dshift) Γ.dshift u .nat → HasType S Φ Γ b .nat →
+      TmEq S Φ Γ b (.natLit k) .nat → TmEq S (φ :: Φ) Γ (u.dsubst1 r) b .nat →
+      TmEq S Φ Γ (.fhcom .nat r r' φ u b) (.natLit k) .nat
+  | 0, _, _, hu, hb, hbEq, _ => by
+      have hΓ := hb.ctxWf
+      have huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift _ .zero .nat := .absurd hbot hu (.zero hu.ctxWf)
+      exact (TmEq.fhcom_zero hu hb huEq (hbEq.trans (.natLit_zero hΓ))).trans (TmEq.natLit_zero hΓ).sym
+  | k + 1, _, _, hu, hb, hbEq, hcap => by
+      have hΓ := hb.ctxWf
+      have hbot0 := cofEntails_bot_down hbot
+      have hab : HasType S (φ.dshift :: Φ.dshift) Γ.dshift .abort .nat := .abort hbot (.nat hu.ctxWf)
+      have huEq : TmEq S (φ.dshift :: Φ.dshift) Γ.dshift _ (.succ .abort) .nat := .absurd hbot hu (.succ hab)
+      have hk : HasType S Φ Γ (.natLit k) .nat := .natLit k hΓ
+      have hab0 : HasType S (φ :: Φ) Γ (Tm.abort.dsubst1 r) .nat := .abort hbot0 (.nat (hΓ.faceCons _))
+      have hcap0 : TmEq S (φ :: Φ) Γ (Tm.abort.dsubst1 r) (.natLit k) .nat :=
+        .absurd hbot0 hab0 (hk.faceCons _)
+      have hstep : TmEq S Φ Γ (.fhcom .nat r r' φ _ _) (.succ (.fhcom .nat r r' φ .abort (.natLit k))) .nat :=
+        .fhcom_succ hu hab huEq hb hk (hbEq.trans (.natLit_succ k hΓ)) hcap hcap0
+      have ih := fhcom_nat_natLit_bot (r' := r') hbot k hab hk (.refl hk) hcap0
+      exact hstep.trans ((TmEq.succ_cong ih).trans (TmEq.natLit_succ k hΓ).sym)
+
 /-- Helper: given a single step `TmEq S Φ Γ t mid T`, compose with an IH call on `mid`. -/
 private theorem whnf_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t mid t' : Tm d n} {T : Ty d n}
@@ -1458,6 +1484,18 @@ mutual
                       dsimp only at h
                       obtain ⟨b', hb_ok, h⟩ := CheckOutcome.bind_ok h
                       obtain ⟨hbEq0, hb'0⟩ := whnfTm_sound hSig fuel true hb hb_ok
+                      by_cases hlit : (isNatLit b' && entailsDec (d + 1) (φ.dshift :: Φ.dshift) .cbot) = true
+                      · simp only [hlit, ↓reduceIte] at h
+                        simp only [Bool.and_eq_true] at hlit
+                        obtain ⟨hl, hbotB⟩ := hlit
+                        cases b' with
+                        | natLit k =>
+                            injection h with h; subst h
+                            have hstep := fhcom_nat_natLit_bot (r' := r') (entailsDec_sound _ .cbot hbotB)
+                              k hu hb hbEq0 hcap
+                            exact ⟨.conv hstep hTyEq, (TmEq.conv hstep hTyEq |>.hasTypes hSig).2⟩
+                        | _ => simp [isNatLit] at hl
+                      simp only [hlit, Bool.false_eq_true, ↓reduceIte] at h
                       obtain ⟨hbC, hb'⟩ := natCanon_sound hb'0
                       have hbEq := hbEq0.trans hbC
                       generalize natCanon b' = b'' at h hbEq hb'

@@ -28,6 +28,15 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-27 — `M10.0n` Review: Literals Must Compute Wherever Unary Numerals Did
+
+A review of PR #13 found three places where a literal behaved worse than the unary numeral it replaces. Each was reproduced on the PR build and passes after the fix.
+
+- **Extraction did not compute a type family over a literal.** `extWhnfTm` treated a literal as a value but stepped `natRec` only on `zero` and `succ`, so `def p : Tup 2` failed with `LIVE_CUBICAL_OP`, while `Tup (succ (succ zero))` extracted. `TmRed` gained the two `natRec` steps on a literal, and `extWhnfTm` the matching arms. Both forms now extract to the same program.
+- **A step that ignores its recursive result was iterated.** `succ (match n with | zero => 0 | succ k => k end)` at `n = 2000000` took 2,000,000 iterations, past the default budget, so a true equation stopped with `OUT_OF_FUEL`. The evaluator now tests whether `s[natLit k, natRec …]` and `s[natLit k, natLit 0]` are the same term and, if so, evaluates the step once. The test needs no occurrence check and does not depend on fuel, so `evalNatLit_mono` keeps its statement. The reproduction, a file with no imports, now checks in 8 ms.
+- **`coe` at `Nat` peeled a literal one `succ` per fuel level.** `coe (_. Nat) 0 1 2000 = 2000` stopped with `OUT_OF_FUEL` at the default fuel. `fhcom` at `Nat` under an empty face now returns a literal cap whole, justified by `fhcom_nat_natLit_bot` (induction on `k`). The reproduction now checks in 4 ms.
+- **Smaller findings:** a digit run followed by a letter (`2n`) lexed as two tokens and is now `UNEXPECTED_CHAR` (no file in the repository wrote one); the literal budget is `1024 ×` the fuel *left* at the comparison, measured at `add 1047553 1` accepted and `add 1047554 1` rejected under the default fuel, which the docs now say; the `.{0}` slot had no test; four files of `lib/` still had unary numerals; and the fallback after the evaluator reduced both sides a second time, so it now compares the normal forms the hook computed.
+
 ### 2026-11-27 — `M10.0n` Implementation: Literals Check in Constant Depth; an Eager Argument Cost 13×
 
 - **What landed:** `Tm.natLit` with its typing rule and two equations through `Syntax`, `Rules` (every stability, inversion and congruence induction gained leaf cases), the model (two `Step` rules; `natLit_natPerN`), the kernel (`whnfTm`, `natCanon` for `fhcom` at `Nat`, canonical conversion, `Eval/Lit.lean`, the `convNatLit` hook), extraction (`nLit`, `BigEval.natLit`), and both front ends. `evalNatLit_sound` and `evalNatLit_mono` are pinned, so the audit holds 103 headline theorems.

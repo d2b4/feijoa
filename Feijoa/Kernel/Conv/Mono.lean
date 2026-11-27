@@ -745,20 +745,24 @@ private theorem convTmLazy_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
   refine (whnfTm_mono hle true S Φ Γ u1).bind fun u2 => ?_
   exact convTmCanon_mono hle S hTm hNeut Φ Γ t2 u2 _
 
-/-- The literal hook is fuel-monotone: `evalNatLit` is (`evalNatLit_mono`), and so is the lazy
-    path it falls back to (`M10.0n`). -/
+/-- The literal hook is fuel-monotone: `whnfTm` and `evalNatLit` are (`evalNatLit_mono`), and so
+    are the canonical fallback and the lazy path (`M10.0n`). -/
 private theorem convNatLit_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
-    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) {k₁ k₂ : Unit → CheckOutcome Bool}
-    (hk : OutcomeLe (k₁ ()) (k₂ ())) :
-    OutcomeLe (convNatLit f₁ S Φ Γ t u k₁) (convNatLit f₂ S Φ Γ t u k₂) := by
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n)
+    {canon₁ canon₂ : Tm d n → Tm d n → CheckOutcome Bool}
+    (hcanon : ∀ t1 u1, OutcomeLe (canon₁ t1 u1) (canon₂ t1 u1))
+    {k₁ k₂ : Unit → CheckOutcome Bool} (hk : OutcomeLe (k₁ ()) (k₂ ())) :
+    OutcomeLe (convNatLit f₁ S Φ Γ canon₁ t u k₁) (convNatLit f₂ S Φ Γ canon₂ t u k₂) := by
   simp only [convNatLit]
   refine .ite ?_ hk
-  refine (evalNatLit_mono hle S Φ Γ t).bind fun
+  refine (whnfTm_mono hle true S Φ Γ t).bind fun t1 => ?_
+  refine (whnfTm_mono hle true S Φ Γ u).bind fun u1 => ?_
+  refine (evalNatLit_mono hle S Φ Γ t1).bind fun
     | some _ => ?_
-    | none => hk
-  refine (evalNatLit_mono hle S Φ Γ u).bind fun
+    | none => hcanon t1 u1
+  refine (evalNatLit_mono hle S Φ Γ u1).bind fun
     | some _ => .refl _
-    | none => hk
+    | none => hcanon t1 u1
 
 private theorem convAll_mono (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
@@ -802,7 +806,9 @@ private theorem convAll_mono (S : Sig) :
                 exact convAnd_mono (ihTm (φ :: Φ) Γ t0 u0 T)
                   (ihTm Φ Γ (.unglue φ e B t0) (.unglue φ e B u0) B)
             | nat =>
-                exact convNatLit_mono hle' S Φ Γ t0 u0 (convTmLazy_mono hle' S ihTm ihNeut Φ Γ t0 u0 _)
+                exact convNatLit_mono hle' S Φ Γ t0 u0
+                  (fun t1 u1 => convTmCanon_mono hle' S ihTm ihNeut Φ Γ t1 u1 _)
+                  (convTmLazy_mono hle' S ihTm ihNeut Φ Γ t0 u0 _)
             | empty | bool | sum _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ | u _ | el _ =>
                 exact convTmLazy_mono hle' S ihTm ihNeut Φ Γ t0 u0 _
           simp only [convTmDirect]

@@ -321,6 +321,7 @@ theorem whnf_mono (S : Sig) :
                 | _ => exact .refl _
             | nat =>
                 refine (ihTm true Φ Γ b).bind fun b' => ?_
+                refine .ite (.refl _) ?_
                 generalize natCanon b' = b''
                 cases b'' with
                 | zero =>

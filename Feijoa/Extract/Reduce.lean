@@ -345,6 +345,11 @@ mutual
         TmRed S (.natRec C z step .zero) z
     | natRec_succ {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} {k : Tm d n} :
         TmRed S (.natRec C z step (.succ k)) (step.tsubst2 k (.natRec C z step k))
+    | natRec_natLit_zero {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} :
+        TmRed S (.natRec C z step (.natLit 0)) z
+    | natRec_natLit_succ {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {step : Tm d (n + 2)} {k : Nat} :
+        TmRed S (.natRec C z step (.natLit (k + 1)))
+          (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k)))
     | sumRec_step {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {s s' : Tm d n} :
         TmRed S s s' → TmRed S (.sumRec C u v s) (.sumRec C u v s')
     | sumRec_inl {d n : Nat} {C : Ty d (n + 1)} {u v : Tm d (n + 1)} {a : Tm d n} :
@@ -762,6 +767,23 @@ mutual
         obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
         obtain ⟨hk, _⟩ := hscr.inv_succ hSig
         have hteq := (TmEq.natRec_succ hC hz hs hk).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .natRec_natLit_zero =>
+        -- `natLit 0` is `zero` under `natRec_cong`, then the β rule (`M10.0n`)
+        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
+        have hΓ := hscr.ctxWf
+        have hLit := TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_zero hΓ)
+        have hCz :=
+          (TyEq.tsubst1_cong hΓ hC (.natLit 0 hΓ) (.natLit_zero hΓ)).sym
+        have hteq := (hLit.trans ((TmEq.natRec_zero hC hz hs).conv hCz)).conv hEq
+        exact ⟨hteq, (hteq.hasTypes hSig).2⟩
+    | .natRec_natLit_succ (k := k) =>
+        obtain ⟨hC, hz, hs, hscr, hEq⟩ := ht.inv_natRec hSig
+        have hΓ := hscr.ctxWf
+        have hLit := TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_succ k hΓ)
+        have hCs :=
+          (TyEq.tsubst1_cong hΓ hC (.natLit (k + 1) hΓ) (.natLit_succ k hΓ)).sym
+        have hteq := (hLit.trans ((TmEq.natRec_succ hC hz hs (.natLit k hΓ)).conv hCs)).conv hEq
         exact ⟨hteq, (hteq.hasTypes hSig).2⟩
     | .sumRec_step hr =>
         obtain ⟨A, B, hA, hB, hC, hu, hv, hscr, hEq⟩ := ht.inv_sumRec hSig
@@ -1347,6 +1369,11 @@ mutual
         simp only [Tm.tsubst]
         rw [tm_tsubst2_tsubst']
         exact .natRec_succ
+    | .natRec_natLit_zero => exact .natRec_natLit_zero
+    | .natRec_natLit_succ =>
+        simp only [Tm.tsubst]
+        rw [tm_tsubst2_tsubst']
+        exact .natRec_natLit_succ
     | .sumRec_step hr => exact .sumRec_step (TmRed.tsubst hr γ)
     | .sumRec_inl =>
         simp only [Tm.tsubst]
@@ -1588,6 +1615,8 @@ mutual
           match s' with
           | .zero => extWhnfTm fuel S z
           | .succ k => extWhnfTm fuel S (step.tsubst2 k (.natRec C z step k))
+          | .natLit 0 => extWhnfTm fuel S z
+          | .natLit (k + 1) => extWhnfTm fuel S (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k)))
           | _ => some (.natRec C z step s')
     | fuel + 1, S, _, _, .sumRec C u v s =>
         (extWhnfTm fuel S s).bind fun s' =>
@@ -1953,7 +1982,11 @@ mutual
             cases s' with
             | zero => exact (hrs.trans .natRec_zero).trans (extWhnfTm_red fuel S h1)
             | succ _ => exact (hrs.trans .natRec_succ).trans (extWhnfTm_red fuel S h1)
-            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | natLit _
+            | natLit k =>
+                cases k with
+                | zero => exact (hrs.trans .natRec_natLit_zero).trans (extWhnfTm_red fuel S h1)
+                | succ k => exact (hrs.trans .natRec_natLit_succ).trans (extWhnfTm_red fuel S h1)
+            | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
             | fhcom _ _ _ _ _ _ | ann _ _
