@@ -99,19 +99,13 @@ theorem equiv_path_ind_lrucancel_1.{u, v} {X : U u} (a : X)
   idpath
 
 -- The unit cancellations against composition of squares. Each proof is path induction on every
--- path. The statement's family is named (`*_ty`), which keeps the eliminators' motives small, and
--- the case where every path is `idpath` is its own declaration (`*_base`), checked in a context of
--- two variables; checked in the full context the same computation takes minutes (defect D17).
+-- path; naming the statement family (`*_ty`) keeps the nested eliminators' motives readable.
 def rlucancel_sVs_1_pp_ty.{u} {X : U u} {a b c : X} (p : Id X a b) (q : Id X b c) (r : Id X a c)
     (theta : Id (Id X a c) (concat p q) r) : U u :=
   Id (Id (Id X a c) (concat (concat p q) idpath) (concat idpath r))
     (concat (concat_square_vert (equiv_p1_1q (@idpath.{u} (Id X a b) p)) (equiv_p1_1q (@idpath.{u} (Id X b c) q)))
        (whiskerL idpath theta))
     (concat (whiskerR theta idpath) (equiv_p1_1q (@idpath.{u} (Id X a c) r)))
-
-theorem rlucancel_sVs_1_pp_base.{u} {X : U u} {a : X} :
-    rlucancel_sVs_1_pp_ty (@idpath.{u} X a) (@idpath.{u} X a) (@idpath.{u} X a) (@idpath.{u} (Id X a a) idpath) :=
-  idpath
 
 theorem rlucancel_sVs_1_pp.{u} {X : U u} {a b c : X} {p : Id X a b} {q : Id X b c} {r : Id X a c}
     (theta : Id (Id X a c) (concat p q) r) :
@@ -122,7 +116,7 @@ theorem rlucancel_sVs_1_pp.{u} {X : U u} {a b c : X} {p : Id X a b} {q : Id X b 
   idRec (r0 t0. rlucancel_sVs_1_pp_ty p q r0 t0) _ _
     ((idRec (b0 p0. Pi (c0 : X) (q0 : Id X b0 c0) -> rlucancel_sVs_1_pp_ty p0 q0 (concat p0 q0) idpath) _ _
        (fun c0 q0 => idRec (c1 q1. rlucancel_sVs_1_pp_ty (@idpath.{u} X a) q1 (concat idpath q1) idpath) _ _
-          (@rlucancel_sVs_1_pp_base.{u} X a) q0)
+          idpath q0)
        p) c q)
     theta
 
@@ -133,10 +127,6 @@ def lrucancel_sHs_1_pp_ty.{u} {X : U u} {a b c : X} (p : Id X a b) (q : Id X b c
        (whiskerR theta idpath))
     (concat (whiskerL idpath theta) (equiv_1p_q1 (@idpath.{u} (Id X a c) r)))
 
-def lrucancel_sHs_1_pp_base.{u} {X : U u} {a : X} :
-    lrucancel_sHs_1_pp_ty (@idpath.{u} X a) (@idpath.{u} X a) (@idpath.{u} X a) (@idpath.{u} (Id X a a) idpath) :=
-  idpath
-
 def lrucancel_sHs_1_pp.{u} {X : U u} {a b c : X} {p : Id X a b} {q : Id X b c} {r : Id X a c}
     (theta : Id (Id X a c) (concat p q) r) :
     Id (Id (Id X a c) (concat idpath (concat p q)) (concat r idpath))
@@ -146,7 +136,7 @@ def lrucancel_sHs_1_pp.{u} {X : U u} {a b c : X} {p : Id X a b} {q : Id X b c} {
   idRec (r0 t0. lrucancel_sHs_1_pp_ty p q r0 t0) _ _
     ((idRec (b0 p0. Pi (c0 : X) (q0 : Id X b0 c0) -> lrucancel_sHs_1_pp_ty p0 q0 (concat p0 q0) idpath) _ _
        (fun c0 q0 => idRec (c1 q1. lrucancel_sHs_1_pp_ty (@idpath.{u} X a) q1 (concat idpath q1) idpath) _ _
-          (@lrucancel_sHs_1_pp_base.{u} X a) q0)
+          idpath q0)
        p) c q)
     theta
 
@@ -250,12 +240,6 @@ def eh_1p_gen_ty.{u} {X : U u} {a b : X} {u v : Id X a b} (p : Id (Id X a b) u v
        (concat_p1 q))
     (concat_1p q)
 
-def eh_1p_gen_base.{u} {X : U u} {a : X} :
-    eh_1p_gen_ty (@idpath.{u} (Id X a a) idpath) (whiskerR (@idpath.{u} (Id X a a) idpath) idpath)
-      (equiv_p1_1q (@idpath.{u} (Id (Id X a a) (concat idpath idpath) (concat idpath idpath))
-                     (whiskerR (@idpath.{u} (Id X a a) idpath) idpath))) :=
-  idpath
-
 def eh_1p_gen.{u} {X : U u} {a b : X} {u v : Id X a b} (p : Id (Id X a b) u v)
     {q : Id (Id X a b) (concat u idpath) (concat v idpath)}
     (theta : Id (Id (Id X a b) (concat u idpath) (concat v idpath)) (concat (whiskerR p idpath) idpath) (concat idpath q)) :
@@ -283,7 +267,7 @@ def eh_1p_gen.{u} {X : U u} {a b : X} {u v : Id X a b} (p : Id (Id X a b) u v)
        (idRec (b0 u0. eh_1p_gen_ty (@idpath.{u} (Id X a b0) u0) (whiskerR (@idpath.{u} (Id X a b0) u0) idpath)
                         (equiv_p1_1q (@idpath.{u} (Id (Id X a b0) (concat u0 idpath) (concat u0 idpath))
                                        (whiskerR (@idpath.{u} (Id X a b0) u0) idpath)))) _ _
-          (@eh_1p_gen_base.{u} X a) u)
+          idpath u)
        p)
     q theta
 
@@ -320,12 +304,6 @@ def eh_p1_gen_ty.{u} {X : U u} {a b : X} {u v : Id X a b} (p : Id (Id X a b) u v
        (concat_1p q))
     (concat_p1 q)
 
-def eh_p1_gen_base.{u} {X : U u} {a : X} :
-    eh_p1_gen_ty (@idpath.{u} (Id X a a) idpath) (whiskerL idpath (@idpath.{u} (Id X a a) idpath))
-      (equiv_p1_1q (@idpath.{u} (Id (Id X a a) (concat idpath idpath) (concat idpath idpath))
-                     (whiskerL idpath (@idpath.{u} (Id X a a) idpath)))) :=
-  idpath
-
 def eh_p1_gen.{u} {X : U u} {a b : X} {u v : Id X a b} (p : Id (Id X a b) u v)
     {q : Id (Id X a b) (concat idpath u) (concat idpath v)}
     (theta : Id (Id (Id X a b) (concat idpath u) (concat idpath v)) (concat (whiskerL idpath p) idpath) (concat idpath q)) :
@@ -353,7 +331,7 @@ def eh_p1_gen.{u} {X : U u} {a b : X} {u v : Id X a b} (p : Id (Id X a b) u v)
        (idRec (b0 u0. eh_p1_gen_ty (@idpath.{u} (Id X a b0) u0) (whiskerL idpath (@idpath.{u} (Id X a b0) u0))
                         (equiv_p1_1q (@idpath.{u} (Id (Id X a b0) (concat idpath u0) (concat idpath u0))
                                        (whiskerL idpath (@idpath.{u} (Id X a b0) u0))))) _ _
-          (@eh_p1_gen_base.{u} X a) u)
+          idpath u)
        p)
     q theta
 
