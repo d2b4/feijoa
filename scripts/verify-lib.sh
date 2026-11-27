@@ -211,11 +211,12 @@ for name in rows:
         err("LEDGER", f"ledger row for {name} names no module under lib/")
 
 # [2b] deferral: a module whose ledger `Defects` cell says `deferred: Dnn` is not checked by steps
-# [3]-[4] while defect Dnn is open, because checking it exceeds what the gate can afford (`D17`:
-# SyntheticHomotopy.EckmannHiltonSquares takes about 900 s per check). It is still subject to
-# steps [1]-[2]. The defect must be listed as open in docs/capability-map.md, so the deferral
-# fails the gate as soon as the defect is closed; no checked module (Lib included) may import a
-# deferred one, since checking the importer would check it; and --include-deferred checks it.
+# [3]-[4] while defect Dnn is open, because checking it exceeds what the gate can afford (originally
+# added for `D17`, when SyntheticHomotopy.EckmannHiltonSquares took about 900 s per check; `D17`
+# is now closed and no module is currently deferred). It is still subject to steps [1]-[2]. The
+# defect must be listed as open in docs/capability-map.md, so the deferral fails the gate as soon as
+# the defect is closed; no checked module (Lib included) may import a deferred one, since checking
+# the importer would check it; and --include-deferred checks it.
 def open_defects(path):
     found = {}
     if not path.exists():

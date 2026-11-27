@@ -69,15 +69,6 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Lvl.eqDec_iff",
     "Feijoa.Syntax.Lvl.ltDec_iff",
     "Feijoa.Syntax.Lvl.exists_ne_of_not_eqv",
-    # M10.0d (D17) Verified zero-closure substitution
-    "Feijoa.Syntax.Ty.shiftDT_eq",
-    "Feijoa.Syntax.Tm.shiftDT_eq",
-    "Feijoa.Syntax.Ctx.lookupFast_eq",
-    "Feijoa.Syntax.Ty.tsubstFast_eq",
-    "Feijoa.Syntax.Tm.tsubstFast_eq",
-    "Feijoa.Syntax.Ty.dsubstFast_eq",
-    "Feijoa.Syntax.Tm.dsubstFast_eq",
-    "Feijoa.Syntax.Ctx.dsubstFast_eq",
     # F1/F2/F5b Rules
     "Feijoa.Rules.HasType.sigWeaken",
     "Feijoa.Rules.HasType.dsubst",

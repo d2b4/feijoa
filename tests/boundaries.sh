@@ -12,6 +12,8 @@
 #          at the literal budget with OUT_OF_FUEL
 #   M12.1  with several --root directories, a module two roots offer is refused, never chosen
 #          by flag order, and a same-named file that declares another module is not an offer
+#   D17    higher-path substitution checks cleanly in both V2 and --v1-strict within 1 s, does not
+#          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -561,7 +563,7 @@ rc_two=0; "$feijoa_bin" lsp --root "$mr/dupA" --root "$mr/dupA-link" < /dev/null
 [[ "$rc_two" -eq "$rc_one" ]] && ! grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-two.err" \
   || fail "a root named twice through a symlink must behave as one root (exit $rc_two vs $rc_one): $(cat "$mr/lsp-two.err")"
 
-echo "  -> [D17] Higher-path substitution probe checks cleanly within wall-clock budget (V2 and --v1-strict)"
+echo "  -> [D17] Higher-path substitution probe checks fast, is fuel-independent (32 vs 8192), and rejects a corrupted goal"
 mkdir -p "$scratch/d17/Probe"
 cat > "$scratch/d17/Probe/PP.fj" <<'FJ'
 module Probe.PP
@@ -582,19 +584,50 @@ def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : I
           q0)
      p) z q w r
 FJ
-"$feijoa_bin" check --timeout-ms 5000 --json "$scratch/d17/Probe/PP.fj" > "$scratch/d17/pp.v2.json" 2> "$scratch/d17/pp.v2.err" \
-  || fail "D17 two-path concat probe failed V2 check within 5s: $(cat "$scratch/d17/pp.v2.err")"
+cat > "$scratch/d17/Probe/PPBad.fj" <<'FJ'
+module Probe.PPBad
+def idpath.{u} {A : U u} {x : A} : Id A x x := idIn [0 = 0] (<i> x)
+def concat.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=
+  (idRec (w _. Pi (z0 : A) -> Id A w z0 -> Id A x z0) _ _
+     (fun z0 q0 => idRec (v _. Id A x v) _ _ (@idpath.{u} A x) q0) p) z q
+def concat_bad.{u} {A : U u} {x y : A} (p q : Id A x y) : Id (Id A x y) p q :=
+  idpath
+FJ
+"$feijoa_bin" check --timeout-ms 1000 --json "$scratch/d17/Probe/PP.fj" > "$scratch/d17/pp.v2.json" 2> "$scratch/d17/pp.v2.err" \
+  || fail "D17 two-path concat probe failed V2 check within 1s: $(cat "$scratch/d17/pp.v2.err")"
 "$feijoa_bin" check --emit-v1 "$scratch/d17/Probe/PP.fj" > "$scratch/d17/PP.v1.fj" 2> "$scratch/d17/pp.emit.err" \
   || fail "D17 probe --emit-v1 failed: $(cat "$scratch/d17/pp.emit.err")"
-"$feijoa_bin" check --v1-strict --timeout-ms 5000 --json "$scratch/d17/PP.v1.fj" > "$scratch/d17/pp.v1.json" 2> "$scratch/d17/pp.v1.err" \
-  || fail "D17 two-path concat probe failed --v1-strict check within 5s: $(cat "$scratch/d17/pp.v1.err")"
-python3 - "$scratch/d17/pp.v2.json" "$scratch/d17/pp.v1.json" <<'PY' || fail "D17 probe JSON verdict mismatch"
-import json, sys
-d2, d1 = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+"$feijoa_bin" check --v1-strict --timeout-ms 1000 --json "$scratch/d17/PP.v1.fj" > "$scratch/d17/pp.v1.json" 2> "$scratch/d17/pp.v1.err" \
+  || fail "D17 two-path concat probe failed --v1-strict check within 1s: $(cat "$scratch/d17/pp.v1.err")"
+rc_bad=0
+"$feijoa_bin" check --timeout-ms 1000 --json "$scratch/d17/Probe/PPBad.fj" > "$scratch/d17/pp.bad.json" 2> "$scratch/d17/pp.bad.err" || rc_bad=$?
+[[ "$rc_bad" -eq 1 ]] \
+  || fail "D17 negative control must be rejected with exit 1 (got $rc_bad): $(cat "$scratch/d17/pp.bad.err")"
+python3 - "$feijoa_bin" "$scratch/d17/PP.v1.fj" "$scratch/d17/pp.v2.json" "$scratch/d17/pp.v1.json" <<'PY' || fail "D17 probe verdict or fuel-independence check failed"
+import json, subprocess, sys, time
+
+feijoa, pp_v1, v2_json, v1_json = sys.argv[1:5]
+d2, d1 = json.load(open(v2_json)), json.load(open(v1_json))
 assert d2["status"] == "ok" and d1["status"] == "ok", (d2, d1)
 assert len(d2["declarations"]) == 3 and len(d1["declarations"]) == 3, (d2, d1)
 assert all(d["assumptions"] == [] for d in d2["declarations"]), d2
 assert all(d["assumptions"] == [] for d in d1["declarations"]), d1
+
+def best_of_3(fuel):
+    times = []
+    for _ in range(3):
+        t0 = time.perf_counter()
+        r = subprocess.run([feijoa, "check", "--v1-strict", "--fuel", str(fuel), pp_v1],
+                           capture_output=True, text=True)
+        dt = time.perf_counter() - t0
+        assert r.returncode == 0, (fuel, r.returncode, r.stderr)
+        times.append(dt)
+    return min(times)
+
+t32 = best_of_3(32)
+t8192 = best_of_3(8192)
+assert t8192 < 1.0, f"D17 --fuel 8192 exceeded 1s: {t8192:.3f}s (t32={t32:.3f}s)"
+assert t8192 <= 3.0 * t32 + 0.05, f"D17 check time grew with fuel: t32={t32:.3f}s, t8192={t8192:.3f}s"
 PY
 
 echo "  -> Boundary and parity tests PASSED."

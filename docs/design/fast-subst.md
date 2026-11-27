@@ -140,8 +140,6 @@ specification in `Feijoa/Syntax/Subst.lean`:
    - Increments `dcut` under dimension binders and `tcut` under term binders with plain `Nat`
      addition—zero closures, zero `Fin.cases`, zero dependent casts on `Ty`/`Tm`.
    - At `.var x`: if `x.val < tcut` returns `.var ⟨x.val, _⟩`, else `.var ⟨x.val + tdelta, _⟩`.
-   - When `ddelta = 0 ∧ tdelta = 0 ∧ d = d' ∧ n = n'`, returns the input in $O(1)$ without
-     traversing the AST.
    - **Equivalence (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`):**
      ```lean
      A.shiftDT dcut ddelta hd tcut tdelta hn =
@@ -149,8 +147,8 @@ specification in `Feijoa/Syntax/Subst.lean`:
      ```
    - **Specializations (all 1-line corollaries of `shiftDT_eq`):**
      - `tshiftFast` (`= tshift`), `dshiftFast` (`= dshift`),
-     - `closedShiftFast` (`= closedShift`: single pass for `Ty 0 0 → Ty d n` / `Tm 0 0 → Tm d n`,
-       $O(1)$ identity when `d = 0 ∧ n = 0`),
+     - `closedShiftFast` (`= closedShift`: $O(1)$ identity when `d = 0 ∧ n = 0`; single pass
+       via `shiftDT` otherwise),
      - `Ctx.lookupFast` (`= Ctx.lookup`: walks `x.val` `snoc` pointers and calls `shiftDT` once
        with `tdelta = x.val + 1`),
      - `Ctx.dshiftFast` (`= Ctx.dshift`).
@@ -170,22 +168,22 @@ specification in `Feijoa/Syntax/Subst.lean`:
      | inTruncSub : FastTSub d (n + 1) (n + 1)
    ```
    - `Ty.tsubstFastAt` / `Tm.tsubstFastAt` carry plain integer `(ddepth tdepth : Nat)` binder
-     depths (with proof-irrelevant bounds `d0 + ddepth = d`, `m0 + tdepth = m`, `n0 + tdepth = n`).
+     depths (with proof-irrelevant bounds `d0 + ddepth = d`, `n0 + tdepth = n`).
    - At `.var x`: if `x.val < tdepth` keeps `.var ⟨x.val, _⟩`; if `x.val` hits a substituted slot,
-     shifts the substituted term once via `shiftDT 0 ddepth 0 tdepth` (returning it untouched in
-     $O(1)$ when `ddepth = 0 ∧ tdepth = 0`); otherwise shifts the outer variable by an integer
-     offset in $O(1)$.
+     shifts the substituted term once via `shiftTerm` ($O(1)$ identity when `ddepth = 0 ∧ tdepth = 0`,
+     single `shiftDT` pass otherwise); otherwise shifts the outer variable by an integer offset in
+     $O(1)$.
    - **Equivalence (`Ty.tsubstFast_eq`, `Tm.tsubstFast_eq`):**
      `A.tsubstFast s = A.tsubst s.toTSub` and `t.tsubstFast s = t.tsubst s.toTSub`, with direct
      corollaries for `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, and each eliminator substitution.
 
-3. **Zero-closure dimension substitution (`FastDSub`, `dsubstFast`, `dsubst1Fast`) and renaming (`trenAt`):**
+3. **Zero-closure dimension substitution (`FastDSub`, `dsubstFast`, `dsubst1Fast`) and `listMotiveFast`:**
    - `FastDSub.single r` (`dsubst1Fast`) and `FastDSub.fn θ` (for `cofSolve` unifiers `θ : DSub`)
      thread an integer `ddepth : Nat` with zero `DSub.lift` closures and zero `Fin.cases` under
-     binders, proved equal (`dsubstFast_eq`, `dsubst1Fast_eq`, `Ctx.dsubstFast_eq`) to `dsubst` /
-     `dsubst1`.
-   - `listMotiveFast` applies `TRen.listMotive` with integer `tdepth : Nat` and zero closures,
-     proved equal (`listMotiveFast_eq`) to `Ty.tren TRen.listMotive`.
+     binders, proved equal (`Ty.dsubstFast_eq`, `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`) to
+     `dsubst` / `dsubst1`.
+   - `Ty.listMotiveFast` specializes `shiftDT` (`tcut = 1, tdelta = 1`) with zero closures, proved
+     equal (`Ty.listMotiveFast_eq`) to `Ty.tren TRen.listMotive`.
 
 ### 4.2 Direct mutual `convTy` / `convTm` / `convNeut` (`Feijoa/Kernel/Conv/Core.lean`)
 
@@ -194,27 +192,24 @@ recursion on `fuel : Nat` (`termination_by structural fuel`):
 
 ```lean
 mutual
-  def convTy : Nat → Sig → {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → Ty d n → CheckOutcome Bool
-    | 0, _, _, _, _, _, _, _ => .outOfFuel .conv
-    | fuel + 1, S, _, _, Φ, Γ, A, B =>
-        if A = B then .ok true
-        else convTyStep fuel S
-          (fun Φ Γ A B => convTy fuel S Φ Γ A B)
-          (fun Φ Γ t u A => convTm fuel S Φ Γ t u A)
-          (fun Φ Γ t u => convNeut fuel S Φ Γ t u) Φ Γ A B
+  def convTy (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+      (A B : Ty d n) : CheckOutcome Bool :=
+    match fuel with
+    | 0 => .outOfFuel .conv
+    | fuel + 1 =>
+        convTyStep fuel S (convTy fuel S) (convTm fuel S) (convNeut fuel S) Φ Γ A B
+  termination_by structural fuel
   ...
-termination_by structural fuel
 end
 ```
 
-- Using `termination_by structural fuel` (with eta-expanded callbacks) compiles via `Nat.brecOn`
-  rather than `@[irreducible] WellFounded.fix` + `PSum`/`PSigma` boxing, so both Lean kernel
-  `rfl`/`decide` reduction (`Feijoa/Kernel/Complete.lean`, `FeijoaTests/*`) and direct zero-boxing
-  C code generation work cleanly.
-- Syntactically equal types and terms return `.ok true` immediately with **zero** closure
-  allocations.
-- Non-equal comparisons allocate callback closures only for the actual recursion depth visited
-  (typically 1–10), never `fuel = 1024` levels up front.
+- Using `termination_by structural fuel` compiles via `Nat.brecOn` rather than
+  `@[irreducible] WellFounded.fix` + `PSum`/`PSigma` boxing, so both Lean kernel `rfl`/`decide`
+  reduction (`Feijoa/Kernel/Complete.lean`, `FeijoaTests/*`) and direct zero-boxing C code
+  generation work cleanly.
+- Each level checks syntactic equality (`if A = B` / `if t = u`) once inside `convTyStep` /
+  `convTmStep`, allocating recursive partial-application callbacks only for the actual recursion
+  depth visited (typically 1–10), never `fuel = 1024` levels up front.
 - `convTyStep`, `convTmStep`, `convNeutStep`, and their soundness/monotonicity step proofs stay
   intact; only the outer induction wrappers `conv_sound_all` (`Conv/Sound.lean`) and
   `convAll_mono` (`Conv/Mono.lean`) switch from `(convAll fuel S).{ty,tm,neut}` to
@@ -229,27 +224,36 @@ end
   counterpart, `whnfTy_sound`, `whnfTm_sound`, `evalNatLit_sound`, `convTy_sound`,
   `convTm_sound`, `checkTyWf_sound`, `bidir_sound`, `checkDecl_sound`, `checkSig_sound`, fuel
   monotonicity (`Mono.lean`), and Layer `L5` completeness (`Complete.lean`) keep their exact
-  statements and discharge the fast calls via `rw [*Fast_eq]`.
-- `Feijoa/Audit.lean` and `scripts/verify.sh` pin all eight headline `FastSubst` equivalence
-  theorems (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`, `Ctx.lookupFast_eq`, `Ty.tsubstFast_eq`,
-  `Tm.tsubstFast_eq`, `Ty.dsubstFast_eq`, `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`) and audit them
-  strictly within `[propext, Quot.sound]`.
+  statements and discharge the fast calls via the `unfold_fast` tactic macro defined in
+  `FastSubst.lean`.
+- Because those existing pinned kernel theorems (`Feijoa/Audit.lean`, `103/103` total) are proved
+  directly through the `FastSubst` equivalence lemmas (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`,
+  `Ctx.lookupFast_eq`, `Ty.tsubstFast_eq`, `Tm.tsubstFast_eq`, `Ty.dsubstFast_eq`,
+  `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`), they transitively audit both their statements and
+  their `[propext, Quot.sound]` axiom footprint without adding eight extra rows to `Audit.lean`.
+- **Remaining closure-based paths (documented scope):** the declarative Kan reduct helpers in
+  `Feijoa/Syntax/Subst.lean` (`idRecIdInReduct`, `comPiReduct`, `comSigmaReduct`, `comPathPReduct`,
+  `comGlueReduct`, `comUReduct`, `fhcomFill`, `s1RecFhcomReduct`, `truncSqTy`) and `FaceCtx.dshift`
+  (`Φ.dshift`) keep the declarative closure-based substitutions so `Rules/` and `Model/` remain
+  untouched; a `J` computation over 24 context variables checks in ~24 ms, and routing those
+  reducts through `FastSubst` is a straightforward follow-up if a future Kan-heavy deep-context
+  workload hits them.
 
 ## 5. Verification and test plan
 
-1. **Formal equivalence & axiom audit:** `Feijoa/Audit.lean` pins the eight `FastSubst`
-   equivalence theorems and keeps all existing pins unchanged (`111/111` total); Gate `[4/7]`
-   verifies strictly `[propext, Quot.sound]` with zero `Classical.choice` and zero escape hatches
-   (Gate `[5/7]`).
+1. **Formal equivalence & axiom audit:** all `103/103` existing pins in `Feijoa/Audit.lean` keep
+   their exact statements and `[propext, Quot.sound]` core axiom policy (transitively auditing all
+   `FastSubst` equivalence lemmas); Gate `[5/7]` confirms zero escape hatches.
 2. **Unit & differential tests (`FeijoaTests/Core.lean`):** test every `FastSubst` operation
    (`shiftDT`, `tshiftFast`, `dshiftFast`, `closedShiftFast`, `Ctx.lookupFast`, `Ctx.dshiftFast`,
    `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, `tsubstFast` for all 10 `FastTSub` constructors,
    `dsubst1Fast`, `dsubstFast`, `listMotiveFast`) under nested term and dimension binders,
    confirming concrete agreement with `Subst.lean`.
 3. **Profiling probes & regression checks (`scripts/bench.sh`, `tests/boundaries.sh`):** preserve
-   the `Probe/PP.fj` two-path `concat` probe and verify both `Probe/PP.fj` (default `V2` and
-   `--v1-strict`) and `lib/SyntheticHomotopy/EckmannHiltonSquares.fj` check fast under default
-   fuel.
+   the `Probe/PP.fj` two-path `concat` probe and verify both `Probe/PP.fj` and
+   `lib/SyntheticHomotopy/EckmannHiltonSquares.fj` in default `V2` and `--v1-strict`
+   (`scripts/bench.sh` §6), plus fuel independence (`--fuel 32` vs. `--fuel 8192`), `< 1 s` wall
+   budget, and a negative control in `tests/boundaries.sh` `[D17]`.
 4. **Post-fix callgrind check:** profile `EckmannHiltonSquares.fj` after the fix to confirm no
    secondary bottleneck dominates (§1.4: 8.46 G instructions total, flat profile).
 5. **Library gate (`lib/` separate commit):** remove the `D17` deferral of

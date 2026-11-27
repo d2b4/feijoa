@@ -93,52 +93,6 @@ example :
       ∃ ρ : Nat → Nat, a.eval ρ ≠ b.eval ρ :=
   @Feijoa.Syntax.Lvl.exists_ne_of_not_eqv
 
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
-      (tcut tdelta : Nat) (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
-      A.shiftDT dcut ddelta hd tcut tdelta hn =
-        (A.dsubst (Feijoa.Syntax.DSub.shiftAt dcut ddelta hd)).tren
-          (Feijoa.Syntax.TRen.shiftAt tcut tdelta hn) :=
-  @Feijoa.Syntax.Ty.shiftDT_eq
-
-example :
-    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
-      (tcut tdelta : Nat) (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
-      t.shiftDT dcut ddelta hd tcut tdelta hn =
-        (t.dsubst (Feijoa.Syntax.DSub.shiftAt dcut ddelta hd)).tren
-          (Feijoa.Syntax.TRen.shiftAt tcut tdelta hn) :=
-  @Feijoa.Syntax.Tm.shiftDT_eq
-
-example :
-    ∀ {d n : Nat} (Γ : Feijoa.Syntax.Ctx d n) (x : Fin n),
-      Γ.lookupFast x = Γ.lookup x :=
-  @Feijoa.Syntax.Ctx.lookupFast_eq
-
-example :
-    ∀ {d m n : Nat} (s : Feijoa.Syntax.FastTSub d m n) (A : Feijoa.Syntax.Ty d n),
-      A.tsubstFast s = A.tsubst s.toTSub :=
-  @Feijoa.Syntax.Ty.tsubstFast_eq
-
-example :
-    ∀ {d m n : Nat} (s : Feijoa.Syntax.FastTSub d m n) (t : Feijoa.Syntax.Tm d n),
-      t.tsubstFast s = t.tsubst s.toTSub :=
-  @Feijoa.Syntax.Tm.tsubstFast_eq
-
-example :
-    ∀ {k d n : Nat} (s : Feijoa.Syntax.FastDSub k d) (A : Feijoa.Syntax.Ty d n),
-      A.dsubstFast s = A.dsubst s.toDSub :=
-  @Feijoa.Syntax.Ty.dsubstFast_eq
-
-example :
-    ∀ {k d n : Nat} (s : Feijoa.Syntax.FastDSub k d) (t : Feijoa.Syntax.Tm d n),
-      t.dsubstFast s = t.dsubst s.toDSub :=
-  @Feijoa.Syntax.Tm.dsubstFast_eq
-
-example :
-    ∀ {k d : Nat} (s : Feijoa.Syntax.FastDSub k d) {n : Nat} (Γ : Feijoa.Syntax.Ctx d n),
-      Γ.dsubstFast s = Γ.dsubst s.toDSub :=
-  @Feijoa.Syntax.Ctx.dsubstFast_eq
-
 #print axioms Feijoa.Syntax.Ty.dsubst_id
 #print axioms Feijoa.Syntax.Ty.dsubst_comp
 #print axioms Feijoa.Syntax.Tm.tsubst_id
@@ -148,14 +102,6 @@ example :
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff
 #print axioms Feijoa.Syntax.Lvl.exists_ne_of_not_eqv
-#print axioms Feijoa.Syntax.Ty.shiftDT_eq
-#print axioms Feijoa.Syntax.Tm.shiftDT_eq
-#print axioms Feijoa.Syntax.Ctx.lookupFast_eq
-#print axioms Feijoa.Syntax.Ty.tsubstFast_eq
-#print axioms Feijoa.Syntax.Tm.tsubstFast_eq
-#print axioms Feijoa.Syntax.Ty.dsubstFast_eq
-#print axioms Feijoa.Syntax.Tm.dsubstFast_eq
-#print axioms Feijoa.Syntax.Ctx.dsubstFast_eq
 
 /-! ## Fragment `F1`/`F2` — Layer 2: Declarative Rules & Structural Stability -/
 

@@ -1022,7 +1022,7 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
           obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTeEq.tyWfs hSig).1 hwh
           cases Te' with
           | id A' a0' a1' =>
-              cases hs; rw [Ty.tsubst2Fast_eq]
+              cases hs; unfold_fast
               have hIdEq : TyEq S Φ Γ (.id A' a0' a1') (.id A a0 a1) := hWhEq.sym.trans hTeEq
               have hAA : TyEq S Φ Γ A' A := .id_inj_ty hIdEq
               have h11 : TmEq S Φ Γ a1' a1 A := .conv (.id_inj_right hIdEq) hAA
@@ -1051,7 +1051,7 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
           obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTfEq.tyWfs hSig).1 hwh
           cases Tf' with
           | pi A' B' =>
-              cases hs; rw [Ty.tsubst1Fast_eq]
+              cases hs; unfold_fast
               have hPiEq : TyEq S Φ Γ (.pi A' B') (.pi A B) := hWhEq.sym.trans hTfEq
               obtain ⟨hAA', hBB'⟩ := hPiEq.pi_inj hSig
               have hu' : HasType S Φ Γ u A' := .conv hu hAA'.sym
@@ -1085,7 +1085,7 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
           obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
           cases Tp' with
           | sigma A' B' =>
-              cases hs; rw [Ty.tsubst1Fast_eq]
+              cases hs; unfold_fast
               have hSigEq : TyEq S Φ Γ (.sigma A' B') (.sigma A B) := hWhEq.sym.trans hTpEq
               obtain ⟨hAA', hBB'⟩ := hSigEq.sigma_inj hSig
               have hfst : HasType S Φ Γ (.fst p) A' := .conv (.fst hp) hAA'.sym
@@ -1103,7 +1103,7 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
           obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
           cases Tp' with
           | pathP A' a0' a1' =>
-              cases hs; rw [Ty.dsubst1Fast_eq]
+              cases hs; unfold_fast
               have hPathEq : TyEq S Φ Γ (.pathP A' a0' a1') (.pathP A a0 a1) := hWhEq.sym.trans hTpEq
               exact ((hPathEq.pathP_inj hSig).dsubst1 r).trans hEq
           | _ => cases hs

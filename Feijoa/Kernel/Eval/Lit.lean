@@ -292,7 +292,7 @@ theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
           (TmEq.natRec_zero hC hz hs)).trans (hev hz h)
     | succ k =>
         dsimp only at h
-        simp only [Tm.tsubst2Fast_eq] at h
+        unfold_fast at h
         split at h
         · rename_i hind
           -- natRec (k+1) ≡ natRec (succ k) ≡ s[k, natRec k], which is s[k, 0] as a term
@@ -303,7 +303,7 @@ theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
           have h2 : TmEq S Φ Γ (.natRec .nat z s (.succ (.natLit k)))
               (s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k))) .nat :=
             .natRec_succ hC hz hs hk
-          rw [hind] at h2
+          rw [Tm.tsubst2, hind] at h2
           have hbody : HasType S Φ Γ (s.tsubst2 (.natLit k) (.natLit 0)) .nat :=
             HasType.tsubst2 (C := .nat) hΓ hs hk (.natLit 0 hΓ)
           exact h1.trans (h2.trans (hev hbody h))
@@ -355,7 +355,7 @@ theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
     have hCong : TmEq S Φ Γ (.app f a) (.app f' a) .nat := .conv (.app_cong hfEq (.refl ha)) hTyEq
     split at h
     · rename_i A' body
-      rw [Tm.tsubst1Fast_eq] at h
+      unfold_fast at h
       obtain ⟨B', hA', hbody, hPiEq⟩ := hf'.inv_lam hSig
       obtain ⟨hA'A, hB'B⟩ := hPiEq.pi_inj hSig
       have ha' : HasType S Φ Γ a A' := .conv ha hA'A.sym
@@ -510,7 +510,7 @@ theorem litRec_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (he
     | zero => exact hev z hb
     | succ k =>
         dsimp only
-        simp only [Tm.tsubst2Fast_eq]
+        unfold_fast
         by_cases hind : s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) =
             s.tsubst2 (.natLit k) (.natLit 0)
         · simp only [hind, ↓reduceIte]; exact hev _ hb

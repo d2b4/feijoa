@@ -1192,7 +1192,7 @@ mutual
         exact .sigma hA (checkTyWf_sound hSig fuel (.snoc hΓ hA) B h2)
     | .pathP A a0 a1 =>
         rw [checkTyWf_unfold] at h; dsimp only [checkTyWfStep] at h
-        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, _⟩ := CheckOutcome.map_ok h4
@@ -1259,7 +1259,7 @@ mutual
     match t with
     | .var x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        rw [Ctx.lookupFast_eq] at h
+        unfold_fast at h
         exact finish_sound hSig fuel expected hExp (.var hΓ x) h
     | .const c ls =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
@@ -1268,13 +1268,13 @@ mutual
         | some decl =>
             rw [hlu] at h
             dsimp only at h
-            simp only [Ty.closedShiftFast_eq] at h
+            unfold_fast at h
             split at h
             · next hlen => exact finish_sound hSig fuel expected hExp (.const hΓ hlu hlen) h
             · cases h
     | .emptyRec C t =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         have hC := checkTyWf_sound hSig fuel (.snoc hΓ (.empty hΓ)) C h1
@@ -1293,7 +1293,7 @@ mutual
         exact finish_sound hSig fuel expected hExp (.false hΓ) h
     | .boolRec C t u0 u1 =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -1324,7 +1324,7 @@ mutual
         exact finish_sound hSig fuel expected hExp (.succ ht) h2
     | .natRec C z s t =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -1381,7 +1381,7 @@ mutual
             | _ => cases h1
     | .sumRec C u v t =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
+        unfold_fast at h
         obtain ⟨Tt, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tt', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ht0, _⟩ := bidir_sound hSig fuel hΓ t none (fun _ hE => nomatch hE) h1
@@ -1444,7 +1444,7 @@ mutual
             | _ => cases h
     | .app f u =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨Tf, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tf', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hf0, _⟩ := bidir_sound hSig fuel hΓ f none (fun _ hE => nomatch hE) h1
@@ -1465,7 +1465,7 @@ mutual
         | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
-            simp only [Ty.tsubst1Fast_eq] at h
+            unfold_fast at h
             obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
             obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
@@ -1496,7 +1496,7 @@ mutual
         | _ => cases h2
     | .snd p =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
@@ -1510,7 +1510,7 @@ mutual
         | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
-            simp only [Ctx.dshiftFast_eq, Tm.dsubst1Fast_eq, Ty.dsubst1Fast_eq] at h
+            unfold_fast at h
             obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
             obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
@@ -1534,7 +1534,7 @@ mutual
             | _ => cases h
     | .papp p r =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
@@ -1584,7 +1584,7 @@ mutual
                     fun _ h' => by cases h'; rfl⟩
     | .com A r r' φ t b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -1602,7 +1602,7 @@ mutual
           exact finish_sound hSig fuel expected hExp (.com hA ht hb hcap) h8
     | .fhcom A r r' φ t b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dsubst1Fast_eq] at h
+        unfold_fast at h
         cases hd : A.hasFhcom with
         | false => simp only [hd, Bool.false_eq_true, ↓reduceIte] at h; cases h
         | true =>
@@ -1710,7 +1710,7 @@ mutual
         | _ => cases h2
     | .cPathP a a0 a1 =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ctx.dshiftFast_eq, Tm.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ.dshift a none (fun _ hE => nomatch hE) h1
@@ -1873,7 +1873,7 @@ mutual
             | _ => cases h1
     | .listRec C z c xs =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tshiftFast_eq, Ty.listMotiveFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub] at h
+        unfold_fast at h
         obtain ⟨Txs, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Txs', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hxs0, _⟩ := bidir_sound hSig fuel hΓ xs none (fun _ hE => nomatch hE) h1
@@ -1922,7 +1922,7 @@ mutual
         exact finish_sound hSig fuel expected hExp (.loop r hΓ) h
     | .s1Rec C b l x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubst1Fast_eq, Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -2009,8 +2009,7 @@ mutual
             | _ => cases h1
     | .suspRec C nTerm sTerm m x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Ty.tsubstFast_eq, FastTSub.toTSub,
-          Tm.dsubst1Fast_eq, Tm.tshiftFast_eq, Ty.tshiftFast_eq] at h
+        unfold_fast at h
         obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
@@ -2120,7 +2119,7 @@ mutual
         | _ => cases h2
     | .coeSusp A r r' b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         have hA := checkTyWf_sound hSig fuel hΓ.dshift A h1
@@ -2180,7 +2179,7 @@ mutual
             | _ => cases h1
     | .truncRec C f sq x =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tsubstFast_eq, FastTSub.toTSub] at h
+        unfold_fast at h
         obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
@@ -2210,7 +2209,7 @@ mutual
         | _ => cases h2
     | .coeTrunc A r r' b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         have hA := checkTyWf_sound hSig fuel hΓ.dshift A h1
@@ -2233,7 +2232,7 @@ mutual
         | none => rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h; cases h
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
-            simp only [Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dshiftFast_eq] at h
+            unfold_fast at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
             obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
@@ -2261,7 +2260,7 @@ mutual
             | _ => cases h1
     | .idRec A a0 C dTerm e =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ty.tshiftFast_eq, Tm.tshiftFast_eq, Ty.tsubst2Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
@@ -2307,7 +2306,7 @@ mutual
         | _ => cases h10
     | .coeId A a0 a1 r r' b =>
         rw [bidir_unfold] at h; dsimp only [bidirStep] at h
-        simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq] at h
+        unfold_fast at h
         obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
         obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4

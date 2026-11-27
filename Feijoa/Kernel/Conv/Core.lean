@@ -915,12 +915,7 @@ mutual
     match fuel with
     | 0 => .outOfFuel .conv
     | fuel + 1 =>
-        if A = B then .ok true
-        else convTyStep fuel S
-          (fun Φ Γ A B => convTy fuel S Φ Γ A B)
-          (fun Φ Γ t u A => convTm fuel S Φ Γ t u A)
-          (fun Φ Γ t u => convNeut fuel S Φ Γ t u)
-          Φ Γ A B
+        convTyStep fuel S (convTy fuel S) (convTm fuel S) (convNeut fuel S) Φ Γ A B
   termination_by structural fuel
 
   /-- Fuel-bounded type-directed judgmental term conversion `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
@@ -929,11 +924,7 @@ mutual
     match fuel with
     | 0 => .outOfFuel .conv
     | fuel + 1 =>
-        if t = u then .ok true
-        else convTmStep fuel S
-          (fun Φ Γ t u A => convTm fuel S Φ Γ t u A)
-          (fun Φ Γ t u => convNeut fuel S Φ Γ t u)
-          Φ Γ t u A
+        convTmStep fuel S (convTm fuel S) (convNeut fuel S) Φ Γ t u A
   termination_by structural fuel
 
   /-- Fuel-bounded structural neutral comparison returning the shared synthesized type. -/
@@ -942,11 +933,7 @@ mutual
     match fuel with
     | 0 => .outOfFuel .conv
     | fuel + 1 =>
-        convNeutStep fuel S
-          (fun Φ Γ A B => convTy fuel S Φ Γ A B)
-          (fun Φ Γ t u A => convTm fuel S Φ Γ t u A)
-          (fun Φ Γ t u => convNeut fuel S Φ Γ t u)
-          Φ Γ t u
+        convNeutStep fuel S (convTy fuel S) (convTm fuel S) (convNeut fuel S) Φ Γ t u
   termination_by structural fuel
 end
 

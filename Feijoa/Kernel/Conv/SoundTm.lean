@@ -71,7 +71,7 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
       cases hsf : stripLazyHead Φ f with
       | lam A' body =>
           rw [hsf] at hCong hf'
-          dsimp only; rw [Tm.tsubst1Fast_eq]
+          dsimp only; unfold_fast
           obtain ⟨B', hA', hbody, hPiEq⟩ := hf'.inv_lam hSig
           obtain ⟨hA'A, hB'B⟩ := hPiEq.pi_inj hSig
           have hu' : HasType S Φ Γ u A' := .conv hu hA'A.sym
@@ -134,7 +134,7 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
       cases hsp : stripLazyHead Φ p with
       | plam body =>
           rw [hsp] at hCong hp'
-          dsimp only; rw [Tm.dsubst1Fast_eq]
+          dsimp only; unfold_fast
           obtain ⟨A', a0', a1', hA', hbody, h0', h1', hPathEq⟩ := hp'.inv_plam hSig
           have hA'A := hPathEq.pathP_inj hSig
           have hEq := hCong.trans (.conv (.papp_plam r hA' hbody h0' h1') ((hA'A.dsubst1 r).trans hTyEq))
@@ -356,7 +356,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     | pathP A1 a0 b0 =>
         cases B' with
         | pathP A2 a1 b1 =>
-            simp only [Ctx.dshiftFast_eq, Ty.dsubst1Fast_eq] at h
+            unfold_fast at h
             obtain ⟨h1, hrest⟩ := convAnd_true h
             obtain ⟨h2, h3⟩ := convAnd_true hrest
             cases hA' with | pathP hA1 ha0 hb0 => cases hB' with | pathP hA2 ha1 hb1 =>
@@ -484,7 +484,7 @@ theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               exact (TyEq.absurd hsolEnt hAC hBC).faceWeaken (fun _ hm => List.mem_append_left _ hm)
           | some θ =>
               rw [hsol] at hsolEnt hbr
-              simp only [Ctx.dsubstFast_eq, Ty.dsubstFast_eq, FastDSub.toDSub] at hbr
+              unfold_fast at hbr
               obtain ⟨_, _, hun⟩ := cofSolve_unifies C DSub.id θ (fun _ => rfl) hsol
               have hEmpty := faceEntails_empty_unifier hun
               have hAθ : TyWf S [] (Γ.dsubst θ) (A.dsubst θ) := (hAC.dsubst θ).faceCut hEmpty
@@ -991,7 +991,7 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           cases u with
           | cPathP a2 u1 v1 =>
               dsimp only [convTmCanonCore] at h
-              simp only [Ctx.dshiftFast_eq, Tm.dsubst1Fast_eq] at h
+              unfold_fast at h
               obtain ⟨h1, hrest⟩ := convAnd_true h
               obtain ⟨h2, h3⟩ := convAnd_true hrest
               obtain ⟨_, ha1, hu0, hv0, hEq1⟩ := ht.inv_cPathP hSig
@@ -1225,7 +1225,7 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   cases A' with
   | unit => exact .conv (.unit_eta ht0 hu0) hAEq.sym
   | pi Dom Cod =>
-      simp only [Tm.tshiftFast_eq] at h
+      unfold_fast at h
       cases hA' with
       | pi hDom _ =>
           have hΓ := ht0.ctxWf
@@ -1247,7 +1247,7 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
             rw [hcod] at happ; exact happ
           exact .conv (.pi_eta hDom ht0 hu0 (ihTm ht' hu' h)) hAEq.sym
   | sigma Dom Cod =>
-      simp only [Ty.tsubst1Fast_eq] at h
+      unfold_fast at h
       obtain ⟨h1, h2⟩ := convAnd_true h
       cases hA' with
       | sigma _ hCod =>
@@ -1256,7 +1256,7 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           have hsndU : HasType S Φ Γ (.snd u) (Cod.tsubst1 (.fst t)) := .conv (.snd hu0) hBeq.sym
           exact .conv (.sigma_eta ht0 hu0 hfst (ihTm (.snd ht0) hsndU h2)) hAEq.sym
   | pathP Body a0 a1 =>
-      simp only [Ctx.dshiftFast_eq, Tm.dshiftFast_eq] at h
+      unfold_fast at h
       have ht' : HasType S Φ.dshift Γ.dshift (.papp t.dshift (.var 0)) Body := by
         have hp := HasType.papp ht0.dshift (.var 0)
         have hb : (Body.dsubst (DSub.lift DSub.shift)).dsubst1 (.var 0) = Body := by
@@ -1368,7 +1368,7 @@ theorem convTmStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               exact (TmEq.absurd hsolEnt htC huC).faceWeaken (fun _ hm => List.mem_append_left _ hm)
           | some θ =>
               rw [hsol] at hsolEnt hbr
-              simp only [Ctx.dsubstFast_eq, Tm.dsubstFast_eq, Ty.dsubstFast_eq, FastDSub.toDSub] at hbr
+              unfold_fast at hbr
               obtain ⟨_, _, hun⟩ := cofSolve_unifies C DSub.id θ (fun _ => rfl) hsol
               have hEmpty := faceEntails_empty_unifier hun
               have htθ : HasType S [] (Γ.dsubst θ) (t.dsubst θ) (A.dsubst θ) := (htC.dsubst θ).faceCut hEmpty

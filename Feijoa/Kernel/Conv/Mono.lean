@@ -9,11 +9,11 @@ open Feijoa.Rules
 
 theorem convTy_refl (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (A : Ty d n) : convTy (fuel + 1) S Φ Γ A A = .ok true := by
-  simp [convTy]
+  simp [convTy, convTyStep]
 
 theorem convTm_refl (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (t : Tm d n) (A : Ty d n) : convTm (fuel + 1) S Φ Γ t t A = .ok true := by
-  simp [convTm]
+  simp [convTm, convTmStep]
 
 /-- Predicate characterizing terms whose head is unaffected by `stripLazyHead`. -/
 def noLazyHead {d n : Nat} : Tm d n → Bool
@@ -63,19 +63,16 @@ private theorem convBranches_ok_true {α : Type} {f : α → CheckOutcome Bool}
 
 theorem convTm_cbot (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (t u : Tm d n) (A : Ty d n) : convTm (fuel + 1) S (.cbot :: Φ) Γ t u A = .ok true := by
-  simp only [convTm]
+  simp only [convTm, convTmStep]
   split
   · rfl
-  · simp only [convTmStep]
-    split
-    · rfl
-    · simp only [List.isEmpty, List.map_cons, cofNf, choices, List.flatMap_cons,
-        List.flatMap_nil, List.append_nil]
-      induction choices (List.map cofNf Φ) with
-      | nil => rfl
-      | cons _ _ ih =>
-          simp only [List.map_cons, convBranches]
-          exact ih
+  · simp only [List.isEmpty, List.map_cons, cofNf, choices, List.flatMap_cons,
+      List.flatMap_nil, List.append_nil]
+    induction choices (List.map cofNf Φ) with
+    | nil => rfl
+    | cons _ _ ih =>
+        simp only [List.map_cons, convBranches]
+        exact ih
 
 private theorem dsubst_const_path_app {d' d n : Nat} (a0 : Tm d n) (θ : DSub d' (d + 1)) :
     ((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst (DSub.lift θ)).dsubst1 (θ 0) =
@@ -96,40 +93,37 @@ theorem convTm_papp_plam_const (S : Sig) {d n : Nat} (Φ : FaceCtx (d + 1)) (Γ 
     have h1 : stripLazyHead [] ((Tm.papp (Tm.plam a0.dshift).dshift (.var 0)).dsubst θ) =
         a0.dshift.dsubst θ := by
       change (((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst (DSub.lift θ)).dsubst1Fast (θ 0)) = _
-      rw [Tm.dsubst1Fast_eq]
+      unfold_fast
       exact dsubst_const_path_app a0 θ
     have h2 : stripLazyHead [] (a0.dshift.dsubst θ) = a0.dshift.dsubst θ :=
       stripLazyHead_eq_self [] (noLazyHead_dsubst θ (noLazyHead_dsubst DSub.shift hn))
     simp only [convTmDirect, h1, h2, ite_true]
-  simp only [convTm]
+  simp only [convTm, convTmStep]
   split
   · rfl
-  · simp only [convTmStep]
-    split
-    · rfl
-    · split
-      · next hemp =>
-          cases Φ with
-          | nil =>
-              have h1 : stripLazyHead [] (.papp (Tm.plam a0.dshift).dshift (.var 0)) = a0.dshift := by
-                change ((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst1Fast (.var 0)) = _
-                rw [Tm.dsubst1Fast_eq]
-                have h := dsubst_const_path_app a0 DSub.id
-                simp only [DSub.lift_id, Tm.dsubst_id] at h
-                exact h
-              have h2 : stripLazyHead [] a0.dshift = a0.dshift :=
-                stripLazyHead_eq_self [] (noLazyHead_dsubst DSub.shift hn)
-              simp only [convTmDirect, h1, h2, ite_true]
-          | cons _ _ => cases hemp
-      · refine convBranches_ok_true (fun C => ?_) _
-        cases hsol : cofSolve DSub.id C with
-        | none => rfl
-        | some θ =>
-            simp only [Ctx.dsubstFast_eq, Ty.dsubstFast_eq, Tm.dsubstFast_eq, FastDSub.toDSub]
-            split
-            · rfl
-            · simp only [List.isEmpty_nil, ↓reduceIte]
-              exact hdirect (Γ.dsubst θ) θ (A.dsubst θ)
+  · split
+    · next hemp =>
+        cases Φ with
+        | nil =>
+            have h1 : stripLazyHead [] (.papp (Tm.plam a0.dshift).dshift (.var 0)) = a0.dshift := by
+              change ((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst1Fast (.var 0)) = _
+              unfold_fast
+              have h := dsubst_const_path_app a0 DSub.id
+              simp only [DSub.lift_id, Tm.dsubst_id] at h
+              exact h
+            have h2 : stripLazyHead [] a0.dshift = a0.dshift :=
+              stripLazyHead_eq_self [] (noLazyHead_dsubst DSub.shift hn)
+            simp only [convTmDirect, h1, h2, ite_true]
+        | cons _ _ => cases hemp
+    · refine convBranches_ok_true (fun C => ?_) _
+      cases hsol : cofSolve DSub.id C with
+      | none => rfl
+      | some θ =>
+          unfold_fast
+          split
+          · rfl
+          · simp only [List.isEmpty_nil, ↓reduceIte]
+            exact hdirect (Γ.dsubst θ) θ (A.dsubst θ)
 
 private theorem convAnd_mono {a₁ a₂ b₁ b₂ : CheckOutcome Bool}
     (ha : OutcomeLe a₁ a₂) (hb : OutcomeLe b₁ b₂) :
@@ -773,9 +767,7 @@ private theorem convAll_mono (S : Sig) :
       have ⟨ihTy, ihTm, ihNeut⟩ := convAll_mono S f₁ hle'
       refine ⟨?_, ?_, ?_⟩
       · intro d n Φ Γ A B
-        simp only [convTy]
-        refine .ite (.refl _) ?_
-        simp only [convTyStep]
+        simp only [convTy, convTyStep]
         refine .ite (.refl _) (.ite (convTyDirect_mono hle' S ihTy ihTm ihNeut Φ Γ A B) ?_)
         refine convBranches_mono (fun C => ?_) _
         cases cofSolve DSub.id C with
@@ -783,9 +775,7 @@ private theorem convAll_mono (S : Sig) :
         | some θ =>
             exact ihTy [] (Γ.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ)) (B.dsubstFast (.fn θ))
       · intro d n Φ Γ t u A
-        simp only [convTm]
-        refine .ite (.refl _) ?_
-        simp only [convTmStep]
+        simp only [convTm, convTmStep]
         refine .ite (.refl _) (.ite ?_ ?_)
         · have hCore : ∀ (t0 u0 : Tm d n),
               OutcomeLe (convTmDirectCore f₁ S (convTm f₁ S) (convNeut f₁ S) Φ Γ t0 u0 A)
