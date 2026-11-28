@@ -83,6 +83,7 @@ feijoa/
 │   ├── test-verify-gates.sh   # Fast negative-control self-tests for Gates [4/7], [5/7], and [7/7]
 │   └── bench.sh               # Reproducible checking, cache, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
+│   ├── EnvAudit.lean          # Compiled-environment & optional kernel-replay audit (`feijoa-audit`, Issue #28)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (7 native tools over `feijoa lsp`)
