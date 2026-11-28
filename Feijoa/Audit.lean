@@ -1465,4 +1465,47 @@ example :
 #print axioms Feijoa.Bridge.kernF2Norm_extNormTy
 #print axioms Feijoa.Bridge.whnfTy_f2_extNormTy
 
+/-! ## Literal Evaluator & Conversion Hook Completeness (`M10.0n`, Issue #14) -/
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {t : Feijoa.Syntax.Tm 0 0} {v d i : Nat},
+      Feijoa.Kernel.LitEval S t v d i →
+      ∀ {fuel budget : Nat}, d ≤ fuel → i ≤ budget →
+        ∃ b', Feijoa.Kernel.litAll S [] .nil fuel budget t = .ok (some (v, b')) :=
+  @Feijoa.Kernel.litAll_complete
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {t : Feijoa.Syntax.Tm 0 0} {v d i : Nat},
+      Feijoa.Kernel.LitEval S t v d i →
+      ∀ {fuel : Nat}, d ≤ fuel → i ≤ Feijoa.Kernel.litBudget fuel →
+        Feijoa.Kernel.evalNatLit fuel S [] .nil t = .ok (some v) :=
+  @Feijoa.Kernel.evalNatLit_complete
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {t u : Feijoa.Syntax.Tm 0 0} {a b dt it du iu : Nat},
+      Feijoa.Kernel.LitEval S t a dt it →
+      Feijoa.Kernel.LitEval S u b du iu →
+      (Feijoa.Kernel.hasLitArg t = true ∨ Feijoa.Kernel.hasLitArg u = true) →
+      ∀ {fuel : Nat}, dt ≤ fuel → du ≤ fuel →
+        it ≤ Feijoa.Kernel.litBudget fuel → iu ≤ Feijoa.Kernel.litBudget fuel →
+        ∀ (k : Unit → Feijoa.Kernel.CheckOutcome Bool),
+          Feijoa.Kernel.convNatLit fuel S [] .nil t u k = .ok (decide (a = b)) :=
+  @Feijoa.Kernel.convNatLit_complete
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {ctm : Feijoa.Kernel.ConvTmFn} {cneut : Feijoa.Kernel.ConvNeutFn}
+      {t u : Feijoa.Syntax.Tm 0 0} {a b dt it du iu : Nat},
+      Feijoa.Kernel.LitEval S t a dt it →
+      Feijoa.Kernel.LitEval S u b du iu →
+      (Feijoa.Kernel.hasLitArg t = true ∨ Feijoa.Kernel.hasLitArg u = true) →
+      ∀ {fuel : Nat}, dt ≤ fuel → du ≤ fuel →
+        it ≤ Feijoa.Kernel.litBudget fuel → iu ≤ Feijoa.Kernel.litBudget fuel →
+        Feijoa.Kernel.convTmDirectCore fuel S ctm cneut [] .nil t u .nat = .ok (decide (a = b)) :=
+  @Feijoa.Kernel.convTmDirectCore_nat_lit_complete
+
+#print axioms Feijoa.Kernel.litAll_complete
+#print axioms Feijoa.Kernel.evalNatLit_complete
+#print axioms Feijoa.Kernel.convNatLit_complete
+#print axioms Feijoa.Kernel.convTmDirectCore_nat_lit_complete
+
 end Feijoa.Audit
