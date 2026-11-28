@@ -113,6 +113,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Kernel.canonSig_complete",
     "Feijoa.Kernel.unannotated_beta_redex_hasType",
     "Feijoa.Kernel.unannotated_beta_redex_uncheckable",
+    "Feijoa.Kernel.convTm_cPi_codeRed_complete",
+    "Feijoa.Kernel.convTy_el_cPi_codeRed_complete",
     # F1/F2/F3 Model
     "Feijoa.Model.pathLine_nontrivial",
     "Feijoa.Model.sigWf_sound",

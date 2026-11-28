@@ -244,55 +244,12 @@ private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
   | .coeId _ _ _ _ _ _, _, _, _, _, h | .cId _ _ _, _, _, _, _, h => by
       cases h
 
-private theorem convTyFastEl_sound {S : Sig} (hSig : SigWf S) {cneut : ConvNeutFn}
-    (ihNeut : ConvNeutSound S cneut) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A B : Ty d n} (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B)
-    (h : convTyFastEl cneut Φ Γ A B = .ok true) : TyEq S Φ Γ A B := by
-  cases A with
-  | el a1 =>
-      cases B with
-      | el a2 =>
-          simp only [convTyFastEl] at h
-          obtain ⟨l1, ha1⟩ := hA.inv_el
-          obtain ⟨l2, ha2⟩ := hB.inv_el
-          obtain ⟨ha1Eq, ha1'⟩ := stripLazyHead_sound hSig ha1
-          obtain ⟨ha2Eq, ha2'⟩ := stripLazyHead_sound hSig ha2
-          by_cases hEq : stripLazyHead Φ a1 = stripLazyHead Φ a2
-          · rw [hEq] at ha1Eq
-            exact (TyEq.el_cong ha1Eq).trans (TyEq.el_cong ha2Eq).sym
-          · simp only [hEq, ↓reduceIte] at h
-            by_cases hsf : sameFastHead (stripLazyHead Φ a1) (stripLazyHead Φ a2) = true
-            · simp only [hsf, ↓reduceIte] at h
-              obtain ⟨res, hr, hf⟩ := CheckOutcome.bind_ok h
-              cases res with
-              | none => cases hf
-              | some T0 =>
-                  obtain ⟨heq0, hT01, _⟩ := ihNeut ha1' ha2' hr
-                  exact (TyEq.el_cong ha1Eq).trans ((TyEq.el_cong (.conv heq0 hT01)).trans (TyEq.el_cong ha2Eq).sym)
-            · simp only [hsf] at h; cases h
-      | _ => simp only [convTyFastEl] at h; cases h
-  | _ => simp only [convTyFastEl] at h; cases h
-
-private theorem convTmFastNeut_sound {S : Sig} {cneut : ConvNeutFn}
-    (ihNeut : ConvNeutSound S cneut) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {t u : Tm d n} {A : Ty d n} (ht : HasType S Φ Γ t A) (hu : HasType S Φ Γ u A)
-    (h : convTmFastNeut cneut Φ Γ t u = .ok true) : TmEq S Φ Γ t u A := by
-  unfold convTmFastNeut at h
-  by_cases hsf : sameFastHead t u = true
-  · simp only [hsf, ↓reduceIte] at h
-    exact convNeutBool_sound ihNeut ht hu h
-  · simp only [hsf] at h; cases h
-
-private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
+private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {cty : ConvTyFn} {ctm : ConvTmFn} {cneut : ConvNeutFn}
     (ihTy : ConvTySound S cty) (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
-    ConvTySound S (convTyDirect fuel S cty ctm cneut) := by
+    ConvTySound S (convTyDirectCore fuel S cty ctm cneut) := by
   intro d n Φ Γ A B hA hB h
-  unfold convTyDirect at h
-  obtain ⟨okFast, hFast, h⟩ := CheckOutcome.bind_ok h
-  cases okFast with
-  | true => exact convTyFastEl_sound hSig ihNeut hA hB hFast
-  | false =>
+  unfold convTyDirectCore at h
   obtain ⟨A', hA_ok, h⟩ := CheckOutcome.bind_ok h
   obtain ⟨B', hB_ok, h⟩ := CheckOutcome.bind_ok h
   obtain ⟨hAEq, hA'⟩ := whnfTy_sound hSig fuel hA hA_ok
@@ -452,10 +409,51 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
         | _ => cases h
     | empty | unit | bool | nat | s1 => cases h
 
-theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
-    {cty : ConvTyFn} {ctm : ConvTmFn} {cneut : ConvNeutFn}
-    (ihTy : ConvTySound S cty) (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
-    ConvTySound S (convTyStep fuel S cty ctm cneut) := by
+private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat)
+    {cty ctyNoFast : ConvTyFn} {ctm ctmNoFast : ConvTmFn} {cneut cneutNoFast : ConvNeutFn}
+    (ihTy : ConvTySound S cty) (ihTyNoFast : ConvTySound S ctyNoFast)
+    (ihTm : ConvTmSound S ctm) (ihTmNoFast : ConvTmSound S ctmNoFast)
+    (ihNeut : ConvNeutSound S cneut) (ihNeutNoFast : ConvNeutSound S cneutNoFast) :
+    ConvTySound S (convTyDirect tryFast fuel S cty ctyNoFast ctm ctmNoFast cneut cneutNoFast) := by
+  intro d n Φ Γ A B hA hB h
+  have hcore := convTyDirectCore_sound hSig fuel ihTy ihTm ihNeut hA hB
+  have hcoreNF := convTyDirectCore_sound hSig fuel ihTyNoFast ihTmNoFast ihNeutNoFast hA hB
+  cases A with
+  | el a1 =>
+      cases B with
+      | el a2 =>
+          simp only [convTyDirect] at h
+          obtain ⟨l1, ha1⟩ := hA.inv_el
+          obtain ⟨l2, ha2⟩ := hB.inv_el
+          obtain ⟨ha1Eq, ha1'⟩ := stripLazyHead_sound hSig ha1
+          obtain ⟨ha2Eq, ha2'⟩ := stripLazyHead_sound hSig ha2
+          by_cases hEq : stripLazyHead Φ a1 = stripLazyHead Φ a2
+          · rw [hEq] at ha1Eq
+            exact (TyEq.el_cong ha1Eq).trans (TyEq.el_cong ha2Eq).sym
+          · simp only [hEq, ↓reduceIte] at h
+            by_cases hsf : (tryFast && sameFastHead (stripLazyHead Φ a1) (stripLazyHead Φ a2)) = true
+            · simp only [hsf, ↓reduceIte] at h
+              obtain ⟨okFast, hFast, h⟩ := CheckOutcome.bind_ok h
+              cases okFast with
+              | true =>
+                  obtain ⟨res, hr, hf⟩ := CheckOutcome.bind_ok hFast
+                  cases res with
+                  | none => cases hf
+                  | some T0 =>
+                      obtain ⟨heq0, hT01, _⟩ := ihNeut ha1' ha2' hr
+                      exact (TyEq.el_cong ha1Eq).trans ((TyEq.el_cong (.conv heq0 hT01)).trans (TyEq.el_cong ha2Eq).sym)
+              | false => exact hcoreNF h
+            · simp only [hsf] at h
+              exact hcore h
+      | _ => exact hcore h
+  | _ => exact hcore h
+
+theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat)
+    {cty ctyNoFast : ConvTyFn} {ctm ctmNoFast : ConvTmFn} {cneut cneutNoFast : ConvNeutFn}
+    (ihTy : ConvTySound S cty) (ihTyNoFast : ConvTySound S ctyNoFast)
+    (ihTm : ConvTmSound S ctm) (ihTmNoFast : ConvTmSound S ctmNoFast)
+    (ihNeut : ConvNeutSound S cneut) (ihNeutNoFast : ConvNeutSound S cneutNoFast) :
+    ConvTySound S (convTyStep tryFast fuel S cty ctyNoFast ctm ctmNoFast cneut cneutNoFast) := by
   intro d n Φ Γ A B hA hB h
   unfold convTyStep at h
   by_cases heq : A = B
@@ -464,7 +462,7 @@ theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     cases hempty : Φ.isEmpty with
     | true =>
         simp only [hempty, ↓reduceIte] at h
-        exact convTyDirect_sound hSig fuel ihTy ihTm ihNeut hA hB h
+        exact convTyDirect_sound hSig tryFast fuel ihTy ihTyNoFast ihTm ihTmNoFast ihNeut ihNeutNoFast hA hB h
     | false =>
         simp only [hempty, Bool.false_eq_true, ↓reduceIte] at h
         have hAll := convBranches_true h
@@ -493,6 +491,214 @@ theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               have hθ : DSubEq (C.map eqc) DSub.id θ := fun k => hsolEnt k
               have hEqC := TyEq.of_unifier θ hθ hAC hBC (hEqθ.faceCut (FaceEntails.empty _))
               exact hEqC.faceWeaken (fun _ hm => List.mem_append_left _ hm)
+
+private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
+    {rec : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Option Lvl)}
+    (ihRec : ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {l k : Lvl},
+      HasType S Φ Γ t (.u l) → rec Φ Γ t = .ok (some k) → TyEq S Φ Γ (.u l) (.u k)) :
+    ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
+      HasType S Φ Γ a (.u l) →
+      inferCodeLvlExactStep fuel S rec Φ Γ a = .ok (some k) →
+      TyEq S Φ Γ (.u l) (.u k)
+  | _, _, _, _, .cEmpty l', _, _, ha, h => by
+      simp only [inferCodeLvlExactStep, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact (ha.inv_cEmpty hSig).sym
+  | _, _, _, _, .cUnit l', _, _, ha, h => by
+      simp only [inferCodeLvlExactStep, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact (ha.inv_cUnit hSig).sym
+  | _, _, _, _, .cBool l', _, _, ha, h => by
+      simp only [inferCodeLvlExactStep, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact (ha.inv_cBool hSig).sym
+  | _, _, _, _, .cNat l', _, _, ha, h => by
+      simp only [inferCodeLvlExactStep, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact (ha.inv_cNat hSig).sym
+  | _, _, _, _, .cU l' _, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact (ha.inv_cU hSig).2.sym
+  | _, _, _, _, .cS1 l', _, _, ha, h => by
+      simp only [inferCodeLvlExactStep, CheckOutcome.ok.injEq, Option.some.injEq] at h
+      subst h; exact (ha.inv_cS1 hSig).sym
+  | _, _, _, _, .cPi _ _, _, _, _, h => by simp only [inferCodeLvlExactStep] at h; cases h
+  | _, _, _, _, .cSigma _ _, _, _, _, h => by simp only [inferCodeLvlExactStep] at h; cases h
+  | _, _, _, _, .cSum a b, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨oa, ha_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oa with
+      | none => cases h
+      | some k1 =>
+          obtain ⟨ob, hb_ok, h⟩ := CheckOutcome.bind_ok h
+          cases ob with
+          | none => cases h
+          | some k2 =>
+              simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+              subst h
+              obtain ⟨_, _, ha1, hb1, hEq⟩ := ha.inv_cSum hSig
+              exact hEq.sym.trans (.u_lmax_cong
+                (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 ha_ok)
+                (inferCodeLvlExactStep_sound hSig fuel ihRec hb1 hb_ok))
+  | _, _, Φ, Γ, .cPathP a _ _, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep, Ctx.dshiftFast_eq] at h
+      obtain ⟨l', ha1, _, _, hEq⟩ := ha.inv_cPathP hSig
+      have h1 := (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h).dsubst (DSub.single .zero)
+      have hΦ : FaceCtx.dsubst (DSub.single .zero) Φ.dshift = Φ := by
+        simp only [FaceCtx.dshift, FaceCtx.dsubst, List.map_map, Function.comp_def,
+          Cof.dshift, Cof.dsubst_comp, DSub.single_shift, Cof.dsubst_id, List.map_id']
+      rw [hΦ] at h1
+      simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id, Ty.dsubst] at h1
+      exact hEq.sym.trans h1
+  | _, _, _, _, .cGlue _ _ _ b, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨_, _, hb1, _, hEq⟩ := ha.inv_cGlue hSig
+      exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec hb1 h)
+  | _, _, _, _, .lift a, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨oa, ha_ok, hmap⟩ := CheckOutcome.map_ok h
+      cases oa with
+      | none => cases hmap
+      | some k1 =>
+          simp only [Option.map_some, Option.some.injEq] at hmap
+          subst hmap
+          obtain ⟨_, ha1, hEq⟩ := ha.inv_lift hSig
+          exact hEq.sym.trans (.u_succ_cong (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 ha_ok))
+  | _, _, _, _, .cList a, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨_, ha1, hEq⟩ := ha.inv_cList hSig
+      exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h)
+  | _, _, _, _, .cSusp a, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨_, ha1, hEq⟩ := ha.inv_cSusp hSig
+      exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h)
+  | _, _, _, _, .cTrunc a, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨_, ha1, hEq⟩ := ha.inv_cTrunc hSig
+      exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h)
+  | _, _, _, _, .cId a _ _, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨_, ha1, _, _, hEq⟩ := ha.inv_cId hSig
+      exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h)
+  | _, _, Φ, Γ, .app f u, l, k, ha, h => by
+      have hfallback :
+          ((synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ (.app f u)).bind fun
+            | some T => (whnfTy fuel S Φ Γ T).bind fun
+                | .u l' => .ok (some l')
+                | _ => rec Φ Γ (.app f u)
+            | none => rec Φ Γ (.app f u)) = .ok (some k) →
+          TyEq S Φ Γ (.u l) (.u k) := by
+        intro hf_ok
+        obtain ⟨oT, hS_ok, hf_ok⟩ := CheckOutcome.bind_ok hf_ok
+        cases oT with
+        | none => exact ihRec ha hf_ok
+        | some T =>
+            obtain ⟨T', hW_ok, hf_ok⟩ := CheckOutcome.bind_ok hf_ok
+            cases T' with
+            | u k' =>
+                simp only [CheckOutcome.ok.injEq, Option.some.injEq] at hf_ok
+                subst hf_ok
+                have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => whnfTy_sound hSig fuel hA hw) ha hS_ok
+                have hEq2 := (whnfTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
+                exact hEq1.sym.trans hEq2
+            | _ => exact ihRec ha hf_ok
+      simp only [inferCodeLvlExactStep] at h
+      cases f with
+      | lam A body =>
+          cases body with
+          | var i =>
+              cases i with
+              | mk val isLt =>
+                  cases val with
+                  | zero =>
+                      obtain ⟨A', hW_ok, h⟩ := CheckOutcome.bind_ok h
+                      cases A' with
+                      | u k' =>
+                          simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+                          subst h
+                          obtain ⟨A0, B0, hf, hu, hEq0⟩ := ha.inv_app hSig
+                          obtain ⟨B1, hAwf, hVar, hPiEq⟩ := hf.inv_lam hSig
+                          have hVarEq : TyEq S Φ (.snoc Γ A) A.tshift B1 := hVar.inv_var hSig
+                          have hu' : HasType S Φ Γ u A := .conv hu hPiEq.pi_inj_dom.sym
+                          have hB1 : TyEq S Φ Γ A (B1.tsubst1 u) := by
+                            simpa only [Ty.tsubst1_tshift] using hVarEq.tsubst1 ha.ctxWf hu'
+                          have hB10 : TyEq S Φ Γ (B1.tsubst1 u) (B0.tsubst1 u) := hPiEq.pi_inj_cod hu'
+                          have hW := (whnfTy_sound hSig fuel hAwf hW_ok).1
+                          exact hEq0.sym.trans (hB10.sym.trans (hB1.sym.trans hW))
+                      | _ => exact ihRec ha h
+                  | succ m => exact hfallback h
+          | _ => exact hfallback h
+      | _ => exact hfallback h
+  | _, _, Φ, Γ, .var _, _, _, ha, h
+  | _, _, Φ, Γ, .const _ _, _, _, ha, h
+  | _, _, Φ, Γ, .emptyRec _ _, _, _, ha, h
+  | _, _, Φ, Γ, .tt, _, _, ha, h
+  | _, _, Φ, Γ, .true, _, _, ha, h
+  | _, _, Φ, Γ, .false, _, _, ha, h
+  | _, _, Φ, Γ, .boolRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .zero, _, _, ha, h
+  | _, _, Φ, Γ, .natLit _, _, _, ha, h
+  | _, _, Φ, Γ, .succ _, _, _, ha, h
+  | _, _, Φ, Γ, .natRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .inl _, _, _, ha, h
+  | _, _, Φ, Γ, .inr _, _, _, ha, h
+  | _, _, Φ, Γ, .sumRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .lam _ _, _, _, ha, h
+  | _, _, Φ, Γ, .pair _ _, _, _, ha, h
+  | _, _, Φ, Γ, .fst _, _, _, ha, h
+  | _, _, Φ, Γ, .snd _, _, _, ha, h
+  | _, _, Φ, Γ, .plam _, _, _, ha, h
+  | _, _, Φ, Γ, .papp _ _, _, _, ha, h
+  | _, _, Φ, Γ, .abort, _, _, ha, h
+  | _, _, Φ, Γ, .split _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .com _ _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .fhcom _ _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .ann _ _, _, _, ha, h
+  | _, _, Φ, Γ, .glueTm _ _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .unglue _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .nil, _, _, ha, h
+  | _, _, Φ, Γ, .cons _ _, _, _, ha, h
+  | _, _, Φ, Γ, .listRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .base, _, _, ha, h
+  | _, _, Φ, Γ, .loop _, _, _, ha, h
+  | _, _, Φ, Γ, .s1Rec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .north, _, _, ha, h
+  | _, _, Φ, Γ, .south, _, _, ha, h
+  | _, _, Φ, Γ, .merid _ _, _, _, ha, h
+  | _, _, Φ, Γ, .suspRec _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .coeSusp _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .inTrunc _, _, _, ha, h
+  | _, _, Φ, Γ, .squash _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .truncRec _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .coeTrunc _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .idIn _ _, _, _, ha, h
+  | _, _, Φ, Γ, .idRec _ _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .coeId _ _ _ _ _ _, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨oT, hS_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oT with
+      | none => exact ihRec ha h
+      | some T =>
+          obtain ⟨T', hW_ok, h⟩ := CheckOutcome.bind_ok h
+          cases T' with
+          | u k' =>
+              simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+              subst h
+              have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => whnfTy_sound hSig fuel hA hw) ha hS_ok
+              have hEq2 := (whnfTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
+              exact hEq1.sym.trans hEq2
+          | _ => exact ihRec ha h
+
+private theorem inferCodeLvlExact_sound {S : Sig} (hSig : SigWf S) :
+    ∀ (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
+      HasType S Φ Γ a (.u l) →
+      inferCodeLvlExact fuel S Φ Γ a = .ok (some k) →
+      TyEq S Φ Γ (.u l) (.u k)
+  | 0, _, _, _, _, _, _, _, ha, h =>
+      inferCodeLvlExactStep_sound hSig 0 (fun _ h0 => by cases h0) ha h
+  | fuel + 1, _, _, _, _, _, _, _, ha, h =>
+      inferCodeLvlExactStep_sound hSig (fuel + 1) (fun ht hrec => by
+        obtain ⟨t', hW_ok, hrec⟩ := CheckOutcome.bind_ok hrec
+        split at hrec
+        · cases hrec
+        · have ht' := (whnfTm_sound hSig (fuel + 1) true ht hW_ok).2
+          exact inferCodeLvlExact_sound hSig fuel ht' hrec) ha h
 
 private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
     ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
@@ -608,7 +814,7 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
       simp only [inferCodeLvl] at h
       obtain ⟨_, ha1, h0, h1, _⟩ := ha.inv_cId hSig
       exact .cId (inferCodeLvl_sound hSig fuel ha1 h) h0 h1
-  | _, _, Φ, Γ, .var x, _, _, ha, h
+  | _, _, Φ, Γ, .var _, _, _, ha, h
   | _, _, Φ, Γ, .const _ _, _, _, ha, h
   | _, _, Φ, Γ, .emptyRec _ _, _, _, ha, h
   | _, _, Φ, Γ, .tt, _, _, ha, h
@@ -616,6 +822,7 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
   | _, _, Φ, Γ, .false, _, _, ha, h
   | _, _, Φ, Γ, .boolRec _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .zero, _, _, ha, h
+  | _, _, Φ, Γ, .natLit _, _, _, ha, h
   | _, _, Φ, Γ, .succ _, _, _, ha, h
   | _, _, Φ, Γ, .natRec _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .inl _, _, _, ha, h
@@ -654,19 +861,7 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
   | _, _, Φ, Γ, .idRec _ _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .coeId _ _ _ _ _ _, _, _, ha, h => by
       simp only [inferCodeLvl] at h
-      obtain ⟨oT, hS_ok, h⟩ := CheckOutcome.bind_ok h
-      cases oT with
-      | none => cases h
-      | some T =>
-          obtain ⟨T', hW_ok, h⟩ := CheckOutcome.bind_ok h
-          cases T' with
-          | u k' =>
-              simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
-              subst h
-              have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => whnfTy_sound hSig fuel hA hw) ha hS_ok
-              have hEq2 := (whnfTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
-              exact .conv ha (hEq1.sym.trans hEq2)
-          | _ => cases h
+      exact .conv ha (inferCodeLvlExact_sound hSig fuel ha h)
 
 private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {ctm : ConvTmFn} {cneut : ConvNeutFn}
@@ -1294,10 +1489,11 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   | empty | bool | sum _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ | u _ | el _ =>
       exact .conv (convTmLazy_sound hSig fuel ihTm ihNeut ht0 hu0 h) hAEq.sym
 
-private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
-    {ctm : ConvTmFn} {cneut : ConvNeutFn}
-    (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
-    ConvTmSound S (convTmDirect fuel S ctm cneut) := by
+private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat)
+    {ctm ctmNoFast : ConvTmFn} {cneut cneutNoFast : ConvNeutFn}
+    (ihTm : ConvTmSound S ctm) (ihTmNoFast : ConvTmSound S ctmNoFast)
+    (ihNeut : ConvNeutSound S cneut) (ihNeutNoFast : ConvNeutSound S cneutNoFast) :
+    ConvTmSound S (convTmDirect tryFast fuel S ctm ctmNoFast cneut cneutNoFast) := by
   intro d n Φ Γ t u A ht hu h
   unfold convTmDirect at h
   obtain ⟨ht0Eq, ht0⟩ := stripLazyHead_sound hSig ht
@@ -1306,39 +1502,45 @@ private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   · rw [hEq] at ht0Eq
     exact ht0Eq.trans hu0Eq.sym
   · simp only [hEq, ↓reduceIte] at h
-    obtain ⟨okFast, hFast, h⟩ := CheckOutcome.bind_ok h
-    cases okFast with
-    | true =>
-        exact ht0Eq.trans ((convTmFastNeut_sound ihNeut ht0 hu0 hFast).trans hu0Eq.sym)
-    | false =>
-        have hcore := convTmDirectCore_sound hSig fuel ihTm ihNeut ht0 hu0
-        cases hU1 : unfoldConstHeadOnce S (stripLazyHead Φ t) with
-        | none =>
-            rw [hU1] at h
-            exact ht0Eq.trans ((hcore h).trans hu0Eq.sym)
-        | some p1 =>
-            cases hU2 : unfoldConstHeadOnce S (stripLazyHead Φ u) with
-            | none =>
-                rw [hU1, hU2] at h
-                exact ht0Eq.trans ((hcore h).trans hu0Eq.sym)
-            | some p2 =>
-                rw [hU1, hU2] at h
-                by_cases hgt1 : p1.1 > p2.1
-                · simp only [hgt1, ↓reduceIte] at h
-                  obtain ⟨ht1Eq, ht1⟩ := unfoldConstHeadOnce_sound hSig ht0 hU1
-                  exact ht0Eq.trans (ht1Eq.trans ((ihTm ht1 hu0 h).trans hu0Eq.sym))
-                · simp only [hgt1, ↓reduceIte] at h
-                  by_cases hgt2 : p2.1 > p1.1
-                  · simp only [hgt2, ↓reduceIte] at h
-                    obtain ⟨hu1Eq, hu1⟩ := unfoldConstHeadOnce_sound hSig hu0 hU2
-                    exact ht0Eq.trans ((ihTm ht0 hu1 h).trans (hu0Eq.trans hu1Eq).sym)
-                  · simp only [hgt2, ↓reduceIte] at h
-                    exact ht0Eq.trans ((hcore h).trans hu0Eq.sym)
+    by_cases hsf : (tryFast && sameFastHead (stripLazyHead Φ t) (stripLazyHead Φ u)) = true
+    · simp only [hsf, ↓reduceIte] at h
+      obtain ⟨okFast, hFast, h⟩ := CheckOutcome.bind_ok h
+      cases okFast with
+      | true =>
+          exact ht0Eq.trans ((convNeutBool_sound ihNeut ht0 hu0 hFast).trans hu0Eq.sym)
+      | false =>
+          have hcoreNF := convTmDirectCore_sound hSig fuel ihTmNoFast ihNeutNoFast ht0 hu0
+          exact ht0Eq.trans ((hcoreNF h).trans hu0Eq.sym)
+    · simp only [hsf] at h
+      have hcore := convTmDirectCore_sound hSig fuel ihTm ihNeut ht0 hu0
+      cases hU1 : unfoldConstHeadOnce S (stripLazyHead Φ t) with
+      | none =>
+          rw [hU1] at h
+          exact ht0Eq.trans ((hcore h).trans hu0Eq.sym)
+      | some p1 =>
+          cases hU2 : unfoldConstHeadOnce S (stripLazyHead Φ u) with
+          | none =>
+              rw [hU1, hU2] at h
+              exact ht0Eq.trans ((hcore h).trans hu0Eq.sym)
+          | some p2 =>
+              rw [hU1, hU2] at h
+              by_cases hgt1 : p1.1 > p2.1
+              · simp only [hgt1, ↓reduceIte] at h
+                obtain ⟨ht1Eq, ht1⟩ := unfoldConstHeadOnce_sound hSig ht0 hU1
+                exact ht0Eq.trans (ht1Eq.trans ((ihTm ht1 hu0 h).trans hu0Eq.sym))
+              · simp only [hgt1, ↓reduceIte] at h
+                by_cases hgt2 : p2.1 > p1.1
+                · simp only [hgt2, ↓reduceIte] at h
+                  obtain ⟨hu1Eq, hu1⟩ := unfoldConstHeadOnce_sound hSig hu0 hU2
+                  exact ht0Eq.trans ((ihTm ht0 hu1 h).trans (hu0Eq.trans hu1Eq).sym)
+                · simp only [hgt2, ↓reduceIte] at h
+                  exact ht0Eq.trans ((hcore h).trans hu0Eq.sym)
 
-theorem convTmStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
-    {ctm : ConvTmFn} {cneut : ConvNeutFn}
-    (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
-    ConvTmSound S (convTmStep fuel S ctm cneut) := by
+theorem convTmStep_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat)
+    {ctm ctmNoFast : ConvTmFn} {cneut cneutNoFast : ConvNeutFn}
+    (ihTm : ConvTmSound S ctm) (ihTmNoFast : ConvTmSound S ctmNoFast)
+    (ihNeut : ConvNeutSound S cneut) (ihNeutNoFast : ConvNeutSound S cneutNoFast) :
+    ConvTmSound S (convTmStep tryFast fuel S ctm ctmNoFast cneut cneutNoFast) := by
   intro d n Φ Γ t u A ht hu h
   unfold convTmStep at h
   by_cases heq : t = u
@@ -1347,7 +1549,7 @@ theorem convTmStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     cases hempty : Φ.isEmpty with
     | true =>
         simp only [hempty, ↓reduceIte] at h
-        exact convTmDirect_sound hSig fuel ihTm ihNeut ht hu h
+        exact convTmDirect_sound hSig tryFast fuel ihTm ihTmNoFast ihNeut ihNeutNoFast ht hu h
     | false =>
         simp only [hempty, Bool.false_eq_true, ↓reduceIte] at h
         have hAll := convBranches_true h

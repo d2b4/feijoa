@@ -379,4 +379,63 @@ private def inspectRec (k : Nat) : Tm 0 0 :=
 #guard convTm 8 sampleSig (d := 0) [] .nil
     (.fhcom .nat .zero .one .cbot .abort (.natLit 5000)) (.natLit 5000) .nat == .ok true
 
+/-! ## `D16` (Issue #4) & `D18` (Issue #3): `cPi` domain redexes and nested transparent mismatches -/
+
+-- D16 witness 1: β-redex `(fun (A : U 0) => A) (cUnit 0)` inside a `cPi` domain.
+private def d16BetaDom : Tm 0 0 := .app (.lam (.u 0) (.var 0)) (.cUnit 0)
+
+-- D16 witness 2: unannotated pair projection `fst (cUnit 0, tt)` inside a `cPi` domain.
+private def d16FstDom : Tm 0 0 := .fst (.pair (.cUnit 0) .tt)
+
+example :
+    ∃ fuel, convTm fuel .nil (d := 0) [] .nil
+      (.cPi d16BetaDom (.cEmpty 0)) (.cPi (.cUnit 0) (.cEmpty 0)) (.u (.lmax 0 0)) = .ok true :=
+  convTm_cPi_codeRed_complete
+    (.beta_id (.ground .cUnit)) (.ground .cUnit) (.ground .cEmpty) (.ground .cEmpty)
+
+example :
+    ∃ fuel, convTm fuel .nil (d := 0) [] .nil
+      (.cPi d16FstDom (.cEmpty 0)) (.cPi (.cUnit 0) (.cEmpty 0)) (.u (.lmax 0 0)) = .ok true :=
+  convTm_cPi_codeRed_complete
+    (.fst_pair (.ground .cUnit)) (.ground .cUnit) (.ground .cEmpty) (.ground .cEmpty)
+
+example :
+    ∃ fuel, convTy fuel .nil (d := 0) [] .nil
+      (.el (.cPi d16FstDom (.cEmpty 0))) (.el (.cPi (.cUnit 0) (.cEmpty 0))) = .ok true :=
+  convTy_el_cPi_codeRed_complete
+    (.fst_pair (.ground .cUnit)) (.ground .cUnit) (.ground .cEmpty) (.ground .cEmpty)
+
+#guard convTm 16 .nil (d := 0) [] .nil
+    (.cPi d16BetaDom (.cEmpty 0)) (.cPi (.cUnit 0) (.cEmpty 0)) (.u 0) == .ok true
+#guard convTm 16 .nil (d := 0) [] .nil
+    (.cPi d16FstDom (.cEmpty 0)) (.cPi (.cUnit 0) (.cEmpty 0)) (.u 0) == .ok true
+-- Nested cPi-valued domain β-redex + codomain β-redex.
+#guard convTm 16 .nil (d := 0) [] .nil
+    (.cPi (.app (.lam (.u 0) (.var 0)) (.cPi (.cBool 0) (.cNat 0)))
+          (.app (.lam (.u 0) (.var 0)) (.cEmpty 0)))
+    (.cPi (.cPi (.cBool 0) (.cNat 0)) (.cEmpty 0)) (.u 0) == .ok true
+-- D16 negative control: unequal reduced domains (`cNat 0` vs `cUnit 0`) must still be rejected.
+#guard convTm 16 .nil (d := 0) [] .nil
+    (.cPi (.app (.lam (.u 0) (.var 0)) (.cNat 0)) (.cEmpty 0))
+    (.cPi (.cUnit 0) (.cEmpty 0)) (.u 0) == .ok false
+
+-- D18: nested transparent definition `wrap x := succ x` mismatch must not blow up exponentially.
+private def d18WrapSig : Sig :=
+  .snoc (.snoc .nil
+    -- #0: wrap : Nat -> Nat := fun x => succ x
+    ⟨.pi .nat .nat, .defDecl (.lam .nat (.succ (.var 0))), 0⟩)
+    -- #1: constZero : Nat -> Nat := fun _ => zero
+    ⟨.pi .nat .nat, .defDecl (.lam .nat .zero), 0⟩
+
+private def d18WrapN : Nat → Tm 0 0 → Tm 0 0
+  | 0, t => t
+  | k + 1, t => .app (.const 0) (d18WrapN k t)
+
+#guard checkSig 16 d18WrapSig == .ok ()
+#guard convTm 128 d18WrapSig (d := 0) [] .nil (d18WrapN 30 .zero) (d18WrapN 30 (.succ .zero)) .nat == .ok false
+#guard convTm 128 d18WrapSig (d := 0) [] .nil (d18WrapN 30 .zero) (d18WrapN 30 .zero) .nat == .ok true
+-- Positive fallback: `constZero` ignores its argument so δ-unfolding still equates unequal `wrap^20` args.
+#guard convTm 128 d18WrapSig (d := 0) [] .nil
+    (.app (.const 1) (d18WrapN 20 .zero)) (.app (.const 1) (d18WrapN 20 (.succ .zero))) .nat == .ok true
+
 end Feijoa.Kernel.Tests
