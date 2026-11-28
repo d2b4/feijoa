@@ -1,0 +1,148 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Naturals
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Naturals
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+
+def add_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=
+  Foundations.Naturals.add
+
+def pred_reviewed : Pi (n : Nat) -> Nat :=
+  Foundations.Naturals.pred
+
+def sub_reviewed : Pi (n : Nat) -> Pi (_ : Nat) -> Nat :=
+  Foundations.Naturals.sub
+
+def leq_reviewed : Pi (n : Nat) -> Pi (_ : Nat) -> U 0 :=
+  Foundations.Naturals.leq
+
+def lt_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> U 0 :=
+  Foundations.Naturals.lt
+
+def leq_refl_reviewed : Pi (n : Nat) -> El ((leq n) n) :=
+  Foundations.Naturals.leq_refl
+
+def leq_succ_r_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> El ((leq n) (succ m)) :=
+  Foundations.Naturals.leq_succ_r
+
+def leq_trans_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (_ : El ((leq n) m)) -> Pi (_ : El ((leq m) k)) -> El ((leq n) k) :=
+  Foundations.Naturals.leq_trans
+
+def nat_add_zero_r_reviewed : Pi (n : Nat) -> PathP (_. Nat) ((add n) zero) n :=
+  Foundations.Naturals.nat_add_zero_r
+
+def nat_add_succ_r_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((add n) (succ m)) (succ ((add n) m)) :=
+  Foundations.Naturals.nat_add_succ_r
+
+def nat_sub_zero_r_reviewed : Pi (n : Nat) -> PathP (_. Nat) ((sub n) zero) n :=
+  Foundations.Naturals.nat_sub_zero_r
+
+def leq_add_r_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> El ((leq n) ((add n) m)) :=
+  Foundations.Naturals.leq_add_r
+
+def leq_sub_l_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> El ((leq ((sub n) m)) n) :=
+  Foundations.Naturals.leq_sub_l
+
+def leq_add_l_reviewed : Pi (k : Nat) -> Pi (n : Nat) -> El ((leq n) ((add k) n)) :=
+  Foundations.Naturals.leq_add_l
+
+def leq_of_exists_add_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (h : Sigma (k : Nat) * PathP (_. Nat) ((add k) n) m) -> El ((leq n) m) :=
+  Foundations.Naturals.leq_of_exists_add
+
+def leq_exists_add_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> Sigma (k : Nat) * PathP (_. Nat) ((add k) n) m :=
+  Foundations.Naturals.leq_exists_add
+
+def mul_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=
+  Foundations.Naturals.mul
+
+def nat_pow_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=
+  Foundations.Naturals.nat_pow
+
+def leq_succ_l_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((leq n) m) :=
+  Foundations.Naturals.leq_succ_l
+
+def lt_leq_lt_trans_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (h1 : El ((leq n) m)) -> Pi (h2 : El ((lt m) k)) -> El ((lt n) k) :=
+  Foundations.Naturals.lt_leq_lt_trans
+
+def lt_lt_leq_trans_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (h1 : El ((lt n) m)) -> Pi (h2 : El ((leq m) k)) -> El ((lt n) k) :=
+  Foundations.Naturals.lt_lt_leq_trans
+
+def leq_add_mono_l_reviewed : Pi (k : Nat) -> Pi (a : Nat) -> Pi (b : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((add k) a)) ((add k) b)) :=
+  Foundations.Naturals.leq_add_mono_l
+
+def leq_add_mono_r_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((add a) c)) ((add b) c)) :=
+  Foundations.Naturals.leq_add_mono_r
+
+def leq_add_mono_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> Pi (d : Nat) -> Pi (h1 : El ((leq a) b)) -> Pi (h2 : El ((leq c) d)) -> El ((leq ((add a) c)) ((add b) d)) :=
+  Foundations.Naturals.leq_add_mono
+
+def lt_add_mono_l_reviewed : Pi (k : Nat) -> Pi (a : Nat) -> Pi (b : Nat) -> Pi (h : El ((lt a) b)) -> El ((lt ((add k) a)) ((add k) b)) :=
+  Foundations.Naturals.lt_add_mono_l
+
+def leq_mul_mono_r_reviewed : Pi (n : Nat) -> Pi (a : Nat) -> Pi (b : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((mul n) a)) ((mul n) b)) :=
+  Foundations.Naturals.leq_mul_mono_r
+
+def leq_mul_mono_l_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> Pi (_ : El ((leq a) b)) -> El ((leq ((mul a) c)) ((mul b) c)) :=
+  Foundations.Naturals.leq_mul_mono_l
+
+def lt_zero_add_l_reviewed : Pi (p : Nat) -> Pi (q : Nat) -> Pi (h : El ((lt zero) p)) -> El ((lt zero) ((add p) q)) :=
+  Foundations.Naturals.lt_zero_add_l
+
+def nat_mul_r_strictly_monotone_reviewed : Pi (k : Nat) -> Pi (hk : El ((lt zero) k)) -> Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((lt ((mul n) k)) ((mul m) k)) :=
+  Foundations.Naturals.nat_mul_r_strictly_monotone
+
+def nat_mul_one_r_reviewed : Pi (n : Nat) -> PathP (_. Nat) ((mul n) 1) n :=
+  Foundations.Naturals.nat_mul_one_r
+
+def nat_mul_one_l_reviewed : Pi (n : Nat) -> PathP (_. Nat) ((mul 1) n) n :=
+  Foundations.Naturals.nat_mul_one_l
+
+def nat_pow_r_monotone_reviewed : Pi (k : Nat) -> Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> El ((leq ((nat_pow n) k)) ((nat_pow m) k)) :=
+  Foundations.Naturals.nat_pow_r_monotone
+
+def nat_add_assoc_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((add ((add a) b)) c) ((add a) ((add b) c)) :=
+  Foundations.Naturals.nat_add_assoc
+
+def nat_add_comm_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> PathP (_. Nat) ((add a) b) ((add b) a) :=
+  Foundations.Naturals.nat_add_comm
+
+def nat_add_swap_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((add a) ((add b) c)) ((add b) ((add a) c)) :=
+  Foundations.Naturals.nat_add_swap
+
+def nat_mul_zero_r_reviewed : Pi (n : Nat) -> PathP (_. Nat) ((mul n) zero) zero :=
+  Foundations.Naturals.nat_mul_zero_r
+
+def nat_mul_succ_r_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((mul n) (succ m)) ((add n) ((mul n) m)) :=
+  Foundations.Naturals.nat_mul_succ_r
+
+def nat_mul_comm_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((mul n) m) ((mul m) n) :=
+  Foundations.Naturals.nat_mul_comm
+
+def nat_dist_r_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((mul ((add a) b)) c) ((add ((mul a) c)) ((mul b) c)) :=
+  Foundations.Naturals.nat_dist_r
+
+def nat_mul_assoc_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((mul ((mul a) b)) c) ((mul a) ((mul b) c)) :=
+  Foundations.Naturals.nat_mul_assoc
+
+def nat_add_sub_cancel_l_reviewed : Pi (m : Nat) -> Pi (l : Nat) -> PathP (_. Nat) ((sub ((add m) l)) m) l :=
+  Foundations.Naturals.nat_add_sub_cancel_l
+
+def nat_sub_add_cancel_reviewed : Pi (c : Nat) -> Pi (x : Nat) -> Pi (y : Nat) -> PathP (_. Nat) ((sub ((add c) x)) ((add c) y)) ((sub x) y) :=
+  Foundations.Naturals.nat_sub_add_cancel
+
+def nat_dist_sub_r_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((mul ((sub a) b)) c) ((sub ((mul a) c)) ((mul b) c)) :=
+  Foundations.Naturals.nat_dist_sub_r
+
+def nat_zero_or_gt_zero_reviewed : Pi (n : Nat) -> Sum (PathP (_. Nat) n zero) (El ((lt zero) n)) :=
+  Foundations.Naturals.nat_zero_or_gt_zero
+
+def leq_antisym_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : El ((leq n) m)) -> Pi (_ : El ((leq m) n)) -> PathP (_. Nat) n m :=
+  Foundations.Naturals.leq_antisym
+
+def neq_nat_zero_succ_reviewed : Pi (n : Nat) -> Pi (p : PathP (_. Nat) zero (succ n)) -> Empty :=
+  Foundations.Naturals.neq_nat_zero_succ
+
+def nat_dec_paths_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> El (Decidable.{0} (cPathP (_. cNat 0) m n)) :=
+  Foundations.Naturals.nat_dec_paths

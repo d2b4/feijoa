@@ -1,0 +1,50 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Identity
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Identity
+
+import Foundations.Identity
+
+def idpath_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Id (El A) x x :=
+  Foundations.Identity.idpath.{u}
+
+def concat_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : Id (El A) x y) -> Pi (q : Id (El A) y z) -> Id (El A) x z :=
+  Foundations.Identity.concat.{u}
+
+def inverse_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : Id (El A) x y) -> Id (El A) y x :=
+  Foundations.Identity.inverse.{u}
+
+def transport_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : Id (El A) x y) -> Pi (w : El (P x)) -> El (P y) :=
+  Foundations.Identity.transport.{u, v}
+
+def ap_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : Id (El A) x y) -> Id (El B) (f x) (f y) :=
+  Foundations.Identity.ap.{u, v}
+
+def concat_1p_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : Id (El A) x y) -> Id (Id (El A) x y) ((((((concat.{u} A) x) x) y) ((idpath.{u} A) x)) p) p :=
+  Foundations.Identity.concat_1p.{u}
+
+def concat_p1_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : Id (El A) x y) -> Id (Id (El A) x y) ((((((concat.{u} A) x) y) y) p) ((idpath.{u} A) y)) p :=
+  Foundations.Identity.concat_p1.{u}
+
+def concat_pp_p_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (w : El A) -> Pi (p : Id (El A) x y) -> Pi (q : Id (El A) y z) -> Pi (r : Id (El A) z w) -> Id (Id (El A) x w) ((((((concat.{u} A) x) z) w) ((((((concat.{u} A) x) y) z) p) q)) r) ((((((concat.{u} A) x) y) w) p) ((((((concat.{u} A) y) z) w) q) r)) :=
+  Foundations.Identity.concat_pp_p.{u}
+
+def concat_p_pp_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (w : El A) -> Pi (p : Id (El A) x y) -> Pi (q : Id (El A) y z) -> Pi (r : Id (El A) z w) -> Id (Id (El A) x w) ((((((concat.{u} A) x) y) w) p) ((((((concat.{u} A) y) z) w) q) r)) ((((((concat.{u} A) x) z) w) ((((((concat.{u} A) x) y) z) p) q)) r) :=
+  Foundations.Identity.concat_p_pp.{u}
+
+def concat2_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : Id (El A) x y) -> Pi (p1 : Id (El A) x y) -> Pi (q : Id (El A) y z) -> Pi (q1 : Id (El A) y z) -> Pi (h : Id (Id (El A) x y) p p1) -> Pi (k : Id (Id (El A) y z) q q1) -> Id (Id (El A) x z) ((((((concat.{u} A) x) y) z) p) q) ((((((concat.{u} A) x) y) z) p1) q1) :=
+  Foundations.Identity.concat2.{u}
+
+def whiskerL_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : Id (El A) x y) -> Pi (q : Id (El A) y z) -> Pi (r : Id (El A) y z) -> Pi (h : Id (Id (El A) y z) q r) -> Id (Id (El A) x z) ((((((concat.{u} A) x) y) z) p) q) ((((((concat.{u} A) x) y) z) p) r) :=
+  Foundations.Identity.whiskerL.{u}
+
+def whiskerR_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : Id (El A) x y) -> Pi (r : Id (El A) x y) -> Pi (h : Id (Id (El A) x y) p r) -> Pi (q : Id (El A) y z) -> Id (Id (El A) x z) ((((((concat.{u} A) x) y) z) p) q) ((((((concat.{u} A) x) y) z) r) q) :=
+  Foundations.Identity.whiskerR.{u}
+
+def equiv_p1_1q_reviewed.{u} : Pi (X : U u) -> Pi (a : El X) -> Pi (b : El X) -> Pi (p : Id (El X) a b) -> Pi (q : Id (El X) a b) -> Pi (h : Id (Id (El X) a b) p q) -> Id (Id (El X) a b) ((((((concat.{u} X) a) b) b) p) ((idpath.{u} X) b)) ((((((concat.{u} X) a) a) b) ((idpath.{u} X) a)) q) :=
+  Foundations.Identity.equiv_p1_1q.{u}
+
+def equiv_1p_q1_reviewed.{u} : Pi (X : U u) -> Pi (a : El X) -> Pi (b : El X) -> Pi (p : Id (El X) a b) -> Pi (q : Id (El X) a b) -> Pi (h : Id (Id (El X) a b) p q) -> Id (Id (El X) a b) ((((((concat.{u} X) a) a) b) ((idpath.{u} X) a)) p) ((((((concat.{u} X) a) b) b) q) ((idpath.{u} X) b)) :=
+  Foundations.Identity.equiv_1p_q1.{u}
+
+def concat_conj_retr_reviewed.{u} : Pi (T : U u) -> Pi (al : El T) -> Pi (be : El T) -> Pi (ga : El T) -> Pi (de : El T) -> Pi (c1 : Id (El T) al be) -> Pi (s : Id (El T) al ga) -> Pi (c2 : Id (El T) ga de) -> Id (Id (El T) al ga) ((((((concat.{u} T) al) de) ga) ((((((concat.{u} T) al) be) de) c1) ((((((concat.{u} T) be) ga) de) ((((((concat.{u} T) be) al) ga) ((((inverse.{u} T) al) be) c1)) s)) c2))) ((((inverse.{u} T) ga) de) c2)) s :=
+  Foundations.Identity.concat_conj_retr.{u}
