@@ -1864,7 +1864,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
   | nilElWrap _ ih => exact .nilElWrap (ih hTctx hName hRec hSd)
   | nilLiftWrap _ ih => exact .nilLiftWrap (ih hTctx hName hRec hSd)
   | nilAnnWrap _ ih => exact .nilAnnWrap (ih hTctx hName hRec hSd)
-  | @nilNatRec ctx sd scrutName m? z k s x C' z' r s' sc' hMem hSelf hSafe hNF hMScr hM hZ hS hSc =>
+  | @nilNatRec ctx sd scrutName m? z k s x C' z' r s' sc' hMem hSelf hSafe hNF hMScr hSB hM hZ hS hSc =>
       rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hFn, _, _, _, hCov, hPrev, hExp⟩
       subst hFnEq; subst hExpEq; subst hAllEq
       have hParams : ∀ p, memName p sd.allParams = true → nameEq p wildcardName = false →
@@ -1900,7 +1900,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
             rw [hkParam] at ht; cases ht
           rcases hParams p hp hpw with ⟨pid, hpid, hres⟩
           exact ⟨pid, hpid, by rw [resolveV2Var_cons_binder_ne hnepk]; exact hres⟩
-      exact .nilNatRec hMem hMScr
+      exact .nilNatRec hMem hMScr hSB
         (v2MotiveMatch_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
@@ -1924,7 +1924,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
           (by rw [hRec]; trivial) hSc)
-  | @nilListRec ctx sd scrutName m? z h0 t c x C' z' r c' sc' hMem hSelf hSafe hNF hMScr hM hZ hC hSc =>
+  | @nilListRec ctx sd scrutName m? z h0 t c x C' z' r c' sc' hMem hSelf hSafe hNF hMScr hSB hM hZ hC hSc =>
       rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hFn, _, _, _, hCov, hPrev, hExp⟩
       subst hFnEq; subst hExpEq; subst hAllEq
       have hParams : ∀ p, memName p sd.allParams = true → nameEq p wildcardName = false →
@@ -1974,7 +1974,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
         simp only [listStepScrut, v2VarFree, Bool.or_eq_true] at hw
         simp only [memName] at hD
         rcases hw with h1 | h1 <;> simp [h1] at hD
-      exact .nilListRec hMem hMScr
+      exact .nilListRec hMem hMScr hSB
         (v2MotiveMatch_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)

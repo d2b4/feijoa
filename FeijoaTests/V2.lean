@@ -2231,7 +2231,7 @@ theorem hygBugBParamsBodyRefuted :
                       simp [collectSApp, collectSAppAux] at hC1
                       exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
-          | nilNatRec _ _ _ _ hS _ =>
+          | nilNatRec _ _ _ _ _ hS _ =>
               generalize hve : SExpr.var ['i', 'h'] [] = v at hS
               cases hS with
               | elWrap _ | liftWrap _ | annWrap _ | app _ _ => cases hve
@@ -2754,11 +2754,56 @@ private def scrutRep : String :=
    theorem tg : g 3 = 3 := <i> 3\n\
    theorem ts : s (cons 7 (cons 8 nil)) = 2 := <i> 2\n"
 
--- An inner binder named like a pattern binder would capture the constructor form: refused.
+-- In a recursive branch, an inner binder named like a pattern binder would capture the
+-- constructor form: refused.
 #guard match scrutFile "ScrutCapture"
-    "def c (n : Nat) : Nat := match n with | zero => 0 | succ k => (fun (k : Nat) => n) 7 end\n" with
+    "def c (n : Nat) : Nat :=\n\
+       match n with | zero => 0 | succ k => add ((fun (k : Nat) => n) 7) (c k) end\n" with
   | .error (.elabErr (.nameCapture _ _ _ _)) => true
   | _ => false
+
+-- PR #40 review. A non-recursive `match` keeps reading the scrutinee as the argument, as on `main`:
+-- the value is the same there, and another parameter's type may mention it (`p` below). So these
+-- definitions, which use the scrutinee next to a dependent parameter or under `_` / repeated
+-- pattern binders, still check. The no-self-call `c` from above now computes as written.
+#guard scrutOk "ScrutNonRec"
+  "def useP (n : Nat) (p : Path Nat n zero) : Sigma (x : Nat) * Path Nat x zero :=\n\
+     match n with | zero => (n, p) | succ k => (n, p) end\n\
+   def wildScrut (n : Nat) : Nat := match n with | zero => 0 | succ _ => n end\n\
+   def wildList (xs : List Nat) : List Nat := match xs with | nil => nil | cons _ _ => xs end\n\
+   def dupPats (xs : List Nat) : List Nat := match xs with | nil => nil | cons h h => xs end\n\
+   def c (n : Nat) : Nat := match n with | zero => 0 | succ k => (fun (k : Nat) => n) 7 end\n\
+   theorem tw : wildScrut 3 = 3 := <i> 3\n\
+   theorem tl : wildList (cons 1 nil) = cons 1 nil := <i> cons 1 nil\n\
+   theorem td : dupPats (cons 1 nil) = cons 1 nil := <i> cons 1 nil\n\
+   theorem tc : c 3 = 3 := <i> 3\n"
+#guard scrutKernelRejects "ScrutNonRecBad" "def c (n : Nat) : Nat := match n with | zero => 0 | succ k => (fun (k : Nat) => n) 7 end\n\
+   theorem tc : c 3 = 7 := <i> 7\n"
+
+-- In a recursive branch that uses the scrutinee, `_` or a repeated pattern binder cannot name the
+-- constructor form: refused with its own diagnostic, not a misleading `UNKNOWN_NAME` or
+-- `NAME_CAPTURE`. The same binders are fine when the branch does not use the scrutinee.
+#guard match scrutFile "ScrutWildRec"
+    "def recWildHead (xs : List Nat) : List (List Nat) :=\n\
+       match xs with | nil => nil | cons _ t => cons xs (recWildHead t) end\n" with
+  | .error (.elabErr (.scrutNeedsNamedBinders _ _ _ n)) => n == "xs".toList
+  | _ => false
+#guard match scrutFile "ScrutDupRec"
+    "def recDup (xs : List Nat) : List (List Nat) :=\n\
+       match xs with | nil => nil | cons h h => cons xs (recDup h) end\n" with
+  | .error (.elabErr (.scrutNeedsNamedBinders _ _ _ n)) => n == "xs".toList
+  | _ => false
+#guard scrutOk "ScrutWildUnused"
+  "def len (xs : List Nat) : Nat := match xs with | nil => 0 | cons _ t => succ (len t) end\n\
+   theorem t : len (cons 5 (cons 6 nil)) = 2 := <i> 2\n"
+
+-- The verified validator and the binding spec carry the same condition (`scrutBindersOk`).
+private def scrutUseXs : V2Expr := .binOp .cons (.var "xs".toList none) (.var "t".toList none)
+#guard scrutBindersOk "xs".toList ["h".toList, "t".toList] scrutUseXs
+#guard !scrutBindersOk "xs".toList ["_".toList, "t".toList] scrutUseXs
+#guard !scrutBindersOk "xs".toList ["h".toList, "h".toList] scrutUseXs
+#guard scrutBindersOk "xs".toList ["h".toList, "xs".toList] scrutUseXs
+#guard scrutBindersOk "xs".toList ["_".toList, "t".toList] (.var "t".toList none)
 
 -- A self-call on the scrutinee itself (Bug G's `f n j`) is `f (succ k) j`: not structural.
 #guard match scrutFile "ScrutSelf"

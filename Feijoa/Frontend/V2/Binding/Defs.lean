@@ -800,7 +800,8 @@ def scrutSlot (scrutName : Name) (pats : List Name) (rhs : V2Expr) (t2 : List (N
     (`nilNatRec` / `nilListRec`) can activate only at the body root against the exact declaration
     parameters, with no free scrutinee occurrence in the motive. Inside the branches the scrutinee
     denotes the branch's constructor form (`scrutSlot`): every occurrence must resolve in `V1` to
-    `zero`/`succ k` (`nil`/`cons h t`) over the branch's own pattern binders. -/
+    `zero`/`succ k` (`nil`/`cons h t`) over the branch's own pattern binders, which are distinct
+    names and not `_` whenever the step branch uses the scrutinee (`scrutBindersOk`). -/
 inductive ParamsBodyBindingPreserved (selfFn : Name) (expParams allParams : List Name) :
     List (Name × Nat) → List (Name × V2Slot) → List (Name × V1Tag) → List V2Param → V2Expr → SExpr → Prop where
   | nil {paramIds t2 t1 body v1Body} :
@@ -818,6 +819,7 @@ inductive ParamsBodyBindingPreserved (selfFn : Name) (expParams allParams : List
   | nilNatRec {paramIds t2 t1 scrutName m? z k s x C' z' r s' sc'} :
       memName scrutName allParams = true →
       v2MotiveVarFree scrutName m? = false →
+      scrutBindersOk scrutName [k] s = true →
       MotiveBindingPreserved none [] [] t2 t1 m? x C' →
       BindingPreserved none [] [] (scrutSlot scrutName [] (.leaf .zero) t2) t1 z z' →
       BindingPreserved (some ⟨selfFn, expParams, allParams, paramIds, scrutName, k, t2.length, r, t2.length⟩) [] []
@@ -830,6 +832,7 @@ inductive ParamsBodyBindingPreserved (selfFn : Name) (expParams allParams : List
   | nilListRec {paramIds t2 t1 scrutName m? z h t c x C' z' r c' sc'} :
       memName scrutName allParams = true →
       v2MotiveVarFree scrutName m? = false →
+      scrutBindersOk scrutName [h, t] c = true →
       MotiveBindingPreserved none [] [] t2 t1 m? x C' →
       BindingPreserved none [] [] (scrutSlot scrutName [] (.leaf .nil) t2) t1 z z' →
       BindingPreserved (some ⟨selfFn, expParams, allParams, paramIds, scrutName, t, t2.length + 1, r, t2.length⟩) [] []

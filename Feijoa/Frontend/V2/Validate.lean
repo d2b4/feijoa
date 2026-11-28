@@ -451,6 +451,15 @@ def listStepScrut (h t : Name) : V2Expr := .binOp .cons (.var h none) (.var t no
 def ValCtx.bindScrut (ctx : ValCtx) (scrutName : Name) (pats : List Name) (rhs : V2Expr) : ValCtx :=
   if pats.any (nameEq · scrutName) then ctx else ctx.bindLet scrutName rhs
 
+/-- When a recursive step branch uses the scrutinee, the scrutinee stands for the constructor
+    form over the pattern binders (`natStepScrut k`, `listStepScrut h t`), so those binders must
+    be distinct names and not `_`: neither `cons _ t` nor `cons h h` can name `cons hd tl`
+    (issue #38, PR #40 review). Nothing is required when a pattern binder reuses the scrutinee's
+    name, or when the step branch does not use the scrutinee. -/
+def scrutBindersOk (scrutName : Name) (pats : List Name) (step : V2Expr) : Bool :=
+  pats.any (nameEq · scrutName) || !v2VarFree scrutName step ||
+    (distinctNames pats && !pats.any (nameEq · wildcardName))
+
 /-- A `V2` variable may be matched *by name* only if its nearest entry in `letEnv` is neither
     an active zeta-`let` (which has no `V1` binder) nor a `.blocked` zeta-`let`. -/
 def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
@@ -759,6 +768,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       recBindersSafe sd scrutName [k] r = true →
       v2VarFree r s = false →
       v2MotiveVarFree scrutName m? = false →
+      scrutBindersOk scrutName [k] s = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .zero)) z z' →
       V2Matches ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
@@ -773,6 +783,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       recBindersSafe sd scrutName [h, t] r = true →
       v2VarFree r c = false →
       v2MotiveVarFree scrutName m? = false →
+      scrutBindersOk scrutName [h, t] c = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .nil)) z z' →
       V2Matches (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
@@ -1533,7 +1544,7 @@ def checkV2BodyRec (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : V2Exp
       | .matchExpr (.var scrutName none) m? [(.pZero, z), (.pSucc k, s)] =>
           nameEq k k' && memName scrutName sd.allParams && !nameEq scrutName sd.selfFn &&
           recBindersSafe sd scrutName [k] r &&
-          !v2VarFree r s && !v2MotiveVarFree scrutName m? &&
+          !v2VarFree r s && !v2MotiveVarFree scrutName m? && scrutBindersOk scrutName [k] s &&
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .zero)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
@@ -1545,7 +1556,7 @@ def checkV2BodyRec (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : V2Exp
       | .matchExpr (.var scrutName none) m? [(.pNil, z), (.pCons h t, c)] =>
           nameEq h h' && nameEq t t' && memName scrutName sd.allParams && !nameEq scrutName sd.selfFn &&
           recBindersSafe sd scrutName [h, t] r &&
-          !v2VarFree r c && !v2MotiveVarFree scrutName m? &&
+          !v2VarFree r c && !v2MotiveVarFree scrutName m? && scrutBindersOk scrutName [h, t] c &&
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .nil)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
@@ -1566,9 +1577,9 @@ theorem checkV2BodyRec_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo} {bo
       split at h
       · rename_i scrutName m? z k s
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hk, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hM⟩, hZ⟩, hSc⟩, hS⟩ := h
+        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hk, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hSB⟩, hM⟩, hZ⟩, hSc⟩, hS⟩ := h
         have hk := nameEq_true_iff.mp hk; subst hk
-        exact .nilNatRec hMem hSelf hSafe hNF hMScr
+        exact .nilNatRec hMem hSelf hSafe hNF hMScr hSB
           (checkMotive_sound (fun _ _ _ => checkV2Matches_sound) hM)
           (checkV2Matches_sound hZ) (checkV2Matches_sound hS) (checkV2Matches_sound hSc)
       · cases h
@@ -1577,10 +1588,10 @@ theorem checkV2BodyRec_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo} {bo
       split at h
       · rename_i scrutName m? z h0 t c
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, ht⟩, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hM⟩, hZ⟩, hSc⟩, hC⟩ := h
+        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, ht⟩, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hSB⟩, hM⟩, hZ⟩, hSc⟩, hC⟩ := h
         have hh := nameEq_true_iff.mp hh; subst hh
         have ht := nameEq_true_iff.mp ht; subst ht
-        exact .nilListRec hMem hSelf hSafe hNF hMScr
+        exact .nilListRec hMem hSelf hSafe hNF hMScr hSB
           (checkMotive_sound (fun _ _ _ => checkV2Matches_sound) hM)
           (checkV2Matches_sound hZ) (checkV2Matches_sound hC) (checkV2Matches_sound hSc)
       · cases h

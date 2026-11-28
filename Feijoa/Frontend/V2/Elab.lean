@@ -215,6 +215,21 @@ private def distinctElabNames : List Name → Bool
   | [] => true
   | x :: xs => !xs.any (nameEq · x) && distinctElabNames xs
 
+/-- Whether a root `match` is recursive: the declaration's own name occurs free in a branch. Only a
+    recursive `match` elaborates the scrutinee as the branch's constructor form. A non-recursive
+    one keeps reading it as the argument, as before issue #38. It has the same value there, and
+    another parameter's type may mention it (PR #40 review). -/
+private def matchIsRecursive (env : ElabEnv) (branches : List V2Expr) : Bool :=
+  branches.any (v2VarFree env.decl)
+
+/-- Mirror of the validator's `scrutBindersOk`: when a recursive step branch uses the scrutinee,
+    the scrutinee stands for the constructor form over the pattern binders, so they must be
+    distinct names and not `_` (PR #40 review). Nothing is required when a pattern binder reuses
+    the scrutinee's name or the step branch does not use it. -/
+private def scrutBindersNamed (sn : Name) (pats : List Name) (step : V2Expr) : Bool :=
+  pats.any (nameEq · sn) || !v2VarFree sn step ||
+    (distinctElabNames pats && !pats.any (nameEq · wildcardName))
+
 /-- Check whether structural recursion may be activated for a top-level `match sn` with motive `m?`,
     pattern binders `pats`, and generated IH binder `rName`: the `match` must be at the root of the
     declaration body, parameters must be distinct and disjoint from `env.decl`, `pats`/`rName` must
@@ -1313,8 +1328,13 @@ mutual
                 let rName := pickFreshGenName freshIhName lctx env.globals [env.decl, k]
                 let recSn? : Option Name :=
                   match scrutName? with
-                  | some sn => if canActivateRec env0 lctx sn m? [k] rName then some sn else none
+                  | some sn =>
+                      if matchIsRecursive env [z, s] && canActivateRec env0 lctx sn m? [k] rName then some sn
+                      else none
                   | none => none
+                if let some sn := recSn? then
+                  if !scrutBindersNamed sn [k] s then
+                    throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
                 let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .zero))
                   (recSn?.map fun sn => (sn, .leaf .nat, .leaf .zero))
                 let stepCtx : List LocalEntry :=
@@ -1340,8 +1360,13 @@ mutual
                 let rName := pickFreshGenName freshIhName lctx env.globals [env.decl, h, t]
                 let recSn? : Option Name :=
                   match scrutName? with
-                  | some sn => if canActivateRec env0 lctx sn m? [h, t] rName then some sn else none
+                  | some sn =>
+                      if matchIsRecursive env [z, c] && canActivateRec env0 lctx sn m? [h, t] rName then some sn
+                      else none
                   | none => none
+                if let some sn := recSn? then
+                  if !scrutBindersNamed sn [h, t] c then
+                    throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
                 let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .nil))
                   (recSn?.map fun sn => (sn, .unOp .list A, .leaf .nil))
                 let stepCtx : List LocalEntry :=
