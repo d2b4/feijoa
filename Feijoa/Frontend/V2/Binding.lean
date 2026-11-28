@@ -634,6 +634,138 @@ private theorem collectV2App_dimOccurs_arg {i : Name} {e hd a : V2Expr} {args : 
 
 /-! ## 5. Main Binding-Preservation Theorems (`[propext]`) -/
 
+private theorem dimNameAlphaEq_wildcard_left :
+    ∀ {ren : List (Name × Name)} {x' : Name},
+      dimNameAlphaEq ren wildcardName x' = true → x' = wildcardName
+  | [], _, h => (nameEq_true_iff.mp h).symm
+  | (_, b') :: rest, x', h => by
+      simp only [dimNameAlphaEq, nameEq_refl, Bool.not_true, Bool.false_and,
+                 Bool.false_or, Bool.false_eq_true, ↓reduceIte] at h
+      cases h1 : (!nameEq x' wildcardName && nameEq x' b') with
+      | true => rw [h1] at h; cases h
+      | false =>
+          rw [h1] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+          exact dimNameAlphaEq_wildcard_left h
+
+private theorem dimNameAlphaEq_wildcard_right :
+    ∀ {ren : List (Name × Name)} {x : Name},
+      dimNameAlphaEq ren x wildcardName = true → x = wildcardName
+  | [], _, h => nameEq_true_iff.mp h
+  | (b, _) :: rest, x, h => by
+      simp only [dimNameAlphaEq, nameEq_refl, Bool.not_true, Bool.false_and,
+                 Bool.and_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h
+      cases h2 : (!nameEq x wildcardName && nameEq x b) with
+      | true => rw [h2] at h; cases h
+      | false =>
+          rw [h2] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+          exact dimNameAlphaEq_wildcard_right h
+
+private theorem dimBindingPreserved_of_alphaEq_aux
+    {ren : List (Name × Name)} {d2 : List (Name × Nat)} {d1 : List (Name × V1Tag)}
+    {r r' : SDim}
+    (hAlpha : sdimAlphaEq ren r r' = true)
+    (hMap : ∀ x x', sDimHasVar x r = true → dimNameAlphaEq ren x x' = true →
+      resolveV1 d1 x' = some (resolveV2Dim d2 x)) :
+    DimBindingPreserved d2 d1 r r' := by
+  cases r <;> cases r' <;> simp only [sdimAlphaEq] at hAlpha
+  · exact .zero
+  · cases hAlpha
+  · cases hAlpha
+  · cases hAlpha
+  · exact .one
+  · cases hAlpha
+  · cases hAlpha
+  · cases hAlpha
+  · exact .var (hMap _ _ (by simp [sDimHasVar, nameEq_refl]) hAlpha)
+
+private theorem cofBindingPreserved_of_alphaEq_aux
+    {ren : List (Name × Name)} {d2 : List (Name × Nat)} {d1 : List (Name × V1Tag)}
+    {φ φ' : SCof}
+    (hAlpha : scofAlphaEq ren φ φ' = true)
+    (hMap : ∀ x x', sCofHasDim x φ = true → dimNameAlphaEq ren x x' = true →
+      resolveV1 d1 x' = some (resolveV2Dim d2 x)) :
+    CofBindingPreserved d2 d1 φ φ' := by
+  induction φ generalizing φ' ren d2 d1 with
+  | eq r s =>
+      cases φ' <;> simp only [scofAlphaEq, Bool.and_eq_true] at hAlpha
+      · exact .eq
+          (dimBindingPreserved_of_alphaEq_aux hAlpha.1 fun x x' hx hd =>
+            hMap x x' (by simp [sCofHasDim, hx]) hd)
+          (dimBindingPreserved_of_alphaEq_aux hAlpha.2 fun x x' hx hd =>
+            hMap x x' (by simp [sCofHasDim, hx]) hd)
+      · cases hAlpha
+      · cases hAlpha
+      · cases hAlpha
+  | or a b iha ihb =>
+      cases φ' <;> simp only [scofAlphaEq, Bool.and_eq_true] at hAlpha
+      · cases hAlpha
+      · exact .or
+          (iha hAlpha.1 fun x x' hx hd => hMap x x' (by simp [sCofHasDim, hx]) hd)
+          (ihb hAlpha.2 fun x x' hx hd => hMap x x' (by simp [sCofHasDim, hx]) hd)
+      · cases hAlpha
+      · cases hAlpha
+  | and a b iha ihb =>
+      cases φ' <;> simp only [scofAlphaEq, Bool.and_eq_true] at hAlpha
+      · cases hAlpha
+      · cases hAlpha
+      · exact .and
+          (iha hAlpha.1 fun x x' hx hd => hMap x x' (by simp [sCofHasDim, hx]) hd)
+          (ihb hAlpha.2 fun x x' hx hd => hMap x x' (by simp [sCofHasDim, hx]) hd)
+      · cases hAlpha
+  | all i a iha =>
+      cases φ' <;> simp only [scofAlphaEq] at hAlpha
+      · cases hAlpha
+      · cases hAlpha
+      · cases hAlpha
+      · rename_i i' a'
+        refine .all fun id => iha hAlpha fun x x' hx hDim => ?_
+        simp only [dimNameAlphaEq] at hDim
+        cases h2 : (!nameEq x wildcardName && nameEq x i) with
+        | true =>
+            cases h1 : (!nameEq x' wildcardName && nameEq x' i') with
+            | true =>
+                simp only [Bool.and_eq_true, Bool.not_eq_true'] at h2 h1
+                have hxEq := nameEq_true_iff.mp h2.2
+                have hx'Eq := nameEq_true_iff.mp h1.2
+                subst hxEq; subst hx'Eq
+                rw [resolveV1_cons_eq h1.1, resolveV2Dim_cons_eq h2.1]
+            | false =>
+                rw [h2, h1] at hDim; cases hDim
+        | false =>
+            cases h1 : (!nameEq x' wildcardName && nameEq x' i') with
+            | true =>
+                rw [h2, h1] at hDim; cases hDim
+            | false =>
+                rw [h2, h1] at hDim
+                simp only [Bool.and_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hDim
+                cases hw : nameEq x wildcardName with
+                | true =>
+                    have hxw := nameEq_true_iff.mp hw; subst hxw
+                    have hx'w := dimNameAlphaEq_wildcard_left hDim; subst hx'w
+                    rw [resolveV1_wildcard, resolveV2Dim_wildcard]
+                | false =>
+                    cases hw' : nameEq x' wildcardName with
+                    | true =>
+                        have hx'w := nameEq_true_iff.mp hw'; subst hx'w
+                        have hxw := dimNameAlphaEq_wildcard_right hDim
+                        rw [hxw, nameEq_refl] at hw; cases hw
+                    | false =>
+                        rw [hw] at h2; simp only [Bool.not_false, Bool.true_and] at h2
+                        rw [hw'] at h1; simp only [Bool.not_false, Bool.true_and] at h1
+                        rw [resolveV1_cons_ne (nameEq_false_iff.mp h1),
+                            resolveV2Dim_cons_ne (nameEq_false_iff.mp h2)]
+                        exact hMap x x' (by simp [sCofHasDim, h2, hx]) hDim
+
+private theorem cofBindingPreserved_of_alphaEq
+    {d2 : List (Name × Nat)} {d1 : List (Name × V1Tag)} {φ φ' : SCof}
+    (hAlpha : scofAlphaEq [] φ φ' = true)
+    (hFree : ∀ x, sCofHasDim x φ = true → resolveV1 d1 x = some (resolveV2Dim d2 x)) :
+    CofBindingPreserved d2 d1 φ φ' :=
+  cofBindingPreserved_of_alphaEq_aux hAlpha fun x x' hx hDim => by
+    have hEq := nameEq_true_iff.mp hDim
+    subst hEq
+    exact hFree x hx
+
 /-- Expression-level binding-structure preservation: if `V2Matches ctx e v1`
 under a well-aligned context, then `BindingPreserved rec? d2 d1 t2 t1 e v1`. -/
 theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
@@ -717,7 +849,15 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     refine fun hU hA ih_hA => fun hTctx hDim hName hRec => ?_
     exact .unOp hU
       (fun r hr i hi => hDim i (by rcases hr with rfl | rfl <;> simp [v2DimOccurs, v2UnOpDimOccurs, hi]))
-      (fun φ hφ i hi => hDim i (by subst hφ; simp [v2DimOccurs, v2UnOpDimOccurs, hi]))
+      (fun φ φ' p hφ hv1 => by
+        subst hφ; subst hv1
+        have hAlpha : scofAlphaEq [] φ φ' = true := by
+          simp only [unOpUnwrap] at hU
+          split at hU
+          · assumption
+          · cases hU
+        exact cofBindingPreserved_of_alphaEq hAlpha
+          (fun i hi => hDim i (by simp [v2DimOccurs, v2UnOpDimOccurs, hi])))
       (ih_hA hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
@@ -1002,6 +1142,15 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_h1 hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case eqPathCode =>
+    refine fun _ h0 h1 ih_h0 ih_h1 => fun hTctx hDim hName hRec => ?_
+    exact .eqPathCode
+      (ih_h0 hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_h1 hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case lam =>
     refine fun hA hB ih_hA ih_hB => fun hTctx hDim hName hRec => ?_
     exact .lam
@@ -1032,10 +1181,10 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
   case split =>
-    refine fun hT hU ih_hT ih_hU => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hψ hT hU ih_hT ih_hU => fun hTctx hDim hName hRec => ?_
     exact .split
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+      (cofBindingPreserved_of_alphaEq hψ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hT hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
@@ -1043,9 +1192,9 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case glue =>
-    refine fun hT hE hB ih_hT ih_hE ih_hB => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hT hE hB ih_hT ih_hE ih_hB => fun hTctx hDim hName hRec => ?_
     exact .glue
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hT hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
@@ -1056,9 +1205,9 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case cGlue =>
-    refine fun hT hE hB ih_hT ih_hE ih_hB => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hT hE hB ih_hT ih_hE ih_hB => fun hTctx hDim hName hRec => ?_
     exact .cGlue
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hT hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
@@ -1069,9 +1218,9 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case glueTm =>
-    refine fun hT hE ht hB ha ih_hT ih_hE ih_ht ih_hB ih_ha => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hT hE ht hB ha ih_hT ih_hE ih_ht ih_hB ih_ha => fun hTctx hDim hName hRec => ?_
     exact .glueTm
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hT hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
@@ -1088,9 +1237,9 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case unglue =>
-    refine fun hE hB hG ih_hE ih_hB ih_hG => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hE hB hG ih_hE ih_hB ih_hG => fun hTctx hDim hName hRec => ?_
     exact .unglue
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hE hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
@@ -1101,11 +1250,11 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case com =>
-    refine fun hA hT hB ih_hA ih_hT ih_hB => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hA hT hB ih_hA ih_hT ih_hB => fun hTctx hDim hName hRec => ?_
     exact .com
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hA hTctx
         (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
@@ -1116,11 +1265,11 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case fhcom =>
-    refine fun hA hT hB ih_hA ih_hT ih_hB => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hA hT hB ih_hA ih_hT ih_hB => fun hTctx hDim hName hRec => ?_
     exact .fhcom
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hA hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
@@ -1181,11 +1330,11 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case hcom =>
-    refine fun hA hT hB ih_hA ih_hT ih_hB => fun hTctx hDim hName hRec => ?_
+    refine fun hφ hA hT hB ih_hA ih_hT ih_hB => fun hTctx hDim hName hRec => ?_
     exact .hcom
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
-      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hA hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)

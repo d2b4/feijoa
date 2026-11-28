@@ -55,7 +55,7 @@ def unOpUnwrap (op : V2UnOp) (v1 : SExpr) : Option SExpr :=
   | .succ, .succ a | .inl, .inl a | .inr, .inr a | .fst, .fst a | .snd, .snd a => some a
   | .papp r, .papp p r' => if decide (r = r') then some p else none
   | .merid r, .merid a r' => if decide (r = r') then some a else none
-  | .idIn φ, .idIn φ' p => if decide (φ = φ') then some p else none
+  | .idIn φ, .idIn φ' p => if scofAlphaEq [] φ φ' then some p else none
   | _, _ => none
 
 /-- Exact binary operator correspondence, permitting `Sum ↔ cSum`. -/
@@ -581,6 +581,9 @@ mutual
     | eqPath {ctx i A' a0 a1 a0' a1'} :
         dimNotFreeIn i A' = true → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
         V2Matches ctx (.eqPath a0 a1) (.pathP i A' a0' a1')
+    | eqPathCode {ctx i a a0 a1 a0' a1'} :
+        dimNotFreeIn i a = true → V2Matches ctx a0 a0' → V2Matches ctx a1 a1' →
+        V2Matches ctx (.eqPath a0 a1) (.cPathP i a a0' a1')
     | lam {ctx x A? body A' body'} :
         V2OptMatch ctx A? A' → V2Matches (ctx.bindVar x) body body' →
         V2Matches ctx (.lam x A? body) (.lam x A' body')
@@ -591,27 +594,35 @@ mutual
         V2Matches ctx (.lam ['_'] A? body) (.lam x' A' body')
     | plam {ctx i t t'} : V2Matches (ctx.bindDim i) t t' → V2Matches ctx (.plam i t) (.plam i t')
     -- Cubical operations & Glue
-    | split {ctx φ t ψ u t' u'} : V2Matches ctx t t' → V2Matches ctx u u' →
-        V2Matches ctx (.split φ t ψ u) (.split φ t' ψ u')
-    | glue {ctx φ T e B T' e' B'} :
+    | split {ctx φ φ' t ψ ψ' u t' u'} :
+        scofAlphaEq [] φ φ' = true → scofAlphaEq [] ψ ψ' = true →
+        V2Matches ctx t t' → V2Matches ctx u u' →
+        V2Matches ctx (.split φ t ψ u) (.split φ' t' ψ' u')
+    | glue {ctx φ φ' T e B T' e' B'} :
+        scofAlphaEq [] φ φ' = true →
         V2Matches ctx T T' → V2Matches ctx e e' → V2Matches ctx B B' →
-        V2Matches ctx (.glue φ T e B) (.glue φ T' e' B')
-    | cGlue {ctx φ t e b t' e' b'} :
+        V2Matches ctx (.glue φ T e B) (.glue φ' T' e' B')
+    | cGlue {ctx φ φ' t e b t' e' b'} :
+        scofAlphaEq [] φ φ' = true →
         V2Matches ctx t t' → V2Matches ctx e e' → V2Matches ctx b b' →
-        V2Matches ctx (.cGlue φ t e b) (.cGlue φ t' e' b')
-    | glueTm {ctx φ T e t B a T' e' t' B' a'} :
+        V2Matches ctx (.cGlue φ t e b) (.cGlue φ' t' e' b')
+    | glueTm {ctx φ φ' T e t B a T' e' t' B' a'} :
+        scofAlphaEq [] φ φ' = true →
         V2Matches ctx T T' → V2Matches ctx e e' → V2Matches ctx t t' →
         V2Matches ctx B B' → V2Matches ctx a a' →
-        V2Matches ctx (.glueTm φ T e t B a) (.glueTm φ T' e' t' B' a')
-    | unglue {ctx φ e B g e' B' g'} :
+        V2Matches ctx (.glueTm φ T e t B a) (.glueTm φ' T' e' t' B' a')
+    | unglue {ctx φ φ' e B g e' B' g'} :
+        scofAlphaEq [] φ φ' = true →
         V2Matches ctx e e' → V2Matches ctx B B' → V2Matches ctx g g' →
-        V2Matches ctx (.unglue φ e B g) (.unglue φ e' B' g')
-    | com {ctx i A r r' φ j t b A' t' b'} :
+        V2Matches ctx (.unglue φ e B g) (.unglue φ' e' B' g')
+    | com {ctx i A r r' φ φ' j t b A' t' b'} :
+        scofAlphaEq [] φ φ' = true →
         V2Matches (ctx.bindDim i) A A' → V2Matches (ctx.bindDim j) t t' → V2Matches ctx b b' →
-        V2Matches ctx (.com i A r r' φ j t b) (.com i A' r r' φ j t' b')
-    | fhcom {ctx A r r' φ j t b A' t' b'} :
+        V2Matches ctx (.com i A r r' φ j t b) (.com i A' r r' φ' j t' b')
+    | fhcom {ctx A r r' φ φ' j t b A' t' b'} :
+        scofAlphaEq [] φ φ' = true →
         V2Matches ctx A A' → V2Matches (ctx.bindDim j) t t' → V2Matches ctx b b' →
-        V2Matches ctx (.fhcom A r r' φ j t b) (.fhcom A' r r' φ j t' b')
+        V2Matches ctx (.fhcom A r r' φ j t b) (.fhcom A' r r' φ' j t' b')
     | coe {ctx i A r r' b A' b'} :
         V2Matches (ctx.bindDim i) A A' → V2Matches ctx b b' →
         V2Matches ctx (.coe i A r r' b) (.coe i A' r r' b')
@@ -625,9 +636,10 @@ mutual
         V2Matches (ctx.bindDim i) A A' → V2Matches (ctx.bindDim i) a0 a0' →
         V2Matches (ctx.bindDim i) a1 a1' → V2Matches ctx b b' →
         V2Matches ctx (.coeId i A a0 a1 r r' b) (.coeId i A' a0' a1' r r' b')
-    | hcom {ctx A r r' φ j t b A' t' b'} :
+    | hcom {ctx A r r' φ φ' j t b A' t' b'} :
+        scofAlphaEq [] φ φ' = true →
         V2Matches ctx A A' → V2Matches (ctx.bindDim j) t t' → V2Matches ctx b b' →
-        V2Matches ctx (.hcom A r r' φ j t b) (.hcom A' r r' φ j t' b')
+        V2Matches ctx (.hcom A r r' φ j t b) (.hcom A' r r' φ' j t' b')
     -- Core eliminators
     | emptyRec {ctx m? t x C' t'} : V2MotiveMatch ctx m? x C' → V2Matches ctx t t' →
         V2Matches ctx (.emptyRec m? t) (.emptyRec x C' t')
@@ -927,6 +939,7 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
       | _ => false
   | .eqPath a0 a1 => match v1 with
       | .pathP i A' a0' a1' => dimNotFreeIn i A' && go ctx a0 a0' && go ctx a1 a1'
+      | .cPathP i a a0' a1' => dimNotFreeIn i a && go ctx a0 a0' && go ctx a1 a1'
       | _ => false
   | .lam x A? body => match v1 with
       | .lam x' A' body' =>
@@ -937,30 +950,30 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .app _ _ => false
   | .plam i t => match v1 with | .plam i' t' => nameEq i i' && go (ctx.bindDim i) t t' | _ => false
   | .split φ t ψ u => match v1 with
-      | .split φ' t' ψ' u' => decide (φ = φ') && decide (ψ = ψ') && go ctx t t' && go ctx u u'
+      | .split φ' t' ψ' u' => scofAlphaEq [] φ φ' && scofAlphaEq [] ψ ψ' && go ctx t t' && go ctx u u'
       | _ => false
   | .glue φ T e' B => match v1 with
-      | .glue φ' T' e'' B' => decide (φ = φ') && go ctx T T' && go ctx e' e'' && go ctx B B'
+      | .glue φ' T' e'' B' => scofAlphaEq [] φ φ' && go ctx T T' && go ctx e' e'' && go ctx B B'
       | _ => false
   | .cGlue φ t e' b => match v1 with
-      | .cGlue φ' t' e'' b' => decide (φ = φ') && go ctx t t' && go ctx e' e'' && go ctx b b'
+      | .cGlue φ' t' e'' b' => scofAlphaEq [] φ φ' && go ctx t t' && go ctx e' e'' && go ctx b b'
       | _ => false
   | .glueTm φ T e' t B a => match v1 with
       | .glueTm φ' T' e'' t' B' a' =>
-          decide (φ = φ') && go ctx T T' && go ctx e' e'' && go ctx t t' && go ctx B B' && go ctx a a'
+          scofAlphaEq [] φ φ' && go ctx T T' && go ctx e' e'' && go ctx t t' && go ctx B B' && go ctx a a'
       | _ => false
   | .unglue φ e' B g => match v1 with
-      | .unglue φ' e'' B' g' => decide (φ = φ') && go ctx e' e'' && go ctx B B' && go ctx g g'
+      | .unglue φ' e'' B' g' => scofAlphaEq [] φ φ' && go ctx e' e'' && go ctx B B' && go ctx g g'
       | _ => false
   | .com i A r r' φ j t b => match v1 with
       | .com i' A' r0 r1 φ' j' t' b' =>
           nameEq i i' && nameEq j j' && decide (r = r0) && decide (r' = r1) &&
-          decide (φ = φ') && go (ctx.bindDim i) A A' && go (ctx.bindDim j) t t' && go ctx b b'
+          scofAlphaEq [] φ φ' && go (ctx.bindDim i) A A' && go (ctx.bindDim j) t t' && go ctx b b'
       | _ => false
   | .fhcom A r r' φ j t b => match v1 with
       | .fhcom A' r0 r1 φ' j' t' b' =>
           nameEq j j' && decide (r = r0) && decide (r' = r1) &&
-          decide (φ = φ') && go ctx A A' && go (ctx.bindDim j) t t' && go ctx b b'
+          scofAlphaEq [] φ φ' && go ctx A A' && go (ctx.bindDim j) t t' && go ctx b b'
       | _ => false
   | .coe i A r r' b => match v1 with
       | .coe i' A' r0 r1 b' => nameEq i i' && decide (r = r0) && decide (r' = r1) && go (ctx.bindDim i) A A' && go ctx b b'
@@ -979,7 +992,7 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .hcom A r r' φ j t b => match v1 with
       | .hcom A' r0 r1 φ' j' t' b' =>
           nameEq j j' && decide (r = r0) && decide (r' = r1) &&
-          decide (φ = φ') && go ctx A A' && go (ctx.bindDim j) t t' && go ctx b b'
+          scofAlphaEq [] φ φ' && go ctx A A' && go (ctx.bindDim j) t t' && go ctx b b'
       | _ => false
   | .emptyRec m? t => match v1 with
       | .emptyRec x C' t' => checkMotive go ctx m? x C' && go ctx t t'
@@ -1144,6 +1157,7 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h; exact .eqPath h.1.1 (ih _ _ _ h.1.2) (ih _ _ _ h.2)
+    · simp only [Bool.and_eq_true] at h; exact .eqPathCode h.1.1 (ih _ _ _ h.1.2) (ih _ _ _ h.2)
     · cases h
   · split at h
     · simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at h
@@ -1159,43 +1173,43 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
       exact .plam (ih _ _ _ h.2)
     · cases h
   · split at h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨hφ, hψ⟩, ht⟩, hu⟩ := h; subst hφ; subst hψ
-      exact .split (ih _ _ _ ht) (ih _ _ _ hu)
+    · simp only [Bool.and_eq_true] at h
+      obtain ⟨⟨⟨hφ, hψ⟩, ht⟩, hu⟩ := h
+      exact .split hφ hψ (ih _ _ _ ht) (ih _ _ _ hu)
     · cases h
   · split at h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨hφ, hT⟩, he⟩, hB⟩ := h; subst hφ
-      exact .glue (ih _ _ _ hT) (ih _ _ _ he) (ih _ _ _ hB)
+    · simp only [Bool.and_eq_true] at h
+      obtain ⟨⟨⟨hφ, hT⟩, he⟩, hB⟩ := h
+      exact .glue hφ (ih _ _ _ hT) (ih _ _ _ he) (ih _ _ _ hB)
     · cases h
   · split at h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨hφ, ht⟩, he⟩, hb⟩ := h; subst hφ
-      exact .cGlue (ih _ _ _ ht) (ih _ _ _ he) (ih _ _ _ hb)
+    · simp only [Bool.and_eq_true] at h
+      obtain ⟨⟨⟨hφ, ht⟩, he⟩, hb⟩ := h
+      exact .cGlue hφ (ih _ _ _ ht) (ih _ _ _ he) (ih _ _ _ hb)
     · cases h
   · split at h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨⟨⟨hφ, hT⟩, he⟩, ht⟩, hB⟩, ha⟩ := h; subst hφ
-      exact .glueTm (ih _ _ _ hT) (ih _ _ _ he) (ih _ _ _ ht) (ih _ _ _ hB) (ih _ _ _ ha)
+    · simp only [Bool.and_eq_true] at h
+      obtain ⟨⟨⟨⟨⟨hφ, hT⟩, he⟩, ht⟩, hB⟩, ha⟩ := h
+      exact .glueTm hφ (ih _ _ _ hT) (ih _ _ _ he) (ih _ _ _ ht) (ih _ _ _ hB) (ih _ _ _ ha)
     · cases h
   · split at h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨hφ, he⟩, hB⟩, hg⟩ := h; subst hφ
-      exact .unglue (ih _ _ _ he) (ih _ _ _ hB) (ih _ _ _ hg)
+    · simp only [Bool.and_eq_true] at h
+      obtain ⟨⟨⟨hφ, he⟩, hB⟩, hg⟩ := h
+      exact .unglue hφ (ih _ _ _ he) (ih _ _ _ hB) (ih _ _ _ hg)
     · cases h
   · split at h
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       obtain ⟨⟨⟨⟨⟨⟨⟨hi, hj⟩, hr⟩, hr'⟩, hφ⟩, hA⟩, ht⟩, hb⟩ := h
       have hi := nameEq_true_iff.mp hi; have hj := nameEq_true_iff.mp hj
-      subst hi; subst hj; subst hr; subst hr'; subst hφ
-      exact .com (ih _ _ _ hA) (ih _ _ _ ht) (ih _ _ _ hb)
+      subst hi; subst hj; subst hr; subst hr'
+      exact .com hφ (ih _ _ _ hA) (ih _ _ _ ht) (ih _ _ _ hb)
     · cases h
   · split at h
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       obtain ⟨⟨⟨⟨⟨⟨hj, hr⟩, hr'⟩, hφ⟩, hA⟩, ht⟩, hb⟩ := h
       have hj := nameEq_true_iff.mp hj
-      subst hj; subst hr; subst hr'; subst hφ
-      exact .fhcom (ih _ _ _ hA) (ih _ _ _ ht) (ih _ _ _ hb)
+      subst hj; subst hr; subst hr'
+      exact .fhcom hφ (ih _ _ _ hA) (ih _ _ _ ht) (ih _ _ _ hb)
     · cases h
   · split at h
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
@@ -1229,8 +1243,8 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       obtain ⟨⟨⟨⟨⟨⟨hj, hr⟩, hr'⟩, hφ⟩, hA⟩, ht⟩, hb⟩ := h
       have hj := nameEq_true_iff.mp hj
-      subst hj; subst hr; subst hr'; subst hφ
-      exact .hcom (ih _ _ _ hA) (ih _ _ _ ht) (ih _ _ _ hb)
+      subst hj; subst hr; subst hr'
+      exact .hcom hφ (ih _ _ _ hA) (ih _ _ _ ht) (ih _ _ _ hb)
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h

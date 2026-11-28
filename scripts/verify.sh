@@ -184,6 +184,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.LSP.tokenAtPosition_from_lex",
     "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
     "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
+    # V2 cofibration round-trip, alpha-equivalence & pigeonhole freshness (Issues #20, #21, #29)
+    "Feijoa.Frontend.V2.scofToECof_ecofToSCof",
+    "Feijoa.Frontend.V2.scofAlphaEq_complete",
+    "Feijoa.Frontend.V2.pickFreshGenName_fresh",
+    "Feijoa.Frontend.V2.pickFreshWildName_fresh",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

@@ -128,23 +128,68 @@ private theorem leafMatches_loop_dimFree {j : Name} {r : SDim} {v1 : SExpr}
 private theorem unOpUnwrap_dimFree {j : Name} {op : V2UnOp} {v1 a' : SExpr}
     (hU : unOpUnwrap op v1 = some a') :
     (sExprDimFree j a' = true → sExprDimFree j v1 = true) ∧
-    (∀ r, op = .papp r ∨ op = .merid r → sDimHasVar j r = true → sExprDimFree j v1 = true) ∧
-    (∀ φ, op = .idIn φ → sCofHasDim j φ = true → sExprDimFree j v1 = true) := by
+    (∀ r, op = .papp r ∨ op = .merid r → sDimHasVar j r = true → sExprDimFree j v1 = true) := by
   unfold unOpUnwrap at hU
   split at hU
   all_goals first
     | contradiction
     | (simp only [Option.some.injEq] at hU; subst hU;
        exact ⟨fun h => (by simp [sExprDimFree, h]),
-              fun _ hr => (by rcases hr with h | h <;> cases h),
-              fun _ hφ => (by cases hφ)⟩)
+              fun _ hr => (by rcases hr with h | h <;> cases h)⟩)
     | (split at hU <;> first
         | contradiction
         | (simp only [Option.some.injEq] at hU; subst hU;
-           rename_i hEq; simp only [decide_eq_true_eq] at hEq; subst hEq;
-           exact ⟨fun h => (by simp [sExprDimFree, h]),
-             fun _ hr hrj => (by rcases hr with h1 | h1 <;> first | contradiction | (cases h1; simp [sExprDimFree, hrj])),
-             fun _ hφ hφj => (by first | contradiction | (cases hφ; simp [sExprDimFree, hφj]))⟩))
+           refine ⟨fun h => (by simp [sExprDimFree, h]), fun _ hr hrj => ?_⟩;
+           rcases hr with h1 | h1 <;> first
+             | contradiction
+             | (cases h1; rename_i hEq; simp only [decide_eq_true_eq] at hEq; subst hEq;
+                simp [sExprDimFree, hrj])))
+
+private theorem dimBindingPreserved_d1_congr {d2 d1 d1' r r'}
+    (h : DimBindingPreserved d2 d1 r r')
+    (hC : ∀ j, sDimHasVar j r' = true → resolveV1 d1 j = resolveV1 d1' j) :
+    DimBindingPreserved d2 d1' r r' := by
+  cases h with
+  | zero => exact .zero
+  | one => exact .one
+  | var hv =>
+      refine .var ?_
+      rw [← hC _ (by simp [sDimHasVar, nameEq_refl])]
+      exact hv
+
+private theorem cofBindingPreserved_d1_congr {d2 d1 d1' φ φ'}
+    (h : CofBindingPreserved d2 d1 φ φ')
+    (hC : ∀ j, sCofHasDim j φ' = true → resolveV1 d1 j = resolveV1 d1' j) :
+    CofBindingPreserved d2 d1' φ φ' := by
+  induction h generalizing d1' with
+  | eq hr hs =>
+      exact .eq
+        (dimBindingPreserved_d1_congr hr fun j hj => hC j (by simp [sCofHasDim, hj]))
+        (dimBindingPreserved_d1_congr hs fun j hj => hC j (by simp [sCofHasDim, hj]))
+  | or _ _ iha ihb =>
+      exact .or
+        (iha fun j hj => hC j (by simp [sCofHasDim, hj]))
+        (ihb fun j hj => hC j (by simp [sCofHasDim, hj]))
+  | and _ _ iha ihb =>
+      exact .and
+        (iha fun j hj => hC j (by simp [sCofHasDim, hj]))
+        (ihb fun j hj => hC j (by simp [sCofHasDim, hj]))
+  | all hAll ih =>
+      rename_i d2' d1'' i i' a a'
+      refine .all fun id => ih id fun j hj => ?_
+      cases hjEq : nameEq j i' with
+      | true =>
+          have heq := nameEq_true_iff.mp hjEq; subst heq
+          cases hw : nameEq j wildcardName with
+          | true =>
+              have hyw := nameEq_true_iff.mp hw; subst hyw
+              rw [resolveV1_wildcard, resolveV1_wildcard]
+          | false =>
+              rw [resolveV1_cons_eq hw, resolveV1_cons_eq hw]
+      | false =>
+          have hne := nameEq_false_iff.mp hjEq
+          rw [resolveV1_cons_ne hne, resolveV1_cons_ne hne]
+          exact hC j (by simp [sCofHasDim, hjEq, hj])
 
 private theorem binOpUnwrap_dimFree {j : Name} {op : V2BinOp} {v1 a' b' : SExpr}
     (hU : binOpUnwrap op v1 = some (a', b')) :
@@ -646,6 +691,13 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
       (ih_h1 (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case eqPathCode =>
+    refine fun h0 h1 ih_h0 ih_h1 => fun hVar hIH => ?_
+    exact .eqPathCode
+      (ih_h0 (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_h1 (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
   case lam =>
     refine fun hA hB ih_hA ih_hB => fun hVar hIH => ?_
     exact .lam
@@ -1053,8 +1105,10 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
   case unOp =>
     refine fun hU hD hC hA ih_hA => fun hDim => ?_
     exact .unOp hU
-      (fun r hr j hj => by rw [← hDim j ((unOpUnwrap_dimFree hU).2.1 r hr hj)]; exact hD r hr j hj)
-      (fun φ hφ j hj => by rw [← hDim j ((unOpUnwrap_dimFree hU).2.2 φ hφ hj)]; exact hC φ hφ j hj)
+      (fun r hr j hj => by rw [← hDim j ((unOpUnwrap_dimFree hU).2 r hr hj)]; exact hD r hr j hj)
+      (fun φ φ' p hφ hv1 =>
+        cofBindingPreserved_d1_congr (hC φ φ' p hφ hv1)
+          (fun j hj => hDim j (by subst hv1; simp [sExprDimFree, hj])))
       (ih_hA (fun j hj => hDim j ((unOpUnwrap_dimFree hU).1 hj)))
   case binOp =>
     refine fun hU hD hA hB ih_hA ih_hB => fun hDim => ?_
@@ -1196,6 +1250,11 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
     exact .eqPath
       (ih_h0 (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_h1 (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case eqPathCode =>
+    refine fun h0 h1 ih_h0 ih_h1 => fun hDim => ?_
+    exact .eqPathCode
+      (ih_h0 (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_h1 (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case lam =>
     refine fun hA hB ih_hA ih_hB => fun hDim => ?_
     exact .lam
@@ -1212,28 +1271,28 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
   case split =>
     refine fun hφ hψ hT hU ih_hT ih_hU => fun hDim => ?_
     exact .split
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hψ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (cofBindingPreserved_d1_congr hψ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hT (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hU (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case glue =>
     refine fun hφ hT hE hB ih_hT ih_hE ih_hB => fun hDim => ?_
     exact .glue
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hT (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hE (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case cGlue =>
     refine fun hφ hT hE hB ih_hT ih_hE ih_hB => fun hDim => ?_
     exact .cGlue
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hT (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hE (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case glueTm =>
     refine fun hφ hT hE ht hB ha ih_hT ih_hE ih_ht ih_hB ih_ha => fun hDim => ?_
     exact .glueTm
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hT (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hE (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_ht (fun j hj => hDim j (by simp [sExprDimFree, hj])))
@@ -1242,7 +1301,7 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
   case unglue =>
     refine fun hφ hE hB hG ih_hE ih_hB ih_hG => fun hDim => ?_
     exact .unglue
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hE (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hG (fun j hj => hDim j (by simp [sExprDimFree, hj])))
@@ -1251,7 +1310,7 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
     exact .com
       (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr j hj)
       (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr' j hj)
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hA (lift_dim_congr_free (fun j hj => hDim j (by simp [sExprDimFree, hj]))))
       (ih_hT (lift_dim_congr_free (fun j hj => hDim j (by simp [sExprDimFree, hj]))))
       (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
@@ -1260,7 +1319,7 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
     exact .fhcom
       (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr j hj)
       (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr' j hj)
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hA (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hT (lift_dim_congr_free (fun j hj => hDim j (by simp [sExprDimFree, hj]))))
       (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
@@ -1305,7 +1364,7 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
     exact .hcom
       (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr j hj)
       (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr' j hj)
-      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hφ j hj)
+      (cofBindingPreserved_d1_congr hφ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hA (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hT (lift_dim_congr_free (fun j hj => hDim j (by simp [sExprDimFree, hj]))))
       (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))

@@ -1255,4 +1255,49 @@ example :
 #print axioms Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars
 #print axioms Feijoa.LSP.headerModulePath_agrees_parseV2Chars
 
+/-! ## V2 Cofibration Emission, α-Equivalence & Pigeonhole Fresh-Name Specifications (Issues #20, #21, #29) -/
+
+example :
+    ∀ (dNames : List Feijoa.Frontend.Name) (φ : Feijoa.Frontend.V2.ECof),
+      dNames.Nodup →
+      (∀ d ∈ dNames, d ≠ Feijoa.Frontend.wildcardName) →
+      Feijoa.Frontend.V2.ecofBound dNames.length φ = true →
+      Feijoa.Frontend.V2.scofToECof dNames (Feijoa.Frontend.V2.ecofToSCof dNames φ) = some φ :=
+  @Feijoa.Frontend.V2.scofToECof_ecofToSCof
+
+example :
+    ∀ (dNames : List Feijoa.Frontend.Name) (φ φ' : Feijoa.Frontend.SCof)
+      (e : Feijoa.Frontend.V2.ECof),
+      Feijoa.Frontend.V2.scofToECof dNames φ = some e →
+      Feijoa.Frontend.V2.scofToECof dNames φ' = some e →
+      Feijoa.Frontend.V2.scofAlphaEq [] φ φ' = true :=
+  @Feijoa.Frontend.V2.scofAlphaEq_complete
+
+example :
+    ∀ (mk : Nat → Feijoa.Frontend.Name) (_ : ∀ a b, mk a = mk b → a = b)
+      (lctx : List Feijoa.Frontend.V2.LocalEntry)
+      (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (extraAvoid : List Feijoa.Frontend.Name),
+      let nm := Feijoa.Frontend.V2.pickFreshGenName mk lctx globals extraAvoid
+      (∀ le ∈ lctx, le.name ≠ nm) ∧
+      (∀ g ∈ globals, g.name ≠ nm) ∧
+      nm ∉ extraAvoid :=
+  @Feijoa.Frontend.V2.pickFreshGenName_fresh
+
+example :
+    ∀ (lctx : List Feijoa.Frontend.V2.LocalEntry)
+      (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (extraAvoid : List Feijoa.Frontend.Name),
+      let nm := Feijoa.Frontend.V2.pickFreshWildName lctx globals extraAvoid
+      (∀ le ∈ lctx, le.name ≠ nm) ∧
+      (∀ g ∈ globals, g.name ≠ nm) ∧
+      nm ∉ extraAvoid ∧
+      nm ≠ Feijoa.Frontend.wildcardName :=
+  @Feijoa.Frontend.V2.pickFreshWildName_fresh
+
+#print axioms Feijoa.Frontend.V2.scofToECof_ecofToSCof
+#print axioms Feijoa.Frontend.V2.scofAlphaEq_complete
+#print axioms Feijoa.Frontend.V2.pickFreshGenName_fresh
+#print axioms Feijoa.Frontend.V2.pickFreshWildName_fresh
+
 end Feijoa.Audit

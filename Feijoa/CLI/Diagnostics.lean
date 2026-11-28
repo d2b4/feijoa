@@ -228,7 +228,7 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
         message := "unexpected end of file" }
   | .expectedToken sp =>
       { severity := .error, stage := .parse, code := "SYNTAX_ERROR", span := some sp,
-        message := "unexpected token in V1 syntax" }
+        message := "unexpected token" }
   | .expectedIdent sp =>
       { severity := .error, stage := .parse, code := "EXPECTED_IDENT", span := some sp,
         message := "expected identifier" }
