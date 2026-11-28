@@ -299,79 +299,143 @@ errors = []
 
 CHAR_LIT_RE = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)|[^\\'\n])'")
 
-def strip_comments_and_strings(src: str) -> str:
-    # Handle nested Lean block comments /- ... -/, line comments -- ..., string literals "...",
-    # and character literals such as '"' (which must NOT open a string: before the 2026-11-26
-    # review a quote character literal hid everything up to the next quote from this scan).
-    out = []
-    i = 0
+# Lean 4.36 syntaxes whose interpolated-string argument (`interpolatedStr(term)`) directly follows
+# the keyword. Inside such a string, `{...}` is code up to the matching `}`: string literals and
+# comments there are lexed as code, so `s!"{"\""}"` and `s!"{"--"}"` cannot desynchronise the
+# scan (Issue #36). Every other string literal is plain, where `{` is an ordinary character.
+INTERP_PREFIXES = ("s!", "m!", "f!", "println!", "throwError", "dbg_trace",
+                   "reportIssue!", "reportDbgIssue!", "reportEMatchIssue!")
+# Lean 4.36 syntaxes that take an interpolated string after other arguments, and the parser alias
+# that would define new ones. The scan cannot tell which string literal they apply to, so a
+# mainline file may not use them (`throwError` / `m!` cover the same messages).
+unclassifiable_interp_re = re.compile(
+    r"(?<![A-Za-z0-9_'!?.])(throwErrorAt|throwNamedErrorAt|throwNamedError|logNamedErrorAt"
+    r"|logNamedError|logNamedWarningAt|logNamedWarning|interpolatedStr)\b"
+    r"|(?<![A-Za-z0-9_'!?])(Macro\.trace|trace_goal|trace)\[")
+
+def _is_ident_char(c: str) -> bool:
+    return c.isalnum() or c in "_'!?."
+
+def _follows_interp_prefix(out) -> bool:
+    # `out` holds the code emitted so far, with comments already removed, so the previous token
+    # is found across whitespace and comments (`s! /- c -/ "{x}"` is interpolated too).
+    tail = []
+    seen = 0
+    for chunk in reversed(out):
+        tail.append(chunk)
+        seen += len(chunk.strip())
+        if seen > 24:
+            break
+    code = "".join(reversed(tail)).rstrip()
+    for p in INTERP_PREFIXES:
+        if code.endswith(p) and (len(code) == len(p) or not _is_ident_char(code[-len(p) - 1])):
+            return True
+    return False
+
+def _skip_block_comment(src: str, i: int, out) -> int:
+    # `src[i:i+2] == "/-"`; Lean block comments nest. Newlines are kept for line numbers.
     n = len(src)
-    block_depth = 0
-    in_str = False
-    while i < n:
-        if block_depth > 0:
-            if src[i:i+2] == "/-":
-                block_depth += 1
-                i += 2
-            elif src[i:i+2] == "-/":
-                block_depth -= 1
-                i += 2
-            else:
-                if src[i] == "\n":
-                    out.append("\n")
-                i += 1
-        elif in_str:
-            if src[i] == "\\" and i + 1 < n:
-                i += 2
-            elif src[i] == '"':
-                in_str = False
-                out.append('""')
-                i += 1
-            else:
-                if src[i] == "\n":
-                    out.append("\n")
-                i += 1
+    depth = 1
+    i += 2
+    while i < n and depth > 0:
+        if src.startswith("/-", i):
+            depth += 1
+            i += 2
+        elif src.startswith("-/", i):
+            depth -= 1
+            i += 2
         else:
-            if src[i:i+2] == "/-":
-                block_depth = 1
-                i += 2
-            elif src[i:i+2] == "--":
-                while i < n and src[i] != "\n":
-                    i += 1
-            elif src[i] == 'r':
-                prev = src[i - 1] if i > 0 else " "
-                j = i + 1
-                if not (prev.isalnum() or prev in "_'!?."):
-                    while j < n and src[j] == '#':
-                        j += 1
-                if not (prev.isalnum() or prev in "_'!?.") and j < n and src[j] == '"':
-                    raw_end = '"' + ('#' * (j - (i + 1)))
-                    out.append('""')
-                    i = j + 1
-                    while i < n and not src.startswith(raw_end, i):
-                        if src[i] == "\n":
-                            out.append("\n")
-                        i += 1
-                    if i < n:
-                        i += len(raw_end)
-                else:
-                    out.append(src[i])
-                    i += 1
-            elif src[i] == '"':
-                in_str = True
+            if src[i] == "\n":
+                out.append("\n")
+            i += 1
+    return i
+
+def _lex_string(src: str, i: int, out, interp: bool) -> int:
+    # `src[i] == '"'`. The content is dropped (newlines kept). In an interpolated string, each
+    # `{...}` is lexed as code and emitted, so what it contains is scanned like any other code.
+    n = len(src)
+    out.append('"')
+    i += 1
+    while i < n:
+        c = src[i]
+        if c == "\\" and i + 1 < n:
+            if src[i + 1] == "\n":
+                out.append("\n")
+            i += 2
+        elif c == '"':
+            out.append('"')
+            return i + 1
+        elif interp and c == "{":
+            out.append("{")
+            i = _lex_code(src, i + 1, out, in_interp=True)
+        else:
+            if c == "\n":
+                out.append("\n")
+            i += 1
+    return i
+
+def _lex_code(src: str, i: int, out, in_interp: bool = False) -> int:
+    # Lex code from `i`, emitting it with comments and string contents removed. With `in_interp`,
+    # stop after the `}` that closes the enclosing interpolation and return the index after it.
+    n = len(src)
+    depth = 0
+    while i < n:
+        c = src[i]
+        if src.startswith("/-", i):
+            i = _skip_block_comment(src, i, out)
+        elif src.startswith("--", i):
+            while i < n and src[i] != "\n":
                 i += 1
-            elif src[i] == "'":
-                prev = src[i - 1] if i > 0 else " "
-                m = None if (prev.isalnum() or prev in "_'!?") else CHAR_LIT_RE.match(src, i)
-                if m:
-                    out.append("' '")
-                    i = m.end()
-                else:
-                    out.append(src[i])
+        elif c == "r" and not (i > 0 and _is_ident_char(src[i - 1])):
+            j = i + 1
+            while j < n and src[j] == "#":
+                j += 1
+            if j < n and src[j] == '"':
+                raw_end = '"' + ("#" * (j - (i + 1)))
+                out.append('""')
+                i = j + 1
+                while i < n and not src.startswith(raw_end, i):
+                    if src[i] == "\n":
+                        out.append("\n")
                     i += 1
+                if i < n:
+                    i += len(raw_end)
             else:
-                out.append(src[i])
+                out.append(c)
                 i += 1
+        elif c == '"':
+            i = _lex_string(src, i, out, _follows_interp_prefix(out))
+        elif c == "'":
+            prev = src[i - 1] if i > 0 else " "
+            m = None if _is_ident_char(prev) and prev != "." else CHAR_LIT_RE.match(src, i)
+            if m:
+                out.append("' '")
+                i = m.end()
+            else:
+                out.append(c)
+                i += 1
+        elif in_interp and c == "{":
+            depth += 1
+            out.append(c)
+            i += 1
+        elif in_interp and c == "}":
+            out.append(c)
+            i += 1
+            if depth == 0:
+                return i
+            depth -= 1
+        else:
+            out.append(c)
+            i += 1
+    return i
+
+def strip_comments_and_strings(src: str) -> str:
+    # Remove nested block comments /- ... -/, line comments -- ..., the contents of string
+    # literals "..." and raw strings r#"..."#, and character literals such as '"' (which must NOT
+    # open a string: before the 2026-11-26 review a quote character literal hid everything up to
+    # the next quote from this scan). The code inside an interpolated string's `{...}` is kept.
+    out = []
+    _lex_code(src, 0, out)
     return "".join(out)
 
 mainline_files = []
@@ -447,6 +511,10 @@ for lf in mainline_files:
         for m in set_option_re.finditer(line):
             if m.group(1) not in ALLOWED_OPTIONS:
                 errors.append(f"{lf}:{lineno}: option '{m.group(1)}' is not in the mainline allowlist")
+        for m in unclassifiable_interp_re.finditer(line):
+            errors.append(
+                f"{lf}:{lineno}: forbidden form '{m.group(1) or m.group(2)}' (takes an interpolated "
+                "string the hygiene scan cannot locate; use throwError or s!/m!)")
     for lineno, line in enumerate(raw.splitlines(), 1):
         m = raw_escape_re.search(line)
         if m:
