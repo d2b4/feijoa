@@ -1251,16 +1251,19 @@ example :
 example :
     ∀ (src : String) (pos : Feijoa.LSP.LspPos) (tok : String),
       Feijoa.LSP.tokenAtPosition src pos = some tok →
-      ∃ line toks s t,
+      ∃ line toks s,
         (Feijoa.LSP.splitLines src)[pos.line]? = some line ∧
         Feijoa.Frontend.V2.lexV2Chars line.toList = .ok toks ∧
         s ∈ Feijoa.LSP.lineIdentSpans toks ∧
         s.text = tok ∧
-        t ∈ toks ∧
-        Feijoa.LSP.identTokWidth t.kind > 0 ∧
-        t.span.col > 0 ∧
-        t.span.col - 1 ≤ pos.character ∧
-        pos.character < (t.span.col - 1) + Feijoa.LSP.identTokWidth t.kind :=
+        s.startCol ≤ pos.character ∧
+        pos.character < s.endCol ∧
+        (∀ col, s.startCol ≤ col → col < s.endCol →
+          ∃ t ∈ toks,
+            Feijoa.LSP.identTokWidth t.kind > 0 ∧
+            t.span.col > 0 ∧
+            t.span.col - 1 ≤ col ∧
+            col < (t.span.col - 1) + Feijoa.LSP.identTokWidth t.kind) :=
   @Feijoa.LSP.tokenAtPosition_from_lex
 
 example :
