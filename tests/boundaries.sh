@@ -630,4 +630,75 @@ assert t8192 < 1.0, f"D17 --fuel 8192 exceeded 1s: {t8192:.3f}s (t32={t32:.3f}s)
 assert t8192 <= 3.0 * t32 + 0.05, f"D17 check time grew with fuel: t32={t32:.3f}s, t8192={t8192:.3f}s"
 PY
 
+echo "  -> [Issue #23] Explicit --bin or FEIJOA_BIN fails closed naming the path instead of falling back"
+missing_bin="$scratch/nonexistent/feijoa"
+nonexec_bin="$scratch/not-exec-feijoa"
+printf '#!/bin/sh\nexit 0\n' > "$nonexec_bin"
+chmod -x "$nonexec_bin"
+set +e
+python3 tools/feijoa-lsp-ctl.py --bin "$missing_bin" check "$scratch/parity/Good.fj" > "$scratch/bin-missing.out" 2> "$scratch/bin-missing.err"
+rc_bin_missing=$?
+FEIJOA_BIN="$missing_bin" python3 tools/feijoa-lsp-ctl.py check "$scratch/parity/Good.fj" > "$scratch/env-missing.out" 2> "$scratch/env-missing.err"
+rc_env_missing=$?
+python3 tools/feijoa-lsp-ctl.py --bin "$nonexec_bin" check "$scratch/parity/Good.fj" > "$scratch/bin-nonexec.out" 2> "$scratch/bin-nonexec.err"
+rc_bin_nonexec=$?
+python3 tools/feijoa-lsp-ctl.py --bin "" check "$scratch/parity/Good.fj" > "$scratch/bin-empty.out" 2> "$scratch/bin-empty.err"
+rc_bin_empty=$?
+set -e
+[[ "$rc_bin_missing" -eq 2 ]] && grep -qF "$missing_bin" "$scratch/bin-missing.err" \
+  || fail "--bin missing path must fail with exit 2 naming the path (rc=$rc_bin_missing): $(cat "$scratch/bin-missing.err")"
+[[ "$rc_env_missing" -eq 2 ]] && grep -qF "$missing_bin" "$scratch/env-missing.err" \
+  || fail "FEIJOA_BIN missing path must fail with exit 2 naming the path (rc=$rc_env_missing): $(cat "$scratch/env-missing.err")"
+[[ "$rc_bin_nonexec" -eq 2 ]] && grep -qF "$nonexec_bin" "$scratch/bin-nonexec.err" \
+  || fail "--bin non-executable file must fail with exit 2 naming the path (rc=$rc_bin_nonexec): $(cat "$scratch/bin-nonexec.err")"
+[[ "$rc_bin_empty" -eq 2 ]] \
+  || fail "--bin empty string must fail closed with exit 2 (rc=$rc_bin_empty): $(cat "$scratch/bin-empty.err")"
+# Explicit valid --bin overrides a broken FEIJOA_BIN.
+FEIJOA_BIN="$missing_bin" python3 - "$feijoa_bin" <<'PY' || fail "valid explicit --bin must take precedence over broken FEIJOA_BIN"
+import os, sys
+sys.path.insert(0, "tools")
+import feijoa_lsp_client as c
+got = c.find_feijoa_binary(sys.argv[1])
+assert got == os.path.abspath(sys.argv[1]), got
+PY
+
+echo "  -> [Issues #24 & #25] LSP percent-encodes file:// URIs (space, é, %41) and ignores words inside -- comments"
+uri_dir="$scratch/sp ace é/pct%41x"
+mkdir -p "$uri_dir/root/Lib" "$uri_dir/proj"
+printf 'module Lib.Base\n\ndef v : Nat := zero\n' > "$uri_dir/root/Lib/Base.fj"
+cat > "$uri_dir/proj/Client.fj" <<'FJ'
+module Client
+
+import Lib.Base
+
+-- note: Lib.Base.v is documented here
+def w : Nat := Lib.Base.v
+FJ
+python3 - "$feijoa_bin" "$uri_dir/root" "$uri_dir/proj/Client.fj" "$uri_dir/root/Lib/Base.fj" <<'PY' || fail "LSP URI percent-encoding or comment exclusion failed"
+import pathlib, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+binary, root_dir, client_file, base_file = sys.argv[1:5]
+expected_uri = pathlib.Path(base_file).resolve().as_uri()
+s = FeijoaLspSession(root_dir=root_dir, fallback_dir=str(pathlib.Path(client_file).parent), feijoa_bin=binary)
+try:
+    chk = s.check(client_file)
+    assert chk["ok"], chk
+    # Issue #24: go-to-definition on `Lib.Base.v` (1-based line 6, col 25) returns RFC 3986 URI == Path.as_uri()
+    defn = s.definition(client_file, 6, 25)
+    loc = defn.get("location")
+    assert loc is not None and loc.get("uri") == expected_uri, (defn, expected_uri)
+    assert loc.get("file") == str(pathlib.Path(base_file).resolve()), (loc, base_file)
+    hov_code = s.hover(client_file, 6, 25)
+    assert hov_code.get("markdown") and "Lib.Base.v" in hov_code["markdown"], hov_code
+    # Issue #25: hover and definition on `Lib.Base.v` inside `--` comment (1-based line 5, col 18) return None
+    hov_cmt = s.hover(client_file, 5, 18)
+    def_cmt = s.definition(client_file, 5, 18)
+    assert hov_cmt.get("markdown") is None, f"expected no hover inside -- comment, got {hov_cmt}"
+    assert def_cmt.get("location") is None, f"expected no definition inside -- comment, got {def_cmt}"
+finally:
+    s.close()
+PY
+
 echo "  -> Boundary and parity tests PASSED."

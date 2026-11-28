@@ -375,4 +375,114 @@ private def libSrcChanged : String :=
   isLikelyInByBlock s4 ⟨1, 10⟩ == false &&
   isLikelyInByBlock s5 ⟨0, 15⟩ == false
 
+/-! ## 7. RFC 3986 URI Percent-Encoding & Round-Trip Tests (Issues #24, #29(1)) -/
+
+#guard filePathToUri (System.FilePath.mk "/tmp/sp ace é/Prelude.fj") ==
+  "file:///tmp/sp%20ace%20%C3%A9/Prelude.fj"
+#guard filePathToUri (System.FilePath.mk "/tmp/pct%41x/X.fj") ==
+  "file:///tmp/pct%2541x/X.fj"
+#guard filePathToUri (System.FilePath.mk "/tmp/100%25/X.fj") ==
+  "file:///tmp/100%2525/X.fj"
+#guard
+  let paths := [
+    "/tmp/plain/X.fj",
+    "/tmp/sp ace é/X.fj",
+    "/tmp/pct%41x/X.fj",
+    "/tmp/100%25/X.fj",
+    "/tmp/a#b?c[d]/X.fj"
+  ]
+  paths.all fun p =>
+    (uriToFilePath (filePathToUri (System.FilePath.mk p))).toString == p
+
+/-! ## 8. Lexer-Backed `tokenAtPosition` & Comment Exclusion (Issues #25, #29(5)) -/
+
+#guard tokenAtPosition "-- note: v is here" ⟨0, 9⟩ == none
+#guard tokenAtPosition "def w : Nat := v -- note: v" ⟨0, 15⟩ == some "v"
+#guard tokenAtPosition "def w : Nat := v -- note: v" ⟨0, 26⟩ == none
+#guard tokenAtPosition "V2.Prelude.ua.{u} ?h" ⟨0, 0⟩ == some "V2.Prelude.ua"
+#guard tokenAtPosition "V2.Prelude.ua.{u} ?h" ⟨0, 12⟩ == some "V2.Prelude.ua"
+#guard tokenAtPosition "V2.Prelude.ua.{u} ?h" ⟨0, 15⟩ == some "u"
+#guard tokenAtPosition "V2.Prelude.ua.{u} ?h" ⟨0, 18⟩ == some "?h"
+#guard tokenAtPosition "V2.Prelude.ua.{u} ?h" ⟨0, 19⟩ == some "?h"
+#guard tokenAtPosition "V2.Prelude.ua.{u} ?h" ⟨0, 20⟩ == none
+
+-- Live LSP server: hover and go-to-definition inside a `--` comment return `null`, while code resolves.
+#guard
+  let uri := "file:///ws/CommentTest.fj"
+  let src :=
+    "module CommentTest\n\n" ++
+    "def v : Nat := zero\n\n" ++
+    "-- note: v is not used below\n" ++
+    "def w : Nat := v -- trailing v\n"
+  let st0 := mkInit (initServerState 128)
+  let (st1, outOpen) := handleMessage emptyDiskMap st0 (mkDidOpen uri 1 src)
+  let openOk := diagCount outOpen == some 0
+  -- Line 4 (`-- note: v is not used below`), col 9 is `v` inside full-line comment → `null`
+  let (_, outHovCmt) := handleMessage emptyDiskMap st1
+    (mkReq 30 "textDocument/hover" (.obj [
+      ("textDocument", .obj [("uri", .str uri)]),
+      ("position", .obj [("line", .int 4), ("character", .int 9)])
+    ]))
+  let (_, outDefCmt) := handleMessage emptyDiskMap st1
+    (mkReq 31 "textDocument/definition" (.obj [
+      ("textDocument", .obj [("uri", .str uri)]),
+      ("position", .obj [("line", .int 4), ("character", .int 9)])
+    ]))
+  -- Line 5 (`def w : Nat := v -- trailing v`), col 29 is `v` in trailing comment → `null`
+  let (_, outHovTrail) := handleMessage emptyDiskMap st1
+    (mkReq 32 "textDocument/hover" (.obj [
+      ("textDocument", .obj [("uri", .str uri)]),
+      ("position", .obj [("line", .int 5), ("character", .int 29)])
+    ]))
+  -- Line 5, col 15 is `v` in code → resolves to `CommentTest.v` and jumps to line 2
+  let (_, outHovCode) := handleMessage emptyDiskMap st1
+    (mkReq 33 "textDocument/hover" (.obj [
+      ("textDocument", .obj [("uri", .str uri)]),
+      ("position", .obj [("line", .int 5), ("character", .int 15)])
+    ]))
+  let (_, outDefCode) := handleMessage emptyDiskMap st1
+    (mkReq 34 "textDocument/definition" (.obj [
+      ("textDocument", .obj [("uri", .str uri)]),
+      ("position", .obj [("line", .int 5), ("character", .int 15)])
+    ]))
+  let isNull (out : List JsonVal) : Bool :=
+    match out with
+    | [r] => match r.getField? "result" with | some .null => true | _ => false
+    | _ => false
+  let hovCodeOk := match outHovCode with
+    | [r] => match r.getField? "result" >>= (·.getField? "contents") >>= (·.getStr? "value") with
+             | some md => (md.splitOn "CommentTest.v").length > 1
+             | none => false
+    | _ => false
+  let defCodeOk := match outDefCode with
+    | [r] => match r.getField? "result" with
+             | some loc =>
+                 loc.getStr? "uri" == some uri &&
+                 (loc.getField? "range" >>= (·.getField? "start") >>= (·.getNat? "line")) == some 2
+             | none => false
+    | _ => false
+  openOk && isNull outHovCmt && isNull outDefCmt && isNull outHovTrail && hovCodeOk && defCodeOk
+
+/-! ## 9. Fast Module-Header Reader Agreement Tests (Issue #29(2)) -/
+
+#guard
+  let headerCases : List String := [
+    "module A.B\n", "module A . B\n", "module--c\nA\n", "module A.B -- c\n", "module A.B.\n",
+    "module A..B\n", "module A\nimport B\n", "  module A\n", "module 1A\n", "module A.1\n",
+    "module A B\n", "module A.B x\n", "module\tA\n", "module\r\nA\n", "-- c\nmodule A\n",
+    "module A_b'\n", "module A.b\n", "module A /- x -/\n", "module A.B.{u}\n", "module A;\n",
+    "module A\ndef x : Nat := zero\n", "module A\n\ndef broken\n", "moduleA\n", "module A.B.C\n",
+    "module A.def\n", "module def\n"
+  ]
+  headerCases.all (fun s =>
+    match Feijoa.Frontend.V2.parseV2Chars s.toList with
+    | .ok m =>
+        let expected := modNameToPath m.name
+        extractModulePathQuick s == some expected && headerModulePath s == some expected
+    | .error _ => true) &&
+  extractModulePathQuick "module A\n\ndef broken\n" == some "A" &&
+  extractModulePathQuick "module 1A\n" == none &&
+  extractModulePathQuick "module A.1\n" == none &&
+  extractModulePathQuick "module A.def\n" == none
+
 end Feijoa.LSP.Tests
