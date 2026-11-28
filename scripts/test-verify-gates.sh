@@ -191,6 +191,7 @@ with tempfile.TemporaryDirectory() as tmp:
         'def interpOk : String := s!"dims: {String.intercalate ", " ["sorry", "partial"]}"\n'
         "def interpEsc : String := s!\"\\{ {'}'} {s!\"{\"opaque\"}\"}\"\n"
         'def braceOk : String := "{" ++ "}" ++ "x{y"\n'
+        'def «x y» : Nat := 1\ndef useXY : Nat := «x y» + 1\ndef msgXY : String := s!"{«x y»}"\n'
         "set_option maxHeartbeats 400000 in\n"
         "theorem ok'' : 0 = 0 := rfl\n"
     )
@@ -254,6 +255,15 @@ with tempfile.TemporaryDirectory() as tmp:
         # The code inside `{...}` is scanned like any other code.
         ("skipKernelTC",
          'def s : String := s!"{(set_option debug.skipKernelTC true in 1)}"\n'),
+        # PR #42 review: a block comment separates tokens, and an escaped identifier `«...»` may
+        # contain quotes, braces and comment markers.
+        ("forbidden keyword 'sorry'",
+         'def t1 : String := id/-c-/s!"{"\\""}"\ntheorem bad : False := sorry\ndef u : String := "x"\n'),
+        ("forbidden keyword 'sorry'", 'theorem t5 : False := id/-c-/sorry\n'),
+        ("forbidden keyword 'sorry'",
+         'def «"» : Nat := 1\ntheorem bad : False := sorry\ndef «" » : Nat := 2\n'),
+        ("skipKernelTC",
+         'def t3 : String := s!"{let «}» := 1; (set_option debug.skipKernelTC true in 1)}"\n'),
         # Consumers whose interpolated string is not next to the keyword are refused.
         ("forbidden form 'throwErrorAt'",
          'def bad (ref : Syntax) : MetaM Unit := throwErrorAt ref "{"--"}"\n'),

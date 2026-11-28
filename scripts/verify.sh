@@ -347,10 +347,12 @@ def _follows_interp_prefix(out) -> bool:
     return False
 
 def _skip_block_comment(src: str, i: int, out) -> int:
-    # `src[i:i+2] == "/-"`; Lean block comments nest. Newlines are kept for line numbers.
+    # `src[i:i+2] == "/-"`; Lean block comments nest. A comment separates tokens, so it is replaced
+    # by a space (`id/-c-/sorry` is `id sorry`, not `idsorry`); newlines are kept for line numbers.
     n = len(src)
     depth = 1
     i += 2
+    out.append(" ")
     while i < n and depth > 0:
         if src.startswith("/-", i):
             depth += 1
@@ -417,6 +419,20 @@ def _lex_code(src: str, i: int, out, in_interp: bool = False) -> int:
             else:
                 out.append(c)
                 i += 1
+        elif c == "«":
+            # An escaped identifier `«...»` may contain any character but `»`, including quotes,
+            # braces and comment markers, none of which is a delimiter there (`def «"» := 1` and
+            # `s!"{let «}» := 1; ...}"` are valid Lean). Its word characters are kept, so the regexes
+            # still see the words in it; everything else becomes a space. The identifier ends at
+            # `»` (`«a»b` is two tokens). Without a closing `»`, `«` is an ordinary character.
+            j = src.find("»", i + 1)
+            if j < 0:
+                out.append(c)
+                i += 1
+            else:
+                body = src[i + 1:j]
+                out.append("«" + "".join(ch if (ch.isalnum() or ch in "_.\n") else " " for ch in body) + "»")
+                i = j + 1
         elif c == '"':
             i = _lex_string(src, i, out, _follows_interp_prefix(out))
         elif c == "'":
