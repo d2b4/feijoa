@@ -224,7 +224,7 @@ private def elabDepModulesWithGlobals (fuel : Nat) :
 /-- Check dependency modules (`deps`) end-to-end and return verified `(v1Deps, metaEnv, globals, checkState)`. -/
 private def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
     Except V2FrontErr (List SModule × V2MetaEnv × List GlobalInfo × CheckState) := do
-  let (v1Deps, globalsDeps) ← (elabDepModulesWithGlobals (fuel + 512) [] deps).mapError V2FrontErr.elabErr
+  let (v1Deps, globalsDeps) ← (elabDepModulesWithGlobals fuel [] deps).mapError V2FrontErr.elabErr
   let metaEnvDeps ← (checkV2ModsMatches fuel [] deps v1Deps).mapError (fun e => V2FrontErr.certErr (.valErr e))
   let stDeps ← (checkModList fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
   .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps)
@@ -249,7 +249,7 @@ private def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impMods : Lis
   | globals, metaEnv, st, [], revCks =>
       .allOk revCks.reverse globals metaEnv st
   | globals, metaEnv, st, d :: rest, revCks =>
-      match elabV2Decl (fuel + 512) curMod impMods globals d with
+      match elabV2Decl fuel curMod impMods globals d with
       | .error e =>
           .failed revCks.reverse globals st (d :: rest) (.elabErr e)
       | .ok (sd, gi) =>
@@ -459,7 +459,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   -- Collect live cubical goals when failing on `?h` holes or unfinished `by { ... }`
                   let (goals, diags) :=
                     if isHoleOrOpenGoalErr ferr then
-                      match inspectV2DeclsGoals (stAfterDeps.fuel + 512) rootMod.name rootImps globalsAtFail failedAndRest with
+                      match inspectV2DeclsGoals stAfterDeps.fuel rootMod.name rootImps globalsAtFail failedAndRest with
                       | .ok (gs, _) =>
                           if gs.isEmpty then ([], [lspDiagOfCli (diagnosticOfV2FrontErr ferr)])
                           else (gs, gs.map lspDiagOfGoal)

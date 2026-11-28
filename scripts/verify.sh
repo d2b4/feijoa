@@ -191,6 +191,10 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.scofAlphaEq_complete",
     "Feijoa.Frontend.V2.pickFreshGenName_fresh",
     "Feijoa.Frontend.V2.pickFreshWildName_fresh",
+    # V2 elaborator fuel monotonicity (Issue #21)
+    "Feijoa.Frontend.V2.zonkLvl_mono",
+    "Feijoa.Frontend.V2.zonk_mono",
+    "Feijoa.Frontend.V2.eWhnf_mono",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

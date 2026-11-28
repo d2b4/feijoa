@@ -1403,31 +1403,70 @@ def countSolvedMetas (st : ElabState) : Nat :=
 def countSolvedLvlMetas (st : ElabState) : Nat :=
   st.lvlMetas.foldl (fun acc p => if p.2.isSome then acc + 1 else acc) 0
 
-def zonkLvl (fuel : Nat) (st : ElabState) (l : ELvl) : ELvl :=
-  match fuel with
-  | 0 => l.norm
-  | fuel + 1 =>
-      let rec go : ELvl → ELvl
-        | .zero => .zero
-        | .lparam x => .lparam x
-        | .succ a => .succ (go a)
-        | .lmax a b => ELvl.mkLMax (go a) (go b)
-        | .lmeta id =>
-            match lookupLvlMeta st id with
-            | some (some sol) => zonkLvl fuel st sol
-            | _ => .lmeta id
-      (go l).norm
+/-- Result of a fuel-bounded `V2` front-end loop (`Issue #21`).
+    Separating `.outOfFuel` at the type level prevents any caller from silently
+    treating budget exhaustion as a completed normalization or unification result. -/
+inductive BudgetRes (α : Type) where
+  | ok (val : α)
+  | outOfFuel
+  deriving Repr, DecidableEq
 
-def ELeaf.zonk (st : ElabState) : ELeaf → ELeaf
-  | .u l => .u (zonkLvl 8 st l)
-  | .cEmpty l => .cEmpty (zonkLvl 8 st l)
-  | .cUnit l => .cUnit (zonkLvl 8 st l)
-  | .cBool l => .cBool (zonkLvl 8 st l)
-  | .cNat l => .cNat (zonkLvl 8 st l)
-  | .cS1 l => .cS1 (zonkLvl 8 st l)
-  | .cU l j => .cU (zonkLvl 8 st l) (zonkLvl 8 st j)
-  | .gvar m? nm ls => .gvar m? nm (ls.map (zonkLvl 8 st))
-  | other => other
+namespace BudgetRes
+
+def bind {α β : Type} : BudgetRes α → (α → BudgetRes β) → BudgetRes β
+  | .ok a, f => f a
+  | .outOfFuel, _ => .outOfFuel
+
+def map {α β : Type} (f : α → β) : BudgetRes α → BudgetRes β
+  | .ok a => .ok (f a)
+  | .outOfFuel => .outOfFuel
+
+def toExcept {α : Type} (mod : ModName) (decl : Name) (sp : Span) :
+    BudgetRes α → Except V2ElabErr α
+  | .ok a => .ok a
+  | .outOfFuel => .error (.outOfFuel mod decl sp)
+
+def getD {α : Type} (fallback : α) : BudgetRes α → α
+  | .ok a => a
+  | .outOfFuel => fallback
+
+def seqList {α : Type} : List (BudgetRes α) → BudgetRes (List α)
+  | [] => .ok []
+  | r :: rs => r.bind fun x => (seqList rs).map (x :: ·)
+
+end BudgetRes
+
+instance : Monad BudgetRes where
+  pure := BudgetRes.ok
+  bind := BudgetRes.bind
+
+def zonkLvlStep (expand : ELvl → BudgetRes ELvl) (st : ElabState) : ELvl → BudgetRes ELvl
+  | .zero => .ok .zero
+  | .lparam x => .ok (.lparam x)
+  | .succ a => (zonkLvlStep expand st a).map .succ
+  | .lmax a b =>
+      (zonkLvlStep expand st a).bind fun a' =>
+        (zonkLvlStep expand st b).map fun b' => ELvl.mkLMax a' b'
+  | .lmeta id =>
+      match lookupLvlMeta st id with
+      | some (some sol) => expand sol
+      | _ => .ok (.lmeta id)
+
+def zonkLvl (fuel : Nat) (st : ElabState) (l : ELvl) : BudgetRes ELvl :=
+  match fuel with
+  | 0 => (zonkLvlStep (fun _ => .outOfFuel) st l).map ELvl.norm
+  | fuel + 1 => (zonkLvlStep (zonkLvl fuel st) st l).map ELvl.norm
+
+def ELeaf.zonk (fuel : Nat) (st : ElabState) : ELeaf → BudgetRes ELeaf
+  | .u l => (zonkLvl fuel st l).map .u
+  | .cEmpty l => (zonkLvl fuel st l).map .cEmpty
+  | .cUnit l => (zonkLvl fuel st l).map .cUnit
+  | .cBool l => (zonkLvl fuel st l).map .cBool
+  | .cNat l => (zonkLvl fuel st l).map .cNat
+  | .cS1 l => (zonkLvl fuel st l).map .cS1
+  | .cU l j => (zonkLvl fuel st l).bind fun l' => (zonkLvl fuel st j).map (.cU l')
+  | .gvar m? nm ls => (BudgetRes.seqList (ls.map (zonkLvl fuel st))).map (fun ls' => .gvar m? nm ls')
+  | other => .ok other
 
 def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Option ETm := none) :
     ElabState × ETm :=
@@ -1439,79 +1478,98 @@ def freshMeta (st : ElabState) (d : Nat) (Φ : List ECof) (n : Nat) (ty? : Optio
 
 /-- One structural pass unfolding solved metavariables across unbounded AST depth;
     calls `expand` only when a solved meta body itself may contain chained metas. -/
-def zonkStep (expand : ETm → ETm) (st : ElabState) : ETm → ETm
-  | .leaf l => .leaf (l.zonk st)
-  | .lvar idx => .lvar idx
-  | .loop r => .loop r
-  | .merid a r => .merid (zonkStep expand st a) r
-  | .squash x y r => .squash (zonkStep expand st x) (zonkStep expand st y) r
-  | .unOp op a => .unOp op (zonkStep expand st a)
-  | .binOp op a b => .binOp op (zonkStep expand st a) (zonkStep expand st b)
-  | .pi m x A B => .pi m x (zonkStep expand st A) (zonkStep expand st B)
-  | .sigma x A B => .sigma x (zonkStep expand st A) (zonkStep expand st B)
-  | .pathP i A a0 a1 => .pathP i (zonkStep expand st A) (zonkStep expand st a0) (zonkStep expand st a1)
-  | .cPi x a b => .cPi x (zonkStep expand st a) (zonkStep expand st b)
-  | .cSigma x a b => .cSigma x (zonkStep expand st a) (zonkStep expand st b)
-  | .cPathP i a a0 a1 => .cPathP i (zonkStep expand st a) (zonkStep expand st a0) (zonkStep expand st a1)
-  | .id A a0 a1 => .id (zonkStep expand st A) (zonkStep expand st a0) (zonkStep expand st a1)
-  | .cId a a0 a1 => .cId (zonkStep expand st a) (zonkStep expand st a0) (zonkStep expand st a1)
-  | .idIn φ p => .idIn φ (zonkStep expand st p)
-  | .lam x A b => .lam x (zonkStep expand st A) (zonkStep expand st b)
-  | .plam i b => .plam i (zonkStep expand st b)
-  | .papp p r => .papp (zonkStep expand st p) r
-  | .split φ a ψ b => .split φ (zonkStep expand st a) ψ (zonkStep expand st b)
-  | .glue φ T e B => .glue φ (zonkStep expand st T) (zonkStep expand st e) (zonkStep expand st B)
-  | .cGlue φ a e b => .cGlue φ (zonkStep expand st a) (zonkStep expand st e) (zonkStep expand st b)
-  | .glueTm φ T e u B a =>
-      .glueTm φ (zonkStep expand st T) (zonkStep expand st e) (zonkStep expand st u)
-        (zonkStep expand st B) (zonkStep expand st a)
-  | .unglue φ e B g => .unglue φ (zonkStep expand st e) (zonkStep expand st B) (zonkStep expand st g)
-  | .com i A r r' φ j u b =>
-      .com i (zonkStep expand st A) r r' φ j (zonkStep expand st u) (zonkStep expand st b)
-  | .fhcom A r r' φ j u b =>
-      .fhcom (zonkStep expand st A) r r' φ j (zonkStep expand st u) (zonkStep expand st b)
-  | .coe i A r r' b => .coe i (zonkStep expand st A) r r' (zonkStep expand st b)
-  | .coeSusp i A r r' b => .coeSusp i (zonkStep expand st A) r r' (zonkStep expand st b)
-  | .coeTrunc i A r r' b => .coeTrunc i (zonkStep expand st A) r r' (zonkStep expand st b)
-  | .coeId i A a0 a1 r r' b =>
-      .coeId i (zonkStep expand st A) (zonkStep expand st a0) (zonkStep expand st a1) r r' (zonkStep expand st b)
-  | .hcom A r r' φ j u b =>
-      .hcom (zonkStep expand st A) r r' φ j (zonkStep expand st u) (zonkStep expand st b)
-  | .emptyRec x C u => .emptyRec x (zonkStep expand st C) (zonkStep expand st u)
-  | .boolRec x C u u0 u1 =>
-      .boolRec x (zonkStep expand st C) (zonkStep expand st u) (zonkStep expand st u0) (zonkStep expand st u1)
-  | .natRec x C z0 k r s u =>
-      .natRec x (zonkStep expand st C) (zonkStep expand st z0) k r (zonkStep expand st s) (zonkStep expand st u)
-  | .sumRec x C a u0 b v u =>
-      .sumRec x (zonkStep expand st C) a (zonkStep expand st u0) b (zonkStep expand st v) (zonkStep expand st u)
-  | .listRec x C z0 h t' r col xs =>
-      .listRec x (zonkStep expand st C) (zonkStep expand st z0) h t' r
-        (zonkStep expand st col) (zonkStep expand st xs)
-  | .s1Rec x C b i l sc =>
-      .s1Rec x (zonkStep expand st C) (zonkStep expand st b) i (zonkStep expand st l) (zonkStep expand st sc)
-  | .suspRec x C nT sT a i m sc =>
-      .suspRec x (zonkStep expand st C) (zonkStep expand st nT) (zonkStep expand st sT) a i
-        (zonkStep expand st m) (zonkStep expand st sc)
-  | .truncRec x C a f sq sc =>
-      .truncRec x (zonkStep expand st C) a (zonkStep expand st f) (zonkStep expand st sq) (zonkStep expand st sc)
-  | .idRec y p C A a0 d e =>
-      .idRec y p (zonkStep expand st C) (zonkStep expand st A) (zonkStep expand st a0)
-        (zonkStep expand st d) (zonkStep expand st e)
-  | .emeta id ds ts =>
-      let ts' := ts.map (zonkStep expand st)
+def zonkStep (expand : ETm → BudgetRes ETm) (lvlFuel : Nat) (st : ElabState) : ETm → BudgetRes ETm
+  | .leaf l => (l.zonk lvlFuel st).map .leaf
+  | .lvar idx => .ok (.lvar idx)
+  | .loop r => .ok (.loop r)
+  | .merid a r => (zonkStep expand lvlFuel st a).map fun a' => .merid a' r
+  | .squash x y r => do
+      return .squash (← zonkStep expand lvlFuel st x) (← zonkStep expand lvlFuel st y) r
+  | .unOp op a => (zonkStep expand lvlFuel st a).map (.unOp op)
+  | .binOp op a b => do
+      return .binOp op (← zonkStep expand lvlFuel st a) (← zonkStep expand lvlFuel st b)
+  | .pi m x A B => do
+      return .pi m x (← zonkStep expand lvlFuel st A) (← zonkStep expand lvlFuel st B)
+  | .sigma x A B => do
+      return .sigma x (← zonkStep expand lvlFuel st A) (← zonkStep expand lvlFuel st B)
+  | .pathP i A a0 a1 => do
+      return .pathP i (← zonkStep expand lvlFuel st A) (← zonkStep expand lvlFuel st a0) (← zonkStep expand lvlFuel st a1)
+  | .cPi x a b => do
+      return .cPi x (← zonkStep expand lvlFuel st a) (← zonkStep expand lvlFuel st b)
+  | .cSigma x a b => do
+      return .cSigma x (← zonkStep expand lvlFuel st a) (← zonkStep expand lvlFuel st b)
+  | .cPathP i a a0 a1 => do
+      return .cPathP i (← zonkStep expand lvlFuel st a) (← zonkStep expand lvlFuel st a0) (← zonkStep expand lvlFuel st a1)
+  | .id A a0 a1 => do
+      return .id (← zonkStep expand lvlFuel st A) (← zonkStep expand lvlFuel st a0) (← zonkStep expand lvlFuel st a1)
+  | .cId a a0 a1 => do
+      return .cId (← zonkStep expand lvlFuel st a) (← zonkStep expand lvlFuel st a0) (← zonkStep expand lvlFuel st a1)
+  | .idIn φ p => (zonkStep expand lvlFuel st p).map (.idIn φ)
+  | .lam x A b => do
+      return .lam x (← zonkStep expand lvlFuel st A) (← zonkStep expand lvlFuel st b)
+  | .plam i b => (zonkStep expand lvlFuel st b).map (.plam i)
+  | .papp p r => (zonkStep expand lvlFuel st p).map fun p' => .papp p' r
+  | .split φ a ψ b => do
+      return .split φ (← zonkStep expand lvlFuel st a) ψ (← zonkStep expand lvlFuel st b)
+  | .glue φ T e B => do
+      return .glue φ (← zonkStep expand lvlFuel st T) (← zonkStep expand lvlFuel st e) (← zonkStep expand lvlFuel st B)
+  | .cGlue φ a e b => do
+      return .cGlue φ (← zonkStep expand lvlFuel st a) (← zonkStep expand lvlFuel st e) (← zonkStep expand lvlFuel st b)
+  | .glueTm φ T e u B a => do
+      return .glueTm φ (← zonkStep expand lvlFuel st T) (← zonkStep expand lvlFuel st e) (← zonkStep expand lvlFuel st u)
+        (← zonkStep expand lvlFuel st B) (← zonkStep expand lvlFuel st a)
+  | .unglue φ e B g => do
+      return .unglue φ (← zonkStep expand lvlFuel st e) (← zonkStep expand lvlFuel st B) (← zonkStep expand lvlFuel st g)
+  | .com i A r r' φ j u b => do
+      return .com i (← zonkStep expand lvlFuel st A) r r' φ j (← zonkStep expand lvlFuel st u) (← zonkStep expand lvlFuel st b)
+  | .fhcom A r r' φ j u b => do
+      return .fhcom (← zonkStep expand lvlFuel st A) r r' φ j (← zonkStep expand lvlFuel st u) (← zonkStep expand lvlFuel st b)
+  | .coe i A r r' b => do
+      return .coe i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
+  | .coeSusp i A r r' b => do
+      return .coeSusp i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
+  | .coeTrunc i A r r' b => do
+      return .coeTrunc i (← zonkStep expand lvlFuel st A) r r' (← zonkStep expand lvlFuel st b)
+  | .coeId i A a0 a1 r r' b => do
+      return .coeId i (← zonkStep expand lvlFuel st A) (← zonkStep expand lvlFuel st a0) (← zonkStep expand lvlFuel st a1) r r' (← zonkStep expand lvlFuel st b)
+  | .hcom A r r' φ j u b => do
+      return .hcom (← zonkStep expand lvlFuel st A) r r' φ j (← zonkStep expand lvlFuel st u) (← zonkStep expand lvlFuel st b)
+  | .emptyRec x C u => do
+      return .emptyRec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st u)
+  | .boolRec x C u u0 u1 => do
+      return .boolRec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st u) (← zonkStep expand lvlFuel st u0) (← zonkStep expand lvlFuel st u1)
+  | .natRec x C z0 k r s u => do
+      return .natRec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st z0) k r (← zonkStep expand lvlFuel st s) (← zonkStep expand lvlFuel st u)
+  | .sumRec x C a u0 b v u => do
+      return .sumRec x (← zonkStep expand lvlFuel st C) a (← zonkStep expand lvlFuel st u0) b (← zonkStep expand lvlFuel st v) (← zonkStep expand lvlFuel st u)
+  | .listRec x C z0 h t' r col xs => do
+      return .listRec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st z0) h t' r
+        (← zonkStep expand lvlFuel st col) (← zonkStep expand lvlFuel st xs)
+  | .s1Rec x C b i l sc => do
+      return .s1Rec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st b) i (← zonkStep expand lvlFuel st l) (← zonkStep expand lvlFuel st sc)
+  | .suspRec x C nT sT a i m sc => do
+      return .suspRec x (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st nT) (← zonkStep expand lvlFuel st sT) a i
+        (← zonkStep expand lvlFuel st m) (← zonkStep expand lvlFuel st sc)
+  | .truncRec x C a f sq sc => do
+      return .truncRec x (← zonkStep expand lvlFuel st C) a (← zonkStep expand lvlFuel st f) (← zonkStep expand lvlFuel st sq) (← zonkStep expand lvlFuel st sc)
+  | .idRec y p C A a0 d e => do
+      return .idRec y p (← zonkStep expand lvlFuel st C) (← zonkStep expand lvlFuel st A) (← zonkStep expand lvlFuel st a0)
+        (← zonkStep expand lvlFuel st d) (← zonkStep expand lvlFuel st e)
+  | .emeta id ds ts => do
+      let ts' ← BudgetRes.seqList (ts.map (zonkStep expand lvlFuel st))
       match lookupMeta st id with
       | some m =>
           match m.sol with
           | some sol => expand (sol.instSpine ds ts')
-          | none => .emeta id ds ts'
-      | none => .emeta id ds ts'
+          | none => .ok (.emeta id ds ts')
+      | none => .ok (.emeta id ds ts')
 
 /-- Unfold all solved metavariables in `t` across unbounded AST depth, bounding meta-chain
-    expansion depth by `fuel`. -/
-def zonk (fuel : Nat) (st : ElabState) (t : ETm) : ETm :=
+    expansion depth by `fuel` and reporting `.outOfFuel` if a solved chain exceeds `fuel`. -/
+def zonk (fuel : Nat) (st : ElabState) (t : ETm) : BudgetRes ETm :=
   match fuel with
-  | 0 => t
-  | fuel + 1 => zonkStep (zonk fuel st) st t
+  | 0 => zonkStep (fun _ => .outOfFuel) 0 st t
+  | fuel + 1 => zonkStep (zonk fuel st) (fuel + 1) st t
 
 /-! ## 6. Canonical `ETm → SExpr` Emission (Rejecting Any Unsolved Meta) -/
 
@@ -1528,41 +1586,43 @@ def ecofToSCof (dNames : List Name) : ECof → SCof
       let fresh := pickFreshAvoiding freshCofName dNames dNames.length
       .all fresh (ecofToSCof (fresh :: dNames) a)
 
-def eleafToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) :
+def eleafToSExpr (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) :
     ELeaf → Except V2ElabErr SExpr
   | .empty => .ok .empty | .unit => .ok .unit | .bool => .ok .bool | .nat => .ok .nat | .s1 => .ok .s1
-  | .u l => do return .u (← (zonkLvl 8 st l).toSLvl mod decl sp)
-  | .cEmpty l => do return .cEmpty (← (zonkLvl 8 st l).toSLvl mod decl sp)
-  | .cUnit l => do return .cUnit (← (zonkLvl 8 st l).toSLvl mod decl sp)
-  | .cBool l => do return .cBool (← (zonkLvl 8 st l).toSLvl mod decl sp)
-  | .cNat l => do return .cNat (← (zonkLvl 8 st l).toSLvl mod decl sp)
-  | .cS1 l => do return .cS1 (← (zonkLvl 8 st l).toSLvl mod decl sp)
+  | .u l => do return .u (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
+  | .cEmpty l => do return .cEmpty (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
+  | .cUnit l => do return .cUnit (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
+  | .cBool l => do return .cBool (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
+  | .cNat l => do return .cNat (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
+  | .cS1 l => do return .cS1 (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
   | .cU l j => do
-      return .cU (← (zonkLvl 8 st l).toSLvl mod decl sp) (← (zonkLvl 8 st j).toSLvl mod decl sp)
+      let l' ← (zonkLvl fuel st l).toExcept mod decl sp
+      let j' ← (zonkLvl fuel st j).toExcept mod decl sp
+      return .cU (← l'.toSLvl mod decl sp) (← j'.toSLvl mod decl sp)
   | .tt => .ok .tt | .true => .ok .true | .false => .ok .false | .zero => .ok .zero
   | .natLit k => .ok (.natLit k)
   | .nil => .ok .nil | .base => .ok .base | .north => .ok .north | .south => .ok .south | .abort => .ok .abort
   | .gvar none nm ls => do
-      let sls ← ls.mapM fun l => (zonkLvl 8 st l).toSLvl mod decl sp
+      let sls ← ls.mapM fun l => do (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp
       .ok (.var nm sls)
   | .gvar (some m) nm ls => do
-      let sls ← ls.mapM fun l => (zonkLvl 8 st l).toSLvl mod decl sp
+      let sls ← ls.mapM fun l => do (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp
       .ok (.qvar m nm sls)
 
 def eleafToSExprDisplay (st : ElabState) : ELeaf → SExpr
   | .empty => .empty | .unit => .unit | .bool => .bool | .nat => .nat | .s1 => .s1
-  | .u l => .u (zonkLvl 8 st l).toSLvlDisplay
-  | .cEmpty l => .cEmpty (zonkLvl 8 st l).toSLvlDisplay
-  | .cUnit l => .cUnit (zonkLvl 8 st l).toSLvlDisplay
-  | .cBool l => .cBool (zonkLvl 8 st l).toSLvlDisplay
-  | .cNat l => .cNat (zonkLvl 8 st l).toSLvlDisplay
-  | .cS1 l => .cS1 (zonkLvl 8 st l).toSLvlDisplay
-  | .cU l j => .cU (zonkLvl 8 st l).toSLvlDisplay (zonkLvl 8 st j).toSLvlDisplay
+  | .u l => .u ((zonkLvl 16 st l).getD l).toSLvlDisplay
+  | .cEmpty l => .cEmpty ((zonkLvl 16 st l).getD l).toSLvlDisplay
+  | .cUnit l => .cUnit ((zonkLvl 16 st l).getD l).toSLvlDisplay
+  | .cBool l => .cBool ((zonkLvl 16 st l).getD l).toSLvlDisplay
+  | .cNat l => .cNat ((zonkLvl 16 st l).getD l).toSLvlDisplay
+  | .cS1 l => .cS1 ((zonkLvl 16 st l).getD l).toSLvlDisplay
+  | .cU l j => .cU ((zonkLvl 16 st l).getD l).toSLvlDisplay ((zonkLvl 16 st j).getD j).toSLvlDisplay
   | .tt => .tt | .true => .true | .false => .false | .zero => .zero
   | .natLit k => .natLit k
   | .nil => .nil | .base => .base | .north => .north | .south => .south | .abort => .abort
-  | .gvar none nm ls => .var nm (ls.map fun l => (zonkLvl 8 st l).toSLvlDisplay)
-  | .gvar (some m) nm ls => .qvar m nm (ls.map fun l => (zonkLvl 8 st l).toSLvlDisplay)
+  | .gvar none nm ls => .var nm (ls.map fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay)
+  | .gvar (some m) nm ls => .qvar m nm (ls.map fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay)
 
 def eunOpToSExpr : EUnOp → SExpr → SExpr
   | .el, a => .el a | .lift, a => .lift a | .list, a => .list a | .cList, a => .cList a
@@ -1608,7 +1668,7 @@ def ecofCaptured (dNames : List Name) : ECof → Option Name
 /-- Convert a zonked `ETm` to canonical `V1` `SExpr`, reporting the exact metavariable error
     (`metaFaceEscape` / `metaScopeEscape` / `unsolvedMeta` / `unsolvedLvlMeta`) if any meta remains,
     and `nameCapture` if printing a de Bruijn reference by name would resolve to a nearer binder. -/
-def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
+def etmToSExpr (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
     (dNames tNames : List Name) (t : ETm) : Except V2ElabErr SExpr :=
   let dimS (dNames : List Name) (r : EDim) : Except V2ElabErr SDim :=
     match edimCaptured dNames r with
@@ -1622,8 +1682,8 @@ def etmToSExpr (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
     | .leaf (.gvar none nm ls) =>
         -- An unqualified global printed under a local binder of the same name would be captured.
         if tNames.any (fun n => nameEq n nm) then .error (.nameCapture mod decl sp nm)
-        else eleafToSExpr mod decl sp st (.gvar none nm ls)
-    | .leaf l => eleafToSExpr mod decl sp st l
+        else eleafToSExpr fuel mod decl sp st (.gvar none nm ls)
+    | .leaf l => eleafToSExpr fuel mod decl sp st l
     | .unOp op a => do return eunOpToSExpr op (← go dNames tNames a)
     | .binOp op a b => do return ebinOpToSExpr op (← go dNames tNames a) (← go dNames tNames b)
     | .lvar idx =>
@@ -1778,7 +1838,7 @@ def etmToSExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : S
         .idRec y p (go dNames (p :: y :: tNames) C) (go dNames tNames A)
           (go dNames tNames a0) (go dNames tNames d) (go dNames tNames e)
     | .emeta id _ _ => .var ('?' :: '_' :: natToChars id)
-  go dNames tNames (zonk 16 st t)
+  go dNames tNames ((zonk 16 st t).getD t)
 
 /-- Display-ready goal record returned by `inspectV2CharGoals` (`feijoa check --goals`). -/
 structure DisplayGoal where
