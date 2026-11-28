@@ -28,6 +28,24 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-28 — `M10.0n` Literal Evaluator & Hook Completeness Proofs and `convTm`-Level Lifting Analysis (Issue #14)
+
+- **What landed:**
+  - `Feijoa/Kernel/Eval/LitComplete.lean` (re-exported by `Feijoa/Kernel.lean`): defines the big-step closed `Nat` evaluation relation `LitEval S t v d i` (and iterated step relation `LitSteps`) covering literals, `zero`, `succ`, transparent `defDecl` unfolding, annotations, β when `whnfTm` reduces the head to a λ, and `natRec` with motive `Nat` (tracking nesting depth `d` and naive iteration count `i`).
+  - Proves four theorems strictly within `[propext, Quot.sound]`, all signature-pinned and axiom-audited in `Feijoa/Audit.lean` (`131/131` headline theorems, `120/131` strictly `[propext, Quot.sound]`):
+    - `Feijoa.Kernel.litAll_complete`: every `LitEval S t v d i` derivation evaluates via `litAll` to `.ok (some (v, b'))` for `d ≤ fuel` and `i ≤ budget`, covering all three `litRec` paths (additive closed form `succ^c ih`, ignored-result shortcut via structural variable-constancy lemma `tsubst2_const_of_ne`, and `litIter`).
+    - `Feijoa.Kernel.evalNatLit_complete`: `evalNatLit fuel S [] .nil t = .ok (some v)` when `d ≤ fuel` and `i ≤ litBudget fuel`.
+    - `Feijoa.Kernel.convNatLit_complete`: whenever both sides have `LitEval` derivations within `fuel` and `litBudget fuel` and `hasLitArg t = true ∨ hasLitArg u = true`, `convNatLit` decides `.ok (decide (a = b))` without running the fallback continuation `k`.
+    - `Feijoa.Kernel.convTmDirectCore_nat_lit_complete`: lifts `convNatLit_complete` directly into `convTmDirectCore` at type `Nat`.
+  - Added a 16-case literal-vs-unary differential test in `tests/boundaries.sh` (`add`, `mul`, `nat_pow`, `match`, `K`, and `Tup` type family; positive and negative checks plus `--verify` extraction parity), executed by Gate `[6/7]` of `scripts/verify.sh`.
+- **Recorded answer to the `convTm`-level lifting question:**
+  - `convNatLit_complete` lifts directly to `convTmDirectCore` (`convTmDirectCore_nat_lit_complete`), and therefore to `convTm` whenever `convTmDirect` reaches `convTmDirectCore` (in particular whenever `tryFast = false`, or when the two sides do not share the same head under `sameFastHead`, such as `mul 32 32 =?= nat_pow 2 10`, `mul 500 0 =?= 0`, or `constZero 1100 =?= 0`).
+  - Lifting unconditionally to `convTmWith true` is blocked by an inherent ordering trade-off in `convTmDirect` (`Feijoa/Kernel/Conv/Core.lean`):
+    1. **Current order (`sameFastHead` neutral congruence before `convTmDirectCore`/`convNatLit`):** wins on congruence under expensive transparent functions (`inspect 2000000 =?= inspect (1000000 + 1000000)` compares arguments `2000000 =?= 1000000 + 1000000` in 1 step without evaluating `inspect`), but propagates `.outOfFuel` on `K 0 =?= K (inspect 2000000)` where `def K (n : Nat) : Nat := 7` ignores its argument.
+    2. **Reversed order (`convNatLit` before `sameFastHead` at `A = .nat`):** fixes `K 0 =?= K (inspect 2000000)` while preserving `convTm_mono`, but regresses `inspect 2000000 =?= inspect (1000000 + 1000000)` to `OUT_OF_FUEL` because `evalNatLit` unfolds and evaluates `inspect 2000000` before `sameFastHead` compares the arguments.
+    3. **Falling back from `convNeutBool = .outOfFuel` to `convTmDirectCore`:** violates fuel monotonicity (`convTm_mono`, `OutcomeLe`) whenever the fallback path returns an incomplete `.ok false` at smaller fuel `f₁` while `convNeutBool` succeeds with `.ok true` at larger fuel `f₂ > f₁`.
+  - **Working decision:** Keep `sameFastHead` before `convTmDirectCore` so congruence under expensive definitions (including higher-path proofs and non-additive `Nat` recursions) stays fast and `convTm_mono` holds cleanly; pin completeness at `convNatLit` and `convTmDirectCore` (`convTmDirectCore_nat_lit_complete`), which statically protects every case where the evaluator is entered.
+
 ### 2026-11-28 — V2 Validator Binding-Structure Preservation Proof (`[propext]`) & Eight Binder/Recursion Hygiene Bugs Fixed (Issue #16)
 
 - **What landed:**
