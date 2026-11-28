@@ -1808,6 +1808,134 @@ private theorem v2Matches_preserves_binding_scrutStep {ctx₁ : ValCtx} {rc : Re
           hRhs (by rw [hRec1]; trivial) (fun _ => hName y hy))
         (recAligned_cons_scrutZeta hFnNe (ne_of_memName_of_any_false hRv hp) hAl) h
 
+private theorem memName_filter_not {p : Name} {sufNames : List Name}
+    (params : List Name) :
+    memName p (params.filter (fun q => !memName q sufNames)) = true ↔
+      memName p params = true ∧ memName p sufNames = false := by
+  induction params with
+  | nil => simp [memName]
+  | cons q qs ih =>
+      unfold List.filter
+      cases hq : memName q sufNames with
+      | true =>
+          cases hpq : nameEq p q with
+          | true =>
+              have heq := nameEq_true_iff.mp hpq; subst heq
+              simp only [Bool.not_true, memName, nameEq_refl, ↓reduceIte, true_and, hq]
+              exact ⟨fun h => by have h0 := ih.mp h; rw [hq] at h0; exact h0.2, fun h => by cases h⟩
+          | false =>
+              simp only [Bool.not_true, memName, hpq, Bool.false_eq_true, ↓reduceIte]
+              exact ih
+      | false =>
+          cases hpq : nameEq p q with
+          | true =>
+              have heq := nameEq_true_iff.mp hpq; subst heq
+              simp only [Bool.not_false, memName, nameEq_refl, ↓reduceIte, hq, and_self]
+          | false =>
+              simp only [Bool.not_false, memName, hpq, Bool.false_eq_true, ↓reduceIte]
+              exact ih
+
+private theorem memName_sufPreNames {p : Name} {params : List Name} {suf : List V2Param} :
+    memName p (sufPreNames params suf) = true ↔
+      memName p params = true ∧ memName p (suf.map (·.name)) = false :=
+  memName_filter_not params
+
+private theorem v2SuffixPiMatch_preserves_binding {ctx ps body v1Body t2 t1}
+    (hTctx : ctx.tctx = t1.map Prod.fst)
+    (hName : ∀ y, NameOk [] t1 ctx.letEnv t2 y)
+    (hRec : ctx.recCtx = none)
+    (h : V2SuffixPiMatch ctx ps body v1Body) :
+    SuffixPiBindingPreserved t2 t1 ps body v1Body := by
+  induction h generalizing t2 t1 with
+  | nil hBody =>
+      exact .nil (v2Matches_preserves_binding hTctx
+        (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+        (fun y _ => hName y)
+        (by rw [hRec]; trivial)
+        hBody)
+  | cons _ ih =>
+      exact .cons (ih
+        (by simp [ValCtx.bindVar, hTctx])
+        (fun y => nameOk_bindVar_shared (fun _ => hName y))
+        (by simp [ValCtx.bindVar, hRec, clearRecOn]))
+
+private theorem v2SuffixMotiveMatch_preserves_binding {ctx ps m? x C' t2 t1}
+    (hTctx : ctx.tctx = t1.map Prod.fst)
+    (hName : ∀ y, NameOk [] t1 ctx.letEnv t2 y)
+    (hRec : ctx.recCtx = none)
+    (h : V2SuffixMotiveMatch ctx ps m? x C') :
+    SuffixMotiveBindingPreserved t2 t1 ps m? x C' := by
+  cases h with
+  | none => exact .none
+  | some hDisj hPi =>
+      exact .some hDisj (v2SuffixPiMatch_preserves_binding
+        (by simp [ValCtx.bindVar, hTctx])
+        (fun y => nameOk_bindVar_shared (fun _ => hName y))
+        (by simp [ValCtx.bindVar, hRec, clearRecOn])
+        hPi)
+
+private theorem v2SuffixLamMatch_preserves_binding {ctx ps body v1Body rec? t2 t1}
+    (hTctx : ctx.tctx = t1.map Prod.fst)
+    (hName : ∀ y, v2VarFree y body = true → NameOk [] t1 ctx.letEnv t2 y)
+    (hRec : RecOptAligned ctx.recCtx rec? t2 t1)
+    (h : V2SuffixLamMatch ctx ps body v1Body) :
+    SuffixLamBindingPreserved rec? t2 t1 ps body v1Body := by
+  induction h generalizing t2 t1 with
+  | nil hBody =>
+      exact .nil (v2Matches_preserves_binding hTctx
+        (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+        hName hRec hBody)
+  | cons _ ih =>
+      exact .cons (ih
+        (by simp [ValCtx.bindVar, hTctx])
+        (fun y hy => nameOk_bindVar_shared (fun _ => hName y hy))
+        (recOpt_bindVar_shared hRec))
+
+private theorem v2SuffixLamMatch_preserves_binding_scrutBase {ctx : ValCtx} {scrutName : Name}
+    {ps : List V2Param} {rhs e : V2Expr} {v1 : SExpr} {t2 t1}
+    (hTctx : ctx.tctx = t1.map Prod.fst)
+    (hName : ∀ y, NameOk [] t1 ctx.letEnv t2 y)
+    (hRec : ctx.recCtx = none)
+    (h : V2SuffixLamMatch (ctx.bindScrut scrutName [] rhs) ps e v1) :
+    SuffixLamBindingPreserved none (scrutSlot scrutName [] rhs t2) t1 ps e v1 := by
+  have hc : ctx.bindScrut scrutName [] rhs = ctx.bindLet scrutName rhs := rfl
+  have hs : scrutSlot scrutName [] rhs t2 = (scrutName, .zeta [] none rhs) :: t2 := rfl
+  rw [hc] at h; rw [hs]
+  exact v2SuffixLamMatch_preserves_binding (ctx := ctx.bindLet scrutName rhs)
+    (by simp [ValCtx.bindLet, hTctx])
+    (fun y _ => nameOk_bindLet (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+      (fun w _ => hName w) (by rw [hRec]; trivial) (fun _ => hName y))
+    (by simp [ValCtx.bindLet, hRec, clearRecOn, RecOptAligned])
+    h
+
+private theorem v2SuffixLamMatch_preserves_binding_scrutStep {ctx₁ : ValCtx} {rc : RecCtx}
+    {rb : RecBindInfo} {ps : List V2Param} {pats : List Name} {rhs e : V2Expr} {v1 : SExpr} {t2 t1}
+    (hTctx : ctx₁.tctx = t1.map Prod.fst)
+    (hName : ∀ y, v2VarFree y e = true → NameOk [] t1 ctx₁.letEnv t2 y)
+    (hRhs : ∀ w, v2VarFree w rhs = true → NameOk [] t1 ctx₁.letEnv t2 w)
+    (hRec1 : ctx₁.recCtx = none)
+    (hFnNe : rb.scrutName ≠ rb.selfFn)
+    (hRv : memName rb.recVar pats = true)
+    (hAl : RecAligned rc rb t2 t1)
+    (h : V2SuffixLamMatch ((ctx₁.bindScrut rb.scrutName pats rhs).withRec (some rc)) ps e v1) :
+    SuffixLamBindingPreserved (some rb) (scrutSlot rb.scrutName pats rhs t2) t1 ps e v1 := by
+  unfold ValCtx.bindScrut at h
+  unfold scrutSlot
+  cases hp : pats.any (nameEq · rb.scrutName) with
+  | true =>
+      simp only [hp, ↓reduceIte] at h
+      simp only [↓reduceIte]
+      exact v2SuffixLamMatch_preserves_binding (ctx := ctx₁.withRec (some rc))
+        (by simp [ValCtx.withRec, hTctx]) hName hAl h
+  | false =>
+      simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact v2SuffixLamMatch_preserves_binding (ctx := (ctx₁.bindLet rb.scrutName rhs).withRec (some rc))
+        (by simp [ValCtx.withRec, ValCtx.bindLet, hTctx])
+        (fun y hy => nameOk_bindLet (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+          hRhs (by rw [hRec1]; trivial) (fun _ => hName y hy))
+        (recAligned_cons_scrutZeta hFnNe (ne_of_memName_of_any_false hRv hp) hAl) h
+
 private theorem v2ParamsTyMatch_preserves_binding_aux {ctx ps retTy v1Ty t2 t1}
     (hTctx : ctx.tctx = t1.map Prod.fst)
     (hName : ∀ y, NameOk [] t1 ctx.letEnv t2 y)
@@ -2062,6 +2190,152 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
         (v2Matches_preserves_binding_scrutBase hTctx hName hRec hZ)
         (v2Matches_preserves_binding_scrutStep (ctx₁ := ((ctx.bindVar h0).bindVar t).bindVar r) (rb := rb)
           (rc := ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)
+          (by simp [ValCtx.bindVar, hTctx])
+          (fun y hy =>
+            have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
+            nameOk_bindVar_v1Only hner
+              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName y))))
+          (fun w hw =>
+            nameOk_bindVar_v1Only (hrPats w hw)
+              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w))))
+          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+          (nameEq_false_iff.mp hSelf)
+          (by simp [rb, memName, nameEq_refl])
+          hRecNew hC)
+        (v2Matches_preserves_binding hTctx
+          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+          (fun y _ => hName y)
+          (by rw [hRec]; trivial) hSc)
+  | @sufNatRec ctx sd q qs scrutName m? z k s x C' z' r s' sc'
+      hExpSuf hMem hSelf hSafe hNF hMScr hSB hOuter hM hZ hS hSc =>
+      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, _, _, _, _, hCov, hPrev, hExp⟩
+      subst hFnEq; subst hExpEq; subst hAllEq; subst hOutEq
+      let preAll := sufPreNames sd.allParams (q :: qs)
+      let preExp := sufPreNames sd.expParams (q :: qs)
+      have hParams : ∀ p, memName p preAll = true → nameEq p wildcardName = false →
+          ∃ pid, lookupParamId p paramIds = some pid ∧ resolveV2Var t2 p = .target (.local pid) := by
+        intro p hp hpw
+        obtain ⟨hpAll, hpNotSuf⟩ := memName_sufPreNames.mp hp
+        rcases hCov p hpAll with hInPrev | hInSuf
+        · exact hPrev p hInPrev hpw
+        · rw [hpNotSuf] at hInSuf; cases hInSuf
+      have hExpPre : ∀ p, memName p preExp = true → memName p preAll = true := by
+        intro p hp
+        obtain ⟨hpExp, hpNotSuf⟩ := memName_sufPreNames.mp hp
+        exact memName_sufPreNames.mpr ⟨hExp p hpExp, hpNotSuf⟩
+      let rb : RecBindInfo :=
+        ⟨sd.selfFn, preExp, preAll, paramIds, scrutName, k, t2.length, r, t2.length⟩
+      simp only [recBindersSafe, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+        Bool.not_eq_true'] at hSafe
+      have hrW := hSafe.1.1.1.1
+      have hkFn := hSafe.2.1
+      have hkParam := hSafe.2.2
+      have hrk : r ≠ k := by
+        have hD := hSafe.1.2
+        intro heq; subst heq
+        simp [memName, nameEq_refl] at hD
+      have hRecNew : RecAligned
+          ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, k, r⟩ rb
+          ((k, .binder t2.length) :: t2) ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) := by
+        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, hExpPre⟩
+        · rw [resolveV2Var_cons_binder_ne (Ne.symm (nameEq_false_iff.mp hkFn))]; exact hFn
+        · intro hkw; simp [rb, resolveV2Var_cons_binder_eq, hkw]
+        · exact resolveV1RecIH_cons_eq hrW
+        · intro p hp hpne hpw
+          have hpAll := (memName_sufPreNames.mp hp).1
+          have hnepk : p ≠ k := by
+            intro heq
+            have hp' : memName k sd.allParams = true := by rw [← heq]; exact hpAll
+            have hns : nameEq k scrutName = false := by rw [← heq]; exact nameEq_false_iff.mpr hpne
+            have ht : (memName k sd.allParams && !nameEq k scrutName) = true := by rw [hp', hns]; rfl
+            rw [hkParam] at ht; cases ht
+          rcases hParams p hp hpw with ⟨pid, hpid, hres⟩
+          exact ⟨pid, hpid, by rw [resolveV2Var_cons_binder_ne hnepk]; exact hres⟩
+      exact .sufNatRec hExpSuf hMem hMScr hSB hOuter
+        (v2SuffixMotiveMatch_preserves_binding hTctx hName hRec hM)
+        (v2SuffixLamMatch_preserves_binding_scrutBase hTctx hName hRec hZ)
+        (v2SuffixLamMatch_preserves_binding_scrutStep (ctx₁ := (ctx.bindVar k).bindVar r) (rb := rb)
+          (rc := ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, k, r⟩)
+          (by simp [ValCtx.bindVar, hTctx])
+          (fun y hy =>
+            have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
+            nameOk_bindVar_v1Only hner (nameOk_bindVar_shared (fun _ => hName y)))
+          (fun w hw =>
+            have hwk : w = k := nameEq_true_iff.mp (by simpa [natStepScrut, v2VarFree] using hw)
+            nameOk_bindVar_v1Only (by rw [hwk]; exact Ne.symm hrk)
+              (nameOk_bindVar_shared (fun _ => hName w)))
+          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+          (nameEq_false_iff.mp hSelf)
+          (by simp [rb, memName, nameEq_refl])
+          hRecNew hS)
+        (v2Matches_preserves_binding hTctx
+          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+          (fun y _ => hName y)
+          (by rw [hRec]; trivial) hSc)
+  | @sufListRec ctx sd q qs scrutName m? z h0 t c x C' z' r c' sc'
+      hExpSuf hMem hSelf hSafe hNF hMScr hSB hOuter hM hZ hC hSc =>
+      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, _, _, _, _, hCov, hPrev, hExp⟩
+      subst hFnEq; subst hExpEq; subst hAllEq; subst hOutEq
+      let preAll := sufPreNames sd.allParams (q :: qs)
+      let preExp := sufPreNames sd.expParams (q :: qs)
+      have hParams : ∀ p, memName p preAll = true → nameEq p wildcardName = false →
+          ∃ pid, lookupParamId p paramIds = some pid ∧ resolveV2Var t2 p = .target (.local pid) := by
+        intro p hp hpw
+        obtain ⟨hpAll, hpNotSuf⟩ := memName_sufPreNames.mp hp
+        rcases hCov p hpAll with hInPrev | hInSuf
+        · exact hPrev p hInPrev hpw
+        · rw [hpNotSuf] at hInSuf; cases hInSuf
+      have hExpPre : ∀ p, memName p preExp = true → memName p preAll = true := by
+        intro p hp
+        obtain ⟨hpExp, hpNotSuf⟩ := memName_sufPreNames.mp hp
+        exact memName_sufPreNames.mpr ⟨hExp p hpExp, hpNotSuf⟩
+      let rb : RecBindInfo :=
+        ⟨sd.selfFn, preExp, preAll, paramIds, scrutName, t, t2.length + 1, r, t2.length⟩
+      simp only [recBindersSafe, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+        Bool.not_eq_true'] at hSafe
+      have hrW := hSafe.1.1.1.1
+      have hhFn := hSafe.2.1.1
+      have hhParam := hSafe.2.1.2
+      have htFn := hSafe.2.2.1
+      have htParam := hSafe.2.2.2
+      have hRecNew : RecAligned
+          ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, t, r⟩ rb
+          ((t, .binder (t2.length + 1)) :: (h0, .binder t2.length) :: t2)
+          ((r, .recIH t2.length) :: (t, .shared (t2.length + 1)) :: (h0, .shared t2.length) :: t1) := by
+        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, hExpPre⟩
+        · rw [resolveV2Var_cons_binder_ne (Ne.symm (nameEq_false_iff.mp htFn)),
+              resolveV2Var_cons_binder_ne (Ne.symm (nameEq_false_iff.mp hhFn))]
+          exact hFn
+        · intro htw; simp [rb, resolveV2Var_cons_binder_eq, htw]
+        · exact resolveV1RecIH_cons_eq hrW
+        · intro p hp hpne hpw
+          have hpAll := (memName_sufPreNames.mp hp).1
+          have hnept : p ≠ t := by
+            intro heq
+            have hp' : memName t sd.allParams = true := by rw [← heq]; exact hpAll
+            have hns : nameEq t scrutName = false := by rw [← heq]; exact nameEq_false_iff.mpr hpne
+            have ht : (memName t sd.allParams && !nameEq t scrutName) = true := by rw [hp', hns]; rfl
+            rw [htParam] at ht; cases ht
+          have hneph : p ≠ h0 := by
+            intro heq
+            have hp' : memName h0 sd.allParams = true := by rw [← heq]; exact hpAll
+            have hns : nameEq h0 scrutName = false := by rw [← heq]; exact nameEq_false_iff.mpr hpne
+            have ht : (memName h0 sd.allParams && !nameEq h0 scrutName) = true := by rw [hp', hns]; rfl
+            rw [hhParam] at ht; cases ht
+          rcases hParams p hp hpw with ⟨pid, hpid, hres⟩
+          exact ⟨pid, hpid, by
+            rw [resolveV2Var_cons_binder_ne hnept, resolveV2Var_cons_binder_ne hneph]; exact hres⟩
+      have hrPats : ∀ w, v2VarFree w (listStepScrut h0 t) = true → w ≠ r := by
+        intro w hw heq; subst heq
+        have hD := hSafe.1.2
+        simp only [listStepScrut, v2VarFree, Bool.or_eq_true] at hw
+        simp only [memName] at hD
+        rcases hw with h1 | h1 <;> simp [h1] at hD
+      exact .sufListRec hExpSuf hMem hMScr hSB hOuter
+        (v2SuffixMotiveMatch_preserves_binding hTctx hName hRec hM)
+        (v2SuffixLamMatch_preserves_binding_scrutBase hTctx hName hRec hZ)
+        (v2SuffixLamMatch_preserves_binding_scrutStep (ctx₁ := ((ctx.bindVar h0).bindVar t).bindVar r) (rb := rb)
+          (rc := ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, t, r⟩)
           (by simp [ValCtx.bindVar, hTctx])
           (fun y hy =>
             have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy

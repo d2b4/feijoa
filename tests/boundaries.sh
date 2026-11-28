@@ -1179,4 +1179,60 @@ for label, exp_code, exp_sub, src in cases:
     assert exp_sub in d["message"], (label, d["message"])
 PY
 
+echo "  -> [D15] Trailing-parameter structural recursion round-trip, evalNatLit preservation, extraction & negative controls"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "D15 CLI round-trip, evalNatLit, extraction, or negative control failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2])
+d15 = scratch / "d15"
+d15.mkdir(parents=True, exist_ok=True)
+
+# 1. Positive round-trip (`--emit-v1` -> `--v1-strict`) + agreement with `Pi` workaround +
+#    `evalNatLit` (`M10.0n`) preservation (`add 1500000 1 = 1500001` stays fast!).
+pos = d15 / "D15Pos.fj"
+pos.write_text(
+    "module D15Pos\n"
+    "def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n"
+    "def accAdd (n m : Nat) : Nat := match n with | zero => m | succ k => accAdd k (succ m) end\n"
+    "def accAddPi (n : Nat) : Nat -> Nat := match n with | zero => fun m => m | succ k => fun m => accAddPi k (succ m) end\n"
+    "def revAcc.{u} {A : U u} (xs acc : List A) : List A :=\n"
+    "  match xs with | nil => acc | cons h t => revAcc.{u} t (cons h acc) end\n"
+    "theorem tFastLit : add 1500000 1 = 1500001 := <i> 1500001\n"
+    "theorem tAcc : accAdd 3 4 = 7 := <i> 7\n"
+    "theorem tEq (n m : Nat) : accAdd n m = accAddPi n m := <i> accAdd n m\n"
+    "theorem tRev : revAcc.{0} (cons 1 (cons 2 nil)) nil = cons 2 (cons 1 nil) := <i> cons 2 (cons 1 nil)\n"
+)
+r = subprocess.run([feijoa, "check", "--emit-v1", str(pos)], capture_output=True, text=True)
+assert r.returncode == 0, (r.returncode, r.stderr)
+v1 = d15 / "D15Pos.v1.fj"
+v1.write_text(r.stdout)
+r_v1 = subprocess.run([feijoa, "check", "--v1-strict", "--json", str(v1)], capture_output=True, text=True)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+rep = json.loads(r_v1.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+# 2. Verified extraction of a D15 varying-accumulator function.
+ext_out = d15 / "VerifyD15Acc.lean"
+r_ext = subprocess.run([feijoa, "extract", "--verify", str(pos), "--entry", "D15Pos.accAdd", "--output", str(ext_out)],
+                       capture_output=True, text=True)
+assert r_ext.returncode == 0 and ext_out.exists(), (r_ext.returncode, r_ext.stderr)
+
+# 3. Negative controls.
+neg_cases = [
+    ("origInput", "NON_STRUCTURAL_RECURSION",
+     "module Neg\ndef bad (n m : Nat) : Nat := match n with | zero => m | succ k => bad n (succ m) end\n"),
+    ("varyPrefix", "NON_STRUCTURAL_RECURSION",
+     "module Neg\ndef bad (a n m : Nat) : Nat := match n with | zero => m | succ k => bad (succ a) k (succ m) end\n"),
+    ("patShadowSuf", "NAME_CAPTURE",
+     "module Neg\ndef bad (n m : Nat) : Nat := match n with | zero => m | succ m => bad m (succ m) end\n"),
+]
+neg_f = d15 / "Neg.fj"
+for label, exp_code, src in neg_cases:
+    neg_f.write_text(src)
+    rn = subprocess.run([feijoa, "check", "--json", str(neg_f)], capture_output=True, text=True)
+    assert rn.returncode == 1, (label, rn.returncode, rn.stderr)
+    d = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert d["code"] == exp_code, (label, d)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

@@ -1504,6 +1504,237 @@ def elabParams (fuel : Nat) (env : ElabEnv) :
       let (rest, lctx2, st2) ← elabParams fuel env ps ({ name := p.name, ty := A' } :: lctx) st1
       .ok ((p.mode, p.name, A') :: rest, lctx2, st2)
 
+/-- Split `params` into `(preParams, sufParams)` for `D15` trailing-parameter generalization:
+    `sn` must occur in `preParams`, `sufParams` is the maximal non-empty explicit suffix after `sn`,
+    and any parameters between `sn` and `sufParams` may not mention `sn` free in their types. -/
+private def splitSuffixRecParams (params : List V2Param) (sn : Name) :
+    Option (List V2Param × List V2Param) :=
+  let rec splitAtScrut (acc : List V2Param) : List V2Param → Option (List V2Param × List V2Param)
+    | [] => none
+    | p :: rest =>
+        if nameEq p.name sn then some ((p :: acc).reverse, rest)
+        else splitAtScrut (p :: acc) rest
+  match splitAtScrut [] params with
+  | none => none
+  | some (upToScrut, afterScrut) =>
+      let revAfter := afterScrut.reverse
+      let suf := (revAfter.takeWhile (fun p => p.mode == .explicit)).reverse
+      let mid := (revAfter.dropWhile (fun p => p.mode == .explicit)).reverse
+      if suf.isEmpty || mid.any (fun q => v2VarFree sn q.ty) then none
+      else some (upToScrut ++ mid, suf)
+
+/-- Check whether `e` contains a structurally recursive call to `fn` whose prefix arguments match
+    `preExp`/`preAll` on `(sn, recVar)` while varying at least one trailing parameter (or partially
+    applying `fn` to the prefix only). Used so `D15` generalizes trailing parameters only when
+    needed, preserving `evalNatLit` (`M10.0n`) fast-path compilation on fixed-parameter functions. -/
+private def hasVaryingSelfCall (fn : Name) (lparams fullExp fullAll preExp preAll : List Name)
+    (sn recVar : Name) (fuel : Nat) (e : V2Expr) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel' + 1 =>
+      let go := hasVaryingSelfCall fn lparams fullExp fullAll preExp preAll sn recVar fuel'
+      let goOpt : Option V2Expr → Bool
+        | none => false
+        | some x => go x
+      let goMotive : Option (Name × V2Expr) → Bool
+        | none => false
+        | some (x, C) => !nameEq fn x && go C
+      match e with
+      | .leaf _ | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => false
+      | .unOp _ a | .plam _ a => go a
+      | .binOp _ a b | .arrow a b | .prod a b | .eqPath a b
+      | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
+          go a || go b
+      | .app _ _ =>
+          let (hd, spArgs) := collectAppSpine e
+          let selfHit :=
+            match hd with
+            | .var g lvls? =>
+                nameEq g fn && matchSelfLvls lparams lvls? &&
+                preExp.any (nameEq · sn) &&
+                spArgs.length >= preExp.length &&
+                matchSelfArgs preExp sn recVar (spArgs.take preExp.length) &&
+                !(spArgs.length >= fullExp.length &&
+                  matchSelfArgs fullExp sn recVar (spArgs.take fullExp.length))
+            | .noImpVar g lvls? =>
+                nameEq g fn && matchSelfLvls lparams lvls? &&
+                spArgs.length >= preAll.length &&
+                matchSelfArgs preAll sn recVar (spArgs.take preAll.length) &&
+                !(spArgs.length >= fullAll.length &&
+                  matchSelfArgs fullAll sn recVar (spArgs.take fullAll.length))
+            | _ => false
+          selfHit || go hd || spArgs.any go
+      | .pi _ x a b | .sigma x a b | .cPi x a b | .cSigma x a b =>
+          go a || (!nameEq fn x && go b)
+      | .lam x A? b => goOpt A? || ((nameEq x wildcardName || !nameEq fn x) && go b)
+      | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
+      | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
+      | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
+          go a || go b || go c
+      | .coeId _ a b c _ _ d => go a || go b || go c || go d
+      | .glueTm _ a b c d f => go a || go b || go c || go d || go f
+      | .emptyRec m? t => goMotive m? || go t
+      | .boolRec m? t u0 u1 => goMotive m? || go t || go u0 || go u1
+      | .natRec m? z k r s t =>
+          goMotive m? || go z || (!nameEq fn k && !nameEq fn r && go s) || go t
+      | .sumRec m? a u b w t =>
+          goMotive m? || (!nameEq fn a && go u) || (!nameEq fn b && go w) || go t
+      | .listRec m? z h t r c xs =>
+          goMotive m? || go z || (!nameEq fn h && !nameEq fn t && !nameEq fn r && go c) || go xs
+      | .s1Rec m? b _ l sc => goMotive m? || go b || go l || go sc
+      | .suspRec m? nT sT a _ m sc =>
+          goMotive m? || go nT || go sT || (!nameEq fn a && go m) || go sc
+      | .truncRec m? a f sq sc =>
+          goMotive m? || (!nameEq fn a && go f) || go sq || go sc
+      | .idRec y p C A a0 dT e' =>
+          (!nameEq fn y && !nameEq fn p && go C) || go A || go a0 || go dT || go e'
+      | .letIn x ty? eVal body => goOpt ty? || go eVal || (!nameEq fn x && go body)
+      | .matchExpr sc m? brs =>
+          go sc || goMotive m? || brs.any fun (p, b) => !v2PatBinds fn p && go b
+
+private inductive SuffixRecBranches where
+  | nat (z : V2Expr) (k : Name) (s : V2Expr)
+  | list (z : V2Expr) (h t : Name) (c : V2Expr)
+
+/-- Detect when a declaration's root `Nat`/`List` recursive `match` should generalize trailing
+    explicit parameters into the recursor motive (`D15`, issue #5). -/
+private def detectSuffixRec? (astFuel : Nat) (d : V2Decl) :
+    Option (List V2Param × List V2Param × Name × Option (Name × V2Expr) × SuffixRecBranches) :=
+  match d.body with
+  | some (.matchExpr (.var sn none) m? brs) =>
+      let allParams := d.params.map (·.name)
+      let fullExp := (d.params.filter fun p => p.mode == .explicit).map (·.name)
+      if !distinctElabNames allParams || allParams.any (nameEq · d.name) || v2MotiveVarFree sn m? then
+        none
+      else
+        match splitSuffixRecParams d.params sn with
+        | none => none
+        | some (preParams, sufParams) =>
+            let motiveClashes := match m? with
+              | some (mx, _) => sufParams.any (fun q => nameEq mx q.name)
+              | none => false
+            if motiveClashes then none
+            else
+              let preAll := preParams.map (·.name)
+              let preExp := (preParams.filter fun p => p.mode == .explicit).map (·.name)
+              let sufDep := sufParams.any (fun q => v2VarFree sn q.ty)
+              match brs with
+              | [(.pZero, z), (.pSucc k, s)] =>
+                  let isRec := v2VarFree d.name z || v2VarFree d.name s
+                  if isRec && (sufDep || hasVaryingSelfCall d.name d.levelParams fullExp allParams preExp preAll sn k astFuel s) then
+                    some (preParams, sufParams, sn, m?, .nat z k s)
+                  else none
+              | [(.pNil, z), (.pCons h t, c)] =>
+                  let isRec := v2VarFree d.name z || v2VarFree d.name c
+                  if isRec && (sufDep || hasVaryingSelfCall d.name d.levelParams fullExp allParams preExp preAll sn t astFuel c) then
+                    some (preParams, sufParams, sn, m?, .list z h t c)
+                  else none
+              | _ => none
+  | _ => none
+
+/-- Elaborate a root structurally recursive `Nat`/`List` `match` with trailing explicit parameters
+    `sufParams` generalized into the recursor motive (`D15`, issue #5). Returns `none` when the
+    scrutinee type does not match the `Nat`/`List` patterns so normal elaboration reports `.badMatch`. -/
+private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2Decl)
+    (preParams sufParams : List V2Param) (sufTys : List (BinderMode × Name × ETm))
+    (lctxPre : List LocalEntry) (retTy' : ETm) (st2 : ElabState)
+    (sn : Name) (m? : Option (Name × V2Expr)) (kind : SuffixRecBranches) :
+    Except V2ElabErr (Option (ElabState × ETm)) := do
+  let preAll := preParams.map (·.name)
+  let preExp := (preParams.filter fun p => p.mode == .explicit).map (·.name)
+  let allParamNames := d.params.map (·.name)
+  let sufNames := sufParams.map (·.name)
+  let envPre : ElabEnv :=
+    { envTy with explicitParams := preExp, allParams := preAll, atBodyRoot := false }
+  let some (snIdx, snEntry) := lookupLocalIdx sn lctxPre | return none
+  let sc' : ETm := .lvar snIdx
+  let scTyW ← envPre.whnf st2 lctxPre (snEntry.ty.tshift 0 (snIdx + 1))
+  let generalizedRetTy := sufTys.foldr (fun (bm, qx, qA) acc => .pi bm qx qA acc) retTy'
+  let elabMotive (_ : Unit) : Except V2ElabErr (ElabState × Name × ETm) :=
+    match m? with
+    | none =>
+        let mNm := pickFreshGenName freshMotiveName lctxPre envPre.globals (d.name :: sufNames)
+        .ok (st2, mNm, generalizedRetTy.abstractVar 0 snIdx)
+    | some (mx, mE) => do
+        let rec buildMotiveCtx (j : Nat) (ctx : List LocalEntry) :
+            List (BinderMode × Name × ETm) → List (BinderMode × Name × ETm) × List LocalEntry
+          | [] => ([], ctx)
+          | (bm, qx, qA) :: rest =>
+              let qA' := qA.abstractVar j snIdx
+              let (rest', ctx') := buildMotiveCtx (j + 1) ({ name := qx, ty := qA' } :: ctx) rest
+              ((bm, qx, qA') :: rest', ctx')
+        let (sufTys', motiveCtx) := buildMotiveCtx 0 ({ name := mx, ty := scTyW } :: lctxPre) sufTys
+        let (stM, CInner) ← elabV2Type astFuel envPre [] [] motiveCtx st2 mE
+        let C := sufTys'.foldr (fun (bm, qx, qA') acc => .pi bm qx qA' acc) CInner
+        .ok (stM, mx, C)
+  let elabSuffixLams (envB : ElabEnv) (branchBody : V2Expr) (st0 : ElabState)
+      (ctx0 : List LocalEntry) (exp0 : ETm) (scrutBind? : Option (Name × ETm × ETm)) :
+      Except V2ElabErr (ElabState × ETm) :=
+    let rec go (st0 : ElabState) (ctx0 : List LocalEntry) (exp0 : ETm)
+        (scrutBind? : Option (Name × ETm × ETm)) : List Name → Except V2ElabErr (ElabState × ETm)
+      | [] =>
+          match scrutBind? with
+          | some (sn', snTy', val') => do
+              let (stB, e0, _) ← elabV2Term astFuel envB [] []
+                ({ name := sn', ty := snTy', val? := some val' } :: ctx0) st0 branchBody (some (exp0.tshift 0 1))
+              .ok (stB, e0.tsubst1 0 val')
+          | none => do
+              let (stB, e0, _) ← elabV2Term astFuel envB [] [] ctx0 st0 branchBody (some exp0)
+              .ok (stB, e0)
+      | qx :: qxs => do
+          match ← envB.whnf st0 ctx0 exp0 with
+          | .pi _ _ qA qB => do
+              let scrutShift? := scrutBind?.map fun (sn', snTy', val') =>
+                (sn', snTy'.tshift 0 1, val'.tshift 0 1)
+              let (st1, inner) ← go st0 ({ name := qx, ty := qA } :: ctx0) qB scrutShift? qxs
+              .ok (st1, .lam qx qA inner)
+          | _ => .error (.expectedPi envTy.mod d.name d.span)
+    go st0 ctx0 exp0 scrutBind? sufNames
+  match scTyW, kind with
+  | .leaf .nat, .nat z k s => do
+      let (stM, mVar, C) ← elabMotive ()
+      if let some p := ([k]).find? (fun p => nameEq p d.name || (allParamNames.any (nameEq · p) && !nameEq p sn)) then
+        throw (.nonStructuralRec envTy.mod d.name d.span (.patternShadowsParam p))
+      if !scrutBindersNamed sn [k] s then
+        throw (.scrutNeedsNamedBinders envTy.mod d.name d.span sn)
+      let rName := pickFreshGenName freshIhName lctxPre envPre.globals (d.name :: k :: allParamNames)
+      let (st3, z') ← elabSuffixLams envPre z stM lctxPre (C.tsubst1 0 (.leaf .zero))
+        (some (sn, .leaf .nat, .leaf .zero))
+      let stepCtx : List LocalEntry :=
+        { name := rName, ty := C } :: { name := k, ty := .leaf .nat } :: lctxPre
+      let envRec : ElabEnv := { envPre with activeRec? := some ⟨sn, k, rName⟩ }
+      let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
+      let scrutStep? := if nameEq k sn then none else some (sn, .leaf .nat, .unOp .succ (.lvar 1))
+      let (st4, s') ← elabSuffixLams envRec s st3 stepCtx stepExp scrutStep?
+      let (st5, tm', _) ←
+        finishElab envPre 0 [] lctxPre st4 (.natRec mVar C z' k rName s' sc')
+          (C.tsubst1 0 sc') (some generalizedRetTy)
+      .ok (some (st5, tm'))
+  | .unOp .list A, .list z h t c => do
+      let (stM, mVar, C) ← elabMotive ()
+      if let some p := ([h, t]).find? (fun p => nameEq p d.name || (allParamNames.any (nameEq · p) && !nameEq p sn)) then
+        throw (.nonStructuralRec envTy.mod d.name d.span (.patternShadowsParam p))
+      if !scrutBindersNamed sn [h, t] c then
+        throw (.scrutNeedsNamedBinders envTy.mod d.name d.span sn)
+      let rName := pickFreshGenName freshIhName lctxPre envPre.globals (d.name :: h :: t :: allParamNames)
+      let (st3, z') ← elabSuffixLams envPre z stM lctxPre (C.tsubst1 0 (.leaf .nil))
+        (some (sn, .unOp .list A, .leaf .nil))
+      let stepCtx : List LocalEntry :=
+        { name := rName, ty := C.tshift 1 1 } ::
+        { name := t, ty := .unOp .list (A.tshift 0 1) } ::
+        { name := h, ty := A } :: lctxPre
+      let envRec : ElabEnv := { envPre with activeRec? := some ⟨sn, t, rName⟩ }
+      let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
+      let scrutStep? :=
+        if nameEq h sn || nameEq t sn then none
+        else some (sn, .unOp .list (A.tshift 0 3), .binOp .cons (.lvar 2) (.lvar 1))
+      let (st4, c') ← elabSuffixLams envRec c st3 stepCtx stepExp scrutStep?
+      let (st5, tm', _) ←
+        finishElab envPre 0 [] lctxPre st4 (.listRec mVar C z' h t rName c' sc')
+          (C.tsubst1 0 sc') (some generalizedRetTy)
+      .ok (some (st5, tm'))
+  | _, _ => .ok none
+
 /-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
 def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) := do
@@ -1522,15 +1753,28 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
       { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
     let (paramTys, lctx, st1) ← elabParams astFuel envTy d.params [] {}
     let (st2, retTy') ← elabV2Type astFuel envTy [] [] lctx st1 d.retTy
-    let (st3, bodyETm?) ←
+    let (st3, bodyETm?, bodyLamTys) ←
       match d.body with
-      | none => .ok (st2, none)
+      | none => .ok (st2, none, paramTys)
       | some b =>
           if d.kind == .defDecl && b.isByTactics then
             .error (.tacticInTransparentDef mod d.name d.span)
-          else do
-            let (stB, b', _) ← elabV2Term astFuel env [] [] lctx st2 b (some retTy')
-            .ok (stB, some b')
+          else
+            let genRes ←
+              match detectSuffixRec? astFuel d with
+              | some (preParams, sufParams, sn, m?, kind) =>
+                  let preTys := paramTys.take preParams.length
+                  let sufTys := paramTys.drop preParams.length
+                  let lctxPre := lctx.drop sufParams.length
+                  match ← elabGeneralizedRootMatch astFuel envTy d preParams sufParams sufTys lctxPre retTy' st2 sn m? kind with
+                  | some (stG, bG) => .ok (some (stG, bG, preTys))
+                  | none => .ok none
+              | none => .ok none
+            match genRes with
+            | some (stG, bG, preTys) => .ok (stG, some bG, preTys)
+            | none => do
+                let (stB, b', _) ← elabV2Term astFuel env [] [] lctx st2 b (some retTy')
+                .ok (stB, some b', paramTys)
     let st4a ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st3
     let st4b := defaultReifiedBaseLvls st4a
     let st4 ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st4b
@@ -1541,7 +1785,7 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
       match bodyETm? with
       | none => .ok (none, none)
       | some b' => do
-          let fullB := paramTys.foldr (fun (_, x, A) acc => .lam x A acc) b'
+          let fullB := bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b'
           let fullBZ ← (zonk fuel st4 fullB).toExcept mod d.name d.span
           let fullBS ← etmToSExpr fuel mod d.name d.span st4 [] [] fullBZ
           .ok (some fullBS, if d.kind == .defDecl then some fullBZ else none)

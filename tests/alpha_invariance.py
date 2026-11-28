@@ -147,6 +147,19 @@ TEMPLATES = [
      "theorem w : f 2 = 3 := <i> 3\n",
      "theorem w : f 2 = 2 := <i> 2\n",
      NAMES + ["n"]),
+    # Issue #5 (`D15`): structurally recursive calls varying trailing explicit parameters.
+    # Renaming the trailing accumulator across generated/plain names must not change the verdict;
+    # renaming it to a pattern binder (`k`, `h`, `t`) must fail explicitly with NAME_CAPTURE.
+    ("d15-nat-varying-acc",
+     "def f (n X : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => f k (succ X)\n  end\n",
+     "theorem w : f 3 4 = 7 := <i> 7\n",
+     "theorem w : f 3 4 = 6 := <i> 6\n",
+     NAMES + ["k"]),
+    ("d15-list-varying-acc",
+     "def revAcc (xs X : List Nat) : List Nat :=\n  match xs with\n  | nil => X\n  | cons h t => revAcc t (cons h X)\n  end\n",
+     "theorem w : revAcc (cons 1 (cons 2 nil)) nil = cons 2 (cons 1 nil) := <i> cons 2 (cons 1 nil)\n",
+     "theorem w : revAcc (cons 1 (cons 2 nil)) nil = cons 1 (cons 2 nil) := <i> cons 1 (cons 2 nil)\n",
+     NAMES + ["h", "t"]),
     # Same-head argument rule (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
     # at a concrete instance. `fun a b => b` also satisfies `IsU`, so the witness pins `add`.
     ("same-head-args",

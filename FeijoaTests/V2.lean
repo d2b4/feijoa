@@ -410,9 +410,14 @@ private def badNonDecSrc : String :=
   "module BadNonDec\n\
    def bad (n : Nat) : Nat := match n with | zero => zero | succ k => bad (succ k) end\n"
 
-private def badVaryAccSrc : String :=
-  "module BadVaryAcc\n\
-   def bad (m n : Nat) : Nat := match m with | zero => n | succ k => bad k (succ n) end\n"
+private def badVaryPreSrc : String :=
+  "module BadVaryPre\n\
+   def bad (n m : Nat) : Nat := match m with | zero => n | succ k => bad (succ n) k end\n"
+
+private def okVaryAccSrc : String :=
+  "module OkVaryAcc\n\
+   def accAdd (m n : Nat) : Nat := match m with | zero => n | succ k => accAdd k (succ n) end\n\
+   theorem checkAcc : accAdd 3 4 = 7 := <i> 7\n"
 
 private def badUnguardedSrc : String :=
   "module BadUnguarded\n\
@@ -426,8 +431,12 @@ private def badMatchSrc : String :=
   | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
   | _ => false
 
-#guard match checkV2Files (fun k => if k == "BadVaryAcc" then some badVaryAccSrc else none) "BadVaryAcc" 64 with
+#guard match checkV2Files (fun k => if k == "BadVaryPre" then some badVaryPreSrc else none) "BadVaryPre" 64 with
   | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
+  | _ => false
+
+#guard match checkV2Files (fun k => if k == "OkVaryAcc" then some okVaryAccSrc else none) "OkVaryAcc" 64 with
+  | .ok _ => true
   | _ => false
 
 #guard match checkV2Files (fun k => if k == "BadUnguarded" then some badUnguardedSrc else none) "BadUnguarded" 64 with
@@ -2956,5 +2965,137 @@ theorem rootLetSmuggleParamsBodyRefuted :
     "def dp (n m m : Nat) : Nat := match n with | zero => m | succ k => dp k m m end\n" with
   | .error (.elabErr (.nonStructuralRec _ _ _ .invalidParamNames)) => true
   | _ => false
+
+-- 49h. Trailing-parameter structural recursion (`D15`, Issue #5): recursive `Nat`/`List` `match`
+--      calls may vary trailing explicit parameters (generalized into the recursor motive as
+--      `Pi`-binders and branch lambdas), while preserving `evalNatLit` on fixed-parameter functions.
+#guard scrutOk "D15NatAcc"
+  "def accAdd (n m : Nat) : Nat := match n with | zero => m | succ k => accAdd k (succ m) end\n\
+   def accAddPi (n : Nat) : Nat -> Nat := match n with | zero => fun m => m | succ k => fun m => accAddPi k (succ m) end\n\
+   theorem t1 : accAdd 3 4 = 7 := <i> 7\n\
+   theorem tEq (n m : Nat) : accAdd n m = accAddPi n m := <i> accAdd n m\n"
+#guard !scrutOk "D15NatAccFalse"
+  "def accAdd (n m : Nat) : Nat := match n with | zero => m | succ k => accAdd k (succ m) end\n\
+   theorem bad : accAdd 3 4 = 6 := <i> 6\n"
+#guard scrutOk "D15ListRevAcc"
+  "def revAcc.{u} {A : U u} (xs acc : List A) : List A :=\n\
+     match xs with | nil => acc | cons h t => revAcc.{u} t (cons h acc) end\n\
+   def revAccAt.{u} {A : U u} (xs acc : List A) : List A :=\n\
+     match xs with | nil => acc | cons h t => @revAccAt.{u} A t (cons h acc) end\n\
+   theorem t1 : revAcc.{0} (cons 1 (cons 2 nil)) (cons 3 nil) = cons 2 (cons 1 (cons 3 nil)) :=\n\
+     <i> cons 2 (cons 1 (cons 3 nil))\n\
+   theorem t2 : revAccAt.{0} (cons 1 (cons 2 nil)) nil = cons 2 (cons 1 nil) :=\n\
+     <i> cons 2 (cons 1 nil)\n"
+#guard scrutOk "D15NestedCall"
+  "def dblAcc (n m : Nat) : Nat :=\n\
+     match n with | zero => m | succ k => dblAcc k (dblAcc k (succ m)) end\n\
+   theorem t : dblAcc 2 0 = 3 := <i> 3\n"
+#guard scrutOk "D15ScrutAndAcc"
+  "def sumAcc (n m : Nat) : Nat :=\n\
+     match n with | zero => m | succ k => sumAcc k (add n m) end\n\
+   theorem t : sumAcc 3 0 = 6 := <i> 6\n"
+#guard !scrutOk "D15ScrutAndAccFalse"
+  "def sumAcc (n m : Nat) : Nat :=\n\
+     match n with | zero => m | succ k => sumAcc k (add n m) end\n\
+   theorem bad : sumAcc 3 0 = 5 := <i> 5\n"
+#guard scrutOk "D15MultiSuf"
+  "def f3 (n a b : Nat) : Nat :=\n\
+     match n with | zero => add a b | succ k => f3 k (succ a) (succ b) end\n\
+   theorem t : f3 2 1 3 = 8 := <i> 8\n"
+#guard scrutOk "D15ExplicitMotive"
+  "def fMot (n m : Nat) : Nat :=\n\
+     match n return (x. Nat) with | zero => m | succ k => fMot k (succ m) end\n\
+   theorem t : fMot 2 5 = 7 := <i> 7\n"
+#guard scrutOk "D15ReuseScrutName"
+  "def fReuse (n m : Nat) : Nat :=\n\
+     match n with | zero => m | succ n => fReuse n (succ m) end\n\
+   theorem t : fReuse 2 5 = 7 := <i> 7\n"
+#guard scrutOk "D15DepTrailing"
+  "def depId (n : Nat) (p : Id Nat n n) : Nat :=\n\
+     match n with | zero => zero | succ k => succ (depId k (idIn [0 = 0] (<i> k))) end\n\
+   theorem t : depId 2 (idIn [0 = 0] (<i> 2)) = 2 := <i> 2\n"
+#guard scrutOk "D15MidImplicit"
+  "def iterImp (n : Nat) {A : U 0} (f : A -> A) (x : A) : A :=\n\
+     match n with | zero => x | succ k => iterImp k f (f x) end\n\
+   theorem t : iterImp 3 (fun (y : Nat) => succ y) 2 = 5 := <i> 5\n"
+#guard scrutOk "D15PartialApp"
+  "def applyN (g : Nat -> Nat) (x : Nat) : Nat := g x\n\
+   def fPart (n m : Nat) : Nat :=\n\
+     match n with | zero => m | succ k => applyN (fPart k) (succ m) end\n\
+   theorem t : fPart 3 2 = 5 := <i> 5\n"
+#guard scrutOk "D15ImpAt"
+  "def fImp {n : Nat} (m : Nat) : Nat :=\n\
+     match n with | zero => m | succ k => @fImp k (succ m) end\n\
+   theorem t : @fImp 3 2 = 5 := <i> 5\n"
+
+-- Negative controls for `D15`: recursing on the original scrutinee while varying `m`, varying a
+-- prefix parameter, pattern binder shadowing a trailing parameter, inner binder shadowing a
+-- prefix parameter, and implicit scrutinee called without `@f` must all be rejected with their exact reasons.
+#guard match scrutFile "D15BadOrigInput"
+    "def bad (n m : Nat) : Nat := match n with | zero => m | succ k => bad n (succ m) end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
+  | _ => false
+#guard match scrutFile "D15BadVaryPrefix"
+    "def bad (a n m : Nat) : Nat := match n with | zero => add a m | succ k => bad (succ a) k (succ m) end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
+  | _ => false
+#guard match scrutFile "D15BadPatShadowSuf"
+    "def bad (n m : Nat) : Nat := match n with | zero => m | succ m => bad m (succ m) end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.patternShadowsParam nm))) => nm == "m".toList
+  | _ => false
+#guard match scrutFile "D15BadInnerShadowPre"
+    "def bad (a n m : Nat) : Nat :=\n\
+       match n with | zero => add a m | succ k => (fun (a : Nat) => bad a k (succ m)) zero end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.binderShadowedInCall nm))) => nm == "a".toList
+  | _ => false
+#guard match scrutFile "D15BadImpNoAt"
+    "def bad {n : Nat} (m : Nat) : Nat := match n with | zero => m | succ k => bad (succ m) end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.implicitScrutinee nm))) => nm == "n".toList
+  | _ => false
+
+-- Adversarial validator negative controls for `D15`: kernel-valid `V1` terms that drop an
+-- accumulator update, swap trailing parameter binders, rename a trailing binder, or collide an
+-- explicit motive binder with a trailing parameter are all rejected as `bodyMismatch` (`hygVerdict == 1`).
+private def d15AccV2 : V2Module := mustParseV2
+  "module D15Val\n\
+   def acc (n m : Nat) : Nat := match n with | zero => m | succ k => acc k (succ m) end\n"
+private def d15AccGoodV1 : SModule := mustParseV1
+  "module D15Val\n\
+   def acc : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (x. Pi (m : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => ih (succ m)) n\n"
+private def d15AccDropUpdV1 : SModule := mustParseV1
+  "module D15Val\n\
+   def acc : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (x. Pi (m : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => ih m) n\n"
+private def d15AccRenameV1 : SModule := mustParseV1
+  "module D15Val\n\
+   def acc : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (x. Pi (m : Nat) -> Nat) (fun (q : Nat) => q) (k ih. fun (q : Nat) => ih (succ q)) n\n"
+#guard v1ChecksOk d15AccGoodV1 && v1ChecksOk d15AccDropUpdV1 && v1ChecksOk d15AccRenameV1
+#guard hygVerdict d15AccV2 d15AccGoodV1 == 0
+#guard hygVerdict d15AccV2 d15AccDropUpdV1 == 1
+#guard hygVerdict d15AccV2 d15AccRenameV1 == 1
+
+private def d15SwapV2 : V2Module := mustParseV2
+  "module D15Swap\n\
+   def f (n a b : Nat) : Nat := match n with | zero => a | succ k => f k (succ a) b end\n"
+private def d15SwapBadV1 : SModule := mustParseV1
+  "module D15Swap\n\
+   def f : Pi (n : Nat) -> Pi (a : Nat) -> Pi (b : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (x. Pi (a : Nat) -> Pi (b : Nat) -> Nat)\n\
+       (fun (b : Nat) => fun (a : Nat) => a)\n\
+       (k ih. fun (a : Nat) => fun (b : Nat) => ih (succ a) b) n\n"
+#guard v1ChecksOk d15SwapBadV1
+#guard hygVerdict d15SwapV2 d15SwapBadV1 == 1
+
+private def d15MotClashV2 : V2Module := mustParseV2
+  "module D15MotClash\n\
+   def f (n m : Nat) : Nat := match n return (m. Nat) with | zero => m | succ k => f k (succ m) end\n"
+private def d15MotClashBadV1 : SModule := mustParseV1
+  "module D15MotClash\n\
+   def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (m. Pi (m : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => ih (succ m)) n\n"
+#guard v1ChecksOk d15MotClashBadV1
+#guard hygVerdict d15MotClashV2 d15MotClashBadV1 == 1
 
 end Feijoa.V2.Tests
