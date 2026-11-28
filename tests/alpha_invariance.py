@@ -37,6 +37,8 @@ TWO = "succ (succ zero)"
 # zeta-expanded `let` right-hand side was captured (defect D5).
 SHADOWING = ["a", "n", "s", "p", "f", "plainOther"]
 
+ADD_SRC = "def add (m j : Nat) : Nat :=\n  match j with\n  | zero => m\n  | succ i => succ (add m i)\n  end\n\n"
+
 # (label, source template, true witness, false witness[, candidate names for X])
 TEMPLATES = [
     ("nat-match-nonrec",
@@ -113,6 +115,25 @@ TEMPLATES = [
      "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => let ih := f X k in succ ih\n  end\n",
      f"theorem w : f (succ zero) (succ zero) = {TWO} := <i> {TWO}\n",
      "theorem w : f (succ zero) (succ zero) = succ zero := <i> succ zero\n"),
+    # Issue #38: in a recursive branch the scrutinee is the branch's constructor form (`n` is
+    # `succ X`, `xs` is `cons h X`). Renaming the pattern binder must not change that, and an inner
+    # binder named like it (`fun (X : Nat) => n` under `succ k`, with X = k) must be refused
+    # (NAME_CAPTURE) rather than capture the `k` in `succ k`.
+    ("nat-match-rec-scrutinee",
+     ADD_SRC + "def f (n : Nat) : Nat :=\n  match n with\n  | zero => n\n  | succ X => add n (f X)\n  end\n",
+     "theorem w : f 2 = 3 := <i> 3\n",
+     "theorem w : f 2 = 4 := <i> 4\n"),
+    ("nat-match-rec-scrutinee-inner-binder",
+     ADD_SRC + "def f (n : Nat) : Nat :=\n  match n with\n  | zero => zero\n"
+     "  | succ k => add ((fun (X : Nat) => n) zero) (f k)\n  end\n",
+     "theorem w : f 2 = 3 := <i> 3\n",
+     "theorem w : f 2 = 2 := <i> 2\n",
+     NAMES + ["k"]),
+    ("list-match-rec-scrutinee",
+     ADD_SRC + "def len (ys : List Nat) : Nat :=\n  match ys with\n  | nil => zero\n  | cons a b => succ (len b)\n  end\n\n"
+     "def f (xs : List Nat) : Nat :=\n  match xs with\n  | nil => len xs\n  | cons h X => add (len xs) (f X)\n  end\n",
+     "theorem w : f (cons zero (cons zero nil)) = 3 := <i> 3\n",
+     "theorem w : f (cons zero (cons zero nil)) = 2 := <i> 2\n"),
     # Same-head argument rule (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
     # at a concrete instance. `fun a b => b` also satisfies `IsU`, so the witness pins `add`.
     ("same-head-args",

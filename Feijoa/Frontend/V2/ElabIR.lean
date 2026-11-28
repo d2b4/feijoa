@@ -334,6 +334,10 @@ inductive V2ElabErr where
   | cannotInfer (mod : ModName) (decl : Name) (span : Span)
   | badMatch (mod : ModName) (decl : Name) (span : Span)
   | nonStructuralRec (mod : ModName) (decl : Name) (span : Span)
+  /-- A recursive branch uses the matched variable `scrut`, which there stands for the branch's
+      constructor form, but a pattern binder is `_` or repeated, so that form cannot be named
+      (issue #38, PR #40 review). -/
+  | scrutNeedsNamedBinders (mod : ModName) (decl : Name) (span : Span) (scrut : Name)
   | tacticFailed (mod : ModName) (decl : Name) (span : Span) (tactic : Name) (goalTy? : Option SExpr := none)
   | rewriteMotiveIllTyped (mod : ModName) (decl : Name) (span : Span)
   deriving Repr

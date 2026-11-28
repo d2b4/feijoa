@@ -215,14 +215,29 @@ private def distinctElabNames : List Name → Bool
   | [] => true
   | x :: xs => !xs.any (nameEq · x) && distinctElabNames xs
 
+/-- Whether a root `match` is recursive: the declaration's own name occurs free in a branch. Only a
+    recursive `match` elaborates the scrutinee as the branch's constructor form. A non-recursive
+    one keeps reading it as the argument, as before issue #38. It has the same value there, and
+    another parameter's type may mention it (PR #40 review). -/
+private def matchIsRecursive (env : ElabEnv) (branches : List V2Expr) : Bool :=
+  branches.any (v2VarFree env.decl)
+
+/-- Mirror of the validator's `scrutBindersOk`: when a recursive step branch uses the scrutinee,
+    the scrutinee stands for the constructor form over the pattern binders, so they must be
+    distinct names and not `_` (PR #40 review). Nothing is required when a pattern binder reuses
+    the scrutinee's name or the step branch does not use it. -/
+private def scrutBindersNamed (sn : Name) (pats : List Name) (step : V2Expr) : Bool :=
+  pats.any (nameEq · sn) || !v2VarFree sn step ||
+    (distinctElabNames pats && !pats.any (nameEq · wildcardName))
+
 /-- Check whether structural recursion may be activated for a top-level `match sn` with motive `m?`,
-    base branch `base`, pattern binders `pats`, step branch `step`, and generated IH binder `rName`:
-    the `match` must be at the root of the declaration body, parameters must be distinct and
-    disjoint from `env.decl`, `pats`/`rName` must not shadow `env.decl` or any non-scrutinee param,
-    and `sn` must not appear free in `m?`, `base`, or `step` (unless shadowed by a pattern binder). -/
+    pattern binders `pats`, and generated IH binder `rName`: the `match` must be at the root of the
+    declaration body, parameters must be distinct and disjoint from `env.decl`, `pats`/`rName` must
+    not shadow `env.decl` or any non-scrutinee param, and `sn` must not appear free in `m?`.
+    Occurrences of `sn` inside the branches are allowed: there `sn` is the current call's argument
+    and is elaborated as the branch's constructor form (`zero`/`succ k`, `nil`/`cons h t`, issue #38). -/
 private def canActivateRec (env : ElabEnv) (lctx : List LocalEntry) (sn : Name)
-    (m? : Option (Name × V2Expr)) (base : V2Expr) (pats : List Name) (step : V2Expr)
-    (rName : Name) : Bool :=
+    (m? : Option (Name × V2Expr)) (pats : List Name) (rName : Name) : Bool :=
   let extra := lctx.take (lctx.length - env.allParams.length)
   env.atBodyRoot &&
   distinctElabNames env.allParams &&
@@ -231,8 +246,8 @@ private def canActivateRec (env : ElabEnv) (lctx : List LocalEntry) (sn : Name)
   !extra.any (fun le => nameEq le.name env.decl || env.allParams.any (nameEq · le.name)) &&
   !nameEq rName env.decl && !env.allParams.any (nameEq · rName) && !pats.any (nameEq · rName) &&
   pats.all (fun p => !nameEq p env.decl && !(env.allParams.any (nameEq · p) && !nameEq p sn)) &&
-  !v2MotiveVarFree sn m? && !v2VarFree sn base &&
-  (pats.any (nameEq · sn) || !v2VarFree sn step)
+  !v2MotiveVarFree sn m? &&
+  !nameEq sn env.decl
 
 /-- Check that no binder introduced inside the recursive step branch (above `rc.ihName` at `ihIdx`)
     shadowed `env.decl`, `rc.recVar`, `rc.ihName`, or any non-scrutinee parameter. -/
@@ -1288,6 +1303,20 @@ mutual
                       .ok (st1, mNm, C)
                   | none => .error (.badMatch env.mod env.decl env.span)
             let scrutName? : Option Name := match sc with | .var nm none => some nm | _ => none
+            -- Elaborate branch `e` against `exp` in `ctxB`. Under structural recursion on `Nat` and
+            -- `List` the scrutinee `sn` is the current call's argument, so in each branch it is the
+            -- branch's constructor form (`bind? = some (sn, ty, val)`, issue #38): it is bound as a
+            -- definitional local and substituted away, exactly like a zeta-expanded `let`.
+            let elabScrut (st0 : ElabState) (envB : ElabEnv) (ctxB : List LocalEntry) (e : V2Expr)
+                (exp : ETm) (bind? : Option (Name × ETm × ETm)) : Except V2ElabErr (ElabState × ETm) :=
+              match bind? with
+              | some (sn, snTy, val) => do
+                  let (stB, e0, _) ← elabV2Term fuel envB dctx Φ
+                    ({ name := sn, ty := snTy, val? := some val } :: ctxB) st0 e (some (exp.tshift 0 1))
+                  .ok (stB, e0.tsubst1 0 val)
+              | none => do
+                  let (stB, e0, _) ← elabV2Term fuel envB dctx Φ ctxB st0 e (some exp)
+                  .ok (stB, e0)
             match scTyW, brs with
             | .leaf .empty, [] =>
                 fin st2 (.emptyRec mVar C sc') (C.tsubst1 0 sc')
@@ -1296,18 +1325,28 @@ mutual
                 let (st4, u1', _) ← elabV2Term fuel env dctx Φ lctx st3 u1 (some (C.tsubst1 0 (.leaf .false)))
                 fin st4 (.boolRec mVar C sc' u0' u1') (C.tsubst1 0 sc')
             | .leaf .nat, [(.pZero, z), (.pSucc k, s)] => do
-                let (st3, z', _) ← elabV2Term fuel env dctx Φ lctx st2 z (some (C.tsubst1 0 (.leaf .zero)))
                 let rName := pickFreshGenName freshIhName lctx env.globals [env.decl, k]
+                let recSn? : Option Name :=
+                  match scrutName? with
+                  | some sn =>
+                      if matchIsRecursive env [z, s] && canActivateRec env0 lctx sn m? [k] rName then some sn
+                      else none
+                  | none => none
+                if let some sn := recSn? then
+                  if !scrutBindersNamed sn [k] s then
+                    throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
+                let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .zero))
+                  (recSn?.map fun sn => (sn, .leaf .nat, .leaf .zero))
                 let stepCtx : List LocalEntry :=
                   { name := rName, ty := C } :: { name := k, ty := .leaf .nat } :: lctx
                 let envRec :=
-                  match scrutName? with
-                  | some sn =>
-                      if canActivateRec env0 lctx sn m? z [k] s rName then { env with activeRec? := some ⟨sn, k, rName⟩ }
-                      else env
+                  match recSn? with
+                  | some sn => { env with activeRec? := some ⟨sn, k, rName⟩ }
                   | none => env
                 let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
-                let (st4, s', _) ← elabV2Term fuel envRec dctx Φ stepCtx st3 s (some stepExp)
+                let (st4, s') ← elabScrut st3 envRec stepCtx s stepExp
+                  (recSn?.bind fun sn =>
+                    if nameEq k sn then none else some (sn, .leaf .nat, .unOp .succ (.lvar 1)))
                 fin st4 (.natRec mVar C z' k rName s' sc') (C.tsubst1 0 sc')
             | .binOp .sum A B, [(.pInl a, u), (.pInr b, v)] => do
                 let (st3, u', _) ←
@@ -1318,20 +1357,31 @@ mutual
                     (some ((C.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))))
                 fin st4 (.sumRec mVar C a u' b v' sc') (C.tsubst1 0 sc')
             | .unOp .list A, [(.pNil, z), (.pCons h t, c)] => do
-                let (st3, z', _) ← elabV2Term fuel env dctx Φ lctx st2 z (some (C.tsubst1 0 (.leaf .nil)))
                 let rName := pickFreshGenName freshIhName lctx env.globals [env.decl, h, t]
+                let recSn? : Option Name :=
+                  match scrutName? with
+                  | some sn =>
+                      if matchIsRecursive env [z, c] && canActivateRec env0 lctx sn m? [h, t] rName then some sn
+                      else none
+                  | none => none
+                if let some sn := recSn? then
+                  if !scrutBindersNamed sn [h, t] c then
+                    throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
+                let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .nil))
+                  (recSn?.map fun sn => (sn, .unOp .list A, .leaf .nil))
                 let stepCtx : List LocalEntry :=
                   { name := rName, ty := C.tshift 1 1 } ::
                   { name := t, ty := .unOp .list (A.tshift 0 1) } ::
                   { name := h, ty := A } :: lctx
                 let envRec :=
-                  match scrutName? with
-                  | some sn =>
-                      if canActivateRec env0 lctx sn m? z [h, t] c rName then { env with activeRec? := some ⟨sn, t, rName⟩ }
-                      else env
+                  match recSn? with
+                  | some sn => { env with activeRec? := some ⟨sn, t, rName⟩ }
                   | none => env
                 let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
-                let (st4, c', _) ← elabV2Term fuel envRec dctx Φ stepCtx st3 c (some stepExp)
+                let (st4, c') ← elabScrut st3 envRec stepCtx c stepExp
+                  (recSn?.bind fun sn =>
+                    if nameEq h sn || nameEq t sn then none
+                    else some (sn, .unOp .list (A.tshift 0 3), .binOp .cons (.lvar 2) (.lvar 1)))
                 fin st4 (.listRec mVar C z' h t rName c' sc') (C.tsubst1 0 sc')
             | .leaf .s1, [(.pBase, b), (.pLoop i, l)] => do
                 let (st3, b', _) ← elabV2Term fuel env dctx Φ lctx st2 b (some (C.tsubst1 0 (.leaf .base)))

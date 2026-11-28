@@ -505,6 +505,12 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "NON_STRUCTURAL_RECURSION",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"non-structural recursive call in '{dStr}'; recursive calls must target the immediate predecessor or tail" }
+  | .scrutNeedsNamedBinders mod decl sp scrut =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "SCRUTINEE_NEEDS_NAMED_BINDERS",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"a recursive branch of '{dStr}' uses '{nameToString scrut}', which there stands for the branch's constructor form; give the pattern binders distinct names (`cons h t`, not `cons _ t` or `cons h h`)" }
   | .tacticFailed mod decl sp tac goalTy? =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

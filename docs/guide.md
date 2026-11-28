@@ -135,6 +135,7 @@ def append.{u} {A : U u} (xs ys : List A) : List A :=
 ```
 
 - Self-recursive calls inside `Nat` (`| succ k => ...`) and `List` (`| cons h t => ...`) branches are compiled into primitive `natRec`/`listRec` (supporting varying accumulators like `Nat -> Nat`). Non-decreasing or unguarded self-calls are rejected with `NON_STRUCTURAL_RECURSION`.
+- Inside the branches of a recursive `match`, the matched variable stands for the branch's constructor form: in `def fact (n : Nat) : Nat := match n with | zero => 1 | succ k => mul n (fact k) end`, `n` is `zero` in the first branch and `succ k` in the second, so `fact 4 = 24` checks and `fact 4 = 256` does not. `xs` in `| cons h t => ...` is `cons h t`. A pattern binder with the same name (`| succ n => ...`) shadows it as usual. A self-call on the matched variable itself (`f n` for `f k`) is not structural, and an inner binder named like a pattern binder (`fun (k : Nat) => n` under `succ k`) would capture `k`, which is refused with `NAME_CAPTURE`: rename the inner binder. A branch that uses the matched variable needs named, distinct pattern binders (`cons h t`, not `cons _ t` or `cons h h`), or it is refused with `SCRUTINEE_NEEDS_NAMED_BINDERS`. A `match` without a self-call reads the matched variable as the argument, which has the same value in each branch, so another parameter's type may mention it.
 - Omit `return (x. C)` whenever the expected type determines the motive; supply `return (x. C)` when eliminating into a universe (`U l`) or dependent family whose dependence on `x` is ambiguous.
 
 ### Numeric literals
@@ -283,6 +284,7 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `META_SCOPE_ESCAPE` / `META_FACE_ESCAPE` | Metavariable would depend on a later local variable or face hypothesis | Move the placeholder inside the binder/face or annotate the outer type explicitly |
 | `REWRITE_MOTIVE_ILL_TYPED` | `rewrite p` attempted a UIP-dependent substitution | Reformulate using `PathP`/dependent transport or `J` (`V2.Identity`) |
 | `TACTIC_IN_TRANSPARENT_DEF` | `by { ... }` used inside a transparent `def` | Change `def` to `theorem`/`opaque`, or write an explicit term/`match` body |
+| `SCRUTINEE_NEEDS_NAMED_BINDERS` | A recursive branch uses the matched variable, which there stands for `succ k` / `cons h t`, but a pattern binder is `_` or repeated | Name the pattern binders distinctly (`cons h t`) |
 | `NON_STRUCTURAL_RECURSION` | Recursive `match` call does not decrease on the matched `Nat`/`List` subterm | Recurse strictly on `k` (`succ k`) or `t` (`cons h t`) with fixed outer parameters |
 | `PATH_BOUNDARY_MISMATCH` | HIT/path endpoints (`loop`, `merid`, `squash`, `plam`) do not reduce to declared faces | Check endpoints at `0` and `1` (use `feijoa check --goals` or `hover`) |
 | `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`suspRec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |

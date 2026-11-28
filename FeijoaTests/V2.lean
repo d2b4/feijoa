@@ -2231,7 +2231,7 @@ theorem hygBugBParamsBodyRefuted :
                       simp [collectSApp, collectSAppAux] at hC1
                       exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
-          | nilNatRec _ _ _ _ _ _ hS _ =>
+          | nilNatRec _ _ _ _ _ hS _ =>
               generalize hve : SExpr.var ['i', 'h'] [] = v at hS
               cases hS with
               | elWrap _ | liftWrap _ | annWrap _ | app _ _ => cases hve
@@ -2252,7 +2252,7 @@ theorem hygBugBParamsBodyRefuted :
                         | consParam _ hPid hRes _ =>
                             simp [lookupParamId, nameEq] at hPid
                             subst hPid
-                            simp [resolveV2Var, nameEq, wildcardName] at hRes
+                            simp [scrutSlot, resolveV2Var, nameEq, wildcardName] at hRes
                   · simp [collectV2App, collectV2AppAux] at hC2
 
 -- 46o. Structural-recursion root-only, scrutinee-free, and body-only activation (Issue #16
@@ -2261,8 +2261,9 @@ theorem hygBugBParamsBodyRefuted :
 --          `f 0 = 1` and `f 1 = 1` both check with `assumptions: []`).
 --      (2) Nested recursive `match` (`match m` inside `match n`) must be rejected (otherwise
 --          `f 1 0 = 0` and `f 1 1 = 1` both check with `assumptions: []`).
---      (3) Free scrutinee inside a recursive `match` branch (`| zero => n`) must be rejected
---          (otherwise `f 0 = 0` and `f 1 = 1` both check with `assumptions: []`).
+--      (3) A free scrutinee inside a recursive `match` branch (`| zero => n`) must mean the
+--          branch's constructor form (`zero` here), not the outer argument (otherwise `f 0 = 0`
+--          and `f 1 = 1` both check with `assumptions: []`). Before issue #38 it was refused.
 --      (4) Recursion must not activate inside a parameter type annotation (Bug E).
 private def hygRecWrapperV2 : V2Module := mustParseV2
   "module HygRecWrapper\n\
@@ -2320,12 +2321,25 @@ private def hygRecScrutFreeV1 : SModule := mustParseV1
 
 #guard v1ChecksOk hygRecScrutFreeV1
 #guard hygVerdict hygRecScrutFreeV2 hygRecScrutFreeV1 == 1
+private def hygRecScrutFreeFaithfulV1 : SModule := mustParseV1
+  "module HygRecScrutFree\n\
+   def f : Pi (n : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (x. Nat) zero (k ih. ih) n\n"
+
+#guard v1ChecksOk hygRecScrutFreeFaithfulV1
+#guard hygVerdict hygRecScrutFreeV2 hygRecScrutFreeFaithfulV1 == 0
 #guard match hygFile "HygRecScrutFreeE"
     "module HygRecScrutFreeE\n\
      def f (n : Nat) : Nat := match n with | zero => n | succ k => f k end\n\
      theorem bogus : f 1 = 1 := <i> 1\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.certErr (.v1Err _)) => true
   | _ => false
+#guard match hygFile "HygRecScrutFreeOk"
+    "module HygRecScrutFreeOk\n\
+     def f (n : Nat) : Nat := match n with | zero => n | succ k => f k end\n\
+     theorem computes : f 1 = 0 := <i> 0\n" with
+  | .ok rep => rep.v1Report.decls.length == 2
+  | .error _ => false
 
 private def hygRecParamTyV2 : V2Module := mustParseV2
   "module HygRecParamTy\n\
@@ -2690,5 +2704,129 @@ private def aliasChainSrc (depth : Nat) : String :=
 #guard match checkV2Files (fun m => if m == "AliasChain" then some (aliasChainSrc 18) else none) "AliasChain" 64 with
   | .ok _ => true
   | _ => false
+
+-- 49f. Issue #38: inside a recursive `match`, the scrutinee means the branch's constructor form
+--      (`n` is `zero` / `succ k`, `xs` is `nil` / `cons h t`). `fact 4 = 24` checks and
+--      `fact 4 = 256` does not; before the fix the definition was refused, and before #26 the
+--      scrutinee was read as the outer argument, so `fact 4 = 256` checked.
+private def scrutArith : String :=
+  "def add (m n : Nat) : Nat := match n with | zero => m | succ k => succ (add m k) end\n\
+   def mul (m n : Nat) : Nat := match n with | zero => zero | succ k => add m (mul m k) end\n\
+   def fact (n : Nat) : Nat := match n with | zero => 1 | succ k => mul n (fact k) end\n"
+
+private def scrutFile (name body : String) : Except V2FrontErr CheckV2Report :=
+  hygFile name ("module " ++ name ++ "\n" ++ scrutArith ++ body)
+
+private def scrutOk (name body : String) : Bool :=
+  match scrutFile name body with
+  | .ok _ => true
+  | .error _ => false
+
+private def scrutKernelRejects (name body : String) : Bool :=
+  match scrutFile name body with
+  | .error (.certErr (.v1Err _)) => true
+  | _ => false
+
+#guard scrutOk "ScrutFact" "theorem t0 : fact 0 = 1 := <i> 1\ntheorem t4 : fact 4 = 24 := <i> 24\n"
+#guard scrutKernelRejects "ScrutFactBad" "theorem t : fact 4 = 256 := <i> 256\n"
+#guard scrutOk "ScrutTri"
+  "def tri (n : Nat) : Nat := match n with | zero => n | succ k => add n (tri k) end\n\
+   theorem t : tri 4 = 10 := <i> 10\n"
+#guard scrutKernelRejects "ScrutTriBad"
+  "def tri (n : Nat) : Nat := match n with | zero => n | succ k => add n (tri k) end\n\
+   theorem t : tri 4 = 14 := <i> 14\n"
+
+-- A polymorphic list: `xs` in the `cons` branch is `cons h t`, at the element type of the list.
+private def scrutRep : String :=
+  "def rep.{u} {A : U u} (xs : List A) : List (List A) :=\n\
+     match xs with | nil => nil | cons h t => cons xs (rep t) end\n"
+#guard scrutOk "ScrutRep" (scrutRep ++
+  "theorem t : rep (cons 1 (cons 2 nil)) = cons (cons 1 (cons 2 nil)) (cons (cons 2 nil) nil) :=\n\
+     <i> cons (cons 1 (cons 2 nil)) (cons (cons 2 nil) nil)\n")
+#guard scrutKernelRejects "ScrutRepBad" (scrutRep ++
+  "theorem t : rep (cons 1 (cons 2 nil)) = cons (cons 1 (cons 2 nil)) (cons (cons 1 (cons 2 nil)) nil) :=\n\
+     <i> cons (cons 1 (cons 2 nil)) (cons (cons 1 (cons 2 nil)) nil)\n")
+
+-- A pattern binder that reuses the scrutinee's name shadows it, as before.
+#guard scrutOk "ScrutShadow"
+  "def g (n : Nat) : Nat := match n with | zero => n | succ n => succ (g n) end\n\
+   def s (xs : List Nat) : Nat := match xs with | nil => 0 | cons h xs => succ (s xs) end\n\
+   theorem tg : g 3 = 3 := <i> 3\n\
+   theorem ts : s (cons 7 (cons 8 nil)) = 2 := <i> 2\n"
+
+-- In a recursive branch, an inner binder named like a pattern binder would capture the
+-- constructor form: refused.
+#guard match scrutFile "ScrutCapture"
+    "def c (n : Nat) : Nat :=\n\
+       match n with | zero => 0 | succ k => add ((fun (k : Nat) => n) 7) (c k) end\n" with
+  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | _ => false
+
+-- PR #40 review. A non-recursive `match` keeps reading the scrutinee as the argument, as on `main`:
+-- the value is the same there, and another parameter's type may mention it (`p` below). So these
+-- definitions, which use the scrutinee next to a dependent parameter or under `_` / repeated
+-- pattern binders, still check. The no-self-call `c` from above now computes as written.
+#guard scrutOk "ScrutNonRec"
+  "def useP (n : Nat) (p : Path Nat n zero) : Sigma (x : Nat) * Path Nat x zero :=\n\
+     match n with | zero => (n, p) | succ k => (n, p) end\n\
+   def wildScrut (n : Nat) : Nat := match n with | zero => 0 | succ _ => n end\n\
+   def wildList (xs : List Nat) : List Nat := match xs with | nil => nil | cons _ _ => xs end\n\
+   def dupPats (xs : List Nat) : List Nat := match xs with | nil => nil | cons h h => xs end\n\
+   def c (n : Nat) : Nat := match n with | zero => 0 | succ k => (fun (k : Nat) => n) 7 end\n\
+   theorem tw : wildScrut 3 = 3 := <i> 3\n\
+   theorem tl : wildList (cons 1 nil) = cons 1 nil := <i> cons 1 nil\n\
+   theorem td : dupPats (cons 1 nil) = cons 1 nil := <i> cons 1 nil\n\
+   theorem tc : c 3 = 3 := <i> 3\n"
+#guard scrutKernelRejects "ScrutNonRecBad" "def c (n : Nat) : Nat := match n with | zero => 0 | succ k => (fun (k : Nat) => n) 7 end\n\
+   theorem tc : c 3 = 7 := <i> 7\n"
+
+-- In a recursive branch that uses the scrutinee, `_` or a repeated pattern binder cannot name the
+-- constructor form: refused with its own diagnostic, not a misleading `UNKNOWN_NAME` or
+-- `NAME_CAPTURE`. The same binders are fine when the branch does not use the scrutinee.
+#guard match scrutFile "ScrutWildRec"
+    "def recWildHead (xs : List Nat) : List (List Nat) :=\n\
+       match xs with | nil => nil | cons _ t => cons xs (recWildHead t) end\n" with
+  | .error (.elabErr (.scrutNeedsNamedBinders _ _ _ n)) => n == "xs".toList
+  | _ => false
+#guard match scrutFile "ScrutDupRec"
+    "def recDup (xs : List Nat) : List (List Nat) :=\n\
+       match xs with | nil => nil | cons h h => cons xs (recDup h) end\n" with
+  | .error (.elabErr (.scrutNeedsNamedBinders _ _ _ n)) => n == "xs".toList
+  | _ => false
+#guard scrutOk "ScrutWildUnused"
+  "def len (xs : List Nat) : Nat := match xs with | nil => 0 | cons _ t => succ (len t) end\n\
+   theorem t : len (cons 5 (cons 6 nil)) = 2 := <i> 2\n"
+
+-- The verified validator and the binding spec carry the same condition (`scrutBindersOk`).
+private def scrutUseXs : V2Expr := .binOp .cons (.var "xs".toList none) (.var "t".toList none)
+#guard scrutBindersOk "xs".toList ["h".toList, "t".toList] scrutUseXs
+#guard !scrutBindersOk "xs".toList ["_".toList, "t".toList] scrutUseXs
+#guard !scrutBindersOk "xs".toList ["h".toList, "h".toList] scrutUseXs
+#guard scrutBindersOk "xs".toList ["h".toList, "xs".toList] scrutUseXs
+#guard scrutBindersOk "xs".toList ["_".toList, "t".toList] (.var "t".toList none)
+
+-- A self-call on the scrutinee itself (Bug G's `f n j`) is `f (succ k) j`: not structural.
+#guard match scrutFile "ScrutSelf"
+    "def f (n j : Nat) : Nat := match n with | zero => j | succ k => f n j end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+-- The validator relates the scrutinee only to the constructor form: a `V1` step that reads `n` as
+-- the outer argument is kernel-valid (it computes `fact 4 = 256`) and is a `bodyMismatch`.
+private def scrutFactV2 : V2Module := mustParseV2 ("module ScrutFactVal\n" ++ scrutArith)
+
+private def scrutFactV1 (stepHead : String) : SModule := mustParseV1
+  ("module ScrutFactVal\n\
+    def add : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=\n\
+      fun (m : Nat) => fun (n : Nat) => natRec (x. Nat) m (k ih. succ ih) n\n\
+    def mul : Pi (m : Nat) -> Pi (n : Nat) -> Nat :=\n\
+      fun (m : Nat) => fun (n : Nat) => natRec (x. Nat) zero (k ih. add m ih) n\n\
+    def fact : Pi (n : Nat) -> Nat :=\n\
+      fun (n : Nat) => natRec (x. Nat) 1 (k ih. mul " ++ stepHead ++ " ih) n\n")
+
+#guard v1ChecksOk (scrutFactV1 "(succ k)") && v1ChecksOk (scrutFactV1 "n")
+#guard hygVerdict scrutFactV2 (scrutFactV1 "(succ k)") == 0
+#guard hygVerdict scrutFactV2 (scrutFactV1 "n") == 1
+#guard hygVerdict scrutFactV2 (scrutFactV1 "k") == 1
 
 end Feijoa.V2.Tests
