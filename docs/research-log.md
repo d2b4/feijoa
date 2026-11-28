@@ -28,6 +28,16 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-28 — The Scrutinee Inside a Recursive `match` Branch Is Its Constructor Form (Issue #38, `D19`)
+
+- **Problem:** after Bug H was closed, `def fact (n : Nat) : Nat := match n with | zero => 1 | succ k => mul n (fact k) end` was refused with `NON_STRUCTURAL_RECURSION`, because the scrutinee could not occur free in a recursive branch. Before that fix the same text was accepted with `n` read as the outer argument, and `fact 4 = 256` checked with `assumptions: []`.
+- **What landed:** in each branch the scrutinee is a zeta binding of the branch's constructor form: `zero`/`nil` in the base branch, `succ k`/`cons h t` over the pattern binders in the step branch, omitted when a pattern binder reuses the scrutinee's name.
+  - Elaborator (`Elab.lean`): the branches are elaborated under a let-entry for the scrutinee with that value, then substituted; `canActivateRec` drops the scrutinee-free-branch test and requires `scrutName ≠ selfFn`.
+  - Validator (`Validate.lean`): `V2ParamsBodyMatch.{nilNatRec, nilListRec}` and `checkV2BodyRec` match each branch under `ValCtx.bindScrut`, which reuses `bindLet`, so a use of the scrutinee matches only the constructor form (`letVarZeta`). The rules gain `nameEq scrutName selfFn = false`.
+  - Binding spec and proof (`Binding/Defs.lean`, `Binding.lean`): `ParamsBodyBindingPreserved.{nilNatRec, nilListRec}` put a `scrutSlot` zeta slot above the pattern binders; `checkV2ModsMatches_preserves_binding` still needs only `[propext]`.
+- **Results:** `fact 4 = 24` checks and `fact 4 = 256` fails at the kernel (`PATH_BOUNDARY_MISMATCH`); `tri 4 = 10`, and a polymorphic `rep` whose `cons` branch uses `xs`, compute as written. Bug H's `f` now means `f 1 = 0`. A `V1` step that reads `n` as the outer argument is a `bodyMismatch`. A self-call on the scrutinee itself (Bug G's `f n j`) is `f (succ k) j` and stays refused, and an inner binder named like a pattern binder gives `NAME_CAPTURE`. Tests: `FeijoaTests/V2.lean` §46o(3) and §49e.
+- **Still restricted:** the scrutinee may not occur in an explicit motive, and the recursive `match` must be at the body root.
+
 ### 2026-11-28 — V2 Validator Binding-Structure Preservation Proof (`[propext]`) & Eight Binder/Recursion Hygiene Bugs Fixed (Issue #16)
 
 - **What landed:**

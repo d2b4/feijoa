@@ -1724,6 +1724,90 @@ private theorem v2MotiveMatch_preserves_binding {ctx m? x C' rec? d2 d1 t2 t1}
         (recOpt_bindVar_shared hRec)
         hC)
 
+/-! ### Scrutinee slots in root-level recursive branches (issue #38)
+
+Inside a branch of a root-level structurally recursive `match`, the author's scrutinee is the
+current call's argument, i.e. the branch's constructor form. The validator binds it as a zeta-`let`
+(`ValCtx.bindScrut`) and the specification as a zeta slot (`scrutSlot`); these lemmas carry the
+alignment invariants through that extra slot. -/
+
+private theorem ne_of_memName_of_any_false {x y : Name} :
+    ∀ {ps : List Name}, memName x ps = true → ps.any (nameEq · y) = false → x ≠ y
+  | [], h, _ => by simp [memName] at h
+  | p :: ps, hm, ha => by
+      simp only [List.any_cons, Bool.or_eq_false_iff] at ha
+      cases hxp : nameEq x p with
+      | true =>
+          have hx := nameEq_true_iff.mp hxp; subst hx
+          exact nameEq_false_iff.mp ha.1
+      | false =>
+          simp only [memName, hxp, Bool.false_eq_true, ↓reduceIte] at hm
+          exact ne_of_memName_of_any_false hm ha.2
+
+private theorem recAligned_cons_scrutZeta {rc : RecCtx} {rb : RecBindInfo} {t2 t1} {rhs : V2Expr}
+    (hFn : rb.scrutName ≠ rb.selfFn) (hRv : rb.recVar ≠ rb.scrutName)
+    (h : RecAligned rc rb t2 t1) :
+    RecAligned rc rb ((rb.scrutName, .zeta [] none rhs) :: t2) t1 := by
+  rcases h with ⟨h1, h2, h3, h4, h5, h6, hFnR, hRecR, hIh, hParams, hExp⟩
+  refine ⟨h1, h2, h3, h4, h5, h6, ?_, ?_, hIh, ?_, hExp⟩
+  · rw [resolveV2Var_cons_zeta_ne (Ne.symm hFn)]; exact hFnR
+  · intro hw; rw [resolveV2Var_cons_zeta_ne hRv]; exact hRecR hw
+  · intro p hp hpne hpw
+    rcases hParams p hp hpne hpw with ⟨pid, hpid, hres⟩
+    exact ⟨pid, hpid, by rw [resolveV2Var_cons_zeta_ne hpne]; exact hres⟩
+
+/-- A base branch checked under `ctx.bindScrut scrutName [] rhs` preserves binding in the author
+    scope extended by the scrutinee's zeta slot. -/
+private theorem v2Matches_preserves_binding_scrutBase {ctx : ValCtx} {scrutName : Name}
+    {rhs e : V2Expr} {v1 : SExpr} {t2 t1}
+    (hTctx : ctx.tctx = t1.map Prod.fst)
+    (hName : ∀ y, NameOk [] t1 ctx.letEnv t2 y)
+    (hRec : ctx.recCtx = none)
+    (h : V2Matches (ctx.bindScrut scrutName [] rhs) e v1) :
+    BindingPreserved none [] [] (scrutSlot scrutName [] rhs t2) t1 e v1 := by
+  have hc : ctx.bindScrut scrutName [] rhs = ctx.bindLet scrutName rhs := rfl
+  have hs : scrutSlot scrutName [] rhs t2 = (scrutName, .zeta [] none rhs) :: t2 := rfl
+  rw [hc] at h; rw [hs]
+  exact v2Matches_preserves_binding (ctx := ctx.bindLet scrutName rhs)
+    (by simp [ValCtx.bindLet, hTctx])
+    (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+    (fun y _ => nameOk_bindLet (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+      (fun w _ => hName w) (by rw [hRec]; trivial) (fun _ => hName y))
+    (by simp [ValCtx.bindLet, hRec, clearRecOn, RecOptAligned])
+    h
+
+/-- A recursive step branch checked under `ctx₁.bindScrut rb.scrutName pats rhs` with the
+    recursion context `rc` preserves binding in the author scope `scrutSlot … t2`. -/
+private theorem v2Matches_preserves_binding_scrutStep {ctx₁ : ValCtx} {rc : RecCtx}
+    {rb : RecBindInfo} {pats : List Name} {rhs e : V2Expr} {v1 : SExpr} {t2 t1}
+    (hTctx : ctx₁.tctx = t1.map Prod.fst)
+    (hName : ∀ y, v2VarFree y e = true → NameOk [] t1 ctx₁.letEnv t2 y)
+    (hRhs : ∀ w, v2VarFree w rhs = true → NameOk [] t1 ctx₁.letEnv t2 w)
+    (hRec1 : ctx₁.recCtx = none)
+    (hFnNe : rb.scrutName ≠ rb.selfFn)
+    (hRv : memName rb.recVar pats = true)
+    (hAl : RecAligned rc rb t2 t1)
+    (h : V2Matches ((ctx₁.bindScrut rb.scrutName pats rhs).withRec (some rc)) e v1) :
+    BindingPreserved (some rb) [] [] (scrutSlot rb.scrutName pats rhs t2) t1 e v1 := by
+  unfold ValCtx.bindScrut at h
+  unfold scrutSlot
+  cases hp : pats.any (nameEq · rb.scrutName) with
+  | true =>
+      simp only [hp, ↓reduceIte] at h
+      simp only [↓reduceIte]
+      exact v2Matches_preserves_binding (ctx := ctx₁.withRec (some rc))
+        (by simp [ValCtx.withRec, hTctx]) (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+        hName hAl h
+  | false =>
+      simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact v2Matches_preserves_binding (ctx := (ctx₁.bindLet rb.scrutName rhs).withRec (some rc))
+        (by simp [ValCtx.withRec, ValCtx.bindLet, hTctx])
+        (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+        (fun y hy => nameOk_bindLet (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+          hRhs (by rw [hRec1]; trivial) (fun _ => hName y hy))
+        (recAligned_cons_scrutZeta hFnNe (ne_of_memName_of_any_false hRv hp) hAl) h
+
 private theorem v2ParamsTyMatch_preserves_binding_aux {ctx ps retTy v1Ty t2 t1}
     (hTctx : ctx.tctx = t1.map Prod.fst)
     (hName : ∀ y, NameOk [] t1 ctx.letEnv t2 y)
@@ -1780,7 +1864,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
   | nilElWrap _ ih => exact .nilElWrap (ih hTctx hName hRec hSd)
   | nilLiftWrap _ ih => exact .nilLiftWrap (ih hTctx hName hRec hSd)
   | nilAnnWrap _ ih => exact .nilAnnWrap (ih hTctx hName hRec hSd)
-  | @nilNatRec ctx sd scrutName m? z k s x C' z' r s' sc' hMem hSafe hNF hMScr hZScr hSScr hM hZ hS hSc =>
+  | @nilNatRec ctx sd scrutName m? z k s x C' z' r s' sc' hMem hSelf hSafe hNF hMScr hM hZ hS hSc =>
       rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hFn, _, _, _, hCov, hPrev, hExp⟩
       subst hFnEq; subst hExpEq; subst hAllEq
       have hParams : ∀ p, memName p sd.allParams = true → nameEq p wildcardName = false →
@@ -1796,6 +1880,10 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
       have hrW := hSafe.1.1.1.1
       have hkFn := hSafe.2.1
       have hkParam := hSafe.2.2
+      have hrk : r ≠ k := by
+        have hD := hSafe.1.2
+        intro heq; subst heq
+        simp [memName, nameEq_refl] at hD
       have hRecNew : RecAligned
           ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩ rb
           ((k, .binder t2.length) :: t2) ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) := by
@@ -1812,30 +1900,31 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
             rw [hkParam] at ht; cases ht
           rcases hParams p hp hpw with ⟨pid, hpid, hres⟩
           exact ⟨pid, hpid, by rw [resolveV2Var_cons_binder_ne hnepk]; exact hres⟩
-      exact .nilNatRec hMem hMScr hZScr hSScr
+      exact .nilNatRec hMem hMScr
         (v2MotiveMatch_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
           (by rw [hRec]; trivial) hM)
-        (v2Matches_preserves_binding hTctx
-          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
-          (fun y _ => hName y)
-          (by rw [hRec]; trivial) hZ)
-        (v2Matches_preserves_binding
-          (ctx := (((ctx.bindVar k).bindVar r).withRec
-            (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)))
-          (rec? := some rb)
-          (by simp [ValCtx.withRec, ValCtx.bindVar, hTctx])
-          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+        (v2Matches_preserves_binding_scrutBase hTctx hName hRec hZ)
+        (v2Matches_preserves_binding_scrutStep (ctx₁ := (ctx.bindVar k).bindVar r) (rb := rb)
+          (rc := ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩)
+          (by simp [ValCtx.bindVar, hTctx])
           (fun y hy =>
             have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
             nameOk_bindVar_v1Only hner (nameOk_bindVar_shared (fun _ => hName y)))
+          (fun w hw =>
+            have hwk : w = k := nameEq_true_iff.mp (by simpa [natStepScrut, v2VarFree] using hw)
+            nameOk_bindVar_v1Only (by rw [hwk]; exact Ne.symm hrk)
+              (nameOk_bindVar_shared (fun _ => hName w)))
+          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+          (nameEq_false_iff.mp hSelf)
+          (by simp [rb, memName, nameEq_refl])
           hRecNew hS)
         (v2Matches_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
           (by rw [hRec]; trivial) hSc)
-  | @nilListRec ctx sd scrutName m? z h0 t c x C' z' r c' sc' hMem hSafe hNF hMScr hZScr hCScr hM hZ hC hSc =>
+  | @nilListRec ctx sd scrutName m? z h0 t c x C' z' r c' sc' hMem hSelf hSafe hNF hMScr hM hZ hC hSc =>
       rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hFn, _, _, _, hCov, hPrev, hExp⟩
       subst hFnEq; subst hExpEq; subst hAllEq
       have hParams : ∀ p, memName p sd.allParams = true → nameEq p wildcardName = false →
@@ -1879,25 +1968,31 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
           rcases hParams p hp hpw with ⟨pid, hpid, hres⟩
           exact ⟨pid, hpid, by
             rw [resolveV2Var_cons_binder_ne hnept, resolveV2Var_cons_binder_ne hneph]; exact hres⟩
-      exact .nilListRec hMem hMScr hZScr hCScr
+      have hrPats : ∀ w, v2VarFree w (listStepScrut h0 t) = true → w ≠ r := by
+        intro w hw heq; subst heq
+        have hD := hSafe.1.2
+        simp only [listStepScrut, v2VarFree, Bool.or_eq_true] at hw
+        simp only [memName] at hD
+        rcases hw with h1 | h1 <;> simp [h1] at hD
+      exact .nilListRec hMem hMScr
         (v2MotiveMatch_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
           (by rw [hRec]; trivial) hM)
-        (v2Matches_preserves_binding hTctx
-          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
-          (fun y _ => hName y)
-          (by rw [hRec]; trivial) hZ)
-        (v2Matches_preserves_binding
-          (ctx := ((((ctx.bindVar h0).bindVar t).bindVar r).withRec
-            (some ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)))
-          (rec? := some rb)
-          (by simp [ValCtx.withRec, ValCtx.bindVar, hTctx])
-          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+        (v2Matches_preserves_binding_scrutBase hTctx hName hRec hZ)
+        (v2Matches_preserves_binding_scrutStep (ctx₁ := ((ctx.bindVar h0).bindVar t).bindVar r) (rb := rb)
+          (rc := ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, t, r⟩)
+          (by simp [ValCtx.bindVar, hTctx])
           (fun y hy =>
             have hner : y ≠ r := by intro heq; subst heq; rw [hNF] at hy; cases hy
             nameOk_bindVar_v1Only hner
               (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName y))))
+          (fun w hw =>
+            nameOk_bindVar_v1Only (hrPats w hw)
+              (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w))))
+          (by simp [ValCtx.bindVar, hRec, clearRecOn])
+          (nameEq_false_iff.mp hSelf)
+          (by simp [rb, memName, nameEq_refl])
           hRecNew hC)
         (v2Matches_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
