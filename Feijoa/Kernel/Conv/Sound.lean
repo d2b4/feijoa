@@ -835,34 +835,36 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
 
 private theorem conv_sound_all {S : Sig} (hSig : SigWf S) :
     ∀ fuel : Nat,
-      ConvTySound S (convTy fuel S) ∧
-      ConvTmSound S (convTm fuel S) ∧
-      ConvNeutSound S (convNeut fuel S)
+      (∀ tryFast, ConvTySound S (convTyWith tryFast fuel S)) ∧
+      (∀ tryFast, ConvTmSound S (convTmWith tryFast fuel S)) ∧
+      (∀ tryFast, ConvNeutSound S (convNeutWith tryFast fuel S))
   | 0 =>
-      ⟨fun _ _ h => (by simp only [convTy] at h; cases h),
-       fun _ _ h => (by simp only [convTm] at h; cases h),
-       fun _ _ h => (by simp only [convNeut] at h; cases h)⟩
+      ⟨fun _ => fun _ _ h => (by simp only [convTyWith] at h; cases h),
+       fun _ => fun _ _ h => (by simp only [convTmWith] at h; cases h),
+       fun _ => fun _ _ h => (by simp only [convNeutWith] at h; cases h)⟩
   | fuel + 1 =>
       let ⟨ihTy, ihTm, ihNeut⟩ := conv_sound_all hSig fuel
-      ⟨fun hA hB h => by
-         simp only [convTy] at h
-         exact convTyStep_sound hSig fuel ihTy ihTm ihNeut hA hB h,
-       fun ht hu h => by
-         simp only [convTm] at h
-         exact convTmStep_sound hSig fuel ihTm ihNeut ht hu h,
-       fun ht hu h => by
-         simp only [convNeut] at h
-         exact convNeutStep_sound hSig fuel ihTy ihTm ihNeut ht hu h⟩
+      ⟨fun tryFast => fun hA hB h => by
+         simp only [convTyWith] at h
+         exact convTyStep_sound hSig tryFast fuel (ihTy tryFast) (ihTy false) (ihTm tryFast) (ihTm false)
+           (ihNeut tryFast) (ihNeut false) hA hB h,
+       fun tryFast => fun ht hu h => by
+         simp only [convTmWith] at h
+         exact convTmStep_sound hSig tryFast fuel (ihTm tryFast) (ihTm false)
+           (ihNeut tryFast) (ihNeut false) ht hu h,
+       fun tryFast => fun ht hu h => by
+         simp only [convNeutWith] at h
+         exact convNeutStep_sound hSig fuel (ihTy tryFast) (ihTm tryFast) (ihNeut tryFast) ht hu h⟩
 
 theorem convTy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A B : Ty d n} (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B)
     (h : convTy fuel S Φ Γ A B = .ok true) : TyEq S Φ Γ A B :=
-  (conv_sound_all hSig fuel).1 hA hB h
+  (conv_sound_all hSig fuel).1 true hA hB h
 
 theorem convTm_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t u : Tm d n} {A : Ty d n} (ht : HasType S Φ Γ t A) (hu : HasType S Φ Γ u A)
     (h : convTm fuel S Φ Γ t u A = .ok true) : TmEq S Φ Γ t u A :=
-  (conv_sound_all hSig fuel).2.1 ht hu h
+  (conv_sound_all hSig fuel).2.1 true ht hu h
 
 
 end Feijoa.Kernel

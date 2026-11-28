@@ -362,6 +362,31 @@ example :
         .error .cannotInfer :=
   Feijoa.Kernel.unannotated_beta_redex_uncheckable
 
+-- `D16` (Issue #4): declarative completeness of kernel conversion for β/projection/δ redexes inside `cPi` codes.
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+      {l1 l2 : Feijoa.Syntax.Lvl} {a1 a2 cA : Feijoa.Syntax.Tm d n}
+      {b1 b2 cB : Feijoa.Syntax.Tm d (n + 1)},
+      Feijoa.Kernel.CodeBetaProjRed S l1 a1 cA →
+      Feijoa.Kernel.CodeBetaProjRed S l1 a2 cA →
+      Feijoa.Kernel.CodeBetaProjRed S l2 b1 cB →
+      Feijoa.Kernel.CodeBetaProjRed S l2 b2 cB →
+      ∃ fuel,
+        Feijoa.Kernel.convTm fuel S [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u (.lmax l1 l2)) = .ok true :=
+  @Feijoa.Kernel.convTm_cPi_codeRed_complete
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+      {l1 l2 : Feijoa.Syntax.Lvl} {a1 a2 cA : Feijoa.Syntax.Tm d n}
+      {b1 b2 cB : Feijoa.Syntax.Tm d (n + 1)},
+      Feijoa.Kernel.CodeBetaProjRed S l1 a1 cA →
+      Feijoa.Kernel.CodeBetaProjRed S l1 a2 cA →
+      Feijoa.Kernel.CodeBetaProjRed S l2 b1 cB →
+      Feijoa.Kernel.CodeBetaProjRed S l2 b2 cB →
+      ∃ fuel,
+        Feijoa.Kernel.convTy fuel S [] Γ (.el (.cPi a1 b1)) (.el (.cPi a2 b2)) = .ok true :=
+  @Feijoa.Kernel.convTy_el_cPi_codeRed_complete
+
 #print axioms Feijoa.Kernel.whnfTy_mono
 #print axioms Feijoa.Kernel.whnfTm_mono
 #print axioms Feijoa.Kernel.convTy_mono
@@ -375,6 +400,8 @@ example :
 #print axioms Feijoa.Kernel.canonSig_complete
 #print axioms Feijoa.Kernel.unannotated_beta_redex_hasType
 #print axioms Feijoa.Kernel.unannotated_beta_redex_uncheckable
+#print axioms Feijoa.Kernel.convTm_cPi_codeRed_complete
+#print axioms Feijoa.Kernel.convTy_el_cPi_codeRed_complete
 
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 4: Mathlib-Free Stratified Cubical PER Model, Consistency & Adequacy -/
 

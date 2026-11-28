@@ -701,4 +701,108 @@ finally:
     s.close()
 PY
 
+echo "  -> [D16] Kernel normalizes β/projection/δ redexes inside cPi domains & codomains (V2 + --v1-strict + negative control)"
+d16_dir="$scratch/d16"
+mkdir -p "$d16_dir"
+cat > "$d16_dir/Pos.fj" <<'FJ'
+module D16Pos
+
+theorem beta_dom :
+    PathP (_. U 0)
+      (cPi (_ : (fun (A : U 0) => A) (cUnit 0)) -> cEmpty 0)
+      (cPi (_ : cUnit 0) -> cEmpty 0) :=
+  <i> (cPi (_ : cUnit 0) -> cEmpty 0)
+
+def g : Pi (P : Sigma (A : U 0) * Unit) -> U 0 :=
+  fun (P : Sigma (A : U 0) * Unit) => cPi (_ : fst P) -> cEmpty 0
+
+theorem fst_dom :
+    PathP (_. U 0)
+      (g (cUnit 0, tt))
+      (cPi (_ : cUnit 0) -> cEmpty 0) :=
+  <i> (cPi (_ : cUnit 0) -> cEmpty 0)
+
+theorem nested_dom_cod :
+    PathP (_. U 0)
+      (cPi (_ : (fun (A : U 0) => A) (cPi (_ : cBool 0) -> cNat 0)) ->
+        (fun (B : U 0) => B) (cEmpty 0))
+      (cPi (_ : cPi (_ : cBool 0) -> cNat 0) -> cEmpty 0) :=
+  <i> (cPi (_ : cPi (_ : cBool 0) -> cNat 0) -> cEmpty 0)
+FJ
+cat > "$d16_dir/Neg.fj" <<'FJ'
+module D16Neg
+
+theorem bad :
+    PathP (_. U 0)
+      (cPi (_ : (fun (A : U 0) => A) (cNat 0)) -> cEmpty 0)
+      (cPi (_ : cUnit 0) -> cEmpty 0) :=
+  <i> (cPi (_ : cUnit 0) -> cEmpty 0)
+FJ
+"$feijoa_bin" check --json "$d16_dir/Pos.fj" > "$d16_dir/pos.v2.json" 2> "$d16_dir/pos.v2.err" \
+  || fail "D16 positive file failed V2 check: $(cat "$d16_dir/pos.v2.err")"
+"$feijoa_bin" check --v1-strict --json "$d16_dir/Pos.fj" > "$d16_dir/pos.v1.json" 2> "$d16_dir/pos.v1.err" \
+  || fail "D16 positive file failed --v1-strict check: $(cat "$d16_dir/pos.v1.err")"
+rc_d16_v2=0
+"$feijoa_bin" check --json "$d16_dir/Neg.fj" > /dev/null 2> "$d16_dir/neg.v2.err" || rc_d16_v2=$?
+[[ "$rc_d16_v2" -eq 1 ]] && grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$d16_dir/neg.v2.err" \
+  || fail "D16 negative control must fail V2 with PATH_BOUNDARY_MISMATCH (rc=$rc_d16_v2): $(cat "$d16_dir/neg.v2.err")"
+rc_d16_v1=0
+"$feijoa_bin" check --v1-strict --json "$d16_dir/Neg.fj" > /dev/null 2> "$d16_dir/neg.v1.err" || rc_d16_v1=$?
+[[ "$rc_d16_v1" -eq 1 ]] && grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$d16_dir/neg.v1.err" \
+  || fail "D16 negative control must fail --v1-strict with PATH_BOUNDARY_MISMATCH (rc=$rc_d16_v1): $(cat "$d16_dir/neg.v1.err")"
+
+echo "  -> [D18] Nested transparent mismatch (wrap^30) rejects well under 1s in V2 and --v1-strict (no exponential blowup)"
+d18_dir="$scratch/d18"
+mkdir -p "$d18_dir"
+python3 - "$feijoa_bin" "$d18_dir" <<'PY' || fail "D18 nested transparent mismatch regression failed"
+import json, pathlib, subprocess, sys, time
+
+feijoa, out_dir = sys.argv[1], pathlib.Path(sys.argv[2])
+
+def nest(k, base):
+    s = base
+    for _ in range(k):
+        s = f"(wrap {s})"
+    return s
+
+k = 30
+bad_fj = out_dir / "Bad.fj"
+good_fj = out_dir / "Good.fj"
+bad_fj.write_text(
+    "module D18Bad\n\n"
+    "def wrap : Pi (x : Nat) -> Nat := fun (x : Nat) => succ x\n"
+    f"theorem bad : Pi (q : PathP (_. Nat) {nest(k, 'zero')} {nest(k, '(succ zero)')}) ->\n"
+    f"    PathP (_. Nat) {nest(k, 'zero')} {nest(k, 'zero')} :=\n"
+    f"  fun (q : PathP (_. Nat) {nest(k, 'zero')} {nest(k, '(succ zero)')}) => q\n"
+)
+good_fj.write_text(
+    "module D18Good\n\n"
+    "def wrap : Pi (x : Nat) -> Nat := fun (x : Nat) => succ x\n"
+    f"theorem good : Pi (q : PathP (_. Nat) {nest(k, 'zero')} {nest(k, 'zero')}) ->\n"
+    f"    PathP (_. Nat) {nest(k, 'zero')} {nest(k, 'zero')} :=\n"
+    f"  fun (q : PathP (_. Nat) {nest(k, 'zero')} {nest(k, 'zero')}) => q\n"
+)
+
+for mode_args in ([], ["--v1-strict"]):
+    t0 = time.perf_counter()
+    r = subprocess.run(
+        [feijoa, "check", *mode_args, "--timeout-ms", "1000", "--json", str(bad_fj)],
+        capture_output=True, text=True,
+    )
+    dt = time.perf_counter() - t0
+    assert r.returncode == 1, (mode_args, r.returncode, r.stderr)
+    err = json.loads(r.stderr)
+    assert err.get("code") == "TYPE_MISMATCH", (mode_args, err)
+    assert dt < 1.0, (mode_args, dt)
+
+    t0 = time.perf_counter()
+    rg = subprocess.run(
+        [feijoa, "check", *mode_args, "--timeout-ms", "1000", "--json", str(good_fj)],
+        capture_output=True, text=True,
+    )
+    dtg = time.perf_counter() - t0
+    assert rg.returncode == 0, (mode_args, rg.returncode, rg.stderr)
+    assert dtg < 1.0, (mode_args, dtg)
+PY
+
 echo "  -> Boundary and parity tests PASSED."
