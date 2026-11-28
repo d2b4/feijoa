@@ -40,31 +40,38 @@ def repo_root_from_tools() -> Path:
 
 
 def default_roots_and_fallback(
-    explicit_roots: Optional[Sequence[str | Path]], file_arg: Optional[str | Path] = None
+    explicit_roots: Optional[Sequence[str | Path]],
+    file_arg: Optional[str | Path] = None,
+    feijoa_bin: Optional[str] = None,
 ) -> Tuple[List[Path], Optional[Path]]:
     """The import roots and the fallback directory of `feijoa-lsp-ctl.py` and `feijoa-mcp.py`,
-    computed in one place (PR #1 re-review).
-
-    Roots that are given are used as they are, with no fallback. By default the repository's
-    `lib/` is the only root, which matches batch `feijoa check --root lib <file>`, and the
-    workspace (the file's directory, else `examples/v2`, else the working directory) is the
-    fallback: batch searches the checked file's directory only for modules no root offers, so a
-    copy of a `lib/` module there must not make the server refuse to start. A workspace inside
-    `lib/` has no fallback, so every `lib/` subdirectory shares one daemon; without `lib/`, the
-    workspace is the only root."""
+    queried directly from `feijoa resolve --defaults --json` (Issue #30) so root-derivation
+    logic lives in one place in Lean rather than being duplicated in Python."""
+    bin_path = find_feijoa_binary(feijoa_bin)
+    cmd: List[str] = [
+        bin_path,
+        "resolve",
+        "--defaults",
+        "--json",
+        "--repo-root",
+        str(repo_root_from_tools()),
+    ]
     if explicit_roots:
-        return [Path(r).resolve() for r in explicit_roots], None
+        for r in explicit_roots:
+            cmd += ["--root", str(r)]
     if file_arg:
-        ws = Path(file_arg).resolve().parent
-    else:
-        v2_dir = repo_root_from_tools() / "examples" / "v2"
-        ws = v2_dir.resolve() if v2_dir.is_dir() else Path.cwd().resolve()
-    lib_dir = (repo_root_from_tools() / "lib").resolve()
-    if not lib_dir.is_dir():
-        return [ws], None
-    if ws == lib_dir or lib_dir in ws.parents:
-        return [lib_dir], None
-    return [lib_dir], ws
+        cmd += ["--file", str(file_arg)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        raise FeijoaLspError(
+            f"feijoa resolve --defaults failed (rc={proc.returncode}): {detail}"
+        )
+    data = json.loads(proc.stdout)
+    roots = [Path(p) for p in data["roots"]]
+    fb_raw = data.get("fallbackDir")
+    fallback = Path(fb_raw) if fb_raw is not None else None
+    return roots, fallback
 
 
 def find_feijoa_binary(explicit: Optional[str] = None) -> str:

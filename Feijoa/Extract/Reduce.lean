@@ -2437,6 +2437,50 @@ theorem extNormTy_id_of_f2 (fuel : Nat) (S : Sig) {d n : Nat} {A : Ty d n}
     (hf2 : A.isF2Skeleton = true) : extNormTy fuel S A = some A := by
   simp [extNormTy, hf2]
 
+private theorem extNormTyAux_succ_eq (fuel : Nat) (S : Sig) {d n : Nat} (A : Ty d n) :
+    extNormTyAux (fuel + 1) S A = extNormTy (fuel + 1) S A := by
+  unfold extNormTy
+  cases hf2 : A.isF2Skeleton with
+  | true => simp [extNormTyAux, hf2]
+  | false => rfl
+
+/-- Unfolding of `extNormTy (fuel + 1)` when `extWhnfTy` reaches an atomic `F2` type. -/
+theorem extNormTy_succ_atom (fuel : Nat) (S : Sig) {d n : Nat} {A B : Ty d n}
+    (hf2 : A.isF2Skeleton = false)
+    (hwh : extWhnfTy (fuel + 1) S A = some B)
+    (hAtom : B = .empty ∨ B = .unit ∨ B = .bool ∨ B = .nat ∨
+      (∃ P a0 a1, B = .pathP P a0 a1) ∨ (∃ T a0 a1, B = .id T a0 a1)) :
+    extNormTy (fuel + 1) S A = some B := by
+  simp only [extNormTy, hf2, Bool.false_eq_true, ↓reduceIte, extNormTyAux, hwh, Option.bind]
+  rcases hAtom with rfl | rfl | rfl | rfl | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
+
+/-- Unfolding of `extNormTy (fuel + 2)` on a non-`F2`-skeleton type into `extWhnfTy`
+    followed by recursive `extNormTy (fuel + 1)` on compound type formers. -/
+theorem extNormTy_succ_of_false (fuel : Nat) (S : Sig) {d n : Nat} {A : Ty d n}
+    (hf2 : A.isF2Skeleton = false) :
+    extNormTy (fuel + 2) S A =
+      (extWhnfTy (fuel + 2) S A).bind fun A' =>
+        match A' with
+        | .sum A1 A2 => (extNormTy (fuel + 1) S A1).bind fun B1 =>
+            (extNormTy (fuel + 1) S A2).bind fun B2 => some (.sum B1 B2)
+        | .pi A1 A2 => (extNormTy (fuel + 1) S A1).bind fun B1 =>
+            (extNormTy (fuel + 1) S A2).bind fun B2 => some (.pi B1 B2)
+        | .sigma A1 A2 => (extNormTy (fuel + 1) S A1).bind fun B1 =>
+            (extNormTy (fuel + 1) S A2).bind fun B2 => some (.sigma B1 B2)
+        | .list A1 => (extNormTy (fuel + 1) S A1).bind fun B1 => some (.list B1)
+        | _ => some A' := by
+  conv => lhs; unfold extNormTy; simp only [hf2, Bool.false_eq_true, ↓reduceIte]; unfold extNormTyAux; simp only [hf2, Bool.false_eq_true, ↓reduceIte]
+  cases extWhnfTy (fuel + 2) S A with
+  | none => rfl
+  | some A' =>
+      cases A' with
+      | sum A1 A2 | pi A1 A2 | sigma A1 A2 =>
+          simp only [Option.bind, bind, extNormTyAux_succ_eq]
+      | list A1 =>
+          simp only [Option.bind, bind, extNormTyAux_succ_eq]
+      | _ => rfl
+
+
 private theorem extNormTyAux_red :
     ∀ (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n},
       extNormTyAux fuel S A = some A' → TyRed S A A'

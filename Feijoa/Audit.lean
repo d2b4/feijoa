@@ -1251,16 +1251,19 @@ example :
 example :
     ∀ (src : String) (pos : Feijoa.LSP.LspPos) (tok : String),
       Feijoa.LSP.tokenAtPosition src pos = some tok →
-      ∃ line toks s t,
+      ∃ line toks s,
         (Feijoa.LSP.splitLines src)[pos.line]? = some line ∧
         Feijoa.Frontend.V2.lexV2Chars line.toList = .ok toks ∧
         s ∈ Feijoa.LSP.lineIdentSpans toks ∧
         s.text = tok ∧
-        t ∈ toks ∧
-        Feijoa.LSP.identTokWidth t.kind > 0 ∧
-        t.span.col > 0 ∧
-        t.span.col - 1 ≤ pos.character ∧
-        pos.character < (t.span.col - 1) + Feijoa.LSP.identTokWidth t.kind :=
+        s.startCol ≤ pos.character ∧
+        pos.character < s.endCol ∧
+        (∀ col, s.startCol ≤ col → col < s.endCol →
+          ∃ t ∈ toks,
+            Feijoa.LSP.identTokWidth t.kind > 0 ∧
+            t.span.col > 0 ∧
+            t.span.col - 1 ≤ col ∧
+            col < (t.span.col - 1) + Feijoa.LSP.identTokWidth t.kind) :=
   @Feijoa.LSP.tokenAtPosition_from_lex
 
 example :
@@ -1358,5 +1361,108 @@ example :
 #print axioms Feijoa.Frontend.V2.zonkLvl_mono
 #print axioms Feijoa.Frontend.V2.zonk_mono
 #print axioms Feijoa.Frontend.V2.eWhnf_mono
+
+/-! ## Unified Import Resolution Specifications (Issue #30) -/
+
+example :
+    ∀ {Dir Path RealPath Mod : Type} [DecidableEq Mod]
+      (candidates : Dir → Mod → List Path)
+      (headerOf : String → Option Mod)
+      (files : Path → Option (Feijoa.CLI.FileEntry RealPath))
+      (dir : Dir) (mp : Mod) (p : Path) (e : Feijoa.CLI.FileEntry RealPath),
+      Feijoa.CLI.dirOffer candidates headerOf files dir mp = some (p, e) ↔
+        ∃ pre suf, candidates dir mp = pre ++ p :: suf ∧
+          files p = some e ∧
+          (e.content?.bind headerOf = some mp ∨ e.content?.bind headerOf = none) ∧
+          (∀ q ∈ pre, files q = none ∨
+            ∃ e' hMod, files q = some e' ∧ e'.content?.bind headerOf = some hMod ∧ hMod ≠ mp) :=
+  @Feijoa.CLI.dirOffer_spec
+
+example :
+    ∀ {Dir Path RealPath Mod : Type} [DecidableEq RealPath] [DecidableEq Mod]
+      (candidates : Dir → Mod → List Path)
+      (headerOf : String → Option Mod)
+      (roots : List Dir) (fallbackDir? : Option Dir)
+      (files : Path → Option (Feijoa.CLI.FileEntry RealPath)) (mp : Mod),
+      (∃ o1 o2, Feijoa.CLI.resolveImport candidates headerOf roots fallbackDir? files mp = .ambiguous mp o1 o2) ↔
+        ∃ r1 ∈ roots, ∃ r2 ∈ roots, ∃ p1 e1 p2 e2,
+          Feijoa.CLI.dirOffer candidates headerOf files r1 mp = some (p1, e1) ∧
+          Feijoa.CLI.dirOffer candidates headerOf files r2 mp = some (p2, e2) ∧
+          e1.realPath ≠ e2.realPath :=
+  @Feijoa.CLI.resolveImport_ambiguous_iff
+
+example :
+    ∀ {Dir Path RealPath Mod : Type} [DecidableEq RealPath] [DecidableEq Mod]
+      (candidates : Dir → Mod → List Path)
+      (headerOf : String → Option Mod)
+      (roots₁ roots₂ : List Dir) (fallbackDir? : Option Dir)
+      (files : Path → Option (Feijoa.CLI.FileEntry RealPath)) (mp : Mod),
+      (∀ r, r ∈ roots₁ ↔ r ∈ roots₂) →
+      (∀ p₁ p₂ e₁ e₂, files p₁ = some e₁ → files p₂ = some e₂ →
+        e₁.realPath = e₂.realPath → e₁.content? = e₂.content?) →
+      let res₁ := Feijoa.CLI.resolveImport candidates headerOf roots₁ fallbackDir? files mp
+      let res₂ := Feijoa.CLI.resolveImport candidates headerOf roots₂ fallbackDir? files mp
+      (∀ rp c,
+        (∃ p e, res₁ = .offered p e ∧ e.realPath = rp ∧ e.content? = c) ↔
+        (∃ p e, res₂ = .offered p e ∧ e.realPath = rp ∧ e.content? = c)) ∧
+      ((∃ o1 o2, res₁ = .ambiguous mp o1 o2) ↔ (∃ o1 o2, res₂ = .ambiguous mp o1 o2)) ∧
+      (res₁ = .missing ↔ res₂ = .missing) ∧
+      ((∃ p e, res₁ = .nonOfferFallback p e) ↔ (∃ p e, res₂ = .nonOfferFallback p e)) :=
+  @Feijoa.CLI.resolveImport_root_order_indep
+
+example :
+    ∀ {Dir Path RealPath Mod : Type} [DecidableEq RealPath] [DecidableEq Mod]
+      (candidates : Dir → Mod → List Path)
+      (headerOf : String → Option Mod)
+      (roots : List Dir) (fb₁ fb₂ : Option Dir)
+      (files : Path → Option (Feijoa.CLI.FileEntry RealPath)) (mp : Mod),
+      (∃ r ∈ roots, (Feijoa.CLI.dirOffer candidates headerOf files r mp).isSome = true) →
+      Feijoa.CLI.resolveImport candidates headerOf roots fb₁ files mp =
+      Feijoa.CLI.resolveImport candidates headerOf roots fb₂ files mp :=
+  @Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers
+
+#print axioms Feijoa.CLI.dirOffer_spec
+#print axioms Feijoa.CLI.resolveImport_ambiguous_iff
+#print axioms Feijoa.CLI.resolveImport_root_order_indep
+#print axioms Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers
+
+/-! ## Extraction-vs-Kernel Weak-Head Simulation Specifications (Issue #15) -/
+
+example :
+    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {t v : Feijoa.Syntax.Tm 0 n},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTm t →
+      Feijoa.Kernel.whnfTm fuel true S [] Γ t = .ok v → Feijoa.Bridge.IsCanonTm v →
+      Feijoa.Extract.extWhnfTm fuel S t = some v :=
+  @Feijoa.Bridge.whnfTm_sim_extWhnfTm
+
+example :
+    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {A B : Feijoa.Syntax.Ty 0 n},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
+      Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → Feijoa.Bridge.IsCanonTy B →
+      Feijoa.Extract.extWhnfTy fuel S A = some B :=
+  @Feijoa.Bridge.whnfTy_sim_extWhnfTy
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {A B : Feijoa.Syntax.Ty 0 n} {fuel : Nat},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
+      Feijoa.Bridge.KernF2Norm S Γ A B fuel →
+      Feijoa.Extract.extNormTy (fuel + 1) S A = some B ∧ B.isF2Skeleton = true :=
+  @Feijoa.Bridge.kernF2Norm_extNormTy
+
+example :
+    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {A B : Feijoa.Syntax.Ty 0 n},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
+      Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → B.isF2Skeleton = true →
+      Feijoa.Extract.extNormTy (fuel + 2) S A = some B :=
+  @Feijoa.Bridge.whnfTy_f2_extNormTy
+
+#print axioms Feijoa.Bridge.whnfTm_sim_extWhnfTm
+#print axioms Feijoa.Bridge.whnfTy_sim_extWhnfTy
+#print axioms Feijoa.Bridge.kernF2Norm_extNormTy
+#print axioms Feijoa.Bridge.whnfTy_f2_extNormTy
 
 end Feijoa.Audit

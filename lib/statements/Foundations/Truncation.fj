@@ -1,0 +1,15 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Truncation
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Truncation
+
+import Foundations.Prelude
+import Foundations.Truncation
+
+def isPropTrunc_reviewed.{u} : Pi (A : U u) -> El (isProp.{u} (cTrunc A)) :=
+  Foundations.Truncation.isPropTrunc.{u}
+
+def truncRecProp_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hB : El (isProp.{v} B)) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (x : Trunc (El A)) -> El B :=
+  Foundations.Truncation.truncRecProp.{u, v}
+
+def IsSurjection_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> U (max u v) :=
+  Foundations.Truncation.IsSurjection.{u, v}

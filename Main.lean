@@ -33,6 +33,8 @@ private def usageText : String :=
   "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
+  "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
+  "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
   "  feijoa --help\n\n" ++
   "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
   "Every --root DIR is asked for each import; one offer is used, and two roots offering different\n" ++
@@ -56,22 +58,6 @@ private def usageDiag (msg : String) : Diagnostic :=
 
 private def ioDiag (msg : String) : Diagnostic :=
   { severity := .error, stage := .cli, code := "IO_ERROR", message := msg, exitCode := 2 }
-
-private def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
-  { severity := .error
-    stage := .imports
-    code := "IMPORT_LIMIT_EXCEEDED"
-    moduleName := some (modNameToString nextMod)
-    message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
-    exitCode := 3 }
-
-private def ambiguousModuleDiag (imp : ModName) (p1 p2 : System.FilePath) : Diagnostic :=
-  { severity := .error
-    stage := .imports
-    code := "AMBIGUOUS_MODULE"
-    moduleName := some (modNameToString imp)
-    message := s!"module '{modNameToString imp}' is offered by two --root directories ('{p1}' and '{p2}'); remove one root or rename one module"
-    exitCode := 1 }
 
 private def timeoutDiag (ms : Nat) : Diagnostic :=
   { severity := .error, stage := .cli, code := "TIMEOUT",
@@ -183,109 +169,13 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
         | none => parseExtractArgs { acc with file := some (System.FilePath.mk arg) } rest
         | some _ => .error s!"unexpected extra positional argument '{arg}'"
 
-/-- The candidate paths of `mod` under each directory in turn (`candidatePathsIn`, shared with
-    `feijoa lsp`). -/
-private def candidatePaths (searchDirs : List System.FilePath) (mod : ModName) :
-    List System.FilePath :=
-  searchDirs.foldr (fun dir acc => candidatePathsIn dir (modNameToPath mod) ++ acc) []
-
-private def findFirstExisting : List System.FilePath → IO (Option System.FilePath)
-  | [] => pure none
-  | p :: ps => do
-      if ← p.pathExists then pure (some p)
-      else findFirstExisting ps
-
-/-- The file a root offers for `imp` (`rootOfferIO`, shared with `feijoa lsp`): its first existing
-    candidate whose header names `imp` or cannot be read. -/
-private def rootOffer (imp : ModName) (root : System.FilePath) : IO (Option System.FilePath) := do
-  return (← rootOfferIO root (modNameToPath imp)).map (·.1)
-
-private def canonicalPath (p : System.FilePath) : IO System.FilePath := do
-  try IO.FS.realPath p catch _ => pure p
-
-/-- Resolve an import. Each `--root` may offer one file for it. One offer is used; offers of two
-    different files (after resolving symlinks) are refused with `AMBIGUOUS_MODULE` instead of
-    being decided by flag order (`M12.1`). With no root's offer, the checked file's directory is
-    asked the same way, so a root's same-named file for another module cannot hide the real one
-    there (PR #1 review); with no offer at all, the first existing candidate under the roots and
-    then beside the checked file is used as before, which reports `MODULE_NAME_MISMATCH`. -/
-private def resolveImportIO (roots : List System.FilePath) (fileDir : System.FilePath)
-    (imp : ModName) : IO (Except Diagnostic (Option System.FilePath)) := do
-  let mut offers : List (System.FilePath × System.FilePath) := []
-  for r in roots do
-    match ← rootOffer imp r with
-    | some p =>
-        let c ← canonicalPath p
-        if !(offers.any (fun o => o.1 == c)) then
-          offers := offers ++ [(c, p)]
-    | none => pure ()
-  match offers with
-  | [(_, p)] => return .ok (some p)
-  | (_, p1) :: (_, p2) :: _ => return .error (ambiguousModuleDiag imp p1 p2)
-  | [] =>
-      match ← rootOffer imp fileDir with
-      | some p => return .ok (some p)
-      | none => return .ok (← findFirstExisting (candidatePaths (roots ++ [fileDir]) imp))
-
-/-- Strip leading already-seen modules from the import worklist without charging budget. -/
-private def dropSeen (seen : List ModulePath) : List ModName → List ModName
-  | [] => []
-  | imp :: rest =>
-      if seen.any (fun k => k == modNameToPath imp) then
-        dropSeen seen rest
-      else
-        imp :: rest
-
-private def parseHeaderForLoader (v1Strict : Bool) (content : String) :
-    Option (ModName × List ModName) :=
-  if v1Strict then
-    match parseChars content.toList with
-    | .ok m => some (m.name, m.imports.map Prod.snd)
-    | .error _ => none
-  else
-    match V2.parseV2Chars content.toList with
-    | .ok m => some (m.name, m.imports.map Prod.snd)
-    | .error _ => none
-
-/-- Bounded-budget IO loader collecting the transitive import closure into an
-    immutable in-memory `List (ModulePath × String)` map before calling the
-    verified pure `Feijoa.CLI.checkFiles` / `checkV2Files` / `extractFromFiles`.
-    Deduplicates seen modules before charging budget, and returns an explicit
-    exit-3 `IMPORT_LIMIT_EXCEEDED` diagnostic if the distinct-module budget runs out. -/
-private def loadImportsIO (v1Strict : Bool) (limit : Nat) (roots : List System.FilePath)
-    (fileDir : System.FilePath) : Nat → List ModName →
-    List ModulePath → List (ModulePath × String) →
-    IO (Except Diagnostic (List (ModulePath × String)))
-  | rem, worklist, seen, loaded =>
-      match dropSeen seen worklist with
-      | [] => pure (.ok loaded)
-      | imp :: rest =>
-          match rem with
-          | 0 => pure (.error (importLimitDiag limit imp))
-          | rem' + 1 => do
-              let key := modNameToPath imp
-              match ← resolveImportIO roots fileDir imp with
-              | .error d => pure (.error d)
-              | .ok none =>
-                  loadImportsIO v1Strict limit roots fileDir rem' rest (key :: seen) loaded
-              | .ok (some path) =>
-                  let content ←
-                    try
-                      IO.FS.readFile path
-                    catch e =>
-                      return .error { ioDiag s!"failed to read imported file '{path}' (module '{key}'): {e}" with
-                        moduleName := some key }
-                  let nextImps :=
-                    match parseHeaderForLoader v1Strict content with
-                    | some (_, imps) => imps
-                    | none => []
-                  loadImportsIO v1Strict limit roots fileDir rem' (nextImps ++ rest) (key :: seen) ((key, content) :: loaded)
-
 private def deriveFallbackModName (file : System.FilePath) : ModulePath :=
   match file.fileStem with
   | some stem => if stem.isEmpty then "Main" else stem
   | none => "Main"
 
+/-- Load a project file and its transitive imports via the unified `loadTransitiveImportsIO`
+    (wrapping verified `Feijoa.CLI.resolveImport`, shared with `feijoa lsp` and `feijoa resolve`). -/
 private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs : List System.FilePath)
     (maxImports : Nat) :
     IO (Except Diagnostic (ModulePath × (ModulePath → Option String))) := do
@@ -297,18 +187,17 @@ private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs 
     catch e =>
       return .error (ioDiag s!"failed to read '{file}': {e}")
   let fileDir : System.FilePath := file.parent.getD (System.FilePath.mk ".")
-  -- The working directory is deliberately not a search root: the same command must resolve the
-  -- same files wherever it is run from (2026-11-26 review, defect `D8`). Roots come first, in the
-  -- order given, then the checked file's directory.
+  let realFile ← canonicalPathIO file
   let (rootPath, initialImps) :=
     match parseHeaderForLoader v1Strict content with
     | some (nm, imps) => (modNameToPath nm, imps)
     | none => (deriveFallbackModName file, [])
-  match ← loadImportsIO v1Strict maxImports rootDirs fileDir maxImports initialImps [rootPath] [(rootPath, content)] with
+  match ← loadTransitiveImportsIO v1Strict maxImports rootDirs (some fileDir) []
+      maxImports initialImps [rootPath] [(rootPath, (filePathToUri realFile, content))] with
   | .error d => return .error d
   | .ok loaded =>
       let filesMap : ModulePath → Option String := fun k =>
-        (loaded.find? (fun p => p.1 == k)).map Prod.snd
+        (loaded.find? (fun p => p.1 == k)).map (fun p => p.2.2)
       return .ok (rootPath, filesMap)
 
 private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath) (report : CheckCharReport) :
@@ -515,6 +404,85 @@ private def runLsp (args : List String) : IO UInt32 := do
   | .error msg => emitDiag false (usageDiag msg)
   | .ok cfg => runLspServer cfg
 
+private structure ResolveArgs where
+  rootDirs : List System.FilePath := []
+  file : Option System.FilePath := none
+  repoRoot : Option System.FilePath := none
+  modPath : Option ModulePath := none
+  defaults : Bool := false
+  json : Bool := false
+
+private def parseResolveArgs (acc : ResolveArgs) : List String → Except String ResolveArgs
+  | [] => .ok acc
+  | "--json" :: rest => parseResolveArgs { acc with json := true } rest
+  | "--defaults" :: rest => parseResolveArgs { acc with defaults := true } rest
+  | "--root" :: dir :: rest =>
+      parseResolveArgs { acc with rootDirs := acc.rootDirs ++ [System.FilePath.mk dir] } rest
+  | "--root" :: [] => .error "missing argument for --root"
+  | "--file" :: f :: rest =>
+      parseResolveArgs { acc with file := some (System.FilePath.mk f) } rest
+  | "--file" :: [] => .error "missing argument for --file"
+  | "--repo-root" :: dir :: rest =>
+      parseResolveArgs { acc with repoRoot := some (System.FilePath.mk dir) } rest
+  | "--repo-root" :: [] => .error "missing argument for --repo-root"
+  | "--module" :: mp :: rest =>
+      parseResolveArgs { acc with modPath := some mp } rest
+  | "--module" :: [] => .error "missing argument for --module"
+  | arg :: _ =>
+      if arg.startsWith "-" then
+        .error s!"unknown option '{arg}' for 'feijoa resolve'"
+      else
+        .error s!"unexpected positional argument '{arg}' for 'feijoa resolve'"
+
+private def runResolve (args : List String) : IO UInt32 := do
+  match parseResolveArgs {} args with
+  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
+  | .ok cfg =>
+      if cfg.defaults then
+        if cfg.modPath.isSome then
+          emitDiag cfg.json (usageDiag "--defaults cannot be combined with --module")
+        else
+          let (roots, fallback?) ← defaultRootsAndFallbackIO cfg.rootDirs cfg.file cfg.repoRoot
+          if cfg.json then
+            let rootsJson := "[" ++ String.intercalate "," (roots.map (fun r => jsonStr r.toString)) ++ "]"
+            let fbJson := match fallback? with | some fb => jsonStr fb.toString | none => "null"
+            IO.println s!"\{\"status\":\"ok\",\"roots\":{rootsJson},\"fallbackDir\":{fbJson}}"
+          else
+            for r in roots do
+              IO.println s!"root: {r}"
+            match fallback? with
+            | some fb => IO.println s!"fallback: {fb}"
+            | none => pure ()
+          return 0
+      else
+        match cfg.modPath with
+        | none =>
+            emitDiag cfg.json (usageDiag "missing required --module <Mod> (or --defaults) for 'feijoa resolve'")
+        | some mp =>
+            let fallbackDir? : Option System.FilePath :=
+              cfg.file.map (fun f => f.parent.getD (System.FilePath.mk "."))
+            match ← resolveImportIO cfg.rootDirs fallbackDir? [] mp with
+            | .offered path entry =>
+                if cfg.json then
+                  IO.println s!"\{\"status\":\"offered\",\"module\":{jsonStr mp},\"path\":{jsonStr path.toString},\"realPath\":{jsonStr entry.realPath.toString},\"readable\":{entry.content?.isSome}}"
+                else
+                  IO.println path.toString
+                return 0
+            | .nonOfferFallback path entry =>
+                if cfg.json then
+                  IO.println s!"\{\"status\":\"non_offer_fallback\",\"module\":{jsonStr mp},\"path\":{jsonStr path.toString},\"realPath\":{jsonStr entry.realPath.toString},\"readable\":{entry.content?.isSome}}"
+                else
+                  IO.println path.toString
+                return 0
+            | .missing =>
+                if cfg.json then
+                  IO.println s!"\{\"status\":\"missing\",\"module\":{jsonStr mp}}"
+                else
+                  IO.eprintln s!"missing: module '{mp}'"
+                return 1
+            | .ambiguous _ (p1, _) (p2, _) =>
+                emitDiag cfg.json (ambiguousModuleDiag (pathToModName mp) p1 p2)
+
 /-- Split `--timeout-ms N` out of a `check`/`extract` argument list. -/
 private def takeTimeout : List String → Except String (Option Nat × List String)
   | [] => .ok (none, [])
@@ -568,5 +536,6 @@ def main (args : List String) : IO UInt32 := do
   | "check" :: rest => runWithTimeout rest runCheck
   | "extract" :: rest => runWithTimeout rest runExtract
   | "lsp" :: rest => runLsp rest
+  | "resolve" :: rest => runResolve rest
   | cmd :: rest =>
-      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'extract', or 'lsp')")
+      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'extract', 'lsp', or 'resolve')")
