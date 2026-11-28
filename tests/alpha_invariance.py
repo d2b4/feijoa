@@ -104,6 +104,15 @@ TEMPLATES = [
      f"theorem w : f ({TWO}) (cons zero nil) = {TWO} := <i> {TWO}\n",
      "theorem w : f (succ (succ zero)) (cons zero nil) = zero := <i> zero\n",
      SHADOWING + GENERATED),
+    ("transitive-shadow-let-under-lambda",
+     "def f (a : Nat) : Nat :=\n  let x := a in let y := x in (fun (X : Nat) => let x := zero in fst (y, x)) zero\n",
+     f"theorem w : f ({TWO}) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ (succ zero)) = zero := <i> zero\n",
+     SHADOWING + GENERATED),
+    ("let-inside-rec-nat",
+     "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => let ih := f X k in succ ih\n  end\n",
+     f"theorem w : f (succ zero) (succ zero) = {TWO} := <i> {TWO}\n",
+     "theorem w : f (succ zero) (succ zero) = succ zero := <i> succ zero\n"),
     # Same-head argument rule (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
     # at a concrete instance. `fun a b => b` also satisfies `IsU`, so the witness pins `add`.
     ("same-head-args",

@@ -28,6 +28,29 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-28 — V2 Validator Binding-Structure Preservation Proof (`[propext]`) & Eight Binder/Recursion Hygiene Bugs Fixed (Issue #16)
+
+- **What landed:**
+  - Modularized binding-preservation proof in `Feijoa/Frontend/V2/Binding/{Defs,Congr}.lean` and `Feijoa/Frontend/V2/Binding.lean` (`846` + `1,470` + `1,859` LOC), proving `v2Matches_preserves_binding` and `checkV2ModsMatches_preserves_binding` strictly within **`[propext]`** (zero `Quot.sound`, zero `Classical.choice`, zero `sorry`)—matching `checkV2ModsMatches_sound`'s exact `[propext]` footprint. Both theorems are signature-pinned and axiom-audited in `Feijoa/Audit.lean` (`105/105` headline theorems, `99/105` strictly `[propext, Quot.sound]`).
+  - Connects `checkV2ModsMatches` directly to `Feijoa.Frontend.lookupLocal`: every variable, dimension, zeta-`let` expansion, and root-level structural-recursion self-call in the elaborated `V1` AST resolves to the exact binding site corresponding to the `V2` source (`V2ModsBindingPreserved`), with `ParamsBodyBindingPreserved` deterministically pinning `selfFn`, `expParams`, `allParams`, and top-level parameter IDs.
+- **Eight real binder-hygiene & structural-recursion bugs uncovered and fixed (five during proof construction + three live false-theorem witnesses during self-review):**
+  1. **Bug A (validator — transitive zeta-`let` capture via re-`let`):** Replaced flat `blocked : List Name` with a single scoped `letEnv : List (Name × LetSlot)` (`bound | zeta rhs rc? | blocked`) where `bindVar` prepends `(x, .bound)` and marks captured older `.zeta` entries `.blocked` in place.
+  2. **Bug B (live false-theorem bug — recursive pattern binder shadowing a sibling parameter):** `def f (n m : Nat) : Nat := match n with | zero => m | succ m => f m m end` elaborated `f m m` directly to `ih`, accepting `theorem bad : f 1 0 = 1 := <i> 1` with `assumptions: []`. Fixed by `recBindersSafe` + `distinctNames` in `Validate.lean` and `canActivateRec` / `recCallUnshadowed` / `distinctElabNames` in `Elab.lean`.
+  3. **Bug C (elaborator & validator — duplicate/self-shadowing declaration parameter names & wildcard recursion binders):** Fixed with `distinctNames`, `!memName d.name paramNames`, `!nameEq a wildcardName` in both `matchRecArgs` and `matchSelfArgs`, and fixing `v2VarFree` (moved to `AST.lean` as single source of truth) on `.lam` so wildcard `_` does not subtract `['_']`.
+  4. **Bug D (elaborator & validator — outer zeta-`let` hijacking inner `recCtx` & implicit-scrutinee unqualified self-call):** Fixed by storing defining `rc?` inside `LetSlot.zeta`, clearing saved `rc?` on `ihVar` shadowing in `letEnvBindVar`, and requiring `scrutName ∈ expParams` in both `Validate.lean` and `Elab.lean`.
+  5. **Bug E (elaborator & validator — `selfDecl?` active inside parameter types) & Bugs F–H (three live `assumptions: []` false-theorem bugs in non-root / scrutinee-referencing structural recursion):**
+     - **Bug F (non-top-level recursive `match`):** `def f (n : Nat) : Nat := succ (match n with | zero => zero | succ k => f k end)` accepted `f 0 = 1` and `f 1 = 1` (`assumptions: []`) when mathematically `f 1 = 2`.
+     - **Bug G (nested recursive `match`):** `def f (n m : Nat) : Nat := match n with | zero => m | succ k => match m with | zero => f k m | succ j => f n j end end` accepted `f 1 0 = 0` and `f 1 1 = 1` (`assumptions: []`) when mathematically `f 1 1 = 0`.
+     - **Bug H (free scrutinee in recursive `match` branch):** `def f (n : Nat) : Nat := match n with | zero => n | succ k => f k end` accepted `f 0 = 0` and `f 1 = 1` (`assumptions: []`) when mathematically `f 1 = 0`.
+     - **Static structural fix:** Removed `selfDecl?` from `ValCtx` and `matchNatRec`/`matchListRec` from `V2Matches` completely, moving structural recursion activation exclusively to `V2ParamsBodyMatch.{nilNatRec, nilListRec}` (and `ParamsBodyBindingPreserved.{nilNatRec, nilListRec}`) at the declaration body root (modulo `.el`/`.lift`/`.ann`), requiring `scrutName` not free in motive/branches unless shadowed by a pattern binder, and mirroring this with `ElabEnv.atBodyRoot` + `v2VarFree`/`v2MotiveVarFree` in `Elab.lean`.
+- **Negative controls & regressions:**
+  - Dropping `v2VarFree r s = false` (`hNF`) on `V2Matches.matchNat` immediately breaks `v2Matches_preserves_binding`.
+  - Two permanent compile-time negative controls in `FeijoaTests/V2.lean` §46n (`[propext]`): `hygD4CaptureRefuted` proves `¬ BindingPreserved` on a concrete `D4` capture witness, and `hygBugBParamsBodyRefuted` proves `¬ ParamsBodyBindingPreserved` on a concrete `Bug B` witness.
+  - Added §46i–§46o adversarial validator & end-to-end tests in `FeijoaTests/V2.lean` (covering Bugs A–H plus positive controls) and two new templates in `tests/alpha_invariance.py`.
+- **Lean `4.36.0` proof engineering notes:**
+  - Mutual `Prop` inductives (`BindingPreserved`, `V2Matches`) do not generate `brecOn` for `termination_by structural h`; using `apply @BindingPreserved.rec` / `apply @V2Matches.rec` with `refine fun ... => ...` compiles cleanly with zero axioms and automatically threads exact context terms (`ctx.bindDim i`, `ctx.withRec ...`) into every IH.
+  - Rewriting under `List.map` inside `NameOk` via `simp` pulled in `funext` (`Quot.sound`), and `List.mem_filter` in `memName_filter_map` also pulled in `Quot.sound`. Replacing both with 1-line `rfl` step lemmas (`markVarLetEnv_cons_*`, `letEnvBindDim_cons_*`) and direct induction on `ps` brought all three binding-preservation theorems down to strictly `[propext]`.
+
 ### 2026-11-27 — `M10.0d` Implementation: `FastSubst` + Structural Mutual `conv` Deliver 450×–1,400× Speedups on Higher-Path Proofs (`D17`, Issue #2)
 
 - **What landed:**
