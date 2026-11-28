@@ -1,5 +1,6 @@
 import Feijoa.Model
 import Feijoa.CLI
+import Feijoa.Bridge.ExtractSim
 
 /-!
 # End-to-End Semantic Extraction Bridge (`Feijoa.Bridge`)

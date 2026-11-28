@@ -200,6 +200,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.CLI.resolveImport_ambiguous_iff",
     "Feijoa.CLI.resolveImport_root_order_indep",
     "Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers",
+    # Extraction-vs-kernel weak-head simulation specifications (Issue #15)
+    "Feijoa.Bridge.whnfTm_sim_extWhnfTm",
+    "Feijoa.Bridge.whnfTy_sim_extWhnfTy",
+    "Feijoa.Bridge.kernF2Norm_extNormTy",
+    "Feijoa.Bridge.whnfTy_f2_extNormTy",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

@@ -2199,4 +2199,73 @@ PY
 lake env lean "$scratch/VerifyT24.lean"
 lake env lean "$scratch/VerifyE24.lean"
 
+echo "  -> Testing Issue #15 eliminator simulation regressions (natRec, boolRec, sumRec, listRec, Tup 2)"
+cat > "$scratch/SimElims.fj" <<'FJ'
+module SimElims
+
+-- 1. natRec type family over a decimal literal (exact PR #13 case: `def p : Tup 2 := (1, (2, tt))`)
+def Tup (n : Nat) : U 0 :=
+  match n with
+  | zero => cUnit 0
+  | succ k => cSigma (_ : cNat 0) * Tup k
+  end
+def p : Tup 2 := (1, (2, tt))
+def simNatRec (u : Unit) : Tup 2 := p
+
+-- 2. boolRec in a computed type family and term
+def BoolTy (b : Bool) : U 0 :=
+  match b with
+  | true => cNat 0
+  | false => cBool 0
+  end
+def simBoolTrue (n : BoolTy true) : BoolTy true := succ n
+def simBoolFalse (b : BoolTy false) : BoolTy false :=
+  match b with
+  | true => false
+  | false => true
+  end
+
+-- 3. sumRec in a computed type family and term
+def SumTy (s : Sum Nat Bool) : U 0 :=
+  match s with
+  | inl n => Tup n
+  | inr b => BoolTy b
+  end
+def simSumLeft (u : Unit) : SumTy (inl 2) := (3, (4, tt))
+def simSumRight (b : SumTy (inr false)) : Bool := b
+
+-- 4. listRec in a computed type family and term
+def ListProd (xs : List Nat) : U 0 :=
+  match xs with
+  | nil => cUnit 0
+  | cons _ tl => cSigma (_ : cNat 0) * ListProd tl
+  end
+def simListRec (x : Nat) : ListProd (cons 10 (cons 20 nil)) := (x, (20, tt))
+FJ
+lake exe feijoa check "$scratch/SimElims.fj"
+for e in simNatRec simBoolTrue simBoolFalse simSumLeft simSumRight simListRec; do
+  lake exe feijoa extract --verify "$scratch/SimElims.fj" --entry "SimElims.$e" --output "$scratch/VerifySim_$e.lean"
+  lake env lean "$scratch/VerifySim_$e.lean"
+  lake exe feijoa extract "$scratch/SimElims.fj" --entry "SimElims.$e" --output "$scratch/Sim_$e.lean"
+done
+(
+  cd "$scratch"
+  unset LEAN_PATH LEAN_SRC_PATH
+  for e in simNatRec simBoolTrue simBoolFalse simSumLeft simSumRight simListRec; do
+    lean -c "Sim_$e.c" "Sim_$e.lean"
+    leanc -o "Sim_$e" "Sim_$e.c"
+  done
+  out_nat="$(./Sim_simNatRec '[null]')"
+  out_bt="$(./Sim_simBoolTrue '[41]')"
+  out_bf="$(./Sim_simBoolFalse '[true]')"
+  out_sl="$(./Sim_simSumLeft '[null]')"
+  out_sr="$(./Sim_simSumRight '[true]')"
+  out_lr="$(./Sim_simListRec '[9]')"
+  if [[ "$out_nat" != "[1,[2,null]]" || "$out_bt" != "42" || "$out_bf" != "false" \
+        || "$out_sl" != "[3,[4,null]]" || "$out_sr" != "true" || "$out_lr" != "[9,[20,null]]" ]]; then
+    echo "ERROR: Issue #15 simulation regression outputs mismatch: nat=$out_nat bt=$out_bt bf=$out_bf sl=$out_sl sr=$out_sr lr=$out_lr" >&2
+    exit 1
+  fi
+)
+
 echo "  -> Extraction & CLI integration tests PASSED."
