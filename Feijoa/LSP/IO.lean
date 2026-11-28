@@ -859,64 +859,178 @@ def scanDirFjFilesIO (rootDir : System.FilePath) (maxFiles : Nat := 4096) :
                       entries := (mp, (uri, content)) :: entries
   return entries
 
-private def mergeDiskEntries (existing extra : List (ModulePath × (String × String))) :
-    List (ModulePath × (String × String)) :=
-  extra.foldl (fun acc e => e :: acc.filter (fun x => x.1 != e.1)) existing
+/-- Canonical symlink-resolved path, falling back to `p` on OS error. -/
+def canonicalPathIO (p : System.FilePath) : IO System.FilePath := do
+  try IO.FS.realPath p catch _ => pure p
 
-/-- The paths at which an import of module `mp` is looked up under `dir`, in the batch loader's
-    order: `dir/A/B.fj`, `dir/B.fj`, `dir/A.B.fj`. Batch (`Main.lean`) and the server share this, so
-    their offers cannot drift apart (PR #1 review). -/
-def candidatePathsIn (dir : System.FilePath) (mp : ModulePath) : List System.FilePath :=
-  match (mp.splitOn ".").reverse with
+/-- Shared `AMBIGUOUS_MODULE` diagnostic for batch (`Main.lean`), `feijoa lsp`, and `feijoa resolve`. -/
+def ambiguousModuleDiag (imp : ModName) (p1 p2 : System.FilePath) : Diagnostic :=
+  { severity := .error
+    stage := .imports
+    code := "AMBIGUOUS_MODULE"
+    moduleName := some (modNameToString imp)
+    message := s!"module '{modNameToString imp}' is offered by two --root directories ('{p1}' and '{p2}'); remove one root or rename one module"
+    exitCode := 1 }
+
+/-- Shared `IMPORT_LIMIT_EXCEEDED` diagnostic for batch (`Main.lean`) and `feijoa lsp`. -/
+def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
+  { severity := .error
+    stage := .imports
+    code := "IMPORT_LIMIT_EXCEEDED"
+    moduleName := some (modNameToString nextMod)
+    message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
+    exitCode := 3 }
+
+/-- Shared `IO_ERROR` diagnostic for file read failures. -/
+def ioReadDiag (modOpt : Option String) (msg : String) : Diagnostic :=
+  { severity := .error
+    stage := .cli
+    code := "IO_ERROR"
+    moduleName := modOpt
+    message := msg
+    exitCode := 2 }
+
+/-- Shared IO adapter over the verified pure `Feijoa.CLI.resolveImport`:
+    1. Probes every candidate path under `roots` and optional `fallbackDir?`.
+    2. For each existing candidate, resolves its canonical `realPath` and consults
+       `openOverlay` (keyed by canonical `realPath`) before reading from disk.
+    3. Delegates the entire offer/ambiguity/fallback decision to `Feijoa.CLI.resolveImport`.
+
+    Batch (`Main.lean`), `feijoa lsp` (`runLspServer`), and `feijoa resolve` all call this
+    exact function so their import resolution cannot drift apart (Issue #30). -/
+def resolveImportIO (roots : List System.FilePath) (fallbackDir? : Option System.FilePath)
+    (openOverlay : List (System.FilePath × String)) (mp : ModulePath) :
+    IO (ResolveImportResult System.FilePath System.FilePath ModulePath) := do
+  let searchDirs := match fallbackDir? with | some fb => roots ++ [fb] | none => roots
+  let mut table : List (System.FilePath × FileEntry System.FilePath) := []
+  for dir in searchDirs do
+    for c in candidatePathsIn dir mp do
+      if !table.any (fun kv => kv.1 == c) then
+        if ← c.pathExists then
+          let real ← canonicalPathIO c
+          let content? ←
+            match openOverlay.find? (fun kv => kv.1 == real) with
+            | some (_, liveTxt) => pure (some liveTxt)
+            | none => try (some <$> IO.FS.readFile c) catch _ => pure none
+          table := (c, { realPath := real, content? := content? }) :: table
+        else
+          match openOverlay.find? (fun kv => kv.1 == c) with
+          | some (_, liveTxt) =>
+              table := (c, { realPath := c, content? := some liveTxt }) :: table
+          | none => pure ()
+  let files : System.FilePath → Option (FileEntry System.FilePath) := fun p =>
+    (table.find? (fun kv => kv.1 == p)).map Prod.snd
+  return Feijoa.CLI.resolveImport candidatePathsIn headerModulePath roots fallbackDir? files mp
+
+/-- Strip leading already-seen modules from the import worklist without charging budget. -/
+private def dropSeenImports (seen : List ModulePath) : List ModName → List ModName
   | [] => []
-  | last :: revInit =>
-      [(revInit.reverse.foldl (fun p seg => p / seg) dir) / s!"{last}.fj",
-       dir / s!"{last}.fj", dir / s!"{mp}.fj"]
+  | imp :: rest =>
+      if seen.any (fun k => k == modNameToPath imp) then
+        dropSeenImports seen rest
+      else
+        imp :: rest
 
-/-- The file `dir` offers for module `mp`, with its content (`none` when it cannot be read): its
-    first existing candidate path whose header names `mp` or cannot be read. A file whose header
-    names another module is not an offer (the flat candidate `B.fj` for `A.B` is often a different
-    module); an unreadable or headerless one is, so that a broken copy is refused or reported
-    instead of being passed over for another root's file. The loader reports what such a file
-    holds (`IO_ERROR`, a parse error) when it loads it. -/
-def rootOfferIO (dir : System.FilePath) (mp : ModulePath) :
-    IO (Option (System.FilePath × Option String)) := do
-  for c in candidatePathsIn dir mp do
-    if ← c.pathExists then
-      let content? ← try (some <$> IO.FS.readFile c) catch _ => pure none
-      match content?.bind headerModulePath with
-      | some h => if h == mp then return some (c, content?)
-      | none => return some (c, content?)
-  return none
+/-- Parse a module's declared name and imported modules for transitive import loading. -/
+def parseHeaderForLoader (v1Strict : Bool) (content : String) :
+    Option (ModName × List ModName) :=
+  if v1Strict then
+    match parseChars content.toList with
+    | .ok m => some (m.name, m.imports.map Prod.snd)
+    | .error _ => none
+  else
+    match parseV2Chars content.toList with
+    | .ok m => some (m.name, m.imports.map Prod.snd)
+    | .error _ => none
 
-/-- What `dir` offers for each module of `mods`, as index entries `(module, (uri, content))`. A
-    file elsewhere in `dir` (`archive/Old.fj` declaring `Q.Dep`) is not an offer of `Q.Dep`, since
-    batch never loads it for `import Q.Dep` (PR #1 review). -/
-def rootOffersIO (dir : System.FilePath) (mods : List ModulePath) :
-    IO (List (ModulePath × (String × String))) := do
-  let mut offers : List (ModulePath × (String × String)) := []
-  for mp in mods do
-    match ← rootOfferIO dir mp with
-    | some (c, content?) =>
-        let real ← try IO.FS.realPath c catch _ => pure c
-        offers := offers ++ [(mp, (filePathToUri real, content?.getD ""))]
-    | none => pure ()
-  return offers
+/-- Shared bounded-budget transitive import loader used by both batch (`Main.lean`) and
+    `feijoa lsp` (`runLspServer`). Every import goes through `resolveImportIO` (wrapping
+    verified `Feijoa.CLI.resolveImport`), returning `(ModulePath, (fileUri, content))` entries. -/
+def loadTransitiveImportsIO (v1Strict : Bool) (limit : Nat)
+    (roots : List System.FilePath) (fallbackDir? : Option System.FilePath)
+    (openOverlay : List (System.FilePath × String)) :
+    Nat → List ModName → List ModulePath → List (ModulePath × (String × String)) →
+    IO (Except Diagnostic (List (ModulePath × (String × String))))
+  | rem, worklist, seen, loaded =>
+      match dropSeenImports seen worklist with
+      | [] => pure (.ok loaded)
+      | imp :: rest =>
+          match rem with
+          | 0 => pure (.error (importLimitDiag limit imp))
+          | rem' + 1 => do
+              let key := modNameToPath imp
+              match ← resolveImportIO roots fallbackDir? openOverlay key with
+              | .ambiguous _ (p1, _) (p2, _) =>
+                  pure (.error (ambiguousModuleDiag imp p1 p2))
+              | .missing =>
+                  loadTransitiveImportsIO v1Strict limit roots fallbackDir? openOverlay rem' rest (key :: seen) loaded
+              | .offered path entry | .nonOfferFallback path entry =>
+                  let content ←
+                    match entry.content? with
+                    | some txt => pure txt
+                    | none =>
+                        try
+                          IO.FS.readFile path
+                        catch e =>
+                          return .error (ioReadDiag (some key)
+                            s!"failed to read imported file '{path}' (module '{key}'): {e}")
+                  let nextImps :=
+                    match parseHeaderForLoader v1Strict content with
+                    | some (_, imps) => imps
+                    | none => []
+                  let uri := filePathToUri entry.realPath
+                  loadTransitiveImportsIO v1Strict limit roots fallbackDir? openOverlay rem'
+                    (nextImps ++ rest) (key :: seen) ((key, (uri, content)) :: loaded)
 
-/-- The first module that two different `--root` scans offer as different files, with both file
-    URIs. Duplicates inside one root keep their earlier behaviour (the later scan wins). -/
-def findCrossRootDuplicate (perRoot : List (List (ModulePath × (String × String)))) :
-    Option (ModulePath × String × String) :=
-  let rec go (seen : List (ModulePath × String × Nat)) (k : Nat) :
-      List (List (ModulePath × (String × String))) → Option (ModulePath × String × String)
-    | [] => none
-    | entries :: rest =>
-        match entries.findSome? (fun e =>
-            (seen.find? (fun x => x.1 == e.1 && x.2.2 != k && x.2.1 != e.2.1)).map
-              (fun x => (e.1, x.2.1, e.2.1))) with
-        | some dup => some dup
-        | none => go (entries.map (fun e => (e.1, e.2.1, k)) ++ seen) (k + 1) rest
-  go [] 0 perRoot
+private def resolveAbsPathIO (p : System.FilePath) : IO System.FilePath := do
+  let abs ←
+    if p.isAbsolute then pure p
+    else pure ((← IO.currentDir) / p)
+  canonicalPathIO abs
+
+private def resolveFileParentDirIO (file : System.FilePath) : IO System.FilePath := do
+  let abs ←
+    if file.isAbsolute then pure file
+    else pure ((← IO.currentDir) / file)
+  let real ← canonicalPathIO abs
+  match real.parent with
+  | some par => canonicalPathIO par
+  | none => canonicalPathIO (System.FilePath.mk ".")
+
+private def isSameOrSubdir (dir base : System.FilePath) : Bool :=
+  let ds := dir.toString
+  let bs := base.toString
+  ds == bs || ds.startsWith (bs ++ "/")
+
+/-- Canonical default `(roots, fallbackDir?)` calculation shared by `feijoa resolve --defaults`
+    and the agent tools (`tools/feijoa-lsp-ctl.py`, `tools/feijoa-mcp.py`) (Issue #30). -/
+def defaultRootsAndFallbackIO (explicitRoots : List System.FilePath)
+    (fileArg? : Option System.FilePath) (repoRoot? : Option System.FilePath) :
+    IO (List System.FilePath × Option System.FilePath) := do
+  if !explicitRoots.isEmpty then
+    let resolved ← explicitRoots.mapM resolveAbsPathIO
+    return (resolved, none)
+  let baseDir ←
+    match repoRoot? with
+    | some rr => resolveAbsPathIO rr
+    | none => canonicalPathIO (← IO.currentDir)
+  let ws ←
+    match fileArg? with
+    | some f => resolveFileParentDirIO f
+    | none =>
+        let v2Dir := baseDir / "examples" / "v2"
+        if ← v2Dir.isDir then
+          canonicalPathIO v2Dir
+        else
+          canonicalPathIO (← IO.currentDir)
+  let libDir := baseDir / "lib"
+  if !(← libDir.isDir) then
+    return ([ws], none)
+  let realLib ← canonicalPathIO libDir
+  if isSameOrSubdir ws realLib then
+    return ([realLib], none)
+  else
+    return ([realLib], some ws)
 
 private def makeDiskMap (entries : List (ModulePath × (String × String))) : WorkspaceDiskMap :=
   fun mp => (entries.find? (fun p => p.1 == mp)).map Prod.snd
@@ -1013,81 +1127,98 @@ private def writeLspFrames (stdout : IO.FS.Stream) (msgs : List JsonVal) : IO Un
 
 /-! ## 3. Main Total Stdio Server Loop (`feijoa lsp`) -/
 
-private def extractHintDirs (msg : JsonVal) : List System.FilePath :=
+private def extractInitRootDir (msg : JsonVal) : Option System.FilePath :=
   match msg.getStr? "method" with
   | some "initialize" =>
       match msg.getField? "params" with
       | some params =>
-          let fromUri :=
-            match params.getStr? "rootUri" with
-            | some u => if u.isEmpty then [] else [uriToFilePath u]
-            | none => []
-          let fromPath :=
-            match params.getStr? "rootPath" with
-            | some p => if p.isEmpty then [] else [System.FilePath.mk p]
-            | none => []
-          fromUri ++ fromPath
-      | none => []
-  | some "textDocument/didOpen" =>
-      match msg.getField? "params" >>= (·.getField? "textDocument") >>= (·.getStr? "uri") with
-      | some u =>
-          match (uriToFilePath u).parent with
-          | some dir => [dir]
-          | none => []
-      | none => []
-  | _ => []
+          match params.getStr? "rootUri" with
+          | some u => if u.isEmpty then none else some (uriToFilePath u)
+          | none =>
+              match params.getStr? "rootPath" with
+              | some p => if p.isEmpty then none else some (System.FilePath.mk p)
+              | none => none
+      | none => none
+  | _ => none
+
+/-- Extract `(uri, version?, text)` from `didOpen`, `didChange`, or `didSave` messages. -/
+private def extractDocAnalysisTarget (st : ServerState) (msg : JsonVal) :
+    Option (String × Option Nat × String) :=
+  match msg.getStr? "method", msg.getField? "params" with
+  | some "textDocument/didOpen", some params => do
+      let td ← params.getField? "textDocument"
+      let uri ← td.getStr? "uri"
+      let text ← td.getStr? "text"
+      pure (uri, td.getNat? "version", text)
+  | some "textDocument/didChange", some params => do
+      let td ← params.getField? "textDocument"
+      let uri ← td.getStr? "uri"
+      let changes ← params.getArr? "contentChanges"
+      let lastCh ← changes.getLast?
+      let text ← lastCh.getStr? "text"
+      pure (uri, td.getNat? "version", text)
+  | some "textDocument/didSave", some params => do
+      let td ← params.getField? "textDocument"
+      let uri ← td.getStr? "uri"
+      match params.getStr? "text" with
+      | some txt =>
+          let ver? := (st.openDocs.find? (fun d => d.uri == uri)).bind (·.version?)
+          pure (uri, ver?, txt)
+      | none =>
+          let od ← st.openDocs.find? (fun d => d.uri == uri)
+          pure (uri, od.version?, od.text)
+  | _, _ => none
+
+private def buildOpenOverlayIO (st : ServerState)
+    (goodByReal : List (System.FilePath × String)) :
+    IO (List (System.FilePath × String)) := do
+  let mut overlay : List (System.FilePath × String) := []
+  for od in st.openDocs do
+    let real ← canonicalPathIO (uriToFilePath od.uri)
+    if !overlay.any (fun kv => kv.1 == real) then
+      let snapBroken :=
+        match st.docSnapshots.find? (fun s => s.uri == od.uri) with
+        | some snap => !snap.checkedOk
+        | none => false
+      let effText :=
+        if snapBroken then
+          match goodByReal.find? (fun kv => kv.1 == real) with
+          | some (_, goodTxt) => goodTxt
+          | none => od.text
+        else
+          od.text
+      overlay := (real, effText) :: overlay
+  return overlay
 
 /-- Run the total `feijoa lsp` stdio server loop until `exit` notification or stdin EOF. -/
 def runLspServer (cfg : LspConfig) : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
-  let mut scannedDirs : List String := []
-  let mut diskEntries : List (ModulePath × (String × String)) := []
-  let mut perRoot : List (List (ModulePath × (String × String))) := []
-  let mut perRootOffers : List (List (ModulePath × (String × String))) := []
-  -- One directory named twice (once through a symlink) is scanned once, so a duplicate inside it
-  -- is not reported as two roots offering one module (PR #1 review).
+  -- Deduplicate `--root` directories by canonical realPath so one directory named twice
+  -- (e.g. via a symlink) is scanned once.
   let mut seenRoots : List System.FilePath := []
   let mut rootsScanned : List System.FilePath := []
+  let mut declaredMods : List ModulePath := []
   for dir in cfg.rootDirs do
-    let real ← try IO.FS.realPath dir catch _ => pure dir
+    let real ← canonicalPathIO dir
     if seenRoots.any (· == real) then continue
     seenRoots := seenRoots ++ [real]
-    let found ← scanDirFjFilesIO dir cfg.maxFiles
-    perRoot := perRoot ++ [found]
     rootsScanned := rootsScanned ++ [dir]
-    scannedDirs := dir.toString :: scannedDirs
-  -- Each root is asked for every module some root declares, so that a root's candidate without a
-  -- readable header counts against another root's file, as in batch.
-  let mods : List ModulePath := ((perRoot.foldl (· ++ ·) []).map (·.1)).eraseDups
-  for dir in rootsScanned do
-    perRootOffers := perRootOffers ++ [← rootOffersIO dir mods]
-  -- Only offers count: two roots holding a module at a path batch never loads for it is no
-  -- conflict, as in batch (PR #1 review).
-  match findCrossRootDuplicate perRootOffers with
-  | some (mp, u1, u2) =>
-      IO.eprintln (s!"feijoa lsp: AMBIGUOUS_MODULE: module '{mp}' is offered by two --root " ++
-        s!"directories ('{u1}' and '{u2}'); remove one root or rename one module")
-      -- Exit `1`, as `check` and `extract` do for the same refusal (an import error, not usage).
-      return 1
-  | none => pure ()
-  -- The index holds what batch would load and nothing else (PR #1 re-review): the roots' offers,
-  -- the first root last so that its offer wins, as the batch loader takes the first offer. A file
-  -- at another path in a root is not indexed, since batch reports `MISSING_MODULE` for it.
-  for offers in perRootOffers.reverse do
-    diskEntries := mergeDiskEntries diskEntries offers
-  -- The modules the roots offer. A directory scanned later never replaces one of them (PR #1
-  -- self-review), and neither does an open document at another path (PR #1 re-review): batch
-  -- `check` uses a root's file whenever a root offers the module.
-  let rootModules : List ModulePath := (perRootOffers.foldl (· ++ ·) []).map (·.1)
-  let rootPins : List (ModulePath × List String) :=
-    diskEntries.filterMap (fun e => if rootModules.any (· == e.1) then some (e.1, [e.2.1]) else none)
-  -- The resolved path of each pinned file, so that a document a client opens through a symlink,
-  -- or with its URI written differently, is recognized as the root's own file (PR #1 final review).
-  let pinPaths : List (ModulePath × System.FilePath) := rootPins.map (fun (mp, us) =>
-    (mp, match us with | u :: _ => uriToFilePath u | [] => System.FilePath.mk ""))
-  let mut resolvedUris : List String := []
-  let mut st : ServerState := { initServerState cfg.fuel with rootPins := rootPins }
+    let found ← scanDirFjFilesIO dir cfg.maxFiles
+    declaredMods := declaredMods ++ found.map (·.1)
+  -- Startup cross-root ambiguity check using the exact shared `resolveImportIO` (wrapping
+  -- verified `Feijoa.CLI.resolveImport`): two roots offering distinct real paths for any
+  -- declared module refuse startup with `AMBIGUOUS_MODULE` (exit `1`), matching batch.
+  for mp in declaredMods.eraseDups do
+    match ← resolveImportIO rootsScanned none [] mp with
+    | .ambiguous _ (p1, _) (p2, _) =>
+        IO.eprintln (s!"feijoa lsp: AMBIGUOUS_MODULE: module '{mp}' is offered by two --root " ++
+          s!"directories ('{p1}' and '{p2}'); remove one root or rename one module")
+        return 1
+    | _ => pure ()
+  let mut initRootDir? : Option System.FilePath := none
+  let mut goodByReal : List (System.FilePath × String) := []
+  let mut st : ServerState := { initServerState cfg.fuel with useDiskResolution := true }
   repeat do
     if st.exited then break
     match ← readLspFrame stdin with
@@ -1103,34 +1234,45 @@ def runLspServer (cfg : LspConfig) : IO UInt32 := do
         | .error msg =>
             writeLspFrames stdout [rpcError .null errParseError s!"JSON parse error: {msg}"]
         | .ok j =>
-            -- Opportunistically scan newly referenced workspace/parent dirs for cross-module imports
-            for dir in extractHintDirs j do
-              let key := dir.toString
-              if !scannedDirs.any (· == key) then
-                scannedDirs := key :: scannedDirs
-                -- Such a directory is the checked file's directory in batch terms: it adds its
-                -- offers (candidate paths only, as for a root) for modules no root offers.
-                let found ← scanDirFjFilesIO dir cfg.maxFiles
-                let mods := ((found.map (·.1)).eraseDups).filter (fun m => !rootModules.any (· == m))
-                diskEntries := mergeDiskEntries diskEntries (← rootOffersIO dir mods)
-            -- A document URI seen for the first time is resolved once; if it names a pinned root
-            -- file, it joins that pin.
-            match j.getField? "params" >>= (·.getField? "textDocument") >>= (·.getStr? "uri") with
-            | some u =>
-                if !resolvedUris.any (· == u) then
-                  resolvedUris := u :: resolvedUris
-                  let p := uriToFilePath u
-                  let real ← try IO.FS.realPath p catch _ => pure p
-                  match pinPaths.find? (fun (_, rp) => rp == real) with
-                  | some (mp, _) =>
-                      st := { st with rootPins := st.rootPins.map (fun (m, us) =>
-                        if m == mp && !us.any (· == u) then (m, us ++ [u]) else (m, us)) }
-                  | none => pure ()
-            | none => pure ()
-            let disk := makeDiskMap diskEntries
-            let (st', outMsgs) := handleMessage disk st j
-            st := st'
-            writeLspFrames stdout outMsgs
+            if let some dir := extractInitRootDir j then
+              initRootDir? := some dir
+            if j.getStr? "method" == some "textDocument/didClose" then
+              if let some u := j.getField? "params" >>= (·.getField? "textDocument") >>= (·.getStr? "uri") then
+                let real ← canonicalPathIO (uriToFilePath u)
+                goodByReal := goodByReal.filter (fun kv => kv.1 != real)
+            if st.initialized && !st.shuttingDown then
+              match extractDocAnalysisTarget st j with
+              | some (uri, ver?, text) =>
+                  let docDir? : Option System.FilePath :=
+                    match (uriToFilePath uri).parent with
+                    | some d => some d
+                    | none => initRootDir?
+                  let (seenInit, initialImps) :=
+                    match parseHeaderForLoader false text with
+                    | some (nm, imps) => ([modNameToPath nm], imps)
+                    | none => ([], [])
+                  let openOverlay ← buildOpenOverlayIO st goodByReal
+                  match ← loadTransitiveImportsIO false cfg.maxFiles rootsScanned docDir? openOverlay
+                      cfg.maxFiles initialImps seenInit [] with
+                  | .error diag =>
+                      let (st', outMsgs) := recordPreCheckDiagnostic st uri ver? text diag
+                      st := st'
+                      writeLspFrames stdout outMsgs
+                  | .ok loaded =>
+                      let (st', outMsgs) := handleMessage (makeDiskMap loaded) st j
+                      st := st'
+                      if (st'.docSnapshots.find? (fun s => s.uri == uri)).map (·.checkedOk) == some true then
+                        let real ← canonicalPathIO (uriToFilePath uri)
+                        goodByReal := (real, text) :: goodByReal.filter (fun kv => kv.1 != real)
+                      writeLspFrames stdout outMsgs
+              | none =>
+                  let (st', outMsgs) := handleMessage emptyDiskMap st j
+                  st := st'
+                  writeLspFrames stdout outMsgs
+            else
+              let (st', outMsgs) := handleMessage emptyDiskMap st j
+              st := st'
+              writeLspFrames stdout outMsgs
   return st.exitCode
 
 end Feijoa.LSP

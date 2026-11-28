@@ -406,16 +406,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--bin", dest="feijoa_bin", default=None, help="Path to compiled feijoa executable")
     ns = p.parse_args(argv)
 
-    # The same default as feijoa-lsp-ctl.py: lib/ is the only root and the workspace is the fallback,
-    # so a copy of a lib/ module in the workspace does not stop the server (PR #1 re-review).
-    roots, fallback = default_roots_and_fallback(ns.root)
-    root_dir = roots[0]
-
     try:
         feijoa_bin = find_feijoa_binary(ns.feijoa_bin)
     except FileNotFoundError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+    # The same default as feijoa-lsp-ctl.py: lib/ is the only root and the workspace is the fallback,
+    # so a copy of a lib/ module in the workspace does not stop the server (PR #1 re-review).
+    roots, fallback = default_roots_and_fallback(ns.root, feijoa_bin=feijoa_bin)
+    root_dir = roots[0]
 
     return run_mcp_server(root_dir, feijoa_bin, ns.fuel, roots[1:], fallback)
 
