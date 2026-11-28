@@ -499,12 +499,42 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "BAD_MATCH",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"invalid match expression or branches in '{dStr}'" }
-  | .nonStructuralRec mod decl sp =>
+  | .nonStructuralRec mod decl sp reason =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .elab, code := "NON_STRUCTURAL_RECURSION",
+      let fnStr := nameToString decl
+      let (code, msg) :=
+        match reason with
+        | .notPredecessor =>
+            ("NON_STRUCTURAL_RECURSION",
+             s!"non-structural recursive call in '{dStr}'; recursive calls must target the immediate predecessor or tail")
+        | .notAtBodyRoot =>
+            ("NON_STRUCTURAL_RECURSION",
+             s!"recursive 'match' in '{dStr}' must be at the root of the definition body (not nested inside an outer expression); move the 'match' to the top level (top-level 'let' bindings that do not use the scrutinee are allowed)")
+        | .patternShadowsParam pat =>
+            ("NAME_CAPTURE",
+             s!"pattern variable '{nameToString pat}' in recursive 'match' of '{dStr}' shadows a parameter or declaration name; rename '{nameToString pat}'")
+        | .implicitScrutinee scrut =>
+            ("NON_STRUCTURAL_RECURSION",
+             s!"unqualified recursive call in '{dStr}' cannot pass the implicit scrutinee '{nameToString scrut}'; write '@{fnStr}' with all arguments explicit")
+        | .scrutineeInMotive scrut =>
+            ("NON_STRUCTURAL_RECURSION",
+             s!"explicit 'return' motive in recursive 'match' of '{dStr}' mentions the matched variable '{nameToString scrut}'; use the motive binder instead")
+        | .outerLetUsesScrutinee scrut =>
+            ("NON_STRUCTURAL_RECURSION",
+             s!"a top-level 'let' above the recursive 'match' in '{dStr}' mentions the matched variable '{nameToString scrut}'; move the 'let' inside the 'match' branches or remove '{nameToString scrut}' from its definition")
+        | .outerLetShadows nm =>
+            ("NAME_CAPTURE",
+             s!"top-level 'let' binding '{nameToString nm}' above recursive 'match' in '{dStr}' shadows a parameter or declaration name; rename '{nameToString nm}'")
+        | .binderShadowedInCall nm =>
+            ("NAME_CAPTURE",
+             s!"recursive call in '{dStr}' is under a binder '{nameToString nm}' that shadows a parameter, pattern variable, or declaration name; rename '{nameToString nm}'")
+        | .invalidParamNames =>
+            ("NON_STRUCTURAL_RECURSION",
+             s!"recursive definition '{dStr}' requires distinct parameter names disjoint from '{fnStr}'; rename duplicate or self-named parameters")
+      { severity := .error, stage := .elab, code := code,
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"non-structural recursive call in '{dStr}'; recursive calls must target the immediate predecessor or tail" }
+        message := msg }
   | .scrutNeedsNamedBinders mod decl sp scrut =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

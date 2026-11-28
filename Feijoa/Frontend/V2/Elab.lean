@@ -144,6 +144,8 @@ structure ElabEnv where
   explicitParams : List Name := []
   allParams : List Name := []
   atBodyRoot : Bool := false
+  outerLetRhs : List V2Expr := []
+  recDisabledReason? : Option (Option (Name × Name) × NonStructuralReason) := none
   activeRec? : Option ActiveRec := none
 
 def ElabEnv.whnf (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (t : ETm) :
@@ -231,30 +233,51 @@ private def scrutBindersNamed (sn : Name) (pats : List Name) (step : V2Expr) : B
     (distinctElabNames pats && !pats.any (nameEq · wildcardName))
 
 /-- Check whether structural recursion may be activated for a top-level `match sn` with motive `m?`,
-    pattern binders `pats`, and generated IH binder `rName`: the `match` must be at the root of the
-    declaration body, parameters must be distinct and disjoint from `env.decl`, `pats`/`rName` must
-    not shadow `env.decl` or any non-scrutinee param, and `sn` must not appear free in `m?`.
-    Occurrences of `sn` inside the branches are allowed: there `sn` is the current call's argument
-    and is elaborated as the branch's constructor form (`zero`/`succ k`, `nil`/`cons h t`, issue #38). -/
-private def canActivateRec (env : ElabEnv) (lctx : List LocalEntry) (sn : Name)
-    (m? : Option (Name × V2Expr)) (pats : List Name) (rName : Name) : Bool :=
+    pattern binders `pats`, and generated IH binder `rName`, returning the specific
+    `NonStructuralReason` when activation is blocked (issue #35). -/
+private def checkCanActivateRec (env : ElabEnv) (lctx : List LocalEntry) (sn : Name)
+    (m? : Option (Name × V2Expr)) (pats : List Name) (rName : Name) :
+    Except NonStructuralReason Unit := do
+  if !distinctElabNames env.allParams || env.allParams.any (nameEq · env.decl) then
+    throw .invalidParamNames
+  if !env.atBodyRoot then
+    match env.recDisabledReason? with
+    | some (_, r) => throw r
+    | none => throw .notAtBodyRoot
+  if !env.allParams.any (nameEq · sn) || nameEq sn env.decl then
+    throw .notPredecessor
   let extra := lctx.take (lctx.length - env.allParams.length)
-  env.atBodyRoot &&
-  distinctElabNames env.allParams &&
-  !env.allParams.any (nameEq · env.decl) &&
-  env.allParams.any (nameEq · sn) &&
-  !extra.any (fun le => nameEq le.name env.decl || env.allParams.any (nameEq · le.name)) &&
-  !nameEq rName env.decl && !env.allParams.any (nameEq · rName) && !pats.any (nameEq · rName) &&
-  pats.all (fun p => !nameEq p env.decl && !(env.allParams.any (nameEq · p) && !nameEq p sn)) &&
-  !v2MotiveVarFree sn m? &&
-  !nameEq sn env.decl
+  if let some le := extra.find? (fun le => nameEq le.name env.decl || env.allParams.any (nameEq · le.name)) then
+    throw (.outerLetShadows le.name)
+  if env.outerLetRhs.any (v2VarFree sn) then
+    throw (.outerLetUsesScrutinee sn)
+  if let some p := pats.find? (fun p => nameEq p env.decl || (env.allParams.any (nameEq · p) && !nameEq p sn)) then
+    throw (.patternShadowsParam p)
+  if v2MotiveVarFree sn m? then
+    throw (.scrutineeInMotive sn)
+  if nameEq rName env.decl || env.allParams.any (nameEq · rName) || pats.any (nameEq · rName) then
+    throw .notPredecessor
+  .ok ()
 
-/-- Check that no binder introduced inside the recursive step branch (above `rc.ihName` at `ihIdx`)
-    shadowed `env.decl`, `rc.recVar`, `rc.ihName`, or any non-scrutinee parameter. -/
-private def recCallUnshadowed (env : ElabEnv) (rc : ActiveRec) (lctx : List LocalEntry) (ihIdx : Nat) : Bool :=
-  !(lctx.take ihIdx).any fun le =>
+/-- Find a binder introduced inside the recursive step branch (above `rc.ihName` at `ihIdx`)
+    that shadowed `env.decl`, `rc.recVar`, `rc.ihName`, or any non-scrutinee parameter. -/
+private def findShadowedRecBinder (env : ElabEnv) (rc : ActiveRec) (lctx : List LocalEntry) (ihIdx : Nat) :
+    Option Name :=
+  ((lctx.take ihIdx).find? fun le =>
     nameEq le.name env.decl || nameEq le.name rc.recVar || nameEq le.name rc.ihName ||
-    (env.allParams.any (nameEq · le.name) && !nameEq le.name rc.scrutName)
+    (env.allParams.any (nameEq · le.name) && !nameEq le.name rc.scrutName)).map (·.name)
+
+/-- Pick the `NonStructuralReason` for a self-call when `env.activeRec? = none`: if recursion was
+    disabled on the enclosing `match` for a specific reason `r` and this call would otherwise be a
+    structural self-call on `(sn, recVar)` (or the block is unconditional, like `invalidParamNames`),
+    report `r` instead of the generic `.notPredecessor`. -/
+private def disabledRecReasonFor (env : ElabEnv) (params : List Name) (spArgs : List V2Expr) :
+    NonStructuralReason :=
+  match env.recDisabledReason? with
+  | some (none, r) => r
+  | some (some (sn, recVar), r) =>
+      if matchSelfArgs params sn recVar spArgs then r else .notPredecessor
+  | none => .notPredecessor
 
 def elabSLvl (env : ElabEnv) (sl : SLvl) : Except V2ElabErr ELvl :=
   ELvl.ofSLvl env.mod env.decl env.span env.levelParams sl
@@ -828,7 +851,17 @@ mutual
                     fin st1 f' ty'
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
                 | none =>
-                    if nameEq x env.decl then .error (.nonStructuralRec env.mod env.decl env.span)
+                    if nameEq x env.decl then
+                      let reason :=
+                        match env.activeRec? with
+                        | some rc =>
+                            if !env.explicitParams.any (nameEq · rc.scrutName) then .implicitScrutinee rc.scrutName
+                            else .notPredecessor
+                        | none =>
+                            match env.recDisabledReason? with
+                            | some (none, r) => r
+                            | _ => .notPredecessor
+                      .error (.nonStructuralRec env.mod env.decl env.span reason)
                     else .error (.unknownName env.mod env.decl env.span x)
         | .qvar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
@@ -852,7 +885,12 @@ mutual
                     fin st0 (.leaf (.gvar none x els)) gTy
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
                 | none =>
-                    if nameEq x env.decl then .error (.nonStructuralRec env.mod env.decl env.span)
+                    if nameEq x env.decl then
+                      let reason :=
+                        match env.recDisabledReason? with
+                        | some (none, r) => r
+                        | _ => .notPredecessor
+                      .error (.nonStructuralRec env.mod env.decl env.span reason)
                     else .error (.unknownName env.mod env.decl env.span x)
         | .noImpQVar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
@@ -916,28 +954,31 @@ mutual
             if isSelfUnqual && spArgs.length == env.explicitParams.length then
               match env.activeRec? with
               | some rc =>
-                  if env.explicitParams.any (nameEq · rc.scrutName) &&
-                      matchSelfArgs env.explicitParams rc.scrutName rc.recVar spArgs then
+                  if !env.explicitParams.any (nameEq · rc.scrutName) then
+                    .error (.nonStructuralRec env.mod env.decl env.span (.implicitScrutinee rc.scrutName))
+                  else if matchSelfArgs env.explicitParams rc.scrutName rc.recVar spArgs then
                     match lookupLocalIdx rc.ihName lctx with
                     | some (idx, le) =>
-                        if recCallUnshadowed env rc lctx idx then
-                          fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
-                        else .error (.nonStructuralRec env.mod env.decl env.span)
+                        match findShadowedRecBinder env rc lctx idx with
+                        | none => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                        | some nm => .error (.nonStructuralRec env.mod env.decl env.span (.binderShadowedInCall nm))
                     | none => .error (.nonStructuralRec env.mod env.decl env.span)
                   else .error (.nonStructuralRec env.mod env.decl env.span)
-              | none => .error (.nonStructuralRec env.mod env.decl env.span)
+              | none =>
+                  .error (.nonStructuralRec env.mod env.decl env.span (disabledRecReasonFor env env.explicitParams spArgs))
             else if isSelfNoImp && spArgs.length == env.allParams.length then
               match env.activeRec? with
               | some rc =>
                   if matchSelfArgs env.allParams rc.scrutName rc.recVar spArgs then
                     match lookupLocalIdx rc.ihName lctx with
                     | some (idx, le) =>
-                        if recCallUnshadowed env rc lctx idx then
-                          fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
-                        else .error (.nonStructuralRec env.mod env.decl env.span)
+                        match findShadowedRecBinder env rc lctx idx with
+                        | none => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                        | some nm => .error (.nonStructuralRec env.mod env.decl env.span (.binderShadowedInCall nm))
                     | none => .error (.nonStructuralRec env.mod env.decl env.span)
                   else .error (.nonStructuralRec env.mod env.decl env.span)
-              | none => .error (.nonStructuralRec env.mod env.decl env.span)
+              | none =>
+                  .error (.nonStructuralRec env.mod env.decl env.span (disabledRecReasonFor env env.allParams spArgs))
             else do
               let (st1, f', fTy) ← elabV2Term fuel env dctx Φ lctx st f none
               let (st2, f'', fTy') ←
@@ -1277,7 +1318,18 @@ mutual
               | none => elabV2Term fuel env dctx Φ lctx st eVal none
             let lctx' : List LocalEntry := { name := x, ty := A', val? := some eVal' } :: lctx
             let expShift := expected?.map (·.tshift 0 1)
-            let (st2, body', bodyTy) ← elabV2Term fuel env dctx Φ lctx' st1 body expShift
+            -- Preserve root recursion across top-level `let` bindings that do not shadow `decl` or
+            -- any parameter (issue #35); record the RHS so `checkCanActivateRec` can reject any
+            -- outer `let` that mentions the matched variable free.
+            let envBody : ElabEnv :=
+              if env0.atBodyRoot then
+                if !nameEq x env0.decl && !env0.allParams.any (nameEq · x) then
+                  let rhs := match ty? with | some T => .binOp .ann eVal T | none => eVal
+                  { env0 with outerLetRhs := rhs :: env0.outerLetRhs }
+                else
+                  { env with recDisabledReason? := env.recDisabledReason?.orElse (fun _ => some (none, .outerLetShadows x)) }
+              else env
+            let (st2, body', bodyTy) ← elabV2Term fuel envBody dctx Φ lctx' st1 body expShift
             let retTy := expected?.getD (bodyTy.tsubst1 0 eVal')
             let uses := body'.countVar 0
             let usesInTy := bodyTy.countVar 0
@@ -1326,12 +1378,19 @@ mutual
                 fin st4 (.boolRec mVar C sc' u0' u1') (C.tsubst1 0 sc')
             | .leaf .nat, [(.pZero, z), (.pSucc k, s)] => do
                 let rName := pickFreshGenName freshIhName lctx env.globals [env.decl, k]
-                let recSn? : Option Name :=
+                let (recSn?, disabled?) : Option Name × Option (Option (Name × Name) × NonStructuralReason) :=
                   match scrutName? with
                   | some sn =>
-                      if matchIsRecursive env [z, s] && canActivateRec env0 lctx sn m? [k] rName then some sn
-                      else none
-                  | none => none
+                      if matchIsRecursive env [z, s] then
+                        match checkCanActivateRec env0 lctx sn m? [k] rName with
+                        | .ok () => (some sn, none)
+                        | .error r =>
+                            let key? := match r with
+                              | .invalidParamNames | .outerLetShadows _ => none
+                              | _ => some (sn, k)
+                            (none, some (key?, r))
+                      else (none, none)
+                  | none => (none, none)
                 if let some sn := recSn? then
                   if !scrutBindersNamed sn [k] s then
                     throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
@@ -1342,7 +1401,12 @@ mutual
                 let envRec :=
                   match recSn? with
                   | some sn => { env with activeRec? := some ⟨sn, k, rName⟩ }
-                  | none => env
+                  | none =>
+                      if env.activeRec?.isNone then
+                        match disabled? with
+                        | some d => { env with recDisabledReason? := some d }
+                        | none => env
+                      else env
                 let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
                 let (st4, s') ← elabScrut st3 envRec stepCtx s stepExp
                   (recSn?.bind fun sn =>
@@ -1358,12 +1422,19 @@ mutual
                 fin st4 (.sumRec mVar C a u' b v' sc') (C.tsubst1 0 sc')
             | .unOp .list A, [(.pNil, z), (.pCons h t, c)] => do
                 let rName := pickFreshGenName freshIhName lctx env.globals [env.decl, h, t]
-                let recSn? : Option Name :=
+                let (recSn?, disabled?) : Option Name × Option (Option (Name × Name) × NonStructuralReason) :=
                   match scrutName? with
                   | some sn =>
-                      if matchIsRecursive env [z, c] && canActivateRec env0 lctx sn m? [h, t] rName then some sn
-                      else none
-                  | none => none
+                      if matchIsRecursive env [z, c] then
+                        match checkCanActivateRec env0 lctx sn m? [h, t] rName with
+                        | .ok () => (some sn, none)
+                        | .error r =>
+                            let key? := match r with
+                              | .invalidParamNames | .outerLetShadows _ => none
+                              | _ => some (sn, t)
+                            (none, some (key?, r))
+                      else (none, none)
+                  | none => (none, none)
                 if let some sn := recSn? then
                   if !scrutBindersNamed sn [h, t] c then
                     throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
@@ -1376,7 +1447,12 @@ mutual
                 let envRec :=
                   match recSn? with
                   | some sn => { env with activeRec? := some ⟨sn, t, rName⟩ }
-                  | none => env
+                  | none =>
+                      if env.activeRec?.isNone then
+                        match disabled? with
+                        | some d => { env with recDisabledReason? := some d }
+                        | none => env
+                      else env
                 let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
                 let (st4, c') ← elabScrut st3 envRec stepCtx c stepExp
                   (recSn?.bind fun sn =>

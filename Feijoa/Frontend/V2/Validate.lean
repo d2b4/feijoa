@@ -84,7 +84,8 @@ structure SelfDeclInfo where
   selfLvlParams : List Name
   expParams : List Name
   allParams : List Name
-  deriving DecidableEq, Repr
+  outerLetRhs : List V2Expr := []
+  deriving Repr
 
 /-- Pattern binders `pats` and IH binder `r` of a recursive `match` may not shadow
     `selfFn`, any non-scrutinee parameter, or (for `r`) the scrutinee/pattern binders or `_`. -/
@@ -743,12 +744,19 @@ inductive V2ParamsTyMatch : ValCtx → List V2Param → V2Expr → SExpr → Pro
       V2Matches ctx p.ty A' → V2ParamsTyMatch (ctx.bindParam p.name) ps retTy B' →
       V2ParamsTyMatch ctx (p :: ps) retTy (.pi p.name A' B')
 
+/-- The effective RHS expression of a `let x (: T)? := eVal in ...` binding. -/
+def letRhsExpr (ty? : Option V2Expr) (eVal : V2Expr) : V2Expr :=
+  match ty? with
+  | some T => .binOp .ann eVal T
+  | none => eVal
+
 /-- Declaration-body skeleton match: binds top-level parameters, then validates the body root.
     Structural recursion (`nilNatRec` / `nilListRec`) may activate **only** at the body root
-    (modulo top-level `.el`/`.lift`/`.ann` wrappers) and only when `scrutName` does not occur free
-    in the motive. Inside the branches the author's `scrutName` is the current call's argument, so
-    it is matched as a zeta-`let` of the branch's constructor form (`ValCtx.bindScrut`, issue #38):
-    `zero`/`succ k` for `Nat`, `nil`/`cons h t` for `List`. -/
+    (modulo top-level `.el`/`.lift`/`.ann` wrappers and top-level `let` bindings that neither shadow
+    `selfFn`/parameters nor mention `scrutName` free, issue #35) and only when `scrutName` does not
+    occur free in the motive. Inside the branches the author's `scrutName` is the current call's
+    argument, so it is matched as a zeta-`let` of the branch's constructor form (`ValCtx.bindScrut`,
+    issue #38): `zero`/`succ k` for `Nat`, `nil`/`cons h t` for `List`. -/
 inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param → V2Expr → SExpr → Prop where
   | nil {ctx sd? body v1Body} :
       V2Matches ctx body v1Body →
@@ -762,6 +770,33 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
   | nilAnnWrap {ctx sd? body v1Body A} :
       V2ParamsBodyMatch ctx sd? [] body v1Body →
       V2ParamsBodyMatch ctx sd? [] body (.ann v1Body A)
+  | nilLetZeta {ctx sd x ty? eVal body v1Body} :
+      nameEq x sd.selfFn = false →
+      memName x sd.allParams = false →
+      v2VarFree x body = true →
+      V2ParamsBodyMatch
+        (ctx.bindLet x (letRhsExpr ty? eVal))
+        (some { sd with outerLetRhs := letRhsExpr ty? eVal :: sd.outerLetRhs })
+        [] body v1Body →
+      V2ParamsBodyMatch ctx (some sd) [] (.letIn x ty? eVal body) v1Body
+  | nilLetBeta {ctx sd x ty? eVal body A' body' eVal'} :
+      nameEq x sd.selfFn = false →
+      memName x sd.allParams = false →
+      V2OptMatch ctx ty? A' →
+      V2Matches ctx eVal eVal' →
+      V2ParamsBodyMatch (ctx.bindVar x)
+        (some { sd with outerLetRhs := letRhsExpr ty? eVal :: sd.outerLetRhs })
+        [] body body' →
+      V2ParamsBodyMatch ctx (some sd) [] (.letIn x ty? eVal body) (.app (.lam x A' body') eVal')
+  | nilLetBetaAnn {ctx sd x ty? eVal body A' B' body' eVal'} :
+      nameEq x sd.selfFn = false →
+      memName x sd.allParams = false →
+      V2OptMatch ctx ty? A' →
+      V2Matches ctx eVal eVal' →
+      V2ParamsBodyMatch (ctx.bindVar x)
+        (some { sd with outerLetRhs := letRhsExpr ty? eVal :: sd.outerLetRhs })
+        [] body body' →
+      V2ParamsBodyMatch ctx (some sd) [] (.letIn x ty? eVal body) (.app (.ann (.lam x A' body') B') eVal')
   | nilNatRec {ctx sd scrutName m? z k s x C' z' r s' sc'} :
       memName scrutName sd.allParams = true →
       nameEq scrutName sd.selfFn = false →
@@ -769,6 +804,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       v2VarFree r s = false →
       v2MotiveVarFree scrutName m? = false →
       scrutBindersOk scrutName [k] s = true →
+      sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .zero)) z z' →
       V2Matches ((((ctx.bindVar k).bindVar r).bindScrut scrutName [k] (natStepScrut k)).withRec
@@ -784,6 +820,7 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       v2VarFree r c = false →
       v2MotiveVarFree scrutName m? = false →
       scrutBindersOk scrutName [h, t] c = true →
+      sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) = true →
       V2MotiveMatch ctx m? x C' →
       V2Matches (ctx.bindScrut scrutName [] (.leaf .nil)) z z' →
       V2Matches (((((ctx.bindVar h).bindVar t).bindVar r).bindScrut scrutName [h, t]
@@ -804,7 +841,7 @@ def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
   let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none⟩
   let selfDecl? : Option SelfDeclInfo :=
     if distinctNames allParams && !memName d2.name allParams then
-      some ⟨d2.name, d2.levelParams, expParams, allParams⟩
+      some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
     else none
   d2.kind = d1.kind ∧ d2.name = d1.name ∧ d2.levelParams = d1.levelParams ∧
   d2.hasNamedHole = false ∧
@@ -1535,16 +1572,17 @@ theorem checkV2ParamsTy_sound {fuel : Nat} :
 
 /-- Check a top-level structurally recursive `match` at the root of a transparent `def` body
     (peeling top-level `.el`/`.lift`/`.ann` wrappers). -/
-def checkV2BodyRec (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : V2Expr) : SExpr → Bool
-  | .el v1 => checkV2BodyRec fuel ctx sd body v1
-  | .lift v1 => checkV2BodyRec fuel ctx sd body v1
-  | .ann v1 _ => checkV2BodyRec fuel ctx sd body v1
+def checkV2BodyRecMatch (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : V2Expr) : SExpr → Bool
+  | .el v1 => checkV2BodyRecMatch fuel ctx sd body v1
+  | .lift v1 => checkV2BodyRecMatch fuel ctx sd body v1
+  | .ann v1 _ => checkV2BodyRecMatch fuel ctx sd body v1
   | .natRec x C' z' k' r s' sc' =>
       match body with
       | .matchExpr (.var scrutName none) m? [(.pZero, z), (.pSucc k, s)] =>
           nameEq k k' && memName scrutName sd.allParams && !nameEq scrutName sd.selfFn &&
           recBindersSafe sd scrutName [k] r &&
           !v2VarFree r s && !v2MotiveVarFree scrutName m? && scrutBindersOk scrutName [k] s &&
+          sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) &&
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .zero)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
@@ -1557,6 +1595,7 @@ def checkV2BodyRec (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : V2Exp
           nameEq h h' && nameEq t t' && memName scrutName sd.allParams && !nameEq scrutName sd.selfFn &&
           recBindersSafe sd scrutName [h, t] r &&
           !v2VarFree r c && !v2MotiveVarFree scrutName m? && scrutBindersOk scrutName [h, t] c &&
+          sd.outerLetRhs.all (fun e => !v2VarFree scrutName e) &&
           checkMotive (checkV2Matches fuel) ctx m? x C' &&
           checkV2Matches fuel (ctx.bindScrut scrutName [] (.leaf .nil)) z z' &&
           checkV2Matches fuel ctx (.var scrutName none) sc' &&
@@ -1566,32 +1605,32 @@ def checkV2BodyRec (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) (body : V2Exp
       | _ => false
   | _ => false
 
-theorem checkV2BodyRec_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo} {body : V2Expr} :
-    ∀ {v1Body : SExpr}, checkV2BodyRec fuel ctx sd body v1Body = true →
+theorem checkV2BodyRecMatch_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo} {body : V2Expr} :
+    ∀ {v1Body : SExpr}, checkV2BodyRecMatch fuel ctx sd body v1Body = true →
       V2ParamsBodyMatch ctx (some sd) [] body v1Body
-  | .el _, h => .nilElWrap (checkV2BodyRec_sound h)
-  | .lift _, h => .nilLiftWrap (checkV2BodyRec_sound h)
-  | .ann _ _, h => .nilAnnWrap (checkV2BodyRec_sound h)
+  | .el _, h => .nilElWrap (checkV2BodyRecMatch_sound h)
+  | .lift _, h => .nilLiftWrap (checkV2BodyRecMatch_sound h)
+  | .ann _ _, h => .nilAnnWrap (checkV2BodyRecMatch_sound h)
   | .natRec x C' z' k' r s' sc', h => by
-      simp only [checkV2BodyRec] at h
+      simp only [checkV2BodyRecMatch] at h
       split at h
       · rename_i scrutName m? z k s
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hk, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hSB⟩, hM⟩, hZ⟩, hSc⟩, hS⟩ := h
+        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hk, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hSB⟩, hOuter⟩, hM⟩, hZ⟩, hSc⟩, hS⟩ := h
         have hk := nameEq_true_iff.mp hk; subst hk
-        exact .nilNatRec hMem hSelf hSafe hNF hMScr hSB
+        exact .nilNatRec hMem hSelf hSafe hNF hMScr hSB hOuter
           (checkMotive_sound (fun _ _ _ => checkV2Matches_sound) hM)
           (checkV2Matches_sound hZ) (checkV2Matches_sound hS) (checkV2Matches_sound hSc)
       · cases h
   | .listRec x C' z' h' t' r c' sc', h => by
-      simp only [checkV2BodyRec] at h
+      simp only [checkV2BodyRecMatch] at h
       split at h
       · rename_i scrutName m? z h0 t c
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, ht⟩, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hSB⟩, hM⟩, hZ⟩, hSc⟩, hC⟩ := h
+        obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, ht⟩, hMem⟩, hSelf⟩, hSafe⟩, hNF⟩, hMScr⟩, hSB⟩, hOuter⟩, hM⟩, hZ⟩, hSc⟩, hC⟩ := h
         have hh := nameEq_true_iff.mp hh; subst hh
         have ht := nameEq_true_iff.mp ht; subst ht
-        exact .nilListRec hMem hSelf hSafe hNF hMScr hSB
+        exact .nilListRec hMem hSelf hSafe hNF hMScr hSB hOuter
           (checkMotive_sound (fun _ _ _ => checkV2Matches_sound) hM)
           (checkV2Matches_sound hZ) (checkV2Matches_sound hC) (checkV2Matches_sound hSc)
       · cases h
@@ -1611,6 +1650,87 @@ theorem checkV2BodyRec_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo} {bo
   | .cTrunc _, h | .inTrunc _, h | .squash _ _ _, h | .truncRec _ _ _ _ _ _, h
   | .coeTrunc _ _ _ _ _, h | .id _ _ _, h | .cId _ _ _, h | .idIn _ _, h
   | .idRec _ _ _ _ _ _ _, h | .coeId _ _ _ _ _ _ _, h => by cases h
+
+/-- Non-wrapper core of `checkV2BodyRecLet`: validates a top-level `let` above a recursive `match`
+    as either zeta-expansion (`nilLetZeta`) or beta-redex sharing (`nilLetBeta`/`nilLetBetaAnn`). -/
+def checkV2BodyRecLetCore (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo)
+    (x : Name) (ty? : Option V2Expr) (eVal body : V2Expr)
+    (goInner : ValCtx → SelfDeclInfo → SExpr → Bool) (v1 : SExpr) : Bool :=
+  let rhs := letRhsExpr ty? eVal
+  let sd' := { sd with outerLetRhs := rhs :: sd.outerLetRhs }
+  !nameEq x sd.selfFn && !memName x sd.allParams &&
+  ((v2VarFree x body && goInner (ctx.bindLet x rhs) sd' v1) ||
+   match v1 with
+   | .app (.lam x' A' body') eVal' =>
+       nameEq x x' && checkOpt (checkV2Matches fuel) ctx ty? A' &&
+       checkV2Matches fuel ctx eVal eVal' && goInner (ctx.bindVar x) sd' body'
+   | .app (.ann (.lam x' A' body') _) eVal' =>
+       nameEq x x' && checkOpt (checkV2Matches fuel) ctx ty? A' &&
+       checkV2Matches fuel ctx eVal eVal' && goInner (ctx.bindVar x) sd' body'
+   | _ => false)
+
+theorem checkV2BodyRecLetCore_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo}
+    {x : Name} {ty? : Option V2Expr} {eVal body : V2Expr}
+    {goInner : ValCtx → SelfDeclInfo → SExpr → Bool}
+    (ih : ∀ ctx' sd' v1', goInner ctx' sd' v1' = true → V2ParamsBodyMatch ctx' (some sd') [] body v1')
+    {v1 : SExpr} (h : checkV2BodyRecLetCore fuel ctx sd x ty? eVal body goInner v1 = true) :
+    V2ParamsBodyMatch ctx (some sd) [] (.letIn x ty? eVal body) v1 := by
+  unfold checkV2BodyRecLetCore at h
+  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
+  rcases h with ⟨⟨hFn, hMem⟩, hZeta | hBeta⟩
+  · exact .nilLetZeta hFn hMem hZeta.1 (ih _ _ _ hZeta.2)
+  · split at hBeta
+    · simp only [Bool.and_eq_true] at hBeta
+      obtain ⟨⟨⟨hx, hOpt⟩, hE⟩, hB⟩ := hBeta
+      have hx := nameEq_true_iff.mp hx; subst hx
+      exact .nilLetBeta hFn hMem (checkOpt_sound (fun _ _ _ => checkV2Matches_sound) hOpt)
+        (checkV2Matches_sound hE) (ih _ _ _ hB)
+    · simp only [Bool.and_eq_true] at hBeta
+      obtain ⟨⟨⟨hx, hOpt⟩, hE⟩, hB⟩ := hBeta
+      have hx := nameEq_true_iff.mp hx; subst hx
+      exact .nilLetBetaAnn hFn hMem (checkOpt_sound (fun _ _ _ => checkV2Matches_sound) hOpt)
+        (checkV2Matches_sound hE) (ih _ _ _ hB)
+    · cases hBeta
+
+/-- Peel top-level `.el`/`.lift`/`.ann` wrappers around a top-level `let` above a recursive `match`
+    (issue #35), validating either zeta-expansion (`nilLetZeta`) or beta-redex sharing
+    (`nilLetBeta`/`nilLetBetaAnn`) via `goInner`. -/
+def checkV2BodyRecLet (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo)
+    (x : Name) (ty? : Option V2Expr) (eVal body : V2Expr)
+    (goInner : ValCtx → SelfDeclInfo → SExpr → Bool) : SExpr → Bool
+  | .el v1 => checkV2BodyRecLet fuel ctx sd x ty? eVal body goInner v1
+  | .lift v1 => checkV2BodyRecLet fuel ctx sd x ty? eVal body goInner v1
+  | .ann v1 _ => checkV2BodyRecLet fuel ctx sd x ty? eVal body goInner v1
+  | v1 => checkV2BodyRecLetCore fuel ctx sd x ty? eVal body goInner v1
+
+theorem checkV2BodyRecLet_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo}
+    {x : Name} {ty? : Option V2Expr} {eVal body : V2Expr}
+    {goInner : ValCtx → SelfDeclInfo → SExpr → Bool}
+    (ih : ∀ ctx' sd' v1', goInner ctx' sd' v1' = true → V2ParamsBodyMatch ctx' (some sd') [] body v1')
+    {v1 : SExpr} (h : checkV2BodyRecLet fuel ctx sd x ty? eVal body goInner v1 = true) :
+    V2ParamsBodyMatch ctx (some sd) [] (.letIn x ty? eVal body) v1 := by
+  cases v1 with
+  | el v1' => exact .nilElWrap (checkV2BodyRecLet_sound ih h)
+  | lift v1' => exact .nilLiftWrap (checkV2BodyRecLet_sound ih h)
+  | ann v1' _ => exact .nilAnnWrap (checkV2BodyRecLet_sound ih h)
+  | _ => exact checkV2BodyRecLetCore_sound ih h
+
+/-- Check a top-level structurally recursive `match` at the root of a transparent `def` body,
+    allowing top-level `let` bindings above the `match` (issue #35) and `.el`/`.lift`/`.ann`
+    wrappers. -/
+def checkV2BodyRec (fuel : Nat) (ctx : ValCtx) (sd : SelfDeclInfo) : V2Expr → SExpr → Bool
+  | .letIn x ty? eVal body, v1Body =>
+      checkV2BodyRecLet fuel ctx sd x ty? eVal body (fun ctx' sd' v1' => checkV2BodyRec fuel ctx' sd' body v1') v1Body
+  | body, v1Body => checkV2BodyRecMatch fuel ctx sd body v1Body
+
+theorem checkV2BodyRec_sound {fuel : Nat} {ctx : ValCtx} {sd : SelfDeclInfo}
+    {body : V2Expr} {v1Body : SExpr}
+    (h : checkV2BodyRec fuel ctx sd body v1Body = true) :
+    V2ParamsBodyMatch ctx (some sd) [] body v1Body := by
+  cases body with
+  | letIn x ty? eVal inner =>
+      exact checkV2BodyRecLet_sound (fun _ _ _ h' => checkV2BodyRec_sound h') h
+  | _ => exact checkV2BodyRecMatch_sound h
 
 def checkV2ParamsBody (fuel : Nat) (ctx : ValCtx) (sd? : Option SelfDeclInfo) :
     List V2Param → V2Expr → SExpr → Bool
@@ -1653,7 +1773,7 @@ def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impMod
     let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none⟩
     let selfDecl? : Option SelfDeclInfo :=
       if distinctNames allParams && !memName d2.name allParams then
-        some ⟨d2.name, d2.levelParams, expParams, allParams⟩
+        some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
       else none
     if !checkV2ParamsTy fuel tyCtx d2.params d2.retTy d1.ty then
       .error (.stmtMismatch curMod d2.name d2.span)
@@ -1710,7 +1830,7 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
                       let allParams := d2.params.map (·.name)
                       let selfDecl? : Option SelfDeclInfo :=
                         if distinctNames allParams && !memName d2.name allParams then
-                          some ⟨d2.name, d2.levelParams, expParams, allParams⟩
+                          some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
                         else none
                       cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], none⟩ selfDecl? d2.params b2 b1 with
                       | false => rw [hB] at h; cases h

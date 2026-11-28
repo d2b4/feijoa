@@ -304,6 +304,19 @@ theorem pickFreshAvoiding_ne_wildcard (mk : Nat → Name) (hNe : ∀ k, mk k ≠
     pickFreshAvoiding mk forbidden start ≠ wildcardName :=
   pickFreshAvoiding_go_ne_wildcard mk hNe forbidden (forbidden.length + 1) start
 
+/-- Specific cause when a structurally recursive self-call is rejected (issue #35). -/
+inductive NonStructuralReason where
+  | notPredecessor
+  | notAtBodyRoot
+  | patternShadowsParam (pat : Name)
+  | implicitScrutinee (scrut : Name)
+  | scrutineeInMotive (scrut : Name)
+  | outerLetUsesScrutinee (scrut : Name)
+  | outerLetShadows (name : Name)
+  | binderShadowedInCall (name : Name)
+  | invalidParamNames
+  deriving DecidableEq, Repr
+
 /-- Structured error kinds for type-directed `V2` elaboration (rendered in `CLI/Diagnostics.lean`). -/
 inductive V2ElabErr where
   | outOfFuel (mod : ModName) (decl : Name) (span : Span)
@@ -334,6 +347,7 @@ inductive V2ElabErr where
   | cannotInfer (mod : ModName) (decl : Name) (span : Span)
   | badMatch (mod : ModName) (decl : Name) (span : Span)
   | nonStructuralRec (mod : ModName) (decl : Name) (span : Span)
+      (reason : NonStructuralReason := .notPredecessor)
   /-- A recursive branch uses the matched variable `scrut`, which there stands for the branch's
       constructor form, but a pattern binder is `_` or repeated, so that form cannot be named
       (issue #38, PR #40 review). -/
