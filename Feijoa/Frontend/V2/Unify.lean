@@ -59,14 +59,16 @@ def lookupGlobalInfo (globals : List GlobalInfo) (curMod : ModName) (impMods : L
       | some (true, g) => some g
       | _ => none
 
-/-- Shallow weak-head reduction on `ETm` for bidirectional elaboration and Miller unification. -/
+/-- Shallow weak-head reduction on `ETm` for bidirectional elaboration and Miller unification.
+    Returns `.outOfFuel` when the reduction budget `fuel` runs out instead of returning an
+    unreduced term (`Issue #21`). -/
 def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (st : ElabState) (lctx : List LocalEntry) (t : ETm) : ETm :=
+    (st : ElabState) (lctx : List LocalEntry) (t : ETm) : BudgetRes ETm :=
   match fuel with
-  | 0 => t
+  | 0 => .outOfFuel
   | fuel + 1 =>
       let go := eWhnf fuel globals curMod impMods st lctx
-      let t' := zonk 8 st t
+      (zonk (fuel + 1) st t).bind fun t' =>
       match t' with
       | .binOp .ann inner _ => go inner
       | .lvar idx =>
@@ -74,8 +76,8 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           | some le =>
               match le.val? with
               | some v => go (v.tshift 0 (idx + 1))
-              | none => t'
-          | none => t'
+              | none => .ok t'
+          | none => .ok t'
       | .leaf (.gvar m? nm ls) =>
           match lookupGlobalInfo globals curMod impMods m? nm with
           | some g =>
@@ -83,126 +85,127 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
               | some b =>
                   if ls.length == g.levelParams.length then
                     go (b.lsubst (g.levelParams.zip ls))
-                  else t'
-              | none => t'
-          | none => t'
+                  else .ok t'
+              | none => .ok t'
+          | none => .ok t'
       | .unOp .el inner =>
-          match go inner with
-          | .leaf (.cEmpty _) => .leaf .empty
-          | .leaf (.cUnit _) => .leaf .unit
-          | .leaf (.cBool _) => .leaf .bool
-          | .leaf (.cNat _) => .leaf .nat
-          | .leaf (.cS1 _) => .leaf .s1
-          | .leaf (.cU _ j) => .leaf (.u j)
-          | .binOp .cSum a b => .binOp .sum (.unOp .el a) (.unOp .el b)
-          | .unOp .cList a => .unOp .list (.unOp .el a)
-          | .unOp .cSusp a => .unOp .susp (.unOp .el a)
-          | .unOp .cTrunc a => .unOp .trunc (.unOp .el a)
-          | .cPi x a b => .pi .explicit x (.unOp .el a) (.unOp .el b)
-          | .cSigma x a b => .sigma x (.unOp .el a) (.unOp .el b)
-          | .cPathP i a a0 a1 => .pathP i (.unOp .el a) a0 a1
-          | .cId a a0 a1 => .id (.unOp .el a) a0 a1
-          | .cGlue φ a e b => .glue φ (.unOp .el a) e (.unOp .el b)
-          | .unOp .lift a => go (.unOp .el a)
-          | other => .unOp .el other
+          (go inner).bind fun
+            | .leaf (.cEmpty _) => .ok (.leaf .empty)
+            | .leaf (.cUnit _) => .ok (.leaf .unit)
+            | .leaf (.cBool _) => .ok (.leaf .bool)
+            | .leaf (.cNat _) => .ok (.leaf .nat)
+            | .leaf (.cS1 _) => .ok (.leaf .s1)
+            | .leaf (.cU _ j) => .ok (.leaf (.u j))
+            | .binOp .cSum a b => .ok (.binOp .sum (.unOp .el a) (.unOp .el b))
+            | .unOp .cList a => .ok (.unOp .list (.unOp .el a))
+            | .unOp .cSusp a => .ok (.unOp .susp (.unOp .el a))
+            | .unOp .cTrunc a => .ok (.unOp .trunc (.unOp .el a))
+            | .cPi x a b => .ok (.pi .explicit x (.unOp .el a) (.unOp .el b))
+            | .cSigma x a b => .ok (.sigma x (.unOp .el a) (.unOp .el b))
+            | .cPathP i a a0 a1 => .ok (.pathP i (.unOp .el a) a0 a1)
+            | .cId a a0 a1 => .ok (.id (.unOp .el a) a0 a1)
+            | .cGlue φ a e b => .ok (.glue φ (.unOp .el a) e (.unOp .el b))
+            | .unOp .lift a => go (.unOp .el a)
+            | other => .ok (.unOp .el other)
       | .binOp .app f u =>
-          match go f with
-          | .lam _ _ body => go (body.tsubst1 0 u)
-          | f' => .binOp .app f' u
+          (go f).bind fun
+            | .lam _ _ body => go (body.tsubst1 0 u)
+            | f' => .ok (.binOp .app f' u)
       | .unOp .fst p =>
-          match go p with
-          | .binOp .pair a _ => go a
-          | p' => .unOp .fst p'
+          (go p).bind fun
+            | .binOp .pair a _ => go a
+            | p' => .ok (.unOp .fst p')
       | .unOp .snd p =>
-          match go p with
-          | .binOp .pair _ b => go b
-          | p' => .unOp .snd p'
+          (go p).bind fun
+            | .binOp .pair _ b => go b
+            | p' => .ok (.unOp .snd p')
       | .papp p r =>
-          match go p with
-          | .plam _ body => go (body.dsubst1 0 r)
-          | p' => .papp p' r
+          (go p).bind fun
+            | .plam _ body => go (body.dsubst1 0 r)
+            | p' => .ok (.papp p' r)
       | .boolRec x C sc u0 u1 =>
-          match go sc with
-          | .leaf .true => go u0
-          | .leaf .false => go u1
-          | sc' => .boolRec x C sc' u0 u1
+          (go sc).bind fun
+            | .leaf .true => go u0
+            | .leaf .false => go u1
+            | sc' => .ok (.boolRec x C sc' u0 u1)
       | .natRec x C z k r s sc =>
-          match go sc with
-          | .leaf .zero => go z
-          | .unOp .succ n =>
-              let ih := .natRec x C z k r s n
-              go ((s.tsubst1 0 ih).tsubst1 0 n)
-          | .leaf (.natLit 0) => go z
-          | .leaf (.natLit (m + 1)) =>
-              let n : ETm := .leaf (.natLit m)
-              let ih := .natRec x C z k r s n
-              go ((s.tsubst1 0 ih).tsubst1 0 n)
-          | sc' => .natRec x C z k r s sc'
+          (go sc).bind fun
+            | .leaf .zero => go z
+            | .unOp .succ n =>
+                let ih := .natRec x C z k r s n
+                go ((s.tsubst1 0 ih).tsubst1 0 n)
+            | .leaf (.natLit 0) => go z
+            | .leaf (.natLit (m + 1)) =>
+                let n : ETm := .leaf (.natLit m)
+                let ih := .natRec x C z k r s n
+                go ((s.tsubst1 0 ih).tsubst1 0 n)
+            | sc' => .ok (.natRec x C z k r s sc')
       | .sumRec x C a u0 b v sc =>
-          match go sc with
-          | .unOp .inl w => go (u0.tsubst1 0 w)
-          | .unOp .inr w => go (v.tsubst1 0 w)
-          | sc' => .sumRec x C a u0 b v sc'
+          (go sc).bind fun
+            | .unOp .inl w => go (u0.tsubst1 0 w)
+            | .unOp .inr w => go (v.tsubst1 0 w)
+            | sc' => .ok (.sumRec x C a u0 b v sc')
       | .listRec x C z h t' r col sc =>
-          match go sc with
-          | .leaf .nil => go z
-          | .binOp .cons hd tl =>
-              let ih := .listRec x C z h t' r col tl
-              go (((col.tsubst1 0 ih).tsubst1 0 tl).tsubst1 0 hd)
-          | sc' => .listRec x C z h t' r col sc'
+          (go sc).bind fun
+            | .leaf .nil => go z
+            | .binOp .cons hd tl =>
+                let ih := .listRec x C z h t' r col tl
+                go (((col.tsubst1 0 ih).tsubst1 0 tl).tsubst1 0 hd)
+            | sc' => .ok (.listRec x C z h t' r col sc')
       | .s1Rec x C b i l sc =>
-          match go sc with
-          | .leaf .base => go b
-          | .loop r => go (l.dsubst1 0 r)
-          | sc' => .s1Rec x C b i l sc'
+          (go sc).bind fun
+            | .leaf .base => go b
+            | .loop r => go (l.dsubst1 0 r)
+            | sc' => .ok (.s1Rec x C b i l sc')
       | .merid a r =>
           match r with
-          | .zero => .leaf .north
-          | .one => .leaf .south
-          | _ => .merid a r
+          | .zero => .ok (.leaf .north)
+          | .one => .ok (.leaf .south)
+          | _ => .ok (.merid a r)
       | .suspRec x C nT sT a i m sc =>
-          match go sc with
-          | .leaf .north => go nT
-          | .leaf .south => go sT
-          | .merid u r => go ((m.dsubst1 0 r).tsubst1 0 u)
-          | sc' => .suspRec x C nT sT a i m sc'
+          (go sc).bind fun
+            | .leaf .north => go nT
+            | .leaf .south => go sT
+            | .merid u r => go ((m.dsubst1 0 r).tsubst1 0 u)
+            | sc' => .ok (.suspRec x C nT sT a i m sc')
       | .coeSusp i A r r' b =>
           if r == r' then go b
           else
-            match go b with
-            | .leaf .north => .leaf .north
-            | .leaf .south => .leaf .south
-            | .merid a s => go (.merid (.coe i A r r' a) s)
-            | b' => .coeSusp i A r r' b'
+            (go b).bind fun
+              | .leaf .north => .ok (.leaf .north)
+              | .leaf .south => .ok (.leaf .south)
+              | .merid a s => go (.merid (.coe i A r r' a) s)
+              | b' => .ok (.coeSusp i A r r' b')
       | .squash x y r =>
           match r with
           | .zero => go x
           | .one => go y
-          | _ => .squash x y r
+          | _ => .ok (.squash x y r)
       | .truncRec x C a f sq sc =>
-          match go sc with
-          | .unOp .inTrunc u => go (f.tsubst1 0 u)
-          | .squash x0 y0 r =>
-              let rx := ETm.truncRec x C a f sq x0
-              let ry := ETm.truncRec x C a f sq y0
-              go (.papp (.binOp .app (.binOp .app (.binOp .app (.binOp .app sq x0) y0) rx) ry) r)
-          | sc' => .truncRec x C a f sq sc'
+          (go sc).bind fun
+            | .unOp .inTrunc u => go (f.tsubst1 0 u)
+            | .squash x0 y0 r =>
+                let rx := ETm.truncRec x C a f sq x0
+                let ry := ETm.truncRec x C a f sq y0
+                go (.papp (.binOp .app (.binOp .app (.binOp .app (.binOp .app sq x0) y0) rx) ry) r)
+            | sc' => .ok (.truncRec x C a f sq sc')
       | .coeTrunc i A r r' b =>
           if r == r' then go b
           else
-            match go b with
-            | .unOp .inTrunc a => go (.unOp .inTrunc (.coe i A r r' a))
-            | .squash x y s => go (.squash (.coeTrunc i A r r' x) (.coeTrunc i A r r' y) s)
-            | b' => .coeTrunc i A r r' b'
+            (go b).bind fun
+              | .unOp .inTrunc a => go (.unOp .inTrunc (.coe i A r r' a))
+              | .squash x y s => go (.squash (.coeTrunc i A r r' x) (.coeTrunc i A r r' y) s)
+              | b' => .ok (.coeTrunc i A r r' b')
       | .idRec y p C A a0 d e =>
-          match go e with
-          | .idIn (.eq r s) _ =>
-              if r == s then go d else .idRec y p C A a0 d (go e)
-          | e' => .idRec y p C A a0 d e'
+          (go e).bind fun e' =>
+            match e' with
+            | .idIn (.eq r s) _ =>
+                if r == s then go d else .ok (.idRec y p C A a0 d e')
+            | _ => .ok (.idRec y p C A a0 d e')
       | .coeId i A a0 a1 r r' b =>
           if r == r' then go b
-          else .coeId i A a0 a1 r r' b
-      | other => other
+          else .ok (.coeId i A a0 a1 r r' b)
+      | other => .ok other
 
 /-! ## 2. Universe-Level Unification, Lightweight Type Synthesis & Tarski Code Reification -/
 
@@ -223,38 +226,40 @@ def elvlEqv (lparams : List Name) (a b : ELvl) : Bool :=
     | _, _ => false
 
 /-- Unify two universe level expressions, delegating meta-free checks to verified `Lvl.eqDec`
-    and postponing ambiguous `max` constraints without silent guessing. -/
-def unifyLvl (fuel : Nat) (lparams : List Name) (st : ElabState) (lhs rhs : ELvl) : ElabState :=
+    and postponing ambiguous `max` constraints without silent guessing. Reports `.outOfFuel`
+    if `fuel` is exhausted (`Issue #21`). -/
+def unifyLvl (fuel : Nat) (lparams : List Name) (st : ElabState) (lhs rhs : ELvl) :
+    BudgetRes ElabState :=
   match fuel with
-  | 0 => { st with postponedLvls := (lhs, rhs) :: st.postponedLvls }
-  | fuel + 1 =>
-      let a := zonkLvl 8 st lhs
-      let b := zonkLvl 8 st rhs
-      if a == b then st
+  | 0 => .outOfFuel
+  | fuel + 1 => do
+      let a ← zonkLvl (fuel + 1) st lhs
+      let b ← zonkLvl (fuel + 1) st rhs
+      if a == b then .ok st
       else if !a.hasAnyMeta && !b.hasAnyMeta then
-        if elvlEqv lparams a b then st
-        else { st with postponedLvls := (a, b) :: st.postponedLvls }
+        if elvlEqv lparams a b then .ok st
+        else .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
       else
         match a, b with
         | .lmeta id, l | l, .lmeta id =>
             if !l.occursMeta id then
-              solveLvlMeta st id l
+              .ok (solveLvlMeta st id l)
             else if st.reifiedBaseLvls.contains id then
               match l with
               | .lmax (.lmeta id') other =>
-                  if id' == id && !other.occursMeta id then solveLvlMeta st id other
-                  else { st with postponedLvls := (a, b) :: st.postponedLvls }
+                  if id' == id && !other.occursMeta id then .ok (solveLvlMeta st id other)
+                  else .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
               | .lmax other (.lmeta id') =>
-                  if id' == id && !other.occursMeta id then solveLvlMeta st id other
-                  else { st with postponedLvls := (a, b) :: st.postponedLvls }
-              | _ => { st with postponedLvls := (a, b) :: st.postponedLvls }
+                  if id' == id && !other.occursMeta id then .ok (solveLvlMeta st id other)
+                  else .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
+              | _ => .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
             else
-              { st with postponedLvls := (a, b) :: st.postponedLvls }
+              .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
         | .succ a1, .succ b1 => unifyLvl fuel lparams st a1 b1
-        | .lmax x y, .zero | .zero, .lmax x y =>
-            let st1 := unifyLvl fuel lparams st x .zero
+        | .lmax x y, .zero | .zero, .lmax x y => do
+            let st1 ← unifyLvl fuel lparams st x .zero
             unifyLvl fuel lparams st1 y .zero
-        | _, _ => { st with postponedLvls := (a, b) :: st.postponedLvls }
+        | _, _ => .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
 
 /-- Default any still-unsolved level metavariables that were lower-bounded ONLY by reifying
     a ground base type (`Empty`/`Unit`/`Bool`/`Nat`/`S1`) to level `0`. Unconstrained phantom
@@ -266,88 +271,93 @@ def defaultReifiedBaseLvls (st : ElabState) : ElabState :=
     | _ => acc) st
 
 /-- Lightweight fuel-bounded type synthesis for `ETm` used to propagate universe levels
-    when solving code metavariables (`?A : U ?u := t`) and reifying compound types. -/
+    when solving code metavariables (`?A : U ?u := t`) and reifying compound types.
+    Distinguishes `.outOfFuel` from `.ok none` (cannot synthesize) (`Issue #21`). -/
 def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (st : ElabState) (lctx : List LocalEntry) (t : ETm) : Option ETm :=
+    (st : ElabState) (lctx : List LocalEntry) (t : ETm) : BudgetRes (Option ETm) :=
   match fuel with
-  | 0 => none
-  | fuel + 1 =>
+  | 0 => .outOfFuel
+  | fuel + 1 => do
       let go := inferETmType? fuel globals curMod impMods st
-      let whnf := eWhnf 16 globals curMod impMods st
-      match zonk 8 st t with
-      | .lvar idx => (lctx[idx]?).map fun le => le.ty.tshift 0 (idx + 1)
+      let whnf := eWhnf (fuel + 1) globals curMod impMods st
+      let goWhnf (lc : List LocalEntry) (e : ETm) : BudgetRes (Option ETm) := do
+        match ← go lc e with
+        | some ty => .ok (some (← whnf lc ty))
+        | none => .ok none
+      match ← zonk (fuel + 1) st t with
+      | .lvar idx => .ok ((lctx[idx]?).map fun le => le.ty.tshift 0 (idx + 1))
       | .leaf (.gvar m? nm ls) =>
-          (lookupGlobalInfo globals curMod impMods m? nm).map fun g =>
-            g.ty.lsubst (g.levelParams.zip ls)
+          .ok ((lookupGlobalInfo globals curMod impMods m? nm).map fun g =>
+            g.ty.lsubst (g.levelParams.zip ls))
       | .leaf (.cEmpty l) | .leaf (.cUnit l) | .leaf (.cBool l)
-      | .leaf (.cNat l) | .leaf (.cS1 l) | .leaf (.cU l _) => some (.leaf (.u l))
-      | .binOp .ann _ A => some A
-      | .unOp .lift a =>
-          match (go lctx a).map (whnf lctx) with
-          | some (.leaf (.u l)) => some (.leaf (.u (.succ l)))
-          | _ => none
+      | .leaf (.cNat l) | .leaf (.cS1 l) | .leaf (.cU l _) => .ok (some (.leaf (.u l)))
+      | .binOp .ann _ A => .ok (some A)
+      | .unOp .lift a => do
+          match ← goWhnf lctx a with
+          | some (.leaf (.u l)) => .ok (some (.leaf (.u (.succ l))))
+          | _ => .ok none
       | .unOp .cList a | .unOp .cSusp a | .unOp .cTrunc a => go lctx a
-      | .binOp .cSum a b =>
-          match (go lctx a).map (whnf lctx), (go lctx b).map (whnf lctx) with
-          | some (.leaf (.u la)), some (.leaf (.u lb)) => some (.leaf (.u (ELvl.mkLMax la lb)))
-          | _, _ => none
-      | .cPi x a b | .cSigma x a b =>
-          match (go lctx a).map (whnf lctx) with
+      | .binOp .cSum a b => do
+          match ← goWhnf lctx a, ← goWhnf lctx b with
+          | some (.leaf (.u la)), some (.leaf (.u lb)) => .ok (some (.leaf (.u (ELvl.mkLMax la lb))))
+          | _, _ => .ok none
+      | .cPi x a b | .cSigma x a b => do
+          match ← goWhnf lctx a with
           | some (.leaf (.u la)) =>
               let lctx' := { name := x, ty := .unOp .el a } :: lctx
-              match (go lctx' b).map (whnf lctx') with
-              | some (.leaf (.u lb)) => some (.leaf (.u (ELvl.mkLMax la lb)))
-              | _ => none
-          | _ => none
+              match ← goWhnf lctx' b with
+              | some (.leaf (.u lb)) => .ok (some (.leaf (.u (ELvl.mkLMax la lb))))
+              | _ => .ok none
+          | _ => .ok none
       | .cPathP _ a _ _ =>
           let lctxD := lctx.map fun le =>
             { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
           go lctxD a
       | .cId a _ _ => go lctx a
       | .cGlue _ _ _ b => go lctx b
-      | .binOp .app f u =>
-          match (go lctx f).map (whnf lctx) with
-          | some (.pi _ _ _ B) => some (B.tsubst1 0 u)
-          | _ => none
-      | .unOp .fst p =>
-          match (go lctx p).map (whnf lctx) with
-          | some (.sigma _ A _) => some A
-          | _ => none
-      | .unOp .snd p =>
-          match (go lctx p).map (whnf lctx) with
-          | some (.sigma _ _ B) => some (B.tsubst1 0 (.unOp .fst p))
-          | _ => none
-      | .papp p r =>
-          match (go lctx p).map (whnf lctx) with
-          | some (.pathP _ A _ _) => some (A.dsubst1 0 r)
-          | _ => none
+      | .binOp .app f u => do
+          match ← goWhnf lctx f with
+          | some (.pi _ _ _ B) => .ok (some (B.tsubst1 0 u))
+          | _ => .ok none
+      | .unOp .fst p => do
+          match ← goWhnf lctx p with
+          | some (.sigma _ A _) => .ok (some A)
+          | _ => .ok none
+      | .unOp .snd p => do
+          match ← goWhnf lctx p with
+          | some (.sigma _ _ B) => .ok (some (B.tsubst1 0 (.unOp .fst p)))
+          | _ => .ok none
+      | .papp p r => do
+          match ← goWhnf lctx p with
+          | some (.pathP _ A _ _) => .ok (some (A.dsubst1 0 r))
+          | _ => .ok none
       | .emptyRec _ C sc | .boolRec _ C sc _ _ | .natRec _ C _ _ _ _ sc
       | .sumRec _ C _ _ _ _ sc | .listRec _ C _ _ _ _ _ sc | .s1Rec _ C _ _ _ sc
       | .suspRec _ C _ _ _ _ _ sc | .truncRec _ C _ _ _ sc =>
-          some (C.tsubst1 0 sc)
-      | .idRec _ _ C _ _ _ e =>
-          match (go lctx e).map (whnf lctx) with
-          | some (.id _ _ a1) => some ((C.tsubst1 0 e).tsubst1 0 a1)
-          | _ => none
-      | .coe _ A _ r' _ | .com _ A _ r' _ _ _ _ => some (A.dsubst1 0 r')
-      | .coeSusp _ A _ r' _ => some (.unOp .susp (A.dsubst1 0 r'))
-      | .coeTrunc _ A _ r' _ => some (.unOp .trunc (A.dsubst1 0 r'))
+          .ok (some (C.tsubst1 0 sc))
+      | .idRec _ _ C _ _ _ e => do
+          match ← goWhnf lctx e with
+          | some (.id _ _ a1) => .ok (some ((C.tsubst1 0 e).tsubst1 0 a1))
+          | _ => .ok none
+      | .coe _ A _ r' _ | .com _ A _ r' _ _ _ _ => .ok (some (A.dsubst1 0 r'))
+      | .coeSusp _ A _ r' _ => .ok (some (.unOp .susp (A.dsubst1 0 r')))
+      | .coeTrunc _ A _ r' _ => .ok (some (.unOp .trunc (A.dsubst1 0 r')))
       | .coeId _ A a0 a1 _ r' _ =>
-          some (.id (A.dsubst1 0 r') (a0.dsubst1 0 r') (a1.dsubst1 0 r'))
-      | .hcom A _ _ _ _ _ _ | .fhcom A _ _ _ _ _ _ => some A
-      | .unglue _ _ B _ => some B
-      | .glueTm φ T e _ B _ => some (.glue φ T e B)
-      | .lam x A b => (go ({ name := x, ty := A } :: lctx) b).map (.pi .explicit x A)
+          .ok (some (.id (A.dsubst1 0 r') (a0.dsubst1 0 r') (a1.dsubst1 0 r')))
+      | .hcom A _ _ _ _ _ _ | .fhcom A _ _ _ _ _ _ => .ok (some A)
+      | .unglue _ _ B _ => .ok (some B)
+      | .glueTm φ T e _ B _ => .ok (some (.glue φ T e B))
+      | .lam x A b => (go ({ name := x, ty := A } :: lctx) b).map (Option.map (.pi .explicit x A))
       | .plam i b =>
           let lctxD := lctx.map fun le =>
             { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
-          (go lctxD b).map fun B => .pathP i B (b.dsubst1 0 .zero) (b.dsubst1 0 .one)
-      | .leaf .tt => some (.leaf .unit)
-      | .leaf .true | .leaf .false => some (.leaf .bool)
-      | .leaf .zero | .leaf (.natLit _) | .unOp .succ _ => some (.leaf .nat)
-      | .leaf .base | .loop _ => some (.leaf .s1)
-      | .emeta id ds ts => ((lookupMeta st id).bind (·.ty?)).map (·.instSpine ds ts)
-      | _ => none
+          (go lctxD b).map (Option.map fun B => .pathP i B (b.dsubst1 0 .zero) (b.dsubst1 0 .one))
+      | .leaf .tt => .ok (some (.leaf .unit))
+      | .leaf .true | .leaf .false => .ok (some (.leaf .bool))
+      | .leaf .zero | .leaf (.natLit _) | .unOp .succ _ => .ok (some (.leaf .nat))
+      | .leaf .base | .loop _ => .ok (some (.leaf .s1))
+      | .emeta id ds ts => .ok (((lookupMeta st id).bind (·.ty?)).map (·.instSpine ds ts))
+      | _ => .ok none
 
 /-- Pick a fresh `_w<k>` binder name for a wildcard lambda `fun _ => ...` that avoids every
     name in `lctx`, `globals`, and `extraAvoid` (guaranteeing capture-free elaboration
@@ -409,72 +419,90 @@ def applyLifts : Nat → ETm → ETm
     `Sum`, `List`, `Susp`, `Trunc`, `Pi`, `Sigma`, `PathP`, `Glue`, and `El a`). When `l` is an
     unsolved level meta and `T = U j`, solves `l := succ j`; when reifying a ground base type at
     an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. -/
-def reifyCode (lparams : List Name) (st : ElabState) (l : ELvl) : ETm → Option (ElabState × ETm)
-  | .leaf .empty =>
-      let l' := zonkLvl 8 st l
+def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
+    ETm → BudgetRes (Option (ElabState × ETm))
+  | .leaf .empty => do
+      let l' ← zonkLvl fuel st l
       let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
-      some (st1, .leaf (.cEmpty l'))
-  | .leaf .unit =>
-      let l' := zonkLvl 8 st l
+      .ok (some (st1, .leaf (.cEmpty l')))
+  | .leaf .unit => do
+      let l' ← zonkLvl fuel st l
       let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
-      some (st1, .leaf (.cUnit l'))
-  | .leaf .bool =>
-      let l' := zonkLvl 8 st l
+      .ok (some (st1, .leaf (.cUnit l')))
+  | .leaf .bool => do
+      let l' ← zonkLvl fuel st l
       let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
-      some (st1, .leaf (.cBool l'))
-  | .leaf .nat =>
-      let l' := zonkLvl 8 st l
+      .ok (some (st1, .leaf (.cBool l')))
+  | .leaf .nat => do
+      let l' ← zonkLvl fuel st l
       let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
-      some (st1, .leaf (.cNat l'))
-  | .leaf .s1 =>
-      let l' := zonkLvl 8 st l
+      .ok (some (st1, .leaf (.cNat l')))
+  | .leaf .s1 => do
+      let l' ← zonkLvl fuel st l
       let st1 := match l' with | .lmeta id => { st with reifiedBaseLvls := id :: st.reifiedBaseLvls } | _ => st
-      some (st1, .leaf (.cS1 l'))
-  | .leaf (.u j) =>
-      let l' := zonkLvl 8 st l
-      let j' := zonkLvl 8 st j
-      if elvlLt lparams j' l' then some (st, .leaf (.cU l' j'))
+      .ok (some (st1, .leaf (.cS1 l')))
+  | .leaf (.u j) => do
+      let l' ← zonkLvl fuel st l
+      let j' ← zonkLvl fuel st j
+      if elvlLt lparams j' l' then .ok (some (st, .leaf (.cU l' j')))
       else
         match l' with
         | .lmeta id =>
             if !j'.occursMeta id then
               let lSol := ELvl.succ j'
-              some (solveLvlMeta st id lSol, .leaf (.cU lSol j'))
-            else none
-        | _ => none
-  | .unOp .el a => some (st, a)
+              .ok (some (solveLvlMeta st id lSol, .leaf (.cU lSol j')))
+            else .ok none
+        | _ => .ok none
+  | .unOp .el a => .ok (some (st, a))
   | .unOp .list A => do
-      let (st1, a) ← reifyCode lparams st l A
-      some (st1, .unOp .cList a)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) => .ok (some (st1, .unOp .cList a))
+      | none => .ok none
   | .unOp .susp A => do
-      let (st1, a) ← reifyCode lparams st l A
-      some (st1, .unOp .cSusp a)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) => .ok (some (st1, .unOp .cSusp a))
+      | none => .ok none
   | .unOp .trunc A => do
-      let (st1, a) ← reifyCode lparams st l A
-      some (st1, .unOp .cTrunc a)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) => .ok (some (st1, .unOp .cTrunc a))
+      | none => .ok none
   | .binOp .sum A B => do
-      let (st1, a) ← reifyCode lparams st l A
-      let (st2, b) ← reifyCode lparams st1 l B
-      some (st2, .binOp .cSum a b)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) =>
+          match ← reifyCode fuel lparams st1 l B with
+          | some (st2, b) => .ok (some (st2, .binOp .cSum a b))
+          | none => .ok none
+      | none => .ok none
   | .pi _ x A B => do
-      let (st1, a) ← reifyCode lparams st l A
-      let (st2, b) ← reifyCode lparams st1 l B
-      some (st2, .cPi x a b)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) =>
+          match ← reifyCode fuel lparams st1 l B with
+          | some (st2, b) => .ok (some (st2, .cPi x a b))
+          | none => .ok none
+      | none => .ok none
   | .sigma x A B => do
-      let (st1, a) ← reifyCode lparams st l A
-      let (st2, b) ← reifyCode lparams st1 l B
-      some (st2, .cSigma x a b)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) =>
+          match ← reifyCode fuel lparams st1 l B with
+          | some (st2, b) => .ok (some (st2, .cSigma x a b))
+          | none => .ok none
+      | none => .ok none
   | .pathP i A a0 a1 => do
-      let (st1, a) ← reifyCode lparams st l A
-      some (st1, .cPathP i a a0 a1)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) => .ok (some (st1, .cPathP i a a0 a1))
+      | none => .ok none
   | .id A a0 a1 => do
-      let (st1, a) ← reifyCode lparams st l A
-      some (st1, .cId a a0 a1)
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) => .ok (some (st1, .cId a a0 a1))
+      | none => .ok none
   | .glue φ T e B => do
-      let (st1, t) ← reifyCode lparams st l T
-      let (st2, b) ← reifyCode lparams st1 l B
-      some (st2, .cGlue φ t e b)
-  | _ => none
+      match ← reifyCode fuel lparams st l T with
+      | some (st1, t) =>
+          match ← reifyCode fuel lparams st1 l B with
+          | some (st2, b) => .ok (some (st2, .cGlue φ t e b))
+          | none => .ok none
+      | none => .ok none
+  | _ => .ok none
 
 /-! ## 3. Miller Pattern Extraction & Scope-Safe Inversion -/
 
@@ -682,9 +710,10 @@ def transparentHead? (globals : List GlobalInfo) (curMod : ModName) (impMods : L
     then the arguments pairwise with `go`. The resulting state is returned only when it postpones
     no new term or level constraint; otherwise `none`. `unify` calls this only after comparing the
     unfoldings postponed a new constraint or failed, and keeps that result when this returns `none`. -/
-def unifySameHeadArgs? (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName)
+def unifySameHeadArgs? (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
+    (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName)
     (impMods : List ModName) (go : ElabState → ETm → ETm → Except V2ElabErr ElabState)
-    (st : ElabState) (a b : ETm) : Option ElabState :=
+    (st : ElabState) (a b : ETm) : Except V2ElabErr (Option ElabState) :=
   let (a0, b0) := match a, b with
     | .unOp .el x, .unOp .el y => (x, y)
     | _, _ => (a, b)
@@ -693,43 +722,57 @@ def unifySameHeadArgs? (lparams : List Name) (globals : List GlobalInfo) (curMod
   match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
   | some (g1, ls1), some (g2, ls2) =>
       if modNameEq g1.mod g2.mod && nameEq g1.name g2.name && ls1.length == ls2.length
-          && as1.length == as2.length && !as1.isEmpty then
-        let st0 := (ls1.zip ls2).foldl (fun acc (x, y) => unifyLvl 16 lparams acc x y) st
-        -- Stops at the first pair that fails, with that error (as the manual accumulator did).
-        let r := (as1.zip as2).foldlM (fun s (xy : ETm × ETm) => go s xy.1 xy.2) st0
-        match r with
+          && as1.length == as2.length && !as1.isEmpty then do
+        let st0 ← (ls1.zip ls2).foldlM
+          (fun acc (x, y) => (unifyLvl fuel lparams acc x y).toExcept mod decl sp) st
+        -- Stops at the first pair that fails; always propagates `.outOfFuel`.
+        match (as1.zip as2).foldlM (fun s (xy : ETm × ETm) => go s xy.1 xy.2) st0 with
         | .ok s =>
             if s.postponed.length == st.postponed.length
-                && s.postponedLvls.length == st.postponedLvls.length then some s else none
-        | .error _ => none
-      else none
-  | _, _ => none
+                && s.postponedLvls.length == st.postponedLvls.length then .ok (some s)
+            else .ok none
+        | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+        | .error _ => .ok none
+      else .ok none
+  | _, _ => .ok none
 
 /-! ## 4. Face-Monotonic Miller Pattern Unifier & Constraint Draining -/
 
+private def lctxHasMeta (lctx : List LocalEntry) : Bool :=
+  lctx.any fun le =>
+    match le.val? with
+    | some v => v.hasAnyMeta || v.hasAnyLvlMeta
+    | none => false
+
 /-- **Face-monotonic Miller pattern unifier:**
+    - Reports `.error (.outOfFuel ...)` when `fuel` is exhausted (`Issue #21`).
     - Rejects occurs-check violations (`metaScopeEscape`).
     - Freezes metavariables under strictly stronger faces (`faceMonotonic = false` via `entailsDec`).
     - Rejects term/dim scope escapes (`invertPattern = none`), recording `sawScopeEscape`.
-    - Postpones non-pattern constraints and meta-free deep cubical mismatches (the verified
-      `V1` kernel decides meta-free cubical conversion, preserving exact `KernelError` diagnostics).
-    - Same-head rule (`unifySameHeadArgs?`): if comparing the unfoldings postpones a new constraint
-      or fails, at least one side contains a term or level metavariable, and both apply the same
-      transparent global (resolved, so `M.f` and `f` agree), the arguments are unified pairwise
-      and that result is kept when it postpones nothing new. Like any first-order rule it picks
-      one solution when the global is not injective; the kernel checks whatever is chosen.
-      `retries` bounds how deeply a retry may itself retry (`sameHeadRetries`). -/
-def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
+    - Delegates meta-free conversion to the verified `V1` kernel when `checkMetaFree = false`
+      (preserving exact `KernelError` diagnostics and avoiding redundant elaboration-time unfolding
+      of large cubical/recursive proofs like `examples/BinNat.fj`).
+    - Same-head rule (`unifySameHeadArgs?`): if comparing the unfoldings postponed a new constraint
+      or failed (other than `outOfFuel`), at least one side contains a term or level metavariable,
+      and both apply the same transparent global (resolved, so `M.f` and `f` agree), the arguments
+      are unified pairwise (with `checkMetaFree = true` so mismatched meta-free sibling arguments
+      reject the guess) and that result is kept when it postpones nothing new. -/
+def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
   match fuel with
-  | 0 => .ok { st with postponed := ⟨d, Φ, lctx, lhs, rhs⟩ :: st.postponed }
-  | fuel + 1 =>
-      let go := unifyWith fuel retries mod decl sp lparams globals curMod impMods
-      let a := zonk 8 st lhs
-      let b := zonk 8 st rhs
+  | 0 => .error (.outOfFuel mod decl sp)
+  | fuel + 1 => do
+      let lift {α : Type} (r : BudgetRes α) : Except V2ElabErr α := r.toExcept mod decl sp
+      let go := unifyWith fuel retries checkMetaFree mod decl sp lparams globals curMod impMods
+      let a ← lift (zonk (fuel + 1) st lhs)
+      let b ← lift (zonk (fuel + 1) st rhs)
       if a == b then .ok st
+      else if !checkMetaFree && !a.hasAnyMeta && !b.hasAnyMeta && !a.hasAnyLvlMeta && !b.hasAnyLvlMeta
+          && !lctxHasMeta lctx then
+        -- No metavariables to solve on either side; verified `V1` kernel decides conversion.
+        .ok st
       else
         match a, b with
         | .emeta id ds ts, t | t, .emeta id ds ts =>
@@ -748,15 +791,16 @@ def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
                         | some sol =>
                             let st1 := solveMetaEntry st id sol
                             match m.ty? with
-                            | some mTy =>
-                                let mTyInst := zonk 8 st1 (mTy.instSpine ds ts)
+                            | some mTy => do
+                                let mTyInst ← lift (zonk (fuel + 1) st1 (mTy.instSpine ds ts))
                                 if mTyInst.hasAnyLvlMeta then
-                                  match inferETmType? 16 globals curMod impMods st1 lctx t with
+                                  match ← lift (inferETmType? (fuel + 1) globals curMod impMods st1 lctx t) with
                                   | some tTy =>
-                                      match eWhnf 16 globals curMod impMods st1 lctx mTyInst,
-                                            eWhnf 16 globals curMod impMods st1 lctx tTy with
+                                      let mTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st1 lctx mTyInst)
+                                      let tTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st1 lctx tTy)
+                                      match mTyW, tTyW with
                                       | .leaf (.u l1), .leaf (.u l2) =>
-                                          .ok (unifyLvl 16 lparams st1 l1 l2)
+                                          lift (unifyLvl (fuel + 1) lparams st1 l1 l2)
                                       | _, _ => .ok st1
                                   | none => .ok st1
                                 else .ok st1
@@ -769,9 +813,9 @@ def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
                         .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed }
         | _, _ =>
             -- Compare the unfoldings first, exactly as before `M10.0u`.
-            let unfolded : Except V2ElabErr ElabState :=
-              let a' := eWhnf 16 globals curMod impMods st lctx a
-              let b' := eWhnf 16 globals curMod impMods st lctx b
+            let unfolded : Except V2ElabErr ElabState := do
+              let a' ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx a)
+              let b' ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx b)
               if a' == b' then .ok st
               else
                 match a', b' with
@@ -787,13 +831,14 @@ def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
                     | .u u1, .u u2
                     | .cEmpty u1, .cEmpty u2 | .cUnit u1, .cUnit u2 | .cBool u1, .cBool u2
                     | .cNat u1, .cNat u2 | .cS1 u1, .cS1 u2 =>
-                        .ok (unifyLvl 16 lparams st u1 u2)
-                    | .cU u1 j1, .cU u2 j2 =>
-                        let st1 := unifyLvl 16 lparams st u1 u2
-                        .ok (unifyLvl 16 lparams st1 j1 j2)
+                        lift (unifyLvl (fuel + 1) lparams st u1 u2)
+                    | .cU u1 j1, .cU u2 j2 => do
+                        let st1 ← lift (unifyLvl (fuel + 1) lparams st u1 u2)
+                        lift (unifyLvl (fuel + 1) lparams st1 j1 j2)
                     | .gvar m1 n1 ls1, .gvar m2 n2 ls2 =>
                         if sameGlobalRef globals curMod impMods m1 n1 m2 n2 && ls1.length == ls2.length then
-                          .ok ((ls1.zip ls2).foldl (fun acc (x, y) => unifyLvl 16 lparams acc x y) st)
+                          (ls1.zip ls2).foldlM
+                            (fun acc (x, y) => lift (unifyLvl (fuel + 1) lparams acc x y)) st
                         else
                           .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                     | _, _ =>
@@ -802,23 +847,23 @@ def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
                     if op1 == op2 then go d Φ lctx st x y
                     else
                       match a', b' with
-                      | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
-                          let lvl := match (lookupMeta st id).bind (·.ty?) with
-                            | some mTy =>
-                                match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
-                                | .leaf (.u l) => l | _ => .zero
-                            | none => .zero
-                          match reifyCode lparams st lvl T with
+                      | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) => do
+                          let lvl ← match (lookupMeta st id).bind (·.ty?) with
+                            | some mTy => do
+                                match ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx (mTy.instSpine ds ts)) with
+                                | .leaf (.u l) => .ok l | _ => .ok .zero
+                            | none => .ok .zero
+                          match ← lift (reifyCode (fuel + 1) lparams st lvl T) with
                           | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
                           | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                       | _, _ => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-                | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) =>
-                    let lvl := match (lookupMeta st id).bind (·.ty?) with
-                      | some mTy =>
-                          match eWhnf 16 globals curMod impMods st lctx (mTy.instSpine ds ts) with
-                          | .leaf (.u l) => l | _ => .zero
-                      | none => .zero
-                    match reifyCode lparams st lvl T with
+                | .unOp .el (.emeta id ds ts), T | T, .unOp .el (.emeta id ds ts) => do
+                    let lvl ← match (lookupMeta st id).bind (·.ty?) with
+                      | some mTy => do
+                          match ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx (mTy.instSpine ds ts)) with
+                          | .leaf (.u l) => .ok l | _ => .ok .zero
+                      | none => .ok .zero
+                    match ← lift (reifyCode (fuel + 1) lparams st lvl T) with
                     | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
                     | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                 | .binOp op1 x1 y1, .binOp op2 x2 y2 =>
@@ -896,26 +941,17 @@ def unifyWith (fuel retries : Nat) (mod : ModName) (decl : Name) (sp : Span)
                 | _, _ =>
                     -- Postpone deep cubical mismatches (if meta-free, verified V1 kernel checks conversion)
                     .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-            -- Same-head rule (`M10.0u`, defect `D12`): when comparing the unfoldings postponed a new
-            -- constraint or failed, and both sides apply one transparent global, try the arguments.
-            -- Unfolding first keeps every comparison that already succeeded unchanged; trying the
-            -- arguments first was measured to reject programs the unfoldings accept (research log).
-            -- A retry compares again what the unfolding compared, so it is skipped when there is
-            -- nothing to solve (no metavariable on either side: the kernel decides meta-free
-            -- conversion), and a retry may itself retry only `retries` deep. Without these, `k`
-            -- nested transparent wrappers cost `2^k` calls (PR #1 review, `FeijoaTests/V2.lean` §47i).
-            -- The cheap tests come first and the metavariable scans last, inside one `&&` chain:
-            -- compiled Lean evaluates a `let` eagerly, so a `let`-bound scan ran on every
-            -- comparison, including every one that succeeded (PR #1 review).
+            -- Same-head rule (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error.
             let gotStuck : Bool :=
               match unfolded with
               | .ok s => s.postponed.length != st.postponed.length
                   || s.postponedLvls.length != st.postponedLvls.length
+              | .error (.outOfFuel _ _ _) => false
               | .error _ => true
             if retries > 0 && gotStuck
                 && (a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta) then
-              let retry := unifyWith fuel (retries - 1) mod decl sp lparams globals curMod impMods d Φ lctx
-              match unifySameHeadArgs? lparams globals curMod impMods retry st a b with
+              let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
+              match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
               | some s => .ok s
               | none => unfolded
             else unfolded
@@ -931,14 +967,18 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
-  unifyWith fuel sameHeadRetries mod decl sp lparams globals curMod impMods d Φ lctx st lhs rhs
+  unifyWith fuel sameHeadRetries false mod decl sp lparams globals curMod impMods d Φ lctx st lhs rhs
 
-/-- Retry postponed term and universe-level unification constraints until a fixed point or fuel exhaustion. -/
-def drainPostponed (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
+/-- Retry postponed term and universe-level unification constraints until a fixed point.
+    Reports `.error (.outOfFuel ...)` if constraints remain and `fuel` runs out while still
+    making progress (`Issue #21`). -/
+def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (st : ElabState) : Except V2ElabErr ElabState :=
   match fuel with
-  | 0 => .ok st
+  | 0 =>
+      if st.postponed.isEmpty && st.postponedLvls.isEmpty then .ok st
+      else .error (.outOfFuel mod decl sp)
   | fuel + 1 =>
       if st.postponed.isEmpty && st.postponedLvls.isEmpty then .ok st
       else do
@@ -947,9 +987,10 @@ def drainPostponed (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
         let queue := st.postponed.reverse
         let lvlQueue := st.postponedLvls.reverse
         let st0 := { st with postponed := [], postponedLvls := [] }
-        let stL := lvlQueue.foldl (fun acc (a, b) => unifyLvl 16 lparams acc a b) st0
+        let stL ← lvlQueue.foldlM
+          (fun acc (a, b) => (unifyLvl unifyFuel lparams acc a b).toExcept mod decl sp) st0
         let st1 ← queue.foldlM
-          (fun acc c => unify 32 mod decl sp lparams globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
+          (fun acc c => unify unifyFuel mod decl sp lparams globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
           stL
         let madeProgress :=
           countSolvedMetas st1 > solvedBefore ||
@@ -957,8 +998,419 @@ def drainPostponed (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
           st1.postponed.length < queue.length ||
           st1.postponedLvls.length < lvlQueue.length
         if madeProgress then
-          drainPostponed fuel mod decl sp lparams globals curMod impMods st1
+          drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st1
         else
           .ok st1
+
+/-! ## 5. Fuel Monotonicity Proofs (`Issue #21` — Exhaustion Cannot Return a Fallback Value) -/
+
+private theorem BudgetRes.bind_ok {α β : Type} {r : BudgetRes α} {f : α → BudgetRes β} {b : β}
+    (h : r.bind f = .ok b) : ∃ a, r = .ok a ∧ f a = .ok b := by
+  cases r with
+  | ok a => exact ⟨a, rfl, h⟩
+  | outOfFuel => cases h
+
+private theorem BudgetRes.map_ok {α β : Type} {r : BudgetRes α} {f : α → β} {b : β}
+    (h : r.map f = .ok b) : ∃ a, r = .ok a ∧ f a = b := by
+  cases r with
+  | ok a => cases h; exact ⟨a, rfl, rfl⟩
+  | outOfFuel => cases h
+
+private theorem BudgetRes.seqList_mono {α : Type} {f₁ f₂ : α → BudgetRes α}
+    (hf : ∀ x v, f₁ x = .ok v → f₂ x = .ok v) :
+    ∀ (xs ys : List α),
+      BudgetRes.seqList (xs.map f₁) = .ok ys →
+      BudgetRes.seqList (xs.map f₂) = .ok ys
+  | [], ys, h => h
+  | x :: xs, ys, h => by
+      simp only [List.map, BudgetRes.seqList] at h ⊢
+      obtain ⟨y, hy, hrest⟩ := BudgetRes.bind_ok h
+      obtain ⟨yt, hyt, rfl⟩ := BudgetRes.map_ok hrest
+      rw [hf x y hy, BudgetRes.seqList_mono hf xs yt hyt]
+      rfl
+
+private theorem zonkLvlStep_mono {e₁ e₂ : ELvl → BudgetRes ELvl}
+    (he : ∀ x v, e₁ x = .ok v → e₂ x = .ok v) (st : ElabState) :
+    ∀ (l v : ELvl), zonkLvlStep e₁ st l = .ok v → zonkLvlStep e₂ st l = .ok v
+  | .zero, _, h => h
+  | .lparam _, _, h => h
+  | .succ a, v, h => by
+      simp only [zonkLvlStep] at h ⊢
+      obtain ⟨a', ha, rfl⟩ := BudgetRes.map_ok h
+      rw [zonkLvlStep_mono he st a a' ha]; rfl
+  | .lmax a b, v, h => by
+      simp only [zonkLvlStep] at h ⊢
+      obtain ⟨a', ha, hrest⟩ := BudgetRes.bind_ok h
+      obtain ⟨b', hb, rfl⟩ := BudgetRes.map_ok hrest
+      rw [zonkLvlStep_mono he st a a' ha, zonkLvlStep_mono he st b b' hb]; rfl
+  | .lmeta id, v, h => by
+      simp only [zonkLvlStep] at h ⊢
+      cases hlook : lookupLvlMeta st id with
+      | none => rw [hlook] at h; exact h
+      | some m =>
+          cases m with
+          | none => rw [hlook] at h; exact h
+          | some sol => rw [hlook] at h; exact he sol v h
+
+/-- Fuel monotonicity of `zonkLvl`: once `zonkLvl` succeeds with `v`, any larger budget
+    returns the exact same `v` (proving fuel exhaustion never returns an unzonked fallback). -/
+theorem zonkLvl_mono :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → ∀ (st : ElabState) (l v : ELvl),
+      zonkLvl f₁ st l = .ok v → zonkLvl f₂ st l = .ok v
+  | 0, 0, _, _, _, _, h => h
+  | 0, f₂ + 1, _, st, l, v, h => by
+      simp only [zonkLvl] at h ⊢
+      obtain ⟨w, hw, rfl⟩ := BudgetRes.map_ok h
+      rw [zonkLvlStep_mono (fun _ _ hc => by cases hc) st l w hw]; rfl
+  | f₁ + 1, f₂ + 1, hle, st, l, v, h => by
+      simp only [zonkLvl] at h ⊢
+      obtain ⟨w, hw, rfl⟩ := BudgetRes.map_ok h
+      rw [zonkLvlStep_mono (zonkLvl_mono (Nat.le_of_succ_le_succ hle) st) st l w hw]; rfl
+
+private theorem eleaf_zonk_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (st : ElabState) :
+    ∀ (l v : ELeaf), l.zonk f₁ st = .ok v → l.zonk f₂ st = .ok v := by
+  intro l v h
+  cases l with
+  | u a | cEmpty a | cUnit a | cBool a | cNat a | cS1 a =>
+      simp only [ELeaf.zonk] at h ⊢
+      obtain ⟨a', ha, rfl⟩ := BudgetRes.map_ok h
+      rw [zonkLvl_mono hle st a a' ha]; rfl
+  | cU a b =>
+      simp only [ELeaf.zonk] at h ⊢
+      obtain ⟨a', ha, hrest⟩ := BudgetRes.bind_ok h
+      obtain ⟨b', hb, rfl⟩ := BudgetRes.map_ok hrest
+      rw [zonkLvl_mono hle st a a' ha, zonkLvl_mono hle st b b' hb]; rfl
+  | gvar m? nm ls =>
+      simp only [ELeaf.zonk] at h ⊢
+      obtain ⟨ls', hls, rfl⟩ := BudgetRes.map_ok h
+      rw [BudgetRes.seqList_mono (zonkLvl_mono hle st) ls ls' hls]; rfl
+  | empty | unit | bool | nat | s1 | tt | true | false | zero | natLit _ | nil | base | north | south | abort =>
+      exact h
+
+private theorem stepBind_mono {α β : Type} {r₁ r₂ : BudgetRes α} {g₁ g₂ : α → BudgetRes β} {b : β}
+    (hr : ∀ a, r₁ = .ok a → r₂ = .ok a) (hg : ∀ a, g₁ a = .ok b → g₂ a = .ok b)
+    (h : r₁.bind g₁ = .ok b) : r₂.bind g₂ = .ok b := by
+  obtain ⟨a, ha, hgb⟩ := BudgetRes.bind_ok h
+  rw [hr a ha]; exact hg a hgb
+
+mutual
+private theorem zonkStep_mono {e₁ e₂ : ETm → BudgetRes ETm} {lf₁ lf₂ : Nat}
+    (he : ∀ x v, e₁ x = .ok v → e₂ x = .ok v) (hlf : lf₁ ≤ lf₂) (st : ElabState) :
+    ∀ (t v : ETm), zonkStep e₁ lf₁ st t = .ok v → zonkStep e₂ lf₂ st t = .ok v
+  | .leaf l, _, h => by
+      simp only [zonkStep] at h ⊢
+      obtain ⟨l', hl, rfl⟩ := BudgetRes.map_ok h
+      rw [eleaf_zonk_mono hlf st l l' hl]; rfl
+  | .lvar _, _, h | .loop _, _, h => by simp only [zonkStep] at h ⊢; exact h
+  | .merid a _, _, h | .unOp _ a, _, h | .idIn _ a, _, h | .plam _ a, _, h | .papp a _, _, h => by
+      simp only [zonkStep] at h ⊢
+      obtain ⟨a', ha, rfl⟩ := BudgetRes.map_ok h
+      rw [zonkStep_mono he hlf st a a' ha]; rfl
+  | .squash x y _, _, h | .binOp _ x y, _, h | .pi _ _ x y, _, h | .sigma _ x y, _, h
+  | .cPi _ x y, _, h | .cSigma _ x y, _, h | .lam _ x y, _, h | .split _ x _ y, _, h
+  | .coe _ x _ _ y, _, h | .coeSusp _ x _ _ y, _, h | .coeTrunc _ x _ _ y, _, h
+  | .emptyRec _ x y, _, h => by
+      simp only [zonkStep, bind, pure] at h ⊢
+      exact stepBind_mono (zonkStep_mono he hlf st x) (fun _ h2 =>
+        stepBind_mono (zonkStep_mono he hlf st y) (fun _ h3 => h3) h2) h
+  | .pathP _ x y z, _, h | .cPathP _ x y z, _, h | .id x y z, _, h
+  | .cId x y z, _, h | .glue _ x y z, _, h | .cGlue _ x y z, _, h
+  | .unglue _ x y z, _, h | .com _ x _ _ _ _ y z, _, h
+  | .fhcom x _ _ _ _ y z, _, h | .hcom x _ _ _ _ y z, _, h => by
+      simp only [zonkStep, bind, pure] at h ⊢
+      exact stepBind_mono (zonkStep_mono he hlf st x) (fun _ h2 =>
+        stepBind_mono (zonkStep_mono he hlf st y) (fun _ h3 =>
+          stepBind_mono (zonkStep_mono he hlf st z) (fun _ h4 => h4) h3) h2) h
+  | .coeId _ w x y _ _ z, _, h | .boolRec _ w x y z, _, h
+  | .natRec _ w x _ _ y z, _, h | .sumRec _ w _ x _ y z, _, h
+  | .listRec _ w x _ _ _ y z, _, h | .s1Rec _ w x _ y z, _, h
+  | .truncRec _ w _ x y z, _, h => by
+      simp only [zonkStep, bind, pure] at h ⊢
+      exact stepBind_mono (zonkStep_mono he hlf st w) (fun _ h2 =>
+        stepBind_mono (zonkStep_mono he hlf st x) (fun _ h3 =>
+          stepBind_mono (zonkStep_mono he hlf st y) (fun _ h4 =>
+            stepBind_mono (zonkStep_mono he hlf st z) (fun _ h5 => h5) h4) h3) h2) h
+  | .glueTm _ u w x y z, _, h
+  | .suspRec _ u w x _ _ y z, _, h
+  | .idRec _ _ u w x y z, _, h => by
+      simp only [zonkStep, bind, pure] at h ⊢
+      exact stepBind_mono (zonkStep_mono he hlf st u) (fun _ h2 =>
+        stepBind_mono (zonkStep_mono he hlf st w) (fun _ h3 =>
+          stepBind_mono (zonkStep_mono he hlf st x) (fun _ h4 =>
+            stepBind_mono (zonkStep_mono he hlf st y) (fun _ h5 =>
+              stepBind_mono (zonkStep_mono he hlf st z) (fun _ h6 => h6) h5) h4) h3) h2) h
+  | .emeta id ds ts, v, h => by
+      simp only [zonkStep, bind] at h ⊢
+      obtain ⟨ts', hts, hrest⟩ := BudgetRes.bind_ok h
+      rw [zonkStepList_mono he hlf st ts ts' hts]; dsimp only [BudgetRes.bind]
+      cases hlook : lookupMeta st id with
+      | none => rw [hlook] at hrest; exact hrest
+      | some m =>
+          rw [hlook] at hrest; dsimp only at hrest ⊢
+          cases hsol : m.sol with
+          | none => rw [hsol] at hrest; exact hrest
+          | some sol => rw [hsol] at hrest; exact he _ v hrest
+
+private theorem zonkStepList_mono {e₁ e₂ : ETm → BudgetRes ETm} {lf₁ lf₂ : Nat}
+    (he : ∀ x v, e₁ x = .ok v → e₂ x = .ok v) (hlf : lf₁ ≤ lf₂) (st : ElabState) :
+    ∀ (ts ts' : List ETm),
+      BudgetRes.seqList (ts.map (zonkStep e₁ lf₁ st)) = .ok ts' →
+      BudgetRes.seqList (ts.map (zonkStep e₂ lf₂ st)) = .ok ts'
+  | [], _, h => h
+  | x :: xs, _, h => by
+      simp only [List.map, BudgetRes.seqList] at h ⊢
+      obtain ⟨y, hy, htail⟩ := BudgetRes.bind_ok h
+      obtain ⟨ys, hys, rfl⟩ := BudgetRes.map_ok htail
+      rw [zonkStep_mono he hlf st x y hy, zonkStepList_mono he hlf st xs ys hys]; rfl
+end
+
+/-- Fuel monotonicity of `zonk`: once `zonk` returns `.ok v`, any larger budget returns
+    the exact same `.ok v` (proving exhaustion never returns an unzonked fallback, Issue #21). -/
+theorem zonk_mono :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → ∀ (st : ElabState) (t v : ETm),
+      zonk f₁ st t = .ok v → zonk f₂ st t = .ok v
+  | 0, 0, _, _, _, _, h => h
+  | 0, f₂ + 1, _, st, t, v, h => by
+      simp only [zonk] at h ⊢
+      exact zonkStep_mono (fun _ _ hc => by cases hc) (Nat.zero_le _) st t v h
+  | f₁ + 1, f₂ + 1, hle, st, t, v, h => by
+      simp only [zonk] at h ⊢
+      exact zonkStep_mono (zonk_mono (Nat.le_of_succ_le_succ hle) st) hle st t v h
+
+/-- Fuel monotonicity of `eWhnf`: once `eWhnf` returns `.ok v`, any larger budget returns
+    the exact same `.ok v` (proving `eWhnf` can never return an unreduced fallback on budget
+    exhaustion, statically preventing Issue #21). -/
+theorem eWhnf_mono :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+        (st : ElabState) (lctx : List LocalEntry) (t v : ETm),
+        eWhnf f₁ globals curMod impMods st lctx t = .ok v →
+        eWhnf f₂ globals curMod impMods st lctx t = .ok v
+  | 0, _, _, _, _, _, _, _, _, _, h => by cases h
+  | f₁ + 1, 0, hle, _, _, _, _, _, _, _, _ => by cases hle
+  | f₁ + 1, f₂ + 1, hle, globals, curMod, impMods, st, lctx, t, v, h => by
+      have ih := eWhnf_mono (Nat.le_of_succ_le_succ hle) globals curMod impMods st lctx
+      simp only [eWhnf] at h ⊢
+      obtain ⟨t', ht', h⟩ := BudgetRes.bind_ok h
+      rw [zonk_mono hle st t t' ht']; dsimp only [BudgetRes.bind]
+      cases t' with
+      | binOp op a b =>
+          cases op with
+          | ann => exact ih a v h
+          | app =>
+              dsimp only at h ⊢
+              obtain ⟨f', hf', h2⟩ := BudgetRes.bind_ok h
+              rw [ih a f' hf']; dsimp only [BudgetRes.bind]
+              cases f' with
+              | lam _ _ body => exact ih _ v h2
+              | _ => exact h2
+          | _ => exact h
+      | lvar idx =>
+          dsimp only at h ⊢
+          cases hlk : lctx[idx]? with
+          | none => rw [hlk] at h; exact h
+          | some le =>
+              rw [hlk] at h; dsimp only at h ⊢
+              cases hval : le.val? with
+              | none => rw [hval] at h; exact h
+              | some u => rw [hval] at h; exact ih _ v h
+      | leaf lf =>
+          cases lf with
+          | gvar m? nm ls =>
+              dsimp only at h ⊢
+              cases hlk : lookupGlobalInfo globals curMod impMods m? nm with
+              | none => rw [hlk] at h; exact h
+              | some g =>
+                  rw [hlk] at h; dsimp only at h ⊢
+                  cases hb : g.body? with
+                  | none => rw [hb] at h; exact h
+                  | some b =>
+                      rw [hb] at h; dsimp only at h ⊢
+                      cases hlen : (ls.length == g.levelParams.length)
+                      · rw [hlen] at h; exact h
+                      · rw [hlen] at h; exact ih _ v h
+          | _ => exact h
+      | unOp op a =>
+          cases op with
+          | el =>
+              dsimp only at h ⊢
+              obtain ⟨a', ha', h2⟩ := BudgetRes.bind_ok h
+              rw [ih a a' ha']; dsimp only [BudgetRes.bind]
+              cases a' with
+              | unOp op' inner =>
+                  cases op' with
+                  | lift => exact ih _ v h2
+                  | _ => exact h2
+              | leaf lf => cases lf <;> exact h2
+              | binOp op' _ _ => cases op' <;> exact h2
+              | _ => exact h2
+          | fst =>
+              dsimp only at h ⊢
+              obtain ⟨p', hp', h2⟩ := BudgetRes.bind_ok h
+              rw [ih a p' hp']; dsimp only [BudgetRes.bind]
+              cases p' with
+              | binOp op' x y =>
+                  cases op' with
+                  | pair => exact ih x v h2
+                  | _ => exact h2
+              | _ => exact h2
+          | snd =>
+              dsimp only at h ⊢
+              obtain ⟨p', hp', h2⟩ := BudgetRes.bind_ok h
+              rw [ih a p' hp']; dsimp only [BudgetRes.bind]
+              cases p' with
+              | binOp op' x y =>
+                  cases op' with
+                  | pair => exact ih y v h2
+                  | _ => exact h2
+              | _ => exact h2
+          | _ => exact h
+      | papp p r =>
+          dsimp only at h ⊢
+          obtain ⟨p', hp', h2⟩ := BudgetRes.bind_ok h
+          rw [ih p p' hp']; dsimp only [BudgetRes.bind]
+          cases p' with
+          | plam _ body => exact ih _ v h2
+          | _ => exact h2
+      | boolRec x C sc u0 u1 =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | leaf lf =>
+              cases lf with
+              | true => exact ih u0 v h2
+              | false => exact ih u1 v h2
+              | _ => exact h2
+          | _ => exact h2
+      | natRec x C z k r s sc =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | leaf lf =>
+              cases lf with
+              | zero => exact ih z v h2
+              | natLit m =>
+                  cases m with
+                  | zero => exact ih z v h2
+                  | succ m' => exact ih _ v h2
+              | _ => exact h2
+          | unOp op' n =>
+              cases op' with
+              | succ => exact ih _ v h2
+              | _ => exact h2
+          | _ => exact h2
+      | sumRec x C a u0 b v' sc =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | unOp op' w =>
+              cases op' with
+              | inl => exact ih _ v h2
+              | inr => exact ih _ v h2
+              | _ => exact h2
+          | _ => exact h2
+      | listRec x C z h' t'' r col sc =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | leaf lf =>
+              cases lf with
+              | nil => exact ih z v h2
+              | _ => exact h2
+          | binOp op' hd tl =>
+              cases op' with
+              | cons => exact ih _ v h2
+              | _ => exact h2
+          | _ => exact h2
+      | s1Rec x C b i l sc =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | leaf lf =>
+              cases lf with
+              | base => exact ih b v h2
+              | _ => exact h2
+          | loop r => exact ih _ v h2
+          | _ => exact h2
+      | merid a r => exact h
+      | suspRec x C nT sT a i m sc =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | leaf lf =>
+              cases lf with
+              | north => exact ih nT v h2
+              | south => exact ih sT v h2
+              | _ => exact h2
+          | merid u r => exact ih _ v h2
+          | _ => exact h2
+      | coeSusp i A r r' b =>
+          dsimp only at h ⊢
+          cases heq : (r == r')
+          · rw [heq] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+            obtain ⟨b', hb', h2⟩ := BudgetRes.bind_ok h
+            rw [ih b b' hb']; dsimp only [BudgetRes.bind]
+            cases b' with
+            | merid a s => exact ih _ v h2
+            | leaf lf => cases lf <;> exact h2
+            | _ => exact h2
+          · rw [heq] at h; simp only [↓reduceIte] at h ⊢; exact ih b v h
+      | squash x y r =>
+          dsimp only at h ⊢
+          cases r with
+          | zero => exact ih x v h
+          | one => exact ih y v h
+          | var _ => exact h
+      | truncRec x C a f sq sc =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | unOp op' u =>
+              cases op' with
+              | inTrunc => exact ih _ v h2
+              | _ => exact h2
+          | squash x0 y0 r => exact ih _ v h2
+          | _ => exact h2
+      | coeTrunc i A r r' b =>
+          dsimp only at h ⊢
+          cases heq : (r == r')
+          · rw [heq] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+            obtain ⟨b', hb', h2⟩ := BudgetRes.bind_ok h
+            rw [ih b b' hb']; dsimp only [BudgetRes.bind]
+            cases b' with
+            | unOp op' a =>
+                cases op' with
+                | inTrunc => exact ih _ v h2
+                | _ => exact h2
+            | squash x y s => exact ih _ v h2
+            | _ => exact h2
+          · rw [heq] at h; simp only [↓reduceIte] at h ⊢; exact ih b v h
+      | idRec y p C A a0 d e =>
+          dsimp only at h ⊢
+          obtain ⟨e', he', h2⟩ := BudgetRes.bind_ok h
+          rw [ih e e' he']; dsimp only [BudgetRes.bind]
+          cases e' with
+          | idIn φ _ =>
+              cases φ with
+              | eq r s =>
+                  dsimp only at h2 ⊢
+                  cases heq : (r == s)
+                  · rw [heq] at h2; exact h2
+                  · rw [heq] at h2; exact ih d v h2
+              | _ => exact h2
+          | _ => exact h2
+      | coeId i A a0 a1 r r' b =>
+          dsimp only at h ⊢
+          cases heq : (r == r')
+          · rw [heq] at h; exact h
+          · rw [heq] at h; exact ih b v h
+      | _ => exact h
 
 end Feijoa.Frontend.V2

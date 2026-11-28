@@ -2674,4 +2674,21 @@ private def manyWildGlobalsSrc : String :=
 
 #guard shAccepted [("ManyWild", manyWildGlobalsSrc)] "ManyWild"
 
+-- 49e. Issue #21: V2 elaborator respects caller fuel and returns `.outOfFuel` (never a
+-- misleading `.expectedPi` fallback) when an alias chain exceeds the budget.
+private def aliasChainSrc (depth : Nat) : String :=
+  let chain := (List.range depth).map fun k => s!"def a{k + 1} : U 0 := a{k}\n"
+  "module AliasChain\n" ++
+  "def a0 : U 0 := Nat -> Nat\n" ++
+  String.join chain ++
+  s!"def f (x : El a{depth}) : Nat := x zero\n"
+
+#guard match checkV2Files (fun m => if m == "AliasChain" then some (aliasChainSrc 18) else none) "AliasChain" 10 with
+  | .error (.elabErr (.outOfFuel _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "AliasChain" then some (aliasChainSrc 18) else none) "AliasChain" 64 with
+  | .ok _ => true
+  | _ => false
+
 end Feijoa.V2.Tests
