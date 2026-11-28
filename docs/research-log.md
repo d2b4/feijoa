@@ -28,6 +28,14 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-28 — Top-Level `let` Above Root Recursive `match` & Specific Recursion Diagnostics (Issue #35)
+
+- **Problem:** After #26 closed Bugs F–H, `def q (n : Nat) : Nat := let z := zero in match n with | zero => z | succ k => q k end` regressed to `NON_STRUCTURAL_RECURSION`, and every blocked structural recursion (non-root `match` under `succ`, pattern shadowing a parameter, implicit scrutinee called without `@f`, explicit motive mentioning the scrutinee, or outer `let` shadowing/capturing the scrutinee) reported the same generic "must target the immediate predecessor or tail" message.
+- **What landed:**
+  - **Top-level `let` above root recursive `match` (`Validate.lean`, `Binding/Defs.lean`, `Binding.lean`, `Elab.lean`):** `V2ParamsBodyMatch` and `ParamsBodyBindingPreserved` gain `nilLetZeta`, `nilLetBeta`, and `nilLetBetaAnn`, preserving root recursion across top-level `let` bindings whose binders do not shadow `selfFn` or any parameter and whose definitions (`outerLetRhs`) do not mention `scrutName` free (`checkV2ModsMatches_preserves_binding` stays strictly `[propext]`). Requiring `outerLetRhs.all (fun e => !v2VarFree scrutName e) = true` statically blocks `let z := n in match n with | zero => z | succ k => q k end` (and transitive chains `let a := n in let b := succ a in ...`), which would otherwise smuggle the outer argument `n` into `natRec`.
+  - **Specific diagnostics (`ElabIR.lean`, `Elab.lean`, `CLI/Diagnostics.lean`):** Added `NonStructuralReason` (`.notPredecessor`, `.notAtBodyRoot`, `.patternShadowsParam`, `.implicitScrutinee`, `.scrutineeInMotive`, `.outerLetUsesScrutinee`, `.outerLetShadows`, `.binderShadowedInCall`, `.invalidParamNames`), emitting `NAME_CAPTURE` for shadowing causes and actionable `NON_STRUCTURAL_RECURSION` messages naming the exact cause and fix for structural shape causes.
+  - **Guide & tests (`docs/guide.md`, `FeijoaTests/V2.lean` §49g, `tests/alpha_invariance.py`):** Documented the full root-recursion shape and updated the diagnostic table; added positive/negative elaborator, validator, and `ParamsBodyBindingPreserved` tests plus an alpha-invariance template for top-level `let` above a recursive `match`.
+
 ### 2026-11-28 — `M10.0n` Literal Evaluator & Hook Completeness Proofs and `convTm`-Level Lifting Analysis (Issue #14)
 
 - **What landed:**

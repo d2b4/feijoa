@@ -1123,4 +1123,60 @@ for idx, (label, nums, body_tmpl, expected_ok, extract_entry) in enumerate(CASES
         )
 PY
 
+echo "  -> [Issue #35] Structural recursion diagnostics & top-level let above root match"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #35 CLI diagnostic or root-let round-trip check failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2])
+d35 = scratch / "issue35"
+d35.mkdir(parents=True, exist_ok=True)
+
+# Positive round-trip: zeta-expanded and beta-shared top-level `let` above root recursive `match`.
+pos = d35 / "RootLetOk.fj"
+pos.write_text(
+    "module RootLetOk\n"
+    "def add (m n : Nat) : Nat := match n with | zero => m | succ k => succ (add m k) end\n"
+    "def q (n : Nat) : Nat := let z := zero in match n with | zero => z | succ k => q k end\n"
+    "def q2 (n : Nat) : Nat := let z := 1 in match n with | zero => z | succ k => add z (q2 k) end\n"
+    "theorem t1 : q 3 = 0 := <i> 0\n"
+    "theorem t2 : q2 2 = 3 := <i> 3\n"
+)
+r = subprocess.run([feijoa, "check", "--emit-v1", str(pos)], capture_output=True, text=True)
+assert r.returncode == 0, (r.returncode, r.stderr)
+v1 = d35 / "RootLetOk.v1.fj"
+v1.write_text(r.stdout)
+r_v1 = subprocess.run([feijoa, "check", "--v1-strict", "--json", str(v1)], capture_output=True, text=True)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+rep = json.loads(r_v1.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+# Specific diagnostics for every blocked structural-recursion cause.
+cases = [
+    ("notAtBodyRoot", "NON_STRUCTURAL_RECURSION", "at the root",
+     "module T\ndef h (n : Nat) : Nat := succ (match n with | zero => zero | succ k => h k end)\n"),
+    ("patternShadowsParam", "NAME_CAPTURE", "shadows a parameter",
+     "module T\ndef f (n m : Nat) : Nat := match n with | zero => m | succ m => f m m end\n"),
+    ("implicitScrutinee", "NON_STRUCTURAL_RECURSION", "@f",
+     "module T\ndef f {n : Nat} (m : Nat) : Nat := match n with | zero => m | succ k => f m end\n"),
+    ("outerLetUsesScrutinee", "NON_STRUCTURAL_RECURSION", "mentions the matched variable",
+     "module T\ndef q (n : Nat) : Nat := let z := n in match n with | zero => z | succ k => q k end\n"),
+    ("outerLetShadows", "NAME_CAPTURE", "shadows a parameter",
+     "module T\ndef q (n : Nat) : Nat := let n := zero in match n with | zero => zero | succ k => q k end\n"),
+    ("scrutineeInMotive", "NON_STRUCTURAL_RECURSION", "return",
+     "module T\ndef m (n : Nat) : Path Nat n n := match n return (x. Path Nat n x) with | zero => <i> zero | succ k => m k end\n"),
+    ("binderShadowedInCall", "NAME_CAPTURE", "shadows a parameter",
+     "module T\ndef s (n m : Nat) : Nat := match n with | zero => m | succ k => (fun (m : Nat) => s k m) zero end\n"),
+    ("notPredecessor", "NON_STRUCTURAL_RECURSION", "immediate predecessor",
+     "module T\ndef b (n : Nat) : Nat := match n with | zero => zero | succ k => b n end\n"),
+]
+p = d35 / "T.fj"
+for label, exp_code, exp_sub, src in cases:
+    p.write_text(src)
+    r = subprocess.run([feijoa, "check", "--json", str(p)], capture_output=True, text=True)
+    assert r.returncode == 1, (label, r.returncode, r.stderr)
+    d = json.loads(r.stderr.strip().splitlines()[-1])
+    assert d["code"] == exp_code, (label, d)
+    assert exp_sub in d["message"], (label, d["message"])
+PY
+
 echo "  -> Boundary and parity tests PASSED."

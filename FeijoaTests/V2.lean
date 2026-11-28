@@ -423,15 +423,15 @@ private def badMatchSrc : String :=
    def bad (n : Nat) : Nat := match n with | true => zero | false => zero end\n"
 
 #guard match checkV2Files (fun k => if k == "BadNonDec" then some badNonDecSrc else none) "BadNonDec" 64 with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
   | _ => false
 
 #guard match checkV2Files (fun k => if k == "BadVaryAcc" then some badVaryAccSrc else none) "BadVaryAcc" 64 with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
   | _ => false
 
 #guard match checkV2Files (fun k => if k == "BadUnguarded" then some badUnguardedSrc else none) "BadUnguarded" 64 with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
   | _ => false
 
 #guard match checkV2Files (fun k => if k == "BadMatch" then some badMatchSrc else none) "BadMatch" 64 with
@@ -2063,14 +2063,14 @@ private def hygRecPatListV1 : SModule := mustParseV1
     "module HygRecPatNatE\n\
      def f (n m : Nat) : Nat := match n with | zero => m | succ m => f m m end\n\
      theorem bogus : f 2 99 = 99 := <i> 99\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.patternShadowsParam p))) => p == "m".toList
   | _ => false
 
 #guard match hygFile "HygRecPatListE"
     "module HygRecPatListE\n\
      def f (xs : List Nat) (m : Nat) : Nat := match xs with | nil => m | cons m t => f t m end\n\
      theorem bogus : f (cons 0 nil) 99 = 99 := <i> 99\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.patternShadowsParam p))) => p == "m".toList
   | _ => false
 
 -- 46k. Outer binder shadowing a non-scrutinee parameter or duplicate declaration parameters before
@@ -2142,7 +2142,7 @@ private def hygRecImpScrutV1 : SModule := mustParseV1
 #guard match hygFile "HygRecImpScrutE"
     "module HygRecImpScrutE\n\
      def f {n : Nat} (m : Nat) : Nat := match n with | zero => m | succ k => f m end\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.implicitScrutinee s))) => s == "n".toList
   | _ => false
 
 -- 46m. Positive controls for recursion hygiene: (1) zeta-`let` defined *inside* a recursive branch
@@ -2212,7 +2212,7 @@ theorem hygBugBParamsBodyRefuted :
         [(.pZero, .var m none), (.pSucc m, .app (.app (.var f none) (.var m none)) (.var m none))]
     let v1Body : SExpr :=
       .lam n .nat (.lam m .nat (.natRec ['_'] .nat (.var m []) m ih (.var ih []) (.var n [])))
-    ¬ ParamsBodyBindingPreserved f [n, m] [n, m] [] [] [] [pn, pm] body v1Body := by
+    ¬ ParamsBodyBindingPreserved f [n, m] [n, m] [] [] [] [] [pn, pm] body v1Body := by
   intro f n m ih pn pm body v1Body hPB
   dsimp only [f, n, m, ih, pn, pm, body, v1Body] at hPB
   cases hPB with
@@ -2231,7 +2231,7 @@ theorem hygBugBParamsBodyRefuted :
                       simp [collectSApp, collectSAppAux] at hC1
                       exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
-          | nilNatRec _ _ _ _ _ hS _ =>
+          | nilNatRec _ _ _ _ _ _ hS _ =>
               generalize hve : SExpr.var ['i', 'h'] [] = v at hS
               cases hS with
               | elWrap _ | liftWrap _ | annWrap _ | app _ _ => cases hve
@@ -2280,7 +2280,7 @@ private def hygRecWrapperV1 : SModule := mustParseV1
     "module HygRecWrapperE\n\
      def f (n : Nat) : Nat := succ (match n with | zero => zero | succ k => f k end)\n\
      theorem bogus : f 1 = 1 := <i> 1\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notAtBodyRoot)) => true
   | _ => false
 
 private def hygRecNestedV2 : V2Module := mustParseV2
@@ -2307,7 +2307,7 @@ private def hygRecNestedV1 : SModule := mustParseV1
        | succ k => match m with | zero => f k m | succ j => f n j end\n\
        end\n\
      theorem bogus : f 1 1 = 1 := <i> 1\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
   | _ => false
 
 private def hygRecScrutFreeV2 : V2Module := mustParseV2
@@ -2355,7 +2355,7 @@ private def hygRecParamTyV1 : SModule := mustParseV1
 #guard match hygFile "HygRecParamTyE"
     "module HygRecParamTyE\n\
      def f (n : Nat) (p : match n with | zero => zero | succ k => f k p end = zero) : Nat := zero\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ _)) => true
   | .error (.elabErr (.unknownName _ _ _ _)) => true
   | _ => false
 
@@ -2808,7 +2808,7 @@ private def scrutUseXs : V2Expr := .binOp .cons (.var "xs".toList none) (.var "t
 -- A self-call on the scrutinee itself (Bug G's `f n j`) is `f (succ k) j`: not structural.
 #guard match scrutFile "ScrutSelf"
     "def f (n j : Nat) : Nat := match n with | zero => j | succ k => f n j end\n" with
-  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true
   | _ => false
 
 -- The validator relates the scrutinee only to the constructor form: a `V1` step that reads `n` as
@@ -2828,5 +2828,133 @@ private def scrutFactV1 (stepHead : String) : SModule := mustParseV1
 #guard hygVerdict scrutFactV2 (scrutFactV1 "(succ k)") == 0
 #guard hygVerdict scrutFactV2 (scrutFactV1 "n") == 1
 #guard hygVerdict scrutFactV2 (scrutFactV1 "k") == 1
+
+-- 49g. Issue #35: top-level `let` above a root recursive `match` (zeta-expanded and beta-shared),
+--      adversarial scrutinee-smuggling rejections, and specific `NonStructuralReason` diagnostics.
+-- Positive controls: zeta-expanded (`q`), beta-shared (`q2`), unused (`q3`), chained (`q4`), and
+-- List recursion under top-level `let` (`qL`).
+#guard scrutOk "RootLetZeta"
+  "def q (n : Nat) : Nat := let z := zero in match n with | zero => z | succ k => q k end\n\
+   theorem t : q 3 = 0 := <i> 0\n"
+#guard scrutKernelRejects "RootLetZetaBad"
+  "def q (n : Nat) : Nat := let z := zero in match n with | zero => z | succ k => q k end\n\
+   theorem t : q 3 = 1 := <i> 1\n"
+#guard scrutOk "RootLetBeta"
+  "def q2 (n : Nat) : Nat := let z := 1 in match n with | zero => z | succ k => add z (q2 k) end\n\
+   theorem t : q2 2 = 3 := <i> 3\n"
+#guard scrutKernelRejects "RootLetBetaBad"
+  "def q2 (n : Nat) : Nat := let z := 1 in match n with | zero => z | succ k => add z (q2 k) end\n\
+   theorem t : q2 2 = 2 := <i> 2\n"
+#guard scrutOk "RootLetUnused"
+  "def q3 (n : Nat) : Nat := let z := zero in match n with | zero => zero | succ k => q3 k end\n\
+   theorem t : q3 3 = 0 := <i> 0\n"
+#guard scrutOk "RootLetChain"
+  "def q4 (n : Nat) : Nat := let a := zero in let b := succ a in match n with | zero => b | succ k => add b (q4 k) end\n\
+   theorem t : q4 2 = 3 := <i> 3\n"
+#guard scrutOk "RootLetList"
+  "def qL (xs : List Nat) : Nat := let z := 1 in match xs with | nil => z | cons h t => add z (qL t) end\n\
+   theorem t : qL (cons 0 (cons 0 nil)) = 3 := <i> 3\n"
+#guard scrutOk "RootLetImpAt"
+  "def f {n : Nat} (m : Nat) : Nat := match n with | zero => m | succ k => @f k m end\n\
+   theorem t : @f 2 5 = 5 := <i> 5\n"
+
+-- Adversarial soundness controls: a top-level `let` above a recursive `match` must NOT mention
+-- the scrutinee free (directly or transitively), otherwise `qBad 1 = 1` would check with `[]`.
+#guard match scrutFile "RootLetScrutDirect"
+    "def qBad (n : Nat) : Nat := let z := n in match n with | zero => z | succ k => qBad k end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.outerLetUsesScrutinee s))) => s == "n".toList
+  | _ => false
+#guard match scrutFile "RootLetScrutChain"
+    "def qChain (n : Nat) : Nat := let a := n in let b := succ a in match n with | zero => b | succ k => qChain k end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.outerLetUsesScrutinee s))) => s == "n".toList
+  | _ => false
+#guard match scrutFile "RootLetShadowParam"
+    "def qSh (n : Nat) : Nat := let n := zero in match n with | zero => zero | succ k => qSh k end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.outerLetShadows nm))) => nm == "n".toList
+  | _ => false
+
+-- Validator negative controls: kernel-valid `V1` terms that smuggle outer `n` through a root `let`
+-- (both zeta and beta forms) are rejected as `bodyMismatch` (`hygVerdict == 1`).
+private def rootLetSmuggleV2 : V2Module := mustParseV2
+  "module RootLetSmuggle\n\
+   def qBad (n : Nat) : Nat := let z := n in match n with | zero => z | succ k => qBad k end\n"
+private def rootLetSmuggleZetaV1 : SModule := mustParseV1
+  "module RootLetSmuggle\n\
+   def qBad : Pi (n : Nat) -> Nat := fun (n : Nat) => natRec (x. Nat) n (k ih. ih) n\n"
+private def rootLetSmuggleBetaV1 : SModule := mustParseV1
+  "module RootLetSmuggle\n\
+   def qBad : Pi (n : Nat) -> Nat :=\n\
+     fun (n : Nat) => ((fun (z : Nat) => natRec (x. Nat) z (k ih. ih) n) : Pi (z : Nat) -> Nat) n\n"
+#guard v1ChecksOk rootLetSmuggleZetaV1 && v1ChecksOk rootLetSmuggleBetaV1
+#guard hygVerdict rootLetSmuggleV2 rootLetSmuggleZetaV1 == 1
+#guard hygVerdict rootLetSmuggleV2 rootLetSmuggleBetaV1 == 1
+
+-- Static binding-specification refutation: `ParamsBodyBindingPreserved` itself rejects
+-- `let z := n in match n with | zero => z | succ k => qBad k end` against `natRec ... n (k ih. ih) n`.
+theorem rootLetSmuggleParamsBodyRefuted :
+    let q : Name := ['q']
+    let n : Name := ['n']
+    let z : Name := ['z']
+    let k : Name := ['k']
+    let ih : Name := ['i', 'h']
+    let pn : V2Param := { mode := .explicit, name := n, ty := .leaf .nat }
+    let body : V2Expr :=
+      .letIn z none (.var n none)
+        (.matchExpr (.var n none) none [(.pZero, .var z none), (.pSucc k, .app (.var q none) (.var k none))])
+    let v1Body : SExpr :=
+      .lam n .nat (.natRec ['_'] .nat (.var n []) k ih (.var ih []) (.var n []))
+    ¬ ParamsBodyBindingPreserved q [n] [n] [] [] [] [] [pn] body v1Body := by
+  intro q n z k ih pn body v1Body hPB
+  dsimp only [q, n, z, k, ih, pn, body, v1Body] at hPB
+  cases hPB with
+  | cons _ hPB1 =>
+      cases hPB1 with
+      | nil hM =>
+          cases hM with
+          | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+          | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+          | letZeta hMatch =>
+              cases hMatch with
+              | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | matchNat _ _ hS _ =>
+                  cases hS with
+                  | globalApp hC2 hC1 _ _ _ =>
+                      simp [collectV2App, collectV2AppAux] at hC2
+                      simp [collectSApp, collectSAppAux] at hC1
+                      exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+      | nilLetZeta _ _ _ hPB2 =>
+          cases hPB2 with
+          | nil hM =>
+              cases hM with
+              | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | matchNat _ _ hS _ =>
+                  cases hS with
+                  | globalApp hC2 hC1 _ _ _ =>
+                      simp [collectV2App, collectV2AppAux] at hC2
+                      simp [collectSApp, collectSAppAux] at hC1
+                      exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+          | nilNatRec _ _ _ hOuter _ _ _ _ =>
+              simp [letRhsExpr, v2VarFree, nameEq] at hOuter
+
+-- Remaining specific diagnostic reasons (Issue #35): explicit motive using scrutinee, inner
+-- binder shadowing a parameter around a recursive call, and duplicate parameter names.
+#guard match scrutFile "RecMotiveScrut"
+    "def mBad (n : Nat) : Path Nat n n :=\n\
+       match n return (x. Path Nat n x) with | zero => <i> zero | succ k => mBad k end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.scrutineeInMotive s))) => s == "n".toList
+  | _ => false
+#guard match scrutFile "RecInnerShadow"
+    "def sh (n m : Nat) : Nat :=\n\
+       match n with | zero => m | succ k => (fun (m : Nat) => sh k m) zero end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.binderShadowedInCall nm))) => nm == "m".toList
+  | _ => false
+#guard match scrutFile "RecDupParams"
+    "def dp (n m m : Nat) : Nat := match n with | zero => m | succ k => dp k m m end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _ .invalidParamNames)) => true
+  | _ => false
 
 end Feijoa.V2.Tests

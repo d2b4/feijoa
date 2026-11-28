@@ -134,6 +134,19 @@ TEMPLATES = [
      "def f (xs : List Nat) : Nat :=\n  match xs with\n  | nil => len xs\n  | cons h X => add (len xs) (f X)\n  end\n",
      "theorem w : f (cons zero (cons zero nil)) = 3 := <i> 3\n",
      "theorem w : f (cons zero (cons zero nil)) = 2 := <i> 2\n"),
+    # Issue #35: top-level `let` bindings above a root recursive `match` (both zeta-expanded and
+    # beta-shared). Renaming the `let` binder to `_ih*`/`_m*`/`_w*` must not change the verdict;
+    # renaming it to `n` must fail explicitly with NAME_CAPTURE rather than silently miscompile.
+    ("let-above-rec-nat-zeta",
+     "def f (n : Nat) : Nat :=\n  let X := zero in\n  match n with\n  | zero => X\n  | succ k => f k\n  end\n",
+     "theorem w : f 3 = 0 := <i> 0\n",
+     "theorem w : f 3 = 1 := <i> 1\n",
+     NAMES + ["n"]),
+    ("let-above-rec-nat-beta",
+     ADD_SRC + "def f (n : Nat) : Nat :=\n  let X := succ zero in\n  match n with\n  | zero => X\n  | succ k => add X (f k)\n  end\n",
+     "theorem w : f 2 = 3 := <i> 3\n",
+     "theorem w : f 2 = 2 := <i> 2\n",
+     NAMES + ["n"]),
     # Same-head argument rule (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
     # at a concrete instance. `fun a b => b` also satisfies `IsU`, so the witness pins `add`.
     ("same-head-args",

@@ -1833,7 +1833,7 @@ private theorem v2ParamsTyMatch_preserves_binding_aux {ctx ps retTy v1Ty t2 t1}
           hRec)
 
 private theorem v2ParamsBodyMatch_preserves_binding_aux
-    {selfFn expParams allParams ctx sd? ps body v1Body t2 t1 prevParams paramIds}
+    {selfFn expParams allParams ctx sd? ps body v1Body outerRhs t2 t1 prevParams paramIds}
     (hTctx : ctx.tctx = t1.map Prod.fst)
     (hName : ∀ y, NameOk [] t1 ctx.letEnv t2 y)
     (hRec : ctx.recCtx = none)
@@ -1843,18 +1843,20 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
           sd.selfFn = selfFn ∧
           sd.expParams = expParams ∧
           sd.allParams = allParams ∧
+          sd.outerLetRhs = outerRhs ∧
           resolveV2Var t2 sd.selfFn = .target (.global sd.selfFn) ∧
           memName sd.selfFn (ps.map (·.name)) = false ∧
           distinctNames (ps.map (·.name)) = true ∧
           (∀ q, memName q prevParams = true → memName q (ps.map (·.name)) = false) ∧
+          (∀ q, memName q prevParams = true ∨ memName q (ps.map (·.name)) = true → memName q sd.allParams = true) ∧
           (∀ q, memName q sd.allParams = true →
             memName q prevParams = true ∨ memName q (ps.map (·.name)) = true) ∧
           (∀ q, memName q prevParams = true → nameEq q wildcardName = false →
             ∃ pid, lookupParamId q paramIds = some pid ∧ resolveV2Var t2 q = .target (.local pid)) ∧
           (∀ q, memName q sd.expParams = true → memName q sd.allParams = true))
     (h : V2ParamsBodyMatch ctx sd? ps body v1Body) :
-    ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 ps body v1Body := by
-  induction h generalizing t2 t1 prevParams paramIds with
+    ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 ps body v1Body := by
+  induction h generalizing outerRhs t2 t1 prevParams paramIds with
   | @nil ctx sd? body v1Body hBody =>
       exact .nil (v2Matches_preserves_binding hTctx
         (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
@@ -1864,9 +1866,87 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
   | nilElWrap _ ih => exact .nilElWrap (ih hTctx hName hRec hSd)
   | nilLiftWrap _ ih => exact .nilLiftWrap (ih hTctx hName hRec hSd)
   | nilAnnWrap _ ih => exact .nilAnnWrap (ih hTctx hName hRec hSd)
-  | @nilNatRec ctx sd scrutName m? z k s x C' z' r s' sc' hMem hSelf hSafe hNF hMScr hSB hM hZ hS hSc =>
-      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hFn, _, _, _, hCov, hPrev, hExp⟩
-      subst hFnEq; subst hExpEq; subst hAllEq
+  | @nilLetZeta ctx sd x ty? eVal body v1Body hFnNe hMemFalse hFree hRest ih =>
+      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, hFnNotMem, hDist, hDisj, hSub, hCov, hPrev, hExp⟩
+      have hneFn : sd.selfFn ≠ x := Ne.symm (nameEq_false_iff.mp hFnNe)
+      refine .nilLetZeta (by rw [← hFnEq]; exact hFnNe) (by rw [← hAllEq]; exact hMemFalse) hFree
+        (ih (outerRhs := letRhsExpr ty? eVal :: outerRhs)
+          (t2 := (x, .zeta [] none (letRhsExpr ty? eVal)) :: t2)
+          (t1 := t1) (prevParams := prevParams) (paramIds := paramIds)
+          (by simp [ValCtx.bindLet, hTctx])
+          (fun y => nameOk_bindLet (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+            (fun w _ => hName w) (by rw [hRec]; trivial) (fun _ => hName y))
+          (by simp [ValCtx.bindLet, hRec, clearRecOn]) ?_)
+      refine ⟨hFnEq, hExpEq, hAllEq, by simp [hOutEq], ?_, hFnNotMem, hDist, hDisj, hSub, hCov, ?_, hExp⟩
+      · rw [resolveV2Var_cons_zeta_ne hneFn]; exact hFn
+      · intro q hq hqw
+        have hneq : q ≠ x := by
+          intro heq; subst heq
+          have hqAll := hSub q (Or.inl hq)
+          rw [hMemFalse] at hqAll; cases hqAll
+        rcases hPrev q hq hqw with ⟨pid, hpid, hres⟩
+        exact ⟨pid, hpid, by rw [resolveV2Var_cons_zeta_ne hneq]; exact hres⟩
+  | @nilLetBeta ctx sd x ty? eVal body A' body' eVal' hFnNe hMemFalse hOpt hE hRest ih =>
+      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, hFnNotMem, hDist, hDisj, hSub, hCov, hPrev, hExp⟩
+      have hneFn : sd.selfFn ≠ x := Ne.symm (nameEq_false_iff.mp hFnNe)
+      have hOptB : OptBindingPreserved none [] [] t2 t1 ty? A' :=
+        match hOpt with
+        | .none => .none
+        | .some hA =>
+            .some (v2Matches_preserves_binding hTctx
+              (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+              (fun y _ => hName y) (by rw [hRec]; trivial) hA)
+      refine .nilLetBeta (by rw [← hFnEq]; exact hFnNe) (by rw [← hAllEq]; exact hMemFalse) hOptB
+        (v2Matches_preserves_binding hTctx
+          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+          (fun y _ => hName y) (by rw [hRec]; trivial) hE)
+        (ih (outerRhs := letRhsExpr ty? eVal :: outerRhs)
+          (t2 := (x, .binder t2.length) :: t2) (t1 := (x, .shared t2.length) :: t1)
+          (prevParams := prevParams) (paramIds := paramIds)
+          (by simp [ValCtx.bindVar, hTctx])
+          (fun y => nameOk_bindVar_shared (fun _ => hName y))
+          (by simp [ValCtx.bindVar, hRec, clearRecOn]) ?_)
+      refine ⟨hFnEq, hExpEq, hAllEq, by simp [hOutEq], ?_, hFnNotMem, hDist, hDisj, hSub, hCov, ?_, hExp⟩
+      · rw [resolveV2Var_cons_binder_ne hneFn]; exact hFn
+      · intro q hq hqw
+        have hneq : q ≠ x := by
+          intro heq; subst heq
+          have hqAll := hSub q (Or.inl hq)
+          rw [hMemFalse] at hqAll; cases hqAll
+        rcases hPrev q hq hqw with ⟨pid, hpid, hres⟩
+        exact ⟨pid, hpid, by rw [resolveV2Var_cons_binder_ne hneq]; exact hres⟩
+  | @nilLetBetaAnn ctx sd x ty? eVal body A' B' body' eVal' hFnNe hMemFalse hOpt hE hRest ih =>
+      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, hFnNotMem, hDist, hDisj, hSub, hCov, hPrev, hExp⟩
+      have hneFn : sd.selfFn ≠ x := Ne.symm (nameEq_false_iff.mp hFnNe)
+      have hOptB : OptBindingPreserved none [] [] t2 t1 ty? A' :=
+        match hOpt with
+        | .none => .none
+        | .some hA =>
+            .some (v2Matches_preserves_binding hTctx
+              (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+              (fun y _ => hName y) (by rw [hRec]; trivial) hA)
+      refine .nilLetBetaAnn (by rw [← hFnEq]; exact hFnNe) (by rw [← hAllEq]; exact hMemFalse) hOptB
+        (v2Matches_preserves_binding hTctx
+          (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
+          (fun y _ => hName y) (by rw [hRec]; trivial) hE)
+        (ih (outerRhs := letRhsExpr ty? eVal :: outerRhs)
+          (t2 := (x, .binder t2.length) :: t2) (t1 := (x, .shared t2.length) :: t1)
+          (prevParams := prevParams) (paramIds := paramIds)
+          (by simp [ValCtx.bindVar, hTctx])
+          (fun y => nameOk_bindVar_shared (fun _ => hName y))
+          (by simp [ValCtx.bindVar, hRec, clearRecOn]) ?_)
+      refine ⟨hFnEq, hExpEq, hAllEq, by simp [hOutEq], ?_, hFnNotMem, hDist, hDisj, hSub, hCov, ?_, hExp⟩
+      · rw [resolveV2Var_cons_binder_ne hneFn]; exact hFn
+      · intro q hq hqw
+        have hneq : q ≠ x := by
+          intro heq; subst heq
+          have hqAll := hSub q (Or.inl hq)
+          rw [hMemFalse] at hqAll; cases hqAll
+        rcases hPrev q hq hqw with ⟨pid, hpid, hres⟩
+        exact ⟨pid, hpid, by rw [resolveV2Var_cons_binder_ne hneq]; exact hres⟩
+  | @nilNatRec ctx sd scrutName m? z k s x C' z' r s' sc' hMem hSelf hSafe hNF hMScr hSB hOuter hM hZ hS hSc =>
+      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, _, _, _, _, hCov, hPrev, hExp⟩
+      subst hFnEq; subst hExpEq; subst hAllEq; subst hOutEq
       have hParams : ∀ p, memName p sd.allParams = true → nameEq p wildcardName = false →
           ∃ pid, lookupParamId p paramIds = some pid ∧ resolveV2Var t2 p = .target (.local pid) := by
         intro q hq hqw
@@ -1900,7 +1980,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
             rw [hkParam] at ht; cases ht
           rcases hParams p hp hpw with ⟨pid, hpid, hres⟩
           exact ⟨pid, hpid, by rw [resolveV2Var_cons_binder_ne hnepk]; exact hres⟩
-      exact .nilNatRec hMem hMScr hSB
+      exact .nilNatRec hMem hMScr hSB hOuter
         (v2MotiveMatch_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
@@ -1924,9 +2004,9 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
           (by rw [hRec]; trivial) hSc)
-  | @nilListRec ctx sd scrutName m? z h0 t c x C' z' r c' sc' hMem hSelf hSafe hNF hMScr hSB hM hZ hC hSc =>
-      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hFn, _, _, _, hCov, hPrev, hExp⟩
-      subst hFnEq; subst hExpEq; subst hAllEq
+  | @nilListRec ctx sd scrutName m? z h0 t c x C' z' r c' sc' hMem hSelf hSafe hNF hMScr hSB hOuter hM hZ hC hSc =>
+      rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, _, _, _, _, hCov, hPrev, hExp⟩
+      subst hFnEq; subst hExpEq; subst hAllEq; subst hOutEq
       have hParams : ∀ p, memName p sd.allParams = true → nameEq p wildcardName = false →
           ∃ pid, lookupParamId p paramIds = some pid ∧ resolveV2Var t2 p = .target (.local pid) := by
         intro q hq hqw
@@ -1974,7 +2054,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
         simp only [listStepScrut, v2VarFree, Bool.or_eq_true] at hw
         simp only [memName] at hD
         rcases hw with h1 | h1 <;> simp [h1] at hD
-      exact .nilListRec hMem hMScr hSB
+      exact .nilListRec hMem hMScr hSB hOuter
         (v2MotiveMatch_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
           (fun y _ => hName y)
@@ -2005,7 +2085,8 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
           (fun y _ => hName y)
           (by rw [hRec]; trivial)
           hTy)
-        (ih (t2 := (p.name, .binder t2.length) :: t2) (t1 := (p.name, .shared t2.length) :: t1)
+        (ih (outerRhs := outerRhs) (t2 := (p.name, .binder t2.length) :: t2)
+          (t1 := (p.name, .shared t2.length) :: t1)
           (prevParams := p.name :: prevParams) (paramIds := (p.name, t2.length) :: paramIds)
           (by simp [ValCtx.bindParam, hTctx])
           (fun y => nameOk_bindVar_shared (fun _ => hName y))
@@ -2013,14 +2094,14 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
       cases sd? with
       | none => trivial
       | some sd =>
-          rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hFn, hFnNotMem, hDist, hDisj, hCov, hPrev, hExp⟩
+          rcases hSd with ⟨hFnEq, hExpEq, hAllEq, hOutEq, hFn, hFnNotMem, hDist, hDisj, hSub, hCov, hPrev, hExp⟩
           have hFnNotIn : sd.selfFn ∉ p.name :: ps.map (·.name) := by
             simpa only [List.map_cons] using memName_false_iff.mp hFnNotMem
           have hFnNeP : sd.selfFn ≠ p.name := fun heq => hFnNotIn (heq ▸ List.mem_cons_self)
           have hFnNotPs : memName sd.selfFn (ps.map (·.name)) = false :=
             memName_false_iff.mpr fun hm => hFnNotIn (List.mem_cons_of_mem _ hm)
           simp only [List.map_cons, distinctNames, Bool.and_eq_true, Bool.not_eq_true'] at hDist
-          refine ⟨hFnEq, hExpEq, hAllEq, ?_, hFnNotPs, hDist.2, ?_, ?_, ?_, hExp⟩
+          refine ⟨hFnEq, hExpEq, hAllEq, hOutEq, ?_, hFnNotPs, hDist.2, ?_, ?_, ?_, ?_, hExp⟩
           · rw [resolveV2Var_cons_binder_ne hFnNeP]; exact hFn
           · intro q hq
             rcases List.mem_cons.mp (memName_iff.mp hq) with rfl | hqprev
@@ -2028,6 +2109,12 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
             · have hqNotIn : q ∉ p.name :: ps.map (·.name) := by
                 simpa only [List.map_cons] using memName_false_iff.mp (hDisj q (memName_iff.mpr hqprev))
               exact memName_false_iff.mpr fun hm => hqNotIn (List.mem_cons_of_mem _ hm)
+          · intro q hq
+            rcases hq with hInPrev | hInPs
+            · rcases List.mem_cons.mp (memName_iff.mp hInPrev) with rfl | hqprev
+              · exact hSub p.name (Or.inr (memName_iff.mpr (by simp)))
+              · exact hSub q (Or.inl (memName_iff.mpr hqprev))
+            · exact hSub q (Or.inr (memName_iff.mpr (by simp [memName_iff.mp hInPs])))
           · intro q hq
             rcases hCov q hq with hInPrev | hInPs
             · exact Or.inl (memName_iff.mpr (List.mem_cons_of_mem _ (memName_iff.mp hInPrev)))
@@ -2058,13 +2145,15 @@ theorem v2DeclMatches_preserves_binding {env curMod impMods d2 d1}
       rw [hk] at hBody
       rcases hBody with ⟨b2, b1, hb2, hb1, _, hPB⟩
       refine ⟨b2, b1, hb2, hb1, v2ParamsBodyMatch_preserves_binding_aux
-        (prevParams := []) rfl nameOk_empty rfl ?_ hPB⟩
+        (outerRhs := []) (prevParams := []) rfl nameOk_empty rfl ?_ hPB⟩
       cases hOk : (distinctNames (d2.params.map (·.name)) && !memName d2.name (d2.params.map (·.name))) with
       | false => simp
       | true =>
           simp only [↓reduceIte]
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at hOk
-          refine ⟨trivial, trivial, trivial, rfl, hOk.2, hOk.1, fun q hq => by simp [memName] at hq, fun q hq => Or.inr hq,
+          refine ⟨trivial, trivial, trivial, trivial, rfl, hOk.2, hOk.1, fun q hq => by simp [memName] at hq,
+            fun q hq => hq.elim (fun h1 => by simp [memName] at h1) id,
+            fun q hq => Or.inr hq,
             fun q hq _ => by simp [memName] at hq, fun q hq => memName_filter_map hq⟩
   | axiomDecl | opaqueDecl | theoremDecl => trivial
 
