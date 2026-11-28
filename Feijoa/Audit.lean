@@ -1426,4 +1426,43 @@ example :
 #print axioms Feijoa.CLI.resolveImport_root_order_indep
 #print axioms Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers
 
+/-! ## Extraction-vs-Kernel Weak-Head Simulation Specifications (Issue #15) -/
+
+example :
+    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {t v : Feijoa.Syntax.Tm 0 n},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTm t →
+      Feijoa.Kernel.whnfTm fuel true S [] Γ t = .ok v → Feijoa.Bridge.IsCanonTm v →
+      Feijoa.Extract.extWhnfTm fuel S t = some v :=
+  @Feijoa.Bridge.whnfTm_sim_extWhnfTm
+
+example :
+    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {A B : Feijoa.Syntax.Ty 0 n},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
+      Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → Feijoa.Bridge.IsCanonTy B →
+      Feijoa.Extract.extWhnfTy fuel S A = some B :=
+  @Feijoa.Bridge.whnfTy_sim_extWhnfTy
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {A B : Feijoa.Syntax.Ty 0 n} {fuel : Nat},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
+      Feijoa.Bridge.KernF2Norm S Γ A B fuel →
+      Feijoa.Extract.extNormTy (fuel + 1) S A = some B ∧ B.isF2Skeleton = true :=
+  @Feijoa.Bridge.kernF2Norm_extNormTy
+
+example :
+    ∀ (fuel : Nat) {S : Feijoa.Syntax.Sig} {n : Nat} {Γ : Feijoa.Syntax.Ctx 0 n}
+      {A B : Feijoa.Syntax.Ty 0 n},
+      Feijoa.Bridge.NoKanSig S → Feijoa.Bridge.NoKanTy A →
+      Feijoa.Kernel.whnfTy fuel S [] Γ A = .ok B → B.isF2Skeleton = true →
+      Feijoa.Extract.extNormTy (fuel + 2) S A = some B :=
+  @Feijoa.Bridge.whnfTy_f2_extNormTy
+
+#print axioms Feijoa.Bridge.whnfTm_sim_extWhnfTm
+#print axioms Feijoa.Bridge.whnfTy_sim_extWhnfTy
+#print axioms Feijoa.Bridge.kernF2Norm_extNormTy
+#print axioms Feijoa.Bridge.whnfTy_f2_extNormTy
+
 end Feijoa.Audit
