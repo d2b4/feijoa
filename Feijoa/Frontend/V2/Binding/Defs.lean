@@ -112,9 +112,30 @@ def lookupParamId (x : Name) : List (Name × Nat) → Option Nat
 def DimAligned (d2 : List (Name × Nat)) (d1 : List (Name × V1Tag)) (r : SDim) : Prop :=
   ∀ i, sDimHasVar i r = true → resolveV1 d1 i = some (resolveV2Dim d2 i)
 
-/-- Every free dimension variable in cofibration `φ` resolves identically in `V2` and `V1`. -/
-def CofAligned (d2 : List (Name × Nat)) (d1 : List (Name × V1Tag)) (φ : SCof) : Prop :=
-  ∀ i, sCofHasDim i φ = true → resolveV1 d1 i = some (resolveV2Dim d2 i)
+/-- Dimension expression `r` (`V2`) and `r'` (`V1`) resolve to the exact same binding target. -/
+inductive DimBindingPreserved (d2 : List (Name × Nat)) (d1 : List (Name × V1Tag)) :
+    SDim → SDim → Prop where
+  | zero : DimBindingPreserved d2 d1 .zero .zero
+  | one : DimBindingPreserved d2 d1 .one .one
+  | var {x x'} : resolveV1 d1 x' = some (resolveV2Dim d2 x) →
+      DimBindingPreserved d2 d1 (.var x) (.var x')
+
+/-- Cofibration `φ` (`V2`) and `φ'` (`V1`) have identical structure and every dimension occurrence
+    resolves to the exact same binding site, including α-renamed `forall` binders (Issue #20). -/
+inductive CofBindingPreserved :
+    List (Name × Nat) → List (Name × V1Tag) → SCof → SCof → Prop where
+  | eq {d2 d1 r r' s s'} :
+      DimBindingPreserved d2 d1 r r' → DimBindingPreserved d2 d1 s s' →
+      CofBindingPreserved d2 d1 (.eq r s) (.eq r' s')
+  | or {d2 d1 a a' b b'} :
+      CofBindingPreserved d2 d1 a a' → CofBindingPreserved d2 d1 b b' →
+      CofBindingPreserved d2 d1 (.or a b) (.or a' b')
+  | and {d2 d1 a a' b b'} :
+      CofBindingPreserved d2 d1 a a' → CofBindingPreserved d2 d1 b b' →
+      CofBindingPreserved d2 d1 (.and a b) (.and a' b')
+  | all {d2 d1 i i' a a'} :
+      (∀ id, CofBindingPreserved ((i, id) :: d2) ((i', .shared id) :: d1) a a') →
+      CofBindingPreserved d2 d1 (.all i a) (.all i' a')
 
 /-- Every argument passed to a recursive self-call resolves in `V2` to either the pattern
     recursion variable `rb.recVarId` (at `rb.scrutName`) or the exact original declaration
@@ -397,7 +418,7 @@ mutual
     | unOp {rec? d2 d1 t2 t1 op a v1 a'} :
         unOpUnwrap op v1 = some a' →
         (∀ r, op = .papp r ∨ op = .merid r → DimAligned d2 d1 r) →
-        (∀ φ, op = .idIn φ → CofAligned d2 d1 φ) →
+        (∀ φ φ' p, op = .idIn φ → v1 = .idIn φ' p → CofBindingPreserved d2 d1 φ φ') →
         BindingPreserved rec? d2 d1 t2 t1 a a' →
         BindingPreserved rec? d2 d1 t2 t1 (.unOp op a) v1
     | binOp {rec? d2 d1 t2 t1 op a b v1 a' b'} :
@@ -533,6 +554,10 @@ mutual
         BindingPreserved rec? d2 d1 t2 t1 a0 a0' →
         BindingPreserved rec? d2 d1 t2 t1 a1 a1' →
         BindingPreserved rec? d2 d1 t2 t1 (.eqPath a0 a1) (.pathP i A' a0' a1')
+    | eqPathCode {rec? d2 d1 t2 t1 i a a0 a1 a0' a1'} :
+        BindingPreserved rec? d2 d1 t2 t1 a0 a0' →
+        BindingPreserved rec? d2 d1 t2 t1 a1 a1' →
+        BindingPreserved rec? d2 d1 t2 t1 (.eqPath a0 a1) (.cPathP i a a0' a1')
     | lam {rec? d2 d1 t2 t1 x A? body A' body'} :
         OptBindingPreserved rec? d2 d1 t2 t1 A? A' →
         BindingPreserved rec? d2 d1 ((x, .binder t2.length) :: t2) ((x, .shared t2.length) :: t1) body body' →
@@ -545,49 +570,49 @@ mutual
         BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 t t' →
         BindingPreserved rec? d2 d1 t2 t1 (.plam i t) (.plam i t')
     -- Cubical operations & Glue
-    | split {rec? d2 d1 t2 t1 φ t ψ u t' u'} :
-        CofAligned d2 d1 φ → CofAligned d2 d1 ψ →
+    | split {rec? d2 d1 t2 t1 φ φ' t ψ ψ' u t' u'} :
+        CofBindingPreserved d2 d1 φ φ' → CofBindingPreserved d2 d1 ψ ψ' →
         BindingPreserved rec? d2 d1 t2 t1 t t' →
         BindingPreserved rec? d2 d1 t2 t1 u u' →
-        BindingPreserved rec? d2 d1 t2 t1 (.split φ t ψ u) (.split φ t' ψ u')
-    | glue {rec? d2 d1 t2 t1 φ T e B T' e' B'} :
-        CofAligned d2 d1 φ →
+        BindingPreserved rec? d2 d1 t2 t1 (.split φ t ψ u) (.split φ' t' ψ' u')
+    | glue {rec? d2 d1 t2 t1 φ φ' T e B T' e' B'} :
+        CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 T T' →
         BindingPreserved rec? d2 d1 t2 t1 e e' →
         BindingPreserved rec? d2 d1 t2 t1 B B' →
-        BindingPreserved rec? d2 d1 t2 t1 (.glue φ T e B) (.glue φ T' e' B')
-    | cGlue {rec? d2 d1 t2 t1 φ t e b t' e' b'} :
-        CofAligned d2 d1 φ →
+        BindingPreserved rec? d2 d1 t2 t1 (.glue φ T e B) (.glue φ' T' e' B')
+    | cGlue {rec? d2 d1 t2 t1 φ φ' t e b t' e' b'} :
+        CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 t t' →
         BindingPreserved rec? d2 d1 t2 t1 e e' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
-        BindingPreserved rec? d2 d1 t2 t1 (.cGlue φ t e b) (.cGlue φ t' e' b')
-    | glueTm {rec? d2 d1 t2 t1 φ T e t B a T' e' t' B' a'} :
-        CofAligned d2 d1 φ →
+        BindingPreserved rec? d2 d1 t2 t1 (.cGlue φ t e b) (.cGlue φ' t' e' b')
+    | glueTm {rec? d2 d1 t2 t1 φ φ' T e t B a T' e' t' B' a'} :
+        CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 T T' →
         BindingPreserved rec? d2 d1 t2 t1 e e' →
         BindingPreserved rec? d2 d1 t2 t1 t t' →
         BindingPreserved rec? d2 d1 t2 t1 B B' →
         BindingPreserved rec? d2 d1 t2 t1 a a' →
-        BindingPreserved rec? d2 d1 t2 t1 (.glueTm φ T e t B a) (.glueTm φ T' e' t' B' a')
-    | unglue {rec? d2 d1 t2 t1 φ e B g e' B' g'} :
-        CofAligned d2 d1 φ →
+        BindingPreserved rec? d2 d1 t2 t1 (.glueTm φ T e t B a) (.glueTm φ' T' e' t' B' a')
+    | unglue {rec? d2 d1 t2 t1 φ φ' e B g e' B' g'} :
+        CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 e e' →
         BindingPreserved rec? d2 d1 t2 t1 B B' →
         BindingPreserved rec? d2 d1 t2 t1 g g' →
-        BindingPreserved rec? d2 d1 t2 t1 (.unglue φ e B g) (.unglue φ e' B' g')
-    | com {rec? d2 d1 t2 t1 i A r r' φ j t b A' t' b'} :
-        DimAligned d2 d1 r → DimAligned d2 d1 r' → CofAligned d2 d1 φ →
+        BindingPreserved rec? d2 d1 t2 t1 (.unglue φ e B g) (.unglue φ' e' B' g')
+    | com {rec? d2 d1 t2 t1 i A r r' φ φ' j t b A' t' b'} :
+        DimAligned d2 d1 r → DimAligned d2 d1 r' → CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 A A' →
         BindingPreserved rec? ((j, d2.length) :: d2) ((j, .shared d2.length) :: d1) t2 t1 t t' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
-        BindingPreserved rec? d2 d1 t2 t1 (.com i A r r' φ j t b) (.com i A' r r' φ j t' b')
-    | fhcom {rec? d2 d1 t2 t1 A r r' φ j t b A' t' b'} :
-        DimAligned d2 d1 r → DimAligned d2 d1 r' → CofAligned d2 d1 φ →
+        BindingPreserved rec? d2 d1 t2 t1 (.com i A r r' φ j t b) (.com i A' r r' φ' j t' b')
+    | fhcom {rec? d2 d1 t2 t1 A r r' φ φ' j t b A' t' b'} :
+        DimAligned d2 d1 r → DimAligned d2 d1 r' → CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 A A' →
         BindingPreserved rec? ((j, d2.length) :: d2) ((j, .shared d2.length) :: d1) t2 t1 t t' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
-        BindingPreserved rec? d2 d1 t2 t1 (.fhcom A r r' φ j t b) (.fhcom A' r r' φ j t' b')
+        BindingPreserved rec? d2 d1 t2 t1 (.fhcom A r r' φ j t b) (.fhcom A' r r' φ' j t' b')
     | coe {rec? d2 d1 t2 t1 i A r r' b A' b'} :
         DimAligned d2 d1 r → DimAligned d2 d1 r' →
         BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 A A' →
@@ -610,12 +635,12 @@ mutual
         BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 a1 a1' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
         BindingPreserved rec? d2 d1 t2 t1 (.coeId i A a0 a1 r r' b) (.coeId i A' a0' a1' r r' b')
-    | hcom {rec? d2 d1 t2 t1 A r r' φ j t b A' t' b'} :
-        DimAligned d2 d1 r → DimAligned d2 d1 r' → CofAligned d2 d1 φ →
+    | hcom {rec? d2 d1 t2 t1 A r r' φ φ' j t b A' t' b'} :
+        DimAligned d2 d1 r → DimAligned d2 d1 r' → CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 A A' →
         BindingPreserved rec? ((j, d2.length) :: d2) ((j, .shared d2.length) :: d1) t2 t1 t t' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
-        BindingPreserved rec? d2 d1 t2 t1 (.hcom A r r' φ j t b) (.hcom A' r r' φ j t' b')
+        BindingPreserved rec? d2 d1 t2 t1 (.hcom A r r' φ j t b) (.hcom A' r r' φ' j t' b')
     -- Core eliminators
     | emptyRec {rec? d2 d1 t2 t1 m? t x C' t'} :
         MotiveBindingPreserved rec? d2 d1 t2 t1 m? x C' →

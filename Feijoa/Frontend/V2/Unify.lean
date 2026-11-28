@@ -350,36 +350,54 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
       | _ => none
 
 /-- Pick a fresh `_w<k>` binder name for a wildcard lambda `fun _ => ...` that avoids every
-    name in `lctx`, `globals`, and any extra predicate `avoid` (guaranteeing capture-free
-    elaboration passing `Validate.lamWild` and `V1` `Resolve.lookupLocal`). -/
+    name in `lctx`, `globals`, and `extraAvoid` (guaranteeing capture-free elaboration
+    passing `Validate.lamWild` and `V1` `Resolve.lookupLocal`). -/
 def pickFreshWildName (lctx : List LocalEntry) (globals : List GlobalInfo)
-    (avoid : Name → Bool := fun _ => false) : Name :=
-  let rec go : Nat → Nat → Name
-    | 0, k => freshWildName k
-    | fuel + 1, k =>
-        let cand := freshWildName k
-        let clash :=
-          lctx.any (fun le => nameEq le.name cand) ||
-          globals.any (fun g => nameEq g.name cand) ||
-          avoid cand
-        if clash then go fuel (k + 1) else cand
-  go 128 lctx.length
+    (extraAvoid : List Name := []) : Name :=
+  pickFreshAvoiding freshWildName
+    (lctx.map (·.name) ++ globals.map (·.name) ++ extraAvoid) lctx.length
 
 /-- Pick the first name `mk k`, starting at the local context depth, that no local, global or
-    `avoid`-ed name uses. Generated binders (`_ih<k>`, `_m<k>`) are `V1`-only, so a collision
-    with an author's name would capture it (defect `D4`, 2026-11-26 review). -/
+    `extraAvoid` name uses. Generated binders (`_ih<k>`, `_m<k>`) are `V1`-only, so a collision
+    with an author's name would capture it (defect `D4`, 2026-11-26 review; Issues #21, #29). -/
 def pickFreshGenName (mk : Nat → Name) (lctx : List LocalEntry) (globals : List GlobalInfo)
-    (avoid : Name → Bool := fun _ => false) : Name :=
-  let rec go : Nat → Nat → Name
-    | 0, k => mk k
-    | fuel + 1, k =>
-        let cand := mk k
-        let clash :=
-          lctx.any (fun le => nameEq le.name cand) ||
-          globals.any (fun g => nameEq g.name cand) ||
-          avoid cand
-        if clash then go fuel (k + 1) else cand
-  go 128 lctx.length
+    (extraAvoid : List Name := []) : Name :=
+  pickFreshAvoiding mk
+    (lctx.map (·.name) ++ globals.map (·.name) ++ extraAvoid) lctx.length
+
+/-- `pickFreshGenName` never collides with any local, global, or extra-avoided name for any
+    injective generator `mk` (strictly `[propext, Quot.sound]`, Issues #21 & #29 item 4). -/
+theorem pickFreshGenName_fresh (mk : Nat → Name) (hInj : ∀ a b, mk a = mk b → a = b)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (extraAvoid : List Name) :
+    let nm := pickFreshGenName mk lctx globals extraAvoid
+    (∀ le ∈ lctx, le.name ≠ nm) ∧
+    (∀ g ∈ globals, g.name ≠ nm) ∧
+    nm ∉ extraAvoid := by
+  have hNot := pickFreshAvoiding_not_mem mk hInj
+    (lctx.map (·.name) ++ globals.map (·.name) ++ extraAvoid) lctx.length
+  refine ⟨?_, ?_, ?_⟩
+  · intro le hle heq
+    apply hNot
+    exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr ⟨le, hle, heq⟩))
+  · intro g hg heq
+    apply hNot
+    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨g, hg, heq⟩))
+  · intro hmem
+    apply hNot
+    exact List.mem_append_right _ hmem
+
+/-- `pickFreshWildName` never collides with any local, global, or extra-avoided name, and is
+    never `wildcardName` (strictly `[propext, Quot.sound]`, Issues #21 & #29 item 4). -/
+theorem pickFreshWildName_fresh (lctx : List LocalEntry) (globals : List GlobalInfo)
+    (extraAvoid : List Name) :
+    let nm := pickFreshWildName lctx globals extraAvoid
+    (∀ le ∈ lctx, le.name ≠ nm) ∧
+    (∀ g ∈ globals, g.name ≠ nm) ∧
+    nm ∉ extraAvoid ∧
+    nm ≠ wildcardName := by
+  have hG := pickFreshGenName_fresh freshWildName (fun _ _ => freshWildName_injective) lctx globals extraAvoid
+  refine ⟨hG.1, hG.2.1, hG.2.2, ?_⟩
+  exact pickFreshAvoiding_ne_wildcard freshWildName freshWildName_ne_wildcard _ _
 
 /-- Apply `k` copies of `lift` to a universe code. -/
 def applyLifts : Nat → ETm → ETm

@@ -352,4 +352,31 @@ mutual
     | (p, b) :: rest => (!v2PatBinds v p && v2VarFree v b) || v2BranchesVarFree v rest
 end
 
+/-- Check whether dimension variable names `x` (`V2`) and `x'` (`V1`) refer to the same binder
+    under innermost-first `forall`-binder pairs `ren`, respecting `lookupLocal`'s wildcard rule. -/
+def dimNameAlphaEq : List (Name × Name) → Name → Name → Bool
+  | [], x, x' => nameEq x x'
+  | (b, b') :: rest, x, x' =>
+      let hit2 := !nameEq x wildcardName && nameEq x b
+      let hit1 := !nameEq x' wildcardName && nameEq x' b'
+      if hit2 && hit1 then true
+      else if hit2 || hit1 then false
+      else dimNameAlphaEq rest x x'
+
+/-- α-equivalence of surface dimensions under `forall`-binder pairs `ren`. -/
+def sdimAlphaEq (ren : List (Name × Name)) : SDim → SDim → Bool
+  | .zero, .zero => true
+  | .one, .one => true
+  | .var x, .var x' => dimNameAlphaEq ren x x'
+  | _, _ => false
+
+/-- α-equivalence of surface cofibrations up to capture-avoiding `forall`-binder renaming
+    (shared by `Validate` and `ElabIR`, Issues #20 & #29(3b)). -/
+def scofAlphaEq (ren : List (Name × Name)) : SCof → SCof → Bool
+  | .eq r s, .eq r' s' => sdimAlphaEq ren r r' && sdimAlphaEq ren s s'
+  | .or a b, .or a' b' => scofAlphaEq ren a a' && scofAlphaEq ren b b'
+  | .and a b, .and a' b' => scofAlphaEq ren a a' && scofAlphaEq ren b b'
+  | .all i a, .all i' a' => scofAlphaEq ((i, i') :: ren) a a'
+  | _, _ => false
+
 end Feijoa.Frontend.V2

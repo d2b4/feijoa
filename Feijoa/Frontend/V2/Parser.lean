@@ -494,8 +494,12 @@ mutual
             let (i, r1) ← expectV2Ident rest; let r2 ← expectV1Tok .gt r1
             let (body, r3) ← parseV2Expr fuel r2
             .ok (.plam i body, r3)
-        | { kind := .v1 .kwFst, .. } :: rest => do let (p, r) ← parseV2Atom fuel rest; .ok (.unOp .fst p, r)
-        | { kind := .v1 .kwSnd, .. } :: rest => do let (p, r) ← parseV2Atom fuel rest; .ok (.unOp .snd p, r)
+        | { kind := .v1 .kwFst, .. } :: rest => do
+            let (p, r) ← parseV2Atom fuel rest
+            parseV2AppTail fuel (.unOp .fst p) r
+        | { kind := .v1 .kwSnd, .. } :: rest => do
+            let (p, r) ← parseV2Atom fuel rest
+            parseV2AppTail fuel (.unOp .snd p) r
         | { kind := .v1 .kwSucc, .. } :: rest => do let (t, r) ← parseV2Atom fuel rest; .ok (.unOp .succ t, r)
         | { kind := .v1 .kwInl, .. } :: rest => do let (t, r) ← parseV2Atom fuel rest; .ok (.unOp .inl t, r)
         | { kind := .v1 .kwInr, .. } :: rest => do let (t, r) ← parseV2Atom fuel rest; .ok (.unOp .inr t, r)

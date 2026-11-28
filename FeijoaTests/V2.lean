@@ -2575,4 +2575,103 @@ example :
 #guard (match lexV2Chars "add 2n 3".toList with | .error (.unexpectedChar _ 'n') => true | _ => false)
 #guard (match lexV2Chars "add 2 n 3".toList with | .ok _ => true | _ => false)
 
+/-! ## 49. `V2` Frontend Hardening: `D13`, `D14`, Cofibration `forall` α-Equivalence & Unbounded Fresh Names (Issues #7, #8, #20, #21, #29) -/
+
+-- 49a. Issue #8 (`D14`): `fst p x` and `snd p x` apply projections to arguments without parentheses,
+--      and parse errors do not claim "in V1 syntax".
+#guard shAccepted [("ProjApp",
+    "module ProjApp\n\
+     def applyFst (p : (Nat -> Nat) * Nat) (x : Nat) : Nat := fst p x\n\
+     def applySnd (p : Nat * (Nat -> Nat)) (x : Nat) : Nat := snd p x\n\
+     def applyTwo (p : (Nat -> Nat -> Nat) * Nat) (x y : Nat) : Nat := fst p x y\n\
+     def pathFst (p : Path Nat 0 0 * Nat) : Nat := fst p @ 0\n\
+     theorem eqFst (p : (Nat -> Nat) * Nat) (x : Nat) : fst p x = (fst p) x := <i> fst p x\n")] "ProjApp"
+
+#guard match checkV2Files (fun m => if m == "BadTok" then some "module BadTok\ndef x : Nat := )\n" else none) "BadTok" 64 with
+  | .error e =>
+      let msg := (diagnosticOfV2FrontErr e).message
+      (msg.splitOn "unexpected token").length >= 2 &&
+      (msg.splitOn "in V1 syntax").length == 1
+  | .ok _ => false
+
+-- 49b. Issue #7 (`D13`): `a = b` in type-valued (code-position) definitions, plus adversarial controls.
+#guard shAccepted [("EqCode",
+    "module EqCode\n\
+     def IsRefl.{u} (X : U u) (x : X) : U u := x = x\n\
+     def IsReflRefl.{u} (X : U u) (x : X) : IsRefl.{u} X x := <i> x\n\
+     def AntiSym.{u} (X : U u) (R : X -> X -> U u) : U u := Pi (x y : X) -> R x y -> R y x -> x = y\n\
+     def EqNat (a b : Nat) : U 0 := a = b\n\
+     theorem eqNatRefl (n : Nat) : EqNat n n := <i> n\n")] "EqCode"
+
+-- Adversarial `D13` control #1: wrong code carrier (`cBool 0` instead of `cNat 0`) rejected by kernel.
+private def advEqCodeWrongCarrierV2 : V2Module := mustParseV2
+  "module AdvEqCodeCarrier\n\
+   def f : U 0 := zero = zero\n"
+private def advEqCodeWrongCarrierV1 : SModule := mustParseV1
+  "module AdvEqCodeCarrier\n\
+   def f : U 0 := cPathP (_. cBool 0) zero zero\n"
+#guard match checkV2ValidatedModules 64 [advEqCodeWrongCarrierV2] [advEqCodeWrongCarrierV1] with
+  | .error (.v1Err (.kernelError _ _ _ _)) => true
+  | _ => false
+
+-- Adversarial `D13` control #2: non-constant code carrier (`i` free in carrier) rejected by validator!
+private def advEqCodeFreeDimV2 : V2Module := mustParseV2
+  "module AdvEqCodeFreeDim\n\
+   def f (A : Path (U 0) (cNat 0) (cNat 0)) : U 0 := zero = zero\n"
+private def advEqCodeFreeDimV1 : SModule := mustParseV1
+  "module AdvEqCodeFreeDim\n\
+   def f : Pi (A : PathP (_. U 0) (cNat 0) (cNat 0)) -> U 0 :=\n\
+     fun (A : PathP (_. U 0) (cNat 0) (cNat 0)) => cPathP (i. A @ i) zero zero\n"
+#guard v1ChecksOk advEqCodeFreeDimV1
+#guard match checkV2ValidatedModules 64 [advEqCodeFreeDimV2] [advEqCodeFreeDimV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 49c. Issues #20 & #29(3, 3b): cofibration `forall`-binder α-equivalence & capture-avoiding emission.
+#guard shAccepted [("CofForall",
+    "module CofForall\n\
+     def f (x : Nat) : Nat := hcom Nat 0 1 [forall j. j = 0 \\/ j = 1 -> k. x] x\n\
+     def g (p : Path Nat 0 0) : Path Nat 0 0 :=\n\
+       <_q1> hcom Nat 0 1 [forall j. _q1 = 0 \\/ _q1 = 1 -> k. p @ _q1] (p @ _q1)\n\
+     def h (p : Path Nat 0 0) : Path Nat 0 0 :=\n\
+       <_q1> hcom Nat 0 1 [forall j. j = 0 \\/ _q1 = 0 -> k. p @ _q1] (p @ _q1)\n")] "CofForall"
+
+-- Direct unit check of `ecofToSCof` avoiding outer `_q1` and round-tripping through `scofToECof`.
+#guard
+  let dNames : List Name := [mkName "_q1"]
+  let e : ECof := .all (.eq (.var 1) .zero)
+  scofToECof dNames (ecofToSCof dNames e) == some e
+
+-- Adversarial #20 capture control: `forall j. i = 0` vs `forall i. i = 0` MUST be rejected!
+#guard scofAlphaEq []
+  (.all (mkName "j") (.eq (.var (mkName "i")) .zero))
+  (.all (mkName "i") (.eq (.var (mkName "i")) .zero)) == false
+
+-- Adversarial #20 wildcard control: `forall _. _ = 0` vs `forall j. j = 0` MUST be rejected!
+#guard scofAlphaEq []
+  (.all (mkName "_") (.eq (.var (mkName "_")) .zero))
+  (.all (mkName "j") (.eq (.var (mkName "j")) .zero)) == false
+
+-- Adversarial #20 validator control: tampered `forall` body in `hcom` rejected as `bodyMismatch`.
+private def advCofCaptureV2 : V2Module := mustParseV2
+  "module AdvCofCap\n\
+   def f (p : Path Nat zero zero) : Path Nat zero zero :=\n\
+     <i> hcom Nat 0 1 [forall j. i = 0 -> k. p @ i] (p @ i)\n"
+private def advCofCaptureV1 : SModule := mustParseV1
+  "module AdvCofCap\n\
+   def f : Pi (p : PathP (_. Nat) zero zero) -> PathP (_. Nat) zero zero :=\n\
+     fun (p : PathP (_. Nat) zero zero) => <i> hcom Nat 0 1 [forall i. i = 0 -> k. p @ i] (p @ i)\n"
+#guard v1ChecksOk advCofCaptureV1
+#guard match checkV2ValidatedModules 64 [advCofCaptureV2] [advCofCaptureV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true
+  | _ => false
+
+-- 49d. Issues #21 & #29(4): unbounded pigeonhole fresh-name search survives >128 colliding globals `_w0`..`_w128`.
+private def manyWildGlobalsSrc : String :=
+  let defs := (List.range 129).map fun k => s!"def _w{k} : Nat := zero\n"
+  "module ManyWild\n" ++ String.join defs ++
+  "def useLast : Nat -> Nat := fun _ => _w128\n"
+
+#guard shAccepted [("ManyWild", manyWildGlobalsSrc)] "ManyWild"
+
 end Feijoa.V2.Tests
