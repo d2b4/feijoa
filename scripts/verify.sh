@@ -147,6 +147,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.loadV2ModuleGraph_sound",
     "Feijoa.Frontend.V2.checkV2ModMatches_sound",
     "Feijoa.Frontend.V2.checkV2ModsMatches_sound",
+    "Feijoa.Frontend.V2.v2Matches_preserves_binding",
+    "Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding",
     "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound",

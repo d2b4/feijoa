@@ -197,6 +197,30 @@ structure ElabEnv where
   allParams : List Name := []
   activeRec? : Option ActiveRec := none
 
+private def distinctElabNames : List Name → Bool
+  | [] => true
+  | x :: xs => !xs.any (nameEq · x) && distinctElabNames xs
+
+/-- Check whether structural recursion may be activated for `match sn` with pattern binders `pats`
+    and generated IH binder `rName`: parameters must be distinct, disjoint from `env.decl`,
+    unshadowed in `lctx`, and `pats`/`rName` must not shadow `env.decl` or any non-scrutinee param. -/
+private def canActivateRec (env : ElabEnv) (lctx : List LocalEntry) (sn : Name)
+    (pats : List Name) (rName : Name) : Bool :=
+  let extra := lctx.take (lctx.length - env.allParams.length)
+  distinctElabNames env.allParams &&
+  !env.allParams.any (nameEq · env.decl) &&
+  env.allParams.any (nameEq · sn) &&
+  !extra.any (fun le => nameEq le.name env.decl || env.allParams.any (nameEq · le.name)) &&
+  !nameEq rName env.decl && !env.allParams.any (nameEq · rName) && !pats.any (nameEq · rName) &&
+  pats.all (fun p => !nameEq p env.decl && !(env.allParams.any (nameEq · p) && !nameEq p sn))
+
+/-- Check that no binder introduced inside the recursive step branch (above `rc.ihName` at `ihIdx`)
+    shadowed `env.decl`, `rc.recVar`, `rc.ihName`, or any non-scrutinee parameter. -/
+private def recCallUnshadowed (env : ElabEnv) (rc : ActiveRec) (lctx : List LocalEntry) (ihIdx : Nat) : Bool :=
+  !(lctx.take ihIdx).any fun le =>
+    nameEq le.name env.decl || nameEq le.name rc.recVar || nameEq le.name rc.ihName ||
+    (env.allParams.any (nameEq · le.name) && !nameEq le.name rc.scrutName)
+
 def elabSLvl (env : ElabEnv) (sl : SLvl) : Except V2ElabErr ELvl :=
   ELvl.ofSLvl env.mod env.decl env.span env.levelParams sl
 
@@ -849,7 +873,10 @@ mutual
               | some rc =>
                   if matchSelfArgs env.explicitParams rc.scrutName rc.recVar spArgs then
                     match lookupLocalIdx rc.ihName lctx with
-                    | some (idx, le) => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                    | some (idx, le) =>
+                        if recCallUnshadowed env rc lctx idx then
+                          fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                        else .error (.nonStructuralRec env.mod env.decl env.span)
                     | none => .error (.nonStructuralRec env.mod env.decl env.span)
                   else .error (.nonStructuralRec env.mod env.decl env.span)
               | none => .error (.nonStructuralRec env.mod env.decl env.span)
@@ -858,7 +885,10 @@ mutual
               | some rc =>
                   if matchSelfArgs env.allParams rc.scrutName rc.recVar spArgs then
                     match lookupLocalIdx rc.ihName lctx with
-                    | some (idx, le) => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                    | some (idx, le) =>
+                        if recCallUnshadowed env rc lctx idx then
+                          fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
+                        else .error (.nonStructuralRec env.mod env.decl env.span)
                     | none => .error (.nonStructuralRec env.mod env.decl env.span)
                   else .error (.nonStructuralRec env.mod env.decl env.span)
               | none => .error (.nonStructuralRec env.mod env.decl env.span)
@@ -1242,7 +1272,7 @@ mutual
                 let envRec :=
                   match scrutName? with
                   | some sn =>
-                      if env.allParams.any (nameEq · sn) then { env with activeRec? := some ⟨sn, k, rName⟩ }
+                      if canActivateRec env lctx sn [k] rName then { env with activeRec? := some ⟨sn, k, rName⟩ }
                       else env
                   | none => env
                 let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
@@ -1267,7 +1297,7 @@ mutual
                 let envRec :=
                   match scrutName? with
                   | some sn =>
-                      if env.allParams.any (nameEq · sn) then { env with activeRec? := some ⟨sn, t, rName⟩ }
+                      if canActivateRec env lctx sn [h, t] rName then { env with activeRec? := some ⟨sn, t, rName⟩ }
                       else env
                   | none => env
                 let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
@@ -1322,12 +1352,14 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
   checkDistinctLvlParams mod d.name d.span d.levelParams
   let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d.params.map (·.name)
-  let env : ElabEnv :=
+  let envTy : ElabEnv :=
     { mod := mod, impMods := impMods, decl := d.name, span := d.span,
       levelParams := d.levelParams, globals := globals,
-      explicitParams := expParams, allParams := allParams, activeRec? := none }
-  let (paramTys, lctx, st1) ← elabParams fuel env d.params [] {}
-  let (st2, retTy') ← elabV2Type fuel env [] [] lctx st1 d.retTy
+      explicitParams := [], allParams := [], activeRec? := none }
+  let env : ElabEnv :=
+    { envTy with explicitParams := expParams, allParams := allParams }
+  let (paramTys, lctx, st1) ← elabParams fuel envTy d.params [] {}
+  let (st2, retTy') ← elabV2Type fuel envTy [] [] lctx st1 d.retTy
   let (st3, bodyETm?) ←
     match d.body with
     | none => .ok (st2, none)

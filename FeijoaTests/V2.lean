@@ -2009,6 +2009,187 @@ private def hygFile (name src : String) : Except V2FrontErr CheckV2Report :=
   | .ok rep => rep.v1Report.decls.length == 2
   | .error _ => false
 
+-- 46i. Transitive zeta-`let` capture via re-`let` under a later binder (Issue #16, Bug A).
+--      A flat `blocked` list erased `x` on the inner `let x := zero`, unblocking `y := x` whose
+--      outer `x := a` had already been captured by `fun (a : Nat)`. Scoped `LetSlot` keeps the
+--      outer `x` blocked in place.
+private def hygTransZetaV2 : V2Module := mustParseV2
+  "module HygTransZeta\n\
+   def f (a : Nat) : Nat :=\n\
+     let x := a in let y := x in (fun (a : Nat) => let x := zero in y) zero\n"
+
+private def hygTransZetaV1 : SModule := mustParseV1
+  "module HygTransZeta\n\
+   def f : Pi (a : Nat) -> Nat := fun (a : Nat) => (fun (a : Nat) => a) zero\n"
+
+#guard v1ChecksOk hygTransZetaV1
+#guard hygVerdict hygTransZetaV2 hygTransZetaV1 == 1
+#guard match hygFile "HygTransZetaE"
+    "module HygTransZetaE\n\
+     def f (a : Nat) : Nat :=\n\
+       let x := a in let y := x in (fun (a : Nat) => let x := zero in y) zero\n" with
+  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
+  | _ => false
+
+-- 46j. Pattern binder shadowing a non-scrutinee parameter in recursive `match` (Issue #16, Bug B).
+--      Previously `def f (n m : Nat) := match n with | zero => m | succ m => f m m` compiled `f m m`
+--      to the IH (which holds `f m_outer m_outer`, not `f m_inner m_inner`), making `f 2 99 = 99`
+--      typecheck even though the author's function returns `0`.
+private def hygRecPatNatV2 : V2Module := mustParseV2
+  "module HygRecPatNat\n\
+   def f (n m : Nat) : Nat := match n with | zero => m | succ m => f m m end\n"
+
+private def hygRecPatNatV1 : SModule := mustParseV1
+  "module HygRecPatNat\n\
+   def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => fun (m : Nat) => natRec (x. Nat) m (m ih. ih) n\n"
+
+#guard v1ChecksOk hygRecPatNatV1
+#guard hygVerdict hygRecPatNatV2 hygRecPatNatV1 == 1
+
+private def hygRecPatListV2 : V2Module := mustParseV2
+  "module HygRecPatList\n\
+   def f (xs : List Nat) (m : Nat) : Nat := match xs with | nil => m | cons m t => f t m end\n"
+
+private def hygRecPatListV1 : SModule := mustParseV1
+  "module HygRecPatList\n\
+   def f : Pi (xs : List Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (xs : List Nat) => fun (m : Nat) => listRec (x. Nat) m (m t ih. ih) xs\n"
+
+#guard v1ChecksOk hygRecPatListV1
+#guard hygVerdict hygRecPatListV2 hygRecPatListV1 == 1
+
+#guard match hygFile "HygRecPatNatE"
+    "module HygRecPatNatE\n\
+     def f (n m : Nat) : Nat := match n with | zero => m | succ m => f m m end\n\
+     theorem bogus : f 2 99 = 99 := <i> 99\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+#guard match hygFile "HygRecPatListE"
+    "module HygRecPatListE\n\
+     def f (xs : List Nat) (m : Nat) : Nat := match xs with | nil => m | cons m t => f t m end\n\
+     theorem bogus : f (cons 0 nil) 99 = 99 := <i> 99\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+-- 46k. Outer binder shadowing a non-scrutinee parameter or duplicate declaration parameters before
+--      a recursive `match` (Issue #16, Bug C).
+private def hygRecOuterFunV2 : V2Module := mustParseV2
+  "module HygRecOuterFun\n\
+   def f (n m : Nat) : Nat -> Nat :=\n\
+     fun (m : Nat) => match n with | zero => m | succ k => f k m end\n"
+
+private def hygRecOuterFunV1 : SModule := mustParseV1
+  "module HygRecOuterFun\n\
+   def f : Pi (n : Nat) -> Pi (m : Nat) -> Pi (_ : Nat) -> Nat :=\n\
+     fun (n : Nat) => fun (m : Nat) => fun (m : Nat) => natRec (x. Nat) m (k ih. ih) n\n"
+
+#guard v1ChecksOk hygRecOuterFunV1
+#guard hygVerdict hygRecOuterFunV2 hygRecOuterFunV1 == 1
+
+private def hygRecDupParamV2 : V2Module := mustParseV2
+  "module HygRecDupParam\n\
+   def f (n m m : Nat) : Nat := match n with | zero => m | succ k => f k m m end\n"
+
+private def hygRecDupParamV1 : SModule := mustParseV1
+  "module HygRecDupParam\n\
+   def f : Pi (n : Nat) -> Pi (m : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => fun (m : Nat) => fun (m : Nat) => natRec (x. Nat) m (k ih. ih) n\n"
+
+#guard v1ChecksOk hygRecDupParamV1
+#guard hygVerdict hygRecDupParamV2 hygRecDupParamV1 == 1
+
+-- 46l. Outer zeta-`let` hijacking an inner `recCtx`, and unqualified self-call when the scrutinee
+--      is an implicit parameter (Issue #16, Bug D).
+private def hygRecZetaLeakV2 : V2Module := mustParseV2
+  "module HygRecZetaLeak\n\
+   def f (n : Nat) : Nat :=\n\
+     (fun (k : Nat) => let y := f k in match n with | zero => zero | succ k => y end) zero\n"
+
+private def hygRecZetaLeakV1 : SModule := mustParseV1
+  "module HygRecZetaLeak\n\
+   def f : Pi (n : Nat) -> Nat :=\n\
+     fun (n : Nat) => (fun (k : Nat) => natRec (x. Nat) zero (k ih. ih) n) zero\n"
+
+#guard v1ChecksOk hygRecZetaLeakV1
+#guard hygVerdict hygRecZetaLeakV2 hygRecZetaLeakV1 == 1
+
+private def hygRecImpScrutV2 : V2Module := mustParseV2
+  "module HygRecImpScrut\n\
+   def f {n : Nat} (m : Nat) : Nat := match n with | zero => m | succ k => f m end\n"
+
+private def hygRecImpScrutV1 : SModule := mustParseV1
+  "module HygRecImpScrut\n\
+   def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => fun (m : Nat) => natRec (x. Nat) m (k ih. ih) n\n"
+
+#guard v1ChecksOk hygRecImpScrutV1
+#guard hygVerdict hygRecImpScrutV2 hygRecImpScrutV1 == 1
+
+-- 46m. Positive controls for recursion hygiene: (1) zeta-`let` defined *inside* a recursive branch
+--      expands `recSelfCall`; (2) shadowing the *scrutinee* name itself (`succ n => ... f n m`)
+--      remains valid because `scrutName` is replaced by `recVar`.
+#guard match hygFile "HygRecOkE"
+    "module HygRecOkE\n\
+     def doubleAdd (n m : Nat) : Nat :=\n\
+       match n with\n\
+       | zero => m\n\
+       | succ n => let r := doubleAdd n m in succ (succ r)\n\
+       end\n\
+     theorem w : doubleAdd 2 3 = 7 := <i> 7\n" with
+  | .ok rep => rep.v1Report.decls.length == 2
+  | .error _ => false
+
+-- 46n. Negative control on the `BindingPreserved` specification itself (Issue #16):
+--      a `D4`-class capture where a synthesized `natRec` IH binder `r` shadows an outer `r`
+--      referenced inside the `succ` branch is provably refuted (`¬ BindingPreserved`).
+theorem hygD4CaptureRefuted :
+    let r : Name := ['r']
+    let k : Name := ['k']
+    let sc : Name := ['s', 'c']
+    let t2 : List (Name × V2Slot) := [(sc, .binder 1), (r, .binder 0)]
+    let t1 : List (Name × V1Tag) := [(sc, .shared 1), (r, .shared 0)]
+    ¬ BindingPreserved none [] [] t2 t1
+        (.matchExpr (.var sc none) none [(.pZero, .leaf .zero), (.pSucc k, .var r none)])
+        (.natRec ['_'] .nat .zero k r (.var r []) (.var sc [])) := by
+  intro r k sc t2 t1 hBP
+  cases hBP with
+  | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | matchNat _ _ hS _ =>
+      cases hS with
+      | varSame _ h1 =>
+          have hnone : resolveV1 ((r, .v1Only) :: (k, .shared t2.length) :: t1) r = none :=
+            resolveV1_cons_eq (by decide)
+          rw [hnone] at h1; cases h1
+      | letVarZeta h2 _ => cases h2
+      | globalApp hC2 _ h2 _ _ =>
+          simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+          rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+          cases h2
+      | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | matchNatRec _ _ _ _ _ _ _ hS _ =>
+      generalize hve : SExpr.var r [] = v at hS
+      cases hS with
+      | elWrap _ | liftWrap _ | annWrap _ => cases hve
+      | varSame _ h1 =>
+          have hnone : resolveV1 ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) r = none :=
+            resolveV1_cons_eq (by decide)
+          rw [hnone] at h1; cases h1
+      | letVarZeta h2 _ => cases h2
+      | globalApp hC2 _ h2 _ _ =>
+          simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+          rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+          cases h2
+      | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+      | recSelfCall hFn _ hDisj =>
+          rcases hDisj with ⟨hC2, _⟩ | ⟨hC2, _⟩
+          · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+            rcases hC2 with ⟨⟨heq, _⟩, _⟩; rw [← heq] at hFn; cases hFn
+          · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq] at hC2
+            cases hC2.1
+
 /-! ## 47. Same-head argument rule (`M10.0u`, defect `D12`) -/
 
 -- When comparing two unfoldings gets stuck and both sides apply one transparent global, the

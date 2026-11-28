@@ -666,6 +666,32 @@ example :
   @Feijoa.Frontend.V2.checkV2ModsMatches_sound
 
 example :
+    ∀ {ctx : Feijoa.Frontend.V2.ValCtx} {e : Feijoa.Frontend.V2.V2Expr}
+      {v1 : Feijoa.Frontend.SExpr}
+      {rec? : Option Feijoa.Frontend.V2.RecBindInfo}
+      {d2 : List (Feijoa.Frontend.Name × Nat)}
+      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)}
+      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Slot)}
+      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)},
+      ctx.tctx = t1.map Prod.fst →
+      (∀ i, Feijoa.Frontend.V2.v2DimOccurs i e = true →
+        Feijoa.Frontend.V2.resolveV1 d1 i = some (Feijoa.Frontend.V2.resolveV2Dim d2 i)) →
+      (∀ y, Feijoa.Frontend.V2.v2VarFree y e = true →
+        Feijoa.Frontend.V2.NameOk d1 t1 ctx.letEnv t2 y) →
+      Feijoa.Frontend.V2.SelfOptAligned ctx.selfDecl? t2 →
+      Feijoa.Frontend.V2.RecOptAligned ctx.recCtx rec? t2 t1 →
+      Feijoa.Frontend.V2.V2Matches ctx e v1 →
+      Feijoa.Frontend.V2.BindingPreserved rec? d2 d1 t2 t1 e v1 :=
+  @Feijoa.Frontend.V2.v2Matches_preserves_binding
+
+example :
+    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.V2.V2MetaEnv}
+      {ms2 : List Feijoa.Frontend.V2.V2Module} {ms1 : List Feijoa.Frontend.SModule},
+      Feijoa.Frontend.V2.checkV2ModsMatches fuel env ms2 ms1 = .ok env' →
+      Feijoa.Frontend.V2.V2ModsBindingPreserved ms2 ms1 :=
+  @Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
+
+example :
     ∀ {fuel : Nat} {v2Mods : List Feijoa.Frontend.V2.V2Module}
       {v1Mods : List Feijoa.Frontend.SModule}
       {env : Feijoa.Frontend.V2.V2MetaEnv} {report : Feijoa.Frontend.CheckCharReport},
@@ -809,6 +835,8 @@ example :
 #print axioms Feijoa.Frontend.V2.loadV2ModuleGraph_sound
 #print axioms Feijoa.Frontend.V2.checkV2ModMatches_sound
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_sound
+#print axioms Feijoa.Frontend.V2.v2Matches_preserves_binding
+#print axioms Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
