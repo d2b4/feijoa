@@ -12,15 +12,17 @@ gates are recorded in [docs/plan-history.md](docs/plan-history.md). Phase 10 is 
   (unify arguments when unfolding gets stuck, defect `D12`) are concluded.
 - `M12.1` (the library pilot under `lib/`) paused on its gate-time stop condition after five of its
   twelve files when checking `SyntheticHomotopy/EckmannHiltonSquares` exceeded 10 minutes (`D17`).
-  That module was deferred until `M10.0d` closed `D17`; the deferral has now been removed and the
-  library gate passes across all 13 modules (~19 s). The
+  That module was deferred until `M10.0d` closed `D17`; the deferral and `D17` workarounds have now
+  been removed and the library gate passes across all 13 modules (~26 s). The
   [pilot report](docs/experiments/m12-1-library-pilot.md) awaits the owner's review.
 - `M10.0n` (numeric literals, issue #9), which the owner scheduled on 2026-11-27 ahead of `M10.1`,
   concluded on 2026-11-27 (PR #13).
 - `M10.0d` (kernel substitution & conversion cost, defect `D17`, issue #2) concluded on
   2026-11-27: verified zero-closure `FastSubst` proved equal to `Subst`, direct structural mutual
-  `convTy`/`convTm`/`convNeut`, and removal of the `D17` deferral on
-  `SyntheticHomotopy.EckmannHiltonSquares` (~900 s → 1.21 s `V2` / 0.70 s `--v1-strict`;
+  `convTy`/`convTm`/`convNeut`, and removal of the `D17` deferral and workarounds in `lib/`
+  (`SyntheticHomotopy.EckmannHiltonSquares`: ~900 s → 1.21 s `V2` / 0.70 s `--v1-strict` on the
+  38-decl one-sided-`concat` version, and 1.81 s `V2` / 1.29 s `--v1-strict` / `51.5 ms/decl` after
+  restoring Coq-HoTT's two-sided `concat` and inlining the four `*_base` helpers to 34 decls;
   [design](docs/design/fast-subst.md),
   [ADR-21](docs/decisions.md#adr-21-verified-zero-closure-substitution-and-direct-conversion-dispatch-d17)).
   `M10.1` (`F6a` set quotients, core) follows.

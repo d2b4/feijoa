@@ -82,11 +82,13 @@ Best of 3 wall-clock runs (except the pilot's ~900 s baseline on full `EckmannHi
 | `EH_1_app.fj` (one 8-arg `concat_pp_p` under 16 vars, `--v1-strict`) | 2.96 s | — | **23.9 ms** (at fuel 32) | **124×** (at fuel 32) | Includes `Foundations.Identity` |
 | `EH_mini.fj` (`concat_square_vert` alone, `--v1-strict`) | 10.75 s | 11.82 s | **25.9 ms** (32.0 ms at fuel 32) | **456×** | 16 vars, 5 `concat`s, zero `idRec` reductions |
 | `EckmannHiltonSquares` lines 1..111 (`rlucancel_sVs_1_pp_ty`, `V2`) | — | 81.94 s | **134.4 ms** | **610×** | `rlucancel_sVs_1_pp_ty` dropped from 54.5 s to <100 ms |
-| Full `EckmannHiltonSquares.fj` (`V2` default, 38 decls) | — | ~900 s (pilot) | **1.21 s** | **~745×** | Deferral removed from `lib/Lib.fj` & `lib/LEDGER.md` |
-| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 38 decls) | — | ~900 s (pilot) | **696.3 ms** | **~1,290×** | Pure verified `V1` kernel time |
+| Full `EckmannHiltonSquares.fj` (`V2`, 38 decls, pre-cleanup one-sided `concat`) | — | ~900 s (pilot) | **1.21 s** | **~745×** | Apples-to-apples before removing `lib/` workarounds |
+| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 38 decls, pre-cleanup) | — | ~900 s (pilot) | **696.3 ms** | **~1,290×** | Pure verified `V1` kernel time (38 decls) |
+| Full `EckmannHiltonSquares.fj` (`V2`, 34 decls, two-sided `concat`) | — | (blocked by `D17`) | **1.81 s** (`51.5 ms/decl`) | — | Current `lib/` (`884fa19`, 4 `*_base` helpers removed, `scripts/bench.sh` §6) |
+| Full `EckmannHiltonSquares.fj` (`--v1-strict`, 34 decls, two-sided `concat`) | — | (blocked by `D17`) | **1.29 s** | — | Pure verified `V1` kernel time on current `lib/` (`scripts/bench.sh` §6) |
 | `examples/v2/Identity.fj` (`V2` / `Emit->V1`, 110 decls, `bench.sh`) | — | 1,184 ms (`V2`) | **283.2 ms** / **129.6 ms** | **4.2×** (`V2`) | Broader win across existing libraries (`LoopSpace`: 327 → 126 ms) |
 
-**Post-fix callgrind (`EckmannHiltonSquares.fj`, default `V2`):** the entire 38-declaration file
+**Post-fix callgrind (`EckmannHiltonSquares.fj`, default `V2`, 38-decl pre-cleanup version):** the entire 38-declaration file
 now executes **8.46 G instructions total** (vs. 64 G for a 4-second slice before the fix).
 `Fin.induction.go`, `Fin.cases`, `TSub.lift`, `Tm.tren`, and `convAll` are at **0.00%**. Self
 instruction share is flat across `V2` elaboration (`List.beq` on `List Char` identifiers ~9.8%,

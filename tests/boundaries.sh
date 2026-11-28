@@ -601,8 +601,8 @@ FJ
   || fail "D17 two-path concat probe failed --v1-strict check within 1s: $(cat "$scratch/d17/pp.v1.err")"
 rc_bad=0
 "$feijoa_bin" check --timeout-ms 1000 --json "$scratch/d17/Probe/PPBad.fj" > "$scratch/d17/pp.bad.json" 2> "$scratch/d17/pp.bad.err" || rc_bad=$?
-[[ "$rc_bad" -eq 1 ]] \
-  || fail "D17 negative control must be rejected with exit 1 (got $rc_bad): $(cat "$scratch/d17/pp.bad.err")"
+[[ "$rc_bad" -eq 1 ]] && grep -q '"code":"TYPE_MISMATCH"' "$scratch/d17/pp.bad.err" \
+  || fail "D17 negative control must be rejected with TYPE_MISMATCH (rc=$rc_bad): $(cat "$scratch/d17/pp.bad.err")"
 python3 - "$feijoa_bin" "$scratch/d17/PP.v1.fj" "$scratch/d17/pp.v2.json" "$scratch/d17/pp.v1.json" <<'PY' || fail "D17 probe verdict or fuel-independence check failed"
 import json, subprocess, sys, time
 
