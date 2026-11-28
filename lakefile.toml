@@ -13,5 +13,11 @@ roots = ["Feijoa.Audit"]
 name = "feijoa"
 root = "Main"
 
+[[lean_exe]]
+name = "feijoa-audit"
+srcDir = "tools"
+root = "EnvAudit"
+supportInterpreter = true
+
 [[lean_lib]]
 name = "FeijoaTests"

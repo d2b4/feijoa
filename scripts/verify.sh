@@ -336,6 +336,25 @@ def strip_comments_and_strings(src: str) -> str:
             elif src[i:i+2] == "--":
                 while i < n and src[i] != "\n":
                     i += 1
+            elif src[i] == 'r':
+                prev = src[i - 1] if i > 0 else " "
+                j = i + 1
+                if not (prev.isalnum() or prev in "_'!?."):
+                    while j < n and src[j] == '#':
+                        j += 1
+                if not (prev.isalnum() or prev in "_'!?.") and j < n and src[j] == '"':
+                    raw_end = '"' + ('#' * (j - (i + 1)))
+                    out.append('""')
+                    i = j + 1
+                    while i < n and not src.startswith(raw_end, i):
+                        if src[i] == "\n":
+                            out.append("\n")
+                        i += 1
+                    if i < n:
+                        i += len(raw_end)
+                else:
+                    out.append(src[i])
+                    i += 1
             elif src[i] == '"':
                 in_str = True
                 i += 1
@@ -439,6 +458,12 @@ if errors:
 
 print(f"    OK: Scanned {len(mainline_files)} mainline Lean files (0 hygiene/DAG violations)")
 PY
+lake build feijoa-audit >/dev/null
+if [ "${FEIJOA_AUDIT_REPLAY:-0}" = "1" ]; then
+    lake exe feijoa-audit --replay
+else
+    lake exe feijoa-audit
+fi
 bash scripts/test-verify-gates.sh
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"

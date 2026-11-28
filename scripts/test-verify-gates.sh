@@ -183,6 +183,8 @@ with tempfile.TemporaryDirectory() as tmp:
         "def apostrophe : Char := '\\''\n"
         "def x' : Nat := 0\n"
         "theorem ok' : x' = x' := rfl\n"
+        'def rawOk : String := r#"sorry partial unsafe opaque"#\n'
+        'def str : String := "sorry"\n'
         "set_option maxHeartbeats 400000 in\n"
         "theorem ok'' : 0 = 0 := rfl\n"
     )
@@ -210,7 +212,7 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(run_gate5(troot), label, f"banned keyword '{label}'")
 
     # 7b. Gate [5/7] negative: lexical forms that used to blind the scan, and non-keyword escapes
-    #     (2026-11-26 review, defect D6). A quote character literal must not open a string.
+    #     (2026-11-26 review, defect D6; raw string literals, Issue #22).
     lexical_cases = [
         ("forbidden keyword 'sorry'",
          "def quote : Char := '\"'\ntheorem bad : False := sorry\n"),
@@ -226,6 +228,13 @@ with tempfile.TemporaryDirectory() as tmp:
          "set_option autoImplicit true\ndef bad : Nat := 0\n"),
         ("escape hatch in raw text",
          "/- hidden from the stripped scan: @[implemented_by impl] -/\ndef bad : Nat := 0\n"),
+        # Issue #22: Lean 4 raw strings r"\" and r#"a"b"# must not blind subsequent lines.
+        ("skipKernelTC",
+         'def s : String := r"\\"\nset_option debug.skipKernelTC true in\ntheorem t : 1 = 1 := rfl\ndef u : String := "x"\n'),
+        ("forbidden keyword 'sorry'",
+         'def s : String := r#"a"b"#\ntheorem bad : False := sorry\ndef u : String := "x"\n'),
+        ("forbidden keyword 'partial'",
+         'def s : String := r##"a"#b"##\npartial def bad (n : Nat) : Nat := bad n\ndef u : String := "x"\n'),
     ]
     for needle, snippet in lexical_cases:
         bad_file.write_text(snippet)
@@ -247,6 +256,107 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(run_gate5(troot), "mainline module imports" if "Experiments" in snippet else "layer DAG violation",
                     f"DAG violation in {path.name}")
         path.unlink()
+
+    # 8b. Gate [5/7] compiled-environment audit & kernel replay self-tests (Issue #28).
+    repo_root = pathlib.Path.cwd()
+    audit_bin = repo_root / ".lake/build/bin/feijoa-audit"
+    if not audit_bin.exists():
+        b_res = subprocess.run(["lake", "build", "feijoa-audit"], cwd=repo_root, capture_output=True, text=True)
+        assert b_res.returncode == 0, f"failed to build feijoa-audit:\n{b_res.stdout}\n{b_res.stderr}"
+    probe_dir = troot / "probe_env"
+    probe_dir.mkdir()
+
+    def compile_and_audit(mod_name, src, extra_args=None):
+        src_path = probe_dir / f"{mod_name}.lean"
+        olean_path = probe_dir / f"{mod_name}.olean"
+        src_path.write_text(src)
+        c_res = subprocess.run(
+            ["lake", "env", "lean", f"--root={probe_dir}", str(src_path), "-o", str(olean_path)],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+        )
+        assert c_res.returncode == 0, f"probe {mod_name} failed to compile:\n{c_res.stdout}\n{c_res.stderr}"
+        env_p = dict(**__import__("os").environ)
+        prev_lp = env_p.get("LEAN_PATH", "")
+        env_p["LEAN_PATH"] = f"{probe_dir}:{prev_lp}" if prev_lp else str(probe_dir)
+        cmd = [str(audit_bin), "--module", mod_name, "--prefix", mod_name, "--no-repr-allowlist"] + (extra_args or [])
+        return subprocess.run(cmd, cwd=repo_root, env=env_p, capture_output=True, text=True)
+
+    # Positive compiled probe (including private def, recursive def, inductive ctorIdx) + kernel replay
+    expect_ok(
+        compile_and_audit(
+            "ProbeOk",
+            "inductive PTree | leaf | node (l r : PTree)\n"
+            "private def sz : PTree → Nat | .leaf => 1 | .node l r => sz l + sz r\n"
+            "theorem sz_leaf : sz .leaf = 1 := rfl\n",
+            extra_args=["--replay"],
+        ),
+        "feijoa-audit positive compiled probe + replay",
+    )
+
+    # Negative compiled probe: every escape hatch (incl. private partial, _-prefixed partial, _impl spoof)
+    # hidden behind raw strings so source-text tricks could never blind the compiled-env audit.
+    r_bad_env = compile_and_audit(
+        "ProbeBad",
+        'def s : String := r"\\"\n'
+        "partial def pubLoop (n : Nat) : Nat := pubLoop n\n"
+        "private partial def privLoop (n : Nat) : Nat := privLoop n\n"
+        "partial def _underLoop (n : Nat) : Nat := _underLoop n\n"
+        "unsafe def badUnsafe : Nat := 0\n"
+        "opaque badOpaque : Nat := 0\n"
+        "axiom badAx : 1 = 2\n"
+        "theorem badSorry : False := sorry\n"
+        "theorem badNative : 1 + 1 = 2 := by native_decide\n"
+        "def implTarget : Nat := 1\n"
+        "@[implemented_by implTarget] def badImplBy : Nat := 0\n"
+        "def spoof._impl : Nat := 1\n"
+        "@[implemented_by spoof._impl] def spoof : Nat := 0\n"
+        '@[extern "c_probe_bad"] opaque badExtern : Nat → Nat\n'
+        "def csimpLhs (n : Nat) : Nat := n\n"
+        "def csimpRhs (n : Nat) : Nat := n\n"
+        "@[csimp] theorem badCSimp : @csimpLhs = @csimpRhs := rfl\n"
+        'def t : String := "x"\n',
+    )
+    for needle in [
+        "partial pubLoop",
+        "partial _private.ProbeBad.0.privLoop",
+        "partial _underLoop",
+        "unsafe badUnsafe",
+        "opaque badOpaque",
+        "axiom badAx",
+        "sorryAx in badSorry",
+        "axiom badNative._native.native_decide",
+        "implemented_by badImplBy -> implTarget",
+        "implemented_by spoof -> spoof._impl",
+        "extern badExtern",
+        "csimp badCSimp",
+    ]:
+        expect_fail(r_bad_env, needle, f"feijoa-audit detects {needle}")
+
+    # Negative kernel replay probe: set_option debug.skipKernelTC true proving False is caught by --replay
+    r_skip = compile_and_audit(
+        "ProbeSkip",
+        "set_option debug.skipKernelTC true in\n"
+        "theorem fakeFalse : False := unsafeCast ()\n",
+        extra_args=["--replay"],
+    )
+    expect_fail(r_skip, "unsafeCast in fakeFalse", "feijoa-audit catches unsafeCast under skipKernelTC")
+
+    # Even without unsafeCast or any axioms, a kernel-skipped ill-typed proof (`1 = 2 := Eq.refl 1`)
+    # passes `#print axioms` with 0 axioms and is caught directly by `--replay` in the Lean kernel!
+    r_skip_replay = compile_and_audit(
+        "ProbeSkipReplay",
+        "import Lean\n"
+        "open Lean in\n"
+        "run_meta do\n"
+        "  let ty := mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkNatLit 1) (mkNatLit 2)\n"
+        "  let val := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Nat) (mkNatLit 1)\n"
+        "  withOptions (fun o => o.setBool `debug.skipKernelTC true) do\n"
+        "    addDecl (.thmDecl { name := `fakeEq, levelParams := [], type := ty, value := val })\n",
+        extra_args=["--replay"],
+    )
+    expect_fail(r_skip_replay, "KERNEL REPLAY FAILED", "feijoa-audit --replay catches debug.skipKernelTC ill-typed theorem")
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()
