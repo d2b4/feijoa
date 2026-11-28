@@ -805,4 +805,68 @@ for mode_args in ([], ["--v1-strict"]):
     assert dtg < 1.0, (mode_args, dtg)
 PY
 
+echo "  -> [Issue #21] V2 elaborator respects --fuel, reports OUT_OF_FUEL (exit 3) on exhaustion, and handles >128 colliding globals"
+i21_dir="$scratch/issue21"
+mkdir -p "$i21_dir"
+python3 - "$feijoa_bin" "$i21_dir" <<'PY' || fail "Issue #21 V2 budget scaling regression failed"
+import json, pathlib, subprocess, sys
+
+feijoa, out_dir = sys.argv[1], pathlib.Path(sys.argv[2])
+
+def write_alias_chain(path: pathlib.Path, mod_name: str, depth: int):
+    lines = [
+        f"module {mod_name}",
+        "",
+        "def a0 : U 0 := Nat -> Nat",
+    ]
+    for i in range(1, depth + 1):
+        lines.append(f"def a{i} : U 0 := a{i - 1}")
+    lines.append(f"def f (x : El a{depth}) : Nat := x zero")
+    path.write_text("\n".join(lines) + "\n")
+
+p14 = out_dir / "P14.fj"
+write_alias_chain(p14, "P14", 14)
+
+# 1. Default fuel (1024) succeeds on P14 (previously failed at fixed eWhnf 16 with EXPECTED_PI).
+r_def = subprocess.run([feijoa, "check", "--json", str(p14)], capture_output=True, text=True)
+assert r_def.returncode == 0, ("P14 default fuel", r_def.returncode, r_def.stderr)
+
+# 2. Small --fuel 10 exhausts budget with exit 3 OUT_OF_FUEL (never a misleading EXPECTED_PI).
+r_low = subprocess.run([feijoa, "check", "--fuel", "10", "--json", str(p14)], capture_output=True, text=True)
+assert r_low.returncode == 3, ("P14 low fuel exit code", r_low.returncode, r_low.stderr)
+err_low = json.loads(r_low.stderr)
+assert err_low.get("code") == "OUT_OF_FUEL", ("P14 low fuel code", err_low)
+assert err_low.get("stage") == "elab", ("P14 low fuel stage", err_low)
+
+# 3. Raising --fuel to 32 resolves P14 cleanly.
+r_hi = subprocess.run([feijoa, "check", "--fuel", "32", "--json", str(p14)], capture_output=True, text=True)
+assert r_hi.returncode == 0, ("P14 raised fuel", r_hi.returncode, r_hi.stderr)
+
+# 4. Deeper chain P30 fails with exit 3 OUT_OF_FUEL at --fuel 20 and passes at --fuel 64.
+p30 = out_dir / "P30.fj"
+write_alias_chain(p30, "P30", 30)
+r30_low = subprocess.run([feijoa, "check", "--fuel", "20", "--json", str(p30)], capture_output=True, text=True)
+assert r30_low.returncode == 3, ("P30 low fuel exit code", r30_low.returncode, r30_low.stderr)
+err30_low = json.loads(r30_low.stderr)
+assert err30_low.get("code") == "OUT_OF_FUEL", ("P30 low fuel code", err30_low)
+
+r30_hi = subprocess.run([feijoa, "check", "--fuel", "64", "--json", str(p30)], capture_output=True, text=True)
+assert r30_hi.returncode == 0, ("P30 raised fuel", r30_hi.returncode, r30_hi.stderr)
+
+# 5. --fuel 0 fails cleanly with exit 3 OUT_OF_FUEL.
+r_zero = subprocess.run([feijoa, "check", "--fuel", "0", "--json", str(p14)], capture_output=True, text=True)
+assert r_zero.returncode == 3, ("P14 zero fuel exit code", r_zero.returncode, r_zero.stderr)
+err_zero = json.loads(r_zero.stderr)
+assert err_zero.get("code") == "OUT_OF_FUEL", ("P14 zero fuel code", err_zero)
+
+# 6. >128 colliding _w0.._w128 globals with wildcard lambda (Issue #21 item 2).
+w128 = out_dir / "W128.fj"
+wlines = ["module W128", ""] + [f"def _w{i} : Nat := zero" for i in range(129)] + [
+    "def useLast : Nat -> Nat := fun _ => _w128"
+]
+w128.write_text("\n".join(wlines) + "\n")
+rw = subprocess.run([feijoa, "check", "--json", str(w128)], capture_output=True, text=True)
+assert rw.returncode == 0, ("W128 check", rw.returncode, rw.stderr)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

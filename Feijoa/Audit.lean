@@ -1327,4 +1327,36 @@ example :
 #print axioms Feijoa.Frontend.V2.pickFreshGenName_fresh
 #print axioms Feijoa.Frontend.V2.pickFreshWildName_fresh
 
+/-! ## V2 Elaborator Budget Monotonicity Specifications (Issue #21) -/
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (st : Feijoa.Frontend.V2.ElabState) (l v : Feijoa.Frontend.V2.ELvl),
+        Feijoa.Frontend.V2.zonkLvl f₁ st l = .ok v →
+        Feijoa.Frontend.V2.zonkLvl f₂ st l = .ok v :=
+  @Feijoa.Frontend.V2.zonkLvl_mono
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (st : Feijoa.Frontend.V2.ElabState) (t v : Feijoa.Frontend.V2.ETm),
+        Feijoa.Frontend.V2.zonk f₁ st t = .ok v →
+        Feijoa.Frontend.V2.zonk f₂ st t = .ok v :=
+  @Feijoa.Frontend.V2.zonk_mono
+
+example :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (globals : List Feijoa.Frontend.V2.GlobalInfo)
+        (curMod : Feijoa.Frontend.ModName)
+        (impMods : List Feijoa.Frontend.ModName)
+        (st : Feijoa.Frontend.V2.ElabState)
+        (lctx : List Feijoa.Frontend.V2.LocalEntry)
+        (t v : Feijoa.Frontend.V2.ETm),
+        Feijoa.Frontend.V2.eWhnf f₁ globals curMod impMods st lctx t = .ok v →
+        Feijoa.Frontend.V2.eWhnf f₂ globals curMod impMods st lctx t = .ok v :=
+  @Feijoa.Frontend.V2.eWhnf_mono
+
+#print axioms Feijoa.Frontend.V2.zonkLvl_mono
+#print axioms Feijoa.Frontend.V2.zonk_mono
+#print axioms Feijoa.Frontend.V2.eWhnf_mono
+
 end Feijoa.Audit
