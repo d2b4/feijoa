@@ -78,51 +78,251 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
         entry :: go (idx + 1) rest
   go 0 v2Mod.decls
 
-/-! ## 2. Cursor Token Extraction -/
+/-! ## 2. Cursor Token Extraction (Lexer-Backed, Issues #25 & #29(5)) -/
 
 private def isIdentChar (c : Char) : Bool :=
-  c.isAlphanum || c == '_' || c == '\''
-
-private def isQualIdentChar (c : Char) : Bool :=
-  isIdentChar c || c == '.' || c == '?'
+  c.isAlphanum || c == '_'
 
 /-- Split a source string into 0-indexed lines. -/
 def splitLines (src : String) : Array String :=
   (src.splitOn "\n").toArray
 
-/-- Extract the identifier (or qualified `Mod.name` / hole `?h`) under 0-based `pos`. -/
+/-- A cursor-selectable name span (identifier, dot-qualified `Mod.name`, or named hole `?h`)
+    extracted directly from a `V2` lexer token stream on a single line. -/
+structure LineIdentSpan where
+  text : String
+  startCol : Nat  -- 0-based inclusive column
+  endCol : Nat    -- 0-based exclusive column
+  deriving DecidableEq, Repr
+
+/-- Character width of a name-constituent lexer token on a single line. -/
+def identTokWidth : V2TokKind → Nat
+  | .v1 (.ident x) => x.length
+  | .v1 .dot => 1
+  | .question => 1
+  | _ => 0
+
+/-- Collect contiguous `.ident` segments separated by adjacent `.dot` tokens starting at `endCol1`. -/
+def collectQualSegs (acc : List Name) (endCol1 : Nat) : List V2Tok → List Name × Nat × List V2Tok
+  | { kind := .v1 .dot, span := spDot } :: { kind := .v1 (.ident x), span := spId } :: rest =>
+      if spDot.col == endCol1 && spId.col == endCol1 + 1 then
+        collectQualSegs (acc ++ [x]) (spId.col + x.length) rest
+      else
+        (acc, endCol1, { kind := .v1 .dot, span := spDot } :: { kind := .v1 (.ident x), span := spId } :: rest)
+  | rest => (acc, endCol1, rest)
+
+private theorem collectQualSegs_rem_len_le (acc : List Name) (endCol1 : Nat) (ts : List V2Tok) :
+    (collectQualSegs acc endCol1 ts).2.2.length ≤ ts.length := by
+  unfold collectQualSegs
+  split
+  · rename_i spDot x spId rest
+    split
+    · have h := collectQualSegs_rem_len_le (acc ++ [x]) (spId.col + x.length) rest
+      simp only [List.length_cons]
+      omega
+    · exact Nat.le_refl _
+  · exact Nat.le_refl _
+termination_by ts.length
+
+/-- Extract 0-based identifier, dot-qualified name, and `?hole` spans directly from a single line's
+    `V2` token stream (never re-implementing `--` comments or identifier lexing). -/
+def lineIdentSpans (toks : List V2Tok) : List LineIdentSpan :=
+  match toks with
+  | [] => []
+  | { kind := .question, span := spQ } :: { kind := .v1 (.ident x), span := spId } :: rest =>
+      if spQ.col > 0 && spQ.col + 1 == spId.col then
+        { text := "?" ++ String.ofList x
+          startCol := spQ.col - 1
+          endCol := (spId.col - 1) + x.length } :: lineIdentSpans rest
+      else
+        lineIdentSpans ({ kind := .v1 (.ident x), span := spId } :: rest)
+  | { kind := .v1 (.ident x), span := spId } :: rest =>
+      if spId.col > 0 then
+        let res := collectQualSegs [x] (spId.col + x.length) rest
+        { text := String.intercalate "." (res.1.map String.ofList)
+          startCol := spId.col - 1
+          endCol := res.2.1 - 1 } :: lineIdentSpans res.2.2
+      else
+        lineIdentSpans rest
+  | _ :: rest => lineIdentSpans rest
+termination_by toks.length
+decreasing_by
+  all_goals
+    simp_wf
+    try (have h := collectQualSegs_rem_len_le [x] (spId.col + x.length) rest; omega)
+    try omega
+
+/-- Extract the identifier (or qualified `Mod.name` / hole `?h`) under 0-based `pos` directly from
+    `lexV2Chars` on `pos.line`. Words inside `--` comments are discarded by the lexer. -/
 def tokenAtPosition (src : String) (pos : LspPos) : Option String :=
-  let lines := splitLines src
-  match lines[pos.line]? with
+  match (splitLines src)[pos.line]? with
   | none => none
   | some line =>
-      let cs := line.toList.toArray
-      if cs.isEmpty then none
-      else
-        let idx0 := min pos.character (cs.size - 1)
-        let idx :=
-          if isQualIdentChar cs[idx0]! then idx0
-          else if idx0 > 0 && isQualIdentChar cs[idx0 - 1]! then idx0 - 1
-          else cs.size
-        if idx >= cs.size then none
-        else
-          let rec scanLeft (k : Nat) : Nat :=
-            match k with
-            | 0 => 0
-            | k' + 1 => if isQualIdentChar cs[k']! then scanLeft k' else k' + 1
-          let rec scanRight (fuel k : Nat) : Nat :=
-            match fuel with
-            | 0 => k
-            | fuel' + 1 =>
-                if h : k < cs.size then
-                  if isQualIdentChar cs[k] then scanRight fuel' (k + 1) else k
-                else k
-          let lo := scanLeft idx
-          let hi := scanRight (cs.size - idx) idx
-          let slice := (cs.extract lo hi).toList
-          -- Strip trailing/leading dots (e.g. from `foo.{u}` level instantiation)
-          let cleaned := ((slice.dropWhile (· == '.')).reverse.dropWhile (· == '.')).reverse
-          if cleaned.isEmpty then none else some (String.ofList cleaned)
+      match lexV2Chars line.toList with
+      | .error _ => none
+      | .ok toks =>
+          match (lineIdentSpans toks).find? (fun s => s.startCol ≤ pos.character && pos.character < s.endCol) with
+          | some s => some s.text
+          | none => none
+
+private theorem collectQualSegs_mem_rem (acc : List Name) (endCol1 : Nat) (ts : List V2Tok)
+    {t : V2Tok} (ht : t ∈ (collectQualSegs acc endCol1 ts).2.2) : t ∈ ts := by
+  unfold collectQualSegs at ht
+  split at ht
+  · rename_i spDot x spId rest
+    split at ht
+    · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (collectQualSegs_mem_rem _ _ rest ht))
+    · exact ht
+  · exact ht
+termination_by ts.length
+
+private theorem collectQualSegs_covers (acc : List Name) (startCol1 endCol1 : Nat)
+    (hStart : startCol1 > 0) (hLe : startCol1 ≤ endCol1) (ts : List V2Tok)
+    (col : Nat)
+    (hLo : startCol1 - 1 ≤ col)
+    (hHi : col < (collectQualSegs acc endCol1 ts).2.1 - 1) :
+    col < endCol1 - 1 ∨
+    ∃ t ∈ ts,
+      identTokWidth t.kind > 0 ∧
+      t.span.col > 0 ∧
+      t.span.col - 1 ≤ col ∧
+      col < (t.span.col - 1) + identTokWidth t.kind := by
+  unfold collectQualSegs at hHi
+  split at hHi
+  · rename_i spDot x spId rest
+    split at hHi
+    · rename_i hAdj
+      simp only [Bool.and_eq_true, beq_iff_eq] at hAdj
+      obtain ⟨hDotCol, hIdCol⟩ := hAdj
+      have hStep := collectQualSegs_covers (acc ++ [x]) startCol1 (spId.col + x.length) hStart
+        (by omega) rest col hLo hHi
+      cases hStep with
+      | inl hBefore =>
+          by_cases hOld : col < endCol1 - 1
+          · exact Or.inl hOld
+          · right
+            by_cases hOnDot : col = endCol1 - 1
+            · refine ⟨{ kind := .v1 .dot, span := spDot }, List.mem_cons_self .., ?_⟩
+              simp only [identTokWidth]
+              omega
+            · refine ⟨{ kind := .v1 (.ident x), span := spId },
+                List.mem_cons_of_mem _ (List.mem_cons_self ..), ?_⟩
+              simp only [identTokWidth]
+              omega
+      | inr hInRest =>
+          right
+          obtain ⟨t, htMem, htProp⟩ := hInRest
+          exact ⟨t, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ htMem), htProp⟩
+    · exact Or.inl hHi
+  · exact Or.inl hHi
+termination_by ts.length
+
+private theorem lineIdentSpans_covers_tok (toks : List V2Tok) (s : LineIdentSpan)
+    (hs : s ∈ lineIdentSpans toks) (col : Nat)
+    (hLo : s.startCol ≤ col) (hHi : col < s.endCol) :
+    ∃ t ∈ toks,
+      identTokWidth t.kind > 0 ∧
+      t.span.col > 0 ∧
+      t.span.col - 1 ≤ col ∧
+      col < (t.span.col - 1) + identTokWidth t.kind := by
+  unfold lineIdentSpans at hs
+  split at hs
+  · cases hs
+  · rename_i spQ x spId rest
+    split at hs
+    · rename_i hAdj
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hAdj
+      obtain ⟨hQPos, hAdjEq⟩ := hAdj
+      cases List.mem_cons.mp hs with
+      | inl hEq =>
+          subst hEq
+          simp only at hLo hHi
+          by_cases hOnQ : col = spQ.col - 1
+          · refine ⟨{ kind := .question, span := spQ }, List.mem_cons_self .., ?_⟩
+            simp only [identTokWidth]
+            omega
+          · refine ⟨{ kind := .v1 (.ident x), span := spId },
+              List.mem_cons_of_mem _ (List.mem_cons_self ..), ?_⟩
+            simp only [identTokWidth]
+            omega
+      | inr hTail =>
+          obtain ⟨t, htMem, htProp⟩ := lineIdentSpans_covers_tok rest s hTail col hLo hHi
+          exact ⟨t, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ htMem), htProp⟩
+    · obtain ⟨t, htMem, htProp⟩ :=
+        lineIdentSpans_covers_tok ({ kind := .v1 (.ident x), span := spId } :: rest) s hs col hLo hHi
+      exact ⟨t, List.mem_cons_of_mem _ htMem, htProp⟩
+  · rename_i x spId rest
+    split at hs
+    · rename_i hPos
+      cases List.mem_cons.mp hs with
+      | inl hEq =>
+          subst hEq
+          simp only at hLo hHi
+          have hCov := collectQualSegs_covers [x] spId.col (spId.col + x.length) hPos
+            (by omega) rest col hLo hHi
+          cases hCov with
+          | inl hFirst =>
+              refine ⟨{ kind := .v1 (.ident x), span := spId }, List.mem_cons_self .., ?_⟩
+              simp only [identTokWidth]
+              omega
+          | inr hLater =>
+              obtain ⟨t, htMem, htProp⟩ := hLater
+              exact ⟨t, List.mem_cons_of_mem _ htMem, htProp⟩
+      | inr hTail =>
+          obtain ⟨t, htMem, htProp⟩ :=
+            lineIdentSpans_covers_tok (collectQualSegs [x] (spId.col + x.length) rest).2.2 s hTail col hLo hHi
+          exact ⟨t, List.mem_cons_of_mem _ (collectQualSegs_mem_rem _ _ rest htMem), htProp⟩
+    · obtain ⟨t, htMem, htProp⟩ := lineIdentSpans_covers_tok rest s hs col hLo hHi
+      exact ⟨t, List.mem_cons_of_mem _ htMem, htProp⟩
+  · rename_i hd rest _ _
+    obtain ⟨t, htMem, htProp⟩ := lineIdentSpans_covers_tok rest s hs col hLo hHi
+    exact ⟨t, List.mem_cons_of_mem _ htMem, htProp⟩
+termination_by toks.length
+decreasing_by
+  all_goals
+    simp_wf
+    subst_vars
+    simp only [List.length_cons]
+    try exact Nat.lt_succ_of_le (collectQualSegs_rem_len_le _ _ _)
+    try omega
+
+/-- Every result of `tokenAtPosition src pos` comes from `lexV2Chars` on `pos.line`: it equals
+    `s.text` for a span `s ∈ lineIdentSpans toks`, and `pos.character` lies strictly inside a
+    name-constituent lexer token (`ident`, `.`, or `?`) produced by `lexV2Chars` (never inside a
+    `--` comment). Issues #25, #29(5). -/
+theorem tokenAtPosition_from_lex (src : String) (pos : LspPos) (tok : String)
+    (h : tokenAtPosition src pos = some tok) :
+    ∃ line toks s t,
+      (splitLines src)[pos.line]? = some line ∧
+      lexV2Chars line.toList = .ok toks ∧
+      s ∈ lineIdentSpans toks ∧
+      s.text = tok ∧
+      t ∈ toks ∧
+      identTokWidth t.kind > 0 ∧
+      t.span.col > 0 ∧
+      t.span.col - 1 ≤ pos.character ∧
+      pos.character < (t.span.col - 1) + identTokWidth t.kind := by
+  unfold tokenAtPosition at h
+  cases hLine : (splitLines src)[pos.line]? with
+  | none => rw [hLine] at h; cases h
+  | some line =>
+      rw [hLine] at h; dsimp only at h
+      cases hLex : lexV2Chars line.toList with
+      | error e => rw [hLex] at h; cases h
+      | ok toks =>
+          rw [hLex] at h; dsimp only at h
+          cases hFind : (lineIdentSpans toks).find?
+              (fun s => s.startCol ≤ pos.character && pos.character < s.endCol) with
+          | none => rw [hFind] at h; cases h
+          | some s =>
+              rw [hFind] at h
+              injection h with hTok
+              have hsMem : s ∈ lineIdentSpans toks := List.mem_of_find?_eq_some hFind
+              have hsPred := List.find?_some hFind
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hsPred
+              obtain ⟨t, htMem, htW, htPos, htLo, htHi⟩ :=
+                lineIdentSpans_covers_tok toks s hsMem pos.character hsPred.1 hsPred.2
+              exact ⟨line, toks, s, t, rfl, hLex, hsMem, hTok, htMem, htW, htPos, htLo, htHi⟩
 
 /-- Parse a cursor token into `(qualMod?, name)` (e.g., `"V2.Prelude.ua"` → `(some "V2.Prelude", "ua")`). -/
 def splitQualToken (tok : String) : Option String × String :=

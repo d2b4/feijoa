@@ -200,6 +200,32 @@ private def hexDigitVal (c : Char) : Option Nat :=
   else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
   else none
 
+private def hexUpperChar (n : Nat) : Char :=
+  match n with
+  | 0 => '0' | 1 => '1' | 2 => '2' | 3 => '3' | 4 => '4'
+  | 5 => '5' | 6 => '6' | 7 => '7' | 8 => '8' | 9 => '9'
+  | 10 => 'A' | 11 => 'B' | 12 => 'C' | 13 => 'D' | 14 => 'E' | 15 => 'F'
+  | _ => '0'
+
+/-- RFC 3986 unreserved bytes (`A-Za-z0-9-._~`) plus path separator `'/'` (matching `Path.as_uri()`). -/
+private def isUriPathSafeByte (b : UInt8) : Bool :=
+  let n := b.toNat
+  (65 ≤ n && n ≤ 90) || (97 ≤ n && n ≤ 122) || (48 ≤ n && n ≤ 57) ||
+  n == 45 || n == 46 || n == 47 || n == 95 || n == 126
+
+/-- Percent-encode a sequence of UTF-8 bytes for a `file://` URI path. -/
+def percentEncodeByteList : List UInt8 → List Char
+  | [] => []
+  | b :: bs =>
+      if isUriPathSafeByte b then
+        Char.ofNat b.toNat :: percentEncodeByteList bs
+      else
+        '%' :: hexUpperChar (b.toNat / 16) :: hexUpperChar (b.toNat % 16) :: percentEncodeByteList bs
+
+/-- Percent-encode a filesystem path string as UTF-8 bytes per RFC 3986. -/
+def percentEncodePath (s : String) : String :=
+  String.ofList (percentEncodeByteList s.toUTF8.data.toList)
+
 private def percentDecodeChars : List Char → List Char
   | '%' :: h1 :: h2 :: rest =>
       match hexDigitVal h1, hexDigitVal h2 with
@@ -211,34 +237,161 @@ private def percentDecodeChars : List Char → List Char
 /-- The bytes a percent-encoded string stands for: each `%XX` escape is one byte, and every other
     character stands for its own UTF-8 bytes. A malformed escape is kept as written. -/
 private def percentDecodeBytes : List Char → ByteArray → ByteArray
-  | '%' :: h1 :: h2 :: rest, acc =>
-      match hexDigitVal h1, hexDigitVal h2 with
-      | some a, some b => percentDecodeBytes rest (acc.push (UInt8.ofNat (a * 16 + b)))
-      | _, _ => percentDecodeBytes (h1 :: h2 :: rest) (acc.append "%".toUTF8)
-  | c :: rest, acc => percentDecodeBytes rest (acc.append (String.singleton c).toUTF8)
   | [], acc => acc
+  | c :: rest, acc =>
+      if c == '%' then
+        match rest with
+        | h1 :: h2 :: rest' =>
+            match hexDigitVal h1, hexDigitVal h2 with
+            | some a, some b => percentDecodeBytes rest' (acc.push (UInt8.ofNat (a * 16 + b)))
+            | _, _ => percentDecodeBytes (h1 :: h2 :: rest') (acc.append "%".toUTF8)
+        | rest => percentDecodeBytes rest (acc.append "%".toUTF8)
+      else
+        percentDecodeBytes rest (acc.append (String.singleton c).toUTF8)
+
+private def percentDecodeList (cs : List Char) : String :=
+  match String.fromUTF8? (percentDecodeBytes cs ByteArray.empty) with
+  | some t => t
+  | none => String.ofList (percentDecodeChars cs)
 
 /-- Decode a percent-encoded string as UTF-8 (RFC 3986), so `caf%C3%A9` is `café`. Escapes that
     do not form valid UTF-8 fall back to one character per escape, as before (PR #1 final review:
     every escape was decoded as one Latin-1 character, so a non-ASCII path never matched). -/
 def percentDecode (s : String) : String :=
-  match String.fromUTF8? (percentDecodeBytes s.toList ByteArray.empty) with
-  | some t => t
-  | none => String.ofList (percentDecodeChars s.toList)
+  percentDecodeList s.toList
 
 /-- Convert a `file://` URI into a local `System.FilePath`. -/
 def uriToFilePath (uri : String) : System.FilePath :=
   let stripped :=
-    if uri.startsWith "file://" then
-      (uri.drop 7).toString
-    else uri
-  System.FilePath.mk (percentDecode stripped)
+    match uri.toList with
+    | 'f' :: 'i' :: 'l' :: 'e' :: ':' :: '/' :: '/' :: rest => rest
+    | cs => cs
+  System.FilePath.mk (percentDecodeList stripped)
 
-/-- Convert a local `System.FilePath` into a `file://` URI. -/
+/-- Convert a local `System.FilePath` into an RFC 3986 percent-encoded `file://` URI. -/
 def filePathToUri (p : System.FilePath) : String :=
   let s := p.toString
-  if s.startsWith "file://" then s
-  else if s.startsWith "/" then s!"file://{s}"
-  else s!"file:///{s}"
+  if s.startsWith "/" then "file://" ++ percentEncodePath s
+  else if s.startsWith "file://" then s
+  else "file:///" ++ percentEncodePath s
+
+/-! ## 6. URI Round-Trip Proofs (Issues #24, #29(1)) -/
+
+private theorem hexDigitVal_hexUpperChar {n : Nat} (hn : n < 16) :
+    hexDigitVal (hexUpperChar n) = some n := by
+  match n with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => decide
+  | n + 16 => omega
+
+private theorem isUriPathSafeByte_props {b : UInt8} (h : isUriPathSafeByte b = true) :
+    b.toNat < 128 ∧ Char.ofNat b.toNat ≠ '%' := by
+  unfold isUriPathSafeByte at h
+  have hlt : b.toNat < 128 := by
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+    omega
+  have hne : b.toNat ≠ 37 := by
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+    omega
+  refine ⟨hlt, ?_⟩
+  intro heq
+  have hval : (Char.ofNat b.toNat).toNat = '%'.toNat := congrArg Char.toNat heq
+  have hvalid : Nat.isValidChar b.toNat := Or.inl (by omega)
+  simp only [Char.ofNat, hvalid, ↓reduceDIte, Char.toNat] at hval
+  exact hne hval
+
+private theorem singleton_toUTF8_ascii {b : UInt8} (hb : b.toNat < 128) :
+    (String.singleton (Char.ofNat b.toNat)).toUTF8 = ByteArray.mk #[b] := by
+  have hvalid : Nat.isValidChar b.toNat := Or.inl (by omega)
+  have hcn : (Char.ofNat b.toNat).val.toNat = b.toNat := by
+    simp only [Char.ofNat, hvalid, ↓reduceDIte, Char.ofNatAux]
+    rfl
+  have hle : b.toNat ≤ 0x7f := by omega
+  simp only [String.toUTF8, String.toByteArray_singleton, List.utf8Encode,
+    String.utf8EncodeChar, hcn, hle, ↓reduceIte, List.flatMap_cons, List.flatMap_nil,
+    List.append_nil, List.toByteArray]
+  apply ByteArray.ext
+  have hpu : (List.toByteArray.loop [UInt8.ofNat b.toNat] ByteArray.empty).data = #[UInt8.ofNat b.toNat] := rfl
+  rw [hpu]
+  simp [UInt8.ofNat_toNat]
+
+private theorem byteArray_append_singleton (acc : ByteArray) (b : UInt8) :
+    acc.append (ByteArray.mk #[b]) = acc.push b := by
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  simp [ByteArray.append, ByteArray.push]
+
+private theorem byteArray_push_append (acc : ByteArray) (b : UInt8) (bs : List UInt8) :
+    (acc.push b) ++ ByteArray.mk bs.toArray = acc ++ ByteArray.mk (b :: bs).toArray := by
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  simp [ByteArray.push]
+
+private theorem byteArray_append_empty (acc : ByteArray) :
+    acc ++ ByteArray.mk (#[] : Array UInt8) = acc := by
+  apply ByteArray.ext
+  simp
+
+private theorem byteArray_empty_append (ba : ByteArray) :
+    ByteArray.empty ++ ba = ba := by
+  apply ByteArray.ext
+  apply Array.toList_inj.mp
+  simp
+
+private theorem percentDecodeBytes_percentEncodeByteList (bs : List UInt8) (acc : ByteArray) :
+    percentDecodeBytes (percentEncodeByteList bs) acc = acc ++ ByteArray.mk bs.toArray := by
+  induction bs generalizing acc with
+  | nil =>
+      simp only [percentEncodeByteList, percentDecodeBytes]
+      exact (byteArray_append_empty acc).symm
+  | cons b bs ih =>
+      unfold percentEncodeByteList
+      cases hSafe : isUriPathSafeByte b with
+      | true =>
+          simp only [↓reduceIte]
+          obtain ⟨hbLt, hNePct⟩ := isUriPathSafeByte_props hSafe
+          have hBeq : (Char.ofNat b.toNat == '%') = false := beq_false_of_ne hNePct
+          unfold percentDecodeBytes
+          simp only [hBeq, Bool.false_eq_true, ↓reduceIte]
+          rw [singleton_toUTF8_ascii hbLt, byteArray_append_singleton, ih]
+          exact byteArray_push_append acc b bs
+      | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          unfold percentDecodeBytes
+          simp only [beq_self_eq_true, ↓reduceIte]
+          have hHi : b.toNat / 16 < 16 := by
+            have := b.toNat_lt
+            omega
+          have hLo : b.toNat % 16 < 16 := Nat.mod_lt _ (by omega)
+          rw [hexDigitVal_hexUpperChar hHi, hexDigitVal_hexUpperChar hLo]
+          dsimp only
+          have hRecomp : UInt8.ofNat (b.toNat / 16 * 16 + b.toNat % 16) = b := by
+            have hdiv : b.toNat / 16 * 16 + b.toNat % 16 = b.toNat := by omega
+            rw [hdiv, UInt8.ofNat_toNat]
+          rw [hRecomp, ih]
+          exact byteArray_push_append acc b bs
+
+/-- `percentDecode` is a left inverse to `percentEncodePath` for every UTF-8 string. -/
+theorem percentDecode_percentEncodePath (s : String) :
+    percentDecode (percentEncodePath s) = s := by
+  unfold percentDecode percentDecodeList percentEncodePath
+  rw [String.toList_ofList, percentDecodeBytes_percentEncodeByteList, byteArray_empty_append]
+  have hBa : ByteArray.mk s.toUTF8.data.toList.toArray = s.toUTF8 := by
+    apply ByteArray.ext
+    simp
+  rw [hBa]
+  simp [String.fromUTF8?, String.toUTF8, String.fromUTF8, s.isValidUTF8]
+
+/-- `uriToFilePath` is a left inverse to `filePathToUri` for every absolute POSIX path. -/
+theorem uriToFilePath_filePathToUri (p : System.FilePath)
+    (hAbs : p.toString.startsWith "/" = true) :
+    uriToFilePath (filePathToUri p) = p := by
+  unfold filePathToUri uriToFilePath
+  simp only [hAbs, ↓reduceIte, String.toList_append]
+  have hPref : "file://".toList = ['f', 'i', 'l', 'e', ':', '/', '/'] := rfl
+  rw [hPref]
+  change System.FilePath.mk (percentDecodeList (percentEncodePath p.toString).toList) = p
+  have hDec : percentDecodeList (percentEncodePath p.toString).toList = p.toString :=
+    percentDecode_percentEncodePath p.toString
+  rw [hDec]
 
 end Feijoa.LSP

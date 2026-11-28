@@ -51,6 +51,12 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.extractV2FromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
+    # LSP String/UTF-8 boundary theorems (Issues #24, #25, #29)
+    "Feijoa.LSP.percentDecode_percentEncodePath",
+    "Feijoa.LSP.uriToFilePath_filePathToUri",
+    "Feijoa.LSP.tokenAtPosition_from_lex",
+    "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
+    "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
 }
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
@@ -172,6 +178,12 @@ REQUIRED_THEOREMS = {
     "Feijoa.Bridge.extractWith_semantic_adequacy",
     "Feijoa.Bridge.extractV2CharModules_semantic_adequacy",
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
+    # LSP URI, cursor-token & module-header boundary theorems (Issues #24, #25, #29)
+    "Feijoa.LSP.percentDecode_percentEncodePath",
+    "Feijoa.LSP.uriToFilePath_filePathToUri",
+    "Feijoa.LSP.tokenAtPosition_from_lex",
+    "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
+    "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

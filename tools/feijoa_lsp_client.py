@@ -68,9 +68,20 @@ def default_roots_and_fallback(
 
 
 def find_feijoa_binary(explicit: Optional[str] = None) -> str:
+    if explicit is not None:
+        if explicit and os.path.isfile(explicit) and os.access(explicit, os.X_OK):
+            return os.path.abspath(explicit)
+        raise FileNotFoundError(
+            f"explicit --bin is not an executable file: {explicit}"
+        )
+    env_bin = os.environ.get("FEIJOA_BIN")
+    if env_bin:
+        if os.path.isfile(env_bin) and os.access(env_bin, os.X_OK):
+            return os.path.abspath(env_bin)
+        raise FileNotFoundError(
+            f"FEIJOA_BIN is not an executable file: {env_bin}"
+        )
     candidates: List[Optional[str]] = [
-        explicit,
-        os.environ.get("FEIJOA_BIN"),
         str(repo_root_from_tools() / ".lake" / "build" / "bin" / "feijoa"),
         shutil.which("feijoa"),
     ]

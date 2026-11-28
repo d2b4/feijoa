@@ -1208,4 +1208,51 @@ example :
 #print axioms Feijoa.Bridge.extractV2CharModules_semantic_adequacy
 #print axioms Feijoa.Bridge.extractV2FromFiles_semantic_adequacy
 
+/-! ## LSP Protocol, Cursor Lexing & Module-Header Specifications (Issues #24, #25, #29) -/
+
+example :
+    ∀ (s : String),
+      Feijoa.LSP.percentDecode (Feijoa.LSP.percentEncodePath s) = s :=
+  @Feijoa.LSP.percentDecode_percentEncodePath
+
+example :
+    ∀ (p : System.FilePath),
+      p.toString.startsWith "/" = true →
+      Feijoa.LSP.uriToFilePath (Feijoa.LSP.filePathToUri p) = p :=
+  @Feijoa.LSP.uriToFilePath_filePathToUri
+
+example :
+    ∀ (src : String) (pos : Feijoa.LSP.LspPos) (tok : String),
+      Feijoa.LSP.tokenAtPosition src pos = some tok →
+      ∃ line toks s t,
+        (Feijoa.LSP.splitLines src)[pos.line]? = some line ∧
+        Feijoa.Frontend.V2.lexV2Chars line.toList = .ok toks ∧
+        s ∈ Feijoa.LSP.lineIdentSpans toks ∧
+        s.text = tok ∧
+        t ∈ toks ∧
+        Feijoa.LSP.identTokWidth t.kind > 0 ∧
+        t.span.col > 0 ∧
+        t.span.col - 1 ≤ pos.character ∧
+        pos.character < (t.span.col - 1) + Feijoa.LSP.identTokWidth t.kind :=
+  @Feijoa.LSP.tokenAtPosition_from_lex
+
+example :
+    ∀ (src : String) (m : Feijoa.Frontend.V2.V2Module),
+      Feijoa.Frontend.V2.parseV2Chars src.toList = .ok m →
+      Feijoa.LSP.extractModulePathQuick src = none ∨
+      Feijoa.LSP.extractModulePathQuick src = some (Feijoa.CLI.modNameToPath m.name) :=
+  @Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars
+
+example :
+    ∀ (src : String) (m : Feijoa.Frontend.V2.V2Module),
+      Feijoa.Frontend.V2.parseV2Chars src.toList = .ok m →
+      Feijoa.LSP.headerModulePath src = some (Feijoa.CLI.modNameToPath m.name) :=
+  @Feijoa.LSP.headerModulePath_agrees_parseV2Chars
+
+#print axioms Feijoa.LSP.percentDecode_percentEncodePath
+#print axioms Feijoa.LSP.uriToFilePath_filePathToUri
+#print axioms Feijoa.LSP.tokenAtPosition_from_lex
+#print axioms Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars
+#print axioms Feijoa.LSP.headerModulePath_agrees_parseV2Chars
+
 end Feijoa.Audit
