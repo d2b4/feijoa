@@ -1,0 +1,17 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Relations
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Relations
+
+import Foundations.Relations
+
+def Reflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.Reflexive.{u, v}
+
+def Symmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.Symmetric.{u, v}
+
+def Transitive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.Transitive.{u, v}
+
+def AntiSymmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.AntiSymmetric.{u, v}

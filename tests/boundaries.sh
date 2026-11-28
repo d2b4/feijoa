@@ -869,4 +869,114 @@ rw = subprocess.run([feijoa, "check", "--json", str(w128)], capture_output=True,
 assert rw.returncode == 0, ("W128 check", rw.returncode, rw.stderr)
 PY
 
+echo "  -> [Issue #30] Unified import resolution: LSP/batch parity on all 3 former differences + feijoa resolve"
+u30="$scratch/u30"
+mkdir -p "$u30/dirA" "$u30/dirB" "$u30/root_hdrless/Q" "$u30/root_decoy" "$u30/root_a/Q" "$u30/root_b/Q" "$u30/work_hdrless" "$u30/work_decoy"
+printf 'module Helper\n\ndef val : Nat := zero\n' > "$u30/dirA/Helper.fj"
+printf 'module ClientA\n\nimport Helper\n\ndef x : Nat := Helper.val\n' > "$u30/dirA/ClientA.fj"
+printf 'module ClientB\n\nimport Helper\n\ndef y : Nat := Helper.val\n' > "$u30/dirB/ClientB.fj"
+printf 'def broken_no_header : Nat := zero\n' > "$u30/root_hdrless/Q/Broken.fj"
+printf 'module UseBroken\n\nimport Q.Broken\n\ndef z : Nat := zero\n' > "$u30/work_hdrless/UseBroken.fj"
+printf 'module Other.Base\n\ndef v : Nat := zero\n' > "$u30/root_decoy/Base.fj"
+printf 'module UseDecoy\n\nimport Lib.Base\n\ndef z : Nat := zero\n' > "$u30/work_decoy/UseDecoy.fj"
+printf 'module Q.Dep\n\ndef v : Nat := zero\n' > "$u30/root_a/Q/Dep.fj"
+printf 'module Q.Dep\n\ndef v : Nat := succ zero\n' > "$u30/root_b/Q/Dep.fj"
+
+# Difference 1: batch rejects dirB/ClientB with MISSING_MODULE; LSP must too even after opening dirA/Helper + dirA/ClientA.
+expect_code 1 MISSING_MODULE "Issue #30 diff 1 batch baseline" -- check --json "$u30/dirB/ClientB.fj"
+# Difference 2: batch reports parse error on headerless root candidate Q/Broken.fj (NOT MISSING_MODULE).
+expect_code 1 SYNTAX_ERROR "Issue #30 diff 2 batch baseline" -- check --json --root "$u30/root_hdrless" "$u30/work_hdrless/UseBroken.fj"
+# Difference 3: batch reports MODULE_NAME_MISMATCH on root decoy Base.fj (NOT MISSING_MODULE).
+expect_code 1 MODULE_NAME_MISMATCH "Issue #30 diff 3 batch baseline" -- check --json --root "$u30/root_decoy" "$u30/work_decoy/UseDecoy.fj"
+
+python3 - "$feijoa_bin" "$u30" <<'PY' || fail "Issue #30 LSP/batch parity or feijoa resolve failed"
+import json, pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, u30_str = sys.argv[1], sys.argv[2]
+u30 = pathlib.Path(u30_str)
+
+# 1. Former difference #1 eliminated: Helper beside dirA/ClientA MUST NOT leak to dirB/ClientB in one LSP session.
+empty_root = u30 / "empty_root"
+empty_root.mkdir()
+s1 = FeijoaLspSession(root_dir=empty_root, feijoa_bin=feijoa)
+try:
+    r_helper = s1.check(str(u30 / "dirA" / "Helper.fj"))
+    assert r_helper["ok"], ("Helper.fj", r_helper)
+    r_a = s1.check(str(u30 / "dirA" / "ClientA.fj"))
+    assert r_a["ok"], ("ClientA.fj", r_a)
+    r_b = s1.check(str(u30 / "dirB" / "ClientB.fj"))
+    assert not r_b["ok"], ("ClientB.fj must fail", r_b)
+    codes_b = [d.get("code") for d in r_b["diagnostics"]]
+    assert "MISSING_MODULE" in codes_b, ("ClientB must get MISSING_MODULE, not dirA's Helper", r_b)
+finally:
+    s1.close()
+
+# 2. Former difference #2 eliminated: headerless root candidate Q/Broken.fj gives SYNTAX_ERROR in LSP (not MISSING_MODULE).
+s2 = FeijoaLspSession(root_dir=u30 / "root_hdrless", feijoa_bin=feijoa)
+try:
+    r_brk = s2.check(str(u30 / "work_hdrless" / "UseBroken.fj"))
+    assert not r_brk["ok"], ("UseBroken must fail", r_brk)
+    codes_brk = [d.get("code") for d in r_brk["diagnostics"]]
+    assert "SYNTAX_ERROR" in codes_brk, ("UseBroken must report SYNTAX_ERROR like batch", r_brk)
+finally:
+    s2.close()
+
+# 3. Former difference #3 eliminated: wrong-header root decoy Base.fj gives MODULE_NAME_MISMATCH in LSP (not MISSING_MODULE).
+s3 = FeijoaLspSession(root_dir=u30 / "root_decoy", feijoa_bin=feijoa)
+try:
+    r_dec = s3.check(str(u30 / "work_decoy" / "UseDecoy.fj"))
+    assert not r_dec["ok"], ("UseDecoy must fail", r_dec)
+    codes_dec = [d.get("code") for d in r_dec["diagnostics"]]
+    assert "MODULE_NAME_MISMATCH" in codes_dec, ("UseDecoy must report MODULE_NAME_MISMATCH like batch", r_dec)
+finally:
+    s3.close()
+
+# 4. `feijoa resolve` CLI: offered, non_offer_fallback, missing, ambiguous, --defaults, and usage errors.
+r_off = subprocess.run(
+    [feijoa, "resolve", "--root", str(u30 / "root_a"), "--module", "Q.Dep", "--json"],
+    capture_output=True, text=True,
+)
+assert r_off.returncode == 0, (r_off.returncode, r_off.stdout, r_off.stderr)
+d_off = json.loads(r_off.stdout)
+assert d_off["status"] == "offered" and d_off["path"].endswith("root_a/Q/Dep.fj") and d_off["readable"] is True, d_off
+
+r_nof = subprocess.run(
+    [feijoa, "resolve", "--root", str(u30 / "root_decoy"), "--module", "Lib.Base", "--json"],
+    capture_output=True, text=True,
+)
+assert r_nof.returncode == 0, (r_nof.returncode, r_nof.stdout, r_nof.stderr)
+d_nof = json.loads(r_nof.stdout)
+assert d_nof["status"] == "non_offer_fallback" and d_nof["path"].endswith("root_decoy/Base.fj"), d_nof
+
+r_miss = subprocess.run(
+    [feijoa, "resolve", "--root", str(empty_root), "--module", "No.Such", "--json"],
+    capture_output=True, text=True,
+)
+assert r_miss.returncode == 1, (r_miss.returncode, r_miss.stdout, r_miss.stderr)
+d_miss = json.loads(r_miss.stdout)
+assert d_miss["status"] == "missing", d_miss
+
+r_amb = subprocess.run(
+    [feijoa, "resolve", "--root", str(u30 / "root_a"), "--root", str(u30 / "root_b"), "--module", "Q.Dep", "--json"],
+    capture_output=True, text=True,
+)
+assert r_amb.returncode == 1, (r_amb.returncode, r_amb.stdout, r_amb.stderr)
+d_amb = json.loads(r_amb.stderr)
+assert d_amb.get("code") == "AMBIGUOUS_MODULE", d_amb
+
+r_def = subprocess.run(
+    [feijoa, "resolve", "--defaults", "--file", "examples/v2/NatList.fj", "--json"],
+    capture_output=True, text=True,
+)
+assert r_def.returncode == 0, (r_def.returncode, r_def.stdout, r_def.stderr)
+d_def = json.loads(r_def.stdout)
+assert d_def["roots"] == [str(pathlib.Path("lib").resolve())], d_def
+assert d_def["fallbackDir"] == str(pathlib.Path("examples/v2").resolve()), d_def
+
+r_bad = subprocess.run([feijoa, "resolve", "--defaults", "--module", "Q.Dep", "--json"], capture_output=True, text=True)
+assert r_bad.returncode == 2 and json.loads(r_bad.stderr).get("code") == "USAGE_ERROR", (r_bad.returncode, r_bad.stderr)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

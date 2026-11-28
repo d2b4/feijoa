@@ -195,6 +195,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.zonkLvl_mono",
     "Feijoa.Frontend.V2.zonk_mono",
     "Feijoa.Frontend.V2.eWhnf_mono",
+    # Unified import resolution specifications (Issue #30)
+    "Feijoa.CLI.dirOffer_spec",
+    "Feijoa.CLI.resolveImport_ambiguous_iff",
+    "Feijoa.CLI.resolveImport_root_order_indep",
+    "Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
@@ -647,10 +652,10 @@ if errors:
 
 print(f"    OK: Audited {len(md_files)} Markdown files (0 dead links, 0 broken anchors)")
 PY
-PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py
-echo "    OK: Python bridge scripts syntax-checked (tools/*.py)"
-# The library gate (scripts/verify-lib.sh) checks lib/ separately; its self-test runs here so the
-# gate keeps failing for the right reasons as the front end changes (PLAN.md Phase 12, M12.1).
+PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py scripts/verify_lib.py
+echo "    OK: Python scripts syntax-checked (tools/*.py, scripts/verify_lib.py)"
+# The library gate (scripts/verify_lib.py via scripts/verify-lib.sh) checks lib/ separately; its
+# self-test runs here so the gate keeps failing for the right reasons as the front end changes (M12.1).
 bash scripts/verify-lib.sh --self-test
 
 echo "ALL VERIFICATION GATES PASSED."

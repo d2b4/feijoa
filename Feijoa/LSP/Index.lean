@@ -287,21 +287,25 @@ decreasing_by
     try omega
 
 /-- Every result of `tokenAtPosition src pos` comes from `lexV2Chars` on `pos.line`: it equals
-    `s.text` for a span `s ∈ lineIdentSpans toks`, and `pos.character` lies strictly inside a
-    name-constituent lexer token (`ident`, `.`, or `?`) produced by `lexV2Chars` (never inside a
-    `--` comment). Issues #25, #29(5). -/
+    `s.text` for a span `s ∈ lineIdentSpans toks` that strictly covers `pos.character`
+    (`s.startCol ≤ pos.character < s.endCol`), and every column of `[s.startCol, s.endCol)`
+    (in particular `pos.character`) lies inside a name-constituent lexer token (`ident`, `.`,
+    or `?`) produced by `lexV2Chars` (never inside a `--` comment). Issues #25, #29(5), #37. -/
 theorem tokenAtPosition_from_lex (src : String) (pos : LspPos) (tok : String)
     (h : tokenAtPosition src pos = some tok) :
-    ∃ line toks s t,
+    ∃ line toks s,
       (splitLines src)[pos.line]? = some line ∧
       lexV2Chars line.toList = .ok toks ∧
       s ∈ lineIdentSpans toks ∧
       s.text = tok ∧
-      t ∈ toks ∧
-      identTokWidth t.kind > 0 ∧
-      t.span.col > 0 ∧
-      t.span.col - 1 ≤ pos.character ∧
-      pos.character < (t.span.col - 1) + identTokWidth t.kind := by
+      s.startCol ≤ pos.character ∧
+      pos.character < s.endCol ∧
+      (∀ col, s.startCol ≤ col → col < s.endCol →
+        ∃ t ∈ toks,
+          identTokWidth t.kind > 0 ∧
+          t.span.col > 0 ∧
+          t.span.col - 1 ≤ col ∧
+          col < (t.span.col - 1) + identTokWidth t.kind) := by
   unfold tokenAtPosition at h
   cases hLine : (splitLines src)[pos.line]? with
   | none => rw [hLine] at h; cases h
@@ -320,9 +324,8 @@ theorem tokenAtPosition_from_lex (src : String) (pos : LspPos) (tok : String)
               have hsMem : s ∈ lineIdentSpans toks := List.mem_of_find?_eq_some hFind
               have hsPred := List.find?_some hFind
               simp only [Bool.and_eq_true, decide_eq_true_eq] at hsPred
-              obtain ⟨t, htMem, htW, htPos, htLo, htHi⟩ :=
-                lineIdentSpans_covers_tok toks s hsMem pos.character hsPred.1 hsPred.2
-              exact ⟨line, toks, s, t, rfl, hLex, hsMem, hTok, htMem, htW, htPos, htLo, htHi⟩
+              exact ⟨line, toks, s, rfl, hLex, hsMem, hTok, hsPred.1, hsPred.2,
+                fun col hLo hHi => lineIdentSpans_covers_tok toks s hsMem col hLo hHi⟩
 
 /-- Parse a cursor token into `(qualMod?, name)` (e.g., `"V2.Prelude.ua"` → `(some "V2.Prelude", "ua")`). -/
 def splitQualToken (tok : String) : Option String × String :=

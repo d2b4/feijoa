@@ -117,12 +117,13 @@ structure ServerState where
   modPrefixCache : List ModPrefixEntry := []
   declPrefixCache : List DeclPrefixEntry := []
   lastStats : AnalysisStats := {}
-  /-- The modules a `--root` offers, each with the URIs known to name the root's file: the URI of
-      its resolved path, and any URI a client opened that resolves to the same file (through a
-      symlink, or written differently; `runLspServer` adds those). Another file that imports such
-      a module gets the root's file, as in batch `check`; an open buffer replaces it only when it
-      is that file (PR #1 reviews). -/
-  rootPins : List (ModulePath × List String) := []
+  /-- When `true` (set by `runLspServer`), imports are resolved per-document via the unified
+      `Feijoa.CLI.resolveImport` IO adapter into `disk` before calling `handleMessage`, so open
+      documents in other directories never leak across documents and every batch rule
+      (`AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, unreadable/headerless candidate) applies
+      identically. When `false` (default for pure in-memory unit tests), `openDocs`/`lastGood`
+      serve imports directly. -/
+  useDiskResolution : Bool := false
 
 def initServerState (fuel : Nat := 1024) : ServerState :=
   { fuel := fuel }
@@ -159,49 +160,45 @@ private def findOpenDoc (st : ServerState) (uri : String) : Option OpenDoc :=
 private def findLastGood (st : ServerState) (m : ModName) : Option GoodModSnapshot :=
   st.lastGood.find? (fun g => modNameEq g.mod m)
 
-/-- Whether the document at `uri` may stand in for module `mp` when another file imports it: for
-    a module a root offers, only the root's own file may (one of its pinned URIs, or the same path
-    once decoded, since clients percent-encode URIs and the server's scan does not); for any other
-    module, any open buffer that declares it. -/
-def openDocMayServe (st : ServerState) (mp : ModulePath) (uri : String) : Bool :=
-  match st.rootPins.find? (·.1 == mp) with
-  | some (_, pinned) => pinned.any (fun p => p == uri || uriToFilePath p == uriToFilePath uri)
-  | none => true
-
 private def lookupUriForMod (disk : WorkspaceDiskMap) (st : ServerState) (m : ModName) : String :=
-  match st.openDocs.find? (fun d => d.modName?.any (modNameEq · m) &&
-      openDocMayServe st (modNameToPath m) d.uri) with
-  | some od => od.uri
-  | none =>
-      match disk (modNameToPath m) with
-      | some (u, _) => u
-      | none =>
-          match findLastGood st m with
-          | some g => g.uri
-          | none => ""
+  if st.useDiskResolution then
+    match disk (modNameToPath m) with
+    | some (u, _) => u
+    | none => ""
+  else
+    match st.openDocs.find? (fun d => d.modName?.any (modNameEq · m)) with
+    | some od => od.uri
+    | none =>
+        match disk (modNameToPath m) with
+        | some (u, _) => u
+        | none =>
+            match findLastGood st m with
+            | some g => g.uri
+            | none => ""
 
 /-- Build the effective `ModulePath → Option String` map for checking `curMod`:
     - `curMod` always uses its exact live buffer `curText`.
-    - Any other imported module uses its open buffer if healthy, or falls back to
-      its `lastGood` snapshot when the open buffer currently has an incomplete/broken edit,
-      or falls back to workspace disk files. -/
+    - When `st.useDiskResolution = true` (`runLspServer`), every imported module comes strictly
+      from the per-document resolved `disk` map produced by `Feijoa.CLI.resolveImport` (with
+      realPath-keyed live buffer / `lastGood` overlay).
+    - When `st.useDiskResolution = false` (pure in-memory unit tests), imported modules consult
+      `openDocs`, `lastGood`, and `disk`. -/
 private def buildEffectiveFiles (disk : WorkspaceDiskMap) (st : ServerState)
     (curModPath : ModulePath) (curText : String) : ModulePath → Option String :=
   fun mp =>
     if mp == curModPath then
       some curText
+    else if st.useDiskResolution then
+      (disk mp).map Prod.snd
     else
-      match st.openDocs.find? (fun d => d.modName?.map modNameToPath == some mp &&
-          openDocMayServe st mp d.uri) with
+      match st.openDocs.find? (fun d => d.modName?.map modNameToPath == some mp) with
       | some od =>
           let snapBroken :=
             match findSnapshot st od.uri with
             | some snap => !snap.checkedOk
             | none => false
           if snapBroken then
-            -- The last good text of this module from a file that may serve it: for a root's
-            -- module, never a stray copy's (PR #1 final review).
-            match st.lastGood.find? (fun g => modNameToPath g.mod == mp && openDocMayServe st mp g.uri) with
+            match st.lastGood.find? (fun g => modNameToPath g.mod == mp) with
             | some g => some g.text
             | none => some od.text
           else
@@ -434,11 +431,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let stDone :=
                     { stAfterDeps with
                       docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
-                      -- A stray copy of a root's module never becomes its last good text, so a
-                      -- broken buffer of the root's file falls back to the root's own text.
-                      lastGood := if openDocMayServe stAfterDeps (modNameToPath rootMod.name) uri then
-                          upsertLastGood stAfterDeps.lastGood goodEntry
-                        else stAfterDeps.lastGood
+                      lastGood := upsertLastGood stAfterDeps.lastGood goodEntry
                       declPrefixCache := upsertDeclPrefix stAfterDeps.declPrefixCache declCacheEntry
                       lastStats := stats }
                   (stDone, [publishDiagnosticsNotif uri version? []])
@@ -476,6 +469,30 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                       declPrefixCache := upsertDeclPrefix stAfterDeps.declPrefixCache declCacheEntry
                       lastStats := stats }
                   (stDone, [publishDiagnosticsNotif uri version? diags])
+
+/-- Record a pre-check diagnostic (such as `AMBIGUOUS_MODULE`, `IO_ERROR`, or
+    `IMPORT_LIMIT_EXCEEDED` returned by the unified import resolver) for `uri` and publish it. -/
+def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Option Nat)
+    (text : String) (diag : Diagnostic) : ServerState × List JsonVal :=
+  let totalLines := countLines text
+  let lspDiag := lspDiagOfCli diag
+  let (modName?, impMods, decls) :=
+    match parseV2Chars text.toList with
+    | .ok m => (some m.name, m.imports.map Prod.snd, buildDeclIndex uri m none totalLines)
+    | .error _ =>
+        match findSnapshot st uri with
+        | some prev => (prev.modName?, prev.impMods, prev.decls)
+        | none => (none, [], [])
+  let snap : DocSnapshot :=
+    { uri := uri, version? := version?, text := text,
+      modName? := modName?, impMods := impMods,
+      decls := decls, goals := [], diagnostics := [lspDiag], checkedOk := false }
+  let st1 :=
+    { st with
+      openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? }
+      docSnapshots := upsertSnapshot st.docSnapshots snap
+      lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := decls.length } }
+  (st1, [publishDiagnosticsNotif uri version? [lspDiag]])
 
 /-! ## 4. JSON-RPC 2.0 / LSP 3.17 Message Dispatcher -/
 
