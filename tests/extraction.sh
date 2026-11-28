@@ -2149,4 +2149,54 @@ done
   fi
 )
 
+echo "  -> Testing Issue #18 FastSubst extraction scaling (24-arg type family & 24-arg erased polymorphism)"
+python3 - "$scratch" ".lake/build/bin/feijoa" <<'PY'
+import json, pathlib, subprocess, sys, time
+
+scratch = pathlib.Path(sys.argv[1])
+feijoa = sys.argv[2]
+
+N = 24
+params = " ".join(f"(a{i} : U 0)" for i in range(1, N + 1))
+args = " ".join("(cNat 0)" for _ in range(1, N + 1))
+
+t24 = scratch / "T24.fj"
+t24.write_text(f"module T24\n\ndef T {params} : U 0 := a1\ndef e (n : T {args}) : T {args} := n\n")
+t24_out = scratch / "VerifyT24.lean"
+
+e24 = scratch / "E24.fj"
+e24.write_text(
+    f"module E24\n\n"
+    f"def idPoly {params} (x : a1) : a1 := x\n"
+    f"def g (n : Nat) : Nat := idPoly {args} n\n"
+)
+e24_out = scratch / "VerifyE24.lean"
+
+for label, fj, entry, out in [
+    ("T24 (extWhnfTm)", t24, "T24.e", t24_out),
+    ("E24 (Residualize/Lower)", e24, "E24.g", e24_out),
+]:
+    t0 = time.perf_counter()
+    r = subprocess.run(
+        [feijoa, "extract", "--verify", "--entry", entry, str(fj), "--output", str(out)],
+        capture_output=True, text=True,
+    )
+    dt = time.perf_counter() - t0
+    assert r.returncode == 0, f"{label} extract failed: {r.stderr}"
+    assert dt < 1.0, f"{label} extract regressed past 1.0 s budget: {dt:.3f} s"
+
+# Negative control: mismatched return type on the 24-arg family is rejected with TYPE_MISMATCH.
+t24_bad = scratch / "T24Bad.fj"
+t24_bad.write_text(f"module T24Bad\n\ndef T {params} : U 0 := a1\ndef e (n : T {args}) : Bool := n\n")
+rb = subprocess.run(
+    [feijoa, "extract", "--json", "--entry", "T24Bad.e", str(t24_bad)],
+    capture_output=True, text=True,
+)
+assert rb.returncode == 1, (rb.returncode, rb.stdout, rb.stderr)
+db = json.loads(rb.stderr)
+assert db["code"] == "TYPE_MISMATCH", db
+PY
+lake env lean "$scratch/VerifyT24.lean"
+lake env lean "$scratch/VerifyE24.lean"
+
 echo "  -> Extraction & CLI integration tests PASSED."

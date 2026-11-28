@@ -282,7 +282,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
   have hExpOnly : ∀ E, exp_b = some E → T_b = E := fun E h0 => (hExp_b E h0).1
   match t with
   | .var x =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ctx.lookupFast_eq] at hB
       have hInv := ht_b.inv_var hSig
       cases hL : ec.lookup x with
       | erased hEr =>
@@ -300,7 +300,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           rw [hL] at hLk
           exact hLk
   | .const c ls =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ty.closedShiftFast_eq] at hB
       cases hc : S.lookup c with
       | none => rw [hc] at hB; cases hB
       | some decl =>
@@ -415,7 +415,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
       rw [hSU.2.2.1 .nat rfl rfl] at hRelU
       exact ⟨.succ hRelU.1, .refl (.nat .nil), .succ .refl hRelU.2.2.1, .succ_cong hRelU.2.2.2⟩
   | .boolRec C scr u0 u1 =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ty.tsubst1Fast_eq] at hB
       obtain ⟨hCwf, hScrTy, h0Ty, h1Ty, hTyEq⟩ := ht_b.inv_boolRec hSig
       cases hNormC : extNormTy normFuel S C with
       | none => rw [hNormC] at hB; cases hB
@@ -513,7 +513,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                       ((TmEq.boolRec_false hCγ h0' h1').conv hCeq)).conv (hCC'γ.tsubst1 .nil hScr')
                   exact ExtRelSh.expand hSig hTerm hst hteq (ExtRelSh.conv hC'eq hRel1)
   | .natRec C z s scr =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ty.tsubstFast_eq, FastTSub.toTSub] at hB
       obtain ⟨hCwf, hZTy, hSTy, hScrTy, hTyEq⟩ := ht_b.inv_natRec hSig
       cases hNormC : extNormTy normFuel S C with
       | none => rw [hNormC] at hB; cases hB
@@ -742,7 +742,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           | empty | unit | bool | nat | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
               simp [lowerTmWith.lowerBody] at hB
   | .sumRec C u v scr =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ty.tsubstFast_eq, FastTSub.toTSub] at hB
       obtain ⟨A0, B0, hA0wf, hB0wf, hCwf, huTy, hvTy, hScrTy, hTyEq⟩ := ht_b.inv_sumRec hSig
       cases hNormC : extNormTy normFuel S C with
       | none => rw [hNormC] at hB; cases hB
@@ -1169,7 +1169,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                           have hBeta := TmEq.pi_beta hAγ hBodyγ huA
                           exact ExtRelSh.expand hSig hAppTy (.single .pi_beta) hBeta hBRel
   | .app f u =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ty.tsubst1Fast_eq, Tm.tsubst1Fast_eq] at hB
       obtain ⟨A0, B0, hfTy, huTy, hTyEq⟩ := ht_b.inv_app hSig
       have hAppGeneral :
           (let appDirect : Except ExtractErr (LowerRes n irΓ) :=
@@ -1413,7 +1413,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
           have hTE := hExpOnly E rfl; subst T_b
           cases E with
           | sigma A B =>
-              simp only [lowerTmWith.lowerBody] at hB
+              simp only [lowerTmWith.lowerBody, Ty.tsubst1Fast_eq] at hB
               obtain ⟨eA, hEA, h1⟩ := except_ok_bind hB
               obtain ⟨eB, hEB, h2⟩ := except_ok_bind h1
               have hEAeq := eraseCoreTy_ok_eq hEA
@@ -1621,7 +1621,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
 | base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ =>
               exact hFstGeneral hB
   | .snd p =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ty.tsubst1Fast_eq] at hB
       obtain ⟨A0, B0, hpTy, hTyEq⟩ := ht_b.inv_snd hSig
       cases hwh : extWhnfTm normFuel S p with
       | none => rw [hwh] at hB; cases hB
@@ -1745,7 +1745,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               exact hSndGeneral hB
   | .plam _ => simp [lowerTmWith.lowerBody] at hB
   | .papp p r =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Tm.dsubst1Fast_eq] at hB
       have hPappWhnf :
           (match extWhnfTm normFuel S p with
            | none => Except.error (ExtractErr.fuelExhausted chain)
@@ -1803,7 +1803,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                 (ihNext (hred.sound hSig ht_b).2 hExpOnly hB)
           | false => rw [hψ] at hB; simp at hB
   | .com A r r' φ t1 b1 =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Tm.dsubst1Fast_eq, Ty.dsubst1Fast_eq] at hB
       by_cases hrr' : r = r'
       · subst hrr'
         simp only [↓reduceIte] at hB
@@ -1985,7 +1985,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
 | base | loop _ | s1Rec _ _ _ _ | cS1 _ | north | south | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _ | cSusp _ | inTrunc _ | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _ | cTrunc _ | idIn _ _ | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ | cId _ _ _ => cases hB
                     | empty | unit | bool | nat | sum _ _ | pathP _ _ _ | list _ | s1 | susp _ | trunc _ | id _ _ _ => cases hB
   | .fhcom A r r' φ t1 b1 =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Tm.dsubst1Fast_eq] at hB
       obtain ⟨hd, hAwf, ht1, hb1, hcap, hTyEq⟩ := ht_b.inv_fhcom hSig
       by_cases hrr' : r = r'
       · subst hrr'
@@ -2295,7 +2295,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
               | expectedPi | expectedSigma | expectedSum | expectedList | irTypeMismatch =>
                   cases hB
   | .listRec C z c scr =>
-      simp only [lowerTmWith.lowerBody] at hB
+      simp only [lowerTmWith.lowerBody, Ty.tsubstFast_eq, FastTSub.toTSub] at hB
       obtain ⟨A0, hA0wf, hCwf, hZTy, hCTy, hScrTy, hTyEq⟩ := ht_b.inv_listRec hSig
       cases hNormC : extNormTy normFuel S C with
       | none => rw [hNormC] at hB; cases hB

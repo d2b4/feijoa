@@ -1,4 +1,5 @@
 import Feijoa.Rules.Inversion
+import Feijoa.Syntax.FastSubst
 
 /-!
 # Stage 1 Open `F3` Reduction & Cofibration Utilities (`Feijoa.Extract.Reduce`)
@@ -236,13 +237,13 @@ theorem isRefutable0_sound {φ : Cof 0} (h : isRefutable0 φ = true) :
     mention dimension variable `0` (`t0.dshift = t` checked by decidable equality; zero
     `WellFounded.fix` so it reduces directly in Lean's kernel by `rfl`). -/
 def tryUnshiftTm0 {n : Nat} (t : Tm 1 n) : Option (Tm 0 n) :=
-  let t0 := t.dsubst1 .zero
-  if t0.dshift = t then some t0 else none
+  let t0 := t.dsubst1Fast .zero
+  if t0.dshiftFast = t then some t0 else none
 
 theorem tryUnshiftTm0_sound {n : Nat} {t : Tm 1 n} {t0 : Tm 0 n}
     (h : tryUnshiftTm0 t = some t0) : t0.dshift = t := by
   unfold tryUnshiftTm0 at h
-  dsimp only at h
+  simp only [Tm.dsubst1Fast_eq, Tm.dshiftFast_eq] at h
   by_cases heq : (t.dsubst1 .zero).dshift = t
   · simp only [heq, ↓reduceIte, Option.some.injEq] at h
     subst h; exact heq
@@ -251,13 +252,13 @@ theorem tryUnshiftTm0_sound {n : Nat} {t : Tm 1 n} {t0 : Tm 0 n}
 /-- Certified check that a type `C : Ty d (n + 1)` is independent of term variable `0`,
     returning `some C0` with `C0.tshift = C`. -/
 def tryUnshiftTyVar0 {d n : Nat} (C : Ty d (n + 1)) : Option (Ty d n) :=
-  let C0 := C.tsubst1 .true
-  if C0.tshift = C then some C0 else none
+  let C0 := C.tsubst1Fast .true
+  if C0.tshiftFast = C then some C0 else none
 
 theorem tryUnshiftTyVar0_sound {d n : Nat} {C : Ty d (n + 1)} {C0 : Ty d n}
     (h : tryUnshiftTyVar0 C = some C0) : C0.tshift = C := by
   unfold tryUnshiftTyVar0 at h
-  dsimp only at h
+  simp only [Ty.tsubst1Fast_eq, Ty.tshiftFast_eq] at h
   by_cases heq : (C.tsubst1 .true).tshift = C
   · simp only [heq, ↓reduceIte, Option.some.injEq] at h
     subst h; exact heq
@@ -1580,14 +1581,14 @@ mutual
     | fuel + 1, S, _, _, .const c ls =>
         match S.lookup c with
         | some ⟨_, .defDecl body, u⟩ =>
-            if ls.length = u then extWhnfTm fuel S (body.lsubst ls).closedShift
+            if ls.length = u then extWhnfTm fuel S (body.lsubst ls).closedShiftFast
             else some (.const c ls)
         | _ => some (.const c ls)
     | fuel + 1, S, _, _, .ann e _ => extWhnfTm fuel S e
     | fuel + 1, S, _, _, .app f u =>
         (extWhnfTm fuel S f).bind fun f' =>
           match f' with
-          | .lam _ body => extWhnfTm fuel S (body.tsubst1 u)
+          | .lam _ body => extWhnfTm fuel S (body.tsubst1Fast u)
           | _ => some (.app f' u)
     | fuel + 1, S, _, _, .fst p =>
         (extWhnfTm fuel S p).bind fun p' =>
@@ -1602,7 +1603,7 @@ mutual
     | fuel + 1, S, _, _, .papp p r =>
         (extWhnfTm fuel S p).bind fun p' =>
           match p' with
-          | .plam body => extWhnfTm fuel S (body.dsubst1 r)
+          | .plam body => extWhnfTm fuel S (body.dsubst1Fast r)
           | _ => some (.papp p' r)
     | fuel + 1, S, _, _, .boolRec C s u0 u1 =>
         (extWhnfTm fuel S s).bind fun s' =>
@@ -1614,21 +1615,21 @@ mutual
         (extWhnfTm fuel S s).bind fun s' =>
           match s' with
           | .zero => extWhnfTm fuel S z
-          | .succ k => extWhnfTm fuel S (step.tsubst2 k (.natRec C z step k))
+          | .succ k => extWhnfTm fuel S (step.tsubst2Fast k (.natRec C z step k))
           | .natLit 0 => extWhnfTm fuel S z
-          | .natLit (k + 1) => extWhnfTm fuel S (step.tsubst2 (.natLit k) (.natRec C z step (.natLit k)))
+          | .natLit (k + 1) => extWhnfTm fuel S (step.tsubst2Fast (.natLit k) (.natRec C z step (.natLit k)))
           | _ => some (.natRec C z step s')
     | fuel + 1, S, _, _, .sumRec C u v s =>
         (extWhnfTm fuel S s).bind fun s' =>
           match s' with
-          | .inl a => extWhnfTm fuel S (u.tsubst1 a)
-          | .inr b => extWhnfTm fuel S (v.tsubst1 b)
+          | .inl a => extWhnfTm fuel S (u.tsubst1Fast a)
+          | .inr b => extWhnfTm fuel S (v.tsubst1Fast b)
           | _ => some (.sumRec C u v s')
     | fuel + 1, S, _, _, .listRec C z c xs =>
         (extWhnfTm fuel S xs).bind fun xs' =>
           match xs' with
           | .nil => extWhnfTm fuel S z
-          | .cons h t => extWhnfTm fuel S (c.tsubst3 h t (.listRec C z c t))
+          | .cons h t => extWhnfTm fuel S (c.tsubst3Fast h t (.listRec C z c t))
           | _ => some (.listRec C z c xs')
     | _ + 1, _, _, _, .loop r =>
         match r with
@@ -1639,7 +1640,7 @@ mutual
         (extWhnfTm fuel S x).bind fun x' =>
           match x' with
           | .base => extWhnfTm fuel S b
-          | .loop r => extWhnfTm fuel S (l.dsubst1 r)
+          | .loop r => extWhnfTm fuel S (l.dsubst1Fast r)
           | .fhcom .s1 r r' φ u a => extWhnfTm fuel S (s1RecFhcomReduct C b l r r' φ u a)
           | _ => some (.s1Rec C b l x')
     | _ + 1, _, _, _, .merid a r =>
@@ -1652,7 +1653,7 @@ mutual
           match x' with
           | .north => extWhnfTm fuel S nTerm
           | .south => extWhnfTm fuel S sTerm
-          | .merid a r => extWhnfTm fuel S ((m.dsubst1 r).tsubst1 a)
+          | .merid a r => extWhnfTm fuel S ((m.dsubst1Fast r).tsubst1Fast a)
           | .fhcom (.susp A0) r r' φ u a =>
               extWhnfTm fuel S (suspRecFhcomReduct A0 C nTerm sTerm m r r' φ u a)
           | _ => some (.suspRec C nTerm sTerm m x')
@@ -1675,7 +1676,7 @@ mutual
     | fuel + 1, S, _, _, .truncRec C f sq x =>
         (extWhnfTm fuel S x).bind fun x' =>
           match x' with
-          | .inTrunc a => extWhnfTm fuel S (f.tsubst1 a)
+          | .inTrunc a => extWhnfTm fuel S (f.tsubst1Fast a)
           | .squash x0 y0 r => extWhnfTm fuel S (truncRecSquashReduct C f sq x0 y0 r)
           | .fhcom (.trunc A0) r r' φ u a =>
               extWhnfTm fuel S (truncRecFhcomReduct A0 C f sq r r' φ u a)
@@ -1748,7 +1749,7 @@ mutual
             | _ => some (.unglue φ e B g')
     | fuel + 1, S, _, _, .com A r r' φ u b =>
         if r = r' then extWhnfTm fuel S b
-        else if extCofSatBool DSub.id φ then extWhnfTm fuel S (u.dsubst1 r')
+        else if extCofSatBool DSub.id φ then extWhnfTm fuel S (u.dsubst1Fast r')
         else
           (extWhnfTy fuel S A).bind fun A' =>
             match A' with
@@ -1763,7 +1764,7 @@ mutual
             | _ => some (.com A' r r' φ u b)
     | fuel + 1, S, _, _, .fhcom A r r' φ u b =>
         if r = r' then extWhnfTm fuel S b
-        else if extCofSatBool DSub.id φ then extWhnfTm fuel S (u.dsubst1 r')
+        else if extCofSatBool DSub.id φ then extWhnfTm fuel S (u.dsubst1Fast r')
         else some (.fhcom A r r' φ u b)
     | _ + 1, _, _, _, .var i => some (.var i)
     | _ + 1, _, _, _, .emptyRec C t => some (.emptyRec C t)
@@ -1878,6 +1879,7 @@ mutual
                         dsimp only at h
                         split at h
                         · rename_i hlen
+                          rw [Tm.closedShiftFast_eq] at h
                           exact (TmRed.const_def hc hlen).trans (extWhnfTm_red fuel S h)
                         · cases h; exact .refl
                     | opaqueDecl _ | axiomDecl => cases h; exact .refl
@@ -1889,7 +1891,9 @@ mutual
             obtain ⟨f', hf, h1⟩ := option_bind_some h
             have hrf := TmRed.app_step (u := u) (extWhnfTm_red fuel S hf)
             cases f' with
-            | lam _ _ => exact (hrf.trans .pi_beta).trans (extWhnfTm_red fuel S h1)
+            | lam _ _ =>
+                simp only [Tm.tsubst1Fast_eq] at h1
+                exact (hrf.trans .pi_beta).trans (extWhnfTm_red fuel S h1)
             | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
@@ -1943,7 +1947,9 @@ mutual
             obtain ⟨p', hp, h1⟩ := option_bind_some h
             have hrp := TmRed.papp_step (r := r) (extWhnfTm_red fuel S hp)
             cases p' with
-            | plam _ => exact (hrp.trans .papp_plam).trans (extWhnfTm_red fuel S h1)
+            | plam _ =>
+                simp only [Tm.dsubst1Fast_eq] at h1
+                exact (hrp.trans .papp_plam).trans (extWhnfTm_red fuel S h1)
             | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
@@ -1981,11 +1987,15 @@ mutual
             have hrs := TmRed.natRec_step (C := C) (z := z) (step := step) (extWhnfTm_red fuel S hs)
             cases s' with
             | zero => exact (hrs.trans .natRec_zero).trans (extWhnfTm_red fuel S h1)
-            | succ _ => exact (hrs.trans .natRec_succ).trans (extWhnfTm_red fuel S h1)
+            | succ _ =>
+                simp only [Tm.tsubst2Fast_eq] at h1
+                exact (hrs.trans .natRec_succ).trans (extWhnfTm_red fuel S h1)
             | natLit k =>
                 cases k with
                 | zero => exact (hrs.trans .natRec_natLit_zero).trans (extWhnfTm_red fuel S h1)
-                | succ k => exact (hrs.trans .natRec_natLit_succ).trans (extWhnfTm_red fuel S h1)
+                | succ k =>
+                    simp only [Tm.tsubst2Fast_eq] at h1
+                    exact (hrs.trans .natRec_natLit_succ).trans (extWhnfTm_red fuel S h1)
             | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
@@ -2003,8 +2013,12 @@ mutual
             obtain ⟨s', hs, h1⟩ := option_bind_some h
             have hrs := TmRed.sumRec_step (C := C) (u := u) (v := v) (extWhnfTm_red fuel S hs)
             cases s' with
-            | inl _ => exact (hrs.trans .sumRec_inl).trans (extWhnfTm_red fuel S h1)
-            | inr _ => exact (hrs.trans .sumRec_inr).trans (extWhnfTm_red fuel S h1)
+            | inl _ =>
+                simp only [Tm.tsubst1Fast_eq] at h1
+                exact (hrs.trans .sumRec_inl).trans (extWhnfTm_red fuel S h1)
+            | inr _ =>
+                simp only [Tm.tsubst1Fast_eq] at h1
+                exact (hrs.trans .sumRec_inr).trans (extWhnfTm_red fuel S h1)
             | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
@@ -2023,7 +2037,9 @@ mutual
             have hrxs := TmRed.listRec_step (C := C) (z := z) (c := c) (extWhnfTm_red fuel S hxs)
             cases xs' with
             | nil => exact (hrxs.trans .listRec_nil).trans (extWhnfTm_red fuel S h1)
-            | cons _ _ => exact (hrxs.trans .listRec_cons).trans (extWhnfTm_red fuel S h1)
+            | cons _ _ =>
+                simp only [Tm.tsubst3Fast_eq] at h1
+                exact (hrxs.trans .listRec_cons).trans (extWhnfTm_red fuel S h1)
             | var _ | const _ _ | emptyRec _ _ | tt | true | false | boolRec _ _ _ _ | zero | natLit _ | succ _
             | natRec _ _ _ _ | inl _ | inr _ | sumRec _ _ _ _ | lam _ _ | app _ _ | pair _ _
             | fst _ | snd _ | plam _ | papp _ _ | abort | split _ _ _ _ | com _ _ _ _ _ _
@@ -2047,7 +2063,9 @@ mutual
             have hrx := TmRed.s1Rec_step (C := C) (b := b) (l := l) (extWhnfTm_red fuel S hx)
             cases x' with
             | base => exact (hrx.trans .s1Rec_base).trans (extWhnfTm_red fuel S h1)
-            | loop _ => exact (hrx.trans .s1Rec_loop).trans (extWhnfTm_red fuel S h1)
+            | loop _ =>
+                simp only [Tm.dsubst1Fast_eq] at h1
+                exact (hrx.trans .s1Rec_loop).trans (extWhnfTm_red fuel S h1)
             | fhcom A r r' φ u a =>
                 cases A with
                 | s1 => exact (hrx.trans .s1Rec_fhcom).trans (extWhnfTm_red fuel S h1)
@@ -2077,7 +2095,9 @@ mutual
             cases x' with
             | north => exact (hrx.trans .suspRec_north).trans (extWhnfTm_red fuel S h1)
             | south => exact (hrx.trans .suspRec_south).trans (extWhnfTm_red fuel S h1)
-            | merid _ _ => exact (hrx.trans .suspRec_merid).trans (extWhnfTm_red fuel S h1)
+            | merid _ _ =>
+                simp only [Tm.tsubst1Fast_eq, Tm.dsubst1Fast_eq] at h1
+                exact (hrx.trans .suspRec_merid).trans (extWhnfTm_red fuel S h1)
             | fhcom A r r' φ u a =>
                 cases A with
                 | susp _ => exact (hrx.trans .suspRec_fhcom).trans (extWhnfTm_red fuel S h1)
@@ -2137,7 +2157,9 @@ mutual
             obtain ⟨x', hx, h1⟩ := option_bind_some h
             have hrx := TmRed.truncRec_step (C := C) (f := f) (sq := sq) (extWhnfTm_red fuel S hx)
             cases x' with
-            | inTrunc _ => exact (hrx.trans .truncRec_inTrunc).trans (extWhnfTm_red fuel S h1)
+            | inTrunc _ =>
+                simp only [Tm.tsubst1Fast_eq] at h1
+                exact (hrx.trans .truncRec_inTrunc).trans (extWhnfTm_red fuel S h1)
             | squash _ _ _ => exact (hrx.trans .truncRec_squash).trans (extWhnfTm_red fuel S h1)
             | fhcom A r r' φ u a =>
                 cases A with
@@ -2340,7 +2362,7 @@ mutual
             · simp only [hrr, ↓reduceIte] at h
               cases hφ : extCofSatBool DSub.id φ with
               | true =>
-                  simp only [hφ, ↓reduceIte] at h
+                  simp only [hφ, ↓reduceIte, Tm.dsubst1Fast_eq] at h
                   exact (TmRed.com_face hφ).trans (extWhnfTm_red fuel S h)
               | false =>
                   simp only [hφ, Bool.false_eq_true, ↓reduceIte] at h
@@ -2367,7 +2389,7 @@ mutual
             · simp only [hrr, ↓reduceIte] at h
               cases hφ : extCofSatBool DSub.id φ with
               | true =>
-                  simp only [hφ, ↓reduceIte] at h
+                  simp only [hφ, ↓reduceIte, Tm.dsubst1Fast_eq] at h
                   exact (TmRed.fhcom_face hφ).trans (extWhnfTm_red fuel S h)
               | false =>
                   simp only [hφ, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
