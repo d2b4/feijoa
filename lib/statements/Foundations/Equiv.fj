@@ -1,0 +1,108 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Equiv
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Equiv
+
+import Foundations.Prelude
+import Foundations.Equiv
+
+def equivFun_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> Pi (_ : El A) -> El B :=
+  Foundations.Equiv.equivFun.{u, v}
+
+def equivInv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> Pi (_ : El B) -> El A :=
+  Foundations.Equiv.equivInv.{u, v}
+
+def equivSec_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> Pi (y : El B) -> PathP (_. El B) ((((equivFun.{u, v} A) B) e) ((((equivInv.{u, v} A) B) e) y)) y :=
+  Foundations.Equiv.equivSec.{u, v}
+
+def equivRet_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> Pi (x : El A) -> PathP (_. El A) ((((equivInv.{u, v} A) B) e) ((((equivFun.{u, v} A) B) e) x)) x :=
+  Foundations.Equiv.equivRet.{u, v}
+
+def Retract_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> U (max u v) :=
+  Foundations.Equiv.Retract.{u, v}
+
+def retractIsContr_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (ret : El ((Retract.{u, v} A) B)) -> Pi (cB : El (isContr.{v} B)) -> El (isContr.{u} A) :=
+  Foundations.Equiv.retractIsContr.{u, v}
+
+def retractIsProp_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (ret : El ((Retract.{u, v} A) B)) -> Pi (hB : El (isProp.{v} B)) -> El (isProp.{u} A) :=
+  Foundations.Equiv.retractIsProp.{u, v}
+
+def retractPath_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (ret : El ((Retract.{u, v} A) B)) -> Pi (x : El A) -> Pi (y : El A) -> El ((Retract.{u, v} (cPathP (_. A) x y)) (cPathP (_. B) ((fst (snd ret)) x) ((fst (snd ret)) y))) :=
+  Foundations.Equiv.retractPath.{u, v}
+
+def retractIsSet_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (ret : El ((Retract.{u, v} A) B)) -> Pi (hB : El (isSet.{v} B)) -> El (isSet.{u} A) :=
+  Foundations.Equiv.retractIsSet.{u, v}
+
+def equivToRetract_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> El ((Retract.{u, v} A) B) :=
+  Foundations.Equiv.equivToRetract.{u, v}
+
+def equivToRetractInv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> El ((Retract.{v, u} B) A) :=
+  Foundations.Equiv.equivToRetractInv.{u, v}
+
+def equivIsContr_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> Pi (cA : El (isContr.{u} A)) -> El (isContr.{v} B) :=
+  Foundations.Equiv.equivIsContr.{u, v}
+
+def equivIsProp_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> Pi (hA : El (isProp.{u} A)) -> El (isProp.{v} B) :=
+  Foundations.Equiv.equivIsProp.{u, v}
+
+def equivIsSet_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> Pi (hA : El (isSet.{u} A)) -> El (isSet.{v} B) :=
+  Foundations.Equiv.equivIsSet.{u, v}
+
+def isContrSigma_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (cA : El (isContr.{u} A)) -> Pi (cB : Pi (x : El A) -> El (isContr.{v} (B x))) -> El (isContr.{max u v} (cSigma (x : A) * B x)) :=
+  Foundations.Equiv.isContrSigma.{u, v}
+
+def isPropIsContr_reviewed.{u} : Pi (A : U u) -> El (isProp.{u} (isContr.{u} A)) :=
+  Foundations.Equiv.isPropIsContr.{u}
+
+def isPropIsProp_reviewed.{u} : Pi (A : U u) -> El (isProp.{u} (isProp.{u} A)) :=
+  Foundations.Equiv.isPropIsProp.{u}
+
+def isPropIsSet_reviewed.{u} : Pi (A : U u) -> El (isProp.{u} (isSet.{u} A)) :=
+  Foundations.Equiv.isPropIsSet.{u}
+
+def isPropIsEquiv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> El (isProp.{max u v} (cPi (y : B) -> isContr.{max u v} ((((hfiber.{u, v} A) B) f) y))) :=
+  Foundations.Equiv.isPropIsEquiv.{u, v}
+
+def equivPath_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e1 : El ((Equiv.{u, v} A) B)) -> Pi (e2 : El ((Equiv.{u, v} A) B)) -> Pi (h : PathP (_. El (cPi (x : A) -> B)) (fst e1) (fst e2)) -> PathP (_. El ((Equiv.{u, v} A) B)) e1 e2 :=
+  Foundations.Equiv.equivPath.{u, v}
+
+def isPropEquivProp_reviewed.{u, v} : Pi (P : U u) -> Pi (Q : U v) -> Pi (hQ : El (isProp.{v} Q)) -> El (isProp.{max u v} ((Equiv.{u, v} P) Q)) :=
+  Foundations.Equiv.isPropEquivProp.{u, v}
+
+def pathToEquiv_reviewed.{u} : Pi (A : U u) -> Pi (B : U u) -> Pi (P : PathP (_. U u) A B) -> El ((Equiv.{u, u} A) B) :=
+  Foundations.Equiv.pathToEquiv.{u}
+
+def compEquiv_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (e1 : El ((Equiv.{u, v} A) B)) -> Pi (e2 : El ((Equiv.{v, w} B) C)) -> El ((Equiv.{u, w} A) C) :=
+  Foundations.Equiv.compEquiv.{u, v, w}
+
+def liftEquivInv_reviewed.{u, v} : Pi (A : U u) -> El ((Equiv.{max u v, u} (Lift.{u, v} A)) A) :=
+  Foundations.Equiv.liftEquivInv.{u, v}
+
+def invEquivSame_reviewed.{u} : Pi (A : U u) -> Pi (B : U u) -> Pi (e : El ((Equiv.{u, u} A) B)) -> El ((Equiv.{u, u} B) A) :=
+  Foundations.Equiv.invEquivSame.{u}
+
+def invEquiv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (e : El ((Equiv.{u, v} A) B)) -> El ((Equiv.{v, u} B) A) :=
+  Foundations.Equiv.invEquiv.{u, v}
+
+def uaIdEquiv_reviewed.{u} : Pi (A : U u) -> PathP (_. PathP (_. U u) A A) (((ua.{u} A) A) (idEquiv.{u} A)) (<i> A) :=
+  Foundations.Equiv.uaIdEquiv.{u}
+
+def HProp_reviewed.{u} : U (succ u) :=
+  Foundations.Equiv.HProp.{u}
+
+def HSet_reviewed.{u} : U (succ u) :=
+  Foundations.Equiv.HSet.{u}
+
+def propUnivalence_reviewed.{u} : Pi (P : U u) -> Pi (Q : U u) -> Pi (hP : El (isProp.{u} P)) -> Pi (hQ : El (isProp.{u} Q)) -> Pi (f : Pi (_ : El P) -> El Q) -> Pi (g : Pi (_ : El Q) -> El P) -> PathP (_. U u) P Q :=
+  Foundations.Equiv.propUnivalence.{u}
+
+def hpropPath_reviewed.{u} : Pi (P : El HProp.{u}) -> Pi (Q : El HProp.{u}) -> Pi (f : Pi (_ : El (fst P)) -> El (fst Q)) -> Pi (g : Pi (_ : El (fst Q)) -> El (fst P)) -> PathP (_. El HProp.{u}) P Q :=
+  Foundations.Equiv.hpropPath.{u}
+
+def hsetPath_reviewed.{u} : Pi (A : El HSet.{u}) -> Pi (B : El HSet.{u}) -> Pi (e : El ((Equiv.{u, u} (fst A)) (fst B))) -> PathP (_. El HSet.{u}) A B :=
+  Foundations.Equiv.hsetPath.{u}
+
+def negCompNeg_reviewed : El ((Equiv.{0, 0} (cBool 0)) (cBool 0)) :=
+  Foundations.Equiv.negCompNeg
+
+def certCompNeg_reviewed : Pi (b : Bool) -> Sigma (r : Bool) * PathP (_. Bool) r b :=
+  Foundations.Equiv.certCompNeg

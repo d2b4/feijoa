@@ -1,0 +1,173 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Prelude
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Prelude
+
+import Foundations.Prelude
+
+def refl_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> PathP (_. El A) x x :=
+  Foundations.Prelude.refl.{u}
+
+def sym_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> PathP (_. El A) y x :=
+  Foundations.Prelude.sym.{u}
+
+def trans_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) y z) -> PathP (_. El A) x z :=
+  Foundations.Prelude.trans.{u}
+
+def ap_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> PathP (_. El B) (f x) (f y) :=
+  Foundations.Prelude.ap.{u, v}
+
+def transport_reviewed.{u, v} : Pi (A : U u) -> Pi (P : Pi (_ : El A) -> U v) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> Pi (w : El (P x)) -> El (P y) :=
+  Foundations.Prelude.transport.{u, v}
+
+def funext_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El A) -> El B) -> Pi (h : Pi (x : El A) -> PathP (_. El B) (f x) (g x)) -> PathP (_. Pi (_ : El A) -> El B) f g :=
+  Foundations.Prelude.funext.{u, v}
+
+def coeCancel_reviewed.{u} : Pi (A : U u) -> Pi (B : U u) -> Pi (P : PathP (_. U u) A B) -> Pi (y : El B) -> PathP (_. El (P @ 1)) (coe (i. El (P @ i)) 0 1 (coe (i. El (P @ i)) 1 0 y)) y :=
+  Foundations.Prelude.coeCancel.{u}
+
+def conn0_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> PathP (m. PathP (_. El A) x (p @ m)) (<i> x) p :=
+  Foundations.Prelude.conn0.{u}
+
+def conn1_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> PathP (k. PathP (_. El A) (p @ k) y) p (<i> y) :=
+  Foundations.Prelude.conn1.{u}
+
+def isProp_reviewed.{u} : Pi (A : U u) -> U u :=
+  Foundations.Prelude.isProp.{u}
+
+def isSet_reviewed.{u} : Pi (A : U u) -> U u :=
+  Foundations.Prelude.isSet.{u}
+
+def hfiber_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (y : El B) -> U (max u v) :=
+  Foundations.Prelude.hfiber.{u, v}
+
+def isContr_reviewed.{u} : Pi (A : U u) -> U u :=
+  Foundations.Prelude.isContr.{u}
+
+def Equiv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> U (max u v) :=
+  Foundations.Prelude.Equiv.{u, v}
+
+def idEquiv_reviewed.{u} : Pi (A : U u) -> El ((Equiv.{u, u} A) A) :=
+  Foundations.Prelude.idEquiv.{u}
+
+def ua_reviewed.{u} : Pi (A : U u) -> Pi (B : U u) -> Pi (e : El ((Equiv.{u, u} A) B)) -> PathP (_. U u) A B :=
+  Foundations.Prelude.ua.{u}
+
+def uaBeta_reviewed.{u} : Pi (A : U u) -> Pi (B : U u) -> Pi (e : El ((Equiv.{u, u} A) B)) -> Pi (a : El A) -> PathP (_. El B) ((fst e) a) (coe (i. El ((((ua.{u} A) B) e) @ i)) 0 1 a) :=
+  Foundations.Prelude.uaBeta.{u}
+
+def haEquiv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) -> Pi (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) -> Pi (coh : Pi (x : El A) -> PathP (_. PathP (i. El B) (f ((ret x) @ 0)) (f ((ret x) @ 1))) (<i> f ((ret x) @ i) : PathP (i. El B) (f ((ret x) @ 0)) (f ((ret x) @ 1))) (sec (f x))) -> El ((Equiv.{u, v} A) B) :=
+  Foundations.Prelude.haEquiv.{u, v}
+
+def Singleton_reviewed.{u} : Pi (A : U u) -> Pi (a : El A) -> U u :=
+  Foundations.Prelude.Singleton.{u}
+
+def isContrSingleton_reviewed.{u} : Pi (A : U u) -> Pi (a : El A) -> El (isContr.{u} ((Singleton.{u} A) a)) :=
+  Foundations.Prelude.isContrSingleton.{u}
+
+def isPropOfIsContr_reviewed.{u} : Pi (A : U u) -> Pi (c : El (isContr.{u} A)) -> El (isProp.{u} A) :=
+  Foundations.Prelude.isPropOfIsContr.{u}
+
+def isPropEmpty_reviewed : El (isProp.{0} (cEmpty 0)) :=
+  Foundations.Prelude.isPropEmpty
+
+def isPropUnit_reviewed : El (isProp.{0} (cUnit 0)) :=
+  Foundations.Prelude.isPropUnit
+
+def isPropPi_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (hB : Pi (x : El A) -> El (isProp.{v} (B x))) -> El (isProp.{max u v} (cPi (x : A) -> B x)) :=
+  Foundations.Prelude.isPropPi.{u, v}
+
+def isPropProd_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hA : El (isProp.{u} A)) -> Pi (hB : El (isProp.{v} B)) -> El (isProp.{max u v} (cSigma (_ : A) * B)) :=
+  Foundations.Prelude.isPropProd.{u, v}
+
+def sigmaPath_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (p : El (cSigma (x : A) * B x)) -> Pi (q : El (cSigma (x : A) * B x)) -> Pi (p1 : PathP (_. El A) (fst p) (fst q)) -> Pi (p2 : PathP (i. El (B (p1 @ i))) (snd p) (snd q)) -> PathP (_. El (cSigma (x : A) * B x)) p q :=
+  Foundations.Prelude.sigmaPath.{u, v}
+
+def isPropSigma_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (hA : El (isProp.{u} A)) -> Pi (hB : Pi (x : El A) -> El (isProp.{v} (B x))) -> El (isProp.{max u v} (cSigma (x : A) * B x)) :=
+  Foundations.Prelude.isPropSigma.{u, v}
+
+def isSetOfIsProp_reviewed.{u} : Pi (A : U u) -> Pi (h : El (isProp.{u} A)) -> El (isSet.{u} A) :=
+  Foundations.Prelude.isSetOfIsProp.{u}
+
+def propEquiv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hA : El (isProp.{u} A)) -> Pi (hB : El (isProp.{v} B)) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> El ((Equiv.{u, v} A) B) :=
+  Foundations.Prelude.propEquiv.{u, v}
+
+def Lift_reviewed.{u, v} : Pi (A : U u) -> U (max u v) :=
+  Foundations.Prelude.Lift.{u, v}
+
+def liftIn_reviewed.{u, v} : Pi (A : U u) -> Pi (x : El A) -> El (Lift.{u, v} A) :=
+  Foundations.Prelude.liftIn.{u, v}
+
+def liftOut_reviewed.{u, v} : Pi (A : U u) -> Pi (p : El (Lift.{u, v} A)) -> El A :=
+  Foundations.Prelude.liftOut.{u, v}
+
+def liftEquiv_reviewed.{u, v} : Pi (A : U u) -> El ((Equiv.{u, max u v} A) (Lift.{u, v} A)) :=
+  Foundations.Prelude.liftEquiv.{u, v}
+
+def notBool_reviewed : Pi (b : Bool) -> Bool :=
+  Foundations.Prelude.notBool
+
+def notInvol_reviewed : Pi (b : Bool) -> PathP (_. Bool) (notBool (notBool b)) b :=
+  Foundations.Prelude.notInvol
+
+def notCoh_reviewed : Pi (b : Bool) -> PathP (_. PathP (i. Bool) (notBool ((notInvol b) @ 0)) (notBool ((notInvol b) @ 1))) (<i> notBool ((notInvol b) @ i) : PathP (i. Bool) (notBool ((notInvol b) @ 0)) (notBool ((notInvol b) @ 1))) (notInvol (notBool b)) :=
+  Foundations.Prelude.notCoh
+
+def negEquiv_reviewed : El ((Equiv.{0, 0} (cBool 0)) (cBool 0)) :=
+  Foundations.Prelude.negEquiv
+
+def uaNeg_reviewed : PathP (_. U 0) (cBool 0) (cBool 0) :=
+  Foundations.Prelude.uaNeg
+
+def boolDisc_reviewed : Pi (b : Bool) -> U 0 :=
+  Foundations.Prelude.boolDisc
+
+def true_ne_false_reviewed : Pi (p : PathP (_. Bool) true false) -> Empty :=
+  Foundations.Prelude.true_ne_false
+
+def BoolCode_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> U 0 :=
+  Foundations.Prelude.BoolCode
+
+def isPropBoolCode_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Pi (x : El ((BoolCode a) b)) -> Pi (y : El ((BoolCode a) b)) -> PathP (_. El ((BoolCode a) b)) x y :=
+  Foundations.Prelude.isPropBoolCode
+
+def boolCodeRefl_reviewed : Pi (a : Bool) -> El ((BoolCode a) a) :=
+  Foundations.Prelude.boolCodeRefl
+
+def boolEncode_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Pi (p : PathP (_. Bool) a b) -> El ((BoolCode a) b) :=
+  Foundations.Prelude.boolEncode
+
+def boolDecode_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Pi (_ : El ((BoolCode a) b)) -> PathP (_. Bool) a b :=
+  Foundations.Prelude.boolDecode
+
+def boolDecodeRefl_reviewed : Pi (a : Bool) -> PathP (_. PathP (_. Bool) a a) (((boolDecode a) a) (boolCodeRefl a)) (<i> a) :=
+  Foundations.Prelude.boolDecodeRefl
+
+def boolDecodeEncode_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Pi (p : PathP (_. Bool) a b) -> PathP (_. PathP (_. Bool) a b) (((boolDecode a) b) (((boolEncode a) b) p)) p :=
+  Foundations.Prelude.boolDecodeEncode
+
+def isSetBool_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Pi (p : PathP (_. Bool) a b) -> Pi (q : PathP (_. Bool) a b) -> PathP (_. PathP (_. Bool) a b) p q :=
+  Foundations.Prelude.isSetBool
+
+def NatCode_reviewed : Pi (m : Nat) -> Pi (_ : Nat) -> U 0 :=
+  Foundations.Prelude.NatCode
+
+def isPropNatCode_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> Pi (a : El ((NatCode m) n)) -> Pi (b : El ((NatCode m) n)) -> PathP (_. El ((NatCode m) n)) a b :=
+  Foundations.Prelude.isPropNatCode
+
+def natCodeRefl_reviewed : Pi (n : Nat) -> El ((NatCode n) n) :=
+  Foundations.Prelude.natCodeRefl
+
+def natEncode_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> Pi (p : PathP (_. Nat) m n) -> El ((NatCode m) n) :=
+  Foundations.Prelude.natEncode
+
+def natDecode_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> Pi (_ : El ((NatCode m) n)) -> PathP (_. Nat) m n :=
+  Foundations.Prelude.natDecode
+
+def natDecodeRefl_reviewed : Pi (m : Nat) -> PathP (_. PathP (_. Nat) m m) (((natDecode m) m) (natCodeRefl m)) (<i> m) :=
+  Foundations.Prelude.natDecodeRefl
+
+def natDecodeEncode_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> Pi (p : PathP (_. Nat) m n) -> PathP (_. PathP (_. Nat) m n) (((natDecode m) n) (((natEncode m) n) p)) p :=
+  Foundations.Prelude.natDecodeEncode
+
+def isSetNat_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> Pi (p : PathP (_. Nat) m n) -> Pi (q : PathP (_. Nat) m n) -> PathP (_. PathP (_. Nat) m n) p q :=
+  Foundations.Prelude.isSetNat

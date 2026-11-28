@@ -1,0 +1,55 @@
+-- Kernel-checked V1 statement snapshot for Numbers.NatArithmetic
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.NatArithmetic
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Numbers.NatArithmetic
+
+def nataddsub_comm_ineq_lemma_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> El ((leq ((sub (succ n)) m)) (succ ((sub n) m))) :=
+  Numbers.NatArithmetic.nataddsub_comm_ineq_lemma
+
+def nataddsub_comm_ineq_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> El ((leq ((sub ((add n) k)) m)) ((add ((sub n) m)) k)) :=
+  Numbers.NatArithmetic.nataddsub_comm_ineq
+
+def i_lt_n_sum_m_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (i : Nat) -> Pi (_ : El ((lt i) ((sub n) m))) -> El ((leq m) n) :=
+  Numbers.NatArithmetic.i_lt_n_sum_m
+
+def predeqminus1_reviewed : Pi (n : Nat) -> PathP (_. Nat) ((sub n) 1) (pred n) :=
+  Numbers.NatArithmetic.predeqminus1
+
+def pred_equiv_reviewed : Pi (k : Nat) -> Pi (n : Nat) -> Pi (_ : El ((lt k) n)) -> El ((lt k) (succ (pred n))) :=
+  Numbers.NatArithmetic.pred_equiv
+
+def n_leq_pred_Sn_reviewed : Pi (n : Nat) -> El ((leq n) (succ (pred n))) :=
+  Numbers.NatArithmetic.n_leq_pred_Sn
+
+def leq_implies_pred_lt_reviewed : Pi (i : Nat) -> Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt i) n)) -> Pi (_ : El ((leq n) k)) -> El ((lt (pred n)) k) :=
+  Numbers.NatArithmetic.leq_implies_pred_lt
+
+def pred_lt_implies_leq_reviewed : Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt (pred n)) k)) -> El ((leq n) k) :=
+  Numbers.NatArithmetic.pred_lt_implies_leq
+
+def lt_implies_pred_geq_reviewed : Pi (i : Nat) -> Pi (j : Nat) -> Pi (_ : El ((lt i) j)) -> El ((leq i) (pred j)) :=
+  Numbers.NatArithmetic.lt_implies_pred_geq
+
+def j_geq_0_lt_implies_pred_geq_reviewed : Pi (i : Nat) -> Pi (j : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt i) j)) -> Pi (_ : El ((leq (succ k)) j)) -> El ((leq k) (pred j)) :=
+  Numbers.NatArithmetic.j_geq_0_lt_implies_pred_geq
+
+def pred_gt_implies_lt_reviewed : Pi (i : Nat) -> Pi (j : Nat) -> Pi (_ : El ((lt i) (pred j))) -> El ((lt (succ i)) j) :=
+  Numbers.NatArithmetic.pred_gt_implies_lt
+
+def pred_preserves_lt_cases_reviewed : Pi (n : Nat) -> Pi (i : Nat) -> Pi (_ : El ((lt i) n)) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((lt (pred n)) (pred m)) :=
+  Numbers.NatArithmetic.pred_preserves_lt_cases
+
+def pred_preserves_lt_reviewed : Pi (i : Nat) -> Pi (n : Nat) -> Pi (p : El ((lt i) n)) -> Pi (m : Nat) -> Pi (_ : El ((lt n) m)) -> El ((lt (pred n)) (pred m)) :=
+  Numbers.NatArithmetic.pred_preserves_lt
+
+def sub_less_strict_reviewed : Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt zero) n)) -> Pi (_ : El ((lt zero) k)) -> El ((lt ((sub n) k)) n) :=
+  Numbers.NatArithmetic.sub_less_strict
+
+def n_leq_m_n_leq_plus_m_k_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Pi (k : Nat) -> Pi (_ : El ((leq n) m)) -> El ((leq n) ((add m) k)) :=
+  Numbers.NatArithmetic.n_leq_m_n_leq_plus_m_k
+
+def ineq_sub_prime_reviewed : Pi (n : Nat) -> Pi (k : Nat) -> Pi (_ : El ((lt k) n)) -> PathP (_. Nat) ((sub n) k) (succ ((sub n) (succ k))) :=
+  Numbers.NatArithmetic.ineq_sub_prime

@@ -1,0 +1,21 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Logic
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Logic
+
+import Foundations.Prelude
+import Foundations.Logic
+
+def Decidable_reviewed.{u} : Pi (A : U u) -> U u :=
+  Foundations.Logic.Decidable.{u}
+
+def DecidablePaths_reviewed.{u} : Pi (A : U u) -> U u :=
+  Foundations.Logic.DecidablePaths.{u}
+
+def isPropEmptyAt_reviewed.{u} : El (isProp.{u} (cEmpty u)) :=
+  Foundations.Logic.isPropEmptyAt.{u}
+
+def false_ne_true_reviewed : Pi (p : PathP (_. Bool) false true) -> Empty :=
+  Foundations.Logic.false_ne_true
+
+def bool_dec_paths_reviewed : El (DecidablePaths.{0} (cBool 0)) :=
+  Foundations.Logic.bool_dec_paths
