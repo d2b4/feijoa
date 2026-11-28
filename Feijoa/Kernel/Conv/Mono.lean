@@ -9,11 +9,11 @@ open Feijoa.Rules
 
 theorem convTy_refl (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (A : Ty d n) : convTy (fuel + 1) S Φ Γ A A = .ok true := by
-  simp [convTy, convAll, convTyStep]
+  simp [convTy, convTyStep]
 
 theorem convTm_refl (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (t : Tm d n) (A : Ty d n) : convTm (fuel + 1) S Φ Γ t t A = .ok true := by
-  simp [convTm, convAll, convTmStep]
+  simp [convTm, convTmStep]
 
 /-- Predicate characterizing terms whose head is unaffected by `stripLazyHead`. -/
 def noLazyHead {d n : Nat} : Tm d n → Bool
@@ -63,7 +63,7 @@ private theorem convBranches_ok_true {α : Type} {f : α → CheckOutcome Bool}
 
 theorem convTm_cbot (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (t u : Tm d n) (A : Ty d n) : convTm (fuel + 1) S (.cbot :: Φ) Γ t u A = .ok true := by
-  simp only [convTm, convAll, convTmStep]
+  simp only [convTm, convTmStep]
   split
   · rfl
   · simp only [List.isEmpty, List.map_cons, cofNf, choices, List.flatMap_cons,
@@ -86,18 +86,19 @@ theorem convTm_papp_plam_const (S : Sig) {d n : Nat} (Φ : FaceCtx (d + 1)) (Γ 
     {a0 : Tm d n} (hn : noLazyHead a0 = true) (A : Ty (d + 1) n) :
     convTm 2 S Φ Γ (.papp (Tm.plam a0.dshift).dshift (.var 0)) a0.dshift A = .ok true := by
   have hdirect : ∀ {d' : Nat} (Γ' : Ctx d' n) (θ : DSub d' (d + 1)) (A' : Ty d' n),
-      convTmDirect 0 S (convAll 0 S).tm (convAll 0 S).neut [] Γ'
+      convTmDirect 0 S (convTm 0 S) (convNeut 0 S) [] Γ'
         ((Tm.papp (Tm.plam a0.dshift).dshift (.var 0)).dsubst θ)
         (a0.dshift.dsubst θ) A' = .ok true := by
     intro d' Γ' θ A'
     have h1 : stripLazyHead [] ((Tm.papp (Tm.plam a0.dshift).dshift (.var 0)).dsubst θ) =
         a0.dshift.dsubst θ := by
-      change (((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst (DSub.lift θ)).dsubst1 (θ 0)) = _
+      change (((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst (DSub.lift θ)).dsubst1Fast (θ 0)) = _
+      unfold_fast
       exact dsubst_const_path_app a0 θ
     have h2 : stripLazyHead [] (a0.dshift.dsubst θ) = a0.dshift.dsubst θ :=
       stripLazyHead_eq_self [] (noLazyHead_dsubst θ (noLazyHead_dsubst DSub.shift hn))
     simp only [convTmDirect, h1, h2, ite_true]
-  simp only [convTm, convAll, convTmStep]
+  simp only [convTm, convTmStep]
   split
   · rfl
   · split
@@ -105,6 +106,8 @@ theorem convTm_papp_plam_const (S : Sig) {d n : Nat} (Φ : FaceCtx (d + 1)) (Γ 
         cases Φ with
         | nil =>
             have h1 : stripLazyHead [] (.papp (Tm.plam a0.dshift).dshift (.var 0)) = a0.dshift := by
+              change ((a0.dshift.dsubst (DSub.lift DSub.shift)).dsubst1Fast (.var 0)) = _
+              unfold_fast
               have h := dsubst_const_path_app a0 DSub.id
               simp only [DSub.lift_id, Tm.dsubst_id] at h
               exact h
@@ -116,10 +119,11 @@ theorem convTm_papp_plam_const (S : Sig) {d n : Nat} (Φ : FaceCtx (d + 1)) (Γ 
       cases hsol : cofSolve DSub.id C with
       | none => rfl
       | some θ =>
-          dsimp only
+          unfold_fast
           split
           · rfl
-          · exact hdirect (Γ.dsubst θ) θ (A.dsubst θ)
+          · simp only [List.isEmpty_nil, ↓reduceIte]
+            exact hdirect (Γ.dsubst θ) θ (A.dsubst θ)
 
 private theorem convAnd_mono {a₁ a₂ b₁ b₂ : CheckOutcome Bool}
     (ha : OutcomeLe a₁ a₂) (hb : OutcomeLe b₁ b₂) :
@@ -159,7 +163,7 @@ private theorem inferCodeLvl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       (inferCodeLvl_mono hle S Φ Γ a).bind fun
         | none => .refl _
         | some _ => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a)) b).bind fun _ => .refl _
-  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvl_mono hle S Φ.dshift Γ.dshift a
+  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvl_mono hle S Φ.dshift Γ.dshiftFast a
   | _, _, Φ, Γ, .cGlue φ t _ b =>
       (inferCodeLvl_mono hle S (φ :: Φ) Γ t).bind fun
         | none => .refl _
@@ -249,9 +253,9 @@ private theorem convTmCanonCore_u_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (
   · next a1 u0 v0 =>
       split
       · next a2 u1 v1 =>
-          exact convAnd_mono (hTm Φ.dshift Γ.dshift a1 a2 (.u l))
-            (convAnd_mono (hTm Φ Γ u0 u1 (.el (a1.dsubst1 .zero)))
-              (hTm Φ Γ v0 v1 (.el (a1.dsubst1 .one))))
+          exact convAnd_mono (hTm Φ.dshift Γ.dshiftFast a1 a2 (.u l))
+            (convAnd_mono (hTm Φ Γ u0 u1 (.el (a1.dsubst1Fast .zero)))
+              (hTm Φ Γ v0 v1 (.el (a1.dsubst1Fast .one))))
       · exact hnb
   · next φ1 t1 e1 b1 =>
       split
@@ -372,7 +376,7 @@ private theorem convTmCanonCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S 
           cases u with
           | idIn φ2 p2 =>
               dsimp only [convTmCanonCore]
-              exact .ite (hTm Φ Γ p1 p2 (.pathP A1.dshift a0 a1)) (.refl _)
+              exact .ite (hTm Φ Γ p1 p2 (.pathP A1.dshiftFast a0 a1)) (.refl _)
           | _ => exact hnb
       | _ => exact hnb
   | u l => exact convTmCanonCore_u_mono hle S hTm hNeut Φ Γ t u l
@@ -473,8 +477,8 @@ private theorem convTyDirect_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
   | pathP A1 a0 b0 =>
       cases B' with
       | pathP A2 a1 b1 =>
-          exact convAnd_mono (hTy Φ.dshift Γ.dshift A1 A2)
-            (convAnd_mono (hTm Φ Γ a0 a1 (A1.dsubst1 .zero)) (hTm Φ Γ b0 b1 (A1.dsubst1 .one)))
+          exact convAnd_mono (hTy Φ.dshift Γ.dshiftFast A1 A2)
+            (convAnd_mono (hTm Φ Γ a0 a1 (A1.dsubst1Fast .zero)) (hTm Φ Γ b0 b1 (A1.dsubst1Fast .one)))
       | _ => exact .refl _
   | glue φ1 T1 e1 B1 =>
       cases B' with
@@ -572,15 +576,15 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       | boolRec C2 t2 u1 v1 =>
           exact (convAnd_mono (hTy Φ (.snoc Γ .bool) C1 C2)
             (convAnd_mono (hTm Φ Γ t1 t2 .bool)
-              (convAnd_mono (hTm Φ Γ u0 u1 (C1.tsubst1 .true))
-                (hTm Φ Γ v0 v1 (C1.tsubst1 .false))))).bind fun _ => .refl _
+              (convAnd_mono (hTm Φ Γ u0 u1 (C1.tsubst1Fast .true))
+                (hTm Φ Γ v0 v1 (C1.tsubst1Fast .false))))).bind fun _ => .refl _
       | _ => exact .refl _
   | natRec C1 z1 s1 t1 =>
       cases u with
       | natRec C2 z2 s2 t2 =>
           exact (convAnd_mono (hTy Φ (.snoc Γ .nat) C1 C2)
-            (convAnd_mono (hTm Φ Γ z1 z2 (C1.tsubst1 .zero))
-              (convAnd_mono (hTm Φ (.snoc (.snoc Γ .nat) C1) s1 s2 (C1.tsubst TSub.natStep))
+            (convAnd_mono (hTm Φ Γ z1 z2 (C1.tsubst1Fast .zero))
+              (convAnd_mono (hTm Φ (.snoc (.snoc Γ .nat) C1) s1 s2 (C1.tsubstFast .natStep))
                 (hTm Φ Γ t1 t2 .nat)))).bind fun _ => .refl _
       | _ => exact .refl _
   | sumRec C1 u1 v1 t1 =>
@@ -594,8 +598,8 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
               cases Ts' with
               | sum A1 B1 =>
                   exact (convAnd_mono (hTy Φ (.snoc Γ (.sum A1 B1)) C1 C2)
-                    (convAnd_mono (hTm Φ (.snoc Γ A1) u1 u2 (C1.tsubst TSub.inlSub))
-                      (hTm Φ (.snoc Γ B1) v1 v2 (C1.tsubst TSub.inrSub)))).bind fun _ => .refl _
+                    (convAnd_mono (hTm Φ (.snoc Γ A1) u1 u2 (C1.tsubstFast .inlSub))
+                      (hTm Φ (.snoc Γ B1) v1 v2 (C1.tsubstFast .inrSub)))).bind fun _ => .refl _
               | _ => exact .refl _
       | _ => exact .refl _
   | listRec C1 z1 c1 xs1 =>
@@ -609,17 +613,17 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
               cases Ts' with
               | list A0 =>
                   exact (convAnd_mono (hTy Φ (.snoc Γ (.list A0)) C1 C2)
-                    (convAnd_mono (hTm Φ Γ z1 z2 (C1.tsubst1 .nil))
-                      (hTm Φ (.snoc (.snoc (.snoc Γ A0) (.list A0.tshift)) (C1.tren TRen.listMotive))
-                        c1 c2 (C1.tsubst TSub.listStep)))).bind fun _ => .refl _
+                    (convAnd_mono (hTm Φ Γ z1 z2 (C1.tsubst1Fast .nil))
+                      (hTm Φ (.snoc (.snoc (.snoc Γ A0) (.list A0.tshiftFast)) C1.listMotiveFast)
+                        c1 c2 (C1.tsubstFast .listStep)))).bind fun _ => .refl _
               | _ => exact .refl _
       | _ => exact .refl _
   | s1Rec C1 b1 l1 x1 =>
       cases u with
       | s1Rec C2 b2 l2 x2 =>
           exact (convAnd_mono (hTy Φ (.snoc Γ .s1) C1 C2)
-            (convAnd_mono (hTm Φ Γ b1 b2 (C1.tsubst1 .base))
-              (convAnd_mono (hTm Φ.dshift Γ.dshift l1 l2 (C1.dshift.tsubst1 (.loop (.var 0))))
+            (convAnd_mono (hTm Φ Γ b1 b2 (C1.tsubst1Fast .base))
+              (convAnd_mono (hTm Φ.dshift Γ.dshiftFast l1 l2 (C1.dshiftFast.tsubst1Fast (.loop (.var 0))))
                 (hTm Φ Γ x1 x2 .s1)))).bind fun _ => .refl _
       | _ => exact .refl _
   | suspRec C1 n1 s1 m1 x1 =>
@@ -633,16 +637,16 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
               cases Ts' with
               | susp A0 =>
                   exact (convAnd_mono (hTy Φ (.snoc Γ (.susp A0)) C1 C2)
-                    (convAnd_mono (hTm Φ Γ n1 n2 (C1.tsubst1 .north))
-                      (convAnd_mono (hTm Φ Γ s1 s2 (C1.tsubst1 .south))
-                        (hTm Φ.dshift (.snoc Γ.dshift A0.dshift) m1 m2 (C1.dshift.tsubst TSub.suspMerid))))).bind fun _ => .refl _
+                    (convAnd_mono (hTm Φ Γ n1 n2 (C1.tsubst1Fast .north))
+                      (convAnd_mono (hTm Φ Γ s1 s2 (C1.tsubst1Fast .south))
+                        (hTm Φ.dshift (.snoc Γ.dshiftFast A0.dshiftFast) m1 m2 (C1.dshiftFast.tsubstFast .suspMerid))))).bind fun _ => .refl _
               | _ => exact .refl _
       | _ => exact .refl _
   | coeSusp A1 r1 _ b1 =>
       cases u with
       | coeSusp A2 _ _ b2 =>
-          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshift A1 A2)
-            (hTm Φ Γ b1 b2 (.susp (A1.dsubst1 r1)))).bind fun _ => .refl _) (.refl _)
+          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshiftFast A1 A2)
+            (hTm Φ Γ b1 b2 (.susp (A1.dsubst1Fast r1)))).bind fun _ => .refl _) (.refl _)
       | _ => exact .refl _
   | truncRec C1 f1 sq1 x1 =>
       cases u with
@@ -655,15 +659,15 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
               cases Ts' with
               | trunc A0 =>
                   exact (convAnd_mono (hTy Φ (.snoc Γ (.trunc A0)) C1 C2)
-                    (convAnd_mono (hTm Φ (.snoc Γ A0) f1 f2 (C1.tsubst TSub.inTruncSub))
+                    (convAnd_mono (hTm Φ (.snoc Γ A0) f1 f2 (C1.tsubstFast .inTruncSub))
                       (hTm Φ Γ sq1 sq2 (truncSqTy A0 C1)))).bind fun _ => .refl _
               | _ => exact .refl _
       | _ => exact .refl _
   | coeTrunc A1 r1 _ b1 =>
       cases u with
       | coeTrunc A2 _ _ b2 =>
-          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshift A1 A2)
-            (hTm Φ Γ b1 b2 (.trunc (A1.dsubst1 r1)))).bind fun _ => .refl _) (.refl _)
+          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshiftFast A1 A2)
+            (hTm Φ Γ b1 b2 (.trunc (A1.dsubst1Fast r1)))).bind fun _ => .refl _) (.refl _)
       | _ => exact .refl _
   | idRec A1 a01 C1 d1 e1 =>
       cases u with
@@ -677,30 +681,30 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
               | id _ _ _ =>
                   exact (convAnd_mono (hTy Φ Γ A1 A2)
                     (convAnd_mono (hTm Φ Γ a01 a02 A1)
-                      (convAnd_mono (hTy Φ (.snoc (.snoc Γ A1) (.id A1.tshift a01.tshift (.var 0))) C1 C2)
-                        (hTm Φ Γ d1 d2 (C1.tsubst2 a01 (.reflId a01)))))).bind fun _ => .refl _
+                      (convAnd_mono (hTy Φ (.snoc (.snoc Γ A1) (.id A1.tshiftFast a01.tshiftFast (.var 0))) C1 C2)
+                        (hTm Φ Γ d1 d2 (C1.tsubst2Fast a01 (.reflId a01)))))).bind fun _ => .refl _
               | _ => exact .refl _
       | _ => exact .refl _
   | coeId A1 a01 a11 r1 _ b1 =>
       cases u with
       | coeId A2 a02 a12 _ _ b2 =>
-          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshift A1 A2)
-            (convAnd_mono (hTm Φ.dshift Γ.dshift a01 a02 A1)
-              (convAnd_mono (hTm Φ.dshift Γ.dshift a11 a12 A1)
-                (hTm Φ Γ b1 b2 (.id (A1.dsubst1 r1) (a01.dsubst1 r1) (a11.dsubst1 r1)))))).bind fun _ => .refl _) (.refl _)
+          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshiftFast A1 A2)
+            (convAnd_mono (hTm Φ.dshift Γ.dshiftFast a01 a02 A1)
+              (convAnd_mono (hTm Φ.dshift Γ.dshiftFast a11 a12 A1)
+                (hTm Φ Γ b1 b2 (.id (A1.dsubst1Fast r1) (a01.dsubst1Fast r1) (a11.dsubst1Fast r1)))))).bind fun _ => .refl _) (.refl _)
       | _ => exact .refl _
   | com A1 r1 _ φ1 t1 b1 =>
       cases u with
       | com A2 _ _ _ t2 b2 =>
-          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshift A1 A2)
-            (convAnd_mono (hTm (φ1.dshift :: Φ.dshift) Γ.dshift t1 t2 A1)
-              (hTm Φ Γ b1 b2 (A1.dsubst1 r1)))).bind fun _ => .refl _) (.refl _)
+          exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshiftFast A1 A2)
+            (convAnd_mono (hTm (φ1.dshift :: Φ.dshift) Γ.dshiftFast t1 t2 A1)
+              (hTm Φ Γ b1 b2 (A1.dsubst1Fast r1)))).bind fun _ => .refl _) (.refl _)
       | _ => exact .refl _
   | fhcom A1 _ _ φ1 t1 b1 =>
       cases u with
       | fhcom A2 _ _ _ t2 b2 =>
           exact .ite ((convAnd_mono (hTy Φ Γ A1 A2)
-            (convAnd_mono (hTm (φ1.dshift :: Φ.dshift) Γ.dshift t1 t2 A1.dshift)
+            (convAnd_mono (hTm (φ1.dshift :: Φ.dshift) Γ.dshiftFast t1 t2 A1.dshiftFast)
               (hTm Φ Γ b1 b2 A1))).bind fun _ => .refl _) (.refl _)
       | _ => exact .refl _
   | unglue _ _ _ g1 =>
@@ -748,41 +752,46 @@ private theorem convNatLit_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
 private theorem convAll_mono (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
       (∀ {d n} Φ Γ (A B : Ty d n),
-        OutcomeLe ((convAll f₁ S).ty Φ Γ A B) ((convAll f₂ S).ty Φ Γ A B)) ∧
+        OutcomeLe (convTy f₁ S Φ Γ A B) (convTy f₂ S Φ Γ A B)) ∧
       (∀ {d n} Φ Γ (t u : Tm d n) (A : Ty d n),
-        OutcomeLe ((convAll f₁ S).tm Φ Γ t u A) ((convAll f₂ S).tm Φ Γ t u A)) ∧
+        OutcomeLe (convTm f₁ S Φ Γ t u A) (convTm f₂ S Φ Γ t u A)) ∧
       (∀ {d n} Φ Γ (t u : Tm d n),
-        OutcomeLe ((convAll f₁ S).neut Φ Γ t u) ((convAll f₂ S).neut Φ Γ t u))
-  | 0, _, _ => ⟨fun {_ _} _ _ _ _ => trivial, fun {_ _} _ _ _ _ _ => trivial, fun {_ _} _ _ _ _ => trivial⟩
+        OutcomeLe (convNeut f₁ S Φ Γ t u) (convNeut f₂ S Φ Γ t u))
+  | 0, _, _ =>
+      ⟨fun {_ _} _ _ _ _ => by simp only [convTy, OutcomeLe],
+       fun {_ _} _ _ _ _ _ => by simp only [convTm, OutcomeLe],
+       fun {_ _} _ _ _ _ => by simp only [convNeut, OutcomeLe]⟩
   | f₁ + 1, 0, hle => absurd hle (Nat.not_succ_le_zero _)
   | f₁ + 1, f₂ + 1, hle => by
       have hle' : f₁ ≤ f₂ := Nat.le_of_succ_le_succ hle
       have ⟨ihTy, ihTm, ihNeut⟩ := convAll_mono S f₁ hle'
       refine ⟨?_, ?_, ?_⟩
       · intro d n Φ Γ A B
-        simp only [convAll, convTyStep]
+        simp only [convTy, convTyStep]
         refine .ite (.refl _) (.ite (convTyDirect_mono hle' S ihTy ihTm ihNeut Φ Γ A B) ?_)
         refine convBranches_mono (fun C => ?_) _
         cases cofSolve DSub.id C with
         | none => exact .refl _
-        | some θ => exact ihTy [] (Γ.dsubst θ) (A.dsubst θ) (B.dsubst θ)
+        | some θ =>
+            exact ihTy [] (Γ.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ)) (B.dsubstFast (.fn θ))
       · intro d n Φ Γ t u A
-        simp only [convAll, convTmStep]
+        simp only [convTm, convTmStep]
         refine .ite (.refl _) (.ite ?_ ?_)
         · have hCore : ∀ (t0 u0 : Tm d n),
-              OutcomeLe (convTmDirectCore f₁ S (convAll f₁ S).tm (convAll f₁ S).neut Φ Γ t0 u0 A)
-                (convTmDirectCore f₂ S (convAll f₂ S).tm (convAll f₂ S).neut Φ Γ t0 u0 A) := by
+              OutcomeLe (convTmDirectCore f₁ S (convTm f₁ S) (convNeut f₁ S) Φ Γ t0 u0 A)
+                (convTmDirectCore f₂ S (convTm f₂ S) (convNeut f₂ S) Φ Γ t0 u0 A) := by
             intro t0 u0
             simp only [convTmDirectCore]
             refine (whnfTy_mono hle' S Φ Γ A).bind fun A' => ?_
             cases A' with
             | unit => exact .refl _
-            | pi Dom Cod => exact ihTm Φ (.snoc Γ Dom) (.app t0.tshift (.var 0)) (.app u0.tshift (.var 0)) Cod
+            | pi Dom Cod =>
+                exact ihTm Φ (.snoc Γ Dom) (.app t0.tshiftFast (.var 0)) (.app u0.tshiftFast (.var 0)) Cod
             | sigma Dom Cod =>
                 exact convAnd_mono (ihTm Φ Γ (.fst t0) (.fst u0) Dom)
-                  (ihTm Φ Γ (.snd t0) (.snd u0) (Cod.tsubst1 (.fst t0)))
+                  (ihTm Φ Γ (.snd t0) (.snd u0) (Cod.tsubst1Fast (.fst t0)))
             | pathP Body _ _ =>
-                exact ihTm Φ.dshift Γ.dshift (.papp t0.dshift (.var 0)) (.papp u0.dshift (.var 0)) Body
+                exact ihTm Φ.dshift Γ.dshiftFast (.papp t0.dshiftFast (.var 0)) (.papp u0.dshiftFast (.var 0)) Body
             | glue φ T e B =>
                 exact convAnd_mono (ihTm (φ :: Φ) Γ t0 u0 T)
                   (ihTm Φ Γ (.unglue φ e B t0) (.unglue φ e B u0) B)
@@ -805,8 +814,10 @@ private theorem convAll_mono (S : Sig) :
         · refine convBranches_mono (fun C => ?_) _
           cases cofSolve DSub.id C with
           | none => exact .refl _
-          | some θ => exact ihTm [] (Γ.dsubst θ) (t.dsubst θ) (u.dsubst θ) (A.dsubst θ)
+          | some θ =>
+              exact ihTm [] (Γ.dsubstFast (.fn θ)) (t.dsubstFast (.fn θ)) (u.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ))
       · intro d n Φ Γ t u
+        simp only [convNeut]
         exact convNeutStep_mono hle' S ihTy ihTm ihNeut Φ Γ t u
 
 theorem convTy_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}

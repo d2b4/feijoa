@@ -362,12 +362,16 @@ PY
 # Adversarial cost workloads (2026-11-26 review, defect D10). Kernel fuel bounds recursion depth,
 # not total work, so these grow with the input while staying inside the default fuel. They are
 # recorded here so the growth is measured, not only described.
-python3 - "$scratch" <<'PY'
+python3 - "$scratch" "$WARMUP" "$RUNS" <<'PY'
+import os
+import statistics
 import subprocess
 import sys
 import time
 
 scratch = sys.argv[1]
+warmup = int(sys.argv[2])
+runs = int(sys.argv[3])
 feijoa = ".lake/build/bin/feijoa"
 
 def numeral(n):
@@ -377,6 +381,21 @@ def timed(args):
     t0 = time.perf_counter()
     r = subprocess.run([feijoa, "check", *args], capture_output=True, text=True)
     return r.returncode, (time.perf_counter() - t0) * 1000.0
+
+def bench_cmd(cmd):
+    for _ in range(warmup):
+        r = subprocess.run(cmd, capture_output=True)
+        assert r.returncode == 0, (cmd, r.returncode, r.stderr.decode(errors="replace"))
+    times = []
+    last_out = b""
+    for _ in range(runs):
+        t0 = time.perf_counter()
+        r = subprocess.run(cmd, capture_output=True)
+        dt = (time.perf_counter() - t0) * 1000.0
+        assert r.returncode == 0, (cmd, r.returncode, r.stderr.decode(errors="replace"))
+        times.append(dt)
+        last_out = r.stdout
+    return statistics.median(times), min(times), max(times), last_out
 
 print("\n==> 5. Adversarial cost workloads (single runs; depth-bounded fuel does not bound work)")
 print("  blow n := andb (blow (n-1)) (blow (n-1)), check `blow n = true` at default --fuel 1024")
@@ -414,4 +433,52 @@ for d, fuel in ((250, None), (500, None), (1000, None), (2000, "8192")):
     rc, ms = timed(([] if fuel is None else ["--fuel", fuel]) + [path])
     assert rc == 0, (d, rc)
     print(f"    d = {d:<5} {ms:>10.1f} ms" + ("" if fuel is None else f"  (--fuel {fuel})"))
+
+print("\n==> 6. Higher-path substitution & conversion probes (D17 / M10.0d; median / best ms)")
+pp_path = f"{scratch}/PP.fj"
+open(pp_path, "w").write("""module Probe.PP
+def idpath.{u} {A : U u} {x : A} : Id A x x := idIn [0 = 0] (<i> x)
+def concat.{u} {A : U u} {x y z : A} (p : Id A x y) (q : Id A y z) : Id A x z :=
+  (idRec (w _. Pi (z0 : A) -> Id A w z0 -> Id A x z0) _ _
+     (fun z0 q0 => idRec (v _. Id A x v) _ _ (@idpath.{u} A x) q0) p) z q
+def concat_pp_p.{u} {A : U u} {x y z w : A} (p : Id A x y) (q : Id A y z) (r : Id A z w) :
+    Id (Id A x w) (concat (concat p q) r) (concat p (concat q r)) :=
+  (idRec (y0 p0. Pi (z0 : A) (q0 : Id A y0 z0) (w0 : A) (r0 : Id A z0 w0) ->
+           Id (Id A x w0) (concat (concat p0 q0) r0) (concat p0 (concat q0 r0))) _ _
+     (fun z0 q0 =>
+        idRec (z1 q1. Pi (w0 : A) (r0 : Id A z1 w0) ->
+                Id (Id A x w0) (concat (concat idpath q1) r0) (concat idpath (concat q1 r0))) _ _
+          (fun w0 r0 =>
+             idRec (w1 r1. Id (Id A x w1) (concat (concat idpath idpath) r1) (concat idpath (concat idpath r1))) _ _
+               idpath r0)
+          q0)
+     p) z q w r
+""")
+pp_v2_med, pp_v2_min, _, _ = bench_cmd([feijoa, "check", pp_path])
+r_emit = subprocess.run([feijoa, "check", "--emit-v1", pp_path], capture_output=True, check=True)
+pp_v1 = f"{scratch}/PP.v1.fj"
+open(pp_v1, "wb").write(r_emit.stdout)
+pp_v1_med, pp_v1_min, _, _ = bench_cmd([feijoa, "check", "--v1-strict", pp_v1])
+print(f"  Probe/PP.fj (2-path concat_pp_p)        V2: {pp_v2_med:>7.1f} (best {pp_v2_min:>5.1f}) ms   V1-strict: {pp_v1_med:>7.1f} (best {pp_v1_min:>5.1f}) ms")
+
+eh_v2_med, eh_v2_min, _, _ = bench_cmd([feijoa, "check", "--root", "lib", "lib/SyntheticHomotopy/EckmannHiltonSquares.fj"])
+eh_v1_root = os.path.join(scratch, "eh_v1")
+os.makedirs(os.path.join(eh_v1_root, "Foundations"), exist_ok=True)
+os.makedirs(os.path.join(eh_v1_root, "SyntheticHomotopy"), exist_ok=True)
+for mod_name, src_path, dst_path in [
+    ("Foundations.Identity", "lib/Foundations/Identity.fj", os.path.join(eh_v1_root, "Foundations", "Identity.fj")),
+    ("SyntheticHomotopy.EckmannHiltonSquares", "lib/SyntheticHomotopy/EckmannHiltonSquares.fj",
+     os.path.join(eh_v1_root, "SyntheticHomotopy", "EckmannHiltonSquares.fj")),
+]:
+    em = subprocess.run([feijoa, "check", "--root", "lib", "--emit-v1", src_path],
+                        capture_output=True, text=True, check=True)
+    marker = f"module {mod_name}\n"
+    idx = em.stdout.rfind(marker)
+    assert idx >= 0, f"missing {marker} in --emit-v1 output"
+    open(dst_path, "w").write(em.stdout[idx:])
+eh_v1_med, eh_v1_min, _, _ = bench_cmd([
+    feijoa, "check", "--v1-strict", "--root", eh_v1_root,
+    os.path.join(eh_v1_root, "SyntheticHomotopy", "EckmannHiltonSquares.fj"),
+])
+print(f"  EckmannHiltonSquares.fj (34 decls)      V2: {eh_v2_med:>7.1f} (best {eh_v2_min:>5.1f}) ms   V1-strict: {eh_v1_med:>7.1f} (best {eh_v1_min:>5.1f}) ms")
 PY

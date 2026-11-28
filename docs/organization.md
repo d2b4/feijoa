@@ -63,7 +63,7 @@ feijoa/
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
-│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws
+│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst, FastSubst
 │   ├── Rules/                 # Cof, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}
 │   ├── Kernel/                # Cof, Outcome, Eval/{Base,Sound,Mono}, Conv/{Core,SoundTm,Sound,Mono}, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id}, Interp/{Base,Core,F3,Trunc,Id,Main}, Soundness, HitSoundness
@@ -96,10 +96,10 @@ feijoa/
     ├── pocs.md                # Concluded PoC program (PoCs 1–11)
     ├── testing.md             # Layer-to-fast-test routing, CLI exit codes, and standalone build recipe
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
-    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-20)
+    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-21)
     ├── prototype.md           # Record of the F0 Boolean path prototype
     ├── experiments/           # Write-ups of concluded PoCs 1–11; each has a `Replay` line saying whether its code is in Git history
-    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, v3-tooling, correctness, extraction, numerals)
+    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, v3-tooling, correctness, extraction, numerals, fast-subst)
 ```
 
 Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F5c` / `V2` CLI (`feijoa check` / `feijoa extract`). PoC 1–7 trial code under `Feijoa/Experiments/` is retained in Git history (in the tree at `50a425c`, removed by `901d640`). The spikes for PoC 8–11 were compiled outside the repository and never committed, so their reports are project reports that cannot be replayed; each report's `Replay` line says which case applies, and Gate `[7/7]` requires that line.

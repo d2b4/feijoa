@@ -71,7 +71,7 @@ Fragments `F1`–`F5c`, `V1`/`V2`/`V3`, and Phase 8 hardening (v1 `M1.0`–`M4.8
 | [Research log](docs/research-log.md) | Living log of open questions (`Q1`–`Q11`), empirical trials, reproducible benchmarks, and revised hypotheses |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
 | [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
-| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-19) |
+| [Decisions](docs/decisions.md) | Architectural decision records (ADR-01 through ADR-21) |
 | [PoC program](docs/pocs.md) | All eleven concluded architectural PoCs, each stating whether its spike can be replayed (PoCs 1–6 for v1, PoC 7 for `V2`, [PoC 8](docs/experiments/poc8-higher-hits.md) for `F5` higher HITs, [PoC 9](docs/experiments/poc9-universe-poly.md) for `F5b` universe polymorphism, [PoC 10](docs/experiments/poc10-swan-id.md) for `F5c` Swan's `Id`) |
 | [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to all 8 technical specs ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [`V2` elaborator](docs/design/v2-elaborator.md), [`V3` tooling/LSP](docs/design/v3-tooling.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
 | [Prototype notes](docs/prototype.md) | Record of the retained `F0` Boolean path prototype (`Feijoa/Cubical.lean`) |

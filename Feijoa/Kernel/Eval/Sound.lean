@@ -498,7 +498,7 @@ mutual
               | mk A kind u =>
                   cases kind with
                   | defDecl body =>
-                      simp only [hlen, ↓reduceIte] at h
+                      simp only [hlen, ↓reduceIte, Tm.closedShiftFast_eq] at h
                       have hstep : TmEq S Φ Γ (.const c ls) (body.lsubst ls).closedShift T :=
                         .conv (.const_delta ht.ctxWf hc hlen) hTyEq
                       exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel true hm h)
@@ -513,7 +513,7 @@ mutual
           have hstep : TmEq S Φ Γ (.ann e A) e T := .conv (.ann_beta hA he) hTyEq
           exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
       | app f u =>
-          simp only [whnfTm] at h
+          simp only [whnfTm, Tm.tsubst1Fast_eq] at h
           obtain ⟨f', hf_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, B, hf, hu, hTyEq⟩ := ht.inv_app hSig
           obtain ⟨hfEq, hf'⟩ := whnfTm_sound hSig fuel true hf hf_ok
@@ -656,6 +656,7 @@ mutual
                     cases ho; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
           cases p' with
           | plam body =>
+              unfold_fast at h
               obtain ⟨A', a0', a1', hA', hbody, h0', h1', hPathEq⟩ := hp'.inv_plam hSig
               have hA'A := hPathEq.pathP_inj hSig
               have hBeta : TmEq S Φ Γ (.papp (.plam body) r) (body.dsubst1 r) T :=
@@ -714,6 +715,7 @@ mutual
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
           | succ k =>
+              unfold_fast at h
               have hk : HasType S Φ Γ k .nat := (hs'.inv_succ hSig).1
               have hBeta : TmEq S Φ Γ (.natRec C z step (.succ k)) (step.tsubst2 k (.natRec C z step k)) T :=
                 .conv (.natRec_succ hC hz hstep hk) hCConv
@@ -731,6 +733,7 @@ mutual
             (TyEq.tsubst1_cong hs.ctxWf hC hs hsEq).sym.trans hTyEq
           cases s' with
           | inl a =>
+              unfold_fast at h
               obtain ⟨A', B', _, _, ha, hSumEq⟩ := hs'.inv_inl hSig
               have ha' : HasType S Φ Γ a A := .conv ha (hSumEq.sum_inj hSig).1
               have hBeta : TmEq S Φ Γ (.sumRec C u v (.inl a)) (u.tsubst1 a) T :=
@@ -738,6 +741,7 @@ mutual
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
           | inr b =>
+              unfold_fast at h
               obtain ⟨A', B', _, _, hb, hSumEq⟩ := hs'.inv_inr hSig
               have hb' : HasType S Φ Γ b B := .conv hb (hSumEq.sum_inj hSig).2
               have hBeta : TmEq S Φ Γ (.sumRec C u v (.inr b)) (v.tsubst1 b) T :=
@@ -761,6 +765,7 @@ mutual
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
           | cons hd tl =>
+              unfold_fast at h
               obtain ⟨A', _, hhd, htl, hListEq⟩ := hxs'.inv_cons hSig
               have hhd' : HasType S Φ Γ hd A := .conv hhd hListEq.list_inj
               have htl' : HasType S Φ Γ tl (.list A) := .conv htl hListEq
@@ -803,6 +808,7 @@ mutual
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
           | loop r =>
+              unfold_fast at h
               have hBeta : TmEq S Φ Γ (.s1Rec C b l (.loop r)) (l.dsubst1 r) T :=
                 .conv (.s1Rec_loop r hC hb hl hl0 hl1) hCConv
               exact whnf_step hSig (hCong.trans hBeta)
@@ -855,6 +861,7 @@ mutual
               exact whnf_step hSig (hCong.trans hBeta)
                 (fun hmid => whnfTm_sound hSig fuel unfoldConst hmid h)
           | merid a r =>
+              unfold_fast at h
               obtain ⟨A0, _, ha0, hSuspEq⟩ := hx'.inv_merid hSig
               have ha : HasType S Φ Γ a A := .conv ha0 (.susp_inj hSuspEq)
               have hBeta : TmEq S Φ Γ (.suspRec C nTerm sTerm m (.merid a r)) ((m.dsubst1 r).tsubst1 a) T :=
@@ -954,6 +961,7 @@ mutual
             (TyEq.tsubst1_cong hx.ctxWf hC hx hxEq).sym.trans hTyEq
           cases x' with
           | inTrunc a =>
+              unfold_fast at h
               obtain ⟨A0, _, ha0, hTruncEq⟩ := hx'.inv_inTrunc hSig
               have ha : HasType S Φ Γ a A := .conv ha0 (.trunc_inj hTruncEq)
               have hBeta : TmEq S Φ Γ (.truncRec C f sq (.inTrunc a)) (f.tsubst1 a) T :=
@@ -1180,7 +1188,7 @@ mutual
                 exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
             · cases h; exact ⟨.refl ht, ht⟩
       | com A r r' φ u b =>
-          simp only [whnfTm] at h
+          simp only [whnfTm, Tm.dsubst1Fast_eq, Ctx.dshiftFast_eq] at h
           obtain ⟨hA, hu, hb, hcap, hTyEq⟩ := ht.inv_com hSig
           split at h
           · next hrr' =>
@@ -1392,7 +1400,7 @@ mutual
               | el a =>
                   cases h; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
       | fhcom A r r' φ u b =>
-          simp only [whnfTm] at h
+          simp only [whnfTm, Tm.dsubst1Fast_eq, Ctx.dshiftFast_eq, Ty.dshiftFast_eq] at h
           obtain ⟨hd, hA, hu, hb, hcap, hTyEq⟩ := ht.inv_fhcom hSig
           cases hrr' : entailsDec d Φ (.ceq r r') with
           | true =>

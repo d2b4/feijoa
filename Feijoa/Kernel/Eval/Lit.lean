@@ -48,7 +48,7 @@ def litIter {d n : Nat} (ev : Nat → Tm d n → LitResult) (s : Tm d (n + 2)) :
   | 0, _, r, b => .ok (some (r, b))
   | _ + 1, _, _, 0 => .outOfFuel .whnf
   | k + 1, i, r, b + 1 =>
-      match ev b (s.tsubst2 (.natLit i) (.natLit r)) with
+      match ev b (s.tsubst2Fast (.natLit i) (.natLit r)) with
       | .ok (some (r', b')) => litIter ev s k (i + 1) r' b'
       | .ok none => .ok none
       | .error e => .error e
@@ -76,8 +76,8 @@ def litRec {d n : Nat} (ev : Nat → Tm d n → LitResult) (z : Tm d n) (s : Tm 
     match cnt with
     | 0 => ev b z
     | k + 1 =>
-        let body0 := s.tsubst2 (.natLit k) (.natLit 0)
-        if s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) = body0 then ev b body0
+        let body0 := s.tsubst2Fast (.natLit k) (.natLit 0)
+        if s.tsubst2Fast (.natLit k) (.natRec .nat z s (.natLit k)) = body0 then ev b body0
         else litRecIter ev z s (k + 1) b
 
 /-- The evaluator on a term with no leading `succ`, given the evaluator `ev` one fuel level down.
@@ -95,12 +95,12 @@ def litHead (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
   | .const c ls =>
       match S.lookup c with
       | some ⟨_, .defDecl body, u⟩ =>
-          if ls.length = u then ev b (body.lsubst ls).closedShift else .ok none
+          if ls.length = u then ev b (body.lsubst ls).closedShiftFast else .ok none
       | _ => .ok none
   | .ann e _ => ev b e
   | .app f a =>
       (whnfTm fuel true S Φ Γ f).bind fun
-        | .lam _ body => ev b (body.tsubst1 a)
+        | .lam _ body => ev b (body.tsubst1Fast a)
         | _ => .ok none
   | t =>
       (whnfTm fuel true S Φ Γ t).bind fun
@@ -180,7 +180,7 @@ theorem litIter_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
       have hR : HasType S Φ Γ (.natRec .nat z s (.natLit i)) .nat := .natRec hC hz hs hi
       have hbody : HasType S Φ Γ (s.tsubst2 (.natLit i) (.natLit r)) .nat :=
         HasType.tsubst2 (C := .nat) hΓ hs hi (.natLit r hΓ)
-      simp only [litIter] at h
+      simp only [litIter, Tm.tsubst2Fast_eq] at h
       split at h
       · rename_i r1 b1 hstep
         -- natRec Nat z s (i+1) ≡ natRec Nat z s (succ i) ≡ s[i, natRec Nat z s i] ≡ s[i, r] ≡ r1
@@ -292,6 +292,7 @@ theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
           (TmEq.natRec_zero hC hz hs)).trans (hev hz h)
     | succ k =>
         dsimp only at h
+        unfold_fast at h
         split at h
         · rename_i hind
           -- natRec (k+1) ≡ natRec (succ k) ≡ s[k, natRec k], which is s[k, 0] as a term
@@ -302,7 +303,7 @@ theorem litRec_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ
           have h2 : TmEq S Φ Γ (.natRec .nat z s (.succ (.natLit k)))
               (s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k))) .nat :=
             .natRec_succ hC hz hs hk
-          rw [hind] at h2
+          rw [Tm.tsubst2, hind] at h2
           have hbody : HasType S Φ Γ (s.tsubst2 (.natLit k) (.natLit 0)) .nat :=
             HasType.tsubst2 (C := .nat) hΓ hs hk (.natLit 0 hΓ)
           exact h1.trans (h2.trans (hev hbody h))
@@ -337,7 +338,7 @@ theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
     | mk A kind u =>
         cases kind with
         | defDecl body =>
-            simp only [hlen, ↓reduceIte] at h
+            simp only [hlen, ↓reduceIte, Tm.closedShiftFast_eq] at h
             have hstep : TmEq S Φ Γ (.const c ls) (body.lsubst ls).closedShift .nat :=
               .conv (.const_delta hΓ hc hlen) hTyEq
             exact hstep.trans (hev (hstep.hasTypes hSig).2 h)
@@ -354,6 +355,7 @@ theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
     have hCong : TmEq S Φ Γ (.app f a) (.app f' a) .nat := .conv (.app_cong hfEq (.refl ha)) hTyEq
     split at h
     · rename_i A' body
+      unfold_fast at h
       obtain ⟨B', hA', hbody, hPiEq⟩ := hf'.inv_lam hSig
       obtain ⟨hA'A, hB'B⟩ := hPiEq.pi_inj hSig
       have ha' : HasType S Φ Γ a A' := .conv ha hA'A.sym
@@ -463,7 +465,7 @@ theorem litIter_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (h
   | k + 1, i, r, b₁ + 1, b₂, hle => by
       obtain ⟨b₂, rfl⟩ : ∃ c, b₂ = c + 1 := ⟨b₂ - 1, by omega⟩
       have h := hev (s.tsubst2 (.natLit i) (.natLit r)) (Nat.le_of_succ_le_succ hle)
-      simp only [litIter]
+      simp only [litIter, Tm.tsubst2Fast_eq]
       revert h
       cases ev₁ b₁ (s.tsubst2 (.natLit i) (.natLit r)) with
       | outOfFuel _ => intro _; trivial
@@ -508,6 +510,7 @@ theorem litRec_mono {d n : Nat} {ev₁ ev₂ : Nat → Tm d n → LitResult} (he
     | zero => exact hev z hb
     | succ k =>
         dsimp only
+        unfold_fast
         by_cases hind : s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) =
             s.tsubst2 (.natLit k) (.natLit 0)
         · simp only [hind, ↓reduceIte]; exact hev _ hb
