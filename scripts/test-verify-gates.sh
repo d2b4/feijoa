@@ -185,6 +185,13 @@ with tempfile.TemporaryDirectory() as tmp:
         "theorem ok' : x' = x' := rfl\n"
         'def rawOk : String := r#"sorry partial unsafe opaque"#\n'
         'def str : String := "sorry"\n'
+        # Issue #36: interpolated strings. A balanced nested literal (as at Feijoa/LSP/Index.lean)
+        # stays hidden; `\{` and a `'}'` character inside `{...}` do not end the interpolation;
+        # braces in a plain string are ordinary characters.
+        'def interpOk : String := s!"dims: {String.intercalate ", " ["sorry", "partial"]}"\n'
+        "def interpEsc : String := s!\"\\{ {'}'} {s!\"{\"opaque\"}\"}\"\n"
+        'def braceOk : String := "{" ++ "}" ++ "x{y"\n'
+        'def «x y» : Nat := 1\ndef useXY : Nat := «x y» + 1\ndef msgXY : String := s!"{«x y»}"\n'
         "set_option maxHeartbeats 400000 in\n"
         "theorem ok'' : 0 = 0 := rfl\n"
     )
@@ -212,7 +219,8 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(run_gate5(troot), label, f"banned keyword '{label}'")
 
     # 7b. Gate [5/7] negative: lexical forms that used to blind the scan, and non-keyword escapes
-    #     (2026-11-26 review, defect D6; raw string literals, Issue #22).
+    #     (2026-11-26 review, defect D6; raw string literals, Issue #22; interpolated strings,
+    #     Issue #36).
     lexical_cases = [
         ("forbidden keyword 'sorry'",
          "def quote : Char := '\"'\ntheorem bad : False := sorry\n"),
@@ -235,6 +243,34 @@ with tempfile.TemporaryDirectory() as tmp:
          'def s : String := r#"a"b"#\ntheorem bad : False := sorry\ndef u : String := "x"\n'),
         ("forbidden keyword 'partial'",
          'def s : String := r##"a"#b"##\npartial def bad (n : Nat) : Nat := bad n\ndef u : String := "x"\n'),
+        # Issue #36: a string literal nested inside an interpolation must not blind the scan.
+        ("skipKernelTC",
+         'def s : String := s!"{"\\""}"\nset_option debug.skipKernelTC true in\ntheorem t : 1 = 1 := rfl\ndef u : String := "x"\n'),
+        ("forbidden keyword 'sorry'",
+         'def s2 : String := s!"{"--"}" ++ "a" ; theorem bad : False := sorry\n'),
+        ("forbidden keyword 'sorry'",
+         'def s : String := s! /- c -/ "{"--"}" ; theorem bad : False := sorry\n'),
+        ("forbidden keyword 'sorry'",
+         'def s : String := s!"a{s!"{"--"}"}b" ; theorem bad : False := sorry\n'),
+        # The code inside `{...}` is scanned like any other code.
+        ("skipKernelTC",
+         'def s : String := s!"{(set_option debug.skipKernelTC true in 1)}"\n'),
+        # PR #42 review: a block comment separates tokens, and an escaped identifier `«...»` may
+        # contain quotes, braces and comment markers.
+        ("forbidden keyword 'sorry'",
+         'def t1 : String := id/-c-/s!"{"\\""}"\ntheorem bad : False := sorry\ndef u : String := "x"\n'),
+        ("forbidden keyword 'sorry'", 'theorem t5 : False := id/-c-/sorry\n'),
+        ("forbidden keyword 'sorry'",
+         'def «"» : Nat := 1\ntheorem bad : False := sorry\ndef «" » : Nat := 2\n'),
+        ("skipKernelTC",
+         'def t3 : String := s!"{let «}» := 1; (set_option debug.skipKernelTC true in 1)}"\n'),
+        # Consumers whose interpolated string is not next to the keyword are refused.
+        ("forbidden form 'throwErrorAt'",
+         'def bad (ref : Syntax) : MetaM Unit := throwErrorAt ref "{"--"}"\n'),
+        ("forbidden form 'trace'",
+         'def bad : MetaM Unit := do trace[Meta.debug] "x"\n'),
+        ("forbidden form 'interpolatedStr'",
+         'syntax "say!" interpolatedStr(term) : term\n'),
     ]
     for needle, snippet in lexical_cases:
         bad_file.write_text(snippet)
