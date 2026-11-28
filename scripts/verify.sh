@@ -195,6 +195,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.zonkLvl_mono",
     "Feijoa.Frontend.V2.zonk_mono",
     "Feijoa.Frontend.V2.eWhnf_mono",
+    # Unified import resolution specifications (Issue #30)
+    "Feijoa.CLI.dirOffer_spec",
+    "Feijoa.CLI.resolveImport_ambiguous_iff",
+    "Feijoa.CLI.resolveImport_root_order_indep",
+    "Feijoa.CLI.resolveImport_fallback_only_when_no_root_offers",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

@@ -485,4 +485,56 @@ private def libSrcChanged : String :=
   extractModulePathQuick "module A.1\n" == none &&
   extractModulePathQuick "module A.def\n" == none
 
+/-! ## 10. Unified Pure Import Resolution Tests (Issue #30) -/
+
+#guard
+  let cands : String → String → List String := fun d m => [d ++ "/" ++ m ++ ".fj", d ++ "/flat.fj"]
+  let hdr : String → Option String := fun s =>
+    if s == "mod:A.B" then some "A.B"
+    else if s == "mod:Other" then some "Other"
+    else none
+  let files : String → Option (FileEntry String) := fun p =>
+    if p == "r1/A.B.fj" then some { realPath := "real/r1/A.B.fj", content? := some "mod:A.B" }
+    else if p == "r2/A.B.fj" then some { realPath := "real/r2/A.B.fj", content? := some "mod:A.B" }
+    else if p == "r1link/A.B.fj" then some { realPath := "real/r1/A.B.fj", content? := some "mod:A.B" }
+    else if p == "rdecoy/flat.fj" then some { realPath := "real/decoy/flat.fj", content? := some "mod:Other" }
+    else if p == "rbroken/A.B.fj" then some { realPath := "real/broken/A.B.fj", content? := none }
+    else if p == "fb/A.B.fj" then some { realPath := "real/fb/A.B.fj", content? := some "mod:A.B" }
+    else none
+  let okSingle :=
+    match resolveImport cands hdr ["r1"] (some "fb") files "A.B" with
+    | .offered "r1/A.B.fj" _ => true
+    | _ => false
+  let okSymlinkDedup :=
+    match resolveImport cands hdr ["r1", "r1link"] (some "fb") files "A.B" with
+    | .offered _ e => e.realPath == "real/r1/A.B.fj"
+    | _ => false
+  let okAmbiguous :=
+    match resolveImport cands hdr ["r1", "r2"] (some "fb") files "A.B" with
+    | .ambiguous "A.B" (_, e1) (_, e2) => e1.realPath != e2.realPath
+    | _ => false
+  let okAmbiguousReversed :=
+    match resolveImport cands hdr ["r2", "r1"] (some "fb") files "A.B" with
+    | .ambiguous "A.B" (_, e1) (_, e2) => e1.realPath != e2.realPath
+    | _ => false
+  let okDecoyDoesNotHideFallback :=
+    match resolveImport cands hdr ["rdecoy"] (some "fb") files "A.B" with
+    | .offered "fb/A.B.fj" _ => true
+    | _ => false
+  let okDecoyWithoutOfferIsNonOfferFallback :=
+    match resolveImport cands hdr ["rdecoy"] none files "A.B" with
+    | .nonOfferFallback "rdecoy/flat.fj" _ => true
+    | _ => false
+  let okUnreadableIsOffer :=
+    match resolveImport cands hdr ["rbroken"] (some "fb") files "A.B" with
+    | .offered "rbroken/A.B.fj" e => e.content? == none
+    | _ => false
+  let okMissing :=
+    match resolveImport cands hdr ["rempty"] none files "A.B" with
+    | .missing => true
+    | _ => false
+  okSingle && okSymlinkDedup && okAmbiguous && okAmbiguousReversed &&
+    okDecoyDoesNotHideFallback && okDecoyWithoutOfferIsNonOfferFallback &&
+    okUnreadableIsOffer && okMissing
+
 end Feijoa.LSP.Tests

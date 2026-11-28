@@ -434,7 +434,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     file_arg = getattr(ns, "file", None)
-    roots, fallback = default_roots_and_fallback(explicit_roots, file_arg)
+    roots, fallback = default_roots_and_fallback(explicit_roots, file_arg, feijoa_bin=feijoa_bin)
     root_dir = roots[0]
     # One daemon per configuration: the roots and the fallback directory are both in the key.
     sock_path = Path(explicit_sock) if explicit_sock else default_socket_path(roots, fallback, fuel, feijoa_bin)
