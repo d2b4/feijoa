@@ -176,7 +176,7 @@ def matchSelfArgs (params : List Name) (scrutName recVar : Name) : List V2Expr �
       | p :: ps =>
           let expected := if nameEq p scrutName then recVar else p
           match a with
-          | .var x none => nameEq x expected && matchSelfArgs ps scrutName recVar as
+          | .var x none => !nameEq x wildcardName && nameEq x expected && matchSelfArgs ps scrutName recVar as
           | _ => false
 
 /-- Check structural self-call level arguments: omitted (`none`) or exact enclosing `levelParams`. -/
@@ -195,24 +195,31 @@ structure ElabEnv where
   globals : List GlobalInfo
   explicitParams : List Name := []
   allParams : List Name := []
+  atBodyRoot : Bool := false
   activeRec? : Option ActiveRec := none
 
 private def distinctElabNames : List Name → Bool
   | [] => true
   | x :: xs => !xs.any (nameEq · x) && distinctElabNames xs
 
-/-- Check whether structural recursion may be activated for `match sn` with pattern binders `pats`
-    and generated IH binder `rName`: parameters must be distinct, disjoint from `env.decl`,
-    unshadowed in `lctx`, and `pats`/`rName` must not shadow `env.decl` or any non-scrutinee param. -/
+/-- Check whether structural recursion may be activated for a top-level `match sn` with motive `m?`,
+    base branch `base`, pattern binders `pats`, step branch `step`, and generated IH binder `rName`:
+    the `match` must be at the root of the declaration body, parameters must be distinct and
+    disjoint from `env.decl`, `pats`/`rName` must not shadow `env.decl` or any non-scrutinee param,
+    and `sn` must not appear free in `m?`, `base`, or `step` (unless shadowed by a pattern binder). -/
 private def canActivateRec (env : ElabEnv) (lctx : List LocalEntry) (sn : Name)
-    (pats : List Name) (rName : Name) : Bool :=
+    (m? : Option (Name × V2Expr)) (base : V2Expr) (pats : List Name) (step : V2Expr)
+    (rName : Name) : Bool :=
   let extra := lctx.take (lctx.length - env.allParams.length)
+  env.atBodyRoot &&
   distinctElabNames env.allParams &&
   !env.allParams.any (nameEq · env.decl) &&
   env.allParams.any (nameEq · sn) &&
   !extra.any (fun le => nameEq le.name env.decl || env.allParams.any (nameEq · le.name)) &&
   !nameEq rName env.decl && !env.allParams.any (nameEq · rName) && !pats.any (nameEq · rName) &&
-  pats.all (fun p => !nameEq p env.decl && !(env.allParams.any (nameEq · p) && !nameEq p sn))
+  pats.all (fun p => !nameEq p env.decl && !(env.allParams.any (nameEq · p) && !nameEq p sn)) &&
+  !v2MotiveVarFree sn m? && !v2VarFree sn base &&
+  (pats.any (nameEq · sn) || !v2VarFree sn step)
 
 /-- Check that no binder introduced inside the recursive step branch (above `rc.ihName` at `ihIdx`)
     shadowed `env.decl`, `rc.recVar`, `rc.ihName`, or any non-scrutinee parameter. -/
@@ -367,9 +374,10 @@ mutual
 
   /-- Elaborate a `V2Expr` in term position (synthesizing when `expected? = none`,
       checking when `expected? = some exp`). -/
-  def elabV2Term (fuel : Nat) (env : ElabEnv) (dctx : List Name) (Φ : List ECof)
+  def elabV2Term (fuel : Nat) (env0 : ElabEnv) (dctx : List Name) (Φ : List ECof)
       (lctx : List LocalEntry) (st : ElabState) (e : V2Expr) (expected? : Option ETm) :
       Except V2ElabErr (ElabState × ETm × ETm) :=
+    let env := if env0.atBodyRoot then { env0 with atBodyRoot := false } else env0
     match fuel with
     | 0 => .error (.outOfFuel env.mod env.decl env.span)
     | fuel + 1 =>
@@ -871,7 +879,8 @@ mutual
             if isSelfUnqual && spArgs.length == env.explicitParams.length then
               match env.activeRec? with
               | some rc =>
-                  if matchSelfArgs env.explicitParams rc.scrutName rc.recVar spArgs then
+                  if env.explicitParams.any (nameEq · rc.scrutName) &&
+                      matchSelfArgs env.explicitParams rc.scrutName rc.recVar spArgs then
                     match lookupLocalIdx rc.ihName lctx with
                     | some (idx, le) =>
                         if recCallUnshadowed env rc lctx idx then
@@ -1272,7 +1281,7 @@ mutual
                 let envRec :=
                   match scrutName? with
                   | some sn =>
-                      if canActivateRec env lctx sn [k] rName then { env with activeRec? := some ⟨sn, k, rName⟩ }
+                      if canActivateRec env0 lctx sn m? z [k] s rName then { env with activeRec? := some ⟨sn, k, rName⟩ }
                       else env
                   | none => env
                 let stepExp := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
@@ -1297,7 +1306,7 @@ mutual
                 let envRec :=
                   match scrutName? with
                   | some sn =>
-                      if canActivateRec env lctx sn [h, t] rName then { env with activeRec? := some ⟨sn, t, rName⟩ }
+                      if canActivateRec env0 lctx sn m? z [h, t] c rName then { env with activeRec? := some ⟨sn, t, rName⟩ }
                       else env
                   | none => env
                 let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
@@ -1355,9 +1364,9 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
   let envTy : ElabEnv :=
     { mod := mod, impMods := impMods, decl := d.name, span := d.span,
       levelParams := d.levelParams, globals := globals,
-      explicitParams := [], allParams := [], activeRec? := none }
+      explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
   let env : ElabEnv :=
-    { envTy with explicitParams := expParams, allParams := allParams }
+    { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
   let (paramTys, lctx, st1) ← elabParams fuel envTy d.params [] {}
   let (st2, retTy') ← elabV2Type fuel envTy [] [] lctx st1 d.retTy
   let (st3, bodyETm?) ←
@@ -1474,13 +1483,15 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
   checkDistinctLvlParams mod d.name d.span d.levelParams
   let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d.params.map (·.name)
-  let env : ElabEnv :=
+  let envTy : ElabEnv :=
     { mod := mod, impMods := impMods, decl := d.name, span := d.span,
       levelParams := d.levelParams, globals := globals,
-      explicitParams := expParams, allParams := allParams, activeRec? := none }
+      explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
+  let env : ElabEnv :=
+    { envTy with explicitParams := expParams, allParams := allParams, atBodyRoot := true }
   let initSt : ElabState := { allowHoles := true }
-  let (paramTys, lctx, st1) ← elabParams fuel env d.params [] initSt
-  let (st2, retTy') ← elabV2Type fuel env [] [] lctx st1 d.retTy
+  let (paramTys, lctx, st1) ← elabParams fuel envTy d.params [] initSt
+  let (st2, retTy') ← elabV2Type fuel envTy [] [] lctx st1 d.retTy
   let (st3, bodyETm?) ←
     match d.body with
     | none => .ok (st2, none)

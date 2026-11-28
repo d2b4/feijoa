@@ -678,7 +678,6 @@ example :
         Feijoa.Frontend.V2.resolveV1 d1 i = some (Feijoa.Frontend.V2.resolveV2Dim d2 i)) →
       (∀ y, Feijoa.Frontend.V2.v2VarFree y e = true →
         Feijoa.Frontend.V2.NameOk d1 t1 ctx.letEnv t2 y) →
-      Feijoa.Frontend.V2.SelfOptAligned ctx.selfDecl? t2 →
       Feijoa.Frontend.V2.RecOptAligned ctx.recCtx rec? t2 t1 →
       Feijoa.Frontend.V2.V2Matches ctx e v1 →
       Feijoa.Frontend.V2.BindingPreserved rec? d2 d1 t2 t1 e v1 :=

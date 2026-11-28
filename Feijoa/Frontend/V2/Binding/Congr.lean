@@ -930,18 +930,6 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
         (lift_ih_congr_free2 (fun y hy => hIH y (by simp [sExprVarFree, hy]))))
       (ih_hSc (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
-  case matchNatRec =>
-    refine fun h1 h2 h3 h4 h5 hM hZ hS hSc ih_hM ih_hZ ih_hS ih_hSc => fun hVar hIH => ?_
-    exact .matchNatRec h1 h2 h3 h4 h5
-      (ih_hM (fun y hy => hVar y (by simp [sExprVarFree, hy]))
-        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
-      (ih_hZ (fun y hy => hVar y (by simp [sExprVarFree, hy]))
-        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
-      (ih_hS
-        (lift_var_congr_free2 (fun y hy => hVar y (by simp [sExprVarFree, hy])))
-        (lift_ih_congr_free2 (fun y hy => hIH y (by simp [sExprVarFree, hy]))))
-      (ih_hSc (fun y hy => hVar y (by simp [sExprVarFree, hy]))
-        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
   case matchSum =>
     refine fun hM hU hV hSc ih_hM ih_hU ih_hV ih_hSc => fun hVar hIH => ?_
     exact .matchSum
@@ -958,18 +946,6 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
   case matchList =>
     refine fun hM hZ hC hSc ih_hM ih_hZ ih_hC ih_hSc => fun hVar hIH => ?_
     exact .matchList
-      (ih_hM (fun y hy => hVar y (by simp [sExprVarFree, hy]))
-        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
-      (ih_hZ (fun y hy => hVar y (by simp [sExprVarFree, hy]))
-        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
-      (ih_hC
-        (lift_var_congr_free3 (fun y hy => hVar y (by simp [sExprVarFree, hy])))
-        (lift_ih_congr_free3 (fun y hy => hIH y (by simp [sExprVarFree, hy]))))
-      (ih_hSc (fun y hy => hVar y (by simp [sExprVarFree, hy]))
-        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
-  case matchListRec =>
-    refine fun h1 h2 h3 h4 h5 hM hZ hC hSc ih_hM ih_hZ ih_hC ih_hSc => fun hVar hIH => ?_
-    exact .matchListRec h1 h2 h3 h4 h5
       (ih_hM (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
       (ih_hZ (fun y hy => hVar y (by simp [sExprVarFree, hy]))
@@ -1430,13 +1406,6 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
       (ih_hZ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hS (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hSc (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-  case matchNatRec =>
-    refine fun h1 h2 h3 h4 h5 hM hZ hS hSc ih_hM ih_hZ ih_hS ih_hSc => fun hDim => ?_
-    exact .matchNatRec h1 h2 h3 h4 h5
-      (ih_hM (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-      (ih_hZ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-      (ih_hS (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-      (ih_hSc (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case matchSum =>
     refine fun hM hU hV hSc ih_hM ih_hU ih_hV ih_hSc => fun hDim => ?_
     exact .matchSum
@@ -1447,13 +1416,6 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
   case matchList =>
     refine fun hM hZ hC hSc ih_hM ih_hZ ih_hC ih_hSc => fun hDim => ?_
     exact .matchList
-      (ih_hM (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-      (ih_hZ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-      (ih_hC (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-      (ih_hSc (fun j hj => hDim j (by simp [sExprDimFree, hj])))
-  case matchListRec =>
-    refine fun h1 h2 h3 h4 h5 hM hZ hC hSc ih_hM ih_hZ ih_hC ih_hSc => fun hDim => ?_
-    exact .matchListRec h1 h2 h3 h4 h5
       (ih_hM (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hZ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hC (fun j hj => hDim j (by simp [sExprDimFree, hj])))

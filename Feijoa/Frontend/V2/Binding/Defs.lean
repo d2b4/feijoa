@@ -5,7 +5,7 @@ import Feijoa.Frontend.V2.Validate
 
 Proves Issue #16 (full Stage 1 + Stage 2): every `V2`–`V1` correspondence accepted by
 `V2Matches` / `V2DeclMatches` / `checkV2ModsMatches` preserves the author's binding structure
-across all 72 expression constructors, including:
+across all expression constructors and root-level recursive definitions, including:
 - shared term and dimension binders (`Pi`, `Sigma`, `PathP`, `fun`, `plam`, `com`, `coe`, `hcom`,
   `fhcom`, core eliminators, `let` β-redexes, surface `match` branches);
 - `V1`-only binders (`->`, `*`, `Path`, `=`, `fun _ => ...`, `matchNat`/`matchList` induction
@@ -13,9 +13,10 @@ across all 72 expression constructors, including:
 - `V2`-only zeta-expanded `let` bindings (`letZeta` / `letVarZeta`) and transitive shadowing
   through `LetSlot`, guaranteeing every variable and dimension inside an expanded `let` RHS
   resolves in `V1` to its definition-site binder (or global), never a later binder;
-- structural self-recursion (`matchNatRec`, `matchListRec`, `recSelfCall`), guaranteeing
-  `selfFn`, `recVar`, every non-scrutinee parameter, and the `V1` IH binder resolve to their
-  exact intended targets.
+- root-only structural self-recursion (`ParamsBodyBindingPreserved.{nilNatRec, nilListRec}`,
+  `recSelfCall`), deterministically pinning `selfFn`, `expParams`, `allParams`, and top-level
+  parameter IDs so `selfFn`, `recVar`, every non-scrutinee parameter, and the `V1` IH binder
+  resolve to their exact intended targets.
 
 Resolution on the `V1` side uses `Feijoa.Frontend.lookupLocal` directly—the exact function
 `Feijoa.Frontend.ElabTm` and `Feijoa.Frontend.ElabDim` use to compute core `Fin` indices.
@@ -42,7 +43,7 @@ inductive V1Tag where
   | v1Only
   deriving DecidableEq, Repr
 
-/-- Binding metadata for an active structural recursive `match` (`matchNatRec` / `matchListRec`). -/
+/-- Binding metadata for an active root-level structural recursive `match` (`nilNatRec` / `nilListRec`). -/
 structure RecBindInfo where
   selfFn : Name
   expParams : List Name
@@ -710,17 +711,6 @@ mutual
           ((r, .v1Only) :: (k, .shared t2.length) :: t1) s s' →
         BindingPreserved rec? d2 d1 t2 t1 sc sc' →
         BindingPreserved rec? d2 d1 t2 t1 (.matchExpr sc m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
-    | matchNatRec {rec? rb d2 d1 t2 t1 scrutName m? z k s x C' z' r s' sc'} :
-        rb.scrutName = scrutName → rb.recVar = k → rb.recVarId = t2.length →
-        rb.ihVar = r → rb.ihId = t2.length →
-        MotiveBindingPreserved rec? d2 d1 t2 t1 m? x C' →
-        BindingPreserved rec? d2 d1 t2 t1 z z' →
-        BindingPreserved (some rb) d2 d1
-          ((k, .binder t2.length) :: t2)
-          ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) s s' →
-        BindingPreserved rec? d2 d1 t2 t1 (.var scrutName none) sc' →
-        BindingPreserved rec? d2 d1 t2 t1
-          (.matchExpr (.var scrutName none) m? [(.pZero, z), (.pSucc k, s)]) (.natRec x C' z' k r s' sc')
     | matchSum {rec? d2 d1 t2 t1 sc m? a u b v x C' u' v' sc'} :
         MotiveBindingPreserved rec? d2 d1 t2 t1 m? x C' →
         BindingPreserved rec? d2 d1 ((a, .binder t2.length) :: t2) ((a, .shared t2.length) :: t1) u u' →
@@ -735,17 +725,6 @@ mutual
           ((r, .v1Only) :: (t, .shared (t2.length + 1)) :: (h, .shared t2.length) :: t1) c c' →
         BindingPreserved rec? d2 d1 t2 t1 sc sc' →
         BindingPreserved rec? d2 d1 t2 t1 (.matchExpr sc m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
-    | matchListRec {rec? rb d2 d1 t2 t1 scrutName m? z h t c x C' z' r c' sc'} :
-        rb.scrutName = scrutName → rb.recVar = t → rb.recVarId = t2.length + 1 →
-        rb.ihVar = r → rb.ihId = t2.length →
-        MotiveBindingPreserved rec? d2 d1 t2 t1 m? x C' →
-        BindingPreserved rec? d2 d1 t2 t1 z z' →
-        BindingPreserved (some rb) d2 d1
-          ((t, .binder (t2.length + 1)) :: (h, .binder t2.length) :: t2)
-          ((r, .recIH t2.length) :: (t, .shared (t2.length + 1)) :: (h, .shared t2.length) :: t1) c c' →
-        BindingPreserved rec? d2 d1 t2 t1 (.var scrutName none) sc' →
-        BindingPreserved rec? d2 d1 t2 t1
-          (.matchExpr (.var scrutName none) m? [(.pNil, z), (.pCons h t, c)]) (.listRec x C' z' h t r c' sc')
     | matchS1 {rec? d2 d1 t2 t1 sc m? b i l x C' b' l' sc'} :
         MotiveBindingPreserved rec? d2 d1 t2 t1 m? x C' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
@@ -782,23 +761,69 @@ inductive ParamsTyBindingPreserved :
       ParamsTyBindingPreserved ((p.name, .binder t2.length) :: t2) ((p.name, .shared t2.length) :: t1) ps retTy B' →
       ParamsTyBindingPreserved t2 t1 (p :: ps) retTy (.pi p.name A' B')
 
-inductive ParamsBodyBindingPreserved :
-    List (Name × V2Slot) → List (Name × V1Tag) → List V2Param → V2Expr → SExpr → Prop where
-  | nil {t2 t1 body v1Body} :
+/-- Declaration-body binding preservation: pins `selfFn`, `expParams`, `allParams`, and the exact
+    author parameter IDs (`paramIds`) from the enclosing declaration so structural recursion
+    (`nilNatRec` / `nilListRec`) can activate only at the body root against the exact declaration
+    parameters and with no free scrutinee occurrences in branches or motive. -/
+inductive ParamsBodyBindingPreserved (selfFn : Name) (expParams allParams : List Name) :
+    List (Name × Nat) → List (Name × V2Slot) → List (Name × V1Tag) → List V2Param → V2Expr → SExpr → Prop where
+  | nil {paramIds t2 t1 body v1Body} :
       BindingPreserved none [] [] t2 t1 body v1Body →
-      ParamsBodyBindingPreserved t2 t1 [] body v1Body
-  | cons {t2 t1 p ps body A' body'} :
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 [] body v1Body
+  | nilElWrap {paramIds t2 t1 body v1Body} :
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 [] body v1Body →
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 [] body (.el v1Body)
+  | nilLiftWrap {paramIds t2 t1 body v1Body} :
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 [] body v1Body →
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 [] body (.lift v1Body)
+  | nilAnnWrap {paramIds t2 t1 body v1Body A} :
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 [] body v1Body →
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 [] body (.ann v1Body A)
+  | nilNatRec {paramIds t2 t1 scrutName m? z k s x C' z' r s' sc'} :
+      memName scrutName allParams = true →
+      v2MotiveVarFree scrutName m? = false →
+      v2VarFree scrutName z = false →
+      (nameEq k scrutName = true ∨ v2VarFree scrutName s = false) →
+      MotiveBindingPreserved none [] [] t2 t1 m? x C' →
+      BindingPreserved none [] [] t2 t1 z z' →
+      BindingPreserved (some ⟨selfFn, expParams, allParams, paramIds, scrutName, k, t2.length, r, t2.length⟩) [] []
+        ((k, .binder t2.length) :: t2)
+        ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) s s' →
+      BindingPreserved none [] [] t2 t1 (.var scrutName none) sc' →
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 []
+        (.matchExpr (.var scrutName none) m? [(.pZero, z), (.pSucc k, s)])
+        (.natRec x C' z' k r s' sc')
+  | nilListRec {paramIds t2 t1 scrutName m? z h t c x C' z' r c' sc'} :
+      memName scrutName allParams = true →
+      v2MotiveVarFree scrutName m? = false →
+      v2VarFree scrutName z = false →
+      (nameEq h scrutName = true ∨ nameEq t scrutName = true ∨ v2VarFree scrutName c = false) →
+      MotiveBindingPreserved none [] [] t2 t1 m? x C' →
+      BindingPreserved none [] [] t2 t1 z z' →
+      BindingPreserved (some ⟨selfFn, expParams, allParams, paramIds, scrutName, t, t2.length + 1, r, t2.length⟩) [] []
+        ((t, .binder (t2.length + 1)) :: (h, .binder t2.length) :: t2)
+        ((r, .recIH t2.length) :: (t, .shared (t2.length + 1)) :: (h, .shared t2.length) :: t1) c c' →
+      BindingPreserved none [] [] t2 t1 (.var scrutName none) sc' →
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 []
+        (.matchExpr (.var scrutName none) m? [(.pNil, z), (.pCons h t, c)])
+        (.listRec x C' z' h t r c' sc')
+  | cons {paramIds t2 t1 p ps body A' body'} :
       BindingPreserved none [] [] t2 t1 p.ty A' →
-      ParamsBodyBindingPreserved ((p.name, .binder t2.length) :: t2) ((p.name, .shared t2.length) :: t1) ps body body' →
-      ParamsBodyBindingPreserved t2 t1 (p :: ps) body (.lam p.name A' body')
+      ParamsBodyBindingPreserved selfFn expParams allParams
+        ((p.name, t2.length) :: paramIds)
+        ((p.name, .binder t2.length) :: t2)
+        ((p.name, .shared t2.length) :: t1) ps body body' →
+      ParamsBodyBindingPreserved selfFn expParams allParams paramIds t2 t1 (p :: ps) body (.lam p.name A' body')
 
 /-- Declaration-level binding preservation starting from empty scopes. -/
 def V2DeclBindingPreserved (d2 : V2Decl) (d1 : SDecl) : Prop :=
+  let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
+  let allParams := d2.params.map (·.name)
   ParamsTyBindingPreserved [] [] d2.params d2.retTy d1.ty ∧
   match d2.kind with
   | .defDecl =>
       ∃ b2 b1, d2.body = some b2 ∧ d1.body = some b1 ∧
-        ParamsBodyBindingPreserved [] [] d2.params b2 b1
+        ParamsBodyBindingPreserved d2.name expParams allParams [] [] [] d2.params b2 b1
   | _ => True
 
 inductive V2DeclsBindingPreserved : List V2Decl → List SDecl → Prop where

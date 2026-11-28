@@ -2100,6 +2100,18 @@ private def hygRecDupParamV1 : SModule := mustParseV1
 #guard v1ChecksOk hygRecDupParamV1
 #guard hygVerdict hygRecDupParamV2 hygRecDupParamV1 == 1
 
+private def hygRecSelfParamV2 : V2Module := mustParseV2
+  "module HygRecSelfParam\n\
+   def f (f n : Nat) : Nat := match n with | zero => f | succ k => f f k end\n"
+
+private def hygRecSelfParamV1 : SModule := mustParseV1
+  "module HygRecSelfParam\n\
+   def f : Pi (f : Nat) -> Pi (n : Nat) -> Nat :=\n\
+     fun (f : Nat) => fun (n : Nat) => natRec (x. Nat) f (k ih. ih) n\n"
+
+#guard v1ChecksOk hygRecSelfParamV1
+#guard hygVerdict hygRecSelfParamV2 hygRecSelfParamV1 == 1
+
 -- 46l. Outer zeta-`let` hijacking an inner `recCtx`, and unqualified self-call when the scrutinee
 --      is an implicit parameter (Issue #16, Bug D).
 private def hygRecZetaLeakV2 : V2Module := mustParseV2
@@ -2127,9 +2139,16 @@ private def hygRecImpScrutV1 : SModule := mustParseV1
 #guard v1ChecksOk hygRecImpScrutV1
 #guard hygVerdict hygRecImpScrutV2 hygRecImpScrutV1 == 1
 
+#guard match hygFile "HygRecImpScrutE"
+    "module HygRecImpScrutE\n\
+     def f {n : Nat} (m : Nat) : Nat := match n with | zero => m | succ k => f m end\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
 -- 46m. Positive controls for recursion hygiene: (1) zeta-`let` defined *inside* a recursive branch
 --      expands `recSelfCall`; (2) shadowing the *scrutinee* name itself (`succ n => ... f n m`)
---      remains valid because `scrutName` is replaced by `recVar`.
+--      remains valid because `scrutName` is replaced by `recVar`; (3) a non-recursive `match`
+--      may still reference its scrutinee freely.
 #guard match hygFile "HygRecOkE"
     "module HygRecOkE\n\
      def doubleAdd (n m : Nat) : Nat :=\n\
@@ -2137,13 +2156,24 @@ private def hygRecImpScrutV1 : SModule := mustParseV1
        | zero => m\n\
        | succ n => let r := doubleAdd n m in succ (succ r)\n\
        end\n\
-     theorem w : doubleAdd 2 3 = 7 := <i> 7\n" with
-  | .ok rep => rep.v1Report.decls.length == 2
+     def idViaMatch (n : Nat) : Nat :=\n\
+       match n with\n\
+       | zero => n\n\
+       | succ k => n\n\
+       end\n\
+     theorem w1 : doubleAdd 2 3 = 7 := <i> 7\n\
+     theorem w2 : idViaMatch 2 = 2 := <i> 2\n" with
+  | .ok rep => rep.v1Report.decls.length == 4
   | .error _ => false
 
--- 46n. Negative control on the `BindingPreserved` specification itself (Issue #16):
---      a `D4`-class capture where a synthesized `natRec` IH binder `r` shadows an outer `r`
---      referenced inside the `succ` branch is provably refuted (`¬ BindingPreserved`).
+-- 46n. Negative controls on the `BindingPreserved` / `ParamsBodyBindingPreserved` specifications
+--      themselves (Issue #16):
+--      (1) `hygD4CaptureRefuted`: a `D4`-class capture where a synthesized `natRec` IH binder `r`
+--          shadows an outer `r` referenced inside the `succ` branch is provably refuted.
+--      (2) `hygBugBParamsBodyRefuted`: a `Bug B`-class miscompilation where a recursive `match`
+--          pattern binder `m` shadows sibling parameter `m` is provably refuted by
+--          `ParamsBodyBindingPreserved` because `rb.paramIds` is pinned to the declaration's
+--          top-level parameters.
 theorem hygD4CaptureRefuted :
     let r : Name := ['r']
     let k : Name := ['k']
@@ -2169,26 +2199,151 @@ theorem hygD4CaptureRefuted :
           rcases hC2 with ⟨⟨rfl, _⟩, _⟩
           cases h2
       | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
-  | matchNatRec _ _ _ _ _ _ _ hS _ =>
-      generalize hve : SExpr.var r [] = v at hS
-      cases hS with
-      | elWrap _ | liftWrap _ | annWrap _ => cases hve
-      | varSame _ h1 =>
-          have hnone : resolveV1 ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) r = none :=
-            resolveV1_cons_eq (by decide)
-          rw [hnone] at h1; cases h1
-      | letVarZeta h2 _ => cases h2
-      | globalApp hC2 _ h2 _ _ =>
-          simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-          rcases hC2 with ⟨⟨rfl, _⟩, _⟩
-          cases h2
-      | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
-      | recSelfCall hFn _ hDisj =>
-          rcases hDisj with ⟨hC2, _⟩ | ⟨hC2, _⟩
-          · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-            rcases hC2 with ⟨⟨heq, _⟩, _⟩; rw [← heq] at hFn; cases hFn
-          · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq] at hC2
-            cases hC2.1
+
+theorem hygBugBParamsBodyRefuted :
+    let f : Name := ['f']
+    let n : Name := ['n']
+    let m : Name := ['m']
+    let ih : Name := ['i', 'h']
+    let pn : V2Param := { mode := .explicit, name := n, ty := .leaf .nat }
+    let pm : V2Param := { mode := .explicit, name := m, ty := .leaf .nat }
+    let body : V2Expr :=
+      .matchExpr (.var n none) none
+        [(.pZero, .var m none), (.pSucc m, .app (.app (.var f none) (.var m none)) (.var m none))]
+    let v1Body : SExpr :=
+      .lam n .nat (.lam m .nat (.natRec ['_'] .nat (.var m []) m ih (.var ih []) (.var n [])))
+    ¬ ParamsBodyBindingPreserved f [n, m] [n, m] [] [] [] [pn, pm] body v1Body := by
+  intro f n m ih pn pm body v1Body hPB
+  dsimp only [f, n, m, ih, pn, pm, body, v1Body] at hPB
+  cases hPB with
+  | cons _ hPB1 =>
+      cases hPB1 with
+      | cons _ hPB2 =>
+          cases hPB2 with
+          | nil hM =>
+              cases hM with
+              | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | matchNat _ _ hS _ =>
+                  cases hS with
+                  | globalApp hC2 hC1 _ _ _ =>
+                      simp [collectV2App, collectV2AppAux] at hC2
+                      simp [collectSApp, collectSAppAux] at hC1
+                      exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+          | nilNatRec _ _ _ _ _ _ hS _ =>
+              generalize hve : SExpr.var ['i', 'h'] [] = v at hS
+              cases hS with
+              | elWrap _ | liftWrap _ | annWrap _ | app _ _ => cases hve
+              | globalApp hC2 hC1 _ _ _ =>
+                  subst hve
+                  simp [collectV2App, collectV2AppAux] at hC2
+                  simp [collectSApp, collectSAppAux] at hC1
+                  exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | recSelfCall _ _ hDisj =>
+                  rcases hDisj with ⟨hC2, hArgs⟩ | ⟨hC2, _⟩
+                  · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq] at hC2
+                    rcases hC2 with ⟨_, hEq⟩; subst hEq
+                    cases hArgs with
+                    | consScrut _ _ hRest =>
+                        cases hRest with
+                        | consScrut hEq _ _ => cases hEq
+                        | consParam _ hPid hRes _ =>
+                            simp [lookupParamId, nameEq] at hPid
+                            subst hPid
+                            simp [resolveV2Var, nameEq, wildcardName] at hRes
+                  · simp [collectV2App, collectV2AppAux] at hC2
+
+-- 46o. Structural-recursion root-only, scrutinee-free, and body-only activation (Issue #16
+--      self-review & Bug E):
+--      (1) Non-top-level recursive `match` (`succ (match n ...)`) must be rejected (otherwise
+--          `f 0 = 1` and `f 1 = 1` both check with `assumptions: []`).
+--      (2) Nested recursive `match` (`match m` inside `match n`) must be rejected (otherwise
+--          `f 1 0 = 0` and `f 1 1 = 1` both check with `assumptions: []`).
+--      (3) Free scrutinee inside a recursive `match` branch (`| zero => n`) must be rejected
+--          (otherwise `f 0 = 0` and `f 1 = 1` both check with `assumptions: []`).
+--      (4) Recursion must not activate inside a parameter type annotation (Bug E).
+private def hygRecWrapperV2 : V2Module := mustParseV2
+  "module HygRecWrapper\n\
+   def f (n : Nat) : Nat := succ (match n with | zero => zero | succ k => f k end)\n"
+
+private def hygRecWrapperV1 : SModule := mustParseV1
+  "module HygRecWrapper\n\
+   def f : Pi (n : Nat) -> Nat :=\n\
+     fun (n : Nat) => succ (natRec (x. Nat) zero (k ih. ih) n)\n"
+
+#guard v1ChecksOk hygRecWrapperV1
+#guard hygVerdict hygRecWrapperV2 hygRecWrapperV1 == 1
+#guard match hygFile "HygRecWrapperE"
+    "module HygRecWrapperE\n\
+     def f (n : Nat) : Nat := succ (match n with | zero => zero | succ k => f k end)\n\
+     theorem bogus : f 1 = 1 := <i> 1\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+private def hygRecNestedV2 : V2Module := mustParseV2
+  "module HygRecNested\n\
+   def f (n m : Nat) : Nat :=\n\
+     match n with\n\
+     | zero => m\n\
+     | succ k => match m with | zero => f k m | succ j => f n j end\n\
+     end\n"
+
+private def hygRecNestedV1 : SModule := mustParseV1
+  "module HygRecNested\n\
+   def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+     fun (n : Nat) => fun (m : Nat) =>\n\
+       natRec (x. Nat) m (k ih0. natRec (x. Nat) ih0 (j ih1. ih1) m) n\n"
+
+#guard v1ChecksOk hygRecNestedV1
+#guard hygVerdict hygRecNestedV2 hygRecNestedV1 == 1
+#guard match hygFile "HygRecNestedE"
+    "module HygRecNestedE\n\
+     def f (n m : Nat) : Nat :=\n\
+       match n with\n\
+       | zero => m\n\
+       | succ k => match m with | zero => f k m | succ j => f n j end\n\
+       end\n\
+     theorem bogus : f 1 1 = 1 := <i> 1\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+private def hygRecScrutFreeV2 : V2Module := mustParseV2
+  "module HygRecScrutFree\n\
+   def f (n : Nat) : Nat := match n with | zero => n | succ k => f k end\n"
+
+private def hygRecScrutFreeV1 : SModule := mustParseV1
+  "module HygRecScrutFree\n\
+   def f : Pi (n : Nat) -> Nat :=\n\
+     fun (n : Nat) => natRec (x. Nat) n (k ih. ih) n\n"
+
+#guard v1ChecksOk hygRecScrutFreeV1
+#guard hygVerdict hygRecScrutFreeV2 hygRecScrutFreeV1 == 1
+#guard match hygFile "HygRecScrutFreeE"
+    "module HygRecScrutFreeE\n\
+     def f (n : Nat) : Nat := match n with | zero => n | succ k => f k end\n\
+     theorem bogus : f 1 = 1 := <i> 1\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | _ => false
+
+private def hygRecParamTyV2 : V2Module := mustParseV2
+  "module HygRecParamTy\n\
+   def f (n : Nat) (p : match n with | zero => zero | succ k => f k p end = zero) : Nat := zero\n"
+
+private def hygRecParamTyV1 : SModule := mustParseV1
+  "module HygRecParamTy\n\
+   def f : Pi (n : Nat) -> Pi (p : PathP (_. Nat) (natRec (x. Nat) zero (k ih. ih) n) zero) -> Nat :=\n\
+     fun (n : Nat) => fun (p : PathP (_. Nat) (natRec (x. Nat) zero (k ih. ih) n) zero) => zero\n"
+
+#guard v1ChecksOk hygRecParamTyV1
+#guard hygVerdict hygRecParamTyV2 hygRecParamTyV1 == 2
+#guard match hygFile "HygRecParamTyE"
+    "module HygRecParamTyE\n\
+     def f (n : Nat) (p : match n with | zero => zero | succ k => f k p end = zero) : Nat := zero\n" with
+  | .error (.elabErr (.nonStructuralRec _ _ _)) => true
+  | .error (.elabErr (.unknownName _ _ _ _)) => true
+  | _ => false
 
 /-! ## 47. Same-head argument rule (`M10.0u`, defect `D12`) -/
 

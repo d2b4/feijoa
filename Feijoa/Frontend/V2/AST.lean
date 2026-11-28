@@ -293,4 +293,63 @@ def V2Decl.hasNamedHole (d : V2Decl) : Bool :=
   d.retTy.hasNamedHole ||
   (match d.body with | none => false | some b => b.hasNamedHole)
 
+def v2PatBinds (v : Name) : V2Pat → Bool
+  | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => nameEq v k
+  | .pCons h t => nameEq v h || nameEq v t
+  | _ => false
+
+mutual
+  /-- Check whether term variable `v` occurs free in a `V2Expr` (shared by `Validate` and `Elab`). -/
+  def v2VarFree (v : Name) : V2Expr → Bool
+    | .var x _ | .noImpVar x _ => nameEq v x
+    | .leaf _ | .qvar _ _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => false
+    | .unOp _ a | .plam _ a => v2VarFree v a
+    | .binOp _ a b | .arrow a b | .prod a b | .app a b | .eqPath a b
+    | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
+        v2VarFree v a || v2VarFree v b
+    | .pi _ x a b | .sigma x a b | .cPi x a b | .cSigma x a b =>
+        v2VarFree v a || (!nameEq v x && v2VarFree v b)
+    | .lam x A? b => v2OptVarFree v A? || ((nameEq x wildcardName || !nameEq v x) && v2VarFree v b)
+    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
+    | .glue _ a b c | .cGlue _ a b c
+    | .unglue _ a b c | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
+        v2VarFree v a || v2VarFree v b || v2VarFree v c
+    | .coeId _ a b c _ _ d =>
+        v2VarFree v a || v2VarFree v b || v2VarFree v c || v2VarFree v d
+    | .glueTm _ a b c d e =>
+        v2VarFree v a || v2VarFree v b || v2VarFree v c || v2VarFree v d || v2VarFree v e
+    | .emptyRec m? t => v2MotiveVarFree v m? || v2VarFree v t
+    | .boolRec m? t u0 u1 => v2MotiveVarFree v m? || v2VarFree v t || v2VarFree v u0 || v2VarFree v u1
+    | .natRec m? z k r s t =>
+        v2MotiveVarFree v m? || v2VarFree v z || (!nameEq v k && !nameEq v r && v2VarFree v s) || v2VarFree v t
+    | .sumRec m? a u b w t =>
+        v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v u) || (!nameEq v b && v2VarFree v w) || v2VarFree v t
+    | .listRec m? z h t r c xs =>
+        v2MotiveVarFree v m? || v2VarFree v z ||
+        (!nameEq v h && !nameEq v t && !nameEq v r && v2VarFree v c) || v2VarFree v xs
+    | .s1Rec m? b _ l sc => v2MotiveVarFree v m? || v2VarFree v b || v2VarFree v l || v2VarFree v sc
+    | .suspRec m? nT sT a _ m sc =>
+        v2MotiveVarFree v m? || v2VarFree v nT || v2VarFree v sT ||
+        (!nameEq v a && v2VarFree v m) || v2VarFree v sc
+    | .truncRec m? a f sq sc =>
+        v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v f) || v2VarFree v sq || v2VarFree v sc
+    | .idRec y p C A a0 dT e =>
+        (!nameEq v y && !nameEq v p && v2VarFree v C) ||
+        v2VarFree v A || v2VarFree v a0 || v2VarFree v dT || v2VarFree v e
+    | .letIn x ty? e body => v2OptVarFree v ty? || v2VarFree v e || (!nameEq v x && v2VarFree v body)
+    | .matchExpr sc m? brs => v2VarFree v sc || v2MotiveVarFree v m? || v2BranchesVarFree v brs
+
+  def v2OptVarFree (v : Name) : Option V2Expr → Bool
+    | none => false
+    | some e => v2VarFree v e
+
+  def v2MotiveVarFree (v : Name) : Option (Name × V2Expr) → Bool
+    | none => false
+    | some (x, C) => !nameEq v x && v2VarFree v C
+
+  def v2BranchesVarFree (v : Name) : List (V2Pat × V2Expr) → Bool
+    | [] => false
+    | (p, b) :: rest => (!v2PatBinds v p && v2VarFree v b) || v2BranchesVarFree v rest
+end
+
 end Feijoa.Frontend.V2
