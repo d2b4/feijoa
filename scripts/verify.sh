@@ -205,6 +205,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.Bridge.whnfTy_sim_extWhnfTy",
     "Feijoa.Bridge.kernF2Norm_extNormTy",
     "Feijoa.Bridge.whnfTy_f2_extNormTy",
+    # Literal evaluator & conversion hook completeness (M10.0n, Issue #14)
+    "Feijoa.Kernel.litAll_complete",
+    "Feijoa.Kernel.evalNatLit_complete",
+    "Feijoa.Kernel.convNatLit_complete",
+    "Feijoa.Kernel.convTmDirectCore_nat_lit_complete",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

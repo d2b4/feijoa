@@ -979,4 +979,148 @@ r_bad = subprocess.run([feijoa, "resolve", "--defaults", "--module", "Q.Dep", "-
 assert r_bad.returncode == 2 and json.loads(r_bad.stderr).get("code") == "USAGE_ERROR", (r_bad.returncode, r_bad.stderr)
 PY
 
+# ---------------------------------------------------------------------------
+# [Issue #14] Literal-vs-unary differential test (check & extract parity)
+# ---------------------------------------------------------------------------
+echo "  -> [Issue #14] Literal-vs-unary differential test (add, mul, nat_pow, match, K, Tup type family)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #14 literal-vs-unary differential test failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d14 = pathlib.Path(scratch_str) / "issue14_diff"
+d14.mkdir()
+
+def unary(n: int) -> str:
+    s = "zero"
+    for _ in range(n):
+        s = f"(succ {s})"
+    return s
+
+def render(template: str, nums: dict[str, int], use_lit: bool) -> str:
+    out = template
+    for k, v in nums.items():
+        out = out.replace(f"{{{k}}}", str(v) if use_lit else unary(v))
+    return out
+
+SHARED_PRELUDE = """
+import Foundations.Naturals
+
+def K (n : Nat) : Nat := {7}
+def constZero (n : Nat) : Nat :=
+  match n with
+  | zero => {0}
+  | succ _ => {0}
+  end
+def pred1 (n : Nat) : Nat :=
+  match n with
+  | zero => {0}
+  | succ k => k
+  end
+def Tup (n : Nat) : U 0 :=
+  match n with
+  | zero => cUnit 0
+  | succ k => cSigma (_ : cNat 0) * Tup k
+  end
+"""
+
+# (label, nums, decl_template, expected_ok, extract_entry_or_none)
+CASES = [
+    ("add_eq", {"a": 3, "b": 4, "c": 7},
+     "theorem eq : Path Nat (add {a} {b}) {c} := <i> {c}\ndef run (u : Unit) : Nat := add {a} {b}",
+     True, "run"),
+    ("add_neq", {"a": 3, "b": 4, "c": 8},
+     "theorem eq : Path Nat (add {a} {b}) {c} := <i> {c}",
+     False, None),
+    ("mul_eq", {"a": 3, "b": 4, "c": 12},
+     "theorem eq : Path Nat (mul {a} {b}) {c} := <i> {c}\ndef run (u : Unit) : Nat := mul {a} {b}",
+     True, "run"),
+    ("mul_zero", {"a": 5, "b": 0},
+     "theorem eq : Path Nat (mul {a} {b}) {b} := <i> {b}\ndef run (u : Unit) : Nat := mul {a} {b}",
+     True, "run"),
+    ("mul_neq", {"a": 3, "b": 4, "c": 11},
+     "theorem eq : Path Nat (mul {a} {b}) {c} := <i> {c}",
+     False, None),
+    ("pow_eq", {"a": 2, "b": 4, "c": 16},
+     "theorem eq : Path Nat (nat_pow {a} {b}) {c} := <i> {c}\ndef run (u : Unit) : Nat := nat_pow {a} {b}",
+     True, "run"),
+    ("pow_eq_mul", {"a": 2, "b": 4, "c": 4, "d": 4},
+     "theorem eq : Path Nat (mul {c} {d}) (nat_pow {a} {b}) := <i> (mul {c} {d})",
+     True, None),
+    ("pow_neq", {"a": 2, "b": 3, "c": 9},
+     "theorem eq : Path Nat (nat_pow {a} {b}) {c} := <i> {c}",
+     False, None),
+    ("match_constZero", {"a": 6, "z": 0},
+     "theorem eq : Path Nat (constZero {a}) {z} := <i> {z}\ndef run (u : Unit) : Nat := constZero {a}",
+     True, "run"),
+    ("match_pred", {"a": 5, "b": 4},
+     "theorem eq : Path Nat (pred1 {a}) {b} := <i> {b}\ndef run (u : Unit) : Nat := pred1 {a}",
+     True, "run"),
+    ("K_zero_eq", {"a": 0, "v": 7},
+     "theorem eq : Path Nat (K {a}) {v} := <i> {v}\ndef run (u : Unit) : Nat := K {a}",
+     True, "run"),
+    ("K_five_eq", {"a": 5, "v": 7},
+     "theorem eq : Path Nat (K {a}) {v} := <i> {v}\ndef run (u : Unit) : Nat := K {a}",
+     True, "run"),
+    ("K_neq", {"a": 0, "v": 6},
+     "theorem eq : Path Nat (K {a}) {v} := <i> {v}",
+     False, None),
+    ("Tup_2_ok", {"n": 2, "a": 1, "b": 2},
+     "def p : Tup {n} := ({a}, ({b}, tt))\ndef run (u : Unit) : Tup {n} := p",
+     True, "run"),
+    ("Tup_2_bad", {"n": 2, "a": 1},
+     "def p : Tup {n} := ({a}, tt)",
+     False, None),
+    ("nested_arith", {"a": 2, "b": 3, "c": 1, "r": 9},
+     "theorem eq : Path Nat (add (mul {a} {b}) (nat_pow {b} {c})) {r} := <i> {r}\ndef run (u : Unit) : Nat := add (mul {a} {b}) (nat_pow {b} {c})",
+     True, "run"),
+]
+
+base_nums = {"0": 0, "7": 7}
+
+def run_check(path: pathlib.Path):
+    r = subprocess.run(
+        [feijoa, "check", "--root", "lib", "--json", str(path)],
+        capture_output=True, text=True,
+    )
+    if r.returncode == 0:
+        d = json.loads(r.stdout)
+        assert d["status"] == "ok", d
+        return (0, "ok")
+    d = json.loads(r.stderr)
+    return (r.returncode, d.get("code"))
+
+def run_extract(path: pathlib.Path, mod: str, entry: str, out_path: pathlib.Path):
+    r = subprocess.run(
+        [feijoa, "extract", "--root", "lib", "--verify", "--entry", f"{mod}.{entry}",
+         str(path), "--output", str(out_path)],
+        capture_output=True, text=True,
+    )
+    return r.returncode, r.stderr
+
+for idx, (label, nums, body_tmpl, expected_ok, extract_entry) in enumerate(CASES):
+    all_nums = {**base_nums, **nums}
+    verdicts = {}
+    ext_verdicts = {}
+    for kind, use_lit in [("lit", True), ("unary", False)]:
+        mod = f"Diff14_{idx}_{kind}"
+        src = f"module {mod}\n" + render(SHARED_PRELUDE, all_nums, use_lit) + "\n" + render(body_tmpl, all_nums, use_lit) + "\n"
+        fj = d14 / f"{mod}.fj"
+        fj.write_text(src)
+        verdicts[kind] = run_check(fj)
+        if extract_entry is not None:
+            out_lean = d14 / f"Verify_{mod}.lean"
+            ext_verdicts[kind] = run_extract(fj, mod, extract_entry, out_lean)
+    assert verdicts["lit"] == verdicts["unary"], (
+        f"Case {label}: check verdict mismatch lit={verdicts['lit']} vs unary={verdicts['unary']}"
+    )
+    if expected_ok:
+        assert verdicts["lit"] == (0, "ok"), f"Case {label}: expected ok, got {verdicts['lit']}"
+    else:
+        assert verdicts["lit"][0] == 1, f"Case {label}: expected rejection, got {verdicts['lit']}"
+    if extract_entry is not None:
+        assert ext_verdicts["lit"][0] == ext_verdicts["unary"][0] == 0, (
+            f"Case {label}: extract verdict mismatch lit={ext_verdicts['lit']} vs unary={ext_verdicts['unary']}"
+        )
+PY
+
 echo "  -> Boundary and parity tests PASSED."
