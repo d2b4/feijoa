@@ -795,30 +795,62 @@ def scrutSlot (scrutName : Name) (pats : List Name) (rhs : V2Expr) (t2 : List (N
     List (Name × V2Slot) :=
   if pats.any (nameEq · scrutName) then t2 else (scrutName, .zeta [] none rhs) :: t2
 
+/-- Binding preservation for trailing parameters generalized as `Pi` binders inside an
+    explicit motive (`D15`, issue #5). -/
+inductive SuffixPiBindingPreserved :
+    List (Name × V2Slot) → List (Name × V1Tag) → List V2Param → V2Expr → SExpr → Prop where
+  | nil {t2 t1 body v1Body} :
+      BindingPreserved none [] [] t2 t1 body v1Body →
+      SuffixPiBindingPreserved t2 t1 [] body v1Body
+  | cons {t2 t1 p ps body A' body'} :
+      SuffixPiBindingPreserved ((p.name, .binder t2.length) :: t2) ((p.name, .shared t2.length) :: t1) ps body body' →
+      SuffixPiBindingPreserved t2 t1 (p :: ps) body (.pi p.name A' body')
+
+/-- Binding preservation for a generalized motive (`D15`, issue #5). -/
+inductive SuffixMotiveBindingPreserved :
+    List (Name × V2Slot) → List (Name × V1Tag) → List V2Param → Option (Name × V2Expr) → Name → SExpr → Prop where
+  | none {t2 t1 ps x C'} : SuffixMotiveBindingPreserved t2 t1 ps none x C'
+  | some {t2 t1 ps x C C'} :
+      memName x (ps.map (·.name)) = false →
+      SuffixPiBindingPreserved ((x, .binder t2.length) :: t2) ((x, .shared t2.length) :: t1) ps C C' →
+      SuffixMotiveBindingPreserved t2 t1 ps (some (x, C)) x C'
+
+/-- Binding preservation for trailing parameters generalized as branch lambdas inside `natRec`/`listRec`
+    (`D15`, issue #5). -/
+inductive SuffixLamBindingPreserved (rec? : Option RecBindInfo) :
+    List (Name × V2Slot) → List (Name × V1Tag) → List V2Param → V2Expr → SExpr → Prop where
+  | nil {t2 t1 body v1Body} :
+      BindingPreserved rec? [] [] t2 t1 body v1Body →
+      SuffixLamBindingPreserved rec? t2 t1 [] body v1Body
+  | cons {t2 t1 p ps body A' body'} :
+      SuffixLamBindingPreserved rec? ((p.name, .binder t2.length) :: t2) ((p.name, .shared t2.length) :: t1) ps body body' →
+      SuffixLamBindingPreserved rec? t2 t1 (p :: ps) body (.lam p.name A' body')
+
 /-- Declaration-body binding preservation: pins `selfFn`, `expParams`, `allParams`, and the exact
     author parameter IDs (`paramIds`) from the enclosing declaration so structural recursion
-    (`nilNatRec` / `nilListRec`) can activate only at the body root (modulo `.el`/`.lift`/`.ann`
-    wrappers and top-level `let` bindings that neither shadow `selfFn`/parameters nor mention
-    `scrutName` free, issue #35) against the exact declaration parameters, with no free scrutinee
-    occurrence in the motive. Inside the branches the scrutinee denotes the branch's constructor
-    form (`scrutSlot`): every occurrence must resolve in `V1` to `zero`/`succ k` (`nil`/`cons h t`)
-    over the branch's own pattern binders, which are distinct names and not `_` whenever the step
-    branch uses the scrutinee (`scrutBindersOk`). -/
+    (`nilNatRec` / `nilListRec`, or `sufNatRec` / `sufListRec` when trailing explicit parameters
+    are generalized into the recursor motive, `D15` / issue #5) can activate only at the body root
+    (modulo `.el`/`.lift`/`.ann` wrappers and top-level `let` bindings that neither shadow
+    `selfFn`/parameters nor mention `scrutName` free, issue #35) against the exact declaration
+    parameters, with no free scrutinee occurrence in the motive. Inside the branches the scrutinee
+    denotes the branch's constructor form (`scrutSlot`): every occurrence must resolve in `V1` to
+    `zero`/`succ k` (`nil`/`cons h t`) over the branch's own pattern binders, which are distinct
+    names and not `_` whenever the step branch uses the scrutinee (`scrutBindersOk`). -/
 inductive ParamsBodyBindingPreserved (selfFn : Name) (expParams allParams : List Name) :
     List V2Expr → List (Name × Nat) → List (Name × V2Slot) → List (Name × V1Tag) →
     List V2Param → V2Expr → SExpr → Prop where
   | nil {outerRhs paramIds t2 t1 body v1Body} :
       BindingPreserved none [] [] t2 t1 body v1Body →
       ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 [] body v1Body
-  | nilElWrap {outerRhs paramIds t2 t1 body v1Body} :
-      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 [] body v1Body →
-      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 [] body (.el v1Body)
-  | nilLiftWrap {outerRhs paramIds t2 t1 body v1Body} :
-      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 [] body v1Body →
-      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 [] body (.lift v1Body)
-  | nilAnnWrap {outerRhs paramIds t2 t1 body v1Body A} :
-      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 [] body v1Body →
-      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 [] body (.ann v1Body A)
+  | nilElWrap {outerRhs paramIds t2 t1 ps body v1Body} :
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 ps body v1Body →
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 ps body (.el v1Body)
+  | nilLiftWrap {outerRhs paramIds t2 t1 ps body v1Body} :
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 ps body v1Body →
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 ps body (.lift v1Body)
+  | nilAnnWrap {outerRhs paramIds t2 t1 ps body v1Body A} :
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 ps body v1Body →
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 ps body (.ann v1Body A)
   | nilLetZeta {outerRhs paramIds t2 t1 x ty? eVal body v1Body} :
       nameEq x selfFn = false →
       memName x allParams = false →
@@ -881,6 +913,41 @@ inductive ParamsBodyBindingPreserved (selfFn : Name) (expParams allParams : List
         ((r, .recIH t2.length) :: (t, .shared (t2.length + 1)) :: (h, .shared t2.length) :: t1) c c' →
       BindingPreserved none [] [] t2 t1 (.var scrutName none) sc' →
       ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 []
+        (.matchExpr (.var scrutName none) m? [(.pNil, z), (.pCons h t, c)])
+        (.listRec x C' z' h t r c' sc')
+  | sufNatRec {outerRhs paramIds t2 t1 q qs scrutName m? z k s x C' z' r s' sc'} :
+      (q :: qs).all (fun p => p.mode == .explicit) = true →
+      memName scrutName (sufPreNames allParams (q :: qs)) = true →
+      v2MotiveVarFree scrutName m? = false →
+      scrutBindersOk scrutName [k] s = true →
+      outerRhs.all (fun e => !v2VarFree scrutName e) = true →
+      SuffixMotiveBindingPreserved t2 t1 (q :: qs) m? x C' →
+      SuffixLamBindingPreserved none (scrutSlot scrutName [] (.leaf .zero) t2) t1 (q :: qs) z z' →
+      SuffixLamBindingPreserved
+        (some ⟨selfFn, sufPreNames expParams (q :: qs), sufPreNames allParams (q :: qs),
+               paramIds, scrutName, k, t2.length, r, t2.length⟩)
+        (scrutSlot scrutName [k] (natStepScrut k) ((k, .binder t2.length) :: t2))
+        ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) (q :: qs) s s' →
+      BindingPreserved none [] [] t2 t1 (.var scrutName none) sc' →
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 (q :: qs)
+        (.matchExpr (.var scrutName none) m? [(.pZero, z), (.pSucc k, s)])
+        (.natRec x C' z' k r s' sc')
+  | sufListRec {outerRhs paramIds t2 t1 q qs scrutName m? z h t c x C' z' r c' sc'} :
+      (q :: qs).all (fun p => p.mode == .explicit) = true →
+      memName scrutName (sufPreNames allParams (q :: qs)) = true →
+      v2MotiveVarFree scrutName m? = false →
+      scrutBindersOk scrutName [h, t] c = true →
+      outerRhs.all (fun e => !v2VarFree scrutName e) = true →
+      SuffixMotiveBindingPreserved t2 t1 (q :: qs) m? x C' →
+      SuffixLamBindingPreserved none (scrutSlot scrutName [] (.leaf .nil) t2) t1 (q :: qs) z z' →
+      SuffixLamBindingPreserved
+        (some ⟨selfFn, sufPreNames expParams (q :: qs), sufPreNames allParams (q :: qs),
+               paramIds, scrutName, t, t2.length + 1, r, t2.length⟩)
+        (scrutSlot scrutName [h, t] (listStepScrut h t)
+          ((t, .binder (t2.length + 1)) :: (h, .binder t2.length) :: t2))
+        ((r, .recIH t2.length) :: (t, .shared (t2.length + 1)) :: (h, .shared t2.length) :: t1) (q :: qs) c c' →
+      BindingPreserved none [] [] t2 t1 (.var scrutName none) sc' →
+      ParamsBodyBindingPreserved selfFn expParams allParams outerRhs paramIds t2 t1 (q :: qs)
         (.matchExpr (.var scrutName none) m? [(.pNil, z), (.pCons h t, c)])
         (.listRec x C' z' h t r c' sc')
   | cons {outerRhs paramIds t2 t1 p ps body A' body'} :
