@@ -97,7 +97,7 @@ theorem whnf_mono (S : Sig) :
             simp only [whnfTm]; exact ihTm u Φ Γ e
         | .app f arg =>
             simp only [whnfTm]
-            refine (ihTm true Φ Γ f).bind fun f' => ?_
+            refine (ihTm true Φ Γ (peelApps f [arg]).1).bind fun head' => ?_
             split <;> first | exact ihTm u Φ Γ _ | exact .refl _
         | .fst p =>
             simp only [whnfTm]

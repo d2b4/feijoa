@@ -296,6 +296,112 @@ private theorem noKanTm_tsubst3Fast {n : Nat} {t : Tm 0 (n + 3)} {u2 u1 u0 : Tm 
   exact noKanTm_tsubst (fun x =>
     Fin.cases h0 (fun y => Fin.cases h1 (fun z => Fin.cases h2 (fun _ => trivial) z) y) x) t ht
 
+private theorem noKanTm_tsubst_spine {n k : Nat} {t : Tm 0 (n + k)} {args : Array (Tm 0 n)}
+    (hlen : args.size = k) (ht : NoKanTm t) (hargs : ∀ i (hi : i < args.size), NoKanTm (args[i]'hi)) :
+    NoKanTm (t.tsubstFast (.spine args hlen)) := by
+  rw [Tm.tsubstFast_eq]
+  refine noKanTm_tsubst (fun x => ?_) t ht
+  simp only [FastTSub.toTSub, TSub.spine]
+  split
+  · exact hargs _ _
+  · exact trivial
+
+private theorem noKanTm_mkApps {n : Nat} :
+    ∀ {head : Tm 0 n} {args : List (Tm 0 n)},
+      NoKanTm head → (∀ a ∈ args, NoKanTm a) → NoKanTm (mkApps head args)
+  | _, [], hh, _ => hh
+  | head, u :: us, hh, ha =>
+      noKanTm_mkApps (head := .app head u) (args := us)
+        ⟨hh, ha u (List.mem_cons_self ..)⟩ (fun a hm => ha a (List.mem_cons_of_mem _ hm))
+
+private theorem noKanTm_mkApps_inv {n : Nat} :
+    ∀ {head : Tm 0 n} {args : List (Tm 0 n)},
+      NoKanTm (mkApps head args) → NoKanTm head ∧ (∀ a ∈ args, NoKanTm a)
+  | _, [], h => ⟨h, fun _ hm => nomatch hm⟩
+  | head, u :: us, h => by
+      obtain ⟨hApp, hus⟩ := noKanTm_mkApps_inv (head := .app head u) (args := us) h
+      exact ⟨hApp.1, fun a hm => by
+        cases hm with
+        | head => exact hApp.2
+        | tail _ ht => exact hus a ht⟩
+
+private theorem peelApps_args_nonempty {d n : Nat} :
+    ∀ (t : Tm d n) (acc : List (Tm d n)), acc ≠ [] → (peelApps t acc).2 ≠ []
+  | .app f u, acc, _ => peelApps_args_nonempty f (u :: acc) (List.cons_ne_nil _ _)
+  | .binOp .pair _ _, _, h | .binOp .cons _ _, _, h | .binOp .cSum _ _, _, h
+  | .var _, _, h | .const _ _, _, h | .leaf _, _, h | .unOp _ _, _, h
+  | .cBinder _ _ _, _, h | .dim1 _ _ _, _, h | .triDim1 _ _ _ _ _, _, h | .coeHit _ _ _ _, _, h
+  | .emptyRec _ _, _, h | .boolRec _ _ _ _, _, h | .natRec _ _ _ _, _, h | .sumRec _ _ _ _, _, h
+  | .lam _ _, _, h | .plam _, _, h | .split _ _ _ _, _, h | .com _ _ _ _ _ _, _, h | .fhcom _ _ _ _ _ _, _, h
+  | .ann _ _, _, h | .cPathP _ _ _, _, h | .cGlue _ _ _ _, _, h | .glueTm _ _ _ _ _ _, _, h
+  | .unglue _ _ _ _, _, h | .listRec _ _ _ _, _, h | .loop _, _, h | .s1Rec _ _ _ _, _, h
+  | .suspRec _ _ _ _ _, _, h | .squash _ _ _, _, h | .truncRec _ _ _ _, _, h | .idIn _ _, _, h
+  | .idRec _ _ _ _ _, _, h | .cId _ _ _, _, h | .quotTrunc _ _ _ _ _ _, _, h
+  | .quotRec _ _ _ _ _, _, h | .cQuot _ _, _, h | .pushoutRec _ _ _ _ _, _, h
+  | .cPushout _ _ _ _ _, _, h => h
+
+private theorem not_isCanon_mkApps {n : Nat} :
+    ∀ {head : Tm 0 n} {args : List (Tm 0 n)}, args ≠ [] → ¬ IsCanonTm (mkApps head args)
+  | _, [], h => absurd rfl h
+  | _, _ :: [], _ => fun hc => hc
+  | head, u :: v :: vs, _ => not_isCanon_mkApps (head := .app head u) (args := v :: vs) (List.cons_ne_nil _ _)
+
+private theorem noKanTm_betaSpineStep {n : Nat} :
+    ∀ {k : Nat} (body : Tm 0 (n + k)) (acc : Array (Tm 0 n)) (hlen : acc.size = k)
+      (args : List (Tm 0 n)) {red : Tm 0 n} {rem : List (Tm 0 n)},
+      NoKanTm body → (∀ i (hi : i < acc.size), NoKanTm (acc[i]'hi)) →
+      (∀ a ∈ args, NoKanTm a) →
+      betaSpineStep body acc hlen args = some (red, rem) →
+      NoKanTm (mkApps red rem)
+  | k, body, acc, hlen, [], red, rem, hbody, hacc, _, hstep => by
+      simp only [betaSpineStep] at hstep
+      cases k with
+      | zero => cases hstep
+      | succ k' =>
+          injection hstep with hpair; injection hpair with hred hrem
+          subst hred; subst hrem
+          exact noKanTm_tsubst_spine hlen hbody hacc
+  | k, body, acc, hlen, u :: us, red, rem, hbody, hacc, hargs, hstep => by
+      simp only [betaSpineStep] at hstep
+      split at hstep
+      · next A b =>
+          have hacc' : ∀ i (hi : i < (acc.push u).size), NoKanTm ((acc.push u)[i]'hi) := by
+            intro i hi
+            by_cases hlt : i < acc.size
+            · rw [Array.getElem_push_lt hlt]; exact hacc i hlt
+            · have heq : i = acc.size := by simp at hi; omega
+              subst heq; rw [Array.getElem_push_eq]; exact hargs u (List.mem_cons_self ..)
+          exact noKanTm_betaSpineStep (k := k + 1) b (acc.push u) (by simp [hlen]) us
+            hbody hacc' (fun a hm => hargs a (List.mem_cons_of_mem _ hm)) hstep
+      · cases k with
+        | zero => cases hstep
+        | succ k' =>
+            injection hstep with hpair; injection hpair with hred hrem
+            subst hred; subst hrem
+            exact noKanTm_mkApps (noKanTm_tsubst_spine hlen hbody hacc) hargs
+
+private theorem betaSpineStep_none_not_lam {d n : Nat} {head : Tm d n} {args : List (Tm d n)}
+    (hne : args ≠ []) (hnone : betaSpineStep head #[] rfl args = none) :
+    ∀ A b, head ≠ .lam A b := by
+  intro A b heq
+  subst heq
+  cases args with
+  | nil => exact absurd rfl hne
+  | cons u us =>
+      simp only [betaSpineStep] at hnone
+      -- After peeling >= 1 lambda (k = 1), betaSpineStep always returns `some`!
+      have : ∀ {k : Nat} (body : Tm d (n + (k + 1))) (acc : Array (Tm d n)) (hlen : acc.size = k + 1)
+          (rem : List (Tm d n)), betaSpineStep body acc hlen rem ≠ none := by
+        intro k body acc hlen rem
+        induction rem generalizing k body acc with
+        | nil => simp [betaSpineStep]
+        | cons v vs ih =>
+            simp only [betaSpineStep]
+            split
+            · exact ih (k := k + 1) _ (acc.push v) (by simp [hlen])
+            · simp
+      exact this b (#[].push u) rfl us hnone
+
 /-! ## 3. Closure of `NoKanTm`, `NoKanTy`, and Weak-Head Output Structure -/
 
 /-- CheckOutcome.bind helper: if `m.bind f = .ok v`, then `m = .ok a` and `f a = .ok v`. -/
@@ -348,6 +454,48 @@ private theorem eqModEmpty_isCode_iff {n : Nat} {a b : Tm 0 n} (h : EqModEmpty a
     IsCodeTm a ↔ IsCodeTm b := by
   cases h <;> exact Iff.rfl
 
+private theorem whnfVal_mkApps {S : Sig} {n : Nat} :
+    ∀ {head : Tm 0 n} {args : List (Tm 0 n)},
+      WhnfVal S head → (args ≠ [] → ∀ A b, head ≠ .lam A b) → WhnfVal S (mkApps head args)
+  | _, [], hv, _ => hv
+  | head, u :: us, hv, hne =>
+      whnfVal_mkApps (head := .app head u) (args := us)
+        (.app hv (hne (List.cons_ne_nil _ _)))
+        (fun _ _ _ h => by cases h)
+
+private theorem whnfVal_mkApps_inv {S : Sig} {n : Nat} :
+    ∀ {head : Tm 0 n} {args : List (Tm 0 n)},
+      WhnfVal S (mkApps head args) → args ≠ [] →
+      WhnfVal S head ∧ (∀ A b, head ≠ .lam A b)
+  | _, [], _, hne => absurd rfl hne
+  | head, u :: us, hv, _ => by
+      cases us with
+      | nil =>
+          cases hv with
+          | canon hc => exact False.elim hc
+          | app hvf hnl => exact ⟨hvf, hnl⟩
+      | cons v vs =>
+          obtain ⟨hvApp, _⟩ := whnfVal_mkApps_inv (head := .app head u) (args := v :: vs) hv (List.cons_ne_nil _ _)
+          cases hvApp with
+          | canon hc => exact False.elim hc
+          | app hvf hnl => exact ⟨hvf, hnl⟩
+
+private theorem eqModEmpty_mkApps {n : Nat} :
+    ∀ {h1 h2 : Tm 0 n} {args : List (Tm 0 n)},
+      EqModEmpty h1 h2 → EqModEmpty (mkApps h1 args) (mkApps h2 args)
+  | _, _, [], heq => heq
+  | h1, h2, u :: us, heq => eqModEmpty_mkApps (h1 := .app h1 u) (h2 := .app h2 u) (args := us) (.app heq)
+
+private theorem betaSpineStep_of_not_lam {d n : Nat} {head : Tm d n} {args : List (Tm d n)}
+    (hnl : ∀ A b, head ≠ .lam A b) : betaSpineStep head #[] rfl args = none := by
+  cases args with
+  | nil => rfl
+  | cons u us =>
+      simp only [betaSpineStep]
+      split
+      · next A b => exact False.elim (hnl A b rfl)
+      · rfl
+
 private theorem whnfTm_noKan_and_val :
     ∀ (fuel : Nat) {S : Sig} {n : Nat} {Γ : Ctx 0 n} {t v : Tm 0 n},
       NoKanSig S → NoKanTm t → whnfTm fuel true S [] Γ t = .ok v →
@@ -391,13 +539,25 @@ private theorem whnfTm_noKan_and_val :
           cases op with
           | app =>
               simp only [whnfTm] at hw
-              obtain ⟨f', hf', h1⟩ := bind_ok hw
-              obtain ⟨hnf', hvf'⟩ := whnfTm_noKan_and_val fuel hS ht.1 hf'
-              split at h1
-              · exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst1Fast hnf' ht.2) h1
-              · cases h1
-                rename_i hne
-                exact ⟨⟨hnf', ht.2⟩, .app hvf' (fun A body h => hne A body h)⟩
+              obtain ⟨head', hhd', h1⟩ := bind_ok hw
+              have hEqApp : mkApps (peelApps a [b]).1 (peelApps a [b]).2 = .app a b :=
+                mkApps_peelApps a [b]
+              have htMk : NoKanTm (mkApps (peelApps a [b]).1 (peelApps a [b]).2) := by
+                rw [hEqApp]; exact ht
+              obtain ⟨hnhd, hnargs⟩ := noKanTm_mkApps_inv htMk
+              obtain ⟨hnhd', hvhd'⟩ := whnfTm_noKan_and_val fuel hS hnhd hhd'
+              cases hsp : betaSpineStep head' #[] rfl (peelApps a [b]).2 with
+              | some p =>
+                  rcases p with ⟨reduced, rem⟩
+                  rw [hsp] at h1
+                  have hnRed := noKanTm_betaSpineStep (k := 0) head' #[] rfl (peelApps a [b]).2
+                    hnhd' (fun _ hi => nomatch hi) hnargs hsp
+                  exact whnfTm_noKan_and_val fuel hS hnRed h1
+              | none =>
+                  rw [hsp] at h1; cases h1
+                  have hneArgs := peelApps_args_nonempty a [b] (List.cons_ne_nil _ _)
+                  have hnl := betaSpineStep_none_not_lam hneArgs hsp
+                  exact ⟨noKanTm_mkApps hnhd' hnargs, whnfVal_mkApps hvhd' (fun _ => hnl)⟩
           | pair | cSum | cons =>
               cases hw; exact ⟨ht, .canon trivial⟩
       | unOp op a =>
@@ -614,14 +774,22 @@ private theorem whnfTm_of_whnfVal :
           exact ⟨.emptyRec, .emptyRec⟩
       | @app f u hvf hne =>
           simp only [whnfTm] at hw
-          obtain ⟨f', hf', h1⟩ := bind_ok hw
-          obtain ⟨hvf', heq⟩ := whnfTm_of_whnfVal fuel hvf hf'
-          have hne' : ∀ A b, f' ≠ .lam A b := fun A b h => by
-            subst h; cases heq; exact hne A b rfl
-          split at h1
-          · exact absurd rfl (hne' _ _)
-          · cases h1
-            exact ⟨.app hvf' hne', .app heq⟩
+          obtain ⟨head', hhd', h1⟩ := bind_ok hw
+          have hEqApp : mkApps (peelApps f [u]).1 (peelApps f [u]).2 = .app f u :=
+            mkApps_peelApps f [u]
+          have hvMk : WhnfVal S (mkApps (peelApps f [u]).1 (peelApps f [u]).2) := by
+            rw [hEqApp]; exact .app hvf hne
+          have hneArgs := peelApps_args_nonempty f [u] (List.cons_ne_nil _ _)
+          obtain ⟨hvhd, hnl⟩ := whnfVal_mkApps_inv hvMk hneArgs
+          obtain ⟨hvhd', heq⟩ := whnfTm_of_whnfVal fuel hvhd hhd'
+          have hnl' : ∀ A b, head' ≠ .lam A b := fun A b h => by
+            subst h
+            generalize (peelApps f [u]).1 = hd at hnl heq
+            cases heq; exact hnl A b rfl
+          rw [betaSpineStep_of_not_lam hnl'] at h1
+          cases h1
+          rw [← hEqApp]
+          exact ⟨whnfVal_mkApps hvhd' (fun _ => hnl'), eqModEmpty_mkApps heq⟩
       | @fst p hvp hne =>
           simp only [whnfTm] at hw
           obtain ⟨p', hp', h1⟩ := bind_ok hw
@@ -839,13 +1007,33 @@ theorem whnfTm_sim_extWhnfTm :
           cases op with
           | app =>
               simp only [whnfTm] at hw
-              obtain ⟨f', hf', h1⟩ := bind_ok hw
-              obtain ⟨hnf', _⟩ := whnfTm_noKan_and_val fuel hS ht.1 hf'
-              split at h1
-              · have hsim := whnfTm_sim_extWhnfTm fuel hS ht.1 hf' trivial
-                simp only [extWhnfTm, hsim, Option.bind]
-                exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst1Fast hnf' ht.2) h1 hv
-              · cases h1; exact False.elim hv
+              obtain ⟨head', hhd', h1⟩ := bind_ok hw
+              have hEqApp : mkApps (peelApps a [b]).1 (peelApps a [b]).2 = .app a b :=
+                mkApps_peelApps a [b]
+              have htMk : NoKanTm (mkApps (peelApps a [b]).1 (peelApps a [b]).2) := by
+                rw [hEqApp]; exact ht
+              obtain ⟨hnhd, hnargs⟩ := noKanTm_mkApps_inv htMk
+              obtain ⟨hnhd', _⟩ := whnfTm_noKan_and_val fuel hS hnhd hhd'
+              cases hsp : betaSpineStep head' #[] rfl (peelApps a [b]).2 with
+              | some p =>
+                  rcases p with ⟨reduced, rem⟩
+                  rw [hsp] at h1
+                  have hIsLam : IsCanonTm head' := by
+                    cases hhd : head' with
+                    | lam _ _ => trivial
+                    | _ =>
+                        have hnl : ∀ A body, head' ≠ .lam A body := fun A body h => by
+                          rw [hhd] at h; cases h
+                        rw [betaSpineStep_of_not_lam hnl] at hsp; cases hsp
+                  have hsim := whnfTm_sim_extWhnfTm fuel hS hnhd hhd' hIsLam
+                  simp only [extWhnfTm, hsim, Option.bind, hsp]
+                  have hnRed := noKanTm_betaSpineStep (k := 0) head' #[] rfl (peelApps a [b]).2
+                    hnhd' (fun _ hi => nomatch hi) hnargs hsp
+                  exact whnfTm_sim_extWhnfTm fuel hS hnRed h1 hv
+              | none =>
+                  rw [hsp] at h1; cases h1
+                  have hneArgs := peelApps_args_nonempty a [b] (List.cons_ne_nil _ _)
+                  exact False.elim (not_isCanon_mkApps hneArgs hv)
           | pair | cSum | cons => cases hw; rfl
       | unOp op a =>
           cases op with

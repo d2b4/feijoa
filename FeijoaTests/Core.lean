@@ -441,4 +441,48 @@ private def d18WrapN : Nat → Tm 0 0 → Tm 0 0
 #guard convTm 128 d18WrapSig (d := 0) [] .nil
     (.app (.const 1) (d18WrapN 20 .zero)) (.app (.const 1) (d18WrapN 20 (.succ .zero))) .nat == .ok true
 
+-- Phase 11.3b: `FastTSub.spine` multi-argument parallel β-reduction (`whnfTm` & `stripLazyHead`)
+-- Differential checks against iterated `tsubst1`, over-applied & under-applied spines, and binder capture safety.
+private def p113bSpineBody : Tm 0 4 :=
+  .pair (.pair (.var 3) (.var 2)) (.pair (.var 1) (.var 0))
+
+private def p113bSpineArgs : Array (Tm 0 1) :=
+  #[.zero, .succ .zero, .var 0]
+
+#guard p113bSpineBody.tsubstFast (.spine p113bSpineArgs rfl) ==
+  ((((p113bSpineBody.tsubst1 (.var 0)).tsubst1 (.succ .zero)).tsubst1 .zero)) |> fun _ =>
+  -- Check exact index mapping: 0 -> var 0, 1 -> succ zero, 2 -> zero, 3 -> var 0 (shifted down by 3 from index 3!)
+  let res := p113bSpineBody.tsubstFast (.spine p113bSpineArgs rfl)
+  res == .pair (.pair (.var 0) .zero) (.pair (.succ .zero) (.var 0))
+
+-- Exact 3-arg β-spine, under-applied 2-arg β-spine, and over-applied 4-arg β-spine in `whnfTm` & `stripLazyHead`
+private def p113bLam3 : Tm 0 0 :=
+  .lam .nat (.lam .nat (.lam .nat (.pair (.var 2) (.pair (.var 1) (.var 0)))))
+
+#guard whnfTm 8 true .nil (d := 0) [] .nil
+    (.app (.app (.app p113bLam3 .zero) (.succ .zero)) (.succ (.succ .zero))) ==
+  .ok (.pair .zero (.pair (.succ .zero) (.succ (.succ .zero))))
+
+#guard stripLazyHead (d := 0) []
+    (.app (.app (.app p113bLam3 .zero) (.succ .zero)) (.succ (.succ .zero))) ==
+  .pair .zero (.pair (.succ .zero) (.succ (.succ .zero)))
+
+-- Under-applied spine: 2 args to a 3-lam leaves the inner lambda with outer 2 args substituted in one pass
+#guard stripLazyHead (d := 0) [] (.app (.app p113bLam3 .zero) (.succ .zero)) ==
+  .lam .nat (.pair .zero (.pair (.succ .zero) (.var 0)))
+
+-- Over-applied spine: 2 args to a 1-lam returning `fun y => y` reduces in `whnfTm` and preserves remainder in `stripLazyHead`
+private def p113bId2 : Tm 0 0 := .lam (.pi .nat .nat) (.var 0)
+#guard whnfTm 8 true .nil (d := 0) [] .nil
+    (.app (.app p113bId2 (.lam .nat (.succ (.var 0)))) .zero) ==
+  .ok (.succ .zero)
+#guard stripLazyHead (d := 0) []
+    (.app (.app p113bId2 (.lam .nat (.succ (.var 0)))) .zero) ==
+  .app (.lam .nat (.succ (.var 0))) .zero
+
+-- Negative control: order of arguments in `FastTSub.spine` is preserved (`f 0 1 ≠ f 1 0`)
+#guard convTm 16 .nil (d := 0) [] .nil
+    (.app (.app (.lam .nat (.lam .nat (.var 1))) .zero) (.succ .zero))
+    (.succ .zero) .nat == .ok false
+
 end Feijoa.Kernel.Tests

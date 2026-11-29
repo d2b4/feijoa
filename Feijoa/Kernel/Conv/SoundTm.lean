@@ -32,6 +32,156 @@ private theorem convNeutBool_sound {S : Sig} {cneut : ConvNeutFn}
       obtain ⟨heq0, hT0, _⟩ := ihNeut ht hu hr
       exact .conv heq0 hT0
 
+private theorem applyBetaSpine_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
+    {Φ : FaceCtx d} {Γ : Ctx d n} {head : Tm d n} {args : List (Tm d n)} {T : Ty d n}
+    (ht : HasType S Φ Γ (mkApps head args) T) :
+    TmEq S Φ Γ (mkApps head args) (applyBetaSpine head args) T ∧
+      HasType S Φ Γ (applyBetaSpine head args) T := by
+  unfold applyBetaSpine
+  cases hsp : betaSpineStep head #[] rfl args with
+  | none => exact ⟨.refl ht, ht⟩
+  | some p =>
+      rcases p with ⟨red, rem⟩
+      have ht' : HasType S Φ Γ (mkApps (head.tsubst (TSub.spine #[] rfl)) args) T := by
+        rw [Tm.tsubst_spine_empty]; exact ht
+      have hEq := betaSpineStep_sound hSig head #[] rfl args ht' hsp
+      rw [Tm.tsubst_spine_empty] at hEq
+      exact ⟨hEq, (hEq.hasTypes hSig).2⟩
+
+mutual
+private theorem stripLazyApp_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
+    {Φ : FaceCtx d} {Γ : Ctx d n} :
+    ∀ {f : Tm d n} {args : List (Tm d n)} {T : Ty d n}, HasType S Φ Γ (mkApps f args) T →
+      TmEq S Φ Γ (mkApps f args) (stripLazyApp Φ f args) T ∧ HasType S Φ Γ (stripLazyApp Φ f args) T
+  | .app f u, args, T, ht => by
+      simp only [stripLazyApp]
+      exact stripLazyApp_sound hSig (f := f) (args := u :: args) ht
+  | .ann e A, args, T, ht => by
+      simp only [stripLazyApp]
+      obtain ⟨Th, hhd, hLift⟩ := mkApps_hasType_inv hSig ht
+      obtain ⟨hA, he, hTyEq⟩ := hhd.inv_ann hSig
+      have hstep : TmEq S Φ Γ (mkApps (.ann e A) args) (mkApps e args) T :=
+        hLift (.conv (.ann_beta hA he) hTyEq)
+      obtain ⟨heq, he'⟩ := stripLazyApp_sound hSig (hstep.hasTypes hSig).2
+      exact ⟨hstep.trans heq, he'⟩
+  | .com A r r' φ u b, args, T, ht => by
+      simp only [stripLazyApp]
+      cases hrr' : entailsDec d Φ (.ceq r r') with
+      | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨.refl ht, ht⟩
+      | true =>
+          simp only [↓reduceIte]
+          obtain ⟨Th, hhd, hLift⟩ := mkApps_hasType_inv hSig ht
+          obtain ⟨hA, hu, hb, hcap, hTyEq⟩ := hhd.inv_com hSig
+          have hstep : TmEq S Φ Γ (mkApps (.com A r r' φ u b) args) (mkApps b args) T :=
+            hLift (.conv (.com_refl (entailsDec_sound Φ (.ceq r r') hrr') hA hu hb hcap) hTyEq)
+          obtain ⟨heq, hb'⟩ := stripLazyApp_sound hSig (hstep.hasTypes hSig).2
+          exact ⟨hstep.trans heq, hb'⟩
+  | .fhcom A r r' φ u b, args, T, ht => by
+      simp only [stripLazyApp]
+      cases hrr' : entailsDec d Φ (.ceq r r') with
+      | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨.refl ht, ht⟩
+      | true =>
+          simp only [↓reduceIte]
+          obtain ⟨Th, hhd, hLift⟩ := mkApps_hasType_inv hSig ht
+          obtain ⟨hd, hA, hu, hb, hcap, hTyEq⟩ := hhd.inv_fhcom hSig
+          have hstep : TmEq S Φ Γ (mkApps (.fhcom A r r' φ u b) args) (mkApps b args) T :=
+            hLift (.conv (.fhcom_refl hd (entailsDec_sound Φ (.ceq r r') hrr') hA hu hb hcap) hTyEq)
+          obtain ⟨heq, hb'⟩ := stripLazyApp_sound hSig (hstep.hasTypes hSig).2
+          exact ⟨hstep.trans heq, hb'⟩
+  | .fst p, args, T, ht => by
+      simp only [stripLazyApp]
+      obtain ⟨Th, hhd, hLift⟩ := mkApps_hasType_inv hSig ht
+      obtain ⟨A, B, hp, hTyEq⟩ := hhd.inv_fst hSig
+      obtain ⟨hpEq, hp'⟩ := stripLazyHead_sound hSig hp
+      have hHeadEq : TmEq S Φ Γ (.fst p)
+          (match stripLazyHead Φ p with | .pair a _ => a | p' => .fst p') Th := by
+        have hCong : TmEq S Φ Γ (.fst p) (.fst (stripLazyHead Φ p)) Th :=
+          .conv (.fst_cong hpEq) hTyEq
+        split
+        · next a b hsp =>
+            rw [hsp] at hCong hp'
+            obtain ⟨A', B', hA', hB', ha, hb, hSigEq⟩ := hp'.inv_pair hSig
+            obtain ⟨hA'A, _⟩ := hSigEq.sigma_inj hSig
+            exact hCong.trans (.conv (.sigma_fst_beta hA' hB' ha hb) (hA'A.trans hTyEq))
+        · exact hCong
+      have hStep1 := hLift hHeadEq
+      obtain ⟨hStep2, hFinal⟩ := applyBetaSpine_sound hSig (hStep1.hasTypes hSig).2
+      exact ⟨hStep1.trans hStep2, hFinal⟩
+  | .snd p, args, T, ht => by
+      simp only [stripLazyApp]
+      obtain ⟨Th, hhd, hLift⟩ := mkApps_hasType_inv hSig ht
+      obtain ⟨A, B, hp, hTyEq⟩ := hhd.inv_snd hSig
+      obtain ⟨hpEq, hp'⟩ := stripLazyHead_sound hSig hp
+      have hHeadEq : TmEq S Φ Γ (.snd p)
+          (match stripLazyHead Φ p with | .pair _ b => b | p' => .snd p') Th := by
+        have hCong : TmEq S Φ Γ (.snd p) (.snd (stripLazyHead Φ p)) Th :=
+          .conv (.snd_cong hpEq) hTyEq
+        split
+        · next a b hsp =>
+            rw [hsp] at hCong hp'
+            obtain ⟨A', B', hA', hB', ha, hb, hSigEq⟩ := hp'.inv_pair hSig
+            obtain ⟨hA'A, hB'B⟩ := hSigEq.sigma_inj hSig
+            have hBeta : TmEq S Φ Γ (.snd (.pair a b)) b (B'.tsubst1 a) :=
+              .sigma_snd_beta hA' hB' ha hb
+            have hBwf := (hSigEq.tyWfs hSig).2
+            have hBwf2 : TyWf S Φ (.snoc Γ A) B := by cases hBwf with | sigma _ hB => exact hB
+            have hFstP : TmEq S Φ Γ (.fst p) a A :=
+              (TmEq.fst_cong hpEq).trans (by rw [hsp]; exact .conv (.sigma_fst_beta hA' hB' ha hb) hA'A)
+            have hBConv1 : TyEq S Φ Γ (B'.tsubst1 a) (B.tsubst1 a) := hB'B.tsubst1 ha.ctxWf ha
+            have hBConv2 : TyEq S Φ Γ (B.tsubst1 (.fst p)) (B.tsubst1 a) :=
+              TyEq.tsubst1_cong hp.ctxWf hBwf2 (.fst hp) hFstP
+            exact hCong.trans (.conv hBeta (hBConv1.trans (hBConv2.sym.trans hTyEq)))
+        · exact hCong
+      have hStep1 := hLift hHeadEq
+      obtain ⟨hStep2, hFinal⟩ := applyBetaSpine_sound hSig (hStep1.hasTypes hSig).2
+      exact ⟨hStep1.trans hStep2, hFinal⟩
+  | .papp p r, args, T, ht => by
+      simp only [stripLazyApp]
+      obtain ⟨Th, hhd, hLift⟩ := mkApps_hasType_inv hSig ht
+      obtain ⟨A, a0, a1, hp, hTyEq⟩ := hhd.inv_papp hSig
+      obtain ⟨hpEq, hp'⟩ := stripLazyHead_sound hSig hp
+      have hHeadEq : TmEq S Φ Γ (.papp p r)
+          (match stripLazyHead Φ p with | .plam body => body.dsubst1Fast r | p' => .papp p' r) Th := by
+        have hCong : TmEq S Φ Γ (.papp p r) (.papp (stripLazyHead Φ p) r) Th :=
+          .conv (.papp_cong hpEq (.refl r)) hTyEq
+        cases hsp : stripLazyHead Φ p with
+        | plam body =>
+            rw [hsp] at hCong hp'
+            dsimp only; unfold_fast
+            obtain ⟨A', a0', a1', hA', hbody, h0', h1', hPathEq⟩ := hp'.inv_plam hSig
+            have hA'A := hPathEq.pathP_inj hSig
+            exact hCong.trans (.conv (.papp_plam r hA' hbody h0' h1') ((hA'A.dsubst1 r).trans hTyEq))
+        | _ =>
+            rw [hsp] at hCong
+            exact hCong
+      have hStep1 := hLift hHeadEq
+      obtain ⟨hStep2, hFinal⟩ := applyBetaSpine_sound hSig (hStep1.hasTypes hSig).2
+      exact ⟨hStep1.trans hStep2, hFinal⟩
+  | .lam A body, args, T, ht => by
+      simp only [stripLazyApp]
+      exact applyBetaSpine_sound hSig ht
+  | .leaf k, _, _, ht => by cases k <;> exact ⟨.refl ht, ht⟩
+  | .cBinder op _ _, _, _, ht => by cases op <;> exact ⟨.refl ht, ht⟩
+  | .coeHit _ _ _ _, _, _, ht => ⟨.refl ht, ht⟩
+  | .triDim1 _ _ _ _ _, _, _, ht => ⟨.refl ht, ht⟩
+  | .var _, _, _, ht | .const _ _, _, _, ht | .emptyRec _ _, _, _, ht
+  | .boolRec _ _ _ _, _, _, ht | .natRec _ _ _ _, _, _, ht
+  | .sumRec _ _ _ _, _, _, ht | .plam _, _, _, ht | .split _ _ _ _, _, _, ht
+  | .succ _, _, _, ht | .inl _, _, _, ht | .inr _, _, _, ht | .lift _, _, _, ht | .cList _, _, _, ht
+  | .cSusp _, _, _, ht | .inTrunc _, _, _, ht | .cTrunc _, _, _, ht | .quotIn _, _, _, ht
+  | .inlP _, _, _, ht | .inrP _, _, _, ht
+  | .pair _ _, _, _, ht | .cSum _ _, _, _, ht | .cons _ _, _, _, ht
+  | .merid _ _, _, _, ht | .loop _, _, _, ht
+  | .cPathP _ _ _, _, _, ht | .cGlue _ _ _ _, _, _, ht
+  | .glueTm _ _ _ _ _ _, _, _, ht | .unglue _ _ _ _, _, _, ht | .listRec _ _ _ _, _, _, ht
+  | .s1Rec _ _ _ _, _, _, ht | .suspRec _ _ _ _ _, _, _, ht
+  | .squash _ _ _, _, _, ht | .truncRec _ _ _ _, _, _, ht | .idIn _ _, _, _, ht
+  | .idRec _ _ _ _ _, _, _, ht | .cId _ _ _, _, _, ht
+  | .quotTrunc _ _ _ _ _ _, _, _, ht | .quotRec _ _ _ _ _, _, _, ht
+  | .cQuot _ _, _, _, ht
+  | .pushoutRec _ _ _ _ _, _, _, ht | .cPushout _ _ _ _ _, _, _, ht =>
+      ⟨.refl ht, ht⟩
+
 private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
     {Φ : FaceCtx d} {Γ : Ctx d n} :
     ∀ {t : Tm d n} {T : Ty d n}, HasType S Φ Γ t T →
@@ -65,26 +215,7 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
           exact ⟨hstep.trans heq, hb'⟩
   | .app f u, T, ht => by
       simp only [stripLazyHead]
-      obtain ⟨A, B, hf, hu, hTyEq⟩ := ht.inv_app hSig
-      obtain ⟨hfEq, hf'⟩ := stripLazyHead_sound hSig hf
-      have hCong : TmEq S Φ Γ (.app f u) (.app (stripLazyHead Φ f) u) T :=
-        .conv (.app_cong hfEq (.refl hu)) hTyEq
-      cases hsf : stripLazyHead Φ f with
-      | lam A' body =>
-          rw [hsf] at hCong hf'
-          dsimp only; unfold_fast
-          obtain ⟨B', hA', hbody, hPiEq⟩ := hf'.inv_lam hSig
-          obtain ⟨hA'A, hB'B⟩ := hPiEq.pi_inj hSig
-          have hu' : HasType S Φ Γ u A' := .conv hu hA'A.sym
-          have hBeta : TmEq S Φ Γ (.app (.lam A' body) u) (body.tsubst1 u) (B'.tsubst1 u) :=
-            .pi_beta hA' hbody hu'
-          have hBConv : TyEq S Φ Γ (B'.tsubst1 u) T :=
-            (hB'B.tsubst1 hu.ctxWf hu').trans hTyEq
-          have hEq := hCong.trans (.conv hBeta hBConv)
-          exact ⟨hEq, (hEq.hasTypes hSig).2⟩
-      | _ =>
-          rw [hsf] at hCong
-          exact ⟨hCong, (hCong.hasTypes hSig).2⟩
+      exact stripLazyApp_sound hSig (f := f) (args := [u]) ht
   | .fst p, T, ht => by
       simp only [stripLazyHead]
       obtain ⟨A, B, hp, hTyEq⟩ := ht.inv_fst hSig
@@ -160,6 +291,7 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
   | .cQuot _ _, _, ht
   | .pushoutRec _ _ _ _ _, _, ht | .cPushout _ _ _ _ _, _, ht =>
       ⟨.refl ht, ht⟩
+end
 
 private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
     {Φ : FaceCtx d} {Γ : Ctx d n} :

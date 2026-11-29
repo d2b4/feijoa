@@ -2158,10 +2158,11 @@ mutual
         | _ => some (.const c ls)
     | fuel + 1, S, _, _, .ann e _ => extWhnfTm fuel S e
     | fuel + 1, S, _, _, .app f u =>
-        (extWhnfTm fuel S f).bind fun f' =>
-          match f' with
-          | .lam _ body => extWhnfTm fuel S (body.tsubst1Fast u)
-          | _ => some (.app f' u)
+        let sp := peelApps f [u]
+        (extWhnfTm fuel S sp.1).bind fun head' =>
+          match betaSpineStep head' #[] rfl sp.2 with
+          | some (reduced, rem) => extWhnfTm fuel S (mkApps reduced rem)
+          | none => some (mkApps head' sp.2)
     | fuel + 1, S, _, _, .fst p =>
         (extWhnfTm fuel S p).bind fun p' =>
           match p' with
@@ -2461,6 +2462,46 @@ private theorem option_bind_some {α β : Type} {x : Option α} {f : α → Opti
   | none => cases h
   | some a => exact ⟨a, rfl, h⟩
 
+private theorem tmRed_mkApps_step {S : Sig} {d n : Nat} {h1 h2 : Tm d n}
+    (hr : TmRed S h1 h2) : ∀ (args : List (Tm d n)), TmRed S (mkApps h1 args) (mkApps h2 args)
+  | [] => hr
+  | _ :: us => tmRed_mkApps_step (TmRed.app_step hr) us
+
+private theorem betaSpineStep_red {S : Sig} {d n : Nat} :
+    ∀ {k : Nat} (body : Tm d (n + k)) (acc : Array (Tm d n)) (hlen : acc.size = k)
+      (args : List (Tm d n)) {red : Tm d n} {rem : List (Tm d n)},
+      betaSpineStep body acc hlen args = some (red, rem) →
+      TmRed S (mkApps (body.tsubst (TSub.spine acc hlen)) args) (mkApps red rem)
+  | k, body, acc, hlen, [], red, rem, hstep => by
+      simp only [betaSpineStep] at hstep
+      cases k with
+      | zero => cases hstep
+      | succ k' =>
+          simp only [Tm.tsubstFast_eq, FastTSub.toTSub] at hstep
+          injection hstep with hpair
+          injection hpair with hred hrem
+          subst hred; subst hrem
+          exact .refl
+  | k, body, acc, hlen, u :: us, red, rem, hstep => by
+      simp only [betaSpineStep] at hstep
+      split at hstep
+      · next A b =>
+          simp only [Tm.tsubst]
+          have h1 : TmRed S
+              (.app (.lam (A.tsubst (TSub.spine acc hlen)) (b.tsubst (TSub.lift (TSub.spine acc hlen)))) u)
+              ((b.tsubst (TSub.lift (TSub.spine acc hlen))).tsubst1 u) := .pi_beta
+          rw [Tm.tsubst_spine_push] at h1
+          exact (tmRed_mkApps_step h1 us).trans
+            (betaSpineStep_red (k := k + 1) b (acc.push u) (by simp [hlen]) us hstep)
+      · cases k with
+        | zero => cases hstep
+        | succ k' =>
+            simp only [Tm.tsubstFast_eq, FastTSub.toTSub] at hstep
+            injection hstep with hpair
+            injection hpair with hred hrem
+            subst hred; subst hrem
+            exact .refl
+
 set_option maxHeartbeats 400000 in
 mutual
   theorem extWhnfTy_red (fuel : Nat) (S : Sig) {d n : Nat} {A A' : Ty d n}
@@ -2532,12 +2573,22 @@ mutual
         exact TmRed.ann_beta.trans (extWhnfTm_red fuel S h)
     | fuel + 1, .app f u =>
         simp only [extWhnfTm] at h
-        obtain ⟨f', hf, h1⟩ := option_bind_some h
-        have hrf := TmRed.app_step (u := u) (extWhnfTm_red fuel S hf)
-        split at h1
-        · simp only [Tm.tsubst1Fast_eq] at h1
-          exact (hrf.trans .pi_beta).trans (extWhnfTm_red fuel S h1)
-        · cases h1; exact hrf
+        obtain ⟨head', hhd, h1⟩ := option_bind_some h
+        have hEqApp : mkApps (peelApps f [u]).1 (peelApps f [u]).2 = .app f u :=
+          mkApps_peelApps f [u]
+        rw [← hEqApp]
+        have hrHead : TmRed S (mkApps (peelApps f [u]).1 (peelApps f [u]).2)
+            (mkApps head' (peelApps f [u]).2) :=
+          tmRed_mkApps_step (extWhnfTm_red fuel S hhd) _
+        cases hsp : betaSpineStep head' #[] rfl (peelApps f [u]).2 with
+        | some p =>
+            rcases p with ⟨reduced, rem⟩
+            rw [hsp] at h1
+            have hBeta := betaSpineStep_red (S := S) head' #[] rfl (peelApps f [u]).2 hsp
+            rw [Tm.tsubst_spine_empty] at hBeta
+            exact (hrHead.trans hBeta).trans (extWhnfTm_red fuel S h1)
+        | none =>
+            rw [hsp] at h1; cases h1; exact hrHead
     | fuel + 1, .fst p =>
         simp only [extWhnfTm] at h
         obtain ⟨p', hp, h1⟩ := option_bind_some h
