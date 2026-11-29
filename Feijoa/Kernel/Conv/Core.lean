@@ -203,29 +203,54 @@ def convNeutBool (cneut : ConvNeutFn) {d n : Nat}
 /-- Zero-fuel lazy head simplifier (no transparent δ-unfolding): strips `.ann`,
     reduces endpoint-reflexive `com`/`fhcom` (`Φ ⊢ r = r'`), and performs 1-step
     head β-reductions on `.app`/`.fst`/`.snd`/`.papp`. -/
-def stripLazyHead {d n : Nat} (Φ : FaceCtx d) : Tm d n → Tm d n
-  | .ann e _ => stripLazyHead Φ e
-  | .com A r r' φ u b =>
-      if entailsDec d Φ (.ceq r r') then stripLazyHead Φ b else .com A r r' φ u b
-  | .fhcom A r r' φ u b =>
-      if entailsDec d Φ (.ceq r r') then stripLazyHead Φ b else .fhcom A r r' φ u b
-  | .app f u =>
-      match stripLazyHead Φ f with
-      | .lam _ body => body.tsubst1Fast u
-      | f' => .app f' u
-  | .fst p =>
-      match stripLazyHead Φ p with
-      | .pair a _ => a
-      | p' => .fst p'
-  | .snd p =>
-      match stripLazyHead Φ p with
-      | .pair _ b => b
-      | p' => .snd p'
-  | .papp p r =>
-      match stripLazyHead Φ p with
-      | .plam body => body.dsubst1Fast r
-      | p' => .papp p' r
-  | t => t
+def applyBetaSpine {d n : Nat} (head : Tm d n) (args : List (Tm d n)) : Tm d n :=
+  match betaSpineStep head #[] rfl args with
+  | some (reduced, rem) => mkApps reduced rem
+  | none => mkApps head args
+
+mutual
+  def stripLazyApp {d n : Nat} (Φ : FaceCtx d) : Tm d n → List (Tm d n) → Tm d n
+    | .app f u, args => stripLazyApp Φ f (u :: args)
+    | .ann e _, args => stripLazyApp Φ e args
+    | .com A r r' φ u b, args =>
+        if entailsDec d Φ (.ceq r r') then stripLazyApp Φ b args
+        else mkApps (.com A r r' φ u b) args
+    | .fhcom A r r' φ u b, args =>
+        if entailsDec d Φ (.ceq r r') then stripLazyApp Φ b args
+        else mkApps (.fhcom A r r' φ u b) args
+    | .fst p, args =>
+        let h := match stripLazyHead Φ p with | .pair a _ => a | p' => .fst p'
+        applyBetaSpine h args
+    | .snd p, args =>
+        let h := match stripLazyHead Φ p with | .pair _ b => b | p' => .snd p'
+        applyBetaSpine h args
+    | .papp p r, args =>
+        let h := match stripLazyHead Φ p with | .plam body => body.dsubst1Fast r | p' => .papp p' r
+        applyBetaSpine h args
+    | .lam A body, args => applyBetaSpine (.lam A body) args
+    | head, args => mkApps head args
+
+  def stripLazyHead {d n : Nat} (Φ : FaceCtx d) : Tm d n → Tm d n
+    | .ann e _ => stripLazyHead Φ e
+    | .com A r r' φ u b =>
+        if entailsDec d Φ (.ceq r r') then stripLazyHead Φ b else .com A r r' φ u b
+    | .fhcom A r r' φ u b =>
+        if entailsDec d Φ (.ceq r r') then stripLazyHead Φ b else .fhcom A r r' φ u b
+    | .app f u => stripLazyApp Φ f [u]
+    | .fst p =>
+        match stripLazyHead Φ p with
+        | .pair a _ => a
+        | p' => .fst p'
+    | .snd p =>
+        match stripLazyHead Φ p with
+        | .pair _ b => b
+        | p' => .snd p'
+    | .papp p r =>
+        match stripLazyHead Φ p with
+        | .plam body => body.dsubst1Fast r
+        | p' => .papp p' r
+    | t => t
+end
 
 /-- Zero-fuel 1-step δ-unfolding of the head `.const c` under an elimination
     spine (`.app`/`.fst`/`.snd`/`.papp`). Returns `(c, t')` iff `c` is a

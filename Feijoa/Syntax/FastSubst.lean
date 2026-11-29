@@ -812,6 +812,13 @@ theorem Ctx.dshiftFast_eq {d : Nat} : ∀ {n : Nat} (Γ : Ctx d n), Γ.dshiftFas
 
 /-! ## 3. Defunctionalized Zero-Closure Term Substitution (`FastTSub`, `tsubstFast`) -/
 
+/-- Declarative parallel spine substitution: maps `0..k-1` to `args[k-1]..args[0]`
+    and shifts outer variables down by `k`. -/
+def TSub.spine {d m k : Nat} (args : Array (Tm d m)) (hlen : args.size = k) : TSub d m (m + k) :=
+  fun x =>
+    if h : x.val < k then args[k - 1 - x.val]'(by omega)
+    else .var ⟨x.val - k, by omega⟩
+
 /-- Defunctionalized representation of every parallel term substitution used by the kernel. -/
 inductive FastTSub : Nat → Nat → Nat → Type where
   | single {d n : Nat} (u : Tm d n) : FastTSub d n (n + 1)
@@ -825,6 +832,7 @@ inductive FastTSub : Nat → Nat → Nat → Type where
   | suspMerid {d n : Nat} : FastTSub (d + 1) (n + 1) (n + 1)
   | inTruncSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
   | quotInSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
+  | spine {d m k : Nat} (args : Array (Tm d m)) (hlen : args.size = k) : FastTSub d m (m + k)
 
 /-- Specification map from `FastTSub` back to declarative `TSub`. -/
 def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
@@ -839,6 +847,7 @@ def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
   | .suspMerid => TSub.suspMerid
   | .inTruncSub => TSub.inTruncSub
   | .quotInSub => TSub.quotInSub
+  | .spine args hlen => TSub.spine args hlen
 
 /-- Shift a term by `(dd, td)` in one pass, with an $O(1)$ identity short-circuit at `(0, 0)`. -/
 def shiftTerm {d0 m0 d : Nat} (dd td : Nat) (hd : d0 + dd = d) (u : Tm d0 m0) : Tm d (m0 + td) :=
@@ -905,6 +914,11 @@ def FastTSub.applyVar {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat)
     | .quotInSub =>
         if h0 : x.val = td then .quotIn (.var ⟨td, by omega⟩)
         else .var ⟨x.val, by omega⟩
+    | .spine args hlen =>
+        let k := args.size
+        if hsp : x.val < td + k then
+          shiftTerm dd td hd (args[td + k - 1 - x.val]'(by omega))
+        else .var ⟨x.val - k, by omega⟩
 
 private def TSub.dshiftN {d m n : Nat} : (dd : Nat) → TSub d m n → TSub (d + dd) m n
   | 0, γ => γ
@@ -1103,6 +1117,17 @@ private theorem FastTSub.applyVar_eq {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (d
         · have hs0 : x.val - td ≠ 0 := by omega
           simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
             Nat.not_lt_zero, Fin.val_succ]
+          congr 1; apply Fin.ext; dsimp only; omega
+    | spine args hlen =>
+        subst hlen
+        simp only [FastTSub.toTSub, TSub.spine]
+        by_cases hsp : x.val < td + args.size
+        · have hsub : x.val - td < args.size := by omega
+          simp only [hsp, hsub, ↓reduceDIte, shiftTerm_eq]
+          have hidx : td + args.size - 1 - x.val = args.size - 1 - (x.val - td) := by omega
+          simp only [hidx]
+        · have hsub : ¬ (x.val - td < args.size) := by omega
+          simp only [hsp, hsub, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt, Nat.not_lt_zero]
           congr 1; apply Fin.ext; dsimp only; omega
 
 private theorem eq_addk {a b : Nat} (k : Nat) (h : a = b) : a + k = b + k := congrArg (· + k) h
@@ -1618,6 +1643,112 @@ theorem Tm.tsubst2Fast_eq {d n : Nat} (t : Tm d (n + 2)) (u1 u0 : Tm d n) :
 
 theorem Tm.tsubst3Fast_eq {d n : Nat} (t : Tm d (n + 3)) (u2 u1 u0 : Tm d n) :
     t.tsubst3Fast u2 u1 u0 = t.tsubst3 u2 u1 u0 := t.tsubstFast_eq (.pair3 u2 u1 u0)
+
+theorem TSub.spine_empty {d m : Nat} :
+    TSub.spine (d := d) (m := m) (k := 0) #[] rfl = TSub.id := by
+  funext x
+  simp only [TSub.spine, Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero, Fin.eta, TSub.id]
+
+theorem TSub.spine_single {d m : Nat} (u : Tm d m) :
+    TSub.spine (d := d) (m := m) (k := 1) #[u] rfl = TSub.single u := by
+  funext x
+  refine Fin.cases ?_ (fun j => ?_) x
+  · simp only [TSub.spine, Fin.val_zero, Nat.zero_lt_one, ↓reduceDIte, Nat.sub_zero,
+      TSub.single, Fin.cases_zero]
+    rfl
+  · simp only [TSub.spine, Fin.val_succ, TSub.single, Fin.cases_succ]
+    have hnot : ¬ (j.val + 1 < 1) := by omega
+    simp only [hnot, ↓reduceDIte, Nat.add_sub_cancel, Fin.eta]
+
+theorem TSub.spine_push {d m k : Nat} (args : Array (Tm d m)) (hlen : args.size = k) (u : Tm d m) :
+    TSub.comp (TSub.single u) (TSub.lift (TSub.spine args hlen)) =
+      TSub.spine (k := k + 1) (args.push u) (by simp [hlen]) := by
+  funext x
+  refine Fin.cases ?_ (fun j => ?_) x
+  · simp only [TSub.comp, TSub.lift, Fin.cases_zero, Tm.tsubst, TSub.single,
+      TSub.spine, Fin.val_zero, Nat.zero_lt_succ, ↓reduceDIte, Nat.sub_zero, Nat.add_sub_cancel]
+    have hlast : (args.push u)[k]'(by simp [hlen]) = u := by
+      subst hlen; exact Array.getElem_push_eq
+    exact hlast.symm
+  · simp only [TSub.comp, TSub.lift, Fin.cases_succ, TSub.spine, Fin.val_succ]
+    by_cases hj : j.val < k
+    · have hj' : j.val + 1 < k + 1 := by omega
+      simp only [hj, hj', ↓reduceDIte]
+      have hts : (args[k - 1 - j.val]'(by omega)).tshift.tsubst1 u = args[k - 1 - j.val]'(by omega) :=
+        Tm.tsubst1_tshift _ u
+      change (args[k - 1 - j.val]'(by omega)).tshift.tsubst1 u = _
+      rw [hts]
+      have hidx : k + 1 - 1 - (j.val + 1) = k - 1 - j.val := by omega
+      simp only [hidx]
+      exact (Array.getElem_push_lt (by omega)).symm
+    · have hj' : ¬ (j.val + 1 < k + 1) := by omega
+      simp only [hj, hj', ↓reduceDIte, Tm.tren, TRen.shift, Tm.tsubst,
+        TSub.single, Fin.cases_succ]
+      congr 1; apply Fin.ext; dsimp only; omega
+
+theorem Tm.tsubst_spine_empty {d n : Nat} (t : Tm d n) :
+    t.tsubst (TSub.spine #[] rfl) = t := by
+  rw [TSub.spine_empty, Tm.tsubst_id]
+
+theorem Tm.tsubst_spine_push {d n k : Nat} (args : Array (Tm d n)) (hlen : args.size = k)
+    (u : Tm d n) (body : Tm d (n + k + 1)) :
+    (body.tsubst (TSub.lift (TSub.spine args hlen))).tsubst1 u =
+      body.tsubst (TSub.spine (k := k + 1) (args.push u) (by simp [hlen])) := by
+  simp only [Tm.tsubst1, Tm.tsubst_comp, TSub.spine_push]
+
+theorem Ty.tsubst_spine_empty {d n : Nat} (A : Ty d n) :
+    A.tsubst (TSub.spine #[] rfl) = A := by
+  rw [TSub.spine_empty, Ty.tsubst_id]
+
+theorem Ty.tsubst_spine_push {d n k : Nat} (args : Array (Tm d n)) (hlen : args.size = k)
+    (u : Tm d n) (B : Ty d (n + k + 1)) :
+    (B.tsubst (TSub.lift (TSub.spine args hlen))).tsubst1 u =
+      B.tsubst (TSub.spine (k := k + 1) (args.push u) (by simp [hlen])) := by
+  simp only [Ty.tsubst1, Ty.tsubst_comp, TSub.spine_push]
+
+/-- Peel nested `.app` applications into `(head, args)` in left-to-right argument order. -/
+def peelApps {d n : Nat} : Tm d n → List (Tm d n) → Tm d n × List (Tm d n)
+  | .app f u, acc => peelApps f (u :: acc)
+  | head, acc => (head, acc)
+
+/-- Re-apply a list of arguments to a head term. -/
+def mkApps {d n : Nat} : Tm d n → List (Tm d n) → Tm d n
+  | head, [] => head
+  | head, u :: us => mkApps (.app head u) us
+
+theorem mkApps_peelApps {d n : Nat} :
+    ∀ (t : Tm d n) (acc : List (Tm d n)),
+      mkApps (peelApps t acc).1 (peelApps t acc).2 = mkApps t acc
+  | .app f u, acc => mkApps_peelApps f (u :: acc)
+  | .binOp .pair _ _, _ | .binOp .cons _ _, _ | .binOp .cSum _ _, _
+  | .var _, _ | .const _ _, _ | .leaf _, _ | .unOp _ _, _
+  | .cBinder _ _ _, _ | .dim1 _ _ _, _ | .triDim1 _ _ _ _ _, _ | .coeHit _ _ _ _, _
+  | .emptyRec _ _, _ | .boolRec _ _ _ _, _ | .natRec _ _ _ _, _ | .sumRec _ _ _ _, _
+  | .lam _ _, _ | .plam _, _ | .split _ _ _ _, _ | .com _ _ _ _ _ _, _ | .fhcom _ _ _ _ _ _, _
+  | .ann _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _ | .glueTm _ _ _ _ _ _, _
+  | .unglue _ _ _ _, _ | .listRec _ _ _ _, _ | .loop _, _ | .s1Rec _ _ _ _, _
+  | .suspRec _ _ _ _ _, _ | .squash _ _ _, _ | .truncRec _ _ _ _, _ | .idIn _ _, _
+  | .idRec _ _ _ _ _, _ | .cId _ _ _, _ | .quotTrunc _ _ _ _ _ _, _
+  | .quotRec _ _ _ _ _, _ | .cQuot _ _, _ | .pushoutRec _ _ _ _ _, _
+  | .cPushout _ _ _ _ _, _ => rfl
+
+/-- Peel leading `.lam` binders against `args`, accumulating consumed arguments in `acc`
+    and performing a single parallel `FastTSub.spine` substitution once done.
+    Returns `none` iff 0 lambdas were peeled (`k = 0`). -/
+def betaSpineStep {d n : Nat} :
+    {k : Nat} → Tm d (n + k) → (acc : Array (Tm d n)) → acc.size = k →
+    List (Tm d n) → Option (Tm d n × List (Tm d n))
+  | k, body, acc, hlen, [] =>
+      match k with
+      | 0 => none
+      | _ + 1 => some (body.tsubstFast (.spine acc hlen), [])
+  | k, body, acc, hlen, u :: us =>
+      match body with
+      | .lam _ b => betaSpineStep (k := k + 1) b (acc.push u) (by simp [hlen]) us
+      | _ =>
+          match k with
+          | 0 => none
+          | _ + 1 => some (body.tsubstFast (.spine acc hlen), u :: us)
 
 /-! ## 4. Zero-Closure Dimension Substitution (`FastDSub`, `dsubstFast`) -/
 

@@ -28,6 +28,19 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-29 — Phase 11.3b: Verified Parallel Spine β-Reduction (`FastTSub.spine`, `1.53×` Faster `EckmannHiltonSquares.fj`)
+
+- **Profiled bottleneck (`valgrind --tool=callgrind` on `d6ac154`):** On `--v1-strict` `lib/SyntheticHomotopy/EckmannHiltonSquares.fj`, `Tm.tsubstFast` accounted for **`43.29%`** of all instructions (`whnfTm` `.app` `38.41%` across `63,192` calls + `stripLazyHead` `.app` `4.88%` across `13,110` calls), because reducing a `k`-argument application `(((f a_1) a_2) ... a_k)` substituted arguments 1-by-1, re-traversing already-substituted arguments $O(k^2)$ times.
+- **Solution (zero TCB expansion, zero axiom change, `Complete.lean` & all `144/144` `Audit.lean` pins unchanged):**
+  - Added `TSub.spine` and `FastTSub.spine (args : Array (Tm d m)) (hlen : args.size = k)` in `Feijoa/Syntax/FastSubst.lean` with $O(1)$ array lookup (`args[td + k - 1 - x.val]`), proving `applyVar_eq` and the composition laws `TSub.spine_{empty,single,push}` / `{Tm,Ty}.tsubst_spine_{empty,push}` strictly within `[propext, Quot.sound]` (`Array.getElem` uses 0 axioms).
+  - Added `peelApps`, `mkApps`, `mkApps_peelApps`, and `betaSpineStep` in `Feijoa/Syntax/FastSubst.lean`, updating `whnfTm`'s `.app` arm (`Feijoa/Kernel/Eval/Base.lean`) and `extWhnfTm`'s `.app` arm (`Feijoa/Extract/Reduce.lean`, `Feijoa/Bridge/ExtractSim.lean`) to peel an entire application spine, normalize its head once, and substitute all consumed leading `.lam` arguments in a single `FastTSub.spine` pass (reproved in `Eval/Sound.lean` via `mkApps_hasType_inv` + `betaSpineStep_sound`, `Eval/Mono.lean`, and `Conv/CodeComplete.lean`).
+  - Added structurally recursive `stripLazyApp` + `applyBetaSpine` in `Feijoa/Kernel/Conv/Core.lean` (zero `termination_by`, preserving `rfl` reduction on non-elim heads in `Conv/Mono.lean` and `Conv/CodeComplete.lean`; proved sound in `Conv/SoundTm.lean` reusing `betaSpineStep_sound`).
+- **Measured cold batch median speedup (`.lake/build/bin/feijoa`, 3 runs after 1 warm-up):**
+  - `lib/SyntheticHomotopy/EckmannHiltonSquares.fj`: **`947.9 → 619.1 ms` (`1.53×` vs. 11.3a; `1.89×` vs. pre-11.3 `1,169.8 ms`)** `--v1-strict`, and **`1,377.3 → 948.1 ms` (`1.45×` vs. 11.3a; `1.89×` vs. pre-11.3 `1,790.1 ms`)** `V2`.
+  - `lib/Lib.fj` (all 13 modules): **`1,081.0 → 744.8 ms` (`1.45×` vs. 11.3a; `2.36×` vs. pre-11.3 `1,757.2 ms`)** `--v1-strict`, and **`1,512.1 → 1,207.6 ms` (`1.25×` vs. 11.3a; `2.84×` vs. pre-11.3 `3,425.4 ms`)** `V2`.
+  - `examples/v2/Hedberg.fj`: **`53.1 → 44.3 ms` (`1.20×`)** `--v1-strict`; `examples/v2/Quotient.fj`: **`102.4 → 89.2 ms` (`1.15×`)** `--v1-strict`.
+  - `bash scripts/verify-lib.sh` (all 13 library modules, both `V2` and `--v1-strict`): **`4.0 → 2.9 s`** (`2.83×` vs. pre-11.3 `8.2 s`).
+
 ### 2026-11-29 — Phase 11.3a: Cold Batch Profiling & Frontend Name/Lookup Optimization (`1.3×–3.3×` Speedup)
 
 - **Profiled evidence (`valgrind --tool=callgrind` on `e789b02`):**

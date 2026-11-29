@@ -155,12 +155,16 @@ private theorem codeBetaProjRed_whnfTm {S : Sig} {d n : Nat} {Γ : Ctx d n}
   | @beta_id a c _ ih =>
       obtain ⟨f, hf⟩ := ih
       refine ⟨f + 2, ?_⟩
-      simp only [whnfTm, CheckOutcome.bind, Tm.tsubst1Fast_eq, Tm.tsubst1, Tm.tsubst, TSub.single, Fin.cases_zero]
+      simp only [whnfTm, peelApps, CheckOutcome.bind, betaSpineStep, mkApps,
+        Tm.tsubstFast_eq, FastTSub.toTSub, Array.push_empty, TSub.spine_single,
+        Tm.tsubst, TSub.single, Fin.cases_zero]
       exact whnfTm_mono_ok (Nat.le_succ f) hf
   | @beta_const A a c u _ ih =>
       obtain ⟨f, hf⟩ := ih
       refine ⟨f + 2, ?_⟩
-      simp only [whnfTm, CheckOutcome.bind, Tm.tsubst1Fast_eq, tm_tsubst1_tshift]
+      simp only [whnfTm, peelApps, CheckOutcome.bind, betaSpineStep, mkApps,
+        Tm.tsubstFast_eq, FastTSub.toTSub, Array.push_empty, TSub.spine_single]
+      rw [← Tm.tsubst1, tm_tsubst1_tshift]
       exact whnfTm_mono_ok (Nat.le_succ f) hf
   | @fst_pair a c u _ ih =>
       obtain ⟨f, hf⟩ := ih
@@ -186,12 +190,16 @@ private theorem codeBetaProjRed_whnfTm_false {S : Sig} {d n : Nat} {Γ : Ctx d n
   | @beta_id a c _ ih =>
       obtain ⟨a1, f, hf, hred⟩ := ih
       refine ⟨a1, f + 2, ?_, hred⟩
-      simp only [whnfTm, CheckOutcome.bind, Tm.tsubst1Fast_eq, Tm.tsubst1, Tm.tsubst, TSub.single, Fin.cases_zero]
+      simp only [whnfTm, peelApps, CheckOutcome.bind, betaSpineStep, mkApps,
+        Tm.tsubstFast_eq, FastTSub.toTSub, Array.push_empty, TSub.spine_single,
+        Tm.tsubst, TSub.single, Fin.cases_zero]
       exact whnfTm_mono_ok (Nat.le_succ f) hf
   | @beta_const A a c u _ ih =>
       obtain ⟨a1, f, hf, hred⟩ := ih
       refine ⟨a1, f + 2, ?_, hred⟩
-      simp only [whnfTm, CheckOutcome.bind, Tm.tsubst1Fast_eq, tm_tsubst1_tshift]
+      simp only [whnfTm, peelApps, CheckOutcome.bind, betaSpineStep, mkApps,
+        Tm.tsubstFast_eq, FastTSub.toTSub, Array.push_empty, TSub.spine_single]
+      rw [← Tm.tsubst1, tm_tsubst1_tshift]
       exact whnfTm_mono_ok (Nat.le_succ f) hf
   | @fst_pair a c u _ ih =>
       obtain ⟨a1, f, hf, hred⟩ := ih
@@ -294,11 +302,16 @@ private theorem codeRedN_stripLazyHead {S : Sig} {d n : Nat} {l : Lvl} {k : Nat}
       cases hc <;> exact .ground (by constructor)
   | beta_id hred =>
       refine ⟨_, Nat.le_succ _, ?_⟩
-      simpa only [stripLazyHead, Tm.tsubst1Fast_eq, Tm.tsubst1, Tm.tsubst, TSub.single, Fin.cases_zero]
+      simpa only [stripLazyHead, stripLazyApp, applyBetaSpine, betaSpineStep, mkApps,
+        Tm.tsubstFast_eq, FastTSub.toTSub, Array.push_empty, TSub.spine_single,
+        Tm.tsubst, TSub.single, Fin.cases_zero]
         using hred
   | beta_const hred =>
       refine ⟨_, Nat.le_succ _, ?_⟩
-      simpa only [stripLazyHead, Tm.tsubst1Fast_eq, tm_tsubst1_tshift] using hred
+      simp only [stripLazyHead, stripLazyApp, applyBetaSpine, betaSpineStep, mkApps,
+        Tm.tsubstFast_eq, FastTSub.toTSub, Array.push_empty, TSub.spine_single]
+      rw [← Tm.tsubst1, tm_tsubst1_tshift]
+      exact hred
   | fst_pair hred =>
       refine ⟨_, Nat.le_succ _, ?_⟩
       simpa only [stripLazyHead] using hred

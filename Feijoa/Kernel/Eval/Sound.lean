@@ -54,6 +54,69 @@ theorem fhcom_nat_natLit_bot {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d 
       have ih := fhcom_nat_natLit_bot (r' := r') hbot k hab hk (.refl hk) hcap0
       exact hstep.trans ((TmEq.succ_cong ih).trans (TmEq.natLit_succ k hΓ).sym)
 
+theorem mkApps_hasType_inv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {head : Tm d n} {args : List (Tm d n)} {T : Ty d n}
+    (ht : HasType S Φ Γ (mkApps head args) T) :
+    ∃ Th, HasType S Φ Γ head Th ∧
+      ∀ {head'}, TmEq S Φ Γ head head' Th → TmEq S Φ Γ (mkApps head args) (mkApps head' args) T := by
+  induction args generalizing head with
+  | nil => exact ⟨T, ht, fun h => h⟩
+  | cons u us ih =>
+      obtain ⟨Th1, hApp, hLift⟩ := ih ht
+      obtain ⟨A, B, hf, hu, hTyEq⟩ := hApp.inv_app hSig
+      exact ⟨.pi A B, hf, fun hEq => hLift (.conv (.app_cong hEq (.refl hu)) hTyEq)⟩
+
+theorem betaSpineStep_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} :
+    ∀ {k : Nat} (body : Tm d (n + k)) (acc : Array (Tm d n)) (hlen : acc.size = k)
+      (args : List (Tm d n)) {T : Ty d n} {red : Tm d n} {rem : List (Tm d n)},
+      HasType S Φ Γ (mkApps (body.tsubst (TSub.spine acc hlen)) args) T →
+      betaSpineStep body acc hlen args = some (red, rem) →
+      TmEq S Φ Γ (mkApps (body.tsubst (TSub.spine acc hlen)) args) (mkApps red rem) T
+  | k, body, acc, hlen, [], T, red, rem, ht, hstep => by
+      simp only [betaSpineStep] at hstep
+      cases k with
+      | zero => cases hstep
+      | succ k' =>
+          simp only [Tm.tsubstFast_eq, FastTSub.toTSub] at hstep
+          injection hstep with hpair
+          injection hpair with hred hrem
+          subst hred; subst hrem
+          exact .refl ht
+  | k, body, acc, hlen, u :: us, T, red, rem, ht, hstep => by
+      simp only [betaSpineStep] at hstep
+      split at hstep
+      · next A b =>
+          simp only [Tm.tsubst] at ht
+          obtain ⟨Th, hApp, hLift⟩ :=
+            mkApps_hasType_inv hSig (head := .app (.lam _ _) u) (args := us) ht
+          obtain ⟨A0, B0, hLamTy, hu, hTyEq⟩ := hApp.inv_app hSig
+          obtain ⟨B', hA', hbody, hPiEq⟩ := hLamTy.inv_lam hSig
+          obtain ⟨hA'A0, hB'B0⟩ := hPiEq.pi_inj hSig
+          have hu' : HasType S Φ Γ u (A.tsubst (TSub.spine acc hlen)) := .conv hu hA'A0.sym
+          have hBeta : TmEq S Φ Γ
+              (.app (.lam (A.tsubst (TSub.spine acc hlen)) (b.tsubst (TSub.lift (TSub.spine acc hlen)))) u)
+              ((b.tsubst (TSub.lift (TSub.spine acc hlen))).tsubst1 u)
+              (B'.tsubst1 u) := .pi_beta hA' hbody hu'
+          have hBConv : TyEq S Φ Γ (B'.tsubst1 u) Th :=
+            (hB'B0.tsubst1 hu.ctxWf hu').trans hTyEq
+          rw [Tm.tsubst_spine_push] at hBeta
+          have hStep1 : TmEq S Φ Γ
+              (mkApps (.app (.lam (A.tsubst (TSub.spine acc hlen))
+                (b.tsubst (TSub.lift (TSub.spine acc hlen)))) u) us)
+              (mkApps (b.tsubst (TSub.spine (k := k + 1) (acc.push u) (by simp [hlen]))) us) T :=
+            hLift (.conv hBeta hBConv)
+          have htNext := (hStep1.hasTypes hSig).2
+          have hRest := betaSpineStep_sound hSig (k := k + 1) b (acc.push u) (by simp [hlen]) us htNext hstep
+          exact hStep1.trans hRest
+      · cases k with
+        | zero => cases hstep
+        | succ k' =>
+            simp only [Tm.tsubstFast_eq, FastTSub.toTSub] at hstep
+            injection hstep with hpair
+            injection hpair with hred hrem
+            subst hred; subst hrem
+            exact .refl ht
+
 /-- Helper: given a single step `TmEq S Φ Γ t mid T`, compose with an IH call on `mid`. -/
 private theorem whnf_step {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t mid t' : Tm d n} {T : Ty d n}
@@ -533,26 +596,30 @@ mutual
           exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
       | .app f u =>
           intro ht h
-          simp only [whnfTm, Tm.tsubst1Fast_eq] at h
-          obtain ⟨f', hf_ok, h⟩ := CheckOutcome.bind_ok h
-          obtain ⟨A, B, hf, hu, hTyEq⟩ := ht.inv_app hSig
-          obtain ⟨hfEq, hf'⟩ := whnfTm_sound hSig fuel true hf hf_ok
-          have hCong : TmEq S Φ Γ (.app f u) (.app f' u) T :=
-            .conv (.app_cong hfEq (.refl hu)) hTyEq
-          split at h
-          · next A' body =>
-              obtain ⟨B', hA', hbody, hPiEq⟩ := hf'.inv_lam hSig
-              obtain ⟨hA'A, hB'B⟩ := hPiEq.pi_inj hSig
-              have hu' : HasType S Φ Γ u A' := .conv hu hA'A.sym
-              have hBeta : TmEq S Φ Γ (.app (.lam A' body) u) (body.tsubst1 u) (B'.tsubst1 u) :=
-                .pi_beta hA' hbody hu'
-              have hBConv : TyEq S Φ Γ (B'.tsubst1 u) T :=
-                (hB'B.tsubst1 hu.ctxWf hu').trans hTyEq
-              have hstep : TmEq S Φ Γ (.app f u) (body.tsubst1 u) T :=
-                hCong.trans (.conv hBeta hBConv)
+          simp only [whnfTm] at h
+          obtain ⟨head', hhd_ok, h⟩ := CheckOutcome.bind_ok h
+          have hEqApp : mkApps (peelApps f [u]).1 (peelApps f [u]).2 = .app f u :=
+            mkApps_peelApps f [u]
+          rw [← hEqApp] at ht ⊢
+          obtain ⟨Th, hhd, hLift⟩ := mkApps_hasType_inv hSig ht
+          obtain ⟨hhdEq, _⟩ := whnfTm_sound hSig fuel true hhd hhd_ok
+          have hCong : TmEq S Φ Γ (mkApps (peelApps f [u]).1 (peelApps f [u]).2)
+              (mkApps head' (peelApps f [u]).2) T := hLift hhdEq
+          cases hsp : betaSpineStep head' #[] rfl (peelApps f [u]).2 with
+          | some p =>
+              rcases p with ⟨reduced, rem⟩
+              rw [hsp] at h
+              have htHead' : HasType S Φ Γ
+                  (mkApps (head'.tsubst (TSub.spine #[] rfl)) (peelApps f [u]).2) T := by
+                rw [Tm.tsubst_spine_empty]; exact (hCong.hasTypes hSig).2
+              have hBeta := betaSpineStep_sound hSig head' #[] rfl (peelApps f [u]).2 htHead' hsp
+              rw [Tm.tsubst_spine_empty] at hBeta
+              have hstep : TmEq S Φ Γ (mkApps (peelApps f [u]).1 (peelApps f [u]).2)
+                  (mkApps reduced rem) T := hCong.trans hBeta
               exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
-          · cases h
-            exact ⟨hCong, (hCong.hasTypes hSig).2⟩
+          | none =>
+              rw [hsp] at h; cases h
+              exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .fst p =>
           intro ht h
           simp only [whnfTm] at h

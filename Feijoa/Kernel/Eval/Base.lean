@@ -1222,10 +1222,11 @@ mutual
         else .ok (.const c ls)
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .ann e _ => whnfTm fuel unfoldConst S Φ Γ e
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .app f u =>
-        (whnfTm fuel true S Φ Γ f).bind fun f' =>
-          match f' with
-          | .lam _ body => whnfTm fuel unfoldConst S Φ Γ (body.tsubst1Fast u)
-          | _ => .ok (.app f' u)
+        let sp := peelApps f [u]
+        (whnfTm fuel true S Φ Γ sp.1).bind fun head' =>
+          match betaSpineStep head' #[] rfl sp.2 with
+          | some (reduced, rem) => whnfTm fuel unfoldConst S Φ Γ (mkApps reduced rem)
+          | none => .ok (mkApps head' sp.2)
     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .fst p =>
         (whnfTm fuel true S Φ Γ p).bind fun p' =>
           match p' with
