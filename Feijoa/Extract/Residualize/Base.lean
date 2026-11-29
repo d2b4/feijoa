@@ -114,7 +114,7 @@ def EShape.hasErasedInput : EShape → Bool
 
 /-- Syntactic erasure shape of a core type (`erased` on `Empty`, `PathP`, and `F3` type heads). -/
 def eraseShape {d n : Nat} : Ty d n → EShape
-  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => .erased
+  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => .erased
   | .unit => .unit
   | .bool => .bool
   | .nat => .nat
@@ -134,7 +134,7 @@ def eraseShape {d n : Nat} : Ty d n → EShape
 
 theorem eraseShape_toIR_none {d n : Nat} :
     ∀ (A : Ty d n), (eraseShape A).toIR = none ↔ eraseShape A = .erased
-  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => ⟨fun _ => rfl, fun _ => rfl⟩
+  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => ⟨fun _ => rfl, fun _ => rfl⟩
   | .unit | .bool | .nat | .sum _ _ | .list _ =>
       ⟨(fun h => by cases h), (fun h => by cases h)⟩
   | .sigma A B => by
@@ -225,7 +225,7 @@ theorem eraseShape_pi_ss {d n : Nat} {A : Ty d n} {B : Ty d (n + 1)} {T1 T2 : IR
 /-- Check whether `Ty.empty` occurs anywhere outside erased `PathP` subterms. -/
 def hasEmpty {d n : Nat} : Ty d n → Bool
   | .empty => true
-  | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => false
+  | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => false
   | .sum A B | .sigma A B | .pi A B => hasEmpty A || hasEmpty B
   | .list A => hasEmpty A
 
@@ -242,7 +242,7 @@ def eraseCoreTy {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) := do
 
 theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), (A.dsubst σ).isF2Skeleton = A.isF2Skeleton
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => rfl
   | .sum A B | .pi A B | .sigma A B => by
       simp [Ty.dsubst, Ty.isF2Skeleton, isF2Skeleton_dsubst σ A, isF2Skeleton_dsubst σ B]
   | .list A => by
@@ -250,7 +250,7 @@ theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
 
 theorem isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
     ∀ (A : Ty d n), (A.tsubst γ).isF2Skeleton = A.isF2Skeleton
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => rfl
   | .sum A B => by simp [Ty.tsubst, Ty.isF2Skeleton, isF2Skeleton_tsubst γ A, isF2Skeleton_tsubst γ B]
   | .pi A B | .sigma A B => by
       simp [Ty.tsubst, Ty.isF2Skeleton, isF2Skeleton_tsubst γ A, isF2Skeleton_tsubst (TSub.lift γ) B]
@@ -259,7 +259,7 @@ theorem isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
 
 theorem eraseShape_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), eraseShape (A.dsubst σ) = eraseShape A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => rfl
   | .sum A B | .sigma A B | .pi A B => by
       simp [Ty.dsubst, eraseShape, eraseShape_dsubst σ A, eraseShape_dsubst σ B]
   | .list A => by
@@ -267,7 +267,7 @@ theorem eraseShape_dsubst {k d n : Nat} (σ : DSub k d) :
 
 theorem eraseShape_tren {d m n : Nat} (ρ : TRen m n) :
     ∀ (A : Ty d n), eraseShape (A.tren ρ) = eraseShape A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => rfl
   | .sum A B => by simp [Ty.tren, eraseShape, eraseShape_tren ρ A, eraseShape_tren ρ B]
   | .sigma A B | .pi A B => by
       simp [Ty.tren, eraseShape, eraseShape_tren ρ A, eraseShape_tren (TRen.lift ρ) B]
@@ -276,7 +276,7 @@ theorem eraseShape_tren {d m n : Nat} (ρ : TRen m n) :
 
 theorem eraseShape_tsubst {d m n : Nat} (γ : TSub d m n) :
     ∀ (A : Ty d n), eraseShape (A.tsubst γ) = eraseShape A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => rfl
   | .sum A B => by simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A, eraseShape_tsubst γ B]
   | .sigma A B | .pi A B => by
       simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A, eraseShape_tsubst (TSub.lift γ) B]
@@ -353,7 +353,7 @@ theorem eraseTyOpt_dataTy {d n : Nat} (D : DataTy) :
 
 theorem hasEmpty_tsubst {d m n : Nat} (γ : TSub d m n) :
     ∀ (A : Ty d n), hasEmpty (A.tsubst γ) = hasEmpty A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => rfl
   | .sum A B => by
       simp [Ty.tsubst, hasEmpty, hasEmpty_tsubst γ A, hasEmpty_tsubst γ B]
   | .pi A B | .sigma A B => by
@@ -747,7 +747,8 @@ theorem hasType_inv_ground {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   | .base _ | .loop _ _ | .s1Rec _ _ _ _ _ _ | .cS1 _ _
   | .north _ | .south _ | .merid _ _ | .suspRec _ _ _ _ _ _ _ _ | .coeSusp _ _ | .cSusp _
   | .inTrunc _ | .squash _ _ _ | .truncRec _ _ _ _ _ | .coeTrunc _ _ | .cTrunc _
-  | .idIn _ _ _ _ _ | .idRec _ _ _ _ _ | .coeId _ _ _ _ | .cId _ _ _ =>
+  | .idIn _ _ _ _ _ | .idRec _ _ _ _ _ | .coeId _ _ _ _ | .cId _ _ _
+  | .quotIn _ _ _ | .quotEq _ _ _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .quotRec _ _ _ _ _ _ _ | .coeQuot _ _ _ | .cQuot _ _ =>
       exact ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩
 termination_by structural h
 

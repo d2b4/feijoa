@@ -255,6 +255,10 @@ def sameFastHead {d n : Nat} : Tm d n → Tm d n → Bool
       if A1 = A2 ∧ a1 = a2 ∧ C1 = C2 ∧ d1 = d2 then true else false
   | .coeId A1 a01 a11 r1 r1' _, .coeId A2 a02 a12 r2 r2' _ =>
       if A1 = A2 ∧ a01 = a02 ∧ a11 = a12 ∧ r1 = r2 ∧ r1' = r2' then true else false
+  | .quotRec C1 f1 eq1 tr1 _, .quotRec C2 f2 eq2 tr2 _ =>
+      if C1 = C2 ∧ f1 = f2 ∧ eq1 = eq2 ∧ tr1 = tr2 then true else false
+  | .coeQuot A1 R1 r1 r1' _, .coeQuot A2 R2 r2 r2' _ =>
+      if A1 = A2 ∧ R1 = R2 ∧ r1 = r2 ∧ r1' = r2' then true else false
   | _, _ => false
 
 def convTyDirectCore (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut : ConvNeutFn)
@@ -272,6 +276,8 @@ def convTyDirectCore (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (c
             convAnd (cty Φ Γ A1 A2) fun _ =>
               convAnd (ctm Φ Γ a0 a1 A1) fun _ =>
                 ctm Φ Γ b0 b1 A1
+        | .quot A1 R1, .quot A2 R2 =>
+            convAnd (cty Φ Γ A1 A2) fun _ => cty Φ (.snoc (.snoc Γ A1) A1.tshiftFast) R1 R2
         | .pi A1 B1, .pi A2 B2 => convAnd (cty Φ Γ A1 A2) fun _ => cty Φ (.snoc Γ A1) B1 B2
         | .sigma A1 B1, .sigma A2 B2 => convAnd (cty Φ Γ A1 A2) fun _ => cty Φ (.snoc Γ A1) B1 B2
         | .pathP A1 a0 b0, .pathP A2 a1 b1 =>
@@ -535,6 +541,34 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
               if ok then .ok (some (.id (A1.dsubst1Fast r1') (a01.dsubst1Fast r1') (a11.dsubst1Fast r1'))) else .ok none
           else .ok none
       | _ => .ok none
+  | .quotRec C1 f1 eq1 tr1 x1 =>
+      match u with
+      | .quotRec C2 f2 eq2 tr2 x2 =>
+          (cneut Φ Γ x1 x2).bind fun
+            | some Tx =>
+                (whnfTy fuel S Φ Γ Tx).bind fun
+                  | .quot A0 R0 =>
+                      let checks :=
+                        convAnd (cty Φ (.snoc Γ (.quot A0 R0)) C1 C2) fun _ =>
+                          convAnd (ctm Φ (.snoc Γ A0) f1 f2 (C1.tsubstFast .quotInSub)) fun _ =>
+                            convAnd (ctm Φ Γ eq1 eq2 (quotEqTy A0 R0 C1 f1)) fun _ =>
+                              ctm Φ Γ tr1 tr2 (quotSetTy A0 R0 C1)
+                      checks.bind fun ok => if ok then .ok (some (C1.tsubst1Fast x1)) else .ok none
+                  | _ => .ok none
+            | none => .ok none
+      | _ => .ok none
+  | .coeQuot A1 R1 r1 r1' b1 =>
+      match u with
+      | .coeQuot A2 R2 r2 r2' b2 =>
+          if entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2') then
+            let checks :=
+              convAnd (cty Φ.dshift Γ.dshiftFast A1 A2) fun _ =>
+                convAnd (cty Φ.dshift (.snoc (.snoc Γ.dshiftFast A1) A1.tshiftFast) R1 R2) fun _ =>
+                  ctm Φ Γ b1 b2 (.quot (A1.dsubst1Fast r1) (R1.dsubst1Fast r1))
+            checks.bind fun ok =>
+              if ok then .ok (some (.quot (A1.dsubst1Fast r1') (R1.dsubst1Fast r1'))) else .ok none
+          else .ok none
+      | _ => .ok none
   | .com A1 r1 r1' φ1 t1 b1 =>
       match u with
       | .com A2 r2 r2' φ2 t2 b2 =>
@@ -589,7 +623,7 @@ def inferCodeLvlExactStep (fuel : Nat) (S : Sig)
   | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a
   | _, _, Φ, Γ, .cId a _ _ =>
       inferCodeLvlExactStep fuel S rec Φ Γ a
-  | _, _, _, _, .cPi _ _ | _, _, _, _, .cSigma _ _ => .ok none
+  | _, _, _, _, .cPi _ _ | _, _, _, _, .cSigma _ _ | _, _, _, _, .cQuot _ _ => .ok none
   | _, _, Φ, Γ, .app f u =>
       let fallback :=
         (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ (.app f u)).bind fun
@@ -666,6 +700,13 @@ def inferCodeLvl (fuel : Nat) (S : Sig) :
   | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a
   | _, _, Φ, Γ, .cId a _ _ =>
       inferCodeLvl fuel S Φ Γ a
+  | _, _, Φ, Γ, .cQuot a r =>
+      (inferCodeLvl fuel S Φ Γ a).bind fun
+        | none => .ok none
+        | some l1 =>
+            (inferCodeLvl fuel S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshiftFast) r).bind fun
+              | none => .ok none
+              | some l2 => .ok (some (.lmax l1 l2))
   | _, _, Φ, Γ, t => inferCodeLvlExact fuel S Φ Γ t
 
 def convTmCanonCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn) {d n : Nat}
@@ -740,6 +781,32 @@ def convTmCanonCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
           | .idIn φ2 p2 =>
               if cofEqDec d Φ φ1 φ2 then
                 ctm Φ Γ p1 p2 (.pathP A1.dshiftFast a0 a1)
+              else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | _ => convNeutBool cneut Φ Γ t u
+  | .quot A1 R1 =>
+      match t with
+      | .quotIn a1 =>
+          match u with
+          | .quotIn a2 => ctm Φ Γ a1 a2 A1
+          | _ => convNeutBool cneut Φ Γ t u
+      | .quotEq a01 a11 rel1 r1 =>
+          match u with
+          | .quotEq a02 a12 rel2 r2 =>
+              if entailsDec d Φ (.ceq r1 r2) then
+                convAnd (ctm Φ Γ a01 a02 A1) fun _ =>
+                  convAnd (ctm Φ Γ a11 a12 A1) fun _ =>
+                    ctm Φ Γ rel1 rel2 (R1.tsubst2Fast a01 a11)
+              else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
+      | .quotTrunc x1 y1 p1 q1 r1 s1 =>
+          match u with
+          | .quotTrunc x2 y2 p2 q2 r2 s2 =>
+              if entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq s1 s2) then
+                convAnd (ctm Φ Γ x1 x2 (.quot A1 R1)) fun _ =>
+                  convAnd (ctm Φ Γ y1 y2 (.quot A1 R1)) fun _ =>
+                    convAnd (ctm Φ Γ p1 p2 (.pathP (Ty.quot A1 R1).dshiftFast x1 y1)) fun _ =>
+                      ctm Φ Γ q1 q2 (.pathP (Ty.quot A1 R1).dshiftFast x1 y1)
               else .ok false
           | _ => convNeutBool cneut Φ Γ t u
       | _ => convNeutBool cneut Φ Γ t u
@@ -843,6 +910,26 @@ def convTmCanonCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
                 convAnd (ctm Φ Γ u0 u1 (.el a1)) fun _ =>
                   ctm Φ Γ v0 v1 (.el a1)
           | _ => convNeutBool cneut Φ Γ t u
+      | .cQuot a1 r1 =>
+          match u with
+          | .cQuot a2 r2 =>
+              (inferCodeLvl fuel S Φ Γ a1).bind fun
+                | none => convNeutBool cneut Φ Γ t u
+                | some k1 =>
+                    (inferCodeLvl fuel S Φ Γ a2).bind fun
+                      | none => convNeutBool cneut Φ Γ t u
+                      | some k1' =>
+                          (inferCodeLvl fuel S Φ (.snoc (.snoc Γ (.el a1)) (Ty.el a1).tshiftFast) r1).bind fun
+                            | none => convNeutBool cneut Φ Γ t u
+                            | some k2 =>
+                                (inferCodeLvl fuel S Φ (.snoc (.snoc Γ (.el a2)) (Ty.el a2).tshiftFast) r2).bind fun
+                                  | none => convNeutBool cneut Φ Γ t u
+                                  | some k2' =>
+                                      if Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec (.lmax k1 k2) l then
+                                        convAnd (ctm Φ Γ a1 a2 (.u k1)) fun _ =>
+                                          ctm Φ (.snoc (.snoc Γ (.el a1)) (Ty.el a1).tshiftFast) r1 r2 (.u k2)
+                                      else .ok false
+          | _ => convNeutBool cneut Φ Γ t u
       | .lift a1 =>
           match u with
           | .lift a2 =>
@@ -926,7 +1013,7 @@ def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn
     | .nat =>
         convNatLit fuel S Φ Γ t u
           (fun _ => convTmLazy fuel S ctm cneut Φ Γ t u .nat)
-    | .empty | .bool | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .u _ | .el _ =>
+    | .empty | .bool | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .u _ | .el _ =>
         convTmLazy fuel S ctm cneut Φ Γ t u A'
 
 def convTmDirect (tryFast : Bool) (fuel : Nat) (S : Sig) (ctm ctmNoFast : ConvTmFn)

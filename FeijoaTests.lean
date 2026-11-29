@@ -6,5 +6,6 @@ import FeijoaTests.Kan
 import FeijoaTests.F3
 import FeijoaTests.F4
 import FeijoaTests.F5
+import FeijoaTests.F6
 import FeijoaTests.V2
 import FeijoaTests.LSP

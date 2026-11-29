@@ -162,6 +162,8 @@ def kernelErrorInfo : KernelError → String × String
       ("NOT_ID", "expected an identity type (Id)")
   | .badIdConstant =>
       ("BAD_ID_CONSTANT", "identity path does not satisfy constancy condition p @ i = a0 under phi")
+  | .notQuot =>
+      ("NOT_QUOT", "expected a set quotient type (Quot)")
   | .notBool =>
       ("NOT_BOOL", "expected Bool")
   | .notNat =>

@@ -3,7 +3,7 @@ import Feijoa.Model.Soundness
 /-!
 # Parameterized Higher Inductive Type Soundness (`Feijoa.Model.HitSoundness`)
 
-Constructive metatheoretic separation theorems for Fragment `F5` parameterized HITs
+Constructive metatheoretic separation theorems for Fragment `F5`–`F6a` parameterized HITs
 (strictly within `[propext, Quot.sound]`, zero `Classical.choice`, zero Mathlib):
 
 - `susp_empty_north_ne_south`: `north ≠ south` in `Susp Empty`.
@@ -14,6 +14,10 @@ Constructive metatheoretic separation theorems for Fragment `F5` parameterized H
 - `trunc_empty_empty`: no closed term inhabits `Trunc Empty`.
 - `trunc_no_choice_bool`: no closed function `f : Trunc Bool → Bool` splits both
   `inTrunc true` to `true` and `inTrunc false` to `false`.
+- `id_s1_not_uip`: failure of UIP for strict-`J` `Id` on `S¹`.
+- `quot_empty_rel_disjoint`: `quotIn true ≠ quotIn false` in `Quot Bool Empty`.
+- `quot_parity_zero_ne_one`: no closed path joins `quotIn zero` to `quotIn (succ zero)`
+  in `Quot Nat Parity` (constructive non-triviality of `ℤ/2ℤ` set quotients).
 -/
 
 namespace Feijoa.Model
@@ -1563,5 +1567,527 @@ theorem id_s1_not_uip {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
   have e3 : w = w1 := idS1Eval_unique hw1 hp1
   have e4 : w1 = 0 := idS1Eval_unique hReflEval hRefl0
   omega
+
+/-! ## 5. `F6a` Set Quotient Separation Theorems (`quot_empty_rel_disjoint`, `quot_parity_zero_ne_one`) -/
+
+private inductive QuotInvEval (S : Sig) (P : (k : Nat) → Bool → Tm k 0 → Prop) :
+    {k : Nat} → Bool → Tm k 0 → Prop where
+  | quotIn {k : Nat} {a t : Tm k 0} {b : Bool} :
+      Steps S t (.quotIn a) → P k b a → QuotInvEval S P b t
+  | quotEq {k : Nat} {a0 a1 rel t : Tm k 0} {i : Fin k} {b : Bool} :
+      Steps S t (.quotEq a0 a1 rel (.var i)) → P k b a0 → QuotInvEval S P b t
+  | quotTrunc {k : Nat} {x y p q t : Tm k 0} {i j : Fin k} {b : Bool} :
+      Steps S t (.quotTrunc x y p q (.var i) (.var j)) →
+      QuotInvEval S P b x → QuotInvEval S P b t
+  | fhcom {k : Nat} {A : Ty k 0} {R : Ty k 2} {r r' : Dim k} {φ : Cof k}
+      {tb : Tm (k + 1) 0} {a t : Tm k 0} {b : Bool} :
+      Steps S t (.fhcom (.quot A R) r r' φ tb a) →
+      r ≠ r' → cofEvalId φ = false →
+      QuotInvEval S P b a → QuotInvEval S P b t
+
+private theorem quotInvEval_expand {S : Sig} {P : (k : Nat) → Bool → Tm k 0 → Prop}
+    {k : Nat} {b : Bool} {t u : Tm k 0}
+    (hs : Steps S t u) (h : QuotInvEval S P b u) : QuotInvEval S P b t := by
+  induction h with
+  | quotIn h0 ha => exact .quotIn (hs.trans h0) ha
+  | quotEq h0 ha0 => exact .quotEq (hs.trans h0) ha0
+  | quotTrunc h0 hx => exact .quotTrunc (hs.trans h0) hx
+  | fhcom h0 hne hφ ha => exact .fhcom (hs.trans h0) hne hφ ha
+
+private theorem quotInvEval_unique {S : Sig} {P : (k : Nat) → Bool → Tm k 0 → Prop}
+    {k : Nat} {b1 b2 : Bool} {t : Tm k 0}
+    (h1 : QuotInvEval S P b1 t) (h2 : QuotInvEval S P b2 t)
+    (hP_unique : ∀ {k : Nat} {b1 b2 : Bool} {a : Tm k 0}, P k b1 a → P k b2 a → b1 = b2) : b1 = b2 := by
+  induction h1 with
+  | quotIn hs1 ha1 =>
+    cases h2 with
+    | quotIn hs2 ha2 =>
+      cases steps_det_nf hs1 hs2 not_step_quotIn not_step_quotIn
+      exact hP_unique ha1 ha2
+    | quotEq hs2 _ => cases steps_det_nf hs1 hs2 not_step_quotIn not_step_quotEq_var
+    | quotTrunc hs2 _ => cases steps_det_nf hs1 hs2 not_step_quotIn not_step_quotTrunc_var
+    | fhcom hs2 hne2 hφ2 _ => cases steps_det_nf hs1 hs2 not_step_quotIn (not_step_fhcom_quot hne2 hφ2)
+  | quotEq hs1 ha1 =>
+    cases h2 with
+    | quotIn hs2 _ => cases steps_det_nf hs1 hs2 not_step_quotEq_var not_step_quotIn
+    | quotEq hs2 ha2 =>
+      cases steps_det_nf hs1 hs2 not_step_quotEq_var not_step_quotEq_var
+      exact hP_unique ha1 ha2
+    | quotTrunc hs2 _ => cases steps_det_nf hs1 hs2 not_step_quotEq_var not_step_quotTrunc_var
+    | fhcom hs2 hne2 hφ2 _ => cases steps_det_nf hs1 hs2 not_step_quotEq_var (not_step_fhcom_quot hne2 hφ2)
+  | quotTrunc hs1 hx1 ih =>
+    cases h2 with
+    | quotIn hs2 _ => cases steps_det_nf hs1 hs2 not_step_quotTrunc_var not_step_quotIn
+    | quotEq hs2 _ => cases steps_det_nf hs1 hs2 not_step_quotTrunc_var not_step_quotEq_var
+    | quotTrunc hs2 hx2 =>
+      cases steps_det_nf hs1 hs2 not_step_quotTrunc_var not_step_quotTrunc_var
+      exact ih hx2
+    | fhcom hs2 hne2 hφ2 _ => cases steps_det_nf hs1 hs2 not_step_quotTrunc_var (not_step_fhcom_quot hne2 hφ2)
+  | fhcom hs1 hne1 hφ1 ha1 ih =>
+    cases h2 with
+    | quotIn hs2 _ => cases steps_det_nf hs1 hs2 (not_step_fhcom_quot hne1 hφ1) not_step_quotIn
+    | quotEq hs2 _ => cases steps_det_nf hs1 hs2 (not_step_fhcom_quot hne1 hφ1) not_step_quotEq_var
+    | quotTrunc hs2 _ => cases steps_det_nf hs1 hs2 (not_step_fhcom_quot hne1 hφ1) not_step_quotTrunc_var
+    | fhcom hs2 hne2 hφ2 ha2 =>
+      cases steps_det_nf hs1 hs2 (not_step_fhcom_quot hne1 hφ1) (not_step_fhcom_quot hne2 hφ2)
+      exact ih ha2
+
+private def QuotInvNat (S : Sig) (P : (k : Nat) → Bool → Tm k 0 → Prop)
+    {k : Nat} (t1 t2 : Tm k 0) : Prop :=
+  ∃ b : Bool, ∀ {m : Nat} (τ : DSub m k),
+    QuotInvEval S P b (t1.dsubst τ) ∧ QuotInvEval S P b (t2.dsubst τ)
+
+private theorem quotInvFhcomSub_eval {S : Sig} {P : (k : Nat) → Bool → Tm k 0 → Prop}
+    {k p : Nat} {A : Ty k 0} {R : Ty k 2} {r r' : Dim k} {φ : Cof k}
+    {tb : Tm (k + 1) 0} {a : Tm k 0} {b : Bool}
+    (ha : ∀ {q : Nat} (σ : DSub q k), QuotInvEval S P b (a.dsubst σ))
+    (ht_all : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ bt : Bool, ∀ {m : Nat} (δ : DSub m (q + 1)),
+        QuotInvEval S P bt ((tb.dsubst (DSub.lift σ)).dsubst δ))
+    (hbd : ∀ {q : Nat} (σ : DSub q k), CofSat σ φ →
+      ∃ bg : Bool, QuotInvEval S P bg ((tb.dsubst1 r).dsubst σ) ∧ QuotInvEval S P bg (a.dsubst σ))
+    (hP_unique : ∀ {k : Nat} {b1 b2 : Bool} {a : Tm k 0}, P k b1 a → P k b2 a → b1 = b2)
+    (τ : DSub p k) :
+    QuotInvEval S P b ((Tm.fhcom (.quot A R) r r' φ tb a).dsubst τ) := by
+  by_cases hrr : r.subst τ = r'.subst τ
+  · exact quotInvEval_expand (Steps.single (Step.fhcom_quot_refl _ _ _ _ _ _ _ hrr)) (ha τ)
+  · cases hφτ : cofEvalId (φ.dsubst τ) with
+    | true =>
+      have hτ : CofSat τ φ := (cofEvalId_dsubst_iff τ φ).mp hφτ
+      have hstep : Steps S ((Tm.fhcom (.quot A R) r r' φ tb a).dsubst τ) ((tb.dsubst1 r').dsubst τ) := by
+        simp only [Tm.dsubst, Ty.dsubst]
+        rw [Tm.dsubst1_dsubst]
+        exact Steps.single (Step.fhcom_quot_face _ _ _ _ _ _ _ hrr hφτ)
+      obtain ⟨bt, hbt⟩ := ht_all τ hτ
+      have hEndR' : QuotInvEval S P bt ((tb.dsubst1 r').dsubst τ) := by
+        have h0 := hbt (DSub.single (r'.subst τ))
+        rwa [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+      have hEndR : QuotInvEval S P bt ((tb.dsubst1 r).dsubst τ) := by
+        have h0 := hbt (DSub.single (r.subst τ))
+        rwa [← Tm.dsubst1, ← Tm.dsubst1_dsubst] at h0
+      obtain ⟨bg, hbg1, hbg2⟩ := hbd τ hτ
+      have hEq1 : bt = bg := quotInvEval_unique hEndR hbg1 hP_unique
+      have hEq2 : bg = b := quotInvEval_unique hbg2 (ha τ) hP_unique
+      rw [hEq1, hEq2] at hEndR'
+      exact quotInvEval_expand hstep hEndR'
+    | false =>
+      exact .fhcom .refl hrr hφτ (ha τ)
+
+private theorem quotRel_inv_nat {S : Sig} {d : Nat} {RA : CubPer d} {RR : RelPer d}
+    {P : (k : Nat) → Bool → Tm k 0 → Prop}
+    (hAv : PerValid S RA)
+    (hP_unique : ∀ {k : Nat} {b1 b2 : Bool} {a : Tm k 0}, P k b1 a → P k b2 a → b1 = b2)
+    (hA_const : ∀ {k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0},
+      RA.rel ψ a1 a2 → ∃ b : Bool, ∀ {m : Nat} (τ : DSub m k), P m b (a1.dsubst τ) ∧ P m b (a2.dsubst τ))
+    (hR_inv : ∀ {k : Nat} {ψ : DSub k d} {a0 a1 rel1 rel2 : Tm k 0},
+      RA.rel ψ a0 a0 → RA.rel ψ a1 a1 → RR.rel ψ a0 a1 rel1 rel2 →
+      ∀ {b0 b1 : Bool}, P k b0 a0 → P k b1 a1 → b0 = b1)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : QuotRel S RA RR ψ t1 t2) : QuotInvNat S P t1 t2 := by
+  refine QuotRel.ind (fun {_} _ u1 u2 => QuotInvNat S P u1 u2)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+  · -- 1. quotIn
+    intro _ _ _ _ ha
+    obtain ⟨b, hb⟩ := hA_const ha
+    exact ⟨b, fun τ => ⟨.quotIn .refl (hb τ).1, .quotIn .refl (hb τ).2⟩⟩
+  · -- 2. quotEq
+    intro _ _ _ _ _ _ _ _ i ha0 ha1 hrel
+    obtain ⟨b0, hb0⟩ := hA_const ha0
+    obtain ⟨b1, hb1⟩ := hA_const ha1
+    have h00 := (hb0 DSub.id).1; rw [Tm.dsubst_id] at h00
+    have h10 := (hb1 DSub.id).1; rw [Tm.dsubst_id] at h10
+    have hbEq : b0 = b1 := hR_inv (hAv.refl_left ha0) (hAv.refl_left ha1) hrel h00 h10
+    subst hbEq
+    refine ⟨b0, fun τ => ?_⟩
+    simp only [Tm.dsubst, Dim.subst]
+    cases τ i with
+    | zero =>
+      exact ⟨quotInvEval_expand (Steps.single (.quotEq_zero _ _ _)) (.quotIn .refl (hb0 τ).1),
+             quotInvEval_expand (Steps.single (.quotEq_zero _ _ _)) (.quotIn .refl (hb0 τ).2)⟩
+    | one =>
+      exact ⟨quotInvEval_expand (Steps.single (.quotEq_one _ _ _)) (.quotIn .refl (hb1 τ).1),
+             quotInvEval_expand (Steps.single (.quotEq_one _ _ _)) (.quotIn .refl (hb1 τ).2)⟩
+    | var i' =>
+      exact ⟨.quotEq .refl (hb0 τ).1, .quotEq .refl (hb0 τ).2⟩
+  · -- 3. quotTrunc
+    intro _ _ x1 x2 y1 y2 p1 p2 q1 q2 i j _ ihx _ ihy hp_b hp10_b hp11_b _ _ hq_b hq10_b _ _ _
+    obtain ⟨bx, hbx⟩ := ihx
+    obtain ⟨by', hby⟩ := ihy
+    obtain ⟨bp, hbp⟩ := (hp_b DSub.shift (.var 0)).2
+    have hbp0 : QuotInvEval S P bp (.papp p1 .zero) := by
+      have h0 := (hbp (DSub.single .zero)).1
+      simpa only [Tm.dsubst, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id,
+        Dim.subst, DSub.single, Fin.cases_zero] using h0
+    have hbp1 : QuotInvEval S P bp (.papp p1 .one) := by
+      have h0 := (hbp (DSub.single .one)).1
+      simpa only [Tm.dsubst, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id,
+        Dim.subst, DSub.single, Fin.cases_zero] using h0
+    have hbx_id := (hbx DSub.id).1; rw [Tm.dsubst_id] at hbx_id
+    have hby_id := (hby DSub.id).1; rw [Tm.dsubst_id] at hby_id
+    obtain ⟨b10, hb10⟩ := (hp10_b DSub.id).2
+    have ⟨hp10_l, hp10_r⟩ := hb10 DSub.id
+    simp only [Tm.dsubst, Tm.dsubst_id, Dim.subst] at hp10_l hp10_r
+    have hEq_px : bp = bx :=
+      (quotInvEval_unique hbp0 hp10_l hP_unique).trans (quotInvEval_unique hp10_r hbx_id hP_unique)
+    subst bx
+    obtain ⟨b11, hb11⟩ := (hp11_b DSub.id).2
+    have ⟨hp11_l, hp11_r⟩ := hb11 DSub.id
+    simp only [Tm.dsubst, Tm.dsubst_id, Dim.subst] at hp11_l hp11_r
+    have hEq_py : bp = by' :=
+      (quotInvEval_unique hbp1 hp11_l hP_unique).trans (quotInvEval_unique hp11_r hby_id hP_unique)
+    subst by'
+    obtain ⟨bq, hbq⟩ := (hq_b DSub.shift (.var 0)).2
+    have hbq0 : QuotInvEval S P bq (.papp q1 .zero) := by
+      have h0 := (hbq (DSub.single .zero)).1
+      simpa only [Tm.dsubst, Tm.dsubst_comp, DSub.single_shift, Tm.dsubst_id,
+        Dim.subst, DSub.single, Fin.cases_zero] using h0
+    obtain ⟨bq10, hbq10⟩ := (hq10_b DSub.id).2
+    have ⟨hq10_l, hq10_r⟩ := hbq10 DSub.id
+    simp only [Tm.dsubst, Tm.dsubst_id, Dim.subst] at hq10_l hq10_r
+    have hEq_qx : bq = bp :=
+      (quotInvEval_unique hbq0 hq10_l hP_unique).trans (quotInvEval_unique hq10_r hbx_id hP_unique)
+    subst bq
+    refine ⟨bp, fun τ => ?_⟩
+    simp only [Tm.dsubst, Dim.subst]
+    cases τ i with
+    | zero =>
+      have h1 := hbp (dsubExt τ (τ j))
+      simp only [Tm.dsubst, Tm.dsubst_comp, dsubExt_comp_shift, Dim.subst_var, dsubExt_zero] at h1
+      exact ⟨quotInvEval_expand (Steps.single (.quotTrunc_r0 _ _ _ _ _)) h1.1,
+             quotInvEval_expand (Steps.single (.quotTrunc_r0 _ _ _ _ _)) h1.2⟩
+    | one =>
+      have h1 := hbq (dsubExt τ (τ j))
+      simp only [Tm.dsubst, Tm.dsubst_comp, dsubExt_comp_shift, Dim.subst_var, dsubExt_zero] at h1
+      exact ⟨quotInvEval_expand (Steps.single (.quotTrunc_r1 _ _ _ _ _)) h1.1,
+             quotInvEval_expand (Steps.single (.quotTrunc_r1 _ _ _ _ _)) h1.2⟩
+    | var i' =>
+      cases τ j with
+      | zero =>
+        exact ⟨quotInvEval_expand (Steps.single (.quotTrunc_s0 _ _ _ _ i')) (hbx τ).1,
+               quotInvEval_expand (Steps.single (.quotTrunc_s0 _ _ _ _ i')) (hbx τ).2⟩
+      | one =>
+        exact ⟨quotInvEval_expand (Steps.single (.quotTrunc_s1 _ _ _ _ i')) (hby τ).1,
+               quotInvEval_expand (Steps.single (.quotTrunc_s1 _ _ _ _ i')) (hby τ).2⟩
+      | var j' =>
+        exact ⟨.quotTrunc .refl (hbx τ).1, .quotTrunc .refl (hbx τ).2⟩
+  · -- 4. fhcom
+    intro m _ A1 A2 R1 R2 r r' φ1 φ2 tb1 tb2 a1 a2 _ _ hφ iht _ iha ihbd1 ihbd2
+    obtain ⟨b, ha⟩ := iha
+    refine ⟨b, fun τ => ⟨?_, ?_⟩⟩
+    · exact quotInvFhcomSub_eval (fun σ => (ha σ).1)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 hσ
+          obtain ⟨bt, hbt⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hbt
+          exact ⟨bt, fun δ => (hbt δ).1⟩)
+        (fun σ hσ => by
+          obtain ⟨bg, hbg⟩ := (ihbd1 σ hσ).2
+          have ⟨h1, h2⟩ := hbg DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨bg, h1, h2⟩)
+        hP_unique τ
+    · exact quotInvFhcomSub_eval (fun σ => (ha σ).2)
+        (fun σ hσ => by
+          have hSh := cofSat_mono DSub.shift σ φ1 ((hφ σ).mpr hσ)
+          obtain ⟨bt, hbt⟩ := (iht (DSub.comp DSub.shift σ) (.var 0) hSh).2
+          rw [dsubExt_shift_var0] at hbt
+          exact ⟨bt, fun δ => (hbt δ).2⟩)
+        (fun σ hσ => by
+          obtain ⟨bg, hbg⟩ := (ihbd2 σ ((hφ σ).mpr hσ)).2
+          have ⟨h1, h2⟩ := hbg DSub.id
+          rw [Tm.dsubst_id] at h1 h2
+          exact ⟨bg, h1, h2⟩)
+        hP_unique τ
+  · -- 5. coh_exp
+    intro _ _ _ _ _ _ _ ih' hexp
+    obtain ⟨b, hb'⟩ := ih'
+    refine ⟨b, fun τ => ?_⟩
+    obtain ⟨v1, v2, hs1, hs2, _, ⟨b1, hb1⟩, _, ⟨b2, hb2⟩⟩ := hexp τ
+    have ⟨hv1, hv1'⟩ := hb1 DSub.id
+    have ⟨hv2, hv2'⟩ := hb2 DSub.id
+    rw [Tm.dsubst_id] at hv1 hv1' hv2 hv2'
+    have ⟨h1', h2'⟩ := hb' τ
+    have hEq1 : b1 = b := quotInvEval_unique hv1' h1' hP_unique
+    have hEq2 : b2 = b := quotInvEval_unique hv2' h2' hP_unique
+    subst hEq1; subst hEq2
+    exact ⟨quotInvEval_expand hs1 hv1, quotInvEval_expand hs2 hv2⟩
+  · -- 6. sym
+    intro _ _ _ _ _ ⟨b, hb⟩
+    exact ⟨b, fun τ => ⟨(hb τ).2, (hb τ).1⟩⟩
+  · -- 7. trans
+    intro _ _ _ _ _ _ _ ⟨b1, hb1⟩ ⟨b2, hb2⟩
+    have h21 := (hb1 DSub.id).2
+    have h22 := (hb2 DSub.id).1
+    rw [Tm.dsubst_id] at h21 h22
+    have hEq := quotInvEval_unique h21 h22 hP_unique
+    subst hEq
+    exact ⟨b1, fun τ => ⟨(hb1 τ).1, (hb2 τ).2⟩⟩
+
+private def BoolValEval (S : Sig) (k : Nat) (b : Bool) (a : Tm k 0) : Prop :=
+  Steps S a (if b then .true else .false)
+
+private theorem boolValEval_unique {S : Sig} {k : Nat} {b1 b2 : Bool} {a : Tm k 0}
+    (h1 : BoolValEval S k b1 a) (h2 : BoolValEval S k b2 a) : b1 = b2 := by
+  cases b1 <;> cases b2
+  · rfl
+  · cases steps_det_nf h1 h2 not_step_false not_step_true
+  · cases steps_det_nf h1 h2 not_step_true not_step_false
+  · rfl
+
+private def emptyRelPer : RelPer 0 where
+  rel _ _ _ _ _ := False
+
+/-- **Set quotient with empty relation keeps points disjoint (`F6a`):**
+    `quotIn true` and `quotIn false` are never judgmentally equal in `Quot Bool Empty`
+    under any assumption-free well-formed signature. -/
+theorem quot_empty_rel_disjoint {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ¬ TmEq S (d := 0) [] .nil (.quotIn .true) (.quotIn .false) (.quot .bool .empty) := by
+  intro heq
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hEqOk⟩ := interp_tmEq (SigPrefix.refl S) hSigOk heq
+  have hQ : SemTyAt S 0 (d := 0) (.quot .bool .empty) (.quot .bool .empty)
+      (QuotPer S (BoolPer S) emptyRelPer) :=
+    semTyAt_quot (semTyAt_bool (l := 0)) fun {m} ψ {a01 a02 a11 a12} _ _ => semTyAt_empty (l := 0)
+  have hRel : QuotRel S (BoolPer S) emptyRelPer DSub.id (.quotIn .true) (.quotIn .false) :=
+    closed_eval hEqOk hQ
+  obtain ⟨b, hb⟩ := quotRel_inv_nat (P := BoolValEval S) perValid_bool boolValEval_unique
+    (fun h => h.elim (fun ht => ⟨true, ht⟩) (fun hf => ⟨false, hf⟩))
+    (fun _ _ hrel => False.elim hrel)
+    hRel
+  have ⟨hT, hF⟩ := hb DSub.id
+  rw [Tm.dsubst_id] at hT hF
+  have h1 := quotInvEval_unique hT (.quotIn (b := true) .refl .refl) boolValEval_unique
+  have h2 := quotInvEval_unique hF (.quotIn (b := false) .refl .refl) boolValEval_unique
+  rw [h1] at h2
+  cases h2
+
+/-- Closed parity test `isEven : Nat → Bool` (`0 ↦ true`, `succ n ↦ not (isEven n)`). -/
+def isEvenTm {d n : Nat} (t : Tm d n) : Tm d n :=
+  .natRec .bool .true (.boolRec .bool (.var 0) .false .true) t
+
+/-- Closed parity equivalence relation `Parity : Nat → Nat → Type 0`:
+    `Unit` when `x` and `y` have the same parity, `Empty` otherwise. -/
+def parityRelTy : Ty 0 2 :=
+  .el (.boolRec (.u .zero) (isEvenTm (.var 1))
+    (.boolRec (.u .zero) (isEvenTm (.var 0)) (.cUnit .zero) (.cEmpty .zero))
+    (.boolRec (.u .zero) (isEvenTm (.var 0)) (.cEmpty .zero) (.cUnit .zero)))
+
+private def NatParityEval (S : Sig) (k : Nat) (p : Bool) (a : Tm k 0) : Prop :=
+  Steps S (isEvenTm a) (if p then .true else .false)
+
+private theorem natParityEval_unique {S : Sig} {k : Nat} {p1 p2 : Bool} {a : Tm k 0}
+    (h1 : NatParityEval S k p1 a) (h2 : NatParityEval S k p2 a) : p1 = p2 :=
+  boolValEval_unique h1 h2
+
+private def natEven : Nat → Bool
+  | 0 => true
+  | n + 1 => !(natEven n)
+
+private theorem natPerN_parity {S : Sig} :
+    ∀ (n : Nat) {d k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0},
+      (NatPerN S n).rel ψ a1 a2 →
+      ∀ {m : Nat} (τ : DSub m k),
+        NatParityEval S m (natEven n) (a1.dsubst τ) ∧
+        NatParityEval S m (natEven n) (a2.dsubst τ)
+  | 0, _, _, _, _, _, h, _, τ => by
+    have ⟨h1, h2⟩ := h τ
+    exact ⟨(steps_natRec h1).trans (Steps.single (.natRec_zero _ _ _)),
+           (steps_natRec h2).trans (Steps.single (.natRec_zero _ _ _))⟩
+  | n + 1, _, _, _, _, _, h, _, τ => by
+    obtain ⟨v1, v2, hs1, hs2, hv⟩ := h τ
+    have ⟨hp1, hp2⟩ := natPerN_parity n hv DSub.id
+    rw [Tm.dsubst_id] at hp1 hp2
+    have hstep : ∀ {q : Nat} {a v : Tm q 0},
+        Steps S a (.succ v) →
+        NatParityEval S q (natEven n) v →
+        NatParityEval S q (natEven (n + 1)) a := by
+      intro q a v hs hpv
+      have h1 : Steps S (isEvenTm a)
+          (.boolRec .bool (isEvenTm v) .false .true) :=
+        (steps_natRec hs).trans (Steps.single (.natRec_succ _ _ _ _))
+      have h2 := h1.trans (steps_boolRec hpv)
+      simp only [natEven]
+      cases hpar : natEven n with
+      | true =>
+        rw [hpar] at h2
+        exact h2.trans (Steps.single (.boolRec_true _ _ _))
+      | false =>
+        rw [hpar] at h2
+        exact h2.trans (Steps.single (.boolRec_false _ _ _))
+    exact ⟨hstep hs1 hp1, hstep hs2 hp2⟩
+
+private theorem parityRelTy_steps_same {S : Sig} {k : Nat} (ψ : DSub k 0) {a0 a1 : Tm k 0} {p : Bool}
+    (h0 : NatParityEval S k p a0) (h1 : NatParityEval S k p a1) :
+    TySteps S ((parityRelTy.dsubst ψ).tsubst2 a0 a1) .unit := by
+  have hEq : (parityRelTy.dsubst ψ).tsubst2 a0 a1 =
+      .el (.boolRec (.u .zero) (isEvenTm a0)
+        (.boolRec (.u .zero) (isEvenTm a1) (.cUnit .zero) (.cEmpty .zero))
+        (.boolRec (.u .zero) (isEvenTm a1) (.cEmpty .zero) (.cUnit .zero))) := by
+    simp only [parityRelTy, isEvenTm, Ty.dsubst, Ty.tsubst2, Ty.tsubst, Tm.dsubst, Tm.tsubst,
+      TSub.pair2, TSub.lift, TSub.lift2, Fin.cases_zero]
+    rfl
+  rw [hEq]
+  cases p with
+  | true =>
+    have hs : Steps S
+        (.boolRec (.u .zero) (isEvenTm a0)
+          (.boolRec (.u .zero) (isEvenTm a1) (.cUnit .zero) (.cEmpty .zero))
+          (.boolRec (.u .zero) (isEvenTm a1) (.cEmpty .zero) (.cUnit .zero)))
+        (.cUnit .zero) :=
+      (steps_boolRec h0).trans ((Steps.single (.boolRec_true _ _ _)).trans
+        ((steps_boolRec h1).trans (Steps.single (.boolRec_true _ _ _))))
+    exact (tySteps_el hs).trans (TySteps.single (.el_cUnit .zero))
+  | false =>
+    have hs : Steps S
+        (.boolRec (.u .zero) (isEvenTm a0)
+          (.boolRec (.u .zero) (isEvenTm a1) (.cUnit .zero) (.cEmpty .zero))
+          (.boolRec (.u .zero) (isEvenTm a1) (.cEmpty .zero) (.cUnit .zero)))
+        (.cUnit .zero) :=
+      (steps_boolRec h0).trans ((Steps.single (.boolRec_false _ _ _)).trans
+        ((steps_boolRec h1).trans (Steps.single (.boolRec_false _ _ _))))
+    exact (tySteps_el hs).trans (TySteps.single (.el_cUnit .zero))
+
+private theorem parityRelTy_steps_diff {S : Sig} {k : Nat} (ψ : DSub k 0) {a0 a1 : Tm k 0} {p0 p1 : Bool}
+    (hne : p0 ≠ p1) (h0 : NatParityEval S k p0 a0) (h1 : NatParityEval S k p1 a1) :
+    TySteps S ((parityRelTy.dsubst ψ).tsubst2 a0 a1) .empty := by
+  have hEq : (parityRelTy.dsubst ψ).tsubst2 a0 a1 =
+      .el (.boolRec (.u .zero) (isEvenTm a0)
+        (.boolRec (.u .zero) (isEvenTm a1) (.cUnit .zero) (.cEmpty .zero))
+        (.boolRec (.u .zero) (isEvenTm a1) (.cEmpty .zero) (.cUnit .zero))) := by
+    simp only [parityRelTy, isEvenTm, Ty.dsubst, Ty.tsubst2, Ty.tsubst, Tm.dsubst, Tm.tsubst,
+      TSub.pair2, TSub.lift, TSub.lift2, Fin.cases_zero]
+    rfl
+  rw [hEq]
+  cases p0 <;> cases p1
+  · exact absurd rfl hne
+  · have hs : Steps S
+        (.boolRec (.u .zero) (isEvenTm a0)
+          (.boolRec (.u .zero) (isEvenTm a1) (.cUnit .zero) (.cEmpty .zero))
+          (.boolRec (.u .zero) (isEvenTm a1) (.cEmpty .zero) (.cUnit .zero)))
+        (.cEmpty .zero) :=
+      (steps_boolRec h0).trans ((Steps.single (.boolRec_false _ _ _)).trans
+        ((steps_boolRec h1).trans (Steps.single (.boolRec_true _ _ _))))
+    exact (tySteps_el hs).trans (TySteps.single (.el_cEmpty .zero))
+  · have hs : Steps S
+        (.boolRec (.u .zero) (isEvenTm a0)
+          (.boolRec (.u .zero) (isEvenTm a1) (.cUnit .zero) (.cEmpty .zero))
+          (.boolRec (.u .zero) (isEvenTm a1) (.cEmpty .zero) (.cUnit .zero)))
+        (.cEmpty .zero) :=
+      (steps_boolRec h0).trans ((Steps.single (.boolRec_true _ _ _)).trans
+        ((steps_boolRec h1).trans (Steps.single (.boolRec_false _ _ _))))
+    exact (tySteps_el hs).trans (TySteps.single (.el_cEmpty .zero))
+  · exact absurd rfl hne
+
+private def parityRelPer (S : Sig) : RelPer 0 where
+  rel {k} _ a0 a1 t1 t2 :=
+    (∃ p : Bool, NatParityEval S k p a0 ∧ NatParityEval S k p a1) ∧
+    (UnitPer S (d := 0)).rel (DSub.closed (d := k)) t1 t2
+
+private theorem semTyAt_quot_parity {S : Sig} :
+    SemTyAt S 0 (d := 0) (.quot .nat parityRelTy) (.quot .nat parityRelTy)
+      (QuotPer S (NatPer S) (parityRelPer S)) := by
+  refine semTyAt_quot (semTyAt_nat (l := 0)) fun {m} ψ {a01 a02 a11 a12} ha0 ha1 => ?_
+  obtain ⟨n0, hn0⟩ := ha0
+  obtain ⟨n1, hn1⟩ := ha1
+  have hpar0 : ∀ {q : Nat} (τ : DSub q m),
+      NatParityEval S q (natEven n0) (a01.dsubst τ) ∧
+      NatParityEval S q (natEven n0) (a02.dsubst τ) := fun τ => natPerN_parity n0 hn0 τ
+  have hpar1 : ∀ {q : Nat} (τ : DSub q m),
+      NatParityEval S q (natEven n1) (a11.dsubst τ) ∧
+      NatParityEval S q (natEven n1) (a12.dsubst τ) := fun τ => natPerN_parity n1 hn1 τ
+  by_cases hEq : natEven n0 = natEven n1
+  · have hAt : (parityRelPer S).at ψ a01 a11 = UnitPer S (d := m) := by
+      ext q τ t1 t2
+      simp only [RelPer.at, parityRelPer, UnitPer]
+      exact ⟨fun h => h.2, fun h => ⟨⟨natEven n0, (hpar0 τ).1, hEq ▸ (hpar1 τ).1⟩, h⟩⟩
+    rw [hAt]
+    exact .unit fun τ => by
+      simp only [Ty.tsubst2_dsubst, Ty.dsubst_comp]
+      exact ⟨parityRelTy_steps_same (DSub.comp τ ψ) (hpar0 τ).1 (hEq ▸ (hpar1 τ).1),
+             parityRelTy_steps_same (DSub.comp τ ψ) (hpar0 τ).2 (hEq ▸ (hpar1 τ).2)⟩
+  · have hAt : (parityRelPer S).at ψ a01 a11 = EmptyPer (d := m) := by
+      ext q τ t1 t2
+      simp only [RelPer.at, parityRelPer, EmptyPer]
+      refine ⟨fun ⟨⟨p, hp0, hp1⟩, _⟩ => ?_, False.elim⟩
+      have e0 : p = natEven n0 := natParityEval_unique hp0 (hpar0 τ).1
+      have e1 : p = natEven n1 := natParityEval_unique hp1 (hpar1 τ).1
+      exact hEq (e0.symm.trans e1)
+    rw [hAt]
+    exact .empty fun τ => by
+      simp only [Ty.tsubst2_dsubst, Ty.dsubst_comp]
+      exact ⟨parityRelTy_steps_diff (DSub.comp τ ψ) hEq (hpar0 τ).1 (hpar1 τ).1,
+             parityRelTy_steps_diff (DSub.comp τ ψ) hEq (hpar0 τ).2 (hpar1 τ).2⟩
+
+/-- **Constructive non-triviality of `ℤ/2ℤ` set quotients (`F6a`):**
+    in any assumption-free well-formed signature `S`, there is no closed path
+    `p : PathP (_. Quot Nat Parity) (quotIn zero) (quotIn (succ zero))` joining
+    the even class `quotIn zero` to the odd class `quotIn (succ zero)`. -/
+theorem quot_parity_zero_ne_one {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0),
+      ¬ HasType S (d := 0) [] .nil p
+        (.pathP (Ty.quot .nat parityRelTy).dshift (.quotIn .zero) (.quotIn (.succ .zero))) := by
+  intro p hp
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
+  have hQ := semTyAt_quot_parity (S := S)
+  have hQ0 : (QuotPer S (NatPer S) (parityRelPer S)).rel DSub.id (.quotIn .zero) (.quotIn .zero) :=
+    .quotIn ⟨0, fun _ => ⟨.refl, .refl⟩⟩
+  have hQ1 : (QuotPer S (NatPer S) (parityRelPer S)).rel DSub.id
+      (.quotIn (.succ .zero)) (.quotIn (.succ .zero)) :=
+    .quotIn ⟨1, fun _ => ⟨.zero, .zero, .refl, .refl, fun _ => ⟨.refl, .refl⟩⟩⟩
+  have hPathTy : SemTyAt S 0 (d := 0)
+      (.pathP (Ty.quot .nat parityRelTy).dshift (.quotIn .zero) (.quotIn (.succ .zero)))
+      (.pathP (Ty.quot .nat parityRelTy).dshift (.quotIn .zero) (.quotIn (.succ .zero)))
+      (PathPPer (QuotPer S (NatPer S) (parityRelPer S)).dshift (.quotIn .zero) (.quotIn (.succ .zero))) :=
+    semTyAt_pathP (semTyAt_dsubst DSub.shift hQ)
+      (by rw [CubPer.res_rel, DSub.single_shift]; exact hQ0)
+      (by rw [CubPer.res_rel, DSub.single_shift]; exact hQ1)
+  have hP := closed_eval hpOk hPathTy
+  have h1Cube : QuotRel S (NatPer S) (parityRelPer S) (DSub.closed (d := 1))
+      (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0))
+      (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) := by
+    have h := hP.1 (DSub.closed (d := 1)) (.var 0)
+    rwa [CubPer.dshift, CubPer.res_rel, dsubExt_comp_shift, DSub.comp_id] at h
+  have hInv : ∀ {k : Nat} {ψ : DSub k 0} {t1 t2 : Tm k 0},
+      QuotRel S (NatPer S) (parityRelPer S) ψ t1 t2 → QuotInvNat S (NatParityEval S) t1 t2 :=
+    quotRel_inv_nat (RR := parityRelPer S) (P := NatParityEval S) perValid_nat natParityEval_unique
+      (fun ⟨n, hn⟩ => ⟨natEven n, fun τ => natPerN_parity n hn τ⟩)
+      (fun {_ _ _ _ _ _} _ _ ⟨⟨_, hq0, hq1⟩, _⟩ {_ _} hb0 hb1 =>
+        (natParityEval_unique hb0 hq0).trans (natParityEval_unique hq1 hb1))
+  obtain ⟨b, hb⟩ := hInv h1Cube
+  have hDsub0 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .zero) =
+      Tm.papp p .zero := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.zero : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hDsub1 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .one) =
+      Tm.papp p .one := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.one : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hb0 := (hb (DSub.single .zero)).1; rw [hDsub0] at hb0
+  have hb1 := (hb (DSub.single .one)).1; rw [hDsub1] at hb1
+  have h0Rel : QuotRel S (NatPer S) (parityRelPer S) DSub.id (.papp p .zero) (.quotIn .zero) := by
+    have h := papp_zero_eq hP; rwa [CubPer.dshift, CubPer.res_rel, DSub.single_shift] at h
+  have h1Rel : QuotRel S (NatPer S) (parityRelPer S) DSub.id (.papp p .one) (.quotIn (.succ .zero)) := by
+    have h := papp_one_eq hP; rwa [CubPer.dshift, CubPer.res_rel, DSub.single_shift] at h
+  obtain ⟨b0, h0nat⟩ := hInv h0Rel
+  have ⟨hp0, hZ⟩ := h0nat DSub.id; rw [Tm.dsubst_id] at hp0 hZ
+  obtain ⟨b1, h1nat⟩ := hInv h1Rel
+  have ⟨hp1, hS⟩ := h1nat DSub.id; rw [Tm.dsubst_id] at hp1 hS
+  have hZ_true : QuotInvEval S (NatParityEval S) (k := 0) true (.quotIn .zero) :=
+    .quotIn .refl (Steps.single (.natRec_zero _ _ _))
+  have hS_false : QuotInvEval S (NatParityEval S) (k := 0) false (.quotIn (.succ .zero)) :=
+    .quotIn .refl ((Steps.single (.natRec_succ _ _ _ _)).trans
+      ((steps_boolRec (Steps.single (.natRec_zero _ _ _))).trans (Steps.single (.boolRec_true _ _ _))))
+  have e1 : b = b0 := quotInvEval_unique hb0 hp0 natParityEval_unique
+  have e2 : b0 = true := quotInvEval_unique hZ hZ_true natParityEval_unique
+  have e3 : b = b1 := quotInvEval_unique hb1 hp1 natParityEval_unique
+  have e4 : b1 = false := quotInvEval_unique hS hS_false natParityEval_unique
+  rw [e1, e2] at e3; rw [e4] at e3; cases e3
 
 end Feijoa.Model

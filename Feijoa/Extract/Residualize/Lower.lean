@@ -712,12 +712,25 @@ where
         | some t' =>
             if t' = .coeId A a0 a1 r r' b then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
+    | .quotRec C f eq tr x, exp =>
+        match extWhnfTm normFuel S (.quotRec C f eq tr x) with
+        | none => .error (.fuelExhausted chain)
+        | some t' =>
+            if t' = .quotRec C f eq tr x then .error (.liveCubicalOp chain)
+            else lowerNext chain ec t' exp
+    | .coeQuot A R r r' b, exp =>
+        match extWhnfTm normFuel S (.coeQuot A R r r' b) with
+        | none => .error (.fuelExhausted chain)
+        | some t' =>
+            if t' = .coeQuot A R r r' b then .error (.liveCubicalOp chain)
+            else lowerNext chain ec t' exp
     | .cEmpty _, _ | .cUnit _, _ | .cBool _, _ | .cNat _, _ | .cU _ _, _
     | .cSum _ _, _ | .cPi _ _, _ | .cSigma _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _
     | .lift _, _ | .cList _, _ | .base, _ | .loop _, _ | .cS1 _, _
     | .north, _ | .south, _ | .merid _ _, _ | .cSusp _, _
     | .inTrunc _, _ | .squash _ _ _, _ | .cTrunc _, _
-    | .idIn _ _, _ | .cId _ _ _, _ =>
+    | .idIn _ _, _ | .cId _ _ _, _
+    | .quotIn _, _ | .quotEq _ _ _ _, _ | .quotTrunc _ _ _ _ _ _, _ | .cQuot _ _, _ =>
         .error (.liveCubicalOp chain)
 
 /-- Fuel-bounded certified lowerer (`fuel` bounds transparent `.const` unfolding,

@@ -202,6 +202,9 @@ mutual
         .id (A.shiftDT dcut ddelta hd tcut tdelta hn)
           (a0.shiftDT dcut ddelta hd tcut tdelta hn)
           (a1.shiftDT dcut ddelta hd tcut tdelta hn)
+    | .quot A R =>
+        .quot (A.shiftDT dcut ddelta hd tcut tdelta hn)
+          (R.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
 
   def Tm.shiftDT {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
       (tcut tdelta : Nat) (hn : n + tdelta ≤ n') : Tm d n → Tm d' n'
@@ -369,6 +372,32 @@ mutual
         .cId (a.shiftDT dcut ddelta hd tcut tdelta hn)
           (a0.shiftDT dcut ddelta hd tcut tdelta hn)
           (a1.shiftDT dcut ddelta hd tcut tdelta hn)
+    | .quotIn a => .quotIn (a.shiftDT dcut ddelta hd tcut tdelta hn)
+    | .quotEq a0 a1 rel r =>
+        .quotEq (a0.shiftDT dcut ddelta hd tcut tdelta hn)
+          (a1.shiftDT dcut ddelta hd tcut tdelta hn)
+          (rel.shiftDT dcut ddelta hd tcut tdelta hn)
+          (r.dshiftAt dcut ddelta hd)
+    | .quotTrunc x y p q r s =>
+        .quotTrunc (x.shiftDT dcut ddelta hd tcut tdelta hn)
+          (y.shiftDT dcut ddelta hd tcut tdelta hn)
+          (p.shiftDT dcut ddelta hd tcut tdelta hn)
+          (q.shiftDT dcut ddelta hd tcut tdelta hn)
+          (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd)
+    | .quotRec C f eq tr x =>
+        .quotRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+          (f.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+          (eq.shiftDT dcut ddelta hd tcut tdelta hn)
+          (tr.shiftDT dcut ddelta hd tcut tdelta hn)
+          (x.shiftDT dcut ddelta hd tcut tdelta hn)
+    | .coeQuot A R r r' b =>
+        .coeQuot (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+          (R.shiftDT (dcut + 1) ddelta (by omega) (tcut + 2) tdelta (by omega))
+          (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd)
+          (b.shiftDT dcut ddelta hd tcut tdelta hn)
+    | .cQuot a r =>
+        .cQuot (a.shiftDT dcut ddelta hd tcut tdelta hn)
+          (r.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
 end
 
 private theorem le_addk {a b c : Nat} (k : Nat) (h : a + b ≤ c) : a + k + b ≤ c + k := by omega
@@ -421,6 +450,10 @@ mutual
         dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a0.shiftDT_eq dcut ddelta hd tcut tdelta hn, a1.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+    | .quot A R => by
+        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        rw [TRen.shiftAt_lift2, A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
+          R.shiftDT_eq dcut ddelta hd (tcut + 2) tdelta (le_addk 2 hn)]
 
   theorem Tm.shiftDT_eq {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
       (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
@@ -613,6 +646,35 @@ mutual
         rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a0.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a1.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+    | .quotIn a => by
+        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+    | .quotEq a0 a1 rel r => by
+        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        rw [Dim.dshiftAt_eq, a0.shiftDT_eq dcut ddelta hd tcut tdelta hn,
+          a1.shiftDT_eq dcut ddelta hd tcut tdelta hn, rel.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+    | .quotTrunc x y p q r s => by
+        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        rw [Dim.dshiftAt_eq, Dim.dshiftAt_eq, x.shiftDT_eq dcut ddelta hd tcut tdelta hn,
+          y.shiftDT_eq dcut ddelta hd tcut tdelta hn, p.shiftDT_eq dcut ddelta hd tcut tdelta hn,
+          q.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+    | .quotRec C f eq tr x => by
+        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        rw [TRen.shiftAt_lift,
+          C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
+          f.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
+          eq.shiftDT_eq dcut ddelta hd tcut tdelta hn,
+          tr.shiftDT_eq dcut ddelta hd tcut tdelta hn,
+          x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+    | .coeQuot A R r r' b => by
+        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        rw [DSub.shiftAt_lift, TRen.shiftAt_lift2, Dim.dshiftAt_eq, Dim.dshiftAt_eq,
+          A.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
+          R.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) (tcut + 2) tdelta (le_addk 2 hn),
+          b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+    | .cQuot a r => by
+        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        rw [TRen.shiftAt_lift2, a.shiftDT_eq dcut ddelta hd tcut tdelta hn,
+          r.shiftDT_eq dcut ddelta hd (tcut + 2) tdelta (le_addk 2 hn)]
 end
 
 /-! ### Specializations of `shiftDT` (`tshiftFast`, `dshiftFast`, `closedShiftFast`, `listMotiveFast`, `Ctx.lookupFast`) -/
@@ -744,6 +806,7 @@ inductive FastTSub : Nat → Nat → Nat → Type where
   | inrSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
   | suspMerid {d n : Nat} : FastTSub (d + 1) (n + 1) (n + 1)
   | inTruncSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
+  | quotInSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
 
 /-- Specification map from `FastTSub` back to declarative `TSub`. -/
 def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
@@ -757,6 +820,7 @@ def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
   | .inrSub => TSub.inrSub
   | .suspMerid => TSub.suspMerid
   | .inTruncSub => TSub.inTruncSub
+  | .quotInSub => TSub.quotInSub
 
 /-- Shift a term by `(dd, td)` in one pass, with an $O(1)$ identity short-circuit at `(0, 0)`. -/
 def shiftTerm {d0 m0 d : Nat} (dd td : Nat) (hd : d0 + dd = d) (u : Tm d0 m0) : Tm d (m0 + td) :=
@@ -819,6 +883,9 @@ def FastTSub.applyVar {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat)
         else .var ⟨x.val, by omega⟩
     | .inTruncSub =>
         if h0 : x.val = td then .inTrunc (.var ⟨td, by omega⟩)
+        else .var ⟨x.val, by omega⟩
+    | .quotInSub =>
+        if h0 : x.val = td then .quotIn (.var ⟨td, by omega⟩)
         else .var ⟨x.val, by omega⟩
 
 private def TSub.dshiftN {d m n : Nat} : (dd : Nat) → TSub d m n → TSub (d + dd) m n
@@ -1008,6 +1075,17 @@ private theorem FastTSub.applyVar_eq {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (d
           simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
             Nat.not_lt_zero, Fin.val_succ]
           congr 1; apply Fin.ext; dsimp only; omega
+    | quotInSub =>
+        simp only [FastTSub.toTSub, TSub.quotInSub, fin_cases_nat]
+        by_cases h0 : x.val = td
+        · have hs0 : x.val - td = 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
+            Nat.not_lt_zero, Fin.val_zero]
+          congr 2; apply Fin.ext; dsimp only; omega
+        · have hs0 : x.val - td ≠ 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
+            Nat.not_lt_zero, Fin.val_succ]
+          congr 1; apply Fin.ext; dsimp only; omega
 
 private theorem eq_addk {a b : Nat} (k : Nat) (h : a = b) : a + k = b + k := congrArg (· + k) h
 
@@ -1035,6 +1113,8 @@ mutual
     | .trunc A => .trunc (A.tsubstFastAt s dd td hd hn)
     | .id A a0 a1 =>
         .id (A.tsubstFastAt s dd td hd hn) (a0.tsubstFastAt s dd td hd hn) (a1.tsubstFastAt s dd td hd hn)
+    | .quot A R =>
+        .quot (A.tsubstFastAt s dd td hd hn) (R.tsubstFastAt s dd (td + 2) hd (eq_addk 2 hn))
 
   def Tm.tsubstFastAt {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0)
       (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) :
@@ -1133,6 +1213,20 @@ mutual
         .coeId (A.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) (a0.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn)
           (a1.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn) r r' (b.tsubstFastAt s dd td hd hn)
     | .cId a a0 a1 => .cId (a.tsubstFastAt s dd td hd hn) (a0.tsubstFastAt s dd td hd hn) (a1.tsubstFastAt s dd td hd hn)
+    | .quotIn a => .quotIn (a.tsubstFastAt s dd td hd hn)
+    | .quotEq a0 a1 rel r =>
+        .quotEq (a0.tsubstFastAt s dd td hd hn) (a1.tsubstFastAt s dd td hd hn) (rel.tsubstFastAt s dd td hd hn) r
+    | .quotTrunc x y p q r s' =>
+        .quotTrunc (x.tsubstFastAt s dd td hd hn) (y.tsubstFastAt s dd td hd hn)
+          (p.tsubstFastAt s dd td hd hn) (q.tsubstFastAt s dd td hd hn) r s'
+    | .quotRec C f eq tr x =>
+        .quotRec (C.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn)) (f.tsubstFastAt s dd (td + 1) hd (eq_addk 1 hn))
+          (eq.tsubstFastAt s dd td hd hn) (tr.tsubstFastAt s dd td hd hn) (x.tsubstFastAt s dd td hd hn)
+    | .coeQuot A R r r' b =>
+        .coeQuot (A.tsubstFastAt s (dd + 1) td (eq_addk 1 hd) hn)
+          (R.tsubstFastAt s (dd + 1) (td + 2) (eq_addk 1 hd) (eq_addk 2 hn)) r r' (b.tsubstFastAt s dd td hd hn)
+    | .cQuot a r =>
+        .cQuot (a.tsubstFastAt s dd td hd hn) (r.tsubstFastAt s dd (td + 2) hd (eq_addk 2 hn))
 end
 
 set_option maxHeartbeats 400000 in
@@ -1184,6 +1278,10 @@ mutual
         have h0 := a0.tsubstFastAt_eq s dd td hd hn
         have h1 := a1.tsubstFastAt_eq s dd td hd hn
         subst hd; subst hn; dsimp only [Ty.tsubstFastAt, Ty.tsubst] at hA h0 h1 ⊢; rw [hA, h0, h1]
+    | .quot A R => by
+        have hA := A.tsubstFastAt_eq s dd td hd hn
+        have hR := R.tsubstFastAt_eq s dd (td + 2) hd (eq_addk 2 hn)
+        subst hd; subst hn; dsimp only [Ty.tsubstFastAt, Ty.tsubst] at hA hR ⊢; rw [hA, hR]; rfl
 
   private theorem Tm.tsubstFastAt_eq {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0)
       (dd td : Nat) (hd : d0 + dd = d) (hn : n0 + td = n) :
@@ -1398,6 +1496,38 @@ mutual
         have h0 := a0.tsubstFastAt_eq s dd td hd hn
         have h1 := a1.tsubstFastAt_eq s dd td hd hn
         subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at ha h0 h1 ⊢; rw [ha, h0, h1]
+    | .quotIn a => by
+        have ha := a.tsubstFastAt_eq s dd td hd hn
+        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at ha ⊢; rw [ha]
+    | .quotEq a0 a1 rel _ => by
+        have h0 := a0.tsubstFastAt_eq s dd td hd hn
+        have h1 := a1.tsubstFastAt_eq s dd td hd hn
+        have hr := rel.tsubstFastAt_eq s dd td hd hn
+        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at h0 h1 hr ⊢; rw [h0, h1, hr]
+    | .quotTrunc x y p q _ _ => by
+        have hx := x.tsubstFastAt_eq s dd td hd hn
+        have hy := y.tsubstFastAt_eq s dd td hd hn
+        have hp := p.tsubstFastAt_eq s dd td hd hn
+        have hq := q.tsubstFastAt_eq s dd td hd hn
+        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at hx hy hp hq ⊢; rw [hx, hy, hp, hq]
+    | .quotRec C f eq tr x => by
+        have hC := C.tsubstFastAt_eq s dd (td + 1) hd (eq_addk 1 hn)
+        have hf := f.tsubstFastAt_eq s dd (td + 1) hd (eq_addk 1 hn)
+        have heq := eq.tsubstFastAt_eq s dd td hd hn
+        have htr := tr.tsubstFastAt_eq s dd td hd hn
+        have hx := x.tsubstFastAt_eq s dd td hd hn
+        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at hC hf heq htr hx ⊢
+        rw [hC, hf, heq, htr, hx]; rfl
+    | .coeQuot A R _ _ b => by
+        have hA := A.tsubstFastAt_eq s (dd + 1) td (eq_addk 1 hd) hn
+        have hR := R.tsubstFastAt_eq s (dd + 1) (td + 2) (eq_addk 1 hd) (eq_addk 2 hn)
+        have hb := b.tsubstFastAt_eq s dd td hd hn
+        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at hA hR hb ⊢
+        rw [TSub.dshift_liftN, hA, hR, hb]; rfl
+    | .cQuot a r => by
+        have ha := a.tsubstFastAt_eq s dd td hd hn
+        have hr := r.tsubstFastAt_eq s dd (td + 2) hd (eq_addk 2 hn)
+        subst hd; subst hn; dsimp only [Tm.tsubstFastAt, Tm.tsubst] at ha hr ⊢; rw [ha, hr]; rfl
 end
 
 /-- Zero-closure parallel term substitution on types. -/
@@ -1584,6 +1714,7 @@ mutual
     | .susp A => .susp (A.dsubstFastAt s dd hd)
     | .trunc A => .trunc (A.dsubstFastAt s dd hd)
     | .id A a0 a1 => .id (A.dsubstFastAt s dd hd) (a0.dsubstFastAt s dd hd) (a1.dsubstFastAt s dd hd)
+    | .quot A R => .quot (A.dsubstFastAt s dd hd) (R.dsubstFastAt s dd hd)
 
   def Tm.dsubstFastAt {k0 d0 d n : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d) :
       Tm d n → Tm (k0 + dd) n
@@ -1684,6 +1815,19 @@ mutual
           (a1.dsubstFastAt s (dd + 1) (eq_addk 1 hd)) (r.dsubstFastAt s dd hd)
           (r'.dsubstFastAt s dd hd) (b.dsubstFastAt s dd hd)
     | .cId a a0 a1 => .cId (a.dsubstFastAt s dd hd) (a0.dsubstFastAt s dd hd) (a1.dsubstFastAt s dd hd)
+    | .quotIn a => .quotIn (a.dsubstFastAt s dd hd)
+    | .quotEq a0 a1 rel r =>
+        .quotEq (a0.dsubstFastAt s dd hd) (a1.dsubstFastAt s dd hd) (rel.dsubstFastAt s dd hd) (r.dsubstFastAt s dd hd)
+    | .quotTrunc x y p q r s' =>
+        .quotTrunc (x.dsubstFastAt s dd hd) (y.dsubstFastAt s dd hd)
+          (p.dsubstFastAt s dd hd) (q.dsubstFastAt s dd hd) (r.dsubstFastAt s dd hd) (s'.dsubstFastAt s dd hd)
+    | .quotRec C f eq tr x =>
+        .quotRec (C.dsubstFastAt s dd hd) (f.dsubstFastAt s dd hd)
+          (eq.dsubstFastAt s dd hd) (tr.dsubstFastAt s dd hd) (x.dsubstFastAt s dd hd)
+    | .coeQuot A R r r' b =>
+        .coeQuot (A.dsubstFastAt s (dd + 1) (eq_addk 1 hd)) (R.dsubstFastAt s (dd + 1) (eq_addk 1 hd))
+          (r.dsubstFastAt s dd hd) (r'.dsubstFastAt s dd hd) (b.dsubstFastAt s dd hd)
+    | .cQuot a r => .cQuot (a.dsubstFastAt s dd hd) (r.dsubstFastAt s dd hd)
 end
 
 set_option maxHeartbeats 400000 in
@@ -1734,6 +1878,10 @@ mutual
         have h0 := a0.dsubstFastAt_eq s dd hd
         have h1 := a1.dsubstFastAt_eq s dd hd
         subst hd; dsimp only [Ty.dsubstFastAt, Ty.dsubst] at hA h0 h1 ⊢; rw [hA, h0, h1]
+    | .quot A R => by
+        have hA := A.dsubstFastAt_eq s dd hd
+        have hR := R.dsubstFastAt_eq s dd hd
+        subst hd; dsimp only [Ty.dsubstFastAt, Ty.dsubst] at hA hR ⊢; rw [hA, hR]
 
   private theorem Tm.dsubstFastAt_eq {k0 d0 d n : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d) :
       (t : Tm d n) →
@@ -1941,6 +2089,38 @@ mutual
         have h0 := a0.dsubstFastAt_eq s dd hd
         have h1 := a1.dsubstFastAt_eq s dd hd
         subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at ha h0 h1 ⊢; rw [ha, h0, h1]
+    | .quotIn a => by
+        have ha := a.dsubstFastAt_eq s dd hd
+        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at ha ⊢; rw [ha]
+    | .quotEq a0 a1 rel r => by
+        have h0 := a0.dsubstFastAt_eq s dd hd
+        have h1 := a1.dsubstFastAt_eq s dd hd
+        have hr := rel.dsubstFastAt_eq s dd hd
+        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at h0 h1 hr ⊢; rw [r.dsubstFastAt_eq s dd, h0, h1, hr]
+    | .quotTrunc x y p q r s' => by
+        have hx := x.dsubstFastAt_eq s dd hd
+        have hy := y.dsubstFastAt_eq s dd hd
+        have hp := p.dsubstFastAt_eq s dd hd
+        have hq := q.dsubstFastAt_eq s dd hd
+        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at hx hy hp hq ⊢
+        rw [r.dsubstFastAt_eq s dd, s'.dsubstFastAt_eq s dd, hx, hy, hp, hq]
+    | .quotRec C f eq tr x => by
+        have hC := C.dsubstFastAt_eq s dd hd
+        have hf := f.dsubstFastAt_eq s dd hd
+        have heq := eq.dsubstFastAt_eq s dd hd
+        have htr := tr.dsubstFastAt_eq s dd hd
+        have hx := x.dsubstFastAt_eq s dd hd
+        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at hC hf heq htr hx ⊢; rw [hC, hf, heq, htr, hx]
+    | .coeQuot A R r r' b => by
+        have hA := A.dsubstFastAt_eq s (dd + 1) (eq_addk 1 hd)
+        have hR := R.dsubstFastAt_eq s (dd + 1) (eq_addk 1 hd)
+        have hb := b.dsubstFastAt_eq s dd hd
+        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at hA hR hb ⊢
+        rw [r.dsubstFastAt_eq s dd, r'.dsubstFastAt_eq s dd, hA, hR, hb]; rfl
+    | .cQuot a r => by
+        have ha := a.dsubstFastAt_eq s dd hd
+        have hr := r.dsubstFastAt_eq s dd hd
+        subst hd; dsimp only [Tm.dsubstFastAt, Tm.dsubst] at ha hr ⊢; rw [ha, hr]
 end
 
 def Ty.dsubstFast {k d n : Nat} (s : FastDSub k d) (A : Ty d n) : Ty k n :=

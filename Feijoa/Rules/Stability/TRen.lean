@@ -377,7 +377,13 @@ private theorem tren_mk_fhcom_cons {S : Sig} {d m n : Nat} (ρ : TRen m n)
   rw [Tm.dsubst1_tren] at hcap hcaph hcapt
   exact .fhcom_cons hA ht hth htt hteq hb hbh hbt hbeq hcap hcaph hcapt
 
-set_option maxHeartbeats 1200000 in
+theorem RenValid.lift2_same {d m n : Nat} {Δ : Ctx d m} {Γ : Ctx d n} {ρ : TRen m n}
+    (hρ : RenValid Δ Γ ρ) (A : Ty d n) :
+    RenValid (.snoc (.snoc Δ (A.tren ρ)) (A.tren ρ).tshift) (.snoc (.snoc Γ A) A.tshift) (TRen.lift2 ρ) := by
+  have h := (hρ.lift A).lift A.tshift
+  simpa only [TRen.lift2, Ty.tshift_tren] using h
+
+set_option maxHeartbeats 2400000 in
 mutual
   theorem TyWf.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TyWf S Φ Δ (A.tren ρ)
@@ -407,6 +413,11 @@ mutual
     | _, _, _, _, _, .susp hA, _, _, _ => fun hΔ hρ => .susp (hA.tren hΔ hρ)
     | _, _, _, _, _, .trunc hA, _, _, _ => fun hΔ hρ => .trunc (hA.tren hΔ hρ)
     | _, _, _, _, _, .id hA h0 h1, _, _, _ => fun hΔ hρ => .id (hA.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
+    | _, _, _, _, _, .quot (A := A0) hA hR, _, Δ, ρ => fun hΔ hρ => by
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        exact .quot hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0))
 
   theorem HasType.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → HasType S Φ Δ (t.tren ρ) (A.tren ρ)
@@ -608,6 +619,45 @@ mutual
         have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren] at hb'
         exact .coeId (hA.tren hΔ.dshift hρ.dshift) (h0.tren hΔ.dshift hρ.dshift) (h1.tren hΔ.dshift hρ.dshift) hb'
     | _, _, _, _, _, _, .cId ha h0 h1, _, _, _ => fun hΔ hρ => .cId (ha.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
+    | _, _, _, _, _, _, .quotIn (A := A0) hA hR ha, _, Δ, ρ => fun hΔ hρ => by
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        exact .quotIn hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)) (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .quotEq (A := A0) r hA hR h0 h1 hrel, _, Δ, ρ => fun hΔ hρ => by
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hrel' := hrel.tren hΔ hρ; rw [Ty.tsubst2_tren] at hrel'
+        exact .quotEq r hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)) (h0.tren hΔ hρ) (h1.tren hΔ hρ) hrel'
+    | _, _, _, _, _, _, .quotTrunc r s hx hy hp hq, _, _, ρ => fun hΔ hρ => by
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .quotTrunc r s (hx.tren hΔ hρ) (hy.tren hΔ hρ) hp' hq'
+    | _, _, _, _, _, _, .quotRec (A := A0) (R := R0) hA hR hC hf heq htr hx, _, Δ, ρ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)
+        have hC' := hC.tren (.snoc hΔ (.quot hA' hR')) (hρ.lift (.quot A0 R0))
+        have hf' := hf.tren hΔ1 (hρ.lift A0); rw [Ty.quotInSub_tren] at hf'
+        have heq' := heq.tren hΔ hρ; rw [quotEqTy_tren] at heq'
+        have htr' := htr.tren hΔ hρ; rw [quotSetTy_tren] at htr'
+        exact .quotRec hA' hR' hC' hf' heq' htr' (hx.tren hΔ hρ)
+    | _, _, _, _, _, _, .coeQuot (A := A0) hA hR hb, _, Δ, ρ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren]
+        have hA' := hA.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        exact .coeQuot hA' hR' hb'
+    | _, _, _, _, _, _, .cQuot (a := a0) ha hr, _, Δ, ρ => fun hΔ hρ => by
+        have ha' := ha.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ (.el ha')
+        have ha's := TyWf.el (ha.tren hΔ1 ((RenValid.shift Δ _).comp hρ)); rw [← Tm.tren_comp] at ha's
+        exact .cQuot ha' (hr.tren (.snoc hΔ1 ha's) (hρ.lift2_same (.el a0)))
     | _, _, _, _, _, _, .conv ht hAB, _, _, ρ => fun hΔ hρ => .conv (ht.tren hΔ hρ) (hAB.tren hΔ hρ)
 
   theorem TyEq.tren {S : Sig} :
@@ -686,6 +736,20 @@ mutual
     | _, _, _, _, _, _, .id hA h0 h1, _, _, _ => fun hΔ hρ => .id (hA.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
     | _, _, _, _, _, _, .el_cId ha h0 h1, _, _, _ => fun hΔ hρ => .el_cId (ha.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
     | _, _, _, _, _, _, .id_inj_ty h, _, _, _ => fun hΔ hρ => .id_inj_ty (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .quot (A := A0) hAwf hA hR, _, Δ, ρ => fun hΔ hρ => by
+        have hAwf' := hAwf.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hAwf'
+        have hA's := hAwf.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        exact .quot hAwf' (hA.tren hΔ hρ) (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0))
+    | _, _, _, _, _, _, .el_cQuot (a := a0) ha hr, _, Δ, ρ => fun hΔ hρ => by
+        have ha' := ha.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ (.el ha')
+        have ha's := TyWf.el (ha.tren hΔ1 ((RenValid.shift Δ _).comp hρ)); rw [← Tm.tren_comp] at ha's
+        exact .el_cQuot ha' (hr.tren (.snoc hΔ1 ha's) (hρ.lift2_same (.el a0)))
+    | _, _, _, _, _, _, .quot_inj_A h, _, _, _ => fun hΔ hρ => .quot_inj_A (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .quot_inj_R h h0 h1, _, _, _ => fun hΔ hρ => by
+        rw [Ty.tsubst2_tren, Ty.tsubst2_tren]
+        exact .quot_inj_R (h.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
 
   theorem TmEq.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TmEq S Φ Δ (t.tren ρ) (u.tren ρ) (A.tren ρ)
@@ -1414,6 +1478,191 @@ mutual
         .lift_cId (ha.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
     | _, _, _, _, _, _, _, .cId_cong ha h0 h1, _, _, _ => fun hΔ hρ =>
         .cId_cong (ha.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .quotIn_cong (A := A0) hA hR ha, _, Δ, ρ => fun hΔ hρ => by
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        exact .quotIn_cong hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)) (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .quotEq_zero (A := A0) hA hR h0 h1 hrel, _, Δ, ρ => fun hΔ hρ => by
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hrel' := hrel.tren hΔ hρ; rw [Ty.tsubst2_tren] at hrel'
+        exact .quotEq_zero hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)) (h0.tren hΔ hρ) (h1.tren hΔ hρ) hrel'
+    | _, _, _, _, _, _, _, .quotEq_one (A := A0) hA hR h0 h1 hrel, _, Δ, ρ => fun hΔ hρ => by
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hrel' := hrel.tren hΔ hρ; rw [Ty.tsubst2_tren] at hrel'
+        exact .quotEq_one hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)) (h0.tren hΔ hρ) (h1.tren hΔ hρ) hrel'
+    | _, _, _, _, _, _, _, .quotEq_cong (A := A0) hA hR h0 h1 hrel hr, _, Δ, ρ => fun hΔ hρ => by
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hrel' := hrel.tren hΔ hρ; rw [Ty.tsubst2_tren] at hrel'
+        exact .quotEq_cong hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)) (h0.tren hΔ hρ) (h1.tren hΔ hρ) hrel' hr
+    | _, _, _, _, _, _, _, .quotTrunc_r0 s hx hy hp hq, _, _, ρ => fun hΔ hρ => by
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .quotTrunc_r0 s (hx.tren hΔ hρ) (hy.tren hΔ hρ) hp' hq'
+    | _, _, _, _, _, _, _, .quotTrunc_r1 s hx hy hp hq, _, _, ρ => fun hΔ hρ => by
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .quotTrunc_r1 s (hx.tren hΔ hρ) (hy.tren hΔ hρ) hp' hq'
+    | _, _, _, _, _, _, _, .quotTrunc_s0 r hx hy hp hq, _, _, ρ => fun hΔ hρ => by
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .quotTrunc_s0 r (hx.tren hΔ hρ) (hy.tren hΔ hρ) hp' hq'
+    | _, _, _, _, _, _, _, .quotTrunc_s1 r hx hy hp hq, _, _, ρ => fun hΔ hρ => by
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .quotTrunc_s1 r (hx.tren hΔ hρ) (hy.tren hΔ hρ) hp' hq'
+    | _, _, _, _, _, _, _, .quotTrunc_cong hx hy hp hq hr hs, _, _, ρ => fun hΔ hρ => by
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .quotTrunc_cong (hx.tren hΔ hρ) (hy.tren hΔ hρ) hp' hq' hr hs
+    | _, _, _, _, _, _, _, .quotRec_quotIn (A := A0) (R := R0) hA hR hC hf heq htr ha, _, Δ, ρ => fun hΔ hρ => by
+        rw [Tm.tsubst1_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)
+        have hC' := hC.tren (.snoc hΔ (.quot hA' hR')) (hρ.lift (.quot A0 R0))
+        have hf' := hf.tren hΔ1 (hρ.lift A0); rw [Ty.quotInSub_tren] at hf'
+        have heq' := heq.tren hΔ hρ; rw [quotEqTy_tren] at heq'
+        have htr' := htr.tren hΔ hρ; rw [quotSetTy_tren] at htr'
+        exact .quotRec_quotIn hA' hR' hC' hf' heq' htr' (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .quotRec_quotEq (A := A0) (R := R0) r hA hR hC hf heq htr h0 h1 hrel, _, Δ, ρ => fun hΔ hρ => by
+        rw [quotRecEqReduct_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)
+        have hC' := hC.tren (.snoc hΔ (.quot hA' hR')) (hρ.lift (.quot A0 R0))
+        have hf' := hf.tren hΔ1 (hρ.lift A0); rw [Ty.quotInSub_tren] at hf'
+        have heq' := heq.tren hΔ hρ; rw [quotEqTy_tren] at heq'
+        have htr' := htr.tren hΔ hρ; rw [quotSetTy_tren] at htr'
+        have hrel' := hrel.tren hΔ hρ; rw [Ty.tsubst2_tren] at hrel'
+        exact .quotRec_quotEq r hA' hR' hC' hf' heq' htr' (h0.tren hΔ hρ) (h1.tren hΔ hρ) hrel'
+    | _, _, _, _, _, _, _, .quotRec_quotTrunc (A := A0) (R := R0) r s hA hR hC hf heq htr hx hy hp hq, _, Δ, ρ => fun hΔ hρ => by
+        rw [quotRecTruncReduct_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)
+        have hC' := hC.tren (.snoc hΔ (.quot hA' hR')) (hρ.lift (.quot A0 R0))
+        have hf' := hf.tren hΔ1 (hρ.lift A0); rw [Ty.quotInSub_tren] at hf'
+        have heq' := heq.tren hΔ hρ; rw [quotEqTy_tren] at heq'
+        have htr' := htr.tren hΔ hρ; rw [quotSetTy_tren] at htr'
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .quotRec_quotTrunc r s hA' hR' hC' hf' heq' htr' (hx.tren hΔ hρ) (hy.tren hΔ hρ) hp' hq'
+    | _, _, _, _, _, _, _, .quotRec_fhcom (A := A0) (R := R0) hA hR hC hf heq htr ht ha hcap, _, Δ, ρ => fun hΔ hρ => by
+        rw [quotRecFhcomReduct_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)
+        have hC' := hC.tren (.snoc hΔ (.quot hA' hR')) (hρ.lift (.quot A0 R0))
+        have hf' := hf.tren hΔ1 (hρ.lift A0); rw [Ty.quotInSub_tren] at hf'
+        have heq' := heq.tren hΔ hρ; rw [quotEqTy_tren] at heq'
+        have htr' := htr.tren hΔ hρ; rw [quotSetTy_tren] at htr'
+        have ht' := ht.tren (hΔ.dshift.faceCons _) hρ.dshift
+        simp only [Ty.tren, ← Ty.dsubst_tren_comm] at ht'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ; rw [Tm.dsubst1_tren] at hcap'
+        exact .quotRec_fhcom hA' hR' hC' hf' heq' htr' ht' (ha.tren hΔ hρ) hcap'
+    | _, _, _, _, _, _, _, .quotRec_cong (A := A0) (R := R0) hA hR hCwf hC hf heq htr hx, _, Δ, ρ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0)
+        have hCwf' := hCwf.tren (.snoc hΔ (.quot hA' hR')) (hρ.lift (.quot A0 R0))
+        have hC' := hC.tren (.snoc hΔ (.quot hA' hR')) (hρ.lift (.quot A0 R0))
+        have hf' := hf.tren hΔ1 (hρ.lift A0); rw [Ty.quotInSub_tren] at hf'
+        have heq' := heq.tren hΔ hρ; rw [quotEqTy_tren] at heq'
+        have htr' := htr.tren hΔ hρ; rw [quotSetTy_tren] at htr'
+        exact .quotRec_cong hA' hR' hCwf' hC' hf' heq' htr' (hx.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .coeQuot_refl (A := A0) hrr' hA hR hb, _, Δ, ρ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren]
+        have hA' := hA.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        exact .coeQuot_refl hrr' hA' hR' hb'
+    | _, _, _, _, _, _, _, .coeQuot_quotIn (A := A0) hA hR ha, _, Δ, ρ => fun hΔ hρ => by
+        simp only [Tm.tren, Tm.coe, Ty.tren, Ty.dsubst1_tren]
+        have hA' := hA.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have ha' := ha.tren hΔ hρ; rw [Ty.dsubst1_tren] at ha'
+        exact .coeQuot_quotIn hA' hR' ha'
+    | _, _, _, _, _, _, _, .coeQuot_quotEq (A := A0) hA hR h0 h1 hrel, _, Δ, ρ => fun hΔ hρ => by
+        rw [coeQuotEqReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
+        have hA' := hA.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have h0' := h0.tren hΔ hρ; rw [Ty.dsubst1_tren] at h0'
+        have h1' := h1.tren hΔ hρ; rw [Ty.dsubst1_tren] at h1'
+        have hrel' := hrel.tren hΔ hρ; rw [Ty.tsubst2_tren, Ty.dsubst1_tren] at hrel'
+        exact .coeQuot_quotEq hA' hR' h0' h1' hrel'
+    | _, _, _, _, _, _, _, .coeQuot_quotTrunc (A := A0) hA hR hx hy hp hq, _, Δ, ρ => fun hΔ hρ => by
+        rw [coeQuotTruncReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
+        have hA' := hA.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have hx' := hx.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hx'
+        have hy' := hy.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hy'
+        have hp' := hp.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hp'
+        have hq' := hq.tren hΔ hρ; simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hq'
+        exact .coeQuot_quotTrunc hA' hR' hx' hy' hp' hq'
+    | _, _, _, _, _, _, _, .coeQuot_fhcom (A := A0) hA hR hv hc hcap, _, Δ, ρ => fun hΔ hρ => by
+        rw [coeQuotFhcomReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
+        have hA' := hA.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have hv' := hv.tren (hΔ.dshift.faceCons _) hρ.dshift
+        simp only [Ty.tren, ← Ty.dsubst_tren_comm] at hv'
+        have hc' := hc.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hc'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ; simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
+        exact .coeQuot_fhcom hA' hR' hv' hc' hcap'
+    | _, _, _, _, _, _, _, .coeQuot_cong (A := A0) hAwf hA hR hr hr' hb, _, Δ, ρ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren]
+        have hAwf' := hAwf.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hAwf'
+        have hA's := hAwf.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        exact .coeQuot_cong hAwf' (hA.tren hΔ.dshift hρ.dshift) hR' hr hr' hb'
+    | _, _, _, _, _, _, _, .com_quot (A := A0) hA hR hu hb hcap, _, Δ, ρ => fun hΔ hρ => by
+        rw [comQuotReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren]
+        have hA' := hA.tren hΔ.dshift hρ.dshift
+        have hΔ1 := CtxWf.snoc hΔ.dshift hA'
+        have hA's := hA.tren hΔ1 ((RenValid.shift Δ.dshift _).comp hρ.dshift); rw [← Ty.tren_comp] at hA's
+        have hR' := hR.tren (.snoc hΔ1 hA's) (hρ.dshift.lift2_same A0)
+        have hu' := hu.tren (hΔ.dshift.faceCons _) hρ.dshift
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren] at hb'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ; simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
+        exact .com_quot hA' hR' hu' hb' hcap'
+    | _, _, _, _, _, _, _, .lift_cQuot (a := a0) ha hr, _, Δ, ρ => fun hΔ hρ => by
+        have ha' := ha.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ (.el ha')
+        have ha's := TyWf.el (ha.tren hΔ1 ((RenValid.shift Δ _).comp hρ)); rw [← Tm.tren_comp] at ha's
+        exact .lift_cQuot ha' (hr.tren (.snoc hΔ1 ha's) (hρ.lift2_same (.el a0)))
+    | _, _, _, _, _, _, _, .cQuot_cong (a := a0) hawf ha hr, _, Δ, ρ => fun hΔ hρ => by
+        have hawf' := hawf.tren hΔ hρ
+        have hΔ1 := CtxWf.snoc hΔ (.el hawf')
+        have ha's := TyWf.el (hawf.tren hΔ1 ((RenValid.shift Δ _).comp hρ)); rw [← Tm.tren_comp] at ha's
+        exact .cQuot_cong hawf' (ha.tren hΔ hρ) (hr.tren (.snoc hΔ1 ha's) (hρ.lift2_same (.el a0)))
 end
 
 theorem TyWf.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}

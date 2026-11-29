@@ -848,17 +848,15 @@ theorem kanTy_sigma {S : Sig} {l d : Nat} {T1 T2 A10 A20 : Ty d 0} {B10 B20 : Ty
           have hd : DSub.comp (DSub.comp (DSub.comp η DSub.shift) (DSub.comp ρ τ)) (DSub.comp (DSub.single r) σ) =
               DSub.comp η (DSub.comp (DSub.lift (DSub.comp ρ τ)) σ) := by
             rw [DSub.comp_assoc, hSubEq, ← DSub.comp_assoc]
-          have htm1 : ((Tm.fst (t1.dsubst1 r)).dsubst (DSub.comp (DSub.comp η DSub.shift) (DSub.comp ρ τ))) =
+          have htm1 : Tm.fst ((t1.dsubst1 r).dsubst (DSub.comp (DSub.comp η DSub.shift) (DSub.comp ρ τ))) =
               ((((Tm.fst ((t1.dsubst (DSub.lift τ)).dsubst DSub.wk1)).dsubst (DSub.lift (DSub.lift ρ))).dsubst1
                 ((.var 0 : Dim (m + 1)).subst (DSub.lift ρ))).dsubst η) := by
             rw [hEqT]
             simp only [Tm.dsubst, Tm.dsubst1, Tm.dsubst_comp, hSubEq]
-          have htm2 : ((Tm.fst b1).dsubst (DSub.comp (DSub.comp η DSub.shift) (DSub.comp ρ τ))) =
+          have htm2 : Tm.fst (b1.dsubst (DSub.comp (DSub.comp η DSub.shift) (DSub.comp ρ τ))) =
               (((Tm.fst (b1.dsubst τ).dshift).dsubst (DSub.lift ρ)).dsubst η) := by
             simp only [Tm.dshift, Tm.dsubst, Tm.dsubst_comp, dsub_lift_comp_shift, DSub.comp_assoc]
-          rw [hd] at hbd1
-          simp only [Tm.dsubst] at htm1 htm2
-          rw [htm1, htm2] at hbd1
+          rw [hd, htm1, htm2] at hbd1
           exact hAv0.sym hbd1)
       have hEqL : fstFill1.dsubst (DSub.lift ρ) =
           .com ((P1'.dsubst DSub.wk1).dsubst (DSub.lift (DSub.lift ρ)))
