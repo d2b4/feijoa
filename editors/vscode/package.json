@@ -1,0 +1,75 @@
+{
+  "name": "feijoa",
+  "displayName": "Feijoa",
+  "description": "Syntax highlighting and LSP 3.17 language support for Feijoa (.fj) Cartesian cubical type theory",
+  "version": "0.1.0",
+  "publisher": "feijoa",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:feijoa"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "feijoa",
+        "aliases": [
+          "Feijoa",
+          "feijoa"
+        ],
+        "extensions": [
+          ".fj"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "feijoa",
+        "scopeName": "source.feijoa",
+        "path": "./syntaxes/feijoa.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "feijoa.showGoals",
+        "title": "Feijoa: Show Open Goals"
+      },
+      {
+        "command": "feijoa.restartServer",
+        "title": "Feijoa: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "Feijoa",
+      "properties": {
+        "feijoa.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the 'feijoa' executable. When empty, searches <workspace>/.lake/build/bin/feijoa and then PATH."
+        },
+        "feijoa.roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "lib"
+          ],
+          "description": "Import root directories passed to 'feijoa lsp' as repeatable --root flags (relative to the workspace folder)."
+        },
+        "feijoa.fuel": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1024,
+          "description": "Fuel bound (--fuel) passed to 'feijoa lsp'."
+        }
+      }
+    }
+  }
+}

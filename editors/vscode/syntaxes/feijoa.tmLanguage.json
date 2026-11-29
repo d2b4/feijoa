@@ -1,0 +1,120 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Feijoa",
+  "scopeName": "source.feijoa",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#imports" },
+    { "include": "#declarations" },
+    { "include": "#holes" },
+    { "include": "#types" },
+    { "include": "#cubical" },
+    { "include": "#control" },
+    { "include": "#constructors" },
+    { "include": "#numbers" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-dash.feijoa",
+          "match": "--.*$"
+        }
+      ]
+    },
+    "imports": {
+      "patterns": [
+        {
+          "match": "^\\s*(import)\\s+(?:(qualified)\\s+)?([A-Za-z_][A-Za-z0-9_'.]*)(?:\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_'.]*))?(?:\\s+(hiding))?",
+          "captures": {
+            "1": { "name": "keyword.control.import.feijoa" },
+            "2": { "name": "keyword.control.import.feijoa" },
+            "3": { "name": "entity.name.namespace.feijoa" },
+            "4": { "name": "keyword.control.import.feijoa" },
+            "5": { "name": "entity.name.namespace.feijoa" },
+            "6": { "name": "keyword.control.import.feijoa" }
+          }
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "^\\s*(module)\\s+([A-Za-z_][A-Za-z0-9_'.]*)",
+          "captures": {
+            "1": { "name": "keyword.control.module.feijoa" },
+            "2": { "name": "entity.name.namespace.feijoa" }
+          }
+        },
+        {
+          "match": "\\b(def|opaque|theorem|axiom|structure)\\s+([A-Za-z_][A-Za-z0-9_']*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.feijoa" },
+            "2": { "name": "entity.name.function.feijoa" }
+          }
+        },
+        {
+          "name": "keyword.declaration.feijoa",
+          "match": "\\b(section|universe|variable|include|extends|where|end)\\b"
+        }
+      ]
+    },
+    "holes": {
+      "patterns": [
+        {
+          "name": "variable.other.hole.feijoa",
+          "match": "\\?[A-Za-z_][A-Za-z0-9_']*"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.feijoa",
+          "match": "\\b(U|El|Empty|Unit|Bool|Nat|Sum|List|Pi|Sigma|PathP|Path|Glue|S1|Susp|Trunc|Id|Quot|Pushout|cU|cEmpty|cUnit|cBool|cNat|cSum|cList|cPi|cSigma|cPathP|cGlue|cS1|cSusp|cTrunc|cId|cQuot|cPushout)\\b"
+        }
+      ]
+    },
+    "cubical": {
+      "patterns": [
+        {
+          "name": "support.function.cubical.feijoa",
+          "match": "\\b(com|fhcom|coe|hcom|coeSusp|coeTrunc|coeId|coeQuot|coePushout|glue|unglue|glueP|quotEq|quotTrunc|idIn|split|abort|lift|forall|emptyRec|boolRec|natRec|sumRec|listRec|s1Rec|suspRec|truncRec|idRec|quotRec|pushoutRec)\\b"
+        }
+      ]
+    },
+    "control": {
+      "patterns": [
+        {
+          "name": "keyword.control.feijoa",
+          "match": "\\b(fun|let|in|match|return|with|by)\\b"
+        }
+      ]
+    },
+    "constructors": {
+      "patterns": [
+        {
+          "name": "constant.language.feijoa",
+          "match": "\\b(tt|true|false|zero|succ|inl|inr|nil|cons|fst|snd|base|loop|north|south|merid|inTrunc|squash|quotIn|inlP|inrP)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.integer.feijoa",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.feijoa",
+          "match": ":=|->|<-|=>|\\\\/|/\\\\|\\@|="
+        }
+      ]
+    }
+  }
+}

@@ -9,7 +9,7 @@
 
 Feijoa currently enforces two distinct resource bounds on batch checking:
 
-1. **Kernel recursion-depth `fuel : Nat` (`--fuel`, default `1000`):** threaded explicitly through every total kernel function (`whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `inferType`, `checkType`, `checkDecl`, `checkSig`). Returning `.outOfFuel` preserves soundness trivially and keeps all kernel definitions structurally recursive in Lean 4.
+1. **Kernel recursion-depth `fuel : Nat` (`--fuel`, default `1024`):** threaded explicitly through every total kernel function (`whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `inferType`, `checkType`, `checkDecl`, `checkSig`). Returning `.outOfFuel` preserves soundness trivially and keeps all kernel definitions structurally recursive in Lean 4.
 2. **External wall-clock `--timeout-ms N` (`Main.lean` `runWithTimeout`):** runs checking in a dedicated Lean task raced against `IO.sleep`, returning `TIMEOUT` (exit `3`) on expiry.
 
 The 2026-11-26 full-repository review (`D10`) observed a structural gap between the two:
@@ -104,5 +104,5 @@ Add an optional step counter **only** if a concrete workload requires determinis
 
 **Recommend Option 3 for Phase 11 (do not churn the 19,225-LOC kernel right now).**
 
-1. **Cost/benefit today:** Threading `remSteps` through all 17 kernel files touches `Eval/Mono.lean`, `Conv/Mono.lean`, `Complete.lean`, `Eval/Sound.lean`, `Conv/Sound*.lean`, `Check.lean`, and all downstream `Audit.lean` pins, and risks regressing the Phase 11.3 cold-batch speedups via extra allocations on every `whnf`/`conv` call. Meanwhile, all real libraries (`lib/` 13 modules in `1.21 s` V2 / `745 ms` `--v1-strict`, all 12 `examples/v2/` modules) check comfortably inside the default depth `fuel = 1000`, and `--timeout-ms` already protects callers against adversarial inputs.
+1. **Cost/benefit today:** Threading `remSteps` through all 17 kernel files touches `Eval/Mono.lean`, `Conv/Mono.lean`, `Complete.lean`, `Eval/Sound.lean`, `Conv/Sound*.lean`, `Check.lean`, and all downstream `Audit.lean` pins, and risks regressing the Phase 11.3 cold-batch speedups via extra allocations on every `whnf`/`conv` call. Meanwhile, all real libraries (`lib/` 13 modules in `1.21 s` V2 / `745 ms` `--v1-strict`, all 12 `examples/v2/` modules) check comfortably inside the default depth `fuel = 1024`, and `--timeout-ms` already protects callers against adversarial inputs.
 2. **Trigger to revisit (implement Option 1):** Revisit when Feijoa needs deterministic, host-independent rejection of adversarial inputs (e.g., an untrusted web playground, automated grading harness, or cross-host proof-checking benchmark requiring reproducible resource limits). When triggered, follow the Option 1 checklist above (`StepOutcome` with `s₁' ≤ s₂'` monotonicity invariant, plus step accounting inside `whnfTm` and `convTmStep`).
