@@ -5,8 +5,6 @@
 -- predecessors. The statements are Quince's, in its order; `n <= m` is `leq n m`, `n < m` is
 -- `lt n m` and `n > i` is `lt i n` (Foundations.Naturals). The proofs are new: because `leq`
 -- computes, most of them are a case split, where Quince's proofs go through Spaces.Nat.Core.
--- A statement whose recursion changes a trailing argument names that argument in a `Pi` after
--- the colon (defect D15); the kernel-level statement is the same.
 
 module Numbers.NatArithmetic
 
@@ -15,39 +13,39 @@ import Foundations.Naturals
 
 -- 1. Truncated differences, sums and predecessors
 
-theorem nataddsub_comm_ineq_lemma (n : Nat) : Pi (m : Nat) ->
+theorem nataddsub_comm_ineq_lemma (n m : Nat) :
     leq (sub (succ n) m) (succ (sub n m)) :=
   match n with
-  | zero => fun m =>
+  | zero =>
       match m with
       | zero => tt
       | succ j => tt
       end
-  | succ k => fun m =>
+  | succ k =>
       match m with
       | zero => leq_refl k
       | succ j => nataddsub_comm_ineq_lemma k j
       end
   end
 
-theorem nataddsub_comm_ineq (n : Nat) : Pi (m k : Nat) ->
+theorem nataddsub_comm_ineq (n m k : Nat) :
     leq (sub (add n k) m) (add (sub n m) k) :=
   match n with
-  | zero => fun m k => leq_sub_l k m
-  | succ n0 => fun m =>
+  | zero => leq_sub_l k m
+  | succ n0 =>
       match m with
-      | zero => fun k => leq_refl (add n0 k)
-      | succ m0 => fun k => nataddsub_comm_ineq n0 m0 k
+      | zero => leq_refl (add n0 k)
+      | succ m0 => nataddsub_comm_ineq n0 m0 k
       end
   end
 
-theorem i_lt_n_sum_m (n : Nat) : Pi (m i : Nat) -> lt i (sub n m) -> leq m n :=
+theorem i_lt_n_sum_m (n m i : Nat) : lt i (sub n m) -> leq m n :=
   match n with
-  | zero => fun m i h => emptyRec _ h
-  | succ n0 => fun m =>
+  | zero => fun h => emptyRec _ h
+  | succ n0 =>
       match m with
-      | zero => fun i h => tt
-      | succ m0 => fun i h => i_lt_n_sum_m n0 m0 i h
+      | zero => fun h => tt
+      | succ m0 => fun h => i_lt_n_sum_m n0 m0 i h
       end
   end
 
@@ -127,10 +125,10 @@ theorem sub_less_strict {n k : Nat} : lt zero n -> lt zero k -> lt (sub n k) n :
 theorem n_leq_m_n_leq_plus_m_k (n m k : Nat) : leq n m -> leq n (add m k) :=
   fun h => leq_trans n m (add m k) h (leq_add_r m k)
 
-theorem ineq_sub_prime (n : Nat) : Pi (k : Nat) -> lt k n -> sub n k = succ (sub n (succ k)) :=
+theorem ineq_sub_prime (n k : Nat) : lt k n -> sub n k = succ (sub n (succ k)) :=
   match n with
-  | zero => fun k h => emptyRec _ h
-  | succ n0 => fun k =>
+  | zero => fun h => emptyRec _ h
+  | succ n0 =>
       match k with
       | zero => fun h => ap (fun (x : Nat) => succ x) (sym (nat_sub_zero_r n0))
       | succ k0 => fun h => ineq_sub_prime n0 k0 h

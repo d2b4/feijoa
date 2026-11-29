@@ -5,8 +5,7 @@
 -- sums and differences, and bounded by a positive multiple. Statements are Quince's, in its order.
 -- Quince's class `NatDivides` with notation `(n | m)` is the definition `NatDivides n m`; an
 -- `Instance` is a named definition passed explicitly (ADR-19). Rocq's `Defined` (the proof is data
--- or computes) becomes `def`, and `Qed` becomes `theorem`. `k * n = m` inside the type-valued
--- definition is written `Path Nat (mul k n) m` (defect D13).
+-- or computes) becomes `def`, and `Qed` becomes `theorem`.
 
 module Combinatorics.NatDivides
 
@@ -16,7 +15,7 @@ import Foundations.Naturals
 
 -- 1. Divisibility
 
-def NatDivides (n m : Nat) : U 0 := Sigma (k : Nat) * Path Nat (mul k n) m
+def NatDivides (n m : Nat) : U 0 := Sigma (k : Nat) * (mul k n = m)
 
 def nat_divides_zero_r (n : Nat) : NatDivides n zero := (zero, <i> zero)
 

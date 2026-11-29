@@ -25,12 +25,11 @@ def pred (n : Nat) : Nat :=
   | succ k => k
   end
 
--- Truncated subtraction. The second argument is matched under the recursion on the first, so the
--- trailing parameter is written as a `Pi` (defect D15).
-def sub (n : Nat) : Nat -> Nat :=
+-- Truncated subtraction.
+def sub (n m : Nat) : Nat :=
   match n with
-  | zero => fun m => zero
-  | succ k => fun m =>
+  | zero => zero
+  | succ k =>
       match m with
       | zero => succ k
       | succ j => sub k j

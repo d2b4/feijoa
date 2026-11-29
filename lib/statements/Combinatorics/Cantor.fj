@@ -51,22 +51,16 @@ def cantor_bool_reviewed.{u} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : 
 def hprop_not_reviewed.{u} : Pi (P : El HProp.{u}) -> El HProp.{u} :=
   Combinatorics.Cantor.hprop_not.{u}
 
-def unit_hprop_reviewed : El HProp.{0} :=
-  Combinatorics.Cantor.unit_hprop
-
-def hprop_not_example_reviewed : PathP (_. U 0) (fst (hprop_not.{0} unit_hprop)) (cPi (_ : cUnit 0) -> cEmpty 0) :=
+def hprop_not_example_reviewed : PathP (_. U 0) (fst (hprop_not.{0} (cUnit 0, isPropUnit))) (cPi (_ : cUnit 0) -> cEmpty 0) :=
   Combinatorics.Cantor.hprop_not_example
 
-def hprop_not_no_fixed_point_reviewed.{u} : Pi (P : El HProp.{u}) -> Pi (_ : PathP (_. El HProp.{u}) (hprop_not.{u} P) P) -> Empty :=
+def hprop_not_no_fixed_point_reviewed.{u} : Pi (P : El HProp.{u}) -> Pi (_ : PathP (_. El Foundations.Equiv.HProp.{u}) (hprop_not.{u} P) P) -> Empty :=
   Combinatorics.Cantor.hprop_not_no_fixed_point.{u}
 
 def cantor_diagonal_reviewed.{u, v} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El HProp.{v}) -> Pi (_ : El A) -> El HProp.{v} :=
   Combinatorics.Cantor.cantor_diagonal.{u, v}
 
-def const_unit_hprop_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> El HProp.{0} :=
-  Combinatorics.Cantor.const_unit_hprop
-
-def cantor_diagonal_example_reviewed : PathP (_. U 0) (fst (((cantor_diagonal.{0, 0} (cNat 0)) const_unit_hprop) zero)) (cPi (_ : cUnit 0) -> cEmpty 0) :=
+def cantor_diagonal_example_reviewed : PathP (_. U 0) (fst (((cantor_diagonal.{0, 0} (cNat 0)) (fun (m : Nat) => fun (n : Nat) => (cUnit 0, isPropUnit))) zero)) (cPi (_ : cUnit 0) -> cEmpty 0) :=
   Combinatorics.Cantor.cantor_diagonal_example
 
 def cantor_diagonal_not_in_image_reviewed.{u, v} : Pi (A : U u) -> Pi (f : Pi (_ : El A) -> Pi (_ : El A) -> El HProp.{v}) -> Pi (x : El A) -> Pi (_ : PathP (_. Pi (_ : El A) -> El HProp.{v}) (f x) ((cantor_diagonal.{u, v} A) f)) -> Empty :=
