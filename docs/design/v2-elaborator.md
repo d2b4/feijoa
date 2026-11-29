@@ -188,7 +188,7 @@ Zeta-`let` rules (single scoped `ValCtx.letEnv : List (Name × LetSlot)` with `L
 
 The untrusted elaborator has matching guards at elaboration and de Bruijn printing: `canActivateRec` / `recCallUnshadowed` enforce `atBodyRoot`, `distinctElabNames`, pattern/parameter non-shadowing, and a scrutinee-free motive (preventing a pattern binder, outer wrapper or nested `match` from miscompiling a recursive call), and the branches of a recursive `match` (one whose branches call the declaration) are elaborated with the scrutinee bound to the branch's constructor form (`zero`/`succ k`, `nil`/`cons h t`; Issue #38), refusing `_` or repeated pattern binders there with `SCRUTINEE_NEEDS_NAMED_BINDERS`, `isSelfUnqual` requires `rc.scrutName ∈ env.explicitParams`, `etmToSExpr` returns `NAME_CAPTURE` when a term variable, dimension variable, or unqualified global would be printed under a nearer binder of the same name, and `pickFreshGenName` skips names used by any local, global, or the current declaration.
 
-One consequence is visible to authors: `let y := a in fun (a : Bool) => y` is refused with `NAME_CAPTURE` and a request to rename a binder, because no `V1` term with those binder names expresses it in zeta form. Lowering such a `let` to its β-redex form is a Phase 11 follow-up ([ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)).
+One consequence is visible to authors: whenever a non-dependent `let` (`usesInTy = 0` and `!usesVarInDepPos 0 body'`) would capture a free local variable, dimension variable, or unqualified global of its right-hand side under a shadowing binder in `body` (e.g., `let y := a in fun (a : Bool) => y`), the elaborator lowers it directly to its capture-avoiding annotated β-redex `((fun (y : A) => body') : Pi (_m : A) -> B) e'` (with a fresh Pi binder `_m` so an outer type variable in `B` is never captured either), which `V2Matches.letBetaAnn` / `V2ParamsBodyMatch.nilLetBetaAnn` and `BindingPreserved.letBetaAnn` validate directly (Phase 11.2, [ADR-17](../decisions.md#adr-17-name-based-validation-with-explicit-binder-hygiene)). Only genuinely dependent `let` bindings whose value must unfold definitionally under a shadowing binder (e.g., `let y := a in fun (a : Bool) => <i> y` for `Path Bool a a`) are still refused with `NAME_CAPTURE`.
 
 ## 5. Scoped Cubical Metavariables & Face-Monotonic Miller Unification
 
@@ -219,14 +219,14 @@ Every metavariable `?m` in `MetaStore` carries its exact creation triple context
 
 ### 6.2 Local `let` Bindings Without Changing Core Syntax
 Checking `Feijoa/Kernel/Check.lean` (`bidir`) revealed two subtleties for `let x (: A)? := e in body`:
-1. In `V1` `bidir`, `(.lam A body)` synthesizes only when `body` synthesizes (not for checking-only `pair`/`inl`/`plam`/`split`/`nil`/`cons`), so a beta-redex needs an explicit type annotation `((fun (x : A) => body) : Pi (x : A) -> B) e`.
+1. In `V1` `bidir`, `(.lam A body)` synthesizes only when `body` synthesizes (not for checking-only `pair`/`inl`/`plam`/`split`/`nil`/`cons`), so a beta-redex needs an explicit type annotation `((fun (x : A) => body) : Pi (_m : A) -> B) e`.
 2. In dependent cubical proofs (e.g., `Univalence.negFiberTrue` sharing a repeated `hcom` inside a pair whose second component's path boundary mentions `x`), `x ≡ e` must hold **definitionally** while checking `body`!
 
 Therefore, `V2` elaborates `let x (: A)? := e in body` with a clean two-mode lowering:
 - During `V2` elaboration, `x` is bound in the local `V2` context with **both** its type `A` and its definitional value `some e` (visible to `V2` `whnf` and boundary checks).
 - When emitting canonical `V1` AST:
-  - If `body` is non-dependent on `x ≡ e` (no type, motive, cofibration, or path boundary inside `body` depends on `x` unfolding to `e`) and `x` is used ≥ 2 times in a computational `def`, emit the sharing-preserving annotated beta-redex `((fun (x : A) => body') : Pi (x : A) -> B) e'` (which `CoreIR` lowers directly to `IRExpr.letIn` with zero duplication!).
-  - Otherwise (single use or dependent boundary/type), emit zeta-substituted `body'[e'/x]`, preserving full definitional equality in the unmodified `V1` kernel.
+  - If `body` is non-dependent on `x ≡ e` (no type, motive, cofibration, or path boundary inside `body` depends on `x` unfolding to `e`) and `x` is used `0` times, `≥ 2` times, or once under a binder that shadows a free local/dimension/unqualified-global name of `e'` (`wouldShadow`, Phase 11.2), emit the sharing- and capture-avoiding annotated beta-redex `((fun (x : A) => body') : Pi (_m : A) -> B) e'` with a fresh Pi binder `_m` (which `CoreIR` lowers directly to `IRExpr.letIn` with zero duplication!).
+  - Otherwise (unshadowed single use or dependent boundary/type), emit zeta-substituted `body'[e'/x]`, preserving full definitional equality in the unmodified `V1` kernel (or refusing with `NAME_CAPTURE` if a dependent use lands under a shadowing binder).
 
 ### 6.3 Surface `match` & Structural Recursion Compilation
 - Supported scrutinee types (`F1`–`F5`): `Empty`, `Bool`, `Nat`, `Sum A B`, `List A`, `S1`, `Susp A`, `Trunc A` (Swan's `Id` uses `idRec` directly or `by { rfl | sym | trans | ap }`; Set Quotients `Quot A R` use `quotRec` directly or `by { cases q; ... }`; Homotopy Pushouts `Pushout A B C f g` use `pushoutRec` directly or `by { cases x; ... }`).

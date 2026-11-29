@@ -66,6 +66,9 @@ def isNoImpHead : V2Expr → Bool
 def usesVarInDepPos (target : Nat) : ETm → Bool
   | .leaf _ | .lvar _ | .loop _ => false
   | .unOp _ a => usesVarInDepPos target a
+  | .binOp .app (.binOp .ann (.lam _ T b) (.pi _ _ T' R)) arg =>
+      T.countVar target > 0 || T'.countVar target > 0 || R.countVar (target + 1) > 0 ||
+      usesVarInDepPos (target + 1) b || usesVarInDepPos target arg
   | .binOp .ann t A => t.countVar target > 0 || A.countVar target > 0
   | .binOp _ a b => usesVarInDepPos target a || usesVarInDepPos target b
   | .pi _ _ A B | .sigma _ A B | .cPi _ A B | .cSigma _ A B =>
@@ -127,6 +130,202 @@ def usesVarInDepPos (target : Nat) : ETm → Bool
       M.countVar (target + 1) > 0 || usesVarInDepPos (target + 1) fl ||
       usesVarInDepPos (target + 1) fr || fg.countVar (target + 1) > 0 || usesVarInDepPos target sc
   | .emeta _ _ ts => ts.any (fun x => x.countVar target > 0)
+
+/-- Collect free dimension names (relative to `dctx` at binder depth `dDepth`) from an `EDim`. -/
+private def collectFreeDimNames (dctx : List Name) (dDepth : Nat) : EDim → List Name
+  | .var i =>
+      if i >= dDepth then
+        match dctx[i - dDepth]? with
+        | some nm => [nm]
+        | none => []
+      else []
+  | _ => []
+
+/-- Collect free dimension names from an `ECof`. -/
+private def collectFreeCofDimNames (dctx : List Name) (dDepth : Nat) : ECof → List Name
+  | .eq r s => collectFreeDimNames dctx dDepth r ++ collectFreeDimNames dctx dDepth s
+  | .or a b | .and a b =>
+      collectFreeCofDimNames dctx dDepth a ++ collectFreeCofDimNames dctx dDepth b
+  | .all a => collectFreeCofDimNames dctx (dDepth + 1) a
+
+/-- Collect `(freeTermNames, freeDimNames)` of an `ETm` relative to `(dctx, lctx)` at
+    binder depths `(dDepth, tDepth)`, including unqualified globals (which a nearer local
+    binder of the same name would capture in `etmToSExpr`). -/
+private def collectFreeNamesAux (dctx : List Name) (lctx : List LocalEntry)
+    (dDepth tDepth : Nat) : ETm → List Name × List Name :=
+  let merge (p q : List Name × List Name) : List Name × List Name := (p.1 ++ q.1, p.2 ++ q.2)
+  let rec go (dd td : Nat) : ETm → List Name × List Name
+    | .leaf (.gvar none nm _) => ([nm], [])
+    | .leaf _ => ([], [])
+    | .unOp _ a => go dd td a
+    | .binOp _ a b => merge (go dd td a) (go dd td b)
+    | .lvar idx =>
+        if idx >= td then
+          match lctx[idx - td]? with
+          | some e => ([e.name], [])
+          | none => ([], [])
+        else ([], [])
+    | .loop r => ([], collectFreeDimNames dctx dd r)
+    | .merid a r => merge (go dd td a) ([], collectFreeDimNames dctx dd r)
+    | .squash x y r => merge (merge (go dd td x) (go dd td y)) ([], collectFreeDimNames dctx dd r)
+    | .pi _ _ A B | .sigma _ A B | .cPi _ A B | .cSigma _ A B | .lam _ A B =>
+        merge (go dd td A) (go dd (td + 1) B)
+    | .pathP _ A a0 a1 | .cPathP _ A a0 a1 =>
+        merge (go (dd + 1) td A) (merge (go dd td a0) (go dd td a1))
+    | .id A a0 a1 | .cId A a0 a1 =>
+        merge (go dd td A) (merge (go dd td a0) (go dd td a1))
+    | .idIn φ p => merge ([], collectFreeCofDimNames dctx dd φ) (go dd td p)
+    | .quot A _ _ R | .cQuot A _ _ R => merge (go dd td A) (go dd (td + 2) R)
+    | .quotEq a0 a1 rel r =>
+        merge (merge (go dd td a0) (go dd td a1))
+          (merge (go dd td rel) ([], collectFreeDimNames dctx dd r))
+    | .quotTrunc x y p q r s =>
+        merge (merge (go dd td x) (go dd td y))
+          (merge (merge (go dd td p) (go dd td q))
+            ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd s))
+    | .pushout A B C f g | .cPushout A B C f g =>
+        merge (merge (go dd td A) (go dd td B))
+          (merge (go dd td C) (merge (go dd td f) (go dd td g)))
+    | .glueP f g c r =>
+        merge (merge (go dd td f) (go dd td g))
+          (merge (go dd td c) ([], collectFreeDimNames dctx dd r))
+    | .plam _ body => go (dd + 1) td body
+    | .papp p r => merge (go dd td p) ([], collectFreeDimNames dctx dd r)
+    | .split φ t ψ u =>
+        merge (merge ([], collectFreeCofDimNames dctx dd φ) (go dd td t))
+          (merge ([], collectFreeCofDimNames dctx dd ψ) (go dd td u))
+    | .glue φ T e B | .cGlue φ T e B | .unglue φ T e B =>
+        merge ([], collectFreeCofDimNames dctx dd φ)
+          (merge (go dd td T) (merge (go dd td e) (go dd td B)))
+    | .glueTm φ T e t B a =>
+        merge ([], collectFreeCofDimNames dctx dd φ)
+          (merge (merge (go dd td T) (go dd td e))
+            (merge (go dd td t) (merge (go dd td B) (go dd td a))))
+    | .com _ A r r' φ _ t b =>
+        merge (go (dd + 1) td A)
+          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r' ++
+                      collectFreeCofDimNames dctx dd φ)
+            (merge (go (dd + 1) td t) (go dd td b)))
+    | .fhcom A r r' φ _ t b | .hcom A r r' φ _ t b =>
+        merge (go dd td A)
+          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r' ++
+                      collectFreeCofDimNames dctx dd φ)
+            (merge (go (dd + 1) td t) (go dd td b)))
+    | .coe _ A r r' b | .coeSusp _ A r r' b | .coeTrunc _ A r r' b =>
+        merge (go (dd + 1) td A)
+          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
+    | .coeId _ A a0 a1 r r' b =>
+        merge (merge (go (dd + 1) td A) (merge (go (dd + 1) td a0) (go (dd + 1) td a1)))
+          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
+    | .coeQuot _ A _ _ R r r' b =>
+        merge (merge (go (dd + 1) td A) (go (dd + 1) (td + 2) R))
+          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
+    | .coePushout _ A B C f g r r' b =>
+        merge (merge (merge (go (dd + 1) td A) (go (dd + 1) td B))
+          (merge (go (dd + 1) td C) (merge (go (dd + 1) td f) (go (dd + 1) td g))))
+          (merge ([], collectFreeDimNames dctx dd r ++ collectFreeDimNames dctx dd r') (go dd td b))
+    | .emptyRec _ C u => merge (go dd (td + 1) C) (go dd td u)
+    | .boolRec _ C u u0 u1 =>
+        merge (merge (go dd (td + 1) C) (go dd td u)) (merge (go dd td u0) (go dd td u1))
+    | .natRec _ C z _ _ s u =>
+        merge (merge (go dd (td + 1) C) (go dd td z)) (merge (go dd (td + 2) s) (go dd td u))
+    | .sumRec _ C _ u0 _ v u =>
+        merge (merge (go dd (td + 1) C) (go dd (td + 1) u0)) (merge (go dd (td + 1) v) (go dd td u))
+    | .listRec _ C z _ _ _ c xs =>
+        merge (merge (go dd (td + 1) C) (go dd td z)) (merge (go dd (td + 3) c) (go dd td xs))
+    | .s1Rec _ C b _ l sc =>
+        merge (merge (go dd (td + 1) C) (go dd td b)) (merge (go (dd + 1) td l) (go dd td sc))
+    | .suspRec _ C nT sT _ _ m sc =>
+        merge (merge (go dd (td + 1) C) (merge (go dd td nT) (go dd td sT)))
+          (merge (go (dd + 1) (td + 1) m) (go dd td sc))
+    | .truncRec _ C _ f sq sc =>
+        merge (merge (go dd (td + 1) C) (go dd (td + 1) f)) (merge (go dd td sq) (go dd td sc))
+    | .idRec _ _ C A a0 d e =>
+        merge (merge (go dd (td + 2) C) (merge (go dd td A) (go dd td a0)))
+          (merge (go dd td d) (go dd td e))
+    | .quotRec _ C _ f eq tr sc =>
+        merge (merge (go dd (td + 1) C) (go dd (td + 1) f))
+          (merge (go dd td eq) (merge (go dd td tr) (go dd td sc)))
+    | .pushoutRec _ M _ fl _ fr _ _ fg sc =>
+        merge (merge (go dd (td + 1) M) (merge (go dd (td + 1) fl) (go dd (td + 1) fr)))
+          (merge (go (dd + 1) (td + 1) fg) (go dd td sc))
+    | .emeta _ ds ts =>
+        let dNms := ds.foldl (fun acc r => acc ++ collectFreeDimNames dctx dd r) []
+        ts.foldl (fun acc x => merge acc (go dd td x)) ([], dNms)
+  go dDepth tDepth
+
+/-- True iff `.lvar target` occurs inside `t` under a term binder in `shadowT` or a
+    dimension binder in `shadowD` (so zeta-substituting a RHS with those free names would
+    trigger `NAME_CAPTURE` in `etmToSExpr`). -/
+private def usesVarUnderShadow (target : Nat) (shadowT shadowD : List Name)
+    (inShadow : Bool) : ETm → Bool :=
+  let hasT (n : Name) : Bool := shadowT.any (fun s => nameEq s n)
+  let hasD (n : Name) : Bool := shadowD.any (fun s => nameEq s n)
+  let rec go (tgt : Nat) (sh : Bool) : ETm → Bool
+    | .leaf _ | .loop _ => false
+    | .lvar idx => sh && idx == tgt
+    | .unOp _ a | .merid a _ | .idIn _ a | .papp a _ => go tgt sh a
+    | .binOp _ a b | .squash a b _ | .split _ a _ b => go tgt sh a || go tgt sh b
+    | .pi _ x A B | .sigma x A B | .cPi x A B | .cSigma x A B | .lam x A B =>
+        go tgt sh A || go (tgt + 1) (sh || hasT x) B
+    | .pathP i A a0 a1 | .cPathP i A a0 a1 =>
+        go tgt (sh || hasD i) A || go tgt sh a0 || go tgt sh a1
+    | .id A a0 a1 | .cId A a0 a1 | .quotEq A a0 a1 _ | .glueP A a0 a1 _
+    | .glue _ A a0 a1 | .cGlue _ A a0 a1 | .unglue _ A a0 a1 =>
+        go tgt sh A || go tgt sh a0 || go tgt sh a1
+    | .quot A x y R | .cQuot A x y R =>
+        go tgt sh A || go (tgt + 2) (sh || hasT x || hasT y) R
+    | .quotTrunc x y p q _ _ =>
+        go tgt sh x || go tgt sh y || go tgt sh p || go tgt sh q
+    | .pushout A B C f g | .cPushout A B C f g | .glueTm _ A B C f g =>
+        go tgt sh A || go tgt sh B || go tgt sh C || go tgt sh f || go tgt sh g
+    | .plam i body => go tgt (sh || hasD i) body
+    | .com i A _ _ _ j t b =>
+        go tgt (sh || hasD i) A || go tgt (sh || hasD j) t || go tgt sh b
+    | .fhcom A _ _ _ j t b | .hcom A _ _ _ j t b =>
+        go tgt sh A || go tgt (sh || hasD j) t || go tgt sh b
+    | .coe i A _ _ b | .coeSusp i A _ _ b | .coeTrunc i A _ _ b =>
+        go tgt (sh || hasD i) A || go tgt sh b
+    | .coeId i A a0 a1 _ _ b =>
+        let shI := sh || hasD i
+        go tgt shI A || go tgt shI a0 || go tgt shI a1 || go tgt sh b
+    | .coeQuot i A x y R _ _ b =>
+        let shI := sh || hasD i
+        go tgt shI A || go (tgt + 2) (shI || hasT x || hasT y) R || go tgt sh b
+    | .coePushout i A B C f g _ _ b =>
+        let shI := sh || hasD i
+        go tgt shI A || go tgt shI B || go tgt shI C || go tgt shI f || go tgt shI g || go tgt sh b
+    | .emptyRec x C u => go (tgt + 1) (sh || hasT x) C || go tgt sh u
+    | .boolRec x C u u0 u1 =>
+        go (tgt + 1) (sh || hasT x) C || go tgt sh u || go tgt sh u0 || go tgt sh u1
+    | .natRec x C z k r s u =>
+        go (tgt + 1) (sh || hasT x) C || go tgt sh z ||
+        go (tgt + 2) (sh || hasT k || hasT r) s || go tgt sh u
+    | .sumRec x C a u0 b v u =>
+        go (tgt + 1) (sh || hasT x) C || go (tgt + 1) (sh || hasT a) u0 ||
+        go (tgt + 1) (sh || hasT b) v || go tgt sh u
+    | .listRec x C z h t r c xs =>
+        go (tgt + 1) (sh || hasT x) C || go tgt sh z ||
+        go (tgt + 3) (sh || hasT h || hasT t || hasT r) c || go tgt sh xs
+    | .s1Rec x C b i l sc =>
+        go (tgt + 1) (sh || hasT x) C || go tgt sh b || go tgt (sh || hasD i) l || go tgt sh sc
+    | .suspRec x C nT sT a i m sc =>
+        go (tgt + 1) (sh || hasT x) C || go tgt sh nT || go tgt sh sT ||
+        go (tgt + 1) (sh || hasT a || hasD i) m || go tgt sh sc
+    | .truncRec x C a f sq sc =>
+        go (tgt + 1) (sh || hasT x) C || go (tgt + 1) (sh || hasT a) f ||
+        go tgt sh sq || go tgt sh sc
+    | .idRec y p C A a0 d e =>
+        go (tgt + 2) (sh || hasT y || hasT p) C || go tgt sh A || go tgt sh a0 ||
+        go tgt sh d || go tgt sh e
+    | .quotRec x C a f eq tr sc =>
+        go (tgt + 1) (sh || hasT x) C || go (tgt + 1) (sh || hasT a) f ||
+        go tgt sh eq || go tgt sh tr || go tgt sh sc
+    | .pushoutRec x M a fl b fr c i fg sc =>
+        go (tgt + 1) (sh || hasT x) M || go (tgt + 1) (sh || hasT a) fl ||
+        go (tgt + 1) (sh || hasT b) fr || go (tgt + 1) (sh || hasT c || hasD i) fg || go tgt sh sc
+    | .emeta _ _ ts => ts.any (go tgt sh)
+  go target inShadow
 
 /-- True iff `t` is an unsolved type metavariable (`?m` or `El ?m`) waiting to be refined by a constructor. -/
 def isUnsolvedTypeMeta : ETm → Bool
@@ -1681,7 +1880,8 @@ mutual
                     | .ok chain => do
                         let (st2, tmOut, tyOut) ← applyStructProjChain env dctx Φ lctx chain st1 e' eTyFolded
                         fin st2 tmOut tyOut
-        -- Dual `let` lowering: annotated sharing beta-redex (non-dep & used >= 2) vs. zeta-expansion
+        -- Dual `let` lowering: annotated sharing/capture-avoiding beta-redex (non-dep &
+        -- used 0, >= 2, or under a binder shadowing a free name of the RHS) vs. zeta-expansion
         | .letIn x ty? eVal body => do
             let (st1, eVal', A') ←
               match ty? with
@@ -1707,8 +1907,17 @@ mutual
             let retTy := expected?.getD (bodyTy.tsubst1 0 eVal')
             let uses := body'.countVar 0
             let usesInTy := bodyTy.countVar 0
-            if (uses >= 2 || uses == 0) && usesInTy == 0 && !usesVarInDepPos 0 body' then
-              .ok (st2, .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit x A' bodyTy)) eVal', retTy)
+            let canBeta := usesInTy == 0 && !usesVarInDepPos 0 body'
+            let wouldShadow :=
+              if uses == 1 && canBeta then
+                let eValZ := match zonk env.fuel st2 eVal' with | .ok z => z | .outOfFuel => eVal'
+                let (valFreeT, valFreeD) := collectFreeNamesAux dctx lctx 0 0 eValZ
+                if valFreeT.isEmpty && valFreeD.isEmpty then false
+                else usesVarUnderShadow 0 valFreeT valFreeD false body'
+              else false
+            if (uses >= 2 || uses == 0 || wouldShadow) && canBeta then
+              let piNm := pickFreshGenName freshMotiveName lctx env.globals [env.decl]
+              .ok (st2, .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal', retTy)
             else
               let substVal := if ty?.isSome then .binOp .ann eVal' A' else eVal'
               .ok (st2, body'.tsubst1 0 substVal, retTy)
