@@ -182,7 +182,7 @@ private def deriveFallbackModName (file : System.FilePath) : ModulePath :=
     (wrapping verified `Feijoa.CLI.resolveImport`, shared with `feijoa lsp` and `feijoa resolve`). -/
 private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs : List System.FilePath)
     (maxImports : Nat) :
-    IO (Except Diagnostic (ModulePath × (ModulePath → Option String))) := do
+    IO (Except Diagnostic (ModulePath × (ModulePath → Option String) × List (ModulePath × String))) := do
   if !(← file.pathExists) then
     return .error (ioDiag s!"file not found: '{file}'")
   let content ←
@@ -202,7 +202,9 @@ private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs 
   | .ok loaded =>
       let filesMap : ModulePath → Option String := fun k =>
         (loaded.find? (fun p => p.1 == k)).map (fun p => p.2.2)
-      return .ok (rootPath, filesMap)
+      let sources : List (ModulePath × String) :=
+        loaded.map fun p => (p.1, (uriToFilePath p.2.1).toString)
+      return .ok (rootPath, filesMap, sources)
 
 private def moduleOutputRelPath (baseDir : System.FilePath) (modName : ModName) :
     Except String System.FilePath := do
@@ -232,7 +234,8 @@ private def writeEmittedV1DirIO (dir : System.FilePath) (mods : List SModule) :
           return .error s!"failed to write emitted V1 module '{outPath}': {e}"
   return .ok ()
 
-private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath) (report : CheckCharReport) :
+private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
+    (sources : List (ModulePath × String)) (report : CheckCharReport) :
     IO UInt32 := do
   if let some outDir := cfg.emitV1Dir then
     match ← writeEmittedV1DirIO outDir report.modules with
@@ -246,7 +249,7 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath) (report :
         | some m => IO.print (V2.prettySModule m)
         | none => pure ()
   else if cfg.json then
-    IO.println (renderCheckReportJson report)
+    IO.println (renderCheckReportJson report sources)
   else
     IO.println (renderCheckReportHuman report)
   return 0
@@ -261,7 +264,8 @@ private def writeCacheBestEffort (cfg : CheckArgs) (cacheDir : System.FilePath)
   | .error msg => let _ ← emitDiag cfg.json (cacheWriteWarning msg)
 
 private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
-    (rootPath : ModulePath) (filesMap : ModulePath → Option String) : IO UInt32 := do
+    (rootPath : ModulePath) (filesMap : ModulePath → Option String)
+    (sources : List (ModulePath × String)) : IO UInt32 := do
   match V2.loadV2ModuleGraph (cfg.fuel + 64) (filesToCharMap filesMap) (pathToModName rootPath) with
   | .error ferr => emitDiag cfg.json (diagnosticOfFrontErr ferr)
   | .ok v2Mods =>
@@ -278,16 +282,16 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
         | .ok report =>
             let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
             writeCacheBestEffort cfg cacheDir arts
-            emitCheckSuccess cfg rootPath report.v1Report
+            emitCheckSuccess cfg rootPath sources report.v1Report
       else
         match checkV2FilesWithHintsStrict filesMap res.lookupHint rootPath cfg.fuel with
         | .ok report =>
             if res.missMods.isEmpty then
-              emitCheckSuccess cfg rootPath report.v1Report
+              emitCheckSuccess cfg rootPath sources report.v1Report
             else
               let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
               writeCacheBestEffort cfg cacheDir arts
-              emitCheckSuccess cfg rootPath report.v1Report
+              emitCheckSuccess cfg rootPath sources report.v1Report
         | .error ferr =>
             if cfg.strictCache then
               let inner := diagnosticOfV2FrontErr ferr
@@ -325,7 +329,7 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
               | .ok report =>
                   let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
                   writeCacheBestEffort cfg cacheDir arts
-                  emitCheckSuccess cfg rootPath report.v1Report
+                  emitCheckSuccess cfg rootPath sources report.v1Report
 
 private def runCheck (args : List String) : IO UInt32 := do
   match parseCheckArgs {} args with
@@ -353,11 +357,11 @@ private def runCheck (args : List String) : IO UInt32 := do
       | some file =>
           match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
-          | .ok (rootPath, filesMap) =>
+          | .ok (rootPath, filesMap, sources) =>
               if cfg.v1Strict then
                 match checkFiles filesMap rootPath cfg.fuel with
                 | .error ferr => emitDiag cfg.json (diagnosticOfFrontErr ferr)
-                | .ok report => emitCheckSuccess cfg rootPath report
+                | .ok report => emitCheckSuccess cfg rootPath sources report
               else if cfg.goals then
                 match inspectV2FileGoals filesMap rootPath cfg.fuel with
                 | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
@@ -365,7 +369,7 @@ private def runCheck (args : List String) : IO UInt32 := do
                     if gs.isEmpty then
                       match checkV2Files filesMap rootPath cfg.fuel with
                       | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
-                      | .ok report => emitCheckSuccess cfg rootPath report.v1Report
+                      | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
                     else do
                       if cfg.json then
                         IO.println (renderGoalsJson gs)
@@ -374,11 +378,11 @@ private def runCheck (args : List String) : IO UInt32 := do
                       return 1
               else
                 match cfg.cacheDir with
-                | some cdir => runCheckWithCache cfg cdir rootPath filesMap
+                | some cdir => runCheckWithCache cfg cdir rootPath filesMap sources
                 | none =>
                     match checkV2Files filesMap rootPath cfg.fuel with
                     | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
-                    | .ok report => emitCheckSuccess cfg rootPath report.v1Report
+                    | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
 
 private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
     (leanSource : String) (assumptions : List String) (hasErasedInputPreconds : Bool) : IO UInt32 := do
@@ -408,7 +412,7 @@ private def runExtract (args : List String) : IO UInt32 := do
       | some file, some entry =>
           match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
-          | .ok (rootPath, filesMap) =>
+          | .ok (rootPath, filesMap, _) =>
               if cfg.v1Strict then
                 match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
                 | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
