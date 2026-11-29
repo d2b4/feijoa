@@ -1535,8 +1535,18 @@ for path, (stage, code) in zip(sys.argv[1:], expected):
     assert d["status"] == "error" and d["stage"] == stage and d["code"] == code, (path, stage, code, d)
 PY
 
-echo "  -> Testing F-4 standalone prelude parity & invalid UTF-8 stdin error handling"
-# Mechanical parity test: instantiate live `Feijoa.Extract.standaloneRuntimePrelude` in a sibling
+echo "  -> Testing F-4 standalone Runtime.lean zero-import build, verbatim embedding, prelude parity & invalid UTF-8 stdin"
+# 1. Verify Feijoa/Extract/Runtime.lean stays strictly zero-import (compiles with LEAN_PATH unset).
+(unset LEAN_PATH LEAN_SRC_PATH && lean Feijoa/Extract/Runtime.lean)
+# 2. Verify EmitLean.standaloneRuntimePrelude embeds Feijoa/Extract/Runtime.lean byte-for-byte.
+run_lean --stdin <<'LEAN'
+import Feijoa.Extract.EmitLean
+#eval do
+  let disk ← IO.FS.readFile "Feijoa/Extract/Runtime.lean"
+  if Feijoa.Extract.standaloneRuntimePrelude != disk ++ "\n" then
+    throw (IO.userError "standaloneRuntimePrelude drifted from Feijoa/Extract/Runtime.lean")
+LEAN
+# 3. Mechanical parity test: instantiate live `Feijoa.Extract.standaloneRuntimePrelude` in a sibling
 # namespace and check equality against verified `Feijoa.Extract.{CoreIR, Codec}` across all 6 DataTys.
 run_lean --stdin > "$scratch/PreludeParity.lean" <<'LEAN'
 import Feijoa.Extract.EmitLean

@@ -28,6 +28,12 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-29 — Phase 11.1: Stage 3 `EmitLean.lean` TCB Reduction (`Feijoa/Extract/Runtime.lean`)
+
+- **Problem:** `Feijoa/Extract/EmitLean.lean` carried a ~180-line hand-duplicated string copy (`standaloneRuntimePrelude`) of the runtime types, tail-recursive fold combinators (`natFoldHost`/`listFoldHost`), and strict JSON boundary codec from `CoreIR.lean` and `Codec.lean`, creating a drift hazard outside Lean's proof boundary.
+- **Solution (static single-source-of-truth):** Extracted all zero-import runtime definitions into `Feijoa/Extract/Runtime.lean` (zero `import`s; compiles standalone under `unset LEAN_PATH LEAN_SRC_PATH && lean Feijoa/Extract/Runtime.lean`). `Feijoa/Extract/CoreIR.lean` and `Feijoa/Extract/Codec.lean` import `Feijoa.Extract.Runtime` and prove every fold and unbounded JSON round-trip theorem directly about it (all `144/144` `Feijoa/Audit.lean` pins and axioms unchanged). `Feijoa/Extract/EmitLean.lean` imports `Feijoa.Extract.Runtime` (so Lake tracks rebuilds) and sets `standaloneRuntimePrelude := (include_str "Runtime.lean") ++ "\n"`, deleting ~180 lines of duplicated string code and making prelude drift impossible by construction.
+- **Verification & `--verify-replay` evaluation:** Strengthened `tests/extraction.sh` to assert standalone zero-import compilation of `Runtime.lean` and byte-for-byte identity with `standaloneRuntimePrelude` alongside sibling-namespace `PreludeParity`. Evaluated an optional kernel source-replay `--verify-replay` check and intentionally omitted it: Lean's uncompiled kernel reducer takes seconds even on 2-declaration `NatAdd.fj` and minutes on multi-module cubical libraries (Issue #54), whereas `--verify` (`exported_matches_ir := rfl`) checks the printed Lean term against `CoreIR` in milliseconds.
+
 ### 2026-11-29 — Milestone `M10.4b` & Phase 10 Exit Gate Concluded: `F6b` Homotopy Pushouts Front End (`Pushout A B C f g`)
 
 - **What landed across `V1`, `V2`, `CLI`, `LSP`, examples, and tests (0 kernel changes, `144/144` audited pins intact):**
