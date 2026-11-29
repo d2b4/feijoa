@@ -22,8 +22,7 @@ For every module the gate checks a provenance header, a unique module name, exac
 - A module's name is its path under `lib/`: `lib/Numbers/NatArithmetic.fj` declares `module Numbers.NatArithmetic`. Check a file with `feijoa check --root lib <file>`; files elsewhere that import library modules add `--root lib` (`--root` repeats, and two roots offering one module are refused with `AMBIGUOUS_MODULE`).
 - A segment of a module name cannot be a keyword of the language. `Pilot.Nat` does not parse (`Nat` is a type former), so a Quince file `Nat.v` needs another name here; record the rename in the ledger row.
 - Identifiers cannot contain `'`: a Rocq name `x'` becomes `x_prime` (`ineq_sub'` is `ineq_sub_prime`). Rocq's `n > m` is written `lt m n`. Other renames are recorded in the ledger row.
-- Recursion that changes a trailing argument names that argument in a `Pi` after the colon (`(n : Nat) : Pi (m : Nat) -> ...` instead of `(n m : Nat) : ...`; defect `D15`). The kernel-level statement is the same.
-- A hypothesis that a case split must refine is taken by a helper after the split variable, and the statement as Quince writes it is then one line that calls the helper.
+- A hypothesis that a case split must refine is taken after the split variable (either in a `Pi` after the colon or in a helper), and the statement as Quince writes it is then one line that calls the helper when needed.
 - An instance argument (`` `{IsSurjection f} ``, `` `{DecidablePaths X} ``) is an explicit argument in the same position, and a class is a definition (ADR-19). A `Context` of an axiom that Feijoa proves (`Funext`) is dropped; the ledger row says so.
 - A `Section`'s variables are written on each declaration that uses them, as Rocq adds them when the section closes (sections are `M10.3s`); a variable that no argument determines is passed with `@` at the uses.
 - Rocq's `Type` is `U u`, with one universe parameter per independent `Type` of the original. `~ A` is `A -> Empty`, `merely` is `Trunc` and `tr` is `inTrunc` ([Foundations/Truncation.fj](Foundations/Truncation.fj)).
@@ -58,5 +57,5 @@ These rules shape the commits a pull request is developed and reviewed in:
 - A commit to `lib/` touches no file under `Feijoa/` or `Main.lean`. A front-end fix that a port needs is a separate commit under Feijoa's own rules ([AGENTS.md](../AGENTS.md)), with its own tests, and `scripts/verify.sh` before it.
 
 When it lands, a pull request may be squashed into one commit on `main` (the owner's choice for PR #1, 2026-11-27); its review history stays on the pull request. Documents therefore do not cite a pull request's intermediate commits by hash.
-- Open defects to work around rather than fix in passing: `D13` (`a = b` as the value of a type-valued definition; write `Path X a b`), `D14` (`fst p x` needs parentheses: `(fst p) x`), `D15` (above) and `D16` (name a pair or a function applied inside the domain of a function-type code). (`D17` was closed in `M10.0d`.)
+- Pilot defects `D13`–`D17` and `D19` are all closed (see [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects)); if a new port hits an open defect, record it there and work around it rather than mixing front-end fixes into a `lib/` commit.
 - License notices of upstream sources that `lib/` files derive from are kept verbatim in [licenses/](licenses/).
