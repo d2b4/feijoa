@@ -406,9 +406,7 @@ def IRExpr.eval {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → EnvIR Γ → A.den
   | .inl a, ρ => .inl (a.eval ρ)
   | .inr b, ρ => .inr (b.eval ρ)
   | .sumCase u v s, ρ =>
-      match s.eval ρ with
-      | .inl a => u.eval (a, ρ)
-      | .inr b => v.eval (b, ρ)
+      Sum.casesOn (s.eval ρ) (fun a => u.eval (a, ρ)) (fun b => v.eval (b, ρ))
   | .nil, _ => []
   | .cons h t, ρ => h.eval ρ :: t.eval ρ
   | .listCase z c xs, ρ => List.casesOn (xs.eval ρ) (z.eval ρ) (fun h t => c.eval (t, h, ρ))

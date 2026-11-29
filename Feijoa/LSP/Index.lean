@@ -541,7 +541,13 @@ private def keywordCompletions : List LspCompletionItem :=
     { label := "idRec", kind := 14, detail := "strict J eliminator for `Id`" },
     { label := "Glue", kind := 14, detail := "cubical Glue type (univalence)" },
     { label := "Susp", kind := 14, detail := "parameterized suspension HIT" },
-    { label := "Trunc", kind := 14, detail := "propositional truncation HIT" }
+    { label := "Trunc", kind := 14, detail := "propositional truncation HIT" },
+    { label := "Quot", kind := 14, detail := "set quotient HIT (`Quot A (x y. R)`)" },
+    { label := "quotIn", kind := 14, detail := "quotient point constructor (`quotIn a`)" },
+    { label := "quotEq", kind := 14, detail := "quotient relation path (`quotEq a0 a1 rel r`)" },
+    { label := "quotTrunc", kind := 14, detail := "quotient h-set truncation square (`quotTrunc x y p q r s`)" },
+    { label := "quotRec", kind := 14, detail := "set quotient eliminator (`quotRec (x. C) (a. f) eq tr sc`)" },
+    { label := "coeQuot", kind := 14, detail := "set quotient coercion (`coeQuot (i. A, (x y. R)) r r' b`)" }
   ]
 
 def computeCompletion (src : String) (localDecls : List DeclEntry)

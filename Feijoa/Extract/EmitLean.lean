@@ -146,12 +146,12 @@ def emitIRExpr (depth : Nat) (names : List String) {Γ : List IRTy} {A : IRTy} :
       s!"((Sum.inl {emitIRExpr depth names a}) : Sum {emitIRTy A0} {emitIRTy B0})"
   | @IRExpr.inr _ A0 B0 b =>
       s!"((Sum.inr {emitIRExpr depth names b}) : Sum {emitIRTy A0} {emitIRTy B0})"
-  | .sumCase u v s =>
+  | @IRExpr.sumCase _ A0 B0 _ u v s =>
       let vx := s!"_v{depth}"
       let es := emitIRExpr depth names s
       let eu := emitIRExpr (depth + 1) (vx :: names) u
       let ev := emitIRExpr (depth + 1) (vx :: names) v
-      s!"(match {es} with | Sum.inl {vx} => {eu} | Sum.inr {vx} => {ev})"
+      s!"(Sum.casesOn {es} (fun ({vx} : {emitIRTy A0}) => {eu}) (fun ({vx} : {emitIRTy B0}) => {ev}))"
   | @IRExpr.nil _ A0 =>
       s!"(([] : List {emitIRTy A0}))"
   | .cons h t =>

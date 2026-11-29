@@ -523,6 +523,37 @@ mutual
         BindingPreserved rec? d2 d1 t2 t1 a0 a0' →
         BindingPreserved rec? d2 d1 t2 t1 a1 a1' →
         BindingPreserved rec? d2 d1 t2 t1 (.cId a a0 a1) (.cId a' a0' a1')
+    | quot {rec? d2 d1 t2 t1 A x y R A' R'} :
+        BindingPreserved rec? d2 d1 t2 t1 A A' →
+        BindingPreserved rec? d2 d1
+          ((y, .binder (t2.length + 1)) :: (x, .binder t2.length) :: t2)
+          ((y, .shared (t2.length + 1)) :: (x, .shared t2.length) :: t1) R R' →
+        BindingPreserved rec? d2 d1 t2 t1 (.quot A x y R) (.quot A' x y R')
+    | quotCode {rec? d2 d1 t2 t1 A x y R a r} :
+        BindingPreserved rec? d2 d1 t2 t1 A a →
+        BindingPreserved rec? d2 d1
+          ((y, .binder (t2.length + 1)) :: (x, .binder t2.length) :: t2)
+          ((y, .shared (t2.length + 1)) :: (x, .shared t2.length) :: t1) R r →
+        BindingPreserved rec? d2 d1 t2 t1 (.quot A x y R) (.cQuot a x y r)
+    | cQuot {rec? d2 d1 t2 t1 a x y r a' r'} :
+        BindingPreserved rec? d2 d1 t2 t1 a a' →
+        BindingPreserved rec? d2 d1
+          ((y, .binder (t2.length + 1)) :: (x, .binder t2.length) :: t2)
+          ((y, .shared (t2.length + 1)) :: (x, .shared t2.length) :: t1) r r' →
+        BindingPreserved rec? d2 d1 t2 t1 (.cQuot a x y r) (.cQuot a' x y r')
+    | quotEq {rec? d2 d1 t2 t1 a0 a1 rel r a0' a1' rel'} :
+        DimAligned d2 d1 r →
+        BindingPreserved rec? d2 d1 t2 t1 a0 a0' →
+        BindingPreserved rec? d2 d1 t2 t1 a1 a1' →
+        BindingPreserved rec? d2 d1 t2 t1 rel rel' →
+        BindingPreserved rec? d2 d1 t2 t1 (.quotEq a0 a1 rel r) (.quotEq a0' a1' rel' r)
+    | quotTrunc {rec? d2 d1 t2 t1 x y p q r s x' y' p' q'} :
+        DimAligned d2 d1 r → DimAligned d2 d1 s →
+        BindingPreserved rec? d2 d1 t2 t1 x x' →
+        BindingPreserved rec? d2 d1 t2 t1 y y' →
+        BindingPreserved rec? d2 d1 t2 t1 p p' →
+        BindingPreserved rec? d2 d1 t2 t1 q q' →
+        BindingPreserved rec? d2 d1 t2 t1 (.quotTrunc x y p q r s) (.quotTrunc x' y' p' q' r s)
     -- One-sided `V1` binders: the body is checked under `(x, .v1Only) :: t1` / `(i, .v1Only) :: d1`
     | arrow {rec? d2 d1 t2 t1 A B x A' B'} :
         BindingPreserved rec? d2 d1 t2 t1 A A' →
@@ -635,6 +666,14 @@ mutual
         BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 a1 a1' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
         BindingPreserved rec? d2 d1 t2 t1 (.coeId i A a0 a1 r r' b) (.coeId i A' a0' a1' r r' b')
+    | coeQuot {rec? d2 d1 t2 t1 i A x y R r r' b A' R' b'} :
+        DimAligned d2 d1 r → DimAligned d2 d1 r' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 A A' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1)
+          ((y, .binder (t2.length + 1)) :: (x, .binder t2.length) :: t2)
+          ((y, .shared (t2.length + 1)) :: (x, .shared t2.length) :: t1) R R' →
+        BindingPreserved rec? d2 d1 t2 t1 b b' →
+        BindingPreserved rec? d2 d1 t2 t1 (.coeQuot i A x y R r r' b) (.coeQuot i A' x y R' r r' b')
     | hcom {rec? d2 d1 t2 t1 A r r' φ φ' j t b A' t' b'} :
         DimAligned d2 d1 r → DimAligned d2 d1 r' → CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 A A' →
@@ -703,6 +742,13 @@ mutual
         BindingPreserved rec? d2 d1 t2 t1 d d' →
         BindingPreserved rec? d2 d1 t2 t1 e e' →
         BindingPreserved rec? d2 d1 t2 t1 (.idRec y p C A a0 d e) (.idRec y p C' A' a0' d' e')
+    | quotRec {rec? d2 d1 t2 t1 m? a f eq tr sc x C' f' eq' tr' sc'} :
+        MotiveBindingPreserved rec? d2 d1 t2 t1 m? x C' →
+        BindingPreserved rec? d2 d1 ((a, .binder t2.length) :: t2) ((a, .shared t2.length) :: t1) f f' →
+        BindingPreserved rec? d2 d1 t2 t1 eq eq' →
+        BindingPreserved rec? d2 d1 t2 t1 tr tr' →
+        BindingPreserved rec? d2 d1 t2 t1 sc sc' →
+        BindingPreserved rec? d2 d1 t2 t1 (.quotRec m? a f eq tr sc) (.quotRec x C' a f' eq' tr' sc')
     -- Dual `let` & surface `match`
     | letBeta {rec? d2 d1 t2 t1 x ty? e body A' body' e'} :
         OptBindingPreserved rec? d2 d1 t2 t1 ty? A' →

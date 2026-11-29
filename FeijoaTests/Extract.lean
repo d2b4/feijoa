@@ -337,4 +337,17 @@ example {out : ExtractV2FileOutput}
   exact ⟨hSigWf, hSigEq, fun n =>
     hAll (n, ()) (.cons (reifyNat n) .nil) ⟨Rep.reifyNat n, trivial⟩⟩
 
+/-- Regression: `IRExpr.sumCase` uses `Sum.casesOn` in both `IRExpr.eval` and `emitIRExpr`
+    so `--verify` files with `sumCase` under binders check `exported = IRExpr.eval exportedIR ()`
+    by `rfl` without auxiliary-matcher mismatch. -/
+example :
+    (fun (s : Sum Nat Nat) => Sum.casesOn s (fun (x : Nat) => x) (fun (x : Nat) => Nat.succ x)) =
+    IRExpr.eval
+      (IRExpr.lam (Γ := []) (.sumCase (.var .here) (.succ (.var .here)) (.var .here))) () :=
+  rfl
+
+#guard emitIRExpr 0 [] (IRExpr.lam (Γ := []) (A := .sum .nat .nat)
+    (.sumCase (.var .here) (.succ (.var .here)) (.var .here))) ==
+  "(fun (_v0 : (Sum Nat Nat)) => (Sum.casesOn _v0 (fun (_v1 : Nat) => _v1) (fun (_v1 : Nat) => (Nat.succ _v1))))"
+
 end Feijoa.Extract.Tests

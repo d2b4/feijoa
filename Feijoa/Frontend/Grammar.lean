@@ -496,6 +496,54 @@ mutual
         ParsesDim ts4 r ts5 → ParsesDim ts5 r' ts6 →
         ParsesAtom ts6 b rem →
         ParsesExpr (tKw :: tLp :: tId1 :: tDot1 :: ts1) (.coeId i A a0 a1 r r' b) rem
+    | quot {tKw tLp tX tY tDot tRp : Tok} {ts1 ts2 rem : List Tok}
+        {x y : Name} {A R : SExpr} :
+        tKw.kind = .kwQuot →
+        ParsesAtom ts1 A (tLp :: tX :: tY :: tDot :: ts2) →
+        tLp.kind = .lparen → tX.kind = .ident x → tY.kind = .ident y → tDot.kind = .dot →
+        ParsesExpr ts2 R (tRp :: rem) → tRp.kind = .rparen →
+        ParsesExpr (tKw :: ts1) (.quot A x y R) rem
+    | cQuot {tKw tLp tX tY tDot tRp : Tok} {ts1 ts2 rem : List Tok}
+        {x y : Name} {a r : SExpr} :
+        tKw.kind = .kwCQuot →
+        ParsesAtom ts1 a (tLp :: tX :: tY :: tDot :: ts2) →
+        tLp.kind = .lparen → tX.kind = .ident x → tY.kind = .ident y → tDot.kind = .dot →
+        ParsesExpr ts2 r (tRp :: rem) → tRp.kind = .rparen →
+        ParsesExpr (tKw :: ts1) (.cQuot a x y r) rem
+    | quotIn {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwQuotIn → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.quotIn a) rem
+    | quotEq {tKw : Tok} {ts1 ts2 ts3 ts4 rem : List Tok} {a0 a1 rel : SExpr} {r : SDim} :
+        tKw.kind = .kwQuotEq →
+        ParsesAtom ts1 a0 ts2 → ParsesAtom ts2 a1 ts3 → ParsesAtom ts3 rel ts4 →
+        ParsesDim ts4 r rem →
+        ParsesExpr (tKw :: ts1) (.quotEq a0 a1 rel r) rem
+    | quotTrunc {tKw : Tok} {ts1 ts2 ts3 ts4 ts5 ts6 rem : List Tok}
+        {x y p q : SExpr} {r s : SDim} :
+        tKw.kind = .kwQuotTrunc →
+        ParsesAtom ts1 x ts2 → ParsesAtom ts2 y ts3 →
+        ParsesAtom ts3 p ts4 → ParsesAtom ts4 q ts5 →
+        ParsesDim ts5 r ts6 → ParsesDim ts6 s rem →
+        ParsesExpr (tKw :: ts1) (.quotTrunc x y p q r s) rem
+    | quotRec {tKw tLp1 tId1 tDot1 tRp1 tLp2 tA tDot2 tRp2 : Tok}
+        {ts1 ts2 ts3 ts4 ts5 rem : List Tok}
+        {x a : Name} {C f eq tr scrut : SExpr} :
+        tKw.kind = .kwQuotRec → tLp1.kind = .lparen → tId1.kind = .ident x → tDot1.kind = .dot →
+        ParsesExpr ts1 C (tRp1 :: tLp2 :: tA :: tDot2 :: ts2) → tRp1.kind = .rparen →
+        tLp2.kind = .lparen → tA.kind = .ident a → tDot2.kind = .dot →
+        ParsesExpr ts2 f (tRp2 :: ts3) → tRp2.kind = .rparen →
+        ParsesAtom ts3 eq ts4 → ParsesAtom ts4 tr ts5 → ParsesAtom ts5 scrut rem →
+        ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.quotRec x C a f eq tr scrut) rem
+    | coeQuot {tKw tLp1 tId1 tDot1 tC1 tLp2 tX tY tDot2 tRp2 tRp1 : Tok}
+        {ts1 ts2 ts3 ts4 ts5 rem : List Tok}
+        {i x y : Name} {A R b : SExpr} {r r' : SDim} :
+        tKw.kind = .kwCoeQuot → tLp1.kind = .lparen → tId1.kind = .ident i → tDot1.kind = .dot →
+        ParsesExpr ts1 A (tC1 :: tLp2 :: tX :: tY :: tDot2 :: ts2) → tC1.kind = .comma →
+        tLp2.kind = .lparen → tX.kind = .ident x → tY.kind = .ident y → tDot2.kind = .dot →
+        ParsesExpr ts2 R (tRp2 :: tRp1 :: ts3) → tRp2.kind = .rparen → tRp1.kind = .rparen →
+        ParsesDim ts3 r ts4 → ParsesDim ts4 r' ts5 →
+        ParsesAtom ts5 b rem →
+        ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.coeQuot i A x y R r r' b) rem
     | app {ts rem : List Tok} {e : SExpr} :
         ParsesApp ts e rem → ParsesExpr ts e rem
 

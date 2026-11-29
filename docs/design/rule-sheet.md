@@ -525,11 +525,11 @@ Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR
 
 ## 8. Fragment `F6`: Set Quotients (`Quot A R`) and Homotopy Pushouts (`Pushout A B C f g`)
 
-> **Status: planned, not implemented.** Nothing in this section exists in `Feijoa/Syntax/` or `Feijoa/Rules/` yet. It is the design that milestones `M10.1`–`M10.4` implement, and it rests on [PoC 11](../experiments/poc11-f6-quot-pushout.md), whose spike was not committed and cannot be replayed. Sections 1–7 describe production rules; this one describes intent, and the Phase 10 exit gate in [PLAN.md](../../PLAN.md) says what must be proved before it counts as implemented.
+> **Status: `F6a` (`Quot A R`, §8.1) implemented (`M10.1`–`M10.2`); `F6b` (`Pushout A B C f g`, §8.2) planned (`M10.4`).** Section 8.1 documents production rules implemented across `Feijoa/Syntax`, `Rules`, `Kernel`, `Model`, `Extract`, `Frontend`, `V2`, and `examples/v2/Quotient.fj`. Section 8.2 describes the planned design for `M10.4` (see the Phase 10 exit gate in [PLAN.md](../../PLAN.md)).
 
-Fragment `F6` will add the two foundational colimit/quotient HITs required for Quince-scale algebra, analysis, and synthetic homotopy theory (validated in [PoC 11](../experiments/poc11-f6-quot-pushout.md)), sequenced into `F6a` (`Quot A R`) and `F6b` (`Pushout A B C f g`). Both follow the `F5`/`F5c` parameterized-HIT discipline: `hasFhcom = true`, `isDiscreteHead = false`, `isF2Skeleton = false`, dedicated coercion operators (`coeQuot`, `coePushout`), unconditional `DSub`-stable `com` decompositions, and zero dependent AST casts.
+Fragment `F6` adds the two foundational colimit/quotient HITs required for Quince-scale algebra, analysis, and synthetic homotopy theory (validated in [PoC 11](../experiments/poc11-f6-quot-pushout.md)), sequenced into `F6a` (`Quot A R`) and `F6b` (`Pushout A B C f g`). Both follow the `F5`/`F5c` parameterized-HIT discipline: `hasFhcom = true`, `isDiscreteHead = false`, `isF2Skeleton = false`, dedicated coercion operators (`coeQuot`, `coePushout`), unconditional `DSub`-stable `com` decompositions, and zero dependent AST casts.
 
-### 8.1 Set Quotients `Quot A R` (`F6a`, `M10.1`–`M10.2`)
+### 8.1 Set Quotients `Quot A R` (`F6a`, `M10.1`–`M10.2`, implemented)
 
 - **Syntax (`Ty.quot`, `Tm.{quotIn,quotEq,quotTrunc,quotRec,coeQuot,cQuot}`):**
   - `Ty.quot (A : Ty d n) (R : Ty d (n + 2)) : Ty d n` (with `(Γ, x : A, y : A ⊢ R type)`).
