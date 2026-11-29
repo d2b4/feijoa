@@ -93,6 +93,26 @@ private theorem collectSApp_dimFree_arg {j : Name} {v1 hd a : SExpr} {args : Lis
   · exact hv
   · cases hmem0
 
+private theorem projChain_varFree {y : Name} {env curMod impMods} :
+    ∀ {chain : List (ModName × Name)} {recv v1 : SExpr},
+      ProjChainMatches env curMod impMods chain recv v1 →
+      sExprVarFree y recv = true →
+      sExprVarFree y v1 = true
+  | _, _, _, .single ⟨_, _, _, hC, _, hLast⟩, h =>
+      collectSApp_varFree_arg hC (List.mem_of_getLast? hLast) h
+  | _, _, _, .cons ⟨_, _, _, hC, _, hLast⟩ hRest, h =>
+      projChain_varFree hRest (collectSApp_varFree_arg hC (List.mem_of_getLast? hLast) h)
+
+private theorem projChain_dimFree {j : Name} {env curMod impMods} :
+    ∀ {chain : List (ModName × Name)} {recv v1 : SExpr},
+      ProjChainMatches env curMod impMods chain recv v1 →
+      sExprDimFree j recv = true →
+      sExprDimFree j v1 = true
+  | _, _, _, .single ⟨_, _, _, hC, _, hLast⟩, h =>
+      collectSApp_dimFree_arg hC (List.mem_of_getLast? hLast) h
+  | _, _, _, .cons ⟨_, _, _, hC, _, hLast⟩ hRest, h =>
+      projChain_dimFree hRest (collectSApp_dimFree_arg hC (List.mem_of_getLast? hLast) h)
+
 private theorem unOpUnwrap_varFree {y : Name} {op : V2UnOp} {v1 a' : SExpr}
     (hU : unOpUnwrap op v1 = some a') (h : sExprVarFree y a' = true) :
     sExprVarFree y v1 = true := by
@@ -997,6 +1017,11 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
       (ih_hSc (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case proj =>
+    refine fun hRes hChain hE ih_hE => fun hVar hIH => ?_
+    exact .proj hRes hChain
+      (ih_hE (fun y hy => hVar y (projChain_varFree hChain hy))
+        (fun y hy => hIH y (projChain_varFree hChain hy)))
   case letBeta =>
     refine fun hTy hE hB ih_hTy ih_hE ih_hB => fun hVar hIH => ?_
     exact .letBeta
@@ -1550,6 +1575,9 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
       (ih_hEq (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hTr (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hSc (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case proj =>
+    refine fun hRes hChain hE ih_hE => fun hDim => ?_
+    exact .proj hRes hChain (ih_hE (fun j hj => hDim j (projChain_dimFree hChain hj)))
   case letBeta =>
     refine fun hTy hE hB ih_hTy ih_hE ih_hB => fun hDim => ?_
     exact .letBeta

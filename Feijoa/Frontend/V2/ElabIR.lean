@@ -1,5 +1,6 @@
 import Feijoa.Kernel.Cof
 import Feijoa.Frontend.V2.AST
+import Feijoa.Frontend.V2.Struct
 
 /-!
 # `V2` Factored Elaboration IR & Scoped Cubical Metavariable Store (`Feijoa.Frontend.V2.ElabIR`)
@@ -343,6 +344,9 @@ inductive V2ElabErr where
   | expectedTrunc (mod : ModName) (decl : Name) (span : Span)
   | expectedId (mod : ModName) (decl : Name) (span : Span)
   | expectedQuot (mod : ModName) (decl : Name) (span : Span)
+  | expectedStruct (mod : ModName) (decl : Name) (span : Span)
+  | unknownField (mod : ModName) (decl : Name) (span : Span) (structName field : Name)
+  | ambiguousField (mod : ModName) (decl : Name) (span : Span) (structName field : Name)
   | expectedType (mod : ModName) (decl : Name) (span : Span)
   | expectedUniverse (mod : ModName) (decl : Name) (span : Span)
   | cannotInfer (mod : ModName) (decl : Name) (span : Span)
@@ -1494,7 +1498,14 @@ structure GlobalInfo where
   ty : ETm
   modes : List BinderMode
   body? : Option ETm -- `some` only for transparent `def`
+  structMeta? : Option V2StructMeta := none
   deriving Repr
+
+/-- Convert elaboration `GlobalInfo` list to `V2MetaEnv` for shared `resolveStructField`. -/
+def globalsToMetaEnv (globals : List GlobalInfo) : V2MetaEnv :=
+  globals.map fun g =>
+    { mod := g.mod, name := g.name, modes := g.modes,
+      levelArity := g.levelParams.length, structMeta? := g.structMeta? }
 
 /-- Local variable entry (`val? = some e` for definitional `let` bindings). -/
 structure LocalEntry where
@@ -2307,9 +2318,11 @@ def globalInfosOfHint (m : V2Module) (sm : SModule) (globals : List GlobalInfo) 
             match sd.kind, sd.body with
             | .defDecl, some b => (sexprToETm [] [] b).map some
             | _, _ => some none
+          let impMods := m.imports.map Prod.snd
           let gi : GlobalInfo :=
             { mod := m.name, name := sd.name, levelParams := sd.levelParams,
-              ty := ty, modes := modes, body? := body? }
+              ty := ty, modes := modes, body? := body?,
+              structMeta? := vd.structMeta?.map (resolveStructMetaParents (globalsToMetaEnv acc) m.name impMods) }
           go (gi :: acc) vds sds
         else none
     | _, _, _ => none

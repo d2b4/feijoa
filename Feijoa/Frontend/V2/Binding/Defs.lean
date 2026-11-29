@@ -749,6 +749,11 @@ mutual
         BindingPreserved rec? d2 d1 t2 t1 tr tr' →
         BindingPreserved rec? d2 d1 t2 t1 sc sc' →
         BindingPreserved rec? d2 d1 t2 t1 (.quotRec m? a f eq tr sc) (.quotRec x C' a f' eq' tr' sc')
+    | proj {rec? d2 d1 t2 t1 e field env curMod impMods sMod sName chain recv v1} :
+        resolveStructField env curMod impMods sMod sName field = .ok chain →
+        ProjChainMatches env curMod impMods chain recv v1 →
+        BindingPreserved rec? d2 d1 t2 t1 e recv →
+        BindingPreserved rec? d2 d1 t2 t1 (.proj e field) v1
     -- Dual `let` & surface `match`
     | letBeta {rec? d2 d1 t2 t1 x ty? e body A' body' e'} :
         OptBindingPreserved rec? d2 d1 t2 t1 ty? A' →

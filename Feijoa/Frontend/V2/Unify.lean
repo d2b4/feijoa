@@ -1217,7 +1217,7 @@ def unifySameHeadArgs? (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
   match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
   | some (g1, ls1), some (g2, ls2) =>
       if modNameEq g1.mod g2.mod && nameEq g1.name g2.name && ls1.length == ls2.length
-          && as1.length == as2.length && !as1.isEmpty then do
+          && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty) then do
         let st0 ← (ls1.zip ls2).foldlM
           (fun acc (x, y) => (unifyLvl fuel lparams acc x y).toExcept mod decl sp) st
         -- Stops at the first pair that fails; always propagates `.outOfFuel`.
@@ -1230,6 +1230,21 @@ def unifySameHeadArgs? (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
         | .error _ => .ok none
       else .ok none
   | _, _ => .ok none
+
+/-- True iff `a` and `b` (peeling outer `El`) apply the exact same resolved declared `structure`
+    head (`structMeta?.isSome`) with matching level and term arities (`M10.3` Criterion 1). -/
+def hasSameStructHead (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (a b : ETm) : Bool :=
+  let (a0, b0) := match a, b with
+    | .unOp .el x, .unOp .el y => (x, y)
+    | _, _ => (a, b)
+  let (h1, as1) := eAppSpine a0 []
+  let (h2, as2) := eAppSpine b0 []
+  match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
+  | some (g1, ls1), some (g2, ls2) =>
+      g1.structMeta?.isSome && modNameEq g1.mod g2.mod && nameEq g1.name g2.name &&
+        ls1.length == ls2.length && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty)
+  | _, _ => false
 
 /-! ## 4. Face-Monotonic Miller Pattern Unifier & Constraint Draining -/
 
@@ -1307,6 +1322,18 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                         -- Non-pattern spine (endpoint `0`/`1` or duplicate var): postpone
                         .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed }
         | _, _ =>
+            -- M10.3 Criterion 1: keep declared structures folded during inference by trying
+            -- same-head level/argument unification first (falling back to unfolding if needed).
+            let foldedStruct? : Except V2ElabErr (Option ElabState) :=
+              if retries > 0
+                  && (a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta)
+                  && hasSameStructHead globals curMod impMods a b then
+                let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
+                unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b
+              else .ok none
+            match ← foldedStruct? with
+            | some s => .ok s
+            | none =>
             -- Compare the unfoldings first, exactly as before `M10.0u`.
             let unfolded : Except V2ElabErr ElabState := do
               let a' ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx a)

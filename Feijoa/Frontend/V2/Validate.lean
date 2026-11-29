@@ -1,4 +1,5 @@
 import Feijoa.Frontend.V2.AST
+import Feijoa.Frontend.V2.Struct
 
 /-!
 # Verified `V2` Statement- & `def`-Body-Skeleton Validator (`Feijoa.Frontend.V2.Validate`)
@@ -349,7 +350,7 @@ mutual
     | .binOp op a b => v2BinOpDimOccurs d op || v2DimOccurs d a || v2DimOccurs d b
     | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ | .hole _ => false
     | .byTactics _ => true
-    | .plam _ a => v2DimOccurs d a
+    | .plam _ a | .proj a _ => v2DimOccurs d a
     | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
     | .quot a _ _ b | .cQuot a _ _ b
     | .arrow a b | .prod a b | .app a b | .eqPath a b =>
@@ -499,6 +500,108 @@ def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
   match lookupLet x ctx.letEnv with
   | none | some (.bound, _) => true
   | some (.zeta _ _, _) | some (.blocked, _) => false
+
+/-- Check that a projection declaration's leading `k + 1` binder modes are `k` `.implicit`
+    structure parameters followed by one `.explicit` receiver (`self`), ignoring any trailing
+    function-type parameters of the projected field itself. -/
+def hasProjPrefixModes : Nat → List BinderMode → Bool
+  | 0, .explicit :: _ => true
+  | k + 1, .implicit :: rest => hasProjPrefixModes k rest
+  | _, _ => false
+
+/-- Expected total argument count (`paramCount + 1`: implicit structure params + explicit `self`)
+    for a declared structure projection `(pMod, pName)`, checking its leading binder modes. -/
+def projStepArity? (env : V2MetaEnv) (pMod : ModName) (pName : Name) : Option Nat :=
+  match findStructOfProj env pMod pName with
+  | none => none
+  | some (sMod, sName) =>
+      match lookupStructMeta env sMod sName with
+      | none => none
+      | some sm =>
+          if hasProjPrefixModes sm.paramCount (lookupQualMetaModes env pMod pName) then
+            some (sm.paramCount + 1)
+          else none
+
+/-- Declarative single-step structure projection matching: `v1` is a visible qualified call
+    `(pMod, pName)` applied to its declared implicit structure parameters and explicit receiver `recv`. -/
+def ProjStepMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
+    (pMod : ModName) (pName : Name) (recv v1 : SExpr) : Prop :=
+  (pMod = curMod ∨ pMod ∈ impMods) ∧
+  ∃ sls args,
+    collectSApp v1 = (.qvar pMod pName sls, args) ∧
+    projStepArity? env pMod pName = some args.length ∧
+    args.getLast? = some recv
+
+/-- Declarative non-empty structure projection chain (innermost-first application order)
+    relating receiver `recv` to `v1`. -/
+inductive ProjChainMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName) :
+    List (ModName × Name) → SExpr → SExpr → Prop where
+  | single {pMod pName recv v1} :
+      ProjStepMatches env curMod impMods pMod pName recv v1 →
+      ProjChainMatches env curMod impMods [(pMod, pName)] recv v1
+  | cons {pMod pName rest recv mid v1} :
+      ProjStepMatches env curMod impMods pMod pName recv mid →
+      ProjChainMatches env curMod impMods rest mid v1 →
+      ProjChainMatches env curMod impMods ((pMod, pName) :: rest) recv v1
+
+def peelProjStep (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
+    (v1 : SExpr) : Option (ModName × Name × SExpr) :=
+  match collectSApp v1 with
+  | (.qvar pMod pName _, args) =>
+      if modNameEq pMod curMod || memMod pMod impMods then
+        match projStepArity? env pMod pName with
+        | some arity =>
+            if args.length == arity then
+              match args.getLast? with
+              | some recv => some (pMod, pName, recv)
+              | none => none
+            else none
+        | none => none
+      else none
+  | _ => none
+
+theorem peelProjStep_sound {env curMod impMods v1 pMod pName recv}
+    (h : peelProjStep env curMod impMods v1 = some (pMod, pName, recv)) :
+    ProjStepMatches env curMod impMods pMod pName recv v1 := by
+  unfold peelProjStep at h
+  cases hApp : collectSApp v1 with
+  | mk hd args =>
+      rw [hApp] at h
+      cases hd with
+      | qvar m nm sls =>
+          dsimp only at h
+          cases hVis : (modNameEq m curMod || memMod m impMods) with
+          | false => rw [hVis] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h; cases h
+          | true =>
+              rw [hVis] at h; simp only [↓reduceIte] at h
+              cases hAr : projStepArity? env m nm with
+              | none => rw [hAr] at h; cases h
+              | some arity =>
+                  rw [hAr] at h; dsimp only at h
+                  cases hLen : (args.length == arity) with
+                  | false => rw [hLen] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h; cases h
+                  | true =>
+                      rw [hLen] at h; simp only [↓reduceIte] at h
+                      cases hLast : args.getLast? with
+                      | none => rw [hLast] at h; cases h
+                      | some r =>
+                          rw [hLast] at h; dsimp only at h
+                          injection h with h1
+                          have hm : m = pMod := congrArg Prod.fst h1
+                          have h2 := congrArg Prod.snd h1
+                          have hnm : nm = pName := congrArg Prod.fst h2
+                          have hr : r = recv := congrArg Prod.snd h2
+                          subst hm; subst hnm; subst hr
+                          have hVisP : m = curMod ∨ m ∈ impMods := by
+                            cases hmEq : modNameEq m curMod with
+                            | true => exact Or.inl (modNameEq_true_iff.mp hmEq)
+                            | false =>
+                                rw [hmEq, Bool.false_or] at hVis
+                                exact Or.inr (memMod_true_iff.mp hVis)
+                          have hLenEq : args.length = arity := Nat.eq_of_beq_eq_true hLen
+                          rw [← hLenEq] at hAr
+                          exact ⟨hVisP, sls, args, hApp, hAr, hLast⟩
+      | _ => dsimp only at h; cases h
 
 /-! ## 3. Declarative Skeleton Correspondence (`V2Matches`, `V2DeclMatches`, `V2ModsMatch`) -/
 
@@ -749,6 +852,12 @@ mutual
         V2Matches (ctx.bindVar a) f f' → V2Matches ctx eq eq' → V2Matches ctx tr tr' →
         V2Matches ctx sc sc' →
         V2Matches ctx (.quotRec m? a f eq tr sc) (.quotRec x C' a f' eq' tr' sc')
+    -- Named structure `.field` projection (`M10.3`)
+    | proj {ctx e field sMod sName chain recv v1} :
+        resolveStructField ctx.metaEnv ctx.curMod ctx.impMods sMod sName field = .ok chain →
+        ProjChainMatches ctx.metaEnv ctx.curMod ctx.impMods chain recv v1 →
+        V2Matches ctx e recv →
+        V2Matches ctx (.proj e field) v1
     -- Dual `let` & surface `match`
     | letBeta {ctx x ty? e body A' body' e'} :
         V2OptMatch ctx ty? A' → V2Matches ctx e e' → V2Matches (ctx.bindVar x) body body' →
@@ -988,7 +1097,9 @@ inductive V2DeclsMatch (curMod : ModName) (impMods : List ModName) :
   | cons {env env' d2 d1 ds2 ds1} :
       V2DeclMatches env curMod impMods d2 d1 →
       V2DeclsMatch curMod impMods
-        ({ mod := curMod, name := d2.name, modes := declModes d2, levelArity := d2.levelParams.length } :: env)
+        ({ mod := curMod, name := d2.name, modes := declModes d2,
+           levelArity := d2.levelParams.length,
+           structMeta? := d2.structMeta?.map (resolveStructMetaParents env curMod impMods) } :: env)
         ds2 ds1 env' →
       V2DeclsMatch curMod impMods env (d2 :: ds2) (d1 :: ds1) env'
 
@@ -1065,6 +1176,56 @@ theorem checkV2Args_sound {chk : ValCtx → V2Expr → SExpr → Bool}
   | .explicit :: _, _ :: _, [], h | [], [], _ :: _, h | [], _ :: _, [], h => by cases h
 
 /-- Stage 1: Direct 1-level outer-dispatched structural & sugar check (PoC 7 factored pattern). -/
+def checkV2ProjLoop (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
+    (e : V2Expr) (field : Name) : Nat → List (ModName × Name) → SExpr → Bool
+  | 0, _, _ => false
+  | fuel + 1, accChain, cur =>
+      match peelProjStep ctx.metaEnv ctx.curMod ctx.impMods cur with
+      | none => false
+      | some (pMod, pName, recv) =>
+          let chain := (pMod, pName) :: accChain
+          let hereOk :=
+            match findStructOfProj ctx.metaEnv pMod pName with
+            | some (sMod, sName) =>
+                decide (resolveStructField ctx.metaEnv ctx.curMod ctx.impMods sMod sName field = .ok chain) &&
+                go ctx e recv
+            | none => false
+          hereOk || checkV2ProjLoop go ctx e field fuel chain recv
+
+private theorem checkV2ProjLoop_sound {go : ValCtx → V2Expr → SExpr → Bool}
+    (ih : ∀ ctx e v1, go ctx e v1 = true → V2Matches ctx e v1)
+    {ctx : ValCtx} {e : V2Expr} {field : Name} {v1 : SExpr} :
+    ∀ {fuel : Nat} {accChain : List (ModName × Name)} {cur : SExpr},
+      ((accChain = [] ∧ cur = v1) ∨ ProjChainMatches ctx.metaEnv ctx.curMod ctx.impMods accChain cur v1) →
+      checkV2ProjLoop go ctx e field fuel accChain cur = true →
+      V2Matches ctx (.proj e field) v1
+  | 0, _, _, _, h => by simp [checkV2ProjLoop] at h
+  | fuel + 1, accChain, cur, hInv, h => by
+      unfold checkV2ProjLoop at h
+      cases hPeel : peelProjStep ctx.metaEnv ctx.curMod ctx.impMods cur with
+      | none => rw [hPeel] at h; cases h
+      | some triple =>
+          rcases triple with ⟨pMod, pName, recv⟩
+          rw [hPeel] at h; dsimp only at h
+          have hStep : ProjStepMatches ctx.metaEnv ctx.curMod ctx.impMods pMod pName recv cur :=
+            peelProjStep_sound hPeel
+          have hChain : ProjChainMatches ctx.metaEnv ctx.curMod ctx.impMods ((pMod, pName) :: accChain) recv v1 := by
+            cases hInv with
+            | inl h0 => rcases h0 with ⟨rfl, rfl⟩; exact .single hStep
+            | inr hC => exact .cons hStep hC
+          simp only [Bool.or_eq_true] at h
+          cases h with
+          | inl hHere =>
+              cases hSt : findStructOfProj ctx.metaEnv pMod pName with
+              | none => rw [hSt] at hHere; cases hHere
+              | some pair =>
+                  rcases pair with ⟨sMod, sName⟩
+                  rw [hSt] at hHere; dsimp only at hHere
+                  simp only [Bool.and_eq_true, decide_eq_true_eq] at hHere
+                  exact .proj hHere.1 hChain (ih _ _ _ hHere.2)
+          | inr hNext =>
+              exact checkV2ProjLoop_sound ih (Or.inr hChain) hNext
+
 def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
   match e with
   | .leaf k => leafMatches k v1
@@ -1250,6 +1411,8 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
           nameEq a a' && checkMotive go ctx m? x C' &&
           go (ctx.bindVar a) f f' && go ctx eq eq' && go ctx tr tr' && go ctx sc sc'
       | _ => false
+  | .proj e field =>
+      checkV2ProjLoop go ctx e field (ctx.metaEnv.length + 2) [] v1
   | .letIn x ty? e' body => match v1 with
       | .app (.lam x' A' body') e'' =>
           nameEq x x' && checkOpt go ctx ty? A' && go ctx e' e'' && go (ctx.bindVar x) body body'
@@ -1561,6 +1724,7 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
       exact .quotRec (checkMotive_sound ih h.1.1.1.1.2)
         (ih _ _ _ h.1.1.1.2) (ih _ _ _ h.1.1.2) (ih _ _ _ h.1.2) (ih _ _ _ h.2)
     · cases h
+  · exact checkV2ProjLoop_sound ih (Or.inl ⟨rfl, rfl⟩) h
   · split at h
     · simp only [Bool.and_eq_true] at h; have hx := nameEq_true_iff.mp h.1.1.1; subst hx
       exact .letBeta (checkOpt_sound ih h.1.1.2) (ih _ _ _ h.1.2) (ih _ _ _ h.2)
@@ -2201,7 +2365,9 @@ def checkV2DeclsMatches (fuel : Nat) (curMod : ModName) (impMods : List ModName)
   | env, d2 :: ds2, d1 :: ds1 => do
       checkV2DeclMatches fuel env curMod impMods d2 d1
       checkV2DeclsMatches fuel curMod impMods
-        ({ mod := curMod, name := d2.name, modes := declModes d2, levelArity := d2.levelParams.length } :: env) ds2 ds1
+        ({ mod := curMod, name := d2.name, modes := declModes d2,
+           levelArity := d2.levelParams.length,
+           structMeta? := d2.structMeta?.map (resolveStructMetaParents env curMod impMods) } :: env) ds2 ds1
   | _, _, _ => .error (.declCountMismatch curMod)
 
 theorem checkV2DeclsMatches_sound {fuel curMod impMods} :

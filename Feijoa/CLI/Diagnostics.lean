@@ -454,6 +454,24 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "NOT_QUOT",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"expected a set quotient type (Quot) during V2 elaboration of '{dStr}'" }
+  | .expectedStruct mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_STRUCT",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a structure type for field projection during V2 elaboration of '{dStr}'" }
+  | .unknownField mod decl sp sName field =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "UNKNOWN_FIELD",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"unknown field '.{nameToString field}' on structure '{nameToString sName}' in '{dStr}'" }
+  | .ambiguousField mod decl sp sName field =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "AMBIGUOUS_FIELD",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"ambiguous inherited field '.{nameToString field}' on structure '{nameToString sName}' in '{dStr}'; qualify via an explicit parent projection" }
   | .expectedType mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

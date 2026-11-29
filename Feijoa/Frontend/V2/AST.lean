@@ -138,12 +138,27 @@ mutual
     | idRec (y p : Name) (C A a0 d e : V2Expr)
     | quotRec (motive? : Option (Name × V2Expr)) (a : Name) (f eq tr sc : V2Expr)
     -- Ergonomic V2 term forms
+    | proj (e : V2Expr) (field : Name) -- `.field` projection on a structure expression (`M10.3`)
     | letIn (x : Name) (ty? : Option V2Expr) (e body : V2Expr)
     | matchExpr (scrut : V2Expr) (motive? : Option (Name × V2Expr)) (branches : List (V2Pat × V2Expr))
     | byTactics (tacs : List V2Tactic)
     | hole (name? : Option Name) -- `none` = `_` wildcard; `some h` = `?h` (rejected in batch check)
     deriving Repr
 end
+
+/-- Metadata for one `extends` parent of a `structure` declaration (`M10.3`). -/
+structure V2StructParentMeta where
+  fieldName : Name
+  parentMod? : Option ModName := none
+  parentName : Name
+  deriving DecidableEq, Repr
+
+/-- Deterministic structure metadata attached to the type-former declaration `def S` (`M10.3`). -/
+structure V2StructMeta where
+  paramCount : Nat := 0
+  parents : List V2StructParentMeta
+  ownFields : List Name
+  deriving DecidableEq, Repr
 
 /-- One parameter in a declaration telescope `(x : A)` or `{x : A}`. -/
 structure V2Param where
@@ -161,6 +176,7 @@ structure V2Decl where
   params : List V2Param
   retTy : V2Expr
   body : Option V2Expr
+  structMeta? : Option V2StructMeta := none
   deriving Repr
 
 /-- Parsed `V2` module. -/
@@ -170,12 +186,13 @@ structure V2Module where
   decls : List V2Decl
   deriving Repr
 
-/-- Declaration binder-mode and universe-level-arity signature collected deterministically from parsed `V2` modules. -/
+/-- Declaration binder-mode, universe-level-arity, and optional structure metadata collected deterministically from parsed `V2` modules. -/
 structure V2MetaEntry where
   mod : ModName
   name : Name
   modes : List BinderMode
   levelArity : Nat := 0
+  structMeta? : Option V2StructMeta := none
   deriving DecidableEq, Repr
 
 abbrev V2MetaEnv := List V2MetaEntry
@@ -247,7 +264,7 @@ mutual
     | .leaf _ | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ => false
     | .hole (some _) => true
     | .hole none => false
-    | .unOp _ a | .plam _ a => a.hasNamedHole
+    | .unOp _ a | .plam _ a | .proj a _ => a.hasNamedHole
     | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
     | .arrow a b | .prod a b | .eqPath a b | .app a b
     | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
@@ -315,7 +332,7 @@ mutual
   def v2VarFree (v : Name) : V2Expr → Bool
     | .var x _ | .noImpVar x _ => nameEq v x
     | .leaf _ | .qvar _ _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => false
-    | .unOp _ a | .plam _ a => v2VarFree v a
+    | .unOp _ a | .plam _ a | .proj a _ => v2VarFree v a
     | .binOp _ a b | .arrow a b | .prod a b | .app a b | .eqPath a b
     | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
         v2VarFree v a || v2VarFree v b

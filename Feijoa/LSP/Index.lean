@@ -547,7 +547,10 @@ private def keywordCompletions : List LspCompletionItem :=
     { label := "quotEq", kind := 14, detail := "quotient relation path (`quotEq a0 a1 rel r`)" },
     { label := "quotTrunc", kind := 14, detail := "quotient h-set truncation square (`quotTrunc x y p q r s`)" },
     { label := "quotRec", kind := 14, detail := "set quotient eliminator (`quotRec (x. C) (a. f) eq tr sc`)" },
-    { label := "coeQuot", kind := 14, detail := "set quotient coercion (`coeQuot (i. A, (x y. R)) r r' b`)" }
+    { label := "coeQuot", kind := 14, detail := "set quotient coercion (`coeQuot (i. A, (x y. R)) r r' b`)" },
+    { label := "structure", kind := 14, detail := "named structure over nested Σ (`structure S ... where ... end`)" },
+    { label := "extends", kind := 14, detail := "structure inheritance (`extends Parent ...`)" },
+    { label := "where", kind := 14, detail := "structure field list delimiter" }
   ]
 
 def computeCompletion (src : String) (localDecls : List DeclEntry)
