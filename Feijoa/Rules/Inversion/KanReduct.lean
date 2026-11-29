@@ -759,6 +759,13 @@ theorem TyWf.inv_quot {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     TyWf S Φ Γ (.quot A R) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R
   | .quot hA hR => ⟨hA, hR⟩
 
+theorem TyWf.inv_pushout {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A B C : Ty d n} {f g : Tm d n} :
+    TyWf S Φ Γ (.pushout A B C f g) →
+      TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+      HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift)
+  | .pushout hA hB hC hf hg => ⟨hA, hB, hC, hf, hg⟩
+
 /-! ### `F3` Helper Typing: `hfiber`, `isContr`, `isEquivTy`, `equivTy`, `idEquiv`, `comGlueReduct`, `comUReduct` -/
 
 private theorem ty_tshift_tren_lift_shift {d n : Nat} (A : Ty d n) :

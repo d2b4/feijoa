@@ -3,7 +3,7 @@ import Feijoa.Extract
 import Feijoa.Model
 
 /-!
-# Fragment `F6a` (`Quot A R`) Core, Kernel, Model, Completeness & Extraction Tests (`FeijoaTests.F6`)
+# Fragment `F6` (`F6a` Set Quotients `Quot A R` & `F6b` Homotopy Pushouts `Pushout A B C f g`) Tests (`FeijoaTests.F6`)
 -/
 
 namespace Feijoa.F6.Tests
@@ -516,5 +516,323 @@ example :
 example :
     checkType 32 .nil (d := 0) [] nil0
       (.cQuot (.cBool .zero) .true) (.u .zero) = .error .notUniverse := rfl
+
+/-! ## 9. Fragment `F6b` (`Pushout A B C f g`): Formation, `cPushout` Codes, `El`/`lift` & Injectivity -/
+
+private def pSpanEmptyF {d n : Nat} : Tm d n := .lam .empty .tt
+private def pUnitEmpty {d n : Nat} : Ty d n := .pushout .unit .unit .empty pSpanEmptyF pSpanEmptyF
+private def pSpanBoolF {d n : Nat} : Tm d n := .lam .bool .tt
+private def pUnitBool {d n : Nat} : Ty d n := .pushout .unit .unit .bool pSpanBoolF pSpanBoolF
+private def pBoolId {d n : Nat} : Tm d n := .lam .bool (.var 0)
+private def pBoolNot {d n : Nat} : Tm d n := .lam .bool (.boolRec .bool (.var 0) .false .true)
+private def pBoolSpan {d n : Nat} : Ty d n := .pushout .bool .bool .bool pBoolId pBoolNot
+
+example : checkTyWf 32 .nil (d := 0) [] nil0 pUnitEmpty = .ok () := rfl
+example : checkTyWf 32 .nil (d := 0) [] nil0 pUnitBool = .ok () := rfl
+example : checkTyWf 32 .nil (d := 0) [] nil0 pBoolSpan = .ok () := rfl
+
+-- Universe code `cPushout` with homogeneous and heterogeneous levels (`lmax lA (lmax lB lC)`).
+example :
+    checkType 32 .nil (d := 0) [] nil0
+      (.cPushout (.cUnit .zero) (.cUnit .zero) (.cBool .zero) pSpanBoolF pSpanBoolF)
+      (.u .zero) = .ok () := rfl
+
+example :
+    checkType 32 .nil (d := 0) [] nil0
+      (.cPushout (.cUnit (.succ .zero)) (.cUnit .zero) (.cBool .zero) pSpanBoolF pSpanBoolF)
+      (.u (.succ .zero)) = .ok () := rfl
+
+example :
+    checkType 32 .nil (d := 0) [] nil0
+      (.cPushout (.cUnit .zero) (.cUnit .zero) (.cBool (.succ .zero)) pSpanBoolF pSpanBoolF)
+      (.u (.succ .zero)) = .ok () := rfl
+
+example :
+    convTy 32 .nil (d := 0) [] nil0
+      (.el (.cPushout (.cUnit .zero) (.cUnit .zero) (.cBool .zero) pSpanBoolF pSpanBoolF))
+      pUnitBool = .ok true := rfl
+
+example :
+    convTm 32 .nil (d := 0) [] nil0
+      (.lift (.cPushout (.cUnit .zero) (.cUnit .zero) (.cBool .zero) pSpanBoolF pSpanBoolF))
+      (.cPushout (.cUnit (.succ .zero)) (.cUnit (.succ .zero)) (.cBool (.succ .zero)) pSpanBoolF pSpanBoolF)
+      (.u (.succ .zero)) = .ok true := rfl
+
+-- Type-former injectivity / disjointness in `convTy`.
+example :
+    convTy 32 .nil (d := 0) [] nil0 pUnitEmpty pUnitBool = .ok false := rfl
+
+example :
+    convTy 32 .nil (d := 0) [] nil0
+      (.pushout .bool .bool .bool pBoolId pBoolId)
+      pBoolSpan = .ok false := rfl
+
+example :
+    convTy 32 .nil (d := 0) [] nil0 pUnitBool .s1 = .ok false := rfl
+
+/-! ## 10. Pushout Constructors `inlP`, `inrP`, `glueP` & Boundary Equations -/
+
+example : checkType 32 .nil (d := 0) [] nil0 (.inlP .tt) pUnitBool = .ok () := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.inrP .tt) pUnitBool = .ok () := rfl
+
+-- `glueP f g c r` path introduction and boundary reductions (`0 ↦ inlP (f c)`, `1 ↦ inrP (g c)`).
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.plam (.glueP pSpanBoolF pSpanBoolF .true (.var 0)))
+      (.pathP pUnitBool (.inlP .tt) (.inrP .tt)) = .ok () := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.plam (.glueP pBoolId pBoolNot .true (.var 0)))
+      (.pathP pBoolSpan (.inlP .true) (.inrP .false)) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.glueP pBoolId pBoolNot .true .zero)
+      (.inlP .true) pBoolSpan = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.glueP pBoolId pBoolNot .true .one)
+      (.inrP .false) pBoolSpan = .ok true := rfl
+
+/-! ## 11. `pushoutRec` Typing & β-Reductions (`inlP`, `inrP`, `glueP`, `fhcom`) -/
+
+-- Diagonal span `Pushout Bool Bool Bool id id → Bool` sending `inlP a ↦ a`, `inrP b ↦ b`, `glueP _ _ c i ↦ c`.
+private def pBoolDiag {d n : Nat} : Ty d n := .pushout .bool .bool .bool pBoolId pBoolId
+
+private def pushoutBoolDiagToBool {d n : Nat} : Tm d n :=
+  .lam pBoolDiag (.pushoutRec .bool (.var 0) (.var 0) (.var 0) (.var 0))
+
+example :
+    checkType 64 .nil (d := 0) [] nil0 pushoutBoolDiagToBool (.pi pBoolDiag .bool) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app pushoutBoolDiagToBool (.inlP .true)) .true .bool = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app pushoutBoolDiagToBool (.inrP .false)) .false .bool = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.plam (.app pushoutBoolDiagToBool (.glueP pBoolId pBoolId .true (.var 0))))
+      (.plam .true) (.pathP .bool .true .true) = .ok true := rfl
+
+-- Non-trivial path-level `pushoutRec`: `Pushout Unit Unit Unit → S¹` sending `glueP _ _ u i ↦ loop i`!
+private def pSpanUnitF {d n : Nat} : Tm d n := .lam .unit .tt
+private def pUnitUnit {d n : Nat} : Ty d n := .pushout .unit .unit .unit pSpanUnitF pSpanUnitF
+
+private def pushoutUnitToS1 {d n : Nat} : Tm d n :=
+  .lam pUnitUnit (.pushoutRec .s1 .base .base (.loop (.var 0)) (.var 0))
+
+example :
+    checkType 64 .nil (d := 0) [] nil0 pushoutUnitToS1 (.pi pUnitUnit .s1) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app pushoutUnitToS1 (.inlP .tt)) .base .s1 = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.app pushoutUnitToS1 (.inrP .tt)) .base .s1 = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.plam (.app pushoutUnitToS1 (.glueP pSpanUnitF pSpanUnitF .tt (.var 0))))
+      (.plam (.loop (.var 0))) (.pathP .s1 .base .base) = .ok true := rfl
+
+-- `pushoutRec` on `fhcom`:
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.pushoutRec .unit .tt .tt .tt (.fhcom pUnitBool .zero .one .cbot .abort (.inlP .tt)))
+      .tt .unit = .ok true := rfl
+
+/-! ## 12. `coePushout` (`refl`, `inlP`, `inrP`, `glueP`, `fhcom`) & `com_pushout` -/
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.lam pUnitBool (.coePushout .unit .unit .bool pSpanBoolF pSpanBoolF .zero .zero (.var 0)))
+      (.lam pUnitBool (.var 0))
+      (.pi pUnitBool pUnitBool) = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.coePushout .bool .bool .bool pBoolId pBoolId .zero .one (.inlP .true))
+      (.inlP .true) pBoolDiag = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.coePushout .bool .bool .bool pBoolId pBoolId .zero .one (.inrP .false))
+      (.inrP .false) pBoolDiag = .ok true := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.plam (.coePushout .bool .bool .bool pBoolId pBoolId .zero .one
+        (.glueP pBoolId pBoolId .true (.var 0))))
+      (.pathP pBoolDiag (.inlP .true) (.inrP .true)) = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.papp (.plam (.coePushout .bool .bool .bool pBoolId pBoolId .zero .one
+        (.glueP pBoolId pBoolId .true (.var 0)))) .zero)
+      (.inlP .true) pBoolDiag = .ok true := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.papp (.plam (.coePushout .bool .bool .bool pBoolId pBoolId .zero .one
+        (.glueP pBoolId pBoolId .true (.var 0)))) .one)
+      (.inrP .true) pBoolDiag = .ok true := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.coePushout .unit .unit .bool pSpanBoolF pSpanBoolF .zero .one
+        (.fhcom pUnitBool .zero .one .cbot .abort (.inlP .tt)))
+      pUnitBool = .ok () := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.com pUnitBool .zero .one .ctop (.glueP pSpanBoolF pSpanBoolF .true (.var 0)) (.inlP .tt))
+      pUnitBool = .ok () := rfl
+
+example :
+    convTm 64 .nil (d := 0) [] nil0
+      (.com pUnitBool .zero .one .ctop (.glueP pSpanBoolF pSpanBoolF .true (.var 0)) (.inlP .tt))
+      (.inrP .tt) pUnitBool = .ok true := rfl
+
+/-! ## 13. Semantic Model Separation Theorems (`F6b`) -/
+
+example (p : Tm 0 0) :
+    ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p
+      (.pathP
+        (Ty.pushout .unit .unit .empty (.lam .empty .tt) (.lam .empty .tt)).dshift
+        (.inlP .tt) (.inrP .tt)) :=
+  pushout_empty_inl_ne_inr (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil p
+
+example (p : Tm 0 0) :
+    ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p
+      (.pathP
+        (.pathP
+          (Ty.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)).dshift
+          (.inlP .tt) (.inrP .tt))
+        (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0)))
+        (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0)))) :=
+  pushout_bool_loop_ne_refl (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil p
+
+/-! ## 14. Annotated Completeness (`CanonSig`) & Static Extraction with `Pushout` -/
+
+private def pushoutExtractSig : Sig :=
+  ((Sig.nil.snoc ⟨.pi pBoolDiag .bool, .defDecl pushoutBoolDiagToBool, 0⟩).snoc
+    ⟨.bool, .defDecl (.app (.const 0) (.inlP .true)), 0⟩).snoc
+    ⟨.bool, .defDecl (.app (.const 0) (.inrP .false)), 0⟩
+
+example : checkSig 64 pushoutExtractSig = .ok () := rfl
+
+-- Closed `pushoutRec` into `Bool` reduces `inlP true ↦ true` and `inrP false ↦ false` in `CoreIR`.
+example :
+    (match Feijoa.Extract.extractToIR 24 pushoutExtractSig 1 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[], .bool⟩ => (h ▸ prog.ir).eval () == true
+         | _ => false
+     | .error _ => false) = true := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 24 pushoutExtractSig 2 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[], .bool⟩ => (h ▸ prog.ir).eval () == false
+         | _ => false
+     | .error _ => false) = true := rfl
+
+-- Open `pushoutRec` over an erased `Pushout` parameter (`entry 0`) is rejected as `liveCubicalOp`.
+example :
+    (match Feijoa.Extract.extractToIR 24 pushoutExtractSig 0 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := rfl
+
+-- Non-data `Pushout` return type is rejected at extraction (`liveCubicalOp`).
+private def pushoutRetSig : Sig :=
+  Sig.nil.snoc ⟨pUnitBool, .defDecl (.inlP .tt), 0⟩
+
+example : checkSig 32 pushoutRetSig = .ok () := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 24 pushoutRetSig 0 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := rfl
+
+/-! ## 15. Adversarial Negative Kernel Tests for `Pushout` -/
+
+-- 15.1 Unannotated `inlP`, `inrP`, `glueP` cannot synthesize their type.
+example : inferType 32 .nil (d := 0) [] nil0 (.inlP .tt) = .error .cannotInfer := rfl
+example : inferType 32 .nil (d := 0) [] nil0 (.inrP .tt) = .error .cannotInfer := rfl
+example : inferType 32 .nil (d := 0) [] nil0 (.glueP pSpanBoolF pSpanBoolF .true .zero) = .error .cannotInfer := rfl
+
+-- 15.2 Checking `inlP`, `inrP`, `glueP` against a non-`Pushout` type fails with `.notPushout`.
+example : checkType 32 .nil (d := 0) [] nil0 (.inlP .tt) .unit = .error .notPushout := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.inrP .tt) .bool = .error .notPushout := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.glueP pSpanBoolF pSpanBoolF .true .zero) .s1 = .error .notPushout := rfl
+
+-- 15.3 `pushoutRec` on a non-`Pushout` scrutinee fails with `.notPushout`.
+example :
+    inferType 32 .nil (d := 0) [] nil0
+      (.pushoutRec .unit .tt .tt .tt .true) = .error .notPushout := rfl
+
+-- 15.4 `inlP`/`inrP` with wrong payload type fails with `.typeMismatch`.
+example : checkType 32 .nil (d := 0) [] nil0 (.inlP .zero) pUnitBool = .error .typeMismatch := rfl
+example : checkType 32 .nil (d := 0) [] nil0 (.inrP .true) pUnitBool = .error .typeMismatch := rfl
+
+-- 15.5 `glueP` with wrong span map `f` or `g` fails with `.termMismatch`.
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.glueP pBoolNot pBoolNot .true .zero) pBoolSpan = .error .termMismatch := rfl
+
+example :
+    checkType 64 .nil (d := 0) [] nil0
+      (.glueP pBoolId pBoolId .true .zero) pBoolSpan = .error .termMismatch := rfl
+
+-- 15.6 `glueP` with wrong `c` type fails with `.typeMismatch`.
+example :
+    checkType 32 .nil (d := 0) [] nil0
+      (.glueP pSpanBoolF pSpanBoolF .zero .zero) pUnitBool = .error .typeMismatch := rfl
+
+-- 15.7 `pushoutRec` with mismatched `0`-boundary fails with `.leftBoundaryMismatch`.
+example :
+    inferType 64 .nil (d := 0) [] nil0
+      (.pushoutRec .bool .true .false .false (.ann (.inlP .tt) pUnitBool)) =
+      .error .leftBoundaryMismatch := rfl
+
+-- 15.8 `pushoutRec` with mismatched `1`-boundary fails with `.rightBoundaryMismatch`.
+example :
+    inferType 64 .nil (d := 0) [] nil0
+      (.pushoutRec .bool .true .false .true (.ann (.inlP .tt) pUnitBool)) =
+      .error .rightBoundaryMismatch := rfl
+
+-- 15.9 `Pushout` type with ill-typed span map `f` or `g` fails with `.typeMismatch`.
+example :
+    checkTyWf 32 .nil (d := 0) [] nil0
+      (.pushout .unit .unit .bool (.lam .nat .tt) pSpanBoolF) = .error .typeMismatch := rfl
+
+example :
+    checkTyWf 32 .nil (d := 0) [] nil0
+      (.pushout .unit .unit .bool pSpanBoolF (.lam .bool .zero)) = .error .typeMismatch := rfl
+
+-- 15.10 `coePushout` with wrong base type fails with `.typeMismatch`.
+example :
+    inferType 32 .nil (d := 0) [] nil0
+      (.coePushout .unit .unit .bool pSpanBoolF pSpanBoolF .zero .one .true) = .error .typeMismatch := rfl
+
+-- 15.11 Ill-formed `.coeHit` with a non-HIT type argument fails with `.typeMismatch`.
+example :
+    inferType 32 .nil (d := 0) [] nil0
+      (.coeHit .bool .zero .one .true) = .error .typeMismatch := rfl
+
+-- 15.12 `cPushout` with non-code component fails with `.notUniverse`.
+example :
+    checkType 32 .nil (d := 0) [] nil0
+      (.cPushout (.cUnit .zero) .true (.cBool .zero) pSpanBoolF pSpanBoolF) (.u .zero) =
+      .error .notUniverse := rfl
 
 end Feijoa.F6.Tests

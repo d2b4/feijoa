@@ -841,6 +841,130 @@ theorem QuotRel.ind {S : Sig} {d : Nat} {RA : CubPer d} {RR : RelPer d}
 def QuotPer (S : Sig) {d : Nat} (RA : CubPer d) (RR : RelPer d) : CubPer d where
   rel {_} ψ t1 t2 := QuotRel S RA RR ψ t1 t2
 
+abbrev ArrowPer {d : Nat} (RA RB : CubPer d) : CubPer d :=
+  PiPer RA ⟨fun {_} ψ _ t1 t2 => RB.rel ψ t1 t2⟩
+
+mutual
+  /-- Constructive inductive cubical PER for the homotopy pushout HIT `Pushout A B C f g`
+      over cubical PERs `RA, RB, RC : CubPer d` and span maps `f, g : Tm d 0`.
+      Includes canonical `inlP a`, `inrP b`, `glueP f0 g0 c i` (with `f0 ~ f`, `g0 ~ g`),
+      stuck `fhcom (Pushout A B C f g) r r' φ t b`, coherent head expansion across all
+      cube restrictions, symmetry, and transitivity. -/
+  inductive PushoutRel (S : Sig) {d : Nat} (RA RB RC : CubPer d) (f g : Tm d 0) :
+      {k : Nat} → DSub k d → Tm k 0 → Tm k 0 → Prop where
+    | inlP {k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0} :
+        RA.rel ψ a1 a2 →
+        PushoutRel S RA RB RC f g ψ (.inlP a1) (.inlP a2)
+    | inrP {k : Nat} {ψ : DSub k d} {b1 b2 : Tm k 0} :
+        RB.rel ψ b1 b2 →
+        PushoutRel S RA RB RC f g ψ (.inrP b1) (.inrP b2)
+    | glueP {k : Nat} {ψ : DSub k d} {f1 f2 g1 g2 c1 c2 : Tm k 0} (i : Fin k) :
+        (ArrowPer RC RA).rel ψ f1 (f.dsubst ψ) →
+        (ArrowPer RC RA).rel ψ f2 (f.dsubst ψ) →
+        (ArrowPer RC RB).rel ψ g1 (g.dsubst ψ) →
+        (ArrowPer RC RB).rel ψ g2 (g.dsubst ψ) →
+        RC.rel ψ c1 c2 →
+        PushoutRel S RA RB RC f g ψ (.glueP f1 g1 c1 (.var i)) (.glueP f2 g2 c2 (.var i))
+    | fhcom {k : Nat} {ψ : DSub k d} {A1 A2 B1 B2 C1 C2 : Ty k 0}
+        {f1 f2 g1 g2 : Tm k 0} {r r' : Dim k}
+        {φ1 φ2 : Cof k} {t1 t2 : Tm (k + 1) 0} {a1 a2 : Tm k 0} :
+        r ≠ r' →
+        cofEvalId φ1 = false →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 ↔ CofSat τ φ2) →
+        (∀ {m : Nat} (τ : DSub m k) (s : Dim m), CofSat τ φ1 →
+          PushoutRel S RA RB RC f g (DSub.comp τ ψ)
+            (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s))) →
+        PushoutRel S RA RB RC f g ψ a1 a2 →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+          PushoutRel S RA RB RC f g (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+          PushoutRel S RA RB RC f g (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ)) →
+        PushoutRel S RA RB RC f g ψ
+          (.fhcom (.pushout A1 B1 C1 f1 g1) r r' φ1 t1 a1)
+          (.fhcom (.pushout A2 B2 C2 f2 g2) r r' φ2 t2 a2)
+    | coh_exp {k : Nat} {ψ : DSub k d} {t1 t2 t1' t2' : Tm k 0} :
+        PushoutRel S RA RB RC f g ψ t1' t2' →
+        (∀ {m : Nat} (τ : DSub m k),
+          PushoutExp S RA RB RC f g (DSub.comp τ ψ)
+            (t1.dsubst τ) (t2.dsubst τ) (t1'.dsubst τ) (t2'.dsubst τ)) →
+        PushoutRel S RA RB RC f g ψ t1 t2
+    | sym {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} :
+        PushoutRel S RA RB RC f g ψ t1 t2 → PushoutRel S RA RB RC f g ψ t2 t1
+    | trans {k : Nat} {ψ : DSub k d} {t1 t2 t3 : Tm k 0} :
+        PushoutRel S RA RB RC f g ψ t1 t2 →
+        PushoutRel S RA RB RC f g ψ t2 t3 →
+        PushoutRel S RA RB RC f g ψ t1 t3
+
+  inductive PushoutExp (S : Sig) {d : Nat} (RA RB RC : CubPer d) (f g : Tm d 0) :
+      {m : Nat} → DSub m d → Tm m 0 → Tm m 0 → Tm m 0 → Tm m 0 → Prop where
+    | mk {m : Nat} {ρ : DSub m d} {t1 t2 t1' t2' u1 u2 : Tm m 0} :
+        Steps S t1 u1 → Steps S t2 u2 →
+        PushoutRel S RA RB RC f g ρ u1 t1' → PushoutRel S RA RB RC f g ρ u2 t2' →
+        PushoutExp S RA RB RC f g ρ t1 t2 t1' t2'
+end
+
+theorem PushoutRel.ind {S : Sig} {d : Nat} {RA RB RC : CubPer d} {f g : Tm d 0}
+    (P : ∀ {k : Nat}, DSub k d → Tm k 0 → Tm k 0 → Prop)
+    (hinl : ∀ {k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0},
+      RA.rel ψ a1 a2 → P ψ (.inlP a1) (.inlP a2))
+    (hinr : ∀ {k : Nat} {ψ : DSub k d} {b1 b2 : Tm k 0},
+      RB.rel ψ b1 b2 → P ψ (.inrP b1) (.inrP b2))
+    (hglue : ∀ {k : Nat} {ψ : DSub k d} {f1 f2 g1 g2 c1 c2 : Tm k 0} (i : Fin k),
+      (ArrowPer RC RA).rel ψ f1 (f.dsubst ψ) →
+      (ArrowPer RC RA).rel ψ f2 (f.dsubst ψ) →
+      (ArrowPer RC RB).rel ψ g1 (g.dsubst ψ) →
+      (ArrowPer RC RB).rel ψ g2 (g.dsubst ψ) →
+      RC.rel ψ c1 c2 →
+      P ψ (.glueP f1 g1 c1 (.var i)) (.glueP f2 g2 c2 (.var i)))
+    (hfhcom : ∀ {k : Nat} {ψ : DSub k d} {A1 A2 B1 B2 C1 C2 : Ty k 0}
+      {f1 f2 g1 g2 : Tm k 0} {r r' : Dim k}
+      {φ1 φ2 : Cof k} {t1 t2 : Tm (k + 1) 0} {a1 a2 : Tm k 0},
+      r ≠ r' → cofEvalId φ1 = false →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 ↔ CofSat τ φ2) →
+      (∀ {m : Nat} (τ : DSub m k) (s : Dim m), CofSat τ φ1 →
+        PushoutRel S RA RB RC f g (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s)) ∧
+        P (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s))) →
+      PushoutRel S RA RB RC f g ψ a1 a2 → P ψ a1 a2 →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+        PushoutRel S RA RB RC f g (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ) ∧
+        P (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+        PushoutRel S RA RB RC f g (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ) ∧
+        P (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ)) →
+      P ψ (.fhcom (.pushout A1 B1 C1 f1 g1) r r' φ1 t1 a1)
+          (.fhcom (.pushout A2 B2 C2 f2 g2) r r' φ2 t2 a2))
+    (hcoh : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 t1' t2' : Tm k 0},
+      PushoutRel S RA RB RC f g ψ t1' t2' → P ψ t1' t2' →
+      (∀ {m : Nat} (τ : DSub m k), ∃ u1 u2 : Tm m 0,
+        Steps S (t1.dsubst τ) u1 ∧ Steps S (t2.dsubst τ) u2 ∧
+        PushoutRel S RA RB RC f g (DSub.comp τ ψ) u1 (t1'.dsubst τ) ∧ P (DSub.comp τ ψ) u1 (t1'.dsubst τ) ∧
+        PushoutRel S RA RB RC f g (DSub.comp τ ψ) u2 (t2'.dsubst τ) ∧ P (DSub.comp τ ψ) u2 (t2'.dsubst τ)) →
+      P ψ t1 t2)
+    (hsym : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0},
+      PushoutRel S RA RB RC f g ψ t1 t2 → P ψ t1 t2 → P ψ t2 t1)
+    (htrans : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 t3 : Tm k 0},
+      PushoutRel S RA RB RC f g ψ t1 t2 → PushoutRel S RA RB RC f g ψ t2 t3 →
+      P ψ t1 t2 → P ψ t2 t3 → P ψ t1 t3)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} (h : PushoutRel S RA RB RC f g ψ t1 t2) : P ψ t1 t2 :=
+  PushoutRel.rec
+    (motive_1 := fun ψ t1 t2 _ => P ψ t1 t2)
+    (motive_2 := fun ρ t1 t2 t1' t2' _ => ∃ u1 u2,
+      Steps S t1 u1 ∧ Steps S t2 u2 ∧
+      PushoutRel S RA RB RC f g ρ u1 t1' ∧ P ρ u1 t1' ∧
+      PushoutRel S RA RB RC f g ρ u2 t2' ∧ P ρ u2 t2')
+    hinl hinr hglue
+    (fun hne hφ1 hφ ht ha hbd1 hbd2 iht iha ihbd1 ihbd2 =>
+      hfhcom hne hφ1 hφ (fun τ s hτ => ⟨ht τ s hτ, iht τ s hτ⟩) ha iha
+        (fun τ hτ => ⟨hbd1 τ hτ, ihbd1 τ hτ⟩) (fun τ hτ => ⟨hbd2 τ hτ, ihbd2 τ hτ⟩))
+    (fun h' _ ih' ihexp => hcoh h' ih' ihexp)
+    (fun h ih => hsym h ih)
+    (fun h1 h2 ih1 ih2 => htrans h1 h2 ih1 ih2)
+    (fun hs1 hs2 hu1 hu2 ihu1 ihu2 => ⟨_, _, hs1, hs2, hu1, ihu1, hu2, ihu2⟩)
+    h
+
+def PushoutPer (S : Sig) {d : Nat} (RA RB RC : CubPer d) (f g : Tm d 0) : CubPer d where
+  rel {_} ψ t1 t2 := PushoutRel S RA RB RC f g ψ t1 t2
+
 /-! ### Contractible-Fiber Equivalence PERs (`HfiberPer`, `IsContrPer`, `IsEquivPer`, `EquivPer`) -/
 
 def HfiberPer {d : Nat} (RT RB : CubPer d) (fn b : Tm d 0) : CubPer d :=
@@ -2541,6 +2665,271 @@ theorem perValid_quot {S : Sig} {d : Nat} {RA : CubPer d} {RR : RelPer d}
   trans h1 h2 := h1.trans h2
   res τ h := h.res hA hRvalid τ
   coh_exp h' hexp := QuotRel.coh_exp h' fun τ =>
+    let ⟨_, _, hs1, hs2, hu1, hu2⟩ := hexp τ
+    .mk hs1 hs2 hu1 hu2
+
+theorem PushoutRel.refl_left {S : Sig} {d k : Nat} {RA RB RC : CubPer d} {f g : Tm d 0}
+    {ψ : DSub k d} {t1 t2 : Tm k 0} (h : PushoutRel S RA RB RC f g ψ t1 t2) :
+    PushoutRel S RA RB RC f g ψ t1 t1 := h.trans h.sym
+
+theorem PushoutRel.refl_right {S : Sig} {d k : Nat} {RA RB RC : CubPer d} {f g : Tm d 0}
+    {ψ : DSub k d} {t1 t2 : Tm k 0} (h : PushoutRel S RA RB RC f g ψ t1 t2) :
+    PushoutRel S RA RB RC f g ψ t2 t2 := h.sym.trans h
+
+theorem PushoutRel.res {S : Sig} {d : Nat} {RA RB RC : CubPer d} {f g : Tm d 0}
+    (hA : PerValid S RA) (hB : PerValid S RB) (hC : PerValid S RC)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} (h : PushoutRel S RA RB RC f g ψ t1 t2)
+    {m : Nat} (τ : DSub m k) :
+    PushoutRel S RA RB RC f g (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ) := by
+  have hCA : PerValid S (ArrowPer RC RA) := perValid_arrow hC hA
+  have hCB : PerValid S (ArrowPer RC RB) := perValid_arrow hC hB
+  revert m τ
+  refine PushoutRel.ind
+    (fun {k} ψ t1 t2 => ∀ {m : Nat} (τ : DSub m k),
+      PushoutRel S RA RB RC f g (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ))
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+  · intro _ _ _ _ ha _ τ; exact .inlP (hA.res τ ha)
+  · intro _ _ _ _ hb _ τ; exact .inrP (hB.res τ hb)
+  · intro _ ψ f1 f2 g1 g2 c1 c2 i hf1 hf2 hg1 hg2 hc _ τ
+    simp only [Tm.dsubst, Dim.subst]
+    cases τ i with
+    | zero =>
+        have h12 : (ArrowPer RC RA).rel ψ f1 f2 := hCA.trans hf1 (hCA.sym hf2)
+        have happ : RA.rel (DSub.comp τ ψ) (.app (f1.dsubst τ) (c1.dsubst τ))
+            (.app (f2.dsubst τ) (c2.dsubst τ)) :=
+          h12 τ (c1.dsubst τ) (c2.dsubst τ) (hC.res τ hc)
+        refine .coh_exp (.inlP happ) fun ρ => ?_
+        have h1 := hA.res ρ (hA.refl_left happ)
+        have h2 := hA.res ρ (hA.refl_right happ)
+        simp only [Tm.dsubst, DSub.comp_assoc] at h1 h2 ⊢
+        exact .mk (.single (.glueP_zero _ _ _)) (.single (.glueP_zero _ _ _)) (.inlP h1) (.inlP h2)
+    | one =>
+        have h12 : (ArrowPer RC RB).rel ψ g1 g2 := hCB.trans hg1 (hCB.sym hg2)
+        have happ : RB.rel (DSub.comp τ ψ) (.app (g1.dsubst τ) (c1.dsubst τ))
+            (.app (g2.dsubst τ) (c2.dsubst τ)) :=
+          h12 τ (c1.dsubst τ) (c2.dsubst τ) (hC.res τ hc)
+        refine .coh_exp (.inrP happ) fun ρ => ?_
+        have h1 := hB.res ρ (hB.refl_left happ)
+        have h2 := hB.res ρ (hB.refl_right happ)
+        simp only [Tm.dsubst, DSub.comp_assoc] at h1 h2 ⊢
+        exact .mk (.single (.glueP_one _ _ _)) (.single (.glueP_one _ _ _)) (.inrP h1) (.inrP h2)
+    | var j =>
+        have hf1' : (ArrowPer RC RA).rel (DSub.comp τ ψ) (f1.dsubst τ) (f.dsubst (DSub.comp τ ψ)) := by
+          rw [← Tm.dsubst_comp]; exact hCA.res τ hf1
+        have hf2' : (ArrowPer RC RA).rel (DSub.comp τ ψ) (f2.dsubst τ) (f.dsubst (DSub.comp τ ψ)) := by
+          rw [← Tm.dsubst_comp]; exact hCA.res τ hf2
+        have hg1' : (ArrowPer RC RB).rel (DSub.comp τ ψ) (g1.dsubst τ) (g.dsubst (DSub.comp τ ψ)) := by
+          rw [← Tm.dsubst_comp]; exact hCB.res τ hg1
+        have hg2' : (ArrowPer RC RB).rel (DSub.comp τ ψ) (g2.dsubst τ) (g.dsubst (DSub.comp τ ψ)) := by
+          rw [← Tm.dsubst_comp]; exact hCB.res τ hg2
+        exact .glueP j hf1' hf2' hg1' hg2' (hC.res τ hc)
+  · intro k ψ A1 A2 B1 B2 C1 C2 f1 f2 g1 g2 r r' φ1 φ2 t1 t2 a1 a2 _ _ hφ ht _ iha hbd1 hbd2 m τ
+    simp only [Tm.dsubst, Ty.dsubst]
+    by_cases hrr : r.subst τ = r'.subst τ
+    · refine .coh_exp (iha τ) fun {p} ρ => ?_
+      have hrrρ : (r.subst τ).subst ρ = (r'.subst τ).subst ρ := congrArg (Dim.subst ρ) hrr
+      have h1 := (iha (DSub.comp ρ τ)).refl_left
+      have h2 := (iha (DSub.comp ρ τ)).refl_right
+      rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+      exact .mk (.single (.fhcom_pushout_refl _ _ _ _ _ _ _ _ _ _ hrrρ))
+        (.single (.fhcom_pushout_refl _ _ _ _ _ _ _ _ _ _ hrrρ)) h1 h2
+    · cases hφτ : cofEvalId (φ1.dsubst τ) with
+      | true =>
+          have hsat1 : CofSat τ φ1 := by
+            have h0 := (cofSatBool_iff DSub.id (φ1.dsubst τ)).mp hφτ
+            rwa [cofSat_dsubst, DSub.id_comp] at h0
+          have ht12 : PushoutRel S RA RB RC f g (DSub.comp τ ψ)
+              ((t1.dsubst1 r').dsubst τ) ((t2.dsubst1 r').dsubst τ) := by
+            rw [Tm.dsubst1, Tm.dsubst_comp, dsub_comp_single_ext, Tm.dsubst1, Tm.dsubst_comp, dsub_comp_single_ext]
+            exact (ht τ (r'.subst τ) hsat1).1
+          refine .coh_exp ht12 fun {p} ρ => ?_
+          have hsat1ρ : CofSat (DSub.comp ρ τ) φ1 := cofSat_mono ρ τ φ1 hsat1
+          have hsat2ρ : CofSat (DSub.comp ρ τ) φ2 := (hφ (DSub.comp ρ τ)).mp hsat1ρ
+          by_cases hrrρ : (r.subst τ).subst ρ = (r'.subst τ).subst ρ
+          · have heqR : r.subst (DSub.comp ρ τ) = r'.subst (DSub.comp ρ τ) := by
+              simpa only [Dim.subst_comp] using hrrρ
+            have h1eq : ((t1.dsubst1 r').dsubst τ).dsubst ρ = (t1.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_comp_single_ext, ← heqR, ← dsub_comp_single_ext]
+            have h2eq : ((t2.dsubst1 r').dsubst τ).dsubst ρ = (t2.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_comp_single_ext, ← heqR, ← dsub_comp_single_ext]
+            refine .mk (.single (.fhcom_pushout_refl _ _ _ _ _ _ _ _ _ _ hrrρ))
+              (.single (.fhcom_pushout_refl _ _ _ _ _ _ _ _ _ _ hrrρ)) ?_ ?_
+            · rw [h1eq, Tm.dsubst_comp, DSub.comp_assoc]; exact (hbd1 (DSub.comp ρ τ) hsat1ρ).1.sym
+            · rw [h2eq, Tm.dsubst_comp, DSub.comp_assoc]; exact (hbd2 (DSub.comp ρ τ) hsat1ρ).1.sym
+          · have hc1 : cofEvalId ((φ1.dsubst τ).dsubst ρ) = true := by
+              apply (cofSatBool_iff DSub.id _).mpr
+              rw [cofSat_dsubst, cofSat_dsubst, DSub.id_comp]; exact hsat1ρ
+            have hc2 : cofEvalId ((φ2.dsubst τ).dsubst ρ) = true := by
+              apply (cofSatBool_iff DSub.id _).mpr
+              rw [cofSat_dsubst, cofSat_dsubst, DSub.id_comp]; exact hsat2ρ
+            have hs1_eq : ((t1.dsubst (DSub.lift τ)).dsubst (DSub.lift ρ)).dsubst1 ((r'.subst τ).subst ρ) =
+                ((t1.dsubst1 r').dsubst τ).dsubst ρ := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_single_subst_lift, ← DSub.comp_assoc, dsub_single_subst_lift]
+            have hs2_eq : ((t2.dsubst (DSub.lift τ)).dsubst (DSub.lift ρ)).dsubst1 ((r'.subst τ).subst ρ) =
+                ((t2.dsubst1 r').dsubst τ).dsubst ρ := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_single_subst_lift, ← DSub.comp_assoc, dsub_single_subst_lift]
+            have htr : PushoutRel S RA RB RC f g (DSub.comp ρ (DSub.comp τ ψ))
+                (((t1.dsubst1 r').dsubst τ).dsubst ρ) (((t2.dsubst1 r').dsubst τ).dsubst ρ) := by
+              have h0 := (ht (DSub.comp ρ τ) (r'.subst (DSub.comp ρ τ)) hsat1ρ).1
+              rw [← dsub_comp_single_ext, ← DSub.comp_assoc] at h0
+              simpa only [Tm.dsubst1, Tm.dsubst_comp, ← DSub.comp_assoc] using h0
+            refine .mk ?_ ?_ htr.refl_left htr.refl_right
+            · rw [← hs1_eq]; exact .single (.fhcom_pushout_face _ _ _ _ _ _ _ _ _ _ hrrρ hc1)
+            · rw [← hs2_eq]; exact .single (.fhcom_pushout_face _ _ _ _ _ _ _ _ _ _ hrrρ hc2)
+      | false =>
+          refine .fhcom hrr hφτ (fun ρ => by rw [cofSat_dsubst, cofSat_dsubst]; exact hφ _)
+            (fun ρ s hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst_comp, Tm.dsubst_comp, dsubExt_comp_lift, DSub.comp_assoc]
+              exact (ht (DSub.comp ρ τ) s hρ).1)
+            (iha τ)
+            (fun ρ hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst_comp, Tm.dsubst_comp,
+                ← DSub.comp_assoc, dsub_single_subst_lift, DSub.comp_assoc, DSub.comp_assoc]
+              simpa only [Tm.dsubst1, Tm.dsubst_comp] using (hbd1 (DSub.comp ρ τ) hρ).1)
+            (fun ρ hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst_comp, Tm.dsubst_comp,
+                ← DSub.comp_assoc, dsub_single_subst_lift, DSub.comp_assoc, DSub.comp_assoc]
+              simpa only [Tm.dsubst1, Tm.dsubst_comp] using (hbd2 (DSub.comp ρ τ) hρ).1)
+  · intro k ψ t1 t2 t1' t2' _ ih12' hexp m τ
+    refine .coh_exp (ih12' τ) fun ρ => ?_
+    obtain ⟨u1, u2, hs1, hs2, hu1, _, hu2, _⟩ := hexp (DSub.comp ρ τ)
+    rw [← Tm.dsubst_comp] at hs1 hs2
+    rw [← Tm.dsubst_comp, ← DSub.comp_assoc] at hu1 hu2
+    exact .mk hs1 hs2 hu1 hu2
+  · intro _ _ _ _ _ ih _ τ; exact .sym (ih τ)
+  · intro _ _ _ _ _ _ _ ih1 ih2 _ τ; exact .trans (ih1 τ) (ih2 τ)
+
+theorem arrowPer_res {k d : Nat} (RA RB : CubPer d) (σ : DSub k d) :
+    (ArrowPer RA RB).res σ = ArrowPer (RA.res σ) (RB.res σ) := by
+  ext m ψ f1 f2
+  simp only [CubPer.res_rel, ArrowPer, PiPer, DSub.comp_assoc]
+
+theorem pushoutPer_res {S : Sig} {k d : Nat} (RA RB RC : CubPer d) (f g : Tm d 0) (σ : DSub k d) :
+    (PushoutPer S RA RB RC f g).res σ =
+      PushoutPer S (RA.res σ) (RB.res σ) (RC.res σ) (f.dsubst σ) (g.dsubst σ) := by
+  ext m ψ t1 t2
+  simp only [CubPer.res_rel, PushoutPer]
+  constructor
+  · intro h
+    have hgen : ∀ {p : Nat} {ρ : DSub p d} {u1 u2 : Tm p 0},
+        PushoutRel S RA RB RC f g ρ u1 u2 → ∀ (ψ' : DSub p k), ρ = DSub.comp ψ' σ →
+        PushoutRel S (RA.res σ) (RB.res σ) (RC.res σ) (f.dsubst σ) (g.dsubst σ) ψ' u1 u2 := by
+      intro p ρ u1 u2 h0
+      refine PushoutRel.ind
+        (fun {p} ρ u1 u2 => ∀ (ψ' : DSub p k), ρ = DSub.comp ψ' σ →
+          PushoutRel S (RA.res σ) (RB.res σ) (RC.res σ) (f.dsubst σ) (g.dsubst σ) ψ' u1 u2)
+        (fun ha ψ' hρ => by subst hρ; exact .inlP ha)
+        (fun hb ψ' hρ => by subst hρ; exact .inrP hb)
+        (fun {p ρ f1 f2 g1 g2 c1 c2} i hf1 hf2 hg1 hg2 hc ψ' hρ => by
+          subst hρ
+          have hf1' : (ArrowPer (RC.res σ) (RA.res σ)).rel ψ' f1 ((f.dsubst σ).dsubst ψ') := by
+            rw [← arrowPer_res, CubPer.res_rel, Tm.dsubst_comp]; exact hf1
+          have hf2' : (ArrowPer (RC.res σ) (RA.res σ)).rel ψ' f2 ((f.dsubst σ).dsubst ψ') := by
+            rw [← arrowPer_res, CubPer.res_rel, Tm.dsubst_comp]; exact hf2
+          have hg1' : (ArrowPer (RC.res σ) (RB.res σ)).rel ψ' g1 ((g.dsubst σ).dsubst ψ') := by
+            rw [← arrowPer_res, CubPer.res_rel, Tm.dsubst_comp]; exact hg1
+          have hg2' : (ArrowPer (RC.res σ) (RB.res σ)).rel ψ' g2 ((g.dsubst σ).dsubst ψ') := by
+            rw [← arrowPer_res, CubPer.res_rel, Tm.dsubst_comp]; exact hg2
+          exact .glueP i hf1' hf2' hg1' hg2' hc)
+        (fun hne hφ1 hφ ht _ iha hbd1 hbd2 ψ' hρ => by
+          subst hρ
+          refine .fhcom hne hφ1 hφ
+            (fun τ s hτ => (ht τ s hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (iha ψ' rfl)
+            (fun τ hτ => (hbd1 τ hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ hτ => (hbd2 τ hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ)))
+        (fun _ ih' hexp ψ' hρ => by
+          subst hρ
+          refine .coh_exp (ih' ψ' rfl) fun τ => ?_
+          obtain ⟨w1, w2, hs1, hs2, _, ihw1, _, ihw2⟩ := hexp τ
+          exact .mk hs1 hs2 (ihw1 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (ihw2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ)))
+        (fun _ ih ψ' hρ => .sym (ih ψ' hρ))
+        (fun _ _ ih1 ih2 ψ' hρ => .trans (ih1 ψ' hρ) (ih2 ψ' hρ))
+        h0
+    exact hgen h ψ rfl
+  · intro h
+    refine PushoutRel.ind
+      (fun {p} ψ' u1 u2 => PushoutRel S RA RB RC f g (DSub.comp ψ' σ) u1 u2)
+      (fun ha => .inlP ha)
+      (fun hb => .inrP hb)
+      (fun i hf1 hf2 hg1 hg2 hc => by
+        rw [← arrowPer_res, CubPer.res_rel, Tm.dsubst_comp] at hf1 hf2 hg1 hg2
+        exact .glueP i hf1 hf2 hg1 hg2 hc)
+      (fun hne hφ1 hφ ht _ iha hbd1 hbd2 =>
+        .fhcom hne hφ1 hφ
+          (fun τ s hτ => by rw [DSub.comp_assoc]; exact (ht τ s hτ).2)
+          iha
+          (fun τ hτ => by rw [DSub.comp_assoc]; exact (hbd1 τ hτ).2)
+          (fun τ hτ => by rw [DSub.comp_assoc]; exact (hbd2 τ hτ).2))
+      (fun _ ih' hexp =>
+        .coh_exp ih' fun τ => by
+          obtain ⟨w1, w2, hs1, hs2, _, ihw1, _, ihw2⟩ := hexp τ
+          rw [DSub.comp_assoc]
+          exact .mk hs1 hs2 ihw1 ihw2)
+      (fun _ ih => .sym ih)
+      (fun _ _ ih1 ih2 => .trans ih1 ih2)
+      h
+
+private theorem pushoutRel_eq_dir {S : Sig} {d : Nat} {RA RB RC : CubPer d} {f1 f2 g1 g2 : Tm d 0}
+    (hA : PerValid S RA) (hB : PerValid S RB) (hC : PerValid S RC)
+    (hf : (ArrowPer RC RA).rel DSub.id f1 f2)
+    (hg : (ArrowPer RC RB).rel DSub.id g1 g2)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : PushoutRel S RA RB RC f1 g1 ψ t1 t2) :
+    PushoutRel S RA RB RC f2 g2 ψ t1 t2 := by
+  have hCA : PerValid S (ArrowPer RC RA) := perValid_arrow hC hA
+  have hCB : PerValid S (ArrowPer RC RB) := perValid_arrow hC hB
+  refine PushoutRel.ind
+    (fun {k} ψ t1 t2 => PushoutRel S RA RB RC f2 g2 ψ t1 t2)
+    (fun ha => .inlP ha)
+    (fun hb => .inrP hb)
+    (fun {k ψ f1' f2' g1' g2' c1 c2} i hf1' hf2' hg1' hg2' hc => by
+      have hfψ : (ArrowPer RC RA).rel ψ (f1.dsubst ψ) (f2.dsubst ψ) := by
+        have h0 : (ArrowPer RC RA).rel (DSub.comp ψ DSub.id) (f1.dsubst ψ) (f2.dsubst ψ) := hCA.res ψ hf
+        rwa [DSub.comp_id] at h0
+      have hgψ : (ArrowPer RC RB).rel ψ (g1.dsubst ψ) (g2.dsubst ψ) := by
+        have h0 : (ArrowPer RC RB).rel (DSub.comp ψ DSub.id) (g1.dsubst ψ) (g2.dsubst ψ) := hCB.res ψ hg
+        rwa [DSub.comp_id] at h0
+      exact .glueP i (hCA.trans hf1' hfψ) (hCA.trans hf2' hfψ)
+        (hCB.trans hg1' hgψ) (hCB.trans hg2' hgψ) hc)
+    (fun hne hφ1 hφ ht _ iha hbd1 hbd2 =>
+      .fhcom hne hφ1 hφ (fun τ s hτ => (ht τ s hτ).2) iha
+        (fun τ hτ => (hbd1 τ hτ).2) (fun τ hτ => (hbd2 τ hτ).2))
+    (fun _ ih' hexp =>
+      .coh_exp ih' fun τ => by
+        obtain ⟨u1, u2, hs1, hs2, _, ihu1, _, ihu2⟩ := hexp τ
+        exact .mk hs1 hs2 ihu1 ihu2)
+    (fun _ ih => .sym ih)
+    (fun _ _ ih1 ih2 => .trans ih1 ih2)
+    h
+
+theorem pushoutPer_eq {S : Sig} {d : Nat} {RA RB RC : CubPer d} {f1 f2 g1 g2 : Tm d 0}
+    (hA : PerValid S RA) (hB : PerValid S RB) (hC : PerValid S RC)
+    (hf : (ArrowPer RC RA).rel DSub.id f1 f2)
+    (hg : (ArrowPer RC RB).rel DSub.id g1 g2) :
+    PushoutPer S RA RB RC f1 g1 = PushoutPer S RA RB RC f2 g2 := by
+  have hCA : PerValid S (ArrowPer RC RA) := perValid_arrow hC hA
+  have hCB : PerValid S (ArrowPer RC RB) := perValid_arrow hC hB
+  apply CubPer.eq_of_iff
+  intro k ψ t1 t2
+  exact ⟨pushoutRel_eq_dir hA hB hC hf hg,
+    pushoutRel_eq_dir hA hB hC (hCA.sym hf) (hCB.sym hg)⟩
+
+theorem perValid_pushout {S : Sig} {d : Nat} {RA RB RC : CubPer d} {f g : Tm d 0}
+    (hA : PerValid S RA) (hB : PerValid S RB) (hC : PerValid S RC) :
+    PerValid S (PushoutPer S RA RB RC f g) where
+  sym h := h.sym
+  trans h1 h2 := h1.trans h2
+  res τ h := h.res hA hB hC τ
+  coh_exp h' hexp := PushoutRel.coh_exp h' fun τ =>
     let ⟨_, _, hs1, hs2, hu1, hu2⟩ := hexp τ
     .mk hs1 hs2 hu1 hu2
 

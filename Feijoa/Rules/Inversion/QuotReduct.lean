@@ -1463,7 +1463,7 @@ theorem coeQuotTruncReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
     have hsub : ∀ e : Dim d,
         (Tm.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) t0.dshift t1.dshift (.papp w.dshift (.var 0))).dsubst1 e =
         .coeQuot A R t0 t1 (.papp w e) := fun e => by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
         Dim.dsubst1_dshift, Tm.dsubst1_dshift, Dim.subst_var]
       rfl
     have h0 : TmEq S Φ Γ
@@ -1513,7 +1513,7 @@ theorem coeQuotFhcomReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
       (.coeQuot A R r r' c) (.quot (A.dsubst1 r') (R.dsubst1 r')) := by
     have heq : (Tm.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) r.dshift r'.dshift v).dsubst1 s =
         .coeQuot A R r r' (v.dsubst1 s) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
         Dim.dsubst1_dshift]
     rw [heq]
     have hcut' := (FaceEntails.tail Φ ψ).lift
@@ -1551,7 +1551,7 @@ theorem comQuotReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d
       (.coeQuot A R r r' b) (.quot (A.dsubst1 r') (R.dsubst1 r')) := by
     have heq : (Tm.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) (.var 0) r'.dshift u).dsubst1 r =
         .coeQuot A R r r' (u.dsubst1 r) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
         Dim.dsubst1_dshift, Dim.subst_var]
       rfl
     rw [heq]

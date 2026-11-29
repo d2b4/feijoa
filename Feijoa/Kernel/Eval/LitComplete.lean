@@ -126,6 +126,11 @@ mutual
         simp only [Ty.tsubst, Ty.quot.injEq] at h ⊢
         exact ⟨ty_tsubst_const hsub A h.1,
                ty_tsubst_const (tsub_lift_const (tsub_lift_const hsub)) R h.2⟩
+    | .pushout A B C f g, h => by
+        simp only [Ty.tsubst, Ty.pushout.injEq] at h ⊢
+        exact ⟨ty_tsubst_const hsub A h.1, ty_tsubst_const hsub B h.2.1,
+               ty_tsubst_const hsub C h.2.2.1, tm_tsubst_const hsub f h.2.2.2.1,
+               tm_tsubst_const hsub g h.2.2.2.2⟩
 
   private theorem tm_tsubst_const {d m n : Nat} {γ1 γ2 γ3 : TSub d m n}
       (hsub : ∀ x, γ1 x = γ2 x → γ3 x = γ2 x) :
@@ -144,8 +149,12 @@ mutual
     | .dim1 _ t _, h => by
         simp only [Tm.tsubst, Tm.dim1.injEq, true_and, and_true] at h ⊢
         exact tm_tsubst_const hsub t h
-    | .coe1 _ A _ _ b, h => by
-        simp only [Tm.tsubst, Tm.coe1.injEq, true_and] at h ⊢
+    | .triDim1 _ a b c _, h => by
+        simp only [Tm.tsubst, Tm.triDim1.injEq, true_and, and_true] at h ⊢
+        exact ⟨tm_tsubst_const hsub a h.1, tm_tsubst_const hsub b h.2.1,
+               tm_tsubst_const hsub c h.2.2⟩
+    | .coeHit A _ _ b, h => by
+        simp only [Tm.tsubst, Tm.coeHit.injEq, true_and] at h ⊢
         exact ⟨ty_tsubst_const (tsub_dshift_const hsub) A h.1, tm_tsubst_const hsub b h.2⟩
     | .emptyRec C t, h => by
         simp only [Tm.tsubst, Tm.emptyRec.injEq] at h ⊢
@@ -244,20 +253,10 @@ mutual
                ty_tsubst_const (tsub_lift_const (tsub_lift_const hsub)) C h.2.2.1,
                tm_tsubst_const hsub dTerm h.2.2.2.1,
                tm_tsubst_const hsub e h.2.2.2.2⟩
-    | .coeId A a0 a1 r r' b, h => by
-        simp only [Tm.tsubst, Tm.coeId.injEq, true_and] at h ⊢
-        exact ⟨ty_tsubst_const (tsub_dshift_const hsub) A h.1,
-               tm_tsubst_const (tsub_dshift_const hsub) a0 h.2.1,
-               tm_tsubst_const (tsub_dshift_const hsub) a1 h.2.2.1,
-               tm_tsubst_const hsub b h.2.2.2⟩
     | .cId a a0 a1, h => by
         simp only [Tm.tsubst, Tm.cId.injEq] at h ⊢
         exact ⟨tm_tsubst_const hsub a h.1, tm_tsubst_const hsub a0 h.2.1,
                tm_tsubst_const hsub a1 h.2.2⟩
-    | .quotEq a0 a1 rel r, h => by
-        simp only [Tm.tsubst, Tm.quotEq.injEq, and_true] at h ⊢
-        exact ⟨tm_tsubst_const hsub a0 h.1, tm_tsubst_const hsub a1 h.2.1,
-               tm_tsubst_const hsub rel h.2.2⟩
     | .quotTrunc x y p q r s, h => by
         simp only [Tm.tsubst, Tm.quotTrunc.injEq, and_true] at h ⊢
         exact ⟨tm_tsubst_const hsub x h.1, tm_tsubst_const hsub y h.2.1,
@@ -268,15 +267,22 @@ mutual
                tm_tsubst_const (tsub_lift_const hsub) f h.2.1,
                tm_tsubst_const hsub eq h.2.2.1, tm_tsubst_const hsub tr h.2.2.2.1,
                tm_tsubst_const hsub x h.2.2.2.2⟩
-    | .coeQuot A R r r' b, h => by
-        simp only [Tm.tsubst, Tm.coeQuot.injEq, true_and] at h ⊢
-        exact ⟨ty_tsubst_const (tsub_dshift_const hsub) A h.1,
-               ty_tsubst_const (tsub_lift_const (tsub_lift_const (tsub_dshift_const hsub))) R h.2.1,
-               tm_tsubst_const hsub b h.2.2⟩
     | .cQuot a r, h => by
         simp only [Tm.tsubst, Tm.cQuot.injEq] at h ⊢
         exact ⟨tm_tsubst_const hsub a h.1,
                tm_tsubst_const (tsub_lift_const (tsub_lift_const hsub)) r h.2⟩
+    | .pushoutRec M fl fr fg x, h => by
+        simp only [Tm.tsubst, Tm.pushoutRec.injEq] at h ⊢
+        exact ⟨ty_tsubst_const (tsub_lift_const hsub) M h.1,
+               tm_tsubst_const (tsub_lift_const hsub) fl h.2.1,
+               tm_tsubst_const (tsub_lift_const hsub) fr h.2.2.1,
+               tm_tsubst_const (tsub_lift_const (tsub_dshift_const hsub)) fg h.2.2.2.1,
+               tm_tsubst_const hsub x h.2.2.2.2⟩
+    | .cPushout a b c f g, h => by
+        simp only [Tm.tsubst, Tm.cPushout.injEq] at h ⊢
+        exact ⟨tm_tsubst_const hsub a h.1, tm_tsubst_const hsub b h.2.1,
+               tm_tsubst_const hsub c h.2.2.1, tm_tsubst_const hsub f h.2.2.2.1,
+               tm_tsubst_const hsub g h.2.2.2.2⟩
 end
 
 /-- If substituting two distinct terms `u1 ≠ u2` for the innermost variable (`var 0`) of `s`
@@ -304,15 +310,17 @@ private theorem peelSucc_succ_acc {d n : Nat} :
   | .var _, _ | .const _ _, _ | .leaf _, _
   | .inl _, _ | .inr _, _ | .fst _, _ | .snd _, _ | .lift _, _
   | .cList _, _ | .cSusp _, _ | .inTrunc _, _ | .cTrunc _, _ | .quotIn _, _
-  | .binOp _ _ _, _ | .cBinder _ _ _, _ | .dim1 _ _ _, _ | .coe1 _ _ _ _ _, _
+  | .inlP _, _ | .inrP _, _
+  | .binOp _ _ _, _ | .cBinder _ _ _, _ | .dim1 _ _ _, _ | .triDim1 _ _ _ _ _, _
+  | .coeHit _ _ _ _, _
   | .emptyRec _ _, _ | .boolRec _ _ _ _, _ | .natRec _ _ _ _, _ | .sumRec _ _ _ _, _
   | .lam _ _, _ | .plam _, _ | .split _ _ _ _, _ | .com _ _ _ _ _ _, _
   | .fhcom _ _ _ _ _ _, _ | .ann _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _
   | .glueTm _ _ _ _ _ _, _ | .unglue _ _ _ _, _ | .listRec _ _ _ _, _ | .loop _, _
   | .s1Rec _ _ _ _, _ | .suspRec _ _ _ _ _, _ | .squash _ _ _, _ | .truncRec _ _ _ _, _
-  | .idIn _ _, _ | .idRec _ _ _ _ _, _ | .coeId _ _ _ _ _ _, _ | .cId _ _ _, _
-  | .quotEq _ _ _ _, _ | .quotTrunc _ _ _ _ _ _, _ | .quotRec _ _ _ _ _, _
-  | .coeQuot _ _ _ _ _, _ | .cQuot _ _, _ => rfl
+  | .idIn _ _, _ | .idRec _ _ _ _ _, _ | .cId _ _ _, _
+  | .quotTrunc _ _ _ _ _ _, _ | .quotRec _ _ _ _ _, _ | .cQuot _ _, _
+  | .pushoutRec _ _ _ _ _, _ | .cPushout _ _ _ _ _, _ => rfl
 
 private theorem litAdd_add (j k : Nat) (o : LitResult) :
     litAdd j (litAdd k o) = litAdd (k + j) o := by

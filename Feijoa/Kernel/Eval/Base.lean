@@ -80,6 +80,10 @@ mutual
         match tyDownAt k A, tyDownAt k R with
         | some A', some R' => some (.quot A' R')
         | _, _ => none
+    | .pushout A B C f g =>
+        match tyDownAt k A, tyDownAt k B, tyDownAt k C, tmDownAt k f, tmDownAt k g with
+        | some A', some B', some C', some f', some g' => some (.pushout A' B' C' f' g')
+        | _, _, _, _, _ => none
 
   private def tmDownAt {d n : Nat} (k : Nat) : Tm (d + k + 1) n → Option (Tm (d + k) n)
     | .var x => some (.var x)
@@ -98,9 +102,13 @@ mutual
         match tmDownAt k t, dimDownAt k r with
         | some t', some r' => some (.dim1 op t' r')
         | _, _ => none
-    | .coe1 op A r r' b =>
+    | .triDim1 op a b c r =>
+        match tmDownAt k a, tmDownAt k b, tmDownAt k c, dimDownAt k r with
+        | some a', some b', some c', some r' => some (.triDim1 op a' b' c' r')
+        | _, _, _, _ => none
+    | .coeHit A r r' b =>
         match tyDownAt (k + 1) A, dimDownAt k r, dimDownAt k r', tmDownAt k b with
-        | some A', some r1, some r2, some b' => some (.coe1 op A' r1 r2 b')
+        | some A', some r1, some r2, some b' => some (.coeHit A' r1 r2 b')
         | _, _, _, _ => none
     | .emptyRec C t =>
         match tyDownAt k C, tmDownAt k t with
@@ -184,20 +192,10 @@ mutual
         match tyDownAt k A, tmDownAt k a0, tyDownAt k C, tmDownAt k dTerm, tmDownAt k e with
         | some A', some a0', some C', some d', some e' => some (.idRec A' a0' C' d' e')
         | _, _, _, _, _ => none
-    | .coeId A a0 a1 r r' b =>
-        match tyDownAt (k + 1) A, tmDownAt (k + 1) a0, tmDownAt (k + 1) a1,
-              dimDownAt k r, dimDownAt k r', tmDownAt k b with
-        | some A', some a0', some a1', some r1, some r2, some b' =>
-            some (.coeId A' a0' a1' r1 r2 b')
-        | _, _, _, _, _, _ => none
     | .cId a a0 a1 =>
         match tmDownAt k a, tmDownAt k a0, tmDownAt k a1 with
         | some a', some a0', some a1' => some (.cId a' a0' a1')
         | _, _, _ => none
-    | .quotEq a0 a1 rel r =>
-        match tmDownAt k a0, tmDownAt k a1, tmDownAt k rel, dimDownAt k r with
-        | some a0', some a1', some rel', some r' => some (.quotEq a0' a1' rel' r')
-        | _, _, _, _ => none
     | .quotTrunc x y p q r s =>
         match tmDownAt k x, tmDownAt k y, tmDownAt k p, tmDownAt k q, dimDownAt k r, dimDownAt k s with
         | some x', some y', some p', some q', some r', some s' => some (.quotTrunc x' y' p' q' r' s')
@@ -206,14 +204,18 @@ mutual
         match tyDownAt k C, tmDownAt k f, tmDownAt k eq, tmDownAt k tr, tmDownAt k x with
         | some C', some f', some eq', some tr', some x' => some (.quotRec C' f' eq' tr' x')
         | _, _, _, _, _ => none
-    | .coeQuot A R r r' b =>
-        match tyDownAt (k + 1) A, tyDownAt (k + 1) R, dimDownAt k r, dimDownAt k r', tmDownAt k b with
-        | some A', some R', some r1, some r2, some b' => some (.coeQuot A' R' r1 r2 b')
-        | _, _, _, _, _ => none
     | .cQuot a r =>
         match tmDownAt k a, tmDownAt k r with
         | some a', some r' => some (.cQuot a' r')
         | _, _ => none
+    | .pushoutRec M fl fr fg x =>
+        match tyDownAt k M, tmDownAt k fl, tmDownAt k fr, tmDownAt (k + 1) fg, tmDownAt k x with
+        | some M', some fl', some fr', some fg', some x' => some (.pushoutRec M' fl' fr' fg' x')
+        | _, _, _, _, _ => none
+    | .cPushout a b c f g =>
+        match tmDownAt k a, tmDownAt k b, tmDownAt k c, tmDownAt k f, tmDownAt k g with
+        | some a', some b', some c', some f', some g' => some (.cPushout a' b' c' f' g')
+        | _, _, _, _, _ => none
 end
 
 private theorem dimDownAt_sound {d : Nat} :
@@ -338,6 +340,21 @@ mutual
         · cases hR : tyDownAt k R <;> rw [hR] at h
           · cases h
           · cases h; simp only [Ty.dsubst, tyDownAt_sound k _ _ hA, tyDownAt_sound k _ _ hR]
+    | _, k, .pushout A B C f g, _, h => by
+        simp only [tyDownAt] at h
+        cases hA : tyDownAt k A <;> rw [hA] at h
+        · cases h
+        · cases hB : tyDownAt k B <;> rw [hB] at h
+          · cases h
+          · cases hC : tyDownAt k C <;> rw [hC] at h
+            · cases h
+            · cases hf : tmDownAt k f <;> rw [hf] at h
+              · cases h
+              · cases hg : tmDownAt k g <;> rw [hg] at h
+                · cases h
+                · cases h
+                  simp only [Ty.dsubst, tyDownAt_sound k _ _ hA, tyDownAt_sound k _ _ hB,
+                    tyDownAt_sound k _ _ hC, tmDownAt_sound k _ _ hf, tmDownAt_sound k _ _ hg]
 
   private theorem tmDownAt_sound {d : Nat} :
       ∀ {n : Nat} (k : Nat) (t : Tm (d + k + 1) n) (t' : Tm (d + k) n),
@@ -370,7 +387,20 @@ mutual
         · cases hr : dimDownAt k r <;> rw [hr] at h
           · cases h
           · cases h; simp only [Tm.dsubst, tmDownAt_sound k _ _ ht, dimDownAt_sound k _ _ hr]
-    | _, k, .coe1 _ A r r' b, _, h => by
+    | _, k, .triDim1 _ a b c r, _, h => by
+        simp only [tmDownAt] at h
+        cases ha : tmDownAt k a <;> rw [ha] at h
+        · cases h
+        · cases hb : tmDownAt k b <;> rw [hb] at h
+          · cases h
+          · cases hc : tmDownAt k c <;> rw [hc] at h
+            · cases h
+            · cases hr : dimDownAt k r <;> rw [hr] at h
+              · cases h
+              · cases h
+                simp only [Tm.dsubst, tmDownAt_sound k _ _ ha, tmDownAt_sound k _ _ hb,
+                  tmDownAt_sound k _ _ hc, dimDownAt_sound k _ _ hr]
+    | _, k, .coeHit A r r' b, _, h => by
         simp only [tmDownAt] at h
         cases hA : tyDownAt (k + 1) A <;> rw [hA] at h
         · cases h
@@ -650,26 +680,6 @@ mutual
                 · cases h
                   simp only [Tm.dsubst, tyDownAt_sound k _ _ hA, tmDownAt_sound k _ _ h0,
                     tyDownAt_sound k _ _ hC, tmDownAt_sound k _ _ hd, tmDownAt_sound k _ _ he]
-    | _, k, .coeId A a0 a1 r r' b, _, h => by
-        simp only [tmDownAt] at h
-        cases hA : tyDownAt (k + 1) A <;> rw [hA] at h
-        · cases h
-        · cases h0 : tmDownAt (k + 1) a0 <;> rw [h0] at h
-          · cases h
-          · cases h1 : tmDownAt (k + 1) a1 <;> rw [h1] at h
-            · cases h
-            · cases hr : dimDownAt k r <;> rw [hr] at h
-              · cases h
-              · cases hr' : dimDownAt k r' <;> rw [hr'] at h
-                · cases h
-                · cases hb : tmDownAt k b <;> rw [hb] at h
-                  · cases h
-                  · cases h
-                    have hA' := tyDownAt_sound (k + 1) _ _ hA; rw [shiftAt] at hA'
-                    have h0' := tmDownAt_sound (k + 1) _ _ h0; rw [shiftAt] at h0'
-                    have h1' := tmDownAt_sound (k + 1) _ _ h1; rw [shiftAt] at h1'
-                    simp only [Tm.dsubst, hA', h0', h1', dimDownAt_sound k _ _ hr,
-                      dimDownAt_sound k _ _ hr', tmDownAt_sound k _ _ hb]
     | _, k, .cId a a0 a1, _, h => by
         simp only [tmDownAt] at h
         cases ha : tmDownAt k a <;> rw [ha] at h
@@ -681,19 +691,6 @@ mutual
             · cases h
               simp only [Tm.dsubst, tmDownAt_sound k _ _ ha, tmDownAt_sound k _ _ h0,
                 tmDownAt_sound k _ _ h1]
-    | _, k, .quotEq a0 a1 rel r, _, h => by
-        simp only [tmDownAt] at h
-        cases h0 : tmDownAt k a0 <;> rw [h0] at h
-        · cases h
-        · cases h1 : tmDownAt k a1 <;> rw [h1] at h
-          · cases h
-          · cases hrel : tmDownAt k rel <;> rw [hrel] at h
-            · cases h
-            · cases hr : dimDownAt k r <;> rw [hr] at h
-              · cases h
-              · cases h
-                simp only [Tm.dsubst, tmDownAt_sound k _ _ h0, tmDownAt_sound k _ _ h1,
-                  tmDownAt_sound k _ _ hrel, dimDownAt_sound k _ _ hr]
     | _, k, .quotTrunc x y p q r s, _, h => by
         simp only [tmDownAt] at h
         cases hx : tmDownAt k x <;> rw [hx] at h
@@ -727,23 +724,6 @@ mutual
                 · cases h
                   simp only [Tm.dsubst, tyDownAt_sound k _ _ hC, tmDownAt_sound k _ _ hf,
                     tmDownAt_sound k _ _ heq, tmDownAt_sound k _ _ htr, tmDownAt_sound k _ _ hx]
-    | _, k, .coeQuot A R r r' b, _, h => by
-        simp only [tmDownAt] at h
-        cases hA : tyDownAt (k + 1) A <;> rw [hA] at h
-        · cases h
-        · cases hR : tyDownAt (k + 1) R <;> rw [hR] at h
-          · cases h
-          · cases hr : dimDownAt k r <;> rw [hr] at h
-            · cases h
-            · cases hr' : dimDownAt k r' <;> rw [hr'] at h
-              · cases h
-              · cases hb : tmDownAt k b <;> rw [hb] at h
-                · cases h
-                · cases h
-                  have hA' := tyDownAt_sound (k + 1) _ _ hA; rw [shiftAt] at hA'
-                  have hR' := tyDownAt_sound (k + 1) _ _ hR; rw [shiftAt] at hR'
-                  simp only [Tm.dsubst, hA', hR', dimDownAt_sound k _ _ hr,
-                    dimDownAt_sound k _ _ hr', tmDownAt_sound k _ _ hb]
     | _, k, .cQuot a r, _, h => by
         simp only [tmDownAt] at h
         cases ha : tmDownAt k a <;> rw [ha] at h
@@ -751,6 +731,37 @@ mutual
         · cases hr : tmDownAt k r <;> rw [hr] at h
           · cases h
           · cases h; simp only [Tm.dsubst, tmDownAt_sound k _ _ ha, tmDownAt_sound k _ _ hr]
+    | _, k, .pushoutRec M fl fr fg x, _, h => by
+        simp only [tmDownAt] at h
+        cases hM : tyDownAt k M <;> rw [hM] at h
+        · cases h
+        · cases hfl : tmDownAt k fl <;> rw [hfl] at h
+          · cases h
+          · cases hfr : tmDownAt k fr <;> rw [hfr] at h
+            · cases h
+            · cases hfg : tmDownAt (k + 1) fg <;> rw [hfg] at h
+              · cases h
+              · cases hx : tmDownAt k x <;> rw [hx] at h
+                · cases h
+                · cases h
+                  have hfg' := tmDownAt_sound (k + 1) _ _ hfg; rw [shiftAt] at hfg'
+                  simp only [Tm.dsubst, tyDownAt_sound k _ _ hM, tmDownAt_sound k _ _ hfl,
+                    tmDownAt_sound k _ _ hfr, hfg', tmDownAt_sound k _ _ hx]
+    | _, k, .cPushout a b c f g, _, h => by
+        simp only [tmDownAt] at h
+        cases ha : tmDownAt k a <;> rw [ha] at h
+        · cases h
+        · cases hb : tmDownAt k b <;> rw [hb] at h
+          · cases h
+          · cases hc : tmDownAt k c <;> rw [hc] at h
+            · cases h
+            · cases hf : tmDownAt k f <;> rw [hf] at h
+              · cases h
+              · cases hg : tmDownAt k g <;> rw [hg] at h
+                · cases h
+                · cases h
+                  simp only [Tm.dsubst, tmDownAt_sound k _ _ ha, tmDownAt_sound k _ _ hb,
+                    tmDownAt_sound k _ _ hc, tmDownAt_sound k _ _ hf, tmDownAt_sound k _ _ hg]
 end
 
 def tyDown0 {d n : Nat} (A : Ty (d + 1) n) : Option (Ty d n) := tyDownAt 0 A
@@ -801,7 +812,8 @@ theorem decodeIfF3Ty_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
   | .el _, _, hA, h => hwTy hA h
   | .glue _ _ _ _, _, hA, h => hwTy hA h
   | .leaf _, _, hA, h | .unOp _ _, _, hA, h | .sum _ _, _, hA, h | .binder _ _ _, _, hA, h
-  | .pathP _ _ _, _, hA, h | .id _ _ _, _, hA, h | .quot _ _, _, hA, h => by
+  | .pathP _ _ _, _, hA, h | .id _ _ _, _, hA, h | .quot _ _, _, hA, h
+  | .pushout _ _ _ _ _, _, hA, h => by
       cases h; exact ⟨.refl hA, hA⟩
 
 /-- Structural neutral type synthesis parameterized by a monomorphic type weak-head
@@ -822,9 +834,7 @@ def synthNeutralTyWith {d n : Nat}
   | .listRec C _ _ xs => .ok (some (C.tsubst1Fast xs))
   | .s1Rec C _ _ x => .ok (some (C.tsubst1Fast x))
   | .suspRec C _ _ _ x => .ok (some (C.tsubst1Fast x))
-  | .coeSusp A _ r' _ => .ok (some (.susp (A.dsubst1Fast r')))
   | .truncRec C _ _ x => .ok (some (C.tsubst1Fast x))
-  | .coeTrunc A _ r' _ => .ok (some (.trunc (A.dsubst1Fast r')))
   | .idRec _ _ C _ e =>
       (synthNeutralTyWith wTy S Γ e).bind fun
         | none => .ok none
@@ -832,9 +842,19 @@ def synthNeutralTyWith {d n : Nat}
             (decodeIfF3Ty wTy Te).bind fun
               | .id _ _ a1 => .ok (some (C.tsubst2Fast a1 e))
               | _ => .ok none
-  | .coeId A a0 a1 _ r' _ => .ok (some (.id (A.dsubst1Fast r') (a0.dsubst1Fast r') (a1.dsubst1Fast r')))
   | .quotRec C _ _ _ x => .ok (some (C.tsubst1Fast x))
-  | .coeQuot A R _ r' _ => .ok (some (.quot (A.dsubst1Fast r') (R.dsubst1Fast r')))
+  | .pushoutRec M _ _ _ x => .ok (some (M.tsubst1Fast x))
+  | .coeHit A _ r' _ =>
+      match A with
+      | .unOp .susp A' => .ok (some (.susp (A'.dsubst1Fast r')))
+      | .unOp .trunc A' => .ok (some (.trunc (A'.dsubst1Fast r')))
+      | .id A' a0 a1 => .ok (some (.id (A'.dsubst1Fast r') (a0.dsubst1Fast r') (a1.dsubst1Fast r')))
+      | .quot A' R => .ok (some (.quot (A'.dsubst1Fast r') (R.dsubst1Fast r')))
+      | .pushout A' B C f g =>
+          .ok (some (.pushout (A'.dsubst1Fast r') (B.dsubst1Fast r') (C.dsubst1Fast r')
+            (f.dsubst1Fast r') (g.dsubst1Fast r')))
+      | .leaf _ | .unOp .list _ | .sum _ _ | .binder _ _ _ | .pathP _ _ _ | .el _ | .glue _ _ _ _ =>
+          .ok none
   | .app f u =>
       (synthNeutralTyWith wTy S Γ f).bind fun
         | none => .ok none
@@ -876,7 +896,8 @@ def synthNeutralTyWith {d n : Nat}
   | .north | .south | .merid _ _ | .cSusp _
   | .inTrunc _ | .squash _ _ _ | .cTrunc _
   | .idIn _ _ | .cId _ _ _
-  | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .cQuot _ _ => .ok none
+  | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .cQuot _ _
+  | .inlP _ | .inrP _ | .glueP _ _ _ _ | .cPushout _ _ _ _ _ => .ok none
 
 theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
     {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -923,19 +944,11 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
       subst hs
       obtain ⟨_, _, _, _, _, _, _, _, _, hEq⟩ := ht.inv_suspRec hSig
       exact hEq
-  | .coeSusp _ _ _ _, _, _, ht, hs => by
-      simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
-      subst hs
-      exact (ht.inv_coeSusp hSig).2.2
   | .truncRec _ _ _ _, _, _, ht, hs => by
       simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
       subst hs
       obtain ⟨_, _, _, _, _, _, hEq⟩ := ht.inv_truncRec hSig
       exact hEq
-  | .coeTrunc _ _ _ _, _, _, ht, hs => by
-      simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
-      subst hs
-      exact (ht.inv_coeTrunc hSig).2.2
   | .idRec A a0 C dTerm e, _, _, ht, hs => by
       obtain ⟨a1, hA, h0, hC, _, he, hEq⟩ := ht.inv_idRec hSig
       simp only [synthNeutralTyWith] at hs
@@ -960,20 +973,43 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
                   h11 (by rw [ty_id_motive_tsubst1]; exact .refl he')
               exact hCeq.trans hEq
           | _ => cases hs
-  | .coeId _ _ _ _ _ _, _, _, ht, hs => by
-      simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq,
-        CheckOutcome.ok.injEq, Option.some.injEq] at hs
-      subst hs
-      exact (ht.inv_coeId hSig).2.2.2.2
   | .quotRec _ _ _ _ _, _, _, ht, hs => by
       simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
       subst hs
       obtain ⟨_, _, _, _, _, _, _, _, _, hEq⟩ := ht.inv_quotRec hSig
       exact hEq
-  | .coeQuot _ _ _ _ _, _, _, ht, hs => by
-      simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+  | .pushoutRec _ _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
       subst hs
-      exact (ht.inv_coeQuot hSig).2.2.2
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hEq⟩ := ht.inv_pushoutRec hSig
+      exact hEq
+  | .coeHit A _ _ _, _, _, ht, hs => by
+      match A, ht, hs with
+      | .unOp .susp _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeSusp hSig).2.2
+      | .unOp .trunc _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeTrunc hSig).2.2
+      | .id _ _ _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq,
+            CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeId hSig).2.2.2.2
+      | .quot _ _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeQuot hSig).2.2.2
+      | .pushout _ _ _ _ _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq,
+            CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coePushout hSig).2.2.2.2.2.2
+      | .leaf _, _, hs | .unOp .list _, _, hs | .sum _ _, _, hs | .binder _ _ _, _, hs
+      | .pathP _ _ _, _, hs | .el _, _, hs | .glue _ _ _ _, _, hs =>
+          cases hs
   | .app f u, _, _, ht, hs => by
       obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
       simp only [synthNeutralTyWith] at hs
@@ -1099,7 +1135,9 @@ theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
   | .inTrunc _, _, _, _, hs | .squash _ _ _, _, _, _, hs | .cTrunc _, _, _, _, hs
   | .idIn _ _, _, _, _, hs | .cId _ _ _, _, _, _, hs
   | .quotIn _, _, _, _, hs | .quotEq _ _ _ _, _, _, _, hs
-  | .quotTrunc _ _ _ _ _ _, _, _, _, hs | .cQuot _ _, _, _, _, hs => by
+  | .quotTrunc _ _ _ _ _ _, _, _, _, hs | .cQuot _ _, _, _, _, hs
+  | .inlP _, _, _, _, hs | .inrP _, _, _, _, hs
+  | .glueP _ _ _ _, _, _, _, hs | .cPushout _ _ _ _ _, _, _, _, hs => by
       cases hs
 
 /-- A literal as the constructor it stands for (`M10.0n`): `natLit 0` is `zero` and
@@ -1157,6 +1195,7 @@ mutual
               | .cTrunc x => .ok (.trunc (.el x))
               | .cId x x0 x1 => .ok (.id (.el x) x0 x1)
               | .cQuot x y => .ok (.quot (.el x) (.el y))
+              | .cPushout a b c f g => .ok (.pushout (.el a) (.el b) (.el c) f g)
               | .lift x => whnfTy fuel S Φ Γ (.el x)
               | _ => .ok (.el a')
         | .glue φ T e B =>
@@ -1165,7 +1204,8 @@ mutual
             else
               .ok (.glue φ T e B)
         | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _
-        | .pathP _ _ _ | .u _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => .ok A
+        | .pathP _ _ _ | .u _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _
+        | .pushout _ _ _ _ _ => .ok A
 
   /-- Fuel-bounded face-aware weak-head normalizer for `F3` terms.
       When `unfoldConst = true`, transparent `defDecl` constants unfold;
@@ -1362,6 +1402,33 @@ mutual
             | .fhcom (.quot _ _) s s' ψ v c =>
                 whnfTm fuel unfoldConst S Φ Γ (coeQuotFhcomReduct A R r r' s s' ψ v c)
             | _ => .ok (.coeQuot A R r r' b')
+    | _ + 1, _, _, d, _, Φ, _, .glueP f g c r =>
+        if entailsDec d Φ (.ceq r .zero) then .ok (.inlP (.app f c))
+        else if entailsDec d Φ (.ceq r .one) then .ok (.inrP (.app g c))
+        else .ok (.glueP f g c r)
+    | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .pushoutRec M fl fr fg x =>
+        (whnfTm fuel true S Φ Γ x).bind fun x' =>
+          match x' with
+          | .inlP a => whnfTm fuel unfoldConst S Φ Γ (fl.tsubst1Fast a)
+          | .inrP b => whnfTm fuel unfoldConst S Φ Γ (fr.tsubst1Fast b)
+          | .glueP _ _ c r => whnfTm fuel unfoldConst S Φ Γ ((fg.dsubst1Fast r).tsubst1Fast c)
+          | .fhcom (.pushout A0 B0 C0 f0 g0) r r' φ u a =>
+              whnfTm fuel unfoldConst S Φ Γ (pushoutRecFhcomReduct A0 B0 C0 f0 g0 M fl fr fg r r' φ u a)
+          | _ => .ok (.pushoutRec M fl fr fg x')
+    | fuel + 1, unfoldConst, S, d, _, Φ, Γ, .coePushout A B C f g r r' b =>
+        if entailsDec d Φ (.ceq r r') then
+          whnfTm fuel unfoldConst S Φ Γ b
+        else
+          (whnfTm fuel true S Φ Γ b).bind fun b' =>
+            match b' with
+            | .inlP a => .ok (.inlP (Tm.coe A r r' a))
+            | .inrP b0 => .ok (.inrP (Tm.coe B r r' b0))
+            | .glueP _ _ c s =>
+                whnfTm fuel unfoldConst S Φ Γ (coePushoutGlueReduct A B C f g r r' c s)
+            | .fhcom (.pushout _ _ _ _ _) s s' ψ v c =>
+                whnfTm fuel unfoldConst S Φ Γ (coePushoutFhcomReduct A B C f g r r' s s' ψ v c)
+            | _ => .ok (.coePushout A B C f g r r' b')
+    | _ + 1, _, _, _, _, _, _, .coeHit A r r' b => .ok (.coeHit A r r' b)
     | fuel + 1, unfoldConst, S, d, _, Φ, Γ, .split φ u ψ v =>
         if entailsDec d Φ φ then
           whnfTm fuel unfoldConst S Φ Γ u
@@ -1386,6 +1453,8 @@ mutual
             | .trunc A0 => whnfTm fuel unfoldConst S Φ Γ (comTruncReduct A0 r r' φ u b)
             | .id A0 a0 a1 => whnfTm fuel unfoldConst S Φ Γ (comIdReduct A0 a0 a1 r r' φ u b)
             | .quot A0 R0 => whnfTm fuel unfoldConst S Φ Γ (comQuotReduct A0 R0 r r' φ u b)
+            | .pushout A0 B0 C0 f0 g0 =>
+                whnfTm fuel unfoldConst S Φ Γ (comPushoutReduct A0 B0 C0 f0 g0 r r' φ u b)
             | .pi Dom Cod => whnfTm fuel unfoldConst S Φ Γ (comPiReduct Dom Cod r r' φ u b)
             | .sigma Dom Cod => whnfTm fuel unfoldConst S Φ Γ (comSigmaReduct Dom Cod r r' φ u b)
             | .pathP Body a0 a1 => whnfTm fuel unfoldConst S Φ Γ (comPathPReduct Body a0 a1 r r' φ u b)
@@ -1577,6 +1646,7 @@ mutual
           | .cTrunc x => .ok (.cTrunc (.lift x))
           | .cId x x0 x1 => .ok (.cId (.lift x) x0 x1)
           | .cQuot x y => .ok (.cQuot (.lift x) (.lift y))
+          | .cPushout a b c f g => .ok (.cPushout (.lift a) (.lift b) (.lift c) f g)
           | _ => .ok (.lift a')
     | _ + 1, _, _, _, _, _, _, .var i => .ok (.var i)
     | _ + 1, _, _, _, _, _, _, .tt => .ok .tt
@@ -1614,6 +1684,9 @@ mutual
     | _ + 1, _, _, _, _, _, _, .cId a a0 a1 => .ok (.cId a a0 a1)
     | _ + 1, _, _, _, _, _, _, .quotIn a => .ok (.quotIn a)
     | _ + 1, _, _, _, _, _, _, .cQuot a r => .ok (.cQuot a r)
+    | _ + 1, _, _, _, _, _, _, .inlP a => .ok (.inlP a)
+    | _ + 1, _, _, _, _, _, _, .inrP b => .ok (.inrP b)
+    | _ + 1, _, _, _, _, _, _, .cPushout a b c f g => .ok (.cPushout a b c f g)
 end
 
 

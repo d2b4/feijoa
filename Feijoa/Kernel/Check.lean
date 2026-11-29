@@ -274,6 +274,12 @@ def checkTyWfStep
   | .quot A R =>
       (recTy Φ Γ A).bind fun _ =>
       recTy Φ (.snoc (.snoc Γ A) A.tshiftFast) R
+  | .pushout A B C f g =>
+      (recTy Φ Γ A).bind fun _ =>
+      (recTy Φ Γ B).bind fun _ =>
+      (recTy Φ Γ C).bind fun _ =>
+      (recTm Φ Γ f (some (.pi C A.tshiftFast))).bind fun _ =>
+      (recTm Φ Γ g (some (.pi C B.tshiftFast))).map fun _ => ()
 
 /-- Single-pass bidirectional typing step function parameterized by recursive callbacks.
     When `expected = some E` and `bidirStep` returns `.ok T`, `T = E`. -/
@@ -728,6 +734,79 @@ def bidirStep
               | .u l2 => finish fuel S Φ Γ expected (.u (.lmax l1 l2))
               | _ => .error .notUniverse
         | _ => .error .notUniverse
+  | .inlP a =>
+      withExpected expected fun E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .pushout A _ _ _ _ => (recTm Φ Γ a (some A)).map fun _ => E
+          | _ => .error .notPushout
+  | .inrP b =>
+      withExpected expected fun E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .pushout _ B _ _ _ => (recTm Φ Γ b (some B)).map fun _ => E
+          | _ => .error .notPushout
+  | .glueP f g c _ =>
+      withExpected expected fun E =>
+        (whnfTy fuel S Φ Γ E).bind fun
+          | .pushout A B C fE gE =>
+              (recTm Φ Γ f (some (.pi C A.tshiftFast))).bind fun _ =>
+              (recTm Φ Γ g (some (.pi C B.tshiftFast))).bind fun _ =>
+              (recTm Φ Γ c (some C)).bind fun _ =>
+              (convTm fuel S Φ Γ f fE (.pi C A.tshiftFast)).bind fun okF =>
+                if !okF then .error .termMismatch
+                else
+                  (convTm fuel S Φ Γ g gE (.pi C B.tshiftFast)).bind fun okG =>
+                    if !okG then .error .termMismatch
+                    else .ok E
+          | _ => .error .notPushout
+  | .pushoutRec M fl fr fg x =>
+      (recTm Φ Γ x none).bind fun Tx =>
+      (whnfTy fuel S Φ Γ Tx).bind fun
+        | .pushout A B C f g =>
+            (recTy Φ (.snoc Γ (.pushout A B C f g)) M).bind fun _ =>
+            (recTm Φ (.snoc Γ A) fl (some (M.tsubstFast .inlPSub))).bind fun _ =>
+            (recTm Φ (.snoc Γ B) fr (some (M.tsubstFast .inrPSub))).bind fun _ =>
+            (recTm Φ.dshift (.snoc Γ.dshiftFast C.dshiftFast) fg
+              (some (M.dshiftFast.tsubstFast (.gluePSub f g)))).bind fun _ =>
+            (convTm fuel S Φ (.snoc Γ C) (fg.dsubst1Fast .zero)
+              (fl.tsubstFast (.appVarSub f))
+              ((M.tsubstFast .inlPSub).tsubstFast (.appVarSub f))).bind fun ok0 =>
+              if !ok0 then .error .leftBoundaryMismatch
+              else
+                (convTm fuel S Φ (.snoc Γ C) (fg.dsubst1Fast .one)
+                  (fr.tsubstFast (.appVarSub g))
+                  ((M.tsubstFast .inrPSub).tsubstFast (.appVarSub g))).bind fun ok1 =>
+                  if !ok1 then .error .rightBoundaryMismatch
+                  else
+                    finish fuel S Φ Γ expected (M.tsubst1Fast x)
+        | _ => .error .notPushout
+  | .coePushout A B C f g r r' b =>
+      (recTy Φ.dshift Γ.dshiftFast A).bind fun _ =>
+      (recTy Φ.dshift Γ.dshiftFast B).bind fun _ =>
+      (recTy Φ.dshift Γ.dshiftFast C).bind fun _ =>
+      (recTm Φ.dshift Γ.dshiftFast f (some (.pi C A.tshiftFast))).bind fun _ =>
+      (recTm Φ.dshift Γ.dshiftFast g (some (.pi C B.tshiftFast))).bind fun _ =>
+      (recTm Φ Γ b (some (.pushout (A.dsubst1Fast r) (B.dsubst1Fast r) (C.dsubst1Fast r)
+        (f.dsubst1Fast r) (g.dsubst1Fast r)))).bind fun _ =>
+      finish fuel S Φ Γ expected
+        (.pushout (A.dsubst1Fast r') (B.dsubst1Fast r') (C.dsubst1Fast r')
+          (f.dsubst1Fast r') (g.dsubst1Fast r'))
+  | .coeHit _ _ _ _ => .error .typeMismatch
+  | .cPushout a b c f g =>
+      (recTm Φ Γ a none).bind fun Ta =>
+      (whnfTy fuel S Φ Γ Ta).bind fun
+        | .u l1 =>
+            (recTm Φ Γ b none).bind fun Tb =>
+            (whnfTy fuel S Φ Γ Tb).bind fun
+              | .u l2 =>
+                  (recTm Φ Γ c none).bind fun Tc =>
+                  (whnfTy fuel S Φ Γ Tc).bind fun
+                    | .u l3 =>
+                        (recTm Φ Γ f (some (.pi (.el c) (Ty.el a).tshiftFast))).bind fun _ =>
+                        (recTm Φ Γ g (some (.pi (.el c) (Ty.el b).tshiftFast))).bind fun _ =>
+                        finish fuel S Φ Γ expected (.u (.lmax l1 (.lmax l2 l3)))
+                    | _ => .error .notUniverse
+              | _ => .error .notUniverse
+        | _ => .error .notUniverse
 
 mutual
   /-- Computable AST height of a type expression (used as structural recursion bound for `checkTyWf`). -/
@@ -738,6 +817,8 @@ mutual
     | _, _, .pathP A a0 a1 | _, _, .id A a0 a1 => max (tyDepth A) (max (tmDepth a0) (tmDepth a1)) + 1
     | _, _, .el a => tmDepth a + 1
     | _, _, .glue _ T e B => max (tyDepth T) (max (tmDepth e) (tyDepth B)) + 1
+    | _, _, .pushout A B C f g =>
+        max (tyDepth A) (max (tyDepth B) (max (tyDepth C) (max (tmDepth f) (tmDepth g)))) + 1
 
   /-- Computable AST height of a term expression (used as structural recursion bound for `bidir`). -/
   def tmDepth : {d n : Nat} → Tm d n → Nat
@@ -745,7 +826,7 @@ mutual
     | _, _, .unOp _ t | _, _, .plam t | _, _, .dim1 _ t _ | _, _, .idIn _ t => tmDepth t + 1
     | _, _, .binOp _ t u | _, _, .cBinder _ t u | _, _, .split _ t _ u
     | _, _, .squash t u _ | _, _, .cQuot t u => max (tmDepth t) (tmDepth u) + 1
-    | _, _, .emptyRec C t | _, _, .lam C t | _, _, .ann t C | _, _, .coe1 _ C _ _ t =>
+    | _, _, .emptyRec C t | _, _, .lam C t | _, _, .ann t C | _, _, .coeHit C _ _ t =>
         max (tyDepth C) (tmDepth t) + 1
     | _, _, .boolRec C t u0 u1 | _, _, .natRec C t u0 u1
     | _, _, .sumRec C t u0 u1 | _, _, .listRec C t u0 u1 | _, _, .s1Rec C t u0 u1
@@ -753,20 +834,19 @@ mutual
         max (tyDepth C) (max (tmDepth t) (max (tmDepth u0) (tmDepth u1))) + 1
     | _, _, .com A _ _ _ t b | _, _, .fhcom A _ _ _ t b | _, _, .unglue _ t A b =>
         max (tyDepth A) (max (tmDepth t) (tmDepth b)) + 1
-    | _, _, .cPathP a b c | _, _, .cGlue _ a b c | _, _, .cId a b c | _, _, .quotEq a b c _ =>
+    | _, _, .cPathP a b c | _, _, .cGlue _ a b c | _, _, .cId a b c | _, _, .triDim1 _ a b c _ =>
         max (tmDepth a) (max (tmDepth b) (tmDepth c)) + 1
     | _, _, .quotTrunc x y p q _ _ =>
         max (tmDepth x) (max (tmDepth y) (max (tmDepth p) (tmDepth q))) + 1
     | _, _, .glueTm _ U e B t a =>
         max (tyDepth U) (max (tyDepth B) (max (tmDepth e) (max (tmDepth t) (tmDepth a)))) + 1
-    | _, _, .suspRec C nTerm sTerm m x | _, _, .quotRec C nTerm sTerm m x =>
+    | _, _, .suspRec C nTerm sTerm m x | _, _, .quotRec C nTerm sTerm m x
+    | _, _, .pushoutRec C nTerm sTerm m x =>
         max (tyDepth C) (max (tmDepth nTerm) (max (tmDepth sTerm) (max (tmDepth m) (tmDepth x)))) + 1
     | _, _, .idRec A a0 C dTerm e =>
         max (tyDepth A) (max (tyDepth C) (max (tmDepth a0) (max (tmDepth dTerm) (tmDepth e)))) + 1
-    | _, _, .coeId A a0 a1 _ _ b =>
-        max (tyDepth A) (max (tmDepth a0) (max (tmDepth a1) (tmDepth b))) + 1
-    | _, _, .coeQuot A R _ _ b =>
-        max (tyDepth A) (max (tyDepth R) (tmDepth b)) + 1
+    | _, _, .cPushout a b c f g =>
+        max (tmDepth a) (max (tmDepth b) (max (tmDepth c) (max (tmDepth f) (tmDepth g)))) + 1
 end
 
 private structure CheckPair where
@@ -837,6 +917,13 @@ private theorem checkTyWfStep_congr
       dsimp only [checkTyWfStep]
       exact bind_congr_eq (hf _ _ A (by dsimp only [tyDepth]; omega))
         fun _ => hf _ _ R (by dsimp only [tyDepth]; omega)
+  | pushout A B C f g =>
+      dsimp only [checkTyWfStep]
+      refine bind_congr_eq (hf _ _ A (by dsimp only [tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hf _ _ B (by dsimp only [tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hf _ _ C (by dsimp only [tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hg _ _ f _ (by dsimp only [tyDepth]; omega)) fun _ => ?_
+      rw [hg _ _ g _ (by dsimp only [tyDepth]; omega)]
 
 private theorem bidirStep_congr
     {f₁ f₂ : ∀ {d n : Nat}, FaceCtx d → Ctx d n → Ty d n → CheckOutcome Unit}
@@ -1071,8 +1158,8 @@ private theorem bidirStep_congr
       · rfl
   | .coeSusp A r r' b =>
       dsimp only [bidirStep]
-      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth]; omega)) fun _ => ?_
-      rw [hg _ _ b _ (by dsimp only [tmDepth]; omega)]
+      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      rw [hg _ _ b _ (by dsimp only [tmDepth, tyDepth]; omega)]
   | .cSusp a =>
       dsimp only [bidirStep]
       rw [hg _ _ a _ (by dsimp only [tmDepth]; omega)]
@@ -1100,8 +1187,8 @@ private theorem bidirStep_congr
       · rfl
   | .coeTrunc A r r' b =>
       dsimp only [bidirStep]
-      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth]; omega)) fun _ => ?_
-      rw [hg _ _ b _ (by dsimp only [tmDepth]; omega)]
+      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      rw [hg _ _ b _ (by dsimp only [tmDepth, tyDepth]; omega)]
   | .cTrunc a =>
       dsimp only [bidirStep]
       rw [hg _ _ a _ (by dsimp only [tmDepth]; omega)]
@@ -1120,10 +1207,10 @@ private theorem bidirStep_congr
       rw [hg _ _ e _ (by dsimp only [tmDepth]; omega)]
   | .coeId A a0 a1 r r' b =>
       dsimp only [bidirStep]
-      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth]; omega)) fun _ => ?_
-      refine bind_congr_eq (hg _ _ a0 _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
-      refine bind_congr_eq (hg _ _ a1 _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
-      rw [hg _ _ b _ (by dsimp only [tmDepth]; omega)]
+      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hg _ _ a0 _ (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hg _ _ a1 _ (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      rw [hg _ _ b _ (by dsimp only [tmDepth, tyDepth]; omega)]
   | .cId a a0 a1 =>
       dsimp only [bidirStep]
       refine bind_congr_eq (hg _ _ a _ (by dsimp only [tmDepth]; omega)) fun Ta => ?_
@@ -1167,15 +1254,72 @@ private theorem bidirStep_congr
       · rfl
   | .coeQuot A R r r' b =>
       dsimp only [bidirStep]
-      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth]; omega)) fun _ => ?_
-      refine bind_congr_eq (hf _ _ R (by dsimp only [tmDepth]; omega)) fun _ => ?_
-      rw [hg _ _ b _ (by dsimp only [tmDepth]; omega)]
+      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hf _ _ R (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      rw [hg _ _ b _ (by dsimp only [tmDepth, tyDepth]; omega)]
   | .cQuot a r =>
       dsimp only [bidirStep]
       refine bind_congr_eq (hg _ _ a _ (by dsimp only [tmDepth]; omega)) fun Ta => ?_
       refine bind_congr_eq rfl fun Ta' => ?_
       split
       · rw [hg _ _ r _ (by dsimp only [tmDepth]; omega)]
+      · rfl
+  | .inlP a =>
+      dsimp only [bidirStep]; cases expected with | none => rfl | some E =>
+        dsimp only [withExpected]; refine bind_congr_eq rfl fun E' => ?_
+        split
+        · rw [hg _ _ a _ (by dsimp only [tmDepth]; omega)]
+        · rfl
+  | .inrP b =>
+      dsimp only [bidirStep]; cases expected with | none => rfl | some E =>
+        dsimp only [withExpected]; refine bind_congr_eq rfl fun E' => ?_
+        split
+        · rw [hg _ _ b _ (by dsimp only [tmDepth]; omega)]
+        · rfl
+  | .glueP f g c _ =>
+      dsimp only [bidirStep]; cases expected with | none => rfl | some E =>
+        dsimp only [withExpected]; refine bind_congr_eq rfl fun E' => ?_
+        split
+        · refine bind_congr_eq (hg _ _ f _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
+          refine bind_congr_eq (hg _ _ g _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
+          rw [hg _ _ c _ (by dsimp only [tmDepth]; omega)]
+        · rfl
+  | .pushoutRec M fl fr fg x =>
+      dsimp only [bidirStep]
+      refine bind_congr_eq (hg _ _ x _ (by dsimp only [tmDepth]; omega)) fun Tx => ?_
+      refine bind_congr_eq rfl fun Tx' => ?_
+      split
+      · refine bind_congr_eq (hf _ _ M (by dsimp only [tmDepth]; omega)) fun _ => ?_
+        refine bind_congr_eq (hg _ _ fl _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
+        refine bind_congr_eq (hg _ _ fr _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
+        rw [hg _ _ fg _ (by dsimp only [tmDepth]; omega)]
+      · rfl
+  | .coePushout A B C f g r r' b =>
+      dsimp only [bidirStep]
+      refine bind_congr_eq (hf _ _ A (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hf _ _ B (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hf _ _ C (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hg _ _ f _ (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      refine bind_congr_eq (hg _ _ g _ (by dsimp only [tmDepth, tyDepth]; omega)) fun _ => ?_
+      rw [hg _ _ b _ (by dsimp only [tmDepth, tyDepth]; omega)]
+  | .coeHit (.leaf _) _ _ _ | .coeHit (.unOp .list _) _ _ _ | .coeHit (.sum _ _) _ _ _
+  | .coeHit (.binder _ _ _) _ _ _ | .coeHit (.pathP _ _ _) _ _ _ | .coeHit (.el _) _ _ _
+  | .coeHit (.glue _ _ _ _) _ _ _ => rfl
+  | .cPushout a b c f g =>
+      dsimp only [bidirStep]
+      refine bind_congr_eq (hg _ _ a _ (by dsimp only [tmDepth]; omega)) fun Ta => ?_
+      refine bind_congr_eq rfl fun Ta' => ?_
+      split
+      · refine bind_congr_eq (hg _ _ b _ (by dsimp only [tmDepth]; omega)) fun Tb => ?_
+        refine bind_congr_eq rfl fun Tb' => ?_
+        split
+        · refine bind_congr_eq (hg _ _ c _ (by dsimp only [tmDepth]; omega)) fun Tc => ?_
+          refine bind_congr_eq rfl fun Tc' => ?_
+          split
+          · refine bind_congr_eq (hg _ _ f _ (by dsimp only [tmDepth]; omega)) fun _ => ?_
+            rw [hg _ _ g _ (by dsimp only [tmDepth]; omega)]
+          · rfl
+        · rfl
       · rfl
 
 private theorem tyDepth_pos {d n : Nat} (A : Ty d n) : 0 < tyDepth A := by
@@ -1397,6 +1541,26 @@ mutual
         have hA := checkTyWf_sound hSig fuel hΓ A h1
         have hAs := hA.tshift hΓ hA
         exact .quot hA (checkTyWf_sound hSig fuel (.snoc (.snoc hΓ hA) hAs) R h2)
+    | .pushout A B C f g =>
+        rw [checkTyWf_unfold] at h; dsimp only [checkTyWfStep] at h
+        unfold_fast at h
+        obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+        obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
+        obtain ⟨_, h9, _⟩ := CheckOutcome.map_ok h8
+        have hA := checkTyWf_sound hSig fuel hΓ A h1
+        have hB := checkTyWf_sound hSig fuel hΓ B h3
+        have hC := checkTyWf_sound hSig fuel hΓ C h5
+        have hPiCA : TyWf S Φ Γ (.pi C A.tshift) := .pi hC (hC.tshift hΓ hA)
+        have hPiCB : TyWf S Φ Γ (.pi C B.tshift) := .pi hC (hC.tshift hΓ hB)
+        obtain ⟨hf, hfeq⟩ := bidir_sound hSig fuel hΓ f (some (.pi C A.tshift))
+          (fun _ hE => by cases hE; exact hPiCA) h7
+        obtain ⟨hg, hgeq⟩ := bidir_sound hSig fuel hΓ g (some (.pi C B.tshift))
+          (fun _ hE => by cases hE; exact hPiCB) h9
+        rw [hfeq _ rfl] at hf
+        rw [hgeq _ rfl] at hg
+        exact .pushout hA hB hC hf hg
 
   theorem bidir_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat}
       {Φ : FaceCtx d} {Γ : Ctx d n} (hΓ : CtxWf S Φ Γ) (t : Tm d n)
@@ -2621,6 +2785,226 @@ mutual
           split at h4
           · have hr := HasType.conv hr0 hTrEq
             exact finish_sound hSig fuel expected hExp (.cQuot ha hr) h4
+          · cases h4
+        · cases h2
+    | .inlP a =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        cases expected with
+        | none => cases h
+        | some E =>
+            dsimp only [withExpected] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
+            | pushout A B C f g =>
+                cases hE' with
+                | pushout hA hB hC hf hg =>
+                    obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
+                    obtain ⟨ha, haeq⟩ := bidir_sound hSig fuel hΓ a (some A)
+                      (fun _ hE => by cases hE; exact hA) h2
+                    rw [haeq _ rfl] at ha
+                    cases h3
+                    exact ⟨.conv (.inlP hA hB hC hf hg ha) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
+    | .inrP b =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        cases expected with
+        | none => cases h
+        | some E =>
+            dsimp only [withExpected] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
+            | pushout A B C f g =>
+                cases hE' with
+                | pushout hA hB hC hf hg =>
+                    obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
+                    obtain ⟨hb, hbeq⟩ := bidir_sound hSig fuel hΓ b (some B)
+                      (fun _ hE => by cases hE; exact hB) h2
+                    rw [hbeq _ rfl] at hb
+                    cases h3
+                    exact ⟨.conv (.inrP hA hB hC hf hg hb) hEEq.sym, fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
+    | .glueP f g c r =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        unfold_fast at h
+        cases expected with
+        | none => cases h
+        | some E =>
+            dsimp only [withExpected] at h
+            obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
+            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            cases E' with
+            | pushout A B C fE gE =>
+                cases hE' with
+                | pushout hA hB hC hfE hgE =>
+                    obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
+                    obtain ⟨_, h4, h5⟩ := CheckOutcome.bind_ok h3
+                    obtain ⟨_, h6, h7⟩ := CheckOutcome.bind_ok h5
+                    obtain ⟨okF, h8, h9⟩ := CheckOutcome.bind_ok h7
+                    have hPiCA : TyWf S Φ Γ (.pi C A.tshift) := .pi hC (hC.tshift hΓ hA)
+                    have hPiCB : TyWf S Φ Γ (.pi C B.tshift) := .pi hC (hC.tshift hΓ hB)
+                    obtain ⟨hf, hfeq⟩ := bidir_sound hSig fuel hΓ f (some (.pi C A.tshift))
+                      (fun _ hE => by cases hE; exact hPiCA) h2
+                    rw [hfeq _ rfl] at hf
+                    obtain ⟨hg, hgeq⟩ := bidir_sound hSig fuel hΓ g (some (.pi C B.tshift))
+                      (fun _ hE => by cases hE; exact hPiCB) h4
+                    rw [hgeq _ rfl] at hg
+                    obtain ⟨hc, hceq⟩ := bidir_sound hSig fuel hΓ c (some C)
+                      (fun _ hE => by cases hE; exact hC) h6
+                    rw [hceq _ rfl] at hc
+                    cases okF with
+                    | false => cases h9
+                    | true =>
+                        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h9
+                        obtain ⟨okG, h10, h11⟩ := CheckOutcome.bind_ok h9
+                        cases okG with
+                        | false => cases h11
+                        | true =>
+                            simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h11
+                            cases h11
+                            have hFEq : TmEq S Φ Γ f fE (.pi C A.tshift) :=
+                              convTm_sound hSig fuel hf hfE h8
+                            have hGEq : TmEq S Φ Γ g gE (.pi C B.tshift) :=
+                              convTm_sound hSig fuel hg hgE h10
+                            have hPushEq : TyEq S Φ Γ (.pushout A B C f g) (.pushout A B C fE gE) :=
+                              .pushout (.refl hA) (.refl hB) (.refl hC) hFEq hGEq
+                            exact ⟨.conv (.conv (.glueP r hA hB hC hf hg hc) hPushEq) hEEq.sym,
+                              fun _ hE => by cases hE; rfl⟩
+            | _ => cases h1
+    | .pushoutRec M fl fr fg x =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        unfold_fast at h
+        obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTxEq, hTx'⟩ := whnfTy_sound hSig fuel (hx0.tyWf hSig) hwh
+        cases Tx' with
+        | pushout A B C f g =>
+            have hx : HasType S Φ Γ x (.pushout A B C f g) := .conv hx0 hTxEq
+            cases hTx' with
+            | pushout hA hB hC hf hg =>
+                obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+                obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+                obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
+                obtain ⟨_, h9, h10⟩ := CheckOutcome.bind_ok h8
+                obtain ⟨ok0, h11, h12⟩ := CheckOutcome.bind_ok h10
+                have hM := checkTyWf_sound hSig fuel (.snoc hΓ (.pushout hA hB hC hf hg)) M h3
+                have hInlWf : TyWf S Φ (.snoc Γ A) (M.tsubst TSub.inlPSub) :=
+                  hM.tsubst (.snoc hΓ hA) (SubValid.inlPSub hA hB hC hf hg)
+                have hInrWf : TyWf S Φ (.snoc Γ B) (M.tsubst TSub.inrPSub) :=
+                  hM.tsubst (.snoc hΓ hB) (SubValid.inrPSub hA hB hC hf hg)
+                have hGlueWf : TyWf S Φ.dshift (.snoc Γ.dshift C.dshift)
+                    (M.dshift.tsubst (TSub.gluePSub f g)) :=
+                  hM.dshift.tsubst (.snoc hΓ.dshift hC.dshift) (SubValid.gluePSub hA hB hC hf hg)
+                obtain ⟨hfl, hfleq⟩ := bidir_sound hSig fuel (.snoc hΓ hA) fl
+                  (some (M.tsubst TSub.inlPSub)) (fun _ hE => by cases hE; exact hInlWf) h5
+                rw [hfleq _ rfl] at hfl
+                obtain ⟨hfr, hfreq⟩ := bidir_sound hSig fuel (.snoc hΓ hB) fr
+                  (some (M.tsubst TSub.inrPSub)) (fun _ hE => by cases hE; exact hInrWf) h7
+                rw [hfreq _ rfl] at hfr
+                obtain ⟨hfg, hfgeq⟩ := bidir_sound hSig fuel (.snoc hΓ.dshift hC.dshift) fg
+                  (some (M.dshift.tsubst (TSub.gluePSub f g)))
+                  (fun _ hE => by cases hE; exact hGlueWf) h9
+                rw [hfgeq _ rfl] at hfg
+                cases ok0 with
+                | false => cases h12
+                | true =>
+                    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h12
+                    obtain ⟨ok1, h13, h14⟩ := CheckOutcome.bind_ok h12
+                    cases ok1 with
+                    | false => cases h14
+                    | true =>
+                        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h14
+                        have hfg0Ty : HasType S Φ (.snoc Γ C) (fg.dsubst1 .zero)
+                            ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) :=
+                          .conv (hfg.dsubst1 .zero) (ty_gluePSub_zero_tyEq hA hB hC hf hg hM)
+                        have hflAppTy : HasType S Φ (.snoc Γ C) (fl.tsubst (TSub.appVarSub f))
+                            ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) :=
+                          hfl.tsubst (.snoc hΓ hC) (SubValid.appVarSub hC hf)
+                        have hfg0 : TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero)
+                            (fl.tsubst (TSub.appVarSub f))
+                            ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) :=
+                          convTm_sound hSig fuel hfg0Ty hflAppTy h11
+                        have hfg1Ty : HasType S Φ (.snoc Γ C) (fg.dsubst1 .one)
+                            ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) :=
+                          .conv (hfg.dsubst1 .one) (ty_gluePSub_one_tyEq hA hB hC hf hg hM)
+                        have hfrAppTy : HasType S Φ (.snoc Γ C) (fr.tsubst (TSub.appVarSub g))
+                            ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) :=
+                          hfr.tsubst (.snoc hΓ hC) (SubValid.appVarSub hC hg)
+                        have hfg1 : TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one)
+                            (fr.tsubst (TSub.appVarSub g))
+                            ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) :=
+                          convTm_sound hSig fuel hfg1Ty hfrAppTy h13
+                        exact finish_sound hSig fuel expected hExp
+                          (.pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx) h14
+        | _ => cases h2
+    | .coePushout A B C f g r r' b =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        unfold_fast at h
+        obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨_, h5, h6⟩ := CheckOutcome.bind_ok h4
+        obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
+        obtain ⟨_, h9, h10⟩ := CheckOutcome.bind_ok h8
+        obtain ⟨_, h11, h12⟩ := CheckOutcome.bind_ok h10
+        have hA := checkTyWf_sound hSig fuel hΓ.dshift A h1
+        have hB := checkTyWf_sound hSig fuel hΓ.dshift B h3
+        have hC := checkTyWf_sound hSig fuel hΓ.dshift C h5
+        have hPiCA : TyWf S Φ.dshift Γ.dshift (.pi C A.tshift) := .pi hC (hC.tshift hΓ.dshift hA)
+        have hPiCB : TyWf S Φ.dshift Γ.dshift (.pi C B.tshift) := .pi hC (hC.tshift hΓ.dshift hB)
+        obtain ⟨hf, hfeq⟩ := bidir_sound hSig fuel hΓ.dshift f (some (.pi C A.tshift))
+          (fun _ hE => by cases hE; exact hPiCA) h7
+        rw [hfeq _ rfl] at hf
+        obtain ⟨hg, hgeq⟩ := bidir_sound hSig fuel hΓ.dshift g (some (.pi C B.tshift))
+          (fun _ hE => by cases hE; exact hPiCB) h9
+        rw [hgeq _ rfl] at hg
+        have hP : TyWf S Φ.dshift Γ.dshift (.pushout A B C f g) := .pushout hA hB hC hf hg
+        obtain ⟨hb, hbeq⟩ := bidir_sound hSig fuel hΓ b
+          (some (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)))
+          (fun _ hE => by cases hE; exact hP.dsubst1 r) h11
+        rw [hbeq _ rfl] at hb
+        exact finish_sound hSig fuel expected hExp (.coePushout hA hB hC hf hg hb) h12
+    | .coeHit (.leaf _) _ _ _ | .coeHit (.unOp .list _) _ _ _ | .coeHit (.sum _ _) _ _ _
+    | .coeHit (.binder _ _ _) _ _ _ | .coeHit (.pathP _ _ _) _ _ _ | .coeHit (.el _) _ _ _
+    | .coeHit (.glue _ _ _ _) _ _ _ =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h; cases h
+    | .cPushout a b c f g =>
+        rw [bidir_unfold] at h; dsimp only [bidirStep] at h
+        unfold_fast at h
+        obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
+        obtain ⟨Ta', hwhA, h2⟩ := CheckOutcome.bind_ok h2
+        obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
+        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwhA
+        split at h2
+        · have ha := HasType.conv ha0 hTaEq
+          obtain ⟨Tb, h3, h4⟩ := CheckOutcome.bind_ok h2
+          obtain ⟨Tb', hwhB, h4⟩ := CheckOutcome.bind_ok h4
+          obtain ⟨hb0, _⟩ := bidir_sound hSig fuel hΓ b none (fun _ hE => nomatch hE) h3
+          obtain ⟨hTbEq, _⟩ := whnfTy_sound hSig fuel (hb0.tyWf hSig) hwhB
+          split at h4
+          · have hb := HasType.conv hb0 hTbEq
+            obtain ⟨Tc, h5, h6⟩ := CheckOutcome.bind_ok h4
+            obtain ⟨Tc', hwhC, h6⟩ := CheckOutcome.bind_ok h6
+            obtain ⟨hc0, _⟩ := bidir_sound hSig fuel hΓ c none (fun _ hE => nomatch hE) h5
+            obtain ⟨hTcEq, _⟩ := whnfTy_sound hSig fuel (hc0.tyWf hSig) hwhC
+            split at h6
+            · have hc := HasType.conv hc0 hTcEq
+              obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
+              obtain ⟨_, h9, h10⟩ := CheckOutcome.bind_ok h8
+              have hElA : TyWf S Φ Γ (.el a) := .el ha
+              have hElB : TyWf S Φ Γ (.el b) := .el hb
+              have hElC : TyWf S Φ Γ (.el c) := .el hc
+              have hPiCA : TyWf S Φ Γ (.pi (.el c) (Ty.el a).tshift) := .pi hElC (hElC.tshift hΓ hElA)
+              have hPiCB : TyWf S Φ Γ (.pi (.el c) (Ty.el b).tshift) := .pi hElC (hElC.tshift hΓ hElB)
+              obtain ⟨hf, hfeq⟩ := bidir_sound hSig fuel hΓ f (some (.pi (.el c) (Ty.el a).tshift))
+                (fun _ hE => by cases hE; exact hPiCA) h7
+              rw [hfeq _ rfl] at hf
+              obtain ⟨hg, hgeq⟩ := bidir_sound hSig fuel hΓ g (some (.pi (.el c) (Ty.el b).tshift))
+                (fun _ hE => by cases hE; exact hPiCB) h9
+              rw [hgeq _ rfl] at hg
+              exact finish_sound hSig fuel expected hExp (.cPushout ha hb hc hf hg) h10
+            · cases h6
           · cases h4
         · cases h2
 end

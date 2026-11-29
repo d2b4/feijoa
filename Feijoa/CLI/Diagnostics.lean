@@ -135,6 +135,8 @@ def kernelErrorInfo : KernelError → String × String
       ("BAD_ID_CONSTANT", "identity path does not satisfy constancy condition p @ i = a0 under phi")
   | .notQuot =>
       ("NOT_QUOT", "expected a set quotient type (Quot)")
+  | .notPushout =>
+      ("NOT_PUSHOUT", "expected a homotopy pushout type (Pushout)")
   | .notBool =>
       ("NOT_BOOL", "expected Bool")
   | .notNat =>

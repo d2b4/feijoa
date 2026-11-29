@@ -141,21 +141,24 @@ private theorem stripLazyHead_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
           exact ⟨hCong, (hCong.hasTypes hSig).2⟩
   | .leaf k, _, ht => by cases k <;> exact ⟨.refl ht, ht⟩
   | .cBinder op _ _, _, ht => by cases op <;> exact ⟨.refl ht, ht⟩
-  | .coe1 op _ _ _ _, _, ht => by cases op <;> exact ⟨.refl ht, ht⟩
+  | .coeHit _ _ _ _, _, ht => ⟨.refl ht, ht⟩
+  | .triDim1 _ _ _ _ _, _, ht => ⟨.refl ht, ht⟩
   | .var _, _, ht | .const _ _, _, ht | .emptyRec _ _, _, ht
   | .boolRec _ _ _ _, _, ht | .natRec _ _ _ _, _, ht
   | .sumRec _ _ _ _, _, ht | .lam _ _, _, ht | .plam _, _, ht | .split _ _ _ _, _, ht
   | .succ _, _, ht | .inl _, _, ht | .inr _, _, ht | .lift _, _, ht | .cList _, _, ht
   | .cSusp _, _, ht | .inTrunc _, _, ht | .cTrunc _, _, ht | .quotIn _, _, ht
+  | .inlP _, _, ht | .inrP _, _, ht
   | .pair _ _, _, ht | .cSum _ _, _, ht | .cons _ _, _, ht
   | .merid _ _, _, ht | .loop _, _, ht
   | .cPathP _ _ _, _, ht | .cGlue _ _ _ _, _, ht
   | .glueTm _ _ _ _ _ _, _, ht | .unglue _ _ _ _, _, ht | .listRec _ _ _ _, _, ht
   | .s1Rec _ _ _ _, _, ht | .suspRec _ _ _ _ _, _, ht
   | .squash _ _ _, _, ht | .truncRec _ _ _ _, _, ht | .idIn _ _, _, ht
-  | .idRec _ _ _ _ _, _, ht | .coeId _ _ _ _ _ _, _, ht | .cId _ _ _, _, ht
-  | .quotEq _ _ _ _, _, ht | .quotTrunc _ _ _ _ _ _, _, ht | .quotRec _ _ _ _ _, _, ht
-  | .coeQuot _ _ _ _ _, _, ht | .cQuot _ _, _, ht =>
+  | .idRec _ _ _ _ _, _, ht | .cId _ _ _, _, ht
+  | .quotTrunc _ _ _ _ _ _, _, ht | .quotRec _ _ _ _ _, _, ht
+  | .cQuot _ _, _, ht
+  | .pushoutRec _ _ _ _ _, _, ht | .cPushout _ _ _ _ _, _, ht =>
       ⟨.refl ht, ht⟩
 
 private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
@@ -222,7 +225,8 @@ private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
           exact ⟨hEq, (hEq.hasTypes hSig).2⟩
   | .leaf k, _, _, _, _, h => by cases k <;> cases h
   | .cBinder op _ _, _, _, _, _, h => by cases op <;> cases h
-  | .coe1 op _ _ _ _, _, _, _, _, h => by cases op <;> cases h
+  | .triDim1 _ _ _ _ _, _, _, _, _, h => by cases h
+  | .coeHit _ _ _ _, _, _, _, _, h => by cases h
   | .var _, _, _, _, _, h | .emptyRec _ _, _, _, _, _, h
   | .boolRec _ _ _ _, _, _, _, _, h | .natRec _ _ _ _, _, _, _, _, h
   | .sumRec _ _ _ _, _, _, _, _, h | .lam _ _, _, _, _, _, h | .plam _, _, _, _, _, h
@@ -231,16 +235,18 @@ private theorem unfoldConstHeadOnce_sound {S : Sig} (hSig : SigWf S) {d n : Nat}
   | .succ _, _, _, _, _, h | .inl _, _, _, _, _, h | .inr _, _, _, _, _, h
   | .lift _, _, _, _, _, h | .cList _, _, _, _, _, h | .cSusp _, _, _, _, _, h
   | .inTrunc _, _, _, _, _, h | .cTrunc _, _, _, _, _, h | .quotIn _, _, _, _, _, h
+  | .inlP _, _, _, _, _, h | .inrP _, _, _, _, _, h
   | .pair _ _, _, _, _, _, h | .cSum _ _, _, _, _, _, h | .cons _ _, _, _, _, _, h
   | .merid _ _, _, _, _, _, h | .loop _, _, _, _, _, h
   | .cPathP _ _ _, _, _, _, _, h | .cGlue _ _ _ _, _, _, _, _, h | .glueTm _ _ _ _ _ _, _, _, _, _, h
   | .unglue _ _ _ _, _, _, _, _, h | .listRec _ _ _ _, _, _, _, _, h | .s1Rec _ _ _ _, _, _, _, _, h
   | .suspRec _ _ _ _ _, _, _, _, _, h | .squash _ _ _, _, _, _, _, h
   | .truncRec _ _ _ _, _, _, _, _, h | .idIn _ _, _, _, _, _, h | .idRec _ _ _ _ _, _, _, _, _, h
-  | .coeId _ _ _ _ _ _, _, _, _, _, h | .cId _ _ _, _, _, _, _, h
-  | .quotEq _ _ _ _, _, _, _, _, h | .quotTrunc _ _ _ _ _ _, _, _, _, _, h
-  | .quotRec _ _ _ _ _, _, _, _, _, h | .coeQuot _ _ _ _ _, _, _, _, _, h
-  | .cQuot _ _, _, _, _, _, h => by
+  | .cId _ _ _, _, _, _, _, h
+  | .quotTrunc _ _ _ _ _ _, _, _, _, _, h
+  | .quotRec _ _ _ _ _, _, _, _, _, h
+  | .cQuot _ _, _, _, _, _, h
+  | .pushoutRec _ _ _ _ _, _, _, _, _, h | .cPushout _ _ _ _ _, _, _, _, _, h => by
       cases h
 
 private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
@@ -297,6 +303,25 @@ private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
           .snoc (.snoc (CtxEq.refl hΓ) hAeq) (hAeq.tshift hΓ hA1)
         have hR2' := hR2.ctxConv (.snoc (.snoc hΓ hA1) hA1s) hCtx
         exact hAEq.trans ((TyEq.quot hA1 hAeq (ihTy hR1 hR2' h2)).trans hBEq.sym)
+    · -- pushout
+      next A1 B1 C1 f1 g1 A2 B2 C2 f2 g2 =>
+      unfold_fast at h
+      obtain ⟨h1, hrest⟩ := convAnd_true h
+      obtain ⟨h2, hrest⟩ := convAnd_true hrest
+      obtain ⟨h3, hrest⟩ := convAnd_true hrest
+      obtain ⟨h4, h5⟩ := convAnd_true hrest
+      cases hA' with | pushout hA1 hB1 hC1 hf1 hg1 => cases hB' with | pushout hA2 hB2 hC2 hf2 hg2 =>
+        have hAeq := ihTy hA1 hA2 h1
+        have hBeq := ihTy hB1 hB2 h2
+        have hCeq := ihTy hC1 hC2 h3
+        have hΓ := hA1.ctxWf
+        have hPiCA : TyEq S Φ Γ (.pi C1 A1.tshift) (.pi C2 A2.tshift) :=
+          .pi hC1 hCeq (hAeq.tshift hΓ hC1)
+        have hPiCB : TyEq S Φ Γ (.pi C1 B1.tshift) (.pi C2 B2.tshift) :=
+          .pi hC1 hCeq (hBeq.tshift hΓ hC1)
+        have hfeq := ihTm hf1 (.conv hf2 hPiCA.sym) h4
+        have hgeq := ihTm hg1 (.conv hg2 hPiCB.sym) h5
+        exact hAEq.trans ((TyEq.pushout hAeq hBeq hCeq hfeq hgeq).trans hBEq.sym)
     · -- pi
       next A1 B1 A2 B2 =>
       obtain ⟨h1, h2⟩ := convAnd_true h
@@ -561,6 +586,28 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
       simp only [inferCodeLvlExactStep] at h
       obtain ⟨_, ha1, _, _, hEq⟩ := ha.inv_cId hSig
       exact hEq.sym.trans (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h)
+  | _, _, _, _, .cPushout a b c _ _, _, _, ha, h => by
+      simp only [inferCodeLvlExactStep] at h
+      obtain ⟨oa, ha_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oa with
+      | none => cases h
+      | some k1 =>
+          obtain ⟨ob, hb_ok, h⟩ := CheckOutcome.bind_ok h
+          cases ob with
+          | none => cases h
+          | some k2 =>
+              obtain ⟨oc, hc_ok, h⟩ := CheckOutcome.bind_ok h
+              cases oc with
+              | none => cases h
+              | some k3 =>
+                  simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+                  subst h
+                  obtain ⟨_, _, _, ha1, hb1, hc1, _, _, hEq⟩ := ha.inv_cPushout hSig
+                  exact hEq.sym.trans (.u_lmax_cong
+                    (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 ha_ok)
+                    (.u_lmax_cong
+                      (inferCodeLvlExactStep_sound hSig fuel ihRec hb1 hb_ok)
+                      (inferCodeLvlExactStep_sound hSig fuel ihRec hc1 hc_ok)))
   | _, _, Φ, Γ, .app f u, l, k, ha, h => by
       have hfallback :
           ((synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ (.app f u)).bind fun
@@ -637,19 +684,20 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
   | _, _, Φ, Γ, .south, _, _, ha, h
   | _, _, Φ, Γ, .merid _ _, _, _, ha, h
   | _, _, Φ, Γ, .suspRec _ _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeSusp _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .coeHit _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .inTrunc _, _, _, ha, h
   | _, _, Φ, Γ, .squash _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .truncRec _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeTrunc _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .idIn _ _, _, _, ha, h
   | _, _, Φ, Γ, .idRec _ _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeId _ _ _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .quotIn _, _, _, ha, h
   | _, _, Φ, Γ, .quotEq _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .quotTrunc _ _ _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .quotRec _ _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeQuot _ _ _ _ _, _, _, ha, h => by
+  | _, _, Φ, Γ, .inlP _, _, _, ha, h
+  | _, _, Φ, Γ, .inrP _, _, _, ha, h
+  | _, _, Φ, Γ, .glueP _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .pushoutRec _ _ _ _ _, _, _, ha, h => by
       simp only [inferCodeLvlExactStep] at h
       obtain ⟨oT, hS_ok, h⟩ := CheckOutcome.bind_ok h
       cases oT with
@@ -807,6 +855,25 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
               subst h
               obtain ⟨_, _, ha1, hr1, _⟩ := ha.inv_cQuot hSig
               exact .cQuot (inferCodeLvl_sound hSig fuel ha1 ha_ok) (inferCodeLvl_sound hSig fuel hr1 hr_ok)
+  | _, _, _, _, .cPushout a b c f g, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨oa, ha_ok, h⟩ := CheckOutcome.bind_ok h
+      cases oa with
+      | none => cases h
+      | some k1 =>
+          obtain ⟨ob, hb_ok, h⟩ := CheckOutcome.bind_ok h
+          cases ob with
+          | none => cases h
+          | some k2 =>
+              obtain ⟨oc, hc_ok, h⟩ := CheckOutcome.bind_ok h
+              cases oc with
+              | none => cases h
+              | some k3 =>
+                  simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
+                  subst h
+                  obtain ⟨_, _, _, ha1, hb1, hc1, hf1, hg1, _⟩ := ha.inv_cPushout hSig
+                  exact .cPushout (inferCodeLvl_sound hSig fuel ha1 ha_ok)
+                    (inferCodeLvl_sound hSig fuel hb1 hb_ok) (inferCodeLvl_sound hSig fuel hc1 hc_ok) hf1 hg1
   | _, _, Φ, Γ, .var _, _, _, ha, h
   | _, _, Φ, Γ, .const _ _, _, _, ha, h
   | _, _, Φ, Γ, .emptyRec _ _, _, _, ha, h
@@ -845,19 +912,20 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
   | _, _, Φ, Γ, .south, _, _, ha, h
   | _, _, Φ, Γ, .merid _ _, _, _, ha, h
   | _, _, Φ, Γ, .suspRec _ _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeSusp _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .coeHit _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .inTrunc _, _, _, ha, h
   | _, _, Φ, Γ, .squash _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .truncRec _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeTrunc _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .idIn _ _, _, _, ha, h
   | _, _, Φ, Γ, .idRec _ _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeId _ _ _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .quotIn _, _, _, ha, h
   | _, _, Φ, Γ, .quotEq _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .quotTrunc _ _ _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .quotRec _ _ _ _ _, _, _, ha, h
-  | _, _, Φ, Γ, .coeQuot _ _ _ _ _, _, _, ha, h => by
+  | _, _, Φ, Γ, .inlP _, _, _, ha, h
+  | _, _, Φ, Γ, .inrP _, _, _, ha, h
+  | _, _, Φ, Γ, .glueP _ _ _ _, _, _, ha, h
+  | _, _, Φ, Γ, .pushoutRec _ _ _ _ _, _, _, ha, h => by
       simp only [inferCodeLvl] at h
       exact .conv ha (inferCodeLvlExact_sound hSig fuel ha h)
 
@@ -1106,6 +1174,59 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 exact .quotTrunc_cong hxEq hyEq (ihTm (.conv hp1 hP1) (.conv hp2 hP2) hp_ok)
                   (ihTm (.conv hq1 hP1) (.conv hq2 hP2) hq_ok)
                   (entailsDec_sound Φ (.ceq r1 r2) hr) (entailsDec_sound Φ (.ceq s1 s2) hs)
+        · exact hNeut h
+    · exact hNeut h
+  · -- pushout
+    next A1 B1 C1 f1 g1 =>
+    split at h
+    · next a1 =>
+        split at h
+        · next a2 =>
+            obtain ⟨hA1, hB1, hC1, hf1, hg1⟩ := (ht.tyWf hSig).inv_pushout
+            obtain ⟨_, _, _, _, _, _, _, _, _, _, ha1, hEq1⟩ := ht.inv_inlP hSig
+            obtain ⟨_, _, _, _, _, _, _, _, _, _, ha2, hEq2⟩ := hu.inv_inlP hSig
+            have ha1' := HasType.conv ha1 (.pushout_inj_A hEq1)
+            have ha2' := HasType.conv ha2 (.pushout_inj_A hEq2)
+            exact .inlP_cong hA1 hB1 hC1 hf1 hg1 (ihTm ha1' ha2' h)
+        · exact hNeut h
+    · next b1 =>
+        split at h
+        · next b2 =>
+            obtain ⟨hA1, hB1, hC1, hf1, hg1⟩ := (ht.tyWf hSig).inv_pushout
+            obtain ⟨_, _, _, _, _, _, _, _, _, _, hb1, hEq1⟩ := ht.inv_inrP hSig
+            obtain ⟨_, _, _, _, _, _, _, _, _, _, hb2, hEq2⟩ := hu.inv_inrP hSig
+            have hb1' := HasType.conv hb1 (.pushout_inj_B hEq1)
+            have hb2' := HasType.conv hb2 (.pushout_inj_B hEq2)
+            exact .inrP_cong hA1 hB1 hC1 hf1 hg1 (ihTm hb1' hb2' h)
+        · exact hNeut h
+    · next f01 g01 c1 r1 =>
+        split at h
+        · next f02 g02 c2 r2 =>
+            cases hr : entailsDec d Φ (.ceq r1 r2) with
+            | false => simp only [hr, Bool.false_eq_true, ↓reduceIte] at h; cases h
+            | true =>
+                simp only [hr, ↓reduceIte] at h
+                obtain ⟨hA1, hB1, hC1, _, _⟩ := (ht.tyWf hSig).inv_pushout
+                obtain ⟨A1', B1', C1', _, _, hC1', _, _, hc1, hEq1⟩ := ht.inv_glueP hSig
+                obtain ⟨A2', B2', C2', _, _, hC2', _, _, hc2, hEq2⟩ := hu.inv_glueP hSig
+                have hAA1 : TyEq S Φ Γ A1' A1 := .pushout_inj_A hEq1
+                have hBB1 : TyEq S Φ Γ B1' B1 := .pushout_inj_B hEq1
+                have hCC1 : TyEq S Φ Γ C1' C1 := .pushout_inj_C hEq1
+                have hff1 : TmEq S Φ Γ f01 f1 (.pi C1 A1.tshift) :=
+                  .conv (.pushout_inj_f hEq1) (.pi hC1' hCC1 (hAA1.tshift hC1'.ctxWf hC1'))
+                have hgg1 : TmEq S Φ Γ g01 g1 (.pi C1 B1.tshift) :=
+                  .conv (.pushout_inj_g hEq1) (.pi hC1' hCC1 (hBB1.tshift hC1'.ctxWf hC1'))
+                have hAA2 : TyEq S Φ Γ A2' A1 := .pushout_inj_A hEq2
+                have hBB2 : TyEq S Φ Γ B2' B1 := .pushout_inj_B hEq2
+                have hCC2 : TyEq S Φ Γ C2' C1 := .pushout_inj_C hEq2
+                have hff2 : TmEq S Φ Γ f02 f1 (.pi C1 A1.tshift) :=
+                  .conv (.pushout_inj_f hEq2) (.pi hC2' hCC2 (hAA2.tshift hC2'.ctxWf hC2'))
+                have hgg2 : TmEq S Φ Γ g02 g1 (.pi C1 B1.tshift) :=
+                  .conv (.pushout_inj_g hEq2) (.pi hC2' hCC2 (hBB2.tshift hC2'.ctxWf hC2'))
+                have hcEq := ihTm (.conv hc1 hCC1) (.conv hc2 hCC2) h
+                exact .conv (.glueP_cong hA1 hB1 hC1 (hff1.trans hff2.sym) (hgg1.trans hgg2.sym)
+                  hcEq (entailsDec_sound Φ (.ceq r1 r2) hr))
+                  (.pushout (.refl hA1) (.refl hB1) (.refl hC1) hff1 hgg1)
         · exact hNeut h
     · exact hNeut h
   · -- u
@@ -1380,6 +1501,70 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                                     (.snoc (.snoc hΓ hEl1) hEl1s) hCtx
                                 exact .conv (.cQuot_cong ha1 haEq (ihTm hr1 hr2 h2))
                                   (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hmax))
+        · exact hNeut h
+    · next a1 b1 c1 f1 g1 =>
+        split at h
+        · next a2 b2 c2 f2 g2 =>
+            unfold_fast at h
+            obtain ⟨o1, h1_ok, h⟩ := CheckOutcome.bind_ok h
+            cases o1 with
+            | none => exact hNeut h
+            | some k1 =>
+                obtain ⟨o1', h1'_ok, h⟩ := CheckOutcome.bind_ok h
+                cases o1' with
+                | none => exact hNeut h
+                | some k1' =>
+                    obtain ⟨o2, h2_ok, h⟩ := CheckOutcome.bind_ok h
+                    cases o2 with
+                    | none => exact hNeut h
+                    | some k2 =>
+                        obtain ⟨o2', h2'_ok, h⟩ := CheckOutcome.bind_ok h
+                        cases o2' with
+                        | none => exact hNeut h
+                        | some k2' =>
+                            obtain ⟨o3, h3_ok, h⟩ := CheckOutcome.bind_ok h
+                            cases o3 with
+                            | none => exact hNeut h
+                            | some k3 =>
+                                obtain ⟨o3', h3'_ok, h⟩ := CheckOutcome.bind_ok h
+                                cases o3' with
+                                | none => exact hNeut h
+                                | some k3' =>
+                                    cases hcond : (Lvl.eqDec k1 k1' && Lvl.eqDec k2 k2' && Lvl.eqDec k3 k3' &&
+                                        Lvl.eqDec (.lmax k1 (.lmax k2 k3)) l) with
+                                    | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
+                                    | true =>
+                                        simp only [hcond, ↓reduceIte] at h
+                                        simp only [Bool.and_eq_true] at hcond
+                                        obtain ⟨⟨⟨hk1, hk2⟩, hk3⟩, hmax⟩ := hcond
+                                        obtain ⟨h1, hrest⟩ := convAnd_true h
+                                        obtain ⟨h2, hrest⟩ := convAnd_true hrest
+                                        obtain ⟨h3, hrest⟩ := convAnd_true hrest
+                                        obtain ⟨h4, h5⟩ := convAnd_true hrest
+                                        obtain ⟨_, _, _, ha1_0, hb1_0, hc1_0, hf1, hg1, _⟩ := ht.inv_cPushout hSig
+                                        obtain ⟨_, _, _, ha2_0, hb2_0, hc2_0, hf2, hg2, _⟩ := hu.inv_cPushout hSig
+                                        have ha1 := inferCodeLvl_sound hSig fuel ha1_0 h1_ok
+                                        have ha2 := HasType.conv (inferCodeLvl_sound hSig fuel ha2_0 h1'_ok)
+                                          (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hk1).symm)
+                                        have hb1 := inferCodeLvl_sound hSig fuel hb1_0 h2_ok
+                                        have hb2 := HasType.conv (inferCodeLvl_sound hSig fuel hb2_0 h2'_ok)
+                                          (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hk2).symm)
+                                        have hc1 := inferCodeLvl_sound hSig fuel hc1_0 h3_ok
+                                        have hc2 := HasType.conv (inferCodeLvl_sound hSig fuel hc2_0 h3'_ok)
+                                          (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hk3).symm)
+                                        have haEq := ihTm ha1 ha2 h1
+                                        have hbEq := ihTm hb1 hb2 h2
+                                        have hcEq := ihTm hc1 hc2 h3
+                                        have hΓ := ht.ctxWf
+                                        have hElC1 : TyWf S Φ Γ (.el c1) := .el hc1
+                                        have hPiCA : TyEq S Φ Γ (.pi (.el c1) (Ty.el a1).tshift) (.pi (.el c2) (Ty.el a2).tshift) :=
+                                          .pi hElC1 (.el_cong hcEq) ((TyEq.el_cong haEq).tshift hΓ hElC1)
+                                        have hPiCB : TyEq S Φ Γ (.pi (.el c1) (Ty.el b1).tshift) (.pi (.el c2) (Ty.el b2).tshift) :=
+                                          .pi hElC1 (.el_cong hcEq) ((TyEq.el_cong hbEq).tshift hΓ hElC1)
+                                        have hfEq := ihTm hf1 (.conv hf2 hPiCA.sym) h4
+                                        have hgEq := ihTm hg1 (.conv hg2 hPiCB.sym) h5
+                                        exact .conv (.cPushout_cong haEq hbEq hcEq hfEq hgEq)
+                                          (.u_cong ht.ctxWf ((Lvl.eqDec_iff _ _).mp hmax))
         · exact hNeut h
     · next a1 =>
         split at h

@@ -841,6 +841,7 @@ local macro "kan_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_trunc; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_id; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_quot; done)
+    | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_pushout; done)
   ))
 
 theorem semTyAt_head_s1 {S : Sig} {l d k : Nat} {A T : Ty d 0} {R : CubPer d}
@@ -969,6 +970,30 @@ theorem semTyAt_head_quot {S : Sig} {l d : Nat} {A T X : Ty d 0} {Y : Ty d 2}
       rw [← e1, e2, eqR]
     rw [eqR, ← hReq] at h0; exact h0
   | _ => kan_contra_r hT not_tyStep_quot
+
+theorem semTyAt_head_pushout {S : Sig} {l d : Nat} {A T X Y Z : Ty d 0}
+    {fx gx : Tm d 0} {R RA RB RC : CubPer d}
+    (hAT : SemTyAt S l A T R) (hT : TySteps S T (.pushout X Y Z fx gx))
+    (hX : SemTyAt S l X X RA) (hY : SemTyAt S l Y Y RB) (hZ : SemTyAt S l Z Z RC) :
+    ∃ (A1 B1 C1 : Ty d 0) (f1 g1 : Tm d 0),
+      TySteps S A (.pushout A1 B1 C1 f1 g1) ∧
+      SemTyAt S l A1 X RA ∧ SemTyAt S l B1 Y RB ∧ SemTyAt S l C1 Z RC ∧
+      (ArrowPer RC RA).rel DSub.id f1 fx ∧ (ArrowPer RC RB).rel DSub.id g1 gx := by
+  have hAv := semTyAt_valid hX
+  have hBv := semTyAt_valid hY
+  have hCv := semTyAt_valid hZ
+  have hCA := perValid_arrow hCv hAv
+  have hCB := perValid_arrow hCv hBv
+  cases hAT with
+  | @pushout _ _ _ _ _ _ _ _ _ f0 g0 _ _ _ _ RA1 RB1 RC1 hs1 hs2 hA1 hB1 hC1 hf1 hfx hg1 hgx _ =>
+    cases tySteps_det_nf hT hs2 not_tyStep_pushout not_tyStep_pushout
+    have eqA : RA1 = RA := semTyAt_unique_mid hA1 hX
+    have eqB : RB1 = RB := semTyAt_unique_mid hB1 hY
+    have eqC : RC1 = RC := semTyAt_unique_mid hC1 hZ
+    subst eqA; subst eqB; subst eqC
+    exact ⟨_, _, _, _, _, hs1, hA1, hB1, hC1,
+      hCA.trans hf1 (hCA.sym hfx), hCB.trans hg1 (hCB.sym hgx)⟩
+  | _ => kan_contra_r hT not_tyStep_pushout
 
 theorem semTyAt_head_pi {S : Sig} {l d : Nat} {A T X : Ty d 0} {Y : Ty d 1} {R RA : CubPer d} {RB : FamPer d}
     (hAT : SemTyAt S l A T R) (hT : TySteps S T (.pi X Y))

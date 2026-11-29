@@ -7,10 +7,12 @@ import Feijoa.Model.Interp.Id
 import Feijoa.Model.Interp.Quot
 import Feijoa.Model.Interp.QuotTy
 import Feijoa.Model.Interp.QuotRec
+import Feijoa.Model.Interp.Pushout
+import Feijoa.Model.Interp.PushoutRec
 import Feijoa.Model.Interp.Main
 
 /-!
-# Full `F3`–`F6a` Semantic Interpretation (`Feijoa.Model.Interp`)
+# Full `F3`–`F6b` Semantic Interpretation (`Feijoa.Model.Interp`)
 
-Re-exports the modularized semantic interpretation (`Base`, `Core`, `F3`, `Susp`, `Trunc`, `Id`, `Quot`, `QuotTy`, `QuotRec`, `Main`).
+Re-exports the modularized semantic interpretation (`Base`, `Core`, `F3`, `Susp`, `Trunc`, `Id`, `Quot`, `QuotTy`, `QuotRec`, `Pushout`, `PushoutRec`, `Main`).
 -/

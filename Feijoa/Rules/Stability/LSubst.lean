@@ -6,7 +6,7 @@ open Feijoa.Syntax
 
 /-! ## Universe Level Substitution Stability (`lmap`, `lsubst`, and `lmap_cong`) -/
 
-set_option maxHeartbeats 1600000 in
+set_option maxHeartbeats 2400000 in
 mutual
   theorem CtxWf.lmap {S : Sig} (f : Nat → Lvl) :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWf S Φ Γ → CtxWf S Φ (Γ.lmap f)
@@ -40,6 +40,10 @@ mutual
     | _, _, _, _, _, .quot hA hR => by
         have hR' := hR.lmap f; simp only [Ctx.lmap, Ty.tshift_lmap] at hR'
         exact .quot (hA.lmap f) hR'
+    | _, _, _, _, _, .pushout hA hB hC hf hg => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .pushout (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
 
   theorem HasType.lmap {S : Sig} (f : Nat → Lvl) :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -230,6 +234,48 @@ mutual
     | _, _, _, _, _, _, .cQuot ha hr => by
         have hr' := hr.lmap f; simp only [Ctx.lmap, Ty.lmap, Ty.tshift_lmap] at hr'
         exact .cQuot (ha.lmap f) hr'
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg ha => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .inlP (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (ha.lmap f)
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg hb => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .inrP (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hb.lmap f)
+    | _, _, _, _, _, _, .glueP r hA hB hC hf hg hc => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .glueP r (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hc.lmap f)
+    | _, _, _, _, _, _, .pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx => by
+        rw [Ty.tsubst1_lmap]
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        have hfl' := hfl.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfl'
+        have hfr' := hfr.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfr'
+        have hfg' := hfg.lmap f
+        simp only [Ctx.lmap, Ctx.dshift_lmap, Ty.dshift_lmap] at hfg'
+        rw [← Ty.tsubst_lmap_comm, TSub.lmap_gluePSub, Ty.dshift_lmap] at hfg'
+        have hfg0' := hfg0.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfg0'
+        have hfg1' := hfg1.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfg1'
+        exact .pushoutRec (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+          (hM.lmap f) hfl' hfr' hfg' hfg0' hfg1' (hx.lmap f)
+    | _, _, _, _, _, _, .coePushout hA hB hC hf hg hb => by
+        simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hb' := hb.lmap f; simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap] at hb'
+        exact .coePushout hA' hB' hC' hf' hg' hb'
+    | _, _, _, _, _, _, .cPushout ha hb hc hf hg => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .cPushout (ha.lmap f) (hb.lmap f) (hc.lmap f) hf' hg'
     | _, _, _, _, _, _, .conv ht hAB => .conv (ht.lmap f) (hAB.lmap f)
 
   theorem TyEq.lmap {S : Sig} (f : Nat → Lvl) :
@@ -313,6 +359,17 @@ mutual
     | _, _, _, _, _, _, .quot_inj_R h h0 h1 => by
         rw [Ty.tsubst2_lmap, Ty.tsubst2_lmap]
         exact .quot_inj_R (h.lmap f) (h0.lmap f) (h1.lmap f)
+    | _, _, _, _, _, _, .pushout hA hB hC hf hg => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .pushout (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+    | _, _, _, _, _, _, .el_cPushout ha hb hc hf hg => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .el_cPushout (ha.lmap f) (hb.lmap f) (hc.lmap f) hf' hg'
+    | _, _, _, _, _, _, .pushout_inj_A h => .pushout_inj_A (h.lmap f)
+    | _, _, _, _, _, _, .pushout_inj_B h => .pushout_inj_B (h.lmap f)
+    | _, _, _, _, _, _, .pushout_inj_C h => .pushout_inj_C (h.lmap f)
 
   theorem TmEq.lmap {S : Sig} (f : Nat → Lvl) :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -1101,6 +1158,198 @@ mutual
     | _, _, _, _, _, _, _, .cQuot_cong hawf ha hr => by
         have hr' := hr.lmap f; simp only [Ctx.lmap, Ty.lmap, Ty.tshift_lmap] at hr'
         exact .cQuot_cong (hawf.lmap f) (ha.lmap f) hr'
+    | _, _, _, _, _, _, _, .pushout_inj_f h => by
+        simp only [Ty.lmap, Ty.tshift_lmap]
+        exact .pushout_inj_f (h.lmap f)
+    | _, _, _, _, _, _, _, .pushout_inj_g h => by
+        simp only [Ty.lmap, Ty.tshift_lmap]
+        exact .pushout_inj_g (h.lmap f)
+    | _, _, _, _, _, _, _, .inlP_cong hA hB hC hf hg ha => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .inlP_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (ha.lmap f)
+    | _, _, _, _, _, _, _, .inrP_cong hA hB hC hf hg hb => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .inrP_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hb.lmap f)
+    | _, _, _, _, _, _, _, .glueP_zero hA hB hC hf hg hc => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .glueP_zero (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hc.lmap f)
+    | _, _, _, _, _, _, _, .glueP_one hA hB hC hf hg hc => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .glueP_one (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hc.lmap f)
+    | _, _, _, _, _, _, _, .glueP_cong hA hB hC hf hg hc hr => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .glueP_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hc.lmap f) hr
+    | _, _, _, _, _, _, _, .pushoutRec_inlP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ha => by
+        rw [Tm.tsubst1_lmap, Ty.tsubst1_lmap]
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        have hfl' := hfl.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfl'
+        have hfr' := hfr.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfr'
+        have hfg' := hfg.lmap f
+        simp only [Ctx.lmap, Ctx.dshift_lmap, Ty.dshift_lmap] at hfg'
+        rw [← Ty.tsubst_lmap_comm, TSub.lmap_gluePSub, Ty.dshift_lmap] at hfg'
+        have hfg0' := hfg0.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfg0'
+        have hfg1' := hfg1.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfg1'
+        exact .pushoutRec_inlP (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+          (hM.lmap f) hfl' hfr' hfg' hfg0' hfg1' (ha.lmap f)
+    | _, _, _, _, _, _, _, .pushoutRec_inrP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hb => by
+        rw [Tm.tsubst1_lmap, Ty.tsubst1_lmap]
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        have hfl' := hfl.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfl'
+        have hfr' := hfr.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfr'
+        have hfg' := hfg.lmap f
+        simp only [Ctx.lmap, Ctx.dshift_lmap, Ty.dshift_lmap] at hfg'
+        rw [← Ty.tsubst_lmap_comm, TSub.lmap_gluePSub, Ty.dshift_lmap] at hfg'
+        have hfg0' := hfg0.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfg0'
+        have hfg1' := hfg1.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfg1'
+        exact .pushoutRec_inrP (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+          (hM.lmap f) hfl' hfr' hfg' hfg0' hfg1' (hb.lmap f)
+    | _, _, _, _, _, _, _, .pushoutRec_glueP r hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hc => by
+        rw [Tm.tsubst1_lmap, Tm.dsubst1_lmap, Ty.tsubst1_lmap]
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        have hfl' := hfl.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfl'
+        have hfr' := hfr.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfr'
+        have hfg' := hfg.lmap f
+        simp only [Ctx.lmap, Ctx.dshift_lmap, Ty.dshift_lmap] at hfg'
+        rw [← Ty.tsubst_lmap_comm, TSub.lmap_gluePSub, Ty.dshift_lmap] at hfg'
+        have hfg0' := hfg0.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfg0'
+        have hfg1' := hfg1.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfg1'
+        exact .pushoutRec_glueP r (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+          (hM.lmap f) hfl' hfr' hfg' hfg0' hfg1' (hc.lmap f)
+    | _, _, _, _, _, _, _, .pushoutRec_fhcom hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ht ha hcap => by
+        rw [pushoutRecFhcomReduct_lmap, Ty.tsubst1_lmap]
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        have hfl' := hfl.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfl'
+        have hfr' := hfr.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfr'
+        have hfg' := hfg.lmap f
+        simp only [Ctx.lmap, Ctx.dshift_lmap, Ty.dshift_lmap] at hfg'
+        rw [← Ty.tsubst_lmap_comm, TSub.lmap_gluePSub, Ty.dshift_lmap] at hfg'
+        have hfg0' := hfg0.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfg0'
+        have hfg1' := hfg1.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfg1'
+        have ht' := ht.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.dshift_lmap, Tm.dshift_lmap] at ht'
+        have hcap' := hcap.lmap f; rw [Tm.dsubst1_lmap] at hcap'
+        exact .pushoutRec_fhcom (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+          (hM.lmap f) hfl' hfr' hfg' hfg0' hfg1' ht' (ha.lmap f) hcap'
+    | _, _, _, _, _, _, _, .pushoutRec_cong hA hB hC hf hg hMwf hM hfl hfr hfg hfg0 hfg1 hx => by
+        rw [Ty.tsubst1_lmap]
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        have hfl' := hfl.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfl'
+        have hfr' := hfr.lmap f; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfr'
+        have hfg' := hfg.lmap f
+        simp only [Ctx.lmap, Ctx.dshift_lmap, Ty.dshift_lmap] at hfg'
+        rw [← Ty.tsubst_lmap_comm, TSub.lmap_gluePSub, Ty.dshift_lmap] at hfg'
+        have hfg0' := hfg0.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfg0'
+        have hfg1' := hfg1.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfg1'
+        exact .pushoutRec_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+          (hMwf.lmap f) (hM.lmap f) hfl' hfr' hfg' hfg0' hfg1' (hx.lmap f)
+    | _, _, _, _, _, _, _, .coePushout_refl hrr' hA hB hC hf hg hb => by
+        simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hb' := hb.lmap f; simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap] at hb'
+        exact .coePushout_refl hrr' hA' hB' hC' hf' hg' hb'
+    | _, _, _, _, _, _, _, .coePushout_inlP hA hB hC hf hg ha => by
+        simp only [Tm.lmap, Tm.coe, Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have ha' := ha.lmap f; rw [Ty.dsubst1_lmap] at ha'
+        exact .coePushout_inlP hA' hB' hC' hf' hg' ha'
+    | _, _, _, _, _, _, _, .coePushout_inrP hA hB hC hf hg hb => by
+        simp only [Tm.lmap, Tm.coe, Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hb' := hb.lmap f; rw [Ty.dsubst1_lmap] at hb'
+        exact .coePushout_inrP hA' hB' hC' hf' hg' hb'
+    | _, _, _, _, _, _, _, .coePushout_glueP hA hB hC hf hg hc => by
+        rw [coePushoutGlueReduct_lmap]
+        simp only [Tm.lmap, Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hc' := hc.lmap f; rw [Ty.dsubst1_lmap] at hc'
+        exact .coePushout_glueP hA' hB' hC' hf' hg' hc'
+    | _, _, _, _, _, _, _, .coePushout_fhcom hA hB hC hf hg hv hc hcap => by
+        rw [coePushoutFhcomReduct_lmap]
+        simp only [Tm.lmap, Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hv' := hv.lmap f
+        simp only [Ctx.dshift_lmap, Ty.lmap, Ty.dshift_lmap, Tm.dshift_lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap] at hv'
+        have hc' := hc.lmap f; simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap] at hc'
+        have hcap' := hcap.lmap f; simp only [Tm.dsubst1_lmap, Ty.lmap, Ty.dsubst1_lmap] at hcap'
+        exact .coePushout_fhcom hA' hB' hC' hf' hg' hv' hc' hcap'
+    | _, _, _, _, _, _, _, .coePushout_cong hA hB hC hf hg hr hr' hb => by
+        simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hb' := hb.lmap f; simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap] at hb'
+        exact .coePushout_cong hA' hB' hC' hf' hg' hr hr' hb'
+    | _, _, _, _, _, _, _, .com_pushout hA hB hC hf hg hu hb hcap => by
+        rw [comPushoutReduct_lmap]
+        simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap f; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap f; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap f; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hu' := hu.lmap f; rw [Ctx.dshift_lmap] at hu'
+        have hb' := hb.lmap f; simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap] at hb'
+        have hcap' := hcap.lmap f; simp only [Tm.dsubst1_lmap, Ty.lmap, Ty.dsubst1_lmap] at hcap'
+        exact .com_pushout hA' hB' hC' hf' hg' hu' hb' hcap'
+    | _, _, _, _, _, _, _, .lift_cPushout ha hb hc hf hg => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .lift_cPushout (ha.lmap f) (hb.lmap f) (hc.lmap f) hf' hg'
+    | _, _, _, _, _, _, _, .cPushout_cong ha hb hc hf hg => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .cPushout_cong (ha.lmap f) (hb.lmap f) (hc.lmap f) hf' hg'
 end
 
 /-! ## Level List Substitution (`lsubst`) Corollaries -/
@@ -1154,6 +1403,10 @@ mutual
     | _, _, _, _, _, .quot hA hR => by
         have hR' := hR.lmap_cong hfg; simp only [Ctx.lmap, Ty.tshift_lmap] at hR'
         exact .quot (hA.lmap f) (hA.lmap_cong hfg) hR'
+    | _, _, _, _, _, .pushout hA hB hC hf hg => by
+        have hf' := hf.lmap_cong hfg; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap_cong hfg; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .pushout (hA.lmap_cong hfg) (hB.lmap_cong hfg) (hC.lmap_cong hfg) hf' hg'
 
   theorem HasType.lmap_cong {S : Sig} {f g : Nat → Lvl} (hfg : ∀ i, Lvl.Eqv (f i) (g i)) :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -1348,6 +1601,48 @@ mutual
     | _, _, _, _, _, _, .cQuot ha hr => by
         have hr' := hr.lmap_cong hfg; simp only [Ctx.lmap, Ty.lmap, Ty.tshift_lmap] at hr'
         exact .cQuot_cong (ha.lmap f) (ha.lmap_cong hfg) hr'
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg ha => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .inlP_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (ha.lmap_cong hfg)
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg hb => by
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .inrP_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hb.lmap_cong hfg)
+    | _, _, _, _, _, _, .glueP r hA hB hC hf hg hc => by
+        have hf' := hf.lmap_cong hfg; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap_cong hfg; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .glueP_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg' (hc.lmap_cong hfg) (.refl r)
+    | _, _, _, _, _, _, .pushoutRec hA hB hC hf hg hM hfl hfr hfg' hfg0 hfg1 hx => by
+        rw [Ty.tsubst1_lmap]
+        have hf' := hf.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap f; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        have hfl' := hfl.lmap_cong hfg; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfl'
+        have hfr' := hfr.lmap_cong hfg; rw [← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfr'
+        have hfg'' := hfg'.lmap_cong hfg
+        simp only [Ctx.lmap, Ctx.dshift_lmap, Ty.dshift_lmap] at hfg''
+        rw [← Ty.tsubst_lmap_comm, TSub.lmap_gluePSub, Ty.dshift_lmap] at hfg''
+        have hfg0' := hfg0.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inlPSub] at hfg0'
+        have hfg1' := hfg1.lmap f
+        rw [Tm.dsubst1_lmap, ← Tm.tsubst_lmap_comm, TSub.lmap_appVarSub,
+          ← Ty.tsubst_lmap_comm, TSub.lmap_appVarSub, ← Ty.tsubst_lmap_comm, TSub.lmap_inrPSub] at hfg1'
+        exact .pushoutRec_cong (hA.lmap f) (hB.lmap f) (hC.lmap f) hf' hg'
+          (hM.lmap f) (hM.lmap_cong hfg) hfl' hfr' hfg'' hfg0' hfg1' (hx.lmap_cong hfg)
+    | _, _, _, _, _, _, .coePushout hA hB hC hf hg hb => by
+        simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap]
+        have hA' := hA.lmap_cong hfg; rw [Ctx.dshift_lmap] at hA'
+        have hB' := hB.lmap_cong hfg; rw [Ctx.dshift_lmap] at hB'
+        have hC' := hC.lmap_cong hfg; rw [Ctx.dshift_lmap] at hC'
+        have hf' := hf.lmap_cong hfg; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap_cong hfg; simp only [Ctx.dshift_lmap, Ty.lmap, Ty.tshift_lmap] at hg'
+        have hb' := hb.lmap_cong hfg; simp only [Ty.lmap, Ty.dsubst1_lmap, Tm.dsubst1_lmap] at hb'
+        exact .coePushout_cong hA' hB' hC' hf' hg' (.refl _) (.refl _) hb'
+    | _, _, _, _, _, _, .cPushout ha hb hc hf hg => by
+        have hf' := hf.lmap_cong hfg; simp only [Ty.lmap, Ty.tshift_lmap] at hf'
+        have hg' := hg.lmap_cong hfg; simp only [Ty.lmap, Ty.tshift_lmap] at hg'
+        exact .cPushout_cong (ha.lmap_cong hfg) (hb.lmap_cong hfg) (hc.lmap_cong hfg) hf' hg'
     | _, _, _, _, _, _, .conv ht hAB => .conv (ht.lmap_cong hfg) (hAB.lmap f)
 end
 

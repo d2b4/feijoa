@@ -1,12 +1,13 @@
 import Feijoa.Rules.Inversion.GlueReduct
 import Feijoa.Rules.Inversion.HitReduct
 import Feijoa.Rules.Inversion.QuotReduct
+import Feijoa.Rules.Inversion.PushoutReduct
 
 namespace Feijoa.Rules
 
 open Feijoa.Syntax
 
-set_option maxHeartbeats 2400000 in
+set_option maxHeartbeats 3600000 in
 mutual
   theorem HasType.tyWf {S : Sig} (hSig : SigWf S) :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -81,6 +82,14 @@ mutual
     | _, _, _, _, _, _, .quotRec _ _ hC _ _ _ hx => hC.tsubst1 hx.ctxWf hx
     | _, _, _, _, _, _, .coeQuot hA hR _ => .quot (hA.dsubst1 _) (hR.dsubst1_snoc2 _)
     | _, _, _, _, _, _, .cQuot ha _ => .u _ ha.ctxWf
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg _ => .pushout hA hB hC hf hg
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg _ => .pushout hA hB hC hf hg
+    | _, _, _, _, _, _, .glueP _ hA hB hC hf hg _ => .pushout hA hB hC hf hg
+    | _, _, _, _, _, _, .pushoutRec _ _ _ _ _ hM _ _ _ _ _ hx => hM.tsubst1 hx.ctxWf hx
+    | _, _, _, _, _, _, .coePushout hA hB hC hf hg _ =>
+        .pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+          (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)
+    | _, _, _, _, _, _, .cPushout ha _ _ _ _ => .u _ ha.ctxWf
     | _, _, _, _, _, _, .conv _ hAB => (hAB.tyWfs hSig).2
 
   theorem TyEq.tyWfs {S : Sig} (hSig : SigWf S) :
@@ -202,6 +211,27 @@ mutual
         let hA12 := TyEq.quot_inj_A h
         ⟨h1.inv_quot.2.tsubst2 hΓ ha0 (by rw [ty_tshift_tsubst1]; exact ha1),
           h2.inv_quot.2.tsubst2 hΓ (.conv ha0 hA12) (by rw [ty_tshift_tsubst1]; exact .conv ha1 hA12)⟩
+    | _, _, _, _, _, _, .pushout hA hB hC hf hg =>
+        let ⟨hA1, hA2⟩ := hA.tyWfs hSig
+        let ⟨hB1, hB2⟩ := hB.tyWfs hSig
+        let ⟨hC1, hC2⟩ := hC.tyWfs hSig
+        let ⟨hf1, hf2, _⟩ := hf.presup hSig
+        let ⟨hg1, hg2, _⟩ := hg.presup hSig
+        let hΓ := hA1.ctxWf
+        let hpiA := TyEq.pi hC1 hC (hA.tshift hΓ hC1)
+        let hpiB := TyEq.pi hC1 hC (hB.tshift hΓ hC1)
+        ⟨.pushout hA1 hB1 hC1 hf1 hg1, .pushout hA2 hB2 hC2 (.conv hf2 hpiA) (.conv hg2 hpiB)⟩
+    | _, _, _, _, _, _, .el_cPushout ha hb hc hf hg =>
+        ⟨.el (.cPushout ha hb hc hf hg), .pushout (.el ha) (.el hb) (.el hc) hf hg⟩
+    | _, _, _, _, _, _, .pushout_inj_A h =>
+        let ⟨h1, h2⟩ := h.tyWfs hSig
+        ⟨h1.inv_pushout.1, h2.inv_pushout.1⟩
+    | _, _, _, _, _, _, .pushout_inj_B h =>
+        let ⟨h1, h2⟩ := h.tyWfs hSig
+        ⟨h1.inv_pushout.2.1, h2.inv_pushout.2.1⟩
+    | _, _, _, _, _, _, .pushout_inj_C h =>
+        let ⟨h1, h2⟩ := h.tyWfs hSig
+        ⟨h1.inv_pushout.2.2.1, h2.inv_pushout.2.2.1⟩
 
   theorem TmEq.presup {S : Sig} (hSig : SigWf S) :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -906,6 +936,145 @@ mutual
         let hr2' := hr2.ctxConv (.snoc (.snoc hΓ (.el ha2)) ((TyWf.el ha2).tshift hΓ (.el ha2)))
           (ctxEq_snoc2_same hΓ (.el ha2) (TyEq.el_cong ha).sym)
         ⟨.cQuot ha1 hr1, .cQuot ha2 hr2', .u _ hΓ⟩
+    | _, _, _, _, _, _, _, .pushout_inj_f h =>
+        let ⟨h1, h2⟩ := h.tyWfs hSig
+        let ⟨hA1, _, hC1, hf1, _⟩ := h1.inv_pushout
+        let ⟨_, _, _, hf2, _⟩ := h2.inv_pushout
+        let hΓ := hA1.ctxWf
+        let hpi := TyEq.pi hC1 (.pushout_inj_C h) ((TyEq.pushout_inj_A h).tshift hΓ hC1)
+        ⟨hf1, .conv hf2 hpi.sym, .pi hC1 (hC1.tshift hΓ hA1)⟩
+    | _, _, _, _, _, _, _, .pushout_inj_g h =>
+        let ⟨h1, h2⟩ := h.tyWfs hSig
+        let ⟨_, hB1, hC1, _, hg1⟩ := h1.inv_pushout
+        let ⟨_, _, _, _, hg2⟩ := h2.inv_pushout
+        let hΓ := hB1.ctxWf
+        let hpi := TyEq.pi hC1 (.pushout_inj_C h) ((TyEq.pushout_inj_B h).tshift hΓ hC1)
+        ⟨hg1, .conv hg2 hpi.sym, .pi hC1 (hC1.tshift hΓ hB1)⟩
+    | _, _, _, _, _, _, _, .inlP_cong hA hB hC hf hg ha =>
+        let ⟨ha1, ha2, _⟩ := ha.presup hSig
+        ⟨.inlP hA hB hC hf hg ha1, .inlP hA hB hC hf hg ha2, .pushout hA hB hC hf hg⟩
+    | _, _, _, _, _, _, _, .inrP_cong hA hB hC hf hg hb =>
+        let ⟨hb1, hb2, _⟩ := hb.presup hSig
+        ⟨.inrP hA hB hC hf hg hb1, .inrP hA hB hC hf hg hb2, .pushout hA hB hC hf hg⟩
+    | _, _, _, _, _, _, _, .glueP_zero hA hB hC hf hg hc =>
+        let hfc : HasType S _ _ (.app _ _) _ := by
+          have h := HasType.app hf hc; rw [ty_tshift_tsubst1] at h; exact h
+        ⟨.glueP .zero hA hB hC hf hg hc, .inlP hA hB hC hf hg hfc, .pushout hA hB hC hf hg⟩
+    | _, _, _, _, _, _, _, .glueP_one hA hB hC hf hg hc =>
+        let hgc : HasType S _ _ (.app _ _) _ := by
+          have h := HasType.app hg hc; rw [ty_tshift_tsubst1] at h; exact h
+        ⟨.glueP .one hA hB hC hf hg hc, .inrP hA hB hC hf hg hgc, .pushout hA hB hC hf hg⟩
+    | _, _, _, _, _, _, _, .glueP_cong hA hB hC hfeq hgeq hceq _ =>
+        let ⟨hf1, hf2, _⟩ := hfeq.presup hSig
+        let ⟨hg1, hg2, _⟩ := hgeq.presup hSig
+        let ⟨hc1, hc2, _⟩ := hceq.presup hSig
+        glueP_cong_presup hA hB hC hf1 hf2 hfeq hg1 hg2 hgeq hc1 hc2
+    | _, _, _, _, _, _, _, .pushoutRec_inlP (M := M) hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ha =>
+        let hΓ := hA.ctxWf
+        let hfla : HasType S _ _ _ (M.tsubst1 (.inlP _)) := by
+          have h := hfl.tsubst1 hΓ ha
+          rw [ty_tsubst_inlPSub_tsubst1] at h; exact h
+        ⟨.pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 (.inlP hA hB hC hf hg ha),
+          hfla, hM.tsubst1 hΓ (.inlP hA hB hC hf hg ha)⟩
+    | _, _, _, _, _, _, _, .pushoutRec_inrP (M := M) hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hb =>
+        let hΓ := hA.ctxWf
+        let hfrb : HasType S _ _ _ (M.tsubst1 (.inrP _)) := by
+          have h := hfr.tsubst1 hΓ hb
+          rw [ty_tsubst_inrPSub_tsubst1] at h; exact h
+        ⟨.pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 (.inrP hA hB hC hf hg hb),
+          hfrb, hM.tsubst1 hΓ (.inrP hA hB hC hf hg hb)⟩
+    | _, _, _, _, _, _, _, .pushoutRec_glueP (M := M) r hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hc =>
+        let hΓ := hA.ctxWf
+        let hfgc : HasType S _ _ _ (M.tsubst1 (.glueP _ _ _ r)) := by
+          have h := (hfg.dsubst1 r).tsubst1 hΓ hc
+          rw [ty_tsubst_gluePSub_dsubst1_tsubst1] at h; exact h
+        ⟨.pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 (.glueP r hA hB hC hf hg hc),
+          hfgc, hM.tsubst1 hΓ (.glueP r hA hB hC hf hg hc)⟩
+    | _, _, _, _, _, _, _, .pushoutRec_fhcom hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ht ha hcap =>
+        let hΓ := hA.ctxWf
+        let hfh := HasType.fhcom rfl (.pushout hA hB hC hf hg) ht ha hcap
+        ⟨.pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hfh,
+          pushoutRecFhcomReduct_hasType hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ht ha hcap,
+          hM.tsubst1 hΓ hfh⟩
+    | _, _, _, _, _, _, _, .pushoutRec_cong hA hB hC hf hg hM1 hMeq hfleq hfreq hfgeq hfg0 hfg1 hxeq =>
+        let ⟨_, hM2⟩ := hMeq.tyWfs hSig
+        let ⟨hfl1, hfl2, _⟩ := hfleq.presup hSig
+        let ⟨hfr1, hfr2, _⟩ := hfreq.presup hSig
+        let ⟨hfg1_t, hfg2_t, _⟩ := hfgeq.presup hSig
+        let ⟨hx1, hx2, _⟩ := hxeq.presup hSig
+        pushoutRec_cong_presup hA hB hC hf hg hM1 hM2 hMeq hfl1 hfl2 hfleq hfr1 hfr2 hfreq
+          hfg1_t hfg2_t hfgeq hfg0 hfg1 hx1 hx2 hxeq
+    | _, _, _, _, _, _, _, .coePushout_refl hrr' hA hB hC hf hg hb =>
+        let hPeq := TyEq.pushout (hA.dsubst1_cong hrr') (hB.dsubst1_cong hrr') (hC.dsubst1_cong hrr')
+          (hasType_pi_dsubst1_cong hf hrr') (hasType_pi_dsubst1_cong hg hrr')
+        ⟨.coePushout hA hB hC hf hg hb, .conv hb hPeq,
+          .pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)⟩
+    | _, _, _, _, _, _, _, .coePushout_inlP hA hB hC hf hg ha =>
+        let hcoe := HasType.com hA (.abort (.head _ _) (hA.faceCons _)) ha
+          (.absurd (.head _ _) (.abort (.head _ _) ((hA.dsubst1 _).faceCons _)) (ha.faceCons _))
+        ⟨.coePushout hA hB hC hf hg (.inlP (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg) ha),
+          .inlP (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg) hcoe,
+          .pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)⟩
+    | _, _, _, _, _, _, _, .coePushout_inrP hA hB hC hf hg hb =>
+        let hcoe := HasType.com hB (.abort (.head _ _) (hB.faceCons _)) hb
+          (.absurd (.head _ _) (.abort (.head _ _) ((hB.dsubst1 _).faceCons _)) (hb.faceCons _))
+        ⟨.coePushout hA hB hC hf hg (.inrP (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg) hb),
+          .inrP (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg) hcoe,
+          .pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)⟩
+    | _, _, _, _, _, _, _, .coePushout_glueP hA hB hC hf hg hc =>
+        ⟨.coePushout hA hB hC hf hg (.glueP _ (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg) hc),
+          coePushoutGlueReduct_hasType hA hB hC hf hg hc,
+          .pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)⟩
+    | _, _, _, _, _, _, _, .coePushout_fhcom hA hB hC hf hg hv hc hcap =>
+        ⟨.coePushout hA hB hC hf hg (.fhcom rfl (.pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)) hv hc hcap),
+          coePushoutFhcomReduct_hasType hA hB hC hf hg hv hc hcap,
+          .pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)⟩
+    | _, _, _, _, _, _, _, .coePushout_cong hAeq hBeq hCeq hfeq hgeq hr hr' hb =>
+        let ⟨hA1, hA2⟩ := hAeq.tyWfs hSig
+        let ⟨hB1, hB2⟩ := hBeq.tyWfs hSig
+        let ⟨hC1, hC2⟩ := hCeq.tyWfs hSig
+        let ⟨hf1, hf2, _⟩ := hfeq.presup hSig
+        let ⟨hg1, hg2, _⟩ := hgeq.presup hSig
+        let ⟨hb1, hb2, _⟩ := hb.presup hSig
+        coePushout_cong_presup hA1 hA2 hAeq hB1 hB2 hBeq hC1 hC2 hCeq hf1 hf2 hfeq hg1 hg2 hgeq hr hr' hb1 hb2
+    | _, _, _, _, _, _, _, .com_pushout hA hB hC hf hg hu hb hcap =>
+        ⟨.com (.pushout hA hB hC hf hg) hu hb hcap,
+          comPushoutReduct_hasType hA hB hC hf hg hu hb hcap,
+          .pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+            (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg)⟩
+    | _, _, _, _, _, _, _, .lift_cPushout ha hb hc hf hg =>
+        let hΓ := ha.ctxWf
+        let hpiA := TyEq.pi (.el hc) (TyEq.el_lift hc).sym ((TyEq.el_lift ha).sym.tshift hΓ (.el hc))
+        let hpiB := TyEq.pi (.el hc) (TyEq.el_lift hc).sym ((TyEq.el_lift hb).sym.tshift hΓ (.el hc))
+        let hLvl := (Lvl.Eqv.trans (Lvl.Eqv.succ_lmax _ _)
+          (Lvl.Eqv.lmax_cong (.refl _) (Lvl.Eqv.succ_lmax _ _))).symm
+        ⟨.lift (.cPushout ha hb hc hf hg),
+          .conv (.cPushout (.lift ha) (.lift hb) (.lift hc) (.conv hf hpiA) (.conv hg hpiB))
+            (.u_cong hΓ hLvl),
+          .u _ hΓ⟩
+    | _, _, _, _, _, _, _, .cPushout_cong ha hb hc hf hg =>
+        let ⟨ha1, ha2, _⟩ := ha.presup hSig
+        let ⟨hb1, hb2, _⟩ := hb.presup hSig
+        let ⟨hc1, hc2, _⟩ := hc.presup hSig
+        let ⟨hf1, hf2, _⟩ := hf.presup hSig
+        let ⟨hg1, hg2, _⟩ := hg.presup hSig
+        let hΓ := ha1.ctxWf
+        let hpiA := TyEq.pi (.el hc1) (.el_cong hc) ((TyEq.el_cong ha).tshift hΓ (.el hc1))
+        let hpiB := TyEq.pi (.el hc1) (.el_cong hc) ((TyEq.el_cong hb).tshift hΓ (.el hc1))
+        ⟨.cPushout ha1 hb1 hc1 hf1 hg1,
+          .cPushout ha2 hb2 hc2 (.conv hf2 hpiA) (.conv hg2 hpiB),
+          .u _ hΓ⟩
 end
 
 theorem TmEq.hasTypes {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -1161,6 +1330,44 @@ private def HasTypeHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) : 
       ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧
         HasType S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r (.u l2) ∧
         TyEq S Φ Γ (.u (.lmax l1 l2)) T
+  | .inlP a, T =>
+      ∃ A B C f g, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+        HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+        HasType S Φ Γ a A ∧ TyEq S Φ Γ (.pushout A B C f g) T
+  | .inrP b, T =>
+      ∃ A B C f g, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+        HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+        HasType S Φ Γ b B ∧ TyEq S Φ Γ (.pushout A B C f g) T
+  | .glueP f g c _, T =>
+      ∃ A B C, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+        HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+        HasType S Φ Γ c C ∧ TyEq S Φ Γ (.pushout A B C f g) T
+  | .pushoutRec M fl fr fg x, T =>
+      ∃ A B C f g, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+        HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+        TyWf S Φ (.snoc Γ (.pushout A B C f g)) M ∧
+        HasType S Φ (.snoc Γ A) fl (M.tsubst TSub.inlPSub) ∧
+        HasType S Φ (.snoc Γ B) fr (M.tsubst TSub.inrPSub) ∧
+        HasType S Φ.dshift (.snoc Γ.dshift C.dshift) fg (M.dshift.tsubst (TSub.gluePSub f g)) ∧
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+          ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) ∧
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+          ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) ∧
+        HasType S Φ Γ x (.pushout A B C f g) ∧ TyEq S Φ Γ (M.tsubst1 x) T
+  | .coePushout A B C f g r r' b, T =>
+      TyWf S Φ.dshift Γ.dshift A ∧
+      TyWf S Φ.dshift Γ.dshift B ∧
+      TyWf S Φ.dshift Γ.dshift C ∧
+      HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) ∧
+      HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) ∧
+      HasType S Φ Γ b (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) ∧
+      TyEq S Φ Γ (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r')) T
+  | .coeHit _ _ _ _, _ => False
+  | .cPushout a b c f g, T =>
+      ∃ l1 l2 l3, HasType S Φ Γ a (.u l1) ∧ HasType S Φ Γ b (.u l2) ∧ HasType S Φ Γ c (.u l3) ∧
+        HasType S Φ Γ f (.pi (.el c) (Ty.el a).tshift) ∧
+        HasType S Φ Γ g (.pi (.el c) (Ty.el b).tshift) ∧
+        TyEq S Φ Γ (.u (.lmax l1 (.lmax l2 l3))) T
 
 private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {T1 T2 : Ty d n} : ∀ {t : Tm d n}, HasTypeHead S Φ Γ t T1 → TyEq S Φ Γ T1 T2 →
@@ -1227,14 +1434,12 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
   | .suspRec _ _ _ _ _, h, hT =>
       let ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, heq⟩ := h
       ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, .trans heq hT⟩
-  | .coeSusp _ _ _ _, h, hT => ⟨h.1, h.2.1, .trans h.2.2 hT⟩
   | .cSusp _, h, hT => let ⟨l, ha, heq⟩ := h; ⟨l, ha, .trans heq hT⟩
   | .inTrunc _, h, hT => let ⟨A, hA, ha, heq⟩ := h; ⟨A, hA, ha, .trans heq hT⟩
   | .squash _ _ _, h, hT => let ⟨A, hA, hx, hy, heq⟩ := h; ⟨A, hA, hx, hy, .trans heq hT⟩
   | .truncRec _ _ _ _, h, hT =>
       let ⟨A, hA, hC, hf, hsq, hx, heq⟩ := h
       ⟨A, hA, hC, hf, hsq, hx, .trans heq hT⟩
-  | .coeTrunc _ _ _ _, h, hT => ⟨h.1, h.2.1, .trans h.2.2 hT⟩
   | .cTrunc _, h, hT => let ⟨l, ha, heq⟩ := h; ⟨l, ha, .trans heq hT⟩
   | .idIn _ _, h, hT =>
       let ⟨A, a0, a1, hA, h0, h1, hp, hc, heq⟩ := h
@@ -1242,7 +1447,6 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
   | .idRec _ _ _ _ _, h, hT =>
       let ⟨a1, hA, h0, hC, hd, he, heq⟩ := h
       ⟨a1, hA, h0, hC, hd, he, .trans heq hT⟩
-  | .coeId _ _ _ _ _ _, h, hT => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, .trans h.2.2.2.2 hT⟩
   | .cId _ _ _, h, hT => let ⟨l, ha, h0, h1, heq⟩ := h; ⟨l, ha, h0, h1, .trans heq hT⟩
   | .quotIn _, h, hT => let ⟨A, R, hA, hR, ha, heq⟩ := h; ⟨A, R, hA, hR, ha, .trans heq hT⟩
   | .quotEq _ _ _ _, h, hT =>
@@ -1254,8 +1458,32 @@ private theorem hasTypeHead_conv {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : Fa
   | .quotRec _ _ _ _ _, h, hT =>
       let ⟨A, R, hA, hR, hC, hf, heq, htr, hx, hty⟩ := h
       ⟨A, R, hA, hR, hC, hf, heq, htr, hx, .trans hty hT⟩
-  | .coeQuot _ _ _ _ _, h, hT => ⟨h.1, h.2.1, h.2.2.1, .trans h.2.2.2 hT⟩
   | .cQuot _ _, h, hT => let ⟨l1, l2, ha, hr, heq⟩ := h; ⟨l1, l2, ha, hr, .trans heq hT⟩
+  | .inlP _, h, hT =>
+      let ⟨A, B, C, f, g, hA, hB, hC, hf, hg, ha, heq⟩ := h
+      ⟨A, B, C, f, g, hA, hB, hC, hf, hg, ha, .trans heq hT⟩
+  | .inrP _, h, hT =>
+      let ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hb, heq⟩ := h
+      ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hb, .trans heq hT⟩
+  | .glueP _ _ _ _, h, hT =>
+      let ⟨A, B, C, hA, hB, hC, hf, hg, hc, heq⟩ := h
+      ⟨A, B, C, hA, hB, hC, hf, hg, hc, .trans heq hT⟩
+  | .pushoutRec _ _ _ _ _, h, hT =>
+      let ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, heq⟩ := h
+      ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, .trans heq hT⟩
+  | .coeHit A _ _ _, h, hT => match A, h with
+      | .unOp .susp _, h => ⟨h.1, h.2.1, .trans h.2.2 hT⟩
+      | .unOp .trunc _, h => ⟨h.1, h.2.1, .trans h.2.2 hT⟩
+      | .unOp .list _, h => False.elim h
+      | .id _ _ _, h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, .trans h.2.2.2.2 hT⟩
+      | .quot _ _, h => ⟨h.1, h.2.1, h.2.2.1, .trans h.2.2.2 hT⟩
+      | .pushout _ _ _ _ _, h =>
+          ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, .trans h.2.2.2.2.2.2 hT⟩
+      | .leaf _, h | .sum _ _, h | .binder _ _ _, h | .pathP _ _ _, h | .el _, h | .glue _ _ _ _, h =>
+          False.elim h
+  | .cPushout _ _ _ _ _, h, hT =>
+      let ⟨l1, l2, l3, ha, hb, hc, hf, hg, heq⟩ := h
+      ⟨l1, l2, l3, ha, hb, hc, hf, hg, .trans heq hT⟩
 
 private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
     ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {T : Ty d n},
@@ -1346,6 +1574,15 @@ private theorem HasType.toHead {S : Sig} (hSig : SigWf S) :
   | _, _, _, _, _, _, .coeQuot hA hR hb =>
       ⟨hA, hR, hb, .refl (.quot (hA.dsubst1 _) (hR.dsubst1_snoc2 _))⟩
   | _, _, _, _, _, _, .cQuot ha hr => ⟨_, _, ha, hr, .refl (.u _ ha.ctxWf)⟩
+  | _, _, _, _, _, _, .inlP hA hB hC hf hg ha => ⟨_, _, _, _, _, hA, hB, hC, hf, hg, ha, .refl (.pushout hA hB hC hf hg)⟩
+  | _, _, _, _, _, _, .inrP hA hB hC hf hg hb => ⟨_, _, _, _, _, hA, hB, hC, hf, hg, hb, .refl (.pushout hA hB hC hf hg)⟩
+  | _, _, _, _, _, _, .glueP _ hA hB hC hf hg hc => ⟨_, _, _, hA, hB, hC, hf, hg, hc, .refl (.pushout hA hB hC hf hg)⟩
+  | _, _, _, _, _, _, .pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx =>
+      ⟨_, _, _, _, _, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, .refl (hM.tsubst1 hx.ctxWf hx)⟩
+  | _, _, _, _, _, _, .coePushout hA hB hC hf hg hb =>
+      ⟨hA, hB, hC, hf, hg, hb, .refl (.pushout (hA.dsubst1 _) (hB.dsubst1 _) (hC.dsubst1 _)
+        (hasType_pi_dsubst1 _ hf) (hasType_pi_dsubst1 _ hg))⟩
+  | _, _, _, _, _, _, .cPushout ha hb hc hf hg => ⟨_, _, _, ha, hb, hc, hf, hg, .refl (.u _ ha.ctxWf)⟩
   | _, _, _, _, _, _, .conv ht hAB => hasTypeHead_conv hSig (ht.toHead hSig) hAB
 
 theorem HasType.inv_var {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
@@ -1746,6 +1983,63 @@ theorem HasType.inv_cQuot {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d
     ∃ l1 l2, HasType S Φ Γ a (.u l1) ∧
       HasType S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r (.u l2) ∧
       TyEq S Φ Γ (.u (.lmax l1 l2)) T :=
+  h.toHead hSig
+
+theorem HasType.inv_inlP {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {a : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.inlP a) T) :
+    ∃ A B C f g, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+      HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+      HasType S Φ Γ a A ∧ TyEq S Φ Γ (.pushout A B C f g) T :=
+  h.toHead hSig
+
+theorem HasType.inv_inrP {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {b : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.inrP b) T) :
+    ∃ A B C f g, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+      HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+      HasType S Φ Γ b B ∧ TyEq S Φ Γ (.pushout A B C f g) T :=
+  h.toHead hSig
+
+theorem HasType.inv_glueP {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {f g c : Tm d n} {r : Dim d} {T : Ty d n} (h : HasType S Φ Γ (.glueP f g c r) T) :
+    ∃ A B C, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+      HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+      HasType S Φ Γ c C ∧ TyEq S Φ Γ (.pushout A B C f g) T :=
+  h.toHead hSig
+
+theorem HasType.inv_pushoutRec {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)} {x : Tm d n} {T : Ty d n}
+    (h : HasType S Φ Γ (.pushoutRec M fl fr fg x) T) :
+    ∃ A B C f g, TyWf S Φ Γ A ∧ TyWf S Φ Γ B ∧ TyWf S Φ Γ C ∧
+      HasType S Φ Γ f (.pi C A.tshift) ∧ HasType S Φ Γ g (.pi C B.tshift) ∧
+      TyWf S Φ (.snoc Γ (.pushout A B C f g)) M ∧
+      HasType S Φ (.snoc Γ A) fl (M.tsubst TSub.inlPSub) ∧
+      HasType S Φ (.snoc Γ B) fr (M.tsubst TSub.inrPSub) ∧
+      HasType S Φ.dshift (.snoc Γ.dshift C.dshift) fg (M.dshift.tsubst (TSub.gluePSub f g)) ∧
+      TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+        ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) ∧
+      TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+        ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) ∧
+      HasType S Φ Γ x (.pushout A B C f g) ∧ TyEq S Φ Γ (M.tsubst1 x) T :=
+  h.toHead hSig
+
+theorem HasType.inv_coePushout {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' : Dim d} {b : Tm d n} {T : Ty d n}
+    (h : HasType S Φ Γ (.coePushout A B C f g r r' b) T) :
+    TyWf S Φ.dshift Γ.dshift A ∧
+    TyWf S Φ.dshift Γ.dshift B ∧
+    TyWf S Φ.dshift Γ.dshift C ∧
+    HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) ∧
+    HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) ∧
+    HasType S Φ Γ b (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) ∧
+    TyEq S Φ Γ (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r')) T :=
+  h.toHead hSig
+
+theorem HasType.inv_cPushout {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {a b c f g : Tm d n} {T : Ty d n} (h : HasType S Φ Γ (.cPushout a b c f g) T) :
+    ∃ l1 l2 l3, HasType S Φ Γ a (.u l1) ∧ HasType S Φ Γ b (.u l2) ∧ HasType S Φ Γ c (.u l3) ∧
+      HasType S Φ Γ f (.pi (.el c) (Ty.el a).tshift) ∧
+      HasType S Φ Γ g (.pi (.el c) (Ty.el b).tshift) ∧
+      TyEq S Φ Γ (.u (.lmax l1 (.lmax l2 l3))) T :=
   h.toHead hSig
 
 /-! ### Derived Kan & Constructor Injectivity Rules -/

@@ -62,7 +62,7 @@ theorem tsub_dshift_lift2 {d m n : Nat} (γ : TSub d m n) :
 
 /-! ## 1. Signature Weakening (`SigPrefix`) -/
 
-set_option maxHeartbeats 1200000 in
+set_option maxHeartbeats 2400000 in
 mutual
   theorem CtxWf.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWf S Φ Γ → CtxWf S' Φ Γ
@@ -88,6 +88,8 @@ mutual
     | _, _, _, _, _, .trunc hA => .trunc (hA.sigWeaken hS)
     | _, _, _, _, _, .id hA h0 h1 => .id (hA.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
     | _, _, _, _, _, .quot hA hR => .quot (hA.sigWeaken hS) (hR.sigWeaken hS)
+    | _, _, _, _, _, .pushout hA hB hC hf hg =>
+        .pushout (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS) (hf.sigWeaken hS) (hg.sigWeaken hS)
 
   theorem HasType.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -184,6 +186,26 @@ mutual
           (hf.sigWeaken hS) (heq.sigWeaken hS) (htr.sigWeaken hS) (hx.sigWeaken hS)
     | _, _, _, _, _, _, .coeQuot hA hR hb => .coeQuot (hA.sigWeaken hS) (hR.sigWeaken hS) (hb.sigWeaken hS)
     | _, _, _, _, _, _, .cQuot ha hr => .cQuot (ha.sigWeaken hS) (hr.sigWeaken hS)
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg ha =>
+        .inlP (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg hb =>
+        .inrP (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .glueP r hA hB hC hf hg hc =>
+        .glueP r (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, .pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx =>
+        .pushoutRec (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hM.sigWeaken hS)
+          (hfl.sigWeaken hS) (hfr.sigWeaken hS) (hfg.sigWeaken hS)
+          (hfg0.sigWeaken hS) (hfg1.sigWeaken hS) (hx.sigWeaken hS)
+    | _, _, _, _, _, _, .coePushout hA hB hC hf hg hb =>
+        .coePushout (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, .cPushout ha hb hc hf hg =>
+        .cPushout (ha.sigWeaken hS) (hb.sigWeaken hS) (hc.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS)
     | _, _, _, _, _, _, .conv ht hAB => .conv (ht.sigWeaken hS) (hAB.sigWeaken hS)
 
   theorem TyEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
@@ -243,6 +265,13 @@ mutual
     | _, _, _, _, _, _, .el_cQuot ha hr => .el_cQuot (ha.sigWeaken hS) (hr.sigWeaken hS)
     | _, _, _, _, _, _, .quot_inj_A h => .quot_inj_A (h.sigWeaken hS)
     | _, _, _, _, _, _, .quot_inj_R h h0 h1 => .quot_inj_R (h.sigWeaken hS) (h0.sigWeaken hS) (h1.sigWeaken hS)
+    | _, _, _, _, _, _, .pushout hA hB hC hf hg =>
+        .pushout (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS) (hf.sigWeaken hS) (hg.sigWeaken hS)
+    | _, _, _, _, _, _, .el_cPushout ha hb hc hf hg =>
+        .el_cPushout (ha.sigWeaken hS) (hb.sigWeaken hS) (hc.sigWeaken hS) (hf.sigWeaken hS) (hg.sigWeaken hS)
+    | _, _, _, _, _, _, .pushout_inj_A h => .pushout_inj_A (h.sigWeaken hS)
+    | _, _, _, _, _, _, .pushout_inj_B h => .pushout_inj_B (h.sigWeaken hS)
+    | _, _, _, _, _, _, .pushout_inj_C h => .pushout_inj_C (h.sigWeaken hS)
 
   theorem TmEq.sigWeaken {S S' : Sig} (hS : SigPrefix S S') :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -582,6 +611,76 @@ mutual
     | _, _, _, _, _, _, _, .lift_cQuot ha hr => .lift_cQuot (ha.sigWeaken hS) (hr.sigWeaken hS)
     | _, _, _, _, _, _, _, .cQuot_cong hawf ha hr =>
         .cQuot_cong (hawf.sigWeaken hS) (ha.sigWeaken hS) (hr.sigWeaken hS)
+    | _, _, _, _, _, _, _, .pushout_inj_f h => .pushout_inj_f (h.sigWeaken hS)
+    | _, _, _, _, _, _, _, .pushout_inj_g h => .pushout_inj_g (h.sigWeaken hS)
+    | _, _, _, _, _, _, _, .inlP_cong hA hB hC hf hg ha =>
+        .inlP_cong (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .inrP_cong hA hB hC hf hg hb =>
+        .inrP_cong (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .glueP_zero hA hB hC hf hg hc =>
+        .glueP_zero (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, _, .glueP_one hA hB hC hf hg hc =>
+        .glueP_one (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, _, .glueP_cong hA hB hC hf hg hc hr =>
+        .glueP_cong (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hc.sigWeaken hS) hr
+    | _, _, _, _, _, _, _, .pushoutRec_inlP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ha =>
+        .pushoutRec_inlP (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hM.sigWeaken hS)
+          (hfl.sigWeaken hS) (hfr.sigWeaken hS) (hfg.sigWeaken hS)
+          (hfg0.sigWeaken hS) (hfg1.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .pushoutRec_inrP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hb =>
+        .pushoutRec_inrP (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hM.sigWeaken hS)
+          (hfl.sigWeaken hS) (hfr.sigWeaken hS) (hfg.sigWeaken hS)
+          (hfg0.sigWeaken hS) (hfg1.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .pushoutRec_glueP r hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hc =>
+        .pushoutRec_glueP r (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hM.sigWeaken hS)
+          (hfl.sigWeaken hS) (hfr.sigWeaken hS) (hfg.sigWeaken hS)
+          (hfg0.sigWeaken hS) (hfg1.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, _, .pushoutRec_fhcom hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ht ha hcap =>
+        .pushoutRec_fhcom (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hM.sigWeaken hS)
+          (hfl.sigWeaken hS) (hfr.sigWeaken hS) (hfg.sigWeaken hS)
+          (hfg0.sigWeaken hS) (hfg1.sigWeaken hS)
+          (ht.sigWeaken hS) (ha.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .pushoutRec_cong hA hB hC hf hg hMwf hM hfl hfr hfg hfg0 hfg1 hx =>
+        .pushoutRec_cong (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hMwf.sigWeaken hS) (hM.sigWeaken hS)
+          (hfl.sigWeaken hS) (hfr.sigWeaken hS) (hfg.sigWeaken hS)
+          (hfg0.sigWeaken hS) (hfg1.sigWeaken hS) (hx.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coePushout_refl hrr' hA hB hC hf hg hb =>
+        .coePushout_refl hrr' (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coePushout_inlP hA hB hC hf hg ha =>
+        .coePushout_inlP (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (ha.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coePushout_inrP hA hB hC hf hg hb =>
+        .coePushout_inrP (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coePushout_glueP hA hB hC hf hg hc =>
+        .coePushout_glueP (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hc.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coePushout_fhcom hA hB hC hf hg hv hc hcap =>
+        .coePushout_fhcom (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hv.sigWeaken hS) (hc.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .coePushout_cong hA hB hC hf hg hr hr' hb =>
+        .coePushout_cong (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) hr hr' (hb.sigWeaken hS)
+    | _, _, _, _, _, _, _, .com_pushout hA hB hC hf hg hu hb hcap =>
+        .com_pushout (hA.sigWeaken hS) (hB.sigWeaken hS) (hC.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS) (hu.sigWeaken hS) (hb.sigWeaken hS) (hcap.sigWeaken hS)
+    | _, _, _, _, _, _, _, .lift_cPushout ha hb hc hf hg =>
+        .lift_cPushout (ha.sigWeaken hS) (hb.sigWeaken hS) (hc.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS)
+    | _, _, _, _, _, _, _, .cPushout_cong ha hb hc hf hg =>
+        .cPushout_cong (ha.sigWeaken hS) (hb.sigWeaken hS) (hc.sigWeaken hS)
+          (hf.sigWeaken hS) (hg.sigWeaken hS)
 end
 
 /-! ## 2. `SigWf` Declaration Lookup Lemmas -/
@@ -636,7 +735,7 @@ theorem SigWf.lookup_lvlScoped : ∀ {S : Sig} {c : DeclId} {decl : Decl},
 
 /-! ## 3. Face-Context Cut & Weakening (`faceCut`, `faceWeaken`, `faceCons`) -/
 
-set_option maxHeartbeats 1200000 in
+set_option maxHeartbeats 2400000 in
 mutual
   theorem CtxWf.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}, CtxWf S Φ Γ → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → CtxWf S Ψ Γ
@@ -662,6 +761,8 @@ mutual
     | _, _, _, _, _, .trunc hA, _, hΨ => .trunc (hA.faceCut hΨ)
     | _, _, _, _, _, .id hA h0 h1, _, hΨ => .id (hA.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
     | _, _, _, _, _, .quot hA hR, _, hΨ => .quot (hA.faceCut hΨ) (hR.faceCut hΨ)
+    | _, _, _, _, _, .pushout hA hB hC hf hg, _, hΨ =>
+        .pushout (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ) (hf.faceCut hΨ) (hg.faceCut hΨ)
 
   theorem HasType.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → HasType S Ψ Γ t A
@@ -753,6 +854,26 @@ mutual
     | _, _, _, _, _, _, .coeQuot hA hR hb, _, hΨ =>
         .coeQuot (hA.faceCut hΨ.lift) (hR.faceCut hΨ.lift) (hb.faceCut hΨ)
     | _, _, _, _, _, _, .cQuot ha hr, _, hΨ => .cQuot (ha.faceCut hΨ) (hr.faceCut hΨ)
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg ha, _, hΨ =>
+        .inlP (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg hb, _, hΨ =>
+        .inrP (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .glueP r hA hB hC hf hg hc, _, hΨ =>
+        .glueP r (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hc.faceCut hΨ)
+    | _, _, _, _, _, _, .pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx, _, hΨ =>
+        .pushoutRec (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hM.faceCut hΨ)
+          (hfl.faceCut hΨ) (hfr.faceCut hΨ) (hfg.faceCut hΨ.lift)
+          (hfg0.faceCut hΨ) (hfg1.faceCut hΨ) (hx.faceCut hΨ)
+    | _, _, _, _, _, _, .coePushout hA hB hC hf hg hb, _, hΨ =>
+        .coePushout (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, .cPushout ha hb hc hf hg, _, hΨ =>
+        .cPushout (ha.faceCut hΨ) (hb.faceCut hΨ) (hc.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ)
     | _, _, _, _, _, _, .conv ht hAB, _, hΨ => .conv (ht.faceCut hΨ) (hAB.faceCut hΨ)
 
   theorem TyEq.faceCut {S : Sig} :
@@ -811,6 +932,13 @@ mutual
     | _, _, _, _, _, _, .el_cQuot ha hr, _, hΨ => .el_cQuot (ha.faceCut hΨ) (hr.faceCut hΨ)
     | _, _, _, _, _, _, .quot_inj_A h, _, hΨ => .quot_inj_A (h.faceCut hΨ)
     | _, _, _, _, _, _, .quot_inj_R h h0 h1, _, hΨ => .quot_inj_R (h.faceCut hΨ) (h0.faceCut hΨ) (h1.faceCut hΨ)
+    | _, _, _, _, _, _, .pushout hA hB hC hf hg, _, hΨ =>
+        .pushout (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ) (hf.faceCut hΨ) (hg.faceCut hΨ)
+    | _, _, _, _, _, _, .el_cPushout ha hb hc hf hg, _, hΨ =>
+        .el_cPushout (ha.faceCut hΨ) (hb.faceCut hΨ) (hc.faceCut hΨ) (hf.faceCut hΨ) (hg.faceCut hΨ)
+    | _, _, _, _, _, _, .pushout_inj_A h, _, hΨ => .pushout_inj_A (h.faceCut hΨ)
+    | _, _, _, _, _, _, .pushout_inj_B h, _, hΨ => .pushout_inj_B (h.faceCut hΨ)
+    | _, _, _, _, _, _, .pushout_inj_C h, _, hΨ => .pushout_inj_C (h.faceCut hΨ)
 
   theorem TmEq.faceCut {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {Ψ : FaceCtx d}, FaceEntails Ψ Φ → TmEq S Ψ Γ t u A
@@ -1166,6 +1294,78 @@ mutual
         .lift_cQuot (ha.faceCut hΨ) (hr.faceCut hΨ)
     | _, _, _, _, _, _, _, .cQuot_cong hawf ha hr, _, hΨ =>
         .cQuot_cong (hawf.faceCut hΨ) (ha.faceCut hΨ) (hr.faceCut hΨ)
+    | _, _, _, _, _, _, _, .pushout_inj_f h, _, hΨ => .pushout_inj_f (h.faceCut hΨ)
+    | _, _, _, _, _, _, _, .pushout_inj_g h, _, hΨ => .pushout_inj_g (h.faceCut hΨ)
+    | _, _, _, _, _, _, _, .inlP_cong hA hB hC hf hg ha, _, hΨ =>
+        .inlP_cong (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .inrP_cong hA hB hC hf hg hb, _, hΨ =>
+        .inrP_cong (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .glueP_zero hA hB hC hf hg hc, _, hΨ =>
+        .glueP_zero (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hc.faceCut hΨ)
+    | _, _, _, _, _, _, _, .glueP_one hA hB hC hf hg hc, _, hΨ =>
+        .glueP_one (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hc.faceCut hΨ)
+    | _, _, _, _, _, _, _, .glueP_cong hA hB hC hf hg hc hr, _, hΨ =>
+        .glueP_cong (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hc.faceCut hΨ) (hr.cut_all hΨ)
+    | _, _, _, _, _, _, _, .pushoutRec_inlP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ha, _, hΨ =>
+        .pushoutRec_inlP (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hM.faceCut hΨ)
+          (hfl.faceCut hΨ) (hfr.faceCut hΨ) (hfg.faceCut hΨ.lift)
+          (hfg0.faceCut hΨ) (hfg1.faceCut hΨ) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .pushoutRec_inrP hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hb, _, hΨ =>
+        .pushoutRec_inrP (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hM.faceCut hΨ)
+          (hfl.faceCut hΨ) (hfr.faceCut hΨ) (hfg.faceCut hΨ.lift)
+          (hfg0.faceCut hΨ) (hfg1.faceCut hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .pushoutRec_glueP r hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hc, _, hΨ =>
+        .pushoutRec_glueP r (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hM.faceCut hΨ)
+          (hfl.faceCut hΨ) (hfr.faceCut hΨ) (hfg.faceCut hΨ.lift)
+          (hfg0.faceCut hΨ) (hfg1.faceCut hΨ) (hc.faceCut hΨ)
+    | _, _, _, _, _, _, _, .pushoutRec_fhcom hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ht ha hcap, _, hΨ =>
+        .pushoutRec_fhcom (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hM.faceCut hΨ)
+          (hfl.faceCut hΨ) (hfr.faceCut hΨ) (hfg.faceCut hΨ.lift)
+          (hfg0.faceCut hΨ) (hfg1.faceCut hΨ)
+          (ht.faceCut hΨ.lift.cons) (ha.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .pushoutRec_cong hA hB hC hf hg hMwf hM hfl hfr hfg hfg0 hfg1 hx, _, hΨ =>
+        .pushoutRec_cong (hA.faceCut hΨ) (hB.faceCut hΨ) (hC.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ) (hMwf.faceCut hΨ) (hM.faceCut hΨ)
+          (hfl.faceCut hΨ) (hfr.faceCut hΨ) (hfg.faceCut hΨ.lift)
+          (hfg0.faceCut hΨ) (hfg1.faceCut hΨ) (hx.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coePushout_refl hrr' hA hB hC hf hg hb, _, hΨ =>
+        .coePushout_refl (hrr'.cut_all hΨ) (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coePushout_inlP hA hB hC hf hg ha, _, hΨ =>
+        .coePushout_inlP (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift) (ha.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coePushout_inrP hA hB hC hf hg hb, _, hΨ =>
+        .coePushout_inrP (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coePushout_glueP hA hB hC hf hg hc, _, hΨ =>
+        .coePushout_glueP (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift) (hc.faceCut hΨ)
+    | _, _, _, _, _, _, _, .coePushout_fhcom hA hB hC hf hg hv hc hcap, _, hΨ =>
+        .coePushout_fhcom (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift)
+          (hv.faceCut hΨ.lift.cons) (hc.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .coePushout_cong hA hB hC hf hg hr hr' hb, _, hΨ =>
+        .coePushout_cong (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift) (hr.cut_all hΨ) (hr'.cut_all hΨ) (hb.faceCut hΨ)
+    | _, _, _, _, _, _, _, .com_pushout hA hB hC hf hg hu hb hcap, _, hΨ =>
+        .com_pushout (hA.faceCut hΨ.lift) (hB.faceCut hΨ.lift) (hC.faceCut hΨ.lift)
+          (hf.faceCut hΨ.lift) (hg.faceCut hΨ.lift)
+          (hu.faceCut hΨ.lift.cons) (hb.faceCut hΨ) (hcap.faceCut hΨ.cons)
+    | _, _, _, _, _, _, _, .lift_cPushout ha hb hc hf hg, _, hΨ =>
+        .lift_cPushout (ha.faceCut hΨ) (hb.faceCut hΨ) (hc.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ)
+    | _, _, _, _, _, _, _, .cPushout_cong ha hb hc hf hg, _, hΨ =>
+        .cPushout_cong (ha.faceCut hΨ) (hb.faceCut hΨ) (hc.faceCut hΨ)
+          (hf.faceCut hΨ) (hg.faceCut hΨ)
 end
 
 theorem CtxWf.faceCons {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} (φ : Cof d)

@@ -57,6 +57,240 @@ private theorem quotSetTy_tyEq_AR {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : C
     .pathP hQ3dEq (.refl hv2) (.refl hv1')
   exact .pi hQ0 hQ01 (.pi hQ0s hQ01s (.pi hP1Wf hP1Eq (.pi hP2Wf hP2Eq (.refl hRestWf))))
 
+private theorem subEq_appVarSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A C : Ty d n} {f0 f1 : Tm d n}
+    (hC : TyWf S Φ Γ C)
+    (hfeq : TmEq S Φ Γ f0 f1 (.pi C A.tshift)) :
+    SubEq S Φ (.snoc Γ C) (.snoc Γ A) (TSub.appVarSub f0) (TSub.appVarSub f1) := by
+  have hΓ := hC.ctxWf
+  have hΓC : CtxWf S Φ (.snoc Γ C) := .snoc hΓ hC
+  intro x
+  refine Fin.cases ?_ (fun j => ?_) x
+  · simp only [TSub.appVarSub, Fin.cases_zero]
+    change TmEq S Φ (.snoc Γ C) (.app f0.tshift (.var 0)) (.app f1.tshift (.var 0))
+      (A.tshift.tsubst (TSub.appVarSub f0))
+    have hcomp : (fun z => TSub.appVarSub f0 (TRen.shift z)) = TSub.ofRen TRen.shift := by
+      funext z; rfl
+    rw [Ty.tshift, Ty.tsubst_tren, hcomp, Ty.tsubst_ofRen]
+    have hft : TmEq S Φ (.snoc Γ C) f0.tshift f1.tshift (.pi C.tshift A.tshift.tshift) := by
+      have h := hfeq.tshift hΓ hC
+      simpa only [Ty.tshift, Ty.tren, Ty.tren_comp, TRen.shift_lift] using h
+    have happ := TmEq.app_cong hft (.refl (.var hΓC 0))
+    rw [ty_tshift_tsubst1] at happ
+    exact happ
+  · simp only [TSub.appVarSub, Fin.cases_succ]
+    change TmEq S Φ (.snoc Γ C) (.var j.succ) (.var j.succ)
+      ((Γ.lookup j).tshift.tsubst (TSub.appVarSub f0))
+    have hcomp : (fun z => TSub.appVarSub f0 (TRen.shift z)) = TSub.ofRen TRen.shift := by
+      funext z; rfl
+    rw [Ty.tshift, Ty.tsubst_tren, hcomp, Ty.tsubst_ofRen]
+    exact .refl (.var hΓC j.succ)
+
+private theorem subEq_gluePSub {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A B C : Ty d n} {f0 f1 g0 g1 : Tm d n}
+    (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B) (hC : TyWf S Φ Γ C)
+    (hfeq : TmEq S Φ Γ f0 f1 (.pi C A.tshift))
+    (hgeq : TmEq S Φ Γ g0 g1 (.pi C B.tshift)) :
+    SubEq S Φ.dshift (.snoc Γ.dshift C.dshift)
+      (.snoc Γ.dshift (.pushout A.dshift B.dshift C.dshift f0.dshift g0.dshift))
+      (TSub.gluePSub f0 g0) (TSub.gluePSub f1 g1) := by
+  have hΓ := hA.ctxWf
+  have hΓd := hΓ.dshift
+  have hAd := hA.dshift
+  have hBd := hB.dshift
+  have hCd := hC.dshift
+  have hΓC : CtxWf S Φ.dshift (.snoc Γ.dshift C.dshift) := .snoc hΓd hCd
+  have hfd : TmEq S Φ.dshift Γ.dshift f0.dshift f1.dshift (.pi C.dshift A.dshift.tshift) := by
+    have h := hfeq.dshift
+    simpa only [Ty.dshift, Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] using h
+  have hgd : TmEq S Φ.dshift Γ.dshift g0.dshift g1.dshift (.pi C.dshift B.dshift.tshift) := by
+    have h := hgeq.dshift
+    simpa only [Ty.dshift, Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] using h
+  intro x
+  refine Fin.cases ?_ (fun j => ?_) x
+  · simp only [TSub.gluePSub, Fin.cases_zero]
+    change TmEq S Φ.dshift (.snoc Γ.dshift C.dshift)
+      (.glueP f0.dshift.tshift g0.dshift.tshift (.var 0) (.var 0))
+      (.glueP f1.dshift.tshift g1.dshift.tshift (.var 0) (.var 0))
+      ((Ty.pushout A.dshift B.dshift C.dshift f0.dshift g0.dshift).tshift.tsubst (TSub.gluePSub f0 g0))
+    have hcomp : (fun z => TSub.gluePSub f0 g0 (TRen.shift z)) = TSub.ofRen TRen.shift := by
+      funext z; rfl
+    rw [Ty.tshift, Ty.tsubst_tren, hcomp, Ty.tsubst_ofRen]
+    have hAt := hCd.tshift hΓd hAd
+    have hBt := hCd.tshift hΓd hBd
+    have hCt := hCd.tshift hΓd hCd
+    have hft : TmEq S Φ.dshift (.snoc Γ.dshift C.dshift) f0.tshift.dshift f1.tshift.dshift
+        (.pi C.dshift.tshift A.dshift.tshift.tshift) := by
+      have h := hfd.tshift hΓd hCd
+      simpa only [Tm.dshift, Tm.tshift, Tm.dsubst_tren_comm, Ty.tshift, Ty.tren, Ty.tren_comp, TRen.shift_lift] using h
+    have hgt : TmEq S Φ.dshift (.snoc Γ.dshift C.dshift) g0.tshift.dshift g1.tshift.dshift
+        (.pi C.dshift.tshift B.dshift.tshift.tshift) := by
+      have h := hgd.tshift hΓd hCd
+      simpa only [Tm.dshift, Tm.tshift, Tm.dsubst_tren_comm, Ty.tshift, Ty.tren, Ty.tren_comp, TRen.shift_lift] using h
+    have hgl := TmEq.glueP_cong hAt hBt hCt hft hgt (.refl (.var hΓC 0)) (.refl (.var 0))
+    simpa only [Ty.tshift, Ty.tren, Tm.dshift, Tm.tshift, Tm.dsubst_tren_comm] using hgl
+  · simp only [TSub.gluePSub, Fin.cases_succ]
+    change TmEq S Φ.dshift (.snoc Γ.dshift C.dshift) (.var j.succ) (.var j.succ)
+      ((Γ.dshift.lookup j).tshift.tsubst (TSub.gluePSub f0 g0))
+    have hcomp : (fun z => TSub.gluePSub f0 g0 (TRen.shift z)) = TSub.ofRen TRen.shift := by
+      funext z; rfl
+    rw [Ty.tshift, Ty.tsubst_tren, hcomp, Ty.tsubst_ofRen]
+    exact .refl (.var hΓC j.succ)
+
+private theorem convNeutCoeHitStep_sound {S : Sig} (hSig : SigWf S)
+    {cty : ConvTyFn} {ctm : ConvTmFn}
+    (ihTy : ConvTySound S cty) (ihTm : ConvTmSound S ctm)
+    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {H1 H2 : Ty (d + 1) n} {r1 r1' r2 r2' : Dim d} {b1 b2 : Tm d n} {T1 T2 T0 : Ty d n}
+    (ht : HasType S Φ Γ (.coeHit H1 r1 r1' b1) T1)
+    (hu : HasType S Φ Γ (.coeHit H2 r2 r2' b2) T2)
+    (h : convNeutCoeHitStep cty ctm Φ Γ H1 H2 r1 r1' b1 r2 r2' b2 = .ok (some T0)) :
+    TmEq S Φ Γ (.coeHit H1 r1 r1' b1) (.coeHit H2 r2 r2' b2) T0 ∧
+      TyEq S Φ Γ T0 T1 ∧ TyEq S Φ Γ T0 T2 := by
+  dsimp only [convNeutCoeHitStep] at h
+  cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
+  | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
+  | true =>
+      simp only [hcond, ↓reduceIte] at h
+      simp only [Bool.and_eq_true] at hcond
+      obtain ⟨hr12, hr12'⟩ := hcond
+      have hr := entailsDec_sound Φ (.ceq r1 r2) hr12
+      have hr' := entailsDec_sound Φ (.ceq r1' r2') hr12'
+      unfold_fast at h
+      split at h
+      · next A1 A2 =>
+        obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
+        cases ok with
+        | false => cases h
+        | true =>
+            cases h
+            obtain ⟨hA_ok, hb_ok⟩ := convAnd_true hok
+            obtain ⟨hA1, hb1, hT1⟩ := ht.inv_coeSusp hSig
+            obtain ⟨hA2, hb2, hT2⟩ := hu.inv_coeSusp hSig
+            have hAEq := ihTy hA1 hA2 hA_ok
+            have hA12r : TyEq S Φ Γ (A1.dsubst1 r1) (A2.dsubst1 r2) :=
+              (hA1.dsubst1_cong hr).trans (hAEq.dsubst1 r2)
+            have hb2' : HasType S Φ Γ b2 (.susp (A1.dsubst1 r1)) := .conv hb2 (TyEq.susp hA12r).sym
+            have hbEq := ihTm hb1 hb2' hb_ok
+            have hEq2 : TyEq S Φ Γ (.susp (A1.dsubst1 r1')) T2 :=
+              (TyEq.susp ((hA1.dsubst1_cong hr').trans (hAEq.dsubst1 r2'))).trans hT2
+            exact ⟨.coeSusp_cong hAEq hr hr' hbEq, hT1, hEq2⟩
+      · next A1 A2 =>
+        obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
+        cases ok with
+        | false => cases h
+        | true =>
+            cases h
+            obtain ⟨hA_ok, hb_ok⟩ := convAnd_true hok
+            obtain ⟨hA1, hb1, hT1⟩ := ht.inv_coeTrunc hSig
+            obtain ⟨hA2, hb2, hT2⟩ := hu.inv_coeTrunc hSig
+            have hAEq := ihTy hA1 hA2 hA_ok
+            have hA12r : TyEq S Φ Γ (A1.dsubst1 r1) (A2.dsubst1 r2) :=
+              (hA1.dsubst1_cong hr).trans (hAEq.dsubst1 r2)
+            have hb2' : HasType S Φ Γ b2 (.trunc (A1.dsubst1 r1)) := .conv hb2 (TyEq.trunc hA12r).sym
+            have hbEq := ihTm hb1 hb2' hb_ok
+            have hEq2 : TyEq S Φ Γ (.trunc (A1.dsubst1 r1')) T2 :=
+              (TyEq.trunc ((hA1.dsubst1_cong hr').trans (hAEq.dsubst1 r2'))).trans hT2
+            exact ⟨.coeTrunc_cong hAEq hr hr' hbEq, hT1, hEq2⟩
+      · next A1 a01 a11 A2 a02 a12 =>
+        obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
+        cases ok with
+        | false => cases h
+        | true =>
+            cases h
+            obtain ⟨hA_ok, hrest⟩ := convAnd_true hok
+            obtain ⟨h0_ok, hrest⟩ := convAnd_true hrest
+            obtain ⟨h1_ok, hb_ok⟩ := convAnd_true hrest
+            obtain ⟨hA1, h01, h11, hb1, hT1⟩ := ht.inv_coeId hSig
+            obtain ⟨hA2, h02, h12, hb2, hT2⟩ := hu.inv_coeId hSig
+            have hAEq := ihTy hA1 hA2 hA_ok
+            have h0Eq := ihTm h01 (.conv h02 hAEq.sym) h0_ok
+            have h1Eq := ihTm h11 (.conv h12 hAEq.sym) h1_ok
+            have hA12r : TyEq S Φ Γ (A1.dsubst1 r1) (A2.dsubst1 r2) :=
+              (hA1.dsubst1_cong hr).trans (hAEq.dsubst1 r2)
+            have h012r : TmEq S Φ Γ (a01.dsubst1 r1) (a02.dsubst1 r2) (A1.dsubst1 r1) :=
+              (h01.dsubst1_cong hr).trans (.conv (h0Eq.dsubst1 r2) (hA1.dsubst1_cong hr).sym)
+            have h112r : TmEq S Φ Γ (a11.dsubst1 r1) (a12.dsubst1 r2) (A1.dsubst1 r1) :=
+              (h11.dsubst1_cong hr).trans (.conv (h1Eq.dsubst1 r2) (hA1.dsubst1_cong hr).sym)
+            have hb2' : HasType S Φ Γ b2 (.id (A1.dsubst1 r1) (a01.dsubst1 r1) (a11.dsubst1 r1)) :=
+              .conv hb2 (TyEq.id hA12r h012r h112r).sym
+            have hbEq := ihTm hb1 hb2' hb_ok
+            have hA12r' : TyEq S Φ Γ (A1.dsubst1 r1') (A2.dsubst1 r2') :=
+              (hA1.dsubst1_cong hr').trans (hAEq.dsubst1 r2')
+            have h012r' : TmEq S Φ Γ (a01.dsubst1 r1') (a02.dsubst1 r2') (A1.dsubst1 r1') :=
+              (h01.dsubst1_cong hr').trans (.conv (h0Eq.dsubst1 r2') (hA1.dsubst1_cong hr').sym)
+            have h112r' : TmEq S Φ Γ (a11.dsubst1 r1') (a12.dsubst1 r2') (A1.dsubst1 r1') :=
+              (h11.dsubst1_cong hr').trans (.conv (h1Eq.dsubst1 r2') (hA1.dsubst1_cong hr').sym)
+            have hEq2 : TyEq S Φ Γ (.id (A1.dsubst1 r1') (a01.dsubst1 r1') (a11.dsubst1 r1')) T2 :=
+              (TyEq.id hA12r' h012r' h112r').trans hT2
+            exact ⟨.coeId_cong hAEq h0Eq h1Eq hr hr' hbEq, hT1, hEq2⟩
+      · next A1 R1 A2 R2 =>
+        obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
+        cases ok with
+        | false => cases h
+        | true =>
+            cases h
+            obtain ⟨hA_ok, hrest⟩ := convAnd_true hok
+            obtain ⟨hR_ok, hb_ok⟩ := convAnd_true hrest
+            obtain ⟨hA1, hR1, hb1, hT1⟩ := ht.inv_coeQuot hSig
+            obtain ⟨hA2, hR2, hb2, hT2⟩ := hu.inv_coeQuot hSig
+            have hAEq := ihTy hA1 hA2 hA_ok
+            have hΓd := hA1.ctxWf
+            have hA1s := hA1.tshift hΓd hA1
+            have hCtxEq : CtxEq S Φ.dshift
+                (.snoc (.snoc Γ.dshift A1) A1.tshift)
+                (.snoc (.snoc Γ.dshift A2) A2.tshift) :=
+              .snoc (.snoc (CtxEq.refl hΓd) hAEq) (hAEq.tshift hΓd hA1)
+            have hR2' : TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A1) A1.tshift) R2 :=
+              hR2.ctxConv (.snoc (.snoc hΓd hA1) hA1s) hCtxEq
+            have hREq := ihTy hR1 hR2' hR_ok
+            have hQ12r : TyEq S Φ Γ (.quot (A1.dsubst1 r1) (R1.dsubst1 r1))
+                (.quot (A2.dsubst1 r2) (R2.dsubst1 r2)) :=
+              ((TyWf.quot hA1 hR1).dsubst1_cong hr).trans ((TyEq.quot hA1 hAEq hREq).dsubst1 r2)
+            have hb2' : HasType S Φ Γ b2 (.quot (A1.dsubst1 r1) (R1.dsubst1 r1)) :=
+              .conv hb2 hQ12r.sym
+            have hbEq := ihTm hb1 hb2' hb_ok
+            have hQ12r' : TyEq S Φ Γ (.quot (A1.dsubst1 r1') (R1.dsubst1 r1'))
+                (.quot (A2.dsubst1 r2') (R2.dsubst1 r2')) :=
+              ((TyWf.quot hA1 hR1).dsubst1_cong hr').trans ((TyEq.quot hA1 hAEq hREq).dsubst1 r2')
+            exact ⟨.coeQuot_cong hA1 hAEq hREq hr hr' hbEq, hT1, hQ12r'.trans hT2⟩
+      · next A1 B1 C1 f1 g1 A2 B2 C2 f2 g2 =>
+        obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
+        cases ok with
+        | false => cases h
+        | true =>
+            cases h
+            obtain ⟨hA_ok, hrest⟩ := convAnd_true hok
+            obtain ⟨hB_ok, hrest⟩ := convAnd_true hrest
+            obtain ⟨hC_ok, hrest⟩ := convAnd_true hrest
+            obtain ⟨hf_ok, hrest⟩ := convAnd_true hrest
+            obtain ⟨hg_ok, hb_ok⟩ := convAnd_true hrest
+            obtain ⟨hA1, hB1, hC1, hf1, hg1, hb1, hT1⟩ := ht.inv_coePushout hSig
+            obtain ⟨hA2, hB2, hC2, hf2, hg2, hb2, hT2⟩ := hu.inv_coePushout hSig
+            have hAEq := ihTy hA1 hA2 hA_ok
+            have hBEq := ihTy hB1 hB2 hB_ok
+            have hCEq := ihTy hC1 hC2 hC_ok
+            have hΓd := hA1.ctxWf
+            have hPiCA : TyEq S Φ.dshift Γ.dshift (.pi C1 A1.tshift) (.pi C2 A2.tshift) :=
+              .pi hC1 hCEq (hAEq.tshift hΓd hC1)
+            have hPiCB : TyEq S Φ.dshift Γ.dshift (.pi C1 B1.tshift) (.pi C2 B2.tshift) :=
+              .pi hC1 hCEq (hBEq.tshift hΓd hC1)
+            have hfEq := ihTm hf1 (.conv hf2 hPiCA.sym) hf_ok
+            have hgEq := ihTm hg1 (.conv hg2 hPiCB.sym) hg_ok
+            have hP12r : TyEq S Φ Γ
+                (.pushout (A1.dsubst1 r1) (B1.dsubst1 r1) (C1.dsubst1 r1) (f1.dsubst1 r1) (g1.dsubst1 r1))
+                (.pushout (A2.dsubst1 r2) (B2.dsubst1 r2) (C2.dsubst1 r2) (f2.dsubst1 r2) (g2.dsubst1 r2)) :=
+              ((TyWf.pushout hA1 hB1 hC1 hf1 hg1).dsubst1_cong hr).trans
+                ((TyEq.pushout hAEq hBEq hCEq hfEq hgEq).dsubst1 r2)
+            have hbEq := ihTm hb1 (.conv hb2 hP12r.sym) hb_ok
+            have hP12r' : TyEq S Φ Γ
+                (.pushout (A1.dsubst1 r1') (B1.dsubst1 r1') (C1.dsubst1 r1') (f1.dsubst1 r1') (g1.dsubst1 r1'))
+                (.pushout (A2.dsubst1 r2') (B2.dsubst1 r2') (C2.dsubst1 r2') (f2.dsubst1 r2') (g2.dsubst1 r2')) :=
+              ((TyWf.pushout hA1 hB1 hC1 hf1 hg1).dsubst1_cong hr').trans
+                ((TyEq.pushout hAEq hBEq hCEq hfEq hgEq).dsubst1 r2')
+            exact ⟨.coePushout_cong hAEq hBEq hCEq hfEq hgEq hr hr' hbEq, hT1, hP12r'.trans hT2⟩
+      · cases h
+
 private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {cty : ConvTyFn} {ctm : ConvTmFn} {cneut : ConvNeutFn}
     (ihTy : ConvTySound S cty) (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
@@ -543,36 +777,6 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   (ihTm hm1' hm2' hm_ok) hm01' hm11' hxEq, hT1, hEq2⟩
           · cases h
     · cases h
-  · -- coeSusp
-    next A1 r1 r1' b1 =>
-    split at h
-    · next A2 r2 r2' b2 =>
-      unfold_fast at h
-      cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
-      | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
-      | true =>
-          simp only [hcond, ↓reduceIte] at h
-          simp only [Bool.and_eq_true] at hcond
-          obtain ⟨hr12, hr12'⟩ := hcond
-          obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
-          cases ok with
-          | false => cases h
-          | true =>
-              cases h
-              obtain ⟨hA_ok, hb_ok⟩ := convAnd_true hok
-              obtain ⟨hA1, hb1, hT1⟩ := ht.inv_coeSusp hSig
-              obtain ⟨hA2, hb2, hT2⟩ := hu.inv_coeSusp hSig
-              have hr := entailsDec_sound Φ (.ceq r1 r2) hr12
-              have hr' := entailsDec_sound Φ (.ceq r1' r2') hr12'
-              have hAEq := ihTy hA1 hA2 hA_ok
-              have hA12r : TyEq S Φ Γ (A1.dsubst1 r1) (A2.dsubst1 r2) :=
-                (hA1.dsubst1_cong hr).trans (hAEq.dsubst1 r2)
-              have hb2' : HasType S Φ Γ b2 (.susp (A1.dsubst1 r1)) := .conv hb2 (TyEq.susp hA12r).sym
-              have hbEq := ihTm hb1 hb2' hb_ok
-              have hEq2 : TyEq S Φ Γ (.susp (A1.dsubst1 r1')) T2 :=
-                (TyEq.susp ((hA1.dsubst1_cong hr').trans (hAEq.dsubst1 r2'))).trans hT2
-              exact ⟨.coeSusp_cong hAEq hr hr' hbEq, hT1, hEq2⟩
-    · cases h
   · -- truncRec
     next C1 f1 sq1 x1 =>
     split at h
@@ -638,36 +842,6 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 exact ⟨.truncRec_cong hA0 hC1' hCEq (ihTm hf1' hf2' hf_ok)
                   (ihTm hsq1' hsq2' hsq_ok) hxEq, hT1, hEq2⟩
           · cases h
-    · cases h
-  · -- coeTrunc
-    next A1 r1 r1' b1 =>
-    split at h
-    · next A2 r2 r2' b2 =>
-      unfold_fast at h
-      cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
-      | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
-      | true =>
-          simp only [hcond, ↓reduceIte] at h
-          simp only [Bool.and_eq_true] at hcond
-          obtain ⟨hr12, hr12'⟩ := hcond
-          obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
-          cases ok with
-          | false => cases h
-          | true =>
-              cases h
-              obtain ⟨hA_ok, hb_ok⟩ := convAnd_true hok
-              obtain ⟨hA1, hb1, hT1⟩ := ht.inv_coeTrunc hSig
-              obtain ⟨hA2, hb2, hT2⟩ := hu.inv_coeTrunc hSig
-              have hr := entailsDec_sound Φ (.ceq r1 r2) hr12
-              have hr' := entailsDec_sound Φ (.ceq r1' r2') hr12'
-              have hAEq := ihTy hA1 hA2 hA_ok
-              have hA12r : TyEq S Φ Γ (A1.dsubst1 r1) (A2.dsubst1 r2) :=
-                (hA1.dsubst1_cong hr).trans (hAEq.dsubst1 r2)
-              have hb2' : HasType S Φ Γ b2 (.trunc (A1.dsubst1 r1)) := .conv hb2 (TyEq.trunc hA12r).sym
-              have hbEq := ihTm hb1 hb2' hb_ok
-              have hEq2 : TyEq S Φ Γ (.trunc (A1.dsubst1 r1')) T2 :=
-                (TyEq.trunc ((hA1.dsubst1_cong hr').trans (hAEq.dsubst1 r2'))).trans hT2
-              exact ⟨.coeTrunc_cong hAEq hr hr' hbEq, hT1, hEq2⟩
     · cases h
   · -- idRec
     next A1 a01 C1 d1 e1 =>
@@ -746,51 +920,6 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                       (by rw [ty_id_motive_tsubst1]; exact .conv he2_a1 (.id (.refl hA1) (.refl h01) ha1_02))))).trans hT2
                 exact ⟨.idRec_cong hA1 hAEq h01 h0Eq hC1 hCEq hdEq heEq, hEq1, hEq2⟩
           · cases h
-    · cases h
-  · -- coeId
-    next A1 a01 a11 r1 r1' b1 =>
-    split at h
-    · next A2 a02 a12 r2 r2' b2 =>
-      unfold_fast at h
-      cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
-      | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
-      | true =>
-          simp only [hcond, ↓reduceIte] at h
-          simp only [Bool.and_eq_true] at hcond
-          obtain ⟨hr12, hr12'⟩ := hcond
-          obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
-          cases ok with
-          | false => cases h
-          | true =>
-              cases h
-              obtain ⟨hA_ok, hrest⟩ := convAnd_true hok
-              obtain ⟨h0_ok, hrest⟩ := convAnd_true hrest
-              obtain ⟨h1_ok, hb_ok⟩ := convAnd_true hrest
-              obtain ⟨hA1, h01, h11, hb1, hT1⟩ := ht.inv_coeId hSig
-              obtain ⟨hA2, h02, h12, hb2, hT2⟩ := hu.inv_coeId hSig
-              have hr := entailsDec_sound Φ (.ceq r1 r2) hr12
-              have hr' := entailsDec_sound Φ (.ceq r1' r2') hr12'
-              have hAEq := ihTy hA1 hA2 hA_ok
-              have h0Eq := ihTm h01 (.conv h02 hAEq.sym) h0_ok
-              have h1Eq := ihTm h11 (.conv h12 hAEq.sym) h1_ok
-              have hA12r : TyEq S Φ Γ (A1.dsubst1 r1) (A2.dsubst1 r2) :=
-                (hA1.dsubst1_cong hr).trans (hAEq.dsubst1 r2)
-              have h012r : TmEq S Φ Γ (a01.dsubst1 r1) (a02.dsubst1 r2) (A1.dsubst1 r1) :=
-                (h01.dsubst1_cong hr).trans (.conv (h0Eq.dsubst1 r2) (hA1.dsubst1_cong hr).sym)
-              have h112r : TmEq S Φ Γ (a11.dsubst1 r1) (a12.dsubst1 r2) (A1.dsubst1 r1) :=
-                (h11.dsubst1_cong hr).trans (.conv (h1Eq.dsubst1 r2) (hA1.dsubst1_cong hr).sym)
-              have hb2' : HasType S Φ Γ b2 (.id (A1.dsubst1 r1) (a01.dsubst1 r1) (a11.dsubst1 r1)) :=
-                .conv hb2 (TyEq.id hA12r h012r h112r).sym
-              have hbEq := ihTm hb1 hb2' hb_ok
-              have hA12r' : TyEq S Φ Γ (A1.dsubst1 r1') (A2.dsubst1 r2') :=
-                (hA1.dsubst1_cong hr').trans (hAEq.dsubst1 r2')
-              have h012r' : TmEq S Φ Γ (a01.dsubst1 r1') (a02.dsubst1 r2') (A1.dsubst1 r1') :=
-                (h01.dsubst1_cong hr').trans (.conv (h0Eq.dsubst1 r2') (hA1.dsubst1_cong hr').sym)
-              have h112r' : TmEq S Φ Γ (a11.dsubst1 r1') (a12.dsubst1 r2') (A1.dsubst1 r1') :=
-                (h11.dsubst1_cong hr').trans (.conv (h1Eq.dsubst1 r2') (hA1.dsubst1_cong hr').sym)
-              have hEq2 : TyEq S Φ Γ (.id (A1.dsubst1 r1') (a01.dsubst1 r1') (a11.dsubst1 r1')) T2 :=
-                (TyEq.id hA12r' h012r' h112r').trans hT2
-              exact ⟨.coeId_cong hAEq h0Eq h1Eq hr hr' hbEq, hT1, hEq2⟩
     · cases h
   · -- quotRec
     next C1 f1 eq1 tr1 x1 =>
@@ -878,48 +1007,120 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 exact ⟨.quotRec_cong hA0 hR0 hC1' hCEq hfEq heqEq htrEq hxEq, hT1, hEq2⟩
           · cases h
     · cases h
-  · -- coeQuot
-    next A1 R1 r1 r1' b1 =>
+  · -- pushoutRec
+    next M1 fl1 fr1 fg1 x1 =>
     split at h
-    · next A2 R2 r2 r2' b2 =>
+    · next M2 fl2 fr2 fg2 x2 =>
       unfold_fast at h
-      cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
-      | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
-      | true =>
-          simp only [hcond, ↓reduceIte] at h
-          simp only [Bool.and_eq_true] at hcond
-          obtain ⟨hr12, hr12'⟩ := hcond
-          obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
-          cases ok with
-          | false => cases h
-          | true =>
-              cases h
-              obtain ⟨hA_ok, hrest⟩ := convAnd_true hok
-              obtain ⟨hR_ok, hb_ok⟩ := convAnd_true hrest
-              obtain ⟨hA1, hR1, hb1, hT1⟩ := ht.inv_coeQuot hSig
-              obtain ⟨hA2, hR2, hb2, hT2⟩ := hu.inv_coeQuot hSig
-              have hr := entailsDec_sound Φ (.ceq r1 r2) hr12
-              have hr' := entailsDec_sound Φ (.ceq r1' r2') hr12'
-              have hAEq := ihTy hA1 hA2 hA_ok
-              have hΓd := hA1.ctxWf
-              have hA1s := hA1.tshift hΓd hA1
-              have hCtxEq : CtxEq S Φ.dshift
-                  (.snoc (.snoc Γ.dshift A1) A1.tshift)
-                  (.snoc (.snoc Γ.dshift A2) A2.tshift) :=
-                .snoc (.snoc (CtxEq.refl hΓd) hAEq) (hAEq.tshift hΓd hA1)
-              have hR2' : TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A1) A1.tshift) R2 :=
-                hR2.ctxConv (.snoc (.snoc hΓd hA1) hA1s) hCtxEq
-              have hREq := ihTy hR1 hR2' hR_ok
-              have hQ12r : TyEq S Φ Γ (.quot (A1.dsubst1 r1) (R1.dsubst1 r1))
-                  (.quot (A2.dsubst1 r2) (R2.dsubst1 r2)) :=
-                ((TyWf.quot hA1 hR1).dsubst1_cong hr).trans ((TyEq.quot hA1 hAEq hREq).dsubst1 r2)
-              have hb2' : HasType S Φ Γ b2 (.quot (A1.dsubst1 r1) (R1.dsubst1 r1)) :=
-                .conv hb2 hQ12r.sym
-              have hbEq := ihTm hb1 hb2' hb_ok
-              have hQ12r' : TyEq S Φ Γ (.quot (A1.dsubst1 r1') (R1.dsubst1 r1'))
-                  (.quot (A2.dsubst1 r2') (R2.dsubst1 r2')) :=
-                ((TyWf.quot hA1 hR1).dsubst1_cong hr').trans ((TyEq.quot hA1 hAEq hREq).dsubst1 r2')
-              exact ⟨.coeQuot_cong hA1 hAEq hREq hr hr' hbEq, hT1, hQ12r'.trans hT2⟩
+      obtain ⟨mTx, hr, h⟩ := CheckOutcome.bind_ok h
+      cases mTx with
+      | none => cases h
+      | some Tx =>
+          obtain ⟨Tx', hwh, h⟩ := CheckOutcome.bind_ok h
+          split at h
+          · next A0 B0 C0 f0 g0 =>
+            obtain ⟨ok, hok, h⟩ := CheckOutcome.bind_ok h
+            cases ok with
+            | false => cases h
+            | true =>
+                cases h
+                obtain ⟨hM_ok, hrest⟩ := convAnd_true hok
+                obtain ⟨hfl_ok, hrest⟩ := convAnd_true hrest
+                obtain ⟨hfr_ok, hfg_ok⟩ := convAnd_true hrest
+                obtain ⟨A1, B1, C1, f1, g1, _, _, _, _, _, hM1, hfl1, hfr1, hfg1, hfg01, hfg11, hx1, hT1⟩ :=
+                  ht.inv_pushoutRec hSig
+                obtain ⟨A2, B2, C2, f2, g2, _, _, _, _, _, hM2, hfl2, hfr2, hfg2, _, _, hx2, hT2⟩ :=
+                  hu.inv_pushoutRec hSig
+                obtain ⟨hxEq0, hTx10, hTx20⟩ := ihNeut hx1 hx2 hr
+                obtain ⟨hWhEq, hPushA0⟩ := whnfTy_sound hSig fuel (hTx10.tyWfs hSig).1 hwh
+                obtain ⟨hA0, hB0, hC0, hf0, hg0⟩ := hPushA0.inv_pushout
+                have hxEq := TmEq.conv hxEq0 hWhEq
+                have hPush1 := hWhEq.sym.trans hTx10
+                have hPush2 := hWhEq.sym.trans hTx20
+                have hA01 : TyEq S Φ Γ A0 A1 := .pushout_inj_A hPush1
+                have hB01 : TyEq S Φ Γ B0 B1 := .pushout_inj_B hPush1
+                have hC01 : TyEq S Φ Γ C0 C1 := .pushout_inj_C hPush1
+                have hf01 : TmEq S Φ Γ f0 f1 (.pi C0 A0.tshift) := .pushout_inj_f hPush1
+                have hg01 : TmEq S Φ Γ g0 g1 (.pi C0 B0.tshift) := .pushout_inj_g hPush1
+                have hA02 : TyEq S Φ Γ A0 A2 := .pushout_inj_A hPush2
+                have hB02 : TyEq S Φ Γ B0 B2 := .pushout_inj_B hPush2
+                have hC02 : TyEq S Φ Γ C0 C2 := .pushout_inj_C hPush2
+                have hf02 : TmEq S Φ Γ f0 f2 (.pi C0 A0.tshift) := .pushout_inj_f hPush2
+                have hg02 : TmEq S Φ Γ g0 g2 (.pi C0 B0.tshift) := .pushout_inj_g hPush2
+                have hΓ := hA0.ctxWf
+                have hM1' := hM1.ctxConv1 (.pushout hA0 hB0 hC0 hf0 hg0) hPush1
+                have hM2' := hM2.ctxConv1 (.pushout hA0 hB0 hC0 hf0 hg0) hPush2
+                have hMEq := ihTy hM1' hM2' hM_ok
+                have hsubL := SubValid.inlPSub hA0 hB0 hC0 hf0 hg0
+                have hsubR := SubValid.inrPSub hA0 hB0 hC0 hf0 hg0
+                have hsubG := SubValid.gluePSub hA0 hB0 hC0 hf0 hg0
+                have hfl1' := hfl1.ctxConv1 hA0 hA01
+                have hfl2' := HasType.conv (hfl2.ctxConv1 hA0 hA02) (hMEq.tsubst (.snoc hΓ hA0) hsubL).sym
+                have hflEq := ihTm hfl1' hfl2' hfl_ok
+                have hfr1' := hfr1.ctxConv1 hB0 hB01
+                have hfr2' := HasType.conv (hfr2.ctxConv1 hB0 hB02) (hMEq.tsubst (.snoc hΓ hB0) hsubR).sym
+                have hfrEq := ihTm hfr1' hfr2' hfr_ok
+                have hM1G01 : TyEq S Φ.dshift (.snoc Γ.dshift C0.dshift)
+                    (M1.dshift.tsubst (TSub.gluePSub f0 g0))
+                    (M1.dshift.tsubst (TSub.gluePSub f1 g1)) :=
+                  hM1'.dshift.tsubst_cong (.snoc hΓ.dshift hC0.dshift) hsubG (subEq_gluePSub hA0 hB0 hC0 hf01 hg01)
+                have hM2G02 : TyEq S Φ.dshift (.snoc Γ.dshift C0.dshift)
+                    (M2.dshift.tsubst (TSub.gluePSub f0 g0))
+                    (M2.dshift.tsubst (TSub.gluePSub f2 g2)) :=
+                  hM2'.dshift.tsubst_cong (.snoc hΓ.dshift hC0.dshift) hsubG (subEq_gluePSub hA0 hB0 hC0 hf02 hg02)
+                have hMEqG : TyEq S Φ.dshift (.snoc Γ.dshift C0.dshift)
+                    (M1.dshift.tsubst (TSub.gluePSub f0 g0))
+                    (M2.dshift.tsubst (TSub.gluePSub f0 g0)) :=
+                  hMEq.dshift.tsubst (.snoc hΓ.dshift hC0.dshift) hsubG
+                have hfg1' : HasType S Φ.dshift (.snoc Γ.dshift C0.dshift) fg1
+                    (M1.dshift.tsubst (TSub.gluePSub f0 g0)) :=
+                  .conv (hfg1.ctxConv1 hC0.dshift hC01.dshift) hM1G01.sym
+                have hfg2' : HasType S Φ.dshift (.snoc Γ.dshift C0.dshift) fg2
+                    (M1.dshift.tsubst (TSub.gluePSub f0 g0)) :=
+                  .conv (hfg2.ctxConv1 hC0.dshift hC02.dshift) (hMEqG.trans hM2G02).sym
+                have hfgEq := ihTm hfg1' hfg2' hfg_ok
+                have hsubAppF := SubValid.appVarSub hC0 hf0
+                have hsubEqF := subEq_appVarSub hC0 hf01
+                have hM1L : TyWf S Φ (.snoc Γ A0) (M1.tsubst TSub.inlPSub) :=
+                  hM1'.tsubst (.snoc hΓ hA0) hsubL
+                have hTyF : TyEq S Φ (.snoc Γ C0)
+                    ((M1.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f0))
+                    ((M1.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f1)) :=
+                  hM1L.tsubst_cong (.snoc hΓ hC0) hsubAppF hsubEqF
+                have hFlF : TmEq S Φ (.snoc Γ C0)
+                    (fl1.tsubst (TSub.appVarSub f0)) (fl1.tsubst (TSub.appVarSub f1))
+                    ((M1.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f0)) :=
+                  hfl1'.tsubst_cong (.snoc hΓ hC0) hsubAppF hsubEqF
+                have hfg01' : TmEq S Φ (.snoc Γ C0) (fg1.dsubst1 .zero) (fl1.tsubst (TSub.appVarSub f0))
+                    ((M1.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f0)) :=
+                  (TmEq.conv (hfg01.ctxConv1 hC0 hC01) hTyF.sym).trans hFlF.sym
+                have hsubAppG := SubValid.appVarSub hC0 hg0
+                have hsubEqG := subEq_appVarSub hC0 hg01
+                have hM1R : TyWf S Φ (.snoc Γ B0) (M1.tsubst TSub.inrPSub) :=
+                  hM1'.tsubst (.snoc hΓ hB0) hsubR
+                have hTyG : TyEq S Φ (.snoc Γ C0)
+                    ((M1.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g0))
+                    ((M1.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g1)) :=
+                  hM1R.tsubst_cong (.snoc hΓ hC0) hsubAppG hsubEqG
+                have hFrG : TmEq S Φ (.snoc Γ C0)
+                    (fr1.tsubst (TSub.appVarSub g0)) (fr1.tsubst (TSub.appVarSub g1))
+                    ((M1.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g0)) :=
+                  hfr1'.tsubst_cong (.snoc hΓ hC0) hsubAppG hsubEqG
+                have hfg11' : TmEq S Φ (.snoc Γ C0) (fg1.dsubst1 .one) (fr1.tsubst (TSub.appVarSub g0))
+                    ((M1.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g0)) :=
+                  (TmEq.conv (hfg11.ctxConv1 hC0 hC01) hTyG.sym).trans hFrG.sym
+                have hx1' := (hxEq.hasTypes hSig).1
+                have hx2' := (hxEq.hasTypes hSig).2
+                have hEq2 := (TyEq.tsubst1_cong hΓ hM1' hx1' hxEq).trans ((hMEq.tsubst1 hΓ hx2').trans hT2)
+                exact ⟨.pushoutRec_cong hA0 hB0 hC0 hf0 hg0 hM1' hMEq hflEq hfrEq hfgEq hfg01' hfg11' hxEq,
+                  hT1, hEq2⟩
+          · cases h
+    · cases h
+  · -- coeHit
+    next H1 r1 r1' b1 =>
+    split at h
+    · next H2 r2 r2' b2 =>
+      exact convNeutCoeHitStep_sound hSig ihTy ihTm ht hu h
     · cases h
   · -- com
     next A1 r1 r1' φ1 t1 b1 =>

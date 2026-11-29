@@ -587,6 +587,29 @@ example :
             (.quotIn .zero) (.quotIn (.succ .zero))) :=
   @Feijoa.Model.quot_parity_zero_ne_one
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil p
+          (.pathP
+            (Feijoa.Syntax.Ty.pushout .unit .unit .empty (.lam .empty .tt) (.lam .empty .tt)).dshift
+            (.inlP .tt) (.inrP .tt)) :=
+  @Feijoa.Model.pushout_empty_inl_ne_inr
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil p
+          (.pathP
+            (.pathP
+              (Feijoa.Syntax.Ty.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)).dshift
+              (.inlP .tt) (.inrP .tt))
+            (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0)))
+            (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0)))) :=
+  @Feijoa.Model.pushout_bool_loop_ne_refl
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -615,6 +638,8 @@ example :
 #print axioms Feijoa.Model.adequacy_obs_eq
 #print axioms Feijoa.Model.quot_empty_rel_disjoint
 #print axioms Feijoa.Model.quot_parity_zero_ne_one
+#print axioms Feijoa.Model.pushout_empty_inl_ne_inr
+#print axioms Feijoa.Model.pushout_bool_loop_ne_refl
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 
