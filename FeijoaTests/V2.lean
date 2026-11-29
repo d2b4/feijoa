@@ -3373,4 +3373,251 @@ private def advCoeQuotLetCapV1 : SModule := mustParseV1
   | .error (.elabErr (.nameCapture _ _ _ _)) => true
   | _ => false
 
+/-! ## 52. Named Structures (`structure` / `extends` / `.field`) & Adversarial Validation (`M10.3`) -/
+
+private def m103StructBaseSrc : String :=
+  "module M103Base\n\
+   structure EmptyS : U 0 where end\n\
+   structure Box (A : U 0) : U 0 where val : A end\n\
+   structure Magma.{u} : U (succ u) where\n\
+     carrier : U u;\n\
+     op : carrier -> carrier -> carrier;\n\
+   end\n\
+   structure Parent (A : U 0) : U 0 where\n\
+     init : A;\n\
+     step : A -> A\n\
+   end\n\
+   structure Child (A : U 0) : U 0 extends Parent A where\n\
+     extra : A\n\
+   end\n\
+   structure Left (A : U 0) : U 0 extends Parent A where ltag : Bool end\n\
+   structure Right (A : U 0) : U 0 extends Parent A where rtag : Bool end\n\
+   structure Diamond (A : U 0) : U 0 extends Left A, Right A where dtag : Nat end\n\
+   structure SelfParam (self : Nat) : U 0 where eq : Path Nat self self end\n"
+
+private def m103StructClientSrc : String :=
+  "module M103Client\n\
+   import M103Base\n\
+   def e0 : EmptyS := EmptyS_mk\n\
+   def b0 : Box Nat := Box_mk 42\n\
+   theorem box_val : b0.val = 42 := <i> 42\n\
+   def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n\
+   def natMagma : Magma.{0} := Magma_mk Nat add\n\
+   theorem magma_eval : natMagma.op 2 3 = 5 := <i> 5\n\
+   def c0 : Child Nat := Child_mk (Parent_mk 1 (fun n => succ n)) 9\n\
+   theorem child_inherited : c0.step c0.init = 2 := <i> 2\n\
+   theorem child_parent_proj : (Child_toParent c0).init = 1 := <i> 1\n\
+   def d0 : Diamond Nat :=\n\
+     Diamond_mk (Left_mk (Parent_mk 1 (fun n => succ n)) true)\n\
+                (Right_mk (Parent_mk 2 (fun n => succ n)) false) 7\n\
+   theorem diamond_disambig : (d0.toLeft.init = 1) * (d0.toRight.init = 2) := (<i> 1, <i> 2)\n\
+   theorem diamond_unique : (d0.ltag = true) * (d0.rtag = false) := (<i> true, <i> false)\n\
+   def sp0 : SelfParam 3 := SelfParam_mk (<i> 3)\n\
+   theorem sp0_eq : sp0.eq = (<i> 3) := <j> <i> 3\n\
+   def localShadowProj (Box_val : Box Nat -> Nat) (b : Box Nat) : Nat := b.val\n\
+   theorem localShadowProj_ok : localShadowProj (fun _ => 99) (Box_mk 5) = 5 := <i> 5\n"
+
+-- 52a. Positive cross-module V2 check + `--emit-v1` → `--v1-strict` + strict hint-cache round-trip
+private def m103Files : ModulePath → Option String
+  | "M103Base" => some m103StructBaseSrc
+  | "M103Client" => some m103StructClientSrc
+  | _ => none
+
+#guard match checkV2Files m103Files "M103Client" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      (match rep.v1Report.modules with
+       | [smBase, smClient] =>
+           let v1Files : ModulePath → Option String
+             | "M103Base" => some (prettySModule smBase)
+             | "M103Client" => some (prettySModule smClient)
+             | _ => none
+           let v1Ok := match checkFiles v1Files "M103Client" 128 with
+             | .ok _ => true | .error _ => false
+           let hintOk := match checkV2FilesWithHintsStrict m103Files
+               (fun m => if m == ["M103Base".toList] then some smBase else if m == ["M103Client".toList] then some smClient else none)
+               "M103Client" 128 with
+             | .ok _ => true | .error _ => false
+           v1Ok && hintOk
+       | _ => false)
+  | .error _ => false
+
+-- 52b. Negative diagnostics: NOT_STRUCT, UNKNOWN_FIELD, AMBIGUOUS_FIELD, UNKNOWN_QUAL_NAME,
+--      and parser rejections (wildcard/duplicate params & fields, field colliding with param).
+#guard match checkV2Files (fun m => if m == "BadS1" then some
+    "module BadS1\ndef bad (n : Nat) : Nat := n.x\n" else none) "BadS1" 64 with
+  | .error (.elabErr (.expectedStruct _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadS2" then some
+    "module BadS2\ndef NotAStruct : U 0 := Sigma (x : Nat) * Nat\ndef bad (p : NotAStruct) : Nat := p.x\n" else none) "BadS2" 64 with
+  | .error (.elabErr (.expectedStruct _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadS3" then some
+    "module BadS3\nstructure P : U 0 where a : Nat end\ndef bad (p : P) : Nat := p.nope\n" else none) "BadS3" 64 with
+  | .error (.elabErr (.unknownField _ _ _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadS4" then some
+    "module BadS4\n\
+     structure Base : U 0 where x : Nat end\n\
+     structure L : U 0 extends Base where l : Bool end\n\
+     structure R : U 0 extends Base where r : Bool end\n\
+     structure D : U 0 extends L, R where d : Nat end\n\
+     def bad (d : D) : Nat := d.x\n" else none) "BadS4" 64 with
+  | .error (.elabErr (.ambiguousField _ _ _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadS5" then some
+    "module BadS5\ndef bad : Nat := NoSuchMod.Fn\n" else none) "BadS5" 64 with
+  | .error (.elabErr (.unknownQualName _ _ _ _ _)) => true
+  | _ => false
+
+#guard match parseV2Chars "module BadP1\nstructure S (_ : Nat) : U 0 where x : Nat end\n".toList with
+  | .error (.expectedIdent _) => true | _ => false
+#guard match parseV2Chars "module BadP2\nstructure S (a a : Nat) : U 0 where x : Nat end\n".toList with
+  | .error (.duplicateDecl _ _ _) => true | _ => false
+#guard match parseV2Chars "module BadP3\nstructure S : U 0 where _ : Nat end\n".toList with
+  | .error (.expectedIdent _) => true | _ => false
+#guard match parseV2Chars "module BadP4\nstructure S : U 0 where x : Nat; x : Bool end\n".toList with
+  | .error (.duplicateDecl _ _ _) => true | _ => false
+#guard match parseV2Chars "module BadP5\nstructure S (x : Nat) : U 0 where x : Nat end\n".toList with
+  | .error (.duplicateDecl _ _ _) => true | _ => false
+
+-- 52c. Adversarial kernel-valid `Validate.lean` bypass pairs for `structure` / `.field`
+private def advPairHeaderV2 (m : String) : String :=
+  "module " ++ m ++ "\nstructure Pair : U 0 where a : Nat; b : Nat end\n"
+
+private def advPairHeaderV1 (m : String) : String :=
+  "module " ++ m ++ "\n\
+   def Pair : U 0 := cSigma (a : cNat 0) * cNat 0\n\
+   def Pair_mk : Pi (a : Nat) -> Pi (b : Nat) -> El Pair := fun (a : Nat) => fun (b : Nat) => (a, b)\n\
+   def Pair_a : Pi (self : El Pair) -> Nat := fun (self : El Pair) => fst self\n\
+   def Pair_b : Pi (self : El Pair) -> Nat := fun (self : El Pair) => snd self\n"
+
+-- 52c.1 Forged projection picking the wrong field of the same type (`Pair_b` for `p.a`)
+private def advProjWrongFieldV2 : V2Module := mustParseV2
+  (advPairHeaderV2 "AdvProjWrongField" ++ "def f (p : Pair) : Nat := p.a\n")
+private def advProjWrongFieldV1 : SModule := mustParseV1
+  (advPairHeaderV1 "AdvProjWrongField" ++ "def f : Pi (p : El Pair) -> Nat := fun (p : El Pair) => AdvProjWrongField.Pair_b p\n")
+#guard v1ChecksOk advProjWrongFieldV1
+#guard hygVerdict advProjWrongFieldV2 advProjWrongFieldV1 == 1
+
+-- 52c.2 Forged projection dropping `.field` and returning another variable of the same type
+private def advProjDropV2 : V2Module := mustParseV2
+  (advPairHeaderV2 "AdvProjDrop" ++ "def f (p : Pair) (n : Nat) : Nat := p.a\n")
+private def advProjDropV1 : SModule := mustParseV1
+  (advPairHeaderV1 "AdvProjDrop" ++ "def f : Pi (p : El Pair) -> Pi (n : Nat) -> Nat := fun (p : El Pair) => fun (n : Nat) => n\n")
+#guard v1ChecksOk advProjDropV1
+#guard hygVerdict advProjDropV2 advProjDropV1 == 1
+
+-- 52c.3 Forged ambiguous diamond projection bypassing `AMBIGUOUS_FIELD`
+private def advProjDiamondV2 : V2Module := mustParseV2
+  "module AdvProjDiamond\n\
+   structure Base : U 0 where x : Nat end\n\
+   structure L : U 0 extends Base where l : Bool end\n\
+   structure R : U 0 extends Base where r : Bool end\n\
+   structure D : U 0 extends L, R where d : Nat end\n\
+   def f (d : D) : Nat := d.x\n"
+private def advProjDiamondV1 : SModule := mustParseV1
+  "module AdvProjDiamond\n\
+   def Base : U 0 := cNat 0\n\
+   def Base_mk : Pi (x : Nat) -> El Base := fun (x : Nat) => x\n\
+   def Base_x : Pi (self : El Base) -> Nat := fun (self : El Base) => self\n\
+   def L : U 0 := cSigma (toBase : Base) * cBool 0\n\
+   def L_mk : Pi (toBase : El Base) -> Pi (l : Bool) -> El L := fun (toBase : El Base) => fun (l : Bool) => (toBase, l)\n\
+   def L_toBase : Pi (self : El L) -> El Base := fun (self : El L) => fst self\n\
+   def L_l : Pi (self : El L) -> Bool := fun (self : El L) => snd self\n\
+   def R : U 0 := cSigma (toBase : Base) * cBool 0\n\
+   def R_mk : Pi (toBase : El Base) -> Pi (r : Bool) -> El R := fun (toBase : El Base) => fun (r : Bool) => (toBase, r)\n\
+   def R_toBase : Pi (self : El R) -> El Base := fun (self : El R) => fst self\n\
+   def R_r : Pi (self : El R) -> Bool := fun (self : El R) => snd self\n\
+   def D : U 0 := cSigma (toL : L) * cSigma (toR : R) * cNat 0\n\
+   def D_mk : Pi (toL : El L) -> Pi (toR : El R) -> Pi (d : Nat) -> El D := fun (toL : El L) => fun (toR : El R) => fun (d : Nat) => (toL, (toR, d))\n\
+   def D_toL : Pi (self : El D) -> El L := fun (self : El D) => fst self\n\
+   def D_toR : Pi (self : El D) -> El R := fun (self : El D) => fst (snd self)\n\
+   def D_d : Pi (self : El D) -> Nat := fun (self : El D) => snd (snd self)\n\
+   def f : Pi (d : El D) -> Nat := fun (d : El D) => AdvProjDiamond.Base_x (AdvProjDiamond.L_toBase (AdvProjDiamond.D_toL d))\n"
+#guard v1ChecksOk advProjDiamondV1
+#guard hygVerdict advProjDiamondV2 advProjDiamondV1 == 1
+
+-- 52c.4 Forged raw `fst p` instead of declared qualified projection `Pair_a p`
+private def advProjRawFstV2 : V2Module := mustParseV2
+  (advPairHeaderV2 "AdvProjRawFst" ++ "def f (p : Pair) : Nat := p.a\n")
+private def advProjRawFstV1 : SModule := mustParseV1
+  (advPairHeaderV1 "AdvProjRawFst" ++ "def f : Pi (p : El Pair) -> Nat := fun (p : El Pair) => fst p\n")
+#guard v1ChecksOk advProjRawFstV1
+#guard hygVerdict advProjRawFstV2 advProjRawFstV1 == 1
+
+-- 52c.5 Forged wrong receiver (`q` instead of `p`) on `.a`
+private def advProjWrongRecvV2 : V2Module := mustParseV2
+  (advPairHeaderV2 "AdvProjWrongRecv" ++ "def f (p q : Pair) : Nat := p.a\n")
+private def advProjWrongRecvV1 : SModule := mustParseV1
+  (advPairHeaderV1 "AdvProjWrongRecv" ++ "def f : Pi (p : El Pair) -> Pi (q : El Pair) -> Nat := fun (p : El Pair) => fun (q : El Pair) => AdvProjWrongRecv.Pair_a q\n")
+#guard v1ChecksOk advProjWrongRecvV1
+#guard hygVerdict advProjWrongRecvV2 advProjWrongRecvV1 == 1
+
+-- 52c.6 Forged statement tampering on `.field` (`p.a` swapped to `p.b` in theorem type)
+private def advProjStmtSwapV2 : V2Module := mustParseV2
+  (advPairHeaderV2 "AdvProjStmtSwap" ++ "theorem t (p : Pair) : Path Nat p.a p.a := <i> p.a\n")
+private def advProjStmtSwapV1 : SModule := mustParseV1
+  (advPairHeaderV1 "AdvProjStmtSwap" ++
+   "theorem t : Pi (p : El Pair) -> PathP (_. Nat) (AdvProjStmtSwap.Pair_b p) (AdvProjStmtSwap.Pair_b p) :=\n\
+    fun (p : El Pair) => <i> AdvProjStmtSwap.Pair_b p\n")
+#guard v1ChecksOk advProjStmtSwapV1
+#guard hygVerdict advProjStmtSwapV2 advProjStmtSwapV1 == 2
+
+-- 52c.7 Forged swapped projection body in expanded `structure` declaration (`Pair_a` returning `snd self`)
+private def advStructBodySwapV2 : V2Module := mustParseV2 (advPairHeaderV2 "AdvStructBodySwap")
+private def advStructBodySwapV1 : SModule := mustParseV1
+  "module AdvStructBodySwap\n\
+   def Pair : U 0 := cSigma (a : cNat 0) * cNat 0\n\
+   def Pair_mk : Pi (a : Nat) -> Pi (b : Nat) -> El Pair := fun (a : Nat) => fun (b : Nat) => (a, b)\n\
+   def Pair_a : Pi (self : El Pair) -> Nat := fun (self : El Pair) => snd self\n\
+   def Pair_b : Pi (self : El Pair) -> Nat := fun (self : El Pair) => snd self\n"
+#guard v1ChecksOk advStructBodySwapV1
+#guard hygVerdict advStructBodySwapV2 advStructBodySwapV1 == 1
+
+-- 52c.8 Adversarial zeta-`let` capture under `.proj` receiver (100% kernel-valid forged `V1`!)
+private def advProjLetCapV2 : V2Module := mustParseV2
+  (advPairHeaderV2 "AdvProjLetCap" ++ "def f (p : Pair) : Pair -> Nat := let v := p in fun (p : Pair) => v.a\n")
+private def advProjLetCapV1 : SModule := mustParseV1
+  (advPairHeaderV1 "AdvProjLetCap" ++ "def f : Pi (p : El Pair) -> Pi (p : El Pair) -> Nat := fun (p : El Pair) => fun (p : El Pair) => AdvProjLetCap.Pair_a p\n")
+#guard v1ChecksOk advProjLetCapV1
+#guard hygVerdict advProjLetCapV2 advProjLetCapV1 == 1
+#guard match hygFile "AdvProjLetCapE"
+    (advPairHeaderV2 "AdvProjLetCapE" ++ "def f (p : Pair) : Pair -> Nat := let v := p in fun (p : Pair) => v.a\n") with
+  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | _ => false
+
+-- 52c.9 Adversarial local variable shadowing `Pair_a` (forged unqualified `Pair_a p` captured by param!)
+private def advProjLocalCapV2 : V2Module := mustParseV2
+  (advPairHeaderV2 "AdvProjLocalCap" ++ "def f (Pair_a : Pair -> Nat) (p : Pair) : Nat := p.a\n")
+private def advProjLocalCapV1 : SModule := mustParseV1
+  (advPairHeaderV1 "AdvProjLocalCap" ++
+   "def f : Pi (Pair_a : Pi (_ : El Pair) -> Nat) -> Pi (p : El Pair) -> Nat :=\n\
+    fun (Pair_a : Pi (_ : El Pair) -> Nat) => fun (p : El Pair) => Pair_a p\n")
+#guard v1ChecksOk advProjLocalCapV1
+#guard hygVerdict advProjLocalCapV2 advProjLocalCapV1 == 1
+
+-- 52c.10 Forged wrong chain step on inherited `.field` (bypassing `Child_toParent c` with another `Parent`)
+private def advProjChainSkipV2 : V2Module := mustParseV2
+  "module AdvProjChainSkip\n\
+   structure Parent : U 0 where x : Nat end\n\
+   structure Child : U 0 extends Parent where y : Nat end\n\
+   def f (c : Child) (p : Parent) : Nat := c.x\n"
+private def advProjChainSkipV1 : SModule := mustParseV1
+  "module AdvProjChainSkip\n\
+   def Parent : U 0 := cNat 0\n\
+   def Parent_mk : Pi (x : Nat) -> El Parent := fun (x : Nat) => x\n\
+   def Parent_x : Pi (self : El Parent) -> Nat := fun (self : El Parent) => self\n\
+   def Child : U 0 := cSigma (toParent : Parent) * cNat 0\n\
+   def Child_mk : Pi (toParent : El Parent) -> Pi (y : Nat) -> El Child := fun (toParent : El Parent) => fun (y : Nat) => (toParent, y)\n\
+   def Child_toParent : Pi (self : El Child) -> El Parent := fun (self : El Child) => fst self\n\
+   def Child_y : Pi (self : El Child) -> Nat := fun (self : El Child) => snd self\n\
+   def f : Pi (c : El Child) -> Pi (p : El Parent) -> Nat := fun (c : El Child) => fun (p : El Parent) => AdvProjChainSkip.Parent_x p\n"
+#guard v1ChecksOk advProjChainSkipV1
+#guard hygVerdict advProjChainSkipV2 advProjChainSkipV1 == 1
+
 end Feijoa.V2.Tests

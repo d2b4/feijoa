@@ -1,4 +1,5 @@
 import Feijoa.Frontend.V2.AST
+import Feijoa.Frontend.V2.Struct
 import Feijoa.Frontend.V2.Lexer
 import Feijoa.Frontend.V2.Parser
 import Feijoa.Frontend.V2.PrettyV1

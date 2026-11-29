@@ -1525,4 +1525,45 @@ example :
 #print axioms Feijoa.Kernel.convNatLit_complete
 #print axioms Feijoa.Kernel.convTmDirectCore_nat_lit_complete
 
+/-! ## `V2` Named Structures Specification (`M10.3`) -/
+
+example :
+    ∀ (avoid : List Feijoa.Frontend.Name),
+      Feijoa.Frontend.V2.pickFreshSelfName avoid ∉ avoid :=
+  @Feijoa.Frontend.V2.pickFreshSelfName_fresh
+
+example :
+    ∀ (sd : Feijoa.Frontend.V2.V2StructDecl),
+      (Feijoa.Frontend.V2.expandStructDecl sd).map (·.name) =
+        sd.name :: Feijoa.Frontend.V2.structMkName sd.name ::
+          (sd.parents.map (fun p => Feijoa.Frontend.V2.structProjName sd.name p.fieldName) ++
+           sd.fields.map (fun f => Feijoa.Frontend.V2.structProjName sd.name f.name)) :=
+  @Feijoa.Frontend.V2.expandStructDecl_names
+
+example :
+    ∀ (sd : Feijoa.Frontend.V2.V2StructDecl),
+      ∃ d rest, Feijoa.Frontend.V2.expandStructDecl sd = d :: rest ∧
+        d.kind = .defDecl ∧
+        d.name = sd.name ∧
+        d.levelParams = sd.levelParams ∧
+        d.params = sd.params ∧
+        d.retTy = sd.retTy ∧
+        d.structMeta? = some
+          { paramCount := sd.params.length
+            parents := sd.parents.map (fun p => ⟨p.fieldName, p.parentMod?, p.parentName⟩)
+            ownFields := sd.fields.map (·.name) } :=
+  @Feijoa.Frontend.V2.expandStructDecl_head
+
+example :
+    ∀ (sd : Feijoa.Frontend.V2.V2StructDecl),
+      ∀ d ∈ (Feijoa.Frontend.V2.expandStructDecl sd).drop 2,
+        d.params.map (·.mode) =
+          sd.params.map (fun _ => Feijoa.Frontend.V2.BinderMode.implicit) ++ [.explicit] :=
+  @Feijoa.Frontend.V2.expandStructDecl_proj_modes
+
+#print axioms Feijoa.Frontend.V2.pickFreshSelfName_fresh
+#print axioms Feijoa.Frontend.V2.expandStructDecl_names
+#print axioms Feijoa.Frontend.V2.expandStructDecl_head
+#print axioms Feijoa.Frontend.V2.expandStructDecl_proj_modes
+
 end Feijoa.Audit

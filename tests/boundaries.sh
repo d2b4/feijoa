@@ -1468,4 +1468,70 @@ for label, exp_code, body in neg_cases:
     assert diag["code"] == exp_code, (label, diag)
 PY
 
+# ---------------------------------------------------------------------------
+# [M10.3] Named Structures (`structure` / `extends` / `.field`) round-trip,
+#         strict hint-cache revalidation, and negative CLI diagnostics
+# ---------------------------------------------------------------------------
+echo "  -> [M10.3] Named Structures (--emit-v1-dir -> --v1-strict, --cache-dir, negative diagnostics)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.3 Named Structures boundary test failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d_s = pathlib.Path(scratch_str) / "m103_struct"
+out_v1 = d_s / "v1"
+cache_dir = d_s / "cache"
+d_s.mkdir(parents=True)
+
+# 1. Batch --emit-v1-dir -> --v1-strict round-trip for examples/v2/Algebra.fj
+r_emit = subprocess.run(
+    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), "--root", "lib", "examples/v2/Algebra.fj"],
+    capture_output=True, text=True,
+)
+assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
+rep = json.loads(r_emit.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+r_v1 = subprocess.run(
+    [feijoa, "check", "--v1-strict", "--json", "--root", str(out_v1), str(out_v1 / "V2" / "Algebra.fj")],
+    capture_output=True, text=True,
+)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+rep_v1 = json.loads(r_v1.stdout)
+assert rep_v1["status"] == "ok" and all(d["assumptions"] == [] for d in rep_v1["declarations"]), rep_v1
+
+# 2. Warm --cache-dir + --strict-cache round-trip on examples/v2/Algebra.fj
+for extra in ([], ["--strict-cache"]):
+    rc = subprocess.run(
+        [feijoa, "check", "--json", "--cache-dir", str(cache_dir), *extra, "--root", "lib", "examples/v2/Algebra.fj"],
+        capture_output=True, text=True,
+    )
+    assert rc.returncode == 0, (extra, rc.returncode, rc.stderr)
+    rep_c = json.loads(rc.stdout)
+    assert rep_c["status"] == "ok" and all(d["assumptions"] == [] for d in rep_c["declarations"]), rep_c
+
+# 3. Negative controls: NOT_STRUCT, UNKNOWN_FIELD, AMBIGUOUS_FIELD, UNKNOWN_QUAL_NAME, NAME_CAPTURE
+neg_cases = [
+    ("not_struct", "NOT_STRUCT", "def bad (n : Nat) : Nat := n.x\n"),
+    ("plain_sigma", "NOT_STRUCT", "def P : U 0 := Sigma (x : Nat) * Nat\ndef bad (p : P) : Nat := p.x\n"),
+    ("unknown_field", "UNKNOWN_FIELD", "structure P : U 0 where a : Nat end\ndef bad (p : P) : Nat := p.nope\n"),
+    ("ambiguous_diamond", "AMBIGUOUS_FIELD",
+     "structure Base : U 0 where x : Nat end\n"
+     "structure L : U 0 extends Base where l : Bool end\n"
+     "structure R : U 0 extends Base where r : Bool end\n"
+     "structure D : U 0 extends L, R where d : Nat end\n"
+     "def bad (d : D) : Nat := d.x\n"),
+    ("unknown_qual", "UNKNOWN_QUAL_NAME", "def bad : Nat := NoSuchMod.Fn\n"),
+    ("let_cap_proj", "NAME_CAPTURE",
+     "structure P : U 0 where a : Nat end\n"
+     "def bad (p : P) : P -> Nat := let v := p in fun (p : P) => v.a\n"),
+]
+for label, exp_code, body in neg_cases:
+    nf = d_s / f"SNeg_{label}.fj"
+    nf.write_text(f"module SNeg_{label}\n{body}", encoding="utf-8")
+    rn = subprocess.run([feijoa, "check", "--json", str(nf)], capture_output=True, text=True)
+    assert rn.returncode == 1, (label, rn.returncode, rn.stdout, rn.stderr)
+    diag = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert diag["code"] == exp_code, (label, diag)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

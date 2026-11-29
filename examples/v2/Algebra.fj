@@ -1,0 +1,529 @@
+module V2.Algebra
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- ============================================================================
+-- Named Structures (`structure` / `extends` / `.field`) — Milestone `M10.3`
+--   Zero assumptions (`assumptions: []`)
+--
+-- Demonstrates all four `M10.3` acceptance criteria (`docs/design/v2-elaborator.md`):
+--   1. A structure's type stays folded during inference so `M10.0u` same-head
+--      unification infers `{A}`, `{op}`, `{e}` from `IsMonoid op e`.
+--   2. `extends` generates named parent projections (`IsMonoid_toIsSemigroup`,
+--      `IsRing_toIsAbGroup`, `IsRing_toIsMonoid`, `IsLattice_toIsPoset`, ...)
+--      shared across proofs.
+--   3. Property structures (`IsPreorder`..`IsLattice`, `IsSemigroup`..`IsRing`,
+--      proved `isProp`) and data-carrying structures (`Magma`, `Poset`) share
+--      one `structure` form; operation classes (`BinOp`, `UnOp`, `Plus`) are
+--      plain `def`s.
+--   4. A carrier that carries two structures of the same class (`Nat` with
+--      `natAddMonoid : IsMonoid add 0` and `natMulMonoid : IsMonoid mul 1`)
+--      stays unambiguous by taking operations as parameters.
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- Part 1: Operation Classes (plain `def`s) & Higher-Level `isProp` Lemmas
+-- ----------------------------------------------------------------------------
+
+def BinOp.{u} (A : U u) : U u := A -> A -> A
+
+def UnOp.{u} (A : U u) : U u := A -> A
+
+def Plus.{u} (A : U u) : U u := A -> A -> A
+
+theorem isPropIsProp.{u} {A : U u} : isProp.{u} (isProp.{u} A) :=
+  fun f g =>
+    <i> fun x y =>
+      (isSetOfIsProp.{u} f x y (f x y) (g x y)) @ i
+
+theorem isPropIsSet.{u} {A : U u} : isProp.{u} (isSet.{u} A) :=
+  fun f g =>
+    <i> fun x y p q =>
+      (isSetOfIsProp.{u} (f x y) p q (f x y p q) (g x y p q)) @ i
+
+-- ----------------------------------------------------------------------------
+-- Part 2: Order-Theoretic Hierarchy (`IsPreorder -> IsPoset -> IsLattice`
+--         plus bundled data-carrying `Poset`)
+-- ----------------------------------------------------------------------------
+
+structure IsPreorder.{u, v} {A : U u} (le : A -> A -> U v) : U (max u v) where
+  isPropLe : Pi (x y : A) -> isProp.{v} (le x y);
+  refl : Pi (x : A) -> le x x;
+  trans : Pi (x y z : A) -> le x y -> le y z -> le x z
+end
+
+structure IsPoset.{u, v} {A : U u} (le : A -> A -> U v) : U (max u v)
+  extends IsPreorder.{u, v} le where
+  antisym : Pi (x y : A) -> le x y -> le y x -> x = y
+end
+
+structure IsLattice.{u, v} {A : U u} (le : A -> A -> U v) (meet join : BinOp.{u} A) : U (max u v)
+  extends IsPoset.{u, v} le where
+  meet_lb_l : Pi (x y : A) -> le (meet x y) x;
+  meet_lb_r : Pi (x y : A) -> le (meet x y) y;
+  meet_glb : Pi (z x y : A) -> le z x -> le z y -> le z (meet x y);
+  join_ub_l : Pi (x y : A) -> le x (join x y);
+  join_ub_r : Pi (x y : A) -> le y (join x y);
+  join_lub : Pi (z x y : A) -> le x z -> le y z -> le (join x y) z
+end
+
+-- Bundled data-carrying `Poset` sharing the exact same `structure` form
+structure Poset.{u, v} : U (succ (max u v)) where
+  carrier : U u;
+  le : carrier -> carrier -> U v;
+  isPoset : IsPoset.{u, v} le
+end
+
+theorem isPropIsPreorder.{u, v} {A : U u} {le : A -> A -> U v} :
+    isProp.{max u v} (IsPreorder.{u, v} le) :=
+  fun p q =>
+    <i> IsPreorder_mk
+      (fun x y => (@isPropIsProp.{v} (le x y) (p.isPropLe x y) (q.isPropLe x y)) @ i)
+      (fun x => (p.isPropLe x x (p.refl x) (q.refl x)) @ i)
+      (fun x y z h1 h2 => (p.isPropLe x z (p.trans x y z h1 h2) (q.trans x y z h1 h2)) @ i)
+
+theorem isPropIsPoset.{u, v} {A : U u} {le : A -> A -> U v} (hA : isSet.{u} A) :
+    isProp.{max u v} (IsPoset.{u, v} le) :=
+  fun p q =>
+    <i> IsPoset_mk
+      ((@isPropIsPreorder.{u, v} A le p.toIsPreorder q.toIsPreorder) @ i)
+      (fun x y h1 h2 => (hA x y (p.antisym x y h1 h2) (q.antisym x y h1 h2)) @ i)
+
+-- Generic lattice theorems using 3-level inherited `.field` projections
+-- (`IsLattice -> IsPoset -> IsPreorder`) and named parent projections
+theorem lattice_meet_idem.{u, v} {A : U u} {le : A -> A -> U v} {meet join : BinOp.{u} A}
+    (L : IsLattice.{u, v} le meet join) (x : A) :
+    meet x x = x :=
+  L.antisym (meet x x) x
+    (L.meet_lb_l x x)
+    (L.meet_glb x x x (L.refl x) (L.refl x))
+
+theorem lattice_meet_comm.{u, v} {A : U u} {le : A -> A -> U v} {meet join : BinOp.{u} A}
+    (L : IsLattice.{u, v} le meet join) (x y : A) :
+    meet x y = meet y x :=
+  L.antisym (meet x y) (meet y x)
+    (L.meet_glb (meet x y) y x (L.meet_lb_r x y) (L.meet_lb_l x y))
+    (L.meet_glb (meet y x) x y (L.meet_lb_r y x) (L.meet_lb_l y x))
+
+theorem lattice_join_idem.{u, v} {A : U u} {le : A -> A -> U v} {meet join : BinOp.{u} A}
+    (L : IsLattice.{u, v} le meet join) (x : A) :
+    join x x = x :=
+  L.antisym (join x x) x
+    (L.join_lub x x x (L.refl x) (L.refl x))
+    (L.join_ub_l x x)
+
+theorem lattice_absorb_meet_join.{u, v} {A : U u} {le : A -> A -> U v} {meet join : BinOp.{u} A}
+    (L : IsLattice.{u, v} le meet join) (x y : A) :
+    meet x (join x y) = x :=
+  L.antisym (meet x (join x y)) x
+    (L.meet_lb_l x (join x y))
+    (L.meet_glb x x (join x y) (L.refl x) (L.join_ub_l x y))
+
+-- Named parent projection `IsLattice_toIsPoset` and `IsPoset_toIsPreorder`
+def latticeToPreorder.{u, v} {A : U u} {le : A -> A -> U v} {meet join : BinOp.{u} A}
+    (L : IsLattice.{u, v} le meet join) : IsPreorder.{u, v} le :=
+  IsPoset_toIsPreorder (IsLattice_toIsPoset L)
+
+-- ----------------------------------------------------------------------------
+-- Part 3: Algebraic Hierarchy (`Magma`, `IsSemigroup -> IsMonoid -> IsGroup
+--         -> IsAbGroup`, and multiple-inheritance `IsRing`)
+-- ----------------------------------------------------------------------------
+
+-- Data-carrying bundled `Magma` (dependent field type `op` references `carrier`)
+structure Magma.{u} : U (succ u) where
+  carrier : U u;
+  op : carrier -> carrier -> carrier
+end
+
+structure IsSemigroup.{u} {A : U u} (op : BinOp.{u} A) : U u where
+  isSetCarrier : isSet.{u} A;
+  assoc : Pi (x y z : A) -> op (op x y) z = op x (op y z)
+end
+
+structure IsMonoid.{u} {A : U u} (op : BinOp.{u} A) (e : A) : U u
+  extends IsSemigroup.{u} op where
+  id_l : Pi (x : A) -> op e x = x;
+  id_r : Pi (x : A) -> op x e = x
+end
+
+structure IsGroup.{u} {A : U u} (op : BinOp.{u} A) (e : A) (inv : UnOp.{u} A) : U u
+  extends IsMonoid.{u} op e where
+  inv_l : Pi (x : A) -> op (inv x) x = e;
+  inv_r : Pi (x : A) -> op x (inv x) = e
+end
+
+structure IsAbGroup.{u} {A : U u} (op : BinOp.{u} A) (e : A) (inv : UnOp.{u} A) : U u
+  extends IsGroup.{u} op e inv where
+  comm : Pi (x y : A) -> op x y = op y x
+end
+
+-- Multiple inheritance (`extends` with 2 parents sharing `IsSemigroup`/`IsMonoid` ancestors!)
+-- Own fields `dist_l`, `dist_r` and unambiguous inherited fields (`comm`, `inv_l`) project directly;
+-- diamond fields (`id_l`, `id_r`, `assoc`) disambiguate cleanly via `.toIsAbGroup` / `.toIsMonoid`.
+structure IsRing.{u} {A : U u}
+    (addOp : BinOp.{u} A) (zeroEl : A) (negOp : UnOp.{u} A)
+    (mulOp : BinOp.{u} A) (oneEl : A) : U u
+  extends IsAbGroup.{u} addOp zeroEl negOp, IsMonoid.{u} mulOp oneEl where
+  dist_l : Pi (x y z : A) -> mulOp x (addOp y z) = addOp (mulOp x y) (mulOp x z);
+  dist_r : Pi (x y z : A) -> mulOp (addOp x y) z = addOp (mulOp x z) (mulOp y z)
+end
+
+-- Property proofs: every algebraic law structure is an h-proposition (`isProp`)
+theorem isPropIsSemigroup.{u} {A : U u} {op : BinOp.{u} A} :
+    isProp.{u} (IsSemigroup.{u} op) :=
+  fun p q =>
+    <i> IsSemigroup_mk
+      ((@isPropIsSet.{u} A p.isSetCarrier q.isSetCarrier) @ i)
+      (fun x y z => (p.isSetCarrier (op (op x y) z) (op x (op y z)) (p.assoc x y z) (q.assoc x y z)) @ i)
+
+theorem isPropIsMonoid.{u} {A : U u} {op : BinOp.{u} A} {e : A} :
+    isProp.{u} (IsMonoid.{u} op e) :=
+  fun p q =>
+    <i> IsMonoid_mk
+      ((@isPropIsSemigroup.{u} A op p.toIsSemigroup q.toIsSemigroup) @ i)
+      (fun x => (p.isSetCarrier (op e x) x (p.id_l x) (q.id_l x)) @ i)
+      (fun x => (p.isSetCarrier (op x e) x (p.id_r x) (q.id_r x)) @ i)
+
+theorem isPropIsGroup.{u} {A : U u} {op : BinOp.{u} A} {e : A} {inv : UnOp.{u} A} :
+    isProp.{u} (IsGroup.{u} op e inv) :=
+  fun p q =>
+    <i> IsGroup_mk
+      ((@isPropIsMonoid.{u} A op e p.toIsMonoid q.toIsMonoid) @ i)
+      (fun x => (p.isSetCarrier (op (inv x) x) e (p.inv_l x) (q.inv_l x)) @ i)
+      (fun x => (p.isSetCarrier (op x (inv x)) e (p.inv_r x) (q.inv_r x)) @ i)
+
+theorem isPropIsAbGroup.{u} {A : U u} {op : BinOp.{u} A} {e : A} {inv : UnOp.{u} A} :
+    isProp.{u} (IsAbGroup.{u} op e inv) :=
+  fun p q =>
+    <i> IsAbGroup_mk
+      ((@isPropIsGroup.{u} A op e inv p.toIsGroup q.toIsGroup) @ i)
+      (fun x y => (p.isSetCarrier (op x y) (op y x) (p.comm x y) (q.comm x y)) @ i)
+
+theorem isPropIsRing.{u} {A : U u}
+    {addOp : BinOp.{u} A} {zeroEl : A} {negOp : UnOp.{u} A}
+    {mulOp : BinOp.{u} A} {oneEl : A} :
+    isProp.{u} (IsRing.{u} addOp zeroEl negOp mulOp oneEl) :=
+  fun p q =>
+    <i> IsRing_mk
+      ((@isPropIsAbGroup.{u} A addOp zeroEl negOp p.toIsAbGroup q.toIsAbGroup) @ i)
+      ((@isPropIsMonoid.{u} A mulOp oneEl p.toIsMonoid q.toIsMonoid) @ i)
+      (fun x y z =>
+        (p.toIsAbGroup.isSetCarrier (mulOp x (addOp y z)) (addOp (mulOp x y) (mulOp x z))
+          (p.dist_l x y z) (q.dist_l x y z)) @ i)
+      (fun x y z =>
+        (p.toIsAbGroup.isSetCarrier (mulOp (addOp x y) z) (addOp (mulOp x z) (mulOp y z))
+          (p.dist_r x y z) (q.dist_r x y z)) @ i)
+
+-- ----------------------------------------------------------------------------
+-- Part 4: Generic Algebra Theorems (using `.field`, named parent projections,
+--         and folded-head `M10.0u` inference of `{A}`, `{op}`, `{e}`)
+-- ----------------------------------------------------------------------------
+
+-- Criterion 1: `monoidOp` extracts the operation purely by same-head inference on `IsMonoid op e`
+def monoidOp.{u} {A : U u} {op : BinOp.{u} A} {e : A} (m : IsMonoid.{u} op e) : BinOp.{u} A :=
+  op
+
+def monoidToMagma.{u} {A : U u} {op : BinOp.{u} A} {e : A} (m : IsMonoid.{u} op e) : Magma.{u} :=
+  Magma_mk A op
+
+def monoidToSemigroup.{u} {A : U u} {op : BinOp.{u} A} {e : A}
+    (m : IsMonoid.{u} op e) : IsSemigroup.{u} op :=
+  IsMonoid_toIsSemigroup m
+
+theorem monoid_id_unique.{u} {A : U u} {op : BinOp.{u} A} {e e2 : A}
+    (m : IsMonoid.{u} op e) (hl : Pi (x : A) -> op e2 x = x) : e = e2 :=
+  trans.{u} (sym.{u} (hl e)) (m.id_r e2)
+
+theorem group_cancel_l.{u} {A : U u} {op : BinOp.{u} A} {e : A} {inv : UnOp.{u} A}
+    (G : IsGroup.{u} op e inv) {a x y : A} (h : op a x = op a y) : x = y :=
+  trans.{u}
+    (sym.{u} (G.id_l x))
+    (trans.{u}
+      (ap.{u, u} (fun w => op w x) (sym.{u} (G.inv_l a)))
+      (trans.{u}
+        (G.assoc (inv a) a x)
+        (trans.{u}
+          (ap.{u, u} (fun w => op (inv a) w) h)
+          (trans.{u}
+            (sym.{u} (G.assoc (inv a) a y))
+            (trans.{u}
+              (ap.{u, u} (fun w => op w y) (G.inv_l a))
+              (G.id_l y))))))
+
+theorem group_inv_unique.{u} {A : U u} {op : BinOp.{u} A} {e : A} {inv : UnOp.{u} A}
+    (G : IsGroup.{u} op e inv) {x y : A} (h : op x y = e) : y = inv x :=
+  group_cancel_l.{u} G (trans.{u} h (sym.{u} (G.inv_r x)))
+
+-- Ring theorem using named parent projection `IsRing_toIsAbGroup` + diamond disambiguation
+theorem ring_mul_zero_l.{u} {A : U u}
+    {addOp : BinOp.{u} A} {zeroEl : A} {negOp : UnOp.{u} A}
+    {mulOp : BinOp.{u} A} {oneEl : A}
+    (R : IsRing.{u} addOp zeroEl negOp mulOp oneEl) (x : A) :
+    mulOp zeroEl x = zeroEl :=
+  let G : IsGroup.{u} addOp zeroEl negOp := IsAbGroup_toIsGroup (IsRing_toIsAbGroup R) in
+  let hEq : addOp (mulOp zeroEl x) (mulOp zeroEl x) = addOp (mulOp zeroEl x) zeroEl :=
+    trans.{u}
+      (sym.{u} (R.dist_r zeroEl zeroEl x))
+      (trans.{u}
+        (ap.{u, u} (fun w => mulOp w x) (R.toIsAbGroup.id_l zeroEl))
+        (sym.{u} (R.toIsAbGroup.id_r (mulOp zeroEl x))))
+  in
+  group_cancel_l.{u} G hEq
+
+-- Generic monoid power `x^n` (takes `IsMonoid op e`, infers `{A}`, `{op}`, `{e}`!)
+def monoidPow.{u} {A : U u} {op : BinOp.{u} A} {e : A}
+    (m : IsMonoid.{u} op e) (x : A) (n : Nat) : A :=
+  match n with
+  | zero => e
+  | succ k => op x (monoidPow m x k)
+  end
+
+theorem monoidPow_add.{u} {A : U u} {op : BinOp.{u} A} {e : A}
+    (m : IsMonoid.{u} op e) (x : A) (a : Nat) :
+    Pi (b : Nat) -> monoidPow m x (add a b) = op (monoidPow m x a) (monoidPow m x b) :=
+  match a with
+  | zero => fun b => sym.{u} (m.id_l (monoidPow m x b))
+  | succ k => fun b =>
+      trans.{u}
+        (ap.{u, u} (fun w => op x w) (monoidPow_add m x k b))
+        (sym.{u} (m.assoc x (monoidPow m x k) (monoidPow m x b)))
+  end
+
+-- ----------------------------------------------------------------------------
+-- Part 5: Concrete Instances (`Nat` poset + two distinct `Nat` monoids;
+--         `Bool` lattice + `ℤ/2ℤ` ring)
+-- ----------------------------------------------------------------------------
+
+-- 5a. `Nat` Order (`IsPoset leq` and bundled `Poset`)
+theorem isPropLeq (n : Nat) : Pi (m : Nat) -> isProp.{0} (leq n m) :=
+  match n with
+  | zero => fun _ => isPropUnit
+  | succ k => fun m =>
+      match m with
+      | zero => isPropEmpty
+      | succ j => isPropLeq k j
+      end
+  end
+
+def natIsPreorder : IsPreorder.{0, 0} leq :=
+  IsPreorder_mk isPropLeq leq_refl leq_trans
+
+def natIsPoset : IsPoset.{0, 0} leq :=
+  IsPoset_mk natIsPreorder leq_antisym
+
+def natPoset : Poset.{0, 0} :=
+  Poset_mk Nat leq natIsPoset
+
+theorem natPoset_le_refl (n : Nat) : natPoset.le n n :=
+  natPoset.isPoset.refl n
+
+-- 5b. Criterion 4: Two distinct `IsMonoid` structures on the same carrier `Nat`!
+def natAddSemigroup : IsSemigroup.{0} add :=
+  IsSemigroup_mk isSetNat nat_add_assoc
+
+def natAddMonoid : IsMonoid.{0} add 0 :=
+  IsMonoid_mk natAddSemigroup (fun x => <i> x) nat_add_zero_r
+
+def natMulSemigroup : IsSemigroup.{0} mul :=
+  IsSemigroup_mk isSetNat nat_mul_assoc
+
+def natMulMonoid : IsMonoid.{0} mul 1 :=
+  IsMonoid_mk natMulSemigroup nat_mul_one_l nat_mul_one_r
+
+-- Criterion 1 & 4 witness: `monoidOp` infers `add` from `natAddMonoid` and `mul` from `natMulMonoid`!
+theorem nat_two_monoids_distinct :
+    (monoidOp natAddMonoid 2 3 = 5) * (monoidOp natMulMonoid 2 3 = 6) :=
+  (<i> 5, <i> 6)
+
+def natAddMagma : Magma.{0} := monoidToMagma natAddMonoid
+
+theorem natAddMagma_eval : natAddMagma.op 3 4 = 7 := <i> 7
+
+-- 5c. `Bool` Lattice (`andBool` meet, `orBool` join, `boolLe` order)
+def andBool (a b : Bool) : Bool :=
+  match a with
+  | true => b
+  | false => false
+  end
+
+def orBool (a b : Bool) : Bool :=
+  match a with
+  | true => true
+  | false => b
+  end
+
+def xorBool (a b : Bool) : Bool :=
+  match a with
+  | true => notBool b
+  | false => b
+  end
+
+def boolLe (a b : Bool) : U 0 :=
+  match a return (_. U 0) with
+  | true =>
+      match b return (_. U 0) with
+      | true => Unit
+      | false => Empty
+      end
+  | false => Unit
+  end
+
+theorem isPropBoolLe (a b : Bool) : isProp.{0} (boolLe a b) :=
+  match a with
+  | true =>
+      match b with
+      | true => isPropUnit
+      | false => isPropEmpty
+      end
+  | false => isPropUnit
+  end
+
+def boolIsPreorder : IsPreorder.{0, 0} boolLe :=
+  IsPreorder_mk isPropBoolLe
+    (fun a => match a with | true => tt | false => tt end)
+    (fun a b c =>
+      match a with
+      | true =>
+          match b with
+          | true => fun _ h => h
+          | false => fun h _ => emptyRec _ h
+          end
+      | false => fun _ _ => tt
+      end)
+
+def boolIsPoset : IsPoset.{0, 0} boolLe :=
+  IsPoset_mk boolIsPreorder
+    (fun a b =>
+      match a with
+      | true =>
+          match b with
+          | true => fun _ _ => <i> true
+          | false => fun h _ => emptyRec _ h
+          end
+      | false =>
+          match b with
+          | true => fun _ h => emptyRec _ h
+          | false => fun _ _ => <i> false
+          end
+      end)
+
+def boolIsLattice : IsLattice.{0, 0} boolLe andBool orBool :=
+  IsLattice_mk boolIsPoset
+    (fun a b => match a with | true => match b with | true => tt | false => tt end | false => tt end)
+    (fun a b => match a with | true => match b with | true => tt | false => tt end | false => tt end)
+    (fun z a b =>
+      match z with
+      | true =>
+          match a with
+          | true => fun _ h => h
+          | false => fun h _ => emptyRec _ h
+          end
+      | false => fun _ _ => tt
+      end)
+    (fun a b => match a with | true => tt | false => tt end)
+    (fun a b => match a with | true => match b with | true => tt | false => tt end | false => match b with | true => tt | false => tt end end)
+    (fun z a b =>
+      match z with
+      | true =>
+          match a with
+          | true => fun _ _ => tt
+          | false => match b with | true => fun _ _ => tt | false => fun _ _ => tt end
+          end
+      | false =>
+          match a with
+          | true => fun h _ => emptyRec _ h
+          | false => fun _ h => h
+          end
+      end)
+
+theorem bool_and_comm (a b : Bool) : andBool a b = andBool b a :=
+  lattice_meet_comm boolIsLattice a b
+
+-- 5d. `Bool` as the Ring `ℤ/2ℤ` (`xorBool`, `false`, `id`, `andBool`, `true`)
+def boolXorSemigroup : IsSemigroup.{0} xorBool :=
+  IsSemigroup_mk isSetBool
+    (fun a b c =>
+      match a with
+      | true =>
+          match b with
+          | true =>
+              match c with
+              | true => <i> true
+              | false => <i> false
+              end
+          | false => <i> notBool c
+          end
+      | false => <i> xorBool b c
+      end)
+
+def boolXorMonoid : IsMonoid.{0} xorBool false :=
+  IsMonoid_mk boolXorSemigroup
+    (fun a => <i> a)
+    (fun a => match a with | true => <i> true | false => <i> false end)
+
+def boolXorGroup : IsGroup.{0} xorBool false (fun b => b) :=
+  IsGroup_mk boolXorMonoid
+    (fun a => match a with | true => <i> false | false => <i> false end)
+    (fun a => match a with | true => <i> false | false => <i> false end)
+
+def boolXorAbGroup : IsAbGroup.{0} xorBool false (fun b => b) :=
+  IsAbGroup_mk boolXorGroup
+    (fun a b =>
+      match a with
+      | true => match b with | true => <i> false | false => <i> true end
+      | false => match b with | true => <i> true | false => <i> false end
+      end)
+
+def boolAndSemigroup : IsSemigroup.{0} andBool :=
+  IsSemigroup_mk isSetBool
+    (fun a b c => match a with | true => <i> andBool b c | false => <i> false end)
+
+def boolAndMonoid : IsMonoid.{0} andBool true :=
+  IsMonoid_mk boolAndSemigroup
+    (fun a => <i> a)
+    (fun a => match a with | true => <i> true | false => <i> false end)
+
+def boolRing : IsRing.{0} xorBool false (fun b => b) andBool true :=
+  IsRing_mk boolXorAbGroup boolAndMonoid
+    (fun a b c =>
+      match a with
+      | true => <i> xorBool b c
+      | false => <i> false
+      end)
+    (fun a b c =>
+      match a with
+      | true =>
+          match b with
+          | true => match c with | true => <i> false | false => <i> false end
+          | false => match c with | true => <i> true | false => <i> false end
+          end
+      | false => <i> andBool b c
+      end)
+
+theorem boolRing_zero_mul (b : Bool) : andBool false b = false :=
+  ring_mul_zero_l boolRing b
+
+-- ----------------------------------------------------------------------------
+-- Part 6: Certified Extraction Entry (through named `IsMonoid` structures!)
+-- ----------------------------------------------------------------------------
+
+-- Compute `base^exp` via the generic `monoidPow` over `natMulMonoid`, certified against `nat_pow`
+def certMonoidPow (b n : Nat) : Nat :=
+  monoidPow natMulMonoid b n
+
+theorem certMonoidPow_spec (b n : Nat) : certMonoidPow b n = nat_pow b n :=
+  match n with
+  | zero => <i> 1
+  | succ k => ap (fun w => mul b w) (certMonoidPow_spec b k)
+  end
+
+-- Compute `b * n` via generic `monoidPow` over `natAddMonoid` (same carrier `Nat`, different structure!)
+def certMonoidMul (b n : Nat) : Nat :=
+  monoidPow natAddMonoid b n
+
+theorem certMonoidMul_spec (b n : Nat) : certMonoidMul b n = mul n b :=
+  match n with
+  | zero => <i> 0
+  | succ k => ap (fun w => add b w) (certMonoidMul_spec b k)
+  end

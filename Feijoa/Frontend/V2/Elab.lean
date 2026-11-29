@@ -332,6 +332,56 @@ def finishElab (env : ElabEnv) (d : Nat) (Φ : List ECof) (lctx : List LocalEntr
 
 /-! ## 2. Bidirectional Type & Term Elaboration (`elabV2Type` / `elabV2Term`) -/
 
+private def projChainBaseVar? : V2Expr → List Name → Option (Name × List Name)
+  | .var base none, acc => some (base, acc)
+  | .proj inner f, acc => projChainBaseVar? inner (f :: acc)
+  | _, _ => none
+
+private def stripElLift : ETm → ETm
+  | .unOp .el t => stripElLift t
+  | .unOp .lift t => stripElLift t
+  | t => t
+
+private def findFoldedStructHead (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState)
+    (ty : ETm) : Except V2ElabErr (Option (ModName × Name × ETm)) := do
+  -- Keep every declared structure folded while reducing aliases, lets, and redexes.
+  let noStructGlobals := env.globals.map fun g =>
+    if g.structMeta?.isSome then { g with body? := none } else g
+  let tyW ← (eWhnf env.fuel noStructGlobals env.mod env.impMods st lctx ty).toExcept env.mod env.decl env.span
+  let (hd, _) := eAppSpine (stripElLift tyW) []
+  match hd with
+  | .leaf (.gvar m? nm _) =>
+      match lookupGlobalInfo env.globals env.mod env.impMods m? nm with
+      | some gi =>
+          if gi.structMeta?.isSome then .ok (some (gi.mod, gi.name, tyW))
+          else .ok none
+      | none => .ok none
+  | _ => .ok none
+
+private def applyStructProjChain (env : ElabEnv) (dctx : List Name) (Φ : List ECof)
+    (lctx : List LocalEntry) :
+    List (ModName × Name) → ElabState → ETm → ETm → Except V2ElabErr (ElabState × ETm × ETm)
+  | [], st, tm, ty => .ok (st, tm, ty)
+  | (pMod, pDecl) :: rest, st, tm, ty => do
+      match lookupGlobalQual env.globals env.mod env.impMods pMod pDecl with
+      | none => .error (.unknownQualName env.mod env.decl env.span pMod pDecl)
+      | some gi => do
+          let (st1, ls) := freshLvlMetas st gi.levelParams.length
+          let pTy0 := gi.ty.lsubst (gi.levelParams.zip ls)
+          let fn0 := ETm.leaf (.gvar (some pMod) pDecl ls)
+          let (st2, fn1, pTy1) ← insertImplicits env.fuel env dctx.length Φ lctx st1 fn0 pTy0 none
+          match ← env.whnf st2 lctx pTy1 with
+          | .pi .explicit _ domTy codTy => do
+              let tyFolded :=
+                match findFoldedStructHead env lctx st2 ty with
+                | .ok (some (_, _, tyW)) => tyW
+                | _ => ty
+              let st3 ← env.unify dctx.length Φ lctx st2 tyFolded domTy
+              let tmNext := ETm.binOp .app fn1 tm
+              let tyNext := codTy.tsubst1 0 tm
+              applyStructProjChain env dctx Φ lctx rest st3 tmNext tyNext
+          | _ => .error (.expectedPi env.mod env.decl env.span)
+
 mutual
   /-- Elaborate a `V2Expr` in type position, automatically inserting `El` whenever a
       `U l` code expression appears where a type is expected. -/
@@ -1449,6 +1499,40 @@ mutual
                   elabV2Term fuel env dctx Φ lctx st4 tr (some (eQuotSetTy A R C))
                 fin st5 (.quotRec mVar C a f' eq' tr' sc') (C.tsubst1 0 sc')
             | _ => .error (.expectedQuot env.mod env.decl env.span)
+        -- Named structure `.field` projection (`M10.3`)
+        | .proj e field => do
+            -- Preserve `UNKNOWN_QUAL_NAME` for dotted chains starting with an unknown module prefix.
+            match projChainBaseVar? e [field] with
+            | some (base, segs) =>
+                let baseKnown :=
+                  (lookupLocalIdx base lctx).isSome ||
+                  (lookupGlobalUnqual env.globals env.mod env.impMods base).isSome
+                if !baseKnown then
+                  match (base :: segs).reverse with
+                  | last :: revMod => .error (.unknownQualName env.mod env.decl env.span revMod.reverse last)
+                  | [] => .error (.unknownName env.mod env.decl env.span base)
+                else do
+                  let (st1, e', eTy) ← elabV2Term fuel env dctx Φ lctx st e none
+                  match ← findFoldedStructHead env lctx st1 eTy with
+                  | none => .error (.expectedStruct env.mod env.decl env.span)
+                  | some (sMod, sName, eTyFolded) =>
+                      match resolveStructField (globalsToMetaEnv env.globals) env.mod env.impMods sMod sName field with
+                      | .notFound | .notImported _ => .error (.unknownField env.mod env.decl env.span sName field)
+                      | .ambiguous _ => .error (.ambiguousField env.mod env.decl env.span sName field)
+                      | .ok chain => do
+                          let (st2, tmOut, tyOut) ← applyStructProjChain env dctx Φ lctx chain st1 e' eTyFolded
+                          fin st2 tmOut tyOut
+            | none => do
+                let (st1, e', eTy) ← elabV2Term fuel env dctx Φ lctx st e none
+                match ← findFoldedStructHead env lctx st1 eTy with
+                | none => .error (.expectedStruct env.mod env.decl env.span)
+                | some (sMod, sName, eTyFolded) =>
+                    match resolveStructField (globalsToMetaEnv env.globals) env.mod env.impMods sMod sName field with
+                    | .notFound | .notImported _ => .error (.unknownField env.mod env.decl env.span sName field)
+                    | .ambiguous _ => .error (.ambiguousField env.mod env.decl env.span sName field)
+                    | .ok chain => do
+                        let (st2, tmOut, tyOut) ← applyStructProjChain env dctx Φ lctx chain st1 e' eTyFolded
+                        fin st2 tmOut tyOut
         -- Dual `let` lowering: annotated sharing beta-redex (non-dep & used >= 2) vs. zeta-expansion
         | .letIn x ty? eVal body => do
             let (st1, eVal', A') ←
@@ -1683,7 +1767,7 @@ private def hasVaryingSelfCall (fn : Name) (lparams fullExp fullAll preExp preAl
         | some (x, C) => !nameEq fn x && go C
       match e with
       | .leaf _ | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => false
-      | .unOp _ a | .plam _ a => go a
+      | .unOp _ a | .plam _ a | .proj a _ => go a
       | .binOp _ a b | .arrow a b | .prod a b | .eqPath a b
       | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
           go a || go b
@@ -1948,7 +2032,8 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
       { mod := mod, name := d.name, levelParams := d.levelParams,
         ty := qualifyGlobalRefs globals mod impMods fullTyZ,
         modes := declModes d,
-        body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods) }
+        body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods),
+        structMeta? := d.structMeta?.map (resolveStructMetaParents (globalsToMetaEnv globals) mod impMods) }
     .ok (sdecl, ginfo)
 
 def elabV2Decls (fuel : Nat) (mod : ModName) (impMods : List ModName) :
@@ -2092,7 +2177,8 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
       { mod := mod, name := d.name, levelParams := d.levelParams,
         ty := qualifyGlobalRefs globals mod impMods fullTyZ,
         modes := declModes d,
-        body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none }
+        body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none,
+        structMeta? := d.structMeta?.map (resolveStructMetaParents (globalsToMetaEnv globals) mod impMods) }
     .ok (dispGoals, ginfo)
 
 def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impMods : List ModName) :

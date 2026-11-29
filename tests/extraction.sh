@@ -2312,4 +2312,35 @@ compile_native_parallel "$scratch" \
   fi
 )
 
+echo "  -> Testing M10.3 named structures (examples/v2/Algebra.fj: V2 check, --v1-strict isolation, --emit-v1-dir, --verify rfl, native C)"
+"$feijoa_bin" check --root lib examples/v2/Algebra.fj > /dev/null
+set +e
+"$feijoa_bin" check --v1-strict --root lib examples/v2/Algebra.fj > /dev/null 2>&1
+rc_alg_v1strict=$?
+set -e
+if [[ "$rc_alg_v1strict" -eq 0 ]]; then
+  echo "ERROR: --v1-strict must reject V2 structure syntax in examples/v2/Algebra.fj" >&2
+  exit 1
+fi
+mkdir -p "$scratch/alg_v1"
+"$feijoa_bin" check --emit-v1-dir "$scratch/alg_v1" --root lib examples/v2/Algebra.fj > /dev/null
+"$feijoa_bin" check --v1-strict --root "$scratch/alg_v1" "$scratch/alg_v1/V2/Algebra.fj" > /dev/null
+"$feijoa_bin" extract --root lib --verify examples/v2/Algebra.fj --entry V2.Algebra.certMonoidPow --output "$scratch/VerifyAlgPow.lean"
+"$feijoa_bin" extract --root lib --verify examples/v2/Algebra.fj --entry V2.Algebra.certMonoidMul --output "$scratch/VerifyAlgMul.lean"
+verify_lean_parallel "$scratch/VerifyAlgPow.lean" "$scratch/VerifyAlgMul.lean"
+"$feijoa_bin" extract --root lib examples/v2/Algebra.fj --entry V2.Algebra.certMonoidPow --output "$scratch/AlgPow.lean"
+"$feijoa_bin" extract --root lib examples/v2/Algebra.fj --entry V2.Algebra.certMonoidMul --output "$scratch/AlgMul.lean"
+compile_native_parallel "$scratch" AlgPow:AlgPow.lean AlgMul:AlgMul.lean
+(
+  cd "$scratch"
+  if [[ "$(./AlgPow '[3, 4]')" != "81" || \
+        "$(./AlgPow '[2, 10]')" != "1024" || \
+        "$(./AlgPow '[0, 0]')" != "1" || \
+        "$(./AlgMul '[7, 6]')" != "42" || \
+        "$(./AlgMul '[0, 99]')" != "0" ]]; then
+    echo "ERROR: unexpected M10.3 Algebra.fj native C extraction outputs" >&2
+    exit 1
+  fi
+)
+
 echo "  -> Extraction & CLI integration tests PASSED."

@@ -562,6 +562,7 @@ private theorem collectV2AppAux_varFree {x : Name} :
   | .quot _ _ _ _, _, _, _, hC | .cQuot _ _ _ _, _, _, _, hC
   | .quotEq _ _ _ _, _, _, _, hC | .quotTrunc _ _ _ _ _ _, _, _, _, hC
   | .coeQuot _ _ _ _ _ _ _ _, _, _, _, hC | .quotRec _ _ _ _ _ _, _, _, _, hC
+  | .proj _ _, _, _, _, hC
   | .letIn _ _ _ _, _, _, _, hC | .matchExpr _ _ _, _, _, _, hC | .byTactics _, _, _, _, hC => by
       simp only [collectV2AppAux, Prod.mk.injEq] at hC
       rcases hC with ⟨rfl, rfl⟩
@@ -625,6 +626,7 @@ private theorem collectV2AppAux_dimOccurs {i : Name} :
   | .quot _ _ _ _, _, _, _, hC | .cQuot _ _ _ _, _, _, _, hC
   | .quotEq _ _ _ _, _, _, _, hC | .quotTrunc _ _ _ _ _ _, _, _, _, hC
   | .coeQuot _ _ _ _ _ _ _ _, _, _, _, hC | .quotRec _ _ _ _ _ _, _, _, _, hC
+  | .proj _ _, _, _, _, hC
   | .letIn _ _ _ _, _, _, _, hC | .matchExpr _ _ _, _, _, _, hC | .byTactics _, _, _, _, hC => by
       simp only [collectV2AppAux, Prod.mk.injEq] at hC
       rcases hC with ⟨rfl, rfl⟩
@@ -1600,6 +1602,12 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
       (ih_hSc hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case proj =>
+    refine fun hRes hChain hE ih_hE => fun hTctx hDim hName hRec => ?_
+    exact .proj hRes hChain
+      (ih_hE hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case letBeta =>

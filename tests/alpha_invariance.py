@@ -218,6 +218,52 @@ TEMPLATES = [
      f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
      f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn zero := <i> quotIn zero\n",
      SHADOWING + GENERATED),
+    # M10.3 (V2 Named Structures): `self` binder freshness, local shadowing of `S_field`,
+    # inner binder in dependent structure field type, and zeta-`let` under `.field`.
+    ("struct-param-named-self",
+     "structure SelfS (X : Nat) : U 0 where\n"
+     "  val : Nat;\n"
+     "  eq : Path Nat X X\n"
+     "end\n"
+     "def mkS (n : Nat) : SelfS n := SelfS_mk n (<i> n)\n",
+     f"theorem w : (mkS ({TWO})).val = ({TWO}) := <i> ({TWO})\n",
+     f"theorem w : (mkS ({TWO})).val = zero := <i> zero\n",
+     ["self", "_s0", "_s1", "_s2", "SelfS_mk", "SelfS_val", "n", "k"]),
+    ("struct-proj-local-shadow",
+     "structure PairS : U 0 where\n"
+     "  a : Nat;\n"
+     "  b : Nat\n"
+     "end\n"
+     "def getA (X : PairS -> Nat) (p : PairS) : Nat := p.a\n",
+     f"theorem w : getA (fun _ => zero) (PairS_mk ({TWO}) zero) = ({TWO}) := <i> ({TWO})\n",
+     f"theorem w : getA (fun _ => zero) (PairS_mk ({TWO}) zero) = zero := <i> zero\n",
+     ["PairS_a", "PairS_b", "PairS_mk", "self", "_s0", "fn", "g"]),
+    ("struct-dep-field-binder",
+     "structure DepS : U 1 where\n"
+     "  carrier : U 0;\n"
+     "  fn : Pi (X : carrier) -> carrier\n"
+     "end\n"
+     "def natDep : DepS := DepS_mk Nat (fun z => succ z)\n",
+     f"theorem w : natDep.fn (succ zero) = ({TWO}) := <i> ({TWO})\n",
+     "theorem w : natDep.fn (succ zero) = zero := <i> zero\n",
+     ["self", "_s0", "_s1", "DepS_carrier", "DepS_fn", "z", "u"]),
+    ("struct-dep-field-shadow",
+     "structure DepN : U 1 where\n"
+     "  carrier : U 0;\n"
+     "  fn : Pi (X : carrier) -> Nat\n"
+     "end\n"
+     "def natDepN : DepN := DepN_mk Nat (fun z => succ z)\n",
+     f"theorem w : natDepN.fn (succ zero) = ({TWO}) := <i> ({TWO})\n",
+     "theorem w : natDepN.fn (succ zero) = zero := <i> zero\n",
+     ["carrier", "self", "_s0", "_s1", "DepN_carrier", "DepN_fn", "z", "u"]),
+    ("shadow-let-under-proj",
+     "structure BoxS : U 0 where\n"
+     "  a : Nat\n"
+     "end\n"
+     "def f (a : BoxS) : BoxS -> Nat := let y := a in fun (X : BoxS) => y.a\n",
+     f"theorem w : f (BoxS_mk ({TWO})) (BoxS_mk zero) = ({TWO}) := <i> ({TWO})\n",
+     f"theorem w : f (BoxS_mk ({TWO})) (BoxS_mk zero) = zero := <i> zero\n",
+     SHADOWING + GENERATED + ["BoxS_a", "self", "_s0"]),
 ]
 
 

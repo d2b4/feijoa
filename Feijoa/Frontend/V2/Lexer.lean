@@ -22,6 +22,7 @@ open Feijoa.Frontend
 inductive V2TokKind where
   | v1 (k : TokKind)
   | kwLet | kwIn | kwMatch | kwReturn | kwWith | kwEnd | kwBy
+  | kwStructure | kwExtends | kwWhere
   | lbrace | rbrace | semicolon | question | lArrow
   deriving DecidableEq, Repr
 
@@ -40,6 +41,9 @@ def v2KeywordOrIdent (cs : Name) : V2TokKind :=
   | ['w', 'i', 't', 'h'] => .kwWith
   | ['e', 'n', 'd'] => .kwEnd
   | ['b', 'y'] => .kwBy
+  | ['s', 't', 'r', 'u', 'c', 't', 'u', 'r', 'e'] => .kwStructure
+  | ['e', 'x', 't', 'e', 'n', 'd', 's'] => .kwExtends
+  | ['w', 'h', 'e', 'r', 'e'] => .kwWhere
   | _ => .v1 (keywordOrIdent cs)
 
 /-- Total fuel-bounded `V2` lexer loop over `List Char`. -/

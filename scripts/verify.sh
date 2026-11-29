@@ -212,6 +212,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.Kernel.evalNatLit_complete",
     "Feijoa.Kernel.convNatLit_complete",
     "Feijoa.Kernel.convTmDirectCore_nat_lit_complete",
+    # V2 Named Structures specification (M10.3)
+    "Feijoa.Frontend.V2.pickFreshSelfName_fresh",
+    "Feijoa.Frontend.V2.expandStructDecl_names",
+    "Feijoa.Frontend.V2.expandStructDecl_head",
+    "Feijoa.Frontend.V2.expandStructDecl_proj_modes",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
