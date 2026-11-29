@@ -149,6 +149,19 @@ def lvlsMatch (isLocal : Bool) (arity : Nat)
     | some ls => decide (ls = v1Lvls) && decide (v1Lvls.length = arity)
     | none => decide (v1Lvls.length = arity)
 
+/-- Lazy variant of `lvlsMatch` that skips evaluating `arity ()` on local variables. -/
+def lvlsMatchLazy (isLocal : Bool) (arity : Unit → Nat)
+    (v2Lvls? : Option (List SLvl)) (v1Lvls : List SLvl) : Bool :=
+  if isLocal then
+    v2Lvls?.isNone && v1Lvls.isEmpty
+  else
+    lvlsMatch false (arity ()) v2Lvls? v1Lvls
+
+theorem lvlsMatchLazy_eq (isLocal : Bool) (arity : Unit → Nat)
+    (v2Lvls? : Option (List SLvl)) (v1Lvls : List SLvl) :
+    lvlsMatchLazy isLocal arity v2Lvls? v1Lvls = lvlsMatch isLocal (arity ()) v2Lvls? v1Lvls := by
+  cases isLocal <;> rfl
+
 /-- Structural self-call level-instantiation check: either omitted (`none`) or
     passing the enclosing declaration's own level parameters unchanged in exact order. -/
 def recLvlsMatch (selfLvlParams : List Name) (v2Lvls? : Option (List SLvl)) : Bool :=
@@ -1288,8 +1301,8 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .var x lvls? => match v1 with
       | .var x' v1Lvls =>
           nameEq x x' && nameMatchable ctx x &&
-          lvlsMatch (memName x ctx.tctx)
-            (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
+          lvlsMatchLazy (memName x ctx.tctx)
+            (fun _ => lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
       | _ => false
   | .qvar m x lvls? => match v1 with
       | .qvar m' x' v1Lvls =>
@@ -1299,8 +1312,8 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .noImpVar x lvls? => match v1 with
       | .var x' v1Lvls =>
           nameEq x x' && nameMatchable ctx x &&
-          lvlsMatch (memName x ctx.tctx)
-            (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
+          lvlsMatchLazy (memName x ctx.tctx)
+            (fun _ => lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
       | _ => false
   | .noImpQVar m x lvls? => match v1 with
       | .qvar m' x' v1Lvls =>
@@ -1545,7 +1558,7 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
         rw [hb] at h; simp only [Bool.and_eq_true] at h
         exact .binOp hb (ih _ _ _ h.1) (ih _ _ _ h.2)
   · split at h
-    · simp only [Bool.and_eq_true] at h
+    · simp only [Bool.and_eq_true, lvlsMatchLazy_eq] at h
       have hx := nameEq_true_iff.mp h.1.1; subst hx; exact .varSame h.1.2 h.2
     · cases h
   · split at h
@@ -1554,7 +1567,7 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
       subst hm; subst hx; exact .qvarSame h.2
     · cases h
   · split at h
-    · simp only [Bool.and_eq_true] at h
+    · simp only [Bool.and_eq_true, lvlsMatchLazy_eq] at h
       have hx := nameEq_true_iff.mp h.1.1; subst hx; exact .noImpVarSame h.1.2 h.2
     · cases h
   · split at h

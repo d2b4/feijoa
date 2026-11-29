@@ -67,16 +67,47 @@ theorem except_bind_ok {ε α β : Type} {x : Except ε α} {f : α → Except �
   | error e => simp [bind, Except.bind] at h
   | ok a => exact ⟨a, rfl, h⟩
 
-/-- Structural `Name` equality check (strictly constructive, zero `Classical.choice`). -/
-def nameEq (a b : Name) : Bool := decide (a = b)
+/-- Structural `Name` equality check (strictly constructive, monomorphic unboxed loop). -/
+def nameEq : Name → Name → Bool
+  | [], [] => true
+  | c1 :: s1, c2 :: s2 => if c1 = c2 then nameEq s1 s2 else false
+  | _, _ => false
 
-/-- Structural `ModName` equality check (strictly constructive). -/
-def modNameEq (a b : ModName) : Bool := decide (a = b)
+/-- Structural `ModName` equality check (strictly constructive, monomorphic unboxed loop). -/
+def modNameEq : ModName → ModName → Bool
+  | [], [] => true
+  | n1 :: m1, n2 :: m2 => if nameEq n1 n2 then modNameEq m1 m2 else false
+  | _, _ => false
 
-theorem nameEq_true_iff {a b : Name} : nameEq a b = true ↔ a = b := by
-  simp [nameEq]
+theorem nameEq_true_iff : ∀ {a b : Name}, nameEq a b = true ↔ a = b
+  | [], [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | [], _ :: _ => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | _ :: _, [] => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | c1 :: s1, c2 :: s2 => by
+      unfold nameEq
+      by_cases hc : c1 = c2
+      · subst hc
+        simp only [↓reduceIte, List.cons.injEq, true_and]
+        exact nameEq_true_iff
+      · simp only [hc, ↓reduceIte, Bool.false_eq_true, List.cons.injEq, false_and]
 
-theorem modNameEq_true_iff {a b : ModName} : modNameEq a b = true ↔ a = b := by
-  simp [modNameEq]
+theorem modNameEq_true_iff : ∀ {a b : ModName}, modNameEq a b = true ↔ a = b
+  | [], [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | [], _ :: _ => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | _ :: _, [] => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | n1 :: m1, n2 :: m2 => by
+      unfold modNameEq
+      cases h : nameEq n1 n2 with
+      | true =>
+          have hn : n1 = n2 := nameEq_true_iff.mp h
+          subst hn
+          simp only [↓reduceIte, List.cons.injEq, true_and]
+          exact modNameEq_true_iff
+      | false =>
+          have hn : n1 ≠ n2 := fun heq => by
+            subst heq
+            have ht : nameEq n1 n1 = true := nameEq_true_iff.mpr rfl
+            rw [ht] at h; cases h
+          simp only [Bool.false_eq_true, ↓reduceIte, List.cons.injEq, hn, false_and]
 
 end Feijoa.Frontend

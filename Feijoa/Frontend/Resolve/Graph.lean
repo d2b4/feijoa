@@ -467,10 +467,10 @@ private theorem filter_eq_singleton_iff {α : Type} {p : α → Bool} {e : α} {
     multiple distinct imported declarations with the same name produce `.ambiguousName`). -/
 def resolveGlobal (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
     (sp : Span) (x : Name) : Except FrontErr DeclId :=
-  match syms.filter (fun e => modNameEq e.mod curMod && nameEq e.name x) with
+  match syms.filter (fun e => nameEq e.name x && modNameEq e.mod curMod) with
   | e :: _ => .ok e.declId
   | [] =>
-      match syms.filter (fun e => memMod e.mod impMods && nameEq e.name x) with
+      match syms.filter (fun e => nameEq e.name x && memMod e.mod impMods) with
       | [] => .error (.unknownName sp x)
       | [e] => .ok e.declId
       | _ :: _ :: _ => .error (.ambiguousName sp x)
@@ -480,14 +480,14 @@ theorem resolveGlobal_sound {syms : List SymEntry} {curMod : ModName} {impMods :
     (h : resolveGlobal syms curMod impMods sp x = .ok c) :
     ResolvesGlobal syms curMod impMods x c := by
   unfold resolveGlobal at h
-  cases hloc : syms.filter (fun e => modNameEq e.mod curMod && nameEq e.name x) with
+  cases hloc : syms.filter (fun e => nameEq e.name x && modNameEq e.mod curMod) with
   | cons e rest =>
       rw [hloc] at h
       injection h with hc; subst hc
-      have hmem : e ∈ syms.filter (fun e => modNameEq e.mod curMod && nameEq e.name x) := by
+      have hmem : e ∈ syms.filter (fun e => nameEq e.name x && modNameEq e.mod curMod) := by
         rw [hloc]; exact List.mem_cons_self ..
       obtain ⟨heIn, hpred⟩ := List.mem_filter.mp hmem
-      obtain ⟨hm, hn⟩ := Bool.and_eq_true_iff.mp hpred
+      obtain ⟨hn, hm⟩ := Bool.and_eq_true_iff.mp hpred
       exact Or.inl ⟨e, heIn, modNameEq_true_iff.mp hm, nameEq_true_iff.mp hn, rfl⟩
   | nil =>
       rw [hloc] at h
@@ -495,10 +495,10 @@ theorem resolveGlobal_sound {syms : List SymEntry} {curMod : ModName} {impMods :
         intro e he hmod hnm
         have hf := (filter_eq_nil_iff.mp hloc) e he
         rw [hmod, hnm,
-          (modNameEq_true_iff (a := curMod) (b := curMod)).mpr rfl,
-          (nameEq_true_iff (a := x) (b := x)).mpr rfl] at hf
+          (nameEq_true_iff (a := x) (b := x)).mpr rfl,
+          (modNameEq_true_iff (a := curMod) (b := curMod)).mpr rfl] at hf
         cases hf
-      cases himp : syms.filter (fun e => memMod e.mod impMods && nameEq e.name x) with
+      cases himp : syms.filter (fun e => nameEq e.name x && memMod e.mod impMods) with
       | nil => rw [himp] at h; cases h
       | cons e rest =>
           cases rest with
@@ -507,13 +507,13 @@ theorem resolveGlobal_sound {syms : List SymEntry} {curMod : ModName} {impMods :
               rw [himp] at h
               injection h with hc; subst hc
               obtain ⟨⟨heIn, hpe⟩, huniq⟩ := filter_eq_singleton_iff himp
-              obtain ⟨hm, hn⟩ := Bool.and_eq_true_iff.mp hpe
+              obtain ⟨hn, hm⟩ := Bool.and_eq_true_iff.mp hpe
               refine Or.inr ⟨hnoLoc, ⟨e, heIn, memMod_true_iff.mp hm, nameEq_true_iff.mp hn, rfl⟩, ?_⟩
               intro e1 he1 e2 he2 hm1 hm2 hn1 hn2
-              have hp1 : (memMod e1.mod impMods && nameEq e1.name x) = true :=
-                Bool.and_eq_true_iff.mpr ⟨memMod_true_iff.mpr hm1, nameEq_true_iff.mpr hn1⟩
-              have hp2 : (memMod e2.mod impMods && nameEq e2.name x) = true :=
-                Bool.and_eq_true_iff.mpr ⟨memMod_true_iff.mpr hm2, nameEq_true_iff.mpr hn2⟩
+              have hp1 : (nameEq e1.name x && memMod e1.mod impMods) = true :=
+                Bool.and_eq_true_iff.mpr ⟨nameEq_true_iff.mpr hn1, memMod_true_iff.mpr hm1⟩
+              have hp2 : (nameEq e2.name x && memMod e2.mod impMods) = true :=
+                Bool.and_eq_true_iff.mpr ⟨nameEq_true_iff.mpr hn2, memMod_true_iff.mpr hm2⟩
               rw [huniq e1 he1 hp1, huniq e2 he2 hp2]
 
 theorem ResolvesGlobal.mem_syms {syms : List SymEntry} {curMod : ModName}
@@ -528,7 +528,7 @@ theorem ResolvesGlobal.mem_syms {syms : List SymEntry} {curMod : ModName}
 def resolveQualGlobal (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
     (sp : Span) (mod : ModName) (x : Name) : Except FrontErr DeclId :=
   if modNameEq mod curMod || memMod mod impMods then
-    match syms.filter (fun e => modNameEq e.mod mod && nameEq e.name x) with
+    match syms.filter (fun e => nameEq e.name x && modNameEq e.mod mod) with
     | [] => .error (.unknownQualName sp mod x)
     | [e] => .ok e.declId
     | _ :: _ :: _ => .error (.ambiguousName sp x)
@@ -552,7 +552,7 @@ theorem resolveQualGlobal_sound {syms : List SymEntry} {curMod : ModName}
         cases Bool.or_eq_true_iff.mp hvis with
         | inl h1 => exact Or.inl (modNameEq_true_iff.mp h1)
         | inr h2 => exact Or.inr (memMod_true_iff.mp h2)
-      cases hf : syms.filter (fun e => modNameEq e.mod mod && nameEq e.name x) with
+      cases hf : syms.filter (fun e => nameEq e.name x && modNameEq e.mod mod) with
       | nil => rw [hf] at h; cases h
       | cons e rest =>
           cases rest with
@@ -561,13 +561,13 @@ theorem resolveQualGlobal_sound {syms : List SymEntry} {curMod : ModName}
               rw [hf] at h
               injection h with hc; subst hc
               obtain ⟨⟨heIn, hpe⟩, huniq⟩ := filter_eq_singleton_iff hf
-              obtain ⟨hm, hn⟩ := Bool.and_eq_true_iff.mp hpe
+              obtain ⟨hn, hm⟩ := Bool.and_eq_true_iff.mp hpe
               refine ⟨hModOk, ⟨e, heIn, modNameEq_true_iff.mp hm, nameEq_true_iff.mp hn, rfl⟩, ?_⟩
               intro e1 he1 e2 he2 hm1 hm2 hn1 hn2
-              have hp1 : (modNameEq e1.mod mod && nameEq e1.name x) = true :=
-                Bool.and_eq_true_iff.mpr ⟨modNameEq_true_iff.mpr hm1, nameEq_true_iff.mpr hn1⟩
-              have hp2 : (modNameEq e2.mod mod && nameEq e2.name x) = true :=
-                Bool.and_eq_true_iff.mpr ⟨modNameEq_true_iff.mpr hm2, nameEq_true_iff.mpr hn2⟩
+              have hp1 : (nameEq e1.name x && modNameEq e1.mod mod) = true :=
+                Bool.and_eq_true_iff.mpr ⟨nameEq_true_iff.mpr hn1, modNameEq_true_iff.mpr hm1⟩
+              have hp2 : (nameEq e2.name x && modNameEq e2.mod mod) = true :=
+                Bool.and_eq_true_iff.mpr ⟨nameEq_true_iff.mpr hn2, modNameEq_true_iff.mpr hm2⟩
               rw [huniq e1 he1 hp1, huniq e2 he2 hp2]
 
 theorem ResolvesQualGlobal.mem_syms {syms : List SymEntry} {curMod : ModName}
