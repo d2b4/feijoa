@@ -81,6 +81,12 @@ python3 tools/feijoa-lsp-ctl.py stop
 
 Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent to expose 7 native tools backed by a persistent `feijoa lsp` worker: `feijoa_check`, `feijoa_goals`, `feijoa_hover`, `feijoa_definition`, `feijoa_symbols`, `feijoa_complete`, and `feijoa_try_edit`. Both `tools/` bridges sit 100% outside Feijoa's soundness TCB ([docs/design/v3-tooling.md](design/v3-tooling.md#45-agent-usable-bridges-tools-milestone-m76)); always run batch `feijoa check` (or `bash scripts/verify.sh`) before committing.
 
+### Editor clients (VS Code & Neovim, `editors/`)
+
+Ready-to-use zero-dependency editor clients for `feijoa lsp` (diagnostics, hover, go-to-definition, completion, document symbols, and `feijoa/goals`) live under [`editors/README.md`](../editors/README.md):
+- **VS Code (`editors/vscode/`):** symlink into `~/.vscode/extensions/feijoa` (syntax grammar + direct stdio LSP client + **Feijoa: Show Open Goals**, no `npm install`).
+- **Neovim (`editors/nvim/feijoa.lua`):** drop into `~/.config/nvim/lua/feijoa.lua` and call `require("feijoa").setup()` (Neovim 0.10+ `vim.lsp.start` + `:FeijoaGoals`).
+
 ---
 
 ## 3. `V2` Surface Language Essentials
