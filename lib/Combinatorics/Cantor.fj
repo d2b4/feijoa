@@ -84,11 +84,7 @@ def hprop_not.{u} (P : HProp.{u}) : HProp.{u} :=
   (fst P -> Empty,
    @isPropPi.{u, u} (fst P) (fun (_ : fst P) => Empty) (fun (_ : fst P) => isPropEmptyAt.{u}))
 
--- Quince's `Build_HProp Unit` is the named `unit_hprop`: written inline, the kernel does not reduce
--- the projection inside the `cPi` domain before comparing (defect D16).
-def unit_hprop : HProp.{0} := (Unit, isPropUnit)
-
-theorem hprop_not_example : Path (U 0) (fst (hprop_not.{0} unit_hprop)) (Unit -> Empty) :=
+theorem hprop_not_example : Path (U 0) (fst (hprop_not.{0} (Unit, isPropUnit))) (Unit -> Empty) :=
   <i> (Unit -> Empty)
 
 theorem hprop_not_no_fixed_point.{u} (P : HProp.{u}) : (hprop_not.{u} P = P) -> Empty :=
@@ -103,11 +99,8 @@ theorem hprop_not_no_fixed_point.{u} (P : HProp.{u}) : (hprop_not.{u} P = P) -> 
 def cantor_diagonal.{u, v} {A : U u} (f : A -> A -> HProp.{v}) : A -> HProp.{v} :=
   fun x => hprop_not.{v} (f x x)
 
--- The constant family `fun _ _ : nat => Build_HProp Unit` is named for the same reason (D16).
-def const_unit_hprop (m n : Nat) : HProp.{0} := unit_hprop
-
 theorem cantor_diagonal_example :
-    Path (U 0) (fst (cantor_diagonal.{0, 0} const_unit_hprop zero)) (Unit -> Empty) :=
+    Path (U 0) (fst (cantor_diagonal.{0, 0} (fun (m n : Nat) => (Unit, isPropUnit)) zero)) (Unit -> Empty) :=
   <i> (Unit -> Empty)
 
 theorem cantor_diagonal_not_in_image.{u, v} {A : U u} (f : A -> A -> HProp.{v}) (x : A) :
