@@ -1,6 +1,7 @@
 import Feijoa.Frontend.V2.AST
 import Feijoa.Frontend.V2.Lexer
 import Feijoa.Frontend.V2.Struct
+import Feijoa.Frontend.V2.Section
 
 /-!
 # Total `V2` Parser & Acyclic Module Graph Loader (`Feijoa.Frontend.V2.Parser`)
@@ -930,6 +931,128 @@ def parseV2Imports : Nat → List V2Tok → Except FrontErr (List (Span × ModNa
       .ok ((sp, imp) :: more, r2)
   | _ + 1, ts => .ok ([], ts)
 
+private def parseV2IdentListRest : Nat → List V2Tok → Except FrontErr (List Name × List V2Tok)
+  | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+  | fuel + 1, { kind := .v1 (.ident x), .. } :: rest => do
+      let (more, r1) ← parseV2IdentListRest fuel rest
+      .ok (x :: more, r1)
+  | _ + 1, ts => .ok ([], ts)
+
+private def parseV2IdentList1 (fuel : Nat) (ts : List V2Tok) : Except FrontErr (List Name × List V2Tok) := do
+  let (x, r1) ← expectV2Ident ts
+  let (more, r2) ← parseV2IdentListRest fuel r1
+  .ok (x :: more, r2)
+
+mutual
+  /-- Parse one top-level or section-scoped `V2Item` (`def`/`opaque`/`theorem`/`axiom`/`structure`/
+      `universe`/`variable`/`include`/`section ... end`). -/
+  def parseV2Item : Nat → List V2Tok → Except FrontErr (V2Item × List V2Tok)
+    | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+    | fuel + 1, ts =>
+        match ts with
+        | { kind := .v1 .kwDef, span := sp } :: rest => do
+            let (nm, r0) ← expectV2Ident rest
+            let (lps, r1) ← parseV2OptLvlParams fuel r0
+            let (ps, r2) ← parseV2Params fuel r1
+            let r3 ← expectV1Tok .colon r2
+            let (retTy, r4) ← parseV2Expr fuel r3
+            let r5 ← expectV1Tok .colonEq r4
+            let (body, r6) ← parseV2Expr fuel r5
+            .ok (.decl { span := sp, kind := .defDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
+        | { kind := .v1 .kwOpaque, span := sp } :: rest => do
+            let (nm, r0) ← expectV2Ident rest
+            let (lps, r1) ← parseV2OptLvlParams fuel r0
+            let (ps, r2) ← parseV2Params fuel r1
+            let r3 ← expectV1Tok .colon r2
+            let (retTy, r4) ← parseV2Expr fuel r3
+            let r5 ← expectV1Tok .colonEq r4
+            let (body, r6) ← parseV2Expr fuel r5
+            .ok (.decl { span := sp, kind := .opaqueDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
+        | { kind := .v1 .kwTheorem, span := sp } :: rest => do
+            let (nm, r0) ← expectV2Ident rest
+            let (lps, r1) ← parseV2OptLvlParams fuel r0
+            let (ps, r2) ← parseV2Params fuel r1
+            let r3 ← expectV1Tok .colon r2
+            let (retTy, r4) ← parseV2Expr fuel r3
+            let r5 ← expectV1Tok .colonEq r4
+            let (body, r6) ← parseV2Expr fuel r5
+            .ok (.decl { span := sp, kind := .theoremDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
+        | { kind := .v1 .kwAxiom, span := sp } :: rest => do
+            let (nm, r0) ← expectV2Ident rest
+            let (lps, r1) ← parseV2OptLvlParams fuel r0
+            let (ps, r2) ← parseV2Params fuel r1
+            let r3 ← expectV1Tok .colon r2
+            let (retTy, r4) ← parseV2Expr fuel r3
+            .ok (.decl { span := sp, kind := .axiomDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := none }, r4)
+        | { kind := .kwStructure, span := sp } :: rest => do
+            let (nm, r0) ← expectV2Ident rest
+            let (lps, r1) ← parseV2OptLvlParams fuel r0
+            let (ps, r2) ← parseV2Params fuel r1
+            let r3 ← expectV1Tok .colon r2
+            let (retTy, r4) ← parseV2Expr fuel r3
+            let (parents, r5) ←
+              match r4 with
+              | { kind := .kwExtends, .. } :: r4' => parseV2StructParents fuel r4'
+              | _ => .ok ([], r4)
+            let r6 ← expectV2Tok .kwWhere r5
+            let (fields, r7) ← parseV2StructFields fuel r6
+            let paramNames := ps.map (·.name)
+            checkStructParamNames sp [] paramNames
+            let allFieldNames := parents.map (·.fieldName) ++ fields.map (·.name)
+            checkStructFieldNames sp paramNames [] allFieldNames
+            let sd : V2StructDecl :=
+              { span := sp, name := nm, levelParams := lps, params := ps,
+                retTy := retTy, parents := parents, fields := fields }
+            .ok (.structDecl sd, r7)
+        | { kind := .kwUniverse, span := sp } :: rest => do
+            let (ns, r1) ← parseV2IdentList1 fuel rest
+            .ok (.universeDir sp ns, r1)
+        | { kind := .kwVariable, span := sp } :: rest => do
+            let (ps, r1) ← parseV2Params fuel rest
+            if ps.isEmpty then .error (.expectedToken sp)
+            else .ok (.variableDir sp ps, r1)
+        | { kind := .kwInclude, span := sp } :: rest => do
+            let (ns, r1) ← parseV2IdentList1 fuel rest
+            .ok (.includeDir sp ns, r1)
+        | { kind := .kwSection, span := sp } :: rest => do
+            let (secName?, r1) :=
+              match rest with
+              | { kind := .v1 (.ident nm), .. } :: r0 => (some nm, r0)
+              | _ => (none, rest)
+            let (subItems, r2) ← parseV2SectionItems fuel r1
+            match r2 with
+            | { kind := .kwEnd, span := endSp } :: r3 =>
+                match r3 with
+                | { kind := .v1 (.ident endNm), .. } :: r4 =>
+                    match secName? with
+                    | some openNm =>
+                        if nameEq openNm endNm then .ok (.sectionBlock sp secName? subItems, r4)
+                        else .error (.expectedToken endSp)
+                    | none => .error (.expectedToken endSp)
+                | _ => .ok (.sectionBlock sp secName? subItems, r3)
+            | _ => .error (.expectedToken (v2TokSpan r2))
+        | _ => .error (.expectedToken (v2TokSpan ts))
+
+  /-- Parse items inside a `section ... end` block, stopping before the matching `end`. -/
+  def parseV2SectionItems : Nat → List V2Tok → Except FrontErr (List V2Item × List V2Tok)
+    | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+    | _ + 1, ts@({ kind := .kwEnd, .. } :: _) => .ok ([], ts)
+    | _ + 1, [] => .error (.expectedToken ⟨0, 0⟩)
+    | fuel + 1, ts => do
+        let (it, r1) ← parseV2Item fuel ts
+        let (more, r2) ← parseV2SectionItems fuel r1
+        .ok (it :: more, r2)
+
+  /-- Parse top-level items to end-of-file. -/
+  def parseV2Items : Nat → List V2Tok → Except FrontErr (List V2Item × List V2Tok)
+    | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+    | _ + 1, [] => .ok ([], [])
+    | fuel + 1, ts => do
+        let (it, r1) ← parseV2Item fuel ts
+        let (more, r2) ← parseV2Items fuel r1
+        .ok (it :: more, r2)
+end
+
 def parseV2Decls : Nat → List V2Tok → Except FrontErr (List V2Decl × List V2Tok)
   | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
   | _ + 1, [] => .ok ([], [])
@@ -943,11 +1066,12 @@ def parseV2ModuleTokens (ts : List V2Tok) : Except FrontErr V2Module := do
   let r1 ← expectV1Tok .kwModule ts
   let (mname, r2) ← parseV2ModName fuel r1
   let (imps, r3) ← parseV2Imports fuel r2
-  let (decls, r4) ← parseV2Decls fuel r3
+  let (items, r4) ← parseV2Items fuel r3
   match r4 with
-  | [] =>
+  | [] => do
       let knownMods := mname :: imps.map Prod.snd
-      .ok { name := mname, imports := imps, decls := rewriteKnownModDecls knownMods decls }
+      let decls ← expandSectionItems (rewriteKnownModItems knownMods items)
+      .ok { name := mname, imports := imps, decls := decls }
   | t :: _ => .error (.trailingTokens t.span)
 
 def parseV2Chars (cs : List Char) : Except FrontErr V2Module := do

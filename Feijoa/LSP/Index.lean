@@ -550,7 +550,11 @@ private def keywordCompletions : List LspCompletionItem :=
     { label := "coeQuot", kind := 14, detail := "set quotient coercion (`coeQuot (i. A, (x y. R)) r r' b`)" },
     { label := "structure", kind := 14, detail := "named structure over nested Σ (`structure S ... where ... end`)" },
     { label := "extends", kind := 14, detail := "structure inheritance (`extends Parent ...`)" },
-    { label := "where", kind := 14, detail := "structure field list delimiter" }
+    { label := "where", kind := 14, detail := "structure field list delimiter" },
+    { label := "section", kind := 14, detail := "scoped section block (`section [Name] ... end [Name]`)" },
+    { label := "universe", kind := 14, detail := "section universe parameters (`universe u v`)" },
+    { label := "variable", kind := 14, detail := "section shared parameters (`variable {A : U u} (x : A)`)" },
+    { label := "include", kind := 14, detail := "explicitly include section variable(s) in statements (`include m`)" }
   ]
 
 def computeCompletion (src : String) (localDecls : List DeclEntry)

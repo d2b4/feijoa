@@ -264,6 +264,24 @@ TEMPLATES = [
      f"theorem w : f (BoxS_mk ({TWO})) (BoxS_mk zero) = ({TWO}) := <i> ({TWO})\n",
      f"theorem w : f (BoxS_mk ({TWO})) (BoxS_mk zero) = zero := <i> zero\n",
      SHADOWING + GENERATED + ["BoxS_a", "self", "_s0"]),
+    # M10.3s (V2 Sections): renaming a section `variable` and an explicitly `include`d hypothesis.
+    ("section-var-rename",
+     "section S\n"
+     "  variable (X : Nat)\n"
+     "  include X\n"
+     "  def f : Nat := succ X\n"
+     "end S\n",
+     f"theorem w : f (succ zero) = ({TWO}) := <i> ({TWO})\n",
+     "theorem w : f (succ zero) = zero := <i> zero\n"),
+    ("section-include-rename",
+     "section S\n"
+     "  variable (a : Nat) (X : Path Nat a zero)\n"
+     "  include X\n"
+     "  def t : Path Nat a zero := X\n"
+     "end S\n",
+     "theorem w : t zero (<i> zero) = (<i> zero) := <j> <i> zero\n",
+     f"theorem w : t zero (<i> zero) = (<i> ({TWO})) := <j> <i> zero\n",
+     ["h", "p", "q", "_ih0", "_m0", "self", "z"]),
 ]
 
 

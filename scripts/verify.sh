@@ -217,6 +217,12 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.expandStructDecl_names",
     "Feijoa.Frontend.V2.expandStructDecl_head",
     "Feijoa.Frontend.V2.expandStructDecl_proj_modes",
+    # V2 Sections specification (M10.3s)
+    "Feijoa.Frontend.V2.selectSectionVars_sublist",
+    "Feijoa.Frontend.V2.selectSectionVars_direct_mem",
+    "Feijoa.Frontend.V2.selectSectionVars_dep_mem",
+    "Feijoa.Frontend.V2.expandSectionDecl_spec",
+    "Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
