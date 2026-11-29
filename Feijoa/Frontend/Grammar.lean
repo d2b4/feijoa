@@ -544,6 +544,54 @@ mutual
         ParsesDim ts3 r ts4 → ParsesDim ts4 r' ts5 →
         ParsesAtom ts5 b rem →
         ParsesExpr (tKw :: tLp1 :: tId1 :: tDot1 :: ts1) (.coeQuot i A x y R r r' b) rem
+    | pushout {tKw : Tok} {ts1 ts2 ts3 ts4 ts5 rem : List Tok} {A B C f g : SExpr} :
+        tKw.kind = .kwPushout →
+        ParsesAtom ts1 A ts2 → ParsesAtom ts2 B ts3 → ParsesAtom ts3 C ts4 →
+        ParsesAtom ts4 f ts5 → ParsesAtom ts5 g rem →
+        ParsesExpr (tKw :: ts1) (.pushout A B C f g) rem
+    | cPushout {tKw : Tok} {ts1 ts2 ts3 ts4 ts5 rem : List Tok} {a b c f g : SExpr} :
+        tKw.kind = .kwCPushout →
+        ParsesAtom ts1 a ts2 → ParsesAtom ts2 b ts3 → ParsesAtom ts3 c ts4 →
+        ParsesAtom ts4 f ts5 → ParsesAtom ts5 g rem →
+        ParsesExpr (tKw :: ts1) (.cPushout a b c f g) rem
+    | inlP {tKw : Tok} {ts1 rem : List Tok} {a : SExpr} :
+        tKw.kind = .kwInlP → ParsesAtom ts1 a rem →
+        ParsesExpr (tKw :: ts1) (.inlP a) rem
+    | inrP {tKw : Tok} {ts1 rem : List Tok} {b : SExpr} :
+        tKw.kind = .kwInrP → ParsesAtom ts1 b rem →
+        ParsesExpr (tKw :: ts1) (.inrP b) rem
+    | glueP {tKw : Tok} {ts1 ts2 ts3 ts4 rem : List Tok} {f g c : SExpr} {r : SDim} :
+        tKw.kind = .kwGlueP →
+        ParsesAtom ts1 f ts2 → ParsesAtom ts2 g ts3 → ParsesAtom ts3 c ts4 →
+        ParsesDim ts4 r rem →
+        ParsesExpr (tKw :: ts1) (.glueP f g c r) rem
+    | pushoutRec {tKw tLp1 tX tDot1 tRp1 tLp2 tA tDot2 tRp2 tLp3 tB tDot3 tRp3
+        tLp4 tC tI tDot4 tRp4 : Tok}
+        {ts1 ts2 ts3 ts4 ts5 rem : List Tok}
+        {x a b c i : Name} {M fl fr fg scrut : SExpr} :
+        tKw.kind = .kwPushoutRec → tLp1.kind = .lparen → tX.kind = .ident x → tDot1.kind = .dot →
+        ParsesExpr ts1 M (tRp1 :: tLp2 :: tA :: tDot2 :: ts2) → tRp1.kind = .rparen →
+        tLp2.kind = .lparen → tA.kind = .ident a → tDot2.kind = .dot →
+        ParsesExpr ts2 fl (tRp2 :: tLp3 :: tB :: tDot3 :: ts3) → tRp2.kind = .rparen →
+        tLp3.kind = .lparen → tB.kind = .ident b → tDot3.kind = .dot →
+        ParsesExpr ts3 fr (tRp3 :: tLp4 :: tC :: tI :: tDot4 :: ts4) → tRp3.kind = .rparen →
+        tLp4.kind = .lparen → tC.kind = .ident c → tI.kind = .ident i → tDot4.kind = .dot →
+        ParsesExpr ts4 fg (tRp4 :: ts5) → tRp4.kind = .rparen →
+        ParsesAtom ts5 scrut rem →
+        ParsesExpr (tKw :: tLp1 :: tX :: tDot1 :: ts1)
+          (.pushoutRec x M a fl b fr c i fg scrut) rem
+    | coePushout {tKw tLp tId1 tDot1 tC1 tC2 tC3 tC4 tRp : Tok}
+        {ts1 ts2 ts3 ts4 ts5 ts6 ts7 ts8 rem : List Tok}
+        {i : Name} {A B C f g b : SExpr} {r r' : SDim} :
+        tKw.kind = .kwCoePushout → tLp.kind = .lparen → tId1.kind = .ident i → tDot1.kind = .dot →
+        ParsesExpr ts1 A (tC1 :: ts2) → tC1.kind = .comma →
+        ParsesExpr ts2 B (tC2 :: ts3) → tC2.kind = .comma →
+        ParsesExpr ts3 C (tC3 :: ts4) → tC3.kind = .comma →
+        ParsesExpr ts4 f (tC4 :: ts5) → tC4.kind = .comma →
+        ParsesExpr ts5 g (tRp :: ts6) → tRp.kind = .rparen →
+        ParsesDim ts6 r ts7 → ParsesDim ts7 r' ts8 →
+        ParsesAtom ts8 b rem →
+        ParsesExpr (tKw :: tLp :: tId1 :: tDot1 :: ts1) (.coePushout i A B C f g r r' b) rem
     | app {ts rem : List Tok} {e : SExpr} :
         ParsesApp ts e rem → ParsesExpr ts e rem
 

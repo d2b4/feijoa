@@ -28,6 +28,17 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-29 — Milestone `M10.4b` & Phase 10 Exit Gate Concluded: `F6b` Homotopy Pushouts Front End (`Pushout A B C f g`)
+
+- **What landed across `V1`, `V2`, `CLI`, `LSP`, examples, and tests (0 kernel changes, `144/144` audited pins intact):**
+  - **`V1` Front End (`Feijoa/Frontend/{Lexer,AST,Grammar,Parser,Resolve/Elab,Resolve/Check}.lean`, `V2/PrettyV1.lean`):** Added `Pushout A B C f g`, `cPushout a b c f g`, `inlP a`, `inrP b`, `glueP f g c r`, `pushoutRec (z. C) (a. fl) (b. fr) (c i. fg) x`, and `coePushout (i. A, B, C, f, g) r r' b`, extending `ParsesTokens`, `parseModuleTokens_sound`, `ElaboratesDecl`, and `checkCharModules_sound` strictly within `[propext, Quot.sound]`.
+  - **`V2` Front End (`Feijoa/Frontend/V2/{AST,Parser,Section,Struct,Validate,Binding/Defs,Binding/Congr,Binding,ElabIR,Unify,Elab,Tactic}.lean`, `CLI/Diagnostics.lean`, `LSP/Index.lean`):**
+    - Supported explicit 4-arg `glueP f g c r`, wildcard `glueP _ _ c r`, and short 2-arg `glueP c r` (auto-filling `f, g` from the expected `Pushout A B C f g` type), automatic `Pushout ↦ cPushout` code reification, omitted-`_` motive inference in `pushoutRec`, `cases x` on `Pushout` in `by { ... }`, `NOT_PUSHOUT` diagnostics, and LSP keyword completions.
+    - Extended `Validate.lean` (`V2Matches`, `checkV2ModMatches_sound`) and `Binding/` (`BindingPreserved`, `v2Matches_preserves_binding`, `checkV2ModsMatches_preserves_binding`) with exact binder-name matching and zeta-`let` capture blocking across `pushoutRec` and `coePushout`.
+  - **Flagship `examples/v2/Pushout.fj` (`module V2.Pushouts`, `55` new decls / `111` total, `assumptions: []`):** Proves `Join`, `Wedge`, `Cofib`, `S³ := Join S¹ S¹`, `Pushout A B Empty ≃ Sum A B`, universe-polymorphic `Susp A ≃ Pushout Unit Unit A` + `uaSuspPushout`, `Pushout Unit Unit Bool ≃ S¹` + `uaS1Pushout`, `coePushout` transport along `uaNeg`, `by { cases x; ... }`, certified native C extraction `certPushoutBit` (verified by `--verify` `rfl` and executed natively on `[true] → false`, `[false] → true`), and `LIVE_CUBICAL_OP` negative control `openPushoutBit`.
+  - **Tests & Binder-Hygiene Coverage:** `FeijoaTests/Frontend.lean` (`Examples.F6bSurface` + 4 negative controls), `FeijoaTests/V2.lean` §54 (positive + `--emit-v1` → `--v1-strict` + strict hint-cache round-trip + 5 negative diagnostics + 10 kernel-valid adversarial `Validate.lean`/zeta-`let` capture bypass pairs), `tests/alpha_invariance.py` (5 `Pushout` templates), `tests/extraction.sh`, and `tests/boundaries.sh` (`[M10.4b]`).
+- **Phase 10 Exit Gate signed off:** All 7 exit criteria hold across `F6a` (`Quot`), `F6b` (`Pushout`), `V2` named `structure`s, and `V2` `section`s; Risk `R9` lowered from Medium to Low.
+
 ### 2026-11-29 — Milestone `M10.4a` Concluded: `F6b` Homotopy Pushouts Core (`Pushout A B C f g`)
 
 - **What landed across Layers 1–6 (zero Mathlib, zero dependent syntax casts, strictly `[propext, Quot.sound]`):**

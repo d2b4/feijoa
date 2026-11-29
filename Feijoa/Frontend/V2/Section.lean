@@ -98,9 +98,14 @@ mutual
         v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c
     | .coeId _ a b c _ _ d | .quotTrunc a b c d _ _ =>
         v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c || v2ExprMentionsLvl u d
-    | .glueTm _ a b c d e =>
+    | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
         v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c ||
         v2ExprMentionsLvl u d || v2ExprMentionsLvl u e
+    | .glueP f? g? c _ =>
+        v2OptMentionsLvl u f? || v2OptMentionsLvl u g? || v2ExprMentionsLvl u c
+    | .coePushout _ a b c f g _ _ e =>
+        v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c ||
+        v2ExprMentionsLvl u f || v2ExprMentionsLvl u g || v2ExprMentionsLvl u e
     | .emptyRec m? t => v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u t
     | .boolRec m? t u0 u1 =>
         v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u t || v2ExprMentionsLvl u u0 || v2ExprMentionsLvl u u1
@@ -123,6 +128,9 @@ mutual
     | .quotRec m? _ f eq tr sc =>
         v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u f || v2ExprMentionsLvl u eq ||
         v2ExprMentionsLvl u tr || v2ExprMentionsLvl u sc
+    | .pushoutRec m? _ fl _ fr _ _ fg sc =>
+        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u fl || v2ExprMentionsLvl u fr ||
+        v2ExprMentionsLvl u fg || v2ExprMentionsLvl u sc
     | .letIn _ ty? e body =>
         v2OptMentionsLvl u ty? || v2ExprMentionsLvl u e || v2ExprMentionsLvl u body
     | .matchExpr sc m? brs =>

@@ -40,6 +40,7 @@ inductive V2Leaf where
 /-- Unary pass-through `V1` type/term constructors. -/
 inductive V2UnOp where
   | el | lift | list | cList | susp | cSusp | trunc | cTrunc | inTrunc | quotIn
+  | inlP | inrP
   | succ | inl | inr | fst | snd
   | papp (r : SDim)
   | merid (r : SDim)
@@ -104,6 +105,9 @@ mutual
     | cQuot (a : V2Expr) (x y : Name) (r : V2Expr)
     | quotEq (a0 a1 rel : V2Expr) (r : SDim)
     | quotTrunc (x y p q : V2Expr) (r s : SDim)
+    | pushout (A B C f g : V2Expr)
+    | cPushout (a b c f g : V2Expr)
+    | glueP (f? g? : Option V2Expr) (c : V2Expr) (r : SDim)
     | arrow (A B : V2Expr)
     | prod (A B : V2Expr)
     | path (A a0 a1 : V2Expr)
@@ -125,6 +129,7 @@ mutual
     | coeTrunc (i : Name) (A : V2Expr) (r r' : SDim) (b : V2Expr)
     | coeId (i : Name) (A a0 a1 : V2Expr) (r r' : SDim) (b : V2Expr)
     | coeQuot (i : Name) (A : V2Expr) (x y : Name) (R : V2Expr) (r r' : SDim) (b : V2Expr)
+    | coePushout (i : Name) (A B C f g : V2Expr) (r r' : SDim) (b : V2Expr)
     | hcom (A : V2Expr) (r r' : SDim) (φ : SCof) (j : Name) (t b : V2Expr)
     -- Core eliminators (motive optional in V2)
     | emptyRec (motive? : Option (Name × V2Expr)) (t : V2Expr)
@@ -137,6 +142,8 @@ mutual
     | truncRec (motive? : Option (Name × V2Expr)) (a : Name) (f sq sc : V2Expr)
     | idRec (y p : Name) (C A a0 d e : V2Expr)
     | quotRec (motive? : Option (Name × V2Expr)) (a : Name) (f eq tr sc : V2Expr)
+    | pushoutRec (motive? : Option (Name × V2Expr)) (a : Name) (fl : V2Expr) (b : Name) (fr : V2Expr)
+        (c i : Name) (fg sc : V2Expr)
     -- Ergonomic V2 term forms
     | proj (e : V2Expr) (field : Name) -- `.field` projection on a structure expression (`M10.3`)
     | letIn (x : Name) (ty? : Option V2Expr) (e body : V2Expr)
@@ -277,8 +284,15 @@ mutual
     | .quot a _ _ b | .cQuot a _ _ b => a.hasNamedHole || b.hasNamedHole
     | .coeId _ a b c _ _ d | .quotTrunc a b c d _ _ =>
         a.hasNamedHole || b.hasNamedHole || c.hasNamedHole || d.hasNamedHole
-    | .glueTm _ a b c d e | .idRec _ _ a b c d e =>
+    | .glueTm _ a b c d e | .idRec _ _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
         a.hasNamedHole || b.hasNamedHole || c.hasNamedHole || d.hasNamedHole || e.hasNamedHole
+    | .glueP f? g? c _ =>
+        (match f? with | none => false | some f => f.hasNamedHole) ||
+        (match g? with | none => false | some g => g.hasNamedHole) ||
+        c.hasNamedHole
+    | .coePushout _ a b c f g _ _ d =>
+        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole ||
+        f.hasNamedHole || g.hasNamedHole || d.hasNamedHole
     | .lam _ a? b => (match a? with | none => false | some a => a.hasNamedHole) || b.hasNamedHole
     | .emptyRec m? t =>
         (match m? with | none => false | some (_, c) => c.hasNamedHole) || t.hasNamedHole
@@ -306,6 +320,9 @@ mutual
     | .quotRec m? _ f eq tr sc =>
         (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
         f.hasNamedHole || eq.hasNamedHole || tr.hasNamedHole || sc.hasNamedHole
+    | .pushoutRec m? _ fl _ fr _ _ fg sc =>
+        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
+        fl.hasNamedHole || fr.hasNamedHole || fg.hasNamedHole || sc.hasNamedHole
     | .letIn _ ty? e body =>
         (match ty? with | none => false | some ty => ty.hasNamedHole) ||
         e.hasNamedHole || body.hasNamedHole
@@ -350,8 +367,13 @@ mutual
         v2VarFree v a || v2VarFree v b || v2VarFree v c || v2VarFree v d
     | .coeQuot _ A x y R _ _ b =>
         v2VarFree v A || (!nameEq v x && !nameEq v y && v2VarFree v R) || v2VarFree v b
-    | .glueTm _ a b c d e =>
+    | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
         v2VarFree v a || v2VarFree v b || v2VarFree v c || v2VarFree v d || v2VarFree v e
+    | .glueP f? g? c _ =>
+        v2OptVarFree v f? || v2OptVarFree v g? || v2VarFree v c
+    | .coePushout _ a b c f g _ _ d =>
+        v2VarFree v a || v2VarFree v b || v2VarFree v c ||
+        v2VarFree v f || v2VarFree v g || v2VarFree v d
     | .emptyRec m? t => v2MotiveVarFree v m? || v2VarFree v t
     | .boolRec m? t u0 u1 => v2MotiveVarFree v m? || v2VarFree v t || v2VarFree v u0 || v2VarFree v u1
     | .natRec m? z k r s t =>
@@ -373,6 +395,9 @@ mutual
     | .quotRec m? a f eq tr sc =>
         v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v f) ||
         v2VarFree v eq || v2VarFree v tr || v2VarFree v sc
+    | .pushoutRec m? a fl b fr c _ fg sc =>
+        v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v fl) ||
+        (!nameEq v b && v2VarFree v fr) || (!nameEq v c && v2VarFree v fg) || v2VarFree v sc
     | .letIn x ty? e body => v2OptVarFree v ty? || v2VarFree v e || (!nameEq v x && v2VarFree v body)
     | .matchExpr sc m? brs => v2VarFree v sc || v2MotiveVarFree v m? || v2BranchesVarFree v brs
 

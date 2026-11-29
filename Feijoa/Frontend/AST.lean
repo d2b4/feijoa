@@ -126,6 +126,14 @@ inductive SExpr where
   | quotTrunc (x y p q : SExpr) (r s : SDim)
   | quotRec (x : Name) (C : SExpr) (a : Name) (f eq tr scrut : SExpr)
   | coeQuot (i : Name) (A : SExpr) (x y : Name) (R : SExpr) (r r' : SDim) (b : SExpr)
+  | pushout (A B C f g : SExpr)
+  | cPushout (a b c f g : SExpr)
+  | inlP (a : SExpr)
+  | inrP (b : SExpr)
+  | glueP (f g c : SExpr) (r : SDim)
+  | pushoutRec (x : Name) (M : SExpr) (a : Name) (fl : SExpr) (b : Name) (fr : SExpr)
+      (c i : Name) (fg scrut : SExpr)
+  | coePushout (i : Name) (A B C f g : SExpr) (r r' : SDim) (b : SExpr)
   deriving DecidableEq, Repr
 
 /-- Helper building `.var x lvls` or `.qvar mod x lvls` from a first segment and dot-separated tail. -/

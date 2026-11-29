@@ -698,6 +698,54 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
       (ih_hQ (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case pushout =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hVar hIH => ?_
+    exact .pushout
+      (ih_hA (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hB (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hC (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hF (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hG (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case pushoutCode =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hVar hIH => ?_
+    exact .pushoutCode
+      (ih_hA (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hB (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hC (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hF (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hG (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case cPushout =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hVar hIH => ?_
+    exact .cPushout
+      (ih_hA (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hB (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hC (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hF (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hG (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case glueP =>
+    refine fun hr hF hG hC ih_hF ih_hG ih_hC => fun hVar hIH => ?_
+    exact .glueP hr
+      (ih_hF (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hG (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hC (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
   case arrow =>
     refine fun hA hB ih_hA ih_hB => fun hVar hIH => ?_
     exact .arrow
@@ -888,6 +936,21 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
         (lift_ih_congr_free2 (fun y hy => hIH y (by simp [sExprVarFree, hy]))))
       (ih_hB (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case coePushout =>
+    refine fun hr hr' hA hB hC hF hG hBb ih_hA ih_hB ih_hC ih_hF ih_hG ih_hBb => fun hVar hIH => ?_
+    exact .coePushout hr hr'
+      (ih_hA (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hB (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hC (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hF (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hG (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hBb (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
   case hcom =>
     refine fun hr hr' hφ hA hT hB ih_hA ih_hT ih_hB => fun hVar hIH => ?_
     exact .hcom hr hr' hφ
@@ -1015,6 +1078,22 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
       (ih_hTr (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hSc (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+  case pushoutRec =>
+    refine fun hM hFl hFr hFg hSc ih_hM ih_hFl ih_hFr ih_hFg ih_hSc => fun hVar hIH => ?_
+    exact .pushoutRec
+      (ih_hM (fun y hy => hVar y (by simp [sExprVarFree, hy]))
+        (fun y hy => hIH y (by simp [sExprVarFree, hy])))
+      (ih_hFl
+        (lift_var_congr_free (fun y hy => hVar y (by simp [sExprVarFree, hy])))
+        (lift_ih_congr_free (fun y hy => hIH y (by simp [sExprVarFree, hy]))))
+      (ih_hFr
+        (lift_var_congr_free (fun y hy => hVar y (by simp [sExprVarFree, hy])))
+        (lift_ih_congr_free (fun y hy => hIH y (by simp [sExprVarFree, hy]))))
+      (ih_hFg
+        (lift_var_congr_free (fun y hy => hVar y (by simp [sExprVarFree, hy])))
+        (lift_ih_congr_free (fun y hy => hIH y (by simp [sExprVarFree, hy]))))
       (ih_hSc (fun y hy => hVar y (by simp [sExprVarFree, hy]))
         (fun y hy => hIH y (by simp [sExprVarFree, hy])))
   case proj =>
@@ -1337,6 +1416,37 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
       (ih_hY (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hP (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hQ (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case pushout =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hDim => ?_
+    exact .pushout
+      (ih_hA (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hC (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hF (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hG (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case pushoutCode =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hDim => ?_
+    exact .pushoutCode
+      (ih_hA (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hC (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hF (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hG (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case cPushout =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hDim => ?_
+    exact .cPushout
+      (ih_hA (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hC (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hF (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hG (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case glueP =>
+    refine fun hr hF hG hC ih_hF ih_hG ih_hC => fun hDim => ?_
+    exact .glueP
+      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr j hj)
+      (ih_hF (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hG (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hC (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case arrow =>
     refine fun hA hB ih_hA ih_hB => fun hDim => ?_
     exact .arrow
@@ -1495,6 +1605,27 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
         simp only [sExprDimFree, Bool.or_eq_true, Bool.and_eq_true] at hj ⊢
         exact Or.inl (Or.inl (Or.inl ⟨hj.1, Or.inr hj.2⟩))))))
       (ih_hB (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case coePushout =>
+    refine fun hr hr' hA hB hC hF hG hBb ih_hA ih_hB ih_hC ih_hF ih_hG ih_hBb => fun hDim => ?_
+    exact .coePushout
+      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr j hj)
+      (fun j hj => by rw [← hDim j (by simp [sExprDimFree, hj])]; exact hr' j hj)
+      (ih_hA (lift_dim_congr_free (fun j hj => hDim j (by
+        simp only [sExprDimFree, Bool.or_eq_true, Bool.and_eq_true] at hj ⊢
+        exact Or.inl (Or.inl (Or.inl ⟨hj.1, Or.inl (Or.inl (Or.inl (Or.inl hj.2)))⟩))))))
+      (ih_hB (lift_dim_congr_free (fun j hj => hDim j (by
+        simp only [sExprDimFree, Bool.or_eq_true, Bool.and_eq_true] at hj ⊢
+        exact Or.inl (Or.inl (Or.inl ⟨hj.1, Or.inl (Or.inl (Or.inl (Or.inr hj.2)))⟩))))))
+      (ih_hC (lift_dim_congr_free (fun j hj => hDim j (by
+        simp only [sExprDimFree, Bool.or_eq_true, Bool.and_eq_true] at hj ⊢
+        exact Or.inl (Or.inl (Or.inl ⟨hj.1, Or.inl (Or.inl (Or.inr hj.2))⟩))))))
+      (ih_hF (lift_dim_congr_free (fun j hj => hDim j (by
+        simp only [sExprDimFree, Bool.or_eq_true, Bool.and_eq_true] at hj ⊢
+        exact Or.inl (Or.inl (Or.inl ⟨hj.1, Or.inl (Or.inr hj.2)⟩))))))
+      (ih_hG (lift_dim_congr_free (fun j hj => hDim j (by
+        simp only [sExprDimFree, Bool.or_eq_true, Bool.and_eq_true] at hj ⊢
+        exact Or.inl (Or.inl (Or.inl ⟨hj.1, Or.inr hj.2⟩))))))
+      (ih_hBb (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case hcom =>
     refine fun hr hr' hφ hA hT hB ih_hA ih_hT ih_hB => fun hDim => ?_
     exact .hcom
@@ -1574,6 +1705,14 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
       (ih_hF (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hEq (fun j hj => hDim j (by simp [sExprDimFree, hj])))
       (ih_hTr (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hSc (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+  case pushoutRec =>
+    refine fun hM hFl hFr hFg hSc ih_hM ih_hFl ih_hFr ih_hFg ih_hSc => fun hDim => ?_
+    exact .pushoutRec
+      (ih_hM (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hFl (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hFr (fun j hj => hDim j (by simp [sExprDimFree, hj])))
+      (ih_hFg (lift_dim_congr_free (fun j hj => hDim j (by simp [sExprDimFree, hj]))))
       (ih_hSc (fun j hj => hDim j (by simp [sExprDimFree, hj])))
   case proj =>
     refine fun hRes hChain hE ih_hE => fun hDim => ?_

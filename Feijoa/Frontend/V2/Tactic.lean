@@ -110,6 +110,17 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (x', n1) := go x; let (y', n2) := go y
             let (p', n3) := go p; let (q', n4) := go q
             (.quotTrunc x' y' p' q' r s, n1 + n2 + n3 + n4)
+        | .pushout A B C f g =>
+            let (A', n1) := go A; let (B', n2) := go B; let (C', n3) := go C
+            let (f', n4) := go f; let (g', n5) := go g
+            (.pushout A' B' C' f' g', n1 + n2 + n3 + n4 + n5)
+        | .cPushout a b c f g =>
+            let (a', n1) := go a; let (b', n2) := go b; let (c', n3) := go c
+            let (f', n4) := go f; let (g', n5) := go g
+            (.cPushout a' b' c' f' g', n1 + n2 + n3 + n4 + n5)
+        | .glueP f g c r =>
+            let (f', n1) := go f; let (g', n2) := go g; let (c', n3) := go c
+            (.glueP f' g' c' r, n1 + n2 + n3)
         | .split φ a ψ b =>
             let (a', n1) := go a
             let (b', n2) := go b
@@ -160,6 +171,14 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (R', n2) := replaceSubtermAux fuel (dDepth + 1) (tDepth + 2) needle repl R
             let (b', n3) := go b
             (.coeQuot i A' x y R' r r' b', n1 + n2 + n3)
+        | .coePushout i A B C f g r r' b =>
+            let (A', n1) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl A
+            let (B', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl B
+            let (C', n3) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl C
+            let (f', n4) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl f
+            let (g', n5) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl g
+            let (b', n6) := go b
+            (.coePushout i A' B' C' f' g' r r' b', n1 + n2 + n3 + n4 + n5 + n6)
         | .hcom A r r' φ j u b =>
             let (A', n1) := go A
             let (u', n2) := replaceSubtermAux fuel (dDepth + 1) tDepth needle repl u
@@ -220,6 +239,13 @@ def replaceSubtermAux (fuel : Nat) (dDepth tDepth : Nat) (needle repl : ETm) (t 
             let (f', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl f
             let (eq', n3) := go eq; let (tr', n4) := go tr; let (sc', n5) := go sc
             (.quotRec x C' a f' eq' tr' sc', n1 + n2 + n3 + n4 + n5)
+        | .pushoutRec x M a fl b fr c i fg sc =>
+            let (M', n1) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl M
+            let (fl', n2) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl fl
+            let (fr', n3) := replaceSubtermAux fuel dDepth (tDepth + 1) needle repl fr
+            let (fg', n4) := replaceSubtermAux fuel (dDepth + 1) (tDepth + 1) needle repl fg
+            let (sc', n5) := go sc
+            (.pushoutRec x M' a fl' b fr' c i fg' sc', n1 + n2 + n3 + n4 + n5)
         | .emeta id ds ts =>
             let rec goList : List ETm → List ETm × Nat
               | [] => ([], 0)
@@ -569,6 +595,20 @@ def runOneTactic
               let (st3, mtr, gtr) :=
                 mkChildGoal ctx st2 g.dctx g.Φ g.lctx (eQuotSetTy A R C)
               .ok (solveMetaEntry st3 g.metaId (.quotRec mVar C aNm mf meq mtr (.lvar idx)), [gf, geq, gtr])
+          | .pushout A B C0 f gP =>
+              let aNm : Name := ['a']
+              let bNm : Name := ['b']
+              let cNm : Name := ['c']
+              let iNm : Name := ['i']
+              let (st1, mfl, gfl) :=
+                mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eInlPSub C)
+              let (st2, mfr, gfr) :=
+                mkChildGoal ctx st1 g.dctx g.Φ ({ name := bNm, ty := B } :: g.lctx) (eInrPSub C)
+              let glueCtx := { name := cNm, ty := C0.dshift 0 1 } :: dshiftGoalLctx g.lctx
+              let (st3, mfg, gfg) :=
+                mkChildGoal ctx st2 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) glueCtx (eGluePSub f gP C)
+              .ok (solveMetaEntry st3 g.metaId
+                (.pushoutRec mVar C aNm mfl bNm mfr cNm iNm mfg (.lvar idx)), [gfl, gfr, gfg])
           | _ => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
   | .rewrite rev pExpr =>
       let (st1, p', pTy) ← elabTermFn g.dctx g.Φ g.lctx st pExpr none

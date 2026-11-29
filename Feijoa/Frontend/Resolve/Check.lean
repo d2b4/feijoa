@@ -248,6 +248,14 @@ mutual
         cases h with
         | inl h1 => exact elabTy_deps_lt hB hA dep h1
         | inr h2 => exact elabTy_deps_lt hB hR dep h2
+    | _, _, _, _, .pushout hA hBB hC hf hg, dep, h => by
+        simp only [tyDeps, List.mem_append] at h
+        rcases h with (((h1 | h2) | h3) | h4) | h5
+        · exact elabTy_deps_lt hB hA dep h1
+        · exact elabTy_deps_lt hB hBB dep h2
+        · exact elabTy_deps_lt hB hC dep h3
+        · exact elabTm_deps_lt hB hf dep h4
+        · exact elabTm_deps_lt hB hg dep h5
 
   private theorem elabTm_deps_lt {syms : List SymEntry} {curMod : ModName}
       {impMods : List ModName} {lctx : List Name} {bound : Nat}
@@ -503,6 +511,39 @@ mutual
         · exact elabTy_deps_lt hB hA dep h1
         · exact elabTy_deps_lt hB hR dep h2
         · exact elabTm_deps_lt hB hb dep h3
+    | _, _, _, _, .cPushout ha hb hc hf hg, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (((h1 | h2) | h3) | h4) | h5
+        · exact elabTm_deps_lt hB ha dep h1
+        · exact elabTm_deps_lt hB hb dep h2
+        · exact elabTm_deps_lt hB hc dep h3
+        · exact elabTm_deps_lt hB hf dep h4
+        · exact elabTm_deps_lt hB hg dep h5
+    | _, _, _, _, .inlP ha, dep, h => elabTm_deps_lt hB ha dep h
+    | _, _, _, _, .inrP hb, dep, h => elabTm_deps_lt hB hb dep h
+    | _, _, _, _, .glueP hf hg hc _, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (h1 | h2) | h3
+        · exact elabTm_deps_lt hB hf dep h1
+        · exact elabTm_deps_lt hB hg dep h2
+        · exact elabTm_deps_lt hB hc dep h3
+    | _, _, _, _, .pushoutRec hM hfl hfr hfg hx, dep, h => by
+        simp only [tmDeps, List.mem_append] at h
+        rcases h with (((h1 | h2) | h3) | h4) | h5
+        · exact elabTy_deps_lt hB hM dep h1
+        · exact elabTm_deps_lt hB hfl dep h2
+        · exact elabTm_deps_lt hB hfr dep h3
+        · exact elabTm_deps_lt hB hfg dep h4
+        · exact elabTm_deps_lt hB hx dep h5
+    | _, _, _, _, .coePushout hA hBB hC hf hg _ _ hb, dep, h => by
+        simp only [tmDeps, tyDeps, List.mem_append] at h
+        rcases h with ((((h1 | h2) | h3) | h4) | h5) | h6
+        · exact elabTy_deps_lt hB hA dep h1
+        · exact elabTy_deps_lt hB hBB dep h2
+        · exact elabTy_deps_lt hB hC dep h3
+        · exact elabTm_deps_lt hB hf dep h4
+        · exact elabTm_deps_lt hB hg dep h5
+        · exact elabTm_deps_lt hB hb dep h6
 end
 
 private theorem elabDecl_deps_lt {syms : List SymEntry} {curMod : ModName}

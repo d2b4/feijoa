@@ -104,6 +104,13 @@ mutual
         ElabTy syms curMod impMods lctx dctx tctx sA A →
         ElabTy syms curMod impMods lctx dctx (y :: x :: tctx) sR R →
         ElabTy syms curMod impMods lctx dctx tctx (.quot sA x y sR) (.quot A R)
+    | pushout {dctx tctx sA sB sC sf sg A B C f g} :
+        ElabTy syms curMod impMods lctx dctx tctx sA A →
+        ElabTy syms curMod impMods lctx dctx tctx sB B →
+        ElabTy syms curMod impMods lctx dctx tctx sC C →
+        ElabTm syms curMod impMods lctx dctx tctx sf f →
+        ElabTm syms curMod impMods lctx dctx tctx sg g →
+        ElabTy syms curMod impMods lctx dctx tctx (.pushout sA sB sC sf sg) (.pushout A B C f g)
 
   /-- Declarative `V1` surface-to-core term elaboration relation. -/
   inductive ElabTm (syms : List SymEntry) (curMod : ModName) (impMods : List ModName)
@@ -415,6 +422,44 @@ mutual
         ElabDim dctx sr' r' →
         ElabTm syms curMod impMods lctx dctx tctx sb b →
         ElabTm syms curMod impMods lctx dctx tctx (.coeQuot i sA x y sR sr sr' sb) (.coeQuot A R r r' b)
+    | cPushout {dctx tctx sa sb sc sf sg a b c f g} :
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx sc c →
+        ElabTm syms curMod impMods lctx dctx tctx sf f →
+        ElabTm syms curMod impMods lctx dctx tctx sg g →
+        ElabTm syms curMod impMods lctx dctx tctx (.cPushout sa sb sc sf sg) (.cPushout a b c f g)
+    | inlP {dctx tctx sa a} :
+        ElabTm syms curMod impMods lctx dctx tctx sa a →
+        ElabTm syms curMod impMods lctx dctx tctx (.inlP sa) (.inlP a)
+    | inrP {dctx tctx sb b} :
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx (.inrP sb) (.inrP b)
+    | glueP {dctx tctx sf sg sc sr f g c r} :
+        ElabTm syms curMod impMods lctx dctx tctx sf f →
+        ElabTm syms curMod impMods lctx dctx tctx sg g →
+        ElabTm syms curMod impMods lctx dctx tctx sc c →
+        ElabDim dctx sr r →
+        ElabTm syms curMod impMods lctx dctx tctx (.glueP sf sg sc sr) (.glueP f g c r)
+    | pushoutRec {dctx tctx x sM a sfl b sfr c i sfg sx M fl fr fg x'} :
+        ElabTy syms curMod impMods lctx dctx (x :: tctx) sM M →
+        ElabTm syms curMod impMods lctx dctx (a :: tctx) sfl fl →
+        ElabTm syms curMod impMods lctx dctx (b :: tctx) sfr fr →
+        ElabTm syms curMod impMods lctx (i :: dctx) (c :: tctx) sfg fg →
+        ElabTm syms curMod impMods lctx dctx tctx sx x' →
+        ElabTm syms curMod impMods lctx dctx tctx
+          (.pushoutRec x sM a sfl b sfr c i sfg sx) (.pushoutRec M fl fr fg x')
+    | coePushout {dctx tctx i sA sB sC sf sg sr sr' sb A B C f g r r' b} :
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sA A →
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sB B →
+        ElabTy syms curMod impMods lctx (i :: dctx) tctx sC C →
+        ElabTm syms curMod impMods lctx (i :: dctx) tctx sf f →
+        ElabTm syms curMod impMods lctx (i :: dctx) tctx sg g →
+        ElabDim dctx sr r →
+        ElabDim dctx sr' r' →
+        ElabTm syms curMod impMods lctx dctx tctx sb b →
+        ElabTm syms curMod impMods lctx dctx tctx
+          (.coePushout i sA sB sC sf sg sr sr' sb) (.coePushout A B C f g r r' b)
 end
 
 /-- Declarative faithfulness of top-level declaration elaboration: binds the
@@ -655,6 +700,13 @@ mutual
         let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
         let R ← elabTy syms curMod impMods lctx sp dctx (y :: x :: tctx) sR
         .ok (.quot A R)
+    | .pushout sA sB sC sf sg => do
+        let A ← elabTy syms curMod impMods lctx sp dctx tctx sA
+        let B ← elabTy syms curMod impMods lctx sp dctx tctx sB
+        let C ← elabTy syms curMod impMods lctx sp dctx tctx sC
+        let f ← elabTm syms curMod impMods lctx sp dctx tctx sf
+        let g ← elabTm syms curMod impMods lctx sp dctx tctx sg
+        .ok (.pushout A B C f g)
     | _ => .error (.expectedType sp)
 
   /-- Structurally recursive `V1` term elaborator. -/
@@ -964,6 +1016,42 @@ mutual
         let r' ← elabDim dctx sp sr'
         let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
         .ok (.coeQuot A R r r' b)
+    | .cPushout sa sb sc sf sg => do
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
+        let c ← elabTm syms curMod impMods lctx sp dctx tctx sc
+        let f ← elabTm syms curMod impMods lctx sp dctx tctx sf
+        let g ← elabTm syms curMod impMods lctx sp dctx tctx sg
+        .ok (.cPushout a b c f g)
+    | .inlP sa => do
+        let a ← elabTm syms curMod impMods lctx sp dctx tctx sa
+        .ok (.inlP a)
+    | .inrP sb => do
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
+        .ok (.inrP b)
+    | .glueP sf sg sc sr => do
+        let f ← elabTm syms curMod impMods lctx sp dctx tctx sf
+        let g ← elabTm syms curMod impMods lctx sp dctx tctx sg
+        let c ← elabTm syms curMod impMods lctx sp dctx tctx sc
+        let r ← elabDim dctx sp sr
+        .ok (.glueP f g c r)
+    | .pushoutRec x sM a sfl b sfr c i sfg sx => do
+        let M ← elabTy syms curMod impMods lctx sp dctx (x :: tctx) sM
+        let fl ← elabTm syms curMod impMods lctx sp dctx (a :: tctx) sfl
+        let fr ← elabTm syms curMod impMods lctx sp dctx (b :: tctx) sfr
+        let fg ← elabTm syms curMod impMods lctx sp (i :: dctx) (c :: tctx) sfg
+        let x' ← elabTm syms curMod impMods lctx sp dctx tctx sx
+        .ok (.pushoutRec M fl fr fg x')
+    | .coePushout i sA sB sC sf sg sr sr' sb => do
+        let A ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sA
+        let B ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sB
+        let C ← elabTy syms curMod impMods lctx sp (i :: dctx) tctx sC
+        let f ← elabTm syms curMod impMods lctx sp (i :: dctx) tctx sf
+        let g ← elabTm syms curMod impMods lctx sp (i :: dctx) tctx sg
+        let r ← elabDim dctx sp sr
+        let r' ← elabDim dctx sp sr'
+        let b ← elabTm syms curMod impMods lctx sp dctx tctx sb
+        .ok (.coePushout A B C f g r r' b)
     | _ => .error (.expectedTerm sp)
 end
 
@@ -1049,6 +1137,16 @@ mutual
         obtain ⟨R, hR, h2⟩ := except_bind_ok h1
         injection h2 with hE; subst hE
         exact .quot (elabTy_sound hA) (elabTy_sound hR)
+    | .pushout sA sB sC sf sg, _, h => by
+        simp only [elabTy] at h
+        obtain ⟨A, hA, h1⟩ := except_bind_ok h
+        obtain ⟨B, hB, h2⟩ := except_bind_ok h1
+        obtain ⟨C, hC, h3⟩ := except_bind_ok h2
+        obtain ⟨f, hF, h4⟩ := except_bind_ok h3
+        obtain ⟨g, hG, h5⟩ := except_bind_ok h4
+        injection h5 with hE; subst hE
+        exact .pushout (elabTy_sound hA) (elabTy_sound hB) (elabTy_sound hC)
+          (elabTm_sound hF) (elabTm_sound hG)
     | .var _ _, _, h | .qvar _ _ _, _, h | .emptyRec _ _ _, _, h | .tt, _, h
     | .true, _, h | .false, _, h | .boolRec _ _ _ _ _, _, h | .zero, _, h | .natLit _, _, h
     | .succ _, _, h | .natRec _ _ _ _ _ _ _, _, h | .inl _, _, h | .inr _, _, h
@@ -1071,7 +1169,9 @@ mutual
     | .idRec _ _ _ _ _ _ _, _, h | .coeId _ _ _ _ _ _ _, _, h
     | .cQuot _ _ _ _, _, h | .quotIn _, _, h | .quotEq _ _ _ _, _, h
     | .quotTrunc _ _ _ _ _ _, _, h | .quotRec _ _ _ _ _ _ _, _, h
-    | .coeQuot _ _ _ _ _ _ _ _, _, h => by
+    | .coeQuot _ _ _ _ _ _ _ _, _, h
+    | .cPushout _ _ _ _ _, _, h | .inlP _, _, h | .inrP _, _, h | .glueP _ _ _ _, _, h
+    | .pushoutRec _ _ _ _ _ _ _ _ _ _, _, h | .coePushout _ _ _ _ _ _ _ _ _, _, h => by
         simp [elabTy] at h
 
   theorem elabTm_sound {syms : List SymEntry} {curMod : ModName} {impMods : List ModName}
@@ -1517,10 +1617,63 @@ mutual
         injection h5 with ht; subst ht
         exact .coeQuot (elabTy_sound hA) (elabTy_sound hR)
           (elabDim_sound hDimR) (elabDim_sound hDimR') (elabTm_sound hB)
+    | .cPushout sa sb sc sf sg, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨a, hA, h1⟩ := except_bind_ok h
+        obtain ⟨b, hB, h2⟩ := except_bind_ok h1
+        obtain ⟨c, hC, h3⟩ := except_bind_ok h2
+        obtain ⟨f, hF, h4⟩ := except_bind_ok h3
+        obtain ⟨g, hG, h5⟩ := except_bind_ok h4
+        injection h5 with ht; subst ht
+        exact .cPushout (elabTm_sound hA) (elabTm_sound hB) (elabTm_sound hC)
+          (elabTm_sound hF) (elabTm_sound hG)
+    | .inlP sa, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨a, hA, h1⟩ := except_bind_ok h
+        injection h1 with ht; subst ht
+        exact .inlP (elabTm_sound hA)
+    | .inrP sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨b, hB, h1⟩ := except_bind_ok h
+        injection h1 with ht; subst ht
+        exact .inrP (elabTm_sound hB)
+    | .glueP sf sg sc sr, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨f, hF, h1⟩ := except_bind_ok h
+        obtain ⟨g, hG, h2⟩ := except_bind_ok h1
+        obtain ⟨c, hC, h3⟩ := except_bind_ok h2
+        obtain ⟨r, hR, h4⟩ := except_bind_ok h3
+        injection h4 with ht; subst ht
+        exact .glueP (elabTm_sound hF) (elabTm_sound hG) (elabTm_sound hC) (elabDim_sound hR)
+    | .pushoutRec x sM a sfl b sfr c i sfg sx, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨M, hM, h1⟩ := except_bind_ok h
+        obtain ⟨fl, hFl, h2⟩ := except_bind_ok h1
+        obtain ⟨fr, hFr, h3⟩ := except_bind_ok h2
+        obtain ⟨fg, hFg, h4⟩ := except_bind_ok h3
+        obtain ⟨x', hX, h5⟩ := except_bind_ok h4
+        injection h5 with ht; subst ht
+        exact .pushoutRec (elabTy_sound hM) (elabTm_sound hFl) (elabTm_sound hFr)
+          (elabTm_sound hFg) (elabTm_sound hX)
+    | .coePushout i sA sB sC sf sg sr sr' sb, _, h => by
+        simp only [elabTm] at h
+        obtain ⟨A, hA, h1⟩ := except_bind_ok h
+        obtain ⟨B, hB, h2⟩ := except_bind_ok h1
+        obtain ⟨C, hC, h3⟩ := except_bind_ok h2
+        obtain ⟨f, hF, h4⟩ := except_bind_ok h3
+        obtain ⟨g, hG, h5⟩ := except_bind_ok h4
+        obtain ⟨r, hDimR, h6⟩ := except_bind_ok h5
+        obtain ⟨r', hDimR', h7⟩ := except_bind_ok h6
+        obtain ⟨b, hBb, h8⟩ := except_bind_ok h7
+        injection h8 with ht; subst ht
+        exact .coePushout (elabTy_sound hA) (elabTy_sound hB) (elabTy_sound hC)
+          (elabTm_sound hF) (elabTm_sound hG)
+          (elabDim_sound hDimR) (elabDim_sound hDimR') (elabTm_sound hBb)
     | .empty, _, h | .unit, _, h | .bool, _, h | .nat, _, h
     | .sum _ _, _, h | .pi _ _ _, _, h | .sigma _ _ _, _, h | .pathP _ _ _ _, _, h
     | .u _, _, h | .el _, _, h | .glue _ _ _ _, _, h | .list _, _, h | .s1, _, h
-    | .susp _, _, h | .trunc _, _, h | .id _ _ _, _, h | .quot _ _ _ _, _, h => by
+    | .susp _, _, h | .trunc _, _, h | .id _ _ _, _, h | .quot _ _ _ _, _, h
+    | .pushout _ _ _ _ _, _, h => by
         simp [elabTm] at h
 end
 

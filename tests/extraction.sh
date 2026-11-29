@@ -1044,8 +1044,8 @@ with open(sys.argv[3]) as f:
 assert du["status"] == "error" and du["stage"] == "elab" and du["code"] == "REWRITE_MOTIVE_ILL_TYPED", du
 PY
 
-echo "  -> Testing flagship examples/v2/ + lib/Foundations library (11 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id & Set Quotients), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
-for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj examples/v2/Quotient.fj; do
+echo "  -> Testing flagship examples/v2/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
+for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj examples/v2/Quotient.fj examples/v2/Pushout.fj; do
   "$feijoa_bin" check --root lib --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
 import json, sys
@@ -1141,6 +1141,18 @@ if sys.argv[2].endswith("Quotient.fj"):
     assert "V2.Quotient.zQuotEquivInt" in names and "V2.Quotient.zQuot_effective" in names, names
     assert "V2.Quotient.zQuot_zero_ne_one" in names, names
     assert "V2.Quotient.certQuotParity" in names and "V2.Quotient.certZQuotDiff" in names, names
+if sys.argv[2].endswith("Pushout.fj"):
+    names = {decl["name"] for decl in d["declarations"]}
+    assert d["modules"] == ["Foundations.Prelude", "V2.Pushouts"], d["modules"]
+    assert "V2.Pushouts.PushoutTy" in names and "V2.Pushouts.pushoutRecNondep" in names, names
+    assert "V2.Pushouts.gluePath_forms_eq" in names and "V2.Pushouts.pushoutSwap" in names, names
+    assert "V2.Pushouts.pushoutToUnit_tac" in names and "V2.Pushouts.coePushoutDisj_inl_true" in names, names
+    assert "V2.Pushouts.Join" in names and "V2.Pushouts.Wedge" in names and "V2.Pushouts.Cofib" in names, names
+    assert "V2.Pushouts.S3" in names and "V2.Pushouts.s3Glue" in names, names
+    assert "V2.Pushouts.pushoutEmptyEquivSum" in names and "V2.Pushouts.suspEquivPushout" in names, names
+    assert "V2.Pushouts.uaSuspPushout" in names and "V2.Pushouts.s1PushoutEquiv" in names, names
+    assert "V2.Pushouts.uaS1Pushout" in names and "V2.Pushouts.certPushoutBit" in names, names
+    assert "V2.Pushouts.certPushoutBit_spec" in names and "V2.Pushouts.openPushoutBit" in names, names
 PY
   # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
   set +e
@@ -1153,7 +1165,7 @@ PY
   fi
 done
 
-# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 11 `examples/v2/` modules
+# Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 12 `examples/v2/` modules
 mkdir -p "$scratch/v2_emitted"
 run_cmds_parallel \
   "'$feijoa_bin' check --root lib --emit-v1 lib/Foundations/Prelude.fj > '$scratch/v2_emitted/Prelude.fj'" \
@@ -1166,7 +1178,8 @@ run_cmds_parallel \
   "'$feijoa_bin' check --root lib --emit-v1 lib/Foundations/Equiv.fj > '$scratch/v2_emitted/Equiv.fj'" \
   "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Hedberg.fj > '$scratch/v2_emitted/Hedberg.fj'" \
   "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Hopf.fj > '$scratch/v2_emitted/Hopf.fj'" \
-  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Quotient.fj > '$scratch/v2_emitted/Quotient.fj'"
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Quotient.fj > '$scratch/v2_emitted/Quotient.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Pushout.fj > '$scratch/v2_emitted/Pushout.fj'"
 run_cmds_parallel \
   "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/NatList.fj' > /dev/null" \
   "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/LoopSpace.fj' > /dev/null" \
@@ -1177,7 +1190,8 @@ run_cmds_parallel \
   "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Equiv.fj' > /dev/null" \
   "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Hedberg.fj' > /dev/null" \
   "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Hopf.fj' > /dev/null" \
-  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Quotient.fj' > /dev/null"
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Quotient.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Pushout.fj' > /dev/null"
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
 run_cmds_parallel \
@@ -1198,7 +1212,8 @@ run_cmds_parallel \
   "'$feijoa_bin' extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output '$scratch/VerifyV2DecEqListNat.lean'" \
   "'$feijoa_bin' extract --root lib --verify examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output '$scratch/VerifyV2HopfWind.lean'" \
   "'$feijoa_bin' extract --root lib --verify examples/v2/Quotient.fj --entry V2.Quotient.certQuotParity --output '$scratch/VerifyV2QuotParity.lean'" \
-  "'$feijoa_bin' extract --root lib --verify examples/v2/Quotient.fj --entry V2.Quotient.certZQuotDiff --output '$scratch/VerifyV2ZQuotDiff.lean'"
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Quotient.fj --entry V2.Quotient.certZQuotDiff --output '$scratch/VerifyV2ZQuotDiff.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Pushout.fj --entry V2.Pushouts.certPushoutBit --output '$scratch/VerifyV2PushoutBit.lean'"
 
 verify_lean_parallel \
   "$scratch/VerifyV2CertAddComm.lean" \
@@ -1218,7 +1233,8 @@ verify_lean_parallel \
   "$scratch/VerifyV2DecEqListNat.lean" \
   "$scratch/VerifyV2HopfWind.lean" \
   "$scratch/VerifyV2QuotParity.lean" \
-  "$scratch/VerifyV2ZQuotDiff.lean"
+  "$scratch/VerifyV2ZQuotDiff.lean" \
+  "$scratch/VerifyV2PushoutBit.lean"
 
 run_cmds_parallel \
   "'$feijoa_bin' extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAddComm --output '$scratch/V2CertAddComm.lean'" \
@@ -1240,7 +1256,8 @@ run_cmds_parallel \
   "'$feijoa_bin' extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output '$scratch/V2DecEqListNat.lean'" \
   "'$feijoa_bin' extract --root lib examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output '$scratch/V2HopfWind.lean'" \
   "'$feijoa_bin' extract --root lib examples/v2/Quotient.fj --entry V2.Quotient.certQuotParity --output '$scratch/V2QuotParity.lean'" \
-  "'$feijoa_bin' extract --root lib examples/v2/Quotient.fj --entry V2.Quotient.certZQuotDiff --output '$scratch/V2ZQuotDiff.lean'"
+  "'$feijoa_bin' extract --root lib examples/v2/Quotient.fj --entry V2.Quotient.certZQuotDiff --output '$scratch/V2ZQuotDiff.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Pushout.fj --entry V2.Pushouts.certPushoutBit --output '$scratch/V2PushoutBit.lean'"
 
 compile_native_parallel "$scratch" \
   V2CertAddComm:V2CertAddComm.lean \
@@ -1262,7 +1279,8 @@ compile_native_parallel "$scratch" \
   V2DecEqListNat:V2DecEqListNat.lean \
   V2HopfWind:V2HopfWind.lean \
   V2QuotParity:V2QuotParity.lean \
-  V2ZQuotDiff:V2ZQuotDiff.lean
+  V2ZQuotDiff:V2ZQuotDiff.lean \
+  V2PushoutBit:V2PushoutBit.lean
 (
   cd "$scratch"
   out_add="$(./V2CertAddComm '[500000, 1]')"
@@ -1296,13 +1314,15 @@ compile_native_parallel "$scratch" \
   out_zd_0="$(./V2ZQuotDiff '[0, 0]')"
   out_zd_pos="$(./V2ZQuotDiff '[5, 2]')"
   out_zd_neg="$(./V2ZQuotDiff '[2, 7]')"
-  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" || "$out_id_add" != "500001" || "$out_id_not_t" != "false" || "$out_id_not_f" != "true" || "$out_cn_t" != "true" || "$out_cn_f" != "false" || "$out_dn_t" != "true" || "$out_dn_f" != "false" || "$out_dl_t" != "true" || "$out_dl_f" != "false" || "$out_hw" != '{"inl":1}' || "$out_qp_0" != "true" || "$out_qp_1" != "false" || "$out_qp_42" != "true" || "$out_zd_0" != "0" || "$out_zd_pos" != "3" || "$out_zd_neg" != "5" ]]; then
-    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift id_add=$out_id_add id_not=$out_id_not_t/$out_id_not_f cn=$out_cn_t/$out_cn_f dn=$out_dn_t/$out_dn_f dl=$out_dl_t/$out_dl_f hw=$out_hw qp=$out_qp_0/$out_qp_1/$out_qp_42 zd=$out_zd_0/$out_zd_pos/$out_zd_neg" >&2
+  out_pb_t="$(./V2PushoutBit '[true]')"
+  out_pb_f="$(./V2PushoutBit '[false]')"
+  if [[ "$out_add" != "500001" || "$out_app" != "[1,2,3,4,5]" || "$out_l2" != '{"inl":2}' || "$out_p3" != '{"inl":3}' || "$out_n2" != '{"inr":1}' || "$out_sb_t" != "true" || "$out_sb_f" != "false" || "$out_sn" != "true" || "$out_ss" != "false" || "$out_tb_t" != "true" || "$out_tb_f" != "false" || "$out_t2" != "2" || "$out_pua_t" != "false" || "$out_pua_f" != "true" || "$out_plift" != "500000" || "$out_id_add" != "500001" || "$out_id_not_t" != "false" || "$out_id_not_f" != "true" || "$out_cn_t" != "true" || "$out_cn_f" != "false" || "$out_dn_t" != "true" || "$out_dn_f" != "false" || "$out_dl_t" != "true" || "$out_dl_f" != "false" || "$out_hw" != '{"inl":1}' || "$out_qp_0" != "true" || "$out_qp_1" != "false" || "$out_qp_42" != "true" || "$out_zd_0" != "0" || "$out_zd_pos" != "3" || "$out_zd_neg" != "5" || "$out_pb_t" != "false" || "$out_pb_f" != "true" ]]; then
+    echo "ERROR: V2 native outputs mismatch: add=$out_add app=$out_app l2=$out_l2 p3=$out_p3 n2=$out_n2 sb=$out_sb_t/$out_sb_f sn=$out_sn ss=$out_ss tb=$out_tb_t/$out_tb_f t2=$out_t2 pua=$out_pua_t/$out_pua_f plift=$out_plift id_add=$out_id_add id_not=$out_id_not_t/$out_id_not_f cn=$out_cn_t/$out_cn_f dn=$out_dn_t/$out_dn_f dl=$out_dl_t/$out_dl_f hw=$out_hw qp=$out_qp_0/$out_qp_1/$out_qp_42 zd=$out_zd_0/$out_zd_pos/$out_zd_neg pb=$out_pb_t/$out_pb_f" >&2
     exit 1
   fi
 )
 
-# Negative extraction check: open `S1`, `Susp`, `Trunc`, `Id`, & `Quot` rejected with LIVE_CUBICAL_OP
+# Negative extraction check: open `S1`, `Susp`, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
 set +e
 "$feijoa_bin" extract --root lib --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
 rc_live=$?
@@ -1314,12 +1334,14 @@ rc_live_trunc=$?
 rc_live_id=$?
 "$feijoa_bin" extract --root lib --json examples/v2/Quotient.fj --entry V2.Quotient.openQuotParity --output "$scratch/unused5.lean" 2> "$scratch/v2_live_quot.json" > /dev/null
 rc_live_quot=$?
+"$feijoa_bin" extract --root lib --json examples/v2/Pushout.fj --entry V2.Pushouts.openPushoutBit --output "$scratch/unused6.lean" 2> "$scratch/v2_live_pushout.json" > /dev/null
+rc_live_pushout=$?
 set -e
-if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 || "$rc_live_trunc" -ne 1 || "$rc_live_id" -ne 1 || "$rc_live_quot" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for LIVE_CUBICAL_OP checks, got $rc_live / $rc_live_susp / $rc_live_trunc / $rc_live_id / $rc_live_quot" >&2
+if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 || "$rc_live_trunc" -ne 1 || "$rc_live_id" -ne 1 || "$rc_live_quot" -ne 1 || "$rc_live_pushout" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for LIVE_CUBICAL_OP checks, got $rc_live / $rc_live_susp / $rc_live_trunc / $rc_live_id / $rc_live_quot / $rc_live_pushout" >&2
   exit 1
 fi
-python3 - "$scratch/v2_live_s1.json" "$scratch/v2_live_susp.json" "$scratch/v2_live_trunc.json" "$scratch/v2_live_id.json" "$scratch/v2_live_quot.json" <<'PY'
+python3 - "$scratch/v2_live_s1.json" "$scratch/v2_live_susp.json" "$scratch/v2_live_trunc.json" "$scratch/v2_live_id.json" "$scratch/v2_live_quot.json" "$scratch/v2_live_pushout.json" <<'PY'
 import json, sys
 for p in sys.argv[1:]:
     with open(p) as f:
@@ -1327,7 +1349,24 @@ for p in sys.argv[1:]:
     assert d["status"] == "error" and d["stage"] == "extract" and d["code"] == "LIVE_CUBICAL_OP", (p, d)
 PY
 
-# Negative `M6.2` `Susp`, `M6.4` `Trunc` & `M10.2` `Quot` CLI diagnostics (`NOT_SUSP`, `NOT_TRUNC`, `NOT_QUOT` & `PATH_BOUNDARY_MISMATCH`)
+# Negative `M6.2` `Susp`, `M6.4` `Trunc`, `M10.2` `Quot` & `M10.4b` `Pushout` CLI diagnostics (`NOT_SUSP`, `NOT_TRUNC`, `NOT_QUOT`, `NOT_PUSHOUT` & `PATH_BOUNDARY_MISMATCH`)
+cat > "$scratch/BadNotPushout.fj" <<'FJ'
+module BadNotPushout
+def bad : Nat := inlP zero
+FJ
+set +e
+"$feijoa_bin" check --json "$scratch/BadNotPushout.fj" 2> "$scratch/bad_not_pushout.json" > /dev/null
+rc_not_pushout=$?
+set -e
+if [[ "$rc_not_pushout" -ne 1 ]]; then
+  echo "ERROR: expected exit 1 for BadNotPushout, got $rc_not_pushout" >&2
+  exit 1
+fi
+python3 - "$scratch/bad_not_pushout.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["status"] == "error" and d["stage"] == "elab" and d["code"] == "NOT_PUSHOUT", d
+PY
 cat > "$scratch/BadNotQuot.fj" <<'FJ'
 module BadNotQuot
 def bad : Nat := quotIn zero

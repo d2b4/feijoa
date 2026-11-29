@@ -1,0 +1,349 @@
+module V2.Pushouts
+
+import Foundations.Prelude
+
+-- ============================================================================
+-- Part 1: Homotopy Pushouts `Pushout A B C f g` — Core API & Syntax Showcase
+--   (`F6b`, milestone `M10.4b`, zero assumptions: `assumptions: []`)
+-- ============================================================================
+
+-- Universe-polymorphic packaged pushout code (auto-reifies to `cPushout`)
+def PushoutTy.{u, v, w} (A : U u) (B : U v) (C : U w) (f : C -> A) (g : C -> B) :
+  U (max u (max v w)) :=
+  Pushout A B C f g
+
+-- Non-dependent recursion out of `Pushout A B C f g`
+def pushoutRecNondep.{u, v, w, z} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} {D : U z}
+  (fl : A -> D) (fr : B -> D)
+  (fg : Pi (c : C) -> fl (f c) = fr (g c))
+  (x : Pushout A B C f g) : D :=
+  pushoutRec (_. D) (a. fl a) (b. fr b) (c i. (fg c) @ i) x
+
+-- Explicit 4-arg `glueP f g c i`, short 2-arg `glueP c i`, and wildcard `glueP _ _ c i`
+def gluePathShort.{u, v, w} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} (c : C) :
+  Path (Pushout A B C f g) (inlP (f c)) (inrP (g c)) :=
+  <i> glueP c i
+
+def gluePathExplicit.{u, v, w} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} (c : C) :
+  Path (Pushout A B C f g) (inlP (f c)) (inrP (g c)) :=
+  <i> glueP f g c i
+
+def gluePathWild.{u, v, w} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} (c : C) :
+  Path (Pushout A B C f g) (inlP (f c)) (inrP (g c)) :=
+  <i> glueP _ _ c i
+
+theorem gluePath_forms_eq.{u, v, w} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} (c : C) :
+  @gluePathShort.{u, v, w} A B C f g c = @gluePathExplicit.{u, v, w} A B C f g c :=
+  <i> @gluePathShort.{u, v, w} A B C f g c
+
+-- Symmetry map `Pushout A B C f g -> Pushout B A C g f`
+def pushoutSwap.{u, v, w} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} (x : Pushout A B C f g) : Pushout B A C g f :=
+  pushoutRec _ (a. inrP a) (b. inlP b) (c i. (sym (@gluePathShort.{v, u, w} B A C g f c)) @ i) x
+
+-- Omitted-motive `pushoutRec _` and `by { cases x; ... }` tactic proof
+def pushoutToUnit.{u, v, w} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} (x : Pushout A B C f g) : Unit :=
+  pushoutRec _ (_. tt) (_. tt) (_ _. tt) x
+
+theorem pushoutToUnit_tac.{u, v, w} {A : U u} {B : U v} {C : U w}
+  {f : C -> A} {g : C -> B} (x : Pushout A B C f g) :
+  pushoutToUnit.{u, v, w} x = tt := by {
+  cases x;
+  rfl;
+  rfl;
+  rfl
+}
+
+-- `coePushout` along univalence (`uaNeg : Path (U 0) Bool Bool`)
+def BoolSpan : U 0 :=
+  Pushout Bool Bool Unit (fun _ => true) (fun _ => false)
+
+def coePushoutFlip (x : Pushout (uaNeg @ 0) (uaNeg @ 0) Unit (fun _ => coe (j. uaNeg @ j) 0 0 true) (fun _ => coe (j. uaNeg @ j) 0 0 false)) :
+  Pushout (uaNeg @ 1) (uaNeg @ 1) Unit (fun _ => coe (j. uaNeg @ j) 0 1 true) (fun _ => coe (j. uaNeg @ j) 0 1 false) :=
+  coePushout (i. uaNeg @ i, uaNeg @ i, Unit, fun _ => coe (j. uaNeg @ j) 0 i true, fun _ => coe (j. uaNeg @ j) 0 i false) 0 1 x
+
+def BoolDisj : U 0 :=
+  Pushout Bool Bool Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)
+
+def coePushoutDisj (x : BoolDisj) : BoolDisj :=
+  coePushout (i. uaNeg @ i, uaNeg @ i, Empty, fun e => emptyRec _ e, fun e => emptyRec _ e) 0 1 x
+
+theorem coePushoutDisj_inl_true : coePushoutDisj (inlP true) = inlP false :=
+  <i> inlP ((sym (uaBeta negEquiv true)) @ i)
+
+theorem coePushoutDisj_inr_false : coePushoutDisj (inrP false) = inrP true :=
+  <i> inrP ((sym (uaBeta negEquiv false)) @ i)
+
+-- ============================================================================
+-- Part 2: Standard Homotopy Colimits (`Join`, `Wedge`, `Cofib`, `S3`)
+-- ============================================================================
+
+def Join.{u, v} (A : U u) (B : U v) : U (max u v) :=
+  Pushout A B (A * B) (fun p => fst p) (fun p => snd p)
+
+def Wedge.{u, v} (A : U u) (B : U v) (a0 : A) (b0 : B) : U (max u v) :=
+  Pushout A B Unit (fun _ => a0) (fun _ => b0)
+
+def Cofib.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
+  Pushout Unit B A (fun _ => tt) f
+
+-- The 3-sphere `S3 := Join S1 S1`
+def S3 : U 0 := Join.{0, 0} S1 S1
+
+def s3Base : S3 := inlP base
+
+def s3Glue (x y : S1) : Path S3 (inlP x) (inrP y) :=
+  <i> glueP (x, y) i
+
+def s3Loop (i : S1) : S3 := inlP i
+
+-- Wedge basepoint identification path
+def wedgeGlue.{u, v} {A : U u} {B : U v} (a0 : A) (b0 : B) :
+  Path (Wedge.{u, v} A B a0 b0) (inlP a0) (inrP b0) :=
+  <i> glueP tt i
+
+-- Cofiber cone path identifying `f a` with the cone apex
+def cofibGlue.{u, v} {A : U u} {B : U v} (f : A -> B) (a : A) :
+  Path (Cofib.{u, v} f) (inlP tt) (inrP (f a)) :=
+  <i> glueP a i
+
+-- ============================================================================
+-- Part 3: Fundamental Equivalences
+--   (a) Coproduct `Pushout A B Empty ≃ Sum A B`
+--   (b) Suspension `Susp A ≃ Pushout Unit Unit A` (universe-polymorphic)
+--   (c) Circle `Pushout Unit Unit Bool ≃ S1` (with `uaS1Pushout`)
+-- ============================================================================
+
+-- (a) Pushout over `Empty` is equivalent to `Sum A B`
+def PushoutEmpty.{u, v} (A : U u) (B : U v) : U (max u v) :=
+  Pushout A B Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)
+
+def pushoutEmptyToSum.{u, v} {A : U u} {B : U v} (x : PushoutEmpty.{u, v} A B) : Sum A B :=
+  pushoutRec _
+    (a. inl a)
+    (b. inr b)
+    (e i. (emptyRec (_. Path (Sum A B) (inl (emptyRec (_. A) e)) (inr (emptyRec (_. B) e))) e) @ i)
+    x
+
+def sumToPushoutEmpty.{u, v} {A : U u} {B : U v} (s : Sum A B) : PushoutEmpty.{u, v} A B :=
+  match s with
+  | inl a => inlP a
+  | inr b => inrP b
+  end
+
+def pushoutEmptySec.{u, v} {A : U u} {B : U v} (s : Sum A B) :
+  pushoutEmptyToSum.{u, v} (sumToPushoutEmpty.{u, v} s) = s :=
+  match s with
+  | inl a => <i> inl a
+  | inr b => <i> inr b
+  end
+
+def pushoutEmptyRet.{u, v} {A : U u} {B : U v} (x : PushoutEmpty.{u, v} A B) :
+  sumToPushoutEmpty.{u, v} (pushoutEmptyToSum.{u, v} x) = x :=
+  pushoutRec
+    (z. sumToPushoutEmpty.{u, v} (pushoutEmptyToSum.{u, v} z) = z)
+    (a. <i> inlP a)
+    (b. <i> inrP b)
+    (e i. (emptyRec
+            (_. PathP (k. @sumToPushoutEmpty.{u, v} A B (@pushoutEmptyToSum.{u, v} A B (glueP e k)) = glueP e k)
+                      (<i> inlP (emptyRec (_. A) e)) (<i> inrP (emptyRec (_. B) e)))
+            e) @ i)
+    x
+
+def pushoutEmptyCoh.{u, v} {A : U u} {B : U v} (x : PushoutEmpty.{u, v} A B) :
+  (<i> pushoutEmptyToSum.{u, v} ((pushoutEmptyRet.{u, v} x) @ i)) =
+    pushoutEmptySec.{u, v} (pushoutEmptyToSum.{u, v} x) :=
+  pushoutRec
+    (z. (<i> pushoutEmptyToSum.{u, v} ((pushoutEmptyRet.{u, v} z) @ i)) =
+        pushoutEmptySec.{u, v} (pushoutEmptyToSum.{u, v} z))
+    (a. <j> <i> inl a)
+    (b. <j> <i> inr b)
+    (e k. (emptyRec
+            (_. PathP (m. (<i> @pushoutEmptyToSum.{u, v} A B ((@pushoutEmptyRet.{u, v} A B (glueP e m)) @ i)) =
+                          @pushoutEmptySec.{u, v} A B (@pushoutEmptyToSum.{u, v} A B (glueP e m)))
+                      (<j> <i> inl (emptyRec (_. A) e)) (<j> <i> inr (emptyRec (_. B) e)))
+            e) @ k)
+    x
+
+def pushoutEmptyEquivSum.{u, v} (A : U u) (B : U v) :
+  Equiv.{max u v, max u v} (PushoutEmpty.{u, v} A B) (Sum A B) :=
+  haEquiv.{max u v, max u v}
+    (@pushoutEmptyToSum.{u, v} A B)
+    (@sumToPushoutEmpty.{u, v} A B)
+    (@pushoutEmptySec.{u, v} A B)
+    (@pushoutEmptyRet.{u, v} A B)
+    (@pushoutEmptyCoh.{u, v} A B)
+
+-- (b) Suspension `Susp A ≃ Pushout Unit Unit A (fun _ => tt) (fun _ => tt)`
+def SuspPushout.{u} (A : U u) : U u :=
+  Pushout Unit Unit A (fun _ => tt) (fun _ => tt)
+
+def suspToPushout.{u} {A : U u} (x : Susp A) : SuspPushout.{u} A :=
+  match x with
+  | north => inlP tt
+  | south => inrP tt
+  | merid a i => glueP a i
+  end
+
+def pushoutToSusp.{u} {A : U u} (y : SuspPushout.{u} A) : Susp A :=
+  pushoutRec _ (_. north) (_. south) (a i. merid a i) y
+
+def suspPushoutSec.{u} {A : U u} (y : SuspPushout.{u} A) :
+  suspToPushout.{u} (pushoutToSusp.{u} y) = y :=
+  pushoutRec
+    (z. suspToPushout.{u} (pushoutToSusp.{u} z) = z)
+    (_. <i> inlP tt)
+    (_. <i> inrP tt)
+    (a i. <m> glueP a i)
+    y
+
+def suspPushoutRet.{u} {A : U u} (x : Susp A) :
+  pushoutToSusp.{u} (suspToPushout.{u} x) = x :=
+  match x with
+  | north => <i> north
+  | south => <i> south
+  | merid a i => <m> merid a i
+  end
+
+def suspPushoutCoh.{u} {A : U u} (x : Susp A) :
+  (<i> suspToPushout.{u} ((suspPushoutRet.{u} x) @ i)) =
+    suspPushoutSec.{u} (suspToPushout.{u} x) :=
+  match x with
+  | north => <j> <i> inlP tt
+  | south => <j> <i> inrP tt
+  | merid a i => <j> <m> glueP a i
+  end
+
+def suspEquivPushout.{u} (A : U u) : Equiv.{u, u} (Susp A) (SuspPushout.{u} A) :=
+  haEquiv.{u, u}
+    (@suspToPushout.{u} A)
+    (@pushoutToSusp.{u} A)
+    (@suspPushoutSec.{u} A)
+    (@suspPushoutRet.{u} A)
+    (@suspPushoutCoh.{u} A)
+
+def uaSuspPushout.{u} (A : U u) : Path (U u) (Susp A) (SuspPushout.{u} A) :=
+  ua.{u} (suspEquivPushout.{u} A)
+
+-- (c) Circle as Pushout: `Pushout Unit Unit Bool (fun _ => tt) (fun _ => tt) ≃ S1`
+def S1Pushout : U 0 := SuspPushout.{0} Bool
+
+def glueLoop : Path S1Pushout (inlP tt) (inlP tt) :=
+  <i> hcom S1Pushout 1 0
+        [i = 0 \/ i = 1 -> j. split [i = 0 -> inlP tt | i = 1 -> glueP false j]]
+        (glueP true i)
+
+def s1PushoutToS1 (x : S1Pushout) : S1 :=
+  pushoutRec _
+    (_. base)
+    (_. base)
+    (b i. (boolRec (_. Path S1 base base) b (<j> loop j) (<j> base)) @ i)
+    x
+
+def s1ToS1Pushout (x : S1) : S1Pushout :=
+  match x with
+  | base => inlP tt
+  | loop i => glueLoop @ i
+  end
+
+def s1PushoutSec (x : S1) : s1PushoutToS1 (s1ToS1Pushout x) = x :=
+  match x with
+  | base => <i> base
+  | loop i =>
+      <m> s1PushoutToS1
+            (hcom S1Pushout 1 m
+              [i = 0 \/ i = 1 -> j. split [i = 0 -> inlP tt | i = 1 -> glueP false j]]
+              (glueP true i))
+  end
+
+def falseFromUnitP (u : SuspPushout.{0} Unit) : S1Pushout :=
+  pushoutRec _ (_. inlP tt) (_. inrP tt) (_ i. glueP false i) u
+
+def s1PushoutToS1FalseConst (u : SuspPushout.{0} Unit) :
+  s1PushoutToS1 (falseFromUnitP u) = base :=
+  pushoutRec (z. s1PushoutToS1 (falseFromUnitP z) = base)
+    (_. <i> base)
+    (_. <i> base)
+    (_ _. <i> base)
+    u
+
+def glueUnitP : Path (SuspPushout.{0} Unit) (inlP tt) (inrP tt) :=
+  <m> glueP tt m
+
+def connFalseUnitP :
+  PathP (k. Path (SuspPushout.{0} Unit) (inlP tt) (glueP tt k))
+        (<m> inlP tt) (<m> glueP tt m) :=
+  conn0 glueUnitP
+
+def s1PushoutRet (x : S1Pushout) : s1ToS1Pushout (s1PushoutToS1 x) = x :=
+  pushoutRec (z. s1ToS1Pushout (s1PushoutToS1 z) = z)
+    (_. <m> inlP tt)
+    (_. <m> glueP false m)
+    (b i.
+      (boolRec
+        (c. PathP (k. s1ToS1Pushout (s1PushoutToS1 (glueP c k)) = glueP c k)
+                  (<m> inlP tt) (<m> glueP false m))
+        b
+        (<k> <m> hcom S1Pushout 1 m
+                   [k = 0 \/ k = 1 -> j. split [k = 0 -> inlP tt | k = 1 -> glueP false j]]
+                   (glueP true k))
+        (<k> <m> falseFromUnitP ((connFalseUnitP @ k) @ m))) @ i)
+    x
+
+def s1PushoutCoh (x : S1Pushout) :
+  (<m> s1PushoutToS1 ((s1PushoutRet x) @ m)) = s1PushoutSec (s1PushoutToS1 x) :=
+  pushoutRec
+    (z. (<m> s1PushoutToS1 ((s1PushoutRet z) @ m)) = s1PushoutSec (s1PushoutToS1 z))
+    (_. <j> <m> base)
+    (_. <j> <m> base)
+    (b i.
+      (boolRec
+        (c. PathP (k. (<m> s1PushoutToS1 ((s1PushoutRet (glueP c k)) @ m)) =
+                      s1PushoutSec (s1PushoutToS1 (glueP c k)))
+                  (<j> <m> base) (<j> <m> base))
+        b
+        (<k> <j> <m> s1PushoutToS1
+                       (hcom S1Pushout 1 m
+                         [k = 0 \/ k = 1 -> r. split [k = 0 -> inlP tt | k = 1 -> glueP false r]]
+                         (glueP true k)))
+        (<k> <j> <m> (s1PushoutToS1FalseConst ((connFalseUnitP @ k) @ m)) @ j)) @ i)
+    x
+
+def s1PushoutEquiv : Equiv S1Pushout S1 :=
+  haEquiv s1PushoutToS1 s1ToS1Pushout s1PushoutSec s1PushoutRet s1PushoutCoh
+
+def uaS1Pushout : Path (U 0) S1Pushout S1 :=
+  ua s1PushoutEquiv
+
+-- ============================================================================
+-- Part 4: Certified Native Extraction & `LIVE_CUBICAL_OP` Negative Control
+-- ============================================================================
+
+-- Certified closed pushout computation: transports `inlP b` across `uaNeg` via
+-- `coePushout`, eliminates via `pushoutRec`, and extracts cleanly to native C!
+def certPushoutBit (b : Bool) : Bool :=
+  pushoutRec (_. Bool)
+    (a. a)
+    (a. notBool a)
+    (e i. (emptyRec (_. Path Bool (emptyRec (_. Bool) e) (notBool (emptyRec (_. Bool) e))) e) @ i)
+    (coePushoutDisj (inlP b))
+
+theorem certPushoutBit_spec (b : Bool) : certPushoutBit b = notBool b :=
+  match b with
+  | true => sym (uaBeta negEquiv true)
+  | false => sym (uaBeta negEquiv false)
+  end
+
+-- Open `Pushout` parameter: rejected at native extraction with `LIVE_CUBICAL_OP`
+def openPushoutBit (x : BoolDisj) : Bool :=
+  pushoutRec (_. Bool)
+    (a. a)
+    (a. notBool a)
+    (e i. (emptyRec (_. Path Bool (emptyRec (_. Bool) e) (notBool (emptyRec (_. Bool) e))) e) @ i)
+    x

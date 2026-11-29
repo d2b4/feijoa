@@ -1610,4 +1610,70 @@ for label, exp_code, body in neg_cases:
     assert diag["code"] == exp_code, (label, diag)
 PY
 
+# ---------------------------------------------------------------------------
+# [M10.4b] F6b Homotopy Pushouts (`Pushout A B C f g`) round-trip & negative CLI controls
+# ---------------------------------------------------------------------------
+echo "  -> [M10.4b] F6b Homotopy Pushouts (--emit-v1-dir -> --v1-strict round-trip, --cache-dir & negative diagnostics)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.4b Homotopy Pushouts boundary test failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d_p = pathlib.Path(scratch_str) / "m104b_pushout"
+out_v1 = d_p / "v1"
+cache_dir = d_p / "cache"
+d_p.mkdir(parents=True)
+
+# 1. Batch --emit-v1-dir -> --v1-strict round-trip for examples/v2/Pushout.fj
+r_emit = subprocess.run(
+    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), "--root", "lib", "examples/v2/Pushout.fj"],
+    capture_output=True, text=True,
+)
+assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
+rep = json.loads(r_emit.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+r_v1 = subprocess.run(
+    [feijoa, "check", "--v1-strict", "--json", "--root", str(out_v1), str(out_v1 / "V2" / "Pushouts.fj")],
+    capture_output=True, text=True,
+)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+rep_v1 = json.loads(r_v1.stdout)
+assert rep_v1["status"] == "ok" and all(d["assumptions"] == [] for d in rep_v1["declarations"]), rep_v1
+
+# 2. Warm --cache-dir + --strict-cache round-trip
+for extra in ([], ["--strict-cache"]):
+    rc = subprocess.run(
+        [feijoa, "check", "--json", "--root", "lib", "--cache-dir", str(cache_dir), *extra, "examples/v2/Pushout.fj"],
+        capture_output=True, text=True,
+    )
+    assert rc.returncode == 0, (extra, rc.returncode, rc.stderr)
+
+# 3. Negative controls: NOT_PUSHOUT, boundary mismatch, NAME_CAPTURE under pushoutRec & coePushout
+neg_cases = [
+    ("not_pushout_inl", "NOT_PUSHOUT", "def bad : Nat := inlP zero\n"),
+    ("not_pushout_inr", "NOT_PUSHOUT", "def bad : Nat := inrP zero\n"),
+    ("not_pushout_glue", "NOT_PUSHOUT", "def bad : Nat := glueP zero 0\n"),
+    ("not_pushout_rec", "NOT_PUSHOUT", "def bad (n : Nat) : Nat := pushoutRec (_. Nat) (a. a) (b. b) (_ _. zero) n\n"),
+    ("bad_bdry", "PATH_BOUNDARY_MISMATCH",
+     "def bad : Path (Pushout Bool Bool Unit (fun _ => true) (fun _ => false)) (inlP true) (inrP true) := <i> glueP tt i\n"),
+    ("let_cap_pushoutrec", "NAME_CAPTURE",
+     "def c0 : Bool -> Nat := fun _ => zero\n"
+     "def P : U 0 := Pushout Nat Nat Bool c0 c0\n"
+     "def bad (a : Nat) (x : P) : Nat := let v := a in pushoutRec (_. Nat) (a. v) (b. v) (c i. v) x\n"),
+    ("let_cap_coepushout", "NAME_CAPTURE",
+     "def bad (p : Path (U 0) Nat Nat)\n"
+     "  (x : Pushout Nat Nat Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)) :\n"
+     "  Path (Pushout (p @ 0) (p @ 0) Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)) x x :=\n"
+     "  <i> let T := p @ i in\n"
+     "    coePushout (i. El T, El T, Empty, fun e => emptyRec _ e, fun e => emptyRec _ e) 0 0 x\n"),
+]
+for label, exp_code, body in neg_cases:
+    nf = d_p / f"PNeg_{label}.fj"
+    nf.write_text(f"module PNeg_{label}\n{body}", encoding="utf-8")
+    rn = subprocess.run([feijoa, "check", "--json", str(nf)], capture_output=True, text=True)
+    assert rn.returncode == 1, (label, rn.returncode, rn.stdout, rn.stderr)
+    diag = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert diag["code"] == exp_code, (label, diag)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

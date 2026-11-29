@@ -262,4 +262,85 @@ private def f6aBadUnboundDimSrc : List Char :=
    | .error (.unknownDimVar _ _) => true
    | _ => false)
 
+/-! ## Fragment `F6b` (`M10.4b`) `V1` Homotopy Pushouts Surface Pipeline -/
+
+private def f6bFrontSrc : List Char :=
+  ("module Examples.F6bSurface\n" ++
+   "def PushoutTy.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) ->\n" ++
+   "    Pi (f : Pi (_ : El C) -> El A) -> Pi (g : Pi (_ : El C) -> El B) -> U (max u (max v w)) :=\n" ++
+   "  fun (A : U u) => fun (B : U v) => fun (C : U w) =>\n" ++
+   "  fun (f : Pi (_ : El C) -> El A) => fun (g : Pi (_ : El C) -> El B) =>\n" ++
+   "    cPushout A B C f g\n" ++
+   "def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) (fun (_ : Bool) => tt) (fun (_ : Bool) => tt)\n" ++
+   "def pL : El P := inlP tt\n" ++
+   "def pR : El P := inrP tt\n" ++
+   "def pGlue : Pi (b : Bool) -> PathP (_. El P) pL pR :=\n" ++
+   "  fun (b : Bool) => <i> glueP (fun (_ : Bool) => tt) (fun (_ : Bool) => tt) b i\n" ++
+   "def pToS1 : Pi (x : El P) -> S1 :=\n" ++
+   "  fun (x : El P) =>\n" ++
+   "    pushoutRec (_. S1) (_. base) (_. base)\n" ++
+   "      (b i. (boolRec (_. PathP (_. S1) base base) b (<j> loop j) (<j> base)) @ i) x\n" ++
+   "def pCoe : Pi (x : El P) -> El P :=\n" ++
+   "  fun (x : El P) => coePushout (_. Unit, Unit, Bool, fun (_ : Bool) => tt, fun (_ : Bool) => tt) 0 1 x\n" ++
+   "theorem pBetaL : PathP (_. S1) (pToS1 pL) base := <_> base\n" ++
+   "theorem pBetaGlue : PathP (_. PathP (_. S1) base base) (<i> pToS1 ((pGlue true) @ i)) (<i> loop i) :=\n" ++
+   "  <_> <i> loop i\n" ++
+   "theorem pCoeRefl : Pi (x : El P) -> PathP (_. El P)\n" ++
+   "    (coePushout (_. Unit, Unit, Bool, fun (_ : Bool) => tt, fun (_ : Bool) => tt) 0 0 x) x :=\n" ++
+   "  fun (x : El P) => <_> x\n").toList
+
+private def f6bFrontFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["Examples", "F6bSurface"] then some f6bFrontSrc else none
+
+#guard
+  (match checkCharModules f6bFrontFiles (modName ["Examples", "F6bSurface"]) 64 with
+   | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
+   | .error _ => (0, 0, [])) == (1, 10, [[], [], [], [], [], [], [], [], [], []])
+
+-- Negative V1 F6b controls: `.notPushout`, boundary mismatch, unbound var in `cPushout`, unbound dim in `coePushout`.
+private def f6bBadNotPushoutSrc : List Char :=
+  ("module Examples.F6bBadNotPushout\n" ++
+   "def bad : Bool := inlP true\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadNotPushout"] then some f6bBadNotPushoutSrc else none)
+      (modName ["Examples", "F6bBadNotPushout"]) 32 with
+   | .error (.kernelError _ _ _ .notPushout) => true
+   | _ => false)
+
+private def f6bBadBdrySrc : List Char :=
+  ("module Examples.F6bBadBdry\n" ++
+   "def bad : PathP (_. Pushout Bool Bool Unit (fun (_ : Unit) => true) (fun (_ : Unit) => false))\n" ++
+   "    (inlP true) (inrP true) :=\n" ++
+   "  <i> glueP (fun (_ : Unit) => true) (fun (_ : Unit) => false) tt i\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadBdry"] then some f6bBadBdrySrc else none)
+      (modName ["Examples", "F6bBadBdry"]) 32 with
+   | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
+   | _ => false)
+
+private def f6bBadUnboundVarSrc : List Char :=
+  ("module Examples.F6bBadVar\n" ++
+   "def bad : U 0 := cPushout (cBool 0) (cBool 0) (cUnit 0) z (fun (_ : Unit) => false)\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadVar"] then some f6bBadUnboundVarSrc else none)
+      (modName ["Examples", "F6bBadVar"]) 32 with
+   | .error (.unknownName _ _) => true
+   | _ => false)
+
+private def f6bBadUnboundDimSrc : List Char :=
+  ("module Examples.F6bBadDim\n" ++
+   "def bad : Pi (x : Pushout Bool Bool Unit (fun (_ : Unit) => true) (fun (_ : Unit) => false)) ->\n" ++
+   "    Pushout Bool Bool Unit (fun (_ : Unit) => true) (fun (_ : Unit) => false) :=\n" ++
+   "  fun (x : Pushout Bool Bool Unit (fun (_ : Unit) => true) (fun (_ : Unit) => false)) =>\n" ++
+   "    coePushout (_. Bool, Bool, Unit, fun (_ : Unit) => true, fun (_ : Unit) => false) 0 j x\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadDim"] then some f6bBadUnboundDimSrc else none)
+      (modName ["Examples", "F6bBadDim"]) 32 with
+   | .error (.unknownDimVar _ _) => true
+   | _ => false)
+
 end Feijoa.Frontend.Tests
