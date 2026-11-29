@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Eval
+import Feijoa.Kernel.Eval.LitBase
 
 /-!
 # Type-Directed Face-Splitting Conversion Checking & Soundness (`Feijoa.Kernel.Conv`)

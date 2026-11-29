@@ -1,4 +1,6 @@
-import Feijoa
+import Feijoa.Kernel
+import Feijoa.Extract
+import Feijoa.Model
 
 /-!
 # Fragment `F5` (`Susp A` & `Trunc A`) Kernel, Model, Completeness & Extraction Tests (`FeijoaTests.F5`)

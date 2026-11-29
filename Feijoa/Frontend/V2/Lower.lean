@@ -1,3 +1,4 @@
+import Feijoa.Frontend.Resolve.Check
 import Feijoa.Frontend.V2.Validate
 import Feijoa.Frontend.V2.Parser
 import Feijoa.Frontend.V2.PrettyV1
@@ -20,6 +21,56 @@ namespace Feijoa.Frontend.V2
 open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
+
+/-- Certifying error combining skeleton validation and verified `V1` resolution/kernel checking. -/
+inductive V2CertErr where
+  | valErr (err : V2ValErr)
+  | v1Err (err : FrontErr)
+  deriving DecidableEq, Repr
+
+/-- **Mainline Certifying Validation Gate:**
+    Regardless of how an untrusted `V2` elaborator produced `v1Mods`, `checkV2ValidatedModules`
+    verifies (1) `checkV2ModsMatches` (statement skeleton on all decls + body skeleton on all
+    term-bodied transparent `def`s + zero `?h` holes) and (2) unmodified mainline
+    `Feijoa.Frontend.checkSModules` (`ElaboratesDecl` + `SigWf` + `AssumptionsSound`). -/
+def checkV2ValidatedModules (fuel : Nat) (v2Mods : List V2Module) (v1Mods : List SModule) :
+    Except V2CertErr (V2MetaEnv × CheckCharReport) := do
+  let env ← (checkV2ModsMatches (fuel + 512) [] v2Mods v1Mods).mapError V2CertErr.valErr
+  let rep ← (checkSModules v1Mods fuel).mapError V2CertErr.v1Err
+  .ok (env, rep)
+
+/-- **End-to-End Certifying `V2` Validation Soundness (strictly `[propext, Quot.sound]`):**
+    Composes `checkV2ModsMatches_sound` and `checkSModules_sound` so no untrusted elaborator,
+    unifier, `match` compiler, or tactic can violate statement faithfulness, transparent-`def`
+    body faithfulness, cubical typing (`SigWf`), or assumption tracking (`AssumptionsSound`). -/
+theorem checkV2ValidatedModules_sound {fuel : Nat} {v2Mods : List V2Module} {v1Mods : List SModule}
+    {env : V2MetaEnv} {report : CheckCharReport}
+    (h : checkV2ValidatedModules fuel v2Mods v1Mods = .ok (env, report)) :
+    V2ModsMatch [] v2Mods v1Mods env ∧
+    report.modules = v1Mods ∧
+    (report.decls.map (fun cd => (cd.mod, cd.source)) = allSourceDecls v1Mods ∧
+     report.sig.len = report.decls.length) ∧
+    (∀ cd ∈ report.decls,
+      report.sig.lookup cd.declId = some cd.core ∧
+      ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+      (∃ m ∈ v1Mods, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+    SigWf report.sig ∧
+    (AssumptionsSound report.sig report.ledger ∧
+     ∀ cd ∈ report.decls, cd.assumptions = lookupAssumptions report.ledger cd.declId) := by
+  unfold checkV2ValidatedModules at h
+  obtain ⟨env1, hVal, h1⟩ := except_bind_ok h
+  obtain ⟨rep1, hChk, h2⟩ := except_bind_ok h1
+  simp only [Except.ok.injEq, Prod.mk.injEq] at h2
+  obtain ⟨rfl, rfl⟩ := h2
+  cases hV : checkV2ModsMatches (fuel + 512) [] v2Mods v1Mods with
+  | error _ => rw [hV] at hVal; cases hVal
+  | ok ev =>
+      rw [hV] at hVal; simp only [Except.mapError, Except.ok.injEq] at hVal; subst hVal
+      cases hC : checkSModules v1Mods fuel with
+      | error _ => rw [hC] at hChk; cases hChk
+      | ok rp =>
+          rw [hC] at hChk; simp only [Except.mapError, Except.ok.injEq] at hChk; subst hChk
+          exact ⟨checkV2ModsMatches_sound hV, checkSModules_sound hC⟩
 
 /-- Unified `V2` front-end error type. -/
 inductive V2FrontErr where

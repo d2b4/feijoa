@@ -1,5 +1,5 @@
 import Feijoa.Kernel
-import Feijoa.Frontend
+import Feijoa.Frontend.Resolve
 import Feijoa.Extract
 import Feijoa.Model
 

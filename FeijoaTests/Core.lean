@@ -1,4 +1,6 @@
-import Feijoa
+import Feijoa.Cubical
+import Feijoa.Kernel
+import Feijoa.Model
 
 open Feijoa
 

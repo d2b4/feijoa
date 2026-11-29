@@ -1,4 +1,8 @@
-import Feijoa
+import Feijoa.Cubical
+import Feijoa.Kernel
+import Feijoa.Frontend.Resolve
+import Feijoa.Extract
+import Feijoa.CLI.Json
 
 /-!
 # Feijoa Negative Test Corpus (`FeijoaTests.Negative`)
