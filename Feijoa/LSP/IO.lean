@@ -449,9 +449,9 @@ private theorem lexV2Loop_dot_head {fuel line col : Nat} {more : List Char} {tok
               exact Or.inr ⟨⟨line, col⟩, tail, f, line, col + 1, hEq, hTail⟩
 
 private theorem parseV2ModuleTail_no_dot {pfuel : Nat} {r2 : List V2Tok}
-    {imps : List (Span × ModName)} {r3 : List V2Tok} {decls : List V2Decl}
+    {imps : List (Span × ModName)} {r3 : List V2Tok} {items : List V2Item}
     (hImps : parseV2Imports pfuel r2 = .ok (imps, r3))
-    (hDecls : parseV2Decls pfuel r3 = .ok (decls, [])) :
+    (hItems : parseV2Items pfuel r3 = .ok (items, [])) :
     (∀ sp tail, r2 ≠ { kind := .v1 .dot, span := sp } :: tail) ∧
     (∀ sp tail, r2 ≠ { kind := .v1 .dotLBrace, span := sp } :: tail) := by
   constructor
@@ -461,16 +461,18 @@ private theorem parseV2ModuleTail_no_dot {pfuel : Nat} {r2 : List V2Tok}
     | succ pf =>
         simp only [parseV2Imports, Except.ok.injEq, Prod.mk.injEq] at hImps
         obtain ⟨_, hr3⟩ := hImps; subst hr3
-        simp only [parseV2Decls, parseV2Decl] at hDecls
-        cases hDecls
+        cases pf with
+        | zero => simp [parseV2Items, parseV2Item] at hItems; cases hItems
+        | succ _ => simp [parseV2Items, parseV2Item] at hItems; cases hItems
   · intro sp tail hEq; subst hEq
     cases pfuel with
     | zero => simp [parseV2Imports] at hImps
     | succ pf =>
         simp only [parseV2Imports, Except.ok.injEq, Prod.mk.injEq] at hImps
         obtain ⟨_, hr3⟩ := hImps; subst hr3
-        simp only [parseV2Decls, parseV2Decl] at hDecls
-        cases hDecls
+        cases pf with
+        | zero => simp [parseV2Items, parseV2Item] at hItems; cases hItems
+        | succ _ => simp [parseV2Items, parseV2Item] at hItems; cases hItems
 
 private theorem lexV2Loop_not_dot_of_ne_dot {fuel line col : Nat} {ch : Char} {more : List Char}
     {sp : Span} {tail : List V2Tok}
@@ -715,13 +717,14 @@ theorem extractModulePathQuick_agrees_parseV2Chars (src : String) (m : V2Module)
   obtain ⟨r1, hExpectMod, hMod1⟩ := except_bind_ok hMod
   obtain ⟨⟨mname, r2⟩, hModName, hMod2⟩ := except_bind_ok hMod1
   obtain ⟨⟨imps, r3⟩, hImps, hMod3⟩ := except_bind_ok hMod2
-  obtain ⟨⟨decls, r4⟩, hDecls, hMod4⟩ := except_bind_ok hMod3
+  obtain ⟨⟨items, r4⟩, hItems, hMod4⟩ := except_bind_ok hMod3
   cases r4 with
   | cons _ _ => cases hMod4
   | nil =>
-      injection hMod4 with hModEq
+      obtain ⟨decls, _, hModOk⟩ := except_bind_ok hMod4
+      injection hModOk with hModEq
       subst hModEq
-      obtain ⟨hNoDot, hNoDotLB⟩ := parseV2ModuleTail_no_dot hImps hDecls
+      obtain ⟨hNoDot, hNoDotLB⟩ := parseV2ModuleTail_no_dot hImps hItems
       cases toks with
       | nil => cases hExpectMod
       | cons tMod toksRest =>

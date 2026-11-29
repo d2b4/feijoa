@@ -1566,4 +1566,61 @@ example :
 #print axioms Feijoa.Frontend.V2.expandStructDecl_head
 #print axioms Feijoa.Frontend.V2.expandStructDecl_proj_modes
 
+/-! ## `V2` Sections Specification (`M10.3s`) -/
+
+example :
+    ∀ (vars : List Feijoa.Frontend.V2.V2Param) (isDirect : Feijoa.Frontend.Name → Bool),
+      (Feijoa.Frontend.V2.selectSectionVars vars isDirect).Sublist vars :=
+  @Feijoa.Frontend.V2.selectSectionVars_sublist
+
+example :
+    ∀ {vars : List Feijoa.Frontend.V2.V2Param} {isDirect : Feijoa.Frontend.Name → Bool}
+      {p : Feijoa.Frontend.V2.V2Param},
+      p ∈ vars → isDirect p.name = true →
+      p ∈ Feijoa.Frontend.V2.selectSectionVars vars isDirect :=
+  @Feijoa.Frontend.V2.selectSectionVars_direct_mem
+
+example :
+    ∀ {vars xs ys zs : List Feijoa.Frontend.V2.V2Param} {isDirect : Feijoa.Frontend.Name → Bool}
+      {p q : Feijoa.Frontend.V2.V2Param},
+      vars = xs ++ p :: ys ++ q :: zs →
+      vars.Nodup →
+      q ∈ Feijoa.Frontend.V2.selectSectionVars vars isDirect →
+      Feijoa.Frontend.V2.v2VarFree p.name q.ty = true →
+      p ∈ Feijoa.Frontend.V2.selectSectionVars vars isDirect :=
+  @Feijoa.Frontend.V2.selectSectionVars_dep_mem
+
+example :
+    ∀ {ctx : Feijoa.Frontend.V2.SectionCtx} {d d' : Feijoa.Frontend.V2.V2Decl},
+      Feijoa.Frontend.V2.expandSectionDecl ctx d = .ok d' →
+      let selVars := Feijoa.Frontend.V2.selectSectionVars ctx.vars (Feijoa.Frontend.V2.declDirectVar ctx d)
+      let selUnivs := Feijoa.Frontend.V2.selectSectionUnivs ctx.univs (Feijoa.Frontend.V2.declDirectUniv ctx selVars d)
+      d'.kind = d.kind ∧
+      d'.name = d.name ∧
+      d'.levelParams = selUnivs ++ d.levelParams ∧
+      d'.params = selVars ++ d.params ∧
+      d'.retTy = d.retTy ∧
+      d'.body = d.body ∧
+      d'.structMeta? = d.structMeta? :=
+  @Feijoa.Frontend.V2.expandSectionDecl_spec
+
+example :
+    ∀ (ctx : Feijoa.Frontend.V2.SectionCtx) (d : Feijoa.Frontend.V2.V2Decl)
+      (b1 b2 : Option Feijoa.Frontend.V2.V2Expr) {d1 : Feijoa.Frontend.V2.V2Decl},
+      Feijoa.Frontend.V2.expandSectionDecl ctx { d with body := b1 } = .ok d1 →
+      ∃ d2, Feijoa.Frontend.V2.expandSectionDecl ctx { d with body := b2 } = .ok d2 ∧
+        d2.kind = d1.kind ∧
+        d2.name = d1.name ∧
+        d2.levelParams = d1.levelParams ∧
+        d2.params = d1.params ∧
+        d2.retTy = d1.retTy ∧
+        d2.body = b2 :=
+  @Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant
+
+#print axioms Feijoa.Frontend.V2.selectSectionVars_sublist
+#print axioms Feijoa.Frontend.V2.selectSectionVars_direct_mem
+#print axioms Feijoa.Frontend.V2.selectSectionVars_dep_mem
+#print axioms Feijoa.Frontend.V2.expandSectionDecl_spec
+#print axioms Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant
+
 end Feijoa.Audit

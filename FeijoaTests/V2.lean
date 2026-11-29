@@ -3620,4 +3620,159 @@ private def advProjChainSkipV1 : SModule := mustParseV1
 #guard v1ChecksOk advProjChainSkipV1
 #guard hygVerdict advProjChainSkipV2 advProjChainSkipV1 == 1
 
+/-! ## 53. `V2` Sections (`section` / `universe` / `variable` / `include` / `end`) (`M10.3s`) -/
+
+private def m103sSectionSrc : String :=
+  "module M103sSec\n\
+   section OrderSec\n\
+     universe u\n\
+     variable {A : U u} (op : A -> A -> A) (e : A)\n\
+     structure MiniMonoid : U u where\n\
+       id_l : Pi (x : A) -> op e x = x;\n\
+       id_r : Pi (x : A) -> op x e = x\n\
+     end\n\
+     section Laws\n\
+       variable (m : MiniMonoid.{u} op e)\n\
+       theorem id_l_from_proj (x : A) : m.id_l x = m.id_l x := <i> m.id_l x\n\
+       section OnlyWithInclude\n\
+         include m\n\
+         theorem left_id (x : A) : op e x = x := m.id_l x\n\
+         theorem right_id (x : A) : op x e = x := m.id_r x\n\
+       end OnlyWithInclude\n\
+     end Laws\n\
+     -- Shadowing own parameter `(e : Bool)` does NOT pull section `(e : A)`\n\
+     theorem shadowOwnParam (e : Bool) : e = e := <i> e\n\
+   end OrderSec\n\
+   -- Anonymous section after named section\n\
+   section\n\
+     variable (n : Nat)\n\
+     include n\n\
+     def bump : Nat := succ n\n\
+   end\n\
+   -- Outside sections: verify expanded calling conventions directly!\n\
+   def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n\
+   def addZeroR (n : Nat) : add n zero = n :=\n\
+     match n with | zero => <i> zero | succ k => <i> succ ((addZeroR k) @ i) end\n\
+   def natMini : MiniMonoid.{0} add zero := MiniMonoid_mk (fun x => <i> x) addZeroR\n\
+   theorem useLeftId (n : Nat) : add zero n = n := left_id.{0} add zero natMini n\n\
+   theorem useRightId (n : Nat) : add n zero = n := right_id.{0} add zero natMini n\n\
+   theorem useShadow : true = true := shadowOwnParam true\n\
+   theorem useBump : bump 4 = 5 := <i> 5\n"
+
+-- 53a. Positive V2 check + `--emit-v1` → `--v1-strict` + strict hint-cache round-trip
+#guard match checkV2Files (fun m => if m == "M103sSec" then some m103sSectionSrc else none) "M103sSec" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      (match rep.v1Report.modules with
+       | [sm] =>
+           let v1Ok := match checkFiles (fun m => if m == "M103sSec" then some (prettySModule sm) else none) "M103sSec" 128 with
+             | .ok _ => true | .error _ => false
+           let hintOk := match checkV2FilesWithHintsStrict
+               (fun m => if m == "M103sSec" then some m103sSectionSrc else none)
+               (fun m => if m == ["M103sSec".toList] then some sm else none)
+               "M103sSec" 128 with
+             | .ok _ => true | .error _ => false
+           v1Ok && hintOk
+       | _ => false)
+  | .error _ => false
+
+-- 53b. Exact telescope & universe ordering specification check (transitive closure in declared order)
+private def m103sOrderSrc : String :=
+  "module M103sOrder\n\
+   section T\n\
+     universe u v\n\
+     variable {A : U u} (x : A) (B : U v) (y : B) (p : A -> B)\n\
+     theorem onlyY : y = y := <i> y\n\
+     theorem onlyP (a : A) : p a = p a := <i> p a\n\
+   end T\n"
+
+#guard match parseV2Chars m103sOrderSrc.toList with
+  | .ok m =>
+      match m.decls with
+      | [dY, dP] =>
+          dY.levelParams == ["v".toList] &&
+          dY.params.map (·.name) == ["B".toList, "y".toList] &&
+          dP.levelParams == ["u".toList, "v".toList] &&
+          dP.params.map (·.name) == ["A".toList, "B".toList, "p".toList, "a".toList] &&
+          dP.params.map (·.mode) == [.implicit, .explicit, .explicit, .explicit]
+      | _ => false
+  | .error _ => false
+
+-- 53c. Adversarial: a proof CANNOT change a statement!
+-- 53c.1 Un-included `variable (boom : Empty)` used only in proof MUST fail with UNKNOWN_NAME
+--       (never silently turn `theorem false_claim : Empty` into `Empty -> Empty`!).
+#guard match checkV2Files (fun m => if m == "AdvSec1" then some
+    "module AdvSec1\n\
+     section S\n\
+       variable (boom : Empty)\n\
+       theorem false_claim : Empty := boom\n\
+     end S\n" else none) "AdvSec1" 64 with
+  | .error (.elabErr (.unknownName _ _ _ nm)) => nm == "boom".toList
+  | _ => false
+
+-- 53c.2 Un-included `universe u` used only in proof MUST fail with UNKNOWN_LEVEL_VAR
+--       (never silently add `.{u}` to the theorem's level telescope!).
+#guard match checkV2Files (fun m => if m == "AdvSec2" then some
+    "module AdvSec2\n\
+     def idU.{u} (A : U u) (x : A) : A := x\n\
+     section S\n\
+       universe u\n\
+       theorem t : zero = zero := <i> idU.{u} Nat zero\n\
+     end S\n" else none) "AdvSec2" 64 with
+  | .error (.elabErr (.unknownLevelVar _ _ _ nm)) => nm == "u".toList
+  | _ => false
+
+-- 53c.3 Two versions of the same theorem with completely different proofs (one referencing
+--       multiple un-included section variables & universes, one not) expand to the EXACT same
+--       statement (`levelParams`, `params`, `retTy`).
+#guard match parseV2Chars
+      "module AdvSec3\nsection S\nuniverse u\nvariable (A : U u) (h : Empty)\ntheorem t : Nat = Nat := <i> zero\nend S\n".toList,
+    parseV2Chars
+      "module AdvSec3\nsection S\nuniverse u\nvariable (A : U u) (h : Empty)\ntheorem t : Nat = Nat := emptyRec (_. Path Nat (id A) (id A)) h\nend S\n".toList with
+  | .ok m1, .ok m2 =>
+      match m1.decls, m2.decls with
+      | [d1], [d2] =>
+          d1.levelParams == [] && d2.levelParams == [] &&
+          d1.params.isEmpty && d2.params.isEmpty
+      | _, _ => false
+  | _, _ => false
+
+-- 53c.4 `include` is strictly scoped to its enclosing `section ... end` and never leaks past `end`.
+#guard match checkV2Files (fun m => if m == "AdvSec4" then some
+    "module AdvSec4\n\
+     section S\n\
+       variable (boom : Empty)\n\
+       section Inner\n\
+         include boom\n\
+         theorem ok_in : Empty := boom\n\
+       end Inner\n\
+       theorem leaked : Empty := boom\n\
+     end S\n" else none) "AdvSec4" 64 with
+  | .error (.elabErr (.unknownName _ d _ nm)) => d == "leaked".toList && nm == "boom".toList
+  | _ => false
+
+-- 53d. Negative parser & section-expansion diagnostics
+#guard match parseV2Chars "module BadSec1\nsection Foo\nend Bar\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+#guard match parseV2Chars "module BadSec2\nsection\nend Foo\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+#guard match parseV2Chars "module BadSec3\nsection Foo\ndef x : Nat := zero\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+#guard match parseV2Chars "module BadSec4\nsection\ninclude nope\nend\n".toList with
+  | .error (.unknownName _ nm) => nm == "nope".toList | _ => false
+#guard match parseV2Chars "module BadSec5\nsection\nvariable (_ : Nat)\nend\n".toList with
+  | .error (.expectedIdent _) => true | _ => false
+#guard match parseV2Chars "module BadSec6\nsection\nuniverse _\nend\n".toList with
+  | .error (.expectedIdent _) => true | _ => false
+#guard match parseV2Chars "module BadSec7\nsection\nvariable (x : Nat) (x : Bool)\nend\n".toList with
+  | .error (.duplicateDecl _ _ nm) => nm == "x".toList | _ => false
+#guard match parseV2Chars "module BadSec8\nsection\nvariable (x : Nat)\nsection\nvariable (x : Bool)\nend\nend\n".toList with
+  | .error (.duplicateDecl _ _ nm) => nm == "x".toList | _ => false
+#guard match parseV2Chars "module BadSec9\nsection\nuniverse u u\nend\n".toList with
+  | .error (.duplicateLevelParam _ nm) => nm == "u".toList | _ => false
+#guard match parseV2Chars "module BadSec10\nsection\nvariable (x : Nat)\ninclude x\ntheorem t (x : Bool) : x = x := <i> x\nend\n".toList with
+  | .error (.duplicateDecl _ _ nm) => nm == "x".toList | _ => false
+#guard match parseV2Chars "module BadSec11\nsection\nuniverse u\ninclude u\ntheorem t.{u} (A : U u) : A = A := <i> A\nend\n".toList with
+  | .error (.duplicateLevelParam _ nm) => nm == "u".toList | _ => false
+
 end Feijoa.V2.Tests

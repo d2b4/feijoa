@@ -1534,4 +1534,80 @@ for label, exp_code, body in neg_cases:
     assert diag["code"] == exp_code, (label, diag)
 PY
 
+# ---------------------------------------------------------------------------
+# [M10.3s] V2 Sections (`section` / `universe` / `variable` / `include` / `end`)
+#          round-trip, `--v1-strict` isolation, and proof-cannot-change-statement controls
+# ---------------------------------------------------------------------------
+echo "  -> [M10.3s] V2 Sections (--emit-v1-dir -> --v1-strict, --cache-dir, proof-cannot-change-statement controls)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.3s Sections boundary test failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d_sec = pathlib.Path(scratch_str) / "m103s_sec"
+out_v1 = d_sec / "v1"
+cache_dir = d_sec / "cache"
+d_sec.mkdir(parents=True)
+
+sec_file = d_sec / "SecDemo.fj"
+sec_file.write_text(
+    "module SecDemo\n"
+    "section Mono\n"
+    "  universe u\n"
+    "  variable {A : U u} (op : A -> A -> A) (e : A)\n"
+    "  structure MiniMon : U u where\n"
+    "    id_l : Pi (x : A) -> op e x = x\n"
+    "  end\n"
+    "  section Laws\n"
+    "    variable (m : MiniMon.{u} op e)\n"
+    "    include m\n"
+    "    theorem left_id (x : A) : op e x = x := m.id_l x\n"
+    "  end Laws\n"
+    "end Mono\n"
+    "def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end\n"
+    "def natM : MiniMon.{0} add zero := MiniMon_mk (fun x => <i> x)\n"
+    "theorem check_it (n : Nat) : add zero n = n := left_id.{0} add zero natM n\n",
+    encoding="utf-8",
+)
+
+# 1. --v1-strict must reject section syntax
+r_strict = subprocess.run([feijoa, "check", "--v1-strict", "--json", str(sec_file)], capture_output=True, text=True)
+assert r_strict.returncode == 1, (r_strict.returncode, r_strict.stdout, r_strict.stderr)
+
+# 2. --emit-v1-dir -> --v1-strict round-trip
+r_emit = subprocess.run([feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), str(sec_file)], capture_output=True, text=True)
+assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
+rep = json.loads(r_emit.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+r_v1 = subprocess.run([feijoa, "check", "--v1-strict", "--json", "--root", str(out_v1), str(out_v1 / "SecDemo.fj")], capture_output=True, text=True)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+
+# 3. Warm --cache-dir + --strict-cache round-trip
+for extra in ([], ["--strict-cache"]):
+    rc = subprocess.run([feijoa, "check", "--json", "--cache-dir", str(cache_dir), *extra, str(sec_file)], capture_output=True, text=True)
+    assert rc.returncode == 0, (extra, rc.returncode, rc.stderr)
+
+# 4. Adversarial negative controls: proof cannot silently pull un-included variable or universe
+neg_cases = [
+    ("proof_cannot_pull_var", "UNKNOWN_NAME",
+     "section S\n  variable (boom : Empty)\n  theorem bad : Empty := boom\nend S\n"),
+    ("proof_cannot_pull_univ", "UNKNOWN_LEVEL_VAR",
+     "def idU.{u} (A : U u) (x : A) : A := x\n"
+     "section S\n  universe u\n  theorem bad : zero = zero := <i> idU.{u} Nat zero\nend S\n"),
+    ("include_does_not_leak", "UNKNOWN_NAME",
+     "section S\n  variable (boom : Empty)\n"
+     "  section Inner\n    include boom\n    theorem ok : Empty := boom\n  end Inner\n"
+     "  theorem bad : Empty := boom\nend S\n"),
+    ("mismatched_end_name", "SYNTAX_ERROR",
+     "section Foo\ndef x : Nat := zero\nend Bar\n"),
+]
+for label, exp_code, body in neg_cases:
+    nf = d_sec / f"SecNeg_{label}.fj"
+    nf.write_text(f"module SecNeg_{label}\n{body}", encoding="utf-8")
+    rn = subprocess.run([feijoa, "check", "--json", str(nf)], capture_output=True, text=True)
+    assert rn.returncode == 1, (label, rn.returncode, rn.stdout, rn.stderr)
+    diag = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert diag["code"] == exp_code, (label, diag)
+PY
+
 echo "  -> Boundary and parity tests PASSED."
