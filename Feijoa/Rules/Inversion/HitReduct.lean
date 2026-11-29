@@ -523,7 +523,7 @@ theorem comSuspReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d
       (.coeSusp A r r' b) (.susp (A.dsubst1 r')) := by
     have heq : (Tm.coeSusp (A.dsubst DSub.wk1) (.var 0) r'.dshift u).dsubst1 r =
         .coeSusp A r r' (u.dsubst1 r) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
         Dim.dsubst1_dshift, Dim.subst_var]
       rfl
     rw [heq]
@@ -551,7 +551,7 @@ theorem coeSuspFhcomReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : 
       (.coeSusp A r r' c) (.susp (A.dsubst1 r')) := by
     have heq : (Tm.coeSusp (A.dsubst DSub.wk1) r.dshift r'.dshift v).dsubst1 s =
         .coeSusp A r r' (v.dsubst1 s) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
         Dim.dsubst1_dshift]
     rw [heq]
     exact .coeSusp_cong (.refl (hA.faceCut (FaceEntails.tail Φ ψ).lift)) (.refl r) (.refl r') hcap
@@ -956,7 +956,7 @@ theorem comTruncReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx 
       (.coeTrunc A r r' b) (.trunc (A.dsubst1 r')) := by
     have heq : (Tm.coeTrunc (A.dsubst DSub.wk1) (.var 0) r'.dshift u).dsubst1 r =
         .coeTrunc A r r' (u.dsubst1 r) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
         Dim.dsubst1_dshift, Dim.subst_var]
       rfl
     rw [heq]
@@ -984,7 +984,7 @@ theorem coeTruncFhcomReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ :
       (.coeTrunc A r r' c) (.trunc (A.dsubst1 r')) := by
     have heq : (Tm.coeTrunc (A.dsubst DSub.wk1) r.dshift r'.dshift v).dsubst1 s =
         .coeTrunc A r r' (v.dsubst1 s) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_single_wk1, Ty.dsubst_id,
         Dim.dsubst1_dshift]
     rw [heq]
     exact .coeTrunc_cong (.refl (hA.faceCut (FaceEntails.tail Φ ψ).lift)) (.refl r) (.refl r') hcap
@@ -1333,7 +1333,7 @@ theorem comIdReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n
       (.coeId A a0 a1 r r' b) (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r')) := by
     have heq : (Tm.coeId (A.dsubst DSub.wk1) (a0.dsubst DSub.wk1) (a1.dsubst DSub.wk1) (.var 0) r'.dshift u).dsubst1 r =
         .coeId A a0 a1 r r' (u.dsubst1 r) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, Tm.dsubst_comp, DSub.lift_single_wk1,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, Tm.dsubst_comp, DSub.lift_single_wk1,
         Ty.dsubst_id, Tm.dsubst_id, Dim.dsubst1_dshift, Dim.subst_var]
       rfl
     rw [heq]
@@ -1374,7 +1374,7 @@ theorem coeIdFhcomReduct_hasType {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ct
       (.coeId A a0 a1 r r' c) (.id (A.dsubst1 r') (a0.dsubst1 r') (a1.dsubst1 r')) := by
     have heq : (Tm.coeId (A.dsubst DSub.wk1) (a0.dsubst DSub.wk1) (a1.dsubst DSub.wk1) r.dshift r'.dshift v).dsubst1 s =
         .coeId A a0 a1 r r' (v.dsubst1 s) := by
-      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, Tm.dsubst_comp, DSub.lift_single_wk1,
+      simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, Tm.dsubst_comp, DSub.lift_single_wk1,
         Ty.dsubst_id, Tm.dsubst_id, Dim.dsubst1_dshift]
     rw [heq]
     have hcut' := (FaceEntails.tail Φ ψ).lift

@@ -39,6 +39,22 @@ theorem RenValid.listMotive {d n : Nat} (Γ : Ctx d n) (A : Ty d n) :
   · simp only [Ctx.lookup_zero, Ty.tshift, Ty.tren_comp, TRen.listMotive, Fin.cases_zero, Ty.tren]; rfl
   · simp only [Ctx.lookup_succ, Ty.tshift, Ty.tren_comp, TRen.listMotive, Fin.cases_succ]; rfl
 
+private theorem tren_tsubst_appVarSub_inlP {d m n : Nat} (ρ : TRen m n) (f : Tm d n)
+    (M : Ty d (n + 1)) :
+    (Ty.tsubst (TSub.appVarSub f) (Ty.tsubst TSub.inlPSub M)).tren (TRen.lift ρ) =
+    Ty.tsubst (TSub.appVarSub (f.tren ρ)) (Ty.tsubst TSub.inlPSub (M.tren (TRen.lift ρ))) := by
+  rw [Ty.tren_tsubst, TSub.appVarSub_ren, ← Ty.tsubst_tren]
+  congr 1
+  rw [Ty.tren_tsubst, TSub.inlPSub_ren, ← Ty.tsubst_tren]
+
+private theorem tren_tsubst_appVarSub_inrP {d m n : Nat} (ρ : TRen m n) (g : Tm d n)
+    (M : Ty d (n + 1)) :
+    (Ty.tsubst (TSub.appVarSub g) (Ty.tsubst TSub.inrPSub M)).tren (TRen.lift ρ) =
+    Ty.tsubst (TSub.appVarSub (g.tren ρ)) (Ty.tsubst TSub.inrPSub (M.tren (TRen.lift ρ))) := by
+  rw [Ty.tren_tsubst, TSub.appVarSub_ren, ← Ty.tsubst_tren]
+  congr 1
+  rw [Ty.tren_tsubst, TSub.inrPSub_ren, ← Ty.tsubst_tren]
+
 private theorem tren_mk_com {S : Sig} {d m n : Nat} {Φ : FaceCtx d} {Δ : Ctx d m}
     (ρ : TRen m n) {A : Ty (d + 1) n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {b : Tm d n}
     (hA : TyWf S Φ.dshift Δ.dshift (A.tren ρ))
@@ -383,7 +399,7 @@ theorem RenValid.lift2_same {d m n : Nat} {Δ : Ctx d m} {Γ : Ctx d n} {ρ : TR
   have h := (hρ.lift A).lift A.tshift
   simpa only [TRen.lift2, Ty.tshift_tren] using h
 
-set_option maxHeartbeats 2400000 in
+set_option maxHeartbeats 3600000 in
 mutual
   theorem TyWf.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TyWf S Φ Δ (A.tren ρ)
@@ -418,6 +434,10 @@ mutual
         have hΔ1 := CtxWf.snoc hΔ hA'
         have hA's := hA.tren hΔ1 ((RenValid.shift Δ _).comp hρ); rw [← Ty.tren_comp] at hA's
         exact .quot hA' (hR.tren (.snoc hΔ1 hA's) (hρ.lift2_same A0))
+    | _, _, _, _, _, .pushout hA hB hC hf hg, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .pushout (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg'
 
   theorem HasType.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → HasType S Φ Δ (t.tren ρ) (A.tren ρ)
@@ -658,6 +678,52 @@ mutual
         have hΔ1 := CtxWf.snoc hΔ (.el ha')
         have ha's := TyWf.el (ha.tren hΔ1 ((RenValid.shift Δ _).comp hρ)); rw [← Tm.tren_comp] at ha's
         exact .cQuot ha' (hr.tren (.snoc hΔ1 ha's) (hρ.lift2_same (.el a0)))
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg ha, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .inlP (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg hb, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .inrP (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (hb.tren hΔ hρ)
+    | _, _, _, _, _, _, .glueP r hA hB hC hf hg hc, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .glueP r (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (hc.tren hΔ hρ)
+    | _, _, _, _, _, _, .pushoutRec (A := A0) (B := B0) (C := C0) (f := f0) (g := g0)
+        hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx, _, _, ρ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hB' := hB.tren hΔ hρ
+        have hC' := hC.tren hΔ hρ
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hM' := hM.tren (.snoc hΔ (.pushout hA' hB' hC' hf' hg')) (hρ.lift (.pushout A0 B0 C0 f0 g0))
+        have hfl' := hfl.tren (.snoc hΔ hA') (hρ.lift A0)
+        rw [Ty.tren_tsubst, TSub.inlPSub_ren, ← Ty.tsubst_tren] at hfl'
+        have hfr' := hfr.tren (.snoc hΔ hB') (hρ.lift B0)
+        rw [Ty.tren_tsubst, TSub.inrPSub_ren, ← Ty.tsubst_tren] at hfr'
+        have hfg' := hfg.tren (.snoc hΔ.dshift hC'.dshift) (by
+          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift C0.dshift)
+        rw [Ty.tren_tsubst, TSub.gluePSub_ren, ← Ty.tsubst_tren, ← Ty.dsubst_tren_comm] at hfg'
+        have hfg0' := hfg0.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inlP] at hfg0'
+        have hfg1' := hfg1.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inrP] at hfg1'
+        exact .pushoutRec hA' hB' hC' hf' hg' hM' hfl' hfr' hfg' hfg0' hfg1' (hx.tren hΔ hρ)
+    | _, _, _, _, _, _, .coePushout hA hB hC hf hg hb, _, _, _ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren] at hb'
+        exact .coePushout (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' hb'
+    | _, _, _, _, _, _, .cPushout ha hb hc hf hg, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .cPushout (ha.tren hΔ hρ) (hb.tren hΔ hρ) (hc.tren hΔ hρ) hf' hg'
     | _, _, _, _, _, _, .conv ht hAB, _, _, ρ => fun hΔ hρ => .conv (ht.tren hΔ hρ) (hAB.tren hΔ hρ)
 
   theorem TyEq.tren {S : Sig} :
@@ -750,6 +816,17 @@ mutual
     | _, _, _, _, _, _, .quot_inj_R h h0 h1, _, _, _ => fun hΔ hρ => by
         rw [Ty.tsubst2_tren, Ty.tsubst2_tren]
         exact .quot_inj_R (h.tren hΔ hρ) (h0.tren hΔ hρ) (h1.tren hΔ hρ)
+    | _, _, _, _, _, _, .pushout hA hB hC hf hg, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .pushout (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg'
+    | _, _, _, _, _, _, .el_cPushout ha hb hc hf hg, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .el_cPushout (ha.tren hΔ hρ) (hb.tren hΔ hρ) (hc.tren hΔ hρ) hf' hg'
+    | _, _, _, _, _, _, .pushout_inj_A h, _, _, _ => fun hΔ hρ => .pushout_inj_A (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .pushout_inj_B h, _, _, _ => fun hΔ hρ => .pushout_inj_B (h.tren hΔ hρ)
+    | _, _, _, _, _, _, .pushout_inj_C h, _, _, _ => fun hΔ hρ => .pushout_inj_C (h.tren hΔ hρ)
 
   theorem TmEq.tren {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}, TmEq S Φ Γ t u A → ∀ {m : Nat} {Δ : Ctx d m} {ρ : TRen m n}, CtxWf S Φ Δ → RenValid Δ Γ ρ → TmEq S Φ Δ (t.tren ρ) (u.tren ρ) (A.tren ρ)
@@ -1663,6 +1740,216 @@ mutual
         have hΔ1 := CtxWf.snoc hΔ (.el hawf')
         have ha's := TyWf.el (hawf.tren hΔ1 ((RenValid.shift Δ _).comp hρ)); rw [← Tm.tren_comp] at ha's
         exact .cQuot_cong hawf' (ha.tren hΔ hρ) (hr.tren (.snoc hΔ1 ha's) (hρ.lift2_same (.el a0)))
+    | _, _, _, _, _, _, _, .pushout_inj_f h, _, _, _ => fun hΔ hρ => by
+        simp only [Ty.tren, ← Ty.tshift_tren]
+        exact .pushout_inj_f (h.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .pushout_inj_g h, _, _, _ => fun hΔ hρ => by
+        simp only [Ty.tren, ← Ty.tshift_tren]
+        exact .pushout_inj_g (h.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .inlP_cong hA hB hC hf hg ha, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .inlP_cong (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .inrP_cong hA hB hC hf hg hb, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .inrP_cong (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (hb.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .glueP_zero hA hB hC hf hg hc, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .glueP_zero (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (hc.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .glueP_one hA hB hC hf hg hc, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .glueP_one (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (hc.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .glueP_cong hA hB hC hf hg hc hr, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .glueP_cong (hA.tren hΔ hρ) (hB.tren hΔ hρ) (hC.tren hΔ hρ) hf' hg' (hc.tren hΔ hρ) hr
+    | _, _, _, _, _, _, _, .pushoutRec_inlP (A := A0) (B := B0) (C := C0) (f := f0) (g := g0)
+        hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ha, _, _, ρ => fun hΔ hρ => by
+        rw [Tm.tsubst1_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hB' := hB.tren hΔ hρ
+        have hC' := hC.tren hΔ hρ
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hM' := hM.tren (.snoc hΔ (.pushout hA' hB' hC' hf' hg')) (hρ.lift (.pushout A0 B0 C0 f0 g0))
+        have hfl' := hfl.tren (.snoc hΔ hA') (hρ.lift A0)
+        rw [Ty.tren_tsubst, TSub.inlPSub_ren, ← Ty.tsubst_tren] at hfl'
+        have hfr' := hfr.tren (.snoc hΔ hB') (hρ.lift B0)
+        rw [Ty.tren_tsubst, TSub.inrPSub_ren, ← Ty.tsubst_tren] at hfr'
+        have hfg' := hfg.tren (.snoc hΔ.dshift hC'.dshift) (by
+          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift C0.dshift)
+        rw [Ty.tren_tsubst, TSub.gluePSub_ren, ← Ty.tsubst_tren, ← Ty.dsubst_tren_comm] at hfg'
+        have hfg0' := hfg0.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inlP] at hfg0'
+        have hfg1' := hfg1.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inrP] at hfg1'
+        exact .pushoutRec_inlP hA' hB' hC' hf' hg' hM' hfl' hfr' hfg' hfg0' hfg1' (ha.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .pushoutRec_inrP (A := A0) (B := B0) (C := C0) (f := f0) (g := g0)
+        hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hb, _, _, ρ => fun hΔ hρ => by
+        rw [Tm.tsubst1_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hB' := hB.tren hΔ hρ
+        have hC' := hC.tren hΔ hρ
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hM' := hM.tren (.snoc hΔ (.pushout hA' hB' hC' hf' hg')) (hρ.lift (.pushout A0 B0 C0 f0 g0))
+        have hfl' := hfl.tren (.snoc hΔ hA') (hρ.lift A0)
+        rw [Ty.tren_tsubst, TSub.inlPSub_ren, ← Ty.tsubst_tren] at hfl'
+        have hfr' := hfr.tren (.snoc hΔ hB') (hρ.lift B0)
+        rw [Ty.tren_tsubst, TSub.inrPSub_ren, ← Ty.tsubst_tren] at hfr'
+        have hfg' := hfg.tren (.snoc hΔ.dshift hC'.dshift) (by
+          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift C0.dshift)
+        rw [Ty.tren_tsubst, TSub.gluePSub_ren, ← Ty.tsubst_tren, ← Ty.dsubst_tren_comm] at hfg'
+        have hfg0' := hfg0.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inlP] at hfg0'
+        have hfg1' := hfg1.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inrP] at hfg1'
+        exact .pushoutRec_inrP hA' hB' hC' hf' hg' hM' hfl' hfr' hfg' hfg0' hfg1' (hb.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .pushoutRec_glueP (A := A0) (B := B0) (C := C0) (f := f0) (g := g0)
+        r hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hc, _, _, ρ => fun hΔ hρ => by
+        rw [Tm.tsubst1_tren, Tm.dsubst1_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hB' := hB.tren hΔ hρ
+        have hC' := hC.tren hΔ hρ
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hM' := hM.tren (.snoc hΔ (.pushout hA' hB' hC' hf' hg')) (hρ.lift (.pushout A0 B0 C0 f0 g0))
+        have hfl' := hfl.tren (.snoc hΔ hA') (hρ.lift A0)
+        rw [Ty.tren_tsubst, TSub.inlPSub_ren, ← Ty.tsubst_tren] at hfl'
+        have hfr' := hfr.tren (.snoc hΔ hB') (hρ.lift B0)
+        rw [Ty.tren_tsubst, TSub.inrPSub_ren, ← Ty.tsubst_tren] at hfr'
+        have hfg' := hfg.tren (.snoc hΔ.dshift hC'.dshift) (by
+          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift C0.dshift)
+        rw [Ty.tren_tsubst, TSub.gluePSub_ren, ← Ty.tsubst_tren, ← Ty.dsubst_tren_comm] at hfg'
+        have hfg0' := hfg0.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inlP] at hfg0'
+        have hfg1' := hfg1.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inrP] at hfg1'
+        exact .pushoutRec_glueP r hA' hB' hC' hf' hg' hM' hfl' hfr' hfg' hfg0' hfg1' (hc.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .pushoutRec_fhcom (A := A0) (B := B0) (C := C0) (f := f0) (g := g0)
+        hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 ht ha hcap, _, _, ρ => fun hΔ hρ => by
+        rw [pushoutRecFhcomReduct_tren, Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hB' := hB.tren hΔ hρ
+        have hC' := hC.tren hΔ hρ
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hM' := hM.tren (.snoc hΔ (.pushout hA' hB' hC' hf' hg')) (hρ.lift (.pushout A0 B0 C0 f0 g0))
+        have hfl' := hfl.tren (.snoc hΔ hA') (hρ.lift A0)
+        rw [Ty.tren_tsubst, TSub.inlPSub_ren, ← Ty.tsubst_tren] at hfl'
+        have hfr' := hfr.tren (.snoc hΔ hB') (hρ.lift B0)
+        rw [Ty.tren_tsubst, TSub.inrPSub_ren, ← Ty.tsubst_tren] at hfr'
+        have hfg' := hfg.tren (.snoc hΔ.dshift hC'.dshift) (by
+          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift C0.dshift)
+        rw [Ty.tren_tsubst, TSub.gluePSub_ren, ← Ty.tsubst_tren, ← Ty.dsubst_tren_comm] at hfg'
+        have hfg0' := hfg0.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inlP] at hfg0'
+        have hfg1' := hfg1.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inrP] at hfg1'
+        have ht' := ht.tren (hΔ.dshift.faceCons _) hρ.dshift
+        simp only [Ty.tren, ← Ty.dsubst_tren_comm, ← Tm.dsubst_tren_comm] at ht'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ; rw [Tm.dsubst1_tren] at hcap'
+        exact .pushoutRec_fhcom hA' hB' hC' hf' hg' hM' hfl' hfr' hfg' hfg0' hfg1' ht' (ha.tren hΔ hρ) hcap'
+    | _, _, _, _, _, _, _, .pushoutRec_cong (A := A0) (B := B0) (C := C0) (f := f0) (g := g0)
+        hA hB hC hf hg hMwf hM hfl hfr hfg hfg0 hfg1 hx, _, _, ρ => fun hΔ hρ => by
+        rw [Ty.tsubst1_tren]
+        have hA' := hA.tren hΔ hρ
+        have hB' := hB.tren hΔ hρ
+        have hC' := hC.tren hΔ hρ
+        have hf' := hf.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hMwf' := hMwf.tren (.snoc hΔ (.pushout hA' hB' hC' hf' hg')) (hρ.lift (.pushout A0 B0 C0 f0 g0))
+        have hM' := hM.tren (.snoc hΔ (.pushout hA' hB' hC' hf' hg')) (hρ.lift (.pushout A0 B0 C0 f0 g0))
+        have hfl' := hfl.tren (.snoc hΔ hA') (hρ.lift A0)
+        rw [Ty.tren_tsubst, TSub.inlPSub_ren, ← Ty.tsubst_tren] at hfl'
+        have hfr' := hfr.tren (.snoc hΔ hB') (hρ.lift B0)
+        rw [Ty.tren_tsubst, TSub.inrPSub_ren, ← Ty.tsubst_tren] at hfr'
+        have hfg' := hfg.tren (.snoc hΔ.dshift hC'.dshift) (by
+          simpa only [Ty.dsubst_tren_comm] using hρ.dshift.lift C0.dshift)
+        rw [Ty.tren_tsubst, TSub.gluePSub_ren, ← Ty.tsubst_tren, ← Ty.dsubst_tren_comm] at hfg'
+        have hfg0' := hfg0.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inlP] at hfg0'
+        have hfg1' := hfg1.tren (.snoc hΔ hC') (hρ.lift C0)
+        rw [Tm.dsubst1_tren, Tm.tren_tsubst, TSub.appVarSub_ren, ← Tm.tsubst_tren,
+          tren_tsubst_appVarSub_inrP] at hfg1'
+        exact .pushoutRec_cong hA' hB' hC' hf' hg' hMwf' hM' hfl' hfr' hfg' hfg0' hfg1' (hx.tren hΔ hρ)
+    | _, _, _, _, _, _, _, .coePushout_refl hrr' hA hB hC hf hg hb, _, _, _ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren] at hb'
+        exact .coePushout_refl hrr' (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' hb'
+    | _, _, _, _, _, _, _, .coePushout_inlP hA hB hC hf hg ha, _, _, _ => fun hΔ hρ => by
+        simp only [Tm.tren, Tm.coe, Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have ha' := ha.tren hΔ hρ; rw [Ty.dsubst1_tren] at ha'
+        exact .coePushout_inlP (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' ha'
+    | _, _, _, _, _, _, _, .coePushout_inrP hA hB hC hf hg hb, _, _, _ => fun hΔ hρ => by
+        simp only [Tm.tren, Tm.coe, Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hb' := hb.tren hΔ hρ; rw [Ty.dsubst1_tren] at hb'
+        exact .coePushout_inrP (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' hb'
+    | _, _, _, _, _, _, _, .coePushout_glueP hA hB hC hf hg hc, _, _, _ => fun hΔ hρ => by
+        rw [coePushoutGlueReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hc' := hc.tren hΔ hρ; rw [Ty.dsubst1_tren] at hc'
+        exact .coePushout_glueP (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' hc'
+    | _, _, _, _, _, _, _, .coePushout_fhcom hA hB hC hf hg hv hc hcap, _, _, _ => fun hΔ hρ => by
+        rw [coePushoutFhcomReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hv' := hv.tren (hΔ.dshift.faceCons _) hρ.dshift
+        simp only [Ty.tren, ← Ty.dsubst_tren_comm, ← Tm.dsubst_tren_comm] at hv'
+        have hc' := hc.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren] at hc'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ; simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
+        exact .coePushout_fhcom (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' hv' hc' hcap'
+    | _, _, _, _, _, _, _, .coePushout_cong hA hB hC hf hg hr hr' hb, _, _, _ => fun hΔ hρ => by
+        simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren] at hb'
+        exact .coePushout_cong (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' hr hr' hb'
+    | _, _, _, _, _, _, _, .com_pushout hA hB hC hf hg hu hb hcap, _, _, _ => fun hΔ hρ => by
+        rw [comPushoutReduct_tren]
+        simp only [Tm.tren, Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren]
+        have hf' := hf.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ.dshift hρ.dshift; simp only [Ty.tren, ← Ty.tshift_tren] at hg'
+        have hu' := hu.tren (hΔ.dshift.faceCons _) hρ.dshift
+        have hb' := hb.tren hΔ hρ; simp only [Ty.tren, Ty.dsubst1_tren, Tm.dsubst1_tren] at hb'
+        have hcap' := hcap.tren (hΔ.faceCons _) hρ; simp only [Tm.dsubst1_tren, Ty.tren, Ty.dsubst1_tren] at hcap'
+        exact .com_pushout (hA.tren hΔ.dshift hρ.dshift) (hB.tren hΔ.dshift hρ.dshift)
+          (hC.tren hΔ.dshift hρ.dshift) hf' hg' hu' hb' hcap'
+    | _, _, _, _, _, _, _, .lift_cPushout ha hb hc hf hg, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .lift_cPushout (ha.tren hΔ hρ) (hb.tren hΔ hρ) (hc.tren hΔ hρ) hf' hg'
+    | _, _, _, _, _, _, _, .cPushout_cong ha hb hc hf hg, _, _, _ => fun hΔ hρ => by
+        have hf' := hf.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hf'
+        have hg' := hg.tren hΔ hρ; rw [Ty.tren, ← Ty.tshift_tren] at hg'
+        exact .cPushout_cong (ha.tren hΔ hρ) (hb.tren hΔ hρ) (hc.tren hΔ hρ) hf' hg'
 end
 
 theorem TyWf.tshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}

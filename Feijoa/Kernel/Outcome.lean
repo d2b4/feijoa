@@ -33,6 +33,7 @@ inductive KernelError where
   | notId
   | badIdConstant
   | notQuot
+  | notPushout
   | notBool
   | notNat
   | notEmpty

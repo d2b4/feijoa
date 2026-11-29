@@ -42,6 +42,7 @@ theorem synthNeutralTyWith_mono {d n : Nat} {w₁ w₂ : Ty d n → CheckOutcome
   | .sumRec _ _ _ _ | .listRec _ _ _ _ | .s1Rec _ _ _ _ | .suspRec _ _ _ _ _ | .coeSusp _ _ _ _
   | .truncRec _ _ _ _ | .coeTrunc _ _ _ _ | .coeId _ _ _ _ _ _
   | .quotRec _ _ _ _ _ | .coeQuot _ _ _ _ _
+  | .pushoutRec _ _ _ _ _ | .coePushout _ _ _ _ _ _ _ _ | .coeHit _ _ _ _
   | .com _ _ _ _ _ _ | .fhcom _ _ _ _ _ _ | .ann _ _
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cS1 _ | .cU _ _
   | .glueTm _ _ _ _ _ _ | .unglue _ _ _ _
@@ -51,7 +52,8 @@ theorem synthNeutralTyWith_mono {d n : Nat} {w₁ w₂ : Ty d n → CheckOutcome
   | .nil | .cons _ _ | .cList _ | .base | .loop _
   | .north | .south | .merid _ _ | .cSusp _
   | .inTrunc _ | .squash _ _ _ | .cTrunc _ | .idIn _ _ | .cId _ _ _
-  | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .cQuot _ _ => .refl _
+  | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ | .cQuot _ _
+  | .inlP _ | .inrP _ | .glueP _ _ _ _ | .cPushout _ _ _ _ _ => .refl _
 
 theorem whnf_mono (S : Sig) :
     ∀ (f₁ : Nat) {f₂ : Nat}, f₁ ≤ f₂ →
@@ -76,7 +78,7 @@ theorem whnf_mono (S : Sig) :
         | .leaf k => cases k <;> exact .refl _
         | .unOp op _ => cases op <;> exact .refl _
         | .binder op _ _ => cases op <;> exact .refl _
-        | .sum _ _ | .pathP _ _ _ | .id _ _ _ | .quot _ _ => exact .refl _
+        | .sum _ _ | .pathP _ _ _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => exact .refl _
       · intro u d n Φ Γ t
         match t with
         | .const c ls =>
@@ -232,6 +234,21 @@ theorem whnf_mono (S : Sig) :
             refine .ite (ihTm u Φ Γ b) ?_
             refine (ihTm true Φ Γ b).bind fun b' => ?_
             split <;> first | exact ihTm u Φ Γ _ | exact .refl _
+        | .glueP _ _ _ _ =>
+            simp only [whnfTm]; exact .refl _
+        | .pushoutRec M fl fr fg x =>
+            simp only [whnfTm]
+            refine (ihTm true Φ Γ x).bind fun x' => ?_
+            split <;> first | exact ihTm u Φ Γ _ | exact .refl _
+        | .coePushout A B C f g r r' b =>
+            simp only [whnfTm]
+            refine .ite (ihTm u Φ Γ b) ?_
+            refine (ihTm true Φ Γ b).bind fun b' => ?_
+            split <;> first | exact ihTm u Φ Γ _ | exact .refl _
+        | .coeHit (.leaf _) _ _ _ | .coeHit (.unOp .list _) _ _ _ | .coeHit (.sum _ _) _ _ _
+        | .coeHit (.binder _ _ _) _ _ _ | .coeHit (.pathP _ _ _) _ _ _ | .coeHit (.el _) _ _ _
+        | .coeHit (.glue _ _ _ _) _ _ _ =>
+            simp only [whnfTm]; exact .refl _
         | .split φ t1 ψ t2 =>
             simp only [whnfTm]
             exact .ite (ihTm u Φ Γ t1) (.ite (ihTm u Φ Γ t2) (.refl _))
@@ -242,6 +259,7 @@ theorem whnf_mono (S : Sig) :
             match A' with
             | .unit | .el _ => exact .refl _
             | .empty | .bool | .nat | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _
+            | .pushout _ _ _ _ _
             | .pi _ _ | .sigma _ _ | .pathP _ _ _ | .u _ | .glue _ _ _ _ => exact ihTm u Φ Γ _
             | .sum A0 B0 =>
                 have hfb : OutcomeLe
@@ -338,8 +356,10 @@ theorem whnf_mono (S : Sig) :
         | .cBinder op _ _ => cases op <;> exact .refl _
         | .var _
         | .succ _ | .inl _ | .inr _ | .cList _ | .cSusp _ | .inTrunc _ | .cTrunc _ | .quotIn _
+        | .inlP _ | .inrP _
         | .pair _ _ | .cSum _ _ | .cons _ _
-        | .lam _ _ | .plam _ | .cPathP _ _ _ | .idIn _ _ | .cId _ _ _ | .cQuot _ _ => exact .refl _
+        | .lam _ _ | .plam _ | .cPathP _ _ _ | .idIn _ _ | .cId _ _ _ | .cQuot _ _
+        | .cPushout _ _ _ _ _ => exact .refl _
 
 theorem whnfTy_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) :

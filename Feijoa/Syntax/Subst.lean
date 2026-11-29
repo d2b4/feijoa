@@ -69,6 +69,8 @@ mutual
     | .glue φ T e B => .glue (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ)
     | .id A a0 a1 => .id (A.dsubst σ) (a0.dsubst σ) (a1.dsubst σ)
     | .quot A R => .quot (A.dsubst σ) (R.dsubst σ)
+    | .pushout A B C f g =>
+        .pushout (A.dsubst σ) (B.dsubst σ) (C.dsubst σ) (f.dsubst σ) (g.dsubst σ)
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
@@ -78,7 +80,8 @@ mutual
     | .binOp op a b => .binOp op (a.dsubst σ) (b.dsubst σ)
     | .cBinder op a b => .cBinder op (a.dsubst σ) (b.dsubst σ)
     | .dim1 op t r => .dim1 op (t.dsubst σ) (r.subst σ)
-    | .coe1 op A r r' b => .coe1 op (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
+    | .triDim1 op a b c r => .triDim1 op (a.dsubst σ) (b.dsubst σ) (c.dsubst σ) (r.subst σ)
+    | .coeHit A r r' b => .coeHit (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
     | .emptyRec C t => .emptyRec (C.dsubst σ) (t.dsubst σ)
     | .boolRec C t u0 u1 => .boolRec (C.dsubst σ) (t.dsubst σ) (u0.dsubst σ) (u1.dsubst σ)
     | .natRec C z s t => .natRec (C.dsubst σ) (z.dsubst σ) (s.dsubst σ) (t.dsubst σ)
@@ -108,18 +111,16 @@ mutual
     | .idIn φ p => .idIn (φ.dsubst σ) (p.dsubst σ)
     | .idRec A a0 C dTerm e =>
         .idRec (A.dsubst σ) (a0.dsubst σ) (C.dsubst σ) (dTerm.dsubst σ) (e.dsubst σ)
-    | .coeId A a0 a1 r r' b =>
-        .coeId (A.dsubst (DSub.lift σ)) (a0.dsubst (DSub.lift σ)) (a1.dsubst (DSub.lift σ))
-          (r.subst σ) (r'.subst σ) (b.dsubst σ)
     | .cId a a0 a1 => .cId (a.dsubst σ) (a0.dsubst σ) (a1.dsubst σ)
-    | .quotEq a0 a1 rel r => .quotEq (a0.dsubst σ) (a1.dsubst σ) (rel.dsubst σ) (r.subst σ)
     | .quotTrunc x y p q r s =>
         .quotTrunc (x.dsubst σ) (y.dsubst σ) (p.dsubst σ) (q.dsubst σ) (r.subst σ) (s.subst σ)
     | .quotRec C f eq tr x =>
         .quotRec (C.dsubst σ) (f.dsubst σ) (eq.dsubst σ) (tr.dsubst σ) (x.dsubst σ)
-    | .coeQuot A R r r' b =>
-        .coeQuot (A.dsubst (DSub.lift σ)) (R.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
     | .cQuot a r => .cQuot (a.dsubst σ) (r.dsubst σ)
+    | .pushoutRec M fl fr fg x =>
+        .pushoutRec (M.dsubst σ) (fl.dsubst σ) (fr.dsubst σ) (fg.dsubst (DSub.lift σ)) (x.dsubst σ)
+    | .cPushout a b c f g =>
+        .cPushout (a.dsubst σ) (b.dsubst σ) (c.dsubst σ) (f.dsubst σ) (g.dsubst σ)
 end
 
 /-! ## Term Variable Renaming (`tren`) -/
@@ -135,6 +136,8 @@ mutual
     | .glue φ T e B => .glue φ (T.tren ρ) (e.tren ρ) (B.tren ρ)
     | .id A a0 a1 => .id (A.tren ρ) (a0.tren ρ) (a1.tren ρ)
     | .quot A R => .quot (A.tren ρ) (R.tren (TRen.lift2 ρ))
+    | .pushout A B C f g =>
+        .pushout (A.tren ρ) (B.tren ρ) (C.tren ρ) (f.tren ρ) (g.tren ρ)
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
@@ -144,7 +147,8 @@ mutual
     | .binOp op a b => .binOp op (a.tren ρ) (b.tren ρ)
     | .cBinder op a b => .cBinder op (a.tren ρ) (b.tren (TRen.lift ρ))
     | .dim1 op t r => .dim1 op (t.tren ρ) r
-    | .coe1 op A r r' b => .coe1 op (A.tren ρ) r r' (b.tren ρ)
+    | .triDim1 op a b c r => .triDim1 op (a.tren ρ) (b.tren ρ) (c.tren ρ) r
+    | .coeHit A r r' b => .coeHit (A.tren ρ) r r' (b.tren ρ)
     | .emptyRec C t => .emptyRec (C.tren (TRen.lift ρ)) (t.tren ρ)
     | .boolRec C t u0 u1 => .boolRec (C.tren (TRen.lift ρ)) (t.tren ρ) (u0.tren ρ) (u1.tren ρ)
     | .natRec C z s t => .natRec (C.tren (TRen.lift ρ)) (z.tren ρ) (s.tren (TRen.lift2 ρ)) (t.tren ρ)
@@ -172,14 +176,16 @@ mutual
     | .idIn φ p => .idIn φ (p.tren ρ)
     | .idRec A a0 C dTerm e =>
         .idRec (A.tren ρ) (a0.tren ρ) (C.tren (TRen.lift2 ρ)) (dTerm.tren ρ) (e.tren ρ)
-    | .coeId A a0 a1 r r' b => .coeId (A.tren ρ) (a0.tren ρ) (a1.tren ρ) r r' (b.tren ρ)
     | .cId a a0 a1 => .cId (a.tren ρ) (a0.tren ρ) (a1.tren ρ)
-    | .quotEq a0 a1 rel r => .quotEq (a0.tren ρ) (a1.tren ρ) (rel.tren ρ) r
     | .quotTrunc x y p q r s => .quotTrunc (x.tren ρ) (y.tren ρ) (p.tren ρ) (q.tren ρ) r s
     | .quotRec C f eq tr x =>
         .quotRec (C.tren (TRen.lift ρ)) (f.tren (TRen.lift ρ)) (eq.tren ρ) (tr.tren ρ) (x.tren ρ)
-    | .coeQuot A R r r' b => .coeQuot (A.tren ρ) (R.tren (TRen.lift2 ρ)) r r' (b.tren ρ)
     | .cQuot a r => .cQuot (a.tren ρ) (r.tren (TRen.lift2 ρ))
+    | .pushoutRec M fl fr fg x =>
+        .pushoutRec (M.tren (TRen.lift ρ)) (fl.tren (TRen.lift ρ)) (fr.tren (TRen.lift ρ))
+          (fg.tren (TRen.lift ρ)) (x.tren ρ)
+    | .cPushout a b c f g =>
+        .cPushout (a.tren ρ) (b.tren ρ) (c.tren ρ) (f.tren ρ) (g.tren ρ)
 end
 
 /-! ## Parallel Term Substitution (`TSub`, `tsubst`) -/
@@ -296,6 +302,8 @@ mutual
     | .glue φ T e B => .glue φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ)
     | .id A a0 a1 => .id (A.tsubst γ) (a0.tsubst γ) (a1.tsubst γ)
     | .quot A R => .quot (A.tsubst γ) (R.tsubst (TSub.lift2 γ))
+    | .pushout A B C f g =>
+        .pushout (A.tsubst γ) (B.tsubst γ) (C.tsubst γ) (f.tsubst γ) (g.tsubst γ)
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
@@ -305,7 +313,8 @@ mutual
     | .binOp op a b => .binOp op (a.tsubst γ) (b.tsubst γ)
     | .cBinder op a b => .cBinder op (a.tsubst γ) (b.tsubst (TSub.lift γ))
     | .dim1 op t r => .dim1 op (t.tsubst γ) r
-    | .coe1 op A r r' b => .coe1 op (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
+    | .triDim1 op a b c r => .triDim1 op (a.tsubst γ) (b.tsubst γ) (c.tsubst γ) r
+    | .coeHit A r r' b => .coeHit (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
     | .emptyRec C t => .emptyRec (C.tsubst (TSub.lift γ)) (t.tsubst γ)
     | .boolRec C t u0 u1 => .boolRec (C.tsubst (TSub.lift γ)) (t.tsubst γ) (u0.tsubst γ) (u1.tsubst γ)
     | .natRec C z s t => .natRec (C.tsubst (TSub.lift γ)) (z.tsubst γ) (s.tsubst (TSub.lift2 γ)) (t.tsubst γ)
@@ -338,18 +347,17 @@ mutual
     | .idIn φ p => .idIn φ (p.tsubst γ)
     | .idRec A a0 C dTerm e =>
         .idRec (A.tsubst γ) (a0.tsubst γ) (C.tsubst (TSub.lift2 γ)) (dTerm.tsubst γ) (e.tsubst γ)
-    | .coeId A a0 a1 r r' b =>
-        .coeId (A.tsubst (TSub.dshift γ)) (a0.tsubst (TSub.dshift γ)) (a1.tsubst (TSub.dshift γ))
-          r r' (b.tsubst γ)
     | .cId a a0 a1 => .cId (a.tsubst γ) (a0.tsubst γ) (a1.tsubst γ)
-    | .quotEq a0 a1 rel r => .quotEq (a0.tsubst γ) (a1.tsubst γ) (rel.tsubst γ) r
     | .quotTrunc x y p q r s => .quotTrunc (x.tsubst γ) (y.tsubst γ) (p.tsubst γ) (q.tsubst γ) r s
     | .quotRec C f eq tr x =>
         .quotRec (C.tsubst (TSub.lift γ)) (f.tsubst (TSub.lift γ))
           (eq.tsubst γ) (tr.tsubst γ) (x.tsubst γ)
-    | .coeQuot A R r r' b =>
-        .coeQuot (A.tsubst (TSub.dshift γ)) (R.tsubst (TSub.lift2 (TSub.dshift γ))) r r' (b.tsubst γ)
     | .cQuot a r => .cQuot (a.tsubst γ) (r.tsubst (TSub.lift2 γ))
+    | .pushoutRec M fl fr fg x =>
+        .pushoutRec (M.tsubst (TSub.lift γ)) (fl.tsubst (TSub.lift γ)) (fr.tsubst (TSub.lift γ))
+          (fg.tsubst (TSub.lift (TSub.dshift γ))) (x.tsubst γ)
+    | .cPushout a b c f g =>
+        .cPushout (a.tsubst γ) (b.tsubst γ) (c.tsubst γ) (f.tsubst γ) (g.tsubst γ)
 end
 
 /-- Composition of parallel term substitutions `(δ ∘ γ)(x) := (γ x).tsubst δ`. -/
@@ -741,6 +749,67 @@ def coeQuotFhcomReduct {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
   .fhcom (.quot (A.dsubst1 r') (R.dsubst1 r')) s s' ψ
     (.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) r.dshift r'.dshift v)
     (.coeQuot A R r r' c)
+
+/-! ### `F6b` Homotopy Pushout (`Pushout A B C f g`) Substitutions & Reducts -/
+
+/-- Substitution `M[inlP a / z]` mapping `Γ, z : Pushout A B C f g` into `Γ, a : A`. -/
+def TSub.inlPSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
+  Fin.cases (.inlP (.var 0)) (fun x => .var x.succ)
+
+/-- Substitution `M[inrP b / z]` mapping `Γ, z : Pushout A B C f g` into `Γ, b : B`. -/
+def TSub.inrPSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
+  Fin.cases (.inrP (.var 0)) (fun x => .var x.succ)
+
+/-- Substitution `t[app f c / a]` mapping `Γ, a : A` into `Γ, c : C`. -/
+def TSub.appVarSub {d n : Nat} (f : Tm d n) : TSub d (n + 1) (n + 1) :=
+  Fin.cases (.app f.tshift (.var 0)) (fun x => .var x.succ)
+
+/-- Substitution `M↑[glueP f↑ g↑ c i / z]` mapping `Γ↑, z : Pushout A↑ B↑ C↑ f↑ g↑`
+    into `Γ↑, c : C↑` (dim `0` = `i`). -/
+def TSub.gluePSub {d n : Nat} (f g : Tm d n) : TSub (d + 1) (n + 1) (n + 1) :=
+  Fin.cases (.glueP f.dshift.tshift g.dshift.tshift (.var 0) (.var 0)) (fun x => .var x.succ)
+
+/-- Cavallo & Harper (POPL 2019): `pushoutRec M fl fr fg (fhcom (Pushout A B C f g) r r' φ t a)`. -/
+def pushoutRecFhcomReduct {d n : Nat} (A B C : Ty d n) (f g : Tm d n)
+    (M : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1))
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) : Tm d n :=
+  let fill : Tm (d + 1) n := fhcomFill (.pushout A B C f g) r φ t a
+  let M_line : Ty (d + 1) n := M.dshift.tsubst1 fill
+  let tube : Tm (d + 1) n := .pushoutRec M.dshift fl.dshift fr.dshift (fg.dsubst DSub.wk1) t
+  let cap : Tm d n := .pushoutRec M fl fr fg a
+  .com M_line r r' φ tube cap
+
+/-- Cavallo & Harper (POPL 2019 §4.1) 1-`fhcom` coercion across varying span maps:
+    `coePushout A B C f g r r' (glueP _ _ c s)`. -/
+def coePushoutGlueReduct {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n)
+    (r r' : Dim d) (c : Tm d n) (s : Dim d) : Tm d n :=
+  let P' : Ty d n :=
+    .pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r')
+  let cFill : Tm (d + 1) n := Tm.coe (C.dsubst DSub.wk1) r.dshift (.var 0) c.dshift
+  let lBranch : Tm (d + 1) n :=
+    .inlP (Tm.coe (A.dsubst DSub.wk1) (.var 0) r'.dshift (.app f cFill))
+  let rBranch : Tm (d + 1) n :=
+    .inrP (Tm.coe (B.dsubst DSub.wk1) (.var 0) r'.dshift (.app g cFill))
+  let tube : Tm (d + 1) n :=
+    .split (.ceq s.dshift .zero) lBranch (.ceq s.dshift .one) rBranch
+  let cap : Tm d n := .glueP (f.dsubst1 r') (g.dsubst1 r') (Tm.coe C r r' c) s
+  .fhcom P' r' r (.cor (.ceq s .zero) (.ceq s .one)) tube cap
+
+/-- Unconditional Kan `com` decomposition for `Pushout A B C f g` (`rule-sheet.md` §8.2). -/
+def comPushoutReduct {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n)
+    (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  .fhcom (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r')) r r' φ
+    (.coePushout (A.dsubst DSub.wk1) (B.dsubst DSub.wk1) (C.dsubst DSub.wk1)
+      (f.dsubst DSub.wk1) (g.dsubst DSub.wk1) (.var 0) r'.dshift u)
+    (.coePushout A B C f g r r' b)
+
+/-- `coePushout` push-through on `fhcom` (`rule-sheet.md` §8.2). -/
+def coePushoutFhcomReduct {d n : Nat} (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n)
+    (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) : Tm d n :=
+  .fhcom (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r')) s s' ψ
+    (.coePushout (A.dsubst DSub.wk1) (B.dsubst DSub.wk1) (C.dsubst DSub.wk1)
+      (f.dsubst DSub.wk1) (g.dsubst DSub.wk1) r.dshift r'.dshift v)
+    (.coePushout A B C f g r r' c)
 
 /-! ## Context Lookup and Dimension Reindexing -/
 

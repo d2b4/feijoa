@@ -119,6 +119,12 @@ mutual
     | quot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)} :
         TyWf S Φ Γ A → TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
         TyWf S Φ Γ (.quot A R)
+    -- F6b: Homotopy Pushout HIT Pushout A B C f g
+    | pushout {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TyWf S Φ Γ (.pushout A B C f g)
 
   /-- Term typing `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t : A`. -/
   inductive HasType (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -421,6 +427,58 @@ mutual
         HasType S Φ Γ a (.u l1) →
         HasType S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r (.u l2) →
         HasType S Φ Γ (.cQuot a r) (.u (.lmax l1 l2))
+    -- F6b: Homotopy Pushout HIT Pushout A B C f g
+    | inlP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g a : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        HasType S Φ Γ a A →
+        HasType S Φ Γ (.inlP a) (.pushout A B C f g)
+    | inrP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g b : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        HasType S Φ Γ b B →
+        HasType S Φ Γ (.inrP b) (.pushout A B C f g)
+    | glueP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g c : Tm d n} (r : Dim d) :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        HasType S Φ Γ c C →
+        HasType S Φ Γ (.glueP f g c r) (.pushout A B C f g)
+    | pushoutRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g : Tm d n}
+        {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)} {x : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TyWf S Φ (.snoc Γ (.pushout A B C f g)) M →
+        HasType S Φ (.snoc Γ A) fl (M.tsubst TSub.inlPSub) →
+        HasType S Φ (.snoc Γ B) fr (M.tsubst TSub.inrPSub) →
+        HasType S Φ.dshift (.snoc Γ.dshift C.dshift) fg (M.dshift.tsubst (TSub.gluePSub f g)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+          ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+          ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) →
+        HasType S Φ Γ x (.pushout A B C f g) →
+        HasType S Φ Γ (.pushoutRec M fl fr fg x) (M.tsubst1 x)
+    | coePushout {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' : Dim d} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift Γ.dshift B →
+        TyWf S Φ.dshift Γ.dshift C →
+        HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) →
+        HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) →
+        HasType S Φ Γ b (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) →
+        HasType S Φ Γ (.coePushout A B C f g r r' b)
+          (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r'))
+    | cPushout {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 l3 : Lvl}
+        {a b c f g : Tm d n} :
+        HasType S Φ Γ a (.u l1) →
+        HasType S Φ Γ b (.u l2) →
+        HasType S Φ Γ c (.u l3) →
+        HasType S Φ Γ f (.pi (.el c) (Ty.el a).tshift) →
+        HasType S Φ Γ g (.pi (.el c) (Ty.el b).tshift) →
+        HasType S Φ Γ (.cPushout a b c f g) (.u (.lmax l1 (.lmax l2 l3)))
     | conv {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A B : Ty d n} :
         HasType S Φ Γ t A → TyEq S Φ Γ A B → HasType S Φ Γ t B
 
@@ -598,6 +656,32 @@ mutual
         HasType S Φ Γ a0 A1 →
         HasType S Φ Γ a1 A1 →
         TyEq S Φ Γ (R1.tsubst2 a0 a1) (R2.tsubst2 a0 a1)
+    -- F6b: Homotopy Pushout HIT Pushout congruence, Tarski decoding, and injectivity
+    | pushout {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A A' B B' C C' : Ty d n} {f f' g g' : Tm d n} :
+        TyEq S Φ Γ A A' →
+        TyEq S Φ Γ B B' →
+        TyEq S Φ Γ C C' →
+        TmEq S Φ Γ f f' (.pi C A.tshift) →
+        TmEq S Φ Γ g g' (.pi C B.tshift) →
+        TyEq S Φ Γ (.pushout A B C f g) (.pushout A' B' C' f' g')
+    | el_cPushout {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 l3 : Lvl}
+        {a b c f g : Tm d n} :
+        HasType S Φ Γ a (.u l1) →
+        HasType S Φ Γ b (.u l2) →
+        HasType S Φ Γ c (.u l3) →
+        HasType S Φ Γ f (.pi (.el c) (Ty.el a).tshift) →
+        HasType S Φ Γ g (.pi (.el c) (Ty.el b).tshift) →
+        TyEq S Φ Γ (.el (.cPushout a b c f g)) (.pushout (.el a) (.el b) (.el c) f g)
+    | pushout_inj_A {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 B1 B2 C1 C2 : Ty d n} {f1 f2 g1 g2 : Tm d n} :
+        TyEq S Φ Γ (.pushout A1 B1 C1 f1 g1) (.pushout A2 B2 C2 f2 g2) → TyEq S Φ Γ A1 A2
+    | pushout_inj_B {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 B1 B2 C1 C2 : Ty d n} {f1 f2 g1 g2 : Tm d n} :
+        TyEq S Φ Γ (.pushout A1 B1 C1 f1 g1) (.pushout A2 B2 C2 f2 g2) → TyEq S Φ Γ B1 B2
+    | pushout_inj_C {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 B1 B2 C1 C2 : Ty d n} {f1 f2 g1 g2 : Tm d n} :
+        TyEq S Φ Γ (.pushout A1 B1 C1 f1 g1) (.pushout A2 B2 C2 f2 g2) → TyEq S Φ Γ C1 C2
 
   /-- Judgmental term equality `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
   inductive TmEq (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → Ty d n → Prop where
@@ -1850,6 +1934,239 @@ mutual
         TmEq S Φ Γ a a' (.u l1) →
         TmEq S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r r' (.u l2) →
         TmEq S Φ Γ (.cQuot a r) (.cQuot a' r') (.u (.lmax l1 l2))
+    -- F6b: Homotopy Pushout HIT Pushout injectivity, boundaries, β/fhcom/coePushout/com, lift, congruences
+    | pushout_inj_f {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 B1 B2 C1 C2 : Ty d n} {f1 f2 g1 g2 : Tm d n} :
+        TyEq S Φ Γ (.pushout A1 B1 C1 f1 g1) (.pushout A2 B2 C2 f2 g2) →
+        TmEq S Φ Γ f1 f2 (.pi C1 A1.tshift)
+    | pushout_inj_g {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 B1 B2 C1 C2 : Ty d n} {f1 f2 g1 g2 : Tm d n} :
+        TyEq S Φ Γ (.pushout A1 B1 C1 f1 g1) (.pushout A2 B2 C2 f2 g2) →
+        TmEq S Φ Γ g1 g2 (.pi C1 B1.tshift)
+    | inlP_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g a a' : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TmEq S Φ Γ a a' A →
+        TmEq S Φ Γ (.inlP a) (.inlP a') (.pushout A B C f g)
+    | inrP_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g b b' : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TmEq S Φ Γ b b' B →
+        TmEq S Φ Γ (.inrP b) (.inrP b') (.pushout A B C f g)
+    | glueP_zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g c : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        HasType S Φ Γ c C →
+        TmEq S Φ Γ (.glueP f g c .zero) (.inlP (.app f c)) (.pushout A B C f g)
+    | glueP_one {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g c : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        HasType S Φ Γ c C →
+        TmEq S Φ Γ (.glueP f g c .one) (.inrP (.app g c)) (.pushout A B C f g)
+    | glueP_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n}
+        {f f' g g' c c' : Tm d n} {r r' : Dim d} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        TmEq S Φ Γ f f' (.pi C A.tshift) →
+        TmEq S Φ Γ g g' (.pi C B.tshift) →
+        TmEq S Φ Γ c c' C →
+        CofEntails Φ (.ceq r r') →
+        TmEq S Φ Γ (.glueP f g c r) (.glueP f' g' c' r') (.pushout A B C f g)
+    | pushoutRec_inlP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g : Tm d n}
+        {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)} {a : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TyWf S Φ (.snoc Γ (.pushout A B C f g)) M →
+        HasType S Φ (.snoc Γ A) fl (M.tsubst TSub.inlPSub) →
+        HasType S Φ (.snoc Γ B) fr (M.tsubst TSub.inrPSub) →
+        HasType S Φ.dshift (.snoc Γ.dshift C.dshift) fg (M.dshift.tsubst (TSub.gluePSub f g)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+          ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+          ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) →
+        HasType S Φ Γ a A →
+        TmEq S Φ Γ (.pushoutRec M fl fr fg (.inlP a)) (fl.tsubst1 a) (M.tsubst1 (.inlP a))
+    | pushoutRec_inrP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g : Tm d n}
+        {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)} {b : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TyWf S Φ (.snoc Γ (.pushout A B C f g)) M →
+        HasType S Φ (.snoc Γ A) fl (M.tsubst TSub.inlPSub) →
+        HasType S Φ (.snoc Γ B) fr (M.tsubst TSub.inrPSub) →
+        HasType S Φ.dshift (.snoc Γ.dshift C.dshift) fg (M.dshift.tsubst (TSub.gluePSub f g)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+          ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+          ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) →
+        HasType S Φ Γ b B →
+        TmEq S Φ Γ (.pushoutRec M fl fr fg (.inrP b)) (fr.tsubst1 b) (M.tsubst1 (.inrP b))
+    | pushoutRec_glueP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g : Tm d n}
+        {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)} {c : Tm d n} (r : Dim d) :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TyWf S Φ (.snoc Γ (.pushout A B C f g)) M →
+        HasType S Φ (.snoc Γ A) fl (M.tsubst TSub.inlPSub) →
+        HasType S Φ (.snoc Γ B) fr (M.tsubst TSub.inrPSub) →
+        HasType S Φ.dshift (.snoc Γ.dshift C.dshift) fg (M.dshift.tsubst (TSub.gluePSub f g)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+          ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+          ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) →
+        HasType S Φ Γ c C →
+        TmEq S Φ Γ (.pushoutRec M fl fr fg (.glueP f g c r))
+          ((fg.dsubst1 r).tsubst1 c) (M.tsubst1 (.glueP f g c r))
+    | pushoutRec_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g : Tm d n}
+        {M : Ty d (n + 1)} {fl fr : Tm d (n + 1)} {fg : Tm (d + 1) (n + 1)}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TyWf S Φ (.snoc Γ (.pushout A B C f g)) M →
+        HasType S Φ (.snoc Γ A) fl (M.tsubst TSub.inlPSub) →
+        HasType S Φ (.snoc Γ B) fr (M.tsubst TSub.inrPSub) →
+        HasType S Φ.dshift (.snoc Γ.dshift C.dshift) fg (M.dshift.tsubst (TSub.gluePSub f g)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+          ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+          ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (.pushout A.dshift B.dshift C.dshift f.dshift g.dshift) →
+        HasType S Φ Γ a (.pushout A B C f g) →
+        TmEq S (φ :: Φ) Γ (t.dsubst1 r) a (.pushout A B C f g) →
+        TmEq S Φ Γ (.pushoutRec M fl fr fg (.fhcom (.pushout A B C f g) r r' φ t a))
+          (pushoutRecFhcomReduct A B C f g M fl fr fg r r' φ t a)
+          (M.tsubst1 (.fhcom (.pushout A B C f g) r r' φ t a))
+    | pushoutRec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B C : Ty d n} {f g : Tm d n}
+        {M M' : Ty d (n + 1)} {fl fl' fr fr' : Tm d (n + 1)}
+        {fg fg' : Tm (d + 1) (n + 1)} {x x' : Tm d n} :
+        TyWf S Φ Γ A → TyWf S Φ Γ B → TyWf S Φ Γ C →
+        HasType S Φ Γ f (.pi C A.tshift) →
+        HasType S Φ Γ g (.pi C B.tshift) →
+        TyWf S Φ (.snoc Γ (.pushout A B C f g)) M →
+        TyEq S Φ (.snoc Γ (.pushout A B C f g)) M M' →
+        TmEq S Φ (.snoc Γ A) fl fl' (M.tsubst TSub.inlPSub) →
+        TmEq S Φ (.snoc Γ B) fr fr' (M.tsubst TSub.inrPSub) →
+        TmEq S Φ.dshift (.snoc Γ.dshift C.dshift) fg fg' (M.dshift.tsubst (TSub.gluePSub f g)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .zero) (fl.tsubst (TSub.appVarSub f))
+          ((M.tsubst TSub.inlPSub).tsubst (TSub.appVarSub f)) →
+        TmEq S Φ (.snoc Γ C) (fg.dsubst1 .one) (fr.tsubst (TSub.appVarSub g))
+          ((M.tsubst TSub.inrPSub).tsubst (TSub.appVarSub g)) →
+        TmEq S Φ Γ x x' (.pushout A B C f g) →
+        TmEq S Φ Γ (.pushoutRec M fl fr fg x) (.pushoutRec M' fl' fr' fg' x') (M.tsubst1 x)
+    | coePushout_refl {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' : Dim d} {b : Tm d n} :
+        CofEntails Φ (.ceq r r') →
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift Γ.dshift B →
+        TyWf S Φ.dshift Γ.dshift C →
+        HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) →
+        HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) →
+        HasType S Φ Γ b (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) →
+        TmEq S Φ Γ (.coePushout A B C f g r r' b) b
+          (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r'))
+    | coePushout_inlP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' : Dim d} {a : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift Γ.dshift B →
+        TyWf S Φ.dshift Γ.dshift C →
+        HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) →
+        HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) →
+        HasType S Φ Γ a (A.dsubst1 r) →
+        TmEq S Φ Γ (.coePushout A B C f g r r' (.inlP a)) (.inlP (Tm.coe A r r' a))
+          (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r'))
+    | coePushout_inrP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' : Dim d} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift Γ.dshift B →
+        TyWf S Φ.dshift Γ.dshift C →
+        HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) →
+        HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) →
+        HasType S Φ Γ b (B.dsubst1 r) →
+        TmEq S Φ Γ (.coePushout A B C f g r r' (.inrP b)) (.inrP (Tm.coe B r r' b))
+          (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r'))
+    | coePushout_glueP {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' s : Dim d} {c : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift Γ.dshift B →
+        TyWf S Φ.dshift Γ.dshift C →
+        HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) →
+        HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) →
+        HasType S Φ Γ c (C.dsubst1 r) →
+        TmEq S Φ Γ (.coePushout A B C f g r r' (.glueP (f.dsubst1 r) (g.dsubst1 r) c s))
+          (coePushoutGlueReduct A B C f g r r' c s)
+          (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r'))
+    | coePushout_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' s s' : Dim d} {ψ : Cof d}
+        {v : Tm (d + 1) n} {c : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift Γ.dshift B →
+        TyWf S Φ.dshift Γ.dshift C →
+        HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) →
+        HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) →
+        HasType S (ψ.dshift :: Φ.dshift) Γ.dshift v
+          (.pushout (A.dsubst1 r).dshift (B.dsubst1 r).dshift (C.dsubst1 r).dshift
+            (f.dsubst1 r).dshift (g.dsubst1 r).dshift) →
+        HasType S Φ Γ c (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) →
+        TmEq S (ψ :: Φ) Γ (v.dsubst1 s) c
+          (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) →
+        TmEq S Φ Γ
+          (.coePushout A B C f g r r'
+            (.fhcom (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) s s' ψ v c))
+          (coePushoutFhcomReduct A B C f g r r' s s' ψ v c)
+          (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r'))
+    | coePushout_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A A' B B' C C' : Ty (d + 1) n} {f f' g g' : Tm (d + 1) n}
+        {r1 r2 r1' r2' : Dim d} {b1 b2 : Tm d n} :
+        TyEq S Φ.dshift Γ.dshift A A' →
+        TyEq S Φ.dshift Γ.dshift B B' →
+        TyEq S Φ.dshift Γ.dshift C C' →
+        TmEq S Φ.dshift Γ.dshift f f' (.pi C A.tshift) →
+        TmEq S Φ.dshift Γ.dshift g g' (.pi C B.tshift) →
+        CofEntails Φ (.ceq r1 r2) →
+        CofEntails Φ (.ceq r1' r2') →
+        TmEq S Φ Γ b1 b2
+          (.pushout (A.dsubst1 r1) (B.dsubst1 r1) (C.dsubst1 r1) (f.dsubst1 r1) (g.dsubst1 r1)) →
+        TmEq S Φ Γ (.coePushout A B C f g r1 r1' b1) (.coePushout A' B' C' f' g' r2 r2' b2)
+          (.pushout (A.dsubst1 r1') (B.dsubst1 r1') (C.dsubst1 r1') (f.dsubst1 r1') (g.dsubst1 r1'))
+    | com_pushout {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A B C : Ty (d + 1) n} {f g : Tm (d + 1) n} {r r' : Dim d} {φ : Cof d}
+        {u : Tm (d + 1) n} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift Γ.dshift B →
+        TyWf S Φ.dshift Γ.dshift C →
+        HasType S Φ.dshift Γ.dshift f (.pi C A.tshift) →
+        HasType S Φ.dshift Γ.dshift g (.pi C B.tshift) →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.pushout A B C f g) →
+        HasType S Φ Γ b (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) →
+        TmEq S (φ :: Φ) Γ (u.dsubst1 r) b
+          (.pushout (A.dsubst1 r) (B.dsubst1 r) (C.dsubst1 r) (f.dsubst1 r) (g.dsubst1 r)) →
+        TmEq S Φ Γ (.com (.pushout A B C f g) r r' φ u b)
+          (comPushoutReduct A B C f g r r' φ u b)
+          (.pushout (A.dsubst1 r') (B.dsubst1 r') (C.dsubst1 r') (f.dsubst1 r') (g.dsubst1 r'))
+    | lift_cPushout {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 l3 : Lvl}
+        {a b c f g : Tm d n} :
+        HasType S Φ Γ a (.u l1) →
+        HasType S Φ Γ b (.u l2) →
+        HasType S Φ Γ c (.u l3) →
+        HasType S Φ Γ f (.pi (.el c) (Ty.el a).tshift) →
+        HasType S Φ Γ g (.pi (.el c) (Ty.el b).tshift) →
+        TmEq S Φ Γ (.lift (.cPushout a b c f g))
+          (.cPushout (.lift a) (.lift b) (.lift c) f g)
+          (.u (.succ (.lmax l1 (.lmax l2 l3))))
+    | cPushout_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 l3 : Lvl}
+        {a a' b b' c c' f f' g g' : Tm d n} :
+        TmEq S Φ Γ a a' (.u l1) →
+        TmEq S Φ Γ b b' (.u l2) →
+        TmEq S Φ Γ c c' (.u l3) →
+        TmEq S Φ Γ f f' (.pi (.el c) (Ty.el a).tshift) →
+        TmEq S Φ Γ g g' (.pi (.el c) (Ty.el b).tshift) →
+        TmEq S Φ Γ (.cPushout a b c f g) (.cPushout a' b' c' f' g')
+          (.u (.lmax l1 (.lmax l2 l3)))
 end
 
 /-! ## Global Signature Well-Formedness (`SigWf`) & Fragment Aliases -/

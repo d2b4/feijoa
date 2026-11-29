@@ -617,7 +617,7 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
       have hcomTy : HasType S [] .nil (.com A r r' φ t b) (A.dsubst1 r') :=
         .com hA ht hb hcap
       cases A with
-      | el _ | glue _ _ _ _ | quot _ _ => simp [Ty.isF2Skeleton] at hf2
+      | el _ | glue _ _ _ _ | quot _ _ | pushout _ _ _ _ _ => simp [Ty.isF2Skeleton] at hf2
       | pathP _ _ _ | id _ _ _ =>
           cases e with
           | none => exact hcomTy
@@ -1094,7 +1094,7 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
     exact .absurd hbot ht' (hb.faceCons _)
   have hfhTy : HasType S [] .nil (.fhcom A r r' φ t b) A := .fhcom hd hA ht hb hcap
   cases A with
-  | id _ _ _ | quot _ _ =>
+  | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
       cases e with
       | none => exact hfhTy
       | some _ => exact False.elim hrel

@@ -34,7 +34,8 @@ open Feijoa.Extract
 def IsCodeTm {d n : Nat} : Tm d n → Prop
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _
-  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ | .cQuot _ _ => True
+  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ | .cQuot _ _
+  | .cPushout _ _ _ _ _ => True
   | _ => False
 
 /-- Canonical (value / constructor / λ / pair / literal / universe-code) term heads. -/
@@ -43,9 +44,11 @@ def IsCanonTm {d n : Nat} : Tm d n → Prop
   | .inl _ | .inr _ | .lam _ _ | .pair _ _ | .plam _
   | .nil | .cons _ _
   | .base | .north | .south | .inTrunc _ | .idIn _ _ | .quotIn _
+  | .inlP _ | .inrP _
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _
-  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ | .cQuot _ _ => True
+  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ | .cQuot _ _
+  | .cPushout _ _ _ _ _ => True
   | _ => False
 
 /-- Canonical type heads (every type constructor except unevaluated `El` and `Glue`). -/
@@ -85,14 +88,17 @@ def NoKanTm : {d n : Nat} → Tm d n → Prop
   | _, _, .cId a a0 a1 => NoKanTm a ∧ NoKanTm a0 ∧ NoKanTm a1
   | _, _, .quotIn a => NoKanTm a
   | _, _, .cQuot a r => NoKanTm a ∧ NoKanTm r
+  | _, _, .inlP a | _, _, .inrP a => NoKanTm a
+  | _, _, .cPushout a b c f g => NoKanTm a ∧ NoKanTm b ∧ NoKanTm c ∧ NoKanTm f ∧ NoKanTm g
   | _, _, .papp _ _ | _, _, .split _ _ _ _ | _, _, .com _ _ _ _ _ _ | _, _, .fhcom _ _ _ _ _ _
   | _, _, .cGlue _ _ _ _ | _, _, .glueTm _ _ _ _ _ _ | _, _, .unglue _ _ _ _
   | _, _, .loop _ | _, _, .s1Rec _ _ _ _
-  | _, _, .merid _ _ | _, _, .suspRec _ _ _ _ _ | _, _, .coeSusp _ _ _ _
-  | _, _, .squash _ _ _ | _, _, .truncRec _ _ _ _ | _, _, .coeTrunc _ _ _ _
-  | _, _, .idRec _ _ _ _ _ | _, _, .coeId _ _ _ _ _ _
-  | _, _, .quotEq _ _ _ _ | _, _, .quotTrunc _ _ _ _ _ _
-  | _, _, .quotRec _ _ _ _ _ | _, _, .coeQuot _ _ _ _ _ => False
+  | _, _, .merid _ _ | _, _, .suspRec _ _ _ _ _
+  | _, _, .squash _ _ _ | _, _, .truncRec _ _ _ _
+  | _, _, .idRec _ _ _ _ _
+  | _, _, .triDim1 _ _ _ _ _ | _, _, .quotTrunc _ _ _ _ _ _
+  | _, _, .quotRec _ _ _ _ _ | _, _, .pushoutRec _ _ _ _ _
+  | _, _, .coeHit _ _ _ _ => False
 
 /-- Types in `Ty d n` free of `Glue` and containing only Kan-free `El` codes. -/
 def NoKanTy : {d n : Nat} → Ty d n → Prop
@@ -100,6 +106,7 @@ def NoKanTy : {d n : Nat} → Ty d n → Prop
   | _, _, .pathP _ _ _ | _, _, .id _ _ _ => True
   | _, _, .sum A B | _, _, .pi A B | _, _, .sigma A B | _, _, .quot A B => NoKanTy A ∧ NoKanTy B
   | _, _, .list A | _, _, .susp A | _, _, .trunc A => NoKanTy A
+  | _, _, .pushout A B C f g => NoKanTy A ∧ NoKanTy B ∧ NoKanTy C ∧ NoKanTm f ∧ NoKanTm g
   | _, _, .el a => NoKanTm a
   | _, _, .glue _ _ _ _ => False
 
@@ -122,14 +129,16 @@ theorem isF2Skeleton_noKanTy : ∀ {d n : Nat} (A : Ty d n), A.isF2Skeleton = tr
       exact ⟨isF2Skeleton_noKanTy A h.1, isF2Skeleton_noKanTy B h.2⟩
   | _, _, .list A, h => isF2Skeleton_noKanTy A h
   | _, _, .u _, h | _, _, .el _, h | _, _, .glue _ _ _ _, h
-  | _, _, .s1, h | _, _, .susp _, h | _, _, .trunc _, h | _, _, .quot _ _, h => by cases h
+  | _, _, .s1, h | _, _, .susp _, h | _, _, .trunc _, h | _, _, .quot _ _, h
+  | _, _, .pushout _ _ _ _ _, h => by cases h
 
 theorem isF2Skeleton_isCanonTy : ∀ {d n : Nat} {A : Ty d n}, A.isF2Skeleton = true → IsCanonTy A
   | _, _, .el _, h | _, _, .glue _ _ _ _, h => by cases h
   | _, _, .empty, _ | _, _, .unit, _ | _, _, .bool, _ | _, _, .nat, _
   | _, _, .sum _ _, _ | _, _, .pi _ _, _ | _, _, .sigma _ _, _
   | _, _, .pathP _ _ _, _ | _, _, .u _, _ | _, _, .list _, _
-  | _, _, .s1, _ | _, _, .susp _, _ | _, _, .trunc _, _ | _, _, .id _ _ _, _ | _, _, .quot _ _, _ => trivial
+  | _, _, .s1, _ | _, _, .susp _, _ | _, _, .trunc _, _ | _, _, .id _ _ _, _ | _, _, .quot _ _, _
+  | _, _, .pushout _ _ _ _ _, _ => trivial
 
 /-! ## 2. Substitution & Renaming Closure of `NoKanTm` -/
 
@@ -143,20 +152,24 @@ private theorem noKanTm_lmap (f : Nat → Lvl) :
   | _, _, .emptyRec _ t, h | _, _, .succ t, h | _, _, .inl t, h | _, _, .inr t, h
   | _, _, .lam _ t, h | _, _, .fst t, h | _, _, .snd t, h | _, _, .ann t _, h
   | _, _, .lift t, h | _, _, .cList t, h | _, _, .cSusp t, h | _, _, .cTrunc t, h
-  | _, _, .inTrunc t, h | _, _, .idIn _ t, h | _, _, .quotIn t, h => noKanTm_lmap f t h
+  | _, _, .inTrunc t, h | _, _, .idIn _ t, h | _, _, .quotIn t, h
+  | _, _, .inlP t, h | _, _, .inrP t, h => noKanTm_lmap f t h
   | _, _, .app a b, h | _, _, .pair a b, h | _, _, .cons a b, h
   | _, _, .cSum a b, h | _, _, .cPi a b, h | _, _, .cSigma a b, h
   | _, _, .cPathP _ a b, h | _, _, .cQuot a b, h => ⟨noKanTm_lmap f a h.1, noKanTm_lmap f b h.2⟩
   | _, _, .boolRec _ a b c, h | _, _, .natRec _ a b c, h | _, _, .sumRec _ a b c, h
   | _, _, .listRec _ a b c, h | _, _, .cId a b c, h =>
       ⟨noKanTm_lmap f a h.1, noKanTm_lmap f b h.2.1, noKanTm_lmap f c h.2.2⟩
+  | _, _, .cPushout a b c fn gn, h =>
+      ⟨noKanTm_lmap f a h.1, noKanTm_lmap f b h.2.1, noKanTm_lmap f c h.2.2.1,
+       noKanTm_lmap f fn h.2.2.2.1, noKanTm_lmap f gn h.2.2.2.2⟩
   | _, _, .papp _ _, h | _, _, .split _ _ _ _, h | _, _, .com _ _ _ _ _ _, h | _, _, .fhcom _ _ _ _ _ _, h
   | _, _, .cGlue _ _ _ _, h | _, _, .glueTm _ _ _ _ _ _, h | _, _, .unglue _ _ _ _, h
   | _, _, .loop _, h | _, _, .s1Rec _ _ _ _, h | _, _, .merid _ _, h | _, _, .suspRec _ _ _ _ _, h
-  | _, _, .coeSusp _ _ _ _, h | _, _, .squash _ _ _, h | _, _, .truncRec _ _ _ _, h
-  | _, _, .coeTrunc _ _ _ _, h | _, _, .idRec _ _ _ _ _, h | _, _, .coeId _ _ _ _ _ _, h
-  | _, _, .quotEq _ _ _ _, h | _, _, .quotTrunc _ _ _ _ _ _, h
-  | _, _, .quotRec _ _ _ _ _, h | _, _, .coeQuot _ _ _ _ _, h => False.elim h
+  | _, _, .squash _ _ _, h | _, _, .truncRec _ _ _ _, h | _, _, .idRec _ _ _ _ _, h
+  | _, _, .triDim1 _ _ _ _ _, h | _, _, .quotTrunc _ _ _ _ _ _, h
+  | _, _, .quotRec _ _ _ _ _, h | _, _, .pushoutRec _ _ _ _ _, h
+  | _, _, .coeHit _ _ _ _, h => False.elim h
 
 private theorem noKanTm_tren :
     ∀ {d m n : Nat} (ρ : TRen m n) (t : Tm d n), NoKanTm t → NoKanTm (t.tren ρ)
@@ -168,7 +181,8 @@ private theorem noKanTm_tren :
   | _, _, _, ρ, .emptyRec _ t, h | _, _, _, ρ, .succ t, h | _, _, _, ρ, .inl t, h | _, _, _, ρ, .inr t, h
   | _, _, _, ρ, .fst t, h | _, _, _, ρ, .snd t, h | _, _, _, ρ, .ann t _, h
   | _, _, _, ρ, .lift t, h | _, _, _, ρ, .cList t, h | _, _, _, ρ, .cSusp t, h | _, _, _, ρ, .cTrunc t, h
-  | _, _, _, ρ, .inTrunc t, h | _, _, _, ρ, .idIn _ t, h | _, _, _, ρ, .quotIn t, h => noKanTm_tren ρ t h
+  | _, _, _, ρ, .inTrunc t, h | _, _, _, ρ, .idIn _ t, h | _, _, _, ρ, .quotIn t, h
+  | _, _, _, ρ, .inlP t, h | _, _, _, ρ, .inrP t, h => noKanTm_tren ρ t h
   | _, _, _, ρ, .lam _ t, h => noKanTm_tren ρ.lift t h
   | _, _, _, ρ, .app a b, h | _, _, _, ρ, .pair a b, h | _, _, _, ρ, .cons a b, h
   | _, _, _, ρ, .cSum a b, h | _, _, _, ρ, .cPathP _ a b, h =>
@@ -179,6 +193,9 @@ private theorem noKanTm_tren :
       ⟨noKanTm_tren ρ a h.1, noKanTm_tren (TRen.lift2 ρ) r h.2⟩
   | _, _, _, ρ, .boolRec _ a b c, h | _, _, _, ρ, .cId a b c, h =>
       ⟨noKanTm_tren ρ a h.1, noKanTm_tren ρ b h.2.1, noKanTm_tren ρ c h.2.2⟩
+  | _, _, _, ρ, .cPushout a b c fn gn, h =>
+      ⟨noKanTm_tren ρ a h.1, noKanTm_tren ρ b h.2.1, noKanTm_tren ρ c h.2.2.1,
+       noKanTm_tren ρ fn h.2.2.2.1, noKanTm_tren ρ gn h.2.2.2.2⟩
   | _, _, _, ρ, .natRec _ z step s, h =>
       ⟨noKanTm_tren ρ z h.1, noKanTm_tren ρ.lift.lift step h.2.1, noKanTm_tren ρ s h.2.2⟩
   | _, _, _, ρ, .sumRec _ u v s, h =>
@@ -188,11 +205,12 @@ private theorem noKanTm_tren :
   | _, _, _, _, .papp _ _, h | _, _, _, _, .split _ _ _ _, h | _, _, _, _, .com _ _ _ _ _ _, h
   | _, _, _, _, .fhcom _ _ _ _ _ _, h | _, _, _, _, .cGlue _ _ _ _, h | _, _, _, _, .glueTm _ _ _ _ _ _, h
   | _, _, _, _, .unglue _ _ _ _, h | _, _, _, _, .loop _, h | _, _, _, _, .s1Rec _ _ _ _, h
-  | _, _, _, _, .merid _ _, h | _, _, _, _, .suspRec _ _ _ _ _, h | _, _, _, _, .coeSusp _ _ _ _, h
-  | _, _, _, _, .squash _ _ _, h | _, _, _, _, .truncRec _ _ _ _, h | _, _, _, _, .coeTrunc _ _ _ _, h
-  | _, _, _, _, .idRec _ _ _ _ _, h | _, _, _, _, .coeId _ _ _ _ _ _, h
-  | _, _, _, _, .quotEq _ _ _ _, h | _, _, _, _, .quotTrunc _ _ _ _ _ _, h
-  | _, _, _, _, .quotRec _ _ _ _ _, h | _, _, _, _, .coeQuot _ _ _ _ _, h => False.elim h
+  | _, _, _, _, .merid _ _, h | _, _, _, _, .suspRec _ _ _ _ _, h
+  | _, _, _, _, .squash _ _ _, h | _, _, _, _, .truncRec _ _ _ _, h
+  | _, _, _, _, .idRec _ _ _ _ _, h
+  | _, _, _, _, .triDim1 _ _ _ _ _, h | _, _, _, _, .quotTrunc _ _ _ _ _ _, h
+  | _, _, _, _, .quotRec _ _ _ _ _, h | _, _, _, _, .pushoutRec _ _ _ _ _, h
+  | _, _, _, _, .coeHit _ _ _ _, h => False.elim h
 
 private theorem noKanTm_closedShiftFast {n : Nat} {t : Tm 0 0} (h : NoKanTm t) :
     NoKanTm (t.closedShiftFast (d := 0) (n := n)) := by
@@ -223,7 +241,8 @@ private theorem noKanTm_tsubst :
   | _, _, _, _, hγ, .inr t, h | _, _, _, _, hγ, .fst t, h | _, _, _, _, hγ, .snd t, h
   | _, _, _, _, hγ, .ann t _, h | _, _, _, _, hγ, .lift t, h | _, _, _, _, hγ, .cList t, h
   | _, _, _, _, hγ, .cSusp t, h | _, _, _, _, hγ, .cTrunc t, h | _, _, _, _, hγ, .inTrunc t, h
-  | _, _, _, _, hγ, .idIn _ t, h | _, _, _, _, hγ, .quotIn t, h => noKanTm_tsubst hγ t h
+  | _, _, _, _, hγ, .idIn _ t, h | _, _, _, _, hγ, .quotIn t, h
+  | _, _, _, _, hγ, .inlP t, h | _, _, _, _, hγ, .inrP t, h => noKanTm_tsubst hγ t h
   | _, _, _, _, hγ, .lam _ t, h => noKanTm_tsubst (tsub_lift_noKan hγ) t h
   | _, _, _, _, hγ, .app a b, h | _, _, _, _, hγ, .pair a b, h | _, _, _, _, hγ, .cons a b, h
   | _, _, _, _, hγ, .cSum a b, h | _, _, _, _, hγ, .cPathP _ a b, h =>
@@ -234,6 +253,9 @@ private theorem noKanTm_tsubst :
       ⟨noKanTm_tsubst hγ a h.1, noKanTm_tsubst (tsub_lift_noKan (tsub_lift_noKan hγ)) r h.2⟩
   | _, _, _, _, hγ, .boolRec _ a b c, h | _, _, _, _, hγ, .cId a b c, h =>
       ⟨noKanTm_tsubst hγ a h.1, noKanTm_tsubst hγ b h.2.1, noKanTm_tsubst hγ c h.2.2⟩
+  | _, _, _, _, hγ, .cPushout a b c fn gn, h =>
+      ⟨noKanTm_tsubst hγ a h.1, noKanTm_tsubst hγ b h.2.1, noKanTm_tsubst hγ c h.2.2.1,
+       noKanTm_tsubst hγ fn h.2.2.2.1, noKanTm_tsubst hγ gn h.2.2.2.2⟩
   | _, _, _, _, hγ, .natRec _ z step s, h =>
       ⟨noKanTm_tsubst hγ z h.1,
        noKanTm_tsubst (tsub_lift_noKan (tsub_lift_noKan hγ)) step h.2.1,
@@ -250,12 +272,12 @@ private theorem noKanTm_tsubst :
   | _, _, _, _, _, .fhcom _ _ _ _ _ _, h | _, _, _, _, _, .cGlue _ _ _ _, h
   | _, _, _, _, _, .glueTm _ _ _ _ _ _, h | _, _, _, _, _, .unglue _ _ _ _, h
   | _, _, _, _, _, .loop _, h | _, _, _, _, _, .s1Rec _ _ _ _, h | _, _, _, _, _, .merid _ _, h
-  | _, _, _, _, _, .suspRec _ _ _ _ _, h | _, _, _, _, _, .coeSusp _ _ _ _, h
+  | _, _, _, _, _, .suspRec _ _ _ _ _, h
   | _, _, _, _, _, .squash _ _ _, h | _, _, _, _, _, .truncRec _ _ _ _, h
-  | _, _, _, _, _, .coeTrunc _ _ _ _, h | _, _, _, _, _, .idRec _ _ _ _ _, h
-  | _, _, _, _, _, .coeId _ _ _ _ _ _, h
-  | _, _, _, _, _, .quotEq _ _ _ _, h | _, _, _, _, _, .quotTrunc _ _ _ _ _ _, h
-  | _, _, _, _, _, .quotRec _ _ _ _ _, h | _, _, _, _, _, .coeQuot _ _ _ _ _, h => False.elim h
+  | _, _, _, _, _, .idRec _ _ _ _ _, h
+  | _, _, _, _, _, .triDim1 _ _ _ _ _, h | _, _, _, _, _, .quotTrunc _ _ _ _ _ _, h
+  | _, _, _, _, _, .quotRec _ _ _ _ _, h | _, _, _, _, _, .pushoutRec _ _ _ _ _, h
+  | _, _, _, _, _, .coeHit _ _ _ _, h => False.elim h
 
 private theorem noKanTm_tsubst1Fast {n : Nat} {t : Tm 0 (n + 1)} {u : Tm 0 n}
     (ht : NoKanTm t) (hu : NoKanTm u) : NoKanTm (t.tsubst1Fast u) := by
@@ -419,8 +441,9 @@ private theorem whnfTm_noKan_and_val :
               · cases h1; exact ⟨hna', .canon trivial⟩
               · cases h1; exact ⟨⟨hna'.1, hna'.2.1, hna'.2.2⟩, .canon trivial⟩
               · cases h1; exact ⟨⟨hna'.1, hna'.2⟩, .canon trivial⟩
+              · cases h1; exact ⟨⟨hna'.1, hna'.2.1, hna'.2.2.1, hna'.2.2.2.1, hna'.2.2.2.2⟩, .canon trivial⟩
               · cases h1
-                rename_i hne1 hne2 hne3 hne4 hne5 hne6 hne7 hne8 hne9 hne10 hne11 hne12 hne13 hne14 hne15 hne16
+                rename_i hne1 hne2 hne3 hne4 hne5 hne6 hne7 hne8 hne9 hne10 hne11 hne12 hne13 hne14 hne15 hne16 hne17
                 refine ⟨hna', .lift hva' fun hc => ?_⟩
                 cases a' with
                 | leaf lk => cases lk with
@@ -445,8 +468,9 @@ private theorem whnfTm_noKan_and_val :
                   | _ => exact hc
                 | cId A x0 x1 => exact hne15 A x0 x1 rfl
                 | cQuot x y => exact hne16 x y rfl
+                | cPushout a b c fn gn => exact hne17 a b c fn gn rfl
                 | _ => exact hc
-          | succ | inl | inr | cList | cSusp | inTrunc | cTrunc | quotIn =>
+          | succ | inl | inr | cList | cSusp | inTrunc | cTrunc | quotIn | inlP | inrP =>
               cases hw; exact ⟨ht, .canon trivial⟩
       | emptyRec C s =>
           simp only [whnfTm] at hw
@@ -533,16 +557,17 @@ private theorem whnfTm_noKan_and_val :
           | _ => cases hw; exact ⟨ht, .canon trivial⟩
       | cBinder bk _ _ =>
           cases bk <;> (cases hw; exact ⟨ht, .canon trivial⟩)
-      | lam _ _ | plam _ | idIn _ _ | cPathP _ _ _ | cId _ _ _ | cQuot _ _ =>
+      | lam _ _ | plam _ | idIn _ _ | cPathP _ _ _ | cId _ _ _ | cQuot _ _ | cPushout _ _ _ _ _ =>
           cases hw; exact ⟨ht, .canon trivial⟩
       | dim1 op _ _ => cases op <;> exact False.elim ht
-      | coe1 op _ _ _ _ => cases op <;> exact False.elim ht
+      | triDim1 op _ _ _ _ => cases op <;> exact False.elim ht
+      | coeHit _ _ _ _ => exact False.elim ht
       | split _ _ _ _ | com _ _ _ _ _ _ | fhcom _ _ _ _ _ _
       | cGlue _ _ _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _
       | loop _ | s1Rec _ _ _ _ | suspRec _ _ _ _ _
       | squash _ _ _ | truncRec _ _ _ _
-      | idRec _ _ _ _ _ | coeId _ _ _ _ _ _
-      | quotEq _ _ _ _ | quotTrunc _ _ _ _ _ _ | quotRec _ _ _ _ _ | coeQuot _ _ _ _ _ => exact False.elim ht
+      | idRec _ _ _ _ _
+      | quotTrunc _ _ _ _ _ _ | quotRec _ _ _ _ _ | pushoutRec _ _ _ _ _ => exact False.elim ht
 
 private theorem whnfTm_of_whnfVal :
     ∀ (fuel : Nat) {S : Sig} {n : Nat} {Γ : Ctx 0 n} {v v' : Tm 0 n},
@@ -558,7 +583,8 @@ private theorem whnfTm_of_whnfVal :
           | binOp op _ _ => cases op <;> first | exact False.elim hc | (cases hw; exact ⟨.canon trivial, .refl⟩)
           | cBinder bk _ _ => cases bk <;> (cases hw; exact ⟨.canon trivial, .refl⟩)
           | dim1 op _ _ => cases op <;> exact False.elim hc
-          | coe1 op _ _ _ _ => cases op <;> exact False.elim hc
+          | triDim1 op _ _ _ _ => cases op <;> exact False.elim hc
+          | coeHit _ _ _ _ => exact False.elim hc
           | _ => first | exact False.elim hc | (cases hw; exact ⟨.canon trivial, .refl⟩)
       | var i => cases hw; exact ⟨.var i, .refl⟩
       | abort => cases hw; exact ⟨.abort, .refl⟩
@@ -693,6 +719,7 @@ private theorem whnfTm_of_whnfVal :
           · exact absurd trivial hnc'
           · exact absurd trivial hnc'
           · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
           · cases h1
             exact ⟨.lift hva' hnc', .lift heq⟩
 
@@ -716,6 +743,7 @@ private theorem whnfTy_el_not_canon_of_whnfVal :
       · exact absurd trivial hnc'
       · exact absurd trivial hnc'
       · cases hva' with | canon hc => exact False.elim hc
+      · exact absurd trivial hnc'
       · exact absurd trivial hnc'
       · exact absurd trivial hnc'
       · exact absurd trivial hnc'
@@ -756,6 +784,7 @@ private theorem whnfTy_noKan :
           · cases h1; exact hna'
           · cases h1; trivial
           · cases h1; exact ⟨hna'.1, hna'.2⟩
+          · cases h1; exact ⟨hna'.1, hna'.2.1, hna'.2.2.1, hna'.2.2.2.1, hna'.2.2.2.2⟩
           · rename_i x
             have hnx : NoKanTy (.el x) := hna'
             exact whnfTy_noKan fuel hS hnx h1
@@ -764,7 +793,7 @@ private theorem whnfTy_noKan :
       | leaf lk => cases lk <;> (cases hw; exact hA)
       | unOp op _ => cases op <;> (cases hw; exact hA)
       | binder bk _ _ => cases bk <;> (cases hw; exact hA)
-      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ =>
+      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           cases hw; exact hA
 
 /-! ## 4. Main Simulation Theorems (`whnfTm`/`whnfTy` → `extWhnfTm`/`extWhnfTy`) -/
@@ -874,8 +903,10 @@ theorem whnfTm_sim_extWhnfTm :
                 cases h1; simp only [extWhnfTm, hsim, Option.bind]
               · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
                 cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
               · cases h1; exact False.elim hv
-          | succ | inl | inr | cList | cSusp | inTrunc | cTrunc | quotIn => cases hw; rfl
+          | succ | inl | inr | cList | cSusp | inTrunc | cTrunc | quotIn | inlP | inrP => cases hw; rfl
       | emptyRec C s =>
           simp only [whnfTm] at hw
           obtain ⟨s', _, h1⟩ := bind_ok hw
@@ -957,15 +988,16 @@ theorem whnfTm_sim_extWhnfTm :
           | abort => cases hw; exact False.elim hv
           | _ => cases hw; rfl
       | cBinder bk _ _ => cases bk <;> (cases hw; rfl)
-      | lam _ _ | plam _ | idIn _ _ | cPathP _ _ _ | cId _ _ _ | cQuot _ _ => cases hw; rfl
+      | lam _ _ | plam _ | idIn _ _ | cPathP _ _ _ | cId _ _ _ | cQuot _ _ | cPushout _ _ _ _ _ => cases hw; rfl
       | dim1 op _ _ => cases op <;> exact False.elim ht
-      | coe1 op _ _ _ _ => cases op <;> exact False.elim ht
+      | triDim1 op _ _ _ _ => cases op <;> exact False.elim ht
+      | coeHit _ _ _ _ => exact False.elim ht
       | split _ _ _ _ | com _ _ _ _ _ _ | fhcom _ _ _ _ _ _
       | cGlue _ _ _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _
       | loop _ | s1Rec _ _ _ _ | suspRec _ _ _ _ _
       | squash _ _ _ | truncRec _ _ _ _
-      | idRec _ _ _ _ _ | coeId _ _ _ _ _ _
-      | quotEq _ _ _ _ | quotTrunc _ _ _ _ _ _ | quotRec _ _ _ _ _ | coeQuot _ _ _ _ _ => exact False.elim ht
+      | idRec _ _ _ _ _
+      | quotTrunc _ _ _ _ _ _ | quotRec _ _ _ _ _ | pushoutRec _ _ _ _ _ => exact False.elim ht
 
 /-- **Extraction Type Weak-Head Simulation (`[propext, Quot.sound]`):**
     On the dimension-free, Kan-free fragment (`d = 0`, `Φ = []`, `NoKanSig`/`NoKanTy`),
@@ -1015,6 +1047,8 @@ theorem whnfTy_sim_extWhnfTy :
             cases h1; simp only [extWhnfTy, hsim, Option.bind]
           · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
             cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
           · cases hva' with
             | canon hc => exact False.elim hc
             | lift hvx hncx =>
@@ -1024,7 +1058,7 @@ theorem whnfTy_sim_extWhnfTy :
       | leaf lk => cases lk <;> (cases hw; rfl)
       | unOp op _ => cases op <;> (cases hw; rfl)
       | binder bk _ _ => cases bk <;> (cases hw; rfl)
-      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ =>
+      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           cases hw; rfl
 
 /-! ## 5. Stretch Corollary: Kernel F2-Skeleton Normalization Passes `extNormTy` -/
@@ -1071,7 +1105,7 @@ private theorem whnfTy_of_isF2Skeleton :
       | leaf lk => cases lk <;> (cases hw; rfl)
       | unOp op _ => cases op <;> (cases hw; rfl)
       | binder bk _ _ => cases bk <;> (cases hw; rfl)
-      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ =>
+      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           cases hw; rfl
 
 private theorem kernF2Norm_isF2 :
@@ -1262,7 +1296,7 @@ theorem whnfTy_f2_extNormTy
             simp only [Ty.isF2Skeleton] at hf2
             exact .list hw (.f2 hf2)
         | susp | trunc => cases hf2
-    | el _ | glue _ _ _ _ | quot _ _ => cases hf2
+    | el _ | glue _ _ _ _ | quot _ _ | pushout _ _ _ _ _ => cases hf2
   exact kernF2Norm_extNormTy_ge hS hA hnorm (by omega)
 
 end Feijoa.Bridge

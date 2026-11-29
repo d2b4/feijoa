@@ -409,7 +409,7 @@ private theorem coeSusp_fhcom_step_left {S : Sig} {d k : Nat} {RA : CubPer d} (h
               (r.subst ρ).dshift (r'.subst ρ).dshift (t.dsubst (DSub.lift ρ))).dsubst (dsubExt τ u) =
               .coeSusp (A.dsubst (DSub.lift (DSub.comp τ ρ))) (r.subst (DSub.comp τ ρ)) (r'.subst (DSub.comp τ ρ))
                 (t.dsubst (dsubExt (DSub.comp τ ρ) u)) := by
-            simp only [Tm.dsubst, Ty.dsubst_comp, Dim.dshift, Dim.subst_comp, Tm.dsubst_comp,
+            simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, Dim.dshift, Dim.subst_comp, Tm.dsubst_comp,
               dsubExt_comp_lift]
             rw [DSub.comp_assoc, dsub_lift_dsubExt_wk1, DSub.lift_comp,
               DSub.comp_assoc, dsub_dsubExt_comp_shift]
@@ -428,7 +428,7 @@ private theorem coeSusp_fhcom_step_left {S : Sig} {d k : Nat} {RA : CubPer d} (h
         (by
           have hc' : SuspRel S RA (DSub.comp ρ (DSub.comp (DSub.single r') σ)) (c.dsubst ρ) (c.dsubst ρ) := by
             rw [← hEqSub]; exact hc.res hAv ρ
-          simpa only [Tm.dsubst] using (coeSusp_refl_res hAv ρ (A := A) hrrρ hc').sym)
+          simpa only [Tm.dsubst, Ty.dsubst] using (coeSusp_refl_res hAv ρ (A := A) hrrρ hc').sym)
         (fun τ hτ => by
           rw [cofSat_dsubst] at hτ
           have h0 := hbd (DSub.comp τ ρ) hτ
@@ -458,14 +458,14 @@ private theorem coeSusp_fhcom_step_left {S : Sig} {d k : Nat} {RA : CubPer d} (h
             ((Tm.coeSusp ((A.dsubst (DSub.lift ρ)).dsubst DSub.wk1) (r.subst ρ).dshift (r'.subst ρ).dshift
               (t.dsubst (DSub.lift ρ))).dsubst1 (s'.subst ρ)) =
             .coeSusp (A.dsubst (DSub.lift ρ)) (r.subst ρ) (r'.subst ρ) ((t.dsubst1 s').dsubst ρ) := by
-          simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, dsub_lift_single_comp_wk1,
+          simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_comp_wk1,
             Dim.dshift, Dim.subst_comp, dsub_single_comp_shift_comp, Tm.dsubst_comp,
             dsub_single_comp_lift]
         have hVal : SuspRel S RA (DSub.comp ρ (DSub.comp (DSub.single r') σ))
             (.coeSusp (A.dsubst (DSub.lift ρ)) (r.subst ρ) (r'.subst ρ) ((t.dsubst1 s').dsubst ρ))
             (.coeSusp (A.dsubst (DSub.lift ρ)) (r.subst ρ) (r'.subst ρ) ((t.dsubst1 s').dsubst ρ)) := by
           have h0 := hTubeW ρ (s'.subst ρ) hsatρ
-          simp only [Tm.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, dim_dshift_dsubExt] at h0
+          simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, dim_dshift_dsubExt] at h0
           rw [← dsub_comp_single, ← Tm.dsubst_comp, ← Tm.dsubst1] at h0
           exact h0
         have hRhsEq : SuspRel S RA (DSub.comp ρ (DSub.comp (DSub.single r') σ))
@@ -490,13 +490,13 @@ private theorem coeSusp_fhcom_step_left {S : Sig} {d k : Nat} {RA : CubPer d} (h
                   (((Tm.coeSusp ((A.dsubst (DSub.lift ρ)).dsubst DSub.wk1) (r.subst ρ).dshift (r'.subst ρ).dshift
                     (t.dsubst (DSub.lift ρ))).dsubst1 (s'.subst ρ)).dsubst η) := by
                 rw [hFaceEq]
-                simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
+                simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
                   DSub.comp_id, Dim.dshift, Dim.subst_comp, DSub.single_shift, Dim.subst_id, DSub.lift_comp]
                 congr 1
                 rw [DSub.comp_assoc, dsub_comp_single, hss', ← dsub_comp_single, ← DSub.comp_assoc]
               have hEqC : ((Tm.coeSusp A r r' c).dsubst (DSub.comp η ρ)) =
                   ((Tm.coeSusp (A.dsubst (DSub.lift ρ)) (r.subst ρ) (r'.subst ρ) (c.dsubst ρ)).dsubst η) := by
-                simp only [Tm.dsubst, Ty.dsubst_comp, DSub.lift_comp, Dim.subst_comp, Tm.dsubst_comp]
+                simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_comp, Dim.subst_comp, Tm.dsubst_comp]
               rw [hEqT, hEqC, ← DSub.comp_assoc] at h0
               exact h0.sym)
           rw [hFaceEq] at hFh
@@ -560,7 +560,7 @@ theorem coeSusp_ok {S : Sig} {l d : Nat} {A10 A20 : Ty d 0} {RA : CubPer d}
             ((Tm.coeSusp (A1.dsubst DSub.wk1) r.dshift r'.dshift t1).dsubst (dsubExt τ u))
             ((Tm.coeSusp (A2.dsubst DSub.wk1) r.dshift r'.dshift t2).dsubst (dsubExt τ u)) := by
         intro p τ u hτ
-        simp only [Tm.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, dim_dshift_dsubExt]
+        simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, dim_dshift_dsubExt]
         rw [dsub_comp_single_lift_eq]
         exact (ht τ u hτ).2 (DSub.comp (DSub.lift τ) σ) (r.subst τ) (r'.subst τ)
           (A1.dsubst (DSub.lift τ)) (A2.dsubst (DSub.lift τ))
@@ -577,9 +577,9 @@ theorem coeSusp_ok {S : Sig} {l d : Nat} {A10 A20 : Ty d 0} {RA : CubPer d}
         intro p τ hτ
         have hL : ((Tm.coeSusp (A1.dsubst DSub.wk1) r.dshift r'.dshift t1).dsubst1 s).dsubst τ =
             .coeSusp (A1.dsubst (DSub.lift τ)) (r.subst τ) (r'.subst τ) ((t1.dsubst1 s).dsubst τ) := by
-          simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
+          simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
             DSub.comp_id, Dim.dshift, Dim.subst_comp, DSub.single_shift, Dim.subst_id]
-        rw [hL, Tm.dsubst, dsub_comp_single_lift_eq]
+        rw [hL, Tm.dsubst, Ty.dsubst, dsub_comp_single_lift_eq]
         have hA1_2 : SemTyAt S l A1 (A20.dsubst σ) (RA.res σ) := semTyAt_trans hA1 (semTyAt_dsubst σ hA0)
         exact (hbd1 τ hτ).2 (DSub.comp (DSub.lift τ) σ) (r.subst τ) (r'.subst τ)
           (A1.dsubst (DSub.lift τ)) (A1.dsubst (DSub.lift τ))
@@ -594,9 +594,9 @@ theorem coeSusp_ok {S : Sig} {l d : Nat} {A10 A20 : Ty d 0} {RA : CubPer d}
         have hτ1 := (hφ τ).mpr hτ
         have hL : ((Tm.coeSusp (A2.dsubst DSub.wk1) r.dshift r'.dshift t2).dsubst1 s).dsubst τ =
             .coeSusp (A2.dsubst (DSub.lift τ)) (r.subst τ) (r'.subst τ) ((t2.dsubst1 s).dsubst τ) := by
-          simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
+          simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
             DSub.comp_id, Dim.dshift, Dim.subst_comp, DSub.single_shift, Dim.subst_id]
-        rw [hL, Tm.dsubst, dsub_comp_single_lift_eq]
+        rw [hL, Tm.dsubst, Ty.dsubst, dsub_comp_single_lift_eq]
         have hA2_1 : SemTyAt S l A2 (A10.dsubst σ) (RA.res σ) := semTyAt_trans hA2 (semTyAt_dsubst σ (semTyAt_sym hA0))
         exact (hbd2 τ hτ1).2 (DSub.comp (DSub.lift τ) σ) (r.subst τ) (r'.subst τ)
           (A2.dsubst (DSub.lift τ)) (A2.dsubst (DSub.lift τ))
@@ -676,7 +676,7 @@ theorem coeSusp_fhcom_eq {S : Sig} {l d k : Nat} {A10 A20 : Ty d 0} {RA : CubPer
         ((Tm.coeSusp (A.dsubst DSub.wk1) r.dshift r'.dshift t).dsubst (dsubExt τ u))
         ((Tm.coeSusp (A.dsubst DSub.wk1) r.dshift r'.dshift t).dsubst (dsubExt τ u)) := by
     intro m τ u hτ
-    simp only [Tm.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, dim_dshift_dsubExt]
+    simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, dim_dshift_dsubExt]
     rw [dsub_comp_single_lift_eq]
     exact coeSusp_ok hA0 hKA0
       (by simpa only [Ty.dsubst_comp, CubPer.res_comp] using semTyAt_dsubst (DSub.lift τ) hA)
@@ -691,9 +691,9 @@ theorem coeSusp_fhcom_eq {S : Sig} {l d k : Nat} {A10 A20 : Ty d 0} {RA : CubPer
     intro m τ hτ
     have hL : ((Tm.coeSusp (A.dsubst DSub.wk1) r.dshift r'.dshift t).dsubst1 s).dsubst τ =
         .coeSusp (A.dsubst (DSub.lift τ)) (r.subst τ) (r'.subst τ) ((t.dsubst1 s).dsubst τ) := by
-      simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
+      simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
         DSub.comp_id, Dim.dshift, Dim.subst_comp, DSub.single_shift, Dim.subst_id]
-    rw [hL, Tm.dsubst, dsub_comp_single_lift_eq]
+    rw [hL, Tm.dsubst, Ty.dsubst, dsub_comp_single_lift_eq]
     exact coeSusp_ok hA0 hKA0
       (by simpa only [Ty.dsubst_comp, CubPer.res_comp] using semTyAt_dsubst (DSub.lift τ) hA)
       (by simpa only [Ty.dsubst_comp, CubPer.res_comp] using semTyAt_dsubst (DSub.lift τ) hA2)
@@ -723,7 +723,7 @@ theorem comSuspReduct_ok {S : Sig} {l d : Nat} {A10 A20 : Ty d 0} {RA : CubPer d
   have hAv := semTyAt_valid hA0
   refine fhcom_susp_ok hAv hφ ?_ (coeSusp_ok hA0 hKA0 hP1 hP2 r r' hb) ?_
   · intro m τ s hτ
-    simp only [Tm.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, Dim.subst_var, dsubExt,
+    simp only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_dsubExt_wk1, Dim.subst_var, dsubExt,
       DSub.comp, dim_dshift_dsubExt]
     rw [dsub_comp_single_lift_eq]
     have ht_s : SuspRel S RA (DSub.comp (DSub.single s) (DSub.comp (DSub.lift τ) σ))
@@ -740,10 +740,10 @@ theorem comSuspReduct_ok {S : Sig} {l d : Nat} {A10 A20 : Ty d 0} {RA : CubPer d
   · intro m τ hτ
     have hL : ((Tm.coeSusp (P1.dsubst DSub.wk1) (.var 0) r'.dshift t1).dsubst1 r).dsubst τ =
         .coeSusp (P1.dsubst (DSub.lift τ)) (r.subst τ) (r'.subst τ) ((t1.dsubst1 r).dsubst τ) := by
-      simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
+      simp only [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_wk1,
         DSub.comp_id, Dim.subst_var, DSub.single, Fin.cases_zero, Dim.dshift, Dim.subst_comp,
         DSub.single_shift, Dim.subst_id]
-    rw [hL, Tm.dsubst, dsub_comp_single_lift_eq]
+    rw [hL, Tm.dsubst, Ty.dsubst, dsub_comp_single_lift_eq]
     have hP1_2 : SemTyAt S l P1 (A20.dsubst σ) (RA.res σ) := semTyAt_trans hP1 (semTyAt_dsubst σ hA0)
     exact coeSusp_ok hA0 hKA0
       (by simpa only [Ty.dsubst_comp, CubPer.res_comp] using semTyAt_dsubst (DSub.lift τ) hP1)
@@ -837,7 +837,7 @@ theorem kanTy_susp {S : Sig} {l d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d
           ((Tm.coeSusp ((P.dsubst (DSub.lift τ)).dsubst DSub.wk1) (.var 0) (r'.subst τ).dshift
             (t.dsubst (DSub.lift τ))).dsubst1 (r'.subst τ)) =
           .coeSusp (P.dsubst (DSub.lift τ)) (r'.subst τ) (r'.subst τ) ((t.dsubst1 r').dsubst τ) := by
-        simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst_comp, dsub_lift_single_comp_wk1,
+        simp only [Tm.dsubst1, Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, dsub_lift_single_comp_wk1,
           Dim.subst_var, DSub.single, Fin.cases_zero, Dim.dshift, Dim.subst_comp,
           dsub_single_comp_shift_comp, Tm.dsubst_comp, dsub_single_comp_lift]
       have hCoeT : SuspRel S RA (DSub.comp τ (DSub.comp (DSub.single r') σ))
@@ -863,7 +863,7 @@ theorem kanTy_susp {S : Sig} {l d : Nat} {T1 T2 A10 A20 : Ty d 0} {RA : CubPer d
           have hReflB' : SuspRel S RA (DSub.comp ρ (DSub.comp τ (DSub.comp (DSub.single r') σ)))
               ((Tm.coeSusp (P.dsubst (DSub.lift τ)) (r.subst τ) (r'.subst τ) (b.dsubst τ)).dsubst ρ)
               ((b.dsubst τ).dsubst ρ) := by
-            simpa only [Tm.dsubst, Ty.dsubst_comp, DSub.lift_comp, Dim.subst_comp,
+            simpa only [Tm.dsubst, Ty.dsubst, Ty.dsubst_comp, DSub.lift_comp, Dim.subst_comp,
               Tm.dsubst_comp, DSub.comp_assoc] using hReflB
           exact hReflB'.trans (hbdρ.trans (hCoeT.res hAv ρ).sym))
       rw [hSubEq] at hFh

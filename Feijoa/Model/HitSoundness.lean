@@ -3,7 +3,7 @@ import Feijoa.Model.Soundness
 /-!
 # Parameterized Higher Inductive Type Soundness (`Feijoa.Model.HitSoundness`)
 
-Constructive metatheoretic separation theorems for Fragment `F5`–`F6a` parameterized HITs
+Constructive metatheoretic separation theorems for Fragment `F5`–`F6b` parameterized HITs
 (strictly within `[propext, Quot.sound]`, zero `Classical.choice`, zero Mathlib):
 
 - `susp_empty_north_ne_south`: `north ≠ south` in `Susp Empty`.
@@ -18,6 +18,10 @@ Constructive metatheoretic separation theorems for Fragment `F5`–`F6a` paramet
 - `quot_empty_rel_disjoint`: `quotIn true ≠ quotIn false` in `Quot Bool Empty`.
 - `quot_parity_zero_ne_one`: no closed path joins `quotIn zero` to `quotIn (succ zero)`
   in `Quot Nat Parity` (constructive non-triviality of `ℤ/2ℤ` set quotients).
+- `pushout_empty_inl_ne_inr`: no closed path joins `inlP tt` to `inrP tt` in
+  `Pushout Unit Unit Empty (λ _. tt) (λ _. tt)`.
+- `pushout_bool_loop_ne_refl`: no closed 2-path joins `<i> glueP f g true i` to
+  `<i> glueP f g false i` in `Pushout Unit Unit Bool (λ _. tt) (λ _. tt)`.
 -/
 
 namespace Feijoa.Model
@@ -2089,5 +2093,562 @@ theorem quot_parity_zero_ne_one {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf
   have e3 : b = b1 := quotInvEval_unique hb1 hp1 natParityEval_unique
   have e4 : b1 = false := quotInvEval_unique hS hS_false natParityEval_unique
   rw [e1, e2] at e3; rw [e4] at e3; cases e3
+
+/-! ## 8. Homotopy Pushout Separation (`F6b`: `Pushout Unit Unit Empty` & `Pushout Unit Unit Bool`) -/
+
+private theorem pushoutEmptyToBool_rel {S : Sig} {k : Nat} {ψ : DSub k 0} {x1 x2 : Tm k 0}
+    (hx : PushoutRel S (UnitPer S (d := 0)) (UnitPer S (d := 0)) (EmptyPer (d := 0))
+      (.lam .empty .tt) (.lam .empty .tt) ψ x1 x2) :
+    (BoolPer S (d := k)).rel DSub.id
+      (.pushoutRec .bool .true .false .true x1)
+      (.pushoutRec .bool .true .false .true x2) := by
+  let fE : Tm k 0 := .lam .empty .tt
+  have hA : TyOk S (d := k) [] .nil .unit := ⟨0, fun _ _ => ⟨UnitPer S, semTyAt_unit⟩⟩
+  have hC : TyOk S (d := k) [] .nil .empty := ⟨0, fun _ _ => ⟨EmptyPer, semTyAt_empty⟩⟩
+  have hf : TermOk S (d := k) [] .nil fE (.pi .empty .unit) := by
+    intro m ρ σ1 σ2 _ _ l R hR
+    have hPi : SemTyAt S 0 (d := m) (.pi .empty .unit) (.pi .empty .unit) (ArrowPer EmptyPer (UnitPer S)) := by
+      simpa only [Ty.tshift, Ty.tren] using semTyAt_arrow (semTyAt_empty (S := S) (d := m)) (semTyAt_unit (S := S) (d := m))
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) hPi) hR
+    subst hEq
+    intro q τ u1 u2 hu
+    exact False.elim hu
+  have hM : TyEqOk S (d := k) [] (.snoc .nil (.pushout .unit .unit .empty fE fE)) .bool .bool :=
+    ⟨0, fun _ _ => ⟨BoolPer S, semTyAt_bool⟩⟩
+  have hfl : TmEqOk S (d := k) [] (.snoc .nil .unit) .true .true (Ty.bool.tsubst TSub.inlPSub) := by
+    intro m ρ σ1 σ2 _ _ l R hR
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) (semTyAt_bool (S := S) (d := m))) hR
+    subst hEq
+    exact Or.inl fun _ => ⟨.refl, .refl⟩
+  have hfr : TmEqOk S (d := k) [] (.snoc .nil .unit) .false .false (Ty.bool.tsubst TSub.inrPSub) := by
+    intro m ρ σ1 σ2 _ _ l R hR
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) (semTyAt_bool (S := S) (d := m))) hR
+    subst hEq
+    exact Or.inr fun _ => ⟨.refl, .refl⟩
+  have hfgEmpty : ∀ {m : Nat} {ρ : DSub m k} {σ1 σ2 : TSub m 0 1},
+      CtxRel S (.snoc .nil .empty) ρ σ1 σ2 → False := by
+    intro m ρ σ1 σ2 hΓ
+    obtain ⟨_, _, hR, hx⟩ := hΓ.2
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le _) (semTyAt_empty (S := S) (d := m))) hR
+    subst hEq
+    exact hx
+  have hfgEmptyShift : ∀ {m : Nat} {ρ : DSub m (k + 1)} {σ1 σ2 : TSub m 0 1},
+      CtxRel S (.snoc .nil .empty) ρ σ1 σ2 → False := by
+    intro m ρ σ1 σ2 hΓ
+    obtain ⟨_, _, hR, hx⟩ := hΓ.2
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le _) (semTyAt_empty (S := S) (d := m))) hR
+    subst hEq
+    exact hx
+  have hfg : TmEqOk S (d := k + 1) [] (.snoc .nil .empty) .true .true
+      (Ty.bool.dshift.tsubst (TSub.gluePSub fE fE)) := fun _ hΓ _ => False.elim (hfgEmptyShift hΓ)
+  have hfg0 : TmEqOk S (d := k) [] (.snoc .nil .empty) ((Tm.true : Tm (k + 1) 1).dsubst1 .zero)
+      (Tm.true.tsubst (TSub.appVarSub fE)) ((Ty.bool.tsubst TSub.inlPSub).tsubst (TSub.appVarSub fE)) :=
+    fun _ hΓ _ => False.elim (hfgEmpty hΓ)
+  have hfg1 : TmEqOk S (d := k) [] (.snoc .nil .empty) ((Tm.true : Tm (k + 1) 1).dsubst1 .one)
+      (Tm.false.tsubst (TSub.appVarSub fE)) ((Ty.bool.tsubst TSub.inrPSub).tsubst (TSub.appVarSub fE)) :=
+    fun _ hΓ _ => False.elim (hfgEmpty hΓ)
+  have hxOk : TmEqOk S (d := k) [] .nil x1 x2 (.pushout .unit .unit .empty fE fE) := by
+    intro m ρ σ1 σ2 _ _ l R hR
+    have hf0 : (ArrowPer (EmptyPer (d := m)) (UnitPer S (d := m))).rel DSub.id (.lam .empty .tt) (.lam .empty .tt) :=
+      fun {_} _ _ _ hu => False.elim hu
+    have hP : SemTyAt S 0 (.pushout .unit .unit .empty (.lam .empty .tt) (.lam .empty .tt))
+        (.pushout .unit .unit .empty (.lam .empty .tt) (.lam .empty .tt))
+        (PushoutPer S (UnitPer S) (UnitPer S) EmptyPer (.lam .empty .tt) (.lam .empty .tt)) :=
+      semTyAt_pushout semTyAt_unit semTyAt_unit semTyAt_empty hf0 hf0
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) hP) hR
+    subst hEq
+    have hRes := hx.res perValid_unit perValid_unit perValid_empty ρ
+    have hClosed : DSub.comp ρ ψ = DSub.comp (DSub.id (d := m)) (DSub.closed (d := m)) :=
+      funext fun i => Fin.elim0 i
+    rw [hClosed] at hRes
+    have hPerEq : PushoutPer S (UnitPer S (d := m)) (UnitPer S (d := m)) (EmptyPer (d := m))
+        (.lam .empty .tt) (.lam .empty .tt) =
+        (PushoutPer S (UnitPer S (d := 0)) (UnitPer S (d := 0)) (EmptyPer (d := 0))
+          (.lam .empty .tt) (.lam .empty .tt)).res (DSub.closed (d := m)) := by
+      rw [pushoutPer_res]; rfl
+    rw [hPerEq, CubPer.res_rel]
+    have hNil1 : σ1 = TSub.id := funext fun x => Fin.elim0 x
+    have hNil2 : σ2 = TSub.id := funext fun x => Fin.elim0 x
+    simpa only [PushoutPer, hNil1, hNil2, Tm.tsubst_id] using hRes
+  have hOut := tmEqOk_pushoutRec_cong hA hA hC hf hf hM hfl hfr hfg hfg0 hfg1 hxOk
+    (k := k) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id)
+    (fun _ h => nomatch h) trivial (semTyAt_bool (l := 0))
+  simpa only [Tm.dsubst_id, Tm.tsubst_id, Ty.dsubst_id, Ty.tsubst_id] using hOut
+
+/-- **Pushout over `Empty` component disjointness (`F6b`):** in any assumption-free
+    well-formed signature `S`, there is no closed path joining `inlP tt` to `inrP tt` in
+    `Pushout Unit Unit Empty (λ _. tt) (λ _. tt)`. -/
+theorem pushout_empty_inl_ne_inr {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0),
+      ¬ HasType S (d := 0) [] .nil p
+        (.pathP
+          (Ty.pushout .unit .unit .empty (.lam .empty .tt) (.lam .empty .tt)).dshift
+          (.inlP .tt) (.inrP .tt)) := by
+  intro p hp
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
+  let fE : Tm 0 0 := .lam .empty .tt
+  have hf0 : (ArrowPer (EmptyPer (d := 0)) (UnitPer S (d := 0))).rel DSub.id fE fE :=
+    fun {_} _ _ _ hu => False.elim hu
+  have hP0 : SemTyAt S 0 (d := 0)
+      (.pushout .unit .unit .empty fE fE) (.pushout .unit .unit .empty fE fE)
+      (PushoutPer S (UnitPer S) (UnitPer S) EmptyPer fE fE) :=
+    semTyAt_pushout semTyAt_unit semTyAt_unit semTyAt_empty hf0 hf0
+  have hInl : (PushoutPer S (UnitPer S) (UnitPer S) EmptyPer fE fE).rel DSub.id (.inlP .tt) (.inlP .tt) :=
+    .inlP (fun _ => ⟨.refl, .refl⟩)
+  have hInr : (PushoutPer S (UnitPer S) (UnitPer S) EmptyPer fE fE).rel DSub.id (.inrP .tt) (.inrP .tt) :=
+    .inrP (fun _ => ⟨.refl, .refl⟩)
+  have hPathTy : SemTyAt S 0 (d := 0)
+      (.pathP (Ty.pushout .unit .unit .empty fE fE).dshift (.inlP .tt) (.inrP .tt))
+      (.pathP (Ty.pushout .unit .unit .empty fE fE).dshift (.inlP .tt) (.inrP .tt))
+      (PathPPer (PushoutPer S (UnitPer S) (UnitPer S) EmptyPer fE fE).dshift (.inlP .tt) (.inrP .tt)) :=
+    semTyAt_pathP (semTyAt_dsubst DSub.shift hP0)
+      (by rw [CubPer.res_rel, DSub.single_shift]; exact hInl)
+      (by rw [CubPer.res_rel, DSub.single_shift]; exact hInr)
+  have hP := closed_eval hpOk hPathTy
+  have h1Cube : PushoutRel S (UnitPer S) (UnitPer S) EmptyPer fE fE (DSub.closed (d := 1))
+      (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0))
+      (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) := by
+    have h := hP.1 (DSub.closed (d := 1)) (.var 0)
+    rwa [CubPer.dshift, CubPer.res_rel, dsubExt_comp_shift, DSub.comp_id] at h
+  have hEnd0 : PushoutRel S (UnitPer S) (UnitPer S) EmptyPer fE fE DSub.id
+      (.papp p .zero) (.inlP .tt) := by
+    have h := papp_zero_eq hP
+    rwa [CubPer.dshift, CubPer.res_rel, DSub.single_shift] at h
+  have hEnd1 : PushoutRel S (UnitPer S) (UnitPer S) EmptyPer fE fE DSub.id
+      (.papp p .one) (.inrP .tt) := by
+    have h := papp_one_eq hP
+    rwa [CubPer.dshift, CubPer.res_rel, DSub.single_shift] at h
+  have hBool1 := pushoutEmptyToBool_rel h1Cube
+  have hBool0 := pushoutEmptyToBool_rel hEnd0
+  have hBool1End := pushoutEmptyToBool_rel hEnd1
+  have hDsub0 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .zero) =
+      Tm.papp p .zero := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.zero : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hDsub1 : (Tm.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)).dsubst (DSub.single .one) =
+      Tm.papp p .one := by
+    simp only [Tm.dsubst, Tm.dsubst_comp, Dim.subst, DSub.single]
+    congr 1
+    have hcomp : DSub.comp (DSub.single (.one : Dim 0)) (DSub.closed (d := 1)) = DSub.id :=
+      funext fun x => Fin.elim0 x
+    rw [hcomp, Tm.dsubst_id]
+  have hp0True : Steps S (.pushoutRec .bool .true .false .true (.papp p .zero)) .true := by
+    rcases hBool0 with hT | hF
+    · have h := (hT DSub.id).1; rwa [Tm.dsubst_id] at h
+    · have h := (hF DSub.id).2; rw [Tm.dsubst_id] at h
+      cases steps_det_nf (Steps.single (.pushoutRec_inlP _ _ _ _ _)) h not_step_true not_step_false
+  have hp1False : Steps S (.pushoutRec .bool .true .false .true (.papp p .one)) .false := by
+    rcases hBool1End with hT | hF
+    · have h := (hT DSub.id).2; rw [Tm.dsubst_id] at h
+      cases steps_det_nf (Steps.single (.pushoutRec_inrP _ _ _ _ _)) h not_step_false not_step_true
+    · have h := (hF DSub.id).1; rwa [Tm.dsubst_id] at h
+  rcases hBool1 with hAllTrue | hAllFalse
+  · have h := (hAllTrue (DSub.single .one)).1
+    rw [Tm.dsubst, hDsub1] at h
+    cases steps_det_nf h hp1False not_step_true not_step_false
+  · have h := (hAllFalse (DSub.single .zero)).1
+    rw [Tm.dsubst, hDsub0] at h
+    cases steps_det_nf hp0True h not_step_true not_step_false
+
+private abbrev fgBoolToS1 {d n : Nat} : Tm (d + 1) (n + 1) :=
+  .boolRec .s1 (.var 0) (.loop (.var 0)) .base
+
+private theorem pushoutBoolToS1_rel {S : Sig} {k : Nat} {ψ : DSub k 0} {x1 x2 : Tm k 0}
+    (hx : PushoutRel S (UnitPer S (d := 0)) (UnitPer S (d := 0)) (BoolPer S (d := 0))
+      (.lam .bool .tt) (.lam .bool .tt) ψ x1 x2) :
+    S1Rel S
+      (.pushoutRec .s1 .base .base fgBoolToS1 x1)
+      (.pushoutRec .s1 .base .base fgBoolToS1 x2) := by
+  let fB : Tm k 0 := .lam .bool .tt
+  have hA : TyOk S (d := k) [] .nil .unit := ⟨0, fun _ _ => ⟨UnitPer S, semTyAt_unit⟩⟩
+  have hC : TyOk S (d := k) [] .nil .bool := ⟨0, fun _ _ => ⟨BoolPer S, semTyAt_bool⟩⟩
+  have hf : TermOk S (d := k) [] .nil fB (.pi .bool .unit) := by
+    intro m ρ σ1 σ2 _ _ l R hR
+    have hPi : SemTyAt S 0 (d := m) (.pi .bool .unit) (.pi .bool .unit) (ArrowPer (BoolPer S) (UnitPer S)) := by
+      simpa only [Ty.tshift, Ty.tren] using semTyAt_arrow (semTyAt_bool (S := S) (d := m)) (semTyAt_unit (S := S) (d := m))
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) hPi) hR
+    subst hEq
+    intro q τ u1 u2 _ _ δ
+    simp only [Tm.dsubst, Tm.tsubst, fB]
+    exact ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩
+  have hM : TyEqOk S (d := k) [] (.snoc .nil (.pushout .unit .unit .bool fB fB)) .s1 .s1 :=
+    ⟨0, fun _ _ => ⟨S1Per S, semTyAt_s1⟩⟩
+  have hfl : TmEqOk S (d := k) [] (.snoc .nil .unit) .base .base (Ty.s1.tsubst TSub.inlPSub) := by
+    intro m ρ σ1 σ2 _ _ l R hR
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) (semTyAt_s1 (S := S) (d := m))) hR
+    subst hEq
+    exact S1Rel.base
+  have hfr : TmEqOk S (d := k) [] (.snoc .nil .unit) .base .base (Ty.s1.tsubst TSub.inrPSub) := hfl
+  have hfg : TmEqOk S (d := k + 1) [] (.snoc .nil .bool) fgBoolToS1 fgBoolToS1
+      (Ty.s1.dshift.tsubst (TSub.gluePSub fB fB)) := by
+    intro m ρ σ1 σ2 _ hΓ l R hR
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) (semTyAt_s1 (S := S) (d := m))) hR
+    subst hEq
+    obtain ⟨_, _, hRC, hc⟩ := hΓ.2
+    have hEqC := semTyAt_unique_left (semTyAt_mono (Nat.zero_le _) (semTyAt_bool (S := S) (d := m))) hRC
+    subst hEqC
+    rcases hc with hT | hF
+    · refine S1Rel.coh_exp (s1Rel_loop_dim (ρ 0)) fun δ => ?_
+      have ⟨hs1, hs2⟩ := hT δ
+      refine .mk ?_ ?_ (s1Rel_loop_dim ((ρ 0).subst δ)) (s1Rel_loop_dim ((ρ 0).subst δ))
+      · exact (steps_boolRec hs1).trans (Steps.single (.boolRec_true _ _ _))
+      · exact (steps_boolRec hs2).trans (Steps.single (.boolRec_true _ _ _))
+    · refine S1Rel.coh_exp S1Rel.base fun δ => ?_
+      have ⟨hs1, hs2⟩ := hF δ
+      refine .mk ?_ ?_ S1Rel.base S1Rel.base
+      · exact (steps_boolRec hs1).trans (Steps.single (.boolRec_false _ _ _))
+      · exact (steps_boolRec hs2).trans (Steps.single (.boolRec_false _ _ _))
+  have hfg0 : TmEqOk S (d := k) [] (.snoc .nil .bool) (fgBoolToS1.dsubst1 .zero)
+      (Tm.base.tsubst (TSub.appVarSub fB)) ((Ty.s1.tsubst TSub.inlPSub).tsubst (TSub.appVarSub fB)) := by
+    intro m ρ σ1 σ2 _ hΓ l R hR
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) (semTyAt_s1 (S := S) (d := m))) hR
+    subst hEq
+    obtain ⟨_, _, hRC, hc⟩ := hΓ.2
+    have hEqC := semTyAt_unique_left (semTyAt_mono (Nat.zero_le _) (semTyAt_bool (S := S) (d := m))) hRC
+    subst hEqC
+    rcases hc with hT | hF
+    · refine S1Rel.coh_exp S1Rel.base fun δ => ?_
+      have hs1 := (hT δ).1
+      have hst : Steps S (.boolRec .s1 ((σ1 0).dsubst δ) (.loop .zero) .base) .base :=
+        (steps_boolRec hs1).trans ((Steps.single (.boolRec_true _ _ _)).trans (Steps.single .loop_zero))
+      simpa only [fgBoolToS1, Tm.dsubst1, Tm.dsubst, Tm.tsubst, Ty.dsubst, Ty.tsubst, Dim.subst,
+        DSub.single, Fin.cases_zero] using S1Exp.mk hst .refl S1Rel.base S1Rel.base
+    · refine S1Rel.coh_exp S1Rel.base fun δ => ?_
+      have hs1 := (hF δ).1
+      have hst : Steps S (.boolRec .s1 ((σ1 0).dsubst δ) (.loop .zero) .base) .base :=
+        (steps_boolRec hs1).trans (Steps.single (.boolRec_false _ _ _))
+      simpa only [fgBoolToS1, Tm.dsubst1, Tm.dsubst, Tm.tsubst, Ty.dsubst, Ty.tsubst, Dim.subst,
+        DSub.single, Fin.cases_zero] using S1Exp.mk hst .refl S1Rel.base S1Rel.base
+  have hfg1 : TmEqOk S (d := k) [] (.snoc .nil .bool) (fgBoolToS1.dsubst1 .one)
+      (Tm.base.tsubst (TSub.appVarSub fB)) ((Ty.s1.tsubst TSub.inrPSub).tsubst (TSub.appVarSub fB)) := by
+    intro m ρ σ1 σ2 _ hΓ l R hR
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) (semTyAt_s1 (S := S) (d := m))) hR
+    subst hEq
+    obtain ⟨_, _, hRC, hc⟩ := hΓ.2
+    have hEqC := semTyAt_unique_left (semTyAt_mono (Nat.zero_le _) (semTyAt_bool (S := S) (d := m))) hRC
+    subst hEqC
+    rcases hc with hT | hF
+    · refine S1Rel.coh_exp S1Rel.base fun δ => ?_
+      have hs1 := (hT δ).1
+      have hst : Steps S (.boolRec .s1 ((σ1 0).dsubst δ) (.loop .one) .base) .base :=
+        (steps_boolRec hs1).trans ((Steps.single (.boolRec_true _ _ _)).trans (Steps.single .loop_one))
+      simpa only [fgBoolToS1, Tm.dsubst1, Tm.dsubst, Tm.tsubst, Ty.dsubst, Ty.tsubst, Dim.subst,
+        DSub.single, Fin.cases_zero] using S1Exp.mk hst .refl S1Rel.base S1Rel.base
+    · refine S1Rel.coh_exp S1Rel.base fun δ => ?_
+      have hs1 := (hF δ).1
+      have hst : Steps S (.boolRec .s1 ((σ1 0).dsubst δ) (.loop .one) .base) .base :=
+        (steps_boolRec hs1).trans (Steps.single (.boolRec_false _ _ _))
+      simpa only [fgBoolToS1, Tm.dsubst1, Tm.dsubst, Tm.tsubst, Ty.dsubst, Ty.tsubst, Dim.subst,
+        DSub.single, Fin.cases_zero] using S1Exp.mk hst .refl S1Rel.base S1Rel.base
+  have hxOk : TmEqOk S (d := k) [] .nil x1 x2 (.pushout .unit .unit .bool fB fB) := by
+    intro m ρ σ1 σ2 _ _ l R hR
+    have hf0 : (ArrowPer (BoolPer S (d := m)) (UnitPer S (d := m))).rel DSub.id (.lam .bool .tt) (.lam .bool .tt) :=
+      fun {_} _ _ _ _ {_} _ => ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩
+    have hP : SemTyAt S 0 (.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt))
+        (.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt))
+        (PushoutPer S (UnitPer S) (UnitPer S) (BoolPer S) (.lam .bool .tt) (.lam .bool .tt)) :=
+      semTyAt_pushout semTyAt_unit semTyAt_unit semTyAt_bool hf0 hf0
+    have hEq := semTyAt_unique_left (semTyAt_mono (Nat.zero_le l) hP) hR
+    subst hEq
+    have hRes := hx.res perValid_unit perValid_unit perValid_bool ρ
+    have hClosed : DSub.comp ρ ψ = DSub.comp (DSub.id (d := m)) (DSub.closed (d := m)) :=
+      funext fun i => Fin.elim0 i
+    rw [hClosed] at hRes
+    have hPerEq : PushoutPer S (UnitPer S (d := m)) (UnitPer S (d := m)) (BoolPer S (d := m))
+        (.lam .bool .tt) (.lam .bool .tt) =
+        (PushoutPer S (UnitPer S (d := 0)) (UnitPer S (d := 0)) (BoolPer S (d := 0))
+          (.lam .bool .tt) (.lam .bool .tt)).res (DSub.closed (d := m)) := by
+      rw [pushoutPer_res]; rfl
+    rw [hPerEq, CubPer.res_rel]
+    have hNil1 : σ1 = TSub.id := funext fun x => Fin.elim0 x
+    have hNil2 : σ2 = TSub.id := funext fun x => Fin.elim0 x
+    simpa only [PushoutPer, hNil1, hNil2, Tm.tsubst_id] using hRes
+  have hOut := tmEqOk_pushoutRec_cong hA hA hC hf hf hM hfl hfr hfg hfg0 hfg1 hxOk
+    (k := k) (ρ := DSub.id) (σ1 := TSub.id) (σ2 := TSub.id)
+    (fun _ h => nomatch h) trivial (semTyAt_s1 (l := 0))
+  simpa only [S1Per, Tm.dsubst_id, Tm.tsubst_id, Ty.dsubst_id, Ty.tsubst_id] using hOut
+
+/-- **Non-triviality of `Pushout Unit Unit Bool` (`S¹ ≃ Pushout Unit Unit Bool`, `F6b`):**
+    in any assumption-free well-formed signature `S`, there is no closed higher path joining
+    `<i> glueP (λ _. tt) (λ _. tt) true i` to `<i> glueP (λ _. tt) (λ _. tt) false i`
+    in `Pushout Unit Unit Bool (λ _. tt) (λ _. tt)`. -/
+theorem pushout_bool_loop_ne_refl {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) :
+    ∀ (p : Tm 0 0),
+      ¬ HasType S (d := 0) [] .nil p
+        (.pathP
+          (.pathP
+            (Ty.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)).dshift
+            (.inlP .tt) (.inrP .tt))
+          (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0)))
+          (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0)))) := by
+  intro p hp
+  have hSigOk := sigWf_sound hAF hSig
+  have ⟨_, _, hpOk⟩ := interp_hasType (SigPrefix.refl S) hSigOk hp
+  let fB : Tm 0 0 := .lam .bool .tt
+  let RP : CubPer 0 := PushoutPer S (UnitPer S) (UnitPer S) (BoolPer S) fB fB
+  have hfB : (ArrowPer (BoolPer S (d := 0)) (UnitPer S (d := 0))).rel DSub.id fB fB :=
+    fun {_} _ _ _ _ {_} _ => ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩
+  have hP0 : SemTyAt S 0 (d := 0)
+      (.pushout .unit .unit .bool fB fB) (.pushout .unit .unit .bool fB fB) RP :=
+    semTyAt_pushout semTyAt_unit semTyAt_unit semTyAt_bool hfB hfB
+  have hInnerTy : SemTyAt S 0 (d := 1)
+      (.pathP (Ty.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)).dshift (.inlP .tt) (.inrP .tt))
+      (.pathP (Ty.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)).dshift (.inlP .tt) (.inrP .tt))
+      (PathPPer (RP.res (DSub.closed (d := 2))) (.inlP .tt) (.inrP .tt)) := by
+    have hP2 : SemTyAt S 0 (d := 2)
+        (Ty.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)).dshift
+        (Ty.pushout .unit .unit .bool (.lam .bool .tt) (.lam .bool .tt)).dshift
+        (RP.res (DSub.closed (d := 2))) := by
+      have h := semTyAt_dsubst (DSub.closed (d := 2)) hP0
+      exact h
+    exact semTyAt_pathP hP2
+      (by rw [CubPer.res_rel]; exact PushoutRel.inlP (fun {_} _ => ⟨.refl, .refl⟩))
+      (by rw [CubPer.res_rel]; exact PushoutRel.inrP (fun {_} _ => ⟨.refl, .refl⟩))
+  have hCompClosed : ∀ {m k : Nat} (ψ : DSub m k),
+      DSub.comp ψ (DSub.closed (d := k)) = DSub.closed (d := m) :=
+    fun _ => funext fun i => Fin.elim0 i
+  have hGlueDim : ∀ {m : Nat} (b : Tm m 0) (hb : (BoolPer S (d := 0)).rel (DSub.closed (d := m)) b b)
+      (r : Dim m), PushoutRel S (UnitPer S) (UnitPer S) (BoolPer S) fB fB (DSub.closed (d := m))
+        (.glueP (.lam .bool .tt) (.lam .bool .tt) b r)
+        (.glueP (.lam .bool .tt) (.lam .bool .tt) b r) := by
+    intro m b hb r
+    have hApp : ∀ {q : Nat} (δ : DSub q m),
+        (UnitPer S (d := 0)).rel (DSub.comp δ (DSub.closed (d := m)))
+          (.app (.lam .bool .tt) (b.dsubst δ)) (.app (.lam .bool .tt) (b.dsubst δ)) := by
+      intro q δ _ _
+      simp only [Tm.dsubst, Ty.dsubst]
+      exact ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩
+    have h0 : (UnitPer S (d := 0)).rel (DSub.closed (d := m))
+        (.app (.lam .bool .tt) b) (.app (.lam .bool .tt) b) := by
+      intro _ _
+      simp only [Tm.dsubst, Ty.dsubst]
+      exact ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩
+    cases r with
+    | zero =>
+      refine PushoutRel.coh_exp (.inlP h0) fun δ => ?_
+      exact PushoutExp.mk (Steps.single (.glueP_zero _ _ _)) (Steps.single (.glueP_zero _ _ _))
+        (.inlP (hApp δ)) (.inlP (hApp δ))
+    | one =>
+      refine PushoutRel.coh_exp (.inrP h0) fun δ => ?_
+      exact PushoutExp.mk (Steps.single (.glueP_one _ _ _)) (Steps.single (.glueP_one _ _ _))
+        (.inrP (hApp δ)) (.inrP (hApp δ))
+    | var j =>
+      exact PushoutRel.glueP j
+        (fun {_} _ _ _ _ {_} _ => ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩)
+        (fun {_} _ _ _ _ {_} _ => ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩)
+        (fun {_} _ _ _ _ {_} _ => ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩)
+        (fun {_} _ _ _ _ {_} _ => ⟨Steps.single (.app_lam _ _ _), Steps.single (.app_lam _ _ _)⟩)
+        hb
+  have hMkPlam : ∀ (b0 : Bool) (e : Dim 0),
+      let bt {m : Nat} : Tm m 0 := if b0 then .true else .false
+      (PathPPer (RP.res (DSub.closed (d := 2))) (.inlP .tt) (.inrP .tt)).rel (DSub.single e)
+        (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) bt (.var 0)))
+        (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) bt (.var 0))) := by
+    intro b0 e
+    cases b0 with
+    | true =>
+      have hbt : ∀ {m : Nat}, (BoolPer S (d := 0)).rel (DSub.closed (d := m)) .true .true :=
+        Or.inl fun {_} _ => ⟨.refl, .refl⟩
+      refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+      · rw [CubPer.res_rel, hCompClosed]
+        refine PushoutRel.coh_exp (hGlueDim .true hbt r) fun δ => ?_
+        have hst : Steps S
+            ((Tm.papp ((Tm.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0))).dsubst τ) r).dsubst δ)
+            (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (r.subst δ)) := by
+          have h := Steps.single (S := S) (Step.papp_plam
+            (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0)) (r.subst δ))
+          simpa only [Tm.dsubst, Ty.dsubst, Tm.dsubst1, Dim.subst, DSub.lift, DSub.single, Fin.cases_zero] using h
+        have hG := hGlueDim .true hbt (r.subst δ)
+        rw [hCompClosed]
+        simpa only [Tm.dsubst, Ty.dsubst, ↓reduceIte] using PushoutExp.mk hst hst hG hG
+      · rw [CubPer.res_rel, hCompClosed]
+        refine PushoutRel.coh_exp (.inlP (a1 := .tt) (a2 := .tt) (fun {_} _ => ⟨.refl, .refl⟩)) fun δ => ?_
+        have hst : Steps S
+            ((Tm.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0))) .zero).dsubst δ)
+            (.inlP (.app (.lam .bool .tt) .true)) :=
+          (Steps.single (.papp_plam _ _)).trans (Steps.single (.glueP_zero _ _ _))
+        exact PushoutExp.mk hst .refl
+          (.inlP (fun {_} _ => ⟨Steps.single (.app_lam _ _ _), .refl⟩))
+          (.inlP (fun {_} _ => ⟨.refl, .refl⟩))
+      · rw [CubPer.res_rel, hCompClosed]
+        refine PushoutRel.coh_exp (.inrP (b1 := .tt) (b2 := .tt) (fun {_} _ => ⟨.refl, .refl⟩)) fun δ => ?_
+        have hst : Steps S
+            ((Tm.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0))) .one).dsubst δ)
+            (.inrP (.app (.lam .bool .tt) .true)) :=
+          (Steps.single (.papp_plam _ _)).trans (Steps.single (.glueP_one _ _ _))
+        exact PushoutExp.mk hst .refl
+          (.inrP (fun {_} _ => ⟨Steps.single (.app_lam _ _ _), .refl⟩))
+          (.inrP (fun {_} _ => ⟨.refl, .refl⟩))
+    | false =>
+      have hbt : ∀ {m : Nat}, (BoolPer S (d := 0)).rel (DSub.closed (d := m)) .false .false :=
+        Or.inr fun {_} _ => ⟨.refl, .refl⟩
+      refine ⟨fun {m} τ r => ?_, ?_, ?_⟩
+      · rw [CubPer.res_rel, hCompClosed]
+        refine PushoutRel.coh_exp (hGlueDim .false hbt r) fun δ => ?_
+        have hst : Steps S
+            ((Tm.papp ((Tm.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0))).dsubst τ) r).dsubst δ)
+            (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (r.subst δ)) := by
+          have h := Steps.single (S := S) (Step.papp_plam
+            (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0)) (r.subst δ))
+          simpa only [Tm.dsubst, Ty.dsubst, Tm.dsubst1, Dim.subst, DSub.lift, DSub.single, Fin.cases_zero] using h
+        have hG := hGlueDim .false hbt (r.subst δ)
+        rw [hCompClosed]
+        simpa only [Tm.dsubst, Ty.dsubst, Bool.false_eq_true, ↓reduceIte] using PushoutExp.mk hst hst hG hG
+      · rw [CubPer.res_rel, hCompClosed]
+        refine PushoutRel.coh_exp (.inlP (a1 := .tt) (a2 := .tt) (fun {_} _ => ⟨.refl, .refl⟩)) fun δ => ?_
+        have hst : Steps S
+            ((Tm.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0))) .zero).dsubst δ)
+            (.inlP (.app (.lam .bool .tt) .false)) :=
+          (Steps.single (.papp_plam _ _)).trans (Steps.single (.glueP_zero _ _ _))
+        exact PushoutExp.mk hst .refl
+          (.inlP (fun {_} _ => ⟨Steps.single (.app_lam _ _ _), .refl⟩))
+          (.inlP (fun {_} _ => ⟨.refl, .refl⟩))
+      · rw [CubPer.res_rel, hCompClosed]
+        refine PushoutRel.coh_exp (.inrP (b1 := .tt) (b2 := .tt) (fun {_} _ => ⟨.refl, .refl⟩)) fun δ => ?_
+        have hst : Steps S
+            ((Tm.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0))) .one).dsubst δ)
+            (.inrP (.app (.lam .bool .tt) .false)) :=
+          (Steps.single (.papp_plam _ _)).trans (Steps.single (.glueP_one _ _ _))
+        exact PushoutExp.mk hst .refl
+          (.inrP (fun {_} _ => ⟨Steps.single (.app_lam _ _ _), .refl⟩))
+          (.inrP (fun {_} _ => ⟨.refl, .refl⟩))
+  have hOuterTy := semTyAt_pathP hInnerTy (hMkPlam true .zero) (hMkPlam false .one)
+  have ⟨hLineOut, hEnd0Out, hEnd1Out⟩ := closed_eval hpOk hOuterTy
+  let q0 : Tm 2 0 := .papp (.papp (p.dsubst (DSub.closed (d := 2))) (.var 0)) (.var 1)
+  have hq0 : PushoutRel S (UnitPer S) (UnitPer S) (BoolPer S) fB fB (DSub.closed (d := 2)) q0 q0 := by
+    have h0 := (hLineOut (DSub.closed (d := 2)) (.var (0 : Fin 2))).1 DSub.id (.var (1 : Fin 2))
+    rw [CubPer.res_rel, hCompClosed] at h0
+    simpa only [q0, RP, PushoutPer, Tm.dsubst_id] using h0
+  let q : Tm 2 0 := .pushoutRec .s1 .base .base fgBoolToS1 q0
+  have hq : S1Rel S q q := pushoutBoolToS1_rel hq0
+  obtain ⟨α, hα⟩ := S1Rel_cochain_nat hq
+  have hcompClosed : ∀ (δ : DSub 1 2), DSub.comp δ (DSub.closed (d := 2)) = DSub.closed (d := 1) :=
+    fun _ => funext fun k => Fin.elim0 k
+  -- Edge 1 (`i = 0`, `j = var 0`): `q[0/i] ~ toS1 (glueP true j) ~ loop j` ⇒ `α(false, true) - α(false, false) = 1`.
+  let τ0 : DSub 1 2 := fun k => Fin.cases .zero (fun _ => .var 0) k
+  have hEq0 : q.dsubst τ0 =
+      .pushoutRec .s1 .base .base fgBoolToS1 (.papp ((Tm.papp p .zero).dsubst (DSub.closed (d := 1))) (.var 0)) := by
+    simp only [q, q0, fgBoolToS1, τ0, Tm.dsubst, Ty.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst,
+      DSub.lift, Fin.cases_zero]; rfl
+  have hRel0P : PushoutRel S (UnitPer S) (UnitPer S) (BoolPer S) fB fB (DSub.closed (d := 1))
+      (.papp ((Tm.papp p .zero).dsubst (DSub.closed (d := 1))) (.var 0))
+      (.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0))) (.var (0 : Fin 1))) := by
+    have h0 := hEnd0Out.1 (DSub.closed (d := 1)) (.var (0 : Fin 1))
+    rw [CubPer.res_rel, hCompClosed] at h0
+    simpa only [RP, PushoutPer, Tm.dsubst, Ty.dsubst, Dim.subst, DSub.lift, Fin.cases_zero, ↓reduceIte] using h0
+  have hRel0 : S1Rel S (q.dsubst τ0)
+      (.pushoutRec .s1 .base .base fgBoolToS1
+        (.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0))) (.var (0 : Fin 1)))) := by
+    rw [hEq0]; exact pushoutBoolToS1_rel hRel0P
+  obtain ⟨α0, hα0L, hα0R⟩ := S1Rel_cochain hRel0
+  have hLoop1 : S1Eval S (fun w : Fin 1 → Bool => if w 0 then 1 else 0)
+      (.pushoutRec .s1 .base .base fgBoolToS1
+        (.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .true (.var 0))) (.var (0 : Fin 1)))) :=
+    .loop (0 : Fin 1)
+      ((steps_pushoutRec (Steps.single (.papp_plam _ _))).trans
+        ((Steps.single (.pushoutRec_glueP _ _ _ _ _ _ _ _)).trans
+          (Steps.single (.boolRec_true _ _ _))))
+  obtain ⟨c0, hc0⟩ := (S1Eval_unique (hα τ0).1 hα0L).trans (S1Eval_unique hα0R hLoop1)
+  -- Edge 2 (`i = 1`, `j = var 0`): `q[1/i] ~ toS1 (glueP false j) ~ base` ⇒ `α(true, true) - α(true, false) = 0`.
+  let τ1 : DSub 1 2 := fun k => Fin.cases .one (fun _ => .var 0) k
+  have hEq1 : q.dsubst τ1 =
+      .pushoutRec .s1 .base .base fgBoolToS1 (.papp ((Tm.papp p .one).dsubst (DSub.closed (d := 1))) (.var 0)) := by
+    simp only [q, q0, fgBoolToS1, τ1, Tm.dsubst, Ty.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst,
+      DSub.lift, Fin.cases_zero]; rfl
+  have hRel1P : PushoutRel S (UnitPer S) (UnitPer S) (BoolPer S) fB fB (DSub.closed (d := 1))
+      (.papp ((Tm.papp p .one).dsubst (DSub.closed (d := 1))) (.var 0))
+      (.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0))) (.var (0 : Fin 1))) := by
+    have h0 := hEnd1Out.1 (DSub.closed (d := 1)) (.var (0 : Fin 1))
+    rw [CubPer.res_rel, hCompClosed] at h0
+    simpa only [RP, PushoutPer, Tm.dsubst, Ty.dsubst, Dim.subst, DSub.lift, Fin.cases_zero,
+      Bool.false_eq_true, ↓reduceIte] using h0
+  have hRel1 : S1Rel S (q.dsubst τ1)
+      (.pushoutRec .s1 .base .base fgBoolToS1
+        (.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0))) (.var (0 : Fin 1)))) := by
+    rw [hEq1]; exact pushoutBoolToS1_rel hRel1P
+  obtain ⟨α1, hα1L, hα1R⟩ := S1Rel_cochain hRel1
+  have hBase1 : S1Eval S (fun _ : Fin 1 → Bool => 0)
+      (.pushoutRec .s1 .base .base fgBoolToS1
+        (.papp (.plam (.glueP (.lam .bool .tt) (.lam .bool .tt) .false (.var 0))) (.var (0 : Fin 1)))) :=
+    .base
+      ((steps_pushoutRec (Steps.single (.papp_plam _ _))).trans
+        ((Steps.single (.pushoutRec_glueP _ _ _ _ _ _ _ _)).trans
+          (Steps.single (.boolRec_false _ _ _))))
+  obtain ⟨c1, hc1⟩ := (S1Eval_unique (hα τ1).1 hα1L).trans (S1Eval_unique hα1R hBase1)
+  -- Edge 3 (`i = var 0`, `j = 0`): `q[0/j] ~ toS1 (inlP tt) ~ base` ⇒ `α(true, false) - α(false, false) = 0`.
+  let σ0 : DSub 1 2 := fun k => Fin.cases (.var 0) (fun _ => .zero) k
+  have hEq2 : q.dsubst σ0 =
+      .pushoutRec .s1 .base .base fgBoolToS1 (.papp (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) .zero) := by
+    simp only [q, q0, fgBoolToS1, σ0, Tm.dsubst, Ty.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst,
+      DSub.lift, Fin.cases_zero]; rfl
+  have hRel2P : PushoutRel S (UnitPer S) (UnitPer S) (BoolPer S) fB fB (DSub.closed (d := 1))
+      (.papp (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) .zero) (.inlP .tt) := by
+    have h0 := (hLineOut (DSub.closed (d := 1)) (.var (0 : Fin 1))).2.1
+    rw [CubPer.res_rel, hCompClosed] at h0
+    simpa only [RP, PushoutPer, Tm.dsubst] using h0
+  have hRel2 : S1Rel S (q.dsubst σ0) (.pushoutRec .s1 .base .base fgBoolToS1 (.inlP .tt)) := by
+    rw [hEq2]; exact pushoutBoolToS1_rel hRel2P
+  obtain ⟨α2, hα2L, hα2R⟩ := S1Rel_cochain hRel2
+  obtain ⟨c2, hc2⟩ := (S1Eval_unique (hα σ0).1 hα2L).trans
+    (S1Eval_unique hα2R (.base (Steps.single (.pushoutRec_inlP _ _ _ _ _))))
+  -- Edge 4 (`i = var 0`, `j = 1`): `q[1/j] ~ toS1 (inrP tt) ~ base` ⇒ `α(true, true) - α(false, true) = 0`.
+  let σ1 : DSub 1 2 := fun k => Fin.cases (.var 0) (fun _ => .one) k
+  have hEq3 : q.dsubst σ1 =
+      .pushoutRec .s1 .base .base fgBoolToS1 (.papp (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) .one) := by
+    simp only [q, q0, fgBoolToS1, σ1, Tm.dsubst, Ty.dsubst, Tm.dsubst_comp, hcompClosed, Dim.subst,
+      DSub.lift, Fin.cases_zero]; rfl
+  have hRel3P : PushoutRel S (UnitPer S) (UnitPer S) (BoolPer S) fB fB (DSub.closed (d := 1))
+      (.papp (.papp (p.dsubst (DSub.closed (d := 1))) (.var 0)) .one) (.inrP .tt) := by
+    have h0 := (hLineOut (DSub.closed (d := 1)) (.var (0 : Fin 1))).2.2
+    rw [CubPer.res_rel, hCompClosed] at h0
+    simpa only [RP, PushoutPer, Tm.dsubst] using h0
+  have hRel3 : S1Rel S (q.dsubst σ1) (.pushoutRec .s1 .base .base fgBoolToS1 (.inrP .tt)) := by
+    rw [hEq3]; exact pushoutBoolToS1_rel hRel3P
+  obtain ⟨α3, hα3L, hα3R⟩ := S1Rel_cochain hRel3
+  obtain ⟨c3, hc3⟩ := (S1Eval_unique (hα σ1).1 hα3L).trans
+    (S1Eval_unique hα3R (.base (Steps.single (.pushoutRec_inrP _ _ _ _ _))))
+  -- Sum around the 4 corners of the square: 1 = 0, contradiction!
+  let v00 : Fin 2 → Bool := fun k => Fin.cases false (fun _ => false) k
+  let v01 : Fin 2 → Bool := fun k => Fin.cases false (fun _ => true) k
+  let v10 : Fin 2 → Bool := fun k => Fin.cases true (fun _ => false) k
+  let v11 : Fin 2 → Bool := fun k => Fin.cases true (fun _ => true) k
+  have h00_0 : evalDSub τ0 (fun _ => false) = v00 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h01_0 : evalDSub τ0 (fun _ => true) = v01 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h10_1 : evalDSub τ1 (fun _ => false) = v10 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h11_1 : evalDSub τ1 (fun _ => true) = v11 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h00_2 : evalDSub σ0 (fun _ => false) = v00 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h10_2 : evalDSub σ0 (fun _ => true) = v10 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h01_3 : evalDSub σ1 (fun _ => false) = v01 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have h11_3 : evalDSub σ1 (fun _ => true) = v11 := by
+    funext k; refine Fin.cases rfl (fun j => ?_) k; cases j using Fin.cases with | zero => rfl | succ j => exact Fin.elim0 j
+  have e0a := hc0 (fun _ => false)
+  have e0b := hc0 (fun _ => true)
+  have e1a := hc1 (fun _ => false)
+  have e1b := hc1 (fun _ => true)
+  have e2a := hc2 (fun _ => false)
+  have e2b := hc2 (fun _ => true)
+  have e3a := hc3 (fun _ => false)
+  have e3b := hc3 (fun _ => true)
+  dsimp only at e0a e0b e1a e1b e2a e2b e3a e3b
+  rw [h00_0] at e0a; simp only [Bool.false_eq_true, ↓reduceIte] at e0a
+  rw [h01_0] at e0b; simp only [↓reduceIte] at e0b
+  rw [h10_1] at e1a
+  rw [h11_1] at e1b
+  rw [h00_2] at e2a
+  rw [h10_2] at e2b
+  rw [h01_3] at e3a
+  rw [h11_3] at e3b
+  omega
 
 end Feijoa.Model

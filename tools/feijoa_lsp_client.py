@@ -373,6 +373,11 @@ class FeijoaLspSession:
             line = proc.stdout.readline()
             if not line:
                 err_txt = ""
+                if proc.poll() is None:
+                    try:
+                        proc.wait(timeout=1.0)
+                    except subprocess.TimeoutExpired:
+                        pass
                 if proc.stderr is not None and proc.poll() is not None:
                     try:
                         err_txt = proc.stderr.read().decode("utf-8", errors="replace").strip()

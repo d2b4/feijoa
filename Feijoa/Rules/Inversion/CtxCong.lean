@@ -18,7 +18,7 @@ private theorem CtxWf.of_dshift {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx
   rw [hΦ Φ] at h1
   simpa only [Ctx.dshift, Ctx.dsubst_comp, DSub.single_shift, Ctx.dsubst_id] using h1
 
-set_option maxHeartbeats 1600000 in
+set_option maxHeartbeats 2400000 in
 mutual
   theorem TyWf.ctxWf {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}, TyWf S Φ Γ A → CtxWf S Φ Γ
@@ -39,6 +39,7 @@ mutual
     | _, _, _, _, _, .trunc hA => hA.ctxWf
     | _, _, _, _, _, .id hA _ _ => hA.ctxWf
     | _, _, _, _, _, .quot hA _ => hA.ctxWf
+    | _, _, _, _, _, .pushout hA _ _ _ _ => hA.ctxWf
 
   theorem HasType.ctxWf {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -111,6 +112,12 @@ mutual
     | _, _, _, _, _, _, .quotRec hA _ _ _ _ _ _ => hA.ctxWf
     | _, _, _, _, _, _, .coeQuot _ _ hb => hb.ctxWf
     | _, _, _, _, _, _, .cQuot ha _ => ha.ctxWf
+    | _, _, _, _, _, _, .inlP hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, .inrP hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, .glueP _ hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, .pushoutRec hA _ _ _ _ _ _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, .coePushout _ _ _ _ _ hb => hb.ctxWf
+    | _, _, _, _, _, _, .cPushout ha _ _ _ _ => ha.ctxWf
     | _, _, _, _, _, _, .conv ht _ => ht.ctxWf
 
   theorem TyEq.ctxWf {S : Sig} :
@@ -166,6 +173,11 @@ mutual
     | _, _, _, _, _, _, .el_cQuot ha _ => ha.ctxWf
     | _, _, _, _, _, _, .quot_inj_A h => h.ctxWf
     | _, _, _, _, _, _, .quot_inj_R h _ _ => h.ctxWf
+    | _, _, _, _, _, _, .pushout hA _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, .el_cPushout ha _ _ _ _ => ha.ctxWf
+    | _, _, _, _, _, _, .pushout_inj_A h => h.ctxWf
+    | _, _, _, _, _, _, .pushout_inj_B h => h.ctxWf
+    | _, _, _, _, _, _, .pushout_inj_C h => h.ctxWf
 
   theorem TmEq.ctxWf {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n},
@@ -351,6 +363,27 @@ mutual
     | _, _, _, _, _, _, _, .com_quot _ _ _ hb _ => hb.ctxWf
     | _, _, _, _, _, _, _, .lift_cQuot ha _ => ha.ctxWf
     | _, _, _, _, _, _, _, .cQuot_cong ha _ _ => ha.ctxWf
+    | _, _, _, _, _, _, _, .pushout_inj_f h => h.ctxWf
+    | _, _, _, _, _, _, _, .pushout_inj_g h => h.ctxWf
+    | _, _, _, _, _, _, _, .inlP_cong hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .inrP_cong hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .glueP_zero hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .glueP_one hA _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .glueP_cong hA _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .pushoutRec_inlP hA _ _ _ _ _ _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .pushoutRec_inrP hA _ _ _ _ _ _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .pushoutRec_glueP _ hA _ _ _ _ _ _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .pushoutRec_fhcom hA _ _ _ _ _ _ _ _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .pushoutRec_cong hA _ _ _ _ _ _ _ _ _ _ _ _ => hA.ctxWf
+    | _, _, _, _, _, _, _, .coePushout_refl _ _ _ _ _ _ hb => hb.ctxWf
+    | _, _, _, _, _, _, _, .coePushout_inlP _ _ _ _ _ ha => ha.ctxWf
+    | _, _, _, _, _, _, _, .coePushout_inrP _ _ _ _ _ hb => hb.ctxWf
+    | _, _, _, _, _, _, _, .coePushout_glueP _ _ _ _ _ hc => hc.ctxWf
+    | _, _, _, _, _, _, _, .coePushout_fhcom _ _ _ _ _ _ hc _ => hc.ctxWf
+    | _, _, _, _, _, _, _, .coePushout_cong _ _ _ _ _ _ _ hb => hb.ctxWf
+    | _, _, _, _, _, _, _, .com_pushout _ _ _ _ _ _ hb _ => hb.ctxWf
+    | _, _, _, _, _, _, _, .lift_cPushout ha _ _ _ _ => ha.ctxWf
+    | _, _, _, _, _, _, _, .cPushout_cong ha _ _ _ _ => ha.ctxWf
 end
 
 theorem CtxWf.inv_snoc {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} :
@@ -585,6 +618,10 @@ mutual
         .quot hAγ (hA.tsubst_cong hΔ hγ hEq)
           (hR.tsubst_cong (.snoc (.snoc hΔ hAγ) (hAγ.tshift hΔ hAγ))
             (hγ.lift2_same hΔ A0 hAγ) (hEq.lift2_same hΔ A0 hAγ))
+    | _, _, _, _, _, .pushout hA hB hC hf hg, _, _, _, _ => fun hΔ hγ hEq => by
+        have hfeq := hf.tsubst_cong hΔ hγ hEq; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hfeq
+        have hgeq := hg.tsubst_cong hΔ hγ hEq; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hgeq
+        exact .pushout (hA.tsubst_cong hΔ hγ hEq) (hB.tsubst_cong hΔ hγ hEq) (hC.tsubst_cong hΔ hγ hEq) hfeq hgeq
 
   theorem HasType.tsubst_cong {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A →
@@ -916,6 +953,74 @@ mutual
         .cQuot_cong haγ (ha.tsubst_cong hΔ hγ hEq)
           (hr.tsubst_cong (.snoc (.snoc hΔ (.el haγ)) ((TyWf.el haγ).tshift hΔ (.el haγ)))
             (hγ.lift2_same hΔ (.el a0) (.el haγ)) (hEq.lift2_same hΔ (.el a0) (.el haγ)))
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg ha, _, _, _, _ => fun hΔ hγ hEq => by
+        have hfγ := hf.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hfγ
+        have hgγ := hg.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hgγ
+        exact .inlP_cong (hA.tsubst hΔ hγ) (hB.tsubst hΔ hγ) (hC.tsubst hΔ hγ) hfγ hgγ (ha.tsubst_cong hΔ hγ hEq)
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg hb, _, _, _, _ => fun hΔ hγ hEq => by
+        have hfγ := hf.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hfγ
+        have hgγ := hg.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hgγ
+        exact .inrP_cong (hA.tsubst hΔ hγ) (hB.tsubst hΔ hγ) (hC.tsubst hΔ hγ) hfγ hgγ (hb.tsubst_cong hΔ hγ hEq)
+    | _, _, _, _, _, _, .glueP r hA hB hC hf hg hc, _, _, _, _ => fun hΔ hγ hEq => by
+        have hfeq := hf.tsubst_cong hΔ hγ hEq; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hfeq
+        have hgeq := hg.tsubst_cong hΔ hγ hEq; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hgeq
+        exact .glueP_cong (hA.tsubst hΔ hγ) (hB.tsubst hΔ hγ) (hC.tsubst hΔ hγ) hfeq hgeq (hc.tsubst_cong hΔ hγ hEq) (.refl r)
+    | _, _, Φ, Γ, _, _, .pushoutRec (A := A0) (B := B0) (C := C0) (f := f0) (g := g0)
+        hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx, _, Δ, γ, γ' => fun hΔ hγ hEq => by
+        have hL : TSub.dshift (TSub.lift γ) = TSub.lift (TSub.dshift γ) := by
+          funext x; refine Fin.cases rfl (fun j => ?_) x
+          simp only [TSub.dshift, TSub.dsubst, TSub.lift, Fin.cases_succ, Tm.dsubst_tren_comm]
+        rw [Ty.tsubst1_tsubst]
+        have hAγ := hA.tsubst hΔ hγ
+        have hBγ := hB.tsubst hΔ hγ
+        have hCγ := hC.tsubst hΔ hγ
+        have hfγ := hf.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hfγ
+        have hgγ := hg.tsubst hΔ hγ; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hgγ
+        have hMγ := hM.tsubst (.snoc hΔ (.pushout hAγ hBγ hCγ hfγ hgγ))
+          (hγ.lift hΔ (.pushout A0 B0 C0 f0 g0) (.pushout hAγ hBγ hCγ hfγ hgγ))
+        have hMeq := hM.tsubst_cong (.snoc hΔ (.pushout hAγ hBγ hCγ hfγ hgγ))
+          (hγ.lift hΔ (.pushout A0 B0 C0 f0 g0) (.pushout hAγ hBγ hCγ hfγ hgγ))
+          (hEq.lift hΔ (.pushout A0 B0 C0 f0 g0) (.pushout hAγ hBγ hCγ hfγ hgγ))
+        have hfleq := hfl.tsubst_cong (.snoc hΔ hAγ) (hγ.lift hΔ A0 hAγ) (hEq.lift hΔ A0 hAγ)
+        rw [Ty.tsubst_comp, ← TSub.inlPSub_lift, ← Ty.tsubst_comp] at hfleq
+        have hfreq := hfr.tsubst_cong (.snoc hΔ hBγ) (hγ.lift hΔ B0 hBγ) (hEq.lift hΔ B0 hBγ)
+        rw [Ty.tsubst_comp, ← TSub.inrPSub_lift, ← Ty.tsubst_comp] at hfreq
+        have hγC : SubValid S Φ.dshift (.snoc Δ.dshift (C0.tsubst γ).dshift)
+            (.snoc Γ.dshift C0.dshift) (TSub.lift (TSub.dshift γ)) := by
+          have h := hγ.dshift.lift hΔ.dshift C0.dshift (by rw [← Ty.dshift_tsubst]; exact hCγ.dshift)
+          simpa only [← Ty.dshift_tsubst] using h
+        have hEqC : SubEq S Φ.dshift (.snoc Δ.dshift (C0.tsubst γ).dshift)
+            (.snoc Γ.dshift C0.dshift) (TSub.lift (TSub.dshift γ)) (TSub.lift (TSub.dshift γ')) := by
+          have h := hEq.dshift.lift hΔ.dshift C0.dshift (by rw [← Ty.dshift_tsubst]; exact hCγ.dshift)
+          simpa only [← Ty.dshift_tsubst] using h
+        have hfgeq := hfg.tsubst_cong (.snoc hΔ.dshift hCγ.dshift) hγC hEqC
+        rw [Ty.tsubst_comp, ← TSub.gluePSub_lift, ← Ty.tsubst_comp, ← hL, ← Ty.dshift_tsubst, hL] at hfgeq
+        have hfg0γ := hfg0.tsubst (.snoc hΔ hCγ) (hγ.lift hΔ C0 hCγ)
+        have hty0 : ∀ M0 : Ty _ _, (Ty.tsubst (TSub.appVarSub f0) (Ty.tsubst TSub.inlPSub M0)).tsubst (TSub.lift γ) =
+            Ty.tsubst (TSub.appVarSub (f0.tsubst γ)) (Ty.tsubst TSub.inlPSub (Ty.tsubst (TSub.lift γ) M0)) := fun M0 => by
+          rw [Ty.tsubst_comp, ← TSub.appVarSub_lift, ← Ty.tsubst_comp]
+          congr 1; rw [Ty.tsubst_comp, ← TSub.inlPSub_lift, ← Ty.tsubst_comp]
+        rw [Tm.dsubst1_tsubst, hL, Tm.tsubst_comp, ← TSub.appVarSub_lift, ← Tm.tsubst_comp, hty0] at hfg0γ
+        have hfg1γ := hfg1.tsubst (.snoc hΔ hCγ) (hγ.lift hΔ C0 hCγ)
+        have hty1 : ∀ M0 : Ty _ _, (Ty.tsubst (TSub.appVarSub g0) (Ty.tsubst TSub.inrPSub M0)).tsubst (TSub.lift γ) =
+            Ty.tsubst (TSub.appVarSub (g0.tsubst γ)) (Ty.tsubst TSub.inrPSub (Ty.tsubst (TSub.lift γ) M0)) := fun M0 => by
+          rw [Ty.tsubst_comp, ← TSub.appVarSub_lift, ← Ty.tsubst_comp]
+          congr 1; rw [Ty.tsubst_comp, ← TSub.inrPSub_lift, ← Ty.tsubst_comp]
+        rw [Tm.dsubst1_tsubst, hL, Tm.tsubst_comp, ← TSub.appVarSub_lift, ← Tm.tsubst_comp, hty1] at hfg1γ
+        exact .pushoutRec_cong hAγ hBγ hCγ hfγ hgγ hMγ hMeq hfleq hfreq hfgeq hfg0γ hfg1γ
+          (hx.tsubst_cong hΔ hγ hEq)
+    | _, _, _, _, _, _, .coePushout hA hB hC hf hg hb, _, _, _, _ => fun hΔ hγ hEq => by
+        simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst]
+        have hfeq := hf.tsubst_cong hΔ.dshift hγ.dshift hEq.dshift; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hfeq
+        have hgeq := hg.tsubst_cong hΔ.dshift hγ.dshift hEq.dshift; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hgeq
+        have hbeq := hb.tsubst_cong hΔ hγ hEq; simp only [Ty.tsubst, Ty.dsubst1_tsubst, Tm.dsubst1_tsubst] at hbeq
+        exact .coePushout_cong (hA.tsubst_cong hΔ.dshift hγ.dshift hEq.dshift)
+          (hB.tsubst_cong hΔ.dshift hγ.dshift hEq.dshift)
+          (hC.tsubst_cong hΔ.dshift hγ.dshift hEq.dshift) hfeq hgeq (.refl _) (.refl _) hbeq
+    | _, _, _, _, _, _, .cPushout ha hb hc hf hg, _, _, _, _ => fun hΔ hγ hEq => by
+        have hfeq := hf.tsubst_cong hΔ hγ hEq; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hfeq
+        have hgeq := hg.tsubst_cong hΔ hγ hEq; simp only [Ty.tsubst, ← Ty.tshift_tsubst] at hgeq
+        exact .cPushout_cong (ha.tsubst_cong hΔ hγ hEq) (hb.tsubst_cong hΔ hγ hEq) (hc.tsubst_cong hΔ hγ hEq) hfeq hgeq
     | _, _, _, _, _, _, .conv ht hAB, _, _, _, _ => fun hΔ hγ hEq =>
         .conv (ht.tsubst_cong hΔ hγ hEq) (hAB.tsubst hΔ hγ)
 end
@@ -1124,6 +1229,10 @@ mutual
         have hReq := hR.dsubst_cong hΨ hσ
         simp only [Ctx.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hReq
         exact .quot ((hA.dsubst σ₁).faceCut hΨ) (hA.dsubst_cong hΨ hσ) hReq
+    | _, _, _, _, _, .pushout hA hB hC hf hg, _, _, _, _ => fun hΨ hσ => by
+        have hfeq := hf.dsubst_cong hΨ hσ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hfeq
+        have hgeq := hg.dsubst_cong hΨ hσ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hgeq
+        exact .pushout (hA.dsubst_cong hΨ hσ) (hB.dsubst_cong hΨ hσ) (hC.dsubst_cong hΨ hσ) hfeq hgeq
 
   theorem HasType.dsubst_cong {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n}, HasType S Φ Γ t A →
@@ -1413,6 +1522,62 @@ mutual
         have hreq := hr.dsubst_cong hΨ hσ
         simp only [Ctx.dsubst, Ty.tshift, Ty.dsubst_tren_comm, Ty.dsubst] at hreq
         exact .cQuot_cong ((ha.dsubst σ₁).faceCut hΨ) (ha.dsubst_cong hΨ hσ) hreq
+    | _, _, _, _, _, _, .inlP hA hB hC hf hg ha, _, _, σ₁, _ => fun hΨ hσ => by
+        have hf1 := (hf.dsubst σ₁).faceCut hΨ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hf1
+        have hg1 := (hg.dsubst σ₁).faceCut hΨ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hg1
+        exact .inlP_cong ((hA.dsubst σ₁).faceCut hΨ) ((hB.dsubst σ₁).faceCut hΨ)
+          ((hC.dsubst σ₁).faceCut hΨ) hf1 hg1 (ha.dsubst_cong hΨ hσ)
+    | _, _, _, _, _, _, .inrP hA hB hC hf hg hb, _, _, σ₁, _ => fun hΨ hσ => by
+        have hf1 := (hf.dsubst σ₁).faceCut hΨ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hf1
+        have hg1 := (hg.dsubst σ₁).faceCut hΨ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hg1
+        exact .inrP_cong ((hA.dsubst σ₁).faceCut hΨ) ((hB.dsubst σ₁).faceCut hΨ)
+          ((hC.dsubst σ₁).faceCut hΨ) hf1 hg1 (hb.dsubst_cong hΨ hσ)
+    | _, _, _, _, _, _, .glueP r hA hB hC hf hg hc, _, _, σ₁, _ => fun hΨ hσ => by
+        have hfeq := hf.dsubst_cong hΨ hσ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hfeq
+        have hgeq := hg.dsubst_cong hΨ hσ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hgeq
+        exact .glueP_cong ((hA.dsubst σ₁).faceCut hΨ) ((hB.dsubst σ₁).faceCut hΨ)
+          ((hC.dsubst σ₁).faceCut hΨ) hfeq hgeq (hc.dsubst_cong hΨ hσ) (Dim.subst_cong hσ r)
+    | _, _, _, Γ, _, _, .pushoutRec hA hB hC hf hg hM hfl hfr hfg hfg0 hfg1 hx, _, _, σ₁, _ => fun hΨ hσ => by
+        have hctx : Γ.dshift.dsubst (DSub.lift σ₁) = (Γ.dsubst σ₁).dshift := by
+          simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.shift_lift]
+        rw [Ty.tsubst1_dsubst]
+        have hA1 := (hA.dsubst σ₁).faceCut hΨ
+        have hB1 := (hB.dsubst σ₁).faceCut hΨ
+        have hC1 := (hC.dsubst σ₁).faceCut hΨ
+        have hf1 := (hf.dsubst σ₁).faceCut hΨ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hf1
+        have hg1 := (hg.dsubst σ₁).faceCut hΨ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hg1
+        have hM1 := (hM.dsubst σ₁).faceCut hΨ
+        have hMeq := hM.dsubst_cong hΨ hσ
+        have hfleq := hfl.dsubst_cong hΨ hσ; rw [Ty.tsubst_dsubst_comm, TSub.inlPSub_dsubst] at hfleq
+        have hfreq := hfr.dsubst_cong hΨ hσ; rw [Ty.tsubst_dsubst_comm, TSub.inrPSub_dsubst] at hfreq
+        have hfgeq := hfg.dsubst_cong (FaceEntails.dsubst_cong_lift hΨ) hσ.lift
+        rw [Ctx.dsubst, hctx, ← Ty.dshift_dsubst, Ty.tsubst_dsubst_comm,
+          TSub.gluePSub_dsubst_lift, ← Ty.dshift_dsubst] at hfgeq
+        have hfg0_1 := (hfg0.dsubst σ₁).faceCut hΨ
+        rw [Tm.dsubst1_dsubst, Tm.tsubst_dsubst_comm, TSub.appVarSub_dsubst,
+          Ty.tsubst_dsubst_comm, TSub.appVarSub_dsubst, Ty.tsubst_dsubst_comm, TSub.inlPSub_dsubst] at hfg0_1
+        have hfg1_1 := (hfg1.dsubst σ₁).faceCut hΨ
+        rw [Tm.dsubst1_dsubst, Tm.tsubst_dsubst_comm, TSub.appVarSub_dsubst,
+          Ty.tsubst_dsubst_comm, TSub.appVarSub_dsubst, Ty.tsubst_dsubst_comm, TSub.inrPSub_dsubst] at hfg1_1
+        exact .pushoutRec_cong hA1 hB1 hC1 hf1 hg1 hM1 hMeq hfleq hfreq hfgeq hfg0_1 hfg1_1
+          (hx.dsubst_cong hΨ hσ)
+    | _, _, _, Γ, _, _, .coePushout hA hB hC hf hg hb, _, _, σ₁, _ => fun hΨ hσ => by
+        have hctx : Γ.dshift.dsubst (DSub.lift σ₁) = (Γ.dsubst σ₁).dshift := by
+          simp only [Ctx.dshift, Ctx.dsubst_comp, DSub.shift_lift]
+        simp only [Ty.dsubst, Ty.dsubst1_dsubst, Tm.dsubst1_dsubst]
+        have hAeq := hA.dsubst_cong (FaceEntails.dsubst_cong_lift hΨ) hσ.lift; rw [hctx] at hAeq
+        have hBeq := hB.dsubst_cong (FaceEntails.dsubst_cong_lift hΨ) hσ.lift; rw [hctx] at hBeq
+        have hCeq := hC.dsubst_cong (FaceEntails.dsubst_cong_lift hΨ) hσ.lift; rw [hctx] at hCeq
+        have hfeq := hf.dsubst_cong (FaceEntails.dsubst_cong_lift hΨ) hσ.lift
+        simp only [hctx, Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hfeq
+        have hgeq := hg.dsubst_cong (FaceEntails.dsubst_cong_lift hΨ) hσ.lift
+        simp only [hctx, Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hgeq
+        have hbeq := hb.dsubst_cong hΨ hσ; simp only [Ty.dsubst, Ty.dsubst1_dsubst, Tm.dsubst1_dsubst] at hbeq
+        exact .coePushout_cong hAeq hBeq hCeq hfeq hgeq (Dim.subst_cong hσ _) (Dim.subst_cong hσ _) hbeq
+    | _, _, _, _, _, _, .cPushout ha hb hc hf hg, _, _, _, _ => fun hΨ hσ => by
+        have hfeq := hf.dsubst_cong hΨ hσ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hfeq
+        have hgeq := hg.dsubst_cong hΨ hσ; simp only [Ty.dsubst, Ty.tshift, Ty.dsubst_tren_comm] at hgeq
+        exact .cPushout_cong (ha.dsubst_cong hΨ hσ) (hb.dsubst_cong hΨ hσ) (hc.dsubst_cong hΨ hσ) hfeq hgeq
     | _, _, _, _, _, _, .conv ht hAB, _, _, σ₁, _ => fun hΨ hσ =>
         .conv (ht.dsubst_cong hΨ hσ) ((hAB.dsubst σ₁).faceCut hΨ)
 end

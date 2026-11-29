@@ -159,6 +159,10 @@ mutual
     | .quot _ _, h => by
         simp only [Ty.lvlScoped, Bool.and_eq_true] at h
         simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1, ty_lmap_of_lvlScoped0 f h.2]
+    | .pushout _ _ _ _ _, h => by
+        simp only [Ty.lvlScoped, Bool.and_eq_true] at h
+        simp only [Ty.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, ty_lmap_of_lvlScoped0 f h.1.1.1.2,
+          ty_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
 
   private theorem tm_lmap_of_lvlScoped0 (f : Nat → Lvl) {d n : Nat} :
       ∀ {t : Tm d n}, t.lvlScoped 0 = true → t.lmap f = t
@@ -256,9 +260,6 @@ mutual
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
           tm_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
-    | .coeSusp _ _ _ _, h => by
-        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
-        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
     | .cSusp _, h => congrArg Tm.cSusp (tm_lmap_of_lvlScoped0 f h)
     | .inTrunc _, h => congrArg Tm.inTrunc (tm_lmap_of_lvlScoped0 f h)
     | .squash _ _ _, h => by
@@ -268,24 +269,17 @@ mutual
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
           tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
-    | .coeTrunc _ _ _ _, h => by
-        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
-        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
     | .cTrunc _, h => congrArg Tm.cTrunc (tm_lmap_of_lvlScoped0 f h)
     | .idIn φ _, h => congrArg (Tm.idIn φ) (tm_lmap_of_lvlScoped0 f h)
     | .idRec _ _ _ _ _, h => by
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
           ty_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
-    | .coeId _ _ _ _ _ _, h => by
-        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
-        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.2,
-          tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
     | .cId _ _ _, h => by
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
     | .quotIn _, h => congrArg Tm.quotIn (tm_lmap_of_lvlScoped0 f h)
-    | .quotEq _ _ _ _, h => by
+    | .quotEq _ _ _ _, h | .glueP _ _ _ _, h => by
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
     | .quotTrunc _ _ _ _ _ _, h => by
@@ -296,12 +290,22 @@ mutual
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
           tm_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
-    | .coeQuot _ _ _ _ _, h => by
-        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
-        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1, ty_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
     | .cQuot _ _, h => by
         simp only [Tm.lvlScoped, Bool.and_eq_true] at h
         simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .inlP _, h => congrArg Tm.inlP (tm_lmap_of_lvlScoped0 f h)
+    | .inrP _, h => congrArg Tm.inrP (tm_lmap_of_lvlScoped0 f h)
+    | .pushoutRec _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
+    | .coeHit _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, ty_lmap_of_lvlScoped0 f h.1, tm_lmap_of_lvlScoped0 f h.2]
+    | .cPushout _ _ _ _ _, h => by
+        simp only [Tm.lvlScoped, Bool.and_eq_true] at h
+        simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
+          tm_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
 end
 
 /-- Parameterized Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
@@ -450,6 +454,7 @@ private theorem dataTy_eq_of_noErased {d n : Nat} :
   | .susp _, _, _, hF2, _, _ => by cases hF2
   | .trunc _, _, _, hF2, _, _ => by cases hF2
   | .quot _ _, _, _, hF2, _, _ => by cases hF2
+  | .pushout _ _ _ _ _, _, _, hF2, _, _ => by cases hF2
   | .unit, D, _, _, _, hToIR => by
       cases D <;> simp [eraseShape, EShape.toIR, DataTy.toIR] at hToIR
       exact ⟨rfl, rfl⟩
@@ -596,7 +601,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
             simp [h1, h2] at hSh
       | leaf lk => cases lk <;> simp [eraseShape] at hSh
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
-      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ =>
+      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
   | .sigR s2, D, restIR, A, f, fv, a, x, hSh, hE, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
@@ -628,7 +633,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
             simp [h1, h2] at hSh
       | leaf lk => cases lk <;> simp [eraseShape] at hSh
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
-      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ =>
+      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
   | .piKeep s1 s2, D, restIR, A, f, fv, a, x, hSh, hE, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
@@ -670,7 +675,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
             simp [h1, h2] at hSh
       | leaf lk => cases lk <;> simp [eraseShape] at hSh
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
-      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ =>
+      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
 
 private theorem extRelSh_applyArgs_noPreconds {S : Sig} (hSig : SigWf S) :

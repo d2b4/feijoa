@@ -123,6 +123,11 @@ theorem semTyAt_mono {S : Sig} {l1 l2 : Nat} (hle : l1 ≤ l2) {d : Nat}
         exact .mk hs1 hs2 ihA1 ihA2
           (fun {_} τ {_ _} ha0 ha1 => (hR1 τ ha0 ha1).2)
           (fun {_} τ {_ _} ha0 ha1 => (hR2 τ ha0 ha1).2))
+    (fun hs10 hs20 _ ihA0 _ ihB0 _ ihC0 hf10 hf20 hg10 hg20 hBr =>
+      .pushout hs10 hs20 ihA0 ihB0 ihC0 hf10 hf20 hg10 hg20 fun ψ => by
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, hs1, hs2,
+          _, ihA1, _, ihA2, _, ihB1, _, ihB2, _, ihC1, _, ihC2, hf1, hf2, hg1, hg2⟩ := hBr ψ
+        exact .mk hs1 hs2 ihA1 ihA2 ihB1 ihB2 ihC1 ihC2 hf1 hf2 hg1 hg2)
     h
 
 /-- Constructive PER extraction for a semantic type `A` at level `l` (no `Classical.choice`). -/
@@ -243,6 +248,31 @@ theorem semTyAt_quot {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R1 R2 : Ty d 2}
       (fun {_} τ {a0 a1} ha0 ha1 => by
         rw [CubPer.res_rel] at ha0 ha1
         simpa only [Ty.dsubst_comp, RelPer.res_at] using semTyAt_refl_right (hR (DSub.comp τ ψ) ha0 ha1))
+
+theorem semTyAt_pushout {S : Sig} {l d : Nat} {A1 A2 B1 B2 C1 C2 : Ty d 0}
+    {f1 g1 f2 g2 : Tm d 0} {RA RB RC : CubPer d}
+    (hA : SemTyAt S l A1 A2 RA) (hB : SemTyAt S l B1 B2 RB) (hC : SemTyAt S l C1 C2 RC)
+    (hf : (ArrowPer RC RA).rel DSub.id f1 f2)
+    (hg : (ArrowPer RC RB).rel DSub.id g1 g2) :
+    SemTyAt S l (.pushout A1 B1 C1 f1 g1) (.pushout A2 B2 C2 f2 g2) (PushoutPer S RA RB RC f1 g1) := by
+  have hAv := semTyAt_valid hA
+  have hBv := semTyAt_valid hB
+  have hCv := semTyAt_valid hC
+  have hCA := perValid_arrow hCv hAv
+  have hCB := perValid_arrow hCv hBv
+  refine .pushout .refl .refl hA hB hC
+    (hCA.refl_left hf) (hCA.sym hf) (hCB.refl_left hg) (hCB.sym hg) fun ψ => ?_
+  have hfψ : (ArrowPer (RC.res ψ) (RA.res ψ)).rel DSub.id (f1.dsubst ψ) (f2.dsubst ψ) := by
+    rw [← arrowPer_res, CubPer.res_rel, DSub.id_comp]; exact hCA.res ψ hf
+  have hgψ : (ArrowPer (RC.res ψ) (RB.res ψ)).rel DSub.id (g1.dsubst ψ) (g2.dsubst ψ) := by
+    rw [← arrowPer_res, CubPer.res_rel, DSub.id_comp]; exact hCB.res ψ hg
+  have hCAψ := perValid_arrow (hCv.res_valid ψ) (hAv.res_valid ψ)
+  have hCBψ := perValid_arrow (hCv.res_valid ψ) (hBv.res_valid ψ)
+  exact .mk .refl .refl
+    (semTyAt_dsubst ψ (semTyAt_refl_left hA)) (semTyAt_dsubst ψ (semTyAt_refl_right hA))
+    (semTyAt_dsubst ψ (semTyAt_refl_left hB)) (semTyAt_dsubst ψ (semTyAt_refl_right hB))
+    (semTyAt_dsubst ψ (semTyAt_refl_left hC)) (semTyAt_dsubst ψ (semTyAt_refl_right hC))
+    (hCAψ.refl_left hfψ) (hCAψ.sym hfψ) (hCBψ.refl_left hgψ) (hCBψ.sym hgψ)
 
 theorem semTyAt_pi {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {B1 B2 : Ty d 1}
     {RA : CubPer d} {RB : FamPer d}
@@ -449,6 +479,28 @@ theorem semTyAt_quot_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R1 R2 : Ty d 2}
     cases tySteps_nf_eq hs20 not_tyStep_quot
     exact ⟨_, _, hA0, hR0, rfl⟩
   | _ => sem_contra_l TySteps.refl not_tyStep_quot
+
+theorem semTyAt_pushout_inj {S : Sig} {l d : Nat} {A1 A2 B1 B2 C1 C2 : Ty d 0}
+    {f1 g1 f2 g2 : Tm d 0} {R : CubPer d}
+    (h : SemTyAt S l (.pushout A1 B1 C1 f1 g1) (.pushout A2 B2 C2 f2 g2) R) :
+    ∃ (RA RB RC : CubPer d),
+      SemTyAt S l A1 A2 RA ∧ SemTyAt S l B1 B2 RB ∧ SemTyAt S l C1 C2 RC ∧
+      (ArrowPer RC RA).rel DSub.id f1 f2 ∧
+      (ArrowPer RC RB).rel DSub.id g1 g2 ∧
+      R = PushoutPer S RA RB RC f1 g1 := by
+  cases h with
+  | @pushout _ _ _ _ _ _ _ _ _ f0 g0 _ _ _ _ RA RB RC hs10 hs20 hA0 hB0 hC0 hf1 hf2 hg1 hg2 _ =>
+    cases tySteps_nf_eq hs10 not_tyStep_pushout
+    cases tySteps_nf_eq hs20 not_tyStep_pushout
+    have hAv := semTyAt_valid hA0
+    have hBv := semTyAt_valid hB0
+    have hCv := semTyAt_valid hC0
+    have hCA := perValid_arrow hCv hAv
+    have hCB := perValid_arrow hCv hBv
+    exact ⟨RA, RB, RC, hA0, hB0, hC0,
+      hCA.trans hf1 (hCA.sym hf2), hCB.trans hg1 (hCB.sym hg2),
+      pushoutPer_eq hAv hBv hCv (hCA.sym hf1) (hCB.sym hg1)⟩
+  | _ => sem_contra_l TySteps.refl not_tyStep_pushout
 
 theorem semTyAt_pi_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {B1 B2 : Ty d 1} {R : CubPer d}
     (h : SemTyAt S l (.pi A1 B1) (.pi A2 B2) R) :

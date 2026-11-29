@@ -682,23 +682,11 @@ where
         | some t' =>
             if t' = .suspRec C nTerm sTerm m x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
-    | .coeSusp A r r' b, exp =>
-        match extWhnfTm normFuel S (.coeSusp A r r' b) with
-        | none => .error (.fuelExhausted chain)
-        | some t' =>
-            if t' = .coeSusp A r r' b then .error (.liveCubicalOp chain)
-            else lowerNext chain ec t' exp
     | .truncRec C f sq x, exp =>
         match extWhnfTm normFuel S (.truncRec C f sq x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .truncRec C f sq x then .error (.liveCubicalOp chain)
-            else lowerNext chain ec t' exp
-    | .coeTrunc A r r' b, exp =>
-        match extWhnfTm normFuel S (.coeTrunc A r r' b) with
-        | none => .error (.fuelExhausted chain)
-        | some t' =>
-            if t' = .coeTrunc A r r' b then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .idRec A a0 C dTerm e, exp =>
         match extWhnfTm normFuel S (.idRec A a0 C dTerm e) with
@@ -706,23 +694,23 @@ where
         | some t' =>
             if t' = .idRec A a0 C dTerm e then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
-    | .coeId A a0 a1 r r' b, exp =>
-        match extWhnfTm normFuel S (.coeId A a0 a1 r r' b) with
-        | none => .error (.fuelExhausted chain)
-        | some t' =>
-            if t' = .coeId A a0 a1 r r' b then .error (.liveCubicalOp chain)
-            else lowerNext chain ec t' exp
     | .quotRec C f eq tr x, exp =>
         match extWhnfTm normFuel S (.quotRec C f eq tr x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
             if t' = .quotRec C f eq tr x then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
-    | .coeQuot A R r r' b, exp =>
-        match extWhnfTm normFuel S (.coeQuot A R r r' b) with
+    | .pushoutRec M fl fr fg x, exp =>
+        match extWhnfTm normFuel S (.pushoutRec M fl fr fg x) with
         | none => .error (.fuelExhausted chain)
         | some t' =>
-            if t' = .coeQuot A R r r' b then .error (.liveCubicalOp chain)
+            if t' = .pushoutRec M fl fr fg x then .error (.liveCubicalOp chain)
+            else lowerNext chain ec t' exp
+    | .coeHit A r r' b, exp =>
+        match extWhnfTm normFuel S (.coeHit A r r' b) with
+        | none => .error (.fuelExhausted chain)
+        | some t' =>
+            if t' = .coeHit A r r' b then .error (.liveCubicalOp chain)
             else lowerNext chain ec t' exp
     | .cEmpty _, _ | .cUnit _, _ | .cBool _, _ | .cNat _, _ | .cU _ _, _
     | .cSum _ _, _ | .cPi _ _, _ | .cSigma _ _, _ | .cPathP _ _ _, _ | .cGlue _ _ _ _, _
@@ -730,7 +718,8 @@ where
     | .north, _ | .south, _ | .merid _ _, _ | .cSusp _, _
     | .inTrunc _, _ | .squash _ _ _, _ | .cTrunc _, _
     | .idIn _ _, _ | .cId _ _ _, _
-    | .quotIn _, _ | .quotEq _ _ _ _, _ | .quotTrunc _ _ _ _ _ _, _ | .cQuot _ _, _ =>
+    | .quotIn _, _ | .quotEq _ _ _ _, _ | .quotTrunc _ _ _ _ _ _, _ | .cQuot _ _, _
+    | .inlP _, _ | .inrP _, _ | .glueP _ _ _ _, _ | .cPushout _ _ _ _ _, _ =>
         .error (.liveCubicalOp chain)
 
 /-- Fuel-bounded certified lowerer (`fuel` bounds transparent `.const` unfolding,
