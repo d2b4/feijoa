@@ -3098,4 +3098,77 @@ private def d15MotClashBadV1 : SModule := mustParseV1
 #guard v1ChecksOk d15MotClashBadV1
 #guard hygVerdict d15MotClashV2 d15MotClashBadV1 == 1
 
+-- 50. Indirect-import type-alias unfolding (`Issue #50`):
+--     A lambda, pair, path abstraction, or `let` checked against a type alias defined in a
+--     transitively imported module (`Client` imports `TB`, `TB` imports `TA`) unfolds cleanly
+--     even when `TA`/`TB` used unqualified alias names, when `Client` shadows those names,
+--     or when `TB` is supplied via a cached `V1` hint; emitted `V1` rechecks under `--v1-strict`.
+private def indTASrc : String :=
+  "module IndTA\n\
+   def MyNat : U 0 := Nat\n\
+   def Fn : U 0 := MyNat -> MyNat\n\
+   def Pt : U 0 := Path MyNat zero zero\n\
+   def Pr : U 0 := Sigma (n : MyNat) * MyNat\n\
+   def mkPr : Pr := (zero, succ zero)\n"
+
+private def indTBSrc : String :=
+  "module IndTB\n\
+   import IndTA\n\
+   def applyF (f : IndTA.Fn) : Nat := f zero\n\
+   def applyFUnqual (f : Fn) : Nat := f zero\n\
+   def usePt (p : IndTA.Pt) : Nat := zero\n\
+   def usePr (p : IndTA.Pr) : Nat := fst p\n\
+   def makePr : IndTA.Pr := IndTA.mkPr\n"
+
+private def indClientSrc : String :=
+  "module IndClient\n\
+   import IndTB\n\
+   def MyNat : U 0 := Bool\n\
+   def Fn : U 0 := Bool\n\
+   def t1 : Nat := IndTB.applyF (fun x => x)\n\
+   def t1u : Nat := IndTB.applyFUnqual (fun x => x)\n\
+   def t2 : Nat := IndTB.usePt (<i> zero)\n\
+   def t3 : Nat := IndTB.usePr (zero, zero)\n\
+   def t4 : Nat := let p := IndTB.makePr in fst p\n"
+
+private def indFiles (clientSrc : String) : String → Option String
+  | "IndTA" => some indTASrc
+  | "IndTB" => some indTBSrc
+  | "IndClient" => some clientSrc
+  | _ => none
+
+-- Positive check + `--emit-v1` → `--v1-strict` round-trip + cached-hint round-trip.
+#guard match checkV2Files (indFiles indClientSrc) "IndClient" 128 with
+  | .ok rep =>
+      let v1Map : String → Option String := fun m =>
+        match rep.v1Report.modules.find? (fun sm => modNameToPath sm.name == m) with
+        | some sm => some (prettySModule sm)
+        | none => none
+      let v1Ok := match checkFiles v1Map "IndClient" 128 with
+        | .ok _ => true
+        | .error _ => false
+      let hintMap : ModName → Option SModule := fun m =>
+        if modNameEq m ["IndClient".toList] then none
+        else rep.v1Report.modules.find? (fun sm => modNameEq sm.name m)
+      let hintOk := match checkV2FilesWithHintsStrict (indFiles indClientSrc) hintMap "IndClient" 128 with
+        | .ok _ => true
+        | .error _ => false
+      v1Ok && hintOk
+  | .error _ => false
+
+-- Negative controls: direct visibility still forbids naming `IndTA.Fn`, and false witnesses
+-- for `Pi`, `Path`, and `Sigma` are rejected with the exact expected errors.
+#guard match checkV2Files (indFiles "module IndClient\nimport IndTB\ndef bad : IndTA.Fn := fun x => x\n") "IndClient" 128 with
+  | .error (.elabErr (.unknownQualName _ _ _ m nm)) => m == ["IndTA".toList] && nm == "Fn".toList
+  | _ => false
+#guard match checkV2Files (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.applyF (fun x => true)\n") "IndClient" 128 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .typeMismatch))) => true
+  | _ => false
+#guard match checkV2Files (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePt (<i> succ zero)\n") "IndClient" 128 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .leftBoundaryMismatch))) => true
+  | _ => false
+#guard match checkV2Files (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePr (true, zero)\n") "IndClient" 128 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .typeMismatch))) => true
+  | _ => false
+
 end Feijoa.V2.Tests

@@ -1780,21 +1780,25 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
     let st4 ← drainPostponed fuel fuel mod d.name d.span d.levelParams globals mod impMods st4b
     let fullTyETm := paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy'
     let fullTyZ ← (zonk fuel st4 fullTyETm).toExcept mod d.name d.span
-    let fullTyS ← etmToSExpr fuel mod d.name d.span st4 [] [] fullTyZ
+    let fullTyEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullTyZ).toExcept mod d.name d.span
+    let fullTyS ← etmToSExpr fuel mod d.name d.span st4 [] [] fullTyEmit
     let (bodyS?, bodyETmFull?) ←
       match bodyETm? with
       | none => .ok (none, none)
       | some b' => do
           let fullB := bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b'
           let fullBZ ← (zonk fuel st4 fullB).toExcept mod d.name d.span
-          let fullBS ← etmToSExpr fuel mod d.name d.span st4 [] [] fullBZ
+          let fullBEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullBZ).toExcept mod d.name d.span
+          let fullBS ← etmToSExpr fuel mod d.name d.span st4 [] [] fullBEmit
           .ok (some fullBS, if d.kind == .defDecl then some fullBZ else none)
     let sdecl : SDecl :=
       { span := d.span, kind := d.kind, name := d.name, levelParams := d.levelParams,
         ty := fullTyS, body := bodyS? }
     let ginfo : GlobalInfo :=
       { mod := mod, name := d.name, levelParams := d.levelParams,
-        ty := fullTyZ, modes := declModes d, body? := bodyETmFull? }
+        ty := qualifyGlobalRefs globals mod impMods fullTyZ,
+        modes := declModes d,
+        body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods) }
     .ok (sdecl, ginfo)
 
 def elabV2Decls (fuel : Nat) (mod : ModName) (impMods : List ModName) :
@@ -1834,6 +1838,20 @@ def elabV2ModulesAux (fuel : Nat) :
 def elabV2Modules (fuel : Nat) (mods : List V2Module) : Except V2ElabErr (List SModule) :=
   elabV2ModulesAux fuel [] mods
 
+/-- Qualify newly added `GlobalInfo` entries reconstructed from a cached `V1` hint module in
+    declaration order so downstream modules can unfold transitive aliases even when cached
+    upstream modules used unqualified names (`Issue #50`). -/
+private def qualifyHintEntries (curMod : ModName) (impMods : List ModName)
+    (baseGlobals : List GlobalInfo) (newEntriesRev : List GlobalInfo) : List GlobalInfo :=
+  newEntriesRev.reverse.foldl
+    (fun acc gi =>
+      let gi' : GlobalInfo :=
+        { gi with
+          ty := qualifyGlobalRefs acc curMod impMods gi.ty
+          body? := gi.body?.map (qualifyGlobalRefs acc curMod impMods) }
+      gi' :: acc)
+    baseGlobals
+
 /-- Hint-assisted `V2 → V1` elaboration: whenever `hints m.name = some sm` supplies a
     compatible cached canonical `V1` `SModule`, skips `elabV2Module` and reconstructs
     `GlobalInfo` directly from `(m, sm)` (falling back to `elabV2Module` if `strict = false`
@@ -1846,7 +1864,10 @@ def elabV2ModulesWithHintsAux (fuel : Nat) (strict : Bool) (hints : ModName → 
       match hints m.name with
       | some sm =>
           match globalInfosOfHint m sm globals with
-          | some globals' => do
+          | some globalsRaw => do
+              let impMods := m.imports.map Prod.snd
+              let globals' :=
+                qualifyHintEntries m.name impMods globals (globalsRaw.take m.decls.length)
               let rest ← elabV2ModulesWithHintsAux fuel strict hints globals' ms
               .ok (sm :: rest)
           | none =>
@@ -1919,8 +1940,9 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
           .ok (some bz)
     let ginfo : GlobalInfo :=
       { mod := mod, name := d.name, levelParams := d.levelParams,
-        ty := fullTyZ, modes := declModes d,
-        body? := if d.kind == .defDecl then bodyZ? else none }
+        ty := qualifyGlobalRefs globals mod impMods fullTyZ,
+        modes := declModes d,
+        body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none }
     .ok (dispGoals, ginfo)
 
 def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impMods : List ModName) :
