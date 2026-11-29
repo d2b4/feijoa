@@ -1262,12 +1262,48 @@ def checkDecl (fuel : Nat) (S : Sig) (d : Decl) : CheckOutcome Unit :=
       | .opaqueDecl body => checkType fuel S [] .nil body d.ty
       | .axiomDecl => .ok ()
 
+/-- Verify a chronological list of declarations against an accumulator signature `acc`. -/
+def checkSigAux (fuel : Nat) (acc : Sig) : List Decl → CheckOutcome Unit
+  | [] => .ok ()
+  | d :: ds =>
+      (checkDecl fuel acc d).bind fun _ =>
+      checkSigAux fuel (acc.snoc d) ds
+
 /-- Verify an entire chronological global signature `S`. -/
-def checkSig (fuel : Nat) : Sig → CheckOutcome Unit
-  | .nil => .ok ()
-  | .snoc S d =>
-      (checkSig fuel S).bind fun _ =>
-      checkDecl fuel S d
+def checkSig (fuel : Nat) (S : Sig) : CheckOutcome Unit :=
+  checkSigAux fuel .nil S.decls.toList
+
+theorem checkSigAux_append (fuel : Nat) (acc : Sig) (ds₁ ds₂ : List Decl) :
+    checkSigAux fuel acc (ds₁ ++ ds₂) =
+      (checkSigAux fuel acc ds₁).bind fun _ =>
+      checkSigAux fuel (acc.appendList ds₁) ds₂ := by
+  induction ds₁ generalizing acc with
+  | nil => rfl
+  | cons d ds ih =>
+      simp only [List.cons_append, checkSigAux, Sig.appendList]
+      cases h : checkDecl fuel acc d with
+      | ok u => cases u; exact ih (acc.snoc d)
+      | error e => rfl
+      | outOfFuel st => rfl
+
+theorem checkSig_nil (fuel : Nat) : checkSig fuel .nil = .ok () := rfl
+
+theorem checkSig_snoc (fuel : Nat) (S : Sig) (d : Decl) :
+    checkSig fuel (S.snoc d) =
+      (checkSig fuel S).bind fun _ => checkDecl fuel S d := by
+  unfold checkSig
+  have hpush : (S.snoc d).decls.toList = S.decls.toList ++ [d] := Array.toList_push
+  rw [hpush, checkSigAux_append, Sig.nil_appendList_toList]
+  cases checkSigAux fuel .nil S.decls.toList with
+  | ok u =>
+      cases u
+      simp only [CheckOutcome.bind, checkSigAux]
+      cases checkDecl fuel S d with
+      | ok u' => cases u'; rfl
+      | error e => rfl
+      | outOfFuel st => rfl
+  | error e => rfl
+  | outOfFuel st => rfl
 
 /-! ## Soundness Proofs -/
 
@@ -2624,11 +2660,17 @@ theorem checkDecl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) (d : Decl)
               simp only [Decl.lvlScoped, Bool.and_true] at hsc
               exact .axiomDecl hSig hsc hTy
 
-theorem checkSig_sound (fuel : Nat) : ∀ {S : Sig}, checkSig fuel S = .ok () → SigWf S
-  | .nil, _ => .nil
-  | .snoc S d, h => by
-      simp only [checkSig] at h
+theorem checkSigAux_sound (fuel : Nat) :
+    ∀ {ds : List Decl} {acc : Sig},
+      SigWf acc → checkSigAux fuel acc ds = .ok () → SigWf (acc.appendList ds)
+  | [], _, hAcc, _ => hAcc
+  | d :: ds, acc, hAcc, h => by
+      simp only [checkSigAux] at h
       obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
-      exact checkDecl_sound (checkSig_sound fuel h1) fuel d h2
+      exact checkSigAux_sound fuel (acc := acc.snoc d) (checkDecl_sound hAcc fuel d h1) h2
+
+theorem checkSig_sound (fuel : Nat) {S : Sig} (h : checkSig fuel S = .ok ()) : SigWf S := by
+  have hwf := checkSigAux_sound fuel .nil h
+  rwa [Sig.nil_appendList_toList] at hwf
 
 end Feijoa.Kernel

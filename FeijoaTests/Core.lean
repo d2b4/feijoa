@@ -263,7 +263,8 @@ private def afSampleSig : Sig :=
     |> (·.snoc opaqueZeroDecl)
 
 private theorem afSampleSig_af : Rules.AssumptionFree afSampleSig := by
-  repeat (first | exact trivial | exact ⟨by assumption, by intro h; cases h⟩ | refine ⟨?_, by intro h; cases h⟩)
+  simp [afSampleSig, addDecl, addZeroLeftDecl, addZeroRightDecl, funextDecl, apDecl,
+    unitEtaDecl, sumSwapDecl, sigmaProjDecl, exfalsoDecl, opaqueZeroDecl]
 
 private theorem afSampleSig_wf : Rules.SigWf afSampleSig :=
   checkSig_sound 64 (by rfl)

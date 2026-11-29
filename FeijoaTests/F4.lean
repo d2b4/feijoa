@@ -95,13 +95,13 @@ example :
 -- 4. Semantic model corollaries: adequacy and constructor disjointness for `List`
 example :
     ¬ Rules.TmEq .nil (d := 0) [] nil0 .nil (.cons .zero .nil) (.list .nat) :=
-  Feijoa.Model.list_nil_cons_disjoint (S := .nil) trivial .nil
+  Feijoa.Model.list_nil_cons_disjoint (S := .nil) Rules.AssumptionFree.nil .nil
 
 example :
     ∃ xs : List Nat, Feijoa.Model.EvalListNat listSig
       (.app (.app (.const 1) (.cons .zero .nil)) (.cons (.succ .zero) .nil)) xs :=
   Feijoa.Model.adequacy_list
-    (by simp [Rules.AssumptionFree, listSig, lengthDecl, appendDecl, appendNilRightDecl])
+    (by simp [listSig, lengthDecl, appendDecl, appendNilRightDecl])
     listSig_wf
     (checkType_sound listSig_wf 32 .nil (.list (.nat .nil)) (by rfl))
 
@@ -200,12 +200,12 @@ example :
 example :
     ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0
       (.plam (.loop (.var 0))) (.plam .base) (.pathP .s1 .base .base) :=
-  Feijoa.Model.circle_loop_ne_refl (S := .nil) trivial .nil
+  Feijoa.Model.circle_loop_ne_refl (S := .nil) Rules.AssumptionFree.nil .nil
 
 example (p : Tm 0 0) :
     ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p
       (.pathP (.pathP .s1 .base .base) (.plam (.loop (.var 0))) (.plam .base)) :=
-  Feijoa.Model.circle_loop_refl_path_empty (S := .nil) trivial .nil p
+  Feijoa.Model.circle_loop_refl_path_empty (S := .nil) Rules.AssumptionFree.nil .nil p
 
 -- 5. Closed `s1Rec` application reduces and extracts cleanly to canonical `Nat`.
 private def s1ExtractSig : Sig :=
@@ -320,10 +320,10 @@ example : Feijoa.Rules.TyWf .nil (d := 0) [] .nil nestedObsTy.toTy :=
 
 example : ∃ v : nestedObsTy.Host,
     Feijoa.Model.EvalObs .nil nestedObsTy (nestedObsTy.ofHost nestedObsVal) v ∧ v = nestedObsVal :=
-  let ⟨v, hv⟩ := Feijoa.Model.adequacy_obs (S := .nil) trivial .nil nestedObsTy nestedObsTm_hasType
+  let ⟨v, hv⟩ := Feijoa.Model.adequacy_obs (S := .nil) Rules.AssumptionFree.nil .nil nestedObsTy nestedObsTm_hasType
   ⟨v, hv, Feijoa.Model.evalObs_det hv (Feijoa.Model.evalObs_ofHost nestedObsTy nestedObsVal)⟩
 
 example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] .nil (.inl .zero) (.inr .true) (.sum .nat .bool) :=
-  Feijoa.Model.sum_inl_inr_disjoint (S := .nil) trivial .nil
+  Feijoa.Model.sum_inl_inr_disjoint (S := .nil) Rules.AssumptionFree.nil .nil
 
 end Feijoa.L5.Tests

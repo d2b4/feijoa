@@ -801,7 +801,7 @@ private theorem checkOneDecl_sound {modsAll : List SModule} {fuel : Nat}
           refine ⟨?_, ?_⟩
           · refine {
               sigWf := checkDecl_sound hInv.sigWf fuel coreDecl hchk
-              lenEq := by simp [Sig.len, hInv.lenEq]
+              lenEq := by simp [Sig.len_snoc, hInv.lenEq]
               symsLt := ?_
               symsUnique := ?_
               symsMatch := ?_
@@ -810,6 +810,7 @@ private theorem checkOneDecl_sound {modsAll : List SModule} {fuel : Nat}
               declsOk := ?_
             }
             · intro e he
+              rw [Sig.len_snoc]
               cases List.mem_cons.mp he with
               | inl heq => subst heq; exact Nat.lt_succ_self _
               | inr htail => exact Nat.lt_succ_of_lt (hInv.symsLt e htail)
@@ -837,6 +838,7 @@ private theorem checkOneDecl_sound {modsAll : List SModule} {fuel : Nat}
                   obtain ⟨cd, hcd, h1, h2, h3, h4⟩ := hInv.symsMatch e htail
                   exact ⟨cd, List.mem_cons_of_mem _ hcd, h1, h2, h3, h4⟩
             · intro c d' hLook dep hDep
+              rw [Sig.len_snoc]
               by_cases hc : c = st.sig.len
               · subst hc
                 rw [Sig.lookup_snoc_eq] at hLook

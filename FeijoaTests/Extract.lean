@@ -200,7 +200,7 @@ example :
 /-! ## 5. End-to-End Semantic Extraction Bridge (`Feijoa.Bridge`) Concrete Instantiations -/
 
 private theorem extractF2Sig_assumptionFree : AssumptionFree extractF2Sig := by
-  simp [extractF2Sig, AssumptionFree]
+  simp [extractF2Sig]
 
 private theorem extractF2Sig_wf : SigWf extractF2Sig :=
   checkSig_sound 32 (S := extractF2Sig) (by rfl)

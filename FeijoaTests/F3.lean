@@ -168,8 +168,8 @@ set_option maxHeartbeats 1600000 in
 private theorem f3Sig_wf : Rules.SigWf f3Sig :=
   checkSig_sound 32 (by rfl)
 
-private theorem f3Sig_af : Rules.AssumptionFree f3Sig :=
-  ⟨⟨trivial, by intro h; cases h⟩, by intro h; cases h⟩
+private theorem f3Sig_af : Rules.AssumptionFree f3Sig := by
+  simp [f3Sig]
 
 -- Full `F3` semantic soundness applied directly to the checked univalent signature `f3Sig`!
 example (t : Tm 0 0) : ¬ Rules.HasType f3Sig [] nil0 t .empty :=

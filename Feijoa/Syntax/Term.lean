@@ -250,54 +250,88 @@ structure Decl where
   levelParams : Nat := 0
   deriving DecidableEq, Repr
 
-/-- Chronological snoc-list of global declarations.
-    Appending `snoc S decl` assigns index `S.len` without shifting earlier `DeclId`s. -/
-inductive Sig where
-  | nil
-  | snoc (S : Sig) (d : Decl)
+/-- Chronological array of global declarations.
+    Appending `snoc S decl` assigns index `S.len` without shifting earlier `DeclId`s,
+    giving `O(1)` `Sig.len`, `O(1)` `Sig.lookup`, and amortized `O(1)` `Sig.snoc`. -/
+structure Sig where
+  decls : Array Decl
   deriving DecidableEq, Repr
 
 namespace Sig
 
+/-- Empty global signature. -/
+def nil : Sig := ⟨#[]⟩
+
+/-- Append a declaration at index `S.len`. -/
+def snoc (S : Sig) (d : Decl) : Sig := ⟨S.decls.push d⟩
+
 /-- Number of declarations in `S`. -/
-def len : Sig → Nat
-  | .nil => 0
-  | .snoc S _ => S.len + 1
+def len (S : Sig) : Nat := S.decls.size
 
-/-- Look up declaration `c` in `S` (indices `0, …, S.len - 1`). -/
-def lookup : Sig → DeclId → Option Decl
-  | .nil, _ => none
-  | .snoc S d, c => if c = S.len then some d else S.lookup c
+/-- Look up declaration `c` in `S` (indices `0, …, S.len - 1`) in `O(1)` time. -/
+def lookup (S : Sig) (c : DeclId) : Option Decl := S.decls[c]?
 
-theorem lookup_lt : ∀ {S : Sig} {c : DeclId} {d : Decl},
-    S.lookup c = some d → c < S.len
-  | .nil, _, _, h => nomatch h
-  | .snoc S d', c, d, h => by
-      unfold lookup at h
-      split at h
-      · next heq => subst heq; exact Nat.lt_succ_self _
-      · exact Nat.lt_succ_of_lt (lookup_lt h)
+@[simp] theorem len_nil : nil.len = 0 := rfl
+
+@[simp] theorem len_snoc (S : Sig) (d : Decl) : (S.snoc d).len = S.len + 1 :=
+  Array.size_push d
+
+@[simp] theorem lookup_nil (c : DeclId) : nil.lookup c = none := rfl
+
+theorem lookup_lt {S : Sig} {c : DeclId} {d : Decl}
+    (h : S.lookup c = some d) : c < S.len := by
+  simp only [lookup, len] at h ⊢
+  exact (Array.getElem?_eq_some_iff.mp h).1
 
 theorem lookup_snoc_eq (S : Sig) (d : Decl) :
     (S.snoc d).lookup S.len = some d := by
-  simp [lookup]
+  simp [lookup, snoc, len]
 
 theorem lookup_snoc_of_ne {S : Sig} {d : Decl} {c : DeclId} (hne : c ≠ S.len) :
     (S.snoc d).lookup c = S.lookup c := by
-  simp [lookup, hne]
+  simp only [lookup, snoc, len] at hne ⊢
+  by_cases hlt : c < S.decls.size
+  · rw [Array.getElem?_push_lt hlt, Array.getElem?_eq_getElem hlt]
+  · have hgt : S.decls.size < c := Nat.lt_of_le_of_ne (Nat.le_of_not_lt hlt) (Ne.symm hne)
+    rw [Array.getElem?_eq_none (by rw [Array.size_push]; exact hgt)]
+    rw [Array.getElem?_eq_none (Nat.le_of_lt hgt)]
 
 theorem lookup_snoc_of_some {S : Sig} {d d' : Decl} {c : DeclId}
     (h : S.lookup c = some d) : (S.snoc d').lookup c = some d := by
   have hlt := lookup_lt h
   rw [lookup_snoc_of_ne (Nat.ne_of_lt hlt), h]
 
-theorem lookup_none_of_ge : ∀ {S : Sig} {c : DeclId},
-    S.len ≤ c → S.lookup c = none
-  | .nil, _, _ => rfl
-  | .snoc S _, _, hle => by
-      simp only [len] at hle
-      rw [lookup_snoc_of_ne (Nat.ne_of_gt (Nat.lt_of_succ_le hle))]
-      exact lookup_none_of_ge (Nat.le_of_succ_le hle)
+theorem lookup_none_of_ge {S : Sig} {c : DeclId}
+    (hle : S.len ≤ c) : S.lookup c = none :=
+  Array.getElem?_eq_none hle
+
+/-- Append a list of declarations chronologically onto `acc`. -/
+def appendList (acc : Sig) : List Decl → Sig
+  | [] => acc
+  | d :: ds => appendList (acc.snoc d) ds
+
+theorem appendList_eq (acc : Sig) (ds : List Decl) :
+    acc.appendList ds = ⟨⟨acc.decls.toList ++ ds⟩⟩ := by
+  induction ds generalizing acc with
+  | nil =>
+      cases acc with | mk arr =>
+        cases arr with | mk l => simp [appendList]
+  | cons d ds ih =>
+      simp only [appendList, snoc, ih]
+      cases acc with | mk arr =>
+        cases arr with | mk l =>
+          simp [Array.push, List.append_assoc]
+
+theorem nil_appendList_toList (S : Sig) : nil.appendList S.decls.toList = S := by
+  rw [appendList_eq]
+  cases S with | mk arr =>
+    cases arr with | mk l => rfl
+
+theorem appendList_append (acc : Sig) (ds₁ ds₂ : List Decl) :
+    acc.appendList (ds₁ ++ ds₂) = (acc.appendList ds₁).appendList ds₂ := by
+  induction ds₁ generalizing acc with
+  | nil => rfl
+  | cons d ds ih => exact ih (acc.snoc d)
 
 end Sig
 

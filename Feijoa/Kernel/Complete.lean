@@ -615,11 +615,16 @@ theorem checkDecl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) (d : De
   | opaqueDecl body => exact checkType_mono hle S [] .nil body d.ty
   | axiomDecl => exact .refl _
 
-theorem checkSig_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) :
-    ∀ (S : Sig), OutcomeLe (checkSig f₁ S) (checkSig f₂ S)
-  | .nil => .refl _
-  | .snoc S d =>
-      (checkSig_mono hle S).bind fun _ => checkDecl_mono hle S d
+theorem checkSigAux_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) :
+    ∀ (acc : Sig) (ds : List Decl),
+      OutcomeLe (checkSigAux f₁ acc ds) (checkSigAux f₂ acc ds)
+  | _, [] => .refl _
+  | acc, d :: ds =>
+      (checkDecl_mono hle acc d).bind fun _ => checkSigAux_mono hle (acc.snoc d) ds
+
+theorem checkSig_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) :
+    OutcomeLe (checkSig f₁ S) (checkSig f₂ S) :=
+  checkSigAux_mono hle .nil S.decls.toList
 
 theorem checkTyWf_mono_ok {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) {S : Sig} {d n : Nat}
     {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n}
@@ -2423,12 +2428,13 @@ theorem checkDecl_complete {S : Sig} {d : Decl} (h : BidirDecl S d) :
 theorem checkSig_complete {S : Sig} (h : BidirSig S) :
     ∃ fuel, checkSig fuel S = .ok () := by
   induction h with
-  | nil => exact ⟨0, rfl⟩
+  | nil => exact ⟨0, checkSig_nil 0⟩
   | snoc _ hd ih =>
       obtain ⟨f1, hf1⟩ := ih
       obtain ⟨f2, hf2⟩ := checkDecl_complete hd
       refine ⟨max f1 f2, ?_⟩
-      simp only [checkSig, CheckOutcome.bind,
+      rw [checkSig_snoc]
+      simp only [CheckOutcome.bind,
         checkSig_mono_ok (Nat.le_max_left f1 f2) hf1,
         checkDecl_mono_ok (Nat.le_max_right f1 f2) hf2]
 

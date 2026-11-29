@@ -87,14 +87,14 @@ example : checkType 64 .nil (d := 0) [] nil0 s2SurfRefl s2LoopTy = .ok () := rfl
 
 -- Semantic model separation theorems on empty assumption-free signature:
 example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0 .north .south (.susp .empty) :=
-  susp_empty_north_ne_south (S := .nil) trivial .nil
+  susp_empty_north_ne_south (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil
 
 example : ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0 s2Surf s2SurfRefl s2LoopTy :=
-  susp_s1_surf_ne_refl (S := .nil) trivial .nil
+  susp_s1_surf_ne_refl (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil
 
 example (p : Tm 0 0) :
     ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p (.pathP s2LoopTy s2Surf s2SurfRefl) :=
-  susp_s1_surf_refl_path_empty (S := .nil) trivial .nil p
+  susp_s1_surf_refl_path_empty (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil p
 
 /-! ## 3. `coeSusp`, `com_susp`, `fhcom` & Tarski `cSusp` Codes -/
 
@@ -343,13 +343,13 @@ example :
 /-! ## 8. Semantic Soundness Theorems for `Trunc A` -/
 
 example (t : Tm 0 0) : ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 t (.trunc .empty) :=
-  trunc_empty_empty (S := .nil) trivial .nil t
+  trunc_empty_empty (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil t
 
 example (f : Tm 0 0)
     (hf : Feijoa.Rules.HasType .nil (d := 0) [] nil0 f (.pi (.trunc .bool) .bool))
     (ht : Feijoa.Rules.TmEq .nil (d := 0) [] nil0 (.app f (.inTrunc .true)) .true .bool)
     (hfl : Feijoa.Rules.TmEq .nil (d := 0) [] nil0 (.app f (.inTrunc .false)) .false .bool) : False :=
-  trunc_no_choice_bool (S := .nil) trivial .nil f hf ht hfl
+  trunc_no_choice_bool (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil f hf ht hfl
 
 /-! ## 9. `coeTrunc`, `com_trunc`, `fhcom` & Tarski `cTrunc` Codes -/
 
@@ -502,10 +502,10 @@ example :
 
 -- 4. Semantic `universe_level_disjoint` holds on open level variables via constructive counterexample!
 example : ¬ Feijoa.Rules.TyEq .nil (d := 0) [] nil0 (.u (.lvar 0)) (.u (.succ (.lvar 0))) :=
-  universe_level_disjoint (S := .nil) trivial .nil (fun h => by have := h (fun _ => 0); cases this)
+  universe_level_disjoint (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil (fun h => by have := h (fun _ => 0); cases this)
 
 example : ¬ Feijoa.Rules.TyEq .nil (d := 0) [] nil0 (.u (.lvar 0)) (.u (.lvar 1)) :=
-  universe_level_disjoint (S := .nil) trivial .nil (fun h => by
+  universe_level_disjoint (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil (fun h => by
     have := h (fun i => if i = 0 then 0 else 1); cases this)
 
 -- 5. Polymorphic `polyId.{u}` and `polyConst.{u, v}` instantiated at levels `0`, `1`, and `max u v`,
@@ -729,12 +729,12 @@ example :
 -- 6. Semantic model soundness theorems: `id_bool_disjoint` and failure of UIP `id_s1_not_uip`.
 example (p : Tm 0 0) :
     ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p (.id .bool .true .false) :=
-  id_bool_disjoint (S := .nil) trivial .nil p
+  id_bool_disjoint (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil p
 
 example (q : Tm 0 0) :
     ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 q
       (.id (.id .s1 .base .base) (.idIn .cbot (.plam (.loop (.var 0)))) (.reflId .base)) :=
-  id_s1_not_uip (S := .nil) trivial .nil q
+  id_s1_not_uip (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil q
 
 -- 7. Negative kernel tests for `Id` (`cannotInfer`, `notId`, `badIdConstant`, `typeMismatch`).
 example : inferType 32 .nil (d := 0) [] nil0 (.reflId .true) = .error .cannotInfer := rfl
