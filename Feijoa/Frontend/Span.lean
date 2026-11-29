@@ -1,4 +1,4 @@
-import Feijoa.Kernel
+import Feijoa.Kernel.Outcome
 
 /-!
 # Front-End Names, Spans & Structured Errors (`Feijoa.Frontend.Span`)

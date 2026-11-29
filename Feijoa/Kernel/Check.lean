@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Conv
+import Feijoa.Kernel.Conv.Sound
 
 /-!
 # Fragment `F3` Verified Bidirectional Type Checker (`Feijoa.Kernel.Check`)

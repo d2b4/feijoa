@@ -1,4 +1,5 @@
 import Feijoa.Kernel.Check
+import Feijoa.Kernel.Conv.Mono
 
 /-!
 # Layer `L5`: Fuel Monotonicity & Annotated Bidirectional Completeness (`Feijoa.Kernel.Complete`)

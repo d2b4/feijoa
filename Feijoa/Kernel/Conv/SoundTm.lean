@@ -1,4 +1,5 @@
 import Feijoa.Kernel.Conv.Core
+import Feijoa.Kernel.Eval.Lit
 
 namespace Feijoa.Kernel
 

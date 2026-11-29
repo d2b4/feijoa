@@ -1,4 +1,4 @@
-import Feijoa.Frontend
+import Feijoa.Frontend.V2.Binding.Defs
 import Feijoa.CLI
 
 /-!

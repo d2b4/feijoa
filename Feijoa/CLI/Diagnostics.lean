@@ -1,5 +1,6 @@
-import Feijoa.Frontend
-import Feijoa.Extract
+import Feijoa.CLI.Json
+import Feijoa.Frontend.V2.Lower
+import Feijoa.Extract.Residualize.Base
 
 namespace Feijoa.CLI
 
@@ -59,36 +60,6 @@ def parseQualifiedEntry (s : String) : Option (ModName × Name) :=
       match parts.reverse with
       | [] => none
       | decl :: revMod => some ((revMod.reverse).map String.toList, decl.toList)
-
-private def hexDigit (n : Nat) : Char :=
-  match n with
-  | 0 => '0' | 1 => '1' | 2 => '2' | 3 => '3' | 4 => '4'
-  | 5 => '5' | 6 => '6' | 7 => '7' | 8 => '8' | 9 => '9'
-  | 10 => 'a' | 11 => 'b' | 12 => 'c' | 13 => 'd' | 14 => 'e' | _ => 'f'
-
-/-- Escape JSON strings per RFC 8259 §7, including `"`, `\`, and all control
-    characters `U+0000`–`U+001F`. -/
-private def jsonEscapeChar (c : Char) : String :=
-  match c with
-  | '"'  => "\\\""
-  | '\\' => "\\\\"
-  | '\n' => "\\n"
-  | '\r' => "\\r"
-  | '\t' => "\\t"
-  | _ =>
-      let code := c.toNat
-      if code == 8 then "\\b"
-      else if code == 12 then "\\f"
-      else if code < 32 then
-        String.ofList ['\\', 'u', '0', '0', hexDigit (code / 16), hexDigit (code % 16)]
-      else
-        String.singleton c
-
-def jsonEscape (s : String) : String :=
-  String.join (s.toList.map jsonEscapeChar)
-
-def jsonStr (s : String) : String :=
-  "\"" ++ jsonEscape s ++ "\""
 
 /-! ## 2. Structured Diagnostic Type -/
 

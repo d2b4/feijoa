@@ -1,3 +1,4 @@
+import Feijoa.Kernel.Check
 import Feijoa.Frontend.Resolve.Elab
 
 namespace Feijoa.Frontend

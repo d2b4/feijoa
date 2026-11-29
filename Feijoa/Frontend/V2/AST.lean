@@ -1,4 +1,4 @@
-import Feijoa.Frontend.Resolve
+import Feijoa.Frontend.Resolve.Graph
 
 /-!
 # `V2` Ergonomic Surface AST (`Feijoa.Frontend.V2.AST`)

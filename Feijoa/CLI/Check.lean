@@ -1,4 +1,3 @@
-import Feijoa.Frontend
 import Feijoa.CLI.Diagnostics
 
 namespace Feijoa.CLI
