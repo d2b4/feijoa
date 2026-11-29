@@ -178,4 +178,88 @@ example :
      | .error _ => (0, 0, [])) = (1, 7, [[], [], [], [], [], [], []]) := by
   decide
 
+/-! ## Fragment `F6a` (`M10.2`) `V1` Set Quotients Surface Pipeline -/
+
+private def f6aFrontSrc : List Char :=
+  ("module Examples.F6aSurface\n" ++
+   "def SetQuot.{u, v} : Pi (A : U u) -> Pi (R : Pi (x : El A) -> Pi (y : El A) -> U v) -> U (max u v) :=\n" ++
+   "  fun (A : U u) => fun (R : Pi (x : El A) -> Pi (y : El A) -> U v) =>\n" ++
+   "    cQuot A (x y. R x y)\n" ++
+   "def Q : U 0 := cQuot (cBool 0) (x y. cUnit 0)\n" ++
+   "def qTrue : Quot Bool (x y. Unit) := quotIn true\n" ++
+   "def qFalse : Quot Bool (x y. Unit) := quotIn false\n" ++
+   "def qEq : PathP (_. Quot Bool (x y. Unit)) qTrue qFalse :=\n" ++
+   "  <i> quotEq true false tt i\n" ++
+   "def qSq : PathP (i. PathP (_. Quot Bool (x y. Unit)) qTrue qFalse) qEq qEq :=\n" ++
+   "  <i> <j> quotTrunc qTrue qFalse qEq qEq i j\n" ++
+   "def qToUnit : Pi (q : Quot Bool (x y. Unit)) -> Unit :=\n" ++
+   "  fun (q : Quot Bool (x y. Unit)) =>\n" ++
+   "    quotRec (_. Unit) (_. tt)\n" ++
+   "      (fun (a0 : Bool) => fun (a1 : Bool) => fun (r : Unit) => <_> tt)\n" ++
+   "      (fun (x : Quot Bool (x y. Unit)) => fun (y : Quot Bool (x y. Unit)) =>\n" ++
+   "       fun (p : PathP (_. Quot Bool (x y. Unit)) x y) =>\n" ++
+   "       fun (q2 : PathP (_. Quot Bool (x y. Unit)) x y) =>\n" ++
+   "       fun (cx : Unit) => fun (cy : Unit) =>\n" ++
+   "       fun (cp : PathP (_. Unit) cx cy) => fun (cq : PathP (_. Unit) cx cy) =>\n" ++
+   "         <_> <_> tt)\n" ++
+   "      q\n" ++
+   "def qCoe : Pi (q : Quot Bool (x y. Unit)) -> Quot Bool (x y. Unit) :=\n" ++
+   "  fun (q : Quot Bool (x y. Unit)) => coeQuot (_. Bool, (x y. Unit)) 0 1 q\n" ++
+   "theorem qBeta : PathP (_. Unit) (qToUnit qTrue) tt := <_> tt\n" ++
+   "theorem qCoeRefl : Pi (q : Quot Bool (x y. Unit)) -> PathP (_. Quot Bool (x y. Unit)) (coeQuot (_. Bool, (x y. Unit)) 0 0 q) q :=\n" ++
+   "  fun (q : Quot Bool (x y. Unit)) => <_> q\n").toList
+
+private def f6aFrontFiles : ModName → Option (List Char) := fun m =>
+  if m = modName ["Examples", "F6aSurface"] then some f6aFrontSrc else none
+
+-- Full 10-declaration V1 F6a module and negative controls (`#guard` keeps `lake test` fast;
+-- `checkCharModules_sound` is proved generically in `Feijoa/Frontend/Resolve/Check.lean`).
+#guard
+  (match checkCharModules f6aFrontFiles (modName ["Examples", "F6aSurface"]) 64 with
+   | .ok r => (r.modules.length, r.decls.length, r.decls.map (fun d => d.assumptions))
+   | .error _ => (0, 0, [])) == (1, 10, [[], [], [], [], [], [], [], [], [], []])
+
+-- Negative V1 F6a controls: `.notQuot`, boundary mismatch, unbound variable in `Quot`, unbound dim in `coeQuot`.
+private def f6aBadNotQuotSrc : List Char :=
+  ("module Examples.F6aBadNotQuot\n" ++
+   "def bad : Bool := quotIn true\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadNotQuot"] then some f6aBadNotQuotSrc else none)
+      (modName ["Examples", "F6aBadNotQuot"]) 32 with
+   | .error (.kernelError _ _ _ .notQuot) => true
+   | _ => false)
+
+private def f6aBadBdrySrc : List Char :=
+  ("module Examples.F6aBadBdry\n" ++
+   "def bad : PathP (_. Quot Bool (x y. Unit)) (quotIn true) (quotIn true) :=\n" ++
+   "  <i> quotEq true false tt i\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadBdry"] then some f6aBadBdrySrc else none)
+      (modName ["Examples", "F6aBadBdry"]) 32 with
+   | .error (.kernelError _ _ _ .rightBoundaryMismatch) => true
+   | _ => false)
+
+private def f6aBadUnboundVarSrc : List Char :=
+  ("module Examples.F6aBadVar\n" ++
+   "def bad : U 0 := cQuot (cBool 0) (x y. z)\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadVar"] then some f6aBadUnboundVarSrc else none)
+      (modName ["Examples", "F6aBadVar"]) 32 with
+   | .error (.unknownName _ _) => true
+   | _ => false)
+
+private def f6aBadUnboundDimSrc : List Char :=
+  ("module Examples.F6aBadDim\n" ++
+   "def bad : Pi (q : Quot Bool (x y. Unit)) -> Quot Bool (x y. Unit) :=\n" ++
+   "  fun (q : Quot Bool (x y. Unit)) => coeQuot (_. Bool, (x y. PathP (_. Bool) x y)) 0 j q\n").toList
+
+#guard
+  (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadDim"] then some f6aBadUnboundDimSrc else none)
+      (modName ["Examples", "F6aBadDim"]) 32 with
+   | .error (.unknownDimVar _ _) => true
+   | _ => false)
+
 end Feijoa.Frontend.Tests

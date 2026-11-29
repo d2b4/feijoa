@@ -1,0 +1,528 @@
+module V2.Quotient
+
+import Foundations.Prelude
+
+-- ============================================================================
+-- Part 1: Set Quotients `Quot A (x y. R)` — Core API & Dependent Induction
+--   (`F6a`, milestone `M10.2`, zero assumptions: `assumptions: []`)
+-- ============================================================================
+
+-- Packaged binary-relation set quotient (enables automatic inference of `{A}` and `{R}`!)
+def SetQuot.{u, v} (A : U u) (R : A -> A -> U v) : U (max u v) :=
+  Quot A (x y. R x y)
+
+-- Every set quotient is an h-set via its `quotTrunc` 2-cell constructor
+theorem isSetQuot.{u, v} {A : U u} {R : A -> A -> U v} :
+  isSet.{max u v} (SetQuot.{u, v} A R) :=
+  fun x y p q => <i> <j> quotTrunc x y p q i j
+
+-- Non-dependent recursion into any h-set `B`
+def quotRecSet.{u, v, w} {A : U u} (R : A -> A -> U v) {B : U w}
+  (hB : isSet.{w} B)
+  (f : A -> B)
+  (eq : Pi (a0 a1 : A) -> R a0 a1 -> f a0 = f a1)
+  (q : SetQuot.{u, v} A R) : B :=
+  quotRec (_. B) (a. f a) eq (fun _ _ _ _ u v hp hq => hB u v hp hq) q
+
+-- Dependent induction into any family of propositions `P : SetQuot A R -> U w`
+def quotIndProp.{u, v, w} {A : U u} (R : A -> A -> U v)
+  (P : SetQuot.{u, v} A R -> U w)
+  (hP : Pi (x : SetQuot.{u, v} A R) -> isProp.{w} (P x))
+  (f : Pi (a : A) -> P (quotIn a))
+  (q : SetQuot.{u, v} A R) : P q :=
+  quotRec (z. P z)
+    (a. f a)
+    (fun a0 a1 rel =>
+      <i> hcom (P (quotEq a0 a1 rel i)) 0 1
+            [i = 0 \/ i = 1 ->
+              k. split
+                [ i = 0 -> f a0
+                | i = 1 -> (hP (quotIn a1) (coe (j. P (quotEq a0 a1 rel j)) 0 1 (f a0)) (f a1)) @ k
+                ]]
+            (coe (j. P (quotEq a0 a1 rel j)) 0 i (f a0)))
+    (fun x y p q0 u v hp hq =>
+      <i> <j>
+        hcom (P (quotTrunc x y p q0 i j)) 0 1
+          [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
+            k. split
+              [ i = 0 \/ i = 1 ->
+                  split
+                    [ i = 0 -> (hP (p @ j) (coe (m. P (p @ m)) 0 j u) (hp @ j)) @ k
+                    | i = 1 -> (hP (q0 @ j) (coe (m. P (q0 @ m)) 0 j u) (hq @ j)) @ k
+                    ]
+              | j = 0 \/ j = 1 ->
+                  split
+                    [ j = 0 -> (hP x u u) @ k
+                    | j = 1 -> (hP y (coe (m. P (quotTrunc x y p q0 i m)) 0 1 u) v) @ k
+                    ]
+              ]]
+          (coe (m. P (quotTrunc x y p q0 i m)) 0 j u))
+    q
+
+-- Functorial map between set quotients
+def quotMap.{u1, v1, u2, v2} {A : U u1} (R : A -> A -> U v1)
+  {B : U u2} (S : B -> B -> U v2)
+  (f : A -> B)
+  (hf : Pi (a0 a1 : A) -> R a0 a1 -> S (f a0) (f a1))
+  (q : SetQuot.{u1, v1} A R) : SetQuot.{u2, v2} B S :=
+  quotRecSet.{u1, v1, max u2 v2} R (@isSetQuot.{u2, v2} B S)
+    (fun a => quotIn (f a))
+    (fun a0 a1 rel => <i> quotEq (f a0) (f a1) (hf a0 a1 rel) i)
+    q
+
+-- Omitted-motive `quotRec _`: non-dependent constant map to `Unit`
+def quotToUnit {A : U 0} {R : A -> A -> U 0} (q : Quot A (x y. R x y)) : Unit :=
+  quotRec _ (_. tt) (fun _ _ _ => <i> tt) (fun _ _ _ _ _ _ _ _ => <i> <j> tt) q
+
+theorem quotToUnit_eq {A : U 0} {R : A -> A -> U 0} (q : SetQuot.{0, 0} A R) :
+  quotToUnit q = tt :=
+  quotIndProp.{0, 0, 0} R (fun z => quotToUnit z = tt) (fun z => isSetOfIsProp isPropUnit (quotToUnit z) tt)
+    (fun _ => <i> tt) q
+
+-- Tactic `cases` on `Quot`
+theorem quotToUnit_tac {A : U 0} {R : A -> A -> U 0} (q : Quot A (x y. R x y)) :
+  quotToUnit q = tt := by {
+  cases q;
+  rfl;
+  exact (fun _ _ _ => <i> <j> tt);
+  exact (fun _ _ _ _ _ _ _ _ => <i> <j> <k> tt)
+}
+
+-- `coeQuot` along univalence (`uaNeg : Bool = Bool`)
+def BoolTrivQuot : U 0 := Quot Bool (x y. x = y)
+
+def coeQuotFlip (q : BoolTrivQuot) : BoolTrivQuot :=
+  coeQuot (i. uaNeg @ i, (x y. x = y)) 0 1 q
+
+theorem coeQuotFlip_true : coeQuotFlip (quotIn true) = quotIn false :=
+  <i> quotIn ((sym (uaBeta negEquiv true)) @ i)
+
+-- ============================================================================
+-- Part 2: Parity Quotient `Nat / sameParity ≃ Bool` & Path Separation
+-- ============================================================================
+
+def parity (n : Nat) : Bool :=
+  match n with
+  | zero => true
+  | succ k => notBool (parity k)
+  end
+
+def ParityRel (m n : Nat) : U 0 := parity m = parity n
+
+def ParityQuot : U 0 := SetQuot.{0, 0} Nat ParityRel
+
+def parityQuotToBool (q : ParityQuot) : Bool :=
+  quotRecSet.{0, 0, 0} ParityRel isSetBool parity (fun _ _ h => h) q
+
+def boolToParityQuot (b : Bool) : ParityQuot :=
+  match b with
+  | true => quotIn 0
+  | false => quotIn 1
+  end
+
+theorem parityQuot_sec (b : Bool) : parityQuotToBool (boolToParityQuot b) = b :=
+  match b with
+  | true => <i> true
+  | false => <i> false
+  end
+
+theorem parityQuot_ret_nat (n : Nat) : boolToParityQuot (parity n) = quotIn n :=
+  (match (parity n) return (b. parity n = b -> boolToParityQuot b = quotIn n) with
+   | true => fun h => <i> quotEq 0 n (sym h) i
+   | false => fun h => <i> quotEq 1 n (sym h) i
+   end) (<i> parity n)
+
+theorem parityQuot_ret (q : ParityQuot) : boolToParityQuot (parityQuotToBool q) = q :=
+  quotIndProp.{0, 0, 0} ParityRel
+    (fun z => boolToParityQuot (parityQuotToBool z) = z)
+    (fun z => (@isSetQuot.{0, 0} Nat ParityRel) (boolToParityQuot (parityQuotToBool z)) z)
+    parityQuot_ret_nat
+    q
+
+def parityQuotEquivBool : Equiv ParityQuot Bool :=
+  haEquiv parityQuotToBool boolToParityQuot parityQuot_sec parityQuot_ret
+    (fun q => isSetBool (parityQuotToBool (boolToParityQuot (parityQuotToBool q)))
+                (parityQuotToBool q)
+                (<i> parityQuotToBool ((parityQuot_ret q) @ i))
+                (parityQuot_sec (parityQuotToBool q)))
+
+theorem parityQuot_zero_ne_one (p : (quotIn 0 : ParityQuot) = quotIn 1) : Empty :=
+  true_ne_false (ap parityQuotToBool p)
+
+-- ============================================================================
+-- Part 3: Quotient Integers `ZQuot := (Nat * Nat) / (~)`
+--   Commutative group laws, equivalence `ZQuot ≃ Sum Nat Nat`, effectiveness
+-- ============================================================================
+
+def add (m n : Nat) : Nat :=
+  match m with
+  | zero => n
+  | succ k => succ (add k n)
+  end
+
+theorem add_zero_r (m : Nat) : add m 0 = m :=
+  match m with
+  | zero => <i> 0
+  | succ k => <i> succ ((add_zero_r k) @ i)
+  end
+
+theorem add_succ_r (m n : Nat) : add m (succ n) = succ (add m n) :=
+  match m with
+  | zero => <i> succ n
+  | succ k => <i> succ ((add_succ_r k n) @ i)
+  end
+
+theorem add_comm (m n : Nat) : add m n = add n m :=
+  match m with
+  | zero => sym (add_zero_r n)
+  | succ k => trans (<i> succ ((add_comm k n) @ i)) (sym (add_succ_r n k))
+  end
+
+theorem add_assoc (a b c : Nat) : add (add a b) c = add a (add b c) :=
+  match a with
+  | zero => <i> add b c
+  | succ k => <i> succ ((add_assoc k b c) @ i)
+  end
+
+theorem add_swap4 (a b c d : Nat) : add (add a b) (add c d) = add (add a c) (add b d) :=
+  trans (add_assoc a b (add c d))
+    (trans (ap (add a) (trans (sym (add_assoc b c d))
+      (trans (ap (fun x => add x d) (add_comm b c)) (add_assoc c b d))))
+      (sym (add_assoc a c (add b d))))
+
+theorem add_compat (a1 b1 a2 b2 c1 d1 c2 d2 : Nat)
+  (h1 : add a1 b2 = add a2 b1) (h2 : add c1 d2 = add c2 d1) :
+  add (add a1 c1) (add b2 d2) = add (add a2 c2) (add b1 d1) :=
+  trans (add_swap4 a1 c1 b2 d2)
+    (trans (<i> add (h1 @ i) (h2 @ i)) (sym (add_swap4 a2 c2 b1 d1)))
+
+theorem succ_inj (m n : Nat) (h : succ m = succ n) : m = n :=
+  natDecode m n (natEncode (succ m) (succ n) h)
+
+theorem add_cancel_l (k a b : Nat) : add k a = add k b -> a = b :=
+  match k with
+  | zero => fun p => p
+  | succ k1 => fun p => add_cancel_l k1 a b (succ_inj (add k1 a) (add k1 b) p)
+  end
+
+-- Quotient integers `ZQuot`
+def ZRel (p q : Nat * Nat) : U 0 := add (fst p) (snd q) = add (fst q) (snd p)
+
+def ZQuot : U 0 := SetQuot.{0, 0} (Nat * Nat) ZRel
+
+theorem isSetZQuot : isSet ZQuot := @isSetQuot.{0, 0} (Nat * Nat) ZRel
+
+def zZero : ZQuot := quotIn (0, 0)
+def zOne : ZQuot := quotIn (1, 0)
+
+def zNeg (z : ZQuot) : ZQuot :=
+  quotRecSet.{0, 0, 0} ZRel isSetZQuot
+    (fun p => quotIn (snd p, fst p))
+    (fun p q h =>
+      <i> quotEq (snd p, fst p) (snd q, fst q)
+            (trans (add_comm (snd p) (fst q)) (trans (sym h) (add_comm (fst p) (snd q)))) i)
+    z
+
+def zAddPair (p : Nat * Nat) (z2 : ZQuot) : ZQuot :=
+  quotRecSet.{0, 0, 0} ZRel isSetZQuot
+    (fun q => quotIn (add (fst p) (fst q), add (snd p) (snd q)))
+    (fun q0 q1 h =>
+      <i> quotEq (add (fst p) (fst q0), add (snd p) (snd q0))
+                 (add (fst p) (fst q1), add (snd p) (snd q1))
+                 (add_compat (fst p) (snd p) (fst p) (snd p) (fst q0) (snd q0) (fst q1) (snd q1)
+                   (<i> add (fst p) (snd p)) h) i)
+    z2
+
+theorem isSetFunZQuot : isSet (ZQuot -> ZQuot) :=
+  fun f g p q => <i> <j> fun w => (isSetZQuot (f w) (g w) (<k> (p @ k) w) (<k> (q @ k) w)) @ i @ j
+
+def zAdd (z1 z2 : ZQuot) : ZQuot :=
+  quotRecSet.{0, 0, 0} ZRel isSetFunZQuot
+    zAddPair
+    (fun p0 p1 h =>
+      funext (fun w =>
+        quotIndProp.{0, 0, 0} ZRel
+          (fun z => zAddPair p0 z = zAddPair p1 z)
+          (fun z => isSetZQuot (zAddPair p0 z) (zAddPair p1 z))
+          (fun q =>
+            <i> quotEq (add (fst p0) (fst q), add (snd p0) (snd q))
+                       (add (fst p1) (fst q), add (snd p1) (snd q))
+                       (add_compat (fst p0) (snd p0) (fst p1) (snd p1) (fst q) (snd q) (fst q) (snd q)
+                         h (<i> add (fst q) (snd q))) i)
+          w))
+    z1 z2
+
+-- Abelian group laws on `ZQuot` proved cleanly via `quotIndProp`
+theorem zAdd_zero_l (z : ZQuot) : zAdd zZero z = z :=
+  quotIndProp.{0, 0, 0} ZRel (fun w => zAdd zZero w = w) (fun w => isSetZQuot (zAdd zZero w) w)
+    (fun p => <i> quotIn (fst p, snd p)) z
+
+theorem zAdd_comm (x y : ZQuot) : zAdd x y = zAdd y x :=
+  quotIndProp.{0, 0, 0} ZRel (fun x0 => zAdd x0 y = zAdd y x0) (fun x0 => isSetZQuot (zAdd x0 y) (zAdd y x0))
+    (fun p =>
+      quotIndProp.{0, 0, 0} ZRel (fun y0 => zAdd (quotIn p) y0 = zAdd y0 (quotIn p))
+        (fun y0 => isSetZQuot (zAdd (quotIn p) y0) (zAdd y0 (quotIn p)))
+        (fun q => <i> quotIn ((add_comm (fst p) (fst q)) @ i, (add_comm (snd p) (snd q)) @ i))
+        y)
+    x
+
+theorem zAdd_zero_r (z : ZQuot) : zAdd z zZero = z :=
+  trans (zAdd_comm z zZero) (zAdd_zero_l z)
+
+theorem zAdd_assoc (x y z : ZQuot) : zAdd (zAdd x y) z = zAdd x (zAdd y z) :=
+  quotIndProp.{0, 0, 0} ZRel (fun x0 => zAdd (zAdd x0 y) z = zAdd x0 (zAdd y z))
+    (fun x0 => isSetZQuot (zAdd (zAdd x0 y) z) (zAdd x0 (zAdd y z)))
+    (fun p =>
+      quotIndProp.{0, 0, 0} ZRel (fun y0 => zAdd (zAdd (quotIn p) y0) z = zAdd (quotIn p) (zAdd y0 z))
+        (fun y0 => isSetZQuot (zAdd (zAdd (quotIn p) y0) z) (zAdd (quotIn p) (zAdd y0 z)))
+        (fun q =>
+          quotIndProp.{0, 0, 0} ZRel (fun z0 => zAdd (zAdd (quotIn p) (quotIn q)) z0 = zAdd (quotIn p) (zAdd (quotIn q) z0))
+            (fun z0 => isSetZQuot (zAdd (zAdd (quotIn p) (quotIn q)) z0) (zAdd (quotIn p) (zAdd (quotIn q) z0)))
+            (fun r =>
+              <i> quotIn ((add_assoc (fst p) (fst q) (fst r)) @ i,
+                          (add_assoc (snd p) (snd q) (snd r)) @ i))
+            z)
+        y)
+    x
+
+theorem zAdd_neg_r (z : ZQuot) : zAdd z (zNeg z) = zZero :=
+  quotIndProp.{0, 0, 0} ZRel (fun w => zAdd w (zNeg w) = zZero) (fun w => isSetZQuot (zAdd w (zNeg w)) zZero)
+    (fun p =>
+      <i> quotEq (add (fst p) (snd p), add (snd p) (fst p)) (0, 0)
+            (trans (add_zero_r (add (fst p) (snd p))) (add_comm (fst p) (snd p))) i)
+    z
+
+theorem zNeg_invol (z : ZQuot) : zNeg (zNeg z) = z :=
+  quotIndProp.{0, 0, 0} ZRel (fun w => zNeg (zNeg w) = w) (fun w => isSetZQuot (zNeg (zNeg w)) w)
+    (fun p => <i> quotIn (fst p, snd p)) z
+
+-- ============================================================================
+-- Part 4: Canonical Representation `Int := Sum Nat Nat`, `ZQuot ≃ Int`,
+--   Effectiveness & `zZero ≠ zOne`
+-- ============================================================================
+
+def Int : U 0 := Sum Nat Nat
+
+def IntCode (x y : Int) : U 0 :=
+  match x with
+  | inl m =>
+      match y with
+      | inl n => NatCode m n
+      | inr _ => cEmpty 0
+      end
+  | inr m =>
+      match y with
+      | inl _ => cEmpty 0
+      | inr n => NatCode m n
+      end
+  end
+
+theorem isPropIntCode (x y : Int) : isProp (IntCode x y) :=
+  match x with
+  | inl m =>
+      match y with
+      | inl n => isPropNatCode m n
+      | inr _ => isPropEmpty
+      end
+  | inr m =>
+      match y with
+      | inl _ => isPropEmpty
+      | inr n => isPropNatCode m n
+      end
+  end
+
+def intCodeRefl (x : Int) : IntCode x x :=
+  match x with
+  | inl m => natCodeRefl m
+  | inr m => natCodeRefl m
+  end
+
+def intEncode (x y : Int) (p : x = y) : IntCode x y :=
+  coe (i. IntCode x (p @ i)) 0 1 (intCodeRefl x)
+
+def intDecode (x y : Int) : IntCode x y -> x = y :=
+  match x with
+  | inl m =>
+      match y with
+      | inl n => fun c => <i> inl ((natDecode m n c) @ i)
+      | inr k => fun e => emptyRec _ e
+      end
+  | inr m =>
+      match y with
+      | inl k => fun e => emptyRec _ e
+      | inr n => fun c => <i> inr ((natDecode m n c) @ i)
+      end
+  end
+
+theorem intDecodeRefl (x : Int) : intDecode x x (intCodeRefl x) = (<i> x) :=
+  match x with
+  | inl m => <j> <i> inl (((natDecodeRefl m) @ j) @ i)
+  | inr m => <j> <i> inr (((natDecodeRefl m) @ j) @ i)
+  end
+
+theorem intDecodeEncode (x y : Int) (p : x = y) : intDecode x y (intEncode x y p) = p :=
+  let baseEq : intDecode x x (intEncode x x (<i> x)) = (<i> x) :=
+    trans (ap (intDecode x x) (isPropIntCode x x (intEncode x x (<i> x)) (intCodeRefl x)))
+      (intDecodeRefl x)
+  in
+  coe (i. intDecode x (p @ i) (intEncode x (p @ i) ((conn0 p) @ i)) = ((conn0 p) @ i)) 0 1 baseEq
+
+theorem isSetInt (x y : Int) (p q : x = y) : p = q :=
+  trans (sym (intDecodeEncode x y p))
+    (trans (ap (intDecode x y) (isPropIntCode x y (intEncode x y p) (intEncode x y q)))
+      (intDecodeEncode x y q))
+
+def zNormPair (a : Nat) : Nat -> Int :=
+  match a with
+  | zero => fun b =>
+      match b with
+      | zero => inl 0
+      | succ b1 => inr b1
+      end
+  | succ a1 => fun b =>
+      match b with
+      | zero => inl (succ a1)
+      | succ b1 => zNormPair a1 b1
+      end
+  end
+
+theorem zNormPair_add_l (k a b : Nat) : zNormPair (add k a) (add k b) = zNormPair a b :=
+  match k with
+  | zero => <i> zNormPair a b
+  | succ k1 => zNormPair_add_l k1 a b
+  end
+
+theorem zNormPair_compat (a b c d : Nat) (h : add a d = add c b) :
+  zNormPair a b = zNormPair c d :=
+  trans (sym (zNormPair_add_l d a b))
+    (trans (<i> zNormPair ((trans (add_comm d a) (trans h (add_comm c b))) @ i) ((add_comm d b) @ i))
+      (zNormPair_add_l b c d))
+
+def zToInt (z : ZQuot) : Int :=
+  quotRecSet.{0, 0, 0} ZRel isSetInt (fun p => zNormPair (fst p) (snd p))
+    (fun p q h => zNormPair_compat (fst p) (snd p) (fst q) (snd q) h)
+    z
+
+def intToZ (x : Int) : ZQuot :=
+  match x with
+  | inl n => quotIn (n, 0)
+  | inr n => quotIn (0, succ n)
+  end
+
+theorem zToInt_intToZ (x : Int) : zToInt (intToZ x) = x :=
+  match x with
+  | inl n =>
+      match n with
+      | zero => <i> inl 0
+      | succ n1 => <i> inl (succ n1)
+      end
+  | inr n => <i> inr n
+  end
+
+theorem intToZ_zNormPair (a : Nat) : Pi (b : Nat) -> intToZ (zNormPair a b) = quotIn (a, b) :=
+  match a with
+  | zero => fun b =>
+      match b with
+      | zero => <i> quotIn (0, 0)
+      | succ b1 => <i> quotIn (0, succ b1)
+      end
+  | succ a1 => fun b =>
+      match b with
+      | zero => <i> quotIn (succ a1, 0)
+      | succ b1 =>
+          trans (intToZ_zNormPair a1 b1)
+            (<i> quotEq (a1, b1) (succ a1, succ b1) (add_succ_r a1 b1) i)
+      end
+  end
+
+theorem intToZ_zToInt (z : ZQuot) : intToZ (zToInt z) = z :=
+  quotIndProp.{0, 0, 0} ZRel (fun w => intToZ (zToInt w) = w) (fun w => isSetZQuot (intToZ (zToInt w)) w)
+    (fun p => intToZ_zNormPair (fst p) (snd p)) z
+
+def zQuotEquivInt : Equiv ZQuot Int :=
+  haEquiv zToInt intToZ zToInt_intToZ intToZ_zToInt
+    (fun z => isSetInt (zToInt (intToZ (zToInt z))) (zToInt z)
+                (<i> zToInt ((intToZ_zToInt z) @ i))
+                (zToInt_intToZ (zToInt z)))
+
+-- Effectiveness for `ZQuot`: path equality `quotIn p = quotIn q` implies `ZRel p q`
+theorem zRel_trans (p q r : Nat * Nat) (h1 : ZRel p q) (h2 : ZRel q r) : ZRel p r :=
+  let s1 : add (add (fst q) (snd q)) (add (fst p) (snd r)) =
+           add (add (fst p) (snd q)) (add (fst q) (snd r)) :=
+    trans (add_swap4 (fst q) (snd q) (fst p) (snd r))
+      (trans (<i> add ((add_comm (fst q) (fst p)) @ i) (add (snd q) (snd r)))
+        (sym (add_swap4 (fst p) (snd q) (fst q) (snd r))))
+  in
+  let s2 : add (add (fst p) (snd q)) (add (fst q) (snd r)) =
+           add (add (fst q) (snd p)) (add (fst r) (snd q)) :=
+    <i> add (h1 @ i) (h2 @ i)
+  in
+  let s3 : add (add (fst q) (snd p)) (add (fst r) (snd q)) =
+           add (add (fst q) (snd q)) (add (fst r) (snd p)) :=
+    trans (add_swap4 (fst q) (snd p) (fst r) (snd q))
+      (trans (<i> add (add (fst q) (fst r)) ((add_comm (snd p) (snd q)) @ i))
+        (sym (add_swap4 (fst q) (snd q) (fst r) (snd p))))
+  in
+  add_cancel_l (add (fst q) (snd q)) (add (fst p) (snd r)) (add (fst r) (snd p))
+    (trans s1 (trans s2 s3))
+
+theorem zRel_sym (p q : Nat * Nat) (h : ZRel p q) : ZRel q p :=
+  sym h
+
+def intPair (x : Int) : Nat * Nat :=
+  match x with
+  | inl n => (n, 0)
+  | inr n => (0, succ n)
+  end
+
+theorem zNormPair_rel (a : Nat) :
+  Pi (b : Nat) -> add a (snd (intPair (zNormPair a b))) = add (fst (intPair (zNormPair a b))) b :=
+  match a with
+  | zero => fun b =>
+      match b with
+      | zero => <i> 0
+      | succ b1 => <i> succ b1
+      end
+  | succ a1 => fun b =>
+      match b with
+      | zero => <i> add (succ a1) 0
+      | succ b1 =>
+          trans (ap (fun n => succ n) (zNormPair_rel a1 b1))
+            (sym (add_succ_r (fst (intPair (zNormPair a1 b1))) b1))
+      end
+  end
+
+theorem zQuot_effective (p q : Nat * Nat) (h : (quotIn p : ZQuot) = quotIn q) : ZRel p q :=
+  let hNorm : zNormPair (fst p) (snd p) = zNormPair (fst q) (snd q) := ap zToInt h in
+  let hP : ZRel p (intPair (zNormPair (fst p) (snd p))) := zNormPair_rel (fst p) (snd p) in
+  let hQ : ZRel (intPair (zNormPair (fst q) (snd q))) q := zRel_sym q _ (zNormPair_rel (fst q) (snd q)) in
+  zRel_trans p (intPair (zNormPair (fst p) (snd p))) q hP
+    (coe (i. ZRel (intPair (hNorm @ i)) q) 1 0 hQ)
+
+theorem zQuot_zero_ne_one (h : zZero = zOne) : Empty :=
+  let rel : add 0 0 = add 1 0 := zQuot_effective (0, 0) (1, 0) h in
+  natEncode 0 1 rel
+
+-- ============================================================================
+-- Part 5: Certified Native Extraction Entries & Negative Control
+-- ============================================================================
+
+def absInt (x : Int) : Nat :=
+  match x with
+  | inl n => n
+  | inr n => succ n
+  end
+
+-- Certified quotient parity (`Nat -> Bool` computing through `Quot` + `quotRec`)
+def certQuotParity (n : Nat) : Sigma (b : Bool) * (b = parityQuotToBool (quotIn n)) :=
+  (parityQuotToBool (quotIn n), <i> parityQuotToBool (quotIn n))
+
+-- Certified `ZQuot` absolute difference `|a - b|` via `zAdd`, `zNeg`, `zToInt`
+def certZQuotDiff (a b : Nat) :
+  Sigma (r : Nat) * (r = absInt (zToInt (zAdd (quotIn (a, 0)) (zNeg (quotIn (b, 0)))))) :=
+  let r : Nat := absInt (zToInt (zAdd (quotIn (a, 0)) (zNeg (quotIn (b, 0))))) in
+  (r, <i> r)
+
+-- Open `natRec` returning `ParityQuot` (exercises `LIVE_CUBICAL_OP` rejection at extract time)
+def openQuotParity (n : Nat) : Bool :=
+  parityQuotToBool (match n with | zero => quotIn 0 | succ _ => quotIn 1 end)

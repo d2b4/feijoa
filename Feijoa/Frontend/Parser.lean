@@ -810,6 +810,73 @@ private def parseF3Expr? (fns : ParseFns) (cof : List Tok → Except FrontErr (S
       let (r', ts11) ← parseDim ts10
       let (b, rem) ← fns.atom ts11
       .ok (.coeId i A a0 a1 r r' b, rem)
+  | .kwQuot => some do
+      let (A, ts1) ← fns.atom rest
+      let (_, ts2) ← expectTok .lparen ts1
+      let (_, x, ts3) ← expectIdent ts2
+      let (_, y, ts4) ← expectIdent ts3
+      let (_, ts5) ← expectTok .dot ts4
+      let (R, ts6) ← fns.expr ts5
+      let (_, rem) ← expectTok .rparen ts6
+      .ok (.quot A x y R, rem)
+  | .kwCQuot => some do
+      let (a, ts1) ← fns.atom rest
+      let (_, ts2) ← expectTok .lparen ts1
+      let (_, x, ts3) ← expectIdent ts2
+      let (_, y, ts4) ← expectIdent ts3
+      let (_, ts5) ← expectTok .dot ts4
+      let (r, ts6) ← fns.expr ts5
+      let (_, rem) ← expectTok .rparen ts6
+      .ok (.cQuot a x y r, rem)
+  | .kwQuotIn => some do
+      let (a, rem) ← fns.atom rest
+      .ok (.quotIn a, rem)
+  | .kwQuotEq => some do
+      let (a0, ts1) ← fns.atom rest
+      let (a1, ts2) ← fns.atom ts1
+      let (rel, ts3) ← fns.atom ts2
+      let (r, rem) ← parseDim ts3
+      .ok (.quotEq a0 a1 rel r, rem)
+  | .kwQuotTrunc => some do
+      let (x, ts1) ← fns.atom rest
+      let (y, ts2) ← fns.atom ts1
+      let (p, ts3) ← fns.atom ts2
+      let (q, ts4) ← fns.atom ts3
+      let (r, ts5) ← parseDim ts4
+      let (s, rem) ← parseDim ts5
+      .ok (.quotTrunc x y p q r s, rem)
+  | .kwQuotRec => some do
+      let (_, ts1) ← expectTok .lparen rest
+      let (_, x, ts2) ← expectIdent ts1
+      let (_, ts3) ← expectTok .dot ts2
+      let (C, ts4) ← fns.expr ts3
+      let (_, ts5) ← expectTok .rparen ts4
+      let (_, ts6) ← expectTok .lparen ts5
+      let (_, a, ts7) ← expectIdent ts6
+      let (_, ts8) ← expectTok .dot ts7
+      let (f, ts9) ← fns.expr ts8
+      let (_, ts10) ← expectTok .rparen ts9
+      let (eq, ts11) ← fns.atom ts10
+      let (tr, ts12) ← fns.atom ts11
+      let (scrut, rem) ← fns.atom ts12
+      .ok (.quotRec x C a f eq tr scrut, rem)
+  | .kwCoeQuot => some do
+      let (_, ts1) ← expectTok .lparen rest
+      let (_, i, ts2) ← expectIdent ts1
+      let (_, ts3) ← expectTok .dot ts2
+      let (A, ts4) ← fns.expr ts3
+      let (_, ts5) ← expectTok .comma ts4
+      let (_, ts6) ← expectTok .lparen ts5
+      let (_, x, ts7) ← expectIdent ts6
+      let (_, y, ts8) ← expectIdent ts7
+      let (_, ts9) ← expectTok .dot ts8
+      let (R, ts10) ← fns.expr ts9
+      let (_, ts11) ← expectTok .rparen ts10
+      let (_, ts12) ← expectTok .rparen ts11
+      let (r, ts13) ← parseDim ts12
+      let (r', ts14) ← parseDim ts13
+      let (b, rem) ← fns.atom ts14
+      .ok (.coeQuot i A x y R r r' b, rem)
   | _ => none
 
 private theorem parseF3Expr?_sound {fns : ParseFns}
@@ -1269,6 +1336,118 @@ private theorem parseF3Expr?_sound {fns : ParseFns}
       injection h12 with hp; injection hp with he hrem; subst he; subst hrem
       exact .coeId hk hkLp hkId1 hkDot1 (ihExpr hA) hkC1 (ihExpr h0) hkC2 (ihExpr h1') hkRp
         (parseDim_sound hR) (parseDim_sound hR') (ihAtom hB)
+  · next hk =>
+      injection h with h
+      obtain ⟨⟨A, ts1⟩, hA, h1⟩ := except_bind_ok h
+      obtain ⟨⟨_, ts2⟩, hLp, h2⟩ := except_bind_ok h1
+      obtain ⟨tLp, rfl, hkLp, _⟩ := expectTok_ok hLp
+      obtain ⟨⟨_, x, ts3⟩, hX, h3⟩ := except_bind_ok h2
+      obtain ⟨tX, rfl, hkX, _⟩ := expectIdent_ok hX
+      obtain ⟨⟨_, y, ts4⟩, hY, h4⟩ := except_bind_ok h3
+      obtain ⟨tY, rfl, hkY, _⟩ := expectIdent_ok hY
+      obtain ⟨⟨_, ts5⟩, hDot, h5⟩ := except_bind_ok h4
+      obtain ⟨tDot, rfl, hkDot, _⟩ := expectTok_ok hDot
+      obtain ⟨⟨R, ts6⟩, hR, h6⟩ := except_bind_ok h5
+      obtain ⟨⟨_, rem'⟩, hRp, h7⟩ := except_bind_ok h6
+      obtain ⟨tRp, rfl, hkRp, _⟩ := expectTok_ok hRp
+      injection h7 with hp; injection hp with he hrem; subst he; subst hrem
+      exact .quot hk (ihAtom hA) hkLp hkX hkY hkDot (ihExpr hR) hkRp
+  · next hk =>
+      injection h with h
+      obtain ⟨⟨a, ts1⟩, hA, h1⟩ := except_bind_ok h
+      obtain ⟨⟨_, ts2⟩, hLp, h2⟩ := except_bind_ok h1
+      obtain ⟨tLp, rfl, hkLp, _⟩ := expectTok_ok hLp
+      obtain ⟨⟨_, x, ts3⟩, hX, h3⟩ := except_bind_ok h2
+      obtain ⟨tX, rfl, hkX, _⟩ := expectIdent_ok hX
+      obtain ⟨⟨_, y, ts4⟩, hY, h4⟩ := except_bind_ok h3
+      obtain ⟨tY, rfl, hkY, _⟩ := expectIdent_ok hY
+      obtain ⟨⟨_, ts5⟩, hDot, h5⟩ := except_bind_ok h4
+      obtain ⟨tDot, rfl, hkDot, _⟩ := expectTok_ok hDot
+      obtain ⟨⟨r, ts6⟩, hR, h6⟩ := except_bind_ok h5
+      obtain ⟨⟨_, rem'⟩, hRp, h7⟩ := except_bind_ok h6
+      obtain ⟨tRp, rfl, hkRp, _⟩ := expectTok_ok hRp
+      injection h7 with hp; injection hp with he hrem; subst he; subst hrem
+      exact .cQuot hk (ihAtom hA) hkLp hkX hkY hkDot (ihExpr hR) hkRp
+  · next hk =>
+      injection h with h
+      obtain ⟨⟨a, rem'⟩, hA, h1⟩ := except_bind_ok h
+      injection h1 with hp; injection hp with he hrem; subst he; subst hrem
+      exact .quotIn hk (ihAtom hA)
+  · next hk =>
+      injection h with h
+      obtain ⟨⟨a0, ts1⟩, h0, h1⟩ := except_bind_ok h
+      obtain ⟨⟨a1, ts2⟩, h1', h2⟩ := except_bind_ok h1
+      obtain ⟨⟨rel, ts3⟩, hRel, h3⟩ := except_bind_ok h2
+      obtain ⟨⟨r, rem'⟩, hR, h4⟩ := except_bind_ok h3
+      injection h4 with hp; injection hp with he hrem; subst he; subst hrem
+      exact .quotEq hk (ihAtom h0) (ihAtom h1') (ihAtom hRel) (parseDim_sound hR)
+  · next hk =>
+      injection h with h
+      obtain ⟨⟨x, ts1⟩, hX, h1⟩ := except_bind_ok h
+      obtain ⟨⟨y, ts2⟩, hY, h2⟩ := except_bind_ok h1
+      obtain ⟨⟨p, ts3⟩, hP, h3⟩ := except_bind_ok h2
+      obtain ⟨⟨q, ts4⟩, hQ, h4⟩ := except_bind_ok h3
+      obtain ⟨⟨r, ts5⟩, hR, h5⟩ := except_bind_ok h4
+      obtain ⟨⟨s, rem'⟩, hS, h6⟩ := except_bind_ok h5
+      injection h6 with hp; injection hp with he hrem; subst he; subst hrem
+      exact .quotTrunc hk (ihAtom hX) (ihAtom hY) (ihAtom hP) (ihAtom hQ)
+        (parseDim_sound hR) (parseDim_sound hS)
+  · next hk =>
+      injection h with h
+      obtain ⟨⟨_, ts1⟩, hLp1, h1⟩ := except_bind_ok h
+      obtain ⟨tLp1, rfl, hkLp1, _⟩ := expectTok_ok hLp1
+      obtain ⟨⟨_, x, ts2⟩, hId1, h2⟩ := except_bind_ok h1
+      obtain ⟨tId1, rfl, hkId1, _⟩ := expectIdent_ok hId1
+      obtain ⟨⟨_, ts3⟩, hDot1, h3⟩ := except_bind_ok h2
+      obtain ⟨tDot1, rfl, hkDot1, _⟩ := expectTok_ok hDot1
+      obtain ⟨⟨C, ts4⟩, hC, h4⟩ := except_bind_ok h3
+      obtain ⟨⟨_, ts5⟩, hRp1, h5⟩ := except_bind_ok h4
+      obtain ⟨tRp1, rfl, hkRp1, _⟩ := expectTok_ok hRp1
+      obtain ⟨⟨_, ts6⟩, hLp2, h6⟩ := except_bind_ok h5
+      obtain ⟨tLp2, rfl, hkLp2, _⟩ := expectTok_ok hLp2
+      obtain ⟨⟨_, a, ts7⟩, hA, h7⟩ := except_bind_ok h6
+      obtain ⟨tA, rfl, hkA, _⟩ := expectIdent_ok hA
+      obtain ⟨⟨_, ts8⟩, hDot2, h8⟩ := except_bind_ok h7
+      obtain ⟨tDot2, rfl, hkDot2, _⟩ := expectTok_ok hDot2
+      obtain ⟨⟨f, ts9⟩, hF, h9⟩ := except_bind_ok h8
+      obtain ⟨⟨_, ts10⟩, hRp2, h10⟩ := except_bind_ok h9
+      obtain ⟨tRp2, rfl, hkRp2, _⟩ := expectTok_ok hRp2
+      obtain ⟨⟨eq, ts11⟩, hEq, h11⟩ := except_bind_ok h10
+      obtain ⟨⟨tr, ts12⟩, hTr, h12⟩ := except_bind_ok h11
+      obtain ⟨⟨scrut, rem'⟩, hSc, h13⟩ := except_bind_ok h12
+      injection h13 with hp; injection hp with he hrem; subst he; subst hrem
+      exact .quotRec hk hkLp1 hkId1 hkDot1 (ihExpr hC) hkRp1
+        hkLp2 hkA hkDot2 (ihExpr hF) hkRp2 (ihAtom hEq) (ihAtom hTr) (ihAtom hSc)
+  · next hk =>
+      injection h with h
+      obtain ⟨⟨_, ts1⟩, hLp1, h1⟩ := except_bind_ok h
+      obtain ⟨tLp1, rfl, hkLp1, _⟩ := expectTok_ok hLp1
+      obtain ⟨⟨_, i, ts2⟩, hId1, h2⟩ := except_bind_ok h1
+      obtain ⟨tId1, rfl, hkId1, _⟩ := expectIdent_ok hId1
+      obtain ⟨⟨_, ts3⟩, hDot1, h3⟩ := except_bind_ok h2
+      obtain ⟨tDot1, rfl, hkDot1, _⟩ := expectTok_ok hDot1
+      obtain ⟨⟨A, ts4⟩, hA, h4⟩ := except_bind_ok h3
+      obtain ⟨⟨_, ts5⟩, hC1, h5⟩ := except_bind_ok h4
+      obtain ⟨tC1, rfl, hkC1, _⟩ := expectTok_ok hC1
+      obtain ⟨⟨_, ts6⟩, hLp2, h6⟩ := except_bind_ok h5
+      obtain ⟨tLp2, rfl, hkLp2, _⟩ := expectTok_ok hLp2
+      obtain ⟨⟨_, x, ts7⟩, hX, h7⟩ := except_bind_ok h6
+      obtain ⟨tX, rfl, hkX, _⟩ := expectIdent_ok hX
+      obtain ⟨⟨_, y, ts8⟩, hY, h8⟩ := except_bind_ok h7
+      obtain ⟨tY, rfl, hkY, _⟩ := expectIdent_ok hY
+      obtain ⟨⟨_, ts9⟩, hDot2, h9⟩ := except_bind_ok h8
+      obtain ⟨tDot2, rfl, hkDot2, _⟩ := expectTok_ok hDot2
+      obtain ⟨⟨R, ts10⟩, hR, h10⟩ := except_bind_ok h9
+      obtain ⟨⟨_, ts11⟩, hRp2, h11⟩ := except_bind_ok h10
+      obtain ⟨tRp2, rfl, hkRp2, _⟩ := expectTok_ok hRp2
+      obtain ⟨⟨_, ts12⟩, hRp1, h12⟩ := except_bind_ok h11
+      obtain ⟨tRp1, rfl, hkRp1, _⟩ := expectTok_ok hRp1
+      obtain ⟨⟨r, ts13⟩, hDimR, h13⟩ := except_bind_ok h12
+      obtain ⟨⟨r', ts14⟩, hDimR', h14⟩ := except_bind_ok h13
+      obtain ⟨⟨b, rem'⟩, hB, h15⟩ := except_bind_ok h14
+      injection h15 with hp; injection hp with he hrem; subst he; subst hrem
+      exact .coeQuot hk hkLp1 hkId1 hkDot1 (ihExpr hA) hkC1 hkLp2 hkX hkY hkDot2
+        (ihExpr hR) hkRp2 hkRp1 (parseDim_sound hDimR) (parseDim_sound hDimR') (ihAtom hB)
   · cases h
 
 /-- Single-token dispatch for `F1`/`F2` expression forms, falling back to `parseF3Expr?` and `fns.app`. -/

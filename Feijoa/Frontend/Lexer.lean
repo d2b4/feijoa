@@ -33,6 +33,7 @@ inductive TokKind where
   | kwSusp | kwCSusp | kwNorth | kwSouth | kwMerid | kwSuspRec | kwCoeSusp
   | kwTrunc | kwCTrunc | kwInTrunc | kwSquash | kwTruncRec | kwCoeTrunc
   | kwId | kwCId | kwIdIn | kwIdRec | kwCoeId
+  | kwQuot | kwCQuot | kwQuotIn | kwQuotEq | kwQuotTrunc | kwQuotRec | kwCoeQuot
   | ident (name : Name)
   | natLit (n : Nat)
   | lparen | rparen | lbracket | rbracket | rbrace | dotLBrace | pipe
@@ -134,6 +135,13 @@ def keywordOrIdent (cs : Name) : TokKind :=
   | ['i', 'd', 'I', 'n'] => .kwIdIn
   | ['i', 'd', 'R', 'e', 'c'] => .kwIdRec
   | ['c', 'o', 'e', 'I', 'd'] => .kwCoeId
+  | ['Q', 'u', 'o', 't'] => .kwQuot
+  | ['c', 'Q', 'u', 'o', 't'] => .kwCQuot
+  | ['q', 'u', 'o', 't', 'I', 'n'] => .kwQuotIn
+  | ['q', 'u', 'o', 't', 'E', 'q'] => .kwQuotEq
+  | ['q', 'u', 'o', 't', 'T', 'r', 'u', 'n', 'c'] => .kwQuotTrunc
+  | ['q', 'u', 'o', 't', 'R', 'e', 'c'] => .kwQuotRec
+  | ['c', 'o', 'e', 'Q', 'u', 'o', 't'] => .kwCoeQuot
   | _ => .ident cs
 
 /-- Decimal digit value for ASCII `'0'`..`'9'` (strictly constructive). -/

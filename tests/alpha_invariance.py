@@ -185,6 +185,39 @@ TEMPLATES = [
      "def f (p : Path Nat zero zero) : Path Nat zero zero := <X> p @ X\n",
      "theorem w (p : Path Nat zero zero) : f p = p := <j> p\n",
      "theorem w (p : Path Nat zero zero) : f p = (<k> succ zero) := <j> <k> succ zero\n"),
+    # M10.2 (F6a Set Quotients): 2-binder `Quot`/`cQuot`, omitted-motive `quotRec _`, `coeQuot`,
+    # and zeta-`let` shadowing under `Quot`, `quotRec`, and `coeQuot` binders.
+    ("quot-rec-omitted-motive",
+     "def Q : U 0 := Quot Nat (u v. Empty)\n"
+     "def f (X : Nat) (sc : Q) : Q :=\n"
+     "  quotRec _ (b. quotIn X)\n"
+     "    (fun a0 a1 r => emptyRec _ r)\n"
+     "    (fun x y p q2 cx cy cp cq => <i> <j> quotTrunc cx cy cp cq i j)\n"
+     "    sc\n",
+     f"theorem w : f ({TWO}) (quotIn zero) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
+     "theorem w : f (succ (succ zero)) (quotIn zero) = quotIn zero := <i> quotIn zero\n"),
+    ("shadow-let-under-quot",
+     "def Q (a : Nat) : U 0 := let y := a in Quot Nat (b X. Path Nat b y)\n",
+     "theorem w (a : Nat) : Path (Q a) (quotIn a) (quotIn zero) := <i> quotEq a zero (<j> a) i\n",
+     "theorem w (a : Nat) : Path (Q a) (quotIn zero) (quotIn a) := <i> quotEq zero a (<j> a) i\n",
+     SHADOWING + GENERATED),
+    ("shadow-let-under-quot-rec",
+     "def Q : U 0 := Quot Nat (u v. Empty)\n"
+     "def f (a : Nat) (q : Q) : Q :=\n"
+     "  let y := a in\n"
+     "  quotRec (_. Q) (X. quotIn y)\n"
+     "    (fun a0 a1 r => emptyRec _ r)\n"
+     "    (fun x y2 p q2 cx cy cp cq => <i> <j> quotTrunc cx cy cp cq i j)\n"
+     "    q\n",
+     f"theorem w : f ({TWO}) (quotIn zero) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
+     "theorem w : f (succ (succ zero)) (quotIn zero) = quotIn zero := <i> quotIn zero\n",
+     SHADOWING + GENERATED),
+    ("shadow-let-under-coe-quot",
+     "def f (a : Nat) (q : Quot Nat (b c. Path Nat b a)) : Quot Nat (b c. Path Nat b a) :=\n"
+     "  let y := a in coeQuot (i. Nat, (b X. Path Nat b y)) 0 0 q\n",
+     f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
+     f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn zero := <i> quotIn zero\n",
+     SHADOWING + GENERATED),
 ]
 
 

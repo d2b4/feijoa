@@ -1418,4 +1418,54 @@ assert r_bad.returncode == 1, (r_bad.returncode, r_bad.stdout, r_bad.stderr)
 assert not bad_out.exists(), f"--emit-v1-dir should not be created on rejected check: {list(bad_out.rglob('*'))}"
 PY
 
+# ---------------------------------------------------------------------------
+# [M10.2] F6a Set Quotients (`Quot A R`) round-trip & negative CLI controls
+# ---------------------------------------------------------------------------
+echo "  -> [M10.2] F6a Set Quotients (--emit-v1-dir -> --v1-strict round-trip & negative diagnostics)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "M10.2 Set Quotients boundary test failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d_q = pathlib.Path(scratch_str) / "m102_quot"
+out_v1 = d_q / "v1"
+d_q.mkdir(parents=True)
+
+# 1. Batch --emit-v1-dir -> --v1-strict round-trip for examples/v2/Quotient.fj
+r_emit = subprocess.run(
+    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), "--root", "lib", "examples/v2/Quotient.fj"],
+    capture_output=True, text=True,
+)
+assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
+rep = json.loads(r_emit.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+r_v1 = subprocess.run(
+    [feijoa, "check", "--v1-strict", "--json", "--root", str(out_v1), str(out_v1 / "V2" / "Quotient.fj")],
+    capture_output=True, text=True,
+)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+rep_v1 = json.loads(r_v1.stdout)
+assert rep_v1["status"] == "ok" and all(d["assumptions"] == [] for d in rep_v1["declarations"]), rep_v1
+
+# 2. Negative controls: NOT_QUOT, boundary mismatch, NAME_CAPTURE under Quot/quotRec/coeQuot
+neg_cases = [
+    ("not_quot_in", "NOT_QUOT", "def bad : Nat := quotIn zero\n"),
+    ("not_quot_eq", "NOT_QUOT", "def bad : Nat := quotEq zero zero tt 0\n"),
+    ("bad_bdry", "PATH_BOUNDARY_MISMATCH",
+     "def bad : Path (Quot Bool (x y. Unit)) (quotIn true) (quotIn true) := <i> quotEq true false tt i\n"),
+    ("let_cap_quot", "NAME_CAPTURE",
+     "def bad (a : Nat) : U 0 := let v := a in Quot Nat (x a. Path Nat x v)\n"),
+    ("let_cap_coequot", "NAME_CAPTURE",
+     "def bad (a : Nat) (q : Quot Nat (x a. Path Nat x a)) : Quot Nat (x a. Path Nat x a) :=\n"
+     "  let v := a in coeQuot (i. Nat, (x a. Path Nat x v)) 0 0 q\n"),
+]
+for label, exp_code, body in neg_cases:
+    nf = d_q / f"QNeg_{label}.fj"
+    nf.write_text(f"module QNeg_{label}\n{body}", encoding="utf-8")
+    rn = subprocess.run([feijoa, "check", "--json", str(nf)], capture_output=True, text=True)
+    assert rn.returncode == 1, (label, rn.returncode, rn.stdout, rn.stderr)
+    diag = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert diag["code"] == exp_code, (label, diag)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

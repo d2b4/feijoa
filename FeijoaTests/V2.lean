@@ -3171,4 +3171,206 @@ private def indFiles (clientSrc : String) : String → Option String
   | .error (.certErr (.v1Err (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
 
+-- 51. Fragment `F6a` (`M10.2`) Set Quotients (`Quot A R`): V2 elaboration, code reification,
+--     omitted motive (`quotRec _`), `cases` tactic, `coeQuot`, `--emit-v1` → `--v1-strict`
+--     round-trip, negative diagnostics, and adversarial `Validate.lean` binder-hygiene controls.
+private def m102QuotV2Src : String :=
+  "module M102Quot\n\
+   def SetQuot.{u, v} (A : U u) (R : A -> A -> U v) : U (max u v) := Quot A (x y. R x y)\n\
+   def Q : U 0 := Quot Bool (x y. Unit)\n\
+   def qTrue : Q := quotIn true\n\
+   def qFalse : Q := quotIn false\n\
+   def qEq : qTrue = qFalse := <i> quotEq true false tt i\n\
+   def qSq : Path (qTrue = qFalse) qEq qEq := <i> <j> quotTrunc qTrue qFalse qEq qEq i j\n\
+   def qElim (q : Q) : Unit :=\n\
+     quotRec _ (_. tt)\n\
+       (fun a0 a1 r => <i> tt)\n\
+       (fun x y p q2 cx cy cp cq => <i> <j> tt)\n\
+       q\n\
+   theorem qElimTac (q : Q) : Unit := by {\n\
+     cases q;\n\
+     exact tt;\n\
+     intro a0 a1 r; exact <i> tt;\n\
+     intro x y p q2 cx cy cp cq; exact <i> <j> tt\n\
+   }\n\
+   def qCoe (q : Q) : Q := coeQuot (_. Bool, (x y. Unit)) 0 1 q\n\
+   theorem qElimBeta : qElim qTrue = tt := <i> tt\n\
+   theorem qCoeRefl (q : Q) : coeQuot (_. Bool, (x y. Unit)) 0 0 q = q := <i> q\n"
+
+-- 51a. Positive V2 check + `--emit-v1` → `--v1-strict` round-trip
+#guard match checkV2Files (fun m => if m == "M102Quot" then some m102QuotV2Src else none) "M102Quot" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [sm] =>
+          match checkFiles (fun m => if m == "M102Quot" then some (prettySModule sm) else none) "M102Quot" 128 with
+          | .ok _ => true
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- 51b. Negative V2 elaboration (`NOT_QUOT`) and kernel boundary/type diagnostics
+#guard match checkV2Files (fun m => if m == "BadQ1" then some "module BadQ1\ndef bad : Nat := quotIn zero\n" else none) "BadQ1" 64 with
+  | .error (.elabErr (.expectedQuot _ _ _)) => true
+  | _ => false
+#guard match checkV2Files (fun m => if m == "BadQ2" then some "module BadQ2\ndef bad : Nat := quotEq zero zero tt 0\n" else none) "BadQ2" 64 with
+  | .error (.elabErr (.expectedQuot _ _ _)) => true
+  | _ => false
+#guard match checkV2Files (fun m => if m == "BadQ3" then some "module BadQ3\ndef bad (p : Path Nat zero zero) : Nat := quotTrunc zero zero p p 0 0\n" else none) "BadQ3" 64 with
+  | .error (.elabErr (.expectedQuot _ _ _)) => true
+  | _ => false
+#guard match checkV2Files (fun m => if m == "BadQ4" then some "module BadQ4\ndef bad (n : Nat) : Unit := quotRec _ (_. tt) (fun a b r => <i> tt) (fun x y p q cx cy cp cq => <i> <j> tt) n\n" else none) "BadQ4" 64 with
+  | .error (.elabErr (.expectedQuot _ _ _)) => true
+  | _ => false
+#guard match checkV2Files (fun m => if m == "BadQ5" then some "module BadQ5\ndef bad : Path (Quot Bool (x y. Unit)) (quotIn true) (quotIn true) := <i> quotEq true false tt i\n" else none) "BadQ5" 64 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
+  | _ => false
+
+-- 51c. Adversarial kernel-valid `Validate.lean` bypass pairs for `Quot` / `cQuot` / `quotIn` /
+--      `quotEq` / `quotTrunc` / `quotRec` / `coeQuot` + zeta-`let` capture under 2-sided binders.
+-- 51c.1 Swapped relation binders in `Quot A (x y. R)` (statement tampering)
+private def advQuotSwapV2 : V2Module := mustParseV2
+  "module AdvQuotSwap\n\
+   theorem t (q : Quot Nat (x y. Path Nat x zero)) : Unit := tt\n"
+private def advQuotSwapV1 : SModule := mustParseV1
+  "module AdvQuotSwap\n\
+   theorem t : Pi (q : Quot Nat (x y. PathP (_. Nat) y zero)) -> Unit := fun (q : Quot Nat (x y. PathP (_. Nat) y zero)) => tt\n"
+#guard v1ChecksOk advQuotSwapV1
+#guard hygVerdict advQuotSwapV2 advQuotSwapV1 == 2
+
+-- 51c.2 Swapped relation binders in `cQuot` (transparent `def` body tampering)
+private def advCQuotSwapV2 : V2Module := mustParseV2
+  "module AdvCQuotSwap\n\
+   def q : U 0 := cQuot (cNat 0) (x y. cPathP (_. cNat 0) x zero)\n"
+private def advCQuotSwapV1 : SModule := mustParseV1
+  "module AdvCQuotSwap\n\
+   def q : U 0 := cQuot (cNat 0) (x y. cPathP (_. cNat 0) y zero)\n"
+#guard v1ChecksOk advCQuotSwapV1
+#guard hygVerdict advCQuotSwapV2 advCQuotSwapV1 == 1
+
+-- 51c.3 Tampered `quotIn` argument in transparent `def` body
+private def advQuotInV2 : V2Module := mustParseV2
+  "module AdvQuotIn\n\
+   def q : Quot Nat (x y. Unit) := quotIn (succ zero)\n"
+private def advQuotInV1 : SModule := mustParseV1
+  "module AdvQuotIn\n\
+   def q : Quot Nat (x y. Unit) := quotIn zero\n"
+#guard v1ChecksOk advQuotInV1
+#guard hygVerdict advQuotInV2 advQuotInV1 == 1
+
+-- 51c.4 Tampered `quotEq` dimension (`i` -> `0`) in transparent `def` body
+private def advQuotEqDimV2 : V2Module := mustParseV2
+  "module AdvQuotEqDim\n\
+   def p : Path (Quot Nat (x y. Unit)) (quotIn zero) (quotIn zero) := <i> quotEq zero zero tt i\n"
+private def advQuotEqDimV1 : SModule := mustParseV1
+  "module AdvQuotEqDim\n\
+   def p : PathP (_. Quot Nat (x y. Unit)) (quotIn zero) (quotIn zero) := <i> quotEq zero zero tt 0\n"
+#guard v1ChecksOk advQuotEqDimV1
+#guard hygVerdict advQuotEqDimV2 advQuotEqDimV1 == 1
+
+-- 51c.5 Swapped `quotTrunc` dimensions (`i j` -> `j i`) in transparent `def` body
+private def advQuotTruncDimV2 : V2Module := mustParseV2
+  "module AdvQuotTruncDim\n\
+   def sq : Path (Path (Quot Nat (x y. Unit)) (quotIn zero) (quotIn zero)) (<i> quotIn zero) (<i> quotIn zero) :=\n\
+     <i> <j> quotTrunc (quotIn zero) (quotIn zero) (<k> quotIn zero) (<k> quotIn zero) i j\n"
+private def advQuotTruncDimV1 : SModule := mustParseV1
+  "module AdvQuotTruncDim\n\
+   def sq : PathP (_. PathP (_. Quot Nat (x y. Unit)) (quotIn zero) (quotIn zero)) (<i> quotIn zero) (<i> quotIn zero) :=\n\
+     <i> <j> quotTrunc (quotIn zero) (quotIn zero) (<k> quotIn zero) (<k> quotIn zero) j i\n"
+#guard v1ChecksOk advQuotTruncDimV1
+#guard hygVerdict advQuotTruncDimV2 advQuotTruncDimV1 == 1
+
+-- 51c.6 Tampered `quotRec` branch (dropping `quotRec` or altering `f` under omitted motive `_`)
+private def advQuotRecDropV2 : V2Module := mustParseV2
+  "module AdvQuotRecDrop\n\
+   def f (q : Quot Bool (x y. Unit)) : Unit :=\n\
+     quotRec _ (_. tt) (fun a0 a1 r => <i> tt) (fun x y p q2 cx cy cp cq => <i> <j> tt) q\n"
+private def advQuotRecDropV1 : SModule := mustParseV1
+  "module AdvQuotRecDrop\n\
+   def f : Pi (q : Quot Bool (x y. Unit)) -> Unit := fun (q : Quot Bool (x y. Unit)) => tt\n"
+#guard v1ChecksOk advQuotRecDropV1
+#guard hygVerdict advQuotRecDropV2 advQuotRecDropV1 == 1
+
+-- 51c.7 Tampered `coeQuot` endpoints (`0 1` -> `0 0`) in transparent `def` body
+private def advCoeQuotEndV2 : V2Module := mustParseV2
+  "module AdvCoeQuotEnd\n\
+   def f (q : Quot Nat (x y. Unit)) : Quot Nat (x y. Unit) := coeQuot (i. Nat, (x y. Unit)) 0 1 q\n"
+private def advCoeQuotEndV1 : SModule := mustParseV1
+  "module AdvCoeQuotEnd\n\
+   def f : Pi (q : Quot Nat (x y. Unit)) -> Quot Nat (x y. Unit) :=\n\
+     fun (q : Quot Nat (x y. Unit)) => coeQuot (i. Nat, (x y. Unit)) 0 0 q\n"
+#guard v1ChecksOk advCoeQuotEndV1
+#guard hygVerdict advCoeQuotEndV2 advCoeQuotEndV1 == 1
+
+-- 51c.8 Adversarial zeta-`let` capture under `Quot` 2-binder `(x y. R)` (must be blocked by `bindVar`)
+private def advQuotLetCapV2 : V2Module := mustParseV2
+  "module AdvQuotLetCap\n\
+   def f (a : Nat) : U 0 := let v := a in Quot Nat (x a. Path Nat x v)\n"
+private def advQuotLetCapV1 : SModule := mustParseV1
+  "module AdvQuotLetCap\n\
+   def f : Pi (a : Nat) -> U 0 := fun (a : Nat) => cQuot (cNat 0) (x a. cPathP (_. cNat 0) x a)\n"
+#guard v1ChecksOk advQuotLetCapV1
+#guard hygVerdict advQuotLetCapV2 advQuotLetCapV1 == 1
+#guard match hygFile "AdvQuotLetCapE"
+    "module AdvQuotLetCapE\n\
+     def f (a : Nat) : U 0 := let v := a in Quot Nat (x a. Path Nat x v)\n" with
+  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | _ => false
+
+-- 51c.9 Adversarial zeta-`let` capture under `quotRec` point-branch binder `(a. f)` (100% kernel-valid!)
+private def advQuotRecLetCapV2 : V2Module := mustParseV2
+  "module AdvQuotRecLetCap\n\
+   def f (a : Nat) (q : Quot Nat (x y. Empty)) : Quot Nat (x y. Empty) :=\n\
+     let v := a in\n\
+     quotRec (_. Quot Nat (x y. Empty)) (a. quotIn v)\n\
+       (fun a0 a1 r => emptyRec _ r)\n\
+       (fun x y p q2 cx cy cp cq => <i> <j> quotTrunc cx cy cp cq i j)\n\
+       q\n"
+private def advQuotRecLetCapV1 : SModule := mustParseV1
+  "module AdvQuotRecLetCap\n\
+   def f : Pi (a : Nat) -> Pi (q : Quot Nat (x y. Empty)) -> Quot Nat (x y. Empty) :=\n\
+     fun (a : Nat) => fun (q : Quot Nat (x y. Empty)) =>\n\
+       quotRec (_. Quot Nat (x y. Empty)) (a. quotIn a)\n\
+         (fun (a0 : Nat) => fun (a1 : Nat) => fun (r : Empty) =>\n\
+           emptyRec (_. PathP (_. Quot Nat (x y. Empty)) (quotIn a0) (quotIn a1)) r)\n\
+         (fun (x : Quot Nat (x y. Empty)) => fun (y : Quot Nat (x y. Empty)) =>\n\
+          fun (p : PathP (_. Quot Nat (x y. Empty)) x y) =>\n\
+          fun (q2 : PathP (_. Quot Nat (x y. Empty)) x y) =>\n\
+          fun (cx : Quot Nat (x y. Empty)) => fun (cy : Quot Nat (x y. Empty)) =>\n\
+          fun (cp : PathP (_. Quot Nat (x y. Empty)) cx cy) =>\n\
+          fun (cq : PathP (_. Quot Nat (x y. Empty)) cx cy) =>\n\
+            <i> <j> quotTrunc cx cy cp cq i j)\n\
+         q\n"
+#guard v1ChecksOk advQuotRecLetCapV1
+#guard hygVerdict advQuotRecLetCapV2 advQuotRecLetCapV1 == 1
+#guard match hygFile "AdvQuotRecLetCapE"
+    "module AdvQuotRecLetCapE\n\
+     def f (a : Nat) (q : Quot Nat (x y. Empty)) : Quot Nat (x y. Empty) :=\n\
+       let v := a in\n\
+       quotRec (_. Quot Nat (x y. Empty)) (a. quotIn v)\n\
+         (fun a0 a1 r => emptyRec _ r)\n\
+         (fun x y p q2 cx cy cp cq => <i> <j> quotTrunc cx cy cp cq i j)\n\
+         q\n" with
+  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | _ => false
+
+-- 51c.10 Adversarial zeta-`let` capture under `coeQuot` binder `(i. A, (x y. R))` (100% kernel-valid!)
+private def advCoeQuotLetCapV2 : V2Module := mustParseV2
+  "module AdvCoeQuotLetCap\n\
+   def f (a : Nat) (q : Quot Nat (x a. Path Nat x a)) : Quot Nat (x a. Path Nat x a) :=\n\
+     let v := a in coeQuot (i. Nat, (x a. Path Nat x v)) 0 0 q\n"
+private def advCoeQuotLetCapV1 : SModule := mustParseV1
+  "module AdvCoeQuotLetCap\n\
+   def f : Pi (a : Nat) -> Pi (q : Quot Nat (x a. PathP (_. Nat) x a)) -> Quot Nat (x a. PathP (_. Nat) x a) :=\n\
+     fun (a : Nat) => fun (q : Quot Nat (x a. PathP (_. Nat) x a)) =>\n\
+       coeQuot (i. Nat, (x a. PathP (_. Nat) x a)) 0 0 q\n"
+#guard v1ChecksOk advCoeQuotLetCapV1
+#guard hygVerdict advCoeQuotLetCapV2 advCoeQuotLetCapV1 == 1
+#guard match hygFile "AdvCoeQuotLetCapE"
+    "module AdvCoeQuotLetCapE\n\
+     def f (a : Nat) (q : Quot Nat (x a. Path Nat x a)) : Quot Nat (x a. Path Nat x a) :=\n\
+       let v := a in coeQuot (i. Nat, (x a. Path Nat x v)) 0 0 q\n" with
+  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests

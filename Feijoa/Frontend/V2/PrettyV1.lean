@@ -137,6 +137,19 @@ def ppSExprCore (wrap : Bool) (e : SExpr) : String :=
         s!"idRec ({ppName y} {ppName p}. {ppSExprCore false C}) {ppSExprCore true A} {ppSExprCore true a0} {ppSExprCore true d} {ppSExprCore true e}"
     | .coeId i A a0 a1 r r' b =>
         s!"coeId ({ppName i}. {ppSExprCore false A}, {ppSExprCore false a0}, {ppSExprCore false a1}) {ppSDim r} {ppSDim r'} {ppSExprCore true b}"
+    | .quot A x y R =>
+        s!"Quot {ppSExprCore true A} ({ppName x} {ppName y}. {ppSExprCore false R})"
+    | .cQuot a x y r =>
+        s!"cQuot {ppSExprCore true a} ({ppName x} {ppName y}. {ppSExprCore false r})"
+    | .quotIn a => s!"quotIn {ppSExprCore true a}"
+    | .quotEq a0 a1 rel r =>
+        s!"quotEq {ppSExprCore true a0} {ppSExprCore true a1} {ppSExprCore true rel} {ppSDim r}"
+    | .quotTrunc x y p q r s =>
+        s!"quotTrunc {ppSExprCore true x} {ppSExprCore true y} {ppSExprCore true p} {ppSExprCore true q} {ppSDim r} {ppSDim s}"
+    | .quotRec x C a f eq tr sc =>
+        s!"quotRec ({ppName x}. {ppSExprCore false C}) ({ppName a}. {ppSExprCore false f}) {ppSExprCore true eq} {ppSExprCore true tr} {ppSExprCore true sc}"
+    | .coeQuot i A x y R r r' b =>
+        s!"coeQuot ({ppName i}. {ppSExprCore false A}, ({ppName x} {ppName y}. {ppSExprCore false R})) {ppSDim r} {ppSDim r'} {ppSExprCore true b}"
   if wrap && !isBareV1Atom e then s!"({raw})" else raw
 
 def prettySExpr (e : SExpr) : String := ppSExprCore false e
