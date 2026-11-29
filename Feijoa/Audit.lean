@@ -572,6 +572,21 @@ example :
         ∃ v : τ.Host, Feijoa.Model.EvalObs S τ t v ∧ Feijoa.Model.EvalObs S τ u v :=
   @Feijoa.Model.adequacy_obs_eq
 
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ¬ Feijoa.Rules.TmEq S (d := 0) [] .nil (.quotIn .true) (.quotIn .false) (.quot .bool .empty) :=
+  @Feijoa.Model.quot_empty_rel_disjoint
+
+example :
+    ∀ {S : Feijoa.Syntax.Sig},
+      Feijoa.Rules.AssumptionFree S → Feijoa.Rules.SigWf S →
+      ∀ (p : Feijoa.Syntax.Tm 0 0),
+        ¬ Feijoa.Rules.HasType S (d := 0) [] .nil p
+          (.pathP (Feijoa.Syntax.Ty.quot .nat Feijoa.Model.parityRelTy).dshift
+            (.quotIn .zero) (.quotIn (.succ .zero))) :=
+  @Feijoa.Model.quot_parity_zero_ne_one
+
 #print axioms Feijoa.Model.pathLine_nontrivial
 #print axioms Feijoa.Model.sigWf_sound
 #print axioms Feijoa.Model.consistency
@@ -598,6 +613,8 @@ example :
 #print axioms Feijoa.Model.sum_inl_inr_disjoint
 #print axioms Feijoa.Model.adequacy_obs
 #print axioms Feijoa.Model.adequacy_obs_eq
+#print axioms Feijoa.Model.quot_empty_rel_disjoint
+#print axioms Feijoa.Model.quot_parity_zero_ne_one
 
 /-! ## Fragment `F1`/`F2` — Layer 5: Directly Verified `V1` Front End -/
 

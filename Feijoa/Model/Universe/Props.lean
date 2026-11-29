@@ -117,6 +117,12 @@ theorem semTyAt_mono {S : Sig} {l1 l2 : Nat} (hle : l1 ≤ l2) {d : Nat}
       .id hs10 hs20 ihA0 ha00 hb00 ha10 hb10 fun ψ => by
         obtain ⟨_, _, _, _, _, _, hs1, hs2, _, ihA1, _, ihA2, ha0, hb0, ha1, hb1⟩ := hBr ψ
         exact .mk hs1 hs2 ihA1 ihA2 ha0 hb0 ha1 hb1)
+    (fun hs10 hs20 _ ihA0 hR0 hBr =>
+      .quot hs10 hs20 ihA0 (fun {_} ψ {_ _ _ _} ha0 ha1 => (hR0 ψ ha0 ha1).2) fun ψ => by
+        obtain ⟨_, _, _, _, hs1, hs2, _, ihA1, _, ihA2, hR1, hR2⟩ := hBr ψ
+        exact .mk hs1 hs2 ihA1 ihA2
+          (fun {_} τ {_ _} ha0 ha1 => (hR1 τ ha0 ha1).2)
+          (fun {_} τ {_ _} ha0 ha1 => (hR2 τ ha0 ha1).2))
     h
 
 /-- Constructive PER extraction for a semantic type `A` at level `l` (no `Classical.choice`). -/
@@ -220,6 +226,23 @@ theorem semTyAt_id {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {a0 a1 b0 b1 : Tm d 0}
     (semTyAt_dsubst ψ (semTyAt_refl_left hA))
     (semTyAt_dsubst ψ (semTyAt_refl_right hA))
     (hAvψ.refl_left h0ψ) (hAvψ.sym h0ψ) (hAvψ.refl_left h1ψ) (hAvψ.sym h1ψ)
+
+theorem semTyAt_quot {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R1 R2 : Ty d 2}
+    {RA : CubPer d} {RR : RelPer d}
+    (hA : SemTyAt S l A1 A2 RA)
+    (hR : ∀ {k : Nat} (ψ : DSub k d) {a01 a02 a11 a12 : Tm k 0},
+      RA.rel ψ a01 a02 → RA.rel ψ a11 a12 →
+      SemTyAt S l ((R1.dsubst ψ).tsubst2 a01 a11) ((R2.dsubst ψ).tsubst2 a02 a12) (RR.at ψ a01 a11)) :
+    SemTyAt S l (.quot A1 R1) (.quot A2 R2) (QuotPer S RA RR) :=
+  .quot .refl .refl hA hR fun ψ =>
+    .mk .refl .refl
+      (semTyAt_dsubst ψ (semTyAt_refl_left hA)) (semTyAt_dsubst ψ (semTyAt_refl_right hA))
+      (fun {_} τ {a0 a1} ha0 ha1 => by
+        rw [CubPer.res_rel] at ha0 ha1
+        simpa only [Ty.dsubst_comp, RelPer.res_at] using semTyAt_refl_left (hR (DSub.comp τ ψ) ha0 ha1))
+      (fun {_} τ {a0 a1} ha0 ha1 => by
+        rw [CubPer.res_rel] at ha0 ha1
+        simpa only [Ty.dsubst_comp, RelPer.res_at] using semTyAt_refl_right (hR (DSub.comp τ ψ) ha0 ha1))
 
 theorem semTyAt_pi {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {B1 B2 : Ty d 1}
     {RA : CubPer d} {RB : FamPer d}
@@ -411,6 +434,21 @@ theorem semTyAt_id_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {a0 a1 b0 b1 : Tm 
     exact ⟨RA, hA0, hAv.trans ha0 (hAv.sym hb0), hAv.trans ha1 (hAv.sym hb1),
       idPer_eq hAv (hAv.sym ha0) (hAv.sym ha1)⟩
   | _ => sem_contra_l TySteps.refl not_tyStep_id
+
+theorem semTyAt_quot_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {R1 R2 : Ty d 2} {R : CubPer d}
+    (h : SemTyAt S l (.quot A1 R1) (.quot A2 R2) R) :
+    ∃ (RA : CubPer d) (RR : RelPer d),
+      SemTyAt S l A1 A2 RA ∧
+      (∀ {k : Nat} (ψ : DSub k d) {a01 a02 a11 a12 : Tm k 0},
+        RA.rel ψ a01 a02 → RA.rel ψ a11 a12 →
+        SemTyAt S l ((R1.dsubst ψ).tsubst2 a01 a11) ((R2.dsubst ψ).tsubst2 a02 a12) (RR.at ψ a01 a11)) ∧
+      R = QuotPer S RA RR := by
+  cases h with
+  | quot hs10 hs20 hA0 hR0 _ =>
+    cases tySteps_nf_eq hs10 not_tyStep_quot
+    cases tySteps_nf_eq hs20 not_tyStep_quot
+    exact ⟨_, _, hA0, hR0, rfl⟩
+  | _ => sem_contra_l TySteps.refl not_tyStep_quot
 
 theorem semTyAt_pi_inj {S : Sig} {l d : Nat} {A1 A2 : Ty d 0} {B1 B2 : Ty d 1} {R : CubPer d}
     (h : SemTyAt S l (.pi A1 B1) (.pi A2 B2) R) :

@@ -103,6 +103,10 @@ mutual
         refine (checkTyWf_mono hle S Φ Γ A).bind fun _ => ?_
         refine (bidir_mono hle S Φ Γ a0 (some A)).bind fun _ => ?_
         exact (bidir_mono hle S Φ Γ a1 (some A)).map _
+    | .quot A R =>
+        rw [checkTyWf_unfold, checkTyWf_unfold]; dsimp only [checkTyWfStep]
+        refine (checkTyWf_mono hle S Φ Γ A).bind fun _ => ?_
+        exact checkTyWf_mono hle S Φ (.snoc (.snoc Γ A) A.tshiftFast) R
 
   theorem bidir_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
       (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) (expected : Option (Ty d n)) :
@@ -175,44 +179,44 @@ mutual
     | .lam A t, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withLamExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
-        cases E' with
-        | pi A' B' =>
+        split
+        · next A' B' =>
             refine (checkTyWf_mono hle S Φ Γ A).bind fun _ => ?_
             refine (convTy_mono hle S Φ Γ A A').bind fun eq => ?_
             exact .ite ((bidir_mono hle S Φ (.snoc Γ A) t (some B')).map _) (.refl _)
-        | _ => exact .refl _
+        · exact .refl _
     | .app f u, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ f none).bind fun Tf => ?_
         refine (whnfTy_mono hle S Φ Γ Tf).bind fun Tf' => ?_
-        cases Tf' with
-        | pi A B =>
+        split
+        · next A B =>
             refine (bidir_mono hle S Φ Γ u (some A)).bind fun _ => ?_
             exact finish_mono hle S Φ Γ expected (B.tsubst1Fast u)
-        | _ => exact .refl _
+        · exact .refl _
     | .pair t u, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
-        cases E' with
-        | sigma A B =>
+        split
+        · next A B =>
             refine (bidir_mono hle S Φ Γ t (some A)).bind fun _ => ?_
             exact (bidir_mono hle S Φ Γ u (some (B.tsubst1Fast t))).map _
-        | _ => exact .refl _
+        · exact .refl _
     | .pair _ _, none => exact .refl _
     | .fst p, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ p none).bind fun Tp => ?_
         refine (whnfTy_mono hle S Φ Γ Tp).bind fun Tp' => ?_
-        cases Tp' with
-        | sigma A _ => exact finish_mono hle S Φ Γ expected A
-        | _ => exact .refl _
+        split
+        · next A _ => exact finish_mono hle S Φ Γ expected A
+        · exact .refl _
     | .snd p, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ p none).bind fun Tp => ?_
         refine (whnfTy_mono hle S Φ Γ Tp).bind fun Tp' => ?_
-        cases Tp' with
-        | sigma _ B => exact finish_mono hle S Φ Γ expected (B.tsubst1Fast (.fst p))
-        | _ => exact .refl _
+        split
+        · next _ B => exact finish_mono hle S Φ Γ expected (B.tsubst1Fast (.fst p))
+        · exact .refl _
     | .plam t, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
@@ -270,65 +274,65 @@ mutual
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l1 =>
+        split
+        · next l1 =>
             refine (bidir_mono hle S Φ Γ b none).bind fun Tb => ?_
             refine (whnfTy_mono hle S Φ Γ Tb).bind fun Tb' => ?_
-            cases Tb' with
-            | u l2 => exact finish_mono hle S Φ Γ expected (.u (.lmax l1 l2))
-            | _ => exact .refl _
-        | _ => exact .refl _
+            split
+            · next l2 => exact finish_mono hle S Φ Γ expected (.u (.lmax l1 l2))
+            · exact .refl _
+        · exact .refl _
     | .cPi a b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l1 =>
+        split
+        · next l1 =>
             refine (bidir_mono hle S Φ (.snoc Γ (.el a)) b none).bind fun Tb => ?_
             refine (whnfTy_mono hle S Φ (.snoc Γ (.el a)) Tb).bind fun Tb' => ?_
-            cases Tb' with
-            | u l2 => exact finish_mono hle S Φ Γ expected (.u (.lmax l1 l2))
-            | _ => exact .refl _
-        | _ => exact .refl _
+            split
+            · next l2 => exact finish_mono hle S Φ Γ expected (.u (.lmax l1 l2))
+            · exact .refl _
+        · exact .refl _
     | .cSigma a b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l1 =>
+        split
+        · next l1 =>
             refine (bidir_mono hle S Φ (.snoc Γ (.el a)) b none).bind fun Tb => ?_
             refine (whnfTy_mono hle S Φ (.snoc Γ (.el a)) Tb).bind fun Tb' => ?_
-            cases Tb' with
-            | u l2 => exact finish_mono hle S Φ Γ expected (.u (.lmax l1 l2))
-            | _ => exact .refl _
-        | _ => exact .refl _
+            split
+            · next l2 => exact finish_mono hle S Φ Γ expected (.u (.lmax l1 l2))
+            · exact .refl _
+        · exact .refl _
     | .cPathP a a0 a1, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ.dshift Γ.dshiftFast a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ.dshift Γ.dshiftFast Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l =>
+        split
+        · next l =>
             refine (bidir_mono hle S Φ Γ a0 (some (.el (a.dsubst1Fast .zero)))).bind fun _ => ?_
             refine (bidir_mono hle S Φ Γ a1 (some (.el (a.dsubst1Fast .one)))).bind fun _ => ?_
             exact finish_mono hle S Φ Γ expected (.u l)
-        | _ => exact .refl _
+        · exact .refl _
     | .cGlue φ t e b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ b none).bind fun Tb => ?_
         refine (whnfTy_mono hle S Φ Γ Tb).bind fun Tb' => ?_
-        cases Tb' with
-        | u l =>
+        split
+        · next l =>
             refine (mapMismatchToLevel_mono (bidir_mono hle S (φ :: Φ) Γ t (some (.u l)))).bind fun _ => ?_
             refine (bidir_mono hle S (φ :: Φ) Γ e (some (equivTy (.el t) (.el b)))).bind fun _ => ?_
             exact finish_mono hle S Φ Γ expected (.u l)
-        | _ => exact .refl _
+        · exact .refl _
     | .lift a, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l => exact finish_mono hle S Φ Γ expected (.u (.succ l))
-        | _ => exact .refl _
+        split
+        · next l => exact finish_mono hle S Φ Γ expected (.u (.succ l))
+        · exact .refl _
     | .glueTm φ U e B t a, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S (φ :: Φ) Γ U).bind fun _ => ?_
@@ -362,32 +366,32 @@ mutual
     | .cons hd tl, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
-        cases E' with
-        | list A =>
+        split
+        · next A =>
             refine (bidir_mono hle S Φ Γ hd (some A)).bind fun _ => ?_
             exact (bidir_mono hle S Φ Γ tl (some (.list A))).map _
-        | _ => exact .refl _
+        · exact .refl _
     | .cons _ _, none => exact .refl _
     | .listRec C z c xs, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ xs none).bind fun Txs => ?_
         refine (whnfTy_mono hle S Φ Γ Txs).bind fun Txs' => ?_
-        cases Txs' with
-        | list A =>
+        split
+        · next A =>
             refine (checkTyWf_mono hle S Φ (.snoc Γ (.list A)) C).bind fun _ => ?_
             refine (bidir_mono hle S Φ Γ z (some (C.tsubst1Fast .nil))).bind fun _ => ?_
             refine (bidir_mono hle S Φ
               (.snoc (.snoc (.snoc Γ A) (.list A.tshiftFast)) C.listMotiveFast)
               c (some (C.tsubstFast .listStep))).bind fun _ => ?_
             exact finish_mono hle S Φ Γ expected (C.tsubst1Fast xs)
-        | _ => exact .refl _
+        · exact .refl _
     | .cList a, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l => exact finish_mono hle S Φ Γ expected (.u l)
-        | _ => exact .refl _
+        split
+        · next l => exact finish_mono hle S Φ Γ expected (.u l)
+        · exact .refl _
     | .base, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .s1
     | .loop _, expected => rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]; exact finish_mono hle S Φ Γ expected .s1
     | .s1Rec C b l x, expected =>
@@ -414,16 +418,16 @@ mutual
     | .merid a _, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
-        cases E' with
-        | susp A => exact (bidir_mono hle S Φ Γ a (some A)).map _
-        | _ => exact .refl _
+        split
+        · next A => exact (bidir_mono hle S Φ Γ a (some A)).map _
+        · exact .refl _
     | .merid _ _, none => exact .refl _
     | .suspRec C nTerm sTerm m x, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ x none).bind fun Tx => ?_
         refine (whnfTy_mono hle S Φ Γ Tx).bind fun Tx' => ?_
-        cases Tx' with
-        | susp A =>
+        split
+        · next A =>
             refine (checkTyWf_mono hle S Φ (.snoc Γ (.susp A)) C).bind fun _ => ?_
             refine (bidir_mono hle S Φ Γ nTerm (some (C.tsubst1Fast .north))).bind fun _ => ?_
             refine (bidir_mono hle S Φ Γ sTerm (some (C.tsubst1Fast .south))).bind fun _ => ?_
@@ -436,7 +440,7 @@ mutual
               (C.tsubst1Fast .south).tshiftFast).bind fun ok1 => ?_
             refine .ite (.refl _) ?_
             exact finish_mono hle S Φ Γ expected (C.tsubst1Fast x)
-        | _ => exact .refl _
+        · exact .refl _
     | .coeSusp A r r' b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
@@ -446,36 +450,36 @@ mutual
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l => exact finish_mono hle S Φ Γ expected (.u l)
-        | _ => exact .refl _
+        split
+        · next l => exact finish_mono hle S Φ Γ expected (.u l)
+        · exact .refl _
     | .inTrunc a, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
-        cases E' with
-        | trunc A => exact (bidir_mono hle S Φ Γ a (some A)).map _
-        | _ => exact .refl _
+        split
+        · next A => exact (bidir_mono hle S Φ Γ a (some A)).map _
+        · exact .refl _
     | .inTrunc _, none => exact .refl _
     | .squash x y _, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
-        cases E' with
-        | trunc A =>
+        split
+        · next A =>
             refine (bidir_mono hle S Φ Γ x (some (.trunc A))).bind fun _ => ?_
             exact (bidir_mono hle S Φ Γ y (some (.trunc A))).map _
-        | _ => exact .refl _
+        · exact .refl _
     | .squash _ _ _, none => exact .refl _
     | .truncRec C f sq x, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ x none).bind fun Tx => ?_
         refine (whnfTy_mono hle S Φ Γ Tx).bind fun Tx' => ?_
-        cases Tx' with
-        | trunc A =>
+        split
+        · next A =>
             refine (checkTyWf_mono hle S Φ (.snoc Γ (.trunc A)) C).bind fun _ => ?_
             refine (bidir_mono hle S Φ (.snoc Γ A) f (some (C.tsubstFast .inTruncSub))).bind fun _ => ?_
             refine (bidir_mono hle S Φ Γ sq (some (truncSqTy A C))).bind fun _ => ?_
             exact finish_mono hle S Φ Γ expected (C.tsubst1Fast x)
-        | _ => exact .refl _
+        · exact .refl _
     | .coeTrunc A r r' b, expected =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
@@ -485,9 +489,9 @@ mutual
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l => exact finish_mono hle S Φ Γ expected (.u l)
-        | _ => exact .refl _
+        split
+        · next l => exact finish_mono hle S Φ Γ expected (.u l)
+        · exact .refl _
     | .idIn φ p, some E =>
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
         refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
@@ -524,12 +528,70 @@ mutual
         rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
         refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
         refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
-        cases Ta' with
-        | u l =>
+        split
+        · next l =>
             refine (bidir_mono hle S Φ Γ a0 (some (.el a))).bind fun _ => ?_
             refine (bidir_mono hle S Φ Γ a1 (some (.el a))).bind fun _ => ?_
             exact finish_mono hle S Φ Γ expected (.u l)
+        · exact .refl _
+    | .quotIn a, some E =>
+        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
+        refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
+        cases E' with
+        | quot A _ => exact (bidir_mono hle S Φ Γ a (some A)).map _
         | _ => exact .refl _
+    | .quotIn _, none => exact .refl _
+    | .quotEq a0 a1 rel _, some E =>
+        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
+        refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
+        cases E' with
+        | quot A R =>
+            refine (bidir_mono hle S Φ Γ a0 (some A)).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ a1 (some A)).bind fun _ => ?_
+            exact (bidir_mono hle S Φ Γ rel (some (R.tsubst2Fast a0 a1))).map _
+        | _ => exact .refl _
+    | .quotEq _ _ _ _, none => exact .refl _
+    | .quotTrunc x y p q _ _, some E =>
+        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep, withExpected]
+        refine (whnfTy_mono hle S Φ Γ E).bind fun E' => ?_
+        cases E' with
+        | quot A R =>
+            refine (bidir_mono hle S Φ Γ x (some (.quot A R))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ y (some (.quot A R))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ p (some (.pathP (Ty.quot A R).dshiftFast x y))).bind fun _ => ?_
+            exact (bidir_mono hle S Φ Γ q (some (.pathP (Ty.quot A R).dshiftFast x y))).map _
+        | _ => exact .refl _
+    | .quotTrunc _ _ _ _ _ _, none => exact .refl _
+    | .quotRec C f eq tr x, expected =>
+        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
+        refine (bidir_mono hle S Φ Γ x none).bind fun Tx => ?_
+        refine (whnfTy_mono hle S Φ Γ Tx).bind fun Tx' => ?_
+        cases Tx' with
+        | quot A R =>
+            refine (checkTyWf_mono hle S Φ (.snoc Γ (.quot A R)) C).bind fun _ => ?_
+            refine (bidir_mono hle S Φ (.snoc Γ A) f (some (C.tsubstFast .quotInSub))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ eq (some (quotEqTy A R C f))).bind fun _ => ?_
+            refine (bidir_mono hle S Φ Γ tr (some (quotSetTy A R C))).bind fun _ => ?_
+            exact finish_mono hle S Φ Γ expected (C.tsubst1Fast x)
+        | _ => exact .refl _
+    | .coeQuot A R r r' b, expected =>
+        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
+        refine (checkTyWf_mono hle S Φ.dshift Γ.dshiftFast A).bind fun _ => ?_
+        refine (checkTyWf_mono hle S Φ.dshift (.snoc (.snoc Γ.dshiftFast A) A.tshiftFast) R).bind fun _ => ?_
+        refine (bidir_mono hle S Φ Γ b (some (.quot (A.dsubst1Fast r) (R.dsubst1Fast r)))).bind fun _ => ?_
+        exact finish_mono hle S Φ Γ expected (.quot (A.dsubst1Fast r') (R.dsubst1Fast r'))
+    | .cQuot a r, expected =>
+        rw [bidir_unfold, bidir_unfold]; dsimp only [bidirStep]
+        refine (bidir_mono hle S Φ Γ a none).bind fun Ta => ?_
+        refine (whnfTy_mono hle S Φ Γ Ta).bind fun Ta' => ?_
+        split
+        · next l1 =>
+            refine (bidir_mono hle S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshiftFast) r none).bind fun Tr => ?_
+            refine (whnfTy_mono hle S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshiftFast) Tr).bind fun Tr' => ?_
+            split
+            · next l2 => exact finish_mono hle S Φ Γ expected (.u (.lmax l1 l2))
+            · exact .refl _
+        · exact .refl _
 end
 
 theorem inferType_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
@@ -647,13 +709,18 @@ theorem whnfTyOk_id (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (A : Ty d n) (a0 a1 : Tm d n) :
     WhnfTyOk S Φ Γ (.id A a0 a1) (.id A a0 a1) := ⟨1, rfl⟩
 
+theorem whnfTyOk_quot (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+    (A : Ty d n) (R : Ty d (n + 2)) :
+    WhnfTyOk S Φ Γ (.quot A R) (.quot A R) := ⟨1, rfl⟩
+
 /-- Terms whose checking branch in `bidir` coincides with synthesis followed by `convTy`
-    (all `F1`–`F5` forms except checking-only introductions and domain-annotated `lam`). -/
+    (all `F1`–`F6a` forms except checking-only introductions and domain-annotated `lam`). -/
 def usesSynthSwitch {d n : Nat} : Tm d n → Bool
   | .inl _ | .inr _ | .lam _ _ | .pair _ _ | .plam _
   | .abort | .split _ _ _ _ | .nil | .cons _ _
   | .north | .south | .merid _ _
-  | .inTrunc _ | .squash _ _ _ | .idIn _ _ => false
+  | .inTrunc _ | .squash _ _ _ | .idIn _ _
+  | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ => false
   | _ => true
 
 private theorem finish_none_to_some {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
@@ -672,14 +739,15 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
     bidir (max f₁ f₂) S Φ Γ t (some E) = .ok E := by
   have h1 : f₁ ≤ max f₁ f₂ := Nat.le_max_left f₁ f₂
   have hfin : finish (max f₁ f₂) S Φ Γ (some E) A = .ok E := finish_none_to_some hc
-  cases t with
-  | inl _ | inr _ | lam _ _ | pair _ _ | plam _ | abort | split _ _ _ _ | nil | cons _ _
-  | north | south | merid _ _ | inTrunc _ | squash _ _ _ | idIn _ _ =>
+  match t with
+  | .inl _ | .inr _ | .lam _ _ | .pair _ _ | .plam _ | .abort | .split _ _ _ _ | .nil | .cons _ _
+  | .north | .south | .merid _ _ | .inTrunc _ | .squash _ _ _ | .idIn _ _
+  | .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _ =>
       cases hsw
-  | var x =>
+  | .var x =>
       rw [bidir_unfold] at hs ⊢; simp only [bidirStep, finish] at hs ⊢
       cases hs; exact hfin
-  | const c ls =>
+  | .const c ls =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       cases hlu : S.lookup c with
       | none => rw [hlu] at hs; cases hs
@@ -691,16 +759,16 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
               simp only [hlen, ↓reduceIte]
               simp only [finish] at hs; cases hs; exact hfin
           · cases hs
-  | emptyRec C t =>
+  | .emptyRec C t =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hC, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, ht, h3⟩ := CheckOutcome.bind_ok h2
       simp only [finish] at h3; cases h3
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 ht, hfin]
-  | tt | true | false | zero | natLit _ | base | loop _ | cEmpty _ | cUnit _ | cBool _ | cNat _ | cS1 _ =>
+  | .tt | .true | .false | .zero | .natLit _ | .base | .loop _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cS1 _ =>
       rw [bidir_unfold] at hs ⊢; simp only [bidirStep, finish] at hs ⊢
       cases hs; exact hfin
-  | boolRec C t u0 u1 =>
+  | .boolRec C t u0 u1 =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hC, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, ht, h3⟩ := CheckOutcome.bind_ok h2
@@ -709,12 +777,12 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
       simp only [finish] at h5; cases h5
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 ht,
         bidir_mono_ok h1 hu0, bidir_mono_ok h1 hu1, hfin]
-  | succ t =>
+  | .succ t =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, ht, h2⟩ := CheckOutcome.bind_ok hs
       simp only [finish] at h2; cases h2
       simp only [CheckOutcome.bind, bidir_mono_ok h1 ht, hfin]
-  | natRec C z s t =>
+  | .natRec C z s t =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hC, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, hz, h3⟩ := CheckOutcome.bind_ok h2
@@ -723,7 +791,7 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
       simp only [finish] at h5; cases h5
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hz,
         bidir_mono_ok h1 hs', bidir_mono_ok h1 ht, hfin]
-  | sumRec C u v t =>
+  | .sumRec C u v t =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tt, ht, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tt', hwh, h3⟩ := CheckOutcome.bind_ok h2
@@ -736,36 +804,33 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
           simp only [CheckOutcome.bind, bidir_mono_ok h1 ht, whnfTy_mono_ok h1 hwh,
             checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hu, bidir_mono_ok h1 hv, hfin]
       | _ => cases h3
-  | app f u =>
+  | .app f u =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tf, hf, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tf', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Tf' with
-      | pi A0 B0 =>
-          obtain ⟨_, hu, h4⟩ := CheckOutcome.bind_ok h3
-          simp only [finish] at h4; cases h4
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 hf, whnfTy_mono_ok h1 hwh,
-            bidir_mono_ok h1 hu, hfin]
-      | _ => cases h3
-  | fst p =>
+      split at h3
+      · obtain ⟨_, hu, h4⟩ := CheckOutcome.bind_ok h3
+        simp only [finish] at h4; cases h4
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 hf, whnfTy_mono_ok h1 hwh,
+          bidir_mono_ok h1 hu, hfin]
+      · cases h3
+  | .fst p =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tp, hp, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tp', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Tp' with
-      | sigma A0 _ =>
-          simp only [finish] at h3; cases h3
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 hp, whnfTy_mono_ok h1 hwh, hfin]
-      | _ => cases h3
-  | snd p =>
+      split at h3
+      · simp only [finish] at h3; cases h3
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 hp, whnfTy_mono_ok h1 hwh, hfin]
+      · cases h3
+  | .snd p =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tp, hp, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tp', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Tp' with
-      | sigma _ B0 =>
-          simp only [finish] at h3; cases h3
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 hp, whnfTy_mono_ok h1 hwh, hfin]
-      | _ => cases h3
-  | papp p r =>
+      split at h3
+      · simp only [finish] at h3; cases h3
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 hp, whnfTy_mono_ok h1 hwh, hfin]
+      · cases h3
+  | .papp p r =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tp, hp, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tp', hwh, h3⟩ := CheckOutcome.bind_ok h2
@@ -774,7 +839,7 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
           simp only [finish] at h3; cases h3
           simp only [CheckOutcome.bind, bidir_mono_ok h1 hp, whnfTy_mono_ok h1 hwh, hfin]
       | _ => cases h3
-  | com A0 r r' φ u b =>
+  | .com A0 r r' φ u b =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hA, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, hu, h3⟩ := CheckOutcome.bind_ok h2
@@ -786,7 +851,7 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
           simp only [finish] at h5; cases h5
           simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hA, bidir_mono_ok h1 hu,
             bidir_mono_ok h1 hb, convTm_mono_ok h1 hok, ite_true, hfin]
-  | fhcom A0 r r' φ u b =>
+  | .fhcom A0 r r' φ u b =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       split at hs
       · next hdisc =>
@@ -802,99 +867,91 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
               simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hA, bidir_mono_ok h1 hu,
                 bidir_mono_ok h1 hb, convTm_mono_ok h1 hok, ite_true, hfin]
       · cases hs
-  | ann t0 A0 =>
+  | .ann t0 A0 =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hA, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, ht, h3⟩ := CheckOutcome.bind_ok h2
       simp only [finish] at h3; cases h3
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hA, bidir_mono_ok h1 ht, hfin]
-  | cU l j =>
+  | .cU l j =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       split at hs
       · next hlt =>
           simp only [hlt, ite_true]
           simp only [finish] at hs; cases hs; exact hfin
       · cases hs
-  | cSum a b =>
+  | .cSum a b =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l1 =>
-          obtain ⟨Tb, hb, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨Tb', hwhb, h5⟩ := CheckOutcome.bind_ok h4
-          cases Tb' with
-          | u l2 =>
-              simp only [finish] at h5; cases h5
-              simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
-                bidir_mono_ok h1 hb, whnfTy_mono_ok h1 hwhb, hfin]
-          | _ => cases h5
-      | _ => cases h3
-  | cPi a b =>
-      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
-      obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
-      obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l1 =>
-          obtain ⟨Tb, hb, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨Tb', hwhb, h5⟩ := CheckOutcome.bind_ok h4
-          cases Tb' with
-          | u l2 =>
-              simp only [finish] at h5; cases h5
-              simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
-                bidir_mono_ok h1 hb, whnfTy_mono_ok h1 hwhb, hfin]
-          | _ => cases h5
-      | _ => cases h3
-  | cSigma a b =>
-      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
-      obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
-      obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l1 =>
-          obtain ⟨Tb, hb, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨Tb', hwhb, h5⟩ := CheckOutcome.bind_ok h4
-          cases Tb' with
-          | u l2 =>
-              simp only [finish] at h5; cases h5
-              simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
-                bidir_mono_ok h1 hb, whnfTy_mono_ok h1 hwhb, hfin]
-          | _ => cases h5
-      | _ => cases h3
-  | cPathP a a0 a1 =>
-      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
-      obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
-      obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l =>
-          obtain ⟨_, ha0, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨_, ha1, h5⟩ := CheckOutcome.bind_ok h4
-          simp only [finish] at h5; cases h5
+      split at h3
+      · obtain ⟨Tb, hb, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨Tb', hwhb, h5⟩ := CheckOutcome.bind_ok h4
+        split at h5
+        · simp only [finish] at h5; cases h5
           simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
-            bidir_mono_ok h1 ha0, bidir_mono_ok h1 ha1, hfin]
-      | _ => cases h3
-  | cGlue φ u e b =>
+            bidir_mono_ok h1 hb, whnfTy_mono_ok h1 hwhb, hfin]
+        · cases h5
+      · cases h3
+  | .cPi a b =>
+      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
+      obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
+      obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
+      split at h3
+      · obtain ⟨Tb, hb, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨Tb', hwhb, h5⟩ := CheckOutcome.bind_ok h4
+        split at h5
+        · simp only [finish] at h5; cases h5
+          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
+            bidir_mono_ok h1 hb, whnfTy_mono_ok h1 hwhb, hfin]
+        · cases h5
+      · cases h3
+  | .cSigma a b =>
+      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
+      obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
+      obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
+      split at h3
+      · obtain ⟨Tb, hb, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨Tb', hwhb, h5⟩ := CheckOutcome.bind_ok h4
+        split at h5
+        · simp only [finish] at h5; cases h5
+          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
+            bidir_mono_ok h1 hb, whnfTy_mono_ok h1 hwhb, hfin]
+        · cases h5
+      · cases h3
+  | .cPathP a a0 a1 =>
+      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
+      obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
+      obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
+      split at h3
+      · obtain ⟨_, ha0, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨_, ha1, h5⟩ := CheckOutcome.bind_ok h4
+        simp only [finish] at h5; cases h5
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
+          bidir_mono_ok h1 ha0, bidir_mono_ok h1 ha1, hfin]
+      · cases h3
+  | .cGlue φ u e b =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tb, hb, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tb', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Tb' with
-      | u l =>
+      split at h3
+      · next l =>
           obtain ⟨_, hu, h4⟩ := CheckOutcome.bind_ok h3
           obtain ⟨_, he, h5⟩ := CheckOutcome.bind_ok h4
           simp only [finish] at h5; cases h5
           have hu' := (mapMismatchToLevel_mono (bidir_mono h1 S (φ :: Φ) Γ u (some (.u l)))).ok_eq hu
           simp only [CheckOutcome.bind, bidir_mono_ok h1 hb, whnfTy_mono_ok h1 hwh, hu',
             bidir_mono_ok h1 he, hfin]
-      | _ => cases h3
-  | lift a =>
+      · cases h3
+  | .lift a =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l =>
-          simp only [finish] at h3; cases h3
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
-      | _ => cases h3
-  | glueTm φ U e B u a =>
+      split at h3
+      · simp only [finish] at h3; cases h3
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
+      · cases h3
+  | .glueTm φ U e B u a =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hU, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, hB, h3⟩ := CheckOutcome.bind_ok h2
@@ -909,7 +966,7 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
           simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hU, checkTyWf_mono_ok h1 hB,
             bidir_mono_ok h1 he, bidir_mono_ok h1 hu, bidir_mono_ok h1 ha,
             convTm_mono_ok h1 hok, ite_true, hfin]
-  | unglue φ e B g =>
+  | .unglue φ e B g =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hB, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tg, hg, h3⟩ := CheckOutcome.bind_ok h2
@@ -943,29 +1000,27 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
                             bidir_mono_ok h1 he, convTm_mono_ok h1 hokE, hfin]
               · cases h4
           | _ => cases h4
-  | listRec C z c xs =>
+  | .listRec C z c xs =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Txs, hxs, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Txs', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Txs' with
-      | list A0 =>
-          obtain ⟨_, hC, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨_, hz, h5⟩ := CheckOutcome.bind_ok h4
-          obtain ⟨_, hc', h6⟩ := CheckOutcome.bind_ok h5
-          simp only [finish] at h6; cases h6
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 hxs, whnfTy_mono_ok h1 hwh,
-            checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hz, bidir_mono_ok h1 hc', hfin]
-      | _ => cases h3
-  | cList a =>
+      split at h3
+      · obtain ⟨_, hC, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨_, hz, h5⟩ := CheckOutcome.bind_ok h4
+        obtain ⟨_, hc', h6⟩ := CheckOutcome.bind_ok h5
+        simp only [finish] at h6; cases h6
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 hxs, whnfTy_mono_ok h1 hwh,
+          checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hz, bidir_mono_ok h1 hc', hfin]
+      · cases h3
+  | .cList a =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l =>
-          simp only [finish] at h3; cases h3
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
-      | _ => cases h3
-  | s1Rec C b l x =>
+      split at h3
+      · simp only [finish] at h3; cases h3
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
+      · cases h3
+  | .s1Rec C b l x =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hC, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, hb, h3⟩ := CheckOutcome.bind_ok h2
@@ -983,74 +1038,70 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
               simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hb,
                 bidir_mono_ok h1 hl, convTm_mono_ok h1 hok0, convTm_mono_ok h1 hok1,
                 Bool.not_true, Bool.false_eq_true, ite_false, bidir_mono_ok h1 hx, hfin]
-  | suspRec C nTerm sTerm m x =>
+  | .suspRec C nTerm sTerm m x =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tx, hx, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tx', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Tx' with
-      | susp A0 =>
-          obtain ⟨_, hC, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨_, hn, h5⟩ := CheckOutcome.bind_ok h4
-          obtain ⟨_, hs', h6⟩ := CheckOutcome.bind_ok h5
-          obtain ⟨_, hm, h7⟩ := CheckOutcome.bind_ok h6
-          obtain ⟨ok0, hok0, h8⟩ := CheckOutcome.bind_ok h7
-          cases ok0 with
-          | false => cases h8
-          | true =>
-              obtain ⟨ok1, hok1, h9⟩ := CheckOutcome.bind_ok h8
-              cases ok1 with
-              | false => cases h9
-              | true =>
-                  simp only [finish] at h9; cases h9
-                  simp only [CheckOutcome.bind, bidir_mono_ok h1 hx, whnfTy_mono_ok h1 hwh,
-                    checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hn, bidir_mono_ok h1 hs',
-                    bidir_mono_ok h1 hm, convTm_mono_ok h1 hok0, convTm_mono_ok h1 hok1,
-                    Bool.not_true, Bool.false_eq_true, ite_false, hfin]
-      | _ => cases h3
-  | coeSusp A0 r r' b =>
+      split at h3
+      · obtain ⟨_, hC, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨_, hn, h5⟩ := CheckOutcome.bind_ok h4
+        obtain ⟨_, hs', h6⟩ := CheckOutcome.bind_ok h5
+        obtain ⟨_, hm, h7⟩ := CheckOutcome.bind_ok h6
+        obtain ⟨ok0, hok0, h8⟩ := CheckOutcome.bind_ok h7
+        cases ok0 with
+        | false => cases h8
+        | true =>
+            obtain ⟨ok1, hok1, h9⟩ := CheckOutcome.bind_ok h8
+            cases ok1 with
+            | false => cases h9
+            | true =>
+                simp only [finish] at h9; cases h9
+                simp only [CheckOutcome.bind, bidir_mono_ok h1 hx, whnfTy_mono_ok h1 hwh,
+                  checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hn, bidir_mono_ok h1 hs',
+                  bidir_mono_ok h1 hm, convTm_mono_ok h1 hok0, convTm_mono_ok h1 hok1,
+                  Bool.not_true, Bool.false_eq_true, ite_false, hfin]
+      · cases h3
+  | .coeSusp A0 r r' b =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hA, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, hb, h3⟩ := CheckOutcome.bind_ok h2
       simp only [finish] at h3; cases h3
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hA, bidir_mono_ok h1 hb, hfin]
-  | cSusp a =>
+  | .cSusp a =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l =>
-          simp only [finish] at h3; cases h3
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
-      | _ => cases h3
-  | truncRec C f sq x =>
+      split at h3
+      · simp only [finish] at h3; cases h3
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
+      · cases h3
+  | .truncRec C f sq x =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Tx, hx, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Tx', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Tx' with
-      | trunc A0 =>
-          obtain ⟨_, hC, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨_, hf, h5⟩ := CheckOutcome.bind_ok h4
-          obtain ⟨_, hsq, h6⟩ := CheckOutcome.bind_ok h5
-          simp only [finish] at h6; cases h6
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 hx, whnfTy_mono_ok h1 hwh,
-            checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hf, bidir_mono_ok h1 hsq, hfin]
-      | _ => cases h3
-  | coeTrunc A0 r r' b =>
+      split at h3
+      · obtain ⟨_, hC, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨_, hf, h5⟩ := CheckOutcome.bind_ok h4
+        obtain ⟨_, hsq, h6⟩ := CheckOutcome.bind_ok h5
+        simp only [finish] at h6; cases h6
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 hx, whnfTy_mono_ok h1 hwh,
+          checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hf, bidir_mono_ok h1 hsq, hfin]
+      · cases h3
+  | .coeTrunc A0 r r' b =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hA, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, hb, h3⟩ := CheckOutcome.bind_ok h2
       simp only [finish] at h3; cases h3
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hA, bidir_mono_ok h1 hb, hfin]
-  | cTrunc a =>
+  | .cTrunc a =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l =>
-          simp only [finish] at h3; cases h3
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
-      | _ => cases h3
-  | idRec A0 a0 C dTerm e =>
+      split at h3
+      · simp only [finish] at h3; cases h3
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh, hfin]
+      · cases h3
+  | .idRec A0 a0 C dTerm e =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hA, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, h0, h3⟩ := CheckOutcome.bind_ok h2
@@ -1074,7 +1125,7 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
                     whnfTy_mono_ok h1 hwh, convTy_mono_ok h1 hokA, convTm_mono_ok h1 hok0,
                     Bool.not_true, Bool.false_eq_true, ite_false, hfin]
       | _ => cases h7
-  | coeId A0 a0 a1 r r' b =>
+  | .coeId A0 a0 a1 r r' b =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨_, hA, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨_, h0, h3⟩ := CheckOutcome.bind_ok h2
@@ -1083,18 +1134,53 @@ theorem bidir_synth_to_check {f₁ f₂ : Nat} {S : Sig} {d n : Nat}
       simp only [finish] at h5; cases h5
       simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hA, bidir_mono_ok h1 h0,
         bidir_mono_ok h1 h1', bidir_mono_ok h1 hb, hfin]
-  | cId a a0 a1 =>
+  | .cId a a0 a1 =>
       rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
       obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
       obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
-      cases Ta' with
-      | u l =>
-          obtain ⟨_, ha0, h4⟩ := CheckOutcome.bind_ok h3
-          obtain ⟨_, ha1, h5⟩ := CheckOutcome.bind_ok h4
-          simp only [finish] at h5; cases h5
-          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
-            bidir_mono_ok h1 ha0, bidir_mono_ok h1 ha1, hfin]
+      split at h3
+      · obtain ⟨_, ha0, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨_, ha1, h5⟩ := CheckOutcome.bind_ok h4
+        simp only [finish] at h5; cases h5
+        simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
+          bidir_mono_ok h1 ha0, bidir_mono_ok h1 ha1, hfin]
+      · cases h3
+  | .quotRec C f eq tr x =>
+      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
+      obtain ⟨Tx, hx, h2⟩ := CheckOutcome.bind_ok hs
+      obtain ⟨Tx', hwh, h3⟩ := CheckOutcome.bind_ok h2
+      cases Tx' with
+      | quot A0 R0 =>
+          obtain ⟨_, hC, h4⟩ := CheckOutcome.bind_ok h3
+          obtain ⟨_, hf, h5⟩ := CheckOutcome.bind_ok h4
+          obtain ⟨_, heq, h6⟩ := CheckOutcome.bind_ok h5
+          obtain ⟨_, htr, h7⟩ := CheckOutcome.bind_ok h6
+          simp only [finish] at h7; cases h7
+          simp only [CheckOutcome.bind, bidir_mono_ok h1 hx, whnfTy_mono_ok h1 hwh,
+            checkTyWf_mono_ok h1 hC, bidir_mono_ok h1 hf, bidir_mono_ok h1 heq,
+            bidir_mono_ok h1 htr, hfin]
       | _ => cases h3
+  | .coeQuot A0 R0 r r' b =>
+      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
+      obtain ⟨_, hA, h2⟩ := CheckOutcome.bind_ok hs
+      obtain ⟨_, hR, h3⟩ := CheckOutcome.bind_ok h2
+      obtain ⟨_, hb, h4⟩ := CheckOutcome.bind_ok h3
+      simp only [finish] at h4; cases h4
+      simp only [CheckOutcome.bind, checkTyWf_mono_ok h1 hA, checkTyWf_mono_ok h1 hR,
+        bidir_mono_ok h1 hb, hfin]
+  | .cQuot a r =>
+      rw [bidir_unfold] at hs ⊢; dsimp only [bidirStep] at hs ⊢
+      obtain ⟨Ta, ha, h2⟩ := CheckOutcome.bind_ok hs
+      obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
+      split at h3
+      · obtain ⟨Tr, hr, h4⟩ := CheckOutcome.bind_ok h3
+        obtain ⟨Tr', hwhr, h5⟩ := CheckOutcome.bind_ok h4
+        split at h5
+        · simp only [finish] at h5; cases h5
+          simp only [CheckOutcome.bind, bidir_mono_ok h1 ha, whnfTy_mono_ok h1 hwh,
+            bidir_mono_ok h1 hr, whnfTy_mono_ok h1 hwhr, hfin]
+        · cases h5
+      · cases h3
 
 /-! ## 3. Fuel-Free Bidirectional Typing Specification (`BidirTyWf`, `BidirSynth`, `BidirCheck`) -/
 
@@ -1138,6 +1224,10 @@ mutual
         BidirCheck S Φ Γ a0 A →
         BidirCheck S Φ Γ a1 A →
         BidirTyWf S Φ Γ (.id A a0 a1)
+    | quot {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)} :
+        BidirTyWf S Φ Γ A →
+        BidirTyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        BidirTyWf S Φ Γ (.quot A R)
 
   /-- Fuel-free bidirectional type synthesis (`t ⇒ A`) across all `F1`–`F4` synthesizing forms. -/
   inductive BidirSynth (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -1376,6 +1466,28 @@ mutual
         BidirCheck S Φ Γ a0 (.el a) →
         BidirCheck S Φ Γ a1 (.el a) →
         BidirSynth S Φ Γ (.cId a a0 a1) (.u l)
+    | quotRec {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)}
+        {f : Tm d (n + 1)} {eq tr x : Tm d n} {Tx A : Ty d n} {R : Ty d (n + 2)} :
+        BidirSynth S Φ Γ x Tx →
+        WhnfTyOk S Φ Γ Tx (.quot A R) →
+        BidirTyWf S Φ (.snoc Γ (.quot A R)) C →
+        BidirCheck S Φ (.snoc Γ A) f (C.tsubst TSub.quotInSub) →
+        BidirCheck S Φ Γ eq (quotEqTy A R C f) →
+        BidirCheck S Φ Γ tr (quotSetTy A R C) →
+        BidirSynth S Φ Γ (.quotRec C f eq tr x) (C.tsubst1 x)
+    | coeQuot {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)}
+        {r r' : Dim d} {b : Tm d n} :
+        BidirTyWf S Φ.dshift Γ.dshift A →
+        BidirTyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        BidirCheck S Φ Γ b (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        BidirSynth S Φ Γ (.coeQuot A R r r' b) (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | cQuot {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {r : Tm d (n + 2)}
+        {Ta : Ty d n} {Tr : Ty d (n + 2)} {l1 l2 : Lvl} :
+        BidirSynth S Φ Γ a Ta →
+        WhnfTyOk S Φ Γ Ta (.u l1) →
+        BidirSynth S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r Tr →
+        WhnfTyOk S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) Tr (.u l2) →
+        BidirSynth S Φ Γ (.cQuot a r) (.u (.lmax l1 l2))
 
   /-- Fuel-free bidirectional type checking (`t ⇐ E`) across all `F1`–`F4` forms. -/
   inductive BidirCheck (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -1447,6 +1559,25 @@ mutual
         BidirCheck S Φ Γ p (.pathP A.dshift a0 a1) →
         ConvTmOk S (φ.dshift :: Φ.dshift) Γ.dshift (.papp p.dshift (.var 0)) a0.dshift A.dshift →
         BidirCheck S Φ Γ (.idIn φ p) E
+    | quotIn {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {E A : Ty d n} {R : Ty d (n + 2)} :
+        WhnfTyOk S Φ Γ E (.quot A R) →
+        BidirCheck S Φ Γ a A →
+        BidirCheck S Φ Γ (.quotIn a) E
+    | quotEq {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {a0 a1 rel : Tm d n} (r : Dim d)
+        {E A : Ty d n} {R : Ty d (n + 2)} :
+        WhnfTyOk S Φ Γ E (.quot A R) →
+        BidirCheck S Φ Γ a0 A →
+        BidirCheck S Φ Γ a1 A →
+        BidirCheck S Φ Γ rel (R.tsubst2 a0 a1) →
+        BidirCheck S Φ Γ (.quotEq a0 a1 rel r) E
+    | quotTrunc {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {x y p q : Tm d n} (r s : Dim d)
+        {E A : Ty d n} {R : Ty d (n + 2)} :
+        WhnfTyOk S Φ Γ E (.quot A R) →
+        BidirCheck S Φ Γ x (.quot A R) →
+        BidirCheck S Φ Γ y (.quot A R) →
+        BidirCheck S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        BidirCheck S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        BidirCheck S Φ Γ (.quotTrunc x y p q r s) E
     | ofSynth {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A E : Ty d n} :
         usesSynthSwitch t = true →
         BidirSynth S Φ Γ t A →
@@ -1571,6 +1702,13 @@ mutual
         have hle3 : f3 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
         rw [checkTyWf_unfold]; simp only [checkTyWfStep, CheckOutcome.bind, CheckOutcome.map,
           checkTyWf_mono_ok hle1 hf1, bidir_mono_ok hle2 hf2, bidir_mono_ok hle3 hf3]
+    | _, _, _, _, _, .quot hA hR => by
+        obtain ⟨f1, hf1⟩ := bidirTyWf_complete hA
+        obtain ⟨f2, hf2⟩ := bidirTyWf_complete hR
+        refine ⟨max f1 f2, ?_⟩
+        rw [checkTyWf_unfold]; simp only [checkTyWfStep, CheckOutcome.bind, Ty.tshiftFast_eq,
+          checkTyWf_mono_ok (Nat.le_max_left f1 f2) hf1,
+          checkTyWf_mono_ok (Nat.le_max_right f1 f2) hf2]
 
   private theorem bidirSynth_complete {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -2021,6 +2159,54 @@ mutual
         rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
           bidir_mono_ok hle1 hf1, whnfTy_mono_ok hle2 hf2,
           bidir_mono_ok hle3 hf3, bidir_mono_ok hle4 hf4]
+    | _, _, _, _, _, _, .quotRec hx hwh hC hf heq htr => by
+        obtain ⟨f1, hf1⟩ := bidirSynth_complete hx
+        obtain ⟨f2, hf2⟩ := hwh
+        obtain ⟨f3, hf3⟩ := bidirTyWf_complete hC
+        obtain ⟨f4, hf4⟩ := bidirCheck_complete hf
+        obtain ⟨f5, hf5⟩ := bidirCheck_complete heq
+        obtain ⟨f6, hf6⟩ := bidirCheck_complete htr
+        let f := max (max f1 (max f2 f3)) (max f4 (max f5 f6))
+        refine ⟨f, ?_⟩
+        have hle1 : f1 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_left _ _)
+        have hle2 : f2 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _))
+        have hle3 : f3 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _))
+        have hle4 : f4 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
+        have hle5 : f5 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
+        have hle6 : f6 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tsubstFast_eq, FastTSub.toTSub,
+          bidir_mono_ok hle1 hf1, whnfTy_mono_ok hle2 hf2,
+          checkTyWf_mono_ok hle3 hf3, bidir_mono_ok hle4 hf4,
+          bidir_mono_ok hle5 hf5, bidir_mono_ok hle6 hf6]
+    | _, _, _, _, _, _, .coeQuot hA hR hb => by
+        obtain ⟨f1, hf1⟩ := bidirTyWf_complete hA
+        obtain ⟨f2, hf2⟩ := bidirTyWf_complete hR
+        obtain ⟨f3, hf3⟩ := bidirCheck_complete hb
+        let f := max f1 (max f2 f3)
+        refine ⟨f, ?_⟩
+        have hle1 : f1 ≤ f := Nat.le_max_left _ _
+        have hle2 : f2 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
+        have hle3 : f3 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ctx.dshiftFast_eq, Ty.tshiftFast_eq, Ty.dsubst1Fast_eq,
+          checkTyWf_mono_ok hle1 hf1, checkTyWf_mono_ok hle2 hf2,
+          bidir_mono_ok hle3 hf3]
+    | _, _, _, _, _, _, .cQuot ha hwh1 hr hwh2 => by
+        obtain ⟨f1, hf1⟩ := bidirSynth_complete ha
+        obtain ⟨f2, hf2⟩ := hwh1
+        obtain ⟨f3, hf3⟩ := bidirSynth_complete hr
+        obtain ⟨f4, hf4⟩ := hwh2
+        let f := max (max f1 f2) (max f3 f4)
+        refine ⟨f, ?_⟩
+        have hle1 : f1 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_left _ _)
+        have hle2 : f2 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
+        have hle3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
+        have hle4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
+        rw [bidir_unfold]; simp only [bidirStep, finish, CheckOutcome.bind,
+          Ty.tshiftFast_eq,
+          bidir_mono_ok hle1 hf1, whnfTy_mono_ok hle2 hf2,
+          bidir_mono_ok hle3 hf3, whnfTy_mono_ok hle4 hf4]
 
   private theorem bidirCheck_complete {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {E : Ty d n},
@@ -2150,6 +2336,44 @@ mutual
         rw [bidir_unfold]; simp only [bidirStep, withExpected, CheckOutcome.bind,
           Ctx.dshiftFast_eq, Ty.dshiftFast_eq, Tm.dshiftFast_eq,
           whnfTy_mono_ok h1 hf1, bidir_mono_ok h2 hf2, convTm_mono_ok h3 hf3, ite_true]
+    | _, _, _, _, _, _, .quotIn hwh ha => by
+        obtain ⟨f1, hf1⟩ := hwh
+        obtain ⟨f2, hf2⟩ := bidirCheck_complete ha
+        refine ⟨max f1 f2, ?_⟩
+        rw [bidir_unfold]; simp only [bidirStep, withExpected, CheckOutcome.bind, CheckOutcome.map,
+          whnfTy_mono_ok (Nat.le_max_left f1 f2) hf1,
+          bidir_mono_ok (Nat.le_max_right f1 f2) hf2]
+    | _, _, _, _, _, _, .quotEq _ hwh ha0 ha1 hrel => by
+        obtain ⟨f1, hf1⟩ := hwh
+        obtain ⟨f2, hf2⟩ := bidirCheck_complete ha0
+        obtain ⟨f3, hf3⟩ := bidirCheck_complete ha1
+        obtain ⟨f4, hf4⟩ := bidirCheck_complete hrel
+        let f := max (max f1 f2) (max f3 f4)
+        refine ⟨f, ?_⟩
+        have h1 : f1 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_left _ _)
+        have h2 : f2 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
+        have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
+        have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
+        rw [bidir_unfold]; simp only [bidirStep, withExpected, CheckOutcome.bind, CheckOutcome.map,
+          Ty.tsubst2Fast_eq,
+          whnfTy_mono_ok h1 hf1, bidir_mono_ok h2 hf2, bidir_mono_ok h3 hf3, bidir_mono_ok h4 hf4]
+    | _, _, _, _, _, _, .quotTrunc _ _ hwh hx hy hp hq => by
+        obtain ⟨f1, hf1⟩ := hwh
+        obtain ⟨f2, hf2⟩ := bidirCheck_complete hx
+        obtain ⟨f3, hf3⟩ := bidirCheck_complete hy
+        obtain ⟨f4, hf4⟩ := bidirCheck_complete hp
+        obtain ⟨f5, hf5⟩ := bidirCheck_complete hq
+        let f := max (max f1 f2) (max f3 (max f4 f5))
+        refine ⟨f, ?_⟩
+        have h1 : f1 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_left _ _)
+        have h2 : f2 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
+        have h3 : f3 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
+        have h4 : f4 ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
+        have h5 : f5 ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
+        rw [bidir_unfold]; simp only [bidirStep, withExpected, CheckOutcome.bind, CheckOutcome.map,
+          Ty.dshiftFast_eq,
+          whnfTy_mono_ok h1 hf1, bidir_mono_ok h2 hf2, bidir_mono_ok h3 hf3,
+          bidir_mono_ok h4 hf4, bidir_mono_ok h5 hf5]
     | _, _, _, _, _, _, .ofSynth hsw hs hc => by
         obtain ⟨f1, hf1⟩ := bidirSynth_complete hs
         obtain ⟨f2, hf2⟩ := hc
@@ -2273,6 +2497,10 @@ mutual
         CanonCheck S Φ Γ a0 A →
         CanonCheck S Φ Γ a1 A →
         CanonTy S Φ Γ (.id A a0 a1)
+    | quot {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)} :
+        CanonTy S Φ Γ A →
+        CanonTy S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        CanonTy S Φ Γ (.quot A R)
 
   /-- Purely syntactic (conversion-free) canonical synthesizing derivations. -/
   inductive CanonSynth (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -2453,6 +2681,24 @@ mutual
         CanonCheck S Φ Γ a0 (.el a) →
         CanonCheck S Φ Γ a1 (.el a) →
         CanonSynth S Φ Γ (.cId a a0 a1) (.u l)
+    | quotRec {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {C : Ty d (n + 1)}
+        {f : Tm d (n + 1)} {eq tr x : Tm d n} {A : Ty d n} {R : Ty d (n + 2)} :
+        CanonSynth S Φ Γ x (.quot A R) →
+        CanonTy S Φ (.snoc Γ (.quot A R)) C →
+        CanonCheck S Φ (.snoc Γ A) f (C.tsubst TSub.quotInSub) →
+        CanonCheck S Φ Γ eq (quotEqTy A R C f) →
+        CanonCheck S Φ Γ tr (quotSetTy A R C) →
+        CanonSynth S Φ Γ (.quotRec C f eq tr x) (C.tsubst1 x)
+    | coeQuot {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)}
+        {r r' : Dim d} {b : Tm d n} :
+        CanonTy S Φ.dshift Γ.dshift A →
+        CanonTy S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        CanonCheck S Φ Γ b (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        CanonSynth S Φ Γ (.coeQuot A R r r' b) (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | cQuot {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {r : Tm d (n + 2)} {l1 l2 : Lvl} :
+        CanonSynth S Φ Γ a (.u l1) →
+        CanonSynth S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r (.u l2) →
+        CanonSynth S Φ Γ (.cQuot a r) (.u (.lmax l1 l2))
 
   /-- Purely syntactic (conversion-free) canonical checking derivations. -/
   inductive CanonCheck (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -2507,6 +2753,22 @@ mutual
         CanonCheck S Φ.dshift Γ.dshift a0.dshift A.dshift →
         noLazyHead a0 = true →
         CanonCheck S Φ Γ (.idIn φ (.plam a0.dshift)) (.id A a0 a0)
+    | quotIn {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {A : Ty d n} {R : Ty d (n + 2)} :
+        CanonCheck S Φ Γ a A →
+        CanonCheck S Φ Γ (.quotIn a) (.quot A R)
+    | quotEq {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {a0 a1 rel : Tm d n} (r : Dim d)
+        {A : Ty d n} {R : Ty d (n + 2)} :
+        CanonCheck S Φ Γ a0 A →
+        CanonCheck S Φ Γ a1 A →
+        CanonCheck S Φ Γ rel (R.tsubst2 a0 a1) →
+        CanonCheck S Φ Γ (.quotEq a0 a1 rel r) (.quot A R)
+    | quotTrunc {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {x y p q : Tm d n} (r s : Dim d)
+        {A : Ty d n} {R : Ty d (n + 2)} :
+        CanonCheck S Φ Γ x (.quot A R) →
+        CanonCheck S Φ Γ y (.quot A R) →
+        CanonCheck S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        CanonCheck S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        CanonCheck S Φ Γ (.quotTrunc x y p q r s) (.quot A R)
     | ofSynth {d n} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n} :
         usesSynthSwitch t = true →
         CanonSynth S Φ Γ t A →
@@ -2548,6 +2810,7 @@ mutual
     | _, _, _, _, _, .susp hA => .susp (canonTy_to_bidir hA)
     | _, _, _, _, _, .trunc hA => .trunc (canonTy_to_bidir hA)
     | _, _, _, _, _, .id hA h0 h1 => .id (canonTy_to_bidir hA) (canonCheck_to_bidir h0) (canonCheck_to_bidir h1)
+    | _, _, _, _, _, .quot hA hR => .quot (canonTy_to_bidir hA) (canonTy_to_bidir hR)
 
   theorem canonSynth_to_bidir {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A : Ty d n},
@@ -2641,6 +2904,15 @@ mutual
     | _, _, _, _, _, _, .cId ha h0 h1 =>
         .cId (canonSynth_to_bidir ha) (whnfTyOk_u S _ _ _)
           (canonCheck_to_bidir h0) (canonCheck_to_bidir h1)
+    | _, _, _, _, _, _, .quotRec hx hC hf heq htr =>
+        .quotRec (canonSynth_to_bidir hx) (whnfTyOk_quot S _ _ _ _)
+          (canonTy_to_bidir hC) (canonCheck_to_bidir hf)
+          (canonCheck_to_bidir heq) (canonCheck_to_bidir htr)
+    | _, _, _, _, _, _, .coeQuot hA hR hb =>
+        .coeQuot (canonTy_to_bidir hA) (canonTy_to_bidir hR) (canonCheck_to_bidir hb)
+    | _, _, _, _, _, _, .cQuot ha hr =>
+        .cQuot (canonSynth_to_bidir ha) (whnfTyOk_u S _ _ _)
+          (canonSynth_to_bidir hr) (whnfTyOk_u S _ _ _)
 
   theorem canonCheck_to_bidir {S : Sig} :
       ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {E : Ty d n},
@@ -2678,6 +2950,13 @@ mutual
             (by rw [h0]; exact convTmOk_refl S _ _ _ _)
             (by rw [h1]; exact convTmOk_refl S _ _ _ _)
         .idIn (whnfTyOk_id S _ _ _ _ _) hp ⟨2, convTm_papp_plam_const S _ _ hn _⟩
+    | _, _, _, _, _, _, .quotIn ha => .quotIn (whnfTyOk_quot S _ _ _ _) (canonCheck_to_bidir ha)
+    | _, _, _, _, _, _, .quotEq r ha0 ha1 hrel =>
+        .quotEq r (whnfTyOk_quot S _ _ _ _) (canonCheck_to_bidir ha0)
+          (canonCheck_to_bidir ha1) (canonCheck_to_bidir hrel)
+    | _, _, _, _, _, _, .quotTrunc r s hx hy hp hq =>
+        .quotTrunc r s (whnfTyOk_quot S _ _ _ _) (canonCheck_to_bidir hx)
+          (canonCheck_to_bidir hy) (canonCheck_to_bidir hp) (canonCheck_to_bidir hq)
     | _, _, _, _, _, _, .ofSynth hsw hs =>
         .ofSynth hsw (canonSynth_to_bidir hs) (convTyOk_refl S _ _ _)
 end

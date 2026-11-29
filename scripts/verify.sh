@@ -142,6 +142,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Model.sum_inl_inr_disjoint",
     "Feijoa.Model.adequacy_obs",
     "Feijoa.Model.adequacy_obs_eq",
+    "Feijoa.Model.quot_empty_rel_disjoint",
+    "Feijoa.Model.quot_parity_zero_ne_one",
     # F1/F2 Frontend
     "Feijoa.Frontend.parseModuleTokens_sound",
     "Feijoa.Frontend.parseChars_sound",

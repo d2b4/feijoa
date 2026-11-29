@@ -312,6 +312,53 @@ mutual
         r ≠ r' → s ≠ s' → cofEvalId ψ = false →
         Step S (.coeId A a0 a1 r r' (.fhcom (.id A0 x0 x1) s s' ψ v c))
           (coeIdFhcomReduct A a0 a1 r r' s s' ψ v c)
+    | quotEq_zero {d : Nat} (a0 a1 rel : Tm d 0) :
+        Step S (.quotEq a0 a1 rel .zero) (.quotIn a0)
+    | quotEq_one {d : Nat} (a0 a1 rel : Tm d 0) :
+        Step S (.quotEq a0 a1 rel .one) (.quotIn a1)
+    | quotTrunc_r0 {d : Nat} (x y p q : Tm d 0) (s : Dim d) :
+        Step S (.quotTrunc x y p q .zero s) (.papp p s)
+    | quotTrunc_r1 {d : Nat} (x y p q : Tm d 0) (s : Dim d) :
+        Step S (.quotTrunc x y p q .one s) (.papp q s)
+    | quotTrunc_s0 {d : Nat} (x y p q : Tm d 0) (i : Fin d) :
+        Step S (.quotTrunc x y p q (.var i) .zero) x
+    | quotTrunc_s1 {d : Nat} (x y p q : Tm d 0) (i : Fin d) :
+        Step S (.quotTrunc x y p q (.var i) .one) y
+    | quotRec_quotIn {d : Nat} (C : Ty d 1) (f : Tm d 1) (eq tr a : Tm d 0) :
+        Step S (.quotRec C f eq tr (.quotIn a)) (f.tsubst1 a)
+    | quotRec_quotEq {d : Nat} (C : Ty d 1) (f : Tm d 1) (eq tr a0 a1 rel : Tm d 0) (i : Fin d) :
+        Step S (.quotRec C f eq tr (.quotEq a0 a1 rel (.var i)))
+          (quotRecEqReduct eq a0 a1 rel (.var i))
+    | quotRec_quotTrunc {d : Nat} (C : Ty d 1) (f : Tm d 1) (eq tr x y p q : Tm d 0) (i j : Fin d) :
+        Step S (.quotRec C f eq tr (.quotTrunc x y p q (.var i) (.var j)))
+          (quotRecTruncReduct C f eq tr x y p q (.var i) (.var j))
+    | quotRec_fhcom {d : Nat} (A0 : Ty d 0) (R0 : Ty d 2) (C : Ty d 1)
+        (f : Tm d 1) (eq tr : Tm d 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (a : Tm d 0) :
+        r ≠ r' → cofEvalId φ = false →
+        Step S (.quotRec C f eq tr (.fhcom (.quot A0 R0) r r' φ t a))
+          (quotRecFhcomReduct A0 R0 C f eq tr r r' φ t a)
+    | coeQuot_refl {d : Nat} (A : Ty (d + 1) 0) (R : Ty (d + 1) 2) (r r' : Dim d) (b : Tm d 0) :
+        r = r' →
+        Step S (.coeQuot A R r r' b) b
+    | coeQuot_quotIn {d : Nat} (A : Ty (d + 1) 0) (R : Ty (d + 1) 2) (r r' : Dim d) (a : Tm d 0) :
+        r ≠ r' →
+        Step S (.coeQuot A R r r' (.quotIn a)) (.quotIn (Tm.coe A r r' a))
+    | coeQuot_quotEq {d : Nat} (A : Ty (d + 1) 0) (R : Ty (d + 1) 2) (r r' : Dim d)
+        (a0 a1 rel : Tm d 0) (i : Fin d) :
+        r ≠ r' →
+        Step S (.coeQuot A R r r' (.quotEq a0 a1 rel (.var i)))
+          (coeQuotEqReduct A R r r' a0 a1 rel (.var i))
+    | coeQuot_quotTrunc {d : Nat} (A : Ty (d + 1) 0) (R : Ty (d + 1) 2) (r r' : Dim d)
+        (x y p q : Tm d 0) (i j : Fin d) :
+        r ≠ r' →
+        Step S (.coeQuot A R r r' (.quotTrunc x y p q (.var i) (.var j)))
+          (coeQuotTruncReduct A R r r' x y p q (.var i) (.var j))
+    | coeQuot_fhcom {d : Nat} (A : Ty (d + 1) 0) (R : Ty (d + 1) 2)
+        (A0 : Ty d 0) (R0 : Ty d 2) (r r' s s' : Dim d)
+        (ψ : Cof d) (v : Tm (d + 1) 0) (c : Tm d 0) :
+        r ≠ r' → s ≠ s' → cofEvalId ψ = false →
+        Step S (.coeQuot A R r r' (.fhcom (.quot A0 R0) s s' ψ v c))
+          (coeQuotFhcomReduct A R r r' s s' ψ v c)
     | app_lam {d : Nat} (A : Ty d 0) (t : Tm d 1) (u : Tm d 0) :
         Step S (.app (.lam A t) u) (t.tsubst1 u)
     | fst_pair {d : Nat} (t u : Tm d 0) :
@@ -345,7 +392,7 @@ mutual
         cofEvalId φ = false → Step S g g' →
         Step S (.unglue φ e B g) (.unglue φ e B g')
     -- Formal homogeneous composition: reduces to constant-line `com` on discrete/S1 heads;
-    -- on parameterized HIT heads (`Susp`), `fhcom` is canonical unless `r = r'` or `φ = true`.
+    -- on parameterized HIT heads (`Susp`, `Trunc`, `Id`, `Quot`), `fhcom` is canonical unless `r = r'` or `φ = true`.
     | fhcom_to_com {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         A.isDiscreteHead = true →
         Step S (.fhcom A r r' φ t b) (.com A.dshift r r' φ t b)
@@ -369,7 +416,15 @@ mutual
         (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = true →
         Step S (.fhcom (.id A a0 a1) r r' φ t b) (t.dsubst1 r')
-    -- Dependent Kan composition (`com`) across all F3 type formers
+    | fhcom_quot_refl {d : Nat} (A : Ty d 0) (R : Ty d 2) (r r' : Dim d) (φ : Cof d)
+        (t : Tm (d + 1) 0) (b : Tm d 0) :
+        r = r' →
+        Step S (.fhcom (.quot A R) r r' φ t b) b
+    | fhcom_quot_face {d : Nat} (A : Ty d 0) (R : Ty d 2) (r r' : Dim d) (φ : Cof d)
+        (t : Tm (d + 1) 0) (b : Tm d 0) :
+        r ≠ r' → cofEvalId φ = true →
+        Step S (.fhcom (.quot A R) r r' φ t b) (t.dsubst1 r')
+    -- Dependent Kan composition (`com`) across all F3-F6a type formers
     | com_refl {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) 0) (b : Tm d 0) :
         r = r' →
         Step S (.com A r r' φ t b) b
@@ -460,6 +515,10 @@ mutual
         (t : Tm (d + 1) 0) (b : Tm d 0) :
         r ≠ r' → cofEvalId φ = false →
         Step S (.com (.id A a0 a1) r r' φ t b) (comIdReduct A a0 a1 r r' φ t b)
+    | com_quot {d : Nat} (A : Ty (d + 1) 0) (R : Ty (d + 1) 2) (r r' : Dim d) (φ : Cof d)
+        (t : Tm (d + 1) 0) (b : Tm d 0) :
+        r ≠ r' → cofEvalId φ = false →
+        Step S (.com (.quot A R) r r' φ t b) (comQuotReduct A R r r' φ t b)
     -- Evaluation-context congruence steps
     | emptyRec_step {d : Nat} {C : Ty d 1} {t t' : Tm d 0} :
         Step S t t' → Step S (.emptyRec C t) (.emptyRec C t')
@@ -485,6 +544,10 @@ mutual
         Step S e e' → Step S (.idRec A a0 C dTerm e) (.idRec A a0 C dTerm e')
     | coeId_step {d : Nat} {A : Ty (d + 1) 0} {a0 a1 : Tm (d + 1) 0} {r r' : Dim d} {b b' : Tm d 0} :
         r ≠ r' → Step S b b' → Step S (.coeId A a0 a1 r r' b) (.coeId A a0 a1 r r' b')
+    | quotRec_step {d : Nat} {C : Ty d 1} {f : Tm d 1} {eq tr x x' : Tm d 0} :
+        Step S x x' → Step S (.quotRec C f eq tr x) (.quotRec C f eq tr x')
+    | coeQuot_step {d : Nat} {A : Ty (d + 1) 0} {R : Ty (d + 1) 2} {r r' : Dim d} {b b' : Tm d 0} :
+        r ≠ r' → Step S b b' → Step S (.coeQuot A R r r' b) (.coeQuot A R r r' b')
     | app_step {d : Nat} {f f' u : Tm d 0} :
         Step S f f' → Step S (.app f u) (.app f' u)
     | fst_step {d : Nat} {p p' : Tm d 0} :
@@ -515,6 +578,7 @@ mutual
     | el_cSusp {d : Nat} (a : Tm d 0) : TyStep S (.el (.cSusp a)) (.susp (.el a))
     | el_cTrunc {d : Nat} (a : Tm d 0) : TyStep S (.el (.cTrunc a)) (.trunc (.el a))
     | el_cId {d : Nat} (a a0 a1 : Tm d 0) : TyStep S (.el (.cId a a0 a1)) (.id (.el a) a0 a1)
+    | el_cQuot {d : Nat} (a : Tm d 0) (r : Tm d 2) : TyStep S (.el (.cQuot a r)) (.quot (.el a) (.el r))
     | el_lift {d : Nat} (a : Tm d 0) : TyStep S (.el (.lift a)) (.el a)
     | el_step {d : Nat} {a a' : Tm d 0} : Step S a a' → TyStep S (.el a) (.el a')
     | glue_face {d : Nat} (φ : Cof d) (T : Ty d 0) (e : Tm d 0) (B : Ty d 0) :
@@ -550,629 +614,668 @@ theorem TySteps.trans {S : Sig} {d : Nat} {A B C : Ty d 0}
   | refl => exact h2
   | head hs _ ih => exact .head hs (ih h2)
 
-/-! ## 3. Canonical Normal Forms, Mutual Determinism & Confluence -/
+/-! ## 3. Deterministic Step Function, Canonical Normal Forms, Mutual Determinism & Confluence -/
 
-theorem not_step_tt {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .tt w := by intro h; cases h
-theorem not_step_true {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .true w := by intro h; cases h
-theorem not_step_false {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .false w := by intro h; cases h
-theorem not_step_zero {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .zero w := by intro h; cases h
-theorem not_step_succ {S : Sig} {d : Nat} {t : Tm d 0} (w : Tm d 0) : ¬ Step S (.succ t) w := by intro h; cases h
-theorem not_step_inl {S : Sig} {d : Nat} {a : Tm d 0} (w : Tm d 0) : ¬ Step S (.inl a) w := by intro h; cases h
-theorem not_step_inr {S : Sig} {d : Nat} {b : Tm d 0} (w : Tm d 0) : ¬ Step S (.inr b) w := by intro h; cases h
-theorem not_step_nil {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .nil w := by intro h; cases h
-theorem not_step_cons {S : Sig} {d : Nat} {h t : Tm d 0} (w : Tm d 0) : ¬ Step S (.cons h t) w := by intro h'; cases h'
+private def stepConst (S : Sig) {d : Nat} (c : DeclId) (ls : List Lvl) : Option (Tm d 0) :=
+  match S.lookup c with
+  | some ⟨_, .defDecl body, u⟩ => if ls.length = u then some (body.lsubst ls).closedShift else none
+  | some ⟨_, .opaqueDecl body, u⟩ => if ls.length = u then some (body.lsubst ls).closedShift else none
+  | _ => none
+
+private def stepLeaf {d : Nat} : TmLeaf → Option (Tm d 0)
+  | .natLit 0 => some .zero
+  | .natLit (n + 1) => some (.succ (.natLit n))
+  | _ => none
+
+private def stepUnOp {d : Nat} (op : TmUnOp) (t : Tm d 0) (st : Option (Tm d 0)) : Option (Tm d 0) :=
+  match op with
+  | .fst =>
+      match st with
+      | some t' => some (.fst t')
+      | none => match t with | .binOp .pair a _ => some a | _ => none
+  | .snd =>
+      match st with
+      | some t' => some (.snd t')
+      | none => match t with | .binOp .pair _ b => some b | _ => none
+  | _ => none
+
+private def stepBinOp {d : Nat} (op : TmBinOp) (a b : Tm d 0) (sa : Option (Tm d 0)) : Option (Tm d 0) :=
+  match op with
+  | .app =>
+      match sa with
+      | some a' => some (.app a' b)
+      | none => match a with | .lam _ body => some (body.tsubst1 b) | _ => none
+  | _ => none
+
+private def stepDim1 {d : Nat} (op : TmDim1Op) (t : Tm d 0) (r : Dim d) (st : Option (Tm d 0)) : Option (Tm d 0) :=
+  match op with
+  | .papp =>
+      match st with
+      | some t' => some (.papp t' r)
+      | none => match t with | .plam body => some (body.dsubst1 r) | _ => none
+  | .merid =>
+      match r with
+      | .zero => some .north
+      | .one => some .south
+      | .var _ => none
+
+private def stepCoe1 {d : Nat} (op : TmCoe1Op) (A : Ty (d + 1) 0) (r r' : Dim d)
+    (b : Tm d 0) (sb : Option (Tm d 0)) : Option (Tm d 0) :=
+  if r = r' then some b
+  else match sb with
+    | some b' => some (.coe1 op A r r' b')
+    | none =>
+        match op with
+        | .susp =>
+            match b with
+            | .leaf .north => some .north
+            | .leaf .south => some .south
+            | .dim1 .merid a (.var i) => some (.merid (Tm.coe A r r' a) (.var i))
+            | .fhcom (.unOp .susp _) s s' ψ v c =>
+                if s ≠ s' ∧ cofEvalId ψ = false then some (coeSuspFhcomReduct A r r' s s' ψ v c)
+                else none
+            | _ => none
+        | .trunc =>
+            match b with
+            | .unOp .inTrunc a => some (.inTrunc (Tm.coe A r r' a))
+            | .squash x y (.var i) => some (.squash (.coeTrunc A r r' x) (.coeTrunc A r r' y) (.var i))
+            | .fhcom (.unOp .trunc _) s s' ψ v c =>
+                if s ≠ s' ∧ cofEvalId ψ = false then some (coeTruncFhcomReduct A r r' s s' ψ v c)
+                else none
+            | _ => none
+
+private def stepBoolRec {d : Nat} (C : Ty d 1) (t u0 u1 : Tm d 0) (st : Option (Tm d 0)) : Option (Tm d 0) :=
+  match st with
+  | some t' => some (.boolRec C t' u0 u1)
+  | none =>
+      match t with
+      | .leaf .true => some u0
+      | .leaf .false => some u1
+      | _ => none
+
+private def stepNatRec {d : Nat} (C : Ty d 1) (z : Tm d 0) (s : Tm d 2) (t : Tm d 0)
+    (st : Option (Tm d 0)) : Option (Tm d 0) :=
+  match st with
+  | some t' => some (.natRec C z s t')
+  | none =>
+      match t with
+      | .leaf .zero => some z
+      | .unOp .succ t0 => some (s.tsubst2 t0 (.natRec C z s t0))
+      | _ => none
+
+private def stepSumRec {d : Nat} (C : Ty d 1) (u v : Tm d 1) (t : Tm d 0)
+    (st : Option (Tm d 0)) : Option (Tm d 0) :=
+  match st with
+  | some t' => some (.sumRec C u v t')
+  | none =>
+      match t with
+      | .unOp .inl a => some (u.tsubst1 a)
+      | .unOp .inr b => some (v.tsubst1 b)
+      | _ => none
+
+private def stepSplit {d : Nat} (φ : Cof d) (t : Tm d 0) (ψ : Cof d) (u : Tm d 0) : Option (Tm d 0) :=
+  if cofEvalId φ = true then some t
+  else if cofEvalId ψ = true then some u
+  else none
+
+private def stepCom {d : Nat} (A : Ty (d + 1) 0) (r r' : Dim d) (φ : Cof d)
+    (t : Tm (d + 1) 0) (b : Tm d 0) (sA : Option (Ty (d + 1) 0)) (sb : Option (Tm d 0)) : Option (Tm d 0) :=
+  if r = r' then some b
+  else if cofEvalId φ = true then some (t.dsubst1 r')
+  else match sA with
+    | some A' => some (.com A' r r' φ t b)
+    | none =>
+        match A with
+        | .leaf .unit => some .tt
+        | .leaf .bool =>
+            match sb with
+            | some b' => some (.com .bool r r' φ t b')
+            | none =>
+                match b with
+                | .leaf .true => some .true
+                | .leaf .false => some .false
+                | _ => none
+        | .leaf .nat =>
+            match sb with
+            | some b' => some (.com .nat r r' φ t b')
+            | none =>
+                match b with
+                | .leaf .zero => some .zero
+                | .unOp .succ b0 => some (.succ (.com .nat r r' φ (.natRec .nat .zero (.var 1) t) b0))
+                | _ => none
+        | .sum A0 B0 =>
+            match sb with
+            | some b' => some (.com (.sum A0 B0) r r' φ t b')
+            | none =>
+                match b with
+                | .unOp .inl b0 => some (.inl (.com A0 r r' φ (.sumRec A0.tshift (.var 0) .abort t) b0))
+                | .unOp .inr b0 => some (.inr (.com B0 r r' φ (.sumRec B0.tshift .abort (.var 0) t) b0))
+                | _ => none
+        | .unOp .list A0 =>
+            match sb with
+            | some b' => some (.com (.list A0) r r' φ t b')
+            | none =>
+                match b with
+                | .leaf .nil => some .nil
+                | .binOp .cons bh bt =>
+                    some (.cons (.com A0 r r' φ (.listRec A0.tshift .abort (.var 2) t) bh)
+                                (.com (.list A0) r r' φ (.listRec (Ty.list A0).tshift .nil (.var 1) t) bt))
+                | _ => none
+        | .binder .pi A0 B0 => some (comPiReduct A0 B0 r r' φ t b)
+        | .binder .sigma A0 B0 => some (comSigmaReduct A0 B0 r r' φ t b)
+        | .pathP A0 a0 a1 => some (comPathPReduct A0 a0 a1 r r' φ t b)
+        | .leaf (.u _) => some (comUReduct r r' φ t b)
+        | .glue α T e B =>
+            if cofEvalId α = false then some (comGlueReduct α T e B r r' φ t b) else none
+        | .unOp .susp A0 => some (comSuspReduct A0 r r' φ t b)
+        | .unOp .trunc A0 => some (comTruncReduct A0 r r' φ t b)
+        | .id A0 a0 a1 => some (comIdReduct A0 a0 a1 r r' φ t b)
+        | .quot A0 R0 => some (comQuotReduct A0 R0 r r' φ t b)
+        | _ => none
+
+private def stepFhcom {d : Nat} (A : Ty d 0) (r r' : Dim d) (φ : Cof d)
+    (t : Tm (d + 1) 0) (b : Tm d 0) : Option (Tm d 0) :=
+  if A.isDiscreteHead = true then some (.com A.dshift r r' φ t b)
+  else match A with
+    | .unOp .susp _ | .unOp .trunc _ | .id _ _ _ | .quot _ _ =>
+        if r = r' then some b
+        else if cofEvalId φ = true then some (t.dsubst1 r')
+        else none
+    | _ => none
+
+private def stepUnglue {d : Nat} (φ : Cof d) (e : Tm d 0) (B : Ty d 0)
+    (g : Tm d 0) (sg : Option (Tm d 0)) : Option (Tm d 0) :=
+  if cofEvalId φ = true then some (.app (.fst e) g)
+  else match sg with
+    | some g' => some (.unglue φ e B g')
+    | none =>
+        match g with
+        | .glueTm φ' _ _ _ _ a => if cofEvalId φ' = false then some a else none
+        | _ => none
+
+private def stepListRec {d : Nat} (C : Ty d 1) (z : Tm d 0) (c : Tm d 3)
+    (xs : Tm d 0) (sxs : Option (Tm d 0)) : Option (Tm d 0) :=
+  match sxs with
+  | some xs' => some (.listRec C z c xs')
+  | none =>
+      match xs with
+      | .leaf .nil => some z
+      | .binOp .cons h t => some (c.tsubst3 h t (.listRec C z c t))
+      | _ => none
+
+private def stepLoop {d : Nat} : Dim d → Option (Tm d 0)
+  | .zero => some .base
+  | .one => some .base
+  | .var _ => none
+
+private def stepS1Rec {d : Nat} (C : Ty d 1) (b : Tm d 0) (l : Tm (d + 1) 0)
+    (x : Tm d 0) (sx : Option (Tm d 0)) : Option (Tm d 0) :=
+  match sx with
+  | some x' => some (.s1Rec C b l x')
+  | none =>
+      match x with
+      | .leaf .base => some b
+      | .loop (.var i) => some (l.dsubst1 (.var i))
+      | .com (.leaf .s1) r r' φ t a =>
+          if r ≠ r' ∧ cofEvalId φ = false then some (s1RecFhcomReduct C b l r r' φ t a)
+          else none
+      | _ => none
+
+private def stepSuspRec {d : Nat} (C : Ty d 1) (nTerm sTerm : Tm d 0) (m : Tm (d + 1) 1)
+    (x : Tm d 0) (sx : Option (Tm d 0)) : Option (Tm d 0) :=
+  match sx with
+  | some x' => some (.suspRec C nTerm sTerm m x')
+  | none =>
+      match x with
+      | .leaf .north => some nTerm
+      | .leaf .south => some sTerm
+      | .dim1 .merid a (.var i) => some ((m.dsubst1 (.var i)).tsubst1 a)
+      | .fhcom (.unOp .susp A0) r r' φ t a =>
+          if r ≠ r' ∧ cofEvalId φ = false then some (suspRecFhcomReduct A0 C nTerm sTerm m r r' φ t a)
+          else none
+      | _ => none
+
+private def stepSquash {d : Nat} (x y : Tm d 0) : Dim d → Option (Tm d 0)
+  | .zero => some x
+  | .one => some y
+  | .var _ => none
+
+private def stepTruncRec {d : Nat} (C : Ty d 1) (f : Tm d 1) (sq : Tm d 0)
+    (x : Tm d 0) (sx : Option (Tm d 0)) : Option (Tm d 0) :=
+  match sx with
+  | some x' => some (.truncRec C f sq x')
+  | none =>
+      match x with
+      | .unOp .inTrunc a => some (f.tsubst1 a)
+      | .squash a b (.var i) => some (truncRecSquashReduct C f sq a b (.var i))
+      | .fhcom (.unOp .trunc A0) r r' φ t a =>
+          if r ≠ r' ∧ cofEvalId φ = false then some (truncRecFhcomReduct A0 C f sq r r' φ t a)
+          else none
+      | _ => none
+
+private def stepIdRec {d : Nat} (A : Ty d 0) (a0 : Tm d 0) (C : Ty d 2) (dTerm : Tm d 0)
+    (e : Tm d 0) (se : Option (Tm d 0)) : Option (Tm d 0) :=
+  match se with
+  | some e' => some (.idRec A a0 C dTerm e')
+  | none =>
+      match e with
+      | .idIn φ p => some (idRecIdInReduct A a0 C dTerm φ p)
+      | .fhcom (.id _ _ x1) r r' φ t a =>
+          if r ≠ r' ∧ cofEvalId φ = false then some (idRecFhcomReduct A a0 x1 C dTerm r r' φ t a)
+          else none
+      | _ => none
+
+private def stepCoeId {d : Nat} (A : Ty (d + 1) 0) (a0 a1 : Tm (d + 1) 0) (r r' : Dim d)
+    (b : Tm d 0) (sb : Option (Tm d 0)) : Option (Tm d 0) :=
+  if r = r' then some b
+  else match sb with
+    | some b' => some (.coeId A a0 a1 r r' b')
+    | none =>
+        match b with
+        | .idIn φ p => some (coeIdIdInReduct A a0 a1 r r' φ p)
+        | .fhcom (.id _ _ _) s s' ψ v c =>
+            if s ≠ s' ∧ cofEvalId ψ = false then some (coeIdFhcomReduct A a0 a1 r r' s s' ψ v c)
+            else none
+        | _ => none
+
+private def stepQuotEq {d : Nat} (a0 a1 : Tm d 0) : Dim d → Option (Tm d 0)
+  | .zero => some (.quotIn a0)
+  | .one => some (.quotIn a1)
+  | .var _ => none
+
+private def stepQuotTrunc {d : Nat} (x y p q : Tm d 0) (r s : Dim d) : Option (Tm d 0) :=
+  match r with
+  | .zero => some (.papp p s)
+  | .one => some (.papp q s)
+  | .var _ =>
+      match s with
+      | .zero => some x
+      | .one => some y
+      | .var _ => none
+
+private def stepQuotRec {d : Nat} (C : Ty d 1) (f : Tm d 1) (eq tr : Tm d 0)
+    (x : Tm d 0) (sx : Option (Tm d 0)) : Option (Tm d 0) :=
+  match sx with
+  | some x' => some (.quotRec C f eq tr x')
+  | none =>
+      match x with
+      | .unOp .quotIn a => some (f.tsubst1 a)
+      | .quotEq a0 a1 rel (.var i) => some (quotRecEqReduct eq a0 a1 rel (.var i))
+      | .quotTrunc a b p q (.var i) (.var j) =>
+          some (quotRecTruncReduct C f eq tr a b p q (.var i) (.var j))
+      | .fhcom (.quot A0 R0) r r' φ t a =>
+          if r ≠ r' ∧ cofEvalId φ = false then some (quotRecFhcomReduct A0 R0 C f eq tr r r' φ t a)
+          else none
+      | _ => none
+
+private def stepCoeQuot {d : Nat} (A : Ty (d + 1) 0) (R : Ty (d + 1) 2) (r r' : Dim d)
+    (b : Tm d 0) (sb : Option (Tm d 0)) : Option (Tm d 0) :=
+  if r = r' then some b
+  else match sb with
+    | some b' => some (.coeQuot A R r r' b')
+    | none =>
+        match b with
+        | .unOp .quotIn a => some (.quotIn (Tm.coe A r r' a))
+        | .quotEq a0 a1 rel (.var i) => some (coeQuotEqReduct A R r r' a0 a1 rel (.var i))
+        | .quotTrunc x y p q (.var i) (.var j) =>
+            some (coeQuotTruncReduct A R r r' x y p q (.var i) (.var j))
+        | .fhcom (.quot _ _) s s' ψ v c =>
+            if s ≠ s' ∧ cofEvalId ψ = false then some (coeQuotFhcomReduct A R r r' s s' ψ v c)
+            else none
+        | _ => none
+
+private def tyStepEl {d : Nat} (a : Tm d 0) (sa : Option (Tm d 0)) : Option (Ty d 0) :=
+  match sa with
+  | some a' => some (.el a')
+  | none =>
+      match a with
+      | .leaf (.cEmpty _) => some .empty
+      | .leaf (.cUnit _) => some .unit
+      | .leaf (.cBool _) => some .bool
+      | .leaf (.cNat _) => some .nat
+      | .leaf (.cU _ j) => some (.u j)
+      | .binOp .cSum x y => some (.sum (.el x) (.el y))
+      | .cBinder .pi x y => some (.pi (.el x) (.el y))
+      | .cBinder .sigma x y => some (.sigma (.el x) (.el y))
+      | .cPathP x x0 x1 => some (.pathP (.el x) x0 x1)
+      | .cGlue φ t e b =>
+          if cofEvalId φ = false then some (.glue φ (.el t) e (.el b)) else none
+      | .unOp .cList x => some (.list (.el x))
+      | .leaf (.cS1 _) => some .s1
+      | .unOp .cSusp x => some (.susp (.el x))
+      | .unOp .cTrunc x => some (.trunc (.el x))
+      | .cId x x0 x1 => some (.id (.el x) x0 x1)
+      | .cQuot x r => some (.quot (.el x) (.el r))
+      | .unOp .lift x => some (.el x)
+      | _ => none
+
+/- Pure structural single-step weak-head evaluators (`stepFn` / `tyStepFn`) whose graphs contain
+   `Step` and `TyStep`. All nested pattern matches live in the non-recursive helpers above so
+   Lean's `mkEqns` generates one flat equation per raw AST constructor. -/
+mutual
+  def stepFn (S : Sig) : {d : Nat} → Tm d 0 → Option (Tm d 0)
+    | _, .var x => Fin.elim0 x
+    | _, .const c ls => stepConst S c ls
+    | _, .leaf k => stepLeaf k
+    | _, .unOp op t => stepUnOp op t (stepFn S t)
+    | _, .binOp op a b => stepBinOp op a b (stepFn S a)
+    | _, .cBinder _ _ _ => none
+    | _, .dim1 op t r => stepDim1 op t r (stepFn S t)
+    | _, .coe1 op A r r' b => stepCoe1 op A r r' b (stepFn S b)
+    | _, .emptyRec C t => (stepFn S t).map (.emptyRec C)
+    | _, .boolRec C t u0 u1 => stepBoolRec C t u0 u1 (stepFn S t)
+    | _, .natRec C z s t => stepNatRec C z s t (stepFn S t)
+    | _, .sumRec C u v t => stepSumRec C u v t (stepFn S t)
+    | _, .lam _ _ => none
+    | _, .plam _ => none
+    | _, .split φ t ψ u => stepSplit φ t ψ u
+    | _, .com A r r' φ t b => stepCom A r r' φ t b (tyStepFn S A) (stepFn S b)
+    | _, .fhcom A r r' φ t b => stepFhcom A r r' φ t b
+    | _, .ann t _ => some t
+    | _, .cPathP _ _ _ => none
+    | _, .cGlue φ t _ _ => if cofEvalId φ = true then some t else none
+    | _, .glueTm φ _ _ _ t _ => if cofEvalId φ = true then some t else none
+    | _, .unglue φ e B g => stepUnglue φ e B g (stepFn S g)
+    | _, .listRec C z c xs => stepListRec C z c xs (stepFn S xs)
+    | _, .loop r => stepLoop r
+    | _, .s1Rec C b l x => stepS1Rec C b l x (stepFn S x)
+    | _, .suspRec C nTerm sTerm m x => stepSuspRec C nTerm sTerm m x (stepFn S x)
+    | _, .squash x y r => stepSquash x y r
+    | _, .truncRec C f sq x => stepTruncRec C f sq x (stepFn S x)
+    | _, .idIn _ _ => none
+    | _, .idRec A a0 C dTerm e => stepIdRec A a0 C dTerm e (stepFn S e)
+    | _, .coeId A a0 a1 r r' b => stepCoeId A a0 a1 r r' b (stepFn S b)
+    | _, .cId _ _ _ => none
+    | _, .quotEq a0 a1 _ r => stepQuotEq a0 a1 r
+    | _, .quotTrunc x y p q r s => stepQuotTrunc x y p q r s
+    | _, .quotRec C f eq tr x => stepQuotRec C f eq tr x (stepFn S x)
+    | _, .coeQuot A R r r' b => stepCoeQuot A R r r' b (stepFn S b)
+    | _, .cQuot _ _ => none
+
+  def tyStepFn (S : Sig) : {d : Nat} → Ty d 0 → Option (Ty d 0)
+    | _, .el a => tyStepEl a (stepFn S a)
+    | _, .glue φ T _ _ => if cofEvalId φ = true then some T else none
+    | _, _ => none
+end
+
+private theorem stepFn_com_s1_none {S : Sig} {d : Nat} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) :
+    stepFn S (.com .s1 r r' φ t a) = none := by
+  simp [stepFn, stepCom, tyStepFn, hne, hφ]
+
+private theorem stepFn_fhcom_susp_none {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) :
+    stepFn S (.fhcom (.susp A) r r' φ t a) = none := by
+  simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+
+private theorem stepFn_fhcom_trunc_none {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) :
+    stepFn S (.fhcom (.trunc A) r r' φ t a) = none := by
+  simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+
+private theorem stepFn_fhcom_id_none {S : Sig} {d : Nat} {A : Ty d 0} {a0 a1 : Tm d 0}
+    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) 0} {a : Tm d 0}
+    (hne : r ≠ r') (hφ : cofEvalId φ = false) :
+    stepFn S (.fhcom (.id A a0 a1) r r' φ t a) = none := by
+  simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+
+private theorem stepFn_fhcom_quot_none {S : Sig} {d : Nat} {A : Ty d 0} {R : Ty d 2}
+    {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) 0} {a : Tm d 0}
+    (hne : r ≠ r') (hφ : cofEvalId φ = false) :
+    stepFn S (.fhcom (.quot A R) r r' φ t a) = none := by
+  simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+
+mutual
+  theorem step_sound_fn {S : Sig} :
+      ∀ {d : Nat} {t t' : Tm d 0}, Step S t t' → stepFn S t = some t'
+    | _, _, _, .const_def hlu hlen => by simp [stepFn, stepConst, hlu, hlen]
+    | _, _, _, .const_opaque hlu hlen => by simp [stepFn, stepConst, hlu, hlen]
+    | _, _, _, .ann _ _ => by simp [stepFn]
+    | _, _, _, .boolRec_true _ _ _ => by simp [stepFn, stepBoolRec, stepLeaf]
+    | _, _, _, .boolRec_false _ _ _ => by simp [stepFn, stepBoolRec, stepLeaf]
+    | _, _, _, .natLit_zero => by simp [stepFn, stepLeaf]
+    | _, _, _, .natLit_succ _ => by simp [stepFn, stepLeaf]
+    | _, _, _, .natRec_zero _ _ _ => by simp [stepFn, stepNatRec, stepLeaf]
+    | _, _, _, .natRec_succ _ _ _ _ => by simp [stepFn, stepNatRec, stepUnOp]
+    | _, _, _, .sumRec_inl _ _ _ _ => by simp [stepFn, stepSumRec, stepUnOp]
+    | _, _, _, .sumRec_inr _ _ _ _ => by simp [stepFn, stepSumRec, stepUnOp]
+    | _, _, _, .listRec_nil _ _ _ => by simp [stepFn, stepListRec, stepLeaf]
+    | _, _, _, .listRec_cons _ _ _ _ _ => by simp [stepFn, stepListRec, stepBinOp]
+    | _, _, _, .loop_zero => by simp [stepFn, stepLoop]
+    | _, _, _, .loop_one => by simp [stepFn, stepLoop]
+    | _, _, _, .s1Rec_base _ _ _ => by simp [stepFn, stepS1Rec, stepLeaf]
+    | _, _, _, .s1Rec_loop _ _ _ _ => by simp [stepFn, stepS1Rec, stepLoop]
+    | _, _, _, .s1Rec_com _ _ _ _ _ _ _ _ hne hφ => by
+        simp [stepFn, stepS1Rec, stepFn_com_s1_none hne hφ, hne, hφ]
+    | _, _, _, .merid_zero _ => by simp [stepFn, stepDim1]
+    | _, _, _, .merid_one _ => by simp [stepFn, stepDim1]
+    | _, _, _, .suspRec_north _ _ _ _ => by simp [stepFn, stepSuspRec, stepLeaf]
+    | _, _, _, .suspRec_south _ _ _ _ => by simp [stepFn, stepSuspRec, stepLeaf]
+    | _, _, _, .suspRec_merid _ _ _ _ _ _ => by simp [stepFn, stepSuspRec, stepDim1]
+    | _, _, _, .suspRec_fhcom _ _ _ _ _ _ _ _ _ _ hne hφ => by
+        simp [stepFn, stepSuspRec, stepFn_fhcom_susp_none hne hφ, hne, hφ]
+    | _, _, _, .coeSusp_refl _ _ _ _ heq => by simp [stepFn, stepCoe1, heq]
+    | _, _, _, .coeSusp_north _ _ _ hne => by simp [stepFn, stepCoe1, stepLeaf, hne]
+    | _, _, _, .coeSusp_south _ _ _ hne => by simp [stepFn, stepCoe1, stepLeaf, hne]
+    | _, _, _, .coeSusp_merid _ _ _ _ _ hne => by simp [stepFn, stepCoe1, stepDim1, hne]
+    | _, _, _, .coeSusp_fhcom _ _ _ _ _ _ _ _ _ hne hs hψ => by
+        simp [stepFn, stepCoe1, stepFn_fhcom_susp_none hs hψ, hne, hs, hψ]
+    | _, _, _, .squash_zero _ _ => by simp [stepFn, stepSquash]
+    | _, _, _, .squash_one _ _ => by simp [stepFn, stepSquash]
+    | _, _, _, .truncRec_inTrunc _ _ _ _ => by simp [stepFn, stepTruncRec, stepUnOp]
+    | _, _, _, .truncRec_squash _ _ _ _ _ _ => by simp [stepFn, stepTruncRec, stepSquash]
+    | _, _, _, .truncRec_fhcom _ _ _ _ _ _ _ _ _ hne hφ => by
+        simp [stepFn, stepTruncRec, stepFn_fhcom_trunc_none hne hφ, hne, hφ]
+    | _, _, _, .coeTrunc_refl _ _ _ _ heq => by simp [stepFn, stepCoe1, heq]
+    | _, _, _, .coeTrunc_inTrunc _ _ _ _ hne => by simp [stepFn, stepCoe1, stepUnOp, hne]
+    | _, _, _, .coeTrunc_squash _ _ _ _ _ _ hne => by simp [stepFn, stepCoe1, stepSquash, hne]
+    | _, _, _, .coeTrunc_fhcom _ _ _ _ _ _ _ _ _ hne hs hψ => by
+        simp [stepFn, stepCoe1, stepFn_fhcom_trunc_none hs hψ, hne, hs, hψ]
+    | _, _, _, .idRec_idIn _ _ _ _ _ _ => by simp [stepFn, stepIdRec]
+    | _, _, _, .idRec_fhcom _ _ _ _ _ _ _ _ _ _ _ _ hne hφ => by
+        simp [stepFn, stepIdRec, stepFn_fhcom_id_none hne hφ, hne, hφ]
+    | _, _, _, .coeId_refl _ _ _ _ _ _ heq => by simp [stepFn, stepCoeId, heq]
+    | _, _, _, .coeId_idIn _ _ _ _ _ _ _ hne => by simp [stepFn, stepCoeId, hne]
+    | _, _, _, .coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne hs hψ => by
+        simp [stepFn, stepCoeId, stepFn_fhcom_id_none hs hψ, hne, hs, hψ]
+    | _, _, _, .quotEq_zero _ _ _ => by simp [stepFn, stepQuotEq]
+    | _, _, _, .quotEq_one _ _ _ => by simp [stepFn, stepQuotEq]
+    | _, _, _, .quotTrunc_r0 _ _ _ _ _ => by simp [stepFn, stepQuotTrunc]
+    | _, _, _, .quotTrunc_r1 _ _ _ _ _ => by simp [stepFn, stepQuotTrunc]
+    | _, _, _, .quotTrunc_s0 _ _ _ _ _ => by simp [stepFn, stepQuotTrunc]
+    | _, _, _, .quotTrunc_s1 _ _ _ _ _ => by simp [stepFn, stepQuotTrunc]
+    | _, _, _, .quotRec_quotIn _ _ _ _ _ => by simp [stepFn, stepQuotRec, stepUnOp]
+    | _, _, _, .quotRec_quotEq _ _ _ _ _ _ _ _ => by simp [stepFn, stepQuotRec, stepQuotEq]
+    | _, _, _, .quotRec_quotTrunc _ _ _ _ _ _ _ _ _ _ => by simp [stepFn, stepQuotRec, stepQuotTrunc]
+    | _, _, _, .quotRec_fhcom _ _ _ _ _ _ _ _ _ _ _ hne hφ => by
+        simp [stepFn, stepQuotRec, stepFn_fhcom_quot_none hne hφ, hne, hφ]
+    | _, _, _, .coeQuot_refl _ _ _ _ _ heq => by simp [stepFn, stepCoeQuot, heq]
+    | _, _, _, .coeQuot_quotIn _ _ _ _ _ hne => by simp [stepFn, stepCoeQuot, stepUnOp, hne]
+    | _, _, _, .coeQuot_quotEq _ _ _ _ _ _ _ _ hne => by simp [stepFn, stepCoeQuot, stepQuotEq, hne]
+    | _, _, _, .coeQuot_quotTrunc _ _ _ _ _ _ _ _ _ _ hne => by simp [stepFn, stepCoeQuot, stepQuotTrunc, hne]
+    | _, _, _, .coeQuot_fhcom _ _ _ _ _ _ _ _ _ _ _ hne hs hψ => by
+        simp [stepFn, stepCoeQuot, stepFn_fhcom_quot_none hs hψ, hne, hs, hψ]
+    | _, _, _, .app_lam _ _ _ => by simp [stepFn, stepBinOp]
+    | _, _, _, .fst_pair _ _ => by simp [stepFn, stepUnOp, stepBinOp]
+    | _, _, _, .snd_pair _ _ => by simp [stepFn, stepUnOp, stepBinOp]
+    | _, _, _, .papp_plam _ _ => by simp [stepFn, stepDim1]
+    | _, _, _, .split_l _ _ _ _ hφ => by simp [stepFn, stepSplit, hφ]
+    | _, _, _, .split_r _ _ _ _ hφ hψ => by simp [stepFn, stepSplit, hφ, hψ]
+    | _, _, _, .cGlue_face _ _ _ _ hφ => by simp [stepFn, hφ]
+    | _, _, _, .glueTm_face _ _ _ _ _ _ hφ => by simp [stepFn, hφ]
+    | _, _, _, .unglue_face _ _ _ _ hφ => by simp [stepFn, stepUnglue, hφ]
+    | _, _, _, .unglue_beta _ _ _ _ _ _ _ _ _ hφ hφ' => by simp [stepFn, stepUnglue, hφ, hφ']
+    | _, _, _, .unglue_step hφ hs => by simp [stepFn, stepUnglue, hφ, step_sound_fn hs]
+    | _, _, _, .fhcom_to_com _ _ _ _ _ _ hd => by simp [stepFn, stepFhcom, hd]
+    | _, _, _, .fhcom_susp_refl _ _ _ _ _ _ heq => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, heq]
+    | _, _, _, .fhcom_susp_face _ _ _ _ _ _ hne hφ => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+    | _, _, _, .fhcom_trunc_refl _ _ _ _ _ _ heq => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, heq]
+    | _, _, _, .fhcom_trunc_face _ _ _ _ _ _ hne hφ => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+    | _, _, _, .fhcom_id_refl _ _ _ _ _ _ _ _ heq => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, heq]
+    | _, _, _, .fhcom_id_face _ _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+    | _, _, _, .fhcom_quot_refl _ _ _ _ _ _ _ heq => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, heq]
+    | _, _, _, .fhcom_quot_face _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepFhcom, Ty.isDiscreteHead, hne, hφ]
+    | _, _, _, .com_refl _ _ _ _ _ _ heq => by simp [stepFn, stepCom, heq]
+    | _, _, _, .com_face _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, hne, hφ]
+    | _, _, _, .com_ty_step hne hφ hty => by simp [stepFn, stepCom, hne, hφ, tyStep_sound_fn hty]
+    | _, _, _, .com_unit _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_bool_true _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepLeaf, hne, hφ]
+    | _, _, _, .com_bool_false _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepLeaf, hne, hφ]
+    | _, _, _, .com_bool_step hne hφ hs => by simp [stepFn, stepCom, tyStepFn, hne, hφ, step_sound_fn hs]
+    | _, _, _, .com_nat_zero _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepLeaf, hne, hφ]
+    | _, _, _, .com_nat_succ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepUnOp, hne, hφ]
+    | _, _, _, .com_nat_step hne hφ hs => by simp [stepFn, stepCom, tyStepFn, hne, hφ, step_sound_fn hs]
+    | _, _, _, .com_sum_inl _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepUnOp, hne, hφ]
+    | _, _, _, .com_sum_inr _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepUnOp, hne, hφ]
+    | _, _, _, .com_sum_step hne hφ hs => by simp [stepFn, stepCom, tyStepFn, hne, hφ, step_sound_fn hs]
+    | _, _, _, .com_list_nil _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepLeaf, hne, hφ]
+    | _, _, _, .com_list_cons _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, stepBinOp, hne, hφ]
+    | _, _, _, .com_list_step hne hφ hs => by simp [stepFn, stepCom, tyStepFn, hne, hφ, step_sound_fn hs]
+    | _, _, _, .com_pi _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_sigma _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_pathP _ _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_u _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_glue _ _ _ _ _ _ _ _ _ hne hφ hα => by simp [stepFn, stepCom, tyStepFn, hne, hφ, hα]
+    | _, _, _, .com_susp _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_trunc _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_id _ _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .com_quot _ _ _ _ _ _ _ hne hφ => by simp [stepFn, stepCom, tyStepFn, hne, hφ]
+    | _, _, _, .emptyRec_step hs => by simp [stepFn, step_sound_fn hs]
+    | _, _, _, .boolRec_step hs => by simp [stepFn, stepBoolRec, step_sound_fn hs]
+    | _, _, _, .natRec_step hs => by simp [stepFn, stepNatRec, step_sound_fn hs]
+    | _, _, _, .sumRec_step hs => by simp [stepFn, stepSumRec, step_sound_fn hs]
+    | _, _, _, .listRec_step hs => by simp [stepFn, stepListRec, step_sound_fn hs]
+    | _, _, _, .s1Rec_step hs => by simp [stepFn, stepS1Rec, step_sound_fn hs]
+    | _, _, _, .suspRec_step hs => by simp [stepFn, stepSuspRec, step_sound_fn hs]
+    | _, _, _, .coeSusp_step hne hs => by simp [stepFn, stepCoe1, hne, step_sound_fn hs]
+    | _, _, _, .truncRec_step hs => by simp [stepFn, stepTruncRec, step_sound_fn hs]
+    | _, _, _, .coeTrunc_step hne hs => by simp [stepFn, stepCoe1, hne, step_sound_fn hs]
+    | _, _, _, .idRec_step hs => by simp [stepFn, stepIdRec, step_sound_fn hs]
+    | _, _, _, .coeId_step hne hs => by simp [stepFn, stepCoeId, hne, step_sound_fn hs]
+    | _, _, _, .quotRec_step hs => by simp [stepFn, stepQuotRec, step_sound_fn hs]
+    | _, _, _, .coeQuot_step hne hs => by simp [stepFn, stepCoeQuot, hne, step_sound_fn hs]
+    | _, _, _, .app_step hs => by simp [stepFn, stepBinOp, step_sound_fn hs]
+    | _, _, _, .fst_step hs => by simp [stepFn, stepUnOp, step_sound_fn hs]
+    | _, _, _, .snd_step hs => by simp [stepFn, stepUnOp, step_sound_fn hs]
+    | _, _, _, .papp_step hs => by simp [stepFn, stepDim1, step_sound_fn hs]
+
+  theorem tyStep_sound_fn {S : Sig} :
+      ∀ {d : Nat} {A A' : Ty d 0}, TyStep S A A' → tyStepFn S A = some A'
+    | _, _, _, .el_cEmpty _ => by simp [tyStepFn, tyStepEl, stepFn, stepLeaf]
+    | _, _, _, .el_cUnit _ => by simp [tyStepFn, tyStepEl, stepFn, stepLeaf]
+    | _, _, _, .el_cBool _ => by simp [tyStepFn, tyStepEl, stepFn, stepLeaf]
+    | _, _, _, .el_cNat _ => by simp [tyStepFn, tyStepEl, stepFn, stepLeaf]
+    | _, _, _, .el_cU _ _ => by simp [tyStepFn, tyStepEl, stepFn, stepLeaf]
+    | _, _, _, .el_cSum _ _ => by simp [tyStepFn, tyStepEl, stepFn, stepBinOp]
+    | _, _, _, .el_cPi _ _ => by simp [tyStepFn, tyStepEl, stepFn]
+    | _, _, _, .el_cSigma _ _ => by simp [tyStepFn, tyStepEl, stepFn]
+    | _, _, _, .el_cPathP _ _ _ => by simp [tyStepFn, tyStepEl, stepFn]
+    | _, _, _, .el_cGlue _ _ _ _ hφ => by simp [tyStepFn, tyStepEl, stepFn, hφ]
+    | _, _, _, .el_cList _ => by simp [tyStepFn, tyStepEl, stepFn, stepUnOp]
+    | _, _, _, .el_cS1 _ => by simp [tyStepFn, tyStepEl, stepFn, stepLeaf]
+    | _, _, _, .el_cSusp _ => by simp [tyStepFn, tyStepEl, stepFn, stepUnOp]
+    | _, _, _, .el_cTrunc _ => by simp [tyStepFn, tyStepEl, stepFn, stepUnOp]
+    | _, _, _, .el_cId _ _ _ => by simp [tyStepFn, tyStepEl, stepFn]
+    | _, _, _, .el_cQuot _ _ => by simp [tyStepFn, tyStepEl, stepFn]
+    | _, _, _, .el_lift _ => by simp [tyStepFn, tyStepEl, stepFn, stepUnOp]
+    | _, _, _, .el_step hs => by simp [tyStepFn, tyStepEl, step_sound_fn hs]
+    | _, _, _, .glue_face _ _ _ _ hφ => by simp [tyStepFn, hφ]
+end
+
+theorem step_det {S : Sig} {d : Nat} {t t1 t2 : Tm d 0}
+    (h1 : Step S t t1) (h2 : Step S t t2) : t1 = t2 :=
+  Option.some.inj ((step_sound_fn h1).symm.trans (step_sound_fn h2))
+
+theorem tyStep_det {S : Sig} {d : Nat} {A A1 A2 : Ty d 0}
+    (h1 : TyStep S A A1) (h2 : TyStep S A A2) : A1 = A2 :=
+  Option.some.inj ((tyStep_sound_fn h1).symm.trans (tyStep_sound_fn h2))
+
+private theorem not_step_of_fn_none {S : Sig} {d : Nat} {t : Tm d 0}
+    (h : stepFn S t = none) (w : Tm d 0) : ¬ Step S t w :=
+  fun hs => by rw [step_sound_fn hs] at h; cases h
+
+private theorem not_tyStep_of_fn_none {S : Sig} {d : Nat} {A : Ty d 0}
+    (h : tyStepFn S A = none) (W : Ty d 0) : ¬ TyStep S A W :=
+  fun hs => by rw [tyStep_sound_fn hs] at h; cases h
+
+theorem not_step_tt {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .tt w := not_step_of_fn_none (by simp [stepFn, stepLeaf]) w
+theorem not_step_true {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .true w := not_step_of_fn_none (by simp [stepFn, stepLeaf]) w
+theorem not_step_false {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .false w := not_step_of_fn_none (by simp [stepFn, stepLeaf]) w
+theorem not_step_zero {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .zero w := not_step_of_fn_none (by simp [stepFn, stepLeaf]) w
+theorem not_step_succ {S : Sig} {d : Nat} {t : Tm d 0} (w : Tm d 0) : ¬ Step S (.succ t) w := not_step_of_fn_none (by simp [stepFn, stepUnOp]) w
+theorem not_step_inl {S : Sig} {d : Nat} {a : Tm d 0} (w : Tm d 0) : ¬ Step S (.inl a) w := not_step_of_fn_none (by simp [stepFn, stepUnOp]) w
+theorem not_step_inr {S : Sig} {d : Nat} {b : Tm d 0} (w : Tm d 0) : ¬ Step S (.inr b) w := not_step_of_fn_none (by simp [stepFn, stepUnOp]) w
+theorem not_step_nil {S : Sig} {d : Nat} (w : Tm d 0) : ¬ Step S .nil w := not_step_of_fn_none (by simp [stepFn, stepLeaf]) w
+theorem not_step_cons {S : Sig} {d : Nat} {h t : Tm d 0} (w : Tm d 0) : ¬ Step S (.cons h t) w := not_step_of_fn_none (by simp [stepFn, stepBinOp]) w
 theorem not_step_lam {S : Sig} {d : Nat} {A : Ty d 0} {t : Tm d 1} (w : Tm d 0) :
-    ¬ Step S (.lam A t) w := by intro h; cases h
+    ¬ Step S (.lam A t) w := not_step_of_fn_none (by simp [stepFn]) w
 theorem not_step_pair {S : Sig} {d : Nat} {a b : Tm d 0} (w : Tm d 0) :
-    ¬ Step S (.pair a b) w := by intro h; cases h
+    ¬ Step S (.pair a b) w := not_step_of_fn_none (by simp [stepFn, stepBinOp]) w
 theorem not_step_plam {S : Sig} {d : Nat} {t : Tm (d + 1) 0} (w : Tm d 0) :
-    ¬ Step S (.plam t) w := by intro h; cases h
+    ¬ Step S (.plam t) w := not_step_of_fn_none (by simp [stepFn]) w
 theorem not_step_glueTm {S : Sig} {d : Nat} {φ : Cof d} {T : Ty d 0} {e : Tm d 0} {B : Ty d 0}
     {t a : Tm d 0} (hφ : cofEvalId φ = false) (w : Tm d 0) :
-    ¬ Step S (.glueTm φ T e B t a) w := by
-  intro h; cases h with
-  | glueTm_face _ _ _ _ _ _ h' => rw [hφ] at h'; cases h'
+    ¬ Step S (.glueTm φ T e B t a) w :=
+  not_step_of_fn_none (by simp [stepFn, hφ]) w
 
-theorem not_tyStep_empty {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .empty W := by intro h; cases h
-theorem not_tyStep_unit {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .unit W := by intro h; cases h
-theorem not_tyStep_bool {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .bool W := by intro h; cases h
-theorem not_tyStep_nat {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .nat W := by intro h; cases h
-theorem not_tyStep_u {S : Sig} {d : Nat} {l : Lvl} (W : Ty d 0) : ¬ TyStep S (.u l) W := by intro h; cases h
-theorem not_tyStep_sum {S : Sig} {d : Nat} {A B : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.sum A B) W := by intro h; cases h
-theorem not_step_base {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .base v := by intro h; cases h
-theorem not_step_loop_var {S : Sig} {d : Nat} {i : Fin d} (v : Tm d 0) : ¬ Step S (.loop (.var i)) v := by intro h; cases h
+theorem not_tyStep_empty {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .empty W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_unit {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .unit W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_bool {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .bool W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_nat {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S .nat W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_u {S : Sig} {d : Nat} {l : Lvl} (W : Ty d 0) : ¬ TyStep S (.u l) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_sum {S : Sig} {d : Nat} {A B : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.sum A B) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_step_base {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .base v := not_step_of_fn_none (by simp [stepFn, stepLeaf]) v
+theorem not_step_loop_var {S : Sig} {d : Nat} {i : Fin d} (v : Tm d 0) : ¬ Step S (.loop (.var i)) v := not_step_of_fn_none (by simp [stepFn, stepLoop]) v
 theorem not_step_com_s1 {S : Sig} {d : Nat} {r r' : Dim d} {φ : Cof d}
     {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) (v : Tm d 0) :
-    ¬ Step S (.com .s1 r r' φ t a) v := by
-  intro h; cases h with
-  | com_refl _ _ _ _ _ _ heq => exact hne heq
-  | com_face _ _ _ _ _ _ _ ht => rw [hφ] at ht; cases ht
-  | com_ty_step _ _ hty => cases hty
-theorem not_tyStep_list {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.list A) W := by intro h; cases h
-theorem not_tyStep_s1 {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S (d := d) .s1 W := by intro h; cases h
-theorem not_tyStep_susp {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.susp A) W := by intro h; cases h
-theorem not_step_north {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .north v := by intro h; cases h
-theorem not_step_south {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .south v := by intro h; cases h
+    ¬ Step S (.com .s1 r r' φ t a) v :=
+  not_step_of_fn_none (stepFn_com_s1_none hne hφ) v
+theorem not_tyStep_list {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.list A) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_s1 {S : Sig} {d : Nat} (W : Ty d 0) : ¬ TyStep S (d := d) .s1 W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_susp {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.susp A) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_step_north {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .north v := not_step_of_fn_none (by simp [stepFn, stepLeaf]) v
+theorem not_step_south {S : Sig} {d : Nat} (v : Tm d 0) : ¬ Step S (d := d) .south v := not_step_of_fn_none (by simp [stepFn, stepLeaf]) v
 theorem not_step_merid_var {S : Sig} {d : Nat} {a : Tm d 0} {i : Fin d} (v : Tm d 0) :
-    ¬ Step S (.merid a (.var i)) v := by intro h; cases h
+    ¬ Step S (.merid a (.var i)) v := not_step_of_fn_none (by simp [stepFn, stepDim1]) v
 theorem not_step_fhcom_susp {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ : Cof d}
     {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) (v : Tm d 0) :
-    ¬ Step S (.fhcom (.susp A) r r' φ t a) v := by
-  intro h; cases h with
-  | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-  | fhcom_susp_refl _ _ _ _ _ _ heq => exact hne heq
-  | fhcom_susp_face _ _ _ _ _ _ _ ht => rw [hφ] at ht; cases ht
-theorem not_tyStep_trunc {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.trunc A) W := by intro h; cases h
-theorem not_step_inTrunc {S : Sig} {d : Nat} {a : Tm d 0} (v : Tm d 0) : ¬ Step S (.inTrunc a) v := by intro h; cases h
+    ¬ Step S (.fhcom (.susp A) r r' φ t a) v :=
+  not_step_of_fn_none (stepFn_fhcom_susp_none hne hφ) v
+theorem not_tyStep_trunc {S : Sig} {d : Nat} {A : Ty d 0} (W : Ty d 0) : ¬ TyStep S (.trunc A) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_step_inTrunc {S : Sig} {d : Nat} {a : Tm d 0} (v : Tm d 0) : ¬ Step S (.inTrunc a) v := not_step_of_fn_none (by simp [stepFn, stepUnOp]) v
 theorem not_step_squash_var {S : Sig} {d : Nat} {x y : Tm d 0} {i : Fin d} (v : Tm d 0) :
-    ¬ Step S (.squash x y (.var i)) v := by intro h; cases h
+    ¬ Step S (.squash x y (.var i)) v := not_step_of_fn_none (by simp [stepFn, stepSquash]) v
 theorem not_step_fhcom_trunc {S : Sig} {d : Nat} {A : Ty d 0} {r r' : Dim d} {φ : Cof d}
     {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) (v : Tm d 0) :
-    ¬ Step S (.fhcom (.trunc A) r r' φ t a) v := by
-  intro h; cases h with
-  | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-  | fhcom_trunc_refl _ _ _ _ _ _ heq => exact hne heq
-  | fhcom_trunc_face _ _ _ _ _ _ _ ht => rw [hφ] at ht; cases ht
+    ¬ Step S (.fhcom (.trunc A) r r' φ t a) v :=
+  not_step_of_fn_none (stepFn_fhcom_trunc_none hne hφ) v
 theorem not_tyStep_id {S : Sig} {d : Nat} {A : Ty d 0} {a0 a1 : Tm d 0} (W : Ty d 0) :
-    ¬ TyStep S (.id A a0 a1) W := by intro h; cases h
+    ¬ TyStep S (.id A a0 a1) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
 theorem not_step_idIn {S : Sig} {d : Nat} {φ : Cof d} {p : Tm d 0} (v : Tm d 0) :
-    ¬ Step S (.idIn φ p) v := by intro h; cases h
+    ¬ Step S (.idIn φ p) v := not_step_of_fn_none (by simp [stepFn]) v
 theorem not_step_fhcom_id {S : Sig} {d : Nat} {A : Ty d 0} {a0 a1 : Tm d 0} {r r' : Dim d} {φ : Cof d}
     {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) (v : Tm d 0) :
-    ¬ Step S (.fhcom (.id A a0 a1) r r' φ t a) v := by
-  intro h; cases h with
-  | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-  | fhcom_id_refl _ _ _ _ _ _ _ _ heq => exact hne heq
-  | fhcom_id_face _ _ _ _ _ _ _ _ _ ht => rw [hφ] at ht; cases ht
-theorem not_tyStep_pi {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.pi A B) W := by intro h; cases h
-theorem not_tyStep_sigma {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.sigma A B) W := by intro h; cases h
+    ¬ Step S (.fhcom (.id A a0 a1) r r' φ t a) v :=
+  not_step_of_fn_none (stepFn_fhcom_id_none hne hφ) v
+theorem not_tyStep_quot {S : Sig} {d : Nat} {A : Ty d 0} {R : Ty d 2} (W : Ty d 0) :
+    ¬ TyStep S (.quot A R) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_step_quotIn {S : Sig} {d : Nat} {a : Tm d 0} (v : Tm d 0) :
+    ¬ Step S (.quotIn a) v := not_step_of_fn_none (by simp [stepFn, stepUnOp]) v
+theorem not_step_quotEq_var {S : Sig} {d : Nat} {a0 a1 rel : Tm d 0} {i : Fin d} (v : Tm d 0) :
+    ¬ Step S (.quotEq a0 a1 rel (.var i)) v := not_step_of_fn_none (by simp [stepFn, stepQuotEq]) v
+theorem not_step_quotTrunc_var {S : Sig} {d : Nat} {x y p q : Tm d 0} {i j : Fin d} (v : Tm d 0) :
+    ¬ Step S (.quotTrunc x y p q (.var i) (.var j)) v := not_step_of_fn_none (by simp [stepFn, stepQuotTrunc]) v
+theorem not_step_fhcom_quot {S : Sig} {d : Nat} {A : Ty d 0} {R : Ty d 2} {r r' : Dim d} {φ : Cof d}
+    {t : Tm (d + 1) 0} {a : Tm d 0} (hne : r ≠ r') (hφ : cofEvalId φ = false) (v : Tm d 0) :
+    ¬ Step S (.fhcom (.quot A R) r r' φ t a) v :=
+  not_step_of_fn_none (stepFn_fhcom_quot_none hne hφ) v
+theorem not_tyStep_pi {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.pi A B) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
+theorem not_tyStep_sigma {S : Sig} {d : Nat} {A : Ty d 0} {B : Ty d 1} (W : Ty d 0) : ¬ TyStep S (.sigma A B) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
 theorem not_tyStep_pathP {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {a0 a1 : Tm d 0} (W : Ty d 0) :
-    ¬ TyStep S (.pathP A a0 a1) W := by intro h; cases h
+    ¬ TyStep S (.pathP A a0 a1) W := not_tyStep_of_fn_none (by simp [tyStepFn]) W
 theorem not_tyStep_glue {S : Sig} {d : Nat} {φ : Cof d} {T : Ty d 0} {e : Tm d 0} {B : Ty d 0}
-    (hφ : cofEvalId φ = false) (W : Ty d 0) : ¬ TyStep S (.glue φ T e B) W := by
-  intro h; cases h with
-  | glue_face _ _ _ _ h' => rw [hφ] at h'; cases h'
-
-set_option maxHeartbeats 600000 in
-mutual
-  theorem step_det {S : Sig} :
-      ∀ {d : Nat} {t t1 t2 : Tm d 0}, Step S t t1 → Step S t t2 → t1 = t2
-    | _, _, _, _, .const_def hlu1 _, h2 => by
-        cases h2 with
-        | const_def hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq; rfl
-        | const_opaque hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq
-    | _, _, _, _, .const_opaque hlu1 _, h2 => by
-        cases h2 with
-        | const_def hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq
-        | const_opaque hlu2 _ => rw [hlu1] at hlu2; injection hlu2 with heq; cases heq; rfl
-    | _, _, _, _, .ann _ _, h2 => by cases h2; rfl
-    | _, _, _, _, .boolRec_true _ _ _, h2 => by cases h2 with | boolRec_true => rfl | boolRec_step h => cases h
-    | _, _, _, _, .boolRec_false _ _ _, h2 => by cases h2 with | boolRec_false => rfl | boolRec_step h => cases h
-    | _, _, _, _, .natLit_zero, h2 => by cases h2; rfl
-    | _, _, _, _, .natLit_succ _, h2 => by cases h2; rfl
-    | _, _, _, _, .natRec_zero _ _ _, h2 => by cases h2 with | natRec_zero => rfl | natRec_step h => cases h
-    | _, _, _, _, .natRec_succ _ _ _ _, h2 => by cases h2 with | natRec_succ => rfl | natRec_step h => cases h
-    | _, _, _, _, .sumRec_inl _ _ _ _, h2 => by cases h2 with | sumRec_inl => rfl | sumRec_step h => cases h
-    | _, _, _, _, .sumRec_inr _ _ _ _, h2 => by cases h2 with | sumRec_inr => rfl | sumRec_step h => cases h
-    | _, _, _, _, .listRec_nil _ _ _, h2 => by cases h2 with | listRec_nil => rfl | listRec_step h => cases h
-    | _, _, _, _, .listRec_cons _ _ _ _ _, h2 => by cases h2 with | listRec_cons => rfl | listRec_step h => cases h
-    | _, _, _, _, .loop_zero, h2 => by cases h2; rfl
-    | _, _, _, _, .loop_one, h2 => by cases h2; rfl
-    | _, _, _, _, .s1Rec_base _ _ _, h2 => by cases h2 with | s1Rec_base => rfl | s1Rec_step h => cases h
-    | _, _, _, _, .s1Rec_loop _ _ _ _, h2 => by cases h2 with | s1Rec_loop => rfl | s1Rec_step h => cases h
-    | _, _, _, _, .s1Rec_com _ _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | s1Rec_com => rfl
-        | s1Rec_step h => exact absurd h (not_step_com_s1 hne hφ _)
-    | _, _, _, _, .merid_zero _, h2 => by cases h2; rfl
-    | _, _, _, _, .merid_one _, h2 => by cases h2; rfl
-    | _, _, _, _, .suspRec_north _ _ _ _, h2 => by cases h2 with | suspRec_north => rfl | suspRec_step h => cases h
-    | _, _, _, _, .suspRec_south _ _ _ _, h2 => by cases h2 with | suspRec_south => rfl | suspRec_step h => cases h
-    | _, _, _, _, .suspRec_merid _ _ _ _ _ _, h2 => by cases h2 with | suspRec_merid => rfl | suspRec_step h => cases h
-    | _, _, _, _, .suspRec_fhcom _ _ _ _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | suspRec_fhcom => rfl
-        | suspRec_step h => exact absurd h (not_step_fhcom_susp hne hφ _)
-    | _, _, _, _, .coeSusp_refl _ _ _ _ heq, h2 => by
-        cases h2 with
-        | coeSusp_refl => rfl
-        | coeSusp_north _ _ _ hne => exact absurd heq hne
-        | coeSusp_south _ _ _ hne => exact absurd heq hne
-        | coeSusp_merid _ _ _ _ _ hne => exact absurd heq hne
-        | coeSusp_fhcom _ _ _ _ _ _ _ _ _ hne _ _ => exact absurd heq hne
-        | coeSusp_step hne _ => exact absurd heq hne
-    | _, _, _, _, .coeSusp_north _ _ _ hne, h2 => by
-        cases h2 with
-        | coeSusp_refl _ _ _ _ heq => exact absurd heq hne
-        | coeSusp_north => rfl
-        | coeSusp_step _ h => cases h
-    | _, _, _, _, .coeSusp_south _ _ _ hne, h2 => by
-        cases h2 with
-        | coeSusp_refl _ _ _ _ heq => exact absurd heq hne
-        | coeSusp_south => rfl
-        | coeSusp_step _ h => cases h
-    | _, _, _, _, .coeSusp_merid _ _ _ _ _ hne, h2 => by
-        cases h2 with
-        | coeSusp_refl _ _ _ _ heq => exact absurd heq hne
-        | coeSusp_merid => rfl
-        | coeSusp_step _ h => cases h
-    | _, _, _, _, .coeSusp_fhcom _ _ _ _ _ _ _ _ _ hne hs hψ, h2 => by
-        cases h2 with
-        | coeSusp_refl _ _ _ _ heq => exact absurd heq hne
-        | coeSusp_fhcom => rfl
-        | coeSusp_step _ h => exact absurd h (not_step_fhcom_susp hs hψ _)
-    | _, _, _, _, .squash_zero _ _, h2 => by cases h2; rfl
-    | _, _, _, _, .squash_one _ _, h2 => by cases h2; rfl
-    | _, _, _, _, .truncRec_inTrunc _ _ _ _, h2 => by cases h2 with | truncRec_inTrunc => rfl | truncRec_step h => cases h
-    | _, _, _, _, .truncRec_squash _ _ _ _ _ _, h2 => by cases h2 with | truncRec_squash => rfl | truncRec_step h => cases h
-    | _, _, _, _, .truncRec_fhcom _ _ _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | truncRec_fhcom => rfl
-        | truncRec_step h => exact absurd h (not_step_fhcom_trunc hne hφ _)
-    | _, _, _, _, .coeTrunc_refl _ _ _ _ heq, h2 => by
-        cases h2 with
-        | coeTrunc_refl => rfl
-        | coeTrunc_inTrunc _ _ _ _ hne => exact absurd heq hne
-        | coeTrunc_squash _ _ _ _ _ _ hne => exact absurd heq hne
-        | coeTrunc_fhcom _ _ _ _ _ _ _ _ _ hne _ _ => exact absurd heq hne
-        | coeTrunc_step hne _ => exact absurd heq hne
-    | _, _, _, _, .coeTrunc_inTrunc _ _ _ _ hne, h2 => by
-        cases h2 with
-        | coeTrunc_refl _ _ _ _ heq => exact absurd heq hne
-        | coeTrunc_inTrunc => rfl
-        | coeTrunc_step _ h => cases h
-    | _, _, _, _, .coeTrunc_squash _ _ _ _ _ _ hne, h2 => by
-        cases h2 with
-        | coeTrunc_refl _ _ _ _ heq => exact absurd heq hne
-        | coeTrunc_squash => rfl
-        | coeTrunc_step _ h => cases h
-    | _, _, _, _, .coeTrunc_fhcom _ _ _ _ _ _ _ _ _ hne hs hψ, h2 => by
-        cases h2 with
-        | coeTrunc_refl _ _ _ _ heq => exact absurd heq hne
-        | coeTrunc_fhcom => rfl
-        | coeTrunc_step _ h => exact absurd h (not_step_fhcom_trunc hs hψ _)
-    | _, _, _, _, .idRec_idIn _ _ _ _ _ _, h2 => by
-        cases h2 with
-        | idRec_idIn => rfl
-        | idRec_step h => cases h
-    | _, _, _, _, .idRec_fhcom _ _ _ _ _ _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | idRec_fhcom => rfl
-        | idRec_step h => exact absurd h (not_step_fhcom_id hne hφ _)
-    | _, _, _, _, .coeId_refl _ _ _ _ _ _ heq, h2 => by
-        cases h2 with
-        | coeId_refl => rfl
-        | coeId_idIn _ _ _ _ _ _ _ hne => exact absurd heq hne
-        | coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne _ _ => exact absurd heq hne
-        | coeId_step hne _ => exact absurd heq hne
-    | _, _, _, _, .coeId_idIn _ _ _ _ _ _ _ hne, h2 => by
-        cases h2 with
-        | coeId_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | coeId_idIn => rfl
-        | coeId_step _ h => cases h
-    | _, _, _, _, .coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne hs hψ, h2 => by
-        cases h2 with
-        | coeId_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | coeId_fhcom => rfl
-        | coeId_step _ h => exact absurd h (not_step_fhcom_id hs hψ _)
-    | _, _, _, _, .app_lam _ _ _, h2 => by cases h2 with | app_lam => rfl | app_step h => cases h
-    | _, _, _, _, .fst_pair _ _, h2 => by cases h2 with | fst_pair => rfl | fst_step h => cases h
-    | _, _, _, _, .snd_pair _ _, h2 => by cases h2 with | snd_pair => rfl | snd_step h => cases h
-    | _, _, _, _, .papp_plam _ _, h2 => by cases h2 with | papp_plam => rfl | papp_step h => cases h
-    | _, _, _, _, .split_l _ _ _ _ hφ, h2 => by
-        cases h2 with
-        | split_l => rfl
-        | split_r _ _ _ _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-    | _, _, _, _, .split_r _ _ _ _ hφ _, h2 => by
-        cases h2 with
-        | split_l _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | split_r => rfl
-    | _, _, _, _, .cGlue_face _ _ _ _ _, h2 => by cases h2; rfl
-    | _, _, _, _, .glueTm_face _ _ _ _ _ _ _, h2 => by cases h2; rfl
-    | _, _, _, _, .unglue_face _ _ _ _ hφ, h2 => by
-        cases h2 with
-        | unglue_face => rfl
-        | unglue_beta _ _ _ _ _ _ _ _ _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-        | unglue_step hφ' _ => rw [hφ] at hφ'; cases hφ'
-    | _, _, _, _, .unglue_beta _ _ _ _ _ _ _ _ _ hφ hφ', h2 => by
-        cases h2 with
-        | unglue_face _ _ _ _ h1 => rw [hφ] at h1; cases h1
-        | unglue_beta => rfl
-        | unglue_step _ hs => exact absurd hs (not_step_glueTm hφ' _)
-    | _, _, _, _, .unglue_step hφ hs1, h2 => by
-        cases h2 with
-        | unglue_face _ _ _ _ h1 => rw [hφ] at h1; cases h1
-        | unglue_beta _ _ _ _ _ _ _ _ _ _ hφ' => exact absurd hs1 (not_step_glueTm hφ' _)
-        | unglue_step _ hs2 => exact congrArg _ (step_det hs1 hs2)
-    | _, _, _, _, .fhcom_to_com _ _ _ _ _ _ hd, h2 => by
-        cases h2 with
-        | fhcom_to_com => rfl
-        | fhcom_susp_refl => cases hd
-        | fhcom_susp_face => cases hd
-        | fhcom_trunc_refl => cases hd
-        | fhcom_trunc_face => cases hd
-        | fhcom_id_refl => cases hd
-        | fhcom_id_face => cases hd
-    | _, _, _, _, .fhcom_susp_refl _ _ _ _ _ _ heq, h2 => by
-        cases h2 with
-        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-        | fhcom_susp_refl => rfl
-        | fhcom_susp_face _ _ _ _ _ _ hne _ => exact absurd heq hne
-    | _, _, _, _, .fhcom_susp_face _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-        | fhcom_susp_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | fhcom_susp_face => rfl
-    | _, _, _, _, .fhcom_trunc_refl _ _ _ _ _ _ heq, h2 => by
-        cases h2 with
-        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-        | fhcom_trunc_refl => rfl
-        | fhcom_trunc_face _ _ _ _ _ _ hne _ => exact absurd heq hne
-    | _, _, _, _, .fhcom_trunc_face _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-        | fhcom_trunc_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | fhcom_trunc_face => rfl
-    | _, _, _, _, .fhcom_id_refl _ _ _ _ _ _ _ _ heq, h2 => by
-        cases h2 with
-        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-        | fhcom_id_refl => rfl
-        | fhcom_id_face _ _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-    | _, _, _, _, .fhcom_id_face _ _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | fhcom_to_com _ _ _ _ _ _ hd => cases hd
-        | fhcom_id_refl _ _ _ _ _ _ _ _ heq => exact absurd heq hne
-        | fhcom_id_face => rfl
-    | _, _, _, _, .com_refl _ _ _ _ _ _ heq, h2 => by
-        cases h2 with
-        | com_refl => rfl
-        | com_face _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_ty_step hne _ _ => exact absurd heq hne
-        | com_unit _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_bool_true _ _ _ _ hne _ => exact absurd heq hne
-        | com_bool_false _ _ _ _ hne _ => exact absurd heq hne
-        | com_bool_step hne _ _ => exact absurd heq hne
-        | com_nat_zero _ _ _ _ hne _ => exact absurd heq hne
-        | com_nat_succ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_nat_step hne _ _ => exact absurd heq hne
-        | com_sum_inl _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_sum_inr _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_sum_step hne _ _ => exact absurd heq hne
-        | com_list_nil _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_list_cons _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_list_step hne _ _ => exact absurd heq hne
-        | com_pi _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_sigma _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_pathP _ _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_u _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_glue _ _ _ _ _ _ _ _ _ hne _ _ => exact absurd heq hne
-        | com_susp _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_trunc _ _ _ _ _ _ hne _ => exact absurd heq hne
-        | com_id _ _ _ _ _ _ _ _ hne _ => exact absurd heq hne
-    | _, _, _, _, .com_face _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face => rfl
-        | com_ty_step _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-        | com_unit _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_bool_true _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_bool_false _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_bool_step _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-        | com_nat_zero _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_nat_succ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_nat_step _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-        | com_sum_inl _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_sum_inr _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_sum_step _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-        | com_list_nil _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_list_cons _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_list_step _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-        | com_pi _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_sigma _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_pathP _ _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_u _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_glue _ _ _ _ _ _ _ _ _ _ hφ' _ => rw [hφ] at hφ'; cases hφ'
-        | com_susp _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_trunc _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_id _ _ _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-    | _, _, _, _, .com_ty_step hne hφ hty1, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty2 => rw [tyStep_det hty1 hty2]
-        | com_unit => cases hty1
-        | com_bool_true => cases hty1
-        | com_bool_false => cases hty1
-        | com_bool_step => cases hty1
-        | com_nat_zero => cases hty1
-        | com_nat_succ => cases hty1
-        | com_nat_step => cases hty1
-        | com_sum_inl => cases hty1
-        | com_sum_inr => cases hty1
-        | com_sum_step => cases hty1
-        | com_list_nil => cases hty1
-        | com_list_cons => cases hty1
-        | com_list_step => cases hty1
-        | com_pi => cases hty1
-        | com_sigma => cases hty1
-        | com_pathP => cases hty1
-        | com_u => cases hty1
-        | com_glue _ _ _ _ _ _ _ _ _ _ _ hα => exact absurd hty1 (not_tyStep_glue hα _)
-        | com_susp => cases hty1
-        | com_trunc => cases hty1
-        | com_id => cases hty1
-    | _, _, _, _, .com_unit _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_unit => rfl
-    | _, _, _, _, .com_bool_true _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_bool_true => rfl
-        | com_bool_step _ _ hs => cases hs
-    | _, _, _, _, .com_bool_false _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_bool_false => rfl
-        | com_bool_step _ _ hs => cases hs
-    | _, _, _, _, .com_bool_step hne hφ hs1, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_bool_true => cases hs1
-        | com_bool_false => cases hs1
-        | com_bool_step _ _ hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .com_nat_zero _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_nat_zero => rfl
-        | com_nat_step _ _ hs => cases hs
-    | _, _, _, _, .com_nat_succ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_nat_succ => rfl
-        | com_nat_step _ _ hs => cases hs
-    | _, _, _, _, .com_nat_step hne hφ hs1, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_nat_zero => cases hs1
-        | com_nat_succ => cases hs1
-        | com_nat_step _ _ hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .com_sum_inl _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_sum_inl => rfl
-        | com_sum_step _ _ hs => cases hs
-    | _, _, _, _, .com_sum_inr _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_sum_inr => rfl
-        | com_sum_step _ _ hs => cases hs
-    | _, _, _, _, .com_sum_step hne hφ hs1, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_sum_inl => cases hs1
-        | com_sum_inr => cases hs1
-        | com_sum_step _ _ hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .com_list_nil _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_list_nil => rfl
-        | com_list_step _ _ hs => cases hs
-    | _, _, _, _, .com_list_cons _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_list_cons => rfl
-        | com_list_step _ _ hs => cases hs
-    | _, _, _, _, .com_list_step hne hφ hs1, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_list_nil => cases hs1
-        | com_list_cons => cases hs1
-        | com_list_step _ _ hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .com_pi _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_pi => rfl
-    | _, _, _, _, .com_sigma _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_sigma => rfl
-    | _, _, _, _, .com_pathP _ _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_pathP => rfl
-    | _, _, _, _, .com_u _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_u => rfl
-    | _, _, _, _, .com_glue _ _ _ _ _ _ _ _ _ hne hφ hα, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => exact absurd hty (not_tyStep_glue hα _)
-        | com_glue => rfl
-    | _, _, _, _, .com_susp _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_susp => rfl
-    | _, _, _, _, .com_trunc _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_trunc => rfl
-    | _, _, _, _, .com_id _ _ _ _ _ _ _ _ hne hφ, h2 => by
-        cases h2 with
-        | com_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | com_face _ _ _ _ _ _ _ hφ' => rw [hφ] at hφ'; cases hφ'
-        | com_ty_step _ _ hty => cases hty
-        | com_id => rfl
-    | _, _, _, _, .emptyRec_step hs1, h2 => by
-        cases h2 with | emptyRec_step hs2 => exact congrArg _ (step_det hs1 hs2)
-    | _, _, _, _, .boolRec_step hs1, h2 => by
-        cases h2 with
-        | boolRec_true => cases hs1
-        | boolRec_false => cases hs1
-        | boolRec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .natRec_step hs1, h2 => by
-        cases h2 with
-        | natRec_zero => cases hs1
-        | natRec_succ => cases hs1
-        | natRec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .sumRec_step hs1, h2 => by
-        cases h2 with
-        | sumRec_inl => cases hs1
-        | sumRec_inr => cases hs1
-        | sumRec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .listRec_step hs1, h2 => by
-        cases h2 with
-        | listRec_nil => cases hs1
-        | listRec_cons => cases hs1
-        | listRec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .s1Rec_step hs1, h2 => by
-        cases h2 with
-        | s1Rec_base => cases hs1
-        | s1Rec_loop => cases hs1
-        | s1Rec_com _ _ _ _ _ _ _ _ hne hφ => exact absurd hs1 (not_step_com_s1 hne hφ _)
-        | s1Rec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .suspRec_step hs1, h2 => by
-        cases h2 with
-        | suspRec_north => cases hs1
-        | suspRec_south => cases hs1
-        | suspRec_merid => cases hs1
-        | suspRec_fhcom _ _ _ _ _ _ _ _ _ _ hne hφ => exact absurd hs1 (not_step_fhcom_susp hne hφ _)
-        | suspRec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .coeSusp_step hne hs1, h2 => by
-        cases h2 with
-        | coeSusp_refl _ _ _ _ heq => exact absurd heq hne
-        | coeSusp_north => cases hs1
-        | coeSusp_south => cases hs1
-        | coeSusp_merid => cases hs1
-        | coeSusp_fhcom _ _ _ _ _ _ _ _ _ _ hs hψ => exact absurd hs1 (not_step_fhcom_susp hs hψ _)
-        | coeSusp_step _ hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .truncRec_step hs1, h2 => by
-        cases h2 with
-        | truncRec_inTrunc => cases hs1
-        | truncRec_squash => cases hs1
-        | truncRec_fhcom _ _ _ _ _ _ _ _ _ hne hφ => exact absurd hs1 (not_step_fhcom_trunc hne hφ _)
-        | truncRec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .coeTrunc_step hne hs1, h2 => by
-        cases h2 with
-        | coeTrunc_refl _ _ _ _ heq => exact absurd heq hne
-        | coeTrunc_inTrunc => cases hs1
-        | coeTrunc_squash => cases hs1
-        | coeTrunc_fhcom _ _ _ _ _ _ _ _ _ _ hs hψ => exact absurd hs1 (not_step_fhcom_trunc hs hψ _)
-        | coeTrunc_step _ hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .idRec_step hs1, h2 => by
-        cases h2 with
-        | idRec_idIn => cases hs1
-        | idRec_fhcom _ _ _ _ _ _ _ _ _ _ _ _ hne hφ => exact absurd hs1 (not_step_fhcom_id hne hφ _)
-        | idRec_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .coeId_step hne hs1, h2 => by
-        cases h2 with
-        | coeId_refl _ _ _ _ _ _ heq => exact absurd heq hne
-        | coeId_idIn => cases hs1
-        | coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hψ => exact absurd hs1 (not_step_fhcom_id hs hψ _)
-        | coeId_step _ hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .app_step hs1, h2 => by
-        cases h2 with
-        | app_lam => cases hs1
-        | app_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .fst_step hs1, h2 => by
-        cases h2 with
-        | fst_pair => cases hs1
-        | fst_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .snd_step hs1, h2 => by
-        cases h2 with
-        | snd_pair => cases hs1
-        | snd_step hs2 => rw [step_det hs1 hs2]
-    | _, _, _, _, .papp_step hs1, h2 => by
-        cases h2 with
-        | papp_plam => cases hs1
-        | papp_step hs2 => rw [step_det hs1 hs2]
-
-  theorem tyStep_det {S : Sig} :
-      ∀ {d : Nat} {A A1 A2 : Ty d 0}, TyStep S A A1 → TyStep S A A2 → A1 = A2
-    | _, _, _, _, .el_cEmpty _, h2 => by cases h2 with | el_cEmpty => rfl | el_step h => cases h
-    | _, _, _, _, .el_cUnit _, h2 => by cases h2 with | el_cUnit => rfl | el_step h => cases h
-    | _, _, _, _, .el_cBool _, h2 => by cases h2 with | el_cBool => rfl | el_step h => cases h
-    | _, _, _, _, .el_cNat _, h2 => by cases h2 with | el_cNat => rfl | el_step h => cases h
-    | _, _, _, _, .el_cU _ _, h2 => by cases h2 with | el_cU => rfl | el_step h => cases h
-    | _, _, _, _, .el_cSum _ _, h2 => by cases h2 with | el_cSum => rfl | el_step h => cases h
-    | _, _, _, _, .el_cPi _ _, h2 => by cases h2 with | el_cPi => rfl | el_step h => cases h
-    | _, _, _, _, .el_cSigma _ _, h2 => by cases h2 with | el_cSigma => rfl | el_step h => cases h
-    | _, _, _, _, .el_cPathP _ _ _, h2 => by cases h2 with | el_cPathP => rfl | el_step h => cases h
-    | _, _, _, _, .el_cGlue _ _ _ _ hφ, h2 => by
-        cases h2 with
-        | el_cGlue => rfl
-        | el_step hs =>
-            cases hs with
-            | cGlue_face _ _ _ _ h' => rw [hφ] at h'; cases h'
-    | _, _, _, _, .el_cList _, h2 => by cases h2 with | el_cList => rfl | el_step h => cases h
-    | _, _, _, _, .el_cS1 _, h2 => by cases h2 with | el_cS1 => rfl | el_step h => cases h
-    | _, _, _, _, .el_cSusp _, h2 => by cases h2 with | el_cSusp => rfl | el_step h => cases h
-    | _, _, _, _, .el_cTrunc _, h2 => by cases h2 with | el_cTrunc => rfl | el_step h => cases h
-    | _, _, _, _, .el_cId _ _ _, h2 => by cases h2 with | el_cId => rfl | el_step h => cases h
-    | _, _, _, _, .el_lift _, h2 => by cases h2 with | el_lift => rfl | el_step h => cases h
-    | _, _, _, _, .el_step hs1, h2 => by
-        cases h2 with
-        | el_cEmpty => cases hs1
-        | el_cUnit => cases hs1
-        | el_cBool => cases hs1
-        | el_cNat => cases hs1
-        | el_cU => cases hs1
-        | el_cSum => cases hs1
-        | el_cPi => cases hs1
-        | el_cSigma => cases hs1
-        | el_cPathP => cases hs1
-        | el_cGlue _ _ _ _ hφ =>
-            cases hs1 with
-            | cGlue_face _ _ _ _ h' => rw [hφ] at h'; cases h'
-        | el_cList => cases hs1
-        | el_cS1 => cases hs1
-        | el_cSusp => cases hs1
-        | el_cTrunc => cases hs1
-        | el_cId => cases hs1
-        | el_lift => cases hs1
-        | el_step hs2 => exact congrArg Ty.el (step_det hs1 hs2)
-    | _, _, _, _, .glue_face _ _ _ _ _, h2 => by cases h2; rfl
-end
+    (hφ : cofEvalId φ = false) (W : Ty d 0) : ¬ TyStep S (.glue φ T e B) W :=
+  not_tyStep_of_fn_none (by simp [tyStepFn, hφ]) W
 
 theorem steps_linear {S : Sig} {d : Nat} {t u v : Tm d 0}
     (h1 : Steps S t u) (h2 : Steps S t v) : Steps S u v ∨ Steps S v u := by
@@ -1306,6 +1409,21 @@ mutual
     | _, _, _, .coeId_refl _ _ _ _ _ _ heq => .coeId_refl _ _ _ _ _ _ heq
     | _, _, _, .coeId_idIn _ _ _ _ _ _ _ hne => .coeId_idIn _ _ _ _ _ _ _ hne
     | _, _, _, .coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne hs hψ => .coeId_fhcom _ _ _ _ _ _ _ _ _ _ _ _ _ hne hs hψ
+    | _, _, _, .quotEq_zero _ _ _ => .quotEq_zero _ _ _
+    | _, _, _, .quotEq_one _ _ _ => .quotEq_one _ _ _
+    | _, _, _, .quotTrunc_r0 _ _ _ _ _ => .quotTrunc_r0 _ _ _ _ _
+    | _, _, _, .quotTrunc_r1 _ _ _ _ _ => .quotTrunc_r1 _ _ _ _ _
+    | _, _, _, .quotTrunc_s0 _ _ _ _ _ => .quotTrunc_s0 _ _ _ _ _
+    | _, _, _, .quotTrunc_s1 _ _ _ _ _ => .quotTrunc_s1 _ _ _ _ _
+    | _, _, _, .quotRec_quotIn _ _ _ _ _ => .quotRec_quotIn _ _ _ _ _
+    | _, _, _, .quotRec_quotEq _ _ _ _ _ _ _ _ => .quotRec_quotEq _ _ _ _ _ _ _ _
+    | _, _, _, .quotRec_quotTrunc _ _ _ _ _ _ _ _ _ _ => .quotRec_quotTrunc _ _ _ _ _ _ _ _ _ _
+    | _, _, _, .quotRec_fhcom _ _ _ _ _ _ _ _ _ _ _ hne hφ => .quotRec_fhcom _ _ _ _ _ _ _ _ _ _ _ hne hφ
+    | _, _, _, .coeQuot_refl _ _ _ _ _ heq => .coeQuot_refl _ _ _ _ _ heq
+    | _, _, _, .coeQuot_quotIn _ _ _ _ _ hne => .coeQuot_quotIn _ _ _ _ _ hne
+    | _, _, _, .coeQuot_quotEq _ _ _ _ _ _ _ _ hne => .coeQuot_quotEq _ _ _ _ _ _ _ _ hne
+    | _, _, _, .coeQuot_quotTrunc _ _ _ _ _ _ _ _ _ _ hne => .coeQuot_quotTrunc _ _ _ _ _ _ _ _ _ _ hne
+    | _, _, _, .coeQuot_fhcom _ _ _ _ _ _ _ _ _ _ _ hne hs hψ => .coeQuot_fhcom _ _ _ _ _ _ _ _ _ _ _ hne hs hψ
     | _, _, _, .app_lam _ _ _ => .app_lam _ _ _
     | _, _, _, .fst_pair _ _ => .fst_pair _ _
     | _, _, _, .snd_pair _ _ => .snd_pair _ _
@@ -1324,6 +1442,8 @@ mutual
     | _, _, _, .fhcom_trunc_face _ _ _ _ _ _ hne hφ => .fhcom_trunc_face _ _ _ _ _ _ hne hφ
     | _, _, _, .fhcom_id_refl _ _ _ _ _ _ _ _ heq => .fhcom_id_refl _ _ _ _ _ _ _ _ heq
     | _, _, _, .fhcom_id_face _ _ _ _ _ _ _ _ hne hφ => .fhcom_id_face _ _ _ _ _ _ _ _ hne hφ
+    | _, _, _, .fhcom_quot_refl _ _ _ _ _ _ _ heq => .fhcom_quot_refl _ _ _ _ _ _ _ heq
+    | _, _, _, .fhcom_quot_face _ _ _ _ _ _ _ hne hφ => .fhcom_quot_face _ _ _ _ _ _ _ hne hφ
     | _, _, _, .com_refl _ _ _ _ _ _ heq => .com_refl _ _ _ _ _ _ heq
     | _, _, _, .com_face _ _ _ _ _ _ hne hφ => .com_face _ _ _ _ _ _ hne hφ
     | _, _, _, .com_ty_step hne hφ hty => .com_ty_step hne hφ (tyStep_sigPrefix hPre hty)
@@ -1348,6 +1468,7 @@ mutual
     | _, _, _, .com_susp _ _ _ _ _ _ hne hφ => .com_susp _ _ _ _ _ _ hne hφ
     | _, _, _, .com_trunc _ _ _ _ _ _ hne hφ => .com_trunc _ _ _ _ _ _ hne hφ
     | _, _, _, .com_id _ _ _ _ _ _ _ _ hne hφ => .com_id _ _ _ _ _ _ _ _ hne hφ
+    | _, _, _, .com_quot _ _ _ _ _ _ _ hne hφ => .com_quot _ _ _ _ _ _ _ hne hφ
     | _, _, _, .emptyRec_step hs => .emptyRec_step (step_sigPrefix hPre hs)
     | _, _, _, .boolRec_step hs => .boolRec_step (step_sigPrefix hPre hs)
     | _, _, _, .natRec_step hs => .natRec_step (step_sigPrefix hPre hs)
@@ -1360,6 +1481,8 @@ mutual
     | _, _, _, .coeTrunc_step hne hs => .coeTrunc_step hne (step_sigPrefix hPre hs)
     | _, _, _, .idRec_step hs => .idRec_step (step_sigPrefix hPre hs)
     | _, _, _, .coeId_step hne hs => .coeId_step hne (step_sigPrefix hPre hs)
+    | _, _, _, .quotRec_step hs => .quotRec_step (step_sigPrefix hPre hs)
+    | _, _, _, .coeQuot_step hne hs => .coeQuot_step hne (step_sigPrefix hPre hs)
     | _, _, _, .app_step hs => .app_step (step_sigPrefix hPre hs)
     | _, _, _, .fst_step hs => .fst_step (step_sigPrefix hPre hs)
     | _, _, _, .snd_step hs => .snd_step (step_sigPrefix hPre hs)
@@ -1382,6 +1505,7 @@ mutual
     | _, _, _, .el_cSusp a => .el_cSusp a
     | _, _, _, .el_cTrunc a => .el_cTrunc a
     | _, _, _, .el_cId a a0 a1 => .el_cId a a0 a1
+    | _, _, _, .el_cQuot a r => .el_cQuot a r
     | _, _, _, .el_lift a => .el_lift a
     | _, _, _, .el_step hs => .el_step (step_sigPrefix hPre hs)
     | _, _, _, .glue_face φ T e B hφ => .glue_face φ T e B hφ
@@ -1447,6 +1571,15 @@ theorem steps_coeId {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {a0 a1 : Tm (d + 1) 0
     {r r' : Dim d} {b b' : Tm d 0} (hne : r ≠ r') (h : Steps S b b') :
     Steps S (.coeId A a0 a1 r r' b) (.coeId A a0 a1 r r' b') := by
   induction h with | refl => exact .refl | head hs _ ih => exact .head (.coeId_step hne hs) ih
+
+theorem steps_quotRec {S : Sig} {d : Nat} {C : Ty d 1} {f : Tm d 1} {eq tr x x' : Tm d 0}
+    (h : Steps S x x') : Steps S (.quotRec C f eq tr x) (.quotRec C f eq tr x') := by
+  induction h with | refl => exact .refl | head hs _ ih => exact .head (.quotRec_step hs) ih
+
+theorem steps_coeQuot {S : Sig} {d : Nat} {A : Ty (d + 1) 0} {R : Ty (d + 1) 2}
+    {r r' : Dim d} {b b' : Tm d 0} (hne : r ≠ r') (h : Steps S b b') :
+    Steps S (.coeQuot A R r r' b) (.coeQuot A R r r' b') := by
+  induction h with | refl => exact .refl | head hs _ ih => exact .head (.coeQuot_step hne hs) ih
 
 theorem steps_app {S : Sig} {d : Nat} {f f' u : Tm d 0}
     (h : Steps S f f') : Steps S (.app f u) (.app f' u) := by

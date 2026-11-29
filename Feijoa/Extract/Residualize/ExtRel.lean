@@ -617,119 +617,129 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
       have hcomTy : HasType S [] .nil (.com A r r' φ t b) (A.dsubst1 r') :=
         .com hA ht hb hcap
       cases A with
-      | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ => simp [Ty.isF2Skeleton] at hf2
-      | empty | pathP _ _ _ | id _ _ _ =>
+      | el _ | glue _ _ _ _ | quot _ _ => simp [Ty.isF2Skeleton] at hf2
+      | pathP _ _ _ | id _ _ _ =>
           cases e with
           | none => exact hcomTy
           | some _ => exact False.elim hrel
-      | list A1 =>
-          have hA1 := hA.inv_list
-          have hle1 : shSize (eraseShape A1) ≤ k := by simp [eraseShape, shSize] at hle; omega
-          cases e with
-          | none => exact False.elim hrel
-          | some T =>
-              cases T with
-              | list T0 =>
-                  have hlist := ExtRelSh.elim_list (A0 := A1.dsubst1 r) hrel
-                  refine ⟨hcomTy, A1.dsubst1 r', .refl (.list (hA1.dsubst1 r')), ?_⟩
-                  have aux : ∀ (ys : List T0.denote) (t0 : Tm 1 0) (b0 : Tm 0 0),
-                      HasType S [φ.dshift] .nil t0 (.list A1) →
-                      HasType S [] .nil b0 (.list (A1.dsubst1 r)) →
-                      ExtRelList S (A1.dsubst1 r) (fun h x =>
-                        match (eraseShape A1).toIR with
-                        | none => T0 = .unit ∧ HasType S [] .nil h (A1.dsubst1 r)
-                        | some T' => ∃ heq : T' = T0, ExtRelSh S (A1.dsubst1 r) h (eraseShape A1) (some T') (heq ▸ x)) b0 ys →
-                      ExtRelList S (A1.dsubst1 r') (fun h x =>
-                        match (eraseShape A1).toIR with
-                        | none => T0 = .unit ∧ HasType S [] .nil h (A1.dsubst1 r')
-                        | some T' => ∃ heq : T' = T0, ExtRelSh S (A1.dsubst1 r') h (eraseShape A1) (some T') (heq ▸ x))
-                        (.com (.list A1) r r' φ t0 b0) ys := by
-                    intro ys
-                    induction ys with
-                    | nil =>
-                        intro t0 b0 ht0 hb0 ⟨hst, heq⟩
-                        have htEq : TmEq S [φ.dshift] .nil t0 .nil (.list A1) :=
-                          .absurd hbotD ht0 (.nil (hA1.faceCons _))
-                        exact ⟨(CSteps.com_cap hst).trans (.single (.com_list_nil href)),
-                          TmEq.com_list_nil hA1 ht0 htEq hb0 heq⟩
-                    | cons y yr ih =>
-                        intro t0 b0 ht0 hb0 ⟨bh, bt, hst, heq, hhd, htl⟩
-                        have hcap0 : TmEq S [φ] .nil (t0.dsubst1 r) b0 (.list (A1.dsubst1 r)) :=
-                          .absurd hbot (HasType.dsubst1_face (Φ := []) (Γ := .nil) ht0 r) (hb0.faceCons _)
-                        have hConsTy := (heq.hasTypes hSig).2
-                        obtain ⟨_, _, hbh0, hbt0, hLEq⟩ := hConsTy.inv_cons hSig
-                        have hbh : HasType S [] .nil bh (A1.dsubst1 r) := .conv hbh0 hLEq.list_inj
-                        have hbt : HasType S [] .nil bt (.list (A1.dsubst1 r)) := .conv hbt0 hLEq
-                        have hAbortH : HasType S [φ.dshift] .nil .abort A1 := .abort hbotD (hA1.faceCons _)
-                        have hAbortT : HasType S [φ.dshift] .nil .abort (.list A1) :=
-                          .abort hbotD (.list (hA1.faceCons _))
-                        have htEq : TmEq S [φ.dshift] .nil t0 (.cons .abort .abort) (.list A1) :=
-                          .absurd hbotD ht0 (.cons hAbortH hAbortT)
-                        have hcapH : TmEq S [φ] .nil (Tm.abort.dsubst1 r) bh (A1.dsubst1 r) :=
-                          .absurd hbot (.abort hbot ((hA1.dsubst1 r).faceCons _)) (hbh.faceCons _)
-                        have hcapT : TmEq S [φ] .nil (Tm.abort.dsubst1 r) bt (.list (A1.dsubst1 r)) :=
-                          .absurd hbot (.abort hbot (.list ((hA1.dsubst1 r).faceCons _))) (hbt.faceCons _)
-                        refine ⟨.com A1 r r' φ .abort bh, .com (.list A1) r r' φ .abort bt,
-                          (CSteps.com_cap hst).trans (.single (.com_list_cons href)),
-                          TmEq.com_list_cons hA1 ht0 hAbortH hAbortT htEq hb0 hbh hbt heq hcap0 hcapH hcapT,
-                          ?_, ih .abort bt hAbortT hbt htl⟩
-                        cases he1 : (eraseShape A1).toIR with
-                        | none =>
-                            rw [he1] at hhd
-                            exact ⟨hhd.1, .com hA1 hAbortH hhd.2 hcapH⟩
-                        | some T' =>
-                            rw [he1] at hhd
-                            obtain ⟨rfl, hru⟩ := hhd
-                            exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle1 hf2 href hA1 hAbortH hru⟩
-                  exact aux v t b ht hb hlist
-              | _ => exact False.elim hrel
-      | unit =>
-          cases e with
-          | none => exact False.elim hrel
-          | some T =>
-              cases T with
-              | unit =>
-                  cases v
-                  exact ⟨hcomTy, .refl (.unit .nil), .single .com_unit, TmEq.com_unit ht hb hcap⟩
-              | _ => exact False.elim hrel
-      | bool =>
-          cases e with
-          | none => exact False.elim hrel
-          | some T =>
-              cases T with
-              | bool =>
-                  obtain ⟨_, _, hst, heq⟩ := hrel
-                  have hcomFh : CStep S (.com .bool r r' φ t b) (.fhcom .bool r r' φ t b) :=
-                    .com_fhcom (A := .bool) rfl
-                  have hcomFhEq : TmEq S [] .nil (.com .bool r r' φ t b) (.fhcom .bool r r' φ t b) .bool :=
-                    TmEq.com_fhcom (A := .bool) rfl (.bool .nil) ht hb hcap
-                  cases v with
-                  | true =>
-                      have hfhSt : CSteps S (.com .bool r r' φ t b) .true :=
-                        .step hcomFh ((CSteps.fhcom_cap hst).trans (.single (.fhcom_true href)))
-                      have hfhEq : TmEq S [] .nil (.fhcom .bool r r' φ t b) .true .bool :=
-                        TmEq.fhcom_true ht hb (.absurd hbotD ht (.true .nil)) heq
-                      exact ⟨hcomTy, .refl (.bool .nil), hfhSt, hcomFhEq.trans hfhEq⟩
-                  | false =>
-                      have hfhSt : CSteps S (.com .bool r r' φ t b) .false :=
-                        .step hcomFh ((CSteps.fhcom_cap hst).trans (.single (.fhcom_false href)))
-                      have hfhEq : TmEq S [] .nil (.fhcom .bool r r' φ t b) .false .bool :=
-                        TmEq.fhcom_false ht hb (.absurd hbotD ht (.false .nil)) heq
-                      exact ⟨hcomTy, .refl (.bool .nil), hfhSt, hcomFhEq.trans hfhEq⟩
-              | _ => exact False.elim hrel
-      | nat =>
-          cases e with
-          | none => exact False.elim hrel
-          | some T =>
-              cases T with
-              | nat =>
-                  have hfhRel := fhcom_nat_extRelSh hSig href (r := r) (r' := r') ht hrel
-                  have hcomFh : CStep S (.com .nat r r' φ t b) (.fhcom .nat r r' φ t b) :=
-                    .com_fhcom (A := .nat) rfl
-                  have hcomFhEq : TmEq S [] .nil (.com .nat r r' φ t b) (.fhcom .nat r r' φ t b) .nat :=
-                    TmEq.com_fhcom (A := .nat) rfl (.nat .nil) ht hb hcap
-                  exact ExtRelSh.expand hSig hcomTy (.single hcomFh) hcomFhEq hfhRel
-              | _ => exact False.elim hrel
+      | unOp op A1 =>
+          cases op with
+          | susp | trunc => simp [Ty.isF2Skeleton] at hf2
+          | list =>
+              have hA1 := hA.inv_list
+              have hle1 : shSize (eraseShape A1) ≤ k := by simp [eraseShape, shSize] at hle; omega
+              cases e with
+              | none => exact False.elim hrel
+              | some T =>
+                  cases T with
+                  | list T0 =>
+                      have hlist := ExtRelSh.elim_list (A0 := A1.dsubst1 r) hrel
+                      refine ⟨hcomTy, A1.dsubst1 r', .refl (.list (hA1.dsubst1 r')), ?_⟩
+                      have aux : ∀ (ys : List T0.denote) (t0 : Tm 1 0) (b0 : Tm 0 0),
+                          HasType S [φ.dshift] .nil t0 (.list A1) →
+                          HasType S [] .nil b0 (.list (A1.dsubst1 r)) →
+                          ExtRelList S (A1.dsubst1 r) (fun h x =>
+                            match (eraseShape A1).toIR with
+                            | none => T0 = .unit ∧ HasType S [] .nil h (A1.dsubst1 r)
+                            | some T' => ∃ heq : T' = T0, ExtRelSh S (A1.dsubst1 r) h (eraseShape A1) (some T') (heq ▸ x)) b0 ys →
+                          ExtRelList S (A1.dsubst1 r') (fun h x =>
+                            match (eraseShape A1).toIR with
+                            | none => T0 = .unit ∧ HasType S [] .nil h (A1.dsubst1 r')
+                            | some T' => ∃ heq : T' = T0, ExtRelSh S (A1.dsubst1 r') h (eraseShape A1) (some T') (heq ▸ x))
+                            (.com (.list A1) r r' φ t0 b0) ys := by
+                        intro ys
+                        induction ys with
+                        | nil =>
+                            intro t0 b0 ht0 hb0 ⟨hst, heq⟩
+                            have htEq : TmEq S [φ.dshift] .nil t0 .nil (.list A1) :=
+                              .absurd hbotD ht0 (.nil (hA1.faceCons _))
+                            exact ⟨(CSteps.com_cap hst).trans (.single (.com_list_nil href)),
+                              TmEq.com_list_nil hA1 ht0 htEq hb0 heq⟩
+                        | cons y yr ih =>
+                            intro t0 b0 ht0 hb0 ⟨bh, bt, hst, heq, hhd, htl⟩
+                            have hcap0 : TmEq S [φ] .nil (t0.dsubst1 r) b0 (.list (A1.dsubst1 r)) :=
+                              .absurd hbot (HasType.dsubst1_face (Φ := []) (Γ := .nil) ht0 r) (hb0.faceCons _)
+                            have hConsTy := (heq.hasTypes hSig).2
+                            obtain ⟨_, _, hbh0, hbt0, hLEq⟩ := hConsTy.inv_cons hSig
+                            have hbh : HasType S [] .nil bh (A1.dsubst1 r) := .conv hbh0 hLEq.list_inj
+                            have hbt : HasType S [] .nil bt (.list (A1.dsubst1 r)) := .conv hbt0 hLEq
+                            have hAbortH : HasType S [φ.dshift] .nil .abort A1 := .abort hbotD (hA1.faceCons _)
+                            have hAbortT : HasType S [φ.dshift] .nil .abort (.list A1) :=
+                              .abort hbotD (.list (hA1.faceCons _))
+                            have htEq : TmEq S [φ.dshift] .nil t0 (.cons .abort .abort) (.list A1) :=
+                              .absurd hbotD ht0 (.cons hAbortH hAbortT)
+                            have hcapH : TmEq S [φ] .nil (Tm.abort.dsubst1 r) bh (A1.dsubst1 r) :=
+                              .absurd hbot (.abort hbot ((hA1.dsubst1 r).faceCons _)) (hbh.faceCons _)
+                            have hcapT : TmEq S [φ] .nil (Tm.abort.dsubst1 r) bt (.list (A1.dsubst1 r)) :=
+                              .absurd hbot (.abort hbot (.list ((hA1.dsubst1 r).faceCons _))) (hbt.faceCons _)
+                            refine ⟨.com A1 r r' φ .abort bh, .com (.list A1) r r' φ .abort bt,
+                              (CSteps.com_cap hst).trans (.single (.com_list_cons href)),
+                              TmEq.com_list_cons hA1 ht0 hAbortH hAbortT htEq hb0 hbh hbt heq hcap0 hcapH hcapT,
+                              ?_, ih .abort bt hAbortT hbt htl⟩
+                            cases he1 : (eraseShape A1).toIR with
+                            | none =>
+                                rw [he1] at hhd
+                                exact ⟨hhd.1, .com hA1 hAbortH hhd.2 hcapH⟩
+                            | some T' =>
+                                rw [he1] at hhd
+                                obtain ⟨rfl, hru⟩ := hhd
+                                exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle1 hf2 href hA1 hAbortH hru⟩
+                      exact aux v t b ht hb hlist
+                  | _ => exact False.elim hrel
+      | leaf lk =>
+          cases lk with
+          | u _ | s1 => simp [Ty.isF2Skeleton] at hf2
+          | empty =>
+              cases e with
+              | none => exact hcomTy
+              | some _ => exact False.elim hrel
+          | unit =>
+              cases e with
+              | none => exact False.elim hrel
+              | some T =>
+                  cases T with
+                  | unit =>
+                      cases v
+                      exact ⟨hcomTy, .refl (.unit .nil), .single .com_unit, TmEq.com_unit ht hb hcap⟩
+                  | _ => exact False.elim hrel
+          | bool =>
+              cases e with
+              | none => exact False.elim hrel
+              | some T =>
+                  cases T with
+                  | bool =>
+                      obtain ⟨_, _, hst, heq⟩ := hrel
+                      have hcomFh : CStep S (.com .bool r r' φ t b) (.fhcom .bool r r' φ t b) :=
+                        .com_fhcom (A := .bool) rfl
+                      have hcomFhEq : TmEq S [] .nil (.com .bool r r' φ t b) (.fhcom .bool r r' φ t b) .bool :=
+                        TmEq.com_fhcom (A := .bool) rfl (.bool .nil) ht hb hcap
+                      cases v with
+                      | true =>
+                          have hfhSt : CSteps S (.com .bool r r' φ t b) .true :=
+                            .step hcomFh ((CSteps.fhcom_cap hst).trans (.single (.fhcom_true href)))
+                          have hfhEq : TmEq S [] .nil (.fhcom .bool r r' φ t b) .true .bool :=
+                            TmEq.fhcom_true ht hb (.absurd hbotD ht (.true .nil)) heq
+                          exact ⟨hcomTy, .refl (.bool .nil), hfhSt, hcomFhEq.trans hfhEq⟩
+                      | false =>
+                          have hfhSt : CSteps S (.com .bool r r' φ t b) .false :=
+                            .step hcomFh ((CSteps.fhcom_cap hst).trans (.single (.fhcom_false href)))
+                          have hfhEq : TmEq S [] .nil (.fhcom .bool r r' φ t b) .false .bool :=
+                            TmEq.fhcom_false ht hb (.absurd hbotD ht (.false .nil)) heq
+                          exact ⟨hcomTy, .refl (.bool .nil), hfhSt, hcomFhEq.trans hfhEq⟩
+                  | _ => exact False.elim hrel
+          | nat =>
+              cases e with
+              | none => exact False.elim hrel
+              | some T =>
+                  cases T with
+                  | nat =>
+                      have hfhRel := fhcom_nat_extRelSh hSig href (r := r) (r' := r') ht hrel
+                      have hcomFh : CStep S (.com .nat r r' φ t b) (.fhcom .nat r r' φ t b) :=
+                        .com_fhcom (A := .nat) rfl
+                      have hcomFhEq : TmEq S [] .nil (.com .nat r r' φ t b) (.fhcom .nat r r' φ t b) .nat :=
+                        TmEq.com_fhcom (A := .nat) rfl (.nat .nil) ht hb hcap
+                      exact ExtRelSh.expand hSig hcomTy (.single hcomFh) hcomFhEq hfhRel
+                  | _ => exact False.elim hrel
       | sum A1 A2 =>
           simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
           obtain ⟨hf2_1, hf2_2⟩ := hf2
@@ -796,7 +806,9 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                           obtain ⟨rfl, hru⟩ := hu
                           exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle2 hf2_2 href hA2 hAbort2 hru⟩
               | _ => exact False.elim hrel
-      | sigma A1 A2 =>
+      | binder bk A1 A2 =>
+        cases bk with
+        | sigma =>
           simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
           obtain ⟨hf2_1, hf2_2⟩ := hf2
           obtain ⟨hA1, hA2⟩ := tyWf_inv_sigma hA
@@ -931,7 +943,7 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                           exact ⟨hcomTy, A1.dsubst1 r', A2.dsubst1 r', .refl hSigWf',
                             p1, p2, .single .com_sigma, hEqSig, hp1Rel, hp2Rel⟩
                       | _ => exact False.elim hrel
-      | pi A1 A2 =>
+        | pi =>
           simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
           obtain ⟨hf2_1, hf2_2⟩ := hf2
           obtain ⟨hA1, hA2⟩ := tyWf_inv_pi hA
@@ -1082,34 +1094,42 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
     exact .absurd hbot ht' (hb.faceCons _)
   have hfhTy : HasType S [] .nil (.fhcom A r r' φ t b) A := .fhcom hd hA ht hb hcap
   cases A with
-  | empty | s1 | susp _ | trunc _ | id _ _ _ =>
+  | id _ _ _ | quot _ _ =>
       cases e with
       | none => exact hfhTy
       | some _ => exact False.elim hrel
-  | bool =>
-      cases e with
-      | none => exact False.elim hrel
-      | some T =>
-          cases T with
-          | bool =>
-              obtain ⟨_, _, hst, heq⟩ := hrel
-              cases v with
-              | true =>
-                  exact ⟨hfhTy, .refl (.bool .nil),
-                    (CSteps.fhcom_cap hst).trans (.single (.fhcom_true href)),
-                    TmEq.fhcom_true ht hb (.absurd hbotD ht (.true .nil)) heq⟩
-              | false =>
-                  exact ⟨hfhTy, .refl (.bool .nil),
-                    (CSteps.fhcom_cap hst).trans (.single (.fhcom_false href)),
-                    TmEq.fhcom_false ht hb (.absurd hbotD ht (.false .nil)) heq⟩
-          | _ => exact False.elim hrel
-  | nat =>
-      cases e with
-      | none => exact False.elim hrel
-      | some T =>
-          cases T with
-          | nat => exact fhcom_nat_extRelSh hSig href ht hrel
-          | _ => exact False.elim hrel
+  | leaf lk =>
+      cases lk with
+      | empty | s1 =>
+          cases e with
+          | none => exact hfhTy
+          | some _ => exact False.elim hrel
+      | unit | u _ =>
+          simp [Ty.hasFhcom] at hd
+      | bool =>
+          cases e with
+          | none => exact False.elim hrel
+          | some T =>
+              cases T with
+              | bool =>
+                  obtain ⟨_, _, hst, heq⟩ := hrel
+                  cases v with
+                  | true =>
+                      exact ⟨hfhTy, .refl (.bool .nil),
+                        (CSteps.fhcom_cap hst).trans (.single (.fhcom_true href)),
+                        TmEq.fhcom_true ht hb (.absurd hbotD ht (.true .nil)) heq⟩
+                  | false =>
+                      exact ⟨hfhTy, .refl (.bool .nil),
+                        (CSteps.fhcom_cap hst).trans (.single (.fhcom_false href)),
+                        TmEq.fhcom_false ht hb (.absurd hbotD ht (.false .nil)) heq⟩
+              | _ => exact False.elim hrel
+      | nat =>
+          cases e with
+          | none => exact False.elim hrel
+          | some T =>
+              cases T with
+              | nat => exact fhcom_nat_extRelSh hSig href ht hrel
+              | _ => exact False.elim hrel
   | sum A1 A2 =>
       simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
       obtain ⟨hf2_1, hf2_2⟩ := hf2
@@ -1203,7 +1223,13 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
                         eraseShape_dsubst] at hcom2
                       exact ⟨rfl, hcom2⟩
           | _ => exact False.elim hrel
-  | list A1 =>
+  | unOp op A1 =>
+    cases op with
+    | susp | trunc =>
+      cases e with
+      | none => exact hfhTy
+      | some _ => exact False.elim hrel
+    | list =>
       have hA1 := hA.inv_list
       have hf2_1d : A1.dshift.isF2Skeleton = true := by
         rw [Ty.dshift, isF2Skeleton_dsubst]; exact hf2
@@ -1280,7 +1306,7 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
                         exact ⟨rfl, hcom1⟩
               exact aux v t b ht hb hlist
           | _ => exact False.elim hrel
-  | unit | pi _ _ | sigma _ _ | pathP _ _ _ | u _ | el _ | glue _ _ _ _ =>
+  | binder _ _ _ | pathP _ _ _ | el _ | glue _ _ _ _ =>
       simp [Ty.hasFhcom] at hd
 
 /-! ## 5. Closing Substitution Relation (`SubExtRel`) -/

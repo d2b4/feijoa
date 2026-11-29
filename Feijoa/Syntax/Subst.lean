@@ -38,6 +38,19 @@ def lift3 {m n : Nat} (ρ : TRen m n) : TRen (m + 3) (n + 3) :=
 def listMotive {n : Nat} : TRen (n + 2) (n + 1) :=
   Fin.cases 0 (fun x => x.succ.succ)
 
+/-- Shift term variables by 2 or 3 (used in `quotSetTy` path domains). -/
+def shift2 {n : Nat} : TRen (n + 2) n := fun x => x.succ.succ
+def shift3 {n : Nat} : TRen (n + 3) n := fun x => x.succ.succ.succ
+
+/-- Renamings mapping `Γ, a : A` into `Γ, a0 : A, a1 : A, rel : R` via `a ↦ a0` (`var 2`) or `a ↦ a1` (`var 1`). -/
+def quotEqL {n : Nat} : TRen (n + 3) (n + 1) := Fin.cases 2 (fun x => x.succ.succ.succ)
+def quotEqR {n : Nat} : TRen (n + 3) (n + 1) := Fin.cases 1 (fun x => x.succ.succ.succ)
+
+/-- Renamings mapping `Γ, z : Quot A R` into `Γ, x, y, p, q` (`z ↦ x = var 3`) and
+    `Γ, x, y, p, q, u` (`z ↦ y = var 3`) for `quotSetTy`. -/
+def quotSetX {n : Nat} : TRen (n + 4) (n + 1) := Fin.cases 3 (fun x => x.succ.succ.succ.succ)
+def quotSetY {n : Nat} : TRen (n + 5) (n + 1) := Fin.cases 3 (fun x => x.succ.succ.succ.succ.succ)
+
 /-- Unique renaming from empty term scope `0` to any scope `n`. -/
 def closed {n : Nat} : TRen n 0 := Fin.elim0
 
@@ -47,46 +60,31 @@ end TRen
 
 mutual
   def Ty.dsubst {k d n : Nat} (σ : DSub k d) : Ty d n → Ty k n
-    | .empty => .empty
-    | .unit => .unit
-    | .bool => .bool
-    | .nat => .nat
+    | .leaf a => .leaf a
+    | .unOp op A => .unOp op (A.dsubst σ)
     | .sum A B => .sum (A.dsubst σ) (B.dsubst σ)
-    | .pi A B => .pi (A.dsubst σ) (B.dsubst σ)
-    | .sigma A B => .sigma (A.dsubst σ) (B.dsubst σ)
+    | .binder op A B => .binder op (A.dsubst σ) (B.dsubst σ)
     | .pathP A a0 a1 => .pathP (A.dsubst (DSub.lift σ)) (a0.dsubst σ) (a1.dsubst σ)
-    | .u l => .u l
     | .el a => .el (a.dsubst σ)
     | .glue φ T e B => .glue (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ)
-    | .list A => .list (A.dsubst σ)
-    | .s1 => .s1
-    | .susp A => .susp (A.dsubst σ)
-    | .trunc A => .trunc (A.dsubst σ)
     | .id A a0 a1 => .id (A.dsubst σ) (a0.dsubst σ) (a1.dsubst σ)
+    | .quot A R => .quot (A.dsubst σ) (R.dsubst σ)
 
   def Tm.dsubst {k d n : Nat} (σ : DSub k d) : Tm d n → Tm k n
     | .var x => .var x
     | .const c ls => .const c ls
+    | .leaf a => .leaf a
+    | .unOp op t => .unOp op (t.dsubst σ)
+    | .binOp op a b => .binOp op (a.dsubst σ) (b.dsubst σ)
+    | .cBinder op a b => .cBinder op (a.dsubst σ) (b.dsubst σ)
+    | .dim1 op t r => .dim1 op (t.dsubst σ) (r.subst σ)
+    | .coe1 op A r r' b => .coe1 op (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
     | .emptyRec C t => .emptyRec (C.dsubst σ) (t.dsubst σ)
-    | .tt => .tt
-    | .true => .true
-    | .false => .false
     | .boolRec C t u0 u1 => .boolRec (C.dsubst σ) (t.dsubst σ) (u0.dsubst σ) (u1.dsubst σ)
-    | .zero => .zero
-    | .natLit k => .natLit k
-    | .succ t => .succ (t.dsubst σ)
     | .natRec C z s t => .natRec (C.dsubst σ) (z.dsubst σ) (s.dsubst σ) (t.dsubst σ)
-    | .inl t => .inl (t.dsubst σ)
-    | .inr t => .inr (t.dsubst σ)
     | .sumRec C u v t => .sumRec (C.dsubst σ) (u.dsubst σ) (v.dsubst σ) (t.dsubst σ)
     | .lam A t => .lam (A.dsubst σ) (t.dsubst σ)
-    | .app f u => .app (f.dsubst σ) (u.dsubst σ)
-    | .pair t u => .pair (t.dsubst σ) (u.dsubst σ)
-    | .fst t => .fst (t.dsubst σ)
-    | .snd t => .snd (t.dsubst σ)
     | .plam t => .plam (t.dsubst (DSub.lift σ))
-    | .papp p r => .papp (p.dsubst σ) (r.subst σ)
-    | .abort => .abort
     | .split φ t ψ u => .split (φ.dsubst σ) (t.dsubst σ) (ψ.dsubst σ) (u.dsubst σ)
     | .com A r r' φ t b =>
         .com (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ)
@@ -95,42 +93,18 @@ mutual
         .fhcom (A.dsubst σ) (r.subst σ) (r'.subst σ)
           (φ.dsubst σ) (t.dsubst (DSub.lift σ)) (b.dsubst σ)
     | .ann t A => .ann (t.dsubst σ) (A.dsubst σ)
-    | .cEmpty l => .cEmpty l
-    | .cUnit l => .cUnit l
-    | .cBool l => .cBool l
-    | .cNat l => .cNat l
-    | .cU l j => .cU l j
-    | .cSum a b => .cSum (a.dsubst σ) (b.dsubst σ)
-    | .cPi a b => .cPi (a.dsubst σ) (b.dsubst σ)
-    | .cSigma a b => .cSigma (a.dsubst σ) (b.dsubst σ)
     | .cPathP a a0 a1 => .cPathP (a.dsubst (DSub.lift σ)) (a0.dsubst σ) (a1.dsubst σ)
     | .cGlue φ t e b => .cGlue (φ.dsubst σ) (t.dsubst σ) (e.dsubst σ) (b.dsubst σ)
-    | .lift a => .lift (a.dsubst σ)
     | .glueTm φ T e B t a =>
         .glueTm (φ.dsubst σ) (T.dsubst σ) (e.dsubst σ) (B.dsubst σ) (t.dsubst σ) (a.dsubst σ)
     | .unglue φ e B g => .unglue (φ.dsubst σ) (e.dsubst σ) (B.dsubst σ) (g.dsubst σ)
-    | .nil => .nil
-    | .cons h t => .cons (h.dsubst σ) (t.dsubst σ)
     | .listRec C z c xs => .listRec (C.dsubst σ) (z.dsubst σ) (c.dsubst σ) (xs.dsubst σ)
-    | .cList a => .cList (a.dsubst σ)
-    | .base => .base
     | .loop r => .loop (r.subst σ)
     | .s1Rec C b l x => .s1Rec (C.dsubst σ) (b.dsubst σ) (l.dsubst (DSub.lift σ)) (x.dsubst σ)
-    | .cS1 l => .cS1 l
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.dsubst σ) (r.subst σ)
     | .suspRec C nTerm sTerm m x =>
         .suspRec (C.dsubst σ) (nTerm.dsubst σ) (sTerm.dsubst σ) (m.dsubst (DSub.lift σ)) (x.dsubst σ)
-    | .coeSusp A r r' b =>
-        .coeSusp (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
-    | .cSusp a => .cSusp (a.dsubst σ)
-    | .inTrunc a => .inTrunc (a.dsubst σ)
     | .squash x y r => .squash (x.dsubst σ) (y.dsubst σ) (r.subst σ)
     | .truncRec C f sq x => .truncRec (C.dsubst σ) (f.dsubst σ) (sq.dsubst σ) (x.dsubst σ)
-    | .coeTrunc A r r' b =>
-        .coeTrunc (A.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
-    | .cTrunc a => .cTrunc (a.dsubst σ)
     | .idIn φ p => .idIn (φ.dsubst σ) (p.dsubst σ)
     | .idRec A a0 C dTerm e =>
         .idRec (A.dsubst σ) (a0.dsubst σ) (C.dsubst σ) (dTerm.dsubst σ) (e.dsubst σ)
@@ -138,97 +112,74 @@ mutual
         .coeId (A.dsubst (DSub.lift σ)) (a0.dsubst (DSub.lift σ)) (a1.dsubst (DSub.lift σ))
           (r.subst σ) (r'.subst σ) (b.dsubst σ)
     | .cId a a0 a1 => .cId (a.dsubst σ) (a0.dsubst σ) (a1.dsubst σ)
+    | .quotEq a0 a1 rel r => .quotEq (a0.dsubst σ) (a1.dsubst σ) (rel.dsubst σ) (r.subst σ)
+    | .quotTrunc x y p q r s =>
+        .quotTrunc (x.dsubst σ) (y.dsubst σ) (p.dsubst σ) (q.dsubst σ) (r.subst σ) (s.subst σ)
+    | .quotRec C f eq tr x =>
+        .quotRec (C.dsubst σ) (f.dsubst σ) (eq.dsubst σ) (tr.dsubst σ) (x.dsubst σ)
+    | .coeQuot A R r r' b =>
+        .coeQuot (A.dsubst (DSub.lift σ)) (R.dsubst (DSub.lift σ)) (r.subst σ) (r'.subst σ) (b.dsubst σ)
+    | .cQuot a r => .cQuot (a.dsubst σ) (r.dsubst σ)
 end
 
 /-! ## Term Variable Renaming (`tren`) -/
 
 mutual
   def Ty.tren {d m n : Nat} (ρ : TRen m n) : Ty d n → Ty d m
-    | .empty => .empty
-    | .unit => .unit
-    | .bool => .bool
-    | .nat => .nat
+    | .leaf a => .leaf a
+    | .unOp op A => .unOp op (A.tren ρ)
     | .sum A B => .sum (A.tren ρ) (B.tren ρ)
-    | .pi A B => .pi (A.tren ρ) (B.tren (TRen.lift ρ))
-    | .sigma A B => .sigma (A.tren ρ) (B.tren (TRen.lift ρ))
+    | .binder op A B => .binder op (A.tren ρ) (B.tren (TRen.lift ρ))
     | .pathP A a0 a1 => .pathP (A.tren ρ) (a0.tren ρ) (a1.tren ρ)
-    | .u l => .u l
     | .el a => .el (a.tren ρ)
     | .glue φ T e B => .glue φ (T.tren ρ) (e.tren ρ) (B.tren ρ)
-    | .list A => .list (A.tren ρ)
-    | .s1 => .s1
-    | .susp A => .susp (A.tren ρ)
-    | .trunc A => .trunc (A.tren ρ)
     | .id A a0 a1 => .id (A.tren ρ) (a0.tren ρ) (a1.tren ρ)
+    | .quot A R => .quot (A.tren ρ) (R.tren (TRen.lift2 ρ))
 
   def Tm.tren {d m n : Nat} (ρ : TRen m n) : Tm d n → Tm d m
     | .var x => .var (ρ x)
     | .const c ls => .const c ls
+    | .leaf a => .leaf a
+    | .unOp op t => .unOp op (t.tren ρ)
+    | .binOp op a b => .binOp op (a.tren ρ) (b.tren ρ)
+    | .cBinder op a b => .cBinder op (a.tren ρ) (b.tren (TRen.lift ρ))
+    | .dim1 op t r => .dim1 op (t.tren ρ) r
+    | .coe1 op A r r' b => .coe1 op (A.tren ρ) r r' (b.tren ρ)
     | .emptyRec C t => .emptyRec (C.tren (TRen.lift ρ)) (t.tren ρ)
-    | .tt => .tt
-    | .true => .true
-    | .false => .false
     | .boolRec C t u0 u1 => .boolRec (C.tren (TRen.lift ρ)) (t.tren ρ) (u0.tren ρ) (u1.tren ρ)
-    | .zero => .zero
-    | .natLit k => .natLit k
-    | .succ t => .succ (t.tren ρ)
     | .natRec C z s t => .natRec (C.tren (TRen.lift ρ)) (z.tren ρ) (s.tren (TRen.lift2 ρ)) (t.tren ρ)
-    | .inl t => .inl (t.tren ρ)
-    | .inr t => .inr (t.tren ρ)
     | .sumRec C u v t =>
         .sumRec (C.tren (TRen.lift ρ)) (u.tren (TRen.lift ρ)) (v.tren (TRen.lift ρ)) (t.tren ρ)
     | .lam A t => .lam (A.tren ρ) (t.tren (TRen.lift ρ))
-    | .app f u => .app (f.tren ρ) (u.tren ρ)
-    | .pair t u => .pair (t.tren ρ) (u.tren ρ)
-    | .fst t => .fst (t.tren ρ)
-    | .snd t => .snd (t.tren ρ)
     | .plam t => .plam (t.tren ρ)
-    | .papp p r => .papp (p.tren ρ) r
-    | .abort => .abort
     | .split φ t ψ u => .split φ (t.tren ρ) ψ (u.tren ρ)
     | .com A r r' φ t b => .com (A.tren ρ) r r' φ (t.tren ρ) (b.tren ρ)
     | .fhcom A r r' φ t b => .fhcom (A.tren ρ) r r' φ (t.tren ρ) (b.tren ρ)
     | .ann t A => .ann (t.tren ρ) (A.tren ρ)
-    | .cEmpty l => .cEmpty l
-    | .cUnit l => .cUnit l
-    | .cBool l => .cBool l
-    | .cNat l => .cNat l
-    | .cU l j => .cU l j
-    | .cSum a b => .cSum (a.tren ρ) (b.tren ρ)
-    | .cPi a b => .cPi (a.tren ρ) (b.tren (TRen.lift ρ))
-    | .cSigma a b => .cSigma (a.tren ρ) (b.tren (TRen.lift ρ))
     | .cPathP a a0 a1 => .cPathP (a.tren ρ) (a0.tren ρ) (a1.tren ρ)
     | .cGlue φ t e b => .cGlue φ (t.tren ρ) (e.tren ρ) (b.tren ρ)
-    | .lift a => .lift (a.tren ρ)
     | .glueTm φ T e B t a => .glueTm φ (T.tren ρ) (e.tren ρ) (B.tren ρ) (t.tren ρ) (a.tren ρ)
     | .unglue φ e B g => .unglue φ (e.tren ρ) (B.tren ρ) (g.tren ρ)
-    | .nil => .nil
-    | .cons h t => .cons (h.tren ρ) (t.tren ρ)
     | .listRec C z c xs =>
         .listRec (C.tren (TRen.lift ρ)) (z.tren ρ) (c.tren (TRen.lift3 ρ)) (xs.tren ρ)
-    | .cList a => .cList (a.tren ρ)
-    | .base => .base
     | .loop r => .loop r
     | .s1Rec C b l x => .s1Rec (C.tren (TRen.lift ρ)) (b.tren ρ) (l.tren ρ) (x.tren ρ)
-    | .cS1 l => .cS1 l
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.tren ρ) r
     | .suspRec C nTerm sTerm m x =>
         .suspRec (C.tren (TRen.lift ρ)) (nTerm.tren ρ) (sTerm.tren ρ) (m.tren (TRen.lift ρ)) (x.tren ρ)
-    | .coeSusp A r r' b => .coeSusp (A.tren ρ) r r' (b.tren ρ)
-    | .cSusp a => .cSusp (a.tren ρ)
-    | .inTrunc a => .inTrunc (a.tren ρ)
     | .squash x y r => .squash (x.tren ρ) (y.tren ρ) r
     | .truncRec C f sq x =>
         .truncRec (C.tren (TRen.lift ρ)) (f.tren (TRen.lift ρ)) (sq.tren ρ) (x.tren ρ)
-    | .coeTrunc A r r' b => .coeTrunc (A.tren ρ) r r' (b.tren ρ)
-    | .cTrunc a => .cTrunc (a.tren ρ)
     | .idIn φ p => .idIn φ (p.tren ρ)
     | .idRec A a0 C dTerm e =>
         .idRec (A.tren ρ) (a0.tren ρ) (C.tren (TRen.lift2 ρ)) (dTerm.tren ρ) (e.tren ρ)
     | .coeId A a0 a1 r r' b => .coeId (A.tren ρ) (a0.tren ρ) (a1.tren ρ) r r' (b.tren ρ)
     | .cId a a0 a1 => .cId (a.tren ρ) (a0.tren ρ) (a1.tren ρ)
+    | .quotEq a0 a1 rel r => .quotEq (a0.tren ρ) (a1.tren ρ) (rel.tren ρ) r
+    | .quotTrunc x y p q r s => .quotTrunc (x.tren ρ) (y.tren ρ) (p.tren ρ) (q.tren ρ) r s
+    | .quotRec C f eq tr x =>
+        .quotRec (C.tren (TRen.lift ρ)) (f.tren (TRen.lift ρ)) (eq.tren ρ) (tr.tren ρ) (x.tren ρ)
+    | .coeQuot A R r r' b => .coeQuot (A.tren ρ) (R.tren (TRen.lift2 ρ)) r r' (b.tren ρ)
+    | .cQuot a r => .cQuot (a.tren ρ) (r.tren (TRen.lift2 ρ))
 end
 
 /-! ## Parallel Term Substitution (`TSub`, `tsubst`) -/
@@ -310,95 +261,80 @@ def inTruncSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
 def truncSquash {d n : Nat} : TSub (d + 1) (n + 4) (n + 1) :=
   Fin.cases (.squash (.var 3) (.var 2) (.var 0)) (fun x => .var x.succ.succ.succ.succ)
 
+/-- Substitution `C[quotIn a / z]` mapping `Γ, z : Quot A R` into `Γ, a : A`. -/
+def quotInSub {d n : Nat} : TSub d (n + 1) (n + 1) :=
+  Fin.cases (.quotIn (.var 0)) (fun x => .var x.succ)
+
+/-- Substitution `C↑[quotEq a0 a1 rel i / z]` mapping `Γ↑, z : Quot A↑ R↑` into `Γ↑, a0, a1, rel` (dim `0` = `i`). -/
+def quotEqSub {d n : Nat} : TSub (d + 1) (n + 3) (n + 1) :=
+  Fin.cases (.quotEq (.var 2) (.var 1) (.var 0) (.var 0)) (fun x => .var x.succ.succ.succ)
+
+/-- Substitution `C↑[p @ j / z]` mapping `Γ↑, z : Quot A↑ R↑` into `Γ↑, x, y, p, q, u, v` (dim `0` = `j`, `p = var 3`). -/
+def quotSetP {d n : Nat} : TSub (d + 1) (n + 6) (n + 1) :=
+  Fin.cases (.papp (.var 3) (.var 0)) (fun x => .var x.succ.succ.succ.succ.succ.succ)
+
+/-- Substitution `C↑[q @ j / z]` mapping `Γ↑, z : Quot A↑ R↑` into `Γ↑, x, y, p, q, u, v, hp` (dim `0` = `j`, `q = var 3`). -/
+def quotSetQ {d n : Nat} : TSub (d + 1) (n + 7) (n + 1) :=
+  Fin.cases (.papp (.var 3) (.var 0)) (fun x => .var x.succ.succ.succ.succ.succ.succ.succ)
+
+/-- Substitution `C↑↑[quotTrunc x y p q i j / z]` mapping `Γ↑↑, z : Quot A↑↑ R↑↑` into
+    `Γ↑↑, x, y, p, q, u, v, hp, hq` (dim `1` = `i`, dim `0` = `j`). -/
+def quotTruncSub {d n : Nat} : TSub (d + 2) (n + 8) (n + 1) :=
+  Fin.cases (.quotTrunc (.var 7) (.var 6) (.var 5) (.var 4) (.var 1) (.var 0))
+    (fun x => .var x.succ.succ.succ.succ.succ.succ.succ.succ)
+
 end TSub
 
 mutual
   def Ty.tsubst {d m n : Nat} (γ : TSub d m n) : Ty d n → Ty d m
-    | .empty => .empty
-    | .unit => .unit
-    | .bool => .bool
-    | .nat => .nat
+    | .leaf a => .leaf a
+    | .unOp op A => .unOp op (A.tsubst γ)
     | .sum A B => .sum (A.tsubst γ) (B.tsubst γ)
-    | .pi A B => .pi (A.tsubst γ) (B.tsubst (TSub.lift γ))
-    | .sigma A B => .sigma (A.tsubst γ) (B.tsubst (TSub.lift γ))
+    | .binder op A B => .binder op (A.tsubst γ) (B.tsubst (TSub.lift γ))
     | .pathP A a0 a1 => .pathP (A.tsubst (TSub.dshift γ)) (a0.tsubst γ) (a1.tsubst γ)
-    | .u l => .u l
     | .el a => .el (a.tsubst γ)
     | .glue φ T e B => .glue φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ)
-    | .list A => .list (A.tsubst γ)
-    | .s1 => .s1
-    | .susp A => .susp (A.tsubst γ)
-    | .trunc A => .trunc (A.tsubst γ)
     | .id A a0 a1 => .id (A.tsubst γ) (a0.tsubst γ) (a1.tsubst γ)
+    | .quot A R => .quot (A.tsubst γ) (R.tsubst (TSub.lift2 γ))
 
   def Tm.tsubst {d m n : Nat} (γ : TSub d m n) : Tm d n → Tm d m
     | .var x => γ x
     | .const c ls => .const c ls
+    | .leaf a => .leaf a
+    | .unOp op t => .unOp op (t.tsubst γ)
+    | .binOp op a b => .binOp op (a.tsubst γ) (b.tsubst γ)
+    | .cBinder op a b => .cBinder op (a.tsubst γ) (b.tsubst (TSub.lift γ))
+    | .dim1 op t r => .dim1 op (t.tsubst γ) r
+    | .coe1 op A r r' b => .coe1 op (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
     | .emptyRec C t => .emptyRec (C.tsubst (TSub.lift γ)) (t.tsubst γ)
-    | .tt => .tt
-    | .true => .true
-    | .false => .false
     | .boolRec C t u0 u1 => .boolRec (C.tsubst (TSub.lift γ)) (t.tsubst γ) (u0.tsubst γ) (u1.tsubst γ)
-    | .zero => .zero
-    | .natLit k => .natLit k
-    | .succ t => .succ (t.tsubst γ)
     | .natRec C z s t => .natRec (C.tsubst (TSub.lift γ)) (z.tsubst γ) (s.tsubst (TSub.lift2 γ)) (t.tsubst γ)
-    | .inl t => .inl (t.tsubst γ)
-    | .inr t => .inr (t.tsubst γ)
     | .sumRec C u v t =>
         .sumRec (C.tsubst (TSub.lift γ)) (u.tsubst (TSub.lift γ)) (v.tsubst (TSub.lift γ)) (t.tsubst γ)
     | .lam A t => .lam (A.tsubst γ) (t.tsubst (TSub.lift γ))
-    | .app f u => .app (f.tsubst γ) (u.tsubst γ)
-    | .pair t u => .pair (t.tsubst γ) (u.tsubst γ)
-    | .fst t => .fst (t.tsubst γ)
-    | .snd t => .snd (t.tsubst γ)
     | .plam t => .plam (t.tsubst (TSub.dshift γ))
-    | .papp p r => .papp (p.tsubst γ) r
-    | .abort => .abort
     | .split φ t ψ u => .split φ (t.tsubst γ) ψ (u.tsubst γ)
     | .com A r r' φ t b =>
         .com (A.tsubst (TSub.dshift γ)) r r' φ (t.tsubst (TSub.dshift γ)) (b.tsubst γ)
     | .fhcom A r r' φ t b =>
         .fhcom (A.tsubst γ) r r' φ (t.tsubst (TSub.dshift γ)) (b.tsubst γ)
     | .ann t A => .ann (t.tsubst γ) (A.tsubst γ)
-    | .cEmpty l => .cEmpty l
-    | .cUnit l => .cUnit l
-    | .cBool l => .cBool l
-    | .cNat l => .cNat l
-    | .cU l j => .cU l j
-    | .cSum a b => .cSum (a.tsubst γ) (b.tsubst γ)
-    | .cPi a b => .cPi (a.tsubst γ) (b.tsubst (TSub.lift γ))
-    | .cSigma a b => .cSigma (a.tsubst γ) (b.tsubst (TSub.lift γ))
     | .cPathP a a0 a1 => .cPathP (a.tsubst (TSub.dshift γ)) (a0.tsubst γ) (a1.tsubst γ)
     | .cGlue φ t e b => .cGlue φ (t.tsubst γ) (e.tsubst γ) (b.tsubst γ)
-    | .lift a => .lift (a.tsubst γ)
     | .glueTm φ T e B t a =>
         .glueTm φ (T.tsubst γ) (e.tsubst γ) (B.tsubst γ) (t.tsubst γ) (a.tsubst γ)
     | .unglue φ e B g => .unglue φ (e.tsubst γ) (B.tsubst γ) (g.tsubst γ)
-    | .nil => .nil
-    | .cons h t => .cons (h.tsubst γ) (t.tsubst γ)
     | .listRec C z c xs =>
         .listRec (C.tsubst (TSub.lift γ)) (z.tsubst γ) (c.tsubst (TSub.lift3 γ)) (xs.tsubst γ)
-    | .cList a => .cList (a.tsubst γ)
-    | .base => .base
     | .loop r => .loop r
     | .s1Rec C b l x =>
         .s1Rec (C.tsubst (TSub.lift γ)) (b.tsubst γ) (l.tsubst (TSub.dshift γ)) (x.tsubst γ)
-    | .cS1 l => .cS1 l
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.tsubst γ) r
     | .suspRec C nTerm sTerm m x =>
         .suspRec (C.tsubst (TSub.lift γ)) (nTerm.tsubst γ) (sTerm.tsubst γ)
           (m.tsubst (TSub.lift (TSub.dshift γ))) (x.tsubst γ)
-    | .coeSusp A r r' b => .coeSusp (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
-    | .cSusp a => .cSusp (a.tsubst γ)
-    | .inTrunc a => .inTrunc (a.tsubst γ)
     | .squash x y r => .squash (x.tsubst γ) (y.tsubst γ) r
     | .truncRec C f sq x =>
         .truncRec (C.tsubst (TSub.lift γ)) (f.tsubst (TSub.lift γ)) (sq.tsubst γ) (x.tsubst γ)
-    | .coeTrunc A r r' b => .coeTrunc (A.tsubst (TSub.dshift γ)) r r' (b.tsubst γ)
-    | .cTrunc a => .cTrunc (a.tsubst γ)
     | .idIn φ p => .idIn φ (p.tsubst γ)
     | .idRec A a0 C dTerm e =>
         .idRec (A.tsubst γ) (a0.tsubst γ) (C.tsubst (TSub.lift2 γ)) (dTerm.tsubst γ) (e.tsubst γ)
@@ -406,6 +342,14 @@ mutual
         .coeId (A.tsubst (TSub.dshift γ)) (a0.tsubst (TSub.dshift γ)) (a1.tsubst (TSub.dshift γ))
           r r' (b.tsubst γ)
     | .cId a a0 a1 => .cId (a.tsubst γ) (a0.tsubst γ) (a1.tsubst γ)
+    | .quotEq a0 a1 rel r => .quotEq (a0.tsubst γ) (a1.tsubst γ) (rel.tsubst γ) r
+    | .quotTrunc x y p q r s => .quotTrunc (x.tsubst γ) (y.tsubst γ) (p.tsubst γ) (q.tsubst γ) r s
+    | .quotRec C f eq tr x =>
+        .quotRec (C.tsubst (TSub.lift γ)) (f.tsubst (TSub.lift γ))
+          (eq.tsubst γ) (tr.tsubst γ) (x.tsubst γ)
+    | .coeQuot A R r r' b =>
+        .coeQuot (A.tsubst (TSub.dshift γ)) (R.tsubst (TSub.lift2 (TSub.dshift γ))) r r' (b.tsubst γ)
+    | .cQuot a r => .cQuot (a.tsubst γ) (r.tsubst (TSub.lift2 γ))
 end
 
 /-- Composition of parallel term substitutions `(δ ∘ γ)(x) := (γ x).tsubst δ`. -/
@@ -709,6 +653,94 @@ def comUReduct {d n : Nat} (r r' : Dim d) (α : Cof d) (t : Tm (d + 1) n) (b : T
     (.split α (t.dsubst1 r') (.ceq r r') b)
     (.split α e_α (.ceq r r') (idEquiv (.el b)))
     b
+
+/-! ## Fragment `F6a`: Set Quotient (`Quot A R`) Eliminator Types & Kan/Coercion Reducts -/
+
+/-- Path-equality premise type for `quotRec` (`rule-sheet.md` §8.1):
+    `Π (a0 : A) (a1 : A) (rel : R[a0, a1]) -> PathP (i. C[quotEq a0 a1 rel i]) (f[a0]) (f[a1])`. -/
+def quotEqTy {d n : Nat} (A : Ty d n) (R : Ty d (n + 2))
+    (C : Ty d (n + 1)) (f : Tm d (n + 1)) : Ty d n :=
+  .pi A (.pi A.tshift (.pi R
+    (.pathP (C.dshift.tsubst TSub.quotEqSub) (f.tren TRen.quotEqL) (f.tren TRen.quotEqR))))
+
+/-- Dependent h-set premise type for `quotRec` (`rule-sheet.md` §8.1):
+    `Π (x y : Quot A R) (p q : PathP (_. Quot A R) x y) (u : C[x]) (v : C[y])
+       (hp : PathP (j. C[p @ j]) u v) (hq : PathP (j. C[q @ j]) u v) ->
+       PathP (i. PathP (j. C[quotTrunc x y p q i j]) u v) hp hq`. -/
+def quotSetTy {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1)) : Ty d n :=
+  let Q : Ty d n := .quot A R
+  .pi Q
+    (.pi Q.tshift
+      (.pi (.pathP (Q.dshift.tren TRen.shift2) (.var 1) (.var 0))
+        (.pi (.pathP (Q.dshift.tren TRen.shift3) (.var 2) (.var 1))
+          (.pi (C.tren TRen.quotSetX)
+            (.pi (C.tren TRen.quotSetY)
+              (.pi (.pathP (C.dshift.tsubst TSub.quotSetP) (.var 1) (.var 0))
+                (.pi (.pathP (C.dshift.tsubst TSub.quotSetQ) (.var 2) (.var 1))
+                  (.pathP
+                    (.pathP (C.dshift.dshift.tsubst TSub.quotTruncSub) (.var 3) (.var 2))
+                    (.var 1) (.var 0)))))))))
+
+/-- `quotRec` computation on `quotEq a0 a1 rel r`:
+    `quotRec C f eq tr (quotEq a0 a1 rel r) ≡ (eq a0 a1 rel) @ r`. -/
+def quotRecEqReduct {d n : Nat} (eq a0 a1 rel : Tm d n) (r : Dim d) : Tm d n :=
+  .papp (.app (.app (.app eq a0) a1) rel) r
+
+/-- `quotRec` computation on `quotTrunc x y p q r s`:
+    `quotRec C f eq tr (quotTrunc x y p q r s) ≡ (tr x y p q (rec x) (rec y) (<j> rec (p @ j)) (<j> rec (q @ j))) @ r @ s`. -/
+def quotRecTruncReduct {d n : Nat} (C : Ty d (n + 1)) (f : Tm d (n + 1))
+    (eq tr x y p q : Tm d n) (r s : Dim d) : Tm d n :=
+  let rx := Tm.quotRec C f eq tr x
+  let ry := Tm.quotRec C f eq tr y
+  let rp := Tm.plam (.quotRec C.dshift f.dshift eq.dshift tr.dshift (.papp p.dshift (.var 0)))
+  let rq := Tm.plam (.quotRec C.dshift f.dshift eq.dshift tr.dshift (.papp q.dshift (.var 0)))
+  .papp (.papp (.app (.app (.app (.app (.app (.app (.app (.app tr x) y) p) q) rx) ry) rp) rq) r) s
+
+/-- Cavallo & Harper (POPL 2019): `quotRec C f eq tr (fhcom (Quot A R) r r' φ t a)`. -/
+def quotRecFhcomReduct {d n : Nat} (A : Ty d n) (R : Ty d (n + 2)) (C : Ty d (n + 1))
+    (f : Tm d (n + 1)) (eq tr : Tm d n)
+    (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (a : Tm d n) : Tm d n :=
+  let fill : Tm (d + 1) n := fhcomFill (.quot A R) r φ t a
+  let C_line : Ty (d + 1) n := C.dshift.tsubst1 fill
+  let tube : Tm (d + 1) n := .quotRec C.dshift f.dshift eq.dshift tr.dshift t
+  let cap : Tm d n := .quotRec C f eq tr a
+  .com C_line r r' φ tube cap
+
+/-- Relation line `R[j, coe A r j a0, coe A r j a1]` along `j` used by `coeQuot` on `quotEq`. -/
+def coeQuotEqRLine {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
+    (r : Dim d) (a0 a1 : Tm d n) : Ty (d + 1) n :=
+  let a0Line := Tm.coe (A.dsubst DSub.wk1) r.dshift (.var 0) a0.dshift
+  let a1Line := Tm.coe (A.dsubst DSub.wk1) r.dshift (.var 0) a1.dshift
+  R.tsubst2 a0Line a1Line
+
+/-- `coeQuot` computation on `quotEq a0 a1 rel s` (`rule-sheet.md` §8.1). -/
+def coeQuotEqReduct {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
+    (r r' : Dim d) (a0 a1 rel : Tm d n) (s : Dim d) : Tm d n :=
+  .quotEq (Tm.coe A r r' a0) (Tm.coe A r r' a1) (Tm.coe (coeQuotEqRLine A R r a0 a1) r r' rel) s
+
+/-- `coeQuot` computation on `quotTrunc x y p q r s` (`rule-sheet.md` §8.1). -/
+def coeQuotTruncReduct {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
+    (t0 t1 : Dim d) (x y p q : Tm d n) (r s : Dim d) : Tm d n :=
+  let x' := Tm.coeQuot A R t0 t1 x
+  let y' := Tm.coeQuot A R t0 t1 y
+  let p' := Tm.plam (.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) t0.dshift t1.dshift (.papp p.dshift (.var 0)))
+  let q' := Tm.plam (.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) t0.dshift t1.dshift (.papp q.dshift (.var 0)))
+  .quotTrunc x' y' p' q' r s
+
+/-- Unconditional Kan `com` decomposition for `Quot A R` (`rule-sheet.md` §8.1):
+    `com (i. Quot A R) r r' φ (i. u) b ≡ fhcom (Quot A⟨r'⟩ R⟨r'⟩) r r' φ (j. coeQuot A[wk1] R[wk1] j r'↑ u) (coeQuot A R r r' b)`. -/
+def comQuotReduct {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
+    (r r' : Dim d) (φ : Cof d) (u : Tm (d + 1) n) (b : Tm d n) : Tm d n :=
+  .fhcom (.quot (A.dsubst1 r') (R.dsubst1 r')) r r' φ
+    (.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) (.var 0) r'.dshift u)
+    (.coeQuot A R r r' b)
+
+/-- `coeQuot` push-through on `fhcom` (`rule-sheet.md` §8.1). -/
+def coeQuotFhcomReduct {d n : Nat} (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2))
+    (r r' s s' : Dim d) (ψ : Cof d) (v : Tm (d + 1) n) (c : Tm d n) : Tm d n :=
+  .fhcom (.quot (A.dsubst1 r') (R.dsubst1 r')) s s' ψ
+    (.coeQuot (A.dsubst DSub.wk1) (R.dsubst DSub.wk1) r.dshift r'.dshift v)
+    (.coeQuot A R r r' c)
 
 /-! ## Context Lookup and Dimension Reindexing -/
 

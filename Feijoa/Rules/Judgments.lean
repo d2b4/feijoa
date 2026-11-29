@@ -90,6 +90,10 @@ mutual
     | id {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {a0 a1 : Tm d n} :
         TyWf S Φ Γ A → HasType S Φ Γ a0 A → HasType S Φ Γ a1 A →
         TyWf S Φ Γ (.id A a0 a1)
+    -- F6a: Set Quotient HIT Quot A R
+    | quot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)} :
+        TyWf S Φ Γ A → TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TyWf S Φ Γ (.quot A R)
 
   /-- Term typing `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t : A`. -/
   inductive HasType (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Ty d n → Prop where
@@ -350,6 +354,48 @@ mutual
         HasType S Φ Γ a0 (.el a) →
         HasType S Φ Γ a1 (.el a) →
         HasType S Φ Γ (.cId a a0 a1) (.u l)
+    -- F6a: Set Quotient HIT Quot A R
+    | quotIn {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)} {a : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        HasType S Φ Γ a A →
+        HasType S Φ Γ (.quotIn a) (.quot A R)
+    | quotEq {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {a0 a1 rel : Tm d n} (r : Dim d) :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        HasType S Φ Γ rel (R.tsubst2 a0 a1) →
+        HasType S Φ Γ (.quotEq a0 a1 rel r) (.quot A R)
+    | quotTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {x y p q : Tm d n} (r s : Dim d) :
+        HasType S Φ Γ x (.quot A R) →
+        HasType S Φ Γ y (.quot A R) →
+        HasType S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        HasType S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        HasType S Φ Γ (.quotTrunc x y p q r s) (.quot A R)
+    | quotRec {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr x : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TyWf S Φ (.snoc Γ (.quot A R)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.quotInSub) →
+        HasType S Φ Γ eq (quotEqTy A R C f) →
+        HasType S Φ Γ tr (quotSetTy A R C) →
+        HasType S Φ Γ x (.quot A R) →
+        HasType S Φ Γ (.quotRec C f eq tr x) (C.tsubst1 x)
+    | coeQuot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' : Dim d} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        HasType S Φ Γ b (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        HasType S Φ Γ (.coeQuot A R r r' b) (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | cQuot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
+        {a : Tm d n} {r : Tm d (n + 2)} :
+        HasType S Φ Γ a (.u l1) →
+        HasType S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r (.u l2) →
+        HasType S Φ Γ (.cQuot a r) (.u (.lmax l1 l2))
     | conv {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {A B : Ty d n} :
         HasType S Φ Γ t A → TyEq S Φ Γ A B → HasType S Φ Γ t B
 
@@ -507,6 +553,26 @@ mutual
     | id_inj_ty {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
         {A1 A2 : Ty d n} {a0 a1 b0 b1 : Tm d n} :
         TyEq S Φ Γ (.id A1 a0 a1) (.id A2 b0 b1) → TyEq S Φ Γ A1 A2
+    -- F6a: Set Quotient HIT Quot congruence, Tarski decoding, and injectivity
+    | quot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A A' : Ty d n} {R R' : Ty d (n + 2)} :
+        TyWf S Φ Γ A →
+        TyEq S Φ Γ A A' →
+        TyEq S Φ (.snoc (.snoc Γ A) A.tshift) R R' →
+        TyEq S Φ Γ (.quot A R) (.quot A' R')
+    | el_cQuot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
+        {a : Tm d n} {r : Tm d (n + 2)} :
+        HasType S Φ Γ a (.u l1) →
+        HasType S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r (.u l2) →
+        TyEq S Φ Γ (.el (.cQuot a r)) (.quot (.el a) (.el r))
+    | quot_inj_A {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 : Ty d n} {R1 R2 : Ty d (n + 2)} :
+        TyEq S Φ Γ (.quot A1 R1) (.quot A2 R2) → TyEq S Φ Γ A1 A2
+    | quot_inj_R {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A1 A2 : Ty d n} {R1 R2 : Ty d (n + 2)} {a0 a1 : Tm d n} :
+        TyEq S Φ Γ (.quot A1 R1) (.quot A2 R2) →
+        HasType S Φ Γ a0 A1 →
+        HasType S Φ Γ a1 A1 →
+        TyEq S Φ Γ (R1.tsubst2 a0 a1) (R2.tsubst2 a0 a1)
 
   /-- Judgmental term equality `S ∣ Ψ ∣ Φ ∣ Γ ⊢ t ≡ u : A`. -/
   inductive TmEq (S : Sig) : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n → Ty d n → Prop where
@@ -1553,6 +1619,212 @@ mutual
         TmEq S Φ Γ a0 a0' (.el a) →
         TmEq S Φ Γ a1 a1' (.el a) →
         TmEq S Φ Γ (.cId a a0 a1) (.cId a' a0' a1') (.u l)
+    -- F6a: Set Quotient HIT Quot boundaries, β/fhcom/coeQuot/com computation, lift, and congruences
+    | quotIn_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {a a' : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TmEq S Φ Γ a a' A →
+        TmEq S Φ Γ (.quotIn a) (.quotIn a') (.quot A R)
+    | quotEq_zero {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {a0 a1 rel : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        HasType S Φ Γ rel (R.tsubst2 a0 a1) →
+        TmEq S Φ Γ (.quotEq a0 a1 rel .zero) (.quotIn a0) (.quot A R)
+    | quotEq_one {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {a0 a1 rel : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        HasType S Φ Γ rel (R.tsubst2 a0 a1) →
+        TmEq S Φ Γ (.quotEq a0 a1 rel .one) (.quotIn a1) (.quot A R)
+    | quotEq_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {a0 a0' a1 a1' rel rel' : Tm d n} {r r' : Dim d} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TmEq S Φ Γ a0 a0' A →
+        TmEq S Φ Γ a1 a1' A →
+        TmEq S Φ Γ rel rel' (R.tsubst2 a0 a1) →
+        CofEntails Φ (.ceq r r') →
+        TmEq S Φ Γ (.quotEq a0 a1 rel r) (.quotEq a0' a1' rel' r') (.quot A R)
+    | quotTrunc_r0 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {x y p q : Tm d n} (s : Dim d) :
+        HasType S Φ Γ x (.quot A R) →
+        HasType S Φ Γ y (.quot A R) →
+        HasType S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        HasType S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        TmEq S Φ Γ (.quotTrunc x y p q .zero s) (.papp p s) (.quot A R)
+    | quotTrunc_r1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {x y p q : Tm d n} (s : Dim d) :
+        HasType S Φ Γ x (.quot A R) →
+        HasType S Φ Γ y (.quot A R) →
+        HasType S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        HasType S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        TmEq S Φ Γ (.quotTrunc x y p q .one s) (.papp q s) (.quot A R)
+    | quotTrunc_s0 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {x y p q : Tm d n} (r : Dim d) :
+        HasType S Φ Γ x (.quot A R) →
+        HasType S Φ Γ y (.quot A R) →
+        HasType S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        HasType S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        TmEq S Φ Γ (.quotTrunc x y p q r .zero) x (.quot A R)
+    | quotTrunc_s1 {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {x y p q : Tm d n} (r : Dim d) :
+        HasType S Φ Γ x (.quot A R) →
+        HasType S Φ Γ y (.quot A R) →
+        HasType S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        HasType S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        TmEq S Φ Γ (.quotTrunc x y p q r .one) y (.quot A R)
+    | quotTrunc_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {x x' y y' p p' q q' : Tm d n} {r r' s s' : Dim d} :
+        TmEq S Φ Γ x x' (.quot A R) →
+        TmEq S Φ Γ y y' (.quot A R) →
+        TmEq S Φ Γ p p' (.pathP (Ty.quot A R).dshift x y) →
+        TmEq S Φ Γ q q' (.pathP (Ty.quot A R).dshift x y) →
+        CofEntails Φ (.ceq r r') →
+        CofEntails Φ (.ceq s s') →
+        TmEq S Φ Γ (.quotTrunc x y p q r s) (.quotTrunc x' y' p' q' r' s') (.quot A R)
+    | quotRec_quotIn {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr a : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TyWf S Φ (.snoc Γ (.quot A R)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.quotInSub) →
+        HasType S Φ Γ eq (quotEqTy A R C f) →
+        HasType S Φ Γ tr (quotSetTy A R C) →
+        HasType S Φ Γ a A →
+        TmEq S Φ Γ (.quotRec C f eq tr (.quotIn a)) (f.tsubst1 a) (C.tsubst1 (.quotIn a))
+    | quotRec_quotEq {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr a0 a1 rel : Tm d n} (r : Dim d) :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TyWf S Φ (.snoc Γ (.quot A R)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.quotInSub) →
+        HasType S Φ Γ eq (quotEqTy A R C f) →
+        HasType S Φ Γ tr (quotSetTy A R C) →
+        HasType S Φ Γ a0 A →
+        HasType S Φ Γ a1 A →
+        HasType S Φ Γ rel (R.tsubst2 a0 a1) →
+        TmEq S Φ Γ (.quotRec C f eq tr (.quotEq a0 a1 rel r))
+          (quotRecEqReduct eq a0 a1 rel r) (C.tsubst1 (.quotEq a0 a1 rel r))
+    | quotRec_quotTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr x y p q : Tm d n} (r s : Dim d) :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TyWf S Φ (.snoc Γ (.quot A R)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.quotInSub) →
+        HasType S Φ Γ eq (quotEqTy A R C f) →
+        HasType S Φ Γ tr (quotSetTy A R C) →
+        HasType S Φ Γ x (.quot A R) →
+        HasType S Φ Γ y (.quot A R) →
+        HasType S Φ Γ p (.pathP (Ty.quot A R).dshift x y) →
+        HasType S Φ Γ q (.pathP (Ty.quot A R).dshift x y) →
+        TmEq S Φ Γ (.quotRec C f eq tr (.quotTrunc x y p q r s))
+          (quotRecTruncReduct C f eq tr x y p q r s) (C.tsubst1 (.quotTrunc x y p q r s))
+    | quotRec_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {C : Ty d (n + 1)} {f : Tm d (n + 1)} {eq tr : Tm d n}
+        {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1) n} {a : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TyWf S Φ (.snoc Γ (.quot A R)) C →
+        HasType S Φ (.snoc Γ A) f (C.tsubst TSub.quotInSub) →
+        HasType S Φ Γ eq (quotEqTy A R C f) →
+        HasType S Φ Γ tr (quotSetTy A R C) →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift t (.quot A.dshift R.dshift) →
+        HasType S Φ Γ a (.quot A R) →
+        TmEq S (φ :: Φ) Γ (t.dsubst1 r) a (.quot A R) →
+        TmEq S Φ Γ (.quotRec C f eq tr (.fhcom (.quot A R) r r' φ t a))
+          (quotRecFhcomReduct A R C f eq tr r r' φ t a) (C.tsubst1 (.fhcom (.quot A R) r r' φ t a))
+    | quotRec_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : Ty d n} {R : Ty d (n + 2)}
+        {C C' : Ty d (n + 1)} {f f' : Tm d (n + 1)} {eq eq' tr tr' x x' : Tm d n} :
+        TyWf S Φ Γ A →
+        TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R →
+        TyWf S Φ (.snoc Γ (.quot A R)) C →
+        TyEq S Φ (.snoc Γ (.quot A R)) C C' →
+        TmEq S Φ (.snoc Γ A) f f' (C.tsubst TSub.quotInSub) →
+        TmEq S Φ Γ eq eq' (quotEqTy A R C f) →
+        TmEq S Φ Γ tr tr' (quotSetTy A R C) →
+        TmEq S Φ Γ x x' (.quot A R) →
+        TmEq S Φ Γ (.quotRec C f eq tr x) (.quotRec C' f' eq' tr' x') (C.tsubst1 x)
+    | coeQuot_refl {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' : Dim d} {b : Tm d n} :
+        CofEntails Φ (.ceq r r') →
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        HasType S Φ Γ b (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        TmEq S Φ Γ (.coeQuot A R r r' b) b (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | coeQuot_quotIn {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' : Dim d} {a : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        HasType S Φ Γ a (A.dsubst1 r) →
+        TmEq S Φ Γ (.coeQuot A R r r' (.quotIn a))
+          (.quotIn (Tm.coe A r r' a)) (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | coeQuot_quotEq {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' s : Dim d} {a0 a1 rel : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        HasType S Φ Γ a0 (A.dsubst1 r) →
+        HasType S Φ Γ a1 (A.dsubst1 r) →
+        HasType S Φ Γ rel ((R.dsubst1 r).tsubst2 a0 a1) →
+        TmEq S Φ Γ (.coeQuot A R r r' (.quotEq a0 a1 rel s))
+          (coeQuotEqReduct A R r r' a0 a1 rel s) (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | coeQuot_quotTrunc {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {t0 t1 r s : Dim d} {x y p q : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        HasType S Φ Γ x (.quot (A.dsubst1 t0) (R.dsubst1 t0)) →
+        HasType S Φ Γ y (.quot (A.dsubst1 t0) (R.dsubst1 t0)) →
+        HasType S Φ Γ p (.pathP (Ty.quot (A.dsubst1 t0) (R.dsubst1 t0)).dshift x y) →
+        HasType S Φ Γ q (.pathP (Ty.quot (A.dsubst1 t0) (R.dsubst1 t0)).dshift x y) →
+        TmEq S Φ Γ (.coeQuot A R t0 t1 (.quotTrunc x y p q r s))
+          (coeQuotTruncReduct A R t0 t1 x y p q r s) (.quot (A.dsubst1 t1) (R.dsubst1 t1))
+    | coeQuot_fhcom {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' s s' : Dim d} {ψ : Cof d}
+        {v : Tm (d + 1) n} {c : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        HasType S (ψ.dshift :: Φ.dshift) Γ.dshift v (.quot (A.dsubst1 r).dshift (R.dsubst1 r).dshift) →
+        HasType S Φ Γ c (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        TmEq S (ψ :: Φ) Γ (v.dsubst1 s) c (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        TmEq S Φ Γ (.coeQuot A R r r' (.fhcom (.quot (A.dsubst1 r) (R.dsubst1 r)) s s' ψ v c))
+          (coeQuotFhcomReduct A R r r' s s' ψ v c) (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | coeQuot_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A A' : Ty (d + 1) n} {R R' : Ty (d + 1) (n + 2)}
+        {r1 r2 r1' r2' : Dim d} {b1 b2 : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyEq S Φ.dshift Γ.dshift A A' →
+        TyEq S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R R' →
+        CofEntails Φ (.ceq r1 r2) →
+        CofEntails Φ (.ceq r1' r2') →
+        TmEq S Φ Γ b1 b2 (.quot (A.dsubst1 r1) (R.dsubst1 r1)) →
+        TmEq S Φ Γ (.coeQuot A R r1 r1' b1) (.coeQuot A' R' r2 r2' b2)
+          (.quot (A.dsubst1 r1') (R.dsubst1 r1'))
+    | com_quot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+        {A : Ty (d + 1) n} {R : Ty (d + 1) (n + 2)} {r r' : Dim d} {φ : Cof d}
+        {u : Tm (d + 1) n} {b : Tm d n} :
+        TyWf S Φ.dshift Γ.dshift A →
+        TyWf S Φ.dshift (.snoc (.snoc Γ.dshift A) A.tshift) R →
+        HasType S (φ.dshift :: Φ.dshift) Γ.dshift u (.quot A R) →
+        HasType S Φ Γ b (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        TmEq S (φ :: Φ) Γ (u.dsubst1 r) b (.quot (A.dsubst1 r) (R.dsubst1 r)) →
+        TmEq S Φ Γ (.com (.quot A R) r r' φ u b)
+          (comQuotReduct A R r r' φ u b) (.quot (A.dsubst1 r') (R.dsubst1 r'))
+    | lift_cQuot {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
+        {a : Tm d n} {r : Tm d (n + 2)} :
+        HasType S Φ Γ a (.u l1) →
+        HasType S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r (.u l2) →
+        TmEq S Φ Γ (.lift (.cQuot a r)) (.cQuot (.lift a) (.lift r)) (.u (.succ (.lmax l1 l2)))
+    | cQuot_cong {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {l1 l2 : Lvl}
+        {a a' : Tm d n} {r r' : Tm d (n + 2)} :
+        HasType S Φ Γ a (.u l1) →
+        TmEq S Φ Γ a a' (.u l1) →
+        TmEq S Φ (.snoc (.snoc Γ (.el a)) (Ty.el a).tshift) r r' (.u l2) →
+        TmEq S Φ Γ (.cQuot a r) (.cQuot a' r') (.u (.lmax l1 l2))
 end
 
 /-! ## Global Signature Well-Formedness (`SigWf`) & Fragment Aliases -/

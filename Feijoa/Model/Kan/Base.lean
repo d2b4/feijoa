@@ -840,6 +840,7 @@ local macro "kan_contra_r" h2:term:max hnf:term:max : tactic =>
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_susp; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_trunc; done)
     | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_id; done)
+    | (cases tySteps_det_nf $h2 (by assumption) $hnf not_tyStep_quot; done)
   ))
 
 theorem semTyAt_head_s1 {S : Sig} {l d k : Nat} {A T : Ty d 0} {R : CubPer d}
@@ -941,6 +942,33 @@ theorem semTyAt_head_id {S : Sig} {l d : Nat} {A T X : Ty d 0}
     subst eqA
     exact ⟨_, _, _, hs1, hA1, hAv.trans hu0 (hAv.sym hx0), hAv.trans hu1 (hAv.sym hx1)⟩
   | _ => kan_contra_r hT not_tyStep_id
+
+theorem semTyAt_head_quot {S : Sig} {l d : Nat} {A T X : Ty d 0} {Y : Ty d 2}
+    {R RA : CubPer d} {RR : RelPer d}
+    (hAT : SemTyAt S l A T R) (hT : TySteps S T (.quot X Y))
+    (hX : SemTyAt S l X X RA)
+    (hY : ∀ {k : Nat} (ψ : DSub k d) {a0 a1 : Tm k 0}, RA.rel ψ a0 a0 → RA.rel ψ a1 a1 →
+      SemTyAt S l ((Y.dsubst ψ).tsubst2 a0 a1) ((Y.dsubst ψ).tsubst2 a0 a1) (RR.at ψ a0 a1)) :
+    ∃ (A1 : Ty d 0) (R1 : Ty d 2), TySteps S A (.quot A1 R1) ∧ SemTyAt S l A1 X RA ∧
+      (∀ {k : Nat} (ψ : DSub k d) {a01 a02 a11 a12 : Tm k 0},
+        RA.rel ψ a01 a02 → RA.rel ψ a11 a12 →
+        SemTyAt S l ((R1.dsubst ψ).tsubst2 a01 a11) ((Y.dsubst ψ).tsubst2 a02 a12) (RR.at ψ a01 a11)) := by
+  have hAv := semTyAt_valid hX
+  cases hAT with
+  | @quot _ _ _ _ _ _ _ RA1 RR1 hs1 hs2 hA1 hR1 _ =>
+    cases tySteps_det_nf hT hs2 not_tyStep_quot not_tyStep_quot
+    have eqA : RA1 = RA := semTyAt_unique_mid hA1 hX
+    subst eqA
+    refine ⟨_, _, hs1, hA1, fun {_} ψ {a01 a02 a11 a12} ha0 ha1 => ?_⟩
+    have h0 := hR1 ψ ha0 ha1
+    have eqR := semTyAt_unique_mid h0 (hY ψ (hAv.refl_right ha0) (hAv.refl_right ha1))
+    have hReq : RR.at ψ a01 a11 = RR.at ψ a02 a12 := by
+      have h1 := hR1 ψ (hAv.refl_left ha0) (hAv.refl_left ha1)
+      have e1 := semTyAt_unique_mid h1 (hY ψ (hAv.refl_left ha0) (hAv.refl_left ha1))
+      have e2 := semTyAt_unique_left h1 h0
+      rw [← e1, e2, eqR]
+    rw [eqR, ← hReq] at h0; exact h0
+  | _ => kan_contra_r hT not_tyStep_quot
 
 theorem semTyAt_head_pi {S : Sig} {l d : Nat} {A T X : Ty d 0} {Y : Ty d 1} {R RA : CubPer d} {RB : FamPer d}
     (hAT : SemTyAt S l A T R) (hT : TySteps S T (.pi X Y))

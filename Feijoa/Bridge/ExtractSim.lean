@@ -34,7 +34,7 @@ open Feijoa.Extract
 def IsCodeTm {d n : Nat} : Tm d n → Prop
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _
-  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ => True
+  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ | .cQuot _ _ => True
   | _ => False
 
 /-- Canonical (value / constructor / λ / pair / literal / universe-code) term heads. -/
@@ -42,10 +42,10 @@ def IsCanonTm {d n : Nat} : Tm d n → Prop
   | .tt | .true | .false | .zero | .natLit _ | .succ _
   | .inl _ | .inr _ | .lam _ _ | .pair _ _ | .plam _
   | .nil | .cons _ _
-  | .base | .north | .south | .inTrunc _ | .idIn _ _
+  | .base | .north | .south | .inTrunc _ | .idIn _ _ | .quotIn _
   | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _
   | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _
-  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ => True
+  | .cList _ | .cS1 _ | .cSusp _ | .cTrunc _ | .cId _ _ _ | .cQuot _ _ => True
   | _ => False
 
 /-- Canonical type heads (every type constructor except unevaluated `El` and `Glue`). -/
@@ -83,18 +83,22 @@ def NoKanTm : {d n : Nat} → Tm d n → Prop
   | _, _, .inTrunc a => NoKanTm a
   | _, _, .idIn _ p => NoKanTm p
   | _, _, .cId a a0 a1 => NoKanTm a ∧ NoKanTm a0 ∧ NoKanTm a1
+  | _, _, .quotIn a => NoKanTm a
+  | _, _, .cQuot a r => NoKanTm a ∧ NoKanTm r
   | _, _, .papp _ _ | _, _, .split _ _ _ _ | _, _, .com _ _ _ _ _ _ | _, _, .fhcom _ _ _ _ _ _
   | _, _, .cGlue _ _ _ _ | _, _, .glueTm _ _ _ _ _ _ | _, _, .unglue _ _ _ _
   | _, _, .loop _ | _, _, .s1Rec _ _ _ _
   | _, _, .merid _ _ | _, _, .suspRec _ _ _ _ _ | _, _, .coeSusp _ _ _ _
   | _, _, .squash _ _ _ | _, _, .truncRec _ _ _ _ | _, _, .coeTrunc _ _ _ _
-  | _, _, .idRec _ _ _ _ _ | _, _, .coeId _ _ _ _ _ _ => False
+  | _, _, .idRec _ _ _ _ _ | _, _, .coeId _ _ _ _ _ _
+  | _, _, .quotEq _ _ _ _ | _, _, .quotTrunc _ _ _ _ _ _
+  | _, _, .quotRec _ _ _ _ _ | _, _, .coeQuot _ _ _ _ _ => False
 
 /-- Types in `Ty d n` free of `Glue` and containing only Kan-free `El` codes. -/
 def NoKanTy : {d n : Nat} → Ty d n → Prop
   | _, _, .empty | _, _, .unit | _, _, .bool | _, _, .nat | _, _, .u _ | _, _, .s1
   | _, _, .pathP _ _ _ | _, _, .id _ _ _ => True
-  | _, _, .sum A B | _, _, .pi A B | _, _, .sigma A B => NoKanTy A ∧ NoKanTy B
+  | _, _, .sum A B | _, _, .pi A B | _, _, .sigma A B | _, _, .quot A B => NoKanTy A ∧ NoKanTy B
   | _, _, .list A | _, _, .susp A | _, _, .trunc A => NoKanTy A
   | _, _, .el a => NoKanTm a
   | _, _, .glue _ _ _ _ => False
@@ -118,14 +122,14 @@ theorem isF2Skeleton_noKanTy : ∀ {d n : Nat} (A : Ty d n), A.isF2Skeleton = tr
       exact ⟨isF2Skeleton_noKanTy A h.1, isF2Skeleton_noKanTy B h.2⟩
   | _, _, .list A, h => isF2Skeleton_noKanTy A h
   | _, _, .u _, h | _, _, .el _, h | _, _, .glue _ _ _ _, h
-  | _, _, .s1, h | _, _, .susp _, h | _, _, .trunc _, h => by cases h
+  | _, _, .s1, h | _, _, .susp _, h | _, _, .trunc _, h | _, _, .quot _ _, h => by cases h
 
 theorem isF2Skeleton_isCanonTy : ∀ {d n : Nat} {A : Ty d n}, A.isF2Skeleton = true → IsCanonTy A
   | _, _, .el _, h | _, _, .glue _ _ _ _, h => by cases h
   | _, _, .empty, _ | _, _, .unit, _ | _, _, .bool, _ | _, _, .nat, _
   | _, _, .sum _ _, _ | _, _, .pi _ _, _ | _, _, .sigma _ _, _
   | _, _, .pathP _ _ _, _ | _, _, .u _, _ | _, _, .list _, _
-  | _, _, .s1, _ | _, _, .susp _, _ | _, _, .trunc _, _ | _, _, .id _ _ _, _ => trivial
+  | _, _, .s1, _ | _, _, .susp _, _ | _, _, .trunc _, _ | _, _, .id _ _ _, _ | _, _, .quot _ _, _ => trivial
 
 /-! ## 2. Substitution & Renaming Closure of `NoKanTm` -/
 
@@ -139,10 +143,10 @@ private theorem noKanTm_lmap (f : Nat → Lvl) :
   | _, _, .emptyRec _ t, h | _, _, .succ t, h | _, _, .inl t, h | _, _, .inr t, h
   | _, _, .lam _ t, h | _, _, .fst t, h | _, _, .snd t, h | _, _, .ann t _, h
   | _, _, .lift t, h | _, _, .cList t, h | _, _, .cSusp t, h | _, _, .cTrunc t, h
-  | _, _, .inTrunc t, h | _, _, .idIn _ t, h => noKanTm_lmap f t h
+  | _, _, .inTrunc t, h | _, _, .idIn _ t, h | _, _, .quotIn t, h => noKanTm_lmap f t h
   | _, _, .app a b, h | _, _, .pair a b, h | _, _, .cons a b, h
   | _, _, .cSum a b, h | _, _, .cPi a b, h | _, _, .cSigma a b, h
-  | _, _, .cPathP _ a b, h => ⟨noKanTm_lmap f a h.1, noKanTm_lmap f b h.2⟩
+  | _, _, .cPathP _ a b, h | _, _, .cQuot a b, h => ⟨noKanTm_lmap f a h.1, noKanTm_lmap f b h.2⟩
   | _, _, .boolRec _ a b c, h | _, _, .natRec _ a b c, h | _, _, .sumRec _ a b c, h
   | _, _, .listRec _ a b c, h | _, _, .cId a b c, h =>
       ⟨noKanTm_lmap f a h.1, noKanTm_lmap f b h.2.1, noKanTm_lmap f c h.2.2⟩
@@ -150,7 +154,9 @@ private theorem noKanTm_lmap (f : Nat → Lvl) :
   | _, _, .cGlue _ _ _ _, h | _, _, .glueTm _ _ _ _ _ _, h | _, _, .unglue _ _ _ _, h
   | _, _, .loop _, h | _, _, .s1Rec _ _ _ _, h | _, _, .merid _ _, h | _, _, .suspRec _ _ _ _ _, h
   | _, _, .coeSusp _ _ _ _, h | _, _, .squash _ _ _, h | _, _, .truncRec _ _ _ _, h
-  | _, _, .coeTrunc _ _ _ _, h | _, _, .idRec _ _ _ _ _, h | _, _, .coeId _ _ _ _ _ _, h => False.elim h
+  | _, _, .coeTrunc _ _ _ _, h | _, _, .idRec _ _ _ _ _, h | _, _, .coeId _ _ _ _ _ _, h
+  | _, _, .quotEq _ _ _ _, h | _, _, .quotTrunc _ _ _ _ _ _, h
+  | _, _, .quotRec _ _ _ _ _, h | _, _, .coeQuot _ _ _ _ _, h => False.elim h
 
 private theorem noKanTm_tren :
     ∀ {d m n : Nat} (ρ : TRen m n) (t : Tm d n), NoKanTm t → NoKanTm (t.tren ρ)
@@ -162,13 +168,15 @@ private theorem noKanTm_tren :
   | _, _, _, ρ, .emptyRec _ t, h | _, _, _, ρ, .succ t, h | _, _, _, ρ, .inl t, h | _, _, _, ρ, .inr t, h
   | _, _, _, ρ, .fst t, h | _, _, _, ρ, .snd t, h | _, _, _, ρ, .ann t _, h
   | _, _, _, ρ, .lift t, h | _, _, _, ρ, .cList t, h | _, _, _, ρ, .cSusp t, h | _, _, _, ρ, .cTrunc t, h
-  | _, _, _, ρ, .inTrunc t, h | _, _, _, ρ, .idIn _ t, h => noKanTm_tren ρ t h
+  | _, _, _, ρ, .inTrunc t, h | _, _, _, ρ, .idIn _ t, h | _, _, _, ρ, .quotIn t, h => noKanTm_tren ρ t h
   | _, _, _, ρ, .lam _ t, h => noKanTm_tren ρ.lift t h
   | _, _, _, ρ, .app a b, h | _, _, _, ρ, .pair a b, h | _, _, _, ρ, .cons a b, h
   | _, _, _, ρ, .cSum a b, h | _, _, _, ρ, .cPathP _ a b, h =>
       ⟨noKanTm_tren ρ a h.1, noKanTm_tren ρ b h.2⟩
   | _, _, _, ρ, .cPi a b, h | _, _, _, ρ, .cSigma a b, h =>
       ⟨noKanTm_tren ρ a h.1, noKanTm_tren ρ.lift b h.2⟩
+  | _, _, _, ρ, .cQuot a r, h =>
+      ⟨noKanTm_tren ρ a h.1, noKanTm_tren (TRen.lift2 ρ) r h.2⟩
   | _, _, _, ρ, .boolRec _ a b c, h | _, _, _, ρ, .cId a b c, h =>
       ⟨noKanTm_tren ρ a h.1, noKanTm_tren ρ b h.2.1, noKanTm_tren ρ c h.2.2⟩
   | _, _, _, ρ, .natRec _ z step s, h =>
@@ -182,7 +190,9 @@ private theorem noKanTm_tren :
   | _, _, _, _, .unglue _ _ _ _, h | _, _, _, _, .loop _, h | _, _, _, _, .s1Rec _ _ _ _, h
   | _, _, _, _, .merid _ _, h | _, _, _, _, .suspRec _ _ _ _ _, h | _, _, _, _, .coeSusp _ _ _ _, h
   | _, _, _, _, .squash _ _ _, h | _, _, _, _, .truncRec _ _ _ _, h | _, _, _, _, .coeTrunc _ _ _ _, h
-  | _, _, _, _, .idRec _ _ _ _ _, h | _, _, _, _, .coeId _ _ _ _ _ _, h => False.elim h
+  | _, _, _, _, .idRec _ _ _ _ _, h | _, _, _, _, .coeId _ _ _ _ _ _, h
+  | _, _, _, _, .quotEq _ _ _ _, h | _, _, _, _, .quotTrunc _ _ _ _ _ _, h
+  | _, _, _, _, .quotRec _ _ _ _ _, h | _, _, _, _, .coeQuot _ _ _ _ _, h => False.elim h
 
 private theorem noKanTm_closedShiftFast {n : Nat} {t : Tm 0 0} (h : NoKanTm t) :
     NoKanTm (t.closedShiftFast (d := 0) (n := n)) := by
@@ -213,13 +223,15 @@ private theorem noKanTm_tsubst :
   | _, _, _, _, hγ, .inr t, h | _, _, _, _, hγ, .fst t, h | _, _, _, _, hγ, .snd t, h
   | _, _, _, _, hγ, .ann t _, h | _, _, _, _, hγ, .lift t, h | _, _, _, _, hγ, .cList t, h
   | _, _, _, _, hγ, .cSusp t, h | _, _, _, _, hγ, .cTrunc t, h | _, _, _, _, hγ, .inTrunc t, h
-  | _, _, _, _, hγ, .idIn _ t, h => noKanTm_tsubst hγ t h
+  | _, _, _, _, hγ, .idIn _ t, h | _, _, _, _, hγ, .quotIn t, h => noKanTm_tsubst hγ t h
   | _, _, _, _, hγ, .lam _ t, h => noKanTm_tsubst (tsub_lift_noKan hγ) t h
   | _, _, _, _, hγ, .app a b, h | _, _, _, _, hγ, .pair a b, h | _, _, _, _, hγ, .cons a b, h
   | _, _, _, _, hγ, .cSum a b, h | _, _, _, _, hγ, .cPathP _ a b, h =>
       ⟨noKanTm_tsubst hγ a h.1, noKanTm_tsubst hγ b h.2⟩
   | _, _, _, _, hγ, .cPi a b, h | _, _, _, _, hγ, .cSigma a b, h =>
       ⟨noKanTm_tsubst hγ a h.1, noKanTm_tsubst (tsub_lift_noKan hγ) b h.2⟩
+  | _, _, _, _, hγ, .cQuot a r, h =>
+      ⟨noKanTm_tsubst hγ a h.1, noKanTm_tsubst (tsub_lift_noKan (tsub_lift_noKan hγ)) r h.2⟩
   | _, _, _, _, hγ, .boolRec _ a b c, h | _, _, _, _, hγ, .cId a b c, h =>
       ⟨noKanTm_tsubst hγ a h.1, noKanTm_tsubst hγ b h.2.1, noKanTm_tsubst hγ c h.2.2⟩
   | _, _, _, _, hγ, .natRec _ z step s, h =>
@@ -241,7 +253,9 @@ private theorem noKanTm_tsubst :
   | _, _, _, _, _, .suspRec _ _ _ _ _, h | _, _, _, _, _, .coeSusp _ _ _ _, h
   | _, _, _, _, _, .squash _ _ _, h | _, _, _, _, _, .truncRec _ _ _ _, h
   | _, _, _, _, _, .coeTrunc _ _ _ _, h | _, _, _, _, _, .idRec _ _ _ _ _, h
-  | _, _, _, _, _, .coeId _ _ _ _ _ _, h => False.elim h
+  | _, _, _, _, _, .coeId _ _ _ _ _ _, h
+  | _, _, _, _, _, .quotEq _ _ _ _, h | _, _, _, _, _, .quotTrunc _ _ _ _ _ _, h
+  | _, _, _, _, _, .quotRec _ _ _ _ _, h | _, _, _, _, _, .coeQuot _ _ _ _ _, h => False.elim h
 
 private theorem noKanTm_tsubst1Fast {n : Nat} {t : Tm 0 (n + 1)} {u : Tm 0 n}
     (ht : NoKanTm t) (hu : NoKanTm u) : NoKanTm (t.tsubst1Fast u) := by
@@ -351,34 +365,89 @@ private theorem whnfTm_noKan_and_val :
       | ann e _ =>
           simp only [whnfTm] at hw
           exact whnfTm_noKan_and_val fuel hS (t := e) ht hw
-      | app f u =>
-          simp only [whnfTm] at hw
-          obtain ⟨f', hf', h1⟩ := bind_ok hw
-          obtain ⟨hnf', hvf'⟩ := whnfTm_noKan_and_val fuel hS ht.1 hf'
-          cases f' with
-          | lam _ body =>
-              exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst1Fast hnf' ht.2) h1
-          | _ =>
-              cases h1
-              exact ⟨⟨hnf', ht.2⟩, .app hvf' (fun _ _ h => by cases h)⟩
-      | fst p =>
-          simp only [whnfTm] at hw
-          obtain ⟨p', hp', h1⟩ := bind_ok hw
-          obtain ⟨hnp', hvp'⟩ := whnfTm_noKan_and_val fuel hS (t := p) ht hp'
-          cases p' with
-          | pair a _ => exact whnfTm_noKan_and_val fuel hS hnp'.1 h1
-          | _ =>
-              cases h1
-              exact ⟨hnp', .fst hvp' (fun _ _ h => by cases h)⟩
-      | snd p =>
-          simp only [whnfTm] at hw
-          obtain ⟨p', hp', h1⟩ := bind_ok hw
-          obtain ⟨hnp', hvp'⟩ := whnfTm_noKan_and_val fuel hS (t := p) ht hp'
-          cases p' with
-          | pair _ b => exact whnfTm_noKan_and_val fuel hS hnp'.2 h1
-          | _ =>
-              cases h1
-              exact ⟨hnp', .snd hvp' (fun _ _ h => by cases h)⟩
+      | binOp op a b =>
+          cases op with
+          | app =>
+              simp only [whnfTm] at hw
+              obtain ⟨f', hf', h1⟩ := bind_ok hw
+              obtain ⟨hnf', hvf'⟩ := whnfTm_noKan_and_val fuel hS ht.1 hf'
+              split at h1
+              · exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst1Fast hnf' ht.2) h1
+              · cases h1
+                rename_i hne
+                exact ⟨⟨hnf', ht.2⟩, .app hvf' (fun A body h => hne A body h)⟩
+          | pair | cSum | cons =>
+              cases hw; exact ⟨ht, .canon trivial⟩
+      | unOp op a =>
+          cases op with
+          | fst =>
+              simp only [whnfTm] at hw
+              obtain ⟨p', hp', h1⟩ := bind_ok hw
+              obtain ⟨hnp', hvp'⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht hp'
+              split at h1
+              · exact whnfTm_noKan_and_val fuel hS hnp'.1 h1
+              · cases h1
+                rename_i hne
+                exact ⟨hnp', .fst hvp' (fun x y h => hne x y h)⟩
+          | snd =>
+              simp only [whnfTm] at hw
+              obtain ⟨p', hp', h1⟩ := bind_ok hw
+              obtain ⟨hnp', hvp'⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht hp'
+              split at h1
+              · exact whnfTm_noKan_and_val fuel hS hnp'.2 h1
+              · cases h1
+                rename_i hne
+                exact ⟨hnp', .snd hvp' (fun x y h => hne x y h)⟩
+          | lift =>
+              simp only [whnfTm] at hw
+              obtain ⟨a', ha', h1⟩ := bind_ok hw
+              obtain ⟨hna', hva'⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht ha'
+              split at h1
+              · cases h1; exact ⟨trivial, .canon trivial⟩
+              · cases h1; exact ⟨trivial, .canon trivial⟩
+              · cases h1; exact ⟨trivial, .canon trivial⟩
+              · cases h1; exact ⟨trivial, .canon trivial⟩
+              · cases h1; exact ⟨trivial, .canon trivial⟩
+              · cases h1; exact ⟨⟨hna'.1, hna'.2⟩, .canon trivial⟩
+              · cases h1; exact ⟨⟨hna'.1, hna'.2⟩, .canon trivial⟩
+              · cases h1; exact ⟨⟨hna'.1, hna'.2⟩, .canon trivial⟩
+              · cases h1; exact ⟨⟨hna'.1, hna'.2⟩, .canon trivial⟩
+              · exact False.elim hna'
+              · cases h1; exact ⟨hna', .canon trivial⟩
+              · cases h1; exact ⟨trivial, .canon trivial⟩
+              · cases h1; exact ⟨hna', .canon trivial⟩
+              · cases h1; exact ⟨hna', .canon trivial⟩
+              · cases h1; exact ⟨⟨hna'.1, hna'.2.1, hna'.2.2⟩, .canon trivial⟩
+              · cases h1; exact ⟨⟨hna'.1, hna'.2⟩, .canon trivial⟩
+              · cases h1
+                rename_i hne1 hne2 hne3 hne4 hne5 hne6 hne7 hne8 hne9 hne10 hne11 hne12 hne13 hne14 hne15 hne16
+                refine ⟨hna', .lift hva' fun hc => ?_⟩
+                cases a' with
+                | leaf lk => cases lk with
+                  | cEmpty l => exact hne1 l rfl
+                  | cUnit l => exact hne2 l rfl
+                  | cBool l => exact hne3 l rfl
+                  | cNat l => exact hne4 l rfl
+                  | cU l j => exact hne5 l j rfl
+                  | cS1 l => exact hne12 l rfl
+                  | _ => exact hc
+                | binOp bop x y => cases bop with
+                  | cSum => exact hne6 x y rfl
+                  | _ => exact hc
+                | cBinder bk x y => cases bk with
+                  | pi => exact hne7 x y rfl
+                  | sigma => exact hne8 x y rfl
+                | cPathP A x0 x1 => exact hne9 A x0 x1 rfl
+                | unOp uop x => cases uop with
+                  | cList => exact hne11 x rfl
+                  | cSusp => exact hne13 x rfl
+                  | cTrunc => exact hne14 x rfl
+                  | _ => exact hc
+                | cId A x0 x1 => exact hne15 A x0 x1 rfl
+                | cQuot x y => exact hne16 x y rfl
+                | _ => exact hc
+          | succ | inl | inr | cList | cSusp | inTrunc | cTrunc | quotIn =>
+              cases hw; exact ⟨ht, .canon trivial⟩
       | emptyRec C s =>
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
@@ -389,30 +458,41 @@ private theorem whnfTm_noKan_and_val :
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
           obtain ⟨hns', hvs'⟩ := whnfTm_noKan_and_val fuel hS ht.1 hs'
-          cases s' with
-          | true => exact whnfTm_noKan_and_val fuel hS ht.2.1 h1
-          | false => exact whnfTm_noKan_and_val fuel hS ht.2.2 h1
-          | _ =>
-              cases h1
-              exact ⟨⟨hns', ht.2.1, ht.2.2⟩,
-                .boolRec hvs' (fun h => by cases h) (fun h => by cases h)⟩
+          split at h1
+          · exact whnfTm_noKan_and_val fuel hS ht.2.1 h1
+          · exact whnfTm_noKan_and_val fuel hS ht.2.2 h1
+          · cases h1
+            rename_i hnt hnf
+            exact ⟨⟨hns', ht.2.1, ht.2.2⟩, .boolRec hvs' hnt hnf⟩
       | natRec C z step s =>
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
           obtain ⟨hns', hvs'⟩ := whnfTm_noKan_and_val fuel hS ht.2.2 hs'
           cases s' with
-          | zero => exact whnfTm_noKan_and_val fuel hS ht.1 h1
-          | succ k =>
-              have hnk : NoKanTm k := hns'
-              have hrec : NoKanTm (.natRec C z step k) := ⟨ht.1, ht.2.1, hnk⟩
-              exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst2Fast ht.2.1 hnk hrec) h1
-          | natLit k =>
-              cases k with
+          | leaf lk =>
+              cases lk with
               | zero => exact whnfTm_noKan_and_val fuel hS ht.1 h1
-              | succ k' =>
-                  have hlit : NoKanTm (.natLit k' : Tm 0 n) := trivial
-                  have hrec : NoKanTm (.natRec C z step (.natLit k')) := ⟨ht.1, ht.2.1, hlit⟩
-                  exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst2Fast ht.2.1 hlit hrec) h1
+              | natLit k =>
+                  cases k with
+                  | zero => exact whnfTm_noKan_and_val fuel hS ht.1 h1
+                  | succ k' =>
+                      have hlit : NoKanTm (.natLit k' : Tm 0 n) := trivial
+                      have hrec : NoKanTm (.natRec C z step (.natLit k')) := ⟨ht.1, ht.2.1, hlit⟩
+                      exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst2Fast ht.2.1 hlit hrec) h1
+              | _ =>
+                  cases h1
+                  exact ⟨⟨ht.1, ht.2.1, hns'⟩,
+                    .natRec hvs' (fun h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)⟩
+          | unOp uop k =>
+              cases uop with
+              | succ =>
+                  have hnk : NoKanTm k := hns'
+                  have hrec : NoKanTm (.natRec C z step k) := ⟨ht.1, ht.2.1, hnk⟩
+                  exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst2Fast ht.2.1 hnk hrec) h1
+              | _ =>
+                  cases h1
+                  exact ⟨⟨ht.1, ht.2.1, hns'⟩,
+                    .natRec hvs' (fun h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)⟩
           | _ =>
               cases h1
               exact ⟨⟨ht.1, ht.2.1, hns'⟩,
@@ -421,62 +501,48 @@ private theorem whnfTm_noKan_and_val :
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
           obtain ⟨hns', hvs'⟩ := whnfTm_noKan_and_val fuel hS ht.2.2 hs'
-          cases s' with
-          | inl a =>
-              have hna : NoKanTm a := hns'
-              exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst1Fast ht.1 hna) h1
-          | inr b =>
-              have hnb : NoKanTm b := hns'
-              exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst1Fast ht.2.1 hnb) h1
-          | _ =>
-              cases h1
-              exact ⟨⟨ht.1, ht.2.1, hns'⟩,
-                .sumRec hvs' (fun _ h => by cases h) (fun _ h => by cases h)⟩
+          split at h1
+          · rename_i a
+            have hna : NoKanTm a := hns'
+            exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst1Fast ht.1 hna) h1
+          · rename_i b
+            have hnb : NoKanTm b := hns'
+            exact whnfTm_noKan_and_val fuel hS (noKanTm_tsubst1Fast ht.2.1 hnb) h1
+          · cases h1
+            rename_i hnl hnr
+            exact ⟨⟨ht.1, ht.2.1, hns'⟩,
+              .sumRec hvs' (fun a h => hnl a h) (fun b h => hnr b h)⟩
       | listRec C z c xs =>
           simp only [whnfTm] at hw
           obtain ⟨xs', hxs', h1⟩ := bind_ok hw
           obtain ⟨hnxs', hvxs'⟩ := whnfTm_noKan_and_val fuel hS ht.2.2 hxs'
-          cases xs' with
-          | nil => exact whnfTm_noKan_and_val fuel hS ht.1 h1
-          | cons hd tl =>
-              have hrec : NoKanTm (.listRec C z c tl) := ⟨ht.1, ht.2.1, hnxs'.2⟩
-              exact whnfTm_noKan_and_val fuel hS
-                (noKanTm_tsubst3Fast ht.2.1 hnxs'.1 hnxs'.2 hrec) h1
-          | _ =>
-              cases h1
-              exact ⟨⟨ht.1, ht.2.1, hnxs'⟩,
-                .listRec hvxs' (fun h => by cases h) (fun _ _ h => by cases h)⟩
-      | lift a =>
-          simp only [whnfTm] at hw
-          obtain ⟨a', ha', h1⟩ := bind_ok hw
-          obtain ⟨hna', hva'⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht ha'
-          cases a' with
-          | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _ | cS1 _ =>
-              cases h1; exact ⟨trivial, .canon trivial⟩
-          | cSum x y | cPi x y | cSigma x y | cPathP _ x y =>
-              cases h1; exact ⟨⟨hna'.1, hna'.2⟩, .canon trivial⟩
-          | cList x | cSusp x | cTrunc x =>
-              cases h1; exact ⟨hna', .canon trivial⟩
-          | cId x x0 x1 =>
-              cases h1; exact ⟨⟨hna'.1, hna'.2.1, hna'.2.2⟩, .canon trivial⟩
-          | cGlue _ _ _ _ => exact False.elim hna'
-          | _ =>
-              cases h1
-              exact ⟨hna', .lift hva' (fun hc => hc)⟩
+          split at h1
+          · exact whnfTm_noKan_and_val fuel hS ht.1 h1
+          · rename_i hd tl
+            have hrec : NoKanTm (.listRec C z c tl) := ⟨ht.1, ht.2.1, hnxs'.2⟩
+            exact whnfTm_noKan_and_val fuel hS
+              (noKanTm_tsubst3Fast ht.2.1 hnxs'.1 hnxs'.2 hrec) h1
+          · cases h1
+            rename_i hnn hnc
+            exact ⟨⟨ht.1, ht.2.1, hnxs'⟩,
+              .listRec hvxs' hnn (fun h t he => hnc h t he)⟩
       | var i => cases hw; exact ⟨trivial, .var i⟩
-      | abort => cases hw; exact ⟨trivial, .abort⟩
-      | tt | true | false | zero | natLit _ | succ _
-      | inl _ | inr _ | lam _ _ | pair _ _ | plam _
-      | nil | cons _ _ | base | north | south | inTrunc _ | idIn _ _
-      | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-      | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _
-      | cList _ | cS1 _ | cSusp _ | cTrunc _ | cId _ _ _ =>
+      | leaf lk =>
+          cases lk with
+          | abort => cases hw; exact ⟨trivial, .abort⟩
+          | _ => cases hw; exact ⟨ht, .canon trivial⟩
+      | cBinder bk _ _ =>
+          cases bk <;> (cases hw; exact ⟨ht, .canon trivial⟩)
+      | lam _ _ | plam _ | idIn _ _ | cPathP _ _ _ | cId _ _ _ | cQuot _ _ =>
           cases hw; exact ⟨ht, .canon trivial⟩
-      | papp _ _ | split _ _ _ _ | com _ _ _ _ _ _ | fhcom _ _ _ _ _ _
+      | dim1 op _ _ => cases op <;> exact False.elim ht
+      | coe1 op _ _ _ _ => cases op <;> exact False.elim ht
+      | split _ _ _ _ | com _ _ _ _ _ _ | fhcom _ _ _ _ _ _
       | cGlue _ _ _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _
-      | loop _ | s1Rec _ _ _ _ | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _
-      | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _
-      | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ => exact False.elim ht
+      | loop _ | s1Rec _ _ _ _ | suspRec _ _ _ _ _
+      | squash _ _ _ | truncRec _ _ _ _
+      | idRec _ _ _ _ _ | coeId _ _ _ _ _ _
+      | quotEq _ _ _ _ | quotTrunc _ _ _ _ _ _ | quotRec _ _ _ _ _ | coeQuot _ _ _ _ _ => exact False.elim ht
 
 private theorem whnfTm_of_whnfVal :
     ∀ (fuel : Nat) {S : Sig} {n : Nat} {Γ : Ctx 0 n} {v v' : Tm 0 n},
@@ -486,8 +552,14 @@ private theorem whnfTm_of_whnfVal :
   | fuel + 1, S, _, Γ, v, v', hv, hw => by
       cases hv with
       | canon hc =>
-          cases v <;> try exact False.elim hc
-          all_goals (cases hw; exact ⟨.canon trivial, .refl⟩)
+          cases v with
+          | leaf lk => cases lk <;> first | exact False.elim hc | (cases hw; exact ⟨.canon trivial, .refl⟩)
+          | unOp op _ => cases op <;> first | exact False.elim hc | (cases hw; exact ⟨.canon trivial, .refl⟩)
+          | binOp op _ _ => cases op <;> first | exact False.elim hc | (cases hw; exact ⟨.canon trivial, .refl⟩)
+          | cBinder bk _ _ => cases bk <;> (cases hw; exact ⟨.canon trivial, .refl⟩)
+          | dim1 op _ _ => cases op <;> exact False.elim hc
+          | coe1 op _ _ _ _ => cases op <;> exact False.elim hc
+          | _ => first | exact False.elim hc | (cases hw; exact ⟨.canon trivial, .refl⟩)
       | var i => cases hw; exact ⟨.var i, .refl⟩
       | abort => cases hw; exact ⟨.abort, .refl⟩
       | @const c ls hnot =>
@@ -520,45 +592,41 @@ private theorem whnfTm_of_whnfVal :
           obtain ⟨hvf', heq⟩ := whnfTm_of_whnfVal fuel hvf hf'
           have hne' : ∀ A b, f' ≠ .lam A b := fun A b h => by
             subst h; cases heq; exact hne A b rfl
-          cases f' with
-          | lam A b => exact absurd rfl (hne' A b)
-          | _ =>
-              cases h1
-              exact ⟨.app hvf' hne', .app heq⟩
+          split at h1
+          · exact absurd rfl (hne' _ _)
+          · cases h1
+            exact ⟨.app hvf' hne', .app heq⟩
       | @fst p hvp hne =>
           simp only [whnfTm] at hw
           obtain ⟨p', hp', h1⟩ := bind_ok hw
           obtain ⟨hvp', heq⟩ := whnfTm_of_whnfVal fuel hvp hp'
           have hne' : ∀ a b, p' ≠ .pair a b := fun a b h => by
             subst h; cases heq; exact hne a b rfl
-          cases p' with
-          | pair a b => exact absurd rfl (hne' a b)
-          | _ =>
-              cases h1
-              exact ⟨.fst hvp' hne', .fst heq⟩
+          split at h1
+          · exact absurd rfl (hne' _ _)
+          · cases h1
+            exact ⟨.fst hvp' hne', .fst heq⟩
       | @snd p hvp hne =>
           simp only [whnfTm] at hw
           obtain ⟨p', hp', h1⟩ := bind_ok hw
           obtain ⟨hvp', heq⟩ := whnfTm_of_whnfVal fuel hvp hp'
           have hne' : ∀ a b, p' ≠ .pair a b := fun a b h => by
             subst h; cases heq; exact hne a b rfl
-          cases p' with
-          | pair a b => exact absurd rfl (hne' a b)
-          | _ =>
-              cases h1
-              exact ⟨.snd hvp' hne', .snd heq⟩
+          split at h1
+          · exact absurd rfl (hne' _ _)
+          · cases h1
+            exact ⟨.snd hvp' hne', .snd heq⟩
       | @boolRec C s u0 u1 hvs hnt hnf =>
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
           obtain ⟨hvs', heq⟩ := whnfTm_of_whnfVal fuel hvs hs'
           have hnt' : s' ≠ .true := fun h => by subst h; cases heq; exact hnt rfl
           have hnf' : s' ≠ .false := fun h => by subst h; cases heq; exact hnf rfl
-          cases s' with
-          | true => exact absurd rfl hnt'
-          | false => exact absurd rfl hnf'
-          | _ =>
-              cases h1
-              exact ⟨.boolRec hvs' hnt' hnf', .boolRec heq⟩
+          split at h1
+          · exact absurd rfl hnt'
+          · exact absurd rfl hnf'
+          · cases h1
+            exact ⟨.boolRec hvs' hnt' hnf', .boolRec heq⟩
       | @natRec C z step s hvs hnz hns hnl =>
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
@@ -567,9 +635,15 @@ private theorem whnfTm_of_whnfVal :
           have hns' : ∀ k, s' ≠ .succ k := fun k h => by subst h; cases heq; exact hns k rfl
           have hnl' : ∀ k, s' ≠ .natLit k := fun k h => by subst h; cases heq; exact hnl k rfl
           cases s' with
-          | zero => exact absurd rfl hnz'
-          | succ k => exact absurd rfl (hns' k)
-          | natLit k => exact absurd rfl (hnl' k)
+          | leaf lk =>
+              cases lk with
+              | zero => exact absurd rfl hnz'
+              | natLit k => exact absurd rfl (hnl' k)
+              | _ => cases h1; exact ⟨.natRec hvs' hnz' hns' hnl', .natRec heq⟩
+          | unOp uop k =>
+              cases uop with
+              | succ => exact absurd rfl (hns' k)
+              | _ => cases h1; exact ⟨.natRec hvs' hnz' hns' hnl', .natRec heq⟩
           | _ =>
               cases h1
               exact ⟨.natRec hvs' hnz' hns' hnl', .natRec heq⟩
@@ -579,24 +653,22 @@ private theorem whnfTm_of_whnfVal :
           obtain ⟨hvs', heq⟩ := whnfTm_of_whnfVal fuel hvs hs'
           have hnl' : ∀ a, s' ≠ .inl a := fun a h => by subst h; cases heq; exact hnl a rfl
           have hnr' : ∀ b, s' ≠ .inr b := fun b h => by subst h; cases heq; exact hnr b rfl
-          cases s' with
-          | inl a => exact absurd rfl (hnl' a)
-          | inr b => exact absurd rfl (hnr' b)
-          | _ =>
-              cases h1
-              exact ⟨.sumRec hvs' hnl' hnr', .sumRec heq⟩
+          split at h1
+          · exact absurd rfl (hnl' _)
+          · exact absurd rfl (hnr' _)
+          · cases h1
+            exact ⟨.sumRec hvs' hnl' hnr', .sumRec heq⟩
       | @listRec C z c xs hvx hnn hnc =>
           simp only [whnfTm] at hw
           obtain ⟨xs', hxs', h1⟩ := bind_ok hw
           obtain ⟨hvx', heq⟩ := whnfTm_of_whnfVal fuel hvx hxs'
           have hnn' : xs' ≠ .nil := fun h => by subst h; cases heq; exact hnn rfl
           have hnc' : ∀ h t, xs' ≠ .cons h t := fun h t he => by subst he; cases heq; exact hnc h t rfl
-          cases xs' with
-          | nil => exact absurd rfl hnn'
-          | cons h t => exact absurd rfl (hnc' h t)
-          | _ =>
-              cases h1
-              exact ⟨.listRec hvx' hnn' hnc', .listRec heq⟩
+          split at h1
+          · exact absurd rfl hnn'
+          · exact absurd rfl (hnc' _ _)
+          · cases h1
+            exact ⟨.listRec hvx' hnn' hnc', .listRec heq⟩
       | @lift a hva hnc =>
           simp only [whnfTm] at hw
           obtain ⟨a', ha', h1⟩ := bind_ok hw
@@ -604,15 +676,25 @@ private theorem whnfTm_of_whnfVal :
           have hnc' : ¬ IsCodeTm a' := fun hc => hnc ((eqModEmpty_isCode_iff heq).mpr hc)
           have hng' : ∀ φ u e b, a' ≠ .cGlue φ u e b := fun φ u e b h => by
             subst h; cases hva' with | canon hc => exact hc
-          cases a' with
-          | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-          | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _
-          | cList _ | cS1 _ | cSusp _ | cTrunc _ | cId _ _ _ =>
-              exact absurd trivial hnc'
-          | cGlue φ u e b => exact absurd rfl (hng' φ u e b)
-          | _ =>
-              cases h1
-              exact ⟨.lift hva' hnc', .lift heq⟩
+          split at h1
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd rfl (hng' _ _ _ _)
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · exact absurd trivial hnc'
+          · cases h1
+            exact ⟨.lift hva' hnc', .lift heq⟩
 
 private theorem whnfTy_el_not_canon_of_whnfVal :
     ∀ (fuel : Nat) {S : Sig} {n : Nat} {Γ : Ctx 0 n} {a : Tm 0 n} {B : Ty 0 n},
@@ -623,21 +705,29 @@ private theorem whnfTy_el_not_canon_of_whnfVal :
       obtain ⟨a', ha', h1⟩ := bind_ok hw
       obtain ⟨hva', heq⟩ := whnfTm_of_whnfVal fuel hva ha'
       have hnc' : ¬ IsCodeTm a' := fun hc => hnc ((eqModEmpty_isCode_iff heq).mpr hc)
-      cases a' with
-      | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-      | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _
-      | cList _ | cS1 _ | cSusp _ | cTrunc _ | cId _ _ _ =>
-          exact absurd trivial hnc'
-      | cGlue _ _ _ _ =>
-          cases hva' with | canon hc => exact False.elim hc
-      | lift x =>
-          cases hva' with
-          | canon hc => exact False.elim hc
-          | lift hvx hncx =>
-              exact whnfTy_el_not_canon_of_whnfVal fuel hvx hncx h1
-      | _ =>
-          cases h1
-          exact fun h => h
+      split at h1
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · cases hva' with | canon hc => exact False.elim hc
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · exact absurd trivial hnc'
+      · cases hva' with
+        | canon hc => exact False.elim hc
+        | lift hvx hncx =>
+            exact whnfTy_el_not_canon_of_whnfVal fuel hvx hncx h1
+      · cases h1
+        exact fun h => h
 
 private theorem whnfTy_noKan :
     ∀ (fuel : Nat) {S : Sig} {n : Nat} {Γ : Ctx 0 n} {A B : Ty 0 n},
@@ -648,23 +738,33 @@ private theorem whnfTy_noKan :
       | el a =>
           simp only [whnfTy] at hw
           obtain ⟨a', ha', h1⟩ := bind_ok hw
-          obtain ⟨hna', _⟩ := whnfTm_noKan_and_val fuel hS hA ha'
-          cases a' with
-          | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _ | cS1 _
-          | cPathP _ _ _ | cId _ _ _ =>
-              cases h1; trivial
-          | cSum _ _ | cPi _ _ | cSigma _ _ =>
-              cases h1; exact ⟨hna'.1, hna'.2⟩
-          | cList _ | cSusp _ | cTrunc _ =>
-              cases h1; exact hna'
-          | cGlue _ _ _ _ => exact False.elim hna'
-          | lift x =>
-              have hnx : NoKanTy (.el x) := hna'
-              exact whnfTy_noKan fuel hS hnx h1
-          | _ => cases h1; exact hna'
+          obtain ⟨hna', _hva'⟩ := whnfTm_noKan_and_val fuel hS hA ha'
+          split at h1
+          · cases h1; trivial
+          · cases h1; trivial
+          · cases h1; trivial
+          · cases h1; trivial
+          · cases h1; trivial
+          · cases h1; exact ⟨hna'.1, hna'.2⟩
+          · cases h1; exact ⟨hna'.1, hna'.2⟩
+          · cases h1; exact ⟨hna'.1, hna'.2⟩
+          · cases h1; trivial
+          · exact False.elim hna'
+          · cases h1; exact hna'
+          · cases h1; trivial
+          · cases h1; exact hna'
+          · cases h1; exact hna'
+          · cases h1; trivial
+          · cases h1; exact ⟨hna'.1, hna'.2⟩
+          · rename_i x
+            have hnx : NoKanTy (.el x) := hna'
+            exact whnfTy_noKan fuel hS hnx h1
+          · cases h1; exact hna'
       | glue _ _ _ _ => exact False.elim hA
-      | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _
-      | pathP _ _ _ | u _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
+      | leaf lk => cases lk <;> (cases hw; exact hA)
+      | unOp op _ => cases op <;> (cases hw; exact hA)
+      | binder bk _ _ => cases bk <;> (cases hw; exact hA)
+      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ =>
           cases hw; exact hA
 
 /-! ## 4. Main Simulation Theorems (`whnfTm`/`whnfTy` → `extWhnfTm`/`extWhnfTy`) -/
@@ -706,37 +806,76 @@ theorem whnfTm_sim_extWhnfTm :
           simp only [whnfTm] at hw
           simp only [extWhnfTm]
           exact whnfTm_sim_extWhnfTm fuel hS (t := e) ht hw hv
-      | app f u =>
-          simp only [whnfTm] at hw
-          obtain ⟨f', hf', h1⟩ := bind_ok hw
-          obtain ⟨hnf', _⟩ := whnfTm_noKan_and_val fuel hS ht.1 hf'
-          cases f' with
-          | lam A body =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.1 hf' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              have hnb : NoKanTm body := hnf'
-              exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst1Fast hnb ht.2) h1 hv
-          | _ => cases h1; exact False.elim hv
-      | fst p =>
-          simp only [whnfTm] at hw
-          obtain ⟨p', hp', h1⟩ := bind_ok hw
-          obtain ⟨hnp', _⟩ := whnfTm_noKan_and_val fuel hS (t := p) ht hp'
-          cases p' with
-          | pair a b =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS (t := p) ht hp' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              exact whnfTm_sim_extWhnfTm fuel hS hnp'.1 h1 hv
-          | _ => cases h1; exact False.elim hv
-      | snd p =>
-          simp only [whnfTm] at hw
-          obtain ⟨p', hp', h1⟩ := bind_ok hw
-          obtain ⟨hnp', _⟩ := whnfTm_noKan_and_val fuel hS (t := p) ht hp'
-          cases p' with
-          | pair a b =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS (t := p) ht hp' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              exact whnfTm_sim_extWhnfTm fuel hS hnp'.2 h1 hv
-          | _ => cases h1; exact False.elim hv
+      | binOp op a b =>
+          cases op with
+          | app =>
+              simp only [whnfTm] at hw
+              obtain ⟨f', hf', h1⟩ := bind_ok hw
+              obtain ⟨hnf', _⟩ := whnfTm_noKan_and_val fuel hS ht.1 hf'
+              split at h1
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS ht.1 hf' trivial
+                simp only [extWhnfTm, hsim, Option.bind]
+                exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst1Fast hnf' ht.2) h1 hv
+              · cases h1; exact False.elim hv
+          | pair | cSum | cons => cases hw; rfl
+      | unOp op a =>
+          cases op with
+          | fst =>
+              simp only [whnfTm] at hw
+              obtain ⟨p', hp', h1⟩ := bind_ok hw
+              obtain ⟨hnp', _⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht hp'
+              split at h1
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht hp' trivial
+                simp only [extWhnfTm, hsim, Option.bind]
+                exact whnfTm_sim_extWhnfTm fuel hS hnp'.1 h1 hv
+              · cases h1; exact False.elim hv
+          | snd =>
+              simp only [whnfTm] at hw
+              obtain ⟨p', hp', h1⟩ := bind_ok hw
+              obtain ⟨hnp', _⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht hp'
+              split at h1
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht hp' trivial
+                simp only [extWhnfTm, hsim, Option.bind]
+                exact whnfTm_sim_extWhnfTm fuel hS hnp'.2 h1 hv
+              · cases h1; exact False.elim hv
+          | lift =>
+              simp only [whnfTm] at hw
+              obtain ⟨a', ha', h1⟩ := bind_ok hw
+              obtain ⟨hna', _⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht ha'
+              split at h1
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · exact False.elim hna'
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
+                cases h1; simp only [extWhnfTm, hsim, Option.bind]
+              · cases h1; exact False.elim hv
+          | succ | inl | inr | cList | cSusp | inTrunc | cTrunc | quotIn => cases hw; rfl
       | emptyRec C s =>
           simp only [whnfTm] at hw
           obtain ⟨s', _, h1⟩ := bind_ok hw
@@ -744,101 +883,89 @@ theorem whnfTm_sim_extWhnfTm :
       | boolRec C s u0 u1 =>
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
-          cases s' with
-          | true =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.1 hs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              exact whnfTm_sim_extWhnfTm fuel hS ht.2.1 h1 hv
-          | false =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.1 hs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              exact whnfTm_sim_extWhnfTm fuel hS ht.2.2 h1 hv
-          | _ => cases h1; exact False.elim hv
+          split at h1
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS ht.1 hs' trivial
+            simp only [extWhnfTm, hsim, Option.bind]
+            exact whnfTm_sim_extWhnfTm fuel hS ht.2.1 h1 hv
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS ht.1 hs' trivial
+            simp only [extWhnfTm, hsim, Option.bind]
+            exact whnfTm_sim_extWhnfTm fuel hS ht.2.2 h1 hv
+          · cases h1; exact False.elim hv
       | natRec C z step s =>
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
           obtain ⟨hns', _⟩ := whnfTm_noKan_and_val fuel hS ht.2.2 hs'
           cases s' with
-          | zero =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              exact whnfTm_sim_extWhnfTm fuel hS ht.1 h1 hv
-          | succ k =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              have hnk : NoKanTm k := hns'
-              have hrec : NoKanTm (.natRec C z step k) := ⟨ht.1, ht.2.1, hnk⟩
-              exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst2Fast ht.2.1 hnk hrec) h1 hv
-          | natLit k =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
-              cases k with
+          | leaf lk =>
+              cases lk with
               | zero =>
+                  have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
                   simp only [extWhnfTm, hsim, Option.bind]
                   exact whnfTm_sim_extWhnfTm fuel hS ht.1 h1 hv
-              | succ k' =>
+              | natLit k =>
+                  have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
+                  cases k with
+                  | zero =>
+                      simp only [extWhnfTm, hsim, Option.bind]
+                      exact whnfTm_sim_extWhnfTm fuel hS ht.1 h1 hv
+                  | succ k' =>
+                      simp only [extWhnfTm, hsim, Option.bind]
+                      have hlit : NoKanTm (.natLit k' : Tm 0 n) := trivial
+                      have hrec : NoKanTm (.natRec C z step (.natLit k')) := ⟨ht.1, ht.2.1, hlit⟩
+                      exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst2Fast ht.2.1 hlit hrec) h1 hv
+              | _ => cases h1; exact False.elim hv
+          | unOp uop k =>
+              cases uop with
+              | succ =>
+                  have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
                   simp only [extWhnfTm, hsim, Option.bind]
-                  have hlit : NoKanTm (.natLit k' : Tm 0 n) := trivial
-                  have hrec : NoKanTm (.natRec C z step (.natLit k')) := ⟨ht.1, ht.2.1, hlit⟩
-                  exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst2Fast ht.2.1 hlit hrec) h1 hv
+                  have hnk : NoKanTm k := hns'
+                  have hrec : NoKanTm (.natRec C z step k) := ⟨ht.1, ht.2.1, hnk⟩
+                  exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst2Fast ht.2.1 hnk hrec) h1 hv
+              | _ => cases h1; exact False.elim hv
           | _ => cases h1; exact False.elim hv
       | sumRec C u v' s =>
           simp only [whnfTm] at hw
           obtain ⟨s', hs', h1⟩ := bind_ok hw
           obtain ⟨hns', _⟩ := whnfTm_noKan_and_val fuel hS ht.2.2 hs'
-          cases s' with
-          | inl a =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              have hna : NoKanTm a := hns'
-              exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst1Fast ht.1 hna) h1 hv
-          | inr b =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              have hnb : NoKanTm b := hns'
-              exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst1Fast ht.2.1 hnb) h1 hv
-          | _ => cases h1; exact False.elim hv
+          split at h1
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
+            simp only [extWhnfTm, hsim, Option.bind]
+            exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst1Fast ht.1 hns') h1 hv
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hs' trivial
+            simp only [extWhnfTm, hsim, Option.bind]
+            exact whnfTm_sim_extWhnfTm fuel hS (noKanTm_tsubst1Fast ht.2.1 hns') h1 hv
+          · cases h1; exact False.elim hv
       | listRec C z c xs =>
           simp only [whnfTm] at hw
           obtain ⟨xs', hxs', h1⟩ := bind_ok hw
-          obtain ⟨hnxs', _⟩ := whnfTm_noKan_and_val fuel hS ht.2.2 hxs'
-          cases xs' with
-          | nil =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hxs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              exact whnfTm_sim_extWhnfTm fuel hS ht.1 h1 hv
-          | cons hd tl =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hxs' trivial
-              simp only [extWhnfTm, hsim, Option.bind]
-              have hrec : NoKanTm (.listRec C z c tl) := ⟨ht.1, ht.2.1, hnxs'.2⟩
-              exact whnfTm_sim_extWhnfTm fuel hS
-                (noKanTm_tsubst3Fast ht.2.1 hnxs'.1 hnxs'.2 hrec) h1 hv
-          | _ => cases h1; exact False.elim hv
-      | lift a =>
-          simp only [whnfTm] at hw
-          obtain ⟨a', ha', h1⟩ := bind_ok hw
-          obtain ⟨hna', _⟩ := whnfTm_noKan_and_val fuel hS (t := a) ht ha'
-          cases a' with
-          | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-          | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _
-          | cList _ | cS1 _ | cSusp _ | cTrunc _ | cId _ _ _ =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS (t := a) ht ha' trivial
-              cases h1
-              simp only [extWhnfTm, hsim, Option.bind]
-          | cGlue _ _ _ _ => exact False.elim hna'
-          | _ => cases h1; exact False.elim hv
-      | var _ | abort => cases hw; exact False.elim hv
-      | tt | true | false | zero | natLit _ | succ _
-      | inl _ | inr _ | lam _ _ | pair _ _ | plam _
-      | nil | cons _ _ | base | north | south | inTrunc _ | idIn _ _
-      | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-      | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _
-      | cList _ | cS1 _ | cSusp _ | cTrunc _ | cId _ _ _ =>
-          cases hw; rfl
-      | papp _ _ | split _ _ _ _ | com _ _ _ _ _ _ | fhcom _ _ _ _ _ _
+          obtain ⟨hnxs', _hvxs'⟩ := whnfTm_noKan_and_val fuel hS ht.2.2 hxs'
+          split at h1
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hxs' trivial
+            simp only [extWhnfTm, hsim, Option.bind]
+            exact whnfTm_sim_extWhnfTm fuel hS ht.1 h1 hv
+          · rename_i hd tl
+            have hsim := whnfTm_sim_extWhnfTm fuel hS ht.2.2 hxs' trivial
+            simp only [extWhnfTm, hsim, Option.bind]
+            have hrec : NoKanTm (.listRec C z c tl) := ⟨ht.1, ht.2.1, hnxs'.2⟩
+            exact whnfTm_sim_extWhnfTm fuel hS
+              (noKanTm_tsubst3Fast ht.2.1 hnxs'.1 hnxs'.2 hrec) h1 hv
+          · cases h1; exact False.elim hv
+      | var _ => cases hw; exact False.elim hv
+      | leaf lk =>
+          cases lk with
+          | abort => cases hw; exact False.elim hv
+          | _ => cases hw; rfl
+      | cBinder bk _ _ => cases bk <;> (cases hw; rfl)
+      | lam _ _ | plam _ | idIn _ _ | cPathP _ _ _ | cId _ _ _ | cQuot _ _ => cases hw; rfl
+      | dim1 op _ _ => cases op <;> exact False.elim ht
+      | coe1 op _ _ _ _ => cases op <;> exact False.elim ht
+      | split _ _ _ _ | com _ _ _ _ _ _ | fhcom _ _ _ _ _ _
       | cGlue _ _ _ _ | glueTm _ _ _ _ _ _ | unglue _ _ _ _
-      | loop _ | s1Rec _ _ _ _ | merid _ _ | suspRec _ _ _ _ _ | coeSusp _ _ _ _
-      | squash _ _ _ | truncRec _ _ _ _ | coeTrunc _ _ _ _
-      | idRec _ _ _ _ _ | coeId _ _ _ _ _ _ => exact False.elim ht
+      | loop _ | s1Rec _ _ _ _ | suspRec _ _ _ _ _
+      | squash _ _ _ | truncRec _ _ _ _
+      | idRec _ _ _ _ _ | coeId _ _ _ _ _ _
+      | quotEq _ _ _ _ | quotTrunc _ _ _ _ _ _ | quotRec _ _ _ _ _ | coeQuot _ _ _ _ _ => exact False.elim ht
 
 /-- **Extraction Type Weak-Head Simulation (`[propext, Quot.sound]`):**
     On the dimension-free, Kan-free fragment (`d = 0`, `Φ = []`, `NoKanSig`/`NoKanTy`),
@@ -856,23 +983,48 @@ theorem whnfTy_sim_extWhnfTy :
           simp only [whnfTy] at hw
           obtain ⟨a', ha', h1⟩ := bind_ok hw
           obtain ⟨hna', hva'⟩ := whnfTm_noKan_and_val fuel hS hA ha'
-          cases a' with
-          | cEmpty _ | cUnit _ | cBool _ | cNat _ | cU _ _
-          | cSum _ _ | cPi _ _ | cSigma _ _ | cPathP _ _ _
-          | cList _ | cS1 _ | cSusp _ | cTrunc _ | cId _ _ _ =>
-              have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
-              cases h1
-              simp only [extWhnfTy, hsim, Option.bind]
-          | cGlue _ _ _ _ => exact False.elim hna'
-          | lift x =>
-              cases hva' with
-              | canon hc => exact False.elim hc
-              | lift hvx hncx =>
-                  exact False.elim (whnfTy_el_not_canon_of_whnfVal fuel hvx hncx h1 hB)
-          | _ => cases h1; exact False.elim hB
+          split at h1
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · exact False.elim hna'
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · have hsim := whnfTm_sim_extWhnfTm fuel hS hA ha' trivial
+            cases h1; simp only [extWhnfTy, hsim, Option.bind]
+          · cases hva' with
+            | canon hc => exact False.elim hc
+            | lift hvx hncx =>
+                exact False.elim (whnfTy_el_not_canon_of_whnfVal fuel hvx hncx h1 hB)
+          · cases h1; exact False.elim hB
       | glue _ _ _ _ => exact False.elim hA
-      | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _
-      | pathP _ _ _ | u _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
+      | leaf lk => cases lk <;> (cases hw; rfl)
+      | unOp op _ => cases op <;> (cases hw; rfl)
+      | binder bk _ _ => cases bk <;> (cases hw; rfl)
+      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ =>
           cases hw; rfl
 
 /-! ## 5. Stretch Corollary: Kernel F2-Skeleton Normalization Passes `extNormTy` -/
@@ -916,8 +1068,10 @@ private theorem whnfTy_of_isF2Skeleton :
   | _ + 1, _, _, _, A, _, hf2, hw => by
       cases A with
       | el _ | glue _ _ _ _ => cases hf2
-      | empty | unit | bool | nat | sum _ _ | pi _ _ | sigma _ _
-      | pathP _ _ _ | u _ | list _ | s1 | susp _ | trunc _ | id _ _ _ =>
+      | leaf lk => cases lk <;> (cases hw; rfl)
+      | unOp op _ => cases op <;> (cases hw; rfl)
+      | binder bk _ _ => cases bk <;> (cases hw; rfl)
+      | sum _ _ | pathP _ _ _ | id _ _ _ | quot _ _ =>
           cases hw; rfl
 
 private theorem kernF2Norm_isF2 :
@@ -1073,15 +1227,18 @@ theorem whnfTy_f2_extNormTy
     extNormTy (fuel + 2) S A = some B := by
   have hnorm : KernF2Norm S Γ A B (max fuel 1) := by
     cases B with
-    | empty =>
-        exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw) (Or.inl rfl)
-    | unit =>
-        exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw) (Or.inr (Or.inl rfl))
-    | bool =>
-        exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw) (Or.inr (Or.inr (Or.inl rfl)))
-    | nat =>
-        exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw)
-          (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+    | leaf lk =>
+        cases lk with
+        | empty =>
+            exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw) (Or.inl rfl)
+        | unit =>
+            exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw) (Or.inr (Or.inl rfl))
+        | bool =>
+            exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw) (Or.inr (Or.inr (Or.inl rfl)))
+        | nat =>
+            exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw)
+              (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+        | u _ | s1 => cases hf2
     | pathP P a0 a1 =>
         exact .atom (whnfTy_mono_ok (Nat.le_max_left fuel 1) hw)
           (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨P, a0, a1, rfl⟩)))))
@@ -1091,16 +1248,21 @@ theorem whnfTy_f2_extNormTy
     | sum B1 B2 =>
         simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
         exact .sum hw (.f2 hf2.1) (.f2 hf2.2)
-    | pi B1 B2 =>
-        simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
-        exact .pi hw (.f2 hf2.1) (.f2 hf2.2)
-    | sigma B1 B2 =>
-        simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
-        exact .sigma hw (.f2 hf2.1) (.f2 hf2.2)
-    | list B1 =>
-        simp only [Ty.isF2Skeleton] at hf2
-        exact .list hw (.f2 hf2)
-    | u _ | el _ | glue _ _ _ _ | s1 | susp _ | trunc _ => cases hf2
+    | binder bk B1 B2 =>
+        cases bk with
+        | pi =>
+            simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
+            exact .pi hw (.f2 hf2.1) (.f2 hf2.2)
+        | sigma =>
+            simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
+            exact .sigma hw (.f2 hf2.1) (.f2 hf2.2)
+    | unOp op B1 =>
+        cases op with
+        | list =>
+            simp only [Ty.isF2Skeleton] at hf2
+            exact .list hw (.f2 hf2)
+        | susp | trunc => cases hf2
+    | el _ | glue _ _ _ _ | quot _ _ => cases hf2
   exact kernF2Norm_extNormTy_ge hS hA hnorm (by omega)
 
 end Feijoa.Bridge

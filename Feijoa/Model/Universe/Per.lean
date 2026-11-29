@@ -26,6 +26,10 @@ instance instDecidableCofSat {k d : Nat} (ρ : DSub k d) (φ : Cof d) : Decidabl
 @[ext] structure FamPer (d : Nat) where
   rel : ∀ {k : Nat}, DSub k d → Tm k 0 → Tm k 0 → Tm k 0 → Prop
 
+/-- A binary relation family of term-indexed PERs over cube `d` (for `Quot A R`). -/
+@[ext] structure RelPer (d : Nat) where
+  rel : ∀ {k : Nat}, DSub k d → Tm k 0 → Tm k 0 → Tm k 0 → Tm k 0 → Prop
+
 /-- Restrict a `CubPer d` along a cube morphism `σ : DSub k d`. -/
 def CubPer.res {k d : Nat} (R : CubPer d) (σ : DSub k d) : CubPer k where
   rel {_} τ t1 t2 := R.rel (DSub.comp τ σ) t1 t2
@@ -41,6 +45,14 @@ def FamPer.res {k d : Nat} (RB : FamPer d) (σ : DSub k d) : FamPer k where
 /-- Evaluate a `FamPer d` at a stage `ψ : DSub k d` and index term `a : Tm k 0`. -/
 def FamPer.at {k d : Nat} (RB : FamPer d) (ψ : DSub k d) (a : Tm k 0) : CubPer k where
   rel {_} τ t1 t2 := RB.rel (DSub.comp τ ψ) (a.dsubst τ) t1 t2
+
+/-- Restrict a `RelPer d` along a cube morphism `σ : DSub k d`. -/
+def RelPer.res {k d : Nat} (RR : RelPer d) (σ : DSub k d) : RelPer k where
+  rel {_} τ a0 a1 t1 t2 := RR.rel (DSub.comp τ σ) a0 a1 t1 t2
+
+/-- Evaluate a `RelPer d` at a stage `ψ : DSub k d` and index terms `a0, a1 : Tm k 0`. -/
+def RelPer.at {k d : Nat} (RR : RelPer d) (ψ : DSub k d) (a0 a1 : Tm k 0) : CubPer k where
+  rel {_} τ t1 t2 := RR.rel (DSub.comp τ ψ) (a0.dsubst τ) (a1.dsubst τ) t1 t2
 
 theorem CubPer.eq_of_iff {d : Nat} {R1 R2 : CubPer d}
     (h : ∀ {k : Nat} (ψ : DSub k d) (t1 t2 : Tm k 0), R1.rel ψ t1 t2 ↔ R2.rel ψ t1 t2) :
@@ -58,6 +70,14 @@ theorem CubPer.eq_of_iff {d : Nat} {R1 R2 : CubPer d}
 @[simp] theorem FamPer.at_rel {k d m : Nat} (RB : FamPer d) (ψ : DSub k d) (a : Tm k 0)
     (τ : DSub m k) (t1 t2 : Tm m 0) :
     (RB.at ψ a).rel τ t1 t2 = RB.rel (DSub.comp τ ψ) (a.dsubst τ) t1 t2 := rfl
+
+@[simp] theorem RelPer.res_rel {k d m : Nat} (RR : RelPer d) (σ : DSub k d) (τ : DSub m k)
+    (a0 a1 t1 t2 : Tm m 0) :
+    (RR.res σ).rel τ a0 a1 t1 t2 = RR.rel (DSub.comp τ σ) a0 a1 t1 t2 := rfl
+
+@[simp] theorem RelPer.at_rel {k d m : Nat} (RR : RelPer d) (ψ : DSub k d) (a0 a1 : Tm k 0)
+    (τ : DSub m k) (t1 t2 : Tm m 0) :
+    (RR.at ψ a0 a1).rel τ t1 t2 = RR.rel (DSub.comp τ ψ) (a0.dsubst τ) (a1.dsubst τ) t1 t2 := rfl
 
 @[simp] theorem CubPer.res_id {d : Nat} (R : CubPer d) : R.res DSub.id = R := by
   ext k ψ t1 t2; simp only [CubPer.res_rel, DSub.comp_id]
@@ -82,6 +102,23 @@ theorem CubPer.eq_of_iff {d : Nat} {R1 R2 : CubPer d}
     (a : Tm m 0) :
     (RB.res σ).at τ a = RB.at (DSub.comp τ σ) a := by
   ext p ρ t1 t2; simp only [FamPer.res_rel, FamPer.at_rel, DSub.comp_assoc]
+
+@[simp] theorem RelPer.res_id {d : Nat} (RR : RelPer d) : RR.res DSub.id = RR := by
+  ext k ψ a0 a1 t1 t2; simp only [RelPer.res_rel, DSub.comp_id]
+
+@[simp] theorem RelPer.res_comp {m k d : Nat} (RR : RelPer d) (τ : DSub m k) (σ : DSub k d) :
+    (RR.res σ).res τ = RR.res (DSub.comp τ σ) := by
+  ext p ρ a0 a1 t1 t2; simp only [RelPer.res_rel, DSub.comp_assoc]
+
+@[simp] theorem RelPer.at_res {m k d : Nat} (RR : RelPer d) (ψ : DSub k d) (a0 a1 : Tm k 0)
+    (σ : DSub m k) :
+    (RR.at ψ a0 a1).res σ = RR.at (DSub.comp σ ψ) (a0.dsubst σ) (a1.dsubst σ) := by
+  ext p τ t1 t2; simp only [CubPer.res_rel, RelPer.at_rel, DSub.comp_assoc, Tm.dsubst_comp]
+
+@[simp] theorem RelPer.res_at {m k d : Nat} (RR : RelPer d) (σ : DSub k d) (τ : DSub m k)
+    (a0 a1 : Tm m 0) :
+    (RR.res σ).at τ a0 a1 = RR.at (DSub.comp τ σ) a0 a1 := by
+  ext p ρ t1 t2; simp only [RelPer.res_rel, RelPer.at_rel, DSub.comp_assoc]
 
 @[simp] theorem CubPer.res_rel_id {k d : Nat} (R : CubPer d) (τ : DSub k d) (t1 t2 : Tm k 0) :
     (R.res τ).rel DSub.id t1 t2 = R.rel τ t1 t2 := by
@@ -637,6 +674,172 @@ theorem IdRel.ind {S : Sig} {d : Nat} {RA : CubPer d} {a0 a1 : Tm d 0}
 
 def IdPer (S : Sig) {d : Nat} (RA : CubPer d) (a0 a1 : Tm d 0) : CubPer d where
   rel {_} ψ t1 t2 := IdRel S RA a0 a1 ψ t1 t2
+
+mutual
+  /-- Constructive inductive cubical PER for set quotients `Quot A R` over a cubical PER `RA`
+      and a binary relation family `RR : RelPer d`.
+      Includes canonical `quotIn a`, `quotEq a0 a1 rel i`, `quotTrunc x y p q i j`,
+      stuck `fhcom (Quot A R) r r' φ t b`, coherent head expansion, symmetry, and transitivity. -/
+  inductive QuotRel (S : Sig) {d : Nat} (RA : CubPer d) (RR : RelPer d) :
+      {k : Nat} → DSub k d → Tm k 0 → Tm k 0 → Prop where
+    | quotIn {k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0} :
+        RA.rel ψ a1 a2 →
+        QuotRel S RA RR ψ (.quotIn a1) (.quotIn a2)
+    | quotEq {k : Nat} {ψ : DSub k d} {a01 a02 a11 a12 rel1 rel2 : Tm k 0} (i : Fin k) :
+        RA.rel ψ a01 a02 →
+        RA.rel ψ a11 a12 →
+        RR.rel ψ a01 a11 rel1 rel2 →
+        QuotRel S RA RR ψ (.quotEq a01 a11 rel1 (.var i)) (.quotEq a02 a12 rel2 (.var i))
+    | quotTrunc {k : Nat} {ψ : DSub k d} {x1 x2 y1 y2 p1 p2 q1 q2 : Tm k 0} (i j : Fin k) :
+        QuotRel S RA RR ψ x1 x2 →
+        QuotRel S RA RR ψ y1 y2 →
+        (∀ {m : Nat} (τ : DSub m k) (s : Dim m),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (p1.dsubst τ) s) (.papp (p2.dsubst τ) s)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (p1.dsubst τ) .zero) (x1.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (p1.dsubst τ) .one) (y1.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (p2.dsubst τ) .zero) (x2.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (p2.dsubst τ) .one) (y2.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k) (s : Dim m),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (q1.dsubst τ) s) (.papp (q2.dsubst τ) s)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (q1.dsubst τ) .zero) (x1.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (q1.dsubst τ) .one) (y1.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (q2.dsubst τ) .zero) (x2.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotRel S RA RR (DSub.comp τ ψ) (.papp (q2.dsubst τ) .one) (y2.dsubst τ)) →
+        QuotRel S RA RR ψ (.quotTrunc x1 y1 p1 q1 (.var i) (.var j))
+          (.quotTrunc x2 y2 p2 q2 (.var i) (.var j))
+    | fhcom {k : Nat} {ψ : DSub k d} {A1 A2 : Ty k 0} {R1 R2 : Ty k 2} {r r' : Dim k}
+        {φ1 φ2 : Cof k} {t1 t2 : Tm (k + 1) 0} {a1 a2 : Tm k 0} :
+        r ≠ r' →
+        cofEvalId φ1 = false →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 ↔ CofSat τ φ2) →
+        (∀ {m : Nat} (τ : DSub m k) (s : Dim m), CofSat τ φ1 →
+          QuotRel S RA RR (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s))) →
+        QuotRel S RA RR ψ a1 a2 →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+          QuotRel S RA RR (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ)) →
+        (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+          QuotRel S RA RR (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ)) →
+        QuotRel S RA RR ψ (.fhcom (.quot A1 R1) r r' φ1 t1 a1) (.fhcom (.quot A2 R2) r r' φ2 t2 a2)
+    | coh_exp {k : Nat} {ψ : DSub k d} {t1 t2 t1' t2' : Tm k 0} :
+        QuotRel S RA RR ψ t1' t2' →
+        (∀ {m : Nat} (τ : DSub m k),
+          QuotExp S RA RR (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ) (t1'.dsubst τ) (t2'.dsubst τ)) →
+        QuotRel S RA RR ψ t1 t2
+    | sym {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} :
+        QuotRel S RA RR ψ t1 t2 → QuotRel S RA RR ψ t2 t1
+    | trans {k : Nat} {ψ : DSub k d} {t1 t2 t3 : Tm k 0} :
+        QuotRel S RA RR ψ t1 t2 → QuotRel S RA RR ψ t2 t3 → QuotRel S RA RR ψ t1 t3
+
+  inductive QuotExp (S : Sig) {d : Nat} (RA : CubPer d) (RR : RelPer d) :
+      {m : Nat} → DSub m d → Tm m 0 → Tm m 0 → Tm m 0 → Tm m 0 → Prop where
+    | mk {m : Nat} {ρ : DSub m d} {t1 t2 t1' t2' u1 u2 : Tm m 0} :
+        Steps S t1 u1 → Steps S t2 u2 →
+        QuotRel S RA RR ρ u1 t1' → QuotRel S RA RR ρ u2 t2' →
+        QuotExp S RA RR ρ t1 t2 t1' t2'
+end
+
+theorem QuotRel.ind {S : Sig} {d : Nat} {RA : CubPer d} {RR : RelPer d}
+    (P : ∀ {k : Nat}, DSub k d → Tm k 0 → Tm k 0 → Prop)
+    (hin : ∀ {k : Nat} {ψ : DSub k d} {a1 a2 : Tm k 0},
+      RA.rel ψ a1 a2 → P ψ (.quotIn a1) (.quotIn a2))
+    (heq : ∀ {k : Nat} {ψ : DSub k d} {a01 a02 a11 a12 rel1 rel2 : Tm k 0} (i : Fin k),
+      RA.rel ψ a01 a02 → RA.rel ψ a11 a12 → RR.rel ψ a01 a11 rel1 rel2 →
+      P ψ (.quotEq a01 a11 rel1 (.var i)) (.quotEq a02 a12 rel2 (.var i)))
+    (htrunc : ∀ {k : Nat} {ψ : DSub k d} {x1 x2 y1 y2 p1 p2 q1 q2 : Tm k 0} (i j : Fin k),
+      QuotRel S RA RR ψ x1 x2 → P ψ x1 x2 →
+      QuotRel S RA RR ψ y1 y2 → P ψ y1 y2 →
+      (∀ {m : Nat} (τ : DSub m k) (s : Dim m),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (p1.dsubst τ) s) (.papp (p2.dsubst τ) s) ∧
+        P (DSub.comp τ ψ) (.papp (p1.dsubst τ) s) (.papp (p2.dsubst τ) s)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (p1.dsubst τ) .zero) (x1.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (p1.dsubst τ) .zero) (x1.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (p1.dsubst τ) .one) (y1.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (p1.dsubst τ) .one) (y1.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (p2.dsubst τ) .zero) (x2.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (p2.dsubst τ) .zero) (x2.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (p2.dsubst τ) .one) (y2.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (p2.dsubst τ) .one) (y2.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k) (s : Dim m),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (q1.dsubst τ) s) (.papp (q2.dsubst τ) s) ∧
+        P (DSub.comp τ ψ) (.papp (q1.dsubst τ) s) (.papp (q2.dsubst τ) s)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (q1.dsubst τ) .zero) (x1.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (q1.dsubst τ) .zero) (x1.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (q1.dsubst τ) .one) (y1.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (q1.dsubst τ) .one) (y1.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (q2.dsubst τ) .zero) (x2.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (q2.dsubst τ) .zero) (x2.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k),
+        QuotRel S RA RR (DSub.comp τ ψ) (.papp (q2.dsubst τ) .one) (y2.dsubst τ) ∧
+        P (DSub.comp τ ψ) (.papp (q2.dsubst τ) .one) (y2.dsubst τ)) →
+      P ψ (.quotTrunc x1 y1 p1 q1 (.var i) (.var j)) (.quotTrunc x2 y2 p2 q2 (.var i) (.var j)))
+    (hfhcom : ∀ {k : Nat} {ψ : DSub k d} {A1 A2 : Ty k 0} {R1 R2 : Ty k 2} {r r' : Dim k}
+      {φ1 φ2 : Cof k} {t1 t2 : Tm (k + 1) 0} {a1 a2 : Tm k 0},
+      r ≠ r' → cofEvalId φ1 = false →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 ↔ CofSat τ φ2) →
+      (∀ {m : Nat} (τ : DSub m k) (s : Dim m), CofSat τ φ1 →
+        QuotRel S RA RR (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s)) ∧
+        P (DSub.comp τ ψ) (t1.dsubst (dsubExt τ s)) (t2.dsubst (dsubExt τ s))) →
+      QuotRel S RA RR ψ a1 a2 → P ψ a1 a2 →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+        QuotRel S RA RR (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ) ∧
+        P (DSub.comp τ ψ) ((t1.dsubst1 r).dsubst τ) (a1.dsubst τ)) →
+      (∀ {m : Nat} (τ : DSub m k), CofSat τ φ1 →
+        QuotRel S RA RR (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ) ∧
+        P (DSub.comp τ ψ) ((t2.dsubst1 r).dsubst τ) (a2.dsubst τ)) →
+      P ψ (.fhcom (.quot A1 R1) r r' φ1 t1 a1) (.fhcom (.quot A2 R2) r r' φ2 t2 a2))
+    (hcoh : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 t1' t2' : Tm k 0},
+      QuotRel S RA RR ψ t1' t2' → P ψ t1' t2' →
+      (∀ {m : Nat} (τ : DSub m k), ∃ u1 u2 : Tm m 0,
+        Steps S (t1.dsubst τ) u1 ∧ Steps S (t2.dsubst τ) u2 ∧
+        QuotRel S RA RR (DSub.comp τ ψ) u1 (t1'.dsubst τ) ∧ P (DSub.comp τ ψ) u1 (t1'.dsubst τ) ∧
+        QuotRel S RA RR (DSub.comp τ ψ) u2 (t2'.dsubst τ) ∧ P (DSub.comp τ ψ) u2 (t2'.dsubst τ)) →
+      P ψ t1 t2)
+    (hsym : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0},
+      QuotRel S RA RR ψ t1 t2 → P ψ t1 t2 → P ψ t2 t1)
+    (htrans : ∀ {k : Nat} {ψ : DSub k d} {t1 t2 t3 : Tm k 0},
+      QuotRel S RA RR ψ t1 t2 → QuotRel S RA RR ψ t2 t3 →
+      P ψ t1 t2 → P ψ t2 t3 → P ψ t1 t3)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} (h : QuotRel S RA RR ψ t1 t2) : P ψ t1 t2 :=
+  QuotRel.rec
+    (motive_1 := fun ψ t1 t2 _ => P ψ t1 t2)
+    (motive_2 := fun ρ t1 t2 t1' t2' _ => ∃ u1 u2,
+      Steps S t1 u1 ∧ Steps S t2 u2 ∧
+      QuotRel S RA RR ρ u1 t1' ∧ P ρ u1 t1' ∧ QuotRel S RA RR ρ u2 t2' ∧ P ρ u2 t2')
+    hin
+    heq
+    (fun i j hx hy hp hp10 hp11 hp20 hp21 hq hq10 hq11 hq20 hq21
+        ihx ihy ihp ihp10 ihp11 ihp20 ihp21 ihq ihq10 ihq11 ihq20 ihq21 =>
+      htrunc i j hx ihx hy ihy
+        (fun τ s => ⟨hp τ s, ihp τ s⟩) (fun τ => ⟨hp10 τ, ihp10 τ⟩) (fun τ => ⟨hp11 τ, ihp11 τ⟩)
+        (fun τ => ⟨hp20 τ, ihp20 τ⟩) (fun τ => ⟨hp21 τ, ihp21 τ⟩)
+        (fun τ s => ⟨hq τ s, ihq τ s⟩) (fun τ => ⟨hq10 τ, ihq10 τ⟩) (fun τ => ⟨hq11 τ, ihq11 τ⟩)
+        (fun τ => ⟨hq20 τ, ihq20 τ⟩) (fun τ => ⟨hq21 τ, ihq21 τ⟩))
+    (fun hne hφ1 hφ ht ha hbd1 hbd2 iht iha ihbd1 ihbd2 =>
+      hfhcom hne hφ1 hφ (fun τ s hτ => ⟨ht τ s hτ, iht τ s hτ⟩) ha iha
+        (fun τ hτ => ⟨hbd1 τ hτ, ihbd1 τ hτ⟩) (fun τ hτ => ⟨hbd2 τ hτ, ihbd2 τ hτ⟩))
+    (fun h' _ ih' ihexp => hcoh h' ih' ihexp)
+    (fun h ih => hsym h ih)
+    (fun h1 h2 ih1 ih2 => htrans h1 h2 ih1 ih2)
+    (fun hs1 hs2 hu1 hu2 ihu1 ihu2 => ⟨_, _, hs1, hs2, hu1, ihu1, hu2, ihu2⟩)
+    h
+
+def QuotPer (S : Sig) {d : Nat} (RA : CubPer d) (RR : RelPer d) : CubPer d where
+  rel {_} ψ t1 t2 := QuotRel S RA RR ψ t1 t2
 
 /-! ### Contractible-Fiber Equivalence PERs (`HfiberPer`, `IsContrPer`, `IsEquivPer`, `EquivPer`) -/
 
@@ -2017,6 +2220,327 @@ theorem perValid_id {S : Sig} {d : Nat} {RA : CubPer d} {a0 a1 : Tm d 0} (hA : P
   trans h1 h2 := h1.trans h2
   res τ h := h.res hA τ
   coh_exp h' hexp := IdRel.coh_exp h' fun τ =>
+    let ⟨_, _, hs1, hs2, hu1, hu2⟩ := hexp τ
+    .mk hs1 hs2 hu1 hu2
+
+theorem QuotRel.refl_left {S : Sig} {d k : Nat} {RA : CubPer d} {RR : RelPer d}
+    {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : QuotRel S RA RR ψ t1 t2) : QuotRel S RA RR ψ t1 t1 := h.trans h.sym
+
+theorem QuotRel.refl_right {S : Sig} {d k : Nat} {RA : CubPer d} {RR : RelPer d}
+    {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : QuotRel S RA RR ψ t1 t2) : QuotRel S RA RR ψ t2 t2 := h.sym.trans h
+
+theorem QuotRel.res {S : Sig} {d : Nat} {RA : CubPer d} {RR : RelPer d}
+    (hA : PerValid S RA)
+    (hRvalid : ∀ {k : Nat} {ψ : DSub k d} {a0 a1 : Tm k 0},
+      RA.rel ψ a0 a0 → RA.rel ψ a1 a1 → PerValid S (RR.at ψ a0 a1))
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0} (h : QuotRel S RA RR ψ t1 t2)
+    {m : Nat} (τ : DSub m k) :
+    QuotRel S RA RR (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ) := by
+  revert m τ
+  refine QuotRel.ind
+    (fun {k} ψ t1 t2 => ∀ {m : Nat} (τ : DSub m k),
+      QuotRel S RA RR (DSub.comp τ ψ) (t1.dsubst τ) (t2.dsubst τ))
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+  · intro _ ψ a1 a2 ha _ τ
+    exact .quotIn (hA.res τ ha)
+  · intro _ ψ a01 a02 a11 a12 rel1 rel2 i ha0 ha1 hrel _ τ
+    simp only [Tm.dsubst, Dim.subst]
+    cases τ i with
+    | zero =>
+        refine .coh_exp (.quotIn (hA.res τ ha0)) fun ρ => ?_
+        have h1 := QuotRel.quotIn (S := S) (RR := RR) (hA.refl_left (hA.res (DSub.comp ρ τ) ha0))
+        have h2 := QuotRel.quotIn (S := S) (RR := RR) (hA.refl_right (hA.res (DSub.comp ρ τ) ha0))
+        rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+        exact .mk (.single (.quotEq_zero _ _ _)) (.single (.quotEq_zero _ _ _)) h1 h2
+    | one =>
+        refine .coh_exp (.quotIn (hA.res τ ha1)) fun ρ => ?_
+        have h1 := QuotRel.quotIn (S := S) (RR := RR) (hA.refl_left (hA.res (DSub.comp ρ τ) ha1))
+        have h2 := QuotRel.quotIn (S := S) (RR := RR) (hA.refl_right (hA.res (DSub.comp ρ τ) ha1))
+        rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+        exact .mk (.single (.quotEq_one _ _ _)) (.single (.quotEq_one _ _ _)) h1 h2
+    | var j =>
+        have hRv := hRvalid (hA.refl_left ha0) (hA.refl_left ha1)
+        have hrel0 : (RR.at ψ a01 a11).rel DSub.id rel1 rel2 := by
+          simpa only [RelPer.at_rel, DSub.id_comp, Tm.dsubst_id] using hrel
+        have hrelτ := hRv.res τ hrel0
+        simp only [RelPer.at_rel, DSub.comp_id] at hrelτ
+        exact .quotEq j (hA.res τ ha0) (hA.res τ ha1) hrelτ
+  · intro k ψ x1 x2 y1 y2 p1 p2 q1 q2 i j _ ihx _ ihy hp hp10 hp11 hp20 hp21 hq hq10 hq11 hq20 hq21 m τ
+    simp only [Tm.dsubst, Dim.subst]
+    cases hti : τ i with
+    | zero =>
+        refine .coh_exp (hp τ (τ j)).1 fun ρ => ?_
+        have h1 := (hp (DSub.comp ρ τ) ((τ j).subst ρ)).1.refl_left
+        have h2 := (hp (DSub.comp ρ τ) ((τ j).subst ρ)).1.refl_right
+        rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+        exact .mk (.single (.quotTrunc_r0 _ _ _ _ _)) (.single (.quotTrunc_r0 _ _ _ _ _)) h1 h2
+    | one =>
+        refine .coh_exp (hq τ (τ j)).1 fun ρ => ?_
+        have h1 := (hq (DSub.comp ρ τ) ((τ j).subst ρ)).1.refl_left
+        have h2 := (hq (DSub.comp ρ τ) ((τ j).subst ρ)).1.refl_right
+        rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+        exact .mk (.single (.quotTrunc_r1 _ _ _ _ _)) (.single (.quotTrunc_r1 _ _ _ _ _)) h1 h2
+    | var i' =>
+        cases htj : τ j with
+        | zero =>
+            refine .coh_exp (ihx τ) fun ρ => ?_
+            simp only [Tm.dsubst, Dim.subst]
+            cases ρ i' with
+            | zero =>
+                have h1 := (hp10 (DSub.comp ρ τ)).1
+                have h2 := (hp20 (DSub.comp ρ τ)).1
+                rw [← DSub.comp_assoc, ← Tm.dsubst_comp, ← Tm.dsubst_comp] at h1 h2
+                exact .mk (.single (.quotTrunc_r0 _ _ _ _ _)) (.single (.quotTrunc_r0 _ _ _ _ _)) h1 h2
+            | one =>
+                have h1 := (hq10 (DSub.comp ρ τ)).1
+                have h2 := (hq20 (DSub.comp ρ τ)).1
+                rw [← DSub.comp_assoc, ← Tm.dsubst_comp, ← Tm.dsubst_comp] at h1 h2
+                exact .mk (.single (.quotTrunc_r1 _ _ _ _ _)) (.single (.quotTrunc_r1 _ _ _ _ _)) h1 h2
+            | var i'' =>
+                have h1 := (ihx (DSub.comp ρ τ)).refl_left
+                have h2 := (ihx (DSub.comp ρ τ)).refl_right
+                rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+                exact .mk (.single (.quotTrunc_s0 _ _ _ _ i'')) (.single (.quotTrunc_s0 _ _ _ _ i'')) h1 h2
+        | one =>
+            refine .coh_exp (ihy τ) fun ρ => ?_
+            simp only [Tm.dsubst, Dim.subst]
+            cases ρ i' with
+            | zero =>
+                have h1 := (hp11 (DSub.comp ρ τ)).1
+                have h2 := (hp21 (DSub.comp ρ τ)).1
+                rw [← DSub.comp_assoc, ← Tm.dsubst_comp, ← Tm.dsubst_comp] at h1 h2
+                exact .mk (.single (.quotTrunc_r0 _ _ _ _ _)) (.single (.quotTrunc_r0 _ _ _ _ _)) h1 h2
+            | one =>
+                have h1 := (hq11 (DSub.comp ρ τ)).1
+                have h2 := (hq21 (DSub.comp ρ τ)).1
+                rw [← DSub.comp_assoc, ← Tm.dsubst_comp, ← Tm.dsubst_comp] at h1 h2
+                exact .mk (.single (.quotTrunc_r1 _ _ _ _ _)) (.single (.quotTrunc_r1 _ _ _ _ _)) h1 h2
+            | var i'' =>
+                have h1 := (ihy (DSub.comp ρ τ)).refl_left
+                have h2 := (ihy (DSub.comp ρ τ)).refl_right
+                rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+                exact .mk (.single (.quotTrunc_s1 _ _ _ _ i'')) (.single (.quotTrunc_s1 _ _ _ _ i'')) h1 h2
+        | var j' =>
+            refine .quotTrunc i' j' (ihx τ) (ihy τ)
+              (fun ρ s => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hp (DSub.comp ρ τ) s).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hp10 (DSub.comp ρ τ)).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hp11 (DSub.comp ρ τ)).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hp20 (DSub.comp ρ τ)).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hp21 (DSub.comp ρ τ)).1)
+              (fun ρ s => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hq (DSub.comp ρ τ) s).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hq10 (DSub.comp ρ τ)).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hq11 (DSub.comp ρ τ)).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hq20 (DSub.comp ρ τ)).1)
+              (fun ρ => by rw [Tm.dsubst_comp, Tm.dsubst_comp, DSub.comp_assoc]; exact (hq21 (DSub.comp ρ τ)).1)
+  · intro k ψ A1 A2 R1 R2 r r' φ1 φ2 t1 t2 a1 a2 _ _ hφ ht _ iha hbd1 hbd2 m τ
+    simp only [Tm.dsubst, Ty.dsubst]
+    by_cases hrr : r.subst τ = r'.subst τ
+    · refine .coh_exp (iha τ) fun {p} ρ => ?_
+      have hrrρ : (r.subst τ).subst ρ = (r'.subst τ).subst ρ := congrArg (Dim.subst ρ) hrr
+      have h1 := (iha (DSub.comp ρ τ)).refl_left
+      have h2 := (iha (DSub.comp ρ τ)).refl_right
+      rw [← DSub.comp_assoc, ← Tm.dsubst_comp] at h1 h2
+      exact .mk (.single (.fhcom_quot_refl _ _ _ _ _ _ _ hrrρ))
+        (.single (.fhcom_quot_refl _ _ _ _ _ _ _ hrrρ)) h1 h2
+    · cases hφτ : cofEvalId (φ1.dsubst τ) with
+      | true =>
+          have hsat1 : CofSat τ φ1 := by
+            have h0 := (cofSatBool_iff DSub.id (φ1.dsubst τ)).mp hφτ
+            rwa [cofSat_dsubst, DSub.id_comp] at h0
+          have ht12 : QuotRel S RA RR (DSub.comp τ ψ) ((t1.dsubst1 r').dsubst τ) ((t2.dsubst1 r').dsubst τ) := by
+            rw [Tm.dsubst1, Tm.dsubst_comp, dsub_comp_single_ext, Tm.dsubst1, Tm.dsubst_comp, dsub_comp_single_ext]
+            exact (ht τ (r'.subst τ) hsat1).1
+          refine .coh_exp ht12 fun {p} ρ => ?_
+          have hsat1ρ : CofSat (DSub.comp ρ τ) φ1 := cofSat_mono ρ τ φ1 hsat1
+          have hsat2ρ : CofSat (DSub.comp ρ τ) φ2 := (hφ (DSub.comp ρ τ)).mp hsat1ρ
+          by_cases hrrρ : (r.subst τ).subst ρ = (r'.subst τ).subst ρ
+          · have heqR : r.subst (DSub.comp ρ τ) = r'.subst (DSub.comp ρ τ) := by
+              simpa only [Dim.subst_comp] using hrrρ
+            have h1eq : ((t1.dsubst1 r').dsubst τ).dsubst ρ = (t1.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_comp_single_ext, ← heqR, ← dsub_comp_single_ext]
+            have h2eq : ((t2.dsubst1 r').dsubst τ).dsubst ρ = (t2.dsubst1 r).dsubst (DSub.comp ρ τ) := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_comp_single_ext, ← heqR, ← dsub_comp_single_ext]
+            refine .mk (.single (.fhcom_quot_refl _ _ _ _ _ _ _ hrrρ))
+              (.single (.fhcom_quot_refl _ _ _ _ _ _ _ hrrρ)) ?_ ?_
+            · rw [h1eq, Tm.dsubst_comp, DSub.comp_assoc]; exact (hbd1 (DSub.comp ρ τ) hsat1ρ).1.sym
+            · rw [h2eq, Tm.dsubst_comp, DSub.comp_assoc]; exact (hbd2 (DSub.comp ρ τ) hsat1ρ).1.sym
+          · have hc1 : cofEvalId ((φ1.dsubst τ).dsubst ρ) = true := by
+              apply (cofSatBool_iff DSub.id _).mpr
+              rw [cofSat_dsubst, cofSat_dsubst, DSub.id_comp]; exact hsat1ρ
+            have hc2 : cofEvalId ((φ2.dsubst τ).dsubst ρ) = true := by
+              apply (cofSatBool_iff DSub.id _).mpr
+              rw [cofSat_dsubst, cofSat_dsubst, DSub.id_comp]; exact hsat2ρ
+            have hs1_eq : ((t1.dsubst (DSub.lift τ)).dsubst (DSub.lift ρ)).dsubst1 ((r'.subst τ).subst ρ) =
+                ((t1.dsubst1 r').dsubst τ).dsubst ρ := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_single_subst_lift, ← DSub.comp_assoc, dsub_single_subst_lift]
+            have hs2_eq : ((t2.dsubst (DSub.lift τ)).dsubst (DSub.lift ρ)).dsubst1 ((r'.subst τ).subst ρ) =
+                ((t2.dsubst1 r').dsubst τ).dsubst ρ := by
+              simp only [Tm.dsubst1, Tm.dsubst_comp]
+              rw [DSub.comp_assoc, dsub_single_subst_lift, ← DSub.comp_assoc, dsub_single_subst_lift]
+            have htr : QuotRel S RA RR (DSub.comp ρ (DSub.comp τ ψ))
+                (((t1.dsubst1 r').dsubst τ).dsubst ρ) (((t2.dsubst1 r').dsubst τ).dsubst ρ) := by
+              have h0 := (ht (DSub.comp ρ τ) (r'.subst (DSub.comp ρ τ)) hsat1ρ).1
+              rw [← dsub_comp_single_ext, ← DSub.comp_assoc] at h0
+              simpa only [Tm.dsubst1, Tm.dsubst_comp, ← DSub.comp_assoc] using h0
+            refine .mk ?_ ?_ htr.refl_left htr.refl_right
+            · rw [← hs1_eq]; exact .single (.fhcom_quot_face _ _ _ _ _ _ _ hrrρ hc1)
+            · rw [← hs2_eq]; exact .single (.fhcom_quot_face _ _ _ _ _ _ _ hrrρ hc2)
+      | false =>
+          refine .fhcom hrr hφτ (fun ρ => by rw [cofSat_dsubst, cofSat_dsubst]; exact hφ _)
+            (fun ρ s hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst_comp, Tm.dsubst_comp, dsubExt_comp_lift, DSub.comp_assoc]
+              exact (ht (DSub.comp ρ τ) s hρ).1)
+            (iha τ)
+            (fun ρ hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst_comp, Tm.dsubst_comp,
+                ← DSub.comp_assoc, dsub_single_subst_lift, DSub.comp_assoc, DSub.comp_assoc]
+              simpa only [Tm.dsubst1, Tm.dsubst_comp] using (hbd1 (DSub.comp ρ τ) hρ).1)
+            (fun ρ hρ => by
+              rw [cofSat_dsubst] at hρ
+              rw [Tm.dsubst1, Tm.dsubst_comp, Tm.dsubst_comp, Tm.dsubst_comp,
+                ← DSub.comp_assoc, dsub_single_subst_lift, DSub.comp_assoc, DSub.comp_assoc]
+              simpa only [Tm.dsubst1, Tm.dsubst_comp] using (hbd2 (DSub.comp ρ τ) hρ).1)
+  · intro k ψ t1 t2 t1' t2' _ ih12' hexp m τ
+    refine .coh_exp (ih12' τ) fun ρ => ?_
+    obtain ⟨u1, u2, hs1, hs2, hu1, _, hu2, _⟩ := hexp (DSub.comp ρ τ)
+    rw [← Tm.dsubst_comp] at hs1 hs2
+    rw [← Tm.dsubst_comp, ← DSub.comp_assoc] at hu1 hu2
+    exact .mk hs1 hs2 hu1 hu2
+  · intro _ _ _ _ _ ih _ τ; exact .sym (ih τ)
+  · intro _ _ _ _ _ _ _ ih1 ih2 _ τ; exact .trans (ih1 τ) (ih2 τ)
+
+theorem quotPer_res {S : Sig} {k d : Nat} (RA : CubPer d) (RR : RelPer d) (σ : DSub k d) :
+    (QuotPer S RA RR).res σ = QuotPer S (RA.res σ) (RR.res σ) := by
+  ext m ψ t1 t2
+  simp only [CubPer.res_rel, QuotPer]
+  constructor
+  · intro h
+    have hgen : ∀ {p : Nat} {ρ : DSub p d} {u1 u2 : Tm p 0},
+        QuotRel S RA RR ρ u1 u2 → ∀ (ψ' : DSub p k), ρ = DSub.comp ψ' σ →
+        QuotRel S (RA.res σ) (RR.res σ) ψ' u1 u2 := by
+      intro p ρ u1 u2 h0
+      refine QuotRel.ind
+        (fun {p} ρ u1 u2 => ∀ (ψ' : DSub p k), ρ = DSub.comp ψ' σ → QuotRel S (RA.res σ) (RR.res σ) ψ' u1 u2)
+        (fun ha ψ' hρ => by subst hρ; exact .quotIn ha)
+        (fun i ha0 ha1 hrel ψ' hρ => by subst hρ; exact .quotEq i ha0 ha1 hrel)
+        (fun i j _ ihx _ ihy hp hp10 hp11 hp20 hp21 hq hq10 hq11 hq20 hq21 ψ' hρ => by
+          subst hρ
+          refine .quotTrunc i j (ihx ψ' rfl) (ihy ψ' rfl)
+            (fun τ s => (hp τ s).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hp10 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hp11 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hp20 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hp21 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ s => (hq τ s).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hq10 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hq11 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hq20 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ => (hq21 τ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ)))
+        (fun hne hφ1 hφ ht _ iha hbd1 hbd2 ψ' hρ => by
+          subst hρ
+          refine .fhcom hne hφ1 hφ
+            (fun τ s hτ => (ht τ s hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (iha ψ' rfl)
+            (fun τ hτ => (hbd1 τ hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (fun τ hτ => (hbd2 τ hτ).2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ)))
+        (fun _ ih' hexp ψ' hρ => by
+          subst hρ
+          refine .coh_exp (ih' ψ' rfl) fun τ => ?_
+          obtain ⟨w1, w2, hs1, hs2, _, ihw1, _, ihw2⟩ := hexp τ
+          exact .mk hs1 hs2 (ihw1 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ))
+            (ihw2 (DSub.comp τ ψ') (DSub.comp_assoc τ ψ' σ)))
+        (fun _ ih ψ' hρ => .sym (ih ψ' hρ))
+        (fun _ _ ih1 ih2 ψ' hρ => .trans (ih1 ψ' hρ) (ih2 ψ' hρ))
+        h0
+    exact hgen h ψ rfl
+  · intro h
+    refine QuotRel.ind
+      (fun {p} ψ' u1 u2 => QuotRel S RA RR (DSub.comp ψ' σ) u1 u2)
+      (fun ha => .quotIn ha)
+      (fun i ha0 ha1 hrel => .quotEq i ha0 ha1 hrel)
+      (fun i j _ ihx _ ihy hp hp10 hp11 hp20 hp21 hq hq10 hq11 hq20 hq21 =>
+        .quotTrunc i j ihx ihy
+          (fun τ s => by rw [DSub.comp_assoc]; exact (hp τ s).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hp10 τ).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hp11 τ).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hp20 τ).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hp21 τ).2)
+          (fun τ s => by rw [DSub.comp_assoc]; exact (hq τ s).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hq10 τ).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hq11 τ).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hq20 τ).2)
+          (fun τ => by rw [DSub.comp_assoc]; exact (hq21 τ).2))
+      (fun hne hφ1 hφ ht _ iha hbd1 hbd2 =>
+        .fhcom hne hφ1 hφ
+          (fun τ s hτ => by rw [DSub.comp_assoc]; exact (ht τ s hτ).2)
+          iha
+          (fun τ hτ => by rw [DSub.comp_assoc]; exact (hbd1 τ hτ).2)
+          (fun τ hτ => by rw [DSub.comp_assoc]; exact (hbd2 τ hτ).2))
+      (fun _ ih' hexp =>
+        .coh_exp ih' fun τ => by
+          obtain ⟨w1, w2, hs1, hs2, _, ihw1, _, ihw2⟩ := hexp τ
+          rw [DSub.comp_assoc]
+          exact .mk hs1 hs2 ihw1 ihw2)
+      (fun _ ih => .sym ih)
+      (fun _ _ ih1 ih2 => .trans ih1 ih2)
+      h
+
+theorem quotRel_ext {S : Sig} {d : Nat} {RA : CubPer d} {RR1 RR2 : RelPer d}
+    (hA : PerValid S RA)
+    (hR : ∀ {k : Nat} (ψ : DSub k d) {a0 a1 : Tm k 0},
+      RA.rel ψ a0 a0 → RA.rel ψ a1 a1 → RR1.at ψ a0 a1 = RR2.at ψ a0 a1)
+    {k : Nat} {ψ : DSub k d} {t1 t2 : Tm k 0}
+    (h : QuotRel S RA RR1 ψ t1 t2) : QuotRel S RA RR2 ψ t1 t2 := by
+  refine QuotRel.ind (fun {k} ψ u1 u2 => QuotRel S RA RR2 ψ u1 u2)
+    (fun ha => .quotIn ha)
+    (fun {k ψ a01 a02 a11 a12 rel1 rel2} i ha0 ha1 hrel => by
+      have hEq := hR ψ (hA.refl_left ha0) (hA.refl_left ha1)
+      have h0 : (RR1.at ψ a01 a11).rel DSub.id rel1 rel2 := by
+        simpa only [RelPer.at_rel, DSub.id_comp, Tm.dsubst_id] using hrel
+      rw [hEq] at h0
+      exact .quotEq i ha0 ha1 (by simpa only [RelPer.at_rel, DSub.id_comp, Tm.dsubst_id] using h0))
+    (fun i j _ ihx _ ihy hp hp10 hp11 hp20 hp21 hq hq10 hq11 hq20 hq21 =>
+      .quotTrunc i j ihx ihy
+        (fun τ s => (hp τ s).2) (fun τ => (hp10 τ).2) (fun τ => (hp11 τ).2)
+        (fun τ => (hp20 τ).2) (fun τ => (hp21 τ).2)
+        (fun τ s => (hq τ s).2) (fun τ => (hq10 τ).2) (fun τ => (hq11 τ).2)
+        (fun τ => (hq20 τ).2) (fun τ => (hq21 τ).2))
+    (fun hne hφ1 hφ ht _ iha hbd1 hbd2 =>
+      .fhcom hne hφ1 hφ (fun τ s hτ => (ht τ s hτ).2) iha
+        (fun τ hτ => (hbd1 τ hτ).2) (fun τ hτ => (hbd2 τ hτ).2))
+    (fun _ ih' hexp =>
+      .coh_exp ih' fun τ => by
+        obtain ⟨u1, u2, hs1, hs2, _, ihu1, _, ihu2⟩ := hexp τ
+        exact .mk hs1 hs2 ihu1 ihu2)
+    (fun _ ih => .sym ih)
+    (fun _ _ ih1 ih2 => .trans ih1 ih2)
+    h
+
+theorem quotPer_ext {S : Sig} {d : Nat} {RA : CubPer d} {RR1 RR2 : RelPer d}
+    (hA : PerValid S RA)
+    (hR : ∀ {k : Nat} (ψ : DSub k d) {a0 a1 : Tm k 0},
+      RA.rel ψ a0 a0 → RA.rel ψ a1 a1 → RR1.at ψ a0 a1 = RR2.at ψ a0 a1) :
+    QuotPer S RA RR1 = QuotPer S RA RR2 := by
+  apply CubPer.eq_of_iff
+  intro k ψ t1 t2
+  exact ⟨quotRel_ext hA hR, quotRel_ext hA (fun {_} ψ {_ _} ha0 ha1 => (hR ψ ha0 ha1).symm)⟩
+
+theorem perValid_quot {S : Sig} {d : Nat} {RA : CubPer d} {RR : RelPer d}
+    (hA : PerValid S RA)
+    (hRvalid : ∀ {k : Nat} {ψ : DSub k d} {a0 a1 : Tm k 0},
+      RA.rel ψ a0 a0 → RA.rel ψ a1 a1 → PerValid S (RR.at ψ a0 a1)) :
+    PerValid S (QuotPer S RA RR) where
+  sym h := h.sym
+  trans h1 h2 := h1.trans h2
+  res τ h := h.res hA hRvalid τ
+  coh_exp h' hexp := QuotRel.coh_exp h' fun τ =>
     let ⟨_, _, hs1, hs2, hu1, hu2⟩ := hexp τ
     .mk hs1 hs2 hu1 hu2
 

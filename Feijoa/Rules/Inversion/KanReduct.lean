@@ -754,6 +754,11 @@ theorem TyWf.inv_id {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A : T
     TyWf S Φ Γ (.id A a0 a1) → TyWf S Φ Γ A ∧ HasType S Φ Γ a0 A ∧ HasType S Φ Γ a1 A
   | .id hA h0 h1 => ⟨hA, h0, h1⟩
 
+theorem TyWf.inv_quot {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {A : Ty d n} {R : Ty d (n + 2)} :
+    TyWf S Φ Γ (.quot A R) → TyWf S Φ Γ A ∧ TyWf S Φ (.snoc (.snoc Γ A) A.tshift) R
+  | .quot hA hR => ⟨hA, hR⟩
+
 /-! ### `F3` Helper Typing: `hfiber`, `isContr`, `isEquivTy`, `equivTy`, `idEquiv`, `comGlueReduct`, `comUReduct` -/
 
 private theorem ty_tshift_tren_lift_shift {d n : Nat} (A : Ty d n) :

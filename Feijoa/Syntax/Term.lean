@@ -16,95 +16,202 @@ namespace Feijoa.Syntax
 /-- Resolved global declaration index into a global signature `Sig`. -/
 abbrev DeclId := Nat
 
+/-- Non-recursive leaf type heads (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U l`).
+    Factored out of `Ty` so Lean 4.36's structural-recursion equation generator (`mkEqns`)
+    stays well below its 200,000-heartbeat budget; exposed via `@[match_pattern] abbrev`
+    aliases on `Ty`. -/
+inductive TyLeaf where
+  | empty
+  | unit
+  | bool
+  | nat
+  | s1
+  | u (l : Lvl)
+  deriving DecidableEq, Repr
+
+/-- Unary pass-through type constructors (`List`, `Susp`, `Trunc`). -/
+inductive TyUnOp where
+  | list
+  | susp
+  | trunc
+  deriving DecidableEq, Repr
+
+/-- Dependent binder kind shared by `Ty.pi`/`Ty.sigma` and `Tm.cPi`/`Tm.cSigma`. -/
+inductive BinderKind where
+  | pi
+  | sigma
+  deriving DecidableEq, Repr
+
+/-- Non-recursive leaf term heads (nullary constructors, numerals, and universe codes
+    with no `Ty`/`Tm` subterms). -/
+inductive TmLeaf where
+  | tt
+  | true
+  | false
+  | zero
+  | abort
+  | nil
+  | base
+  | north
+  | south
+  | natLit (k : Nat)
+  | cEmpty (l : Lvl)
+  | cUnit (l : Lvl)
+  | cBool (l : Lvl)
+  | cNat (l : Lvl)
+  | cS1 (l : Lvl)
+  | cU (l j : Lvl)
+  deriving DecidableEq, Repr
+
+/-- Unary pass-through term constructors `(t : Tm d n) → Tm d n`. -/
+inductive TmUnOp where
+  | succ
+  | inl
+  | inr
+  | fst
+  | snd
+  | lift
+  | cList
+  | cSusp
+  | inTrunc
+  | cTrunc
+  | quotIn
+  deriving DecidableEq, Repr
+
+/-- Binary pass-through term constructors `(a b : Tm d n) → Tm d n`. -/
+inductive TmBinOp where
+  | app
+  | pair
+  | cSum
+  | cons
+  deriving DecidableEq, Repr
+
+/-- Dimension-indexed unary term constructors `(t : Tm d n) (r : Dim d) → Tm d n`. -/
+inductive TmDim1Op where
+  | papp
+  | merid
+  deriving DecidableEq, Repr
+
+/-- Unary parameterized-HIT coercion heads `(A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) → Tm d n`. -/
+inductive TmCoe1Op where
+  | susp
+  | trunc
+  deriving DecidableEq, Repr
+
 mutual
-  /-- Well-scoped `F1`–`F5c` types with `d` dimension variables and `n` local term variables. -/
+  /-- Well-scoped `F1`–`F6a` types with `d` dimension variables and `n` local term variables. -/
   inductive Ty : Nat → Nat → Type where
-    | empty : Ty d n
-    | unit : Ty d n
-    | bool : Ty d n
-    | nat : Ty d n
+    | leaf (k : TyLeaf) : Ty d n
+    | unOp (op : TyUnOp) (A : Ty d n) : Ty d n
     | sum (A B : Ty d n) : Ty d n
-    | pi (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
-    | sigma (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
+    | binder (op : BinderKind) (A : Ty d n) (B : Ty d (n + 1)) : Ty d n
     | pathP (A : Ty (d + 1) n) (a0 a1 : Tm d n) : Ty d n
-    | u (l : Lvl) : Ty d n
     | el (a : Tm d n) : Ty d n
     | glue (φ : Cof d) (T : Ty d n) (e : Tm d n) (B : Ty d n) : Ty d n
-    | list (A : Ty d n) : Ty d n
-    | s1 : Ty d n
-    | susp (A : Ty d n) : Ty d n
-    | trunc (A : Ty d n) : Ty d n
     | id (A : Ty d n) (a0 a1 : Tm d n) : Ty d n
+    | quot (A : Ty d n) (R : Ty d (n + 2)) : Ty d n
     deriving DecidableEq, Repr
 
-  /-- Well-scoped `F1`–`F5c` terms with `d` dimension variables and `n` local term variables. -/
+  /-- Well-scoped `F1`–`F6a` terms with `d` dimension variables and `n` local term variables. -/
   inductive Tm : Nat → Nat → Type where
     | var (x : Fin n) : Tm d n
     | const (c : DeclId) (ls : List Lvl := []) : Tm d n
+    | leaf (k : TmLeaf) : Tm d n
+    | unOp (op : TmUnOp) (t : Tm d n) : Tm d n
+    | binOp (op : TmBinOp) (a b : Tm d n) : Tm d n
+    | cBinder (op : BinderKind) (a : Tm d n) (b : Tm d (n + 1)) : Tm d n
+    | dim1 (op : TmDim1Op) (t : Tm d n) (r : Dim d) : Tm d n
+    | coe1 (op : TmCoe1Op) (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n
     | emptyRec (C : Ty d (n + 1)) (t : Tm d n) : Tm d n
-    | tt : Tm d n
-    | true : Tm d n
-    | false : Tm d n
     | boolRec (C : Ty d (n + 1)) (t u0 u1 : Tm d n) : Tm d n
-    | zero : Tm d n
-    | succ (t : Tm d n) : Tm d n
-    /-- Decimal numeral `k` (`M10.0n`, `docs/design/numerals.md`): one node whatever its value,
-        equal to `succ^k zero` by the rules `natLit_zero` and `natLit_succ`. -/
-    | natLit (k : Nat) : Tm d n
     | natRec (C : Ty d (n + 1)) (z : Tm d n) (s : Tm d (n + 2)) (t : Tm d n) : Tm d n
-    | inl (t : Tm d n) : Tm d n
-    | inr (t : Tm d n) : Tm d n
     | sumRec (C : Ty d (n + 1)) (u v : Tm d (n + 1)) (t : Tm d n) : Tm d n
     | lam (A : Ty d n) (t : Tm d (n + 1)) : Tm d n
-    | app (f u : Tm d n) : Tm d n
-    | pair (t u : Tm d n) : Tm d n
-    | fst (t : Tm d n) : Tm d n
-    | snd (t : Tm d n) : Tm d n
     | plam (t : Tm (d + 1) n) : Tm d n
-    | papp (p : Tm d n) (r : Dim d) : Tm d n
-    | abort : Tm d n
     | split (φ : Cof d) (t : Tm d n) (ψ : Cof d) (u : Tm d n) : Tm d n
     | com (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
     | fhcom (A : Ty d n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n) : Tm d n
     | ann (t : Tm d n) (A : Ty d n) : Tm d n
-    | cEmpty (l : Lvl) : Tm d n
-    | cUnit (l : Lvl) : Tm d n
-    | cBool (l : Lvl) : Tm d n
-    | cNat (l : Lvl) : Tm d n
-    | cU (l j : Lvl) : Tm d n
-    | cSum (a b : Tm d n) : Tm d n
-    | cPi (a : Tm d n) (b : Tm d (n + 1)) : Tm d n
-    | cSigma (a : Tm d n) (b : Tm d (n + 1)) : Tm d n
     | cPathP (a : Tm (d + 1) n) (a0 a1 : Tm d n) : Tm d n
     | cGlue (φ : Cof d) (t e b : Tm d n) : Tm d n
-    | lift (a : Tm d n) : Tm d n
     | glueTm (φ : Cof d) (T : Ty d n) (e : Tm d n) (B : Ty d n) (t a : Tm d n) : Tm d n
     | unglue (φ : Cof d) (e : Tm d n) (B : Ty d n) (g : Tm d n) : Tm d n
-    | nil : Tm d n
-    | cons (h t : Tm d n) : Tm d n
     | listRec (C : Ty d (n + 1)) (z : Tm d n) (c : Tm d (n + 3)) (xs : Tm d n) : Tm d n
-    | cList (a : Tm d n) : Tm d n
-    | base : Tm d n
     | loop (r : Dim d) : Tm d n
     | s1Rec (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (x : Tm d n) : Tm d n
-    | cS1 (l : Lvl) : Tm d n
-    | north : Tm d n
-    | south : Tm d n
-    | merid (a : Tm d n) (r : Dim d) : Tm d n
     | suspRec (C : Ty d (n + 1)) (nTerm sTerm : Tm d n) (m : Tm (d + 1) (n + 1)) (x : Tm d n) : Tm d n
-    | coeSusp (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n
-    | cSusp (a : Tm d n) : Tm d n
-    | inTrunc (a : Tm d n) : Tm d n
     | squash (x y : Tm d n) (r : Dim d) : Tm d n
     | truncRec (C : Ty d (n + 1)) (f : Tm d (n + 1)) (sq : Tm d n) (x : Tm d n) : Tm d n
-    | coeTrunc (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n
-    | cTrunc (a : Tm d n) : Tm d n
     | idIn (φ : Cof d) (p : Tm d n) : Tm d n
     | idRec (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm e : Tm d n) : Tm d n
     | coeId (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n
     | cId (a a0 a1 : Tm d n) : Tm d n
+    | quotEq (a0 a1 rel : Tm d n) (r : Dim d) : Tm d n
+    | quotTrunc (x y p q : Tm d n) (r s : Dim d) : Tm d n
+    | quotRec (C : Ty d (n + 1)) (f : Tm d (n + 1)) (eq tr x : Tm d n) : Tm d n
+    | coeQuot (A : Ty (d + 1) n) (R : Ty (d + 1) (n + 2)) (r r' : Dim d) (b : Tm d n) : Tm d n
+    | cQuot (a : Tm d n) (r : Tm d (n + 2)) : Tm d n
     deriving DecidableEq, Repr
 end
+
+/-! ## Backwards-Compatible `@[match_pattern]` Constructor Aliases -/
+
+@[match_pattern] abbrev Ty.empty {d n : Nat} : Ty d n := .leaf .empty
+@[match_pattern] abbrev Ty.unit {d n : Nat} : Ty d n := .leaf .unit
+@[match_pattern] abbrev Ty.bool {d n : Nat} : Ty d n := .leaf .bool
+@[match_pattern] abbrev Ty.nat {d n : Nat} : Ty d n := .leaf .nat
+@[match_pattern] abbrev Ty.s1 {d n : Nat} : Ty d n := .leaf .s1
+@[match_pattern] abbrev Ty.u {d n : Nat} (l : Lvl) : Ty d n := .leaf (.u l)
+@[match_pattern] abbrev Ty.list {d n : Nat} (A : Ty d n) : Ty d n := .unOp .list A
+@[match_pattern] abbrev Ty.susp {d n : Nat} (A : Ty d n) : Ty d n := .unOp .susp A
+@[match_pattern] abbrev Ty.trunc {d n : Nat} (A : Ty d n) : Ty d n := .unOp .trunc A
+@[match_pattern] abbrev Ty.pi {d n : Nat} (A : Ty d n) (B : Ty d (n + 1)) : Ty d n := .binder .pi A B
+@[match_pattern] abbrev Ty.sigma {d n : Nat} (A : Ty d n) (B : Ty d (n + 1)) : Ty d n := .binder .sigma A B
+
+@[match_pattern] abbrev Tm.tt {d n : Nat} : Tm d n := .leaf .tt
+@[match_pattern] abbrev Tm.true {d n : Nat} : Tm d n := .leaf .true
+@[match_pattern] abbrev Tm.false {d n : Nat} : Tm d n := .leaf .false
+@[match_pattern] abbrev Tm.zero {d n : Nat} : Tm d n := .leaf .zero
+@[match_pattern] abbrev Tm.abort {d n : Nat} : Tm d n := .leaf .abort
+@[match_pattern] abbrev Tm.nil {d n : Nat} : Tm d n := .leaf .nil
+@[match_pattern] abbrev Tm.base {d n : Nat} : Tm d n := .leaf .base
+@[match_pattern] abbrev Tm.north {d n : Nat} : Tm d n := .leaf .north
+@[match_pattern] abbrev Tm.south {d n : Nat} : Tm d n := .leaf .south
+/-- Decimal numeral `k` (`M10.0n`, `docs/design/numerals.md`): one node whatever its value,
+    equal to `succ^k zero` by the rules `natLit_zero` and `natLit_succ`. -/
+@[match_pattern] abbrev Tm.natLit {d n : Nat} (k : Nat) : Tm d n := .leaf (.natLit k)
+@[match_pattern] abbrev Tm.cEmpty {d n : Nat} (l : Lvl) : Tm d n := .leaf (.cEmpty l)
+@[match_pattern] abbrev Tm.cUnit {d n : Nat} (l : Lvl) : Tm d n := .leaf (.cUnit l)
+@[match_pattern] abbrev Tm.cBool {d n : Nat} (l : Lvl) : Tm d n := .leaf (.cBool l)
+@[match_pattern] abbrev Tm.cNat {d n : Nat} (l : Lvl) : Tm d n := .leaf (.cNat l)
+@[match_pattern] abbrev Tm.cS1 {d n : Nat} (l : Lvl) : Tm d n := .leaf (.cS1 l)
+@[match_pattern] abbrev Tm.cU {d n : Nat} (l j : Lvl) : Tm d n := .leaf (.cU l j)
+
+@[match_pattern] abbrev Tm.succ {d n : Nat} (t : Tm d n) : Tm d n := .unOp .succ t
+@[match_pattern] abbrev Tm.inl {d n : Nat} (t : Tm d n) : Tm d n := .unOp .inl t
+@[match_pattern] abbrev Tm.inr {d n : Nat} (t : Tm d n) : Tm d n := .unOp .inr t
+@[match_pattern] abbrev Tm.fst {d n : Nat} (t : Tm d n) : Tm d n := .unOp .fst t
+@[match_pattern] abbrev Tm.snd {d n : Nat} (t : Tm d n) : Tm d n := .unOp .snd t
+@[match_pattern] abbrev Tm.lift {d n : Nat} (a : Tm d n) : Tm d n := .unOp .lift a
+@[match_pattern] abbrev Tm.cList {d n : Nat} (a : Tm d n) : Tm d n := .unOp .cList a
+@[match_pattern] abbrev Tm.cSusp {d n : Nat} (a : Tm d n) : Tm d n := .unOp .cSusp a
+@[match_pattern] abbrev Tm.inTrunc {d n : Nat} (a : Tm d n) : Tm d n := .unOp .inTrunc a
+@[match_pattern] abbrev Tm.cTrunc {d n : Nat} (a : Tm d n) : Tm d n := .unOp .cTrunc a
+@[match_pattern] abbrev Tm.quotIn {d n : Nat} (a : Tm d n) : Tm d n := .unOp .quotIn a
+
+@[match_pattern] abbrev Tm.app {d n : Nat} (f u : Tm d n) : Tm d n := .binOp .app f u
+@[match_pattern] abbrev Tm.pair {d n : Nat} (t u : Tm d n) : Tm d n := .binOp .pair t u
+@[match_pattern] abbrev Tm.cSum {d n : Nat} (a b : Tm d n) : Tm d n := .binOp .cSum a b
+@[match_pattern] abbrev Tm.cons {d n : Nat} (h t : Tm d n) : Tm d n := .binOp .cons h t
+
+@[match_pattern] abbrev Tm.cPi {d n : Nat} (a : Tm d n) (b : Tm d (n + 1)) : Tm d n := .cBinder .pi a b
+@[match_pattern] abbrev Tm.cSigma {d n : Nat} (a : Tm d n) (b : Tm d (n + 1)) : Tm d n := .cBinder .sigma a b
+
+@[match_pattern] abbrev Tm.papp {d n : Nat} (p : Tm d n) (r : Dim d) : Tm d n := .dim1 .papp p r
+@[match_pattern] abbrev Tm.merid {d n : Nat} (a : Tm d n) (r : Dim d) : Tm d n := .dim1 .merid a r
+
+@[match_pattern] abbrev Tm.coeSusp {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n := .coe1 .susp A r r' b
+@[match_pattern] abbrev Tm.coeTrunc {d n : Nat} (A : Ty (d + 1) n) (r r' : Dim d) (b : Tm d n) : Tm d n := .coe1 .trunc A r r' b
 
 /-- Whether `A` is a discrete/inductive/closed-HIT base type head (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`)
     where constant `com (_. A)` lowers directly to `fhcom A` via `com_fhcom` (ADR-09). -/
@@ -112,20 +219,20 @@ def Ty.isDiscreteHead {d n : Nat} : Ty d n → Bool
   | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 => true
   | _ => false
 
-/-- Whether `A` admits formal homogeneous composition `fhcom A` (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`).
-    Parameterized HITs (`Susp`, `Trunc`) and Swan's `Id` have `hasFhcom = true` and `isDiscreteHead = false`
-    so `com_susp`/`com_trunc`/`com_id` never collide with constant-line `com_fhcom` (`rule-sheet.md` §§5, 7). -/
+/-- Whether `A` admits formal homogeneous composition `fhcom A` (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`, `Quot`).
+    Parameterized HITs (`Susp`, `Trunc`, `Quot`) and Swan's `Id` have `hasFhcom = true` and `isDiscreteHead = false`
+    so `com_susp`/`com_trunc`/`com_id`/`com_quot` never collide with constant-line `com_fhcom` (`rule-sheet.md` §§5, 7, 8). -/
 def Ty.hasFhcom {d n : Nat} : Ty d n → Bool
-  | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ => true
+  | .empty | .bool | .nat | .sum _ _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ => true
   | _ => false
 
 /-- Whether the outer type skeleton of `A` lies strictly within Fragment `F2`/`List`/`Id`
-    (no `U l`, `El`, `Glue`, `S1`, `Susp`, or `Trunc` type constructors), ensuring dimension-invariant type erasure. -/
+    (no `U l`, `El`, `Glue`, `S1`, `Susp`, `Trunc`, or `Quot` type constructors), ensuring dimension-invariant type erasure. -/
 def Ty.isF2Skeleton {d n : Nat} : Ty d n → Bool
   | .empty | .unit | .bool | .nat | .pathP _ _ _ | .id _ _ _ => true
-  | .sum A B | .pi A B | .sigma A B => A.isF2Skeleton && B.isF2Skeleton
+  | .sum A B | .binder _ A B => A.isF2Skeleton && B.isF2Skeleton
   | .list A => A.isF2Skeleton
-  | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ => false
+  | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .quot _ _ => false
 
 /-! ## Global Signatures (`Sig`) -/
 

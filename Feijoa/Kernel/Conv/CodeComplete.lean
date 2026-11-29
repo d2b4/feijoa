@@ -140,7 +140,12 @@ private theorem groundCode_sameFastHead_false {d n : Nat} {l : Lvl} {c u : Tm d 
 
 private theorem groundCode_sameFastHead_false_right {d n : Nat} {l : Lvl} {t c : Tm d n}
     (hc : GroundCode l c) : sameFastHead t c = false := by
-  cases hc <;> cases t <;> rfl
+  cases hc <;> cases t with
+  | unOp op _ => cases op <;> rfl
+  | binOp op _ _ => cases op <;> rfl
+  | dim1 op _ _ => cases op <;> rfl
+  | coe1 op _ _ _ _ => cases op <;> rfl
+  | _ => rfl
 
 private theorem codeBetaProjRed_whnfTm {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {a c : Tm d n} (h : CodeBetaProjRed S l a c) :
