@@ -214,29 +214,29 @@ def declModes (d : V2Decl) : List BinderMode :=
 
 def lookupMetaModes (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
     (x : Name) : List BinderMode :=
-  match env.find? (fun e => modNameEq e.mod curMod && nameEq e.name x) with
+  match env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
   | some e => e.modes
   | none =>
-      match env.find? (fun e => memMod e.mod impMods && nameEq e.name x) with
+      match env.find? (fun e => nameEq e.name x && memMod e.mod impMods) with
       | some e => e.modes
       | none => []
 
 def lookupQualMetaModes (env : V2MetaEnv) (mod : ModName) (x : Name) : List BinderMode :=
-  match env.find? (fun e => modNameEq e.mod mod && nameEq e.name x) with
+  match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
   | some e => e.modes
   | none => []
 
 def lookupMetaLvlArity (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
     (x : Name) : Nat :=
-  match env.find? (fun e => modNameEq e.mod curMod && nameEq e.name x) with
+  match env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
   | some e => e.levelArity
   | none =>
-      match env.find? (fun e => memMod e.mod impMods && nameEq e.name x) with
+      match env.find? (fun e => nameEq e.name x && memMod e.mod impMods) with
       | some e => e.levelArity
       | none => 0
 
 def lookupQualMetaLvlArity (env : V2MetaEnv) (mod : ModName) (x : Name) : Nat :=
-  match env.find? (fun e => modNameEq e.mod mod && nameEq e.name x) with
+  match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
   | some e => e.levelArity
   | none => 0
 

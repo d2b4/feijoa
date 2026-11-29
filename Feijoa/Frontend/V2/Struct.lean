@@ -649,10 +649,10 @@ def resolveStructParentMod (env : V2MetaEnv) (curMod : ModName) (impMods : List 
   match p.parentMod? with
   | some _ => p
   | none =>
-      match env.find? (fun e => modNameEq e.mod curMod && nameEq e.name p.parentName && e.structMeta?.isSome) with
+      match env.find? (fun e => e.structMeta?.isSome && nameEq e.name p.parentName && modNameEq e.mod curMod) with
       | some e => { p with parentMod? := some e.mod }
       | none =>
-          match env.find? (fun e => memMod e.mod impMods && nameEq e.name p.parentName && e.structMeta?.isSome) with
+          match env.find? (fun e => e.structMeta?.isSome && nameEq e.name p.parentName && memMod e.mod impMods) with
           | some e => { p with parentMod? := some e.mod }
           | none => p
 
@@ -662,7 +662,7 @@ def resolveStructMetaParents (env : V2MetaEnv) (curMod : ModName) (impMods : Lis
 
 /-- Look up the `V2StructMeta` of structure `(sMod, sName)` in `env`. -/
 def lookupStructMeta (env : V2MetaEnv) (sMod : ModName) (sName : Name) : Option V2StructMeta :=
-  (env.find? (fun e => modNameEq e.mod sMod && nameEq e.name sName && e.structMeta?.isSome)).bind (·.structMeta?)
+  (env.find? (fun e => e.structMeta?.isSome && nameEq e.name sName && modNameEq e.mod sMod)).bind (·.structMeta?)
 
 /-- Result of resolving `.field` on structure `(sMod, sName)` under visibility `(curMod, impMods)`. -/
 inductive StructFieldRes where

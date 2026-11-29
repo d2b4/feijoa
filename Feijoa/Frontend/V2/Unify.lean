@@ -33,10 +33,10 @@ open Feijoa.Frontend
 def lookupGlobalUnqual (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (x : Name) : Option (Bool × GlobalInfo) :=
   -- `Bool = true` means unambiguous hit; `false` means ambiguous across multiple imports!
-  match globals.find? (fun g => modNameEq g.mod curMod && nameEq g.name x) with
+  match globals.find? (fun g => nameEq g.name x && modNameEq g.mod curMod) with
   | some g => some (true, g)
   | none =>
-      let hits := globals.filter (fun g => memMod g.mod impMods && nameEq g.name x)
+      let hits := globals.filter (fun g => nameEq g.name x && memMod g.mod impMods)
       match hits with
       | [g] => some (true, g)
       | g :: _ :: _ => some (false, g)
@@ -46,7 +46,7 @@ def lookupGlobalUnqual (globals : List GlobalInfo) (curMod : ModName) (impMods :
 def lookupGlobalQual (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (m : ModName) (x : Name) : Option GlobalInfo :=
   if modNameEq m curMod || memMod m impMods then
-    globals.find? (fun g => modNameEq g.mod m && nameEq g.name x)
+    globals.find? (fun g => nameEq g.name x && modNameEq g.mod m)
   else none
 
 /-- Look up an already-resolved global `m.x` among all loaded modules, regardless of whether `m`
@@ -54,7 +54,7 @@ def lookupGlobalQual (globals : List GlobalInfo) (curMod : ModName) (impMods : L
     resolving source names (`lookupGlobalUnqual` / `lookupGlobalQual`), not when unfolding
     signatures imported from transitive dependencies. -/
 def lookupGlobalLoaded (globals : List GlobalInfo) (m : ModName) (x : Name) : Option GlobalInfo :=
-  globals.find? (fun g => modNameEq g.mod m && nameEq g.name x)
+  globals.find? (fun g => nameEq g.name x && modNameEq g.mod m)
 
 /-- Lookup full `GlobalInfo` for an `ETm` global reference: an already-qualified `some m` resolves
     against all loaded globals; an unqualified `none` resolves under `(curMod, impMods)`. -/

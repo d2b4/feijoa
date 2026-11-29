@@ -28,6 +28,25 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-29 — Phase 11.3a: Cold Batch Profiling & Frontend Name/Lookup Optimization (`1.3×–3.3×` Speedup)
+
+- **Profiled evidence (`valgrind --tool=callgrind` on `e789b02`):**
+  - On `V2` `examples/v2/Algebra.fj` (`595.8 ms` V2 vs. `194.8 ms` `--v1-strict`), `modNameEq` alone accounted for **`66.25%`** of total instructions (`lean_apply_2` `25.89%`, `List.beq` `16.57%`, `instDecidableEqList` `9.26%`, `instDecidableEqChar___boxed` `5.19%`), and `Validate.lean`'s `checkV2ModsMatches` took **`40.98%`** (with `lookupMetaLvlArity` alone taking **`38.70%`** and `memMod` **`33.53%`**!).
+  - Root causes: (1) `Feijoa/Frontend/Span.lean` defined `nameEq` and `modNameEq` via `decide (a = b)`, compiling to polymorphic boxed `List`/`Char` virtual closure dispatches (`lean_apply_2`) per character; (2) `Validate.lean` (`checkV2Direct`) eagerly evaluated `lookupMetaLvlArity` on every local variable occurrence before `lvlsMatch` discarded it; (3) `V2/AST.lean`, `V2/Unify.lean`, `V2/Struct.lean`, and `Resolve/Graph.lean` checked `modNameEq`/`memMod` before `nameEq`/`structMeta?.isSome` in linear symbol scans.
+- **Solution (zero TCB expansion, zero axiom change, `144/144` `Audit.lean` pins unchanged):**
+  - Replaced `nameEq` and `modNameEq` in `Feijoa/Frontend/Span.lean` with monomorphic structural loops (`if c1 = c2`, verified by `lean -c` to compile to unboxed `uint32_t` comparisons with `[propext]` only, zero `Classical.choice`) preserving `nameEq_true_iff` and `modNameEq_true_iff`.
+  - Added `lvlsMatchLazy` + `lvlsMatchLazy_eq` in `Feijoa/Frontend/V2/Validate.lean` so `checkV2Direct` skips `lookupMetaLvlArity` completely on local variables.
+  - Reordered predicate short-circuiting (`e.structMeta?.isSome`, `nameEq` before `modNameEq`/`memMod`) across `V2/AST.lean`, `V2/Unify.lean`, `V2/Struct.lean`, and `Resolve/Graph.lean` (updating `resolveGlobal_sound`/`resolveQualGlobal_sound` symmetrically).
+- **Measured cold batch median speedup (3 runs after 1 warm-up, `.lake/build/bin/feijoa`):**
+  - `examples/v2/Algebra.fj`: **`595.8 → 180.0 ms` (`3.31×`)** V2, **`194.8 → 110.5 ms` (`1.76×`)** `--v1-strict`.
+  - `lib/Foundations/Equiv.fj`: **`216.1 → 83.7 ms` (`2.58×`)** V2, **`83.1 → 56.0 ms` (`1.48×`)** `--v1-strict`.
+  - `examples/v2/Hopf.fj`: **`400.0 → 166.5 ms` (`2.40×`)** V2, **`191.8 → 137.2 ms` (`1.40×`)** `--v1-strict`.
+  - `lib/Lib.fj` (all 13 modules): **`3,425.4 → 1,512.1 ms` (`2.27×`)** V2, **`1,757.2 → 1,081.0 ms` (`1.63×`)** `--v1-strict`.
+  - `examples/v2/LoopSpace.fj` (`Ω¹(S¹) ≃ ℤ`): **`123.4 → 70.6 ms` (`1.75×`)** V2, **`88.8 → 52.0 ms` (`1.71×`)** `--v1-strict`.
+  - `examples/v2/Identity.fj`: **`304.6 → 197.2 ms` (`1.54×`)** V2, **`104.4 → 75.9 ms` (`1.38×`)** `--v1-strict`.
+  - `lib/SyntheticHomotopy/EckmannHiltonSquares.fj`: **`1,790.1 → 1,377.3 ms` (`1.30×`)** V2, **`1,169.8 → 947.9 ms` (`1.23×`)** `--v1-strict`.
+- **Next kernel bottleneck identified by callgrind (`Phase 11.3b`):** On `--v1-strict` `EckmannHiltonSquares.fj`, `Tm.tsubstFast` (called `76,302×`, `37.8%` self+children) and `Ty.tsubstFast` (called `137,414×`, `12.5%`) dominate due to repeated 1-by-1 argument substitution across multi-argument `.app`/`.lam` and `Pi` spines.
+
 ### 2026-11-29 — Phase 11.2: Non-Dependent `let` Under a Shadowing Binder Lowered to β-Redex
 
 - **Problem:** Following `D5` and Issue #16, the validator (`Validate.lean` + `Binding.lean`) formally prevented zeta-`let` capture, and `etmToSExpr` refused any captured reference with `NAME_CAPTURE`. However, single-use non-dependent `let` bindings such as `def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y` (or unqualified global shadowing `let y := g in fun (g : Nat) => y`, pattern-binder shadowing, and `.field` receiver shadowing) were still refused with `NAME_CAPTURE` because `Elab.lean` only emitted the β-redex form when `uses == 0 || uses >= 2`. In addition, the β-redex annotation `Pi (x : A) -> bodyTy` reused the `let` binder name `x`, which could capture an outer type variable of the same name in `bodyTy` (e.g., `def f (T : U 0) (x : T) : T := let T := x in x`).
