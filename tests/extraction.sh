@@ -17,10 +17,49 @@ cleanup() {
 trap cleanup EXIT
 
 lake build feijoa Feijoa.Extract
+feijoa_bin="$PWD/.lake/build/bin/feijoa"
+lean_path=$(lake env sh -c 'printf "%s" "$LEAN_PATH"')
+jobs=$(nproc 2>/dev/null || echo 4)
+
+run_lean() {
+  LEAN_PATH="$lean_path" "$toolchain/bin/lean" "$@"
+}
+
+# Verify independent `--verify` Lean certificates in parallel; exit 255 stops xargs immediately
+# on the first failure and names the exact failing file (Issue #56).
+verify_lean_parallel() {
+  printf '%s\0' "$@" | xargs -0 -P "$jobs" -n 1 sh -c '
+    LEAN_PATH="$1" "$2" "$3" || { echo "ERROR: Lean certificate check failed: $3" >&2; exit 255; }
+  ' _ "$lean_path" "$toolchain/bin/lean"
+}
+
+# Compile independent zero-import extracted Lean files to native binaries in parallel (`out:src.lean`
+# pairs inside `dir`), stopping on the first error and naming the failing target (Issue #56).
+compile_native_parallel() {
+  local dir="$1"
+  shift
+  printf '%s\0' "$@" | xargs -0 -P "$jobs" -n 1 sh -c '
+    dir="$1"; tc="$2"; spec="$3"
+    out="${spec%%:*}"; src="${spec#*:}"
+    unset LEAN_PATH LEAN_SRC_PATH
+    cd "$dir"
+    "$tc/bin/lean" -c "${out}.c" "$src" && "$tc/bin/leanc" -o "$out" "${out}.c" || {
+      echo "ERROR: native C compile failed: $out ($src)" >&2
+      exit 255
+    }
+  ' _ "$dir" "$toolchain"
+}
+
+# Run independent shell commands in parallel, stopping on the first error and naming it.
+run_cmds_parallel() {
+  printf '%s\0' "$@" | xargs -0 -P "$jobs" -n 1 bash -euo pipefail -c '
+    eval "$1" || { echo "ERROR: parallel step failed: $1" >&2; exit 255; }
+  ' _
+}
 
 echo "  -> Checking all checked V1 example modules via feijoa check"
-lake exe feijoa check examples/NatAdd.fj
-lake exe feijoa check --json examples/NatAdd.fj | python3 -c '
+"$feijoa_bin" check examples/NatAdd.fj
+"$feijoa_bin" check --json examples/NatAdd.fj | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -29,11 +68,11 @@ assert len(d["declarations"]) == 3, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-lake exe feijoa check examples/Funext.fj
-lake exe feijoa check examples/NatClient.fj
-lake exe feijoa check examples/Path.fj
-lake exe feijoa check examples/NatPaths.fj
-lake exe feijoa check --json examples/NatPaths.fj | python3 -c '
+"$feijoa_bin" check examples/Funext.fj
+"$feijoa_bin" check examples/NatClient.fj
+"$feijoa_bin" check examples/Path.fj
+"$feijoa_bin" check examples/NatPaths.fj
+"$feijoa_bin" check --json examples/NatPaths.fj | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -42,8 +81,8 @@ assert len(d["declarations"]) == 19, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-lake exe feijoa check examples/Univalence.fj
-lake exe feijoa check --json examples/Univalence.fj | python3 -c '
+"$feijoa_bin" check examples/Univalence.fj
+"$feijoa_bin" check --json examples/Univalence.fj | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -52,8 +91,8 @@ assert len(d["declarations"]) == 19, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-lake exe feijoa check examples/BinNat.fj
-lake exe feijoa check --json examples/BinNat.fj | python3 -c '
+"$feijoa_bin" check examples/BinNat.fj
+"$feijoa_bin" check --json examples/BinNat.fj | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -62,8 +101,8 @@ assert len(d["declarations"]) == 45, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-lake exe feijoa check examples/List.fj
-lake exe feijoa check --json examples/List.fj | python3 -c '
+"$feijoa_bin" check examples/List.fj
+"$feijoa_bin" check --json examples/List.fj | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -72,8 +111,8 @@ assert len(d["declarations"]) == 19, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-lake exe feijoa check examples/Circle.fj
-lake exe feijoa check --json examples/Circle.fj | python3 -c '
+"$feijoa_bin" check examples/Circle.fj
+"$feijoa_bin" check --json examples/Circle.fj | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -101,11 +140,11 @@ def bad : PathP (_. Nat) zero zero :=
   <i> hcom Nat 0 1 [i = 0 -> _. zero] (succ zero)
 FJ
 set +e
-lake exe feijoa check --json "$scratch/BadCover.fj" 2> "$scratch/bad_cover.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadCover.fj" 2> "$scratch/bad_cover.json" > /dev/null
 rc_cov=$?
-lake exe feijoa check --json "$scratch/BadOverlap.fj" 2> "$scratch/bad_overlap.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadOverlap.fj" 2> "$scratch/bad_overlap.json" > /dev/null
 rc_ov=$?
-lake exe feijoa check --json "$scratch/BadCap.fj" 2> "$scratch/bad_cap.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadCap.fj" 2> "$scratch/bad_cap.json" > /dev/null
 rc_cap=$?
 set -e
 if [[ "$rc_cov" -ne 1 || "$rc_ov" -ne 1 || "$rc_cap" -ne 1 ]]; then
@@ -142,7 +181,7 @@ def glueZero : Glue [0 = 1 -> (Bool, abort)] Nat :=
 def unglueZero : Nat :=
   unglue [0 = 1 -> abort] Nat glueZero
 FJ
-lake exe feijoa check --json "$scratch/F3Smoke.fj" | python3 -c '
+"$feijoa_bin" check --json "$scratch/F3Smoke.fj" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -177,11 +216,11 @@ def bad : Glue [0 = 0 -> (Bool, idBoolEq)] Bool :=
   glue [0 = 0 -> (Bool, idBoolEq, true)] Bool false
 FJ
 set +e
-lake exe feijoa check --json "$scratch/BadU0.fj" 2> "$scratch/bad_u0.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadU0.fj" 2> "$scratch/bad_u0.json" > /dev/null
 rc_u0=$?
-lake exe feijoa check --json "$scratch/BadGlueEq.fj" 2> "$scratch/bad_glue_eq.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadGlueEq.fj" 2> "$scratch/bad_glue_eq.json" > /dev/null
 rc_geq=$?
-lake exe feijoa check --json "$scratch/BadGlueBdry.fj" 2> "$scratch/bad_glue_bdry.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadGlueBdry.fj" 2> "$scratch/bad_glue_bdry.json" > /dev/null
 rc_gbd=$?
 set -e
 if [[ "$rc_u0" -ne 1 || "$rc_geq" -ne 1 || "$rc_gbd" -ne 1 ]]; then
@@ -211,7 +250,7 @@ module Examples.BadS1Bdry
 def bad : Nat := s1Rec (_. Nat) zero (_. succ zero) base
 FJ
 set +e
-lake exe feijoa check --json "$scratch/BadS1Bdry.fj" 2> "$scratch/bad_s1_bdry.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadS1Bdry.fj" 2> "$scratch/bad_s1_bdry.json" > /dev/null
 rc_s1_bdry=$?
 set -e
 if [[ "$rc_s1_bdry" -ne 1 ]]; then
@@ -235,13 +274,13 @@ def ok : Nat := zero
 def bad : Nat := true
 FJ
 set +e
-lake exe feijoa check "$scratch/BadLast.fj" > /dev/null 2>&1
+"$feijoa_bin" check "$scratch/BadLast.fj" > /dev/null 2>&1
 rc_bad=$?
-lake exe feijoa check --json "$scratch/BadLast.fj" 2> "$scratch/bad.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadLast.fj" 2> "$scratch/bad.json" > /dev/null
 rc_bad_json=$?
-lake exe feijoa check --fuel 1 examples/NatAdd.fj > /dev/null 2>&1
+"$feijoa_bin" check --fuel 1 examples/NatAdd.fj > /dev/null 2>&1
 rc_fuel=$?
-lake exe feijoa check "$scratch/DoesNotExist.fj" > /dev/null 2>&1
+"$feijoa_bin" check "$scratch/DoesNotExist.fj" > /dev/null 2>&1
 rc_io=$?
 set -e
 if [[ "$rc_bad" -ne 1 || "$rc_bad_json" -ne 1 ]]; then
@@ -267,135 +306,102 @@ if [[ "$rc_io" -ne 2 ]]; then
 fi
 
 echo "  -> Self-certifying extraction (--verify) checked by Lean kernel (rfl)"
-lake exe feijoa extract --verify examples/NatAdd.fj \
-  --entry Examples.NatAdd.add --output "$scratch/VerifyAdd.lean"
-lake env lean "$scratch/VerifyAdd.lean"
+run_cmds_parallel \
+  "'$feijoa_bin' extract --verify examples/NatAdd.fj --entry Examples.NatAdd.add --output '$scratch/VerifyAdd.lean'" \
+  "'$feijoa_bin' extract --verify examples/NatAdd.fj --entry Examples.NatAdd.certAdd --output '$scratch/VerifyCertAdd.lean'" \
+  "'$feijoa_bin' extract --verify examples/Path.fj --entry Examples.Path.coeNat --output '$scratch/VerifyCoeNat.lean'" \
+  "'$feijoa_bin' extract --verify examples/Path.fj --entry Examples.Path.transportCert --output '$scratch/VerifyTransportCert.lean'" \
+  "'$feijoa_bin' extract --verify examples/NatPaths.fj --entry Examples.NatPaths.certAddComm --output '$scratch/VerifyCertAddComm.lean'" \
+  "'$feijoa_bin' extract --verify examples/Univalence.fj --entry Examples.Univalence.negByUA --output '$scratch/VerifyNegByUA.lean'" \
+  "'$feijoa_bin' extract --verify examples/Univalence.fj --entry Examples.Univalence.negByUARev --output '$scratch/VerifyNegByUARev.lean'" \
+  "'$feijoa_bin' extract --verify examples/BinNat.fj --entry Examples.BinNat.natAddViaParity --output '$scratch/VerifyNatAddViaParity.lean'" \
+  "'$feijoa_bin' extract --verify --lift-bool --json examples/Univalence.fj --entry Examples.Univalence.dynUA --output '$scratch/VerifyDynUA.lean' > '$scratch/dyn_ua_meta.json'" \
+  "'$feijoa_bin' extract --verify examples/List.fj --entry Examples.ListOps.certAppend --output '$scratch/VerifyCertAppend.lean'" \
+  "'$feijoa_bin' extract --verify examples/List.fj --entry Examples.ListOps.reverseNat --output '$scratch/VerifyReverseNat.lean'" \
+  "'$feijoa_bin' extract --verify examples/List.fj --entry Examples.ListOps.mapSucc --output '$scratch/VerifyMapSucc.lean'" \
+  "'$feijoa_bin' extract --verify examples/List.fj --entry Examples.ListOps.flattenNat --output '$scratch/VerifyFlattenNat.lean'" \
+  "'$feijoa_bin' extract --verify examples/Circle.fj --entry Examples.Circle.windRefl --output '$scratch/VerifyWindRefl.lean'" \
+  "'$feijoa_bin' extract --verify examples/Circle.fj --entry Examples.Circle.windLoop --output '$scratch/VerifyWindLoop.lean'" \
+  "'$feijoa_bin' extract --verify examples/Circle.fj --entry Examples.Circle.windInvLoop --output '$scratch/VerifyWindInvLoop.lean'" \
+  "'$feijoa_bin' extract --verify examples/Circle.fj --entry Examples.Circle.windLoop2 --output '$scratch/VerifyWindLoop2.lean'" \
+  "'$feijoa_bin' extract --verify examples/Circle.fj --entry Examples.Circle.windLoopCancel --output '$scratch/VerifyWindLoopCancel.lean'" \
+  "'$feijoa_bin' extract --verify examples/Circle.fj --entry Examples.Circle.windChoice --output '$scratch/VerifyWindChoice.lean'"
 
-lake exe feijoa extract --verify examples/NatAdd.fj \
-  --entry Examples.NatAdd.certAdd --output "$scratch/VerifyCertAdd.lean"
-lake env lean "$scratch/VerifyCertAdd.lean"
-
-lake exe feijoa extract --verify examples/Path.fj \
-  --entry Examples.Path.coeNat --output "$scratch/VerifyCoeNat.lean"
-lake env lean "$scratch/VerifyCoeNat.lean"
-
-lake exe feijoa extract --verify examples/Path.fj \
-  --entry Examples.Path.transportCert --output "$scratch/VerifyTransportCert.lean"
-lake env lean "$scratch/VerifyTransportCert.lean"
-
-lake exe feijoa extract --verify examples/NatPaths.fj \
-  --entry Examples.NatPaths.certAddComm --output "$scratch/VerifyCertAddComm.lean"
-lake env lean "$scratch/VerifyCertAddComm.lean"
-
-lake exe feijoa extract --verify examples/Univalence.fj \
-  --entry Examples.Univalence.negByUA --output "$scratch/VerifyNegByUA.lean"
-lake env lean "$scratch/VerifyNegByUA.lean"
-
-lake exe feijoa extract --verify examples/Univalence.fj \
-  --entry Examples.Univalence.negByUARev --output "$scratch/VerifyNegByUARev.lean"
-lake env lean "$scratch/VerifyNegByUARev.lean"
-
-lake exe feijoa extract --verify examples/BinNat.fj \
-  --entry Examples.BinNat.natAddViaParity --output "$scratch/VerifyNatAddViaParity.lean"
-lake env lean "$scratch/VerifyNatAddViaParity.lean"
-
-lake exe feijoa extract --verify --lift-bool --json examples/Univalence.fj \
-  --entry Examples.Univalence.dynUA --output "$scratch/VerifyDynUA.lean" > "$scratch/dyn_ua_meta.json"
 python3 - "$scratch/dyn_ua_meta.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
     d = json.load(f)
 assert d["status"] == "ok" and d["verify"] is True and d["liftBool"] is True and d["assumptions"] == [], d
 PY
-lake env lean "$scratch/VerifyDynUA.lean"
 
-lake exe feijoa extract --verify examples/List.fj \
-  --entry Examples.ListOps.certAppend --output "$scratch/VerifyCertAppend.lean"
-lake env lean "$scratch/VerifyCertAppend.lean"
-
-lake exe feijoa extract --verify examples/List.fj \
-  --entry Examples.ListOps.reverseNat --output "$scratch/VerifyReverseNat.lean"
-lake env lean "$scratch/VerifyReverseNat.lean"
-
-lake exe feijoa extract --verify examples/List.fj \
-  --entry Examples.ListOps.mapSucc --output "$scratch/VerifyMapSucc.lean"
-lake env lean "$scratch/VerifyMapSucc.lean"
-
-lake exe feijoa extract --verify examples/List.fj \
-  --entry Examples.ListOps.flattenNat --output "$scratch/VerifyFlattenNat.lean"
-lake env lean "$scratch/VerifyFlattenNat.lean"
-
-lake exe feijoa extract --verify examples/Circle.fj \
-  --entry Examples.Circle.windRefl --output "$scratch/VerifyWindRefl.lean"
-lake env lean "$scratch/VerifyWindRefl.lean"
-
-lake exe feijoa extract --verify examples/Circle.fj \
-  --entry Examples.Circle.windLoop --output "$scratch/VerifyWindLoop.lean"
-lake env lean "$scratch/VerifyWindLoop.lean"
-
-lake exe feijoa extract --verify examples/Circle.fj \
-  --entry Examples.Circle.windInvLoop --output "$scratch/VerifyWindInvLoop.lean"
-lake env lean "$scratch/VerifyWindInvLoop.lean"
-
-lake exe feijoa extract --verify examples/Circle.fj \
-  --entry Examples.Circle.windLoop2 --output "$scratch/VerifyWindLoop2.lean"
-lake env lean "$scratch/VerifyWindLoop2.lean"
-
-lake exe feijoa extract --verify examples/Circle.fj \
-  --entry Examples.Circle.windLoopCancel --output "$scratch/VerifyWindLoopCancel.lean"
-lake env lean "$scratch/VerifyWindLoopCancel.lean"
-
-lake exe feijoa extract --verify examples/Circle.fj \
-  --entry Examples.Circle.windChoice --output "$scratch/VerifyWindChoice.lean"
-lake env lean "$scratch/VerifyWindChoice.lean"
+verify_lean_parallel \
+  "$scratch/VerifyAdd.lean" \
+  "$scratch/VerifyCertAdd.lean" \
+  "$scratch/VerifyCoeNat.lean" \
+  "$scratch/VerifyTransportCert.lean" \
+  "$scratch/VerifyCertAddComm.lean" \
+  "$scratch/VerifyNegByUA.lean" \
+  "$scratch/VerifyNegByUARev.lean" \
+  "$scratch/VerifyNatAddViaParity.lean" \
+  "$scratch/VerifyDynUA.lean" \
+  "$scratch/VerifyCertAppend.lean" \
+  "$scratch/VerifyReverseNat.lean" \
+  "$scratch/VerifyMapSucc.lean" \
+  "$scratch/VerifyFlattenNat.lean" \
+  "$scratch/VerifyWindRefl.lean" \
+  "$scratch/VerifyWindLoop.lean" \
+  "$scratch/VerifyWindInvLoop.lean" \
+  "$scratch/VerifyWindLoop2.lean" \
+  "$scratch/VerifyWindLoopCancel.lean" \
+  "$scratch/VerifyWindChoice.lean"
 
 echo "  -> Standalone zero-import native C compilation & unbounded Nat/List execution"
-lake exe feijoa extract examples/NatAdd.fj \
-  --entry Examples.NatAdd.add --output "$scratch/ExtractedAdd.lean"
-lake exe feijoa extract examples/NatAdd.fj \
-  --entry Examples.NatAdd.certAdd --output "$scratch/ExtractedCertAdd.lean"
-lake exe feijoa extract examples/NatClient.fj \
-  --entry Examples.NatClient.sumDemo --output "$scratch/ExtractedSumDemo.lean"
-lake exe feijoa extract examples/Path.fj \
-  --entry Examples.Path.coeNat --output "$scratch/ExtractedCoeNat.lean"
-lake exe feijoa extract examples/Path.fj \
-  --entry Examples.Path.transportCert --output "$scratch/ExtractedTransportCert.lean"
-lake exe feijoa extract examples/NatPaths.fj \
-  --entry Examples.NatPaths.certAddComm --output "$scratch/ExtractedCertAddComm.lean"
-lake exe feijoa extract examples/Univalence.fj \
-  --entry Examples.Univalence.negByUA --output "$scratch/ExtractedNegByUA.lean"
-lake exe feijoa extract examples/Univalence.fj \
-  --entry Examples.Univalence.negByUARev --output "$scratch/ExtractedNegByUARev.lean"
-lake exe feijoa extract examples/BinNat.fj \
-  --entry Examples.BinNat.natAddViaParity --output "$scratch/ExtractedNatAddViaParity.lean"
-lake exe feijoa extract --lift-bool examples/Univalence.fj \
-  --entry Examples.Univalence.dynUA --output "$scratch/ExtractedDynUA.lean"
-lake exe feijoa extract examples/List.fj \
-  --entry Examples.ListOps.certAppend --output "$scratch/ExtractedCertAppend.lean"
-lake exe feijoa extract examples/List.fj \
-  --entry Examples.ListOps.reverseNat --output "$scratch/ExtractedReverseNat.lean"
-lake exe feijoa extract examples/List.fj \
-  --entry Examples.ListOps.mapSucc --output "$scratch/ExtractedMapSucc.lean"
-lake exe feijoa extract examples/List.fj \
-  --entry Examples.ListOps.flattenNat --output "$scratch/ExtractedFlattenNat.lean"
-lake exe feijoa extract examples/Circle.fj \
-  --entry Examples.Circle.windRefl --output "$scratch/ExtractedWindRefl.lean"
-lake exe feijoa extract examples/Circle.fj \
-  --entry Examples.Circle.windLoop --output "$scratch/ExtractedWindLoop.lean"
-lake exe feijoa extract examples/Circle.fj \
-  --entry Examples.Circle.windInvLoop --output "$scratch/ExtractedWindInvLoop.lean"
-lake exe feijoa extract examples/Circle.fj \
-  --entry Examples.Circle.windLoop2 --output "$scratch/ExtractedWindLoop2.lean"
-lake exe feijoa extract examples/Circle.fj \
-  --entry Examples.Circle.windLoopCancel --output "$scratch/ExtractedWindLoopCancel.lean"
-lake exe feijoa extract examples/Circle.fj \
-  --entry Examples.Circle.windChoice --output "$scratch/ExtractedWindChoice.lean"
+run_cmds_parallel \
+  "'$feijoa_bin' extract examples/NatAdd.fj --entry Examples.NatAdd.add --output '$scratch/ExtractedAdd.lean'" \
+  "'$feijoa_bin' extract examples/NatAdd.fj --entry Examples.NatAdd.certAdd --output '$scratch/ExtractedCertAdd.lean'" \
+  "'$feijoa_bin' extract examples/NatClient.fj --entry Examples.NatClient.sumDemo --output '$scratch/ExtractedSumDemo.lean'" \
+  "'$feijoa_bin' extract examples/Path.fj --entry Examples.Path.coeNat --output '$scratch/ExtractedCoeNat.lean'" \
+  "'$feijoa_bin' extract examples/Path.fj --entry Examples.Path.transportCert --output '$scratch/ExtractedTransportCert.lean'" \
+  "'$feijoa_bin' extract examples/NatPaths.fj --entry Examples.NatPaths.certAddComm --output '$scratch/ExtractedCertAddComm.lean'" \
+  "'$feijoa_bin' extract examples/Univalence.fj --entry Examples.Univalence.negByUA --output '$scratch/ExtractedNegByUA.lean'" \
+  "'$feijoa_bin' extract examples/Univalence.fj --entry Examples.Univalence.negByUARev --output '$scratch/ExtractedNegByUARev.lean'" \
+  "'$feijoa_bin' extract examples/BinNat.fj --entry Examples.BinNat.natAddViaParity --output '$scratch/ExtractedNatAddViaParity.lean'" \
+  "'$feijoa_bin' extract --lift-bool examples/Univalence.fj --entry Examples.Univalence.dynUA --output '$scratch/ExtractedDynUA.lean'" \
+  "'$feijoa_bin' extract examples/List.fj --entry Examples.ListOps.certAppend --output '$scratch/ExtractedCertAppend.lean'" \
+  "'$feijoa_bin' extract examples/List.fj --entry Examples.ListOps.reverseNat --output '$scratch/ExtractedReverseNat.lean'" \
+  "'$feijoa_bin' extract examples/List.fj --entry Examples.ListOps.mapSucc --output '$scratch/ExtractedMapSucc.lean'" \
+  "'$feijoa_bin' extract examples/List.fj --entry Examples.ListOps.flattenNat --output '$scratch/ExtractedFlattenNat.lean'" \
+  "'$feijoa_bin' extract examples/Circle.fj --entry Examples.Circle.windRefl --output '$scratch/ExtractedWindRefl.lean'" \
+  "'$feijoa_bin' extract examples/Circle.fj --entry Examples.Circle.windLoop --output '$scratch/ExtractedWindLoop.lean'" \
+  "'$feijoa_bin' extract examples/Circle.fj --entry Examples.Circle.windInvLoop --output '$scratch/ExtractedWindInvLoop.lean'" \
+  "'$feijoa_bin' extract examples/Circle.fj --entry Examples.Circle.windLoop2 --output '$scratch/ExtractedWindLoop2.lean'" \
+  "'$feijoa_bin' extract examples/Circle.fj --entry Examples.Circle.windLoopCancel --output '$scratch/ExtractedWindLoopCancel.lean'" \
+  "'$feijoa_bin' extract examples/Circle.fj --entry Examples.Circle.windChoice --output '$scratch/ExtractedWindChoice.lean'"
+
+compile_native_parallel "$scratch" \
+  extracted_add:ExtractedAdd.lean \
+  extracted_cert_add:ExtractedCertAdd.lean \
+  extracted_sum_demo:ExtractedSumDemo.lean \
+  extracted_coe_nat:ExtractedCoeNat.lean \
+  extracted_transport_cert:ExtractedTransportCert.lean \
+  extracted_cert_add_comm:ExtractedCertAddComm.lean \
+  extracted_neg_by_ua:ExtractedNegByUA.lean \
+  extracted_neg_by_ua_rev:ExtractedNegByUARev.lean \
+  extracted_nat_add_via_parity:ExtractedNatAddViaParity.lean \
+  extracted_dyn_ua:ExtractedDynUA.lean \
+  extracted_cert_append:ExtractedCertAppend.lean \
+  extracted_reverse_nat:ExtractedReverseNat.lean \
+  extracted_map_succ:ExtractedMapSucc.lean \
+  extracted_flatten_nat:ExtractedFlattenNat.lean \
+  extracted_wind_refl:ExtractedWindRefl.lean \
+  extracted_wind_loop:ExtractedWindLoop.lean \
+  extracted_wind_inv_loop:ExtractedWindInvLoop.lean \
+  extracted_wind_loop2:ExtractedWindLoop2.lean \
+  extracted_wind_loop_cancel:ExtractedWindLoopCancel.lean \
+  extracted_wind_choice:ExtractedWindChoice.lean
 
 (
   cd "$scratch"
-  unset LEAN_PATH LEAN_SRC_PATH
-  "$toolchain/bin/lean" -c ExtractedAdd.c ExtractedAdd.lean
-  "$toolchain/bin/leanc" -o extracted_add ExtractedAdd.c
   out_big=$(./extracted_add '[500000, 1]')
   if [[ "$out_big" != "500001" ]]; then
     echo "ERROR: expected 500001 from extracted_add '[500000, 1]', got '$out_big'" >&2
@@ -415,16 +421,12 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedCertAdd.c ExtractedCertAdd.lean
-  "$toolchain/bin/leanc" -o extracted_cert_add ExtractedCertAdd.c
   out_cert=$(./extracted_cert_add '[500000, 1]')
   if [[ "$out_cert" != "500001" ]]; then
     echo "ERROR: expected 500001 from proof-erased certAdd, got '$out_cert'" >&2
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedSumDemo.c ExtractedSumDemo.lean
-  "$toolchain/bin/leanc" -o extracted_sum_demo ExtractedSumDemo.c
   out_sum_l=$(./extracted_sum_demo '[{"inl": 99}]')
   out_sum_r=$(./extracted_sum_demo '[{"inr": true}]')
   if [[ "$out_sum_l" != "99" || "$out_sum_r" != "1" ]]; then
@@ -432,16 +434,12 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedCoeNat.c ExtractedCoeNat.lean
-  "$toolchain/bin/leanc" -o extracted_coe_nat ExtractedCoeNat.c
   out_coe=$(./extracted_coe_nat '[500000]')
   if [[ "$out_coe" != "500000" ]]; then
     echo "ERROR: expected 500000 from coeNat, got '$out_coe'" >&2
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedTransportCert.c ExtractedTransportCert.lean
-  "$toolchain/bin/leanc" -o extracted_transport_cert ExtractedTransportCert.c
   # Verify emitted metadata explicitly warns callers of erased input preconditions
   grep -F 'erased-input-preconditions: yes' ExtractedTransportCert.lean > /dev/null
   # In-domain call (x = y = n = 10; reflexivity supplies both erased source proofs)
@@ -453,8 +451,6 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedCertAddComm.c ExtractedCertAddComm.lean
-  "$toolchain/bin/leanc" -o extracted_cert_add_comm ExtractedCertAddComm.c
   grep -F 'erased-input-preconditions: none' ExtractedCertAddComm.lean > /dev/null
   grep -F 'assumptions: `[]`' ExtractedCertAddComm.lean > /dev/null
   out_comm=$(./extracted_cert_add_comm '[500000, 1]')
@@ -463,22 +459,16 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedNegByUA.c ExtractedNegByUA.lean
-  "$toolchain/bin/leanc" -o extracted_neg_by_ua ExtractedNegByUA.c
   if [[ "$(./extracted_neg_by_ua '[true]')" != "false" || "$(./extracted_neg_by_ua '[false]')" != "true" ]]; then
     echo "ERROR: unexpected negByUA outputs" >&2
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedNegByUARev.c ExtractedNegByUARev.lean
-  "$toolchain/bin/leanc" -o extracted_neg_by_ua_rev ExtractedNegByUARev.c
   if [[ "$(./extracted_neg_by_ua_rev '[true]')" != "false" || "$(./extracted_neg_by_ua_rev '[false]')" != "true" ]]; then
     echo "ERROR: unexpected negByUARev outputs" >&2
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedNatAddViaParity.c ExtractedNatAddViaParity.lean
-  "$toolchain/bin/leanc" -o extracted_nat_add_via_parity ExtractedNatAddViaParity.c
   grep -F 'assumptions: `[]`' ExtractedNatAddViaParity.lean > /dev/null
   out_parity_small=$(./extracted_nat_add_via_parity '[2, 1]')
   out_parity_big=$(./extracted_nat_add_via_parity '[500000, 1]')
@@ -487,8 +477,6 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedDynUA.c ExtractedDynUA.lean
-  "$toolchain/bin/leanc" -o extracted_dyn_ua ExtractedDynUA.c
   if [[ "$(./extracted_dyn_ua '[true, true]')" != "true" || \
         "$(./extracted_dyn_ua '[true, false]')" != "false" || \
         "$(./extracted_dyn_ua '[false, true]')" != "false" || \
@@ -497,8 +485,6 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedCertAppend.c ExtractedCertAppend.lean
-  "$toolchain/bin/leanc" -o extracted_cert_append ExtractedCertAppend.c
   grep -F 'assumptions: `[]`' ExtractedCertAppend.lean > /dev/null
   grep -F 'erased-input-preconditions: none' ExtractedCertAppend.lean > /dev/null
   if [[ "$(./extracted_cert_append '[[1, 2], [3, 4, 5]]')" != "[1,2,3,4,5]" || \
@@ -516,16 +502,12 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedReverseNat.c ExtractedReverseNat.lean
-  "$toolchain/bin/leanc" -o extracted_reverse_nat ExtractedReverseNat.c
   if [[ "$(./extracted_reverse_nat '[[10, 20, 30]]')" != "[30,20,10]" || \
         "$(./extracted_reverse_nat '[[]]')" != "[]" ]]; then
     echo "ERROR: unexpected reverseNat outputs" >&2
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedMapSucc.c ExtractedMapSucc.lean
-  "$toolchain/bin/leanc" -o extracted_map_succ ExtractedMapSucc.c
   if [[ "$(./extracted_map_succ '[[0, 1, 99]]')" != "[1,2,100]" ]]; then
     echo "ERROR: unexpected mapSucc output" >&2
     exit 1
@@ -539,26 +521,12 @@ lake exe feijoa extract examples/Circle.fj \
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedFlattenNat.c ExtractedFlattenNat.lean
-  "$toolchain/bin/leanc" -o extracted_flatten_nat ExtractedFlattenNat.c
   if [[ "$(./extracted_flatten_nat '[[[1, 2], [], [3, 4, 5]]]')" != "[1,2,3,4,5]" || \
         "$(./extracted_flatten_nat '[[]]')" != "[]" ]]; then
     echo "ERROR: unexpected flattenNat outputs" >&2
     exit 1
   fi
 
-  "$toolchain/bin/lean" -c ExtractedWindRefl.c ExtractedWindRefl.lean
-  "$toolchain/bin/leanc" -o extracted_wind_refl ExtractedWindRefl.c
-  "$toolchain/bin/lean" -c ExtractedWindLoop.c ExtractedWindLoop.lean
-  "$toolchain/bin/leanc" -o extracted_wind_loop ExtractedWindLoop.c
-  "$toolchain/bin/lean" -c ExtractedWindInvLoop.c ExtractedWindInvLoop.lean
-  "$toolchain/bin/leanc" -o extracted_wind_inv_loop ExtractedWindInvLoop.c
-  "$toolchain/bin/lean" -c ExtractedWindLoop2.c ExtractedWindLoop2.lean
-  "$toolchain/bin/leanc" -o extracted_wind_loop2 ExtractedWindLoop2.c
-  "$toolchain/bin/lean" -c ExtractedWindLoopCancel.c ExtractedWindLoopCancel.lean
-  "$toolchain/bin/leanc" -o extracted_wind_loop_cancel ExtractedWindLoopCancel.c
-  "$toolchain/bin/lean" -c ExtractedWindChoice.c ExtractedWindChoice.lean
-  "$toolchain/bin/leanc" -o extracted_wind_choice ExtractedWindChoice.c
   grep -F 'assumptions: `[]`' ExtractedWindLoop2.lean > /dev/null
   if [[ "$(./extracted_wind_refl '[]')" != '{"inl":0}' || \
         "$(./extracted_wind_loop '[]')" != '{"inl":1}' || \
@@ -578,19 +546,14 @@ module Examples.SameType
 def fZero : Pi (n : Nat) -> Nat := fun (n : Nat) => zero
 def fOne  : Pi (n : Nat) -> Nat := fun (n : Nat) => succ zero
 FJ
-lake exe feijoa extract --verify "$scratch/SameType.fj" --entry Examples.SameType.fZero --output "$scratch/VerifySameZero.lean"
-lake exe feijoa extract --verify "$scratch/SameType.fj" --entry Examples.SameType.fOne  --output "$scratch/VerifySameOne.lean"
-lake env lean "$scratch/VerifySameZero.lean"
-lake env lean "$scratch/VerifySameOne.lean"
-lake exe feijoa extract "$scratch/SameType.fj" --entry Examples.SameType.fZero --output "$scratch/SameZero.lean"
-lake exe feijoa extract "$scratch/SameType.fj" --entry Examples.SameType.fOne  --output "$scratch/SameOne.lean"
+"$feijoa_bin" extract --verify "$scratch/SameType.fj" --entry Examples.SameType.fZero --output "$scratch/VerifySameZero.lean"
+"$feijoa_bin" extract --verify "$scratch/SameType.fj" --entry Examples.SameType.fOne  --output "$scratch/VerifySameOne.lean"
+verify_lean_parallel "$scratch/VerifySameZero.lean" "$scratch/VerifySameOne.lean"
+"$feijoa_bin" extract "$scratch/SameType.fj" --entry Examples.SameType.fZero --output "$scratch/SameZero.lean"
+"$feijoa_bin" extract "$scratch/SameType.fj" --entry Examples.SameType.fOne  --output "$scratch/SameOne.lean"
+compile_native_parallel "$scratch" same_zero:SameZero.lean same_one:SameOne.lean
 (
   cd "$scratch"
-  unset LEAN_PATH LEAN_SRC_PATH
-  "$toolchain/bin/lean" -c SameZero.c SameZero.lean
-  "$toolchain/bin/leanc" -o same_zero SameZero.c
-  "$toolchain/bin/lean" -c SameOne.c SameOne.lean
-  "$toolchain/bin/leanc" -o same_one SameOne.c
   out_sz=$(./same_zero '[7]')
   out_so=$(./same_one '[7]')
   if [[ "$out_sz" != "0" || "$out_so" != "1" ]]; then
@@ -624,11 +587,11 @@ module RootMiss
 import DoesNotExist
 def ok : Nat := zero
 FJ
-lake exe feijoa check --max-imports 3 "$scratch/imp/Root3.fj" > /dev/null
+"$feijoa_bin" check --max-imports 3 "$scratch/imp/Root3.fj" > /dev/null
 set +e
-lake exe feijoa check --json --max-imports 3 "$scratch/imp/Root4.fj" 2> "$scratch/imp_limit.json" > /dev/null
+"$feijoa_bin" check --json --max-imports 3 "$scratch/imp/Root4.fj" 2> "$scratch/imp_limit.json" > /dev/null
 rc_imp_limit=$?
-lake exe feijoa check --json --max-imports 3 "$scratch/imp/RootMiss.fj" 2> "$scratch/imp_miss.json" > /dev/null
+"$feijoa_bin" check --json --max-imports 3 "$scratch/imp/RootMiss.fj" 2> "$scratch/imp_miss.json" > /dev/null
 rc_imp_miss=$?
 set -e
 if [[ "$rc_imp_limit" -ne 3 || "$rc_imp_miss" -ne 1 ]]; then
@@ -663,27 +626,27 @@ def bad : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) -> Pi (n : Nat) -> Nat :=
   fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n
 FJ
 set +e
-lake exe feijoa extract --json "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_def.json" > /dev/null
+"$feijoa_bin" extract --json "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_def.json" > /dev/null
 rc_ax_def=$?
-lake exe feijoa extract --json --allow-erased-assumptions "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_live.json" > /dev/null
+"$feijoa_bin" extract --json --allow-erased-assumptions "$scratch/AxExport.fj" --entry Examples.AxExport.bad 2> "$scratch/ax_live.json" > /dev/null
 rc_ax_live=$?
-lake exe feijoa extract --json "$scratch/Conditional.fj" --entry Conditional.witness 2> "$scratch/cond_def.json" > /dev/null
+"$feijoa_bin" extract --json "$scratch/Conditional.fj" --entry Conditional.witness 2> "$scratch/cond_def.json" > /dev/null
 rc_cond_def=$?
-lake exe feijoa extract --json "$scratch/LiveComExport.fj" --entry Examples.LiveComExport.bad 2> "$scratch/live_com.json" > /dev/null
+"$feijoa_bin" extract --json "$scratch/LiveComExport.fj" --entry Examples.LiveComExport.bad 2> "$scratch/live_com.json" > /dev/null
 rc_live=$?
-lake exe feijoa extract --json examples/Univalence.fj --entry Examples.Univalence.dynUA 2> "$scratch/dyn_strict.json" > /dev/null
+"$feijoa_bin" extract --json examples/Univalence.fj --entry Examples.Univalence.dynUA 2> "$scratch/dyn_strict.json" > /dev/null
 rc_dyn_strict=$?
-lake exe feijoa extract --json --lift-bool examples/Univalence.fj --entry Examples.Univalence.dynNatUA 2> "$scratch/dyn_nat_lift.json" > /dev/null
+"$feijoa_bin" extract --json --lift-bool examples/Univalence.fj --entry Examples.Univalence.dynNatUA 2> "$scratch/dyn_nat_lift.json" > /dev/null
 rc_dyn_nat=$?
-lake exe feijoa extract --json examples/Circle.fj --entry Examples.Circle.winding 2> "$scratch/live_s1.json" > /dev/null
+"$feijoa_bin" extract --json examples/Circle.fj --entry Examples.Circle.winding 2> "$scratch/live_s1.json" > /dev/null
 rc_live_s1=$?
 set -e
 if [[ "$rc_ax_def" -ne 1 || "$rc_ax_live" -ne 1 || "$rc_cond_def" -ne 1 || "$rc_live" -ne 1 || "$rc_dyn_strict" -ne 1 || "$rc_dyn_nat" -ne 1 || "$rc_live_s1" -ne 1 ]]; then
   echo "ERROR: expected exit 1 for axiom/live-cubical exports, got $rc_ax_def / $rc_ax_live / $rc_cond_def / $rc_live / $rc_dyn_strict / $rc_dyn_nat / $rc_live_s1" >&2
   exit 1
 fi
-lake exe feijoa extract --json --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --output "$scratch/CondWitness.lean" > "$scratch/cond_optin.json"
-lake exe feijoa extract --json "$scratch/Conditional.fj" --entry Conditional.clean --output "$scratch/CondClean.lean" > "$scratch/cond_clean.json"
+"$feijoa_bin" extract --json --allow-erased-assumptions "$scratch/Conditional.fj" --entry Conditional.witness --output "$scratch/CondWitness.lean" > "$scratch/cond_optin.json"
+"$feijoa_bin" extract --json "$scratch/Conditional.fj" --entry Conditional.clean --output "$scratch/CondClean.lean" > "$scratch/cond_clean.json"
 python3 - "$scratch/ax_def.json" "$scratch/ax_live.json" "$scratch/cond_def.json" "$scratch/live_com.json" "$scratch/dyn_strict.json" "$scratch/dyn_nat_lift.json" "$scratch/live_s1.json" "$scratch/cond_optin.json" "$scratch/cond_clean.json" <<'PY'
 import json, sys
 for path, code in [
@@ -725,10 +688,16 @@ def boolIdCode : El (cPi (_ : cBool 0) -> cBool 0) :=
   fun (b : Bool) => b
 FJ
 for name in direct indirect sneaky boolIdDirect boolIdIndirect boolIdCode; do
-  lake exe feijoa extract --json "$scratch/ReviewPrecond.fj" --entry "ReviewPrecond.$name" --output "$scratch/RP_${name}.lean" > "$scratch/rp_${name}.json"
-  lake exe feijoa extract --json --verify "$scratch/ReviewPrecond.fj" --entry "ReviewPrecond.$name" --output "$scratch/RPV_${name}.lean" > "$scratch/rpv_${name}.json"
-  lake env lean "$scratch/RPV_${name}.lean"
+  "$feijoa_bin" extract --json "$scratch/ReviewPrecond.fj" --entry "ReviewPrecond.$name" --output "$scratch/RP_${name}.lean" > "$scratch/rp_${name}.json"
+  "$feijoa_bin" extract --json --verify "$scratch/ReviewPrecond.fj" --entry "ReviewPrecond.$name" --output "$scratch/RPV_${name}.lean" > "$scratch/rpv_${name}.json"
 done
+verify_lean_parallel \
+  "$scratch/RPV_direct.lean" \
+  "$scratch/RPV_indirect.lean" \
+  "$scratch/RPV_sneaky.lean" \
+  "$scratch/RPV_boolIdDirect.lean" \
+  "$scratch/RPV_boolIdIndirect.lean" \
+  "$scratch/RPV_boolIdCode.lean"
 python3 - "$scratch" <<'PY'
 import json, os, sys
 s = sys.argv[1]
@@ -764,9 +733,9 @@ import D
 def x : Nat := zero
 FJ
 set +e
-lake exe feijoa check --json "$scratch/io_dir_test/D.fj" 2> "$scratch/io_root_dir.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/io_dir_test/D.fj" 2> "$scratch/io_root_dir.json" > /dev/null
 rc_io_root=$?
-lake exe feijoa check --json "$scratch/io_dir_test/Root.fj" 2> "$scratch/io_imp_dir.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/io_dir_test/Root.fj" 2> "$scratch/io_imp_dir.json" > /dev/null
 rc_io_imp=$?
 set -e
 if [[ "$rc_io_root" -ne 2 || "$rc_io_imp" -ne 2 ]]; then
@@ -816,7 +785,7 @@ PY
 
 echo "  -> Testing V2 certifying front end, --v1-strict, --emit-v1 round-trip & V2 negatives (M5.1)"
 for ex in examples/NatAdd.fj examples/Funext.fj examples/NatClient.fj examples/Path.fj examples/NatPaths.fj examples/Univalence.fj examples/BinNat.fj examples/List.fj examples/Circle.fj; do
-  lake exe feijoa check --v1-strict "$ex" > /dev/null
+  "$feijoa_bin" check --v1-strict "$ex" > /dev/null
 done
 
 cat > "$scratch/V2CliSmoke.fj" <<'FJ'
@@ -826,7 +795,7 @@ def reflNat (n : Nat) : Path Nat n n := <i> n
 def polyId : Pi (A : U 0) (x : El A) -> El A := fun (A : U 0) (x : El A) => x
 theorem reflThm (n : Nat) : n =[Nat] n := <i> n
 FJ
-lake exe feijoa check --json "$scratch/V2CliSmoke.fj" | python3 -c '
+"$feijoa_bin" check --json "$scratch/V2CliSmoke.fj" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -835,8 +804,8 @@ assert len(d["declarations"]) == 4, d
 for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
-lake exe feijoa check --emit-v1 "$scratch/V2CliSmoke.fj" > "$scratch/V2CliSmoke_emitted_v1.fj"
-lake exe feijoa check --v1-strict --json "$scratch/V2CliSmoke_emitted_v1.fj" | python3 -c '
+"$feijoa_bin" check --emit-v1 "$scratch/V2CliSmoke.fj" > "$scratch/V2CliSmoke_emitted_v1.fj"
+"$feijoa_bin" check --v1-strict --json "$scratch/V2CliSmoke_emitted_v1.fj" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -853,11 +822,11 @@ module Examples.V2BadHole
 def bad (n : Nat) : Nat := ?todo
 FJ
 set +e
-lake exe feijoa check --v1-strict --json "$scratch/V2CliSmoke.fj" 2> "$scratch/v1_rejects_v2.json" > /dev/null
+"$feijoa_bin" check --v1-strict --json "$scratch/V2CliSmoke.fj" 2> "$scratch/v1_rejects_v2.json" > /dev/null
 rc_v1_rej=$?
-lake exe feijoa check --json "$scratch/V2BadTacticDef.fj" 2> "$scratch/v2_tac_def.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2BadTacticDef.fj" 2> "$scratch/v2_tac_def.json" > /dev/null
 rc_v2_tac=$?
-lake exe feijoa check --json "$scratch/V2BadHole.fj" 2> "$scratch/v2_hole.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2BadHole.fj" 2> "$scratch/v2_hole.json" > /dev/null
 rc_v2_hole=$?
 set -e
 if [[ "$rc_v1_rej" -ne 1 || "$rc_v2_tac" -ne 1 || "$rc_v2_hole" -ne 1 ]]; then
@@ -895,7 +864,7 @@ def addM (m n : Nat) : Nat := natRec _ n (k r. succ r) m
 def addZeroR (n : Nat) : addM n zero = n := natRec _ refl (k r. ap (fun x => succ x) r) n
 def letBoth (n : Nat) : Nat * Nat := let y := succ n in (y, y)
 FJ
-lake exe feijoa check --root "$scratch/v2m52" --json "$scratch/v2m52/Client.fj" | python3 -c '
+"$feijoa_bin" check --root "$scratch/v2m52" --json "$scratch/v2m52/Client.fj" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["status"] == "ok", d
@@ -905,9 +874,9 @@ for decl in d["declarations"]:
     assert decl["assumptions"] == [], decl
 '
 mkdir -p "$scratch/v2m52_v1"
-lake exe feijoa check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Lib.fj" > "$scratch/v2m52_v1/Lib.fj"
-lake exe feijoa check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Client.fj" > "$scratch/v2m52_v1/Client.fj"
-lake exe feijoa check --v1-strict --root "$scratch/v2m52_v1" "$scratch/v2m52_v1/Client.fj" > /dev/null
+"$feijoa_bin" check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Lib.fj" > "$scratch/v2m52_v1/Lib.fj"
+"$feijoa_bin" check --root "$scratch/v2m52" --emit-v1 "$scratch/v2m52/Client.fj" > "$scratch/v2m52_v1/Client.fj"
+"$feijoa_bin" check --v1-strict --root "$scratch/v2m52_v1" "$scratch/v2m52_v1/Client.fj" > /dev/null
 
 cat > "$scratch/V2BadScope.fj" <<'FJ'
 module V2BadScope
@@ -928,11 +897,11 @@ def ignore {A : U 0} (n : Nat) : Nat := n
 def bad : Nat := ignore zero
 FJ
 set +e
-lake exe feijoa check --json "$scratch/V2BadScope.fj" 2> "$scratch/v2_scope.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2BadScope.fj" 2> "$scratch/v2_scope.json" > /dev/null
 rc_scope=$?
-lake exe feijoa check --json "$scratch/V2BadFace.fj" 2> "$scratch/v2_face.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2BadFace.fj" 2> "$scratch/v2_face.json" > /dev/null
 rc_face=$?
-lake exe feijoa check --json "$scratch/V2BadUnsolved.fj" 2> "$scratch/v2_unsolved.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2BadUnsolved.fj" 2> "$scratch/v2_unsolved.json" > /dev/null
 rc_unsolved=$?
 set -e
 if [[ "$rc_scope" -ne 1 || "$rc_face" -ne 1 || "$rc_unsolved" -ne 1 ]]; then
@@ -977,14 +946,14 @@ theorem add_comm (m n : Nat) : add m n = add n m :=
   end
 def certAdd (m n : Nat) : Sigma (s : Nat) * (s = add n m) := (add m n, add_comm m n)
 FJ
-lake exe feijoa extract --verify "$scratch/V2MatchExtract.fj" \
+"$feijoa_bin" extract --verify "$scratch/V2MatchExtract.fj" \
   --entry V2MatchExtract.certAdd --output "$scratch/VerifyV2CertAdd.lean"
-lake env lean "$scratch/VerifyV2CertAdd.lean"
-lake exe feijoa extract "$scratch/V2MatchExtract.fj" \
+run_lean "$scratch/VerifyV2CertAdd.lean"
+"$feijoa_bin" extract "$scratch/V2MatchExtract.fj" \
   --entry V2MatchExtract.certAdd --output "$scratch/ExtractedV2CertAdd.lean"
-lake exe feijoa extract "$scratch/V2MatchExtract.fj" \
+"$feijoa_bin" extract "$scratch/V2MatchExtract.fj" \
   --entry V2MatchExtract.appendNat --output "$scratch/ExtractedV2AppendNat.lean"
-lake exe feijoa extract --v1-strict examples/NatAdd.fj \
+"$feijoa_bin" extract --v1-strict examples/NatAdd.fj \
   --entry Examples.NatAdd.add --output "$scratch/ExtractedV1StrictAdd.lean"
 (
   cd "$scratch"
@@ -1005,7 +974,7 @@ module V2BadRec
 def bad (n : Nat) : Nat := match n with | zero => zero | succ k => bad (succ k) end
 FJ
 set +e
-lake exe feijoa check --json "$scratch/V2BadRec.fj" 2> "$scratch/v2_bad_rec.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2BadRec.fj" 2> "$scratch/v2_bad_rec.json" > /dev/null
 rc_rec=$?
 set -e
 if [[ "$rc_rec" -ne 1 ]]; then
@@ -1035,9 +1004,9 @@ theorem add_comm (m n : Nat) : add m n = add n m := by {
   rewrite (add_succ_right n m); ap (fun (k : Nat) => succ k); exact ih
 }
 FJ
-lake exe feijoa check --goals "$scratch/V2Tactics.fj" > /dev/null
-lake exe feijoa check --emit-v1 "$scratch/V2Tactics.fj" > "$scratch/V2Tactics_v1.fj"
-lake exe feijoa check --v1-strict "$scratch/V2Tactics_v1.fj" > /dev/null
+"$feijoa_bin" check --goals "$scratch/V2Tactics.fj" > /dev/null
+"$feijoa_bin" check --emit-v1 "$scratch/V2Tactics.fj" > "$scratch/V2Tactics_v1.fj"
+"$feijoa_bin" check --v1-strict "$scratch/V2Tactics_v1.fj" > /dev/null
 
 cat > "$scratch/V2GoalsWip.fj" <<'FJ'
 module V2GoalsWip
@@ -1049,11 +1018,11 @@ module V2BadUip
 theorem uip_bad (p : Path S1 base base) : p = (<i> base) := by { rewrite p; rfl }
 FJ
 set +e
-lake exe feijoa check --goals --json "$scratch/V2GoalsWip.fj" > "$scratch/v2_goals.json" 2> /dev/null
+"$feijoa_bin" check --goals --json "$scratch/V2GoalsWip.fj" > "$scratch/v2_goals.json" 2> /dev/null
 rc_goals=$?
-lake exe feijoa check --json "$scratch/V2GoalsWip.fj" 2> "$scratch/v2_batch_hole.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2GoalsWip.fj" 2> "$scratch/v2_batch_hole.json" > /dev/null
 rc_bhole=$?
-lake exe feijoa check --json "$scratch/V2BadUip.fj" 2> "$scratch/v2_bad_uip.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/V2BadUip.fj" 2> "$scratch/v2_bad_uip.json" > /dev/null
 rc_uip=$?
 set -e
 if [[ "$rc_goals" -ne 1 || "$rc_bhole" -ne 1 || "$rc_uip" -ne 1 ]]; then
@@ -1077,7 +1046,7 @@ PY
 
 echo "  -> Testing flagship examples/v2/ + lib/Foundations library (10 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, Susp, Trunc, UniversePoly & Swan's Id), --v1-strict isolation, --emit-v1 round-trip & native C extraction"
 for v2ex in lib/Foundations/Prelude.fj examples/v2/NatList.fj examples/v2/LoopSpace.fj examples/v2/Suspension.fj examples/v2/Truncation.fj examples/v2/UniversePoly.fj examples/v2/Identity.fj lib/Foundations/Equiv.fj examples/v2/Hedberg.fj examples/v2/Hopf.fj; do
-  lake exe feijoa check --root lib --json "$v2ex" > "$scratch/v2_ex.json"
+  "$feijoa_bin" check --root lib --json "$v2ex" > "$scratch/v2_ex.json"
   python3 - "$scratch/v2_ex.json" "$v2ex" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
@@ -1164,7 +1133,7 @@ if sys.argv[2].endswith("Hopf.fj"):
 PY
   # Category 8: `--v1-strict` must reject V2-only source cleanly (exit 1)
   set +e
-  lake exe feijoa check --root lib --v1-strict "$v2ex" > /dev/null 2>&1
+  "$feijoa_bin" check --root lib --v1-strict "$v2ex" > /dev/null 2>&1
   rc_strict=$?
   set -e
   if [[ "$rc_strict" -ne 1 ]]; then
@@ -1175,86 +1144,106 @@ done
 
 # Zero-trust multi-module `--emit-v1` -> `--v1-strict` round-trip for all 10 `examples/v2/` modules
 mkdir -p "$scratch/v2_emitted"
-lake exe feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj > "$scratch/v2_emitted/Prelude.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/NatList.fj > "$scratch/v2_emitted/NatList.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/LoopSpace.fj > "$scratch/v2_emitted/LoopSpace.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/Suspension.fj > "$scratch/v2_emitted/Suspension.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/Truncation.fj > "$scratch/v2_emitted/Truncation.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/UniversePoly.fj > "$scratch/v2_emitted/UniversePoly.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/Identity.fj > "$scratch/v2_emitted/Identity.fj"
-lake exe feijoa check --root lib --emit-v1 lib/Foundations/Equiv.fj > "$scratch/v2_emitted/Equiv.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/Hedberg.fj > "$scratch/v2_emitted/Hedberg.fj"
-lake exe feijoa check --root lib --emit-v1 examples/v2/Hopf.fj > "$scratch/v2_emitted/Hopf.fj"
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/NatList.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/LoopSpace.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Suspension.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Truncation.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/UniversePoly.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Identity.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Equiv.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Hedberg.fj" > /dev/null
-lake exe feijoa check --v1-strict --root "$scratch/v2_emitted" "$scratch/v2_emitted/Hopf.fj" > /dev/null
+run_cmds_parallel \
+  "'$feijoa_bin' check --root lib --emit-v1 lib/Foundations/Prelude.fj > '$scratch/v2_emitted/Prelude.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/NatList.fj > '$scratch/v2_emitted/NatList.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/LoopSpace.fj > '$scratch/v2_emitted/LoopSpace.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Suspension.fj > '$scratch/v2_emitted/Suspension.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Truncation.fj > '$scratch/v2_emitted/Truncation.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/UniversePoly.fj > '$scratch/v2_emitted/UniversePoly.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Identity.fj > '$scratch/v2_emitted/Identity.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 lib/Foundations/Equiv.fj > '$scratch/v2_emitted/Equiv.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Hedberg.fj > '$scratch/v2_emitted/Hedberg.fj'" \
+  "'$feijoa_bin' check --root lib --emit-v1 examples/v2/Hopf.fj > '$scratch/v2_emitted/Hopf.fj'"
+run_cmds_parallel \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/NatList.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/LoopSpace.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Suspension.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Truncation.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/UniversePoly.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Identity.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Equiv.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Hedberg.fj' > /dev/null" \
+  "'$feijoa_bin' check --v1-strict --root '$scratch/v2_emitted' '$scratch/v2_emitted/Hopf.fj' > /dev/null"
 
 # Certified `V2` extraction (`--verify` kernel rfl + standalone native C execution)
-lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/VerifyV2CertAddComm.lean"
-lake env lean "$scratch/VerifyV2CertAddComm.lean"
-lake exe feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/VerifyV2CertAppend.lean"
-lake env lean "$scratch/VerifyV2CertAppend.lean"
-lake exe feijoa extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/VerifyV2Pos3.lean"
-lake env lean "$scratch/VerifyV2Pos3.lean"
-lake exe feijoa extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/VerifyV2Neg2.lean"
-lake env lean "$scratch/VerifyV2Neg2.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/VerifyV2SuspBit.lean"
-lake env lean "$scratch/VerifyV2SuspBit.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/VerifyV2SuspNorth.lean"
-lake env lean "$scratch/VerifyV2SuspNorth.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output "$scratch/VerifyV2TruncBit.lean"
-lake env lean "$scratch/VerifyV2TruncBit.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/VerifyV2TruncTwo.lean"
-lake env lean "$scratch/VerifyV2TruncTwo.lean"
-lake exe feijoa extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/VerifyV2PolyUA.lean"
-lake env lean "$scratch/VerifyV2PolyUA.lean"
-lake exe feijoa extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/VerifyV2PolyLiftNat.lean"
-lake env lean "$scratch/VerifyV2PolyLiftNat.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/VerifyV2IdAdd.lean"
-lake env lean "$scratch/VerifyV2IdAdd.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/VerifyV2IdNotByUA.lean"
-lake env lean "$scratch/VerifyV2IdNotByUA.lean"
-lake exe feijoa extract --root lib --verify lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output "$scratch/VerifyV2CompNeg.lean"
-lake env lean "$scratch/VerifyV2CompNeg.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/VerifyV2DecEqNat.lean"
-lake env lean "$scratch/VerifyV2DecEqNat.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/VerifyV2DecEqListNat.lean"
-lake env lean "$scratch/VerifyV2DecEqListNat.lean"
-lake exe feijoa extract --root lib --verify examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/VerifyV2HopfWind.lean"
-lake env lean "$scratch/VerifyV2HopfWind.lean"
+run_cmds_parallel \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAddComm --output '$scratch/VerifyV2CertAddComm.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output '$scratch/VerifyV2CertAppend.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output '$scratch/VerifyV2Pos3.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output '$scratch/VerifyV2Neg2.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output '$scratch/VerifyV2SuspBit.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output '$scratch/VerifyV2SuspNorth.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output '$scratch/VerifyV2TruncBit.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output '$scratch/VerifyV2TruncTwo.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output '$scratch/VerifyV2PolyUA.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output '$scratch/VerifyV2PolyLiftNat.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output '$scratch/VerifyV2IdAdd.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output '$scratch/VerifyV2IdNotByUA.lean'" \
+  "'$feijoa_bin' extract --root lib --verify lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output '$scratch/VerifyV2CompNeg.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output '$scratch/VerifyV2DecEqNat.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output '$scratch/VerifyV2DecEqListNat.lean'" \
+  "'$feijoa_bin' extract --root lib --verify examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output '$scratch/VerifyV2HopfWind.lean'"
 
-lake exe feijoa extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAddComm --output "$scratch/V2CertAddComm.lean"
-lake exe feijoa extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAppend --output "$scratch/V2CertAppend.lean"
-lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windLoop2 --output "$scratch/V2WindLoop2.lean"
-lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output "$scratch/V2WindPos3.lean"
-lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output "$scratch/V2WindNeg2.lean"
-lake exe feijoa extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output "$scratch/V2SuspBit.lean"
-lake exe feijoa extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output "$scratch/V2SuspNorth.lean"
-lake exe feijoa extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptySouth --output "$scratch/V2SuspSouth.lean"
-lake exe feijoa extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output "$scratch/V2TruncBit.lean"
-lake exe feijoa extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output "$scratch/V2TruncTwo.lean"
-lake exe feijoa extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output "$scratch/V2PolyUA.lean"
-lake exe feijoa extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output "$scratch/V2PolyLiftNat.lean"
-lake exe feijoa extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output "$scratch/V2IdAdd.lean"
-lake exe feijoa extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output "$scratch/V2IdNotByUA.lean"
-lake exe feijoa extract --root lib lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output "$scratch/V2CompNeg.lean"
-lake exe feijoa extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output "$scratch/V2DecEqNat.lean"
-lake exe feijoa extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output "$scratch/V2DecEqListNat.lean"
-lake exe feijoa extract --root lib examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output "$scratch/V2HopfWind.lean"
+verify_lean_parallel \
+  "$scratch/VerifyV2CertAddComm.lean" \
+  "$scratch/VerifyV2CertAppend.lean" \
+  "$scratch/VerifyV2Pos3.lean" \
+  "$scratch/VerifyV2Neg2.lean" \
+  "$scratch/VerifyV2SuspBit.lean" \
+  "$scratch/VerifyV2SuspNorth.lean" \
+  "$scratch/VerifyV2TruncBit.lean" \
+  "$scratch/VerifyV2TruncTwo.lean" \
+  "$scratch/VerifyV2PolyUA.lean" \
+  "$scratch/VerifyV2PolyLiftNat.lean" \
+  "$scratch/VerifyV2IdAdd.lean" \
+  "$scratch/VerifyV2IdNotByUA.lean" \
+  "$scratch/VerifyV2CompNeg.lean" \
+  "$scratch/VerifyV2DecEqNat.lean" \
+  "$scratch/VerifyV2DecEqListNat.lean" \
+  "$scratch/VerifyV2HopfWind.lean"
 
+run_cmds_parallel \
+  "'$feijoa_bin' extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAddComm --output '$scratch/V2CertAddComm.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/NatList.fj --entry V2.NatList.certAppend --output '$scratch/V2CertAppend.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windLoop2 --output '$scratch/V2WindLoop2.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodePos3 --output '$scratch/V2WindPos3.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace.windDecodeNeg2 --output '$scratch/V2WindNeg2.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.certSuspEmptyBit --output '$scratch/V2SuspBit.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptyNorth --output '$scratch/V2SuspNorth.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Suspension.fj --entry V2.Suspension.coeSuspEmptySouth --output '$scratch/V2SuspSouth.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncBit --output '$scratch/V2TruncBit.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Truncation.fj --entry V2.Truncation.certTruncTwo --output '$scratch/V2TruncTwo.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyUA --output '$scratch/V2PolyUA.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/UniversePoly.fj --entry V2.UniversePoly.certPolyLiftNat --output '$scratch/V2PolyLiftNat.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdAdd --output '$scratch/V2IdAdd.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Identity.fj --entry V2.Identity.certIdNotByUA --output '$scratch/V2IdNotByUA.lean'" \
+  "'$feijoa_bin' extract --root lib lib/Foundations/Equiv.fj --entry Foundations.Equiv.certCompNeg --output '$scratch/V2CompNeg.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqNat --output '$scratch/V2DecEqNat.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Hedberg.fj --entry V2.Hedberg.certDecEqListNat --output '$scratch/V2DecEqListNat.lean'" \
+  "'$feijoa_bin' extract --root lib examples/v2/Hopf.fj --entry V2.Hopf.certHopfWinding --output '$scratch/V2HopfWind.lean'"
+
+compile_native_parallel "$scratch" \
+  V2CertAddComm:V2CertAddComm.lean \
+  V2CertAppend:V2CertAppend.lean \
+  V2WindLoop2:V2WindLoop2.lean \
+  V2WindPos3:V2WindPos3.lean \
+  V2WindNeg2:V2WindNeg2.lean \
+  V2SuspBit:V2SuspBit.lean \
+  V2SuspNorth:V2SuspNorth.lean \
+  V2SuspSouth:V2SuspSouth.lean \
+  V2TruncBit:V2TruncBit.lean \
+  V2TruncTwo:V2TruncTwo.lean \
+  V2PolyUA:V2PolyUA.lean \
+  V2PolyLiftNat:V2PolyLiftNat.lean \
+  V2IdAdd:V2IdAdd.lean \
+  V2IdNotByUA:V2IdNotByUA.lean \
+  V2CompNeg:V2CompNeg.lean \
+  V2DecEqNat:V2DecEqNat.lean \
+  V2DecEqListNat:V2DecEqListNat.lean \
+  V2HopfWind:V2HopfWind.lean
 (
   cd "$scratch"
-  unset LEAN_PATH LEAN_SRC_PATH
-  for name in V2CertAddComm V2CertAppend V2WindLoop2 V2WindPos3 V2WindNeg2 V2SuspBit V2SuspNorth V2SuspSouth V2TruncBit V2TruncTwo V2PolyUA V2PolyLiftNat V2IdAdd V2IdNotByUA V2CompNeg V2DecEqNat V2DecEqListNat V2HopfWind; do
-    lean -c "${name}.c" "${name}.lean"
-    leanc -o "$name" "${name}.c"
-  done
   out_add="$(./V2CertAddComm '[500000, 1]')"
   out_app="$(./V2CertAppend '[[1, 2, 3], [4, 5]]')"
   out_l2="$(./V2WindLoop2 '[]')"
@@ -1288,13 +1277,13 @@ lake exe feijoa extract --root lib examples/v2/Hopf.fj --entry V2.Hopf.certHopfW
 
 # Negative extraction check: open `S1`, `Susp`, `Trunc`, & `Id` rejected with LIVE_CUBICAL_OP
 set +e
-lake exe feijoa extract --root lib --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/v2/LoopSpace.fj --entry V2.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/v2_live_s1.json" > /dev/null
 rc_live=$?
-lake exe feijoa extract --root lib --json examples/v2/Suspension.fj --entry V2.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/v2_live_susp.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/v2/Suspension.fj --entry V2.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/v2_live_susp.json" > /dev/null
 rc_live_susp=$?
-lake exe feijoa extract --root lib --json examples/v2/Truncation.fj --entry V2.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/v2_live_trunc.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/v2/Truncation.fj --entry V2.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/v2_live_trunc.json" > /dev/null
 rc_live_trunc=$?
-lake exe feijoa extract --root lib --json examples/v2/Identity.fj --entry V2.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/v2_live_id.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/v2/Identity.fj --entry V2.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/v2_live_id.json" > /dev/null
 rc_live_id=$?
 set -e
 if [[ "$rc_live" -ne 1 || "$rc_live_susp" -ne 1 || "$rc_live_trunc" -ne 1 || "$rc_live_id" -ne 1 ]]; then
@@ -1329,13 +1318,13 @@ def bad (x : Trunc Bool) : Bool :=
   match x with | inTrunc b => b | squash => fun _ _ _ _ => <i> true end
 FJ
 set +e
-lake exe feijoa check --json "$scratch/BadNotSusp.fj" 2> "$scratch/bad_not_susp.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadNotSusp.fj" 2> "$scratch/bad_not_susp.json" > /dev/null
 rc_ns=$?
-lake exe feijoa check --json "$scratch/BadSuspBdry.fj" 2> "$scratch/bad_susp_bdry.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadSuspBdry.fj" 2> "$scratch/bad_susp_bdry.json" > /dev/null
 rc_sb=$?
-lake exe feijoa check --json "$scratch/BadNotTrunc.fj" 2> "$scratch/bad_not_trunc.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadNotTrunc.fj" 2> "$scratch/bad_not_trunc.json" > /dev/null
 rc_nt=$?
-lake exe feijoa check --json "$scratch/BadTruncBdry.fj" 2> "$scratch/bad_trunc_bdry.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadTruncBdry.fj" 2> "$scratch/bad_trunc_bdry.json" > /dev/null
 rc_tb=$?
 set -e
 if [[ "$rc_ns" -ne 1 || "$rc_sb" -ne 1 || "$rc_nt" -ne 1 || "$rc_tb" -ne 1 ]]; then
@@ -1378,21 +1367,21 @@ def idp.{u} : Pi (A : U u) -> Pi (x : El A) -> El A := fun (A : U u) => fun (x :
 def bad : Bool := idp.{0, 1} (cBool 0) true
 FJ
 set +e
-lake exe feijoa check --json "$scratch/BadUnsolvedLvl.fj" 2> "$scratch/bad_unsolved_lvl.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadUnsolvedLvl.fj" 2> "$scratch/bad_unsolved_lvl.json" > /dev/null
 rc_ul=$?
-lake exe feijoa check --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v2.json" > /dev/null
 rc_dl2=$?
-lake exe feijoa check --v1-strict --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v1.json" > /dev/null
+"$feijoa_bin" check --v1-strict --json "$scratch/BadDupLvl.fj" 2> "$scratch/bad_dup_lvl_v1.json" > /dev/null
 rc_dl1=$?
-lake exe feijoa check --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v2.json" > /dev/null
 rc_uk2=$?
-lake exe feijoa check --v1-strict --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v1.json" > /dev/null
+"$feijoa_bin" check --v1-strict --json "$scratch/BadUnknownLvl.fj" 2> "$scratch/bad_unk_lvl_v1.json" > /dev/null
 rc_uk1=$?
-lake exe feijoa check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v2.json" > /dev/null
 rc_ar2=$?
-lake exe feijoa check --v1-strict --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v1.json" > /dev/null
+"$feijoa_bin" check --v1-strict --json "$scratch/BadArityLvl.fj" 2> "$scratch/bad_ar_lvl_v1.json" > /dev/null
 rc_ar1=$?
-lake exe feijoa extract --root lib --json lib/Foundations/Prelude.fj --entry Foundations.Prelude.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
+"$feijoa_bin" extract --root lib --json lib/Foundations/Prelude.fj --entry Foundations.Prelude.liftOut --output "$scratch/unused_poly.lean" 2> "$scratch/bad_poly_ext.json" > /dev/null
 rc_pe=$?
 set -e
 if [[ "$rc_ul" -ne 1 || "$rc_dl2" -ne 1 || "$rc_dl1" -ne 1 || "$rc_uk2" -ne 1 || "$rc_uk1" -ne 1 || "$rc_ar2" -ne 1 || "$rc_ar1" -ne 1 || "$rc_pe" -ne 1 ]]; then
@@ -1432,13 +1421,13 @@ module BadIdConst
 def bad : Id S1 base base := idIn [0 = 0] (<i> loop i)
 FJ
 set +e
-lake exe feijoa check --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v2.json" > /dev/null
 rc_ni2=$?
-lake exe feijoa check --v1-strict --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v1.json" > /dev/null
+"$feijoa_bin" check --v1-strict --json "$scratch/BadNotId.fj" 2> "$scratch/bad_not_id_v1.json" > /dev/null
 rc_ni1=$?
-lake exe feijoa check --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v2.json" > /dev/null
+"$feijoa_bin" check --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v2.json" > /dev/null
 rc_ic2=$?
-lake exe feijoa check --v1-strict --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v1.json" > /dev/null
+"$feijoa_bin" check --v1-strict --json "$scratch/BadIdConst.fj" 2> "$scratch/bad_id_const_v1.json" > /dev/null
 rc_ic1=$?
 set -e
 if [[ "$rc_ni2" -ne 1 || "$rc_ni1" -ne 1 || "$rc_ic2" -ne 1 || "$rc_ic1" -ne 1 ]]; then
@@ -1464,7 +1453,7 @@ PY
 echo "  -> Testing F-4 standalone prelude parity & invalid UTF-8 stdin error handling"
 # Mechanical parity test: instantiate live `Feijoa.Extract.standaloneRuntimePrelude` in a sibling
 # namespace and check equality against verified `Feijoa.Extract.{CoreIR, Codec}` across all 6 DataTys.
-lake env lean --stdin > "$scratch/PreludeParity.lean" <<'LEAN'
+run_lean --stdin > "$scratch/PreludeParity.lean" <<'LEAN'
 import Feijoa.Extract.EmitLean
 #eval IO.println (
   "import Feijoa.Extract.CoreIR\n" ++
@@ -1497,7 +1486,7 @@ import Feijoa.Extract.EmitLean
   "end ParityCheck\n"
 )
 LEAN
-lake env lean "$scratch/PreludeParity.lean"
+run_lean "$scratch/PreludeParity.lean"
 
 # Invalid UTF-8 stdin must return exit 1 with a clean `feijoa-extracted:` stderr message (no uncaught exception)
 set +e
@@ -1535,7 +1524,7 @@ do
   cmd_args="${tc#*|}"
   set +e
   # shellcheck disable=SC2086
-  lake exe feijoa $cmd_args > /dev/null 2> "$scratch/cli_${label}.json"
+  "$feijoa_bin" $cmd_args > /dev/null 2> "$scratch/cli_${label}.json"
   rc_cli=$?
   set -e
   if [[ "$rc_cli" -ne 2 ]]; then
@@ -1564,12 +1553,12 @@ def inc2 (n : Nat) : Nat := inc (inc n)
 theorem inc2_zero : inc2 zero = succ (succ zero) := <i> succ (succ zero)
 FJ
 # 1. Cold check populates .fjc artifacts; warm check hits cache with identical JSON output
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_cold.json"
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_cold.json"
 if [[ ! -f "$scratch/cache_dir/CacheLib.fjc" || ! -f "$scratch/cache_dir/CacheCli.fjc" ]]; then
   echo "ERROR: expected CacheLib.fjc and CacheCli.fjc to be written" >&2
   exit 1
 fi
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_warm.json"
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_warm.json"
 diff -u "$scratch/cache_cold.json" "$scratch/cache_warm.json"
 
 # 2. Adversarial disk tampering: keep matching hashes, swap transparent `def inc` body to `zero` (kernel-valid fake!)
@@ -1587,7 +1576,7 @@ json.dump(d, open(p, "w"))
 PY
 # Under --strict-cache, tampered disk artifact MUST be rejected with exit 1 & CACHE_TAMPERED
 set +e
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_tampered.json"
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_tampered.json"
 rc_tamp=$?
 set -e
 if [[ "$rc_tamp" -ne 1 ]]; then
@@ -1600,14 +1589,14 @@ d = json.load(open(sys.argv[1]))
 assert d["status"] == "error" and d["stage"] == "cache" and d["code"] == "CACHE_TAMPERED", d
 PY
 # Under default --cache-dir (no --strict-cache), tampered artifact heals cleanly by re-verifying from source
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_healed.json"
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_healed.json"
 diff -u "$scratch/cache_cold.json" "$scratch/cache_healed.json"
 # After healing, --strict-cache succeeds again
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
 
 # 3. Malformed / truncated .fjc JSON never crashes default --cache-dir (clean rebuild)
 printf '{ "schemaVersion": "feijoa-cache-v1", broken' > "$scratch/cache_dir/CacheLib.fjc"
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_rebuilt.json"
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_rebuilt.json"
 diff -u "$scratch/cache_cold.json" "$scratch/cache_rebuilt.json"
 
 # 4. Transitive dependency invalidation: editing CacheLib invalidates CacheCli's artifactHash
@@ -1619,7 +1608,7 @@ theorem inc_zero : inc zero = succ (succ zero) := <i> succ (succ zero)
 FJ
 # Downstream CacheCli.inc2_zero (`inc (inc zero) = 2`) must now FAIL (was 2, now 4)!
 set +e
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_inv_err.json"
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_inv_err.json"
 rc_inv=$?
 set -e
 if [[ "$rc_inv" -ne 1 ]]; then
@@ -1633,7 +1622,7 @@ import CacheLib
 def inc2 (n : Nat) : Nat := inc (inc n)
 theorem inc2_zero : inc2 zero = succ (succ (succ (succ zero))) := <i> succ (succ (succ (succ zero)))
 FJ
-lake exe feijoa check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
+"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
 new_cli_hash=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["artifactHash"])' "$scratch/cache_dir/CacheCli.fjc")
 if [[ "$old_cli_hash" == "$new_cli_hash" ]]; then
   echo "ERROR: expected downstream CacheCli.fjc artifactHash to change after upstream edit" >&2
@@ -1642,7 +1631,7 @@ fi
 
 echo "  -> Testing M7.5 end-to-end stdio JSON-RPC 'feijoa lsp' server & negative protocol controls"
 set +e
-lake exe feijoa lsp --unknown-flag > /dev/null 2>&1
+"$feijoa_bin" lsp --unknown-flag > /dev/null 2>&1
 rc_lsp_bad=$?
 set -e
 if [[ "$rc_lsp_bad" -ne 2 ]]; then
@@ -2127,17 +2116,19 @@ def Tup (n : Nat) : U 0 :=
 def certTup (n : Nat) : Tup 2 := (n, (2, tt))
 FJ
 for e in certPow certBig certTup; do
-  lake exe feijoa extract --root lib --verify "$scratch/Lits.fj" --entry "Lits.$e" --output "$scratch/VerifyLits_$e.lean"
-  lake env lean "$scratch/VerifyLits_$e.lean"
-  lake exe feijoa extract --root lib "$scratch/Lits.fj" --entry "Lits.$e" --output "$scratch/Lits_$e.lean"
+  "$feijoa_bin" extract --root lib --verify "$scratch/Lits.fj" --entry "Lits.$e" --output "$scratch/VerifyLits_$e.lean"
+  "$feijoa_bin" extract --root lib "$scratch/Lits.fj" --entry "Lits.$e" --output "$scratch/Lits_$e.lean"
 done
+verify_lean_parallel \
+  "$scratch/VerifyLits_certPow.lean" \
+  "$scratch/VerifyLits_certBig.lean" \
+  "$scratch/VerifyLits_certTup.lean"
+compile_native_parallel "$scratch" \
+  Lits_certPow:Lits_certPow.lean \
+  Lits_certBig:Lits_certBig.lean \
+  Lits_certTup:Lits_certTup.lean
 (
   cd "$scratch"
-  unset LEAN_PATH LEAN_SRC_PATH
-  for e in certPow certBig certTup; do
-    lean -c "Lits_$e.c" "Lits_$e.lean"
-    leanc -o "Lits_$e" "Lits_$e.c"
-  done
   out_pow10="$(./Lits_certPow '[10]')"
   out_pow0="$(./Lits_certPow '[0]')"
   out_big="$(./Lits_certBig '[1]')"
@@ -2196,8 +2187,7 @@ assert rb.returncode == 1, (rb.returncode, rb.stdout, rb.stderr)
 db = json.loads(rb.stderr)
 assert db["code"] == "TYPE_MISMATCH", db
 PY
-lake env lean "$scratch/VerifyT24.lean"
-lake env lean "$scratch/VerifyE24.lean"
+verify_lean_parallel "$scratch/VerifyT24.lean" "$scratch/VerifyE24.lean"
 
 echo "  -> Testing Issue #15 eliminator simulation regressions (natRec, boolRec, sumRec, listRec, Tup 2)"
 cat > "$scratch/SimElims.fj" <<'FJ'
@@ -2242,19 +2232,27 @@ def ListProd (xs : List Nat) : U 0 :=
   end
 def simListRec (x : Nat) : ListProd (cons 10 (cons 20 nil)) := (x, (20, tt))
 FJ
-lake exe feijoa check "$scratch/SimElims.fj"
+"$feijoa_bin" check "$scratch/SimElims.fj"
 for e in simNatRec simBoolTrue simBoolFalse simSumLeft simSumRight simListRec; do
-  lake exe feijoa extract --verify "$scratch/SimElims.fj" --entry "SimElims.$e" --output "$scratch/VerifySim_$e.lean"
-  lake env lean "$scratch/VerifySim_$e.lean"
-  lake exe feijoa extract "$scratch/SimElims.fj" --entry "SimElims.$e" --output "$scratch/Sim_$e.lean"
+  "$feijoa_bin" extract --verify "$scratch/SimElims.fj" --entry "SimElims.$e" --output "$scratch/VerifySim_$e.lean"
+  "$feijoa_bin" extract "$scratch/SimElims.fj" --entry "SimElims.$e" --output "$scratch/Sim_$e.lean"
 done
+verify_lean_parallel \
+  "$scratch/VerifySim_simNatRec.lean" \
+  "$scratch/VerifySim_simBoolTrue.lean" \
+  "$scratch/VerifySim_simBoolFalse.lean" \
+  "$scratch/VerifySim_simSumLeft.lean" \
+  "$scratch/VerifySim_simSumRight.lean" \
+  "$scratch/VerifySim_simListRec.lean"
+compile_native_parallel "$scratch" \
+  Sim_simNatRec:Sim_simNatRec.lean \
+  Sim_simBoolTrue:Sim_simBoolTrue.lean \
+  Sim_simBoolFalse:Sim_simBoolFalse.lean \
+  Sim_simSumLeft:Sim_simSumLeft.lean \
+  Sim_simSumRight:Sim_simSumRight.lean \
+  Sim_simListRec:Sim_simListRec.lean
 (
   cd "$scratch"
-  unset LEAN_PATH LEAN_SRC_PATH
-  for e in simNatRec simBoolTrue simBoolFalse simSumLeft simSumRight simListRec; do
-    lean -c "Sim_$e.c" "Sim_$e.lean"
-    leanc -o "Sim_$e" "Sim_$e.c"
-  done
   out_nat="$(./Sim_simNatRec '[null]')"
   out_bt="$(./Sim_simBoolTrue '[41]')"
   out_bf="$(./Sim_simBoolFalse '[true]')"
