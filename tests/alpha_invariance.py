@@ -282,6 +282,49 @@ TEMPLATES = [
      "theorem w : t zero (<i> zero) = (<i> zero) := <j> <i> zero\n",
      f"theorem w : t zero (<i> zero) = (<i> ({TWO})) := <j> <i> zero\n",
      ["h", "p", "q", "_ih0", "_m0", "self", "z"]),
+    # M10.4b (F6b Homotopy Pushouts): omitted-motive `pushoutRec _`, glue binders,
+    # and zeta-`let` shadowing under `pushoutRec` and `coePushout` binders.
+    ("pushout-rec-omitted-motive",
+     "def c0 : Bool -> Nat := fun _ => zero\n"
+     "def P : U 0 := Pushout Nat Nat Bool c0 c0\n"
+     "def f (X : Nat) (sc : P) : Nat :=\n"
+     "  pushoutRec _ (a. X) (b. X) (c i. X) sc\n",
+     f"theorem w : f ({TWO}) (inlP zero) = ({TWO}) := <i> ({TWO})\n",
+     f"theorem w : f ({TWO}) (inlP zero) = zero := <i> zero\n"),
+    ("pushout-rec-glue-binder",
+     "def c0 : Bool -> Unit := fun _ => tt\n"
+     "def P : U 0 := Pushout Unit Unit Bool c0 c0\n"
+     "def f (sc : P) : P :=\n"
+     "  pushoutRec (_. P) (a. inlP a) (b. inrP b) (X j. glueP X j) sc\n",
+     "theorem w : (<i> f (glueP true i)) = (<i> glueP true i) := <j> <i> glueP true i\n",
+     "theorem w : (<i> f (glueP true i)) = (<i> inlP tt) := <j> <i> inlP tt\n"),
+    ("shadow-let-under-pushout-rec-inl",
+     "def c0 : Bool -> Nat := fun _ => zero\n"
+     "def P : U 0 := Pushout Nat Nat Bool c0 c0\n"
+     "def f (a : Nat) (sc : P) : Nat :=\n"
+     "  let y := a in pushoutRec (_. Nat) (X. y) (b. y) (c i. y) sc\n",
+     f"theorem w : f ({TWO}) (inlP zero) = ({TWO}) := <i> ({TWO})\n",
+     f"theorem w : f ({TWO}) (inlP zero) = zero := <i> zero\n",
+     SHADOWING + GENERATED),
+    ("shadow-let-under-pushout-rec-glue",
+     "def c0 : Bool -> Nat := fun _ => zero\n"
+     "def P : U 0 := Pushout Nat Nat Bool c0 c0\n"
+     "def f (a : Nat) (sc : P) : Nat :=\n"
+     "  let y := a in pushoutRec (_. Nat) (a0. y) (b0. y) (X j. y) sc\n",
+     f"theorem w : f ({TWO}) (inlP zero) = ({TWO}) := <i> ({TWO})\n",
+     f"theorem w : f ({TWO}) (inlP zero) = zero := <i> zero\n",
+     SHADOWING + GENERATED),
+    ("shadow-let-under-coe-pushout",
+     "def P : U 0 := Pushout Nat Nat Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)\n"
+     "def f (p : Path (U 0) Nat Nat) (sc : P) :\n"
+     "    PathP (i. Pushout (p @ i) (p @ i) Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e))\n"
+     "      sc (coePushout (j. El (p @ j), El (p @ j), Empty, fun e => emptyRec _ e, fun e => emptyRec _ e) 0 1 sc) :=\n"
+     "  <i> let T := p @ i in\n"
+     "    coePushout (X. El T, El T, Empty, fun e => emptyRec _ e, fun e => emptyRec _ e) 0 0\n"
+     "      (coePushout (j. El (p @ j), El (p @ j), Empty, fun e => emptyRec _ e, fun e => emptyRec _ e) 0 i sc)\n",
+     "theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP zero) := <j> <i> inlP zero\n",
+     f"theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP ({TWO})) := <j> <i> inlP zero\n",
+     ["i", "j", "k", "_d0", "_m0", "plainName"]),
 ]
 
 

@@ -319,8 +319,13 @@ mutual
         v2ExprAllNames a ++ v2ExprAllNames b ++ v2ExprAllNames c ++ v2ExprAllNames d
     | .coeQuot _ A x y R _ _ b =>
         x :: y :: (v2ExprAllNames A ++ v2ExprAllNames R ++ v2ExprAllNames b)
-    | .glueTm _ a b c d e =>
+    | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
         v2ExprAllNames a ++ v2ExprAllNames b ++ v2ExprAllNames c ++ v2ExprAllNames d ++ v2ExprAllNames e
+    | .glueP f? g? c _ =>
+        v2OptAllNames f? ++ v2OptAllNames g? ++ v2ExprAllNames c
+    | .coePushout _ A B C f g _ _ b =>
+        v2ExprAllNames A ++ v2ExprAllNames B ++ v2ExprAllNames C ++
+        v2ExprAllNames f ++ v2ExprAllNames g ++ v2ExprAllNames b
     | .emptyRec m? t => v2MotiveAllNames m? ++ v2ExprAllNames t
     | .boolRec m? t u0 u1 => v2MotiveAllNames m? ++ v2ExprAllNames t ++ v2ExprAllNames u0 ++ v2ExprAllNames u1
     | .natRec m? z k r s t =>
@@ -338,6 +343,8 @@ mutual
         y :: p :: (v2ExprAllNames C ++ v2ExprAllNames A ++ v2ExprAllNames a0 ++ v2ExprAllNames dT ++ v2ExprAllNames e)
     | .quotRec m? a f eq tr sc =>
         a :: (v2MotiveAllNames m? ++ v2ExprAllNames f ++ v2ExprAllNames eq ++ v2ExprAllNames tr ++ v2ExprAllNames sc)
+    | .pushoutRec m? a fl b fr c _ fg sc =>
+        a :: b :: c :: (v2MotiveAllNames m? ++ v2ExprAllNames fl ++ v2ExprAllNames fr ++ v2ExprAllNames fg ++ v2ExprAllNames sc)
     | .letIn x ty? e body => x :: (v2OptAllNames ty? ++ v2ExprAllNames e ++ v2ExprAllNames body)
     | .matchExpr sc m? brs => v2ExprAllNames sc ++ v2MotiveAllNames m? ++ v2BranchesAllNames brs
 
@@ -407,6 +414,14 @@ mutual
     | .quotEq a b c r => .quotEq (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c) r
     | .quotTrunc a b c d r s =>
         .quotTrunc (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c) (v2SubstFields env d) r s
+    | .pushout a b c f g =>
+        .pushout (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
+          (v2SubstFields env f) (v2SubstFields env g)
+    | .cPushout a b c f g =>
+        .cPushout (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
+          (v2SubstFields env f) (v2SubstFields env g)
+    | .glueP f? g? c r =>
+        .glueP (v2OptSubstFields env f?) (v2OptSubstFields env g?) (v2SubstFields env c) r
     | .split φ a ψ b => .split φ (v2SubstFields env a) ψ (v2SubstFields env b)
     | .glue φ a b c => .glue φ (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
     | .cGlue φ a b c => .cGlue φ (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
@@ -421,6 +436,9 @@ mutual
         .coeId i (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c) r r' (v2SubstFields env d)
     | .coeQuot i A x y R r r' b =>
         .coeQuot i (v2SubstFields env A) x y (v2SubstFields (dropName y (dropName x env)) R) r r' (v2SubstFields env b)
+    | .coePushout i A B C f g r r' b =>
+        .coePushout i (v2SubstFields env A) (v2SubstFields env B) (v2SubstFields env C)
+          (v2SubstFields env f) (v2SubstFields env g) r r' (v2SubstFields env b)
     | .com i a r r' φ j t b => .com i (v2SubstFields env a) r r' φ j (v2SubstFields env t) (v2SubstFields env b)
     | .fhcom a r r' φ j t b => .fhcom (v2SubstFields env a) r r' φ j (v2SubstFields env t) (v2SubstFields env b)
     | .hcom a r r' φ j t b => .hcom (v2SubstFields env a) r r' φ j (v2SubstFields env t) (v2SubstFields env b)
@@ -450,6 +468,10 @@ mutual
     | .quotRec m? a f eq tr sc =>
         .quotRec (v2MotiveSubstFields env m?) a (v2SubstFields (dropName a env) f)
           (v2SubstFields env eq) (v2SubstFields env tr) (v2SubstFields env sc)
+    | .pushoutRec m? a fl b fr c i fg sc =>
+        .pushoutRec (v2MotiveSubstFields env m?) a (v2SubstFields (dropName a env) fl)
+          b (v2SubstFields (dropName b env) fr) c i (v2SubstFields (dropName c env) fg)
+          (v2SubstFields env sc)
     | .letIn x ty? e body =>
         .letIn x (v2OptSubstFields env ty?) (v2SubstFields env e) (v2SubstFields (dropName x env) body)
     | .matchExpr sc m? brs =>
@@ -788,6 +810,15 @@ mutual
     | .quotTrunc a b c d r s =>
         .quotTrunc (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
           (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods d) r s
+    | .pushout a b c f g =>
+        .pushout (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
+          (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods f) (rewriteKnownModExpr knownMods g)
+    | .cPushout a b c f g =>
+        .cPushout (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
+          (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods f) (rewriteKnownModExpr knownMods g)
+    | .glueP f? g? c r =>
+        .glueP (rewriteKnownModOpt knownMods f?) (rewriteKnownModOpt knownMods g?)
+          (rewriteKnownModExpr knownMods c) r
     | .split φ a ψ b => .split φ (rewriteKnownModExpr knownMods a) ψ (rewriteKnownModExpr knownMods b)
     | .glue φ a b c =>
         .glue φ (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
@@ -806,6 +837,10 @@ mutual
           (rewriteKnownModExpr knownMods c) r r' (rewriteKnownModExpr knownMods d)
     | .coeQuot i A x y R r r' b =>
         .coeQuot i (rewriteKnownModExpr knownMods A) x y (rewriteKnownModExpr knownMods R) r r' (rewriteKnownModExpr knownMods b)
+    | .coePushout i A B C f g r r' b =>
+        .coePushout i (rewriteKnownModExpr knownMods A) (rewriteKnownModExpr knownMods B)
+          (rewriteKnownModExpr knownMods C) (rewriteKnownModExpr knownMods f)
+          (rewriteKnownModExpr knownMods g) r r' (rewriteKnownModExpr knownMods b)
     | .com i a r r' φ j t b =>
         .com i (rewriteKnownModExpr knownMods a) r r' φ j (rewriteKnownModExpr knownMods t) (rewriteKnownModExpr knownMods b)
     | .fhcom a r r' φ j t b =>
@@ -840,6 +875,10 @@ mutual
     | .quotRec m? a f eq tr sc =>
         .quotRec (rewriteKnownModMotive knownMods m?) a (rewriteKnownModExpr knownMods f)
           (rewriteKnownModExpr knownMods eq) (rewriteKnownModExpr knownMods tr) (rewriteKnownModExpr knownMods sc)
+    | .pushoutRec m? a fl b fr c i fg sc =>
+        .pushoutRec (rewriteKnownModMotive knownMods m?) a (rewriteKnownModExpr knownMods fl)
+          b (rewriteKnownModExpr knownMods fr) c i (rewriteKnownModExpr knownMods fg)
+          (rewriteKnownModExpr knownMods sc)
     | .letIn x ty? e body =>
         .letIn x (rewriteKnownModOpt knownMods ty?) (rewriteKnownModExpr knownMods e) (rewriteKnownModExpr knownMods body)
     | .matchExpr sc m? brs =>

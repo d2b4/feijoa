@@ -464,6 +464,43 @@ mutual
             let (p, r3) ← parseV2Atom fuel r2; let (q, r4) ← parseV2Atom fuel r3
             let (dr, r5) ← parseV2Dim r4; let (ds, r6) ← parseV2Dim r5
             .ok (.quotTrunc x y p q dr ds, r6)
+        | { kind := .v1 .kwPushout, .. } :: rest => do
+            let (A, r1) ← parseV2Atom fuel rest; let (B, r2) ← parseV2Atom fuel r1
+            let (C, r3) ← parseV2Atom fuel r2; let (f, r4) ← parseV2Atom fuel r3
+            let (g, r5) ← parseV2Atom fuel r4
+            .ok (.pushout A B C f g, r5)
+        | { kind := .v1 .kwCPushout, .. } :: rest => do
+            let (a, r1) ← parseV2Atom fuel rest; let (b, r2) ← parseV2Atom fuel r1
+            let (c, r3) ← parseV2Atom fuel r2; let (f, r4) ← parseV2Atom fuel r3
+            let (g, r5) ← parseV2Atom fuel r4
+            .ok (.cPushout a b c f g, r5)
+        | { kind := .v1 .kwInlP, .. } :: rest => do
+            let (a, r) ← parseV2Atom fuel rest
+            .ok (.unOp .inlP a, r)
+        | { kind := .v1 .kwInrP, .. } :: rest => do
+            let (b, r) ← parseV2Atom fuel rest
+            .ok (.unOp .inrP b, r)
+        | { kind := .v1 .kwGlueP, .. } :: rest => do
+            let (a1, r1) ← parseV2Atom fuel rest
+            let twoArg : Except FrontErr (V2Expr × List V2Tok) := do
+              let (d, r2) ← parseV2Dim r1
+              .ok (.glueP none none a1 d, r2)
+            match r1 with
+            | t1 :: _ =>
+                if isV2AtomStart t1.kind then
+                  match parseV2Atom fuel r1 with
+                  | .ok (a2, r2) =>
+                      match r2 with
+                      | t2 :: _ =>
+                          if isV2AtomStart t2.kind then do
+                            let (a3, r3) ← parseV2Atom fuel r2
+                            let (d, r4) ← parseV2Dim r3
+                            .ok (.glueP (some a1) (some a2) a3 d, r4)
+                          else twoArg
+                      | [] => twoArg
+                  | .error _ => twoArg
+                else twoArg
+            | [] => twoArg
         | { kind := .v1 .kwCPi, .. } :: rest => do
             let r1 ← expectV1Tok .lparen rest; let (x, r2) ← expectV2Ident r1
             let r3 ← expectV1Tok .colon r2; let (a, r4) ← parseV2Expr fuel r3
@@ -617,6 +654,19 @@ mutual
             let (tr, r8) ← parseV2Atom fuel r7
             let (sc, r9) ← parseV2Atom fuel r8
             .ok (.quotRec m? a f eq tr sc, r9)
+        | { kind := .v1 .kwPushoutRec, .. } :: rest => do
+            let (m?, r1) ← parseV2OptMotive fuel rest
+            let r2 ← expectV1Tok .lparen r1; let (a, r3) ← expectV2Ident r2
+            let r4 ← expectV1Tok .dot r3; let (fl, r5) ← parseV2Expr fuel r4
+            let r6 ← expectV1Tok .rparen r5
+            let r7 ← expectV1Tok .lparen r6; let (b, r8) ← expectV2Ident r7
+            let r9 ← expectV1Tok .dot r8; let (fr, r10) ← parseV2Expr fuel r9
+            let r11 ← expectV1Tok .rparen r10
+            let r12 ← expectV1Tok .lparen r11; let (c, r13) ← expectV2Ident r12
+            let (i, r14) ← expectV2Ident r13; let r15 ← expectV1Tok .dot r14
+            let (fg, r16) ← parseV2Expr fuel r15; let r17 ← expectV1Tok .rparen r16
+            let (sc, r18) ← parseV2Atom fuel r17
+            .ok (.pushoutRec m? a fl b fr c i fg sc, r18)
         | { kind := .v1 .kwSplit, .. } :: rest => do
             let r1 ← expectV1Tok .lbracket rest; let (φ, r2) ← parseV2Cof fuel r1
             let r3 ← expectV1Tok .arrow r2; let (t, r4) ← parseV2Expr fuel r3
@@ -683,6 +733,17 @@ mutual
             let (r, r13) ← parseV2Dim r12; let (r', r14) ← parseV2Dim r13
             let (b, r15) ← parseV2Atom fuel r14
             .ok (.coeQuot i A x y R r r' b, r15)
+        | { kind := .v1 .kwCoePushout, .. } :: rest => do
+            let r1 ← expectV1Tok .lparen rest; let (i, r2) ← expectV2Ident r1
+            let r3 ← expectV1Tok .dot r2; let (A, r4) ← parseV2Expr fuel r3
+            let r5 ← expectV1Tok .comma r4; let (B, r6) ← parseV2Expr fuel r5
+            let r7 ← expectV1Tok .comma r6; let (C, r8) ← parseV2Expr fuel r7
+            let r9 ← expectV1Tok .comma r8; let (f, r10) ← parseV2Expr fuel r9
+            let r11 ← expectV1Tok .comma r10; let (g, r12) ← parseV2Expr fuel r11
+            let r13 ← expectV1Tok .rparen r12
+            let (r, r14) ← parseV2Dim r13; let (r', r15) ← parseV2Dim r14
+            let (b, r16) ← parseV2Atom fuel r15
+            .ok (.coePushout i A B C f g r r' b, r16)
         | { kind := .v1 .kwHcom, .. } :: rest => do
             let (A, r1) ← parseV2Atom fuel rest
             let (r, r2) ← parseV2Dim r1; let (r', r3) ← parseV2Dim r2

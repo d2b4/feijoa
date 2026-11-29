@@ -86,10 +86,13 @@ def usesVarInDepPos (target : Nat) : ETm → Bool
       x.countVar target > 0 || y.countVar target > 0 || p.countVar target > 0 || q.countVar target > 0
   | .coeQuot _ A _ _ R _ _ b =>
       A.countVar target > 0 || R.countVar (target + 2) > 0 || b.countVar target > 0
-  | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
+  | .coePushout _ A B C f g _ _ b =>
+      A.countVar target > 0 || B.countVar target > 0 || C.countVar target > 0 ||
+      f.countVar target > 0 || g.countVar target > 0 || b.countVar target > 0
+  | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c | .glueP a b c _
   | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
       a.countVar target > 0 || b.countVar target > 0 || c.countVar target > 0
-  | .glueTm _ a b c d e =>
+  | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
       a.countVar target > 0 || b.countVar target > 0 || c.countVar target > 0 ||
       d.countVar target > 0 || e.countVar target > 0
   | .emptyRec _ C u => C.countVar (target + 1) > 0 || usesVarInDepPos target u
@@ -120,6 +123,9 @@ def usesVarInDepPos (target : Nat) : ETm → Bool
   | .quotRec _ C _ f eq tr sc =>
       C.countVar (target + 1) > 0 || usesVarInDepPos (target + 1) f ||
       usesVarInDepPos target eq || usesVarInDepPos target tr || usesVarInDepPos target sc
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc =>
+      M.countVar (target + 1) > 0 || usesVarInDepPos (target + 1) fl ||
+      usesVarInDepPos (target + 1) fr || fg.countVar (target + 1) > 0 || usesVarInDepPos target sc
   | .emeta _ _ ts => ts.any (fun x => x.countVar target > 0)
 
 /-- True iff `t` is an unsolved type metavariable (`?m` or `El ?m`) waiting to be refined by a constructor. -/
@@ -134,6 +140,7 @@ def isCheckingOnlyETm : ETm → Bool
   | .leaf .north | .leaf .south | .merid _ _
   | .unOp .inTrunc _ | .squash _ _ _ | .idIn _ _
   | .unOp .quotIn _ | .quotEq _ _ _ _ | .quotTrunc _ _ _ _ _ _
+  | .unOp .inlP _ | .unOp .inrP _ | .glueP _ _ _ _
   | .plam _ _ | .leaf .abort | .split _ _ _ _ => true
   | _ => false
 
@@ -447,6 +454,15 @@ mutual
             let lctxR := { name := y, ty := A'.tshift 0 1 } :: { name := x, ty := A' } :: lctx
             let (st2, R') ← elabV2Type fuel env dctx Φ lctxR st1 R
             .ok (st2, .quot A' x y R')
+        | .pushout A B C f g => do
+            let (st1, A') ← elabV2Type fuel env dctx Φ lctx st A
+            let (st2, B') ← elabV2Type fuel env dctx Φ lctx st1 B
+            let (st3, C') ← elabV2Type fuel env dctx Φ lctx st2 C
+            let (st4, f', _) ←
+              elabV2Term fuel env dctx Φ lctx st3 f (some (.pi .explicit ['_'] C' (A'.tshift 0 1)))
+            let (st5, g', _) ←
+              elabV2Term fuel env dctx Φ lctx st4 g (some (.pi .explicit ['_'] C' (B'.tshift 0 1)))
+            .ok (st5, .pushout A' B' C' f' g')
         | .path A a0 a1 => do
             let (st1, A') ← elabV2Type fuel env dctx Φ lctx st A
             let (st2, a0', _) ← elabV2Term fuel env dctx Φ lctx st1 a0 (some A')
@@ -595,7 +611,8 @@ mutual
         | .leaf .empty | .leaf .unit | .leaf .bool | .leaf .nat | .leaf .s1 | .leaf (.u _)
         | .unOp .el _ | .unOp .list _ | .unOp .susp _ | .unOp .trunc _ | .binOp .sum _ _
         | .pi _ _ _ _ | .arrow _ _ | .sigma _ _ _ | .prod _ _
-        | .pathP _ _ _ _ | .id _ _ _ | .quot _ _ _ _ | .path _ _ _ | .eqPath _ _ | .glue _ _ _ _ =>
+        | .pathP _ _ _ _ | .id _ _ _ | .quot _ _ _ _ | .pushout _ _ _ _ _
+        | .path _ _ _ | .eqPath _ _ | .glue _ _ _ _ =>
             match expected? with
             | some exp => do
                 match ← whnf st exp with
@@ -699,6 +716,50 @@ mutual
                     .ok (st1, .unOp .quotIn a', exp)
                 | _ => .error (.expectedQuot env.mod env.decl env.span)
             | none => .error (.expectedQuot env.mod env.decl env.span)
+        | .unOp .inlP a =>
+            match expected? with
+            | some exp => do
+                match ← whnf st exp with
+                | .pushout A _ _ _ _ => do
+                    let (st1, a', _) ← elabV2Term fuel env dctx Φ lctx st a (some A)
+                    .ok (st1, .unOp .inlP a', exp)
+                | _ => .error (.expectedPushout env.mod env.decl env.span)
+            | none => .error (.expectedPushout env.mod env.decl env.span)
+        | .unOp .inrP b =>
+            match expected? with
+            | some exp => do
+                match ← whnf st exp with
+                | .pushout _ B _ _ _ => do
+                    let (st1, b', _) ← elabV2Term fuel env dctx Φ lctx st b (some B)
+                    .ok (st1, .unOp .inrP b', exp)
+                | _ => .error (.expectedPushout env.mod env.decl env.span)
+            | none => .error (.expectedPushout env.mod env.decl env.span)
+        | .glueP f? g? c r => do
+            let r' ← elabSDim env.mod env.decl env.span dctx r
+            match expected? with
+            | some exp => do
+                match ← whnf st exp with
+                | .pushout A B C f g => do
+                    let fTy := ETm.pi .explicit ['_'] C (A.tshift 0 1)
+                    let gTy := ETm.pi .explicit ['_'] C (B.tshift 0 1)
+                    let (st1, f') ←
+                      match f? with
+                      | none | some (.hole none) => .ok (st, f)
+                      | some sf => do
+                          let (s1, sf', _) ← elabV2Term fuel env dctx Φ lctx st sf (some fTy)
+                          let s2 ← env.unify dctx.length Φ lctx s1 sf' f
+                          .ok (s2, sf')
+                    let (st2, g') ←
+                      match g? with
+                      | none | some (.hole none) => .ok (st1, g)
+                      | some sg => do
+                          let (s1, sg', _) ← elabV2Term fuel env dctx Φ lctx st1 sg (some gTy)
+                          let s2 ← env.unify dctx.length Φ lctx s1 sg' g
+                          .ok (s2, sg')
+                    let (st3, c', _) ← elabV2Term fuel env dctx Φ lctx st2 c (some C)
+                    .ok (st3, .glueP f' g' c' r', exp)
+                | _ => .error (.expectedPushout env.mod env.decl env.span)
+            | none => .error (.expectedPushout env.mod env.decl env.span)
         | .quotEq a0 a1 rel r => do
             let r' ← elabSDim env.mod env.decl env.span dctx r
             match expected? with
@@ -976,6 +1037,47 @@ mutual
               | .leaf (.u la), .leaf (.u lr) => .leaf (.u (ELvl.mkLMax la lr))
               | _, _ => tA
             fin st2 (.cQuot a' x y r') resTy
+        | .cPushout a b c f g => do
+            let (st1, a', tA) ←
+              match elabV2Term fuel env dctx Φ lctx st a none with
+              | .ok (s1, x1, ty1) => do
+                  match ← whnf s1 ty1 with
+                  | .leaf (.u l1) => .ok (s1, x1, .leaf (.u l1))
+                  | _ => elabV2Term fuel env dctx Φ lctx st a expected?
+              | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+              | .error _ => elabV2Term fuel env dctx Φ lctx st a expected?
+            let (st2, b', tB) ←
+              match elabV2Term fuel env dctx Φ lctx st1 b none with
+              | .ok (s2, x2, ty2) => do
+                  match ← whnf s2 ty2 with
+                  | .leaf (.u l2) => .ok (s2, x2, .leaf (.u l2))
+                  | _ => elabV2Term fuel env dctx Φ lctx st1 b expected?
+              | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+              | .error _ => elabV2Term fuel env dctx Φ lctx st1 b expected?
+            let (st3, c', tC) ←
+              match elabV2Term fuel env dctx Φ lctx st2 c none with
+              | .ok (s3, x3, ty3) => do
+                  match ← whnf s3 ty3 with
+                  | .leaf (.u l3) => .ok (s3, x3, .leaf (.u l3))
+                  | _ => elabV2Term fuel env dctx Φ lctx st2 c expected?
+              | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+              | .error _ => elabV2Term fuel env dctx Φ lctx st2 c expected?
+            let elA := ETm.unOp .el a'
+            let elB := ETm.unOp .el b'
+            let elC := ETm.unOp .el c'
+            let (st4, f', _) ←
+              elabV2Term fuel env dctx Φ lctx st3 f (some (.pi .explicit ['_'] elC (elA.tshift 0 1)))
+            let (st5, g', _) ←
+              elabV2Term fuel env dctx Φ lctx st4 g (some (.pi .explicit ['_'] elC (elB.tshift 0 1)))
+            let tAW ← whnf st5 tA
+            let tBW ← whnf st5 tB
+            let tCW ← whnf st5 tC
+            let resTy :=
+              match tAW, tBW, tCW with
+              | .leaf (.u la), .leaf (.u lb), .leaf (.u lc) =>
+                  .leaf (.u (ELvl.mkLMax la (ELvl.mkLMax lb lc)))
+              | _, _, _ => tA
+            fin st5 (.cPushout a' b' c' f' g') resTy
         | .cGlue φ t e' b => do
             let φ' ← elabSCof env.mod env.decl env.span dctx φ
             let (st1, b', tU) ← elabV2Term fuel env dctx Φ lctx st b expected?
@@ -1222,6 +1324,26 @@ mutual
                 (some (.quot (A'.dsubst1 0 r1) x y (R'.dsubst1 0 r1)))
             fin st3 (.coeQuot i A' x y R' r1 r2 b')
               (.quot (A'.dsubst1 0 r2) x y (R'.dsubst1 0 r2))
+        | .coePushout i A B C f g r r' b => do
+            let r1 ← elabSDim env.mod env.decl env.span dctx r
+            let r2 ← elabSDim env.mod env.decl env.span dctx r'
+            let dctx1 := i :: dctx
+            let Φ1 := Φ.map (·.dshift 0 1)
+            let lctx1 := dshiftLctx lctx
+            let (st1, A') ← elabV2Type fuel env dctx1 Φ1 lctx1 st A
+            let (st2, B') ← elabV2Type fuel env dctx1 Φ1 lctx1 st1 B
+            let (st3, C') ← elabV2Type fuel env dctx1 Φ1 lctx1 st2 C
+            let (st4, f', _) ←
+              elabV2Term fuel env dctx1 Φ1 lctx1 st3 f (some (.pi .explicit ['_'] C' (A'.tshift 0 1)))
+            let (st5, g', _) ←
+              elabV2Term fuel env dctx1 Φ1 lctx1 st4 g (some (.pi .explicit ['_'] C' (B'.tshift 0 1)))
+            let (st6, b', _) ←
+              elabV2Term fuel env dctx Φ lctx st5 b
+                (some (.pushout (A'.dsubst1 0 r1) (B'.dsubst1 0 r1) (C'.dsubst1 0 r1)
+                  (f'.dsubst1 0 r1) (g'.dsubst1 0 r1)))
+            fin st6 (.coePushout i A' B' C' f' g' r1 r2 b')
+              (.pushout (A'.dsubst1 0 r2) (B'.dsubst1 0 r2) (C'.dsubst1 0 r2)
+                (f'.dsubst1 0 r2) (g'.dsubst1 0 r2))
         | .hcom A r r' φ j t b => do
             let r1 ← elabSDim env.mod env.decl env.span dctx r
             let r2 ← elabSDim env.mod env.decl env.span dctx r'
@@ -1499,6 +1621,32 @@ mutual
                   elabV2Term fuel env dctx Φ lctx st4 tr (some (eQuotSetTy A R C))
                 fin st5 (.quotRec mVar C a f' eq' tr' sc') (C.tsubst1 0 sc')
             | _ => .error (.expectedQuot env.mod env.decl env.span)
+        | .pushoutRec m? a fl b fr cp i fg sc => do
+            let (st1, sc', scTy) ← elabV2Term fuel env dctx Φ lctx st sc none
+            match ← whnf st1 scTy with
+            | .pushout A B C f g => do
+                let P := ETm.pushout A B C f g
+                let (st2, mVar, M) ←
+                  match m? with
+                  | some (mx, mE) => do
+                      let (stM, M') ← elabV2Type fuel env dctx Φ ({ name := mx, ty := P } :: lctx) st1 mE
+                      .ok (stM, mx, M')
+                  | none =>
+                      match expected? with
+                      | some exp =>
+                          let mNm := pickFreshGenName freshMotiveName lctx env.globals [env.decl]
+                          let M := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
+                          .ok (st1, mNm, M)
+                      | none => .error (.cannotInfer env.mod env.decl env.span)
+                let (st3, fl', _) ←
+                  elabV2Term fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 fl (some (eInlPSub M))
+                let (st4, fr', _) ←
+                  elabV2Term fuel env dctx Φ ({ name := b, ty := B } :: lctx) st3 fr (some (eInrPSub M))
+                let glueCtx : List LocalEntry := { name := cp, ty := C.dshift 0 1 } :: dshiftLctx lctx
+                let (st5, fg', _) ←
+                  elabV2Term fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) glueCtx st4 fg (some (eGluePSub f g M))
+                fin st5 (.pushoutRec mVar M a fl' b fr' cp i fg' sc') (M.tsubst1 0 sc')
+            | _ => .error (.expectedPushout env.mod env.decl env.span)
         -- Named structure `.field` projection (`M10.3`)
         | .proj e field => do
             -- Preserve `UNKNOWN_QUAL_NAME` for dotted chains starting with an unknown module prefix.
@@ -1822,6 +1970,14 @@ private def hasVaryingSelfCall (fn : Name) (lparams fullExp fullAll preExp preAl
           go A || (!nameEq fn x && !nameEq fn y && go R) || go b
       | .quotRec m? a f eq tr sc =>
           goMotive m? || (!nameEq fn a && go f) || go eq || go tr || go sc
+      | .pushout A B C f g | .cPushout A B C f g =>
+          go A || go B || go C || go f || go g
+      | .glueP f? g? c _ => goOpt f? || goOpt g? || go c
+      | .coePushout _ A B C f g _ _ b =>
+          go A || go B || go C || go f || go g || go b
+      | .pushoutRec m? a fl b fr cp _ fg sc =>
+          goMotive m? || (!nameEq fn a && go fl) || (!nameEq fn b && go fr) ||
+          (!nameEq fn cp && go fg) || go sc
       | .letIn x ty? eVal body => goOpt ty? || go eVal || (!nameEq fn x && go body)
       | .matchExpr sc m? brs =>
           go sc || goMotive m? || brs.any fun (p, b) => !v2PatBinds fn p && go b

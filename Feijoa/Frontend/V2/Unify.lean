@@ -139,6 +139,22 @@ mutual
           (qualifyGlobalRefs globals curMod impMods y)
           (qualifyGlobalRefs globals curMod impMods p)
           (qualifyGlobalRefs globals curMod impMods q) r s
+    | .pushout A B C f g =>
+        .pushout (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods B)
+          (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods f)
+          (qualifyGlobalRefs globals curMod impMods g)
+    | .cPushout a b c f g =>
+        .cPushout (qualifyGlobalRefs globals curMod impMods a)
+          (qualifyGlobalRefs globals curMod impMods b)
+          (qualifyGlobalRefs globals curMod impMods c)
+          (qualifyGlobalRefs globals curMod impMods f)
+          (qualifyGlobalRefs globals curMod impMods g)
+    | .glueP f g c r =>
+        .glueP (qualifyGlobalRefs globals curMod impMods f)
+          (qualifyGlobalRefs globals curMod impMods g)
+          (qualifyGlobalRefs globals curMod impMods c) r
     | .lam x A body =>
         .lam x (qualifyGlobalRefs globals curMod impMods A)
           (qualifyGlobalRefs globals curMod impMods body)
@@ -190,6 +206,13 @@ mutual
     | .coeQuot i A x y R r r' b =>
         .coeQuot i (qualifyGlobalRefs globals curMod impMods A) x y
           (qualifyGlobalRefs globals curMod impMods R) r r'
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .coePushout i A B C f g r r' b =>
+        .coePushout i (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods B)
+          (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods f)
+          (qualifyGlobalRefs globals curMod impMods g) r r'
           (qualifyGlobalRefs globals curMod impMods b)
     | .hcom A r r' φ j t b =>
         .hcom (qualifyGlobalRefs globals curMod impMods A) r r' φ j
@@ -245,6 +268,12 @@ mutual
           a (qualifyGlobalRefs globals curMod impMods f)
           (qualifyGlobalRefs globals curMod impMods eq)
           (qualifyGlobalRefs globals curMod impMods tr)
+          (qualifyGlobalRefs globals curMod impMods sc)
+    | .pushoutRec x M a fl b fr cp i fg sc =>
+        .pushoutRec x (qualifyGlobalRefs globals curMod impMods M)
+          a (qualifyGlobalRefs globals curMod impMods fl)
+          b (qualifyGlobalRefs globals curMod impMods fr)
+          cp i (qualifyGlobalRefs globals curMod impMods fg)
           (qualifyGlobalRefs globals curMod impMods sc)
     | .emeta id ds ts =>
         .emeta id ds (qualifyGlobalRefsList globals curMod impMods ts)
@@ -319,6 +348,22 @@ mutual
         (unfoldHiddenGlobalsStep unfoldOne y).bind fun y' =>
         (unfoldHiddenGlobalsStep unfoldOne p).bind fun p' =>
         (unfoldHiddenGlobalsStep unfoldOne q).map (fun q' => .quotTrunc x' y' p' q' r s)
+    | .pushout A B C f g =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne B).bind fun B' =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne f).bind fun f' =>
+        (unfoldHiddenGlobalsStep unfoldOne g).map (.pushout A' B' C' f')
+    | .cPushout a b c f g =>
+        (unfoldHiddenGlobalsStep unfoldOne a).bind fun a' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).bind fun b' =>
+        (unfoldHiddenGlobalsStep unfoldOne c).bind fun c' =>
+        (unfoldHiddenGlobalsStep unfoldOne f).bind fun f' =>
+        (unfoldHiddenGlobalsStep unfoldOne g).map (.cPushout a' b' c' f')
+    | .glueP f g c r =>
+        (unfoldHiddenGlobalsStep unfoldOne f).bind fun f' =>
+        (unfoldHiddenGlobalsStep unfoldOne g).bind fun g' =>
+        (unfoldHiddenGlobalsStep unfoldOne c).map (fun c' => .glueP f' g' c' r)
     | .lam x A body =>
         (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
         (unfoldHiddenGlobalsStep unfoldOne body).map (.lam x A')
@@ -371,6 +416,13 @@ mutual
         (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
         (unfoldHiddenGlobalsStep unfoldOne R).bind fun R' =>
         (unfoldHiddenGlobalsStep unfoldOne b).map (.coeQuot i A' x y R' r r')
+    | .coePushout i A B C f g r r' b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne B).bind fun B' =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne f).bind fun f' =>
+        (unfoldHiddenGlobalsStep unfoldOne g).bind fun g' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.coePushout i A' B' C' f' g' r r')
     | .hcom A r r' φ j t b =>
         (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
         (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
@@ -426,6 +478,12 @@ mutual
         (unfoldHiddenGlobalsStep unfoldOne eq).bind fun eq' =>
         (unfoldHiddenGlobalsStep unfoldOne tr).bind fun tr' =>
         (unfoldHiddenGlobalsStep unfoldOne sc).map (.quotRec x C' a f' eq' tr')
+    | .pushoutRec x M a fl b fr cp i fg sc =>
+        (unfoldHiddenGlobalsStep unfoldOne M).bind fun M' =>
+        (unfoldHiddenGlobalsStep unfoldOne fl).bind fun fl' =>
+        (unfoldHiddenGlobalsStep unfoldOne fr).bind fun fr' =>
+        (unfoldHiddenGlobalsStep unfoldOne fg).bind fun fg' =>
+        (unfoldHiddenGlobalsStep unfoldOne sc).map (.pushoutRec x M' a fl' b fr' cp i fg')
     | .emeta id ds ts =>
         (unfoldHiddenGlobalsList unfoldOne ts).map (.emeta id ds)
 end
@@ -501,6 +559,7 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
             | .cPathP i a a0 a1 => .ok (.pathP i (.unOp .el a) a0 a1)
             | .cId a a0 a1 => .ok (.id (.unOp .el a) a0 a1)
             | .cQuot a x y r => .ok (.quot (.unOp .el a) x y (.unOp .el r))
+            | .cPushout a b c f g => .ok (.pushout (.unOp .el a) (.unOp .el b) (.unOp .el c) f g)
             | .cGlue φ a e b => .ok (.glue φ (.unOp .el a) e (.unOp .el b))
             | .unOp .lift a => go (.unOp .el a)
             | other => .ok (.unOp .el other)
@@ -656,6 +715,24 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
                       (.papp (q0.dshift 0 1) (.var 0)))
                   go (.quotTrunc x' y' p' q' s1 s2)
               | b' => .ok (.coeQuot i A x y R r r' b')
+      | .glueP f g c r =>
+          match r with
+          | .zero => go (.unOp .inlP (.binOp .app f c))
+          | .one => go (.unOp .inrP (.binOp .app g c))
+          | _ => .ok (.glueP f g c r)
+      | .pushoutRec x M a fl b fr cp i fg sc =>
+          (go sc).bind fun
+            | .unOp .inlP u => go (fl.tsubst1 0 u)
+            | .unOp .inrP v => go (fr.tsubst1 0 v)
+            | .glueP _ _ w r => go ((fg.dsubst1 0 r).tsubst1 0 w)
+            | sc' => .ok (.pushoutRec x M a fl b fr cp i fg sc')
+      | .coePushout i A B C f g r r' b =>
+          if r == r' then go b
+          else
+            (go b).bind fun
+              | .unOp .inlP a => go (.unOp .inlP (.coe i A r r' a))
+              | .unOp .inrP b' => go (.unOp .inrP (.coe i B r r' b'))
+              | b' => .ok (.coePushout i A B C f g r r' b')
       | other => .ok other
 
 /-! ## 2. Universe-Level Unification, Lightweight Type Synthesis & Tarski Code Reification -/
@@ -774,6 +851,11 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
               | some (.leaf (.u lr)) => .ok (some (.leaf (.u (ELvl.mkLMax la lr))))
               | _ => .ok none
           | _ => .ok none
+      | .cPushout a b c _ _ => do
+          match ← goWhnf lctx a, ← goWhnf lctx b, ← goWhnf lctx c with
+          | some (.leaf (.u la)), some (.leaf (.u lb)), some (.leaf (.u lc)) =>
+              .ok (some (.leaf (.u (ELvl.mkLMax la (ELvl.mkLMax lb lc)))))
+          | _, _, _ => .ok none
       | .cGlue _ _ _ b => go lctx b
       | .binOp .app f u => do
           match ← goWhnf lctx f with
@@ -793,7 +875,8 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           | _ => .ok none
       | .emptyRec _ C sc | .boolRec _ C sc _ _ | .natRec _ C _ _ _ _ sc
       | .sumRec _ C _ _ _ _ sc | .listRec _ C _ _ _ _ _ sc | .s1Rec _ C _ _ _ sc
-      | .suspRec _ C _ _ _ _ _ sc | .truncRec _ C _ _ _ sc | .quotRec _ C _ _ _ _ sc =>
+      | .suspRec _ C _ _ _ _ _ sc | .truncRec _ C _ _ _ sc | .quotRec _ C _ _ _ _ sc
+      | .pushoutRec _ C _ _ _ _ _ _ _ sc =>
           .ok (some (C.tsubst1 0 sc))
       | .idRec _ _ C _ _ _ e => do
           match ← goWhnf lctx e with
@@ -806,6 +889,9 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           .ok (some (.id (A.dsubst1 0 r') (a0.dsubst1 0 r') (a1.dsubst1 0 r')))
       | .coeQuot _ A x y R _ r' _ =>
           .ok (some (.quot (A.dsubst1 0 r') x y (R.dsubst1 0 r')))
+      | .coePushout _ A B C f g _ r' _ =>
+          .ok (some (.pushout (A.dsubst1 0 r') (B.dsubst1 0 r') (C.dsubst1 0 r')
+            (f.dsubst1 0 r') (g.dsubst1 0 r')))
       | .hcom A _ _ _ _ _ _ | .fhcom A _ _ _ _ _ _ => .ok (some A)
       | .unglue _ _ B _ => .ok (some B)
       | .glueTm φ T e _ B _ => .ok (some (.glue φ T e B))
@@ -877,8 +963,8 @@ def applyLifts : Nat → ETm → ETm
   | k + 1, a => .unOp .lift (applyLifts k a)
 
 /-- Reify an `ETm` type expression into a level-`l` Tarski code (`U l`) when structurally possible.
-    Handles all `F1`–`F6a` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
-    `Sum`, `List`, `Susp`, `Trunc`, `Quot`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is an
+    Handles all `F1`–`F6b` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
+    `Sum`, `List`, `Susp`, `Trunc`, `Quot`, `Pushout`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is an
     unsolved level meta and `T = U j`, solves `l := succ j`; when reifying a ground base type at
     an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. -/
 def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
@@ -962,6 +1048,16 @@ def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
       | some (st1, a) =>
           match ← reifyCode fuel lparams st1 l R with
           | some (st2, r) => .ok (some (st2, .cQuot a x y r))
+          | none => .ok none
+      | none => .ok none
+  | .pushout A B C f g => do
+      match ← reifyCode fuel lparams st l A with
+      | some (st1, a) =>
+          match ← reifyCode fuel lparams st1 l B with
+          | some (st2, b) =>
+              match ← reifyCode fuel lparams st2 l C with
+              | some (st3, c) => .ok (some (st3, .cPushout a b c f g))
+              | none => .ok none
           | none => .ok none
       | none => .ok none
   | .glue φ T e B => do
@@ -1080,6 +1176,22 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
         (← invertPattern dDepth tDepth dPat tPat p)
         (← invertPattern dDepth tDepth dPat tPat q)
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat s)
+  | .pushout A B C f g => do
+      return .pushout (← invertPattern dDepth tDepth dPat tPat A)
+        (← invertPattern dDepth tDepth dPat tPat B)
+        (← invertPattern dDepth tDepth dPat tPat C)
+        (← invertPattern dDepth tDepth dPat tPat f)
+        (← invertPattern dDepth tDepth dPat tPat g)
+  | .cPushout a b c f g => do
+      return .cPushout (← invertPattern dDepth tDepth dPat tPat a)
+        (← invertPattern dDepth tDepth dPat tPat b)
+        (← invertPattern dDepth tDepth dPat tPat c)
+        (← invertPattern dDepth tDepth dPat tPat f)
+        (← invertPattern dDepth tDepth dPat tPat g)
+  | .glueP f g c r => do
+      return .glueP (← invertPattern dDepth tDepth dPat tPat f)
+        (← invertPattern dDepth tDepth dPat tPat g)
+        (← invertPattern dDepth tDepth dPat tPat c) (← invertDim dDepth dPat r)
   | .split φ t ψ u => do
       return .split (← invertCof dDepth dPat φ) (← invertPattern dDepth tDepth dPat tPat t)
         (← invertCof dDepth dPat ψ) (← invertPattern dDepth tDepth dPat tPat u)
@@ -1100,6 +1212,13 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
   | .coeQuot i A x y R r r' b => do
       return .coeQuot i (← invertPattern (dDepth + 1) tDepth dPat tPat A) x y
         (← invertPattern (dDepth + 1) (tDepth + 2) dPat tPat R)
+        (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
+  | .coePushout i A B C f g r r' b => do
+      return .coePushout i (← invertPattern (dDepth + 1) tDepth dPat tPat A)
+        (← invertPattern (dDepth + 1) tDepth dPat tPat B)
+        (← invertPattern (dDepth + 1) tDepth dPat tPat C)
+        (← invertPattern (dDepth + 1) tDepth dPat tPat f)
+        (← invertPattern (dDepth + 1) tDepth dPat tPat g)
         (← invertDim dDepth dPat r) (← invertDim dDepth dPat r') (← invertPattern dDepth tDepth dPat tPat b)
   | .hcom A r r' φ j t b => do
       return .hcom (← invertPattern dDepth tDepth dPat tPat A)
@@ -1167,6 +1286,12 @@ def invertPattern (dDepth tDepth : Nat) (dPat tPat : List Nat) : ETm → Option 
         a (← invertPattern dDepth (tDepth + 1) dPat tPat f)
         (← invertPattern dDepth tDepth dPat tPat eq)
         (← invertPattern dDepth tDepth dPat tPat tr)
+        (← invertPattern dDepth tDepth dPat tPat sc)
+  | .pushoutRec x M a fl b fr cp i fg sc => do
+      return .pushoutRec x (← invertPattern dDepth (tDepth + 1) dPat tPat M)
+        a (← invertPattern dDepth (tDepth + 1) dPat tPat fl)
+        b (← invertPattern dDepth (tDepth + 1) dPat tPat fr)
+        cp i (← invertPattern (dDepth + 1) (tDepth + 1) dPat tPat fg)
         (← invertPattern dDepth tDepth dPat tPat sc)
   | .emeta id' ds' ts' => do
       return .emeta id' (← ds'.mapM (invertDim dDepth dPat))
@@ -1437,6 +1562,19 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                       let st3 ← go d Φ lctx st2 p1 p2
                       go d Φ lctx st3 q1 q2
                     else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .pushout A1 B1 C1 f1 g1, .pushout A2 B2 C2 f2 g2
+                | .cPushout A1 B1 C1 f1 g1, .cPushout A2 B2 C2 f2 g2 => do
+                    let st1 ← go d Φ lctx st A1 A2
+                    let st2 ← go d Φ lctx st1 B1 B2
+                    let st3 ← go d Φ lctx st2 C1 C2
+                    let st4 ← go d Φ lctx st3 f1 f2
+                    go d Φ lctx st4 g1 g2
+                | .glueP f1 g1 c1 r1, .glueP f2 g2 c2 r2 =>
+                    if r1 == r2 then do
+                      let st1 ← go d Φ lctx st f1 f2
+                      let st2 ← go d Φ lctx st1 g1 g2
+                      go d Φ lctx st2 c1 c2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                 | .plam _ x, .plam _ y =>
                     let lctxD := lctx.map fun le =>
                       { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
@@ -1483,6 +1621,18 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                       let lctxDR := { name := y, ty := A1.tshift 0 1 } :: { name := x, ty := A1 } :: lctxD
                       let st2 ← go (d + 1) (Φ.map (·.dshift 0 1)) lctxDR st1 R1 R2
                       go d Φ lctx st2 b1 b2
+                    else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
+                | .coePushout _ A1 B1 C1 f1 g1 r1 r1' b1, .coePushout _ A2 B2 C2 f2 g2 r2 r2' b2 =>
+                    if r1 == r2 && r1' == r2' then do
+                      let lctxD := lctx.map fun le =>
+                        { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
+                      let ΦD := Φ.map (·.dshift 0 1)
+                      let st1 ← go (d + 1) ΦD lctxD st A1 A2
+                      let st2 ← go (d + 1) ΦD lctxD st1 B1 B2
+                      let st3 ← go (d + 1) ΦD lctxD st2 C1 C2
+                      let st4 ← go (d + 1) ΦD lctxD st3 f1 f2
+                      let st5 ← go (d + 1) ΦD lctxD st4 g1 g2
+                      go d Φ lctx st5 b1 b2
                     else .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                 | .glue φ1 T1 e1 B1, .glue φ2 T2 e2 B2
                 | .cGlue φ1 T1 e1 B1, .cGlue φ2 T2 e2 B2 =>
@@ -1668,7 +1818,7 @@ private theorem zonkStep_mono {e₁ e₂ : ETm → BudgetRes ETm} {lf₁ lf₂ :
       exact stepBind_mono (zonkStep_mono he hlf st x) (fun _ h2 =>
         stepBind_mono (zonkStep_mono he hlf st y) (fun _ h3 => h3) h2) h
   | .pathP _ x y z, _, h | .cPathP _ x y z, _, h | .id x y z, _, h
-  | .cId x y z, _, h | .quotEq x y z _, _, h | .coeQuot _ x _ _ y _ _ z, _, h
+  | .cId x y z, _, h | .quotEq x y z _, _, h | .glueP x y z _, _, h | .coeQuot _ x _ _ y _ _ z, _, h
   | .glue _ x y z, _, h | .cGlue _ x y z, _, h
   | .unglue _ x y z, _, h | .com _ x _ _ _ _ y z, _, h
   | .fhcom x _ _ _ _ y z, _, h | .hcom x _ _ _ _ y z, _, h => by
@@ -1686,15 +1836,26 @@ private theorem zonkStep_mono {e₁ e₂ : ETm → BudgetRes ETm} {lf₁ lf₂ :
           stepBind_mono (zonkStep_mono he hlf st y) (fun _ h4 =>
             stepBind_mono (zonkStep_mono he hlf st z) (fun _ h5 => h5) h4) h3) h2) h
   | .glueTm _ u w x y z, _, h
+  | .pushout u w x y z, _, h
+  | .cPushout u w x y z, _, h
   | .suspRec _ u w x _ _ y z, _, h
   | .idRec _ _ u w x y z, _, h
-  | .quotRec _ u _ w x y z, _, h => by
+  | .quotRec _ u _ w x y z, _, h
+  | .pushoutRec _ u _ w _ x _ _ y z, _, h => by
       simp only [zonkStep, bind, pure] at h ⊢
       exact stepBind_mono (zonkStep_mono he hlf st u) (fun _ h2 =>
         stepBind_mono (zonkStep_mono he hlf st w) (fun _ h3 =>
           stepBind_mono (zonkStep_mono he hlf st x) (fun _ h4 =>
             stepBind_mono (zonkStep_mono he hlf st y) (fun _ h5 =>
               stepBind_mono (zonkStep_mono he hlf st z) (fun _ h6 => h6) h5) h4) h3) h2) h
+  | .coePushout _ t1 t2 t3 t4 t5 _ _ t6, _, h => by
+      simp only [zonkStep, bind, pure] at h ⊢
+      exact stepBind_mono (zonkStep_mono he hlf st t1) (fun _ h2 =>
+        stepBind_mono (zonkStep_mono he hlf st t2) (fun _ h3 =>
+          stepBind_mono (zonkStep_mono he hlf st t3) (fun _ h4 =>
+            stepBind_mono (zonkStep_mono he hlf st t4) (fun _ h5 =>
+              stepBind_mono (zonkStep_mono he hlf st t5) (fun _ h6 =>
+                stepBind_mono (zonkStep_mono he hlf st t6) (fun _ h7 => h7) h6) h5) h4) h3) h2) h
   | .emeta id ds ts, v, h => by
       simp only [zonkStep, bind] at h ⊢
       obtain ⟨ts', hts, hrest⟩ := BudgetRes.bind_ok h
@@ -2008,6 +2169,38 @@ theorem eWhnf_mono :
                 | _ => exact h2
             | quotEq a0 a1 rel s => exact ih _ v h2
             | quotTrunc x0 y0 p0 q0 s1 s2 => exact ih _ v h2
+            | _ => exact h2
+          · rw [heq] at h; simp only [↓reduceIte] at h ⊢; exact ih b v h
+      | glueP f g c r =>
+          dsimp only at h ⊢
+          cases r with
+          | zero => exact ih _ v h
+          | one => exact ih _ v h
+          | var _ => exact h
+      | pushoutRec x M a fl b fr cp i fg sc =>
+          dsimp only at h ⊢
+          obtain ⟨sc', hsc', h2⟩ := BudgetRes.bind_ok h
+          rw [ih sc sc' hsc']; dsimp only [BudgetRes.bind]
+          cases sc' with
+          | unOp op' u =>
+              cases op' with
+              | inlP => exact ih _ v h2
+              | inrP => exact ih _ v h2
+              | _ => exact h2
+          | glueP _ _ w r => exact ih _ v h2
+          | _ => exact h2
+      | coePushout i A B C f g r r' b =>
+          dsimp only at h ⊢
+          cases heq : (r == r')
+          · rw [heq] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+            obtain ⟨b', hb', h2⟩ := BudgetRes.bind_ok h
+            rw [ih b b' hb']; dsimp only [BudgetRes.bind]
+            cases b' with
+            | unOp op' a =>
+                cases op' with
+                | inlP => exact ih _ v h2
+                | inrP => exact ih _ v h2
+                | _ => exact h2
             | _ => exact h2
           · rw [heq] at h; simp only [↓reduceIte] at h ⊢; exact ih b v h
       | _ => exact h

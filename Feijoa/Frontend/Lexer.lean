@@ -34,6 +34,7 @@ inductive TokKind where
   | kwTrunc | kwCTrunc | kwInTrunc | kwSquash | kwTruncRec | kwCoeTrunc
   | kwId | kwCId | kwIdIn | kwIdRec | kwCoeId
   | kwQuot | kwCQuot | kwQuotIn | kwQuotEq | kwQuotTrunc | kwQuotRec | kwCoeQuot
+  | kwPushout | kwCPushout | kwInlP | kwInrP | kwGlueP | kwPushoutRec | kwCoePushout
   | ident (name : Name)
   | natLit (n : Nat)
   | lparen | rparen | lbracket | rbracket | rbrace | dotLBrace | pipe
@@ -53,96 +54,180 @@ def isIdentStart (c : Char) : Bool :=
 def isIdentCont (c : Char) : Bool :=
   c.isAlphanum || c == '_'
 
-/-- Classify an identifier character list as a `V1` keyword or `.ident`. -/
+/-- Classify an identifier character list as a `V1` keyword or `.ident`.
+    Dispatches on the first character (and second character under `'c'`) so Lean's
+    kernel reducer (`FeijoaTests/Frontend.lean`) avoids compiling a 93-arm flat `List Char`
+    decision tree. -/
 def keywordOrIdent (cs : Name) : TokKind :=
   match cs with
-  | ['m', 'o', 'd', 'u', 'l', 'e'] => .kwModule
-  | ['i', 'm', 'p', 'o', 'r', 't'] => .kwImport
-  | ['d', 'e', 'f'] => .kwDef
-  | ['o', 'p', 'a', 'q', 'u', 'e'] => .kwOpaque
-  | ['t', 'h', 'e', 'o', 'r', 'e', 'm'] => .kwTheorem
-  | ['a', 'x', 'i', 'o', 'm'] => .kwAxiom
-  | ['E', 'm', 'p', 't', 'y'] => .kwEmpty
-  | ['U', 'n', 'i', 't'] => .kwUnit
-  | ['B', 'o', 'o', 'l'] => .kwBool
-  | ['N', 'a', 't'] => .kwNat
-  | ['S', 'u', 'm'] => .kwSum
-  | ['P', 'i'] => .kwPi
-  | ['S', 'i', 'g', 'm', 'a'] => .kwSigma
-  | ['P', 'a', 't', 'h', 'P'] => .kwPathP
-  | ['f', 'u', 'n'] => .kwFun
-  | ['f', 's', 't'] => .kwFst
-  | ['s', 'n', 'd'] => .kwSnd
-  | ['t', 't'] => .kwTt
-  | ['t', 'r', 'u', 'e'] => .kwTrue
-  | ['f', 'a', 'l', 's', 'e'] => .kwFalse
-  | ['z', 'e', 'r', 'o'] => .kwZero
-  | ['s', 'u', 'c', 'c'] => .kwSucc
-  | ['i', 'n', 'l'] => .kwInl
-  | ['i', 'n', 'r'] => .kwInr
-  | ['b', 'o', 'o', 'l', 'R', 'e', 'c'] => .kwBoolRec
-  | ['n', 'a', 't', 'R', 'e', 'c'] => .kwNatRec
-  | ['s', 'u', 'm', 'R', 'e', 'c'] => .kwSumRec
-  | ['e', 'm', 'p', 't', 'y', 'R', 'e', 'c'] => .kwEmptyRec
-  | ['f', 'o', 'r', 'a', 'l', 'l'] => .kwForall
-  | ['a', 'b', 'o', 'r', 't'] => .kwAbort
-  | ['s', 'p', 'l', 'i', 't'] => .kwSplit
-  | ['c', 'o', 'm'] => .kwCom
-  | ['f', 'h', 'c', 'o', 'm'] => .kwFhcom
-  | ['c', 'o', 'e'] => .kwCoe
-  | ['h', 'c', 'o', 'm'] => .kwHcom
-  | ['U'] => .kwU
-  | ['E', 'l'] => .kwEl
-  | ['l', 'i', 'f', 't'] => .kwLift
-  | ['c', 'E', 'm', 'p', 't', 'y'] => .kwCEmpty
-  | ['c', 'U', 'n', 'i', 't'] => .kwCUnit
-  | ['c', 'B', 'o', 'o', 'l'] => .kwCBool
-  | ['c', 'N', 'a', 't'] => .kwCNat
-  | ['c', 'U'] => .kwCU
-  | ['c', 'S', 'u', 'm'] => .kwCSum
-  | ['c', 'P', 'i'] => .kwCPi
-  | ['c', 'S', 'i', 'g', 'm', 'a'] => .kwCSigma
-  | ['c', 'P', 'a', 't', 'h', 'P'] => .kwCPathP
-  | ['c', 'G', 'l', 'u', 'e'] => .kwCGlue
-  | ['G', 'l', 'u', 'e'] => .kwGlue
-  | ['g', 'l', 'u', 'e'] => .kwGlueTm
-  | ['u', 'n', 'g', 'l', 'u', 'e'] => .kwUnglue
-  | ['L', 'i', 's', 't'] => .kwList
-  | ['c', 'L', 'i', 's', 't'] => .kwCList
-  | ['n', 'i', 'l'] => .kwNil
-  | ['c', 'o', 'n', 's'] => .kwCons
-  | ['l', 'i', 's', 't', 'R', 'e', 'c'] => .kwListRec
-  | ['S', '1'] => .kwS1
-  | ['c', 'S', '1'] => .kwCS1
-  | ['b', 'a', 's', 'e'] => .kwBase
-  | ['l', 'o', 'o', 'p'] => .kwLoop
-  | ['s', '1', 'R', 'e', 'c'] => .kwS1Rec
-  | ['S', 'u', 's', 'p'] => .kwSusp
-  | ['c', 'S', 'u', 's', 'p'] => .kwCSusp
-  | ['n', 'o', 'r', 't', 'h'] => .kwNorth
-  | ['s', 'o', 'u', 't', 'h'] => .kwSouth
-  | ['m', 'e', 'r', 'i', 'd'] => .kwMerid
-  | ['s', 'u', 's', 'p', 'R', 'e', 'c'] => .kwSuspRec
-  | ['c', 'o', 'e', 'S', 'u', 's', 'p'] => .kwCoeSusp
-  | ['T', 'r', 'u', 'n', 'c'] => .kwTrunc
-  | ['c', 'T', 'r', 'u', 'n', 'c'] => .kwCTrunc
-  | ['i', 'n', 'T', 'r', 'u', 'n', 'c'] => .kwInTrunc
-  | ['s', 'q', 'u', 'a', 's', 'h'] => .kwSquash
-  | ['t', 'r', 'u', 'n', 'c', 'R', 'e', 'c'] => .kwTruncRec
-  | ['c', 'o', 'e', 'T', 'r', 'u', 'n', 'c'] => .kwCoeTrunc
-  | ['I', 'd'] => .kwId
-  | ['c', 'I', 'd'] => .kwCId
-  | ['i', 'd', 'I', 'n'] => .kwIdIn
-  | ['i', 'd', 'R', 'e', 'c'] => .kwIdRec
-  | ['c', 'o', 'e', 'I', 'd'] => .kwCoeId
-  | ['Q', 'u', 'o', 't'] => .kwQuot
-  | ['c', 'Q', 'u', 'o', 't'] => .kwCQuot
-  | ['q', 'u', 'o', 't', 'I', 'n'] => .kwQuotIn
-  | ['q', 'u', 'o', 't', 'E', 'q'] => .kwQuotEq
-  | ['q', 'u', 'o', 't', 'T', 'r', 'u', 'n', 'c'] => .kwQuotTrunc
-  | ['q', 'u', 'o', 't', 'R', 'e', 'c'] => .kwQuotRec
-  | ['c', 'o', 'e', 'Q', 'u', 'o', 't'] => .kwCoeQuot
-  | _ => .ident cs
+  | [] => .ident []
+  | c :: rest =>
+    match c with
+    | 'B' => match rest with
+      | ['o', 'o', 'l'] => .kwBool
+      | _ => .ident cs
+    | 'E' => match rest with
+      | ['m', 'p', 't', 'y'] => .kwEmpty
+      | ['l'] => .kwEl
+      | _ => .ident cs
+    | 'G' => match rest with
+      | ['l', 'u', 'e'] => .kwGlue
+      | _ => .ident cs
+    | 'I' => match rest with
+      | ['d'] => .kwId
+      | _ => .ident cs
+    | 'L' => match rest with
+      | ['i', 's', 't'] => .kwList
+      | _ => .ident cs
+    | 'N' => match rest with
+      | ['a', 't'] => .kwNat
+      | _ => .ident cs
+    | 'P' => match rest with
+      | ['i'] => .kwPi
+      | ['a', 't', 'h', 'P'] => .kwPathP
+      | ['u', 's', 'h', 'o', 'u', 't'] => .kwPushout
+      | _ => .ident cs
+    | 'Q' => match rest with
+      | ['u', 'o', 't'] => .kwQuot
+      | _ => .ident cs
+    | 'S' => match rest with
+      | ['u', 'm'] => .kwSum
+      | ['i', 'g', 'm', 'a'] => .kwSigma
+      | ['1'] => .kwS1
+      | ['u', 's', 'p'] => .kwSusp
+      | _ => .ident cs
+    | 'T' => match rest with
+      | ['r', 'u', 'n', 'c'] => .kwTrunc
+      | _ => .ident cs
+    | 'U' => match rest with
+      | [] => .kwU
+      | ['n', 'i', 't'] => .kwUnit
+      | _ => .ident cs
+    | 'a' => match rest with
+      | ['x', 'i', 'o', 'm'] => .kwAxiom
+      | ['b', 'o', 'r', 't'] => .kwAbort
+      | _ => .ident cs
+    | 'b' => match rest with
+      | ['a', 's', 'e'] => .kwBase
+      | ['o', 'o', 'l', 'R', 'e', 'c'] => .kwBoolRec
+      | _ => .ident cs
+    | 'c' => match rest with
+      | [] => .ident cs
+      | c2 :: rest2 =>
+        match c2 with
+        | 'B' => match rest2 with | ['o', 'o', 'l'] => .kwCBool | _ => .ident cs
+        | 'E' => match rest2 with | ['m', 'p', 't', 'y'] => .kwCEmpty | _ => .ident cs
+        | 'G' => match rest2 with | ['l', 'u', 'e'] => .kwCGlue | _ => .ident cs
+        | 'I' => match rest2 with | ['d'] => .kwCId | _ => .ident cs
+        | 'L' => match rest2 with | ['i', 's', 't'] => .kwCList | _ => .ident cs
+        | 'N' => match rest2 with | ['a', 't'] => .kwCNat | _ => .ident cs
+        | 'P' => match rest2 with
+          | ['i'] => .kwCPi
+          | ['a', 't', 'h', 'P'] => .kwCPathP
+          | ['u', 's', 'h', 'o', 'u', 't'] => .kwCPushout
+          | _ => .ident cs
+        | 'Q' => match rest2 with | ['u', 'o', 't'] => .kwCQuot | _ => .ident cs
+        | 'S' => match rest2 with
+          | ['u', 'm'] => .kwCSum
+          | ['i', 'g', 'm', 'a'] => .kwCSigma
+          | ['1'] => .kwCS1
+          | ['u', 's', 'p'] => .kwCSusp
+          | _ => .ident cs
+        | 'T' => match rest2 with | ['r', 'u', 'n', 'c'] => .kwCTrunc | _ => .ident cs
+        | 'U' => match rest2 with
+          | [] => .kwCU
+          | ['n', 'i', 't'] => .kwCUnit
+          | _ => .ident cs
+        | 'o' => match rest2 with
+          | ['m'] => .kwCom
+          | ['e'] => .kwCoe
+          | ['n', 's'] => .kwCons
+          | ['e', 'S', 'u', 's', 'p'] => .kwCoeSusp
+          | ['e', 'T', 'r', 'u', 'n', 'c'] => .kwCoeTrunc
+          | ['e', 'I', 'd'] => .kwCoeId
+          | ['e', 'Q', 'u', 'o', 't'] => .kwCoeQuot
+          | ['e', 'P', 'u', 's', 'h', 'o', 'u', 't'] => .kwCoePushout
+          | _ => .ident cs
+        | _ => .ident cs
+    | 'd' => match rest with
+      | ['e', 'f'] => .kwDef
+      | _ => .ident cs
+    | 'e' => match rest with
+      | ['m', 'p', 't', 'y', 'R', 'e', 'c'] => .kwEmptyRec
+      | _ => .ident cs
+    | 'f' => match rest with
+      | ['u', 'n'] => .kwFun
+      | ['s', 't'] => .kwFst
+      | ['a', 'l', 's', 'e'] => .kwFalse
+      | ['o', 'r', 'a', 'l', 'l'] => .kwForall
+      | ['h', 'c', 'o', 'm'] => .kwFhcom
+      | _ => .ident cs
+    | 'g' => match rest with
+      | ['l', 'u', 'e'] => .kwGlueTm
+      | ['l', 'u', 'e', 'P'] => .kwGlueP
+      | _ => .ident cs
+    | 'h' => match rest with
+      | ['c', 'o', 'm'] => .kwHcom
+      | _ => .ident cs
+    | 'i' => match rest with
+      | ['m', 'p', 'o', 'r', 't'] => .kwImport
+      | ['n', 'l'] => .kwInl
+      | ['n', 'r'] => .kwInr
+      | ['n', 'T', 'r', 'u', 'n', 'c'] => .kwInTrunc
+      | ['d', 'I', 'n'] => .kwIdIn
+      | ['d', 'R', 'e', 'c'] => .kwIdRec
+      | ['n', 'l', 'P'] => .kwInlP
+      | ['n', 'r', 'P'] => .kwInrP
+      | _ => .ident cs
+    | 'l' => match rest with
+      | ['i', 'f', 't'] => .kwLift
+      | ['i', 's', 't', 'R', 'e', 'c'] => .kwListRec
+      | ['o', 'o', 'p'] => .kwLoop
+      | _ => .ident cs
+    | 'm' => match rest with
+      | ['o', 'd', 'u', 'l', 'e'] => .kwModule
+      | ['e', 'r', 'i', 'd'] => .kwMerid
+      | _ => .ident cs
+    | 'n' => match rest with
+      | ['a', 't', 'R', 'e', 'c'] => .kwNatRec
+      | ['i', 'l'] => .kwNil
+      | ['o', 'r', 't', 'h'] => .kwNorth
+      | _ => .ident cs
+    | 'o' => match rest with
+      | ['p', 'a', 'q', 'u', 'e'] => .kwOpaque
+      | _ => .ident cs
+    | 'p' => match rest with
+      | ['u', 's', 'h', 'o', 'u', 't', 'R', 'e', 'c'] => .kwPushoutRec
+      | _ => .ident cs
+    | 'q' => match rest with
+      | ['u', 'o', 't', 'I', 'n'] => .kwQuotIn
+      | ['u', 'o', 't', 'E', 'q'] => .kwQuotEq
+      | ['u', 'o', 't', 'T', 'r', 'u', 'n', 'c'] => .kwQuotTrunc
+      | ['u', 'o', 't', 'R', 'e', 'c'] => .kwQuotRec
+      | _ => .ident cs
+    | 's' => match rest with
+      | ['n', 'd'] => .kwSnd
+      | ['u', 'c', 'c'] => .kwSucc
+      | ['u', 'm', 'R', 'e', 'c'] => .kwSumRec
+      | ['p', 'l', 'i', 't'] => .kwSplit
+      | ['1', 'R', 'e', 'c'] => .kwS1Rec
+      | ['o', 'u', 't', 'h'] => .kwSouth
+      | ['u', 's', 'p', 'R', 'e', 'c'] => .kwSuspRec
+      | ['q', 'u', 'a', 's', 'h'] => .kwSquash
+      | _ => .ident cs
+    | 't' => match rest with
+      | ['h', 'e', 'o', 'r', 'e', 'm'] => .kwTheorem
+      | ['t'] => .kwTt
+      | ['r', 'u', 'e'] => .kwTrue
+      | ['r', 'u', 'n', 'c', 'R', 'e', 'c'] => .kwTruncRec
+      | _ => .ident cs
+    | 'u' => match rest with
+      | ['n', 'g', 'l', 'u', 'e'] => .kwUnglue
+      | _ => .ident cs
+    | 'z' => match rest with
+      | ['e', 'r', 'o'] => .kwZero
+      | _ => .ident cs
+    | _ => .ident cs
 
 /-- Decimal digit value for ASCII `'0'`..`'9'` (strictly constructive). -/
 def digitVal (c : Char) : Option Nat :=

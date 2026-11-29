@@ -562,6 +562,9 @@ private theorem collectV2AppAux_varFree {x : Name} :
   | .quot _ _ _ _, _, _, _, hC | .cQuot _ _ _ _, _, _, _, hC
   | .quotEq _ _ _ _, _, _, _, hC | .quotTrunc _ _ _ _ _ _, _, _, _, hC
   | .coeQuot _ _ _ _ _ _ _ _, _, _, _, hC | .quotRec _ _ _ _ _ _, _, _, _, hC
+  | .pushout _ _ _ _ _, _, _, _, hC | .cPushout _ _ _ _ _, _, _, _, hC
+  | .glueP _ _ _ _, _, _, _, hC | .coePushout _ _ _ _ _ _ _ _ _, _, _, _, hC
+  | .pushoutRec _ _ _ _ _ _ _ _ _, _, _, _, hC
   | .proj _ _, _, _, _, hC
   | .letIn _ _ _ _, _, _, _, hC | .matchExpr _ _ _, _, _, _, hC | .byTactics _, _, _, _, hC => by
       simp only [collectV2AppAux, Prod.mk.injEq] at hC
@@ -626,6 +629,9 @@ private theorem collectV2AppAux_dimOccurs {i : Name} :
   | .quot _ _ _ _, _, _, _, hC | .cQuot _ _ _ _, _, _, _, hC
   | .quotEq _ _ _ _, _, _, _, hC | .quotTrunc _ _ _ _ _ _, _, _, _, hC
   | .coeQuot _ _ _ _ _ _ _ _, _, _, _, hC | .quotRec _ _ _ _ _ _, _, _, _, hC
+  | .pushout _ _ _ _ _, _, _, _, hC | .cPushout _ _ _ _ _, _, _, _, hC
+  | .glueP _ _ _ _, _, _, _, hC | .coePushout _ _ _ _ _ _ _ _ _, _, _, _, hC
+  | .pushoutRec _ _ _ _ _ _ _ _ _, _, _, _, hC
   | .proj _ _, _, _, _, hC
   | .letIn _ _ _ _, _, _, _, hC | .matchExpr _ _ _, _, _, _, hC | .byTactics _, _, _, _, hC => by
       simp only [collectV2AppAux, Prod.mk.injEq] at hC
@@ -1141,6 +1147,73 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_hQ hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case pushout =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hTctx hDim hName hRec => ?_
+    exact .pushout
+      (ih_hA hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hB hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hC hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hF hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hG hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case pushoutCode =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hTctx hDim hName hRec => ?_
+    exact .pushoutCode
+      (ih_hA hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hB hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hC hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hF hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hG hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case cPushout =>
+    refine fun hA hB hC hF hG ih_hA ih_hB ih_hC ih_hF ih_hG => fun hTctx hDim hName hRec => ?_
+    exact .cPushout
+      (ih_hA hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hB hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hC hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hF hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hG hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case glueP =>
+    refine fun hF hG hC ih_hF ih_hG ih_hC => fun hTctx hDim hName hRec => ?_
+    exact .glueP
+      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (ih_hF hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hG hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hC hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case arrow =>
     refine fun hNF hA hB ih_hA ih_hB => fun hTctx hDim hName hRec => ?_
     exact .arrow
@@ -1420,6 +1493,29 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case coePushout =>
+    refine fun hA hB hC hF hG hBb ih_hA ih_hB ih_hC ih_hF ih_hG ih_hBb => fun hTctx hDim hName hRec => ?_
+    exact .coePushout
+      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+      (ih_hA hTctx
+        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
+      (ih_hB hTctx
+        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
+      (ih_hC hTctx
+        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
+      (ih_hF hTctx
+        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
+      (ih_hG hTctx
+        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
+      (ih_hBb hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case hcom =>
     refine fun hφ hA hT hB ih_hA ih_hT ih_hB => fun hTctx hDim hName hRec => ?_
     exact .hcom
@@ -1601,6 +1697,28 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_hTr hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hSc hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case pushoutRec =>
+    refine fun hM hFl hFr hFg hSc ih_hM ih_hFl ih_hFr ih_hFg ih_hSc => fun hTctx hDim hName hRec => ?_
+    exact .pushoutRec
+      (ih_hM hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hFl (by simp [ValCtx.bindVar, hTctx])
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => nameOk_bindVar_shared (fun hne => hName y (by simp [v2VarFree, nameEq_false_iff.mpr hne, hy])))
+        (recOpt_bindVar_shared hRec))
+      (ih_hFr (by simp [ValCtx.bindVar, hTctx])
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => nameOk_bindVar_shared (fun hne => hName y (by simp [v2VarFree, nameEq_false_iff.mpr hne, hy])))
+        (recOpt_bindVar_shared hRec))
+      (ih_hFg (by simp [ValCtx.bindDim, ValCtx.bindVar, hTctx])
+        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (fun y hy => nameOk_bindDim (nameOk_bindVar_shared (fun hne =>
+          hName y (by simp [v2VarFree, nameEq_false_iff.mpr hne, hy]))))
+        (recOpt_bindVar_shared hRec))
       (ih_hSc hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)

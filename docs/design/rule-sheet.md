@@ -525,7 +525,7 @@ Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR
 
 ## 8. Fragment `F6`: Set Quotients (`Quot A R`) and Homotopy Pushouts (`Pushout A B C f g`)
 
-> **Status: `F6a` (`Quot A R`, §8.1) implemented (`M10.1`–`M10.2`); `F6b` (`Pushout A B C f g`, §8.2) planned (`M10.4`).** Section 8.1 documents production rules implemented across `Feijoa/Syntax`, `Rules`, `Kernel`, `Model`, `Extract`, `Frontend`, `V2`, and `examples/v2/Quotient.fj`. Section 8.2 describes the planned design for `M10.4` (see the Phase 10 exit gate in [PLAN.md](../../PLAN.md)).
+> **Status: `F6a` (`Quot A R`, §8.1, `M10.1`–`M10.2`) and `F6b` (`Pushout A B C f g`, §8.2, `M10.4a`–`M10.4b`) implemented.** Both sections document production rules implemented across `Feijoa/Syntax`, `Rules`, `Kernel`, `Model`, `Extract`, `Frontend`, `V2`, `examples/v2/Quotient.fj`, and `examples/v2/Pushout.fj` (see the concluded Phase 10 exit gate in [PLAN.md](../../PLAN.md)).
 
 Fragment `F6` adds the two foundational colimit/quotient HITs required for Quince-scale algebra, analysis, and synthetic homotopy theory (validated in [PoC 11](../experiments/poc11-f6-quot-pushout.md)), sequenced into `F6a` (`Quot A R`) and `F6b` (`Pushout A B C f g`). Both follow the `F5`/`F5c` parameterized-HIT discipline: `hasFhcom = true`, `isDiscreteHead = false`, `isF2Skeleton = false`, dedicated coercion operators (`coeQuot`, `coePushout`), unconditional `DSub`-stable `com` decompositions, and zero dependent AST casts.
 
@@ -555,13 +555,13 @@ Fragment `F6` adds the two foundational colimit/quotient HITs required for Quinc
   - `coeQuot A R r r b ≡ b`; `coeQuot A R r r' (quotIn a) ≡ quotIn (coe A r r' a)`; `coeQuot A R r r' (quotEq a₀ a₁ rel s) ≡ quotEq (coe A r r' a₀) (coe A r r' a₁) (coe (j. R[j, coe A r j a₀, coe A r j a₁]) r r' rel) s`; `coeQuot A R t₀ t₁ (quotTrunc x y p q r s) ≡ quotTrunc x' y' p' q' r s` (pushing `coeQuot` inside `x, y, p, q`); `coeQuot` pushes structurally through `fhcom (Quot ...)`.
   - `a : U l₁`, `(x, y : El a ⊢ r : U l₂) ⟹ cQuot a r : U (lmax l₁ l₂)`, `El (cQuot a r) ≡ Quot (El a) (El r)`, `lift (cQuot a r) ≡ cQuot (lift a) (lift r)`.
 
-### 8.2 Homotopy Pushouts `Pushout A B C f g` (`F6b`, `M10.4`)
+### 8.2 Homotopy Pushouts `Pushout A B C f g` (`F6b`, `M10.4a`–`M10.4b`, implemented)
 
 - **Syntax (`Ty.pushout`, `Tm.{inlP,inrP,glueP,pushoutRec,coePushout,cPushout}`):**
   - `Ty.pushout (A B C : Ty d n) (f g : Tm d n) : Ty d n` (`f : C → A`, `g : C → B`).
   - `Tm.inlP (a : Tm d n)`, `Tm.inrP (b : Tm d n)`, `Tm.glueP (f g c : Tm d n) (r : Dim d)` (with `glueP f g c 0 ≡ inlP (app f c)` and `glueP f g c 1 ≡ inrP (app g c)`).
   - `Tm.pushoutRec (C : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (x : Tm d n)` (with `fg⟨0⟩ ≡ fl[f c]`, `fg⟨1⟩ ≡ fr[g c]`, and `fhcom` reduction matching `suspRec`).
-  - `Tm.coePushout (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n)` computing via `inlP (coe A ...)`, `inrP (coe B ...)`, Cavallo–Harper's 1-`fhcom` `coePushoutGlueReduct` on `glueP _ _ c s`, and structural push-through on `fhcom`.
+  - `Tm.coePushout (A B C : Ty (d + 1) n) (f g : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n)` (via unified `Tm.coeHit`) computing via `inlP (coe A ...)`, `inrP (coe B ...)`, Cavallo–Harper's 1-`fhcom` `coePushoutGlueReduct` on `glueP _ _ c s`, and structural push-through on `fhcom`.
   - `Tm.cPushout (a b c f g : Tm d n) : U (lmax l₁ (lmax l₂ l₃))` with `El (cPushout a b c f g) ≡ Pushout (El a) (El b) (El c) f g`.
 
 ---

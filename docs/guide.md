@@ -118,9 +118,11 @@ Declaration kinds carry strict semantic roles:
 - **Binders & arrows:** `(x y : A)` declares explicit parameters; `{A : U u}` declares implicit parameters solved by face-monotonic Miller unification. Use `@name` to pass implicit arguments explicitly. An implicit that a hypothesis's type mentions inside a definition, such as `op` in `{op : Nat -> Nat -> Nat} (h : IsU op)`, is inferred from the argument written at that definition (`h : IsU add` gives `op := add`) when comparing the two unfoldings does not determine it. If the definition is not injective in that argument (two different arguments give equal unfoldings), a later argument may ask for a different value than the one inferred, and the kernel reports a type mismatch; pass the implicit with `@` in that case.
 - **Non-dependent shorthands:** `A -> B` (`Pi (_ : A) -> B`), `A * B` (`Sigma (_ : A) * B`), `Path A a b` (`PathP (_. A) a b`), `a =[A] b` (`Path A a b`), and `a = b` (inferred `Path _ a b`).
 - **Universe polymorphism (`.{u, v}`):** Declare universe parameters on any `def`/`theorem`/`opaque`/`axiom` using `.{u, v}`. Level expressions support `0`, `1`, `u`, `succ l`, and `max l1 l2`. Level arguments are inferred automatically when constrained by context, or passed explicitly as `ua.{1}`, `Equiv.{u, v}`, `Lift.{0, 1}`.
-- **Automatic `El`/`lift`/code coercion:** `V2` automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
+- **Automatic `El`/`lift`/code coercion:** `V2` automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cSusp`, `cTrunc`, `cQuot`, `cPushout`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
 - **Local bindings:** `let x := e in body` or `let x : A := e in body` preserves sharing for non-dependent uses and expands cleanly when `x` appears in dependent types.
 - **Wildcards in `fun` and `intro`:** Unannotated and annotated lambdas accept wildcard `_` binders (`fun _ _ => <i> tt`, `fun x _ => emptyRec _ x`, `by { intro x _; ... }`), elaborated to capture-free fresh binders `_w<k>` and validated without shadowing in `Validate.lean`. `_` in expression position remains a metavariable placeholder (`emptyRec _ e`).
+- **Named structures (`structure ... extends ... where ... end`) and `.field` projections:** Declare records and inheritance hierarchies over right-nested dependent `Σ` types with zero kernel changes (see [`examples/v2/Algebra.fj`](../examples/v2/Algebra.fj)). Each `structure S ... where f1 : A1; ... end` generates `S`, constructor `S_mk`, and projections `S_<field>` (plus parent projections `S_toParent` for `extends`); postfix `e.field` resolves through unambiguous parent chains and lowers to qualified `M.S_<field>` calls.
+- **Sections (`section [Name] ... end [Name]`):** Group shared `universe u`, `variable (x : A)`, and explicit `include h` hypotheses over declarations and nested `structure`s. Each declaration receives only the section variables and universes mentioned in its signature or explicitly `include`d (transitively closed under variable types, never inspecting proofs/bodies).
 
 ### Surface `match` & structural recursion
 
@@ -158,17 +160,19 @@ A decimal numeral in term position is a `Nat` literal: `nat_pow 2 10 = 1024 := <
   - `coe (i. A) r r' b` transports `b : A[r/i]` to `A[r'/i]`.
   - `hcom A r r' [φ -> j. u] b` performs homogeneous composition in `A` from `r` to `r'` with tube `u` (matching `b` at `j = r` under `φ`).
   - `com (i. A) r r' [φ -> j. u] b` performs heterogeneous composition along line `i. A`.
-  - `fhcom A r r' [φ -> j. u] b` is the formal homogeneous filler head on discrete types and HITs (`Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`).
+  - `fhcom A r r' [φ -> j. u] b` is the formal homogeneous filler head on discrete types and HITs (`Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Id`, `Quot`, `Pushout`).
 
 ### `Glue` and computational univalence (`ua`)
 
 `Glue [φ -> (T, e)] B`, `glue [φ -> (T, e, t)] B a`, and `unglue [φ -> e] B g` turn any contractible-fiber equivalence `e : Equiv.{u, u} A B` into a universe path `ua.{u} e : Path (U u) A B` (defined in `Foundations.Prelude`) that computes directly under `coe` with propositional β-law `uaBeta.{u}`.
 
-### Higher Inductive Types (`S1`, `Susp A`, `Trunc A`)
+### Higher Inductive Types (`S1`, `Susp A`, `Trunc A`, `Quot A R`, `Pushout A B C f g`)
 
 - **Circle (`S1`):** Constructors `base`, `loop r` (with `loop 0 ≡ base`, `loop 1 ≡ base`); eliminate via `match x with | base => ... | loop i => ... end` or `s1Rec (x. C) b (i. l) x`.
 - **Suspension (`Susp A`):** Constructors `north`, `south`, `merid a r` (`merid a 0 ≡ north`, `merid a 1 ≡ south`); eliminate via `match x with | north => ... | south => ... | merid a i => ... end` or `suspRec`; transport across varying `A` uses `coeSusp`.
 - **Propositional truncation (`Trunc A`):** Constructors `inTrunc a`, `squash x y r` (`squash x y 0 ≡ x`, `squash x y 1 ≡ y`); eliminate via `match x with | inTrunc a => ... | squash => fun x0 y0 u v => ... end` or `truncRec`; transport uses `coeTrunc`.
+- **Set Quotients (`Quot A (x y. R)`):** Constructors `quotIn a`, `quotEq a0 a1 rel r` (`quotEq a0 a1 rel 0 ≡ quotIn a0`, `1 ≡ quotIn a1`), `quotTrunc x y p q r s`; eliminate via `quotRec (z. C) (a. f) eq tr q` (or `quotRec _ ...` / `by { cases q; ... }`); transport uses `coeQuot (i. A, (x y. R)) r r' q`.
+- **Homotopy Pushouts (`Pushout A B C f g`):** Constructors `inlP a`, `inrP b`, and `glueP c r` (short 2-arg form auto-filling `f, g` from the expected `Pushout` type, or explicit `glueP f g c r`; `glueP f g c 0 ≡ inlP (f c)`, `1 ≡ inrP (g c)`); eliminate via `pushoutRec (z. C) (a. fl) (b. fr) (c i. fg) x` (or `pushoutRec _ ...` / `by { cases x; ... }`); transport uses `coePushout (i. A, B, C, f, g) r r' x`.
 
 ### Swan's Identity Type (`Id A a0 a1`) with strict judgmental `J`
 
@@ -195,7 +199,7 @@ Inside any `theorem` or `opaque` body, `by { t1; t2; ... }` runs a semicolon-sep
 | `trans m` | Splits `a = c` (or `Id A a c`) into subgoals `a = m` and `m = c` |
 | `ap f` / `cong f` | Reduces `f x = f y` (or `Id B (f x) (f y)`) to `x = y` (or `Id A x y`) |
 | `split` | Splits a `Sigma` / `*` goal into two subgoals |
-| `cases x` | Case-splits `x` on `Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, or `Trunc` |
+| `cases x` | Case-splits `x` on `Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`, `Quot`, or `Pushout` |
 | `induction x` | Like `cases x`, binding inductive hypothesis `ih` on recursive branches (`Nat`, `List`) |
 | `rewrite p` / `rewrite <- p` | Rewrites occurrences of the LHS (or RHS with `<-`) of `p : a = b` (via cubical `coe`) or `p : Id A a b` (via `idRec`) |
 
@@ -224,7 +228,7 @@ For `p : a = b`, `rewrite p` abstracts the rewritten subterm into a line `i. C[p
 
 ## 6. Tour of the Unified `examples/v2/` Standard Library
 
-All 7 zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`** (zero duplicated definitions across the tree). `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
+All zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`** (zero duplicated definitions across the tree). `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
 
 - **[`lib/Foundations/Prelude.fj`](../lib/Foundations/Prelude.fj) (`Foundations.Prelude`, `56` decls):**
   - Polymorphic path algebra & connections: `refl.{u}`, `sym.{u}`, `trans.{u}`, `ap.{u, v}`, `transport.{u, v}`, `funext.{u, v}`, `coeCancel.{u}`, `conn0.{u}`, `conn1.{u}`.
@@ -241,12 +245,15 @@ All 7 zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph
 - **[`lib/Foundations/Equiv.fj`](../lib/Foundations/Equiv.fj) (`Foundations.Equiv`):** Full equivalence algebra (`equivFun`/`equivInv`/`equivSec`/`equivRet`, `pathToEquiv.{u}`, `compEquiv.{u, v, w}`, `invEquiv.{u, v}`, `uaIdEquiv.{u}`), retract closure of h-levels (`Retract.{u, v}`, `retractIsContr`/`retractIsProp`/`retractIsSet`, `equivIsContr`/`equivIsProp`/`equivIsSet`), `isPropIsContr`, `isPropIsProp`, `isPropIsSet`, `isPropIsEquiv`, `equivPath`, **Propositional Univalence** (`HProp.{u}`, `HSet.{u}`, `propUnivalence.{u}`, `hpropPath.{u}`, `hsetPath.{u}`), and certified `certCompNeg`.
 - **[`examples/v2/Hedberg.fj`](../examples/v2/Hedberg.fj) (`V2.Hedberg`):** Direct 1-`hcom` constant-endomap theorem (`isSetOfConstEndo.{u}`), `Dec.{u}`/`Discrete.{u}`, **polymorphic Hedberg's Theorem** (`hedberg.{u} : Discrete.{u} A -> isSet.{u} A`), decidable equality combinators (`decEmpty`, `decUnit`, `decBool`, `decNat`, `decSum.{u, v}`, `decProd.{u, v}`, `decList.{u}`), uniform `isSet` instances (`isSetList.{u}`, `isSetListNat`, `isSetIntHedberg`), and certified native C `certDecEqNat` / `certDecEqListNat`.
 - **[`examples/v2/Hopf.fj`](../examples/v2/Hopf.fj) (`V2.Hopf`):** Cartesian cubical circle multiplication `mulS1 : S1 -> S1 -> S1` & `rotEquiv : S1 -> Equiv.{0, 0} S1 S1`, the **Hopf fibration `Hopf : Susp S1 -> U 0`** (`S¹ → TotalHopf → S²`) via `ua.{0}`, meridian transport (`hopfTransportMerid`), clutching monodromy around `surfMerid`, internal zero-assumption proofs of **`π₂(S²) ≠ 0` (`surfMerid_ne_refl`)** and **non-triviality of `Hopf` (`hopf_not_const`)**, and certified `certHopfWinding` (`+1`).
+- **[`examples/v2/Quotient.fj`](../examples/v2/Quotient.fj) (`V2.Quotient`):** Set Quotients (`isSetQuot`, `quotRecSet`, `quotIndProp`, `quotMap`), `ParityQuot ≃ Bool`, quotient integers `ℤ := (Nat * Nat)/~` with abelian group laws, `zQuotEquivInt`, effectiveness `zQuot_effective`, and certified native C `certQuotParity`/`certZQuotDiff`.
+- **[`examples/v2/Algebra.fj`](../examples/v2/Algebra.fj) (`V2.Algebra`):** Named `structure`/`extends`/`.field` hierarchies (`IsPreorder → IsPoset → IsLattice`, `IsSemigroup → IsMonoid → IsGroup → IsAbGroup → IsRing`, data-carrying `Poset`/`Magma`, distinct `natAddMonoid`/`natMulMonoid` on `Nat`) and certified native C `certMonoidPow`/`certMonoidMul`.
+- **[`examples/v2/Pushout.fj`](../examples/v2/Pushout.fj) (`V2.Pushouts`):** Homotopy Pushouts (`Join`, `Wedge`, `Cofib`, `S³ := Join S¹ S¹`), `Pushout A B Empty ≃ Sum A B`, universe-polymorphic `Susp A ≃ Pushout Unit Unit A`, `Pushout Unit Unit Bool ≃ S¹`, `coePushout` transport along `uaNeg`, and certified native C `certPushoutBit`.
 
 ---
 
 ## 7. Verified Program Extraction (`feijoa extract`)
 
-`feijoa extract` checks your `.fj` program, statically residualizes all cubical operations (`com`, `coe`, `fhcom`, `Glue`, `ua`, `S1`, `Susp`, `Trunc`, `Id`/`J`, monomorphized polymorphic helpers), erases `PathP`/`Id` proof fields, and emits either `--verify` Lean code or a zero-import standalone Lean/C executable.
+`feijoa extract` checks your `.fj` program, statically residualizes all cubical operations (`com`, `coe`, `fhcom`, `Glue`, `ua`, `S1`, `Susp`, `Trunc`, `Id`/`J`, `Quot`, `Pushout`, monomorphized polymorphic helpers), erases `PathP`/`Id` proof fields, and emits either `--verify` Lean code or a zero-import standalone Lean/C executable.
 
 ### Exportability rules
 

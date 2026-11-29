@@ -554,6 +554,33 @@ mutual
         BindingPreserved rec? d2 d1 t2 t1 p p' →
         BindingPreserved rec? d2 d1 t2 t1 q q' →
         BindingPreserved rec? d2 d1 t2 t1 (.quotTrunc x y p q r s) (.quotTrunc x' y' p' q' r s)
+    | pushout {rec? d2 d1 t2 t1 A B C f g A' B' C' f' g'} :
+        BindingPreserved rec? d2 d1 t2 t1 A A' →
+        BindingPreserved rec? d2 d1 t2 t1 B B' →
+        BindingPreserved rec? d2 d1 t2 t1 C C' →
+        BindingPreserved rec? d2 d1 t2 t1 f f' →
+        BindingPreserved rec? d2 d1 t2 t1 g g' →
+        BindingPreserved rec? d2 d1 t2 t1 (.pushout A B C f g) (.pushout A' B' C' f' g')
+    | pushoutCode {rec? d2 d1 t2 t1 A B C f g a b c f' g'} :
+        BindingPreserved rec? d2 d1 t2 t1 A a →
+        BindingPreserved rec? d2 d1 t2 t1 B b →
+        BindingPreserved rec? d2 d1 t2 t1 C c →
+        BindingPreserved rec? d2 d1 t2 t1 f f' →
+        BindingPreserved rec? d2 d1 t2 t1 g g' →
+        BindingPreserved rec? d2 d1 t2 t1 (.pushout A B C f g) (.cPushout a b c f' g')
+    | cPushout {rec? d2 d1 t2 t1 a b c f g a' b' c' f' g'} :
+        BindingPreserved rec? d2 d1 t2 t1 a a' →
+        BindingPreserved rec? d2 d1 t2 t1 b b' →
+        BindingPreserved rec? d2 d1 t2 t1 c c' →
+        BindingPreserved rec? d2 d1 t2 t1 f f' →
+        BindingPreserved rec? d2 d1 t2 t1 g g' →
+        BindingPreserved rec? d2 d1 t2 t1 (.cPushout a b c f g) (.cPushout a' b' c' f' g')
+    | glueP {rec? d2 d1 t2 t1 f? g? c r f' g' c'} :
+        DimAligned d2 d1 r →
+        OptBindingPreserved rec? d2 d1 t2 t1 f? f' →
+        OptBindingPreserved rec? d2 d1 t2 t1 g? g' →
+        BindingPreserved rec? d2 d1 t2 t1 c c' →
+        BindingPreserved rec? d2 d1 t2 t1 (.glueP f? g? c r) (.glueP f' g' c' r)
     -- One-sided `V1` binders: the body is checked under `(x, .v1Only) :: t1` / `(i, .v1Only) :: d1`
     | arrow {rec? d2 d1 t2 t1 A B x A' B'} :
         BindingPreserved rec? d2 d1 t2 t1 A A' →
@@ -674,6 +701,15 @@ mutual
           ((y, .shared (t2.length + 1)) :: (x, .shared t2.length) :: t1) R R' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
         BindingPreserved rec? d2 d1 t2 t1 (.coeQuot i A x y R r r' b) (.coeQuot i A' x y R' r r' b')
+    | coePushout {rec? d2 d1 t2 t1 i A B C f g r r' b A' B' C' f' g' b'} :
+        DimAligned d2 d1 r → DimAligned d2 d1 r' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 A A' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 B B' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 C C' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 f f' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1) t2 t1 g g' →
+        BindingPreserved rec? d2 d1 t2 t1 b b' →
+        BindingPreserved rec? d2 d1 t2 t1 (.coePushout i A B C f g r r' b) (.coePushout i A' B' C' f' g' r r' b')
     | hcom {rec? d2 d1 t2 t1 A r r' φ φ' j t b A' t' b'} :
         DimAligned d2 d1 r → DimAligned d2 d1 r' → CofBindingPreserved d2 d1 φ φ' →
         BindingPreserved rec? d2 d1 t2 t1 A A' →
@@ -749,6 +785,15 @@ mutual
         BindingPreserved rec? d2 d1 t2 t1 tr tr' →
         BindingPreserved rec? d2 d1 t2 t1 sc sc' →
         BindingPreserved rec? d2 d1 t2 t1 (.quotRec m? a f eq tr sc) (.quotRec x C' a f' eq' tr' sc')
+    | pushoutRec {rec? d2 d1 t2 t1 m? a fl b fr c i fg sc x M' fl' fr' fg' sc'} :
+        MotiveBindingPreserved rec? d2 d1 t2 t1 m? x M' →
+        BindingPreserved rec? d2 d1 ((a, .binder t2.length) :: t2) ((a, .shared t2.length) :: t1) fl fl' →
+        BindingPreserved rec? d2 d1 ((b, .binder t2.length) :: t2) ((b, .shared t2.length) :: t1) fr fr' →
+        BindingPreserved rec? ((i, d2.length) :: d2) ((i, .shared d2.length) :: d1)
+          ((c, .binder t2.length) :: t2) ((c, .shared t2.length) :: t1) fg fg' →
+        BindingPreserved rec? d2 d1 t2 t1 sc sc' →
+        BindingPreserved rec? d2 d1 t2 t1 (.pushoutRec m? a fl b fr c i fg sc)
+          (.pushoutRec x M' a fl' b fr' c i fg' sc')
     | proj {rec? d2 d1 t2 t1 e field env curMod impMods sMod sName chain recv v1} :
         resolveStructField env curMod impMods sMod sName field = .ok chain →
         ProjChainMatches env curMod impMods chain recv v1 →

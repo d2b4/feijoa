@@ -456,6 +456,12 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "NOT_QUOT",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"expected a set quotient type (Quot) during V2 elaboration of '{dStr}'" }
+  | .expectedPushout mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .elab, code := "NOT_PUSHOUT",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"expected a homotopy pushout type (Pushout) during V2 elaboration of '{dStr}'" }
   | .expectedStruct mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

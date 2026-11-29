@@ -3775,4 +3775,226 @@ private def m103sOrderSrc : String :=
 #guard match parseV2Chars "module BadSec11\nsection\nuniverse u\ninclude u\ntheorem t.{u} (A : U u) : A = A := <i> A\nend\n".toList with
   | .error (.duplicateLevelParam _ nm) => nm == "u".toList | _ => false
 
+/-! ## 54. Fragment `F6b` Homotopy Pushouts (`Pushout A B C f g`) & Adversarial Validation (`M10.4b`) -/
+
+private def m104bPushoutSrc : String :=
+  "module M104bPushout\n\
+   def PushoutTy.{u, v, w} (A : U u) (B : U v) (C : U w) (f : C -> A) (g : C -> B) : U (max u (max v w)) :=\n\
+     Pushout A B C f g\n\
+   def SuspP.{u} (A : U u) : U u := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)\n\
+   def gShort (b : Bool) : Path (SuspP.{0} Bool) (inlP tt) (inrP tt) := <i> glueP b i\n\
+   def gExplicit (b : Bool) : Path (SuspP.{0} Bool) (inlP tt) (inrP tt) :=\n\
+     <i> glueP (fun _ => tt) (fun _ => tt) b i\n\
+   def gWild (b : Bool) : Path (SuspP.{0} Bool) (inlP tt) (inrP tt) := <i> glueP _ _ b i\n\
+   theorem gFormsEq (b : Bool) : gShort b = gExplicit b := <i> gShort b\n\
+   def toS1 (x : SuspP.{0} Bool) : S1 :=\n\
+     pushoutRec _ (_. base) (_. base)\n\
+       (b i. (boolRec (_. Path S1 base base) b (<j> loop j) (<j> base)) @ i) x\n\
+   theorem toS1_inl : toS1 (inlP tt) = base := <i> base\n\
+   theorem toS1_glue_t : (<i> toS1 ((gShort true) @ i)) = (<i> loop i) := <j> <i> loop i\n\
+   def toUnit (x : SuspP.{0} Bool) : Unit := pushoutRec _ (_. tt) (_. tt) (_ _. tt) x\n\
+   theorem toUnit_tac (x : SuspP.{0} Bool) : toUnit x = tt := by { cases x; rfl; rfl; rfl }\n\
+   def coeP (x : SuspP.{0} Bool) : SuspP.{0} Bool :=\n\
+     coePushout (_. Unit, Unit, Bool, fun _ => tt, fun _ => tt) 0 1 x\n\
+   theorem coeP_refl (x : SuspP.{0} Bool) :\n\
+     coePushout (_. Unit, Unit, Bool, fun _ => tt, fun _ => tt) 0 0 x = x := <i> x\n"
+
+-- 54a. Positive V2 check + `--emit-v1` → `--v1-strict` + strict hint-cache round-trip
+#guard match checkV2Files (fun m => if m == "M104bPushout" then some m104bPushoutSrc else none) "M104bPushout" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      (match rep.v1Report.modules with
+       | [sm] =>
+           let v1Ok := match checkFiles (fun m => if m == "M104bPushout" then some (prettySModule sm) else none) "M104bPushout" 128 with
+             | .ok _ => true | .error _ => false
+           let hintOk := match checkV2FilesWithHintsStrict
+               (fun m => if m == "M104bPushout" then some m104bPushoutSrc else none)
+               (fun m => if m == ["M104bPushout".toList] then some sm else none)
+               "M104bPushout" 128 with
+             | .ok _ => true | .error _ => false
+           v1Ok && hintOk
+       | _ => false)
+  | .error _ => false
+
+-- 54b. Negative `V2` Pushout diagnostics (`NOT_PUSHOUT`, `PATH_BOUNDARY_MISMATCH`)
+#guard match checkV2Files (fun m => if m == "BadP1" then some
+    "module BadP1\ndef bad : Nat := inlP zero\n" else none) "BadP1" 64 with
+  | .error (.elabErr (.expectedPushout _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadP2" then some
+    "module BadP2\ndef bad : Nat := inrP zero\n" else none) "BadP2" 64 with
+  | .error (.elabErr (.expectedPushout _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadP3" then some
+    "module BadP3\ndef bad : Nat := glueP zero 0\n" else none) "BadP3" 64 with
+  | .error (.elabErr (.expectedPushout _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadP4" then some
+    "module BadP4\ndef bad (n : Nat) : Nat := pushoutRec (_. Nat) (a. a) (b. b) (_ _. zero) n\n" else none) "BadP4" 64 with
+  | .error (.elabErr (.expectedPushout _ _ _)) => true
+  | _ => false
+
+#guard match checkV2Files (fun m => if m == "BadP5" then some
+    "module BadP5\ndef bad : Path (Pushout Bool Bool Unit (fun _ => true) (fun _ => false)) (inlP true) (inrP true) := <i> glueP tt i\n"
+    else none) "BadP5" 64 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
+  | _ => false
+
+-- 54c. Adversarial kernel-valid `Validate.lean` bypass pairs for `Pushout` (`F6b`)
+
+-- 54c.1 Swapped span maps `f` / `g` in `Pushout` statement tampering
+private def advPushoutSwapSpanV2 : V2Module := mustParseV2
+  "module AdvPSwapSpan\n\
+   def P : U 0 := Pushout Bool Bool Unit (fun _ => true) (fun _ => false)\n\
+   theorem t : Path P (inlP true) (inrP false) := <i> glueP tt i\n"
+private def advPushoutSwapSpanV1 : SModule := mustParseV1
+  "module AdvPSwapSpan\n\
+   def P : U 0 := cPushout (cBool 0) (cBool 0) (cUnit 0) (fun (_w0 : Unit) => false) (fun (_w0 : Unit) => true)\n\
+   theorem t : PathP (_. El P) (inlP false) (inrP true) :=\n\
+     <i> glueP (fun (_w0 : Unit) => false) (fun (_w0 : Unit) => true) tt i\n"
+#guard v1ChecksOk advPushoutSwapSpanV1
+#guard hygVerdict advPushoutSwapSpanV2 advPushoutSwapSpanV1 == 1
+
+-- 54c.2 Tampered `cPushout` swapping `f` and `g` in `def` body
+private def advCPushoutSwapV2 : V2Module := mustParseV2
+  "module AdvCPSwap\n\
+   def P : U 0 := cPushout (cBool 0) (cBool 0) (cUnit 0) (fun (u : Unit) => true) (fun (u : Unit) => false)\n"
+private def advCPushoutSwapV1 : SModule := mustParseV1
+  "module AdvCPSwap\n\
+   def P : U 0 := cPushout (cBool 0) (cBool 0) (cUnit 0) (fun (u : Unit) => false) (fun (u : Unit) => true)\n"
+#guard v1ChecksOk advCPushoutSwapV1
+#guard hygVerdict advCPushoutSwapV2 advCPushoutSwapV1 == 1
+
+-- 54c.3 Tampered `inlP a` swapped to `inrP a` in `def` body
+private def advInlSwapV2 : V2Module := mustParseV2
+  "module AdvInlSwap\n\
+   def P : U 0 := Pushout Nat Nat Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)\n\
+   def f (n : Nat) : P := inlP n\n"
+private def advInlSwapV1 : SModule := mustParseV1
+  "module AdvInlSwap\n\
+   def P : U 0 := cPushout (cNat 0) (cNat 0) (cEmpty 0) (fun (e : Empty) => emptyRec (_. Nat) e) (fun (e : Empty) => emptyRec (_. Nat) e)\n\
+   def f : Pi (n : Nat) -> El P := fun (n : Nat) => inrP n\n"
+#guard v1ChecksOk advInlSwapV1
+#guard hygVerdict advInlSwapV2 advInlSwapV1 == 1
+
+-- 54c.4 Tampered explicit 4-arg `glueP f g c i` where `c` is swapped (`true` vs `false`)
+private def advGlueExpSwapV2 : V2Module := mustParseV2
+  "module AdvGlueExpSwap\n\
+   def c1 : Bool -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := Pushout Unit Unit Bool c1 c1\n\
+   def p : Path P (inlP tt) (inrP tt) := <i> glueP c1 c1 true i\n"
+private def advGlueExpSwapV1 : SModule := mustParseV1
+  "module AdvGlueExpSwap\n\
+   def c1 : Pi (_ : Bool) -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) c1 c1\n\
+   def p : PathP (_. El P) (inlP tt) (inrP tt) := <i> glueP c1 c1 false i\n"
+#guard v1ChecksOk advGlueExpSwapV1
+#guard hygVerdict advGlueExpSwapV2 advGlueExpSwapV1 == 1
+
+-- 54c.5 Tampered short 2-arg `glueP c i` where `c` is swapped (`true` vs `false`)
+private def advGlueShortSwapV2 : V2Module := mustParseV2
+  "module AdvGlueShortSwap\n\
+   def c1 : Bool -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := Pushout Unit Unit Bool c1 c1\n\
+   def p : Path P (inlP tt) (inrP tt) := <i> glueP true i\n"
+private def advGlueShortSwapV1 : SModule := mustParseV1
+  "module AdvGlueShortSwap\n\
+   def c1 : Pi (_ : Bool) -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) c1 c1\n\
+   def p : PathP (_. El P) (inlP tt) (inrP tt) := <i> glueP c1 c1 false i\n"
+#guard v1ChecksOk advGlueShortSwapV1
+#guard hygVerdict advGlueShortSwapV2 advGlueShortSwapV1 == 1
+
+-- 54c.6 Tampered `pushoutRec` swapping `fl` and `fr` branches
+private def advPushoutRecBranchSwapV2 : V2Module := mustParseV2
+  "module AdvPRecSwap\n\
+   def c1 : Bool -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := Pushout Unit Unit Bool c1 c1\n\
+   def f (x : P) : Bool := pushoutRec (_. Bool) (a. true) (b. true) (c i. true) x\n"
+private def advPushoutRecBranchSwapV1 : SModule := mustParseV1
+  "module AdvPRecSwap\n\
+   def c1 : Pi (_ : Bool) -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) c1 c1\n\
+   def f : Pi (x : El P) -> Bool := fun (x : El P) => pushoutRec (_. Bool) (a. false) (b. false) (c i. false) x\n"
+#guard v1ChecksOk advPushoutRecBranchSwapV1
+#guard hygVerdict advPushoutRecBranchSwapV2 advPushoutRecBranchSwapV1 == 1
+
+-- 54c.7 Tampered `pushoutRec` glue branch binder name (`c` -> `d`)
+private def advPushoutRecBinderV2 : V2Module := mustParseV2
+  "module AdvPRecBind\n\
+   def c1 : Bool -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := Pushout Unit Unit Bool c1 c1\n\
+   def f (x : P) : Unit := pushoutRec (_. Unit) (a. tt) (b. tt) (c i. tt) x\n"
+private def advPushoutRecBinderV1 : SModule := mustParseV1
+  "module AdvPRecBind\n\
+   def c1 : Pi (_ : Bool) -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) c1 c1\n\
+   def f : Pi (x : El P) -> Unit := fun (x : El P) => pushoutRec (_. Unit) (a. tt) (b. tt) (d i. tt) x\n"
+#guard v1ChecksOk advPushoutRecBinderV1
+#guard hygVerdict advPushoutRecBinderV2 advPushoutRecBinderV1 == 1
+
+-- 54c.8 Tampered `coePushout` swapping `r` and `r'` (`0 1` -> `1 0`)
+private def advCoePushoutDirV2 : V2Module := mustParseV2
+  "module AdvCoePDir\n\
+   def c1 : Bool -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := Pushout Unit Unit Bool c1 c1\n\
+   def f (x : P) : P := coePushout (i. Unit, Unit, Bool, c1, c1) 0 1 x\n"
+private def advCoePushoutDirV1 : SModule := mustParseV1
+  "module AdvCoePDir\n\
+   def c1 : Pi (_ : Bool) -> Unit := fun (b : Bool) => tt\n\
+   def P : U 0 := cPushout (cUnit 0) (cUnit 0) (cBool 0) c1 c1\n\
+   def f : Pi (x : El P) -> El P := fun (x : El P) => coePushout (i. Unit, Unit, Bool, c1, c1) 1 0 x\n"
+#guard v1ChecksOk advCoePushoutDirV1
+#guard hygVerdict advCoePushoutDirV2 advCoePushoutDirV1 == 1
+
+-- 54c.9 Adversarial zeta-`let` capture under `pushoutRec` binder `(a. ...)` (100% kernel-valid!)
+-- With span `fun _ => a`, captured `(a. a)` still satisfies both glue boundaries (`a ≡ a`) while
+-- silently miscompiling `f 5 (inlP 0)` from `5` to `0` if `Validate.lean` did not block `v`.
+private def advPushoutRecLetCapV2 : V2Module := mustParseV2
+  "module AdvPRecLetCap\n\
+   def f (a : Nat) (x : Pushout Nat Nat Unit (fun (_ : Unit) => a) (fun (_ : Unit) => a)) : Nat :=\n\
+     let v := a in pushoutRec (_. Nat) (a. v) (b. v) (c i. v) x\n"
+private def advPushoutRecLetCapV1 : SModule := mustParseV1
+  "module AdvPRecLetCap\n\
+   def f : Pi (a : Nat) -> Pi (x : Pushout Nat Nat Unit (fun (_ : Unit) => a) (fun (_ : Unit) => a)) -> Nat :=\n\
+     fun (a : Nat) => fun (x : Pushout Nat Nat Unit (fun (_ : Unit) => a) (fun (_ : Unit) => a)) =>\n\
+       pushoutRec (_. Nat) (a. a) (b. a) (c i. a) x\n"
+#guard v1ChecksOk advPushoutRecLetCapV1
+#guard hygVerdict advPushoutRecLetCapV2 advPushoutRecLetCapV1 == 1
+#guard match hygFile "AdvPRecLetCapE"
+    "module AdvPRecLetCapE\n\
+     def f (a : Nat) (x : Pushout Nat Nat Unit (fun (_ : Unit) => a) (fun (_ : Unit) => a)) : Nat :=\n\
+       let v := a in pushoutRec (_. Nat) (a. v) (b. v) (c i. v) x\n" with
+  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | _ => false
+
+-- 54c.10 Adversarial zeta-`let` capture under `coePushout` dimension binder `(i. ...)` (100% kernel-valid!)
+private def advCoePushoutLetCapV2 : V2Module := mustParseV2
+  "module AdvCoePLetCap\n\
+   def f (p : Path (U 0) Nat Nat) (x : Pushout Nat Nat Empty (fun (e : Empty) => emptyRec (_. Nat) e) (fun (e : Empty) => emptyRec (_. Nat) e)) :\n\
+       Path (Pushout (p @ 0) (p @ 0) Empty (fun (e : Empty) => emptyRec (_. El (p @ 0)) e) (fun (e : Empty) => emptyRec (_. El (p @ 0)) e)) x x :=\n\
+     <i> let T := p @ i in\n\
+       coePushout (i. El T, El T, Empty, fun (e : Empty) => emptyRec (_. El T) e, fun (e : Empty) => emptyRec (_. El T) e) 0 0 x\n"
+private def advCoePushoutLetCapV1 : SModule := mustParseV1
+  "module AdvCoePLetCap\n\
+   def f : Pi (p : PathP (_. U 0) (cNat 0) (cNat 0)) ->\n\
+     Pi (x : Pushout Nat Nat Empty (fun (e : Empty) => emptyRec (_. Nat) e) (fun (e : Empty) => emptyRec (_. Nat) e)) ->\n\
+     PathP (_. Pushout (El (p @ 0)) (El (p @ 0)) Empty (fun (e : Empty) => emptyRec (_. El (p @ 0)) e) (fun (e : Empty) => emptyRec (_. El (p @ 0)) e)) x x :=\n\
+     fun (p : PathP (_. U 0) (cNat 0) (cNat 0)) =>\n\
+     fun (x : Pushout Nat Nat Empty (fun (e : Empty) => emptyRec (_. Nat) e) (fun (e : Empty) => emptyRec (_. Nat) e)) =>\n\
+       <i> coePushout (i. El (p @ i), El (p @ i), Empty, fun (e : Empty) => emptyRec (_. El (p @ i)) e, fun (e : Empty) => emptyRec (_. El (p @ i)) e) 0 0 x\n"
+#guard v1ChecksOk advCoePushoutLetCapV1
+#guard hygVerdict advCoePushoutLetCapV2 advCoePushoutLetCapV1 == 1
+#guard match hygFile "AdvCoePLetCapE"
+    "module AdvCoePLetCapE\n\
+     def f (p : Path (U 0) Nat Nat) (x : Pushout Nat Nat Empty (fun (e : Empty) => emptyRec (_. Nat) e) (fun (e : Empty) => emptyRec (_. Nat) e)) :\n\
+         Path (Pushout (p @ 0) (p @ 0) Empty (fun (e : Empty) => emptyRec (_. El (p @ 0)) e) (fun (e : Empty) => emptyRec (_. El (p @ 0)) e)) x x :=\n\
+       <i> let T := p @ i in\n\
+         coePushout (i. El T, El T, Empty, fun (e : Empty) => emptyRec (_. El T) e, fun (e : Empty) => emptyRec (_. El T) e) 0 0 x\n" with
+  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | _ => false
+
 end Feijoa.V2.Tests
