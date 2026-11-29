@@ -409,12 +409,19 @@ def renderGoalMarkdown (g : DisplayGoal) : String :=
   let body := String.intercalate "\n" (dimsLine ++ facesLine ++ localLines ++ targetLine)
   s!"**Goal `{label}` in `{qname}`**\n```feijoa\n{body}\n```"
 
+private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModName :=
+  match impSpecs.find? (fun s => match s.alias? with | some al => modNameEq al m | none => false) with
+  | some s => s.mod
+  | none => m
+
 def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))
-    (impMods : List ModName) (qual? : Option String) (nm : String) : Option DeclEntry :=
+    (impMods : List ModName) (qual? : Option String) (nm : String)
+    (impSpecs : List V2ImportSpec := []) : Option DeclEntry :=
   match qual? with
   | some qm =>
       match parseModNameString qm with
-      | some m =>
+      | some mRaw =>
+          let m := resolveLspAlias impSpecs mRaw
           match workspaceDecls.find? (fun p => modNameEq p.1 m) with
           | some (_, es) => es.find? (fun e => e.name == nm)
           | none =>
@@ -424,10 +431,14 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
       match localDecls.find? (fun e => e.name == nm) with
       | some e => some e
       | none =>
+          let nmChars := nm.toList
           let impEntries := impMods.foldl (fun acc im =>
-            match workspaceDecls.find? (fun p => modNameEq p.1 im) with
-            | some (_, es) => acc ++ es
-            | none => acc) []
+            let allowed := impSpecs.isEmpty || allowsImportName impSpecs im nmChars
+            if allowed then
+              match workspaceDecls.find? (fun p => modNameEq p.1 im) with
+              | some (_, es) => acc ++ es
+              | none => acc
+            else acc) []
           impEntries.find? (fun e => e.name == nm)
 
 def computeDocumentSymbols (decls : List DeclEntry) : JsonVal :=
@@ -450,12 +461,12 @@ def computeDocumentSymbols (decls : List DeclEntry) : JsonVal :=
 
 def computeDefinition (src : String) (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
-    (pos : LspPos) : JsonVal :=
+    (pos : LspPos) (impSpecs : List V2ImportSpec := []) : JsonVal :=
   match tokenAtPosition src pos with
   | none => .null
   | some tok =>
       let (qual?, nm) := splitQualToken tok
-      match lookupDeclEntry localDecls workspaceDecls impMods qual? nm with
+      match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
       | some e =>
           let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.span e.name.length }
           loc.toJson
@@ -487,7 +498,7 @@ def goalsForPosition (localDecls : List DeclEntry) (goals : List DisplayGoal)
 
 def computeHover (src : String) (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
-    (goals : List DisplayGoal) (pos : LspPos) : JsonVal :=
+    (goals : List DisplayGoal) (pos : LspPos) (impSpecs : List V2ImportSpec := []) : JsonVal :=
   let tok? := tokenAtPosition src pos
   let posGoals := goalsForPosition localDecls goals pos tok?
   let mkHover (md : String) : JsonVal :=
@@ -500,7 +511,7 @@ def computeHover (src : String) (localDecls : List DeclEntry)
     match tok? with
     | some tok =>
         let (qual?, nm) := splitQualToken tok
-        match lookupDeclEntry localDecls workspaceDecls impMods qual? nm with
+        match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
         | some e => mkHover (renderDeclHeader e)
         | none =>
             if !posGoals.isEmpty then
@@ -566,7 +577,7 @@ private def keywordCompletions : List LspCompletionItem :=
 
 def computeCompletion (src : String) (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
-    (pos : LspPos) : JsonVal :=
+    (pos : LspPos) (impSpecs : List V2ImportSpec := []) : JsonVal :=
   let declItems (es : List DeclEntry) : List LspCompletionItem :=
     es.map fun e =>
       { label := e.name
@@ -574,7 +585,11 @@ def computeCompletion (src : String) (localDecls : List DeclEntry)
         detail := s!"{modNameToString e.mod}.{e.name} : {e.typeText}" }
   let impItems := impMods.foldl (fun acc im =>
     match workspaceDecls.find? (fun p => modNameEq p.1 im) with
-    | some (_, es) => acc ++ declItems es
+    | some (_, es) =>
+        let visible :=
+          if impSpecs.isEmpty then es
+          else es.filter fun e => allowsImportName impSpecs im e.name.toList
+        acc ++ declItems visible
     | none => acc) []
   let base :=
     if isLikelyInByBlock src pos then

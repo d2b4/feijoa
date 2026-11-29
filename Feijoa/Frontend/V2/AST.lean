@@ -186,12 +186,52 @@ structure V2Decl where
   structMeta? : Option V2StructMeta := none
   deriving Repr
 
+/-- Unqualified-name visibility filter on a `V2` `import` clause (`Phase 11.4`). -/
+inductive V2ImportFilter where
+  /-- Plain `import Mod`: exposes all declarations of `Mod` unqualified. -/
+  | all
+  /-- Selective `import Mod (a, b)`: exposes only the listed names unqualified. -/
+  | only (names : List Name)
+  /-- Excluding `import Mod hiding (a, b)`: exposes all declarations of `Mod` except the listed names. -/
+  | hiding (names : List Name)
+  /-- Qualified-only `import qualified Mod`: exposes no names unqualified (only `Mod.x` / `Alias.x`). -/
+  | qualified
+  deriving DecidableEq, Repr
+
+/-- Whether an import filter exposes `x` for unqualified reference. -/
+def V2ImportFilter.allows (x : Name) : V2ImportFilter → Bool
+  | .all => true
+  | .only xs => xs.any (nameEq · x)
+  | .hiding xs => !(xs.any (nameEq · x))
+  | .qualified => false
+
+/-- One parsed `V2` import declaration (`import [qualified] Mod [as Alias] [(a, b) | hiding (a, b)]`). -/
+structure V2ImportSpec where
+  span : Span
+  mod : ModName
+  alias? : Option ModName := none
+  filter : V2ImportFilter := .all
+  deriving DecidableEq, Repr
+
+/-- Whether any import clause in `specs` exposes declaration `x` from module `m` unqualified. -/
+def allowsImportName (specs : List V2ImportSpec) (m : ModName) (x : Name) : Bool :=
+  specs.any fun s => modNameEq s.mod m && s.filter.allows x
+
 /-- Parsed `V2` module. -/
 structure V2Module where
   name : ModName
   imports : List (Span × ModName)
+  importSpecs : List V2ImportSpec := []
   decls : List V2Decl
   deriving Repr
+
+/-- Effective import specs for a `V2Module`: uses `importSpecs` when populated by the parser,
+    falling back to open `.all` imports derived from `imports` for legacy/test literals. -/
+def V2Module.effectiveImportSpecs (m : V2Module) : List V2ImportSpec :=
+  if m.importSpecs.isEmpty then
+    m.imports.map fun (sp, mod) => { span := sp, mod := mod, alias? := none, filter := .all }
+  else
+    m.importSpecs
 
 /-- Declaration binder-mode, universe-level-arity, and optional structure metadata collected deterministically from parsed `V2` modules. -/
 structure V2MetaEntry where
@@ -212,6 +252,39 @@ def extractRetModes : V2Expr → List BinderMode
 def declModes (d : V2Decl) : List BinderMode :=
   d.params.map (·.mode) ++ extractRetModes d.retTy
 
+/-- Outcome of resolving an unqualified global name `x` in `V2MetaEnv` under `(curMod, specs)`. -/
+inductive MetaUnqualRes where
+  | inCurMod (entry : V2MetaEntry)
+  | uniqueImport (entry : V2MetaEntry)
+  | ambiguous
+  | none
+  deriving DecidableEq, Repr
+
+private def findVisibleImportAux (specs : List V2ImportSpec) (x : Name) :
+    Option V2MetaEntry → List V2MetaEntry → MetaUnqualRes
+  | found?, [] =>
+      match found? with
+      | some e => .uniqueImport e
+      | none => .none
+  | found?, e :: rest =>
+      if nameEq e.name x && allowsImportName specs e.mod x then
+        match found? with
+        | none => findVisibleImportAux specs x (some e) rest
+        | some e0 =>
+            if modNameEq e.mod e0.mod then findVisibleImportAux specs x (some e0) rest
+            else .ambiguous
+      else
+        findVisibleImportAux specs x found? rest
+
+/-- Resolve an unqualified global name `x` against `env` under `(curMod, specs)`:
+    current-module declarations shadow imports; otherwise an imported declaration is visible
+    iff exposed by `specs` from a unique imported module. -/
+def resolveMetaUnqual (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
+    (x : Name) : MetaUnqualRes :=
+  match env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
+  | some e => .inCurMod e
+  | none => findVisibleImportAux specs x none env
+
 def lookupMetaModes (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
     (x : Name) : List BinderMode :=
   match env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
@@ -220,6 +293,12 @@ def lookupMetaModes (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName
       match env.find? (fun e => nameEq e.name x && memMod e.mod impMods) with
       | some e => e.modes
       | none => []
+
+def lookupMetaModesSpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
+    (x : Name) : List BinderMode :=
+  match resolveMetaUnqual env curMod specs x with
+  | .inCurMod e | .uniqueImport e => e.modes
+  | .ambiguous | .none => []
 
 def lookupQualMetaModes (env : V2MetaEnv) (mod : ModName) (x : Name) : List BinderMode :=
   match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
@@ -235,10 +314,162 @@ def lookupMetaLvlArity (env : V2MetaEnv) (curMod : ModName) (impMods : List ModN
       | some e => e.levelArity
       | none => 0
 
+def lookupMetaLvlAritySpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
+    (x : Name) : Nat :=
+  match resolveMetaUnqual env curMod specs x with
+  | .inCurMod e | .uniqueImport e => e.levelArity
+  | .ambiguous | .none => 0
+
 def lookupQualMetaLvlArity (env : V2MetaEnv) (mod : ModName) (x : Name) : Nat :=
   match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
   | some e => e.levelArity
   | none => 0
+
+/-! ### Import-Control Specification Theorems (`Phase 11.4`, `[propext]`) -/
+
+private theorem find?_some_of_mem {α : Type} {p : α → Bool} {l : List α} {a : α}
+    (hMem : a ∈ l) (hp : p a = true) : ∃ b, l.find? p = some b := by
+  induction l with
+  | nil => cases hMem
+  | cons hd tl ih =>
+      simp only [List.find?]
+      cases hhd : p hd with
+      | true => exact ⟨hd, rfl⟩
+      | false =>
+          cases hMem with
+          | head => rw [hp] at hhd; cases hhd
+          | tail _ htl => exact ih htl
+
+private theorem find?_none_of_mem {α : Type} {p : α → Bool} {l : List α}
+    (h : l.find? p = none) {a : α} (hMem : a ∈ l) : p a = false := by
+  induction l with
+  | nil => cases hMem
+  | cons hd tl ih =>
+      simp only [List.find?] at h
+      cases hhd : p hd with
+      | true => rw [hhd] at h; cases h
+      | false =>
+          rw [hhd] at h
+          cases hMem with
+          | head => exact hhd
+          | tail _ htl => exact ih h htl
+
+private theorem findVisibleImportAux_unique {specs : List V2ImportSpec} {x : Name}
+    {found? : Option V2MetaEntry} {rest : List V2MetaEntry} {res : V2MetaEntry}
+    (hInv : ∀ e0, found? = some e0 → e0.name = x ∧ allowsImportName specs e0.mod x = true)
+    (h : findVisibleImportAux specs x found? rest = .uniqueImport res) :
+    (res.name = x ∧ allowsImportName specs res.mod x = true) ∧
+    (∀ e0, found? = some e0 → res = e0) ∧
+    (∀ e ∈ rest, e.name = x → allowsImportName specs e.mod x = true → e.mod = res.mod) := by
+  induction rest generalizing found? with
+  | nil =>
+      cases found? with
+      | none => simp [findVisibleImportAux] at h
+      | some e0 =>
+          simp only [findVisibleImportAux, MetaUnqualRes.uniqueImport.injEq] at h
+          rcases h with rfl
+          exact ⟨hInv e0 rfl, (fun _ hEq => by cases hEq; rfl), (fun _ hm => nomatch hm)⟩
+  | cons hd tl ih =>
+      simp only [findVisibleImportAux] at h
+      cases hMatch : (nameEq hd.name x && allowsImportName specs hd.mod x) with
+      | false =>
+          rw [hMatch] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+          obtain ⟨hRes, hF, hTl⟩ := ih hInv h
+          refine ⟨hRes, hF, fun e hm hnm hAl => ?_⟩
+          cases hm with
+          | head =>
+              rw [nameEq_true_iff.mpr hnm, hAl] at hMatch
+              cases hMatch
+          | tail _ htl => exact hTl e htl hnm hAl
+      | true =>
+          rw [hMatch] at h; simp only [↓reduceIte] at h
+          simp only [Bool.and_eq_true] at hMatch
+          have hHdNm := nameEq_true_iff.mp hMatch.1
+          have hHdAl := hMatch.2
+          cases found? with
+          | none =>
+              have hInv' : ∀ e0, some hd = some e0 → e0.name = x ∧ allowsImportName specs e0.mod x = true := by
+                intro e0 hEq; injection hEq with hEq; subst hEq; exact ⟨hHdNm, hHdAl⟩
+              obtain ⟨hRes, hF, hTl⟩ := ih hInv' h
+              have hResEq : res = hd := hF hd rfl
+              refine ⟨hRes, (fun _ hEq => nomatch hEq), fun e hm hnm hAl => ?_⟩
+              cases hm with
+              | head => exact hResEq.symm ▸ rfl
+              | tail _ htl => exact hTl e htl hnm hAl
+          | some e0 =>
+              dsimp only at h
+              cases hMod : modNameEq hd.mod e0.mod with
+              | false => rw [hMod] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h; cases h
+              | true =>
+                  rw [hMod] at h; simp only [↓reduceIte] at h
+                  obtain ⟨hRes, hF, hTl⟩ := ih hInv h
+                  have hResEq : res = e0 := hF e0 rfl
+                  refine ⟨hRes, hF, fun e hm hnm hAl => ?_⟩
+                  cases hm with
+                  | head => rw [hResEq]; exact modNameEq_true_iff.mp hMod
+                  | tail _ htl => exact hTl e htl hnm hAl
+
+/-- Current-module declarations always shadow imports under `resolveMetaUnqual`, regardless of
+    import filters. -/
+theorem resolveMetaUnqual_curMod_wins {env : V2MetaEnv} {curMod : ModName}
+    {specs : List V2ImportSpec} {x : Name} {e : V2MetaEntry}
+    (hMem : e ∈ env) (hMod : e.mod = curMod) (hNm : e.name = x) :
+    ∃ e', resolveMetaUnqual env curMod specs x = .inCurMod e' := by
+  unfold resolveMetaUnqual
+  have hp : (fun e : V2MetaEntry => nameEq e.name x && modNameEq e.mod curMod) e = true := by
+    simp only [Bool.and_eq_true, nameEq_true_iff, modNameEq_true_iff]
+    exact ⟨hNm, hMod⟩
+  obtain ⟨b, hb⟩ := find?_some_of_mem (p := fun e : V2MetaEntry => nameEq e.name x && modNameEq e.mod curMod) hMem hp
+  exact ⟨b, by rw [hb]⟩
+
+/-- Every `.uniqueImport e` result from `resolveMetaUnqual` is guaranteed to:
+    (1) not be shadowed by any `curMod` declaration,
+    (2) be explicitly exposed by `specs`, and
+    (3) be unique across all modules exposing `x` under `specs`. -/
+theorem resolveMetaUnqual_uniqueImport_sound {env : V2MetaEnv} {curMod : ModName}
+    {specs : List V2ImportSpec} {x : Name} {e : V2MetaEntry}
+    (h : resolveMetaUnqual env curMod specs x = .uniqueImport e) :
+    e.name = x ∧
+    allowsImportName specs e.mod x = true ∧
+    (∀ e' ∈ env, e'.name = x → e'.mod ≠ curMod) ∧
+    (∀ e' ∈ env, e'.name = x → allowsImportName specs e'.mod x = true → e'.mod = e.mod) := by
+  unfold resolveMetaUnqual at h
+  cases hFind : env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
+  | some _ => rw [hFind] at h; cases h
+  | none =>
+      rw [hFind] at h
+      obtain ⟨⟨hNm, hAl⟩, _, hUniq⟩ := findVisibleImportAux_unique (fun _ hEq => by cases hEq) h
+      refine ⟨hNm, hAl, ?_, hUniq⟩
+      intro e' hMem hNm' hModEq
+      have hF := find?_none_of_mem hFind hMem
+      simp only [Bool.and_eq_false_iff] at hF
+      rcases hF with h1 | h2
+      · rw [nameEq_true_iff.mpr hNm'] at h1; cases h1
+      · rw [modNameEq_true_iff.mpr hModEq] at h2; cases h2
+
+/-- A module imported exclusively as `qualified` (or hiding / omitting `x`, i.e.
+    `allowsImportName specs m x = false`) can never satisfy `resolveMetaUnqual` as `.uniqueImport`. -/
+theorem resolveMetaUnqual_blocked_never_unique {env : V2MetaEnv} {curMod m : ModName}
+    {specs : List V2ImportSpec} {x : Name} {e : V2MetaEntry}
+    (hBlocked : allowsImportName specs m x = false)
+    (h : resolveMetaUnqual env curMod specs x = .uniqueImport e) :
+    e.mod ≠ m := by
+  intro hEq
+  have hAl := (resolveMetaUnqual_uniqueImport_sound h).2.1
+  rw [hEq, hBlocked] at hAl
+  cases hAl
+
+/-- A `qualified`-only import list never exposes any unqualified name from any module. -/
+theorem allowsImportName_all_qualified {specs : List V2ImportSpec} {m : ModName} {x : Name}
+    (hQual : ∀ s ∈ specs, s.filter = .qualified) :
+    allowsImportName specs m x = false := by
+  unfold allowsImportName
+  induction specs with
+  | nil => rfl
+  | cons s rest ih =>
+      simp only [List.any_cons, Bool.or_eq_false_iff]
+      have hs : s.filter = .qualified := hQual s List.mem_cons_self
+      exact ⟨by simp [hs, V2ImportFilter.allows], ih (fun s' hm => hQual s' (List.mem_cons_of_mem s hm))⟩
 
 /-- Check if a `V2Expr` uses a top-level `by { ... }` tactic block. -/
 def V2Expr.isByTactics : V2Expr → Bool

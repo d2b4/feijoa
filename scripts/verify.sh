@@ -225,6 +225,12 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.selectSectionVars_dep_mem",
     "Feijoa.Frontend.V2.expandSectionDecl_spec",
     "Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant",
+    # V2 Import Controls specification (Phase 11.4)
+    "Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins",
+    "Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound",
+    "Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique",
+    "Feijoa.Frontend.V2.allowsImportName_all_qualified",
+    "Feijoa.Frontend.V2.buildModAliasesChecked_consistent",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

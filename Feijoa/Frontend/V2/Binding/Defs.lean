@@ -432,12 +432,18 @@ mutual
         resolveV2Var t2 x = .target tgt →
         resolveV1 t1 x = some tgt →
         BindingPreserved rec? d2 d1 t2 t1 (.var x lvls?) (.var x v1Lvls)
+    | varQual {rec? d2 d1 t2 t1 m x lvls? v1Lvls} :
+        resolveV2Var t2 x = .target (.global x) →
+        BindingPreserved rec? d2 d1 t2 t1 (.var x lvls?) (.qvar m x v1Lvls)
     | qvarSame {rec? d2 d1 t2 t1 m x lvls? v1Lvls} :
         BindingPreserved rec? d2 d1 t2 t1 (.qvar m x lvls?) (.qvar m x v1Lvls)
     | noImpVarSame {rec? d2 d1 t2 t1 x lvls? v1Lvls tgt} :
         resolveV2Var t2 x = .target tgt →
         resolveV1 t1 x = some tgt →
         BindingPreserved rec? d2 d1 t2 t1 (.noImpVar x lvls?) (.var x v1Lvls)
+    | noImpVarQual {rec? d2 d1 t2 t1 m x lvls? v1Lvls} :
+        resolveV2Var t2 x = .target (.global x) →
+        BindingPreserved rec? d2 d1 t2 t1 (.noImpVar x lvls?) (.qvar m x v1Lvls)
     | noImpQVarSame {rec? d2 d1 t2 t1 m x lvls? v1Lvls} :
         BindingPreserved rec? d2 d1 t2 t1 (.noImpQVar m x lvls?) (.qvar m x v1Lvls)
     | letVarZeta {rec? d2 d1 t2 t1 x d2' rec?' e t2' v1} :
@@ -449,6 +455,12 @@ mutual
         collectSApp v1Expr = (.var g v1Lvls, v1Args) →
         resolveV2Var t2 g = .target (.global g) →
         resolveV1 t1 g = some (.global g) →
+        ArgsBindingPreserved rec? d2 d1 t2 t1 ms v2Args v1Args →
+        BindingPreserved rec? d2 d1 t2 t1 v2Expr v1Expr
+    | globalAppQual {rec? d2 d1 t2 t1 m g lvls? v1Lvls ms v2Expr v1Expr v2Args v1Args} :
+        collectV2App v2Expr = (.var g lvls?, v2Args) →
+        collectSApp v1Expr = (.qvar m g v1Lvls, v1Args) →
+        resolveV2Var t2 g = .target (.global g) →
         ArgsBindingPreserved rec? d2 d1 t2 t1 ms v2Args v1Args →
         BindingPreserved rec? d2 d1 t2 t1 v2Expr v1Expr
     | qualGlobalApp {rec? d2 d1 t2 t1 m g lvls? v1Lvls ms v2Expr v1Expr v2Args v1Args} :

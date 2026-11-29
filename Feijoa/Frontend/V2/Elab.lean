@@ -149,13 +149,14 @@ private def collectFreeCofDimNames (dctx : List Name) (dDepth : Nat) : ECof → 
   | .all a => collectFreeCofDimNames dctx (dDepth + 1) a
 
 /-- Collect `(freeTermNames, freeDimNames)` of an `ETm` relative to `(dctx, lctx)` at
-    binder depths `(dDepth, tDepth)`, including unqualified globals (which a nearer local
-    binder of the same name would capture in `etmToSExpr`). -/
+    binder depths `(dDepth, tDepth)`, including globals (both unqualified and those
+    auto-qualified from unqualified `V2` `.var` by `V2` import controls, where `Validate.lean`
+    still sees the unqualified surface name and blocks zeta-expansion under a shadowing binder). -/
 private def collectFreeNamesAux (dctx : List Name) (lctx : List LocalEntry)
     (dDepth tDepth : Nat) : ETm → List Name × List Name :=
   let merge (p q : List Name × List Name) : List Name × List Name := (p.1 ++ q.1, p.2 ++ q.2)
   let rec go (dd td : Nat) : ETm → List Name × List Name
-    | .leaf (.gvar none nm _) => ([nm], [])
+    | .leaf (.gvar _ nm _) => ([nm], [])
     | .leaf _ => ([], [])
     | .unOp _ a => go dd td a
     | .binOp _ a b => merge (go dd td a) (go dd td b)
@@ -355,6 +356,7 @@ structure ElabEnv where
   fuel : Nat := 1024
   mod : ModName
   impMods : List ModName
+  impSpecs : List V2ImportSpec := []
   decl : Name
   span : Span
   levelParams : List Name := []
@@ -365,6 +367,41 @@ structure ElabEnv where
   outerLetRhs : List V2Expr := []
   recDisabledReason? : Option (Option (Name × Name) × NonStructuralReason) := none
   activeRec? : Option ActiveRec := none
+
+def ElabEnv.effectiveImpSpecs (env : ElabEnv) : List V2ImportSpec :=
+  if env.impSpecs.isEmpty then
+    env.impMods.map fun m => { span := env.span, mod := m, alias? := none, filter := .all }
+  else env.impSpecs
+
+/-- Choose whether an unqualified `V2` reference to resolved global `g` should be emitted as
+    unqualified `.gvar none x` (when `V1` raw imports are already unambiguous) or qualified
+    `.gvar (some g.mod) x` (when `V2` selective/hiding/qualified import controls disambiguated it). -/
+def ElabEnv.gvarModForUnqual (env : ElabEnv) (g : GlobalInfo) (x : Name) : Option ModName :=
+  if modNameEq g.mod env.mod then none
+  else
+    match lookupGlobalUnqual env.globals env.mod env.impMods x with
+    | some (true, gRaw) => if modNameEq gRaw.mod g.mod then none else some g.mod
+    | _ => some g.mod
+
+/-- Verify that every name explicitly listed in `import M (a, b)` or `import M hiding (a, b)`
+    actually exists in module `M` (`Phase 11.4`), catching misspelled import lists statically. -/
+def checkImportSpecNames (curMod : ModName) (globals : List GlobalInfo) :
+    List V2ImportSpec → Except V2ElabErr Unit
+  | [] => .ok ()
+  | s :: rest => do
+      let names :=
+        match s.filter with
+        | .only ns | .hiding ns => ns
+        | .all | .qualified => []
+      let rec goNames : List Name → Except V2ElabErr Unit
+        | [] => .ok ()
+        | nm :: nms =>
+            if globals.any (fun g => nameEq g.name nm && modNameEq g.mod s.mod) then
+              goNames nms
+            else
+              .error (.unknownImportName curMod s.span s.mod nm)
+      goNames names
+      checkImportSpecNames curMod globals rest
 
 def ElabEnv.whnf (env : ElabEnv) (st : ElabState) (lctx : List LocalEntry) (t : ETm) :
     Except V2ElabErr ETm :=
@@ -1296,12 +1333,13 @@ mutual
                       insertImplicits env.fuel env dctx.length Φ lctx st (.lvar idx) ty0 expected?
                     fin st1 f' ty'
             | none =>
-                match lookupGlobalUnqual env.globals env.mod env.impMods x with
+                match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
                 | some (true, g) => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
+                    let qMod? := env.gvarModForUnqual g x
                     let (st1, f', ty') ←
                       insertImplicits env.fuel env dctx.length Φ lctx st0
-                        (.leaf (.gvar none x els)) gTy expected?
+                        (.leaf (.gvar qMod? x els)) gTy expected?
                     fin st1 f' ty'
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
                 | none =>
@@ -1333,10 +1371,11 @@ mutual
                 | some sls => .error (.levelArityMismatch env.mod env.decl env.span x 0 sls.length)
                 | none => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
             | none =>
-                match lookupGlobalUnqual env.globals env.mod env.impMods x with
+                match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
                 | some (true, g) => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
-                    fin st0 (.leaf (.gvar none x els)) gTy
+                    let qMod? := env.gvarModForUnqual g x
+                    fin st0 (.leaf (.gvar qMod? x els)) gTy
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
                 | none =>
                     if nameEq x env.decl then
@@ -1397,13 +1436,13 @@ mutual
               | .var g lvls? =>
                   nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
                   (lookupLocalIdx g lctx).isNone &&
-                  (lookupGlobalUnqual env.globals env.mod env.impMods g).isNone
+                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs g).isNone
               | _ => false
             let isSelfNoImp := match hd with
               | .noImpVar g lvls? =>
                   nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
                   (lookupLocalIdx g lctx).isNone &&
-                  (lookupGlobalUnqual env.globals env.mod env.impMods g).isNone
+                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs g).isNone
               | _ => false
             if isSelfUnqual && spArgs.length == env.explicitParams.length then
               match env.activeRec? with
@@ -1853,7 +1892,7 @@ mutual
             | some (base, segs) =>
                 let baseKnown :=
                   (lookupLocalIdx base lctx).isSome ||
-                  (lookupGlobalUnqual env.globals env.mod env.impMods base).isSome
+                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs base).isSome
                 if !baseKnown then
                   match (base :: segs).reverse with
                   | last :: revMod => .error (.unknownQualName env.mod env.decl env.span revMod.reverse last)
@@ -2335,17 +2374,18 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
   | _, _ => .ok none
 
 /-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
-def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : List GlobalInfo)
+def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
   else do
     checkDistinctLvlParams mod d.name d.span d.levelParams
+    let impMods := impSpecs.map (·.mod)
     let astFuel := fuel + 512
     let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
     let allParams := d.params.map (·.name)
     let envTy : ElabEnv :=
-      { fuel := fuel, mod := mod, impMods := impMods, decl := d.name, span := d.span,
+      { fuel := fuel, mod := mod, impMods := impMods, impSpecs := impSpecs, decl := d.name, span := d.span,
         levelParams := d.levelParams, globals := globals,
         explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
     let env : ElabEnv :=
@@ -2398,32 +2438,33 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impMods : List ModName) (globals : 
         ty := qualifyGlobalRefs globals mod impMods fullTyZ,
         modes := declModes d,
         body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods),
-        structMeta? := d.structMeta?.map (resolveStructMetaParents (globalsToMetaEnv globals) mod impMods) }
+        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
     .ok (sdecl, ginfo)
 
-def elabV2Decls (fuel : Nat) (mod : ModName) (impMods : List ModName) :
+def elabV2Decls (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List SDecl × List GlobalInfo)
   | globals, [] => .ok ([], globals)
   | globals, d :: ds => do
-      let (sd, gi) ← elabV2Decl fuel mod impMods globals d
-      let (more, globals') ← elabV2Decls fuel mod impMods (gi :: globals) ds
+      let (sd, gi) ← elabV2Decl fuel mod impSpecs globals d
+      let (more, globals') ← elabV2Decls fuel mod impSpecs (gi :: globals) ds
       .ok (sd :: more, globals')
 
 /-- Elaborate declarations while recording the `List GlobalInfo` snapshot after each
     declaration (for `V3` LSP incremental declaration-prefix caching). -/
-def elabV2DeclsTrace (fuel : Nat) (mod : ModName) (impMods : List ModName) :
+def elabV2DeclsTrace (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List (SDecl × List GlobalInfo) × List GlobalInfo)
   | globals, [] => .ok ([], globals)
   | globals, d :: ds => do
-      let (sd, gi) ← elabV2Decl fuel mod impMods globals d
+      let (sd, gi) ← elabV2Decl fuel mod impSpecs globals d
       let globals1 := gi :: globals
-      let (more, globals') ← elabV2DeclsTrace fuel mod impMods globals1 ds
+      let (more, globals') ← elabV2DeclsTrace fuel mod impSpecs globals1 ds
       .ok ((sd, globals1) :: more, globals')
 
 def elabV2Module (fuel : Nat) (globals : List GlobalInfo) (m : V2Module) :
     Except V2ElabErr (SModule × List GlobalInfo) := do
-  let impMods := m.imports.map Prod.snd
-  let (sdecls, globals') ← elabV2Decls fuel m.name impMods globals m.decls
+  let impSpecs := m.effectiveImportSpecs
+  checkImportSpecNames m.name globals impSpecs
+  let (sdecls, globals') ← elabV2Decls fuel m.name impSpecs globals m.decls
   .ok ({ name := m.name, imports := m.imports, decls := sdecls }, globals')
 
 /-- Elaborate a topologically ordered list of `V2Module`s into canonical `V1` `SModule`s. -/
@@ -2465,6 +2506,7 @@ def elabV2ModulesWithHintsAux (fuel : Nat) (strict : Bool) (hints : ModName → 
       | some sm =>
           match globalInfosOfHint m sm globals with
           | some globalsRaw => do
+              checkImportSpecNames m.name globals m.effectiveImportSpecs
               let impMods := m.imports.map Prod.snd
               let globals' :=
                 qualifyHintEntries m.name impMods globals (globalsRaw.take m.decls.length)
@@ -2495,18 +2537,19 @@ def elabV2ModulesWithHintsStrict (fuel : Nat) (hints : ModName → Option SModul
 
 /-- Elaborate one declaration with `allowHoles := true` to collect all open `?h` holes and
     remaining tactic subgoals with their full `(Ψ, Φ, Γ)` context and zonked target type. -/
-def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
+def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec)
     (globals : List GlobalInfo) (d : V2Decl) :
     Except V2ElabErr (List DisplayGoal × GlobalInfo) := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
   else do
     checkDistinctLvlParams mod d.name d.span d.levelParams
+    let impMods := impSpecs.map (·.mod)
     let astFuel := fuel + 512
     let expParams := (d.params.filter fun p => p.mode == .explicit).map (·.name)
     let allParams := d.params.map (·.name)
     let envTy : ElabEnv :=
-      { fuel := fuel, mod := mod, impMods := impMods, decl := d.name, span := d.span,
+      { fuel := fuel, mod := mod, impMods := impMods, impSpecs := impSpecs, decl := d.name, span := d.span,
         levelParams := d.levelParams, globals := globals,
         explicitParams := [], allParams := [], atBodyRoot := false, activeRec? := none }
     let env : ElabEnv :=
@@ -2543,22 +2586,24 @@ def inspectV2DeclGoals (fuel : Nat) (mod : ModName) (impMods : List ModName)
         ty := qualifyGlobalRefs globals mod impMods fullTyZ,
         modes := declModes d,
         body? := if d.kind == .defDecl then bodyZ?.map (qualifyGlobalRefs globals mod impMods) else none,
-        structMeta? := d.structMeta?.map (resolveStructMetaParents (globalsToMetaEnv globals) mod impMods) }
+        structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
     .ok (dispGoals, ginfo)
 
-def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impMods : List ModName) :
+def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List DisplayGoal × List GlobalInfo)
   | globals, [] => .ok ([], globals)
   | globals, d :: ds => do
-      let (gs, gi) ← inspectV2DeclGoals fuel mod impMods globals d
-      let (more, globals') ← inspectV2DeclsGoals fuel mod impMods (gi :: globals) ds
+      let (gs, gi) ← inspectV2DeclGoals fuel mod impSpecs globals d
+      let (more, globals') ← inspectV2DeclsGoals fuel mod impSpecs (gi :: globals) ds
       .ok (gs ++ more, globals')
 
 def inspectV2ModulesGoalsAux (fuel : Nat) :
     List GlobalInfo → List V2Module → Except V2ElabErr (List DisplayGoal)
   | _, [] => .ok []
   | globals, m :: ms => do
-      let (gs, globals') ← inspectV2DeclsGoals fuel m.name (m.imports.map Prod.snd) globals m.decls
+      let impSpecs := m.effectiveImportSpecs
+      checkImportSpecNames m.name globals impSpecs
+      let (gs, globals') ← inspectV2DeclsGoals fuel m.name impSpecs globals m.decls
       let rest ← inspectV2ModulesGoalsAux fuel globals' ms
       .ok (gs ++ rest)
 

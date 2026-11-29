@@ -34,29 +34,34 @@ inductive V2Item where
   | includeDir (span : Span) (names : List Name)
   | sectionBlock (span : Span) (name? : Option Name) (items : List V2Item)
 
-/-- Apply `rewriteKnownModExpr` to all expressions inside a `V2StructDecl`. -/
-def rewriteKnownModStructDecl (knownMods : List ModName) (sd : V2StructDecl) : V2StructDecl :=
+/-- Apply `rewriteKnownModExpr` (and alias expansion on parent module names) to all expressions
+    inside a `V2StructDecl`. -/
+def rewriteKnownModStructDecl (modAliases : List (ModName × ModName)) (sd : V2StructDecl) : V2StructDecl :=
   { sd with
-    params := sd.params.map fun p => { p with ty := rewriteKnownModExpr knownMods p.ty }
-    retTy := rewriteKnownModExpr knownMods sd.retTy
-    parents := sd.parents.map fun p => { p with ty := rewriteKnownModExpr knownMods p.ty }
-    fields := sd.fields.map fun f => { f with ty := rewriteKnownModExpr knownMods f.ty } }
+    params := sd.params.map fun p => { p with ty := rewriteKnownModExpr modAliases p.ty }
+    retTy := rewriteKnownModExpr modAliases sd.retTy
+    parents := sd.parents.map fun p =>
+      { p with
+        parentMod? := p.parentMod?.map (fun pm => (lookupModAlias modAliases pm).getD pm)
+        ty := rewriteKnownModExpr modAliases p.ty }
+    fields := sd.fields.map fun f => { f with ty := rewriteKnownModExpr modAliases f.ty } }
 
 mutual
-  /-- Apply module-aware dot disambiguation (`M.decl` vs `e.field`) across `V2Item`s prior to
-      section expansion so `.field` receivers (e.g. `m.id_l`) are recognized as free variables. -/
-  def rewriteKnownModItem (knownMods : List ModName) : V2Item → V2Item
-    | .decl d => .decl (rewriteKnownModDecl knownMods d)
-    | .structDecl sd => .structDecl (rewriteKnownModStructDecl knownMods sd)
+  /-- Apply module-aware dot & alias disambiguation (`M.decl`, `Alias.decl` vs `e.field`) across
+      `V2Item`s prior to section expansion so `.field` receivers (e.g. `m.id_l`) are recognized as
+      free variables. -/
+  def rewriteKnownModItem (modAliases : List (ModName × ModName)) : V2Item → V2Item
+    | .decl d => .decl (rewriteKnownModDecl modAliases d)
+    | .structDecl sd => .structDecl (rewriteKnownModStructDecl modAliases sd)
     | .universeDir sp ns => .universeDir sp ns
     | .variableDir sp ps =>
-        .variableDir sp (ps.map fun p => { p with ty := rewriteKnownModExpr knownMods p.ty })
+        .variableDir sp (ps.map fun p => { p with ty := rewriteKnownModExpr modAliases p.ty })
     | .includeDir sp ns => .includeDir sp ns
-    | .sectionBlock sp nm? items => .sectionBlock sp nm? (rewriteKnownModItems knownMods items)
+    | .sectionBlock sp nm? items => .sectionBlock sp nm? (rewriteKnownModItems modAliases items)
 
-  def rewriteKnownModItems (knownMods : List ModName) : List V2Item → List V2Item
+  def rewriteKnownModItems (modAliases : List (ModName × ModName)) : List V2Item → List V2Item
     | [] => []
-    | it :: rest => rewriteKnownModItem knownMods it :: rewriteKnownModItems knownMods rest
+    | it :: rest => rewriteKnownModItem modAliases it :: rewriteKnownModItems modAliases rest
 end
 
 /-! ## 2. Signature Free-Variable and Free-Level Predicates -/

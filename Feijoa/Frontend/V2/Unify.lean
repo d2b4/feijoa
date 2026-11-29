@@ -42,6 +42,27 @@ def lookupGlobalUnqual (globals : List GlobalInfo) (curMod : ModName) (impMods :
       | g :: _ :: _ => some (false, g)
       | [] => none
 
+/-- Resolve an unqualified global name under `V2` import controls (`Phase 11.4`):
+    current module first, then imported modules that expose `x` via `impSpecs`.
+    Returns `(true, g)` on a unique hit (deduplicated by defining module),
+    `(false, g)` when 2+ distinct modules expose `x`, or `none` when hidden/absent. -/
+def lookupGlobalUnqualSpecs (globals : List GlobalInfo) (curMod : ModName)
+    (impSpecs : List V2ImportSpec) (x : Name) : Option (Bool × GlobalInfo) :=
+  match globals.find? (fun g => nameEq g.name x && modNameEq g.mod curMod) with
+  | some g => some (true, g)
+  | none =>
+      let rec go (found? : Option GlobalInfo) : List GlobalInfo → Option (Bool × GlobalInfo)
+        | [] => found?.map (fun g => (true, g))
+        | g :: rest =>
+            if nameEq g.name x && allowsImportName impSpecs g.mod x then
+              match found? with
+              | none => go (some g) rest
+              | some g0 =>
+                  if modNameEq g.mod g0.mod then go (some g0) rest
+                  else some (false, g0)
+            else go found? rest
+      go none globals
+
 /-- Resolve a qualified global `m.x` visible from `(curMod, impMods)` (source-name visibility). -/
 def lookupGlobalQual (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (m : ModName) (x : Name) : Option GlobalInfo :=

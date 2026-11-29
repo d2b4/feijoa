@@ -28,6 +28,16 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-29 — Phase 11.4: Selective, Hiding, Qualified & Aliased Import Controls (`V2`)
+
+- **Feature & static guarantees (zero `V1` kernel changes, zero `Classical.choice` added, `149/149` `Audit.lean` pins):**
+  - Added contextual `import [qualified] Mod [as Alias] [(a, b) | hiding (a, b)]` in `Feijoa/Frontend/V2/Parser.lean` (`qualified`, `as`, `hiding` stay ordinary identifiers everywhere outside `import` headers), rejecting `qualified` combined with filter lists and rejecting conflicting aliases statically via `buildModAliasesChecked` (proved deterministic in `buildModAliasesChecked_consistent`).
+  - Generalized `rewriteKnownMod*` (`V2/Struct.lean`, `V2/Section.lean`) to expand aliases across `.qvar`, `.noImpQVar` (`@Alias.decl`), `.proj` chains (`Alias.s.field`), `by { ... }` tactics, and `structure ... extends Alias.Parent`.
+  - Added `V2ImportFilter`, `V2ImportSpec`, `allowsImportName`, and single-pass `resolveMetaUnqual` in `V2/AST.lean` with four `[propext]` specification theorems (`resolveMetaUnqual_curMod_wins`, `resolveMetaUnqual_uniqueImport_sound`, `resolveMetaUnqual_blocked_never_unique`, `allowsImportName_all_qualified`, all pinned in `Feijoa/Audit.lean`).
+  - Hardened `Validate.lean` (`varVisibleUnqual`, `varResolvesToImport`, `varQual`, `noImpVarQual`, `globalAppQual`) and `Binding/{Defs,Congr}.lean` + `Binding.lean` (`v2Matches_preserves_binding` / `checkV2ModsMatches_preserves_binding` signatures and axioms unchanged) so even a tampered `.fjc` cache hint cannot smuggle hidden/qualified/unselected names or hijack local/current-module names to imports.
+  - Updated `V2/Elab.lean` to validate all selective/hiding names against the imported module (`UNKNOWN_IMPORT_NAME`), emit `.gvar none x` when raw `V1` imports are already unambiguous (preserving `--emit-v1` output identically on existing files), and emit `.gvar (some g.mod) x` whenever `V2` import controls disambiguated overlapping imports; updated `LSP/{Index,Server}.lean` with alias hover/definition, import-filtered completion, `UNKNOWN_IMPORT_NAME` parity, and `impSpecs`-keyed `declPrefixCache`.
+- **Verification:** `FeijoaTests/V2.lean` §56 (positive + V1/strict-hint round-trip + negative diagnostics + parse/alias rejections + 6 kernel-valid adversarial cache-tampering bypass pairs), `tests/alpha_invariance.py` (`45` templates), `tests/boundaries.sh` (`[Phase 11.4]` CLI/cache/LSP parity), full `bash scripts/verify.sh` (`7/7` gates), and `bash scripts/verify-lib.sh`.
+
 ### 2026-11-29 — Phase 11.3b: Verified Parallel Spine β-Reduction (`FastTSub.spine`, `1.53×` Faster `EckmannHiltonSquares.fj`)
 
 - **Profiled bottleneck (`valgrind --tool=callgrind` on `d6ac154`):** On `--v1-strict` `lib/SyntheticHomotopy/EckmannHiltonSquares.fj`, `Tm.tsubstFast` accounted for **`43.29%`** of all instructions (`whnfTm` `.app` `38.41%` across `63,192` calls + `stripLazyHead` `.app` `4.88%` across `13,110` calls), because reducing a `k`-argument application `(((f a_1) a_2) ... a_k)` substituted arguments 1-by-1, re-traversing already-substituted arguments $O(k^2)$ times.

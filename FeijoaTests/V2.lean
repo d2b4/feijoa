@@ -2228,6 +2228,7 @@ theorem hygD4CaptureRefuted :
   intro r k sc t2 t1 hBP
   cases hBP with
   | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
   | matchNat _ _ hS _ =>
       cases hS with
@@ -2237,6 +2238,10 @@ theorem hygD4CaptureRefuted :
           rw [hnone] at h1; cases h1
       | letVarZeta h2 _ => cases h2
       | globalApp hC2 _ h2 _ _ =>
+          simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+          rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+          cases h2
+      | globalAppQual hC2 _ h2 _ =>
           simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
           rcases hC2 with ⟨⟨rfl, _⟩, _⟩
           cases h2
@@ -2265,6 +2270,7 @@ theorem hygBugBParamsBodyRefuted :
           | nil hM =>
               cases hM with
               | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
               | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
               | matchNat _ _ hS _ =>
                   cases hS with
@@ -2272,6 +2278,8 @@ theorem hygBugBParamsBodyRefuted :
                       simp [collectV2App, collectV2AppAux] at hC2
                       simp [collectSApp, collectSAppAux] at hC1
                       exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                  | globalAppQual _ hC1 _ _ =>
+                      simp [collectSApp, collectSAppAux] at hC1
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
           | nilNatRec _ _ _ _ _ _ hS _ =>
               generalize hve : SExpr.var ['i', 'h'] [] = v at hS
@@ -2282,6 +2290,9 @@ theorem hygBugBParamsBodyRefuted :
                   simp [collectV2App, collectV2AppAux] at hC2
                   simp [collectSApp, collectSAppAux] at hC1
                   exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+              | globalAppQual _ hC1 _ _ =>
+                  subst hve
+                  simp [collectSApp, collectSAppAux] at hC1
               | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
               | recSelfCall _ _ hDisj =>
                   rcases hDisj with ⟨hC2, hArgs⟩ | ⟨hC2, _⟩
@@ -2954,10 +2965,12 @@ theorem rootLetSmuggleParamsBodyRefuted :
       | nil hM =>
           cases hM with
           | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+          | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
           | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
           | letZeta hMatch =>
               cases hMatch with
               | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
               | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
               | matchNat _ _ hS _ =>
                   cases hS with
@@ -2965,12 +2978,15 @@ theorem rootLetSmuggleParamsBodyRefuted :
                       simp [collectV2App, collectV2AppAux] at hC2
                       simp [collectSApp, collectSAppAux] at hC1
                       exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                  | globalAppQual _ hC1 _ _ =>
+                      simp [collectSApp, collectSAppAux] at hC1
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
       | nilLetZeta _ _ _ hPB2 =>
           cases hPB2 with
           | nil hM =>
               cases hM with
               | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
               | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
               | matchNat _ _ hS _ =>
                   cases hS with
@@ -2978,6 +2994,8 @@ theorem rootLetSmuggleParamsBodyRefuted :
                       simp [collectV2App, collectV2AppAux] at hC2
                       simp [collectSApp, collectSAppAux] at hC1
                       exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                  | globalAppQual _ hC1 _ _ =>
+                      simp [collectSApp, collectSAppAux] at hC1
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
           | nilNatRec _ _ _ hOuter _ _ _ _ =>
               simp [letRhsExpr, v2VarFree, nameEq] at hOuter
@@ -4134,5 +4152,191 @@ private def p112EmitSrc : String :=
            v1Ok && hintOk
        | _ => false)
   | .error _ => false
+
+-- 56. Phase 11.4: Selective, Hiding, Qualified & Aliased Import Controls (`V2`).
+--     Tests all surface import forms, contextual keyword backwards-compatibility, implicit-arg
+--     & universe-polymorphic selective imports, structures/sections through aliases, negative
+--     diagnostics (`UNKNOWN_NAME`, `AMBIGUOUS_NAME`, `UNKNOWN_IMPORT_NAME`, parse/alias errors),
+--     kernel-valid adversarial `Validate.lean` cache-tampering bypass pairs, and V1/hint round-trip.
+
+private def p114ModA : String :=
+  "module P114.A\n\
+   def shared : Nat := 1\n\
+   def onlyA : Nat := 10\n\
+   def polyId.{u} {T : U u} (x : T) : T := x\n\
+   structure Box : U 0 where\n\
+     val : Nat\n\
+   end\n"
+
+private def p114ModB : String :=
+  "module P114.B\n\
+   def shared : Nat := 2\n\
+   def onlyB : Nat := 20\n\
+   def polyId.{u} {T : U u} (x : T) : T := x\n"
+
+private def p114Files (clientName clientSrc : String) : String → Option String := fun m =>
+  if m == "P114.A" then some p114ModA
+  else if m == "P114.B" then some p114ModB
+  else if m == clientName then some clientSrc
+  else none
+
+-- 56a. Positive: selective `(shared, polyId)`, `hiding (shared, polyId)`, `qualified as`,
+--      plain `as Alias`, `@polyId`, `Alias.polyId.{0}`, `Alias.Box` + `.val`, `import M ()`,
+--      and contextual keywords `as`, `qualified`, `hiding` as ordinary parameter names!
+private def p114PosSrc : String :=
+  "module P114.Client\n\
+   import P114.A as MA (shared, polyId)\n\
+   import P114.B as MB hiding (shared, polyId)\n\
+   def useSel : Nat := shared\n\
+   def useHid : Nat := onlyB\n\
+   def useImpSel : Nat := polyId 7\n\
+   def useAtSel : Nat := @polyId.{0} Nat 8\n\
+   def useAliasA : Nat := MA.onlyA\n\
+   def useAliasB : Nat := MB.shared\n\
+   def useAtAlias : Nat := @MB.polyId.{0} Nat 9\n\
+   def useBox (b : MA.Box) : Nat := b.val\n\
+   def ctxKw (as qualified hiding : Nat) : Nat := as\n\
+   theorem t1 : useSel = 1 := <i> 1\n\
+   theorem t2 : useHid = 20 := <i> 20\n\
+   theorem t3 : useImpSel = 7 := <i> 7\n\
+   theorem t4 : useAtSel = 8 := <i> 8\n\
+   theorem t5 : useAliasA = 10 := <i> 10\n\
+   theorem t6 : useAliasB = 2 := <i> 2\n\
+   theorem t7 : useAtAlias = 9 := <i> 9\n\
+   theorem t8 : useBox (MA.Box_mk 4) = 4 := <i> 4\n\
+   theorem t9 : ctxKw 3 4 5 = 3 := <i> 3\n"
+
+#guard match checkV2Files (p114Files "P114.Client" p114PosSrc) "P114.Client" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      (match rep.v1Report.modules with
+       | [smA, smB, smC] =>
+           let v1Map : String → Option String := fun m =>
+             if m == "P114.A" then some (prettySModule smA)
+             else if m == "P114.B" then some (prettySModule smB)
+             else if m == "P114.Client" then some (prettySModule smC)
+             else none
+           let v1Ok := match checkFiles v1Map "P114.Client" 128 with | .ok _ => true | .error _ => false
+           let hintMap : ModName → Option SModule := fun m =>
+             if m == ["P114".toList, "A".toList] then some smA
+             else if m == ["P114".toList, "B".toList] then some smB
+             else if m == ["P114".toList, "Client".toList] then some smC
+             else none
+           let hintOk := match checkV2FilesWithHintsStrict (p114Files "P114.Client" p114PosSrc) hintMap "P114.Client" 128 with
+             | .ok _ => true | .error _ => false
+           v1Ok && hintOk
+       | _ => false)
+  | .error _ => false
+
+-- 56b. Positive: `import qualified P114.A as QA`, `import P114.B ()`, and `structure extends QA.Box`
+private def p114QualStructSrc : String :=
+  "module P114.QualClient\n\
+   import qualified P114.A as QA\n\
+   import P114.B ()\n\
+   structure NamedBox : U 0 extends QA.Box where\n\
+     tag : Nat\n\
+   end\n\
+   def getVal (nb : NamedBox) : Nat := nb.val\n\
+   def useQualB : Nat := P114.B.shared\n\
+   theorem tVal : getVal (NamedBox_mk (QA.Box_mk 5) 9) = 5 := <i> 5\n\
+   theorem tB : useQualB = 2 := <i> 2\n"
+
+#guard match checkV2Files (p114Files "P114.QualClient" p114QualStructSrc) "P114.QualClient" 128 with
+  | .ok rep => rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- 56c. Negative controls: hidden / unselected / qualified unqualified access, ambiguity, unknown import name, parse/alias collisions
+#guard match checkV2Files (p114Files "P114.NegQual"
+    "module P114.NegQual\nimport qualified P114.A as QA\ndef bad : Nat := onlyA\n") "P114.NegQual" 128 with
+  | .error (.elabErr (.unknownName _ _ _ nm)) => nm == "onlyA".toList
+  | _ => false
+
+#guard match checkV2Files (p114Files "P114.NegHiding"
+    "module P114.NegHiding\nimport P114.A hiding (onlyA)\ndef bad : Nat := onlyA\n") "P114.NegHiding" 128 with
+  | .error (.elabErr (.unknownName _ _ _ nm)) => nm == "onlyA".toList
+  | _ => false
+
+#guard match checkV2Files (p114Files "P114.NegOnly"
+    "module P114.NegOnly\nimport P114.A (shared)\ndef bad : Nat := onlyA\n") "P114.NegOnly" 128 with
+  | .error (.elabErr (.unknownName _ _ _ nm)) => nm == "onlyA".toList
+  | _ => false
+
+#guard match checkV2Files (p114Files "P114.NegEmptyOnly"
+    "module P114.NegEmptyOnly\nimport P114.A ()\ndef bad : Nat := onlyA\n") "P114.NegEmptyOnly" 128 with
+  | .error (.elabErr (.unknownName _ _ _ nm)) => nm == "onlyA".toList
+  | _ => false
+
+#guard match checkV2Files (p114Files "P114.NegAmbig"
+    "module P114.NegAmbig\nimport P114.A (shared)\nimport P114.B (shared)\ndef bad : Nat := shared\n") "P114.NegAmbig" 128 with
+  | .error (.elabErr (.ambiguousName _ _ _ nm)) => nm == "shared".toList
+  | _ => false
+
+#guard match checkV2Files (p114Files "P114.NegGhostOnly"
+    "module P114.NegGhostOnly\nimport P114.A (nonexistent)\ndef ok : Nat := 0\n") "P114.NegGhostOnly" 128 with
+  | .error (.elabErr (.unknownImportName _ _ _ nm)) => nm == "nonexistent".toList
+  | _ => false
+
+#guard match checkV2Files (p114Files "P114.NegGhostHide"
+    "module P114.NegGhostHide\nimport P114.A hiding (nonexistent)\ndef ok : Nat := 0\n") "P114.NegGhostHide" 128 with
+  | .error (.elabErr (.unknownImportName _ _ _ nm)) => nm == "nonexistent".toList
+  | _ => false
+
+-- Parse-time rejections: `qualified` + filter list, conflicting aliases, alias colliding with curMod or another import
+#guard match parseV2Chars "module P114.Bad1\nimport qualified P114.A (onlyA)\ndef x : Nat := 0\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+#guard match parseV2Chars "module P114.Bad2\nimport qualified P114.A hiding (onlyA)\ndef x : Nat := 0\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+#guard match parseV2Chars "module P114.Bad3\nimport P114.A as X\nimport P114.B as X\ndef x : Nat := 0\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+#guard match parseV2Chars "module P114.Bad4\nimport P114.A as P114.Bad4\ndef x : Nat := 0\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+#guard match parseV2Chars "module P114.Bad5\nimport P114.A as P114.B\nimport P114.B\ndef x : Nat := 0\n".toList with
+  | .error (.expectedToken _) => true | _ => false
+
+-- 56d. Adversarial kernel-valid `Validate.lean` cache-tampering bypass pairs:
+--      Every forged `V1` module below passes `checkSModules` on its own, yet `checkV2ValidatedModules`
+--      must reject every one because it violates `V2`'s import controls or local/curMod shadowing!
+private def p114AdvModAV2 : V2Module := mustParseV2 "module AdvA\ndef foo : Nat := 1\ndef bar : Nat := 10\n"
+private def p114AdvModAV1 : SModule := mustParseV1 "module AdvA\ndef foo : Nat := 1\ndef bar : Nat := 10\n"
+private def p114AdvModBV2 : V2Module := mustParseV2 "module AdvB\ndef foo : Nat := 2\ndef baz : Nat := 20\n"
+private def p114AdvModBV1 : SModule := mustParseV1 "module AdvB\ndef foo : Nat := 2\ndef baz : Nat := 20\n"
+
+private def p114AdvCheck (v2s : List V2Module) (v1s : List SModule) : Bool :=
+  match checkSModules v1s 64 with
+  | .ok _ =>
+      match checkV2ValidatedModules 64 v2s v1s with
+      | .error (.valErr (.bodyMismatch _ _ _)) => true
+      | _ => false
+  | .error _ => false
+
+-- (1) Tampered V1 smuggles unqualified `foo` despite `import qualified AdvA`
+#guard p114AdvCheck
+  [p114AdvModAV2, mustParseV2 "module AdvC1\nimport qualified AdvA\ndef bad : Nat := foo\n"]
+  [p114AdvModAV1, mustParseV1 "module AdvC1\nimport AdvA\ndef bad : Nat := foo\n"]
+-- (2) Tampered V1 smuggles qualified `AdvA.foo` for author's unqualified `foo` despite `import AdvA hiding (foo)`
+#guard p114AdvCheck
+  [p114AdvModAV2, mustParseV2 "module AdvC2\nimport AdvA hiding (foo)\ndef bad : Nat := foo\n"]
+  [p114AdvModAV1, mustParseV1 "module AdvC2\nimport AdvA\ndef bad : Nat := AdvA.foo\n"]
+-- (3) Tampered V1 smuggles `foo` despite `import AdvA (bar)`
+#guard p114AdvCheck
+  [p114AdvModAV2, mustParseV2 "module AdvC3\nimport AdvA (bar)\ndef bad : Nat := foo\n"]
+  [p114AdvModAV1, mustParseV1 "module AdvC3\nimport AdvA\ndef bad : Nat := foo\n"]
+-- (4) Tampered V1 hijacks local parameter `foo` to `AdvA.foo` under `import AdvA (foo)`
+#guard p114AdvCheck
+  [p114AdvModAV2, mustParseV2 "module AdvC4\nimport AdvA (foo)\ndef bad (foo : Nat) : Nat := foo\n"]
+  [p114AdvModAV1, mustParseV1 "module AdvC4\nimport AdvA\ndef bad : Pi (foo : Nat) -> Nat := fun (foo : Nat) => AdvA.foo\n"]
+-- (5) Tampered V1 hijacks current-module decl `foo` to `AdvA.foo` under `import AdvA (foo)`
+#guard p114AdvCheck
+  [p114AdvModAV2, mustParseV2 "module AdvC5\nimport AdvA (foo)\ndef foo : Nat := 9\ndef bad : Nat := foo\n"]
+  [p114AdvModAV1, mustParseV1 "module AdvC5\nimport AdvA\ndef foo : Nat := 9\ndef bad : Nat := AdvA.foo\n"]
+-- (6) Tampered V1 substitutes hidden `AdvB.foo` instead of selected `AdvA.foo`
+#guard p114AdvCheck
+  [p114AdvModAV2, p114AdvModBV2, mustParseV2 "module AdvC6\nimport AdvA (foo)\nimport AdvB (baz)\ndef bad : Nat := foo\n"]
+  [p114AdvModAV1, p114AdvModBV1, mustParseV1 "module AdvC6\nimport AdvA\nimport AdvB\ndef bad : Nat := AdvB.foo\n"]
+-- Positive control: faithful `AdvA.foo` for `AdvC6` IS accepted!
+#guard match checkV2ValidatedModules 64
+    [p114AdvModAV2, p114AdvModBV2, mustParseV2 "module AdvC6\nimport AdvA (foo)\nimport AdvB (baz)\ndef ok : Nat := foo\n"]
+    [p114AdvModAV1, p114AdvModBV1, mustParseV1 "module AdvC6\nimport AdvA\nimport AdvB\ndef ok : Nat := AdvA.foo\n"] with
+  | .ok _ => true | .error _ => false
 
 end Feijoa.V2.Tests

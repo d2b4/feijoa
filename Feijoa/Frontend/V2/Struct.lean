@@ -660,6 +660,22 @@ def resolveStructMetaParents (env : V2MetaEnv) (curMod : ModName) (impMods : Lis
     (sm : V2StructMeta) : V2StructMeta :=
   { sm with parents := sm.parents.map (resolveStructParentMod env curMod impMods) }
 
+/-- Import-spec-aware parent module resolution (`Phase 11.4`): resolves an unqualified parent
+    structure name only against `curMod` or uniquely visible imports under `specs`. -/
+def resolveStructParentModSpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
+    (p : V2StructParentMeta) : V2StructParentMeta :=
+  match p.parentMod? with
+  | some _ => p
+  | none =>
+      match resolveMetaUnqual env curMod specs p.parentName with
+      | .inCurMod e | .uniqueImport e =>
+          if e.structMeta?.isSome then { p with parentMod? := some e.mod } else p
+      | .ambiguous | .none => p
+
+def resolveStructMetaParentsSpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
+    (sm : V2StructMeta) : V2StructMeta :=
+  { sm with parents := sm.parents.map (resolveStructParentModSpecs env curMod specs) }
+
 /-- Look up the `V2StructMeta` of structure `(sMod, sName)` in `env`. -/
 def lookupStructMeta (env : V2MetaEnv) (sMod : ModName) (sName : Name) : Option V2StructMeta :=
   (env.find? (fun e => e.structMeta?.isSome && nameEq e.name sName && modNameEq e.mod sMod)).bind (·.structMeta?)
@@ -736,21 +752,28 @@ def findStructOfProj (env : V2MetaEnv) (pMod : ModName) (pDeclName : Name) :
         else go rest
   go env
 
-/-! ## 5. Module-Aware Dot Disambiguation (`M.decl` vs `e.field`) -/
+/-! ## 5. Module-Aware Dot & Alias Disambiguation (`M.decl`, `Alias.decl` vs `e.field`) -/
 
-private def findKnownModPrefix (knownMods : List ModName) (segs : List Name) :
+/-- Look up a module prefix or import alias `m` in `modAliases` (returning its canonical `ModName`). -/
+def lookupModAlias (modAliases : List (ModName × ModName)) (m : ModName) : Option ModName :=
+  match modAliases.find? (fun p => modNameEq p.1 m) with
+  | some p => some p.2
+  | none => none
+
+private def findKnownModPrefix (modAliases : List (ModName × ModName)) (segs : List Name) :
     Option (ModName × Name × List Name) :=
-  -- Try longest prefix `p` with `1 ≤ p.length < segs.length` matching `knownMods`.
+  -- Try longest prefix `p` with `1 ≤ p.length < segs.length` matching `modAliases`.
   let rec go : Nat → Option (ModName × Name × List Name)
     | 0 => none
     | n + 1 =>
         let len := n + 1
         let pref := segs.take len
-        if memMod pref knownMods then
-          match segs.drop len with
-          | decl :: projs => some (pref, decl, projs)
-          | [] => go n
-        else go n
+        match lookupModAlias modAliases pref with
+        | some targetMod =>
+            match segs.drop len with
+            | decl :: projs => some (targetMod, decl, projs)
+            | [] => go n
+        | none => go n
   if segs.length ≤ 1 then none else go (segs.length - 1)
 
 private def foldProj (base : V2Expr) : List Name → V2Expr
@@ -758,18 +781,19 @@ private def foldProj (base : V2Expr) : List Name → V2Expr
   | f :: fs => foldProj (.proj base f) fs
 
 mutual
-  /-- Disambiguate dotted identifier chains `.qvar mod last lvls?` using the current module and its
-      imports `knownMods`: a chain whose prefix is in `knownMods` stays `.qvar` (with any trailing
-      segments as `.proj`), while a level-free chain with no known module prefix becomes `.proj`
-      on `.var hd none`. -/
-  def rewriteKnownModExpr (knownMods : List ModName) : V2Expr → V2Expr
+  /-- Disambiguate dotted identifier chains `.qvar mod last lvls?` and expand import aliases
+      using `modAliases` (`(prefix, canonicalMod)` pairs for the current module, imported modules,
+      and `import ... as Alias` aliases): a chain whose prefix matches `modAliases` becomes
+      `.qvar canonicalMod decl` (with any trailing segments as `.proj`), while a level-free chain
+      with no matching prefix becomes `.proj` on `.var hd none`. Also expands `@Alias.decl`. -/
+  def rewriteKnownModExpr (modAliases : List (ModName × ModName)) : V2Expr → V2Expr
     | .qvar mod last lvls? =>
         let segs := mod ++ [last]
-        match findKnownModPrefix knownMods segs with
-        | some (pref, decl, []) => .qvar pref decl lvls?
-        | some (pref, decl, projs) =>
+        match findKnownModPrefix modAliases segs with
+        | some (targetMod, decl, []) => .qvar targetMod decl lvls?
+        | some (targetMod, decl, projs) =>
             match lvls? with
-            | none => foldProj (.qvar pref decl none) projs
+            | none => foldProj (.qvar targetMod decl none) projs
             | some _ => .qvar mod last lvls?
         | none =>
             match lvls?, segs with
@@ -778,147 +802,150 @@ mutual
     | .leaf l => .leaf l
     | .var x ls => .var x ls
     | .noImpVar x ls => .noImpVar x ls
-    | .noImpQVar m x ls => .noImpQVar m x ls
+    | .noImpQVar m x ls =>
+        match lookupModAlias modAliases m with
+        | some targetMod => .noImpQVar targetMod x ls
+        | none => .noImpQVar m x ls
     | .hole h => .hole h
-    | .unOp op a => .unOp op (rewriteKnownModExpr knownMods a)
-    | .binOp op a b => .binOp op (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .proj a f => .proj (rewriteKnownModExpr knownMods a) f
-    | .plam i b => .plam i (rewriteKnownModExpr knownMods b)
-    | .arrow a b => .arrow (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .prod a b => .prod (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .app a b => .app (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .eqPath a b => .eqPath (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .pi m x a b => .pi m x (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .sigma x a b => .sigma x (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .cPi x a b => .cPi x (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .cSigma x a b => .cSigma x (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-    | .quot a x y r => .quot (rewriteKnownModExpr knownMods a) x y (rewriteKnownModExpr knownMods r)
-    | .cQuot a x y r => .cQuot (rewriteKnownModExpr knownMods a) x y (rewriteKnownModExpr knownMods r)
-    | .lam x a? b => .lam x (rewriteKnownModOpt knownMods a?) (rewriteKnownModExpr knownMods b)
+    | .unOp op a => .unOp op (rewriteKnownModExpr modAliases a)
+    | .binOp op a b => .binOp op (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .proj a f => .proj (rewriteKnownModExpr modAliases a) f
+    | .plam i b => .plam i (rewriteKnownModExpr modAliases b)
+    | .arrow a b => .arrow (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .prod a b => .prod (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .app a b => .app (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .eqPath a b => .eqPath (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .pi m x a b => .pi m x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .sigma x a b => .sigma x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .cPi x a b => .cPi x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .cSigma x a b => .cSigma x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+    | .quot a x y r => .quot (rewriteKnownModExpr modAliases a) x y (rewriteKnownModExpr modAliases r)
+    | .cQuot a x y r => .cQuot (rewriteKnownModExpr modAliases a) x y (rewriteKnownModExpr modAliases r)
+    | .lam x a? b => .lam x (rewriteKnownModOpt modAliases a?) (rewriteKnownModExpr modAliases b)
     | .pathP i a b c =>
-        .pathP i (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
+        .pathP i (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
     | .cPathP i a b c =>
-        .cPathP i (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
+        .cPathP i (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
     | .id a b c =>
-        .id (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
+        .id (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
     | .cId a b c =>
-        .cId (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
+        .cId (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
     | .path a b c =>
-        .path (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
+        .path (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
     | .quotEq a b c r =>
-        .quotEq (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c) r
+        .quotEq (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c) r
     | .quotTrunc a b c d r s =>
-        .quotTrunc (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-          (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods d) r s
+        .quotTrunc (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases d) r s
     | .pushout a b c f g =>
-        .pushout (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-          (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods f) (rewriteKnownModExpr knownMods g)
+        .pushout (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases f) (rewriteKnownModExpr modAliases g)
     | .cPushout a b c f g =>
-        .cPushout (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-          (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods f) (rewriteKnownModExpr knownMods g)
+        .cPushout (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases f) (rewriteKnownModExpr modAliases g)
     | .glueP f? g? c r =>
-        .glueP (rewriteKnownModOpt knownMods f?) (rewriteKnownModOpt knownMods g?)
-          (rewriteKnownModExpr knownMods c) r
-    | .split φ a ψ b => .split φ (rewriteKnownModExpr knownMods a) ψ (rewriteKnownModExpr knownMods b)
+        .glueP (rewriteKnownModOpt modAliases f?) (rewriteKnownModOpt modAliases g?)
+          (rewriteKnownModExpr modAliases c) r
+    | .split φ a ψ b => .split φ (rewriteKnownModExpr modAliases a) ψ (rewriteKnownModExpr modAliases b)
     | .glue φ a b c =>
-        .glue φ (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
+        .glue φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
     | .cGlue φ a b c =>
-        .cGlue φ (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
+        .cGlue φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
     | .glueTm φ a b c d e =>
-        .glueTm φ (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-          (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods d) (rewriteKnownModExpr knownMods e)
+        .glueTm φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases d) (rewriteKnownModExpr modAliases e)
     | .unglue φ a b c =>
-        .unglue φ (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b) (rewriteKnownModExpr knownMods c)
-    | .coe i a r r' b => .coe i (rewriteKnownModExpr knownMods a) r r' (rewriteKnownModExpr knownMods b)
-    | .coeSusp i a r r' b => .coeSusp i (rewriteKnownModExpr knownMods a) r r' (rewriteKnownModExpr knownMods b)
-    | .coeTrunc i a r r' b => .coeTrunc i (rewriteKnownModExpr knownMods a) r r' (rewriteKnownModExpr knownMods b)
+        .unglue φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
+    | .coe i a r r' b => .coe i (rewriteKnownModExpr modAliases a) r r' (rewriteKnownModExpr modAliases b)
+    | .coeSusp i a r r' b => .coeSusp i (rewriteKnownModExpr modAliases a) r r' (rewriteKnownModExpr modAliases b)
+    | .coeTrunc i a r r' b => .coeTrunc i (rewriteKnownModExpr modAliases a) r r' (rewriteKnownModExpr modAliases b)
     | .coeId i a b c r r' d =>
-        .coeId i (rewriteKnownModExpr knownMods a) (rewriteKnownModExpr knownMods b)
-          (rewriteKnownModExpr knownMods c) r r' (rewriteKnownModExpr knownMods d)
+        .coeId i (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
+          (rewriteKnownModExpr modAliases c) r r' (rewriteKnownModExpr modAliases d)
     | .coeQuot i A x y R r r' b =>
-        .coeQuot i (rewriteKnownModExpr knownMods A) x y (rewriteKnownModExpr knownMods R) r r' (rewriteKnownModExpr knownMods b)
+        .coeQuot i (rewriteKnownModExpr modAliases A) x y (rewriteKnownModExpr modAliases R) r r' (rewriteKnownModExpr modAliases b)
     | .coePushout i A B C f g r r' b =>
-        .coePushout i (rewriteKnownModExpr knownMods A) (rewriteKnownModExpr knownMods B)
-          (rewriteKnownModExpr knownMods C) (rewriteKnownModExpr knownMods f)
-          (rewriteKnownModExpr knownMods g) r r' (rewriteKnownModExpr knownMods b)
+        .coePushout i (rewriteKnownModExpr modAliases A) (rewriteKnownModExpr modAliases B)
+          (rewriteKnownModExpr modAliases C) (rewriteKnownModExpr modAliases f)
+          (rewriteKnownModExpr modAliases g) r r' (rewriteKnownModExpr modAliases b)
     | .com i a r r' φ j t b =>
-        .com i (rewriteKnownModExpr knownMods a) r r' φ j (rewriteKnownModExpr knownMods t) (rewriteKnownModExpr knownMods b)
+        .com i (rewriteKnownModExpr modAliases a) r r' φ j (rewriteKnownModExpr modAliases t) (rewriteKnownModExpr modAliases b)
     | .fhcom a r r' φ j t b =>
-        .fhcom (rewriteKnownModExpr knownMods a) r r' φ j (rewriteKnownModExpr knownMods t) (rewriteKnownModExpr knownMods b)
+        .fhcom (rewriteKnownModExpr modAliases a) r r' φ j (rewriteKnownModExpr modAliases t) (rewriteKnownModExpr modAliases b)
     | .hcom a r r' φ j t b =>
-        .hcom (rewriteKnownModExpr knownMods a) r r' φ j (rewriteKnownModExpr knownMods t) (rewriteKnownModExpr knownMods b)
-    | .emptyRec m? t => .emptyRec (rewriteKnownModMotive knownMods m?) (rewriteKnownModExpr knownMods t)
+        .hcom (rewriteKnownModExpr modAliases a) r r' φ j (rewriteKnownModExpr modAliases t) (rewriteKnownModExpr modAliases b)
+    | .emptyRec m? t => .emptyRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases t)
     | .boolRec m? t u0 u1 =>
-        .boolRec (rewriteKnownModMotive knownMods m?) (rewriteKnownModExpr knownMods t)
-          (rewriteKnownModExpr knownMods u0) (rewriteKnownModExpr knownMods u1)
+        .boolRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases t)
+          (rewriteKnownModExpr modAliases u0) (rewriteKnownModExpr modAliases u1)
     | .natRec m? z k r s t =>
-        .natRec (rewriteKnownModMotive knownMods m?) (rewriteKnownModExpr knownMods z) k r
-          (rewriteKnownModExpr knownMods s) (rewriteKnownModExpr knownMods t)
+        .natRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases z) k r
+          (rewriteKnownModExpr modAliases s) (rewriteKnownModExpr modAliases t)
     | .sumRec m? a u b w t =>
-        .sumRec (rewriteKnownModMotive knownMods m?) a (rewriteKnownModExpr knownMods u)
-          b (rewriteKnownModExpr knownMods w) (rewriteKnownModExpr knownMods t)
+        .sumRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases u)
+          b (rewriteKnownModExpr modAliases w) (rewriteKnownModExpr modAliases t)
     | .listRec m? z h t r c xs =>
-        .listRec (rewriteKnownModMotive knownMods m?) (rewriteKnownModExpr knownMods z) h t r
-          (rewriteKnownModExpr knownMods c) (rewriteKnownModExpr knownMods xs)
+        .listRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases z) h t r
+          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases xs)
     | .s1Rec m? b i l sc =>
-        .s1Rec (rewriteKnownModMotive knownMods m?) (rewriteKnownModExpr knownMods b) i
-          (rewriteKnownModExpr knownMods l) (rewriteKnownModExpr knownMods sc)
+        .s1Rec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases b) i
+          (rewriteKnownModExpr modAliases l) (rewriteKnownModExpr modAliases sc)
     | .suspRec m? nT sT a i m sc =>
-        .suspRec (rewriteKnownModMotive knownMods m?) (rewriteKnownModExpr knownMods nT)
-          (rewriteKnownModExpr knownMods sT) a i (rewriteKnownModExpr knownMods m) (rewriteKnownModExpr knownMods sc)
+        .suspRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases nT)
+          (rewriteKnownModExpr modAliases sT) a i (rewriteKnownModExpr modAliases m) (rewriteKnownModExpr modAliases sc)
     | .truncRec m? a f sq sc =>
-        .truncRec (rewriteKnownModMotive knownMods m?) a (rewriteKnownModExpr knownMods f)
-          (rewriteKnownModExpr knownMods sq) (rewriteKnownModExpr knownMods sc)
+        .truncRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases f)
+          (rewriteKnownModExpr modAliases sq) (rewriteKnownModExpr modAliases sc)
     | .idRec y p C A a0 dT e =>
-        .idRec y p (rewriteKnownModExpr knownMods C) (rewriteKnownModExpr knownMods A)
-          (rewriteKnownModExpr knownMods a0) (rewriteKnownModExpr knownMods dT) (rewriteKnownModExpr knownMods e)
+        .idRec y p (rewriteKnownModExpr modAliases C) (rewriteKnownModExpr modAliases A)
+          (rewriteKnownModExpr modAliases a0) (rewriteKnownModExpr modAliases dT) (rewriteKnownModExpr modAliases e)
     | .quotRec m? a f eq tr sc =>
-        .quotRec (rewriteKnownModMotive knownMods m?) a (rewriteKnownModExpr knownMods f)
-          (rewriteKnownModExpr knownMods eq) (rewriteKnownModExpr knownMods tr) (rewriteKnownModExpr knownMods sc)
+        .quotRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases f)
+          (rewriteKnownModExpr modAliases eq) (rewriteKnownModExpr modAliases tr) (rewriteKnownModExpr modAliases sc)
     | .pushoutRec m? a fl b fr c i fg sc =>
-        .pushoutRec (rewriteKnownModMotive knownMods m?) a (rewriteKnownModExpr knownMods fl)
-          b (rewriteKnownModExpr knownMods fr) c i (rewriteKnownModExpr knownMods fg)
-          (rewriteKnownModExpr knownMods sc)
+        .pushoutRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases fl)
+          b (rewriteKnownModExpr modAliases fr) c i (rewriteKnownModExpr modAliases fg)
+          (rewriteKnownModExpr modAliases sc)
     | .letIn x ty? e body =>
-        .letIn x (rewriteKnownModOpt knownMods ty?) (rewriteKnownModExpr knownMods e) (rewriteKnownModExpr knownMods body)
+        .letIn x (rewriteKnownModOpt modAliases ty?) (rewriteKnownModExpr modAliases e) (rewriteKnownModExpr modAliases body)
     | .matchExpr sc m? brs =>
-        .matchExpr (rewriteKnownModExpr knownMods sc) (rewriteKnownModMotive knownMods m?)
-          (rewriteKnownModBranches knownMods brs)
-    | .byTactics tacs => .byTactics (rewriteKnownModTactics knownMods tacs)
+        .matchExpr (rewriteKnownModExpr modAliases sc) (rewriteKnownModMotive modAliases m?)
+          (rewriteKnownModBranches modAliases brs)
+    | .byTactics tacs => .byTactics (rewriteKnownModTactics modAliases tacs)
 
-  def rewriteKnownModOpt (knownMods : List ModName) : Option V2Expr → Option V2Expr
+  def rewriteKnownModOpt (modAliases : List (ModName × ModName)) : Option V2Expr → Option V2Expr
     | none => none
-    | some e => some (rewriteKnownModExpr knownMods e)
+    | some e => some (rewriteKnownModExpr modAliases e)
 
-  def rewriteKnownModMotive (knownMods : List ModName) : Option (Name × V2Expr) → Option (Name × V2Expr)
+  def rewriteKnownModMotive (modAliases : List (ModName × ModName)) : Option (Name × V2Expr) → Option (Name × V2Expr)
     | none => none
-    | some (x, C) => some (x, rewriteKnownModExpr knownMods C)
+    | some (x, C) => some (x, rewriteKnownModExpr modAliases C)
 
-  def rewriteKnownModBranches (knownMods : List ModName) : List (V2Pat × V2Expr) → List (V2Pat × V2Expr)
+  def rewriteKnownModBranches (modAliases : List (ModName × ModName)) : List (V2Pat × V2Expr) → List (V2Pat × V2Expr)
     | [] => []
-    | (p, b) :: rest => (p, rewriteKnownModExpr knownMods b) :: rewriteKnownModBranches knownMods rest
+    | (p, b) :: rest => (p, rewriteKnownModExpr modAliases b) :: rewriteKnownModBranches modAliases rest
 
-  def rewriteKnownModTactic (knownMods : List ModName) : V2Tactic → V2Tactic
-    | .exact e => .exact (rewriteKnownModExpr knownMods e)
-    | .refine e => .refine (rewriteKnownModExpr knownMods e)
-    | .apply e => .apply (rewriteKnownModExpr knownMods e)
-    | .trans e => .trans (rewriteKnownModExpr knownMods e)
-    | .ap e => .ap (rewriteKnownModExpr knownMods e)
-    | .rewrite rev e => .rewrite rev (rewriteKnownModExpr knownMods e)
+  def rewriteKnownModTactic (modAliases : List (ModName × ModName)) : V2Tactic → V2Tactic
+    | .exact e => .exact (rewriteKnownModExpr modAliases e)
+    | .refine e => .refine (rewriteKnownModExpr modAliases e)
+    | .apply e => .apply (rewriteKnownModExpr modAliases e)
+    | .trans e => .trans (rewriteKnownModExpr modAliases e)
+    | .ap e => .ap (rewriteKnownModExpr modAliases e)
+    | .rewrite rev e => .rewrite rev (rewriteKnownModExpr modAliases e)
     | t => t
 
-  def rewriteKnownModTactics (knownMods : List ModName) : List V2Tactic → List V2Tactic
+  def rewriteKnownModTactics (modAliases : List (ModName × ModName)) : List V2Tactic → List V2Tactic
     | [] => []
-    | t :: ts => rewriteKnownModTactic knownMods t :: rewriteKnownModTactics knownMods ts
+    | t :: ts => rewriteKnownModTactic modAliases t :: rewriteKnownModTactics modAliases ts
 end
 
-def rewriteKnownModDecl (knownMods : List ModName) (d : V2Decl) : V2Decl :=
+def rewriteKnownModDecl (modAliases : List (ModName × ModName)) (d : V2Decl) : V2Decl :=
   { d with
-    params := d.params.map fun p => { p with ty := rewriteKnownModExpr knownMods p.ty }
-    retTy := rewriteKnownModExpr knownMods d.retTy
-    body := d.body.map (rewriteKnownModExpr knownMods) }
+    params := d.params.map fun p => { p with ty := rewriteKnownModExpr modAliases p.ty }
+    retTy := rewriteKnownModExpr modAliases d.retTy
+    body := d.body.map (rewriteKnownModExpr modAliases) }
 
-def rewriteKnownModDecls (knownMods : List ModName) (ds : List V2Decl) : List V2Decl :=
-  ds.map (rewriteKnownModDecl knownMods)
+def rewriteKnownModDecls (modAliases : List (ModName × ModName)) (ds : List V2Decl) : List V2Decl :=
+  ds.map (rewriteKnownModDecl modAliases)
 
 end Feijoa.Frontend.V2

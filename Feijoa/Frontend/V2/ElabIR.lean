@@ -333,6 +333,7 @@ inductive V2ElabErr where
   | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
   | unknownName (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | unknownQualName (mod : ModName) (decl : Name) (span : Span) (qmod : ModName) (name : Name)
+  | unknownImportName (mod : ModName) (span : Span) (qmod : ModName) (name : Name)
   | ambiguousName (mod : ModName) (decl : Name) (span : Span) (name : Name)
   | unknownDim (mod : ModName) (decl : Name) (span : Span) (dim : Name)
   | expectedPi (mod : ModName) (decl : Name) (span : Span)
@@ -2534,11 +2535,11 @@ def globalInfosOfHint (m : V2Module) (sm : SModule) (globals : List GlobalInfo) 
             match sd.kind, sd.body with
             | .defDecl, some b => (sexprToETm [] [] b).map some
             | _, _ => some none
-          let impMods := m.imports.map Prod.snd
+          let impSpecs := m.effectiveImportSpecs
           let gi : GlobalInfo :=
             { mod := m.name, name := sd.name, levelParams := sd.levelParams,
               ty := ty, modes := modes, body? := body?,
-              structMeta? := vd.structMeta?.map (resolveStructMetaParents (globalsToMetaEnv acc) m.name impMods) }
+              structMeta? := vd.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv acc) m.name impSpecs) }
           go (gi :: acc) vds sds
         else none
     | _, _, _ => none
