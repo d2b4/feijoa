@@ -36,9 +36,34 @@ theorem SigPrefix.snoc (S : Sig) (decl : Decl) : SigPrefix S (S.snoc decl) :=
   fun _ _ h => Sig.lookup_snoc_of_some h
 
 /-- A global signature contains no `axiomDecl` assumptions. -/
-def AssumptionFree : Sig → Prop
-  | .nil => True
-  | .snoc S d => AssumptionFree S ∧ d.kind ≠ .axiomDecl
+def AssumptionFree (S : Sig) : Prop :=
+  ∀ c d, S.lookup c = some d → d.kind ≠ .axiomDecl
+
+theorem AssumptionFree.nil : AssumptionFree .nil :=
+  fun _ _ h => by simp [Sig.lookup_nil] at h
+
+theorem AssumptionFree.snoc {S : Sig} {d : Decl}
+    (hS : AssumptionFree S) (hd : d.kind ≠ .axiomDecl) : AssumptionFree (S.snoc d) := by
+  intro c d' hlook
+  by_cases hc : c = S.len
+  · subst hc
+    rw [Sig.lookup_snoc_eq] at hlook
+    cases hlook
+    exact hd
+  · rw [Sig.lookup_snoc_of_ne hc] at hlook
+    exact hS c d' hlook
+
+theorem AssumptionFree.of_snoc {S : Sig} {d : Decl}
+    (h : AssumptionFree (S.snoc d)) : AssumptionFree S ∧ d.kind ≠ .axiomDecl :=
+  ⟨fun c d' hlook => h c d' (Sig.lookup_snoc_of_some hlook),
+   h S.len d (Sig.lookup_snoc_eq S d)⟩
+
+@[simp] theorem AssumptionFree.nil_iff : AssumptionFree .nil ↔ True :=
+  ⟨fun _ => trivial, fun _ => AssumptionFree.nil⟩
+
+@[simp] theorem AssumptionFree.snoc_iff {S : Sig} {d : Decl} :
+    AssumptionFree (S.snoc d) ↔ AssumptionFree S ∧ d.kind ≠ .axiomDecl :=
+  ⟨AssumptionFree.of_snoc, fun ⟨hS, hd⟩ => hS.snoc hd⟩
 
 /-! ## Declarative Judgments (`CtxWf`, `TyWf`, `HasType`, `TyEq`, `TmEq`) -/
 

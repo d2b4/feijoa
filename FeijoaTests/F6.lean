@@ -370,12 +370,12 @@ example :
 
 example :
     ¬ Feijoa.Rules.TmEq .nil (d := 0) [] nil0 (.quotIn .true) (.quotIn .false) qBoolEmpty :=
-  quot_empty_rel_disjoint (S := .nil) trivial .nil
+  quot_empty_rel_disjoint (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil
 
 example (p : Tm 0 0) :
     ¬ Feijoa.Rules.HasType .nil (d := 0) [] nil0 p
       (.pathP (Ty.quot .nat parityRelTy).dshift (.quotIn .zero) (.quotIn (.succ .zero))) :=
-  quot_parity_zero_ne_one (S := .nil) trivial .nil p
+  quot_parity_zero_ne_one (S := .nil) Feijoa.Rules.AssumptionFree.nil .nil p
 
 /-! ## 6. Annotated Completeness (`CanonSig`) with `Quot` -/
 

@@ -588,60 +588,51 @@ end
 
 theorem SigWf.lookup_tyWf : ∀ {S : Sig} {c : DeclId} {decl : Decl},
     SigWf S → S.lookup c = some decl → TyWf S [] .nil decl.ty
-  | _, _, _, .nil, h => nomatch h
-  | _, _, _, .defDecl (S := S) hS _ _ hA _, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
-      · exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, .opaqueDecl (S := S) hS _ _ hA _, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
-      · exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, .axiomDecl (S := S) hS _ hA, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
-      · exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
+  | _, _, _, .nil, h => by simp [Sig.lookup_nil] at h
+  | _, c, _, .defDecl (S := S) hS _ _ hA _, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
+  | _, c, _, .opaqueDecl (S := S) hS _ _ hA _, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
+  | _, c, _, .axiomDecl (S := S) hS _ hA, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; exact hA.sigWeaken (SigPrefix.snoc S _)
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact (hS.lookup_tyWf h).sigWeaken (SigPrefix.snoc S _)
 
 theorem SigWf.lookup_def_hasType : ∀ {S : Sig} {c : DeclId} {A : Ty 0 0} {body : Tm 0 0} {u : Nat},
     SigWf S → S.lookup c = some ⟨A, .defDecl body, u⟩ → HasType S [] .nil body A
-  | _, _, _, _, _, .nil, h => nomatch h
-  | _, _, _, _, _, .defDecl (S := S) hS _ _ _ hbody, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h; exact hbody.sigWeaken (SigPrefix.snoc S _)
-      · exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, _, _, .opaqueDecl (S := S) hS _ _ _ _, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h
-      · exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
-  | _, _, _, _, _, .axiomDecl (S := S) hS _ _, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h
-      · exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
+  | _, _, _, _, _, .nil, h => by simp [Sig.lookup_nil] at h
+  | _, c, _, _, _, .defDecl (S := S) hS _ _ _ hbody, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; exact hbody.sigWeaken (SigPrefix.snoc S _)
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
+  | _, c, _, _, _, .opaqueDecl (S := S) hS _ _ _ _, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
+  | _, c, _, _, _, .axiomDecl (S := S) hS _ _, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact (hS.lookup_def_hasType h).sigWeaken (SigPrefix.snoc S _)
 
 theorem SigWf.lookup_lvlScoped : ∀ {S : Sig} {c : DeclId} {decl : Decl},
     SigWf S → S.lookup c = some decl → decl.lvlScoped = true
-  | _, _, _, .nil, h => nomatch h
-  | _, _, _, .defDecl hS hAs hBs _ _, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h; simp [Decl.lvlScoped, hAs, hBs]
-      · exact hS.lookup_lvlScoped h
-  | _, _, _, .opaqueDecl hS hAs hBs _ _, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h; simp [Decl.lvlScoped, hAs, hBs]
-      · exact hS.lookup_lvlScoped h
-  | _, _, _, .axiomDecl hS hAs _, h => by
-      unfold Sig.lookup at h
-      split at h
-      · cases h; simp [Decl.lvlScoped, hAs]
-      · exact hS.lookup_lvlScoped h
+  | _, _, _, .nil, h => by simp [Sig.lookup_nil] at h
+  | _, c, _, .defDecl (S := S) hS hAs hBs _ _, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; simp [Decl.lvlScoped, hAs, hBs]
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact hS.lookup_lvlScoped h
+  | _, c, _, .opaqueDecl (S := S) hS hAs hBs _ _, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; simp [Decl.lvlScoped, hAs, hBs]
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact hS.lookup_lvlScoped h
+  | _, c, _, .axiomDecl (S := S) hS hAs _, h => by
+      by_cases hc : c = S.len
+      · subst hc; rw [Sig.lookup_snoc_eq] at h; cases h; simp [Decl.lvlScoped, hAs]
+      · rw [Sig.lookup_snoc_of_ne hc] at h; exact hS.lookup_lvlScoped h
 
 /-! ## 3. Face-Context Cut & Weakening (`faceCut`, `faceWeaken`, `faceCons`) -/
 

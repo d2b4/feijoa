@@ -1599,12 +1599,14 @@ mutual
 end
 
 /-- Semantic soundness of any assumption-free well-formed signature prefix `S` inside `S_top`. -/
-theorem sigWf_ok {S_top : Sig} :
-    ∀ {S : Sig}, SigPrefix S S_top → AssumptionFree S → SigWf S → SigOk S_top S
-  | .nil, _, _, .nil => fun _ _ h => by simp [Sig.lookup] at h
-  | .snoc S ⟨A, .defDecl body, u⟩, hPref, ⟨hAF, _⟩, .defDecl hSig _ _ hA hbody => by
+theorem sigWf_ok {S_top : Sig} {S : Sig}
+    (hPref : SigPrefix S S_top) (hAF : AssumptionFree S) (hSig : SigWf S) : SigOk S_top S := by
+  induction hSig with
+  | nil => exact fun _ _ h => by simp [Sig.lookup_nil] at h
+  | @defDecl S A body u hSig _ _ hA hbody ih =>
+      have ⟨hAF, _⟩ := hAF.of_snoc
       have hPrefPrev : SigPrefix S S_top := SigPrefix.trans (SigPrefix.snoc S _) hPref
-      have hPrev : SigOk S_top S := sigWf_ok hPrefPrev hAF hSig
+      have hPrev : SigOk S_top S := ih hPrefPrev hAF
       intro c decl hlook
       by_cases hEq : c = S.len
       · subst hEq
@@ -1615,9 +1617,10 @@ theorem sigWf_ok {S_top : Sig} :
         exact (interp_tmEq hPrefPrev hPrev (hbody.lmap_cong (fun i => hls.getD_eqv i))).2.2
       · rw [Sig.lookup_snoc_of_ne hEq] at hlook
         exact hPrev c decl hlook
-  | .snoc S ⟨A, .opaqueDecl body, u⟩, hPref, ⟨hAF, _⟩, .opaqueDecl hSig _ _ hA hbody => by
+  | @opaqueDecl S A body u hSig _ _ hA hbody ih =>
+      have ⟨hAF, _⟩ := hAF.of_snoc
       have hPrefPrev : SigPrefix S S_top := SigPrefix.trans (SigPrefix.snoc S _) hPref
-      have hPrev : SigOk S_top S := sigWf_ok hPrefPrev hAF hSig
+      have hPrev : SigOk S_top S := ih hPrefPrev hAF
       intro c decl hlook
       by_cases hEq : c = S.len
       · subst hEq
@@ -1628,7 +1631,7 @@ theorem sigWf_ok {S_top : Sig} :
         exact (interp_tmEq hPrefPrev hPrev (hbody.lmap_cong (fun i => hls.getD_eqv i))).2.2
       · rw [Sig.lookup_snoc_of_ne hEq] at hlook
         exact hPrev c decl hlook
-  | .snoc _ ⟨_, .axiomDecl, _⟩, _, ⟨_, hne⟩, .axiomDecl _ _ _ => False.elim (hne rfl)
+  | axiomDecl _ _ _ => exact False.elim (hAF.of_snoc.2 rfl)
 
 /-- Every assumption-free well-formed `F3` signature is semantically valid in itself. -/
 theorem sigWf_sound {S : Sig} (hAF : AssumptionFree S) (hSig : SigWf S) : SigOk S S :=
