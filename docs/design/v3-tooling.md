@@ -5,7 +5,7 @@
 This document specifies Feijoa's **Phase 7b (`V3`)** interactive tooling and caching architecture ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
 
 1. **Verified incremental prefix resumption** (`checkSModules_resume_sound` and `checkDeclPrefix_resume_sound` in `Feijoa/Frontend/Resolve.lean`) and **verified hint-assisted checking** (`checkV2CharModulesWithHints_sound` in `Feijoa/Frontend/V2/Lower.lean`), all strictly within **`[propext, Quot.sound]`** and pinned in `Feijoa/Audit.lean` (audited theorems (live count in `Feijoa/Audit.lean`)).
-2. **Shared total RFC 8259 JSON codec & content-addressed revalidated disk module cache** (`Feijoa/CLI/Json.lean`, `Feijoa/CLI/Cache.lean`, `.fjc` `feijoa-cache-v1` artifacts, `feijoa check --cache-dir DIR [--strict-cache]`) that skips `V2` re-elaboration while **never** skipping `Validate.lean` or `Feijoa.Kernel.checkDecl`.
+2. **Shared total RFC 8259 JSON codec & content-addressed revalidated disk module cache** (`Feijoa/CLI/Json.lean`, `Feijoa/CLI/Cache.lean`, `.fjc` `feijoa-cache-v2` artifacts keyed by SHA-256, `feijoa check --cache-dir DIR [--strict-cache]`, `feijoa cache gc`) that skips `V2` re-elaboration while **never** skipping `Validate.lean` or `Feijoa.Kernel.checkDecl`.
 3. **Total, zero-`partial` Language Server Protocol (`LSP 3.17`) server** (`Feijoa/LSP/{Protocol,Index,Server,IO}.lean`, `Feijoa/LSP.lean`, `feijoa lsp`) delivering immutable document snapshots, in-memory verified prefix reuse (`8.70 ms` / `37.8×` speedup on `LoopSpace.fj`, `7.16 ms` / `162.6×` speedup on `Identity.fj`), last-known-good downstream preservation, live diagnostics, hover (signatures, assumptions, and cubical goals-at-cursor), go-to-definition, document symbols, completion, and the custom `feijoa/goals` and `feijoa/stats` queries.
 
 ---
@@ -59,45 +59,101 @@ def checkV2CharModulesWithHints (files : ModName → Option (List Char)) (hints 
 
 ## 3. Revalidated Disk Module Cache (`Feijoa/CLI/Cache.lean`)
 
-### 3.1 Artifact Schema (`feijoa-cache-v1`, `.fjc` JSON)
+### 3.1 Content-Addressed Store (`feijoa-cache-v2`, issue #57)
 
-One `.fjc` file per module stored under `<cache-dir>/<Mod.Name>.fjc` (sanitizing module segments safely to alphanumeric/`_`/`-`/`.`):
+A module's **key** is the SHA-256 of its cache inputs, one line each (`computeModuleKey`):
+
+```text
+schema=feijoa-cache-v2
+mode=v2
+fuel=<--fuel>
+checker=<SHA-256 of the feijoa binary>
+module=<Mod.Name>
+source=<SHA-256 of the module's source bytes>
+import=<Imported.Mod>:<its key>        (one line per direct import, in import order)
+```
+
+Each line ends with a newline, and no value contains one, so the encoding is unambiguous. Because
+an import line carries the imported module's key, the keys form a Merkle tree: a change to any
+character of any transitive import changes the key of every module above it. The checker identity
+is the SHA-256 of the running binary, so a rebuilt or upgraded checker never reuses another
+build's artifacts. Hashing the 11 MB binary takes a few tenths of a second in pure Lean, so the
+digest is memoised in `<cache-dir>/checkers/`, under a name derived from the binary's path, size
+and modification time.
+
+The artifact of key `k` is stored at `<cache-dir>/objects/<k[0:2]>/<k>.fjc`:
 
 ```json
 {
-  "schemaVersion": "feijoa-cache-v1",
+  "schemaVersion": "feijoa-cache-v2",
   "mode": "v2",
   "moduleName": "V2.LoopSpace",
   "fuel": 1024,
-  "sourceHash": "a1b2c3d4e5f60718:4821",
-  "depHashes": [
-    { "module": "Foundations.Prelude", "artifactHash": "9f8e7d6c5b4a3210:2104" }
+  "checkerId": "30fd9b25…e33d",
+  "sourceHash": "578e72f0…3f52",
+  "imports": [
+    { "module": "Foundations.Prelude", "key": "9da34593…5ebe9" }
   ],
-  "artifactHash": "1122334455667788",
-  "v1Source": "module V2.LoopSpace\nimport Foundations.Prelude\n...",
+  "key": "842bfe46…77487",
+  "v1Source": "module V2.LoopSpace\n\nimport Foundations.Prelude\n…",
   "declarations": [
-    { "name": "loopSpaceEquiv", "kind": "def", "levelParams": [], "declId": 80, "line": 212, "col": 1, "assumptions": [] }
-  ]
+    { "name": "cInt", "kind": "def", "levelParams": [], "declId": 56, "line": 10, "col": 1, "assumptions": [] }
+  ],
+  "payloadHash": "a08e0ee4…2d33"
 }
 ```
 
-- **Deterministic 64-bit FNV-1a fingerprint (`fnv1a64`):** Pure total Lean `UInt64` FNV-1a over UTF-8/char streams paired with exact char length (`"<hex16>:<len>"`), zero external dependencies.
-- **Transitive dependency hash (`artifactHash`):** Computed over `(schemaVersion, mode, moduleName, fuel, sourceHash, depHashes)`. Modifying *any* character in an upstream imported module (whether a transparent `def` or an opaque `theorem`) changes the upstream `artifactHash`, which invalidates `depHashes` for every downstream module in the DAG.
+(Digests shortened here; each is 64 lowercase hex digits.)
+
+- **Coexisting versions.** Objects are named by content, so the artifacts of several versions of a
+  module sit side by side. Switching branches or worktrees and back hits the old objects again;
+  nothing is overwritten except an object found to be corrupt.
+- **Integrity.** `payloadHash` is the SHA-256 of the artifact's compact JSON rendering without
+  `payloadHash` (the renderer in `Feijoa/CLI/Json.lean`; byte-for-byte Python's
+  `json.dumps(…, separators=(",", ":"), ensure_ascii=False)` with the fields in the order above).
+  An object at key `k` whose recorded fields disagree with the inputs of `k`, or whose payload hash
+  does not match, is **tampered**: it is never used as a hint.
+- **Atomic writes.** Each object is written to `<k>.fjc.tmp-<pid>` in its directory and renamed
+  into place, so a concurrent reader sees no object or a whole one.
+- **Still a hint.** None of this enters the trust base. The payload hash detects accidental
+  corruption and naive edits; anyone who can write the cache can also recompute it. A forged
+  `v1Source` with a correct payload hash is rejected by the verified validator, which compares
+  the hint against the elaborated source (`V2_STMT_MISMATCH` / `V2_BODY_MISMATCH`); see §1 (item 1), §2.1 and
+  `checkV2CharModulesWithHints_sound`. An opt-in mode that trusts cached artifacts is a separate,
+  open decision (issue #57, ADR-16 "What would change our mind").
+
+`feijoa-cache-v1` files (`<cache-dir>/<Mod.Name>.fjc`, 64-bit FNV-1a fingerprints) are no longer
+read; `feijoa cache gc` removes them.
 
 ### 3.2 CLI Flags & Behavior
 
 ```sh
 feijoa check [--cache-dir DIR] [--strict-cache] [--v1-strict] [--emit-v1] [--goals] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>
+feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]
 ```
 
 - **`--cache-dir DIR` (opt-in):**
-  1. Loads the reachable module graph and computes each module's `(sourceHash, depHashes)` in topological order.
-  2. For each module whose `<DIR>/<Mod>.fjc` matches `(schemaVersion, mode, moduleName, fuel, sourceHash, depHashes)` and whose `v1Source` parses cleanly via verified `parseChars`: supplies `cachedV1` as a hint to `checkV2CharModulesWithHints` (skipping `V2` elaboration while **always** running verified `checkV2ModsMatches` + `checkSModules`).
-  3. On a hash/schema/dep-hash miss or malformed `.fjc` JSON: transparently falls back to normal `V2` elaboration + verification and writes refreshed `.fjc` artifacts upon success.
-  4. If a hash-matching cached hint fails `Validate.lean` (`V2_STMT_MISMATCH` / `V2_BODY_MISMATCH`) or kernel checking (indicating **on-disk cache tampering**):
-     - Under `--strict-cache`: fails immediately with exit `1` and structured diagnostic stage `cache`, code **`CACHE_TAMPERED`** (never silently accepting!).
-     - Under default `--cache-dir`: automatically discards the tampered hint, re-elaborates and re-checks from scratch, and overwrites the corrupted `.fjc` only if the true source checks cleanly.
+  1. Loads the reachable module graph and computes every module's key in topological order.
+  2. For each module whose object exists, matches its key and payload hash, and whose `v1Source`
+     parses via verified `parseChars`: supplies the cached `V1` module as a hint to
+     `checkV2CharModulesWithHintsStrict` (skipping `V2` elaboration while **always** running the
+     verified `checkV2ModsMatches` + `checkSModules`).
+  3. On a miss or a malformed object: falls back to normal `V2` elaboration and verification, and
+     writes the module's object on success.
+  4. If an object fails the integrity check, or a hint fails `Validate.lean` or kernel checking
+     (indicating **on-disk cache tampering**):
+     - Under `--strict-cache`: fails with exit `1` and structured diagnostic stage `cache`, code
+       **`CACHE_TAMPERED`**.
+     - Otherwise: discards the hint, re-elaborates and re-checks from source, and rewrites the
+       object only if the source checks.
+  5. When every module hits, objects last written more than a day ago are rewritten unchanged, so
+     an object's age is the time since it was last used, to within a day.
 - `--strict-cache` without `--cache-dir` fails with exit `2` (`USAGE_ERROR`).
+- **`feijoa cache gc`** removes objects, temporary files and checker memos last written at least
+  `N` days ago (default `30`; `0` empties the store), every `feijoa-cache-v1` file, and emptied
+  shard directories, and reports the counts (`removedObjects`, `keptObjects`, `removedTemporary`,
+  `removedLegacy`, `removedCheckerMemos` under `--json`). A missing `DIR` is an empty store. A
+  removed object costs one cold elaboration the next time it is needed.
 
 ---
 
@@ -142,7 +198,7 @@ Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Co
 When a document `M` changes (`didChange`):
 1. Parse `M` via `parseV2Chars` (fast, `< 2 ms`). If parsing fails, publish the exact lex/parse diagnostic immediately and keep `M`'s previous `lastGood` snapshot untouched so downstream modules importing `M` continue working against the last valid checked interface.
 2. Resolve `M`'s transitive imports from open buffers (falling back to workspace disk files, or `lastGood` when an imported module currently has an incomplete edit!).
-3. **Module-prefix hit:** If all imported dependencies `M₁, …, Mₖ` match the cached `(modName, artifactHash, fuel)` in `ServerState.modPrefixCache`, reuse their verified `(CheckState, V2MetaEnv, List GlobalInfo)` directly without re-elaborating or re-checking any dependency!
+3. **Module-prefix hit:** If all imported dependencies `M₁, …, Mₖ` match the cached module keys in `ServerState.modPrefixCache` (`computeGraphKeys`, the keys of §3.1, which cover source, imports and fuel), reuse their verified `(CheckState, V2MetaEnv, List GlobalInfo)` directly without re-elaborating or re-checking any dependency!
 4. **Declaration-prefix hit (within `M`):** Compare `M.decls` against the cached `DeclCheckpoint`s checked under the same dependency prefix. Find the longest identical leading prefix `0..p-1` (comparing parsed `V2Decl` ASTs ignoring line/col shifts via `v2DeclKey`!). Reuse the verified `(CheckState, V2MetaEnv, GlobalInfo)` at declaration `p` and only elaborate, validate, and kernel-check declarations `p..end` one-by-one (preserving every verified checkpoint up to the first error/hole, backed by `checkDeclPrefix_resume_sound`)!
 5. Run goal inspection (`inspectV2DeclsGoals`) when open `?h` holes or incomplete `by { ... }` blocks are present, publishing `Information`-severity diagnostics for open holes alongside exact `Error`-severity diagnostics for type/kernel errors.
 
@@ -166,7 +222,7 @@ Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notif
 | --- | --- | --- | --- |
 | Hint-assisted `V2` checking (`checkV2CharModulesWithHints_sound`) | **Yes** (exact 7 clauses) | `[propext, Quot.sound]` | Same TCB as `V2` (`parseV2Chars`); cached hints sit **100% outside** the TCB |
 | Incremental prefix resumption (`checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`) | **Yes** | `[propext, Quot.sound]` | Pure `CheckState` prefix composition proved equivalent to full-signature checking |
-| Disk `.fjc` cache codec & FNV-1a fingerprint (`Feijoa/CLI/Cache.lean`) | **No** (untrusted hint store) | N/A | Cannot compromise soundness because batch `--cache-dir` always re-runs verified `checkV2ValidatedModules` (`V2ModsMatch` + `SigWf`) |
+| Disk `.fjc` cache codec & SHA-256 keys (`Feijoa/CLI/Cache.lean`, `Feijoa/CLI/Sha256.lean`) | **No** (untrusted hint store) | N/A | Cannot compromise soundness because batch `--cache-dir` always re-runs verified `checkV2ValidatedModules` (`V2ModsMatch` + `SigWf`) |
 | LSP server & JSON-RPC transport (`Feijoa/LSP/*`) | **No** (interactive shell over verified checker) | N/A | Interactive editor responses (`hover`, `definition`, `completion`, `feijoa/goals`); batch soundness remains governed by `feijoa check` |
 | Agent CLI daemon & MCP server (`tools/feijoa*.py`) | **No** (Python stdlib client shell over `feijoa lsp`) | N/A | Interactive convenience layer only; 100% outside the soundness TCB; batch checking & extraction remain governed by `feijoa check` / `feijoa extract` |
 
@@ -178,11 +234,11 @@ Per [`AGENTS.md`](../../AGENTS.md) #9, Phase 7b requires executable negative & a
 
 1. **Adversarial cache hint tampering (Lean unit test + CLI integration test):**
    - Supplying a tampered `V1` `SModule` hint (altering a `theorem` type or transparent `def` body to a kernel-valid fake!) is **rejected** by `checkV2CharModulesWithHints` (`V2_STMT_MISMATCH` / `V2_BODY_MISMATCH`).
-   - Mutating `v1Source` inside a `.fjc` file on disk while preserving matching `sourceHash`/`depHashes` is rejected with exit `1` (`CACHE_TAMPERED`) under `--strict-cache` and safely re-elaborated/healed under default `--cache-dir`.
+   - Mutating `v1Source` inside a `.fjc` file on disk, with or without recomputing `payloadHash`, is rejected with exit `1` (`CACHE_TAMPERED`) under `--strict-cache` and safely re-elaborated/healed under default `--cache-dir`.
 2. **Transitive dependency invalidation:**
    - Editing an imported transparent `def` (changing its behavior) or an imported `theorem` invalidates all downstream `.fjc` artifacts and LSP `modPrefixCache` entries cleanly.
 3. **Malformed & incompatible cache files:**
-   - Truncated JSON, invalid UTF-8, wrong `schemaVersion`, or wrong `fuel` in `.fjc` never crash `feijoa check --cache-dir` (clean cache miss + rebuild).
+   - Truncated JSON, invalid UTF-8, wrong `schemaVersion`, or a recorded field that disagrees with the key in `.fjc` never crash `feijoa check --cache-dir` (clean cache miss + rebuild).
 4. **Incremental prefix parity & soundness:**
    - Editing declaration #1 vs. middle vs. final declaration in `Server.lean` produces identical diagnostics/goals/assumptions to a fresh clean check, and breaking a declaration preserves `lastGood` for downstream modules.
 5. **LSP protocol negative controls:**

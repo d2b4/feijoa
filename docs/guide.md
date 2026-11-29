@@ -36,8 +36,10 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 .lake/build/bin/feijoa check --root lib --emit-v1 lib/Foundations/Prelude.fj > /tmp/Prelude.fj
 .lake/build/bin/feijoa check --v1-strict /tmp/Prelude.fj
 
-# Check with a tamper-proof revalidated `.fjc` disk cache
+# Check with the revalidated `.fjc` disk cache (content-addressed by SHA-256; a hit skips V2
+# elaboration only, and the validator and kernel always run), then drop objects unused for 30 days
 .lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --strict-cache examples/v2/LoopSpace.fj
+.lake/build/bin/feijoa cache gc --cache-dir /tmp/fj-cache --max-age-days 30
 
 # Extract a checked definition to self-certifying (--verify) or standalone native Lean/C
 .lake/build/bin/feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/Verify.lean

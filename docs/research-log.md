@@ -135,6 +135,24 @@ Entries are listed in reverse chronological order (newest first), linking to det
   2. *`Nat.instLawfulEqOrd` `Classical.choice` trap in `HitSoundness.lean`:* Computing parity via `(n % 2 == 0)` pulled `Classical.choice` into `quot_parity_zero_ne_one` through `Nat.instLawfulEqOrd → Nat.instTransOrd → Classical.not_not`. Defining structural `natEven : Nat → Bool` eliminated `Classical.choice` completely, restoring strictly `[propext, Quot.sound]`.
   3. *`stepFn` linear-time `Step` determinism:* Defining deterministic weak-head reduction via an executable partial step function `stepFn` + `Step S t t' ↔ stepFn S t = some t'` reduced `step_det` to `Option.some.inj` and avoided $O(N^2)$ constructor-pair splitting as `Tm` grows through `F6`.
 
+### 2026-11-29 — Content-Addressed `.fjc` Cache With SHA-256 Merkle Keys (Issue #57, Step 1)
+
+- **Owner decision (#57):** "I would prefer we use a cryptographic hash over source files and use content addressed storage for the cache." This is step 1 of #57. The opt-in trusted mode stays open, and the cache is still an untrusted hint (ADR-16).
+- **What landed:**
+  - `Feijoa/CLI/Sha256.lean`: a pure, total SHA-256 (FIPS 180-4) over `ByteArray`. Lean `4.36.0` ships none, and `@[extern]` is banned in mainline. `FeijoaTests/Sha256.lean` checks the four FIPS 180-4 example messages, a UTF-8 string, and 132 digests computed with Python's `hashlib` (lengths 0–130, which cross every padding boundary, and a 1000-byte input that contains every byte value). `tests/extraction.sh` compares the compiled binary's digests of real files, and of the binary itself, with `hashlib`.
+  - `Feijoa/CLI/Cache.lean` (`feijoa-cache-v2`). A module's key is the SHA-256 of `schema`, `mode`, `fuel`, `checker` (the SHA-256 of the running binary), `module`, `source` (the SHA-256 of the source bytes) and one `import=<Mod>:<key>` line per direct import, so keys form a Merkle tree. Objects live at `<cache-dir>/objects/<key[0:2]>/<key>.fjc` and are written through a temporary file and a rename. Each records a SHA-256 of its own payload; a mismatch or corrupted JSON at the right key is `CACHE_TAMPERED` under `--strict-cache`, and otherwise a miss that is healed. A full hit rewrites objects more than a day old, so ages reflect last use. `feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]` removes old objects, temporaries, stray `.clock-*` files, and checker memos, plus all version-1 files.
+  - The LSP's in-memory module-prefix cache uses the same keys, with checker id `in-process`.
+- **Measurements** (container, median of 7, `--root lib --root examples/v2`):
+
+  | File | No cache | Cold, binary hashed | Cold, digest memoised | Warm `--strict-cache` |
+  | --- | ---: | ---: | ---: | ---: |
+  | `LoopSpace.fj` | `65.5 ms` | `300.1 ms` | `74.7 ms` | `71.2 ms` |
+  | `Identity.fj` | `156.4 ms` | `393.2 ms` | `167.3 ms` | `105.7 ms` |
+
+  - Hashing the `11.4 MB` binary costs about `230 ms` (about `50 MB/s` in pure Lean). That is why the digest is memoised in `<cache-dir>/checkers/`, under a name derived from the binary's path, size and modification time, and paid once per build. The warm path hashes about `100 KB` (sources and loaded objects), roughly `2 ms`.
+  - On `LoopSpace.fj` a warm hit is no faster than no cache. Since the `D17` kernel speedups, elaboration is a small share of that file's check, and the validator and kernel always run. On `Identity.fj` a warm hit saves a third (`1.48×`). The cache's value is still bounded by ADR-16's choice to always re-check; #57 keeps the question of a trusted mode open.
+- **Not done here:** no attestation of who wrote an object (anyone who can write the cache can recompute a payload hash; the validator catches a forged hint), no locking between concurrent `gc` and `check` (the worst case is a `CACHE_WRITE_FAILED` warning and a rebuild), and no LRU bound by size.
+
 ### 2026-11-28 — Trailing-Parameter Generalization for Structural Recursion (`D15`, Issue #5)
 
 - **Problem:** Structural recursion on `Nat`/`List` required every non-scrutinee parameter to be passed unchanged in recursive calls, so definitions like `def accAdd (n m : Nat) : Nat := match n with | zero => m | succ k => accAdd k (succ m) end` or `def revAcc.{u} {A : U u} (xs acc : List A) : List A := match xs with | nil => acc | cons h t => revAcc.{u} t (cons h acc) end` failed with `NON_STRUCTURAL_RECURSION` unless rewritten with a `Pi` after the colon.

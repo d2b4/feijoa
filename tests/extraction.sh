@@ -1613,7 +1613,11 @@ for tc in \
   "v1_strict_goals|check --v1-strict --goals --json examples/NatAdd.fj" \
   "strict_cache_no_dir|check --strict-cache --json examples/NatAdd.fj" \
   "cache_v1_strict|check --cache-dir /tmp --v1-strict --json examples/NatAdd.fj" \
-  "cache_goals|check --cache-dir /tmp --goals --json examples/NatAdd.fj"
+  "cache_goals|check --cache-dir /tmp --goals --json examples/NatAdd.fj" \
+  "cache_no_sub|cache --json" \
+  "cache_gc_no_dir|cache gc --json" \
+  "cache_gc_bad_age|cache gc --cache-dir /tmp --max-age-days soon --json" \
+  "cache_gc_bad_flag|cache gc --cache-dir /tmp --bogus --json"
 do
   label="${tc%%|*}"
   cmd_args="${tc#*|}"
@@ -1634,95 +1638,155 @@ assert d["status"] == "error" and d["stage"] == "cli" and d["code"] == "USAGE_ER
 PY
 done
 
-echo "  -> Testing M7.3 V3 revalidated .fjc disk cache (--cache-dir, --strict-cache, tampering & invalidation)"
-mkdir -p "$scratch/cache_ws" "$scratch/cache_dir"
-cat > "$scratch/cache_ws/CacheLib.fj" <<'FJ'
-module CacheLib
-def inc (n : Nat) : Nat := succ n
-theorem inc_zero : inc zero = succ zero := <i> succ zero
-FJ
-cat > "$scratch/cache_ws/CacheCli.fj" <<'FJ'
-module CacheCli
-import CacheLib
-def inc2 (n : Nat) : Nat := inc (inc n)
-theorem inc2_zero : inc2 zero = succ (succ zero) := <i> succ (succ zero)
-FJ
-# 1. Cold check populates .fjc artifacts; warm check hits cache with identical JSON output
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_cold.json"
-if [[ ! -f "$scratch/cache_dir/CacheLib.fjc" || ! -f "$scratch/cache_dir/CacheCli.fjc" ]]; then
-  echo "ERROR: expected CacheLib.fjc and CacheCli.fjc to be written" >&2
-  exit 1
-fi
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_warm.json"
-diff -u "$scratch/cache_cold.json" "$scratch/cache_warm.json"
+echo "  -> Testing M7.3/#57 content-addressed .fjc disk cache (SHA-256 keys, --strict-cache, tampering, invalidation, coexisting versions, cache gc)"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import glob, hashlib, json, os, subprocess, sys, time
 
-# 2. Adversarial disk tampering: keep matching hashes, swap transparent `def inc` body to `zero` (kernel-valid fake!)
-python3 - "$scratch/cache_dir/CacheLib.fjc" <<'PY'
-import json, sys
-p = sys.argv[1]
-d = json.load(open(p))
-assert d["schemaVersion"] == "feijoa-cache-v1", d
-d["v1Source"] = (
-    "module CacheLib\n"
-    "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"
-    "theorem inc_zero : PathP (_. Nat) (inc zero) zero := <i> zero\n"
-)
-json.dump(d, open(p, "w"))
+feijoa, scratch = sys.argv[1], sys.argv[2]
+ws = os.path.join(scratch, "cache_ws")
+cdir = os.path.join(scratch, "cache_dir")
+os.makedirs(ws, exist_ok=True)
+LIB = "module CacheLib\ndef inc (n : Nat) : Nat := succ n\ntheorem inc_zero : inc zero = succ zero := <i> succ zero\n"
+CLI = ("module CacheCli\nimport CacheLib\ndef inc2 (n : Nat) : Nat := inc (inc n)\n"
+       "theorem inc2_zero : inc2 zero = succ (succ zero) := <i> succ (succ zero)\n")
+lib_f, cli_f = os.path.join(ws, "CacheLib.fj"), os.path.join(ws, "CacheCli.fj")
+def write(p, s): open(p, "w").write(s)
+write(lib_f, LIB); write(cli_f, CLI)
+
+def check(*extra, strict=False):
+    cmd = [feijoa, "check", "--json", "--cache-dir", cdir, "--root", ws] + (["--strict-cache"] if strict else []) + list(extra) + [cli_f]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+def objects():
+    out = {}
+    for p in glob.glob(os.path.join(cdir, "objects", "*", "*.fjc")):
+        out.setdefault(json.load(open(p))["moduleName"], []).append(p)
+    return out
+
+def sha(b): return hashlib.sha256(b).hexdigest()
+
+def payload_hash(a):
+    fields = {k: a[k] for k in ["schemaVersion", "mode", "moduleName", "fuel", "checkerId", "sourceHash",
+                                "imports", "key", "v1Source", "declarations"]}
+    return sha(json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode())
+
+def module_key(a):
+    lines = [f"schema={a['schemaVersion']}", f"mode={a['mode']}", f"fuel={a['fuel']}", f"checker={a['checkerId']}",
+             f"module={a['moduleName']}", f"source={a['sourceHash']}"] + [f"import={i['module']}:{i['key']}" for i in a["imports"]]
+    return sha("".join(l + "\n" for l in lines).encode())
+
+# 1. A cold check stores one object per module under its key, and an independent recomputation
+#    (hashlib) agrees with every recorded digest: source bytes, binary, key and payload.
+r = check(); assert r.returncode == 0, r.stderr
+cold = r.stdout
+objs = objects()
+assert sorted(objs) == ["CacheCli", "CacheLib"] and all(len(v) == 1 for v in objs.values()), objs
+binary_id = sha(open(feijoa, "rb").read())
+for mod, (p,) in objs.items():
+    a = json.load(open(p))
+    assert a["schemaVersion"] == "feijoa-cache-v2", a["schemaVersion"]
+    assert os.path.basename(p) == a["key"] + ".fjc" and os.path.basename(os.path.dirname(p)) == a["key"][:2], p
+    assert a["sourceHash"] == sha(open(os.path.join(ws, mod + ".fj"), "rb").read()), mod
+    assert a["checkerId"] == binary_id, (a["checkerId"], binary_id)
+    assert a["key"] == module_key(a), mod
+    assert a["payloadHash"] == payload_hash(a), mod
+assert json.load(open(objs["CacheCli"][0]))["imports"][0]["key"] == json.load(open(objs["CacheLib"][0]))["key"]
+memos = glob.glob(os.path.join(cdir, "checkers", "*.id"))
+assert len(memos) == 1 and open(memos[0]).read().strip() == binary_id, memos
+
+# 2. A warm --strict-cache check hits and reports exactly what the cold check did.
+r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, (r.returncode, r.stderr)
+
+lib_obj = objects()["CacheLib"][0]
+pristine = open(lib_obj).read()
+FAKE = ("module CacheLib\n"
+        "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"
+        "theorem inc_zero : PathP (_. Nat) (inc zero) zero := <i> zero\n")
+
+def tamper(recompute_payload):
+    a = json.loads(pristine)
+    a["v1Source"] = FAKE
+    if recompute_payload:
+        a["payloadHash"] = payload_hash(a)
+    json.dump(a, open(lib_obj, "w"), separators=(",", ":"), ensure_ascii=False)
+
+def expect_tampered(why):
+    r = check(strict=True)
+    assert r.returncode == 1, (why, r.returncode, r.stdout, r.stderr)
+    d = json.loads(r.stderr)
+    assert d["stage"] == "cache" and d["code"] == "CACHE_TAMPERED", (why, d)
+    return d
+
+# 3. A changed payload whose payload hash was not updated is caught by the integrity check...
+tamper(recompute_payload=False)
+d = expect_tampered("payload hash")
+assert "payload hash" in d["message"], d
+# ... and without --strict-cache the check heals: same report, object rewritten.
+r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
+r = check(strict=True); assert r.returncode == 0, r.stderr
+
+# 4. A kernel-valid forgery with a recomputed payload hash passes the integrity check, and the
+#    verified validator rejects it (the hint never stands in for the source).
+tamper(recompute_payload=True)
+d = expect_tampered("forged payload")
+assert "V2_BODY_MISMATCH" in d["message"], d
+r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
+
+# 5. A malformed object is a miss: the default check rebuilds it.
+open(lib_obj, "w").write('{ "schemaVersion": "feijoa-cache-v2", broken')
+r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
+
+# 6. Editing CacheLib changes its key and, through the import key, CacheCli's. The new versions are
+#    stored next to the old ones, and going back to the old sources hits the old objects.
+old_keys = {m: json.load(open(p[0]))["key"] for m, p in objects().items()}
+write(lib_f, LIB.replace("succ n", "succ (succ n)").replace("inc zero = succ zero := <i> succ zero",
+      "inc zero = succ (succ zero) := <i> succ (succ zero)"))
+r = check(); assert r.returncode == 1, r  # CacheCli's theorem is now false
+write(cli_f, CLI.replace("succ (succ zero) := <i> succ (succ zero)",
+      "succ (succ (succ (succ zero))) := <i> succ (succ (succ (succ zero)))"))
+r = check(); assert r.returncode == 0, r.stderr
+objs = objects()
+assert all(len(objs[m]) == 2 for m in ("CacheLib", "CacheCli")), objs
+new_keys = {m: json.load(open(p))["key"] for m, ps in objs.items() for p in ps if json.load(open(p))["key"] != old_keys[m]}
+assert set(new_keys) == {"CacheLib", "CacheCli"}, new_keys
+write(lib_f, LIB); write(cli_f, CLI)
+r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
+assert all(len(objects()[m]) == 2 for m in ("CacheLib", "CacheCli"))
+
+# 7. feijoa cache gc: objects, memos and temporaries older than the limit go, recent ones stay,
+#    and version-1 files are removed. A hit rewrites an object more than a day old, so the age gc
+#    sees is the time since last use: of four objects all made 40 days old, the two the next check
+#    uses are kept. A check afterwards still succeeds.
+old = time.time() - 40 * 86400
+for ps in objects().values():
+    for p in ps:
+        os.utime(p, (old, old))
+before = {p: open(p).read() for ps in objects().values() for p in ps}
+r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
+for ps in objects().values():
+    for p in ps:
+        used = json.load(open(p))["key"] in old_keys.values()
+        assert (os.path.getmtime(p) > old + 86400) == used, (p, used)
+        assert json.loads(open(p).read()) == json.loads(before[p]), p
+tmp = objs["CacheLib"][0] + ".tmp-999"
+open(tmp, "w").write("partial"); os.utime(tmp, (old, old))
+open(os.path.join(cdir, "CacheLib.fjc"), "w").write("{}")
+r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", cdir, "--max-age-days", "30", "--json"], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+g = json.loads(r.stdout)
+assert (g["status"], g["removedObjects"], g["keptObjects"], g["removedTemporary"], g["removedLegacy"]) == ("ok", 2, 2, 1, 1), g
+assert sorted(json.load(open(p))["key"] for ps in objects().values() for p in ps) == sorted(old_keys.values())
+assert not os.path.exists(tmp) and not os.path.exists(os.path.join(cdir, "CacheLib.fjc"))
+assert all(os.listdir(d) for d in glob.glob(os.path.join(cdir, "objects", "*"))), "empty shard directory left behind"
+r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
+r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", os.path.join(scratch, "no_such_cache")], capture_output=True, text=True)
+assert r.returncode == 0 and "removed 0 object(s), kept 0" in r.stdout, (r.stdout, r.stderr)
+# --max-age-days 0 empties the store; the next check rebuilds it.
+r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", cdir, "--max-age-days", "0", "--json"], capture_output=True, text=True)
+g = json.loads(r.stdout)
+assert r.returncode == 0 and (g["removedObjects"], g["keptObjects"], g["removedCheckerMemos"]) == (2, 0, 1), g
+r = check(); assert r.returncode == 0 and r.stdout == cold and sorted(objects()) == ["CacheCli", "CacheLib"], r.stderr
 PY
-# Under --strict-cache, tampered disk artifact MUST be rejected with exit 1 & CACHE_TAMPERED
-set +e
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_tampered.json"
-rc_tamp=$?
-set -e
-if [[ "$rc_tamp" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 for tampered .fjc under --strict-cache, got $rc_tamp" >&2
-  exit 1
-fi
-python3 - "$scratch/cache_tampered.json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-assert d["status"] == "error" and d["stage"] == "cache" and d["code"] == "CACHE_TAMPERED", d
-PY
-# Under default --cache-dir (no --strict-cache), tampered artifact heals cleanly by re-verifying from source
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_healed.json"
-diff -u "$scratch/cache_cold.json" "$scratch/cache_healed.json"
-# After healing, --strict-cache succeeds again
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --strict-cache --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
-
-# 3. Malformed / truncated .fjc JSON never crashes default --cache-dir (clean rebuild)
-printf '{ "schemaVersion": "feijoa-cache-v1", broken' > "$scratch/cache_dir/CacheLib.fjc"
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > "$scratch/cache_rebuilt.json"
-diff -u "$scratch/cache_cold.json" "$scratch/cache_rebuilt.json"
-
-# 4. Transitive dependency invalidation: editing CacheLib invalidates CacheCli's artifactHash
-old_cli_hash=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["artifactHash"])' "$scratch/cache_dir/CacheCli.fjc")
-cat > "$scratch/cache_ws/CacheLib.fj" <<'FJ'
-module CacheLib
-def inc (n : Nat) : Nat := succ (succ n)
-theorem inc_zero : inc zero = succ (succ zero) := <i> succ (succ zero)
-FJ
-# Downstream CacheCli.inc2_zero (`inc (inc zero) = 2`) must now FAIL (was 2, now 4)!
-set +e
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null 2> "$scratch/cache_inv_err.json"
-rc_inv=$?
-set -e
-if [[ "$rc_inv" -ne 1 ]]; then
-  echo "ERROR: expected exit 1 after breaking upstream transparent def under --cache-dir, got $rc_inv" >&2
-  exit 1
-fi
-# Fix CacheCli to match updated CacheLib and verify CacheCli.fjc artifactHash changed
-cat > "$scratch/cache_ws/CacheCli.fj" <<'FJ'
-module CacheCli
-import CacheLib
-def inc2 (n : Nat) : Nat := inc (inc n)
-theorem inc2_zero : inc2 zero = succ (succ (succ (succ zero))) := <i> succ (succ (succ (succ zero)))
-FJ
-"$feijoa_bin" check --json --cache-dir "$scratch/cache_dir" --root "$scratch/cache_ws" "$scratch/cache_ws/CacheCli.fj" > /dev/null
-new_cli_hash=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["artifactHash"])' "$scratch/cache_dir/CacheCli.fjc")
-if [[ "$old_cli_hash" == "$new_cli_hash" ]]; then
-  echo "ERROR: expected downstream CacheCli.fjc artifactHash to change after upstream edit" >&2
-  exit 1
-fi
 
 echo "  -> Testing M7.5 end-to-end stdio JSON-RPC 'feijoa lsp' server & negative protocol controls"
 set +e
@@ -2165,21 +2229,24 @@ open(hole_file, "w").write("module ScHole\ntheorem bad : Nat := zero\n")
 cdir2 = os.path.join(scratch, "strict_cache_hole")
 r3 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
 assert r3.returncode == 0, (r3.returncode, r3.stderr)
-# Compute FNV-1a 64-bit matching Feijoa/CLI/Cache.lean so the forged .fjc passes hash check
-def fnv1a64(s: str) -> str:
-    h = 0xcbf29ce484222325
-    for b in s.encode("utf-8"):
-        h ^= b
-        h = (h * 0x100000001b3) & 0xffffffffffffffff
-    return f"{h:016x}"
-
-fjc_path = os.path.join(cdir2, "ScHole.fjc")
-art = json.load(open(fjc_path))
+# Forge a content-addressed artifact for the new source the way an attacker who knows the format
+# would: recompute the SHA-256 source hash, the key and the payload hash (Feijoa/CLI/Cache.lean),
+# and store the old, hole-free V1 under the new key. Only the verified validator stands in the way.
+import glob, hashlib
+def sha(b): return hashlib.sha256(b).hexdigest()
+(old_path,) = glob.glob(os.path.join(cdir2, "objects", "*", "*.fjc"))
+art = json.load(open(old_path))
 open(hole_file, "w").write(hole_src)
-art["sourceHash"] = f"{fnv1a64(hole_src)}:{len(hole_src)}"
-art_payload = f"{art['schemaVersion']}|{art['mode']}|{art['moduleName']}|{art['fuel']}|{art['sourceHash']}|"
-art["artifactHash"] = fnv1a64(art_payload)
-json.dump(art, open(fjc_path, "w"))
+art["sourceHash"] = sha(hole_src.encode())
+key_lines = [f"schema={art['schemaVersion']}", f"mode={art['mode']}", f"fuel={art['fuel']}",
+             f"checker={art['checkerId']}", f"module={art['moduleName']}", f"source={art['sourceHash']}"]
+art["key"] = sha("".join(l + "\n" for l in key_lines).encode())
+fields = {k: art[k] for k in ["schemaVersion", "mode", "moduleName", "fuel", "checkerId", "sourceHash",
+                              "imports", "key", "v1Source", "declarations"]}
+art["payloadHash"] = sha(json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode())
+fjc_path = os.path.join(cdir2, "objects", art["key"][:2], art["key"] + ".fjc")
+os.makedirs(os.path.dirname(fjc_path), exist_ok=True)
+json.dump(art, open(fjc_path, "w"), separators=(",", ":"), ensure_ascii=False)
 
 r4 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--strict-cache", "--json", hole_file], capture_output=True, text=True)
 assert r4.returncode == 1, (r4.returncode, r4.stdout, r4.stderr)
