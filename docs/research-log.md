@@ -28,6 +28,13 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-29 — Phase 11.5: Module Provenance (`sources`), Compatibility Policy & Kernel Step-Budget Design Note
+
+- **Module provenance (`Feijoa/CLI/Diagnostics.lean`, `Main.lean`):** `feijoa check --json` now emits an additive `"sources"` object mapping every module in `"modules"` (in topological order) to its canonical `realPath` loaded via `loadTransitiveImportsIO` (recovered via proved `uriToFilePath_filePathToUri`), consistent across default `V2`, `--v1-strict`, `--goals` (no open goals), and `--cache-dir` / `--strict-cache` runs, with zero TCB or axiom changes.
+- **Compatibility policy ([`docs/design/compatibility.md`](design/compatibility.md)):** Specifies `.fj` `V1`/`V2` syntax stability, CLI subcommands & exit codes (`0`/`1`/`2`/`3`), additive JSON schema evolution rules, `.fjc` `schemaVersion`, and LSP 3.17 surface.
+- **Deterministic kernel step-budget design note ([`docs/design/step-budget.md`](design/step-budget.md)):** Evaluates threading a `StepOutcome` counter across the 17-file / `19,225`-LOC verified kernel (`Eval/`, `Conv/`, `Check.lean`, `Complete.lean`) vs. current depth `fuel` + host `--timeout-ms` (`D10`), and recommends deferring kernel signature churn unless deterministic cross-host rejection of untrusted inputs is needed.
+- **Verification:** `[Phase 11.5]` tests in `tests/boundaries.sh` (`V2`, `--v1-strict`, `--cache-dir` cold/warm, symlinks, and space/`é` paths), full `bash scripts/verify.sh` (`7/7` gates), and `bash scripts/verify-lib.sh`.
+
 ### 2026-11-29 — Phase 11.4: Selective, Hiding, Qualified & Aliased Import Controls (`V2`)
 
 - **Feature & static guarantees (zero `V1` kernel changes, zero `Classical.choice` added, `149/149` `Audit.lean` pins):**

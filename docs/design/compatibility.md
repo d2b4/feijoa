@@ -1,0 +1,152 @@
+# Feijoa Compatibility Policy (`.fj` Syntax, CLI & JSON Output)
+
+This document defines the stability and evolution rules for Feijoa's author-facing `.fj` language, command-line interface, machine-readable JSON schemas, `.fjc` cache artifacts, and LSP protocol surface.
+
+---
+
+## 1. Versioning & Scope
+
+Feijoa is currently pre-1.0 (`F1`–`F6b`, `V1`–`V3`). The compatibility contract below distinguishes **frozen interchange surfaces** (which external tools and archived proof artifacts rely on) from **additive ergonomic surfaces** (which may grow backwards-compatibly).
+
+- **Non-breaking (minor/patch) changes:** additive `.fj` `V2` syntax (contextual keywords or new declarations), new optional CLI flags with safe defaults, new additive JSON object fields, new diagnostic `code` strings, and performance improvements that preserve verdicts.
+- **Breaking changes:** removing or changing the meaning of an existing `V1` construct, removing or changing the meaning of a CLI flag or exit code, removing or renaming a documented JSON field, or changing a JSON field's type. Breaking changes require an explicit decision in [`docs/decisions.md`](../decisions.md) and (for versioned artifacts) a schema-version bump.
+
+---
+
+## 2. `.fj` Surface Syntax (`V1` vs. `V2`)
+
+### 2.1 `V1` Interchange Language (`--v1-strict`)
+
+The `V1` surface language ([`language.md`](language.md)) is the **frozen, directly verified interchange format** for `F1`–`F6b` (`checkCharModules_sound`, pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean)).
+
+- Every `V1` module emitted by `feijoa check --emit-v1` or `--emit-v1-dir` is valid input to `feijoa check --v1-strict` with the same `--root` graph.
+- New core type formers (if ever added beyond `F6b`) are strictly additive to `V1`; existing `F1`–`F6b` syntax and elaboration semantics do not break.
+
+### 2.2 `V2` Ergonomic Language (default)
+
+The `V2` surface language ([`v2-elaborator.md`](v2-elaborator.md)) is a strict superset of `V1` (modulo reserved `V2` keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `end`).
+
+- Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new `V2` clauses so existing identifiers remain valid.
+- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
+
+---
+
+## 3. CLI Subcommands, Flags & Exit Codes
+
+### 3.1 Subcommands
+
+| Subcommand | Purpose |
+| --- | --- |
+| `feijoa check [OPTIONS] <file.fj>` | Parse, elaborate/validate (`V2`) or check directly (`--v1-strict`), and kernel-verify `<file.fj>` and its transitive imports. |
+| `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). |
+| `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
+| `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
+
+### 3.2 Exit Codes
+
+Exit codes are part of the stable CLI contract:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`check` verified all modules with no open goals; `extract` wrote output; `resolve` found a unique offer or printed defaults; `lsp` shut down cleanly after `shutdown` + `exit`). |
+| `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `--strict-cache` tampering (`CACHE_TAMPERED`), or `lsp` `exit` without prior `shutdown`. |
+| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination) or host I/O error (`IO_ERROR`). |
+| `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`) or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
+
+---
+
+## 4. Machine-Readable JSON Schemas
+
+All CLI JSON outputs are single-line RFC 8259 UTF-8 JSON objects (stdout on success/goals; stderr on errors, except `feijoa resolve --json` missing-module status on stdout).
+
+### 4.1 Additive Evolution Rule
+
+Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level or nested keys to existing JSON objects in non-breaking revisions (for example, `"sources"` added to `check --json` in Phase 11.5). Existing keys keep their names and value types.
+
+### 4.2 `feijoa check --json` (exit `0`)
+
+```json
+{
+  "status": "ok",
+  "modules": ["Foundations.Prelude", "V2.Identity"],
+  "sources": {
+    "Foundations.Prelude": "/abs/path/to/lib/Foundations/Prelude.fj",
+    "V2.Identity": "/abs/path/to/examples/v2/Identity.fj"
+  },
+  "declarations": [
+    { "name": "V2.Identity.certIdAdd", "kind": "def", "declId": 42, "assumptions": [] }
+  ]
+}
+```
+
+- `modules`: checked module names in topological order (imports before importers).
+- `sources`: object mapping each checked module name in `modules` to the canonical filesystem path (`realPath`) from which its source was loaded (identical across `V2`, `--v1-strict`, and `--cache-dir` runs; `{}` only when rendered purely in-memory without filesystem provenance).
+- `declarations`: all checked declarations in topological order with `name`, `kind` (`"def" | "opaque" | "theorem" | "axiom"`), `declId` (integer), and `assumptions` (transitive `axiom` dependencies; `[]` means axiom-free).
+
+### 4.3 `feijoa check --goals --json` (exit `1` when goals remain, exit `0` with §4.2 when none remain)
+
+```json
+{
+  "status": "goals",
+  "code": "UNSOLVED_HOLE",
+  "goals": [
+    {
+      "module": "Mod",
+      "declaration": "Mod.thm",
+      "span": { "line": 10, "col": 1 },
+      "hole": "h",
+      "dims": ["i"],
+      "faces": ["i = 0"],
+      "locals": [{ "name": "x", "type": "Nat" }],
+      "target": "Path Nat x x"
+    }
+  ]
+}
+```
+
+### 4.4 Error Diagnostics (`--json` on stderr, exit `1` / `2` / `3`)
+
+```json
+{
+  "status": "error",
+  "severity": "error",
+  "stage": "kernel",
+  "code": "TYPE_MISMATCH",
+  "module": "Mod",
+  "span": { "line": 12, "col": 1 },
+  "declaration": "Mod.bad",
+  "message": "..."
+}
+```
+
+- `severity`: `"error"` or `"warning"` (e.g., `CACHE_WRITE_FAILED` warning on stderr does not turn exit `0` into an error).
+- `stage`: `"cli" | "io" | "imports" | "lex" | "parse" | "elab" | "validate" | "resolve" | "kernel" | "extract" | "cache"`.
+- `module`, `span`, and `declaration` are `null` when not applicable.
+
+### 4.5 `feijoa extract --json -o <file>` (exit `0`)
+
+```json
+{
+  "status": "ok",
+  "entry": "V2.NatList.certAppend",
+  "output": "/tmp/Out.lean",
+  "verify": false,
+  "liftBool": false,
+  "assumptions": [],
+  "erasedInputPreconditions": false
+}
+```
+
+### 4.6 `feijoa resolve --json`
+
+- `--defaults`: `{"status":"ok","roots":[...],"fallbackDir":"..."|null}` (exit `0`).
+- `--module <Mod>`:
+  - Unique offer: `{"status":"offered","module":"...","path":"...","realPath":"...","readable":true|false}` (exit `0`).
+  - Fallback beside file: `{"status":"non_offer_fallback",...}` (exit `0`).
+  - Missing: `{"status":"missing","module":"..."}` (exit `1`).
+  - Ambiguous across roots: standard error diagnostic (`code: "AMBIGUOUS_MODULE"`, exit `1`).
+
+### 4.7 `.fjc` Cache Artifacts & LSP 3.17
+
+- `.fjc` files carry an explicit `"schemaVersion"` string (currently `"feijoa-cache-v1"`). Any incompatible format change bumps `"schemaVersion"`; unrecognized versions are treated as clean cache misses (or `CACHE_TAMPERED` under `--strict-cache`). Because `.fjc` hints are always revalidated through `Validate.lean` and the verified `V1` kernel, cache format changes never widen the TCB ([`v3-tooling.md`](v3-tooling.md)).
+- `feijoa lsp` conforms to LSP 3.17 framing (`Content-Length`) and standard methods (`initialize`, `initialized`, `shutdown`, `exit`, `textDocument/didOpen`, `didChange`, `didClose`, `hover`, `definition`, `documentSymbol`, `completion`) plus the custom request `feijoa/goals`.

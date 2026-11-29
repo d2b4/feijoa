@@ -695,8 +695,13 @@ def renderCheckReportHuman (report : CheckCharReport) : String :=
     s!"  {kind} {qname} (assumptions: {assumps})"
   String.intercalate "\n" (header :: lines)
 
-def renderCheckReportJson (report : CheckCharReport) : String :=
+def renderCheckReportJson (report : CheckCharReport)
+    (sources : List (String × String) := []) : String :=
   let modsJson := "[" ++ String.intercalate "," (report.modules.map (fun m => jsonStr (modNameToString m.name))) ++ "]"
+  let sourcePairs := report.modules.filterMap fun m =>
+    let mp := modNameToString m.name
+    (sources.find? (fun p => p.1 == mp)).map fun p => s!"{jsonStr mp}:{jsonStr p.2}"
+  let sourcesJson := "{" ++ String.intercalate "," sourcePairs ++ "}"
   let declsJson := "[" ++ String.intercalate "," (report.decls.map fun cd =>
     let qname := s!"{modNameToString cd.mod}.{nameToString cd.source.name}"
     let kind := declKindToString cd.source.kind
@@ -710,6 +715,7 @@ def renderCheckReportJson (report : CheckCharReport) : String :=
   "{" ++
     "\"status\":\"ok\"," ++
     s!"\"modules\":{modsJson}," ++
+    s!"\"sources\":{sourcesJson}," ++
     s!"\"declarations\":{declsJson}" ++
   "}"
 

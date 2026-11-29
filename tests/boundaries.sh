@@ -1820,4 +1820,53 @@ finally:
     subprocess.run(ctl + ["stop"], capture_output=True, text=True)
 PY
 
+# ---------------------------------------------------------------------------
+# [Phase 11.5] Module provenance (`sources`) in `feijoa check --json`
+# ---------------------------------------------------------------------------
+echo "  -> [Phase 11.5] Module provenance (sources) in check --json (V2, --v1-strict, --cache-dir, symlinks, space/UTF-8)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Phase 11.5 module provenance test failed"
+import json, os, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d_src = pathlib.Path(scratch_str) / "p115 café dir"
+root_dir = d_src / "root dir"
+cache_dir = d_src / "cache"
+d_src.mkdir(parents=True)
+root_dir.mkdir(parents=True)
+
+dep = root_dir / "DepMod.fj"
+dep.write_text("module DepMod\ndef answer : Nat := succ zero\n", encoding="utf-8")
+main_real = d_src / "MainMod.fj"
+main_real.write_text(
+    "module MainMod\n"
+    "import DepMod\n"
+    "def mainVal : Nat := answer\n",
+    encoding="utf-8",
+)
+main_link = d_src / "MainLink.fj"
+os.symlink(main_real, main_link)
+
+exp_sources = {
+    "DepMod": os.path.realpath(dep),
+    "MainMod": os.path.realpath(main_real),
+}
+
+# 1. Default V2 via symlink, --v1-strict, --cache-dir (cold), --cache-dir --strict-cache (warm), --goals (0 goals)
+combos = [
+    ("v2_symlink", ["--root", str(root_dir), str(main_link)]),
+    ("v1_strict", ["--v1-strict", "--root", str(root_dir), str(main_real)]),
+    ("cache_cold", ["--cache-dir", str(cache_dir), "--root", str(root_dir), str(main_real)]),
+    ("cache_warm", ["--cache-dir", str(cache_dir), "--strict-cache", "--root", str(root_dir), str(main_real)]),
+    ("goals_zero", ["--goals", "--root", str(root_dir), str(main_real)]),
+]
+for label, args in combos:
+    r = subprocess.run([feijoa, "check", "--json", *args], capture_output=True, text=True)
+    assert r.returncode == 0, (label, r.returncode, r.stdout, r.stderr)
+    obj = json.loads(r.stdout.strip())
+    assert obj["status"] == "ok", (label, obj)
+    assert obj["modules"] == ["DepMod", "MainMod"], (label, obj["modules"])
+    assert list(obj["sources"].keys()) == obj["modules"], (label, obj["sources"])
+    assert obj["sources"] == exp_sources, (label, obj["sources"], exp_sources)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

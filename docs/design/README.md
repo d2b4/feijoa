@@ -2,22 +2,24 @@
 
 Feijoa is a standalone theorem prover and verified program extractor for Cartesian cubical type theory, implemented and verified in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` source files; `feijoa check` verifies those files against Feijoa's cubical rules, and `feijoa extract` compiles selected definitions into standalone native executables.
 
-This document defines the overall system architecture, compares the candidate checking strategies (resolving the tension between model-based and syntactic checking), specifies the CLI contract and core interfaces, and records the end-to-end trust boundary. For a practical `.fj` authoring, tactics, LSP/MCP, and extraction handbook, see [docs/guide.md](../guide.md). Detailed rules and subsystem specifications live in the nine linked documents below.
+This document defines the overall system architecture, compares the candidate checking strategies (resolving the tension between model-based and syntactic checking), specifies the CLI contract and core interfaces, and records the end-to-end trust boundary. For a practical `.fj` authoring, tactics, LSP/MCP, and extraction handbook, see [docs/guide.md](../guide.md). Detailed rules and subsystem specifications live in the linked documents below.
 
 ## Design documents
 
 | Document | Responsibility |
 | --- | --- |
-| [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F5c` |
+| [Object theory rule sheet](rule-sheet.md) | Complete formal syntax, substitutions, and judgments for Fragment `F1`, plus exact staged extensions for `F2`–`F6b` |
 | [Cubical kernel](kernel.md) | Lean syntax representation, cofibration entailment, fuel-bounded NbE, bidirectional checker, and soundness-first proof layers |
 | [Lean cubical model](model.md) | Presheaf model of Cartesian cubes in Lean (`Type`-valued paths, `Prop`-valued laws), semantic consistency, and adequacy |
 | [Language and proof development](language.md) | Staged `.fj` surface grammar (`V1` annotated core → `V2` elaborator/tactics → `V3` LSP), diagnostics, and module artifacts |
-| [`V2` certifying elaborator](v2-elaborator.md) | `V2` ergonomic surface grammar, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, and verified statement/`def`-body skeleton validator |
+| [`V2` certifying elaborator](v2-elaborator.md) | `V2` ergonomic surface grammar, scoped cubical metavariables, Miller unification, `match`/recursion, HoTT `rewrite` tactics, `structure`/`section`/import controls, and verified statement/`def`-body skeleton validator |
 | [`V3` interactive tooling & caching](v3-tooling.md) | Revalidated `.fjc` disk cache (`--cache-dir`), Lean-verified incremental prefix resumption, and total LSP 3.17 server (`feijoa lsp`, `feijoa/goals`) |
 | [Correctness of the prover](correctness.md) | Layered Lean theorems culminating in `checkFiles` / `checkV2Files`, `#print axioms` audit contract, negative tests, and TCB accounting |
 | [Program extraction](extraction.md) | Static cubical residualization, typed `CoreIR`, self-certifying Lean emission, verified codecs, and computational univalence extraction |
 | [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax in `V1`/`V2` |
 | [Fast substitution & conversion dispatch](fast-subst.md) | `D17` (issue #2): verified zero-closure `FastSubst` (`shiftDT`, `Ctx.lookupFast`, `FastTSub`, `FastDSub`) proved equal to `Subst`, and direct mutual `convTy`/`convTm`/`convNeut` |
+| [Compatibility policy](compatibility.md) | Stability rules for `.fj` (`V1`/`V2`) syntax, CLI subcommands & exit codes, JSON schemas (incl. module provenance `sources`), `.fjc`, and LSP 3.17 |
+| [Deterministic kernel step budget](step-budget.md) | Design note (`D10` follow-up) comparing depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 
 ## Checking architecture comparison
 
