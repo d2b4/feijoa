@@ -1999,9 +1999,26 @@ private def hygFile (name src : String) : Except V2FrontErr CheckV2Report :=
   | .ok rep => rep.v1Report.decls.length == 3
   | .error _ => false
 
+-- Phase 11.2: non-dependent `let` under a shadowing binder lowers to an annotated beta-redex
+-- (accepted, computes outer `a`, rejects captured inner `a`), while dependent `let` still refuses
+-- with `NAME_CAPTURE`.
 #guard match hygFile "HygE4"
     "module HygE4\n\
-     def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n" with
+     def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n\
+     theorem ok : f true false = true := <i> true\n" with
+  | .ok rep => rep.v1Report.decls.length == 2
+  | .error _ => false
+
+#guard match hygFile "HygE4False"
+    "module HygE4False\n\
+     def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n\
+     theorem bogus : f true false = false := <i> false\n" with
+  | .error (.certErr (.v1Err _)) => true
+  | _ => false
+
+#guard match hygFile "HygE4Dep"
+    "module HygE4Dep\n\
+     def f (a : Bool) : Bool -> Path Bool a a := let y := a in fun (a : Bool) => <i> y\n" with
   | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
   | _ => false
 
@@ -2021,7 +2038,9 @@ private def hygFile (name src : String) : Except V2FrontErr CheckV2Report :=
 -- 46i. Transitive zeta-`let` capture via re-`let` under a later binder (Issue #16, Bug A).
 --      A flat `blocked` list erased `x` on the inner `let x := zero`, unblocking `y := x` whose
 --      outer `x := a` had already been captured by `fun (a : Nat)`. Scoped `LetSlot` keeps the
---      outer `x` blocked in place.
+--      outer `x` blocked in place; in Phase 11.2, the non-dependent surface term lowers to a
+--      capture-avoiding beta-redex computing outer `a` while a dependent version still fails with
+--      `NAME_CAPTURE`.
 private def hygTransZetaV2 : V2Module := mustParseV2
   "module HygTransZeta\n\
    def f (a : Nat) : Nat :=\n\
@@ -2036,7 +2055,21 @@ private def hygTransZetaV1 : SModule := mustParseV1
 #guard match hygFile "HygTransZetaE"
     "module HygTransZetaE\n\
      def f (a : Nat) : Nat :=\n\
-       let x := a in let y := x in (fun (a : Nat) => let x := zero in y) zero\n" with
+       let x := a in let y := x in (fun (a : Nat) => let x := zero in y) zero\n\
+     theorem ok : f 2 = 2 := <i> 2\n" with
+  | .ok rep => rep.v1Report.decls.length == 2
+  | .error _ => false
+#guard match hygFile "HygTransZetaFalse"
+    "module HygTransZetaFalse\n\
+     def f (a : Nat) : Nat :=\n\
+       let x := a in let y := x in (fun (a : Nat) => let x := zero in y) zero\n\
+     theorem bogus : f 2 = 0 := <i> 0\n" with
+  | .error (.certErr (.v1Err _)) => true
+  | _ => false
+#guard match hygFile "HygTransZetaDepE"
+    "module HygTransZetaDepE\n\
+     def f (a : Nat) : Path Nat a a :=\n\
+       let x := a in let y := x in (fun (a : Nat) => let x := zero in <i> y) zero\n" with
   | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
   | _ => false
 
@@ -3343,6 +3376,8 @@ private def advQuotRecLetCapV1 : SModule := mustParseV1
          q\n"
 #guard v1ChecksOk advQuotRecLetCapV1
 #guard hygVerdict advQuotRecLetCapV2 advQuotRecLetCapV1 == 1
+-- Note: `emptyRec _ r`'s inferred motive `Path _ (quotIn v) (quotIn v)` depends on `v`, so this
+-- `let` is genuinely dependent and still refuses with `NAME_CAPTURE`.
 #guard match hygFile "AdvQuotRecLetCapE"
     "module AdvQuotRecLetCapE\n\
      def f (a : Nat) (q : Quot Nat (x y. Empty)) : Quot Nat (x y. Empty) :=\n\
@@ -3351,7 +3386,7 @@ private def advQuotRecLetCapV1 : SModule := mustParseV1
          (fun a0 a1 r => emptyRec _ r)\n\
          (fun x y p q2 cx cy cp cq => <i> <j> quotTrunc cx cy cp cq i j)\n\
          q\n" with
-  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "a".toList
   | _ => false
 
 -- 51c.10 Adversarial zeta-`let` capture under `coeQuot` binder `(i. A, (x y. R))` (100% kernel-valid!)
@@ -3587,8 +3622,21 @@ private def advProjLetCapV1 : SModule := mustParseV1
 #guard v1ChecksOk advProjLetCapV1
 #guard hygVerdict advProjLetCapV2 advProjLetCapV1 == 1
 #guard match hygFile "AdvProjLetCapE"
-    (advPairHeaderV2 "AdvProjLetCapE" ++ "def f (p : Pair) : Pair -> Nat := let v := p in fun (p : Pair) => v.a\n") with
-  | .error (.elabErr (.nameCapture _ _ _ _)) => true
+    (advPairHeaderV2 "AdvProjLetCapE" ++
+     "def f (p : Pair) : Pair -> Nat := let v := p in fun (p : Pair) => v.a\n\
+      theorem ok : f (Pair_mk 2 0) (Pair_mk 0 0) = 2 := <i> 2\n") with
+  | .ok rep => rep.v1Report.decls.length == 6
+  | .error _ => false
+#guard match hygFile "AdvProjLetCapFalse"
+    (advPairHeaderV2 "AdvProjLetCapFalse" ++
+     "def f (p : Pair) : Pair -> Nat := let v := p in fun (p : Pair) => v.a\n\
+      theorem bogus : f (Pair_mk 2 0) (Pair_mk 0 0) = 0 := <i> 0\n") with
+  | .error (.certErr (.v1Err _)) => true
+  | _ => false
+#guard match hygFile "AdvProjLetCapDepE"
+    (advPairHeaderV2 "AdvProjLetCapDepE" ++
+     "def f (p : Pair) : Pair -> Path Nat p.a p.a := let v := p in fun (p : Pair) => <i> v.a\n") with
+  | .error (.elabErr (.nameCapture _ _ _ n)) => n == "p".toList
   | _ => false
 
 -- 52c.9 Adversarial local variable shadowing `Pair_a` (forged unqualified `Pair_a p` captured by param!)
@@ -3996,5 +4044,95 @@ private def advCoePushoutLetCapV1 : SModule := mustParseV1
          coePushout (i. El T, El T, Empty, fun (e : Empty) => emptyRec (_. El T) e, fun (e : Empty) => emptyRec (_. El T) e) 0 0 x\n" with
   | .error (.elabErr (.nameCapture _ _ _ _)) => true
   | _ => false
+
+-- 55. Phase 11.2: Non-dependent `let` under a shadowing binder lowered to capture-avoiding beta-redex
+--     Covers unqualified global shadowing, outer type-variable shadowing in the Pi annotation,
+--     Nat/Sum/List pattern binder shadowing, root `let` above a recursive `match`, and `--emit-v1`
+--     round-trip through `--v1-strict`.
+
+-- 55a. Unqualified global shadowing (`let y := g in fun (g : Nat) => y`)
+#guard match hygFile "P112GlobalShadow"
+    "module P112GlobalShadow\n\
+     def g : Nat := 2\n\
+     def f : Nat -> Nat := let y := g in fun (g : Nat) => y\n\
+     theorem ok : f 0 = 2 := <i> 2\n" with
+  | .ok rep => rep.v1Report.decls.length == 3
+  | .error _ => false
+#guard match hygFile "P112GlobalShadowFalse"
+    "module P112GlobalShadowFalse\n\
+     def g : Nat := 2\n\
+     def f : Nat -> Nat := let y := g in fun (g : Nat) => y\n\
+     theorem bogus : f 0 = 0 := <i> 0\n" with
+  | .error (.certErr (.v1Err _)) => true
+  | _ => false
+
+-- 55b. Outer type-variable shadowing (`let T := x in x` where `bodyTy = T` uses fresh Pi binder)
+#guard match hygFile "P112TypeVarShadow"
+    "module P112TypeVarShadow\n\
+     def f (T : U 0) (x : T) : T := let T := x in x\n\
+     def g (T : U 0) (x : T) : Bool -> T := let T := x in fun (_ : Bool) => x\n\
+     theorem ok1 : f Nat 2 = 2 := <i> 2\n\
+     theorem ok2 : g Nat 2 true = 2 := <i> 2\n" with
+  | .ok rep => rep.v1Report.decls.length == 4
+  | .error _ => false
+
+-- 55c. Pattern binder shadowing across `Nat`, `Sum`, and `List` matches
+#guard match hygFile "P112PatternShadow"
+    "module P112PatternShadow\n\
+     def fNat (a n : Nat) : Nat := let y := a in match n with | zero => zero | succ a => y end\n\
+     def fSum (a : Nat) (s : Sum Nat Nat) : Nat := let y := a in match s with | inl a => y | inr b => b end\n\
+     def fList (a : Nat) (xs : List Nat) : Nat := let y := a in match xs with | nil => zero | cons a t => y end\n\
+     theorem okNat : fNat 2 1 = 2 := <i> 2\n\
+     theorem okSum : fSum 2 (inl 0) = 2 := <i> 2\n\
+     theorem okList : fList 2 (cons 0 nil) = 2 := <i> 2\n" with
+  | .ok rep => rep.v1Report.decls.length == 6
+  | .error _ => false
+#guard match hygFile "P112PatternShadowFalse"
+    "module P112PatternShadowFalse\n\
+     def fNat (a n : Nat) : Nat := let y := a in match n with | zero => zero | succ a => y end\n\
+     theorem bogus : fNat 2 1 = 0 := <i> 0\n" with
+  | .error (.certErr (.v1Err _)) => true
+  | _ => false
+
+-- 55d. Root `let` above a recursive `match` shadowing a non-parameter global (`g`)
+#guard match hygFile "P112RecRootLet"
+    "module P112RecRootLet\n\
+     def g : Nat := 3\n\
+     def add (m n : Nat) : Nat := match n with | zero => m | succ k => succ (add m k) end\n\
+     def f (n : Nat) : Nat :=\n\
+       let y := g in\n\
+       match n with\n\
+       | zero => zero\n\
+       | succ g => add y (f g)\n\
+       end\n\
+     theorem ok : f 2 = 6 := <i> 6\n" with
+  | .ok rep => rep.v1Report.decls.length == 4
+  | .error _ => false
+
+-- 55e. Emitted V1 text round-trips cleanly through `--v1-strict` and strict hint-cache revalidation
+private def p112EmitSrc : String :=
+  "module P112Emit\n\
+   def g : Nat := 2\n\
+   def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y\n\
+   def h : Nat -> Nat := let y := g in fun (g : Nat) => y\n\
+   theorem ok1 : f true false = true := <i> true\n\
+   theorem ok2 : h 0 = 2 := <i> 2\n"
+
+#guard match checkV2Files (fun m => if m == "P112Emit" then some p112EmitSrc else none) "P112Emit" 128 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 5 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      (match rep.v1Report.modules with
+       | [sm] =>
+           let v1Ok := match checkFiles (fun m => if m == "P112Emit" then some (prettySModule sm) else none) "P112Emit" 128 with
+             | .ok _ => true | .error _ => false
+           let hintOk := match checkV2FilesWithHintsStrict
+               (fun m => if m == "P112Emit" then some p112EmitSrc else none)
+               (fun m => if m == ["P112Emit".toList] then some sm else none)
+               "P112Emit" 128 with
+             | .ok _ => true | .error _ => false
+           v1Ok && hintOk
+       | _ => false)
+  | .error _ => false
 
 end Feijoa.V2.Tests

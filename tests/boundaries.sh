@@ -34,12 +34,12 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 echo "  -> [D4/D5] Renaming invariance of the default pipeline (tests/alpha_invariance.py)"
 python3 tests/alpha_invariance.py "$feijoa_bin"
 
-echo "  -> [D4] NAME_CAPTURE is reported, with exit 1, when a capture cannot be avoided"
+echo "  -> [D4] NAME_CAPTURE is reported, with exit 1, when a dependent capture cannot be avoided"
 mkdir -p "$scratch/cap"
 cat > "$scratch/cap/Shadow.fj" <<'FJ'
 module Shadow
 
-def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y
+def f (a : Bool) : Bool -> Path Bool a a := let y := a in fun (a : Bool) => <i> y
 FJ
 set +e
 "$feijoa_bin" check --json "$scratch/cap/Shadow.fj" > "$scratch/cap/out.json" 2> "$scratch/cap/err.json"
@@ -50,6 +50,39 @@ python3 - "$scratch/cap/err.json" <<'PY'
 import json, sys
 d = json.loads(open(sys.argv[1]).read())
 assert d["code"] == "NAME_CAPTURE" and d["stage"] == "elab" and d["declaration"] == "Shadow.f", d
+PY
+
+echo "  -> [Phase 11.2] Non-dependent shadowing let lowers to beta-redex, computes outer value, and round-trips to --v1-strict"
+mkdir -p "$scratch/p112" "$scratch/p112/v1"
+cat > "$scratch/p112/ShadowBeta.fj" <<'FJ'
+module ShadowBeta
+
+def g : Nat := 2
+def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y
+def h : Nat -> Nat := let y := g in fun (g : Nat) => y
+theorem ok1 : f true false = true := <i> true
+theorem ok2 : h 0 = 2 := <i> 2
+FJ
+"$feijoa_bin" check --json --emit-v1-dir "$scratch/p112/v1" "$scratch/p112/ShadowBeta.fj" > "$scratch/p112/ok.json"
+"$feijoa_bin" check --v1-strict "$scratch/p112/v1/ShadowBeta.fj" > /dev/null
+cat > "$scratch/p112/ShadowBetaFalse.fj" <<'FJ'
+module ShadowBetaFalse
+
+def f (a : Bool) : Bool -> Bool := let y := a in fun (a : Bool) => y
+theorem bogus : f true false = false := <i> false
+FJ
+set +e
+"$feijoa_bin" check --json "$scratch/p112/ShadowBetaFalse.fj" > "$scratch/p112/bad.out" 2> "$scratch/p112/bad.err"
+rc=$?
+set -e
+[[ "$rc" -eq 1 ]] || fail "expected exit 1 for false witness on ShadowBetaFalse, got $rc"
+python3 - "$scratch/p112/ok.json" "$scratch/p112/bad.err" <<'PY'
+import json, sys
+ok = json.loads(open(sys.argv[1]).read())
+assert ok["status"] == "ok" and len(ok["declarations"]) == 5, ok
+assert all(d["assumptions"] == [] for d in ok["declarations"]), ok
+bad = json.loads(open(sys.argv[2]).read())
+assert bad["stage"] == "kernel", bad
 PY
 
 echo "  -> [D7] Verdict parity: batch check and feijoa-lsp-ctl agree on accepted, rejected and open-goal files"
@@ -1523,7 +1556,7 @@ neg_cases = [
     ("unknown_qual", "UNKNOWN_QUAL_NAME", "def bad : Nat := NoSuchMod.Fn\n"),
     ("let_cap_proj", "NAME_CAPTURE",
      "structure P : U 0 where a : Nat end\n"
-     "def bad (p : P) : P -> Nat := let v := p in fun (p : P) => v.a\n"),
+     "def bad (p : P) : P -> Path Nat p.a p.a := let v := p in fun (p : P) => <i> v.a\n"),
 ]
 for label, exp_code, body in neg_cases:
     nf = d_s / f"SNeg_{label}.fj"
