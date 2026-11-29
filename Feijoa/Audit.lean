@@ -1648,4 +1648,55 @@ example :
 #print axioms Feijoa.Frontend.V2.expandSectionDecl_spec
 #print axioms Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant
 
+/-! ## `V2` Selective, Hiding, Qualified & Aliased Import Controls (`Phase 11.4`) -/
+
+example :
+    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name}
+      {e : Feijoa.Frontend.V2.V2MetaEntry},
+      e ∈ env → e.mod = curMod → e.name = x →
+      ∃ e', Feijoa.Frontend.V2.resolveMetaUnqual env curMod specs x = .inCurMod e' :=
+  @Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins
+
+example :
+    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name}
+      {e : Feijoa.Frontend.V2.V2MetaEntry},
+      Feijoa.Frontend.V2.resolveMetaUnqual env curMod specs x = .uniqueImport e →
+      e.name = x ∧
+      Feijoa.Frontend.V2.allowsImportName specs e.mod x = true ∧
+      (∀ e' ∈ env, e'.name = x → e'.mod ≠ curMod) ∧
+      (∀ e' ∈ env, e'.name = x →
+        Feijoa.Frontend.V2.allowsImportName specs e'.mod x = true → e'.mod = e.mod) :=
+  @Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound
+
+example :
+    ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod m : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name}
+      {e : Feijoa.Frontend.V2.V2MetaEntry},
+      Feijoa.Frontend.V2.allowsImportName specs m x = false →
+      Feijoa.Frontend.V2.resolveMetaUnqual env curMod specs x = .uniqueImport e →
+      e.mod ≠ m :=
+  @Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique
+
+example :
+    ∀ {specs : List Feijoa.Frontend.V2.V2ImportSpec} {m : Feijoa.Frontend.ModName}
+      {x : Feijoa.Frontend.Name},
+      (∀ s ∈ specs, s.filter = .qualified) →
+      Feijoa.Frontend.V2.allowsImportName specs m x = false :=
+  @Feijoa.Frontend.V2.allowsImportName_all_qualified
+
+example :
+    ∀ {curMod : Feijoa.Frontend.ModName} {specs : List Feijoa.Frontend.V2.V2ImportSpec}
+      {aliases : List (Feijoa.Frontend.ModName × Feijoa.Frontend.ModName)},
+      Feijoa.Frontend.V2.buildModAliasesChecked curMod specs = .ok aliases →
+      ∀ p ∈ aliases, ∀ q ∈ aliases, p.1 = q.1 → p.2 = q.2 :=
+  @Feijoa.Frontend.V2.buildModAliasesChecked_consistent
+
+#print axioms Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins
+#print axioms Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound
+#print axioms Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique
+#print axioms Feijoa.Frontend.V2.allowsImportName_all_qualified
+#print axioms Feijoa.Frontend.V2.buildModAliasesChecked_consistent
+
 end Feijoa.Audit

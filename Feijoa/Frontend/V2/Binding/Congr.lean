@@ -516,12 +516,18 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
   case varSame =>
     refine fun h2 h1 => fun hVar hIH => ?_
     exact .varSame h2 (by rw [← hVar _ (by simp [sExprVarFree, nameEq_refl])]; exact h1)
+  case varQual =>
+    refine fun h2 => fun hVar hIH => ?_
+    exact .varQual h2
   case qvarSame =>
     refine fun hVar hIH => ?_
     exact .qvarSame
   case noImpVarSame =>
     refine fun h2 h1 => fun hVar hIH => ?_
     exact .noImpVarSame h2 (by rw [← hVar _ (by simp [sExprVarFree, nameEq_refl])]; exact h1)
+  case noImpVarQual =>
+    refine fun h2 => fun hVar hIH => ?_
+    exact .noImpVarQual h2
   case noImpQVarSame =>
     refine fun hVar hIH => ?_
     exact .noImpQVarSame
@@ -532,6 +538,12 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
     refine fun hC2 hC1 h2 h1 hArgs ih_hArgs => fun hVar hIH => ?_
     exact .globalApp hC2 hC1 h2
       (by rw [← hVar _ (collectSApp_varFree_hd hC1 (by simp [sExprVarFree, nameEq_refl]))]; exact h1)
+      (ih_hArgs
+        (fun a ha y hy => hVar y (collectSApp_varFree_arg hC1 ha hy))
+        (fun a ha y hy => hIH y (collectSApp_varFree_arg hC1 ha hy)))
+  case globalAppQual =>
+    refine fun hC2 hC1 h2 hArgs ih_hArgs => fun hVar hIH => ?_
+    exact .globalAppQual hC2 hC1 h2
       (ih_hArgs
         (fun a ha y hy => hVar y (collectSApp_varFree_arg hC1 ha hy))
         (fun a ha y hy => hIH y (collectSApp_varFree_arg hC1 ha hy)))
@@ -1291,12 +1303,18 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
   case varSame =>
     refine fun h2 h1 => fun hDim => ?_
     exact .varSame h2 h1
+  case varQual =>
+    refine fun h2 => fun hDim => ?_
+    exact .varQual h2
   case qvarSame =>
     refine fun hDim => ?_
     exact .qvarSame
   case noImpVarSame =>
     refine fun h2 h1 => fun hDim => ?_
     exact .noImpVarSame h2 h1
+  case noImpVarQual =>
+    refine fun h2 => fun hDim => ?_
+    exact .noImpVarQual h2
   case noImpQVarSame =>
     refine fun hDim => ?_
     exact .noImpQVarSame
@@ -1306,6 +1324,10 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
   case globalApp =>
     refine fun hC2 hC1 h2 h1 hArgs ih_hArgs => fun hDim => ?_
     exact .globalApp hC2 hC1 h2 h1
+      (ih_hArgs (fun a ha j hj => hDim j (collectSApp_dimFree_arg hC1 ha hj)))
+  case globalAppQual =>
+    refine fun hC2 hC1 h2 hArgs ih_hArgs => fun hDim => ?_
+    exact .globalAppQual hC2 hC1 h2
       (ih_hArgs (fun a ha j hj => hDim j (collectSApp_dimFree_arg hC1 ha hj)))
   case qualGlobalApp =>
     refine fun hC2 hC1 hArgs ih_hArgs => fun hDim => ?_

@@ -390,6 +390,11 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "UNKNOWN_QUAL_NAME",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"unknown qualified declaration '{modNameToString qm}.{nameToString nm}' in '{dStr}'" }
+  | .unknownImportName mod sp qm nm =>
+      let mStr := modNameToString mod
+      { severity := .error, stage := .imports, code := "UNKNOWN_IMPORT_NAME",
+        moduleName := some mStr, span := some sp,
+        message := s!"module '{modNameToString qm}' does not export declaration '{nameToString nm}' (imported by '{mStr}')" }
   | .ambiguousName mod decl sp nm =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"

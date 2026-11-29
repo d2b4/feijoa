@@ -984,13 +984,158 @@ def parseV2Decl (fuel : Nat) (ts : List V2Tok) : Except FrontErr (List V2Decl ×
       .ok (expandStructDecl sd, r7)
   | _ => .error (.expectedToken (v2TokSpan ts))
 
-def parseV2Imports : Nat → List V2Tok → Except FrontErr (List (Span × ModName) × List V2Tok)
+private def kwQualifiedChars : Name := ['q', 'u', 'a', 'l', 'i', 'f', 'i', 'e', 'd']
+private def kwAsChars : Name := ['a', 's']
+private def kwHidingChars : Name := ['h', 'i', 'd', 'i', 'n', 'g']
+
+private def parseV2ImportNameListRest : Nat → List V2Tok → Except FrontErr (List Name × List V2Tok)
+  | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
+  | fuel + 1, { kind := .v1 .comma, .. } :: rest => do
+      let (x, r1) ← expectV2Ident rest
+      let (more, r2) ← parseV2ImportNameListRest fuel r1
+      .ok (x :: more, r2)
+  | _ + 1, { kind := .v1 .rparen, .. } :: rest => .ok ([], rest)
+  | _ + 1, ts => .error (.expectedToken (v2TokSpan ts))
+
+private def parseV2ImportNameList (fuel : Nat) : List V2Tok → Except FrontErr (List Name × List V2Tok)
+  | { kind := .v1 .rparen, .. } :: rest => .ok ([], rest)
+  | ts => do
+      let (x, r1) ← expectV2Ident ts
+      let (more, r2) ← parseV2ImportNameListRest fuel r1
+      .ok (x :: more, r2)
+
+/-- Parse `V2` import declarations supporting plain, aliased (`as Alias`), selective (`(a, b)`),
+    excluding (`hiding (a, b)`), and `qualified` imports (`Phase 11.4`).
+    `qualified`, `as`, and `hiding` are purely contextual and remain ordinary identifiers elsewhere. -/
+def parseV2ImportSpecs : Nat → List V2Tok → Except FrontErr (List V2ImportSpec × List V2Tok)
   | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
   | fuel + 1, { kind := .v1 .kwImport, span := sp } :: rest => do
-      let (imp, r1) ← parseV2ModName fuel rest
-      let (more, r2) ← parseV2Imports fuel r1
-      .ok ((sp, imp) :: more, r2)
+      let (isQual, r0) :=
+        match rest with
+        | { kind := .v1 (.ident x), .. } :: next@{ kind := .v1 (.ident _), .. } :: rRest =>
+            if nameEq x kwQualifiedChars then (true, next :: rRest) else (false, rest)
+        | _ => (false, rest)
+      let (imp, r1) ← parseV2ModName fuel r0
+      let (alias?, r2) ←
+        match r1 with
+        | { kind := .v1 (.ident x), .. } :: r1' =>
+            if nameEq x kwAsChars then do
+              let (al, r1'') ← parseV2ModName fuel r1'
+              .ok (some al, r1'')
+            else .ok (none, r1)
+        | _ => .ok (none, r1)
+      let (filt, r3) ←
+        if isQual then
+          match r2 with
+          | { kind := .v1 .lparen, span := spBad } :: _ => .error (.expectedToken spBad)
+          | { kind := .v1 (.ident x), span := spBad } :: _ =>
+              if nameEq x kwHidingChars then .error (.expectedToken spBad)
+              else .ok (.qualified, r2)
+          | _ => .ok (.qualified, r2)
+        else
+          match r2 with
+          | { kind := .v1 .lparen, .. } :: r2' => do
+              let (ns, r2'') ← parseV2ImportNameList fuel r2'
+              .ok (.only ns, r2'')
+          | { kind := .v1 (.ident x), .. } :: r2' =>
+              if nameEq x kwHidingChars then do
+                let r2p ← expectV1Tok .lparen r2'
+                let (ns, r2'') ← parseV2ImportNameList fuel r2p
+                .ok (.hiding ns, r2'')
+              else .ok (.all, r2)
+          | _ => .ok (.all, r2)
+      let (more, r4) ← parseV2ImportSpecs fuel r3
+      .ok ({ span := sp, mod := imp, alias? := alias?, filter := filt } :: more, r4)
   | _ + 1, ts => .ok ([], ts)
+
+def parseV2Imports (fuel : Nat) (ts : List V2Tok) : Except FrontErr (List (Span × ModName) × List V2Tok) := do
+  let (specs, rest) ← parseV2ImportSpecs fuel ts
+  .ok (specs.map (fun s => (s.span, s.mod)), rest)
+
+private def addModAliasesChecked (acc : List (ModName × ModName)) :
+    List V2ImportSpec → Except FrontErr (List (ModName × ModName))
+  | [] => .ok acc
+  | s :: rest =>
+      match s.alias? with
+      | none => addModAliasesChecked acc rest
+      | some al =>
+          if acc.any (fun p => modNameEq p.1 al && !modNameEq p.2 s.mod) then
+            .error (.expectedToken s.span)
+          else
+            addModAliasesChecked ((al, s.mod) :: acc) rest
+
+/-- Build the `(prefix, canonicalMod)` lookup table for `curMod` and its `specs`, rejecting
+    any import alias that conflicts with `curMod`, another imported module's real name, or
+    another alias pointing to a different module. -/
+def buildModAliasesChecked (curMod : ModName) (specs : List V2ImportSpec) :
+    Except FrontErr (List (ModName × ModName)) :=
+  let base : List (ModName × ModName) := (curMod, curMod) :: specs.map (fun s => (s.mod, s.mod))
+  addModAliasesChecked base specs
+
+private theorem addModAliasesChecked_consistent
+    {acc aliases : List (ModName × ModName)} {specs : List V2ImportSpec}
+    (hBase : ∀ p ∈ acc, ∀ q ∈ acc, p.1 = q.1 → p.2 = q.2)
+    (h : addModAliasesChecked acc specs = .ok aliases) :
+    ∀ p ∈ aliases, ∀ q ∈ aliases, p.1 = q.1 → p.2 = q.2 := by
+  induction specs generalizing acc with
+  | nil =>
+      simp only [addModAliasesChecked, Except.ok.injEq] at h
+      subst h; exact hBase
+  | cons s rest ih =>
+      simp only [addModAliasesChecked] at h
+      cases hAl : s.alias? with
+      | none =>
+          rw [hAl] at h
+          exact ih hBase h
+      | some al =>
+          rw [hAl] at h
+          dsimp only at h
+          cases hConf : acc.any (fun p => modNameEq p.1 al && !modNameEq p.2 s.mod) with
+          | true => rw [hConf] at h; simp only [↓reduceIte] at h; cases h
+          | false =>
+              rw [hConf] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
+              have hStep : ∀ p ∈ (al, s.mod) :: acc, ∀ q ∈ (al, s.mod) :: acc, p.1 = q.1 → p.2 = q.2 := by
+                have hNoConf : ∀ r ∈ acc, r.1 = al → r.2 = s.mod := by
+                  intro r hMem hEq
+                  have hF : (modNameEq r.1 al && !modNameEq r.2 s.mod) = false := by
+                    cases hb : (modNameEq r.1 al && !modNameEq r.2 s.mod) with
+                    | false => rfl
+                    | true =>
+                        have hAny : acc.any (fun p => modNameEq p.1 al && !modNameEq p.2 s.mod) = true :=
+                          List.any_eq_true.mpr ⟨r, hMem, hb⟩
+                        rw [hAny] at hConf; cases hConf
+                  rw [modNameEq_true_iff.mpr hEq, Bool.true_and, Bool.not_eq_false'] at hF
+                  exact modNameEq_true_iff.mp hF
+                intro p hp q hq hEq
+                cases hp with
+                | head =>
+                    cases hq with
+                    | head => rfl
+                    | tail _ hq' => exact (hNoConf q hq' hEq.symm).symm
+                | tail _ hp' =>
+                    cases hq with
+                    | head => exact hNoConf p hp' hEq
+                    | tail _ hq' => exact hBase p hp' q hq' hEq
+              exact ih hStep h
+
+/-- Specification (`Phase 11.4`, `[propext]`): every alias map accepted by
+    `buildModAliasesChecked` is a deterministic partial function — no prefix or alias ever
+    maps to two distinct target modules. -/
+theorem buildModAliasesChecked_consistent {curMod : ModName} {specs : List V2ImportSpec}
+    {aliases : List (ModName × ModName)}
+    (h : buildModAliasesChecked curMod specs = .ok aliases) :
+    ∀ p ∈ aliases, ∀ q ∈ aliases, p.1 = q.1 → p.2 = q.2 := by
+  unfold buildModAliasesChecked at h
+  refine addModAliasesChecked_consistent ?_ h
+  intro p hp q hq hEq
+  have hId : ∀ r ∈ (curMod, curMod) :: specs.map (fun s => (s.mod, s.mod)), r.1 = r.2 := by
+    intro r hr
+    cases hr with
+    | head => rfl
+    | tail _ hr' =>
+        rcases List.mem_map.mp hr' with ⟨s, _, rfl⟩
+        rfl
+  rw [← hId p hp, ← hId q hq, hEq]
 
 private def parseV2IdentListRest : Nat → List V2Tok → Except FrontErr (List Name × List V2Tok)
   | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
@@ -1126,13 +1271,14 @@ def parseV2ModuleTokens (ts : List V2Tok) : Except FrontErr V2Module := do
   let fuel := ts.length * 4 + 64
   let r1 ← expectV1Tok .kwModule ts
   let (mname, r2) ← parseV2ModName fuel r1
-  let (imps, r3) ← parseV2Imports fuel r2
+  let (specs, r3) ← parseV2ImportSpecs fuel r2
   let (items, r4) ← parseV2Items fuel r3
   match r4 with
   | [] => do
-      let knownMods := mname :: imps.map Prod.snd
-      let decls ← expandSectionItems (rewriteKnownModItems knownMods items)
-      .ok { name := mname, imports := imps, decls := decls }
+      let modAliases ← buildModAliasesChecked mname specs
+      let imps := specs.map fun s => (s.span, s.mod)
+      let decls ← expandSectionItems (rewriteKnownModItems modAliases items)
+      .ok { name := mname, imports := imps, importSpecs := specs, decls := decls }
   | t :: _ => .error (.trailingTokens t.span)
 
 def parseV2Chars (cs : List Char) : Except FrontErr V2Module := do

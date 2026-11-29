@@ -325,6 +325,22 @@ TEMPLATES = [
      "theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP zero) := <j> <i> inlP zero\n",
      f"theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP ({TWO})) := <j> <i> inlP zero\n",
      ["i", "j", "k", "_d0", "_m0", "plainName"]),
+
+    # Phase 11.4: selective import disambiguation with local shadowing (`varQual` + `let` beta)
+    ("p114_selective_import_shadow",
+     "import ImpSelA (val)\nimport ImpSelB (other)\n"
+     "def f (a : Nat) : Nat -> Nat := let y := val in fun (X : Nat) => y\n",
+     "theorem w : Path Nat (f zero (succ zero)) (succ zero) := <i> succ zero\n",
+     f"theorem w : Path Nat (f zero (succ zero)) ({TWO}) := <i> {TWO}\n",
+     ["a", "y", "val", "other", "_m0", "plainName"]),
+
+    # Phase 11.4: qualified aliased import with local binder named like the module alias or decl
+    ("p114_qualified_alias_shadow",
+     "import qualified ImpSelA as QA\n"
+     "def f (X : Nat) : Nat := QA.val\n",
+     "theorem w : Path Nat (f zero) (succ zero) := <i> succ zero\n",
+     f"theorem w : Path Nat (f zero) ({TWO}) := <i> {TWO}\n",
+     ["val", "QA", "x", "_m0", "plainName"]),
 ]
 
 
@@ -347,6 +363,8 @@ def main() -> int:
     refused = 0
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp)
+        (work / "ImpSelA.fj").write_text("module ImpSelA\ndef val : Nat := succ zero\n")
+        (work / "ImpSelB.fj").write_text("module ImpSelB\ndef val : Nat := succ (succ zero)\ndef other : Nat := zero\n")
         for label, body, good, bad, *rest in TEMPLATES:
             names = rest[0] if rest else NAMES
             base_good = run((body + "\n" + good).replace("X", "plainName"), work)

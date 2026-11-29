@@ -1709,4 +1709,115 @@ for label, exp_code, body in neg_cases:
     assert diag["code"] == exp_code, (label, diag)
 PY
 
+# ---------------------------------------------------------------------------
+# [Phase 11.4] Selective, hiding, qualified & aliased import controls
+# ---------------------------------------------------------------------------
+echo "  -> [Phase 11.4] V2 import controls (--emit-v1-dir -> --v1-strict, --cache-dir, LSP alias hover/def/parity, negatives)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Phase 11.4 import controls boundary test failed"
+import json, os, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d_imp = pathlib.Path(scratch_str) / "p114_imports"
+out_v1 = d_imp / "v1"
+cache_dir = d_imp / "cache"
+d_imp.mkdir(parents=True)
+
+(d_imp / "ModA.fj").write_text(
+    "module ModA\n"
+    "def shared : Nat := 1\n"
+    "def onlyA : Nat := 10\n"
+    "def poly.{u} {A : U u} (x : A) : A := x\n",
+    encoding="utf-8",
+)
+(d_imp / "ModB.fj").write_text(
+    "module ModB\n"
+    "def shared : Nat := 2\n"
+    "def onlyB : Nat := 20\n",
+    encoding="utf-8",
+)
+client = d_imp / "Client.fj"
+client.write_text(
+    "module Client\n"
+    "import ModA as MA (shared, poly)\n"
+    "import ModB as MB hiding (shared)\n"
+    "def r1 : Nat := shared\n"
+    "def r2 : Nat := onlyB\n"
+    "def r3 : Nat := poly 7\n"
+    "def r4 : Nat := MA.onlyA\n"
+    "def r5 : Nat := MB.shared\n"
+    "theorem ok1 : r1 = 1 := <i> 1\n"
+    "theorem ok2 : r2 = 20 := <i> 20\n"
+    "theorem ok3 : r3 = 7 := <i> 7\n"
+    "theorem ok4 : r4 = 10 := <i> 10\n"
+    "theorem ok5 : r5 = 2 := <i> 2\n",
+    encoding="utf-8",
+)
+
+# 1. Batch --emit-v1-dir -> --v1-strict round-trip
+r_emit = subprocess.run(
+    [feijoa, "check", "--json", "--emit-v1-dir", str(out_v1), str(client)],
+    capture_output=True, text=True,
+)
+assert r_emit.returncode == 0, (r_emit.returncode, r_emit.stdout, r_emit.stderr)
+r_v1 = subprocess.run(
+    [feijoa, "check", "--v1-strict", "--json", "--root", str(out_v1), str(out_v1 / "Client.fj")],
+    capture_output=True, text=True,
+)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stdout, r_v1.stderr)
+
+# 2. Warm --cache-dir + --strict-cache round-trip
+for extra in ([], ["--strict-cache"]):
+    rc = subprocess.run(
+        [feijoa, "check", "--json", "--cache-dir", str(cache_dir), *extra, str(client)],
+        capture_output=True, text=True,
+    )
+    assert rc.returncode == 0, (extra, rc.returncode, rc.stderr)
+
+# 3. Negative diagnostics: UNKNOWN_IMPORT_NAME, UNKNOWN_NAME (hidden/qualified), AMBIGUOUS_NAME
+neg_cases = [
+    ("ghost_only", "UNKNOWN_IMPORT_NAME", "import ModA (ghost)\ndef x : Nat := 0\n"),
+    ("ghost_hide", "UNKNOWN_IMPORT_NAME", "import ModA hiding (ghost)\ndef x : Nat := 0\n"),
+    ("hidden_use", "UNKNOWN_NAME", "import ModA hiding (onlyA)\ndef x : Nat := onlyA\n"),
+    ("qual_use", "UNKNOWN_NAME", "import qualified ModA as QA\ndef x : Nat := onlyA\n"),
+    ("ambig_sel", "AMBIGUOUS_NAME", "import ModA (shared)\nimport ModB (shared)\ndef x : Nat := shared\n"),
+]
+for label, exp_code, body in neg_cases:
+    nf = d_imp / f"Neg_{label}.fj"
+    nf.write_text(f"module Neg_{label}\n{body}", encoding="utf-8")
+    rn = subprocess.run([feijoa, "check", "--json", str(nf)], capture_output=True, text=True)
+    assert rn.returncode == 1, (label, rn.returncode, rn.stdout, rn.stderr)
+    diag = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert diag["code"] == exp_code, (label, diag)
+
+# 4. LSP parity & alias hover/definition + cache invalidation on import filter edit
+sock = d_imp / "lsp.sock"
+ctl = ["python3", "tools/feijoa-lsp-ctl.py", "--bin", feijoa, "--socket", str(sock), "--root", str(d_imp)]
+try:
+    r_ok = subprocess.run(ctl + ["check", str(client)], capture_output=True, text=True)
+    assert r_ok.returncode == 0 and "ok" in r_ok.stdout, (r_ok.returncode, r_ok.stdout, r_ok.stderr)
+
+    # Hover & definition on `MA.onlyA` (line 7, col 20 = `onlyA`) resolves alias `MA` -> `ModA.onlyA`!
+    r_hov = subprocess.run(ctl + ["hover", str(client), "7", "20"], capture_output=True, text=True)
+    assert r_hov.returncode == 0 and "ModA.onlyA" in r_hov.stdout, (r_hov.returncode, r_hov.stdout, r_hov.stderr)
+    r_def = subprocess.run(ctl + ["def", str(client), "7", "20"], capture_output=True, text=True)
+    assert r_def.returncode == 0 and "ModA.fj" in r_def.stdout, (r_def.returncode, r_def.stdout, r_def.stderr)
+
+    # Batch/LSP parity on UNKNOWN_IMPORT_NAME and on changing import filter to qualified
+    r_bad_imp = subprocess.run(ctl + ["check", str(d_imp / "Neg_ghost_only.fj")], capture_output=True, text=True)
+    assert r_bad_imp.returncode == 1 and "UNKNOWN_IMPORT_NAME" in (r_bad_imp.stdout + r_bad_imp.stderr), (
+        r_bad_imp.returncode, r_bad_imp.stdout, r_bad_imp.stderr
+    )
+    r_try = subprocess.run(
+        ctl + ["try", str(client),
+               "--replace-old", "import ModA as MA (shared, poly)",
+               "--replace-new", "import qualified ModA as MA"],
+        capture_output=True, text=True,
+    )
+    assert r_try.returncode == 0 and "try[error]:" in r_try.stdout and "reused 0/" in r_try.stdout and "UNKNOWN_NAME" in r_try.stdout, (
+        r_try.returncode, r_try.stdout, r_try.stderr
+    )
+finally:
+    subprocess.run(ctl + ["stop"], capture_output=True, text=True)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

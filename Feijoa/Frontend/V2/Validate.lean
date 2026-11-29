@@ -173,9 +173,29 @@ structure ValCtx where
   metaEnv : V2MetaEnv
   curMod : ModName
   impMods : List ModName
+  impSpecs : List V2ImportSpec
   tctx : List Name
   letEnv : List (Name × LetSlot)
   recCtx : Option RecCtx
+
+/-- Whether unqualified name `x` is permitted as a `.var x` reference in `ctx`:
+    either locally bound (`memName x ctx.tctx`), declared in `curMod`, or uniquely exposed
+    by `ctx.impSpecs` (`Phase 11.4`). Short-circuits on locals with zero `metaEnv` scans. -/
+def varVisibleUnqual (ctx : ValCtx) (x : Name) : Bool :=
+  if memName x ctx.tctx then true
+  else
+    match resolveMetaUnqual ctx.metaEnv ctx.curMod ctx.impSpecs x with
+    | .inCurMod _ | .uniqueImport _ => true
+    | .ambiguous | .none => false
+
+/-- Whether unqualified name `x` resolves exclusively to imported module `m` under `ctx.impSpecs`
+    (never locally bound, never declared in `curMod`). -/
+def varResolvesToImport (ctx : ValCtx) (m : ModName) (x : Name) : Bool :=
+  if memName x ctx.tctx then false
+  else
+    match resolveMetaUnqual ctx.metaEnv ctx.curMod ctx.impSpecs x with
+    | .uniqueImport e => modNameEq e.mod m
+    | .inCurMod _ | .ambiguous | .none => false
 
 /-- Exact 1-to-1 structural self-call argument check: `v2Args` must match `params` in length,
     passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other parameter slot. -/
@@ -687,17 +707,31 @@ mutual
     -- Variables, explicit overrides, zeta-expanded lets, and implicit-slot global spines
     | varSame {ctx x lvls? v1Lvls} :
         nameMatchable ctx x = true →
+        varVisibleUnqual ctx x = true →
         lvlsMatch (memName x ctx.tctx)
-          (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls = true →
+          (lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs x) lvls? v1Lvls = true →
         V2Matches ctx (.var x lvls?) (.var x v1Lvls)
+    | varQual {ctx m x lvls? v1Lvls} :
+        memName x ctx.tctx = false →
+        nameMatchable ctx x = true →
+        varResolvesToImport ctx m x = true →
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls = true →
+        V2Matches ctx (.var x lvls?) (.qvar m x v1Lvls)
     | qvarSame {ctx m x lvls? v1Lvls} :
         lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls = true →
         V2Matches ctx (.qvar m x lvls?) (.qvar m x v1Lvls)
     | noImpVarSame {ctx x lvls? v1Lvls} :
         nameMatchable ctx x = true →
+        varVisibleUnqual ctx x = true →
         lvlsMatch (memName x ctx.tctx)
-          (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls = true →
+          (lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs x) lvls? v1Lvls = true →
         V2Matches ctx (.noImpVar x lvls?) (.var x v1Lvls)
+    | noImpVarQual {ctx m x lvls? v1Lvls} :
+        memName x ctx.tctx = false →
+        nameMatchable ctx x = true →
+        varResolvesToImport ctx m x = true →
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls = true →
+        V2Matches ctx (.noImpVar x lvls?) (.qvar m x v1Lvls)
     | noImpQVarSame {ctx m x lvls? v1Lvls} :
         lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m x) lvls? v1Lvls = true →
         V2Matches ctx (.noImpQVar m x lvls?) (.qvar m x v1Lvls)
@@ -710,8 +744,18 @@ mutual
         collectSApp v1Expr = (.var g v1Lvls, v1Args) →
         memName g ctx.tctx = false →
         nameMatchable ctx g = true →
-        lvlsMatch false (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods g) lvls? v1Lvls = true →
-        V2ArgsMatch ctx (lookupMetaModes ctx.metaEnv ctx.curMod ctx.impMods g) v2Args v1Args →
+        varVisibleUnqual ctx g = true →
+        lvlsMatch false (lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) lvls? v1Lvls = true →
+        V2ArgsMatch ctx (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) v2Args v1Args →
+        V2Matches ctx v2Expr v1Expr
+    | globalAppQual {ctx m g lvls? v1Lvls v2Expr v1Expr v2Args v1Args} :
+        collectV2App v2Expr = (.var g lvls?, v2Args) →
+        collectSApp v1Expr = (.qvar m g v1Lvls, v1Args) →
+        memName g ctx.tctx = false →
+        nameMatchable ctx g = true →
+        varResolvesToImport ctx m g = true →
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls = true →
+        V2ArgsMatch ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args →
         V2Matches ctx v2Expr v1Expr
     | qualGlobalApp {ctx m g lvls? v1Lvls v2Expr v1Expr v2Args v1Args} :
         collectV2App v2Expr = (.qvar m g lvls?, v2Args) →
@@ -1138,11 +1182,12 @@ inductive V2ParamsBodyMatch : ValCtx → Option SelfDeclInfo → List V2Param �
       V2Matches ctx p.ty A' → V2ParamsBodyMatch (ctx.bindParam p.name) sd? ps body body' →
       V2ParamsBodyMatch ctx sd? (p :: ps) body (.lam p.name A' body')
 
-def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
+def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impSpecs : List V2ImportSpec)
     (d2 : V2Decl) (d1 : SDecl) : Prop :=
+  let impMods := impSpecs.map (·.mod)
   let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d2.params.map (·.name)
-  let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none⟩
+  let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none⟩
   let selfDecl? : Option SelfDeclInfo :=
     if distinctNames allParams && !memName d2.name allParams then
       some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
@@ -1158,21 +1203,21 @@ def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
   | .opaqueDecl | .theoremDecl =>
       ∃ _b2 _b1, d2.body = some _b2 ∧ d1.body = some _b1
 
-inductive V2DeclsMatch (curMod : ModName) (impMods : List ModName) :
+inductive V2DeclsMatch (curMod : ModName) (impSpecs : List V2ImportSpec) :
     V2MetaEnv → List V2Decl → List SDecl → V2MetaEnv → Prop where
-  | nil {env} : V2DeclsMatch curMod impMods env [] [] env
+  | nil {env} : V2DeclsMatch curMod impSpecs env [] [] env
   | cons {env env' d2 d1 ds2 ds1} :
-      V2DeclMatches env curMod impMods d2 d1 →
-      V2DeclsMatch curMod impMods
+      V2DeclMatches env curMod impSpecs d2 d1 →
+      V2DeclsMatch curMod impSpecs
         ({ mod := curMod, name := d2.name, modes := declModes d2,
            levelArity := d2.levelParams.length,
-           structMeta? := d2.structMeta?.map (resolveStructMetaParents env curMod impMods) } :: env)
+           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs) } :: env)
         ds2 ds1 env' →
-      V2DeclsMatch curMod impMods env (d2 :: ds2) (d1 :: ds1) env'
+      V2DeclsMatch curMod impSpecs env (d2 :: ds2) (d1 :: ds1) env'
 
 def V2ModMatches (env : V2MetaEnv) (m2 : V2Module) (m1 : SModule) (env' : V2MetaEnv) : Prop :=
   m2.name = m1.name ∧ m2.imports = m1.imports ∧
-  V2DeclsMatch m2.name (m2.imports.map Prod.snd) env m2.decls m1.decls env'
+  V2DeclsMatch m2.name m2.effectiveImportSpecs env m2.decls m1.decls env'
 
 inductive V2ModsMatch : V2MetaEnv → List V2Module → List SModule → V2MetaEnv → Prop where
   | nil {env} : V2ModsMatch env [] [] env
@@ -1300,9 +1345,13 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
   | .binOp op a b => match binOpUnwrap op v1 with | some (a', b') => go ctx a a' && go ctx b b' | none => false
   | .var x lvls? => match v1 with
       | .var x' v1Lvls =>
-          nameEq x x' && nameMatchable ctx x &&
+          nameEq x x' && nameMatchable ctx x && varVisibleUnqual ctx x &&
           lvlsMatchLazy (memName x ctx.tctx)
-            (fun _ => lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
+            (fun _ => lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs x) lvls? v1Lvls
+      | .qvar m' x' v1Lvls =>
+          nameEq x x' && !memName x ctx.tctx && nameMatchable ctx x &&
+          varResolvesToImport ctx m' x &&
+          lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m' x) lvls? v1Lvls
       | _ => false
   | .qvar m x lvls? => match v1 with
       | .qvar m' x' v1Lvls =>
@@ -1311,9 +1360,13 @@ def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e 
       | _ => false
   | .noImpVar x lvls? => match v1 with
       | .var x' v1Lvls =>
-          nameEq x x' && nameMatchable ctx x &&
+          nameEq x x' && nameMatchable ctx x && varVisibleUnqual ctx x &&
           lvlsMatchLazy (memName x ctx.tctx)
-            (fun _ => lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods x) lvls? v1Lvls
+            (fun _ => lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs x) lvls? v1Lvls
+      | .qvar m' x' v1Lvls =>
+          nameEq x x' && !memName x ctx.tctx && nameMatchable ctx x &&
+          varResolvesToImport ctx m' x &&
+          lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m' x) lvls? v1Lvls
       | _ => false
   | .noImpQVar m x lvls? => match v1 with
       | .qvar m' x' v1Lvls =>
@@ -1559,7 +1612,10 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
         exact .binOp hb (ih _ _ _ h.1) (ih _ _ _ h.2)
   · split at h
     · simp only [Bool.and_eq_true, lvlsMatchLazy_eq] at h
-      have hx := nameEq_true_iff.mp h.1.1; subst hx; exact .varSame h.1.2 h.2
+      have hx := nameEq_true_iff.mp h.1.1.1; subst hx; exact .varSame h.1.1.2 h.1.2 h.2
+    · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+      have hx := nameEq_true_iff.mp h.1.1.1.1; subst hx
+      exact .varQual h.1.1.1.2 h.1.1.2 h.1.2 h.2
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h
@@ -1568,7 +1624,10 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
     · cases h
   · split at h
     · simp only [Bool.and_eq_true, lvlsMatchLazy_eq] at h
-      have hx := nameEq_true_iff.mp h.1.1; subst hx; exact .noImpVarSame h.1.2 h.2
+      have hx := nameEq_true_iff.mp h.1.1.1; subst hx; exact .noImpVarSame h.1.1.2 h.1.2 h.2
+    · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+      have hx := nameEq_true_iff.mp h.1.1.1.1; subst hx
+      exact .noImpVarQual h.1.1.1.2 h.1.1.2 h.1.2 h.2
     · cases h
   · split at h
     · simp only [Bool.and_eq_true] at h
@@ -1936,9 +1995,14 @@ theorem checkV2LetZeta_sound {go : ValCtx → V2Expr → SExpr → Bool}
 def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
   (match collectV2App e, collectSApp v1 with
     | (.var g lvls?, v2Args), (.var g' v1Lvls, v1Args) =>
+        nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g && varVisibleUnqual ctx g &&
+        lvlsMatch false (lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) lvls? v1Lvls &&
+        checkV2Args go ctx (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) v2Args v1Args
+    | (.var g lvls?, v2Args), (.qvar m' g' v1Lvls, v1Args) =>
         nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g &&
-        lvlsMatch false (lookupMetaLvlArity ctx.metaEnv ctx.curMod ctx.impMods g) lvls? v1Lvls &&
-        checkV2Args go ctx (lookupMetaModes ctx.metaEnv ctx.curMod ctx.impMods g) v2Args v1Args
+        varResolvesToImport ctx m' g &&
+        lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m' g) lvls? v1Lvls &&
+        checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m' g) v2Args v1Args
     | (.qvar m g lvls?, v2Args), (.qvar m' g' v1Lvls, v1Args) =>
         modNameEq m m' && nameEq g g' &&
         lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls &&
@@ -1968,8 +2032,11 @@ theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
     cases hd2 <;> cases hd1 <;>
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hGlob
     all_goals try exact False.elim (Bool.false_ne_true hGlob)
-    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1; subst hg
-      exact .globalApp hC2 hC1 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
+    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1.1; subst hg
+      exact .globalApp hC2 hC1 hGlob.1.1.1.1.2 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
+        (checkV2Args_sound ih hGlob.2)
+    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1.1; subst hg
+      exact .globalAppQual hC2 hC1 hGlob.1.1.1.1.2 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
         (checkV2Args_sound ih hGlob.2)
     · have hm := modNameEq_true_iff.mp hGlob.1.1.1; have hg := nameEq_true_iff.mp hGlob.1.1.2
       subst hm; subst hg; exact .qualGlobalApp hC2 hC1 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
@@ -2416,14 +2483,15 @@ theorem checkV2ParamsBody_sound {fuel : Nat} :
           | none => simp only [checkV2ParamsBody] at h; cases h
           | some sd => simp only [checkV2ParamsBody] at h; exact checkV2BodyRecSuf_sound h
 
-def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
+def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impSpecs : List V2ImportSpec)
     (d2 : V2Decl) (d1 : SDecl) : Except V2ValErr Unit :=
   if !(d2.kind == d1.kind && nameEq d2.name d1.name && decide (d2.levelParams = d1.levelParams)) then
     .error (.stmtMismatch curMod d2.name d2.span)
   else
+    let impMods := impSpecs.map (·.mod)
     let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
     let allParams := d2.params.map (·.name)
-    let tyCtx : ValCtx := ⟨env, curMod, impMods, [], [], none⟩
+    let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none⟩
     let selfDecl? : Option SelfDeclInfo :=
       if distinctNames allParams && !memName d2.name allParams then
         some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
@@ -2450,16 +2518,16 @@ def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impMod
           | some _, some _ => .ok ()
           | _, _ => .error (.bodyMismatch curMod d2.name d2.span)
 
-theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
-    (h : checkV2DeclMatches fuel env curMod impMods d2 d1 = .ok ()) :
-    V2DeclMatches env curMod impMods d2 d1 := by
+theorem checkV2DeclMatches_sound {fuel env curMod impSpecs d2 d1}
+    (h : checkV2DeclMatches fuel env curMod impSpecs d2 d1 = .ok ()) :
+    V2DeclMatches env curMod impSpecs d2 d1 := by
   unfold checkV2DeclMatches at h; dsimp only at h
   cases hHdr : (d2.kind == d1.kind && nameEq d2.name d1.name && decide (d2.levelParams = d1.levelParams)) with
   | false => rw [hHdr] at h; cases h
   | true =>
       rw [hHdr] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
       simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hHdr
-      cases hTy : checkV2ParamsTy fuel ⟨env, curMod, impMods, [], [], none⟩ d2.params d2.retTy d1.ty with
+      cases hTy : checkV2ParamsTy fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none⟩ d2.params d2.retTy d1.ty with
       | false => rw [hTy] at h; cases h
       | true =>
           rw [hTy] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
@@ -2485,7 +2553,7 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
                         if distinctNames allParams && !memName d2.name allParams then
                           some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
                         else none
-                      cases hB : checkV2ParamsBody fuel ⟨env, curMod, impMods, [], [], none⟩ selfDecl? d2.params b2 b1 with
+                      cases hB : checkV2ParamsBody fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none⟩ selfDecl? d2.params b2 b1 with
                       | false => rw [hB] at h; cases h
                       | true => exact ⟨b2, b1, rfl, rfl, ht, checkV2ParamsBody_sound hB⟩
               | opaqueDecl =>
@@ -2495,20 +2563,20 @@ theorem checkV2DeclMatches_sound {fuel env curMod impMods d2 d1}
                   rw [hk] at h; cases hb2 : d2.body <;> cases hb1 : d1.body <;> rw [hb2, hb1] at h <;> try cases h
                   exact ⟨_, _, rfl, rfl⟩
 
-def checkV2DeclsMatches (fuel : Nat) (curMod : ModName) (impMods : List ModName) :
+def checkV2DeclsMatches (fuel : Nat) (curMod : ModName) (impSpecs : List V2ImportSpec) :
     V2MetaEnv → List V2Decl → List SDecl → Except V2ValErr V2MetaEnv
   | env, [], [] => .ok env
   | env, d2 :: ds2, d1 :: ds1 => do
-      checkV2DeclMatches fuel env curMod impMods d2 d1
-      checkV2DeclsMatches fuel curMod impMods
+      checkV2DeclMatches fuel env curMod impSpecs d2 d1
+      checkV2DeclsMatches fuel curMod impSpecs
         ({ mod := curMod, name := d2.name, modes := declModes d2,
            levelArity := d2.levelParams.length,
-           structMeta? := d2.structMeta?.map (resolveStructMetaParents env curMod impMods) } :: env) ds2 ds1
+           structMeta? := d2.structMeta?.map (resolveStructMetaParentsSpecs env curMod impSpecs) } :: env) ds2 ds1
   | _, _, _ => .error (.declCountMismatch curMod)
 
-theorem checkV2DeclsMatches_sound {fuel curMod impMods} :
-    ∀ {env env' ds2 ds1}, checkV2DeclsMatches fuel curMod impMods env ds2 ds1 = .ok env' →
-      V2DeclsMatch curMod impMods env ds2 ds1 env'
+theorem checkV2DeclsMatches_sound {fuel curMod impSpecs} :
+    ∀ {env env' ds2 ds1}, checkV2DeclsMatches fuel curMod impSpecs env ds2 ds1 = .ok env' →
+      V2DeclsMatch curMod impSpecs env ds2 ds1 env'
   | _, _, [], [], h => by simp only [checkV2DeclsMatches, Except.ok.injEq] at h; subst h; exact .nil
   | _, _, d2 :: ds2, d1 :: ds1, h => by
       simp only [checkV2DeclsMatches] at h
@@ -2521,7 +2589,7 @@ def checkV2ModMatches (fuel : Nat) (env : V2MetaEnv) (m2 : V2Module) (m1 : SModu
   if !(modNameEq m2.name m1.name && decide (m2.imports = m1.imports)) then
     .error (.moduleHeaderMismatch m2.name)
   else
-    checkV2DeclsMatches fuel m2.name (m2.imports.map Prod.snd) env m2.decls m1.decls
+    checkV2DeclsMatches fuel m2.name m2.effectiveImportSpecs env m2.decls m1.decls
 
 theorem checkV2ModMatches_sound {fuel env env' m2 m1}
     (h : checkV2ModMatches fuel env m2 m1 = .ok env') : V2ModMatches env m2 m1 env' := by
