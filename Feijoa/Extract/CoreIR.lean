@@ -1,19 +1,18 @@
 import Feijoa.Rules
+import Feijoa.Extract.Runtime
 
 /-!
 # Extraction Observable Types, Representation & Typed `CoreIR` (`Feijoa.Extract.CoreIR`)
 
 Defines the target intermediate representation and observable boundary types
-for Fragment `F1` program extraction (`docs/design/extraction.md`):
+for program extraction (`docs/design/extraction.md`), building directly on the
+zero-import runtime definitions in `Feijoa.Extract.Runtime`:
 
-- `DataTy` (`unit`, `bool`, `nat`, `pair`, `sum`) and `HostTy D` (Lean runtime types,
-  keeping unbounded mathematical `Nat`).
 - `DataTy.toTy` (embedding into `Feijoa.Syntax.Ty`), `DataTy.reify` (canonical closed
   core term for a host value), and inductive `Rep D t h` canonical representation.
-- `ExportSig` (0-or-more curried `DataTy` inputs and 1 `DataTy` output), `HostArgs`,
-  `RepArgs`, `applyArgs`, and `evalArgs`.
-- Typed first-order/higher-order strictly terminating `CoreIR` (`IRTy`, `IRMem`, `EnvIR`,
-  `IRExpr`, total evaluator `IRExpr.eval` backed by tail-recursive `natFoldHost`).
+- `ExportSig.toCoreTy`, `SrcArgs`, `RepArgs`, and `applyArgs`.
+- Typed first-order/higher-order strictly terminating `CoreIR` (`IRMem`, `EnvIR`,
+  `IRExpr`, total evaluator `IRExpr.eval` backed by tail-recursive `natFoldHost`/`listFoldHost`).
 
 All definitions and proofs stay strictly within `[propext, Quot.sound]`.
 -/
@@ -23,50 +22,7 @@ namespace Feijoa.Extract
 open Feijoa.Syntax
 open Feijoa.Rules
 
-/-! ## 1. `CoreIR` Types & Observable Export `DataTy` -/
-
-/-- Typed `CoreIR` types for Fragments `F1`–`F4` (no `PathP`, no `Empty`, no cubical primitives). -/
-inductive IRTy where
-  | unit
-  | bool
-  | nat
-  | pair (A B : IRTy)
-  | sum (A B : IRTy)
-  | list (A : IRTy)
-  | arr (A B : IRTy)
-  deriving DecidableEq, Repr
-
-/-- Lean runtime type denoted by an `IRTy`. -/
-@[reducible] def IRTy.denote : IRTy → Type
-  | .unit => Unit
-  | .bool => Bool
-  | .nat => Nat
-  | .pair A B => A.denote × B.denote
-  | .sum A B => Sum A.denote B.denote
-  | .list A => List A.denote
-  | .arr A B => A.denote → B.denote
-
-/-- Observable first-order data types allowed at the export boundary in Fragments `F1`–`F4`. -/
-inductive DataTy where
-  | unit
-  | bool
-  | nat
-  | pair (A B : DataTy)
-  | sum (A B : DataTy)
-  | list (A : DataTy)
-  deriving DecidableEq, Repr
-
-/-- Embedding of `DataTy` into `IRTy`. -/
-@[reducible] def DataTy.toIR : DataTy → IRTy
-  | .unit => .unit
-  | .bool => .bool
-  | .nat => .nat
-  | .pair A B => .pair A.toIR B.toIR
-  | .sum A B => .sum A.toIR B.toIR
-  | .list A => .list A.toIR
-
-/-- Lean runtime host type for an observable `DataTy` (definitionally `D.toIR.denote`). -/
-abbrev HostTy (D : DataTy) : Type := D.toIR.denote
+/-! ## 1. Core Embedding of Observable `DataTy` -/
 
 /-- Embedding of an observable `DataTy` into `Feijoa.Syntax.Ty d n` (non-dependent). -/
 def DataTy.toTy {d n : Nat} : DataTy → Ty d n
@@ -215,17 +171,7 @@ theorem Rep.hasType {S : Sig} {D : DataTy} {t : Tm 0 0} {h : HostTy D} (hr : Rep
   rw [hr.eq_reify]
   exact D.reify_hasType h
 
-/-! ## 3. Multi-Argument Export Signatures -/
-
-/-- Observable export signature: zero or more curried `DataTy` inputs and one `DataTy` output. -/
-structure ExportSig where
-  inputs : List DataTy
-  output : DataTy
-  deriving DecidableEq, Repr
-
-/-- `CoreIR` function type corresponding to an `ExportSig`. -/
-@[reducible] def ExportSig.toIRTy (es : ExportSig) : IRTy :=
-  es.inputs.foldr (fun D acc => .arr D.toIR acc) es.output.toIR
+/-! ## 3. Multi-Argument Export Signatures (Core Embedding & Representation) -/
 
 /-- Direct non-dependent `Feijoa.Syntax.Ty 0 0` corresponding to an `ExportSig`. -/
 def ExportSig.toCoreTyAux {d n : Nat} (out : DataTy) : List DataTy → Ty d n
@@ -241,11 +187,6 @@ theorem ExportSig.toCoreTyAux_tsubst {d m n : Nat} (γ : TSub d m n) (out : Data
   | A :: rest => by
       simp [ExportSig.toCoreTyAux, Ty.tsubst, DataTy.toTy_tsubst,
         ExportSig.toCoreTyAux_tsubst (TSub.lift γ) out rest]
-
-/-- Heterogeneous tuple of Lean host arguments matching a list of input `DataTy`s. -/
-@[reducible] def HostArgs : List DataTy → Type
-  | [] => Unit
-  | D :: rest => HostTy D × HostArgs rest
 
 /-- Heterogeneous list of closed source terms matching a list of input `DataTy`s. -/
 inductive SrcArgs : List DataTy → Type where
@@ -263,13 +204,6 @@ def applyArgs {ins : List DataTy} (f : Tm 0 0) : SrcArgs ins → Tm 0 0
   | .nil => f
   | .cons t ts => applyArgs (.app f t) ts
 
-/-- Apply a Lean function of type `(ExportSig.toIRTy es).denote` to `HostArgs es.inputs`. -/
-def evalArgs : ∀ (ins : List DataTy) (out : DataTy),
-    (ins.foldr (fun D acc => .arr D.toIR acc) out.toIR).denote →
-    HostArgs ins → HostTy out
-  | [], _, v, () => v
-  | _ :: rest, out, f, (h, hs) => evalArgs rest out (f h) hs
-
 /-! ## 4. Typed `CoreIR` Expressions & Total Structural Evaluator -/
 
 /-- Well-typed de Bruijn index into a `CoreIR` context `List IRTy`. -/
@@ -286,15 +220,6 @@ inductive IRMem : List IRTy → IRTy → Type where
 def EnvIR.get {Γ : List IRTy} {A : IRTy} : IRMem Γ A → EnvIR Γ → A.denote
   | .here, (a, _) => a
   | .there m, (_, ρ) => EnvIR.get m ρ
-
-/-- Tail-recursive forward natural-number fold (`O(1)` stack in compiled C). -/
-def natFoldLoop {α : Type} (s : Nat → α → α) : Nat → Nat → α → α
-  | 0, _, acc => acc
-  | rem + 1, k, acc => natFoldLoop s rem (k + 1) (s k acc)
-
-/-- Structural natural-number recursion combinator for `CoreIR` & emitted Lean code. -/
-def natFoldHost {α : Type} (z : α) (s : Nat → α → α) (n : Nat) : α :=
-  natFoldLoop s n 0 z
 
 theorem natFoldHost_zero {α : Type} (z : α) (s : Nat → α → α) :
     natFoldHost z s 0 = z := rfl
@@ -314,20 +239,6 @@ theorem natFoldHost_succ {α : Type} (z : α) (s : Nat → α → α) (k : Nat) 
     natFoldHost z s (k + 1) = s k (natFoldHost z s k) := by
   unfold natFoldHost
   rw [natFoldLoop_succ s k 0 z, Nat.zero_add]
-
-/-- Tail-recursive list suffix reversal (`O(n)` time, `O(1)` stack in compiled C). -/
-def revSuffixes {α : Type} : List α → List (α × List α) → List (α × List α)
-  | [], acc => acc
-  | h :: t, acc => revSuffixes t ((h, t) :: acc)
-
-/-- Tail-recursive paramorphic list fold loop (`O(1)` stack in compiled C). -/
-def listFoldLoop {α β : Type} (c : α → List α → β → β) : List (α × List α) → β → β
-  | [], acc => acc
-  | (h, t) :: rest, acc => listFoldLoop c rest (c h t acc)
-
-/-- Structural paramorphic list recursion combinator for `CoreIR` & emitted Lean code. -/
-def listFoldHost {α β : Type} (z : β) (c : α → List α → β → β) (xs : List α) : β :=
-  listFoldLoop c (revSuffixes xs []) z
 
 theorem listFoldHost_nil {α β : Type} (z : β) (c : α → List α → β → β) :
     listFoldHost z c [] = z := rfl

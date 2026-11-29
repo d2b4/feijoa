@@ -1,14 +1,14 @@
-import Feijoa.Extract.CoreIR
+import Feijoa.Extract.Runtime
 
 namespace Feijoa.Extract
 
 /-!
-# Verified Total JSON Boundary Codec (`Feijoa/Extract/Codec.lean`)
+# Verified Total JSON Boundary Codec Proofs (`Feijoa/Extract/Codec.lean`)
 
-Provides a total, constructive JSON encoder and decoder over `List Char` for
-every observable `DataTy` (`Unit`, `Bool`, `Nat`, `Pair`, `Sum`, `List`) and for
-multi-argument `ExportSig` argument lists (`HostArgs`), together with
-unbounded round-trip theorems proved strictly within `[propext, Quot.sound]`:
+Proves unbounded round-trip theorems strictly within `[propext, Quot.sound]`
+directly about the zero-import JSON encoder and decoder in
+`Feijoa.Extract.Runtime` (the exact source file embedded verbatim into
+standalone extracted executables by `Feijoa.Extract.EmitLean`):
 
 - `decodeJsonChars_encodeJsonChars`
 - `decodeArgsChars_encodeArgsChars`
@@ -24,87 +24,13 @@ unbounded round-trip theorems proved strictly within `[propext, Quot.sound]`:
 - `HostArgs`  ↔ `[<a₁>,...,<aₖ>]` (`[]` for 0-argument exports)
 -/
 
-/-! ## 1. Structured Codec Errors -/
-
-inductive CodecErr where
-  | expectedNull
-  | expectedBool
-  | expectedNat
-  | expectedLBracket
-  | expectedComma
-  | expectedRBracket
-  | expectedLBrace
-  | expectedSumTag
-  | expectedColon
-  | expectedRBrace
-  | trailingInput
-  deriving DecidableEq, Repr
-
-def CodecErr.render : CodecErr → String
-  | .expectedNull     => "expected JSON 'null'"
-  | .expectedBool     => "expected JSON boolean ('true' or 'false')"
-  | .expectedNat      => "expected JSON natural number"
-  | .expectedLBracket => "expected '['"
-  | .expectedComma    => "expected ','"
-  | .expectedRBracket => "expected ']'"
-  | .expectedLBrace   => "expected '{'"
-  | .expectedSumTag   => "expected '\"inl\"' or '\"inr\"' tag"
-  | .expectedColon    => "expected ':'"
-  | .expectedRBrace   => "expected '}'"
-  | .trailingInput    => "unexpected trailing characters after JSON value"
-
-/-! ## 2. Decimal Natural Number Codec -/
-
-def digitToChar (d : Nat) : Char :=
-  match d with
-  | 0 => '0' | 1 => '1' | 2 => '2' | 3 => '3' | 4 => '4'
-  | 5 => '5' | 6 => '6' | 7 => '7' | 8 => '8' | _ => '9'
-
-def charToDigit (c : Char) : Option Nat :=
-  match c with
-  | '0' => some 0 | '1' => some 1 | '2' => some 2 | '3' => some 3 | '4' => some 4
-  | '5' => some 5 | '6' => some 6 | '7' => some 7 | '8' => some 8 | '9' => some 9
-  | _ => none
+/-! ## 1. Decimal Natural Number Codec Proofs -/
 
 theorem charToDigit_digitToChar (d : Nat) (hd : d < 10) :
     charToDigit (digitToChar d) = some d := by
   match d with
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 => rfl
   | d + 10 => omega
-
-/-- Tail-recursive, structurally terminating decimal encoder (MSB-first). -/
-def encodeNatAux : Nat → Nat → List Char → List Char
-  | 0, _, acc => acc
-  | fuel + 1, n, acc =>
-      let c := digitToChar (n % 10)
-      if n < 10 then c :: acc
-      else encodeNatAux fuel (n / 10) (c :: acc)
-
-def encodeNatChars (n : Nat) : List Char :=
-  encodeNatAux (n + 1) n []
-
-def decodeNatAcc (acc : Nat) : List Char → Option (Nat × List Char)
-  | [] => some (acc, [])
-  | c :: cs =>
-      match charToDigit c with
-      | some d => decodeNatAcc (acc * 10 + d) cs
-      | none => some (acc, c :: cs)
-
-/-- Strict RFC 8259 §6 unsigned decimal integer parser: accepts `0` (not followed
-    by another digit) or `[1-9][0-9]*`, rejecting leading zeros such as `00` or `03`. -/
-def decodeNatPrefix : List Char → Option (Nat × List Char)
-  | [] => none
-  | '0' :: cs =>
-      match cs with
-      | c2 :: _ =>
-          match charToDigit c2 with
-          | some _ => none
-          | none => some (0, cs)
-      | [] => some (0, [])
-  | c :: cs =>
-      match charToDigit c with
-      | some d => decodeNatAcc d cs
-      | none => none
 
 /-- Delimiter condition: the remaining input does not begin with a decimal digit. -/
 def NotDigitHead : List Char → Prop
@@ -246,20 +172,7 @@ theorem decodeNatPrefix_encodeNatChars (n : Nat) (rest : List Char)
           simp only [hc, Nat.zero_mul, Nat.zero_add] at hfull ⊢
           exact hfull
 
-/-! ## 3. Whitespace & Exact-Token Helpers -/
-
-def isWs : Char → Bool
-  | ' ' | '\t' | '\n' | '\r' => true
-  | _ => false
-
-def skipSpaces : List Char → List Char
-  | [] => []
-  | c :: cs => if isWs c then skipSpaces cs else c :: cs
-
-def expectChars : List Char → List Char → Option (List Char)
-  | [], rest => some rest
-  | p :: ps, c :: cs => if p = c then expectChars ps cs else none
-  | _ :: _, [] => none
+/-! ## 2. Whitespace & Exact-Token Proofs -/
 
 theorem expectChars_append (p rest : List Char) :
     expectChars p (p ++ rest) = some rest := by
@@ -289,112 +202,7 @@ private theorem skipSpaces_encodeNatChars (n : Nat) (rest : List Char) :
   rw [hEq]
   simp only [List.cons_append, skipSpaces, isWs_digit_false c hdig, Bool.false_eq_true, ↓reduceIte]
 
-/-! ## 4. Total JSON Encoder & Decoder for `DataTy` -/
-
-def encodeJsonListAux {α : Type} (enc : α → List Char) : List α → List Char
-  | [] => []
-  | [x] => enc x
-  | x :: y :: xs => enc x ++ ',' :: encodeJsonListAux enc (y :: xs)
-
-def encodeJsonChars : (D : DataTy) → HostTy D → List Char
-  | .unit, () => ['n', 'u', 'l', 'l']
-  | .bool, true => ['t', 'r', 'u', 'e']
-  | .bool, false => ['f', 'a', 'l', 's', 'e']
-  | .nat, n => encodeNatChars n
-  | .pair A B, (a, b) =>
-      '[' :: encodeJsonChars A a ++ (',' :: encodeJsonChars B b ++ [']'])
-  | .sum A _, .inl a =>
-      ['{', '"', 'i', 'n', 'l', '"', ':'] ++ encodeJsonChars A a ++ ['}']
-  | .sum _ B, .inr b =>
-      ['{', '"', 'i', 'n', 'r', '"', ':'] ++ encodeJsonChars B b ++ ['}']
-  | .list A, xs =>
-      '[' :: encodeJsonListAux (encodeJsonChars A) xs ++ [']']
-
-def decodeJsonListTail {α : Type}
-    (decElem : List Char → Except CodecErr (α × List Char)) :
-    Nat → List Char → List α → Except CodecErr (List α × List Char)
-  | 0, _, _ => .error .expectedRBracket
-  | fuel + 1, cs, acc =>
-      let cs' := skipSpaces cs
-      match expectChars [']'] cs' with
-      | some rest => .ok (acc.reverse, rest)
-      | none =>
-          match expectChars [','] cs' with
-          | none => .error .expectedRBracket
-          | some cs1 => do
-              let (v, cs2) ← decElem cs1
-              decodeJsonListTail decElem fuel cs2 (v :: acc)
-
-def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D × List Char)
-  | .unit, cs =>
-      match expectChars ['n', 'u', 'l', 'l'] (skipSpaces cs) with
-      | some rest => .ok ((), rest)
-      | none => .error .expectedNull
-  | .bool, cs =>
-      let cs' := skipSpaces cs
-      match expectChars ['t', 'r', 'u', 'e'] cs' with
-      | some rest => .ok (true, rest)
-      | none =>
-          match expectChars ['f', 'a', 'l', 's', 'e'] cs' with
-          | some rest => .ok (false, rest)
-          | none => .error .expectedBool
-  | .nat, cs =>
-      match decodeNatPrefix (skipSpaces cs) with
-      | some (n, rest) => .ok (n, rest)
-      | none => .error .expectedNat
-  | .pair A B, cs =>
-      match expectChars ['['] (skipSpaces cs) with
-      | none => .error .expectedLBracket
-      | some cs1 => do
-          let (a, cs2) ← decodeJsonPrefix A cs1
-          match expectChars [','] (skipSpaces cs2) with
-          | none => .error .expectedComma
-          | some cs3 => do
-              let (b, cs4) ← decodeJsonPrefix B cs3
-              match expectChars [']'] (skipSpaces cs4) with
-              | none => .error .expectedRBracket
-              | some cs5 => .ok ((a, b), cs5)
-  | .sum A B, cs =>
-      match expectChars ['{'] (skipSpaces cs) with
-      | none => .error .expectedLBrace
-      | some cs1 =>
-          let cs1' := skipSpaces cs1
-          match expectChars ['"', 'i', 'n', 'l', '"'] cs1' with
-          | some cs2 =>
-              match expectChars [':'] (skipSpaces cs2) with
-              | none => .error .expectedColon
-              | some cs3 => do
-                  let (a, cs4) ← decodeJsonPrefix A cs3
-                  match expectChars ['}'] (skipSpaces cs4) with
-                  | none => .error .expectedRBrace
-                  | some cs5 => .ok (.inl a, cs5)
-          | none =>
-              match expectChars ['"', 'i', 'n', 'r', '"'] cs1' with
-              | some cs2 =>
-                  match expectChars [':'] (skipSpaces cs2) with
-                  | none => .error .expectedColon
-                  | some cs3 => do
-                      let (b, cs4) ← decodeJsonPrefix B cs3
-                      match expectChars ['}'] (skipSpaces cs4) with
-                      | none => .error .expectedRBrace
-                      | some cs5 => .ok (.inr b, cs5)
-              | none => .error .expectedSumTag
-  | .list A, cs =>
-      match expectChars ['['] (skipSpaces cs) with
-      | none => .error .expectedLBracket
-      | some cs1 =>
-          let cs1' := skipSpaces cs1
-          match expectChars [']'] cs1' with
-          | some rest => .ok ([], rest)
-          | none => do
-              let (v, cs2) ← decodeJsonPrefix A cs1'
-              decodeJsonListTail (decodeJsonPrefix A) (cs2.length + 1) cs2 [v]
-
-def decodeJsonChars (D : DataTy) (cs : List Char) : Except CodecErr (HostTy D) := do
-  let (v, rest) ← decodeJsonPrefix D cs
-  match skipSpaces rest with
-  | [] => .ok v
-  | _ => .error .trailingInput
+/-! ## 3. Total JSON Encoder & Decoder Proofs for `DataTy` -/
 
 private theorem encodeJsonChars_head_safe :
     ∀ (D : DataTy) (v : HostTy D),
@@ -580,41 +388,7 @@ theorem decodeJsonChars_encodeJsonChars (D : DataTy) (v : HostTy D) :
   simp only [bind, Except.bind, h]
   rfl
 
-/-! ## 5. Multi-Argument JSON Codec (`HostArgs`) -/
-
-def encodeArgsInner : (ins : List DataTy) → HostArgs ins → List Char
-  | [], () => []
-  | [D], (v, ()) => encodeJsonChars D v
-  | D :: D2 :: ds, (v, vs) =>
-      encodeJsonChars D v ++ ',' :: encodeArgsInner (D2 :: ds) vs
-
-def encodeArgsChars (ins : List DataTy) (vs : HostArgs ins) : List Char :=
-  '[' :: encodeArgsInner ins vs ++ [']']
-
-def decodeArgsInner : (ins : List DataTy) → List Char → Except CodecErr (HostArgs ins × List Char)
-  | [], cs => .ok ((), cs)
-  | [D], cs => do
-      let (v, rest) ← decodeJsonPrefix D cs
-      .ok ((v, ()), rest)
-  | D :: D2 :: ds, cs => do
-      let (v, cs1) ← decodeJsonPrefix D cs
-      match expectChars [','] (skipSpaces cs1) with
-      | none => .error .expectedComma
-      | some cs2 => do
-          let (vs, cs3) ← decodeArgsInner (D2 :: ds) cs2
-          .ok ((v, vs), cs3)
-
-def decodeArgsChars (ins : List DataTy) (cs : List Char) : Except CodecErr (HostArgs ins) :=
-  match expectChars ['['] (skipSpaces cs) with
-  | none => .error .expectedLBracket
-  | some cs1 => do
-      let (vs, cs2) ← decodeArgsInner ins cs1
-      match expectChars [']'] (skipSpaces cs2) with
-      | none => .error .expectedRBracket
-      | some cs3 =>
-          match skipSpaces cs3 with
-          | [] => .ok vs
-          | _ => .error .trailingInput
+/-! ## 4. Multi-Argument JSON Codec Proofs (`HostArgs`) -/
 
 theorem decodeArgsInner_encodeArgsInner :
     ∀ (ins : List DataTy) (vs : HostArgs ins) (rest : List Char),

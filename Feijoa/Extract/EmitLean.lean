@@ -1,3 +1,4 @@
+import Feijoa.Extract.Runtime
 import Feijoa.Extract.CoreIR
 import Feijoa.Extract.Residualize
 import Feijoa.Extract.Codec
@@ -183,191 +184,14 @@ def emitIRExpr (depth : Nat) (names : List String) {Γ : List IRTy} {A : IRTy} :
       let eb := emitIRExpr (depth + 1) (vx :: names) body
       s!"(let {vx} : {emitIRTy A0} := {ee}; {eb})"
 
-/-! ## 3. Standalone Runtime Prelude (Zero Imports) -/
+/-! ## 3. Standalone Runtime Prelude (Zero Imports, Verbatim from `Runtime.lean`) -/
 
-/-- Minimal standalone runtime matching `Feijoa.Extract.CoreIR` and
-    `Feijoa.Extract.Codec` verbatim so standalone binaries compile without
-    `LEAN_PATH` or `libFeijoa`. -/
+/-- Exact source text of `Feijoa/Extract/Runtime.lean` embedded verbatim at compile time.
+    Because `Feijoa.Extract.CoreIR` and `Feijoa.Extract.Codec` import `Feijoa.Extract.Runtime`
+    and prove all fold and JSON codec theorems directly about it, standalone binaries run the
+    exact verified runtime definitions with zero manual string duplication. -/
 def standaloneRuntimePrelude : String :=
-  "namespace Feijoa.Extract\n\n" ++
-  "inductive IRTy where\n" ++
-  "  | unit | bool | nat | pair (A B : IRTy) | sum (A B : IRTy) | list (A : IRTy) | arr (A B : IRTy)\n\n" ++
-  "@[reducible] def IRTy.denote : IRTy → Type\n" ++
-  "  | .unit => Unit | .bool => Bool | .nat => Nat\n" ++
-  "  | .pair A B => A.denote × B.denote | .sum A B => Sum A.denote B.denote\n" ++
-  "  | .list A => List A.denote | .arr A B => A.denote → B.denote\n\n" ++
-  "inductive DataTy where\n" ++
-  "  | unit | bool | nat | pair (A B : DataTy) | sum (A B : DataTy) | list (A : DataTy)\n\n" ++
-  "@[reducible] def DataTy.toIR : DataTy → IRTy\n" ++
-  "  | .unit => .unit | .bool => .bool | .nat => .nat\n" ++
-  "  | .pair A B => .pair A.toIR B.toIR | .sum A B => .sum A.toIR B.toIR\n" ++
-  "  | .list A => .list A.toIR\n\n" ++
-  "abbrev HostTy (D : DataTy) : Type := D.toIR.denote\n\n" ++
-  "structure ExportSig where\n" ++
-  "  inputs : List DataTy\n" ++
-  "  output : DataTy\n\n" ++
-  "@[reducible] def HostArgs : List DataTy → Type\n" ++
-  "  | [] => Unit\n" ++
-  "  | D :: rest => HostTy D × HostArgs rest\n\n" ++
-  "def evalArgs : ∀ (ins : List DataTy) (out : DataTy),\n" ++
-  "    (ins.foldr (fun D acc => IRTy.arr D.toIR acc) out.toIR).denote →\n" ++
-  "    HostArgs ins → HostTy out\n" ++
-  "  | [], _, v, () => v\n" ++
-  "  | _ :: rest, out, f, (h, hs) => evalArgs rest out (f h) hs\n\n" ++
-  "def natFoldLoop {α : Type} (s : Nat → α → α) : Nat → Nat → α → α\n" ++
-  "  | 0, _, acc => acc\n" ++
-  "  | rem + 1, k, acc => natFoldLoop s rem (k + 1) (s k acc)\n\n" ++
-  "def natFoldHost {α : Type} (z : α) (s : Nat → α → α) (n : Nat) : α :=\n" ++
-  "  natFoldLoop s n 0 z\n\n" ++
-  "def revSuffixes {α : Type} : List α → List (α × List α) → List (α × List α)\n" ++
-  "  | [], acc => acc\n" ++
-  "  | h :: t, acc => revSuffixes t ((h, t) :: acc)\n\n" ++
-  "def listFoldLoop {α β : Type} (c : α → List α → β → β) : List (α × List α) → β → β\n" ++
-  "  | [], acc => acc\n" ++
-  "  | (h, t) :: rest, acc => listFoldLoop c rest (c h t acc)\n\n" ++
-  "def listFoldHost {α β : Type} (z : β) (c : α → List α → β → β) (xs : List α) : β :=\n" ++
-  "  listFoldLoop c (revSuffixes xs []) z\n\n" ++
-  "inductive CodecErr where\n" ++
-  "  | expectedNull | expectedBool | expectedNat | expectedLBracket | expectedComma\n" ++
-  "  | expectedRBracket | expectedLBrace | expectedSumTag | expectedColon | expectedRBrace\n" ++
-  "  | trailingInput\n\n" ++
-  "def CodecErr.render : CodecErr → String\n" ++
-  "  | .expectedNull => \"expected JSON 'null'\"\n" ++
-  "  | .expectedBool => \"expected JSON boolean ('true' or 'false')\"\n" ++
-  "  | .expectedNat => \"expected JSON natural number\"\n" ++
-  "  | .expectedLBracket => \"expected '['\"\n" ++
-  "  | .expectedComma => \"expected ','\"\n" ++
-  "  | .expectedRBracket => \"expected ']'\"\n" ++
-  "  | .expectedLBrace => \"expected '{'\"\n" ++
-  "  | .expectedSumTag => \"expected '\\\"inl\\\"' or '\\\"inr\\\"' tag\"\n" ++
-  "  | .expectedColon => \"expected ':'\"\n" ++
-  "  | .expectedRBrace => \"expected '}'\"\n" ++
-  "  | .trailingInput => \"unexpected trailing characters after JSON value\"\n\n" ++
-  "def digitToChar (d : Nat) : Char :=\n" ++
-  "  match d with\n" ++
-  "  | 0 => '0' | 1 => '1' | 2 => '2' | 3 => '3' | 4 => '4'\n" ++
-  "  | 5 => '5' | 6 => '6' | 7 => '7' | 8 => '8' | _ => '9'\n\n" ++
-  "def charToDigit (c : Char) : Option Nat :=\n" ++
-  "  match c with\n" ++
-  "  | '0' => some 0 | '1' => some 1 | '2' => some 2 | '3' => some 3 | '4' => some 4\n" ++
-  "  | '5' => some 5 | '6' => some 6 | '7' => some 7 | '8' => some 8 | '9' => some 9\n" ++
-  "  | _ => none\n\n" ++
-  "def encodeNatAux : Nat → Nat → List Char → List Char\n" ++
-  "  | 0, _, acc => acc\n" ++
-  "  | fuel + 1, n, acc =>\n" ++
-  "      let c := digitToChar (n % 10)\n" ++
-  "      if n < 10 then c :: acc else encodeNatAux fuel (n / 10) (c :: acc)\n\n" ++
-  "def encodeNatChars (n : Nat) : List Char := encodeNatAux (n + 1) n []\n\n" ++
-  "def decodeNatAcc (acc : Nat) : List Char → Option (Nat × List Char)\n" ++
-  "  | [] => some (acc, [])\n" ++
-  "  | c :: cs => match charToDigit c with\n" ++
-  "      | some d => decodeNatAcc (acc * 10 + d) cs\n" ++
-  "      | none => some (acc, c :: cs)\n\n" ++
-  "def decodeNatPrefix : List Char → Option (Nat × List Char)\n" ++
-  "  | [] => none\n" ++
-  "  | '0' :: cs => match cs with\n" ++
-  "      | c2 :: _ => match charToDigit c2 with | some _ => none | none => some (0, cs)\n" ++
-  "      | [] => some (0, [])\n" ++
-  "  | c :: cs => match charToDigit c with | some d => decodeNatAcc d cs | none => none\n\n" ++
-  "def isWs : Char → Bool\n" ++
-  "  | ' ' | '\\t' | '\\n' | '\\r' => true\n" ++
-  "  | _ => false\n\n" ++
-  "def skipSpaces : List Char → List Char\n" ++
-  "  | [] => [] | c :: cs => if isWs c then skipSpaces cs else c :: cs\n\n" ++
-  "def expectChars : List Char → List Char → Option (List Char)\n" ++
-  "  | [], rest => some rest\n" ++
-  "  | p :: ps, c :: cs => if p = c then expectChars ps cs else none\n" ++
-  "  | _ :: _, [] => none\n\n" ++
-  "def encodeJsonListAux {α : Type} (enc : α → List Char) : List α → List Char\n" ++
-  "  | [] => []\n" ++
-  "  | [x] => enc x\n" ++
-  "  | x :: y :: xs => enc x ++ ',' :: encodeJsonListAux enc (y :: xs)\n\n" ++
-  "def encodeJsonChars : (D : DataTy) → HostTy D → List Char\n" ++
-  "  | .unit, () => ['n', 'u', 'l', 'l']\n" ++
-  "  | .bool, true => ['t', 'r', 'u', 'e']\n" ++
-  "  | .bool, false => ['f', 'a', 'l', 's', 'e']\n" ++
-  "  | .nat, n => encodeNatChars n\n" ++
-  "  | .pair A B, (a, b) => '[' :: encodeJsonChars A a ++ (',' :: encodeJsonChars B b ++ [']'])\n" ++
-  "  | .sum A _, .inl a => ['{', '\"', 'i', 'n', 'l', '\"', ':'] ++ encodeJsonChars A a ++ ['}']\n" ++
-  "  | .sum _ B, .inr b => ['{', '\"', 'i', 'n', 'r', '\"', ':'] ++ encodeJsonChars B b ++ ['}']\n" ++
-  "  | .list A, xs => '[' :: encodeJsonListAux (encodeJsonChars A) xs ++ [']']\n\n" ++
-  "def decodeJsonListTail {α : Type}\n" ++
-  "    (decElem : List Char → Except CodecErr (α × List Char)) :\n" ++
-  "    Nat → List Char → List α → Except CodecErr (List α × List Char)\n" ++
-  "  | 0, _, _ => .error .expectedRBracket\n" ++
-  "  | fuel + 1, cs, acc =>\n" ++
-  "      let cs' := skipSpaces cs\n" ++
-  "      match expectChars [']'] cs' with\n" ++
-  "      | some rest => .ok (acc.reverse, rest)\n" ++
-  "      | none => match expectChars [','] cs' with\n" ++
-  "          | none => .error .expectedRBracket\n" ++
-  "          | some cs1 => do\n" ++
-  "              let (v, cs2) ← decElem cs1\n" ++
-  "              decodeJsonListTail decElem fuel cs2 (v :: acc)\n\n" ++
-  "def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D × List Char)\n" ++
-  "  | .unit, cs => match expectChars ['n', 'u', 'l', 'l'] (skipSpaces cs) with\n" ++
-  "      | some r => .ok ((), r) | none => .error .expectedNull\n" ++
-  "  | .bool, cs => let cs' := skipSpaces cs\n" ++
-  "      match expectChars ['t', 'r', 'u', 'e'] cs' with\n" ++
-  "      | some r => .ok (true, r)\n" ++
-  "      | none => match expectChars ['f', 'a', 'l', 's', 'e'] cs' with\n" ++
-  "          | some r => .ok (false, r) | none => .error .expectedBool\n" ++
-  "  | .nat, cs => match decodeNatPrefix (skipSpaces cs) with\n" ++
-  "      | some (n, r) => .ok (n, r) | none => .error .expectedNat\n" ++
-  "  | .pair A B, cs => match expectChars ['['] (skipSpaces cs) with\n" ++
-  "      | none => .error .expectedLBracket\n" ++
-  "      | some cs1 => do\n" ++
-  "          let (a, cs2) ← decodeJsonPrefix A cs1\n" ++
-  "          match expectChars [','] (skipSpaces cs2) with\n" ++
-  "          | none => .error .expectedComma\n" ++
-  "          | some cs3 => do\n" ++
-  "              let (b, cs4) ← decodeJsonPrefix B cs3\n" ++
-  "              match expectChars [']'] (skipSpaces cs4) with\n" ++
-  "              | none => .error .expectedRBracket\n" ++
-  "              | some cs5 => .ok ((a, b), cs5)\n" ++
-  "  | .sum A B, cs => match expectChars ['{'] (skipSpaces cs) with\n" ++
-  "      | none => .error .expectedLBrace\n" ++
-  "      | some cs1 => let cs1' := skipSpaces cs1\n" ++
-  "          match expectChars ['\"', 'i', 'n', 'l', '\"'] cs1' with\n" ++
-  "          | some cs2 => match expectChars [':'] (skipSpaces cs2) with\n" ++
-  "              | none => .error .expectedColon\n" ++
-  "              | some cs3 => do\n" ++
-  "                  let (a, cs4) ← decodeJsonPrefix A cs3\n" ++
-  "                  match expectChars ['}'] (skipSpaces cs4) with\n" ++
-  "                  | none => .error .expectedRBrace | some cs5 => .ok (.inl a, cs5)\n" ++
-  "          | none => match expectChars ['\"', 'i', 'n', 'r', '\"'] cs1' with\n" ++
-  "              | some cs2 => match expectChars [':'] (skipSpaces cs2) with\n" ++
-  "                  | none => .error .expectedColon\n" ++
-  "                  | some cs3 => do\n" ++
-  "                      let (b, cs4) ← decodeJsonPrefix B cs3\n" ++
-  "                      match expectChars ['}'] (skipSpaces cs4) with\n" ++
-  "                      | none => .error .expectedRBrace | some cs5 => .ok (.inr b, cs5)\n" ++
-  "              | none => .error .expectedSumTag\n" ++
-  "  | .list A, cs => match expectChars ['['] (skipSpaces cs) with\n" ++
-  "      | none => .error .expectedLBracket\n" ++
-  "      | some cs1 => let cs1' := skipSpaces cs1\n" ++
-  "          match expectChars [']'] cs1' with\n" ++
-  "          | some rest => .ok ([], rest)\n" ++
-  "          | none => do\n" ++
-  "              let (v, cs2) ← decodeJsonPrefix A cs1'\n" ++
-  "              decodeJsonListTail (decodeJsonPrefix A) (cs2.length + 1) cs2 [v]\n\n" ++
-  "def decodeArgsInner : (ins : List DataTy) → List Char → Except CodecErr (HostArgs ins × List Char)\n" ++
-  "  | [], cs => .ok ((), cs)\n" ++
-  "  | [D], cs => do let (v, r) ← decodeJsonPrefix D cs; .ok ((v, ()), r)\n" ++
-  "  | D :: D2 :: ds, cs => do\n" ++
-  "      let (v, cs1) ← decodeJsonPrefix D cs\n" ++
-  "      match expectChars [','] (skipSpaces cs1) with\n" ++
-  "      | none => .error .expectedComma\n" ++
-  "      | some cs2 => do let (vs, cs3) ← decodeArgsInner (D2 :: ds) cs2; .ok ((v, vs), cs3)\n\n" ++
-  "def decodeArgsChars (ins : List DataTy) (cs : List Char) : Except CodecErr (HostArgs ins) :=\n" ++
-  "  match expectChars ['['] (skipSpaces cs) with\n" ++
-  "  | none => .error .expectedLBracket\n" ++
-  "  | some cs1 => do\n" ++
-  "      let (vs, cs2) ← decodeArgsInner ins cs1\n" ++
-  "      match expectChars [']'] (skipSpaces cs2) with\n" ++
-  "      | none => .error .expectedRBracket\n" ++
-  "      | some cs3 => match skipSpaces cs3 with | [] => .ok vs | _ => .error .trailingInput\n\n" ++
-  "end Feijoa.Extract\n\n"
+  (include_str "Runtime.lean") ++ "\n"
 
 /-! ## 4. Export Metadata & Complete Module Emitter (Standalone or Verification Mode) -/
 
@@ -402,7 +226,7 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
     if verify then
       "verify (Lean kernel checks printed `exported = IRExpr.eval exportedIR ()` by rfl)"
     else
-      "standalone (zero-import; emitted prelude, lean -c/leanc, and OS runtime in TCB)"
+      "standalone (zero-import; embeds verified Feijoa/Extract/Runtime.lean verbatim; printer, lean -c/leanc, and OS runtime in TCB)"
   let header :=
     preamble ++
     "/-!\n" ++
