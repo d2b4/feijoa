@@ -1235,4 +1235,98 @@ for label, exp_code, src in neg_cases:
     assert d["code"] == exp_code, (label, d)
 PY
 
+echo "  -> [Issue #50] Indirect-import type-alias unfolding (Pi/Sigma/Path, hprop_not, --emit-v1, cache, negative controls)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #50 indirect-import type-alias checks failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2])
+d50 = scratch / "issue50"
+d50.mkdir(parents=True, exist_ok=True)
+
+(d50 / "TA.fj").write_text(
+    "module TA\n"
+    "def MyNat : U 0 := Nat\n"
+    "def Fn : U 0 := MyNat -> MyNat\n"
+    "def Pt : U 0 := Path MyNat zero zero\n"
+    "def Pr : U 0 := Sigma (n : MyNat) * MyNat\n"
+    "def mkPr : Pr := (zero, succ zero)\n"
+)
+(d50 / "TB.fj").write_text(
+    "module TB\n"
+    "import TA\n"
+    "def applyF (f : TA.Fn) : Nat := f zero\n"
+    "def applyFUnqual (f : Fn) : Nat := f zero\n"
+    "def usePt (p : TA.Pt) : Nat := zero\n"
+    "def usePr (p : TA.Pr) : Nat := fst p\n"
+    "def makePr : TA.Pr := TA.mkPr\n"
+)
+client = d50 / "Client.fj"
+client.write_text(
+    "module Client\n"
+    "import TB\n"
+    "def MyNat : U 0 := Bool\n"
+    "def Fn : U 0 := Bool\n"
+    "def t1 : Nat := TB.applyF (fun x => x)\n"
+    "def t1u : Nat := TB.applyFUnqual (fun x => x)\n"
+    "def t2 : Nat := TB.usePt (<i> zero)\n"
+    "def t3 : Nat := TB.usePr (zero, zero)\n"
+    "def t4 : Nat := let p := TB.makePr in fst p\n"
+)
+
+# 1. Default V2 check + --emit-v1 → --v1-strict round-trip on all 3 modules.
+v1dir = d50 / "v1"
+v1dir.mkdir(parents=True, exist_ok=True)
+for mod in ("TA", "TB", "Client"):
+    r = subprocess.run([feijoa, "check", "--root", str(d50), "--emit-v1", str(d50 / f"{mod}.fj")],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, (mod, r.returncode, r.stderr)
+    (v1dir / f"{mod}.fj").write_text(r.stdout)
+r_v1 = subprocess.run([feijoa, "check", "--v1-strict", "--json", "--root", str(v1dir), str(v1dir / "Client.fj")],
+                      capture_output=True, text=True)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+rep = json.loads(r_v1.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+# 2. Cached .fjc hint round-trip with --strict-cache.
+cdir = d50 / "cache"
+cdir.mkdir(parents=True, exist_ok=True)
+r_warm = subprocess.run([feijoa, "check", "--root", str(d50), "--cache-dir", str(cdir), str(d50 / "TB.fj")],
+                        capture_output=True, text=True)
+assert r_warm.returncode == 0, (r_warm.returncode, r_warm.stderr)
+r_hit = subprocess.run([feijoa, "check", "--root", str(d50), "--cache-dir", str(cdir), "--strict-cache", str(client)],
+                       capture_output=True, text=True)
+assert r_hit.returncode == 0, (r_hit.returncode, r_hit.stderr)
+
+# 3. Real lib/ shape: Combinatorics.Cantor.hprop_not without directly importing Foundations.Equiv.
+cantor_c = d50 / "CantorClient.fj"
+cantor_c.write_text(
+    "module CantorClient\n"
+    "import Combinatorics.Cantor\n"
+    "def isPropUnit (x y : Unit) : Path Unit x y := <i> tt\n"
+    "def t : U 0 := fst (Combinatorics.Cantor.hprop_not.{0} (Unit, isPropUnit))\n"
+    "def tInline : U 0 := fst (Combinatorics.Cantor.hprop_not.{0} (Unit, fun x y => <i> tt))\n"
+)
+r_cantor = subprocess.run([feijoa, "check", "--root", "lib", "--json", str(cantor_c)],
+                          capture_output=True, text=True)
+assert r_cantor.returncode == 0, (r_cantor.returncode, r_cantor.stderr)
+rep_c = json.loads(r_cantor.stdout)
+assert rep_c["status"] == "ok" and all(d["assumptions"] == [] for d in rep_c["declarations"]), rep_c
+
+# 4. Negative controls: direct visibility still rejects TA.Fn; false witnesses fail for their exact reason.
+neg_cases = [
+    ("directQual", "UNKNOWN_QUAL_NAME", "def bad : TA.Fn := fun x => x\n"),
+    ("badLam", "TYPE_MISMATCH", "def bad : Nat := TB.applyF (fun x => true)\n"),
+    ("badPath", "PATH_BOUNDARY_MISMATCH", "def bad : Nat := TB.usePt (<i> succ zero)\n"),
+    ("badPair", "TYPE_MISMATCH", "def bad : Nat := TB.usePr (true, zero)\n"),
+]
+for label, exp_code, body in neg_cases:
+    nf = d50 / f"Neg_{label}.fj"
+    nf.write_text(f"module Neg_{label}\nimport TB\n{body}")
+    rn = subprocess.run([feijoa, "check", "--root", str(d50), "--json", str(nf)],
+                        capture_output=True, text=True)
+    assert rn.returncode == 1, (label, rn.returncode, rn.stderr)
+    d = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert d["code"] == exp_code, (label, d)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

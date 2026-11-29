@@ -538,12 +538,13 @@ def runOneTactic
           | _ => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
   | .rewrite rev pExpr =>
       let (st1, p', pTy) ← elabTermFn g.dctx g.Φ g.lctx st pExpr none
-      let pZ ← ctx.zonk st1 p'
-      let targZ ← ctx.zonk st1 g.target
+      let qual := qualifyGlobalRefs ctx.globals ctx.mod ctx.impMods
+      let pZ := qual (← ctx.zonk st1 p')
+      let targZ := qual (← ctx.zonk st1 g.target)
       match ← ctx.whnf st1 g.lctx pTy with
       | .pathP _ _ a b =>
-          let aZ ← ctx.zonk st1 a
-          let bZ ← ctx.zonk st1 b
+          let aZ := qual (← ctx.zonk st1 a)
+          let bZ := qual (← ctx.zonk st1 b)
           let fromTm := if rev then bZ else aZ
           let toTm := if rev then aZ else bZ
           let rStart : EDim := if rev then .zero else .one
@@ -562,9 +563,9 @@ def runOneTactic
               let pf : ETm := .coe ['_', 'r', 'w'] fam rStart rEnd g1Meta
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | .id A a b =>
-          let AZ ← ctx.zonk st1 A
-          let aZ ← ctx.zonk st1 a
-          let bZ ← ctx.zonk st1 b
+          let AZ := qual (← ctx.zonk st1 A)
+          let aZ := qual (← ctx.zonk st1 a)
+          let bZ := qual (← ctx.zonk st1 b)
           let fromTm := if rev then bZ else aZ
           let toTm := if rev then aZ else bZ
           -- HoTT / No-UIP guard: rewriting by a self-loop `p : Id A a a` when `p` occurs in the

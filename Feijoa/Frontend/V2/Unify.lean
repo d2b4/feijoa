@@ -42,22 +42,368 @@ def lookupGlobalUnqual (globals : List GlobalInfo) (curMod : ModName) (impMods :
       | g :: _ :: _ => some (false, g)
       | [] => none
 
-/-- Resolve a qualified global `m.x` visible from `(curMod, impMods)`. -/
+/-- Resolve a qualified global `m.x` visible from `(curMod, impMods)` (source-name visibility). -/
 def lookupGlobalQual (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (m : ModName) (x : Name) : Option GlobalInfo :=
   if modNameEq m curMod || memMod m impMods then
     globals.find? (fun g => modNameEq g.mod m && nameEq g.name x)
   else none
 
-/-- Lookup full `GlobalInfo` (prefers exact module when qualified). -/
+/-- Look up an already-resolved global `m.x` among all loaded modules, regardless of whether `m`
+    is directly imported by the current module (`Issue #50`). Visibility is enforced when
+    resolving source names (`lookupGlobalUnqual` / `lookupGlobalQual`), not when unfolding
+    signatures imported from transitive dependencies. -/
+def lookupGlobalLoaded (globals : List GlobalInfo) (m : ModName) (x : Name) : Option GlobalInfo :=
+  globals.find? (fun g => modNameEq g.mod m && nameEq g.name x)
+
+/-- Lookup full `GlobalInfo` for an `ETm` global reference: an already-qualified `some m` resolves
+    against all loaded globals; an unqualified `none` resolves under `(curMod, impMods)`. -/
 def lookupGlobalInfo (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (m? : Option ModName) (x : Name) : Option GlobalInfo :=
   match m? with
-  | some m => lookupGlobalQual globals curMod impMods m x
+  | some m => lookupGlobalLoaded globals m x
   | none =>
       match lookupGlobalUnqual globals curMod impMods x with
       | some (true, g) => some g
       | _ => none
+
+mutual
+  /-- Qualify every unqualified `.gvar none nm ls` inside an `ETm` using `(curMod, impMods)` so
+      stored `GlobalInfo` signatures/bodies remain context-independent in downstream modules
+      (`Issue #50`). -/
+  def qualifyGlobalRefsList (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
+      List ETm → List ETm
+    | [] => []
+    | t :: ts =>
+        qualifyGlobalRefs globals curMod impMods t ::
+          qualifyGlobalRefsList globals curMod impMods ts
+
+  def qualifyGlobalRefs (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
+      ETm → ETm
+    | .leaf (.gvar none nm ls) =>
+        match lookupGlobalUnqual globals curMod impMods nm with
+        | some (true, g) => .leaf (.gvar (some g.mod) g.name ls)
+        | _ => .leaf (.gvar none nm ls)
+    | .leaf k => .leaf k
+    | .unOp op a => .unOp op (qualifyGlobalRefs globals curMod impMods a)
+    | .binOp op a b =>
+        .binOp op (qualifyGlobalRefs globals curMod impMods a)
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .lvar idx => .lvar idx
+    | .loop r => .loop r
+    | .merid a r => .merid (qualifyGlobalRefs globals curMod impMods a) r
+    | .squash x y r =>
+        .squash (qualifyGlobalRefs globals curMod impMods x)
+          (qualifyGlobalRefs globals curMod impMods y) r
+    | .pi mode x A B =>
+        .pi mode x (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods B)
+    | .sigma x A B =>
+        .sigma x (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods B)
+    | .pathP i A a0 a1 =>
+        .pathP i (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods a0)
+          (qualifyGlobalRefs globals curMod impMods a1)
+    | .cPi x a b =>
+        .cPi x (qualifyGlobalRefs globals curMod impMods a)
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .cSigma x a b =>
+        .cSigma x (qualifyGlobalRefs globals curMod impMods a)
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .cPathP i a a0 a1 =>
+        .cPathP i (qualifyGlobalRefs globals curMod impMods a)
+          (qualifyGlobalRefs globals curMod impMods a0)
+          (qualifyGlobalRefs globals curMod impMods a1)
+    | .id A a0 a1 =>
+        .id (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods a0)
+          (qualifyGlobalRefs globals curMod impMods a1)
+    | .cId a a0 a1 =>
+        .cId (qualifyGlobalRefs globals curMod impMods a)
+          (qualifyGlobalRefs globals curMod impMods a0)
+          (qualifyGlobalRefs globals curMod impMods a1)
+    | .idIn φ p => .idIn φ (qualifyGlobalRefs globals curMod impMods p)
+    | .lam x A body =>
+        .lam x (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods body)
+    | .plam i body => .plam i (qualifyGlobalRefs globals curMod impMods body)
+    | .papp p r => .papp (qualifyGlobalRefs globals curMod impMods p) r
+    | .split φ t ψ u =>
+        .split φ (qualifyGlobalRefs globals curMod impMods t)
+          ψ (qualifyGlobalRefs globals curMod impMods u)
+    | .glue φ T e B =>
+        .glue φ (qualifyGlobalRefs globals curMod impMods T)
+          (qualifyGlobalRefs globals curMod impMods e)
+          (qualifyGlobalRefs globals curMod impMods B)
+    | .cGlue φ t e b =>
+        .cGlue φ (qualifyGlobalRefs globals curMod impMods t)
+          (qualifyGlobalRefs globals curMod impMods e)
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .glueTm φ T e t B a =>
+        .glueTm φ (qualifyGlobalRefs globals curMod impMods T)
+          (qualifyGlobalRefs globals curMod impMods e)
+          (qualifyGlobalRefs globals curMod impMods t)
+          (qualifyGlobalRefs globals curMod impMods B)
+          (qualifyGlobalRefs globals curMod impMods a)
+    | .unglue φ e B g =>
+        .unglue φ (qualifyGlobalRefs globals curMod impMods e)
+          (qualifyGlobalRefs globals curMod impMods B)
+          (qualifyGlobalRefs globals curMod impMods g)
+    | .com i A r r' φ j t b =>
+        .com i (qualifyGlobalRefs globals curMod impMods A) r r' φ j
+          (qualifyGlobalRefs globals curMod impMods t)
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .fhcom A r r' φ j t b =>
+        .fhcom (qualifyGlobalRefs globals curMod impMods A) r r' φ j
+          (qualifyGlobalRefs globals curMod impMods t)
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .coe i A r r' b =>
+        .coe i (qualifyGlobalRefs globals curMod impMods A) r r'
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .coeSusp i A r r' b =>
+        .coeSusp i (qualifyGlobalRefs globals curMod impMods A) r r'
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .coeTrunc i A r r' b =>
+        .coeTrunc i (qualifyGlobalRefs globals curMod impMods A) r r'
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .coeId i A a0 a1 r r' b =>
+        .coeId i (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods a0)
+          (qualifyGlobalRefs globals curMod impMods a1) r r'
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .hcom A r r' φ j t b =>
+        .hcom (qualifyGlobalRefs globals curMod impMods A) r r' φ j
+          (qualifyGlobalRefs globals curMod impMods t)
+          (qualifyGlobalRefs globals curMod impMods b)
+    | .emptyRec x C t =>
+        .emptyRec x (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods t)
+    | .boolRec x C t u0 u1 =>
+        .boolRec x (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods t)
+          (qualifyGlobalRefs globals curMod impMods u0)
+          (qualifyGlobalRefs globals curMod impMods u1)
+    | .natRec x C z k r s t =>
+        .natRec x (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods z) k r
+          (qualifyGlobalRefs globals curMod impMods s)
+          (qualifyGlobalRefs globals curMod impMods t)
+    | .sumRec x C a u b v t =>
+        .sumRec x (qualifyGlobalRefs globals curMod impMods C)
+          a (qualifyGlobalRefs globals curMod impMods u)
+          b (qualifyGlobalRefs globals curMod impMods v)
+          (qualifyGlobalRefs globals curMod impMods t)
+    | .listRec x C z h t r c xs =>
+        .listRec x (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods z) h t r
+          (qualifyGlobalRefs globals curMod impMods c)
+          (qualifyGlobalRefs globals curMod impMods xs)
+    | .s1Rec x C b i l sc =>
+        .s1Rec x (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods b) i
+          (qualifyGlobalRefs globals curMod impMods l)
+          (qualifyGlobalRefs globals curMod impMods sc)
+    | .suspRec x C nT sT a i m sc =>
+        .suspRec x (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods nT)
+          (qualifyGlobalRefs globals curMod impMods sT) a i
+          (qualifyGlobalRefs globals curMod impMods m)
+          (qualifyGlobalRefs globals curMod impMods sc)
+    | .truncRec x C a f sq sc =>
+        .truncRec x (qualifyGlobalRefs globals curMod impMods C)
+          a (qualifyGlobalRefs globals curMod impMods f)
+          (qualifyGlobalRefs globals curMod impMods sq)
+          (qualifyGlobalRefs globals curMod impMods sc)
+    | .idRec y p C A a0 d e =>
+        .idRec y p (qualifyGlobalRefs globals curMod impMods C)
+          (qualifyGlobalRefs globals curMod impMods A)
+          (qualifyGlobalRefs globals curMod impMods a0)
+          (qualifyGlobalRefs globals curMod impMods d)
+          (qualifyGlobalRefs globals curMod impMods e)
+    | .emeta id ds ts =>
+        .emeta id ds (qualifyGlobalRefsList globals curMod impMods ts)
+end
+
+mutual
+  /-- Structural pass for `unfoldHiddenGlobals`: invokes `unfoldOne` only when a qualified
+      global reference points to a module not directly visible from `(curMod, impMods)`, so
+      fuel is spent only on unfolding hidden aliases, never on AST depth (`AGENTS.md` #8). -/
+  def unfoldHiddenGlobalsList (unfoldOne : ModName → Name → List ELvl → BudgetRes ETm) :
+      List ETm → BudgetRes (List ETm)
+    | [] => .ok []
+    | t :: ts =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsList unfoldOne ts).map fun ts' => t' :: ts'
+
+  def unfoldHiddenGlobalsStep (unfoldOne : ModName → Name → List ELvl → BudgetRes ETm) :
+      ETm → BudgetRes ETm
+    | .leaf (.gvar (some m) nm ls) => unfoldOne m nm ls
+    | .leaf k => .ok (.leaf k)
+    | .unOp op a => (unfoldHiddenGlobalsStep unfoldOne a).map (.unOp op)
+    | .binOp op a b =>
+        (unfoldHiddenGlobalsStep unfoldOne a).bind fun a' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.binOp op a')
+    | .lvar idx => .ok (.lvar idx)
+    | .loop r => .ok (.loop r)
+    | .merid a r => (unfoldHiddenGlobalsStep unfoldOne a).map (fun a' => .merid a' r)
+    | .squash x y r =>
+        (unfoldHiddenGlobalsStep unfoldOne x).bind fun x' =>
+        (unfoldHiddenGlobalsStep unfoldOne y).map (fun y' => .squash x' y' r)
+    | .pi mode x A B =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne B).map (.pi mode x A')
+    | .sigma x A B =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne B).map (.sigma x A')
+    | .pathP i A a0 a1 =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne a0).bind fun a0' =>
+        (unfoldHiddenGlobalsStep unfoldOne a1).map (.pathP i A' a0')
+    | .cPi x a b =>
+        (unfoldHiddenGlobalsStep unfoldOne a).bind fun a' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.cPi x a')
+    | .cSigma x a b =>
+        (unfoldHiddenGlobalsStep unfoldOne a).bind fun a' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.cSigma x a')
+    | .cPathP i a a0 a1 =>
+        (unfoldHiddenGlobalsStep unfoldOne a).bind fun a' =>
+        (unfoldHiddenGlobalsStep unfoldOne a0).bind fun a0' =>
+        (unfoldHiddenGlobalsStep unfoldOne a1).map (.cPathP i a' a0')
+    | .id A a0 a1 =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne a0).bind fun a0' =>
+        (unfoldHiddenGlobalsStep unfoldOne a1).map (.id A' a0')
+    | .cId a a0 a1 =>
+        (unfoldHiddenGlobalsStep unfoldOne a).bind fun a' =>
+        (unfoldHiddenGlobalsStep unfoldOne a0).bind fun a0' =>
+        (unfoldHiddenGlobalsStep unfoldOne a1).map (.cId a' a0')
+    | .idIn φ p => (unfoldHiddenGlobalsStep unfoldOne p).map (.idIn φ)
+    | .lam x A body =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne body).map (.lam x A')
+    | .plam i body => (unfoldHiddenGlobalsStep unfoldOne body).map (.plam i)
+    | .papp p r => (unfoldHiddenGlobalsStep unfoldOne p).map (fun p' => .papp p' r)
+    | .split φ t ψ u =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsStep unfoldOne u).map (.split φ t' ψ)
+    | .glue φ T e B =>
+        (unfoldHiddenGlobalsStep unfoldOne T).bind fun T' =>
+        (unfoldHiddenGlobalsStep unfoldOne e).bind fun e' =>
+        (unfoldHiddenGlobalsStep unfoldOne B).map (.glue φ T' e')
+    | .cGlue φ t e b =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsStep unfoldOne e).bind fun e' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.cGlue φ t' e')
+    | .glueTm φ T e t B a =>
+        (unfoldHiddenGlobalsStep unfoldOne T).bind fun T' =>
+        (unfoldHiddenGlobalsStep unfoldOne e).bind fun e' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsStep unfoldOne B).bind fun B' =>
+        (unfoldHiddenGlobalsStep unfoldOne a).map (.glueTm φ T' e' t' B')
+    | .unglue φ e B g =>
+        (unfoldHiddenGlobalsStep unfoldOne e).bind fun e' =>
+        (unfoldHiddenGlobalsStep unfoldOne B).bind fun B' =>
+        (unfoldHiddenGlobalsStep unfoldOne g).map (.unglue φ e' B')
+    | .com i A r r' φ j t b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.com i A' r r' φ j t')
+    | .fhcom A r r' φ j t b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.fhcom A' r r' φ j t')
+    | .coe i A r r' b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.coe i A' r r')
+    | .coeSusp i A r r' b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.coeSusp i A' r r')
+    | .coeTrunc i A r r' b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.coeTrunc i A' r r')
+    | .coeId i A a0 a1 r r' b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne a0).bind fun a0' =>
+        (unfoldHiddenGlobalsStep unfoldOne a1).bind fun a1' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.coeId i A' a0' a1' r r')
+    | .hcom A r r' φ j t b =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).map (.hcom A' r r' φ j t')
+    | .emptyRec x C t =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).map (.emptyRec x C')
+    | .boolRec x C t u0 u1 =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).bind fun t' =>
+        (unfoldHiddenGlobalsStep unfoldOne u0).bind fun u0' =>
+        (unfoldHiddenGlobalsStep unfoldOne u1).map (.boolRec x C' t' u0')
+    | .natRec x C z k r s t =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne z).bind fun z' =>
+        (unfoldHiddenGlobalsStep unfoldOne s).bind fun s' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).map (.natRec x C' z' k r s')
+    | .sumRec x C a u b v t =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne u).bind fun u' =>
+        (unfoldHiddenGlobalsStep unfoldOne v).bind fun v' =>
+        (unfoldHiddenGlobalsStep unfoldOne t).map (.sumRec x C' a u' b v')
+    | .listRec x C z h t r c xs =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne z).bind fun z' =>
+        (unfoldHiddenGlobalsStep unfoldOne c).bind fun c' =>
+        (unfoldHiddenGlobalsStep unfoldOne xs).map (.listRec x C' z' h t r c')
+    | .s1Rec x C b i l sc =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne b).bind fun b' =>
+        (unfoldHiddenGlobalsStep unfoldOne l).bind fun l' =>
+        (unfoldHiddenGlobalsStep unfoldOne sc).map (.s1Rec x C' b' i l')
+    | .suspRec x C nT sT a i m sc =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne nT).bind fun nT' =>
+        (unfoldHiddenGlobalsStep unfoldOne sT).bind fun sT' =>
+        (unfoldHiddenGlobalsStep unfoldOne m).bind fun m' =>
+        (unfoldHiddenGlobalsStep unfoldOne sc).map (.suspRec x C' nT' sT' a i m')
+    | .truncRec x C a f sq sc =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne f).bind fun f' =>
+        (unfoldHiddenGlobalsStep unfoldOne sq).bind fun sq' =>
+        (unfoldHiddenGlobalsStep unfoldOne sc).map (.truncRec x C' a f' sq')
+    | .idRec y p C A a0 d e =>
+        (unfoldHiddenGlobalsStep unfoldOne C).bind fun C' =>
+        (unfoldHiddenGlobalsStep unfoldOne A).bind fun A' =>
+        (unfoldHiddenGlobalsStep unfoldOne a0).bind fun a0' =>
+        (unfoldHiddenGlobalsStep unfoldOne d).bind fun d' =>
+        (unfoldHiddenGlobalsStep unfoldOne e).map (.idRec y p C' A' a0' d')
+    | .emeta id ds ts =>
+        (unfoldHiddenGlobalsList unfoldOne ts).map (.emeta id ds)
+end
+
+/-- Unfold any elaborator-synthesized transparent global reference whose owning module is not
+    directly imported by `curMod`, so emitted canonical `V1` only references visible modules
+    (`Issue #50`). Visible references and non-transparent globals are left untouched. -/
+def unfoldHiddenGlobals (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName)
+    (impMods : List ModName) (t : ETm) : BudgetRes ETm :=
+  unfoldHiddenGlobalsStep
+    (fun m nm ls =>
+      if modNameEq m curMod || memMod m impMods then
+        .ok (.leaf (.gvar (some m) nm ls))
+      else
+        match lookupGlobalLoaded globals m nm with
+        | some g =>
+            match g.body? with
+            | some b =>
+                if ls.length == g.levelParams.length then
+                  match fuel with
+                  | 0 => .outOfFuel
+                  | fuel' + 1 =>
+                      unfoldHiddenGlobals fuel' globals curMod impMods
+                        (b.lsubst (g.levelParams.zip ls))
+                else .ok (.leaf (.gvar (some m) nm ls))
+            | none => .ok (.leaf (.gvar (some m) nm ls))
+        | none => .ok (.leaf (.gvar (some m) nm ls)))
+    t
 
 /-- Shallow weak-head reduction on `ETm` for bidirectional elaboration and Miller unification.
     Returns `.outOfFuel` when the reduction budget `fuel` runs out instead of returning an
