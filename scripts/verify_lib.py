@@ -369,49 +369,100 @@ def run_gate(
                     best = dt * 1000 if best is None else min(best, dt * 1000)
                 return best
 
-            def own_ms(f: pathlib.Path, imps: List[str], check_ms: float) -> Optional[float]:
+            def fresh_umbrella_name(base: str) -> str:
+                cand = base
+                idx = 0
+                while cand in mods:
+                    cand = f"{base}_{idx}"
+                    idx += 1
+                return cand
+
+            def own_ms(f: pathlib.Path, imps: List[str], check_ms: Optional[float] = None) -> Optional[float]:
                 stub = stubs / (f.stem + "Stub.fj")
                 stub.write_text(
                     "module " + f.stem + "Stub\n\n" + "".join(f"import {m}\n" for m in imps),
                     encoding="utf-8",
                 )
-                again = best_ms(f, 2)
+                again = best_ms(f, 2 if check_ms is not None else 3)
                 stub_ms = best_ms(stub, 3)
                 if again is None or stub_ms is None:
                     return None
-                return max(0.0, min(check_ms, again) - stub_ms)
+                best_mod = min(check_ms, again) if check_ms is not None else again
+                return max(0.0, best_mod - stub_ms)
 
+            # [3] Default pipeline + V1 emission: try a single graph pass via `--emit-v1-dir`
+            # (linear in library size, Issue #52), falling back to per-module runs only when the
+            # batch run fails so every failing module keeps exact attribution.
             reports: Dict[str, Dict[str, Any]] = {}
             emitted_texts: Dict[str, str] = {}
-            for name, (f, src, imps) in sorted(checked.items()):
-                r, dt = run(["check", "--json", "--root", str(lib), str(f)])
-                assert r is not None and dt is not None
-                if r.returncode != 0:
-                    tail = (r.stderr.strip().splitlines() or ["?"])[-1]
-                    err("CHECK", f"{name}: default pipeline rejected it: {tail}")
-                    continue
-                try:
-                    rep = json.loads(r.stdout)
-                except ValueError:
-                    first = (r.stdout.strip().splitlines() or ["(empty)"])[0][:120]
-                    err("CHECK", f"{name}: the default check printed no JSON report (first line: {first})")
-                    continue
-                reports[name] = rep
-                own = own_decls(rep, name)
-                bad = [d["name"] for d in rep.get("declarations", []) if d.get("assumptions")]
-                if bad:
-                    err("ASSUMPTIONS", f"{name}: declarations with assumptions: {', '.join(bad)}")
-                e, _ = run(["check", "--emit-v1", "--root", str(lib), str(f)])
-                assert e is not None
-                if e.returncode != 0:
-                    err("EMIT_V1", f"{name}: --emit-v1 failed")
-                    continue
-                out = mirror / f.relative_to(lib)
-                out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_text(e.stdout, encoding="utf-8")
-                emitted_texts[name] = e.stdout
-                ms = (own_ms(f, imps, dt * 1000) if own else 0.0) if bench else None
-                stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
+            batch_ok = False
+            if checked:
+                all_mod = fresh_umbrella_name("VerifyLibAll")
+                all_file = stubs / f"{all_mod}.fj"
+                all_file.write_text(
+                    f"module {all_mod}\n\n" + "".join(f"import {n}\n" for n in sorted(checked)),
+                    encoding="utf-8",
+                )
+                rb, _ = run(["check", "--json", "--emit-v1-dir", str(mirror), "--root", str(lib), str(all_file)])
+                assert rb is not None
+                if rb.returncode == 0:
+                    try:
+                        batch_rep = json.loads(rb.stdout)
+                    except ValueError:
+                        batch_rep = None
+                    if batch_rep is not None:
+                        all_emitted_present = all((mirror / f.relative_to(lib)).is_file() for f, _, _ in checked.values())
+                        if all_emitted_present:
+                            batch_ok = True
+                            umbrella_emitted = mirror / f"{all_mod}.fj"
+                            umbrella_emitted.unlink(missing_ok=True)
+                            for name, (f, src, imps) in sorted(checked.items()):
+                                own = own_decls(batch_rep, name)
+                                reports[name] = {"declarations": own}
+                                bad = [d["name"] for d in own if d.get("assumptions")]
+                                if bad:
+                                    err("ASSUMPTIONS", f"{name}: declarations with assumptions: {', '.join(bad)}")
+                                out = mirror / f.relative_to(lib)
+                                emitted_texts[name] = out.read_text(encoding="utf-8")
+                                ms = (own_ms(f, imps) if own else 0.0) if bench else None
+                                stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
+                            extra_bad = [
+                                d["name"] for d in batch_rep.get("declarations", [])
+                                if d.get("assumptions") and d.get("name", "").rsplit(".", 1)[0] not in checked
+                            ]
+                            if extra_bad:
+                                err("ASSUMPTIONS", f"unlisted declarations with assumptions: {', '.join(extra_bad)}")
+
+            if not batch_ok:
+                for name, (f, src, imps) in sorted(checked.items()):
+                    r, dt = run(["check", "--json", "--root", str(lib), str(f)])
+                    assert r is not None and dt is not None
+                    if r.returncode != 0:
+                        tail = (r.stderr.strip().splitlines() or ["?"])[-1]
+                        err("CHECK", f"{name}: default pipeline rejected it: {tail}")
+                        continue
+                    try:
+                        rep = json.loads(r.stdout)
+                    except ValueError:
+                        first = (r.stdout.strip().splitlines() or ["(empty)"])[0][:120]
+                        err("CHECK", f"{name}: the default check printed no JSON report (first line: {first})")
+                        continue
+                    reports[name] = rep
+                    own = own_decls(rep, name)
+                    bad = [d["name"] for d in rep.get("declarations", []) if d.get("assumptions")]
+                    if bad:
+                        err("ASSUMPTIONS", f"{name}: declarations with assumptions: {', '.join(bad)}")
+                    e, _ = run(["check", "--emit-v1", "--root", str(lib), str(f)])
+                    assert e is not None
+                    if e.returncode != 0:
+                        err("EMIT_V1", f"{name}: --emit-v1 failed")
+                        continue
+                    out = mirror / f.relative_to(lib)
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_text(e.stdout, encoding="utf-8")
+                    emitted_texts[name] = e.stdout
+                    ms = (own_ms(f, imps, dt * 1000) if own else 0.0) if bench else None
+                    stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
 
             # If --update-statements was requested, write fresh snapshots now before checking them.
             if update_statements:
@@ -422,34 +473,76 @@ def run_gate(
                     snap_file.parent.mkdir(parents=True, exist_ok=True)
                     snap_file.write_text(render_statement_snapshot(name, emitted_texts[name]), encoding="utf-8")
 
-            # [4a] --v1-strict recheck of emitted V1 modules
-            for name, (f, _, _) in sorted(checked.items()):
-                mf = mirror / f.relative_to(lib)
-                if not mf.exists() or name not in reports:
-                    continue
-                v, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(mf)])
-                assert v is not None
-                if v.returncode != 0:
-                    tail = (v.stderr.strip().splitlines() or ["?"])[-1]
-                    err("V1_STRICT", f"{name}: emitted V1 does not recheck under --v1-strict: {tail}")
-                    continue
-                try:
-                    srep = json.loads(v.stdout)
-                except ValueError:
-                    err("V1_STRICT", f"{name}: --v1-strict --json printed no report")
-                    continue
-                want = sorted(d["name"] for d in reports[name].get("declarations", []))
-                got = sorted(d["name"] for d in srep.get("declarations", []))
-                if got != want:
-                    missing = sorted(set(want) - set(got))
-                    extra = sorted(set(got) - set(want))
-                    err("V1_STRICT", f"{name}: emitted V1 declares other declarations than the module "
-                                     f"(missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'})")
-                sbad = [d["name"] for d in srep.get("declarations", []) if d.get("assumptions")]
-                if sbad:
-                    err("V1_STRICT", f"{name}: emitted V1 rests on assumptions: {', '.join(sbad)}")
+            # [4a] --v1-strict recheck of emitted V1 modules (single graph pass with per-module fallback).
+            v1_candidates = [
+                (name, f) for name, (f, _, _) in sorted(checked.items())
+                if (mirror / f.relative_to(lib)).exists() and name in reports
+            ]
+            v1_batch_ok = False
+            if v1_candidates:
+                v1_all_mod = fresh_umbrella_name("VerifyV1All")
+                v1_all_file = stubs / f"{v1_all_mod}.fj"
+                v1_all_file.write_text(
+                    f"module {v1_all_mod}\n\n" + "".join(f"import {name}\n" for name, _ in v1_candidates),
+                    encoding="utf-8",
+                )
+                vb, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(v1_all_file)])
+                assert vb is not None
+                if vb.returncode == 0:
+                    try:
+                        srep_all = json.loads(vb.stdout)
+                    except ValueError:
+                        srep_all = None
+                    if srep_all is not None:
+                        v1_batch_ok = True
+                        for name, _ in v1_candidates:
+                            want = sorted(d["name"] for d in own_decls(reports[name], name))
+                            got = sorted(d["name"] for d in own_decls(srep_all, name))
+                            if got != want:
+                                missing = sorted(set(want) - set(got))
+                                extra = sorted(set(got) - set(want))
+                                err("V1_STRICT", f"{name}: emitted V1 declares other declarations than the module "
+                                                 f"(missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'})")
+                            sbad = [d["name"] for d in own_decls(srep_all, name) if d.get("assumptions")]
+                            if sbad:
+                                err("V1_STRICT", f"{name}: emitted V1 rests on assumptions: {', '.join(sbad)}")
+                        v1_names = {n for n, _ in v1_candidates}
+                        extra_sbad = [
+                            d["name"] for d in srep_all.get("declarations", [])
+                            if d.get("assumptions") and d.get("name", "").rsplit(".", 1)[0] not in v1_names
+                        ]
+                        if extra_sbad:
+                            err("V1_STRICT", f"unlisted emitted V1 declarations rest on assumptions: {', '.join(extra_sbad)}")
 
-            # [4b] Kernel-checked V1 statement snapshots (`statements/<relpath>`, Issue #19)
+            if not v1_batch_ok:
+                for name, f in v1_candidates:
+                    mf = mirror / f.relative_to(lib)
+                    v, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(mf)])
+                    assert v is not None
+                    if v.returncode != 0:
+                        tail = (v.stderr.strip().splitlines() or ["?"])[-1]
+                        err("V1_STRICT", f"{name}: emitted V1 does not recheck under --v1-strict: {tail}")
+                        continue
+                    try:
+                        srep = json.loads(v.stdout)
+                    except ValueError:
+                        err("V1_STRICT", f"{name}: --v1-strict --json printed no report")
+                        continue
+                    want = sorted(d["name"] for d in own_decls(reports[name], name))
+                    got = sorted(d["name"] for d in own_decls(srep, name))
+                    if got != want:
+                        missing = sorted(set(want) - set(got))
+                        extra = sorted(set(got) - set(want))
+                        err("V1_STRICT", f"{name}: emitted V1 declares other declarations than the module "
+                                         f"(missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'})")
+                    sbad = [d["name"] for d in srep.get("declarations", []) if d.get("assumptions")]
+                    if sbad:
+                        err("V1_STRICT", f"{name}: emitted V1 rests on assumptions: {', '.join(sbad)}")
+
+            # [4b] Kernel-checked V1 statement snapshots (`statements/<relpath>`, Issue #19):
+            # validate structure first, then kernel-check all valid snapshots in one `--v1-strict`
+            # pass (with per-snapshot fallback on failure for exact attribution).
+            valid_snaps: List[Tuple[str, pathlib.Path, pathlib.Path]] = []
             for name, (f, _, _) in sorted(checked.items()):
                 if name == "Lib" or name not in reports or name not in emitted_texts:
                     continue
@@ -499,21 +592,58 @@ def run_gate(
                     rhs_ok = False
                 if not rhs_ok:
                     continue
-                # Have the verified V1 kernel check `Statements.<name>` against the emitted V1 mirror.
-                sv, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(snap_file)])
-                assert sv is not None
-                if sv.returncode != 0:
-                    tail = (sv.stderr.strip().splitlines() or ["?"])[-1]
-                    err("STATEMENTS", f"{name}: reviewed statement snapshot rejected by --v1-strict: {tail}")
-                    continue
-                try:
-                    sv_rep = json.loads(sv.stdout)
-                except ValueError:
-                    err("STATEMENTS", f"{name}: --v1-strict --json on statements/{rel} printed no report")
-                    continue
-                sv_bad = [d["name"] for d in sv_rep.get("declarations", []) if d.get("assumptions")]
-                if sv_bad:
-                    err("STATEMENTS", f"{name}: statement snapshot rests on assumptions: {', '.join(sv_bad)}")
+                valid_snaps.append((name, rel, snap_file))
+
+            snaps_batch_ok = False
+            if valid_snaps:
+                for _, rel, snap_file in valid_snaps:
+                    dest = mirror / "Statements" / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(snap_file, dest)
+                snaps_all_mod = fresh_umbrella_name("VerifyStatementsAll")
+                snaps_all_file = stubs / f"{snaps_all_mod}.fj"
+                snaps_all_file.write_text(
+                    f"module {snaps_all_mod}\n\n"
+                    + "".join(f"import Statements.{name}\n" for name, _, _ in valid_snaps),
+                    encoding="utf-8",
+                )
+                svb, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(snaps_all_file)])
+                assert svb is not None
+                if svb.returncode == 0:
+                    try:
+                        sv_rep_all = json.loads(svb.stdout)
+                    except ValueError:
+                        sv_rep_all = None
+                    if sv_rep_all is not None:
+                        snaps_batch_ok = True
+                        for name, _, _ in valid_snaps:
+                            sv_bad = [d["name"] for d in own_decls(sv_rep_all, f"Statements.{name}") if d.get("assumptions")]
+                            if sv_bad:
+                                err("STATEMENTS", f"{name}: statement snapshot rests on assumptions: {', '.join(sv_bad)}")
+                        snap_names = {f"Statements.{name}" for name, _, _ in valid_snaps}
+                        extra_sv_bad = [
+                            d["name"] for d in sv_rep_all.get("declarations", [])
+                            if d.get("assumptions") and d.get("name", "").rsplit(".", 1)[0] not in snap_names
+                        ]
+                        if extra_sv_bad:
+                            err("STATEMENTS", f"statement snapshot dependencies rest on assumptions: {', '.join(extra_sv_bad)}")
+
+            if not snaps_batch_ok:
+                for name, rel, snap_file in valid_snaps:
+                    sv, _ = run(["check", "--v1-strict", "--json", "--root", str(mirror), str(snap_file)])
+                    assert sv is not None
+                    if sv.returncode != 0:
+                        tail = (sv.stderr.strip().splitlines() or ["?"])[-1]
+                        err("STATEMENTS", f"{name}: reviewed statement snapshot rejected by --v1-strict: {tail}")
+                        continue
+                    try:
+                        sv_rep = json.loads(sv.stdout)
+                    except ValueError:
+                        err("STATEMENTS", f"{name}: --v1-strict --json on statements/{rel} printed no report")
+                        continue
+                    sv_bad = [d["name"] for d in sv_rep.get("declarations", []) if d.get("assumptions")]
+                    if sv_bad:
+                        err("STATEMENTS", f"{name}: statement snapshot rests on assumptions: {', '.join(sv_bad)}")
     except OverBudget as ob:
         where_p = pathlib.Path(str(ob))
         where = where_p.relative_to(lib) if where_p.is_relative_to(lib) else where_p.name
@@ -759,22 +889,46 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         d = mk(); sub_file(d / "Pilot" / "Own.fj", "module Pilot.Own", "module Pilot.Other"); expect_fail(d, "MODULE_PATH", "module name mismatching path")
         d = mk(); expect_fail(d, "BUDGET", "run over the time budget", budget=0)
 
-        # Wrapper binaries for V1_STRICT and timing/logging controls
-        corrupting = _write_exec(
-            tmp / "corrupting-feijoa",
-            f'#!/usr/bin/env bash\nif [[ " $* " == *" --emit-v1 "* ]]; then "{feijoa_bin}" "$@" && echo "def broken : Nat := succ"; else exec "{feijoa_bin}" "$@"; fi\n',
+        # Wrapper binaries for V1_STRICT and timing/logging controls (intercept both --emit-v1 and --emit-v1-dir).
+        def _mk_emit_tamper_wrapper(name: str, py_transform: str) -> pathlib.Path:
+            return _write_exec(
+                tmp / name,
+                f'#!/usr/bin/env python3\n'
+                f'import pathlib, re, subprocess, sys\n'
+                f'args = sys.argv[1:]\n'
+                f'if "--emit-v1" in args:\n'
+                f'    r = subprocess.run(["{feijoa_bin}", *args], capture_output=True, text=True)\n'
+                f'    sys.stderr.write(r.stderr)\n'
+                f'    if r.returncode != 0: sys.exit(r.returncode)\n'
+                f'    txt = r.stdout\n'
+                f'    {py_transform}\n'
+                f'    sys.stdout.write(txt)\n'
+                f'    sys.exit(0)\n'
+                f'if "--emit-v1-dir" in args:\n'
+                f'    d = pathlib.Path(args[args.index("--emit-v1-dir") + 1])\n'
+                f'    r = subprocess.run(["{feijoa_bin}", *args])\n'
+                f'    if r.returncode != 0: sys.exit(r.returncode)\n'
+                f'    for f in sorted(d.rglob("*.fj")):\n'
+                f'        txt = f.read_text(encoding="utf-8")\n'
+                f'        {py_transform}\n'
+                f'        f.write_text(txt, encoding="utf-8")\n'
+                f'    sys.exit(0)\n'
+                f'sys.exit(subprocess.run(["{feijoa_bin}", *args]).returncode)\n',
+            )
+
+        corrupting = _mk_emit_tamper_wrapper(
+            "corrupting-feijoa",
+            'txt = txt + "\\ndef broken : Nat := succ\\n"',
         )
         d = mk(); expect_fail(d, "V1_STRICT", "emitted V1 that --v1-strict rejects", bin_override=corrupting)
 
-        emptying = _write_exec(
-            tmp / "emptying-feijoa",
-            f'#!/usr/bin/env bash\nif [[ " $* " == *" --emit-v1 "* ]]; then "{feijoa_bin}" "$@" | grep -E "^(module|import) "; else exec "{feijoa_bin}" "$@"; fi\n',
+        emptying = _mk_emit_tamper_wrapper(
+            "emptying-feijoa",
+            'txt = "\\n".join(ln for ln in txt.splitlines() if re.match(r"^(module|import) ", ln)) + "\\n"',
         )
-        axiomatizing = _write_exec(
-            tmp / "axiomatizing-feijoa",
-            f'#!/usr/bin/env bash\nif [[ " $* " == *" --emit-v1 "* ]]; then\n'
-            f'  "{feijoa_bin}" "$@" | python3 -c \'import re,sys; sys.stdout.write(re.sub(r"(?m)^theorem (\\w+) : (.*) :=\\n  .*$", r"axiom \\1 : \\2", sys.stdin.read()))\'\n'
-            f'else exec "{feijoa_bin}" "$@"; fi\n',
+        axiomatizing = _mk_emit_tamper_wrapper(
+            "axiomatizing-feijoa",
+            'txt = re.sub(r"(?m)^theorem (\\w+) : (.*) :=\\n  .*$", r"axiom \\1 : \\2", txt)',
         )
         d = mk(); expect_fail(d, "V1_STRICT", "emitted V1 with every declaration dropped", bin_override=emptying)
         d = mk(); expect_fail(d, "V1_STRICT", "emitted V1 with a theorem turned into an axiom", bin_override=axiomatizing)
@@ -838,6 +992,10 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         d = mk(); inv_log.unlink(missing_ok=True)
         expect_pass(d, "baseline, logging invocations", bin_override=logging_bin)
         not_launched("Stub.fj", "the default gate (timing runs belong to --bench)")
+        inv_lines = [ln for ln in inv_log.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        assert len(inv_lines) == 3, (
+            f"verify-lib self-test: Issue #52 expected 3 graph-level feijoa runs (default+emit, v1-strict, statements), got {len(inv_lines)}: {inv_lines}"
+        )
 
         d = mk(); _add_deferred_fixture(d, "D90")
         with (d / "Pilot" / "Slow.fj").open("a", encoding="utf-8") as fh:

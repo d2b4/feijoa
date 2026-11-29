@@ -1329,4 +1329,93 @@ for label, exp_code, body in neg_cases:
     assert d["code"] == exp_code, (label, d)
 PY
 
+# ---------------------------------------------------------------------------
+# [Issue #52] --emit-v1-dir batch emission, parity with --emit-v1 & adversarial controls
+# ---------------------------------------------------------------------------
+echo "  -> [Issue #52] --emit-v1-dir hierarchical emission, --json compatibility & CLI error controls"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "Issue #52 --emit-v1-dir boundary test failed"
+import json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d52 = pathlib.Path(scratch_str) / "issue52_emit_dir"
+(d52 / "src" / "Sub").mkdir(parents=True)
+
+(d52 / "src" / "Sub" / "Base.fj").write_text(
+    "module Sub.Base\n"
+    "def double (n : Nat) : Nat :=\n"
+    "  match n with\n"
+    "  | zero => zero\n"
+    "  | succ k => succ (succ (double k))\n"
+    "  end\n",
+    encoding="utf-8",
+)
+(d52 / "src" / "Top.fj").write_text(
+    "module Top\n"
+    "import Sub.Base\n"
+    "theorem double_one : Path Nat (Sub.Base.double (succ zero)) (succ (succ zero)) := <i> succ (succ zero)\n",
+    encoding="utf-8",
+)
+
+# 1. Positive: --emit-v1-dir + --json emits every module in the graph matching --emit-v1 byte-for-byte
+#    and rechecks cleanly under --v1-strict.
+out_dir = d52 / "emitted"
+r_dir = subprocess.run(
+    [feijoa, "check", "--json", "--emit-v1-dir", str(out_dir), "--root", str(d52 / "src"), str(d52 / "src" / "Top.fj")],
+    capture_output=True, text=True,
+)
+assert r_dir.returncode == 0, (r_dir.returncode, r_dir.stdout, r_dir.stderr)
+rep = json.loads(r_dir.stdout)
+assert rep["status"] == "ok" and all(d["assumptions"] == [] for d in rep["declarations"]), rep
+
+for rel in ("Sub/Base.fj", "Top.fj"):
+    emitted_file = out_dir / rel
+    assert emitted_file.is_file(), f"missing emitted V1 file {emitted_file}"
+    r_one = subprocess.run(
+        [feijoa, "check", "--emit-v1", "--root", str(d52 / "src"), str(d52 / "src" / rel)],
+        capture_output=True, text=True,
+    )
+    assert r_one.returncode == 0, (rel, r_one.returncode, r_one.stderr)
+    assert emitted_file.read_text(encoding="utf-8") == r_one.stdout, f"mismatch between --emit-v1-dir and --emit-v1 on {rel}"
+
+r_v1 = subprocess.run(
+    [feijoa, "check", "--v1-strict", "--json", "--root", str(out_dir), str(out_dir / "Top.fj")],
+    capture_output=True, text=True,
+)
+assert r_v1.returncode == 0, (r_v1.returncode, r_v1.stderr)
+rep_v1 = json.loads(r_v1.stdout)
+assert rep_v1["status"] == "ok" and all(d["assumptions"] == [] for d in rep_v1["declarations"]), rep_v1
+
+# 2. Negative controls: conflicting flags, missing dir arg, unwritable target, failing source.
+for label, args, exp_rc, exp_code in [
+    ("conflict_emit_v1", ["check", "--json", "--emit-v1", "--emit-v1-dir", str(out_dir), str(d52 / "src" / "Top.fj")], 2, "USAGE_ERROR"),
+    ("conflict_goals", ["check", "--json", "--goals", "--emit-v1-dir", str(out_dir), str(d52 / "src" / "Top.fj")], 2, "USAGE_ERROR"),
+    ("missing_dir_arg", ["check", "--json", "--emit-v1-dir"], 2, "USAGE_ERROR"),
+]:
+    rn = subprocess.run([feijoa, *args], capture_output=True, text=True)
+    assert rn.returncode == exp_rc, (label, rn.returncode, rn.stdout, rn.stderr)
+    diag = json.loads(rn.stderr.strip().splitlines()[-1])
+    assert diag["code"] == exp_code, (label, diag)
+
+# Unwritable target: regular file where a directory is expected -> IO_ERROR (exit 2).
+blocking_file = d52 / "not_a_dir"
+blocking_file.write_text("file", encoding="utf-8")
+r_io = subprocess.run(
+    [feijoa, "check", "--json", "--emit-v1-dir", str(blocking_file), "--root", str(d52 / "src"), str(d52 / "src" / "Top.fj")],
+    capture_output=True, text=True,
+)
+assert r_io.returncode == 2, (r_io.returncode, r_io.stdout, r_io.stderr)
+assert json.loads(r_io.stderr.strip().splitlines()[-1])["code"] == "IO_ERROR", r_io.stderr
+
+# Failing source: must exit 1 and must NOT write any files to --emit-v1-dir.
+bad_src = d52 / "src" / "Bad.fj"
+bad_src.write_text("module Bad\ndef nope : Nat := true\n", encoding="utf-8")
+bad_out = d52 / "bad_out"
+r_bad = subprocess.run(
+    [feijoa, "check", "--json", "--emit-v1-dir", str(bad_out), "--root", str(d52 / "src"), str(bad_src)],
+    capture_output=True, text=True,
+)
+assert r_bad.returncode == 1, (r_bad.returncode, r_bad.stdout, r_bad.stderr)
+assert not bad_out.exists(), f"--emit-v1-dir should not be created on rejected check: {list(bad_out.rglob('*'))}"
+PY
+
 echo "  -> Boundary and parity tests PASSED."
