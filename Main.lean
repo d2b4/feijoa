@@ -30,7 +30,7 @@ Exit codes:
 private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>\n" ++
+  "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
@@ -80,6 +80,7 @@ private structure CheckArgs where
   json : Bool := false
   v1Strict : Bool := false
   emitV1 : Bool := false
+  emitV1Dir : Option System.FilePath := none
   goals : Bool := false
   cacheDir : Option System.FilePath := none
   strictCache : Bool := false
@@ -91,6 +92,9 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
   | "--json" :: rest => parseCheckArgs { acc with json := true } rest
   | "--v1-strict" :: rest => parseCheckArgs { acc with v1Strict := true } rest
   | "--emit-v1" :: rest => parseCheckArgs { acc with emitV1 := true } rest
+  | "--emit-v1-dir" :: dir :: rest =>
+      parseCheckArgs { acc with emitV1Dir := some (System.FilePath.mk dir) } rest
+  | "--emit-v1-dir" :: [] => .error "missing argument for --emit-v1-dir"
   | "--goals" :: rest => parseCheckArgs { acc with goals := true } rest
   | "--strict-cache" :: rest => parseCheckArgs { acc with strictCache := true } rest
   | "--cache-dir" :: dir :: rest =>
@@ -200,8 +204,40 @@ private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs 
         (loaded.find? (fun p => p.1 == k)).map (fun p => p.2.2)
       return .ok (rootPath, filesMap)
 
+private def moduleOutputRelPath (baseDir : System.FilePath) (modName : ModName) :
+    Except String System.FilePath := do
+  let segs := modName.map String.ofList
+  if segs.isEmpty then
+    .error "cannot emit module with empty name"
+  else if segs.any (fun s => s.isEmpty || s == "." || s == ".." || s.contains '/' || s.contains '\\') then
+    .error s!"refusing unsafe module path segment in '{modNameToPath modName}'"
+  else
+    match segs.reverse with
+    | [] => .error "cannot emit module with empty name"
+    | lastSeg :: revParents =>
+        let dirPath := revParents.reverse.foldl (fun p s => p / s) baseDir
+        .ok (dirPath / (lastSeg ++ ".fj"))
+
+private def writeEmittedV1DirIO (dir : System.FilePath) (mods : List SModule) :
+    IO (Except String Unit) := do
+  for m in mods do
+    match moduleOutputRelPath dir m.name with
+    | .error msg => return .error msg
+    | .ok outPath =>
+        try
+          if let some parent := outPath.parent then
+            IO.FS.createDirAll parent
+          IO.FS.writeFile outPath (V2.prettySModule m)
+        catch e =>
+          return .error s!"failed to write emitted V1 module '{outPath}': {e}"
+  return .ok ()
+
 private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath) (report : CheckCharReport) :
     IO UInt32 := do
+  if let some outDir := cfg.emitV1Dir then
+    match ← writeEmittedV1DirIO outDir report.modules with
+    | .ok () => pure ()
+    | .error msg => return ← emitDiag cfg.json (ioDiag msg)
   if cfg.emitV1 then
     match report.modules.find? (fun m => modNameToPath m.name == rootPath) with
     | some m => IO.print (V2.prettySModule m)
@@ -297,8 +333,12 @@ private def runCheck (args : List String) : IO UInt32 := do
   | .ok cfg =>
       if cfg.emitV1 && cfg.json then
         emitDiag true (usageDiag "--emit-v1 cannot be combined with --json")
+      else if cfg.emitV1 && cfg.emitV1Dir.isSome then
+        emitDiag cfg.json (usageDiag "--emit-v1 cannot be combined with --emit-v1-dir")
       else if cfg.emitV1 && cfg.goals then
         emitDiag cfg.json (usageDiag "--emit-v1 cannot be combined with --goals")
+      else if cfg.emitV1Dir.isSome && cfg.goals then
+        emitDiag cfg.json (usageDiag "--emit-v1-dir cannot be combined with --goals")
       else if cfg.v1Strict && cfg.goals then
         emitDiag cfg.json (usageDiag "--goals is not supported with --v1-strict")
       else if cfg.strictCache && cfg.cacheDir.isNone then
