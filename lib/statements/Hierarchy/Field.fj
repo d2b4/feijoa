@@ -1,0 +1,86 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.Field
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.Field
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+
+def IsField_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (rec : El (((Recip.{u, v} A) z) apRel)) -> U (max u v) :=
+  Hierarchy.Field.IsField.{u, v}
+
+def IsField_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (rec : El (((Recip.{u, v} A) z) apRel)) -> Pi (field_cring : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (field_apartring : El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel)) -> Pi (field_nontrivial : El ((apRel o) z)) -> Pi (field_mult_recip : Pi (x : El A) -> Pi (a : El ((apRel x) z)) -> PathP (_. El A) ((mult x) ((rec x) a)) o) -> El ((((((((IsField.{u, v} A) plus) mult) z) o) neg) apRel) rec) :=
+  Hierarchy.Field.IsField_mk.{u, v}
+
+def IsField_field_cring_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (rec : El (((Recip.{u, v} A) z) apRel)) -> Pi (self : El ((((((((IsField.{u, v} A) plus) mult) z) o) neg) apRel) rec)) -> El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Field.IsField_field_cring.{u, v}
+
+def IsField_field_apartring_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (rec : El (((Recip.{u, v} A) z) apRel)) -> Pi (self : El ((((((((IsField.{u, v} A) plus) mult) z) o) neg) apRel) rec)) -> El (((((((IsApartRing.{u, v} A) plus) mult) z) o) neg) apRel) :=
+  Hierarchy.Field.IsField_field_apartring.{u, v}
+
+def IsField_field_nontrivial_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (rec : El (((Recip.{u, v} A) z) apRel)) -> Pi (self : El ((((((((IsField.{u, v} A) plus) mult) z) o) neg) apRel) rec)) -> El ((apRel o) z) :=
+  Hierarchy.Field.IsField_field_nontrivial.{u, v}
+
+def IsField_field_mult_recip_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (rec : El (((Recip.{u, v} A) z) apRel)) -> Pi (self : El ((((((((IsField.{u, v} A) plus) mult) z) o) neg) apRel) rec)) -> Pi (x : El A) -> Pi (a : El ((apRel x) z)) -> PathP (_. El A) ((mult x) ((rec x) a)) o :=
+  Hierarchy.Field.IsField_field_mult_recip.{u, v}
+
+def ishprop_isfield_reviewed.{u, v} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (rec : El (((Recip.{u, v} A) z) apRel)) -> El (isProp.{max u v} ((((((((IsField.{u, v} A) plus) mult) z) o) neg) apRel) rec)) :=
+  Hierarchy.Field.ishprop_isfield.{u, v}
+
+def IsDecField_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> U u :=
+  Hierarchy.Field.IsDecField.{u}
+
+def IsDecField_mk_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (toIsCommutativeRing : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (decfield_nontrivial : Pi (_ : PathP (_. El A) o z) -> Empty) -> Pi (decfield_inv_0 : PathP (_. El A) (inv z) z) -> Pi (decfield_mult_inv : Pi (x : El A) -> Pi (_ : Pi (_ : PathP (_. El A) x z) -> Empty) -> PathP (_. El A) ((mult x) (inv x)) o) -> El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv) :=
+  Hierarchy.Field.IsDecField_mk.{u}
+
+def IsDecField_toIsCommutativeRing_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (self : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Field.IsDecField_toIsCommutativeRing.{u}
+
+def IsDecField_decfield_nontrivial_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (self : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> Pi (_ : PathP (_. El A) o z) -> Empty :=
+  Hierarchy.Field.IsDecField_decfield_nontrivial.{u}
+
+def IsDecField_decfield_inv_0_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (self : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> PathP (_. El A) (inv z) z :=
+  Hierarchy.Field.IsDecField_decfield_inv_0.{u}
+
+def IsDecField_decfield_mult_inv_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (self : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> Pi (x : El A) -> Pi (_ : Pi (_ : PathP (_. El A) x z) -> Empty) -> PathP (_. El A) ((mult x) (inv x)) o :=
+  Hierarchy.Field.IsDecField_decfield_mult_inv.{u}
+
+def ishprop_isdecfield_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> El (isProp.{u} (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) :=
+  Hierarchy.Field.ishprop_isdecfield.{u}
+
+def recip_of_inv_reviewed.{u, v} : Pi (A : U u) -> Pi (z : El (Zero.{u} A)) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (inv : El (Inv.{u} A)) -> El (((Recip.{u, v} A) z) apRel) :=
+  Hierarchy.Field.recip_of_inv.{u, v}
+
+def recip_of_inv_bool_reviewed : PathP (_. El (cBool 0)) ((((((recip_of_inv.{0, 0} (cBool 0)) false) (fun (x : El (cBool 0)) => fun (y : El (cBool 0)) => cPi (_ : cPathP (_. cBool 0) x y) -> cEmpty 0)) (fun (b : El (cBool 0)) => b)) true) (fun (e : El (cPathP (_. cBool 0) true false)) => false_ne_true ((((sym.{0} (cBool 0)) true) false) e))) true :=
+  Hierarchy.Field.recip_of_inv_bool
+
+def decfield_zero_product_dec_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (F : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> Pi (decA : El (DecidablePaths.{u} A)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) ((mult x) y) z) -> Sum (PathP (_. El A) x z) (PathP (_. El A) y z) :=
+  Hierarchy.Field.decfield_zero_product_dec.{u}
+
+def decfield_zero_product_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (F : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> Pi (decA : El (DecidablePaths.{u} A)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) ((mult x) y) z) -> Trunc (Sum (PathP (_. El A) x z) (PathP (_. El A) y z)) :=
+  Hierarchy.Field.decfield_zero_product.{u}
+
+def isintegraldomain_isdecfield_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (F : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Field.isintegraldomain_isdecfield.{u}
+
+def isfield_isdecfield_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (inv : El (Inv.{u} A)) -> Pi (F : El (((((((IsDecField.{u} A) plus) mult) z) o) neg) inv)) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((((((((IsField.{u, u} A) plus) mult) z) o) neg) (apart_decidable.{u} A)) ((((recip_of_inv.{u, u} A) z) (apart_decidable.{u} A)) inv)) :=
+  Hierarchy.Field.isfield_isdecfield.{u}
+
+def inv_bool_reviewed : El (Inv.{0} (cBool 0)) :=
+  Hierarchy.Field.inv_bool
+
+def isdecfield_bool_reviewed : El (((((((IsDecField.{0} (cBool 0)) plus_bool_xor) mult_bool_and_prime) zero_bool) one_bool) neg_bool) inv_bool) :=
+  Hierarchy.Field.isdecfield_bool
+
+def isfield_bool_reviewed : El ((((((((IsField.{0, 0} (cBool 0)) plus_bool_xor) mult_bool_and_prime) zero_bool) one_bool) neg_bool) (apart_decidable.{0} (cBool 0))) ((((recip_of_inv.{0, 0} (cBool 0)) zero_bool) (apart_decidable.{0} (cBool 0))) inv_bool)) :=
+  Hierarchy.Field.isfield_bool
+
+def bool_field_inv_true_reviewed : PathP (_. El (cBool 0)) (inv_bool true) true :=
+  Hierarchy.Field.bool_field_inv_true

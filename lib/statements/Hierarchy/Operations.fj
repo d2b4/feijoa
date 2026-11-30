@@ -1,0 +1,130 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.Operations
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.Operations
+
+import Foundations.Prelude
+import Foundations.Relations
+import Hierarchy.Operations
+
+def Le_reviewed.{u, v} : Pi (A : U u) -> U (max u (succ v)) :=
+  Hierarchy.Operations.Le.{u, v}
+
+def Lt_reviewed.{u, v} : Pi (A : U u) -> U (max u (succ v)) :=
+  Hierarchy.Operations.Lt.{u, v}
+
+def Apart_reviewed.{u, v} : Pi (A : U u) -> U (max u (succ v)) :=
+  Hierarchy.Operations.Apart.{u, v}
+
+def Meet_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Meet.{u}
+
+def Join_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Join.{u}
+
+def Top_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Top.{u}
+
+def Bot_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Bot.{u}
+
+def Sup_reviewed.{u, w} : Pi (A : U u) -> U (max u (succ w)) :=
+  Hierarchy.Operations.Sup.{u, w}
+
+def Plus_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Plus.{u}
+
+def Mult_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Mult.{u}
+
+def Zero_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Zero.{u}
+
+def One_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.One.{u}
+
+def Neg_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Neg.{u}
+
+def Inv_reviewed.{u} : Pi (A : U u) -> U u :=
+  Hierarchy.Operations.Inv.{u}
+
+def Recip_reviewed.{u, v} : Pi (A : U u) -> Pi (z : El (Zero.{u} A)) -> Pi (ap : El (Apart.{u, v} A)) -> U (max u v) :=
+  Hierarchy.Operations.Recip.{u, v}
+
+def meet_bool_reviewed : El (Meet.{0} (cBool 0)) :=
+  Hierarchy.Operations.meet_bool
+
+def join_bool_reviewed : El (Join.{0} (cBool 0)) :=
+  Hierarchy.Operations.join_bool
+
+def top_bool_reviewed : El (Top.{0} (cBool 0)) :=
+  Hierarchy.Operations.top_bool
+
+def bot_bool_reviewed : El (Bot.{0} (cBool 0)) :=
+  Hierarchy.Operations.bot_bool
+
+def le_bool_reviewed : El (Le.{0, 0} (cBool 0)) :=
+  Hierarchy.Operations.le_bool
+
+def lt_bool_reviewed : El (Lt.{0, 0} (cBool 0)) :=
+  Hierarchy.Operations.lt_bool
+
+def apart_bool_reviewed : El (Apart.{0, 0} (cBool 0)) :=
+  Hierarchy.Operations.apart_bool
+
+def plus_bool_reviewed : El (Plus.{0} (cBool 0)) :=
+  Hierarchy.Operations.plus_bool
+
+def mult_bool_reviewed : El (Mult.{0} (cBool 0)) :=
+  Hierarchy.Operations.mult_bool
+
+def zero_bool_op_reviewed : El (Zero.{0} (cBool 0)) :=
+  Hierarchy.Operations.zero_bool_op
+
+def one_bool_op_reviewed : El (One.{0} (cBool 0)) :=
+  Hierarchy.Operations.one_bool_op
+
+def neg_bool_op_reviewed : El (Neg.{0} (cBool 0)) :=
+  Hierarchy.Operations.neg_bool_op
+
+def inv_bool_op_reviewed : El (Inv.{0} (cBool 0)) :=
+  Hierarchy.Operations.inv_bool_op
+
+def le_example_reviewed : El ((le_bool false) true) :=
+  Hierarchy.Operations.le_example
+
+def lt_example_reviewed : El ((lt_bool false) true) :=
+  Hierarchy.Operations.lt_example
+
+def apart_example_reviewed : El ((apart_bool true) false) :=
+  Hierarchy.Operations.apart_example
+
+def meet_example_reviewed : PathP (_. El (cBool 0)) ((meet_bool true) false) false :=
+  Hierarchy.Operations.meet_example
+
+def join_example_reviewed : PathP (_. El (cBool 0)) ((join_bool true) false) true :=
+  Hierarchy.Operations.join_example
+
+def top_example_reviewed : PathP (_. El (Hierarchy.Operations.Top.{0} (cBool 0))) top_bool true :=
+  Hierarchy.Operations.top_example
+
+def bot_example_reviewed : PathP (_. El (Hierarchy.Operations.Bot.{0} (cBool 0))) bot_bool false :=
+  Hierarchy.Operations.bot_example
+
+def plus_example_reviewed : PathP (_. El (cBool 0)) ((plus_bool false) true) true :=
+  Hierarchy.Operations.plus_example
+
+def mult_example_reviewed : PathP (_. El (cBool 0)) ((mult_bool true) false) false :=
+  Hierarchy.Operations.mult_example
+
+def zero_example_reviewed : PathP (_. El (Hierarchy.Operations.Zero.{0} (cBool 0))) zero_bool_op false :=
+  Hierarchy.Operations.zero_example
+
+def one_example_reviewed : PathP (_. El (Hierarchy.Operations.One.{0} (cBool 0))) one_bool_op true :=
+  Hierarchy.Operations.one_example
+
+def neg_example_reviewed : PathP (_. El (cBool 0)) (neg_bool_op true) false :=
+  Hierarchy.Operations.neg_example
+
+def inv_example_reviewed : PathP (_. El (cBool 0)) (inv_bool_op true) true :=
+  Hierarchy.Operations.inv_example

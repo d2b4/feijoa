@@ -1,0 +1,72 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.Apartness
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.Apartness
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+
+def IsApart_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> U (max u v) :=
+  Hierarchy.Apartness.IsApart.{u, v}
+
+def IsApart_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (apart_mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((apRel x) y))) -> Pi (apart_irreflexive : El ((Irreflexive.{u, v} A) apRel)) -> Pi (apart_symmetric : El ((Symmetric.{u, v} A) apRel)) -> Pi (apart_cotransitive : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((apRel x) y)) -> Pi (z : El A) -> Trunc (Sum (El ((apRel x) z)) (El ((apRel z) y)))) -> El ((IsApart.{u, v} A) apRel) :=
+  Hierarchy.Apartness.IsApart_mk.{u, v}
+
+def IsApart_apart_mere_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((apRel x) y)) :=
+  Hierarchy.Apartness.IsApart_apart_mere.{u, v}
+
+def IsApart_apart_irreflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> El ((Irreflexive.{u, v} A) apRel) :=
+  Hierarchy.Apartness.IsApart_apart_irreflexive.{u, v}
+
+def IsApart_apart_symmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> El ((Symmetric.{u, v} A) apRel) :=
+  Hierarchy.Apartness.IsApart_apart_symmetric.{u, v}
+
+def IsApart_apart_cotransitive_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((apRel x) y)) -> Pi (z : El A) -> Trunc (Sum (El ((apRel x) z)) (El ((apRel z) y))) :=
+  Hierarchy.Apartness.IsApart_apart_cotransitive.{u, v}
+
+def ishprop_isapart_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> El (isProp.{max u v} ((IsApart.{u, v} A) apRel)) :=
+  Hierarchy.Apartness.ishprop_isapart.{u, v}
+
+def apart_ne_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (AP : El ((IsApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (a : El ((apRel x) y)) -> Pi (p : PathP (_. El A) x y) -> Empty :=
+  Hierarchy.Apartness.apart_ne.{u, v}
+
+def IsTightApart_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> U (max u v) :=
+  Hierarchy.Apartness.IsTightApart.{u, v}
+
+def IsTightApart_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (toIsApart : El ((IsApart.{u, v} A) apRel)) -> Pi (tight_apart : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : Pi (_ : El ((apRel x) y)) -> Empty) -> PathP (_. El A) x y) -> El ((IsTightApart.{u, v} A) apRel) :=
+  Hierarchy.Apartness.IsTightApart_mk.{u, v}
+
+def IsTightApart_toIsApart_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsTightApart.{u, v} A) apRel)) -> El ((IsApart.{u, v} A) apRel) :=
+  Hierarchy.Apartness.IsTightApart_toIsApart.{u, v}
+
+def IsTightApart_tight_apart_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (self : El ((IsTightApart.{u, v} A) apRel)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : Pi (_ : El ((apRel x) y)) -> Empty) -> PathP (_. El A) x y :=
+  Hierarchy.Apartness.IsTightApart_tight_apart.{u, v}
+
+def ishset_istightapart_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> Pi (T : El ((IsTightApart.{u, v} A) apRel)) -> El (isSet.{u} A) :=
+  Hierarchy.Apartness.ishset_istightapart.{u, v}
+
+def ishprop_istightapart_reviewed.{u, v} : Pi (A : U u) -> Pi (apRel : El (Apart.{u, v} A)) -> El (isProp.{max u v} ((IsTightApart.{u, v} A) apRel)) :=
+  Hierarchy.Apartness.ishprop_istightapart.{u, v}
+
+def apart_decidable_reviewed.{u} : Pi (A : U u) -> El (Apart.{u, u} A) :=
+  Hierarchy.Apartness.apart_decidable.{u}
+
+def isapart_decidable_reviewed.{u} : Pi (A : U u) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((IsApart.{u, u} A) (apart_decidable.{u} A)) :=
+  Hierarchy.Apartness.isapart_decidable.{u}
+
+def istightapart_decidable_reviewed.{u} : Pi (A : U u) -> Pi (decA : El (DecidablePaths.{u} A)) -> El ((IsTightApart.{u, u} A) (apart_decidable.{u} A)) :=
+  Hierarchy.Apartness.istightapart_decidable.{u}
+
+def istightapart_bool_reviewed : El ((IsTightApart.{0, 0} (cBool 0)) (apart_decidable.{0} (cBool 0))) :=
+  Hierarchy.Apartness.istightapart_bool
+
+def apart_unit_reviewed : El (Apart.{0, 0} (cUnit 0)) :=
+  Hierarchy.Apartness.apart_unit
+
+def istightapart_unit_reviewed : El ((IsTightApart.{0, 0} (cUnit 0)) apart_unit) :=
+  Hierarchy.Apartness.istightapart_unit

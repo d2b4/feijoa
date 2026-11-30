@@ -30,3 +30,12 @@ import OrderTheory.ScottContinuousMaps
 import OrderTheory.SubDCPO
 import OrderTheory.FixpointDCPO
 import OrderTheory.LeastFixpoint
+import Hierarchy.Operations
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField

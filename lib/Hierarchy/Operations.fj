@@ -1,0 +1,80 @@
+-- Ported from Quince: theories/Hierarchy/Operations.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.interfaces.canonical_names (operation classes), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Operation classes as transparent definitions over an explicit carrier: order relations
+-- (`Le`, `Lt`, `Apart`), lattice operations (`Meet`, `Join`, `Top`, `Bot`, `Sup`), and
+-- algebraic operations (`Plus`, `Mult`, `Zero`, `One`, `Neg`, `Inv`, `Recip`), together
+-- with the `Bool` lattice and semiring examples.
+
+module Hierarchy.Operations
+
+import Foundations.Prelude
+import Foundations.Relations
+
+-- ============================================================================
+-- Relations
+-- ============================================================================
+
+def Le.{u, v} (A : U u) : U (max u (succ v)) := Relation.{u, v} A
+def Lt.{u, v} (A : U u) : U (max u (succ v)) := Relation.{u, v} A
+def Apart.{u, v} (A : U u) : U (max u (succ v)) := Relation.{u, v} A
+
+-- ============================================================================
+-- Order operations and constants
+-- ============================================================================
+
+def Meet.{u} (A : U u) : U u := A -> A -> A
+def Join.{u} (A : U u) : U u := A -> A -> A
+def Top.{u} (A : U u) : U u := A
+def Bot.{u} (A : U u) : U u := A
+def Sup.{u, w} (A : U u) : U (max u (succ w)) := Pi {I : U w} -> (I -> A) -> A
+
+-- ============================================================================
+-- Algebraic operations and constants
+-- ============================================================================
+
+def Plus.{u} (A : U u) : U u := A -> A -> A
+def Mult.{u} (A : U u) : U u := A -> A -> A
+def Zero.{u} (A : U u) : U u := A
+def One.{u} (A : U u) : U u := A
+def Neg.{u} (A : U u) : U u := A -> A
+def Inv.{u} (A : U u) : U u := A -> A
+def Recip.{u, v} (A : U u) (z : Zero.{u} A) (ap : Apart.{u, v} A) : U (max u v) :=
+  Pi (x : A) -> ap x z -> A
+
+-- ============================================================================
+-- Bool as a lattice
+-- ============================================================================
+
+def meet_bool : Meet.{0} Bool := andb
+def join_bool : Join.{0} Bool := orb
+def top_bool : Top.{0} Bool := true
+def bot_bool : Bot.{0} Bool := false
+
+-- ============================================================================
+-- Examples
+-- ============================================================================
+
+def le_bool : Le.{0, 0} Bool := fun a b => Path Bool (implb a b) true
+def lt_bool : Lt.{0, 0} Bool := fun a b => Sigma (_ : Path Bool a false) * Path Bool b true
+def apart_bool : Apart.{0, 0} Bool := fun a b => Path Bool a b -> Empty
+def plus_bool : Plus.{0} Bool := orb
+def mult_bool : Mult.{0} Bool := andb
+def zero_bool_op : Zero.{0} Bool := false
+def one_bool_op : One.{0} Bool := true
+def neg_bool_op : Neg.{0} Bool := negb
+def inv_bool_op : Inv.{0} Bool := fun x => x
+
+theorem le_example : le_bool false true := <i> true
+theorem lt_example : lt_bool false true := (<i> false, <i> true)
+theorem apart_example : apart_bool true false := true_ne_false
+theorem meet_example : meet_bool true false = false := <i> false
+theorem join_example : join_bool true false = true := <i> true
+theorem top_example : top_bool = true := <i> true
+theorem bot_example : bot_bool = false := <i> false
+theorem plus_example : plus_bool false true = true := <i> true
+theorem mult_example : mult_bool true false = false := <i> false
+theorem zero_example : zero_bool_op = false := <i> false
+theorem one_example : one_bool_op = true := <i> true
+theorem neg_example : neg_bool_op true = false := <i> false
+theorem inv_example : inv_bool_op true = true := <i> true

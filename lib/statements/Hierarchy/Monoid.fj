@@ -1,0 +1,133 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.Monoid
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.Monoid
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Monoid
+
+def IsSemiGroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> U u :=
+  Hierarchy.Monoid.IsSemiGroup.{u}
+
+def IsSemiGroup_mk_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (sg_set : El (isSet.{u} A)) -> Pi (sg_assoc : Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((op x) ((op y) z)) ((op ((op x) y)) z)) -> El ((IsSemiGroup.{u} A) op) :=
+  Hierarchy.Monoid.IsSemiGroup_mk.{u}
+
+def IsSemiGroup_sg_set_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsSemiGroup.{u} A) op)) -> El (isSet.{u} A) :=
+  Hierarchy.Monoid.IsSemiGroup_sg_set.{u}
+
+def IsSemiGroup_sg_assoc_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsSemiGroup.{u} A) op)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((op x) ((op y) z)) ((op ((op x) y)) z) :=
+  Hierarchy.Monoid.IsSemiGroup_sg_assoc.{u}
+
+def IsCommutativeSemiGroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> U u :=
+  Hierarchy.Monoid.IsCommutativeSemiGroup.{u}
+
+def IsCommutativeSemiGroup_mk_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (toIsSemiGroup : El ((IsSemiGroup.{u} A) op)) -> Pi (comsg_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)) -> El ((IsCommutativeSemiGroup.{u} A) op) :=
+  Hierarchy.Monoid.IsCommutativeSemiGroup_mk.{u}
+
+def IsCommutativeSemiGroup_toIsSemiGroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsCommutativeSemiGroup.{u} A) op)) -> El ((IsSemiGroup.{u} A) op) :=
+  Hierarchy.Monoid.IsCommutativeSemiGroup_toIsSemiGroup.{u}
+
+def IsCommutativeSemiGroup_comsg_comm_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (self : El ((IsCommutativeSemiGroup.{u} A) op)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x) :=
+  Hierarchy.Monoid.IsCommutativeSemiGroup_comsg_comm.{u}
+
+def ishprop_issemigroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> El (isProp.{u} ((IsSemiGroup.{u} A) op)) :=
+  Hierarchy.Monoid.ishprop_issemigroup.{u}
+
+def ishprop_iscommutativesemigroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> El (isProp.{u} ((IsCommutativeSemiGroup.{u} A) op)) :=
+  Hierarchy.Monoid.ishprop_iscommutativesemigroup.{u}
+
+def IsMonoid_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> U u :=
+  Hierarchy.Monoid.IsMonoid.{u}
+
+def IsMonoid_mk_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (toIsSemiGroup : El ((IsSemiGroup.{u} A) op)) -> Pi (monoid_unit_l : Pi (x : El A) -> PathP (_. El A) ((op unit) x) x) -> Pi (monoid_unit_r : Pi (x : El A) -> PathP (_. El A) ((op x) unit) x) -> El (((IsMonoid.{u} A) op) unit) :=
+  Hierarchy.Monoid.IsMonoid_mk.{u}
+
+def IsMonoid_toIsSemiGroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsMonoid.{u} A) op) unit)) -> El ((IsSemiGroup.{u} A) op) :=
+  Hierarchy.Monoid.IsMonoid_toIsSemiGroup.{u}
+
+def IsMonoid_monoid_unit_l_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsMonoid.{u} A) op) unit)) -> Pi (x : El A) -> PathP (_. El A) ((op unit) x) x :=
+  Hierarchy.Monoid.IsMonoid_monoid_unit_l.{u}
+
+def IsMonoid_monoid_unit_r_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsMonoid.{u} A) op) unit)) -> Pi (x : El A) -> PathP (_. El A) ((op x) unit) x :=
+  Hierarchy.Monoid.IsMonoid_monoid_unit_r.{u}
+
+def IsCommutativeMonoid_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> U u :=
+  Hierarchy.Monoid.IsCommutativeMonoid.{u}
+
+def IsCommutativeMonoid_mk_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (toIsMonoid : El (((IsMonoid.{u} A) op) unit)) -> Pi (commonoid_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)) -> El (((IsCommutativeMonoid.{u} A) op) unit) :=
+  Hierarchy.Monoid.IsCommutativeMonoid_mk.{u}
+
+def IsCommutativeMonoid_toIsMonoid_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsCommutativeMonoid.{u} A) op) unit)) -> El (((IsMonoid.{u} A) op) unit) :=
+  Hierarchy.Monoid.IsCommutativeMonoid_toIsMonoid.{u}
+
+def IsCommutativeMonoid_commonoid_comm_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (self : El (((IsCommutativeMonoid.{u} A) op) unit)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x) :=
+  Hierarchy.Monoid.IsCommutativeMonoid_commonoid_comm.{u}
+
+def ishprop_ismonoid_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> El (isProp.{u} (((IsMonoid.{u} A) op) unit)) :=
+  Hierarchy.Monoid.ishprop_ismonoid.{u}
+
+def ishprop_iscommutativemonoid_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> El (isProp.{u} (((IsCommutativeMonoid.{u} A) op) unit)) :=
+  Hierarchy.Monoid.ishprop_iscommutativemonoid.{u}
+
+def iscommutativesemigroup_iscommutativemonoid_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsCommutativeMonoid.{u} A) op) unit)) -> El ((IsCommutativeSemiGroup.{u} A) op) :=
+  Hierarchy.Monoid.iscommutativesemigroup_iscommutativemonoid.{u}
+
+def monoid_unit_unique_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsMonoid.{u} A) op) unit)) -> Pi (e : El A) -> Pi (l : Pi (x : El A) -> PathP (_. El A) ((op e) x) x) -> Pi (r : Pi (x : El A) -> PathP (_. El A) ((op x) e) x) -> PathP (_. El A) e unit :=
+  Hierarchy.Monoid.monoid_unit_unique.{u}
+
+def commonoid_left_comm_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsCommutativeMonoid.{u} A) op) unit)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> PathP (_. El A) ((op x) ((op y) z)) ((op y) ((op x) z)) :=
+  Hierarchy.Monoid.commonoid_left_comm.{u}
+
+def commonoid_interchange_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (M : El (((IsCommutativeMonoid.{u} A) op) unit)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> PathP (_. El A) ((op ((op a) b)) ((op c) d)) ((op ((op a) c)) ((op b) d)) :=
+  Hierarchy.Monoid.commonoid_interchange.{u}
+
+def IsGroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> U u :=
+  Hierarchy.Monoid.IsGroup.{u}
+
+def IsGroup_mk_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (toIsMonoid : El (((IsMonoid.{u} A) op) unit)) -> Pi (group_inv_l : Pi (x : El A) -> PathP (_. El A) ((op (inv x)) x) unit) -> Pi (group_inv_r : Pi (x : El A) -> PathP (_. El A) ((op x) (inv x)) unit) -> El ((((IsGroup.{u} A) op) unit) inv) :=
+  Hierarchy.Monoid.IsGroup_mk.{u}
+
+def IsGroup_toIsMonoid_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsGroup.{u} A) op) unit) inv)) -> El (((IsMonoid.{u} A) op) unit) :=
+  Hierarchy.Monoid.IsGroup_toIsMonoid.{u}
+
+def IsGroup_group_inv_l_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> PathP (_. El A) ((op (inv x)) x) unit :=
+  Hierarchy.Monoid.IsGroup_group_inv_l.{u}
+
+def IsGroup_group_inv_r_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> PathP (_. El A) ((op x) (inv x)) unit :=
+  Hierarchy.Monoid.IsGroup_group_inv_r.{u}
+
+def IsAbGroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> U u :=
+  Hierarchy.Monoid.IsAbGroup.{u}
+
+def IsAbGroup_mk_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (toIsGroup : El ((((IsGroup.{u} A) op) unit) inv)) -> Pi (abgroup_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x)) -> El ((((IsAbGroup.{u} A) op) unit) inv) :=
+  Hierarchy.Monoid.IsAbGroup_mk.{u}
+
+def IsAbGroup_toIsGroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsAbGroup.{u} A) op) unit) inv)) -> El ((((IsGroup.{u} A) op) unit) inv) :=
+  Hierarchy.Monoid.IsAbGroup_toIsGroup.{u}
+
+def IsAbGroup_abgroup_comm_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (self : El ((((IsAbGroup.{u} A) op) unit) inv)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((op x) y) ((op y) x) :=
+  Hierarchy.Monoid.IsAbGroup_abgroup_comm.{u}
+
+def ishprop_isgroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> El (isProp.{u} ((((IsGroup.{u} A) op) unit) inv)) :=
+  Hierarchy.Monoid.ishprop_isgroup.{u}
+
+def ishprop_isabgroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> El (isProp.{u} ((((IsAbGroup.{u} A) op) unit) inv)) :=
+  Hierarchy.Monoid.ishprop_isabgroup.{u}
+
+def iscommutativemonoid_isabgroup_reviewed.{u} : Pi (A : U u) -> Pi (op : Pi (_ : El A) -> Pi (_ : El A) -> El A) -> Pi (unit : El A) -> Pi (inv : Pi (_ : El A) -> El A) -> Pi (G : El ((((IsAbGroup.{u} A) op) unit) inv)) -> El (((IsCommutativeMonoid.{u} A) op) unit) :=
+  Hierarchy.Monoid.iscommutativemonoid_isabgroup.{u}
+
+def xorb_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Bool :=
+  Hierarchy.Monoid.xorb
+
+def iscommutativemonoid_orb_reviewed : El (((IsCommutativeMonoid.{0} (cBool 0)) orb) false) :=
+  Hierarchy.Monoid.iscommutativemonoid_orb
+
+def iscommutativemonoid_andb_reviewed : El (((IsCommutativeMonoid.{0} (cBool 0)) andb) true) :=
+  Hierarchy.Monoid.iscommutativemonoid_andb
+
+def isabgroup_xorb_reviewed : El ((((IsAbGroup.{0} (cBool 0)) xorb) false) (fun (b : El (cBool 0)) => b)) :=
+  Hierarchy.Monoid.isabgroup_xorb
+
+def xorb_true_true_reviewed : PathP (_. Bool) ((xorb true) true) false :=
+  Hierarchy.Monoid.xorb_true_true
