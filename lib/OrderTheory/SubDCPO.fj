@@ -1,0 +1,171 @@
+-- Ported from Quince: theories/OrderTheory/SubDCPO.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.Examples.SubDCPO, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Sub-DCPOs (`sub_dcpo`), Scott continuity of the inclusion (`pr1_sub_scm`), and transport of
+-- DCPO structure along an equivalence of carriers (`equiv_dcpo`).
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa).
+
+module OrderTheory.SubDCPO
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import OrderTheory.Preorders
+import OrderTheory.LeastUpperBounds
+import OrderTheory.DirectedSets
+import OrderTheory.DCPOs
+import OrderTheory.ScottContinuous
+import OrderTheory.ScottContinuousMaps
+
+-- ============================================================================
+-- 1. The sub-DCPO & 2. The first projection is Scott-continuous
+-- ============================================================================
+
+section SubDCPO
+  universe u v w p
+  variable (X : DCPO.{u, v, w}) (P : X.dcpo_carrier -> HProp.{p})
+    (HP : Pi (D : DirectedSet.{u, v, w} X.dcpo_rel) ->
+            (Pi (i : D.ds_index) -> fst (P (D.ds_map i))) ->
+            fst (P (dcpo_lub.{u, v, w} D)))
+  include X P
+
+  theorem ishprop_sub_rel_dcpo (a b : subset_carrier.{u, p} P) :
+      isProp.{v} (sub_rel.{u, v, p} X.dcpo_rel P a b) :=
+    dcpo_mere_rel.{u, v, w} X (fst a) (fst b)
+
+  theorem antisymm_sub_rel (a b : subset_carrier.{u, p} P)
+      (q1 : sub_rel.{u, v, p} X.dcpo_rel P a b)
+      (q2 : sub_rel.{u, v, p} X.dcpo_rel P b a) : a = b :=
+    @path_sigma_hprop.{u, p} X.dcpo_carrier (fun x => fst (P x)) (fun x => snd (P x)) a b
+      (dcpo_antisymm.{u, v, w} X (fst a) (fst b) q1 q2)
+
+  theorem is_monotone_pr1_sub (a b : subset_carrier.{u, p} P)
+      (q : sub_rel.{u, v, p} X.dcpo_rel P a b) : X.dcpo_rel (fst a) (fst b) :=
+    q
+
+  def sub_directed_set (D : DirectedSet.{max u p, v, w} (sub_rel.{u, v, p} X.dcpo_rel P)) :
+      DirectedSet.{u, v, w} X.dcpo_rel :=
+    @DirectedSet_mk.{u, v, w} X.dcpo_carrier X.dcpo_rel
+      D.ds_index
+      (fun i => fst (D.ds_map i))
+      (@is_directed_comp.{max u p, v, u, v, w}
+        (subset_carrier.{u, p} P) X.dcpo_carrier (sub_rel.{u, v, p} X.dcpo_rel P) X.dcpo_rel
+        (fun (a : subset_carrier.{u, p} P) => fst a)
+        (is_monotone_pr1_sub.{u, v, w, p} X P) D.ds_index D.ds_map D.ds_is_directed)
+
+  section SubDCPOClosed
+    include HP
+
+    def sub_dcpo_lub (D : DirectedSet.{max u p, v, w} (sub_rel.{u, v, p} X.dcpo_rel P)) :
+        Lub.{max u p, v, w} (sub_rel.{u, v, p} X.dcpo_rel P) D.ds_map :=
+      let sD := sub_directed_set.{u, v, w, p} X P D in
+      @Lub_mk.{max u p, v, w} (subset_carrier.{u, p} P) (sub_rel.{u, v, p} X.dcpo_rel P) D.ds_index D.ds_map
+        (dcpo_lub.{u, v, w} sD, HP sD (fun i => snd (D.ds_map i)))
+        (fun i => lub_is_ub.{u, v, w} X.dcpo_rel sD.ds_map (dcpo_lub_is_least_ub.{u, v, w} sD) i,
+         fun y Hy => lub_is_least.{u, v, w} X.dcpo_rel sD.ds_map (dcpo_lub_is_least_ub.{u, v, w} sD) Hy)
+
+    def is_dcpo_sub : is_dcpo.{max u p, v, w} (sub_rel.{u, v, p} X.dcpo_rel P) :=
+      fun I D HD =>
+        sub_dcpo_lub.{u, v, w, p} X P HP
+          (@DirectedSet_mk.{max u p, v, w} (subset_carrier.{u, p} P) (sub_rel.{u, v, p} X.dcpo_rel P) I D HD)
+
+    def sub_dcpo : DCPO.{max u p, v, w} :=
+      make_dcpo.{max u p, v, w}
+        (subset_carrier.{u, p} P)
+        (sub_rel.{u, v, p} X.dcpo_rel P)
+        (preorder_sub_rel.{u, v, p} X.dcpo_rel (dcpo_preorder.{u, v, w} X) P)
+        (antisymm_sub_rel.{u, v, w, p} X P)
+        (ishprop_sub_rel_dcpo.{u, v, w, p} X P)
+        (is_dcpo_sub.{u, v, w, p} X P HP)
+
+    theorem is_scott_continuous_pr1_sub :
+        @is_scott_continuous.{max u p, v, u, v, w} (sub_dcpo.{u, v, w, p} X P HP) X
+          (fun (a : subset_carrier.{u, p} P) => fst a) :=
+      @is_scott_continuous_chosen_lub.{max u p, v, u, v, w} (sub_dcpo.{u, v, w, p} X P HP) X
+        (fun (a : subset_carrier.{u, p} P) => fst a)
+        (is_monotone_pr1_sub.{u, v, w, p} X P)
+        (fun D => <i> dcpo_lub.{u, v, w} (sub_directed_set.{u, v, w, p} X P D))
+
+    def pr1_sub_scm : ScottContinuousMap.{max u p, v, u, v, w} (sub_dcpo.{u, v, w, p} X P HP) X :=
+      @ScottContinuousMap_mk.{max u p, v, u, v, w} (sub_dcpo.{u, v, w, p} X P HP) X
+        (fun (a : subset_carrier.{u, p} P) => fst a)
+        (is_scott_continuous_pr1_sub.{u, v, w, p} X P HP)
+
+    theorem sub_dcpo_lub_pr1 (D : DirectedSet.{max u p, v, w} (sub_rel.{u, v, p} X.dcpo_rel P)) :
+        fst (@dcpo_lub.{max u p, v, w} (sub_dcpo.{u, v, w, p} X P HP) D) =
+        dcpo_lub.{u, v, w} (sub_directed_set.{u, v, w, p} X P D) :=
+      <i> dcpo_lub.{u, v, w} (sub_directed_set.{u, v, w, p} X P D)
+  end SubDCPOClosed
+end SubDCPO
+
+-- ============================================================================
+-- 3. Transport along an equivalence of carriers
+-- ============================================================================
+
+section EquivDCPO
+  universe u v w u2
+  variable (X : DCPO.{u, v, w}) {Y : U u2} (e : Equiv.{u2, u} Y X.dcpo_carrier)
+  include X e
+
+  def equiv_rel (a b : Y) : U v :=
+    X.dcpo_rel (equivFun.{u2, u} e a) (equivFun.{u2, u} e b)
+
+  def preorder_equiv_rel : PreOrder.{u2, v} (equiv_rel.{u, v, w, u2} X e) :=
+    @PreOrder_mk.{u2, v} Y (equiv_rel.{u, v, w, u2} X e)
+      (fun a => (dcpo_preorder.{u, v, w} X).PreOrder_Reflexive (equivFun.{u2, u} e a))
+      (fun a b c p q =>
+        (dcpo_preorder.{u, v, w} X).PreOrder_Transitive
+          (equivFun.{u2, u} e a) (equivFun.{u2, u} e b) (equivFun.{u2, u} e c) p q)
+
+  theorem ishprop_equiv_rel (a b : Y) : isProp.{v} (equiv_rel.{u, v, w, u2} X e a b) :=
+    dcpo_mere_rel.{u, v, w} X (equivFun.{u2, u} e a) (equivFun.{u2, u} e b)
+
+  theorem antisymm_equiv_rel (a b : Y)
+      (p : equiv_rel.{u, v, w, u2} X e a b) (q : equiv_rel.{u, v, w, u2} X e b a) : a = b :=
+    trans.{u2} (sym.{u2} (equivRet.{u2, u} e a))
+      (trans.{u2}
+        (ap.{u, u2} (equivInv.{u2, u} e)
+          (dcpo_antisymm.{u, v, w} X (equivFun.{u2, u} e a) (equivFun.{u2, u} e b) p q))
+        (equivRet.{u2, u} e b))
+
+  def equiv_directed_set (D : DirectedSet.{u2, v, w} (equiv_rel.{u, v, w, u2} X e)) :
+      DirectedSet.{u, v, w} X.dcpo_rel :=
+    @DirectedSet_mk.{u, v, w} X.dcpo_carrier X.dcpo_rel
+      D.ds_index
+      (fun i => equivFun.{u2, u} e (D.ds_map i))
+      (@is_directed_comp.{u2, v, u, v, w} Y X.dcpo_carrier (equiv_rel.{u, v, w, u2} X e) X.dcpo_rel
+        (equivFun.{u2, u} e) (fun _ _ p => p) D.ds_index D.ds_map D.ds_is_directed)
+
+  def equiv_dcpo_lub (D : DirectedSet.{u2, v, w} (equiv_rel.{u, v, w, u2} X e)) :
+      Lub.{u2, v, w} (equiv_rel.{u, v, w, u2} X e) D.ds_map :=
+    let eD := equiv_directed_set.{u, v, w, u2} X e D in
+    @Lub_mk.{u2, v, w} Y (equiv_rel.{u, v, w, u2} X e) D.ds_index D.ds_map
+      (equivInv.{u2, u} e (dcpo_lub.{u, v, w} eD))
+      (fun i =>
+         transport.{u, v} (fun z => X.dcpo_rel (equivFun.{u2, u} e (D.ds_map i)) z)
+           (sym.{u} (equivSec.{u2, u} e (dcpo_lub.{u, v, w} eD)))
+           (le_dcpo_lub.{u, v, w} eD i),
+       fun y Hy =>
+         transport.{u, v} (fun z => X.dcpo_rel z (equivFun.{u2, u} e y))
+           (sym.{u} (equivSec.{u2, u} e (dcpo_lub.{u, v, w} eD)))
+           (dcpo_lub_le.{u, v, w} eD Hy))
+
+  def is_dcpo_equiv : is_dcpo.{u2, v, w} (equiv_rel.{u, v, w, u2} X e) :=
+    fun I D HD =>
+      equiv_dcpo_lub.{u, v, w, u2} X e
+        (@DirectedSet_mk.{u2, v, w} Y (equiv_rel.{u, v, w, u2} X e) I D HD)
+
+  def equiv_dcpo : DCPO.{u2, v, w} :=
+    make_dcpo.{u2, v, w} Y (equiv_rel.{u, v, w, u2} X e)
+      (preorder_equiv_rel.{u, v, w, u2} X e)
+      (antisymm_equiv_rel.{u, v, w, u2} X e)
+      (ishprop_equiv_rel.{u, v, w, u2} X e)
+      (is_dcpo_equiv.{u, v, w, u2} X e)
+
+  theorem equiv_dcpo_lub_eq (D : DirectedSet.{u2, v, w} (equiv_dcpo.{u, v, w, u2} X e).dcpo_rel) :
+      equivFun.{u2, u} e (@dcpo_lub.{u2, v, w} (equiv_dcpo.{u, v, w, u2} X e) D) =
+      dcpo_lub.{u, v, w} (equiv_directed_set.{u, v, w, u2} X e D) :=
+    equivSec.{u2, u} e (dcpo_lub.{u, v, w} (equiv_directed_set.{u, v, w, u2} X e D))
+end EquivDCPO
