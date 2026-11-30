@@ -1,0 +1,203 @@
+-- Ported from Quince: theories/Hierarchy/ApartRing.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Classes.theory.apartness and Classes.theory.fields, and UniMath Algebra.Apartness and Algebra.ConstructiveStructures, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause / UniMath MIT-style; notices in lib/licenses/Coq-HoTT.md and lib/licenses/UniMath.md)
+--
+-- Apartness rings (`IsApartRing`): rings with a strongly extensional apartness relation,
+-- translation/negation/difference invariance, products apart from zero, and decidable-paths
+-- apartness rings, plus the `Bool` example.
+--
+-- `Funext` is dropped (proved in Feijoa); `merely` is `Trunc`; `Defined` is `def`, `Qed` is `theorem`.
+
+module Hierarchy.ApartRing
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+
+-- ============================================================================
+-- 1. Apartness rings
+-- ============================================================================
+
+structure IsApartRing.{u, v} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, v} A) : U (max u v) where
+  apartring_ring : IsRing.{u} plus mult z o neg;
+  apartring_apart : IsApart.{u, v} apRel;
+  apartring_plus_ext :
+    Pi (x1 y1 x2 y2 : A) -> apRel (plus x1 y1) (plus x2 y2) ->
+      Trunc (Sum (apRel x1 x2) (apRel y1 y2));
+  apartring_mult_ext :
+    Pi (x1 y1 x2 y2 : A) -> apRel (mult x1 y1) (mult x2 y2) ->
+      Trunc (Sum (apRel x1 x2) (apRel y1 y2))
+end
+
+theorem ishprop_isapartring.{u, v} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, v} A) :
+    isProp.{max u v} (IsApartRing.{u, v} plus mult z o neg apRel) :=
+  fun p q =>
+    <i> IsApartRing_mk
+      ((ishprop_isring.{u} plus mult z o neg p.apartring_ring q.apartring_ring) @ i)
+      ((ishprop_isapart.{u, v} apRel p.apartring_apart q.apartring_apart) @ i)
+      (fun x1 y1 x2 y2 a =>
+        (isPropTrunc.{v} (p.apartring_plus_ext x1 y1 x2 y2 a) (q.apartring_plus_ext x1 y1 x2 y2 a)) @ i)
+      (fun x1 y1 x2 y2 a =>
+        (isPropTrunc.{v} (p.apartring_mult_ext x1 y1 x2 y2 a) (q.apartring_mult_ext x1 y1 x2 y2 a)) @ i)
+
+section ApartRingLemmas
+  universe u v
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, v} A}
+    (AR : IsApartRing.{u, v} plus mult z o neg apRel)
+  include AR
+
+  -- ==========================================================================
+  -- 2. Translation, negation and differences
+  -- ==========================================================================
+
+  theorem apart_plus_cancel_r (x y z0 : A) (a : apRel (plus x z0) (plus y z0)) : apRel x y :=
+    @truncRecProp.{v, v} (Sum (apRel x y) (apRel z0 z0)) (apRel x y)
+      (AR.apartring_apart.apart_mere x y)
+      (fun s =>
+        match s with
+        | inl b => b
+        | inr b => emptyRec _ (AR.apartring_apart.apart_irreflexive z0 b)
+        end)
+      (AR.apartring_plus_ext x z0 y z0 a)
+
+  theorem apart_plus_cancel_l (x y z0 : A) (a : apRel (plus z0 x) (plus z0 y)) : apRel x y :=
+    @truncRecProp.{v, v} (Sum (apRel z0 z0) (apRel x y)) (apRel x y)
+      (AR.apartring_apart.apart_mere x y)
+      (fun s =>
+        match s with
+        | inl b => emptyRec _ (AR.apartring_apart.apart_irreflexive z0 b)
+        | inr b => b
+        end)
+      (AR.apartring_plus_ext z0 x z0 y a)
+
+  theorem apart_plus_r (x y z0 : A) (a : apRel x y) : apRel (plus x z0) (plus y z0) :=
+    apart_plus_cancel_r.{u, v} AR (plus x z0) (plus y z0) (neg z0)
+      (transport.{u, v} (fun w => apRel w (plus (plus y z0) (neg z0)))
+        (sym.{u} (group_op_inv_cancel_r.{u} AR.apartring_ring.ring_plus_group.toIsGroup x z0))
+        (transport.{u, v} (fun w => apRel x w)
+          (sym.{u} (group_op_inv_cancel_r.{u} AR.apartring_ring.ring_plus_group.toIsGroup y z0)) a))
+
+  theorem apart_plus_l (x y z0 : A) (a : apRel x y) : apRel (plus z0 x) (plus z0 y) :=
+    transport.{u, v} (fun w => apRel w (plus z0 y))
+      (AR.apartring_ring.ring_plus_group.abgroup_comm x z0)
+      (transport.{u, v} (fun w => apRel (plus x z0) w)
+        (AR.apartring_ring.ring_plus_group.abgroup_comm y z0)
+        (apart_plus_r.{u, v} AR x y z0 a))
+
+  theorem apart_neg (x y : A) (a : apRel x y) : apRel (neg x) (neg y) :=
+    (fun (G : IsAbGroup.{u} plus z neg) =>
+      AR.apartring_apart.apart_symmetric (neg y) (neg x)
+        (transport.{u, v} (fun w => apRel w (neg x))
+          (trans.{u}
+            (trans.{u} (G.sg_assoc x (neg x) (neg y))
+              (ap.{u, u} (fun w => plus w (neg y)) (G.group_inv_r x)))
+            (G.monoid_unit_l (neg y)))
+          (transport.{u, v} (fun w => apRel (plus x (plus (neg x) (neg y))) w)
+            (trans.{u} (ap.{u, u} (plus y) (G.abgroup_comm (neg x) (neg y)))
+              (trans.{u} (G.sg_assoc y (neg y) (neg x))
+                (trans.{u} (ap.{u, u} (fun w => plus w (neg x)) (G.group_inv_r y))
+                  (G.monoid_unit_l (neg x)))))
+            (apart_plus_r.{u, v} AR x y (plus (neg x) (neg y)) a))))
+      AR.apartring_ring.ring_plus_group
+
+  theorem apart_neg_cancel (x y : A) (a : apRel (neg x) (neg y)) : apRel x y :=
+    transport.{u, v} (fun w => apRel w y)
+      (ring_neg_neg.{u} AR.apartring_ring x)
+      (transport.{u, v} (fun w => apRel (neg (neg x)) w)
+        (ring_neg_neg.{u} AR.apartring_ring y)
+        (apart_neg.{u, v} AR (neg x) (neg y) a))
+
+  theorem apart_minus_zero (x y : A) :
+      Sigma (_ : apRel x y -> apRel (plus x (neg y)) z) *
+      (apRel (plus x (neg y)) z -> apRel x y) :=
+    (fun a =>
+       transport.{u, v} (fun w => apRel (plus x (neg y)) w)
+         (AR.apartring_ring.ring_plus_group.group_inv_r y)
+         (apart_plus_r.{u, v} AR x y (neg y) a),
+     fun a =>
+       apart_plus_cancel_r.{u, v} AR x y (neg y)
+         (transport.{u, v} (fun w => apRel (plus x (neg y)) w)
+           (sym.{u} (AR.apartring_ring.ring_plus_group.group_inv_r y)) a))
+
+  -- ==========================================================================
+  -- 3. Products apart from zero
+  -- ==========================================================================
+
+  theorem apart_mult_cancel_r (x y z0 : A) (a : apRel (mult x z0) (mult y z0)) : apRel x y :=
+    @truncRecProp.{v, v} (Sum (apRel x y) (apRel z0 z0)) (apRel x y)
+      (AR.apartring_apart.apart_mere x y)
+      (fun s =>
+        match s with
+        | inl b => b
+        | inr b => emptyRec _ (AR.apartring_apart.apart_irreflexive z0 b)
+        end)
+      (AR.apartring_mult_ext x z0 y z0 a)
+
+  theorem apart_mult_cancel_l (x y z0 : A) (a : apRel (mult z0 x) (mult z0 y)) : apRel x y :=
+    @truncRecProp.{v, v} (Sum (apRel z0 z0) (apRel x y)) (apRel x y)
+      (AR.apartring_apart.apart_mere x y)
+      (fun s =>
+        match s with
+        | inl b => emptyRec _ (AR.apartring_apart.apart_irreflexive z0 b)
+        | inr b => b
+        end)
+      (AR.apartring_mult_ext z0 x z0 y a)
+
+  theorem mult_apart_zero_l (x y : A) (a : apRel (mult x y) z) : apRel x z :=
+    apart_mult_cancel_r.{u, v} AR x z y
+      (transport.{u, v} (fun w => apRel (mult x y) w)
+        (sym.{u} (ring_mult_0_l.{u} AR.apartring_ring y)) a)
+
+  theorem mult_apart_zero_r (x y : A) (a : apRel (mult x y) z) : apRel y z :=
+    apart_mult_cancel_l.{u, v} AR y z x
+      (transport.{u, v} (fun w => apRel (mult x y) w)
+        (sym.{u} (ring_mult_0_r.{u} AR.apartring_ring x)) a)
+end ApartRingLemmas
+
+-- ============================================================================
+-- 4. Decidable paths give an apartness ring
+-- ============================================================================
+
+section DecidableApartRing
+  universe u
+  variable {A : U u} (decA : DecidablePaths.{u} A)
+  include decA
+
+  theorem decidable_ext (f : A -> A -> A) (x1 y1 x2 y2 : A)
+      (ne : f x1 y1 = f x2 y2 -> Empty) :
+      Trunc (Sum (Path A x1 x2 -> Empty) (Path A y1 y2 -> Empty)) :=
+    match decA x1 x2 with
+    | inl ex =>
+        match decA y1 y2 with
+        | inl ey => emptyRec _ (ne (ap011.{u, u, u} f ex ey))
+        | inr ny => inTrunc (inr ny)
+        end
+    | inr nx => inTrunc (inl nx)
+    end
+
+  def isapartring_decidable {plus : Plus.{u} A} {mult : Mult.{u} A}
+      {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
+      (R : IsRing.{u} plus mult z o neg) :
+      IsApartRing.{u, u} plus mult z o neg (@apart_decidable.{u} A) :=
+    @IsApartRing_mk.{u, u} A plus mult z o neg (@apart_decidable.{u} A)
+      R
+      (isapart_decidable.{u} decA)
+      (decidable_ext.{u} decA plus)
+      (decidable_ext.{u} decA mult)
+end DecidableApartRing
+
+theorem isapartring_bool :
+    IsApartRing.{0, 0} plus_bool_xor mult_bool_and_prime zero_bool one_bool neg_bool
+      (@apart_decidable.{0} Bool) :=
+  isapartring_decidable.{0} bool_dec_paths iscommutativering_bool.toIsRing
