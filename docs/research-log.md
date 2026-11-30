@@ -28,12 +28,6 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
-### 2026-11-29 — Phase 11.6: Zero-Dependency VS Code & Neovim Editor Packaging (`editors/`)
-
-- **VS Code (`editors/vscode/`):** Added a self-contained zero-dependency extension (`package.json`, `language-configuration.json`, `syntaxes/feijoa.tmLanguage.json` covering all `F1`–`F6b` + `V2` keywords/contextual imports/holes, and `extension.js` speaking stdio `Content-Length` JSON-RPC 2.0 / LSP 3.17 directly to `feijoa lsp` with diagnostics, hover, go-to-definition, completion, document symbols, and `Feijoa: Show Open Goals` via `feijoa/goals`).
-- **Neovim (`editors/nvim/feijoa.lua`):** Added a drop-in Neovim `0.10+` module registering `.fj` filetype detection, per-workspace `vim.lsp.start` root discovery (`.lake/build/bin/feijoa` or `PATH` + `--root lib`), and `:FeijoaGoals` scratch-buffer goal inspection.
-- **Verification:** Gate `[7/7]` (`scripts/verify.sh`) now validates all `editors/**/*.json` manifests, compiles every TextMate regex in `feijoa.tmLanguage.json`, and checks `editors/vscode/extension.js` via `node --check`; also aligned default `--fuel` docs (`1024`) across `editors/` and `docs/design/step-budget.md`.
-
 ### 2026-11-29 — Phase 11.5: Module Provenance (`sources`), Compatibility Policy & Kernel Step-Budget Design Note
 
 - **Module provenance (`Feijoa/CLI/Diagnostics.lean`, `Main.lean`):** `feijoa check --json` now emits an additive `"sources"` object mapping every module in `"modules"` (in topological order) to its canonical `realPath` loaded via `loadTransitiveImportsIO` (recovered via proved `uriToFilePath_filePathToUri`), consistent across default `V2`, `--v1-strict`, `--goals` (no open goals), and `--cache-dir` / `--strict-cache` runs, with zero TCB or axiom changes.

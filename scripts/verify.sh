@@ -701,30 +701,6 @@ print(f"    OK: Audited {len(md_files)} Markdown files (0 dead links, 0 broken a
 PY
 PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py scripts/verify_lib.py
 echo "    OK: Python scripts syntax-checked (tools/*.py, scripts/verify_lib.py)"
-python3 - <<'PY'
-import json, pathlib, re, shutil, subprocess, sys
-
-ed = pathlib.Path("editors")
-json_files = sorted(ed.rglob("*.json")) if ed.is_dir() else []
-assert json_files, "expected editors/**/*.json"
-for jf in json_files:
-    data = json.loads(jf.read_text(encoding="utf-8"))
-    if jf.name.endswith(".tmLanguage.json"):
-        def check_patterns(obj):
-            if isinstance(obj, dict):
-                if "match" in obj:
-                    re.compile(obj["match"])
-                for v in obj.values():
-                    check_patterns(v)
-            elif isinstance(obj, list):
-                for v in obj:
-                    check_patterns(v)
-        check_patterns(data)
-if shutil.which("node"):
-    for jsf in sorted(ed.rglob("*.js")):
-        subprocess.run(["node", "--check", str(jsf)], check=True)
-print(f"    OK: Editor packages validated ({len(json_files)} JSON/grammar files, VS Code JS syntax)")
-PY
 # The library gate (scripts/verify_lib.py via scripts/verify-lib.sh) checks lib/ separately; its
 # self-test runs here so the gate keeps failing for the right reasons as the front end changes (M12.1).
 bash scripts/verify-lib.sh --self-test
