@@ -184,6 +184,7 @@ def run_gate(
     feijoa_bin: pathlib.Path,
     budget: float = 600.0,
     bench: bool = False,
+    bench_modules: Optional[Sequence[str]] = None,
     include_deferred: bool = False,
     capmap: pathlib.Path = REPO_ROOT / "docs" / "capability-map.md",
     update_statements: bool = False,
@@ -390,6 +391,13 @@ def run_gate(
                 best_mod = min(check_ms, again) if check_ms is not None else again
                 return max(0.0, best_mod - stub_ms)
 
+            bench_set: Optional[set[str]] = set(bench_modules) if bench_modules else None
+            if bench_set is not None:
+                bench = True
+                unknown_bench = sorted(bench_set - set(checked))
+                if unknown_bench:
+                    err("BENCH", f"--bench-module named unknown or deferred module(s): {', '.join(unknown_bench)}")
+
             # [3] Default pipeline + V1 emission: try a single graph pass via `--emit-v1-dir`
             # (linear in library size, Issue #52), falling back to per-module runs only when the
             # batch run fails so every failing module keeps exact attribution.
@@ -424,7 +432,8 @@ def run_gate(
                                     err("ASSUMPTIONS", f"{name}: declarations with assumptions: {', '.join(bad)}")
                                 out = mirror / f.relative_to(lib)
                                 emitted_texts[name] = out.read_text(encoding="utf-8")
-                                ms = (own_ms(f, imps) if own else 0.0) if bench else None
+                                want_bench = bench and (bench_set is None or name in bench_set)
+                                ms = (own_ms(f, imps) if own else 0.0) if want_bench else None
                                 stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
                             extra_bad = [
                                 d["name"] for d in batch_rep.get("declarations", [])
@@ -461,7 +470,8 @@ def run_gate(
                     out.parent.mkdir(parents=True, exist_ok=True)
                     out.write_text(e.stdout, encoding="utf-8")
                     emitted_texts[name] = e.stdout
-                    ms = (own_ms(f, imps, dt * 1000) if own else 0.0) if bench else None
+                    want_bench = bench and (bench_set is None or name in bench_set)
+                    ms = (own_ms(f, imps, dt * 1000) if own else 0.0) if want_bench else None
                     stats.append((name, code_lines(src), len(own), None if ms is None else (ms / len(own) if own else 0.0)))
 
             # If --update-statements was requested, write fresh snapshots now before checking them.
@@ -643,7 +653,12 @@ def run_gate(
     if stats:
         print("    module | Feijoa lines | declarations" + (" | check ms/decl (best of three)" if bench else ""))
         for name, lines_n, decls_n, ms in stats:
-            timing = (" | " + (f"{ms:.1f}" if ms is not None else "n/a (a timing run ran out of time)")) if bench else ""
+            if not bench:
+                timing = ""
+            elif bench_set is not None and name not in bench_set:
+                timing = " | -"
+            else:
+                timing = " | " + (f"{ms:.1f}" if ms is not None else "n/a (a timing run ran out of time)")
             print(f"    {name} | {lines_n} | {decls_n}{timing}")
     if errors:
         print("LIBRARY GATE FAILED:", file=sys.stderr)
@@ -776,6 +791,7 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
             bin_override: Optional[pathlib.Path] = None,
             budget: Optional[float] = None,
             bench: bool = False,
+            bench_modules: Optional[Sequence[str]] = None,
             include_deferred: bool = False,
             capmap: Optional[pathlib.Path] = None,
             update_statements: bool = False,
@@ -786,6 +802,9 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
             cmd = [sys.executable, str(script_path)]
             if bench:
                 cmd.append("--bench")
+            if bench_modules:
+                for bm in bench_modules:
+                    cmd += ["--bench-module", bm]
             if include_deferred:
                 cmd.append("--include-deferred")
             if update_statements:
@@ -1090,6 +1109,13 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         expect_pass(d, "--update-statements refreshes snapshot after intentional statement change", update_statements=True)
         expect_pass(d, "refreshed snapshot passes normal gate")
 
+        # --bench-module measures only the requested module(s) and rejects unknown module names
+        d = mk()
+        bm_out = expect_pass(d, "--bench-module measures only selected module", bench_modules=["Pilot.Double"])
+        assert "Pilot.Double | 7 | 2 | " in bm_out and "Pilot.Double | 7 | 2 | -" not in bm_out, bm_out
+        assert "Pilot.Own | 3 | 1 | -" in bm_out, bm_out
+        expect_fail(d, "BENCH", "--bench-module rejects unknown module", needle="Pilot.NoSuch", bench_modules=["Pilot.NoSuch"])
+
     print(f"    OK: library gate self-test ({runs} runs, each failure checked for its reason)")
     return 0
 
@@ -1101,6 +1127,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("lib_dir", nargs="?", default=None, help="Library directory to check (default: <repo>/lib)")
     p.add_argument("--bench", action="store_true", help="Also measure check time per declaration (best of three minus stub)")
+    p.add_argument("--bench-module", action="append", default=None, metavar="MOD",
+                   help="Measure check time per declaration only for MOD (repeatable; implies --bench)")
     p.add_argument("--include-deferred", action="store_true", help="Also check modules marked deferred in LEDGER.md")
     p.add_argument("--update-statements", action="store_true", help="Regenerate lib/statements/*.fj from --emit-v1 and verify them")
     p.add_argument("--self-test", action="store_true", help="Run reason-checked positive/negative controls on fixtures")
@@ -1127,7 +1155,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     lib_dir = resolve_caller_path(args.lib_dir, caller_cwd) if args.lib_dir else (REPO_ROOT / "lib")
     budget = args.budget if args.budget is not None else float(os.environ.get("FEIJOA_LIB_BUDGET_S", "600"))
-    bench = args.bench or os.environ.get("FEIJOA_LIB_BENCH") == "1"
+    bench = args.bench or bool(args.bench_module) or os.environ.get("FEIJOA_LIB_BENCH") == "1"
     include_deferred = args.include_deferred or os.environ.get("FEIJOA_LIB_INCLUDE_DEFERRED") == "1"
     capmap_raw = args.capmap if args.capmap is not None else os.environ.get("FEIJOA_CAPABILITY_MAP")
     capmap = resolve_caller_path(capmap_raw, caller_cwd) if capmap_raw else (REPO_ROOT / "docs" / "capability-map.md")
@@ -1137,6 +1165,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         feijoa_bin=feijoa_bin,
         budget=budget,
         bench=bench,
+        bench_modules=args.bench_module,
         include_deferred=include_deferred,
         capmap=capmap,
         update_statements=args.update_statements,
