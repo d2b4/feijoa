@@ -1,0 +1,204 @@
+-- Ported from Quince: theories/Numbers/RationalsRing.v at b351c18
+-- Upstream source: Coq-HoTT HoTT.Classes.implementations.field_of_fractions (module Frac ring laws, FracField `F_ring`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The rationals as a commutative ring: the ring laws of `Q` by quotient induction, each
+-- reduced to an integer ring identity, and the instances `isabgroup_plus_Q`,
+-- `iscommutativemonoid_mult_Q`, and `iscommutativering_Q` on the hierarchy.
+
+module Numbers.RationalsRing
+
+import Foundations.Prelude
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Numbers.Int
+import Numbers.Rationals
+
+-- ============================================================================
+-- 1. The additive laws
+-- ============================================================================
+
+theorem Q_plus_assoc (x y z : Q) : plus_Q x (plus_Q y z) = plus_Q (plus_Q x y) z :=
+  Quotient_ind3_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 z0 => plus_Q x0 (plus_Q y0 z0) = plus_Q (plus_Q x0 y0) z0)
+    (fun x0 y0 z0 => ishset_Q (plus_Q x0 (plus_Q y0 z0)) (plus_Q (plus_Q x0 y0) z0))
+    (fun (q r s : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_plus q (frac_plus r s)) (frac_plus (frac_plus q r) s)
+        ((fun (a b c d e f : Int) =>
+            ap011.{0, 0, 0} mult_int
+              (trans
+                (ap011.{0, 0, 0} plus_int
+                  (int_mul_assoc a d f)
+                  (trans (int_dist_r (mult_int c f) (mult_int e d) b)
+                    (ap011.{0, 0, 0} plus_int
+                      (trans (sym (int_mul_assoc c f b))
+                        (trans (ap (fun (w : Int) => mult_int c w) (int_mul_comm f b))
+                          (int_mul_assoc c b f)))
+                      (trans (sym (int_mul_assoc e d b))
+                        (ap (fun (w : Int) => mult_int e w) (int_mul_comm d b))))))
+                (trans (int_add_assoc (mult_int (mult_int a d) f) (mult_int (mult_int c b) f) (mult_int e (mult_int b d)))
+                  (ap (fun (w : Int) => plus_int w (mult_int e (mult_int b d)))
+                    (sym (int_dist_r (mult_int a d) (mult_int c b) f)))))
+              (sym (int_mul_assoc b d f)))
+          q.frac_num q.frac_den r.frac_num r.frac_den s.frac_num s.frac_den))
+    x y z
+
+theorem Q_plus_comm (x y : Q) : plus_Q x y = plus_Q y x :=
+  Quotient_ind2_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 => plus_Q x0 y0 = plus_Q y0 x0)
+    (fun x0 y0 => ishset_Q (plus_Q x0 y0) (plus_Q y0 x0))
+    (fun (q r : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_plus q r) (frac_plus r q)
+        (ap011.{0, 0, 0} mult_int
+          (int_add_comm (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den))
+          (int_mul_comm r.frac_den q.frac_den)))
+    x y
+
+theorem Q_plus_0_l (x : Q) : plus_Q zero_Q x = x :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => plus_Q zero_Q x0 = x0)
+    (fun x0 => ishset_Q (plus_Q zero_Q x0) x0)
+    (fun (q : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_plus frac_zero q) q
+        (ap011.{0, 0, 0} mult_int
+          (trans (ap (fun (w : Int) => plus_int (mult_int zero_int q.frac_den) w) (int_mul_1_r q.frac_num))
+            (int_add_0_l q.frac_num))
+          (sym (int_mul_1_l q.frac_den))))
+    x
+
+theorem Q_plus_0_r (x : Q) : plus_Q x zero_Q = x :=
+  trans (Q_plus_comm x zero_Q) (Q_plus_0_l x)
+
+theorem Q_plus_neg_l (x : Q) : plus_Q (neg_Q x) x = zero_Q :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => plus_Q (neg_Q x0) x0 = zero_Q)
+    (fun x0 => ishset_Q (plus_Q (neg_Q x0) x0) zero_Q)
+    (fun (q : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_plus (frac_neg q) q) frac_zero
+        (trans (int_mul_1_r (plus_int (mult_int (neg_int q.frac_num) q.frac_den) (mult_int q.frac_num q.frac_den)))
+          (trans (sym (int_dist_r (neg_int q.frac_num) q.frac_num q.frac_den))
+            (trans (ap (fun (w : Int) => mult_int w q.frac_den) (int_add_neg_l q.frac_num))
+              (int_mul_0_l q.frac_den)))))
+    x
+
+theorem Q_plus_neg_r (x : Q) : plus_Q x (neg_Q x) = zero_Q :=
+  trans (Q_plus_comm x (neg_Q x)) (Q_plus_neg_l x)
+
+-- ============================================================================
+-- 2. The multiplicative and distributive laws
+-- ============================================================================
+
+theorem Q_mult_assoc (x y z : Q) : mult_Q x (mult_Q y z) = mult_Q (mult_Q x y) z :=
+  Quotient_ind3_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 z0 => mult_Q x0 (mult_Q y0 z0) = mult_Q (mult_Q x0 y0) z0)
+    (fun x0 y0 z0 => ishset_Q (mult_Q x0 (mult_Q y0 z0)) (mult_Q (mult_Q x0 y0) z0))
+    (fun (q r s : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_mult q (frac_mult r s)) (frac_mult (frac_mult q r) s)
+        (ap011.{0, 0, 0} mult_int
+          (int_mul_assoc q.frac_num r.frac_num s.frac_num)
+          (sym (int_mul_assoc q.frac_den r.frac_den s.frac_den))))
+    x y z
+
+theorem Q_mult_comm (x y : Q) : mult_Q x y = mult_Q y x :=
+  Quotient_ind2_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 => mult_Q x0 y0 = mult_Q y0 x0)
+    (fun x0 y0 => ishset_Q (mult_Q x0 y0) (mult_Q y0 x0))
+    (fun (q r : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_mult q r) (frac_mult r q)
+        (ap011.{0, 0, 0} mult_int
+          (int_mul_comm q.frac_num r.frac_num)
+          (int_mul_comm r.frac_den q.frac_den)))
+    x y
+
+theorem Q_mult_1_l (x : Q) : mult_Q one_Q x = x :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => mult_Q one_Q x0 = x0)
+    (fun x0 => ishset_Q (mult_Q one_Q x0) x0)
+    (fun (q : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_mult frac_one q) q
+        (ap011.{0, 0, 0} mult_int (int_mul_1_l q.frac_num) (sym (int_mul_1_l q.frac_den))))
+    x
+
+theorem Q_mult_1_r (x : Q) : mult_Q x one_Q = x :=
+  trans (Q_mult_comm x one_Q) (Q_mult_1_l x)
+
+theorem Q_distr_l (x y z : Q) : mult_Q x (plus_Q y z) = plus_Q (mult_Q x y) (mult_Q x z) :=
+  Quotient_ind3_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 z0 => mult_Q x0 (plus_Q y0 z0) = plus_Q (mult_Q x0 y0) (mult_Q x0 z0))
+    (fun x0 y0 z0 => ishset_Q (mult_Q x0 (plus_Q y0 z0)) (plus_Q (mult_Q x0 y0) (mult_Q x0 z0)))
+    (fun (q r s : Frac) =>
+      @qglue.{0, 0} Frac frac_eq (frac_mult q (frac_plus r s)) (frac_plus (frac_mult q r) (frac_mult q s))
+        ((fun (a b c d e f : Int) =>
+            trans
+              (ap (fun (w : Int) => mult_int (mult_int a (plus_int (mult_int c f) (mult_int e d))) w)
+                (trans (int_mul_swap4 b d b f)
+                  (sym (int_mul_assoc b b (mult_int d f)))))
+              (trans (int_mul_assoc (mult_int a (plus_int (mult_int c f) (mult_int e d))) b (mult_int b (mult_int d f)))
+                (trans
+                  (ap (fun (w : Int) => mult_int w (mult_int b (mult_int d f)))
+                    (int_mul_comm (mult_int a (plus_int (mult_int c f) (mult_int e d))) b))
+                  (ap (fun (w : Int) => mult_int w (mult_int b (mult_int d f)))
+                    (sym
+                      (trans
+                        (ap011.{0, 0, 0} plus_int
+                          (trans (int_mul_swap4 a c b f)
+                            (trans (ap (fun (w : Int) => mult_int w (mult_int c f)) (int_mul_comm a b))
+                              (sym (int_mul_assoc b a (mult_int c f)))))
+                          (trans (int_mul_swap4 a e b d)
+                            (trans (ap (fun (w : Int) => mult_int w (mult_int e d)) (int_mul_comm a b))
+                              (sym (int_mul_assoc b a (mult_int e d))))))
+                        (trans (sym (int_dist_l b (mult_int a (mult_int c f)) (mult_int a (mult_int e d))))
+                          (ap (fun (w : Int) => mult_int b w) (sym (int_dist_l a (mult_int c f) (mult_int e d)))))))))))
+          q.frac_num q.frac_den r.frac_num r.frac_den s.frac_num s.frac_den))
+    x y z
+
+theorem Q_distr_r (x y z : Q) : mult_Q (plus_Q x y) z = plus_Q (mult_Q x z) (mult_Q y z) :=
+  trans (Q_mult_comm (plus_Q x y) z)
+    (trans (Q_distr_l z x y)
+      (ap011.{0, 0, 0} plus_Q (Q_mult_comm z x) (Q_mult_comm z y)))
+
+-- ============================================================================
+-- 3. The instances and examples
+-- ============================================================================
+
+def isabgroup_plus_Q : IsAbGroup.{0} plus_Q zero_Q neg_Q :=
+  @IsAbGroup_mk.{0} Q plus_Q zero_Q neg_Q
+    (@IsGroup_mk.{0} Q plus_Q zero_Q neg_Q
+      (@IsMonoid_mk.{0} Q plus_Q zero_Q
+        (@IsSemiGroup_mk.{0} Q plus_Q ishset_Q Q_plus_assoc)
+        Q_plus_0_l
+        Q_plus_0_r)
+      Q_plus_neg_l
+      Q_plus_neg_r)
+    Q_plus_comm
+
+def iscommutativemonoid_mult_Q : IsCommutativeMonoid.{0} mult_Q one_Q :=
+  @IsCommutativeMonoid_mk.{0} Q mult_Q one_Q
+    (@IsMonoid_mk.{0} Q mult_Q one_Q
+      (@IsSemiGroup_mk.{0} Q mult_Q ishset_Q Q_mult_assoc)
+      Q_mult_1_l
+      Q_mult_1_r)
+    Q_mult_comm
+
+def iscommutativering_Q :
+    IsCommutativeRing.{0} plus_Q mult_Q zero_Q one_Q neg_Q :=
+  @IsCommutativeRing_mk.{0} Q plus_Q mult_Q zero_Q one_Q neg_Q
+    (@IsRing_mk.{0} Q plus_Q mult_Q zero_Q one_Q neg_Q
+      isabgroup_plus_Q
+      iscommutativemonoid_mult_Q.toIsMonoid
+      Q_distr_l
+      Q_distr_r)
+    Q_mult_comm
+
+-- The ring lemmas of the hierarchy apply to `Q`.
+theorem Q_mult_0_l (x : Q) : mult_Q zero_Q x = zero_Q :=
+  ring_mult_0_l.{0} iscommutativering_Q.toIsRing x
+
+theorem Q_neg_mult (x y : Q) : mult_Q (neg_Q x) y = neg_Q (mult_Q x y) :=
+  ring_neg_mult_l.{0} iscommutativering_Q.toIsRing x y
+
+theorem Q_half_minus_half :
+    plus_Q (frac (int_of_nat 1) (int_of_nat 2) tt) (neg_Q (frac (int_of_nat 1) (int_of_nat 2) tt)) = zero_Q :=
+  Q_plus_neg_r (frac (int_of_nat 1) (int_of_nat 2) tt)
