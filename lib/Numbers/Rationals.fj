@@ -1,0 +1,220 @@
+-- Ported from Quince: theories/Numbers/Rationals.v at b351c18
+-- Upstream source: Coq-HoTT HoTT.Classes.implementations.field_of_fractions (module Frac), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The rationals as a set quotient: fractions with a positive denominator, their equivalence by
+-- cross-multiplication, `Q` as the `F6a` set quotient of fractions by it, and the field
+-- operations other than the inverse descended to `Q` by `Quotient_rec2` and `Quotient_rec`.
+-- Because Feijoa has no ring tactic yet (`cring_paths`), the integer ring identities in the
+-- respect and transitivity proofs are written directly from `Foundations.Integers`.
+
+module Numbers.Rationals
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Numbers.Int
+
+-- ============================================================================
+-- 1. Fractions
+-- ============================================================================
+
+structure Frac : U 0 where
+  frac_num : Int;
+  frac_den : Int;
+  frac_den_pos : int_pos frac_den
+end
+
+def issig_frac :
+    Equiv.{0, 0} (Sigma (n : Int) * (Sigma (d : Int) * int_pos d)) Frac :=
+  qinvToEquiv.{0, 0}
+    (fun (p : Sigma (n : Int) * (Sigma (d : Int) * int_pos d)) => Frac_mk (fst p) (fst (snd p)) (snd (snd p)))
+    (fun (q : Frac) => (q.frac_num, (q.frac_den, q.frac_den_pos)))
+    (fun q => <i> q)
+    (fun p => <i> p)
+
+theorem ishset_frac : isSet.{0} Frac :=
+  equivIsSet.{0, 0} issig_frac
+    (isSetProd.{0, 0} isSetInt (@isSetSigmaProp.{0, 0} Int int_pos isSetInt ishprop_int_pos))
+
+def frac_den_ne_zero (q : Frac) : q.frac_den = zero_int -> Empty :=
+  int_pos_ne_zero q.frac_den q.frac_den_pos
+
+-- ============================================================================
+-- 2. The equivalence
+-- ============================================================================
+
+def frac_eq (q r : Frac) : U 0 :=
+  mult_int q.frac_num r.frac_den = mult_int r.frac_num q.frac_den
+
+-- Two integers are equal when their difference is a multiple of a difference known to vanish.
+theorem int_eq_of_diff (l r a b c : Int) (e : a = b)
+    (h : plus_int l (neg_int r) = mult_int c (plus_int a (neg_int b))) : l = r :=
+  group_eq_of_op_inv.{0} isabgroup_plus_int.toIsGroup l r
+    (trans h
+      (trans (ap (fun (w : Int) => mult_int c (plus_int w (neg_int b))) e)
+        (trans (ap (fun (w : Int) => mult_int c w) (int_add_neg_r b))
+          (int_mul_0_r c))))
+
+def isequivrel_frac_eq : IsEquivRel.{0, 0} frac_eq :=
+  @IsEquivRel_mk.{0, 0} Frac frac_eq
+    (fun q r => isSetInt (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den))
+    (fun q => <i> mult_int q.frac_num q.frac_den)
+    (fun q r e => sym e)
+    (fun q r s e e1 =>
+      intdom_mult_cancel_l.{0} isintegraldomain_int
+        r.frac_den (mult_int q.frac_num s.frac_den) (mult_int s.frac_num q.frac_den)
+        (frac_den_ne_zero r)
+        (trans (int_mul_assoc r.frac_den q.frac_num s.frac_den)
+          (trans (ap (fun (w : Int) => mult_int w s.frac_den) (int_mul_comm r.frac_den q.frac_num))
+            (trans (ap (fun (w : Int) => mult_int w s.frac_den) e)
+              (trans (ap (fun (w : Int) => mult_int w s.frac_den) (int_mul_comm r.frac_num q.frac_den))
+                (trans (sym (int_mul_assoc q.frac_den r.frac_num s.frac_den))
+                  (trans (ap (fun (w : Int) => mult_int q.frac_den w) e1)
+                    (trans (int_mul_assoc q.frac_den s.frac_num r.frac_den)
+                      (trans (int_mul_comm (mult_int q.frac_den s.frac_num) r.frac_den)
+                        (ap (fun (w : Int) => mult_int r.frac_den w)
+                          (int_mul_comm q.frac_den s.frac_num)))))))))))
+
+-- ============================================================================
+-- 3. Operations on fractions
+-- ============================================================================
+
+def frac_plus (q r : Frac) : Frac :=
+  Frac_mk
+    (plus_int (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den))
+    (mult_int q.frac_den r.frac_den)
+    (int_pos_mul q.frac_den r.frac_den q.frac_den_pos r.frac_den_pos)
+
+def frac_mult (q r : Frac) : Frac :=
+  Frac_mk
+    (mult_int q.frac_num r.frac_num)
+    (mult_int q.frac_den r.frac_den)
+    (int_pos_mul q.frac_den r.frac_den q.frac_den_pos r.frac_den_pos)
+
+def frac_neg (q : Frac) : Frac :=
+  Frac_mk (neg_int q.frac_num) q.frac_den q.frac_den_pos
+
+def frac_zero : Frac := Frac_mk zero_int one_int tt
+def frac_one : Frac := Frac_mk one_int one_int tt
+
+theorem frac_plus_respect_l (q q1 r : Frac) (e : frac_eq q q1) :
+    frac_eq (frac_plus q r) (frac_plus q1 r) :=
+  trans
+    (int_dist_r (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den)
+      (mult_int q1.frac_den r.frac_den))
+    (trans
+      (ap011.{0, 0, 0} plus_int
+        (trans (int_mul_swap4 q.frac_num r.frac_den q1.frac_den r.frac_den)
+          (trans (ap (fun (w : Int) => mult_int w (mult_int r.frac_den r.frac_den)) e)
+            (sym (int_mul_swap4 q1.frac_num r.frac_den q.frac_den r.frac_den))))
+        (int_mul_swap4 r.frac_num q.frac_den q1.frac_den r.frac_den))
+      (sym (int_dist_r (mult_int q1.frac_num r.frac_den) (mult_int r.frac_num q1.frac_den)
+             (mult_int q.frac_den r.frac_den))))
+
+theorem frac_plus_respect_r (q r r1 : Frac) (e : frac_eq r r1) :
+    frac_eq (frac_plus q r) (frac_plus q r1) :=
+  trans
+    (int_dist_r (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den)
+      (mult_int q.frac_den r1.frac_den))
+    (trans
+      (ap011.{0, 0, 0} plus_int
+        (trans (int_mul_swap4 q.frac_num r.frac_den q.frac_den r1.frac_den)
+          (trans (ap (fun (w : Int) => mult_int (mult_int q.frac_num q.frac_den) w)
+                   (int_mul_comm r.frac_den r1.frac_den))
+            (sym (int_mul_swap4 q.frac_num r1.frac_den q.frac_den r.frac_den))))
+        (trans (ap (fun (w : Int) => mult_int (mult_int r.frac_num q.frac_den) w)
+                 (int_mul_comm q.frac_den r1.frac_den))
+          (trans (int_mul_swap4 r.frac_num q.frac_den r1.frac_den q.frac_den)
+            (trans (ap (fun (w : Int) => mult_int w (mult_int q.frac_den q.frac_den)) e)
+              (trans (sym (int_mul_swap4 r1.frac_num q.frac_den r.frac_den q.frac_den))
+                (ap (fun (w : Int) => mult_int (mult_int r1.frac_num q.frac_den) w)
+                  (int_mul_comm r.frac_den q.frac_den)))))))
+      (sym (int_dist_r (mult_int q.frac_num r1.frac_den) (mult_int r1.frac_num q.frac_den)
+             (mult_int q.frac_den r.frac_den))))
+
+theorem frac_mult_respect_l (q q1 r : Frac) (e : frac_eq q q1) :
+    frac_eq (frac_mult q r) (frac_mult q1 r) :=
+  trans (int_mul_swap4 q.frac_num r.frac_num q1.frac_den r.frac_den)
+    (trans (ap (fun (w : Int) => mult_int w (mult_int r.frac_num r.frac_den)) e)
+      (sym (int_mul_swap4 q1.frac_num r.frac_num q.frac_den r.frac_den)))
+
+theorem frac_mult_respect_r (q r r1 : Frac) (e : frac_eq r r1) :
+    frac_eq (frac_mult q r) (frac_mult q r1) :=
+  trans (int_mul_swap4 q.frac_num r.frac_num q.frac_den r1.frac_den)
+    (trans (ap (fun (w : Int) => mult_int (mult_int q.frac_num q.frac_den) w) e)
+      (sym (int_mul_swap4 q.frac_num r1.frac_num q.frac_den r.frac_den)))
+
+theorem frac_neg_respect (q q1 : Frac) (e : frac_eq q q1) :
+    frac_eq (frac_neg q) (frac_neg q1) :=
+  trans (int_mul_neg_l q.frac_num q1.frac_den)
+    (trans (ap int_neg e) (sym (int_mul_neg_l q1.frac_num q.frac_den)))
+
+-- ============================================================================
+-- 4. The rationals
+-- ============================================================================
+
+def Q : U 0 := Quotient.{0, 0} frac_eq
+
+theorem ishset_Q : isSet.{0} Q := ishset_quotient.{0, 0} frac_eq
+
+def of_frac : Frac -> Q := class_of.{0, 0} frac_eq
+
+-- The rational `n / d` for a positive `d`.
+def frac (n d : Int) (p : int_pos d) : Q := of_frac (Frac_mk n d p)
+
+def plus_Q : Plus.{0} Q :=
+  Quotient_rec2.{0, 0, 0} frac_eq Q ishset_Q
+    (fun q r => of_frac (frac_plus q r))
+    (fun q q1 r e => @qglue.{0, 0} Frac frac_eq (frac_plus q r) (frac_plus q1 r) (frac_plus_respect_l q q1 r e))
+    (fun q r r1 e => @qglue.{0, 0} Frac frac_eq (frac_plus q r) (frac_plus q r1) (frac_plus_respect_r q r r1 e))
+
+def mult_Q : Mult.{0} Q :=
+  Quotient_rec2.{0, 0, 0} frac_eq Q ishset_Q
+    (fun q r => of_frac (frac_mult q r))
+    (fun q q1 r e => @qglue.{0, 0} Frac frac_eq (frac_mult q r) (frac_mult q1 r) (frac_mult_respect_l q q1 r e))
+    (fun q r r1 e => @qglue.{0, 0} Frac frac_eq (frac_mult q r) (frac_mult q r1) (frac_mult_respect_r q r r1 e))
+
+def neg_Q : Neg.{0} Q :=
+  Quotient_rec.{0, 0, 0} frac_eq Q ishset_Q
+    (fun q => of_frac (frac_neg q))
+    (fun q q1 e => @qglue.{0, 0} Frac frac_eq (frac_neg q) (frac_neg q1) (frac_neg_respect q q1 e))
+
+def zero_Q : Zero.{0} Q := of_frac frac_zero
+def one_Q : One.{0} Q := of_frac frac_one
+
+-- The operations compute on classes; the paths are cross-multiplications that compute to the
+-- same integer.
+theorem Q_half_plus_third :
+    plus_Q (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 1) (int_of_nat 3) tt) =
+    frac (int_of_nat 5) (int_of_nat 6) tt :=
+  @qglue.{0, 0} Frac frac_eq
+    (frac_plus (Frac_mk (int_of_nat 1) (int_of_nat 2) tt) (Frac_mk (int_of_nat 1) (int_of_nat 3) tt))
+    (Frac_mk (int_of_nat 5) (int_of_nat 6) tt)
+    (<i> int_of_nat 30)
+
+theorem Q_half_times_third :
+    mult_Q (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 1) (int_of_nat 3) tt) =
+    frac (int_of_nat 1) (int_of_nat 6) tt :=
+  @qglue.{0, 0} Frac frac_eq
+    (frac_mult (Frac_mk (int_of_nat 1) (int_of_nat 2) tt) (Frac_mk (int_of_nat 1) (int_of_nat 3) tt))
+    (Frac_mk (int_of_nat 1) (int_of_nat 6) tt)
+    (<i> int_of_nat 6)
+
+theorem Q_neg_half :
+    neg_Q (frac (int_of_nat 1) (int_of_nat 2) tt) = frac (neg_int (int_of_nat 1)) (int_of_nat 2) tt :=
+  <i> frac (neg_int (int_of_nat 1)) (int_of_nat 2) tt
+
+theorem Q_two_quarters :
+    frac (int_of_nat 2) (int_of_nat 4) tt = frac (int_of_nat 1) (int_of_nat 2) tt :=
+  @qglue.{0, 0} Frac frac_eq
+    (Frac_mk (int_of_nat 2) (int_of_nat 4) tt)
+    (Frac_mk (int_of_nat 1) (int_of_nat 2) tt)
+    (<i> int_of_nat 4)
