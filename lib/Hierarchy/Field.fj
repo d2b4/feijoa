@@ -1,0 +1,152 @@
+-- Ported from Quince: theories/Hierarchy/Field.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.interfaces.abstract_algebra (`IsField`, `IsDecField`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Constructive fields (`IsField` over `Apart` and `Recip`) and decidable fields (`IsDecField`
+-- over total `Inv` with `/ 0 = 0`) as `M10.3` property structures, together with `recip_of_inv`,
+-- the passage from a decidable field with decidable paths to an integral domain and a field,
+-- and the two-element field on `Bool`.
+--
+-- `Funext` is dropped (proved in Feijoa); `merely` is `Trunc`; `Defined` is `def`, `Qed` is `theorem`.
+
+module Hierarchy.Field
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+
+-- ============================================================================
+-- 1. Fields
+-- ============================================================================
+
+structure IsField.{u, v} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, v} A) (rec : Recip.{u, v} A z apRel) : U (max u v) where
+  field_cring : IsCommutativeRing.{u} plus mult z o neg;
+  field_apartring : IsApartRing.{u, v} plus mult z o neg apRel;
+  field_nontrivial : apRel o z;
+  field_mult_recip : Pi (x : A) (a : apRel x z) -> mult x (rec x a) = o
+end
+
+theorem ishprop_isfield.{u, v} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, v} A) (rec : Recip.{u, v} A z apRel) :
+    isProp.{max u v} (IsField.{u, v} plus mult z o neg apRel rec) :=
+  fun p q =>
+    let hA : isSet.{u} A := p.field_cring.ring_plus_group.sg_set in
+    <i> IsField_mk
+      ((ishprop_iscommutativering.{u} plus mult z o neg p.field_cring q.field_cring) @ i)
+      ((ishprop_isapartring.{u, v} plus mult z o neg apRel p.field_apartring q.field_apartring) @ i)
+      ((p.field_apartring.apartring_apart.apart_mere o z p.field_nontrivial q.field_nontrivial) @ i)
+      (fun x a => (hA (mult x (rec x a)) o (p.field_mult_recip x a) (q.field_mult_recip x a)) @ i)
+
+-- ============================================================================
+-- 2. Decidable fields
+-- ============================================================================
+
+structure IsDecField.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (inv : Inv.{u} A) : U u
+  extends IsCommutativeRing.{u} plus mult z o neg where
+  decfield_nontrivial : Path A o z -> Empty;
+  decfield_inv_0 : inv z = z;
+  decfield_mult_inv : Pi (x : A) -> (Path A x z -> Empty) -> mult x (inv x) = o
+end
+
+theorem ishprop_isdecfield.{u} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (inv : Inv.{u} A) :
+    isProp.{u} (IsDecField.{u} plus mult z o neg inv) :=
+  fun p q =>
+    let hA : isSet.{u} A := p.ring_plus_group.sg_set in
+    <i> IsDecField_mk
+      ((ishprop_iscommutativering.{u} plus mult z o neg p.toIsCommutativeRing q.toIsCommutativeRing) @ i)
+      (fun e => (isPropEmpty (p.decfield_nontrivial e) (q.decfield_nontrivial e)) @ i)
+      ((hA (inv z) z p.decfield_inv_0 q.decfield_inv_0) @ i)
+      (fun x ne => (hA (mult x (inv x)) o (p.decfield_mult_inv x ne) (q.decfield_mult_inv x ne)) @ i)
+
+-- ============================================================================
+-- 3. Decidable paths make a decidable field a field
+-- ============================================================================
+
+def recip_of_inv.{u, v} {A : U u} {z : Zero.{u} A} {apRel : Apart.{u, v} A}
+    (inv : Inv.{u} A) : Recip.{u, v} A z apRel :=
+  fun x _ => inv x
+
+theorem recip_of_inv_bool :
+    @recip_of_inv.{0, 0} Bool false (fun x y => Path Bool x y -> Empty) (fun b => b)
+      true (fun e => false_ne_true (sym.{0} e)) = true :=
+  <i> true
+
+section DecidableField
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {inv : Inv.{u} A}
+    (F : IsDecField.{u} plus mult z o neg inv) (decA : DecidablePaths.{u} A)
+  include F decA
+
+  def decfield_zero_product_dec (x y : A) (p : mult x y = z) :
+      Sum (Path A x z) (Path A y z) :=
+    match decA x z with
+    | inl e => inl e
+    | inr ne =>
+        inr
+          (trans.{u}
+            (trans.{u} (sym.{u} (F.ring_mult_monoid.monoid_unit_l y))
+              (ap.{u, u} (fun w => mult w y)
+                (sym.{u} (trans.{u} (F.cring_mult_comm (inv x) x) (F.decfield_mult_inv x ne)))))
+            (trans.{u}
+              (trans.{u} (sym.{u} (F.ring_mult_monoid.sg_assoc (inv x) x y))
+                (ap.{u, u} (mult (inv x)) p))
+              (ring_mult_0_r.{u} F.toIsCommutativeRing.toIsRing (inv x))))
+    end
+
+  theorem decfield_zero_product (x y : A) (p : mult x y = z) :
+      Trunc (Sum (Path A x z) (Path A y z)) :=
+    inTrunc (decfield_zero_product_dec.{u} F decA x y p)
+
+  def isintegraldomain_isdecfield : IsIntegralDomain.{u} plus mult z o neg :=
+    IsIntegralDomain_mk F.toIsCommutativeRing F.decfield_nontrivial
+      (decfield_zero_product.{u} F decA)
+
+  def isfield_isdecfield :
+      IsField.{u, u} plus mult z o neg (@apart_decidable.{u} A)
+        (@recip_of_inv.{u, u} A z (@apart_decidable.{u} A) inv) :=
+    @IsField_mk.{u, u} A plus mult z o neg (@apart_decidable.{u} A)
+      (@recip_of_inv.{u, u} A z (@apart_decidable.{u} A) inv)
+      F.toIsCommutativeRing
+      (isapartring_decidable.{u} decA F.toIsCommutativeRing.toIsRing)
+      F.decfield_nontrivial
+      F.decfield_mult_inv
+end DecidableField
+
+-- ============================================================================
+-- 4. The two-element field
+-- ============================================================================
+
+def inv_bool : Inv.{0} Bool := fun b => b
+
+def isdecfield_bool :
+    IsDecField.{0} plus_bool_xor mult_bool_and_prime zero_bool one_bool neg_bool inv_bool :=
+  IsDecField_mk
+    iscommutativering_bool
+    true_ne_false
+    (<i> false)
+    (fun x =>
+      match x return (x0. (Path Bool x0 zero_bool -> Empty) -> mult_bool_and_prime x0 (inv_bool x0) = one_bool) with
+      | true => fun _ => <i> true
+      | false => fun ne => emptyRec _ (ne (<i> false))
+      end)
+
+theorem isfield_bool :
+    IsField.{0, 0} plus_bool_xor mult_bool_and_prime zero_bool one_bool neg_bool
+      (@apart_decidable.{0} Bool)
+      (@recip_of_inv.{0, 0} Bool zero_bool (@apart_decidable.{0} Bool) inv_bool) :=
+  isfield_isdecfield.{0} isdecfield_bool bool_dec_paths
+
+theorem bool_field_inv_true : inv_bool true = true := <i> true
