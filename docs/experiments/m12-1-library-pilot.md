@@ -171,3 +171,40 @@ The module layout (`lib/<Dir>/<File>.fj` declaring `module <Dir>.<File>`, keywor
 - File 5's check time per declaration is from one run, not best of three: three more runs would take about 45 minutes.
 - The time thresholds above are proposals. The gate's `FEIJOA_LIB_BUDGET_S` (600 s) is unchanged, since raising it to let file 5 pass would remove the signal that fired.
 - The algebra probe is a 14-declaration file, not a ported Quince file.
+
+---
+
+## Addendum (2026-11-29): all 12 of 12 `M12.1` pilot files completed
+
+Following the kernel/frontend fixes (`M10.0d` `FastSubst` closing `D17`, `M10.0n` decimal literals closing `D10`, `M10.3` `structure` + `M10.3s` `section`, `#51` closing `D13`/`D15`/`D16`, Phase 11.3 cold-batch optimizations, and `scripts/verify_lib.py` combined `[4a]+[4b]` + `--bench-module`), **all 12 pilot files** plus their 8 transitive `Hierarchy.Orders` / `OrderTheory` DCPO dependencies are ported, reviewed against `--emit-v1`, snapshotted under `lib/statements/`, and passing `scripts/verify-lib.sh` on `main` (`236ab94`) with **`assumptions: []`** and zero deferred modules.
+
+- **Replay:** `python3 scripts/verify_lib.py` (checks all 28 modules — 27 besides `Lib` — in `21.7 s`); `python3 scripts/verify_lib.py --bench-module <Mod>` reproduces per-module best-of-three `ms/decl` timings.
+
+### Completed pilot 12 + transitive `OrderTheory`/`Hierarchy` dependencies
+
+| # | Quince file | Rocq lines | Feijoa lines | Ratio | Decls | ms/decl | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `Numbers/NatArithmetic.v` | 116 | 108 | 0.93 | 16 | 0.5 | `D15` closed; `#51` cleaned |
+| 2 | `Combinatorics/NatPow.v` | 41 | 55 | 1.34 | 10 | 1.1 | `D10` closed; `nat_pow_example` full |
+| 3 | `Combinatorics/NatDivides.v` | 117 | 91 | 0.78 | 27 | 1.2 | `D13` closed; `#51` cleaned |
+| 4 | `Combinatorics/Cantor.v` | 137 | 114 | 0.83 | 31 | 0.7 | `D16` closed; `#51` cleaned |
+| 5 | `SyntheticHomotopy/EckmannHiltonSquares.v` | 148 | 284 | 1.92 | 34 | 30.3 | `D17` closed; deferral & workarounds removed |
+| 6 | `SyntheticHomotopy/EckmannHiltonNatural.v` | 102 | 242 | 2.37 | 26 | 119.4 | 17 Quince decls + 9 `*_ty` families |
+| 7 | `SyntheticHomotopy/Syllepsis.v` | 80 | 348 | 4.35 | 13 | 485.3 | 2 Quince `def`s (`eh_V_gen`, 3-loop `eh_V`) + 11 helpers |
+| 8 | `Combinatorics/SchroederBernstein.v` | 135 | 211 | 1.56 | 20 | 4.6 | 20 Quince decls, 0 helpers, `M10.3s` `section`s |
+| 9 | `OrderTheory/Preorders.v` | 68 | 65 | 0.96 | 15 | 0.3 | `M10.3` `structure`s + `M10.3s` `section`s, 0 helpers |
+| 10 | `OrderTheory/PartialOrder.v` | 98 | 146 | 1.49 | 22 | 1.9 | `structure PartialOrder`, 0 helpers |
+| 11 | `OrderTheory/MonotoneMaps.v` | 121 | 156 | 1.29 | 27 | 2.4 | `path_partial_order` via cubical `propUnivalence`, 0 helpers |
+| 12 | `OrderTheory/LeastFixpoint.v` | 47 | 66 | 1.40 | 9 | 8.1 | Kleene's fixpoint theorem; 1 `Nat`-induction helper |
+| dep | `Hierarchy/Orders.v` | 139 | 128 | 0.92 | 47 | 0.9 | `IsEquivRel`..`IsStrictOrder` with `extends` |
+| dep | `OrderTheory/{LeastUpperBounds,DirectedSets,DCPOs,ScottContinuous,ScottContinuousMaps,SubDCPO,FixpointDCPO}.v` | 633 | 733 | 1.16 | 126 | 0.7–9.7 | 7 transitive DCPO modules, 0 helpers |
+
+- **Totals:**
+  - **Pilot 12 files:** `1,210` Rocq lines → `1,886` Feijoa lines (**`1.56×`**), `250` declarations.
+  - **All 20 ported Quince files:** `1,982` Rocq lines → `2,747` Feijoa lines (**`1.39×`**), `423` declarations (plus `7` `Foundations/` support modules totaling `1,122` lines and `203` declarations).
+  - **Gate wall time:** **`21.7 s`** for all 28 modules (vs. `600 s` budget); max `485.3 ms/decl` on 3-loop `Syllepsis`, and **`0.3–9.7 ms/decl`** across all 17 non-Eckmann-Hilton ported files.
+- **Stop conditions:** Every stop condition is clear (`0` false/mis-stated declarations, `1.56×` / `1.39×` lines vs `3×`, `0/20` files blocked from being stated, `21.7 s` gate time vs `600 s`, max `485 ms/decl` vs proposed `1,000 ms/decl`).
+- **Two minor follow-ups noted during Files 8–12 (non-blocking):**
+  1. Under a dependent `Sum` `match` motive that itself contains a `match` on the scrutinee, `emptyRec _` or an unannotated `fun p =>` can capture an unreduced `sumRec ... (inl r)` in its lowered V1 type and fail `kernel/CANNOT_INFER` (`SchroederBernstein.fj` avoided this cleanly with explicit reduced motives/binder annotations).
+  2. When an imported `.fj` file is modified on disk during an active `feijoa-lsp-ctl.py` daemon session, downstream modules checked in the same daemon can see stale cached diagnostics until the daemon is restarted.
+- **Next stage (`M12.2`):** Proceed directly to the algebra tower (`Hierarchy/Operations.v`, `Monoid.v` through `Ring.v`, and the field/ordered-ring/ordered-field classes) with explicit `M10.3` structures — the order-theory structure slice of `M12.2` is already in place via `Hierarchy.Orders` and `OrderTheory/*`.
