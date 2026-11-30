@@ -1,0 +1,70 @@
+-- Kernel-checked V1 statement snapshot for Combinatorics.SchroederBernstein
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Combinatorics.SchroederBernstein
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Combinatorics.SchroederBernstein
+
+def IsPerfectImage_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (a : El A) -> U (max u v) :=
+  Combinatorics.SchroederBernstein.IsPerfectImage.{u, v}
+
+def ishprop_isperfectimage_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (eg : El (((IsEmbedding.{v, u} B) A) g)) -> Pi (a : El A) -> El (isProp.{max u v} (((((IsPerfectImage.{u, v} A) B) f) g) a)) :=
+  Combinatorics.SchroederBernstein.ishprop_isperfectimage.{u, v}
+
+def perfect_image_hfiber_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (a : El A) -> Pi (r : El (((((IsPerfectImage.{u, v} A) B) f) g) a)) -> El ((((hfiber.{v, u} B) A) g) a) :=
+  Combinatorics.SchroederBernstein.perfect_image_hfiber.{u, v}
+
+def perfect_image_inv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (a : El A) -> Pi (r : El (((((IsPerfectImage.{u, v} A) B) f) g) a)) -> El B :=
+  Combinatorics.SchroederBernstein.perfect_image_inv.{u, v}
+
+def perfect_image_inv_beta_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (a : El A) -> Pi (r : El (((((IsPerfectImage.{u, v} A) B) f) g) a)) -> PathP (_. El A) (g ((((((perfect_image_inv.{u, v} A) B) f) g) a) r)) a :=
+  Combinatorics.SchroederBernstein.perfect_image_inv_beta.{u, v}
+
+def perfect_image_previous_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (a : El A) -> Pi (r : El (((((IsPerfectImage.{u, v} A) B) f) g) (g (f a)))) -> El (((((IsPerfectImage.{u, v} A) B) f) g) a) :=
+  Combinatorics.SchroederBernstein.perfect_image_previous.{u, v}
+
+def perfect_image_distinct_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (a : El A) -> Pi (a0 : El A) -> Pi (nr : Pi (_ : El (((((IsPerfectImage.{u, v} A) B) f) g) a)) -> Empty) -> Pi (r : El (((((IsPerfectImage.{u, v} A) B) f) g) a0)) -> Pi (_ : PathP (_. El B) (f a) ((((((perfect_image_inv.{u, v} A) B) f) g) a0) r)) -> Empty :=
+  Combinatorics.SchroederBernstein.perfect_image_distinct.{u, v}
+
+def HasNonPerfectFiber_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (b : El B) -> U (max u v) :=
+  Combinatorics.SchroederBernstein.HasNonPerfectFiber.{u, v}
+
+def not_perfect_image_succ_zero_reviewed : Pi (_ : El (((((IsPerfectImage.{0, 0} (cNat 0)) (cNat 0)) (fun (n : Nat) => succ n)) (fun (n : Nat) => succ n)) 0)) -> Empty :=
+  Combinatorics.SchroederBernstein.not_perfect_image_succ_zero
+
+def perfect_image_idmap_reviewed.{u} : Pi (X : U u) -> Pi (x : El X) -> El (((((IsPerfectImage.{u, u} X) X) (fun (a : El X) => a)) (fun (a : El X) => a)) x) :=
+  Combinatorics.SchroederBernstein.perfect_image_idmap.{u}
+
+def schroeder_bernstein_decided_map_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (D : Pi (a : El A) -> El (Decidable.{max u v} (((((IsPerfectImage.{u, v} A) B) f) g) a))) -> Pi (a : El A) -> El B :=
+  Combinatorics.SchroederBernstein.schroeder_bernstein_decided_map.{u, v}
+
+def isinj_schroeder_bernstein_decided_map_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (injf : El (((IsInjective.{u, v} A) B) f)) -> Pi (D : Pi (a : El A) -> El (Decidable.{max u v} (((((IsPerfectImage.{u, v} A) B) f) g) a))) -> El (((IsInjective.{u, v} A) B) (((((schroeder_bernstein_decided_map.{u, v} A) B) f) g) D)) :=
+  Combinatorics.SchroederBernstein.isinj_schroeder_bernstein_decided_map.{u, v}
+
+def hasnonperfectfiber_decided_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (injf : El (((IsInjective.{u, v} A) B) f)) -> Pi (injg : El (((IsInjective.{v, u} B) A) g)) -> Pi (df : Pi (b : El B) -> El (Decidable.{max u v} ((((hfiber.{u, v} A) B) f) b))) -> Pi (b : El B) -> Pi (nr : Pi (_ : El (((((IsPerfectImage.{u, v} A) B) f) g) (g b))) -> Empty) -> El (((((HasNonPerfectFiber.{u, v} A) B) f) g) b) :=
+  Combinatorics.SchroederBernstein.hasnonperfectfiber_decided.{u, v}
+
+def schroeder_bernstein_decided_section_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (injf : El (((IsInjective.{u, v} A) B) f)) -> Pi (injg : El (((IsInjective.{v, u} B) A) g)) -> Pi (df : Pi (b : El B) -> El (Decidable.{max u v} ((((hfiber.{u, v} A) B) f) b))) -> Pi (D : Pi (a : El A) -> El (Decidable.{max u v} (((((IsPerfectImage.{u, v} A) B) f) g) a))) -> Pi (b : El B) -> El A :=
+  Combinatorics.SchroederBernstein.schroeder_bernstein_decided_section.{u, v}
+
+def schroeder_bernstein_decided_sect_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (injf : El (((IsInjective.{u, v} A) B) f)) -> Pi (injg : El (((IsInjective.{v, u} B) A) g)) -> Pi (df : Pi (b : El B) -> El (Decidable.{max u v} ((((hfiber.{u, v} A) B) f) b))) -> Pi (D : Pi (a : El A) -> El (Decidable.{max u v} (((((IsPerfectImage.{u, v} A) B) f) g) a))) -> Pi (b : El B) -> PathP (_. El B) ((((((schroeder_bernstein_decided_map.{u, v} A) B) f) g) D) (((((((((schroeder_bernstein_decided_section.{u, v} A) B) f) g) injf) injg) df) D) b)) b :=
+  Combinatorics.SchroederBernstein.schroeder_bernstein_decided_sect.{u, v}
+
+def isequiv_schroeder_bernstein_decided_map_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (injf : El (((IsInjective.{u, v} A) B) f)) -> Pi (injg : El (((IsInjective.{v, u} B) A) g)) -> Pi (df : Pi (b : El B) -> El (Decidable.{max u v} ((((hfiber.{u, v} A) B) f) b))) -> Pi (D : Pi (a : El A) -> El (Decidable.{max u v} (((((IsPerfectImage.{u, v} A) B) f) g) a))) -> El (((isEquiv.{u, v} A) B) (((((schroeder_bernstein_decided_map.{u, v} A) B) f) g) D)) :=
+  Combinatorics.SchroederBernstein.isequiv_schroeder_bernstein_decided_map.{u, v}
+
+def schroeder_bernstein_decided_idmap_reviewed.{u} : Pi (X : U u) -> Pi (x : El X) -> PathP (_. El X) ((((((schroeder_bernstein_decided_map.{u, u} X) X) (fun (a : El X) => a)) (fun (a : El X) => a)) (fun (a : El X) => inl ((perfect_image_idmap.{u} X) a))) x) x :=
+  Combinatorics.SchroederBernstein.schroeder_bernstein_decided_idmap.{u}
+
+def schroeder_bernstein_reviewed.{u, v} : Pi (lem : El ExcludedMiddle.{max u v}) -> Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (ef : El (((IsEmbedding.{u, v} A) B) f)) -> Pi (eg : El (((IsEmbedding.{v, u} B) A) g)) -> El ((Equiv.{u, v} A) B) :=
+  Combinatorics.SchroederBernstein.schroeder_bernstein.{u, v}
+
+def schroeder_bernstein_hset_reviewed.{u, v} : Pi (lem : El ExcludedMiddle.{max u v}) -> Pi (A : U u) -> Pi (B : U v) -> Pi (hA : El (isSet.{u} A)) -> Pi (hB : El (isSet.{v} B)) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (injf : El (((IsInjective.{u, v} A) B) f)) -> Pi (injg : El (((IsInjective.{v, u} B) A) g)) -> El ((Equiv.{u, v} A) B) :=
+  Combinatorics.SchroederBernstein.schroeder_bernstein_hset.{u, v}
+
+def schroeder_bernstein_merely_reviewed.{u, v} : Pi (lem : El ExcludedMiddle.{max u v}) -> Pi (A : U u) -> Pi (B : U v) -> Pi (_ : Trunc (Sigma (f : Pi (_ : El A) -> El B) * El (((IsEmbedding.{u, v} A) B) f))) -> Pi (_ : Trunc (Sigma (g : Pi (_ : El B) -> El A) * El (((IsEmbedding.{v, u} B) A) g))) -> Trunc (El ((Equiv.{u, v} A) B)) :=
+  Combinatorics.SchroederBernstein.schroeder_bernstein_merely.{u, v}

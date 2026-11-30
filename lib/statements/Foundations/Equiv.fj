@@ -106,3 +106,69 @@ def negCompNeg_reviewed : El ((Equiv.{0, 0} (cBool 0)) (cBool 0)) :=
 
 def certCompNeg_reviewed : Pi (b : Bool) -> Sigma (r : Bool) * PathP (_. Bool) r b :=
   Foundations.Equiv.certCompNeg
+
+def isEquiv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> U (max u v) :=
+  Foundations.Equiv.isEquiv.{u, v}
+
+def sym_refl_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> PathP (_. PathP (_. El A) x x) ((((sym.{u} A) x) x) (<i> x)) (<i> x) :=
+  Foundations.Equiv.sym_refl.{u}
+
+def trans_refl_r_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> PathP (_. PathP (_. El A) x y) ((((((trans.{u} A) x) y) y) p) (<i> y)) p :=
+  Foundations.Equiv.trans_refl_r.{u}
+
+def trans_refl_l_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> PathP (_. PathP (_. El A) x y) ((((((trans.{u} A) x) x) y) (<i> x)) p) p :=
+  Foundations.Equiv.trans_refl_l.{u}
+
+def trans_sym_l_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (p : PathP (_. El A) x y) -> PathP (_. PathP (_. El A) y y) ((((((trans.{u} A) y) x) y) ((((sym.{u} A) x) y) p)) p) (<i> y) :=
+  Foundations.Equiv.trans_sym_l.{u}
+
+def trans_assoc_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (w : El A) -> Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) y z) -> Pi (r : PathP (_. El A) z w) -> PathP (_. PathP (_. El A) x w) ((((((trans.{u} A) x) z) w) ((((((trans.{u} A) x) y) z) p) q)) r) ((((((trans.{u} A) x) y) w) p) ((((((trans.{u} A) y) z) w) q) r)) :=
+  Foundations.Equiv.trans_assoc.{u}
+
+def trans_cancel_r_reviewed.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) x y) -> Pi (r : PathP (_. El A) y z) -> Pi (h : PathP (_. PathP (_. El A) x z) ((((((trans.{u} A) x) y) z) p) r) ((((((trans.{u} A) x) y) z) q) r)) -> PathP (_. PathP (_. El A) x y) p q :=
+  Foundations.Equiv.trans_cancel_r.{u}
+
+def hcomLoop_reviewed.{u} : Pi (B : U u) -> Pi (u : El B) -> Pi (v : El B) -> Pi (p : PathP (_. El B) u v) -> Pi (q : PathP (_. El B) u v) -> PathP (_. El B) v v :=
+  Foundations.Equiv.hcomLoop.{u}
+
+def hcomLoop_refl_q_reviewed.{u} : Pi (B : U u) -> Pi (u : El B) -> Pi (p : PathP (_. El B) u u) -> PathP (_. PathP (_. El B) u u) (((((hcomLoop.{u} B) u) u) p) (<i> u)) ((((((trans.{u} B) u) u) u) ((((sym.{u} B) u) u) (<i> u))) p) :=
+  Foundations.Equiv.hcomLoop_refl_q.{u}
+
+def hcomLoop_eq_reviewed.{u} : Pi (B : U u) -> Pi (u : El B) -> Pi (v : El B) -> Pi (p : PathP (_. El B) u v) -> Pi (q : PathP (_. El B) u v) -> PathP (_. PathP (_. El B) v v) (((((hcomLoop.{u} B) u) v) p) q) ((((((trans.{u} B) v) u) v) ((((sym.{u} B) u) v) q)) p) :=
+  Foundations.Equiv.hcomLoop_eq.{u}
+
+def square_to_trans_reviewed.{u} : Pi (B : U u) -> Pi (u : El B) -> Pi (v : El B) -> Pi (p : PathP (_. El B) u v) -> Pi (al : PathP (_. El B) u u) -> Pi (be : PathP (_. El B) v v) -> Pi (sq : PathP (m. PathP (_. El B) (p @ m) (p @ m)) al be) -> PathP (_. PathP (_. El B) u v) ((((((trans.{u} B) u) u) v) al) p) ((((((trans.{u} B) u) v) v) p) be) :=
+  Foundations.Equiv.square_to_trans.{u}
+
+def qinvLoop_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) -> Pi (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) -> Pi (y : El B) -> PathP (_. El B) (f (g y)) (f (g y)) :=
+  Foundations.Equiv.qinvLoop.{u, v}
+
+def qinvSec_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) -> Pi (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) -> Pi (y : El B) -> PathP (_. El B) (f (g y)) y :=
+  Foundations.Equiv.qinvSec.{u, v}
+
+def qinvCohFinish_reviewed.{u} : Pi (B : U u) -> Pi (x : El B) -> Pi (y : El B) -> Pi (p : PathP (_. El B) x y) -> Pi (q : PathP (_. El B) x y) -> Pi (al : PathP (_. El B) x x) -> Pi (hal : PathP (_. PathP (_. El B) x x) al ((((((trans.{u} B) x) y) x) p) ((((sym.{u} B) x) y) q))) -> PathP (_. PathP (_. El B) x y) p ((((((trans.{u} B) x) x) y) al) q) :=
+  Foundations.Equiv.qinvCohFinish.{u}
+
+def qinvCohAux_reviewed.{u} : Pi (B : U u) -> Pi (x : El B) -> Pi (y : El B) -> Pi (p : PathP (_. El B) x y) -> Pi (q : PathP (_. El B) x y) -> Pi (al : PathP (_. El B) x x) -> Pi (sq : PathP (m. PathP (_. El B) (p @ m) (p @ m)) al (((((hcomLoop.{u} B) x) y) p) q)) -> PathP (_. PathP (_. El B) x y) p ((((((trans.{u} B) x) x) y) al) q) :=
+  Foundations.Equiv.qinvCohAux.{u}
+
+def qinvCoh_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) -> Pi (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) -> Pi (x : El A) -> PathP (_. PathP (i. El B) (f ((ret x) @ 0)) (f ((ret x) @ 1))) (<i> f ((ret x) @ i) : PathP (i. El B) (f ((ret x) @ 0)) (f ((ret x) @ 1))) (((((((qinvSec.{u, v} A) B) f) g) sec) ret) (f x)) :=
+  Foundations.Equiv.qinvCoh.{u, v}
+
+def qinvToEquiv_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) -> Pi (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) -> El ((Equiv.{u, v} A) B) :=
+  Foundations.Equiv.qinvToEquiv.{u, v}
+
+def isequiv_adjointify_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (g : Pi (_ : El B) -> El A) -> Pi (sec : Pi (y : El B) -> PathP (_. El B) (f (g y)) y) -> Pi (ret : Pi (x : El A) -> PathP (_. El A) (g (f x)) x) -> El (((isEquiv.{u, v} A) B) f) :=
+  Foundations.Equiv.isequiv_adjointify.{u, v}
+
+def IsInjective_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> U (max u v) :=
+  Foundations.Equiv.IsInjective.{u, v}
+
+def IsEmbedding_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> U (max u v) :=
+  Foundations.Equiv.IsEmbedding.{u, v}
+
+def isinj_embedding_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (ef : El (((IsEmbedding.{u, v} A) B) f)) -> El (((IsInjective.{u, v} A) B) f) :=
+  Foundations.Equiv.isinj_embedding.{u, v}
+
+def isembedding_isinj_hset_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hB : El (isSet.{v} B)) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (inj : El (((IsInjective.{u, v} A) B) f)) -> El (((IsEmbedding.{u, v} A) B) f) :=
+  Foundations.Equiv.isembedding_isinj_hset.{u, v}

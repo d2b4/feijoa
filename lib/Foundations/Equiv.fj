@@ -250,3 +250,144 @@ def negCompNeg : Equiv.{0, 0} Bool Bool :=
 
 def certCompNeg (b : Bool) : Sigma (r : Bool) * (r = b) :=
   ((equivFun.{0, 0} negCompNeg) b, notInvol b)
+
+-- 7. Quasi-inverses (`qinvToEquiv` / `isequiv_adjointify`), injections & embeddings
+def isEquiv.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
+  cPi (y : B) -> isContr.{max u v} (hfiber.{u, v} A B f y)
+
+theorem sym_refl.{u} {A : U u} {x : A} : sym.{u} (<i> x) = (<i> x) :=
+  @sym.{u} (cPathP (_. A) x x) (<i> x) (sym.{u} (<i> x))
+    (<k> <i> hcom A 0 k [i = 0 \/ i = 1 -> _. split [i = 0 -> x | i = 1 -> x]] x)
+
+theorem trans_refl_r.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} p (<i> y) = p :=
+  @sym.{u} (cPathP (_. A) x y) p (trans.{u} p (<i> y))
+    (<k> <i> hcom A 0 k [i = 0 \/ i = 1 -> _. split [i = 0 -> x | i = 1 -> y]] (p @ i))
+
+theorem trans_refl_l.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} (<i> x) p = p :=
+  coe (m. trans.{u} (<i> x) ((conn0.{u} p) @ m) = ((conn0.{u} p) @ m)) 0 1 (trans_refl_r.{u} (<i> x))
+
+theorem trans_sym_l.{u} {A : U u} {x y : A} (p : x = y) : trans.{u} (sym.{u} p) p = (<i> y) :=
+  coe (m. trans.{u} (sym.{u} ((conn0.{u} p) @ m)) ((conn0.{u} p) @ m) = (<i> (p @ m))) 0 1
+    (trans.{u} (trans_refl_r.{u} (sym.{u} (<i> x))) (@sym_refl.{u} A x))
+
+theorem trans_assoc.{u} {A : U u} {x y z w : A} (p : x = y) (q : y = z) (r : z = w) :
+    trans.{u} (trans.{u} p q) r = trans.{u} p (trans.{u} q r) :=
+  coe (m. trans.{u} (trans.{u} p q) ((conn0.{u} r) @ m) = trans.{u} p (trans.{u} q ((conn0.{u} r) @ m))) 0 1
+    (trans.{u} (trans_refl_r.{u} (trans.{u} p q))
+      (sym.{u} (ap.{u, u} (fun (s : y = z) => trans.{u} p s) (trans_refl_r.{u} q))))
+
+theorem trans_cancel_r.{u} {A : U u} {x y z : A} {p q : x = y} (r : y = z)
+    (h : trans.{u} p r = trans.{u} q r) : p = q :=
+  (coe (m. (trans.{u} p ((conn0.{u} r) @ m) = trans.{u} q ((conn0.{u} r) @ m)) -> p = q) 0 1
+    (fun (h0 : trans.{u} p (<i> y) = trans.{u} q (<i> y)) =>
+      trans.{u} (sym.{u} (trans_refl_r.{u} p)) (trans.{u} h0 (trans_refl_r.{u} q)))) h
+
+def hcomLoop.{u} {B : U u} {u v : B} (p q : u = v) : v = v :=
+  <j> hcom B 0 1 [j = 0 \/ j = 1 -> k. split [j = 0 -> q @ k | j = 1 -> v]] (p @ j)
+
+theorem hcomLoop_refl_q.{u} {B : U u} {u : B} (p : u = u) :
+    hcomLoop.{u} p (<i> u) = trans.{u} (sym.{u} (<i> u)) p :=
+  trans.{u}
+    (sym.{u} (<k> <j> hcom B 0 k [j = 0 \/ j = 1 -> _. split [j = 0 -> u | j = 1 -> u]] (p @ j)))
+    (sym.{u} (trans.{u}
+      (ap.{u, u} (fun (s : u = u) => trans.{u} s p) (@sym_refl.{u} B u))
+      (trans_refl_l.{u} p)))
+
+theorem hcomLoop_eq.{u} {B : U u} {u v : B} (p q : u = v) :
+    hcomLoop.{u} p q = trans.{u} (sym.{u} q) p :=
+  (coe (m. Pi (r : u = (q @ m)) -> hcomLoop.{u} r ((conn0.{u} q) @ m) = trans.{u} (sym.{u} ((conn0.{u} q) @ m)) r)
+    0 1 (fun (r : u = u) => hcomLoop_refl_q.{u} r)) p
+
+theorem square_to_trans.{u} {B : U u} {u v : B} (p : u = v) (al : u = u) (be : v = v)
+    (sq : PathP (m. (p @ m) = (p @ m)) al be) :
+    trans.{u} al p = trans.{u} p be :=
+  (coe
+    (k. Pi (be1 : (p @ k) = (p @ k))
+           (sq1 : PathP (m. (((conn0.{u} p) @ k) @ m) = (((conn0.{u} p) @ k) @ m)) al be1) ->
+          trans.{u} al ((conn0.{u} p) @ k) = trans.{u} ((conn0.{u} p) @ k) be1)
+    0 1
+    (fun (be0 : u = u) (sq0 : PathP (_. u = u) al be0) =>
+      trans.{u} (trans_refl_r.{u} al) (trans.{u} sq0 (sym.{u} (trans_refl_l.{u} be0)))))
+    be sq
+
+def qinvLoop.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x)
+    (y : B) : f (g y) = f (g y) :=
+  hcomLoop.{v} (ap.{u, v} f (ret (g y))) (sec (f (g y)))
+
+def qinvSec.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x)
+    (y : B) : f (g y) = y :=
+  trans.{v} (qinvLoop.{u, v} f g sec ret y) (sec y)
+
+theorem qinvCohFinish.{u} {B : U u} {x y : B} (p q : x = y) (al : x = x)
+    (hal : al = trans.{u} p (sym.{u} q)) :
+    p = trans.{u} al q :=
+  sym.{u}
+    (trans.{u} (ap.{u, u} (fun (s : x = x) => trans.{u} s q) hal)
+      (trans.{u} (trans_assoc.{u} p (sym.{u} q) q)
+        (trans.{u} (ap.{u, u} (fun (s : y = y) => trans.{u} p s) (trans_sym_l.{u} q))
+          (trans_refl_r.{u} p))))
+
+theorem qinvCohAux.{u} {B : U u} {x y : B} (p q : x = y) (al : x = x)
+    (sq : PathP (m. (p @ m) = (p @ m)) al (hcomLoop.{u} p q)) :
+    p = trans.{u} al q :=
+  qinvCohFinish.{u} p q al
+    (trans_cancel_r.{u} p
+      (trans.{u} (square_to_trans.{u} p al (hcomLoop.{u} p q) sq)
+        (trans.{u} (ap.{u, u} (fun (s : y = y) => trans.{u} p s) (hcomLoop_eq.{u} p q))
+          (sym.{u} (trans_assoc.{u} p (sym.{u} q) p)))))
+
+theorem qinvCoh.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x)
+    (x : A) :
+    (<i> f ((ret x) @ i)) = qinvSec.{u, v} f g sec ret (f x) :=
+  qinvCohAux.{v}
+    (ap.{u, v} f (ret x))
+    (sec (f x))
+    (qinvLoop.{u, v} f g sec ret (f x))
+    (<m> <j> hcom B 0 1
+      [j = 0 \/ j = 1 -> k. split [j = 0 -> (sec (f ((ret x) @ m))) @ k | j = 1 -> f ((ret x) @ m)]]
+      (f ((ret ((ret x) @ m)) @ j)))
+
+def qinvToEquiv.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x) : Equiv.{u, v} A B :=
+  haEquiv.{u, v} f g (qinvSec.{u, v} f g sec ret) ret (qinvCoh.{u, v} f g sec ret)
+
+def isequiv_adjointify.{u, v} {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+    (sec : Pi (y : B) -> f (g y) = y)
+    (ret : Pi (x : A) -> g (f x) = x) : isEquiv.{u, v} f :=
+  snd (qinvToEquiv.{u, v} f g sec ret)
+
+def IsInjective.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
+  Pi (x y : A) -> f x = f y -> x = y
+
+def IsEmbedding.{u, v} {A : U u} {B : U v} (f : A -> B) : U (max u v) :=
+  Pi (y : B) -> isProp.{max u v} (hfiber.{u, v} A B f y)
+
+theorem isinj_embedding.{u, v} {A : U u} {B : U v} (f : A -> B)
+    (ef : IsEmbedding.{u, v} f) : IsInjective.{u, v} f :=
+  fun x y p =>
+    <i> fst ((ef (f y) (x, p) (y, <i> f y)) @ i)
+
+theorem isembedding_isinj_hset.{u, v} {A : U u} {B : U v} (hB : isSet.{v} B)
+    (f : A -> B) (inj : IsInjective.{u, v} f) : IsEmbedding.{u, v} f :=
+  fun y w1 w2 =>
+    let p1 : fst w1 = fst w2 :=
+      inj (fst w1) (fst w2) (trans.{v} (snd w1) (sym.{v} (snd w2)))
+    in
+    <i> (p1 @ i,
+         hcom (f (p1 @ i) = y) 0 1
+           [i = 0 \/ i = 1 ->
+             k. split
+               [ i = 0 -> snd w1
+               | i = 1 ->
+                   (hB (f (fst w2)) y
+                     (coe (j. f (p1 @ j) = y) 0 1 (snd w1))
+                     (snd w2)) @ k
+               ]]
+           (coe (j. f (p1 @ j) = y) 0 i (snd w1)))

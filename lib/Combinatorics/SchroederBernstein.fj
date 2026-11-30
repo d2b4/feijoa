@@ -1,0 +1,278 @@
+-- Ported from Quince: theories/Combinatorics/SchroederBernstein.v at b351c18
+-- Upstream source: agda-unimath modules foundation.perfect-images, foundation.cantor-schroder-bernstein-decidable-embeddings and foundation.cantor-schroder-bernstein-escardo, commit 75518656f287c203b41cb7f71df46e02b987a084, adapted in Quince (license: MIT; notice in lib/licenses/agda-unimath.md)
+--
+-- The Cantor–Schröder–Bernstein theorem, in Escardó's form for types: under excluded middle,
+-- two types that embed into each other are equivalent. For `f : A -> B` and `g : B -> A`, a
+-- point `a` of `A` is a perfect image of `g` relative to `f` when every origin `a0` with
+-- `(g ∘ f)^n a0 = a` lies in the image of `g`. Given a decision on perfect images and decidable
+-- fibers of `f`, König's map is an injective map with a section, hence an equivalence.
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `~ A` is `A -> Empty`,
+-- `merely` is `Trunc`, and instance arguments (`ExcludedMiddle`, `IsEmbedding`, `IsInjective`,
+-- `IsHSet`) are explicit (ADR-19). Feijoa proves function extensionality, so `Funext` is dropped.
+-- `Defined` is `def` (transparent) and `Qed` is `theorem`.
+
+module Combinatorics.SchroederBernstein
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+
+-- ============================================================================
+-- 1. Perfect images
+-- ============================================================================
+
+section PerfectImages
+  universe u v
+  variable {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+  include f g
+
+  -- `a` is a perfect image when every origin `a0` of `a` under iterates of `g ∘ f`
+  -- lies in the image of `g`.
+  def IsPerfectImage (a : A) : U (max u v) :=
+    Pi (a0 : A) (n : Nat) -> nat_iter.{u} n (fun x => g (f x)) a0 = a -> hfiber.{v, u} B A g a0
+
+  theorem ishprop_isperfectimage (eg : IsEmbedding.{v, u} g) (a : A) :
+      isProp.{max u v} (IsPerfectImage.{u, v} f g a) :=
+    fun r1 r2 => <i> fun a0 n p => (eg a0 (r1 a0 n p) (r2 a0 n p)) @ i
+
+  -- A perfect image is in the image of `g`: take `n = 0`.
+  def perfect_image_hfiber {a : A} (r : IsPerfectImage.{u, v} f g a) :
+      hfiber.{v, u} B A g a :=
+    r a 0 (<i> a)
+
+  def perfect_image_inv {a : A} (r : IsPerfectImage.{u, v} f g a) : B :=
+    fst (perfect_image_hfiber.{u, v} f g r)
+
+  def perfect_image_inv_beta {a : A} (r : IsPerfectImage.{u, v} f g a) :
+      g (perfect_image_inv.{u, v} f g r) = a :=
+    snd (perfect_image_hfiber.{u, v} f g r)
+
+  -- If `g (f a)` is a perfect image, so is `a`.
+  def perfect_image_previous (a : A)
+      (r : IsPerfectImage.{u, v} f g (g (f a))) : IsPerfectImage.{u, v} f g a :=
+    fun a0 n p => r a0 (succ n) (ap.{u, u} (fun x => g (f x)) p)
+
+  -- `f` never sends a point outside the perfect images to the inverse of a perfect image.
+  theorem perfect_image_distinct (a a0 : A)
+      (nr : IsPerfectImage.{u, v} f g a -> Empty)
+      (r : IsPerfectImage.{u, v} f g a0) :
+      f a = perfect_image_inv.{u, v} f g r -> Empty :=
+    fun p =>
+      nr (perfect_image_previous.{u, v} f g a
+        (transport.{u, max u v}
+          (fun x => IsPerfectImage.{u, v} f g x)
+          (sym.{u} (trans.{u} (ap.{v, u} g p) (perfect_image_inv_beta.{u, v} f g r)))
+          r))
+
+  -- `b` has a fiber of `f` outside the perfect images.
+  def HasNonPerfectFiber (b : B) : U (max u v) :=
+    Sigma (s : hfiber.{u, v} A B f b) * (IsPerfectImage.{u, v} f g (fst s) -> Empty)
+end PerfectImages
+
+-- `0` is not a perfect image of `succ` relative to `succ`.
+theorem not_perfect_image_succ_zero :
+    IsPerfectImage.{0, 0} (fun (n : Nat) => succ n) (fun (n : Nat) => succ n) 0 -> Empty :=
+  fun r =>
+    let h := perfect_image_hfiber.{0, 0} (fun (n : Nat) => succ n) (fun (n : Nat) => succ n) r in
+    neq_nat_zero_succ (fst h) (sym.{0} (snd h))
+
+def perfect_image_idmap.{u} {X : U u} (x : X) :
+    IsPerfectImage.{u, u} (fun (a : X) => a) (fun (a : X) => a) x :=
+  fun a0 _ _ => (a0, <i> a0)
+
+-- ============================================================================
+-- 2. König's construction, from a decision on perfect images
+-- ============================================================================
+
+section Decided
+  universe u v
+  variable {A : U u} {B : U v} (f : A -> B) (g : B -> A)
+  include f g
+
+  -- König's map: a perfect image goes to its preimage under `g`, any other point `a` to `f a`.
+  def schroeder_bernstein_decided_map
+      (D : Pi (a : A) -> Decidable.{max u v} (IsPerfectImage.{u, v} f g a))
+      (a : A) : B :=
+    match D a with
+    | inl r => perfect_image_inv.{u, v} f g r
+    | inr _ => f a
+    end
+
+  theorem isinj_schroeder_bernstein_decided_map
+      (injf : IsInjective.{u, v} f)
+      (D : Pi (a : A) -> Decidable.{max u v} (IsPerfectImage.{u, v} f g a)) :
+      IsInjective.{u, v} (schroeder_bernstein_decided_map.{u, v} f g D) :=
+    fun x x1 =>
+      match D x return (dx.
+        Pi (p : Path B (match dx return (_. B) with
+                        | inl r => perfect_image_inv.{u, v} f g r
+                        | inr _ => f x
+                        end) (schroeder_bernstein_decided_map.{u, v} f g D x1)) -> x = x1) with
+      | inl r =>
+          match D x1 return (dx1.
+            Pi (p : Path B (perfect_image_inv.{u, v} f g r)
+                    (match dx1 return (_. B) with
+                     | inl r1 => perfect_image_inv.{u, v} f g r1
+                     | inr _ => f x1
+                     end)) -> x = x1) with
+          | inl r1 => fun (p : Path B (perfect_image_inv.{u, v} f g r) (perfect_image_inv.{u, v} f g r1)) =>
+              trans.{u}
+                (trans.{u} (sym.{u} (perfect_image_inv_beta.{u, v} f g r)) (ap.{v, u} g p))
+                (perfect_image_inv_beta.{u, v} f g r1)
+          | inr nr1 => fun (p : Path B (perfect_image_inv.{u, v} f g r) (f x1)) =>
+              emptyRec (_. x = x1) (perfect_image_distinct.{u, v} f g x1 x nr1 r (sym.{v} p))
+          end
+      | inr nr =>
+          match D x1 return (dx1.
+            Pi (p : Path B (f x)
+                    (match dx1 return (_. B) with
+                     | inl r1 => perfect_image_inv.{u, v} f g r1
+                     | inr _ => f x1
+                     end)) -> x = x1) with
+          | inl r1 => fun (p : Path B (f x) (perfect_image_inv.{u, v} f g r1)) =>
+              emptyRec (_. x = x1) (perfect_image_distinct.{u, v} f g x x1 nr r1 p)
+          | inr nr1 => fun (p : Path B (f x) (f x1)) =>
+              injf x x1 p
+          end
+      end
+
+  section WithFibers
+    variable (injf : IsInjective.{u, v} f) (injg : IsInjective.{v, u} g)
+      (df : Pi (b : B) -> Decidable.{max u v} (hfiber.{u, v} A B f b))
+    include injf injg df
+
+    -- If `g b` is not a perfect image, the fiber of `f` over `b` has a point outside the
+    -- perfect images.
+    def hasnonperfectfiber_decided (b : B)
+        (nr : IsPerfectImage.{u, v} f g (g b) -> Empty) :
+        HasNonPerfectFiber.{u, v} f g b :=
+      match df b with
+      | inl h =>
+          (h,
+           fun r =>
+             nr (fun a0 n =>
+               match n return (k. nat_iter.{u} k (fun x => g (f x)) a0 = g b -> hfiber.{v, u} B A g a0) with
+               | zero => fun q => (b, sym.{u} q)
+               | succ k => fun q =>
+                   r a0 k (injf (nat_iter.{u} k (fun x => g (f x)) a0) (fst h)
+                     (trans.{v} (injg (f (nat_iter.{u} k (fun x => g (f x)) a0)) b q) (sym.{v} (snd h))))
+               end))
+      | inr np =>
+          emptyRec _
+            (nr (fun a0 n =>
+              match n return (k. nat_iter.{u} k (fun x => g (f x)) a0 = g b -> hfiber.{v, u} B A g a0) with
+              | zero => fun q => (b, sym.{u} q)
+              | succ k => fun q =>
+                  emptyRec _ (np (nat_iter.{u} k (fun x => g (f x)) a0,
+                    injg (f (nat_iter.{u} k (fun x => g (f x)) a0)) b q))
+              end))
+      end
+
+    section WithDecision
+      variable (D : Pi (a : A) -> Decidable.{max u v} (IsPerfectImage.{u, v} f g a))
+      include D
+
+      -- The section of König's map.
+      def schroeder_bernstein_decided_section (b : B) : A :=
+        match D (g b) with
+        | inl _ => g b
+        | inr nr => fst (fst (hasnonperfectfiber_decided.{u, v} f g injf injg df b nr))
+        end
+
+      theorem schroeder_bernstein_decided_sect (b : B) :
+          schroeder_bernstein_decided_map.{u, v} f g D
+            (schroeder_bernstein_decided_section.{u, v} f g injf injg df D b) = b :=
+        match D (g b) return (d.
+          Path B (schroeder_bernstein_decided_map.{u, v} f g D
+            (match d return (_. A) with
+             | inl _ => g b
+             | inr nr => fst (fst (hasnonperfectfiber_decided.{u, v} f g injf injg df b nr))
+             end)) b) with
+        | inl r =>
+            match D (g b) return (d2.
+              Path B (match d2 return (_. B) with
+                      | inl r2 => perfect_image_inv.{u, v} f g r2
+                      | inr _ => f (g b)
+                      end) b) with
+            | inl r2 => injg (perfect_image_inv.{u, v} f g r2) b (perfect_image_inv_beta.{u, v} f g r2)
+            | inr nr2 => emptyRec (_. Path B (f (g b)) b) (nr2 r)
+            end
+        | inr nr =>
+            let s := hasnonperfectfiber_decided.{u, v} f g injf injg df b nr in
+            match D (fst (fst s)) return (d2.
+              Path B (match d2 return (_. B) with
+                      | inl r2 => perfect_image_inv.{u, v} f g r2
+                      | inr _ => f (fst (fst s))
+                      end) b) with
+            | inl r2 => emptyRec (_. Path B (perfect_image_inv.{u, v} f g r2) b) ((snd s) r2)
+            | inr _ => snd (fst s)
+            end
+        end
+
+      -- An injective map with a section is an equivalence.
+      def isequiv_schroeder_bernstein_decided_map :
+          isEquiv.{u, v} (schroeder_bernstein_decided_map.{u, v} f g D) :=
+        isequiv_adjointify.{u, v}
+          (schroeder_bernstein_decided_map.{u, v} f g D)
+          (schroeder_bernstein_decided_section.{u, v} f g injf injg df D)
+          (schroeder_bernstein_decided_sect.{u, v} f g injf injg df D)
+          (fun a =>
+            isinj_schroeder_bernstein_decided_map.{u, v} f g injf D
+              (schroeder_bernstein_decided_section.{u, v} f g injf injg df D
+                (schroeder_bernstein_decided_map.{u, v} f g D a))
+              a
+              (schroeder_bernstein_decided_sect.{u, v} f g injf injg df D
+                (schroeder_bernstein_decided_map.{u, v} f g D a)))
+    end WithDecision
+  end WithFibers
+end Decided
+
+-- On the identity every point is a perfect image, and König's map is the identity.
+theorem schroeder_bernstein_decided_idmap.{u} {X : U u} (x : X) :
+    schroeder_bernstein_decided_map.{u, u}
+      (fun (a : X) => a) (fun (a : X) => a)
+      (fun a => inl (perfect_image_idmap.{u} a)) x = x :=
+  <i> x
+
+-- ============================================================================
+-- 3. The theorem
+-- ============================================================================
+
+-- Escardó's Cantor–Schröder–Bernstein theorem: types that embed into each other are equivalent.
+def schroeder_bernstein.{u, v} (lem : ExcludedMiddle.{max u v}) {A : U u} {B : U v}
+    (f : A -> B) (g : B -> A)
+    (ef : IsEmbedding.{u, v} f) (eg : IsEmbedding.{v, u} g) :
+    Equiv.{u, v} A B :=
+  let injf := isinj_embedding.{u, v} f ef in
+  let injg := isinj_embedding.{v, u} g eg in
+  let df := fun (b : B) => lem (hfiber.{u, v} A B f b) (ef b) in
+  let D := fun (a : A) => lem (IsPerfectImage.{u, v} f g a) (ishprop_isperfectimage.{u, v} f g eg a) in
+  (schroeder_bernstein_decided_map.{u, v} f g D,
+   isequiv_schroeder_bernstein_decided_map.{u, v} f g injf injg df D)
+
+-- The classical theorem: sets that inject into each other are equivalent.
+def schroeder_bernstein_hset.{u, v} (lem : ExcludedMiddle.{max u v}) {A : U u} {B : U v}
+    (hA : isSet.{u} A) (hB : isSet.{v} B)
+    (f : A -> B) (g : B -> A)
+    (injf : IsInjective.{u, v} f) (injg : IsInjective.{v, u} g) :
+    Equiv.{u, v} A B :=
+  schroeder_bernstein.{u, v} lem f g
+    (isembedding_isinj_hset.{u, v} hB f injf)
+    (isembedding_isinj_hset.{v, u} hA g injg)
+
+-- Mere embeddings both ways give a mere equivalence.
+theorem schroeder_bernstein_merely.{u, v} (lem : ExcludedMiddle.{max u v}) {A : U u} {B : U v} :
+    Trunc (Sigma (f : A -> B) * IsEmbedding.{u, v} f) ->
+    Trunc (Sigma (g : B -> A) * IsEmbedding.{v, u} g) ->
+    Trunc (Equiv.{u, v} A B) :=
+  fun e e1 =>
+    truncRecProp.{max u v, max u v} isPropTrunc.{max u v}
+      (fun (fe : Sigma (f : A -> B) * IsEmbedding.{u, v} f) =>
+        truncRecProp.{max u v, max u v} isPropTrunc.{max u v}
+          (fun (ge : Sigma (g : B -> A) * IsEmbedding.{v, u} g) =>
+            inTrunc (schroeder_bernstein.{u, v} lem (fst fe) (fst ge) (snd fe) (snd ge)))
+          e1)
+      e

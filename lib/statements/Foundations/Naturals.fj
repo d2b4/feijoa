@@ -12,7 +12,7 @@ def add_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=
 def pred_reviewed : Pi (n : Nat) -> Nat :=
   Foundations.Naturals.pred
 
-def sub_reviewed : Pi (n : Nat) -> Pi (_ : Nat) -> Nat :=
+def sub_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=
   Foundations.Naturals.sub
 
 def leq_reviewed : Pi (n : Nat) -> Pi (_ : Nat) -> U 0 :=
@@ -146,3 +146,6 @@ def neq_nat_zero_succ_reviewed : Pi (n : Nat) -> Pi (p : PathP (_. Nat) zero (su
 
 def nat_dec_paths_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> El (Decidable.{0} (cPathP (_. cNat 0) m n)) :=
   Foundations.Naturals.nat_dec_paths
+
+def nat_iter_reviewed.{u} : Pi (A : U u) -> Pi (n : Nat) -> Pi (f : Pi (_ : El A) -> El A) -> Pi (x : El A) -> El A :=
+  Foundations.Naturals.nat_iter.{u}

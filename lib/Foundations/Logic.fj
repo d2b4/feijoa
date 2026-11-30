@@ -28,3 +28,7 @@ def bool_dec_paths : DecidablePaths.{0} Bool :=
         | false => inl (<i> false)
         end
     end
+
+-- Coq-HoTT's `ExcludedMiddle` (`LEM`): every proposition at level `u` is decidable.
+def ExcludedMiddle.{u} : U (succ u) :=
+  Pi (P : U u) -> isProp.{u} P -> Decidable.{u} P
