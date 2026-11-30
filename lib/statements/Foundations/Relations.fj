@@ -2,7 +2,12 @@
 -- Regenerate with: python3 scripts/verify_lib.py --update-statements
 module Statements.Foundations.Relations
 
+import Foundations.Prelude
+import Foundations.Equiv
 import Foundations.Relations
+
+def Relation_reviewed.{u, v} : Pi (A : U u) -> U (max u (succ v)) :=
+  Foundations.Relations.Relation.{u, v}
 
 def Reflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
   Foundations.Relations.Reflexive.{u, v}
@@ -13,5 +18,29 @@ def Symmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ :
 def Transitive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
   Foundations.Relations.Transitive.{u, v}
 
+def Irreflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.Irreflexive.{u, v}
+
+def Asymmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.Asymmetric.{u, v}
+
 def AntiSymmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
   Foundations.Relations.AntiSymmetric.{u, v}
+
+def is_mere_relation_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.is_mere_relation.{u, v}
+
+def PreOrder_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Foundations.Relations.PreOrder.{u, v}
+
+def PreOrder_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (PreOrder_Reflexive : El ((Reflexive.{u, v} A) R)) -> Pi (PreOrder_Transitive : El ((Transitive.{u, v} A) R)) -> El ((PreOrder.{u, v} A) R) :=
+  Foundations.Relations.PreOrder_mk.{u, v}
+
+def PreOrder_PreOrder_Reflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((PreOrder.{u, v} A) R)) -> El ((Reflexive.{u, v} A) R) :=
+  Foundations.Relations.PreOrder_PreOrder_Reflexive.{u, v}
+
+def PreOrder_PreOrder_Transitive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((PreOrder.{u, v} A) R)) -> El ((Transitive.{u, v} A) R) :=
+  Foundations.Relations.PreOrder_PreOrder_Transitive.{u, v}
+
+def subset_carrier_reviewed.{u, v} : Pi (X : U u) -> Pi (A : Pi (_ : El X) -> El HProp.{v}) -> U (max u v) :=
+  Foundations.Relations.subset_carrier.{u, v}

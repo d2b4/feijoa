@@ -1,0 +1,204 @@
+-- Ported from Quince: theories/OrderTheory/MonotoneMaps.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Posets.MonotoneFunctions (sections 1-3), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Monotone maps between partial orders (`is_monotone_po`, `MonotoneMap`), set-ness of monotone
+-- maps, equality of two partial orders via monotone identities (`path_partial_order`, proved
+-- directly via cubical propositional univalence with zero axioms), and standard examples.
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` and `Univalence` are
+-- dropped (proved in Feijoa), `Defined` is `def`, and `Qed` is `theorem`.
+
+module OrderTheory.MonotoneMaps
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Hierarchy.Orders
+import OrderTheory.PartialOrder
+
+-- ============================================================================
+-- 1. Monotone maps
+-- ============================================================================
+
+def is_monotone_po.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y)
+    (f : X -> Y) : U (max u1 (max v1 v2)) :=
+  Pi (x y : X) -> RX.po_rel x y -> RY.po_rel (f x) (f y)
+
+theorem ishprop_is_monotone_po.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y) (f : X -> Y) :
+    isProp.{max u1 (max v1 v2)} (is_monotone_po.{u1, v1, u2, v2} RX RY f) :=
+  fun m1 m2 =>
+    <i> fun x y p => (po_mere.{u2, v2} RY (f x) (f y) (m1 x y p) (m2 x y p)) @ i
+
+structure MonotoneMap.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y) :
+    U (max u1 (max v1 (max u2 v2))) where
+  monotone_map_fun : X -> Y;
+  monotone_map_monotone : is_monotone_po.{u1, v1, u2, v2} RX RY monotone_map_fun
+end
+
+def issig_monotone_map.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y) :
+    Equiv.{max u1 (max v1 (max u2 v2)), max u1 (max v1 (max u2 v2))}
+      (Sigma (f : X -> Y) * is_monotone_po.{u1, v1, u2, v2} RX RY f)
+      (MonotoneMap.{u1, v1, u2, v2} RX RY) :=
+  idEquiv.{max u1 (max v1 (max u2 v2))} (MonotoneMap.{u1, v1, u2, v2} RX RY)
+
+section MonotoneMapFacts
+  universe u1 v1 u2 v2
+  variable {X : U u1} {Y : U u2}
+    {RX : PartialOrder.{u1, v1} X} {RY : PartialOrder.{u2, v2} Y}
+
+  theorem path_monotone_map {f g : MonotoneMap.{u1, v1, u2, v2} RX RY}
+      (p : Pi (x : X) -> f.monotone_map_fun x = g.monotone_map_fun x) : f = g :=
+    @path_sigma_hprop.{max u1 u2, max u1 (max v1 v2)}
+      (X -> Y)
+      (fun h => is_monotone_po.{u1, v1, u2, v2} RX RY h)
+      (fun h => ishprop_is_monotone_po.{u1, v1, u2, v2} RX RY h)
+      f g
+      (<i> fun x => (p x) @ i)
+
+  theorem ishset_monotone_map : isSet.{max u1 (max v1 (max u2 v2))} (MonotoneMap.{u1, v1, u2, v2} RX RY) :=
+    @isSetSigmaProp.{max u1 u2, max u1 (max v1 v2)}
+      (X -> Y)
+      (fun h => is_monotone_po.{u1, v1, u2, v2} RX RY h)
+      (@isSetPi.{u1, u2} X (fun _ => Y) (fun _ => ishset_partial_order.{u2, v2} RY))
+      (fun h => ishprop_is_monotone_po.{u1, v1, u2, v2} RX RY h)
+end MonotoneMapFacts
+
+-- ============================================================================
+-- 2. Equality of partial orders via monotone identities
+-- ============================================================================
+
+def issig_preorder.{u, v} {X : U u} (R : X -> X -> U v) :
+    Equiv.{max u v, max u v}
+      (Sigma (_ : Reflexive.{u, v} R) * Transitive.{u, v} R)
+      (PreOrder.{u, v} R) :=
+  idEquiv.{max u v} (PreOrder.{u, v} R)
+
+theorem ishprop_preorder.{u, v} {X : U u} (R : X -> X -> U v)
+    (hR : Pi (x y : X) -> isProp.{v} (R x y)) :
+    isProp.{max u v} (PreOrder.{u, v} R) :=
+  isPropProd.{max u v, max u v} (ishprop_reflexive.{u, v} R hR) (ishprop_transitive.{u, v} R hR)
+
+theorem path_partial_order.{u, v} {X : U u} {R R1 : PartialOrder.{u, v} X}
+    (p : is_monotone_po.{u, v, u, v} R R1 (fun (x : X) => x))
+    (q : is_monotone_po.{u, v, u, v} R1 R (fun (x : X) => x)) :
+    R = R1 :=
+  let e : R.po_rel = R1.po_rel :=
+    <i> fun x y => (propUnivalence.{v} (po_mere.{u, v} R x y) (po_mere.{u, v} R1 x y) (p x y) (q x y)) @ i
+  in
+  @path_sigma_hprop.{max u (succ v), max u v}
+    (X -> X -> U v)
+    (fun rel => IsPartialOrder.{u, v} rel)
+    (fun rel => ishprop_ispartialorder.{u, v} rel)
+    R R1
+    e
+
+-- ============================================================================
+-- 3. Examples of monotone maps
+-- ============================================================================
+
+def id_is_monotone_po.{u, v} {X : U u} (R : PartialOrder.{u, v} X) :
+    is_monotone_po.{u, v, u, v} R R (fun (x : X) => x) :=
+  fun _ _ p => p
+
+def id_monotone_map.{u, v} {X : U u} (R : PartialOrder.{u, v} X) :
+    MonotoneMap.{u, v, u, v} R R :=
+  MonotoneMap_mk (fun (x : X) => x) (id_is_monotone_po.{u, v} R)
+
+def comp_is_monotone_po.{u1, v1, u2, v2, u3, v3} {X : U u1} {Y : U u2} {Z : U u3}
+    {RX : PartialOrder.{u1, v1} X} {RY : PartialOrder.{u2, v2} Y} {RZ : PartialOrder.{u3, v3} Z}
+    {f : X -> Y} {g : Y -> Z}
+    (Hf : is_monotone_po.{u1, v1, u2, v2} RX RY f)
+    (Hg : is_monotone_po.{u2, v2, u3, v3} RY RZ g) :
+    is_monotone_po.{u1, v1, u3, v3} RX RZ (fun x => g (f x)) :=
+  fun x y p => Hg (f x) (f y) (Hf x y p)
+
+def comp_monotone_map.{u1, v1, u2, v2, u3, v3} {X : U u1} {Y : U u2} {Z : U u3}
+    {RX : PartialOrder.{u1, v1} X} {RY : PartialOrder.{u2, v2} Y} {RZ : PartialOrder.{u3, v3} Z}
+    (f : MonotoneMap.{u1, v1, u2, v2} RX RY)
+    (g : MonotoneMap.{u2, v2, u3, v3} RY RZ) :
+    MonotoneMap.{u1, v1, u3, v3} RX RZ :=
+  @MonotoneMap_mk.{u1, v1, u3, v3} X Z RX RZ
+    (fun x => g.monotone_map_fun (f.monotone_map_fun x))
+    (@comp_is_monotone_po.{u1, v1, u2, v2, u3, v3} X Y Z RX RY RZ
+      f.monotone_map_fun g.monotone_map_fun f.monotone_map_monotone g.monotone_map_monotone)
+
+def fst_is_monotone_po.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y) :
+    is_monotone_po.{max u1 u2, max v1 v2, u1, v1} (prod_partial_order.{u1, v1, u2, v2} RX RY) RX (fun (a : X * Y) => fst a) :=
+  fun _ _ p => fst p
+
+def fst_monotone_map.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y) :
+    MonotoneMap.{max u1 u2, max v1 v2, u1, v1} (prod_partial_order.{u1, v1, u2, v2} RX RY) RX :=
+  MonotoneMap_mk (fun (a : X * Y) => fst a) (fst_is_monotone_po.{u1, v1, u2, v2} RX RY)
+
+def snd_is_monotone_po.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y) :
+    is_monotone_po.{max u1 u2, max v1 v2, u2, v2} (prod_partial_order.{u1, v1, u2, v2} RX RY) RY (fun (a : X * Y) => snd a) :=
+  fun _ _ p => snd p
+
+def snd_monotone_map.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y) :
+    MonotoneMap.{max u1 u2, max v1 v2, u2, v2} (prod_partial_order.{u1, v1, u2, v2} RX RY) RY :=
+  MonotoneMap_mk (fun (a : X * Y) => snd a) (snd_is_monotone_po.{u1, v1, u2, v2} RX RY)
+
+def pair_is_monotone_po.{u0, v0, u1, v1, u2, v2} {W : U u0} {X : U u1} {Y : U u2}
+    {RW : PartialOrder.{u0, v0} W} {RX : PartialOrder.{u1, v1} X} {RY : PartialOrder.{u2, v2} Y}
+    {f : W -> X} {g : W -> Y}
+    (Hf : is_monotone_po.{u0, v0, u1, v1} RW RX f)
+    (Hg : is_monotone_po.{u0, v0, u2, v2} RW RY g) :
+    is_monotone_po.{u0, v0, max u1 u2, max v1 v2} RW (prod_partial_order.{u1, v1, u2, v2} RX RY) (fun w => (f w, g w)) :=
+  fun w w1 p => (Hf w w1 p, Hg w w1 p)
+
+def pair_monotone_map.{u0, v0, u1, v1, u2, v2} {W : U u0} {X : U u1} {Y : U u2}
+    {RW : PartialOrder.{u0, v0} W} {RX : PartialOrder.{u1, v1} X} {RY : PartialOrder.{u2, v2} Y}
+    (f : MonotoneMap.{u0, v0, u1, v1} RW RX)
+    (g : MonotoneMap.{u0, v0, u2, v2} RW RY) :
+    MonotoneMap.{u0, v0, max u1 u2, max v1 v2} RW (prod_partial_order.{u1, v1, u2, v2} RX RY) :=
+  @MonotoneMap_mk.{u0, v0, max u1 u2, max v1 v2} W (X * Y) RW (prod_partial_order.{u1, v1, u2, v2} RX RY)
+    (fun w => (f.monotone_map_fun w, g.monotone_map_fun w))
+    (@pair_is_monotone_po.{u0, v0, u1, v1, u2, v2} W X Y RW RX RY
+      f.monotone_map_fun g.monotone_map_fun f.monotone_map_monotone g.monotone_map_monotone)
+
+def equalizer_pr1_is_monotone_po.{u1, v1, u2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (hY : isSet.{u2} Y) (f g : X -> Y) :
+    is_monotone_po.{max u1 u2, v1, u1, v1}
+      (equalizer_partial_order.{u1, v1, u2} RX hY f g) RX
+      (fun (a : Sigma (x : X) * (f x = g x)) => fst a) :=
+  fun _ _ p => p
+
+def equalizer_pr1_monotone_map.{u1, v1, u2} {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (hY : isSet.{u2} Y) (f g : X -> Y) :
+    MonotoneMap.{max u1 u2, v1, u1, v1} (equalizer_partial_order.{u1, v1, u2} RX hY f g) RX :=
+  @MonotoneMap_mk.{max u1 u2, v1, u1, v1}
+    (Sigma (x : X) * (f x = g x)) X (equalizer_partial_order.{u1, v1, u2} RX hY f g) RX
+    (fun (a : Sigma (x : X) * (f x = g x)) => fst a)
+    (equalizer_pr1_is_monotone_po.{u1, v1, u2} RX hY f g)
+
+def equalizer_map_is_monotone_po.{u1, v1, u2, u0, v0} {X : U u1} {Y : U u2} {W : U u0}
+    (RX : PartialOrder.{u1, v1} X) (hY : isSet.{u2} Y) (f g : X -> Y)
+    (RW : PartialOrder.{u0, v0} W) {h : W -> X}
+    (Hh : is_monotone_po.{u0, v0, u1, v1} RW RX h)
+    (e : Pi (w : W) -> f (h w) = g (h w)) :
+    is_monotone_po.{u0, v0, max u1 u2, v1}
+      RW (equalizer_partial_order.{u1, v1, u2} RX hY f g)
+      (fun w => (h w, e w)) :=
+  fun w w1 p => Hh w w1 p
+
+def depfun_pr_is_monotone_po.{u1, u2, v2} {I : U u1} {Y : I -> U u2}
+    (RY : Pi (i : I) -> PartialOrder.{u2, v2} (Y i)) (i : I) :
+    is_monotone_po.{max u1 u2, max u1 v2, u2, v2}
+      (depfun_partial_order.{u1, u2, v2} RY) (RY i) (fun f => f i) :=
+  fun _ _ p => p i
+
+def depfun_pair_is_monotone_po.{u0, v0, u1, u2, v2} {W : U u0} {I : U u1} {Y : I -> U u2}
+    {RW : PartialOrder.{u0, v0} W} {RY : Pi (i : I) -> PartialOrder.{u2, v2} (Y i)}
+    (fs : Pi (i : I) -> W -> Y i)
+    (Hfs : Pi (i : I) -> is_monotone_po.{u0, v0, u2, v2} RW (RY i) (fs i)) :
+    is_monotone_po.{u0, v0, max u1 u2, max u1 v2}
+      RW (depfun_partial_order.{u1, u2, v2} RY) (fun w i => fs i w) :=
+  fun w w1 p i => Hfs i w w1 p

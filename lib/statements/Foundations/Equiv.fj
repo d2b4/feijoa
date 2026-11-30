@@ -172,3 +172,15 @@ def isinj_embedding_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (f : Pi
 
 def isembedding_isinj_hset_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hB : El (isSet.{v} B)) -> Pi (f : Pi (_ : El A) -> El B) -> Pi (inj : El (((IsInjective.{u, v} A) B) f)) -> El (((IsEmbedding.{u, v} A) B) f) :=
   Foundations.Equiv.isembedding_isinj_hset.{u, v}
+
+def path_sigma_hprop_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (hB : Pi (x : El A) -> El (isProp.{v} (B x))) -> Pi (p : El (cSigma (x : A) * B x)) -> Pi (q : El (cSigma (x : A) * B x)) -> Pi (e : PathP (_. El A) (fst p) (fst q)) -> PathP (_. El (cSigma (x : A) * B x)) p q :=
+  Foundations.Equiv.path_sigma_hprop.{u, v}
+
+def isSetPi_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (hB : Pi (x : El A) -> El (isSet.{v} (B x))) -> El (isSet.{max u v} (cPi (x : A) -> B x)) :=
+  Foundations.Equiv.isSetPi.{u, v}
+
+def ishset_hrel_subpaths_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (r : Pi (x : El A) -> El ((R x) x)) -> Pi (hR : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> Pi (f : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((R x) y)) -> PathP (_. El A) x y) -> El (isSet.{u} A) :=
+  Foundations.Equiv.ishset_hrel_subpaths.{u, v}
+
+def isSetSigmaProp_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (hA : El (isSet.{u} A)) -> Pi (hB : Pi (x : El A) -> El (isProp.{v} (B x))) -> El (isSet.{max u v} (cSigma (x : A) * B x)) :=
+  Foundations.Equiv.isSetSigmaProp.{u, v}

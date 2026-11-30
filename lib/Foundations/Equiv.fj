@@ -391,3 +391,52 @@ theorem isembedding_isinj_hset.{u, v} {A : U u} {B : U v} (hB : isSet.{v} B)
                      (snd w2)) @ k
                ]]
            (coe (j. f (p1 @ j) = y) 0 i (snd w1)))
+
+-- 8. Dependent-pair path induction for propositions and h-set closure (`OrderTheory`)
+theorem path_sigma_hprop.{u, v} {A : U u} {B : A -> U v}
+    (hB : Pi (x : A) -> isProp.{v} (B x))
+    {p q : cSigma (x : A) * B x} (e : fst p = fst q) : p = q :=
+  <i> (e @ i,
+       hcom (B (e @ i)) 0 1
+         [i = 0 \/ i = 1 ->
+           k. split
+             [ i = 0 -> snd p
+             | i = 1 -> (hB (fst q) (coe (j. B (e @ j)) 0 1 (snd p)) (snd q)) @ k
+             ]]
+         (coe (j. B (e @ j)) 0 i (snd p)))
+
+theorem isSetPi.{u, v} {A : U u} {B : A -> U v}
+    (hB : Pi (x : A) -> isSet.{v} (B x)) : isSet.{max u v} (cPi (x : A) -> B x) :=
+  fun f g p q =>
+    <j> <i> fun x => ((hB x (f x) (g x) (<i> (p @ i) x) (<i> (q @ i) x)) @ j) @ i
+
+theorem ishset_hrel_subpaths.{u, v} {A : U u} (R : A -> A -> U v)
+    (r : Pi (x : A) -> R x x)
+    (hR : Pi (x y : A) -> isProp.{v} (R x y))
+    (f : Pi (x y : A) -> R x y -> x = y) : isSet.{u} A :=
+  fun x y p q =>
+    let c : Pi (z : A) -> x = z -> x = z :=
+      fun z s => f x z (transport.{u, v} (fun w => R x w) s (r x))
+    in
+    let cancel : Pi (s : x = y) -> trans.{u} (sym.{u} (c x (<i> x))) (c y s) = s :=
+      fun s =>
+        coe (m. trans.{u} (sym.{u} (c x (<i> x))) (c (s @ m) ((conn0.{u} s) @ m)) = ((conn0.{u} s) @ m))
+          0 1 (trans_sym_l.{u} (c x (<i> x)))
+    in
+    let ceq : c y p = c y q :=
+      ap.{v, u} (f x y)
+        (hR x y (transport.{u, v} (fun w => R x w) p (r x))
+                (transport.{u, v} (fun w => R x w) q (r x)))
+    in
+    trans.{u} (sym.{u} (cancel p))
+      (trans.{u} (ap.{u, u} (fun (s : x = y) => trans.{u} (sym.{u} (c x (<i> x))) s) ceq)
+        (cancel q))
+
+theorem isSetSigmaProp.{u, v} {A : U u} {B : A -> U v}
+    (hA : isSet.{u} A) (hB : Pi (x : A) -> isProp.{v} (B x)) :
+    isSet.{max u v} (cSigma (x : A) * B x) :=
+  ishset_hrel_subpaths.{max u v, u}
+    (fun (p q : cSigma (x : A) * B x) => Path A (fst p) (fst q))
+    (fun p => <i> fst p)
+    (fun p q => hA (fst p) (fst q))
+    (fun p q e => path_sigma_hprop.{u, v} hB e)

@@ -1,0 +1,210 @@
+-- Ported from Quince: theories/OrderTheory/PartialOrder.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Posets.Basics, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Partial orders on a type, bundled as an `M10.3` structure `PartialOrder` over
+-- `Hierarchy.Orders.IsPartialOrder`, together with the unit, product, dependent-product,
+-- equalizer, Boolean, and discrete partial orders.
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa), `prod_rel'`/`depfun_rel'` are named `prod_rel_prime`/`depfun_rel_prime` (no `'` in
+-- Feijoa identifiers), `Defined` is `def`, and `Qed` is `theorem`.
+
+module OrderTheory.PartialOrder
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Hierarchy.Orders
+
+-- ============================================================================
+-- 1. The record, its constructor, and accessors
+-- ============================================================================
+
+structure PartialOrder.{u, v} (X : U u) : U (max u (succ v)) where
+  po_rel : X -> X -> U v;
+  po_is_partial_order : IsPartialOrder.{u, v} po_rel
+end
+
+def make_partial_order.{u, v} {X : U u} (R : X -> X -> U v)
+    (pre : PreOrder.{u, v} R)
+    (anti : Pi (x y : X) -> R x y -> R y x -> x = y)
+    (mere : Pi (x y : X) -> isProp.{v} (R x y)) :
+    PartialOrder.{u, v} X :=
+  PartialOrder_mk R (ispartialorder_of_laws.{u, v} R pre mere anti)
+
+section Accessors
+  universe u v
+  variable {X : U u} (R : PartialOrder.{u, v} X)
+  include R
+
+  def po_preorder : PreOrder.{u, v} R.po_rel :=
+    preorder_le.{u, v} (IsPartialOrder_toIsPreOrder.{u, v} R.po_is_partial_order)
+
+  theorem po_mere (x y : X) : isProp.{v} (R.po_rel x y) :=
+    R.po_is_partial_order.preorder_mere x y
+
+  theorem po_antisymm {x y : X} (p : R.po_rel x y) (q : R.po_rel y x) : x = y :=
+    R.po_is_partial_order.partial_order_antisymmetric x y p q
+
+  def po_refl (x : X) : R.po_rel x x :=
+    R.po_is_partial_order.preorder_reflexive x
+
+  def po_trans {x y z : X} (p : R.po_rel x y) (q : R.po_rel y z) : R.po_rel x z :=
+    R.po_is_partial_order.preorder_transitive x y z p q
+
+  -- The carrier of a partial order is a set.
+  theorem ishset_partial_order : isSet.{u} X :=
+    ishset_ispartialorder.{u, v} R.po_is_partial_order
+end Accessors
+
+-- ============================================================================
+-- 2. The unit order
+-- ============================================================================
+
+def unit_partial_order : PartialOrder.{0, 0} Unit :=
+  make_partial_order.{0, 0}
+    (fun (_ _ : Unit) => Unit)
+    (PreOrder_mk (fun _ => tt) (fun _ _ _ _ _ => tt))
+    (fun x y _ _ => isPropUnit x y)
+    (fun _ _ => isPropUnit)
+
+-- ============================================================================
+-- 3. Products
+-- ============================================================================
+
+section Product
+  universe u1 v1 u2 v2
+  variable {X : U u1} {Y : U u2}
+    (RX : PartialOrder.{u1, v1} X) (RY : PartialOrder.{u2, v2} Y)
+  include RX RY
+
+  def prod_rel_prime (a b : X * Y) : U (max v1 v2) :=
+    RX.po_rel (fst a) (fst b) * RY.po_rel (snd a) (snd b)
+
+  def prod_partial_order : PartialOrder.{max u1 u2, max v1 v2} (X * Y) :=
+    make_partial_order.{max u1 u2, max v1 v2}
+      (prod_rel_prime.{u1, v1, u2, v2} RX RY)
+      (@PreOrder_mk.{max u1 u2, max v1 v2} (X * Y) (prod_rel_prime.{u1, v1, u2, v2} RX RY)
+        (fun a => (po_refl.{u1, v1} RX (fst a), po_refl.{u2, v2} RY (snd a)))
+        (fun a b c p q =>
+          (po_trans.{u1, v1} RX (fst p) (fst q), po_trans.{u2, v2} RY (snd p) (snd q))))
+      (fun a b p q =>
+        <i> ((po_antisymm.{u1, v1} RX (fst p) (fst q)) @ i,
+             (po_antisymm.{u2, v2} RY (snd p) (snd q)) @ i))
+      (fun a b => isPropProd.{v1, v2} (po_mere.{u1, v1} RX (fst a) (fst b)) (po_mere.{u2, v2} RY (snd a) (snd b)))
+
+  theorem prod_partial_order_rel (a b : X * Y) :
+      (prod_partial_order.{u1, v1, u2, v2} RX RY).po_rel a b =
+      (RX.po_rel (fst a) (fst b) * RY.po_rel (snd a) (snd b)) :=
+    <i> (RX.po_rel (fst a) (fst b) * RY.po_rel (snd a) (snd b))
+end Product
+
+-- ============================================================================
+-- 4. Dependent products
+-- ============================================================================
+
+section DepProduct
+  universe u1 u2 v2
+  variable {I : U u1} {Y : I -> U u2} (RY : Pi (i : I) -> PartialOrder.{u2, v2} (Y i))
+  include RY
+
+  def depfun_rel_prime (f g : Pi (i : I) -> Y i) : U (max u1 v2) :=
+    Pi (i : I) -> (RY i).po_rel (f i) (g i)
+
+  def depfun_partial_order : PartialOrder.{max u1 u2, max u1 v2} (Pi (i : I) -> Y i) :=
+    make_partial_order.{max u1 u2, max u1 v2}
+      (depfun_rel_prime.{u1, u2, v2} RY)
+      (@PreOrder_mk.{max u1 u2, max u1 v2} (Pi (i : I) -> Y i) (depfun_rel_prime.{u1, u2, v2} RY)
+        (fun f i => po_refl.{u2, v2} (RY i) (f i))
+        (fun f g h p q i => po_trans.{u2, v2} (RY i) (p i) (q i)))
+      (fun f g p q =>
+        <i> fun j => (po_antisymm.{u2, v2} (RY j) (p j) (q j)) @ i)
+      (fun f g p q =>
+        <i> fun j => (po_mere.{u2, v2} (RY j) (f j) (g j) (p j) (q j)) @ i)
+end DepProduct
+
+-- ============================================================================
+-- 5. Equalizers
+-- ============================================================================
+
+section Equalizer
+  universe u1 v1 u2
+  variable {X : U u1} {Y : U u2} (RX : PartialOrder.{u1, v1} X)
+    (hY : isSet.{u2} Y) (f g : X -> Y)
+  include RX hY f g
+
+  def equalizer_partial_order : PartialOrder.{max u1 u2, v1} (Sigma (x : X) * (f x = g x)) :=
+    make_partial_order.{max u1 u2, v1}
+      (fun (a b : Sigma (x : X) * (f x = g x)) => RX.po_rel (fst a) (fst b))
+      (@PreOrder_mk.{max u1 u2, v1} (Sigma (x : X) * (f x = g x))
+        (fun (a b : Sigma (x : X) * (f x = g x)) => RX.po_rel (fst a) (fst b))
+        (fun a => po_refl.{u1, v1} RX (fst a))
+        (fun a b c p q => po_trans.{u1, v1} RX p q))
+      (fun a b p q =>
+        @path_sigma_hprop.{u1, u2} X (fun x => f x = g x) (fun x => hY (f x) (g x)) a b (po_antisymm.{u1, v1} RX p q))
+      (fun a b => po_mere.{u1, v1} RX (fst a) (fst b))
+end Equalizer
+
+-- ============================================================================
+-- 6. The Booleans
+-- ============================================================================
+
+def bool_rel (a b : Bool) : U 0 :=
+  match a return (_. U 0) with
+  | true =>
+      match b return (_. U 0) with
+      | true => Unit
+      | false => Empty
+      end
+  | false => Unit
+  end
+
+def bool_partial_order : PartialOrder.{0, 0} Bool :=
+  make_partial_order.{0, 0}
+    bool_rel
+    (@PreOrder_mk.{0, 0} Bool bool_rel
+      (fun a => match a return (x. bool_rel x x) with | true => tt | false => tt end)
+      (fun a =>
+        match a return (x. Pi (b c : Bool) -> bool_rel x b -> bool_rel b c -> bool_rel x c) with
+        | true => fun b =>
+            match b return (y. Pi (c : Bool) -> bool_rel true y -> bool_rel y c -> bool_rel true c) with
+            | true => fun c _ q => q
+            | false => fun c p _ => emptyRec _ p
+            end
+        | false => fun _ _ _ _ => tt
+        end))
+    (fun a =>
+      match a return (x. Pi (b : Bool) -> bool_rel x b -> bool_rel b x -> x = b) with
+      | true => fun b =>
+          match b return (y. bool_rel true y -> bool_rel y true -> true = y) with
+          | true => fun _ _ => <i> true
+          | false => fun p _ => emptyRec _ p
+          end
+      | false => fun b =>
+          match b return (y. bool_rel false y -> bool_rel y false -> false = y) with
+          | true => fun _ q => emptyRec _ q
+          | false => fun _ _ => <i> false
+          end
+      end)
+    (fun a =>
+      match a return (x. Pi (b : Bool) -> isProp.{0} (bool_rel x b)) with
+      | true => fun b =>
+          match b return (y. isProp.{0} (bool_rel true y)) with
+          | true => isPropUnit
+          | false => isPropEmpty
+          end
+      | false => fun _ => isPropUnit
+      end)
+
+theorem bool_false_le_true : bool_partial_order.po_rel false true := tt
+
+-- ============================================================================
+-- 7. Discrete orders
+-- ============================================================================
+
+def discrete_partial_order.{u} (A : U u) (hA : isSet.{u} A) : PartialOrder.{u, u} A :=
+  make_partial_order.{u, u}
+    (fun (x y : A) => Path A x y)
+    (@PreOrder_mk.{u, u} A (fun (x y : A) => Path A x y) (fun x => <i> x) (fun x y z p q => trans.{u} p q))
+    (fun _ _ p _ => p)
+    (fun x y => hA x y)

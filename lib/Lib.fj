@@ -18,3 +18,7 @@ import SyntheticHomotopy.EckmannHiltonSquares
 import SyntheticHomotopy.EckmannHiltonNatural
 import SyntheticHomotopy.Syllepsis
 import Combinatorics.SchroederBernstein
+import Hierarchy.Orders
+import OrderTheory.Preorders
+import OrderTheory.PartialOrder
+import OrderTheory.MonotoneMaps
