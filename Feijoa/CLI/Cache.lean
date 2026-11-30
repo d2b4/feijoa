@@ -221,18 +221,37 @@ def artifactMismatch (mode : String) (fuel : Nat) (checkerId : String) (k : Comp
     some "recorded key inputs do not match the object's key"
   else none
 
-/-- Pure hint resolution. For each module, the artifact stored under its key (if any) must carry
-    exactly the key inputs and a correct payload hash, and its `v1Source` must parse via verified
-    `parseChars`; otherwise the module is recorded in `tamperedMods` (and treated as a miss). -/
+/-- What the object store returned for a key: absent, present on disk but unreadable or malformed
+    JSON, or a parsed `CacheArtifact`. Distinguishing `.corrupt` from `.missing` lets
+    `--strict-cache` report on-disk corruption as `CACHE_TAMPERED` while default mode still heals
+    it as a miss. -/
+inductive DiskObject where
+  | missing
+  | corrupt (reason : String)
+  | ok (art : CacheArtifact)
+  deriving Repr
+
+def DiskObject.toOption : DiskObject → Option CacheArtifact
+  | .ok art => some art
+  | _ => none
+
+/-- Pure hint resolution. For each module, the artifact stored under its key (if any) must parse,
+    carry exactly the key inputs and a correct payload hash, and have a `v1Source` that parses via
+    verified `parseChars`; otherwise the module is recorded in `tamperedMods` (and treated as a
+    miss). -/
 def resolveCacheHintsWith (mode : String) (fuel : Nat) (checkerId : String)
     (keys : List ComputedModKey) (mods : List V2Module)
-    (diskArtifacts : String → Option CacheArtifact) : CacheResolution :=
+    (diskArtifacts : String → DiskObject) : CacheResolution :=
   let init : CacheResolution :=
     { keys := keys, hints := [], hitMods := [], missMods := [], tamperedMods := [] }
   keys.foldl (fun acc k =>
     match diskArtifacts k.key with
-    | none => { acc with missMods := acc.missMods ++ [k.modPath] }
-    | some art =>
+    | .missing => { acc with missMods := acc.missMods ++ [k.modPath] }
+    | .corrupt why =>
+        { acc with
+          missMods := acc.missMods ++ [k.modPath]
+          tamperedMods := acc.tamperedMods ++ [(k.modPath, why)] }
+    | .ok art =>
         match artifactMismatch mode fuel checkerId k art with
         | some why =>
             { acc with
@@ -268,7 +287,7 @@ def resolveCacheHintsWith (mode : String) (fuel : Nat) (checkerId : String)
 /-- `resolveCacheHintsWith` on the keys `computeGraphKeys` gives for `files` and `mods`. -/
 def resolveCacheHints (mode : String) (fuel : Nat) (checkerId : String)
     (files : ModulePath → Option String) (mods : List V2Module)
-    (diskArtifacts : String → Option CacheArtifact) : CacheResolution :=
+    (diskArtifacts : String → DiskObject) : CacheResolution :=
   resolveCacheHintsWith mode fuel checkerId (computeGraphKeys mode fuel checkerId files mods) mods
     diskArtifacts
 
@@ -320,7 +339,9 @@ def checkerIdIO (cacheDir : System.FilePath) : IO String := do
     let app ← IO.appPath
     let md ← app.metadata
     let stamp := s!"{app}\n{md.byteSize}\n{md.modified.sec}.{md.modified.nsec}\n"
-    let memo := cacheDir / "checkers" / s!"{sha256HexOfString stamp}.id"
+    let memoDir := cacheDir / "checkers"
+    let memoBase := sha256HexOfString stamp
+    let memo := memoDir / s!"{memoBase}.id"
     let cached? ← try
         if ← memo.pathExists then
           let s := (← IO.FS.readFile memo).trimAscii.toString
@@ -332,19 +353,21 @@ def checkerIdIO (cacheDir : System.FilePath) : IO String := do
     | none =>
         let digest := sha256Hex (← IO.FS.readBinFile app)
         try
-          IO.FS.createDirAll (cacheDir / "checkers")
-          IO.FS.writeFile memo (digest ++ "\n")
+          IO.FS.createDirAll memoDir
+          let tmp := memoDir / s!"{memoBase}.id.tmp-{← IO.Process.getPID}"
+          IO.FS.writeFile tmp (digest ++ "\n")
+          IO.FS.rename tmp memo
         catch _ => pure ()
         return digest
   catch _ =>
     return "unidentified-checker"
 
-/-- Read the artifacts stored under the given keys. Missing or unreadable objects are misses; an
-    object that is present but does not parse is reported as `none` too, and is overwritten by the
-    next successful check. -/
+/-- Read the artifacts stored under the given keys. Missing keys return `.missing`; an object
+    present on disk that cannot be read or fails JSON parsing returns `.corrupt` (so
+    `--strict-cache` reports `CACHE_TAMPERED` while default mode heals by overwriting it). -/
 def loadDiskArtifactsIO (cacheDir : System.FilePath) (keys : List ComputedModKey) :
-    IO (String → Option CacheArtifact) := do
-  let mut loaded : List (String × CacheArtifact) := []
+    IO (String → DiskObject) := do
+  let mut loaded : List (String × DiskObject) := []
   for k in keys do
     if isCacheKey k.key then
       let p := cacheObjectPath cacheDir k.key
@@ -352,10 +375,11 @@ def loadDiskArtifactsIO (cacheDir : System.FilePath) (keys : List ComputedModKey
         try
           let raw ← IO.FS.readFile p
           match CacheArtifact.parse? raw with
-          | some art => loaded := (k.key, art) :: loaded
-          | none => pure ()
-        catch _ => pure ()
-  pure fun key => (loaded.find? (fun e => e.1 == key)).map Prod.snd
+          | some art => loaded := (k.key, .ok art) :: loaded
+          | none => loaded := (k.key, .corrupt "cached object failed JSON parse") :: loaded
+        catch e =>
+          loaded := (k.key, .corrupt s!"failed to read cached object: {e}") :: loaded
+  pure fun key => (loaded.find? (fun e => e.1 == key)).map Prod.snd |>.getD .missing
 
 /-- Persist freshly verified artifacts, each under its key. Each artifact is written to a temporary
     file in its object directory and renamed into place, so a concurrent reader sees either no
@@ -391,17 +415,20 @@ def cacheRefreshSecs : Nat := 86400
 
 /-- Rewrite each of the given artifacts whose object was last written more than `cacheRefreshSecs`
     ago, so that the age `feijoa cache gc` sees is the time since the object was last used, to
-    within a day, rather than the time since it was first stored. Best effort: a failed refresh
-    can only let `feijoa cache gc` remove an object that the next check then rebuilds. -/
+    within a day, rather than the time since it was first stored. Best effort: a failed refresh on
+    one object (e.g., concurrently removed by `feijoa cache gc`) does not block refreshing the
+    remaining objects. -/
 def refreshObjectsIO (cacheDir : System.FilePath) (arts : List CacheArtifact) : IO Unit := do
   if arts.isEmpty then return
   try
     let now ← fileClockNowIO (cacheObjectsDir cacheDir)
     let mut stale : Array CacheArtifact := #[]
     for a in arts do
-      let t := (← (cacheObjectPath cacheDir a.key).metadata).modified.sec
-      if t + Int.ofNat cacheRefreshSecs < now then
-        stale := stale.push a
+      try
+        let t := (← (cacheObjectPath cacheDir a.key).metadata).modified.sec
+        if t + Int.ofNat cacheRefreshSecs < now then
+          stale := stale.push a
+      catch _ => pure ()
     unless stale.isEmpty do
       let _ ← writeDiskArtifactsIO cacheDir stale.toList
   catch _ => pure ()
@@ -415,24 +442,33 @@ structure CacheGcReport where
   removedCheckerMemos : Nat := 0
   deriving Repr
 
-/-- Remove objects, temporary files and checker memos last written at least `maxAgeSecs` seconds
-    ago, and every `.fjc` file of the version-1 layout directly under `cacheDir`. A cache hit
-    rewrites an object more than a day old (`refreshObjectsIO`), so an object's age is the time
-    since it was last used, to within a day. With `maxAgeSecs = 0` the whole store is removed. A
-    removed object is rebuilt by the next check that needs it. -/
+/-- Remove objects, temporary files (`.fjc.tmp-*`, `.clock-*`, `.id.tmp-*`) and checker memos
+    last written at least `maxAgeSecs` seconds ago, and every `.fjc` file of the version-1 layout
+    directly under `cacheDir`. A missing `cacheDir` is treated as an empty store; an existing
+    non-directory path throws an `IO.Error`. A cache hit rewrites an object more than a day old
+    (`refreshObjectsIO`), so an object's age is the time since it was last used, to within a day.
+    With `maxAgeSecs = 0` the whole store is removed. A removed object is rebuilt by the next
+    check that needs it. -/
 def collectCacheGarbageIO (cacheDir : System.FilePath) (maxAgeSecs : Nat) : IO CacheGcReport := do
   let mut rep : CacheGcReport := {}
   if !(← cacheDir.isDir) then
+    if ← cacheDir.pathExists then
+      throw (IO.userError s!"'{cacheDir}' is not a directory")
     return rep
   let now ← fileClockNowIO cacheDir
   let expired (p : System.FilePath) : IO Bool := do
     let t := (← p.metadata).modified.sec
     return t + Int.ofNat maxAgeSecs ≤ now
-  -- Version-1 layout: `<cache-dir>/<Mod.Name>.fjc`.
+  -- Version-1 layout: `<cache-dir>/<Mod.Name>.fjc`, plus any stray `.clock-*` files.
   for e in ← cacheDir.readDir do
-    if e.fileName.endsWith ".fjc" && !(← e.path.isDir) then
-      IO.FS.removeFile e.path
-      rep := { rep with removedLegacy := rep.removedLegacy + 1 }
+    if !(← e.path.isDir) then
+      if e.fileName.endsWith ".fjc" then
+        IO.FS.removeFile e.path
+        rep := { rep with removedLegacy := rep.removedLegacy + 1 }
+      else if e.fileName.startsWith ".clock-" then
+        if ← expired e.path then
+          IO.FS.removeFile e.path
+          rep := { rep with removedTemporary := rep.removedTemporary + 1 }
   let objs := cacheObjectsDir cacheDir
   if ← objs.isDir then
     for sub in ← objs.readDir do
@@ -451,13 +487,22 @@ def collectCacheGarbageIO (cacheDir : System.FilePath) (maxAgeSecs : Nat) : IO C
         -- An emptied shard directory goes too; the next write under it creates it again.
         if (← sub.path.readDir).isEmpty then
           try IO.FS.removeDir sub.path catch _ => pure ()
+      else if sub.fileName.startsWith ".clock-" then
+        if ← expired sub.path then
+          IO.FS.removeFile sub.path
+          rep := { rep with removedTemporary := rep.removedTemporary + 1 }
   let memos := cacheDir / "checkers"
   if ← memos.isDir then
     for e in ← memos.readDir do
-      if e.fileName.endsWith ".id" then
-        if ← expired e.path then
-          IO.FS.removeFile e.path
-          rep := { rep with removedCheckerMemos := rep.removedCheckerMemos + 1 }
+      if !(← e.path.isDir) then
+        if (e.fileName.splitOn ".id.tmp-").length > 1 then
+          if ← expired e.path then
+            IO.FS.removeFile e.path
+            rep := { rep with removedTemporary := rep.removedTemporary + 1 }
+        else if e.fileName.endsWith ".id" then
+          if ← expired e.path then
+            IO.FS.removeFile e.path
+            rep := { rep with removedCheckerMemos := rep.removedCheckerMemos + 1 }
   return rep
 
 end Feijoa.CLI

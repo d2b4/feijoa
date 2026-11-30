@@ -138,22 +138,23 @@ feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]
      parses via verified `parseChars`: supplies the cached `V1` module as a hint to
      `checkV2CharModulesWithHintsStrict` (skipping `V2` elaboration while **always** running the
      verified `checkV2ModsMatches` + `checkSModules`).
-  3. On a miss or a malformed object: falls back to normal `V2` elaboration and verification, and
-     writes the module's object on success.
-  4. If an object fails the integrity check, or a hint fails `Validate.lean` or kernel checking
-     (indicating **on-disk cache tampering**):
+  3. On a cache miss: falls back to normal `V2` elaboration and verification, and writes the
+     missed module's object on success (already-hit objects are not rewritten unless stale).
+  4. If an object at key `k` is unreadable or malformed JSON, fails the integrity check, or a hint
+     fails `Validate.lean` or kernel checking (indicating **on-disk cache corruption or tampering**):
      - Under `--strict-cache`: fails with exit `1` and structured diagnostic stage `cache`, code
        **`CACHE_TAMPERED`**.
      - Otherwise: discards the hint, re-elaborates and re-checks from source, and rewrites the
        object only if the source checks.
-  5. When every module hits, objects last written more than a day ago are rewritten unchanged, so
-     an object's age is the time since it was last used, to within a day.
+  5. Hit objects last written more than a day ago are rewritten unchanged, so an object's age is
+     the time since it was last used, to within a day.
 - `--strict-cache` without `--cache-dir` fails with exit `2` (`USAGE_ERROR`).
-- **`feijoa cache gc`** removes objects, temporary files and checker memos last written at least
-  `N` days ago (default `30`; `0` empties the store), every `feijoa-cache-v1` file, and emptied
-  shard directories, and reports the counts (`removedObjects`, `keptObjects`, `removedTemporary`,
-  `removedLegacy`, `removedCheckerMemos` under `--json`). A missing `DIR` is an empty store. A
-  removed object costs one cold elaboration the next time it is needed.
+- **`feijoa cache gc`** removes objects, temporary files (`.fjc.tmp-*`, `.clock-*`, `.id.tmp-*`),
+  and checker memos last written at least `N` days ago (default `30`; `0` empties the store),
+  every `feijoa-cache-v1` file, and emptied shard directories, and reports the counts
+  (`removedObjects`, `keptObjects`, `removedTemporary`, `removedLegacy`, `removedCheckerMemos`
+  under `--json`). A missing `DIR` is an empty store; a non-directory `DIR` fails with exit `2`
+  (`IO_ERROR`). A removed object costs one cold elaboration the next time it is needed.
 
 ---
 

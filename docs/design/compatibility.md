@@ -40,6 +40,7 @@ The `V2` surface language ([`v2-elaborator.md`](v2-elaborator.md)) is a strict s
 | `feijoa check [OPTIONS] <file.fj>` | Parse, elaborate/validate (`V2`) or check directly (`--v1-strict`), and kernel-verify `<file.fj>` and its transitive imports. |
 | `feijoa extract [OPTIONS] --entry <Mod.name> <file.fj>` | Kernel-verify and extract `<Mod.name>` to standalone Lean 4 / native C (or `--verify` `rfl` certificate). |
 | `feijoa resolve [OPTIONS]` | Resolve one module (`--module <Mod>`) or query default roots (`--defaults`) through the exact resolver used by `check`/`extract`/`lsp`. |
+| `feijoa cache gc --cache-dir DIR [OPTIONS]` | Remove expired content-addressed cache objects, temporary files, checker memos, and legacy version-1 `.fjc` files. |
 | `feijoa lsp [OPTIONS]` | Run the persistent stdio JSON-RPC 2.0 / LSP 3.17 server. |
 
 ### 3.2 Exit Codes
@@ -146,7 +147,22 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
   - Missing: `{"status":"missing","module":"..."}` (exit `1`).
   - Ambiguous across roots: standard error diagnostic (`code: "AMBIGUOUS_MODULE"`, exit `1`).
 
-### 4.7 `.fjc` Cache Artifacts & LSP 3.17
+### 4.7 `feijoa cache gc --json` (exit `0`)
 
-- `.fjc` files carry an explicit `"schemaVersion"` string (currently `"feijoa-cache-v1"`). Any incompatible format change bumps `"schemaVersion"`; unrecognized versions are treated as clean cache misses (or `CACHE_TAMPERED` under `--strict-cache`). Because `.fjc` hints are always revalidated through `Validate.lean` and the verified `V1` kernel, cache format changes never widen the TCB ([`v3-tooling.md`](v3-tooling.md)).
+```json
+{
+  "status": "ok",
+  "removedObjects": 2,
+  "keptObjects": 2,
+  "removedTemporary": 1,
+  "removedLegacy": 1,
+  "removedCheckerMemos": 0
+}
+```
+
+- Missing `--cache-dir` paths report all zero counts (exit `0`); an existing non-directory path returns exit `2` (`IO_ERROR`).
+
+### 4.8 `.fjc` Cache Artifacts & LSP 3.17
+
+- `.fjc` objects are stored content-addressed under `<cache-dir>/objects/<key[0:2]>/<key>.fjc` with an explicit `"schemaVersion"` string (currently `"feijoa-cache-v2"`). Any incompatible format change bumps `"schemaVersion"` (changing every Merkle key so older objects coexist without colliding; `feijoa cache gc` removes legacy version-1 `<cache-dir>/<Mod.Name>.fjc` files). Corrupted, unreadable, or tampered objects at a content-addressed key fail with `CACHE_TAMPERED` under `--strict-cache` and self-heal under default `--cache-dir`. Because `.fjc` hints are always revalidated through `Validate.lean` and the verified `V1` kernel, cache format changes never widen the TCB ([`v3-tooling.md`](v3-tooling.md)).
 - `feijoa lsp` conforms to LSP 3.17 framing (`Content-Length`) and standard methods (`initialize`, `initialized`, `shutdown`, `exit`, `textDocument/didOpen`, `didChange`, `didClose`, `hover`, `definition`, `documentSymbol`, `completion`) plus the custom request `feijoa/goals`.

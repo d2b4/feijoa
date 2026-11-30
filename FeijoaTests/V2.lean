@@ -1603,9 +1603,9 @@ private def sampleJsonVal : JsonVal :=
 #guard match parseJson "\"unterminated" with | .error _ => true | .ok _ => false
 
 -- 42b. Content-addressed `.fjc` store (issue #57): `CacheArtifact` round-trip, SHA-256 keys,
---      transitive invalidation, coexisting versions, a different checker, and three kinds of
+--      transitive invalidation, coexisting versions, a different checker, and four kinds of
 --      tampering (payload changed, payload hash forged over an unparseable `v1Source`, an object
---      stored under another module's key).
+--      stored under another module's key, and an on-disk corrupt/unparseable JSON object).
 private def m72PathFiles (libSrc : String) : ModulePath → Option String := fun m =>
   if m == "M72Lib" then some libSrc
   else if m == "M72Client" then some m72ClientSrc
@@ -1618,8 +1618,10 @@ private def m72PathFiles (libSrc : String) : ModulePath → Option String := fun
       let fMapEdited := m72PathFiles (m72LibSrc ++ "\n-- comment edit\n")
       let arts := buildCacheArtifacts "v2" 128 "test-checker" fMap rep
       let artsEdited := buildCacheArtifacts "v2" 128 "test-checker" fMapEdited repEdited
-      let store (as : List CacheArtifact) : String → Option CacheArtifact :=
-        fun key => as.find? (fun a => a.key == key)
+      let store (as : List CacheArtifact) : String → DiskObject := fun key =>
+        match as.find? (fun a => a.key == key) with
+        | some a => .ok a
+        | none => .missing
       let roundTripOk := arts.length == 2 && arts.all (fun a => CacheArtifact.parse? a.render == some a)
       let keysOk := arts.all (fun a => isCacheKey a.key && isCacheKey a.sourceHash &&
         a.payloadHash == a.computePayloadHash)
@@ -1650,14 +1652,22 @@ private def m72PathFiles (libSrc : String) : ModulePath → Option String := fun
       let r2 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules (store t2)
       -- Tampering 3: M72Lib's artifact served under M72Client's key.
       let libArt? := arts.find? (fun a => a.moduleName == "M72Lib")
+      let libKey := libArt?.map (·.key)
       let cliKey := (arts.find? (fun a => a.moduleName == "M72Client")).map (·.key)
-      let t3 : String → Option CacheArtifact := fun key =>
-        if some key == cliKey then libArt? else store arts key
+      let t3 : String → DiskObject := fun key =>
+        if some key == cliKey then
+          match libArt? with | some a => .ok a | none => .missing
+        else store arts key
       let r3 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules t3
+      -- Tampering 4: corrupt/unparseable JSON object stored at M72Lib's key.
+      let t4 : String → DiskObject := fun key =>
+        if some key == libKey then .corrupt "cached object failed JSON parse" else store arts key
+      let r4 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules t4
       let tampOk :=
         r1.tamperedMods.map Prod.fst == ["M72Lib"] && r1.hitMods == ["M72Client"] &&
         r2.tamperedMods.map Prod.fst == ["M72Lib"] &&
-        r3.tamperedMods.map Prod.fst == ["M72Client"] && r3.hitMods == ["M72Lib"]
+        r3.tamperedMods.map Prod.fst == ["M72Client"] && r3.hitMods == ["M72Lib"] &&
+        r4.tamperedMods.map Prod.fst == ["M72Lib"] && r4.missMods == ["M72Lib"] && r4.hitMods == ["M72Client"]
       roundTripOk && keysOk && hitOk && invOk && coexistOk && otherOk && tampOk
   | _, _ => false
 

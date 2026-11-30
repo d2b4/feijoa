@@ -290,15 +290,16 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
       else
         match checkV2FilesWithHintsStrict filesMap res.lookupHint rootPath cfg.fuel with
         | .ok report =>
-            if res.missMods.isEmpty then
-              -- Every module hit: rewrite objects more than a day old, so `feijoa cache gc`
-              -- measures age from last use.
-              refreshObjectsIO cacheDir (res.keys.filterMap fun k => diskArts k.key)
-              emitCheckSuccess cfg rootPath sources report.v1Report
-            else
+            -- Rewrite hit objects more than a day old so `feijoa cache gc` measures age from last
+            -- use, and on partial hits persist only the newly verified/healed modules.
+            let hitArts := res.keys.filterMap fun k =>
+              if res.hitMods.any (· == k.modPath) then (diskArts k.key).toOption else none
+            refreshObjectsIO cacheDir hitArts
+            if !res.missMods.isEmpty then
               let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
-              writeCacheBestEffort cfg cacheDir arts
-              emitCheckSuccess cfg rootPath sources report.v1Report
+              let missArts := arts.filter fun a => res.missMods.any (· == a.moduleName)
+              writeCacheBestEffort cfg cacheDir missArts
+            emitCheckSuccess cfg rootPath sources report.v1Report
         | .error ferr =>
             if cfg.strictCache then
               let inner := diagnosticOfV2FrontErr ferr

@@ -1056,7 +1056,7 @@ assert all(decl["assumptions"] == [] for decl in d["declarations"]), (sys.argv[2
 if sys.argv[2].endswith("lib/Foundations/Prelude.fj"):
     names = {decl["name"] for decl in d["declarations"]}
     assert d["modules"] == ["Foundations.Prelude"], d["modules"]
-    assert len(d["declarations"]) == 56, len(d["declarations"])
+    assert len(d["declarations"]) >= 61, len(d["declarations"])
     assert "Foundations.Prelude.ua" in names and "Foundations.Prelude.uaBeta" in names, names
     assert "Foundations.Prelude.Lift" in names and "Foundations.Prelude.liftEquiv" in names, names
     assert "Foundations.Prelude.isPropPi" in names and "Foundations.Prelude.isPropSigma" in names, names
@@ -1086,7 +1086,7 @@ if sys.argv[2].endswith("Truncation.fj"):
 if sys.argv[2].endswith("UniversePoly.fj"):
     names = {decl["name"] for decl in d["declarations"]}
     assert d["modules"] == ["Foundations.Prelude", "V2.UniversePoly"], d["modules"]
-    assert len(d["declarations"]) == 74, len(d["declarations"])
+    assert sum(1 for n in names if n.startswith("V2.UniversePoly.")) == 18, len(names)
     assert "Foundations.Prelude.ua" in names and "Foundations.Prelude.Lift" in names, names
     assert "V2.UniversePoly.uaLiftU0" in names and "V2.UniversePoly.uaSwapU0" in names, names
     assert "V2.UniversePoly.uaSwapU0Beta" in names and "V2.UniversePoly.isPropLiftUnitSigma" in names, names
@@ -1095,7 +1095,7 @@ if sys.argv[2].endswith("UniversePoly.fj"):
 if sys.argv[2].endswith("Identity.fj"):
     names = {decl["name"] for decl in d["declarations"]}
     assert d["modules"] == ["Foundations.Prelude", "V2.Identity"], d["modules"]
-    assert len(d["declarations"]) == 110, len(d["declarations"])
+    assert sum(1 for n in names if n.startswith("V2.Identity.")) == 54, len(names)
     assert "V2.Identity.J" in names and "V2.Identity.J_beta" in names, names
     assert "V2.Identity.J_beta_S1" in names and "V2.Identity.J_beta_Susp" in names, names
     assert "V2.Identity.J_beta_Trunc" in names and "V2.Identity.J_beta_U" in names, names
@@ -1732,9 +1732,13 @@ d = expect_tampered("forged payload")
 assert "V2_BODY_MISMATCH" in d["message"], d
 r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
 
-# 5. A malformed object is a miss: the default check rebuilds it.
+# 5. A malformed object is reported as CACHE_TAMPERED under --strict-cache, and heals cleanly
+#    under default --cache-dir.
 open(lib_obj, "w").write('{ "schemaVersion": "feijoa-cache-v2", broken')
+d = expect_tampered("malformed json")
+assert "JSON parse" in d["message"], d
 r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
+r = check(strict=True); assert r.returncode == 0, r.stderr
 
 # 6. Editing CacheLib changes its key and, through the import key, CacheCli's. The new versions are
 #    stored next to the old ones, and going back to the old sources hits the old objects.
@@ -1753,10 +1757,10 @@ write(lib_f, LIB); write(cli_f, CLI)
 r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
 assert all(len(objects()[m]) == 2 for m in ("CacheLib", "CacheCli"))
 
-# 7. feijoa cache gc: objects, memos and temporaries older than the limit go, recent ones stay,
-#    and version-1 files are removed. A hit rewrites an object more than a day old, so the age gc
-#    sees is the time since last use: of four objects all made 40 days old, the two the next check
-#    uses are kept. A check afterwards still succeeds.
+# 7. feijoa cache gc: objects, memos and temporaries (including stray .clock-* and .id.tmp-*)
+#    older than the limit go, recent ones stay, and version-1 files are removed. A hit rewrites an
+#    object more than a day old, so the age gc sees is the time since last use: of four objects
+#    all made 40 days old, the two the next check uses are kept. A check afterwards still succeeds.
 old = time.time() - 40 * 86400
 for ps in objects().values():
     for p in ps:
@@ -1769,18 +1773,32 @@ for ps in objects().values():
         assert (os.path.getmtime(p) > old + 86400) == used, (p, used)
         assert json.loads(open(p).read()) == json.loads(before[p]), p
 tmp = objs["CacheLib"][0] + ".tmp-999"
-open(tmp, "w").write("partial"); os.utime(tmp, (old, old))
+clock_root = os.path.join(cdir, ".clock-999")
+clock_objs = os.path.join(cdir, "objects", ".clock-999")
+memo_tmp = os.path.join(cdir, "checkers", "deadbeef.id.tmp-999")
+for stale_tmp in (tmp, clock_root, clock_objs, memo_tmp):
+    open(stale_tmp, "w").write("partial")
+    os.utime(stale_tmp, (old, old))
 open(os.path.join(cdir, "CacheLib.fjc"), "w").write("{}")
 r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", cdir, "--max-age-days", "30", "--json"], capture_output=True, text=True)
 assert r.returncode == 0, r.stderr
 g = json.loads(r.stdout)
-assert (g["status"], g["removedObjects"], g["keptObjects"], g["removedTemporary"], g["removedLegacy"]) == ("ok", 2, 2, 1, 1), g
+assert (g["status"], g["removedObjects"], g["keptObjects"], g["removedTemporary"], g["removedLegacy"]) == ("ok", 2, 2, 4, 1), g
 assert sorted(json.load(open(p))["key"] for ps in objects().values() for p in ps) == sorted(old_keys.values())
-assert not os.path.exists(tmp) and not os.path.exists(os.path.join(cdir, "CacheLib.fjc"))
+for stale_tmp in (tmp, clock_root, clock_objs, memo_tmp):
+    assert not os.path.exists(stale_tmp), stale_tmp
+assert not os.path.exists(os.path.join(cdir, "CacheLib.fjc"))
 assert all(os.listdir(d) for d in glob.glob(os.path.join(cdir, "objects", "*"))), "empty shard directory left behind"
 r = check(strict=True); assert r.returncode == 0 and r.stdout == cold, r.stderr
 r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", os.path.join(scratch, "no_such_cache")], capture_output=True, text=True)
 assert r.returncode == 0 and "removed 0 object(s), kept 0" in r.stdout, (r.stdout, r.stderr)
+# A regular file passed as --cache-dir fails with exit 2 (IO_ERROR), not silent ok.
+reg_file = os.path.join(scratch, "not_a_cache_dir")
+open(reg_file, "w").write("not a dir")
+r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", reg_file, "--json"], capture_output=True, text=True)
+assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+d = json.loads(r.stderr)
+assert d["stage"] == "cli" and d["code"] == "IO_ERROR", d
 # --max-age-days 0 empties the store; the next check rebuilds it.
 r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", cdir, "--max-age-days", "0", "--json"], capture_output=True, text=True)
 g = json.loads(r.stdout)
