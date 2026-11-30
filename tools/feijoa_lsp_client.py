@@ -188,8 +188,8 @@ def _pos_to_lsp(line: int, column: int) -> Dict[str, int]:
     return {"line": line - 1, "character": column - 1}
 
 
-def _scan_fj_mtimes(dirs: List[Path], max_files: int = 4096) -> Dict[str, Tuple[int, int]]:
-    result: Dict[str, Tuple[int, int]] = {}
+def _scan_fj_mtimes(dirs: List[Path], max_files: int = 4096) -> Dict[str, Tuple[int, int, int]]:
+    result: Dict[str, Tuple[int, int, int]] = {}
     stack: List[Path] = []
     seen_dirs: set[str] = set()
     for d in dirs:
@@ -216,7 +216,7 @@ def _scan_fj_mtimes(dirs: List[Path], max_files: int = 4096) -> Dict[str, Tuple[
                                 stack.append(p)
                         elif name.endswith(".fj") and ent.is_file():
                             st = ent.stat()
-                            result[str(Path(ent.path).resolve())] = (st.st_mtime_ns, st.st_size)
+                            result[str(Path(ent.path).resolve())] = (st.st_mtime_ns, st.st_size, st.st_ino)
                             count += 1
                             if count >= max_files:
                                 break
@@ -262,7 +262,7 @@ class FeijoaLspSession:
         self._open_docs: Dict[str, Dict[str, Any]] = {}
         self._latest_diags: Dict[str, List[Dict[str, Any]]] = {}
         self._latest_stats: Dict[str, Dict[str, Any]] = {}
-        self._disk_mtimes: Dict[str, Tuple[int, int]] = {}
+        self._disk_mtimes: Dict[str, Tuple[int, int, int]] = {}
         self._watched_dirs: List[Path] = [self.root_dir] + self.extra_roots + (
             [self.fallback_dir] if self.fallback_dir else [])
         self._started_at: float = 0.0
@@ -436,9 +436,17 @@ class FeijoaLspSession:
         self._send_raw({"jsonrpc": "2.0", "method": method, "params": params})
 
     def _send_doc_and_wait_diags(
-        self, uri: str, path: str, text: str, speculative: bool
+        self,
+        uri: str,
+        path: str,
+        text: str,
+        speculative: bool,
+        *,
+        managed_by_sync: bool = False,
+        workspace_mtimes: Optional[Dict[str, Tuple[int, int, int]]] = None,
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], float]:
         t0 = time.perf_counter()
+        ws_snap = dict(workspace_mtimes) if workspace_mtimes is not None else None
         if uri not in self._open_docs:
             ver = 1
             self._notify(
@@ -457,6 +465,8 @@ class FeijoaLspSession:
                 "text": text,
                 "path": path,
                 "speculative": speculative,
+                "managed_by_sync": managed_by_sync,
+                "workspace_mtimes": ws_snap,
             }
         else:
             ver = int(self._open_docs[uri]["version"]) + 1
@@ -470,6 +480,8 @@ class FeijoaLspSession:
             self._open_docs[uri]["version"] = ver
             self._open_docs[uri]["text"] = text
             self._open_docs[uri]["speculative"] = speculative
+            self._open_docs[uri]["managed_by_sync"] = managed_by_sync
+            self._open_docs[uri]["workspace_mtimes"] = ws_snap
 
         # feijoa lsp synchronously publishes diagnostics for every didOpen / didChange
         diags: List[Dict[str, Any]] = []
@@ -485,6 +497,20 @@ class FeijoaLspSession:
         self._latest_stats[uri] = stats
         return diags, stats, round(elapsed_ms, 2)
 
+    def _close_doc(self, uri: str) -> None:
+        self._notify("textDocument/didClose", {"textDocument": {"uri": uri}})
+        self._open_docs.pop(uri, None)
+        self._latest_diags.pop(uri, None)
+        self._latest_stats.pop(uri, None)
+        # feijoa lsp synchronously publishes empty diagnostics for every didClose
+        while True:
+            msg = self._read_message()
+            if "id" not in msg:
+                got = self._handle_notification(msg)
+                if got is not None and got[0] == uri:
+                    self._latest_diags.pop(uri, None)
+                    break
+
     def _ensure_watched_dir(self, file_path: Path) -> None:
         parent = file_path.parent.resolve()
         if all(parent != d and d not in parent.parents for d in self._watched_dirs):
@@ -493,53 +519,37 @@ class FeijoaLspSession:
             for p, mt in _scan_fj_mtimes([parent]).items():
                 self._disk_mtimes.setdefault(p, mt)
 
-    def _sync_other_workspace_files(self, exclude_abs: str) -> bool:
-        """Reconcile speculative buffers & push any disk edits in other `.fj` files."""
-        any_changed = False
-        # 1. Reconcile any other speculative buffer back to its real disk contents
+    def _sync_other_workspace_files(self, exclude_abs: str) -> Dict[str, Tuple[int, int, int]]:
+        """Close other disk-managed open docs so `feijoa lsp` loads current disk imports
+        (never masked by stale `goodByReal` or speculative buffers while retaining
+        `modPrefixCache`/`declPrefixCache`), reconcile any other open buffers, and
+        return the current workspace `.fj` mtime snapshot."""
+        # 1. Close other sync-managed buffers; reconcile any raw speculative buffers back to disk
         for uri, info in list(self._open_docs.items()):
             p = info["path"]
             if p == exclude_abs:
                 continue
-            if info.get("speculative"):
+            if info.get("managed_by_sync", False):
+                self._close_doc(uri)
+            elif info.get("speculative"):
                 if os.path.isfile(p):
                     disk_txt = Path(p).read_text(encoding="utf-8")
                     if disk_txt != info["text"]:
                         self._send_doc_and_wait_diags(uri, p, disk_txt, speculative=False)
-                        any_changed = True
                     else:
                         info["speculative"] = False
 
-        # 2. Detect disk mtime/size changes (and deletions) across watched workspace directories
+        # 2. Scan current workspace `.fj` mtimes and close any deleted open docs
         cur_mtimes = _scan_fj_mtimes(self._watched_dirs)
         for p in list(self._disk_mtimes.keys()):
             if p not in cur_mtimes:
-                self._disk_mtimes.pop(p, None)
                 if p == exclude_abs:
                     continue
                 uri = path_to_uri(p)
                 if uri in self._open_docs:
-                    self._notify("textDocument/didClose", {"textDocument": {"uri": uri}})
-                    self._open_docs.pop(uri, None)
-                    self._latest_diags.pop(uri, None)
-                    self._latest_stats.pop(uri, None)
-                    any_changed = True
-        for p, mt in cur_mtimes.items():
-            prev = self._disk_mtimes.get(p)
-            if prev != mt:
-                self._disk_mtimes[p] = mt
-                if p == exclude_abs:
-                    continue
-                uri = path_to_uri(p)
-                try:
-                    disk_txt = Path(p).read_text(encoding="utf-8")
-                except OSError:
-                    continue
-                open_info = self._open_docs.get(uri)
-                if open_info is None or open_info["text"] != disk_txt:
-                    self._send_doc_and_wait_diags(uri, p, disk_txt, speculative=False)
-                    any_changed = True
-        return any_changed
+                    self._close_doc(uri)
+        self._disk_mtimes = dict(cur_mtimes)
+        return cur_mtimes
 
     def _resolve_existing_file(self, file_path: str | Path) -> Tuple[Path, str, str]:
         p = Path(file_path)
@@ -556,17 +566,18 @@ class FeijoaLspSession:
             self.ensure_started()
             p, abs_p, uri = self._resolve_existing_file(file_path)
             self._ensure_watched_dir(p)
-            deps_changed = self._sync_other_workspace_files(exclude_abs=abs_p)
+            cur_mtimes = self._sync_other_workspace_files(exclude_abs=abs_p)
             disk_txt = p.read_text(encoding="utf-8")
             st = p.stat()
-            self._disk_mtimes[abs_p] = (st.st_mtime_ns, st.st_size)
+            cur_mtimes[abs_p] = (st.st_mtime_ns, st.st_size, st.st_ino)
+            self._disk_mtimes[abs_p] = cur_mtimes[abs_p]
 
             open_info = self._open_docs.get(uri)
             if (
                 open_info is not None
                 and open_info["text"] == disk_txt
                 and not open_info.get("speculative", False)
-                and not deps_changed
+                and open_info.get("workspace_mtimes") == cur_mtimes
                 and not force
             ):
                 diags = self._latest_diags.get(uri, [])
@@ -581,7 +592,12 @@ class FeijoaLspSession:
                 }
 
             diags, stats, elapsed_ms = self._send_doc_and_wait_diags(
-                uri, abs_p, disk_txt, speculative=False
+                uri,
+                abs_p,
+                disk_txt,
+                speculative=False,
+                managed_by_sync=True,
+                workspace_mtimes=cur_mtimes,
             )
             return {
                 "file": abs_p,
@@ -708,8 +724,11 @@ class FeijoaLspSession:
             self.ensure_started()
             p, abs_p, uri = self._resolve_existing_file(file_path)
             self._ensure_watched_dir(p)
-            self._sync_other_workspace_files(exclude_abs=abs_p)
+            cur_mtimes = self._sync_other_workspace_files(exclude_abs=abs_p)
             base_txt = p.read_text(encoding="utf-8")
+            st = p.stat()
+            cur_mtimes[abs_p] = (st.st_mtime_ns, st.st_size, st.st_ino)
+            self._disk_mtimes[abs_p] = cur_mtimes[abs_p]
 
             modes_set = sum(
                 1
@@ -744,10 +763,22 @@ class FeijoaLspSession:
 
             # Warm the real base buffer once if never opened so declPrefixCache is seeded
             if uri not in self._open_docs:
-                self._send_doc_and_wait_diags(uri, abs_p, base_txt, speculative=False)
+                self._send_doc_and_wait_diags(
+                    uri,
+                    abs_p,
+                    base_txt,
+                    speculative=False,
+                    managed_by_sync=True,
+                    workspace_mtimes=cur_mtimes,
+                )
 
             diags, stats, elapsed_ms = self._send_doc_and_wait_diags(
-                uri, abs_p, candidate, speculative=True
+                uri,
+                abs_p,
+                candidate,
+                speculative=True,
+                managed_by_sync=True,
+                workspace_mtimes=None,
             )
             goals_res = self._request("feijoa/goals", {"textDocument": {"uri": uri}})
             return {
