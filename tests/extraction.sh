@@ -1617,7 +1617,9 @@ for tc in \
   "cache_no_sub|cache --json" \
   "cache_gc_no_dir|cache gc --json" \
   "cache_gc_bad_age|cache gc --cache-dir /tmp --max-age-days soon --json" \
-  "cache_gc_bad_flag|cache gc --cache-dir /tmp --bogus --json"
+  "cache_gc_bad_flag|cache gc --cache-dir /tmp --bogus --json" \
+  "trust_cache_no_dir|check --trust-cache --json examples/NatAdd.fj" \
+  "extract_trust_cache|extract --cache-dir /tmp --trust-cache --json examples/NatAdd.fj --entry NatAdd.add"
 do
   label="${tc%%|*}"
   cmd_args="${tc#*|}"
@@ -1804,6 +1806,167 @@ r = subprocess.run([feijoa, "cache", "gc", "--cache-dir", cdir, "--max-age-days"
 g = json.loads(r.stdout)
 assert r.returncode == 0 and (g["removedObjects"], g["keptObjects"], g["removedCheckerMemos"]) == (2, 0, 1), g
 r = check(); assert r.returncode == 0 and r.stdout == cold and sorted(objects()) == ["CacheCli", "CacheLib"], r.stderr
+PY
+
+echo "  -> Testing #57 step 2 --trust-cache (trusted hits, labels, partial trust, error fallback, forged objects, other binaries)"
+python3 - "$(pwd)/.lake/build/bin/feijoa" "$scratch" <<'PY'
+import glob, hashlib, json, os, shutil, subprocess, sys
+
+feijoa, scratch = sys.argv[1], sys.argv[2]
+ws = os.path.join(scratch, "trust_ws")
+cdir = os.path.join(scratch, "trust_cache")
+os.makedirs(ws, exist_ok=True)
+SRC = {
+    "TrustLib": "module TrustLib\ndef inc (n : Nat) : Nat := succ n\ntheorem inc_zero : inc zero = succ zero := <i> succ zero\n",
+    "TrustMid": "module TrustMid\nimport TrustLib\ndef inc2 (n : Nat) : Nat := inc (inc n)\n"
+                "theorem inc2_zero : inc2 zero = succ (succ zero) := <i> succ (succ zero)\n",
+    "TrustCli": "module TrustCli\nimport TrustMid\ndef inc4 (n : Nat) : Nat := inc2 (inc2 n)\n"
+                "theorem inc4_zero : inc4 zero = succ (succ (succ (succ zero))) := <i> succ (succ (succ (succ zero)))\n",
+}
+path = {m: os.path.join(ws, m + ".fj") for m in SRC}
+def write_all(extra=None):
+    for m, s in SRC.items():
+        open(path[m], "w").write(s + ((extra or {}).get(m, "")))
+write_all()
+
+def run(*extra, binary=feijoa, cache=True):
+    cmd = [binary, "check", "--json", "--root", ws] + (["--cache-dir", cdir] if cache else []) + list(extra) + [path["TrustCli"]]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+def verdict(r):
+    """The report without the trust label, for comparison with a verified run."""
+    d = json.loads(r.stdout)
+    d.pop("trustedModules", None)
+    return d
+
+def objects():
+    out = {}
+    for p in glob.glob(os.path.join(cdir, "objects", "*", "*.fjc")):
+        out.setdefault(json.load(open(p))["moduleName"], []).append(p)
+    return out
+
+def sha(b): return hashlib.sha256(b).hexdigest()
+
+def payload_hash(a):
+    fields = {k: a[k] for k in ["schemaVersion", "mode", "moduleName", "fuel", "checkerId", "sourceHash",
+                                "imports", "key", "v1Source", "declarations"]}
+    return sha(json.dumps(fields, separators=(",", ":"), ensure_ascii=False).encode())
+
+# 1. Populate the cache with a verified run; without --trust-cache the report has no trust field.
+r = run(); assert r.returncode == 0, r.stderr
+cold = r.stdout
+assert "trustedModules" not in json.loads(cold)
+uncached = run(cache=False); assert uncached.returncode == 0 and uncached.stdout == cold, uncached.stderr
+
+# 2. Everything hits: all three modules are trusted, and the report is the verified one plus the label.
+r = run("--trust-cache"); assert r.returncode == 0, r.stderr
+d = json.loads(r.stdout)
+assert d["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"], d["trustedModules"]
+assert verdict(r) == json.loads(cold)
+# Human output says how many modules were checked and marks every trusted declaration.
+h = subprocess.run([feijoa, "check", "--root", ws, "--cache-dir", cdir, "--trust-cache", path["TrustCli"]],
+                   capture_output=True, text=True)
+lines = h.stdout.splitlines()
+assert h.returncode == 0 and lines[0].startswith("ok: checked 0 of 3 module(s), 6 declaration(s); trusted from the cache"), lines[0]
+assert "(--trust-cache): TrustLib, TrustMid, TrustCli" in lines[0], lines[0]
+assert all(l.endswith("[trusted]") for l in lines[1:]) and len(lines) == 7, lines
+
+# 3. An edited root is checked against the trusted imports; the result equals a verified run.
+#    (Each such run stores the root's new object, so every edit below is a fresh one.)
+write_all({"TrustCli": "def trustExtra : Nat := zero\n"})
+r = run("--trust-cache"); assert r.returncode == 0, r.stderr
+assert json.loads(r.stdout)["trustedModules"] == ["TrustLib", "TrustMid"], r.stdout
+v = run(cache=False); assert v.returncode == 0 and verdict(r) == json.loads(v.stdout)
+write_all({"TrustCli": "def trustExtra2 : Nat := zero\n"})
+h = subprocess.run([feijoa, "check", "--root", ws, "--cache-dir", cdir, "--trust-cache", path["TrustCli"]],
+                   capture_output=True, text=True)
+assert h.returncode == 0 and h.stdout.startswith("ok: checked 1 of 3 module(s)"), h.stdout.splitlines()[0]
+assert sum(l.endswith("[trusted]") for l in h.stdout.splitlines()) == 4, h.stdout
+
+# 4. An edited import changes every key above it: nothing it reaches is trusted, the edited files
+#    are checked, and the next run trusts the objects that run wrote.
+write_all({"TrustLib": "def libExtra : Nat := zero\n"})
+r = run("--trust-cache"); assert r.returncode == 0, r.stderr
+assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
+r = run("--trust-cache"); assert r.returncode == 0, r.stderr
+assert json.loads(r.stdout)["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"], r.stdout
+
+# 5. A rejection never rests on the cache: when the trusted run fails, the verified check decides,
+#    and its diagnostic is exactly the one a run without any cache gives.
+write_all({"TrustCli": "def trustBad : Nat := Nat\n"})
+r = run("--trust-cache")
+v = run(cache=False)
+assert r.returncode == 1 and v.returncode == 1 and r.stderr == v.stderr and r.stdout == "", (r.returncode, r.stderr, v.stderr)
+
+# 6. A different --fuel is a different key: nothing is trusted on the first run.
+write_all()
+r = run("--trust-cache", "--fuel", "2048"); assert r.returncode == 0, r.stderr
+assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
+
+# 7. A different checker binary is a different key. A byte appended to a copy of the binary gives
+#    it another SHA-256; it trusts nothing at first, then only the objects it wrote itself.
+other = os.path.join(scratch, "feijoa-other")
+shutil.copyfile(feijoa, other)
+with open(other, "ab") as f:
+    f.write(b"\0")
+os.chmod(other, 0o755)
+r = run("--trust-cache", binary=other); assert r.returncode == 0, r.stderr
+assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
+r = run("--trust-cache", binary=other); assert r.returncode == 0, r.stderr
+assert json.loads(r.stdout)["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"], r.stdout
+ids = {json.load(open(p))["checkerId"] for ps in objects().values() for p in ps}
+assert sha(open(other, "rb").read()) in ids and sha(open(feijoa, "rb").read()) in ids, ids
+r = run("--trust-cache"); assert r.returncode == 0 and len(json.loads(r.stdout)["trustedModules"]) == 3, r.stdout
+
+# 8. The documented gap. A forged TrustLib object with a recomputed payload hash, at the right
+#    key, whose proof of `inc_zero` is ill-typed (`<i> zero` is not a path from `inc zero` to
+#    `succ zero`):
+#    - --trust-cache accepts it, since nothing re-checks a trusted module;
+#    - the verified cached check rejects it under --strict-cache and heals it otherwise.
+#    (A forgery with a different number of declarations from the source fails the trusted run,
+#    and the verified check decides, as in step 9.)
+FAKE = ("module TrustLib\n"
+        "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
+        "theorem inc_zero : PathP (_. Nat) (inc zero) (succ zero) := <i> zero\n")
+binary_id = sha(open(feijoa, "rb").read())
+lib_obj = next(p for p in objects()["TrustLib"] if json.load(open(p))["checkerId"] == binary_id)
+pristine = open(lib_obj).read()
+a = json.loads(pristine)
+a["v1Source"] = FAKE
+a["payloadHash"] = payload_hash(a)
+json.dump(a, open(lib_obj, "w"), separators=(",", ":"), ensure_ascii=False)
+r = run("--trust-cache"); assert r.returncode == 0, r.stderr
+d = json.loads(r.stdout)
+assert d["trustedModules"] == ["TrustLib", "TrustMid", "TrustCli"] and verdict(r) == json.loads(cold), d
+r = run("--strict-cache")
+d = json.loads(r.stderr)
+assert r.returncode == 1 and d["code"] == "CACHE_TAMPERED" and d["module"] == "TrustLib", (r.returncode, d)
+r = run(); assert r.returncode == 0 and r.stdout == cold, r.stderr
+assert json.loads(open(lib_obj).read())["v1Source"] != FAKE
+
+# 9. A forged import that breaks the checked root: the trusted run fails, so the verified check
+#    decides; it rejects the forged hint and heals the object.
+a = json.loads(open(lib_obj).read())
+a["v1Source"] = ("module TrustLib\n"
+                 "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"
+                 "theorem inc_zero : PathP (_. Nat) (inc zero) zero := <i> zero\n")
+a["payloadHash"] = payload_hash(a)
+json.dump(a, open(lib_obj, "w"), separators=(",", ":"), ensure_ascii=False)
+write_all({"TrustCli": "def trustExtra9 : Nat := zero\n"})
+r = run("--trust-cache"); assert r.returncode == 0, r.stderr
+assert json.loads(r.stdout)["trustedModules"] == [], r.stdout
+assert "zero\ntheorem" not in json.loads(open(lib_obj).read())["v1Source"]
+write_all()
+
+# 10. --strict-cache still refuses a malformed object before anything is trusted.
+open(lib_obj, "w").write('{ "schemaVersion": "feijoa-cache-v2", broken')
+r = run("--trust-cache", "--strict-cache")
+assert r.returncode == 1 and json.loads(r.stderr)["code"] == "CACHE_TAMPERED", (r.returncode, r.stderr)
+
+# 11. Emitted V1 is evidence to re-check, so --trust-cache refuses to produce it.
+r = run("--trust-cache", "--emit-v1-dir", os.path.join(scratch, "trust_emit"))
+d = json.loads(r.stderr)
+assert r.returncode == 2 and d["code"] == "USAGE_ERROR" and "--trust-cache cannot be combined" in d["message"], (r.returncode, d)
 PY
 
 echo "  -> Testing M7.5 end-to-end stdio JSON-RPC 'feijoa lsp' server & negative protocol controls"
