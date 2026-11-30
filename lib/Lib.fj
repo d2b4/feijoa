@@ -16,3 +16,4 @@ import Combinatorics.Cantor
 import Foundations.Identity
 import SyntheticHomotopy.EckmannHiltonSquares
 import SyntheticHomotopy.EckmannHiltonNatural
+import SyntheticHomotopy.Syllepsis
