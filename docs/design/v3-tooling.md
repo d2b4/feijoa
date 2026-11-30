@@ -111,8 +111,8 @@ The artifact of key `k` is stored at `<cache-dir>/objects/<k[0:2]>/<k>.fjc`:
 - **Integrity.** `payloadHash` is the SHA-256 of the artifact's compact JSON rendering without
   `payloadHash` (the renderer in `Feijoa/CLI/Json.lean`; byte-for-byte Python's
   `json.dumps(…, separators=(",", ":"), ensure_ascii=False)` with the fields in the order above).
-  An object at key `k` whose recorded fields disagree with the inputs of `k`, or whose payload hash
-  does not match, is **tampered**: it is never used as a hint.
+  An object at key `k` that cannot be read or parsed, whose recorded fields disagree with the
+  inputs of `k`, or whose payload hash does not match, is **tampered**: it is never used as a hint.
 - **Atomic writes.** Each object is written to `<k>.fjc.tmp-<pid>` in its directory and renamed
   into place, so a concurrent reader sees no object or a whole one.
 - **Still a hint.** None of this enters the trust base. The payload hash detects accidental
@@ -239,7 +239,7 @@ Per [`AGENTS.md`](../../AGENTS.md) #9, Phase 7b requires executable negative & a
 2. **Transitive dependency invalidation:**
    - Editing an imported transparent `def` (changing its behavior) or an imported `theorem` invalidates all downstream `.fjc` artifacts and LSP `modPrefixCache` entries cleanly.
 3. **Malformed & incompatible cache files:**
-   - Truncated JSON, invalid UTF-8, wrong `schemaVersion`, or a recorded field that disagrees with the key in `.fjc` never crash `feijoa check --cache-dir` (clean cache miss + rebuild).
+   - Truncated JSON, invalid UTF-8, wrong `schemaVersion`, or a recorded field that disagrees with the key in `.fjc` never crash `feijoa check --cache-dir`: by default they are a clean miss and the object is rebuilt; under `--strict-cache` they fail with `CACHE_TAMPERED`, since an object at its content address cannot be a stale version.
 4. **Incremental prefix parity & soundness:**
    - Editing declaration #1 vs. middle vs. final declaration in `Server.lean` produces identical diagnostics/goals/assumptions to a fresh clean check, and breaking a declaration preserves `lastGood` for downstream modules.
 5. **LSP protocol negative controls:**

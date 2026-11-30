@@ -554,8 +554,8 @@ private def parseCacheGcArgs (acc : CacheGcArgs) : List String → Except String
 
 /-- `feijoa cache gc`: remove cache objects not used for `--max-age-days` days (default 30; a hit
     rewrites an object more than a day old), leftover temporary files and files of the version-1
-    layout (issue #57). A removed object is
-    rebuilt by the next check that needs it, so collection never changes a verdict. -/
+    layout (issue #57). A removed object is rebuilt by the next check that needs it, so
+    collection never changes a verdict. -/
 private def runCache (args : List String) : IO UInt32 := do
   match args with
   | "gc" :: rest =>
