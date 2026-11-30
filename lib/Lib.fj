@@ -30,3 +30,4 @@ import OrderTheory.ScottContinuousMaps
 import OrderTheory.SubDCPO
 import OrderTheory.FixpointDCPO
 import OrderTheory.LeastFixpoint
+import Hierarchy.Operations
