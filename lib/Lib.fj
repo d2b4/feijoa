@@ -41,3 +41,4 @@ import Hierarchy.OrderedRing
 import Hierarchy.OrderedField
 import Foundations.Quotient
 import Foundations.Integers
+import Numbers.Int

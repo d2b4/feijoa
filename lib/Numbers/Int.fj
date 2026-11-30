@@ -1,0 +1,192 @@
+-- Ported from Quince: theories/Numbers/Int.v at b351c18
+-- Upstream source: Coq-HoTT HoTT.Classes.implementations.natpair_integers (`Z_ring`, `Z_zero_product`) and HoTT.Classes.theory.integers (`int_integral_domain`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The integers on the hierarchy: `Int` (`Foundations.Integers`) with its addition,
+-- multiplication, and negation as operation definitions; a commutative ring and an integral
+-- domain; `of_nat` into `Int` agrees with `int_of_nat`. Because Feijoa has no universe
+-- cumulativeness, `isabgroup_plus_int` is at universe `0` (matching `Int : U 0`).
+
+module Numbers.Int
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Truncation
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+
+-- ============================================================================
+-- 1. Instances of the operation definitions
+-- ============================================================================
+
+def plus_int : Plus.{0} Int := int_add
+def mult_int : Mult.{0} Int := int_mul
+def zero_int : Zero.{0} Int := int_of_nat zero
+def one_int : One.{0} Int := posS zero
+def neg_int : Neg.{0} Int := int_neg
+
+theorem int_two_minus_three :
+    plus_int (int_of_nat 2) (neg_int (int_of_nat 3)) = negS zero :=
+  <i> negS zero
+
+theorem int_neg_two_times_two :
+    mult_int (neg_int (int_of_nat 2)) (int_of_nat 2) = negS 3 :=
+  <i> negS 3
+
+-- ============================================================================
+-- 2. The commutative ring
+-- ============================================================================
+
+def isabgroup_plus_int : IsAbGroup.{0} plus_int zero_int neg_int :=
+  @IsAbGroup_mk.{0} Int plus_int zero_int neg_int
+    (@IsGroup_mk.{0} Int plus_int zero_int neg_int
+      (@IsMonoid_mk.{0} Int plus_int zero_int
+        (@IsSemiGroup_mk.{0} Int plus_int isSetInt int_add_assoc)
+        int_add_0_l
+        int_add_0_r)
+      int_add_neg_l
+      int_add_neg_r)
+    int_add_comm
+
+def iscommutativemonoid_mult_int : IsCommutativeMonoid.{0} mult_int one_int :=
+  @IsCommutativeMonoid_mk.{0} Int mult_int one_int
+    (@IsMonoid_mk.{0} Int mult_int one_int
+      (@IsSemiGroup_mk.{0} Int mult_int isSetInt int_mul_assoc)
+      int_mul_1_l
+      int_mul_1_r)
+    int_mul_comm
+
+def iscommutativering_int :
+    IsCommutativeRing.{0} plus_int mult_int zero_int one_int neg_int :=
+  @IsCommutativeRing_mk.{0} Int plus_int mult_int zero_int one_int neg_int
+    (@IsRing_mk.{0} Int plus_int mult_int zero_int one_int neg_int
+      isabgroup_plus_int
+      iscommutativemonoid_mult_int.toIsMonoid
+      int_dist_l
+      int_dist_r)
+    int_mul_comm
+
+-- ============================================================================
+-- 3. `of_nat` is `int_of_nat`
+-- ============================================================================
+
+theorem of_nat_int (n : Nat) :
+    of_nat.{0} plus_int zero_int one_int n = int_of_nat n :=
+  match n with
+  | zero => <i> int_zero
+  | succ k =>
+      trans (int_add_1_l (of_nat.{0} plus_int zero_int one_int k))
+        (trans (ap int_succ (of_nat_int k)) (int_nat_succ k))
+  end
+
+-- ============================================================================
+-- 4. Signs, products, and the integral domain
+-- ============================================================================
+
+def int_pos (x : Int) : U 0 :=
+  match x with
+  | inl l93 => Empty
+  | inr u =>
+      match u with
+      | inl l96 => Empty
+      | inr r97 => Unit
+      end
+  end
+
+theorem ishprop_int_pos (x : Int) : isProp.{0} (int_pos x) :=
+  match x with
+  | inl l103 => isPropEmpty
+  | inr u =>
+      match u with
+      | inl l106 => isPropEmpty
+      | inr r107 => isPropUnit
+      end
+  end
+
+def int_pos_to_nat (x : Int) : int_pos x -> Sigma (n : Nat) * (int_of_nat (succ n) = x) :=
+  match x with
+  | inl l113 => fun e => emptyRec _ e
+  | inr u =>
+      match u with
+      | inl l116 => fun e => emptyRec _ e
+      | inr n => fun _ => (n, <i> posS n)
+      end
+  end
+
+theorem int_pos_mul (x y : Int) (p : int_pos x) (q : int_pos y) : int_pos (mult_int x y) :=
+  let r1 := int_pos_to_nat x p in
+  let r2 := int_pos_to_nat y q in
+  let eqXY : mult_int (int_of_nat (succ (fst r1))) (int_of_nat (succ (fst r2))) = mult_int x y :=
+    <i> mult_int ((snd r1) @ i) ((snd r2) @ i)
+  in
+  transport int_pos eqXY
+    (transport int_pos (int_nat_mul (succ (fst r1)) (succ (fst r2))) tt)
+
+def int_pos_ne_zero (x : Int) (p : int_pos x) : x = zero_int -> Empty :=
+  fun e => transport int_pos e p
+
+def int_neg_pos_ne_zero (x : Int) (p : int_pos (neg_int x)) : x = zero_int -> Empty :=
+  fun e => transport (fun (z : Int) => int_pos (neg_int z)) e p
+
+-- Every integer is positive, zero, or the negation of a positive.
+def int_sign_cases (x : Int) : Sum (Sum (int_pos x) (x = zero_int)) (int_pos (neg_int x)) :=
+  match x with
+  | inl l139 => inr tt
+  | inr u =>
+      match u with
+      | inl l142 => inl (inr (<i> int_zero))
+      | inr r143 => inl (inl tt)
+      end
+  end
+
+theorem int_mul_neg_neg (x y : Int) :
+    mult_int x y = mult_int (neg_int x) (neg_int y) :=
+  sym
+    (trans (int_mul_neg_r (neg_int x) y)
+      (trans (ap int_neg (int_mul_neg_l x y)) (int_neg_neg (int_mul x y))))
+
+theorem int_zero_product (x y : Int) (e : mult_int x y = zero_int) :
+    Trunc (Sum (x = zero_int) (y = zero_int)) :=
+  match int_sign_cases x with
+  | inl cx =>
+      match cx with
+      | inl px =>
+          match int_sign_cases y with
+          | inl cy =>
+              match cy with
+              | inl py => emptyRec _ (int_pos_ne_zero (mult_int x y) (int_pos_mul x y px py) e)
+              | inr ey => inTrunc (inr ey)
+              end
+          | inr ny =>
+              emptyRec _
+                (int_neg_pos_ne_zero (mult_int x y)
+                  (transport int_pos (int_mul_neg_r x y) (int_pos_mul x (neg_int y) px ny)) e)
+          end
+      | inr ex => inTrunc (inl ex)
+      end
+  | inr nx =>
+      match int_sign_cases y with
+      | inl cy =>
+          match cy with
+          | inl py =>
+              emptyRec _
+                (int_neg_pos_ne_zero (mult_int x y)
+                  (transport int_pos (int_mul_neg_l x y) (int_pos_mul (neg_int x) y nx py)) e)
+          | inr ey => inTrunc (inr ey)
+          end
+      | inr ny =>
+          emptyRec _
+            (int_pos_ne_zero (mult_int x y)
+              (transport int_pos (sym (int_mul_neg_neg x y)) (int_pos_mul (neg_int x) (neg_int y) nx ny)) e)
+      end
+  end
+
+def isintegraldomain_int :
+    IsIntegralDomain.{0} plus_int mult_int zero_int one_int neg_int :=
+  @IsIntegralDomain_mk.{0} Int plus_int mult_int zero_int one_int neg_int
+    iscommutativering_int
+    (int_pos_ne_zero one_int tt)
+    int_zero_product
