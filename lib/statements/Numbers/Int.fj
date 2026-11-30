@@ -1,0 +1,77 @@
+-- Kernel-checked V1 statement snapshot for Numbers.Int
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.Int
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Truncation
+import Foundations.Integers
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Numbers.Int
+
+def plus_int_reviewed : El (Plus.{0} Int) :=
+  Numbers.Int.plus_int
+
+def mult_int_reviewed : El (Mult.{0} Int) :=
+  Numbers.Int.mult_int
+
+def zero_int_reviewed : El (Zero.{0} Int) :=
+  Numbers.Int.zero_int
+
+def one_int_reviewed : El (One.{0} Int) :=
+  Numbers.Int.one_int
+
+def neg_int_reviewed : El (Neg.{0} Int) :=
+  Numbers.Int.neg_int
+
+def int_two_minus_three_reviewed : PathP (_. El Foundations.Integers.Int) ((plus_int (int_of_nat 2)) (neg_int (int_of_nat 3))) (negS zero) :=
+  Numbers.Int.int_two_minus_three
+
+def int_neg_two_times_two_reviewed : PathP (_. El Foundations.Integers.Int) ((mult_int (neg_int (int_of_nat 2))) (int_of_nat 2)) (negS 3) :=
+  Numbers.Int.int_neg_two_times_two
+
+def isabgroup_plus_int_reviewed : El ((((IsAbGroup.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) zero_int) neg_int) :=
+  Numbers.Int.isabgroup_plus_int
+
+def iscommutativemonoid_mult_int_reviewed : El (((IsCommutativeMonoid.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) mult_int) one_int) :=
+  Numbers.Int.iscommutativemonoid_mult_int
+
+def iscommutativering_int_reviewed : El ((((((IsCommutativeRing.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) mult_int) zero_int) one_int) neg_int) :=
+  Numbers.Int.iscommutativering_int
+
+def of_nat_int_reviewed : Pi (n : Nat) -> PathP (_. El (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) (((((of_nat.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) zero_int) one_int) n) (int_of_nat n) :=
+  Numbers.Int.of_nat_int
+
+def int_pos_reviewed : Pi (x : El Int) -> U 0 :=
+  Numbers.Int.int_pos
+
+def ishprop_int_pos_reviewed : Pi (x : El Int) -> El (isProp.{0} (int_pos x)) :=
+  Numbers.Int.ishprop_int_pos
+
+def int_pos_to_nat_reviewed : Pi (x : El Int) -> Pi (_ : El (int_pos x)) -> Sigma (n : Nat) * PathP (_. El Foundations.Integers.Int) (int_of_nat (succ n)) x :=
+  Numbers.Int.int_pos_to_nat
+
+def int_pos_mul_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (p : El (int_pos x)) -> Pi (q : El (int_pos y)) -> El (int_pos ((mult_int x) y)) :=
+  Numbers.Int.int_pos_mul
+
+def int_pos_ne_zero_reviewed : Pi (x : El Int) -> Pi (p : El (int_pos x)) -> Pi (_ : PathP (_. El Int) x zero_int) -> Empty :=
+  Numbers.Int.int_pos_ne_zero
+
+def int_neg_pos_ne_zero_reviewed : Pi (x : El Int) -> Pi (p : El (int_pos (neg_int x))) -> Pi (_ : PathP (_. El Int) x zero_int) -> Empty :=
+  Numbers.Int.int_neg_pos_ne_zero
+
+def int_sign_cases_reviewed : Pi (x : El Int) -> Sum (Sum (El (int_pos x)) (PathP (_. El Int) x zero_int)) (El (int_pos (neg_int x))) :=
+  Numbers.Int.int_sign_cases
+
+def int_mul_neg_neg_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((mult_int x) y) ((mult_int (neg_int x)) (neg_int y)) :=
+  Numbers.Int.int_mul_neg_neg
+
+def int_zero_product_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (e : PathP (_. El Foundations.Integers.Int) ((mult_int x) y) zero_int) -> Trunc (Sum (PathP (_. El Int) x zero_int) (PathP (_. El Int) y zero_int)) :=
+  Numbers.Int.int_zero_product
+
+def isintegraldomain_int_reviewed : El ((((((IsIntegralDomain.{0} (cSum (cNat 0) (cSum (cUnit 0) (cNat 0)))) plus_int) mult_int) zero_int) one_int) neg_int) :=
+  Numbers.Int.isintegraldomain_int

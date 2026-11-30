@@ -1,0 +1,252 @@
+-- Ported from Quince: theories/Numbers/RationalsOrderedField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The rationals as an ordered field: the strict order `isstrictorder_Q`, the strictly ordered
+-- ring `isstrictorderedring_Q` with `x < y <-> x <= y /\ ~(y <= x)` as a Boolean identity,
+-- decidable trichotomy `Q_trichotomy` computed from the tests, the ordered field
+-- `isorderedfield_Q`, and the tight apartness `istightapart_Q` of decidable paths.
+
+module Numbers.RationalsOrderedField
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+
+-- ============================================================================
+-- 1. The strict order
+-- ============================================================================
+
+theorem Q_ltb_self (x : Q) : Q_ltb x x = false :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => Q_ltb x0 x0 = false)
+    (fun x0 => isSetBool (Q_ltb x0 x0) false)
+    (fun (q : Frac) => ap int_pos_b (frac_diff_self q))
+    x
+
+def Q_lt_irrefl (x : Q) (e : lt_Q x x) : Empty :=
+  true_ne_false (trans (sym e) (Q_ltb_self x))
+
+theorem frac_lt_trans (q r s : Frac)
+    (p : int_pos (frac_diff q r)) (p1 : int_pos (frac_diff r s)) :
+    int_pos (frac_diff q s) :=
+  int_pos_cancel_pos r.frac_den (frac_diff q s) r.frac_den_pos
+    (transport int_pos (sym (frac_diff_trans q r s))
+      (int_pos_add
+        (mult_int q.frac_den (frac_diff r s))
+        (mult_int s.frac_den (frac_diff q r))
+        (int_pos_mul q.frac_den (frac_diff r s) q.frac_den_pos p1)
+        (int_pos_mul s.frac_den (frac_diff q r) s.frac_den_pos p)))
+
+theorem Q_lt_trans (x y z : Q) (p : lt_Q x y) (p1 : lt_Q y z) : lt_Q x z :=
+  Q_lift3 (fun x0 y0 _ => Q_ltb x0 y0) (fun _ y0 z0 => Q_ltb y0 z0) (fun x0 _ z0 => Q_ltb x0 z0)
+    (fun q r s e e1 =>
+      int_pos_to_b (frac_diff q s)
+        (frac_lt_trans q r s (int_pos_of_b (frac_diff q r) e) (int_pos_of_b (frac_diff r s) e1)))
+    x y z p p1
+
+def isstrictorder_Q : IsStrictOrder.{0, 0} lt_Q :=
+  @IsStrictOrder_mk.{0, 0} Q lt_Q ishprop_lt_Q Q_lt_irrefl Q_lt_trans
+
+-- ============================================================================
+-- 2. The strictly ordered ring
+-- ============================================================================
+
+theorem Q_ltb_iff (x y : Q) : Q_ltb x y = andb (Q_leb x y) (negb (Q_leb y x)) :=
+  Quotient_ind2_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 => Q_ltb x0 y0 = andb (Q_leb x0 y0) (negb (Q_leb y0 x0)))
+    (fun x0 y0 => isSetBool (Q_ltb x0 y0) (andb (Q_leb x0 y0) (negb (Q_leb y0 x0))))
+    (fun (q r : Frac) =>
+      trans (int_pos_b_iff (frac_diff q r))
+        (ap (fun (w : Int) => andb (int_nonneg_b (frac_diff q r)) (negb (int_nonneg_b w)))
+          (sym (frac_diff_sym q r))))
+    x y
+
+theorem andb_negb_iff (a b : Bool) :
+    (andb a (negb b) = true -> (a = true) * (b = true -> Empty)) *
+    (((a = true) * (b = true -> Empty)) -> andb a (negb b) = true) :=
+  match a return (a0. (andb a0 (negb b) = true -> (a0 = true) * (b = true -> Empty)) *
+                      (((a0 = true) * (b = true -> Empty)) -> andb a0 (negb b) = true)) with
+  | true =>
+      match b return (b0. (andb true (negb b0) = true -> (true = true) * (b0 = true -> Empty)) *
+                          (((true = true) * (b0 = true -> Empty)) -> andb true (negb b0) = true)) with
+      | true =>
+          (fun e => emptyRec _ (false_ne_true e), fun p => emptyRec _ (snd p (<i> true)))
+      | false =>
+          (fun _ => (<i> true, false_ne_true), fun _ => <i> true)
+      end
+  | false =>
+      match b return (b0. (andb false (negb b0) = true -> (false = true) * (b0 = true -> Empty)) *
+                          (((false = true) * (b0 = true -> Empty)) -> andb false (negb b0) = true)) with
+      | true =>
+          (fun e => emptyRec _ (false_ne_true e), fun p => emptyRec _ (false_ne_true (fst p)))
+      | false =>
+          (fun e => emptyRec _ (false_ne_true e), fun p => emptyRec _ (false_ne_true (fst p)))
+      end
+  end
+
+def Q_lt_iff (x y : Q) :
+    (lt_Q x y -> (le_Q x y) * (le_Q y x -> Empty)) *
+    (((le_Q x y) * (le_Q y x -> Empty)) -> lt_Q x y) :=
+  transport
+    (fun (w : Bool) =>
+      (w = true -> (Q_leb x y = true) * (Q_leb y x = true -> Empty)) *
+      (((Q_leb x y = true) * (Q_leb y x = true -> Empty)) -> w = true))
+    (sym (Q_ltb_iff x y))
+    (andb_negb_iff (Q_leb x y) (Q_leb y x))
+
+theorem frac_diff_mult_l (x y z : Frac) :
+    frac_diff (frac_mult x y) (frac_mult x z) =
+    mult_int (mult_int x.frac_num x.frac_den) (frac_diff y z) :=
+  (fun (nx dx ny dy nz dz : Int) =>
+    trans
+      (ap011.{0, 0, 0} (fun (u v : Int) => plus_int u (neg_int v))
+        (int_mul_swap4 nx nz dx dy)
+        (int_mul_swap4 nx ny dx dz))
+      (int_mul_sub_l (mult_int nx dx) (mult_int ny dz) (mult_int nz dy)))
+    x.frac_num x.frac_den y.frac_num y.frac_den z.frac_num z.frac_den
+
+theorem frac_diff_mult_r (x y z : Frac) :
+    frac_diff (frac_mult y x) (frac_mult z x) =
+    mult_int (mult_int x.frac_num x.frac_den) (frac_diff y z) :=
+  (fun (nx dx ny dy nz dz : Int) =>
+    trans
+      (ap011.{0, 0, 0} (fun (u v : Int) => plus_int u (neg_int v))
+        (trans (int_mul_swap4 nz nx dy dx) (int_mul_comm (mult_int nz dy) (mult_int nx dx)))
+        (trans (int_mul_swap4 ny nx dz dx) (int_mul_comm (mult_int ny dz) (mult_int nx dx))))
+      (int_mul_sub_l (mult_int nx dx) (mult_int ny dz) (mult_int nz dy)))
+    x.frac_num x.frac_den y.frac_num y.frac_den z.frac_num z.frac_den
+
+theorem Q_mult_lt_l (x y z : Q) (p : lt_Q zero_Q x) (p1 : lt_Q y z) :
+    lt_Q (mult_Q x y) (mult_Q x z) :=
+  Q_lift3 (fun x0 _ _ => Q_ltb zero_Q x0) (fun _ y0 z0 => Q_ltb y0 z0) (fun x0 y0 z0 => Q_ltb (mult_Q x0 y0) (mult_Q x0 z0))
+    (fun q r s e e1 =>
+      int_pos_to_b (frac_diff (frac_mult q r) (frac_mult q s))
+        (transport int_pos (sym (frac_diff_mult_l q r s))
+          (int_pos_mul (mult_int q.frac_num q.frac_den) (frac_diff r s)
+            (int_pos_mul q.frac_num q.frac_den
+              (transport int_pos (frac_diff_zero_l q) (int_pos_of_b (frac_diff frac_zero q) e))
+              q.frac_den_pos)
+            (int_pos_of_b (frac_diff r s) e1))))
+    x y z p p1
+
+theorem Q_mult_lt_r (x y z : Q) (p : lt_Q zero_Q x) (p1 : lt_Q y z) :
+    lt_Q (mult_Q y x) (mult_Q z x) :=
+  Q_lift3 (fun x0 _ _ => Q_ltb zero_Q x0) (fun _ y0 z0 => Q_ltb y0 z0) (fun x0 y0 z0 => Q_ltb (mult_Q y0 x0) (mult_Q z0 x0))
+    (fun q r s e e1 =>
+      int_pos_to_b (frac_diff (frac_mult r q) (frac_mult s q))
+        (transport int_pos (sym (frac_diff_mult_r q r s))
+          (int_pos_mul (mult_int q.frac_num q.frac_den) (frac_diff r s)
+            (int_pos_mul q.frac_num q.frac_den
+              (transport int_pos (frac_diff_zero_l q) (int_pos_of_b (frac_diff frac_zero q) e))
+              q.frac_den_pos)
+            (int_pos_of_b (frac_diff r s) e1))))
+    x y z p p1
+
+def isstrictorderedring_Q :
+    IsStrictOrderedRing.{0, 0, 0} plus_Q mult_Q zero_Q one_Q neg_Q le_Q lt_Q :=
+  @IsStrictOrderedRing_mk.{0, 0, 0} Q plus_Q mult_Q zero_Q one_Q neg_Q le_Q lt_Q
+    isorderedring_Q
+    isstrictorder_Q
+    Q_lt_iff
+    (<i> true)
+    Q_mult_lt_l
+    Q_mult_lt_r
+
+-- ============================================================================
+-- 3. Trichotomy and the ordered field; apartness
+-- ============================================================================
+
+theorem Q_trichotomy_b (x y : Q) :
+    orb (Q_ltb x y) (orb (Q_eqb x y) (Q_ltb y x)) = true :=
+  Quotient_ind2_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 => orb (Q_ltb x0 y0) (orb (Q_eqb x0 y0) (Q_ltb y0 x0)) = true)
+    (fun x0 y0 => isSetBool (orb (Q_ltb x0 y0) (orb (Q_eqb x0 y0) (Q_ltb y0 x0))) true)
+    (fun (q r : Frac) =>
+      match int_sign_cases (frac_diff q r) with
+      | inl c =>
+          match c with
+          | inl p =>
+              ap (fun (w : Bool) => orb w (orb (frac_eqb q r) (int_pos_b (frac_diff r q))))
+                (int_pos_to_b (frac_diff q r) p)
+          | inr e =>
+              trans
+                (ap (fun (w : Bool) => orb (int_pos_b (frac_diff q r)) (orb w (int_pos_b (frac_diff r q))))
+                  (frac_eqb_true q r
+                    (sym (group_eq_of_op_inv.{0} isabgroup_plus_int.toIsGroup
+                            (mult_int r.frac_num q.frac_den) (mult_int q.frac_num r.frac_den) e))))
+                (match int_pos_b (frac_diff q r) return (b. orb b true = true) with
+                 | true => <i> true
+                 | false => <i> true
+                 end)
+          end
+      | inr n =>
+          trans
+            (ap (fun (w : Bool) => orb (int_pos_b (frac_diff q r)) (orb (frac_eqb q r) w))
+              (int_pos_to_b (frac_diff r q) (transport int_pos (sym (frac_diff_sym q r)) n)))
+            (match int_pos_b (frac_diff q r) return (b1. orb b1 (orb (frac_eqb q r) true) = true) with
+             | true => <i> true
+             | false =>
+                 match frac_eqb q r return (b2. orb b2 true = true) with
+                 | true => <i> true
+                 | false => <i> true
+                 end
+             end)
+      end)
+    x y
+
+def Q_trichotomy (x y : Q) : Sum (Sum (lt_Q x y) (x = y)) (lt_Q y x) :=
+  (match Q_ltb x y
+     return (b1. (Q_eqb x y = true -> x = y) -> orb b1 (orb (Q_eqb x y) (Q_ltb y x)) = true ->
+                 Sum (Sum (b1 = true) (x = y)) (lt_Q y x)) with
+   | true => fun _ _ => inl (inl (<i> true))
+   | false =>
+       match Q_eqb x y
+         return (b2. (b2 = true -> x = y) -> orb b2 (Q_ltb y x) = true ->
+                     Sum (Sum (false = true) (x = y)) (lt_Q y x)) with
+       | true => fun ep _ => inl (inr (ep (<i> true)))
+       | false =>
+           match Q_ltb y x
+             return (b3. (false = true -> x = y) -> b3 = true ->
+                         Sum (Sum (false = true) (x = y)) (b3 = true)) with
+           | true => fun _ _ => inr (<i> true)
+           | false => fun _ h => emptyRec _ (false_ne_true h)
+           end
+       end
+   end) (Q_paths_of_eqb x y) (Q_trichotomy_b x y)
+
+theorem Q_trichotomy_computes :
+    Q_trichotomy (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 2) (int_of_nat 3) tt) =
+    inl (inl (<i> true)) :=
+  <i> inl (inl (<i> true))
+
+def isorderedfield_Q :
+    IsOrderedField.{0, 0, 0} plus_Q mult_Q zero_Q one_Q neg_Q inv_Q le_Q lt_Q :=
+  @IsOrderedField_mk.{0, 0, 0} Q plus_Q mult_Q zero_Q one_Q neg_Q inv_Q le_Q lt_Q
+    isdecfield_Q
+    isstrictorderedring_Q
+    Q_trichotomy
+
+def apart_Q : Apart.{0, 0} Q := @apart_decidable.{0} Q
+
+def istightapart_Q : IsTightApart.{0, 0} apart_Q :=
+  istightapart_decidable.{0} decidablepaths_Q
+
+-- The ordered-ring lemmas of the hierarchy apply to `Q`.
+theorem Q_plus_lt_r (x y z : Q) (p : lt_Q x y) : lt_Q (plus_Q x z) (plus_Q y z) :=
+  strict_ordered_ring_plus_lt_r.{0, 0, 0} isstrictorderedring_Q x y z p

@@ -25,3 +25,9 @@ def ExcludedMiddle_reviewed.{u} : U (succ u) :=
 
 def isPropSum_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hA : El (isProp.{u} A)) -> Pi (hB : El (isProp.{v} B)) -> Pi (disj : Pi (_ : El A) -> Pi (_ : El B) -> Empty) -> El (isProp.{max u v} (cSum A B)) :=
   Foundations.Logic.isPropSum.{u, v}
+
+def implb_impl_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Sigma (_ : Pi (_ : PathP (_. Bool) ((implb a) b) true) -> Pi (_ : PathP (_. Bool) a true) -> PathP (_. Bool) b true) * Pi (_ : Pi (_ : PathP (_. Bool) a true) -> PathP (_. Bool) b true) -> PathP (_. Bool) ((implb a) b) true :=
+  Foundations.Logic.implb_impl
+
+def decBool_reviewed.{u} : Pi (A : U u) -> Pi (d : El (Decidable.{u} A)) -> Bool :=
+  Foundations.Logic.decBool.{u}

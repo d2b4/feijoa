@@ -49,3 +49,19 @@ theorem isPropSum.{u, v} {A : U u} {B : U v}
         | inr b2 => <i> inr ((hB b1 b2) @ i)
         end
     end
+
+-- Coq-HoTT's `implb_impl`: `(implb a b = true) <-> (a = true -> b = true)`.
+def implb_impl (a b : Bool) :
+    (implb a b = true -> a = true -> b = true) *
+    ((a = true -> b = true) -> implb a b = true) :=
+  match a return (a0. (implb a0 b = true -> a0 = true -> b = true) *
+                      ((a0 = true -> b = true) -> implb a0 b = true)) with
+  | true => (fun h _ => h, fun f => f (<i> true))
+  | false => (fun _ e => emptyRec _ (false_ne_true e), fun _ => <i> true)
+  end
+
+def decBool.{u} {A : U u} (d : Decidable.{u} A) : Bool :=
+  match d with
+  | inl a => true
+  | inr na => false
+  end

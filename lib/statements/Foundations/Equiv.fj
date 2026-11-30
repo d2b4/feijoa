@@ -184,3 +184,6 @@ def ishset_hrel_subpaths_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A)
 
 def isSetSigmaProp_reviewed.{u, v} : Pi (A : U u) -> Pi (B : Pi (_ : El A) -> U v) -> Pi (hA : El (isSet.{u} A)) -> Pi (hB : Pi (x : El A) -> El (isProp.{v} (B x))) -> El (isSet.{max u v} (cSigma (x : A) * B x)) :=
   Foundations.Equiv.isSetSigmaProp.{u, v}
+
+def isSetProd_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hA : El (isSet.{u} A)) -> Pi (hB : El (isSet.{v} B)) -> El (isSet.{max u v} (cSigma (_ : A) * B)) :=
+  Foundations.Equiv.isSetProd.{u, v}

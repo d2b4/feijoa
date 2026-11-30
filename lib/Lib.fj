@@ -39,3 +39,13 @@ import Hierarchy.ApartRing
 import Hierarchy.Field
 import Hierarchy.OrderedRing
 import Hierarchy.OrderedField
+import Foundations.Quotient
+import Foundations.Integers
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField

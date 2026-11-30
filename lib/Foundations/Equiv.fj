@@ -440,3 +440,11 @@ theorem isSetSigmaProp.{u, v} {A : U u} {B : A -> U v}
     (fun p => <i> fst p)
     (fun p q => hA (fst p) (fst q))
     (fun p q e => path_sigma_hprop.{u, v} hB e)
+
+theorem isSetProd.{u, v} {A : U u} {B : U v}
+    (hA : isSet.{u} A) (hB : isSet.{v} B) :
+    isSet.{max u v} (A * B) :=
+  fun x y p q =>
+    <j> <i>
+      ((hA (fst x) (fst y) (<i> fst (p @ i)) (<i> fst (q @ i))) @ j @ i,
+       (hB (snd x) (snd y) (<i> snd (p @ i)) (<i> snd (q @ i))) @ j @ i)

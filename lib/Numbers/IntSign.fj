@@ -1,0 +1,176 @@
+-- Ported from Quince: theories/Numbers/IntSign.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Boolean sign tests on the integers: `int_nonneg_b` and `int_pos_b`, the Booleans of
+-- `IntOrder`'s `int_nonneg` and `int_pos`; each is related to its proposition in both
+-- directions and is invariant under multiplication by a positive integer. Cancellation of a
+-- positive factor, antisymmetry, and the strict-from-weak identity follow.
+
+module Numbers.IntSign
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Integers
+import Hierarchy.Operations
+import Numbers.Int
+import Numbers.IntOrder
+
+-- ============================================================================
+-- 1. The tests
+-- ============================================================================
+
+def int_nonneg_b (x : Int) : Bool :=
+  match x with
+  | inl l23 => false
+  | inr r24 => true
+  end
+
+def int_pos_b (x : Int) : Bool :=
+  match x with
+  | inl l29 => false
+  | inr u =>
+      match u with
+      | inl l32 => false
+      | inr r33 => true
+      end
+  end
+
+theorem int_nonneg_b_zero : int_nonneg_b zero_int = true := <i> true
+theorem int_pos_b_zero : int_pos_b zero_int = false := <i> false
+theorem int_pos_b_neg_two : int_pos_b (neg_int (int_of_nat 2)) = false := <i> false
+
+-- ============================================================================
+-- 2. Relation to the propositions
+-- ============================================================================
+
+def int_nonneg_of_b (x : Int) : int_nonneg_b x = true -> int_nonneg x :=
+  match x with
+  | inl l47 => fun e => false_ne_true e
+  | inr r48 => fun _ => tt
+  end
+
+def int_nonneg_to_b (x : Int) : int_nonneg x -> int_nonneg_b x = true :=
+  match x with
+  | inl l53 => fun e => emptyRec _ e
+  | inr r54 => fun _ => <i> true
+  end
+
+def int_pos_of_b (x : Int) : int_pos_b x = true -> int_pos x :=
+  match x with
+  | inl l59 => fun e => false_ne_true e
+  | inr u =>
+      match u with
+      | inl l62 => fun e => false_ne_true e
+      | inr r63 => fun _ => tt
+      end
+  end
+
+def int_pos_to_b (x : Int) : int_pos x -> int_pos_b x = true :=
+  match x with
+  | inl l69 => fun e => emptyRec _ e
+  | inr u =>
+      match u with
+      | inl l72 => fun e => emptyRec _ e
+      | inr r73 => fun _ => <i> true
+      end
+  end
+
+def int_nonneg_b_false (x : Int) : int_pos (neg_int x) -> int_nonneg_b x = false :=
+  match x with
+  | inl n => fun _ => <i> false
+  | inr u =>
+      match u with
+      | inl u0 => fun e => emptyRec _ e
+      | inr n => fun e => emptyRec _ e
+      end
+  end
+
+def int_pos_b_false (x : Int) : int_nonneg (neg_int x) -> int_pos_b x = false :=
+  match x with
+  | inl l85 => fun _ => <i> false
+  | inr u =>
+      match u with
+      | inl l88 => fun _ => <i> false
+      | inr r89 => fun e => emptyRec _ e
+      end
+  end
+
+-- ============================================================================
+-- 3. Invariance under a positive factor
+-- ============================================================================
+
+theorem int_nonneg_b_mul_pos (d x : Int) (p : int_pos d) :
+    int_nonneg_b (mult_int d x) = int_nonneg_b x :=
+  match int_sign_cases x with
+  | inl cx =>
+      match cx with
+      | inl px =>
+          trans (int_nonneg_to_b (mult_int d x) (int_pos_nonneg (mult_int d x) (int_pos_mul d x p px)))
+            (sym (int_nonneg_to_b x (int_pos_nonneg x px)))
+      | inr ex =>
+          trans (ap (fun (w : Int) => int_nonneg_b (mult_int d w)) ex)
+            (trans (ap int_nonneg_b (int_mul_0_r d)) (sym (ap int_nonneg_b ex)))
+      end
+  | inr nx =>
+      trans
+        (int_nonneg_b_false (mult_int d x)
+          (transport int_pos (int_mul_neg_r d x) (int_pos_mul d (neg_int x) p nx)))
+        (sym (int_nonneg_b_false x nx))
+  end
+
+theorem int_pos_b_mul_pos (d x : Int) (p : int_pos d) :
+    int_pos_b (mult_int d x) = int_pos_b x :=
+  match int_sign_cases x with
+  | inl cx =>
+      match cx with
+      | inl px =>
+          trans (int_pos_to_b (mult_int d x) (int_pos_mul d x p px))
+            (sym (int_pos_to_b x px))
+      | inr ex =>
+          trans (ap (fun (w : Int) => int_pos_b (mult_int d w)) ex)
+            (trans (ap int_pos_b (int_mul_0_r d)) (sym (ap int_pos_b ex)))
+      end
+  | inr nx =>
+      trans
+        (int_pos_b_false (mult_int d x)
+          (int_pos_nonneg (neg_int (mult_int d x))
+            (transport int_pos (int_mul_neg_r d x) (int_pos_mul d (neg_int x) p nx))))
+        (sym (int_pos_b_false x (int_pos_nonneg (neg_int x) nx)))
+  end
+
+-- ============================================================================
+-- 4. Cancellation, antisymmetry, strictness
+-- ============================================================================
+
+theorem int_nonneg_cancel_pos (d x : Int) (p : int_pos d) (q : int_nonneg (mult_int d x)) :
+    int_nonneg x :=
+  int_nonneg_of_b x
+    (trans (sym (int_nonneg_b_mul_pos d x p)) (int_nonneg_to_b (mult_int d x) q))
+
+theorem int_pos_cancel_pos (d x : Int) (p : int_pos d) (q : int_pos (mult_int d x)) :
+    int_pos x :=
+  int_pos_of_b x
+    (trans (sym (int_pos_b_mul_pos d x p)) (int_pos_to_b (mult_int d x) q))
+
+theorem int_nonneg_antisym (x : Int) (p : int_nonneg x) (q : int_nonneg (neg_int x)) :
+    x = zero_int :=
+  (match x return (x0. int_nonneg x0 -> int_nonneg (neg_int x0) -> x0 = zero_int) with
+   | inl l153 => fun e _ => emptyRec _ e
+   | inr u =>
+       match u return (u0. int_nonneg (inr u0) -> int_nonneg (neg_int (inr u0)) -> inr u0 = zero_int) with
+       | inl l156 => fun _ _ => <i> int_zero
+       | inr r157 => fun _ e => emptyRec _ e
+       end
+   end) p q
+
+-- Positive is non-negative and not non-positive, as Booleans.
+def int_pos_b_iff (x : Int) :
+    int_pos_b x = andb (int_nonneg_b x) (negb (int_nonneg_b (neg_int x))) :=
+  match x with
+  | inl l165 => <i> false
+  | inr u =>
+      match u with
+      | inl l168 => <i> false
+      | inr r169 => <i> true
+      end
+  end

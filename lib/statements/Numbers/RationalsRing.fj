@@ -1,0 +1,67 @@
+-- Kernel-checked V1 statement snapshot for Numbers.RationalsRing
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.RationalsRing
+
+import Foundations.Prelude
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+
+def Q_plus_assoc_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) ((plus_Q y) z)) ((plus_Q ((plus_Q x) y)) z) :=
+  Numbers.RationalsRing.Q_plus_assoc
+
+def Q_plus_comm_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) y) ((plus_Q y) x) :=
+  Numbers.RationalsRing.Q_plus_comm
+
+def Q_plus_0_l_reviewed : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q zero_Q) x) x :=
+  Numbers.RationalsRing.Q_plus_0_l
+
+def Q_plus_0_r_reviewed : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) zero_Q) x :=
+  Numbers.RationalsRing.Q_plus_0_r
+
+def Q_plus_neg_l_reviewed : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q (neg_Q x)) x) zero_Q :=
+  Numbers.RationalsRing.Q_plus_neg_l
+
+def Q_plus_neg_r_reviewed : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((plus_Q x) (neg_Q x)) zero_Q :=
+  Numbers.RationalsRing.Q_plus_neg_r
+
+def Q_mult_assoc_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) ((mult_Q y) z)) ((mult_Q ((mult_Q x) y)) z) :=
+  Numbers.RationalsRing.Q_mult_assoc
+
+def Q_mult_comm_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) y) ((mult_Q y) x) :=
+  Numbers.RationalsRing.Q_mult_comm
+
+def Q_mult_1_l_reviewed : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q one_Q) x) x :=
+  Numbers.RationalsRing.Q_mult_1_l
+
+def Q_mult_1_r_reviewed : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) one_Q) x :=
+  Numbers.RationalsRing.Q_mult_1_r
+
+def Q_distr_l_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) ((plus_Q y) z)) ((plus_Q ((mult_Q x) y)) ((mult_Q x) z)) :=
+  Numbers.RationalsRing.Q_distr_l
+
+def Q_distr_r_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (z : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q ((plus_Q x) y)) z) ((plus_Q ((mult_Q x) z)) ((mult_Q y) z)) :=
+  Numbers.RationalsRing.Q_distr_r
+
+def isabgroup_plus_Q_reviewed : El ((((IsAbGroup.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) zero_Q) neg_Q) :=
+  Numbers.RationalsRing.isabgroup_plus_Q
+
+def iscommutativemonoid_mult_Q_reviewed : El (((IsCommutativeMonoid.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) mult_Q) one_Q) :=
+  Numbers.RationalsRing.iscommutativemonoid_mult_Q
+
+def iscommutativering_Q_reviewed : El ((((((IsCommutativeRing.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) mult_Q) zero_Q) one_Q) neg_Q) :=
+  Numbers.RationalsRing.iscommutativering_Q
+
+def Q_mult_0_l_reviewed : Pi (x : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q zero_Q) x) zero_Q :=
+  Numbers.RationalsRing.Q_mult_0_l
+
+def Q_neg_mult_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q (neg_Q x)) y) (neg_Q ((mult_Q x) y)) :=
+  Numbers.RationalsRing.Q_neg_mult
+
+def Q_half_minus_half_reviewed : PathP (_. El Numbers.Rationals.Q) ((plus_Q (((frac (int_of_nat 1)) (int_of_nat 2)) tt)) (neg_Q (((frac (int_of_nat 1)) (int_of_nat 2)) tt))) zero_Q :=
+  Numbers.RationalsRing.Q_half_minus_half

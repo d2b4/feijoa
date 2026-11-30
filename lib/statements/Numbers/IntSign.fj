@@ -1,0 +1,62 @@
+-- Kernel-checked V1 statement snapshot for Numbers.IntSign
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.IntSign
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Integers
+import Hierarchy.Operations
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.IntSign
+
+def int_nonneg_b_reviewed : Pi (x : El Int) -> Bool :=
+  Numbers.IntSign.int_nonneg_b
+
+def int_pos_b_reviewed : Pi (x : El Int) -> Bool :=
+  Numbers.IntSign.int_pos_b
+
+def int_nonneg_b_zero_reviewed : PathP (_. Bool) (int_nonneg_b zero_int) true :=
+  Numbers.IntSign.int_nonneg_b_zero
+
+def int_pos_b_zero_reviewed : PathP (_. Bool) (int_pos_b zero_int) false :=
+  Numbers.IntSign.int_pos_b_zero
+
+def int_pos_b_neg_two_reviewed : PathP (_. Bool) (int_pos_b (neg_int (int_of_nat 2))) false :=
+  Numbers.IntSign.int_pos_b_neg_two
+
+def int_nonneg_of_b_reviewed : Pi (x : El Int) -> Pi (_ : PathP (_. Bool) (int_nonneg_b x) true) -> El (int_nonneg x) :=
+  Numbers.IntSign.int_nonneg_of_b
+
+def int_nonneg_to_b_reviewed : Pi (x : El Int) -> Pi (_ : El (int_nonneg x)) -> PathP (_. Bool) (int_nonneg_b x) true :=
+  Numbers.IntSign.int_nonneg_to_b
+
+def int_pos_of_b_reviewed : Pi (x : El Int) -> Pi (_ : PathP (_. Bool) (int_pos_b x) true) -> El (int_pos x) :=
+  Numbers.IntSign.int_pos_of_b
+
+def int_pos_to_b_reviewed : Pi (x : El Int) -> Pi (_ : El (int_pos x)) -> PathP (_. Bool) (int_pos_b x) true :=
+  Numbers.IntSign.int_pos_to_b
+
+def int_nonneg_b_false_reviewed : Pi (x : El Int) -> Pi (_ : El (int_pos (neg_int x))) -> PathP (_. Bool) (int_nonneg_b x) false :=
+  Numbers.IntSign.int_nonneg_b_false
+
+def int_pos_b_false_reviewed : Pi (x : El Int) -> Pi (_ : El (int_nonneg (neg_int x))) -> PathP (_. Bool) (int_pos_b x) false :=
+  Numbers.IntSign.int_pos_b_false
+
+def int_nonneg_b_mul_pos_reviewed : Pi (d : El Int) -> Pi (x : El Int) -> Pi (p : El (int_pos d)) -> PathP (_. Bool) (int_nonneg_b ((mult_int d) x)) (int_nonneg_b x) :=
+  Numbers.IntSign.int_nonneg_b_mul_pos
+
+def int_pos_b_mul_pos_reviewed : Pi (d : El Int) -> Pi (x : El Int) -> Pi (p : El (int_pos d)) -> PathP (_. Bool) (int_pos_b ((mult_int d) x)) (int_pos_b x) :=
+  Numbers.IntSign.int_pos_b_mul_pos
+
+def int_nonneg_cancel_pos_reviewed : Pi (d : El Int) -> Pi (x : El Int) -> Pi (p : El (int_pos d)) -> Pi (q : El (int_nonneg ((mult_int d) x))) -> El (int_nonneg x) :=
+  Numbers.IntSign.int_nonneg_cancel_pos
+
+def int_pos_cancel_pos_reviewed : Pi (d : El Int) -> Pi (x : El Int) -> Pi (p : El (int_pos d)) -> Pi (q : El (int_pos ((mult_int d) x))) -> El (int_pos x) :=
+  Numbers.IntSign.int_pos_cancel_pos
+
+def int_nonneg_antisym_reviewed : Pi (x : El Int) -> Pi (p : El (int_nonneg x)) -> Pi (q : El (int_nonneg (neg_int x))) -> PathP (_. El Int) x zero_int :=
+  Numbers.IntSign.int_nonneg_antisym
+
+def int_pos_b_iff_reviewed : Pi (x : El Int) -> PathP (_. Bool) (int_pos_b x) ((andb (int_nonneg_b x)) (negb (int_nonneg_b (neg_int x)))) :=
+  Numbers.IntSign.int_pos_b_iff

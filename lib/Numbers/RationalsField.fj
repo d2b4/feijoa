@@ -1,0 +1,342 @@
+-- Ported from Quince: theories/Numbers/RationalsField.v at b351c18
+-- Upstream source: Coq-HoTT HoTT.Classes.implementations.field_of_fractions (FracField), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The rationals as a decidable field: decidable paths on `Q` through a Boolean equality test
+-- descended from fractions, the inverse by the sign of the numerator, and the instance
+-- `isdecfield_Q`; `isfield_Q` and `isintegraldomain_Q` follow from `Hierarchy.Field`.
+
+module Numbers.RationalsField
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Ring
+import Hierarchy.Field
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+
+-- ============================================================================
+-- 1. Decidable paths
+-- ============================================================================
+
+def frac_eqb (q r : Frac) : Bool :=
+  decBool.{0} (int_dec_paths (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den))
+
+theorem frac_eqb_iff {q r q1 r1 : Frac}
+    (f : frac_eq q r -> frac_eq q1 r1) (g : frac_eq q1 r1 -> frac_eq q r) :
+    frac_eqb q r = frac_eqb q1 r1 :=
+  match int_dec_paths (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den)
+    return (d1. decBool.{0} d1 = frac_eqb q1 r1) with
+  | inl e =>
+      match int_dec_paths (mult_int q1.frac_num r1.frac_den) (mult_int r1.frac_num q1.frac_den)
+        return (d2. true = decBool.{0} d2) with
+      | inl e1 => <i> true
+      | inr ne1 => emptyRec _ (ne1 (f e))
+      end
+  | inr ne =>
+      match int_dec_paths (mult_int q1.frac_num r1.frac_den) (mult_int r1.frac_num q1.frac_den)
+        return (d2. false = decBool.{0} d2) with
+      | inl e1 => emptyRec _ (ne (g e1))
+      | inr ne1 => <i> false
+      end
+  end
+
+theorem frac_eqb_true (q r : Frac) (e : frac_eq q r) : frac_eqb q r = true :=
+  match int_dec_paths (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den)
+    return (d. decBool.{0} d = true) with
+  | inl p => <i> true
+  | inr ne => emptyRec _ (ne e)
+  end
+
+def Q_eqb : Q -> Q -> Bool :=
+  Quotient_rec2.{0, 0, 0} frac_eq Bool isSetBool frac_eqb
+    (fun q q1 r e =>
+      frac_eqb_iff
+        (fun h => isequivrel_frac_eq.equivrel_transitive q1 q r (isequivrel_frac_eq.equivrel_symmetric q q1 e) h)
+        (fun h => isequivrel_frac_eq.equivrel_transitive q q1 r e h))
+    (fun q r r1 e =>
+      frac_eqb_iff
+        (fun h => isequivrel_frac_eq.equivrel_transitive q r r1 h e)
+        (fun h => isequivrel_frac_eq.equivrel_transitive q r1 r h (isequivrel_frac_eq.equivrel_symmetric r r1 e)))
+
+theorem Q_eqb_half :
+    Q_eqb (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 2) (int_of_nat 4) tt) = true :=
+  <i> true
+
+theorem Q_eqb_third :
+    Q_eqb (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 1) (int_of_nat 3) tt) = false :=
+  <i> false
+
+theorem Q_eqb_refl (x : Q) : Q_eqb x x = true :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => Q_eqb x0 x0 = true)
+    (fun x0 => isSetBool (Q_eqb x0 x0) true)
+    (fun (q : Frac) => frac_eqb_true q q (isequivrel_frac_eq.equivrel_reflexive q))
+    x
+
+def Q_eqb_paths {x y : Q} (p : x = y) : Q_eqb x y = true :=
+  transport (fun (z : Q) => Q_eqb x z = true) p (Q_eqb_refl x)
+
+-- Equal classes come from equivalent fractions, with no univalence.
+theorem frac_eq_of_paths {q r : Frac} (p : of_frac q = of_frac r) : frac_eq q r :=
+  (match int_dec_paths (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den)
+     return (d. decBool.{0} d = true -> frac_eq q r) with
+   | inl e => fun _ => e
+   | inr ne => fun h => emptyRec _ (false_ne_true h)
+   end) (Q_eqb_paths p)
+
+theorem ishprop_Q_eq_or_eqb_false (x y : Q) :
+    isProp.{0} (Sum (x = y) (Q_eqb x y = false)) :=
+  isPropSum.{0, 0}
+    (ishset_Q x y)
+    (isSetBool (Q_eqb x y) false)
+    (fun p h => true_ne_false (trans (sym (Q_eqb_paths p)) h))
+
+theorem Q_eq_or_eqb_false (x y : Q) : Sum (x = y) (Q_eqb x y = false) :=
+  Quotient_ind2_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 => Sum (x0 = y0) (Q_eqb x0 y0 = false))
+    ishprop_Q_eq_or_eqb_false
+    (fun (q r : Frac) =>
+      match int_dec_paths (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den)
+        return (d. Sum (of_frac q = of_frac r) (decBool.{0} d = false)) with
+      | inl e => inl (@qglue.{0, 0} Frac frac_eq q r e)
+      | inr ne => inr (<i> false)
+      end)
+    x y
+
+def decidablepaths_Q : DecidablePaths.{0} Q :=
+  fun x y =>
+    match Q_eq_or_eqb_false x y with
+    | inl p => inl p
+    | inr h => inr (fun p => true_ne_false (trans (sym (Q_eqb_paths p)) h))
+    end
+
+theorem Q_paths_of_eqb (x y : Q) (e : Q_eqb x y = true) : x = y :=
+  match Q_eq_or_eqb_false x y with
+  | inl p => p
+  | inr h => emptyRec _ (true_ne_false (trans (sym e) h))
+  end
+
+theorem Q_one_ne_zero : one_Q = zero_Q -> Empty :=
+  fun p =>
+    int_pos_ne_zero one_int tt
+      (trans (sym (int_mul_1_l one_int))
+        (trans (frac_eq_of_paths p) (int_mul_0_l one_int)))
+
+-- ============================================================================
+-- 2. The inverse
+-- ============================================================================
+
+def frac_inv (q : Frac) : Frac :=
+  match int_sign_cases q.frac_num with
+  | inl c =>
+      match c with
+      | inl p => Frac_mk q.frac_den q.frac_num p
+      | inr z => frac_zero
+      end
+  | inr p => Frac_mk (neg_int q.frac_den) (neg_int q.frac_num) p
+  end
+
+-- No integer is positive together with its negation.
+theorem int_pos_not_neg (x : Int) (p : int_pos x) (n : int_pos (neg_int x)) : Empty :=
+  (match x return (x0. int_pos x0 -> int_pos (neg_int x0) -> Empty) with
+   | inl k => fun p0 _ => p0
+   | inr u =>
+       match u return (u0. int_pos (inr u0) -> int_pos (neg_int (inr u0)) -> Empty) with
+       | inl u1 => fun p0 _ => p0
+       | inr k => fun _ n0 => n0
+       end
+   end) p n
+
+-- Equivalent fractions have numerators of the same sign, so the inverse respects the
+-- equivalence; the six mixed cases are contradictions by positivity.
+theorem frac_inv_respect (q r : Frac) (e : frac_eq q r) :
+    frac_eq (frac_inv q) (frac_inv r) :=
+  (fun (n : Int) =>
+    match n return (n0. Pi (d : Int) (p : int_pos d) (m k : Int) (pk : int_pos k) ->
+                        mult_int n0 k = mult_int m d ->
+                        frac_eq (frac_inv (Frac_mk n0 d p)) (frac_inv (Frac_mk m k pk))) with
+    | inl kn =>
+        fun d p m =>
+          match m return (m0. Pi (k : Int) (pk : int_pos k) ->
+                              mult_int (negS kn) k = mult_int m0 d ->
+                              frac_eq (frac_inv (Frac_mk (negS kn) d p)) (frac_inv (Frac_mk m0 k pk))) with
+          | inl km =>
+              fun k pk e0 =>
+                trans (sym (int_mul_neg_neg d (negS km)))
+                  (trans (int_mul_comm d (negS km))
+                    (trans (sym e0) (trans (int_mul_comm (negS kn) k) (int_mul_neg_neg k (negS kn)))))
+          | inr um =>
+              match um return (um0. Pi (k : Int) (pk : int_pos k) ->
+                                    mult_int (negS kn) k = mult_int (inr um0) d ->
+                                    frac_eq (frac_inv (Frac_mk (negS kn) d p)) (frac_inv (Frac_mk (inr um0) k pk))) with
+              | inl u0 =>
+                  fun k pk e0 =>
+                    emptyRec _
+                      (int_neg_pos_ne_zero (mult_int (negS kn) k)
+                        (transport int_pos (int_mul_neg_l (negS kn) k) (int_pos_mul (posS kn) k tt pk))
+                        (trans e0 (int_mul_0_l d)))
+              | inr km =>
+                  fun k pk e0 =>
+                    emptyRec _
+                      (int_pos_not_neg (mult_int (posS km) d) (int_pos_mul (posS km) d tt p)
+                        (transport int_pos
+                          (trans (int_mul_neg_l (negS kn) k) (ap neg_int e0))
+                          (int_pos_mul (posS kn) k tt pk)))
+              end
+          end
+    | inr un =>
+        match un return (un0. Pi (d : Int) (p : int_pos d) (m k : Int) (pk : int_pos k) ->
+                              mult_int (inr un0) k = mult_int m d ->
+                              frac_eq (frac_inv (Frac_mk (inr un0) d p)) (frac_inv (Frac_mk m k pk))) with
+        | inl u0 =>
+            fun d p m =>
+              match m return (m0. Pi (k : Int) (pk : int_pos k) ->
+                                  mult_int int_zero k = mult_int m0 d ->
+                                  frac_eq (frac_inv (Frac_mk int_zero d p)) (frac_inv (Frac_mk m0 k pk))) with
+              | inl km =>
+                  fun k pk e0 =>
+                    emptyRec _
+                      (int_neg_pos_ne_zero (mult_int (negS km) d)
+                        (transport int_pos (int_mul_neg_l (negS km) d) (int_pos_mul (posS km) d tt p))
+                        (trans (sym e0) (int_mul_0_l k)))
+              | inr um =>
+                  match um return (um0. Pi (k : Int) (pk : int_pos k) ->
+                                        mult_int int_zero k = mult_int (inr um0) d ->
+                                        frac_eq (frac_inv (Frac_mk int_zero d p)) (frac_inv (Frac_mk (inr um0) k pk))) with
+                  | inl u1 => fun k pk e0 => <i> zero_int
+                  | inr km =>
+                      fun k pk e0 =>
+                        emptyRec _
+                          (int_pos_ne_zero (mult_int (posS km) d) (int_pos_mul (posS km) d tt p)
+                            (trans (sym e0) (int_mul_0_l k)))
+                  end
+              end
+        | inr kn =>
+            fun d p m =>
+              match m return (m0. Pi (k : Int) (pk : int_pos k) ->
+                                  mult_int (posS kn) k = mult_int m0 d ->
+                                  frac_eq (frac_inv (Frac_mk (posS kn) d p)) (frac_inv (Frac_mk m0 k pk))) with
+              | inl km =>
+                  fun k pk e0 =>
+                    emptyRec _
+                      (int_pos_not_neg (mult_int (posS kn) k) (int_pos_mul (posS kn) k tt pk)
+                        (transport int_pos
+                          (trans (int_mul_neg_l (negS km) d) (ap neg_int (sym e0)))
+                          (int_pos_mul (posS km) d tt p)))
+              | inr um =>
+                  match um return (um0. Pi (k : Int) (pk : int_pos k) ->
+                                        mult_int (posS kn) k = mult_int (inr um0) d ->
+                                        frac_eq (frac_inv (Frac_mk (posS kn) d p)) (frac_inv (Frac_mk (inr um0) k pk))) with
+                  | inl u1 =>
+                      fun k pk e0 =>
+                        emptyRec _
+                          (int_pos_ne_zero (mult_int (posS kn) k) (int_pos_mul (posS kn) k tt pk)
+                            (trans e0 (int_mul_0_l d)))
+                  | inr km =>
+                      fun k pk e0 =>
+                        trans (int_mul_comm d (posS km)) (trans (sym e0) (int_mul_comm (posS kn) k))
+                  end
+              end
+        end
+    end)
+    q.frac_num q.frac_den q.frac_den_pos r.frac_num r.frac_den r.frac_den_pos e
+
+def inv_Q : Inv.{0} Q :=
+  Quotient_rec.{0, 0, 0} frac_eq Q ishset_Q
+    (fun q => of_frac (frac_inv q))
+    (fun q r e => @qglue.{0, 0} Frac frac_eq (frac_inv q) (frac_inv r) (frac_inv_respect q r e))
+
+theorem Q_inv_two_thirds :
+    inv_Q (frac (int_of_nat 2) (int_of_nat 3) tt) = frac (int_of_nat 3) (int_of_nat 2) tt :=
+  <i> frac (int_of_nat 3) (int_of_nat 2) tt
+
+theorem Q_inv_neg_two_thirds :
+    inv_Q (frac (neg_int (int_of_nat 2)) (int_of_nat 3) tt) =
+    frac (neg_int (int_of_nat 3)) (int_of_nat 2) tt :=
+  <i> frac (neg_int (int_of_nat 3)) (int_of_nat 2) tt
+
+theorem Q_inv_zero : inv_Q zero_Q = zero_Q := <i> zero_Q
+
+-- ============================================================================
+-- 3. The decidable field
+-- ============================================================================
+
+theorem frac_mult_inv (q : Frac) :
+    Sum (frac_eq (frac_mult q (frac_inv q)) frac_one) (frac_eq q frac_zero) :=
+  (fun (n : Int) =>
+    match n return (n0. Pi (d : Int) (p : int_pos d) ->
+                        Sum (frac_eq (frac_mult (Frac_mk n0 d p) (frac_inv (Frac_mk n0 d p))) frac_one)
+                            (frac_eq (Frac_mk n0 d p) frac_zero)) with
+    | inl kn =>
+        fun d p =>
+          inl (trans (int_mul_1_r (mult_int (negS kn) (neg_int d)))
+                (trans (int_mul_neg_r (negS kn) d)
+                  (trans (ap neg_int (int_mul_comm (negS kn) d))
+                    (trans (sym (int_mul_neg_r d (negS kn)))
+                      (sym (int_mul_1_l (mult_int d (posS kn))))))))
+    | inr un =>
+        match un return (un0. Pi (d : Int) (p : int_pos d) ->
+                              Sum (frac_eq (frac_mult (Frac_mk (inr un0) d p) (frac_inv (Frac_mk (inr un0) d p))) frac_one)
+                                  (frac_eq (Frac_mk (inr un0) d p) frac_zero)) with
+        | inl u0 =>
+            fun d p => inr (trans (int_mul_0_l one_int) (sym (int_mul_0_l d)))
+        | inr kn =>
+            fun d p =>
+              inl (trans (int_mul_1_r (mult_int (posS kn) d))
+                    (trans (int_mul_comm (posS kn) d) (sym (int_mul_1_l (mult_int d (posS kn))))))
+        end
+    end)
+    q.frac_num q.frac_den q.frac_den_pos
+
+theorem Q_mult_inv_cases (x : Q) : Trunc (Sum (mult_Q x (inv_Q x) = one_Q) (x = zero_Q)) :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => Trunc (Sum (mult_Q x0 (inv_Q x0) = one_Q) (x0 = zero_Q)))
+    (fun x0 => isPropTrunc.{0})
+    (fun (q : Frac) =>
+      inTrunc
+        (match frac_mult_inv q with
+         | inl e => inl (@qglue.{0, 0} Frac frac_eq (frac_mult q (frac_inv q)) frac_one e)
+         | inr e => inr (@qglue.{0, 0} Frac frac_eq q frac_zero e)
+         end))
+    x
+
+theorem Q_mult_inv (x : Q) (ne : x = zero_Q -> Empty) : mult_Q x (inv_Q x) = one_Q :=
+  truncRecProp.{0, 0} (ishset_Q (mult_Q x (inv_Q x)) one_Q)
+    (fun (c : Sum (mult_Q x (inv_Q x) = one_Q) (x = zero_Q)) =>
+      match c with
+      | inl e => e
+      | inr e => emptyRec _ (ne e)
+      end)
+    (Q_mult_inv_cases x)
+
+def isdecfield_Q :
+    IsDecField.{0} plus_Q mult_Q zero_Q one_Q neg_Q inv_Q :=
+  @IsDecField_mk.{0} Q plus_Q mult_Q zero_Q one_Q neg_Q inv_Q
+    iscommutativering_Q
+    Q_one_ne_zero
+    Q_inv_zero
+    Q_mult_inv
+
+theorem Q_two_thirds_inv :
+    mult_Q (frac (int_of_nat 2) (int_of_nat 3) tt) (inv_Q (frac (int_of_nat 2) (int_of_nat 3) tt)) = one_Q :=
+  @qglue.{0, 0} Frac frac_eq
+    (frac_mult (Frac_mk (int_of_nat 2) (int_of_nat 3) tt) (frac_inv (Frac_mk (int_of_nat 2) (int_of_nat 3) tt)))
+    frac_one
+    (<i> int_of_nat 6)
+
+def isfield_Q :
+    IsField.{0, 0} plus_Q mult_Q zero_Q one_Q neg_Q
+      (@apart_decidable.{0} Q)
+      (@recip_of_inv.{0, 0} Q zero_Q (@apart_decidable.{0} Q) inv_Q) :=
+  isfield_isdecfield.{0} isdecfield_Q decidablepaths_Q
+
+def isintegraldomain_Q :
+    IsIntegralDomain.{0} plus_Q mult_Q zero_Q one_Q neg_Q :=
+  isintegraldomain_isdecfield.{0} isdecfield_Q decidablepaths_Q
