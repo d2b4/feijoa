@@ -1,0 +1,100 @@
+-- Ported from Quince: theories/OrderTheory/LeastFixpoint.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.FixpointTheorems.LeastFixpoint (sections 1-2), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, mechanical in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Kleene's fixpoint theorem: the supremum of the bottom iteration chain
+-- `⊥ ⊑ f ⊥ ⊑ f (f ⊥) ⊑ ...` of a Scott-continuous endomap of a pointed DCPO is a fixpoint
+-- (`is_fixpoint_least_fixpoint`), lies below every fixpoint (`is_least_fixpoint_least_fixpoint`),
+-- and makes the fixpoints a pointed DCPO (`fixpoint_pdcpo`).
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa), and directed-set indices are at level `0` (matching `Nat : U 0` in `nat_directed_set`).
+
+module OrderTheory.LeastFixpoint
+
+import Foundations.Prelude
+import Foundations.Relations
+import OrderTheory.DirectedSets
+import OrderTheory.DCPOs
+import OrderTheory.ScottContinuousMaps
+import OrderTheory.FixpointDCPO
+
+section LeastFixpoint
+  universe u v
+  variable {X : PointedDCPO.{u, v, 0}} (f : ScottContinuousMap.{u, v, u, v, 0} X.pdcpo_dcpo X.pdcpo_dcpo)
+  include f
+
+  -- ============================================================================
+  -- 1. The bottom iteration chain
+  -- ============================================================================
+
+  def bot_iteration_map (n : Nat) : X.pdcpo_dcpo.dcpo_carrier :=
+    match n with
+    | zero => X.pdcpo_bottom
+    | succ k => f.scm_map (bot_iteration_map.{u, v} f k)
+    end
+
+  theorem bot_iteration_map_le_S (n : Nat) :
+      X.pdcpo_dcpo.dcpo_rel (bot_iteration_map.{u, v} f n) (f.scm_map (bot_iteration_map.{u, v} f n)) :=
+    match n with
+    | zero => X.pdcpo_is_bottom (f.scm_map X.pdcpo_bottom)
+    | succ k => scm_monotone.{u, v, u, v, 0} f (bot_iteration_map_le_S.{u, v} f k)
+    end
+
+  def bot_iteration_directed_set : DirectedSet.{u, v, 0} X.pdcpo_dcpo.dcpo_rel :=
+    nat_directed_set.{u, v}
+      (dcpo_preorder.{u, v, 0} X.pdcpo_dcpo)
+      (bot_iteration_map.{u, v} f)
+      (bot_iteration_map_le_S.{u, v} f)
+
+  -- ============================================================================
+  -- 2. The least fixpoint (Kleene's fixpoint theorem)
+  -- ============================================================================
+
+  def least_fixpoint : X.pdcpo_dcpo.dcpo_carrier :=
+    dcpo_lub.{u, v, 0} (bot_iteration_directed_set.{u, v} f)
+
+  theorem is_fixpoint_least_fixpoint :
+      f.scm_map (least_fixpoint.{u, v} f) = least_fixpoint.{u, v} f :=
+    trans.{u} (scm_on_lub.{u, v, u, v, 0} f (bot_iteration_directed_set.{u, v} f))
+      (dcpo_antisymm.{u, v, 0} X.pdcpo_dcpo
+        (dcpo_lub.{u, v, 0} (scm_image.{u, v, u, v, 0} f (bot_iteration_directed_set.{u, v} f)))
+        (dcpo_lub.{u, v, 0} (bot_iteration_directed_set.{u, v} f))
+        (dcpo_lub_le.{u, v, 0} (scm_image.{u, v, u, v, 0} f (bot_iteration_directed_set.{u, v} f))
+          (fun i => le_dcpo_lub.{u, v, 0} (bot_iteration_directed_set.{u, v} f) (succ i)))
+        (dcpo_lub_le.{u, v, 0} (bot_iteration_directed_set.{u, v} f)
+          (fun i =>
+            (dcpo_preorder.{u, v, 0} X.pdcpo_dcpo).PreOrder_Transitive
+              (bot_iteration_map.{u, v} f i)
+              (f.scm_map (bot_iteration_map.{u, v} f i))
+              (dcpo_lub.{u, v, 0} (scm_image.{u, v, u, v, 0} f (bot_iteration_directed_set.{u, v} f)))
+              (bot_iteration_map_le_S.{u, v} f i)
+              (le_dcpo_lub.{u, v, 0} (scm_image.{u, v, u, v, 0} f (bot_iteration_directed_set.{u, v} f)) i))))
+
+  theorem bot_iteration_map_le_fixpoint (n : Nat) (x : X.pdcpo_dcpo.dcpo_carrier) (p : f.scm_map x = x) :
+      X.pdcpo_dcpo.dcpo_rel (bot_iteration_map.{u, v} f n) x :=
+    match n with
+    | zero => X.pdcpo_is_bottom x
+    | succ k =>
+        transport.{u, v} (fun y => X.pdcpo_dcpo.dcpo_rel (f.scm_map (bot_iteration_map.{u, v} f k)) y)
+          p (scm_monotone.{u, v, u, v, 0} f (bot_iteration_map_le_fixpoint.{u, v} f k x p))
+    end
+
+  theorem is_least_fixpoint_least_fixpoint (x : X.pdcpo_dcpo.dcpo_carrier) (p : f.scm_map x = x) :
+      X.pdcpo_dcpo.dcpo_rel (least_fixpoint.{u, v} f) x :=
+    dcpo_lub_le.{u, v, 0} (bot_iteration_directed_set.{u, v} f)
+      (fun n => bot_iteration_map_le_fixpoint.{u, v} f n x p)
+
+  -- ============================================================================
+  -- 3. The pointed DCPO of fixpoints
+  -- ============================================================================
+
+  def fixpoint_pdcpo : PointedDCPO.{u, v, 0} :=
+    PointedDCPO_mk.{u, v, 0}
+      (fixpoint_dcpo.{u, v, 0} f)
+      (least_fixpoint.{u, v} f, is_fixpoint_least_fixpoint.{u, v} f)
+      (fun x => is_least_fixpoint_least_fixpoint.{u, v} f (fst x) (snd x))
+
+  theorem bot_iteration_map_1 :
+      bot_iteration_map.{u, v} f 1 = f.scm_map X.pdcpo_bottom :=
+    <i> f.scm_map X.pdcpo_bottom
+end LeastFixpoint
