@@ -1,0 +1,286 @@
+-- Ported from Quince: theories/Hierarchy/OrderedRing.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.interfaces.orders (`SemiRingOrder`, `StrictSemiRingOrder`, `OrderedField`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Natural-number cast `of_nat`, ordered rings (`IsOrderedRing`), strictly ordered rings
+-- (`IsStrictOrderedRing`), ordered fields (`IsOrderedField`) with propositionality of
+-- trichotomy, and Archimedean fields (`IsArchimedeanField`) as `M10.3` property structures.
+--
+-- `Funext` is dropped (proved in Feijoa); `merely` is `Trunc`; `Defined` is `def`, `Qed` is `theorem`.
+
+module Hierarchy.OrderedRing
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.Field
+
+-- ============================================================================
+-- 1. The natural numbers in a type with zero, one and addition
+-- ============================================================================
+
+def of_nat.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) (o : One.{u} A) (n : Nat) : A :=
+  match n with
+  | zero => z
+  | succ k => plus o (of_nat.{u} plus z o k)
+  end
+
+theorem of_nat_two_bool : of_nat.{0} plus_bool_xor zero_bool one_bool 2 = false := <i> false
+theorem of_nat_three_bool : of_nat.{0} plus_bool_xor zero_bool one_bool 3 = true := <i> true
+
+section OfNat
+  universe u
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    (SR : IsSemiRing.{u} plus mult z o)
+  include SR
+
+  def of_nat_zero : of_nat.{u} plus z o 0 = z := <i> z
+
+  def of_nat_one : of_nat.{u} plus z o 1 = o := SR.semiring_plus_monoid.monoid_unit_r o
+
+  theorem of_nat_add (n : Nat) :
+      Pi (m : Nat) -> of_nat.{u} plus z o (add n m) = plus (of_nat.{u} plus z o n) (of_nat.{u} plus z o m) :=
+    match n with
+    | zero => fun m => sym.{u} (SR.semiring_plus_monoid.monoid_unit_l (of_nat.{u} plus z o m))
+    | succ k => fun m =>
+        trans.{u}
+          (ap.{u, u} (plus o) (of_nat_add.{u} SR k m))
+          (SR.semiring_plus_monoid.sg_assoc o (of_nat.{u} plus z o k) (of_nat.{u} plus z o m))
+    end
+
+  theorem of_nat_mul (n : Nat) :
+      Pi (m : Nat) -> of_nat.{u} plus z o (mul n m) = mult (of_nat.{u} plus z o n) (of_nat.{u} plus z o m) :=
+    match n with
+    | zero => fun m => sym.{u} (SR.semiring_absorb_l (of_nat.{u} plus z o m))
+    | succ k => fun m =>
+        trans.{u}
+          (of_nat_add.{u} SR m (mul k m))
+          (trans.{u}
+            (ap.{u, u} (plus (of_nat.{u} plus z o m)) (of_nat_mul.{u} SR k m))
+            (trans.{u}
+              (ap.{u, u} (fun w => plus w (mult (of_nat.{u} plus z o k) (of_nat.{u} plus z o m)))
+                (sym.{u} (SR.semiring_mult_monoid.monoid_unit_l (of_nat.{u} plus z o m))))
+              (sym.{u} (SR.semiring_distr_r o (of_nat.{u} plus z o k) (of_nat.{u} plus z o m)))))
+    end
+end OfNat
+
+-- ============================================================================
+-- 2. Ordered rings
+-- ============================================================================
+
+structure IsOrderedRing.{u, v} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (le : Le.{u, v} A) : U (max u v) where
+  ordered_ring_ring : IsRing.{u} plus mult z o neg;
+  ordered_ring_partial_order : IsPartialOrder.{u, v} le;
+  ordered_ring_plus_le_l : Pi (x y z0 : A) -> le y z0 -> le (plus x y) (plus x z0);
+  ordered_ring_zero_le_one : le z o;
+  ordered_ring_mult_nonneg : Pi (x y : A) -> le z x -> le z y -> le z (mult x y)
+end
+
+theorem ishprop_isorderedring.{u, v} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (le : Le.{u, v} A) :
+    isProp.{max u v} (IsOrderedRing.{u, v} plus mult z o neg le) :=
+  fun p q =>
+    let hm := p.ordered_ring_partial_order.preorder_mere in
+    <i> IsOrderedRing_mk
+      ((ishprop_isring.{u} plus mult z o neg p.ordered_ring_ring q.ordered_ring_ring) @ i)
+      ((ishprop_ispartialorder.{u, v} le p.ordered_ring_partial_order q.ordered_ring_partial_order) @ i)
+      (fun x y z0 h => (hm (plus x y) (plus x z0) (p.ordered_ring_plus_le_l x y z0 h) (q.ordered_ring_plus_le_l x y z0 h)) @ i)
+      ((hm z o p.ordered_ring_zero_le_one q.ordered_ring_zero_le_one) @ i)
+      (fun x y hx hy => (hm z (mult x y) (p.ordered_ring_mult_nonneg x y hx hy) (q.ordered_ring_mult_nonneg x y hx hy)) @ i)
+
+section OrderedRingLemmas
+  universe u v
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A}
+    (OR : IsOrderedRing.{u, v} plus mult z o neg le)
+  include OR
+
+  theorem ordered_ring_plus_le_r (x y z0 : A) (p : le x y) : le (plus x z0) (plus y z0) :=
+    transport.{u, v} (fun w => le w (plus y z0))
+      (OR.ordered_ring_ring.ring_plus_group.abgroup_comm z0 x)
+      (transport.{u, v} (fun w => le (plus z0 x) w)
+        (OR.ordered_ring_ring.ring_plus_group.abgroup_comm z0 y)
+        (OR.ordered_ring_plus_le_l z0 x y p))
+
+  theorem ordered_ring_plus_le_cancel_l (x y z0 : A) (p : le (plus x y) (plus x z0)) : le y z0 :=
+    (fun (G : IsAbGroup.{u} plus z neg) =>
+      let e : Pi (w : A) -> plus (neg x) (plus x w) = w :=
+        fun w =>
+          trans.{u} (G.sg_assoc (neg x) x w)
+            (trans.{u} (ap.{u, u} (fun v => plus v w) (G.group_inv_l x)) (G.monoid_unit_l w))
+      in
+      transport.{u, v} (fun w => le w z0) (e y)
+        (transport.{u, v} (fun w => le (plus (neg x) (plus x y)) w) (e z0)
+          (OR.ordered_ring_plus_le_l (neg x) (plus x y) (plus x z0) p)))
+      OR.ordered_ring_ring.ring_plus_group
+
+  theorem ordered_ring_plus_le (x y z0 w : A) (p : le x y) (q : le z0 w) :
+      le (plus x z0) (plus y w) :=
+    OR.ordered_ring_partial_order.preorder_transitive (plus x z0) (plus y z0) (plus y w)
+      (ordered_ring_plus_le_r.{u, v} OR x y z0 p)
+      (OR.ordered_ring_plus_le_l y z0 w q)
+
+  theorem ordered_ring_plus_nonneg (x y : A) (p : le z x) (q : le z y) : le z (plus x y) :=
+    transport.{u, v} (fun v => le v (plus x y))
+      (OR.ordered_ring_ring.ring_plus_group.monoid_unit_l z)
+      (ordered_ring_plus_le.{u, v} OR z x z y p q)
+end OrderedRingLemmas
+
+-- ============================================================================
+-- 3. Strictly ordered rings
+-- ============================================================================
+
+structure IsStrictOrderedRing.{u, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (le : Le.{u, v} A) (lt : Lt.{u, w} A) : U (max u (max v w)) where
+  strict_ordered_ring_ordered_ring : IsOrderedRing.{u, v} plus mult z o neg le;
+  strict_ordered_ring_strict_order : IsStrictOrder.{u, w} lt;
+  strict_ordered_ring_lt_iff :
+    Pi (x y : A) ->
+      Sigma (_ : lt x y -> Sigma (_ : le x y) * (le y x -> Empty)) *
+      ((Sigma (_ : le x y) * (le y x -> Empty)) -> lt x y);
+  strict_ordered_ring_zero_lt_one : lt z o;
+  strict_ordered_ring_mult_lt_l : Pi (x y z0 : A) -> lt z x -> lt y z0 -> lt (mult x y) (mult x z0);
+  strict_ordered_ring_mult_lt_r : Pi (x y z0 : A) -> lt z x -> lt y z0 -> lt (mult y x) (mult z0 x)
+end
+
+theorem ishprop_isstrictorderedring.{u, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (le : Le.{u, v} A) (lt : Lt.{u, w} A) :
+    isProp.{max u (max v w)} (IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt) :=
+  fun p q =>
+    let hmle := p.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.preorder_mere in
+    let hmlt := p.strict_ordered_ring_strict_order.strict_order_mere in
+    <i> IsStrictOrderedRing_mk
+      ((ishprop_isorderedring.{u, v} plus mult z o neg le
+          p.strict_ordered_ring_ordered_ring q.strict_ordered_ring_ordered_ring) @ i)
+      ((ishprop_isstrictorder.{u, w} lt
+          p.strict_ordered_ring_strict_order q.strict_ordered_ring_strict_order) @ i)
+      (fun x y =>
+        (fun h =>
+           ((hmle x y (fst (fst (p.strict_ordered_ring_lt_iff x y) h))
+                       (fst (fst (q.strict_ordered_ring_lt_iff x y) h))) @ i,
+            fun r => (isPropEmpty (snd (fst (p.strict_ordered_ring_lt_iff x y) h) r)
+                                  (snd (fst (q.strict_ordered_ring_lt_iff x y) h) r)) @ i),
+         fun pq =>
+           (hmlt x y (snd (p.strict_ordered_ring_lt_iff x y) pq)
+                     (snd (q.strict_ordered_ring_lt_iff x y) pq)) @ i))
+      ((hmlt z o p.strict_ordered_ring_zero_lt_one q.strict_ordered_ring_zero_lt_one) @ i)
+      (fun x y z0 hx hyz =>
+        (hmlt (mult x y) (mult x z0)
+          (p.strict_ordered_ring_mult_lt_l x y z0 hx hyz)
+          (q.strict_ordered_ring_mult_lt_l x y z0 hx hyz)) @ i)
+      (fun x y z0 hx hyz =>
+        (hmlt (mult y x) (mult z0 x)
+          (p.strict_ordered_ring_mult_lt_r x y z0 hx hyz)
+          (q.strict_ordered_ring_mult_lt_r x y z0 hx hyz)) @ i)
+
+section StrictOrderedRingLemmas
+  universe u v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (SOR : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt)
+  include SOR
+
+  def strict_ordered_ring_lt_le (x y : A) (p : lt x y) : le x y :=
+    fst (fst (SOR.strict_ordered_ring_lt_iff x y) p)
+
+  def strict_ordered_ring_lt_not_le (x y : A) (p : lt x y) : le y x -> Empty :=
+    snd (fst (SOR.strict_ordered_ring_lt_iff x y) p)
+
+  theorem strict_ordered_ring_plus_lt_l (x y z0 : A) (p : lt y z0) : lt (plus x y) (plus x z0) :=
+    snd (SOR.strict_ordered_ring_lt_iff (plus x y) (plus x z0))
+      (SOR.strict_ordered_ring_ordered_ring.ordered_ring_plus_le_l x y z0
+         (strict_ordered_ring_lt_le.{u, v, w} SOR y z0 p),
+       fun q =>
+         strict_ordered_ring_lt_not_le.{u, v, w} SOR y z0 p
+           (ordered_ring_plus_le_cancel_l.{u, v} SOR.strict_ordered_ring_ordered_ring x z0 y q))
+
+  theorem strict_ordered_ring_plus_lt_r (x y z0 : A) (p : lt x y) : lt (plus x z0) (plus y z0) :=
+    transport.{u, w} (fun v0 => lt v0 (plus y z0))
+      (SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.abgroup_comm z0 x)
+      (transport.{u, w} (fun v0 => lt (plus z0 x) v0)
+        (SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.abgroup_comm z0 y)
+        (strict_ordered_ring_plus_lt_l.{u, v, w} SOR z0 x y p))
+
+  theorem strict_ordered_ring_lt_plus_pos (x d : A) (p : lt z d) : lt x (plus x d) :=
+    transport.{u, w} (fun v0 => lt v0 (plus x d))
+      (SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.monoid_unit_r x)
+      (strict_ordered_ring_plus_lt_l.{u, v, w} SOR x z d p)
+
+  theorem strict_ordered_ring_mult_pos (x y : A) (p : lt z x) (q : lt z y) : lt z (mult x y) :=
+    transport.{u, w} (fun v0 => lt v0 (mult x y))
+      (ring_mult_0_r.{u} SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring x)
+      (SOR.strict_ordered_ring_mult_lt_l x z y p q)
+end StrictOrderedRingLemmas
+
+-- ============================================================================
+-- 4. Ordered fields
+-- ============================================================================
+
+structure IsOrderedField.{u, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (inv : Inv.{u} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) : U (max u (max v w)) where
+  ordered_field_decfield : IsDecField.{u} plus mult z o neg inv;
+  ordered_field_strict_ordered_ring : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt;
+  ordered_field_trichotomy : Pi (x y : A) -> Sum (Sum (lt x y) (Path A x y)) (lt y x)
+end
+
+theorem ishprop_trichotomy.{u, v, w} {A : U u}
+    {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A} {neg : Neg.{u} A}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A}
+    (SOR : IsStrictOrderedRing.{u, v, w} plus mult z o neg le lt) (x y : A) :
+    isProp.{max u w} (Sum (Sum (lt x y) (Path A x y)) (lt y x)) :=
+  let SO := SOR.strict_ordered_ring_strict_order in
+  let hA : isSet.{u} A := SOR.strict_ordered_ring_ordered_ring.ordered_ring_ring.ring_plus_group.sg_set in
+  isPropSum.{max u w, w}
+    (isPropSum.{w, u} (SO.strict_order_mere x y) (hA x y)
+      (fun p e => SO.strict_order_irreflexive x (transport.{u, w} (fun v0 => lt x v0) (sym.{u} e) p)))
+    (SO.strict_order_mere y x)
+    (fun s q =>
+      match s with
+      | inl p => SO.strict_order_irreflexive x (SO.strict_order_transitive x y x p q)
+      | inr e => SO.strict_order_irreflexive y (transport.{u, w} (fun v0 => lt y v0) e q)
+      end)
+
+theorem ishprop_isorderedfield.{u, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (inv : Inv.{u} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) :
+    isProp.{max u (max v w)} (IsOrderedField.{u, v, w} plus mult z o neg inv le lt) :=
+  fun p q =>
+    <i> IsOrderedField_mk
+      ((ishprop_isdecfield.{u} plus mult z o neg inv p.ordered_field_decfield q.ordered_field_decfield) @ i)
+      ((ishprop_isstrictorderedring.{u, v, w} plus mult z o neg le lt
+          p.ordered_field_strict_ordered_ring q.ordered_field_strict_ordered_ring) @ i)
+      (fun x y =>
+        (ishprop_trichotomy.{u, v, w} p.ordered_field_strict_ordered_ring x y
+          (p.ordered_field_trichotomy x y) (q.ordered_field_trichotomy x y)) @ i)
+
+-- ============================================================================
+-- 5. Archimedean fields
+-- ============================================================================
+
+structure IsArchimedeanField.{u, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (inv : Inv.{u} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) : U (max u (max v w))
+  extends IsOrderedField.{u, v, w} plus mult z o neg inv le lt where
+  archimedean_field_archimedean : Pi (x : A) -> Trunc (Sigma (n : Nat) * lt x (of_nat.{u} plus z o n))
+end
+
+theorem ishprop_isarchimedeanfield.{u, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (inv : Inv.{u} A) (le : Le.{u, v} A) (lt : Lt.{u, w} A) :
+    isProp.{max u (max v w)} (IsArchimedeanField.{u, v, w} plus mult z o neg inv le lt) :=
+  fun p q =>
+    <i> IsArchimedeanField_mk
+      ((ishprop_isorderedfield.{u, v, w} plus mult z o neg inv le lt
+          p.toIsOrderedField q.toIsOrderedField) @ i)
+      (fun x => (isPropTrunc.{w} (p.archimedean_field_archimedean x) (q.archimedean_field_archimedean x)) @ i)

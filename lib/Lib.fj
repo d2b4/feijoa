@@ -37,3 +37,4 @@ import Hierarchy.Group
 import Hierarchy.Ring
 import Hierarchy.ApartRing
 import Hierarchy.Field
+import Hierarchy.OrderedRing
