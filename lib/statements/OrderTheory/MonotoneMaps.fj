@@ -1,0 +1,91 @@
+-- Kernel-checked V1 statement snapshot for OrderTheory.MonotoneMaps
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.OrderTheory.MonotoneMaps
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Hierarchy.Orders
+import OrderTheory.PartialOrder
+import OrderTheory.MonotoneMaps
+
+def is_monotone_po_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (f : Pi (_ : El X) -> El Y) -> U (max u1 (max v1 v2)) :=
+  OrderTheory.MonotoneMaps.is_monotone_po.{u1, v1, u2, v2}
+
+def ishprop_is_monotone_po_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (f : Pi (_ : El X) -> El Y) -> El (isProp.{max u1 (max v1 v2)} (((((is_monotone_po.{u1, v1, u2, v2} X) Y) RX) RY) f)) :=
+  OrderTheory.MonotoneMaps.ishprop_is_monotone_po.{u1, v1, u2, v2}
+
+def MonotoneMap_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> U (max u1 (max v1 (max u2 v2))) :=
+  OrderTheory.MonotoneMaps.MonotoneMap.{u1, v1, u2, v2}
+
+def MonotoneMap_mk_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (monotone_map_fun : Pi (_ : El X) -> El Y) -> Pi (monotone_map_monotone : El (((((is_monotone_po.{u1, v1, u2, v2} X) Y) RX) RY) monotone_map_fun)) -> El ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY) :=
+  OrderTheory.MonotoneMaps.MonotoneMap_mk.{u1, v1, u2, v2}
+
+def MonotoneMap_monotone_map_fun_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (self : El ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) -> Pi (_ : El X) -> El Y :=
+  OrderTheory.MonotoneMaps.MonotoneMap_monotone_map_fun.{u1, v1, u2, v2}
+
+def MonotoneMap_monotone_map_monotone_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (self : El ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) -> El (((((is_monotone_po.{u1, v1, u2, v2} X) Y) RX) RY) (fst self)) :=
+  OrderTheory.MonotoneMaps.MonotoneMap_monotone_map_monotone.{u1, v1, u2, v2}
+
+def issig_monotone_map_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> El ((Equiv.{max u1 (max v1 (max u2 v2)), max u1 (max v1 (max u2 v2))} (cSigma (f : cPi (_ : X) -> Y) * ((((is_monotone_po.{u1, v1, u2, v2} X) Y) RX) RY) f)) ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) :=
+  OrderTheory.MonotoneMaps.issig_monotone_map.{u1, v1, u2, v2}
+
+def path_monotone_map_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (f : El ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) -> Pi (g : El ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) -> Pi (p : Pi (x : El X) -> PathP (_. El Y) ((((((OrderTheory.MonotoneMaps.MonotoneMap_monotone_map_fun.{u1, v1, u2, v2} X) Y) RX) RY) f) x) ((((((OrderTheory.MonotoneMaps.MonotoneMap_monotone_map_fun.{u1, v1, u2, v2} X) Y) RX) RY) g) x)) -> PathP (_. El ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) f g :=
+  OrderTheory.MonotoneMaps.path_monotone_map.{u1, v1, u2, v2}
+
+def ishset_monotone_map_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> El (isSet.{max u1 (max v1 (max u2 v2))} ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) :=
+  OrderTheory.MonotoneMaps.ishset_monotone_map.{u1, v1, u2, v2}
+
+def issig_preorder_reviewed.{u, v} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> El ((Equiv.{max u v, max u v} (cSigma (_ : (Reflexive.{u, v} X) R) * (Transitive.{u, v} X) R)) ((PreOrder.{u, v} X) R)) :=
+  OrderTheory.MonotoneMaps.issig_preorder.{u, v}
+
+def ishprop_preorder_reviewed.{u, v} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (hR : Pi (x : El X) -> Pi (y : El X) -> El (isProp.{v} ((R x) y))) -> El (isProp.{max u v} ((PreOrder.{u, v} X) R)) :=
+  OrderTheory.MonotoneMaps.ishprop_preorder.{u, v}
+
+def path_partial_order_reviewed.{u, v} : Pi (X : U u) -> Pi (R : El (PartialOrder.{u, v} X)) -> Pi (R1 : El (PartialOrder.{u, v} X)) -> Pi (p : El (((((is_monotone_po.{u, v, u, v} X) X) R) R1) (fun (x : El X) => x))) -> Pi (q : El (((((is_monotone_po.{u, v, u, v} X) X) R1) R) (fun (x : El X) => x))) -> PathP (_. El (PartialOrder.{u, v} X)) R R1 :=
+  OrderTheory.MonotoneMaps.path_partial_order.{u, v}
+
+def id_is_monotone_po_reviewed.{u, v} : Pi (X : U u) -> Pi (R : El (PartialOrder.{u, v} X)) -> El (((((is_monotone_po.{u, v, u, v} X) X) R) R) (fun (x : El X) => x)) :=
+  OrderTheory.MonotoneMaps.id_is_monotone_po.{u, v}
+
+def id_monotone_map_reviewed.{u, v} : Pi (X : U u) -> Pi (R : El (PartialOrder.{u, v} X)) -> El ((((MonotoneMap.{u, v, u, v} X) X) R) R) :=
+  OrderTheory.MonotoneMaps.id_monotone_map.{u, v}
+
+def comp_is_monotone_po_reviewed.{u1, v1, u2, v2, u3, v3} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (Z : U u3) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (RZ : El (PartialOrder.{u3, v3} Z)) -> Pi (f : Pi (_ : El X) -> El Y) -> Pi (g : Pi (_ : El Y) -> El Z) -> Pi (Hf : El (((((is_monotone_po.{u1, v1, u2, v2} X) Y) RX) RY) f)) -> Pi (Hg : El (((((is_monotone_po.{u2, v2, u3, v3} Y) Z) RY) RZ) g)) -> El (((((is_monotone_po.{u1, v1, u3, v3} X) Z) RX) RZ) (fun (x : El X) => g (f x))) :=
+  OrderTheory.MonotoneMaps.comp_is_monotone_po.{u1, v1, u2, v2, u3, v3}
+
+def comp_monotone_map_reviewed.{u1, v1, u2, v2, u3, v3} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (Z : U u3) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (RZ : El (PartialOrder.{u3, v3} Z)) -> Pi (f : El ((((MonotoneMap.{u1, v1, u2, v2} X) Y) RX) RY)) -> Pi (g : El ((((MonotoneMap.{u2, v2, u3, v3} Y) Z) RY) RZ)) -> El ((((MonotoneMap.{u1, v1, u3, v3} X) Z) RX) RZ) :=
+  OrderTheory.MonotoneMaps.comp_monotone_map.{u1, v1, u2, v2, u3, v3}
+
+def fst_is_monotone_po_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> El (((((is_monotone_po.{max u1 u2, max v1 v2, u1, v1} (cSigma (_ : X) * Y)) X) ((((prod_partial_order.{u1, v1, u2, v2} X) Y) RX) RY)) RX) (fun (a : Sigma (_ : El X) * El Y) => fst a)) :=
+  OrderTheory.MonotoneMaps.fst_is_monotone_po.{u1, v1, u2, v2}
+
+def fst_monotone_map_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> El ((((MonotoneMap.{max u1 u2, max v1 v2, u1, v1} (cSigma (_ : X) * Y)) X) ((((prod_partial_order.{u1, v1, u2, v2} X) Y) RX) RY)) RX) :=
+  OrderTheory.MonotoneMaps.fst_monotone_map.{u1, v1, u2, v2}
+
+def snd_is_monotone_po_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> El (((((is_monotone_po.{max u1 u2, max v1 v2, u2, v2} (cSigma (_ : X) * Y)) Y) ((((prod_partial_order.{u1, v1, u2, v2} X) Y) RX) RY)) RY) (fun (a : Sigma (_ : El X) * El Y) => snd a)) :=
+  OrderTheory.MonotoneMaps.snd_is_monotone_po.{u1, v1, u2, v2}
+
+def snd_monotone_map_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> El ((((MonotoneMap.{max u1 u2, max v1 v2, u2, v2} (cSigma (_ : X) * Y)) Y) ((((prod_partial_order.{u1, v1, u2, v2} X) Y) RX) RY)) RY) :=
+  OrderTheory.MonotoneMaps.snd_monotone_map.{u1, v1, u2, v2}
+
+def pair_is_monotone_po_reviewed.{u0, v0, u1, v1, u2, v2} : Pi (W : U u0) -> Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RW : El (PartialOrder.{u0, v0} W)) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (f : Pi (_ : El W) -> El X) -> Pi (g : Pi (_ : El W) -> El Y) -> Pi (Hf : El (((((is_monotone_po.{u0, v0, u1, v1} W) X) RW) RX) f)) -> Pi (Hg : El (((((is_monotone_po.{u0, v0, u2, v2} W) Y) RW) RY) g)) -> El (((((is_monotone_po.{u0, v0, max u1 u2, max v1 v2} W) (cSigma (_ : X) * Y)) RW) ((((prod_partial_order.{u1, v1, u2, v2} X) Y) RX) RY)) (fun (w : El W) => (f w, g w))) :=
+  OrderTheory.MonotoneMaps.pair_is_monotone_po.{u0, v0, u1, v1, u2, v2}
+
+def pair_monotone_map_reviewed.{u0, v0, u1, v1, u2, v2} : Pi (W : U u0) -> Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RW : El (PartialOrder.{u0, v0} W)) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (RY : El (PartialOrder.{u2, v2} Y)) -> Pi (f : El ((((MonotoneMap.{u0, v0, u1, v1} W) X) RW) RX)) -> Pi (g : El ((((MonotoneMap.{u0, v0, u2, v2} W) Y) RW) RY)) -> El ((((MonotoneMap.{u0, v0, max u1 u2, max v1 v2} W) (cSigma (_ : X) * Y)) RW) ((((prod_partial_order.{u1, v1, u2, v2} X) Y) RX) RY)) :=
+  OrderTheory.MonotoneMaps.pair_monotone_map.{u0, v0, u1, v1, u2, v2}
+
+def equalizer_pr1_is_monotone_po_reviewed.{u1, v1, u2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (hY : El (isSet.{u2} Y)) -> Pi (f : Pi (_ : El X) -> El Y) -> Pi (g : Pi (_ : El X) -> El Y) -> El (((((is_monotone_po.{max u1 u2, v1, u1, v1} (cSigma (x : X) * cPathP (_. Y) (f x) (g x))) X) ((((((equalizer_partial_order.{u1, v1, u2} X) Y) RX) hY) f) g)) RX) (fun (a : Sigma (x : El X) * PathP (_. El Y) (f x) (g x)) => fst a)) :=
+  OrderTheory.MonotoneMaps.equalizer_pr1_is_monotone_po.{u1, v1, u2}
+
+def equalizer_pr1_monotone_map_reviewed.{u1, v1, u2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (hY : El (isSet.{u2} Y)) -> Pi (f : Pi (_ : El X) -> El Y) -> Pi (g : Pi (_ : El X) -> El Y) -> El ((((MonotoneMap.{max u1 u2, v1, u1, v1} (cSigma (x : X) * cPathP (_. Y) (f x) (g x))) X) ((((((equalizer_partial_order.{u1, v1, u2} X) Y) RX) hY) f) g)) RX) :=
+  OrderTheory.MonotoneMaps.equalizer_pr1_monotone_map.{u1, v1, u2}
+
+def equalizer_map_is_monotone_po_reviewed.{u1, v1, u2, u0, v0} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (W : U u0) -> Pi (RX : El (PartialOrder.{u1, v1} X)) -> Pi (hY : El (isSet.{u2} Y)) -> Pi (f : Pi (_ : El X) -> El Y) -> Pi (g : Pi (_ : El X) -> El Y) -> Pi (RW : El (PartialOrder.{u0, v0} W)) -> Pi (h : Pi (_ : El W) -> El X) -> Pi (Hh : El (((((is_monotone_po.{u0, v0, u1, v1} W) X) RW) RX) h)) -> Pi (e : Pi (w : El W) -> PathP (_. El Y) (f (h w)) (g (h w))) -> El (((((is_monotone_po.{u0, v0, max u1 u2, v1} W) (cSigma (x : X) * cPathP (_. Y) (f x) (g x))) RW) ((((((equalizer_partial_order.{u1, v1, u2} X) Y) RX) hY) f) g)) (fun (w : El W) => (h w, e w))) :=
+  OrderTheory.MonotoneMaps.equalizer_map_is_monotone_po.{u1, v1, u2, u0, v0}
+
+def depfun_pr_is_monotone_po_reviewed.{u1, u2, v2} : Pi (I : U u1) -> Pi (Y : Pi (_ : El I) -> U u2) -> Pi (RY : Pi (i : El I) -> El (PartialOrder.{u2, v2} (Y i))) -> Pi (i : El I) -> El (((((is_monotone_po.{max u1 u2, max u1 v2, u2, v2} (cPi (i : I) -> Y i)) (Y i)) (((depfun_partial_order.{u1, u2, v2} I) Y) RY)) (RY i)) (fun (f : El (cPi (i : I) -> Y i)) => f i)) :=
+  OrderTheory.MonotoneMaps.depfun_pr_is_monotone_po.{u1, u2, v2}
+
+def depfun_pair_is_monotone_po_reviewed.{u0, v0, u1, u2, v2} : Pi (W : U u0) -> Pi (I : U u1) -> Pi (Y : Pi (_ : El I) -> U u2) -> Pi (RW : El (PartialOrder.{u0, v0} W)) -> Pi (RY : Pi (i : El I) -> El (PartialOrder.{u2, v2} (Y i))) -> Pi (fs : Pi (i : El I) -> Pi (_ : El W) -> El (Y i)) -> Pi (Hfs : Pi (i : El I) -> El (((((is_monotone_po.{u0, v0, u2, v2} W) (Y i)) RW) (RY i)) (fs i))) -> El (((((is_monotone_po.{u0, v0, max u1 u2, max u1 v2} W) (cPi (i : I) -> Y i)) RW) (((depfun_partial_order.{u1, u2, v2} I) Y) RY)) (fun (w : El W) => fun (i : El I) => (fs i) w)) :=
+  OrderTheory.MonotoneMaps.depfun_pair_is_monotone_po.{u0, v0, u1, u2, v2}
