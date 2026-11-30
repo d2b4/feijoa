@@ -1,0 +1,381 @@
+-- Ported from Quince: theories/SyntheticHomotopy/Syllepsis.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Homotopy.Syllepsis, lines 442-528, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, adapted in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The syllepsis: for 3-loops `p q : idpath (idpath a) = idpath (idpath a)`, braiding `p` past `q`
+-- and then `q` past `p` is the identity (`eh_V : concat (eh p q) (eh q p) = idpath`).
+-- Proved from the generalized square form `eh_V_gen`, factored into four elimination steps
+-- (`eh_V_step4`..`eh_V_step1`) plus `solve_whiskerR_p1_sect` for readability and fast checking,
+-- preserving `Defined` (`def`) computational reduction at `idpath`.
+
+module SyntheticHomotopy.Syllepsis
+
+import Foundations.Identity
+import SyntheticHomotopy.EckmannHiltonSquares
+import SyntheticHomotopy.EckmannHiltonNatural
+
+-- Helper: solving `whiskerR s idpath @ A = C` for `s`, reducing to `idpath` at `idpath`.
+def solve_whiskerR_p1.{u} {X : U u} {a d : X} {p0 q0 r0 : Id X a d}
+    (A : Id (Id X a d) (concat q0 idpath) r0)
+    (C : Id (Id X a d) (concat p0 idpath) r0) : Id (Id X a d) p0 q0 :=
+  concat (concat (inverse (concat_p1 p0)) (concat C (inverse A))) (concat_p1 q0)
+
+def solve_whiskerR_p1_sect.{u} {X : U u} {a d : X} {p0 q0 r0 : Id X a d}
+    (A : Id (Id X a d) (concat q0 idpath) r0)
+    (s : Id (Id X a d) p0 q0) :
+    Id (Id (Id X a d) p0 q0) (solve_whiskerR_p1 A (concat (whiskerR s idpath) A)) s :=
+  (idRec (q1 s0. Pi (r1 : Id X a d) (A0 : Id (Id X a d) (concat q1 idpath) r1) ->
+            Id (Id (Id X a d) p0 q1) (solve_whiskerR_p1 A0 (concat (whiskerR s0 idpath) A0)) s0) _ _
+     (fun r1 A0 =>
+        idRec (r2 A1. Id (Id (Id X a d) p0 p0) (solve_whiskerR_p1 A1 (concat (whiskerR idpath idpath) A1)) idpath) _ _
+          (idRec (d0 p1. Id (Id (Id X a d0) p1 p1)
+                           (solve_whiskerR_p1 (@idpath.{u} (Id X a d0) (concat p1 idpath))
+                              (concat (whiskerR (@idpath.{u} (Id X a d0) p1) idpath) idpath))
+                           idpath) _ _
+             idpath p0)
+          A0)
+     s) r0 A
+
+-- Goal family of `eh_V_gen` (transparent `def` so `eh_V_gen` reduces to `eh p q @ eh q p = 1`).
+def eh_V_goal.{u} {X : U u} {a b c d : X}
+    (wlx0 x0 wrx0 : Id X a b) (wlx1 x1 wrx1 : Id X c d)
+    (wly0 y0 wry0 : Id X b d) (wly1 y1 wry1 : Id X a c)
+    (ulnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath x0))
+    (urnat_x0 : Id (Id X a b) (concat wrx0 idpath) (concat idpath x0))
+    (ulnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath x1))
+    (urnat_x1 : Id (Id X c d) (concat wrx1 idpath) (concat idpath x1))
+    (ulnat_y0 : Id (Id X b d) (concat wly0 idpath) (concat idpath y0))
+    (urnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath y0))
+    (ulnat_y1 : Id (Id X a c) (concat wly1 idpath) (concat idpath y1))
+    (urnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath y1))
+    (wlrnat_x_y : Id (Id X a d) (concat wlx0 wry0) (concat wry1 wlx1))
+    (wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0)) : U u :=
+  Id (Id (Id X a d) (concat x0 y0) (concat x0 y0))
+    (concat
+       (concat
+          (concat
+             (inverse (rlucancel_inv
+                (@concat_square_vert.{u} X a b d a b d idpath idpath idpath wlx0 x0 wry0 y0 ulnat_x0 urnat_y0)))
+             wlrnat_x_y)
+          (rlucancel_inv
+             (@concat_square_vert.{u} X a c d a c d idpath idpath idpath wry1 y1 wlx1 x1 urnat_y1 ulnat_x1)))
+       (concat
+          (concat
+             (inverse (rlucancel_inv
+                (@concat_square_vert.{u} X a c d a c d idpath idpath idpath wly1 y1 wrx1 x1 ulnat_y1 urnat_x1)))
+             wlrnat_y_x)
+          (rlucancel_inv
+             (@concat_square_vert.{u} X a b d a b d idpath idpath idpath wrx0 x0 wly0 y0 urnat_x0 ulnat_y0))))
+    idpath
+
+-- The `wlrnat_x_y` solved from `wlrnat_V_x_y`.
+def eh_V_solved.{u} {X : U u} {a b c d : X}
+    (wlx0 wrx0 : Id X a b) (wlx1 wrx1 : Id X c d)
+    (wly0 wry0 : Id X b d) (wly1 wry1 : Id X a c)
+    (ehlnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath wrx0))
+    (ehlnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath wrx1))
+    (ehrnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath wly0))
+    (ehrnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath wly1))
+    (wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0)) :
+    Id (Id X a d) (concat wlx0 wry0) (concat wry1 wlx1) :=
+  solve_whiskerR_p1
+    (@concat_square_vert.{u} X a c d a c d idpath idpath idpath wry1 wly1 wlx1 wrx1 ehrnat_y1 ehlnat_x1)
+    (concat
+       (@concat_square_vert.{u} X a b d a b d idpath idpath idpath wlx0 wrx0 wry0 wly0 ehlnat_x0 ehrnat_y0)
+       (whiskerL (@idpath.{u} X a) (inverse wlrnat_y_x)))
+
+-- Step 4: after all 12 `equiv_path_ind_rlucancel` eliminations, induct on `wry0`, `wry1`, `wlx1`, then `lrucancel` on `wlx0`.
+def eh_V_step4_ty.{u} {X : U u} {a b c d : X}
+    (wlx0 : Id X a b) (wlx1 : Id X c d) (wry0 : Id X b d) (wry1 : Id X a c)
+    (wlrnat_y_x : Id (Id X a d) (concat wry1 wlx1) (concat wlx0 wry0)) : U u :=
+  eh_V_goal wlx0 wlx0 wlx0 wlx1 wlx1 wlx1 wry0 wry0 wry0 wry1 wry1 wry1
+    (concat_square_hor (equiv_p1_1q (@idpath.{u} (Id X a b) wlx0)) (equiv_p1_1q (@idpath.{u} (Id X a b) wlx0)))
+    (equiv_p1_1q (@idpath.{u} (Id X a b) wlx0))
+    (concat_square_hor (equiv_p1_1q (@idpath.{u} (Id X c d) wlx1)) (equiv_p1_1q (@idpath.{u} (Id X c d) wlx1)))
+    (equiv_p1_1q (@idpath.{u} (Id X c d) wlx1))
+    (equiv_p1_1q (@idpath.{u} (Id X b d) wry0))
+    (concat_square_hor (equiv_p1_1q (@idpath.{u} (Id X b d) wry0)) (equiv_p1_1q (@idpath.{u} (Id X b d) wry0)))
+    (equiv_p1_1q (@idpath.{u} (Id X a c) wry1))
+    (concat_square_hor (equiv_p1_1q (@idpath.{u} (Id X a c) wry1)) (equiv_p1_1q (@idpath.{u} (Id X a c) wry1)))
+    (eh_V_solved wlx0 wlx0 wlx1 wlx1 wry0 wry0 wry1 wry1
+       (equiv_p1_1q (@idpath.{u} (Id X a b) wlx0))
+       (equiv_p1_1q (@idpath.{u} (Id X c d) wlx1))
+       (equiv_p1_1q (@idpath.{u} (Id X b d) wry0))
+       (equiv_p1_1q (@idpath.{u} (Id X a c) wry1))
+       wlrnat_y_x)
+    wlrnat_y_x
+
+def eh_V_step4.{u} {X : U u} {a b c d : X}
+    (wlx0 : Id X a b) (wlx1 : Id X c d) (wry0 : Id X b d) (wry1 : Id X a c)
+    (wlrnat_y_x : Id (Id X a d) (concat wry1 wlx1) (concat wlx0 wry0)) :
+    eh_V_step4_ty wlx0 wlx1 wry0 wry1 wlrnat_y_x :=
+  (idRec (d0 wry00. Pi (wlx10 : Id X c d0) (wlr : Id (Id X a d0) (concat wry1 wlx10) (concat wlx0 wry00)) ->
+            eh_V_step4_ty wlx0 wlx10 wry00 wry1 wlr) _ _
+     (fun wlx10 wlr =>
+        (idRec (c0 wry10. Pi (wlx11 : Id X c0 b) (wlr1 : Id (Id X a b) (concat wry10 wlx11) (concat wlx0 idpath)) ->
+                  eh_V_step4_ty wlx0 wlx11 idpath wry10 wlr1) _ _
+           (fun wlx11 wlr1 =>
+              (idRec (b0 wlx12. Pi (wlx00 : Id X a b0) (wlr2 : Id (Id X a b0) (concat idpath wlx12) (concat wlx00 idpath)) ->
+                        eh_V_step4_ty wlx00 wlx12 idpath idpath wlr2) _ _
+                 (fun wlx00 wlr2 =>
+                    equiv_path_ind_lrucancel.{u, u} a a (@idpath.{u} X a)
+                      (fun wlx01 wlr3 => eh_V_step4_ty wlx01 idpath idpath idpath wlr3)
+                      idpath wlx00 wlr2)
+                 wlx11) wlx0 wlr1)
+           wry1) wlx10 wlr)
+     wry0) wlx1 wlrnat_y_x
+
+-- Step 3: eliminate `ehlnat_x0`, `ehlnat_x1`, `ehrnat_y0`, `ehrnat_y1` (carrying `wlrnat_y_x`).
+def eh_V_step3_ty.{u} {X : U u} {a b c d : X}
+    (wlx0 wrx0 : Id X a b) (wlx1 wrx1 : Id X c d)
+    (wly0 wry0 : Id X b d) (wly1 wry1 : Id X a c)
+    (ehlnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath wrx0))
+    (ehlnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath wrx1))
+    (ehrnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath wly0))
+    (ehrnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath wly1))
+    (wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0)) : U u :=
+  eh_V_goal wlx0 wrx0 wrx0 wlx1 wrx1 wrx1 wly0 wly0 wry0 wly1 wly1 wry1
+    (concat_square_hor ehlnat_x0 (equiv_p1_1q (@idpath.{u} (Id X a b) wrx0)))
+    (equiv_p1_1q (@idpath.{u} (Id X a b) wrx0))
+    (concat_square_hor ehlnat_x1 (equiv_p1_1q (@idpath.{u} (Id X c d) wrx1)))
+    (equiv_p1_1q (@idpath.{u} (Id X c d) wrx1))
+    (equiv_p1_1q (@idpath.{u} (Id X b d) wly0))
+    (concat_square_hor ehrnat_y0 (equiv_p1_1q (@idpath.{u} (Id X b d) wly0)))
+    (equiv_p1_1q (@idpath.{u} (Id X a c) wly1))
+    (concat_square_hor ehrnat_y1 (equiv_p1_1q (@idpath.{u} (Id X a c) wly1)))
+    (eh_V_solved wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+    wlrnat_y_x
+
+def eh_V_step3.{u} {X : U u} {a b c d : X}
+    (wlx0 wrx0 : Id X a b) (wlx1 wrx1 : Id X c d)
+    (wly0 wry0 : Id X b d) (wly1 wry1 : Id X a c)
+    (ehlnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath wrx0))
+    (ehlnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath wrx1))
+    (ehrnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath wly0))
+    (ehrnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath wly1))
+    (wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0)) :
+    eh_V_step3_ty wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x :=
+  (equiv_path_ind_rlucancel.{u, u} a b wlx0
+     (fun wrx00 ex0 => Pi (wlr : Id (Id X a d) (concat wly1 wrx1) (concat wrx00 wly0)) ->
+        eh_V_step3_ty wlx0 wrx00 wlx1 wrx1 wly0 wry0 wly1 wry1 ex0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlr)
+     (fun wlr =>
+        (equiv_path_ind_rlucancel.{u, u} c d wlx1
+           (fun wrx10 ex1 => Pi (wlr1 : Id (Id X a d) (concat wly1 wrx10) (concat wlx0 wly0)) ->
+              eh_V_step3_ty wlx0 wlx0 wlx1 wrx10 wly0 wry0 wly1 wry1
+                (equiv_p1_1q (@idpath.{u} (Id X a b) wlx0)) ex1 ehrnat_y0 ehrnat_y1 wlr1)
+           (fun wlr1 =>
+              (equiv_path_ind_rlucancel.{u, u} b d wry0
+                 (fun wly00 ey0 => Pi (wlr2 : Id (Id X a d) (concat wly1 wlx1) (concat wlx0 wly00)) ->
+                    eh_V_step3_ty wlx0 wlx0 wlx1 wlx1 wly00 wry0 wly1 wry1
+                      (equiv_p1_1q (@idpath.{u} (Id X a b) wlx0))
+                      (equiv_p1_1q (@idpath.{u} (Id X c d) wlx1)) ey0 ehrnat_y1 wlr2)
+                 (fun wlr2 =>
+                    (equiv_path_ind_rlucancel.{u, u} a c wry1
+                       (fun wly10 ey1 => Pi (wlr3 : Id (Id X a d) (concat wly10 wlx1) (concat wlx0 wry0)) ->
+                          eh_V_step3_ty wlx0 wlx0 wlx1 wlx1 wry0 wry0 wly10 wry1
+                            (equiv_p1_1q (@idpath.{u} (Id X a b) wlx0))
+                            (equiv_p1_1q (@idpath.{u} (Id X c d) wlx1))
+                            (equiv_p1_1q (@idpath.{u} (Id X b d) wry0)) ey1 wlr3)
+                       (fun wlr3 => eh_V_step4 wlx0 wlx1 wry0 wry1 wlr3)
+                       wly1 ehrnat_y1) wlr2)
+                 wly0 ehrnat_y0) wlr1)
+           wrx1 ehlnat_x1) wlr)
+     wrx0 ehlnat_x0) wlrnat_y_x
+
+-- Step 2: eliminate `urnat_x0`, `urnat_x1`, `ulnat_y0`, `ulnat_y1`.
+def eh_V_step2_ty.{u} {X : U u} {a b c d : X}
+    (wlx0 x0 wrx0 : Id X a b) (wlx1 x1 wrx1 : Id X c d)
+    (wly0 y0 wry0 : Id X b d) (wly1 y1 wry1 : Id X a c)
+    (urnat_x0 : Id (Id X a b) (concat wrx0 idpath) (concat idpath x0))
+    (urnat_x1 : Id (Id X c d) (concat wrx1 idpath) (concat idpath x1))
+    (ulnat_y0 : Id (Id X b d) (concat wly0 idpath) (concat idpath y0))
+    (ulnat_y1 : Id (Id X a c) (concat wly1 idpath) (concat idpath y1))
+    (ehlnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath wrx0))
+    (ehlnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath wrx1))
+    (ehrnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath wly0))
+    (ehrnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath wly1))
+    (wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0)) : U u :=
+  eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+    (concat_square_hor ehlnat_x0 urnat_x0) urnat_x0
+    (concat_square_hor ehlnat_x1 urnat_x1) urnat_x1
+    ulnat_y0 (concat_square_hor ehrnat_y0 ulnat_y0)
+    ulnat_y1 (concat_square_hor ehrnat_y1 ulnat_y1)
+    (eh_V_solved wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+    wlrnat_y_x
+
+def eh_V_step2.{u} {X : U u} {a b c d : X}
+    (wlx0 x0 wrx0 : Id X a b) (wlx1 x1 wrx1 : Id X c d)
+    (wly0 y0 wry0 : Id X b d) (wly1 y1 wry1 : Id X a c)
+    (urnat_x0 : Id (Id X a b) (concat wrx0 idpath) (concat idpath x0))
+    (urnat_x1 : Id (Id X c d) (concat wrx1 idpath) (concat idpath x1))
+    (ulnat_y0 : Id (Id X b d) (concat wly0 idpath) (concat idpath y0))
+    (ulnat_y1 : Id (Id X a c) (concat wly1 idpath) (concat idpath y1))
+    (ehlnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath wrx0))
+    (ehlnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath wrx1))
+    (ehrnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath wly0))
+    (ehrnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath wly1))
+    (wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0)) :
+    eh_V_step2_ty wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+      urnat_x0 urnat_x1 ulnat_y0 ulnat_y1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x :=
+  equiv_path_ind_rlucancel.{u, u} a b wrx0
+    (fun x00 ux0 =>
+       eh_V_step2_ty wlx0 x00 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+         ux0 urnat_x1 ulnat_y0 ulnat_y1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+    (equiv_path_ind_rlucancel.{u, u} c d wrx1
+       (fun x10 ux1 =>
+          eh_V_step2_ty wlx0 wrx0 wrx0 wlx1 x10 wrx1 wly0 y0 wry0 wly1 y1 wry1
+            (equiv_p1_1q (@idpath.{u} (Id X a b) wrx0)) ux1 ulnat_y0 ulnat_y1
+            ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+       (equiv_path_ind_rlucancel.{u, u} b d wly0
+          (fun y00 uy0 =>
+             eh_V_step2_ty wlx0 wrx0 wrx0 wlx1 wrx1 wrx1 wly0 y00 wry0 wly1 y1 wry1
+               (equiv_p1_1q (@idpath.{u} (Id X a b) wrx0))
+               (equiv_p1_1q (@idpath.{u} (Id X c d) wrx1)) uy0 ulnat_y1
+               ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+          (equiv_path_ind_rlucancel.{u, u} a c wly1
+             (fun y10 uy1 =>
+                eh_V_step2_ty wlx0 wrx0 wrx0 wlx1 wrx1 wrx1 wly0 wly0 wry0 wly1 y10 wry1
+                  (equiv_p1_1q (@idpath.{u} (Id X a b) wrx0))
+                  (equiv_p1_1q (@idpath.{u} (Id X c d) wrx1))
+                  (equiv_p1_1q (@idpath.{u} (Id X b d) wly0)) uy1
+                  ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+             (eh_V_step3 wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1
+                ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+             y1 ulnat_y1)
+          y0 ulnat_y0)
+       x1 urnat_x1)
+    x0 urnat_x0
+
+-- Step 1: eliminate the four 3-paths `ehlnat_1p_x0`, `ehlnat_1p_x1`, `ehrnat_p1_y0`, `ehrnat_p1_y1`.
+def eh_V_step1.{u} {X : U u} {a b c d : X}
+    (wlx0 x0 wrx0 : Id X a b) (wlx1 x1 wrx1 : Id X c d)
+    (wly0 y0 wry0 : Id X b d) (wly1 y1 wry1 : Id X a c)
+    (ulnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath x0))
+    (urnat_x0 : Id (Id X a b) (concat wrx0 idpath) (concat idpath x0))
+    (ulnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath x1))
+    (urnat_x1 : Id (Id X c d) (concat wrx1 idpath) (concat idpath x1))
+    (ulnat_y0 : Id (Id X b d) (concat wly0 idpath) (concat idpath y0))
+    (urnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath y0))
+    (ulnat_y1 : Id (Id X a c) (concat wly1 idpath) (concat idpath y1))
+    (urnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath y1))
+    (ehlnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath wrx0))
+    (ehlnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath wrx1))
+    (ehrnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath wly0))
+    (ehrnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath wly1))
+    (wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0))
+    (ehlnat_1p_x0 : Id (Id (Id X a b) (concat wlx0 idpath) (concat idpath x0))
+                      (concat (concat_square_hor ehlnat_x0 urnat_x0) idpath) (concat idpath ulnat_x0))
+    (ehlnat_1p_x1 : Id (Id (Id X c d) (concat wlx1 idpath) (concat idpath x1))
+                      (concat (concat_square_hor ehlnat_x1 urnat_x1) idpath) (concat idpath ulnat_x1))
+    (ehrnat_p1_y0 : Id (Id (Id X b d) (concat wry0 idpath) (concat idpath y0))
+                      (concat (concat_square_hor ehrnat_y0 ulnat_y0) idpath) (concat idpath urnat_y0))
+    (ehrnat_p1_y1 : Id (Id (Id X a c) (concat wry1 idpath) (concat idpath y1))
+                      (concat (concat_square_hor ehrnat_y1 ulnat_y1) idpath) (concat idpath urnat_y1)) :
+    eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+      ulnat_x0 urnat_x0 ulnat_x1 urnat_x1 ulnat_y0 urnat_y0 ulnat_y1 urnat_y1
+      (eh_V_solved wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+      wlrnat_y_x :=
+  equiv_path_ind_rlucancel.{u, u} (concat wlx0 idpath) (concat idpath x0) (concat_square_hor ehlnat_x0 urnat_x0)
+    (fun ulx0 _ =>
+       eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+         ulx0 urnat_x0 ulnat_x1 urnat_x1 ulnat_y0 urnat_y0 ulnat_y1 urnat_y1
+         (eh_V_solved wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+         wlrnat_y_x)
+    (equiv_path_ind_rlucancel.{u, u} (concat wlx1 idpath) (concat idpath x1) (concat_square_hor ehlnat_x1 urnat_x1)
+       (fun ulx1 _ =>
+          eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+            (concat_square_hor ehlnat_x0 urnat_x0) urnat_x0 ulx1 urnat_x1 ulnat_y0 urnat_y0 ulnat_y1 urnat_y1
+            (eh_V_solved wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+            wlrnat_y_x)
+       (equiv_path_ind_rlucancel.{u, u} (concat wry0 idpath) (concat idpath y0) (concat_square_hor ehrnat_y0 ulnat_y0)
+          (fun ury0 _ =>
+             eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+               (concat_square_hor ehlnat_x0 urnat_x0) urnat_x0
+               (concat_square_hor ehlnat_x1 urnat_x1) urnat_x1 ulnat_y0 ury0 ulnat_y1 urnat_y1
+               (eh_V_solved wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+               wlrnat_y_x)
+          (equiv_path_ind_rlucancel.{u, u} (concat wry1 idpath) (concat idpath y1) (concat_square_hor ehrnat_y1 ulnat_y1)
+             (fun ury1 _ =>
+                eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+                  (concat_square_hor ehlnat_x0 urnat_x0) urnat_x0
+                  (concat_square_hor ehlnat_x1 urnat_x1) urnat_x1
+                  ulnat_y0 (concat_square_hor ehrnat_y0 ulnat_y0) ulnat_y1 ury1
+                  (eh_V_solved wlx0 wrx0 wlx1 wrx1 wly0 wry0 wly1 wry1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+                  wlrnat_y_x)
+             (eh_V_step2 wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+                urnat_x0 urnat_x1 ulnat_y0 ulnat_y1 ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x)
+             urnat_y1 ehrnat_p1_y1)
+          urnat_y0 ehrnat_p1_y0)
+       ulnat_x1 ehlnat_1p_x1)
+    ulnat_x0 ehlnat_1p_x0
+
+-- Generalized syllepsis over arbitrary squares (`Defined` in Quince -> `def`).
+def eh_V_gen.{u} {X : U u} {a b c d : X}
+    {wlx0 x0 wrx0 : Id X a b} {wlx1 x1 wrx1 : Id X c d}
+    {wly0 y0 wry0 : Id X b d} {wly1 y1 wry1 : Id X a c}
+    {ulnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath x0)}
+    {urnat_x0 : Id (Id X a b) (concat wrx0 idpath) (concat idpath x0)}
+    {ulnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath x1)}
+    {urnat_x1 : Id (Id X c d) (concat wrx1 idpath) (concat idpath x1)}
+    {ulnat_y0 : Id (Id X b d) (concat wly0 idpath) (concat idpath y0)}
+    {urnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath y0)}
+    {ulnat_y1 : Id (Id X a c) (concat wly1 idpath) (concat idpath y1)}
+    {urnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath y1)}
+    {ehlnat_x0 : Id (Id X a b) (concat wlx0 idpath) (concat idpath wrx0)}
+    {ehlnat_x1 : Id (Id X c d) (concat wlx1 idpath) (concat idpath wrx1)}
+    {ehrnat_y0 : Id (Id X b d) (concat wry0 idpath) (concat idpath wly0)}
+    {ehrnat_y1 : Id (Id X a c) (concat wry1 idpath) (concat idpath wly1)}
+    {wlrnat_x_y : Id (Id X a d) (concat wlx0 wry0) (concat wry1 wlx1)}
+    {wlrnat_y_x : Id (Id X a d) (concat wly1 wrx1) (concat wrx0 wly0)}
+    (ehlnat_1p_x0 : Id (Id (Id X a b) (concat wlx0 idpath) (concat idpath x0))
+                      (concat (concat_square_hor ehlnat_x0 urnat_x0) idpath) (concat idpath ulnat_x0))
+    (ehlnat_1p_x1 : Id (Id (Id X c d) (concat wlx1 idpath) (concat idpath x1))
+                      (concat (concat_square_hor ehlnat_x1 urnat_x1) idpath) (concat idpath ulnat_x1))
+    (ehrnat_p1_y0 : Id (Id (Id X b d) (concat wry0 idpath) (concat idpath y0))
+                      (concat (concat_square_hor ehrnat_y0 ulnat_y0) idpath) (concat idpath urnat_y0))
+    (ehrnat_p1_y1 : Id (Id (Id X a c) (concat wry1 idpath) (concat idpath y1))
+                      (concat (concat_square_hor ehrnat_y1 ulnat_y1) idpath) (concat idpath urnat_y1))
+    (wlrnat_V_x_y : Id (Id (Id X a d) (concat (concat wlx0 wry0) idpath) (concat idpath (concat wly1 wrx1)))
+                      (concat (whiskerR wlrnat_x_y idpath)
+                         (@concat_square_vert.{u} X a c d a c d idpath idpath idpath wry1 wly1 wlx1 wrx1 ehrnat_y1 ehlnat_x1))
+                      (concat
+                         (@concat_square_vert.{u} X a b d a b d idpath idpath idpath wlx0 wrx0 wry0 wly0 ehlnat_x0 ehrnat_y0)
+                         (whiskerL (@idpath.{u} X a) (inverse wlrnat_y_x)))) :
+    eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+      ulnat_x0 urnat_x0 ulnat_x1 urnat_x1 ulnat_y0 urnat_y0 ulnat_y1 urnat_y1
+      wlrnat_x_y wlrnat_y_x :=
+  idRec (s0 _. eh_V_goal wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+                 ulnat_x0 urnat_x0 ulnat_x1 urnat_x1 ulnat_y0 urnat_y0 ulnat_y1 urnat_y1
+                 s0 wlrnat_y_x) _ _
+    (eh_V_step1 wlx0 x0 wrx0 wlx1 x1 wrx1 wly0 y0 wry0 wly1 y1 wry1
+       ulnat_x0 urnat_x0 ulnat_x1 urnat_x1 ulnat_y0 urnat_y0 ulnat_y1 urnat_y1
+       ehlnat_x0 ehlnat_x1 ehrnat_y0 ehrnat_y1 wlrnat_y_x
+       ehlnat_1p_x0 ehlnat_1p_x1 ehrnat_p1_y0 ehrnat_p1_y1)
+    (concat
+       (ap (solve_whiskerR_p1
+              (@concat_square_vert.{u} X a c d a c d idpath idpath idpath wry1 wly1 wlx1 wrx1 ehrnat_y1 ehlnat_x1))
+           (inverse wlrnat_V_x_y))
+       (solve_whiskerR_p1_sect
+          (@concat_square_vert.{u} X a c d a c d idpath idpath idpath wry1 wly1 wlx1 wrx1 ehrnat_y1 ehlnat_x1)
+          wlrnat_x_y))
+
+-- The syllepsis: for 3-loops `p q : idpath (idpath a) = idpath (idpath a)`, `eh p q @ eh q p = 1`.
+-- (`Defined` in Quince -> `def`, unfolding cleanly to `eh_V_gen`.)
+def eh_V.{u} {X : U u} {a : X}
+    (p q : Id (Id (Id X a a) idpath idpath) idpath idpath) :
+    Id (Id (Id (Id (Id X a a) idpath idpath) idpath idpath) (concat p q) (concat p q))
+      (concat (eh p q) (eh q p)) idpath :=
+  @eh_V_gen.{u} (Id (Id X a a) idpath idpath)
+    (@idpath.{u} (Id X a a) idpath)
+    (@idpath.{u} (Id X a a) idpath)
+    (@idpath.{u} (Id X a a) idpath)
+    (@idpath.{u} (Id X a a) idpath)
+    (whiskerL (@idpath.{u} (Id X a a) idpath) p) p (whiskerR p (@idpath.{u} (Id X a a) idpath))
+    (whiskerL (@idpath.{u} (Id X a a) idpath) p) p (whiskerR p (@idpath.{u} (Id X a a) idpath))
+    (whiskerL (@idpath.{u} (Id X a a) idpath) q) q (whiskerR q (@idpath.{u} (Id X a a) idpath))
+    (whiskerL (@idpath.{u} (Id X a a) idpath) q) q (whiskerR q (@idpath.{u} (Id X a a) idpath))
+    (ulnat p) (urnat p) (ulnat p) (urnat p)
+    (ulnat q) (urnat q) (ulnat q) (urnat q)
+    (ehlnat (@idpath.{u} (Id X a a) idpath) p) (ehlnat (@idpath.{u} (Id X a a) idpath) p)
+    (ehrnat q (@idpath.{u} (Id X a a) idpath)) (ehrnat q (@idpath.{u} (Id X a a) idpath))
+    (wlrnat p q) (wlrnat q p)
+    (ehlnat_1p p) (ehlnat_1p p) (ehrnat_p1 q) (ehrnat_p1 q) (wlrnat_V p q)

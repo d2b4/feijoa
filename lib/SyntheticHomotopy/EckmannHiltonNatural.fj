@@ -1,0 +1,287 @@
+-- Ported from Quince: theories/SyntheticHomotopy/EckmannHiltonNatural.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Homotopy.Syllepsis, lines 164-281, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, adapted in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Naturality of Eckmann-Hilton (`ehlnat`, `ehrnat`), agreement with unit laws (`ehlnat_1p`,
+-- `ehrnat_p1`), behavior of naturality squares under concatenation (`ulnat_pp`, `urnat_pp`,
+-- `ehlnat_pp`, `ehrnat_pp`, `wlrnat_p_pp`, `wlrnat_pp_p`), and `wlrnat_V`.
+--
+-- Follows the conventions of SyntheticHomotopy.EckmannHiltonSquares: `x = y` is Swan's `Id`,
+-- `p @ q` is `concat p q`, `p^` is `inverse p`, `[-]` is `concat_square_vert`, `[I]` is
+-- `concat_square_hor`, `rlucancel`/`lrucancel` are `equiv_p1_1q`/`equiv_1p_q1`, and `Defined`
+-- vs. `Qed` is preserved as `def` vs. `theorem`.
+
+module SyntheticHomotopy.EckmannHiltonNatural
+
+import Foundations.Identity
+import SyntheticHomotopy.EckmannHiltonSquares
+
+-- 1. Naturality of Eckmann-Hilton
+
+def ehlnat.{u} {X : U u} {a : X} (u : Id (Id X a a) idpath idpath)
+    {x y : Id (Id X a a) idpath idpath} (p : Id (Id (Id X a a) idpath idpath) x y) :
+    Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat y u))
+      (concat (whiskerL u p) (eh u y)) (concat (eh u x) (whiskerR p u)) :=
+  idRec (y0 p0. Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat y0 u))
+                  (concat (whiskerL u p0) (eh u y0)) (concat (eh u x) (whiskerR p0 u))) _ _
+    (equiv_1p_q1 (@idpath.{u} (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x u)) (eh u x)))
+    p
+
+theorem ehlnat_1.{u} {X : U u} {a : X} (u x : Id (Id X a a) idpath idpath) :
+    Id (Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x u))
+           (concat (whiskerL u (@idpath.{u} (Id (Id X a a) idpath idpath) x)) (eh u x))
+           (concat (eh u x) (whiskerR (@idpath.{u} (Id (Id X a a) idpath idpath) x) u)))
+      (ehlnat u (@idpath.{u} (Id (Id X a a) idpath idpath) x))
+      (equiv_1p_q1 (@idpath.{u} (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x u)) (eh u x))) :=
+  idpath
+
+def ehrnat.{u} {X : U u} {a : X} {u v : Id (Id X a a) idpath idpath}
+    (p : Id (Id (Id X a a) idpath idpath) u v) (x : Id (Id X a a) idpath idpath) :
+    Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x v))
+      (concat (whiskerR p x) (eh v x)) (concat (eh u x) (whiskerL x p)) :=
+  idRec (v0 p0. Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x v0))
+                  (concat (whiskerR p0 x) (eh v0 x)) (concat (eh u x) (whiskerL x p0))) _ _
+    (equiv_1p_q1 (@idpath.{u} (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x u)) (eh u x)))
+    p
+
+theorem ehrnat_1.{u} {X : U u} {a : X} (u x : Id (Id X a a) idpath idpath) :
+    Id (Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x u))
+           (concat (whiskerR (@idpath.{u} (Id (Id X a a) idpath idpath) u) x) (eh u x))
+           (concat (eh u x) (whiskerL x (@idpath.{u} (Id (Id X a a) idpath idpath) u))))
+      (ehrnat (@idpath.{u} (Id (Id X a a) idpath idpath) u) x)
+      (equiv_1p_q1 (@idpath.{u} (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x u)) (eh u x))) :=
+  idpath
+
+-- The naturality squares at the unit agree with the unit laws' ones.
+def ehlnat_1p_ty.{u} {X : U u} {a : X} (u v : Id (Id X a a) idpath idpath)
+    (p : Id (Id (Id X a a) idpath idpath) u v) : U u :=
+  Id (Id (Id (Id (Id X a a) idpath idpath) (concat idpath u) v)
+         (concat (whiskerL (@idpath.{u} (Id X a a) idpath) p) (concat (eh (@idpath.{u} (Id X a a) idpath) v) (concat_p1 v)))
+         (concat (concat_1p u) p))
+    (concat
+       (@concat_square_hor.{u} (Id (Id X a a) idpath idpath)
+          (concat idpath u) (concat u idpath) u (concat idpath v) (concat v idpath) v
+          (whiskerL (@idpath.{u} (Id X a a) idpath) p) (whiskerR p (@idpath.{u} (Id X a a) idpath)) p
+          (eh (@idpath.{u} (Id X a a) idpath) u) (eh (@idpath.{u} (Id X a a) idpath) v)
+          (concat_p1 u) (concat_p1 v)
+          (ehlnat (@idpath.{u} (Id X a a) idpath) p) (urnat p))
+       (whiskerR (eh_1p u) p))
+    (concat (whiskerL (whiskerL (@idpath.{u} (Id X a a) idpath) p) (eh_1p v)) (ulnat p))
+
+theorem ehlnat_1p.{u} {X : U u} {a : X} {u v : Id (Id X a a) idpath idpath}
+    (p : Id (Id (Id X a a) idpath idpath) u v) :
+    ehlnat_1p_ty u v p :=
+  idRec (v0 p0. ehlnat_1p_ty u v0 p0) _ _ (lrucancel_sHs_1_pp (eh_1p u)) p
+
+def ehrnat_p1_ty.{u} {X : U u} {a : X} (u v : Id (Id X a a) idpath idpath)
+    (p : Id (Id (Id X a a) idpath idpath) u v) : U u :=
+  Id (Id (Id (Id (Id X a a) idpath idpath) (concat u idpath) v)
+         (concat (whiskerR p (@idpath.{u} (Id X a a) idpath)) (concat (eh v (@idpath.{u} (Id X a a) idpath)) (concat_1p v)))
+         (concat (concat_p1 u) p))
+    (concat
+       (@concat_square_hor.{u} (Id (Id X a a) idpath idpath)
+          (concat u idpath) (concat idpath u) u (concat v idpath) (concat idpath v) v
+          (whiskerR p (@idpath.{u} (Id X a a) idpath)) (whiskerL (@idpath.{u} (Id X a a) idpath) p) p
+          (eh u (@idpath.{u} (Id X a a) idpath)) (eh v (@idpath.{u} (Id X a a) idpath))
+          (concat_1p u) (concat_1p v)
+          (ehrnat p (@idpath.{u} (Id X a a) idpath)) (ulnat p))
+       (whiskerR (eh_p1 u) p))
+    (concat (whiskerL (whiskerR p (@idpath.{u} (Id X a a) idpath)) (eh_p1 v)) (urnat p))
+
+def ehrnat_p1.{u} {X : U u} {a : X} {u v : Id (Id X a a) idpath idpath}
+    (p : Id (Id (Id X a a) idpath idpath) u v) :
+    ehrnat_p1_ty u v p :=
+  idRec (v0 p0. ehrnat_p1_ty u v0 p0) _ _ (lrucancel_sHs_1_pp (eh_p1 u)) p
+
+-- 2. Squares and concatenation
+
+def whiskerL_pp_comp.{u} {A : U u} {a b c : A} (u : Id A a b) {v w z : Id A b c}
+    (p : Id (Id A b c) v w) (q : Id (Id A b c) w z) :
+    Id (Id (Id A a c) (concat u v) (concat u z))
+      (whiskerL u (concat p q)) (concat (whiskerL u p) (whiskerL u q)) :=
+  (idRec (w0 p0. Pi (z0 : Id A b c) (q0 : Id (Id A b c) w0 z0) ->
+            Id (Id (Id A a c) (concat u v) (concat u z0))
+              (whiskerL u (concat p0 q0)) (concat (whiskerL u p0) (whiskerL u q0))) _ _
+     (fun z0 q0 =>
+        idRec (z1 q1. Id (Id (Id A a c) (concat u v) (concat u z1))
+                        (whiskerL u (concat idpath q1)) (concat (whiskerL u idpath) (whiskerL u q1))) _ _
+          idpath q0)
+     p) z q
+
+theorem whiskerL_pp_comp_1.{u} {A : U u} {a b c : A} (u : Id A a b) (v : Id A b c) :
+    Id (Id (Id (Id A a c) (concat u v) (concat u v))
+           (whiskerL u (concat (@idpath.{u} (Id A b c) v) (@idpath.{u} (Id A b c) v)))
+           (concat (whiskerL u (@idpath.{u} (Id A b c) v)) (whiskerL u (@idpath.{u} (Id A b c) v))))
+      (whiskerL_pp_comp u (@idpath.{u} (Id A b c) v) (@idpath.{u} (Id A b c) v)) idpath :=
+  idpath
+
+def whiskerR_pp_comp.{u} {A : U u} {a b c : A} {u v w : Id A a b} (z : Id A b c)
+    (p : Id (Id A a b) u v) (q : Id (Id A a b) v w) :
+    Id (Id (Id A a c) (concat u z) (concat w z))
+      (whiskerR (concat p q) z) (concat (whiskerR p z) (whiskerR q z)) :=
+  (idRec (v0 p0. Pi (w0 : Id A a b) (q0 : Id (Id A a b) v0 w0) ->
+            Id (Id (Id A a c) (concat u z) (concat w0 z))
+              (whiskerR (concat p0 q0) z) (concat (whiskerR p0 z) (whiskerR q0 z))) _ _
+     (fun w0 q0 =>
+        idRec (w1 q1. Id (Id (Id A a c) (concat u z) (concat w1 z))
+                        (whiskerR (concat idpath q1) z) (concat (whiskerR idpath z) (whiskerR q1 z))) _ _
+          idpath q0)
+     p) w q
+
+theorem whiskerR_pp_comp_1.{u} {A : U u} {a b c : A} (u : Id A a b) (z : Id A b c) :
+    Id (Id (Id (Id A a c) (concat u z) (concat u z))
+           (whiskerR (concat (@idpath.{u} (Id A a b) u) (@idpath.{u} (Id A a b) u)) z)
+           (concat (whiskerR (@idpath.{u} (Id A a b) u) z) (whiskerR (@idpath.{u} (Id A a b) u) z)))
+      (whiskerR_pp_comp z (@idpath.{u} (Id A a b) u) (@idpath.{u} (Id A a b) u)) idpath :=
+  idpath
+
+def ulnat_pp_ty.{u} {X : U u} {a b : X} (u v w : Id X a b)
+    (p : Id (Id X a b) u v) (q : Id (Id X a b) v w) : U u :=
+  Id (Id (Id (Id X a b) (concat idpath u) w)
+         (concat (concat (whiskerL (@idpath.{u} X a) p) (whiskerL (@idpath.{u} X a) q)) (concat_1p w))
+         (concat (concat_1p u) (concat p q)))
+    (concat_square_vert (ulnat p) (ulnat q))
+    (concat (whiskerR (inverse (whiskerL_pp_comp (@idpath.{u} X a) p q)) (concat_1p w)) (ulnat (concat p q)))
+
+def ulnat_pp.{u} {X : U u} {a b : X} {u v w : Id X a b}
+    (p : Id (Id X a b) u v) (q : Id (Id X a b) v w) : ulnat_pp_ty u v w p q :=
+  (idRec (v0 p0. Pi (w0 : Id X a b) (q0 : Id (Id X a b) v0 w0) -> ulnat_pp_ty u v0 w0 p0 q0) _ _
+     (fun w0 q0 =>
+        idRec (w1 q1. ulnat_pp_ty u u w1 idpath q1) _ _
+          (idRec (b0 u0. ulnat_pp_ty u0 u0 u0 (@idpath.{u} (Id X a b0) u0) (@idpath.{u} (Id X a b0) u0)) _ _
+             idpath u)
+          q0)
+     p) w q
+
+def urnat_pp_ty.{u} {X : U u} {a b : X} (u v w : Id X a b)
+    (p : Id (Id X a b) u v) (q : Id (Id X a b) v w) : U u :=
+  Id (Id (Id (Id X a b) (concat u idpath) w)
+         (concat (concat (whiskerR p (@idpath.{u} X b)) (whiskerR q (@idpath.{u} X b))) (concat_p1 w))
+         (concat (concat_p1 u) (concat p q)))
+    (concat_square_vert (urnat p) (urnat q))
+    (concat (whiskerR (inverse (whiskerR_pp_comp (@idpath.{u} X b) p q)) (concat_p1 w)) (urnat (concat p q)))
+
+def urnat_pp.{u} {X : U u} {a b : X} {u v w : Id X a b}
+    (p : Id (Id X a b) u v) (q : Id (Id X a b) v w) : urnat_pp_ty u v w p q :=
+  (idRec (v0 p0. Pi (w0 : Id X a b) (q0 : Id (Id X a b) v0 w0) -> urnat_pp_ty u v0 w0 p0 q0) _ _
+     (fun w0 q0 =>
+        idRec (w1 q1. urnat_pp_ty u u w1 idpath q1) _ _
+          (idRec (b0 u0. urnat_pp_ty u0 u0 u0 (@idpath.{u} (Id X a b0) u0) (@idpath.{u} (Id X a b0) u0)) _ _
+             idpath u)
+          q0)
+     p) w q
+
+def ehlnat_pp_ty.{u} {X : U u} {a : X} (u v w : Id (Id X a a) idpath idpath)
+    (p : Id (Id (Id X a a) idpath idpath) v (@idpath.{u} (Id X a a) idpath))
+    (q : Id (Id (Id X a a) idpath idpath) (@idpath.{u} (Id X a a) idpath) w) : U u :=
+  Id (Id (Id (Id (Id X a a) idpath idpath) (concat u v) (concat w u))
+         (concat (concat (whiskerL u p) (whiskerL u q)) (eh u w))
+         (concat (eh u v) (whiskerR (concat p q) u)))
+    (concat (concat_square_vert (ehlnat u p) (ehlnat u q))
+       (whiskerL (eh u v) (inverse (whiskerR_pp_comp u p q))))
+    (concat (whiskerR (inverse (whiskerL_pp_comp u p q)) (eh u w)) (ehlnat u (concat p q)))
+
+theorem ehlnat_pp.{u} {X : U u} {a : X} (u : Id (Id X a a) idpath idpath)
+    {v w : Id (Id X a a) idpath idpath}
+    (p : Id (Id (Id X a a) idpath idpath) v (@idpath.{u} (Id X a a) idpath))
+    (q : Id (Id (Id X a a) idpath idpath) (@idpath.{u} (Id X a a) idpath) w) :
+    ehlnat_pp_ty u v w p q :=
+  idRecLeft.{u, u} (fun v0 p0 => ehlnat_pp_ty u v0 w p0 q)
+    (idRec (w0 q0. ehlnat_pp_ty u (@idpath.{u} (Id X a a) idpath) w0 idpath q0) _ _
+       (equiv_p1_1q (lrucancel_sVs_1 (eh u (@idpath.{u} (Id X a a) idpath))))
+       q)
+    p
+
+def ehrnat_pp_ty.{u} {X : U u} {a : X} (u v w : Id (Id X a a) idpath idpath)
+    (p : Id (Id (Id X a a) idpath idpath) u (@idpath.{u} (Id X a a) idpath))
+    (q : Id (Id (Id X a a) idpath idpath) (@idpath.{u} (Id X a a) idpath) v) : U u :=
+  Id (Id (Id (Id (Id X a a) idpath idpath) (concat u w) (concat w v))
+         (concat (concat (whiskerR p w) (whiskerR q w)) (eh v w))
+         (concat (eh u w) (whiskerL w (concat p q))))
+    (concat (concat_square_vert (ehrnat p w) (ehrnat q w))
+       (whiskerL (eh u w) (inverse (whiskerL_pp_comp w p q))))
+    (concat (whiskerR (inverse (whiskerR_pp_comp w p q)) (eh v w)) (ehrnat (concat p q) w))
+
+def ehrnat_pp.{u} {X : U u} {a : X} {u v : Id (Id X a a) idpath idpath}
+    (p : Id (Id (Id X a a) idpath idpath) u (@idpath.{u} (Id X a a) idpath))
+    (q : Id (Id (Id X a a) idpath idpath) (@idpath.{u} (Id X a a) idpath) v)
+    (w : Id (Id X a a) idpath idpath) :
+    ehrnat_pp_ty u v w p q :=
+  idRecLeft.{u, u} (fun u0 p0 => ehrnat_pp_ty u0 v w p0 q)
+    (idRec (v0 q0. ehrnat_pp_ty (@idpath.{u} (Id X a a) idpath) v0 w idpath q0) _ _
+       (equiv_p1_1q (lrucancel_sVs_1 (eh (@idpath.{u} (Id X a a) idpath) w)))
+       q)
+    p
+
+def wlrnat_p_pp_ty.{u} {X : U u} {a b c : X} (u v w : Id X a b) (x y : Id X b c)
+    (p : Id (Id X b c) x y) (q : Id (Id X a b) u v) (r : Id (Id X a b) v w) : U u :=
+  Id (Id (Id (Id X a c) (concat u x) (concat w y))
+         (concat (whiskerL u p) (concat (whiskerR q y) (whiskerR r y)))
+         (concat (whiskerR (concat q r) x) (whiskerL w p)))
+    (concat (concat_square_hor (wlrnat p q) (wlrnat p r))
+       (whiskerR (inverse (whiskerR_pp_comp x q r)) (whiskerL w p)))
+    (concat (whiskerL (whiskerL u p) (inverse (whiskerR_pp_comp y q r))) (wlrnat p (concat q r)))
+
+def wlrnat_p_pp.{u} {X : U u} {a b c : X} {u v w : Id X a b} {x y : Id X b c}
+    (p : Id (Id X b c) x y) (q : Id (Id X a b) u v) (r : Id (Id X a b) v w) :
+    wlrnat_p_pp_ty u v w x y p q r :=
+  (idRec (y0 p0. Pi (v0 : Id X a b) (q0 : Id (Id X a b) u v0) (w0 : Id X a b) (r0 : Id (Id X a b) v0 w0) ->
+            wlrnat_p_pp_ty u v0 w0 x y0 p0 q0 r0) _ _
+     (fun v0 q0 =>
+        idRec (v1 q1. Pi (w0 : Id X a b) (r0 : Id (Id X a b) v1 w0) ->
+                wlrnat_p_pp_ty u v1 w0 x x idpath q1 r0) _ _
+          (fun w0 r0 =>
+             idRec (w1 r1. wlrnat_p_pp_ty u u w1 x x idpath idpath r1) _ _
+               idpath r0)
+          q0)
+     p) v q w r
+
+def wlrnat_pp_p_ty.{u} {X : U u} {a b c : X} (u v : Id X a b) (x y z : Id X b c)
+    (p : Id (Id X b c) x y) (q : Id (Id X b c) y z) (r : Id (Id X a b) u v) : U u :=
+  Id (Id (Id (Id X a c) (concat u x) (concat v z))
+         (concat (concat (whiskerL u p) (whiskerL u q)) (whiskerR r z))
+         (concat (whiskerR r x) (whiskerL v (concat p q))))
+    (concat (concat_square_vert (wlrnat p r) (wlrnat q r))
+       (whiskerL (whiskerR r x) (inverse (whiskerL_pp_comp v p q))))
+    (concat (whiskerR (inverse (whiskerL_pp_comp u p q)) (whiskerR r z)) (wlrnat (concat p q) r))
+
+def wlrnat_pp_p.{u} {X : U u} {a b c : X} {u v : Id X a b} {x y z : Id X b c}
+    (p : Id (Id X b c) x y) (q : Id (Id X b c) y z) (r : Id (Id X a b) u v) :
+    wlrnat_pp_p_ty u v x y z p q r :=
+  (idRec (y0 p0. Pi (z0 : Id X b c) (q0 : Id (Id X b c) y0 z0) (v0 : Id X a b) (r0 : Id (Id X a b) u v0) ->
+            wlrnat_pp_p_ty u v0 x y0 z0 p0 q0 r0) _ _
+     (fun z0 q0 =>
+        idRec (z1 q1. Pi (v0 : Id X a b) (r0 : Id (Id X a b) u v0) ->
+                wlrnat_pp_p_ty u v0 x x z1 idpath q1 r0) _ _
+          (fun v0 r0 =>
+             idRec (v1 r1. wlrnat_pp_p_ty u v1 x x x idpath idpath r1) _ _
+               idpath r0)
+          q0)
+     p) z q v r
+
+-- `wlrnat p q` against `wlrnat q p`, through the naturality of `eh`.
+def wlrnat_V_ty.{u} {X : U u} {a : X} (u v x y : Id (Id X a a) idpath idpath)
+    (p : Id (Id (Id X a a) idpath idpath) x y) (q : Id (Id (Id X a a) idpath idpath) u v) : U u :=
+  Id (Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat y v))
+         (concat (concat (whiskerL u p) (whiskerR q y)) (eh v y))
+         (concat (eh u x) (concat (whiskerL x q) (whiskerR p v))))
+    (concat (whiskerR (wlrnat p q) (eh v y)) (concat_square_vert (ehrnat q x) (ehlnat v p)))
+    (concat (concat_square_vert (ehlnat u p) (ehrnat q y)) (whiskerL (eh u x) (inverse (wlrnat q p))))
+
+def wlrnat_V.{u} {X : U u} {a : X} {u v x y : Id (Id X a a) idpath idpath}
+    (p : Id (Id (Id X a a) idpath idpath) x y) (q : Id (Id (Id X a a) idpath idpath) u v) :
+    wlrnat_V_ty u v x y p q :=
+  (idRec (y0 p0. Pi (v0 : Id (Id X a a) idpath idpath) (q0 : Id (Id (Id X a a) idpath idpath) u v0) ->
+            wlrnat_V_ty u v0 x y0 p0 q0) _ _
+     (fun v0 q0 =>
+        idRec (v1 q1. wlrnat_V_ty u v1 x x idpath q1) _ _
+          (equiv_1p_q1 (@idpath.{u} (Id (Id (Id (Id X a a) idpath idpath) (concat u x) (concat x u))
+                                       (concat (concat (whiskerL u (@idpath.{u} (Id (Id X a a) idpath idpath) x))
+                                                       (whiskerR (@idpath.{u} (Id (Id X a a) idpath idpath) u) x))
+                                               (eh u x))
+                                       (concat (eh u x)
+                                               (concat (whiskerL x (@idpath.{u} (Id (Id X a a) idpath idpath) u))
+                                                       (whiskerR (@idpath.{u} (Id (Id X a a) idpath idpath) x) u))))
+                         (concat_square_vert (ehlnat u (@idpath.{u} (Id (Id X a a) idpath idpath) x))
+                                             (ehrnat (@idpath.{u} (Id (Id X a a) idpath idpath) u) x))))
+          q0)
+     p) v q
