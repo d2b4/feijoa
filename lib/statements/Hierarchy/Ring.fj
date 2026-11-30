@@ -1,0 +1,167 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.Ring
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.Ring
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+
+def IsSemiRing_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> U u :=
+  Hierarchy.Ring.IsSemiRing.{u}
+
+def IsSemiRing_mk_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (semiring_plus_monoid : El (((IsCommutativeMonoid.{u} A) plus) z)) -> Pi (semiring_mult_monoid : El (((IsMonoid.{u} A) mult) o)) -> Pi (semiring_distr_l : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0))) -> Pi (semiring_distr_r : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0))) -> Pi (semiring_absorb_l : Pi (x : El A) -> PathP (_. El A) ((mult z) x) z) -> Pi (semiring_absorb_r : Pi (x : El A) -> PathP (_. El A) ((mult x) z) z) -> El (((((IsSemiRing.{u} A) plus) mult) z) o) :=
+  Hierarchy.Ring.IsSemiRing_mk.{u}
+
+def IsSemiRing_semiring_plus_monoid_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> El (((IsCommutativeMonoid.{u} A) plus) z) :=
+  Hierarchy.Ring.IsSemiRing_semiring_plus_monoid.{u}
+
+def IsSemiRing_semiring_mult_monoid_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> El (((IsMonoid.{u} A) mult) o) :=
+  Hierarchy.Ring.IsSemiRing_semiring_mult_monoid.{u}
+
+def IsSemiRing_semiring_distr_l_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0)) :=
+  Hierarchy.Ring.IsSemiRing_semiring_distr_l.{u}
+
+def IsSemiRing_semiring_distr_r_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0)) :=
+  Hierarchy.Ring.IsSemiRing_semiring_distr_r.{u}
+
+def IsSemiRing_semiring_absorb_l_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> PathP (_. El A) ((mult z) x) z :=
+  Hierarchy.Ring.IsSemiRing_semiring_absorb_l.{u}
+
+def IsSemiRing_semiring_absorb_r_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (self : El (((((IsSemiRing.{u} A) plus) mult) z) o)) -> Pi (x : El A) -> PathP (_. El A) ((mult x) z) z :=
+  Hierarchy.Ring.IsSemiRing_semiring_absorb_r.{u}
+
+def ishprop_issemiring_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> El (isProp.{u} (((((IsSemiRing.{u} A) plus) mult) z) o)) :=
+  Hierarchy.Ring.ishprop_issemiring.{u}
+
+def IsRing_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> U u :=
+  Hierarchy.Ring.IsRing.{u}
+
+def IsRing_mk_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (ring_plus_group : El ((((IsAbGroup.{u} A) plus) z) neg)) -> Pi (ring_mult_monoid : El (((IsMonoid.{u} A) mult) o)) -> Pi (ring_distr_l : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0))) -> Pi (ring_distr_r : Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0))) -> El ((((((IsRing.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Ring.IsRing_mk.{u}
+
+def IsRing_ring_plus_group_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> El ((((IsAbGroup.{u} A) plus) z) neg) :=
+  Hierarchy.Ring.IsRing_ring_plus_group.{u}
+
+def IsRing_ring_mult_monoid_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> El (((IsMonoid.{u} A) mult) o) :=
+  Hierarchy.Ring.IsRing_ring_mult_monoid.{u}
+
+def IsRing_ring_distr_l_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult x) ((plus y) z0)) ((plus ((mult x) y)) ((mult x) z0)) :=
+  Hierarchy.Ring.IsRing_ring_distr_l.{u}
+
+def IsRing_ring_distr_r_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z0 : El A) -> PathP (_. El A) ((mult ((plus x) y)) z0) ((plus ((mult x) z0)) ((mult y) z0)) :=
+  Hierarchy.Ring.IsRing_ring_distr_r.{u}
+
+def ishprop_isring_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> El (isProp.{u} ((((((IsRing.{u} A) plus) mult) z) o) neg)) :=
+  Hierarchy.Ring.ishprop_isring.{u}
+
+def ring_mult_0_l_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) ((mult z) x) z :=
+  Hierarchy.Ring.ring_mult_0_l.{u}
+
+def ring_mult_0_r_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) ((mult x) z) z :=
+  Hierarchy.Ring.ring_mult_0_r.{u}
+
+def issemiring_isring_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> El (((((IsSemiRing.{u} A) plus) mult) z) o) :=
+  Hierarchy.Ring.issemiring_isring.{u}
+
+def ring_neg_mult_l_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult (neg x)) y) (neg ((mult x) y)) :=
+  Hierarchy.Ring.ring_neg_mult_l.{u}
+
+def ring_neg_mult_r_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult x) (neg y)) (neg ((mult x) y)) :=
+  Hierarchy.Ring.ring_neg_mult_r.{u}
+
+def ring_neg_neg_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (R : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> PathP (_. El A) (neg (neg x)) x :=
+  Hierarchy.Ring.ring_neg_neg.{u}
+
+def IsCommutativeRing_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> U u :=
+  Hierarchy.Ring.IsCommutativeRing.{u}
+
+def IsCommutativeRing_mk_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (toIsRing : El ((((((IsRing.{u} A) plus) mult) z) o) neg)) -> Pi (cring_mult_comm : Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult x) y) ((mult y) x)) -> El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Ring.IsCommutativeRing_mk.{u}
+
+def IsCommutativeRing_toIsRing_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> El ((((((IsRing.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Ring.IsCommutativeRing_toIsRing.{u}
+
+def IsCommutativeRing_cring_mult_comm_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> PathP (_. El A) ((mult x) y) ((mult y) x) :=
+  Hierarchy.Ring.IsCommutativeRing_cring_mult_comm.{u}
+
+def ishprop_iscommutativering_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> El (isProp.{u} ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) :=
+  Hierarchy.Ring.ishprop_iscommutativering.{u}
+
+def iscommutativemonoid_mult_iscommutativering_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> El (((IsCommutativeMonoid.{u} A) mult) o) :=
+  Hierarchy.Ring.iscommutativemonoid_mult_iscommutativering.{u}
+
+def cring_mult_interchange_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (C : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (a : El A) -> Pi (b : El A) -> Pi (c : El A) -> Pi (d : El A) -> PathP (_. El A) ((mult ((mult a) b)) ((mult c) d)) ((mult ((mult a) c)) ((mult b) d)) :=
+  Hierarchy.Ring.cring_mult_interchange.{u}
+
+def IsIntegralDomain_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> U u :=
+  Hierarchy.Ring.IsIntegralDomain.{u}
+
+def IsIntegralDomain_mk_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (toIsCommutativeRing : El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg)) -> Pi (intdom_nontrivial : Pi (_ : PathP (_. El A) o z) -> Empty) -> Pi (intdom_zero_product : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : PathP (_. El A) ((mult x) y) z) -> Trunc (Sum (PathP (_. El A) x z) (PathP (_. El A) y z))) -> El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Ring.IsIntegralDomain_mk.{u}
+
+def IsIntegralDomain_toIsCommutativeRing_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> El ((((((IsCommutativeRing.{u} A) plus) mult) z) o) neg) :=
+  Hierarchy.Ring.IsIntegralDomain_toIsCommutativeRing.{u}
+
+def IsIntegralDomain_intdom_nontrivial_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (_ : PathP (_. El A) o z) -> Empty :=
+  Hierarchy.Ring.IsIntegralDomain_intdom_nontrivial.{u}
+
+def IsIntegralDomain_intdom_zero_product_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (self : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (_ : PathP (_. El A) ((mult x) y) z) -> Trunc (Sum (PathP (_. El A) x z) (PathP (_. El A) y z)) :=
+  Hierarchy.Ring.IsIntegralDomain_intdom_zero_product.{u}
+
+def ishprop_isintegraldomain_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> El (isProp.{u} ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) :=
+  Hierarchy.Ring.ishprop_isintegraldomain.{u}
+
+def intdom_mult_cancel_l_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (a : El A) -> Pi (b : El A) -> Pi (nx : Pi (_ : PathP (_. El A) x z) -> Empty) -> Pi (e : PathP (_. El A) ((mult x) a) ((mult x) b)) -> PathP (_. El A) a b :=
+  Hierarchy.Ring.intdom_mult_cancel_l.{u}
+
+def intdom_mult_cancel_r_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (a : El A) -> Pi (b : El A) -> Pi (nx : Pi (_ : PathP (_. El A) x z) -> Empty) -> Pi (e : PathP (_. El A) ((mult a) x) ((mult b) x)) -> PathP (_. El A) a b :=
+  Hierarchy.Ring.intdom_mult_cancel_r.{u}
+
+def intdom_zero_product_l_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (nx : Pi (_ : PathP (_. El A) x z) -> Empty) -> Pi (p : PathP (_. El A) ((mult x) y) z) -> PathP (_. El A) y z :=
+  Hierarchy.Ring.intdom_zero_product_l.{u}
+
+def intdom_zero_product_r_reviewed.{u} : Pi (A : U u) -> Pi (plus : El (Plus.{u} A)) -> Pi (mult : El (Mult.{u} A)) -> Pi (z : El (Zero.{u} A)) -> Pi (o : El (One.{u} A)) -> Pi (neg : El (Neg.{u} A)) -> Pi (D : El ((((((IsIntegralDomain.{u} A) plus) mult) z) o) neg)) -> Pi (x : El A) -> Pi (y : El A) -> Pi (ny : Pi (_ : PathP (_. El A) y z) -> Empty) -> Pi (p : PathP (_. El A) ((mult x) y) z) -> PathP (_. El A) x z :=
+  Hierarchy.Ring.intdom_zero_product_r.{u}
+
+def plus_bool_or_reviewed : El (Plus.{0} (cBool 0)) :=
+  Hierarchy.Ring.plus_bool_or
+
+def mult_bool_and_reviewed : El (Mult.{0} (cBool 0)) :=
+  Hierarchy.Ring.mult_bool_and
+
+def zero_bool_false_reviewed : El (Zero.{0} (cBool 0)) :=
+  Hierarchy.Ring.zero_bool_false
+
+def one_bool_true_reviewed : El (One.{0} (cBool 0)) :=
+  Hierarchy.Ring.one_bool_true
+
+def issemiring_bool_or_and_reviewed : El (((((IsSemiRing.{0} (cBool 0)) plus_bool_or) mult_bool_and) zero_bool_false) one_bool_true) :=
+  Hierarchy.Ring.issemiring_bool_or_and
+
+def plus_bool_xor_reviewed : El (Plus.{0} (cBool 0)) :=
+  Hierarchy.Ring.plus_bool_xor
+
+def mult_bool_and_prime_reviewed : El (Mult.{0} (cBool 0)) :=
+  Hierarchy.Ring.mult_bool_and_prime
+
+def zero_bool_reviewed : El (Zero.{0} (cBool 0)) :=
+  Hierarchy.Ring.zero_bool
+
+def one_bool_reviewed : El (One.{0} (cBool 0)) :=
+  Hierarchy.Ring.one_bool
+
+def neg_bool_reviewed : El (Neg.{0} (cBool 0)) :=
+  Hierarchy.Ring.neg_bool
+
+def iscommutativering_bool_reviewed : El ((((((IsCommutativeRing.{0} (cBool 0)) plus_bool_xor) mult_bool_and_prime) zero_bool) one_bool) neg_bool) :=
+  Hierarchy.Ring.iscommutativering_bool
+
+def isintegraldomain_bool_reviewed : El ((((((IsIntegralDomain.{0} (cBool 0)) plus_bool_xor) mult_bool_and_prime) zero_bool) one_bool) neg_bool) :=
+  Hierarchy.Ring.isintegraldomain_bool
+
+def bool_ring_neg_one_reviewed : PathP (_. El (cBool 0)) (neg_bool true) true :=
+  Hierarchy.Ring.bool_ring_neg_one
