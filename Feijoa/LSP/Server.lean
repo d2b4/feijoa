@@ -622,7 +622,8 @@ def handleMessage (disk : WorkspaceDiskMap) (st : ServerState) (msg : JsonVal) :
                     let st1 :=
                       { st with
                         openDocs := st.openDocs.filter (fun d => d.uri != uri)
-                        docSnapshots := st.docSnapshots.filter (fun s => s.uri != uri) }
+                        docSnapshots := st.docSnapshots.filter (fun s => s.uri != uri)
+                        lastGood := st.lastGood.filter (fun g => g.uri != uri) }
                     (st1, [publishDiagnosticsNotif uri none []])
                 | none => (st, [])
             | "textDocument/documentSymbol" =>

@@ -1869,4 +1869,90 @@ for label, args in combos:
     assert obj["sources"] == exp_sources, (label, obj["sources"], exp_sources)
 PY
 
+# ---------------------------------------------------------------------------
+# [LSP dep invalidation] Warm daemon parity across upstream fix, semantic edit, break, and line shift
+# ---------------------------------------------------------------------------
+echo "  -> [LSP dep invalidation] Warm daemon agrees with batch after upstream fix, semantic change, break, and line shift"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "LSP dependency invalidation regression test failed"
+import json, pathlib, subprocess, sys, time
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d_inv = pathlib.Path(scratch_str) / "lsp_dep_inv"
+d_inv.mkdir(parents=True)
+sock = d_inv / "dep.sock"
+ctl = ["python3", "tools/feijoa-lsp-ctl.py", "--bin", feijoa, "--socket", str(sock), "--root", str(d_inv)]
+
+up = d_inv / "Up.fj"
+down = d_inv / "Down.fj"
+
+up_broken_type = "module Up\n\ndef v : Nat := true\n"
+up_good_one = "module Up\n\ndef v : Nat := succ zero\n"
+up_good_zero = "module Up\n\ndef v : Nat := zero\n"
+up_broken_syntax = "module Up\n\ndef v : Nat := ) (\n"
+up_shifted = "module Up\n\n\n\n\ndef v : Nat := succ zero\n"
+down_src = "module Down\n\nimport Up\n\ntheorem ok : Up.v = succ zero := <i> succ zero\n"
+
+def check_ctl(path):
+    r = subprocess.run(ctl + ["--json", "check", str(path)], capture_output=True, text=True)
+    return r.returncode, json.loads(r.stdout)
+
+def check_batch(path):
+    r = subprocess.run([feijoa, "check", "--root", str(d_inv), str(path)], capture_output=True, text=True)
+    return r.returncode
+
+try:
+    # 1. Start broken: check Up (fails), check Down (fails), fix Up, check Up (passes), check Down (MUST pass!)
+    up.write_text(up_broken_type, encoding="utf-8")
+    down.write_text(down_src, encoding="utf-8")
+    rc_u1, j_u1 = check_ctl(up)
+    rc_d1, j_d1 = check_ctl(down)
+    assert rc_u1 == 1 and not j_u1["ok"], (rc_u1, j_u1)
+    assert rc_d1 == 1 and not j_d1["ok"], (rc_d1, j_d1)
+
+    time.sleep(0.02)
+    up.write_text(up_good_one, encoding="utf-8")
+    rc_u2, j_u2 = check_ctl(up)
+    assert rc_u2 == 0 and j_u2["ok"], (rc_u2, j_u2)
+    rc_d2, j_d2 = check_ctl(down)
+    assert rc_d2 == 0 and j_d2["ok"], f"stale error persisted in Down after fixing and checking Up: {j_d2}"
+    assert check_batch(down) == rc_d2
+
+    # 2. Semantic change in Up (still valid on its own!): check Up (passes), check Down (MUST fail, not cachedNoOp!)
+    time.sleep(0.02)
+    up.write_text(up_good_zero, encoding="utf-8")
+    rc_u3, j_u3 = check_ctl(up)
+    assert rc_u3 == 0 and j_u3["ok"], (rc_u3, j_u3)
+    rc_d3, j_d3 = check_ctl(down)
+    assert rc_d3 == 1 and not j_d3["ok"] and not j_d3.get("cachedNoOp"), (
+        f"stale ok persisted in Down after semantic edit + check on Up: {j_d3}"
+    )
+    assert check_batch(down) == rc_d3
+
+    # 3. Restore Up -> check Up + Down (populates goodByReal if open), then break Up on disk -> Down MUST fail!
+    time.sleep(0.02)
+    up.write_text(up_good_one, encoding="utf-8")
+    assert check_ctl(up)[0] == 0
+    assert check_ctl(down)[0] == 0
+
+    time.sleep(0.02)
+    up.write_text(up_broken_syntax, encoding="utf-8")
+    assert check_ctl(up)[0] == 1
+    rc_d4, j_d4 = check_ctl(down)
+    assert rc_d4 == 1 and not j_d4["ok"], (
+        f"goodByReal masked broken Up on disk when checking Down: {j_d4}"
+    )
+    assert check_batch(down) == rc_d4
+
+    # 4. Line-number shift in Up -> cross-module `def` from Down returns the NEW line number (6), not stale line 3!
+    time.sleep(0.02)
+    up.write_text(up_shifted, encoding="utf-8")
+    assert check_ctl(down)[0] == 0
+    r_def = subprocess.run(ctl + ["--json", "def", str(down), "5", "15"], capture_output=True, text=True)
+    assert r_def.returncode == 0, (r_def.returncode, r_def.stdout, r_def.stderr)
+    loc = json.loads(r_def.stdout)["location"]
+    assert loc is not None and loc["file"].endswith("Up.fj") and loc["line"] == 6, loc
+finally:
+    subprocess.run(ctl + ["stop"], capture_output=True, text=True)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

@@ -355,7 +355,15 @@ private def libSrcChanged : String :=
   let invalidatedCaught :=
     st6.lastStats.reusedDepMods == 0 &&
     diagCount outInvalidated == some 1
-  brokenHasErr && downstreamPreserved && fixedClean && invalidatedCaught
+  -- Closing `LspLib` clears its `openDocs`, `docSnapshots`, and `lastGood` entries while preserving caches
+  let (st7, outClose) := handleMessage emptyDiskMap st6
+    (rpcNotification "textDocument/didClose" (.obj [("textDocument", .obj [("uri", .str libUri)])]))
+  let closeCleaned :=
+    diagCount outClose == some 0 &&
+    !(st7.openDocs.any (fun d => d.uri == libUri)) &&
+    !(st7.docSnapshots.any (fun s => s.uri == libUri)) &&
+    !(st7.lastGood.any (fun g => g.uri == libUri))
+  brokenHasErr && downstreamPreserved && fixedClean && invalidatedCaught && closeCleaned
 
 /-! ## 6. `isLikelyInByBlock` Edge Cases (Implicit `{...}`, Universe `.{u}`, Nested Braces, Comments) -/
 
