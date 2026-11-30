@@ -1,0 +1,115 @@
+-- Ported from Quince: theories/OrderTheory/Preorders.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Preorders, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Subtypes of preorders: restricted preorders (`sub_rel`, `preorder_sub_rel`), down- and up-types
+-- (`down_type`, `up_type`), downward closed subsets (`IsDownwardClosed`, `DownwardClosedSubtype`),
+-- and the downward closure operator (`downward_closure`).
+--
+-- Statements are Quince's, in its order, using `M10.3` named structures (`PreOrder`,
+-- `DownwardClosedSubtype`) and `M10.3s` `section`s. Typeclass arguments (`PreOrder`,
+-- `is_mere_relation`) are explicit (ADR-19); `merely` is `Trunc`.
+
+module OrderTheory.Preorders
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Relations
+
+-- ============================================================================
+-- 2. The preorder structure on a subtype
+-- ============================================================================
+
+section SubPreorder
+  universe u v w
+  variable {X : U u} (R : X -> X -> U v) (pre : PreOrder.{u, v} R) (A : X -> HProp.{w})
+  include R A
+
+  -- The restricted relation on the carrier of a subtype.
+  def sub_rel (a b : subset_carrier.{u, w} A) : U v :=
+    R (fst a) (fst b)
+
+  section SubPreorderLaws
+    include pre
+
+    theorem reflexive_sub_rel : Reflexive.{max u w, v} (sub_rel.{u, v, w} R A) :=
+      fun a => pre.PreOrder_Reflexive (fst a)
+
+    theorem transitive_sub_rel : Transitive.{max u w, v} (sub_rel.{u, v, w} R A) :=
+      fun a b c => pre.PreOrder_Transitive (fst a) (fst b) (fst c)
+
+    def preorder_sub_rel : PreOrder.{max u w, v} (sub_rel.{u, v, w} R A) :=
+      @PreOrder_mk.{max u w, v} (subset_carrier.{u, w} A) (sub_rel.{u, v, w} R A)
+        (reflexive_sub_rel.{u, v, w} R pre A)
+        (transitive_sub_rel.{u, v, w} R pre A)
+  end SubPreorderLaws
+end SubPreorder
+
+-- ============================================================================
+-- 3. Down- and up-types
+-- ============================================================================
+
+-- The down-type of `y`: all `x` such that `R x y`.
+def down_type.{u, v} {X : U u} (R : X -> X -> U v)
+    (mere : is_mere_relation.{u, v} R) (y : X) : X -> HProp.{v} :=
+  fun x => (R x y, mere x y)
+
+-- The up-type of `x`: all `y` such that `R x y`.
+def up_type.{u, v} {X : U u} (R : X -> X -> U v)
+    (mere : is_mere_relation.{u, v} R) (x : X) : X -> HProp.{v} :=
+  fun y => (R x y, mere x y)
+
+-- ============================================================================
+-- 4. Downward closed subsets
+-- ============================================================================
+
+section DownwardClosed
+  universe u v w
+  variable {X : U u} (R : X -> X -> U v)
+  include R
+
+  -- `A` is downward closed when `x ∈ A` and `R y x` imply `y ∈ A`.
+  def IsDownwardClosed (A : X -> HProp.{w}) : U (max u (max v w)) :=
+    Pi (x : subset_carrier.{u, w} A) (y : X) -> R y (fst x) -> fst (A y)
+
+  structure DownwardClosedSubtype : U (max u (max v (succ w))) where
+    dc_subtype : X -> HProp.{w};
+    dc_is_downward_closed : IsDownwardClosed.{u, v, w} R dc_subtype
+  end
+
+  theorem dc_subtype_build (A : X -> HProp.{w}) (HA : IsDownwardClosed.{u, v, w} R A) :
+      (@DownwardClosedSubtype_mk.{u, v, w} X R A HA).dc_subtype = A :=
+    <i> A
+end DownwardClosed
+
+-- ============================================================================
+-- 5. The downward closure
+-- ============================================================================
+
+section DownwardClosure
+  universe u v w
+  variable {X : U u} (R : X -> X -> U v) (pre : PreOrder.{u, v} R)
+    (mere : is_mere_relation.{u, v} R) (A : X -> HProp.{w})
+  include R A
+
+  -- The downward closure of `A`: all `y` such that there merely exists `z ∈ A` with `R y z`.
+  def downward_closure_subtype : X -> HProp.{max u (max v w)} :=
+    fun y => (Trunc (Sigma (z : subset_carrier.{u, w} A) * R y (fst z)), isPropTrunc.{max u (max v w)})
+
+  section DownwardClosureLaws
+    include pre
+
+    theorem downward_closure_is_downward_closed :
+        IsDownwardClosed.{u, v, max u (max v w)} R (downward_closure_subtype.{u, v, w} R A) :=
+      fun x y Hyx =>
+        truncRecProp.{max u (max v w), max u (max v w)} isPropTrunc.{max u (max v w)}
+          (fun (w0 : Sigma (z : subset_carrier.{u, w} A) * R (fst x) (fst z)) =>
+            inTrunc (fst w0, pre.PreOrder_Transitive y (fst x) (fst (fst w0)) Hyx (snd w0)))
+          (snd x)
+
+    def downward_closure : DownwardClosedSubtype.{u, v, max u (max v w)} R :=
+      @DownwardClosedSubtype_mk.{u, v, max u (max v w)} X R
+        (downward_closure_subtype.{u, v, w} R A)
+        (downward_closure_is_downward_closed.{u, v, w} R pre A)
+  end DownwardClosureLaws
+end DownwardClosure
