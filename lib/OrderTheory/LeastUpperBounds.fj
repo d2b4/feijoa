@@ -1,0 +1,103 @@
+-- Ported from Quince: theories/OrderTheory/LeastUpperBounds.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.Core.Basics (upper and least upper bounds, `eq_lub`), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Upper bounds and least upper bounds of a family under a relation, the `M10.3` record `Lub`,
+-- and uniqueness / propositionality of least upper bounds in a partial order.
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa), typeclass arguments (`PreOrder`, `is_mere_relation`) are explicit (ADR-19).
+
+module OrderTheory.LeastUpperBounds
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+
+-- ============================================================================
+-- 1. Upper bounds and least upper bounds
+-- ============================================================================
+
+section UpperBounds
+  universe u v w
+  variable {X : U u} (R : X -> X -> U v) (pre : PreOrder.{u, v} R)
+    (mere : is_mere_relation.{u, v} R) {I : U w} (D : I -> X)
+  include R D
+
+  def is_upperbound (x : X) : U (max v w) :=
+    Pi (i : I) -> R (D i) x
+
+  def is_least_upperbound (x : X) : U (max u (max v w)) :=
+    is_upperbound.{u, v, w} R D x * (Pi (y : X) -> is_upperbound.{u, v, w} R D y -> R x y)
+
+  section MereBounds
+    include mere
+
+    theorem ishprop_is_upperbound (x : X) :
+        isProp.{max v w} (is_upperbound.{u, v, w} R D x) :=
+      fun u1 u2 => <i> fun j => (mere (D j) x (u1 j) (u2 j)) @ i
+
+    theorem ishprop_is_least_upperbound (x : X) :
+        isProp.{max u (max v w)} (is_least_upperbound.{u, v, w} R D x) :=
+      fun p q =>
+        <i> ((ishprop_is_upperbound.{u, v, w} R mere D x (fst p) (fst q)) @ i,
+             fun y hy => (mere x y ((snd p) y hy) ((snd q) y hy)) @ i)
+  end MereBounds
+
+  def lub_is_ub {x : X} (Hx : is_least_upperbound.{u, v, w} R D x) :
+      is_upperbound.{u, v, w} R D x :=
+    fst Hx
+
+  def lub_is_least {x : X} (Hx : is_least_upperbound.{u, v, w} R D x)
+      {y : X} (Hy : is_upperbound.{u, v, w} R D y) : R x y :=
+    snd Hx y Hy
+end UpperBounds
+
+structure Lub.{u, v, w} {X : U u} (R : X -> X -> U v) {I : U w} (D : I -> X) :
+    U (max u (max v w)) where
+  lub_element : X;
+  lub_property : is_least_upperbound.{u, v, w} R D lub_element
+end
+
+theorem lub_element_build.{u, v, w} {X : U u} (R : X -> X -> U v) {I : U w} (D : I -> X)
+    (x : X) (Hx : is_least_upperbound.{u, v, w} R D x) :
+    (@Lub_mk.{u, v, w} X R I D x Hx).lub_element = x :=
+  <i> x
+
+-- ============================================================================
+-- 2. Uniqueness of least upper bounds
+-- ============================================================================
+
+section LubUnique
+  universe u v w
+  variable {X : U u} (R : X -> X -> U v)
+    (mere : is_mere_relation.{u, v} R)
+    (antisymm : Pi (x y : X) -> R x y -> R y x -> x = y)
+    {I : U w} (D : I -> X)
+  include R D
+
+  theorem eq_lub (antisymm0 : Pi (x y : X) -> R x y -> R y x -> x = y)
+      {x y : X}
+      (Hx : is_least_upperbound.{u, v, w} R D x)
+      (Hy : is_least_upperbound.{u, v, w} R D y) : x = y :=
+    antisymm0 x y
+      (lub_is_least.{u, v, w} R D Hx (lub_is_ub.{u, v, w} R D Hy))
+      (lub_is_least.{u, v, w} R D Hy (lub_is_ub.{u, v, w} R D Hx))
+
+  def issig_lub :
+      Equiv.{max u (max v w), max u (max v w)}
+        (Sigma (x : X) * is_least_upperbound.{u, v, w} R D x)
+        (Lub.{u, v, w} R D) :=
+    idEquiv.{max u (max v w)} (Lub.{u, v, w} R D)
+
+  section PropLub
+    include mere antisymm
+
+    theorem ishprop_lub : isProp.{max u (max v w)} (Lub.{u, v, w} R D) :=
+      fun l1 l2 =>
+        @path_sigma_hprop.{u, max u (max v w)} X
+          (fun x => is_least_upperbound.{u, v, w} R D x)
+          (fun x => ishprop_is_least_upperbound.{u, v, w} R mere D x)
+          l1 l2
+          (eq_lub.{u, v, w} R D antisymm l1.lub_property l2.lub_property)
+  end PropLub
+end LubUnique
