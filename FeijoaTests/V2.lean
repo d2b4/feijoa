@@ -1602,35 +1602,88 @@ private def sampleJsonVal : JsonVal :=
 #guard match parseJson "{\"a\": 1} trailing" with | .error _ => true | .ok _ => false
 #guard match parseJson "\"unterminated" with | .error _ => true | .ok _ => false
 
--- 42b. `.fjc` CacheArtifact round-trip, transitive dependency invalidation & tampered `v1Source` detection
-#guard match checkV2Files (fun m =>
-    if m == "M72Lib" then some m72LibSrc
-    else if m == "M72Client" then some m72ClientSrc
-    else none) "M72Client" 128 with
-  | .ok rep =>
-      let fMap : ModulePath → Option String := fun m =>
-        if m == "M72Lib" then some m72LibSrc
-        else if m == "M72Client" then some m72ClientSrc
-        else none
-      let arts := buildCacheArtifacts "v2" 128 fMap rep
+-- 42b. Content-addressed `.fjc` store (issue #57): `CacheArtifact` round-trip, SHA-256 keys,
+--      transitive invalidation, coexisting versions, a different checker, and four kinds of
+--      tampering (payload changed, payload hash forged over an unparseable `v1Source`, an object
+--      stored under another module's key, and an on-disk corrupt/unparseable JSON object).
+private def m72PathFiles (libSrc : String) : ModulePath → Option String := fun m =>
+  if m == "M72Lib" then some libSrc
+  else if m == "M72Client" then some m72ClientSrc
+  else none
+
+#guard match checkV2Files (m72PathFiles m72LibSrc) "M72Client" 128,
+             checkV2Files (m72PathFiles (m72LibSrc ++ "\n-- comment edit\n")) "M72Client" 128 with
+  | .ok rep, .ok repEdited =>
+      let fMap := m72PathFiles m72LibSrc
+      let fMapEdited := m72PathFiles (m72LibSrc ++ "\n-- comment edit\n")
+      let arts := buildCacheArtifacts "v2" 128 "test-checker" fMap rep
+      let artsEdited := buildCacheArtifacts "v2" 128 "test-checker" fMapEdited repEdited
+      let store (as : List CacheArtifact) : String → DiskObject := fun key =>
+        match as.find? (fun a => a.key == key) with
+        | some a => .ok a
+        | none => .missing
       let roundTripOk := arts.length == 2 && arts.all (fun a => CacheArtifact.parse? a.render == some a)
-      let diskMap : ModulePath → Option CacheArtifact := fun mp => arts.find? (fun a => a.moduleName == mp)
-      let resHit := resolveCacheHints "v2" 128 fMap rep.v2Modules diskMap
+      let keysOk := arts.all (fun a => isCacheKey a.key && isCacheKey a.sourceHash &&
+        a.payloadHash == a.computePayloadHash)
+      -- Every artifact is a hit under its own key.
+      let resHit := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules (store arts)
       let hitOk := resHit.hitMods.length == 2 && resHit.missMods.isEmpty && resHit.tamperedMods.isEmpty
-      -- Transitive invalidation: modifying M72Lib invalidates BOTH M72Lib and downstream M72Client
-      let fMapEdited : ModulePath → Option String := fun m =>
-        if m == "M72Lib" then some (m72LibSrc ++ "\n-- comment edit\n")
-        else if m == "M72Client" then some m72ClientSrc
-        else none
-      let resInv := resolveCacheHints "v2" 128 fMapEdited rep.v2Modules diskMap
-      let invOk := resInv.hitMods.isEmpty && resInv.missMods.length == 2
-      -- Tampered unparseable `v1Source` with matching hashes is flagged in `tamperedMods`
-      let diskTampered : ModulePath → Option CacheArtifact := fun mp =>
-        (diskMap mp).map fun a => if mp == "M72Lib" then { a with v1Source := "module ??? bad" } else a
-      let resTamp := resolveCacheHints "v2" 128 fMap rep.v2Modules diskTampered
-      let tampOk := resTamp.tamperedMods.length == 1
-      roundTripOk && hitOk && invOk && tampOk
-  | .error _ => false
+      -- Editing M72Lib changes its key and, through the import key, M72Client's: both miss.
+      let resInv := resolveCacheHints "v2" 128 "test-checker" fMapEdited rep.v2Modules (store arts)
+      let invOk := resInv.hitMods.isEmpty && resInv.missMods.length == 2 && resInv.tamperedMods.isEmpty &&
+        (resInv.keys.zip resHit.keys).all (fun (a, b) => a.key != b.key)
+      -- Both versions in one store: each source version finds its own artifacts.
+      let both := store (arts ++ artsEdited)
+      let coexistOk :=
+        (resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules both).hitMods.length == 2 &&
+        (resolveCacheHints "v2" 128 "test-checker" fMapEdited repEdited.v2Modules both).hitMods.length == 2
+      -- Another checker's keys differ: clean misses, not tampering.
+      let resOther := resolveCacheHints "v2" 128 "other-checker" fMap rep.v2Modules (store arts)
+      let otherOk := resOther.hitMods.isEmpty && resOther.missMods.length == 2 && resOther.tamperedMods.isEmpty
+      -- Tampering 1: `v1Source` changed, payload hash left as it was.
+      let t1 := arts.map fun a => if a.moduleName == "M72Lib" then { a with v1Source := a.v1Source ++ " " } else a
+      let r1 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules (store t1)
+      -- Tampering 2: unparseable `v1Source` with a recomputed payload hash.
+      let t2 := arts.map fun a =>
+        if a.moduleName == "M72Lib" then
+          let b := { a with v1Source := "module ??? bad" }
+          { b with payloadHash := b.computePayloadHash }
+        else a
+      let r2 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules (store t2)
+      -- Tampering 3: M72Lib's artifact served under M72Client's key.
+      let libArt? := arts.find? (fun a => a.moduleName == "M72Lib")
+      let libKey := libArt?.map (·.key)
+      let cliKey := (arts.find? (fun a => a.moduleName == "M72Client")).map (·.key)
+      let t3 : String → DiskObject := fun key =>
+        if some key == cliKey then
+          match libArt? with | some a => .ok a | none => .missing
+        else store arts key
+      let r3 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules t3
+      -- Tampering 4: corrupt/unparseable JSON object stored at M72Lib's key.
+      let t4 : String → DiskObject := fun key =>
+        if some key == libKey then .corrupt "cached object failed JSON parse" else store arts key
+      let r4 := resolveCacheHints "v2" 128 "test-checker" fMap rep.v2Modules t4
+      let tampOk :=
+        r1.tamperedMods.map Prod.fst == ["M72Lib"] && r1.hitMods == ["M72Client"] &&
+        r2.tamperedMods.map Prod.fst == ["M72Lib"] &&
+        r3.tamperedMods.map Prod.fst == ["M72Client"] && r3.hitMods == ["M72Lib"] &&
+        r4.tamperedMods.map Prod.fst == ["M72Lib"] && r4.missMods == ["M72Lib"] && r4.hitMods == ["M72Client"]
+      roundTripOk && keysOk && hitOk && invOk && coexistOk && otherOk && tampOk
+  | _, _ => false
+
+-- Object paths: `<dir>/objects/<key[0:2]>/<key>.fjc`; a string that is not a key is never one.
+#guard (cacheObjectPath "c" "ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34").toString ==
+  "c/objects/ab/ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34.fjc"
+#guard !isCacheKey "../../etc/passwd" && !isCacheKey "" &&
+  !isCacheKey "AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34"
+
+-- The key covers every input: changing any one of them changes the key.
+#guard
+  let k := computeModuleKey "v2" 128 "c" "M" "s" [("A", "a")]
+  [computeModuleKey "v1" 128 "c" "M" "s" [("A", "a")], computeModuleKey "v2" 129 "c" "M" "s" [("A", "a")],
+   computeModuleKey "v2" 128 "d" "M" "s" [("A", "a")], computeModuleKey "v2" 128 "c" "N" "s" [("A", "a")],
+   computeModuleKey "v2" 128 "c" "M" "t" [("A", "a")], computeModuleKey "v2" 128 "c" "M" "s" [("A", "b")],
+   computeModuleKey "v2" 128 "c" "M" "s" [("B", "a")], computeModuleKey "v2" 128 "c" "M" "s" []].all (· != k)
 
 -- 42c. Adversarial `?h` named-hole bypass under kernel-valid `.fjc` hints (self-review hardening):
 --      `checkV2CharModulesWithHints` and `checkV2CharModulesWithHintsStrict` MUST reject `?h`

@@ -2,7 +2,7 @@
 # Total RFC 8259 JSON AST, Parser & Renderer (`Feijoa.CLI.Json`)
 
 Shared total (zero-`partial`) JSON library used by both:
-- `Feijoa.CLI.Cache` (`feijoa-cache-v1` `.fjc` module artifacts, `M7.3`)
+- `Feijoa.CLI.Cache` (`feijoa-cache-v2` `.fjc` module artifacts, `M7.3`, issue #57)
 - `Feijoa.LSP.*` (JSON-RPC 2.0 / LSP 3.17 server, `M7.4`)
 
 Supports full RFC 8259 strings (including `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`,

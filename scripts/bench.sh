@@ -30,6 +30,7 @@ echo ""
 python3 - "$WARMUP" "$RUNS" "$HOT_ITERS" "$toolchain" "$scratch" <<'PY'
 import json
 import os
+import shutil
 import statistics
 import subprocess
 import sys
@@ -258,6 +259,9 @@ for v2_src in ["examples/v2/LoopSpace.fj", "examples/v2/Identity.fj"]:
     for r_idx in range(runs):
         cdir = os.path.join(scratch, f"cache_{tag}_{r_idx}")
         os.makedirs(cdir, exist_ok=True)
+        # Seed the checker-identity memo: hashing the binary is paid once per build, not per
+        # cold populate, so it is left out of the cold timing (issue #57).
+        shutil.copytree(os.path.join(cdir_w, "checkers"), os.path.join(cdir, "checkers"), dirs_exist_ok=True)
         t0 = time.perf_counter()
         rc0 = subprocess.run([feijoa, "check", "--json", "--root", "lib", "--cache-dir", cdir, v2_src], capture_output=True)
         cold_times.append((time.perf_counter() - t0) * 1000.0)

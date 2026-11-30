@@ -359,7 +359,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
             | r :: revDeps => (revDeps.reverse, r)
             | [] => ([], parsedMod)
           let depKeys : List (ModulePath × String) :=
-            (computeGraphKeys "v2" stOpen.fuel effFiles deps).map fun k => (k.modPath, k.artifactHash)
+            (computeGraphKeys "v2" stOpen.fuel "in-process" effFiles deps).map fun k => (k.modPath, k.key)
           -- Step A: Module-prefix cache lookup for unchanged dependencies
           let depsStep :
               Except V2FrontErr (ModPrefixEntry × ServerState × Nat) :=

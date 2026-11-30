@@ -27,7 +27,7 @@ lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace
 (cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 # -> {"inl":3}
 
-# 5. Check with revalidated `.fjc` disk cache (tamper-proof; always re-runs Validate + V1 kernel)
+# 5. Check with the content-addressed `.fjc` disk cache (an untrusted hint: Validate + V1 kernel always re-run)
 lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --strict-cache examples/v2/LoopSpace.fj
 
 # 6. Start the total LSP 3.17 stdio server (or use the agent-friendly warm CLI / MCP server under tools/)

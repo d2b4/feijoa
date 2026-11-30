@@ -11,6 +11,7 @@ Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, a
 - `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>`
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
+- `feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]`
 
 `check` and `extract` also accept `--timeout-ms N`, a wall-clock budget for the whole command.
 `--fuel` bounds recursion depth, not total work, so it does not bound time.
@@ -35,6 +36,7 @@ private def usageText : String :=
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
+  "  feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]\n" ++
   "  feijoa --help\n\n" ++
   "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
   "Every --root DIR is asked for each import; one offer is used, and two roots offering different\n" ++
@@ -269,8 +271,10 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
   match V2.loadV2ModuleGraph (cfg.fuel + 64) (filesToCharMap filesMap) (pathToModName rootPath) with
   | .error ferr => emitDiag cfg.json (diagnosticOfFrontErr ferr)
   | .ok v2Mods =>
-      let diskArts ← loadDiskArtifactsIO cacheDir v2Mods
-      let res := resolveCacheHints "v2" cfg.fuel filesMap v2Mods diskArts
+      let checkerId ← checkerIdIO cacheDir
+      let keys := computeGraphKeys "v2" cfg.fuel checkerId filesMap v2Mods
+      let diskArts ← loadDiskArtifactsIO cacheDir keys
+      let res := resolveCacheHintsWith "v2" cfg.fuel checkerId keys v2Mods diskArts
       if cfg.strictCache && !res.tamperedMods.isEmpty then
         match res.tamperedMods with
         | (mp, why) :: _ =>
@@ -280,18 +284,22 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
         match checkV2Files filesMap rootPath cfg.fuel with
         | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
         | .ok report =>
-            let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
+            let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
             writeCacheBestEffort cfg cacheDir arts
             emitCheckSuccess cfg rootPath sources report.v1Report
       else
         match checkV2FilesWithHintsStrict filesMap res.lookupHint rootPath cfg.fuel with
         | .ok report =>
-            if res.missMods.isEmpty then
-              emitCheckSuccess cfg rootPath sources report.v1Report
-            else
-              let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
-              writeCacheBestEffort cfg cacheDir arts
-              emitCheckSuccess cfg rootPath sources report.v1Report
+            -- Rewrite hit objects more than a day old so `feijoa cache gc` measures age from last
+            -- use, and on partial hits persist only the newly verified/healed modules.
+            let hitArts := res.keys.filterMap fun k =>
+              if res.hitMods.any (· == k.modPath) then (diskArts k.key).toOption else none
+            refreshObjectsIO cacheDir hitArts
+            if !res.missMods.isEmpty then
+              let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
+              let missArts := arts.filter fun a => res.missMods.any (· == a.moduleName)
+              writeCacheBestEffort cfg cacheDir missArts
+            emitCheckSuccess cfg rootPath sources report.v1Report
         | .error ferr =>
             if cfg.strictCache then
               let inner := diagnosticOfV2FrontErr ferr
@@ -327,7 +335,7 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
               match checkV2Files filesMap rootPath cfg.fuel with
               | .error ferrFresh => emitDiag cfg.json (diagnosticOfV2FrontErr ferrFresh)
               | .ok report =>
-                  let arts := buildCacheArtifacts "v2" cfg.fuel filesMap report
+                  let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
                   writeCacheBestEffort cfg cacheDir arts
                   emitCheckSuccess cfg rootPath sources report.v1Report
 
@@ -527,6 +535,47 @@ private def runResolve (args : List String) : IO UInt32 := do
             | .ambiguous _ (p1, _) (p2, _) =>
                 emitDiag cfg.json (ambiguousModuleDiag (pathToModName mp) p1 p2)
 
+private structure CacheGcArgs where
+  cacheDir : Option System.FilePath := none
+  maxAgeDays : Nat := 30
+  json : Bool := false
+
+private def parseCacheGcArgs (acc : CacheGcArgs) : List String → Except String CacheGcArgs
+  | [] => .ok acc
+  | "--json" :: rest => parseCacheGcArgs { acc with json := true } rest
+  | "--cache-dir" :: dir :: rest => parseCacheGcArgs { acc with cacheDir := some (System.FilePath.mk dir) } rest
+  | "--cache-dir" :: [] => .error "missing argument for --cache-dir"
+  | "--max-age-days" :: nStr :: rest =>
+      match nStr.toNat? with
+      | some n => parseCacheGcArgs { acc with maxAgeDays := n } rest
+      | none => .error s!"invalid --max-age-days value '{nStr}' (expected non-negative integer)"
+  | "--max-age-days" :: [] => .error "missing argument for --max-age-days"
+  | arg :: _ => .error s!"unknown argument '{arg}' for 'feijoa cache gc'"
+
+/-- `feijoa cache gc`: remove cache objects not used for `--max-age-days` days (default 30; a hit
+    rewrites an object more than a day old), leftover temporary files and files of the version-1
+    layout (issue #57). A removed object is rebuilt by the next check that needs it, so
+    collection never changes a verdict. -/
+private def runCache (args : List String) : IO UInt32 := do
+  match args with
+  | "gc" :: rest =>
+      match parseCacheGcArgs {} rest with
+      | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
+      | .ok cfg =>
+          match cfg.cacheDir with
+          | none => emitDiag cfg.json (usageDiag "missing required --cache-dir DIR for 'feijoa cache gc'")
+          | some dir =>
+              try
+                let r ← collectCacheGarbageIO dir (cfg.maxAgeDays * 86400)
+                if cfg.json then
+                  IO.println s!"\{\"status\":\"ok\",\"removedObjects\":{r.removedObjects},\"keptObjects\":{r.keptObjects},\"removedTemporary\":{r.removedTemporary},\"removedLegacy\":{r.removedLegacy},\"removedCheckerMemos\":{r.removedCheckerMemos}}"
+                else
+                  IO.println s!"ok: removed {r.removedObjects} object(s), kept {r.keptObjects}; removed {r.removedTemporary} temporary, {r.removedLegacy} version-1 and {r.removedCheckerMemos} checker-memo file(s)"
+                return 0
+              catch e =>
+                emitDiag cfg.json (ioDiag s!"cache gc failed under '{dir}': {e}")
+  | _ => emitDiag (hasJsonFlag args) (usageDiag "expected 'feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]'")
+
 /-- Split `--timeout-ms N` out of a `check`/`extract` argument list. -/
 private def takeTimeout : List String → Except String (Option Nat × List String)
   | [] => .ok (none, [])
@@ -581,5 +630,6 @@ def main (args : List String) : IO UInt32 := do
   | "extract" :: rest => runWithTimeout rest runExtract
   | "lsp" :: rest => runLsp rest
   | "resolve" :: rest => runResolve rest
+  | "cache" :: rest => runCache rest
   | cmd :: rest =>
-      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'extract', 'lsp', or 'resolve')")
+      emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'extract', 'lsp', 'resolve', or 'cache')")
