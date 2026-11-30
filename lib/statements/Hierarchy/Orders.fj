@@ -1,0 +1,151 @@
+-- Kernel-checked V1 statement snapshot for Hierarchy.Orders
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Hierarchy.Orders
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Orders
+
+def ishprop_reflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (hR : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> El (isProp.{max u v} ((Reflexive.{u, v} A) R)) :=
+  Hierarchy.Orders.ishprop_reflexive.{u, v}
+
+def ishprop_symmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (hR : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> El (isProp.{max u v} ((Symmetric.{u, v} A) R)) :=
+  Hierarchy.Orders.ishprop_symmetric.{u, v}
+
+def ishprop_transitive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (hR : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> El (isProp.{max u v} ((Transitive.{u, v} A) R)) :=
+  Hierarchy.Orders.ishprop_transitive.{u, v}
+
+def ishprop_irreflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (hR : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> El (isProp.{max u v} ((Irreflexive.{u, v} A) R)) :=
+  Hierarchy.Orders.ishprop_irreflexive.{u, v}
+
+def ishprop_antisymmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (hR : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> Pi (hA : El (isSet.{u} A)) -> El (isProp.{max u v} ((AntiSymmetric.{u, v} A) R)) :=
+  Hierarchy.Orders.ishprop_antisymmetric.{u, v}
+
+def IsEquivRel_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Hierarchy.Orders.IsEquivRel.{u, v}
+
+def IsEquivRel_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (equivrel_mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> Pi (equivrel_reflexive : El ((Reflexive.{u, v} A) R)) -> Pi (equivrel_symmetric : El ((Symmetric.{u, v} A) R)) -> Pi (equivrel_transitive : El ((Transitive.{u, v} A) R)) -> El ((IsEquivRel.{u, v} A) R) :=
+  Hierarchy.Orders.IsEquivRel_mk.{u, v}
+
+def IsEquivRel_equivrel_mere_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsEquivRel.{u, v} A) R)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y)) :=
+  Hierarchy.Orders.IsEquivRel_equivrel_mere.{u, v}
+
+def IsEquivRel_equivrel_reflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsEquivRel.{u, v} A) R)) -> El ((Reflexive.{u, v} A) R) :=
+  Hierarchy.Orders.IsEquivRel_equivrel_reflexive.{u, v}
+
+def IsEquivRel_equivrel_symmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsEquivRel.{u, v} A) R)) -> El ((Symmetric.{u, v} A) R) :=
+  Hierarchy.Orders.IsEquivRel_equivrel_symmetric.{u, v}
+
+def IsEquivRel_equivrel_transitive_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsEquivRel.{u, v} A) R)) -> El ((Transitive.{u, v} A) R) :=
+  Hierarchy.Orders.IsEquivRel_equivrel_transitive.{u, v}
+
+def ishprop_isequivrel_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> El (isProp.{max u v} ((IsEquivRel.{u, v} A) R)) :=
+  Hierarchy.Orders.ishprop_isequivrel.{u, v}
+
+def isequivrel_paths_reviewed.{u} : Pi (A : U u) -> Pi (hA : El (isSet.{u} A)) -> El ((IsEquivRel.{u, u} A) (fun (x : El A) => fun (y : El A) => cPathP (_. A) x y)) :=
+  Hierarchy.Orders.isequivrel_paths.{u}
+
+def IsPreOrder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Hierarchy.Orders.IsPreOrder.{u, v}
+
+def IsPreOrder_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (preorder_mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((le x) y))) -> Pi (preorder_reflexive : El ((Reflexive.{u, v} A) le)) -> Pi (preorder_transitive : El ((Transitive.{u, v} A) le)) -> El ((IsPreOrder.{u, v} A) le) :=
+  Hierarchy.Orders.IsPreOrder_mk.{u, v}
+
+def IsPreOrder_preorder_mere_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsPreOrder.{u, v} A) le)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((le x) y)) :=
+  Hierarchy.Orders.IsPreOrder_preorder_mere.{u, v}
+
+def IsPreOrder_preorder_reflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsPreOrder.{u, v} A) le)) -> El ((Reflexive.{u, v} A) le) :=
+  Hierarchy.Orders.IsPreOrder_preorder_reflexive.{u, v}
+
+def IsPreOrder_preorder_transitive_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsPreOrder.{u, v} A) le)) -> El ((Transitive.{u, v} A) le) :=
+  Hierarchy.Orders.IsPreOrder_preorder_transitive.{u, v}
+
+def ishprop_ispreorder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> El (isProp.{max u v} ((IsPreOrder.{u, v} A) le)) :=
+  Hierarchy.Orders.ishprop_ispreorder.{u, v}
+
+def preorder_le_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (P : El ((IsPreOrder.{u, v} A) le)) -> El ((PreOrder.{u, v} A) le) :=
+  Hierarchy.Orders.preorder_le.{u, v}
+
+def IsPartialOrder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Hierarchy.Orders.IsPartialOrder.{u, v}
+
+def IsPartialOrder_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (toIsPreOrder : El ((IsPreOrder.{u, v} A) le)) -> Pi (partial_order_antisymmetric : El ((AntiSymmetric.{u, v} A) le)) -> El ((IsPartialOrder.{u, v} A) le) :=
+  Hierarchy.Orders.IsPartialOrder_mk.{u, v}
+
+def IsPartialOrder_toIsPreOrder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsPartialOrder.{u, v} A) le)) -> El ((IsPreOrder.{u, v} A) le) :=
+  Hierarchy.Orders.IsPartialOrder_toIsPreOrder.{u, v}
+
+def IsPartialOrder_partial_order_antisymmetric_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsPartialOrder.{u, v} A) le)) -> El ((AntiSymmetric.{u, v} A) le) :=
+  Hierarchy.Orders.IsPartialOrder_partial_order_antisymmetric.{u, v}
+
+def ishset_ispartialorder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (P : El ((IsPartialOrder.{u, v} A) le)) -> El (isSet.{u} A) :=
+  Hierarchy.Orders.ishset_ispartialorder.{u, v}
+
+def ishprop_ispartialorder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> El (isProp.{max u v} ((IsPartialOrder.{u, v} A) le)) :=
+  Hierarchy.Orders.ishprop_ispartialorder.{u, v}
+
+def ispartialorder_of_laws_reviewed.{u, v} : Pi (A : U u) -> Pi (R : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (pre : El ((PreOrder.{u, v} A) R)) -> Pi (mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((R x) y))) -> Pi (anti : Pi (x : El A) -> Pi (y : El A) -> Pi (_ : El ((R x) y)) -> Pi (_ : El ((R y) x)) -> PathP (_. El A) x y) -> El ((IsPartialOrder.{u, v} A) R) :=
+  Hierarchy.Orders.ispartialorder_of_laws.{u, v}
+
+def IsTotalOrder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Hierarchy.Orders.IsTotalOrder.{u, v}
+
+def IsTotalOrder_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (toIsPartialOrder : El ((IsPartialOrder.{u, v} A) le)) -> Pi (le_total : Pi (x : El A) -> Pi (y : El A) -> Trunc (Sum (El ((le x) y)) (El ((le y) x)))) -> El ((IsTotalOrder.{u, v} A) le) :=
+  Hierarchy.Orders.IsTotalOrder_mk.{u, v}
+
+def IsTotalOrder_toIsPartialOrder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsTotalOrder.{u, v} A) le)) -> El ((IsPartialOrder.{u, v} A) le) :=
+  Hierarchy.Orders.IsTotalOrder_toIsPartialOrder.{u, v}
+
+def IsTotalOrder_le_total_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsTotalOrder.{u, v} A) le)) -> Pi (x : El A) -> Pi (y : El A) -> Trunc (Sum (El ((le x) y)) (El ((le y) x))) :=
+  Hierarchy.Orders.IsTotalOrder_le_total.{u, v}
+
+def ishprop_istotalorder_reviewed.{u, v} : Pi (A : U u) -> Pi (le : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> El (isProp.{max u v} ((IsTotalOrder.{u, v} A) le)) :=
+  Hierarchy.Orders.ishprop_istotalorder.{u, v}
+
+def IsStrictOrder_reviewed.{u, v} : Pi (A : U u) -> Pi (lt : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> U (max u v) :=
+  Hierarchy.Orders.IsStrictOrder.{u, v}
+
+def IsStrictOrder_mk_reviewed.{u, v} : Pi (A : U u) -> Pi (lt : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (strict_order_mere : Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((lt x) y))) -> Pi (strict_order_irreflexive : El ((Irreflexive.{u, v} A) lt)) -> Pi (strict_order_transitive : El ((Transitive.{u, v} A) lt)) -> El ((IsStrictOrder.{u, v} A) lt) :=
+  Hierarchy.Orders.IsStrictOrder_mk.{u, v}
+
+def IsStrictOrder_strict_order_mere_reviewed.{u, v} : Pi (A : U u) -> Pi (lt : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsStrictOrder.{u, v} A) lt)) -> Pi (x : El A) -> Pi (y : El A) -> El (isProp.{v} ((lt x) y)) :=
+  Hierarchy.Orders.IsStrictOrder_strict_order_mere.{u, v}
+
+def IsStrictOrder_strict_order_irreflexive_reviewed.{u, v} : Pi (A : U u) -> Pi (lt : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsStrictOrder.{u, v} A) lt)) -> El ((Irreflexive.{u, v} A) lt) :=
+  Hierarchy.Orders.IsStrictOrder_strict_order_irreflexive.{u, v}
+
+def IsStrictOrder_strict_order_transitive_reviewed.{u, v} : Pi (A : U u) -> Pi (lt : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (self : El ((IsStrictOrder.{u, v} A) lt)) -> El ((Transitive.{u, v} A) lt) :=
+  Hierarchy.Orders.IsStrictOrder_strict_order_transitive.{u, v}
+
+def ishprop_isstrictorder_reviewed.{u, v} : Pi (A : U u) -> Pi (lt : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> El (isProp.{max u v} ((IsStrictOrder.{u, v} A) lt)) :=
+  Hierarchy.Orders.ishprop_isstrictorder.{u, v}
+
+def asymmetric_isstrictorder_reviewed.{u, v} : Pi (A : U u) -> Pi (lt : Pi (_ : El A) -> Pi (_ : El A) -> U v) -> Pi (S : El ((IsStrictOrder.{u, v} A) lt)) -> El ((Asymmetric.{u, v} A) lt) :=
+  Hierarchy.Orders.asymmetric_isstrictorder.{u, v}
+
+def le_unit_reviewed : Pi (_ : Unit) -> Pi (_ : Unit) -> U 0 :=
+  Hierarchy.Orders.le_unit
+
+def lt_unit_reviewed : Pi (_ : Unit) -> Pi (_ : Unit) -> U 0 :=
+  Hierarchy.Orders.lt_unit
+
+def isequivrel_unit_reviewed : El ((IsEquivRel.{0, 0} (cUnit 0)) (fun (_w0 : Unit) => fun (_w1 : Unit) => cUnit 0)) :=
+  Hierarchy.Orders.isequivrel_unit
+
+def ispreorder_unit_reviewed : El ((IsPreOrder.{0, 0} (cUnit 0)) le_unit) :=
+  Hierarchy.Orders.ispreorder_unit
+
+def ispartialorder_unit_reviewed : El ((IsPartialOrder.{0, 0} (cUnit 0)) le_unit) :=
+  Hierarchy.Orders.ispartialorder_unit
+
+def istotalorder_unit_reviewed : El ((IsTotalOrder.{0, 0} (cUnit 0)) le_unit) :=
+  Hierarchy.Orders.istotalorder_unit
+
+def isstrictorder_unit_reviewed : El ((IsStrictOrder.{0, 0} (cUnit 0)) lt_unit) :=
+  Hierarchy.Orders.isstrictorder_unit
+
+def ishset_unit_of_order_reviewed : El (isSet.{0} (cUnit 0)) :=
+  Hierarchy.Orders.ishset_unit_of_order
