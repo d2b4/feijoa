@@ -1,0 +1,118 @@
+-- Ported from Quince: theories/Hierarchy/Apartness.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Classes.interfaces.abstract_algebra (`IsApart`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Apartness (`IsApart`) and tight apartness (`IsTightApart`, whose carriers are sets) as
+-- `M10.3` property structures over an explicit `Apart` relation, together with the
+-- decidable-paths tight apartness and the `Bool` and `Unit` examples.
+--
+-- `Funext` is dropped (proved in Feijoa); `merely` is `Trunc`; `Defined` is `def`, `Qed` is `theorem`.
+
+module Hierarchy.Apartness
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Operations
+import Hierarchy.Orders
+
+-- ============================================================================
+-- 1. Apartness
+-- ============================================================================
+
+structure IsApart.{u, v} {A : U u} (apRel : Apart.{u, v} A) : U (max u v) where
+  apart_mere : Pi (x y : A) -> isProp.{v} (apRel x y);
+  apart_irreflexive : Irreflexive.{u, v} apRel;
+  apart_symmetric : Symmetric.{u, v} apRel;
+  apart_cotransitive :
+    Pi (x y : A) -> apRel x y -> Pi (z : A) -> Trunc (Sum (apRel x z) (apRel z y))
+end
+
+theorem ishprop_isapart.{u, v} {A : U u} (apRel : Apart.{u, v} A) :
+    isProp.{max u v} (IsApart.{u, v} apRel) :=
+  fun p q =>
+    <i> IsApart_mk
+      (fun x y => (isPropIsProp.{v} (p.apart_mere x y) (q.apart_mere x y)) @ i)
+      (fun x a => (isPropEmpty (p.apart_irreflexive x a) (q.apart_irreflexive x a)) @ i)
+      (fun x y a => (p.apart_mere y x (p.apart_symmetric x y a) (q.apart_symmetric x y a)) @ i)
+      (fun x y a z => (isPropTrunc.{v} (p.apart_cotransitive x y a z) (q.apart_cotransitive x y a z)) @ i)
+
+theorem apart_ne.{u, v} {A : U u} {apRel : Apart.{u, v} A} (AP : IsApart.{u, v} apRel)
+    (x y : A) (a : apRel x y) (p : x = y) : Empty :=
+  AP.apart_irreflexive y (transport.{u, v} (fun w => apRel w y) p a)
+
+-- ============================================================================
+-- 2. Tight apartness
+-- ============================================================================
+
+structure IsTightApart.{u, v} {A : U u} (apRel : Apart.{u, v} A) : U (max u v)
+  extends IsApart.{u, v} apRel where
+  tight_apart : Pi (x y : A) -> (apRel x y -> Empty) -> x = y
+end
+
+theorem ishset_istightapart.{u, v} {A : U u} {apRel : Apart.{u, v} A}
+    (T : IsTightApart.{u, v} apRel) : isSet.{u} A :=
+  ishset_hrel_subpaths.{u, v}
+    (fun x y => apRel x y -> Empty)
+    (fun x => T.apart_irreflexive x)
+    (fun x y f g => <i> fun a => (isPropEmpty (f a) (g a)) @ i)
+    (fun x y nn => T.tight_apart x y nn)
+
+theorem ishprop_istightapart.{u, v} {A : U u} (apRel : Apart.{u, v} A) :
+    isProp.{max u v} (IsTightApart.{u, v} apRel) :=
+  fun p q =>
+    let hA : isSet.{u} A := ishset_istightapart.{u, v} p in
+    <i> IsTightApart_mk
+      ((ishprop_isapart.{u, v} apRel p.toIsApart q.toIsApart) @ i)
+      (fun x y nn => (hA x y (p.tight_apart x y nn) (q.tight_apart x y nn)) @ i)
+
+-- ============================================================================
+-- 3. Decidable paths give a tight apartness
+-- ============================================================================
+
+def apart_decidable.{u} {A : U u} : Apart.{u, u} A := fun x y => Path A x y -> Empty
+
+section DecidablePathsSec
+  universe u
+  variable {A : U u} (decA : DecidablePaths.{u} A)
+  include decA
+
+  def isapart_decidable : IsApart.{u, u} (@apart_decidable.{u} A) :=
+    @IsApart_mk.{u, u} A (@apart_decidable.{u} A)
+      (fun x y f g => <i> fun p => (isPropEmpty (f p) (g p)) @ i)
+      (fun x p => p (<i> x))
+      (fun x y p q => p (sym.{u} q))
+      (fun x y p z =>
+        match decA x z with
+        | inl e => inTrunc (inr (fun q => p (trans.{u} e q)))
+        | inr ne => inTrunc (inl ne)
+        end)
+
+  def istightapart_decidable : IsTightApart.{u, u} (@apart_decidable.{u} A) :=
+    @IsTightApart_mk.{u, u} A (@apart_decidable.{u} A)
+      (isapart_decidable.{u} decA)
+      (fun x y nn =>
+        match decA x y with
+        | inl e => e
+        | inr ne => emptyRec _ (nn ne)
+        end)
+end DecidablePathsSec
+
+theorem istightapart_bool : IsTightApart.{0, 0} (@apart_decidable.{0} Bool) :=
+  istightapart_decidable.{0} bool_dec_paths
+
+-- ============================================================================
+-- 4. An example on `Unit`
+-- ============================================================================
+
+def apart_unit : Apart.{0, 0} Unit := fun _ _ => Empty
+
+theorem istightapart_unit : IsTightApart.{0, 0} apart_unit :=
+  IsTightApart_mk
+    (IsApart_mk
+      (fun _ _ => isPropEmpty)
+      (fun _ e => e)
+      (fun _ _ e => e)
+      (fun _ _ e _ => emptyRec _ e))
+    (fun x y _ => isPropUnit x y)
