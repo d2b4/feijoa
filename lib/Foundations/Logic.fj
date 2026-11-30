@@ -32,3 +32,20 @@ def bool_dec_paths : DecidablePaths.{0} Bool :=
 -- Coq-HoTT's `ExcludedMiddle` (`LEM`): every proposition at level `u` is decidable.
 def ExcludedMiddle.{u} : U (succ u) :=
   Pi (P : U u) -> isProp.{u} P -> Decidable.{u} P
+
+theorem isPropSum.{u, v} {A : U u} {B : U v}
+    (hA : isProp.{u} A) (hB : isProp.{v} B) (disj : A -> B -> Empty) :
+    isProp.{max u v} (Sum A B) :=
+  fun x y =>
+    match x return (x0. Path (Sum A B) x0 y) with
+    | inl a1 =>
+        match y return (y0. Path (Sum A B) (inl a1) y0) with
+        | inl a2 => <i> inl ((hA a1 a2) @ i)
+        | inr b2 => emptyRec _ (disj a1 b2)
+        end
+    | inr b1 =>
+        match y return (y0. Path (Sum A B) (inr b1) y0) with
+        | inl a2 => emptyRec _ (disj a2 b1)
+        | inr b2 => <i> inr ((hB b1 b2) @ i)
+        end
+    end

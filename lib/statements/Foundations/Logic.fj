@@ -22,3 +22,6 @@ def bool_dec_paths_reviewed : El (DecidablePaths.{0} (cBool 0)) :=
 
 def ExcludedMiddle_reviewed.{u} : U (succ u) :=
   Foundations.Logic.ExcludedMiddle.{u}
+
+def isPropSum_reviewed.{u, v} : Pi (A : U u) -> Pi (B : U v) -> Pi (hA : El (isProp.{u} A)) -> Pi (hB : El (isProp.{v} B)) -> Pi (disj : Pi (_ : El A) -> Pi (_ : El B) -> Empty) -> El (isProp.{max u v} (cSum A B)) :=
+  Foundations.Logic.isPropSum.{u, v}

@@ -406,3 +406,28 @@ theorem isSetNat (m n : Nat) (p q : m = n) : p = q :=
     (trans.{0}
       (ap.{0, 0} (natDecode m n) (isPropNatCode m n (natEncode m n p) (natEncode m n q)))
       (natDecodeEncode m n q))
+
+-- 8. Binary congruence & Boolean connectives (`M12.2`)
+def ap011.{u, v, w} {A : U u} {B : U v} {C : U w} (f : A -> B -> C)
+    {x1 x2 : A} {y1 y2 : B} (p : x1 = x2) (q : y1 = y2) : f x1 y1 = f x2 y2 :=
+  <i> f (p @ i) (q @ i)
+
+def andb (a b : Bool) : Bool :=
+  match a with
+  | true => b
+  | false => false
+  end
+
+def orb (a b : Bool) : Bool :=
+  match a with
+  | true => true
+  | false => b
+  end
+
+def implb (a b : Bool) : Bool :=
+  match a with
+  | true => b
+  | false => true
+  end
+
+def negb (b : Bool) : Bool := notBool b

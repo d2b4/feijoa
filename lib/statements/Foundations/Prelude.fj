@@ -171,3 +171,18 @@ def natDecodeEncode_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> Pi (p : PathP (_.
 
 def isSetNat_reviewed : Pi (m : Nat) -> Pi (n : Nat) -> Pi (p : PathP (_. Nat) m n) -> Pi (q : PathP (_. Nat) m n) -> PathP (_. PathP (_. Nat) m n) p q :=
   Foundations.Prelude.isSetNat
+
+def ap011_reviewed.{u, v, w} : Pi (A : U u) -> Pi (B : U v) -> Pi (C : U w) -> Pi (f : Pi (_ : El A) -> Pi (_ : El B) -> El C) -> Pi (x1 : El A) -> Pi (x2 : El A) -> Pi (y1 : El B) -> Pi (y2 : El B) -> Pi (p : PathP (_. El A) x1 x2) -> Pi (q : PathP (_. El B) y1 y2) -> PathP (_. El C) ((f x1) y1) ((f x2) y2) :=
+  Foundations.Prelude.ap011.{u, v, w}
+
+def andb_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Bool :=
+  Foundations.Prelude.andb
+
+def orb_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Bool :=
+  Foundations.Prelude.orb
+
+def implb_reviewed : Pi (a : Bool) -> Pi (b : Bool) -> Bool :=
+  Foundations.Prelude.implb
+
+def negb_reviewed : Pi (b : Bool) -> Bool :=
+  Foundations.Prelude.negb
