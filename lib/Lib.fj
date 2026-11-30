@@ -33,3 +33,4 @@ import OrderTheory.LeastFixpoint
 import Hierarchy.Operations
 import Hierarchy.Apartness
 import Hierarchy.Monoid
+import Hierarchy.Group
