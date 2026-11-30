@@ -380,3 +380,14 @@ def nat_dec_paths (m : Nat) : Pi (n : Nat) -> Decidable.{0} (Path Nat m n) :=
           end
       end
   end
+
+-- ----------------------------------------------------------------------------
+-- 8. Iteration (for Combinatorics/SchroederBernstein)
+-- ----------------------------------------------------------------------------
+
+-- Coq-HoTT / Rocq `nat_iter`: `n`-fold composition `f^n x`.
+def nat_iter.{u} {A : U u} (n : Nat) (f : A -> A) (x : A) : A :=
+  match n with
+  | zero => x
+  | succ k => f (nat_iter.{u} k f x)
+  end

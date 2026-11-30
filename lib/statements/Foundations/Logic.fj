@@ -19,3 +19,6 @@ def false_ne_true_reviewed : Pi (p : PathP (_. Bool) false true) -> Empty :=
 
 def bool_dec_paths_reviewed : El (DecidablePaths.{0} (cBool 0)) :=
   Foundations.Logic.bool_dec_paths
+
+def ExcludedMiddle_reviewed.{u} : U (succ u) :=
+  Foundations.Logic.ExcludedMiddle.{u}
