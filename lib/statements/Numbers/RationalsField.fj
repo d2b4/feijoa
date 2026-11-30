@@ -1,0 +1,102 @@
+-- Kernel-checked V1 statement snapshot for Numbers.RationalsField
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Numbers.RationalsField
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Ring
+import Hierarchy.Field
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+
+def frac_eqb_reviewed : Pi (q : El Frac) -> Pi (r : El Frac) -> Bool :=
+  Numbers.RationalsField.frac_eqb
+
+def frac_eqb_iff_reviewed : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (q1 : El Frac) -> Pi (r1 : El Frac) -> Pi (f : Pi (_ : El ((frac_eq q) r)) -> El ((frac_eq q1) r1)) -> Pi (g : Pi (_ : El ((frac_eq q1) r1)) -> El ((frac_eq q) r)) -> PathP (_. Bool) ((frac_eqb q) r) ((frac_eqb q1) r1) :=
+  Numbers.RationalsField.frac_eqb_iff
+
+def frac_eqb_true_reviewed : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (e : El ((frac_eq q) r)) -> PathP (_. Bool) ((frac_eqb q) r) true :=
+  Numbers.RationalsField.frac_eqb_true
+
+def Q_eqb_reviewed : Pi (_ : El Q) -> Pi (_ : El Q) -> Bool :=
+  Numbers.RationalsField.Q_eqb
+
+def Q_eqb_half_reviewed : PathP (_. Bool) ((Q_eqb (((frac (int_of_nat 1)) (int_of_nat 2)) tt)) (((frac (int_of_nat 2)) (int_of_nat 4)) tt)) true :=
+  Numbers.RationalsField.Q_eqb_half
+
+def Q_eqb_third_reviewed : PathP (_. Bool) ((Q_eqb (((frac (int_of_nat 1)) (int_of_nat 2)) tt)) (((frac (int_of_nat 1)) (int_of_nat 3)) tt)) false :=
+  Numbers.RationalsField.Q_eqb_third
+
+def Q_eqb_refl_reviewed : Pi (x : El Q) -> PathP (_. Bool) ((Q_eqb x) x) true :=
+  Numbers.RationalsField.Q_eqb_refl
+
+def Q_eqb_paths_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (p : PathP (_. El Q) x y) -> PathP (_. Bool) ((Q_eqb x) y) true :=
+  Numbers.RationalsField.Q_eqb_paths
+
+def frac_eq_of_paths_reviewed : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (p : PathP (_. El Numbers.Rationals.Q) (of_frac q) (of_frac r)) -> El ((frac_eq q) r) :=
+  Numbers.RationalsField.frac_eq_of_paths
+
+def ishprop_Q_eq_or_eqb_false_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> El (isProp.{0} (cSum (cPathP (_. Q) x y) (cPathP (_. cBool 0) ((Q_eqb x) y) false))) :=
+  Numbers.RationalsField.ishprop_Q_eq_or_eqb_false
+
+def Q_eq_or_eqb_false_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Sum (PathP (_. El Q) x y) (PathP (_. Bool) ((Q_eqb x) y) false) :=
+  Numbers.RationalsField.Q_eq_or_eqb_false
+
+def decidablepaths_Q_reviewed : El (DecidablePaths.{0} Q) :=
+  Numbers.RationalsField.decidablepaths_Q
+
+def Q_paths_of_eqb_reviewed : Pi (x : El Q) -> Pi (y : El Q) -> Pi (e : PathP (_. Bool) ((Q_eqb x) y) true) -> PathP (_. El Q) x y :=
+  Numbers.RationalsField.Q_paths_of_eqb
+
+def Q_one_ne_zero_reviewed : Pi (_ : PathP (_. El (Hierarchy.Operations.One.{0} Numbers.Rationals.Q)) one_Q zero_Q) -> Empty :=
+  Numbers.RationalsField.Q_one_ne_zero
+
+def frac_inv_reviewed : Pi (q : El Frac) -> El Frac :=
+  Numbers.RationalsField.frac_inv
+
+def int_pos_not_neg_reviewed : Pi (x : El Int) -> Pi (p : El (int_pos x)) -> Pi (n : El (int_pos (neg_int x))) -> Empty :=
+  Numbers.RationalsField.int_pos_not_neg
+
+def frac_inv_respect_reviewed : Pi (q : El Frac) -> Pi (r : El Frac) -> Pi (e : El ((frac_eq q) r)) -> El ((frac_eq (frac_inv q)) (frac_inv r)) :=
+  Numbers.RationalsField.frac_inv_respect
+
+def inv_Q_reviewed : El (Inv.{0} Q) :=
+  Numbers.RationalsField.inv_Q
+
+def Q_inv_two_thirds_reviewed : PathP (_. El Numbers.Rationals.Q) (inv_Q (((frac (int_of_nat 2)) (int_of_nat 3)) tt)) (((frac (int_of_nat 3)) (int_of_nat 2)) tt) :=
+  Numbers.RationalsField.Q_inv_two_thirds
+
+def Q_inv_neg_two_thirds_reviewed : PathP (_. El Numbers.Rationals.Q) (inv_Q (((frac (neg_int (int_of_nat 2))) (int_of_nat 3)) tt)) (((frac (neg_int (int_of_nat 3))) (int_of_nat 2)) tt) :=
+  Numbers.RationalsField.Q_inv_neg_two_thirds
+
+def Q_inv_zero_reviewed : PathP (_. El Numbers.Rationals.Q) (inv_Q zero_Q) zero_Q :=
+  Numbers.RationalsField.Q_inv_zero
+
+def frac_mult_inv_reviewed : Pi (q : El Frac) -> Sum (El ((frac_eq ((frac_mult q) (frac_inv q))) frac_one)) (El ((frac_eq q) frac_zero)) :=
+  Numbers.RationalsField.frac_mult_inv
+
+def Q_mult_inv_cases_reviewed : Pi (x : El Q) -> Trunc (Sum (PathP (_. El Numbers.Rationals.Q) ((mult_Q x) (inv_Q x)) one_Q) (PathP (_. El Q) x zero_Q)) :=
+  Numbers.RationalsField.Q_mult_inv_cases
+
+def Q_mult_inv_reviewed : Pi (x : El Q) -> Pi (ne : Pi (_ : PathP (_. El Q) x zero_Q) -> Empty) -> PathP (_. El Numbers.Rationals.Q) ((mult_Q x) (inv_Q x)) one_Q :=
+  Numbers.RationalsField.Q_mult_inv
+
+def isdecfield_Q_reviewed : El (((((((IsDecField.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) mult_Q) zero_Q) one_Q) neg_Q) inv_Q) :=
+  Numbers.RationalsField.isdecfield_Q
+
+def Q_two_thirds_inv_reviewed : PathP (_. El Numbers.Rationals.Q) ((mult_Q (((frac (int_of_nat 2)) (int_of_nat 3)) tt)) (inv_Q (((frac (int_of_nat 2)) (int_of_nat 3)) tt))) one_Q :=
+  Numbers.RationalsField.Q_two_thirds_inv
+
+def isfield_Q_reviewed : El ((((((((IsField.{0, 0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) mult_Q) zero_Q) one_Q) neg_Q) (apart_decidable.{0} Q)) ((((recip_of_inv.{0, 0} Q) zero_Q) (apart_decidable.{0} Q)) inv_Q)) :=
+  Numbers.RationalsField.isfield_Q
+
+def isintegraldomain_Q_reviewed : El ((((((IsIntegralDomain.{0} (cQuot (cSigma (frac_num : Foundations.Integers.Int) * cSigma (frac_den : Foundations.Integers.Int) * Numbers.Int.int_pos frac_den) (x y. (Numbers.Rationals.frac_eq x) y))) plus_Q) mult_Q) zero_Q) one_Q) neg_Q) :=
+  Numbers.RationalsField.isintegraldomain_Q

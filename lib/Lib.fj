@@ -46,3 +46,4 @@ import Numbers.IntOrder
 import Numbers.IntSign
 import Numbers.Rationals
 import Numbers.RationalsRing
+import Numbers.RationalsField
