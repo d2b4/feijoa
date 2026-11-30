@@ -39,3 +39,5 @@ import Hierarchy.ApartRing
 import Hierarchy.Field
 import Hierarchy.OrderedRing
 import Hierarchy.OrderedField
+import Foundations.Quotient
+import Foundations.Integers

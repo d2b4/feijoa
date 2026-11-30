@@ -1,0 +1,915 @@
+-- Origin: written for Feijoa in milestone M12.3. The signed integers and their ring laws that
+-- Quince's `Numbers/Int*` and `Numbers/Rationals*` files take from Coq-HoTT's `Spaces.Int`,
+-- which is not part of Quince. Feijoa has no user-defined inductive types yet, so `Int` is
+-- represented as `Sum Nat (Sum Unit Nat)` (`negS n = inl n`, `int_zero = inr (inl tt)`,
+-- `posS n = inr (inr n)`), matching Coq-HoTT's three-constructor `Int` so sign tests compute by
+-- pattern matching. Statements are added here only when a ported file needs them.
+
+module Foundations.Integers
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+
+-- ----------------------------------------------------------------------------
+-- 1. Carrier, constructors, successor/predecessor, negation, and nat coercion
+-- ----------------------------------------------------------------------------
+
+def Int : U 0 := Sum Nat (Sum Unit Nat)
+
+def negS (n : Nat) : Int := inl n
+def int_zero : Int := inr (inl tt)
+def posS (n : Nat) : Int := inr (inr n)
+
+def int_of_nat (n : Nat) : Int :=
+  match n with
+  | zero => int_zero
+  | succ k => posS k
+  end
+
+def int_succ (x : Int) : Int :=
+  match x with
+  | inl n =>
+      match n with
+      | zero => int_zero
+      | succ k => negS k
+      end
+  | inr u =>
+      match u with
+      | inl u38 => posS zero
+      | inr n => posS (succ n)
+      end
+  end
+
+def int_pred (x : Int) : Int :=
+  match x with
+  | inl n => negS (succ n)
+  | inr u =>
+      match u with
+      | inl u48 => negS zero
+      | inr n =>
+          match n with
+          | zero => int_zero
+          | succ k => posS k
+          end
+      end
+  end
+
+def int_neg (x : Int) : Int :=
+  match x with
+  | inl n => posS n
+  | inr u =>
+      match u with
+      | inl u62 => int_zero
+      | inr n => negS n
+      end
+  end
+
+theorem int_succ_pred (x : Int) : int_succ (int_pred x) = x :=
+  match x with
+  | inl n => <i> negS n
+  | inr u =>
+      match u with
+      | inl u72 => <i> int_zero
+      | inr n =>
+          match n with
+          | zero => <i> posS zero
+          | succ k => <i> posS (succ k)
+          end
+      end
+  end
+
+theorem int_pred_succ (x : Int) : int_pred (int_succ x) = x :=
+  match x with
+  | inl n =>
+      match n with
+      | zero => <i> negS zero
+      | succ k => <i> negS (succ k)
+      end
+  | inr u =>
+      match u with
+      | inl u90 => <i> int_zero
+      | inr n => <i> posS n
+      end
+  end
+
+theorem int_neg_neg (x : Int) : int_neg (int_neg x) = x :=
+  match x with
+  | inl n => <i> negS n
+  | inr u =>
+      match u with
+      | inl u100 => <i> int_zero
+      | inr n => <i> posS n
+      end
+  end
+
+theorem int_neg_succ (x : Int) : int_neg (int_succ x) = int_pred (int_neg x) :=
+  match x with
+  | inl n =>
+      match n with
+      | zero => <i> int_zero
+      | succ k => <i> posS k
+      end
+  | inr u =>
+      match u with
+      | inl u114 => <i> negS zero
+      | inr n => <i> negS (succ n)
+      end
+  end
+
+theorem int_neg_pred (x : Int) : int_neg (int_pred x) = int_succ (int_neg x) :=
+  match x with
+  | inl n => <i> posS (succ n)
+  | inr u =>
+      match u with
+      | inl u124 => <i> posS zero
+      | inr n =>
+          match n with
+          | zero => <i> int_zero
+          | succ k => <i> negS k
+          end
+      end
+  end
+
+theorem int_nat_succ (n : Nat) : int_succ (int_of_nat n) = int_of_nat (succ n) :=
+  match n with
+  | zero => <i> posS zero
+  | succ k => <i> posS (succ k)
+  end
+
+-- ----------------------------------------------------------------------------
+-- 2. Addition and additive abelian group laws
+-- ----------------------------------------------------------------------------
+
+-- `(a + 1) - (b + 1)` as an `Int`.
+def pos_sub (a : Nat) : Nat -> Int :=
+  match a with
+  | zero => fun b =>
+      match b with
+      | zero => int_zero
+      | succ b0 => negS b0
+      end
+  | succ a0 => fun b =>
+      match b with
+      | zero => posS a0
+      | succ b0 => pos_sub a0 b0
+      end
+  end
+
+def int_add (x y : Int) : Int :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => negS (succ (add n m))
+      | inr u =>
+          match u with
+          | inl u165 => negS n
+          | inr m => pos_sub m n
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u171 => y
+      | inr n =>
+          match y with
+          | inl m => pos_sub n m
+          | inr v =>
+              match v with
+              | inl u177 => posS n
+              | inr m => posS (succ (add n m))
+              end
+          end
+      end
+  end
+
+theorem pos_sub_diag (n : Nat) : pos_sub n n = int_zero :=
+  match n with
+  | zero => <i> int_zero
+  | succ k => pos_sub_diag k
+  end
+
+theorem pos_sub_neg (a : Nat) : Pi (b : Nat) -> int_neg (pos_sub a b) = pos_sub b a :=
+  match a with
+  | zero => fun b =>
+      match b with
+      | zero => <i> int_zero
+      | succ b0 => <i> posS b0
+      end
+  | succ a0 => fun b =>
+      match b with
+      | zero => <i> negS a0
+      | succ b0 => pos_sub_neg a0 b0
+      end
+  end
+
+theorem pos_sub_succ_l (a : Nat) : Pi (b : Nat) -> pos_sub (succ a) b = int_succ (pos_sub a b) :=
+  match a with
+  | zero => fun b =>
+      match b with
+      | zero => <i> posS zero
+      | succ b0 =>
+          match b0 with
+          | zero => <i> int_zero
+          | succ b1 => <i> negS b1
+          end
+      end
+  | succ a0 => fun b =>
+      match b with
+      | zero => <i> posS (succ a0)
+      | succ b0 => pos_sub_succ_l a0 b0
+      end
+  end
+
+theorem pos_sub_succ_r (a : Nat) : Pi (b : Nat) -> pos_sub a (succ b) = int_pred (pos_sub a b) :=
+  match a with
+  | zero => fun b =>
+      match b with
+      | zero => <i> negS zero
+      | succ b0 => <i> negS (succ b0)
+      end
+  | succ a0 => fun b =>
+      match b with
+      | zero =>
+          match a0 with
+          | zero => <i> int_zero
+          | succ a1 => <i> posS a1
+          end
+      | succ b0 => pos_sub_succ_r a0 b0
+      end
+  end
+
+theorem int_add_0_l (y : Int) : int_add int_zero y = y := <i> y
+
+theorem int_add_0_r (x : Int) : int_add x int_zero = x :=
+  match x with
+  | inl n => <i> negS n
+  | inr u =>
+      match u with
+      | inl u247 => <i> int_zero
+      | inr n => <i> posS n
+      end
+  end
+
+theorem int_add_comm (x y : Int) : int_add x y = int_add y x :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => <i> negS (succ ((nat_add_comm n m) @ i))
+      | inr u =>
+          match u with
+          | inl u259 => <i> negS n
+          | inr m => <i> pos_sub m n
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u265 => sym (int_add_0_r y)
+      | inr n =>
+          match y with
+          | inl m => <i> pos_sub n m
+          | inr v =>
+              match v with
+              | inl u271 => <i> posS n
+              | inr m => <i> posS (succ ((nat_add_comm n m) @ i))
+              end
+          end
+      end
+  end
+
+theorem int_add_neg_r (x : Int) : int_add x (int_neg x) = int_zero :=
+  match x with
+  | inl n => pos_sub_diag n
+  | inr u =>
+      match u with
+      | inl u283 => <i> int_zero
+      | inr n => pos_sub_diag n
+      end
+  end
+
+theorem int_add_neg_l (x : Int) : int_add (int_neg x) x = int_zero :=
+  trans (int_add_comm (int_neg x) x) (int_add_neg_r x)
+
+theorem int_neg_add (x y : Int) : int_neg (int_add x y) = int_add (int_neg x) (int_neg y) :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => <i> posS (succ (add n m))
+      | inr u =>
+          match u with
+          | inl u298 => <i> posS n
+          | inr m => pos_sub_neg m n
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u304 => <i> int_neg y
+      | inr n =>
+          match y with
+          | inl m => pos_sub_neg n m
+          | inr v =>
+              match v with
+              | inl u310 => <i> negS n
+              | inr m => <i> negS (succ (add n m))
+              end
+          end
+      end
+  end
+
+theorem int_add_succ_l (x y : Int) : int_add (int_succ x) y = int_succ (int_add x y) :=
+  match x with
+  | inl n =>
+      match n with
+      | zero =>
+          match y with
+          | inl m => <i> negS m
+          | inr v =>
+              match v with
+              | inl u326 => <i> int_zero
+              | inr m =>
+                  match m with
+                  | zero => <i> posS zero
+                  | succ m0 => <i> posS (succ m0)
+                  end
+              end
+          end
+      | succ n0 =>
+          match y with
+          | inl m => <i> negS (succ (add n0 m))
+          | inr v =>
+              match v with
+              | inl u339 => <i> negS n0
+              | inr m => trans (sym (int_succ_pred (pos_sub m n0))) (ap int_succ (sym (pos_sub_succ_r m n0)))
+              end
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u346 =>
+          match y with
+          | inl m =>
+              match m with
+              | zero => <i> int_zero
+              | succ m0 => <i> negS m0
+              end
+          | inr v =>
+              match v with
+              | inl u355 => <i> posS zero
+              | inr m => <i> posS (succ m)
+              end
+          end
+      | inr n =>
+          match y with
+          | inl m => pos_sub_succ_l n m
+          | inr v =>
+              match v with
+              | inl u364 => <i> posS (succ n)
+              | inr m => <i> posS (succ (succ (add n m)))
+              end
+          end
+      end
+  end
+
+theorem int_add_pred_l (x y : Int) : int_add (int_pred x) y = int_pred (int_add x y) :=
+  trans (sym (int_neg_neg (int_add (int_pred x) y)))
+    (trans (ap int_neg (trans (int_neg_add (int_pred x) y)
+                         (trans (ap (fun w => int_add w (int_neg y)) (int_neg_pred x))
+                           (trans (int_add_succ_l (int_neg x) (int_neg y))
+                             (ap int_succ (sym (int_neg_add x y)))))))
+      (trans (int_neg_succ (int_neg (int_add x y)))
+        (ap int_pred (int_neg_neg (int_add x y)))))
+
+theorem int_add_assoc_pos (n : Nat) :
+    Pi (y z : Int) -> int_add (posS n) (int_add y z) = int_add (int_add (posS n) y) z :=
+  match n with
+  | zero => fun y z =>
+      trans (int_add_succ_l int_zero (int_add y z))
+        (sym (trans (ap (fun w => int_add w z) (int_add_succ_l int_zero y)) (int_add_succ_l y z)))
+  | succ k => fun y z =>
+      trans (int_add_succ_l (posS k) (int_add y z))
+        (trans (ap int_succ (int_add_assoc_pos k y z))
+          (trans (sym (int_add_succ_l (int_add (posS k) y) z))
+            (ap (fun w => int_add w z) (sym (int_add_succ_l (posS k) y)))))
+  end
+
+theorem int_add_assoc_neg (n : Nat) :
+    Pi (y z : Int) -> int_add (negS n) (int_add y z) = int_add (int_add (negS n) y) z :=
+  match n with
+  | zero => fun y z =>
+      trans (int_add_pred_l int_zero (int_add y z))
+        (sym (trans (ap (fun w => int_add w z) (int_add_pred_l int_zero y)) (int_add_pred_l y z)))
+  | succ k => fun y z =>
+      trans (int_add_pred_l (negS k) (int_add y z))
+        (trans (ap int_pred (int_add_assoc_neg k y z))
+          (trans (sym (int_add_pred_l (int_add (negS k) y) z))
+            (ap (fun w => int_add w z) (sym (int_add_pred_l (negS k) y)))))
+  end
+
+theorem int_add_assoc (x y z : Int) : int_add x (int_add y z) = int_add (int_add x y) z :=
+  match x with
+  | inl n => int_add_assoc_neg n y z
+  | inr u =>
+      match u with
+      | inl u411 => <i> int_add y z
+      | inr n => int_add_assoc_pos n y z
+      end
+  end
+
+theorem int_nat_add (n m : Nat) : int_of_nat (add n m) = int_add (int_of_nat n) (int_of_nat m) :=
+  match n with
+  | zero => <i> int_of_nat m
+  | succ n0 =>
+      match m with
+      | zero => <i> posS ((nat_add_zero_r n0) @ i)
+      | succ m0 => <i> posS ((nat_add_succ_r n0 m0) @ i)
+      end
+  end
+
+-- ----------------------------------------------------------------------------
+-- 3. Multiplication and ring laws
+-- ----------------------------------------------------------------------------
+
+-- Note: `mul (succ n) (succ m)` reduces definitionally to `succ (add m (mul n (succ m)))`,
+-- so `int_mul (posS n) (posS m)` equals `int_of_nat (mul (succ n) (succ m))` definitionally.
+def int_mul (x y : Int) : Int :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => posS (add m (mul n (succ m)))
+      | inr u =>
+          match u with
+          | inl u439 => int_zero
+          | inr m => negS (add m (mul n (succ m)))
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u445 => int_zero
+      | inr n =>
+          match y with
+          | inl m => negS (add m (mul n (succ m)))
+          | inr v =>
+              match v with
+              | inl u451 => int_zero
+              | inr m => posS (add m (mul n (succ m)))
+              end
+          end
+      end
+  end
+
+theorem int_nat_mul (n m : Nat) : int_of_nat (mul n m) = int_mul (int_of_nat n) (int_of_nat m) :=
+  match n with
+  | zero => <i> int_zero
+  | succ n0 =>
+      match m with
+      | zero => ap int_of_nat (nat_mul_zero_r (succ n0))
+      | succ m0 => <i> posS (add m0 (mul n0 (succ m0)))
+      end
+  end
+
+theorem int_mul_0_l (y : Int) : int_mul int_zero y = int_zero := <i> int_zero
+
+theorem int_mul_0_r (x : Int) : int_mul x int_zero = int_zero :=
+  match x with
+  | inl u472 => <i> int_zero
+  | inr u =>
+      match u with
+      | inl u475 => <i> int_zero
+      | inr v476 => <i> int_zero
+      end
+  end
+
+theorem int_mul_1_l (y : Int) : int_mul (posS zero) y = y :=
+  match y with
+  | inl m => <i> negS ((nat_add_zero_r m) @ i)
+  | inr u =>
+      match u with
+      | inl u485 => <i> int_zero
+      | inr m => <i> posS ((nat_add_zero_r m) @ i)
+      end
+  end
+
+theorem nat_mul_succ_comm (n m : Nat) :
+    add m (mul n (succ m)) = add n (mul m (succ n)) :=
+  ap pred (nat_mul_comm (succ n) (succ m))
+
+theorem int_mul_comm (x y : Int) : int_mul x y = int_mul y x :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => <i> posS ((nat_mul_succ_comm n m) @ i)
+      | inr u =>
+          match u with
+          | inl u501 => <i> int_zero
+          | inr m => <i> negS ((nat_mul_succ_comm n m) @ i)
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u507 => sym (int_mul_0_r y)
+      | inr n =>
+          match y with
+          | inl m => <i> negS ((nat_mul_succ_comm n m) @ i)
+          | inr v =>
+              match v with
+              | inl u513 => <i> int_zero
+              | inr m => <i> posS ((nat_mul_succ_comm n m) @ i)
+              end
+          end
+      end
+  end
+
+theorem int_mul_1_r (x : Int) : int_mul x (posS zero) = x :=
+  trans (int_mul_comm x (posS zero)) (int_mul_1_l x)
+
+theorem int_mul_neg_l (x y : Int) : int_mul (int_neg x) y = int_neg (int_mul x y) :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => <i> negS (add m (mul n (succ m)))
+      | inr u =>
+          match u with
+          | inl u530 => <i> int_zero
+          | inr m => <i> posS (add m (mul n (succ m)))
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u536 => <i> int_zero
+      | inr n =>
+          match y with
+          | inl m => <i> posS (add m (mul n (succ m)))
+          | inr v =>
+              match v with
+              | inl u542 => <i> int_zero
+              | inr m => <i> negS (add m (mul n (succ m)))
+              end
+          end
+      end
+  end
+
+theorem int_mul_neg_r (x y : Int) : int_mul x (int_neg y) = int_neg (int_mul x y) :=
+  trans (int_mul_comm x (int_neg y))
+    (trans (int_mul_neg_l y x) (ap int_neg (int_mul_comm y x)))
+
+theorem nat_mul_succ_assoc (a b c : Nat) :
+    add (add c (mul b (succ c))) (mul a (succ (add c (mul b (succ c))))) =
+    add c (mul (add b (mul a (succ b))) (succ c)) :=
+  ap pred (sym (nat_mul_assoc (succ a) (succ b) (succ c)))
+
+theorem int_mul_assoc (x y z : Int) : int_mul x (int_mul y z) = int_mul (int_mul x y) z :=
+  match x with
+  | inl a =>
+      match y with
+      | inl b =>
+          match z with
+          | inl c => <i> negS ((nat_mul_succ_assoc a b c) @ i)
+          | inr w =>
+              match w with
+              | inl u567 => <i> int_zero
+              | inr c => <i> posS ((nat_mul_succ_assoc a b c) @ i)
+              end
+          end
+      | inr v =>
+          match v with
+          | inl u573 => <i> int_zero
+          | inr b =>
+              match z with
+              | inl c => <i> posS ((nat_mul_succ_assoc a b c) @ i)
+              | inr w =>
+                  match w with
+                  | inl u579 => <i> int_zero
+                  | inr c => <i> negS ((nat_mul_succ_assoc a b c) @ i)
+                  end
+              end
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u587 => <i> int_zero
+      | inr a =>
+          match y with
+          | inl b =>
+              match z with
+              | inl c => <i> posS ((nat_mul_succ_assoc a b c) @ i)
+              | inr w =>
+                  match w with
+                  | inl u595 => <i> int_zero
+                  | inr c => <i> negS ((nat_mul_succ_assoc a b c) @ i)
+                  end
+              end
+          | inr v =>
+              match v with
+              | inl u601 => <i> int_zero
+              | inr b =>
+                  match z with
+                  | inl c => <i> negS ((nat_mul_succ_assoc a b c) @ i)
+                  | inr w =>
+                      match w with
+                      | inl u607 => <i> int_zero
+                      | inr c => <i> posS ((nat_mul_succ_assoc a b c) @ i)
+                      end
+                  end
+              end
+          end
+      end
+  end
+
+theorem int_mul_succ_l (x z : Int) : int_mul (int_succ x) z = int_add z (int_mul x z) :=
+  match x with
+  | inl n =>
+      match n with
+      | zero => sym (trans (ap (fun (w : Int) => int_add z w) (trans (int_mul_neg_l (posS zero) z) (ap int_neg (int_mul_1_l z)))) (int_add_neg_r z))
+      | succ k =>
+          match z with
+          | inl c =>
+              trans (sym (int_add_0_l (posS (add c (mul k (succ c))))))
+                (trans (ap (fun (w : Int) => int_add w (posS (add c (mul k (succ c))))) (sym (int_add_neg_r (negS c))))
+                  (trans (sym (int_add_assoc (negS c) (posS c) (posS (add c (mul k (succ c))))))
+                    (<i> int_add (negS c) (posS ((sym (nat_add_succ_r c (add c (mul k (succ c))))) @ i)))))
+          | inr w =>
+              match w with
+              | inl u631 => <i> int_zero
+              | inr c =>
+                  trans (sym (int_add_0_l (negS (add c (mul k (succ c))))))
+                    (trans (ap (fun (w0 : Int) => int_add w0 (negS (add c (mul k (succ c))))) (sym (int_add_neg_r (posS c))))
+                      (trans (sym (int_add_assoc (posS c) (negS c) (negS (add c (mul k (succ c))))))
+                        (<i> int_add (posS c) (negS ((sym (nat_add_succ_r c (add c (mul k (succ c))))) @ i)))))
+              end
+          end
+      end
+  | inr u =>
+      match u with
+      | inl u643 => trans (int_mul_1_l z) (sym (int_add_0_r z))
+      | inr n =>
+          match z with
+          | inl c => <i> negS ((nat_add_succ_r c (add c (mul n (succ c)))) @ i)
+          | inr w =>
+              match w with
+              | inl u649 => <i> int_zero
+              | inr c => <i> posS ((nat_add_succ_r c (add c (mul n (succ c)))) @ i)
+              end
+          end
+      end
+  end
+
+theorem int_mul_pred_l (x z : Int) : int_mul (int_pred x) z = int_add (int_neg z) (int_mul x z) :=
+  trans (sym (int_neg_neg (int_mul (int_pred x) z)))
+    (trans (ap int_neg (trans (sym (int_mul_neg_l (int_pred x) z))
+                         (trans (ap (fun w => int_mul w z) (int_neg_pred x))
+                           (int_mul_succ_l (int_neg x) z))))
+      (trans (int_neg_add z (int_mul (int_neg x) z))
+        (ap (fun w => int_add (int_neg z) w)
+          (trans (ap int_neg (int_mul_neg_l x z)) (int_neg_neg (int_mul x z))))))
+
+theorem int_dist_r_pos (n : Nat) :
+    Pi (y z : Int) -> int_mul (int_add (posS n) y) z = int_add (int_mul (posS n) z) (int_mul y z) :=
+  match n with
+  | zero => fun y z =>
+      trans (ap (fun w => int_mul w z) (int_add_succ_l int_zero y))
+        (trans (int_mul_succ_l y z)
+          (ap (fun w => int_add w (int_mul y z)) (sym (int_mul_1_l z))))
+  | succ k => fun y z =>
+      trans (ap (fun w => int_mul w z) (int_add_succ_l (posS k) y))
+        (trans (int_mul_succ_l (int_add (posS k) y) z)
+          (trans (ap (fun w => int_add z w) (int_dist_r_pos k y z))
+            (trans (int_add_assoc z (int_mul (posS k) z) (int_mul y z))
+              (ap (fun w => int_add w (int_mul y z)) (sym (int_mul_succ_l (posS k) z))))))
+  end
+
+theorem int_dist_r_neg (n : Nat) :
+    Pi (y z : Int) -> int_mul (int_add (negS n) y) z = int_add (int_mul (negS n) z) (int_mul y z) :=
+  match n with
+  | zero => fun y z =>
+      trans (ap (fun w => int_mul w z) (int_add_pred_l int_zero y))
+        (trans (int_mul_pred_l y z)
+          (ap (fun w => int_add w (int_mul y z))
+            (sym (trans (int_mul_neg_l (posS zero) z) (ap int_neg (int_mul_1_l z))))))
+  | succ k => fun y z =>
+      trans (ap (fun w => int_mul w z) (int_add_pred_l (negS k) y))
+        (trans (int_mul_pred_l (int_add (negS k) y) z)
+          (trans (ap (fun w => int_add (int_neg z) w) (int_dist_r_neg k y z))
+            (trans (int_add_assoc (int_neg z) (int_mul (negS k) z) (int_mul y z))
+              (ap (fun w => int_add w (int_mul y z)) (sym (int_mul_pred_l (negS k) z))))))
+  end
+
+theorem int_dist_r (x y z : Int) : int_mul (int_add x y) z = int_add (int_mul x z) (int_mul y z) :=
+  match x with
+  | inl n => int_dist_r_neg n y z
+  | inr u =>
+      match u with
+      | inl u701 => <i> int_mul y z
+      | inr n => int_dist_r_pos n y z
+      end
+  end
+
+theorem int_dist_l (x y z : Int) : int_mul x (int_add y z) = int_add (int_mul x y) (int_mul x z) :=
+  trans (int_mul_comm x (int_add y z))
+    (trans (int_dist_r y z x)
+      (<i> int_add ((int_mul_comm y x) @ i) ((int_mul_comm z x) @ i)))
+
+-- ----------------------------------------------------------------------------
+-- 4. Decidable paths and h-set structure on `Int`
+-- ----------------------------------------------------------------------------
+
+def IntCode (x y : Int) : U 0 :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => NatCode n m
+      | inr v720 => cEmpty 0
+      end
+  | inr u =>
+      match u with
+      | inl u724 =>
+          match y with
+          | inl u726 => cEmpty 0
+          | inr v =>
+              match v with
+              | inl u729 => cUnit 0
+              | inr v730 => cEmpty 0
+              end
+          end
+      | inr n =>
+          match y with
+          | inl u735 => cEmpty 0
+          | inr v =>
+              match v with
+              | inl u738 => cEmpty 0
+              | inr m => NatCode n m
+              end
+          end
+      end
+  end
+
+theorem isPropIntCode (x y : Int) : isProp (IntCode x y) :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => isPropNatCode n m
+      | inr v750 => isPropEmpty
+      end
+  | inr u =>
+      match u with
+      | inl u754 =>
+          match y with
+          | inl u756 => isPropEmpty
+          | inr v =>
+              match v with
+              | inl u759 => isPropUnit
+              | inr v760 => isPropEmpty
+              end
+          end
+      | inr n =>
+          match y with
+          | inl u765 => isPropEmpty
+          | inr v =>
+              match v with
+              | inl u768 => isPropEmpty
+              | inr m => isPropNatCode n m
+              end
+          end
+      end
+  end
+
+def intCodeRefl (x : Int) : IntCode x x :=
+  match x with
+  | inl n => natCodeRefl n
+  | inr u =>
+      match u with
+      | inl u780 => tt
+      | inr n => natCodeRefl n
+      end
+  end
+
+def intEncode (x y : Int) (p : x = y) : IntCode x y :=
+  coe (i. IntCode x (p @ i)) 0 1 (intCodeRefl x)
+
+def intDecode (x y : Int) : IntCode x y -> x = y :=
+  match x with
+  | inl n =>
+      match y with
+      | inl m => fun c => <i> negS ((natDecode n m c) @ i)
+      | inr v793 => fun e => emptyRec _ e
+      end
+  | inr u =>
+      match u with
+      | inl u797 =>
+          match y with
+          | inl u799 => fun e => emptyRec _ e
+          | inr v =>
+              match v with
+              | inl u802 => fun _ => <i> int_zero
+              | inr v803 => fun e => emptyRec _ e
+              end
+          end
+      | inr n =>
+          match y with
+          | inl u808 => fun e => emptyRec _ e
+          | inr v =>
+              match v with
+              | inl u811 => fun e => emptyRec _ e
+              | inr m => fun c => <i> posS ((natDecode n m c) @ i)
+              end
+          end
+      end
+  end
+
+theorem intDecodeRefl (x : Int) : intDecode x x (intCodeRefl x) = (<i> x) :=
+  match x with
+  | inl n => <j> <i> negS (((natDecodeRefl n) @ j) @ i)
+  | inr u =>
+      match u with
+      | inl u823 => <j> <i> int_zero
+      | inr n => <j> <i> posS (((natDecodeRefl n) @ j) @ i)
+      end
+  end
+
+theorem intDecodeEncode (x y : Int) (p : x = y) : intDecode x y (intEncode x y p) = p :=
+  let baseEq : intDecode x x (intEncode x x (<i> x)) = (<i> x) :=
+    trans (ap (intDecode x x) (isPropIntCode x x (intEncode x x (<i> x)) (intCodeRefl x)))
+      (intDecodeRefl x)
+  in
+  coe (i. intDecode x (p @ i) (intEncode x (p @ i) ((conn0 p) @ i)) = ((conn0 p) @ i)) 0 1 baseEq
+
+theorem isSetInt : isSet.{0} Int :=
+  fun x y p q =>
+    trans (sym (intDecodeEncode x y p))
+      (trans (ap (intDecode x y) (isPropIntCode x y (intEncode x y p) (intEncode x y q)))
+        (intDecodeEncode x y q))
+
+def int_dec_paths : DecidablePaths.{0} Int :=
+  fun x y =>
+    match x with
+    | inl n =>
+        match y with
+        | inl m =>
+            match nat_dec_paths n m with
+            | inl p => inl (<i> negS (p @ i))
+            | inr ne => inr (fun p => ne (natDecode n m (intEncode (negS n) (negS m) p)))
+            end
+        | inr v => inr (fun p => intEncode (negS n) (inr v) p)
+        end
+    | inr u =>
+        match u with
+        | inl u0 =>
+            match y with
+            | inl m => inr (fun p => intEncode int_zero (negS m) p)
+            | inr v =>
+                match v with
+                | inl v0 => inl (<i> int_zero)
+                | inr m => inr (fun p => intEncode int_zero (posS m) p)
+                end
+            end
+        | inr n =>
+            match y with
+            | inl m => inr (fun p => intEncode (posS n) (negS m) p)
+            | inr v =>
+                match v with
+                | inl v0 => inr (fun p => intEncode (posS n) int_zero p)
+                | inr m =>
+                    match nat_dec_paths n m with
+                    | inl p => inl (<i> posS (p @ i))
+                    | inr ne => inr (fun p => ne (natDecode n m (intEncode (posS n) (posS m) p)))
+                    end
+                end
+            end
+        end
+    end
+
+-- ----------------------------------------------------------------------------
+-- 5. Small rearrangement lemmas used by Numbers/Int and Numbers/Rationals*
+-- ----------------------------------------------------------------------------
+
+theorem int_add_1_l (x : Int) : int_add (posS zero) x = int_succ x :=
+  match x with
+  | inl n =>
+      match n with
+      | zero => <i> int_zero
+      | succ k => <i> negS k
+      end
+  | inr u =>
+      match u with
+      | inl u0 => <i> posS zero
+      | inr n => <i> posS (succ n)
+      end
+  end
+
+theorem int_add_swap (a b c : Int) : int_add a (int_add b c) = int_add b (int_add a c) :=
+  trans (int_add_assoc a b c)
+    (trans (ap (fun (w : Int) => int_add w c) (int_add_comm a b)) (sym (int_add_assoc b a c)))
+
+theorem int_add_swap4 (a b c d : Int) :
+    int_add (int_add a b) (int_add c d) = int_add (int_add a c) (int_add b d) :=
+  trans (sym (int_add_assoc a b (int_add c d)))
+    (trans (ap (fun (w : Int) => int_add a w) (int_add_swap b c d))
+      (int_add_assoc a c (int_add b d)))
+
+theorem int_mul_swap (a b c : Int) : int_mul a (int_mul b c) = int_mul b (int_mul a c) :=
+  trans (int_mul_assoc a b c)
+    (trans (ap (fun (w : Int) => int_mul w c) (int_mul_comm a b)) (sym (int_mul_assoc b a c)))
+
+theorem int_mul_swap4 (a b c d : Int) :
+    int_mul (int_mul a b) (int_mul c d) = int_mul (int_mul a c) (int_mul b d) :=
+  trans (sym (int_mul_assoc a b (int_mul c d)))
+    (trans (ap (fun (w : Int) => int_mul a w) (int_mul_swap b c d))
+      (int_mul_assoc a c (int_mul b d)))

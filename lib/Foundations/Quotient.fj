@@ -1,0 +1,123 @@
+-- Origin: written for Feijoa in milestone M12.3. The set quotient `Quot` is a type former of the
+-- kernel (`F6a`, milestone M10.2); this module gives the universe-polymorphic interface that
+-- Quince's `Numbers/Rationals*` files take from Coq-HoTT's `Colimits.Quotient` (`Quotient`,
+-- `class_of`, `qglue`, `ishset_quotient`, `Quotient_rec`, `Quotient_rec2`, `Quotient_ind_hprop`,
+-- `Quotient_ind2_hprop`, `Quotient_ind3_hprop`).
+
+module Foundations.Quotient
+
+import Foundations.Prelude
+import Foundations.Equiv
+
+def Quotient.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Quot A (x y. R x y)
+
+theorem ishset_quotient.{u, v} {A : U u} (R : A -> A -> U v) :
+    isSet.{max u v} (Quotient.{u, v} R) :=
+  fun x y p q => <i> <j> quotTrunc x y p q i j
+
+def class_of.{u, v} {A : U u} (R : A -> A -> U v) (a : A) : Quotient.{u, v} R :=
+  quotIn a
+
+def qglue.{u, v} {A : U u} {R : A -> A -> U v} {a b : A} (r : R a b) :
+    Path (Quotient.{u, v} R) (class_of.{u, v} R a) (class_of.{u, v} R b) :=
+  <i> quotEq a b r i
+
+-- Non-dependent recursion into an h-set.
+def Quotient_rec.{u, v, w} {A : U u} (R : A -> A -> U v) (B : U w)
+    (hB : isSet.{w} B)
+    (f : A -> B)
+    (feq : Pi (a b : A) -> R a b -> f a = f b)
+    (q : Quotient.{u, v} R) : B :=
+  quotRec (_. B) (a. f a) feq (fun _ _ _ _ u v hp hq => hB u v hp hq) q
+
+-- Dependent induction into a family of propositions.
+def Quotient_ind_hprop.{u, v, w} {A : U u} (R : A -> A -> U v)
+    (P : Quotient.{u, v} R -> U w)
+    (hP : Pi (x : Quotient.{u, v} R) -> isProp.{w} (P x))
+    (f : Pi (a : A) -> P (class_of.{u, v} R a))
+    (q : Quotient.{u, v} R) : P q :=
+  quotRec (z. P z)
+    (a. f a)
+    (fun a0 a1 rel =>
+      <i> hcom (P (quotEq a0 a1 rel i)) 0 1
+            [i = 0 \/ i = 1 ->
+              k. split
+                [ i = 0 -> f a0
+                | i = 1 -> (hP (quotIn a1) (coe (j. P (quotEq a0 a1 rel j)) 0 1 (f a0)) (f a1)) @ k
+                ]]
+            (coe (j. P (quotEq a0 a1 rel j)) 0 i (f a0)))
+    (fun x y p q0 u v hp hq =>
+      <i> <j>
+        hcom (P (quotTrunc x y p q0 i j)) 0 1
+          [(i = 0 \/ i = 1) \/ (j = 0 \/ j = 1) ->
+            k. split
+              [ i = 0 \/ i = 1 ->
+                  split
+                    [ i = 0 -> (hP (p @ j) (coe (m. P (p @ m)) 0 j u) (hp @ j)) @ k
+                    | i = 1 -> (hP (q0 @ j) (coe (m. P (q0 @ m)) 0 j u) (hq @ j)) @ k
+                    ]
+              | j = 0 \/ j = 1 ->
+                  split
+                    [ j = 0 -> (hP x u u) @ k
+                    | j = 1 -> (hP y (coe (m. P (quotTrunc x y p q0 i m)) 0 1 u) v) @ k
+                    ]
+              ]]
+          (coe (m. P (quotTrunc x y p q0 i m)) 0 j u))
+    q
+
+-- Binary recursion into an h-set; computes definitionally on `(class_of a, class_of b)`.
+def Quotient_rec2.{u, v, w} {A : U u} (R : A -> A -> U v) (B : U w)
+    (hB : isSet.{w} B)
+    (f : A -> A -> B)
+    (feq_l : Pi (a a1 b : A) -> R a a1 -> f a b = f a1 b)
+    (feq_r : Pi (a b b1 : A) -> R b b1 -> f a b = f a b1)
+    (x y : Quotient.{u, v} R) : B :=
+  Quotient_rec.{u, v, max (max u v) w} R (Quotient.{u, v} R -> B)
+    (@isSetPi.{max u v, w} (Quotient.{u, v} R) (fun _ => B) (fun _ => hB))
+    (fun a => Quotient_rec.{u, v, w} R B hB (f a) (feq_r a))
+    (fun a a1 rel =>
+      funext (fun z =>
+        Quotient_ind_hprop.{u, v, w} R
+          (fun w => Quotient_rec.{u, v, w} R B hB (f a) (feq_r a) w =
+                    Quotient_rec.{u, v, w} R B hB (f a1) (feq_r a1) w)
+          (fun w => hB (Quotient_rec.{u, v, w} R B hB (f a) (feq_r a) w)
+                       (Quotient_rec.{u, v, w} R B hB (f a1) (feq_r a1) w))
+          (fun b => feq_l a a1 b rel)
+          z))
+    x y
+
+def Quotient_ind2_hprop.{u, v, w} {A : U u} (R : A -> A -> U v)
+    (P : Quotient.{u, v} R -> Quotient.{u, v} R -> U w)
+    (hP : Pi (x y : Quotient.{u, v} R) -> isProp.{w} (P x y))
+    (f : Pi (a b : A) -> P (class_of.{u, v} R a) (class_of.{u, v} R b))
+    (x y : Quotient.{u, v} R) : P x y :=
+  Quotient_ind_hprop.{u, v, max (max u v) w} R
+    (fun x0 => Pi (y0 : Quotient.{u, v} R) -> P x0 y0)
+    (fun x0 => isPropPi.{max u v, w} (fun y0 => hP x0 y0))
+    (fun a y0 =>
+      Quotient_ind_hprop.{u, v, w} R
+        (fun y1 => P (class_of.{u, v} R a) y1)
+        (fun y1 => hP (class_of.{u, v} R a) y1)
+        (fun b => f a b)
+        y0)
+    x y
+
+def Quotient_ind3_hprop.{u, v, w} {A : U u} (R : A -> A -> U v)
+    (P : Quotient.{u, v} R -> Quotient.{u, v} R -> Quotient.{u, v} R -> U w)
+    (hP : Pi (x y z : Quotient.{u, v} R) -> isProp.{w} (P x y z))
+    (f : Pi (a b c : A) -> P (class_of.{u, v} R a) (class_of.{u, v} R b) (class_of.{u, v} R c))
+    (x y z : Quotient.{u, v} R) : P x y z :=
+  Quotient_ind_hprop.{u, v, max (max u v) w} R
+    (fun x0 => Pi (y0 z0 : Quotient.{u, v} R) -> P x0 y0 z0)
+    (fun x0 =>
+      @isPropPi.{max u v, max (max u v) w} (Quotient.{u, v} R)
+        (fun y0 => Pi (z0 : Quotient.{u, v} R) -> P x0 y0 z0)
+        (fun y0 => @isPropPi.{max u v, w} (Quotient.{u, v} R) (fun z0 => P x0 y0 z0) (fun z0 => hP x0 y0 z0)))
+    (fun a y0 z0 =>
+      Quotient_ind2_hprop.{u, v, w} R
+        (fun y1 z1 => P (class_of.{u, v} R a) y1 z1)
+        (fun y1 z1 => hP (class_of.{u, v} R a) y1 z1)
+        (fun b c => f a b c)
+        y0 z0)
+    x y z

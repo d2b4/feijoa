@@ -1,0 +1,200 @@
+-- Kernel-checked V1 statement snapshot for Foundations.Integers
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.Foundations.Integers
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Integers
+
+def Int_reviewed : U 0 :=
+  Foundations.Integers.Int
+
+def negS_reviewed : Pi (n : Nat) -> El Int :=
+  Foundations.Integers.negS
+
+def int_zero_reviewed : El Int :=
+  Foundations.Integers.int_zero
+
+def posS_reviewed : Pi (n : Nat) -> El Int :=
+  Foundations.Integers.posS
+
+def int_of_nat_reviewed : Pi (n : Nat) -> El Int :=
+  Foundations.Integers.int_of_nat
+
+def int_succ_reviewed : Pi (x : El Int) -> El Int :=
+  Foundations.Integers.int_succ
+
+def int_pred_reviewed : Pi (x : El Int) -> El Int :=
+  Foundations.Integers.int_pred
+
+def int_neg_reviewed : Pi (x : El Int) -> El Int :=
+  Foundations.Integers.int_neg
+
+def int_succ_pred_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) (int_succ (int_pred x)) x :=
+  Foundations.Integers.int_succ_pred
+
+def int_pred_succ_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) (int_pred (int_succ x)) x :=
+  Foundations.Integers.int_pred_succ
+
+def int_neg_neg_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) (int_neg (int_neg x)) x :=
+  Foundations.Integers.int_neg_neg
+
+def int_neg_succ_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) (int_neg (int_succ x)) (int_pred (int_neg x)) :=
+  Foundations.Integers.int_neg_succ
+
+def int_neg_pred_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) (int_neg (int_pred x)) (int_succ (int_neg x)) :=
+  Foundations.Integers.int_neg_pred
+
+def int_nat_succ_reviewed : Pi (n : Nat) -> PathP (_. El Foundations.Integers.Int) (int_succ (int_of_nat n)) (int_of_nat (succ n)) :=
+  Foundations.Integers.int_nat_succ
+
+def pos_sub_reviewed : Pi (a : Nat) -> Pi (_ : Nat) -> El Int :=
+  Foundations.Integers.pos_sub
+
+def int_add_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> El Int :=
+  Foundations.Integers.int_add
+
+def pos_sub_diag_reviewed : Pi (n : Nat) -> PathP (_. El Foundations.Integers.Int) ((pos_sub n) n) int_zero :=
+  Foundations.Integers.pos_sub_diag
+
+def pos_sub_neg_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> PathP (_. El Foundations.Integers.Int) (int_neg ((pos_sub a) b)) ((pos_sub b) a) :=
+  Foundations.Integers.pos_sub_neg
+
+def pos_sub_succ_l_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> PathP (_. El Foundations.Integers.Int) ((pos_sub (succ a)) b) (int_succ ((pos_sub a) b)) :=
+  Foundations.Integers.pos_sub_succ_l
+
+def pos_sub_succ_r_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> PathP (_. El Foundations.Integers.Int) ((pos_sub a) (succ b)) (int_pred ((pos_sub a) b)) :=
+  Foundations.Integers.pos_sub_succ_r
+
+def int_add_0_l_reviewed : Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add int_zero) y) y :=
+  Foundations.Integers.int_add_0_l
+
+def int_add_0_r_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add x) int_zero) x :=
+  Foundations.Integers.int_add_0_r
+
+def int_add_comm_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add x) y) ((int_add y) x) :=
+  Foundations.Integers.int_add_comm
+
+def int_add_neg_r_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add x) (int_neg x)) int_zero :=
+  Foundations.Integers.int_add_neg_r
+
+def int_add_neg_l_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add (int_neg x)) x) int_zero :=
+  Foundations.Integers.int_add_neg_l
+
+def int_neg_add_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) (int_neg ((int_add x) y)) ((int_add (int_neg x)) (int_neg y)) :=
+  Foundations.Integers.int_neg_add
+
+def int_add_succ_l_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add (int_succ x)) y) (int_succ ((int_add x) y)) :=
+  Foundations.Integers.int_add_succ_l
+
+def int_add_pred_l_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add (int_pred x)) y) (int_pred ((int_add x) y)) :=
+  Foundations.Integers.int_add_pred_l
+
+def int_add_assoc_pos_reviewed : Pi (n : Nat) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add (posS n)) ((int_add y) z)) ((int_add ((int_add (posS n)) y)) z) :=
+  Foundations.Integers.int_add_assoc_pos
+
+def int_add_assoc_neg_reviewed : Pi (n : Nat) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add (negS n)) ((int_add y) z)) ((int_add ((int_add (negS n)) y)) z) :=
+  Foundations.Integers.int_add_assoc_neg
+
+def int_add_assoc_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add x) ((int_add y) z)) ((int_add ((int_add x) y)) z) :=
+  Foundations.Integers.int_add_assoc
+
+def int_nat_add_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. El Foundations.Integers.Int) (int_of_nat ((add n) m)) ((int_add (int_of_nat n)) (int_of_nat m)) :=
+  Foundations.Integers.int_nat_add
+
+def int_mul_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> El Int :=
+  Foundations.Integers.int_mul
+
+def int_nat_mul_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. El Foundations.Integers.Int) (int_of_nat ((mul n) m)) ((int_mul (int_of_nat n)) (int_of_nat m)) :=
+  Foundations.Integers.int_nat_mul
+
+def int_mul_0_l_reviewed : Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul int_zero) y) int_zero :=
+  Foundations.Integers.int_mul_0_l
+
+def int_mul_0_r_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul x) int_zero) int_zero :=
+  Foundations.Integers.int_mul_0_r
+
+def int_mul_1_l_reviewed : Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul (posS zero)) y) y :=
+  Foundations.Integers.int_mul_1_l
+
+def nat_mul_succ_comm_reviewed : Pi (n : Nat) -> Pi (m : Nat) -> PathP (_. Nat) ((add m) ((mul n) (succ m))) ((add n) ((mul m) (succ n))) :=
+  Foundations.Integers.nat_mul_succ_comm
+
+def int_mul_comm_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul x) y) ((int_mul y) x) :=
+  Foundations.Integers.int_mul_comm
+
+def int_mul_1_r_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul x) (posS zero)) x :=
+  Foundations.Integers.int_mul_1_r
+
+def int_mul_neg_l_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul (int_neg x)) y) (int_neg ((int_mul x) y)) :=
+  Foundations.Integers.int_mul_neg_l
+
+def int_mul_neg_r_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul x) (int_neg y)) (int_neg ((int_mul x) y)) :=
+  Foundations.Integers.int_mul_neg_r
+
+def nat_mul_succ_assoc_reviewed : Pi (a : Nat) -> Pi (b : Nat) -> Pi (c : Nat) -> PathP (_. Nat) ((add ((add c) ((mul b) (succ c)))) ((mul a) (succ ((add c) ((mul b) (succ c)))))) ((add c) ((mul ((add b) ((mul a) (succ b)))) (succ c))) :=
+  Foundations.Integers.nat_mul_succ_assoc
+
+def int_mul_assoc_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul x) ((int_mul y) z)) ((int_mul ((int_mul x) y)) z) :=
+  Foundations.Integers.int_mul_assoc
+
+def int_mul_succ_l_reviewed : Pi (x : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul (int_succ x)) z) ((int_add z) ((int_mul x) z)) :=
+  Foundations.Integers.int_mul_succ_l
+
+def int_mul_pred_l_reviewed : Pi (x : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul (int_pred x)) z) ((int_add (int_neg z)) ((int_mul x) z)) :=
+  Foundations.Integers.int_mul_pred_l
+
+def int_dist_r_pos_reviewed : Pi (n : Nat) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul ((int_add (posS n)) y)) z) ((int_add ((int_mul (posS n)) z)) ((int_mul y) z)) :=
+  Foundations.Integers.int_dist_r_pos
+
+def int_dist_r_neg_reviewed : Pi (n : Nat) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul ((int_add (negS n)) y)) z) ((int_add ((int_mul (negS n)) z)) ((int_mul y) z)) :=
+  Foundations.Integers.int_dist_r_neg
+
+def int_dist_r_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul ((int_add x) y)) z) ((int_add ((int_mul x) z)) ((int_mul y) z)) :=
+  Foundations.Integers.int_dist_r
+
+def int_dist_l_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (z : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul x) ((int_add y) z)) ((int_add ((int_mul x) y)) ((int_mul x) z)) :=
+  Foundations.Integers.int_dist_l
+
+def IntCode_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> U 0 :=
+  Foundations.Integers.IntCode
+
+def isPropIntCode_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> El (isProp.{0} ((IntCode x) y)) :=
+  Foundations.Integers.isPropIntCode
+
+def intCodeRefl_reviewed : Pi (x : El Int) -> El ((IntCode x) x) :=
+  Foundations.Integers.intCodeRefl
+
+def intEncode_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (p : PathP (_. El Int) x y) -> El ((IntCode x) y) :=
+  Foundations.Integers.intEncode
+
+def intDecode_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (_ : El ((IntCode x) y)) -> PathP (_. El Int) x y :=
+  Foundations.Integers.intDecode
+
+def intDecodeRefl_reviewed : Pi (x : El Int) -> PathP (_. PathP (_. El Foundations.Integers.Int) x x) (((intDecode x) x) (intCodeRefl x)) (<i> x) :=
+  Foundations.Integers.intDecodeRefl
+
+def intDecodeEncode_reviewed : Pi (x : El Int) -> Pi (y : El Int) -> Pi (p : PathP (_. El Int) x y) -> PathP (_. PathP (_. El Foundations.Integers.Int) x y) (((intDecode x) y) (((intEncode x) y) p)) p :=
+  Foundations.Integers.intDecodeEncode
+
+def isSetInt_reviewed : El (isSet.{0} Int) :=
+  Foundations.Integers.isSetInt
+
+def int_dec_paths_reviewed : El (DecidablePaths.{0} Int) :=
+  Foundations.Integers.int_dec_paths
+
+def int_add_1_l_reviewed : Pi (x : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add (posS zero)) x) (int_succ x) :=
+  Foundations.Integers.int_add_1_l
+
+def int_add_swap_reviewed : Pi (a : El Int) -> Pi (b : El Int) -> Pi (c : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add a) ((int_add b) c)) ((int_add b) ((int_add a) c)) :=
+  Foundations.Integers.int_add_swap
+
+def int_add_swap4_reviewed : Pi (a : El Int) -> Pi (b : El Int) -> Pi (c : El Int) -> Pi (d : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_add ((int_add a) b)) ((int_add c) d)) ((int_add ((int_add a) c)) ((int_add b) d)) :=
+  Foundations.Integers.int_add_swap4
+
+def int_mul_swap_reviewed : Pi (a : El Int) -> Pi (b : El Int) -> Pi (c : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul a) ((int_mul b) c)) ((int_mul b) ((int_mul a) c)) :=
+  Foundations.Integers.int_mul_swap
+
+def int_mul_swap4_reviewed : Pi (a : El Int) -> Pi (b : El Int) -> Pi (c : El Int) -> Pi (d : El Int) -> PathP (_. El Foundations.Integers.Int) ((int_mul ((int_mul a) b)) ((int_mul c) d)) ((int_mul ((int_mul a) c)) ((int_mul b) d)) :=
+  Foundations.Integers.int_mul_swap4
