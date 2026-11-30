@@ -43,3 +43,4 @@ import Foundations.Quotient
 import Foundations.Integers
 import Numbers.Int
 import Numbers.IntOrder
+import Numbers.IntSign
