@@ -1,0 +1,189 @@
+-- Ported from Quince: theories/OrderTheory/DirectedSets.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.Core.DirectedSets, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Directed families (`is_directed`), bundled directed sets (`DirectedSet`), precomposition
+-- with monotone maps, constant directed sets, natural-number chains (`nat_directed_set`), and
+-- products of directed sets (`prod_directed_set`).
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa), `merely` is `Trunc`, typeclass arguments (`PreOrder`, `is_mere_relation`) are explicit.
+
+module OrderTheory.DirectedSets
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Naturals
+import Foundations.Relations
+
+-- ============================================================================
+-- 1. Directed families
+-- ============================================================================
+
+def is_directed.{u, v, w} {X : U u} (R : X -> X -> U v)
+    {I : U w} (D : I -> X) : HProp.{max v w} :=
+  (Trunc I * (Pi (i j : I) -> Trunc (Sigma (k : I) * (R (D i) (D k) * R (D j) (D k)))),
+   fun p q =>
+     <i> ((isPropTrunc.{w} (fst p) (fst q)) @ i,
+          fun a b => (isPropTrunc.{max v w} ((snd p) a b) ((snd q) a b)) @ i))
+
+-- ============================================================================
+-- 2. Bundled directed sets
+-- ============================================================================
+
+structure DirectedSet.{u, v, w} {X : U u} (R : X -> X -> U v) : U (max u (max v (succ w))) where
+  ds_index : U w;
+  ds_map : ds_index -> X;
+  ds_is_directed : fst (is_directed.{u, v, w} R ds_map)
+end
+
+section DirectedSetAccessors
+  universe u v w
+  variable {X : U u} {R : X -> X -> U v}
+
+  def ds_inhabited (D : DirectedSet.{u, v, w} R) : Trunc D.ds_index :=
+    fst D.ds_is_directed
+
+  def ds_upper (D : DirectedSet.{u, v, w} R) (i j : D.ds_index) :
+      Trunc (Sigma (k : D.ds_index) * (R (D.ds_map i) (D.ds_map k) * R (D.ds_map j) (D.ds_map k))) :=
+    snd D.ds_is_directed i j
+
+  def issig_directed_set :
+      Equiv.{max u (max v (succ w)), max u (max v (succ w))}
+        (Sigma (I : U w) * Sigma (D : I -> X) * fst (is_directed.{u, v, w} R D))
+        (DirectedSet.{u, v, w} R) :=
+    idEquiv.{max u (max v (succ w))} (DirectedSet.{u, v, w} R)
+
+  theorem ds_map_build (I : U w) (D : I -> X) (HD : fst (is_directed.{u, v, w} R D)) (i : I) :
+      (@DirectedSet_mk.{u, v, w} X R I D HD).ds_map i = D i :=
+    <i> D i
+end DirectedSetAccessors
+
+-- ============================================================================
+-- 3. Precomposition with a monotone map
+-- ============================================================================
+
+def is_directed_comp.{u1, v1, u2, v2, w} {X : U u1} {Y : U u2}
+    {RX : X -> X -> U v1} {RY : Y -> Y -> U v2}
+    (f : X -> Y)
+    (Hf : Pi (x y : X) -> RX x y -> RY (f x) (f y))
+    {I : U w} {D : I -> X} (HD : fst (is_directed.{u1, v1, w} RX D)) :
+    fst (is_directed.{u2, v2, w} RY (fun i => f (D i))) :=
+  (fst HD,
+   fun i j =>
+     truncRecProp.{max v1 w, max v2 w} isPropTrunc.{max v2 w}
+       (fun (w0 : Sigma (k : I) * (RX (D i) (D k) * RX (D j) (D k))) =>
+         inTrunc (fst w0, (Hf (D i) (D (fst w0)) (fst (snd w0)), Hf (D j) (D (fst w0)) (snd (snd w0)))))
+       (snd HD i j))
+
+-- ============================================================================
+-- 4. Constant directed sets
+-- ============================================================================
+
+def is_directed_const.{u, v} {X : U u} {R : X -> X -> U v}
+    (pre : PreOrder.{u, v} R) (x : X) :
+    fst (is_directed.{u, v, 0} R (fun (_ : Unit) => x)) :=
+  (inTrunc tt,
+   fun _ _ => inTrunc (tt, (pre.PreOrder_Reflexive x, pre.PreOrder_Reflexive x)))
+
+-- ============================================================================
+-- 5. Chains indexed by the natural numbers
+-- ============================================================================
+
+section NatChain
+  universe u v
+  variable {X : U u} {R : X -> X -> U v} (pre : PreOrder.{u, v} R)
+    (D : Nat -> X) (HD : Pi (n : Nat) -> R (D n) (D (succ n)))
+  include pre D HD
+
+  theorem nat_chain_le_add (n m : Nat) : R (D n) (D (add n m)) :=
+    match m return (k. R (D n) (D (add n k))) with
+    | zero => transport.{u, v} (fun x => R (D n) (D x)) (sym.{0} (nat_add_zero_r n)) (pre.PreOrder_Reflexive (D n))
+    | succ k =>
+        transport.{u, v} (fun x => R (D n) (D x)) (sym.{0} (nat_add_succ_r n k))
+          (pre.PreOrder_Transitive (D n) (D (add n k)) (D (succ (add n k)))
+            (nat_chain_le_add.{u, v} pre D HD n k)
+            (HD (add n k)))
+    end
+
+  theorem is_directed_nat_chain : fst (is_directed.{u, v, 0} R D) :=
+    (inTrunc 0,
+     fun i j =>
+       inTrunc (add i j,
+         (nat_chain_le_add.{u, v} pre D HD i j,
+          transport.{0, v} (fun x => R (D j) (D x)) (nat_add_comm j i)
+            (nat_chain_le_add.{u, v} pre D HD j i))))
+
+  def nat_directed_set : DirectedSet.{u, v, 0} R :=
+    @DirectedSet_mk.{u, v, 0} X R Nat D (is_directed_nat_chain.{u, v} pre D HD)
+end NatChain
+
+-- ============================================================================
+-- 6. The product order and products of directed sets
+-- ============================================================================
+
+def prod_rel.{u1, v1, u2, v2} {X : U u1} {Y : U u2}
+    (RX : X -> X -> U v1) (RY : Y -> Y -> U v2) (a b : X * Y) : U (max v1 v2) :=
+  RX (fst a) (fst b) * RY (snd a) (snd b)
+
+section ProdRel
+  universe u1 v1 u2 v2
+  variable {X : U u1} {Y : U u2} {RX : X -> X -> U v1} {RY : Y -> Y -> U v2}
+
+  def preorder_prod_rel (preX : PreOrder.{u1, v1} RX) (preY : PreOrder.{u2, v2} RY) :
+      PreOrder.{max u1 u2, max v1 v2} (prod_rel.{u1, v1, u2, v2} RX RY) :=
+    @PreOrder_mk.{max u1 u2, max v1 v2} (X * Y) (prod_rel.{u1, v1, u2, v2} RX RY)
+      (fun a => (preX.PreOrder_Reflexive (fst a), preY.PreOrder_Reflexive (snd a)))
+      (fun a b c p q =>
+        (preX.PreOrder_Transitive (fst a) (fst b) (fst c) (fst p) (fst q),
+         preY.PreOrder_Transitive (snd a) (snd b) (snd c) (snd p) (snd q)))
+
+  theorem ishprop_prod_rel
+      (mereX : is_mere_relation.{u1, v1} RX) (mereY : is_mere_relation.{u2, v2} RY)
+      (a b : X * Y) : isProp.{max v1 v2} (prod_rel.{u1, v1, u2, v2} RX RY a b) :=
+    isPropProd.{v1, v2} (mereX (fst a) (fst b)) (mereY (snd a) (snd b))
+end ProdRel
+
+section ProdDirected
+  universe u1 v1 w1 u2 v2 w2
+  variable {X : U u1} {Y : U u2} {RX : X -> X -> U v1} {RY : Y -> Y -> U v2}
+    (D1 : DirectedSet.{u1, v1, w1} RX) (D2 : DirectedSet.{u2, v2, w2} RY)
+  include D1 D2
+
+  theorem is_directed_prod :
+      fst (is_directed.{max u1 u2, max v1 v2, max w1 w2}
+        (prod_rel.{u1, v1, u2, v2} RX RY)
+        (fun (ij : D1.ds_index * D2.ds_index) => (D1.ds_map (fst ij), D2.ds_map (snd ij)))) :=
+    (@truncRecProp.{w1, max w1 w2} D1.ds_index (Trunc (D1.ds_index * D2.ds_index)) isPropTrunc.{max w1 w2}
+       (fun i =>
+         @truncRecProp.{w2, max w1 w2} D2.ds_index (Trunc (D1.ds_index * D2.ds_index)) isPropTrunc.{max w1 w2}
+           (fun j => inTrunc (i, j))
+           (ds_inhabited.{u2, v2, w2} D2))
+       (ds_inhabited.{u1, v1, w1} D1),
+     fun ij1 ij2 =>
+       let goalTy : U (max (max v1 v2) (max w1 w2)) :=
+         Trunc (Sigma (kl : D1.ds_index * D2.ds_index) *
+           (prod_rel.{u1, v1, u2, v2} RX RY (D1.ds_map (fst ij1), D2.ds_map (snd ij1)) (D1.ds_map (fst kl), D2.ds_map (snd kl)) *
+            prod_rel.{u1, v1, u2, v2} RX RY (D1.ds_map (fst ij2), D2.ds_map (snd ij2)) (D1.ds_map (fst kl), D2.ds_map (snd kl))))
+       in
+       @truncRecProp.{max v1 w1, max (max v1 v2) (max w1 w2)}
+         (Sigma (k : D1.ds_index) * (RX (D1.ds_map (fst ij1)) (D1.ds_map k) * RX (D1.ds_map (fst ij2)) (D1.ds_map k)))
+         goalTy
+         isPropTrunc.{max (max v1 v2) (max w1 w2)}
+         (fun wX =>
+           @truncRecProp.{max v2 w2, max (max v1 v2) (max w1 w2)}
+             (Sigma (l : D2.ds_index) * (RY (D2.ds_map (snd ij1)) (D2.ds_map l) * RY (D2.ds_map (snd ij2)) (D2.ds_map l)))
+             goalTy
+             isPropTrunc.{max (max v1 v2) (max w1 w2)}
+             (fun wY =>
+               inTrunc ((fst wX, fst wY), ((fst (snd wX), fst (snd wY)), (snd (snd wX), snd (snd wY)))))
+             (ds_upper.{u2, v2, w2} D2 (snd ij1) (snd ij2)))
+         (ds_upper.{u1, v1, w1} D1 (fst ij1) (fst ij2)))
+
+  def prod_directed_set :
+      DirectedSet.{max u1 u2, max v1 v2, max w1 w2} (prod_rel.{u1, v1, u2, v2} RX RY) :=
+    @DirectedSet_mk.{max u1 u2, max v1 v2, max w1 w2} (X * Y) (prod_rel.{u1, v1, u2, v2} RX RY)
+      (D1.ds_index * D2.ds_index)
+      (fun (ij : D1.ds_index * D2.ds_index) => (D1.ds_map (fst ij), D2.ds_map (snd ij)))
+      (is_directed_prod.{u1, v1, w1, u2, v2, w2} D1 D2)
+end ProdDirected
