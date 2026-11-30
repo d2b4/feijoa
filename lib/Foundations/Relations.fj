@@ -5,6 +5,12 @@
 
 module Foundations.Relations
 
+import Foundations.Prelude
+import Foundations.Equiv
+
+def Relation.{u, v} (A : U u) : U (max u (succ v)) :=
+  A -> A -> U v
+
 def Reflexive.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
   Pi (x : A) -> R x x
 
@@ -14,5 +20,24 @@ def Symmetric.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
 def Transitive.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
   Pi (x y z : A) -> R x y -> R y z -> R x z
 
+def Irreflexive.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Pi (x : A) -> R x x -> Empty
+
+def Asymmetric.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Pi (x y : A) -> R x y -> R y x -> Empty
+
 def AntiSymmetric.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
   Pi (x y : A) -> R x y -> R y x -> x = y
+
+def is_mere_relation.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) :=
+  Pi (x y : A) -> isProp.{v} (R x y)
+
+-- Coq-HoTT's kernel `PreOrder R`, as an `M10.3` named structure.
+structure PreOrder.{u, v} {A : U u} (R : A -> A -> U v) : U (max u v) where
+  PreOrder_Reflexive : Reflexive.{u, v} R;
+  PreOrder_Transitive : Transitive.{u, v} R
+end
+
+-- Carrier of a subset `A : X -> HProp.{v}` (Quince `Hierarchy/Subsets.v`).
+def subset_carrier.{u, v} {X : U u} (A : X -> HProp.{v}) : U (max u v) :=
+  Sigma (x : X) * fst (A x)
