@@ -1,0 +1,123 @@
+-- Ported from Quince: theories/OrderTheory/DCPOs.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.Core.Basics, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Directed-complete partial orders (`DCPO`), pointed DCPOs (`PointedDCPO`), underlying partial
+-- orders and h-set carriers, least upper bound accessors (`le_dcpo_lub`, `dcpo_lub_le`), and
+-- cofinality lemmas (`dcpo_lub_le_cofinal`, `dcpo_lub_eq_cofinal`).
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa), and `DCPO`/`PointedDCPO` are `M10.3` named structures polymorphic in carrier (`u`),
+-- order (`v`), and directed-set index (`w`) universes.
+
+module OrderTheory.DCPOs
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Hierarchy.Orders
+import OrderTheory.LeastUpperBounds
+import OrderTheory.DirectedSets
+import OrderTheory.PartialOrder
+
+-- ============================================================================
+-- 3. Directed completeness
+-- ============================================================================
+
+def is_dcpo.{u, v, w} {X : U u} (R : X -> X -> U v) : U (max u (max v (succ w))) :=
+  Pi (I : U w) (D : I -> X) -> fst (is_directed.{u, v, w} R D) -> Lub.{u, v, w} R D
+
+-- ============================================================================
+-- 4. Bundled DCPO type
+-- ============================================================================
+
+structure DCPO.{u, v, w} : U (succ (max u (max v w))) where
+  dcpo_carrier : U u;
+  dcpo_rel : dcpo_carrier -> dcpo_carrier -> U v;
+  dcpo_is_partial_order : IsPartialOrder.{u, v} dcpo_rel;
+  dcpo_completeness : is_dcpo.{u, v, w} dcpo_rel
+end
+
+def dcpo_preorder.{u, v, w} (X : DCPO.{u, v, w}) : PreOrder.{u, v} X.dcpo_rel :=
+  preorder_le.{u, v} (IsPartialOrder_toIsPreOrder.{u, v} X.dcpo_is_partial_order)
+
+theorem dcpo_mere_rel.{u, v, w} (X : DCPO.{u, v, w}) (x y : X.dcpo_carrier) :
+    isProp.{v} (X.dcpo_rel x y) :=
+  X.dcpo_is_partial_order.preorder_mere x y
+
+theorem dcpo_antisymm.{u, v, w} (X : DCPO.{u, v, w}) (x y : X.dcpo_carrier) :
+    X.dcpo_rel x y -> X.dcpo_rel y x -> x = y :=
+  X.dcpo_is_partial_order.partial_order_antisymmetric x y
+
+def make_dcpo.{u, v, w} (X : U u) (R : X -> X -> U v)
+    (pre : PreOrder.{u, v} R)
+    (anti : Pi (x y : X) -> R x y -> R y x -> x = y)
+    (mere : Pi (x y : X) -> isProp.{v} (R x y))
+    (compl : is_dcpo.{u, v, w} R) : DCPO.{u, v, w} :=
+  DCPO_mk.{u, v, w} X R (ispartialorder_of_laws.{u, v} R pre mere anti) compl
+
+def dcpo_lub.{u, v, w} {X : DCPO.{u, v, w}} (D : DirectedSet.{u, v, w} X.dcpo_rel) :
+    X.dcpo_carrier :=
+  (X.dcpo_completeness D.ds_index D.ds_map D.ds_is_directed).lub_element
+
+def dcpo_lub_is_least_ub.{u, v, w} {X : DCPO.{u, v, w}} (D : DirectedSet.{u, v, w} X.dcpo_rel) :
+    is_least_upperbound.{u, v, w} X.dcpo_rel D.ds_map (dcpo_lub.{u, v, w} D) :=
+  (X.dcpo_completeness D.ds_index D.ds_map D.ds_is_directed).lub_property
+
+-- ============================================================================
+-- 5. Pointed DCPOs
+-- ============================================================================
+
+structure PointedDCPO.{u, v, w} : U (succ (max u (max v w))) where
+  pdcpo_dcpo : DCPO.{u, v, w};
+  pdcpo_bottom : pdcpo_dcpo.dcpo_carrier;
+  pdcpo_is_bottom : Pi (x : pdcpo_dcpo.dcpo_carrier) -> pdcpo_dcpo.dcpo_rel pdcpo_bottom x
+end
+
+-- ============================================================================
+-- 6. Carrier is a set; underlying PartialOrder; lub accessors & cofinality
+-- ============================================================================
+
+theorem ishset_dcpo.{u, v, w} (X : DCPO.{u, v, w}) : isSet.{u} X.dcpo_carrier :=
+  ishset_ispartialorder.{u, v} X.dcpo_is_partial_order
+
+def dcpo_partial_order.{u, v, w} (X : DCPO.{u, v, w}) : PartialOrder.{u, v} X.dcpo_carrier :=
+  @PartialOrder_mk.{u, v} X.dcpo_carrier X.dcpo_rel X.dcpo_is_partial_order
+
+theorem dcpo_partial_order_rel.{u, v, w} (X : DCPO.{u, v, w}) (x y : X.dcpo_carrier) :
+    (dcpo_partial_order.{u, v, w} X).po_rel x y = X.dcpo_rel x y :=
+  <i> X.dcpo_rel x y
+
+section LubAccessors
+  universe u v w
+  variable {X : DCPO.{u, v, w}}
+
+  def le_dcpo_lub (D : DirectedSet.{u, v, w} X.dcpo_rel) (i : D.ds_index) :
+      X.dcpo_rel (D.ds_map i) (dcpo_lub.{u, v, w} D) :=
+    lub_is_ub.{u, v, w} X.dcpo_rel D.ds_map (dcpo_lub_is_least_ub.{u, v, w} D) i
+
+  def dcpo_lub_le (D : DirectedSet.{u, v, w} X.dcpo_rel) {y : X.dcpo_carrier}
+      (Hy : Pi (i : D.ds_index) -> X.dcpo_rel (D.ds_map i) y) :
+      X.dcpo_rel (dcpo_lub.{u, v, w} D) y :=
+    lub_is_least.{u, v, w} X.dcpo_rel D.ds_map (dcpo_lub_is_least_ub.{u, v, w} D) Hy
+
+  def eq_to_le_dcpo {x y : X.dcpo_carrier} (p : x = y) : X.dcpo_rel x y :=
+    transport.{u, v} (fun z => X.dcpo_rel x z) p (X.dcpo_is_partial_order.preorder_reflexive x)
+
+  def dcpo_lub_le_cofinal {D D1 : DirectedSet.{u, v, w} X.dcpo_rel}
+      (c : Pi (i : D.ds_index) -> Sigma (j : D1.ds_index) * X.dcpo_rel (D.ds_map i) (D1.ds_map j)) :
+      X.dcpo_rel (dcpo_lub.{u, v, w} D) (dcpo_lub.{u, v, w} D1) :=
+    dcpo_lub_le.{u, v, w} D
+      (fun i =>
+        X.dcpo_is_partial_order.preorder_transitive
+          (D.ds_map i) (D1.ds_map (fst (c i))) (dcpo_lub.{u, v, w} D1)
+          (snd (c i))
+          (le_dcpo_lub.{u, v, w} D1 (fst (c i))))
+
+  def dcpo_lub_eq_cofinal {D D1 : DirectedSet.{u, v, w} X.dcpo_rel}
+      (c : Pi (i : D.ds_index) -> Sigma (j : D1.ds_index) * X.dcpo_rel (D.ds_map i) (D1.ds_map j))
+      (c1 : Pi (j : D1.ds_index) -> Sigma (i : D.ds_index) * X.dcpo_rel (D1.ds_map j) (D.ds_map i)) :
+      dcpo_lub.{u, v, w} D = dcpo_lub.{u, v, w} D1 :=
+    dcpo_antisymm.{u, v, w} X (dcpo_lub.{u, v, w} D) (dcpo_lub.{u, v, w} D1)
+      (dcpo_lub_le_cofinal.{u, v, w} c)
+      (dcpo_lub_le_cofinal.{u, v, w} c1)
+end LubAccessors

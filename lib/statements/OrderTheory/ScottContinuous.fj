@@ -1,0 +1,72 @@
+-- Kernel-checked V1 statement snapshot for OrderTheory.ScottContinuous
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.OrderTheory.ScottContinuous
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Orders
+import OrderTheory.LeastUpperBounds
+import OrderTheory.DirectedSets
+import OrderTheory.PartialOrder
+import OrderTheory.MonotoneMaps
+import OrderTheory.DCPOs
+import OrderTheory.ScottContinuous
+
+def is_monotone_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> U (max u1 (max v1 v2)) :=
+  OrderTheory.ScottContinuous.is_monotone.{u1, v1, u2, v2, w}
+
+def is_monotone_unfold_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> PathP (_. U (max u1 (max v1 v2))) (((is_monotone.{u1, v1, u2, v2, w} X) Y) f) (cPi (x : OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X) -> cPi (y : OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X) -> cPi (_ : ((OrderTheory.DCPOs.DCPO_dcpo_rel.{u1, v1, w} X) x) y) -> ((OrderTheory.DCPOs.DCPO_dcpo_rel.{u2, v2, w} Y) (f x)) (f y)) :=
+  OrderTheory.ScottContinuous.is_monotone_unfold.{u1, v1, u2, v2, w}
+
+def ishprop_is_monotone_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> El (isProp.{max u1 (max v1 v2)} (((is_monotone.{u1, v1, u2, v2, w} X) Y) f)) :=
+  OrderTheory.ScottContinuous.ishprop_is_monotone.{u1, v1, u2, v2, w}
+
+def is_scott_continuous_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> U (max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))) :=
+  OrderTheory.ScottContinuous.is_scott_continuous.{u1, v1, u2, v2, w}
+
+def ishprop_is_scott_continuous_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> El (isProp.{max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))} (((is_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) :=
+  OrderTheory.ScottContinuous.ishprop_is_scott_continuous.{u1, v1, u2, v2, w}
+
+def is_scott_continuous_monotone_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> Pi (Hf : El (((is_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) -> El (((is_monotone.{u1, v1, u2, v2, w} X) Y) f) :=
+  OrderTheory.ScottContinuous.is_scott_continuous_monotone.{u1, v1, u2, v2, w}
+
+def is_scott_continuous_lub_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> Pi (Hf : El (((is_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> Pi (HD : El (fst ((((is_directed.{u1, v1, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u1, v1, w} X)) I) D))) -> Pi (x : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> Pi (Hx : El (((((is_least_upperbound.{u1, v1, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u1, v1, w} X)) I) D) x)) -> El (((((is_least_upperbound.{u2, v2, w} (fst Y)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u2, v2, w} Y)) I) (fun (i : El I) => f (D i))) (f x)) :=
+  OrderTheory.ScottContinuous.is_scott_continuous_lub.{u1, v1, u2, v2, w}
+
+def directed_set_image_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> Pi (Hf : El (((is_monotone.{u1, v1, u2, v2, w} X) Y) f)) -> Pi (D : El ((DirectedSet.{u1, v1, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u1, v1, w} X))) -> El ((DirectedSet.{u2, v2, w} (fst Y)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u2, v2, w} Y)) :=
+  OrderTheory.ScottContinuous.directed_set_image.{u1, v1, u2, v2, w}
+
+def is_scott_continuous_chosen_lub_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> Pi (Hf1 : El (((is_monotone.{u1, v1, u2, v2, w} X) Y) f)) -> Pi (Hf2 : Pi (D : El ((DirectedSet.{u1, v1, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u1, v1, w} X))) -> PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) (f ((dcpo_lub.{u1, v1, w} X) D)) ((dcpo_lub.{u2, v2, w} Y) (((((directed_set_image.{u1, v1, u2, v2, w} X) Y) f) Hf1) D))) -> El (((is_scott_continuous.{u1, v1, u2, v2, w} X) Y) f) :=
+  OrderTheory.ScottContinuous.is_scott_continuous_chosen_lub.{u1, v1, u2, v2, w}
+
+def is_scott_continuous_on_lub_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> Pi (Hf : El (((is_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) -> Pi (D : El ((DirectedSet.{u1, v1, w} (fst X)) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u1, v1, w} X))) -> PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) (f ((dcpo_lub.{u1, v1, w} X) D)) ((dcpo_lub.{u2, v2, w} Y) (((((directed_set_image.{u1, v1, u2, v2, w} X) Y) f) ((((is_scott_continuous_monotone.{u1, v1, u2, v2, w} X) Y) f) Hf)) D)) :=
+  OrderTheory.ScottContinuous.is_scott_continuous_on_lub.{u1, v1, u2, v2, w}
+
+def is_strict_scott_continuous_reviewed.{u1, v1, u2, v2, w} : Pi (X : El PointedDCPO.{u1, v1, w}) -> Pi (Y : El PointedDCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u1, v1, w} X))) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u2, v2, w} Y))) -> U (max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))) :=
+  OrderTheory.ScottContinuous.is_strict_scott_continuous.{u1, v1, u2, v2, w}
+
+def is_strict_scott_continuous_on_bot_reviewed.{u1, v1, u2, v2, w} : Pi (X : El PointedDCPO.{u1, v1, w}) -> Pi (Y : El PointedDCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u1, v1, w} X))) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u2, v2, w} Y))) -> Pi (Hf : El (((is_strict_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) -> PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u2, v2, w} Y))) (f (OrderTheory.DCPOs.PointedDCPO_pdcpo_bottom.{u1, v1, w} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_bottom.{u2, v2, w} Y) :=
+  OrderTheory.ScottContinuous.is_strict_scott_continuous_on_bot.{u1, v1, u2, v2, w}
+
+def ishprop_is_strict_scott_continuous_reviewed.{u1, v1, u2, v2, w} : Pi (X : El PointedDCPO.{u1, v1, w}) -> Pi (Y : El PointedDCPO.{u2, v2, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u1, v1, w} X))) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u2, v2, w} Y))) -> El (isProp.{max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))} (((is_strict_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) :=
+  OrderTheory.ScottContinuous.ishprop_is_strict_scott_continuous.{u1, v1, u2, v2, w}
+
+def id_is_scott_continuous_reviewed.{u, v, w} : Pi (X : El DCPO.{u, v, w}) -> El (((is_scott_continuous.{u, v, u, v, w} X) X) (fun (x : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} X)) => x)) :=
+  OrderTheory.ScottContinuous.id_is_scott_continuous.{u, v, w}
+
+def comp_is_scott_continuous_reviewed.{u1, v1, u2, v2, u3, v3, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (Z : El DCPO.{u3, v3, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> Pi (g : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u3, v3, w} Z)) -> Pi (Hf : El (((is_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) -> Pi (Hg : El (((is_scott_continuous.{u2, v2, u3, v3, w} Y) Z) g)) -> El (((is_scott_continuous.{u1, v1, u3, v3, w} X) Z) (fun (x : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) => g (f x))) :=
+  OrderTheory.ScottContinuous.comp_is_scott_continuous.{u1, v1, u2, v2, u3, v3, w}
+
+def const_is_scott_continuous_reviewed.{u1, v1, u2, v2, w} : Pi (X : El DCPO.{u1, v1, w}) -> Pi (Y : El DCPO.{u2, v2, w}) -> Pi (y : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} Y)) -> El (((is_scott_continuous.{u1, v1, u2, v2, w} X) Y) (fun (_w3 : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} X)) => y)) :=
+  OrderTheory.ScottContinuous.const_is_scott_continuous.{u1, v1, u2, v2, w}
+
+def id_is_strict_scott_continuous_reviewed.{u, v, w} : Pi (X : El PointedDCPO.{u, v, w}) -> El (((is_strict_scott_continuous.{u, v, u, v, w} X) X) (fun (x : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, w} X))) => x)) :=
+  OrderTheory.ScottContinuous.id_is_strict_scott_continuous.{u, v, w}
+
+def comp_is_strict_scott_continuous_reviewed.{u1, v1, u2, v2, u3, v3, w} : Pi (X : El PointedDCPO.{u1, v1, w}) -> Pi (Y : El PointedDCPO.{u2, v2, w}) -> Pi (Z : El PointedDCPO.{u3, v3, w}) -> Pi (f : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u1, v1, w} X))) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u2, v2, w} Y))) -> Pi (g : Pi (_ : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u2, v2, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u2, v2, w} Y))) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u3, v3, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u3, v3, w} Z))) -> Pi (Hf : El (((is_strict_scott_continuous.{u1, v1, u2, v2, w} X) Y) f)) -> Pi (Hg : El (((is_strict_scott_continuous.{u2, v2, u3, v3, w} Y) Z) g)) -> El (((is_strict_scott_continuous.{u1, v1, u3, v3, w} X) Z) (fun (x : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u1, v1, w} X))) => g (f x))) :=
+  OrderTheory.ScottContinuous.comp_is_strict_scott_continuous.{u1, v1, u2, v2, u3, v3, w}
+
+def const_is_strict_scott_continuous_reviewed.{u1, v1, u2, v2, w} : Pi (X : El PointedDCPO.{u1, v1, w}) -> Pi (Y : El PointedDCPO.{u2, v2, w}) -> El (((is_strict_scott_continuous.{u1, v1, u2, v2, w} X) Y) (fun (_w2 : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u1, v1, w} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u1, v1, w} X))) => OrderTheory.DCPOs.PointedDCPO_pdcpo_bottom.{u2, v2, w} Y)) :=
+  OrderTheory.ScottContinuous.const_is_strict_scott_continuous.{u1, v1, u2, v2, w}

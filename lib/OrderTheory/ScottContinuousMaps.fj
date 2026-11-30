@@ -1,0 +1,173 @@
+-- Ported from Quince: theories/OrderTheory/ScottContinuousMaps.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.Core.ScottContinuous (sections 5-7), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Bundled Scott-continuous and strict Scott-continuous maps (`ScottContinuousMap`,
+-- `StrictScottContinuousMap`), accessors, extensionality, chosen-lub builders, action on lubs,
+-- and identity, composition, and constant maps.
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa).
+
+module OrderTheory.ScottContinuousMaps
+
+import Foundations.Prelude
+import Foundations.Equiv
+import OrderTheory.DirectedSets
+import OrderTheory.DCPOs
+import OrderTheory.ScottContinuous
+
+-- ============================================================================
+-- 1. Bundled maps
+-- ============================================================================
+
+structure ScottContinuousMap.{u1, v1, u2, v2, w}
+    (X : DCPO.{u1, v1, w}) (Y : DCPO.{u2, v2, w}) :
+    U (max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))) where
+  scm_map : X.dcpo_carrier -> Y.dcpo_carrier;
+  scm_is_scott_continuous : @is_scott_continuous.{u1, v1, u2, v2, w} X Y scm_map
+end
+
+structure StrictScottContinuousMap.{u1, v1, u2, v2, w}
+    (X : PointedDCPO.{u1, v1, w}) (Y : PointedDCPO.{u2, v2, w}) :
+    U (max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))) where
+  sscm_map : X.pdcpo_dcpo.dcpo_carrier -> Y.pdcpo_dcpo.dcpo_carrier;
+  sscm_is_strict_scott_continuous : @is_strict_scott_continuous.{u1, v1, u2, v2, w} X Y sscm_map
+end
+
+def sscm_to_scm.{u1, v1, u2, v2, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}}
+    (f : StrictScottContinuousMap.{u1, v1, u2, v2, w} X Y) :
+    ScottContinuousMap.{u1, v1, u2, v2, w} X.pdcpo_dcpo Y.pdcpo_dcpo :=
+  @ScottContinuousMap_mk.{u1, v1, u2, v2, w} X.pdcpo_dcpo Y.pdcpo_dcpo
+    f.sscm_map (fst f.sscm_is_strict_scott_continuous)
+
+-- ============================================================================
+-- 2. Accessors and extensionality
+-- ============================================================================
+
+def scm_monotone.{u1, v1, u2, v2, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : ScottContinuousMap.{u1, v1, u2, v2, w} X Y)
+    {x y : X.dcpo_carrier} (p : X.dcpo_rel x y) :
+    Y.dcpo_rel (f.scm_map x) (f.scm_map y) :=
+  is_scott_continuous_monotone.{u1, v1, u2, v2, w} f.scm_is_scott_continuous x y p
+
+def scm_image.{u1, v1, u2, v2, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : ScottContinuousMap.{u1, v1, u2, v2, w} X Y)
+    (D : DirectedSet.{u1, v1, w} X.dcpo_rel) :
+    DirectedSet.{u2, v2, w} Y.dcpo_rel :=
+  directed_set_image.{u1, v1, u2, v2, w}
+    (is_scott_continuous_monotone.{u1, v1, u2, v2, w} f.scm_is_scott_continuous) D
+
+def sscm_on_bot.{u1, v1, u2, v2, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}}
+    (f : StrictScottContinuousMap.{u1, v1, u2, v2, w} X Y) :
+    f.sscm_map X.pdcpo_bottom = Y.pdcpo_bottom :=
+  snd f.sscm_is_strict_scott_continuous
+
+theorem path_scm.{u1, v1, u2, v2, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    {f g : ScottContinuousMap.{u1, v1, u2, v2, w} X Y}
+    (p : Pi (x : X.dcpo_carrier) -> f.scm_map x = g.scm_map x) : f = g :=
+  @path_sigma_hprop.{max u1 u2, max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))}
+    (X.dcpo_carrier -> Y.dcpo_carrier)
+    (fun h => @is_scott_continuous.{u1, v1, u2, v2, w} X Y h)
+    (fun h => @ishprop_is_scott_continuous.{u1, v1, u2, v2, w} X Y h)
+    f g
+    (<i> fun x => (p x) @ i)
+
+theorem path_sscm.{u1, v1, u2, v2, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}}
+    {f g : StrictScottContinuousMap.{u1, v1, u2, v2, w} X Y}
+    (p : Pi (x : X.pdcpo_dcpo.dcpo_carrier) -> f.sscm_map x = g.sscm_map x) : f = g :=
+  @path_sigma_hprop.{max u1 u2, max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))}
+    (X.pdcpo_dcpo.dcpo_carrier -> Y.pdcpo_dcpo.dcpo_carrier)
+    (fun h => @is_strict_scott_continuous.{u1, v1, u2, v2, w} X Y h)
+    (fun h => @ishprop_is_strict_scott_continuous.{u1, v1, u2, v2, w} X Y h)
+    f g
+    (<i> fun x => (p x) @ i)
+
+-- ============================================================================
+-- 3. Builders from a chosen-lub condition
+-- ============================================================================
+
+def Build_ScottContinuousMap_lub.{u1, v1, u2, v2, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : X.dcpo_carrier -> Y.dcpo_carrier)
+    (Hf1 : @is_monotone.{u1, v1, u2, v2, w} X Y f)
+    (Hf2 : Pi (D : DirectedSet.{u1, v1, w} X.dcpo_rel) ->
+        f (dcpo_lub.{u1, v1, w} D) = dcpo_lub.{u2, v2, w} (directed_set_image.{u1, v1, u2, v2, w} Hf1 D)) :
+    ScottContinuousMap.{u1, v1, u2, v2, w} X Y :=
+  @ScottContinuousMap_mk.{u1, v1, u2, v2, w} X Y f
+    (@is_scott_continuous_chosen_lub.{u1, v1, u2, v2, w} X Y f Hf1 Hf2)
+
+def Build_StrictScottContinuousMap_lub.{u1, v1, u2, v2, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}}
+    (f : X.pdcpo_dcpo.dcpo_carrier -> Y.pdcpo_dcpo.dcpo_carrier)
+    (Hf1 : @is_monotone.{u1, v1, u2, v2, w} X.pdcpo_dcpo Y.pdcpo_dcpo f)
+    (Hf2 : Pi (D : DirectedSet.{u1, v1, w} X.pdcpo_dcpo.dcpo_rel) ->
+        f (dcpo_lub.{u1, v1, w} D) = dcpo_lub.{u2, v2, w} (directed_set_image.{u1, v1, u2, v2, w} Hf1 D))
+    (Hf3 : f X.pdcpo_bottom = Y.pdcpo_bottom) :
+    StrictScottContinuousMap.{u1, v1, u2, v2, w} X Y :=
+  @StrictScottContinuousMap_mk.{u1, v1, u2, v2, w} X Y f
+    (@is_scott_continuous_chosen_lub.{u1, v1, u2, v2, w} X.pdcpo_dcpo Y.pdcpo_dcpo f Hf1 Hf2, Hf3)
+
+-- ============================================================================
+-- 4. Action on least upper bounds
+-- ============================================================================
+
+theorem scm_on_lub.{u1, v1, u2, v2, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : ScottContinuousMap.{u1, v1, u2, v2, w} X Y)
+    (D : DirectedSet.{u1, v1, w} X.dcpo_rel) :
+    f.scm_map (dcpo_lub.{u1, v1, w} D) = dcpo_lub.{u2, v2, w} (scm_image.{u1, v1, u2, v2, w} f D) :=
+  is_scott_continuous_on_lub.{u1, v1, u2, v2, w} f.scm_is_scott_continuous D
+
+-- ============================================================================
+-- 5. Identity, composition, and constant maps
+-- ============================================================================
+
+def id_scm.{u, v, w} (X : DCPO.{u, v, w}) : ScottContinuousMap.{u, v, u, v, w} X X :=
+  @ScottContinuousMap_mk.{u, v, u, v, w} X X
+    (fun (x : X.dcpo_carrier) => x) (id_is_scott_continuous.{u, v, w} X)
+
+def comp_scm.{u1, v1, u2, v2, u3, v3, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}} {Z : DCPO.{u3, v3, w}}
+    (f : ScottContinuousMap.{u1, v1, u2, v2, w} X Y)
+    (g : ScottContinuousMap.{u2, v2, u3, v3, w} Y Z) :
+    ScottContinuousMap.{u1, v1, u3, v3, w} X Z :=
+  @ScottContinuousMap_mk.{u1, v1, u3, v3, w} X Z
+    (fun x => g.scm_map (f.scm_map x))
+    (comp_is_scott_continuous.{u1, v1, u2, v2, u3, v3, w} f.scm_is_scott_continuous g.scm_is_scott_continuous)
+
+def const_scm.{u1, v1, u2, v2, w} (X : DCPO.{u1, v1, w}) {Y : DCPO.{u2, v2, w}}
+    (y : Y.dcpo_carrier) : ScottContinuousMap.{u1, v1, u2, v2, w} X Y :=
+  @ScottContinuousMap_mk.{u1, v1, u2, v2, w} X Y
+    (fun (_ : X.dcpo_carrier) => y) (const_is_scott_continuous.{u1, v1, u2, v2, w} X y)
+
+def id_sscm.{u, v, w} (X : PointedDCPO.{u, v, w}) : StrictScottContinuousMap.{u, v, u, v, w} X X :=
+  @StrictScottContinuousMap_mk.{u, v, u, v, w} X X
+    (fun (x : X.pdcpo_dcpo.dcpo_carrier) => x) (id_is_strict_scott_continuous.{u, v, w} X)
+
+def comp_sscm.{u1, v1, u2, v2, u3, v3, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}} {Z : PointedDCPO.{u3, v3, w}}
+    (f : StrictScottContinuousMap.{u1, v1, u2, v2, w} X Y)
+    (g : StrictScottContinuousMap.{u2, v2, u3, v3, w} Y Z) :
+    StrictScottContinuousMap.{u1, v1, u3, v3, w} X Z :=
+  @StrictScottContinuousMap_mk.{u1, v1, u3, v3, w} X Z
+    (fun x => g.sscm_map (f.sscm_map x))
+    (comp_is_strict_scott_continuous.{u1, v1, u2, v2, u3, v3, w}
+      f.sscm_is_strict_scott_continuous g.sscm_is_strict_scott_continuous)
+
+def const_sscm.{u1, v1, u2, v2, w} (X : PointedDCPO.{u1, v1, w}) {Y : PointedDCPO.{u2, v2, w}} :
+    StrictScottContinuousMap.{u1, v1, u2, v2, w} X Y :=
+  @StrictScottContinuousMap_mk.{u1, v1, u2, v2, w} X Y
+    (fun (_ : X.pdcpo_dcpo.dcpo_carrier) => Y.pdcpo_bottom)
+    (@const_is_strict_scott_continuous.{u1, v1, u2, v2, w} X Y)
+
+theorem comp_scm_id_l.{u1, v1, u2, v2, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : ScottContinuousMap.{u1, v1, u2, v2, w} X Y) :
+    comp_scm.{u1, v1, u1, v1, u2, v2, w} (id_scm.{u1, v1, w} X) f = f :=
+  path_scm.{u1, v1, u2, v2, w} (fun x => <i> f.scm_map x)

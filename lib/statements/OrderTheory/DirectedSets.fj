@@ -1,0 +1,70 @@
+-- Kernel-checked V1 statement snapshot for OrderTheory.DirectedSets
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.OrderTheory.DirectedSets
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Naturals
+import Foundations.Relations
+import OrderTheory.DirectedSets
+
+def is_directed_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> El HProp.{max v w} :=
+  OrderTheory.DirectedSets.is_directed.{u, v, w}
+
+def DirectedSet_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> U (max u (max v (succ w))) :=
+  OrderTheory.DirectedSets.DirectedSet.{u, v, w}
+
+def DirectedSet_mk_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (ds_index : U w) -> Pi (ds_map : Pi (_ : El ds_index) -> El X) -> Pi (ds_is_directed : El (fst ((((is_directed.{u, v, w} X) R) ds_index) ds_map))) -> El ((DirectedSet.{u, v, w} X) R) :=
+  OrderTheory.DirectedSets.DirectedSet_mk.{u, v, w}
+
+def DirectedSet_ds_index_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (self : El ((DirectedSet.{u, v, w} X) R)) -> U w :=
+  OrderTheory.DirectedSets.DirectedSet_ds_index.{u, v, w}
+
+def DirectedSet_ds_map_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (self : El ((DirectedSet.{u, v, w} X) R)) -> Pi (_ : El (fst self)) -> El X :=
+  OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w}
+
+def DirectedSet_ds_is_directed_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (self : El ((DirectedSet.{u, v, w} X) R)) -> El (fst ((((is_directed.{u, v, w} X) R) (fst self)) (fst (snd self)))) :=
+  OrderTheory.DirectedSets.DirectedSet_ds_is_directed.{u, v, w}
+
+def ds_inhabited_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (D : El ((DirectedSet.{u, v, w} X) R)) -> Trunc (El (((OrderTheory.DirectedSets.DirectedSet_ds_index.{u, v, w} X) R) D)) :=
+  OrderTheory.DirectedSets.ds_inhabited.{u, v, w}
+
+def ds_upper_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (D : El ((DirectedSet.{u, v, w} X) R)) -> Pi (i : El (((OrderTheory.DirectedSets.DirectedSet_ds_index.{u, v, w} X) R) D)) -> Pi (j : El (((OrderTheory.DirectedSets.DirectedSet_ds_index.{u, v, w} X) R) D)) -> Trunc (Sigma (k : El (((OrderTheory.DirectedSets.DirectedSet_ds_index.{u, v, w} X) R) D)) * Sigma (_ : El ((R ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w} X) R) D) i)) ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w} X) R) D) k))) * El ((R ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w} X) R) D) j)) ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w} X) R) D) k))) :=
+  OrderTheory.DirectedSets.ds_upper.{u, v, w}
+
+def issig_directed_set_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> El ((Equiv.{max u (max v (succ w)), max u (max v (succ w))} (cSigma (I : cU (max u (max v (succ w))) w) * cSigma (D : cPi (_ : I) -> X) * fst ((((is_directed.{u, v, w} X) R) I) D))) ((DirectedSet.{u, v, w} X) R)) :=
+  OrderTheory.DirectedSets.issig_directed_set.{u, v, w}
+
+def ds_map_build_reviewed.{u, v, w} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (HD : El (fst ((((is_directed.{u, v, w} X) R) I) D))) -> Pi (i : El I) -> PathP (_. El X) ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u, v, w} X) R) (((((DirectedSet_mk.{u, v, w} X) R) I) D) HD)) i) (D i) :=
+  OrderTheory.DirectedSets.ds_map_build.{u, v, w}
+
+def is_directed_comp_reviewed.{u1, v1, u2, v2, w} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : Pi (_ : El X) -> Pi (_ : El X) -> U v1) -> Pi (RY : Pi (_ : El Y) -> Pi (_ : El Y) -> U v2) -> Pi (f : Pi (_ : El X) -> El Y) -> Pi (Hf : Pi (x : El X) -> Pi (y : El X) -> Pi (_ : El ((RX x) y)) -> El ((RY (f x)) (f y))) -> Pi (I : U w) -> Pi (D : Pi (_ : El I) -> El X) -> Pi (HD : El (fst ((((is_directed.{u1, v1, w} X) RX) I) D))) -> El (fst ((((is_directed.{u2, v2, w} Y) RY) I) (fun (i : El I) => f (D i)))) :=
+  OrderTheory.DirectedSets.is_directed_comp.{u1, v1, u2, v2, w}
+
+def is_directed_const_reviewed.{u, v} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (pre : El ((PreOrder.{u, v} X) R)) -> Pi (x : El X) -> El (fst ((((is_directed.{u, v, 0} X) R) (cUnit 0)) (fun (_w4 : Unit) => x))) :=
+  OrderTheory.DirectedSets.is_directed_const.{u, v}
+
+def nat_chain_le_add_reviewed.{u, v} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (pre : El ((PreOrder.{u, v} X) R)) -> Pi (D : Pi (_ : Nat) -> El X) -> Pi (HD : Pi (n : Nat) -> El ((R (D n)) (D (succ n)))) -> Pi (n : Nat) -> Pi (m : Nat) -> El ((R (D n)) (D ((add n) m))) :=
+  OrderTheory.DirectedSets.nat_chain_le_add.{u, v}
+
+def is_directed_nat_chain_reviewed.{u, v} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (pre : El ((PreOrder.{u, v} X) R)) -> Pi (D : Pi (_ : Nat) -> El X) -> Pi (HD : Pi (n : Nat) -> El ((R (D n)) (D (succ n)))) -> El (fst ((((is_directed.{u, v, 0} X) R) (cNat 0)) D)) :=
+  OrderTheory.DirectedSets.is_directed_nat_chain.{u, v}
+
+def nat_directed_set_reviewed.{u, v} : Pi (X : U u) -> Pi (R : Pi (_ : El X) -> Pi (_ : El X) -> U v) -> Pi (pre : El ((PreOrder.{u, v} X) R)) -> Pi (D : Pi (_ : Nat) -> El X) -> Pi (HD : Pi (n : Nat) -> El ((R (D n)) (D (succ n)))) -> El ((DirectedSet.{u, v, 0} X) R) :=
+  OrderTheory.DirectedSets.nat_directed_set.{u, v}
+
+def prod_rel_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : Pi (_ : El X) -> Pi (_ : El X) -> U v1) -> Pi (RY : Pi (_ : El Y) -> Pi (_ : El Y) -> U v2) -> Pi (a : Sigma (_ : El X) * El Y) -> Pi (b : Sigma (_ : El X) * El Y) -> U (max v1 v2) :=
+  OrderTheory.DirectedSets.prod_rel.{u1, v1, u2, v2}
+
+def preorder_prod_rel_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : Pi (_ : El X) -> Pi (_ : El X) -> U v1) -> Pi (RY : Pi (_ : El Y) -> Pi (_ : El Y) -> U v2) -> Pi (preX : El ((PreOrder.{u1, v1} X) RX)) -> Pi (preY : El ((PreOrder.{u2, v2} Y) RY)) -> El ((PreOrder.{max u1 u2, max v1 v2} (cSigma (_ : X) * Y)) ((((prod_rel.{u1, v1, u2, v2} X) Y) RX) RY)) :=
+  OrderTheory.DirectedSets.preorder_prod_rel.{u1, v1, u2, v2}
+
+def ishprop_prod_rel_reviewed.{u1, v1, u2, v2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : Pi (_ : El X) -> Pi (_ : El X) -> U v1) -> Pi (RY : Pi (_ : El Y) -> Pi (_ : El Y) -> U v2) -> Pi (mereX : El ((is_mere_relation.{u1, v1} X) RX)) -> Pi (mereY : El ((is_mere_relation.{u2, v2} Y) RY)) -> Pi (a : Sigma (_ : El X) * El Y) -> Pi (b : Sigma (_ : El X) * El Y) -> El (isProp.{max v1 v2} ((((((prod_rel.{u1, v1, u2, v2} X) Y) RX) RY) a) b)) :=
+  OrderTheory.DirectedSets.ishprop_prod_rel.{u1, v1, u2, v2}
+
+def is_directed_prod_reviewed.{u1, v1, w1, u2, v2, w2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : Pi (_ : El X) -> Pi (_ : El X) -> U v1) -> Pi (RY : Pi (_ : El Y) -> Pi (_ : El Y) -> U v2) -> Pi (D1 : El ((DirectedSet.{u1, v1, w1} X) RX)) -> Pi (D2 : El ((DirectedSet.{u2, v2, w2} Y) RY)) -> El (fst ((((is_directed.{max u1 u2, max v1 v2, max w1 w2} (cSigma (_ : X) * Y)) ((((prod_rel.{u1, v1, u2, v2} X) Y) RX) RY)) (cSigma (_ : ((OrderTheory.DirectedSets.DirectedSet_ds_index.{u1, v1, w1} X) RX) D1) * ((OrderTheory.DirectedSets.DirectedSet_ds_index.{u2, v2, w2} Y) RY) D2)) (fun (ij : Sigma (_ : El (((OrderTheory.DirectedSets.DirectedSet_ds_index.{u1, v1, w1} X) RX) D1)) * El (((OrderTheory.DirectedSets.DirectedSet_ds_index.{u2, v2, w2} Y) RY) D2)) => ((((OrderTheory.DirectedSets.DirectedSet_ds_map.{u1, v1, w1} X) RX) D1) (fst ij), (((OrderTheory.DirectedSets.DirectedSet_ds_map.{u2, v2, w2} Y) RY) D2) (snd ij))))) :=
+  OrderTheory.DirectedSets.is_directed_prod.{u1, v1, w1, u2, v2, w2}
+
+def prod_directed_set_reviewed.{u1, v1, w1, u2, v2, w2} : Pi (X : U u1) -> Pi (Y : U u2) -> Pi (RX : Pi (_ : El X) -> Pi (_ : El X) -> U v1) -> Pi (RY : Pi (_ : El Y) -> Pi (_ : El Y) -> U v2) -> Pi (D1 : El ((DirectedSet.{u1, v1, w1} X) RX)) -> Pi (D2 : El ((DirectedSet.{u2, v2, w2} Y) RY)) -> El ((DirectedSet.{max u1 u2, max v1 v2, max w1 w2} (cSigma (_ : X) * Y)) ((((prod_rel.{u1, v1, u2, v2} X) Y) RX) RY)) :=
+  OrderTheory.DirectedSets.prod_directed_set.{u1, v1, w1, u2, v2, w2}

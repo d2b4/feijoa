@@ -1,0 +1,38 @@
+-- Kernel-checked V1 statement snapshot for OrderTheory.LeastFixpoint
+-- Regenerate with: python3 scripts/verify_lib.py --update-statements
+module Statements.OrderTheory.LeastFixpoint
+
+import Foundations.Prelude
+import Foundations.Relations
+import OrderTheory.DirectedSets
+import OrderTheory.DCPOs
+import OrderTheory.ScottContinuousMaps
+import OrderTheory.FixpointDCPO
+import OrderTheory.LeastFixpoint
+
+def bot_iteration_map_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> Pi (n : Nat) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) :=
+  OrderTheory.LeastFixpoint.bot_iteration_map.{u, v}
+
+def bot_iteration_map_le_S_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> Pi (n : Nat) -> El (((OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (((bot_iteration_map.{u, v} X) f) n)) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) f) (((bot_iteration_map.{u, v} X) f) n))) :=
+  OrderTheory.LeastFixpoint.bot_iteration_map_le_S.{u, v}
+
+def bot_iteration_directed_set_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> El ((DirectedSet.{u, v, 0} (fst (fst X))) (OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) :=
+  OrderTheory.LeastFixpoint.bot_iteration_directed_set.{u, v}
+
+def least_fixpoint_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) :=
+  OrderTheory.LeastFixpoint.least_fixpoint.{u, v}
+
+def is_fixpoint_least_fixpoint_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) f) ((least_fixpoint.{u, v} X) f)) ((least_fixpoint.{u, v} X) f) :=
+  OrderTheory.LeastFixpoint.is_fixpoint_least_fixpoint.{u, v}
+
+def bot_iteration_map_le_fixpoint_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> Pi (n : Nat) -> Pi (x : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> Pi (p : PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) f) x) x) -> El (((OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (((bot_iteration_map.{u, v} X) f) n)) x) :=
+  OrderTheory.LeastFixpoint.bot_iteration_map_le_fixpoint.{u, v}
+
+def is_least_fixpoint_least_fixpoint_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> Pi (x : El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> Pi (p : PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) f) x) x) -> El (((OrderTheory.DCPOs.DCPO_dcpo_rel.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) ((least_fixpoint.{u, v} X) f)) x) :=
+  OrderTheory.LeastFixpoint.is_least_fixpoint_least_fixpoint.{u, v}
+
+def fixpoint_pdcpo_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> El PointedDCPO.{u, v, 0} :=
+  OrderTheory.LeastFixpoint.fixpoint_pdcpo.{u, v}
+
+def bot_iteration_map_1_reviewed.{u, v} : Pi (X : El PointedDCPO.{u, v, 0}) -> Pi (f : El ((ScottContinuousMap.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) -> PathP (_. El (OrderTheory.DCPOs.DCPO_dcpo_carrier.{u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X))) (((bot_iteration_map.{u, v} X) f) 1) ((((OrderTheory.ScottContinuousMaps.ScottContinuousMap_scm_map.{u, v, u, v, 0} (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) (OrderTheory.DCPOs.PointedDCPO_pdcpo_dcpo.{u, v, 0} X)) f) (OrderTheory.DCPOs.PointedDCPO_pdcpo_bottom.{u, v, 0} X)) :=
+  OrderTheory.LeastFixpoint.bot_iteration_map_1.{u, v}

@@ -1,0 +1,52 @@
+-- Ported from Quince: theories/OrderTheory/FixpointDCPO.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.Examples.Fixpoints, commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, mechanical in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- The DCPO of fixpoints of a Scott-continuous endomap: fixpoints are closed under directed
+-- suprema (`lub_fixpoint`), forming a sub-DCPO (`fixpoint_dcpo`).
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa).
+
+module OrderTheory.FixpointDCPO
+
+import Foundations.Prelude
+import Foundations.Equiv
+import OrderTheory.DirectedSets
+import OrderTheory.DCPOs
+import OrderTheory.ScottContinuousMaps
+import OrderTheory.SubDCPO
+
+section FixpointDCPO
+  universe u v w
+  variable {X : DCPO.{u, v, w}} (f : ScottContinuousMap.{u, v, u, v, w} X X)
+  include f
+
+  def is_fixpoint : X.dcpo_carrier -> HProp.{u} :=
+    fun x => (f.scm_map x = x, ishset_dcpo.{u, v, w} X (f.scm_map x) x)
+
+  theorem lub_fixpoint (D : DirectedSet.{u, v, w} X.dcpo_rel)
+      (HD : Pi (i : D.ds_index) -> f.scm_map (D.ds_map i) = D.ds_map i) :
+      f.scm_map (dcpo_lub.{u, v, w} D) = dcpo_lub.{u, v, w} D :=
+    trans.{u} (scm_on_lub.{u, v, u, v, w} f D)
+      (dcpo_antisymm.{u, v, w} X
+        (dcpo_lub.{u, v, w} (scm_image.{u, v, u, v, w} f D))
+        (dcpo_lub.{u, v, w} D)
+        (dcpo_lub_le.{u, v, w} (scm_image.{u, v, u, v, w} f D)
+          (fun i =>
+            transport.{u, v} (fun y => X.dcpo_rel y (dcpo_lub.{u, v, w} D))
+              (sym.{u} (HD i))
+              (le_dcpo_lub.{u, v, w} D i)))
+        (dcpo_lub_le.{u, v, w} D
+          (fun i =>
+            transport.{u, v} (fun y => X.dcpo_rel y (dcpo_lub.{u, v, w} (scm_image.{u, v, u, v, w} f D)))
+              (HD i)
+              (le_dcpo_lub.{u, v, w} (scm_image.{u, v, u, v, w} f D) i))))
+
+  def fixpoint_dcpo : DCPO.{u, v, w} :=
+    sub_dcpo.{u, v, w, u} X (is_fixpoint.{u, v, w} f) (lub_fixpoint.{u, v, w} f)
+
+  theorem fixpoint_dcpo_carrier :
+      (fixpoint_dcpo.{u, v, w} f).dcpo_carrier =
+      (Sigma (x : X.dcpo_carrier) * (f.scm_map x = x)) :=
+    <i> (Sigma (x : X.dcpo_carrier) * (f.scm_map x = x))
+end FixpointDCPO

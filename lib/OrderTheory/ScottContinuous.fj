@@ -1,0 +1,204 @@
+-- Ported from Quince: theories/OrderTheory/ScottContinuous.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.DCPOs.Core.ScottContinuous (sections 1-3), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Unbundled Scott-continuous and strict Scott-continuous maps between DCPOs: monotonicity,
+-- preservation of directed suprema, characterization via chosen lubs, and identity, composition,
+-- and constant map lemmas.
+--
+-- Statements are Quince's, in its order. Rocq's `Type` is `U u`, `Funext` is dropped (proved in
+-- Feijoa).
+
+module OrderTheory.ScottContinuous
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Relations
+import Hierarchy.Orders
+import OrderTheory.LeastUpperBounds
+import OrderTheory.DirectedSets
+import OrderTheory.PartialOrder
+import OrderTheory.MonotoneMaps
+import OrderTheory.DCPOs
+
+-- ============================================================================
+-- 1. Monotone maps
+-- ============================================================================
+
+def is_monotone.{u1, v1, u2, v2, w} {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : X.dcpo_carrier -> Y.dcpo_carrier) : U (max u1 (max v1 v2)) :=
+  is_monotone_po.{u1, v1, u2, v2}
+    (dcpo_partial_order.{u1, v1, w} X)
+    (dcpo_partial_order.{u2, v2, w} Y)
+    f
+
+theorem is_monotone_unfold.{u1, v1, u2, v2, w} {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : X.dcpo_carrier -> Y.dcpo_carrier) :
+    is_monotone.{u1, v1, u2, v2, w} f =
+    (Pi (x y : X.dcpo_carrier) -> X.dcpo_rel x y -> Y.dcpo_rel (f x) (f y)) :=
+  <i> (Pi (x y : X.dcpo_carrier) -> X.dcpo_rel x y -> Y.dcpo_rel (f x) (f y))
+
+theorem ishprop_is_monotone.{u1, v1, u2, v2, w} {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+    (f : X.dcpo_carrier -> Y.dcpo_carrier) :
+    isProp.{max u1 (max v1 v2)} (is_monotone.{u1, v1, u2, v2, w} f) :=
+  ishprop_is_monotone_po.{u1, v1, u2, v2}
+    (dcpo_partial_order.{u1, v1, w} X)
+    (dcpo_partial_order.{u2, v2, w} Y)
+    f
+
+-- ============================================================================
+-- 2. Scott continuity & 3. Accessors
+-- ============================================================================
+
+section ScottContinuity
+  universe u1 v1 u2 v2 w
+  variable {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}}
+
+  def is_scott_continuous (f : X.dcpo_carrier -> Y.dcpo_carrier) :
+      U (max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))) :=
+    is_monotone.{u1, v1, u2, v2, w} f *
+    (Pi (I : U w) (D : I -> X.dcpo_carrier) ->
+        fst (is_directed.{u1, v1, w} X.dcpo_rel D) ->
+        Pi (x : X.dcpo_carrier) ->
+        is_least_upperbound.{u1, v1, w} X.dcpo_rel D x ->
+        is_least_upperbound.{u2, v2, w} Y.dcpo_rel (fun i => f (D i)) (f x))
+
+  theorem ishprop_is_scott_continuous (f : X.dcpo_carrier -> Y.dcpo_carrier) :
+      isProp.{max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))}
+        (is_scott_continuous.{u1, v1, u2, v2, w} f) :=
+    fun p q =>
+      <i> ((ishprop_is_monotone.{u1, v1, u2, v2, w} f (fst p) (fst q)) @ i,
+           fun I D HD x Hx =>
+             (ishprop_is_least_upperbound.{u2, v2, w} Y.dcpo_rel (dcpo_mere_rel.{u2, v2, w} Y)
+               (fun j => f (D j)) (f x) ((snd p) I D HD x Hx) ((snd q) I D HD x Hx)) @ i)
+
+  def is_scott_continuous_monotone {f : X.dcpo_carrier -> Y.dcpo_carrier}
+      (Hf : is_scott_continuous.{u1, v1, u2, v2, w} f) :
+      is_monotone.{u1, v1, u2, v2, w} f :=
+    fst Hf
+
+  def is_scott_continuous_lub {f : X.dcpo_carrier -> Y.dcpo_carrier}
+      (Hf : is_scott_continuous.{u1, v1, u2, v2, w} f)
+      {I : U w} {D : I -> X.dcpo_carrier} (HD : fst (is_directed.{u1, v1, w} X.dcpo_rel D))
+      (x : X.dcpo_carrier) (Hx : is_least_upperbound.{u1, v1, w} X.dcpo_rel D x) :
+      is_least_upperbound.{u2, v2, w} Y.dcpo_rel (fun i => f (D i)) (f x) :=
+    snd Hf I D HD x Hx
+
+  def directed_set_image {f : X.dcpo_carrier -> Y.dcpo_carrier}
+      (Hf : is_monotone.{u1, v1, u2, v2, w} f)
+      (D : DirectedSet.{u1, v1, w} X.dcpo_rel) :
+      DirectedSet.{u2, v2, w} Y.dcpo_rel :=
+    @DirectedSet_mk.{u2, v2, w} Y.dcpo_carrier Y.dcpo_rel
+      D.ds_index
+      (fun i => f (D.ds_map i))
+      (is_directed_comp.{u1, v1, u2, v2, w} f Hf D.ds_is_directed)
+
+  theorem is_scott_continuous_chosen_lub (f : X.dcpo_carrier -> Y.dcpo_carrier)
+      (Hf1 : is_monotone.{u1, v1, u2, v2, w} f)
+      (Hf2 : Pi (D : DirectedSet.{u1, v1, w} X.dcpo_rel) ->
+          f (dcpo_lub.{u1, v1, w} D) = dcpo_lub.{u2, v2, w} (directed_set_image.{u1, v1, u2, v2, w} Hf1 D)) :
+      is_scott_continuous.{u1, v1, u2, v2, w} f :=
+    (Hf1,
+     fun I D HD x Hx =>
+       let Ds : DirectedSet.{u1, v1, w} X.dcpo_rel := @DirectedSet_mk.{u1, v1, w} X.dcpo_carrier X.dcpo_rel I D HD in
+       let p : x = dcpo_lub.{u1, v1, w} Ds :=
+         eq_lub.{u1, v1, w} X.dcpo_rel D (dcpo_antisymm.{u1, v1, w} X) Hx (dcpo_lub_is_least_ub.{u1, v1, w} Ds)
+       in
+       let q : f x = dcpo_lub.{u2, v2, w} (directed_set_image.{u1, v1, u2, v2, w} Hf1 Ds) :=
+         trans.{u2} (ap.{u1, u2} f p) (Hf2 Ds)
+       in
+       transport.{u2, max u2 (max v2 w)}
+         (fun z => is_least_upperbound.{u2, v2, w} Y.dcpo_rel (fun i => f (D i)) z)
+         (sym.{u2} q)
+         (dcpo_lub_is_least_ub.{u2, v2, w} (directed_set_image.{u1, v1, u2, v2, w} Hf1 Ds)))
+
+  theorem is_scott_continuous_on_lub {f : X.dcpo_carrier -> Y.dcpo_carrier}
+      (Hf : is_scott_continuous.{u1, v1, u2, v2, w} f)
+      (D : DirectedSet.{u1, v1, w} X.dcpo_rel) :
+      f (dcpo_lub.{u1, v1, w} D) =
+      dcpo_lub.{u2, v2, w} (directed_set_image.{u1, v1, u2, v2, w} (is_scott_continuous_monotone.{u1, v1, u2, v2, w} Hf) D) :=
+    eq_lub.{u2, v2, w} Y.dcpo_rel (fun i => f (D.ds_map i)) (dcpo_antisymm.{u2, v2, w} Y)
+      (is_scott_continuous_lub.{u1, v1, u2, v2, w} Hf D.ds_is_directed (dcpo_lub.{u1, v1, w} D)
+        (dcpo_lub_is_least_ub.{u1, v1, w} D))
+      (dcpo_lub_is_least_ub.{u2, v2, w}
+        (directed_set_image.{u1, v1, u2, v2, w} (is_scott_continuous_monotone.{u1, v1, u2, v2, w} Hf) D))
+end ScottContinuity
+
+-- Strict Scott continuity between pointed DCPOs.
+def is_strict_scott_continuous.{u1, v1, u2, v2, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}}
+    (f : X.pdcpo_dcpo.dcpo_carrier -> Y.pdcpo_dcpo.dcpo_carrier) :
+    U (max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))) :=
+  is_scott_continuous.{u1, v1, u2, v2, w} f * (f X.pdcpo_bottom = Y.pdcpo_bottom)
+
+def is_strict_scott_continuous_on_bot.{u1, v1, u2, v2, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}}
+    {f : X.pdcpo_dcpo.dcpo_carrier -> Y.pdcpo_dcpo.dcpo_carrier}
+    (Hf : is_strict_scott_continuous.{u1, v1, u2, v2, w} f) :
+    f X.pdcpo_bottom = Y.pdcpo_bottom :=
+  snd Hf
+
+theorem ishprop_is_strict_scott_continuous.{u1, v1, u2, v2, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}}
+    (f : X.pdcpo_dcpo.dcpo_carrier -> Y.pdcpo_dcpo.dcpo_carrier) :
+    isProp.{max (max u1 (max v1 w)) (max u2 (max v2 (succ w)))}
+      (is_strict_scott_continuous.{u1, v1, u2, v2, w} f) :=
+  isPropProd.{max (max u1 (max v1 w)) (max u2 (max v2 (succ w))), u2}
+    (ishprop_is_scott_continuous.{u1, v1, u2, v2, w} f)
+    (ishset_dcpo.{u2, v2, w} Y.pdcpo_dcpo (f X.pdcpo_bottom) Y.pdcpo_bottom)
+
+-- ============================================================================
+-- 4. Identity, composition, and constant maps
+-- ============================================================================
+
+theorem id_is_scott_continuous.{u, v, w} (X : DCPO.{u, v, w}) :
+    @is_scott_continuous.{u, v, u, v, w} X X (fun (x : X.dcpo_carrier) => x) :=
+  (fun _ _ p => p, fun _ _ _ _ Hx => Hx)
+
+theorem comp_is_scott_continuous.{u1, v1, u2, v2, u3, v3, w}
+    {X : DCPO.{u1, v1, w}} {Y : DCPO.{u2, v2, w}} {Z : DCPO.{u3, v3, w}}
+    {f : X.dcpo_carrier -> Y.dcpo_carrier} {g : Y.dcpo_carrier -> Z.dcpo_carrier}
+    (Hf : @is_scott_continuous.{u1, v1, u2, v2, w} X Y f)
+    (Hg : @is_scott_continuous.{u2, v2, u3, v3, w} Y Z g) :
+    @is_scott_continuous.{u1, v1, u3, v3, w} X Z (fun x => g (f x)) :=
+  (fun x y p =>
+     @is_scott_continuous_monotone.{u2, v2, u3, v3, w} Y Z g Hg (f x) (f y)
+       (@is_scott_continuous_monotone.{u1, v1, u2, v2, w} X Y f Hf x y p),
+   fun I D HD x Hx =>
+     @is_scott_continuous_lub.{u2, v2, u3, v3, w} Y Z g Hg I (fun i => f (D i))
+       (@is_directed_comp.{u1, v1, u2, v2, w} X.dcpo_carrier Y.dcpo_carrier X.dcpo_rel Y.dcpo_rel
+         f (@is_scott_continuous_monotone.{u1, v1, u2, v2, w} X Y f Hf) I D HD)
+       (f x)
+       (@is_scott_continuous_lub.{u1, v1, u2, v2, w} X Y f Hf I D HD x Hx))
+
+theorem const_is_scott_continuous.{u1, v1, u2, v2, w}
+    (X : DCPO.{u1, v1, w}) {Y : DCPO.{u2, v2, w}} (y : Y.dcpo_carrier) :
+    @is_scott_continuous.{u1, v1, u2, v2, w} X Y (fun (_ : X.dcpo_carrier) => y) :=
+  (fun _ _ _ => Y.dcpo_is_partial_order.preorder_reflexive y,
+   fun I D HD _ _ =>
+     (fun _ => Y.dcpo_is_partial_order.preorder_reflexive y,
+      fun z Hz =>
+        @truncRecProp.{w, v2} I (Y.dcpo_rel y z) (dcpo_mere_rel.{u2, v2, w} Y y z) Hz (fst HD)))
+
+theorem id_is_strict_scott_continuous.{u, v, w} (X : PointedDCPO.{u, v, w}) :
+    @is_strict_scott_continuous.{u, v, u, v, w} X X (fun (x : X.pdcpo_dcpo.dcpo_carrier) => x) :=
+  (id_is_scott_continuous.{u, v, w} X.pdcpo_dcpo, <i> X.pdcpo_bottom)
+
+theorem comp_is_strict_scott_continuous.{u1, v1, u2, v2, u3, v3, w}
+    {X : PointedDCPO.{u1, v1, w}} {Y : PointedDCPO.{u2, v2, w}} {Z : PointedDCPO.{u3, v3, w}}
+    {f : X.pdcpo_dcpo.dcpo_carrier -> Y.pdcpo_dcpo.dcpo_carrier}
+    {g : Y.pdcpo_dcpo.dcpo_carrier -> Z.pdcpo_dcpo.dcpo_carrier}
+    (Hf : @is_strict_scott_continuous.{u1, v1, u2, v2, w} X Y f)
+    (Hg : @is_strict_scott_continuous.{u2, v2, u3, v3, w} Y Z g) :
+    @is_strict_scott_continuous.{u1, v1, u3, v3, w} X Z (fun x => g (f x)) :=
+  (comp_is_scott_continuous.{u1, v1, u2, v2, u3, v3, w} (fst Hf) (fst Hg),
+   trans.{u3}
+     (ap.{u2, u3} g (is_strict_scott_continuous_on_bot.{u1, v1, u2, v2, w} Hf))
+     (is_strict_scott_continuous_on_bot.{u2, v2, u3, v3, w} Hg))
+
+theorem const_is_strict_scott_continuous.{u1, v1, u2, v2, w}
+    (X : PointedDCPO.{u1, v1, w}) {Y : PointedDCPO.{u2, v2, w}} :
+    @is_strict_scott_continuous.{u1, v1, u2, v2, w} X Y
+      (fun (_ : X.pdcpo_dcpo.dcpo_carrier) => Y.pdcpo_bottom) :=
+  (const_is_scott_continuous.{u1, v1, u2, v2, w} X.pdcpo_dcpo Y.pdcpo_bottom,
+   <i> Y.pdcpo_bottom)
