@@ -8,7 +8,7 @@
 
 All nine algebra-tower files from Quince (`Hierarchy/Operations.v`, `Apartness.v`, `Monoid.v`, `Group.v`, `Ring.v`, `ApartRing.v`, `Field.v`, `OrderedRing.v`, and `OrderedField.v` — together with `Hierarchy/Orders.v` already landed in `M12.1`) are ported to `lib/Hierarchy/` using `M10.3` `structure`s (with `extends`) and `M10.3s` `section`s, reviewed declaration-by-declaration against `--emit-v1`, snapshotted under `lib/statements/Hierarchy/`, and passing `python3 scripts/verify_lib.py` with **`assumptions: []`** and **zero helpers**.
 
-- **Lines & speed:** `974` Rocq code lines → `1,308` Feijoa code lines (**`1.34×`**; `1,113 → 1,436` = **`1.29×`** including `Hierarchy.Orders`), `278` emitted declarations (`325` with `Orders`), **`0.0–16.1 ms/decl`**, and **`24.3 s`** total library gate time across all `37` modules (up `+2.6 s` from `M12.1`'s `21.7 s`, well within the `600 s` budget).
+- **Lines & speed:** `974` Rocq code lines → `1,312` Feijoa code lines (**`1.35×`**; `1,113 → 1,440` = **`1.29×`** including `Hierarchy.Orders`), `278` emitted declarations (`325` with `Orders`), **`0.0–16.1 ms/decl`**, and **`24.3 s`** total library gate time across all `37` modules (up `+2.6 s` from `M12.1`'s `21.7 s`, well within the `600 s` budget).
 - **Three required `M12.2` counts** (196 matched non-generated top-level declarations across the 9 algebra modules; 224 including `Orders`):
   1. **Statement length when structures are explicit:** **`1.57×`** characters as written inside `section`s (`7,968 → 12,479`), and **`2.04×`** characters / **`2.36×`** tokens in expanded standalone statements including section variables (`11,458 → 23,352` chars), climbing monotonically up the tower from `1.06×` (`Group`) to `2.31×` (`Ring`), `2.85×` (`ApartRing`), `2.72×` (`OrderedRing`), and **`3.54×`** chars / **`4.06×`** tokens (`OrderedField`).
   2. **Share of lemma applications carrying a hand-written path through the hierarchy:** **`54 / 113` (`47.8%`)** of hierarchy lemma applications across the 9 algebra modules (`54 / 127` = `42.5%` including `Orders`; **`57 / 113` = `50.4%`** counting three calls in `OrderedField` that pass a parent variable already projected once from a hierarchy path), plus **`58 / 265` (`21.9%`)** of direct law/field projections requiring a multi-hop path (`112 / 378` = **`29.6%`** combined).
@@ -29,11 +29,11 @@ Code lines exclude blank and comment lines. `ms/decl` is the library gate's best
 | 7 | `Hierarchy/Field.v` | 79 | 110 | 1.39 | 24 | 0 | 4.7 |
 | 8 | `Hierarchy/OrderedRing.v` | 165 | 228 | 1.38 | 46 | 0 | 9.4 |
 | 9 | `Hierarchy/OrderedField.v` | 96 | 144 | 1.50 | 14 | 0 | 16.1 |
-| — | **Algebra 9 total** | **974** | **1,308** | **1.34** | **278** | **0** | **0.0–16.1** |
+| — | **Algebra 9 total** | **974** | **1,312** | **1.35** | **278** | **0** | **0.0–16.1** |
 | ref | `Hierarchy/Orders.v` (`M12.1`) | 139 | 128 | 0.92 | 47 | 0 | 0.9 |
-| — | **All 10 `Hierarchy` files** | **1,113** | **1,436** | **1.29** | **325** | **0** | **0.0–16.1** |
+| — | **All 10 `Hierarchy` files** | **1,113** | **1,440** | **1.29** | **325** | **0** | **0.0–16.1** |
 
-No stop condition fired: `0` false or mis-stated declarations, `1.34×` lines vs `3.0×`, `0/9` files needed a Feijoa front-end change before they could be stated, `24.3 s` full gate time vs `600 s`, and max `16.1 ms/decl` vs `1,000 ms/decl`.
+No stop condition fired: `0` false or mis-stated declarations, `1.35×` lines vs `3.0×`, `0/9` files needed a Feijoa front-end change before they could be stated, `24.3 s` full gate time vs `600 s`, and max `16.1 ms/decl` vs `1,000 ms/decl`.
 
 ## 2. Quantitative metrics (`PLAN.md` exit criteria)
 
@@ -128,4 +128,4 @@ The numbers reveal a **clear split between the lower and upper halves of the tow
 
 **Recommendation:** Do **not** pause to trial ADR-19 instance arguments yet; **proceed directly to `M12.3` (integers and rationals as an `F6a` `Quot` set quotient, `RationalsOrderedField.v`)**. `M12.2` measured the *abstract* hierarchy where every lemma is polymorphic over arbitrary carriers; `M12.3` will supply the complementary *concrete-instance* measurement (applying ring/field/order lemmas to `Int` and `Q` and building quotient proofs without `CRingTactic`). Together, `M12.2` and `M12.3` give the Stage-3 review complete evidence:
 - If the Stage-3 review chooses **widen** (toward Dedekind reals and a ring tactic), the `M12.2` numbers (`~48–50%` hand-written hierarchy paths, `2.3×–3.5×` upper-tower signatures, `69–93%` operator use in upper-tower statements) already justify trialling both **instance arguments (ADR-19)** and **lightweight operator notation**.
-- If the Stage-3 review chooses **hold**, the current `M10.3` + `M10.3s` surface is already fast (`24.3 s` for 37 modules), compact (`1.34×` lines), and zero-defect for the core library.
+- If the Stage-3 review chooses **hold**, the current `M10.3` + `M10.3s` surface is already fast (`24.3 s` for 37 modules), compact (`1.35×` lines), and zero-defect for the core library.
