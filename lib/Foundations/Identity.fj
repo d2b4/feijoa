@@ -82,3 +82,11 @@ def concat_conj_retr.{u} {T : U u} {al be ga de : T} (c1 : Id T al be) (s : Id T
                idpath c20)
           s0)
      c1) ga s de c2
+
+-- Double inverse and left-endpoint path induction (Coq-HoTT's `inv_V` and `equiv_path_ind (equiv_path_inverse _)`).
+def inv_V.{u} {A : U u} {x y : A} (p : Id A x y) : Id (Id A x y) (inverse (inverse p)) p :=
+  idRec (y0 p0. Id (Id A x y0) (inverse (inverse p0)) p0) _ _ idpath p
+
+def idRecLeft.{u, v} {A : U u} {y : A} (P : Pi (x : A) -> Id A x y -> U v)
+    (r : P y idpath) {x : A} (p : Id A x y) : P x p :=
+  transport (P x) (inv_V p) (idRec (x0 q0. P x0 (inverse q0)) _ _ r (inverse p))
