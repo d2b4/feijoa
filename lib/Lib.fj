@@ -48,3 +48,4 @@ import Numbers.Rationals
 import Numbers.RationalsRing
 import Numbers.RationalsField
 import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
