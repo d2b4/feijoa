@@ -47,3 +47,4 @@ import Numbers.IntSign
 import Numbers.Rationals
 import Numbers.RationalsRing
 import Numbers.RationalsField
+import Numbers.RationalsOrder

@@ -1,0 +1,314 @@
+-- Ported from Quince: theories/Numbers/RationalsOrder.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The order of the rationals: a comparison test on fractions by the sign of
+-- `num r * den q - num q * den r`, descended to `Q` for any sign test invariant under a
+-- positive factor; `le_Q` and `lt_Q` as the non-negative and positive tests being `true`;
+-- lifting implications from fractions to classes through `implb`; the total order
+-- `istotalorder_Q` and the ordered ring `isorderedring_Q`.
+
+module Numbers.RationalsOrder
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Integers
+import Foundations.Quotient
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Numbers.Int
+import Numbers.IntOrder
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+
+-- ============================================================================
+-- 1. Comparison tests on fractions
+-- ============================================================================
+
+-- The integer whose sign is the sign of `r - q`.
+def frac_diff (q r : Frac) : Int :=
+  plus_int (mult_int r.frac_num q.frac_den) (neg_int (mult_int q.frac_num r.frac_den))
+
+def frac_cmp (t : Int -> Bool) (q r : Frac) : Bool :=
+  t (frac_diff q r)
+
+theorem frac_diff_self (q : Frac) : frac_diff q q = zero_int :=
+  int_add_neg_r (mult_int q.frac_num q.frac_den)
+
+theorem frac_diff_sym (q r : Frac) : frac_diff r q = neg_int (frac_diff q r) :=
+  int_sub_neg (mult_int q.frac_num r.frac_den) (mult_int r.frac_num q.frac_den)
+
+section Descend
+  variable (t : Int -> Bool)
+  variable (ht : Pi (d x : Int) -> int_pos d -> t (mult_int d x) = t x)
+  include ht
+
+  theorem frac_cmp_respect_l (q q1 r : Frac) (e : frac_eq q q1) :
+      frac_cmp t q r = frac_cmp t q1 r :=
+    trans (sym (ht q1.frac_den (frac_diff q r) q1.frac_den_pos))
+      (trans
+        (ap t
+          ((fun (nq dq nq1 dq1 nr dr : Int) (e0 : mult_int nq dq1 = mult_int nq1 dq) =>
+              trans (sym (int_mul_sub_l dq1 (mult_int nq dr) (mult_int nr dq)))
+                (trans
+                  (ap011.{0, 0, 0} (fun (u v : Int) => plus_int u (neg_int v))
+                    (trans (int_mul_swap dq1 nr dq)
+                      (trans (ap (fun (w : Int) => mult_int nr w) (int_mul_comm dq1 dq))
+                        (sym (int_mul_swap dq nr dq1))))
+                    (trans (int_mul_assoc dq1 nq dr)
+                      (trans (ap (fun (w : Int) => mult_int w dr) (int_mul_comm dq1 nq))
+                        (trans (ap (fun (w : Int) => mult_int w dr) e0)
+                          (trans (ap (fun (w : Int) => mult_int w dr) (int_mul_comm nq1 dq))
+                            (sym (int_mul_assoc dq nq1 dr)))))))
+                  (int_mul_sub_l dq (mult_int nq1 dr) (mult_int nr dq1))))
+            q.frac_num q.frac_den q1.frac_num q1.frac_den r.frac_num r.frac_den e))
+        (ht q.frac_den (frac_diff q1 r) q.frac_den_pos))
+
+  theorem frac_cmp_respect_r (q r r1 : Frac) (e : frac_eq r r1) :
+      frac_cmp t q r = frac_cmp t q r1 :=
+    trans (sym (ht r1.frac_den (frac_diff q r) r1.frac_den_pos))
+      (trans
+        (ap t
+          ((fun (nq dq nr dr nr1 dr1 : Int) (e0 : mult_int nr dr1 = mult_int nr1 dr) =>
+              trans (sym (int_mul_sub_l dr1 (mult_int nq dr) (mult_int nr dq)))
+                (trans
+                  (ap011.{0, 0, 0} (fun (u v : Int) => plus_int u (neg_int v))
+                    (trans (int_mul_assoc dr1 nr dq)
+                      (trans (ap (fun (w : Int) => mult_int w dq) (int_mul_comm dr1 nr))
+                        (trans (ap (fun (w : Int) => mult_int w dq) e0)
+                          (trans (ap (fun (w : Int) => mult_int w dq) (int_mul_comm nr1 dr))
+                            (sym (int_mul_assoc dr nr1 dq))))))
+                    (trans (int_mul_swap dr1 nq dr)
+                      (trans (ap (fun (w : Int) => mult_int nq w) (int_mul_comm dr1 dr))
+                        (sym (int_mul_swap dr nq dr1)))))
+                  (int_mul_sub_l dr (mult_int nq dr1) (mult_int nr1 dq))))
+            q.frac_num q.frac_den r.frac_num r.frac_den r1.frac_num r1.frac_den e))
+        (ht r.frac_den (frac_diff q r1) r.frac_den_pos))
+
+  def Q_cmp : Q -> Q -> Bool :=
+    Quotient_rec2.{0, 0, 0} frac_eq Bool isSetBool (frac_cmp t)
+      (frac_cmp_respect_l t ht)
+      (frac_cmp_respect_r t ht)
+end Descend
+
+def Q_leb : Q -> Q -> Bool := Q_cmp int_nonneg_b int_nonneg_b_mul_pos
+def Q_ltb : Q -> Q -> Bool := Q_cmp int_pos_b int_pos_b_mul_pos
+
+def le_Q : Le.{0, 0} Q := fun x y => Q_leb x y = true
+def lt_Q : Lt.{0, 0} Q := fun x y => Q_ltb x y = true
+
+theorem ishprop_le_Q (x y : Q) : isProp.{0} (le_Q x y) := isSetBool (Q_leb x y) true
+theorem ishprop_lt_Q (x y : Q) : isProp.{0} (lt_Q x y) := isSetBool (Q_ltb x y) true
+
+theorem Q_half_le_two_thirds :
+    le_Q (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 2) (int_of_nat 3) tt) :=
+  <i> true
+
+theorem Q_half_lt_two_thirds :
+    lt_Q (frac (int_of_nat 1) (int_of_nat 2) tt) (frac (int_of_nat 2) (int_of_nat 3) tt) :=
+  <i> true
+
+theorem Q_two_thirds_not_lt_half :
+    Q_ltb (frac (int_of_nat 2) (int_of_nat 3) tt) (frac (int_of_nat 1) (int_of_nat 2) tt) = false :=
+  <i> false
+
+theorem Q_neg_half_le_zero :
+    le_Q (frac (neg_int (int_of_nat 1)) (int_of_nat 2) tt) zero_Q :=
+  <i> true
+
+-- ============================================================================
+-- 2. Lifting implications from fractions to classes
+-- ============================================================================
+
+theorem Q_lift3 (f g h : Q -> Q -> Q -> Bool)
+    (k : Pi (q r s : Frac) ->
+           f (of_frac q) (of_frac r) (of_frac s) = true ->
+           g (of_frac q) (of_frac r) (of_frac s) = true ->
+           h (of_frac q) (of_frac r) (of_frac s) = true)
+    (x y z : Q) (e : f x y z = true) (e1 : g x y z = true) : h x y z = true :=
+  fst (implb_impl (g x y z) (h x y z))
+    (fst (implb_impl (f x y z) (implb (g x y z) (h x y z)))
+      (Quotient_ind3_hprop.{0, 0, 0} frac_eq
+        (fun x0 y0 z0 => implb (f x0 y0 z0) (implb (g x0 y0 z0) (h x0 y0 z0)) = true)
+        (fun x0 y0 z0 => isSetBool (implb (f x0 y0 z0) (implb (g x0 y0 z0) (h x0 y0 z0))) true)
+        (fun (q r s : Frac) =>
+          snd (implb_impl (f (of_frac q) (of_frac r) (of_frac s))
+                          (implb (g (of_frac q) (of_frac r) (of_frac s)) (h (of_frac q) (of_frac r) (of_frac s))))
+            (fun eq1 =>
+              snd (implb_impl (g (of_frac q) (of_frac r) (of_frac s)) (h (of_frac q) (of_frac r) (of_frac s)))
+                (k q r s eq1)))
+        x y z)
+      e)
+    e1
+
+def Q_lift2 (f g h : Q -> Q -> Bool)
+    (k : Pi (q r : Frac) ->
+           f (of_frac q) (of_frac r) = true ->
+           g (of_frac q) (of_frac r) = true ->
+           h (of_frac q) (of_frac r) = true)
+    (x y : Q) : f x y = true -> g x y = true -> h x y = true :=
+  Q_lift3 (fun x0 y0 _ => f x0 y0) (fun x0 y0 _ => g x0 y0) (fun x0 y0 _ => h x0 y0)
+    (fun q r _ => k q r) x y x
+
+-- ============================================================================
+-- 3. The total order
+-- ============================================================================
+
+theorem Q_le_refl (x : Q) : le_Q x x :=
+  Quotient_ind_hprop.{0, 0, 0} frac_eq
+    (fun x0 => le_Q x0 x0)
+    (fun x0 => ishprop_le_Q x0 x0)
+    (fun (q : Frac) => ap int_nonneg_b (frac_diff_self q))
+    x
+
+-- `den r` times the difference of `q` and `s` is a combination of the two differences through
+-- `r`, with positive coefficients.
+theorem frac_diff_trans (q r s : Frac) :
+    mult_int r.frac_den (frac_diff q s) =
+    plus_int (mult_int q.frac_den (frac_diff r s)) (mult_int s.frac_den (frac_diff q r)) :=
+  (fun (nq dq nr dr ns ds : Int) =>
+    trans (sym (int_mul_sub_l dr (mult_int nq ds) (mult_int ns dq)))
+      (trans
+        (ap011.{0, 0, 0} (fun (u v : Int) => plus_int u (neg_int v))
+          (trans (int_mul_swap dr ns dq)
+            (trans (ap (fun (w : Int) => mult_int ns w) (int_mul_comm dr dq))
+              (sym (int_mul_swap dq ns dr))))
+          (trans (int_mul_swap dr nq ds)
+            (trans (ap (fun (w : Int) => mult_int nq w) (int_mul_comm dr ds))
+              (sym (int_mul_swap ds nq dr)))))
+        (trans (sym (int_sub_sub_add (mult_int ds (mult_int nq dr)) (mult_int ds (mult_int nr dq)) (mult_int dq (mult_int ns dr))))
+          (trans
+            (ap (fun (w : Int) => plus_int (plus_int (mult_int dq (mult_int ns dr)) (neg_int w))
+                                           (plus_int (mult_int ds (mult_int nr dq)) (neg_int (mult_int ds (mult_int nq dr)))))
+              (sym (trans (int_mul_swap dq nr ds)
+                     (trans (ap (fun (w : Int) => mult_int nr w) (int_mul_comm dq ds))
+                       (sym (int_mul_swap ds nr dq))))))
+            (ap011.{0, 0, 0} plus_int
+              (int_mul_sub_l dq (mult_int nr ds) (mult_int ns dr))
+              (int_mul_sub_l ds (mult_int nq dr) (mult_int nr dq)))))))
+    q.frac_num q.frac_den r.frac_num r.frac_den s.frac_num s.frac_den
+
+theorem frac_le_trans (q r s : Frac)
+    (p : int_nonneg (frac_diff q r)) (p1 : int_nonneg (frac_diff r s)) :
+    int_nonneg (frac_diff q s) :=
+  int_nonneg_cancel_pos r.frac_den (frac_diff q s) r.frac_den_pos
+    (transport int_nonneg (sym (frac_diff_trans q r s))
+      (int_nonneg_add
+        (mult_int q.frac_den (frac_diff r s))
+        (mult_int s.frac_den (frac_diff q r))
+        (int_nonneg_mul q.frac_den (frac_diff r s) (int_pos_nonneg q.frac_den q.frac_den_pos) p1)
+        (int_nonneg_mul s.frac_den (frac_diff q r) (int_pos_nonneg s.frac_den s.frac_den_pos) p)))
+
+theorem Q_le_trans (x y z : Q) (p : le_Q x y) (p1 : le_Q y z) : le_Q x z :=
+  Q_lift3 (fun x0 y0 _ => Q_leb x0 y0) (fun _ y0 z0 => Q_leb y0 z0) (fun x0 _ z0 => Q_leb x0 z0)
+    (fun q r s e e1 =>
+      int_nonneg_to_b (frac_diff q s)
+        (frac_le_trans q r s (int_nonneg_of_b (frac_diff q r) e) (int_nonneg_of_b (frac_diff r s) e1)))
+    x y z p p1
+
+theorem frac_le_antisym (q r : Frac)
+    (p : int_nonneg (frac_diff q r)) (p1 : int_nonneg (frac_diff r q)) :
+    frac_eq q r :=
+  sym
+    (group_eq_of_op_inv.{0} isabgroup_plus_int.toIsGroup
+      (mult_int r.frac_num q.frac_den) (mult_int q.frac_num r.frac_den)
+      (int_nonneg_antisym (frac_diff q r) p (transport int_nonneg (frac_diff_sym q r) p1)))
+
+theorem Q_le_antisym (x y : Q) (p : le_Q x y) (p1 : le_Q y x) : x = y :=
+  Q_paths_of_eqb x y
+    (Q_lift2 Q_leb (fun x0 y0 => Q_leb y0 x0) Q_eqb
+      (fun q r e e1 =>
+        frac_eqb_true q r
+          (frac_le_antisym q r (int_nonneg_of_b (frac_diff q r) e) (int_nonneg_of_b (frac_diff r q) e1)))
+      x y p p1)
+
+theorem Q_le_total (x y : Q) : Trunc (Sum (le_Q x y) (le_Q y x)) :=
+  Quotient_ind2_hprop.{0, 0, 0} frac_eq
+    (fun x0 y0 => Trunc (Sum (le_Q x0 y0) (le_Q y0 x0)))
+    (fun x0 y0 => isPropTrunc.{0})
+    (fun (q r : Frac) =>
+      inTrunc
+        (match int_nonneg_cases (frac_diff q r) with
+         | inl p => inl (int_nonneg_to_b (frac_diff q r) p)
+         | inr n =>
+             inr (int_nonneg_to_b (frac_diff r q)
+                   (transport int_nonneg (sym (frac_diff_sym q r))
+                     (int_pos_nonneg (neg_int (frac_diff q r)) n)))
+         end))
+    x y
+
+def istotalorder_Q : IsTotalOrder.{0, 0} le_Q :=
+  @IsTotalOrder_mk.{0, 0} Q le_Q
+    (@IsPartialOrder_mk.{0, 0} Q le_Q
+      (@IsPreOrder_mk.{0, 0} Q le_Q ishprop_le_Q Q_le_refl Q_le_trans)
+      Q_le_antisym)
+    Q_le_total
+
+-- ============================================================================
+-- 4. The ordered ring
+-- ============================================================================
+
+theorem frac_diff_plus_l (x y z : Frac) :
+    frac_diff (frac_plus x y) (frac_plus x z) =
+    mult_int (mult_int x.frac_den x.frac_den) (frac_diff y z) :=
+  (fun (nx dx ny dy nz dz : Int) =>
+    trans
+      (ap011.{0, 0, 0} (fun (u v : Int) => plus_int u (neg_int v))
+        (trans (int_dist_r (mult_int nx dz) (mult_int nz dx) (mult_int dx dy))
+          (ap011.{0, 0, 0} plus_int
+            (trans (int_mul_swap4 nx dz dx dy)
+              (ap (fun (w : Int) => mult_int (mult_int nx dx) w) (int_mul_comm dz dy)))
+            (trans (ap (fun (w : Int) => mult_int w (mult_int dx dy)) (int_mul_comm nz dx))
+              (int_mul_swap4 dx nz dx dy))))
+        (trans (int_dist_r (mult_int nx dy) (mult_int ny dx) (mult_int dx dz))
+          (ap011.{0, 0, 0} plus_int
+            (int_mul_swap4 nx dy dx dz)
+            (trans (ap (fun (w : Int) => mult_int w (mult_int dx dz)) (int_mul_comm ny dx))
+              (int_mul_swap4 dx ny dx dz)))))
+      (trans
+        (int_add_sub_add
+          (mult_int (mult_int nx dx) (mult_int dy dz))
+          (mult_int (mult_int dx dx) (mult_int ny dz))
+          (mult_int (mult_int dx dx) (mult_int nz dy)))
+        (int_mul_sub_l (mult_int dx dx) (mult_int ny dz) (mult_int nz dy))))
+    x.frac_num x.frac_den y.frac_num y.frac_den z.frac_num z.frac_den
+
+theorem frac_diff_zero_l (q : Frac) : frac_diff frac_zero q = q.frac_num :=
+  trans (ap (fun (w : Int) => plus_int w (neg_int (mult_int zero_int q.frac_den))) (int_mul_1_r q.frac_num))
+    (int_add_0_r q.frac_num)
+
+theorem Q_plus_le_l (x y z : Q) (p : le_Q y z) : le_Q (plus_Q x y) (plus_Q x z) :=
+  Q_lift3 (fun _ _ _ => true) (fun _ y0 z0 => Q_leb y0 z0) (fun x0 y0 z0 => Q_leb (plus_Q x0 y0) (plus_Q x0 z0))
+    (fun q r s _ e =>
+      int_nonneg_to_b (frac_diff (frac_plus q r) (frac_plus q s))
+        (transport int_nonneg (sym (frac_diff_plus_l q r s))
+          (int_nonneg_mul (mult_int q.frac_den q.frac_den) (frac_diff r s)
+            (int_pos_nonneg (mult_int q.frac_den q.frac_den) (int_pos_mul q.frac_den q.frac_den q.frac_den_pos q.frac_den_pos))
+            (int_nonneg_of_b (frac_diff r s) e))))
+    x y z (<i> true) p
+
+theorem Q_mult_nonneg (x y : Q) (p : le_Q zero_Q x) (p1 : le_Q zero_Q y) :
+    le_Q zero_Q (mult_Q x y) :=
+  Q_lift2 (fun x0 _ => Q_leb zero_Q x0) (fun _ y0 => Q_leb zero_Q y0) (fun x0 y0 => Q_leb zero_Q (mult_Q x0 y0))
+    (fun q r e e1 =>
+      int_nonneg_to_b (frac_diff frac_zero (frac_mult q r))
+        (transport int_nonneg (sym (frac_diff_zero_l (frac_mult q r)))
+          (int_nonneg_mul q.frac_num r.frac_num
+            (transport int_nonneg (frac_diff_zero_l q) (int_nonneg_of_b (frac_diff frac_zero q) e))
+            (transport int_nonneg (frac_diff_zero_l r) (int_nonneg_of_b (frac_diff frac_zero r) e1)))))
+    x y p p1
+
+def isorderedring_Q :
+    IsOrderedRing.{0, 0} plus_Q mult_Q zero_Q one_Q neg_Q le_Q :=
+  @IsOrderedRing_mk.{0, 0} Q plus_Q mult_Q zero_Q one_Q neg_Q le_Q
+    iscommutativering_Q.toIsRing
+    istotalorder_Q.toIsPartialOrder
+    Q_plus_le_l
+    (<i> true)
+    Q_mult_nonneg
