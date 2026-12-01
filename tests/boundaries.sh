@@ -2033,34 +2033,71 @@ from feijoa_lsp_client import FeijoaLspSession
 feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue95"
 w.mkdir()
 (w / "RecMod.fj").write_text("module RecMod\nstructure MyRec : U 0 where\n  fieldA : Nat;\n  fieldB : Bool\nend\n"
-                             "def two : Nat := succ (succ zero)\n")
+                             "def two : Nat := succ (succ zero)\n"
+                             "def MyRec_dbl (r : MyRec) : Nat := r.fieldA\n")
 (w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
 (w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
-(w / "UseRec.fj").write_text(
-    "module UseRec\nimport RecMod\nimport Other\nimport Other2\n"
-    "def getA (r : MyRec) : Nat := r.fieldA\n"      # line 5
-    "structure Local : U 0 where\n  fieldL : Nat\nend\n"
-    "def getL (l : Local) : Nat := l.fieldL\n"      # line 9
-    "def getV (p : P) : Nat := p.v\n"               # line 10: `v` is a field of P and of Q
-    "def t : Nat := RecMod.two\n")                  # line 11
+lines = [
+    "module UseRec",
+    "import RecMod",
+    "import RecMod as R",                            # the same module twice
+    "import Other (P)",                              # P_v is not exposed by bare name
+    "import Other2",
+    "def getA (r : MyRec) : Nat := r.fieldA",       # 6
+    "structure Local : U 0 where",
+    "  fieldL : Nat",                                # 8
+    "end",
+    "def getL (l : Local) : Nat := l.fieldL",       # 10
+    "def getV (p : P) : Nat := p.v",                 # 11: `v` is a field of P and of Q
+    "def t : Nat := RecMod.two",                     # 12
+    "def getD (r : MyRec) : Nat := MyRec_dbl r",     # 13
+]
+(w / "UseRec.fj").write_text("\n".join(lines) + "\n")
+def col(ln, needle, k=0):  # 1-based column of the k-th character of `needle` on line ln
+    return lines[ln - 1].index(needle) + 1 + k
 s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
 try:
     f = str(w / "UseRec.fj")
     assert s.check(f)["ok"] is True
-    h = s.hover(f, 5, 35)["markdown"] or ""
+    # Imported projection: hover shows it, definition goes to the field's line.
+    h = s.hover(f, 6, col(6, "r.fieldA", 3))["markdown"] or ""
     assert "RecMod.MyRec_fieldA" in h, h
-    loc = s.definition(f, 5, 35)["location"]
+    loc = s.definition(f, 6, col(6, "r.fieldA", 3))["location"]
     assert loc and loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
-    h = s.hover(f, 9, 35)["markdown"] or ""
+    # Local projection.
+    h = s.hover(f, 10, col(10, "l.fieldL", 3))["markdown"] or ""
     assert "UseRec.Local_fieldL" in h, h
-    loc = s.definition(f, 9, 35)["location"]
-    assert loc and loc["file"].endswith("UseRec.fj") and loc["line"] == 7, loc
-    # Two visible structures declare `v`, and the variable's type is not used: no guess.
-    assert s.hover(f, 10, 30)["markdown"] is None
-    assert s.definition(f, 10, 30)["location"] is None
+    loc = s.definition(f, 10, col(10, "l.fieldL", 3))["location"]
+    assert loc and loc["file"].endswith("UseRec.fj") and loc["line"] == 8, loc
+    # On the receiver `r`, not the field: no projection.
+    assert s.hover(f, 6, col(6, "r.fieldA"))["markdown"] is None
+    # Two imported structures declare `v` (one hidden by the import filter, which `.v` ignores):
+    # the variable's type is not used, so no guess.
+    assert s.hover(f, 11, col(11, "p.v", 2))["markdown"] is None
+    assert s.definition(f, 11, col(11, "p.v", 2))["location"] is None
     # A module-qualified name still resolves in its module.
-    h = s.hover(f, 11, 24)["markdown"] or ""
+    h = s.hover(f, 12, col(12, "RecMod.two", 8))["markdown"] or ""
     assert "RecMod.two" in h, h
+finally:
+    s.close()
+
+# A qualified name a known module does not declare, and `x.name` where `name` is not a field
+# (`MyRec_dbl` is a def, `MyRec_mk` the constructor), get nothing: the checker rejects them.
+bad = w / "BadUse.fj"
+blines = [
+    "module BadUse",
+    "import RecMod",
+    "def a : Nat := RecMod.fieldA",               # 3
+    "def b (r : MyRec) : Nat := r.dbl",           # 4
+    "def c (r : MyRec) : MyRec := r.mk",          # 5
+]
+bad.write_text("\n".join(blines) + "\n")
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    for ln, needle, k in [(3, "RecMod.fieldA", 8), (4, "r.dbl", 3), (5, "r.mk", 3)]:
+        c = blines[ln - 1].index(needle) + 1 + k
+        assert s.hover(str(bad), ln, c)["markdown"] is None, (ln, needle)
+        assert s.definition(str(bad), ln, c)["location"] is None, (ln, needle)
 finally:
     s.close()
 PY
