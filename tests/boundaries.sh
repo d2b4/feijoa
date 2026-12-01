@@ -2064,6 +2064,7 @@ try:
     assert "RecMod.MyRec_fieldA" in h, h
     loc = s.definition(f, 6, col(6, "r.fieldA", 3))["location"]
     assert loc and loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
+    assert loc["endColumn"] - loc["column"] == len("fieldA"), loc   # the field name, not MyRec_fieldA
     # Local projection.
     h = s.hover(f, 10, col(10, "l.fieldL", 3))["markdown"] or ""
     assert "UseRec.Local_fieldL" in h, h
@@ -2087,17 +2088,36 @@ bad = w / "BadUse.fj"
 blines = [
     "module BadUse",
     "import RecMod",
-    "def a : Nat := RecMod.fieldA",               # 3
-    "def b (r : MyRec) : Nat := r.dbl",           # 4
-    "def c (r : MyRec) : MyRec := r.mk",          # 5
+    "import RecMod as R",
+    "def a : Nat := RecMod.fieldA",               # 4: a known module that does not declare fieldA
+    "def b (r : MyRec) : Nat := r.dbl",           # 5: MyRec_dbl is a def, not a field
+    "def c (r : MyRec) : MyRec := r.mk",          # 6: MyRec_mk is the constructor
+    "def d : Nat := R.fieldA",                    # 7: an alias of a known module
+    "def e (z : Nat) : Nat := qq.fieldA",         # 8: an unbound receiver
+    "def g : Nat := Nope.fieldA",                 # 9: an unknown module
 ]
 bad.write_text("\n".join(blines) + "\n")
 s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
 try:
-    for ln, needle, k in [(3, "RecMod.fieldA", 8), (4, "r.dbl", 3), (5, "r.mk", 3)]:
+    for ln, needle, k in [(4, "RecMod.fieldA", 8), (5, "r.dbl", 3), (6, "r.mk", 3), (7, "R.fieldA", 3),
+                          (8, "qq.fieldA", 4), (9, "Nope.fieldA", 6)]:
         c = blines[ln - 1].index(needle) + 1 + k
         assert s.hover(str(bad), ln, c)["markdown"] is None, (ln, needle)
         assert s.definition(str(bad), ln, c)["location"] is None, (ln, needle)
+finally:
+    s.close()
+
+# An import that is not indexed (it fails to elaborate) may declare another structure with the
+# field, so a local structure with the same field is not taken as the only one.
+(w / "Broken.fj").write_text("module Broken\nstructure Q : U 0 where\n  v : Nat\nend\ndef oops : Nat := true\n")
+uses = w / "UseBroken.fj"
+ulines = ["module UseBroken", "import Broken", "structure L : U 0 where", "  v : Bool", "end",
+          "def g (x : L) : Bool := x.v"]
+uses.write_text("\n".join(ulines) + "\n")
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    c = ulines[5].index("x.v") + 1 + 2
+    assert s.hover(str(uses), 6, c)["markdown"] is None
 finally:
     s.close()
 PY

@@ -32,6 +32,9 @@ structure DeclEntry where
   /-- For a structure type `S`: its direct fields (parent fields `toP`, then its own), whose
       projections are `S_<field>`. Empty for every other declaration. -/
   structFields : List String := []
+  /-- The declaration's own parameter names, for telling a projection's receiver from an
+      unknown name. -/
+  paramNames : List String := []
   deriving DecidableEq, Repr
 
 /-! ## 1. Pretty-Printing & Index Construction -/
@@ -83,7 +86,8 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
             endLine := nextLine
             typeText := tyStr
             assumptions := assumps
-            structFields := sFields }
+            structFields := sFields
+            paramNames := d.params.map (fun (p : V2Param) => nameToString p.name) }
         entry :: go (idx + 1) rest
   go 0 v2Mod.decls
 
@@ -447,13 +451,14 @@ private def lookupFieldProjection (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName) (field : String) :
     Option DeclEntry :=
   let mods := impMods.foldl (fun acc m => if acc.any (modNameEq · m) then acc else acc ++ [m]) []
-  let candidates := localDecls ++ mods.foldl (fun acc im =>
-    match workspaceDecls.find? (fun p => modNameEq p.1 im) with
-    | some (_, es) => acc ++ es
-    | none => acc) []
-  match candidates.filter (fun e => e.structFields.contains field) with
-  | [st] => candidates.find? (fun e => modNameEq e.mod st.mod && e.name == st.name ++ "_" ++ field)
-  | _ => none
+  let imported := mods.map (fun im => (workspaceDecls.find? (fun p => modNameEq p.1 im)).map (·.2))
+  -- An import that is not indexed (it failed to load) may declare another such structure.
+  if imported.any Option.isNone then none
+  else
+    let candidates := localDecls ++ (imported.filterMap id).flatten
+    match candidates.filter (fun e => e.structFields.contains field) with
+    | [st] => candidates.find? (fun e => modNameEq e.mod st.mod && e.name == st.name ++ "_" ++ field)
+    | _ => none
 
 /-- Whether `m` names the document's module, an imported module, or an import alias, so that
     `m.name` is a qualified name and never a field projection. -/
@@ -463,6 +468,25 @@ private def isKnownModule (localDecls : List DeclEntry) (impMods : List ModName)
     impSpecs.any (fun sp => modNameEq sp.mod m || match sp.alias? with
       | some al => modNameEq al m
       | none => false)
+
+/-- Whether `x.field` under 0-based `pos` may be read as a projection: the cursor is on `field`,
+    and the receiver `x` is a parameter of the declaration around `pos` or a declaration of the
+    document or of an imported module. A receiver bound by `fun`, `let` or a tactic is not
+    recognized, so it gets no projection rather than a guess about an unbound name. -/
+def projectionAllowed (src : String) (pos : LspPos) (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName) (tok : String) : Bool :=
+  onLastNameSegment src pos &&
+    match tok.splitOn "." with
+    | recv :: _ :: _ =>
+        let line1 := pos.line + 1
+        let isParam := localDecls.any (fun e =>
+          e.span.line ≤ line1 && line1 ≤ e.endLine && e.paramNames.contains recv)
+        let isGlobal := localDecls.any (·.name == recv) ||
+          impMods.any (fun im => match workspaceDecls.find? (fun p => modNameEq p.1 im) with
+            | some (_, es) => es.any (·.name == recv)
+            | none => false)
+        isParam || isGlobal
+    | _ => false
 
 /-- `allowProjection` is whether the cursor is on the last segment of a dotted name: only then is
     `x.field` read as a projection (on `x` itself, the projection would be the wrong answer). -/
@@ -527,9 +551,11 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
   | some tok =>
       let (qual?, nm) := splitQualToken tok
       match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs
-          (onLastNameSegment src pos) with
+          (projectionAllowed src pos localDecls workspaceDecls impMods tok) with
       | some e =>
-          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.span e.name.length }
+          -- A projection `S_field` found for `x.field` is located at its field name.
+          let len := if e.name == nm then e.name.length else nm.length
+          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.span len }
           loc.toJson
       | none => .null
 
@@ -573,7 +599,7 @@ def computeHover (src : String) (localDecls : List DeclEntry)
     | some tok =>
         let (qual?, nm) := splitQualToken tok
         match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs
-            (onLastNameSegment src pos) with
+            (projectionAllowed src pos localDecls workspaceDecls impMods tok) with
         | some e => mkHover (renderDeclHeader e)
         | none =>
             if !posGoals.isEmpty then
