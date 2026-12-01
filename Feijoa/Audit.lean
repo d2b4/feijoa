@@ -1,4 +1,5 @@
 import Feijoa
+import Feijoa.Cost.Size
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -61,6 +62,19 @@ example :
       t.tsubst Feijoa.Syntax.TSub.id = t :=
   @Feijoa.Syntax.Tm.tsubst_id
 
+-- Issue #100: the fused `FastSubst` shift preserves the node count exactly.
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
+      (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
+      (A.shiftDT dcut ddelta hd tcut tdelta hn).size = A.size :=
+  @Feijoa.Syntax.Ty.shiftDT_size_eq
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
+      (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
+      (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size :=
+  @Feijoa.Syntax.Tm.shiftDT_size_eq
+
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
       (t : Feijoa.Syntax.Tm d n),
@@ -98,6 +112,8 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_id
 #print axioms Feijoa.Syntax.Tm.tsubst_dsubst_comm
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
+#print axioms Feijoa.Syntax.Ty.shiftDT_size_eq
+#print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff

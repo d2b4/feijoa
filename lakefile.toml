@@ -9,6 +9,13 @@ name = "Feijoa"
 name = "FeijoaAudit"
 roots = ["Feijoa.Audit"]
 
+# Cost measures and proofs (issue #100). Imported only by Feijoa/Audit.lean, never by Feijoa.lean or
+# Main.lean, so `lake build` of Feijoa and feijoa does not compile them.
+[[lean_lib]]
+name = "FeijoaCost"
+roots = ["Feijoa.Cost"]
+globs = ["Feijoa.Cost.+"]
+
 [[lean_exe]]
 name = "feijoa"
 root = "Main"

@@ -74,6 +74,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubst_id",
     "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
     "Feijoa.Syntax.Tm.tsubst_comp",
+    # Cost (issue #100): proved about the production FastSubst shift itself
+    "Feijoa.Syntax.Ty.shiftDT_size_eq",
+    "Feijoa.Syntax.Tm.shiftDT_size_eq",
     "Feijoa.Syntax.Lvl.leDec_iff",
     "Feijoa.Syntax.Lvl.eqDec_iff",
     "Feijoa.Syntax.Lvl.ltDec_iff",
@@ -526,7 +529,11 @@ ALLOWED_LAYER_IMPORTS = {
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
     "Bridge":   {"Syntax", "Rules", "Kernel", "Model", "Frontend", "Extract", "CLI", "Bridge"},
+    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them.
+    "Cost":     {"Syntax", "Cost"},
 }
+# Roots that build the `feijoa` binary must never pull in the cost proofs.
+NO_COST_ROOTS = {pathlib.Path("Feijoa.lean"), pathlib.Path("Main.lean")}
 
 def file_layer(p: pathlib.Path):
     parts = p.parts
@@ -561,6 +568,8 @@ for lf in mainline_files:
         imp = m.group(1)
         if imp == "Feijoa.Experiments" or imp.startswith("Feijoa.Experiments."):
             errors.append(f"{lf}: mainline module imports {imp}")
+        if lf in NO_COST_ROOTS and (imp == "Feijoa.Cost" or imp.startswith("Feijoa.Cost.")):
+            errors.append(f"{lf}: imports {imp}; the cost proofs are for Feijoa/Audit.lean only")
         if owner_layer is not None and imp.startswith("Feijoa."):
             target_layer = imp.split(".")[1]
             if target_layer not in ALLOWED_LAYER_IMPORTS[owner_layer]:

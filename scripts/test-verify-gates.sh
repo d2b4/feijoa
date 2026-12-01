@@ -297,12 +297,19 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/CLI/BadLspDag.lean", "import Feijoa.LSP.Server\n"),
         (troot / "Feijoa/CLI/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
         (troot / "Feijoa/LSP/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
+        (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
     ]
     for path, snippet in dag_cases:
         path.write_text(snippet)
         expect_fail(run_gate5(troot), "mainline module imports" if "Experiments" in snippet else "layer DAG violation",
                     f"DAG violation in {path.name}")
         path.unlink()
+
+    # 8b. Gate [5/7] negative: the roots of the `feijoa` binary never import the cost proofs (#100)
+    orig_root = (troot / "Feijoa.lean").read_text()
+    (troot / "Feijoa.lean").write_text(orig_root + "import Feijoa.Cost.Size\n")
+    expect_fail(run_gate5(troot), "the cost proofs are for Feijoa/Audit.lean only", "Feijoa.lean importing Feijoa.Cost")
+    (troot / "Feijoa.lean").write_text(orig_root)
 
     # 8b. Gate [5/7] compiled-environment audit & kernel replay self-tests (Issue #28).
     repo_root = pathlib.Path.cwd()
