@@ -175,6 +175,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "Feijoa/CLI").mkdir()
     (troot / "Feijoa/LSP").mkdir()
     (troot / "Feijoa/Rules").mkdir()
+    (troot / "Feijoa/Cost").mkdir()
     (troot / "Feijoa/Kernel/Clean.lean").write_text(
         "-- sorry admit axiom partial unsafe native_decide implemented_by extern csimp opaque\n"
         "/- nested /- sorry opaque implemented_by -/ extern csimp -/\n"
@@ -297,12 +298,28 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/CLI/BadLspDag.lean", "import Feijoa.LSP.Server\n"),
         (troot / "Feijoa/CLI/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
         (troot / "Feijoa/LSP/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
+        (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
+        (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Kernel.Check\n"),
     ]
     for path, snippet in dag_cases:
         path.write_text(snippet)
         expect_fail(run_gate5(troot), "mainline module imports" if "Experiments" in snippet else "layer DAG violation",
                     f"DAG violation in {path.name}")
         path.unlink()
+
+    # 8a. Gate [5/7] negative: the `feijoa` binary's import graph never reaches the cost proofs (#100),
+    #     directly from either root or through a module that has no layer
+    for root_name in ["Feijoa.lean", "Main.lean"]:
+        orig_root = (troot / root_name).read_text()
+        (troot / root_name).write_text("import Feijoa.Cost.Size\n" + orig_root)
+        expect_fail(run_gate5(troot), "the cost proofs are for Feijoa/Audit.lean only", f"{root_name} importing Feijoa.Cost")
+        (troot / root_name).write_text(orig_root)
+    orig_root = (troot / "Feijoa.lean").read_text()
+    (troot / "Feijoa/Metrics.lean").write_text("import Feijoa.Cost.Size\n")
+    (troot / "Feijoa.lean").write_text("import Feijoa.Metrics\n" + orig_root)
+    expect_fail(run_gate5(troot), "via Feijoa.lean -> Feijoa.Metrics", "Feijoa.lean reaching Feijoa.Cost through Feijoa.Metrics")
+    (troot / "Feijoa.lean").write_text(orig_root)
+    (troot / "Feijoa/Metrics.lean").unlink()
 
     # 8b. Gate [5/7] compiled-environment audit & kernel replay self-tests (Issue #28).
     repo_root = pathlib.Path.cwd()

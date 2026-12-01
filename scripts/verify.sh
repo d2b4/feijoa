@@ -18,6 +18,8 @@ echo "==> [2/7] Building mainline Lake targets (Feijoa, feijoa)"
 build_log=$(mktemp)
 trap 'rm -f -- "$build_log"' EXIT
 lake build 2>&1 | tee "$build_log"
+# The cost proofs (issue #100) are outside the default targets; hold them to the same standard.
+lake build FeijoaCost 2>&1 | tee -a "$build_log"
 if grep -E '(^| )warning:' "$build_log" >/dev/null; then
   echo "ERROR: Mainline lake build emitted compiler warnings" >&2
   exit 1
@@ -74,6 +76,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubst_id",
     "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
     "Feijoa.Syntax.Tm.tsubst_comp",
+    # Cost (issue #100): proved about the production FastSubst shift itself
+    "Feijoa.Syntax.Ty.shiftDT_size_eq",
+    "Feijoa.Syntax.Tm.shiftDT_size_eq",
     "Feijoa.Syntax.Lvl.leDec_iff",
     "Feijoa.Syntax.Lvl.eqDec_iff",
     "Feijoa.Syntax.Lvl.ltDec_iff",
@@ -526,7 +531,11 @@ ALLOWED_LAYER_IMPORTS = {
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
     "Bridge":   {"Syntax", "Rules", "Kernel", "Model", "Frontend", "Extract", "CLI", "Bridge"},
+    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them.
+    "Cost":     {"Syntax", "Cost"},
 }
+# Roots that build the `feijoa` binary must never pull in the cost proofs.
+NO_COST_ROOTS = {pathlib.Path("Feijoa.lean"), pathlib.Path("Main.lean")}
 
 def file_layer(p: pathlib.Path):
     parts = p.parts
@@ -552,6 +561,29 @@ set_option_re = re.compile(r'\bset_option\s+([A-Za-z0-9_.]+)')
 # the keywords; only the `@[...]` form is matched.
 raw_escape_re = re.compile(r'@\[[^\]\n]*\b(implemented_by|extern|csimp)\b')
 import_re = re.compile(r'(?m)^\s*import\s+([A-Za-z0-9_.]+)\b')
+
+# The binary's import graph (from Feijoa.lean and Main.lean, through any module) must not reach the
+# cost proofs (issue #100), however indirectly.
+def module_file(mod: str):
+    p = pathlib.Path(*mod.split(".")).with_suffix(".lean")
+    return p if p.exists() else None
+for root in sorted(NO_COST_ROOTS):
+    if not root.exists():
+        continue
+    seen, stack = set(), [(root, [str(root)])]
+    while stack:
+        f, path = stack.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        for m in import_re.finditer(strip_comments_and_strings(f.read_text())):
+            imp = m.group(1)
+            if imp == "Feijoa.Cost" or imp.startswith("Feijoa.Cost."):
+                errors.append(f"{root}: imports {imp} (via {' -> '.join(path)}); the cost proofs are for Feijoa/Audit.lean only")
+            elif imp.startswith("Feijoa") or imp == "Main":
+                nf = module_file(imp)
+                if nf is not None:
+                    stack.append((nf, path + [imp]))
 
 for lf in mainline_files:
     raw = lf.read_text()

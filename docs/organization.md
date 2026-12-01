@@ -30,6 +30,7 @@ flowchart TD
     CLI["Feijoa.CLI / Main\n(Diagnostics, Json, Check, Cache, Extract + thin IO driver)"]
     LSP["Feijoa.LSP\n(Protocol, Index, Server, IO)"]
     Bridge["Feijoa.Bridge\n(End-to-End Semantic Extraction Bridge)"]
+    Cost["Feijoa.Cost\n(size measure & cost proofs; FeijoaCost library)"]
     Audit["Feijoa.Audit\n(signature-pinned headline theorems\n& #print axioms checks)"]
     Tests["FeijoaTests\n(modular positive & Negative suites)"]
 
@@ -44,6 +45,8 @@ flowchart TD
     CLI --> Bridge
     Model --> Bridge
     Bridge --> Audit
+    Syntax --> Cost
+    Cost --> Audit
     LSP --> Tests
     Bridge --> Tests
 ```
@@ -57,7 +60,7 @@ feijoa/
 ├── AGENTS.md                  # Routing and engineering preferences for agent sessions
 ├── PLAN.md                    # Phases, critical path, milestones, risk register
 ├── README.md                  # Front door: vision summary, quickstart, doc index
-├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, feijoa, FeijoaTests)
+├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, FeijoaCost, feijoa, FeijoaTests)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
 ├── Main.lean                  # Thin IO wrapper over Feijoa.CLI
 ├── Feijoa.lean                # Library root exports
@@ -72,6 +75,7 @@ feijoa/
 │   ├── CLI/                   # Diagnostics, Json, Check, Cache, Extract
 │   ├── LSP/                   # Protocol, Index, Server, IO
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
+│   ├── Cost/                  # Size measure and cost proofs (`FeijoaCost` library, issue #100); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2, LSP) & Negative.lean suites
