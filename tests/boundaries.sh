@@ -130,9 +130,9 @@ assert human.startswith("ok") == (rc == 0), (human[:40], rc)
 PY
 done
 echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
-# The agent tools send JSON with Python's default ensure_ascii, so 𝔽 (U+1D53D) travels as the
-# surrogate pair 𝔽. It used to decode to "??", two holes: EXPECTED_IDENT at 2:17
-# instead of batch check's UNEXPECTED_CHAR at 2:16.
+# The agent tools send JSON with Python's default ensure_ascii, so U+1D53D travels as the
+# surrogate pair \ud835\udd3d. It used to decode to "??", two holes: EXPECTED_IDENT at 3:17
+# instead of batch check's UNEXPECTED_CHAR at 3:16.
 printf 'module AstralErr\n\ndef x : Nat := \xf0\x9d\x94\xbd\n' > "$scratch/parity/AstralErr.fj"
 set +e
 "$feijoa_bin" check --json "$scratch/parity/AstralErr.fj" > /dev/null 2> "$scratch/parity/AstralErr.batch.json"

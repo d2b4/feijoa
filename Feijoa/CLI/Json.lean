@@ -6,8 +6,9 @@ Shared total (zero-`partial`) JSON library used by both:
 - `Feijoa.LSP.*` (JSON-RPC 2.0 / LSP 3.17 server, `M7.4`)
 
 Supports full RFC 8259 strings (including `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`,
-and `\uXXXX` escapes, with UTF-16 surrogate pairs combined), signed integers, booleans, `null`, arrays, and objects, with explicit
-fuel bounds and clean error reporting on malformed or truncated inputs.
+and `\uXXXX` escapes, with UTF-16 surrogate pairs combined), signed integers, booleans,
+`null`, arrays, and objects, with explicit fuel bounds and clean error reporting on
+malformed or truncated inputs.
 -/
 
 namespace Feijoa.CLI
