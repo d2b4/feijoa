@@ -1640,8 +1640,8 @@ assert d["status"] == "error" and d["stage"] == "cli" and d["code"] == "USAGE_ER
 PY
 done
 
-echo "  -> Testing issue #97: nested let elaboration stays fast (depth 14, three let forms, under --timeout-ms)"
-python3 - "$(pwd)/.lake/build/bin/feijoa" "$scratch" <<'PY'
+echo "  -> Testing issue #97: nested let elaboration stays fast (depth 14, checked and inferred let chains, under --timeout-ms)"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, os, subprocess, sys
 feijoa, scratch = sys.argv[1], sys.argv[2]
 ws = os.path.join(scratch, "let_depth_ws")
@@ -1669,9 +1669,13 @@ chain = "".join(f"let a{i} := ap.{{0, 0}} (fun (w : Nat) => succ w) {'p' if i ==
 src = (f"module LetSynth\nimport Foundations.Prelude\n"
        f"theorem t (x y : Nat) (p : x = y) : {succs(n, 'x')} = {succs(n, 'y')} :=\n  let r := ({chain}) in r\n")
 open(os.path.join(ws, "LetSynth.fj"), "w").write(src)
+# the chain inferred inside a pair (PR #99 review)
+src = (f"module LetPair\nimport Foundations.Prelude\n"
+       f"theorem t (x y : Nat) (p : x = y) : {succs(n, 'x')} = {succs(n, 'y')} :=\n  fst (({chain}), zero)\n")
+open(os.path.join(ws, "LetPair.fj"), "w").write(src)
 # Before the fix these took hours (about 6x per level, 35 s at depth 10); now milliseconds. A
 # TIMEOUT (exit 3) means elaboration is exponential in the nesting depth again.
-for name in ["LetOnce", "LetAnn", "LetTwice", "LetSynth"]:
+for name in ["LetOnce", "LetAnn", "LetTwice", "LetSynth", "LetPair"]:
     r = subprocess.run([feijoa, "check", "--json", "--timeout-ms", "20000", "--root", "lib", "--root", ws,
                         os.path.join(ws, name + ".fj")], capture_output=True, text=True)
     if r.returncode == 3:

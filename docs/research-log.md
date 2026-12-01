@@ -54,7 +54,7 @@ Entries are listed in reverse chronological order (newest first), linking to det
 
 - **Tests:**
   - `FeijoaTests/V2.lean` §57: the decision probe `probeZeta` (two independent annotated `let`s whose body only typechecks while they are definitional). With the allocation guard removed it fails with `TYPE_MISMATCH`, and it passes with the guard. Also `probeBeta`, which stays a β-redex, and a depth-8 chain.
-  - `tests/extraction.sh`: depth-14 chains of all three forms, and the no-expected-type form, under `--timeout-ms 20000`. A `TIMEOUT` fails the test by name; the `main` binary hits it on the first chain. The depth-8 `#guard` in §57 is only a smoke test, since the old code also passes it in about `1 s`.
+  - `tests/extraction.sh`: depth-14 chains of all three forms, plus two inferred forms (an unannotated `let`'s value and a pair component), under `--timeout-ms 20000`. A `TIMEOUT` fails the test by name; the `main` binary hits it on the first chain. The depth-8 `#guard` in §57 is only a smoke test, since the old code also passes it in about `1 s`.
 - **What remains:**
   - **Twice-used `let`s still double per level.** A `let` that is zeta-expanded and used *k* times is still copied *k* times, because the decisions are kept from `main`. So the twice-used chain still doubles in emitted size per level: depth 12 `84 ms` and `160 KB`, depth 14 `0.29 s` and `639 KB`, depth 18 `4.5 s` and `10 MB`. Sharing it needs a β criterion that knows when a body relies on the binder being definitional (the `Q_plus_assoc` case), issue #98.
   - **Scrutinee-as-constructor binding.** The binding in recursive `match` branches (`elabScrut`) substitutes the same way; its growth was not measured.
