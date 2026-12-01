@@ -407,7 +407,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   enableInitializersExecution
   initSearchPath (← findSysroot)
   let mods : Array Name :=
-    if cfg.modules.isEmpty then #[`Feijoa, `Main] else cfg.modules
+    if cfg.modules.isEmpty then #[`Feijoa, `Main, `Feijoa.Cost.Size] else cfg.modules
   let imports : Array Import := mods.map fun m => { module := m }
   let env ← importModules imports {} (loadExts := true)
   if cfg.prefixes.isEmpty then

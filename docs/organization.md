@@ -60,7 +60,7 @@ feijoa/
 ├── AGENTS.md                  # Routing and engineering preferences for agent sessions
 ├── PLAN.md                    # Phases, critical path, milestones, risk register
 ├── README.md                  # Front door: vision summary, quickstart, doc index
-├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, feijoa, FeijoaTests)
+├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, FeijoaCost, feijoa, FeijoaTests)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
 ├── Main.lean                  # Thin IO wrapper over Feijoa.CLI
 ├── Feijoa.lean                # Library root exports
