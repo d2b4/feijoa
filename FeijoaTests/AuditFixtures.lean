@@ -2,7 +2,8 @@
 # Planted violations for the `feijoa-audit` cost checks (issue #100)
 
 `scripts/test-verify-gates.sh` runs `feijoa-audit --cost-only` on these definitions and checks that
-each one is rejected for its stated reason, and that `cleanRoot` passes. Nothing else imports them.
+each one is rejected for its stated reason, and that `cleanRoot` passes. `FeijoaTests.lean` imports
+this module only so that `lake test` builds it; no test uses these definitions.
 -/
 
 namespace FeijoaTests.AuditFixtures
@@ -20,6 +21,32 @@ def wfHit (n : Nat) : Nat :=
   if h : n = 0 then 0 else wfHit (n / 2)
 termination_by n
 decreasing_by omega
+
+/-- Two varying arguments: the recursion moves to the compiler-generated `wfTwoArgs._unary`, and
+    `wfTwoArgs` itself only calls it. -/
+def wfTwoArgs (n m : Nat) : Nat :=
+  if h : n = 0 then m else wfTwoArgs (n / 2) (m + 1)
+termination_by n
+decreasing_by omega
+
+mutual
+/-- Mutual well-founded recursion: both definitions call the block's `._mutual` helper. -/
+def wfEven (n : Nat) : Bool :=
+  if h : n = 0 then true else wfOdd (n - 1)
+termination_by n
+decreasing_by omega
+
+/-- The second definition of the mutual block. -/
+def wfOdd (n : Nat) : Bool :=
+  if h : n = 0 then false else wfEven (n - 1)
+termination_by n
+decreasing_by omega
+end
+
+/-- An unused implicit argument: the compiler moves the body, with its closure call, into
+    `apHitRedArg._redArg` and leaves `apHitRedArg` a thin wrapper. -/
+def apHitRedArg {k : Nat} (f : Fin k → Nat) (i : Fin k) : Nat :=
+  f i + f i
 
 /-- Applies a function argument, which the compiled IR represents as an `ap` node (a call
     through a closure). -/

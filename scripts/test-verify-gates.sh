@@ -460,7 +460,11 @@ PY
 
 # Cost audit (`feijoa-audit`, issue #100): each planted violation in FeijoaTests/AuditFixtures.lean
 # must fail for its stated reason, and the clean root must pass.
-lake build FeijoaTests.AuditFixtures >/dev/null
+if ! fixture_build=$(lake build FeijoaTests.AuditFixtures 2>&1); then
+    echo "COST AUDIT SELF-TEST FAILED: FeijoaTests/AuditFixtures.lean does not build" >&2
+    echo "$fixture_build" >&2
+    exit 1
+fi
 fixture_audit() {
     lake exe feijoa-audit --module FeijoaTests.AuditFixtures --prefix FeijoaTests.AuditFixtures --cost-only "$@"
 }
@@ -483,14 +487,27 @@ expect_audit_fail "Fin.cases in $F.finCasesHit (strict cost closure)" "Fin.cases
     --strict-root "$F.viaFinCases"
 expect_audit_fail "Decidable.decide in $F.decideHit (strict cost closure)" "decide in a strict root" \
     --strict-root "$F.decideHit"
-expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHit" "a closure call in IR" \
+expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHit (strict compiled code)" "a closure call in IR" \
     --strict-root "$F.apHit"
 expect_audit_fail "WellFounded.Nat.fix directly in kernel root $F.wfHit" "well-founded recursion in a kernel root" \
     --kernel-root "$F.wfHit"
+expect_audit_fail "in $F.wfTwoArgs._unary, the recursion helper of kernel root $F.wfTwoArgs" \
+    "well-founded recursion in a kernel root's _unary helper" --kernel-root "$F.wfTwoArgs"
+expect_audit_fail "the recursion helper of kernel root $F.wfOdd" \
+    "well-founded recursion in a mutual block's helper" --kernel-root "$F.wfOdd"
+expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHitRedArg._redArg" \
+    "a closure call moved into a _redArg helper" --strict-root "$F.apHitRedArg"
 expect_audit_fail "custom ratchet: new forbidden use [Fin.cases] in $F.finCasesHit" "a use missing from a ratchet" \
     --ratchet-root "$F.viaFinCases"
 expect_audit_fail "custom ratchet: stale allowlist entry $F.finCasesHit" "a stale ratchet entry" \
     --ratchet-root "$F.cleanRoot" --ratchet-allow "$F.finCasesHit"
+usage_rc=0
+fixture_audit --ratchet-allow "$F.finCasesHit" >/dev/null 2>&1 || usage_rc=$?
+audit_checks=$((audit_checks + 1))
+if [ "$usage_rc" -ne 2 ]; then
+    echo "COST AUDIT SELF-TEST FAILED: --ratchet-allow without --ratchet-root exited $usage_rc, not 2" >&2
+    exit 1
+fi
 ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --kernel-root "$F.cleanRoot" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
     echo "COST AUDIT SELF-TEST FAILED: the clean configuration was rejected" >&2

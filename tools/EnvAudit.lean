@@ -90,6 +90,13 @@ def strictCostRoots : List Name := [
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq
 ]
 
+/-- Compiled declarations reached from `strictCostRoots` that may contain `pap`/`ap`, pinned as
+    for the ratchets below (a new one fails, a stale entry fails):
+    - `FastDSub.applyDim._redArg`: the `.fn σ` case applies a general `DSub`, which is a function
+      `Fin d → Dim k`. That is a call through a closure (`ap`), and it allocates nothing.
+      Removing it would mean defunctionalizing `DSub`. -/
+def strictIrAllow : List String := ["Feijoa.Syntax.FastDSub.applyDim._redArg"]
+
 /-- Kernel entry points that must be structurally recursive. -/
 def kernelCostRoots : List Name := [
   `Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut,
@@ -200,6 +207,53 @@ partial def costClosure (env : Environment) (inScope : Name → Bool) (roots : L
         | none => pure ()
   return out.toList
 
+/-- The functions an IR body calls (`fap`) or partially applies (`pap`). -/
+partial def irCallees : IR.FnBody → List Name
+  | .vdecl _ _ e b =>
+      (match e with | .fap c _ | .pap c _ => [c] | _ => []) ++ irCallees b
+  | .jdecl _ _ v b => irCallees v ++ irCallees b
+  | .case _ _ _ alts => alts.toList.flatMap (fun a => irCallees a.body)
+  | .ret _ | .jmp .. | .unreachable => []
+  | b => irCallees b.body
+
+/-- The IR declarations compiled in the modules `selected` accepts, by name. -/
+def auditedIrDecls (env : Environment) (selected : Name → Bool) : Std.HashMap Name IR.Decl := Id.run do
+  let mut m : Std.HashMap Name IR.Decl := {}
+  for h : i in [0:env.header.moduleNames.size] do
+    if selected env.header.moduleNames[i] then
+      for d in IR.declMapExt.getModuleEntries env i do
+        m := m.insert d.name d
+  return m
+
+/-- The IR declarations the compiled code of `roots` can reach: each root's own declaration and
+    the helpers whose names extend it (`r._redArg`, `r._lam_0`, …, where the compiler often moves
+    the body), then every audited function they call or partially apply, transitively. -/
+partial def irReach (decls : Std.HashMap Name IR.Decl) (roots : List Name) : List IR.Decl := Id.run do
+  let start := decls.fold (fun acc n _ => if roots.any (·.isPrefixOf n) then n :: acc else acc) []
+  let mut seen : NameSet := {}
+  let mut out : Array IR.Decl := #[]
+  let mut stack := start
+  repeat
+    match stack with
+    | [] => break
+    | n :: rest =>
+        stack := rest
+        if seen.contains n then continue
+        seen := seen.insert n
+        if let some d := decls.get? n then
+          out := out.push d
+          if let .fdecl (body := b) .. := d then
+            for c in irCallees b do
+              if !seen.contains c then stack := c :: stack
+  return out.toList
+
+/-- Whether `u` is a compiler-generated helper for well-founded recursion (`f._unary` for several
+    varying arguments, `f._mutual` for a `mutual` block). -/
+def isWfHelper (u : Name) : Bool :=
+  match u with
+  | .str _ "_unary" | .str _ "_mutual" => true
+  | _ => false
+
 /-- The forbidden constants that `n`'s own Core value uses. -/
 def forbiddenUses (env : Environment) (n : Name) : List Name :=
   match env.find? n with
@@ -220,7 +274,8 @@ private structure AuditConfig where
   strictRoots : Array Name := #[]
   kernelRoots : Array Name := #[]
   ratchetRoots : Array Name := #[]
-  ratchetAllow : Array Name := #[]
+  /-- Kept as written: compared with `Name.toString`, so private names (`….0.…`) match. -/
+  ratchetAllow : Array String := #[]
 
 private def parseArgs : List String → AuditConfig → Except String AuditConfig
   | [], cfg => .ok cfg
@@ -241,7 +296,7 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
   | "--ratchet-root" :: n :: rest, cfg =>
       parseArgs rest { cfg with ratchetRoots := cfg.ratchetRoots.push (parseModuleName n) }
   | "--ratchet-allow" :: n :: rest, cfg =>
-      parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push (parseModuleName n) }
+      parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push n }
   | arg :: _, _ =>
       .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ...] [--kernel-root N ...] [--ratchet-root N ... --ratchet-allow N ...]"
 
@@ -252,8 +307,8 @@ private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
     cfg.prefixes.any fun p => p.isPrefixOf m
 
 /-- The cost audit (issue #100). Returns the violations and a one-line summary. -/
-private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name → Bool) :
-    Array String × String := Id.run do
+private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name → Bool)
+    (selected : Name → Bool) : Array String × String := Id.run do
   let custom := !(cfg.strictRoots.isEmpty && cfg.kernelRoots.isEmpty && cfg.ratchetRoots.isEmpty)
   -- The default roots live in the mainline modules: with other modules and no roots, skip.
   if !custom && !(cfg.modules.isEmpty && cfg.prefixes.isEmpty) then
@@ -264,7 +319,7 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
     if custom then
       if cfg.ratchetRoots.isEmpty then []
       else [{ label := "custom", roots := cfg.ratchetRoots.toList,
-                 allow := cfg.ratchetAllow.toList.map (·.toString) }]
+                 allow := cfg.ratchetAllow.toList }]
     else costRatchets
   let mut errs : Array String := #[]
   for r in strict ++ kernel ++ ratchets.flatMap (·.roots) do
@@ -274,14 +329,31 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
   for n in strictCl do
     for f in forbiddenUses env n do
       errs := errs.push s!"{f} in {n} (strict cost closure)"
-    if let some (.fdecl (body := b) ..) := IR.findEnvDecl env n then
+  -- Closure allocation is a property of the compiled code, so follow what it actually calls.
+  let irAllow := if custom then [] else strictIrAllow
+  let strictIr := irReach (auditedIrDecls env selected) strict
+  let mut irHits : Array String := #[]
+  for d in strictIr do
+    if let .fdecl (body := b) .. := d then
       let k := irClosureApps b
-      if k > 0 then errs := errs.push s!"{k} IR partial application(s) (pap/ap) in {n} (strict cost closure)"
-  -- Kernel roots: no well-founded recursion in the root itself.
+      if k > 0 then
+        irHits := irHits.push d.name.toString
+        unless irAllow.contains d.name.toString do
+          errs := errs.push s!"{k} IR partial application(s) (pap/ap) in {d.name} (strict compiled code)"
+  for a in irAllow do
+    unless irHits.contains a do
+      errs := errs.push s!"strict IR allowlist: stale entry {a} (no pap/ap reached; remove it)"
+  -- Kernel roots: no well-founded recursion in the root, nor in the `_unary`/`_mutual` helper the
+  -- compiler moves it into when the root has several varying arguments or is in a `mutual` block.
   for r in kernel do
     if let some ci := env.find? r then
-      for w in wellFoundedConsts.filter ci.getUsedConstantsAsSet.contains do
+      let used := ci.getUsedConstantsAsSet
+      for w in wellFoundedConsts.filter used.contains do
         errs := errs.push s!"{w} directly in kernel root {r}"
+      for u in used.toList.filter isWfHelper do
+        if let some hi := env.find? u then
+          for w in wellFoundedConsts.filter hi.getUsedConstantsAsSet.contains do
+            errs := errs.push s!"{w} in {u}, the recursion helper of kernel root {r}"
   -- Ratchets: the forbidden uses in the closure are exactly the pinned allowlist.
   let mut ratchetSummary : Array String := #[]
   for rt in ratchets do
@@ -293,7 +365,7 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
       unless hits.any (·.toString == a) do
         errs := errs.push s!"{rt.label} ratchet: stale allowlist entry {a} (no forbidden use left; remove it)"
     ratchetSummary := ratchetSummary.push s!"{rt.label} {hits.length}"
-  let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden, 0 IR pap/ap), " ++
+  let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden; {strictIr.length} IR declarations, {irHits.size} pinned pap/ap), " ++
     s!"kernel {kernel.length} roots (0 direct well-founded recursion), " ++
     s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned"
   return (errs, summary)
@@ -305,6 +377,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     | .error msg =>
         IO.eprintln s!"error: {msg}"
         return 2
+  if !cfg.ratchetAllow.isEmpty && cfg.ratchetRoots.isEmpty then
+    IO.eprintln "error: --ratchet-allow needs at least one --ratchet-root"
+    return 2
   enableInitializersExecution
   initSearchPath (← findSysroot)
   let mods : Array Name :=
@@ -363,20 +438,22 @@ unsafe def main (args : List String) : IO UInt32 := do
     match env.getModuleIdxFor? n with
     | some idx => moduleSelected cfg env.header.moduleNames[idx.toNat]!
     | none => false
-  let (costErrs, costSummary) := costAudit env cfg inScope
+  let (costErrs, costSummary) := costAudit env cfg inScope (moduleSelected cfg)
+  -- Report both kinds of violation before failing, so one does not hide the other.
+  let hygieneFailed := !cfg.costOnly && !flags.isEmpty
+  if hygieneFailed then
+    IO.eprintln s!"ENV AUDIT FAILED ({flags.size} violation(s) across {consts.size} constants):"
+    for f in flags.toList.mergeSort (· < ·) do
+      IO.eprintln s!"  - {f}"
   if !costErrs.isEmpty then
     IO.eprintln s!"COST AUDIT FAILED ({costErrs.size} violation(s)):"
     for e in costErrs.toList.mergeSort (· < ·) do
       IO.eprintln s!"  - {e}"
+  if hygieneFailed || !costErrs.isEmpty then
     return 1
   if cfg.costOnly then
     IO.println s!"    OK: Cost audit: {costSummary}"
     return 0
-  if !flags.isEmpty then
-    IO.eprintln s!"ENV AUDIT FAILED ({flags.size} violation(s) across {consts.size} constants):"
-    for f in flags.toList.mergeSort (· < ·) do
-      IO.eprintln s!"  - {f}"
-    return 1
   if cfg.replay then
     let base ← importModules #[{ module := `Init }] {}
     let t0 ← IO.monoMsNow
