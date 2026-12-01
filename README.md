@@ -29,6 +29,8 @@ lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace
 
 # 5. Check with the content-addressed `.fjc` disk cache (an untrusted hint: Validate + V1 kernel always re-run)
 lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --strict-cache examples/v2/LoopSpace.fj
+# Opt-in edit-loop speedup: matching cached modules count as checked WITHOUT re-checking (no soundness theorem)
+lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --trust-cache examples/v2/LoopSpace.fj
 
 # 6. Start the total LSP 3.17 stdio server (or use the agent-friendly warm CLI / MCP server under tools/)
 lake exe feijoa lsp --root examples/v2 --root lib

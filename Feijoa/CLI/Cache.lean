@@ -25,7 +25,9 @@ content (issue #57):
 Trust boundary (ADR-16): disk `.fjc` files stay 100% OUTSIDE the soundness TCB.
 Batch `feijoa check --cache-dir` always re-runs `Validate.lean` (`V2ModsMatch`) and
 the verified `V1` kernel (`SigWf`), guaranteed by `checkV2CharModulesWithHints_sound`.
-A cache hit saves `V2` elaboration only; it never stands in for a check.
+A cache hit saves `V2` elaboration only; it never stands in for a check. The one exception is
+the opt-in `--trust-cache` (`trustedModulePaths` here, `Feijoa.CLI.Trust`), which counts
+matching modules as checked and is covered by no soundness theorem.
 -/
 
 namespace Feijoa.CLI
@@ -290,6 +292,18 @@ def resolveCacheHints (mode : String) (fuel : Nat) (checkerId : String)
     (diskArtifacts : String → DiskObject) : CacheResolution :=
   resolveCacheHintsWith mode fuel checkerId (computeGraphKeys mode fuel checkerId files mods) mods
     diskArtifacts
+
+/-- The modules `feijoa check --trust-cache` may count as checked, in topological order: cache
+    hits whose direct imports are all trusted too, so that everything a trusted module rests on
+    came from the cache under keys that match the current sources. Nothing is trusted when the
+    checker could not identify itself (`unidentified-checker`), since its keys would then not
+    tell one build from another. -/
+def trustedModulePaths (checkerId : String) (res : CacheResolution) : List ModulePath :=
+  if !isCacheKey checkerId then []
+  else
+    res.keys.foldl (fun acc k =>
+      if res.hitMods.any (· == k.modPath) && k.importKeys.all (fun (m, _) => acc.any (· == m))
+      then acc ++ [k.modPath] else acc) []
 
 /-- Build fresh `CacheArtifact`s for every checked module in `report`, ready to persist. -/
 def buildCacheArtifacts (mode : String) (fuel : Nat) (checkerId : String)

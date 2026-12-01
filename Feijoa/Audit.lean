@@ -1144,6 +1144,49 @@ example :
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
   @Feijoa.CLI.checkV2FilesWithHintsStrict_sound
 
+-- `feijoa check --trust-cache` (issue #57, ADR-16). There is no soundness theorem for the trusted
+-- checker; these pins state what holds instead: it returns exactly the verified checker's report
+-- whenever that one accepts, and with nothing trusted it is the verified checker.
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.Frontend.ModName} {fuel : Nat}
+      {report : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict files hints root fuel = .ok report →
+      Feijoa.CLI.checkV2CharModulesTrusted files hints trusted root fuel = .ok report :=
+  @Feijoa.CLI.checkV2CharModulesTrusted_agrees
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
+      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.Frontend.ModName} {fuel : Nat},
+      (∀ m, trusted m = false) →
+      Feijoa.CLI.checkV2CharModulesTrusted files hints trusted root fuel =
+        Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict files hints root fuel :=
+  @Feijoa.CLI.checkV2CharModulesTrusted_untrusted
+
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String}
+      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.CLI.ModulePath} {fuel : Nat}
+      {report : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.CLI.checkV2FilesWithHintsStrict files hints root fuel = .ok report →
+      Feijoa.CLI.checkV2FilesTrusted files hints trusted root fuel = .ok report :=
+  @Feijoa.CLI.checkV2FilesTrusted_agrees
+
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String}
+      {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}
+      {trusted : Feijoa.Frontend.ModName → Bool} {root : Feijoa.CLI.ModulePath} {fuel : Nat},
+      (∀ m, trusted m = false) →
+      Feijoa.CLI.checkV2FilesTrusted files hints trusted root fuel =
+        Feijoa.CLI.checkV2FilesWithHintsStrict files hints root fuel :=
+  @Feijoa.CLI.checkV2FilesTrusted_untrusted
+
+#print axioms Feijoa.CLI.checkV2CharModulesTrusted_agrees
+#print axioms Feijoa.CLI.checkV2CharModulesTrusted_untrusted
+#print axioms Feijoa.CLI.checkV2FilesTrusted_agrees
+#print axioms Feijoa.CLI.checkV2FilesTrusted_untrusted
 #print axioms Feijoa.CLI.checkFiles_sound
 #print axioms Feijoa.CLI.checkV2FilesWithHintsStrict_sound
 #print axioms Feijoa.CLI.checkV2Files_sound

@@ -79,4 +79,4 @@ python3 tools/feijoa-lsp-ctl.py stop
 python3 tools/feijoa-mcp.py   # default: lib/ as the root, examples/v2 searched for modules lib/ does not offer
 ```
 
-`check` prints `ok` and exits `0` only when batch `feijoa check` with the same roots would accept the file (by default, `feijoa check --root lib <file>`); a file with an open goal prints `goals` and exits `1`. Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB).
+`check` prints `ok` and exits `0` only when batch `feijoa check` with the same roots would accept the file (by default, `feijoa check --root lib <file>`); a file with an open goal prints `goals` and exits `1`. Batch soundness before committing still requires running `bash scripts/verify.sh` (`tools/` sits outside the soundness TCB). `feijoa check --trust-cache` is an opt-in edit-loop speedup that counts matching cached modules as checked without checking them; never report its result as checked.

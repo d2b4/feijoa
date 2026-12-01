@@ -63,7 +63,7 @@ flowchart LR
 The CLI is a thin `IO` shell ([Main.lean](../../Main.lean)) around pure, total Lean functions in `Feijoa.CLI`:
 
 ```sh
-feijoa check   [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>
+feijoa check   [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>
 feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]
 feijoa lsp     [--root DIR]... [--fuel N] [--max-imports N]
 feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]

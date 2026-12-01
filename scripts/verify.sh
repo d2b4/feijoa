@@ -47,6 +47,9 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkV2Files_sound",
     # Same kind of String wrapper, for the checker `--cache-dir` runs (2026-11-26 review, defect D6)
     "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
+    # String wrappers of the trusted-cache checker's agreement theorems (issue #57)
+    "Feijoa.CLI.checkV2FilesTrusted_agrees",
+    "Feijoa.CLI.checkV2FilesTrusted_untrusted",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
@@ -180,6 +183,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     "Feijoa.CLI.extractFromFiles_sound",
     "Feijoa.CLI.extractV2FromFiles_sound",
+    # Trusted-cache checker (issue #57): agreement with the verified checker, not soundness
+    "Feijoa.CLI.checkV2CharModulesTrusted_agrees",
+    "Feijoa.CLI.checkV2CharModulesTrusted_untrusted",
+    "Feijoa.CLI.checkV2FilesTrusted_agrees",
+    "Feijoa.CLI.checkV2FilesTrusted_untrusted",
     # M9.4 End-to-End Semantic Extraction Bridge
     "Feijoa.Bridge.extractWith_semantic_adequacy",
     "Feijoa.Bridge.extractV2CharModules_semantic_adequacy",
@@ -240,6 +248,9 @@ PRODUCTION_ENTRY_THEOREMS = {
     "checkFiles": "Feijoa.CLI.checkFiles_sound",
     "checkV2Files": "Feijoa.CLI.checkV2Files_sound",
     "checkV2FilesWithHintsStrict": "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
+    # The trusted-cache checker has no soundness theorem by design (ADR-16, issue #57). Its pin
+    # says it returns the verified checker's report whenever that one accepts.
+    "checkV2FilesTrusted": "Feijoa.CLI.checkV2FilesTrusted_agrees",
     "extractFromFiles": "Feijoa.CLI.extractFromFiles_sound",
     "extractV2FromFiles": "Feijoa.CLI.extractV2FromFiles_sound",
 }
@@ -575,6 +586,21 @@ for lf in mainline_files:
         m = raw_escape_re.search(line)
         if m:
             errors.append(f"{lf}:{lineno}: escape hatch in raw text '{m.group(0).strip()}'")
+
+# The trust-cache flag of `feijoa check` counts cached modules as checked without checking them
+# (issue #57, ADR-16). A verdict this script, the library gate or the agent tools report must
+# never rest on it. The flag is spelled in two pieces here so that this file passes its own scan.
+TRUST_FLAG = "--trust" + "-cache"
+verdict_scripts = [pathlib.Path("scripts/verify.sh"), pathlib.Path("scripts/verify-lib.sh"),
+                   pathlib.Path("scripts/verify_lib.py")]
+if pathlib.Path("tools").is_dir():
+    verdict_scripts += sorted(pathlib.Path("tools").glob("*.py"))
+for vs in verdict_scripts:
+    if vs.is_file():
+        for lineno, line in enumerate(vs.read_text(encoding="utf-8").splitlines(), 1):
+            if TRUST_FLAG in line:
+                errors.append(f"{vs}:{lineno}: verdict script mentions {TRUST_FLAG}, which would let "
+                              "a cached result stand in for a check")
 
 if errors:
     print("HYGIENE / DAG SCAN FAILED:", file=sys.stderr)

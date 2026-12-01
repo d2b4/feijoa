@@ -28,6 +28,36 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-11-30 — Opt-In `--trust-cache`: Cached Modules Counted as Checked (Issue #57, Step 2)
+
+- **Owner decision (#57):** build a local, opt-in `--trust-cache` now; do not share artifacts across machines. Recommended alternative not taken: route the edit loop through the warm daemon and build trust only past a measured threshold.
+- **What landed:**
+  - `Feijoa/CLI/Trust.lean`, the trusted checker. For a trusted module it rebuilds the validator's environment from the `V2` declarations (`assumeV2ModEnv`) and records each cached `V1` declaration without `checkDecl` (`assumeOneDecl`, otherwise identical to `checkOneDecl`). Other modules are validated and kernel-checked in the same order.
+  - Proved instead of soundness, which cannot hold: `checkV2FilesTrusted_agrees` (the verified checker's report, whenever it accepts) and `checkV2FilesTrusted_untrusted` (with nothing trusted, it is the verified checker). Four pins, 153 headline theorems; the `String` wrappers joined the `Classical.choice` boundary allowlist.
+  - `trustedModulePaths`: cache hits whose imports are all trusted; nothing for an `unidentified-checker`.
+  - `Main.lean`: a trusted run that fails is discarded and the verified cached check decides. Human output reads `ok: checked K of N module(s), …; trusted from the cache without checking (--trust-cache): …` and marks trusted declarations `[trusted]`; `--json` adds `trustedModules`. Refused without `--cache-dir` and with `--emit-v1`/`--emit-v1-dir`.
+  - Gate `[5/7]` fails if `scripts/verify.sh`, the library gate or `tools/*.py` mention the flag (two planted negative controls in `scripts/test-verify-gates.sh`).
+- **Measurements** (container, median of 5):
+
+  | File (modules) | No cache | Verified cache, all hits | Trusted, all hits | Edited root, verified | Edited root, trusted |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | `SyntheticHomotopy/Syllepsis.fj` (4) | `4.92 s` | `3.72 s` | `0.23 s` | `4.41 s` | `3.10 s` |
+  | `Numbers/RationalsOrderedField.fj` (25) | `1.46 s` | `1.03 s` | `0.50 s` | `1.16 s` | `0.66 s` |
+  | `examples/v2/Identity.fj` (2) | `112 ms` | `59 ms` | `33 ms` | `128 ms` | `118 ms` |
+
+  - The gain is largest where unchanged imports are expensive to check: `Syllepsis.fj` drops from `4.9 s` to `0.23 s` when nothing changed.
+  - With an edited root, the root's own check remains (about `2.9 s` for `Syllepsis.fj`).
+  - On the 25-module chain, `0.50 s` remains even when everything is trusted: parsing and hashing the sources, and loading, hashing and parsing 25 objects (`829 KB`). That is the next place to look if the edit loop needs to be faster.
+- **Agreement on the library** (one-off probe, not in the test suite; about 80 s):
+  - all 47 roots (`lib/Lib.fj` and each module it imports) give, fully trusted, the same JSON report as the verified cached check, apart from `trustedModules`;
+  - each of the 46 modules, edited and checked against its trusted imports (382 trusted import-runs in all), gives the same report as a check without any cache.
+- **Mechanism checks** (`tests/extraction.sh`, `FeijoaTests/V2.lean` §42d):
+  - Trusted modules really are not re-checked: an object edited to hold an ill-typed proof is accepted under `--trust-cache` and rejected (`CACHE_TAMPERED`) without it; the §42c `?h` hint behaves the same way at the Lean level. So the `[trusted]` label is truthful and the default path still re-checks.
+  - An edited object that changes the number of declarations, or that breaks the checked root, makes the trusted run fail, and the verified check heals it.
+  - A copy of the binary with one byte appended trusts nothing until it has written its own objects.
+- **Threat model.** None beyond the edit loop's own: write access to the cache gives nothing that write access to the binary or the sources does not. The assumption is the `.olean` one, that an object records an earlier full check by the same binary of the same inputs.
+- **Not done here:** no sharing across machines, and no profiling of the load path beyond the numbers above.
+
 ### 2026-11-30 — Phase 12 Completed (`M12.2` Algebra Tower, `M12.3` Integers & Rationals, Stage-3 Review: **Hold**)
 
 - **Warm LSP cross-file invalidation fix (`#86`, `93f3269`):** Fixed `Feijoa/LSP/Server.lean` (`didClose` now clears `st.lastGood`) and `tools/feijoa_lsp_client.py` (tracking `(mtime_ns, size, ino)` and closing stale `managed_by_sync` upstream buffers so disk edits invalidate cleanly without restarting the daemon). Dogfooded across all 19 modules of `M12.2` + `M12.3` (`60–320 ms` incremental checks, zero restarts).
@@ -140,7 +170,7 @@ Entries are listed in reverse chronological order (newest first), linking to det
 
   - Hashing the `11.4 MB` binary costs about `230 ms` (about `50 MB/s` in pure Lean). That is why the digest is memoised in `<cache-dir>/checkers/`, under a name derived from the binary's path, size and modification time, and paid once per build. The warm path hashes about `100 KB` (sources and loaded objects), roughly `2 ms`.
   - On `LoopSpace.fj` a warm hit is no faster than no cache. Since the `D17` kernel speedups, elaboration is a small share of that file's check, and the validator and kernel always run. On `Identity.fj` a warm hit saves a third (`1.48×`). The cache's value is still bounded by ADR-16's choice to always re-check; #57 keeps the question of a trusted mode open.
-- **Not done here:** no attestation of who wrote an object (anyone who can write the cache can recompute a payload hash; the validator catches a forged hint), no locking between concurrent `gc` and `check` (the worst case is a `CACHE_WRITE_FAILED` warning and a rebuild), and no LRU bound by size.
+- **Not done here:** no locking between concurrent `gc` and `check` (the worst case is a `CACHE_WRITE_FAILED` warning and a rebuild), and no LRU bound by size.
 
 ### 2026-11-28 — Milestone `M10.1` Concluded: `F6a` Set Quotients Core (`Quot A R`)
 

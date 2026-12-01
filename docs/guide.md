@@ -41,6 +41,11 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 .lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --strict-cache examples/v2/LoopSpace.fj
 .lake/build/bin/feijoa cache gc --cache-dir /tmp/fj-cache --max-age-days 30
 
+# Opt-in, for a fast edit loop only: count modules whose cached objects match as checked WITHOUT
+# validating or kernel-checking them. No soundness theorem covers the result; the output names the
+# trusted modules. Never report such a result as checked; run without --trust-cache for that.
+.lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --trust-cache lib/Numbers/RationalsOrderedField.fj
+
 # Extract a checked definition to self-certifying (--verify) or standalone native Lean/C
 .lake/build/bin/feijoa extract --root lib --verify examples/v2/NatList.fj --entry V2.NatList.certAppend --output /tmp/Verify.lean
 lake env lean /tmp/Verify.lean

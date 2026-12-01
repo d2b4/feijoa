@@ -8,10 +8,14 @@ open Feijoa.LSP
 # Feijoa CLI Entry Point (`Main.lean`)
 
 Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, and LSP 3.17 server:
-- `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>`
+- `feijoa check [--v1-strict] [--emit-v1] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>`
 - `feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]`
 - `feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]`
+
+`check --cache-dir DIR --trust-cache` counts a module whose cached object matches its SHA-256 key
+as checked without validating or kernel-checking it (opt-in, issue #57). No soundness theorem
+covers such a run; `Feijoa.CLI.Trust` states what is proved instead.
 
 `check` and `extract` also accept `--timeout-ms N`, a wall-clock budget for the whole command.
 `--fuel` bounds recursion depth, not total work, so it does not bound time.
@@ -31,7 +35,7 @@ Exit codes:
 private def usageText : String :=
   "Feijoa — Verified Cartesian Cubical Theorem Prover, Extractor & LSP Server (Fragments F1–F5c, V1/V2/V3)\n\n" ++
   "Usage:\n" ++
-  "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>\n" ++
+  "  feijoa check [--v1-strict] [--emit-v1] [--emit-v1-dir DIR] [--goals] [--cache-dir DIR] [--strict-cache] [--trust-cache] [--fuel N] [--max-imports N] [--json] [--root DIR]... <file.fj>\n" ++
   "  feijoa extract [--v1-strict] [--fuel N] [--max-imports N] [--json] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
@@ -41,7 +45,9 @@ private def usageText : String :=
   "check and extract also accept --timeout-ms N (wall-clock budget; --fuel bounds depth, not time).\n" ++
   "Every --root DIR is asked for each import; one offer is used, and two roots offering different\n" ++
   "files for one module is an error (AMBIGUOUS_MODULE). The checked file's directory is asked only\n" ++
-  "when no root offers the module; the working directory is never searched.\n\n" ++
+  "when no root offers the module; the working directory is never searched.\n" ++
+  "--trust-cache counts modules whose cached objects match as checked without checking them; no\n" ++
+  "verified guarantee covers such a run, and its output names the modules it trusted.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, cache-tampering, or extraction error (or LSP exit before shutdown)\n" ++
@@ -86,6 +92,7 @@ private structure CheckArgs where
   goals : Bool := false
   cacheDir : Option System.FilePath := none
   strictCache : Bool := false
+  trustCache : Bool := false
   rootDirs : List System.FilePath := []
   file : Option System.FilePath := none
 
@@ -99,6 +106,7 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
   | "--emit-v1-dir" :: [] => .error "missing argument for --emit-v1-dir"
   | "--goals" :: rest => parseCheckArgs { acc with goals := true } rest
   | "--strict-cache" :: rest => parseCheckArgs { acc with strictCache := true } rest
+  | "--trust-cache" :: rest => parseCheckArgs { acc with trustCache := true } rest
   | "--cache-dir" :: dir :: rest =>
       parseCheckArgs { acc with cacheDir := some (System.FilePath.mk dir) } rest
   | "--cache-dir" :: [] => .error "missing argument for --cache-dir"
@@ -237,8 +245,8 @@ private def writeEmittedV1DirIO (dir : System.FilePath) (mods : List SModule) :
   return .ok ()
 
 private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
-    (sources : List (ModulePath × String)) (report : CheckCharReport) :
-    IO UInt32 := do
+    (sources : List (ModulePath × String)) (report : CheckCharReport)
+    (trusted : List ModulePath := []) : IO UInt32 := do
   if let some outDir := cfg.emitV1Dir then
     match ← writeEmittedV1DirIO outDir report.modules with
     | .ok () => pure ()
@@ -251,9 +259,9 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
         | some m => IO.print (V2.prettySModule m)
         | none => pure ()
   else if cfg.json then
-    IO.println (renderCheckReportJson report sources)
+    IO.println (renderCheckReportJson report sources (if cfg.trustCache then some trusted else none))
   else
-    IO.println (renderCheckReportHuman report)
+    IO.println (renderCheckReportHuman report trusted)
   return 0
 
 private def hasJsonFlag (args : List String) : Bool :=
@@ -265,6 +273,79 @@ private def writeCacheBestEffort (cfg : CheckArgs) (cacheDir : System.FilePath)
   | .ok () => pure ()
   | .error msg => let _ ← emitDiag cfg.json (cacheWriteWarning msg)
 
+/-- The verified cached check: hits are hints, and every module is validated and kernel-checked. -/
+private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath)
+    (rootPath : ModulePath) (filesMap : ModulePath → Option String)
+    (sources : List (ModulePath × String)) (checkerId : String)
+    (diskArts : String → DiskObject) (res : CacheResolution) : IO UInt32 := do
+  if cfg.strictCache && !res.tamperedMods.isEmpty then
+    match res.tamperedMods with
+    | (mp, why) :: _ =>
+        emitDiag cfg.json (cacheTamperedDiag (some mp) s!"cached artifact for '{mp}' failed strict revalidation: {why}")
+    | [] => emitDiag cfg.json (cacheTamperedDiag none "cached artifact failed strict revalidation")
+  else if res.hitMods.isEmpty then
+    match checkV2Files filesMap rootPath cfg.fuel with
+    | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+    | .ok report =>
+        let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
+        writeCacheBestEffort cfg cacheDir arts
+        emitCheckSuccess cfg rootPath sources report.v1Report
+  else
+    match checkV2FilesWithHintsStrict filesMap res.lookupHint rootPath cfg.fuel with
+    | .ok report =>
+        -- Rewrite hit objects more than a day old so `feijoa cache gc` measures age from last
+        -- use, and on partial hits persist only the newly verified/healed modules.
+        let hitArts := res.keys.filterMap fun k =>
+          if res.hitMods.any (· == k.modPath) then (diskArts k.key).toOption else none
+        refreshObjectsIO cacheDir hitArts
+        if !res.missMods.isEmpty then
+          let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
+          let missArts := arts.filter fun a => res.missMods.any (· == a.moduleName)
+          writeCacheBestEffort cfg cacheDir missArts
+        emitCheckSuccess cfg rootPath sources report.v1Report
+    | .error ferr =>
+        if cfg.strictCache then
+          let inner := diagnosticOfV2FrontErr ferr
+          let isHitMod := match inner.moduleName with
+            | some m => res.hitMods.any (· == m)
+            | none => false
+          match ferr with
+          | .certErr (.valErr _) =>
+              emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
+          | _ =>
+              if isHitMod then
+                emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                  s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
+              else
+                -- Failing module was an uncached miss: cross-check without hints so genuine
+                -- user errors keep their exact span/code while hint-induced mismatches still
+                -- surface as `CACHE_TAMPERED`.
+                match checkV2Files filesMap rootPath cfg.fuel with
+                | .ok _ =>
+                    emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                      s!"cached artifact caused revalidation failure ({inner.code}): {inner.message}")
+                | .error ferrFresh =>
+                    let freshDiag := diagnosticOfV2FrontErr ferrFresh
+                    if freshDiag.stage == inner.stage && freshDiag.code == inner.code &&
+                       freshDiag.moduleName == inner.moduleName then
+                      emitDiag cfg.json freshDiag
+                    else
+                      emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                        s!"cached artifact diverged from source ({inner.code}): {inner.message}")
+        else
+          -- Untrusted cache hint rejected by Validate/Kernel: discard hints and re-verify cleanly from source.
+          match checkV2Files filesMap rootPath cfg.fuel with
+          | .error ferrFresh => emitDiag cfg.json (diagnosticOfV2FrontErr ferrFresh)
+          | .ok report =>
+              let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
+              writeCacheBestEffort cfg cacheDir arts
+              emitCheckSuccess cfg rootPath sources report.v1Report
+
+/-- `feijoa check --cache-dir DIR [--strict-cache] [--trust-cache]`. Under `--trust-cache` the
+    modules `trustedModulePaths` names are counted as checked (`checkV2FilesTrusted`). A trusted run
+    only ever reports acceptance: if it fails for any reason, its result is discarded and the
+    verified cached check decides, so a rejection never rests on the cache. -/
 private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
     (rootPath : ModulePath) (filesMap : ModulePath → Option String)
     (sources : List (ModulePath × String)) : IO UInt32 := do
@@ -275,23 +356,16 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
       let keys := computeGraphKeys "v2" cfg.fuel checkerId filesMap v2Mods
       let diskArts ← loadDiskArtifactsIO cacheDir keys
       let res := resolveCacheHintsWith "v2" cfg.fuel checkerId keys v2Mods diskArts
-      if cfg.strictCache && !res.tamperedMods.isEmpty then
-        match res.tamperedMods with
-        | (mp, why) :: _ =>
-            emitDiag cfg.json (cacheTamperedDiag (some mp) s!"cached artifact for '{mp}' failed strict revalidation: {why}")
-        | [] => emitDiag cfg.json (cacheTamperedDiag none "cached artifact failed strict revalidation")
-      else if res.hitMods.isEmpty then
-        match checkV2Files filesMap rootPath cfg.fuel with
-        | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
-        | .ok report =>
-            let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
-            writeCacheBestEffort cfg cacheDir arts
-            emitCheckSuccess cfg rootPath sources report.v1Report
+      let trusted :=
+        if cfg.trustCache && !(cfg.strictCache && !res.tamperedMods.isEmpty) then
+          trustedModulePaths checkerId res
+        else []
+      if trusted.isEmpty then
+        runCheckCachedVerified cfg cacheDir rootPath filesMap sources checkerId diskArts res
       else
-        match checkV2FilesWithHintsStrict filesMap res.lookupHint rootPath cfg.fuel with
+        let isTrusted : ModName → Bool := fun mn => trusted.contains (modNameToPath mn)
+        match checkV2FilesTrusted filesMap res.lookupHint isTrusted rootPath cfg.fuel with
         | .ok report =>
-            -- Rewrite hit objects more than a day old so `feijoa cache gc` measures age from last
-            -- use, and on partial hits persist only the newly verified/healed modules.
             let hitArts := res.keys.filterMap fun k =>
               if res.hitMods.any (· == k.modPath) then (diskArts k.key).toOption else none
             refreshObjectsIO cacheDir hitArts
@@ -299,45 +373,9 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
               let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
               let missArts := arts.filter fun a => res.missMods.any (· == a.moduleName)
               writeCacheBestEffort cfg cacheDir missArts
-            emitCheckSuccess cfg rootPath sources report.v1Report
-        | .error ferr =>
-            if cfg.strictCache then
-              let inner := diagnosticOfV2FrontErr ferr
-              let isHitMod := match inner.moduleName with
-                | some m => res.hitMods.any (· == m)
-                | none => false
-              match ferr with
-              | .certErr (.valErr _) =>
-                  emitDiag cfg.json (cacheTamperedDiag inner.moduleName
-                    s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
-              | _ =>
-                  if isHitMod then
-                    emitDiag cfg.json (cacheTamperedDiag inner.moduleName
-                      s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
-                  else
-                    -- Failing module was an uncached miss: cross-check without hints so genuine
-                    -- user errors keep their exact span/code while hint-induced mismatches still
-                    -- surface as `CACHE_TAMPERED`.
-                    match checkV2Files filesMap rootPath cfg.fuel with
-                    | .ok _ =>
-                        emitDiag cfg.json (cacheTamperedDiag inner.moduleName
-                          s!"cached artifact caused revalidation failure ({inner.code}): {inner.message}")
-                    | .error ferrFresh =>
-                        let freshDiag := diagnosticOfV2FrontErr ferrFresh
-                        if freshDiag.stage == inner.stage && freshDiag.code == inner.code &&
-                           freshDiag.moduleName == inner.moduleName then
-                          emitDiag cfg.json freshDiag
-                        else
-                          emitDiag cfg.json (cacheTamperedDiag inner.moduleName
-                            s!"cached artifact diverged from source ({inner.code}): {inner.message}")
-            else
-              -- Untrusted cache hint rejected by Validate/Kernel: discard hints and re-verify cleanly from source.
-              match checkV2Files filesMap rootPath cfg.fuel with
-              | .error ferrFresh => emitDiag cfg.json (diagnosticOfV2FrontErr ferrFresh)
-              | .ok report =>
-                  let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
-                  writeCacheBestEffort cfg cacheDir arts
-                  emitCheckSuccess cfg rootPath sources report.v1Report
+            emitCheckSuccess cfg rootPath sources report.v1Report trusted
+        | .error _ =>
+            runCheckCachedVerified cfg cacheDir rootPath filesMap sources checkerId diskArts res
 
 private def runCheck (args : List String) : IO UInt32 := do
   match parseCheckArgs {} args with
@@ -359,6 +397,11 @@ private def runCheck (args : List String) : IO UInt32 := do
         emitDiag cfg.json (usageDiag "--cache-dir is not supported with --v1-strict")
       else if cfg.cacheDir.isSome && cfg.goals then
         emitDiag cfg.json (usageDiag "--cache-dir cannot be combined with --goals")
+      else if cfg.trustCache && cfg.cacheDir.isNone then
+        emitDiag cfg.json (usageDiag "--trust-cache requires --cache-dir DIR")
+      else if cfg.trustCache && (cfg.emitV1 || cfg.emitV1Dir.isSome) then
+        -- Emitted `V1` is meant to be re-checked as evidence; a trusted module's would not be.
+        emitDiag cfg.json (usageDiag "--trust-cache cannot be combined with --emit-v1 or --emit-v1-dir")
       else
       match cfg.file with
       | none => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")

@@ -197,6 +197,17 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     expect_ok(run_gate5(troot), "Gate 5 baseline")
 
+    # 6b. Gate [5/7] negative: a verdict script (library gate, agent tools) that passes the
+    #     trust-cache flag would report a cached result as checked (issue #57).
+    for rel in ("scripts/verify_lib.py", "tools/feijoa-mcp.py"):
+        planted = troot / rel
+        planted.parent.mkdir(parents=True, exist_ok=True)
+        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, "--trust' + '-cache", f]\n')
+        expect_fail(run_gate5(troot), "verdict script mentions", f"trust-cache flag in {rel}")
+        planted.write_text('cmd = ["feijoa", "check", "--cache-dir", d, f]\n')
+        expect_ok(run_gate5(troot), f"{rel} without the trust-cache flag")
+        planted.unlink()
+
     # 7. Gate [5/7] negative: every banned keyword / compiler escape hatch
     bad_snippets = [
         ("sorry", "def bad : Nat := sorry\n"),
