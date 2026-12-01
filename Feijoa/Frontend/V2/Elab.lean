@@ -1947,10 +1947,12 @@ mutual
             let uses := body'.countVar 0
             let usesInTy := bodyTy.countVar 0
             -- A metavariable allocated while elaborating the body has this binder in its spine, and
-            -- `usesVarInDepPos` counts such a node as a dependent use, so the binding is
+            -- `usesVarInDepPos` counts such a node as a dependent use, so the binding was
             -- zeta-expanded. The zeta branch below zonks the body first, which removes those nodes
-            -- from the term an enclosing `let` inspects; deciding from the allocation counter
-            -- instead keeps every enclosing decision, and so the elaborated term, what it was.
+            -- from the term an enclosing `let` inspects, so the decision reads the allocation
+            -- counter instead (issue #97). That matches the old decision whenever an allocated
+            -- metavariable is still a node of the body (every `let` in `lib/`, `examples/` and the
+            -- test fixtures); otherwise it can only choose zeta where the old one built a β-redex.
             let bodyAllocatedMetas := st2.nextId != st1.nextId
             let canBeta := !bodyAllocatedMetas && usesInTy == 0 && !usesVarInDepPos 0 body'
             let wouldShadow :=

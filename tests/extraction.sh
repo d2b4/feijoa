@@ -1963,7 +1963,10 @@ FAKE = ("module TrustLib\n"
         "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
         "theorem inc_zero : PathP (_. Nat) (inc zero) (succ zero) := <i> zero\n")
 binary_id = sha(open(feijoa, "rb").read())
-lib_obj = next(p for p in objects()["TrustLib"] if json.load(open(p))["checkerId"] == binary_id)
+# The object for TrustLib's current source and this binary (step 4 left an older version too).
+lib_src_hash = sha(open(path["TrustLib"], "rb").read())
+lib_obj = next(p for p in objects()["TrustLib"]
+               if json.load(open(p))["checkerId"] == binary_id and json.load(open(p))["sourceHash"] == lib_src_hash)
 pristine = open(lib_obj).read()
 a = json.loads(pristine)
 a["v1Source"] = FAKE
