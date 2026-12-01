@@ -321,7 +321,8 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
   match parseV2Chars text.toList with
   | .error ferr =>
       let diag := lspDiagOfCli (diagnosticOfFrontErr ferr)
-      let fallbackDecls := (prevSnap?.map (·.decls)).getD []
+      -- The previous index, without references: they were the older text's (issue #95).
+      let fallbackDecls := ((prevSnap?.map (·.decls)).getD []).map (fun e => { e with refs := [] })
       let fallbackImps := (prevSnap?.map (·.impMods)).getD []
       let snap : DocSnapshot :=
         { uri := uri, version? := version?, text := text,
@@ -500,7 +501,8 @@ def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Optio
     | .ok m => (some m.name, m.imports.map Prod.snd, buildDeclIndex uri m none totalLines)
     | .error _ =>
         match findSnapshot st uri with
-        | some prev => (prev.modName?, prev.impMods, prev.decls)
+        -- An index from an older text: its references are not this text's (issue #95).
+        | some prev => (prev.modName?, prev.impMods, prev.decls.map (fun e => { e with refs := [] }))
         | none => (none, [], [])
   let snap : DocSnapshot :=
     { uri := uri, version? := version?, text := text,

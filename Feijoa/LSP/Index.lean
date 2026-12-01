@@ -29,12 +29,12 @@ structure DeclEntry where
   endLine : Nat
   typeText : String
   assumptions : List String
-  /-- For a structure type `S`: its own fields (not those inherited through `extends`), whose
+  /-- For a structure type `S`: its direct fields (parent fields `toP`, then its own), whose
       projections are `S_<field>`. `none` for every other declaration. -/
   structFields : Option (List String) := none
-  /-- `(x, T)` for each parameter `(x : T …)` whose type is headed by a name `T` (possibly
-      qualified), so that a projection `x.field` can be resolved from `x`'s structure. -/
-  paramTypes : List (String × String) := []
+  /-- The declarations the checked declaration refers to directly, as `(module, name)`: from
+      the check report of the current text, so empty when the declaration has not checked. -/
+  refs : List (ModName × String) := []
   deriving DecidableEq, Repr
 
 /-! ## 1. Pretty-Printing & Index Construction -/
@@ -44,13 +44,6 @@ private def ppV2ParamBrief (p : V2Param) : String :=
   match p.mode with
   | .explicit => s!"({nm} : ...)"
   | .implicit => s!"\{{nm} : ...}"
-
-/-- The name heading a type `T a b …`, qualified as written (`M.S`), or `none`. -/
-def v2TypeHeadName? : V2Expr → Option String
-  | .var n _ | .noImpVar n _ => some (nameToString n)
-  | .qvar m n _ | .noImpQVar m n _ => some (modNameToString m ++ "." ++ nameToString n)
-  | .app f _ => v2TypeHeadName? f
-  | _ => none
 
 /-- Build `DeclEntry` list from a parsed `V2Module` enriched with verified `CheckCharReport`
     signatures and transitive assumptions when available. -/
@@ -69,7 +62,7 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
         let (tyStr, assumps) :=
           match checkedOpt with
           | some rep =>
-              match rep.decls.find? (fun cd => modNameEq cd.mod v2Mod.name && nameEq cd.source.name d.name) with
+              match rep.decls.find? (fun (cd : CheckedDecl) => modNameEq cd.mod v2Mod.name && nameEq cd.source.name d.name) with
               | some cd =>
                   (prettySExpr cd.source.ty, cd.assumptions.map (lookupDeclLabel rep.decls))
               | none =>
@@ -79,10 +72,18 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
               let pStr := String.intercalate " " (d.params.map ppV2ParamBrief)
               (if pStr.isEmpty then "<unverified>" else s!"{pStr} -> ...", [])
         let sFields : Option (List String) :=
-          d.structMeta?.map (fun (sm : V2StructMeta) => sm.ownFields.map nameToString)
-        let pTypes : List (String × String) :=
-          d.params.filterMap (fun (p : V2Param) =>
-            (v2TypeHeadName? p.ty).map (fun h => (nameToString p.name, h)))
+          d.structMeta?.map (fun (sm : V2StructMeta) =>
+            (sm.parents.map (fun (p : V2StructParentMeta) => p.fieldName) ++ sm.ownFields).map nameToString)
+        let refs : List (ModName × String) :=
+          match checkedOpt with
+          | some rep =>
+              match rep.decls.find? (fun (cd : CheckedDecl) => modNameEq cd.mod v2Mod.name && nameEq cd.source.name d.name) with
+              | some cd =>
+                  (declDeps cd.core).eraseDups.filterMap (fun (i : Nat) =>
+                    (rep.decls.find? (fun (c : CheckedDecl) => c.declId == i)).map
+                      (fun (c : CheckedDecl) => (c.mod, nameToString c.source.name)))
+              | none => []
+          | none => []
         let entry : DeclEntry :=
           { mod := v2Mod.name
             uri := uri
@@ -94,7 +95,7 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
             typeText := tyStr
             assumptions := assumps
             structFields := sFields
-            paramTypes := pTypes }
+            refs := refs }
         entry :: go (idx + 1) rest
   go 0 v2Mod.decls
 
@@ -449,54 +450,34 @@ private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModNa
   | some s => s.mod
   | none => m
 
-/-- Resolve the postfix projection `x.field` under 0-based `pos` (issue #95) from `x`'s declared
-    type, as the elaborator does. It applies when:
-    - the cursor is on `field`;
-    - `x` is a parameter `(x : S …)` of the declaration around `pos`, whose header line in the
-      current text still names it (after a parse error the index can be from an older text);
-    - `S` names one structure, local or imported (by bare name through the import filters, or
-      qualified through a module or alias), and `field` is one of its own fields.
-    Anything else, such as a receiver bound by `fun`, `let` or a tactic, a field inherited through
-    `extends`, or a chain `x.a.b`, gives `none` rather than a guess. -/
+/-- Resolve the postfix projection `x.field` under 0-based `pos` (issue #95) from what the checker
+    chose: the declaration around `pos` must have checked in the current text, and refer to exactly
+    one projection `S_field`, where `field` is a direct field of the structure `S`. The cursor must
+    be on `field`. A declaration that has not checked, or that uses two projections named
+    `…_field`, gives `none`. -/
 def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List DeclEntry)
-    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
-    (impSpecs : List V2ImportSpec) (tok : String) : Option DeclEntry := do
+    (workspaceDecls : List (ModName × List DeclEntry)) (tok : String) : Option DeclEntry := do
   guard (onLastNameSegment src pos)
-  let (recv, field) ← match tok.splitOn "." with
-    | [r, f] => some (r, f)
-    | _ => none
+  let segs := tok.splitOn "."
+  guard (segs.length ≥ 2)
+  let field ← segs.getLast?
+  guard (!field.isEmpty)
   let line1 := pos.line + 1
   let encl ← localDecls.find? (fun e => e.span.line ≤ line1 && line1 ≤ e.endLine)
-  let hdr ← (splitLines src)[encl.span.line - 1]?
-  guard ((hdr.splitOn encl.name).length > 1)
-  let (_, head) ← encl.paramTypes.find? (fun pt => pt.1 == recv)
+  -- The document's own module is read from the current parse, never from `workspaceDecls`.
   let declsOf (m : ModName) : List DeclEntry :=
-    match workspaceDecls.find? (fun p => modNameEq p.1 m) with
-    | some (_, es) => es
-    | none => localDecls.filter (fun e => modNameEq e.mod m)
-  let structsNamed (es : List DeclEntry) (n : String) := es.filter (fun e => e.name == n && e.structFields.isSome)
-  let st ← match splitQualToken head with
-    | (none, n) =>
-        match structsNamed localDecls n with
-        | [st] => some st
-        | [] =>
-            let imported := impMods.foldl (fun acc im =>
-              if impSpecs.isEmpty || allowsImportName impSpecs im n.toList then acc ++ structsNamed (declsOf im) n
-              else acc) []
-            match imported.foldl (fun acc e => if acc.any (· == e) then acc else acc ++ [e]) [] with
-            | [st] => some st
-            | _ => none
-        | _ => none
-    | (some q, n) =>
-        match parseModNameString q with
-        | some mRaw =>
-            match structsNamed (declsOf (resolveLspAlias impSpecs mRaw)) n with
-            | [st] => some st
-            | _ => none
-        | none => none
-  let fields ← st.structFields
-  guard (fields.contains field)
-  (declsOf st.mod).find? (fun e => e.name == st.name ++ "_" ++ field)
+    if localDecls.any (fun e => modNameEq e.mod m) then localDecls
+    else match workspaceDecls.find? (fun p => modNameEq p.1 m) with
+      | some (_, es) => es
+      | none => []
+  let suffix := "_" ++ field
+  let isProjRef (r : ModName × String) : Bool :=
+    r.2.endsWith suffix && r.2.length > suffix.length &&
+      let sName := (r.2.take (r.2.length - suffix.length)).toString
+      (declsOf r.1).any (fun e => e.name == sName && (e.structFields.getD []).contains field)
+  match encl.refs.filter isProjRef with
+  | [r] => (declsOf r.1).find? (fun e => e.name == r.2)
+  | _ => none
 
 def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))
     (impMods : List ModName) (qual? : Option String) (nm : String)
@@ -552,7 +533,7 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
       let (qual?, nm) := splitQualToken tok
       let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
         | some e => some e
-        | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
+        | none => resolveFieldProjection src pos localDecls workspaceDecls tok
       match found with
       | some e =>
           -- A projection `S_field` found for `x.field` is located at its field name.
@@ -602,7 +583,7 @@ def computeHover (src : String) (localDecls : List DeclEntry)
         let (qual?, nm) := splitQualToken tok
         let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
           | some e => some e
-          | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
+          | none => resolveFieldProjection src pos localDecls workspaceDecls tok
         match found with
         | some e => mkHover (renderDeclHeader e)
         | none =>

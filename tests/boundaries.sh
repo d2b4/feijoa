@@ -2024,9 +2024,9 @@ for name, (body, code, line, frag) in cases.items():
     assert frag in diag["message"], (name, diag["message"])
 PY
 
-echo "  -> [#95] LSP hover and definition on a postfix field projection r.field"
+echo "  -> [#95] LSP hover and definition on a postfix field projection r.field (from the check report)"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #95 field-projection hover/definition"
-import pathlib, sys
+import pathlib, subprocess, sys
 sys.path.insert(0, "tools")
 from feijoa_lsp_client import FeijoaLspSession
 
@@ -2038,104 +2038,110 @@ w.mkdir()
 (w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
 (w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
 
-def probe(path, lines, cases):
-    """cases: (line, needle, offset into needle, expected substring of the hover or None)."""
-    path.write_text("\n".join(lines) + "\n")
-    s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
-    try:
-        for ln, needle, k, want in cases:
-            c = lines[ln - 1].index(needle) + 1 + k
-            h = s.hover(str(path), ln, c)["markdown"]
-            loc = s.definition(str(path), ln, c)["location"]
-            if want is None:
-                assert h is None and loc is None, (path.name, ln, needle, h, loc)
-            else:
-                assert h and want in h, (path.name, ln, needle, h)
-                assert loc is not None, (path.name, ln, needle)
-        return s.check(str(path))["ok"]
-    finally:
-        s.close()
-
 good = [
     "module UseRec",
     "import RecMod",
     "import RecMod as R",
     "import Other (P)",
     "import Other2",
-    "def getA (r : MyRec) : Nat := r.fieldA",       # 6
+    "def k2 (a : Nat) (b : Nat) : Nat := a",
+    "def getA (r : MyRec) : Nat := r.fieldA",          # 7
     "structure Local : U 0 where",
-    "  fieldL : Nat",                                # 8
+    "  fieldL : Nat",                                   # 9
     "end",
-    "def getL (l : Local) : Nat := l.fieldL",       # 10
-    "def getV (p : P) : Nat := p.v",                 # 11: P's v, though Q also has one
-    "def getW (q : Q) : Nat := q.v",                 # 12
-    "def getR (r : R.MyRec) : Bool := r.fieldB",     # 13: a type qualified by an alias
-    "def t : Nat := RecMod.two",                     # 14
+    "def getL (l : Local) : Nat := l.fieldL",          # 11
+    "def getV (p : P) : Nat := p.v",                    # 12
+    "def getW (q : Q) : Nat := q.v",                    # 13
+    "def getR (r : R.MyRec) : Bool := r.fieldB",        # 14
+    "def sh (p : P) : Q -> Nat := fun p => p.v",        # 15: the inner p : Q
+    "def dp (x : P) (x : Q) : Nat := x.v",              # 16: the later x : Q
+    "def both (p : P) (q : Q) : Nat := k2 p.v q.v",     # 17: P_v and Q_v in one declaration
+    "def useDbl (r : MyRec) : Nat := k2 (MyRec_dbl r) r.fieldA",  # 18
+    "def t : Nat := RecMod.two",                        # 19
+    "structure B : U 0 where",
+    "  v : Nat",
+    "end",
+    "structure T : U 0 extends B where",
+    "  w : Nat",
+    "end",
+    "def ft (t : T) : Nat := t.v",                      # 26: inherited, B_v (T_toB t)
+    "def fp (t : T) : B := t.toB",                      # 27: the parent projection
 ]
-assert probe(w / "UseRec.fj", good, [
-    (6, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
-    (6, "r.fieldA", 0, None),                        # on the receiver, not the field
-    (10, "l.fieldL", 3, "UseRec.Local_fieldL"),
-    (11, "p.v", 2, "Other.P_v"),
-    (12, "q.v", 2, "Other2.Q_v"),
-    (13, "r.fieldB", 3, "RecMod.MyRec_fieldB"),
-    (14, "RecMod.two", 8, "RecMod.two"),
-]) is True
+f = w / "UseRec.fj"
+f.write_text("\n".join(good) + "\n")
+assert subprocess.run([feijoa, "check", "--root", str(w), str(f)], capture_output=True).returncode == 0
+
+def expect(s, path, lines, cases):
+    """cases: (line, needle, offset into needle, expected substring of the hover, or None)."""
+    for ln, needle, k, want in cases:
+        c = lines[ln - 1].index(needle) + 1 + k
+        h = s.hover(str(path), ln, c)["markdown"]
+        loc = s.definition(str(path), ln, c)["location"]
+        if want is None:
+            assert h is None and loc is None, (path.name, ln, needle, h, loc)
+        else:
+            assert h and want in h and loc is not None, (path.name, ln, needle, h, loc)
+
 s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
 try:
-    f = str(w / "UseRec.fj")
-    c = good[5].index("r.fieldA") + 1 + 3
-    loc = s.definition(f, 6, c)["location"]
+    assert s.check(str(f))["ok"] is True
+    expect(s, f, good, [
+        (7, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
+        (7, "r.fieldA", 0, None),                       # on the receiver, not the field
+        (11, "l.fieldL", 3, "UseRec.Local_fieldL"),
+        (12, "p.v", 2, "Other.P_v"),
+        (13, "q.v", 2, "Other2.Q_v"),
+        (14, "r.fieldB", 3, "RecMod.MyRec_fieldB"),
+        (15, "p.v", 2, "Other2.Q_v"),
+        (16, "x.v", 2, "Other2.Q_v"),
+        (17, "p.v", 2, None),                           # two projections named _v: no guess
+        (18, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
+        (19, "RecMod.two", 8, "RecMod.two"),
+        (26, "t.v", 2, "UseRec.B_v"),
+        (27, "t.toB", 3, "UseRec.T_toB"),
+    ])
+    c = good[6].index("r.fieldA") + 1 + 3
+    loc = s.definition(str(f), 7, c)["location"]
     assert loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
     assert loc["endColumn"] - loc["column"] == len("fieldA"), loc   # the field name, not MyRec_fieldA
-    c = good[9].index("l.fieldL") + 1 + 3
-    loc = s.definition(f, 10, c)["location"]
-    assert loc["file"].endswith("UseRec.fj") and loc["line"] == 8, loc
+    loc = s.definition(str(f), 11, good[10].index("l.fieldL") + 4)["location"]
+    assert loc["file"].endswith("UseRec.fj") and loc["line"] == 9, loc
+
+    # An open hole in a later declaration: the declarations before it checked, and still resolve.
+    holed = good + ["def later : Nat := ?h"]
+    f.write_text("\n".join(holed) + "\n")
+    s.check(str(f))
+    expect(s, f, holed, [(7, "r.fieldA", 3, "RecMod.MyRec_fieldA")])
+
+    # A parse error: the index is the older text's, which need not match this one, so nothing
+    # resolves (here line 7 is unchanged, and the older index would still name MyRec_fieldA).
+    broken = good + ["def y : Nat := ("]
+    f.write_text("\n".join(broken) + "\n")
+    s.check(str(f))
+    expect(s, f, broken, [(7, "r.fieldA", 3, None)])
 finally:
     s.close()
 
-# Code the checker rejects gets nothing.
+# Code the checker rejects gets nothing: no declaration here checks.
 bad = [
     "module BadUse",
     "import RecMod",
     "import RecMod as R",
-    "import Other (P)",
-    "def a : Nat := RecMod.fieldA",                  # 5: a module that does not declare fieldA
-    "def b (r : MyRec) : Nat := r.dbl",              # 6: MyRec_dbl is a def, not a field
-    "def c (r : MyRec) : MyRec := r.mk",             # 7: MyRec_mk is the constructor
-    "def d : Nat := R.fieldA",                       # 8: an alias
-    "def e (z : Nat) : Nat := qq.fieldA",            # 9: an unbound receiver
-    "def g : Nat := Nope.fieldA",                    # 10: an unknown module
-    "def h (r : MyRec) : Nat := MyRec.fieldA r",     # 11: a structure type as the receiver
-    "def i : Nat := two.fieldA",                     # 12: a global as the receiver
-    "def j (r : MyRec) : Nat := r.v",                # 13: v is a field of P, not of MyRec
-    "def k (n : Nat) : Nat := n.fieldA",             # 14: not a structure
+    "def a : Nat := RecMod.fieldA",
+    "def b (r : MyRec) : Nat := r.dbl",
+    "def c (r : MyRec) : MyRec := r.mk",
+    "def d : Nat := R.fieldA",
+    "def e (z : Nat) : Nat := qq.fieldA",
+    "def g (n : Nat) : Nat := n.fieldA",
 ]
-probe(w / "BadUse.fj", bad, [
-    (5, "RecMod.fieldA", 8, None), (6, "r.dbl", 3, None), (7, "r.mk", 3, None), (8, "R.fieldA", 3, None),
-    (9, "qq.fieldA", 4, None), (10, "Nope.fieldA", 6, None), (11, "MyRec.fieldA", 7, None),
-    (12, "two.fieldA", 5, None), (13, "r.v", 2, None), (14, "n.fieldA", 3, None),
-])
-
-# A field inherited through two parents is ambiguous to the checker: only own fields resolve.
-diamond = [
-    "module Diamond",
-    "structure B : U 0 where",
-    "  v : Nat",
-    "end",
-    "structure P1 : U 0 extends B where",
-    "  a : Nat",
-    "end",
-    "structure P2 : U 0 extends B where",
-    "  b : Nat",
-    "end",
-    "structure S : U 0 extends P1, P2 where",
-    "  c : Nat",
-    "end",
-    "def f (s : S) : Nat := s.v",                    # 14
-    "def g (s : S) : Nat := s.c",                    # 15
-]
-probe(w / "Diamond.fj", diamond, [(14, "s.v", 2, None), (15, "s.c", 2, "Diamond.S_c")])
+fb = w / "BadUse.fj"
+fb.write_text("\n".join(bad) + "\n")
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    expect(s, fb, bad, [(4, "RecMod.fieldA", 8, None), (5, "r.dbl", 3, None), (6, "r.mk", 3, None),
+                        (7, "R.fieldA", 3, None), (8, "qq.fieldA", 4, None), (9, "n.fieldA", 3, None)])
+finally:
+    s.close()
 PY
 
 echo "  -> Boundary and parity tests PASSED."
