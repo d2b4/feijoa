@@ -1669,7 +1669,7 @@ neg_cases = [
      "section S\n  variable (boom : Empty)\n"
      "  section Inner\n    include boom\n    theorem ok : Empty := boom\n  end Inner\n"
      "  theorem bad : Empty := boom\nend S\n"),
-    ("mismatched_end_name", "SYNTAX_ERROR",
+    ("mismatched_end_name", "SECTION_NAME_MISMATCH",
      "section Foo\ndef x : Nat := zero\nend Bar\n"),
 ]
 for label, exp_code, body in neg_cases:
@@ -2019,7 +2019,8 @@ for name, (body, code, line, frag) in cases.items():
     diag = json.loads(r.stderr)
     assert r.returncode == 1, (name, r.returncode, r.stderr)
     assert diag["code"] == code and diag["span"] == {"line": line, "col": 1}, (name, diag)
-    assert diag["module"] != "" and not (diag["declaration"] or "").startswith("."), (name, diag)
+    # No module yet: parse errors do not carry one (#103). Never the old "" and ".x".
+    assert diag["module"] is None and diag["declaration"] is None, (name, diag)
     assert frag in diag["message"], (name, diag["message"])
 PY
 
