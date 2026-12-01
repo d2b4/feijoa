@@ -1029,6 +1029,25 @@ assert d_def["fallbackDir"] == str(pathlib.Path("examples/v2").resolve()), d_def
 
 r_bad = subprocess.run([feijoa, "resolve", "--defaults", "--module", "Q.Dep", "--json"], capture_output=True, text=True)
 assert r_bad.returncode == 2 and json.loads(r_bad.stderr).get("code") == "USAGE_ERROR", (r_bad.returncode, r_bad.stderr)
+
+# Issue #92: --module takes a module name as an `import` writes it, so `..`, a path or an empty
+# segment is a usage error. `../Escaped` used to resolve to a file outside --root, with exit 0.
+(u30 / "Escaped.fj").write_text("module Escaped\n\ndef x : Nat := zero\n")
+for bad_mod in ["../Escaped", str(u30 / "Escaped"), "", ".Foo", "Foo.", "A/B", "Foo..Bar", "Foo bar", "Foo-1"]:
+    r_inv = subprocess.run(
+        [feijoa, "resolve", "--root", str(u30 / "root_a"), "--module", bad_mod, "--json"],
+        capture_output=True, text=True,
+    )
+    assert r_inv.returncode == 2 and json.loads(r_inv.stderr).get("code") == "USAGE_ERROR", \
+        (bad_mod, r_inv.returncode, r_inv.stdout, r_inv.stderr)
+# A segment V2 reserves is still a name: `--v1-strict` imports `A.with`.
+(u30 / "kw_root" / "A").mkdir(parents=True)
+(u30 / "kw_root" / "A" / "with.fj").write_text("module A.with\n\ndef x : Nat := zero\n")
+r_kw = subprocess.run(
+    [feijoa, "resolve", "--root", str(u30 / "kw_root"), "--module", "A.with", "--json"],
+    capture_output=True, text=True,
+)
+assert r_kw.returncode == 0 and json.loads(r_kw.stdout)["status"] == "offered", (r_kw.returncode, r_kw.stdout, r_kw.stderr)
 PY
 
 # ---------------------------------------------------------------------------

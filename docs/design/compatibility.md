@@ -149,6 +149,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
   - Fallback beside file: `{"status":"non_offer_fallback",...}` (exit `0`).
   - Missing: `{"status":"missing","module":"..."}` (exit `1`).
   - Ambiguous across roots: standard error diagnostic (`code: "AMBIGUOUS_MODULE"`, exit `1`).
+  - Not a module name: standard error diagnostic (`code: "USAGE_ERROR"`, exit `2`). `<Mod>` must be identifiers separated by `.`, as an `import` writes it, so `../X`, `/abs/X`, `A/B` and empty segments are refused.
 
 ### 4.7 `feijoa cache gc --json` (exit `0`)
 

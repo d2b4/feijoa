@@ -529,6 +529,16 @@ private def parseResolveArgs (acc : ResolveArgs) : List String → Except String
       else
         .error s!"unexpected positional argument '{arg}' for 'feijoa resolve'"
 
+/-- `mp` has the shape of a module name: segments separated by `.`, each an identifier as the
+    lexers read one (`isIdentStart`, then `isIdentCont`). So `../X`, `/abs/X`, `A/B` and empty
+    segments are refused. Keywords are not: V1 and V2 reserve different words, and
+    `--v1-strict` imports `A.with`, whose last segment V2 reserves. -/
+private def isModuleNameShape (mp : String) : Bool :=
+  (mp.splitOn ".").all fun seg =>
+    match seg.toList with
+    | c :: rest => isIdentStart c && rest.all isIdentCont
+    | [] => false
+
 private def runResolve (args : List String) : IO UInt32 := do
   match parseResolveArgs {} args with
   | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
@@ -554,6 +564,9 @@ private def runResolve (args : List String) : IO UInt32 := do
         | none =>
             emitDiag cfg.json (usageDiag "missing required --module <Mod> (or --defaults) for 'feijoa resolve'")
         | some mp =>
+          if !isModuleNameShape mp then
+            emitDiag cfg.json (usageDiag s!"invalid module name '{mp}' for --module: expected identifiers separated by '.'")
+          else
             let fallbackDir? : Option System.FilePath :=
               cfg.file.map (fun f => f.parent.getD (System.FilePath.mk "."))
             match ← resolveImportIO cfg.rootDirs fallbackDir? [] mp with
