@@ -1993,4 +1993,34 @@ finally:
     subprocess.run(ctl + ["stop"], capture_output=True, text=True)
 PY
 
+echo "  -> [#94] Section, structure and import-alias errors name the conflict at a 1-based span"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #94 diagnostics"
+import json, pathlib, subprocess, sys
+
+feijoa, d = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue94"
+(d / "lib").mkdir(parents=True)
+(d / "lib" / "A.fj").write_text("module A\n\ndef a : Nat := zero\n")
+(d / "lib" / "B.fj").write_text("module B\n\ndef b : Nat := zero\n")
+cases = {
+    # name: (source after the header, code, line, message fragment)
+    "DupField": ("structure Dup : U 0 where\n  x : Nat;\n  x : Bool\nend\n", "DUPLICATE_PARAM", 3, "'x'"),
+    "DupParam": ("structure P (A : U 0) (A : U 0) : U 0 where\n  x : A\nend\n", "DUPLICATE_PARAM", 3, "'A'"),
+    "DupVar": ("section S\nvariable (n : Nat) (n : Nat)\ndef f : Nat := n\nend S\n", "DUPLICATE_PARAM", 4, "'n'"),
+    "IncClash": ("section S\nvariable (n : Nat)\ninclude n\ndef f (n : Nat) : Nat := n\nend S\n", "DUPLICATE_PARAM", 6, "'n'"),
+    "Unclosed": ("section Sec1\ndef f : Nat := zero\n", "UNCLOSED_SECTION", 3, "'Sec1'"),
+    "Mismatch": ("section Sec1\ndef f : Nat := zero\nend Sec2\n", "SECTION_NAME_MISMATCH", 5, "'section Sec1'"),
+    "UnnamedEnd": ("section\ndef f : Nat := zero\nend Sec2\n", "SECTION_NAME_MISMATCH", 5, "unnamed"),
+    "AliasClash": ("import A as X\nimport B as X\n\ndef f : Nat := zero\n", "CONFLICTING_IMPORT_ALIAS", 4, "'X'"),
+}
+for name, (body, code, line, frag) in cases.items():
+    f = d / f"{name}.fj"
+    f.write_text(f"module {name}\n\n{body}")
+    r = subprocess.run([feijoa, "check", "--json", "--root", str(d / "lib"), str(f)], capture_output=True, text=True)
+    diag = json.loads(r.stderr)
+    assert r.returncode == 1, (name, r.returncode, r.stderr)
+    assert diag["code"] == code and diag["span"] == {"line": line, "col": 1}, (name, diag)
+    assert diag["module"] != "" and not (diag["declaration"] or "").startswith("."), (name, diag)
+    assert frag in diag["message"], (name, diag["message"])
+PY
+
 echo "  -> Boundary and parity tests PASSED."

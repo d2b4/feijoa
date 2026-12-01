@@ -126,6 +126,13 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 - `severity`: `"error"` or `"warning"` (e.g., `CACHE_WRITE_FAILED` warning on stderr does not turn exit `0` into an error).
 - `stage`: `"cli" | "io" | "imports" | "lex" | "parse" | "elab" | "validate" | "resolve" | "kernel" | "extract" | "cache"`.
 - `module`, `span`, and `declaration` are `null` when not applicable.
+- V2 sections, structures and import aliases have their own codes (#94):
+  - `DUPLICATE_PARAM` (stage `resolve`): two structure parameters or fields, two section variables, or a selected section variable and a declaration's own parameter share a name;
+  - `UNCLOSED_SECTION` (`parse`, at the `section` keyword);
+  - `SECTION_NAME_MISMATCH` (`parse`, at the `end`);
+  - `CONFLICTING_IMPORT_ALIAS` (`imports`).
+
+  Before, these were `DUPLICATE_DECL` with an empty `module`, or `SYNTAX_ERROR`; an unclosed section was reported at line `0`.
 
 ### 4.5 `feijoa extract --json -o <file>` (exit `0`)
 

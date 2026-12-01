@@ -914,7 +914,7 @@ private def checkStructParamNames (sp : Span) : List Name → List Name → Exce
   | _, [] => .ok ()
   | seen, p :: ps =>
       if nameEq p wildcardName then .error (.expectedIdent sp)
-      else if seen.any (nameEq p) then .error (.duplicateDecl sp [] p)
+      else if seen.any (nameEq p) then .error (.duplicateParam sp p)
       else checkStructParamNames sp (p :: seen) ps
 
 private def checkStructFieldNames (sp : Span) (paramNames : List Name) :
@@ -923,7 +923,7 @@ private def checkStructFieldNames (sp : Span) (paramNames : List Name) :
   | seen, f :: fs =>
       if nameEq f wildcardName then .error (.expectedIdent sp)
       else if seen.any (nameEq f) || paramNames.any (nameEq f) then
-        .error (.duplicateDecl sp [] f)
+        .error (.duplicateParam sp f)
       else checkStructFieldNames sp paramNames (f :: seen) fs
 
 def parseV2Decl (fuel : Nat) (ts : List V2Tok) : Except FrontErr (List V2Decl × List V2Tok) :=
@@ -1060,7 +1060,7 @@ private def addModAliasesChecked (acc : List (ModName × ModName)) :
       | none => addModAliasesChecked acc rest
       | some al =>
           if acc.any (fun p => modNameEq p.1 al && !modNameEq p.2 s.mod) then
-            .error (.expectedToken s.span)
+            .error (.conflictingImportAlias s.span al)
           else
             addModAliasesChecked ((al, s.mod) :: acc) rest
 
@@ -1225,7 +1225,7 @@ mutual
               match rest with
               | { kind := .v1 (.ident nm), .. } :: r0 => (some nm, r0)
               | _ => (none, rest)
-            let (subItems, r2) ← parseV2SectionItems fuel r1
+            let (subItems, r2) ← parseV2SectionItems sp secName? fuel r1
             match r2 with
             | { kind := .kwEnd, span := endSp } :: r3 =>
                 match r3 with
@@ -1233,20 +1233,23 @@ mutual
                     match secName? with
                     | some openNm =>
                         if nameEq openNm endNm then .ok (.sectionBlock sp secName? subItems, r4)
-                        else .error (.expectedToken endSp)
-                    | none => .error (.expectedToken endSp)
+                        else .error (.sectionNameMismatch endSp secName? endNm)
+                    | none => .error (.sectionNameMismatch endSp none endNm)
                 | _ => .ok (.sectionBlock sp secName? subItems, r3)
             | _ => .error (.expectedToken (v2TokSpan r2))
         | _ => .error (.expectedToken (v2TokSpan ts))
 
-  /-- Parse items inside a `section ... end` block, stopping before the matching `end`. -/
-  def parseV2SectionItems : Nat → List V2Tok → Except FrontErr (List V2Item × List V2Tok)
+  /-- Parse items inside a `section ... end` block, stopping before the matching `end`.
+      `openSp` and `secName?` are the `section` keyword's span and name, reported if the file
+      ends before the `end`. -/
+  def parseV2SectionItems (openSp : Span) (secName? : Option Name) :
+      Nat → List V2Tok → Except FrontErr (List V2Item × List V2Tok)
     | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
     | _ + 1, ts@({ kind := .kwEnd, .. } :: _) => .ok ([], ts)
-    | _ + 1, [] => .error (.expectedToken ⟨0, 0⟩)
+    | _ + 1, [] => .error (.unclosedSection openSp secName?)
     | fuel + 1, ts => do
         let (it, r1) ← parseV2Item fuel ts
-        let (more, r2) ← parseV2SectionItems fuel r1
+        let (more, r2) ← parseV2SectionItems openSp secName? fuel r1
         .ok (it :: more, r2)
 
   /-- Parse top-level items to end-of-file. -/

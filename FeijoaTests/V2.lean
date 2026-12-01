@@ -3661,13 +3661,13 @@ private def m103Files : ModulePath → Option String
 #guard match parseV2Chars "module BadP1\nstructure S (_ : Nat) : U 0 where x : Nat end\n".toList with
   | .error (.expectedIdent _) => true | _ => false
 #guard match parseV2Chars "module BadP2\nstructure S (a a : Nat) : U 0 where x : Nat end\n".toList with
-  | .error (.duplicateDecl _ _ _) => true | _ => false
+  | .error (.duplicateParam _ nm) => nm == "a".toList | _ => false
 #guard match parseV2Chars "module BadP3\nstructure S : U 0 where _ : Nat end\n".toList with
   | .error (.expectedIdent _) => true | _ => false
 #guard match parseV2Chars "module BadP4\nstructure S : U 0 where x : Nat; x : Bool end\n".toList with
-  | .error (.duplicateDecl _ _ _) => true | _ => false
+  | .error (.duplicateParam _ nm) => nm == "x".toList | _ => false
 #guard match parseV2Chars "module BadP5\nstructure S (x : Nat) : U 0 where x : Nat end\n".toList with
-  | .error (.duplicateDecl _ _ _) => true | _ => false
+  | .error (.duplicateParam _ nm) => nm == "x".toList | _ => false
 
 -- 52c. Adversarial kernel-valid `Validate.lean` bypass pairs for `structure` / `.field`
 private def advPairHeaderV2 (m : String) : String :=
@@ -3949,12 +3949,15 @@ private def m103sOrderSrc : String :=
   | _ => false
 
 -- 53d. Negative parser & section-expansion diagnostics
+-- Issue #94: a mismatched or unclosed section names the conflict, at a real 1-based span.
 #guard match parseV2Chars "module BadSec1\nsection Foo\nend Bar\n".toList with
-  | .error (.expectedToken _) => true | _ => false
+  | .error (.sectionNameMismatch sp (some o) c) =>
+      sp == ⟨3, 1⟩ && o == "Foo".toList && c == "Bar".toList
+  | _ => false
 #guard match parseV2Chars "module BadSec2\nsection\nend Foo\n".toList with
-  | .error (.expectedToken _) => true | _ => false
+  | .error (.sectionNameMismatch _ none c) => c == "Foo".toList | _ => false
 #guard match parseV2Chars "module BadSec3\nsection Foo\ndef x : Nat := zero\n".toList with
-  | .error (.expectedToken _) => true | _ => false
+  | .error (.unclosedSection sp (some n)) => sp == ⟨2, 1⟩ && n == "Foo".toList | _ => false
 #guard match parseV2Chars "module BadSec4\nsection\ninclude nope\nend\n".toList with
   | .error (.unknownName _ nm) => nm == "nope".toList | _ => false
 #guard match parseV2Chars "module BadSec5\nsection\nvariable (_ : Nat)\nend\n".toList with
@@ -3962,13 +3965,13 @@ private def m103sOrderSrc : String :=
 #guard match parseV2Chars "module BadSec6\nsection\nuniverse _\nend\n".toList with
   | .error (.expectedIdent _) => true | _ => false
 #guard match parseV2Chars "module BadSec7\nsection\nvariable (x : Nat) (x : Bool)\nend\n".toList with
-  | .error (.duplicateDecl _ _ nm) => nm == "x".toList | _ => false
+  | .error (.duplicateParam _ nm) => nm == "x".toList | _ => false
 #guard match parseV2Chars "module BadSec8\nsection\nvariable (x : Nat)\nsection\nvariable (x : Bool)\nend\nend\n".toList with
-  | .error (.duplicateDecl _ _ nm) => nm == "x".toList | _ => false
+  | .error (.duplicateParam _ nm) => nm == "x".toList | _ => false
 #guard match parseV2Chars "module BadSec9\nsection\nuniverse u u\nend\n".toList with
   | .error (.duplicateLevelParam _ nm) => nm == "u".toList | _ => false
 #guard match parseV2Chars "module BadSec10\nsection\nvariable (x : Nat)\ninclude x\ntheorem t (x : Bool) : x = x := <i> x\nend\n".toList with
-  | .error (.duplicateDecl _ _ nm) => nm == "x".toList | _ => false
+  | .error (.duplicateParam _ nm) => nm == "x".toList | _ => false
 #guard match parseV2Chars "module BadSec11\nsection\nuniverse u\ninclude u\ntheorem t.{u} (A : U u) : A = A := <i> A\nend\n".toList with
   | .error (.duplicateLevelParam _ nm) => nm == "u".toList | _ => false
 
@@ -4418,11 +4421,11 @@ private def p114QualStructSrc : String :=
 #guard match parseV2Chars "module P114.Bad2\nimport qualified P114.A hiding (onlyA)\ndef x : Nat := 0\n".toList with
   | .error (.expectedToken _) => true | _ => false
 #guard match parseV2Chars "module P114.Bad3\nimport P114.A as X\nimport P114.B as X\ndef x : Nat := 0\n".toList with
-  | .error (.expectedToken _) => true | _ => false
+  | .error (.conflictingImportAlias _ al) => al == ["X".toList] | _ => false
 #guard match parseV2Chars "module P114.Bad4\nimport P114.A as P114.Bad4\ndef x : Nat := 0\n".toList with
-  | .error (.expectedToken _) => true | _ => false
+  | .error (.conflictingImportAlias _ al) => al == ["P114".toList, "Bad4".toList] | _ => false
 #guard match parseV2Chars "module P114.Bad5\nimport P114.A as P114.B\nimport P114.B\ndef x : Nat := 0\n".toList with
-  | .error (.expectedToken _) => true | _ => false
+  | .error (.conflictingImportAlias _ al) => al == ["P114".toList, "B".toList] | _ => false
 
 -- 56d. Adversarial kernel-valid `Validate.lean` cache-tampering bypass pairs:
 --      Every forged `V1` module below passes `checkSModules` on its own, yet `checkV2ValidatedModules`
