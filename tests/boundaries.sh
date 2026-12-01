@@ -2108,10 +2108,24 @@ try:
     assert loc["file"].endswith("UseRec.fj") and loc["line"] == 9, loc
 
     # An open hole in a later declaration: the declarations before it checked, and still resolve.
-    holed = good + ["def later : Nat := ?h"]
+    # A qualified name in the document's own module is never read as a projection, even when the
+    # older index it is looked up in lacks it.
+    holed = good + ["def vv : Nat := zero", "def h (p : P) : Nat := k2 p.v UseRec.vv", "def later : Nat := ?h"]
     f.write_text("\n".join(holed) + "\n")
     s.check(str(f))
-    expect(s, f, holed, [(7, "r.fieldA", 3, "RecMod.MyRec_fieldA")])
+    expect(s, f, holed, [(7, "r.fieldA", 3, "RecMod.MyRec_fieldA"), (29, "p.v", 2, "Other.P_v")])
+    c = holed[28].index("UseRec.vv") + 1 + 7
+    h = s.hover(str(f), 29, c)["markdown"] or ""
+    assert "P_v" not in h, h
+
+    # An imported module's index is newer than this document's check: P's field is renamed, so
+    # the reference Other.P_v is gone from it. `both` must not now resolve `p.v` to Q_v.
+    f.write_text("\n".join(good) + "\n")
+    assert s.check(str(f))["ok"] is True
+    other = w / "Other.fj"
+    other.write_text("module Other\nstructure P : U 0 where\n  w : Nat\nend\n")
+    s.check(str(other))
+    expect(s, f, good, [(17, "p.v", 2, None)])
 
     # A parse error: the index is the older text's, which need not match this one, so nothing
     # resolves (here line 7 is unchanged, and the older index would still name MyRec_fieldA).

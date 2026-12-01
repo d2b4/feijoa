@@ -48,7 +48,7 @@ private def ppV2ParamBrief (p : V2Param) : String :=
 /-- Build `DeclEntry` list from a parsed `V2Module` enriched with verified `CheckCharReport`
     signatures and transitive assumptions when available. -/
 def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckCharReport)
-    (totalLines : Nat) : List DeclEntry :=
+    (totalLines : Nat) (withRefs : Bool := false) : List DeclEntry :=
   let spans := v2Mod.decls.map (·.span)
   let rec go (idx : Nat) : List V2Decl → List DeclEntry
     | [] => []
@@ -75,7 +75,7 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
           d.structMeta?.map (fun (sm : V2StructMeta) =>
             (sm.parents.map (fun (p : V2StructParentMeta) => p.fieldName) ++ sm.ownFields).map nameToString)
         let refs : List (ModName × String) :=
-          match checkedOpt with
+          match (if withRefs then checkedOpt else none) with
           | some rep =>
               match rep.decls.find? (fun (cd : CheckedDecl) => modNameEq cd.mod v2Mod.name && nameEq cd.source.name d.name) with
               | some cd =>
@@ -456,12 +456,22 @@ private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModNa
     be on `field`. A declaration that has not checked, or that uses two projections named
     `…_field`, gives `none`. -/
 def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List DeclEntry)
-    (workspaceDecls : List (ModName × List DeclEntry)) (tok : String) : Option DeclEntry := do
+    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
+    (impSpecs : List V2ImportSpec) (tok : String) : Option DeclEntry := do
   guard (onLastNameSegment src pos)
   let segs := tok.splitOn "."
   guard (segs.length ≥ 2)
   let field ← segs.getLast?
   guard (!field.isEmpty)
+  -- `M.x` with `M` the document's module, an import or an alias is a qualified name.
+  let qual := String.intercalate "." (segs.dropLast)
+  let knownMod : Bool :=
+    match parseModNameString qual with
+    | some m =>
+        localDecls.any (fun e => modNameEq e.mod m) || impMods.any (modNameEq · m) ||
+          impSpecs.any (fun sp => modNameEq sp.mod m || (sp.alias?.map (modNameEq · m)).getD false)
+    | none => false
+  guard (!knownMod)
   let line1 := pos.line + 1
   let encl ← localDecls.find? (fun e => e.span.line ≤ line1 && line1 ≤ e.endLine)
   -- The document's own module is read from the current parse, never from `workspaceDecls`.
@@ -471,6 +481,9 @@ def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List Decl
       | some (_, es) => es
       | none => []
   let suffix := "_" ++ field
+  -- The references are from the document's last check. An imported module's index may be newer:
+  -- if a reference named `…_field` is missing from it, the answer could be stale.
+  guard (encl.refs.all (fun r => !r.2.endsWith suffix || (declsOf r.1).any (·.name == r.2)))
   let isProjRef (r : ModName × String) : Bool :=
     r.2.endsWith suffix && r.2.length > suffix.length &&
       let sName := (r.2.take (r.2.length - suffix.length)).toString
@@ -533,7 +546,7 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
       let (qual?, nm) := splitQualToken tok
       let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
         | some e => some e
-        | none => resolveFieldProjection src pos localDecls workspaceDecls tok
+        | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
       match found with
       | some e =>
           -- A projection `S_field` found for `x.field` is located at its field name.
@@ -583,7 +596,7 @@ def computeHover (src : String) (localDecls : List DeclEntry)
         let (qual?, nm) := splitQualToken tok
         let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
           | some e => some e
-          | none => resolveFieldProjection src pos localDecls workspaceDecls tok
+          | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
         match found with
         | some e => mkHover (renderDeclHeader e)
         | none =>

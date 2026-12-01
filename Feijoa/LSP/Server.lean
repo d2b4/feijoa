@@ -433,7 +433,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let curSMod : SModule :=
                     { name := rootMod.name, imports := rootMod.imports, decls := allCks.map (·.sDecl) }
                   let fullRep := reportOfCheckState (depEntry.v1Deps ++ [curSMod]) stEnd
-                  let declEntries := buildDeclIndex uri rootMod (some fullRep) totalLines
+                  let declEntries := buildDeclIndex uri rootMod (some fullRep) totalLines (withRefs := true)
                   let declCacheEntry : DeclPrefixEntry :=
                     { mod := rootMod.name, depKeys := depKeys, impMods := rootImps,
                       impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel, checkpoints := allCks }
@@ -463,7 +463,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let partialSMod : SModule :=
                     { name := rootMod.name, imports := rootMod.imports, decls := validCks.map (·.sDecl) }
                   let partialRep := reportOfCheckState (depEntry.v1Deps ++ [partialSMod]) stAtFail
-                  let declEntries := buildDeclIndex uri rootMod (some partialRep) totalLines
+                  let declEntries := buildDeclIndex uri rootMod (some partialRep) totalLines (withRefs := true)
                   let stats : AnalysisStats :=
                     { reusedDepMods := reusedDepMods
                       reusedDecls := reusedDecls
