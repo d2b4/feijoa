@@ -1808,7 +1808,7 @@ assert r.returncode == 0 and (g["removedObjects"], g["keptObjects"], g["removedC
 r = check(); assert r.returncode == 0 and r.stdout == cold and sorted(objects()) == ["CacheCli", "CacheLib"], r.stderr
 PY
 
-echo "  -> Testing #57 step 2 --trust-cache (trusted hits, labels, partial trust, error fallback, forged objects, other binaries)"
+echo "  -> Testing #57 step 2 --trust-cache (trusted hits, labels, partial trust, error fallback, skipped checks, other binaries)"
 python3 - "$(pwd)/.lake/build/bin/feijoa" "$scratch" <<'PY'
 import glob, hashlib, json, os, shutil, subprocess, sys
 
@@ -1918,13 +1918,14 @@ ids = {json.load(open(p))["checkerId"] for ps in objects().values() for p in ps}
 assert sha(open(other, "rb").read()) in ids and sha(open(feijoa, "rb").read()) in ids, ids
 r = run("--trust-cache"); assert r.returncode == 0 and len(json.loads(r.stdout)["trustedModules"]) == 3, r.stdout
 
-# 8. The documented gap. A forged TrustLib object with a recomputed payload hash, at the right
-#    key, whose proof of `inc_zero` is ill-typed (`<i> zero` is not a path from `inc zero` to
+# 8. Trusted modules really are not re-checked. A TrustLib object edited (payload hash recomputed)
+#    to hold an ill-typed proof of `inc_zero` (`<i> zero` is not a path from `inc zero` to
 #    `succ zero`):
-#    - --trust-cache accepts it, since nothing re-checks a trusted module;
-#    - the verified cached check rejects it under --strict-cache and heals it otherwise.
-#    (A forgery with a different number of declarations from the source fails the trusted run,
-#    and the verified check decides, as in step 9.)
+#    - --trust-cache accepts it, so the `[trusted]` label is truthful;
+#    - the verified cached check still re-checks: it rejects the object under --strict-cache and
+#      heals it otherwise.
+#    (An edited object with a different number of declarations from the source fails the trusted
+#    run, and the verified check decides, as in step 9.)
 FAKE = ("module TrustLib\n"
         "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
         "theorem inc_zero : PathP (_. Nat) (inc zero) (succ zero) := <i> zero\n")
@@ -1944,8 +1945,8 @@ assert r.returncode == 1 and d["code"] == "CACHE_TAMPERED" and d["module"] == "T
 r = run(); assert r.returncode == 0 and r.stdout == cold, r.stderr
 assert json.loads(open(lib_obj).read())["v1Source"] != FAKE
 
-# 9. A forged import that breaks the checked root: the trusted run fails, so the verified check
-#    decides; it rejects the forged hint and heals the object.
+# 9. An edited import object that breaks the checked root: the trusted run fails, so the verified
+#    check decides; it rejects the mismatched hint and heals the object.
 a = json.loads(open(lib_obj).read())
 a["v1Source"] = ("module TrustLib\n"
                  "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"

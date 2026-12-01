@@ -296,8 +296,8 @@ def resolveCacheHints (mode : String) (fuel : Nat) (checkerId : String)
 /-- The modules `feijoa check --trust-cache` may count as checked, in topological order: cache
     hits whose direct imports are all trusted too, so that everything a trusted module rests on
     came from the cache under keys that match the current sources. Nothing is trusted when the
-    checker could not identify itself (`unidentified-checker`), since such an object could have
-    been written by any build. -/
+    checker could not identify itself (`unidentified-checker`), since its keys would then not
+    tell one build from another. -/
 def trustedModulePaths (checkerId : String) (res : CacheResolution) : List ModulePath :=
   if !isCacheKey checkerId then []
   else

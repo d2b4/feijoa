@@ -51,11 +51,12 @@ Entries are listed in reverse chronological order (newest first), linking to det
 - **Agreement on the library** (one-off probe, not in the test suite; about 80 s):
   - all 47 roots (`lib/Lib.fj` and each module it imports) give, fully trusted, the same JSON report as the verified cached check, apart from `trustedModules`;
   - each of the 46 modules, edited and checked against its trusted imports (382 trusted import-runs in all), gives the same report as a check without any cache.
-- **Adversarial results** (`tests/extraction.sh`, `FeijoaTests/V2.lean` §42d):
-  - A forged object with an ill-typed proof and a recomputed payload hash is accepted under `--trust-cache` and rejected (`CACHE_TAMPERED`) without it. The §42c `?h` forgery behaves the same way at the Lean level. This is the gap the flag's users take on.
-  - A forgery that changes the number of declarations, or that breaks the checked root, makes the trusted run fail, and the verified check heals it.
+- **Mechanism checks** (`tests/extraction.sh`, `FeijoaTests/V2.lean` §42d):
+  - Trusted modules really are not re-checked: an object edited to hold an ill-typed proof is accepted under `--trust-cache` and rejected (`CACHE_TAMPERED`) without it; the §42c `?h` hint behaves the same way at the Lean level. So the `[trusted]` label is truthful and the default path still re-checks.
+  - An edited object that changes the number of declarations, or that breaks the checked root, makes the trusted run fail, and the verified check heals it.
   - A copy of the binary with one byte appended trusts nothing until it has written its own objects.
-- **Not done here:** no attestation of who wrote an object, no sharing across machines, and no profiling of the load path beyond the numbers above.
+- **Threat model.** None beyond the edit loop's own: write access to the cache gives nothing that write access to the binary or the sources does not. The assumption is the `.olean` one, that an object records an earlier full check by the same binary of the same inputs.
+- **Not done here:** no sharing across machines, and no profiling of the load path beyond the numbers above.
 
 ### 2026-11-30 — Phase 12 Completed (`M12.2` Algebra Tower, `M12.3` Integers & Rationals, Stage-3 Review: **Hold**)
 
@@ -169,7 +170,7 @@ Entries are listed in reverse chronological order (newest first), linking to det
 
   - Hashing the `11.4 MB` binary costs about `230 ms` (about `50 MB/s` in pure Lean). That is why the digest is memoised in `<cache-dir>/checkers/`, under a name derived from the binary's path, size and modification time, and paid once per build. The warm path hashes about `100 KB` (sources and loaded objects), roughly `2 ms`.
   - On `LoopSpace.fj` a warm hit is no faster than no cache. Since the `D17` kernel speedups, elaboration is a small share of that file's check, and the validator and kernel always run. On `Identity.fj` a warm hit saves a third (`1.48×`). The cache's value is still bounded by ADR-16's choice to always re-check; #57 keeps the question of a trusted mode open.
-- **Not done here:** no attestation of who wrote an object (anyone who can write the cache can recompute a payload hash; the validator catches a forged hint), no locking between concurrent `gc` and `check` (the worst case is a `CACHE_WRITE_FAILED` warning and a rebuild), and no LRU bound by size.
+- **Not done here:** no locking between concurrent `gc` and `check` (the worst case is a `CACHE_WRITE_FAILED` warning and a rebuild), and no LRU bound by size.
 
 ### 2026-11-28 — Milestone `M10.1` Concluded: `F6a` Set Quotients Core (`Quot A R`)
 

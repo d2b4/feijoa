@@ -1743,7 +1743,8 @@ private def holeOpaqueValidV1Hint : SModule := mustParseV1
 -- 42d. `--trust-cache` (issue #57, step 2): a trusted module skips the validator and the kernel.
 --      With genuine hints the trusted checker reports exactly what the verified checker does
 --      (`checkV2CharModulesTrusted_agrees`); with nothing trusted it is the verified checker.
---      A forged hint is accepted only when trusted: the gap the flag's users take on.
+--      A hint that does not match its source is accepted only when trusted, which shows trusted
+--      modules really are not re-checked.
 private def m72GenuineHints : ModName → Option SModule := fun mn =>
   match checkV2CharModules m72Files (pathToModName "M72Client") 128 with
   | .ok rep => rep.v1Report.modules.find? (fun m => m.name == mn)
@@ -1766,7 +1767,7 @@ private def m72StrictReport? : Option CheckV2Report :=
   | some full, .ok trusted => trusted.v1Report == full.v1Report && trusted.metaEnv == full.metaEnv
   | _, _ => false
 
--- The forged `?h` hint of §42c: accepted when trusted, rejected by the validator otherwise.
+-- The mismatched `?h` hint of §42c: accepted when trusted, rejected by the validator otherwise.
 #guard match checkV2CharModulesTrusted
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)

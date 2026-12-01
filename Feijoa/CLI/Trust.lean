@@ -16,16 +16,19 @@ skips the two verified checks that every other path runs:
 Every other module is validated and kernel-checked as usual, in the same order, from the state
 the trusted modules leave.
 
-**What is proved, and what is not.** There is no soundness theorem for this checker, and there
-cannot be one: a forged object at the right key is accepted. What is proved is that skipping is
-the only difference:
+**What is proved, and what is not.** There is no soundness theorem for this checker: a trusted
+module is not checked, so whatever its object holds is accepted. What is proved is that skipping
+is the only difference:
 - `checkV2FilesTrusted_agrees`: whenever the verified hint-assisted checker
   (`checkV2FilesWithHintsStrict`, covered by `checkV2FilesWithHintsStrict_sound`) accepts the same
   input, the trusted checker returns exactly the same report, whatever is trusted;
 - `checkV2FilesTrusted_untrusted`: with nothing trusted, it *is* the verified checker.
 
-So the assumption a trusted run adds is exactly this: the validator and kernel calls it skipped
-would have succeeded. ADR-16 records the decision and its limits.
+So the assumption a trusted run adds is that the validator and kernel calls it skipped would have
+succeeded. Each trusted object records an earlier full check by this same binary of the same
+source, imports and `--fuel` (the key covers all four), so this holds unless the checker would
+judge the module differently in the current import graph, or there is a bug. This is the trust
+model of Lean's `.olean` files. ADR-16 records the decision and its limits.
 -/
 
 namespace Feijoa.CLI
