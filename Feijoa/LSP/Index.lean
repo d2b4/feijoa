@@ -29,6 +29,12 @@ structure DeclEntry where
   endLine : Nat
   typeText : String
   assumptions : List String
+  /-- For a structure type `S`: its direct fields (parent fields `toP`, then its own), whose
+      projections are `S_<field>`. `none` for every other declaration. -/
+  structFields : Option (List String) := none
+  /-- The declarations the checked declaration refers to directly, as `(module, name)`: from
+      the check report of the current text, so empty when the declaration has not checked. -/
+  refs : List (ModName × String) := []
   deriving DecidableEq, Repr
 
 /-! ## 1. Pretty-Printing & Index Construction -/
@@ -42,7 +48,7 @@ private def ppV2ParamBrief (p : V2Param) : String :=
 /-- Build `DeclEntry` list from a parsed `V2Module` enriched with verified `CheckCharReport`
     signatures and transitive assumptions when available. -/
 def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckCharReport)
-    (totalLines : Nat) : List DeclEntry :=
+    (totalLines : Nat) (withRefs : Bool := false) : List DeclEntry :=
   let spans := v2Mod.decls.map (·.span)
   let rec go (idx : Nat) : List V2Decl → List DeclEntry
     | [] => []
@@ -56,7 +62,7 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
         let (tyStr, assumps) :=
           match checkedOpt with
           | some rep =>
-              match rep.decls.find? (fun cd => modNameEq cd.mod v2Mod.name && nameEq cd.source.name d.name) with
+              match rep.decls.find? (fun (cd : CheckedDecl) => modNameEq cd.mod v2Mod.name && nameEq cd.source.name d.name) with
               | some cd =>
                   (prettySExpr cd.source.ty, cd.assumptions.map (lookupDeclLabel rep.decls))
               | none =>
@@ -65,6 +71,19 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
           | none =>
               let pStr := String.intercalate " " (d.params.map ppV2ParamBrief)
               (if pStr.isEmpty then "<unverified>" else s!"{pStr} -> ...", [])
+        let sFields : Option (List String) :=
+          d.structMeta?.map (fun (sm : V2StructMeta) =>
+            (sm.parents.map (fun (p : V2StructParentMeta) => p.fieldName) ++ sm.ownFields).map nameToString)
+        let refs : List (ModName × String) :=
+          match (if withRefs then checkedOpt else none) with
+          | some rep =>
+              match rep.decls.find? (fun (cd : CheckedDecl) => modNameEq cd.mod v2Mod.name && nameEq cd.source.name d.name) with
+              | some cd =>
+                  (declDeps cd.core).eraseDups.filterMap (fun (i : Nat) =>
+                    (rep.decls.find? (fun (c : CheckedDecl) => c.declId == i)).map
+                      (fun (c : CheckedDecl) => (c.mod, nameToString c.source.name)))
+              | none => []
+          | none => []
         let entry : DeclEntry :=
           { mod := v2Mod.name
             uri := uri
@@ -74,7 +93,9 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
             span := d.span
             endLine := nextLine
             typeText := tyStr
-            assumptions := assumps }
+            assumptions := assumps
+            structFields := sFields
+            refs := refs }
         entry :: go (idx + 1) rest
   go 0 v2Mod.decls
 
@@ -164,6 +185,21 @@ def tokenAtPosition (src : String) (pos : LspPos) : Option String :=
           match (lineIdentSpans toks).find? (fun s => s.startCol ≤ pos.character && pos.character < s.endCol) with
           | some s => some s.text
           | none => none
+
+/-- Whether 0-based `pos` is on the last segment of the dotted name under it: on `fieldA` in
+    `r.fieldA`, not on `r`. False when no name is under `pos`. -/
+def onLastNameSegment (src : String) (pos : LspPos) : Bool :=
+  match (splitLines src)[pos.line]? with
+  | none => false
+  | some line =>
+      match lexV2Chars line.toList with
+      | .error _ => false
+      | .ok toks =>
+          match (lineIdentSpans toks).find? (fun s => s.startCol ≤ pos.character && pos.character < s.endCol) with
+          | some s =>
+              let lastLen := (s.text.toList.reverse.takeWhile (· != '.')).length
+              pos.character + lastLen ≥ s.endCol
+          | none => false
 
 private theorem collectQualSegs_mem_rem (acc : List Name) (endCol1 : Nat) (ts : List V2Tok)
     {t : V2Tok} (ht : t ∈ (collectQualSegs acc endCol1 ts).2.2) : t ∈ ts := by
@@ -414,6 +450,48 @@ private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModNa
   | some s => s.mod
   | none => m
 
+/-- Resolve the postfix projection `x.field` under 0-based `pos` (issue #95) from what the checker
+    chose: the declaration around `pos` must have checked in the current text, and refer to exactly
+    one projection `S_field`, where `field` is a direct field of the structure `S`. The cursor must
+    be on `field`. A declaration that has not checked, or that uses two projections named
+    `…_field`, gives `none`. -/
+def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
+    (impSpecs : List V2ImportSpec) (tok : String) : Option DeclEntry := do
+  guard (onLastNameSegment src pos)
+  let segs := tok.splitOn "."
+  guard (segs.length ≥ 2)
+  let field ← segs.getLast?
+  guard (!field.isEmpty)
+  -- `M.x` with `M` the document's module, an import or an alias is a qualified name.
+  let qual := String.intercalate "." (segs.dropLast)
+  let knownMod : Bool :=
+    match parseModNameString qual with
+    | some m =>
+        localDecls.any (fun e => modNameEq e.mod m) || impMods.any (modNameEq · m) ||
+          impSpecs.any (fun sp => modNameEq sp.mod m || (sp.alias?.map (modNameEq · m)).getD false)
+    | none => false
+  guard (!knownMod)
+  let line1 := pos.line + 1
+  let encl ← localDecls.find? (fun e => e.span.line ≤ line1 && line1 ≤ e.endLine)
+  -- The document's own module is read from the current parse, never from `workspaceDecls`.
+  let declsOf (m : ModName) : List DeclEntry :=
+    if localDecls.any (fun e => modNameEq e.mod m) then localDecls
+    else match workspaceDecls.find? (fun p => modNameEq p.1 m) with
+      | some (_, es) => es
+      | none => []
+  let suffix := "_" ++ field
+  -- The references are from the document's last check. An imported module's index may be newer:
+  -- if a reference named `…_field` is missing from it, the answer could be stale.
+  guard (encl.refs.all (fun r => !r.2.endsWith suffix || (declsOf r.1).any (·.name == r.2)))
+  let isProjRef (r : ModName × String) : Bool :=
+    r.2.endsWith suffix && r.2.length > suffix.length &&
+      let sName := (r.2.take (r.2.length - suffix.length)).toString
+      (declsOf r.1).any (fun e => e.name == sName && (e.structFields.getD []).contains field)
+  match encl.refs.filter isProjRef with
+  | [r] => (declsOf r.1).find? (fun e => e.name == r.2)
+  | _ => none
+
 def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))
     (impMods : List ModName) (qual? : Option String) (nm : String)
     (impSpecs : List V2ImportSpec := []) : Option DeclEntry :=
@@ -466,9 +544,14 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
   | none => .null
   | some tok =>
       let (qual?, nm) := splitQualToken tok
-      match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
+      let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
+        | some e => some e
+        | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
+      match found with
       | some e =>
-          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.span e.name.length }
+          -- A projection `S_field` found for `x.field` is located at its field name.
+          let len := if e.name == nm then e.name.length else nm.length
+          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.span len }
           loc.toJson
       | none => .null
 
@@ -511,7 +594,10 @@ def computeHover (src : String) (localDecls : List DeclEntry)
     match tok? with
     | some tok =>
         let (qual?, nm) := splitQualToken tok
-        match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
+        let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
+          | some e => some e
+          | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
+        match found with
         | some e => mkHover (renderDeclHeader e)
         | none =>
             if !posGoals.isEmpty then

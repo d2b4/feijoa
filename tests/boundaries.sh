@@ -2024,4 +2024,138 @@ for name, (body, code, line, frag) in cases.items():
     assert frag in diag["message"], (name, diag["message"])
 PY
 
+echo "  -> [#95] LSP hover and definition on a postfix field projection r.field (from the check report)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #95 field-projection hover/definition"
+import pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue95"
+w.mkdir()
+(w / "RecMod.fj").write_text("module RecMod\nstructure MyRec : U 0 where\n  fieldA : Nat;\n  fieldB : Bool\nend\n"
+                             "def two : Nat := succ (succ zero)\n"
+                             "def MyRec_dbl (r : MyRec) : Nat := r.fieldA\n")
+(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
+(w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
+
+good = [
+    "module UseRec",
+    "import RecMod",
+    "import RecMod as R",
+    "import Other (P)",
+    "import Other2",
+    "def k2 (a : Nat) (b : Nat) : Nat := a",
+    "def getA (r : MyRec) : Nat := r.fieldA",          # 7
+    "structure Local : U 0 where",
+    "  fieldL : Nat",                                   # 9
+    "end",
+    "def getL (l : Local) : Nat := l.fieldL",          # 11
+    "def getV (p : P) : Nat := p.v",                    # 12
+    "def getW (q : Q) : Nat := q.v",                    # 13
+    "def getR (r : R.MyRec) : Bool := r.fieldB",        # 14
+    "def sh (p : P) : Q -> Nat := fun p => p.v",        # 15: the inner p : Q
+    "def dp (x : P) (x : Q) : Nat := x.v",              # 16: the later x : Q
+    "def both (p : P) (q : Q) : Nat := k2 p.v q.v",     # 17: P_v and Q_v in one declaration
+    "def useDbl (r : MyRec) : Nat := k2 (MyRec_dbl r) r.fieldA",  # 18
+    "def t : Nat := RecMod.two",                        # 19
+    "structure B : U 0 where",
+    "  v : Nat",
+    "end",
+    "structure T : U 0 extends B where",
+    "  w : Nat",
+    "end",
+    "def ft (t : T) : Nat := t.v",                      # 26: inherited, B_v (T_toB t)
+    "def fp (t : T) : B := t.toB",                      # 27: the parent projection
+]
+f = w / "UseRec.fj"
+f.write_text("\n".join(good) + "\n")
+assert subprocess.run([feijoa, "check", "--root", str(w), str(f)], capture_output=True).returncode == 0
+
+def expect(s, path, lines, cases):
+    """cases: (line, needle, offset into needle, expected substring of the hover, or None)."""
+    for ln, needle, k, want in cases:
+        c = lines[ln - 1].index(needle) + 1 + k
+        h = s.hover(str(path), ln, c)["markdown"]
+        loc = s.definition(str(path), ln, c)["location"]
+        if want is None:
+            assert h is None and loc is None, (path.name, ln, needle, h, loc)
+        else:
+            assert h and want in h and loc is not None, (path.name, ln, needle, h, loc)
+
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    assert s.check(str(f))["ok"] is True
+    expect(s, f, good, [
+        (7, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
+        (7, "r.fieldA", 0, None),                       # on the receiver, not the field
+        (11, "l.fieldL", 3, "UseRec.Local_fieldL"),
+        (12, "p.v", 2, "Other.P_v"),
+        (13, "q.v", 2, "Other2.Q_v"),
+        (14, "r.fieldB", 3, "RecMod.MyRec_fieldB"),
+        (15, "p.v", 2, "Other2.Q_v"),
+        (16, "x.v", 2, "Other2.Q_v"),
+        (17, "p.v", 2, None),                           # two projections named _v: no guess
+        (18, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
+        (19, "RecMod.two", 8, "RecMod.two"),
+        (26, "t.v", 2, "UseRec.B_v"),
+        (27, "t.toB", 3, "UseRec.T_toB"),
+    ])
+    c = good[6].index("r.fieldA") + 1 + 3
+    loc = s.definition(str(f), 7, c)["location"]
+    assert loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
+    assert loc["endColumn"] - loc["column"] == len("fieldA"), loc   # the field name, not MyRec_fieldA
+    loc = s.definition(str(f), 11, good[10].index("l.fieldL") + 4)["location"]
+    assert loc["file"].endswith("UseRec.fj") and loc["line"] == 9, loc
+
+    # An open hole in a later declaration: the declarations before it checked, and still resolve.
+    # A qualified name in the document's own module is never read as a projection, even when the
+    # older index it is looked up in lacks it.
+    holed = good + ["def vv : Nat := zero", "def h (p : P) : Nat := k2 p.v UseRec.vv", "def later : Nat := ?h"]
+    f.write_text("\n".join(holed) + "\n")
+    s.check(str(f))
+    expect(s, f, holed, [(7, "r.fieldA", 3, "RecMod.MyRec_fieldA"), (29, "p.v", 2, "Other.P_v")])
+    c = holed[28].index("UseRec.vv") + 1 + 7
+    h = s.hover(str(f), 29, c)["markdown"] or ""
+    assert "P_v" not in h, h
+
+    # An imported module's index is newer than this document's check: P's field is renamed, so
+    # the reference Other.P_v is gone from it. `both` must not now resolve `p.v` to Q_v.
+    f.write_text("\n".join(good) + "\n")
+    assert s.check(str(f))["ok"] is True
+    other = w / "Other.fj"
+    other.write_text("module Other\nstructure P : U 0 where\n  w : Nat\nend\n")
+    s.check(str(other))
+    expect(s, f, good, [(17, "p.v", 2, None)])
+
+    # A parse error: the index is the older text's, which need not match this one, so nothing
+    # resolves (here line 7 is unchanged, and the older index would still name MyRec_fieldA).
+    broken = good + ["def y : Nat := ("]
+    f.write_text("\n".join(broken) + "\n")
+    s.check(str(f))
+    expect(s, f, broken, [(7, "r.fieldA", 3, None)])
+finally:
+    s.close()
+
+# Code the checker rejects gets nothing: no declaration here checks.
+bad = [
+    "module BadUse",
+    "import RecMod",
+    "import RecMod as R",
+    "def a : Nat := RecMod.fieldA",
+    "def b (r : MyRec) : Nat := r.dbl",
+    "def c (r : MyRec) : MyRec := r.mk",
+    "def d : Nat := R.fieldA",
+    "def e (z : Nat) : Nat := qq.fieldA",
+    "def g (n : Nat) : Nat := n.fieldA",
+]
+fb = w / "BadUse.fj"
+fb.write_text("\n".join(bad) + "\n")
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    expect(s, fb, bad, [(4, "RecMod.fieldA", 8, None), (5, "r.dbl", 3, None), (6, "r.mk", 3, None),
+                        (7, "R.fieldA", 3, None), (8, "qq.fieldA", 4, None), (9, "n.fieldA", 3, None)])
+finally:
+    s.close()
+PY
+
 echo "  -> Boundary and parity tests PASSED."
