@@ -28,6 +28,30 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-01 — Nested `let` Elaboration Was Exponential in Nesting Depth (Issue #97)
+
+- **Finding.** M12.2 and M12.3 reported `7×–40×` slowdowns from nested `let`s. A depth sweep showed the cost is exponential, about `6×` per level, for unannotated, annotated and twice-used `let`s alike:
+  - a chain of `ap succ` `let`s took `26 ms` at depth 6, `0.97 s` at 8 and `35.0 s` at 10;
+  - the same term without `let`s, and the β-redex workaround, stayed at about `0 ms` up to depth 14.
+- **Cause** (`callgrind`, depth 7): about `90%` of the time was in `zonk` → `zonkStep` → `ETm.instSpine` → `tsubst1`. A metavariable's spine lists every local in scope. Zeta-expanding a `let` (`body'.tsubst1 0 value`) copied the value into every spine of a metavariable allocated under the binder, solved or not. The copied values carried their own metavariables and spines, which the next level out filled in turn.
+- **Fix** (`Feijoa/Frontend/V2/Elab.lean`): zonk `body'` and the value before substituting.
+  - The β/zeta decision now reads whether the body allocated metavariables. `usesVarInDepPos` treats a metavariable whose spine mentions the binder as a dependent use, so on `main` any such body was zeta-expanded. Zonking the inner results first removed those nodes, flipped enclosing `let`s to β-redexes, and broke `Q_plus_assoc`-shaped proofs that only typecheck while the variables are definitional (`TYPE_MISMATCH`).
+  - Taking the decision from the allocation counter keeps every decision `main` made.
+- **Acceptance:** `--emit-v1-dir` output is byte-identical to the `main` binary for `lib/Lib.fj` (47 modules), every file in `examples/`, four reconstructed nested-`let` library proofs, and the depth 1–6 sweeps.
+- **Measurements:**
+
+  | Case | Before | After |
+  | --- | ---: | ---: |
+  | `ap succ` chain, depth 10 (unannotated / annotated / used twice) | `35.0 s` / `28.5 s` / `56.4 s` | `2 ms` / `1 ms` / `15 ms` |
+  | `ApartRing.apart_neg` with `let G, e1, e2, b` (whole file with imports) | `8.56 s` | `0.33 s` |
+  | `RationalsOrder.frac_diff_trans` with `let pA, pB, pC` (whole file) | `2.19 s` | `1.16 s` |
+  | `lib/Lib.fj` (no nested `let`s) | `7.26 s` | `7.02 s` |
+
+- **Tests:**
+  - `FeijoaTests/V2.lean` §57: the decision probe `probeZeta` (two independent annotated `let`s whose body only typechecks while they are definitional). With the allocation guard removed it fails with `TYPE_MISMATCH`, and it passes with the guard. Also `probeBeta`, which stays a β-redex, and a depth-8 chain.
+  - `tests/extraction.sh`: depth-14 chains of all three forms under `--timeout-ms 20000`. They take `0.4 s` in all; the `main` binary hits `TIMEOUT` on the first.
+- **Left alone:** the scrutinee-as-constructor binding in recursive `match` branches (`elabScrut`) substitutes the same way but has not shown the growth. The β-redex workarounds in `lib/` still check and are left in place.
+
 ### 2026-11-30 — Opt-In `--trust-cache`: Cached Modules Counted as Checked (Issue #57, Step 2)
 
 - **Owner decision (#57):** build a local, opt-in `--trust-cache` now; do not share artifacts across machines. Recommended alternative not taken: route the edit loop through the warm daemon and build trust only past a measured threshold.

@@ -1640,6 +1640,39 @@ assert d["status"] == "error" and d["stage"] == "cli" and d["code"] == "USAGE_ER
 PY
 done
 
+echo "  -> Testing issue #97: nested let elaboration stays fast (depth 14, three let forms, under --timeout-ms)"
+python3 - "$(pwd)/.lake/build/bin/feijoa" "$scratch" <<'PY'
+import json, os, subprocess, sys
+feijoa, scratch = sys.argv[1], sys.argv[2]
+ws = os.path.join(scratch, "let_depth_ws")
+os.makedirs(ws, exist_ok=True)
+def succs(k, v): return "succ (" * k + v + ")" * k
+n = 14
+forms = {
+    # each let used once by the next (zeta), values with implicit arguments
+    "LetOnce": "".join(f"  let a{i} := ap.{{0, 0}} (fun (w : Nat) => succ w) {'p' if i == 1 else f'a{i-1}'} in\n" for i in range(1, n + 1)),
+    # annotated lets, each used once
+    "LetAnn": "".join(f"  let a{i} : {succs(i, 'x')} = {succs(i, 'y')} := ap.{{0, 0}} (fun (w : Nat) => succ w) {'p' if i == 1 else f'a{i-1}'} in\n"
+                      for i in range(1, n + 1)),
+}
+for name, lets in forms.items():
+    src = (f"module {name}\nimport Foundations.Prelude\n"
+           f"theorem t (x y : Nat) (p : x = y) : {succs(n, 'x')} = {succs(n, 'y')} :=\n{lets}  a{n}\n")
+    open(os.path.join(ws, name + ".fj"), "w").write(src)
+# each let used twice by the next
+src = ("module LetTwice\nimport Foundations.Prelude\ntheorem t (x : Nat) (p : x = x) : x = x :=\n"
+       "  let a1 := trans.{0} p p in\n" + "".join(f"  let a{i} := trans.{{0}} a{i-1} a{i-1} in\n" for i in range(2, n + 1)) + f"  a{n}\n")
+open(os.path.join(ws, "LetTwice.fj"), "w").write(src)
+# Before the fix these took hours (about 6x per level, 35 s at depth 10); now milliseconds. A
+# TIMEOUT (exit 3) means elaboration is exponential in the nesting depth again.
+for name in ["LetOnce", "LetAnn", "LetTwice"]:
+    r = subprocess.run([feijoa, "check", "--json", "--timeout-ms", "20000", "--root", "lib", "--root", ws,
+                        os.path.join(ws, name + ".fj")], capture_output=True, text=True)
+    assert r.returncode != 3, f"{name}: depth-{n} let chain hit the time budget (exponential let elaboration?): {r.stderr}"
+    assert r.returncode == 0, (name, r.returncode, r.stderr)
+    assert json.loads(r.stdout)["modules"] == ["Foundations.Prelude", name], r.stdout
+PY
+
 echo "  -> Testing M7.3/#57 content-addressed .fjc disk cache (SHA-256 keys, --strict-cache, tampering, invalidation, coexisting versions, cache gc)"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import glob, hashlib, json, os, subprocess, sys, time

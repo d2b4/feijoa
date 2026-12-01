@@ -1946,7 +1946,13 @@ mutual
             let retTy := expected?.getD (bodyTy.tsubst1 0 eVal')
             let uses := body'.countVar 0
             let usesInTy := bodyTy.countVar 0
-            let canBeta := usesInTy == 0 && !usesVarInDepPos 0 body'
+            -- A metavariable allocated while elaborating the body has this binder in its spine, and
+            -- `usesVarInDepPos` counts such a node as a dependent use, so the binding is
+            -- zeta-expanded. The zeta branch below zonks the body first, which removes those nodes
+            -- from the term an enclosing `let` inspects; deciding from the allocation counter
+            -- instead keeps every enclosing decision, and so the elaborated term, what it was.
+            let bodyAllocatedMetas := st2.nextId != st1.nextId
+            let canBeta := !bodyAllocatedMetas && usesInTy == 0 && !usesVarInDepPos 0 body'
             let wouldShadow :=
               if uses == 1 && canBeta then
                 let eValZ := match zonk env.fuel st2 eVal' with | .ok z => z | .outOfFuel => eVal'
@@ -1958,8 +1964,15 @@ mutual
               let piNm := pickFreshGenName freshMotiveName lctx env.globals [env.decl]
               .ok (st2, .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal', retTy)
             else
-              let substVal := if ty?.isSome then .binOp .ann eVal' A' else eVal'
-              .ok (st2, body'.tsubst1 0 substVal, retTy)
+              -- Zonk before substituting. Every metavariable allocated under this binder has it in
+              -- its spine, so substituting into the unzonked body copies the value into each such
+              -- spine, solved or not; with nested `let`s those copies carry the earlier values'
+              -- metavariables and spines in turn, and the term (and every later `zonk` of it) grows
+              -- exponentially in the nesting depth. Zonking first leaves only unsolved
+              -- metavariables to receive the value, and yields the same term once zonked.
+              let zk (t : ETm) : ETm := match zonk env.fuel st2 t with | .ok z => z | .outOfFuel => t
+              let substVal := if ty?.isSome then .binOp .ann (zk eVal') (zk A') else zk eVal'
+              .ok (st2, (zk body').tsubst1 0 substVal, retTy)
         -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)
         | .matchExpr sc m? brs => do
             let (st1, sc', scTy) ← elabV2Term fuel env dctx Φ lctx st sc none
