@@ -4499,8 +4499,9 @@ private def letProbeMentions (nm pat : String) : Bool :=
 -- `probeBeta` allocates no metavariables and uses `a` twice: a shared β-redex, as before.
 #guard letProbeMentions "probeBeta" "(fun (a : Nat) =>"
 
--- A chain of eight `let`s, each `ap succ` of the previous one. Before the fix this elaboration
--- grew about 6x per level; `tests/extraction.sh` runs depth 14 under a wall-clock budget.
+-- Smoke test: a chain of eight `let`s, each `ap succ` of the previous one, elaborates. It does not
+-- tell the fix apart from the old code (about 1 s at depth 8); `tests/extraction.sh` does, with
+-- depth-14 chains under a wall-clock budget.
 private def letChainSrc (n : Nat) : String :=
   let succs (k : Nat) (v : String) : String :=
     String.join (List.replicate k "succ (") ++ v ++ String.join (List.replicate k ")")

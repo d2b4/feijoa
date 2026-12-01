@@ -34,7 +34,8 @@ Entries are listed in reverse chronological order (newest first), linking to det
   - a chain of `ap succ` `let`s took `26 ms` at depth 6, `0.97 s` at 8 and `35.0 s` at 10;
   - the same term without `let`s, and the β-redex workaround, stayed at about `0 ms` up to depth 14.
 - **Cause** (`callgrind`, depth 7): about `90%` of the time was in `zonk` → `zonkStep` → `ETm.instSpine` → `tsubst1`. A metavariable's spine lists every local in scope. Zeta-expanding a `let` (`body'.tsubst1 0 value`) copied the value into every spine of a metavariable allocated under the binder, solved or not. The copied values carried their own metavariables and spines, which the next level out filled in turn.
-- **Fix** (`Feijoa/Frontend/V2/Elab.lean`): zonk `body'` and the value before substituting.
+- **Fix** (`Feijoa/Frontend/V2/Elab.lean`): zonk `body'`, its type and the value before substituting.
+  - The type matters too. Review of PR #99 found that a chain elaborated with no expected type (as the value of an unannotated `let`) was still exponential through the type the `let` returns (`bodyTy.tsubst1 0 value`): `48.7 s` at depth 10 after the first version of the fix.
   - The β/zeta decision now reads whether the body allocated metavariables. `usesVarInDepPos` treats a metavariable whose spine mentions the binder as a dependent use, so on `main` any such body was zeta-expanded. Zonking the inner results first removed those nodes, flipped enclosing `let`s to β-redexes, and broke `Q_plus_assoc`-shaped proofs that only typecheck while the variables are definitional (`TYPE_MISMATCH`).
   - The allocation counter matches `main`'s decision whenever an allocated metavariable is still a node of the body. Otherwise it can only choose zeta where `main` built a β-redex, which could at worst turn an acceptance into a rejection, since the validator and kernel check the result either way.
 - **Acceptance (differential, against the `main` binary):** exit code, diagnostics and emitted `V1` are byte-identical on:
@@ -46,13 +47,14 @@ Entries are listed in reverse chronological order (newest first), linking to det
   | Case | Before | After |
   | --- | ---: | ---: |
   | `ap succ` chain, depth 10 (unannotated / annotated / used twice) | `35.0 s` / `28.5 s` / `56.4 s` | `2 ms` / `1 ms` / `35 ms` |
+  | the same chain as the value of an unannotated `let`, depth 8 / 18 | `3.58 s` / — | `24 ms` / `32 ms` |
   | `ApartRing.apart_neg` with `let G, e1, e2, b` (whole file with imports) | `8.56 s` | `0.33 s` |
   | `RationalsOrder.frac_diff_trans` with `let pA, pB, pC` (whole file) | `2.19 s` | `1.16 s` |
   | `lib/Lib.fj` (no nested `let`s) | `7.26 s` | `7.02 s` |
 
 - **Tests:**
   - `FeijoaTests/V2.lean` §57: the decision probe `probeZeta` (two independent annotated `let`s whose body only typechecks while they are definitional). With the allocation guard removed it fails with `TYPE_MISMATCH`, and it passes with the guard. Also `probeBeta`, which stays a β-redex, and a depth-8 chain.
-  - `tests/extraction.sh`: depth-14 chains of all three forms under `--timeout-ms 20000`. They take `0.4 s` in all; the `main` binary hits `TIMEOUT` on the first.
+  - `tests/extraction.sh`: depth-14 chains of all three forms, and the no-expected-type form, under `--timeout-ms 20000`. A `TIMEOUT` fails the test by name; the `main` binary hits it on the first chain. The depth-8 `#guard` in §57 is only a smoke test, since the old code also passes it in about `1 s`.
 - **What remains:**
   - **Twice-used `let`s still double per level.** A `let` that is zeta-expanded and used *k* times is still copied *k* times, because the decisions are kept from `main`. So the twice-used chain still doubles in emitted size per level: depth 12 `84 ms` and `160 KB`, depth 14 `0.29 s` and `639 KB`, depth 18 `4.5 s` and `10 MB`. Sharing it needs a β criterion that knows when a body relies on the binder being definitional (the `Q_plus_assoc` case), issue #98.
   - **Scrutinee-as-constructor binding.** The binding in recursive `match` branches (`elabScrut`) substitutes the same way; its growth was not measured.

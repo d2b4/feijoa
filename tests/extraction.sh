@@ -1663,12 +1663,20 @@ for name, lets in forms.items():
 src = ("module LetTwice\nimport Foundations.Prelude\ntheorem t (x : Nat) (p : x = x) : x = x :=\n"
        "  let a1 := trans.{0} p p in\n" + "".join(f"  let a{i} := trans.{{0}} a{i-1} a{i-1} in\n" for i in range(2, n + 1)) + f"  a{n}\n")
 open(os.path.join(ws, "LetTwice.fj"), "w").write(src)
+# the chain as the value of an unannotated let, so it is elaborated with no expected type and the
+# growth would come through the type the let returns
+chain = "".join(f"let a{i} := ap.{{0, 0}} (fun (w : Nat) => succ w) {'p' if i == 1 else f'a{i-1}'} in " for i in range(1, n + 1)) + f"a{n}"
+src = (f"module LetSynth\nimport Foundations.Prelude\n"
+       f"theorem t (x y : Nat) (p : x = y) : {succs(n, 'x')} = {succs(n, 'y')} :=\n  let r := ({chain}) in r\n")
+open(os.path.join(ws, "LetSynth.fj"), "w").write(src)
 # Before the fix these took hours (about 6x per level, 35 s at depth 10); now milliseconds. A
 # TIMEOUT (exit 3) means elaboration is exponential in the nesting depth again.
-for name in ["LetOnce", "LetAnn", "LetTwice"]:
+for name in ["LetOnce", "LetAnn", "LetTwice", "LetSynth"]:
     r = subprocess.run([feijoa, "check", "--json", "--timeout-ms", "20000", "--root", "lib", "--root", ws,
                         os.path.join(ws, name + ".fj")], capture_output=True, text=True)
-    assert r.returncode != 3, f"{name}: depth-{n} let chain hit the time budget (exponential let elaboration?): {r.stderr}"
+    if r.returncode == 3:
+        code = json.loads(r.stderr.strip().splitlines()[-1]).get("code")
+        assert code != "TIMEOUT", f"{name}: depth-{n} let chain hit the time budget (exponential let elaboration?)"
     assert r.returncode == 0, (name, r.returncode, r.stderr)
     assert json.loads(r.stdout)["modules"] == ["Foundations.Prelude", name], r.stdout
 PY
@@ -1963,10 +1971,13 @@ FAKE = ("module TrustLib\n"
         "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
         "theorem inc_zero : PathP (_. Nat) (inc zero) (succ zero) := <i> zero\n")
 binary_id = sha(open(feijoa, "rb").read())
-# The object for TrustLib's current source and this binary (step 4 left an older version too).
+# The object for TrustLib's current source, this binary and the default fuel. Step 4 left an older
+# version and step 6 a --fuel 2048 one, and which a glob lists first depends on the key hashes.
 lib_src_hash = sha(open(path["TrustLib"], "rb").read())
-lib_obj = next(p for p in objects()["TrustLib"]
-               if json.load(open(p))["checkerId"] == binary_id and json.load(open(p))["sourceHash"] == lib_src_hash)
+def is_current_lib(p):
+    a = json.load(open(p))
+    return a["checkerId"] == binary_id and a["sourceHash"] == lib_src_hash and a["fuel"] == 1024
+lib_obj = next(p for p in objects()["TrustLib"] if is_current_lib(p))
 pristine = open(lib_obj).read()
 a = json.loads(pristine)
 a["v1Source"] = FAKE
