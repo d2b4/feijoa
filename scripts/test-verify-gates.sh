@@ -501,15 +501,27 @@ expect_audit_fail "custom ratchet: new forbidden use [Fin.cases] in $F.finCasesH
     --ratchet-root "$F.viaFinCases"
 expect_audit_fail "custom ratchet: stale allowlist entry $F.finCasesHit" "a stale ratchet entry" \
     --ratchet-root "$F.cleanRoot" --ratchet-allow "$F.finCasesHit"
-usage_rc=0
-fixture_audit --ratchet-allow "$F.finCasesHit" >/dev/null 2>&1 || usage_rc=$?
-audit_checks=$((audit_checks + 1))
-if [ "$usage_rc" -ne 2 ]; then
-    echo "COST AUDIT SELF-TEST FAILED: --ratchet-allow without --ratchet-root exited $usage_rc, not 2" >&2
-    exit 1
-fi
-ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --kernel-root "$F.cleanRoot" \
-    --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
+expect_audit_fail "instBEqOfDecidableEq in $F.beqViaDecideHit (strict cost closure)" "== through decide" \
+    --strict-root "$F.beqViaDecideHit"
+expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot" "a stale strict IR entry" \
+    --strict-root "$F.cleanRoot" --strict-ir-allow "$F.cleanRoot"
+expect_usage_error() {
+    local what=$1; shift
+    local rc=0
+    lake exe feijoa-audit "$@" >/dev/null 2>&1 || rc=$?
+    audit_checks=$((audit_checks + 1))
+    if [ "$rc" -ne 2 ]; then
+        echo "COST AUDIT SELF-TEST FAILED: $what exited $rc, not 2" >&2
+        exit 1
+    fi
+}
+fix_args=(--module "$F" --prefix "$F" --cost-only)
+expect_usage_error "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --ratchet-allow "$F.finCasesHit"
+expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --strict-ir-allow "$F.apHit"
+expect_usage_error "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay
+expect_usage_error "--cost-only with nothing to check" "${fix_args[@]}"
+ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit" \
+    --kernel-root "$F.cleanRoot" --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
     echo "COST AUDIT SELF-TEST FAILED: the clean configuration was rejected" >&2
     echo "$ok_out" >&2
     exit 1

@@ -16,6 +16,16 @@ def finCasesHit (i : Fin 2) : Nat :=
 def decideHit (n : Nat) : Bool :=
   decide (n = 3)
 
+/-- A type with only `DecidableEq`, so `==` on it goes through `instBEqOfDecidableEq` (`decide`). -/
+inductive Color where
+  | red
+  | blue
+  deriving DecidableEq
+
+/-- Compares with `==` through `instBEqOfDecidableEq`. -/
+def beqViaDecideHit (a b : Color) : Bool :=
+  a == b
+
 /-- Well-founded recursion on a `Nat` measure: the Core value goes through `WellFounded.Nat.fix`. -/
 def wfHit (n : Nat) : Nat :=
   if h : n = 0 then 0 else wfHit (n / 2)

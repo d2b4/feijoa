@@ -23,10 +23,12 @@ source-text scanning:
 4. Runs the **cost audit** (issue #100, Stage 1 Tier 3). Proofs are skipped throughout: they
    never run.
    - **Strict roots:** the transitive closure of each root over audited constants must not
-     reference a constant in `forbiddenCostConsts`. Nor may its compiled `Lean.IR` contain a
-     partial application (`pap`) or an application of an unknown function (`ap`), each of which
-     allocates a closure.
-   - **Kernel roots:** must not reference well-founded recursion directly.
+     reference a constant in `forbiddenCostConsts`. The compiled code it reaches (`Lean.IR`,
+     helpers included) must not contain a partial application (`pap`, which allocates a closure)
+     or an application of an unknown function (`ap`, a call through a closure), except at the
+     declarations pinned in `strictIrAllow`.
+   - **Kernel roots:** must not use well-founded recursion, in the root or in the `_unary`/`_mutual`
+     helper the compiler generates for it.
    - **Ratchets:** the closure's constants that reference a forbidden constant must be exactly
      the pinned allowlist. A new one fails the audit, and so does a stale entry, so the list only
      shrinks.
@@ -75,7 +77,12 @@ private def isAllowedUnsafeRec (env : Environment) (allowRepr : Bool) (n : Name)
     (issue #100): `Fin.cases`-based substitution (`D17`), `decide` lowered to boxed calls
     (Phase 11.3a), and well-founded recursion compiled with boxing (`M10.0d`). -/
 def forbiddenCostConsts : List Name :=
-  [``WellFounded.fix, ``WellFounded.Nat.fix, ``Fin.cases, ``Fin.induction, ``Decidable.decide]
+  [``WellFounded.fix, ``WellFounded.Nat.fix, ``Fin.cases, ``Fin.induction, ``Decidable.decide,
+   -- `Init` wrappers with the same cost. The closure is not followed into `Init`, so they are
+   -- named here: `Fin.cases`/`Fin.induction`-based tuple helpers, and `==` through
+   -- `instBEqOfDecidableEq`, which is `decide`.
+   ``Fin.lastCases, ``Fin.inductionOn, ``Fin.reverseInduction, ``Fin.succRec, ``Fin.succRecOn,
+   ``Fin.addCases, ``instBEqOfDecidableEq]
 
 /-- Well-founded recursion, which a kernel root must not use directly. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
@@ -97,7 +104,8 @@ def strictCostRoots : List Name := [
       Removing it would mean defunctionalizing `DSub`. -/
 def strictIrAllow : List String := ["Feijoa.Syntax.FastDSub.applyDim._redArg"]
 
-/-- Kernel entry points that must be structurally recursive. -/
+/-- Kernel entry points that must not use well-founded recursion (`WellFounded.fix`,
+    `WellFounded.Nat.fix`), directly or through their `_unary`/`_mutual` helper. -/
 def kernelCostRoots : List Name := [
   `Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut,
   `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.checkTyWf,
@@ -276,6 +284,8 @@ private structure AuditConfig where
   ratchetRoots : Array Name := #[]
   /-- Kept as written: compared with `Name.toString`, so private names (`….0.…`) match. -/
   ratchetAllow : Array String := #[]
+  /-- Replaces `strictIrAllow` (custom configurations only), kept as written. -/
+  strictIrAllow : Array String := #[]
 
 private def parseArgs : List String → AuditConfig → Except String AuditConfig
   | [], cfg => .ok cfg
@@ -297,8 +307,10 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
       parseArgs rest { cfg with ratchetRoots := cfg.ratchetRoots.push (parseModuleName n) }
   | "--ratchet-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push n }
+  | "--strict-ir-allow" :: n :: rest, cfg =>
+      parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push n }
   | arg :: _, _ =>
-      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ...] [--kernel-root N ...] [--ratchet-root N ... --ratchet-allow N ...]"
+      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ...] [--kernel-root N ...] [--ratchet-root N ... --ratchet-allow N ...] [--strict-ir-allow N ...]"
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
@@ -330,7 +342,7 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
     for f in forbiddenUses env n do
       errs := errs.push s!"{f} in {n} (strict cost closure)"
   -- Closure allocation is a property of the compiled code, so follow what it actually calls.
-  let irAllow := if custom then [] else strictIrAllow
+  let irAllow := if custom then cfg.strictIrAllow.toList else strictIrAllow
   let strictIr := irReach (auditedIrDecls env selected) strict
   let mut irHits : Array String := #[]
   for d in strictIr do
@@ -379,6 +391,18 @@ unsafe def main (args : List String) : IO UInt32 := do
         return 2
   if !cfg.ratchetAllow.isEmpty && cfg.ratchetRoots.isEmpty then
     IO.eprintln "error: --ratchet-allow needs at least one --ratchet-root"
+    return 2
+  if !cfg.strictIrAllow.isEmpty && cfg.strictRoots.isEmpty then
+    IO.eprintln "error: --strict-ir-allow needs at least one --strict-root"
+    return 2
+  -- `--cost-only` skips the hygiene checks and the replay, so it must not silently drop
+  -- checks asked for, nor report OK when it has nothing to check.
+  if cfg.costOnly && (cfg.replay || !cfg.allowDerivedRepr) then
+    IO.eprintln "error: --cost-only skips the hygiene audit and cannot be combined with --replay or --no-repr-allowlist"
+    return 2
+  if cfg.costOnly && !(cfg.modules.isEmpty && cfg.prefixes.isEmpty) &&
+      cfg.strictRoots.isEmpty && cfg.kernelRoots.isEmpty && cfg.ratchetRoots.isEmpty then
+    IO.eprintln "error: --cost-only with --module/--prefix needs --strict-root, --kernel-root or --ratchet-root"
     return 2
   enableInitializersExecution
   initSearchPath (← findSysroot)
