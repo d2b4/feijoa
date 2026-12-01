@@ -20,6 +20,16 @@ source-text scanning:
 3. With `--replay`, replays every audited constant through
    `Lean.Kernel.Environment.replay` starting from `Init`, re-checking stored
    terms inside the Lean kernel regardless of how source files were compiled.
+4. Runs the **cost audit** (issue #100, Stage 1 Tier 3). Proofs are skipped throughout: they
+   never run.
+   - **Strict roots:** the transitive closure of each root over audited constants must not
+     reference a constant in `forbiddenCostConsts`. Nor may its compiled `Lean.IR` contain a
+     partial application (`pap`) or an application of an unknown function (`ap`), each of which
+     allocates a closure.
+   - **Kernel roots:** must not reference well-founded recursion directly.
+   - **Ratchets:** the closure's constants that reference a forbidden constant must be exactly
+     the pinned allowlist. A new one fails the audit, and so does a stale entry, so the list only
+     shrinks.
 -/
 
 open Lean
@@ -61,6 +71,141 @@ private def isAllowedUnsafeRec (env : Environment) (allowRepr : Bool) (n : Name)
       | _ => false
   | _ => false
 
+/-- Core constants whose use in compiled code has hidden a cost that `=`-level proofs cannot see
+    (issue #100): `Fin.cases`-based substitution (`D17`), `decide` lowered to boxed calls
+    (Phase 11.3a), and well-founded recursion compiled with boxing (`M10.0d`). -/
+def forbiddenCostConsts : List Name :=
+  [``WellFounded.fix, ``WellFounded.Nat.fix, ``Fin.cases, ``Fin.induction, ``Decidable.decide]
+
+/-- Well-founded recursion, which a kernel root must not use directly. -/
+def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
+
+/-- Hot substitution and name-comparison roots that must stay free of every forbidden constant
+    and of closure allocation in compiled IR. -/
+def strictCostRoots : List Name := [
+  `Feijoa.Syntax.Tm.shiftDT, `Feijoa.Syntax.Ty.shiftDT,
+  `Feijoa.Syntax.Tm.tsubstFastAt, `Feijoa.Syntax.Ty.tsubstFastAt,
+  `Feijoa.Syntax.FastTSub.applyVar, `Feijoa.Syntax.Ctx.lookupFast,
+  `Feijoa.Syntax.Tm.dsubstFastAt, `Feijoa.Syntax.Ty.dsubstFastAt, `Feijoa.Syntax.Ctx.dsubstFast,
+  `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq
+]
+
+/-- Kernel entry points that must be structurally recursive. -/
+def kernelCostRoots : List Name := [
+  `Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut,
+  `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.checkTyWf,
+  `Feijoa.Kernel.inferType, `Feijoa.Kernel.checkType
+]
+
+/-- A closure whose uses of forbidden constants are pinned and may only shrink. -/
+structure CostRatchet where
+  label : String
+  roots : List Name
+  /-- Constant names as `Name.toString` prints them, so private names (`_private.….0.…`) fit. -/
+  allow : List String
+
+/-- The forbidden-constant uses known on `main` when the audit was added (issue #100):
+    - the `Fin.cases` entries are substitution helpers that the HIT and cubical reducts still call
+      from `Whnf`/`Conv` instead of `FastSubst`;
+    - the `decide` entries are boxed comparisons;
+    - `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean` recurse well-foundedly.
+    Removing a use means removing its entry. -/
+def costRatchets : List CostRatchet := [
+  { label := "Conv"
+    roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
+    allow := [
+      "Feijoa.Kernel.branchOk",
+      "Feijoa.Kernel.convNatLit",
+      "Feijoa.Kernel.convNeutStep",
+      "Feijoa.Kernel.sameFastHead._f",
+      "Feijoa.Syntax.Lvl.leDec",
+      "Feijoa.Syntax.DSub.lift",
+      "Feijoa.Syntax.DSub.single",
+      "Feijoa.Syntax.DSub.swap01",
+      "Feijoa.Syntax.DSub.wk1",
+      "Feijoa.Syntax.Dim.down0",
+      "Feijoa.Syntax.Dim.isVar0",
+      "Feijoa.Syntax.TRen.lift",
+      "Feijoa.Syntax.TRen.quotEqL",
+      "Feijoa.Syntax.TRen.quotEqR",
+      "Feijoa.Syntax.TRen.quotSetX",
+      "Feijoa.Syntax.TRen.quotSetY",
+      "Feijoa.Syntax.TSub.lift",
+      "Feijoa.Syntax.TSub.pair2",
+      "Feijoa.Syntax.TSub.quotEqSub",
+      "Feijoa.Syntax.TSub.quotSetP",
+      "Feijoa.Syntax.TSub.quotSetQ",
+      "Feijoa.Syntax.TSub.quotTruncSub",
+      "Feijoa.Syntax.TSub.replace0",
+      "Feijoa.Syntax.TSub.single",
+      "Feijoa.Syntax.TSub.truncSquash",
+      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f",
+      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary",
+      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual"
+    ] },
+  { label := "Whnf"
+    roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
+    allow := [
+      "Feijoa.Kernel.branchOk",
+      "Feijoa.Syntax.DSub.lift",
+      "Feijoa.Syntax.DSub.single",
+      "Feijoa.Syntax.DSub.swap01",
+      "Feijoa.Syntax.DSub.wk1",
+      "Feijoa.Syntax.Dim.down0",
+      "Feijoa.Syntax.Dim.isVar0",
+      "Feijoa.Syntax.TRen.lift",
+      "Feijoa.Syntax.TSub.lift",
+      "Feijoa.Syntax.TSub.pair2",
+      "Feijoa.Syntax.TSub.replace0",
+      "Feijoa.Syntax.TSub.single",
+      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f",
+      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary",
+      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual"
+    ] },
+  { label := "ValidateApp"
+    roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
+    allow := [
+      "Feijoa.Frontend.V2.lvlsMatch",
+      "Feijoa.Frontend.V2.recLvlsMatch"
+    ] }
+]
+
+/-- Partial applications (`pap`) and applications of unknown functions (`ap`) in an IR body. -/
+partial def irClosureApps : IR.FnBody → Nat
+  | .vdecl _ _ e b => (match e with | .pap .. | .ap .. => 1 | _ => 0) + irClosureApps b
+  | .jdecl _ _ v b => irClosureApps v + irClosureApps b
+  | .case _ _ _ alts => alts.foldl (fun acc a => acc + irClosureApps a.body) 0
+  | .ret _ | .jmp .. | .unreachable => 0
+  | b => irClosureApps b.body
+
+/-- The non-proof constants reachable from `roots` through constants that `inScope` accepts. -/
+partial def costClosure (env : Environment) (inScope : Name → Bool) (roots : List Name) :
+    List Name := Id.run do
+  let mut seen : NameSet := {}
+  let mut out : Array Name := #[]
+  let mut stack := roots
+  repeat
+    match stack with
+    | [] => break
+    | n :: rest =>
+        stack := rest
+        if seen.contains n then continue
+        seen := seen.insert n
+        match env.find? n with
+        | some (.thmInfo _) => pure ()
+        | some ci =>
+            out := out.push n
+            for u in ci.getUsedConstantsAsSet do
+              if inScope u && !seen.contains u then stack := u :: stack
+        | none => pure ()
+  return out.toList
+
+/-- The forbidden constants that `n`'s own Core value uses. -/
+def forbiddenUses (env : Environment) (n : Name) : List Name :=
+  match env.find? n with
+  | some ci => forbiddenCostConsts.filter ci.getUsedConstantsAsSet.contains
+  | none => []
+
 private def parseModuleName (s : String) : Name :=
   (s.splitOn ".").foldl Name.str .anonymous
 
@@ -69,6 +214,13 @@ private structure AuditConfig where
   prefixes : Array Name := #[]
   replay : Bool := false
   allowDerivedRepr : Bool := true
+  /-- Run only the cost audit (used by the negative controls on `FeijoaTests.AuditFixtures`). -/
+  costOnly : Bool := false
+  /-- When any of these are given, they replace the default cost configuration. -/
+  strictRoots : Array Name := #[]
+  kernelRoots : Array Name := #[]
+  ratchetRoots : Array Name := #[]
+  ratchetAllow : Array Name := #[]
 
 private def parseArgs : List String → AuditConfig → Except String AuditConfig
   | [], cfg => .ok cfg
@@ -80,14 +232,71 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
       parseArgs rest { cfg with replay := true }
   | "--no-repr-allowlist" :: rest, cfg =>
       parseArgs rest { cfg with allowDerivedRepr := false }
+  | "--cost-only" :: rest, cfg =>
+      parseArgs rest { cfg with costOnly := true }
+  | "--strict-root" :: n :: rest, cfg =>
+      parseArgs rest { cfg with strictRoots := cfg.strictRoots.push (parseModuleName n) }
+  | "--kernel-root" :: n :: rest, cfg =>
+      parseArgs rest { cfg with kernelRoots := cfg.kernelRoots.push (parseModuleName n) }
+  | "--ratchet-root" :: n :: rest, cfg =>
+      parseArgs rest { cfg with ratchetRoots := cfg.ratchetRoots.push (parseModuleName n) }
+  | "--ratchet-allow" :: n :: rest, cfg =>
+      parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push (parseModuleName n) }
   | arg :: _, _ =>
-      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist]"
+      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ...] [--kernel-root N ...] [--ratchet-root N ... --ratchet-allow N ...]"
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
     ((`Feijoa).isPrefixOf m && !(`Feijoa.Experiments).isPrefixOf m) || m == `Main
   else
     cfg.prefixes.any fun p => p.isPrefixOf m
+
+/-- The cost audit (issue #100). Returns the violations and a one-line summary. -/
+private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name → Bool) :
+    Array String × String := Id.run do
+  let custom := !(cfg.strictRoots.isEmpty && cfg.kernelRoots.isEmpty && cfg.ratchetRoots.isEmpty)
+  -- The default roots live in the mainline modules: with other modules and no roots, skip.
+  if !custom && !(cfg.modules.isEmpty && cfg.prefixes.isEmpty) then
+    return (#[], "skipped (custom modules, no cost roots given)")
+  let strict := if custom then cfg.strictRoots.toList else strictCostRoots
+  let kernel := if custom then cfg.kernelRoots.toList else kernelCostRoots
+  let ratchets : List CostRatchet :=
+    if custom then
+      if cfg.ratchetRoots.isEmpty then []
+      else [{ label := "custom", roots := cfg.ratchetRoots.toList,
+                 allow := cfg.ratchetAllow.toList.map (·.toString) }]
+    else costRatchets
+  let mut errs : Array String := #[]
+  for r in strict ++ kernel ++ ratchets.flatMap (·.roots) do
+    unless env.contains r do errs := errs.push s!"cost root {r} is not in the environment"
+  -- Strict roots: no forbidden constant anywhere in the closure, and no closure allocation in IR.
+  let strictCl := costClosure env inScope strict
+  for n in strictCl do
+    for f in forbiddenUses env n do
+      errs := errs.push s!"{f} in {n} (strict cost closure)"
+    if let some (.fdecl (body := b) ..) := IR.findEnvDecl env n then
+      let k := irClosureApps b
+      if k > 0 then errs := errs.push s!"{k} IR partial application(s) (pap/ap) in {n} (strict cost closure)"
+  -- Kernel roots: no well-founded recursion in the root itself.
+  for r in kernel do
+    if let some ci := env.find? r then
+      for w in wellFoundedConsts.filter ci.getUsedConstantsAsSet.contains do
+        errs := errs.push s!"{w} directly in kernel root {r}"
+  -- Ratchets: the forbidden uses in the closure are exactly the pinned allowlist.
+  let mut ratchetSummary : Array String := #[]
+  for rt in ratchets do
+    let hits := (costClosure env inScope rt.roots).filter (fun n => !(forbiddenUses env n).isEmpty)
+    for n in hits do
+      unless rt.allow.contains n.toString do
+        errs := errs.push s!"{rt.label} ratchet: new forbidden use {forbiddenUses env n} in {n}"
+    for a in rt.allow do
+      unless hits.any (·.toString == a) do
+        errs := errs.push s!"{rt.label} ratchet: stale allowlist entry {a} (no forbidden use left; remove it)"
+    ratchetSummary := ratchetSummary.push s!"{rt.label} {hits.length}"
+  let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden, 0 IR pap/ap), " ++
+    s!"kernel {kernel.length} roots (0 direct well-founded recursion), " ++
+    s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned"
+  return (errs, summary)
 
 unsafe def main (args : List String) : IO UInt32 := do
   let cfg ←
@@ -150,6 +359,19 @@ unsafe def main (args : List String) : IO UInt32 := do
   if consts.isEmpty then
     IO.eprintln "ENV AUDIT FAILED: 0 constants matched the audited module prefix"
     return 1
+  let inScope (n : Name) : Bool :=
+    match env.getModuleIdxFor? n with
+    | some idx => moduleSelected cfg env.header.moduleNames[idx.toNat]!
+    | none => false
+  let (costErrs, costSummary) := costAudit env cfg inScope
+  if !costErrs.isEmpty then
+    IO.eprintln s!"COST AUDIT FAILED ({costErrs.size} violation(s)):"
+    for e in costErrs.toList.mergeSort (· < ·) do
+      IO.eprintln s!"  - {e}"
+    return 1
+  if cfg.costOnly then
+    IO.println s!"    OK: Cost audit: {costSummary}"
+    return 0
   if !flags.isEmpty then
     IO.eprintln s!"ENV AUDIT FAILED ({flags.size} violation(s) across {consts.size} constants):"
     for f in flags.toList.mergeSort (· < ·) do
@@ -166,4 +388,5 @@ unsafe def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"KERNEL REPLAY FAILED: {ex}"
       return 1
   IO.println s!"    OK: Audited {consts.size} compiled constants ({allowlistedHits} allowlisted derived Repr helpers, 0 violations)"
+  IO.println s!"    OK: Cost audit: {costSummary}"
   return 0

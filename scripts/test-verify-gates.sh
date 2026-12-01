@@ -457,3 +457,45 @@ with tempfile.TemporaryDirectory() as tmp:
 
 print(f"    OK: Gate [4/7], [5/7] & [7/7] self-tests passed ({CHECKS[0]} gate runs, each failure checked for its reason)")
 PY
+
+# Cost audit (`feijoa-audit`, issue #100): each planted violation in FeijoaTests/AuditFixtures.lean
+# must fail for its stated reason, and the clean root must pass.
+lake build FeijoaTests.AuditFixtures >/dev/null
+fixture_audit() {
+    lake exe feijoa-audit --module FeijoaTests.AuditFixtures --prefix FeijoaTests.AuditFixtures --cost-only "$@"
+}
+audit_checks=0
+expect_audit_fail() {
+    local needle=$1 what=$2; shift 2
+    local out rc=0
+    out=$(fixture_audit "$@" 2>&1) || rc=$?
+    audit_checks=$((audit_checks + 1))
+    if [ "$rc" -eq 0 ] || ! grep -qF -- "$needle" <<<"$out"; then
+        echo "COST AUDIT SELF-TEST FAILED: $what (exit $rc) did not report: $needle" >&2
+        echo "$out" >&2
+        exit 1
+    fi
+}
+F=FeijoaTests.AuditFixtures
+expect_audit_fail "Fin.cases in $F.finCasesHit (strict cost closure)" "Fin.cases in a strict root" \
+    --strict-root "$F.finCasesHit"
+expect_audit_fail "Fin.cases in $F.finCasesHit (strict cost closure)" "Fin.cases below a strict root" \
+    --strict-root "$F.viaFinCases"
+expect_audit_fail "Decidable.decide in $F.decideHit (strict cost closure)" "decide in a strict root" \
+    --strict-root "$F.decideHit"
+expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHit" "a closure call in IR" \
+    --strict-root "$F.apHit"
+expect_audit_fail "WellFounded.Nat.fix directly in kernel root $F.wfHit" "well-founded recursion in a kernel root" \
+    --kernel-root "$F.wfHit"
+expect_audit_fail "custom ratchet: new forbidden use [Fin.cases] in $F.finCasesHit" "a use missing from a ratchet" \
+    --ratchet-root "$F.viaFinCases"
+expect_audit_fail "custom ratchet: stale allowlist entry $F.finCasesHit" "a stale ratchet entry" \
+    --ratchet-root "$F.cleanRoot" --ratchet-allow "$F.finCasesHit"
+ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --kernel-root "$F.cleanRoot" \
+    --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
+    echo "COST AUDIT SELF-TEST FAILED: the clean configuration was rejected" >&2
+    echo "$ok_out" >&2
+    exit 1
+}
+audit_checks=$((audit_checks + 1))
+echo "    OK: Cost audit self-tests passed ($audit_checks runs, each failure checked for its reason)"
