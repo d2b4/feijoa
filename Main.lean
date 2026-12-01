@@ -554,6 +554,11 @@ private def runResolve (args : List String) : IO UInt32 := do
         | none =>
             emitDiag cfg.json (usageDiag "missing required --module <Mod> (or --defaults) for 'feijoa resolve'")
         | some mp =>
+          -- Only a name an `import` could write: `Seg(.Seg)*` of identifiers, as a module
+          -- header reads it. `../x`, `/abs/x`, `A/B` and empty segments are not module names.
+          if extractModulePathQuick ("module " ++ mp) != some mp then
+            emitDiag cfg.json (usageDiag s!"invalid module name '{mp}' for --module: expected identifiers separated by '.'")
+          else
             let fallbackDir? : Option System.FilePath :=
               cfg.file.map (fun f => f.parent.getD (System.FilePath.mk "."))
             match ← resolveImportIO cfg.rootDirs fallbackDir? [] mp with
