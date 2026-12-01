@@ -4451,4 +4451,70 @@ private def p114AdvCheck (v2s : List V2Module) (v1s : List SModule) : Bool :=
     [p114AdvModAV1, p114AdvModBV1, mustParseV1 "module AdvC6\nimport AdvA\nimport AdvB\ndef ok : Nat := AdvA.foo\n"] with
   | .ok _ => true | .error _ => false
 
+-- 57. Nested `let` elaboration (issue #97). A zeta-expanded `let` zonks its body before
+--     substituting, so the value is not copied into every metavariable spine (which made
+--     elaboration exponential in the nesting depth). The β/zeta choice is taken from whether the
+--     body allocated metavariables, which keeps the elaborated term what it was before the fix.
+private def letPathPrelude : String :=
+  "def refl.{u} {A : U u} {x : A} : x = x := <i> x\n\
+   def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n\
+     <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n\
+   def ap.{u, v} {A : U u} {B : U v} (f : A -> B) {x y : A} (p : x = y) : f x = f y :=\n\
+     <i> f (p @ i)\n\
+   def k2 (m n : Nat) : Nat := m\n"
+
+-- `probeZeta` only typechecks while `a` and `b` are definitional (`trans` needs them to agree);
+-- its values do not mention each other and its body allocates metavariables, so both `let`s must
+-- be zeta-expanded. Deciding β from the zonked body instead accepts nothing: the kernel rejects
+-- the β-redex with `TYPE_MISMATCH`.
+private def letProbeSrc : String :=
+  "module LetProbe\n" ++ letPathPrelude ++
+  "theorem probeZeta (x : Nat) : Path Nat (succ x) (succ x) :=\n\
+     let a : Nat := succ x in\n\
+     let b : Nat := succ x in\n\
+     trans.{0} (@refl.{0} Nat b) (trans.{0} (@refl.{0} Nat a) (@refl.{0} Nat b))\n\
+   def probeBeta (x : Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     k2 a a\n"
+
+private def letProbeReport? : Option CheckV2Report :=
+  match checkV2CharModules (fun mn => if mn == pathToModName "LetProbe" then some letProbeSrc.toList else none)
+      (pathToModName "LetProbe") 512 with
+  | .ok rep => some rep
+  | .error _ => none
+
+private def letProbeBody? (nm : String) : Option SExpr :=
+  letProbeReport?.bind fun rep =>
+    ((rep.v1Report.modules.flatMap (·.decls)).find? (fun d => d.name == nm.toList)).bind (·.body)
+
+#guard letProbeReport?.isSome
+-- No lambda binds `a` or `b` in `probeZeta`: both were substituted.
+private def letProbeMentions (nm pat : String) : Bool :=
+  match letProbeBody? nm with
+  | some b => ((prettySExpr b).splitOn pat).length > 1
+  | none => false
+
+#guard (letProbeBody? "probeZeta").isSome && !letProbeMentions "probeZeta" "fun (a" &&
+  !letProbeMentions "probeZeta" "fun (b"
+-- `probeBeta` allocates no metavariables and uses `a` twice: a shared β-redex, as before.
+#guard letProbeMentions "probeBeta" "(fun (a : Nat) =>"
+
+-- Smoke test: a chain of eight `let`s, each `ap succ` of the previous one, elaborates. It does not
+-- tell the fix apart from the old code (about 1 s at depth 8); `tests/extraction.sh` does, with
+-- depth-14 chains under a wall-clock budget.
+private def letChainSrc (n : Nat) : String :=
+  let succs (k : Nat) (v : String) : String :=
+    String.join (List.replicate k "succ (") ++ v ++ String.join (List.replicate k ")")
+  "module LetChain\n" ++ letPathPrelude ++
+  s!"theorem t (x y : Nat) (p : x = y) : {succs n "x"} = {succs n "y"} :=\n" ++
+  "  let a1 := ap.{0, 0} (fun (w : Nat) => succ w) p in\n" ++
+  String.join ((List.range (n - 1)).map fun i =>
+    s!"  let a{i + 2} := ap.\{0, 0} (fun (w : Nat) => succ w) a{i + 1} in\n") ++
+  s!"  a{n}\n"
+
+#guard match checkV2CharModules (fun mn => if mn == pathToModName "LetChain" then some (letChainSrc 8).toList else none)
+    (pathToModName "LetChain") 512 with
+  | .ok rep => rep.v1Report.decls.length == 5
+  | .error _ => false
+
 end Feijoa.V2.Tests

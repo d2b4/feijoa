@@ -1943,13 +1943,33 @@ mutual
                   { env with recDisabledReason? := env.recDisabledReason?.orElse (fun _ => some (none, .outerLetShadows x)) }
               else env
             let (st2, body', bodyTy) ← elabV2Term fuel envBody dctx Φ lctx' st1 body expShift
-            let retTy := expected?.getD (bodyTy.tsubst1 0 eVal')
+            -- Zonk before substituting, into the body and into its type alike (issue #97). Every
+            -- metavariable allocated under this binder has it in its spine, so substituting into an
+            -- unzonked term copies the value into each such spine, solved or not; with nested
+            -- `let`s those copies carry the earlier values' metavariables and spines in turn, and
+            -- the term, its type and every later `zonk` of them grow exponentially in the nesting
+            -- depth. Zonking first leaves only unsolved metavariables to receive the value, and
+            -- yields the same term once zonked. `zonk` spends fuel only when it expands a solved
+            -- metavariable whose solution holds another, so it runs out only on a chain deeper than
+            -- `env.fuel`, which the declaration's final zonk rejects anyway; until then the
+            -- unzonked term is kept.
+            let zk (t : ETm) : ETm := match zonk env.fuel st2 t with | .ok z => z | .outOfFuel => t
+            let eValZ := zk eVal'
+            let retTy := expected?.getD ((zk bodyTy).tsubst1 0 eValZ)
             let uses := body'.countVar 0
             let usesInTy := bodyTy.countVar 0
-            let canBeta := usesInTy == 0 && !usesVarInDepPos 0 body'
+            -- A metavariable allocated while elaborating the body has this binder in its spine, and
+            -- `usesVarInDepPos` counts such a node as a dependent use, so the binding was
+            -- zeta-expanded. Zonking (above and below) removes those nodes from the terms and types
+            -- an enclosing `let` inspects, so the decision reads the allocation counter instead.
+            -- If the body allocated nothing, no node in its term or type has this binder in its
+            -- spine, so zonking cannot change what an enclosing `let` sees. The rule matches the old
+            -- decision whenever an allocated metavariable is still a node of the body; otherwise it
+            -- can only choose zeta where the old one built a β-redex (issue #98).
+            let bodyAllocatedMetas := st2.nextId != st1.nextId
+            let canBeta := !bodyAllocatedMetas && usesInTy == 0 && !usesVarInDepPos 0 body'
             let wouldShadow :=
               if uses == 1 && canBeta then
-                let eValZ := match zonk env.fuel st2 eVal' with | .ok z => z | .outOfFuel => eVal'
                 let (valFreeT, valFreeD) := collectFreeNamesAux dctx lctx 0 0 eValZ
                 if valFreeT.isEmpty && valFreeD.isEmpty then false
                 else usesVarUnderShadow 0 valFreeT valFreeD false body'
@@ -1958,8 +1978,8 @@ mutual
               let piNm := pickFreshGenName freshMotiveName lctx env.globals [env.decl]
               .ok (st2, .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal', retTy)
             else
-              let substVal := if ty?.isSome then .binOp .ann eVal' A' else eVal'
-              .ok (st2, body'.tsubst1 0 substVal, retTy)
+              let substVal := if ty?.isSome then .binOp .ann eValZ (zk A') else eValZ
+              .ok (st2, (zk body').tsubst1 0 substVal, retTy)
         -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)
         | .matchExpr sc m? brs => do
             let (st1, sc', scTy) ← elabV2Term fuel env dctx Φ lctx st sc none

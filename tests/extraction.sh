@@ -1640,6 +1640,51 @@ assert d["status"] == "error" and d["stage"] == "cli" and d["code"] == "USAGE_ER
 PY
 done
 
+echo "  -> Testing issue #97: nested let elaboration stays fast (depth 14, checked and inferred let chains, under --timeout-ms)"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, os, subprocess, sys
+feijoa, scratch = sys.argv[1], sys.argv[2]
+ws = os.path.join(scratch, "let_depth_ws")
+os.makedirs(ws, exist_ok=True)
+def succs(k, v): return "succ (" * k + v + ")" * k
+n = 14
+forms = {
+    # each let used once by the next (zeta), values with implicit arguments
+    "LetOnce": "".join(f"  let a{i} := ap.{{0, 0}} (fun (w : Nat) => succ w) {'p' if i == 1 else f'a{i-1}'} in\n" for i in range(1, n + 1)),
+    # annotated lets, each used once
+    "LetAnn": "".join(f"  let a{i} : {succs(i, 'x')} = {succs(i, 'y')} := ap.{{0, 0}} (fun (w : Nat) => succ w) {'p' if i == 1 else f'a{i-1}'} in\n"
+                      for i in range(1, n + 1)),
+}
+for name, lets in forms.items():
+    src = (f"module {name}\nimport Foundations.Prelude\n"
+           f"theorem t (x y : Nat) (p : x = y) : {succs(n, 'x')} = {succs(n, 'y')} :=\n{lets}  a{n}\n")
+    open(os.path.join(ws, name + ".fj"), "w").write(src)
+# each let used twice by the next
+src = ("module LetTwice\nimport Foundations.Prelude\ntheorem t (x : Nat) (p : x = x) : x = x :=\n"
+       "  let a1 := trans.{0} p p in\n" + "".join(f"  let a{i} := trans.{{0}} a{i-1} a{i-1} in\n" for i in range(2, n + 1)) + f"  a{n}\n")
+open(os.path.join(ws, "LetTwice.fj"), "w").write(src)
+# the chain as the value of an unannotated let, so it is elaborated with no expected type and the
+# growth would come through the type the let returns
+chain = "".join(f"let a{i} := ap.{{0, 0}} (fun (w : Nat) => succ w) {'p' if i == 1 else f'a{i-1}'} in " for i in range(1, n + 1)) + f"a{n}"
+src = (f"module LetSynth\nimport Foundations.Prelude\n"
+       f"theorem t (x y : Nat) (p : x = y) : {succs(n, 'x')} = {succs(n, 'y')} :=\n  let r := ({chain}) in r\n")
+open(os.path.join(ws, "LetSynth.fj"), "w").write(src)
+# the chain inferred inside a pair (PR #99 review)
+src = (f"module LetPair\nimport Foundations.Prelude\n"
+       f"theorem t (x y : Nat) (p : x = y) : {succs(n, 'x')} = {succs(n, 'y')} :=\n  fst (({chain}), zero)\n")
+open(os.path.join(ws, "LetPair.fj"), "w").write(src)
+# Before the fix these took hours (about 6x per level, 35 s at depth 10); now milliseconds. A
+# TIMEOUT (exit 3) means elaboration is exponential in the nesting depth again.
+for name in ["LetOnce", "LetAnn", "LetTwice", "LetSynth", "LetPair"]:
+    r = subprocess.run([feijoa, "check", "--json", "--timeout-ms", "20000", "--root", "lib", "--root", ws,
+                        os.path.join(ws, name + ".fj")], capture_output=True, text=True)
+    if r.returncode == 3:
+        code = json.loads(r.stderr.strip().splitlines()[-1]).get("code")
+        assert code != "TIMEOUT", f"{name}: depth-{n} let chain hit the time budget (exponential let elaboration?)"
+    assert r.returncode == 0, (name, r.returncode, r.stderr)
+    assert json.loads(r.stdout)["modules"] == ["Foundations.Prelude", name], r.stdout
+PY
+
 echo "  -> Testing M7.3/#57 content-addressed .fjc disk cache (SHA-256 keys, --strict-cache, tampering, invalidation, coexisting versions, cache gc)"
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import glob, hashlib, json, os, subprocess, sys, time
@@ -1930,7 +1975,13 @@ FAKE = ("module TrustLib\n"
         "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
         "theorem inc_zero : PathP (_. Nat) (inc zero) (succ zero) := <i> zero\n")
 binary_id = sha(open(feijoa, "rb").read())
-lib_obj = next(p for p in objects()["TrustLib"] if json.load(open(p))["checkerId"] == binary_id)
+# The object for TrustLib's current source, this binary and the default fuel. Step 4 left an older
+# version and step 6 a --fuel 2048 one, and which a glob lists first depends on the key hashes.
+lib_src_hash = sha(open(path["TrustLib"], "rb").read())
+def is_current_lib(p):
+    a = json.load(open(p))
+    return a["checkerId"] == binary_id and a["sourceHash"] == lib_src_hash and a["fuel"] == 1024
+lib_obj = next(p for p in objects()["TrustLib"] if is_current_lib(p))
 pristine = open(lib_obj).read()
 a = json.loads(pristine)
 a["v1Source"] = FAKE

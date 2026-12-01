@@ -54,8 +54,8 @@ Every number below is measured directly from [lib/LEDGER.md](../../lib/LEDGER.md
    - If the library ever widens to polymorphic analysis over abstract `IsArchimedeanField` / `IsOrderedField` carriers, ADR-19's thresholds are met and restricted instance arguments + infix notations become strongly justified.
 3. **Lack of user-defined inductive types shows up most on finite-tag data (`Int`).**
    - Encoding `Int` as `Sum Nat (Sum Unit Nat)` works semantically and computes identically, but inflated `Foundations.Integers` (`822` lines) and nested case-splits in `IntSign.fj` (`2.25×`) and `RationalsField.fj` (`1.95×`).
-4. **V2 `let`-expansion is a real compiler performance bug worth fixing regardless of *hold* vs. *widen*.**
-   - Nested `let` bindings (both unannotated structure projections in `ApartRing.fj` / `OrderedField.fj` and annotated `Int` bindings in `RationalsRing.fj` / `RationalsOrder.fj`) caused **`7×–40×` V2 elaboration slowdowns** (`68 s → 1.7 s` in `OrderedField.fj`, `5.0 s → 0.29 s` in `RationalsRing.fj`) while `--v1-strict` stayed fast. Fixing `let` sharing in `Feijoa/Frontend/V2/Elab/` will benefit every `.fj` author.
+4. **V2 `let`-expansion is a real compiler performance bug worth fixing regardless of *hold* vs. *widen*.** *(Fixed 2026-12-01, issue #97.)*
+   - Nested `let` bindings (both unannotated structure projections in `ApartRing.fj` / `OrderedField.fj` and annotated `Int` bindings in `RationalsRing.fj` / `RationalsOrder.fj`) caused **`7×–40×` V2 elaboration slowdowns** (`68 s → 1.7 s` in `OrderedField.fj`, `5.0 s → 0.29 s` in `RationalsRing.fj`) while `--v1-strict` stayed fast. The fix (issue #97) zonks before zeta-substituting; sharing a `let` used several times remains open (#98).
 5. **Warm LSP tooling (`tools/feijoa-lsp-ctl.py`) proved its value once cross-file invalidation was fixed (PR `#86`).**
    - Authoring all 19 modules of `M12.2` + `M12.3` with the fixed warm daemon ran at `60–320 ms` per incremental edit with zero restarts and 100% batch verdict parity.
 

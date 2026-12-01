@@ -28,6 +28,38 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-01 — Nested `let` Elaboration Was Exponential in Nesting Depth (Issue #97)
+
+- **Finding.** M12.2 and M12.3 reported `7×–40×` slowdowns from nested `let`s. A depth sweep showed the cost is exponential, about `6×` per level, for unannotated, annotated and twice-used `let`s alike:
+  - a chain of `ap succ` `let`s took `26 ms` at depth 6, `0.97 s` at 8 and `35.0 s` at 10;
+  - the same term without `let`s, and the β-redex workaround, stayed at about `0 ms` up to depth 14.
+- **Cause** (`callgrind`, depth 7): about `90%` of the time was in `zonk` → `zonkStep` → `ETm.instSpine` → `tsubst1`. A metavariable's spine lists every local in scope. Zeta-expanding a `let` (`body'.tsubst1 0 value`) copied the value into every spine of a metavariable allocated under the binder, solved or not. The copied values carried their own metavariables and spines, which the next level out filled in turn.
+- **Fix** (`Feijoa/Frontend/V2/Elab.lean`): zonk `body'`, its type and the value before substituting.
+  - The type matters too. Review of PR #99 found that a chain elaborated with no expected type (as the value of an unannotated `let`) was still exponential through the type the `let` returns (`bodyTy.tsubst1 0 value`): `48.7 s` at depth 10 after the first version of the fix.
+  - The β/zeta decision now reads whether the body allocated metavariables. `usesVarInDepPos` treats a metavariable whose spine mentions the binder as a dependent use, so on `main` any such body was zeta-expanded. Zonking the inner results first removed those nodes, flipped enclosing `let`s to β-redexes, and broke `Q_plus_assoc`-shaped proofs that only typecheck while the variables are definitional (`TYPE_MISMATCH`).
+  - The allocation counter matches `main`'s decision whenever an allocated metavariable is still a node of the body. Otherwise it can only choose zeta where `main` built a β-redex, which could at worst turn an acceptance into a rejection, since the validator and kernel check the result either way.
+- **Acceptance (differential, against the `main` binary):** exit code, diagnostics and emitted `V1` are byte-identical on:
+  - `lib/Lib.fj` (47 modules), every file in `examples/`, four reconstructed nested-`let` library proofs, and the depth 1–6 sweeps;
+  - all 3,798 programs instantiated from `tests/alpha_invariance.py`;
+  - 257 of the 260 `.fj` files that `tests/extraction.sh` and `tests/boundaries.sh` generate. The other three are the new depth-14 `let` chains, which `main` could not finish (killed for memory).
+- **Measurements:**
+
+  | Case | Before | After |
+  | --- | ---: | ---: |
+  | `ap succ` chain, depth 10 (unannotated / annotated / used twice) | `35.0 s` / `28.5 s` / `56.4 s` | `2 ms` / `1 ms` / `35 ms` |
+  | the same chain as the value of an unannotated `let`, depth 8 / 18 | `3.58 s` / — | `24 ms` / `32 ms` |
+  | `ApartRing.apart_neg` with `let G, e1, e2, b` (whole file with imports) | `8.56 s` | `0.33 s` |
+  | `RationalsOrder.frac_diff_trans` with `let pA, pB, pC` (whole file) | `2.19 s` | `1.16 s` |
+  | `lib/Lib.fj` (no nested `let`s) | `7.26 s` | `7.02 s` |
+
+- **Tests:**
+  - `FeijoaTests/V2.lean` §57: the decision probe `probeZeta` (two independent annotated `let`s whose body only typechecks while they are definitional). With the allocation guard removed it fails with `TYPE_MISMATCH`, and it passes with the guard. Also `probeBeta`, which stays a β-redex, and a depth-8 chain.
+  - `tests/extraction.sh`: depth-14 chains of all three forms, plus two inferred forms (an unannotated `let`'s value and a pair component), under `--timeout-ms 20000`. A `TIMEOUT` fails the test by name; the `main` binary hits it on the first chain. The depth-8 `#guard` in §57 is only a smoke test, since the old code also passes it in about `1 s`.
+- **What remains:**
+  - **Twice-used `let`s still double per level.** A `let` that is zeta-expanded and used *k* times is still copied *k* times, because the decisions are kept from `main`. So the twice-used chain still doubles in emitted size per level: depth 12 `84 ms` and `160 KB`, depth 14 `0.29 s` and `639 KB`, depth 18 `4.5 s` and `10 MB`. Sharing it needs a β criterion that knows when a body relies on the binder being definitional (the `Q_plus_assoc` case), issue #98.
+  - **Scrutinee-as-constructor binding.** The binding in recursive `match` branches (`elabScrut`) substitutes the same way; its growth was not measured.
+  - **Library workarounds.** The β-redex workarounds in `lib/` still check and are left in place.
+
 ### 2026-11-30 — Opt-In `--trust-cache`: Cached Modules Counted as Checked (Issue #57, Step 2)
 
 - **Owner decision (#57):** build a local, opt-in `--trust-cache` now; do not share artifacts across machines. Recommended alternative not taken: route the edit loop through the warm daemon and build trust only past a measured threshold.
