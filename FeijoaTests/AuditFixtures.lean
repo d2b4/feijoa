@@ -1,0 +1,74 @@
+/-!
+# Planted violations for the `feijoa-audit` cost checks (issue #100)
+
+`scripts/test-verify-gates.sh` runs `feijoa-audit --cost-only` on these definitions and checks that
+each one is rejected for its stated reason, and that `cleanRoot` passes. `FeijoaTests.lean` imports
+this module only so that `lake test` builds it; no test uses these definitions.
+-/
+
+namespace FeijoaTests.AuditFixtures
+
+/-- References `Fin.cases` in its compiled Core value. -/
+def finCasesHit (i : Fin 2) : Nat :=
+  Fin.cases (motive := fun _ => Nat) 0 (fun _ => 1) i
+
+/-- References `Decidable.decide` in its compiled Core value. -/
+def decideHit (n : Nat) : Bool :=
+  decide (n = 3)
+
+/-- A type with only `DecidableEq`, so `==` on it goes through `instBEqOfDecidableEq` (`decide`). -/
+inductive Color where
+  | red
+  | blue
+  deriving DecidableEq
+
+/-- Compares with `==` through `instBEqOfDecidableEq`. -/
+def beqViaDecideHit (a b : Color) : Bool :=
+  a == b
+
+/-- Well-founded recursion on a `Nat` measure: the Core value goes through `WellFounded.Nat.fix`. -/
+def wfHit (n : Nat) : Nat :=
+  if h : n = 0 then 0 else wfHit (n / 2)
+termination_by n
+decreasing_by omega
+
+/-- Two varying arguments: the recursion moves to the compiler-generated `wfTwoArgs._unary`, and
+    `wfTwoArgs` itself only calls it. -/
+def wfTwoArgs (n m : Nat) : Nat :=
+  if h : n = 0 then m else wfTwoArgs (n / 2) (m + 1)
+termination_by n
+decreasing_by omega
+
+mutual
+/-- Mutual well-founded recursion: both definitions call the block's `._mutual` helper. -/
+def wfEven (n : Nat) : Bool :=
+  if h : n = 0 then true else wfOdd (n - 1)
+termination_by n
+decreasing_by omega
+
+/-- The second definition of the mutual block. -/
+def wfOdd (n : Nat) : Bool :=
+  if h : n = 0 then false else wfEven (n - 1)
+termination_by n
+decreasing_by omega
+end
+
+/-- An unused implicit argument: the compiler moves the body, with its closure call, into
+    `apHitRedArg._redArg` and leaves `apHitRedArg` a thin wrapper. -/
+def apHitRedArg {k : Nat} (f : Fin k → Nat) (i : Fin k) : Nat :=
+  f i + f i
+
+/-- Applies a function argument, which the compiled IR represents as an `ap` node (a call
+    through a closure). -/
+def apHit (f : Nat → Nat) (x : Nat) : Nat :=
+  f (f x)
+
+/-- Calls `finCasesHit`, so it is clean itself but its closure is not. -/
+def viaFinCases (i : Fin 2) : Nat :=
+  finCasesHit i + 1
+
+/-- No forbidden constant and no partial application, here or below. -/
+def cleanRoot (x : Nat) : Nat :=
+  x + 1
+
+end FeijoaTests.AuditFixtures
