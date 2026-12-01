@@ -239,6 +239,22 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
       { severity := .error, stage := .resolve, code := "DUPLICATE_DECL",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"duplicate declaration '{dStr}'" }
+  | .duplicateParam sp name =>
+      { severity := .error, stage := .resolve, code := "DUPLICATE_PARAM", span := some sp,
+        message := s!"duplicate parameter, field or section variable '{nameToString name}'" }
+  | .unclosedSection sp name? =>
+      { severity := .error, stage := .parse, code := "UNCLOSED_SECTION", span := some sp,
+        message := match name? with
+          | some n => s!"section '{nameToString n}' is not closed by 'end {nameToString n}'"
+          | none => "section is not closed by 'end'" }
+  | .sectionNameMismatch sp opened? closed =>
+      { severity := .error, stage := .parse, code := "SECTION_NAME_MISMATCH", span := some sp,
+        message := match opened? with
+          | some o => s!"'end {nameToString closed}' does not close 'section {nameToString o}'"
+          | none => s!"'end {nameToString closed}' closes an unnamed section" }
+  | .conflictingImportAlias sp alias =>
+      { severity := .error, stage := .imports, code := "CONFLICTING_IMPORT_ALIAS", span := some sp,
+        message := s!"import alias '{modNameToString alias}' already names another module" }
   | .unknownDimVar sp name =>
       { severity := .error, stage := .resolve, code := "UNKNOWN_DIM_VAR", span := some sp,
         message := s!"unknown dimension variable '{nameToString name}'" }

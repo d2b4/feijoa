@@ -237,7 +237,7 @@ def expandSectionDecl (ctx : SectionCtx) (d : V2Decl) : Except FrontErr V2Decl :
   let selUnivs := selectSectionUnivs ctx.univs (declDirectUniv ctx selVars d)
   let ownParamNames := d.params.map (·.name)
   match selVars.find? (fun p => ownParamNames.any (nameEq p.name)) with
-  | some p => .error (.duplicateDecl d.span [] p.name)
+  | some p => .error (.duplicateParam d.span p.name)
   | none =>
       match selUnivs.find? (fun u => d.levelParams.any (nameEq u)) with
       | some u => .error (.duplicateLevelParam d.span u)
@@ -262,7 +262,7 @@ def expandSectionStructDecl (ctx : SectionCtx) (sd : V2StructDecl) : Except Fron
   let selUnivs := selectSectionUnivs ctx.univs (structDirectUniv ctx selVars sd)
   let ownNames := sd.params.map (·.name) ++ sd.parents.map (·.fieldName) ++ sd.fields.map (·.name)
   match selVars.find? (fun p => ownNames.any (nameEq p.name)) with
-  | some p => .error (.duplicateDecl sd.span [] p.name)
+  | some p => .error (.duplicateParam sd.span p.name)
   | none =>
       match selUnivs.find? (fun u => sd.levelParams.any (nameEq u)) with
       | some u => .error (.duplicateLevelParam sd.span u)
@@ -282,7 +282,7 @@ private def addSectionVars (sp : Span) : List V2Param → List V2Param → Excep
   | acc, [] => .ok acc
   | acc, p :: ps =>
       if nameEq p.name wildcardName then .error (.expectedIdent sp)
-      else if acc.any (fun q => nameEq q.name p.name) then .error (.duplicateDecl sp [] p.name)
+      else if acc.any (fun q => nameEq q.name p.name) then .error (.duplicateParam sp p.name)
       else addSectionVars sp (acc ++ [p]) ps
 
 private def addSectionIncludes (sp : Span) (ctx : SectionCtx) :

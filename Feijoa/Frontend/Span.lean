@@ -49,6 +49,15 @@ inductive FrontErr where
   | importCycle (mod : ModName)
   | duplicateDecl (span : Span) (mod : ModName) (name : Name)
   | duplicateLevelParam (span : Span) (name : Name)
+  /-- Two structure parameters or fields, or two section variables, share a name, or a selected
+      section variable shares a name with a declaration's own parameter. -/
+  | duplicateParam (span : Span) (name : Name)
+  /-- A `section` (named or not) that reaches the end of the file without its `end`. -/
+  | unclosedSection (span : Span) (name : Option Name)
+  /-- `end closed` after `section opened`, or after an unnamed `section` (`opened = none`). -/
+  | sectionNameMismatch (span : Span) (opened : Option Name) (closed : Name)
+  /-- `import … as alias` where `alias` already names a different module. -/
+  | conflictingImportAlias (span : Span) (alias : ModName)
   | unknownDimVar (span : Span) (name : Name)
   | unknownLevelVar (span : Span) (name : Name)
   | unknownName (span : Span) (name : Name)
