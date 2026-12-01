@@ -129,6 +129,25 @@ assert d["ok"] is (rc == 0), (d["ok"], rc)
 assert human.startswith("ok") == (rc == 0), (human[:40], rc)
 PY
 done
+echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
+# The agent tools send JSON with Python's default ensure_ascii, so U+1D53D travels as the
+# surrogate pair \ud835\udd3d. It used to decode to "??", two holes: EXPECTED_IDENT at 3:17
+# instead of batch check's UNEXPECTED_CHAR at 3:16.
+printf 'module AstralErr\n\ndef x : Nat := \xf0\x9d\x94\xbd\n' > "$scratch/parity/AstralErr.fj"
+set +e
+"$feijoa_bin" check --json "$scratch/parity/AstralErr.fj" > /dev/null 2> "$scratch/parity/AstralErr.batch.json"
+python3 tools/feijoa-lsp-ctl.py --socket "$parity_sock" --root "$scratch/parity" --json check "$scratch/parity/AstralErr.fj" \
+  > "$scratch/parity/AstralErr.ctl.json" 2> /dev/null
+set -e
+python3 - "$scratch/parity/AstralErr.batch.json" "$scratch/parity/AstralErr.ctl.json" <<'PY' \
+  || fail "AstralErr.fj: feijoa-lsp-ctl and batch check disagree on a character outside the BMP"
+import json, sys
+b = json.load(open(sys.argv[1])); c = json.load(open(sys.argv[2]))
+d = c["diagnostics"][0]
+got, want = (d["code"], d["line"], d["column"]), (b["code"], b["span"]["line"], b["span"]["col"])
+assert want == ("UNEXPECTED_CHAR", 3, 16), want
+assert got == want, (got, want)
+PY
 python3 tools/feijoa-lsp-ctl.py --socket "$parity_sock" stop > /dev/null 2>&1 || true
 
 echo "  -> [M12.1] Agent tools use the roots they are given; by default the file's directory and lib/"
