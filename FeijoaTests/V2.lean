@@ -1602,6 +1602,25 @@ private def sampleJsonVal : JsonVal :=
 #guard match parseJson "{\"a\": 1} trailing" with | .error _ => true | .ok _ => false
 #guard match parseJson "\"unterminated" with | .error _ => true | .ok _ => false
 
+-- 42a'. `\uXXXX` escapes (issue #93). Python's `json.dumps` and other JSON-RPC clients send a
+--       character outside the BMP, such as `𝔽` (U+1D53D), as a UTF-16 surrogate pair. It decodes
+--       to that one character, not to `??`: `?` is Feijoa's hole. An unpaired surrogate decodes
+--       to U+FFFD, which the lexer rejects as an unexpected character.
+private def jsonStrCodes (src : String) : Option (List Nat) :=
+  match parseJson src with
+  | .ok (.str s) => some (s.toList.map Char.toNat)
+  | _ => none
+
+#guard jsonStrCodes "\"\\uD835\\uDD3D\"" == some [0x1D53D]
+#guard jsonStrCodes "\"a\\ud83d\\ude00b\"" == some [97, 0x1F600, 98]
+#guard jsonStrCodes "\"\\u00e9\\u0041\"" == some [0xE9, 65]
+#guard jsonStrCodes "\"a\\uD835b\"" == some [97, 0xFFFD, 98]
+#guard jsonStrCodes "\"\\uDD3D\"" == some [0xFFFD]
+#guard jsonStrCodes "\"\\uD835\\u0041\"" == some [0xFFFD, 65]
+#guard jsonStrCodes "\"\\uD835\\uD835\\uDD3D\"" == some [0xFFFD, 0x1D53D]
+#guard jsonStrCodes "\"\\uD835\\uZZZZ\"" == none
+#guard jsonStrCodes (JsonVal.str (String.ofList [Char.ofNat 0x1D53D, 'x'])).render == some [0x1D53D, 120]
+
 -- 42b. Content-addressed `.fjc` store (issue #57): `CacheArtifact` round-trip, SHA-256 keys,
 --      transitive invalidation, coexisting versions, a different checker, and four kinds of
 --      tampering (payload changed, payload hash forged over an unparseable `v1Source`, an object

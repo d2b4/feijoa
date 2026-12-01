@@ -6,7 +6,7 @@ Shared total (zero-`partial`) JSON library used by both:
 - `Feijoa.LSP.*` (JSON-RPC 2.0 / LSP 3.17 server, `M7.4`)
 
 Supports full RFC 8259 strings (including `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`,
-and `\uXXXX` escapes), signed integers, booleans, `null`, arrays, and objects, with explicit
+and `\uXXXX` escapes, with UTF-16 surrogate pairs combined), signed integers, booleans, `null`, arrays, and objects, with explicit
 fuel bounds and clean error reporting on malformed or truncated inputs.
 -/
 
@@ -146,6 +146,24 @@ private def parseHex4 : List Char → Option (Nat × List Char)
       some (ha * 4096 + hb * 256 + hc * 16 + hd, rest)
   | _ => none
 
+/-- Decode the code unit of a `\uXXXX` escape, given the input after it (RFC 8259 §7).
+    A high surrogate followed by an escaped low surrogate is one character outside the
+    Basic Multilingual Plane, and both escapes are consumed. An unpaired surrogate decodes
+    to U+FFFD, the replacement character. -/
+private def decodeUEscape (code : Nat) (rest : List Char) : Char × List Char :=
+  if code < 0xD800 || code > 0xDFFF then (Char.ofNat code, rest)
+  else if code ≤ 0xDBFF then
+    match rest with
+    | '\\' :: 'u' :: more =>
+        match parseHex4 more with
+        | some (lo, rest') =>
+            if 0xDC00 ≤ lo && lo ≤ 0xDFFF then
+              (Char.ofNat (0x10000 + (code - 0xD800) * 0x400 + (lo - 0xDC00)), rest')
+            else (Char.ofNat 0xFFFD, rest)
+        | none => (Char.ofNat 0xFFFD, rest)
+    | _ => (Char.ofNat 0xFFFD, rest)
+  else (Char.ofNat 0xFFFD, rest)
+
 private def parseJsonStrChars : Nat → List Char → List Char → Except String (String × List Char)
   | 0, _, _ => .error "JSON string parser fuel exhausted"
   | _ + 1, _, [] => .error "unterminated JSON string"
@@ -163,8 +181,8 @@ private def parseJsonStrChars : Nat → List Char → List Char → Except Strin
       | 'u'  =>
           match parseHex4 rest with
           | some (code, rest') =>
-              let ch := if code < 0xD800 || (code > 0xDFFF && code ≤ 0x10FFFF) then Char.ofNat code else '?'
-              parseJsonStrChars fuel (ch :: acc) rest'
+              let (ch, rest'') := decodeUEscape code rest'
+              parseJsonStrChars fuel (ch :: acc) rest''
           | none => .error "invalid \\uXXXX escape in JSON string"
       | other => .error s!"invalid JSON escape '\\{other}'"
   | _ + 1, _, ['\\'] => .error "dangling backslash in JSON string"
