@@ -2037,89 +2037,105 @@ w.mkdir()
                              "def MyRec_dbl (r : MyRec) : Nat := r.fieldA\n")
 (w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
 (w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
-lines = [
+
+def probe(path, lines, cases):
+    """cases: (line, needle, offset into needle, expected substring of the hover or None)."""
+    path.write_text("\n".join(lines) + "\n")
+    s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+    try:
+        for ln, needle, k, want in cases:
+            c = lines[ln - 1].index(needle) + 1 + k
+            h = s.hover(str(path), ln, c)["markdown"]
+            loc = s.definition(str(path), ln, c)["location"]
+            if want is None:
+                assert h is None and loc is None, (path.name, ln, needle, h, loc)
+            else:
+                assert h and want in h, (path.name, ln, needle, h)
+                assert loc is not None, (path.name, ln, needle)
+        return s.check(str(path))["ok"]
+    finally:
+        s.close()
+
+good = [
     "module UseRec",
     "import RecMod",
-    "import RecMod as R",                            # the same module twice
-    "import Other (P)",                              # P_v is not exposed by bare name
+    "import RecMod as R",
+    "import Other (P)",
     "import Other2",
     "def getA (r : MyRec) : Nat := r.fieldA",       # 6
     "structure Local : U 0 where",
     "  fieldL : Nat",                                # 8
     "end",
     "def getL (l : Local) : Nat := l.fieldL",       # 10
-    "def getV (p : P) : Nat := p.v",                 # 11: `v` is a field of P and of Q
-    "def t : Nat := RecMod.two",                     # 12
-    "def getD (r : MyRec) : Nat := MyRec_dbl r",     # 13
+    "def getV (p : P) : Nat := p.v",                 # 11: P's v, though Q also has one
+    "def getW (q : Q) : Nat := q.v",                 # 12
+    "def getR (r : R.MyRec) : Bool := r.fieldB",     # 13: a type qualified by an alias
+    "def t : Nat := RecMod.two",                     # 14
 ]
-(w / "UseRec.fj").write_text("\n".join(lines) + "\n")
-def col(ln, needle, k=0):  # 1-based column of the k-th character of `needle` on line ln
-    return lines[ln - 1].index(needle) + 1 + k
+assert probe(w / "UseRec.fj", good, [
+    (6, "r.fieldA", 3, "RecMod.MyRec_fieldA"),
+    (6, "r.fieldA", 0, None),                        # on the receiver, not the field
+    (10, "l.fieldL", 3, "UseRec.Local_fieldL"),
+    (11, "p.v", 2, "Other.P_v"),
+    (12, "q.v", 2, "Other2.Q_v"),
+    (13, "r.fieldB", 3, "RecMod.MyRec_fieldB"),
+    (14, "RecMod.two", 8, "RecMod.two"),
+]) is True
 s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
 try:
     f = str(w / "UseRec.fj")
-    assert s.check(f)["ok"] is True
-    # Imported projection: hover shows it, definition goes to the field's line.
-    h = s.hover(f, 6, col(6, "r.fieldA", 3))["markdown"] or ""
-    assert "RecMod.MyRec_fieldA" in h, h
-    loc = s.definition(f, 6, col(6, "r.fieldA", 3))["location"]
-    assert loc and loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
+    c = good[5].index("r.fieldA") + 1 + 3
+    loc = s.definition(f, 6, c)["location"]
+    assert loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
     assert loc["endColumn"] - loc["column"] == len("fieldA"), loc   # the field name, not MyRec_fieldA
-    # Local projection.
-    h = s.hover(f, 10, col(10, "l.fieldL", 3))["markdown"] or ""
-    assert "UseRec.Local_fieldL" in h, h
-    loc = s.definition(f, 10, col(10, "l.fieldL", 3))["location"]
-    assert loc and loc["file"].endswith("UseRec.fj") and loc["line"] == 8, loc
-    # On the receiver `r`, not the field: no projection.
-    assert s.hover(f, 6, col(6, "r.fieldA"))["markdown"] is None
-    # Two imported structures declare `v` (one hidden by the import filter, which `.v` ignores):
-    # the variable's type is not used, so no guess.
-    assert s.hover(f, 11, col(11, "p.v", 2))["markdown"] is None
-    assert s.definition(f, 11, col(11, "p.v", 2))["location"] is None
-    # A module-qualified name still resolves in its module.
-    h = s.hover(f, 12, col(12, "RecMod.two", 8))["markdown"] or ""
-    assert "RecMod.two" in h, h
+    c = good[9].index("l.fieldL") + 1 + 3
+    loc = s.definition(f, 10, c)["location"]
+    assert loc["file"].endswith("UseRec.fj") and loc["line"] == 8, loc
 finally:
     s.close()
 
-# A qualified name a known module does not declare, and `x.name` where `name` is not a field
-# (`MyRec_dbl` is a def, `MyRec_mk` the constructor), get nothing: the checker rejects them.
-bad = w / "BadUse.fj"
-blines = [
+# Code the checker rejects gets nothing.
+bad = [
     "module BadUse",
     "import RecMod",
     "import RecMod as R",
-    "def a : Nat := RecMod.fieldA",               # 4: a known module that does not declare fieldA
-    "def b (r : MyRec) : Nat := r.dbl",           # 5: MyRec_dbl is a def, not a field
-    "def c (r : MyRec) : MyRec := r.mk",          # 6: MyRec_mk is the constructor
-    "def d : Nat := R.fieldA",                    # 7: an alias of a known module
-    "def e (z : Nat) : Nat := qq.fieldA",         # 8: an unbound receiver
-    "def g : Nat := Nope.fieldA",                 # 9: an unknown module
+    "import Other (P)",
+    "def a : Nat := RecMod.fieldA",                  # 5: a module that does not declare fieldA
+    "def b (r : MyRec) : Nat := r.dbl",              # 6: MyRec_dbl is a def, not a field
+    "def c (r : MyRec) : MyRec := r.mk",             # 7: MyRec_mk is the constructor
+    "def d : Nat := R.fieldA",                       # 8: an alias
+    "def e (z : Nat) : Nat := qq.fieldA",            # 9: an unbound receiver
+    "def g : Nat := Nope.fieldA",                    # 10: an unknown module
+    "def h (r : MyRec) : Nat := MyRec.fieldA r",     # 11: a structure type as the receiver
+    "def i : Nat := two.fieldA",                     # 12: a global as the receiver
+    "def j (r : MyRec) : Nat := r.v",                # 13: v is a field of P, not of MyRec
+    "def k (n : Nat) : Nat := n.fieldA",             # 14: not a structure
 ]
-bad.write_text("\n".join(blines) + "\n")
-s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
-try:
-    for ln, needle, k in [(4, "RecMod.fieldA", 8), (5, "r.dbl", 3), (6, "r.mk", 3), (7, "R.fieldA", 3),
-                          (8, "qq.fieldA", 4), (9, "Nope.fieldA", 6)]:
-        c = blines[ln - 1].index(needle) + 1 + k
-        assert s.hover(str(bad), ln, c)["markdown"] is None, (ln, needle)
-        assert s.definition(str(bad), ln, c)["location"] is None, (ln, needle)
-finally:
-    s.close()
+probe(w / "BadUse.fj", bad, [
+    (5, "RecMod.fieldA", 8, None), (6, "r.dbl", 3, None), (7, "r.mk", 3, None), (8, "R.fieldA", 3, None),
+    (9, "qq.fieldA", 4, None), (10, "Nope.fieldA", 6, None), (11, "MyRec.fieldA", 7, None),
+    (12, "two.fieldA", 5, None), (13, "r.v", 2, None), (14, "n.fieldA", 3, None),
+])
 
-# An import that is not indexed (it fails to elaborate) may declare another structure with the
-# field, so a local structure with the same field is not taken as the only one.
-(w / "Broken.fj").write_text("module Broken\nstructure Q : U 0 where\n  v : Nat\nend\ndef oops : Nat := true\n")
-uses = w / "UseBroken.fj"
-ulines = ["module UseBroken", "import Broken", "structure L : U 0 where", "  v : Bool", "end",
-          "def g (x : L) : Bool := x.v"]
-uses.write_text("\n".join(ulines) + "\n")
-s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
-try:
-    c = ulines[5].index("x.v") + 1 + 2
-    assert s.hover(str(uses), 6, c)["markdown"] is None
-finally:
-    s.close()
+# A field inherited through two parents is ambiguous to the checker: only own fields resolve.
+diamond = [
+    "module Diamond",
+    "structure B : U 0 where",
+    "  v : Nat",
+    "end",
+    "structure P1 : U 0 extends B where",
+    "  a : Nat",
+    "end",
+    "structure P2 : U 0 extends B where",
+    "  b : Nat",
+    "end",
+    "structure S : U 0 extends P1, P2 where",
+    "  c : Nat",
+    "end",
+    "def f (s : S) : Nat := s.v",                    # 14
+    "def g (s : S) : Nat := s.c",                    # 15
+]
+probe(w / "Diamond.fj", diamond, [(14, "s.v", 2, None), (15, "s.c", 2, "Diamond.S_c")])
 PY
 
 echo "  -> Boundary and parity tests PASSED."
