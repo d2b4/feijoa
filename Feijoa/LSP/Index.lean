@@ -414,19 +414,51 @@ private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModNa
   | some s => s.mod
   | none => m
 
+/-- The declarations visible by unqualified name: the document's own, then each import's,
+    filtered by the import's `(names)` / `hiding (names)` clause. -/
+private def visibleDeclEntries (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
+    (impSpecs : List V2ImportSpec) : List DeclEntry :=
+  localDecls ++ impMods.foldl (fun acc im =>
+    match workspaceDecls.find? (fun p => modNameEq p.1 im) with
+    | some (_, es) =>
+        acc ++ es.filter (fun e => impSpecs.isEmpty || allowsImportName impSpecs im e.name.toList)
+    | none => acc) []
+
+/-- The projection `S_field` for a postfix `x.field` (issue #95): the visible declaration named
+    `S_field` whose module also declares the constructor `S_mk`, if exactly one exists. The
+    variable's type is not known here, so two structures with a field `field` give `none`. -/
+private def lookupFieldProjection (visible : List DeclEntry) (field : String) : Option DeclEntry :=
+  if field.isEmpty then none
+  else
+    let suffix := "_" ++ field
+    let isProj (e : DeclEntry) : Bool :=
+      e.name.endsWith suffix && e.name.length > suffix.length &&
+        let sName := (e.name.take (e.name.length - suffix.length)).toString
+        visible.any (fun s => modNameEq s.mod e.mod && s.name == sName ++ "_mk")
+    match visible.filter isProj with
+    | [e] => some e
+    | _ => none
+
 def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))
     (impMods : List ModName) (qual? : Option String) (nm : String)
     (impSpecs : List V2ImportSpec := []) : Option DeclEntry :=
   match qual? with
   | some qm =>
-      match parseModNameString qm with
-      | some mRaw =>
-          let m := resolveLspAlias impSpecs mRaw
-          match workspaceDecls.find? (fun p => modNameEq p.1 m) with
-          | some (_, es) => es.find? (fun e => e.name == nm)
-          | none =>
-              localDecls.find? (fun e => modNameEq e.mod m && e.name == nm)
-      | none => none
+      let byModule : Option DeclEntry :=
+        match parseModNameString qm with
+        | some mRaw =>
+            let m := resolveLspAlias impSpecs mRaw
+            match workspaceDecls.find? (fun p => modNameEq p.1 m) with
+            | some (_, es) => es.find? (fun e => e.name == nm)
+            | none =>
+                localDecls.find? (fun e => modNameEq e.mod m && e.name == nm)
+        | none => none
+      match byModule with
+      | some e => some e
+      | none =>
+          -- `qm` is not a module that declares `nm`: read `qm.nm` as a field projection.
+          lookupFieldProjection (visibleDeclEntries localDecls workspaceDecls impMods impSpecs) nm
   | none =>
       match localDecls.find? (fun e => e.name == nm) with
       | some e => some e

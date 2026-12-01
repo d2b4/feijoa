@@ -2024,4 +2024,45 @@ for name, (body, code, line, frag) in cases.items():
     assert frag in diag["message"], (name, diag["message"])
 PY
 
+echo "  -> [#95] LSP hover and definition on a postfix field projection r.field"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #95 field-projection hover/definition"
+import pathlib, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue95"
+w.mkdir()
+(w / "RecMod.fj").write_text("module RecMod\nstructure MyRec : U 0 where\n  fieldA : Nat;\n  fieldB : Bool\nend\n"
+                             "def two : Nat := succ (succ zero)\n")
+(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
+(w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
+(w / "UseRec.fj").write_text(
+    "module UseRec\nimport RecMod\nimport Other\nimport Other2\n"
+    "def getA (r : MyRec) : Nat := r.fieldA\n"      # line 5
+    "structure Local : U 0 where\n  fieldL : Nat\nend\n"
+    "def getL (l : Local) : Nat := l.fieldL\n"      # line 9
+    "def getV (p : P) : Nat := p.v\n"               # line 10: `v` is a field of P and of Q
+    "def t : Nat := RecMod.two\n")                  # line 11
+s = FeijoaLspSession(root_dir=str(w), feijoa_bin=feijoa)
+try:
+    f = str(w / "UseRec.fj")
+    assert s.check(f)["ok"] is True
+    h = s.hover(f, 5, 35)["markdown"] or ""
+    assert "RecMod.MyRec_fieldA" in h, h
+    loc = s.definition(f, 5, 35)["location"]
+    assert loc and loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
+    h = s.hover(f, 9, 35)["markdown"] or ""
+    assert "UseRec.Local_fieldL" in h, h
+    loc = s.definition(f, 9, 35)["location"]
+    assert loc and loc["file"].endswith("UseRec.fj") and loc["line"] == 7, loc
+    # Two visible structures declare `v`, and the variable's type is not used: no guess.
+    assert s.hover(f, 10, 30)["markdown"] is None
+    assert s.definition(f, 10, 30)["location"] is None
+    # A module-qualified name still resolves in its module.
+    h = s.hover(f, 11, 24)["markdown"] or ""
+    assert "RecMod.two" in h, h
+finally:
+    s.close()
+PY
+
 echo "  -> Boundary and parity tests PASSED."
