@@ -2087,6 +2087,35 @@ try:
     assert len(imp) == 1 and imp[0]["line"] == 3 and "in module Dep at 4:1" in imp[0]["message"], r["diagnostics"]
 finally:
     s.close()
+
+# Issue #131: when the root file's stem differs from its declared module (Foo/Bar.fj or my-file.fj),
+# parse/lex errors report the declared module name, or null when the module header itself does not parse.
+(d / "Foo").mkdir(parents=True, exist_ok=True)
+(d / "Foo" / "Bar.fj").write_text("module Foo.Bar\n\ndef a : Nat := (\n")
+(d / "my-file.fj").write_text("module Foo.Bar\n\ndef a : Nat := (\n")
+(d / "my-lex-body.fj").write_text("module Foo.Bar\n\ndef a : Nat := $\n")
+(d / "my-headerless.fj").write_text("def a : Nat := (\n")
+(d / "my-bad-hdr.fj").write_text("module (\ndef a : Nat := zero\n")
+(d / "my-lex-hdr.fj").write_text("module $\ndef a : Nat := zero\n")
+
+for rel, exp_stage in (("Foo/Bar.fj", "parse"), ("my-file.fj", "parse"), ("my-lex-body.fj", "lex")):
+    for flags in ([], ["--v1-strict"], ["--goals"], ["--cache-dir", str(d / "cache131")]):
+        diag = check(rel, *flags)
+        assert diag["stage"] == exp_stage and diag["module"] == "Foo.Bar", (rel, flags, diag)
+        assert diag["span"]["line"] in (3, 4), (rel, flags, diag)
+    r_ext = subprocess.run([feijoa, "extract", "--json", "--entry", "Foo.Bar.a", str(d / rel)],
+                           capture_output=True, text=True)
+    assert r_ext.returncode == 1 and json.loads(r_ext.stderr)["module"] == "Foo.Bar", r_ext.stderr
+human_bar = subprocess.run([feijoa, "check", str(d / "Foo" / "Bar.fj")], capture_output=True, text=True)
+assert human_bar.returncode == 1 and human_bar.stderr.startswith("Foo.Bar:4:1: error[parse/"), human_bar.stderr
+
+for rel, exp_stage in (("my-headerless.fj", "parse"), ("my-bad-hdr.fj", "parse"), ("my-lex-hdr.fj", "lex")):
+    for flags in ([], ["--v1-strict"], ["--goals"], ["--cache-dir", str(d / "cache131")]):
+        diag = check(rel, *flags)
+        assert diag["stage"] == exp_stage and diag["module"] is None, (rel, flags, diag)
+        assert diag["span"]["line"] >= 1, (rel, flags, diag)
+human_hdr = subprocess.run([feijoa, "check", str(d / "my-headerless.fj")], capture_output=True, text=True)
+assert human_hdr.returncode == 1 and human_hdr.stderr.startswith("1:1: error[parse/"), human_hdr.stderr
 PY
 
 echo "  -> [#109] Projection hover picks the declaration by position and stops at section items"

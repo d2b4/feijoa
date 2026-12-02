@@ -129,7 +129,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
   - A warning, such as `CACHE_WRITE_FAILED`, does not change the exit code. A run whose only diagnostics are warnings exits `0` and still writes its success object (§4.2) to stdout.
 - stderr carries one diagnostic object per line. A warning can come before the error that sets the exit code: for example, `CACHE_WRITE_FAILED` followed by an `IO_ERROR` from `--emit-v1-dir`, exit `2`.
 - `stage`: `"cli" | "cache" | "lex" | "parse" | "import" | "elab" | "validate" | "resolve" | "kernel" | "extract"` (`DiagStage.render` in `Feijoa/CLI/Diagnostics.lean`). There is no separate I/O stage: `IO_ERROR` has stage `"cli"`.
-- `module`, `span`, and `declaration` are `null` when not applicable.
+- `module`, `span`, and `declaration` are `null` when not applicable. Lex and parse errors carry a 1-based `span` (using the position just past the last character when tokens run out, #103) and set `module` to the failing module's declared name when its `module` header parses, or `null` when the checked root file's `module` header does not parse (#131).
 - V2 sections, structures and import aliases have their own codes (#94):
   - `DUPLICATE_PARAM` (stage `resolve`, at the `structure`, `variable` or declaration keyword): two structure parameters or fields, two section variables, or a selected section variable and a declaration's own parameter share a name;
   - `UNCLOSED_SECTION` (`parse`, at the `section` keyword);
