@@ -96,7 +96,7 @@ def find_feijoa_binary(explicit: Optional[str] = None) -> str:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return os.path.abspath(c)
     raise FileNotFoundError(
-        "feijoa binary not found; build it with `lake build feijoa` or set FEIJOA_BIN"
+        "feijoa binary not found; build it with `lake build feijoa:exe` or set FEIJOA_BIN"
     )
 
 

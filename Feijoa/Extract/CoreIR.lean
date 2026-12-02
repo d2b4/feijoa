@@ -1,4 +1,4 @@
-import Feijoa.Rules
+import Feijoa.Rules.Judgments
 import Feijoa.Extract.Runtime
 
 /-!

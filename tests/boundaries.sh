@@ -17,7 +17,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-lake build feijoa
+lake build feijoa:exe
 feijoa_bin="$PWD/.lake/build/bin/feijoa"
 scratch=$(mktemp -d)
 ctl_socks=()
