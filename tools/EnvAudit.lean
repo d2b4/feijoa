@@ -36,7 +36,8 @@ source-text scanning:
      the pinned allowlist, each with exactly the forbidden constants it references (issue #120). A
      new one fails the audit, and so do a changed set and a stale entry, so the list only shrinks.
      The closure is a set of constants, not of call sites: a new call to a pinned constant from
-     another constant of the closure is not seen.
+     another constant of the closure is not seen. A pinned constant's uses are a set, so a further
+     use of a forbidden constant it is already pinned for is not seen either.
 -/
 
 open Lean
@@ -337,7 +338,8 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
       match n.splitOn "=" with
       | [nm, cs] =>
           let consts := cs.splitOn ","
-          if !nm.isEmpty && !cs.isEmpty && consts.all (!·.isEmpty) then
+          let clean (x : String) : Bool := !x.isEmpty && x.toList.all (!·.isWhitespace)
+          if clean nm && consts.all clean then
             parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push (nm, consts) }
           else .error s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {n}"
       | _ => .error s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {n}"
@@ -430,6 +432,9 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
     for a in (rt.allow.map (·.1)).eraseDups do
       if (rt.allow.filter (·.1 == a)).length > 1 then
         errs := errs.push s!"{rt.label} ratchet: {a} is pinned more than once"
+    for (a, pinned) in rt.allow do
+      if pinned.eraseDups.length != pinned.length then
+        errs := errs.push s!"{rt.label} ratchet: the pin of {a} lists a forbidden constant more than once"
     -- Each hit's forbidden uses must be exactly the pinned ones, so a pinned constant cannot start
     -- using another forbidden constant unnoticed (issue #120).
     for n in hits do
