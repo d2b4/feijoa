@@ -698,32 +698,44 @@ expect_audit_fail "WellFounded.fix in $F.wfLex._unary (strict cost closure)" "We
 expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot=1" "a stale strict IR entry" \
     --strict-root "$F.cleanRoot" --strict-ir-allow "$F.cleanRoot=1"
 expect_usage_error() {
-    local what=$1; shift
-    local rc=0
-    lake exe feijoa-audit "$@" >/dev/null 2>&1 || rc=$?
+    local needle=$1 what=$2; shift 2
+    local out rc=0
+    out=$(lake exe feijoa-audit "$@" 2>&1) || rc=$?
     audit_checks=$((audit_checks + 1))
-    if [ "$rc" -ne 2 ]; then
-        echo "COST AUDIT SELF-TEST FAILED: $what exited $rc, not 2" >&2
+    if [ "$rc" -ne 2 ] || ! grep -qF -- "$needle" <<<"$out"; then
+        echo "COST AUDIT SELF-TEST FAILED: $what (exit $rc, expected 2) did not report: $needle" >&2
+        echo "$out" >&2
         exit 1
     fi
 }
 fix_args=(--module "$F" --prefix "$F" --cost-only)
-expect_usage_error "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
+expect_usage_error "error: --ratchet-allow needs at least one --ratchet-root" \
+    "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
     --ratchet-allow "$F.finCasesHit=Fin.cases"
-expect_usage_error "--ratchet-allow without the forbidden constants" "${fix_args[@]}" \
+expect_usage_error "error: --ratchet-allow takes NAME=CONST[,CONST...], got: $F.finCasesHit" \
+    "--ratchet-allow without the forbidden constants" "${fix_args[@]}" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit"
-expect_usage_error "--ratchet-allow with a space in a constant" "${fix_args[@]}" \
+expect_usage_error "error: --ratchet-allow takes NAME=CONST[,CONST...], got: $F.finCasesHit= Fin.cases" \
+    "--ratchet-allow with a space in a constant" "${fix_args[@]}" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit= Fin.cases"
-expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
+expect_usage_error "error: --strict-ir-allow needs at least one --strict-root" \
+    "--strict-ir-allow without --strict-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
     --strict-ir-allow "$F.apHit=2"
-expect_usage_error "--strict-ir-allow without a count" "${fix_args[@]}" --strict-root "$F.apHit" \
+expect_usage_error "error: --strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: $F.apHit" \
+    "--strict-ir-allow without a count" "${fix_args[@]}" --strict-root "$F.apHit" \
     --strict-ir-allow "$F.apHit"
-expect_usage_error "--strict-ir-allow with a count of 0" "${fix_args[@]}" --strict-root "$F.apHit" \
+expect_usage_error "error: --strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: $F.apHit=0" \
+    "--strict-ir-allow with a count of 0" "${fix_args[@]}" --strict-root "$F.apHit" \
     --strict-ir-allow "$F.apHit=0"
-expect_usage_error "--kernel-wf-allow without --kernel-root" "${fix_args[@]}" --strict-root "$F.cleanRoot" \
+expect_usage_error "error: --kernel-wf-allow needs at least one --kernel-root" \
+    "--kernel-wf-allow without --kernel-root" "${fix_args[@]}" --strict-root "$F.cleanRoot" \
     --kernel-wf-allow "$F.wfHit"
-expect_usage_error "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay
-expect_usage_error "--cost-only with nothing to check" "${fix_args[@]}"
+expect_usage_error "error: --cost-only skips the hygiene audit and cannot be combined with --replay or --no-repr-allowlist" \
+    "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay
+expect_usage_error "error: --cost-only skips the hygiene audit and cannot be combined with --replay or --no-repr-allowlist" \
+    "--cost-only with --no-repr-allowlist" "${fix_args[@]}" --strict-root "$F.cleanRoot" --no-repr-allowlist
+expect_usage_error "error: --cost-only with --module/--prefix needs --strict-root, --kernel-root or --ratchet-root" \
+    "--cost-only with nothing to check" "${fix_args[@]}"
 ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
