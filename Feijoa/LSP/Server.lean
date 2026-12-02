@@ -317,22 +317,22 @@ private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
   | _, _ => d
 
 /-- The import specs of `text` when its `module` line and imports parse, even if the rest of the
-    file does not (issue #105). They equal the parsed module's `effectiveImportSpecs` whenever the
-    whole file parses. `none` when the header does not parse. -/
+    file fails to lex or parse (issues #105, #130). They equal the parsed module's
+    `effectiveImportSpecs` whenever the whole file parses. `none` when the header does not parse. -/
 private def headerImportSpecs? (text : String) : Option (List V2ImportSpec) :=
-  match lexV2Chars text.toList with
+  let (ts, complete) := lexV2ValidPrefix text.toList
+  let fuel := ts.length * 4 + 64
+  match expectV1Tok .kwModule ts with
   | .error _ => none
-  | .ok ts =>
-      let fuel := ts.length * 4 + 64
-      match expectV1Tok .kwModule ts with
+  | .ok r1 =>
+      match parseV2ModName fuel r1 with
       | .error _ => none
-      | .ok r1 =>
-          match parseV2ModName fuel r1 with
+      | .ok (_, r2) =>
+          match parseV2ImportSpecs fuel r2 with
+          | .ok (specs, rem) =>
+              if !complete && rem.getLast?.map (·.kind) == some (.v1 .dot) then none
+              else some specs
           | .error _ => none
-          | .ok (_, r2) =>
-              match parseV2ImportSpecs fuel r2 with
-              | .ok (specs, _) => some specs
-              | .error _ => none
 
 /-- Collect all known workspace `(ModName, List DeclEntry)` tables for cross-module lookup
     (hover, go-to-definition, completion). -/
@@ -365,10 +365,13 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
       let diag := lspDiagOfCli (diagnosticOfFrontErr (ferr.withEofSpan (eofSpan text.toList)))
       -- The previous index, without references: they were the older text's (issue #95).
       let fallbackDecls := ((prevSnap?.map (·.decls)).getD []).map (fun e => { e with refs := [] })
-      let fallbackImps := (prevSnap?.map (·.impMods)).getD []
-      -- The new text's import filters and aliases, read from its header, so hover and definition
-      -- honor them; never the previous text's, which an edit may have changed (issue #105).
-      let fallbackSpecs := (headerImportSpecs? text).getD []
+      -- Read both `impMods` and `impSpecs` from the new text's header when it parses, so hover,
+      -- definition, and completion honor edited imports, filters, and aliases across both parse
+      -- and lex errors (issues #105, #130, #143).
+      let (fallbackImps, fallbackSpecs) :=
+        match headerImportSpecs? text with
+        | some specs => (specs.map (·.mod), specs)
+        | none => ((prevSnap?.map (·.impMods)).getD [], [])
       let snap : DocSnapshot :=
         { uri := uri, version? := version?, text := text,
           modName? := prevModName?, impMods := fallbackImps, impSpecs := fallbackSpecs,
@@ -547,12 +550,17 @@ def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Optio
         (some m.name, m.imports.map Prod.snd, m.effectiveImportSpecs,
           buildDeclIndex uri text m none, placeForeignDiag m diag)
     | .error _ =>
+        let (imps, specs) : List ModName × List V2ImportSpec :=
+          match headerImportSpecs? text with
+          | some ss => (ss.map (·.mod), ss)
+          | none => ((findSnapshot st uri).map (·.impMods) |>.getD [], [])
         match findSnapshot st uri with
         -- An index from an older text: its references are not this text's (issue #95).
         | some prev =>
-            (prev.modName?, prev.impMods, (headerImportSpecs? text).getD [],
+            (prev.modName?, imps, specs,
               prev.decls.map (fun e => { e with refs := [] }), diag)
-        | none => (none, [], (headerImportSpecs? text).getD [], [], diag)
+        | none =>
+            (none, imps, specs, [], diag)
   let lspDiag := lspDiagOfCli placedDiag
   let snap : DocSnapshot :=
     { uri := uri, version? := version?, text := text,

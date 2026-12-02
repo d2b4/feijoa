@@ -703,4 +703,58 @@ private def libSrcChanged : String :=
     | _ => false
   okPz && okToP && okDirectVal && okMk && okQualParent && okNamedParent && okSyms
 
+-- 14. Issues #130 & #143: `headerImportSpecs?` preserves import filters/aliases across body lex errors,
+--     and error paths update `impMods` alongside `impSpecs` (including fresh open & pre-check paths)
+#guard
+  let other2Uri := "file:///ws/Other2_130.fj"
+  let other2Src := "module Other2\ndef visible : Nat := zero\ndef hidden : Nat := zero\n"
+  let recUri := "file:///ws/RecMod_130.fj"
+  let recSrc := "module RecMod\ndef two : Nat := succ (succ zero)\n"
+  let extraUri := "file:///ws/Extra_130.fj"
+  let extraSrc := "module Extra\ndef e : Nat := zero\n"
+  let disk : WorkspaceDiskMap := fun mp =>
+    if mp == "Other2" then some (other2Uri, other2Src)
+    else if mp == "RecMod" then some (recUri, recSrc)
+    else if mp == "Extra" then some (extraUri, extraSrc)
+    else none
+  let st0 := mkInit (initServerState 128)
+  let (st1, _) := handleMessage disk st0 (mkDidOpen other2Uri 1 other2Src)
+  let (st2, _) := handleMessage disk st1 (mkDidOpen recUri 1 recSrc)
+  let (st3, _) := handleMessage disk st2 (mkDidOpen extraUri 1 extraSrc)
+  -- Fresh open (`prevSnap? = none`) with a lex error `2n` on line 6: `hidden` filtered out, `R.two` and `e` resolve!
+  let freshUri := "file:///ws/FreshLex130.fj"
+  let freshSrc :=
+    "module FreshLex130\n" ++
+    "import Other2 (visible)\n" ++
+    "import RecMod as R\n" ++
+    "import Extra\n" ++
+    "def a : Nat := hidden\n" ++
+    "def b : Nat := R.two\n" ++
+    "def d : Nat := e\n" ++
+    "def c : Nat := 2n\n"
+  let (st4, _) := handleMessage disk st3 (mkDidOpen freshUri 1 freshSrc)
+  let hovStr? (st : ServerState) (u : String) (ln ch : Nat) : Option String :=
+    let (_, out) := handleMessage disk st
+      (mkReq 95 "textDocument/hover" (.obj [
+        ("textDocument", .obj [("uri", .str u)]),
+        ("position", .obj [("line", .int ln), ("character", .int ch)])
+      ]))
+    match out with
+    | [r] => r.getField? "result" >>= (·.getField? "contents") >>= (·.getStr? "value")
+    | _ => none
+  let okFreshHidden := (hovStr? st4 freshUri 4 16).isNone
+  let okFreshAlias := (((hovStr? st4 freshUri 5 18).getD "").splitOn "RecMod.two").length > 1
+  let okFreshExtra := (((hovStr? st4 freshUri 6 15).getD "").splitOn "Extra.e").length > 1
+  -- Pre-check diagnostic on an unparsed/lex-broken buffer updates both `impMods` and `impSpecs`
+  let preUri := "file:///ws/PreLex130.fj"
+  let (st5, _) := recordPreCheckDiagnostic st4 preUri (some 1) freshSrc
+    { severity := .error, stage := .imports, code := "IMPORT_LIMIT_EXCEEDED", message := "limit" }
+  let okPreHidden := (hovStr? st5 preUri 4 16).isNone
+  let okPreAlias := (((hovStr? st5 preUri 5 18).getD "").splitOn "RecMod.two").length > 1
+  let okPreExtra := (((hovStr? st5 preUri 6 15).getD "").splitOn "Extra.e").length > 1
+  -- Broken import header `import Other2.$` returns `none` (does not pretend header parsed)
+  let badHdrToks := lexV2ValidPrefix ("module M\nimport Other2.$\ndef x : Nat := zero\n").toList
+  let okBadHdrIncomp := !badHdrToks.2
+  okFreshHidden && okFreshAlias && okFreshExtra && okPreHidden && okPreAlias && okPreExtra && okBadHdrIncomp
+
 end Feijoa.LSP.Tests

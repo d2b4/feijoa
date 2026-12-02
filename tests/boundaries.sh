@@ -2400,10 +2400,11 @@ w.mkdir(parents=True)
 (w / "Extra.fj").write_text("module Extra\ndef e : Nat := zero\n")
 HEAD = "import Other2 (visible)\nimport RecMod as R\n"      # lines 2-3
 BODY = "import {dep}\ndef a : Nat := hidden\ndef b : Nat := R.two\n"   # 4: dep, 5: hidden, 6: R.two
-BROKEN = "def c : Nat := (\n"
+BROKEN_PARSE = "def c : Nat := (\n"
+BROKEN_LEX = "def c : Nat := 2n\n"
 
-def write(f, head, dep, broken=False):
-    f.write_text(f"module {f.stem}\n" + head + BODY.format(dep=dep) + (BROKEN if broken else ""))
+def write(f, head, dep, broken=""):
+    f.write_text(f"module {f.stem}\n" + head + BODY.format(dep=dep) + broken)
 
 def at(s, f, line, col):
     return s.hover(str(f), line, col)["markdown"], s.definition(str(f), line, col)["location"]
@@ -2417,54 +2418,84 @@ def expect_filters(s, f, why):
 
 s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
 try:
-    # An analysis that loads the imports first, as in an editing session: it indexes RecMod and
-    # Other2, so the hovers below depend only on the snapshot's import filters and aliases.
+    # An analysis that loads the imports first, as in an editing session: it indexes RecMod,
+    # Other2, and Extra in modPrefixCache, so the hovers below depend only on the snapshot's
+    # import list and specs.
+    (w / "WarmExtra.fj").write_text("module WarmExtra\nimport Extra\n")
+    s.check(str(w / "WarmExtra.fj"))
     f = w / "ClientGood.fj"
     write(f, HEAD, "Good")
     s.check(str(f))
     expect_filters(s, f, "document that loads")
-    # Each error path honors the document's import filters and aliases (issue #105).
+    # Each error path honors the document's import filters and aliases (issues #105, #130, #143).
     for dep, code, why in [("Broken", "TYPE_MISMATCH", "dependency check error"),
                            ("Missing", "MISSING_MODULE", "module graph load error")]:
         f = w / f"Client{dep}.fj"
         write(f, HEAD, dep)
         assert code in [x["code"] for x in s.check(str(f))["diagnostics"]], why
         expect_filters(s, f, why)
-    f = w / "ClientEdit.fj"
-    write(f, HEAD, "Good")
-    s.check(str(f))
-    write(f, HEAD, "Good", broken=True)
-    assert s.check(str(f))["diagnostics"], "parse error"
-    expect_filters(s, f, "parse error")
-    # A parse error in an edit that also changes the imports: the specs are the new text's.
-    f = w / "ClientAlias.fj"
-    write(f, HEAD, "Good")
-    s.check(str(f))
-    write(f, "import Other2 (visible)\nimport Other2 as R\n", "Good", broken=True)   # R now names Other2
-    s.check(str(f))
-    h, d = at(s, f, 6, 19)
-    assert (h is None or "RecMod.two" not in h) and (d is None or not d["file"].endswith("RecMod.fj")), \
-        ("moved alias", "R.two still resolves to the old alias", h, d)
-    f = w / "ClientOpen.fj"
-    write(f, HEAD, "Good")
-    s.check(str(f))
-    write(f, "import Other2\nimport RecMod as R\n", "Good", broken=True)             # filter dropped
-    s.check(str(f))
-    h, d = at(s, f, 5, 17)
-    assert h is not None and "Other2.hidden" in h, ("relaxed filter", "hidden is imported again", h, d)
+    for tag, tail in [("parse", BROKEN_PARSE), ("lex", BROKEN_LEX)]:
+        f = w / f"ClientEdit_{tag}.fj"
+        write(f, HEAD, "Good")
+        s.check(str(f))
+        write(f, HEAD, "Good", broken=tail)
+        assert s.check(str(f))["diagnostics"], f"{tag} error"
+        expect_filters(s, f, f"{tag} error")
+        # Editing imports alongside a parse/lex error updates both impSpecs and impMods (#130, #143).
+        f_al = w / f"ClientAlias_{tag}.fj"
+        write(f_al, HEAD, "Good")
+        s.check(str(f_al))
+        f_al.write_text(f"module {f_al.stem}\nimport Other2 (visible)\nimport Other2 as R\nimport Good\n"
+                        f"def a : Nat := R.hidden\ndef b : Nat := R.two\n" + tail)
+        s.check(str(f_al))
+        h_rh, d_rh = at(s, f_al, 5, 19)
+        assert h_rh is not None and "Other2.hidden" in h_rh and d_rh is not None and d_rh["file"].endswith("Other2.fj"), \
+            (tag, "moved alias did not resolve R.hidden (rules out impSpecs=[])", h_rh, d_rh)
+        h_rt, d_rt = at(s, f_al, 6, 19)
+        assert (h_rt is None or "RecMod.two" not in h_rt) and (d_rt is None or not d_rt["file"].endswith("RecMod.fj")), \
+            (tag, "moved alias still resolved R.two to RecMod", h_rt, d_rt)
+        f_op = w / f"ClientOpen_{tag}.fj"
+        write(f_op, HEAD, "Good")
+        s.check(str(f_op))
+        write(f_op, "import Other2\nimport RecMod as R\n", "Good", broken=tail)
+        s.check(str(f_op))
+        h_hid, _ = at(s, f_op, 5, 17)
+        h_two, _ = at(s, f_op, 6, 19)
+        assert h_hid is not None and "Other2.hidden" in h_hid and h_two is not None and "RecMod.two" in h_two, \
+            (tag, "relaxed filter must resolve both hidden and R.two (rules out impSpecs=[])", h_hid, h_two)
+        # Adding a new import (`Extra`) in an edit with a parse/lex error updates `impMods` (#143).
+        f_add = w / f"ClientAddImp_{tag}.fj"
+        write(f_add, HEAD, "Good")
+        s.check(str(f_add))
+        f_add.write_text(f"module {f_add.stem}\n" + HEAD + "import Extra\ndef useE : Nat := e\n" + tail)
+        s.check(str(f_add))
+        h_e, d_e = at(s, f_add, 5, 19)
+        assert h_e is not None and "Extra.e" in h_e and d_e is not None and d_e["file"].endswith("Extra.fj"), \
+            (tag, "added import Extra not visible in impMods on error path", h_e, d_e)
+        # Opening a fresh file (`prevSnap? = none`) with a parse/lex error populates `impMods` (#143).
+        f_fresh = w / f"ClientFresh_{tag}.fj"
+        f_fresh.write_text(f"module {f_fresh.stem}\n" + HEAD + "import Extra\ndef a : Nat := hidden\ndef b : Nat := R.two\ndef u : Nat := e\n" + tail)
+        s.check(str(f_fresh))
+        expect_filters(s, f_fresh, f"fresh {tag} error")
+        h_fe, _ = at(s, f_fresh, 7, 16)
+        assert h_fe is not None and "Extra.e" in h_fe, (tag, "fresh error snapshot missed Extra.e", h_fe)
 finally:
     s.close()
 
-# The pre-check path (here IMPORT_LIMIT_EXCEEDED) honors them too.
+# The pre-check path (here IMPORT_LIMIT_EXCEEDED) honors them too, including newly added imports (#143).
 s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa, max_imports=2)
 try:
+    (w / "WarmExtra2.fj").write_text("module WarmExtra2\nimport Extra\n")
+    s.check(str(w / "WarmExtra2.fj"))
     f = w / "LimitGood.fj"
     f.write_text("module LimitGood\n" + HEAD + "def a : Nat := hidden\ndef b : Nat := R.two\n")
     s.check(str(f))
     f = w / "LimitOver.fj"
-    write(f, HEAD, "Extra")
+    f.write_text("module LimitOver\n" + HEAD + "import Extra\ndef a : Nat := hidden\ndef b : Nat := R.two\ndef u : Nat := e\n")
     assert "IMPORT_LIMIT_EXCEEDED" in [x["code"] for x in s.check(str(f))["diagnostics"]], "import limit"
     expect_filters(s, f, "import limit (pre-check)")
+    h_le, _ = at(s, f, 7, 16)
+    assert h_le is not None and "Extra.e" in h_le, ("import limit missed Extra.e", h_le)
 finally:
     s.close()
 PY
