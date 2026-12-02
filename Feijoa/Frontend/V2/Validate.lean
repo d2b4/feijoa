@@ -1232,6 +1232,9 @@ inductive V2ValErr where
   | stmtMismatch (mod : ModName) (decl : Name) (span : Span)
   | bodyMismatch (mod : ModName) (decl : Name) (span : Span)
   | tacticInTransparentDef (mod : ModName) (decl : Name) (span : Span)
+  /-- The declaration contains a named hole `?h` (`V2Decl.hasNamedHole`), which batch checking
+      never accepts (issue #155). -/
+  | namedHole (mod : ModName) (decl : Name) (span : Span)
   | moduleHeaderMismatch (mod : ModName)
   | declCountMismatch (mod : ModName)
   | moduleCountMismatch
@@ -2499,7 +2502,7 @@ def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impSpe
     if !checkV2ParamsTy fuel tyCtx d2.params d2.retTy d1.ty then
       .error (.stmtMismatch curMod d2.name d2.span)
     else if d2.hasNamedHole then
-      .error (.bodyMismatch curMod d2.name d2.span)
+      .error (.namedHole curMod d2.name d2.span)
     else
       match d2.kind with
       | .axiomDecl =>

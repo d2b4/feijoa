@@ -241,7 +241,7 @@ A `by { ... }` block initializes a single goal `?g : (Ψ, Φ, Γ) ⊢ E` (using 
 | --- | --- |
 | `intro x ...` / `intro <i>` | Emits `fun (x : A) => ?g'` (for `Pi`) or `<i> ?g'` (for `PathP`) |
 | `exact e` | Elaborates `e` against current goal `E`, closes goal |
-| `refine e` | Elaborates `e` (with `_` / `?h`) against `E`, pushes unsolved holes as subgoals |
+| `refine e` | Elaborates `e` (with `_` / `?h`) against `E`, pushes unsolved holes as subgoals. Batch `feijoa check` rejects every `?h`, inside `refine` too (#155), so there a subgoal is written `_` |
 | `apply f` | Applies `f` to fresh metas matching `E` via Miller unification, pushes unsolved premises |
 | `rfl` | Emits `<i> a0` when goal is `PathP (i. A) a0 a1`, or `idIn [0 = 0] (<i> a0)` when goal is `Id A a0 a1`, with `a0 ≡ a1` |
 | `sym` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> ?g @ j \| i = 1 -> a]] a` (for `PathP`) or `idRec`-based symmetry (for `Id`) |

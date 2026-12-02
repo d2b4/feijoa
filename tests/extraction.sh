@@ -2484,7 +2484,7 @@ json.dump(art, open(fjc_path, "w"), separators=(",", ":"), ensure_ascii=False)
 r4 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--strict-cache", "--json", hole_file], capture_output=True, text=True)
 assert r4.returncode == 1, (r4.returncode, r4.stdout, r4.stderr)
 d4 = json.loads(r4.stderr)
-assert d4["code"] == "CACHE_TAMPERED" and "V2_BODY_MISMATCH" in d4["message"], d4
+assert d4["code"] == "CACHE_TAMPERED" and "UNSOLVED_HOLE" in d4["message"], d4
 
 r5 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
 assert r5.returncode == 1, (r5.returncode, r5.stdout, r5.stderr)

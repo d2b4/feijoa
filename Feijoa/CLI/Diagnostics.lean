@@ -304,6 +304,12 @@ def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
       { severity := .error, stage := .validate, code := "V2_STMT_MISMATCH",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"elaborated V1 type skeleton does not match V2 source statement for '{dStr}'" }
+  | .namedHole mod decl sp =>
+      let mStr := modNameToString mod
+      let dStr := s!"{mStr}.{nameToString decl}"
+      { severity := .error, stage := .validate, code := "UNSOLVED_HOLE",
+        moduleName := some mStr, span := some sp, declaration := some dStr,
+        message := s!"'{dStr}' contains a named hole `?h`, which `feijoa check` never accepts; use `_` for a subgoal that later tactics close, and named holes with `--goals` or the LSP" }
   | .bodyMismatch mod decl sp =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
