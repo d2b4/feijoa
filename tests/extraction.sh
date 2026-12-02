@@ -2,6 +2,36 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+if [[ $# -gt 0 ]]; then
+  if [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
+    sliced_script=$(python3 - "$2" <<'PY'
+import pathlib, sys
+pat = sys.argv[1]
+lines = pathlib.Path("tests/extraction.sh").read_text(encoding="utf-8").splitlines(keepends=True)
+hdr_idx = [i for i, ln in enumerate(lines) if ln.startswith('echo "  -> ')]
+blocks = []
+for k, start in enumerate(hdr_idx[:-1]):
+    end = hdr_idx[k + 1]
+    if pat in lines[start]:
+        blocks.append("".join(lines[start:end]))
+if not blocks:
+    print(f"ERROR: --filter {pat!r} matched 0 extraction sections", file=sys.stderr)
+    sys.exit(2)
+print("set -euo pipefail\n" +
+      "".join(lines[:hdr_idx[0]]).split("# EXTRACTION_SLICE_PREAMBLE_START\n", 1)[1] +
+      "".join(blocks) +
+      f'echo "  -> Extraction & CLI integration tests PASSED (filtered: {len(blocks)} section(s))."\n', end="")
+PY
+    ) || exit $?
+    exec bash -c "$sliced_script" tests/extraction.sh
+  else
+    echo "usage: bash tests/extraction.sh [--filter <section-substring>]" >&2
+    exit 2
+  fi
+fi
+
+# EXTRACTION_SLICE_PREAMBLE_START
 toolchain=$(lean --print-prefix)
 scratch=$(mktemp -d)
 # Stop any agent daemon this script started before removing its socket directory, so a failing
@@ -16,8 +46,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-lake build feijoa:exe Feijoa.Extract
-feijoa_bin="$PWD/.lake/build/bin/feijoa"
+feijoa_bin="${FEIJOA_BIN_OVERRIDE:-$PWD/.lake/build/bin/feijoa}"
+if [[ "${FEIJOA_SKIP_BUILD:-0}" == "1" ]]; then
+  if [[ ! -x "$feijoa_bin" ]]; then
+    echo "ERROR: FEIJOA_SKIP_BUILD=1 but $feijoa_bin is not executable" >&2
+    exit 2
+  fi
+else
+  lake build feijoa:exe Feijoa.Extract
+fi
 lean_path=$(lake env sh -c 'printf "%s" "$LEAN_PATH"')
 jobs=$(nproc 2>/dev/null || echo 4)
 
@@ -56,6 +93,7 @@ run_cmds_parallel() {
     eval "$1" || { echo "ERROR: parallel step failed: $1" >&2; exit 255; }
   ' _
 }
+# EXTRACTION_SLICE_PREAMBLE_END
 
 echo "  -> Checking all checked V1 example modules via feijoa check"
 "$feijoa_bin" check examples/NatAdd.fj
