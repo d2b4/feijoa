@@ -183,16 +183,62 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
         | none => parseExtractArgs { acc with file := some (System.FilePath.mk arg) } rest
         | some _ => .error s!"unexpected extra positional argument '{arg}'"
 
-private def deriveFallbackModName (file : System.FilePath) : ModulePath :=
-  match file.fileStem with
-  | some stem => if stem.isEmpty then "Main" else stem
-  | none => "Main"
+private def skipV1WsComments : Nat → List Char → List Char
+  | 0, cs => cs
+  | fuel + 1, '\n' :: rest | fuel + 1, ' ' :: rest
+  | fuel + 1, '\t' :: rest | fuel + 1, '\r' :: rest => skipV1WsComments fuel rest
+  | fuel + 1, '-' :: '-' :: rest => skipV1WsComments fuel (dropLineComment rest)
+  | _ + 1, cs => cs
+
+private def readV1ModSegs : Nat → List Char → Option ModName
+  | 0, _ => none
+  | fuel + 1, c :: rest =>
+      if isIdentStart c then
+        let (tail, after) := takeIdentChars rest
+        match keywordOrIdent (c :: tail) with
+        | .ident seg =>
+            match skipV1WsComments fuel after with
+            | '.' :: more =>
+                (readV1ModSegs fuel (skipV1WsComments fuel more)).map (seg :: ·)
+            | _ => some [seg]
+        | _ => none
+      else none
+  | _ + 1, [] => none
+
+private def extractV1ModulePathQuick (src : String) : Option ModulePath :=
+  let cs := src.toList
+  let fuel := cs.length + 1
+  match skipV1WsComments fuel cs with
+  | c :: rest =>
+      if isIdentStart c then
+        let (tail, after) := takeIdentChars rest
+        if keywordOrIdent (c :: tail) == .kwModule then
+          (readV1ModSegs fuel (skipV1WsComments fuel after)).map modNameToPath
+        else none
+      else none
+  | [] => none
+
+private def headerModulePathForMode (v1Strict : Bool) (content : String) : Option ModulePath :=
+  if v1Strict then
+    match extractV1ModulePathQuick content with
+    | some mp => some mp
+    | none =>
+        match parseChars content.toList with
+        | .ok m => some (modNameToPath m.name)
+        | .error _ => none
+  else
+    headerModulePath content
+
+private def emitRootDiag (jsonMode headerKnown : Bool) (rootPath : ModulePath) (d : Diagnostic) : IO UInt32 :=
+  let rootMod := modNameToString (pathToModName rootPath)
+  let d' := if !headerKnown && d.moduleName == some rootMod then { d with moduleName := none } else d
+  emitDiag jsonMode d'
 
 /-- Load a project file and its transitive imports via the unified `loadTransitiveImportsIO`
     (wrapping verified `Feijoa.CLI.resolveImport`, shared with `feijoa lsp` and `feijoa resolve`). -/
 private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs : List System.FilePath)
     (maxImports : Nat) :
-    IO (Except Diagnostic (ModulePath × (ModulePath → Option String) × List (ModulePath × String))) := do
+    IO (Except Diagnostic (ModulePath × Bool × (ModulePath → Option String) × List (ModulePath × String))) := do
   if !(← file.pathExists) then
     return .error (ioDiag s!"file not found: '{file}'")
   let content ←
@@ -202,10 +248,13 @@ private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs 
       return .error (ioDiag s!"failed to read '{file}': {e}")
   let fileDir : System.FilePath := file.parent.getD (System.FilePath.mk ".")
   let realFile ← canonicalPathIO file
-  let (rootPath, initialImps) :=
+  let (rootPath, headerKnown, initialImps) :=
     match parseHeaderForLoader v1Strict content with
-    | some (nm, imps) => (modNameToPath nm, imps)
-    | none => (deriveFallbackModName file, [])
+    | some (nm, imps) => (modNameToPath nm, true, imps)
+    | none =>
+        match headerModulePathForMode v1Strict content with
+        | some mp => (mp, true, [])
+        | none => ("__unparsed_root__", false, [])
   match ← loadTransitiveImportsIO v1Strict maxImports rootDirs (some fileDir) []
       maxImports initialImps [rootPath] [(rootPath, (filePathToUri realFile, content))] with
   | .error d => return .error d
@@ -214,7 +263,7 @@ private def loadProjectMap (v1Strict : Bool) (file : System.FilePath) (rootDirs 
         (loaded.find? (fun p => p.1 == k)).map (fun p => p.2.2)
       let sources : List (ModulePath × String) :=
         loaded.map fun p => (p.1, (uriToFilePath p.2.1).toString)
-      return .ok (rootPath, filesMap, sources)
+      return .ok (rootPath, headerKnown, filesMap, sources)
 
 private def moduleOutputRelPath (baseDir : System.FilePath) (modName : ModName) :
     Except String System.FilePath := do
@@ -275,7 +324,7 @@ private def writeCacheBestEffort (cfg : CheckArgs) (cacheDir : System.FilePath)
 
 /-- The verified cached check: hits are hints, and every module is validated and kernel-checked. -/
 private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath)
-    (rootPath : ModulePath) (filesMap : ModulePath → Option String)
+    (rootPath : ModulePath) (headerKnown : Bool) (filesMap : ModulePath → Option String)
     (sources : List (ModulePath × String)) (checkerId : String)
     (diskArts : String → DiskObject) (res : CacheResolution) : IO UInt32 := do
   if cfg.strictCache && !res.tamperedMods.isEmpty then
@@ -285,7 +334,7 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
     | [] => emitDiag cfg.json (cacheTamperedDiag none "cached artifact failed strict revalidation")
   else if res.hitMods.isEmpty then
     match checkV2Files filesMap rootPath cfg.fuel with
-    | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+    | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
     | .ok report =>
         let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
         writeCacheBestEffort cfg cacheDir arts
@@ -312,7 +361,7 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
           match ferr with
           | .certErr (.valErr (.namedHole ..)) =>
               -- A named hole is a property of the source alone, never of a hint (issue #155).
-              emitDiag cfg.json inner
+              emitRootDiag cfg.json headerKnown rootPath inner
           | .certErr (.valErr _) =>
               emitDiag cfg.json (cacheTamperedDiag inner.moduleName
                 s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
@@ -332,14 +381,14 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
                     let freshDiag := diagnosticOfV2FrontErr ferrFresh
                     if freshDiag.stage == inner.stage && freshDiag.code == inner.code &&
                        freshDiag.moduleName == inner.moduleName then
-                      emitDiag cfg.json freshDiag
+                      emitRootDiag cfg.json headerKnown rootPath freshDiag
                     else
                       emitDiag cfg.json (cacheTamperedDiag inner.moduleName
                         s!"cached artifact diverged from source ({inner.code}): {inner.message}")
         else
           -- Untrusted cache hint rejected by Validate/Kernel: discard hints and re-verify cleanly from source.
           match checkV2Files filesMap rootPath cfg.fuel with
-          | .error ferrFresh => emitDiag cfg.json (diagnosticOfV2FrontErr ferrFresh)
+          | .error ferrFresh => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferrFresh)
           | .ok report =>
               let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
               writeCacheBestEffort cfg cacheDir arts
@@ -350,10 +399,10 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
     only ever reports acceptance: if it fails for any reason, its result is discarded and the
     verified cached check decides, so a rejection never rests on the cache. -/
 private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
-    (rootPath : ModulePath) (filesMap : ModulePath → Option String)
+    (rootPath : ModulePath) (headerKnown : Bool) (filesMap : ModulePath → Option String)
     (sources : List (ModulePath × String)) : IO UInt32 := do
   match V2.loadV2ModuleGraph (cfg.fuel + 64) (filesToCharMap filesMap) (pathToModName rootPath) with
-  | .error ferr => emitDiag cfg.json (diagnosticOfFrontErr ferr)
+  | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfFrontErr ferr)
   | .ok v2Mods =>
       let checkerId ← checkerIdIO cacheDir
       let keys := computeGraphKeys "v2" cfg.fuel checkerId filesMap v2Mods
@@ -364,7 +413,7 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
           trustedModulePaths checkerId res
         else []
       if trusted.isEmpty then
-        runCheckCachedVerified cfg cacheDir rootPath filesMap sources checkerId diskArts res
+        runCheckCachedVerified cfg cacheDir rootPath headerKnown filesMap sources checkerId diskArts res
       else
         let isTrusted : ModName → Bool := fun mn => trusted.contains (modNameToPath mn)
         match checkV2FilesTrusted filesMap res.lookupHint isTrusted rootPath cfg.fuel with
@@ -378,7 +427,7 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
               writeCacheBestEffort cfg cacheDir missArts
             emitCheckSuccess cfg rootPath sources report.v1Report trusted
         | .error _ =>
-            runCheckCachedVerified cfg cacheDir rootPath filesMap sources checkerId diskArts res
+            runCheckCachedVerified cfg cacheDir rootPath headerKnown filesMap sources checkerId diskArts res
 
 private def runCheck (args : List String) : IO UInt32 := do
   match parseCheckArgs {} args with
@@ -411,18 +460,18 @@ private def runCheck (args : List String) : IO UInt32 := do
       | some file =>
           match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
-          | .ok (rootPath, filesMap, sources) =>
+          | .ok (rootPath, headerKnown, filesMap, sources) =>
               if cfg.v1Strict then
                 match checkFiles filesMap rootPath cfg.fuel with
-                | .error ferr => emitDiag cfg.json (diagnosticOfFrontErr ferr)
+                | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfFrontErr ferr)
                 | .ok report => emitCheckSuccess cfg rootPath sources report
               else if cfg.goals then
                 match inspectV2FileGoals filesMap rootPath cfg.fuel with
-                | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+                | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
                 | .ok gs =>
                     if gs.isEmpty then
                       match checkV2Files filesMap rootPath cfg.fuel with
-                      | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+                      | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
                       | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
                     else do
                       if cfg.json then
@@ -432,10 +481,10 @@ private def runCheck (args : List String) : IO UInt32 := do
                       return 1
               else
                 match cfg.cacheDir with
-                | some cdir => runCheckWithCache cfg cdir rootPath filesMap sources
+                | some cdir => runCheckWithCache cfg cdir rootPath headerKnown filesMap sources
                 | none =>
                     match checkV2Files filesMap rootPath cfg.fuel with
-                    | .error ferr => emitDiag cfg.json (diagnosticOfV2FrontErr ferr)
+                    | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
                     | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
 
 private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
@@ -466,14 +515,14 @@ private def runExtract (args : List String) : IO UInt32 := do
       | some file, some entry =>
           match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
-          | .ok (rootPath, filesMap, _) =>
+          | .ok (rootPath, headerKnown, filesMap, _) =>
               if cfg.v1Strict then
                 match extractFromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
-                | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
+                | .error eerr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
                 | .ok out => emitExtractSuccess cfg entry out.leanSource out.assumptions out.hasErasedInputPreconds
               else
                 match extractV2FromFiles filesMap rootPath entry cfg.fuel cfg.verify cfg.allowErasedAssumptions cfg.liftBool with
-                | .error eerr => emitDiag cfg.json (diagnosticOfExtractFileErr eerr)
+                | .error eerr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
                 | .ok out => emitExtractSuccess cfg entry out.leanSource out.assumptions out.hasErasedInputPreconds
 
 private def parseLspArgs (acc : LspConfig) : List String → Except String LspConfig
