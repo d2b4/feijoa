@@ -48,8 +48,15 @@ PY
 fi
 
 # BOUNDARIES_SLICE_PREAMBLE_START
-lake build feijoa:exe
-feijoa_bin="$PWD/.lake/build/bin/feijoa"
+feijoa_bin="${FEIJOA_BIN_OVERRIDE:-$PWD/.lake/build/bin/feijoa}"
+if [[ "${FEIJOA_SKIP_BUILD:-0}" == "1" ]]; then
+  if [[ ! -x "$feijoa_bin" ]]; then
+    echo "ERROR: FEIJOA_SKIP_BUILD=1 but $feijoa_bin is not executable" >&2
+    exit 2
+  fi
+else
+  lake build feijoa:exe
+fi
 scratch=$(mktemp -d)
 ctl_socks=()
 cleanup() {
@@ -81,11 +88,19 @@ filter_err=$(python3 tests/alpha_invariance.py "$feijoa_bin" --filter "__no_such
 filter_rc=$?
 bfilter_err=$(bash tests/boundaries.sh --filter "__no_such_section__" 2>&1)
 bfilter_rc=$?
+efilter_err=$(bash tests/extraction.sh --filter "__no_such_section__" 2>&1)
+efilter_rc=$?
+skip_err=$(FEIJOA_SKIP_BUILD=1 FEIJOA_BIN_OVERRIDE="$scratch/missing_feijoa" bash tests/extraction.sh --filter "F-5" 2>&1)
+skip_rc=$?
 set -e
 [[ "$filter_rc" -eq 2 && "$filter_err" == *"matched 0 templates"* ]] || \
   fail "expected exit 2 ('matched 0 templates') from alpha_invariance.py --filter on unknown label, got rc=$filter_rc: $filter_err"
 [[ "$bfilter_rc" -eq 2 && "$bfilter_err" == *"matched 0 boundary sections"* ]] || \
   fail "expected exit 2 ('matched 0 boundary sections') from boundaries.sh --filter on unknown label, got rc=$bfilter_rc: $bfilter_err"
+[[ "$efilter_rc" -eq 2 && "$efilter_err" == *"matched 0 extraction sections"* ]] || \
+  fail "expected exit 2 ('matched 0 extraction sections') from extraction.sh --filter on unknown label, got rc=$efilter_rc: $efilter_err"
+[[ "$skip_rc" -eq 2 && "$skip_err" == *"FEIJOA_SKIP_BUILD=1"* ]] || \
+  fail "expected exit 2 from FEIJOA_SKIP_BUILD=1 with missing binary, got rc=$skip_rc: $skip_err"
 
 echo "  -> [D4] NAME_CAPTURE is reported, with exit 1, when a dependent capture cannot be avoided"
 mkdir -p "$scratch/cap"
