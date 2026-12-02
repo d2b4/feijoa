@@ -545,4 +545,32 @@ private def libSrcChanged : String :=
     okDecoyDoesNotHideFallback && okDecoyWithoutOfferIsNonOfferFallback &&
     okUnreadableIsOffer && okMissing
 
+-- 11. Issue #146: RFC 8259 fractional & scientific-notation JSON numbers in `parseJson` and `feijoa lsp`
+#guard
+  let validRaw := ["0.5", "-0.5", "0.05", "-1.25", "1.0", "1e5", "1e+05", "2.5E-3", "-0e0", "12.34E+56"]
+  let okValid := validRaw.all fun s =>
+    match parseJson s with
+    | .ok (.numRaw r) => r == s && (JsonVal.numRaw r).render == s
+    | _ => false
+  let okInts :=
+    match parseJson "0", parseJson "-42", parseJson "999" with
+    | .ok (.int 0), .ok (.int (-42)), .ok (.int 999) => true
+    | _, _, _ => false
+  let badNums := ["01", "-01", "00.5", "1.", "0.", ".5", "-.5", "1.e2", "1e", "1E", "1e+", "1E-", "-", "+1"]
+  let okBad := badNums.all fun s =>
+    match parseJson s with
+    | .error _ => true
+    | .ok _ => false
+  let initRaw :=
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"initializationOptions\":{\"debounceSec\":0.5,\"timeout\":1e3,\"bias\":-1.25,\"scale\":2.5E-3}}}"
+  let (st1, out1) := handleRawMessage emptyDiskMap (initServerState 256) initRaw
+  let okInit := st1.initialized && match out1 with | [m] => (getErrorCode? m).isNone | _ => false
+  let cfgRaw :=
+    "{\"jsonrpc\":\"2.0\",\"method\":\"workspace/didChangeConfiguration\",\"params\":{\"settings\":{\"rate\":1.0,\"exp\":1e-4}}}"
+  let (st2, out2) := handleRawMessage emptyDiskMap st1 cfgRaw
+  let okCfg := st2.initialized && out2.isEmpty
+  let (_, outBad) := handleRawMessage emptyDiskMap st2 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\",\"params\":{\"bad\":1.}}"
+  let okBadFrame := match outBad with | [m] => getErrorCode? m == some (-32700) | _ => false
+  okValid && okInts && okBad && okInit && okCfg && okBadFrame
+
 end Feijoa.LSP.Tests
