@@ -1385,7 +1385,7 @@ def loadV2Mod : Nat → (ModName → Option (List Char)) → List ModName → Li
         match files mod with
         | none => .error (.missingModule mod)
         | some cs => do
-            let m ← parseV2Chars cs
+            let m ← (parseV2Chars cs).mapError (fun e => .inModule mod (e.withEofSpan (eofSpan cs)))
             if modNameEq m.name mod then do
               let acc' ← loadV2ModList (loadV2Mod fuel files (mod :: visiting)) acc m.imports
               .ok (m :: acc')
@@ -1476,7 +1476,7 @@ private theorem loadV2Mod_sound (fuel : Nat) (files : ModName → Option (List C
                       have hfresh : ∀ m' ∈ acc1, m'.name ≠ m.name := by
                         rw [hmName]; exact hvis1 mod (List.mem_cons_self ..)
                       have hparsed : ∃ cs', files m.name = some cs' ∧ ParsesV2CharSource cs' m := by
-                        rw [hmName]; exact ⟨cs, hfile, hparse⟩
+                        rw [hmName]; exact ⟨cs, hfile, except_mapError_ok hparse⟩
                       refine ⟨.cons hparsed hfresh hhasImps htop1, ?_, ?_, ?_⟩
                       · intro m' hm'; exact List.mem_cons_of_mem m (hsub1 m' hm')
                       · intro v hv m' hm'

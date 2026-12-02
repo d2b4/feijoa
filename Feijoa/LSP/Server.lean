@@ -320,7 +320,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
   let prevModName? := prevSnap?.bind (·.modName?)
   match parseV2Chars text.toList with
   | .error ferr =>
-      let diag := lspDiagOfCli (diagnosticOfFrontErr ferr)
+      let diag := lspDiagOfCli (diagnosticOfFrontErr (ferr.withEofSpan (eofSpan text.toList)))
       -- The previous index, without references: they were the older text's (issue #95).
       let fallbackDecls := ((prevSnap?.map (·.decls)).getD []).map (fun e => { e with refs := [] })
       let fallbackImps := (prevSnap?.map (·.impMods)).getD []

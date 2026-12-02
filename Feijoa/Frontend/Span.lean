@@ -68,13 +68,61 @@ inductive FrontErr where
   | kernelError (span : Span) (mod : ModName) (decl : Name) (err : KernelError)
   | kernelOutOfFuel (span : Span) (mod : ModName) (decl : Name) (stage : FuelStage)
   | loadFuelExhausted (mod : ModName)
+  /-- An error raised while parsing module `mod`; the module loaders attach it (issue #103). -/
+  | inModule (mod : ModName) (err : FrontErr)
   deriving DecidableEq, Repr
+
+/-- The position just past the last character of `cs`, counted as the lexers count: a newline
+    starts the next line at column 1, any other character advances the column by one. -/
+def eofSpan (cs : List Char) : Span :=
+  cs.foldl (fun sp c => match c with | '\n' => ⟨sp.line + 1, 1⟩ | _ => ⟨sp.line, sp.col + 1⟩) ⟨1, 1⟩
+
+/-- Replace the span `⟨0, 0⟩`, which the parsers raise when they run out of tokens and which is
+    never a real position (positions are 1-based), by `eof` (issue #103). -/
+def FrontErr.withEofSpan (eof : Span) : FrontErr → FrontErr
+  | .lexFuelExhausted sp => .lexFuelExhausted (fx sp)
+  | .unexpectedChar sp c => .unexpectedChar (fx sp) c
+  | .unexpectedDash sp => .unexpectedDash (fx sp)
+  | .expectedFatArrow sp => .expectedFatArrow (fx sp)
+  | .parseFuelExhausted sp => .parseFuelExhausted (fx sp)
+  | .unexpectedEof sp => .unexpectedEof (fx sp)
+  | .expectedToken sp => .expectedToken (fx sp)
+  | .expectedIdent sp => .expectedIdent (fx sp)
+  | .expectedNatLit sp => .expectedNatLit (fx sp)
+  | .expectedLevel sp => .expectedLevel (fx sp)
+  | .trailingTokens sp => .trailingTokens (fx sp)
+  | .duplicateDecl sp mod name => .duplicateDecl (fx sp) mod name
+  | .duplicateLevelParam sp name => .duplicateLevelParam (fx sp) name
+  | .duplicateParam sp name => .duplicateParam (fx sp) name
+  | .unclosedSection sp name => .unclosedSection (fx sp) name
+  | .sectionNameMismatch sp opened closed => .sectionNameMismatch (fx sp) opened closed
+  | .conflictingImportAlias sp alias => .conflictingImportAlias (fx sp) alias
+  | .unknownDimVar sp name => .unknownDimVar (fx sp) name
+  | .unknownLevelVar sp name => .unknownLevelVar (fx sp) name
+  | .unknownName sp name => .unknownName (fx sp) name
+  | .unknownQualName sp mod name => .unknownQualName (fx sp) mod name
+  | .ambiguousName sp name => .ambiguousName (fx sp) name
+  | .expectedType sp => .expectedType (fx sp)
+  | .expectedTerm sp => .expectedTerm (fx sp)
+  | .kernelError sp mod decl err => .kernelError (fx sp) mod decl err
+  | .kernelOutOfFuel sp mod decl stage => .kernelOutOfFuel (fx sp) mod decl stage
+  | .inModule mod err => .inModule mod (err.withEofSpan eof)
+  | e@(.missingModule _) | e@(.moduleNameMismatch _ _) | e@(.importCycle _) | e@(.loadFuelExhausted _) => e
+where
+  fx (sp : Span) : Span := if sp.line == 0 then eof else sp
 
 theorem except_bind_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β}
     (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
   cases x with
   | error e => simp [bind, Except.bind] at h
   | ok a => exact ⟨a, rfl, h⟩
+
+/-- `mapError` changes only the error, so a success passes through unchanged. -/
+theorem except_mapError_ok {ε ε' α : Type} {x : Except ε α} {f : ε → ε'} {a : α}
+    (h : x.mapError f = .ok a) : x = .ok a := by
+  cases x with
+  | error e => simp [Except.mapError] at h
+  | ok b => simp only [Except.mapError, Except.ok.injEq] at h; rw [h]
 
 /-- Structural `Name` equality check (strictly constructive, monomorphic unboxed loop). -/
 def nameEq : Name → Name → Bool

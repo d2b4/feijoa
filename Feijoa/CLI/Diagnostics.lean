@@ -228,6 +228,9 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
       { severity := .error, stage := .imports, code := "IMPORT_CYCLE",
         moduleName := some (modNameToString mod),
         message := s!"cyclic import involving module '{modNameToString mod}'" }
+  | .inModule mod err =>
+      let d := diagnosticOfFrontErr err
+      { d with moduleName := some (d.moduleName.getD (modNameToString mod)) }
   | .loadFuelExhausted mod =>
       { severity := .error, stage := .imports, code := "OUT_OF_FUEL",
         moduleName := some (modNameToString mod),

@@ -191,7 +191,7 @@ def loadMod : Nat → (ModName → Option (List Char)) → List ModName →
         match files mod with
         | none => .error (.missingModule mod)
         | some cs => do
-            let m ← parseChars cs
+            let m ← (parseChars cs).mapError (.inModule mod)
             if modNameEq m.name mod then do
               let acc' ← loadModList (loadMod fuel files (mod :: visiting)) acc m.imports
               .ok (m :: acc')
@@ -304,7 +304,7 @@ private theorem loadMod_sound (fuel : Nat) (files : ModName → Option (List Cha
                         exact hvis1 mod (List.mem_cons_self ..)
                       have hparsed : ∃ cs', files m.name = some cs' ∧ ParsesCharSource cs' m := by
                         rw [hmName]
-                        exact ⟨cs, hfile, parseChars_sound hparse⟩
+                        exact ⟨cs, hfile, parseChars_sound (except_mapError_ok hparse)⟩
                       refine ⟨.cons hparsed hfresh hhasImps htop1, ?_, ?_, ?_⟩
                       · intro m' hm'
                         exact List.mem_cons_of_mem m (hsub1 m' hm')

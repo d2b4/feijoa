@@ -2019,9 +2019,56 @@ for name, (body, code, line, frag) in cases.items():
     diag = json.loads(r.stderr)
     assert r.returncode == 1, (name, r.returncode, r.stderr)
     assert diag["code"] == code and diag["span"] == {"line": line, "col": 1}, (name, diag)
-    # No module yet: parse errors do not carry one (#103). Never the old "" and ".x".
-    assert diag["module"] is None and diag["declaration"] is None, (name, diag)
+    # The module that failed to parse (#103); never the old "" and ".x".
+    assert diag["module"] == name and diag["declaration"] is None, (name, diag)
     assert frag in diag["message"], (name, diag["message"])
+PY
+
+echo "  -> [#103] A parse error names the module it is in, and end of file is a real position"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #103 parse-error module and span"
+import json, pathlib, subprocess, sys
+
+feijoa, d = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue103"
+(d / "lib").mkdir(parents=True)
+(d / "lib" / "Dep.fj").write_text("module Dep\n\ndef x : Nat := (zero\n")              # ends inside ( at EOF
+(d / "lib" / "Mid.fj").write_text("module Mid\n\ndef x : Nat := zero\n\ndef y : Nat := ( zero zero\n\ndef z : Nat := zero\n")
+(d / "lib" / "NoNl.fj").write_text("module NoNl\n\ndef x : Nat := (zero")                # no final newline
+(d / "User.fj").write_text("module User\n\nimport Dep\n\ndef y : Nat := zero\n")
+(d / "User2.fj").write_text("module User2\n\nimport Mid\n")
+(d / "User3.fj").write_text("module User3\n\nimport NoNl\n")
+(d / "Solo.fj").write_text("module Solo\n\ndef x : Nat := (zero\n")
+
+def check(f, *extra):
+    r = subprocess.run([feijoa, "check", "--json", *extra, "--root", str(d / "lib"), str(d / f)],
+                       capture_output=True, text=True)
+    assert r.returncode == 1, (f, r.returncode, r.stderr)
+    return json.loads(r.stderr)
+
+cases = [
+    # file, module, line, col: an import's error names the import, at the line after its last one
+    ("User.fj", "Dep", 4, 1),
+    ("User2.fj", "Mid", 7, 1),          # an error before EOF keeps its own position
+    ("User3.fj", "NoNl", 3, 21),        # no final newline: just past the last character
+    ("Solo.fj", "Solo", 4, 1),          # the checked file itself is named too
+]
+for f, mod, line, col in cases:
+    diag = check(f)
+    assert diag["stage"] == "parse" and diag["module"] == mod, (f, diag)
+    assert diag["span"] == {"line": line, "col": col}, (f, diag)
+human = subprocess.run([feijoa, "check", "--root", str(d / "lib"), str(d / "User.fj")], capture_output=True, text=True)
+assert human.returncode == 1 and human.stderr.startswith("Dep:4:1: error[parse/"), human.stderr
+v1 = check("User.fj", "--v1-strict")
+assert v1["stage"] == "parse" and v1["module"] == "Dep" and v1["span"]["line"] >= 1, v1
+# The LSP's own parse of the open document puts an end-of-file error at the end, not on line 1.
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+s = FeijoaLspSession(root_dir=str(d), fallback_dir=str(d), feijoa_bin=feijoa)
+try:
+    r = s.check(str(d / "Solo.fj"))
+    eof = [x for x in r["diagnostics"] if x["code"] == "SYNTAX_ERROR"]
+    assert len(eof) == 1 and (eof[0]["line"], eof[0]["column"]) == (4, 1), r["diagnostics"]
+finally:
+    s.close()
 PY
 
 echo "  -> [#95] LSP hover and definition on a postfix field projection r.field (from the check report)"
