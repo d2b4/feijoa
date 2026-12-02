@@ -10,9 +10,10 @@ These are proved about the production functions themselves, not about a cost mod
   and offset, through `shiftDT_eq`;
 - `size_tsubst_le`: a term substitution whose every image has at most `K ≥ 1` nodes yields at most
   `K` times the node count;
-- `Ty.tsubstFast_size_le`, `Tm.tsubstFast_size_le`: so `FastSubst` substitution is bounded by
-  `FastTSub.sizeBound`, the largest image it can put in place of a variable, through
-  `tsubstFast_eq`.
+- `Ty.tsubstFast_size_le`, `Tm.tsubstFast_size_le`: so `FastSubst` substitution yields at most
+  `FastTSub.sizeBound s` times the input's node count, through `tsubstFast_eq`. `sizeBound` is
+  an upper bound, at least `1`, on the node count of every term `s` puts in place of a
+  variable.
 -/
 
 namespace Feijoa.Syntax
@@ -438,7 +439,9 @@ theorem Tm.size_le_listSizeMax {d n : Nat} :
   | _ :: _, _, .head _ => Nat.le_max_left _ _
   | _ :: _, _, .tail _ h => Nat.le_trans (Tm.size_le_listSizeMax h) (Nat.le_max_right _ _)
 
-/-- A bound on the node count of every term a `FastTSub` puts in place of a variable. -/
+/-- An upper bound, at least `1`, on the node count of every term a `FastTSub` puts in place of a
+    variable: the substituted term's size, the largest of them for `pair2`, `pair3` and `spine`,
+    and the size of the fixed image (`succ (var 1)`, `cons (var 2) (var 1)`, ...) otherwise. -/
 def FastTSub.sizeBound {d m n : Nat} : FastTSub d m n → Nat
   | .single u => u.size
   | .pair2 u1 u0 => max u1.size u0.size
@@ -532,15 +535,17 @@ theorem FastTSub.toTSub_sizeLe {d m n : Nat} (s : FastTSub d m n) :
       · exact Tm.size_le_listSizeMax (Array.getElem_mem_toList _)
       · simp only [Tm.size]; exact Tm.one_le_listSizeMax _
 
-/-- `FastSubst` term substitution grows a type at most linearly: each variable node becomes a term
-    of at most `s.sizeBound` nodes, and every other node is kept once. -/
+/-- `FastSubst` term substitution yields at most `s.sizeBound` times the input's node count.
+    For a fixed `s` the growth is linear; the bound is multiplicative, not additive, since each
+    node is charged `s.sizeBound`. -/
 theorem Ty.tsubstFast_size_le {d m n : Nat} (s : FastTSub d m n) (A : Ty d n) :
     (A.tsubstFast s).size ≤ A.size * s.sizeBound := by
   rw [Ty.tsubstFast_eq]
   exact Ty.size_tsubst_le s.one_le_sizeBound _ s.toTSub_sizeLe A
 
-/-- `FastSubst` term substitution grows a term at most linearly: each variable node becomes a term
-    of at most `s.sizeBound` nodes, and every other node is kept once. -/
+/-- `FastSubst` term substitution yields at most `s.sizeBound` times the input's node count.
+    For a fixed `s` the growth is linear; the bound is multiplicative, not additive, since each
+    node is charged `s.sizeBound`. -/
 theorem Tm.tsubstFast_size_le {d m n : Nat} (s : FastTSub d m n) (t : Tm d n) :
     (t.tsubstFast s).size ≤ t.size * s.sizeBound := by
   rw [Tm.tsubstFast_eq]

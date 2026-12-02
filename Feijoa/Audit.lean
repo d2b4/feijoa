@@ -75,7 +75,7 @@ example :
       (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size :=
   @Feijoa.Syntax.Tm.shiftDT_size_eq
 
--- Issue #100: `FastSubst` term substitution grows the node count at most linearly.
+-- Issue #100: `FastSubst` term substitution yields at most `sizeBound` times the node count.
 example :
     ∀ {d m n : Nat} (s : Feijoa.Syntax.FastTSub d m n) (A : Feijoa.Syntax.Ty d n),
       (A.tsubstFast s).size ≤ A.size * s.sizeBound :=
