@@ -4,7 +4,7 @@ import Lean
 # Feijoa Compiled-Environment & Kernel-Replay Audit (`feijoa-audit`, Issue #28)
 
 Inspects the compiled `.olean` environment of mainline `Feijoa` and `Main`, and of every module of
-the `FeijoaCost` library found under `Feijoa/Cost` (`costModulesOnDisk`), directly through Lean's `Environment` API rather than relying solely on
+the `FeijoaCost` library under `Feijoa/Cost` (`costModulesOnDisk`), directly through Lean's `Environment` API rather than relying solely on
 source-text scanning:
 
 1. Checks **every** constant from audited modules (including `private` and
@@ -428,16 +428,14 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
   return (errs, summary)
 
 /-- The modules of the `FeijoaCost` library, which `Feijoa` and `Main` do not import: every `.lean`
-    file under `Feijoa/Cost`, and `Feijoa/Cost.lean` if present, as `lakefile.toml` builds them
-    (`roots = ["Feijoa.Cost"]`, `globs = ["Feijoa.Cost.+"]`). They are read from the source tree
-    in the working directory, so a new module is audited without being listed (issue #118).
-    `none` when there is no `Feijoa/Cost` directory there. -/
+    file under `Feijoa/Cost`, in subdirectories too, which is what `lakefile.toml`'s
+    `globs = ["Feijoa.Cost.+"]` builds (`Feijoa/Cost.lean` itself is not built). They are read from
+    the source tree in the working directory, so a new module is audited without being listed
+    (issue #118). `none` when there is no `Feijoa/Cost` directory there. -/
 def costModulesOnDisk : IO (Option (Array Name)) := do
   let dir : System.FilePath := "Feijoa" / "Cost"
   if !(← dir.isDir) then return none
   let mut mods : Array Name := #[]
-  if ← ("Feijoa" / "Cost.lean" : System.FilePath).pathExists then
-    mods := mods.push `Feijoa.Cost
   for f in ← dir.walkDir do
     if f.extension == some "lean" && !(← f.isDir) then
       mods := mods.push ((f.withExtension "").components.foldl Name.str .anonymous)
@@ -476,6 +474,16 @@ unsafe def main (args : List String) : IO UInt32 := do
       | do
           IO.eprintln "error: no Feijoa/Cost directory here; run feijoa-audit from the repository root, or pass --module"
           return 2
+    -- The list comes from the sources here, so the build being loaded must be this directory's.
+    let some feijoaOlean ← (← searchPathRef.get).findWithExt "olean" `Feijoa
+      | do
+          IO.eprintln "error: module Feijoa is not on the search path; run feijoa-audit through `lake exe`"
+          return 2
+    let loaded ← IO.FS.realPath (feijoaOlean.parent.getD ".")
+    let here ← try IO.FS.realPath (".lake" / "build" / "lib" / "lean") catch _ => pure ""
+    if loaded != here then
+      IO.eprintln s!"error: the Feijoa build on the search path ({loaded}) is not this directory's .lake/build/lib/lean; run feijoa-audit from the repository root, or pass --module"
+      return 2
     mods := #[`Feijoa, `Main] ++ cost
   let imports : Array Import := mods.map fun m => { module := m }
   let env ← importModules imports {} (loadExts := true)

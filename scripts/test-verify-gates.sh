@@ -424,22 +424,15 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(r_skip_replay, "KERNEL REPLAY FAILED", "feijoa-audit --replay catches debug.skipKernelTC ill-typed theorem")
 
     # Default modules (issue #118): with no --module, feijoa-audit loads Feijoa, Main and every module
-    # under Feijoa/Cost/ in its working directory, so a new Cost module is audited without being listed.
-    # Here it adds an axiom that the source scan does not see. Lean finds a module under the first
-    # search-path entry holding its root directory, so the library dir links the real build except
-    # Feijoa/Cost, which holds only the probe.
+    # under Feijoa/Cost/ (subdirectories included) in its working directory, so a new Cost module is
+    # audited without being listed. Each probe adds an axiom that the source scan does not see.
+    # cost_tree mimics a checkout: its .lake/build/lib/lean links the real build except Feijoa/Cost,
+    # which holds only the probes, since Lean finds a module under the first search-path entry
+    # holding its root directory. LEAN_SYSROOT keeps the toolchain lookup out of the temp dirs.
     import os
     cost_tree = probe_dir / "cost_tree"
-    (cost_tree / "Feijoa/Cost").mkdir(parents=True)
-    cost_src = cost_tree / "Feijoa/Cost/Probe118.lean"
-    cost_src.write_text(
-        "import Lean\n\n"
-        "open Lean in\n"
-        "run_meta addDecl (.axiomDecl { name := `Feijoa.Cost.probeAx, levelParams := [], "
-        "type := mkConst ``False, isUnsafe := false })\n"
-    )
+    cost_lib = cost_tree / ".lake/build/lib/lean"
     real_lib = repo_root / ".lake/build/lib/lean"
-    cost_lib = probe_dir / "cost_lib"
     (cost_lib / "Feijoa/Cost").mkdir(parents=True)
     for e in real_lib.iterdir():
         if e.name != "Feijoa":
@@ -447,21 +440,44 @@ with tempfile.TemporaryDirectory() as tmp:
     for e in (real_lib / "Feijoa").iterdir():
         if e.name != "Cost":
             (cost_lib / "Feijoa" / e.name).symlink_to(e)
-    c_res = subprocess.run(
-        ["lake", "env", "lean", f"--root={cost_tree}", str(cost_src),
-         "-o", str(cost_lib / "Feijoa/Cost/Probe118.olean")],
-        cwd=repo_root, capture_output=True, text=True,
-    )
-    assert c_res.returncode == 0, f"Cost probe failed to compile:\n{c_res.stdout}\n{c_res.stderr}"
+    for rel, ax in [("Probe118", "probeAx"), ("Sub/Probe118", "probeSubAx")]:
+        src = cost_tree / f"Feijoa/Cost/{rel}.lean"
+        olean = cost_lib / f"Feijoa/Cost/{rel}.olean"
+        src.parent.mkdir(parents=True, exist_ok=True)
+        olean.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text(
+            "import Lean\n\n"
+            "open Lean in\n"
+            f"run_meta addDecl (.axiomDecl {{ name := `Feijoa.Cost.{ax}, levelParams := [], "
+            "type := mkConst ``False, isUnsafe := false })\n"
+        )
+        c_res = subprocess.run(
+            ["lake", "env", "lean", f"--root={cost_tree}", str(src), "-o", str(olean)],
+            cwd=repo_root, capture_output=True, text=True,
+        )
+        assert c_res.returncode == 0, f"Cost probe {rel} failed to compile:\n{c_res.stdout}\n{c_res.stderr}"
+    sysroot = subprocess.run(["lean", "--print-prefix"], cwd=repo_root, capture_output=True, text=True)
+    assert sysroot.returncode == 0, f"lean --print-prefix failed:\n{sysroot.stderr}"
     env_c = dict(os.environ)
     env_c["LEAN_PATH"] = str(cost_lib)
+    env_c["LEAN_SYSROOT"] = sysroot.stdout.strip()
     r_cost = subprocess.run([str(audit_bin)], cwd=cost_tree, env=env_c, capture_output=True, text=True)
     expect_fail(r_cost, "axiom Feijoa.Cost.probeAx (Feijoa.Cost.Probe118)",
                 "feijoa-audit audits a Cost module no list names (#118)")
+    expect_fail(r_cost, "axiom Feijoa.Cost.probeSubAx (Feijoa.Cost.Sub.Probe118)",
+                "feijoa-audit audits a Cost module in a subdirectory (#118)")
     r_nocost = subprocess.run([str(audit_bin)], cwd=probe_dir, env=env_c, capture_output=True, text=True)
     CHECKS[0] += 1
     assert r_nocost.returncode == 2 and "no Feijoa/Cost directory" in r_nocost.stderr, \
         f"feijoa-audit without Feijoa/Cost did not refuse (exit {r_nocost.returncode}):\n{r_nocost.stderr}"
+    # A directory with its own Feijoa/Cost, but whose build is not the one on the search path.
+    other_tree = probe_dir / "other_tree"
+    (other_tree / "Feijoa/Cost").mkdir(parents=True)
+    (other_tree / "Feijoa/Cost/Probe118.lean").write_text("")
+    r_other = subprocess.run([str(audit_bin)], cwd=other_tree, env=env_c, capture_output=True, text=True)
+    CHECKS[0] += 1
+    assert r_other.returncode == 2 and "is not this directory's" in r_other.stderr, \
+        f"feijoa-audit with another build did not refuse (exit {r_other.returncode}):\n{r_other.stderr}"
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()
