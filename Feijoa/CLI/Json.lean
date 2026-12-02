@@ -269,23 +269,23 @@ private def matchKeyword : List Char → List Char → Option (List Char)
   | k :: ks, c :: cs => if k == c then matchKeyword ks cs else none
   | _ :: _, [] => none
 
-private def parseJsonVal (fuel : Nat) (cs : List Char) : Except String (JsonVal × List Char) :=
+private def parseJsonVal (strFuel fuel : Nat) (cs : List Char) : Except String (JsonVal × List Char) :=
   match fuel with
   | 0 => .error "JSON parser fuel exhausted"
   | fuel' + 1 =>
       match skipWs cs with
       | [] => .error "unexpected end of JSON input"
       | '"' :: rest => do
-          let (s, rem) ← parseJsonStrChars (rest.length + 1) [] rest
+          let (s, rem) ← parseJsonStrChars strFuel [] rest
           .ok (.str s, rem)
       | '[' :: rest =>
           match skipWs rest with
           | ']' :: rem => .ok (.arr [], rem)
-          | cs1 => parseJsonArr fuel' fuel' [] cs1
+          | cs1 => parseJsonArr strFuel fuel' fuel' [] cs1
       | '{' :: rest =>
           match skipWs rest with
           | '}' :: rem => .ok (.obj [], rem)
-          | cs1 => parseJsonObj fuel' fuel' [] cs1
+          | cs1 => parseJsonObj strFuel fuel' fuel' [] cs1
       | 't' :: rest =>
           match matchKeyword ['r', 'u', 'e'] rest with
           | some rem => .ok (.bool true, rem)
@@ -303,26 +303,26 @@ private def parseJsonVal (fuel : Nat) (cs : List Char) : Except String (JsonVal 
             parseJsonNum (c :: rest)
           else .error s!"unexpected character '{c}' in JSON"
 where
-  parseJsonArr (valFuel : Nat) : Nat → List JsonVal → List Char → Except String (JsonVal × List Char)
+  parseJsonArr (strFuel valFuel : Nat) : Nat → List JsonVal → List Char → Except String (JsonVal × List Char)
     | 0, _, _ => .error "JSON array fuel exhausted"
     | arrFuel + 1, acc, cs => do
-        let (v, rem1) ← parseJsonVal valFuel cs
+        let (v, rem1) ← parseJsonVal strFuel valFuel cs
         match skipWs rem1 with
-        | ',' :: rem2 => parseJsonArr valFuel arrFuel (v :: acc) rem2
+        | ',' :: rem2 => parseJsonArr strFuel valFuel arrFuel (v :: acc) rem2
         | ']' :: rem2 => .ok (.arr (v :: acc).reverse, rem2)
         | _ => .error "expected ',' or ']' in JSON array"
 
-  parseJsonObj (valFuel : Nat) : Nat → List (String × JsonVal) → List Char → Except String (JsonVal × List Char)
+  parseJsonObj (strFuel valFuel : Nat) : Nat → List (String × JsonVal) → List Char → Except String (JsonVal × List Char)
     | 0, _, _ => .error "JSON object fuel exhausted"
     | objFuel + 1, acc, cs =>
         match skipWs cs with
         | '"' :: rest => do
-            let (k, rem1) ← parseJsonStrChars (rest.length + 1) [] rest
+            let (k, rem1) ← parseJsonStrChars strFuel [] rest
             match skipWs rem1 with
             | ':' :: rem2 => do
-                let (v, rem3) ← parseJsonVal valFuel rem2
+                let (v, rem3) ← parseJsonVal strFuel valFuel rem2
                 match skipWs rem3 with
-                | ',' :: rem4 => parseJsonObj valFuel objFuel ((k, v) :: acc) rem4
+                | ',' :: rem4 => parseJsonObj strFuel valFuel objFuel ((k, v) :: acc) rem4
                 | '}' :: rem4 => .ok (.obj ((k, v) :: acc).reverse, rem4)
                 | _ => .error "expected ',' or '}' in JSON object"
             | _ => .error "expected ':' after JSON object key"
@@ -331,8 +331,9 @@ where
 /-- Parse a complete RFC 8259 JSON document, rejecting trailing tokens. -/
 def parseJson (src : String) (maxItems : Nat := 131072) : Except String JsonVal := do
   let cs := src.toList
-  let fuel := max 64 (min maxItems (cs.length + 64))
-  let (v, rem) ← parseJsonVal fuel cs
+  let strFuel := cs.length + 1
+  let fuel := max 64 (min maxItems (strFuel + 63))
+  let (v, rem) ← parseJsonVal strFuel fuel cs
   match skipWs rem with
   | [] => .ok v
   | c :: _ => .error s!"unexpected trailing character '{c}' after JSON document"

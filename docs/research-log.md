@@ -28,6 +28,14 @@ Later contributors and agents should treat current preferences as revisable hypo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-02 — Linear-Time JSON & Extracted Runtime Codec Parsing (Issue #136)
+
+- **Finding:** Two fuel-bounded parsers recomputed `List.length` over the entire remaining `List Char` stream on every string or inner list (`parseJsonStrChars (rest.length + 1)` in `Feijoa/CLI/Json.lean`, and `decodeJsonListTail ... (cs2.length + 1)` in `Feijoa/Extract/Runtime.lean`), turning `.fjc` cache/LSP JSON parsing and nested `List` extraction codecs quadratic ($O(N^2)$).
+- **Fix:** Initialize `strFuel := cs.length + 1` once in `Feijoa.CLI.parseJson` and thread `listFuel := cs.length + 1` once into `Feijoa.Extract.decodeJsonPrefixAux` / `decodeArgsInnerAux`, updating `Feijoa/Extract/Codec.lean` (`decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars` remain strictly within `[propext, Quot.sound]`).
+- **Measurements (`lake env lean --stdin` on Linux 6.18.65 x86_64):**
+  - `Feijoa.CLI.parseJson` on `n` strings (`"item_<i>_padding_1234567890"`): `n = 1,000`: `22.7 ms`, `n = 2,000`: `64.3 ms`, `n = 4,000`: **`93.8 ms`** (`4.13×` for `4×` input, down from `700 ms` / `14.0×` at `587af87`).
+  - `Feijoa.Extract.decodeJsonChars (.list (.list .nat))` on `n` copies of `[1,2,3]`: `n = 500`: `9.5 ms`, `n = 1,000`: `19.3 ms` (`2.03×`), `n = 2,000`: **`39.5 ms`** (`4.15×` for `4×` input, down from `92 ms` / `13.1×` at `587af87`).
+
 ### 2026-12-01 — Nested `let` Elaboration Was Exponential in Nesting Depth (Issue #97)
 
 - **Finding.** M12.2 and M12.3 reported `7×–40×` slowdowns from nested `let`s. A depth sweep showed the cost is exponential, about `6×` per level, for unannotated, annotated and twice-used `let`s alike:
