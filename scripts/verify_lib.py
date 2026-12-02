@@ -91,14 +91,19 @@ def code_of(src: str) -> str:
 
 def parse_header(src: str) -> Tuple[Optional[str], List[str]]:
     """Return `(module_name, imports)` as the parser reads a header: `module Name`,
-    then any number of `import Name`, with whitespace (including newlines) and
-    `--` comments allowed between any two tokens."""
+    then any number of `import` clauses, with whitespace (including newlines) and
+    `--` comments allowed between any two tokens. A clause is
+    `import [qualified] Name [as Alias] [(a, b) | hiding (a, b)]`, as `parseV2ImportSpecs`
+    reads it (Phase 11.4); only `Name` is returned (issue #159)."""
     code = code_of(src)
     m = re.match(r"\s*module\s+" + MODNAME_RE, code)
     name = re.sub(r"\s+", "", m.group(1)) if m else None
     pos = m.end() if m else 0
     imps: List[str] = []
-    imp_re = re.compile(r"\s*import\s+" + MODNAME_RE)
+    imp_re = re.compile(
+        r"\s*import\s+(?:qualified\s+(?=[A-Za-z0-9_]))?" + MODNAME_RE
+        + r"(?:\s+as\s+[A-Za-z0-9_]+(?:\s*\.\s*[A-Za-z0-9_]+)*)?"
+        + r"(?:\s*\([^)]*\)|\s+hiding\s*\([^)]*\))?")
     while (mi := imp_re.match(code, pos)):
         imps.append(re.sub(r"\s+", "", mi.group(1)))
         pos = mi.end()
@@ -112,6 +117,22 @@ def code_lines(src: str) -> int:
 def own_decls(report: Dict[str, Any], name: str) -> List[Dict[str, Any]]:
     """Declarations of module `name` itself: `name.d`, not `name.Child.d`."""
     return [d for d in report.get("declarations", []) if d["name"].rsplit(".", 1)[0] == name]
+
+
+def snapshot_decl_mismatch(report: Dict[str, Any], name: str,
+                           lib_report: Dict[str, Any]) -> Optional[str]:
+    """`None` when the kernel-checked snapshot module `Statements.<name>` declares exactly one
+    `<d>_reviewed` per declaration `<d>` of `<name>`, as step [4a] checks emitted V1 modules.
+    The bindings themselves are read from the snapshot's text, so an extra declaration that the
+    text reader misses (indented, or on the same line) could otherwise carry the binding the
+    reader sees (issue #159). Otherwise, what is missing and extra."""
+    want = sorted(f"Statements.{name}.{d['name'].rsplit('.', 1)[1]}_reviewed" for d in own_decls(lib_report, name))
+    got = sorted(d["name"] for d in own_decls(report, f"Statements.{name}"))
+    if got == want:
+        return None
+    missing = sorted(set(want) - set(got))
+    extra = sorted(set(got) - set(want))
+    return f"missing: {', '.join(missing) or 'none'}; extra: {', '.join(extra) or 'none'}"
 
 
 def open_defects(path: pathlib.Path) -> Dict[str, bool]:
@@ -582,6 +603,9 @@ def run_gate(
                             if sbad:
                                 err("V1_STRICT", f"{name}: emitted V1 rests on assumptions: {', '.join(sbad)}")
                         for name, _, _ in valid_snaps:
+                            mismatch = snapshot_decl_mismatch(srep_all, name, reports[name])
+                            if mismatch:
+                                err("STATEMENTS", f"{name}: statement snapshot declares other declarations than its bindings ({mismatch})")
                             sv_bad = [d["name"] for d in own_decls(srep_all, f"Statements.{name}") if d.get("assumptions")]
                             if sv_bad:
                                 err("STATEMENTS", f"{name}: statement snapshot rests on assumptions: {', '.join(sv_bad)}")
@@ -631,6 +655,9 @@ def run_gate(
                     except ValueError:
                         err("STATEMENTS", f"{name}: --v1-strict --json on statements/{rel} printed no report")
                         continue
+                    mismatch = snapshot_decl_mismatch(sv_rep, name, reports[name])
+                    if mismatch:
+                        err("STATEMENTS", f"{name}: statement snapshot declares other declarations than its bindings ({mismatch})")
                     sv_bad = [d["name"] for d in sv_rep.get("declarations", []) if d.get("assumptions")]
                     if sv_bad:
                         err("STATEMENTS", f"{name}: statement snapshot rests on assumptions: {', '.join(sv_bad)}")
@@ -988,6 +1015,18 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         not_launched("Pilot/Own.fj", "an import of a deferred module on the module line")
         not_launched("/Lib.fj", "a module that imports a deferred one through a same-line import")
 
+        # Phase 11.4 import clauses (issue #159): a selective list, a `hiding` list or `qualified ... as`
+        # must not end the header, or the deferred import after them is missed.
+        for desc, imports in [
+            ("after a selective import list", "import Pilot.Double (double)\nimport Pilot.Slow"),
+            ("after a hiding list", "import Pilot.Double hiding (doubleOne)\nimport Pilot.Slow"),
+            ("as a qualified import with an alias", "import Pilot.Double\nimport qualified Pilot.Slow as S"),
+        ]:
+            d = mk(); _add_deferred_fixture(d, "D90")
+            sub_file(d / "Pilot" / "Own.fj", "import Pilot.Double", imports)
+            expect_fail(d, "DEFERRAL", f"an import of a deferred module {desc}", capmap=d / "capmap.md",
+                        needle="Pilot.Own imports deferred module Pilot.Slow")
+
         d = mk(); inv_log.unlink(missing_ok=True)
         expect_pass(d, "baseline, logging invocations", bin_override=logging_bin)
         not_launched("Stub.fj", "the default gate (timing runs belong to --bench)")
@@ -1093,6 +1132,17 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         d = mk()
         sub_file(d / "statements" / "Pilot" / "Own.fj", "Pilot.Own.four", "zero")
         expect_fail(d, "STATEMENTS", "statement snapshot bypassing library declaration RHS", needle="Pilot.Own.four")
+
+        # Adversarial bypass (issue #159): a second declaration the text reader does not split off,
+        # indented or on the same line, carries `Pilot.Own.four` while `four_reviewed` binds `zero`.
+        for desc, snap_tail in [
+            ("an indented declaration", "def four_reviewed : Nat :=\n  zero\n  def hidden : Nat := Pilot.Own.four\n"),
+            ("a declaration on the same line", "def four_reviewed : Nat := zero def hidden : Nat := Pilot.Own.four\n"),
+        ]:
+            d = mk()
+            sub_file(d / "statements" / "Pilot" / "Own.fj", "def four_reviewed : Nat :=\n  Pilot.Own.four\n", snap_tail)
+            expect_fail(d, "STATEMENTS", f"statement snapshot hiding its binding in {desc}",
+                        needle="extra: Statements.Pilot.Own.hidden")
 
         # Adversarial bypass: snapshot replaces `def` with `axiom`
         d = mk()
