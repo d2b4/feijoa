@@ -3,7 +3,7 @@ import Lean
 /-!
 # Feijoa Compiled-Environment & Kernel-Replay Audit (`feijoa-audit`, Issue #28)
 
-Inspects the compiled `.olean` environment of mainline `Feijoa` and `Main`, and of every module of
+Inspects the compiled `.olean` environment of mainline `Feijoa`, `Feijoa.Audit`, and `Main`, and of every module of
 the `FeijoaCost` library under `Feijoa/Cost` (`costModulesOnDisk`), directly through Lean's `Environment` API rather than relying solely on
 source-text scanning:
 
@@ -511,10 +511,14 @@ unsafe def main (args : List String) : IO UInt32 := do
     if loaded != here then
       IO.eprintln s!"error: the Feijoa build on the search path ({loaded}) is not this directory's .lake/build/lib/lean; run feijoa-audit from the repository root, or pass --module"
       return 2
-    mods := #[`Feijoa, `Main] ++ cost
+    mods := #[`Feijoa, `Feijoa.Audit, `Main] ++ cost
   let imports : Array Import := mods.map fun m => { module := m }
   let env ← importModules imports {} (loadExts := true)
   if cfg.prefixes.isEmpty then
+    for m in mods do
+      unless moduleSelected cfg m do
+        IO.eprintln s!"ENV AUDIT FAILED: default root module {m} is excluded by moduleSelected"
+        return 1
     for m in env.header.moduleNames do
       if m == `Feijoa.Experiments || (`Feijoa.Experiments).isPrefixOf m then
         IO.eprintln s!"ENV AUDIT FAILED: compiled mainline graph imports forbidden module {m}"
