@@ -619,23 +619,38 @@ private def segmentIndexAt (c : Nat) : Nat → Nat → List String → Nat
     `)` counts: a `.` after a name may continue that name or end a binder (`PathP (i . A)`), which
     only the parser can tell apart. -/
 def nameSegmentAt (src : String) (pos : LspPos) : Option (List String × Nat × Bool) := do
-  let line ← (splitLines src)[pos.line]?
+  let lines := splitLines src
+  let line ← lines[pos.line]?
   let toks ← (lexV2Chars line.toList).toOption
   let s ← (lineIdentSpans toks).find? (fun s => s.startCol ≤ pos.character && pos.character < s.endCol)
   guard (!s.text.startsWith "?")
   let segs := s.text.splitOn "."
   -- The name's first token is at 1-based column `startCol + 1`.
+  let (all, complete) := lexV2ValidPrefix src.toList
   let afterParenDot : Bool :=
-    match lexV2Chars src.toList with
-    | .ok all =>
-        match all.findIdx? (fun t => t.span.line == pos.line + 1 && t.span.col == s.startCol + 1) with
-        | some k =>
-            let kindAt (i : Nat) : Option V2TokKind := (all[i]?).map (·.kind)
-            match kindAt (k - 1), kindAt (k - 2) with
-            | some (.v1 .dot), some (.v1 .rparen) => 2 ≤ k
-            | _, _ => false
-        | none => false
-    | .error _ => false
+    match all.findIdx? (fun t => t.span.line == pos.line + 1 && t.span.col == s.startCol + 1) with
+    | some k =>
+        let kindAt (i : Nat) : Option V2TokKind := (all[i]?).map (·.kind)
+        match kindAt (k - 1), kindAt (k - 2) with
+        | some (.v1 .dot), some (.v1 .rparen) => 2 ≤ k
+        | _, _ => false
+    | none =>
+        -- When a lex error precedes `pos`, fail toward no answer whenever the name follows `.` on
+        -- its own line (or a trailing `.` at the end of the preceding line), never resolving to a
+        -- same-named declaration (issue #160).
+        if complete then false
+        else
+          match toks.findIdx? (fun t => t.span.col == s.startCol + 1) with
+          | some 0 =>
+              if pos.line > 0 then
+                match lines[pos.line - 1]? with
+                | some prevLine =>
+                    let (prevToks, _) := lexV2ValidPrefix prevLine.toList
+                    prevToks.getLast?.map (·.kind) == some (.v1 .dot)
+                | none => false
+              else false
+          | some kl => (toks[kl - 1]?).map (·.kind) == some (.v1 .dot)
+          | none => false
   return (segs, segmentIndexAt pos.character 0 s.startCol segs, afterParenDot)
 
 def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))

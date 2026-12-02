@@ -2381,6 +2381,23 @@ try:
     # A declaration that does not check: no answer, never the local `val`.
     assert not s.check(str(w / "Broken.fj"))["ok"]
     expect(s, "Broken", 5, ").val", None)
+    # Issue #160: in an editing session where `Test.fj` checked (populating `fallbackDecls` with
+    # `Test.val` and `Test.T`), adding a lex error (`2n`) after or before `(mkP n).val` / `  .val`
+    # keeps `Test.T` resolving while `(mkP n).val` and `  .val` give no answer (never `Test.val`).
+    orig_test = list(files["Test"])
+    assert s.check(str(w / "Test.fj"))["ok"]
+    files["Test"] = orig_test + ["def badLex : Nat := 2n"]
+    (w / "Test.fj").write_text("\n".join(files["Test"]) + "\n")
+    assert not s.check(str(w / "Test.fj"))["ok"]
+    expect(s, "Test", 9, ").val", None)
+    expect(s, "Test", 15, ".val", None)
+    expect(s, "Test", 16, " T", ("Test", "Test.T"))
+    files["Test"] = orig_test[:6] + ["def earlyLex : Nat := 2n"] + orig_test[6:]
+    (w / "Test.fj").write_text("\n".join(files["Test"]) + "\n")
+    assert not s.check(str(w / "Test.fj"))["ok"]
+    expect(s, "Test", 10, ").val", None)
+    expect(s, "Test", 16, ".val", None)
+    expect(s, "Test", 6, "Nat", None)
 finally:
     s.close()
 PY

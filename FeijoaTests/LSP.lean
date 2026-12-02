@@ -757,4 +757,44 @@ private def libSrcChanged : String :=
   let okBadHdrIncomp := !badHdrToks.2
   okFreshHidden && okFreshAlias && okFreshExtra && okPreHidden && okPreAlias && okPreExtra && okBadHdrIncomp
 
+-- 15. Issue #160: `(e).field` is never read as a same-named declaration when the document fails to lex
+#guard
+  let otherUri := "file:///ws/Other160.fj"
+  let otherSrc := "module Other160\nstructure P : U 0 where\n  val : Nat\nend\n"
+  let testUri := "file:///ws/Test160.fj"
+  let testGood :=
+    "module Test160\n" ++
+    "import Other160\n" ++
+    "def val : Nat := zero\n" ++
+    "def mkP (n : Nat) : P := P_mk n\n" ++
+    "def d (n : Nat) : Nat := (mkP n).val\n"
+  let disk : WorkspaceDiskMap := fun mp =>
+    if mp == "Other160" then some (otherUri, otherSrc) else none
+  let st0 := mkInit (initServerState 128)
+  let (st1, _) := handleMessage disk st0 (mkDidOpen testUri 1 testGood)
+  let hovAt (st : ServerState) (ln ch : Nat) : Option String :=
+    let (_, out) := handleMessage disk st
+      (mkReq 97 "textDocument/hover" (.obj [
+        ("textDocument", .obj [("uri", .str testUri)]),
+        ("position", .obj [("line", .int ln), ("character", .int ch)])
+      ]))
+    match out with
+    | [r] => r.getField? "result" >>= (·.getField? "contents") >>= (·.getStr? "value")
+    | _ => none
+  let okChecked := (((hovAt st1 4 34).getD "").splitOn "Other160.P_val").length > 1
+  -- Lex error added on a later line (`2n`): must give `none`, never `Test160.val`
+  let (st2, _) := handleMessage disk st1 (mkDidChange testUri 2 (testGood ++ "def bad : Nat := 2n\n"))
+  let okLexAfter := (hovAt st2 4 34).isNone
+  -- Lex error added on an earlier line (`2n` before `d`): must also give `none`, never `Test160.val`
+  let testLexBefore :=
+    "module Test160\n" ++
+    "import Other160\n" ++
+    "def val : Nat := zero\n" ++
+    "def early : Nat := 2n\n" ++
+    "def mkP (n : Nat) : P := P_mk n\n" ++
+    "def d (n : Nat) : Nat := (mkP n).val\n"
+  let (st3, _) := handleMessage disk st2 (mkDidChange testUri 3 testLexBefore)
+  let okLexBefore := (hovAt st3 5 34).isNone
+  okChecked && okLexAfter && okLexBefore
+
 end Feijoa.LSP.Tests
