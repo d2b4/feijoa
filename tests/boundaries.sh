@@ -2748,4 +2748,120 @@ finally:
     s.close()
 PY
 
+echo "  -> [#142/#158] LSP hover, definition, and completion obey self-module live parse, import visibility, root isolation, and unqualified ambiguity refusal"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import pathlib, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession, path_to_uri
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue142_158"
+(w / "root" / "Q").mkdir(parents=True)
+(w / "stray" / "Q").mkdir(parents=True)
+(w / "proj").mkdir(parents=True)
+(w / "wt1" / "Q").mkdir(parents=True)
+(w / "wt2" / "Q").mkdir(parents=True)
+
+# 1. #142 Bug 1 (`SelfMod.newDef` when `!checkedOk` after prior `lastGood`) & Bug 2 (unimported `Secret.secretVal`)
+self_fj = w / "proj" / "SelfMod.fj"
+self_fj.write_text("module SelfMod\ndef oldDef : Nat := zero\n")
+secret_fj = w / "proj" / "Secret.fj"
+secret_fj.write_text("module Secret\ndef secretVal : Nat := zero\n")
+noimp_fj = w / "proj" / "NoImp.fj"
+noimp_fj.write_text("module NoImp\ndef bad : Nat := Secret.secretVal\n")
+
+# 2. #158 Part 1a: stray open `stray/Q/Dep.fj` vs `root/Q/Dep.fj`
+root_dep = w / "root" / "Q" / "Dep.fj"
+root_dep.write_text("module Q.Dep\ndef val : Nat := zero\n")
+stray_dep = w / "stray" / "Q" / "Dep.fj"
+stray_dep.write_text("module Q.Dep\ndef val : Bool := true\ndef strayOnly : Nat := zero\n")
+client_fj = w / "proj" / "Client.fj"
+client_fj.write_text("module Client\nimport Q.Dep\ndef use : Nat := val\ndef useQ : Nat := Q.Dep.val\n")
+broken_client_fj = w / "proj" / "BrokenClient.fj"
+broken_client_fj.write_text("module BrokenClient\nimport Q.Dep\ndef use : Nat := val\ndef brk : Nat := 2n\n")
+
+# 3. #158 Part 2: ambiguous `M1` + `M2` vs repeated `import M1` + `import M1 as A`
+(w / "root" / "M1.fj").write_text("module M1\ndef dup : Nat := zero\n")
+(w / "root" / "M2.fj").write_text("module M2\ndef dup : Bool := true\n")
+amb_fj = w / "proj" / "Amb.fj"
+amb_fj.write_text("module Amb\nimport M1\nimport M2\ndef bad : Nat := dup\ndef q1 : Nat := M1.dup\ndef q2 : Bool := M2.dup\n")
+dup_imp_fj = w / "proj" / "DupImp.fj"
+dup_imp_fj.write_text("module DupImp\nimport M1\nimport M1 as A\ndef ok : Nat := dup\ndef okA : Nat := A.dup\n")
+
+s = FeijoaLspSession(root_dir=str(w / "root"), fallback_dir=str(w / "proj"), feijoa_bin=feijoa)
+try:
+    # #142 Bug 1: populate `lastGood` for `SelfMod`, then edit to add `newDef` + `?h`
+    assert s.check(str(self_fj))["ok"]
+    self_fj.write_text(
+        "module SelfMod\n"
+        "def oldDef : Nat := zero\n"
+        "def newDef : Nat := zero\n"
+        "def useUnqual : Nat := newDef\n"
+        "def useQual : Nat := SelfMod.newDef\n"
+        "def wip : Nat := ?h\n"
+    )
+    assert not s.check(str(self_fj), force=True)["ok"]
+    hov_q = s.hover(str(self_fj), 5, 31)["markdown"] or ""
+    assert "SelfMod.newDef" in hov_q, hov_q
+    def_q = s.definition(str(self_fj), 5, 31)["location"]
+    assert def_q and pathlib.Path(def_q["file"]).resolve() == self_fj.resolve() and def_q["line"] == 3, def_q
+
+    # #142 Bug 2: keep `Secret.fj` open simultaneously; `NoImp.fj` must get None on `Secret.secretVal`
+    s._send_doc_and_wait_diags(path_to_uri(secret_fj), str(secret_fj.resolve()), secret_fj.read_text(), speculative=False)
+    r_noimp = s.check(str(noimp_fj))
+    assert not r_noimp["ok"] and any(d.get("code") == "UNKNOWN_QUAL_NAME" for d in r_noimp["diagnostics"]), r_noimp
+    assert s.hover(str(noimp_fj), 2, 26)["markdown"] is None
+    assert s.definition(str(noimp_fj), 2, 26)["location"] is None
+
+    # #158 Part 1a: keep `stray/Q/Dep.fj` open simultaneously; `Client.fj` & `BrokenClient.fj` must resolve to `root/Q/Dep.fj`
+    s._send_doc_and_wait_diags(path_to_uri(stray_dep), str(stray_dep.resolve()), stray_dep.read_text(), speculative=False)
+    assert s.check(str(client_fj))["ok"]
+    hov_v = s.hover(str(client_fj), 3, 19)["markdown"] or ""
+    assert "Nat" in hov_v and "Bool" not in hov_v, hov_v
+    def_v = s.definition(str(client_fj), 3, 19)["location"]
+    assert def_v and pathlib.Path(def_v["file"]).resolve() == root_dep.resolve(), def_v
+    comp_v = [it["label"] for it in s.complete(str(client_fj), 3, 19)["items"]]
+    assert "val" in comp_v and "strayOnly" not in comp_v, comp_v
+
+    assert not s.check(str(broken_client_fj))["ok"]
+    def_brk = s.definition(str(broken_client_fj), 3, 19)["location"]
+    assert def_brk and pathlib.Path(def_brk["file"]).resolve() == root_dep.resolve(), def_brk
+    comp_brk = [it["label"] for it in s.complete(str(broken_client_fj), 3, 19)["items"]]
+    assert "val" in comp_brk and "strayOnly" not in comp_brk, comp_brk
+
+    # #158 Part 2: ambiguous unqualified `dup` returns None while `M1.dup`/`M2.dup` and `import M1` + `import M1 as A` resolve
+    r_amb = s.check(str(amb_fj))
+    assert not r_amb["ok"] and any(d.get("code") == "AMBIGUOUS_NAME" for d in r_amb["diagnostics"]), r_amb
+    assert s.hover(str(amb_fj), 4, 19)["markdown"] is None
+    assert s.definition(str(amb_fj), 4, 19)["location"] is None
+    def_m1 = s.definition(str(amb_fj), 5, 21)["location"]
+    def_m2 = s.definition(str(amb_fj), 6, 22)["location"]
+    assert def_m1 and pathlib.Path(def_m1["file"]).resolve() == (w / "root" / "M1.fj").resolve(), def_m1
+    assert def_m2 and pathlib.Path(def_m2["file"]).resolve() == (w / "root" / "M2.fj").resolve(), def_m2
+
+    assert s.check(str(dup_imp_fj))["ok"]
+    def_dup1 = s.definition(str(dup_imp_fj), 4, 18)["location"]
+    def_dupA = s.definition(str(dup_imp_fj), 5, 20)["location"]
+    assert def_dup1 and pathlib.Path(def_dup1["file"]).resolve() == (w / "root" / "M1.fj").resolve(), def_dup1
+    assert def_dupA and pathlib.Path(def_dupA["file"]).resolve() == (w / "root" / "M1.fj").resolve(), def_dupA
+finally:
+    s.close()
+
+# 4. #158 Part 1b: two directories `wt1` and `wt2` with byte-identical `Q/Dep.fj` (`modPrefixCache` hit)
+#    must return `wt2/Q/Dep.fj` (never `wt1/Q/Dep.fj`) when jumping to definition from `wt2/Client.fj`!
+empty_root = w / "empty_root"
+empty_root.mkdir()
+for wt in (w / "wt1", w / "wt2"):
+    (wt / "Q" / "Dep.fj").write_text("module Q.Dep\ndef val : Nat := zero\n")
+    (wt / "Client.fj").write_text("module Client\nimport Q.Dep\ndef use : Nat := val\n")
+
+s_wt = FeijoaLspSession(root_dir=str(empty_root), feijoa_bin=feijoa)
+try:
+    assert s_wt.check(str(w / "wt1" / "Client.fj"))["ok"]
+    assert s_wt.check(str(w / "wt2" / "Client.fj"))["ok"]
+    loc_wt2 = s_wt.definition(str(w / "wt2" / "Client.fj"), 3, 19)["location"]
+    assert loc_wt2 and pathlib.Path(loc_wt2["file"]).resolve() == (w / "wt2" / "Q" / "Dep.fj").resolve(), loc_wt2
+finally:
+    s_wt.close()
+PY
+
 echo "  -> Boundary and parity tests PASSED."

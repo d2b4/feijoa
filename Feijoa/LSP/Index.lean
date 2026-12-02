@@ -523,10 +523,28 @@ def renderGoalMarkdown (g : DisplayGoal) : String :=
   let body := String.intercalate "\n" (dimsLine ++ facesLine ++ localLines ++ targetLine)
   s!"**Goal `{label}` in `{qname}`**\n```feijoa\n{body}\n```"
 
-private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModName :=
-  match impSpecs.find? (fun s => match s.alias? with | some al => modNameEq al m | none => false) with
-  | some s => s.mod
-  | none => m
+/-- Resolve a qualified module prefix `mRaw` against the current module (`localDecls`), direct
+    imports (`impMods` / `impSpecs`), and import aliases (`as Alias`), returning `some m` iff all
+    matching declarations/clauses agree on a single canonical `ModName` (#142, #158). -/
+private def resolveQualMod? (localDecls : List DeclEntry) (impMods : List ModName)
+    (impSpecs : List V2ImportSpec) (mRaw : ModName) : Option ModName :=
+  let cands0 : List ModName :=
+    if localDecls.any (fun e => modNameEq e.mod mRaw) then [mRaw] else []
+  let cands1 : List ModName :=
+    if (impMods.any (modNameEq · mRaw) || impSpecs.any (fun s => modNameEq s.mod mRaw)) &&
+        !cands0.any (modNameEq · mRaw) then
+      cands0 ++ [mRaw]
+    else cands0
+  let cands :=
+    impSpecs.foldl (fun acc s =>
+      match s.alias? with
+      | some al =>
+          if modNameEq al mRaw && !acc.any (modNameEq · s.mod) then acc ++ [s.mod]
+          else acc
+      | none => acc) cands1
+  match cands with
+  | [m] => some m
+  | _ => none
 
 /-- The positions of the `section`, `universe`, `variable` and `include` keywords of `src`: the
     section items, which are not part of any declaration. These keywords appear nowhere else (`end`
@@ -660,25 +678,37 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
   | some qm =>
       match parseModNameString qm with
       | some mRaw =>
-          let m := resolveLspAlias impSpecs mRaw
-          match workspaceDecls.find? (fun p => modNameEq p.1 m) with
-          | some (_, es) => es.find? (fun e => e.name == nm)
-          | none =>
-              localDecls.find? (fun e => modNameEq e.mod m && e.name == nm)
+          match resolveQualMod? localDecls impMods impSpecs mRaw with
+          | some m =>
+              if localDecls.any (fun e => modNameEq e.mod m) then
+                localDecls.find? (fun e => modNameEq e.mod m && e.name == nm)
+              else
+                match workspaceDecls.find? (fun p => modNameEq p.1 m) with
+                | some (_, es) => es.find? (fun e => e.name == nm)
+                | none => none
+          | none => none
       | none => none
   | none =>
       match localDecls.find? (fun e => e.name == nm) with
       | some e => some e
       | none =>
           let nmChars := nm.toList
-          let impEntries := impMods.foldl (fun acc im =>
-            let allowed := impSpecs.isEmpty || allowsImportName impSpecs im nmChars
-            if allowed then
-              match workspaceDecls.find? (fun p => modNameEq p.1 im) with
-              | some (_, es) => acc ++ es
-              | none => acc
-            else acc) []
-          impEntries.find? (fun e => e.name == nm)
+          let matchesByMod : List DeclEntry :=
+            impMods.foldl (fun acc im =>
+              if acc.any (fun prev => modNameEq prev.mod im) then acc
+              else
+                let allowed := impSpecs.isEmpty || allowsImportName impSpecs im nmChars
+                if allowed then
+                  match workspaceDecls.find? (fun p => modNameEq p.1 im) with
+                  | some (_, es) =>
+                      match es.find? (fun e => e.name == nm) with
+                      | some hit => acc ++ [hit]
+                      | none => acc
+                  | none => acc
+                else acc) []
+          match matchesByMod with
+          | [single] => some single
+          | _ => none
 
 /-- The declaration that the name `tok` under 0-based `pos` refers to, read from its line
     (`nameSegmentAt`).
@@ -861,14 +891,16 @@ def computeCompletion (src : String) (localDecls : List DeclEntry)
       { label := e.name
         kind := match e.kind with | .defDecl => 3 | _ => 21
         detail := s!"{modNameToString e.mod}.{e.name} : {e.typeText}" }
-  let impItems := impMods.foldl (fun acc im =>
-    match workspaceDecls.find? (fun p => modNameEq p.1 im) with
-    | some (_, es) =>
-        let visible :=
-          if impSpecs.isEmpty then es
-          else es.filter fun e => allowsImportName impSpecs im e.name.toList
-        acc ++ declItems visible
-    | none => acc) []
+  let (_, impItems) := impMods.foldl (fun (seen, acc) im =>
+    if seen.any (modNameEq · im) then (seen, acc)
+    else
+      match workspaceDecls.find? (fun p => modNameEq p.1 im) with
+      | some (_, es) =>
+          let visible :=
+            if impSpecs.isEmpty then es
+            else es.filter fun e => allowsImportName impSpecs im e.name.toList
+          (im :: seen, acc ++ declItems visible)
+      | none => (im :: seen, acc)) ([], [])
   let base :=
     if isLikelyInByBlock src pos then
       tacticCompletions ++ declItems localDecls ++ impItems
