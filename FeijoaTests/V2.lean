@@ -4723,4 +4723,41 @@ private def tacHygiene156BadSrc : String :=
   | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
   | _ => false
 
+-- 61. Swan `Id` `sym`, `trans`, and `ap` annotate their `.idRec` scrutinee subgoal metavariables (#177),
+--     so `rfl`/`idIn` subgoals synthesize cleanly in the V1 kernel and round-trip through `--emit-v1`.
+private def idTac177Src : String :=
+  "module IdTac177\n\
+   def s (n : Nat) : Nat := succ n\n\
+   theorem tSymRfl : Id Nat zero zero := by { sym; rfl }\n\
+   theorem tTransRfl : Id Nat zero zero := by { trans zero; rfl; rfl }\n\
+   theorem tApRfl : Id Nat (s zero) (s zero) := by { ap s; rfl }\n\
+   theorem tNested (x y : Nat) (p : Id Nat x y) : Id Nat (s y) (s x) :=\n\
+     by { sym; trans (s x); rfl; ap s; sym; sym; exact p }\n\
+   theorem tPoly.{u, v} (A : U u) (B : U v) (f : A -> B) (x : A) : Id B (f x) (f x) :=\n\
+     by { sym; trans (f x); ap f; rfl; rfl }\n"
+
+#guard match checkV2Files (fun k => if k == "IdTac177" then some idTac177Src else none) "IdTac177" 256 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 6 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "IdTac177" then some emitted else none) "IdTac177" 256 with
+          | .ok r1 => r1.decls.length == 6 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- Negative control (#177): false `Id` equality under `sym; rfl` fails on `.rightBoundaryMismatch`, not `.cannotInfer`.
+private def idTac177BadSrc : String :=
+  "module IdTac177Bad\n\
+   theorem bad : Id Nat zero (succ zero) := by { sym; rfl }\n"
+
+#guard match checkV2CharModules
+    (fun mn => if mn == pathToModName "IdTac177Bad" then some idTac177BadSrc.toList else none)
+    (pathToModName "IdTac177Bad") 128 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
+  | _ => false
+
 end Feijoa.V2.Tests

@@ -548,10 +548,11 @@ def runOneTactic
       | .id A a0 a1 =>
           let revTy := .id A a1 a0
           let (st1, g1Meta, g1) := mkChildGoal ctx st g.dctx g.Φ g.lctx revTy
+          let g1Ann : ETm := .binOp .ann g1Meta revTy
           let C := .id (A.tshift 0 2) (.lvar 1) (a1.tshift 0 2)
           let yNm := pickFreshTacTerm 'y' ctx g
           let pNm := pickFreshTacTerm 'p' ctx g [yNm]
-          let pf : ETm := .idRec yNm pNm C A a1 (eReflId a1) g1Meta
+          let pf : ETm := .idRec yNm pNm C A a1 (eReflId a1) g1Ann
           .ok (solveMetaEntry st1 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st g ['s', 'y', 'm'])
   | .trans midExpr =>
@@ -580,10 +581,11 @@ def runOneTactic
           let ty2 := .id A mid a1
           let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx ty1
           let (st3, g2Meta, g2) := mkChildGoal ctx st2 g.dctx g.Φ g.lctx ty2
+          let g2Ann : ETm := .binOp .ann g2Meta ty2
           let C := .id (A.tshift 0 2) (a0.tshift 0 2) (.lvar 1)
           let yNm := pickFreshTacTerm 'y' ctx g
           let pNm := pickFreshTacTerm 'p' ctx g [yNm]
-          let pf : ETm := .idRec yNm pNm C A mid g1Meta g2Meta
+          let pf : ETm := .idRec yNm pNm C A mid g1Meta g2Ann
           .ok (solveMetaEntry st3 g.metaId pf, [g1, g2])
       | _ => .error (tacFail ctx st g ['t', 'r', 'a', 'n', 's'])
   | .ap fnExpr =>
@@ -616,15 +618,19 @@ def runOneTactic
               let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
               let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
               let st6 ← ctx.drain st5
+              let AZ ← ctx.zonk st6 A
+              let BZ ← ctx.zonk st6 B
+              let fZ ← ctx.zonk st6 f'
               let xZ ← ctx.zonk st6 xMeta
               let yZ ← ctx.zonk st6 yMeta
-              let subTy := .id A xZ yZ
+              let subTy := .id AZ xZ yZ
               let (st7, g1Meta, g1) := mkChildGoal ctx st6 g.dctx g.Φ g.lctx subTy
-              let fx := ETm.binOp .app f' xZ
-              let C := .id (B.tshift 0 2) (fx.tshift 0 2) (.binOp .app (f'.tshift 0 2) (.lvar 1))
+              let g1Ann : ETm := .binOp .ann g1Meta subTy
+              let fx := ETm.binOp .app fZ xZ
+              let C := .id (BZ.tshift 0 2) (fx.tshift 0 2) (.binOp .app (fZ.tshift 0 2) (.lvar 1))
               let yNm := pickFreshTacTerm 'y' ctx g
               let pNm := pickFreshTacTerm 'p' ctx g [yNm]
-              let pf : ETm := .idRec yNm pNm C A xZ (eReflId fx) g1Meta
+              let pf : ETm := .idRec yNm pNm C AZ xZ (eReflId fx) g1Ann
               .ok (solveMetaEntry st7 g.metaId pf, [g1])
           | _ => .error (tacFail ctx st1 g ['a', 'p'])
       | _ => .error (tacFail ctx st g ['a', 'p'])

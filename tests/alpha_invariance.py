@@ -413,9 +413,9 @@ TEMPLATES = [
     ("tac-id-combinators-rewrite",
      "",
      "theorem w (X : Nat) (u v : Nat) (p : Id Nat u v) : Id Nat X u -> Id Nat X u :=\n"
-     "  by { intro h1; rewrite p; rewrite <- p; sym; trans u; rfl; ap (fun (z : Nat) => z); sym; exact h1 }\n",
+     "  by { intro h1; rewrite p; rewrite <- p; sym; trans X; ap (fun (z : Nat) => z); sym; exact h1; rfl }\n",
      "theorem w (X : Nat) (u v : Nat) (p : Id Nat u v) : Id Nat X u -> Id Nat zero u :=\n"
-     "  by { intro h1; rewrite p; rewrite <- p; sym; trans u; rfl; ap (fun (z : Nat) => z); sym; exact h1 }\n",
+     "  by { intro h1; rewrite p; rewrite <- p; sym; trans X; ap (fun (z : Nat) => z); sym; exact h1; rfl }\n",
      ["_y", "_p", "_y0", "_p0", "_y4", "_p4", "plainName"]),
 ]
 
