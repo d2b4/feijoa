@@ -2455,7 +2455,8 @@ d2 = json.loads(r2.stderr)
 assert d2["stage"] == "elab" and d2["code"] == "UNKNOWN_NAME" and d2["span"] is not None, d2
 
 # 3. Forged .fjc artifact with matching sourceHash/artifactHash for `theorem bad : Nat := ?h`
-#    MUST be rejected under BOTH --strict-cache (CACHE_TAMPERED) and default --cache-dir (UNSOLVED_HOLE)!
+#    MUST be rejected under BOTH --strict-cache and default --cache-dir. Both report the source's own
+#    named hole (UNSOLVED_HOLE), which depends on no cached object (issue #155).
 hole_file = os.path.join(ws, "ScHole.fj")
 hole_src = "module ScHole\ntheorem bad : Nat := ?h\n"
 open(hole_file, "w").write("module ScHole\ntheorem bad : Nat := zero\n")
@@ -2484,7 +2485,7 @@ json.dump(art, open(fjc_path, "w"), separators=(",", ":"), ensure_ascii=False)
 r4 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--strict-cache", "--json", hole_file], capture_output=True, text=True)
 assert r4.returncode == 1, (r4.returncode, r4.stdout, r4.stderr)
 d4 = json.loads(r4.stderr)
-assert d4["code"] == "CACHE_TAMPERED" and "UNSOLVED_HOLE" in d4["message"], d4
+assert d4["code"] == "UNSOLVED_HOLE" and d4["stage"] == "validate", d4
 
 r5 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
 assert r5.returncode == 1, (r5.returncode, r5.stdout, r5.stderr)
