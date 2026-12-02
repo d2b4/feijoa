@@ -27,8 +27,9 @@ source-text scanning:
      helpers included) must not contain a partial application (`pap`, which allocates a closure).
      It may contain an application of an unknown function (`ap`, a call through a closure) only
      in the declarations pinned in `strictIrAllow`, each with its exact number of `ap` nodes. The
-     IR walk follows calls within the audited modules only: like the closure, it does not enter
-     `Init` or `Std`, nor their specializations.
+     IR walk follows calls within the audited modules only (including call-site specializations of
+     `Init` or `Std` functions compiled into an audited module, such as `List.find?._at_…`);
+     compiled code living in `Init` or `Std` (such as `List.findRev?TR._redArg`) is not entered.
    - **Kernel roots:** the constants in their transitive closure over audited constants that use
      `wellFoundedConsts` must be exactly the pinned `kernelWfAllow`, which may only shrink. As for
      the other checks, the closure is not followed into `Init` or `Std`.
