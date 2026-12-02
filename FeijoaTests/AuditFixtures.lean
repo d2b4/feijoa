@@ -86,6 +86,15 @@ def papHit (n : Nat) : Option (Nat → Nat) :=
 def papApHit (f : Nat → Nat) (n : Nat) : Option (Nat → Nat) :=
   some (Nat.add (f n))
 
+/-- References both `Fin.cases` and `Decidable.decide`, so a pin naming only one of them is
+    wrong. -/
+def twoHit (i : Fin 2) : Nat :=
+  if decide (i.val = 1) then 7 else Fin.cases (motive := fun _ => Nat) 0 (fun _ => 1) i
+
+/-- Calls `twoHit`, so it is clean itself but its closure is not. -/
+def viaTwoHit (i : Fin 2) : Nat :=
+  twoHit i + 1
+
 /-- Calls `finCasesHit`, so it is clean itself but its closure is not. -/
 def viaFinCases (i : Fin 2) : Nat :=
   finCasesHit i + 1
