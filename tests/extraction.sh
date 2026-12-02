@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-lake build feijoa Feijoa.Extract
+lake build feijoa:exe Feijoa.Extract
 feijoa_bin="$PWD/.lake/build/bin/feijoa"
 lean_path=$(lake env sh -c 'printf "%s" "$LEAN_PATH"')
 jobs=$(nproc 2>/dev/null || echo 4)

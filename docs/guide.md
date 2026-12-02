@@ -8,10 +8,10 @@ For formal typing rules, metatheory, and trust boundaries, see the technical spe
 
 ## 1. Building & Core CLI Commands
 
-Build the compiled `feijoa` binary once with the pinned Lean `4.36.0` toolchain:
+Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolchain (`feijoa:exe` builds only the CLI executable, skipping `Feijoa.Model` and `Feijoa.Bridge`):
 
 ```sh
-lake build feijoa
+lake build feijoa:exe
 ```
 
 All commands accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):

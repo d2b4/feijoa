@@ -13,7 +13,7 @@ HOT_ITERS="${HOT_ITERS:-20000000}"
 
 if [[ ! -x .lake/build/bin/feijoa ]]; then
   echo "==> Building compiled feijoa binary..."
-  lake build feijoa >/dev/null
+  lake build feijoa:exe >/dev/null
 fi
 
 toolchain="$(lean --print-prefix)"
