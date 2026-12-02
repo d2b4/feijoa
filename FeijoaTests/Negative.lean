@@ -124,28 +124,28 @@ private def singleFile (m : ModName) (src : String) : ModName → Option (List C
 -- Unexpected character fails lexing.
 example :
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := $") (modN ["Bad"]) 32 with
-     | .error (.unexpectedChar _ '$') => true
+     | .error (.inModule m (.unexpectedChar _ '$')) => m == modN ["Bad"]
      | _ => false) = true := by
   decide
 
 -- Syntax error (missing `:=` before EOF) fails parsing.
 example :
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat zero") (modN ["Bad"]) 32 with
-     | .error (.unexpectedEof _) => true
+     | .error (.inModule m (.unexpectedEof _)) => m == modN ["Bad"]
      | _ => false) = true := by
   decide
 
 -- Syntax error (unexpected token `)` in expression position) fails parsing.
 example :
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := )") (modN ["Bad"]) 32 with
-     | .error (.expectedToken _) => true
+     | .error (.inModule m (.expectedToken _)) => m == modN ["Bad"]
      | _ => false) = true := by
   decide
 
 -- Trailing garbage token after a valid declaration fails parsing.
 example :
     (match checkCharModules (singleFile (modN ["Bad"]) "module Bad\ndef x : Nat := zero\n)") (modN ["Bad"]) 32 with
-     | .error (.expectedToken _) => true
+     | .error (.inModule m (.expectedToken _)) => m == modN ["Bad"]
      | _ => false) = true := by
   decide
 
@@ -163,7 +163,7 @@ example :
 -- A numeral ends at a token boundary: `2n` is a lexical error, not the arguments `2` and `n`.
 #guard (match checkCharModules (singleFile (modN ["Lit"]) "module Lit\ndef x : Nat := 2n")
     (modN ["Lit"]) 32 with
-  | .error (.unexpectedChar _ 'n') => true
+  | .error (.inModule m (.unexpectedChar _ 'n')) => m == modN ["Lit"]
   | _ => false)
 
 -- A false literal equation is rejected by the kernel.
@@ -793,7 +793,7 @@ example :
 set_option maxRecDepth 8192 in
 example :
     (match f3FrontCheck "BadULvl" "module BadULvl\ndef bad : U -> := cBool 0\n" with
-     | .error (.expectedLevel ⟨2, 13⟩) => true
+     | .error (.inModule m (.expectedLevel ⟨2, 13⟩)) => m == modN ["BadULvl"]
      | _ => false) = true := by decide
 
 set_option maxRecDepth 8192 in

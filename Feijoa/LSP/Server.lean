@@ -288,6 +288,19 @@ private def lspDiagOfGoal (g : DisplayGoal) : LspDiagnostic :=
     source := "feijoa/goals"
     message := s!"open goal {label} : {targetStr}" }
 
+/-- A loader error positioned in another module's file is shown on the line of the open document
+    that imports that module, or on line 1 when it is imported indirectly, and its message names the
+    module and the position there (issue #103). -/
+private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
+  match d.moduleName, d.span with
+  | some mod, some sp =>
+      if mod == modNameToString m.name then d
+      else
+        let impSpan := (m.imports.find? (fun p => modNameToString p.2 == mod)).map (·.1)
+        { d with span := some (impSpan.getD ⟨1, 1⟩),
+                 message := s!"in module {mod} at {sp.line}:{sp.col}: {d.message}" }
+  | _, _ => d
+
 private def countLines (s : String) : Nat :=
   (s.splitOn "\n").length
 
@@ -320,7 +333,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
   let prevModName? := prevSnap?.bind (·.modName?)
   match parseV2Chars text.toList with
   | .error ferr =>
-      let diag := lspDiagOfCli (diagnosticOfFrontErr ferr)
+      let diag := lspDiagOfCli (diagnosticOfFrontErr (ferr.withEofSpan (eofSpan text.toList)))
       -- The previous index, without references: they were the older text's (issue #95).
       let fallbackDecls := ((prevSnap?.map (·.decls)).getD []).map (fun e => { e with refs := [] })
       let fallbackImps := (prevSnap?.map (·.impMods)).getD []
@@ -343,7 +356,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
       let effFiles := buildEffectiveFiles disk stOpen curModPath text
       match loadV2ModuleGraph (stOpen.fuel + 64) (filesToCharMap effFiles) parsedMod.name with
       | .error ferr =>
-          let diag := lspDiagOfCli (diagnosticOfFrontErr ferr)
+          let diag := lspDiagOfCli (placeForeignDiag parsedMod (diagnosticOfFrontErr ferr))
           let parsedDecls := buildDeclIndex uri parsedMod none totalLines
           let snap : DocSnapshot :=
             { uri := uri, version? := version?, text := text,
