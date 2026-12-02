@@ -95,7 +95,7 @@ example :
         Feijoa.Frontend.V2.lookupMeta st id = some m → m.sol = some sol → z.occursMeta id = false :=
   Feijoa.Frontend.V2.zonk_ok_zonked
 
--- Issue #100: `.letIn`'s tail keeps the β-redex or returns a term with no solved metavariable.
+-- Issue #100: `.letIn`'s tail keeps the β-redex or returns a term with no solved term metavariable.
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
@@ -112,7 +112,7 @@ example :
           bodyTy expected?).1.occursMeta id = false :=
   Feijoa.Frontend.V2.finishLetIn_body_zonked
 
--- Issue #100: with no expected type, `.letIn`'s returned type has no solved metavariable.
+-- Issue #100: with no expected type, `.letIn`'s returned type has no solved term metavariable.
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
