@@ -609,13 +609,13 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           (go sc).bind fun
             | .leaf .zero => go z
             | .unOp .succ n =>
-                let ih := .natRec x C z k r s n
-                go ((s.tsubst1 0 ih).tsubst1 0 n)
+                let ih : ETm := .natRec x C z k r s n
+                go (s.tsubst2 n ih)
             | .leaf (.natLit 0) => go z
             | .leaf (.natLit (m + 1)) =>
                 let n : ETm := .leaf (.natLit m)
-                let ih := .natRec x C z k r s n
-                go ((s.tsubst1 0 ih).tsubst1 0 n)
+                let ih : ETm := .natRec x C z k r s n
+                go (s.tsubst2 n ih)
             | sc' => .ok (.natRec x C z k r s sc')
       | .sumRec x C a u0 b v sc =>
           (go sc).bind fun
@@ -626,8 +626,8 @@ def eWhnf (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (impMods :
           (go sc).bind fun
             | .leaf .nil => go z
             | .binOp .cons hd tl =>
-                let ih := .listRec x C z h t' r col tl
-                go (((col.tsubst1 0 ih).tsubst1 0 tl).tsubst1 0 hd)
+                let ih : ETm := .listRec x C z h t' r col tl
+                go (((col.tsubst1 0 (ih.tshift 0 2)).tsubst1 0 (tl.tshift 0 1)).tsubst1 0 hd)
             | sc' => .ok (.listRec x C z h t' r col sc')
       | .s1Rec x C b i l sc =>
           (go sc).bind fun
@@ -901,7 +901,7 @@ def inferETmType? (fuel : Nat) (globals : List GlobalInfo) (curMod : ModName) (i
           .ok (some (C.tsubst1 0 sc))
       | .idRec _ _ C _ _ _ e => do
           match ← goWhnf lctx e with
-          | some (.id _ _ a1) => .ok (some ((C.tsubst1 0 e).tsubst1 0 a1))
+          | some (.id _ _ a1) => .ok (some (C.tsubst2 a1 e))
           | _ => .ok none
       | .coe _ A _ r' _ | .com _ A _ r' _ _ _ _ => .ok (some (A.dsubst1 0 r'))
       | .coeSusp _ A _ r' _ => .ok (some (.unOp .susp (A.dsubst1 0 r')))
