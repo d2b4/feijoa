@@ -277,6 +277,8 @@ private def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : Li
 
 private def isHoleOrOpenGoalErr : V2FrontErr → Bool
   | .elabErr (.unsolvedHole _ _ _ _) => true
+  -- A named hole that later tactics close (issue #155): later declarations' goals still show.
+  | .certErr (.valErr (.namedHole _ _ _)) => true
   | .elabErr (.unsolvedMeta _ _ _ _) => true
   | .elabErr (.tacticFailed _ _ _ tac _) => nameToString tac == "by"
   | _ => false

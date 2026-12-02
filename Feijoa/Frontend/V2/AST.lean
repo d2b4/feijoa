@@ -482,13 +482,13 @@ mutual
     | .intro _ | .introDim _ | .rfl | .sym | .splitGoal | .cases _ | .induction _ => false
     | .exact e | .refine e | .apply e | .trans e | .ap e | .rewrite _ e => e.hasNamedHole
 
-  /-- Check whether a tactic list contains an unclosed named hole `?h`:
-      non-`refine` tactics forbid `?h` unconditionally; a trailing `refine ... ?h`
-      with no subsequent tactic to discharge its subgoal is also rejected. -/
+  /-- Check whether a tactic list contains a named hole `?h` in any tactic, `refine` included.
+      Batch `feijoa check` accepts no `?h` (`docs/design/language.md`); `refine` turns unsolved
+      `_` wildcards into subgoals. Before issue #155, a non-final `refine e` was skipped, so a
+      `?h` there escaped this check: closed by later tactics, solved by unification, or, under a
+      cached `V1` hint, never closed at all. -/
   def V2Tactics.hasNamedHole : List V2Tactic → Bool
     | [] => false
-    | [.refine e] => e.hasNamedHole
-    | .refine _ :: rest => V2Tactics.hasNamedHole rest
     | t :: ts => t.hasNamedHole || V2Tactics.hasNamedHole ts
 
   /-- Check whether any `match` branch body contains a named hole `?h`. -/

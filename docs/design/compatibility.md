@@ -87,7 +87,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 
 `feijoa check --trust-cache` requires `--cache-dir` and cannot be combined with `--emit-v1` or `--emit-v1-dir` (exit `2`, `USAGE_ERROR`); `feijoa extract` does not accept it.
 
-### 4.3 `feijoa check --goals --json` (exit `1` when goals remain, exit `0` with §4.2 when none remain)
+### 4.3 `feijoa check --goals --json` (exit `1` when goals remain, exit `0` with §4.2 when none remain and the file checks)
 
 ```json
 {

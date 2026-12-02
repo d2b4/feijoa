@@ -202,7 +202,7 @@ Inside any `theorem` or `opaque` body, `by { t1; t2; ... }` runs a semicolon-sep
 | `intro x y ...` | Introduces one or more term binders (`Pi` / `->`) |
 | `intro <i>` | Introduces a path dimension binder (`PathP` / `Path` / `=`) |
 | `exact e` | Closes the current goal with term `e` |
-| `refine e` | Closes the goal with `e`, turning named holes `?sub` in `e` into new subgoals |
+| `refine e` | Closes the goal with `e`, turning the wildcards `_` that `e` leaves unsolved into new subgoals. `feijoa check` rejects a named hole `?h` here as anywhere else (`UNSOLVED_HOLE`); named holes mark open goals for `--goals` and the LSP |
 | `apply f` | Applies `f` to fresh metavariables/subgoals matching the current target |
 | `rfl` | Closes a reflexive `PathP`/`Path`/`=` goal with `<i> a` or a reflexive `Id` goal with `idIn [0 = 0] (<i> a)` |
 | `sym` | Flips an equality goal `a = b` (or `Id A a b`) to `b = a` (or `Id A b a`) |

@@ -14,7 +14,7 @@ Covers `M5.1` (`Feijoa.Frontend.V2` AST, Lexer, Parser, Validate, PrettyV1, Lowe
    - Planted statement tampering rejected by verified `checkV2ModMatches` (`V2ValErr.stmtMismatch`).
    - Planted transparent-`def` body tampering rejected by `checkV2ModMatches` (`V2ValErr.bodyMismatch`).
    - `by { ... }` in transparent `def` rejected by BOTH elaborator AND validator (`tacticInTransparentDef`).
-   - Named hole `?h` rejected by BOTH elaborator (`V2ElabErr.unsolvedHole`) AND validator (`bodyMismatch` / `stmtMismatch`).
+   - Named hole `?h` rejected by BOTH elaborator (`V2ElabErr.unsolvedHole`) AND validator (`namedHole` / `stmtMismatch`).
    - Strict `V1` parser (`parseChars`) rejects `V2`-only syntax (`->`, telescopes, `match`, `by`).
 -/
 
@@ -213,7 +213,7 @@ private def v1HoleBypassMod : SModule :=
 
 example :
     checkV2ModMatches 64 [] v2HoleMod v1HoleBypassMod =
-      .error (.bodyMismatch (mkMod "BadHole") (mkName "h") ⟨2, 1⟩) := rfl
+      .error (.namedHole (mkMod "BadHole") (mkName "h") ⟨2, 1⟩) := rfl
 
 /-! ## `M5.2` Tests: Implicits, `@f`, `El`/Code/`lift^k`, Dual `let`, Optional Motives & Scoped Metas -/
 
@@ -465,7 +465,7 @@ private def v2M54Src : String :=
      split; exact n; rfl\n\
    }\n\
    theorem refineTactic (x y : Nat) (p : x = y) : y = x := by {\n\
-     refine symTactic _ _ ?sub; exact p\n\
+     refine symTactic _ _ _; exact p\n\
    }\n\
    theorem applyTactic (x y : Nat) (p : x = y) : y = x := by {\n\
      apply symTactic; exact p\n\
@@ -1731,33 +1731,85 @@ private def holeOpaqueValidV1Hint : SModule := mustParseV1
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)
     (pathToModName "HoleBypass") 128 with
-  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
   | _ => false
 
 #guard match checkV2CharModulesWithHints
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)
     (pathToModName "HoleBypass") 128 with
-  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
   | _ => false
 
 #guard match checkV2CharModulesWithHintsStrict
     (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueByV2Src.toList else none)
     (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueValidV1Hint else none)
     (pathToModName "HoleBypassOp") 128 with
-  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
   | _ => false
 
 #guard match checkV2CharModulesWithHints
     (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueByV2Src.toList else none)
     (fun mn => if mn == pathToModName "HoleBypassOp" then some holeOpaqueValidV1Hint else none)
     (pathToModName "HoleBypassOp") 128 with
-  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
   | _ => false
 
 -- ============================================================================
 -- `M9.2` Tests: Wildcard `fun _ =>`, `ELvl` Inference on Eliminator/PathP, & Swan `Id` `rewrite`
 -- ============================================================================
+
+
+-- 42c'. Issue #155: a `?h` inside a non-final `refine` is a named hole too. Before, the check skipped
+--       a non-final `refine e`: unfinished proofs passed under a kernel-valid hint, and batch
+--       checking accepted a `?h` that unification solved or a nested `exact ?h` under `refine`.
+private def holeRefineV2Src : String :=
+  "module HoleRefine\n\
+   theorem wip1 : Sigma (a : Unit) * Unit := by { refine (?done, ?todo); exact tt }\n\
+   theorem wip2 : Unit -> Unit := by { refine ?todo; intro x }\n"
+
+private def holeRefineValidV1Hint : SModule := mustParseV1
+  "module HoleRefine\n\
+   theorem wip1 : Sigma (a : Unit) * Unit := (tt, tt)\n\
+   theorem wip2 : Pi (_ : Unit) -> Unit := fun (x : Unit) => x\n"
+
+#guard v1ChecksOk holeRefineValidV1Hint
+
+#guard match checkV2CharModulesWithHintsStrict
+    (fun mn => if mn == pathToModName "HoleRefine" then some holeRefineV2Src.toList else none)
+    (fun mn => if mn == pathToModName "HoleRefine" then some holeRefineValidV1Hint else none)
+    (pathToModName "HoleRefine") 128 with
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
+  | _ => false
+
+#guard match checkV2CharModulesWithHints
+    (fun mn => if mn == pathToModName "HoleRefine" then some holeRefineV2Src.toList else none)
+    (fun mn => if mn == pathToModName "HoleRefine" then some holeRefineValidV1Hint else none)
+    (pathToModName "HoleRefine") 128 with
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
+  | _ => false
+
+/-- Batch checking (no hints) of a one-module source: rejected by the validator's `namedHole`. -/
+private def batchNamedHole (name src : String) : Bool :=
+  match checkV2CharModules (fun mn => if mn == pathToModName name then some src.toList else none)
+      (pathToModName name) 128 with
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
+  | _ => false
+
+-- `?h` solved by unification inside a non-final `refine`.
+#guard batchNamedHole "HoleUnify"
+  "module HoleUnify\n\
+   def idU (A : U 0) (x : El A) : El A := x\n\
+   theorem t : Sigma (u : Unit) * Nat := by { refine (_, idU ?h zero); exact tt }\n"
+-- `exact ?h` in a `by` block nested in a non-final `refine`.
+#guard batchNamedHole "HoleNestedExact"
+  "module HoleNestedExact\n\
+   theorem t : Sigma (u : Unit) * Unit := by { refine (by { exact ?h }, tt); exact tt }\n"
+-- A named subgoal `?sub` that a later tactic closes: batch checking accepts `_` there, not `?sub`.
+#guard batchNamedHole "RefineSub"
+  "module RefineSub\n\
+   theorem symT (x y : Nat) (p : x = y) : y = x := by { sym; exact p }\n\
+   theorem r (x y : Nat) (p : x = y) : y = x := by { refine symT _ _ ?sub; exact p }\n"
 
 -- 42d. `--trust-cache` (issue #57, step 2): a trusted module skips the validator and the kernel.
 --      With genuine hints the trusted checker reports exactly what the verified checker does
@@ -1798,7 +1850,7 @@ private def m72StrictReport? : Option CheckV2Report :=
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmV2Src.toList else none)
     (fun mn => if mn == pathToModName "HoleBypass" then some holeThmValidV1Hint else none)
     (fun _ => false) (pathToModName "HoleBypass") 128 with
-  | .error (.certErr (.valErr (.bodyMismatch _ _ _))) => true
+  | .error (.certErr (.valErr (.namedHole _ _ _))) => true
   | _ => false
 
 -- Which modules are trusted: hits whose imports are all trusted, and none for a checker that
