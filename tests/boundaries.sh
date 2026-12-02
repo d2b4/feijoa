@@ -2164,6 +2164,70 @@ finally:
     s.close()
 PY
 
+echo "  -> [#119] Projection hover on (e).field and on every segment of x.a.b"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #119 postfix projection hover"
+import pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue119"
+(w / "Lib").mkdir(parents=True)
+(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  val : Nat\nend\n"
+                            "structure S : U 0 extends P where\n  extra : Nat\nend\n"
+                            "def pz : P := P_mk zero\n")
+(w / "Lib" / "Base.fj").write_text("module Lib.Base\ndef b : Nat := zero\n")
+files = {
+    "Test": ["module Test", "import Other", "import Lib.Base",
+             "def val : Nat := zero",
+             "def mkP (n : Nat) : P := P_mk n",
+             "def parenNoShadow (n : Nat) : Nat := (S_mk (P_mk n) n).extra",   # 6
+             "def parenShadow (n : Nat) : Nat := (mkP n).val",                 # 7
+             "def chainTest (s : S) : Nat := s.toP.val",                       # 8
+             "def qualChain : Nat := Other.pz.val",                            # 9
+             "def dotted : Nat := Lib.Base.b"],                                # 10
+    "Broken": ["module Broken", "import Other",
+               "def val : Nat := zero",
+               "def mkP (n : Nat) : P := P_mk n",
+               "def bad (n : Nat) : Bool := (mkP n).val"],                     # 5
+}
+for name, lines in files.items():
+    (w / f"{name}.fj").write_text("\n".join(lines) + "\n")
+r = subprocess.run([feijoa, "check", "--root", str(w), str(w / "Test.fj")], capture_output=True, text=True)
+assert r.returncode == 0, (r.stdout, r.stderr)
+
+def ask(s, name, line, needle):
+    """Hover and definition at the last character of `needle` on `line` of file `name`."""
+    f, c = str(w / f"{name}.fj"), files[name][line - 1].index(needle) + len(needle)
+    return s.hover(f, line, c)["markdown"], s.definition(f, line, c)["location"]
+
+def expect(s, name, line, needle, want):
+    h, d = ask(s, name, line, needle)
+    if want is None:
+        assert h is None and d is None, (name, line, needle, "expected no answer", h, d)
+    else:
+        mod, decl = want
+        assert h and f"{decl} :" in h and d and d["file"].endswith(mod + ".fj"), (name, line, needle, want, h, d)
+
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
+try:
+    assert s.check(str(w / "Test.fj"))["ok"]
+    # `(e).field`: a projection, never a declaration that shares the field's name.
+    expect(s, "Test", 6, ").extra", ("Other", "Other.S_extra"))
+    expect(s, "Test", 7, ").val", ("Other", "Other.P_val"))
+    # Every segment of a chain is a projection, not only the last.
+    expect(s, "Test", 8, "s.toP", ("Other", "Other.S_toP"))
+    expect(s, "Test", 8, "toP.val", ("Other", "Other.P_val"))
+    # A qualified name followed by a projection, and a dotted module name.
+    expect(s, "Test", 9, "Other.pz", ("Other", "Other.pz"))
+    expect(s, "Test", 9, "pz.val", ("Other", "Other.P_val"))
+    expect(s, "Test", 10, "Lib.Base", ("Base", "Lib.Base.b"))
+    # A declaration that does not check: no answer, never the local `val`.
+    assert not s.check(str(w / "Broken.fj"))["ok"]
+    expect(s, "Broken", 5, ").val", None)
+finally:
+    s.close()
+PY
+
 echo "  -> [#105] LSP error paths honor the document's import filters and aliases"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #105 LSP error-path import specs"
 import pathlib, sys
