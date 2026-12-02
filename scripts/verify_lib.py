@@ -89,19 +89,28 @@ def code_of(src: str) -> str:
     return re.sub(r"--[^\n]*", "", src)
 
 
+# Keywords that can follow an import clause: another `import`, or the first token of a top-level
+# item. After `import qualified` they make `qualified` the imported module's name.
+HEADER_FOLLOW_KEYWORDS = (
+    r"(?:import|module|def|opaque|theorem|axiom|structure|section|universe|variable|include|end)"
+)
+
+
 def parse_header(src: str) -> Tuple[Optional[str], List[str]]:
     """Return `(module_name, imports)` as the parser reads a header: `module Name`,
     then any number of `import` clauses, with whitespace (including newlines) and
     `--` comments allowed between any two tokens. A clause is
-    `import [qualified] Name [as Alias] [(a, b) | hiding (a, b)]`, as `parseV2ImportSpecs`
-    reads it (Phase 11.4); only `Name` is returned (issue #159)."""
+    `import [qualified] Name [as Alias] [(a, b) | hiding (a, b)]` (Phase 11.4); only `Name` is
+    returned (issue #159). As in `parseV2ImportSpecs`, `qualified` is the qualifier only when a
+    name follows it: before a keyword it is the module's name. The parser rejects a list after
+    `qualified`, which this also reads, so such a file fails the gate elsewhere."""
     code = code_of(src)
     m = re.match(r"\s*module\s+" + MODNAME_RE, code)
     name = re.sub(r"\s+", "", m.group(1)) if m else None
     pos = m.end() if m else 0
     imps: List[str] = []
     imp_re = re.compile(
-        r"\s*import\s+(?:qualified\s+(?=[A-Za-z0-9_]))?" + MODNAME_RE
+        r"\s*import\s+(?:qualified\s+(?!" + HEADER_FOLLOW_KEYWORDS + r"\b)(?=[A-Za-z0-9_]))?" + MODNAME_RE
         + r"(?:\s+as\s+[A-Za-z0-9_]+(?:\s*\.\s*[A-Za-z0-9_]+)*)?"
         + r"(?:\s*\([^)]*\)|\s+hiding\s*\([^)]*\))?")
     while (mi := imp_re.match(code, pos)):
@@ -1015,9 +1024,21 @@ def self_test(feijoa_bin: pathlib.Path) -> int:
         not_launched("Pilot/Own.fj", "an import of a deferred module on the module line")
         not_launched("/Lib.fj", "a module that imports a deferred one through a same-line import")
 
-        # Phase 11.4 import clauses (issue #159): a selective list, a `hiding` list or `qualified ... as`
-        # must not end the header, or the deferred import after them is missed.
+        # Phase 11.4 import clauses (issue #159): a selective list, a `hiding` list, an alias or
+        # `qualified ... as` must not end the header, or the deferred import after them is missed.
+        for src, want in [
+            ("module A\nimport B (y)\nimport C\n", ["B", "C"]),
+            ("module A\nimport B hiding (y)\nimport C\n", ["B", "C"]),
+            ("module A\nimport B as X\nimport C\n", ["B", "C"]),
+            ("module A\nimport qualified B as QB\nimport C\n", ["B", "C"]),
+            ("module A\nimport qualified\nimport C\n", ["qualified", "C"]),
+            ("module A\nimport qualified\ndef d : Nat := zero\n", ["qualified"]),
+            ("module A\nimport qualified.X\nimport C\n", ["qualified.X", "C"]),
+        ]:
+            got = parse_header(src)
+            assert got == ("A", want), f"verify-lib self-test: parse_header({src!r}) = {got}, expected {want}"
         for desc, imports in [
+            ("after an aliased import", "import Pilot.Double as D\nimport Pilot.Slow"),
             ("after a selective import list", "import Pilot.Double (double)\nimport Pilot.Slow"),
             ("after a hiding list", "import Pilot.Double hiding (doubleOne)\nimport Pilot.Slow"),
             ("as a qualified import with an alias", "import Pilot.Double\nimport qualified Pilot.Slow as S"),
