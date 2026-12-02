@@ -24,7 +24,6 @@ structure V2StructField where
   span : Span
   name : Name
   ty : V2Expr
-  deriving Repr
 
 /-- One `extends` parent `[fieldName :] Parent args...` on a `structure` declaration. -/
 structure V2StructParent where
@@ -33,7 +32,6 @@ structure V2StructParent where
   parentMod? : Option ModName := none
   parentName : Name
   ty : V2Expr
-  deriving Repr
 
 /-- Parsed `structure` declaration prior to deterministic expansion into `V2Decl`s. -/
 structure V2StructDecl where
@@ -44,7 +42,6 @@ structure V2StructDecl where
   retTy : V2Expr
   parents : List V2StructParent := []
   fields : List V2StructField
-  deriving Repr
 
 /-- Canonical constructor declaration name `S_mk`. -/
 def structMkName (sName : Name) : Name :=

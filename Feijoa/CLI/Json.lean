@@ -53,7 +53,6 @@ inductive JsonVal where
   | str (s : String)
   | arr (items : List JsonVal)
   | obj (fields : List (String × JsonVal))
-  deriving Repr
 
 /-! ## 1. Rendering & Accessors -/
 

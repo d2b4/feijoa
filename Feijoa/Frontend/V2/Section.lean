@@ -195,7 +195,6 @@ structure SectionCtx where
   univs : List Name := []
   vars : List V2Param := []
   includes : List Name := []
-  deriving Repr
 
 private def selectSectionVarsRev (isDirect : Name → Bool) :
     List V2Param → List V2Param → List V2Param

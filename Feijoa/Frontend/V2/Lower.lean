@@ -84,7 +84,6 @@ structure CheckV2Report where
   v2Modules : List V2Module
   metaEnv : V2MetaEnv
   v1Report : CheckCharReport
-  deriving Repr
 
 /-- Top-level pure character-stream `V2` certifying checker (`[propext, Quot.sound]`):
     loads acyclic `V2` module graph → runs untrusted `V2 → V1` elaboration → verifies

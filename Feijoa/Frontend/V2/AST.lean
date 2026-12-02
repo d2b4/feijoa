@@ -80,7 +80,6 @@ mutual
     | cases (x : Name)
     | induction (x : Name)
     | rewrite (rev : Bool) (p : V2Expr)
-    deriving Repr
 
   /-- Factored `V2` surface expression (`~33` constructors vs. `66` unfactored). -/
   inductive V2Expr where
@@ -150,7 +149,6 @@ mutual
     | matchExpr (scrut : V2Expr) (motive? : Option (Name × V2Expr)) (branches : List (V2Pat × V2Expr))
     | byTactics (tacs : List V2Tactic)
     | hole (name? : Option Name) -- `none` = `_` wildcard; `some h` = `?h` (rejected in batch check)
-    deriving Repr
 end
 
 /-- Metadata for one `extends` parent of a `structure` declaration (`M10.3`). -/
@@ -172,7 +170,6 @@ structure V2Param where
   mode : BinderMode
   name : Name
   ty : V2Expr
-  deriving Repr
 
 /-- Top-level `V2` declaration. -/
 structure V2Decl where
@@ -184,7 +181,6 @@ structure V2Decl where
   retTy : V2Expr
   body : Option V2Expr
   structMeta? : Option V2StructMeta := none
-  deriving Repr
 
 /-- Unqualified-name visibility filter on a `V2` `import` clause (`Phase 11.4`). -/
 inductive V2ImportFilter where
@@ -223,7 +219,6 @@ structure V2Module where
   imports : List (Span × ModName)
   importSpecs : List V2ImportSpec := []
   decls : List V2Decl
-  deriving Repr
 
 /-- Effective import specs for a `V2Module`: uses `importSpecs` when populated by the parser,
     falling back to open `.all` imports derived from `imports` for legacy/test literals. -/
@@ -670,6 +665,336 @@ def scofAlphaEq (ren : List (Name × Name)) : SCof → SCof → Bool
   | .or a b, .or a' b' => scofAlphaEq ren a a' && scofAlphaEq ren b b'
   | .and a b, .and a' b' => scofAlphaEq ren a a' && scofAlphaEq ren b b'
   | .all i a, .all i' a' => scofAlphaEq ((i, i') :: ren) a a'
+  | _, _ => false
+
+/-! ### Total Structural Equality & Span-Insensitive Comparison (Issue #137) -/
+
+-- Curried 1-level outer-dispatch structural equality on `V2Tactic` and `V2Expr`
+-- (compiles via structural `brecOn` with zero `partial` and zero `WellFounded.fix`).
+mutual
+  def V2Tactic.beq : V2Tactic → V2Tactic → Bool
+    | .intro xs1 => fun | .intro xs2 => xs1 == xs2 | _ => false
+    | .introDim i1 => fun | .introDim i2 => nameEq i1 i2 | _ => false
+    | .exact e1 => fun | .exact e2 => V2Expr.beq e1 e2 | _ => false
+    | .refine e1 => fun | .refine e2 => V2Expr.beq e1 e2 | _ => false
+    | .apply e1 => fun | .apply e2 => V2Expr.beq e1 e2 | _ => false
+    | .rfl => fun | .rfl => true | _ => false
+    | .sym => fun | .sym => true | _ => false
+    | .trans m1 => fun | .trans m2 => V2Expr.beq m1 m2 | _ => false
+    | .ap f1 => fun | .ap f2 => V2Expr.beq f1 f2 | _ => false
+    | .splitGoal => fun | .splitGoal => true | _ => false
+    | .cases x1 => fun | .cases x2 => nameEq x1 x2 | _ => false
+    | .induction x1 => fun | .induction x2 => nameEq x1 x2 | _ => false
+    | .rewrite r1 p1 => fun | .rewrite r2 p2 => r1 == r2 && V2Expr.beq p1 p2 | _ => false
+
+  def V2Tactics.beq : List V2Tactic → List V2Tactic → Bool
+    | [] => fun | [] => true | _ => false
+    | t1 :: ts1 => fun | t2 :: ts2 => V2Tactic.beq t1 t2 && V2Tactics.beq ts1 ts2 | _ => false
+
+  def V2Branches.beq : List (V2Pat × V2Expr) → List (V2Pat × V2Expr) → Bool
+    | [] => fun | [] => true | _ => false
+    | (p1, b1) :: br1 => fun
+        | (p2, b2) :: br2 => p1 == p2 && V2Expr.beq b1 b2 && V2Branches.beq br1 br2
+        | _ => false
+
+  def V2Expr.beq : V2Expr → V2Expr → Bool
+    | .leaf k1 => fun | .leaf k2 => k1 == k2 | _ => false
+    | .unOp op1 a1 => fun | .unOp op2 a2 => op1 == op2 && V2Expr.beq a1 a2 | _ => false
+    | .binOp op1 a1 b1 => fun
+        | .binOp op2 a2 b2 => op1 == op2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2
+        | _ => false
+    | .var x1 l1 => fun | .var x2 l2 => nameEq x1 x2 && l1 == l2 | _ => false
+    | .qvar m1 x1 l1 => fun
+        | .qvar m2 x2 l2 => modNameEq m1 m2 && nameEq x1 x2 && l1 == l2
+        | _ => false
+    | .noImpVar x1 l1 => fun | .noImpVar x2 l2 => nameEq x1 x2 && l1 == l2 | _ => false
+    | .noImpQVar m1 x1 l1 => fun
+        | .noImpQVar m2 x2 l2 => modNameEq m1 m2 && nameEq x1 x2 && l1 == l2
+        | _ => false
+    | .pi m1 x1 a1 b1 => fun
+        | .pi m2 x2 a2 b2 => m1 == m2 && nameEq x1 x2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2
+        | _ => false
+    | .sigma x1 a1 b1 => fun
+        | .sigma x2 a2 b2 => nameEq x1 x2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2
+        | _ => false
+    | .pathP i1 a1 b1 c1 => fun
+        | .pathP i2 a2 b2 c2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2
+        | _ => false
+    | .cPi x1 a1 b1 => fun
+        | .cPi x2 a2 b2 => nameEq x1 x2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2
+        | _ => false
+    | .cSigma x1 a1 b1 => fun
+        | .cSigma x2 a2 b2 => nameEq x1 x2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2
+        | _ => false
+    | .cPathP i1 a1 b1 c1 => fun
+        | .cPathP i2 a2 b2 c2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2
+        | _ => false
+    | .id a1 b1 c1 => fun
+        | .id a2 b2 c2 => V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2
+        | _ => false
+    | .cId a1 b1 c1 => fun
+        | .cId a2 b2 c2 => V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2
+        | _ => false
+    | .quot a1 x1 y1 r1 => fun
+        | .quot a2 x2 y2 r2 =>
+            V2Expr.beq a1 a2 && nameEq x1 x2 && nameEq y1 y2 && V2Expr.beq r1 r2
+        | _ => false
+    | .cQuot a1 x1 y1 r1 => fun
+        | .cQuot a2 x2 y2 r2 =>
+            V2Expr.beq a1 a2 && nameEq x1 x2 && nameEq y1 y2 && V2Expr.beq r1 r2
+        | _ => false
+    | .quotEq a1 b1 c1 r1 => fun
+        | .quotEq a2 b2 c2 r2 =>
+            V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2 && r1 == r2
+        | _ => false
+    | .quotTrunc a1 b1 c1 d1 r1 s1 => fun
+        | .quotTrunc a2 b2 c2 d2 r2 s2 =>
+            V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2 &&
+            V2Expr.beq d1 d2 && r1 == r2 && s1 == s2
+        | _ => false
+    | .pushout a1 b1 c1 f1 g1 => fun
+        | .pushout a2 b2 c2 f2 g2 =>
+            V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2 &&
+            V2Expr.beq f1 f2 && V2Expr.beq g1 g2
+        | _ => false
+    | .cPushout a1 b1 c1 f1 g1 => fun
+        | .cPushout a2 b2 c2 f2 g2 =>
+            V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2 &&
+            V2Expr.beq f1 f2 && V2Expr.beq g1 g2
+        | _ => false
+    | .glueP f1 g1 c1 r1 => fun
+        | .glueP f2 g2 c2 r2 =>
+            (match f1, f2 with | none, none => true | some x, some y => V2Expr.beq x y | _, _ => false) &&
+            (match g1, g2 with | none, none => true | some x, some y => V2Expr.beq x y | _, _ => false) &&
+            V2Expr.beq c1 c2 && r1 == r2
+        | _ => false
+    | .arrow a1 b1 => fun | .arrow a2 b2 => V2Expr.beq a1 a2 && V2Expr.beq b1 b2 | _ => false
+    | .prod a1 b1 => fun | .prod a2 b2 => V2Expr.beq a1 a2 && V2Expr.beq b1 b2 | _ => false
+    | .path a1 b1 c1 => fun
+        | .path a2 b2 c2 => V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2
+        | _ => false
+    | .eqPath a1 b1 => fun | .eqPath a2 b2 => V2Expr.beq a1 a2 && V2Expr.beq b1 b2 | _ => false
+    | .lam x1 a1 b1 => fun
+        | .lam x2 a2 b2 =>
+            nameEq x1 x2 &&
+            (match a1, a2 with | none, none => true | some x, some y => V2Expr.beq x y | _, _ => false) &&
+            V2Expr.beq b1 b2
+        | _ => false
+    | .app f1 u1 => fun | .app f2 u2 => V2Expr.beq f1 f2 && V2Expr.beq u1 u2 | _ => false
+    | .plam i1 b1 => fun | .plam i2 b2 => nameEq i1 i2 && V2Expr.beq b1 b2 | _ => false
+    | .split φ1 t1 ψ1 u1 => fun
+        | .split φ2 t2 ψ2 u2 => φ1 == φ2 && V2Expr.beq t1 t2 && ψ1 == ψ2 && V2Expr.beq u1 u2
+        | _ => false
+    | .glue φ1 t1 e1 b1 => fun
+        | .glue φ2 t2 e2' b2 =>
+            φ1 == φ2 && V2Expr.beq t1 t2 && V2Expr.beq e1 e2' && V2Expr.beq b1 b2
+        | _ => false
+    | .cGlue φ1 t1 e1 b1 => fun
+        | .cGlue φ2 t2 e2' b2 =>
+            φ1 == φ2 && V2Expr.beq t1 t2 && V2Expr.beq e1 e2' && V2Expr.beq b1 b2
+        | _ => false
+    | .glueTm φ1 t1 e1 u1 b1 a1 => fun
+        | .glueTm φ2 t2 e2' u2 b2 a2 =>
+            φ1 == φ2 && V2Expr.beq t1 t2 && V2Expr.beq e1 e2' &&
+            V2Expr.beq u1 u2 && V2Expr.beq b1 b2 && V2Expr.beq a1 a2
+        | _ => false
+    | .unglue φ1 e1 b1 g1 => fun
+        | .unglue φ2 e2' b2 g2 =>
+            φ1 == φ2 && V2Expr.beq e1 e2' && V2Expr.beq b1 b2 && V2Expr.beq g1 g2
+        | _ => false
+    | .com i1 a1 r1 r1' φ1 j1 t1 b1 => fun
+        | .com i2 a2 r2 r2' φ2 j2 t2 b2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && r1 == r2 && r1' == r2' &&
+            φ1 == φ2 && nameEq j1 j2 && V2Expr.beq t1 t2 && V2Expr.beq b1 b2
+        | _ => false
+    | .fhcom a1 r1 r1' φ1 j1 t1 b1 => fun
+        | .fhcom a2 r2 r2' φ2 j2 t2 b2 =>
+            V2Expr.beq a1 a2 && r1 == r2 && r1' == r2' && φ1 == φ2 &&
+            nameEq j1 j2 && V2Expr.beq t1 t2 && V2Expr.beq b1 b2
+        | _ => false
+    | .coe i1 a1 r1 r1' b1 => fun
+        | .coe i2 a2 r2 r2' b2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && r1 == r2 && r1' == r2' && V2Expr.beq b1 b2
+        | _ => false
+    | .coeSusp i1 a1 r1 r1' b1 => fun
+        | .coeSusp i2 a2 r2 r2' b2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && r1 == r2 && r1' == r2' && V2Expr.beq b1 b2
+        | _ => false
+    | .coeTrunc i1 a1 r1 r1' b1 => fun
+        | .coeTrunc i2 a2 r2 r2' b2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && r1 == r2 && r1' == r2' && V2Expr.beq b1 b2
+        | _ => false
+    | .coeId i1 a1 b1 c1 r1 r1' d1 => fun
+        | .coeId i2 a2 b2 c2 r2 r2' d2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2 &&
+            r1 == r2 && r1' == r2' && V2Expr.beq d1 d2
+        | _ => false
+    | .coeQuot i1 a1 x1 y1 r1 s1 s1' b1 => fun
+        | .coeQuot i2 a2 x2 y2 r2 s2 s2' b2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && nameEq x1 x2 && nameEq y1 y2 &&
+            V2Expr.beq r1 r2 && s1 == s2 && s1' == s2' && V2Expr.beq b1 b2
+        | _ => false
+    | .coePushout i1 a1 b1 c1 f1 g1 r1 r1' d1 => fun
+        | .coePushout i2 a2 b2 c2 f2 g2 r2 r2' d2 =>
+            nameEq i1 i2 && V2Expr.beq a1 a2 && V2Expr.beq b1 b2 && V2Expr.beq c1 c2 &&
+            V2Expr.beq f1 f2 && V2Expr.beq g1 g2 && r1 == r2 && r1' == r2' && V2Expr.beq d1 d2
+        | _ => false
+    | .hcom a1 r1 r1' φ1 j1 t1 b1 => fun
+        | .hcom a2 r2 r2' φ2 j2 t2 b2 =>
+            V2Expr.beq a1 a2 && r1 == r2 && r1' == r2' && φ1 == φ2 &&
+            nameEq j1 j2 && V2Expr.beq t1 t2 && V2Expr.beq b1 b2
+        | _ => false
+    | .emptyRec m1 t1 => fun
+        | .emptyRec m2 t2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) && V2Expr.beq t1 t2
+        | _ => false
+    | .boolRec m1 t1 u1 v1 => fun
+        | .boolRec m2 t2 u2 v2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            V2Expr.beq t1 t2 && V2Expr.beq u1 u2 && V2Expr.beq v1 v2
+        | _ => false
+    | .natRec m1 z1 k1 r1 s1 t1 => fun
+        | .natRec m2 z2 k2 r2 s2 t2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            V2Expr.beq z1 z2 && nameEq k1 k2 && nameEq r1 r2 &&
+            V2Expr.beq s1 s2 && V2Expr.beq t1 t2
+        | _ => false
+    | .sumRec m1 a1 u1 b1 v1 t1 => fun
+        | .sumRec m2 a2 u2 b2 v2 t2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            nameEq a1 a2 && V2Expr.beq u1 u2 && nameEq b1 b2 &&
+            V2Expr.beq v1 v2 && V2Expr.beq t1 t2
+        | _ => false
+    | .listRec m1 z1 h1 t1 r1 c1 xs1 => fun
+        | .listRec m2 z2 h2 t2 r2 c2 xs2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            V2Expr.beq z1 z2 && nameEq h1 h2 && nameEq t1 t2 && nameEq r1 r2 &&
+            V2Expr.beq c1 c2 && V2Expr.beq xs1 xs2
+        | _ => false
+    | .s1Rec m1 b1 i1 l1 sc1 => fun
+        | .s1Rec m2 b2 i2 l2 sc2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            V2Expr.beq b1 b2 && nameEq i1 i2 && V2Expr.beq l1 l2 && V2Expr.beq sc1 sc2
+        | _ => false
+    | .suspRec m1 n1 s1 a1 i1 m1' sc1 => fun
+        | .suspRec m2 n2 s2 a2 i2 m2' sc2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            V2Expr.beq n1 n2 && V2Expr.beq s1 s2 && nameEq a1 a2 && nameEq i1 i2 &&
+            V2Expr.beq m1' m2' && V2Expr.beq sc1 sc2
+        | _ => false
+    | .truncRec m1 a1 f1 sq1 sc1 => fun
+        | .truncRec m2 a2 f2 sq2 sc2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            nameEq a1 a2 && V2Expr.beq f1 f2 && V2Expr.beq sq1 sq2 && V2Expr.beq sc1 sc2
+        | _ => false
+    | .idRec y1 p1 c1 a1 a01 d1 e1 => fun
+        | .idRec y2 p2 c2 a2 a02 d2 e2' =>
+            nameEq y1 y2 && nameEq p1 p2 && V2Expr.beq c1 c2 && V2Expr.beq a1 a2 &&
+            V2Expr.beq a01 a02 && V2Expr.beq d1 d2 && V2Expr.beq e1 e2'
+        | _ => false
+    | .quotRec m1 a1 f1 eq1 tr1 sc1 => fun
+        | .quotRec m2 a2 f2 eq2 tr2 sc2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            nameEq a1 a2 && V2Expr.beq f1 f2 && V2Expr.beq eq1 eq2 &&
+            V2Expr.beq tr1 tr2 && V2Expr.beq sc1 sc2
+        | _ => false
+    | .pushoutRec m1 a1 fl1 b1 fr1 c1 i1 fg1 sc1 => fun
+        | .pushoutRec m2 a2 fl2 b2 fr2 c2 i2 fg2 sc2 =>
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) &&
+            nameEq a1 a2 && V2Expr.beq fl1 fl2 && nameEq b1 b2 && V2Expr.beq fr1 fr2 &&
+            nameEq c1 c2 && nameEq i1 i2 && V2Expr.beq fg1 fg2 && V2Expr.beq sc1 sc2
+        | _ => false
+    | .proj a1 f1 => fun | .proj a2 f2 => V2Expr.beq a1 a2 && nameEq f1 f2 | _ => false
+    | .letIn x1 ty1 e1 b1 => fun
+        | .letIn x2 ty2 e2' b2 =>
+            nameEq x1 x2 &&
+            (match ty1, ty2 with | none, none => true | some x, some y => V2Expr.beq x y | _, _ => false) &&
+            V2Expr.beq e1 e2' && V2Expr.beq b1 b2
+        | _ => false
+    | .matchExpr sc1 m1 br1 => fun
+        | .matchExpr sc2 m2 br2 =>
+            V2Expr.beq sc1 sc2 &&
+            (match m1, m2 with
+             | none, none => true
+             | some (x1, c1), some (x2, c2) => nameEq x1 x2 && V2Expr.beq c1 c2
+             | _, _ => false) && V2Branches.beq br1 br2
+        | _ => false
+    | .byTactics ts1 => fun | .byTactics ts2 => V2Tactics.beq ts1 ts2 | _ => false
+    | .hole h1 => fun | .hole h2 => h1 == h2 | _ => false
+end
+
+instance : BEq V2Tactic := ⟨V2Tactic.beq⟩
+instance : BEq V2Expr := ⟨V2Expr.beq⟩
+
+def V2Param.beq (p1 p2 : V2Param) : Bool :=
+  p1.mode == p2.mode && nameEq p1.name p2.name && V2Expr.beq p1.ty p2.ty
+
+def V2Params.beq : List V2Param → List V2Param → Bool
+  | [], [] => true
+  | p1 :: ps1, p2 :: ps2 => V2Param.beq p1 p2 && V2Params.beq ps1 ps2
+  | _, _ => false
+
+/-- Canonical span-erased copy of a `V2Decl`. -/
+def V2Decl.eraseSpan (d : V2Decl) : V2Decl :=
+  { d with span := ⟨0, 0⟩ }
+
+/-- Total span-insensitive structural equality on `V2Decl` (used by LSP declaration-prefix reuse). -/
+def V2Decl.beqNoSpan (d1 d2 : V2Decl) : Bool :=
+  d1.kind == d2.kind &&
+  nameEq d1.name d2.name &&
+  d1.levelParams == d2.levelParams &&
+  V2Params.beq d1.params d2.params &&
+  V2Expr.beq d1.retTy d2.retTy &&
+  (match d1.body, d2.body with
+   | none, none => true
+   | some b1, some b2 => V2Expr.beq b1 b2
+   | _, _ => false) &&
+  d1.structMeta? == d2.structMeta?
+
+/-- Canonical span-erased copy of a `V2ImportSpec`. -/
+def V2ImportSpec.eraseSpan (s : V2ImportSpec) : V2ImportSpec :=
+  { s with span := ⟨0, 0⟩ }
+
+/-- Span-insensitive structural equality on `V2ImportSpec`. -/
+def V2ImportSpec.beqNoSpan (s1 s2 : V2ImportSpec) : Bool :=
+  modNameEq s1.mod s2.mod && s1.alias? == s2.alias? && s1.filter == s2.filter
+
+/-- Span-insensitive structural equality on `List V2ImportSpec`. -/
+def V2ImportSpecs.beqNoSpan : List V2ImportSpec → List V2ImportSpec → Bool
+  | [], [] => true
+  | s1 :: ss1, s2 :: ss2 => V2ImportSpec.beqNoSpan s1 s2 && V2ImportSpecs.beqNoSpan ss1 ss2
   | _, _ => false
 
 end Feijoa.Frontend.V2

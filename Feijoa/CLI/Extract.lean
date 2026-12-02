@@ -32,7 +32,6 @@ inductive ExtractFileErr where
   | entryNotDef (entry : String) (kind : SDeclKind)
   | entryHasAssumptions (report : CheckCharReport) (entry : String) (assumptions : List DeclId)
   | extractErr (report : CheckCharReport) (entry : String) (err : ExtractErr)
-  deriving Repr
 
 /-- Output of a successful pure `V1` `extractFromFiles` run. -/
 structure ExtractFileOutput where

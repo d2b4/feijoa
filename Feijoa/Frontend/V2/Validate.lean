@@ -88,7 +88,6 @@ structure SelfDeclInfo where
   expParams : List Name
   allParams : List Name
   outerLetRhs : List V2Expr := []
-  deriving Repr
 
 /-- Pattern binders `pats` and IH binder `r` of a recursive `match` may not shadow
     `selfFn`, any non-scrutinee parameter, or (for `r`) the scrutinee/pattern binders or `_`. -/
@@ -118,7 +117,6 @@ inductive LetSlot where
   | bound
   | zeta (e : V2Expr) (rc? : Option RecCtx)
   | blocked
-  deriving Repr
 
 def lookupLet (x : Name) : List (Name × LetSlot) → Option (LetSlot × List (Name × LetSlot))
   | [] => none

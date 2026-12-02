@@ -676,7 +676,7 @@ python3 - --check-audit-coverage "$env_audit_out" <<'PY'
 import pathlib, re, sys, tomllib
 
 audit_out = sys.argv[2]
-m = re.search(r'(?m)^\s*OK: Audited \d+ compiled constants in (.+?) \(\d+ allowlisted', audit_out)
+m = re.search(r'(?m)^\s*OK: Audited \d+ compiled constants in (.+?) \(0 violations\)\s*$', audit_out)
 if not m:
     print("ENV AUDIT COVERAGE FAILED: could not parse audited module list from feijoa-audit output", file=sys.stderr)
     sys.exit(1)

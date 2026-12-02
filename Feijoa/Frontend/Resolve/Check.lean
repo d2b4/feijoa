@@ -754,7 +754,7 @@ structure CheckedDecl where
   symsBefore : List SymEntry
   impMods : List ModName
   assumptions : List DeclId
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Complete verified output of `checkCharModules`. -/
 structure CheckCharReport where
@@ -763,7 +763,7 @@ structure CheckCharReport where
   syms : List SymEntry
   sig : Sig
   ledger : List (DeclId × List DeclId)
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Exact source-order sequence of `(moduleName, SDecl)` across a module list. -/
 def allSourceDecls (mods : List SModule) : List (ModName × SDecl) :=
