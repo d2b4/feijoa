@@ -82,6 +82,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Ty.tsubstFast_size_le",
     "Feijoa.Syntax.Tm.tsubstFast_size_le",
     "Feijoa.Frontend.V2.zonk_ok_zonked",
+    "Feijoa.Frontend.V2.finishLetIn_body_zonked",
+    "Feijoa.Frontend.V2.finishLetIn_retTy_zonked",
     "Feijoa.Syntax.Lvl.leDec_iff",
     "Feijoa.Syntax.Lvl.eqDec_iff",
     "Feijoa.Syntax.Lvl.ltDec_iff",

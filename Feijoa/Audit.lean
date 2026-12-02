@@ -95,6 +95,36 @@ example :
         Feijoa.Frontend.V2.lookupMeta st id = some m → m.sol = some sol → z.occursMeta id = false :=
   Feijoa.Frontend.V2.zonk_ok_zonked
 
+-- Issue #100: `.letIn`'s tail keeps the β-redex or returns a term with no solved metavariable.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
+      (expected? : Option Feijoa.Frontend.V2.ETm) (bZ vZ : Feijoa.Frontend.V2.ETm),
+      Feijoa.Frontend.V2.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.V2.zonk fuel st2 eVal' = .ok vZ →
+      (annotated = true → ∃ AZ, Feijoa.Frontend.V2.zonk fuel st2 A' = .ok AZ) →
+      (∃ nm, (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+          body' bodyTy expected?).1 =
+        .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
+      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
+        Feijoa.Frontend.V2.lookupMeta st2 id = some m → m.sol = some sol →
+        (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+          bodyTy expected?).1.occursMeta id = false :=
+  Feijoa.Frontend.V2.finishLetIn_body_zonked
+
+-- Issue #100: with no expected type, `.letIn`'s returned type has no solved metavariable.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
+      (tZ vZ : Feijoa.Frontend.V2.ETm),
+      Feijoa.Frontend.V2.zonk fuel st2 bodyTy = .ok tZ → Feijoa.Frontend.V2.zonk fuel st2 eVal' = .ok vZ →
+      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
+        Feijoa.Frontend.V2.lookupMeta st2 id = some m → m.sol = some sol →
+        (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+          bodyTy none).2.occursMeta id = false :=
+  Feijoa.Frontend.V2.finishLetIn_retTy_zonked
+
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
       (t : Feijoa.Syntax.Tm d n),
@@ -137,6 +167,8 @@ example :
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
 #print axioms Feijoa.Frontend.V2.zonk_ok_zonked
+#print axioms Feijoa.Frontend.V2.finishLetIn_body_zonked
+#print axioms Feijoa.Frontend.V2.finishLetIn_retTy_zonked
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff
