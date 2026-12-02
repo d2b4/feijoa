@@ -157,6 +157,35 @@ private def isIdentChar (c : Char) : Bool :=
 def splitLines (src : String) : Array String :=
   (src.splitOn "\n").toArray
 
+private def takeCharsBeforeSpan : Nat → Nat → Span → List Char → List Char
+  | _, _, _, [] => []
+  | line, col, stop, c :: rest =>
+      if line > stop.line || (line == stop.line && col ≥ stop.col) then []
+      else if c == '\n' then c :: takeCharsBeforeSpan (line + 1) 1 stop rest
+      else c :: takeCharsBeforeSpan line (col + 1) stop rest
+
+/-- Lex `cs` with `lexV2Chars`, or when a lex error occurs at `sp`, lex the exact valid prefix
+    preceding the offending lexeme and return `(prefixToks, false)` (issues #130, #160). -/
+def lexV2ValidPrefix (cs : List Char) : List V2Tok × Bool :=
+  match lexV2Chars cs with
+  | .ok ts => (ts, true)
+  | .error ferr =>
+      let stopInfo? : Option (Span × Bool) :=
+        match ferr with
+        | .lexFuelExhausted sp | .unexpectedDash sp => some (sp, false)
+        | .unexpectedChar sp c => some (sp, isIdentCont c)
+        | _ => none
+      match stopInfo? with
+      | none => ([], false)
+      | some (sp, dropNumPrefix) =>
+          let pre := takeCharsBeforeSpan 1 1 sp cs
+          let preClean :=
+            if dropNumPrefix then (pre.reverse.dropWhile (fun ch => (digitVal ch).isSome)).reverse
+            else pre
+          match lexV2Chars preClean with
+          | .ok ts => (ts, false)
+          | .error _ => ([], false)
+
 /-- A cursor-selectable name span (identifier, dot-qualified `Mod.name`, or named hole `?h`)
     extracted directly from a `V2` lexer token stream on a single line. -/
 structure LineIdentSpan where
