@@ -125,6 +125,22 @@ example :
           bodyTy none).2.occursMeta id = false :=
   Feijoa.Frontend.V2.finishLetIn_retTy_zonked
 
+-- Issue #100: `.letIn`'s tail keeps the β-redex or adds one value copy per use in the zonked body.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
+      (expected? : Option Feijoa.Frontend.V2.ETm) (bZ vZ AZ : Feijoa.Frontend.V2.ETm),
+      Feijoa.Frontend.V2.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.V2.zonk fuel st2 eVal' = .ok vZ →
+      (annotated = true → Feijoa.Frontend.V2.zonk fuel st2 A' = .ok AZ) →
+      (∃ nm, (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+          body' bodyTy expected?).1 =
+        .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
+      (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+          bodyTy expected?).1.size ≤
+        bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size) :=
+  Feijoa.Frontend.V2.finishLetIn_size_le
+
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
       (t : Feijoa.Syntax.Tm d n),
@@ -169,6 +185,7 @@ example :
 #print axioms Feijoa.Frontend.V2.zonk_ok_zonked
 #print axioms Feijoa.Frontend.V2.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.V2.finishLetIn_retTy_zonked
+#print axioms Feijoa.Frontend.V2.finishLetIn_size_le
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff
