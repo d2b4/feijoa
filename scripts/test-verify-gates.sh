@@ -510,8 +510,14 @@ expect_audit_fail "2 IR call(s) through a closure (ap) in $F.apHit (strict compi
 expect_audit_fail "2 IR call(s) through a closure (ap) in $F.apHit, pinned at 1" \
     "more closure calls than pinned (#117)" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=1"
 expect_audit_fail "1 IR closure allocation(s) (pap) in $F.papHit (strict compiled code)" \
-    "a closure allocation, even in a pinned declaration (#117)" --strict-root "$F.papHit" \
-    --strict-ir-allow "$F.papHit=1"
+    "a closure allocation (#117)" --strict-root "$F.papHit"
+expect_audit_fail "1 IR closure allocation(s) (pap) in $F.papApHit (strict compiled code)" \
+    "a closure allocation in a declaration whose ap count is pinned (#117)" --strict-root "$F.papApHit" \
+    --strict-ir-allow "$F.papApHit=1"
+expect_audit_fail "2 IR call(s) through a closure (ap) in $F.apHit, pinned at 3" \
+    "fewer closure calls than pinned (#117)" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=3"
+expect_audit_fail "strict IR allowlist: $F.apHit is pinned more than once" "a declaration pinned twice" \
+    --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" --strict-ir-allow "$F.apHit=7"
 expect_audit_fail "[WellFounded.Nat.fix] in $F.wfHit (kernel cost closure)" "well-founded recursion in a kernel root" \
     --kernel-root "$F.wfHit"
 expect_audit_fail "[WellFounded.Nat.fix] in $F.wfTwoArgs._unary (kernel cost closure)" \
@@ -546,9 +552,12 @@ expect_usage_error() {
 }
 fix_args=(--module "$F" --prefix "$F" --cost-only)
 expect_usage_error "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --ratchet-allow "$F.finCasesHit"
-expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --strict-ir-allow "$F.apHit=2"
+expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
+    --strict-ir-allow "$F.apHit=2"
 expect_usage_error "--strict-ir-allow without a count" "${fix_args[@]}" --strict-root "$F.apHit" \
     --strict-ir-allow "$F.apHit"
+expect_usage_error "--strict-ir-allow with a count of 0" "${fix_args[@]}" --strict-root "$F.apHit" \
+    --strict-ir-allow "$F.apHit=0"
 expect_usage_error "--kernel-wf-allow without --kernel-root" "${fix_args[@]}" --strict-root "$F.cleanRoot" \
     --kernel-wf-allow "$F.wfHit"
 expect_usage_error "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay

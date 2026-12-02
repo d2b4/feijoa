@@ -26,7 +26,9 @@ source-text scanning:
      reference a constant in `forbiddenCostConsts`. The compiled code it reaches (`Lean.IR`,
      helpers included) must not contain a partial application (`pap`, which allocates a closure).
      It may contain an application of an unknown function (`ap`, a call through a closure) only
-     in the declarations pinned in `strictIrAllow`, each with its exact number of `ap` nodes.
+     in the declarations pinned in `strictIrAllow`, each with its exact number of `ap` nodes. The
+     IR walk follows calls within the audited modules only: like the closure, it does not enter
+     `Init` or `Std`, nor their specializations.
    - **Kernel roots:** the constants in their transitive closure over audited constants that use
      `wellFoundedConsts` must be exactly the pinned `kernelWfAllow`, which may only shrink. As for
      the other checks, the closure is not followed into `Init` or `Std`.
@@ -330,10 +332,10 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
   | "--strict-ir-allow" :: n :: rest, cfg =>
       match n.splitOn "=" with
       | [nm, k] =>
-          match k.toNat? with
-          | some c => parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push (nm, c) }
-          | none => .error s!"--strict-ir-allow takes NAME=COUNT, got: {n}"
-      | _ => .error s!"--strict-ir-allow takes NAME=COUNT, got: {n}"
+          if !nm.isEmpty && !k.isEmpty && k.all Char.isDigit && k.toNat! > 0 then
+            parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push (nm, k.toNat!) }
+          else .error s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {n}"
+      | _ => .error s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {n}"
   | "--kernel-wf-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
   | arg :: _, _ =>
@@ -372,6 +374,9 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
   -- A `pap` allocates a closure and is never allowed. An `ap` calls through an existing closure,
   -- and its count is pinned per declaration (issue #117).
   let irAllow := if custom then cfg.strictIrAllow.toList else strictIrAllow
+  for a in (irAllow.map (·.1)).eraseDups do
+    if (irAllow.filter (·.1 == a)).length > 1 then
+      errs := errs.push s!"strict IR allowlist: {a} is pinned more than once"
   let strictIr := irReach (auditedIrDecls env selected) strict
   let mut apHits : Array (String × Nat) := #[]
   for d in strictIr do
