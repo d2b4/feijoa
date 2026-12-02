@@ -267,12 +267,16 @@ touch "$scratch/not-a-dir"
   || fail "unwritable --cache-dir turned an accepted check into exit $?"
 grep -q '^ok: checked' "$scratch/cw.out" || fail "report missing after cache write failure"
 grep -q 'warning\[cache/CACHE_WRITE_FAILED\]' "$scratch/cw.err" || fail "missing CACHE_WRITE_FAILED warning"
-"$feijoa_bin" check --json --cache-dir "$scratch/not-a-dir/sub" "$scratch/parity/Good.fj" > "$scratch/cw.json" 2> "$scratch/cw.err.json"
+"$feijoa_bin" check --json --cache-dir "$scratch/not-a-dir/sub" "$scratch/parity/Good.fj" > "$scratch/cw.json" 2> "$scratch/cw.err.json" \
+  || fail "unwritable --cache-dir turned an accepted --json check into exit $?"
 python3 - "$scratch/cw.json" "$scratch/cw.err.json" <<'PY'
 import json, sys
 assert json.load(open(sys.argv[1]))["status"] == "ok"
 w = json.loads(open(sys.argv[2]).read())
 assert w["severity"] == "warning" and w["code"] == "CACHE_WRITE_FAILED", w
+# docs/design/compatibility.md §4.4 (#107): every diagnostic object says "status": "error",
+# warnings included; severity, not status, tells a warning apart, and the run exits 0.
+assert w["status"] == "error", w
 PY
 set +e
 "$feijoa_bin" check --cache-dir "$scratch/not-a-dir/sub" "$scratch/parity/Bad.fj" > /dev/null 2>&1

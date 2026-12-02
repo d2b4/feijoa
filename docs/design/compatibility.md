@@ -108,7 +108,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 }
 ```
 
-### 4.4 Error Diagnostics (`--json` on stderr, exit `1` / `2` / `3`)
+### 4.4 Diagnostics (`--json` on stderr)
 
 ```json
 {
@@ -123,7 +123,10 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 }
 ```
 
-- `severity`: `"error"` or `"warning"` (e.g., `CACHE_WRITE_FAILED` warning on stderr does not turn exit `0` into an error).
+- `status` is `"error"` on every diagnostic object, warnings included (#107). Read `severity` to tell them apart, never `status`.
+- `severity`: `"error"` or `"warning"`.
+  - An error diagnostic comes with exit `1`, `2` or `3` (§3.2).
+  - A warning, such as `CACHE_WRITE_FAILED`, does not change the exit code. A run whose only diagnostics are warnings exits `0` and still writes its success object (§4.2) to stdout.
 - `stage`: `"cli" | "cache" | "lex" | "parse" | "import" | "elab" | "validate" | "resolve" | "kernel" | "extract"` (`DiagStage.render` in `Feijoa/CLI/Diagnostics.lean`). There is no separate I/O stage: `IO_ERROR` has stage `"cli"`.
 - `module`, `span`, and `declaration` are `null` when not applicable.
 - V2 sections, structures and import aliases have their own codes (#94):
