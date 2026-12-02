@@ -436,9 +436,10 @@ def runOneTactic
           let A0 := A.dsubst1 0 .zero
           let revTy := .pathP ['_'] (A0.dshift 0 1) a1 a0
           let (st1, g1Meta, g1) := mkChildGoal ctx st g.dctx g.Φ g.lctx revTy
+          let g1Ann : ETm := .binOp .ann g1Meta revTy
           let φi : ECof := .or (.eq (.var 0) .zero) (.eq (.var 0) .one)
           let tube : ETm :=
-            .split (.eq (.var 1) .zero) (.papp (g1Meta.dshift 0 2) (.var 0))
+            .split (.eq (.var 1) .zero) (.papp (g1Ann.dshift 0 2) (.var 0))
                    (.eq (.var 1) .one) (a1.dshift 0 2)
           let pf : ETm :=
             .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (a1.dshift 0 1))
@@ -459,12 +460,14 @@ def runOneTactic
           let ty2 := .pathP ['_'] (A0.dshift 0 1) mid a1
           let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx ty1
           let (st3, g2Meta, g2) := mkChildGoal ctx st2 g.dctx g.Φ g.lctx ty2
+          let g1Ann : ETm := .binOp .ann g1Meta ty1
+          let g2Ann : ETm := .binOp .ann g2Meta ty2
           let φi : ECof := .or (.eq (.var 0) .zero) (.eq (.var 0) .one)
           let tube : ETm :=
             .split (.eq (.var 1) .zero) (a0.dshift 0 2)
-                   (.eq (.var 1) .one) (.papp (g2Meta.dshift 0 2) (.var 0))
+                   (.eq (.var 1) .one) (.papp (g2Ann.dshift 0 2) (.var 0))
           let pf : ETm :=
-            .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (.papp (g1Meta.dshift 0 1) (.var 0)))
+            .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (.papp (g1Ann.dshift 0 1) (.var 0)))
           .ok (solveMetaEntry st3 g.metaId pf, [g1, g2])
       | .id A a0 a1 =>
           let (st1, mid, _) ← elabTermFn g.dctx g.Φ g.lctx st midExpr (some A)
@@ -487,11 +490,13 @@ def runOneTactic
               let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
               let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
               let st6 ← ctx.drain st5
+              let AZ ← ctx.zonk st6 A
               let xZ ← ctx.zonk st6 xMeta
               let yZ ← ctx.zonk st6 yMeta
-              let subTy := .pathP ['_'] (A.dshift 0 1) xZ yZ
+              let subTy := .pathP ['_'] (AZ.dshift 0 1) xZ yZ
               let (st7, g1Meta, g1) := mkChildGoal ctx st6 g.dctx g.Φ g.lctx subTy
-              let pf : ETm := .plam ['i'] (.binOp .app (f'.dshift 0 1) (.papp (g1Meta.dshift 0 1) (.var 0)))
+              let g1Ann : ETm := .binOp .ann g1Meta subTy
+              let pf : ETm := .plam ['i'] (.binOp .app (f'.dshift 0 1) (.papp (g1Ann.dshift 0 1) (.var 0)))
               .ok (solveMetaEntry st7 g.metaId pf, [g1])
           | _ => .error (tacFail ctx st1 g ['a', 'p'])
       | .id B lhs rhs =>

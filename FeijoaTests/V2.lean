@@ -4632,4 +4632,43 @@ private def unifySubst174BadSrc : String :=
   | .error (.certErr (.v1Err (.kernelError _ _ _ .leftBoundaryMismatch))) => true
   | _ => false
 
+-- 59. PathP `sym`, `trans`, and `ap` annotate child subgoal metavariables before `.papp` (issue #157),
+--     so `.plam`-headed subgoal proofs (`rfl`, `intro <i>`, nested `sym`/`trans`/`ap`, `exact (<i> ...)`)
+--     synthesize cleanly in the V1 kernel and round-trip through `--emit-v1` → `--v1-strict`.
+private def pathTac157Src : String :=
+  "module PathTac157\n\
+   def s (n : Nat) : Nat := succ n\n\
+   theorem tSymRfl : zero = zero := by { sym; rfl }\n\
+   theorem tTransRfl : zero = zero := by { trans zero; rfl; rfl }\n\
+   theorem tApRfl : s zero = s zero := by { ap s; rfl }\n\
+   theorem tNested (x y : Nat) (p : x = y) : s y = s x :=\n\
+     by { sym; trans (s x); rfl; ap s; sym; sym; exact p }\n\
+   theorem tIntroDim (n : Nat) : n = n := by { sym; intro <k>; exact n }\n\
+   theorem tPoly.{u, v} (A : U u) (B : U v) (f : A -> B) (x : A) : f x = f x :=\n\
+     by { sym; trans (f x); ap f; rfl; rfl }\n"
+
+#guard match checkV2Files (fun k => if k == "PathTac157" then some pathTac157Src else none) "PathTac157" 256 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 7 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "PathTac157" then some emitted else none) "PathTac157" 256 with
+          | .ok r1 => r1.decls.length == 7 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- Negative control (#157): false equality under `sym; rfl` fails on `.rightBoundaryMismatch`, not `.cannotInfer`.
+private def pathTac157BadSrc : String :=
+  "module PathTac157Bad\n\
+   theorem bad : zero = succ zero := by { sym; rfl }\n"
+
+#guard match checkV2CharModules
+    (fun mn => if mn == pathToModName "PathTac157Bad" then some pathTac157BadSrc.toList else none)
+    (pathToModName "PathTac157Bad") 128 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
+  | _ => false
+
 end Feijoa.V2.Tests
