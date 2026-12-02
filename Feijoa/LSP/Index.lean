@@ -534,22 +534,31 @@ private def segmentIndexAt (c : Nat) : Nat → Nat → List String → Nat
   | i, col, seg :: rest =>
       if c < col + seg.length + 1 then i else segmentIndexAt c (i + 1) (col + seg.length + 1) rest
 
-/-- The dotted name under 0-based `pos` (not a `?hole`): its segments, the index of the segment
-    under `pos`, and whether a `.` directly precedes it, as in `(e).field` (issue #119). -/
+/-- The dotted name under 0-based `pos` (not a `?hole`), read from its line as `tokenAtPosition`
+    reads it: its segments, the index of the segment under `pos`, and whether it is a postfix
+    projection on a parenthesized expression, `(e).field` (issue #119). That holds when the
+    document's tokens before the name are `)` then `.`, whatever the spacing or line breaks. Only
+    `)` counts: a `.` after a name may continue that name or end a binder (`PathP (i . A)`), which
+    only the parser can tell apart. -/
 def nameSegmentAt (src : String) (pos : LspPos) : Option (List String × Nat × Bool) := do
   let line ← (splitLines src)[pos.line]?
   let toks ← (lexV2Chars line.toList).toOption
   let s ← (lineIdentSpans toks).find? (fun s => s.startCol ≤ pos.character && pos.character < s.endCol)
   guard (!s.text.startsWith "?")
   let segs := s.text.splitOn "."
-  -- Spans are 1-based: a `.` just before the name's 0-based start column has `span.col = startCol`.
-  -- One after an identifier would have been joined into the name, so this `.` follows something
-  -- else, such as `)`.
-  let afterDot := s.startCol > 0 && toks.any (fun t =>
-    match t.kind with
-    | .v1 .dot => t.span.col == s.startCol
-    | _ => false)
-  return (segs, segmentIndexAt pos.character 0 s.startCol segs, afterDot)
+  -- The name's first token is at 1-based column `startCol + 1`.
+  let afterParenDot : Bool :=
+    match lexV2Chars src.toList with
+    | .ok all =>
+        match all.findIdx? (fun t => t.span.line == pos.line + 1 && t.span.col == s.startCol + 1) with
+        | some k =>
+            let kindAt (i : Nat) : Option V2TokKind := (all[i]?).map (·.kind)
+            match kindAt (k - 1), kindAt (k - 2) with
+            | some (.v1 .dot), some (.v1 .rparen) => 2 ≤ k
+            | _, _ => false
+        | none => false
+    | .error _ => false
+  return (segs, segmentIndexAt pos.character 0 s.startCol segs, afterParenDot)
 
 def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))
     (impMods : List ModName) (qual? : Option String) (nm : String)
@@ -579,39 +588,44 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
           impEntries.find? (fun e => e.name == nm)
 
 /-- The declaration that the name `tok` under 0-based `pos` refers to, with the length to select
-    at its span: the declaration's name, or the field's for a projection `S_field`.
-    - `(e).f₁.f₂` (a `.` after something other than a name): each segment is a projection, so no
-      declaration named like it is looked up (issue #119).
-    - `x.a.b` with the cursor on `a`: a qualified name if the whole token is one, or if `x` is a
-      module, an import or an alias; otherwise `a` is a projection (issue #119).
-    - Otherwise the whole token is looked up, then read as `x.field` with the cursor on `field`. -/
+    at its span: the declaration's name, or the field's for a projection `S_field`. The name is read
+    from its line (`nameSegmentAt`).
+    - `(e).f₁.f₂`: each segment is a projection, so no declaration named like it is looked up
+      (issue #119).
+    - Otherwise the whole name is looked up first. Failing that, the longest prefix that is the
+      document's module, an import or an alias is a module, as the checker reads `M.x.f`
+      (`findKnownModPrefix`): no answer on its segments, `M.x` on the segment after it, and a
+      projection on each later segment. Without such a prefix, each segment after the first is a
+      projection (issue #119).
+    - A `?hole`, or a line that does not lex, is handled as before. -/
 def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
     (impSpecs : List V2ImportSpec) (tok : String) : Option (DeclEntry × Nat) :=
-  let (qual?, nm) := splitQualToken tok
-  let whole : Option (DeclEntry × Nat) :=
-    match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
-    | some e => some (e, e.name.length)
+  let byName (q? : Option String) (nm : String) : Option (DeclEntry × Nat) :=
+    (lookupDeclEntry localDecls workspaceDecls impMods q? nm impSpecs).map (fun e => (e, e.name.length))
+  let proj (field : String) : Option (DeclEntry × Nat) :=
+    (resolveProjectionField src pos localDecls workspaceDecls field).map (·, field.length)
+  let byLine : Option (DeclEntry × Nat) :=
+    let (qual?, nm) := splitQualToken tok
+    match byName qual? nm with
+    | some r => some r
     | none => (resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok).map
         (·, nm.length)
+  if tok.startsWith "?" then byLine else
   match nameSegmentAt src pos with
-  | some (segs, idx, true) =>
-      let field := segs.getD idx ""
-      (resolveProjectionField src pos localDecls workspaceDecls field).map (·, field.length)
+  | none => byLine
+  | some (segs, idx, true) => proj (segs.getD idx "")
   | some (segs, idx, false) =>
-      if 0 < idx && idx + 1 < segs.length then
-        match whole with
-        | some r => some r
-        | none =>
-            let pre := String.intercalate "." (segs.take idx)
-            let seg := segs.getD idx ""
-            if isKnownModule localDecls impMods impSpecs pre then
-              (lookupDeclEntry localDecls workspaceDecls impMods (some pre) seg impSpecs).map
-                (fun e => (e, e.name.length))
-            else
-              (resolveProjectionField src pos localDecls workspaceDecls seg).map (·, seg.length)
-      else whole
-  | none => whole
+      let n := segs.length
+      let pre (k : Nat) : String := String.intercalate "." (segs.take k)
+      match byName (if 2 ≤ n then some (pre (n - 1)) else none) (segs.getD (n - 1) "") with
+      | some r => some r
+      | none =>
+          let l := ((List.range n).reverse.find? (fun k =>
+            0 < k && isKnownModule localDecls impMods impSpecs (pre k))).getD 0
+          if n < 2 || idx < l || idx == 0 then none
+          else if idx == l then byName (some (pre l)) (segs.getD idx "")
+          else proj (segs.getD idx "")
 
 def computeDocumentSymbols (decls : List DeclEntry) : JsonVal :=
   let syms := decls.map fun e =>
