@@ -13,6 +13,10 @@ Proved about the production `zonk`, `ETm.occursMeta`, `ETm.tsubst1` and `finishL
   body, the value and, for an annotated `let`, its type.
 - `finishLetIn_retTy_zonked`: with no expected type, the returned type has no solved term
   metavariable, when `zonk` succeeds on the body's type and the value.
+- `finishLetIn_size_le`: `.letIn`'s tail either keeps the β-redex, or returns at most the zonked
+  body's node count plus one copy of the substituted value per occurrence of the bound variable in
+  the zonked body, through `size_tsubst1_le`: `(t.tsubst1 c v).size ≤ t.size + t.countVar c * v.size`.
+  The count is the zonked body's: zonking can raise it above `.letIn`'s `uses`.
 
 The last two rest on `tsubst1` introducing no metavariable the value and the term lack, and on
 `tshift`/`dshift` preserving `occursMeta`. All of it covers term metavariables only: `zonk` also
@@ -1547,5 +1551,986 @@ theorem finishLetIn_retTy_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List
   unfold finishLetIn
   refine ite_snd_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_) (fun _ => ?_) <;>
     (simp only [Option.getD, hT, hv]; exact occursMeta_tsubst1 id tZ 0 vZ htz hvz)
+
+/-! ## Size of `.letIn`'s result -/
+
+mutual
+/-- The number of `ETm` nodes in a term. Levels, dimensions, cofibrations and names count
+    nothing; a variable is one node. -/
+def ETm.size : ETm → Nat
+  | .leaf _ => 1
+  | .unOp _ a => a.size + 1
+  | .binOp _ a b => a.size + b.size + 1
+  | .lvar _ => 1
+  | .loop _ => 1
+  | .merid a _ => a.size + 1
+  | .squash x y _ => x.size + y.size + 1
+  | .pi _ _ A B => A.size + B.size + 1
+  | .sigma _ A B => A.size + B.size + 1
+  | .pathP _ A a0 a1 => A.size + a0.size + a1.size + 1
+  | .cPi _ a b => a.size + b.size + 1
+  | .cSigma _ a b => a.size + b.size + 1
+  | .cPathP _ a a0 a1 => a.size + a0.size + a1.size + 1
+  | .id A a0 a1 => A.size + a0.size + a1.size + 1
+  | .cId a a0 a1 => a.size + a0.size + a1.size + 1
+  | .idIn _ p => p.size + 1
+  | .quot A _ _ R => A.size + R.size + 1
+  | .cQuot a _ _ r => a.size + r.size + 1
+  | .quotEq a0 a1 rel _ => a0.size + a1.size + rel.size + 1
+  | .quotTrunc x y p q _ _ => x.size + y.size + p.size + q.size + 1
+  | .pushout A B C f g => A.size + B.size + C.size + f.size + g.size + 1
+  | .cPushout a b c f g => a.size + b.size + c.size + f.size + g.size + 1
+  | .glueP f g c _ => f.size + g.size + c.size + 1
+  | .lam _ A body => A.size + body.size + 1
+  | .plam _ body => body.size + 1
+  | .papp p _ => p.size + 1
+  | .split _ t _ u => t.size + u.size + 1
+  | .glue _ T e B => T.size + e.size + B.size + 1
+  | .cGlue _ t e b => t.size + e.size + b.size + 1
+  | .glueTm _ T e t B a => T.size + e.size + t.size + B.size + a.size + 1
+  | .unglue _ e B g => e.size + B.size + g.size + 1
+  | .com _ A _ _ _ _ t b => A.size + t.size + b.size + 1
+  | .fhcom A _ _ _ _ t b => A.size + t.size + b.size + 1
+  | .coe _ A _ _ b => A.size + b.size + 1
+  | .coeSusp _ A _ _ b => A.size + b.size + 1
+  | .coeTrunc _ A _ _ b => A.size + b.size + 1
+  | .coeId _ A a0 a1 _ _ b => A.size + a0.size + a1.size + b.size + 1
+  | .coeQuot _ A _ _ R _ _ b => A.size + R.size + b.size + 1
+  | .coePushout _ A B C f g _ _ b => A.size + B.size + C.size + f.size + g.size + b.size + 1
+  | .hcom A _ _ _ _ t b => A.size + t.size + b.size + 1
+  | .emptyRec _ C t => C.size + t.size + 1
+  | .boolRec _ C t u0 u1 => C.size + t.size + u0.size + u1.size + 1
+  | .natRec _ C z _ _ s t => C.size + z.size + s.size + t.size + 1
+  | .sumRec _ C _ u _ v t => C.size + u.size + v.size + t.size + 1
+  | .listRec _ C z _ _ _ c xs => C.size + z.size + c.size + xs.size + 1
+  | .s1Rec _ C b _ l sc => C.size + b.size + l.size + sc.size + 1
+  | .suspRec _ C nT sT _ _ m sc => C.size + nT.size + sT.size + m.size + sc.size + 1
+  | .truncRec _ C _ f sq sc => C.size + f.size + sq.size + sc.size + 1
+  | .idRec _ _ C A a0 d e => C.size + A.size + a0.size + d.size + e.size + 1
+  | .quotRec _ C _ f eq tr sc => C.size + f.size + eq.size + tr.size + sc.size + 1
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc => M.size + fl.size + fr.size + fg.size + sc.size + 1
+  | .emeta _ _ ts => ETm.sizeList ts + 1
+
+/-- The total node count of a list of terms. -/
+def ETm.sizeList : List ETm → Nat
+  | [] => 0
+  | t :: ts => t.size + ETm.sizeList ts
+end
+
+mutual
+private theorem size_tshift : ∀ (t : ETm) (c k : Nat), (t.tshift c k).size = t.size
+  | .leaf _, _, _ => by simp only [ETm.tshift, ETm.size]
+  | .unOp _ a, _, _ => by
+      have h_a := size_tshift a
+      simp only [ETm.tshift, ETm.size, h_a]
+  | .binOp _ a b, _, _ => by
+      have h_a := size_tshift a
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_a, h_b]
+  | .lvar _, _, _ => by simp only [ETm.tshift, ETm.size]
+  | .loop _, _, _ => by simp only [ETm.tshift, ETm.size]
+  | .merid a _, _, _ => by
+      have h_a := size_tshift a
+      simp only [ETm.tshift, ETm.size, h_a]
+  | .squash x y _, _, _ => by
+      have h_x := size_tshift x
+      have h_y := size_tshift y
+      simp only [ETm.tshift, ETm.size, h_x, h_y]
+  | .pi _ _ A B, _, _ => by
+      have h_A := size_tshift A
+      have h_B := size_tshift B
+      simp only [ETm.tshift, ETm.size, h_A, h_B]
+  | .sigma _ A B, _, _ => by
+      have h_A := size_tshift A
+      have h_B := size_tshift B
+      simp only [ETm.tshift, ETm.size, h_A, h_B]
+  | .pathP _ A a0 a1, _, _ => by
+      have h_A := size_tshift A
+      have h_a0 := size_tshift a0
+      have h_a1 := size_tshift a1
+      simp only [ETm.tshift, ETm.size, h_A, h_a0, h_a1]
+  | .cPi _ a b, _, _ => by
+      have h_a := size_tshift a
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_a, h_b]
+  | .cSigma _ a b, _, _ => by
+      have h_a := size_tshift a
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_a, h_b]
+  | .cPathP _ a a0 a1, _, _ => by
+      have h_a := size_tshift a
+      have h_a0 := size_tshift a0
+      have h_a1 := size_tshift a1
+      simp only [ETm.tshift, ETm.size, h_a, h_a0, h_a1]
+  | .id A a0 a1, _, _ => by
+      have h_A := size_tshift A
+      have h_a0 := size_tshift a0
+      have h_a1 := size_tshift a1
+      simp only [ETm.tshift, ETm.size, h_A, h_a0, h_a1]
+  | .cId a a0 a1, _, _ => by
+      have h_a := size_tshift a
+      have h_a0 := size_tshift a0
+      have h_a1 := size_tshift a1
+      simp only [ETm.tshift, ETm.size, h_a, h_a0, h_a1]
+  | .idIn _ p, _, _ => by
+      have h_p := size_tshift p
+      simp only [ETm.tshift, ETm.size, h_p]
+  | .quot A _ _ R, _, _ => by
+      have h_A := size_tshift A
+      have h_R := size_tshift R
+      simp only [ETm.tshift, ETm.size, h_A, h_R]
+  | .cQuot a _ _ r, _, _ => by
+      have h_a := size_tshift a
+      have h_r := size_tshift r
+      simp only [ETm.tshift, ETm.size, h_a, h_r]
+  | .quotEq a0 a1 rel _, _, _ => by
+      have h_a0 := size_tshift a0
+      have h_a1 := size_tshift a1
+      have h_rel := size_tshift rel
+      simp only [ETm.tshift, ETm.size, h_a0, h_a1, h_rel]
+  | .quotTrunc x y p q _ _, _, _ => by
+      have h_x := size_tshift x
+      have h_y := size_tshift y
+      have h_p := size_tshift p
+      have h_q := size_tshift q
+      simp only [ETm.tshift, ETm.size, h_x, h_y, h_p, h_q]
+  | .pushout A B C f g, _, _ => by
+      have h_A := size_tshift A
+      have h_B := size_tshift B
+      have h_C := size_tshift C
+      have h_f := size_tshift f
+      have h_g := size_tshift g
+      simp only [ETm.tshift, ETm.size, h_A, h_B, h_C, h_f, h_g]
+  | .cPushout a b cp f g, _, _ => by
+      have h_a := size_tshift a
+      have h_b := size_tshift b
+      have h_cp := size_tshift cp
+      have h_f := size_tshift f
+      have h_g := size_tshift g
+      simp only [ETm.tshift, ETm.size, h_a, h_b, h_cp, h_f, h_g]
+  | .glueP f g cp _, _, _ => by
+      have h_f := size_tshift f
+      have h_g := size_tshift g
+      have h_cp := size_tshift cp
+      simp only [ETm.tshift, ETm.size, h_f, h_g, h_cp]
+  | .lam _ A b, _, _ => by
+      have h_A := size_tshift A
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_b]
+  | .plam _ b, _, _ => by
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_b]
+  | .papp p _, _, _ => by
+      have h_p := size_tshift p
+      simp only [ETm.tshift, ETm.size, h_p]
+  | .split _ a _ b, _, _ => by
+      have h_a := size_tshift a
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_a, h_b]
+  | .glue _ T e B, _, _ => by
+      have h_T := size_tshift T
+      have h_e := size_tshift e
+      have h_B := size_tshift B
+      simp only [ETm.tshift, ETm.size, h_T, h_e, h_B]
+  | .cGlue _ a e b, _, _ => by
+      have h_a := size_tshift a
+      have h_e := size_tshift e
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_a, h_e, h_b]
+  | .glueTm _ T e u B a, _, _ => by
+      have h_T := size_tshift T
+      have h_e := size_tshift e
+      have h_u := size_tshift u
+      have h_B := size_tshift B
+      have h_a := size_tshift a
+      simp only [ETm.tshift, ETm.size, h_T, h_e, h_u, h_B, h_a]
+  | .unglue _ e B g, _, _ => by
+      have h_e := size_tshift e
+      have h_B := size_tshift B
+      have h_g := size_tshift g
+      simp only [ETm.tshift, ETm.size, h_e, h_B, h_g]
+  | .com _ A _ _ _ _ u b, _, _ => by
+      have h_A := size_tshift A
+      have h_u := size_tshift u
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_u, h_b]
+  | .fhcom A _ _ _ _ u b, _, _ => by
+      have h_A := size_tshift A
+      have h_u := size_tshift u
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_u, h_b]
+  | .coe _ A _ _ b, _, _ => by
+      have h_A := size_tshift A
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_b]
+  | .coeSusp _ A _ _ b, _, _ => by
+      have h_A := size_tshift A
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_b]
+  | .coeTrunc _ A _ _ b, _, _ => by
+      have h_A := size_tshift A
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_b]
+  | .coeId _ A a0 a1 _ _ b, _, _ => by
+      have h_A := size_tshift A
+      have h_a0 := size_tshift a0
+      have h_a1 := size_tshift a1
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_a0, h_a1, h_b]
+  | .coeQuot _ A _ _ R _ _ b, _, _ => by
+      have h_A := size_tshift A
+      have h_R := size_tshift R
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_R, h_b]
+  | .coePushout _ A B C f g _ _ b, _, _ => by
+      have h_A := size_tshift A
+      have h_B := size_tshift B
+      have h_C := size_tshift C
+      have h_f := size_tshift f
+      have h_g := size_tshift g
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_B, h_C, h_f, h_g, h_b]
+  | .hcom A _ _ _ _ u b, _, _ => by
+      have h_A := size_tshift A
+      have h_u := size_tshift u
+      have h_b := size_tshift b
+      simp only [ETm.tshift, ETm.size, h_A, h_u, h_b]
+  | .emptyRec _ C u, _, _ => by
+      have h_C := size_tshift C
+      have h_u := size_tshift u
+      simp only [ETm.tshift, ETm.size, h_C, h_u]
+  | .boolRec _ C u u0 u1, _, _ => by
+      have h_C := size_tshift C
+      have h_u := size_tshift u
+      have h_u0 := size_tshift u0
+      have h_u1 := size_tshift u1
+      simp only [ETm.tshift, ETm.size, h_C, h_u, h_u0, h_u1]
+  | .natRec _ C z _ _ s u, _, _ => by
+      have h_C := size_tshift C
+      have h_z := size_tshift z
+      have h_s := size_tshift s
+      have h_u := size_tshift u
+      simp only [ETm.tshift, ETm.size, h_C, h_z, h_s, h_u]
+  | .sumRec _ C _ u0 _ v u, _, _ => by
+      have h_C := size_tshift C
+      have h_u0 := size_tshift u0
+      have h_v := size_tshift v
+      have h_u := size_tshift u
+      simp only [ETm.tshift, ETm.size, h_C, h_u0, h_v, h_u]
+  | .listRec _ C z _ _ _ col xs, _, _ => by
+      have h_C := size_tshift C
+      have h_z := size_tshift z
+      have h_col := size_tshift col
+      have h_xs := size_tshift xs
+      simp only [ETm.tshift, ETm.size, h_C, h_z, h_col, h_xs]
+  | .s1Rec _ C b _ l sc, _, _ => by
+      have h_C := size_tshift C
+      have h_b := size_tshift b
+      have h_l := size_tshift l
+      have h_sc := size_tshift sc
+      simp only [ETm.tshift, ETm.size, h_C, h_b, h_l, h_sc]
+  | .suspRec _ C nT sT _ _ m sc, _, _ => by
+      have h_C := size_tshift C
+      have h_nT := size_tshift nT
+      have h_sT := size_tshift sT
+      have h_m := size_tshift m
+      have h_sc := size_tshift sc
+      simp only [ETm.tshift, ETm.size, h_C, h_nT, h_sT, h_m, h_sc]
+  | .truncRec _ C _ f sq sc, _, _ => by
+      have h_C := size_tshift C
+      have h_f := size_tshift f
+      have h_sq := size_tshift sq
+      have h_sc := size_tshift sc
+      simp only [ETm.tshift, ETm.size, h_C, h_f, h_sq, h_sc]
+  | .idRec _ _ C A a0 d e, _, _ => by
+      have h_C := size_tshift C
+      have h_A := size_tshift A
+      have h_a0 := size_tshift a0
+      have h_d := size_tshift d
+      have h_e := size_tshift e
+      simp only [ETm.tshift, ETm.size, h_C, h_A, h_a0, h_d, h_e]
+  | .quotRec _ C _ f eq tr sc, _, _ => by
+      have h_C := size_tshift C
+      have h_f := size_tshift f
+      have h_eq := size_tshift eq
+      have h_tr := size_tshift tr
+      have h_sc := size_tshift sc
+      simp only [ETm.tshift, ETm.size, h_C, h_f, h_eq, h_tr, h_sc]
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc, _, _ => by
+      have h_M := size_tshift M
+      have h_fl := size_tshift fl
+      have h_fr := size_tshift fr
+      have h_fg := size_tshift fg
+      have h_sc := size_tshift sc
+      simp only [ETm.tshift, ETm.size, h_M, h_fl, h_fr, h_fg, h_sc]
+  | .emeta _ _ ts, c, k => by simp only [ETm.tshift, ETm.size, sizeList_tshift ts c k]
+
+private theorem sizeList_tshift : ∀ (ts : List ETm) (c k : Nat),
+    ETm.sizeList (ts.map (·.tshift c k)) = ETm.sizeList ts
+  | [], _, _ => rfl
+  | t :: ts, c, k => by simp only [List.map, ETm.sizeList, size_tshift t c k, sizeList_tshift ts c k]
+end
+
+mutual
+private theorem size_dshift : ∀ (t : ETm) (c k : Nat), (t.dshift c k).size = t.size
+  | .leaf _, _, _ => by simp only [ETm.dshift, ETm.size]
+  | .unOp _ a, _, _ => by
+      have h_a := size_dshift a
+      simp only [ETm.dshift, ETm.size, h_a]
+  | .binOp _ a b, _, _ => by
+      have h_a := size_dshift a
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_a, h_b]
+  | .lvar _, _, _ => by simp only [ETm.dshift, ETm.size]
+  | .loop _, _, _ => by simp only [ETm.dshift, ETm.size]
+  | .merid a _, _, _ => by
+      have h_a := size_dshift a
+      simp only [ETm.dshift, ETm.size, h_a]
+  | .squash x y _, _, _ => by
+      have h_x := size_dshift x
+      have h_y := size_dshift y
+      simp only [ETm.dshift, ETm.size, h_x, h_y]
+  | .pi _ _ A B, _, _ => by
+      have h_A := size_dshift A
+      have h_B := size_dshift B
+      simp only [ETm.dshift, ETm.size, h_A, h_B]
+  | .sigma _ A B, _, _ => by
+      have h_A := size_dshift A
+      have h_B := size_dshift B
+      simp only [ETm.dshift, ETm.size, h_A, h_B]
+  | .pathP _ A a0 a1, _, _ => by
+      have h_A := size_dshift A
+      have h_a0 := size_dshift a0
+      have h_a1 := size_dshift a1
+      simp only [ETm.dshift, ETm.size, h_A, h_a0, h_a1]
+  | .cPi _ a b, _, _ => by
+      have h_a := size_dshift a
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_a, h_b]
+  | .cSigma _ a b, _, _ => by
+      have h_a := size_dshift a
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_a, h_b]
+  | .cPathP _ a a0 a1, _, _ => by
+      have h_a := size_dshift a
+      have h_a0 := size_dshift a0
+      have h_a1 := size_dshift a1
+      simp only [ETm.dshift, ETm.size, h_a, h_a0, h_a1]
+  | .id A a0 a1, _, _ => by
+      have h_A := size_dshift A
+      have h_a0 := size_dshift a0
+      have h_a1 := size_dshift a1
+      simp only [ETm.dshift, ETm.size, h_A, h_a0, h_a1]
+  | .cId a a0 a1, _, _ => by
+      have h_a := size_dshift a
+      have h_a0 := size_dshift a0
+      have h_a1 := size_dshift a1
+      simp only [ETm.dshift, ETm.size, h_a, h_a0, h_a1]
+  | .idIn _ p, _, _ => by
+      have h_p := size_dshift p
+      simp only [ETm.dshift, ETm.size, h_p]
+  | .quot A _ _ R, _, _ => by
+      have h_A := size_dshift A
+      have h_R := size_dshift R
+      simp only [ETm.dshift, ETm.size, h_A, h_R]
+  | .cQuot a _ _ r, _, _ => by
+      have h_a := size_dshift a
+      have h_r := size_dshift r
+      simp only [ETm.dshift, ETm.size, h_a, h_r]
+  | .quotEq a0 a1 rel _, _, _ => by
+      have h_a0 := size_dshift a0
+      have h_a1 := size_dshift a1
+      have h_rel := size_dshift rel
+      simp only [ETm.dshift, ETm.size, h_a0, h_a1, h_rel]
+  | .quotTrunc x y p q _ _, _, _ => by
+      have h_x := size_dshift x
+      have h_y := size_dshift y
+      have h_p := size_dshift p
+      have h_q := size_dshift q
+      simp only [ETm.dshift, ETm.size, h_x, h_y, h_p, h_q]
+  | .pushout A B C f g, _, _ => by
+      have h_A := size_dshift A
+      have h_B := size_dshift B
+      have h_C := size_dshift C
+      have h_f := size_dshift f
+      have h_g := size_dshift g
+      simp only [ETm.dshift, ETm.size, h_A, h_B, h_C, h_f, h_g]
+  | .cPushout a b cp f g, _, _ => by
+      have h_a := size_dshift a
+      have h_b := size_dshift b
+      have h_cp := size_dshift cp
+      have h_f := size_dshift f
+      have h_g := size_dshift g
+      simp only [ETm.dshift, ETm.size, h_a, h_b, h_cp, h_f, h_g]
+  | .glueP f g cp _, _, _ => by
+      have h_f := size_dshift f
+      have h_g := size_dshift g
+      have h_cp := size_dshift cp
+      simp only [ETm.dshift, ETm.size, h_f, h_g, h_cp]
+  | .lam _ A b, _, _ => by
+      have h_A := size_dshift A
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_b]
+  | .plam _ b, _, _ => by
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_b]
+  | .papp p _, _, _ => by
+      have h_p := size_dshift p
+      simp only [ETm.dshift, ETm.size, h_p]
+  | .split _ a _ b, _, _ => by
+      have h_a := size_dshift a
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_a, h_b]
+  | .glue _ T e B, _, _ => by
+      have h_T := size_dshift T
+      have h_e := size_dshift e
+      have h_B := size_dshift B
+      simp only [ETm.dshift, ETm.size, h_T, h_e, h_B]
+  | .cGlue _ a e b, _, _ => by
+      have h_a := size_dshift a
+      have h_e := size_dshift e
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_a, h_e, h_b]
+  | .glueTm _ T e u B a, _, _ => by
+      have h_T := size_dshift T
+      have h_e := size_dshift e
+      have h_u := size_dshift u
+      have h_B := size_dshift B
+      have h_a := size_dshift a
+      simp only [ETm.dshift, ETm.size, h_T, h_e, h_u, h_B, h_a]
+  | .unglue _ e B g, _, _ => by
+      have h_e := size_dshift e
+      have h_B := size_dshift B
+      have h_g := size_dshift g
+      simp only [ETm.dshift, ETm.size, h_e, h_B, h_g]
+  | .com _ A _ _ _ _ u b, _, _ => by
+      have h_A := size_dshift A
+      have h_u := size_dshift u
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_u, h_b]
+  | .fhcom A _ _ _ _ u b, _, _ => by
+      have h_A := size_dshift A
+      have h_u := size_dshift u
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_u, h_b]
+  | .coe _ A _ _ b, _, _ => by
+      have h_A := size_dshift A
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_b]
+  | .coeSusp _ A _ _ b, _, _ => by
+      have h_A := size_dshift A
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_b]
+  | .coeTrunc _ A _ _ b, _, _ => by
+      have h_A := size_dshift A
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_b]
+  | .coeId _ A a0 a1 _ _ b, _, _ => by
+      have h_A := size_dshift A
+      have h_a0 := size_dshift a0
+      have h_a1 := size_dshift a1
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_a0, h_a1, h_b]
+  | .coeQuot _ A _ _ R _ _ b, _, _ => by
+      have h_A := size_dshift A
+      have h_R := size_dshift R
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_R, h_b]
+  | .coePushout _ A B C f g _ _ b, _, _ => by
+      have h_A := size_dshift A
+      have h_B := size_dshift B
+      have h_C := size_dshift C
+      have h_f := size_dshift f
+      have h_g := size_dshift g
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_B, h_C, h_f, h_g, h_b]
+  | .hcom A _ _ _ _ u b, _, _ => by
+      have h_A := size_dshift A
+      have h_u := size_dshift u
+      have h_b := size_dshift b
+      simp only [ETm.dshift, ETm.size, h_A, h_u, h_b]
+  | .emptyRec _ C u, _, _ => by
+      have h_C := size_dshift C
+      have h_u := size_dshift u
+      simp only [ETm.dshift, ETm.size, h_C, h_u]
+  | .boolRec _ C u u0 u1, _, _ => by
+      have h_C := size_dshift C
+      have h_u := size_dshift u
+      have h_u0 := size_dshift u0
+      have h_u1 := size_dshift u1
+      simp only [ETm.dshift, ETm.size, h_C, h_u, h_u0, h_u1]
+  | .natRec _ C z _ _ s u, _, _ => by
+      have h_C := size_dshift C
+      have h_z := size_dshift z
+      have h_s := size_dshift s
+      have h_u := size_dshift u
+      simp only [ETm.dshift, ETm.size, h_C, h_z, h_s, h_u]
+  | .sumRec _ C _ u0 _ v u, _, _ => by
+      have h_C := size_dshift C
+      have h_u0 := size_dshift u0
+      have h_v := size_dshift v
+      have h_u := size_dshift u
+      simp only [ETm.dshift, ETm.size, h_C, h_u0, h_v, h_u]
+  | .listRec _ C z _ _ _ col xs, _, _ => by
+      have h_C := size_dshift C
+      have h_z := size_dshift z
+      have h_col := size_dshift col
+      have h_xs := size_dshift xs
+      simp only [ETm.dshift, ETm.size, h_C, h_z, h_col, h_xs]
+  | .s1Rec _ C b _ l sc, _, _ => by
+      have h_C := size_dshift C
+      have h_b := size_dshift b
+      have h_l := size_dshift l
+      have h_sc := size_dshift sc
+      simp only [ETm.dshift, ETm.size, h_C, h_b, h_l, h_sc]
+  | .suspRec _ C nT sT _ _ m sc, _, _ => by
+      have h_C := size_dshift C
+      have h_nT := size_dshift nT
+      have h_sT := size_dshift sT
+      have h_m := size_dshift m
+      have h_sc := size_dshift sc
+      simp only [ETm.dshift, ETm.size, h_C, h_nT, h_sT, h_m, h_sc]
+  | .truncRec _ C _ f sq sc, _, _ => by
+      have h_C := size_dshift C
+      have h_f := size_dshift f
+      have h_sq := size_dshift sq
+      have h_sc := size_dshift sc
+      simp only [ETm.dshift, ETm.size, h_C, h_f, h_sq, h_sc]
+  | .idRec _ _ C A a0 d e, _, _ => by
+      have h_C := size_dshift C
+      have h_A := size_dshift A
+      have h_a0 := size_dshift a0
+      have h_d := size_dshift d
+      have h_e := size_dshift e
+      simp only [ETm.dshift, ETm.size, h_C, h_A, h_a0, h_d, h_e]
+  | .quotRec _ C _ f eq tr sc, _, _ => by
+      have h_C := size_dshift C
+      have h_f := size_dshift f
+      have h_eq := size_dshift eq
+      have h_tr := size_dshift tr
+      have h_sc := size_dshift sc
+      simp only [ETm.dshift, ETm.size, h_C, h_f, h_eq, h_tr, h_sc]
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc, _, _ => by
+      have h_M := size_dshift M
+      have h_fl := size_dshift fl
+      have h_fr := size_dshift fr
+      have h_fg := size_dshift fg
+      have h_sc := size_dshift sc
+      simp only [ETm.dshift, ETm.size, h_M, h_fl, h_fr, h_fg, h_sc]
+  | .emeta _ _ ts, c, k => by simp only [ETm.dshift, ETm.size, sizeList_dshift ts c k]
+
+private theorem sizeList_dshift : ∀ (ts : List ETm) (c k : Nat),
+    ETm.sizeList (ts.map (·.dshift c k)) = ETm.sizeList ts
+  | [], _, _ => rfl
+  | t :: ts, c, k => by simp only [List.map, ETm.sizeList, size_dshift t c k, sizeList_dshift ts c k]
+end
+
+private theorem foldl_countVar : ∀ (ts : List ETm) (c a : Nat),
+    ts.foldl (fun acc x => acc + x.countVar c) a = a + ts.foldl (fun acc x => acc + x.countVar c) 0
+  | [], _, _ => by simp only [List.foldl, Nat.add_zero]
+  | t :: ts, c, a => by
+      simp only [List.foldl]
+      rw [foldl_countVar ts c (a + t.countVar c), foldl_countVar ts c (0 + t.countVar c)]
+      omega
+
+mutual
+private theorem size_tsubst1_le : ∀ (t : ETm) (c : Nat) (val : ETm),
+    (t.tsubst1 c val).size ≤ t.size + t.countVar c * val.size
+  | .leaf _, _, _ => by simp only [ETm.tsubst1, ETm.size, ETm.countVar]; omega
+  | .unOp _ a, c, val => by
+      have h_a := size_tsubst1_le a c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar]
+      omega
+  | .binOp _ a b, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .lvar idx, c, _ => by
+      simp only [ETm.tsubst1, ETm.countVar]
+      cases (idx == c) with
+      | true => simp only [↓reduceIte, ETm.size, Nat.one_mul]; omega
+      | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_mul, Nat.add_zero]
+          split <;> simp only [ETm.size, Nat.le_refl]
+  | .loop _, _, _ => by simp only [ETm.tsubst1, ETm.size, ETm.countVar]; omega
+  | .merid a _, c, val => by
+      have h_a := size_tsubst1_le a c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar]
+      omega
+  | .squash x y _, c, val => by
+      have h_x := size_tsubst1_le x c val
+      have h_y := size_tsubst1_le y c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .pi _ _ A B, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_B := size_tsubst1_le B (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_B
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .sigma _ A B, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_B := size_tsubst1_le B (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_B
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .pathP _ A a0 a1, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_a0 := size_tsubst1_le a0 c val
+      have h_a1 := size_tsubst1_le a1 c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .cPi _ a b, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_b := size_tsubst1_le b (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_b
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .cSigma _ a b, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_b := size_tsubst1_le b (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_b
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .cPathP _ a a0 a1, c, val => by
+      have h_a := size_tsubst1_le a c (val.dshift 0 1)
+      simp only [size_dshift] at h_a
+      have h_a0 := size_tsubst1_le a0 c val
+      have h_a1 := size_tsubst1_le a1 c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .id A a0 a1, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_a0 := size_tsubst1_le a0 c val
+      have h_a1 := size_tsubst1_le a1 c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .cId a a0 a1, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_a0 := size_tsubst1_le a0 c val
+      have h_a1 := size_tsubst1_le a1 c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .idIn _ p, c, val => by
+      have h_p := size_tsubst1_le p c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar]
+      omega
+  | .quot A _ _ R, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_R := size_tsubst1_le R (c + 2) (val.tshift 0 2)
+      simp only [size_tshift] at h_R
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .cQuot a _ _ r, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_r := size_tsubst1_le r (c + 2) (val.tshift 0 2)
+      simp only [size_tshift] at h_r
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .quotEq a0 a1 rel _, c, val => by
+      have h_a0 := size_tsubst1_le a0 c val
+      have h_a1 := size_tsubst1_le a1 c val
+      have h_rel := size_tsubst1_le rel c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .quotTrunc x y p q _ _, c, val => by
+      have h_x := size_tsubst1_le x c val
+      have h_y := size_tsubst1_le y c val
+      have h_p := size_tsubst1_le p c val
+      have h_q := size_tsubst1_le q c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .pushout A B C f g, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_B := size_tsubst1_le B c val
+      have h_C := size_tsubst1_le C c val
+      have h_f := size_tsubst1_le f c val
+      have h_g := size_tsubst1_le g c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .cPushout a b cp f g, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_b := size_tsubst1_le b c val
+      have h_cp := size_tsubst1_le cp c val
+      have h_f := size_tsubst1_le f c val
+      have h_g := size_tsubst1_le g c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .glueP f g cp _, c, val => by
+      have h_f := size_tsubst1_le f c val
+      have h_g := size_tsubst1_le g c val
+      have h_cp := size_tsubst1_le cp c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .lam _ A b, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_b := size_tsubst1_le b (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_b
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .plam _ b, c, val => by
+      have h_b := size_tsubst1_le b c (val.dshift 0 1)
+      simp only [size_dshift] at h_b
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar]
+      omega
+  | .papp p _, c, val => by
+      have h_p := size_tsubst1_le p c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar]
+      omega
+  | .split _ a _ b, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .glue _ T e B, c, val => by
+      have h_T := size_tsubst1_le T c val
+      have h_e := size_tsubst1_le e c val
+      have h_B := size_tsubst1_le B c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .cGlue _ a e b, c, val => by
+      have h_a := size_tsubst1_le a c val
+      have h_e := size_tsubst1_le e c val
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .glueTm _ T e u B a, c, val => by
+      have h_T := size_tsubst1_le T c val
+      have h_e := size_tsubst1_le e c val
+      have h_u := size_tsubst1_le u c val
+      have h_B := size_tsubst1_le B c val
+      have h_a := size_tsubst1_le a c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .unglue _ e B g, c, val => by
+      have h_e := size_tsubst1_le e c val
+      have h_B := size_tsubst1_le B c val
+      have h_g := size_tsubst1_le g c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .com _ A _ _ _ _ u b, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_u := size_tsubst1_le u c (val.dshift 0 1)
+      simp only [size_dshift] at h_u
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .fhcom A _ _ _ _ u b, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_u := size_tsubst1_le u c (val.dshift 0 1)
+      simp only [size_dshift] at h_u
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .coe _ A _ _ b, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .coeSusp _ A _ _ b, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .coeTrunc _ A _ _ b, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .coeId _ A a0 a1 _ _ b, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_a0 := size_tsubst1_le a0 c (val.dshift 0 1)
+      simp only [size_dshift] at h_a0
+      have h_a1 := size_tsubst1_le a1 c (val.dshift 0 1)
+      simp only [size_dshift] at h_a1
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .coeQuot _ A _ _ R _ _ b, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_R := size_tsubst1_le R (c + 2) ((val.dshift 0 1).tshift 0 2)
+      simp only [size_tshift, size_dshift] at h_R
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .coePushout _ A B C f g _ _ b, c, val => by
+      have h_A := size_tsubst1_le A c (val.dshift 0 1)
+      simp only [size_dshift] at h_A
+      have h_B := size_tsubst1_le B c (val.dshift 0 1)
+      simp only [size_dshift] at h_B
+      have h_C := size_tsubst1_le C c (val.dshift 0 1)
+      simp only [size_dshift] at h_C
+      have h_f := size_tsubst1_le f c (val.dshift 0 1)
+      simp only [size_dshift] at h_f
+      have h_g := size_tsubst1_le g c (val.dshift 0 1)
+      simp only [size_dshift] at h_g
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .hcom A _ _ _ _ u b, c, val => by
+      have h_A := size_tsubst1_le A c val
+      have h_u := size_tsubst1_le u c (val.dshift 0 1)
+      simp only [size_dshift] at h_u
+      have h_b := size_tsubst1_le b c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .emptyRec _ C u, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_u := size_tsubst1_le u c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .boolRec _ C u u0 u1, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_u := size_tsubst1_le u c val
+      have h_u0 := size_tsubst1_le u0 c val
+      have h_u1 := size_tsubst1_le u1 c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .natRec _ C z _ _ s u, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_z := size_tsubst1_le z c val
+      have h_s := size_tsubst1_le s (c + 2) (val.tshift 0 2)
+      simp only [size_tshift] at h_s
+      have h_u := size_tsubst1_le u c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .sumRec _ C _ u0 _ v u, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_u0 := size_tsubst1_le u0 (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_u0
+      have h_v := size_tsubst1_le v (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_v
+      have h_u := size_tsubst1_le u c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .listRec _ C z _ _ _ col xs, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_z := size_tsubst1_le z c val
+      have h_col := size_tsubst1_le col (c + 3) (val.tshift 0 3)
+      simp only [size_tshift] at h_col
+      have h_xs := size_tsubst1_le xs c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .s1Rec _ C b _ l sc, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_b := size_tsubst1_le b c val
+      have h_l := size_tsubst1_le l c (val.dshift 0 1)
+      simp only [size_dshift] at h_l
+      have h_sc := size_tsubst1_le sc c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .suspRec _ C nT sT _ _ m sc, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_nT := size_tsubst1_le nT c val
+      have h_sT := size_tsubst1_le sT c val
+      have h_m := size_tsubst1_le m (c + 1) ((val.dshift 0 1).tshift 0 1)
+      simp only [size_tshift, size_dshift] at h_m
+      have h_sc := size_tsubst1_le sc c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .truncRec _ C _ f sq sc, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_f := size_tsubst1_le f (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_f
+      have h_sq := size_tsubst1_le sq c val
+      have h_sc := size_tsubst1_le sc c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .idRec _ _ C A a0 d e, c, val => by
+      have h_C := size_tsubst1_le C (c + 2) (val.tshift 0 2)
+      simp only [size_tshift] at h_C
+      have h_A := size_tsubst1_le A c val
+      have h_a0 := size_tsubst1_le a0 c val
+      have h_d := size_tsubst1_le d c val
+      have h_e := size_tsubst1_le e c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .quotRec _ C _ f eq tr sc, c, val => by
+      have h_C := size_tsubst1_le C (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_C
+      have h_f := size_tsubst1_le f (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_f
+      have h_eq := size_tsubst1_le eq c val
+      have h_tr := size_tsubst1_le tr c val
+      have h_sc := size_tsubst1_le sc c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc, c, val => by
+      have h_M := size_tsubst1_le M (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_M
+      have h_fl := size_tsubst1_le fl (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_fl
+      have h_fr := size_tsubst1_le fr (c + 1) (val.tshift 0 1)
+      simp only [size_tshift] at h_fr
+      have h_fg := size_tsubst1_le fg (c + 1) ((val.dshift 0 1).tshift 0 1)
+      simp only [size_tshift, size_dshift] at h_fg
+      have h_sc := size_tsubst1_le sc c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar, Nat.add_mul]
+      omega
+  | .emeta _ _ ts, c, val => by
+      have h := sizeList_tsubst1_le ts c val
+      simp only [ETm.tsubst1, ETm.size, ETm.countVar]
+      omega
+
+private theorem sizeList_tsubst1_le : ∀ (ts : List ETm) (c : Nat) (val : ETm),
+    ETm.sizeList (ts.map (·.tsubst1 c val)) ≤
+      ETm.sizeList ts + ts.foldl (fun acc x => acc + x.countVar c) 0 * val.size
+  | [], _, _ => by simp only [List.map, ETm.sizeList, List.foldl, Nat.zero_mul, Nat.le_refl]
+  | t :: ts, c, val => by
+      have h1 := size_tsubst1_le t c val
+      have h2 := sizeList_tsubst1_le ts c val
+      have h3 := foldl_countVar ts c (0 + t.countVar c)
+      simp only [List.map, ETm.sizeList, List.foldl]
+      rw [h3]
+      simp only [Nat.add_mul, Nat.zero_add]
+      omega
+end
+
+/-- `.letIn`'s tail either keeps the binding as a β-redex over its unzonked inputs, or returns a
+    term with at most the zonked body's node count plus one copy of the substituted value for each
+    occurrence of the bound variable in the zonked body. So when the zonked body uses the variable
+    at most once, the result is no larger than body and value together. The count is taken on the
+    zonked body: zonking can raise it above `.letIn`'s own `uses`, which counts the unzonked body.
+    It needs `zonk` to succeed on the body, the value and, for an annotated `let`, its type. -/
+theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (bZ vZ AZ : ETm)
+    (hb : zonk fuel st2 body' = .ok bZ) (hv : zonk fuel st2 eVal' = .ok vZ)
+    (hA : annotated = true → zonk fuel st2 A' = .ok AZ) :
+    (∃ nm, (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+        expected?).1 = .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
+    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+        expected?).1.size ≤
+      bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size) := by
+  unfold finishLetIn
+  refine ite_fst_elim (P := fun (t : ETm) => (∃ nm, t = .binOp .app (.binOp .ann (.lam x A' body')
+      (.pi .explicit nm A' bodyTy)) eVal') ∨
+      t.size ≤ bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size))
+    (fun _ => .inl ⟨_, rfl⟩) (fun _ => .inr ?_)
+  cases annotated with
+  | false =>
+      simp only [hb, hv, Bool.false_eq_true, ↓reduceIte]
+      exact size_tsubst1_le bZ 0 vZ
+  | true =>
+      simp only [hb, hv, hA rfl, ↓reduceIte]
+      have h := size_tsubst1_le bZ 0 (.binOp .ann vZ AZ)
+      simp only [ETm.size] at h
+      exact h
 
 end Feijoa.Frontend.V2
