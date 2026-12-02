@@ -14,11 +14,11 @@ Proved about the production `zonk`, `ETm.occursMeta`, `ETm.tsubst1` and `finishL
 - `finishLetIn_retTy_zonked`: with no expected type, the returned type has no solved term
   metavariable, when `zonk` succeeds on the body's type and the value.
 - `finishLetIn_size_le`: `.letIn`'s tail either keeps the β-redex, or returns at most the zonked
-  body's node count plus one copy of the substituted value per occurrence of the bound variable in
-  the zonked body, through `size_tsubst1_le`: `(t.tsubst1 c v).size ≤ t.size + t.countVar c * v.size`.
+  body's node count plus one copy of the substituted value (`(v : A)` for an annotated `let`) per
+  occurrence of the bound variable in the zonked body, through `size_tsubst1_le`: `(t.tsubst1 c v).size ≤ t.size + t.countVar c * v.size`.
   The count is the zonked body's: zonking can raise it above `.letIn`'s `uses`.
 
-The last two rest on `tsubst1` introducing no metavariable the value and the term lack, and on
+`finishLetIn_body_zonked` and `finishLetIn_retTy_zonked` rest on `tsubst1` introducing no metavariable the value and the term lack, and on
 `tshift`/`dshift` preserving `occursMeta`. All of it covers term metavariables only: `zonk` also
 expands solved level metavariables, which these statements do not inspect. On `.outOfFuel` they say
 nothing, and `.letIn` then keeps the unzonked term.
@@ -2505,7 +2505,8 @@ end
 /-- `.letIn`'s tail either keeps the binding as a β-redex over its unzonked inputs, or returns a
     term with at most the zonked body's node count plus one copy of the substituted value for each
     occurrence of the bound variable in the zonked body. So when the zonked body uses the variable
-    at most once, the result is no larger than body and value together. The count is taken on the
+    at most once, the result is no larger than the zonked body and the substituted value together
+    (the value, or `(value : type)` for an annotated `let`). The count is taken on the
     zonked body: zonking can raise it above `.letIn`'s own `uses`, which counts the unzonked body.
     It needs `zonk` to succeed on the body, the value and, for an annotated `let`, its type. -/
 theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
