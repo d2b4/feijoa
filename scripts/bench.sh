@@ -3,6 +3,7 @@
 # Usage:
 #   bash scripts/bench.sh                # default: WARMUP=1 RUNS=5 HOT_ITERS=20000000
 #   RUNS=15 HOT_ITERS=50000000 bash scripts/bench.sh
+#   FEIJOA_BIN_OVERRIDE=/path/to/feijoa bash scripts/bench.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -11,9 +12,18 @@ WARMUP="${WARMUP:-1}"
 RUNS="${RUNS:-5}"
 HOT_ITERS="${HOT_ITERS:-20000000}"
 
-if [[ ! -x .lake/build/bin/feijoa ]]; then
-  echo "==> Building compiled feijoa binary..."
-  lake build feijoa:exe >/dev/null
+if [[ -n "${FEIJOA_BIN_OVERRIDE:-}" ]]; then
+  if [[ ! -x "$FEIJOA_BIN_OVERRIDE" ]]; then
+    echo "ERROR: FEIJOA_BIN_OVERRIDE='$FEIJOA_BIN_OVERRIDE' is not an executable binary" >&2
+    exit 2
+  fi
+  feijoa_bin="$FEIJOA_BIN_OVERRIDE"
+else
+  feijoa_bin=".lake/build/bin/feijoa"
+  if [[ ! -x "$feijoa_bin" ]]; then
+    echo "==> Building compiled feijoa binary..."
+    lake build feijoa:exe >/dev/null
+  fi
 fi
 
 toolchain="$(lean --print-prefix)"
@@ -22,12 +32,13 @@ trap 'rm -rf "$scratch"' EXIT
 
 echo "Feijoa Benchmark Harness (F1-F5c, V1/V2/V3)"
 echo "  commit:    $(git rev-parse --short HEAD)"
+echo "  binary:    ${feijoa_bin}"
 echo "  lean:      $(lean --version | head -n 1)"
 echo "  host:      $(uname -srm)"
 echo "  warmup:    ${WARMUP}, runs: ${RUNS}, hot-loop iters: ${HOT_ITERS}"
 echo ""
 
-python3 - "$WARMUP" "$RUNS" "$HOT_ITERS" "$toolchain" "$scratch" <<'PY'
+python3 - "$WARMUP" "$RUNS" "$HOT_ITERS" "$toolchain" "$scratch" "$feijoa_bin" <<'PY'
 import json
 import os
 import shutil
@@ -41,7 +52,7 @@ runs = int(sys.argv[2])
 hot_iters = int(sys.argv[3])
 toolchain = sys.argv[4]
 scratch = sys.argv[5]
-feijoa = os.path.abspath(".lake/build/bin/feijoa")
+feijoa = os.path.abspath(sys.argv[6])
 lean_bin = os.path.join(toolchain, "bin", "lean")
 leanc_bin = os.path.join(toolchain, "bin", "leanc")
 
@@ -366,7 +377,7 @@ PY
 # Adversarial cost workloads (2026-11-26 review, defect D10). Kernel fuel bounds recursion depth,
 # not total work, so these grow with the input while staying inside the default fuel. They are
 # recorded here so the growth is measured, not only described.
-python3 - "$scratch" "$WARMUP" "$RUNS" <<'PY'
+python3 - "$scratch" "$WARMUP" "$RUNS" "$feijoa_bin" <<'PY'
 import os
 import statistics
 import subprocess
@@ -376,7 +387,7 @@ import time
 scratch = sys.argv[1]
 warmup = int(sys.argv[2])
 runs = int(sys.argv[3])
-feijoa = ".lake/build/bin/feijoa"
+feijoa = os.path.abspath(sys.argv[4])
 
 def numeral(n):
     return "succ (" * n + "zero" + ")" * n
