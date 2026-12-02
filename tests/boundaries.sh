@@ -17,6 +17,37 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+if [[ $# -gt 0 ]]; then
+  if [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
+    sliced_script=$(python3 - "$2" <<'PY'
+import pathlib, sys
+pat = sys.argv[1]
+lines = pathlib.Path("tests/boundaries.sh").read_text(encoding="utf-8").splitlines(keepends=True)
+hdr_idx = [i for i, ln in enumerate(lines) if ln.startswith('echo "  -> ')]
+preamble = "".join(lines[:hdr_idx[0]]).split("# BOUNDARIES_SLICE_PREAMBLE_END\n", 1)[0]
+blocks = []
+for k, start in enumerate(hdr_idx[:-1]):
+    end = hdr_idx[k + 1]
+    if pat in lines[start]:
+        blocks.append("".join(lines[start:end]))
+if not blocks:
+    print(f"ERROR: --filter {pat!r} matched 0 boundary sections", file=sys.stderr)
+    sys.exit(2)
+print("set -euo pipefail\n" +
+      "".join(lines[:hdr_idx[0]]).split("# BOUNDARIES_SLICE_PREAMBLE_START\n", 1)[1] +
+      "".join(blocks) +
+      f'echo "  -> Boundary and parity tests PASSED (filtered: {len(blocks)} section(s))."\n', end="")
+PY
+    ) || exit $?
+    exec bash -c "$sliced_script" tests/boundaries.sh
+  else
+    echo "usage: bash tests/boundaries.sh [--filter <section-substring>]" >&2
+    exit 2
+  fi
+fi
+
+# BOUNDARIES_SLICE_PREAMBLE_START
 lake build feijoa:exe
 feijoa_bin="$PWD/.lake/build/bin/feijoa"
 scratch=$(mktemp -d)
@@ -31,14 +62,30 @@ trap cleanup EXIT
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
+# expect_code <exit> <code> <description> -- <feijoa args...>: run, check exit status and JSON code.
+expect_code() {
+  local want_rc=$1 want_code=$2 what=$3; shift 4
+  local err_file="${mr:-$scratch}/last.err"
+  local rc=0
+  "$feijoa_bin" "$@" > /dev/null 2> "$err_file" || rc=$?
+  [[ "$rc" -eq "$want_rc" ]] || fail "$what: expected exit $want_rc, got $rc: $(cat "$err_file")"
+  [[ -z "$want_code" ]] || grep -q "\"code\":\"$want_code\"" "$err_file" \
+    || fail "$what: expected $want_code, got: $(cat "$err_file")"
+}
+# BOUNDARIES_SLICE_PREAMBLE_END
+
 echo "  -> [D4/D5] Renaming invariance of the default pipeline (tests/alpha_invariance.py)"
 python3 tests/alpha_invariance.py "$feijoa_bin"
 set +e
 filter_err=$(python3 tests/alpha_invariance.py "$feijoa_bin" --filter "__no_such_template__" 2>&1)
 filter_rc=$?
+bfilter_err=$(bash tests/boundaries.sh --filter "__no_such_section__" 2>&1)
+bfilter_rc=$?
 set -e
 [[ "$filter_rc" -eq 2 && "$filter_err" == *"matched 0 templates"* ]] || \
   fail "expected exit 2 ('matched 0 templates') from alpha_invariance.py --filter on unknown label, got rc=$filter_rc: $filter_err"
+[[ "$bfilter_rc" -eq 2 && "$bfilter_err" == *"matched 0 boundary sections"* ]] || \
+  fail "expected exit 2 ('matched 0 boundary sections') from boundaries.sh --filter on unknown label, got rc=$bfilter_rc: $bfilter_err"
 
 echo "  -> [D4] NAME_CAPTURE is reported, with exit 1, when a dependent capture cannot be avoided"
 mkdir -p "$scratch/cap"
@@ -498,15 +545,6 @@ theorem t : Lib.Base.v = zero := <i> zero
 theorem u : Lib.Extra.w = succ zero := <i> succ zero
 FJ
 printf 'module ClientV1\n\nimport Lib.Base\n\ntheorem t : PathP (_. Nat) Lib.Base.v zero := <i> zero\n' > "$mr/proj/ClientV1.fj"
-# expect_code <exit> <code> <description> -- <feijoa args...>: run, check exit status and JSON code.
-expect_code() {
-  local want_rc=$1 want_code=$2 what=$3; shift 4
-  local rc=0
-  "$feijoa_bin" "$@" > /dev/null 2> "$mr/last.err" || rc=$?
-  [[ "$rc" -eq "$want_rc" ]] || fail "$what: expected exit $want_rc, got $rc: $(cat "$mr/last.err")"
-  [[ -z "$want_code" ]] || grep -q "\"code\":\"$want_code\"" "$mr/last.err" \
-    || fail "$what: expected $want_code, got: $(cat "$mr/last.err")"
-}
 expect_code 0 "" "modules spread over two roots resolve" -- check --json --root "$mr/a" --root "$mr/c" "$mr/proj/Client.fj"
 expect_code 1 MISSING_MODULE "a module no root offers" -- check --json --root "$mr/a" --root "$mr/e" "$mr/proj/Client.fj"
 expect_code 1 AMBIGUOUS_MODULE "two roots offering Lib.Base" -- check --json --root "$mr/a" --root "$mr/b" "$mr/proj/Client.fj"

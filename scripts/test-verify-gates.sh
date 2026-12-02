@@ -603,6 +603,14 @@ with tempfile.TemporaryDirectory() as tmp:
     CHECKS[0] += 1
     assert r_py.returncode != 0, "Gate 7 py_compile failed to reject Python syntax error"
 
+    # 11b. Gate [7/7] negative: bash -n rejects broken shell script syntax
+    bad_sh = troot / "bad_script.sh"
+    bad_sh.write_text("if [[ 1 -eq 1 ]]; then\n  echo unclosed\n")
+    r_sh = subprocess.run(["bash", "-n", str(bad_sh)], cwd=troot, capture_output=True, text=True)
+    CHECKS[0] += 1
+    assert r_sh.returncode != 0 and "unexpected end of file" in r_sh.stderr, \
+        f"Gate 7 bash -n failed to reject shell syntax error (rc={r_sh.returncode}): {r_sh.stderr}"
+
 print(f"    OK: Gate [4/7], [5/7] & [7/7] self-tests passed ({CHECKS[0]} gate runs, each failure checked for its reason)")
 PY
 
