@@ -77,6 +77,15 @@ def apHitRedArg {k : Nat} (f : Fin k → Nat) (i : Fin k) : Nat :=
 def apHit (f : Nat → Nat) (x : Nat) : Nat :=
   f (f x)
 
+/-- Returns `Nat.add n` inside an `Option`, which the compiled IR builds as a closure (`pap`). -/
+def papHit (n : Nat) : Option (Nat → Nat) :=
+  some (Nat.add n)
+
+/-- One call through `f` (`ap`) and one closure built from its result (`pap`), so pinning its
+    `ap` count does not cover the `pap`. -/
+def papApHit (f : Nat → Nat) (n : Nat) : Option (Nat → Nat) :=
+  some (Nat.add (f n))
+
 /-- Calls `finCasesHit`, so it is clean itself but its closure is not. -/
 def viaFinCases (i : Fin 2) : Nat :=
   finCasesHit i + 1
