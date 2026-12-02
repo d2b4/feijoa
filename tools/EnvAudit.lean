@@ -27,8 +27,8 @@ source-text scanning:
      helpers included) must not contain a partial application (`pap`, which allocates a closure)
      or an application of an unknown function (`ap`, a call through a closure), except at the
      declarations pinned in `strictIrAllow`.
-   - **Kernel roots:** must not use well-founded recursion, in the root or in the `_unary`/`_mutual`
-     helper the compiler generates for it.
+   - **Kernel roots:** the constants in their transitive closure that use well-founded recursion
+     must be exactly the pinned `kernelWfAllow`, which may only shrink.
    - **Ratchets:** the closure's constants that reference a forbidden constant must be exactly
      the pinned allowlist. A new one fails the audit, and so does a stale entry, so the list only
      shrinks.
@@ -104,12 +104,22 @@ def strictCostRoots : List Name := [
       Removing it would mean defunctionalizing `DSub`. -/
 def strictIrAllow : List String := ["Feijoa.Syntax.FastDSub.applyDim._redArg"]
 
-/-- Kernel entry points that must not use well-founded recursion (`WellFounded.fix`,
-    `WellFounded.Nat.fix`), directly or through their `_unary`/`_mutual` helper. -/
+/-- Kernel entry points whose closure must not use well-founded recursion (`WellFounded.fix`,
+    `WellFounded.Nat.fix`) outside `kernelWfAllow`. Most are thin wrappers (`convTy` forwards to
+    `convTyWith`, `inferType` to `bidir`), so the check follows the whole closure (issue #116). -/
 def kernelCostRoots : List Name := [
   `Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut,
   `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.checkTyWf,
   `Feijoa.Kernel.inferType, `Feijoa.Kernel.checkType
+]
+
+/-- The constants in the closure of `kernelCostRoots` that use well-founded recursion, pinned as
+    for the ratchets below (a new one fails, a stale entry fails): the compiler-generated helpers of
+    `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean`, which the `Conv` and `Whnf` ratchets
+    also pin. -/
+def kernelWfAllow : List String := [
+  "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary",
+  "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual"
 ]
 
 /-- A closure whose uses of forbidden constants are pinned and may only shrink. -/
@@ -255,13 +265,6 @@ partial def irReach (decls : Std.HashMap Name IR.Decl) (roots : List Name) : Lis
               if !seen.contains c then stack := c :: stack
   return out.toList
 
-/-- Whether `u` is a compiler-generated helper for well-founded recursion (`f._unary` for several
-    varying arguments, `f._mutual` for a `mutual` block). -/
-def isWfHelper (u : Name) : Bool :=
-  match u with
-  | .str _ "_unary" | .str _ "_mutual" => true
-  | _ => false
-
 /-- The forbidden constants that `n`'s own Core value uses. -/
 def forbiddenUses (env : Environment) (n : Name) : List Name :=
   match env.find? n with
@@ -286,6 +289,8 @@ private structure AuditConfig where
   ratchetAllow : Array String := #[]
   /-- Replaces `strictIrAllow` (custom configurations only), kept as written. -/
   strictIrAllow : Array String := #[]
+  /-- Replaces `kernelWfAllow` (custom configurations only), kept as written. -/
+  kernelWfAllow : Array String := #[]
 
 private def parseArgs : List String → AuditConfig → Except String AuditConfig
   | [], cfg => .ok cfg
@@ -309,8 +314,10 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
       parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push n }
   | "--strict-ir-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push n }
+  | "--kernel-wf-allow" :: n :: rest, cfg =>
+      parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
   | arg :: _, _ =>
-      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ...] [--kernel-root N ...] [--ratchet-root N ... --ratchet-allow N ...] [--strict-ir-allow N ...]"
+      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ...] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... --ratchet-allow N ...] [--strict-ir-allow N ...]"
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
@@ -355,17 +362,22 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
   for a in irAllow do
     unless irHits.contains a do
       errs := errs.push s!"strict IR allowlist: stale entry {a} (no pap/ap reached; remove it)"
-  -- Kernel roots: no well-founded recursion in the root, nor in the `_unary`/`_mutual` helper the
-  -- compiler moves it into when the root has several varying arguments or is in a `mutual` block.
-  for r in kernel do
-    if let some ci := env.find? r then
-      let used := ci.getUsedConstantsAsSet
-      for w in wellFoundedConsts.filter used.contains do
-        errs := errs.push s!"{w} directly in kernel root {r}"
-      for u in used.toList.filter isWfHelper do
-        if let some hi := env.find? u then
-          for w in wellFoundedConsts.filter hi.getUsedConstantsAsSet.contains do
-            errs := errs.push s!"{w} in {u}, the recursion helper of kernel root {r}"
+  -- Kernel roots: the well-founded recursion anywhere in their closure is exactly the pinned list.
+  -- The closure includes the `_unary`/`_mutual` helper the compiler moves a root's recursion into,
+  -- and the bodies behind wrappers such as `inferType` (issue #116).
+  let kernelAllow := if custom then cfg.kernelWfAllow.toList else kernelWfAllow
+  let kernelCl := costClosure env inScope kernel
+  let wfUses (n : Name) : List Name :=
+    match env.find? n with
+    | some ci => wellFoundedConsts.filter ci.getUsedConstantsAsSet.contains
+    | none => []
+  let kernelHits := kernelCl.filter (fun n => !(wfUses n).isEmpty)
+  for n in kernelHits do
+    unless kernelAllow.contains n.toString do
+      errs := errs.push s!"{wfUses n} in {n} (kernel cost closure)"
+  for a in kernelAllow do
+    unless kernelHits.any (·.toString == a) do
+      errs := errs.push s!"kernel well-founded allowlist: stale entry {a} (no well-founded recursion left; remove it)"
   -- Ratchets: the forbidden uses in the closure are exactly the pinned allowlist.
   let mut ratchetSummary : Array String := #[]
   for rt in ratchets do
@@ -378,7 +390,7 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
         errs := errs.push s!"{rt.label} ratchet: stale allowlist entry {a} (no forbidden use left; remove it)"
     ratchetSummary := ratchetSummary.push s!"{rt.label} {hits.length}"
   let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden; {strictIr.length} IR declarations, {irHits.size} pinned pap/ap), " ++
-    s!"kernel {kernel.length} roots (0 direct well-founded recursion), " ++
+    s!"kernel {kernel.length} roots ({kernelCl.length} constants, {kernelHits.length} pinned well-founded), " ++
     s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned"
   return (errs, summary)
 
@@ -394,6 +406,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     return 2
   if !cfg.strictIrAllow.isEmpty && cfg.strictRoots.isEmpty then
     IO.eprintln "error: --strict-ir-allow needs at least one --strict-root"
+    return 2
+  if !cfg.kernelWfAllow.isEmpty && cfg.kernelRoots.isEmpty then
+    IO.eprintln "error: --kernel-wf-allow needs at least one --kernel-root"
     return 2
   -- `--cost-only` skips the hygiene checks and the replay, so it must not silently drop
   -- checks asked for, nor report OK when it has nothing to check.

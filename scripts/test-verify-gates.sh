@@ -507,12 +507,16 @@ expect_audit_fail "Decidable.decide in $F.decideHit (strict cost closure)" "deci
     --strict-root "$F.decideHit"
 expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHit (strict compiled code)" "a closure call in IR" \
     --strict-root "$F.apHit"
-expect_audit_fail "WellFounded.Nat.fix directly in kernel root $F.wfHit" "well-founded recursion in a kernel root" \
+expect_audit_fail "[WellFounded.Nat.fix] in $F.wfHit (kernel cost closure)" "well-founded recursion in a kernel root" \
     --kernel-root "$F.wfHit"
-expect_audit_fail "in $F.wfTwoArgs._unary, the recursion helper of kernel root $F.wfTwoArgs" \
+expect_audit_fail "[WellFounded.Nat.fix] in $F.wfTwoArgs._unary (kernel cost closure)" \
     "well-founded recursion in a kernel root's _unary helper" --kernel-root "$F.wfTwoArgs"
-expect_audit_fail "the recursion helper of kernel root $F.wfOdd" \
+expect_audit_fail "[WellFounded.Nat.fix] in $F.wfEven._mutual (kernel cost closure)" \
     "well-founded recursion in a mutual block's helper" --kernel-root "$F.wfOdd"
+expect_audit_fail "[WellFounded.Nat.fix] in $F.wfHit (kernel cost closure)" \
+    "well-founded recursion below a kernel root that only calls it (#116)" --kernel-root "$F.viaWf"
+expect_audit_fail "kernel well-founded allowlist: stale entry $F.wfHit" "a stale kernel well-founded entry" \
+    --kernel-root "$F.cleanRoot" --kernel-wf-allow "$F.wfHit"
 expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHitRedArg._redArg" \
     "a closure call moved into a _redArg helper" --strict-root "$F.apHitRedArg"
 expect_audit_fail "custom ratchet: new forbidden use [Fin.cases] in $F.finCasesHit" "a use missing from a ratchet" \
@@ -536,10 +540,13 @@ expect_usage_error() {
 fix_args=(--module "$F" --prefix "$F" --cost-only)
 expect_usage_error "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --ratchet-allow "$F.finCasesHit"
 expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --strict-ir-allow "$F.apHit"
+expect_usage_error "--kernel-wf-allow without --kernel-root" "${fix_args[@]}" --strict-root "$F.cleanRoot" \
+    --kernel-wf-allow "$F.wfHit"
 expect_usage_error "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay
 expect_usage_error "--cost-only with nothing to check" "${fix_args[@]}"
 ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit" \
-    --kernel-root "$F.cleanRoot" --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
+    --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
+    --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
     echo "COST AUDIT SELF-TEST FAILED: the clean configuration was rejected" >&2
     echo "$ok_out" >&2
     exit 1
