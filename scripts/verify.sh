@@ -79,6 +79,8 @@ REQUIRED_THEOREMS = {
     # Cost (issue #100): proved about the production FastSubst shift itself
     "Feijoa.Syntax.Ty.shiftDT_size_eq",
     "Feijoa.Syntax.Tm.shiftDT_size_eq",
+    "Feijoa.Syntax.Ty.tsubstFast_size_le",
+    "Feijoa.Syntax.Tm.tsubstFast_size_le",
     "Feijoa.Syntax.Lvl.leDec_iff",
     "Feijoa.Syntax.Lvl.eqDec_iff",
     "Feijoa.Syntax.Lvl.ltDec_iff",
