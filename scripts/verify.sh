@@ -76,7 +76,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubst_id",
     "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
     "Feijoa.Syntax.Tm.tsubst_comp",
-    # Cost (issue #100): proved about the production FastSubst shift and substitution themselves
+    # Cost (issue #100): proved about the production FastSubst shift and substitution, and zonk
     "Feijoa.Syntax.Ty.shiftDT_size_eq",
     "Feijoa.Syntax.Tm.shiftDT_size_eq",
     "Feijoa.Syntax.Ty.tsubstFast_size_le",
@@ -535,7 +535,7 @@ ALLOWED_LAYER_IMPORTS = {
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
     "Bridge":   {"Syntax", "Rules", "Kernel", "Model", "Frontend", "Extract", "CLI", "Bridge"},
     # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them.
-    "Cost":     {"Syntax", "Frontend", "Cost"},
+    "Cost":     {"Syntax", "Rules", "Kernel", "Frontend", "Cost"},
 }
 # Roots that build the `feijoa` binary must never pull in the cost proofs.
 NO_COST_ROOTS = {pathlib.Path("Feijoa.lean"), pathlib.Path("Main.lean")}

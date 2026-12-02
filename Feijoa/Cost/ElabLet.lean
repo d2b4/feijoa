@@ -19,7 +19,7 @@ namespace Feijoa.Frontend.V2
 
 /-- No metavariable that `st` has solved occurs in `t`. Only term metavariables are tracked:
     `zonk` also expands solved level metavariables, which this predicate does not inspect. -/
-def ETm.NoSolvedMeta (st : ElabState) (t : ETm) : Prop :=
+private def ETm.NoSolvedMeta (st : ElabState) (t : ETm) : Prop :=
   ∀ (id : Nat) (m : MetaEntry) (sol : ETm),
     lookupMeta st id = some m → m.sol = some sol → t.occursMeta id = false
 
@@ -36,7 +36,7 @@ private theorem BudgetRes.map_ok' {α β : Type} {r : BudgetRes α} {f : α → 
   | outOfFuel => cases h
 
 mutual
-theorem zonkStep_noSolved {e : ETm → BudgetRes ETm} {lf : Nat} {st : ElabState}
+private theorem zonkStep_noSolved {e : ETm → BudgetRes ETm} {lf : Nat} {st : ElabState}
     (he : ∀ x v, e x = .ok v → ETm.NoSolvedMeta st v) :
     ∀ (t v : ETm), zonkStep e lf st t = .ok v → ETm.NoSolvedMeta st v
   | .leaf _, _, h => by
@@ -475,7 +475,7 @@ theorem zonkStep_noSolved {e : ETm → BudgetRes ETm} {lf : Nat} {st : ElabState
               simp only [ETm.occursMeta, hne, Bool.false_or, List.any_eq_false, Bool.not_eq_true]
               exact fun x hx => hlist x hx id m sol hl hs
 
-theorem zonkStepList_noSolved {e : ETm → BudgetRes ETm} {lf : Nat} {st : ElabState}
+private theorem zonkStepList_noSolved {e : ETm → BudgetRes ETm} {lf : Nat} {st : ElabState}
     (he : ∀ x v, e x = .ok v → ETm.NoSolvedMeta st v) :
     ∀ (ts ts' : List ETm), BudgetRes.seqList (ts.map (zonkStep e lf st)) = .ok ts' →
       ∀ x ∈ ts', ETm.NoSolvedMeta st x
@@ -506,6 +506,5 @@ theorem zonk_ok_zonked :
   | fuel + 1, st, t, z, h => by
       simp only [zonk] at h
       exact zonkStep_noSolved (fun x v hx => zonk_ok_zonked fuel st x v hx) t z h
-
 
 end Feijoa.Frontend.V2
