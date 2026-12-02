@@ -300,6 +300,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/LSP/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
         (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Kernel.Check\n"),
+        (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
     ]
     for path, snippet in dag_cases:
         path.write_text(snippet)

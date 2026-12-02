@@ -1,5 +1,6 @@
 import Feijoa
 import Feijoa.Cost.Size
+import Feijoa.Cost.ElabLet
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -86,6 +87,14 @@ example :
       (t.tsubstFast s).size ≤ t.size * s.sizeBound :=
   @Feijoa.Syntax.Tm.tsubstFast_size_le
 
+-- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
+example :
+    ∀ (fuel : Nat) (st : Feijoa.Frontend.V2.ElabState) (t z : Feijoa.Frontend.V2.ETm),
+      Feijoa.Frontend.V2.zonk fuel st t = .ok z →
+      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
+        Feijoa.Frontend.V2.lookupMeta st id = some m → m.sol = some sol → z.occursMeta id = false :=
+  Feijoa.Frontend.V2.zonk_ok_zonked
+
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
       (t : Feijoa.Syntax.Tm d n),
@@ -127,6 +136,7 @@ example :
 #print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
+#print axioms Feijoa.Frontend.V2.zonk_ok_zonked
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff

@@ -46,6 +46,7 @@ flowchart TD
     Model --> Bridge
     Bridge --> Audit
     Syntax --> Cost
+    Frontend --> Cost
     Cost --> Audit
     LSP --> Tests
     Bridge --> Tests
