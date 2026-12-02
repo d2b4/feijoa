@@ -462,28 +462,23 @@ def sectionItemSpans? (src : String) : Option (List Span) :=
         | _ => none)
   | .error _ => none
 
-/-- Resolve the postfix projection `x.field` under 0-based `pos` (issue #95) from what the checker
-    chose: the declaration around `pos` must have checked in the current text, and refer to exactly
-    one projection `S_field`, where `field` is a direct field of the structure `S`. The cursor must
-    be on `field`. A declaration that has not checked, or that uses two projections named
-    `…_field`, gives `none`. -/
-def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List DeclEntry)
-    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
-    (impSpecs : List V2ImportSpec) (tok : String) : Option DeclEntry := do
-  guard (onLastNameSegment src pos)
-  let segs := tok.splitOn "."
-  guard (segs.length ≥ 2)
-  let field ← segs.getLast?
+/-- Whether `qual` names the document's module, an import or an import alias, so that `qual.x` is
+    a qualified name rather than a projection. -/
+def isKnownModule (localDecls : List DeclEntry) (impMods : List ModName)
+    (impSpecs : List V2ImportSpec) (qual : String) : Bool :=
+  match parseModNameString qual with
+  | some m =>
+      localDecls.any (fun e => modNameEq e.mod m) || impMods.any (modNameEq · m) ||
+        impSpecs.any (fun sp => modNameEq sp.mod m || (sp.alias?.map (modNameEq · m)).getD false)
+  | none => false
+
+/-- Resolve the projection `field` used at 0-based `pos` (issue #95) from what the checker chose:
+    the declaration around `pos` must have checked in the current text, and refer to exactly one
+    projection `S_field`, where `field` is a direct field of the structure `S`. A declaration that
+    has not checked, or that uses two projections named `…_field`, gives `none`. -/
+def resolveProjectionField (src : String) (pos : LspPos) (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (field : String) : Option DeclEntry := do
   guard (!field.isEmpty)
-  -- `M.x` with `M` the document's module, an import or an alias is a qualified name.
-  let qual := String.intercalate "." (segs.dropLast)
-  let knownMod : Bool :=
-    match parseModNameString qual with
-    | some m =>
-        localDecls.any (fun e => modNameEq e.mod m) || impMods.any (modNameEq · m) ||
-          impSpecs.any (fun sp => modNameEq sp.mod m || (sp.alias?.map (modNameEq · m)).getD false)
-    | none => false
-  guard (!knownMod)
   -- The cursor as a 1-based (line, column), the lexer's convention.
   let cur : Span := ⟨pos.line + 1, pos.character + 1⟩
   let spanLt (a b : Span) : Bool := a.line < b.line || (a.line == b.line && a.col < b.col)
@@ -518,6 +513,53 @@ def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List Decl
   | [r] => (declsOf r.1).find? (fun e => e.name == r.2)
   | _ => none
 
+/-- Resolve the postfix projection `x.field` under 0-based `pos`, with the cursor on `field`, the
+    last segment of `tok` (issue #95). `x` must not be a module, an import or an alias. -/
+def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
+    (impSpecs : List V2ImportSpec) (tok : String) : Option DeclEntry := do
+  guard (onLastNameSegment src pos)
+  let segs := tok.splitOn "."
+  guard (segs.length ≥ 2)
+  let field ← segs.getLast?
+  -- `M.x` with `M` the document's module, an import or an alias is a qualified name.
+  guard (!isKnownModule localDecls impMods impSpecs (String.intercalate "." segs.dropLast))
+  resolveProjectionField src pos localDecls workspaceDecls field
+
+/-- The index of the segment that covers 0-based column `c`, for segments starting at `col` and
+    separated by one `.`, which belongs to the segment before it. -/
+private def segmentIndexAt (c : Nat) : Nat → Nat → List String → Nat
+  | i, _, [] => i
+  | i, _, [_] => i
+  | i, col, seg :: rest =>
+      if c < col + seg.length + 1 then i else segmentIndexAt c (i + 1) (col + seg.length + 1) rest
+
+/-- The dotted name under 0-based `pos` (not a `?hole`), read from its line as `tokenAtPosition`
+    reads it: its segments, the index of the segment under `pos`, and whether it is a postfix
+    projection on a parenthesized expression, `(e).field` (issue #119). That holds when the
+    document's tokens before the name are `)` then `.`, whatever the spacing or line breaks. Only
+    `)` counts: a `.` after a name may continue that name or end a binder (`PathP (i . A)`), which
+    only the parser can tell apart. -/
+def nameSegmentAt (src : String) (pos : LspPos) : Option (List String × Nat × Bool) := do
+  let line ← (splitLines src)[pos.line]?
+  let toks ← (lexV2Chars line.toList).toOption
+  let s ← (lineIdentSpans toks).find? (fun s => s.startCol ≤ pos.character && pos.character < s.endCol)
+  guard (!s.text.startsWith "?")
+  let segs := s.text.splitOn "."
+  -- The name's first token is at 1-based column `startCol + 1`.
+  let afterParenDot : Bool :=
+    match lexV2Chars src.toList with
+    | .ok all =>
+        match all.findIdx? (fun t => t.span.line == pos.line + 1 && t.span.col == s.startCol + 1) with
+        | some k =>
+            let kindAt (i : Nat) : Option V2TokKind := (all[i]?).map (·.kind)
+            match kindAt (k - 1), kindAt (k - 2) with
+            | some (.v1 .dot), some (.v1 .rparen) => 2 ≤ k
+            | _, _ => false
+        | none => false
+    | .error _ => false
+  return (segs, segmentIndexAt pos.character 0 s.startCol segs, afterParenDot)
+
 def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModName × List DeclEntry))
     (impMods : List ModName) (qual? : Option String) (nm : String)
     (impSpecs : List V2ImportSpec := []) : Option DeclEntry :=
@@ -545,6 +587,46 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
             else acc) []
           impEntries.find? (fun e => e.name == nm)
 
+/-- The declaration that the name `tok` under 0-based `pos` refers to, with the length to select
+    at its span: the declaration's name, or the field's for a projection `S_field`. The name is read
+    from its line (`nameSegmentAt`).
+    - `(e).f₁.f₂`: each segment is a projection, so no declaration named like it is looked up
+      (issue #119).
+    - Otherwise the whole name is looked up first. Failing that, the longest prefix that is the
+      document's module, an import or an alias is a module, as the checker reads `M.x.f`
+      (`findKnownModPrefix`): no answer on its segments, `M.x` on the segment after it, and a
+      projection on each later segment. Without such a prefix, each segment after the first is a
+      projection (issue #119).
+    - A `?hole`, or a line that does not lex, is handled as before. -/
+def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
+    (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
+    (impSpecs : List V2ImportSpec) (tok : String) : Option (DeclEntry × Nat) :=
+  let byName (q? : Option String) (nm : String) : Option (DeclEntry × Nat) :=
+    (lookupDeclEntry localDecls workspaceDecls impMods q? nm impSpecs).map (fun e => (e, e.name.length))
+  let proj (field : String) : Option (DeclEntry × Nat) :=
+    (resolveProjectionField src pos localDecls workspaceDecls field).map (·, field.length)
+  let byLine : Option (DeclEntry × Nat) :=
+    let (qual?, nm) := splitQualToken tok
+    match byName qual? nm with
+    | some r => some r
+    | none => (resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok).map
+        (·, nm.length)
+  if tok.startsWith "?" then byLine else
+  match nameSegmentAt src pos with
+  | none => byLine
+  | some (segs, idx, true) => proj (segs.getD idx "")
+  | some (segs, idx, false) =>
+      let n := segs.length
+      let pre (k : Nat) : String := String.intercalate "." (segs.take k)
+      match byName (if 2 ≤ n then some (pre (n - 1)) else none) (segs.getD (n - 1) "") with
+      | some r => some r
+      | none =>
+          let l := ((List.range n).reverse.find? (fun k =>
+            0 < k && isKnownModule localDecls impMods impSpecs (pre k))).getD 0
+          if n < 2 || idx < l || idx == 0 then none
+          else if idx == l then byName (some (pre l)) (segs.getD idx "")
+          else proj (segs.getD idx "")
+
 def computeDocumentSymbols (decls : List DeclEntry) : JsonVal :=
   let syms := decls.map fun e =>
     let sk := match e.kind with | .defDecl => 12 | _ => 14
@@ -569,14 +651,9 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
   match tokenAtPosition src pos with
   | none => .null
   | some tok =>
-      let (qual?, nm) := splitQualToken tok
-      let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
-        | some e => some e
-        | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
-      match found with
-      | some e =>
-          -- A projection `S_field` found for `x.field` is located at its field name.
-          let len := if e.name == nm then e.name.length else nm.length
+      match resolveNameAt src pos localDecls workspaceDecls impMods impSpecs tok with
+      | some (e, len) =>
+          -- A projection `S_field` is located at its field name, `len` long.
           let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.span len }
           loc.toJson
       | none => .null
@@ -619,12 +696,8 @@ def computeHover (src : String) (localDecls : List DeclEntry)
   else
     match tok? with
     | some tok =>
-        let (qual?, nm) := splitQualToken tok
-        let found := match lookupDeclEntry localDecls workspaceDecls impMods qual? nm impSpecs with
-          | some e => some e
-          | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
-        match found with
-        | some e => mkHover (renderDeclHeader e)
+        match resolveNameAt src pos localDecls workspaceDecls impMods impSpecs tok with
+        | some (e, _) => mkHover (renderDeclHeader e)
         | none =>
             if !posGoals.isEmpty then
               mkHover (String.intercalate "\n\n---\n\n" (posGoals.map renderGoalMarkdown))

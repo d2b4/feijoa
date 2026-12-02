@@ -2164,6 +2164,93 @@ finally:
     s.close()
 PY
 
+echo "  -> [#119] Projection hover on (e).field and on every segment of x.a.b"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #119 postfix projection hover"
+import pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue119"
+(w / "Lib").mkdir(parents=True)
+(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  val : Nat\nend\n"
+                            "structure S : U 0 extends P where\n  extra : Nat\nend\n"
+                            "def pz : P := P_mk zero\n")
+# `Lib` declares `Base`, and `Lib.Base` is also a module: the checker reads `Lib.Base.b` with the
+# longest module prefix.
+(w / "Lib.fj").write_text("module Lib\nimport Other\ndef Base : P := P_mk zero\n")
+(w / "Lib" / "Base.fj").write_text("module Lib.Base\nimport Other\ndef b : P := P_mk zero\n")
+files = {
+    "Test": ["module Test", "import Other", "import Lib", "import Lib.Base",
+             "def val : Nat := zero",
+             "def T : U 0 := Nat",
+             "def mkP (n : Nat) : P := P_mk n",
+             "def parenNoShadow (n : Nat) : Nat := (S_mk (P_mk n) n).extra",   # 8
+             "def parenShadow (n : Nat) : Nat := (mkP n).val",                 # 9
+             "def chainTest (s : S) : Nat := s.toP.val",                       # 10
+             "def qualChain : Nat := Other.pz.val",                            # 11
+             "def dotted : P := Lib.Base.b",                                   # 12
+             "def deep : Nat := Lib.Base.b.val",                               # 13
+             "def parenNl (n : Nat) : Nat := (mkP n)",
+             "  .val",                                                         # 15
+             "def bindA : PathP (i. T) zero zero := <i> zero",                 # 16
+             "def bindB : PathP (i .T) zero zero := <i> zero"],                # 17
+    "AliasT": ["module AliasT", "import Other as R",
+               "def ra : Nat := R.pz.val"],                                    # 3
+    "Broken": ["module Broken", "import Other",
+               "def val : Nat := zero",
+               "def mkP (n : Nat) : P := P_mk n",
+               "def bad (n : Nat) : Bool := (mkP n).val"],                     # 5
+}
+for name, lines in files.items():
+    (w / f"{name}.fj").write_text("\n".join(lines) + "\n")
+for name in ("Test", "AliasT"):
+    r = subprocess.run([feijoa, "check", "--root", str(w), str(w / f"{name}.fj")], capture_output=True, text=True)
+    assert r.returncode == 0, (name, r.stdout, r.stderr)
+
+def ask(s, name, line, needle):
+    """Hover and definition at the last character of `needle` on `line` of file `name`."""
+    f, c = str(w / f"{name}.fj"), files[name][line - 1].index(needle) + len(needle)
+    return s.hover(f, line, c)["markdown"], s.definition(f, line, c)["location"]
+
+def expect(s, name, line, needle, want):
+    h, d = ask(s, name, line, needle)
+    if want is None:
+        assert h is None and d is None, (name, line, needle, "expected no answer", h, d)
+    else:
+        mod, decl = want
+        assert h and f"{decl} :" in h and d and d["file"].endswith(mod + ".fj"), (name, line, needle, want, h, d)
+
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
+try:
+    assert s.check(str(w / "Test.fj"))["ok"] and s.check(str(w / "AliasT.fj"))["ok"]
+    # `(e).field`: a projection, never a declaration that shares the field's name.
+    expect(s, "Test", 8, ").extra", ("Other", "Other.S_extra"))
+    expect(s, "Test", 9, ").val", ("Other", "Other.P_val"))
+    # Every segment of a chain after the first is a projection, not only the last.
+    expect(s, "Test", 10, "s.toP", ("Other", "Other.S_toP"))
+    expect(s, "Test", 10, "toP.val", ("Other", "Other.P_val"))
+    # A qualified name followed by a projection, through a module or an alias.
+    expect(s, "Test", 11, "Other.pz", ("Other", "Other.pz"))
+    expect(s, "Test", 11, "pz.val", ("Other", "Other.P_val"))
+    expect(s, "AliasT", 3, "R.pz", ("Other", "Other.pz"))
+    # The longest module prefix, as the checker reads it: `Base` is part of `Lib.Base`, never `Lib.Base`
+    # the declaration in `Lib`.
+    expect(s, "Test", 12, "Lib.Base", ("Base", "Lib.Base.b"))
+    expect(s, "Test", 13, "Lib.Base", None)
+    expect(s, "Test", 13, "Base.b", ("Base", "Lib.Base.b"))
+    expect(s, "Test", 13, "b.val", ("Other", "Other.P_val"))
+    # `)` then `.` across a line break is still `(e).field`. A `.` after a binder variable is not:
+    # `T` is the declaration, as before.
+    expect(s, "Test", 15, ".val", ("Other", "Other.P_val"))
+    expect(s, "Test", 16, " T", ("Test", "Test.T"))
+    expect(s, "Test", 17, ".T", ("Test", "Test.T"))
+    # A declaration that does not check: no answer, never the local `val`.
+    assert not s.check(str(w / "Broken.fj"))["ok"]
+    expect(s, "Broken", 5, ").val", None)
+finally:
+    s.close()
+PY
+
 echo "  -> [#105] LSP error paths honor the document's import filters and aliases"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #105 LSP error-path import specs"
 import pathlib, sys
