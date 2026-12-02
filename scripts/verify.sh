@@ -650,10 +650,87 @@ print(f"    OK: Scanned {len(mainline_files)} mainline Lean files (0 hygiene/DAG
 PY
 lake build feijoa-audit >/dev/null
 if [ "${FEIJOA_AUDIT_REPLAY:-0}" = "1" ]; then
-    lake exe feijoa-audit --replay
+    env_audit_out=$(lake exe feijoa-audit --replay)
 else
-    lake exe feijoa-audit
+    env_audit_out=$(lake exe feijoa-audit)
 fi
+echo "$env_audit_out"
+python3 - --check-audit-coverage "$env_audit_out" <<'PY'
+import pathlib, re, sys, tomllib
+
+audit_out = sys.argv[2]
+m = re.search(r'(?m)^\s*OK: Audited \d+ compiled constants in (.+?) \(\d+ allowlisted', audit_out)
+if not m:
+    print("ENV AUDIT COVERAGE FAILED: could not parse audited module list from feijoa-audit output", file=sys.stderr)
+    sys.exit(1)
+audited = {s.strip() for s in m.group(1).split(",") if s.strip()}
+
+lf = tomllib.loads(pathlib.Path("lakefile.toml").read_text(encoding="utf-8"))
+verify_sh = pathlib.Path("scripts/verify.sh").read_text(encoding="utf-8")
+default_targets = set(lf.get("defaultTargets", []))
+test_driver = lf.get("testDriver")
+built_targets = set(default_targets)
+for bm in re.finditer(r'(?m)^\s*lake\s+build\b([^\n#|;&]*)', verify_sh):
+    cmd_rest = re.sub(r'\b\d*>[>&\d\s/\w.-]*', '', bm.group(1))
+    for tok in cmd_rest.split():
+        if not tok.startswith("-"):
+            built_targets.add(tok.split(":")[0])
+
+def glob_modules(src_dir: pathlib.Path, pat: str) -> set[str]:
+    if pat.endswith(".+"):
+        prefix = pat[:-2]
+        d = src_dir.joinpath(*prefix.split("."))
+        if not d.is_dir():
+            return set()
+        return {
+            ".".join(f.relative_to(src_dir).with_suffix("").parts)
+            for f in d.rglob("*.lean") if f.is_file()
+        }
+    if pat.endswith(".*"):
+        prefix = pat[:-2]
+        mods = glob_modules(src_dir, prefix + ".+")
+        if src_dir.joinpath(*prefix.split(".")).with_suffix(".lean").is_file():
+            mods.add(prefix)
+        return mods
+    return {pat}
+
+errors = []
+for lib in lf.get("lean_lib", []):
+    name = lib["name"]
+    if name == test_driver:
+        continue
+    if name not in built_targets:
+        errors.append(f"lakefile.toml library '{name}' is not built in scripts/verify.sh")
+    src_dir = pathlib.Path(lib.get("srcDir", "."))
+    roots = lib.get("roots", [name])
+    globs = lib.get("globs")
+    expected = set()
+    if globs is not None:
+        for g in globs:
+            expected |= glob_modules(src_dir, g)
+    else:
+        expected |= set(roots)
+    if not expected:
+        errors.append(f"lakefile.toml library '{name}' resolved to 0 expected modules")
+    for mod in sorted(expected - audited):
+        errors.append(f"feijoa-audit default run did not load '{mod}' (from lakefile.toml library '{name}')")
+
+for exe in lf.get("lean_exe", []):
+    name = exe["name"]
+    if name == "feijoa-audit":
+        continue
+    if name not in built_targets:
+        errors.append(f"lakefile.toml executable '{name}' is not built in scripts/verify.sh")
+    root_mod = exe.get("root", name)
+    if root_mod not in audited:
+        errors.append(f"feijoa-audit default run did not load '{root_mod}' (from lakefile.toml executable '{name}')")
+
+if errors:
+    print("ENV AUDIT COVERAGE FAILED:", file=sys.stderr)
+    for e in errors:
+        print(f"  - {e}", file=sys.stderr)
+    sys.exit(1)
+PY
 bash scripts/test-verify-gates.sh
 
 echo "==> [6/7] Running native extraction integration test (tests/extraction.sh) and boundary/parity tests (tests/boundaries.sh)"
