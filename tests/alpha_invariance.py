@@ -110,7 +110,8 @@ TEMPLATES = [
      "def f (a : Nat) : Nat :=\n  let x := a in let y := x in (fun (X : Nat) => let x := zero in fst (y, x)) zero\n",
      f"theorem w : f ({TWO}) = {TWO} := <i> {TWO}\n",
      "theorem w : f (succ (succ zero)) = zero := <i> zero\n",
-     SHADOWING + GENERATED),
+     SHADOWING + GENERATED,
+     {"a"}),
     ("let-inside-rec-nat",
      "def f (X : Nat) (n : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => let ih := f X k in succ ih\n  end\n",
      f"theorem w : f (succ zero) (succ zero) = {TWO} := <i> {TWO}\n",
@@ -128,7 +129,8 @@ TEMPLATES = [
      "  | succ k => add ((fun (X : Nat) => n) zero) (f k)\n  end\n",
      "theorem w : f 2 = 3 := <i> 3\n",
      "theorem w : f 2 = 2 := <i> 2\n",
-     NAMES + ["k"]),
+     NAMES + ["k"],
+     {"k"}),
     ("list-match-rec-scrutinee",
      ADD_SRC + "def len (ys : List Nat) : Nat :=\n  match ys with\n  | nil => zero\n  | cons a b => succ (len b)\n  end\n\n"
      "def f (xs : List Nat) : Nat :=\n  match xs with\n  | nil => len xs\n  | cons h X => add (len xs) (f X)\n  end\n",
@@ -141,12 +143,14 @@ TEMPLATES = [
      "def f (n : Nat) : Nat :=\n  let X := zero in\n  match n with\n  | zero => X\n  | succ k => f k\n  end\n",
      "theorem w : f 3 = 0 := <i> 0\n",
      "theorem w : f 3 = 1 := <i> 1\n",
-     NAMES + ["n"]),
+     NAMES + ["n"],
+     {"n"}),
     ("let-above-rec-nat-beta",
      ADD_SRC + "def f (n : Nat) : Nat :=\n  let X := succ zero in\n  match n with\n  | zero => X\n  | succ k => add X (f k)\n  end\n",
      "theorem w : f 2 = 3 := <i> 3\n",
      "theorem w : f 2 = 2 := <i> 2\n",
-     NAMES + ["n"]),
+     NAMES + ["n"],
+     {"n"}),
     # Issue #5 (`D15`): structurally recursive calls varying trailing explicit parameters.
     # Renaming the trailing accumulator across generated/plain names must not change the verdict;
     # renaming it to a pattern binder (`k`, `h`, `t`) must fail explicitly with NAME_CAPTURE.
@@ -154,12 +158,14 @@ TEMPLATES = [
      "def f (n X : Nat) : Nat :=\n  match n with\n  | zero => X\n  | succ k => f k (succ X)\n  end\n",
      "theorem w : f 3 4 = 7 := <i> 7\n",
      "theorem w : f 3 4 = 6 := <i> 6\n",
-     NAMES + ["k"]),
+     NAMES + ["k"],
+     {"k"}),
     ("d15-list-varying-acc",
      "def revAcc (xs X : List Nat) : List Nat :=\n  match xs with\n  | nil => X\n  | cons h t => revAcc t (cons h X)\n  end\n",
      "theorem w : revAcc (cons 1 (cons 2 nil)) nil = cons 2 (cons 1 nil) := <i> cons 2 (cons 1 nil)\n",
      "theorem w : revAcc (cons 1 (cons 2 nil)) nil = cons 1 (cons 2 nil) := <i> cons 1 (cons 2 nil)\n",
-     NAMES + ["h", "t"]),
+     NAMES + ["h", "t"],
+     {"h", "t"}),
     # Same-head argument rule (M10.0u, defect D12): the implicit `X` is inferred from a hypothesis
     # at a concrete instance. `fun a b => b` also satisfies `IsU`, so the witness pins `add`.
     ("same-head-args",
@@ -195,12 +201,15 @@ TEMPLATES = [
      "    (fun x y p q2 cx cy cp cq => <i> <j> quotTrunc cx cy cp cq i j)\n"
      "    sc\n",
      f"theorem w : f ({TWO}) (quotIn zero) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
-     "theorem w : f (succ (succ zero)) (quotIn zero) = quotIn zero := <i> quotIn zero\n"),
+     "theorem w : f (succ (succ zero)) (quotIn zero) = quotIn zero := <i> quotIn zero\n",
+     NAMES,
+     {"r"}),
     ("shadow-let-under-quot",
      "def Q (a : Nat) : U 0 := let y := a in Quot Nat (b X. Path Nat b y)\n",
      "theorem w (a : Nat) : Path (Q a) (quotIn a) (quotIn zero) := <i> quotEq a zero (<j> a) i\n",
      "theorem w (a : Nat) : Path (Q a) (quotIn zero) (quotIn a) := <i> quotEq zero a (<j> a) i\n",
-     SHADOWING + GENERATED),
+     SHADOWING + GENERATED,
+     {"a"}),
     ("shadow-let-under-quot-rec",
      "def Q : U 0 := Quot Nat (u v. Empty)\n"
      "def f (a : Nat) (q : Q) : Q :=\n"
@@ -211,13 +220,15 @@ TEMPLATES = [
      "    q\n",
      f"theorem w : f ({TWO}) (quotIn zero) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
      "theorem w : f (succ (succ zero)) (quotIn zero) = quotIn zero := <i> quotIn zero\n",
-     SHADOWING + GENERATED),
+     SHADOWING + GENERATED,
+     {"a"}),
     ("shadow-let-under-coe-quot",
      "def f (a : Nat) (q : Quot Nat (b c. Path Nat b a)) : Quot Nat (b c. Path Nat b a) :=\n"
      "  let y := a in coeQuot (i. Nat, (b X. Path Nat b y)) 0 0 q\n",
      f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn ({TWO}) := <i> quotIn ({TWO})\n",
      f"theorem w : f ({TWO}) (quotIn ({TWO})) = quotIn zero := <i> quotIn zero\n",
-     SHADOWING + GENERATED),
+     SHADOWING + GENERATED,
+     {"a"}),
     # M10.3 (V2 Named Structures): `self` binder freshness, local shadowing of `S_field`,
     # inner binder in dependent structure field type, and zeta-`let` under `.field`.
     ("struct-param-named-self",
@@ -305,7 +316,8 @@ TEMPLATES = [
      "  let y := a in pushoutRec (_. Nat) (X. y) (b. y) (c i. y) sc\n",
      f"theorem w : f ({TWO}) (inlP zero) = ({TWO}) := <i> ({TWO})\n",
      f"theorem w : f ({TWO}) (inlP zero) = zero := <i> zero\n",
-     SHADOWING + GENERATED),
+     SHADOWING + GENERATED,
+     {"a"}),
     ("shadow-let-under-pushout-rec-glue",
      "def c0 : Bool -> Nat := fun _ => zero\n"
      "def P : U 0 := Pushout Nat Nat Bool c0 c0\n"
@@ -313,7 +325,8 @@ TEMPLATES = [
      "  let y := a in pushoutRec (_. Nat) (a0. y) (b0. y) (X j. y) sc\n",
      f"theorem w : f ({TWO}) (inlP zero) = ({TWO}) := <i> ({TWO})\n",
      f"theorem w : f ({TWO}) (inlP zero) = zero := <i> zero\n",
-     SHADOWING + GENERATED),
+     SHADOWING + GENERATED,
+     {"a"}),
     ("shadow-let-under-coe-pushout",
      "def P : U 0 := Pushout Nat Nat Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)\n"
      "def f (p : Path (U 0) Nat Nat) (sc : P) :\n"
@@ -324,7 +337,8 @@ TEMPLATES = [
      "      (coePushout (j. El (p @ j), El (p @ j), Empty, fun e => emptyRec _ e, fun e => emptyRec _ e) 0 i sc)\n",
      "theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP zero) := <j> <i> inlP zero\n",
      f"theorem w : Path (Path P (inlP zero) (inlP zero)) (f (<i> Nat) (inlP zero)) (<i> inlP ({TWO})) := <j> <i> inlP zero\n",
-     ["i", "j", "k", "_d0", "_m0", "plainName"]),
+     ["i", "j", "k", "_d0", "_m0", "plainName"],
+     {"i"}),
 
     # Phase 11.4: selective import disambiguation with local shadowing (`varQual` + `let` beta)
     ("p114_selective_import_shadow",
@@ -341,6 +355,69 @@ TEMPLATES = [
      "theorem w : Path Nat (f zero) (succ zero) := <i> succ zero\n",
      f"theorem w : Path Nat (f zero) ({TWO}) := <i> {TWO}\n",
      ["val", "QA", "x", "_m0", "plainName"]),
+
+    # Issue #156: tactic-block (`by { ... }`) binder hygiene — compiler-generated and subgoal
+    # branch binders must never collide with outer term, dimension, or global names.
+    ("tac-cases-sum",
+     "",
+     "theorem w (X : Nat) (u : Sum Unit Unit) : X = X := by { cases u; rfl; rfl }\n",
+     "theorem w (X : Nat) (u : Sum Unit Unit) : X = zero := by { cases u; rfl; rfl }\n",
+     ["a", "b", "a0", "b0", "_m0", "_m2", "plainName"]),
+    ("tac-induction-nat-ih",
+     "",
+     "theorem w (ih X : Nat) (n : Nat) : X = X := by { induction n; rfl; rfl }\n",
+     "theorem w (ih X : Nat) (n : Nat) : X = zero := by { induction n; rfl; rfl }\n",
+     ["ih0", "ih1", "ih2", "ih3", "_m0", "_m3", "plainName"]),
+    ("tac-induction-list",
+     "",
+     "theorem w (X : Nat) (xs : List Unit) : X = X := by { induction xs; rfl; rfl }\n",
+     "theorem w (X : Nat) (xs : List Unit) : X = zero := by { induction xs; rfl; rfl }\n",
+     ["h", "h0", "ih", "ih0", "ih2", "_m2", "plainName"]),
+    ("tac-cases-s1-dim",
+     "",
+     "theorem w (q : Path Nat zero (succ zero)) (u : S1) : Path Nat zero (succ zero) :=\n"
+     "  <X> let v : Path Nat (q @ X) (q @ X) := by { cases u; rfl; rfl } in let v2 := v in q @ X\n",
+     "theorem w (q : Path Nat zero (succ zero)) (u : S1) : Path Nat zero zero :=\n"
+     "  <X> let v : Path Nat (q @ X) (q @ X) := by { cases u; rfl; rfl } in let v2 := v in q @ X\n",
+     ["i", "i0", "j", "_d0", "_d1", "plainName"]),
+    ("tac-cases-pushout",
+     "def c0 : Bool -> Unit := fun _ => tt\n"
+     "def P : U 0 := Pushout Unit Unit Bool c0 c0\n",
+     "theorem w (X : Nat) (u : P) : X = X := by { cases u; rfl; rfl; rfl }\n",
+     "theorem w (X : Nat) (u : P) : X = zero := by { cases u; rfl; rfl; rfl }\n",
+     ["a", "b", "c", "i", "a0", "b0", "c0", "_m2", "plainName"]),
+    ("tac-pathp-combinators-dim",
+     "def s (n : Nat) : Nat := succ n\n",
+     "theorem w (q : Path Nat zero (succ zero)) : Path Nat zero (succ zero) :=\n"
+     "  <X> let v : Path Nat (s (q @ X)) (s (q @ X)) :=\n"
+     "    by { sym; trans (s (q @ X)); ap s; rfl; rfl } in let v2 := v in q @ X\n",
+     "theorem w (q : Path Nat zero (succ zero)) : Path Nat zero zero :=\n"
+     "  <X> let v : Path Nat (s (q @ X)) (s (q @ X)) :=\n"
+     "    by { sym; trans (s (q @ X)); ap s; rfl; rfl } in let v2 := v in q @ X\n",
+     ["i", "j", "_d0", "_d1", "_d2", "plainName"]),
+    ("tac-pathp-rewrite",
+     "",
+     "theorem w (X : Nat) (u v : Nat) (p : u = v) : Unit -> Path Nat X u -> Path Nat X v :=\n"
+     "  by { intro _ h1; rewrite <- p; exact h1 }\n",
+     "theorem w (X : Nat) (u v : Nat) (p : u = v) : Unit -> Path Nat X u -> Path Nat zero v :=\n"
+     "  by { intro _ h1; rewrite <- p; exact h1 }\n",
+     ["_rw", "_d0", "_d1", "_w0", "_w4", "i", "plainName"]),
+    ("tac-pathp-rewrite-dim",
+     "",
+     "theorem w (q : Path Nat zero (succ zero)) (u v : Nat) (p : u = v) : Path Nat zero (succ zero) :=\n"
+     "  <X> let d : Path Nat (q @ X) u -> Path Nat (q @ X) v := by { intro h1; rewrite <- p; exact h1 } in\n"
+     "    let d2 := d in q @ X\n",
+     "theorem w (q : Path Nat zero (succ zero)) (u v : Nat) (p : u = v) : Path Nat zero zero :=\n"
+     "  <X> let d : Path Nat (q @ X) u -> Path Nat (q @ X) v := by { intro h1; rewrite <- p; exact h1 } in\n"
+     "    let d2 := d in q @ X\n",
+     ["_rw", "_d0", "_d1", "i", "plainName"]),
+    ("tac-id-combinators-rewrite",
+     "",
+     "theorem w (X : Nat) (u v : Nat) (p : Id Nat u v) : Id Nat X u -> Id Nat X u :=\n"
+     "  by { intro h1; rewrite p; rewrite <- p; sym; trans u; rfl; ap (fun (z : Nat) => z); sym; exact h1 }\n",
+     "theorem w (X : Nat) (u v : Nat) (p : Id Nat u v) : Id Nat X u -> Id Nat zero u :=\n"
+     "  by { intro h1; rewrite p; rewrite <- p; sym; trans u; rfl; ap (fun (z : Nat) => z); sym; exact h1 }\n",
+     ["_y", "_p", "_y0", "_p0", "_y4", "_p4", "plainName"]),
 ]
 
 
@@ -367,6 +444,7 @@ def main() -> int:
         (work / "ImpSelB.fj").write_text("module ImpSelB\ndef val : Nat := succ (succ zero)\ndef other : Nat := zero\n")
         for label, body, good, bad, *rest in TEMPLATES:
             names = rest[0] if rest else NAMES
+            expected_capture = rest[1] if len(rest) > 1 else set()
             base_good = run((body + "\n" + good).replace("X", "plainName"), work)
             base_bad = run((body + "\n" + bad).replace("X", "plainName"), work)
             if base_good != (0, None):
@@ -378,10 +456,15 @@ def main() -> int:
             for name in names:
                 rc, code = run((body + "\n" + good).replace("X", name), work)
                 runs += 1
-                if rc == 0:
+                if name in expected_capture:
+                    if rc == 1 and code == "NAME_CAPTURE":
+                        refused += 1
+                    else:
+                        failures.append(
+                            f"{label}: expected NAME_CAPTURE on intentional collision '{name}', "
+                            f"got exit {rc} ({code})")
+                elif rc == 0:
                     pass
-                elif rc == 1 and code == "NAME_CAPTURE":
-                    refused += 1
                 else:
                     failures.append(
                         f"{label}: renaming the binder to '{name}' changed the true witness "
