@@ -85,7 +85,8 @@ private def isAllowedUnsafeRec (env : Environment) (allowRepr : Bool) (n : Name)
 def forbiddenCostConsts : List Name :=
   [``WellFounded.fix, ``WellFounded.Nat.fix, ``Fin.cases, ``Fin.induction, ``Decidable.decide,
    -- `Init` wrappers with the same cost. The closure is not followed into `Init`, so they are
-   -- named here: `Fin.cases`/`Fin.induction`-based tuple helpers, and `==` through
+   -- named here: `Init` recursion helpers on `Fin` (`Fin.lastCases` is built on
+   -- `Fin.reverseInduction`, `Fin.inductionOn` on `Fin.induction`), and `==` through
    -- `instBEqOfDecidableEq`, which is `decide`.
    ``Fin.lastCases, ``Fin.inductionOn, ``Fin.reverseInduction, ``Fin.succRec, ``Fin.succRecOn,
    ``Fin.addCases, ``instBEqOfDecidableEq]

@@ -609,6 +609,18 @@ expect_audit_fail "custom ratchet: $F.finCasesHit is pinned more than once" "a c
     --ratchet-allow "$F.finCasesHit=Fin.cases"
 expect_audit_fail "instBEqOfDecidableEq in $F.beqViaDecideHit (strict cost closure)" "== through decide" \
     --strict-root "$F.beqViaDecideHit"
+# Each entry of forbiddenCostConsts that the cases above do not plant, one fixture each, so that no
+# entry can be dropped from the list unnoticed (issue #121).
+for pair in Fin.induction:finInductionHit Fin.inductionOn:finInductionOnHit Fin.lastCases:finLastCasesHit \
+    Fin.reverseInduction:finReverseInductionHit Fin.succRec:finSuccRecHit Fin.succRecOn:finSuccRecOnHit \
+    Fin.addCases:finAddCasesHit; do
+    expect_audit_fail "${pair%%:*} in $F.${pair#*:} (strict cost closure)" "${pair%%:*} in a strict root" \
+        --strict-root "$F.${pair#*:}"
+done
+expect_audit_fail "WellFounded.Nat.fix in $F.wfHit (strict cost closure)" "WellFounded.Nat.fix in a strict root" \
+    --strict-root "$F.wfHit"
+expect_audit_fail "WellFounded.fix in $F.wfLex._unary (strict cost closure)" "WellFounded.fix in a strict root" \
+    --strict-root "$F.wfLex"
 expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot=1" "a stale strict IR entry" \
     --strict-root "$F.cleanRoot" --strict-ir-allow "$F.cleanRoot=1"
 expect_usage_error() {
