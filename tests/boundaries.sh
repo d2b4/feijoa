@@ -2083,7 +2083,7 @@ finally:
     s.close()
 PY
 
-echo "  -> [#109] Projection hover answers only inside one declaration's own text"
+echo "  -> [#109] Projection hover picks the declaration by position and stops at section items"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #109 projection hover scope"
 import pathlib, subprocess, sys
 sys.path.insert(0, "tools")
@@ -2093,38 +2093,73 @@ feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue109"
 w.mkdir(parents=True)
 (w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
 (w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
-(w / "Sec.fj").write_text("module Sec\nimport Other\nimport Other2\n"
-                          "def a (q : Q) : Nat := q.v\n"                      # 4
-                          "section S\n"                                      # 5
-                          "variable (p : P) (h : Path Nat p.v p.v)\n"        # 6
-                          "include h\n"
-                          "def b : Nat := zero\n"                            # 8
-                          "end S\n"
-                          "def c (p : P) : Nat := p.v\n")                    # 10
-(w / "Same.fj").write_text("module Same\nimport Other\nimport Other2\n"
-                           "def a (q : Q) : Nat := q.v  def b (p : P) : Nat := p.v\n")   # 4
-for f in ("Sec.fj", "Same.fj"):
-    r = subprocess.run([feijoa, "check", "--root", str(w), str(w / f)], capture_output=True, text=True)
-    assert r.returncode == 0, (f, r.stdout, r.stderr)
+files = {
+    "Sec": ["module Sec", "import Other", "import Other2",
+            "def a (q : Q) : Nat := q.v",                                   # 4
+            "section S",
+            "variable (p : P) (h : Path Nat p.v p.v)",                      # 6
+            "include h",
+            "def b : Nat := zero",
+            "end S",
+            "def c (p : P) : Nat := p.v"],                                  # 10
+    "Same": ["module Same", "import Other", "import Other2",
+             "def a (q : Q) : Nat := q.v  def b (p : P) : Nat := p.v"],     # 4
+    "Tail": ["module Tail", "import Other", "import Other2",
+             "def a (q : Q) : Nat :=",
+             "  q.v  def b (p : P) : Nat := p.v",                           # 5
+             "section T",
+             "variable (p : P)",
+             "  (h : Path Nat p.v p.v) def d (r : Q) : Nat := r.v",         # 8
+             "end T"],
+    "Struct": ["module Struct", "import Other",
+               "structure R (p : P) (e : Path Nat p.v p.v) : U 0 where",    # 3
+               "  y : Path Nat p.v p.v",                                    # 4
+               "end",
+               "structure R1 (p : P) : U 0 where x : Path Nat p.v p.v end"],  # 6
+}
+for name, lines in files.items():
+    (w / f"{name}.fj").write_text("\n".join(lines) + "\n")
+    r = subprocess.run([feijoa, "check", "--root", str(w), str(w / f"{name}.fj")], capture_output=True, text=True)
+    assert r.returncode == 0, (name, r.stdout, r.stderr)
 
-def hov(s, f, line, col):
-    return s.hover(str(w / f), line, col)["markdown"], s.definition(str(w / f), line, col)["location"]
+def col(name, line, needle, nth=0):
+    """1-based column of the last character of the nth `needle` on `line` of file `name`."""
+    text, i = files[name][line - 1], -1
+    for _ in range(nth + 1):
+        i = text.index(needle, i + 1)
+    return i + len(needle)
+
+def ask(s, name, line, needle, nth=0):
+    f, c = str(w / f"{name}.fj"), col(name, line, needle, nth)
+    return s.hover(f, line, c)["markdown"], s.definition(f, line, c)["location"]
+
+def expect(s, name, line, needle, want, nth=0):
+    h, d = ask(s, name, line, needle, nth)
+    if want is None:
+        assert h is None and d is None, (name, line, needle, "expected no answer", h, d)
+    else:
+        mod, proj = want
+        assert h and proj in h and d and d["file"].endswith(mod + ".fj"), (name, line, needle, want, h, d)
 
 s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
 try:
-    for f in ("Sec.fj", "Same.fj"):
-        assert s.check(str(w / f))["ok"], f
-    # Unchanged: a projection inside a declaration's own text resolves.
-    h, d = hov(s, "Sec.fj", 4, 26)
-    assert h and "Other2.Q_v" in h and d and d["file"].endswith("Other2.fj"), ("q.v in def a", h, d)
-    h, d = hov(s, "Sec.fj", 10, 26)
-    assert h and "Other.P_v" in h, ("p.v in def c", h, d)
-    # A `variable` line is not part of the declaration before it: no answer, never Q_v (#109).
-    h, d = hov(s, "Sec.fj", 6, 34)
-    assert (h is None or "Q_v" not in h) and (d is None or not d["file"].endswith("Other2.fj")), ("variable line", h, d)
-    # Two declarations on one line: no answer, never the first one's Q_v (#109).
-    h, d = hov(s, "Same.fj", 4, 54)
-    assert (h is None or "Q_v" not in h) and (d is None or not d["file"].endswith("Other2.fj")), ("same line", h, d)
+    for name in files:
+        assert s.check(str(w / f"{name}.fj"))["ok"], name
+    # Inside a declaration's own text the projection resolves.
+    expect(s, "Sec", 4, "q.v", ("Other2", "Q_v"))
+    expect(s, "Sec", 10, "p.v", ("Other", "P_v"))
+    expect(s, "Struct", 3, "p.v", ("Other", "P_v"))          # a structure's own line
+    expect(s, "Struct", 4, "p.v", ("Other", "P_v"))          # a field line
+    expect(s, "Struct", 6, "p.v", ("Other", "P_v"))          # a one-line structure
+    # Two declarations on one line, and a tail on the next declaration's line: by position (#109).
+    expect(s, "Same", 4, "q.v", ("Other2", "Q_v"))
+    expect(s, "Same", 4, "p.v", ("Other", "P_v"))
+    expect(s, "Tail", 5, "q.v", ("Other2", "Q_v"))
+    expect(s, "Tail", 5, "p.v", ("Other", "P_v"))
+    expect(s, "Tail", 8, "r.v", ("Other2", "Q_v"))
+    # A section item is not part of the declaration before it: no answer, never Q_v (#109).
+    expect(s, "Sec", 6, "p.v", None)
+    expect(s, "Tail", 8, "p.v", None)
 finally:
     s.close()
 PY
