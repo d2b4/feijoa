@@ -6,9 +6,9 @@ Shared total (zero-`partial`) JSON library used by both:
 - `Feijoa.LSP.*` (JSON-RPC 2.0 / LSP 3.17 server, `M7.4`)
 
 Supports full RFC 8259 strings (including `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`,
-and `\uXXXX` escapes, with UTF-16 surrogate pairs combined), signed integers, booleans,
-`null`, arrays, and objects, with explicit fuel bounds and clean error reporting on
-malformed or truncated inputs.
+and `\uXXXX` escapes, with UTF-16 surrogate pairs combined), signed integers, fractional and
+scientific-notation numbers, booleans, `null`, arrays, and objects, with explicit fuel bounds
+and clean error reporting on malformed or truncated inputs.
 -/
 
 namespace Feijoa.CLI
@@ -43,11 +43,13 @@ def jsonEscape (s : String) : String :=
 def jsonStr (s : String) : String :=
   "\"" ++ jsonEscape s ++ "\""
 
-/-- General JSON value AST. -/
+/-- General JSON value AST. Exact integers use `.int`; valid RFC 8259 numbers with a fractional
+    or exponent part use `.numRaw` so `render` preserves the exact lexeme without float rounding (#146). -/
 inductive JsonVal where
   | null
   | bool (b : Bool)
   | int (n : Int)
+  | numRaw (raw : String)
   | str (s : String)
   | arr (items : List JsonVal)
   | obj (fields : List (String × JsonVal))
@@ -71,6 +73,7 @@ mutual
     | .bool true => "true"
     | .bool false => "false"
     | .int n => toString n
+    | .numRaw raw => raw
     | .str s => jsonStr s
     | .arr xs => "[" ++ JsonVal.renderList xs ++ "]"
     | .obj fs => "{" ++ JsonVal.renderFields fs ++ "}"
@@ -191,31 +194,75 @@ private def parseJsonStrChars : Nat → List Char → List Char → Except Strin
       if c.toNat < 32 then .error "unescaped control character in JSON string"
       else parseJsonStrChars fuel (c :: acc) rest
 
-private def parseDigits (acc : Nat) : List Char → Nat × List Char
-  | c :: rest =>
-      if '0' ≤ c && c ≤ '9' then
-        parseDigits (acc * 10 + (c.toNat - '0'.toNat)) rest
-      else (acc, c :: rest)
-  | [] => (acc, [])
+private def isAsciiDigit (c : Char) : Bool :=
+  '0' ≤ c && c ≤ '9'
 
-private def parseJsonInt (cs : List Char) : Except String (Int × List Char) :=
-  let (neg, cs1) :=
-    match cs with
-    | '-' :: rest => (true, rest)
-    | _ => (false, cs)
-  match cs1 with
-  | '0' :: c :: rest =>
-      if '0' ≤ c && c ≤ '9' then
-        .error "leading zeros are forbidden in RFC 8259 JSON numbers"
-      else
-        .ok (0, c :: rest)
-  | '0' :: [] => .ok (0, [])
+private def takeDigits (revAcc : List Char) : List Char → List Char × List Char
   | c :: rest =>
-      if '1' ≤ c && c ≤ '9' then
-        let (n, rem) := parseDigits (c.toNat - '0'.toNat) rest
-        .ok (if neg then -(Int.ofNat n) else Int.ofNat n, rem)
-      else .error "expected digit in JSON number"
-  | [] => .error "unexpected EOF in JSON number"
+      if isAsciiDigit c then takeDigits (c :: revAcc) rest
+      else (revAcc, c :: rest)
+  | [] => (revAcc, [])
+
+private def parseDigitsVal (acc : Nat) (revAcc : List Char) : List Char → Nat × List Char × List Char
+  | c :: rest =>
+      if isAsciiDigit c then
+        parseDigitsVal (acc * 10 + (c.toNat - '0'.toNat)) (c :: revAcc) rest
+      else (acc, revAcc, c :: rest)
+  | [] => (acc, revAcc, [])
+
+/-- Parse an RFC 8259 §6 number `[ '-' ] int [ '.' 1*DIGIT ] [ ('e'|'E') ['+'|'-'] 1*DIGIT ]`.
+    Numbers without `.` or `e`/`E` decode to exact `.int`; numbers with a fraction or exponent
+    decode to `.numRaw` (#146). -/
+private def parseJsonNum (cs : List Char) : Except String (JsonVal × List Char) := do
+  let (neg, rev0, cs1) :=
+    match cs with
+    | '-' :: rest => (true, ['-'], rest)
+    | _ => (false, [], cs)
+  let (intVal, rev1, cs2) ←
+    match cs1 with
+    | '0' :: c :: rest =>
+        if isAsciiDigit c then
+          .error "leading zeros are forbidden in RFC 8259 JSON numbers"
+        else
+          .ok (0, '0' :: rev0, c :: rest)
+    | '0' :: [] => .ok (0, '0' :: rev0, [])
+    | c :: rest =>
+        if '1' ≤ c && c ≤ '9' then
+          let (n, rAcc, rem) := parseDigitsVal (c.toNat - '0'.toNat) (c :: rev0) rest
+          .ok (n, rAcc, rem)
+        else .error "expected digit in JSON number"
+    | [] => .error "unexpected EOF in JSON number"
+  let (hasFrac, rev2, cs3) ←
+    match cs2 with
+    | '.' :: d :: rest =>
+        if isAsciiDigit d then
+          let (rAcc, rem) := takeDigits (d :: '.' :: rev1) rest
+          .ok (true, rAcc, rem)
+        else .error "expected digit after '.' in JSON number"
+    | '.' :: [] => .error "expected digit after '.' in JSON number"
+    | _ => .ok (false, rev1, cs2)
+  let (hasExp, rev3, cs4) ←
+    match cs3 with
+    | e :: rest =>
+        if e == 'e' || e == 'E' then
+          let (revE, afterSign) :=
+            match rest with
+            | '+' :: more => ('+' :: e :: rev2, more)
+            | '-' :: more => ('-' :: e :: rev2, more)
+            | _ => (e :: rev2, rest)
+          match afterSign with
+          | d :: more =>
+              if isAsciiDigit d then
+                let (rAcc, rem) := takeDigits (d :: revE) more
+                .ok (true, rAcc, rem)
+              else .error "expected digit in JSON exponent"
+          | [] => .error "expected digit in JSON exponent"
+        else .ok (false, rev2, cs3)
+    | [] => .ok (false, rev2, [])
+  if hasFrac || hasExp then
+    .ok (.numRaw (String.ofList rev3.reverse), cs4)
+  else
+    .ok (.int (if neg then -(Int.ofNat intVal) else Int.ofNat intVal), cs4)
 
 private def matchKeyword : List Char → List Char → Option (List Char)
   | [], rest => some rest
@@ -252,9 +299,8 @@ private def parseJsonVal (fuel : Nat) (cs : List Char) : Except String (JsonVal 
           | some rem => .ok (.null, rem)
           | none => .error "expected 'null' in JSON"
       | c :: rest =>
-          if c == '-' || ('0' ≤ c && c ≤ '9') then do
-            let (n, rem) ← parseJsonInt (c :: rest)
-            .ok (.int n, rem)
+          if c == '-' || isAsciiDigit c then
+            parseJsonNum (c :: rest)
           else .error s!"unexpected character '{c}' in JSON"
 where
   parseJsonArr (valFuel : Nat) : Nat → List JsonVal → List Char → Except String (JsonVal × List Char)

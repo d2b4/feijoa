@@ -2520,4 +2520,49 @@ finally:
     s.close()
 PY
 
+echo "  -> [#146] feijoa lsp accepts RFC 8259 fractional and exponent numbers in client frames and rejects malformed numbers"
+python3 - "$feijoa_bin" <<'PY'
+import json, subprocess, sys
+
+feijoa = sys.argv[1]
+
+def frame(raw: str) -> bytes:
+    b = raw.encode("utf-8")
+    return f"Content-Length: {len(b)}\r\n\r\n".encode("ascii") + b
+
+def read_frames(data: bytes):
+    out = []
+    idx = 0
+    while idx < len(data):
+        hdr_end = data.index(b"\r\n\r\n", idx)
+        hdr = data[idx:hdr_end].decode("ascii")
+        length = int(hdr.split(":", 1)[1].strip())
+        body_start = hdr_end + 4
+        out.append(json.loads(data[body_start:body_start + length].decode("utf-8")))
+        idx = body_start + length
+    return out
+
+payload = b"".join([
+    frame('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"initializationOptions":{"debounceSec":0.5,"maxMs":1e3,"bias":-1.25,"scale":2.5E-3,"zero":0.0}}}'),
+    frame('{"jsonrpc":"2.0","method":"initialized","params":{}}'),
+    frame('{"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":{"pollSec":1.0,"alpha":1e+2}}}'),
+    frame('{"jsonrpc":"2.0","id":2,"method":"feijoa/stats","params":{}}'),
+    frame('{"jsonrpc":"2.0","id":3,"method":"feijoa/stats","params":{"bad":01}}'),
+    frame('{"jsonrpc":"2.0","id":4,"method":"feijoa/stats","params":{"bad":1.}}'),
+    frame('{"jsonrpc":"2.0","id":5,"method":"feijoa/stats","params":{"bad":1e+}}'),
+    frame('{"jsonrpc":"2.0","id":6,"method":"shutdown","params":null}'),
+    frame('{"jsonrpc":"2.0","method":"exit"}'),
+])
+r = subprocess.run([feijoa, "lsp"], input=payload, capture_output=True, timeout=15)
+assert r.returncode == 0, f"expected clean exit 0, got {r.returncode}: {r.stderr!r}"
+msgs = read_frames(r.stdout)
+assert len(msgs) == 6, f"expected 6 JSON-RPC responses, got {len(msgs)}: {msgs}"
+assert msgs[0].get("id") == 1 and "result" in msgs[0], f"initialize failed: {msgs[0]}"
+assert msgs[1].get("id") == 2 and "result" in msgs[1], f"feijoa/stats failed after float init: {msgs[1]}"
+for m, label in zip(msgs[2:5], ("01", "1.", "1e+")):
+    err = m.get("error", {})
+    assert err.get("code") == -32700, f"expected -32700 on malformed JSON number {label}, got {m}"
+assert msgs[5].get("id") == 6 and msgs[5].get("result") is None, f"shutdown failed: {msgs[5]}"
+PY
+
 echo "  -> Boundary and parity tests PASSED."
