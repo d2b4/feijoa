@@ -616,4 +616,91 @@ private def libSrcChanged : String :=
     | none => false
   okDirect && okIndirect && okMissingLine
 
+-- 13. Issue #161: go-to-definition and documentSymbol selectionRange select the exact identifier (not keyword or trailing tokens)
+#guard
+  let otherUri := "file:///ws/Other161.fj"
+  let otherSrc :=
+    "module Other161\n" ++                 -- line 0
+    "structure P : U 0 where\n" ++         -- line 1: `P` at col 10..11
+    "  val : Nat\n" ++                     -- line 2: `val` at col 2..5
+    "end\n" ++                             -- line 3
+    "structure S : U 0 extends P where\n" ++ -- line 4: `S` at col 10..11, `P` at col 26..27
+    "  extra : Nat\n" ++                   -- line 5: `extra` at col 2..7
+    "end\n" ++                             -- line 6
+    "def pz : P := P_mk zero\n"            -- line 7: `pz` at col 4..6
+  let useUri := "file:///ws/Use161.fj"
+  let useSrc :=
+    "module Use161\n" ++
+    "import Other161\n" ++
+    "structure Q : U 0 extends Other161.P where\n" ++ -- line 2: `P` at col 35..36
+    "  q : Nat\n" ++
+    "end\n" ++
+    "structure R : U 0 extends baseP : Other161.P where\n" ++ -- line 5: `baseP` at col 26..31
+    "  r : Nat\n" ++
+    "end\n" ++
+    "def useAll (s : S) (q : Q) (r : R) : Nat := Other161.P_val s.toP\n" ++ -- line 8
+    "def useMore (q : Q) (r : R) : P := P_mk (Other161.P_val (Q_toP q))\n" ++ -- line 9
+    "def useNamed (r : R) : P := r.baseP\n" ++ -- line 10
+    "def usePz : P := Other161.pz\n" -- line 11
+  let disk : WorkspaceDiskMap := fun mp =>
+    if mp == "Other161" then some (otherUri, otherSrc) else none
+  let st0 := mkInit (initServerState 128)
+  let (st1, _) := handleMessage disk st0 (mkDidOpen useUri 1 useSrc)
+  let (st2, _) := handleMessage disk st1 (mkDidOpen otherUri 1 otherSrc)
+  let defRangeAt (u : String) (ln ch : Nat) : Option (String × Nat × Nat × Nat) :=
+    let (_, out) := handleMessage disk st2
+      (mkReq 90 "textDocument/definition" (.obj [
+        ("textDocument", .obj [("uri", .str u)]),
+        ("position", .obj [("line", .int ln), ("character", .int ch)])
+      ]))
+    match out with
+    | [r] => do
+        let loc ← r.getField? "result"
+        let tu ← loc.getStr? "uri"
+        let rng ← loc.getField? "range"
+        let s ← rng.getField? "start"
+        let e ← rng.getField? "end"
+        let sl ← s.getNat? "line"
+        let sc ← s.getNat? "character"
+        let ec ← e.getNat? "character"
+        some (tu, sl, sc, ec)
+    | _ => none
+  -- `Other161.pz` on line 11, col 26 -> `pz` at line 7, col 4..6
+  let okPz := defRangeAt useUri 11 26 == some (otherUri, 7, 4, 6)
+  -- `s.toP` on line 8, col 62 -> `P` in `extends P` at line 4, col 26..27
+  let okToP := defRangeAt useUri 8 62 == some (otherUri, 4, 26, 27)
+  -- Direct `Other161.P_val` on line 8, col 55 -> `val` at line 2, col 2..5
+  let okDirectVal := defRangeAt useUri 8 55 == some (otherUri, 2, 2, 5)
+  -- `P_mk` on line 9, col 36 -> `P` in `structure P` at line 1, col 10..11
+  let okMk := defRangeAt useUri 9 36 == some (otherUri, 1, 10, 11)
+  -- `Q_toP` from `extends Other161.P` on line 9, col 58 -> `P` at line 2, col 35..36
+  let okQualParent := defRangeAt useUri 9 58 == some (useUri, 2, 35, 36)
+  -- `r.baseP` from `extends baseP : Other161.P` on line 10, col 31 -> `baseP` at line 5, col 26..31
+  let okNamedParent := defRangeAt useUri 10 31 == some (useUri, 5, 26, 31)
+  -- `documentSymbol` on `otherUri`: every symbol has `range.start <= selectionRange.start < selectionRange.end <= range.end`
+  let (_, outSyms) := handleMessage disk st2
+    (mkReq 91 "textDocument/documentSymbol" (.obj [("textDocument", .obj [("uri", .str otherUri)])]))
+  let posLe (l1 c1 l2 c2 : Nat) : Bool := l1 < l2 || (l1 == l2 && c1 ≤ c2)
+  let okSyms :=
+    match outSyms with
+    | [r] =>
+        match r.getArr? "result" with
+        | some syms =>
+            !syms.isEmpty && syms.all fun sym =>
+              match (do
+                let rng ← sym.getField? "range"
+                let sel ← sym.getField? "selectionRange"
+                let rs ← rng.getField? "start"; let re ← rng.getField? "end"
+                let ss ← sel.getField? "start"; let se ← sel.getField? "end"
+                let rsl ← rs.getNat? "line"; let rsc ← rs.getNat? "character"
+                let rel ← re.getNat? "line"; let rec_ ← re.getNat? "character"
+                let ssl ← ss.getNat? "line"; let ssc ← ss.getNat? "character"
+                let sel_ ← se.getNat? "line"; let sec ← se.getNat? "character"
+                some (posLe rsl rsc ssl ssc && ssc < sec && ssl == sel_ && posLe sel_ sec rel rec_)) with
+              | some b => b
+              | none => false
+        | none => false
+    | _ => false
+  okPz && okToP && okDirectVal && okMk && okQualParent && okNamedParent && okSyms
+
 end Feijoa.LSP.Tests

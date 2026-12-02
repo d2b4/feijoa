@@ -26,7 +26,10 @@ structure DeclEntry where
   kind : SDeclKind
   levelParams : List String
   span : Span
+  selSpan : Span
+  selLen : Nat
   endLine : Nat
+  endCol : Nat
   typeText : String
   assumptions : List String
   /-- For a structure type `S`: its direct fields (parent fields `toP`, then its own), whose
@@ -45,10 +48,51 @@ private def ppV2ParamBrief (p : V2Param) : String :=
   | .explicit => s!"({nm} : ...)"
   | .implicit => s!"\{{nm} : ...}"
 
-/-- Build `DeclEntry` list from a parsed `V2Module` enriched with verified `CheckCharReport`
+private def skipParentLead : List V2Tok → List V2Tok
+  | { kind := .v1 .lparen, .. } :: rest | { kind := .v1 .atSign, .. } :: rest =>
+      skipParentLead rest
+  | ts => ts
+
+private def lastDotIdent (sp : Span) (len : Nat) : List V2Tok → Span × Nat
+  | { kind := .v1 .dot, .. } :: { kind := .v1 (.ident x), span := sp2 } :: rest =>
+      lastDotIdent sp2 x.length rest
+  | _ => (sp, len)
+
+private def isDeclOrStructKw : V2TokKind → Bool
+  | .v1 .kwDef | .v1 .kwOpaque | .v1 .kwTheorem | .v1 .kwAxiom | .kwStructure => true
+  | _ => false
+
+/-- Locate the identifier token corresponding to a `V2Decl` starting at `d.span`:
+    - `def`/`theorem`/`opaque`/`axiom` `foo` and `structure S` (for both `S` and `S_mk`)
+      have `d.span` at the keyword, so the identifier is the immediately following token.
+    - Structure field and parent projections (`S_field`, `S_toP`) have `d.span` at the field
+      or parent clause (`val : T`, `baseP : P`, `P`, `M.P`, `@M.P A`, `(P A)`), selecting the
+      field name or parent structure's identifier (#161). -/
+private def declSelTarget (toks : List V2Tok) (d : V2Decl) : Span × Nat :=
+  let rec findAt : List V2Tok → Option (Span × Nat)
+    | [] => none
+    | t :: rest =>
+        if t.span == d.span then
+          if isDeclOrStructKw t.kind then
+            match rest with
+            | { kind := .v1 (.ident x), span := spId } :: _ => some (spId, x.length)
+            | _ => none
+          else
+            match skipParentLead (t :: rest) with
+            | { kind := .v1 (.ident x), span := spId } :: after =>
+                some (lastDotIdent spId x.length after)
+            | _ => none
+        else
+          findAt rest
+  (findAt toks).getD (d.span, (nameToString d.name).length)
+
+/-- Build `DeclEntry` list from `src` and parsed `v2Mod`, enriched with verified `CheckCharReport`
     signatures and transitive assumptions when available. -/
-def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckCharReport)
-    (totalLines : Nat) (withRefs : Bool := false) : List DeclEntry :=
+def buildDeclIndex (uri : String) (src : String) (v2Mod : V2Module)
+    (checkedOpt : Option CheckCharReport) (withRefs : Bool := false) : List DeclEntry :=
+  let srcLines := (src.splitOn "\n").toArray
+  let totalLines := srcLines.size
+  let toks := match lexV2Chars src.toList with | .ok ts => ts | .error _ => []
   let spans := v2Mod.decls.map (·.span)
   let rec go (idx : Nat) : List V2Decl → List DeclEntry
     | [] => []
@@ -57,6 +101,8 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
           match spans[idx + 1]? with
           | some sp => if sp.line > d.span.line then sp.line - 1 else d.span.line
           | none => max d.span.line totalLines
+        let endCol := if nextLine > 0 then ((srcLines[nextLine - 1]?).map (·.length)).getD 0 else 0
+        let (selSp, selLen) := declSelTarget toks d
         let nm := nameToString d.name
         let lps := d.levelParams.map nameToString
         let (tyStr, assumps) :=
@@ -91,7 +137,10 @@ def buildDeclIndex (uri : String) (v2Mod : V2Module) (checkedOpt : Option CheckC
             kind := d.kind
             levelParams := lps
             span := d.span
+            selSpan := selSp
+            selLen := selLen
             endLine := nextLine
+            endCol := endCol
             typeText := tyStr
             assumptions := assumps
             structFields := sFields
@@ -587,9 +636,8 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
             else acc) []
           impEntries.find? (fun e => e.name == nm)
 
-/-- The declaration that the name `tok` under 0-based `pos` refers to, with the length to select
-    at its span: the declaration's name, or the field's for a projection `S_field`. The name is read
-    from its line (`nameSegmentAt`).
+/-- The declaration that the name `tok` under 0-based `pos` refers to, read from its line
+    (`nameSegmentAt`).
     - `(e).f₁.f₂`: each segment is a projection, so no declaration named like it is looked up
       (issue #119).
     - Otherwise the whole name is looked up first. Failing that, the longest prefix that is the
@@ -600,17 +648,16 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
     - A `?hole`, or a line that does not lex, is handled as before. -/
 def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
     (workspaceDecls : List (ModName × List DeclEntry)) (impMods : List ModName)
-    (impSpecs : List V2ImportSpec) (tok : String) : Option (DeclEntry × Nat) :=
-  let byName (q? : Option String) (nm : String) : Option (DeclEntry × Nat) :=
-    (lookupDeclEntry localDecls workspaceDecls impMods q? nm impSpecs).map (fun e => (e, e.name.length))
-  let proj (field : String) : Option (DeclEntry × Nat) :=
-    (resolveProjectionField src pos localDecls workspaceDecls field).map (·, field.length)
-  let byLine : Option (DeclEntry × Nat) :=
+    (impSpecs : List V2ImportSpec) (tok : String) : Option DeclEntry :=
+  let byName (q? : Option String) (nm : String) : Option DeclEntry :=
+    lookupDeclEntry localDecls workspaceDecls impMods q? nm impSpecs
+  let proj (field : String) : Option DeclEntry :=
+    resolveProjectionField src pos localDecls workspaceDecls field
+  let byLine : Option DeclEntry :=
     let (qual?, nm) := splitQualToken tok
     match byName qual? nm with
     | some r => some r
-    | none => (resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok).map
-        (·, nm.length)
+    | none => resolveFieldProjection src pos localDecls workspaceDecls impMods impSpecs tok
   if tok.startsWith "?" then byLine else
   match nameSegmentAt src pos with
   | none => byLine
@@ -631,10 +678,13 @@ def computeDocumentSymbols (decls : List DeclEntry) : JsonVal :=
   let syms := decls.map fun e =>
     let sk := match e.kind with | .defDecl => 12 | _ => 14
     let startP := spanToLspPos e.span
+    let selRange := spanToLspRange e.selSpan e.selLen
+    let rawEndLine := max startP.line (if e.endLine > 0 then e.endLine - 1 else 0)
+    let endLine := max rawEndLine selRange.endPos.line
+    let endChar := if endLine == selRange.endPos.line then max e.endCol selRange.endPos.character else e.endCol
     let fullRange : LspRange :=
       { startPos := startP
-        endPos := { line := max startP.line (if e.endLine > 0 then e.endLine - 1 else 0), character := 0 } }
-    let selRange := spanToLspRange e.span e.name.length
+        endPos := { line := endLine, character := endChar } }
     let lp := if e.levelParams.isEmpty then "" else ".{" ++ String.intercalate ", " e.levelParams ++ "}"
     let s : LspDocSymbol :=
       { name := s!"{e.name}{lp}"
@@ -652,9 +702,8 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
   | none => .null
   | some tok =>
       match resolveNameAt src pos localDecls workspaceDecls impMods impSpecs tok with
-      | some (e, len) =>
-          -- A projection `S_field` is located at its field name, `len` long.
-          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.span len }
+      | some e =>
+          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.selSpan e.selLen }
           loc.toJson
       | none => .null
 
@@ -697,7 +746,7 @@ def computeHover (src : String) (localDecls : List DeclEntry)
     match tok? with
     | some tok =>
         match resolveNameAt src pos localDecls workspaceDecls impMods impSpecs tok with
-        | some (e, _) => mkHover (renderDeclHeader e)
+        | some e => mkHover (renderDeclHeader e)
         | none =>
             if !posGoals.isEmpty then
               mkHover (String.intercalate "\n\n---\n\n" (posGoals.map renderGoalMarkdown))
