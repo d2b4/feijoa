@@ -27,8 +27,9 @@ source-text scanning:
      helpers included) must not contain a partial application (`pap`, which allocates a closure)
      or an application of an unknown function (`ap`, a call through a closure), except at the
      declarations pinned in `strictIrAllow`.
-   - **Kernel roots:** the constants in their transitive closure that use well-founded recursion
-     must be exactly the pinned `kernelWfAllow`, which may only shrink.
+   - **Kernel roots:** the constants in their transitive closure over audited constants that use
+     `wellFoundedConsts` must be exactly the pinned `kernelWfAllow`, which may only shrink. As for
+     the other checks, the closure is not followed into `Init` or `Std`.
    - **Ratchets:** the closure's constants that reference a forbidden constant must be exactly
      the pinned allowlist. A new one fails the audit, and so does a stale entry, so the list only
      shrinks.
@@ -84,7 +85,9 @@ def forbiddenCostConsts : List Name :=
    ``Fin.lastCases, ``Fin.inductionOn, ``Fin.reverseInduction, ``Fin.succRec, ``Fin.succRecOn,
    ``Fin.addCases, ``instBEqOfDecidableEq]
 
-/-- Well-founded recursion, which a kernel root must not use directly. -/
+/-- The well-founded recursion combinators that no Feijoa constant in the closure of the kernel
+    roots may use, outside `kernelWfAllow`. Compiled `termination_by` definitions go through one of
+    them, in the definition or its `_unary`/`_mutual` helper. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
 
 /-- Hot substitution and name-comparison roots that must stay free of every forbidden constant

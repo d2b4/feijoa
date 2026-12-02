@@ -53,9 +53,19 @@ termination_by n
 decreasing_by omega
 end
 
+/-- A lexicographic measure: the recursion moves to `wfLex._unary`, whose Core value goes through
+    `WellFounded.fix`, not `WellFounded.Nat.fix`. -/
+def wfLex (n m : Nat) : Nat :=
+  if h : n = 0 then m else if h' : m = 0 then wfLex (n - 1) n else wfLex n (m - 1)
+termination_by (n, m)
+
 /-- Calls `wfHit`, so it does not recurse itself but its closure does. -/
 def viaWf (n : Nat) : Nat :=
   wfHit n + 1
+
+/-- Calls `viaWf`, two calls away from the recursion in `wfHit`. -/
+def viaViaWf (n : Nat) : Nat :=
+  viaWf n + 1
 
 /-- An unused implicit argument: the compiler moves the body, with its closure call, into
     `apHitRedArg._redArg` and leaves `apHitRedArg` a thin wrapper. -/

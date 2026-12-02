@@ -513,8 +513,10 @@ expect_audit_fail "[WellFounded.Nat.fix] in $F.wfTwoArgs._unary (kernel cost clo
     "well-founded recursion in a kernel root's _unary helper" --kernel-root "$F.wfTwoArgs"
 expect_audit_fail "[WellFounded.Nat.fix] in $F.wfEven._mutual (kernel cost closure)" \
     "well-founded recursion in a mutual block's helper" --kernel-root "$F.wfOdd"
+expect_audit_fail "[WellFounded.fix] in $F.wfLex._unary (kernel cost closure)" \
+    "WellFounded.fix (a lexicographic measure) in a kernel root's _unary helper" --kernel-root "$F.wfLex"
 expect_audit_fail "[WellFounded.Nat.fix] in $F.wfHit (kernel cost closure)" \
-    "well-founded recursion below a kernel root that only calls it (#116)" --kernel-root "$F.viaWf"
+    "well-founded recursion two calls below a kernel root (#116)" --kernel-root "$F.viaViaWf"
 expect_audit_fail "kernel well-founded allowlist: stale entry $F.wfHit" "a stale kernel well-founded entry" \
     --kernel-root "$F.cleanRoot" --kernel-wf-allow "$F.wfHit"
 expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHitRedArg._redArg" \
