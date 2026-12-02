@@ -16,6 +16,34 @@ def finCasesHit (i : Fin 2) : Nat :=
 def decideHit (n : Nat) : Bool :=
   decide (n = 3)
 
+/-- References `Fin.induction` in its compiled Core value. -/
+def finInductionHit (i : Fin 3) : Nat :=
+  Fin.induction (motive := fun _ => Nat) 0 (fun _ k => k + 1) i
+
+/-- References `Fin.inductionOn`, an `Init` wrapper of `Fin.induction`. -/
+def finInductionOnHit (i : Fin 3) : Nat :=
+  Fin.inductionOn i (motive := fun _ => Nat) 0 (fun _ k => k + 1)
+
+/-- References `Fin.lastCases`, an `Init` wrapper built on `Fin.cases`. -/
+def finLastCasesHit (i : Fin 3) : Nat :=
+  Fin.lastCases (motive := fun _ => Nat) 7 (fun _ => 1) i
+
+/-- References `Fin.reverseInduction`. -/
+def finReverseInductionHit (i : Fin 3) : Nat :=
+  Fin.reverseInduction (motive := fun _ => Nat) 7 (fun _ k => k + 1) i
+
+/-- References `Fin.succRec`. -/
+def finSuccRecHit (i : Fin 3) : Nat :=
+  Fin.succRec (motive := fun _ _ => Nat) (fun _ => 0) (fun _ _ k => k + 1) i
+
+/-- References `Fin.succRecOn`. -/
+def finSuccRecOnHit (i : Fin 3) : Nat :=
+  Fin.succRecOn i (motive := fun _ _ => Nat) (fun _ => 0) (fun _ _ k => k + 1)
+
+/-- References `Fin.addCases`. -/
+def finAddCasesHit (i : Fin (2 + 1)) : Nat :=
+  Fin.addCases (motive := fun _ => Nat) (fun _ => 0) (fun _ => 1) i
+
 /-- A type with only `DecidableEq`, so `==` on it goes through `instBEqOfDecidableEq` (`decide`). -/
 inductive Color where
   | red
