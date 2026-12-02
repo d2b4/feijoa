@@ -24,9 +24,9 @@ source-text scanning:
    never run.
    - **Strict roots:** the transitive closure of each root over audited constants must not
      reference a constant in `forbiddenCostConsts`. The compiled code it reaches (`Lean.IR`,
-     helpers included) must not contain a partial application (`pap`, which allocates a closure)
-     or an application of an unknown function (`ap`, a call through a closure), except at the
-     declarations pinned in `strictIrAllow`.
+     helpers included) must not contain a partial application (`pap`, which allocates a closure).
+     It may contain an application of an unknown function (`ap`, a call through a closure) only
+     in the declarations pinned in `strictIrAllow`, each with its exact number of `ap` nodes.
    - **Kernel roots:** the constants in their transitive closure over audited constants that use
      `wellFoundedConsts` must be exactly the pinned `kernelWfAllow`, which may only shrink. As for
      the other checks, the closure is not followed into `Init` or `Std`.
@@ -100,12 +100,14 @@ def strictCostRoots : List Name := [
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq
 ]
 
-/-- Compiled declarations reached from `strictCostRoots` that may contain `pap`/`ap`, pinned as
-    for the ratchets below (a new one fails, a stale entry fails):
+/-- Compiled declarations reached from `strictCostRoots` that may call through a closure (`ap`),
+    each with its exact number of `ap` nodes, pinned as for the ratchets below: a new declaration,
+    a different count and a stale entry each fail (issue #117). No declaration may build a closure
+    (`pap`), so `pap` has no allowlist.
     - `FastDSub.applyDim._redArg`: the `.fn σ` case applies a general `DSub`, which is a function
-      `Fin d → Dim k`. That is a call through a closure (`ap`), and it allocates nothing.
+      `Fin d → Dim k`. That is one call through a closure (`ap`), and it allocates nothing.
       Removing it would mean defunctionalizing `DSub`. -/
-def strictIrAllow : List String := ["Feijoa.Syntax.FastDSub.applyDim._redArg"]
+def strictIrAllow : List (String × Nat) := [("Feijoa.Syntax.FastDSub.applyDim._redArg", 1)]
 
 /-- Kernel entry points whose closure must not use well-founded recursion (`WellFounded.fix`,
     `WellFounded.Nat.fix`) outside `kernelWfAllow`. Most are thin wrappers (`convTy` forwards to
@@ -198,12 +200,22 @@ def costRatchets : List CostRatchet := [
     ] }
 ]
 
-/-- Partial applications (`pap`) and applications of unknown functions (`ap`) in an IR body. -/
-partial def irClosureApps : IR.FnBody → Nat
-  | .vdecl _ _ e b => (match e with | .pap .. | .ap .. => 1 | _ => 0) + irClosureApps b
-  | .jdecl _ _ v b => irClosureApps v + irClosureApps b
-  | .case _ _ _ alts => alts.foldl (fun acc a => acc + irClosureApps a.body) 0
-  | .ret _ | .jmp .. | .unreachable => 0
+/-- The partial applications (`pap`, each allocating a closure) and the applications of unknown
+    functions (`ap`, calls through a closure) in an IR body, counted separately. -/
+partial def irClosureApps : IR.FnBody → Nat × Nat
+  | .vdecl _ _ e b =>
+      let (p, a) := irClosureApps b
+      match e with
+      | .pap .. => (p + 1, a)
+      | .ap .. => (p, a + 1)
+      | _ => (p, a)
+  | .jdecl _ _ v b =>
+      let (p₁, a₁) := irClosureApps v
+      let (p₂, a₂) := irClosureApps b
+      (p₁ + p₂, a₁ + a₂)
+  | .case _ _ _ alts =>
+      alts.foldl (fun (p, a) alt => let (p', a') := irClosureApps alt.body; (p + p', a + a')) (0, 0)
+  | .ret _ | .jmp .. | .unreachable => (0, 0)
   | b => irClosureApps b.body
 
 /-- The non-proof constants reachable from `roots` through constants that `inScope` accepts. -/
@@ -290,8 +302,8 @@ private structure AuditConfig where
   ratchetRoots : Array Name := #[]
   /-- Kept as written: compared with `Name.toString`, so private names (`….0.…`) match. -/
   ratchetAllow : Array String := #[]
-  /-- Replaces `strictIrAllow` (custom configurations only), kept as written. -/
-  strictIrAllow : Array String := #[]
+  /-- Replaces `strictIrAllow` (custom configurations only): `NAME=COUNT`, the name kept as written. -/
+  strictIrAllow : Array (String × Nat) := #[]
   /-- Replaces `kernelWfAllow` (custom configurations only), kept as written. -/
   kernelWfAllow : Array String := #[]
 
@@ -316,11 +328,16 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
   | "--ratchet-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push n }
   | "--strict-ir-allow" :: n :: rest, cfg =>
-      parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push n }
+      match n.splitOn "=" with
+      | [nm, k] =>
+          match k.toNat? with
+          | some c => parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push (nm, c) }
+          | none => .error s!"--strict-ir-allow takes NAME=COUNT, got: {n}"
+      | _ => .error s!"--strict-ir-allow takes NAME=COUNT, got: {n}"
   | "--kernel-wf-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
   | arg :: _, _ =>
-      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ...] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... --ratchet-allow N ...] [--strict-ir-allow N ...]"
+      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... --ratchet-allow N ...]"
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
@@ -352,19 +369,27 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
     for f in forbiddenUses env n do
       errs := errs.push s!"{f} in {n} (strict cost closure)"
   -- Closure allocation is a property of the compiled code, so follow what it actually calls.
+  -- A `pap` allocates a closure and is never allowed. An `ap` calls through an existing closure,
+  -- and its count is pinned per declaration (issue #117).
   let irAllow := if custom then cfg.strictIrAllow.toList else strictIrAllow
   let strictIr := irReach (auditedIrDecls env selected) strict
-  let mut irHits : Array String := #[]
+  let mut apHits : Array (String × Nat) := #[]
   for d in strictIr do
     if let .fdecl (body := b) .. := d then
-      let k := irClosureApps b
-      if k > 0 then
-        irHits := irHits.push d.name.toString
-        unless irAllow.contains d.name.toString do
-          errs := errs.push s!"{k} IR partial application(s) (pap/ap) in {d.name} (strict compiled code)"
-  for a in irAllow do
-    unless irHits.contains a do
-      errs := errs.push s!"strict IR allowlist: stale entry {a} (no pap/ap reached; remove it)"
+      let (paps, aps) := irClosureApps b
+      if paps > 0 then
+        errs := errs.push s!"{paps} IR closure allocation(s) (pap) in {d.name} (strict compiled code)"
+      if aps > 0 then
+        apHits := apHits.push (d.name.toString, aps)
+        match irAllow.lookup d.name.toString with
+        | some n =>
+            if n != aps then
+              errs := errs.push s!"{aps} IR call(s) through a closure (ap) in {d.name}, pinned at {n} (strict compiled code)"
+        | none =>
+            errs := errs.push s!"{aps} IR call(s) through a closure (ap) in {d.name} (strict compiled code)"
+  for (a, n) in irAllow do
+    unless apHits.any (·.1 == a) do
+      errs := errs.push s!"strict IR allowlist: stale entry {a}={n} (no ap reached; remove it)"
   -- Kernel roots: the well-founded recursion anywhere in their closure is exactly the pinned list.
   -- The closure includes the `_unary`/`_mutual` helper the compiler moves a root's recursion into,
   -- and the bodies behind wrappers such as `inferType` (issue #116).
@@ -392,7 +417,7 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
       unless hits.any (·.toString == a) do
         errs := errs.push s!"{rt.label} ratchet: stale allowlist entry {a} (no forbidden use left; remove it)"
     ratchetSummary := ratchetSummary.push s!"{rt.label} {hits.length}"
-  let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden; {strictIr.length} IR declarations, {irHits.size} pinned pap/ap), " ++
+  let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden; {strictIr.length} IR declarations, 0 pap, {apHits.foldl (· + ·.2) 0} pinned ap), " ++
     s!"kernel {kernel.length} roots ({kernelCl.length} constants, {kernelHits.length} pinned well-founded), " ++
     s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned"
   return (errs, summary)

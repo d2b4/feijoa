@@ -505,8 +505,13 @@ expect_audit_fail "Fin.cases in $F.finCasesHit (strict cost closure)" "Fin.cases
     --strict-root "$F.viaFinCases"
 expect_audit_fail "Decidable.decide in $F.decideHit (strict cost closure)" "decide in a strict root" \
     --strict-root "$F.decideHit"
-expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHit (strict compiled code)" "a closure call in IR" \
+expect_audit_fail "2 IR call(s) through a closure (ap) in $F.apHit (strict compiled code)" "a closure call in IR" \
     --strict-root "$F.apHit"
+expect_audit_fail "2 IR call(s) through a closure (ap) in $F.apHit, pinned at 1" \
+    "more closure calls than pinned (#117)" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=1"
+expect_audit_fail "1 IR closure allocation(s) (pap) in $F.papHit (strict compiled code)" \
+    "a closure allocation, even in a pinned declaration (#117)" --strict-root "$F.papHit" \
+    --strict-ir-allow "$F.papHit=1"
 expect_audit_fail "[WellFounded.Nat.fix] in $F.wfHit (kernel cost closure)" "well-founded recursion in a kernel root" \
     --kernel-root "$F.wfHit"
 expect_audit_fail "[WellFounded.Nat.fix] in $F.wfTwoArgs._unary (kernel cost closure)" \
@@ -519,7 +524,7 @@ expect_audit_fail "[WellFounded.Nat.fix] in $F.wfHit (kernel cost closure)" \
     "well-founded recursion two calls below a kernel root (#116)" --kernel-root "$F.viaViaWf"
 expect_audit_fail "kernel well-founded allowlist: stale entry $F.wfHit" "a stale kernel well-founded entry" \
     --kernel-root "$F.cleanRoot" --kernel-wf-allow "$F.wfHit"
-expect_audit_fail "IR partial application(s) (pap/ap) in $F.apHitRedArg._redArg" \
+expect_audit_fail "IR call(s) through a closure (ap) in $F.apHitRedArg._redArg" \
     "a closure call moved into a _redArg helper" --strict-root "$F.apHitRedArg"
 expect_audit_fail "custom ratchet: new forbidden use [Fin.cases] in $F.finCasesHit" "a use missing from a ratchet" \
     --ratchet-root "$F.viaFinCases"
@@ -527,8 +532,8 @@ expect_audit_fail "custom ratchet: stale allowlist entry $F.finCasesHit" "a stal
     --ratchet-root "$F.cleanRoot" --ratchet-allow "$F.finCasesHit"
 expect_audit_fail "instBEqOfDecidableEq in $F.beqViaDecideHit (strict cost closure)" "== through decide" \
     --strict-root "$F.beqViaDecideHit"
-expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot" "a stale strict IR entry" \
-    --strict-root "$F.cleanRoot" --strict-ir-allow "$F.cleanRoot"
+expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot=1" "a stale strict IR entry" \
+    --strict-root "$F.cleanRoot" --strict-ir-allow "$F.cleanRoot=1"
 expect_usage_error() {
     local what=$1; shift
     local rc=0
@@ -541,12 +546,14 @@ expect_usage_error() {
 }
 fix_args=(--module "$F" --prefix "$F" --cost-only)
 expect_usage_error "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --ratchet-allow "$F.finCasesHit"
-expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --strict-ir-allow "$F.apHit"
+expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --strict-ir-allow "$F.apHit=2"
+expect_usage_error "--strict-ir-allow without a count" "${fix_args[@]}" --strict-root "$F.apHit" \
+    --strict-ir-allow "$F.apHit"
 expect_usage_error "--kernel-wf-allow without --kernel-root" "${fix_args[@]}" --strict-root "$F.cleanRoot" \
     --kernel-wf-allow "$F.wfHit"
 expect_usage_error "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay
 expect_usage_error "--cost-only with nothing to check" "${fix_args[@]}"
-ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit" \
+ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
     echo "COST AUDIT SELF-TEST FAILED: the clean configuration was rejected" >&2
