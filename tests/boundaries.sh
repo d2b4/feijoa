@@ -2083,6 +2083,52 @@ finally:
     s.close()
 PY
 
+echo "  -> [#109] Projection hover answers only inside one declaration's own text"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #109 projection hover scope"
+import pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue109"
+w.mkdir(parents=True)
+(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
+(w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
+(w / "Sec.fj").write_text("module Sec\nimport Other\nimport Other2\n"
+                          "def a (q : Q) : Nat := q.v\n"                      # 4
+                          "section S\n"                                      # 5
+                          "variable (p : P) (h : Path Nat p.v p.v)\n"        # 6
+                          "include h\n"
+                          "def b : Nat := zero\n"                            # 8
+                          "end S\n"
+                          "def c (p : P) : Nat := p.v\n")                    # 10
+(w / "Same.fj").write_text("module Same\nimport Other\nimport Other2\n"
+                           "def a (q : Q) : Nat := q.v  def b (p : P) : Nat := p.v\n")   # 4
+for f in ("Sec.fj", "Same.fj"):
+    r = subprocess.run([feijoa, "check", "--root", str(w), str(w / f)], capture_output=True, text=True)
+    assert r.returncode == 0, (f, r.stdout, r.stderr)
+
+def hov(s, f, line, col):
+    return s.hover(str(w / f), line, col)["markdown"], s.definition(str(w / f), line, col)["location"]
+
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
+try:
+    for f in ("Sec.fj", "Same.fj"):
+        assert s.check(str(w / f))["ok"], f
+    # Unchanged: a projection inside a declaration's own text resolves.
+    h, d = hov(s, "Sec.fj", 4, 26)
+    assert h and "Other2.Q_v" in h and d and d["file"].endswith("Other2.fj"), ("q.v in def a", h, d)
+    h, d = hov(s, "Sec.fj", 10, 26)
+    assert h and "Other.P_v" in h, ("p.v in def c", h, d)
+    # A `variable` line is not part of the declaration before it: no answer, never Q_v (#109).
+    h, d = hov(s, "Sec.fj", 6, 34)
+    assert (h is None or "Q_v" not in h) and (d is None or not d["file"].endswith("Other2.fj")), ("variable line", h, d)
+    # Two declarations on one line: no answer, never the first one's Q_v (#109).
+    h, d = hov(s, "Same.fj", 4, 54)
+    assert (h is None or "Q_v" not in h) and (d is None or not d["file"].endswith("Other2.fj")), ("same line", h, d)
+finally:
+    s.close()
+PY
+
 echo "  -> [#105] LSP error paths honor the document's import filters and aliases"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #105 LSP error-path import specs"
 import pathlib, sys

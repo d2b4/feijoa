@@ -450,6 +450,18 @@ private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModNa
   | some s => s.mod
   | none => m
 
+/-- The lines of the `section`, `universe`, `variable` and `include` keywords of `src`: the section
+    items, which are not part of any declaration. These keywords appear nowhere else (`end` does,
+    after `match` and `structure`, so it is not used). `none` when `src` does not lex. -/
+def sectionItemLines? (src : String) : Option (List Nat) :=
+  match lexV2Chars src.toList with
+  | .ok ts =>
+      some (ts.filterMap fun t =>
+        match t.kind with
+        | .kwSection | .kwUniverse | .kwVariable | .kwInclude => some t.span.line
+        | _ => none)
+  | .error _ => none
+
 /-- Resolve the postfix projection `x.field` under 0-based `pos` (issue #95) from what the checker
     chose: the declaration around `pos` must have checked in the current text, and refer to exactly
     one projection `S_field`, where `field` is a direct field of the structure `S`. The cursor must
@@ -473,7 +485,15 @@ def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List Decl
     | none => false
   guard (!knownMod)
   let line1 := pos.line + 1
-  let encl ← localDecls.find? (fun e => e.span.line ≤ line1 && line1 ≤ e.endLine)
+  -- A declaration's line range runs to the line before the next declaration, so it also covers
+  -- the section items after it, and two declarations can share a line. Answer only when one
+  -- declaration holds the line and no section item lies between its start and the cursor; the
+  -- cursor is then in that declaration's own text (issue #109).
+  let encl ← match localDecls.filter (fun e => e.span.line ≤ line1 && line1 ≤ e.endLine) with
+    | [e] => some e
+    | _ => none
+  let itemLines ← sectionItemLines? src
+  guard (!itemLines.any (fun l => encl.span.line ≤ l && l ≤ line1))
   -- The document's own module is read from the current parse, never from `workspaceDecls`.
   let declsOf (m : ModName) : List DeclEntry :=
     if localDecls.any (fun e => modNameEq e.mod m) then localDecls
