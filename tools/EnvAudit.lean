@@ -3,8 +3,8 @@ import Lean
 /-!
 # Feijoa Compiled-Environment & Kernel-Replay Audit (`feijoa-audit`, Issue #28)
 
-Inspects the compiled `.olean` environment of mainline `Feijoa` and `Main`
-directly through Lean's `Environment` API rather than relying solely on
+Inspects the compiled `.olean` environment of mainline `Feijoa` and `Main`, and of every module of
+the `FeijoaCost` library found under `Feijoa/Cost` (`costModulesOnDisk`), directly through Lean's `Environment` API rather than relying solely on
 source-text scanning:
 
 1. Checks **every** constant from audited modules (including `private` and
@@ -427,6 +427,22 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
     s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned"
   return (errs, summary)
 
+/-- The modules of the `FeijoaCost` library, which `Feijoa` and `Main` do not import: every `.lean`
+    file under `Feijoa/Cost`, and `Feijoa/Cost.lean` if present, as `lakefile.toml` builds them
+    (`roots = ["Feijoa.Cost"]`, `globs = ["Feijoa.Cost.+"]`). They are read from the source tree
+    in the working directory, so a new module is audited without being listed (issue #118).
+    `none` when there is no `Feijoa/Cost` directory there. -/
+def costModulesOnDisk : IO (Option (Array Name)) := do
+  let dir : System.FilePath := "Feijoa" / "Cost"
+  if !(← dir.isDir) then return none
+  let mut mods : Array Name := #[]
+  if ← ("Feijoa" / "Cost.lean" : System.FilePath).pathExists then
+    mods := mods.push `Feijoa.Cost
+  for f in ← dir.walkDir do
+    if f.extension == some "lean" && !(← f.isDir) then
+      mods := mods.push ((f.withExtension "").components.foldl Name.str .anonymous)
+  return some (mods.qsort (·.toString < ·.toString))
+
 unsafe def main (args : List String) : IO UInt32 := do
   let cfg ←
     match parseArgs args {} with
@@ -454,8 +470,13 @@ unsafe def main (args : List String) : IO UInt32 := do
     return 2
   enableInitializersExecution
   initSearchPath (← findSysroot)
-  let mods : Array Name :=
-    if cfg.modules.isEmpty then #[`Feijoa, `Main, `Feijoa.Cost.Size, `Feijoa.Cost.ElabLet] else cfg.modules
+  let mut mods : Array Name := cfg.modules
+  if mods.isEmpty then
+    let some cost ← costModulesOnDisk
+      | do
+          IO.eprintln "error: no Feijoa/Cost directory here; run feijoa-audit from the repository root, or pass --module"
+          return 2
+    mods := #[`Feijoa, `Main] ++ cost
   let imports : Array Import := mods.map fun m => { module := m }
   let env ← importModules imports {} (loadExts := true)
   if cfg.prefixes.isEmpty then
@@ -536,6 +557,6 @@ unsafe def main (args : List String) : IO UInt32 := do
     catch ex =>
       IO.eprintln s!"KERNEL REPLAY FAILED: {ex}"
       return 1
-  IO.println s!"    OK: Audited {consts.size} compiled constants ({allowlistedHits} allowlisted derived Repr helpers, 0 violations)"
+  IO.println s!"    OK: Audited {consts.size} compiled constants in {", ".intercalate (mods.toList.map toString)} ({allowlistedHits} allowlisted derived Repr helpers, 0 violations)"
   IO.println s!"    OK: Cost audit: {costSummary}"
   return 0
