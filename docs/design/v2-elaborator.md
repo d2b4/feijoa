@@ -244,9 +244,9 @@ A `by { ... }` block initializes a single goal `?g : (Ψ, Φ, Γ) ⊢ E` (using 
 | `refine e` | Elaborates `e` (with `_` / `?h`) against `E`, pushes unsolved holes as subgoals. Batch `feijoa check` rejects every `?h`, inside `refine` too (#155), so there a subgoal is written `_` |
 | `apply f` | Applies `f` to fresh metas matching `E` via Miller unification, pushes unsolved premises |
 | `rfl` | Emits `<i> a0` when goal is `PathP (i. A) a0 a1`, or `idIn [0 = 0] (<i> a0)` when goal is `Id A a0 a1`, with `a0 ≡ a1` |
-| `sym` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> ?g @ j \| i = 1 -> a]] a` (for `PathP`) or `idRec`-based symmetry (for `Id`) |
-| `trans m` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> a \| i = 1 -> ?g2 @ j]] (?g1 @ i)` (for `PathP`) or `idRec`-based transitivity (for `Id`) |
-| `ap f` / `cong f` | Reduces `PathP (_. B) (f a) (f b)` via `<i> f (?g @ i)` or `Id B (f a) (f b)` via `idRec` to `?g` |
+| `sym` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> (?g : PathP (_. A) a1 a0) @ j \| i = 1 -> a1]] a1` (for `PathP`, #157) or `idRec`-based symmetry (for `Id`) |
+| `trans m` | Emits `<i> hcom A 0 1 [i = 0 \/ i = 1 -> j. split [i = 0 -> a0 \| i = 1 -> (?g2 : PathP (_. A) m a1) @ j]] ((?g1 : PathP (_. A) a0 m) @ i)` (for `PathP`, #157) or `idRec`-based transitivity (for `Id`) |
+| `ap f` / `cong f` | Reduces `PathP (_. B) (f x) (f y)` via `<i> f ((?g : PathP (_. A) x y) @ i)` (#157) or `Id B (f x) (f y)` via `idRec` to `?g` |
 | `split` | Splits `Sigma (x : A) * B` goal into `(?g1, ?g2)` |
 | `cases x` / `induction x` | Emits `emptyRec`/`boolRec`/`natRec`/`sumRec`/`listRec`/`s1Rec`/`quotRec`/`pushoutRec` with inferred motive and one subgoal per branch |
 | `rewrite p` / `rewrite <- p` | **HoTT-respecting:** given `p : PathP (_. A) a b`, abstracts `b` (or `a`) in goal `E` to build family `i. E[p @ i / b]` and emits explicit `coe (i. E[p @ i / b]) 0 1 ?g'` (or `1 0`). Never assumes UIP/K; fails with `REWRITE_MOTIVE_ILL_TYPED` if the abstracted family is not well-typed! |
