@@ -58,7 +58,7 @@ Exit codes are part of the stable CLI contract:
 
 ## 4. Machine-Readable JSON Schemas
 
-All CLI JSON outputs are single-line RFC 8259 UTF-8 JSON objects (stdout on success/goals; stderr on errors, except `feijoa resolve --json` missing-module status on stdout).
+All CLI JSON outputs are single-line RFC 8259 UTF-8 JSON objects (stdout on success/goals; stderr for diagnostics, errors and warnings alike (§4.4), except `feijoa resolve --json` missing-module status on stdout).
 
 ### 4.1 Additive Evolution Rule
 
@@ -108,7 +108,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 }
 ```
 
-### 4.4 Error Diagnostics (`--json` on stderr, exit `1` / `2` / `3`)
+### 4.4 Diagnostics (`--json` on stderr)
 
 ```json
 {
@@ -123,7 +123,11 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
 }
 ```
 
-- `severity`: `"error"` or `"warning"` (e.g., `CACHE_WRITE_FAILED` warning on stderr does not turn exit `0` into an error).
+- `status` is `"error"` on every diagnostic object, warnings included (#107). Read `severity` to tell them apart, never `status`.
+- `severity`: `"error"` or `"warning"`.
+  - An error diagnostic comes with exit `1`, `2` or `3` (§3.2).
+  - A warning, such as `CACHE_WRITE_FAILED`, does not change the exit code. A run whose only diagnostics are warnings exits `0` and still writes its success object (§4.2) to stdout.
+- stderr carries one diagnostic object per line. A warning can come before the error that sets the exit code: for example, `CACHE_WRITE_FAILED` followed by an `IO_ERROR` from `--emit-v1-dir`, exit `2`.
 - `stage`: `"cli" | "cache" | "lex" | "parse" | "import" | "elab" | "validate" | "resolve" | "kernel" | "extract"` (`DiagStage.render` in `Feijoa/CLI/Diagnostics.lean`). There is no separate I/O stage: `IO_ERROR` has stage `"cli"`.
 - `module`, `span`, and `declaration` are `null` when not applicable.
 - V2 sections, structures and import aliases have their own codes (#94):
