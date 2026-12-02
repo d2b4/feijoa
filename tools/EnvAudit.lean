@@ -33,8 +33,10 @@ source-text scanning:
      `wellFoundedConsts` must be exactly the pinned `kernelWfAllow`, which may only shrink. As for
      the other checks, the closure is not followed into `Init` or `Std`.
    - **Ratchets:** the closure's constants that reference a forbidden constant must be exactly
-     the pinned allowlist. A new one fails the audit, and so does a stale entry, so the list only
-     shrinks.
+     the pinned allowlist, each with exactly the forbidden constants it references (issue #120). A
+     new one fails the audit, and so do a changed set and a stale entry, so the list only shrinks.
+     The closure is a set of constants, not of call sites: a new call to a pinned constant from
+     another constant of the closure is not seen.
 -/
 
 open Lean
@@ -133,72 +135,75 @@ def kernelWfAllow : List String := [
 structure CostRatchet where
   label : String
   roots : List Name
-  /-- Constant names as `Name.toString` prints them, so private names (`_private.….0.…`) fit. -/
-  allow : List String
+  /-- Each constant in the closure that uses a forbidden constant, with the forbidden constants it
+      uses (issue #120). Names as `Name.toString` prints them, so private names
+      (`_private.….0.…`) fit. -/
+  allow : List (String × List String)
 
 /-- The forbidden-constant uses known on `main` when the audit was added (issue #100):
     - the `Fin.cases` entries are substitution helpers that the HIT and cubical reducts still call
       from `Whnf`/`Conv` instead of `FastSubst`;
     - the `decide` entries are boxed comparisons;
     - `cofDownAt` and `tyDownAt` in `Kernel/Eval/Base.lean` recurse well-foundedly.
-    Removing a use means removing its entry. -/
+    Each entry lists the forbidden constants that constant references. Removing a use means
+    removing it there, and the entry once its list is empty. -/
 def costRatchets : List CostRatchet := [
   { label := "Conv"
     roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
     allow := [
-      "Feijoa.Kernel.branchOk",
-      "Feijoa.Kernel.convNatLit",
-      "Feijoa.Kernel.convNeutStep",
-      "Feijoa.Kernel.sameFastHead._f",
-      "Feijoa.Syntax.Lvl.leDec",
-      "Feijoa.Syntax.DSub.lift",
-      "Feijoa.Syntax.DSub.single",
-      "Feijoa.Syntax.DSub.swap01",
-      "Feijoa.Syntax.DSub.wk1",
-      "Feijoa.Syntax.Dim.down0",
-      "Feijoa.Syntax.Dim.isVar0",
-      "Feijoa.Syntax.TRen.lift",
-      "Feijoa.Syntax.TRen.quotEqL",
-      "Feijoa.Syntax.TRen.quotEqR",
-      "Feijoa.Syntax.TRen.quotSetX",
-      "Feijoa.Syntax.TRen.quotSetY",
-      "Feijoa.Syntax.TSub.lift",
-      "Feijoa.Syntax.TSub.pair2",
-      "Feijoa.Syntax.TSub.quotEqSub",
-      "Feijoa.Syntax.TSub.quotSetP",
-      "Feijoa.Syntax.TSub.quotSetQ",
-      "Feijoa.Syntax.TSub.quotTruncSub",
-      "Feijoa.Syntax.TSub.replace0",
-      "Feijoa.Syntax.TSub.single",
-      "Feijoa.Syntax.TSub.truncSquash",
-      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f",
-      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary",
-      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual"
+      ("Feijoa.Kernel.branchOk", ["Decidable.decide"]),
+      ("Feijoa.Kernel.convNatLit", ["Decidable.decide"]),
+      ("Feijoa.Kernel.convNeutStep", ["Decidable.decide"]),
+      ("Feijoa.Kernel.sameFastHead._f", ["Decidable.decide"]),
+      ("Feijoa.Syntax.Lvl.leDec", ["Decidable.decide"]),
+      ("Feijoa.Syntax.DSub.lift", ["Fin.cases"]),
+      ("Feijoa.Syntax.DSub.single", ["Fin.cases"]),
+      ("Feijoa.Syntax.DSub.swap01", ["Fin.cases"]),
+      ("Feijoa.Syntax.DSub.wk1", ["Fin.cases"]),
+      ("Feijoa.Syntax.Dim.down0", ["Fin.cases"]),
+      ("Feijoa.Syntax.Dim.isVar0", ["Fin.cases"]),
+      ("Feijoa.Syntax.TRen.lift", ["Fin.cases"]),
+      ("Feijoa.Syntax.TRen.quotEqL", ["Fin.cases"]),
+      ("Feijoa.Syntax.TRen.quotEqR", ["Fin.cases"]),
+      ("Feijoa.Syntax.TRen.quotSetX", ["Fin.cases"]),
+      ("Feijoa.Syntax.TRen.quotSetY", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.lift", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.pair2", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.quotEqSub", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.quotSetP", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.quotSetQ", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.quotTruncSub", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.replace0", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.single", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.truncSquash", ["Fin.cases"]),
+      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f", ["Fin.cases"]),
+      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary", ["WellFounded.Nat.fix"]),
+      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual", ["WellFounded.Nat.fix"])
     ] },
   { label := "Whnf"
     roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [
-      "Feijoa.Kernel.branchOk",
-      "Feijoa.Syntax.DSub.lift",
-      "Feijoa.Syntax.DSub.single",
-      "Feijoa.Syntax.DSub.swap01",
-      "Feijoa.Syntax.DSub.wk1",
-      "Feijoa.Syntax.Dim.down0",
-      "Feijoa.Syntax.Dim.isVar0",
-      "Feijoa.Syntax.TRen.lift",
-      "Feijoa.Syntax.TSub.lift",
-      "Feijoa.Syntax.TSub.pair2",
-      "Feijoa.Syntax.TSub.replace0",
-      "Feijoa.Syntax.TSub.single",
-      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f",
-      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary",
-      "_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual"
+      ("Feijoa.Kernel.branchOk", ["Decidable.decide"]),
+      ("Feijoa.Syntax.DSub.lift", ["Fin.cases"]),
+      ("Feijoa.Syntax.DSub.single", ["Fin.cases"]),
+      ("Feijoa.Syntax.DSub.swap01", ["Fin.cases"]),
+      ("Feijoa.Syntax.DSub.wk1", ["Fin.cases"]),
+      ("Feijoa.Syntax.Dim.down0", ["Fin.cases"]),
+      ("Feijoa.Syntax.Dim.isVar0", ["Fin.cases"]),
+      ("Feijoa.Syntax.TRen.lift", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.lift", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.pair2", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.replace0", ["Fin.cases"]),
+      ("Feijoa.Syntax.TSub.single", ["Fin.cases"]),
+      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.dimDownAt._f", ["Fin.cases"]),
+      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.cofDownAt._unary", ["WellFounded.Nat.fix"]),
+      ("_private.Feijoa.Kernel.Eval.Base.0.Feijoa.Kernel.tyDownAt._mutual", ["WellFounded.Nat.fix"])
     ] },
   { label := "ValidateApp"
     roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
     allow := [
-      "Feijoa.Frontend.V2.lvlsMatch",
-      "Feijoa.Frontend.V2.recLvlsMatch"
+      ("Feijoa.Frontend.V2.lvlsMatch", ["Decidable.decide"]),
+      ("Feijoa.Frontend.V2.recLvlsMatch", ["Decidable.decide"])
     ] }
 ]
 
@@ -302,8 +307,9 @@ private structure AuditConfig where
   strictRoots : Array Name := #[]
   kernelRoots : Array Name := #[]
   ratchetRoots : Array Name := #[]
-  /-- Kept as written: compared with `Name.toString`, so private names (`….0.…`) match. -/
-  ratchetAllow : Array String := #[]
+  /-- `NAME=CONST[,CONST...]`, kept as written: compared with `Name.toString`, so private names
+      (`….0.…`) match. -/
+  ratchetAllow : Array (String × List String) := #[]
   /-- Replaces `strictIrAllow` (custom configurations only): `NAME=COUNT`, the name kept as written. -/
   strictIrAllow : Array (String × Nat) := #[]
   /-- Replaces `kernelWfAllow` (custom configurations only), kept as written. -/
@@ -328,7 +334,13 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
   | "--ratchet-root" :: n :: rest, cfg =>
       parseArgs rest { cfg with ratchetRoots := cfg.ratchetRoots.push (parseModuleName n) }
   | "--ratchet-allow" :: n :: rest, cfg =>
-      parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push n }
+      match n.splitOn "=" with
+      | [nm, cs] =>
+          let consts := cs.splitOn ","
+          if !nm.isEmpty && !cs.isEmpty && consts.all (!·.isEmpty) then
+            parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push (nm, consts) }
+          else .error s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {n}"
+      | _ => .error s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {n}"
   | "--strict-ir-allow" :: n :: rest, cfg =>
       match n.splitOn "=" with
       | [nm, k] =>
@@ -339,7 +351,7 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
   | "--kernel-wf-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
   | arg :: _, _ =>
-      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... --ratchet-allow N ...]"
+      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--no-repr-allowlist] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]]"
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
@@ -415,10 +427,19 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
   let mut ratchetSummary : Array String := #[]
   for rt in ratchets do
     let hits := (costClosure env inScope rt.roots).filter (fun n => !(forbiddenUses env n).isEmpty)
+    for a in (rt.allow.map (·.1)).eraseDups do
+      if (rt.allow.filter (·.1 == a)).length > 1 then
+        errs := errs.push s!"{rt.label} ratchet: {a} is pinned more than once"
+    -- Each hit's forbidden uses must be exactly the pinned ones, so a pinned constant cannot start
+    -- using another forbidden constant unnoticed (issue #120).
     for n in hits do
-      unless rt.allow.contains n.toString do
-        errs := errs.push s!"{rt.label} ratchet: new forbidden use {forbiddenUses env n} in {n}"
-    for a in rt.allow do
+      let uses := (forbiddenUses env n).map toString
+      match rt.allow.lookup n.toString with
+      | none => errs := errs.push s!"{rt.label} ratchet: new forbidden use {forbiddenUses env n} in {n}"
+      | some pinned =>
+          unless uses.all pinned.contains && pinned.all uses.contains do
+            errs := errs.push s!"{rt.label} ratchet: forbidden uses of {n} are {uses}, pinned {pinned}"
+    for (a, _) in rt.allow do
       unless hits.any (·.toString == a) do
         errs := errs.push s!"{rt.label} ratchet: stale allowlist entry {a} (no forbidden use left; remove it)"
     ratchetSummary := ratchetSummary.push s!"{rt.label} {hits.length}"

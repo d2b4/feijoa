@@ -591,7 +591,16 @@ expect_audit_fail "IR call(s) through a closure (ap) in $F.apHitRedArg._redArg" 
 expect_audit_fail "custom ratchet: new forbidden use [Fin.cases] in $F.finCasesHit" "a use missing from a ratchet" \
     --ratchet-root "$F.viaFinCases"
 expect_audit_fail "custom ratchet: stale allowlist entry $F.finCasesHit" "a stale ratchet entry" \
-    --ratchet-root "$F.cleanRoot" --ratchet-allow "$F.finCasesHit"
+    --ratchet-root "$F.cleanRoot" --ratchet-allow "$F.finCasesHit=Fin.cases"
+expect_audit_fail "custom ratchet: forbidden uses of $F.finCasesHit are [Fin.cases], pinned [Decidable.decide]" \
+    "a pinned constant using another forbidden constant (#120)" --ratchet-root "$F.viaFinCases" \
+    --ratchet-allow "$F.finCasesHit=Decidable.decide"
+expect_audit_fail "custom ratchet: forbidden uses of $F.finCasesHit are [Fin.cases], pinned [Fin.cases, Decidable.decide]" \
+    "a pinned constant that dropped a forbidden use (#120)" --ratchet-root "$F.viaFinCases" \
+    --ratchet-allow "$F.finCasesHit=Fin.cases,Decidable.decide"
+expect_audit_fail "custom ratchet: $F.finCasesHit is pinned more than once" "a constant pinned twice" \
+    --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
+    --ratchet-allow "$F.finCasesHit=Fin.cases"
 expect_audit_fail "instBEqOfDecidableEq in $F.beqViaDecideHit (strict cost closure)" "== through decide" \
     --strict-root "$F.beqViaDecideHit"
 expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot=1" "a stale strict IR entry" \
@@ -607,7 +616,10 @@ expect_usage_error() {
     fi
 }
 fix_args=(--module "$F" --prefix "$F" --cost-only)
-expect_usage_error "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --ratchet-allow "$F.finCasesHit"
+expect_usage_error "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
+    --ratchet-allow "$F.finCasesHit=Fin.cases"
+expect_usage_error "--ratchet-allow without the forbidden constants" "${fix_args[@]}" \
+    --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit"
 expect_usage_error "--strict-ir-allow without --strict-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
     --strict-ir-allow "$F.apHit=2"
 expect_usage_error "--strict-ir-allow without a count" "${fix_args[@]}" --strict-root "$F.apHit" \
@@ -620,7 +632,7 @@ expect_usage_error "--cost-only with --replay" "${fix_args[@]}" --strict-root "$
 expect_usage_error "--cost-only with nothing to check" "${fix_args[@]}"
 ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
-    --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit" 2>&1) || {
+    --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" 2>&1) || {
     echo "COST AUDIT SELF-TEST FAILED: the clean configuration was rejected" >&2
     echo "$ok_out" >&2
     exit 1
