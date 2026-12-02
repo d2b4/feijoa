@@ -52,6 +52,9 @@ structure DocSnapshot where
       that builds a snapshot must say which specs belong to its text (issue #105). -/
   impSpecs : List V2ImportSpec
   decls : List DeclEntry
+  /-- Per-document resolved dependency declarations used when `ServerState.useDiskResolution = true`
+      so open files outside the document's roots never leak (#158). -/
+  depDecls : List (ModName × List DeclEntry) := []
   goals : List DisplayGoal
   diagnostics : List LspDiagnostic
   checkedOk : Bool
@@ -74,6 +77,7 @@ structure ModPrefixEntry where
   globals : List GlobalInfo
   checkState : CheckState
   depDecls : List (ModName × List DeclEntry)
+  depSources : List (ModName × String) := []
 
 /-- One verified declaration checkpoint inside a module (backed by `checkDeclPrefix_resume_sound`). -/
 structure DeclCheckpoint where
@@ -145,7 +149,7 @@ private def upsertSnapshot (snaps : List DocSnapshot) (s : DocSnapshot) : List D
   s :: snaps.filter (fun x => x.uri != s.uri)
 
 private def upsertLastGood (goods : List GoodModSnapshot) (g : GoodModSnapshot) : List GoodModSnapshot :=
-  g :: goods.filter (fun x => !modNameEq x.mod g.mod)
+  g :: goods.filter (fun x => x.uri != g.uri)
 
 private def upsertModPrefix (cache : List ModPrefixEntry) (e : ModPrefixEntry) : List ModPrefixEntry :=
   let filtered := cache.filter (fun x => !(x.depKeys == e.depKeys && x.fuel == e.fuel))
@@ -319,7 +323,7 @@ private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
 /-- The import specs of `text` when its `module` line and imports parse, even if the rest of the
     file fails to lex or parse (issues #105, #130). They equal the parsed module's
     `effectiveImportSpecs` whenever the whole file parses. `none` when the header does not parse. -/
-private def headerImportSpecs? (text : String) : Option (List V2ImportSpec) :=
+def headerImportSpecs? (text : String) : Option (List V2ImportSpec) :=
   let (ts, complete) := lexV2ValidPrefix text.toList
   let fuel := ts.length * 4 + 64
   match expectV1Tok .kwModule ts with
@@ -334,8 +338,53 @@ private def headerImportSpecs? (text : String) : Option (List V2ImportSpec) :=
               else some specs
           | .error _ => none
 
+private def rebindDeclUris (dUri : String) (es : List DeclEntry) : List DeclEntry :=
+  es.map fun e => { e with uri := dUri }
+
+private def rebindDepDeclUris (disk : WorkspaceDiskMap) (st : ServerState)
+    (depDecls : List (ModName × List DeclEntry)) : List (ModName × List DeclEntry) :=
+  depDecls.map fun (m, es) =>
+    let dUri := lookupUriForMod disk st m
+    (m, rebindDeclUris dUri es)
+
+/-- Resolve fallback `depDecls` for `impMods` on error paths when `st.useDiskResolution = true`,
+    restricting lookups strictly to `disk` (or `prevSnap?`'s already-isolated `depDecls`) so open
+    documents outside the active document's roots never leak (#158). -/
+private def buildFallbackDepDecls (disk : WorkspaceDiskMap) (st : ServerState)
+    (prevSnap? : Option DocSnapshot) (impMods : List ModName) : List (ModName × List DeclEntry) :=
+  if !st.useDiskResolution then []
+  else
+    impMods.foldl (fun acc m =>
+      if acc.any (fun p => modNameEq p.1 m) then acc
+      else
+        match disk (modNameToPath m) with
+        | some (dUri, dSrc) =>
+            let fromSnap? : Option (List DeclEntry) :=
+              match st.docSnapshots.find? (fun s => s.uri == dUri && s.checkedOk && s.text == dSrc) with
+              | some s => some s.decls
+              | none =>
+                  match st.lastGood.find? (fun g => g.uri == dUri && g.text == dSrc) with
+                  | some g => some g.decls
+                  | none =>
+                      st.modPrefixCache.findSome? fun me =>
+                        if me.depSources.any (fun ps => modNameEq ps.1 m && ps.2 == dSrc) then
+                          (me.depDecls.find? (fun pd => modNameEq pd.1 m)).map Prod.snd
+                        else none
+            let decls : List DeclEntry :=
+              match fromSnap? with
+              | some es => rebindDeclUris dUri es
+              | none =>
+                  match parseV2Chars dSrc.toList with
+                  | .ok dm => buildDeclIndex dUri dSrc dm none
+                  | .error _ => []
+            acc ++ [(m, decls)]
+        | none =>
+            match prevSnap?.bind (fun ps => ps.depDecls.find? (fun p => modNameEq p.1 m)) with
+            | some entry => acc ++ [entry]
+            | none => acc) []
+
 /-- Collect all known workspace `(ModName, List DeclEntry)` tables for cross-module lookup
-    (hover, go-to-definition, completion). -/
+    in pure in-memory unit tests (`useDiskResolution = false`). -/
 private def collectWorkspaceDecls (st : ServerState) : List (ModName × List DeclEntry) :=
   let fromSnaps : List (ModName × List DeclEntry) :=
     st.docSnapshots.filterMap fun snap =>
@@ -372,10 +421,12 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
         match headerImportSpecs? text with
         | some specs => (specs.map (·.mod), specs)
         | none => ((prevSnap?.map (·.impMods)).getD [], [])
+      let fallbackDepDecls := buildFallbackDepDecls disk st prevSnap? fallbackImps
       let snap : DocSnapshot :=
         { uri := uri, version? := version?, text := text,
           modName? := prevModName?, impMods := fallbackImps, impSpecs := fallbackSpecs,
-          decls := fallbackDecls, goals := [], diagnostics := [diag], checkedOk := false }
+          decls := fallbackDecls, depDecls := fallbackDepDecls,
+          goals := [], diagnostics := [diag], checkedOk := false }
       let st1 :=
         { st with
           openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := prevModName? }
@@ -393,11 +444,13 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
       | .error ferr =>
           let diag := lspDiagOfCli (placeForeignDiag parsedMod (diagnosticOfFrontErr ferr))
           let parsedDecls := buildDeclIndex uri text parsedMod none
+          let fallbackDepDecls := buildFallbackDepDecls disk stOpen prevSnap? impMods
           let snap : DocSnapshot :=
             { uri := uri, version? := version?, text := text,
               modName? := some parsedMod.name, impMods := impMods,
               impSpecs := parsedMod.effectiveImportSpecs,
-              decls := parsedDecls, goals := [], diagnostics := [diag], checkedOk := false }
+              decls := parsedDecls, depDecls := fallbackDepDecls,
+              goals := [], diagnostics := [diag], checkedOk := false }
           let st1 :=
             { stOpen with
               docSnapshots := upsertSnapshot stOpen.docSnapshots snap
@@ -423,21 +476,25 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let dUri := lookupUriForMod disk stOpen dm.name
                   let dSrc := (effFiles (modNameToPath dm.name)).getD ""
                   (dm.name, buildDeclIndex dUri dSrc dm (some depReport))
+                let depSources := deps.map fun dm =>
+                  (dm.name, (effFiles (modNameToPath dm.name)).getD "")
                 let entry : ModPrefixEntry :=
                   { depKeys := depKeys, fuel := stOpen.fuel, v1Deps := v1Deps,
                     metaEnv := metaEnvDeps, globals := globalsDeps,
-                    checkState := stDeps, depDecls := depDecls }
+                    checkState := stDeps, depDecls := depDecls, depSources := depSources }
                 let stCached := { stOpen with modPrefixCache := upsertModPrefix stOpen.modPrefixCache entry }
                 .ok (entry, stCached, 0)
           match depsStep with
           | .error ferr =>
               let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfV2FrontErr ferr))
               let parsedDecls := buildDeclIndex uri text rootMod none
+              let fallbackDepDecls := buildFallbackDepDecls disk stOpen prevSnap? impMods
               let snap : DocSnapshot :=
                 { uri := uri, version? := version?, text := text,
                   modName? := some rootMod.name, impMods := impMods,
                   impSpecs := rootMod.effectiveImportSpecs,
-                  decls := parsedDecls, goals := [], diagnostics := [diag], checkedOk := false }
+                  decls := parsedDecls, depDecls := fallbackDepDecls,
+                  goals := [], diagnostics := [diag], checkedOk := false }
               let st1 :=
                 { stOpen with
                   docSnapshots := upsertSnapshot stOpen.docSnapshots snap
@@ -447,13 +504,15 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               -- Step B: Validate import spec names & look up declaration-prefix cache within `rootMod`
               let rootImps := rootMod.imports.map Prod.snd
               let rootImpSpecs := rootMod.effectiveImportSpecs
+              let docDepDecls := rebindDepDeclUris disk stOpen depEntry.depDecls
               match checkImportSpecNames rootMod.name depEntry.globals rootImpSpecs with
               | .error iErr =>
                   let diag := lspDiagOfCli (diagnosticOfV2FrontErr (.elabErr iErr))
                   let snap : DocSnapshot :=
                     { uri := uri, version? := version?, text := text,
                       modName? := some rootMod.name, impMods := rootImps, impSpecs := rootImpSpecs,
-                      decls := buildDeclIndex uri text rootMod none, goals := [], diagnostics := [diag], checkedOk := false }
+                      decls := buildDeclIndex uri text rootMod none, depDecls := docDepDecls,
+                      goals := [], diagnostics := [diag], checkedOk := false }
                   let stDone :=
                     { stAfterDeps with
                       docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
@@ -492,7 +551,8 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let snap : DocSnapshot :=
                     { uri := uri, version? := version?, text := text,
                       modName? := some rootMod.name, impMods := rootImps, impSpecs := rootImpSpecs,
-                      decls := declEntries, goals := [], diagnostics := [], checkedOk := true }
+                      decls := declEntries, depDecls := docDepDecls,
+                      goals := [], diagnostics := [], checkedOk := true }
                   let stats : AnalysisStats :=
                     { reusedDepMods := reusedDepMods
                       reusedDecls := reusedDecls
@@ -532,7 +592,8 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let snap : DocSnapshot :=
                     { uri := uri, version? := version?, text := text,
                       modName? := some rootMod.name, impMods := rootImps, impSpecs := rootImpSpecs,
-                      decls := declEntries, goals := goals, diagnostics := diags, checkedOk := false }
+                      decls := declEntries, depDecls := docDepDecls,
+                      goals := goals, diagnostics := diags, checkedOk := false }
                   let stDone :=
                     { stAfterDeps with
                       docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
@@ -543,7 +604,9 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
 /-- Record a pre-check diagnostic (such as `AMBIGUOUS_MODULE`, `IO_ERROR`, or
     `IMPORT_LIMIT_EXCEEDED` returned by the unified import resolver) for `uri` and publish it. -/
 def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Option Nat)
-    (text : String) (diag : Diagnostic) : ServerState × List JsonVal :=
+    (text : String) (diag : Diagnostic) (disk : WorkspaceDiskMap := emptyDiskMap) :
+    ServerState × List JsonVal :=
+  let prevSnap? := findSnapshot st uri
   let (modName?, impMods, impSpecs, decls, placedDiag) :=
     match parseV2Chars text.toList with
     | .ok m =>
@@ -553,19 +616,21 @@ def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Optio
         let (imps, specs) : List ModName × List V2ImportSpec :=
           match headerImportSpecs? text with
           | some ss => (ss.map (·.mod), ss)
-          | none => ((findSnapshot st uri).map (·.impMods) |>.getD [], [])
-        match findSnapshot st uri with
+          | none => (prevSnap?.map (·.impMods) |>.getD [], [])
+        match prevSnap? with
         -- An index from an older text: its references are not this text's (issue #95).
         | some prev =>
             (prev.modName?, imps, specs,
               prev.decls.map (fun e => { e with refs := [] }), diag)
         | none =>
             (none, imps, specs, [], diag)
+  let fallbackDepDecls := buildFallbackDepDecls disk st prevSnap? impMods
   let lspDiag := lspDiagOfCli placedDiag
   let snap : DocSnapshot :=
     { uri := uri, version? := version?, text := text,
       modName? := modName?, impMods := impMods, impSpecs := impSpecs,
-      decls := decls, goals := [], diagnostics := [lspDiag], checkedOk := false }
+      decls := decls, depDecls := fallbackDepDecls,
+      goals := [], diagnostics := [lspDiag], checkedOk := false }
   let st1 :=
     { st with
       openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? }
@@ -702,7 +767,7 @@ def handleMessage (disk : WorkspaceDiskMap) (st : ServerState) (msg : JsonVal) :
                       match findSnapshot st uri with
                       | none => (st, [rpcResult reqId .null])
                       | some snap =>
-                          let wsDecls := collectWorkspaceDecls st
+                          let wsDecls := if st.useDiskResolution then snap.depDecls else collectWorkspaceDecls st
                           (st, [rpcResult reqId (computeDefinition snap.text snap.decls wsDecls snap.impMods pos snap.impSpecs)])
                   | _, _ => (st, [rpcError reqId errInvalidParams "missing textDocument.uri or position"])
             | "textDocument/hover" =>
@@ -713,7 +778,7 @@ def handleMessage (disk : WorkspaceDiskMap) (st : ServerState) (msg : JsonVal) :
                       match findSnapshot st uri with
                       | none => (st, [rpcResult reqId .null])
                       | some snap =>
-                          let wsDecls := collectWorkspaceDecls st
+                          let wsDecls := if st.useDiskResolution then snap.depDecls else collectWorkspaceDecls st
                           (st, [rpcResult reqId (computeHover snap.text snap.decls wsDecls snap.impMods snap.goals pos snap.impSpecs)])
                   | _, _ => (st, [rpcError reqId errInvalidParams "missing textDocument.uri or position"])
             | "textDocument/completion" =>
@@ -724,7 +789,7 @@ def handleMessage (disk : WorkspaceDiskMap) (st : ServerState) (msg : JsonVal) :
                       match findSnapshot st uri with
                       | none => (st, [rpcResult reqId (.arr [])])
                       | some snap =>
-                          let wsDecls := collectWorkspaceDecls st
+                          let wsDecls := if st.useDiskResolution then snap.depDecls else collectWorkspaceDecls st
                           (st, [rpcResult reqId (computeCompletion snap.text snap.decls wsDecls snap.impMods pos snap.impSpecs)])
                   | _, _ => (st, [rpcError reqId errInvalidParams "missing textDocument.uri or position"])
             | "feijoa/goals" =>

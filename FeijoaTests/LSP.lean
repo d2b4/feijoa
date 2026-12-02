@@ -797,4 +797,135 @@ private def libSrcChanged : String :=
   let okLexBefore := (hovAt st3 5 34).isNone
   okChecked && okLexAfter && okLexBefore
 
+-- 16. Issues #142 & #158: qualified self-module & unimported visibility, per-document root-isolated
+--     `depDecls` (including byte-identical `modPrefixCache` URI rebinding & parse-broken fallback),
+--     ambiguous unqualified import refusal, duplicate same-module import deduplication, and alias conflicts
+#guard
+  -- Part A (#142 Bug 1 & Bug 2): `SelfMod.newDef` when `!checkedOk` + unimported `Secret.secretVal`
+  let selfUri := "file:///ws/SelfMod142.fj"
+  let selfV1 := "module SelfMod\ndef oldDef : Nat := zero\n"
+  let selfV2 :=
+    "module SelfMod\n" ++
+    "def oldDef : Nat := zero\n" ++
+    "def newDef : Nat := zero\n" ++
+    "def useUnqual : Nat := newDef\n" ++
+    "def useQual : Nat := SelfMod.newDef\n" ++
+    "def wip : Nat := ?h\n"
+  let selfV3 := selfV2 ++ "def badSelf : Nat := SelfMod.missing\n"
+  let secretUri := "file:///ws/Secret142.fj"
+  let secretSrc := "module Secret\ndef secretVal : Nat := zero\n"
+  let client142Uri := "file:///ws/Client142.fj"
+  let client142Src := "module Client142\ndef bad : Nat := Secret.secretVal\n"
+  let stA0 := mkInit (initServerState 128)
+  let (stA1, _) := handleMessage emptyDiskMap stA0 (mkDidOpen selfUri 1 selfV1)
+  let (stA2, _) := handleMessage emptyDiskMap stA1 (mkDidChange selfUri 2 selfV2)
+  let (stA3, _) := handleMessage emptyDiskMap stA2 (mkDidOpen secretUri 1 secretSrc)
+  let (stA4, _) := handleMessage emptyDiskMap stA3 (mkDidOpen client142Uri 1 client142Src)
+  let hovVal? (d : WorkspaceDiskMap) (st : ServerState) (u : String) (ln ch : Nat) : Option String :=
+    let (_, out) := handleMessage d st
+      (mkReq 101 "textDocument/hover" (.obj [
+        ("textDocument", .obj [("uri", .str u)]),
+        ("position", .obj [("line", .int ln), ("character", .int ch)])
+      ]))
+    match out with
+    | [r] => r.getField? "result" >>= (·.getField? "contents") >>= (·.getStr? "value")
+    | _ => none
+  let defUri? (d : WorkspaceDiskMap) (st : ServerState) (u : String) (ln ch : Nat) : Option (String × Nat) :=
+    let (_, out) := handleMessage d st
+      (mkReq 102 "textDocument/definition" (.obj [
+        ("textDocument", .obj [("uri", .str u)]),
+        ("position", .obj [("line", .int ln), ("character", .int ch)])
+      ]))
+    match out with
+    | [r] => do
+        let loc ← r.getField? "result"
+        let tu ← loc.getStr? "uri"
+        let ln0 ← loc.getField? "range" >>= (·.getField? "start") >>= (·.getNat? "line")
+        some (tu, ln0)
+    | _ => none
+  let compLabels (d : WorkspaceDiskMap) (st : ServerState) (u : String) (ln ch : Nat) : List String :=
+    let (_, out) := handleMessage d st
+      (mkReq 103 "textDocument/completion" (.obj [
+        ("textDocument", .obj [("uri", .str u)]),
+        ("position", .obj [("line", .int ln), ("character", .int ch)])
+      ]))
+    match out with
+    | [r] => ((r.getArr? "result").getD []).filterMap (·.getStr? "label")
+    | _ => []
+  let okSelfUnqual := (((hovVal? emptyDiskMap stA4 selfUri 3 25).getD "").splitOn "SelfMod.newDef").length > 1
+  let okSelfQualHov := (((hovVal? emptyDiskMap stA4 selfUri 4 31).getD "").splitOn "SelfMod.newDef").length > 1
+  let okSelfQualDef := defUri? emptyDiskMap stA4 selfUri 4 31 == some (selfUri, 2)
+  let okSelfGoalHov := (((hovVal? emptyDiskMap stA4 selfUri 5 18).getD "").splitOn "Goal `?h`").length > 1
+  let (stA5, _) := handleMessage emptyDiskMap stA4 (mkDidChange selfUri 3 selfV3)
+  let okSelfMissing := (hovVal? emptyDiskMap stA5 selfUri 6 31).isNone && (defUri? emptyDiskMap stA5 selfUri 6 31).isNone
+  let okUnimportedSecret :=
+    (hovVal? emptyDiskMap stA5 client142Uri 1 26).isNone &&
+    (defUri? emptyDiskMap stA5 client142Uri 1 26).isNone
+  -- Part B (#158 Part 1): `useDiskResolution = true` isolates `snap.depDecls` across stray open files
+  -- and rebinds `dUri` across worktrees even when `modPrefixCache` hits on byte-identical `Q/Dep.fj`
+  let rootDepUri := "file:///root/Q/Dep.fj"
+  let wt2DepUri := "file:///wt2/Q/Dep.fj"
+  let depNatSrc := "module Q.Dep\ndef val : Nat := zero\n"
+  let strayDepUri := "file:///stray/Q/Dep.fj"
+  let strayDepSrc := "module Q.Dep\ndef val : Bool := true\ndef strayOnly : Nat := zero\n"
+  let diskRoot : WorkspaceDiskMap := fun mp =>
+    if mp == "Q.Dep" then some (rootDepUri, depNatSrc) else none
+  let diskWt2 : WorkspaceDiskMap := fun mp =>
+    if mp == "Q.Dep" then some (wt2DepUri, depNatSrc) else none
+  let stB0 := { mkInit (initServerState 128) with useDiskResolution := true }
+  let (stB1, _) := handleMessage emptyDiskMap stB0 (mkDidOpen strayDepUri 1 strayDepSrc)
+  let clientRootUri := "file:///proj/Client.fj"
+  let clientRootSrc := "module Client\nimport Q.Dep\ndef use : Nat := val\ndef useQ : Nat := Q.Dep.val\n"
+  let (stB2, _) := handleMessage diskRoot stB1 (mkDidOpen clientRootUri 1 clientRootSrc)
+  let okIsoHov := (((hovVal? emptyDiskMap stB2 clientRootUri 2 18).getD "").splitOn "Nat").length > 1
+  let okIsoDef := defUri? emptyDiskMap stB2 clientRootUri 2 18 == some (rootDepUri, 1)
+  let okIsoQualDef := defUri? emptyDiskMap stB2 clientRootUri 3 25 == some (rootDepUri, 1)
+  let labelsRoot := compLabels emptyDiskMap stB2 clientRootUri 2 18
+  let okIsoComp := labelsRoot.contains "val" && !labelsRoot.contains "strayOnly"
+  -- Second worktree with byte-identical `Q/Dep.fj` hits `modPrefixCache` (`reusedDepMods == 1`) yet rebinds `dUri` to `wt2DepUri`!
+  let clientWt2Uri := "file:///wt2/Client.fj"
+  let (stB3, _) := handleMessage diskWt2 stB2 (mkDidOpen clientWt2Uri 1 clientRootSrc)
+  let okWt2Reused := stB3.lastStats.reusedDepMods == 1
+  let okWt2Def := defUri? emptyDiskMap stB3 clientWt2Uri 2 18 == some (wt2DepUri, 1)
+  -- Parse/lex-broken edit of `clientRootUri` still resolves `val` to `rootDepUri` (never `strayDepUri`)
+  let (stB4, _) := handleMessage diskRoot stB3 (mkDidChange clientRootUri 2 (clientRootSrc ++ "def brk : Nat := 2n\n"))
+  let okIsoBroken :=
+    defUri? emptyDiskMap stB4 clientRootUri 2 18 == some (rootDepUri, 1) &&
+    !(compLabels emptyDiskMap stB4 clientRootUri 2 18).contains "strayOnly"
+  -- Part C (#158 Part 2 & alias conflict): ambiguous unqualified `dup` returns `none`, while duplicate
+  -- import of the same module still resolves once, and conflicting alias `X` returns `none`
+  let m1Uri := "file:///root/M1.fj"
+  let m1Src := "module M1\ndef dup : Nat := zero\n"
+  let m2Uri := "file:///root/M2.fj"
+  let m2Src := "module M2\ndef dup : Bool := true\n"
+  let diskAmb : WorkspaceDiskMap := fun mp =>
+    if mp == "M1" then some (m1Uri, m1Src)
+    else if mp == "M2" then some (m2Uri, m2Src)
+    else none
+  let ambUri := "file:///proj/Amb.fj"
+  let ambSrc := "module Amb\nimport M1\nimport M2\ndef bad : Nat := dup\ndef q1 : Nat := M1.dup\ndef q2 : Bool := M2.dup\n"
+  let (stC1, _) := handleMessage diskAmb stB4 (mkDidOpen ambUri 1 ambSrc)
+  let okAmbUnqual :=
+    (hovVal? emptyDiskMap stC1 ambUri 3 18).isNone &&
+    (defUri? emptyDiskMap stC1 ambUri 3 18).isNone
+  let okAmbQual1 := defUri? emptyDiskMap stC1 ambUri 4 20 == some (m1Uri, 1)
+  let okAmbQual2 := defUri? emptyDiskMap stC1 ambUri 5 21 == some (m2Uri, 1)
+  let dupImpUri := "file:///proj/DupImp.fj"
+  let dupImpSrc := "module DupImp\nimport M1\nimport M1 as A\ndef ok : Nat := dup\ndef okA : Nat := A.dup\n"
+  let (stC2, _) := handleMessage diskAmb stC1 (mkDidOpen dupImpUri 1 dupImpSrc)
+  let okSameModUnqual := defUri? emptyDiskMap stC2 dupImpUri 3 17 == some (m1Uri, 1)
+  let okSameModAlias := defUri? emptyDiskMap stC2 dupImpUri 4 19 == some (m1Uri, 1)
+  let okSameModCompOnce := (compLabels emptyDiskMap stC2 dupImpUri 3 17).count "dup" == 1
+  let confAliasUri := "file:///proj/ConfAlias.fj"
+  let confAliasSrc := "module ConfAlias\nimport M1 as X\nimport M2 as X\ndef bad : Nat := X.dup\n"
+  let (stC3, _) := handleMessage diskAmb stC2 (mkDidOpen confAliasUri 1 confAliasSrc)
+  let okConfAlias :=
+    (hovVal? emptyDiskMap stC3 confAliasUri 3 20).isNone &&
+    (defUri? emptyDiskMap stC3 confAliasUri 3 20).isNone
+  okSelfUnqual && okSelfQualHov && okSelfQualDef && okSelfMissing && okSelfGoalHov &&
+    okUnimportedSecret && okIsoHov && okIsoDef && okIsoQualDef && okIsoComp &&
+    okWt2Reused && okWt2Def && okIsoBroken &&
+    okAmbUnqual && okAmbQual1 && okAmbQual2 &&
+    okSameModUnqual && okSameModAlias && okSameModCompOnce && okConfAlias
+
 end Feijoa.LSP.Tests

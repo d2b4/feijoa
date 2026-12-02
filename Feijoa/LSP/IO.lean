@@ -1251,24 +1251,45 @@ def runLspServer (cfg : LspConfig) : IO UInt32 := do
                     match (uriToFilePath uri).parent with
                     | some d => some d
                     | none => initRootDir?
-                  let (seenInit, initialImps) :=
-                    match parseHeaderForLoader false text with
-                    | some (nm, imps) => ([modNameToPath nm], imps)
-                    | none => ([], [])
                   let openOverlay ← buildOpenOverlayIO st goodByReal
-                  match ← loadTransitiveImportsIO false cfg.maxFiles rootsScanned docDir? openOverlay
-                      cfg.maxFiles initialImps seenInit [] with
-                  | .error diag =>
-                      let (st', outMsgs) := recordPreCheckDiagnostic st uri ver? text diag
+                  let resolveFallbackDisk : IO WorkspaceDiskMap := do
+                    let selfMod? := headerModulePath text
+                    let specs := ((headerImportSpecs? text).getD []).take (max cfg.maxFiles 256)
+                    let mut entries : List (ModulePath × (String × String)) := []
+                    for sp in specs do
+                      let key := modNameToPath sp.mod
+                      if selfMod? != some key && !entries.any (fun p => p.1 == key) then
+                        match ← resolveImportIO rootsScanned docDir? openOverlay key with
+                        | .offered path ent | .nonOfferFallback path ent =>
+                            let content? ←
+                              match ent.content? with
+                              | some txt => pure (some txt)
+                              | none => try (some <$> IO.FS.readFile path) catch _ => pure none
+                            if let some content := content? then
+                              entries := (key, (filePathToUri ent.realPath, content)) :: entries
+                        | _ => pure ()
+                    return makeDiskMap entries
+                  match parseHeaderForLoader false text with
+                  | none =>
+                      let fallbackDisk ← resolveFallbackDisk
+                      let (st', outMsgs) := handleMessage fallbackDisk st j
                       st := st'
                       writeLspFrames stdout outMsgs
-                  | .ok loaded =>
-                      let (st', outMsgs) := handleMessage (makeDiskMap loaded) st j
-                      st := st'
-                      if (st'.docSnapshots.find? (fun s => s.uri == uri)).map (·.checkedOk) == some true then
-                        let real ← canonicalPathIO (uriToFilePath uri)
-                        goodByReal := (real, text) :: goodByReal.filter (fun kv => kv.1 != real)
-                      writeLspFrames stdout outMsgs
+                  | some (nm, imps) =>
+                      match ← loadTransitiveImportsIO false cfg.maxFiles rootsScanned docDir? openOverlay
+                          cfg.maxFiles imps [modNameToPath nm] [] with
+                      | .error diag =>
+                          let fallbackDisk ← resolveFallbackDisk
+                          let (st', outMsgs) := recordPreCheckDiagnostic st uri ver? text diag fallbackDisk
+                          st := st'
+                          writeLspFrames stdout outMsgs
+                      | .ok loaded =>
+                          let (st', outMsgs) := handleMessage (makeDiskMap loaded) st j
+                          st := st'
+                          if (st'.docSnapshots.find? (fun s => s.uri == uri)).map (·.checkedOk) == some true then
+                            let real ← canonicalPathIO (uriToFilePath uri)
+                            goodByReal := (real, text) :: goodByReal.filter (fun kv => kv.1 != real)
+                          writeLspFrames stdout outMsgs
               | none =>
                   let (st', outMsgs) := handleMessage emptyDiskMap st j
                   st := st'

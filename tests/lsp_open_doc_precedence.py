@@ -7,11 +7,11 @@ root's file falls back to the root's own text.
 Usage: python3 tests/lsp_open_doc_precedence.py <feijoa binary>; exit 0 when every case holds."""
 import os, pathlib, shutil, sys, tempfile
 sys.path.insert(0, "tools")
-from feijoa_lsp_client import FeijoaLspSession, path_to_uri
+from feijoa_lsp_client import FeijoaLspSession, path_to_uri, uri_to_path
 
 binary = sys.argv[1]
 DEP0 = "module Q.Dep\n\ndef v : Nat := zero\n"
-DEP1 = "module Q.Dep\n\ndef v : Nat := succ zero\n"
+DEP1 = "module Q.Dep\n\ndef v : Nat := succ zero\ndef strayOnly : Bool := true\n"
 BROKEN = "module Q.Dep\n\ndef v : Nat := ) (\n"
 CLIENT = "module Client\n\nimport Q.Dep\n\ntheorem t : Q.Dep.v = zero := <i> zero\n"
 failures = []
@@ -38,7 +38,7 @@ def setup(tmp, root_dir_name, via_symlink):
         dep_uri, dep_path = "file://" + str(link), str(link)
     else:
         dep_uri, dep_path = path_to_uri(dep), str(dep.resolve())
-    return root, stray, client, dep_uri, dep_path
+    return root, dep, stray, client, dep_uri, dep_path
 
 
 def scenario(name, root_dir_name, via_symlink):
@@ -46,7 +46,7 @@ def scenario(name, root_dir_name, via_symlink):
     #     its importer.
     tmp = pathlib.Path(tempfile.mkdtemp())
     try:
-        root, stray, client, dep_uri, dep_path = setup(tmp, root_dir_name, via_symlink)
+        root, dep, stray, client, dep_uri, dep_path = setup(tmp, root_dir_name, via_symlink)
         s = FeijoaLspSession(root_dir=str(root), fallback_dir=str(tmp / "work"), feijoa_bin=binary)
         try:
             if not s.check(str(client))["ok"]:
@@ -59,24 +59,34 @@ def scenario(name, root_dir_name, via_symlink):
             s.close()
     finally:
         shutil.rmtree(tmp)
-    # (2) A stray copy, opened by checking it, neither replaces the root's Q.Dep nor becomes its last
-    #     good text: with the root's buffer broken, importers fall back to the root's own text.
+    # (2) A stray copy, kept open simultaneously, neither replaces the root's Q.Dep nor hijacks
+    #     hover/definition/completion, nor becomes its last good text when the root's buffer breaks.
     tmp = pathlib.Path(tempfile.mkdtemp())
     try:
-        root, stray, client, dep_uri, dep_path = setup(tmp, root_dir_name, via_symlink)
+        root, dep, stray, client, dep_uri, dep_path = setup(tmp, root_dir_name, via_symlink)
         s = FeijoaLspSession(root_dir=str(root), fallback_dir=str(tmp / "work"), feijoa_bin=binary)
         try:
             if not s.check(str(client))["ok"]:
                 failures.append(f"{name}: Client rejected before any edit")
             s._send_doc_and_wait_diags(dep_uri, dep_path, DEP0, speculative=False)
-            s.check(str(stray))
+            s._send_doc_and_wait_diags(path_to_uri(stray), str(stray.resolve()), DEP1, speculative=False)
             r = s.check(str(client), force=True)
             if not r["ok"]:
                 failures.append(f"{name}: an open stray copy replaced the root's Q.Dep: {r['diagnostics']}")
+            dloc = s.definition(str(client), 5, 19)["location"]
+            if not dloc or pathlib.Path(dloc["file"]).resolve() != dep.resolve():
+                failures.append(f"{name}: definition jumped to stray copy instead of root's Q.Dep: {dloc}")
+            comp_labels = [it["label"] for it in s.complete(str(client), 5, 19)["items"]]
+            if "strayOnly" in comp_labels or "v" not in comp_labels:
+                failures.append(f"{name}: completion leaked stray symbols: {comp_labels}")
             s._send_doc_and_wait_diags(dep_uri, dep_path, BROKEN, speculative=False)
-            diags, _, _ = s._send_doc_and_wait_diags(path_to_uri(client), str(client.resolve()), CLIENT + "\n", speculative=False)
+            client_uri = path_to_uri(client)
+            diags, _, _ = s._send_doc_and_wait_diags(client_uri, str(client.resolve()), CLIENT + "\n", speculative=False)
             if has_error(diags):
                 failures.append(f"{name}: a broken root buffer fell back to the stray copy's text: {diags}")
+            raw_def = s._request("textDocument/definition", {"textDocument": {"uri": client_uri}, "position": {"line": 4, "character": 18}})
+            if not isinstance(raw_def, dict) or pathlib.Path(uri_to_path(raw_def.get("uri", ""))).resolve() != dep.resolve():
+                failures.append(f"{name}: broken root buffer definition fell back to stray URI: {raw_def}")
         finally:
             s.close()
     finally:
