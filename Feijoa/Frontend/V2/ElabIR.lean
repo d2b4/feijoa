@@ -670,7 +670,6 @@ inductive ETm where
   | pushoutRec (x : Name) (M : ETm) (a : Name) (fl : ETm) (b : Name) (fr : ETm)
       (c i : Name) (fg sc : ETm)
   | emeta (id : Nat) (dSpine : List EDim) (tSpine : List ETm)
-  deriving Repr
 
 -- Manual 1-level outer-dispatch structural `BEq` for `ETm` (avoids `O(k²)` simultaneous-match blowup).
 mutual
@@ -1648,7 +1647,6 @@ structure GlobalInfo where
   modes : List BinderMode
   body? : Option ETm -- `some` only for transparent `def`
   structMeta? : Option V2StructMeta := none
-  deriving Repr
 
 /-- Convert elaboration `GlobalInfo` list to `V2MetaEnv` for shared `resolveStructField`. -/
 def globalsToMetaEnv (globals : List GlobalInfo) : V2MetaEnv :=
@@ -1661,7 +1659,6 @@ structure LocalEntry where
   name : Name
   ty : ETm
   val? : Option ETm := none
-  deriving Repr
 
 /-- Scoped cubical metavariable created in context `(d, Φ, n)` with optional expected type. -/
 structure MetaEntry where
@@ -1671,7 +1668,6 @@ structure MetaEntry where
   n : Nat
   ty? : Option ETm := none
   sol : Option ETm := none
-  deriving Repr
 
 /-- Postponed unification constraint retaining its exact `(d, Φ, lctx)` context. -/
 structure PostponedConstraint where
@@ -1680,7 +1676,6 @@ structure PostponedConstraint where
   lctx : List LocalEntry
   lhs : ETm
   rhs : ETm
-  deriving Repr
 
 /-- Recorded open goal / named hole for `refine` and `feijoa check --goals` inspection. -/
 structure OpenGoal where
@@ -1693,7 +1688,6 @@ structure OpenGoal where
   Φ : List ECof
   lctx : List LocalEntry
   target : ETm
-  deriving Repr
 
 /-- Mutable-threaded elaboration state for one declaration. -/
 structure ElabState where
@@ -1708,7 +1702,6 @@ structure ElabState where
   sawScopeEscape : Bool := false
   allowHoles : Bool := false
   recordedGoals : List OpenGoal := []
-  deriving Repr
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
   st.metas.find? (·.id == id)

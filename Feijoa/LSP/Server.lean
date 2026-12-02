@@ -81,7 +81,7 @@ structure ModPrefixEntry where
 
 /-- One verified declaration checkpoint inside a module (backed by `checkDeclPrefix_resume_sound`). -/
 structure DeclCheckpoint where
-  declKey : String
+  v2Decl : V2Decl
   sDecl : SDecl
   globalsAfter : List GlobalInfo
   metaEnvAfter : V2MetaEnv
@@ -137,10 +137,6 @@ def initServerState (fuel : Nat := 1024) : ServerState :=
   { fuel := fuel }
 
 /-! ## 2. Pure Map & Incremental Prefix Helpers -/
-
-/-- Canonical span-insensitive AST key for a `V2Decl` (enables prefix reuse across blank-line edits). -/
-def v2DeclKey (d : V2Decl) : String :=
-  toString (repr { d with span := ⟨0, 0⟩ })
 
 private def upsertOpenDoc (docs : List OpenDoc) (d : OpenDoc) : List OpenDoc :=
   d :: docs.filter (fun x => x.uri != d.uri)
@@ -237,7 +233,7 @@ private def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
 /-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/
 private def matchDeclPrefix : List DeclCheckpoint → List V2Decl → List DeclCheckpoint
   | ck :: cks, d :: ds =>
-      if ck.declKey == v2DeclKey d then ck :: matchDeclPrefix cks ds
+      if V2Decl.beqNoSpan ck.v2Decl d then ck :: matchDeclPrefix cks ds
       else []
   | _, _ => []
 
@@ -272,7 +268,7 @@ private def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : Li
               | .ok st1 =>
                   let globals1 := gi :: globals
                   let ck : DeclCheckpoint :=
-                    { declKey := v2DeclKey d
+                    { v2Decl := d
                       sDecl := sd
                       globalsAfter := globals1
                       metaEnvAfter := metaEnv1
@@ -519,7 +515,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                     e.depKeys == depKeys &&
                     e.fuel == stAfterDeps.fuel &&
                     decide (e.impMods = rootImps) &&
-                    decide (e.impSpecs = rootImpSpecs)) with
+                    V2ImportSpecs.beqNoSpan e.impSpecs rootImpSpecs) with
                 | some hit => matchDeclPrefix hit.checkpoints rootMod.decls
                 | none => []
               let reusedDecls := prevCks.length

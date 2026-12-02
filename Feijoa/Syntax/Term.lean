@@ -113,7 +113,7 @@ mutual
     | id (A : Ty d n) (a0 a1 : Tm d n) : Ty d n
     | quot (A : Ty d n) (R : Ty d (n + 2)) : Ty d n
     | pushout (A B C : Ty d n) (f g : Tm d n) : Ty d n
-    deriving DecidableEq, Repr
+    deriving DecidableEq
 
   /-- Well-scoped `F1`–`F6` terms with `d` dimension variables and `n` local term variables. -/
   inductive Tm : Nat → Nat → Type where
@@ -154,7 +154,7 @@ mutual
     | cQuot (a : Tm d n) (r : Tm d (n + 2)) : Tm d n
     | pushoutRec (M : Ty d (n + 1)) (fl fr : Tm d (n + 1)) (fg : Tm (d + 1) (n + 1)) (x : Tm d n) : Tm d n
     | cPushout (a b c f g : Tm d n) : Tm d n
-    deriving DecidableEq, Repr
+    deriving DecidableEq
 end
 
 /-! ## Backwards-Compatible `@[match_pattern]` Constructor Aliases -/
@@ -257,21 +257,21 @@ inductive DeclKind where
   | defDecl (body : Tm 0 0)
   | opaqueDecl (body : Tm 0 0)
   | axiomDecl
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- A closed global declaration checked in empty `(Ψ = 0, Γ = 0)` with `levelParams` universe parameters. -/
 structure Decl where
   ty : Ty 0 0
   kind : DeclKind
   levelParams : Nat := 0
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 /-- Chronological array of global declarations.
     Appending `snoc S decl` assigns index `S.len` without shifting earlier `DeclId`s,
     giving `O(1)` `Sig.len`, `O(1)` `Sig.lookup`, and amortized `O(1)` `Sig.snoc`. -/
 structure Sig where
   decls : Array Decl
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 namespace Sig
 
@@ -358,6 +358,6 @@ end Sig
 inductive Ctx (d : Nat) : Nat → Type where
   | nil : Ctx d 0
   | snoc {n : Nat} (Γ : Ctx d n) (A : Ty d n) : Ctx d (n + 1)
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 end Feijoa.Syntax

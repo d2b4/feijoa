@@ -359,7 +359,7 @@ with tempfile.TemporaryDirectory() as tmp:
         env_p = dict(**__import__("os").environ)
         prev_lp = env_p.get("LEAN_PATH", "")
         env_p["LEAN_PATH"] = f"{probe_dir}:{prev_lp}" if prev_lp else str(probe_dir)
-        cmd = [str(audit_bin), "--module", mod_name, "--prefix", mod_name, "--no-repr-allowlist"] + (extra_args or [])
+        cmd = [str(audit_bin), "--module", mod_name, "--prefix", mod_name] + (extra_args or [])
         return subprocess.run(cmd, cwd=repo_root, env=env_p, capture_output=True, text=True)
 
     # Positive compiled probe (including private def, recursive def, inductive ctorIdx) + kernel replay
@@ -374,14 +374,16 @@ with tempfile.TemporaryDirectory() as tmp:
         "feijoa-audit positive compiled probe + replay",
     )
 
-    # Negative compiled probe: every escape hatch (incl. private partial, _-prefixed partial, _impl spoof)
-    # hidden behind raw strings so source-text tricks could never blind the compiled-env audit.
+    # Negative compiled probe: every escape hatch (incl. private partial, _-prefixed partial,
+    # nested-inductive deriving Repr (#137), _impl spoof) hidden behind raw strings so source-text
+    # tricks could never blind the compiled-env audit.
     r_bad_env = compile_and_audit(
         "ProbeBad",
         'def s : String := r"\\"\n'
         "partial def pubLoop (n : Nat) : Nat := pubLoop n\n"
         "private partial def privLoop (n : Nat) : Nat := privLoop n\n"
         "partial def _underLoop (n : Nat) : Nat := _underLoop n\n"
+        "inductive BadNest | node (xs : List BadNest) deriving Repr\n"
         "unsafe def badUnsafe : Nat := 0\n"
         "opaque badOpaque : Nat := 0\n"
         "axiom badAx : 1 = 2\n"
@@ -401,6 +403,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "partial pubLoop",
         "partial _private.ProbeBad.0.privLoop",
         "partial _underLoop",
+        "partial instReprBadNest.repr",
         "unsafe badUnsafe",
         "opaque badOpaque",
         "axiom badAx",
@@ -525,8 +528,7 @@ with tempfile.TemporaryDirectory() as tmp:
         dst_cf.write_text("")
         cost_mods.append(".".join(rel_cf.with_suffix("").parts))
     def fmt_audit_ok(mods):
-        return (f"    OK: Audited 100 compiled constants in {', '.join(mods)} "
-                "(0 allowlisted derived Repr helpers, 0 violations)\n")
+        return f"    OK: Audited 100 compiled constants in {', '.join(mods)} (0 violations)\n"
     full_mods = ["Feijoa", "Feijoa.Audit", "Main"] + cost_mods
     expect_ok(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "Gate 5 lakefile audit-coverage baseline")
     expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok([m for m in full_mods if m != "Feijoa.Audit"])),
@@ -738,10 +740,8 @@ expect_usage_error "error: --strict-ir-allow takes NAME=COUNT with COUNT a posit
 expect_usage_error "error: --kernel-wf-allow needs at least one --kernel-root" \
     "--kernel-wf-allow without --kernel-root" "${fix_args[@]}" --strict-root "$F.cleanRoot" \
     --kernel-wf-allow "$F.wfHit"
-expect_usage_error "error: --cost-only skips the hygiene audit and cannot be combined with --replay or --no-repr-allowlist" \
+expect_usage_error "error: --cost-only skips the hygiene audit and cannot be combined with --replay" \
     "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay
-expect_usage_error "error: --cost-only skips the hygiene audit and cannot be combined with --replay or --no-repr-allowlist" \
-    "--cost-only with --no-repr-allowlist" "${fix_args[@]}" --strict-root "$F.cleanRoot" --no-repr-allowlist
 expect_usage_error "error: --cost-only with --module/--prefix needs --strict-root, --kernel-root or --ratchet-root" \
     "--cost-only with nothing to check" "${fix_args[@]}"
 ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \

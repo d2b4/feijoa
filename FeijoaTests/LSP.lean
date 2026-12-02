@@ -1012,4 +1012,57 @@ private def libSrcChanged : String :=
     trustedModulePaths validHex64 res == ["Base", "Good"]
   okNumWf && okJsonRt && okArtRt && okTrust
 
+/-! ## 13. Span-Insensitive `V2ImportSpecs.beqNoSpan` & `V2Decl.beqNoSpan` Prefix Reuse (Issue #137) -/
+
+private def clientShiftAboveImport : String :=
+  "module LspClient\n\n" ++
+  "-- extra comment above import shifting V2ImportSpec.span!\n\n" ++
+  "import LspLib\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib zero = succ (succ zero) := by {\n\n  -- extra blank line inside tactic block\n  rfl\n}\n"
+
+private def clientChangedImportFilter : String :=
+  "module LspClient\n" ++
+  "import LspLib hiding (myAx)\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := LspLib.myAx\n" ++
+  "theorem thm3 : useLib zero = succ (succ zero) := by { rfl }\n"
+
+private def clientChangedTactic : String :=
+  "module LspClient\n" ++
+  "import LspLib\n\n" ++
+  "def useLib (n : Nat) : Nat := addTwo n\n" ++
+  "theorem thm1 : addTwo zero = succ (succ zero) := <i> succ (succ zero)\n" ++
+  "theorem thm2 : Path Nat zero zero := myAx\n" ++
+  "theorem thm3 : useLib zero = succ (succ zero) := by { exact (<i> succ (succ zero)) }\n"
+
+#guard
+  let st0 := mkInit (initServerState 128)
+  let (st1, _) := handleMessage emptyDiskMap st0 (mkDidOpen libUri 1 libSrcV1)
+  let (st2, outOpen) := handleMessage emptyDiskMap st1 (mkDidOpen clientUri 1 clientSrcV1)
+  -- Positive: shifting lines above `import LspLib` (changing `V2ImportSpec.span`) AND inside `by { ... }`
+  -- still reuses ALL 4 declarations (`checkedDecls == 0`) via `V2ImportSpecs.beqNoSpan` + `V2Decl.beqNoSpan`!
+  let (st3, outShiftImp) := handleMessage emptyDiskMap st2 (mkDidChange clientUri 2 clientShiftAboveImport)
+  let shiftImpOk :=
+    diagCount outOpen == some 0 &&
+    diagCount outShiftImp == some 0 &&
+    st3.lastStats == { reusedDepMods := 1, reusedDecls := 4, checkedDecls := 0, totalDecls := 4 }
+  -- Negative control 1: changing `import LspLib` to `import LspLib hiding (myAx)` invalidates
+  -- `declPrefixCache` completely (`reusedDecls == 0`, re-checks all 4 declarations)!
+  let (st4, outFilter) := handleMessage emptyDiskMap st3 (mkDidChange clientUri 3 clientChangedImportFilter)
+  let filterInvalidatedOk :=
+    diagCount outFilter == some 0 &&
+    st4.lastStats == { reusedDepMods := 1, reusedDecls := 0, checkedDecls := 4, totalDecls := 4 }
+  -- Negative control 2: restoring `clientSrcV1` then changing the tactic inside `by { ... }` on `thm3`
+  -- reuses the 3 leading declarations and re-checks `thm3` (`reusedDecls == 3`, `checkedDecls == 1`)!
+  let (st5, _) := handleMessage emptyDiskMap st4 (mkDidChange clientUri 4 clientSrcV1)
+  let (st6, outTac) := handleMessage emptyDiskMap st5 (mkDidChange clientUri 5 clientChangedTactic)
+  let tacInvalidatedOk :=
+    diagCount outTac == some 0 &&
+    st6.lastStats == { reusedDepMods := 1, reusedDecls := 3, checkedDecls := 1, totalDecls := 4 }
+  shiftImpOk && filterInvalidatedOk && tacInvalidatedOk
+
 end Feijoa.LSP.Tests
