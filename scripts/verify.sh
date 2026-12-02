@@ -842,6 +842,8 @@ print(f"    OK: Audited {len(md_files)} Markdown files (0 dead links, 0 broken a
 PY
 PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile tools/*.py scripts/verify_lib.py
 echo "    OK: Python scripts syntax-checked (tools/*.py, scripts/verify_lib.py)"
+bash -n scripts/*.sh tests/*.sh
+echo "    OK: Shell scripts syntax-checked (scripts/*.sh, tests/*.sh)"
 # The library gate (scripts/verify_lib.py via scripts/verify-lib.sh) checks lib/ separately; its
 # self-test runs here so the gate keeps failing for the right reasons as the front end changes (M12.1).
 bash scripts/verify-lib.sh --self-test
