@@ -2594,4 +2594,46 @@ for m, label in zip(msgs[2:5], ("01", "1.", "1e+")):
 assert msgs[5].get("id") == 6 and msgs[5].get("result") is None, f"shutdown failed: {msgs[5]}"
 PY
 
+echo "  -> [#132] Errors from checking an imported module land on its import line (or line 1 when indirect) and name the module"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import pathlib, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue132"
+w.mkdir(parents=True)
+(w / "Good.fj").write_text("module Good\ndef ok : Nat := zero\n")
+(w / "Broken.fj").write_text("module Broken\ndef bad : Nat := true\n")
+(w / "BrokenElab.fj").write_text("module BrokenElab\ndef bad : Nat := unknownIdent\n")
+(w / "Mid.fj").write_text("module Mid\nimport Broken\ndef m : Nat := zero\n")
+(w / "C3.fj").write_text("module C3\nimport Good\nimport Broken\ndef z : Nat := zero\n")
+(w / "CElab.fj").write_text("module CElab\nimport Good\nimport BrokenElab\ndef z : Nat := zero\n")
+(w / "CIndirect.fj").write_text("module CIndirect\nimport Good\nimport Mid\ndef z : Nat := zero\n")
+(w / "CMissing.fj").write_text("module CMissing\nimport Good\nimport Missing\ndef z : Nat := zero\n")
+
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
+try:
+    r_c3 = s.check(str(w / "C3.fj"))
+    assert not r_c3["ok"] and len(r_c3["diagnostics"]) == 1, r_c3
+    d_c3 = r_c3["diagnostics"][0]
+    assert d_c3["line"] == 3 and d_c3["code"] == "TYPE_MISMATCH" and "in module Broken at 2:1:" in d_c3["message"], d_c3
+
+    r_el = s.check(str(w / "CElab.fj"))
+    assert not r_el["ok"] and len(r_el["diagnostics"]) == 1, r_el
+    d_el = r_el["diagnostics"][0]
+    assert d_el["line"] == 3 and d_el["code"] == "UNKNOWN_NAME" and "in module BrokenElab at 2:1:" in d_el["message"], d_el
+
+    r_ind = s.check(str(w / "CIndirect.fj"))
+    assert not r_ind["ok"] and len(r_ind["diagnostics"]) == 1, r_ind
+    d_ind = r_ind["diagnostics"][0]
+    assert d_ind["line"] == 1 and d_ind["code"] == "TYPE_MISMATCH" and "in module Broken at 2:1:" in d_ind["message"], d_ind
+
+    r_miss = s.check(str(w / "CMissing.fj"))
+    assert not r_miss["ok"] and len(r_miss["diagnostics"]) == 1, r_miss
+    d_miss = r_miss["diagnostics"][0]
+    assert d_miss["line"] == 3 and d_miss["code"] == "MISSING_MODULE" and "Missing" in d_miss["message"], d_miss
+finally:
+    s.close()
+PY
+
 echo "  -> Boundary and parity tests PASSED."
