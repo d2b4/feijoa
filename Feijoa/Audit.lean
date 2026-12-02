@@ -1830,4 +1830,49 @@ example :
 #print axioms Feijoa.Frontend.V2.allowsImportName_all_qualified
 #print axioms Feijoa.Frontend.V2.buildModAliasesChecked_consistent
 
+/-! ## RFC 8259 JSON Round-Trip & `.fjc` Cache / Trust-Boundary Specifications (Issue #139) -/
+
+example :
+    ∀ (v : Feijoa.CLI.JsonVal) (maxItems : Nat),
+      v.wf = true → v.minFuel ≤ maxItems →
+      Feijoa.CLI.parseJson v.render maxItems = .ok v :=
+  @Feijoa.CLI.parseJson_render
+
+example :
+    ∀ (a : Feijoa.CLI.CacheArtifact),
+      Feijoa.CLI.CacheArtifact.fromJson? a.toJson = some a :=
+  @Feijoa.CLI.CacheArtifact.fromJson?_toJson
+
+example :
+    ∀ (a : Feijoa.CLI.CacheArtifact),
+      Feijoa.CLI.CacheArtifact.parse? a.render = some a :=
+  @Feijoa.CLI.CacheArtifact.parse?_render
+
+example :
+    ∀ (mode : String) (fuel : Nat) (checkerId : String)
+      (files : Feijoa.CLI.ModulePath → Option String)
+      (report : Feijoa.Frontend.V2.CheckV2Report)
+      {art : Feijoa.CLI.CacheArtifact},
+      art ∈ Feijoa.CLI.buildCacheArtifacts mode fuel checkerId files report →
+      ∃ k ∈ Feijoa.CLI.computeGraphKeys mode fuel checkerId files report.v2Modules,
+        k.modPath = art.moduleName ∧
+        Feijoa.CLI.artifactMismatch mode fuel checkerId k art = none :=
+  @Feijoa.CLI.artifactMismatch_buildCacheArtifacts
+
+example :
+    ∀ {checkerId : String} {res : Feijoa.CLI.CacheResolution}
+      {mp : Feijoa.CLI.ModulePath},
+      mp ∈ Feijoa.CLI.trustedModulePaths checkerId res →
+      Feijoa.CLI.isCacheKey checkerId = true ∧
+      mp ∈ res.hitMods ∧
+      ∃ k ∈ res.keys, k.modPath = mp ∧
+        ∀ imp ∈ k.importKeys, imp.1 ∈ Feijoa.CLI.trustedModulePaths checkerId res :=
+  @Feijoa.CLI.trustedModulePaths_spec
+
+#print axioms Feijoa.CLI.parseJson_render
+#print axioms Feijoa.CLI.CacheArtifact.fromJson?_toJson
+#print axioms Feijoa.CLI.CacheArtifact.parse?_render
+#print axioms Feijoa.CLI.artifactMismatch_buildCacheArtifacts
+#print axioms Feijoa.CLI.trustedModulePaths_spec
+
 end Feijoa.Audit

@@ -62,6 +62,12 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.LSP.tokenAtPosition_from_lex",
     "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
     "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
+    # CLI JSON & .fjc cache String/UTF-8 codec & trust-boundary theorems (Issue #139)
+    "Feijoa.CLI.parseJson_render",
+    "Feijoa.CLI.CacheArtifact.fromJson?_toJson",
+    "Feijoa.CLI.CacheArtifact.parse?_render",
+    "Feijoa.CLI.artifactMismatch_buildCacheArtifacts",
+    "Feijoa.CLI.trustedModulePaths_spec",
 }
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
@@ -250,6 +256,12 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique",
     "Feijoa.Frontend.V2.allowsImportName_all_qualified",
     "Feijoa.Frontend.V2.buildModAliasesChecked_consistent",
+    # CLI JSON round-trip & .fjc cache/trust-boundary specifications (Issue #139)
+    "Feijoa.CLI.parseJson_render",
+    "Feijoa.CLI.CacheArtifact.fromJson?_toJson",
+    "Feijoa.CLI.CacheArtifact.parse?_render",
+    "Feijoa.CLI.artifactMismatch_buildCacheArtifacts",
+    "Feijoa.CLI.trustedModulePaths_spec",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
@@ -287,7 +299,7 @@ if not entries:
 # Parse Feijoa/Audit.lean directly to verify 1-to-1 explicit `example : ... :=` signature pins.
 audit_src = pathlib.Path("Feijoa/Audit.lean").read_text()
 # Each `example : ... :=` block ends with a standalone `@?Feijoa.<path>` proof term line.
-pinned_set = set(re.findall(r':=\s*\n\s*@?(Feijoa\.[A-Za-z0-9_.]+)\b', audit_src))
+pinned_set = set(re.findall(r':=\s*\n\s*@?(Feijoa\.[A-Za-z0-9_.?\'!]+)(?![A-Za-z0-9_.?\'!])', audit_src))
 printed_names = [name for name, _ in entries]
 printed_set = set(printed_names)
 
