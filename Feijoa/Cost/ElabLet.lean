@@ -1,15 +1,23 @@
-import Feijoa.Frontend.V2.ElabIR
+import Feijoa.Frontend.V2.Elab
 
 /-!
-# Zonking leaves no solved metavariable (`Feijoa.Cost.ElabLet`, issue #100)
+# Zonking, and the tail of `.letIn` (`Feijoa.Cost.ElabLet`, issue #100)
 
-Proved about the production `zonk` and `ETm.occursMeta` of `Feijoa.Frontend.V2.ElabIR`:
+Proved about the production `zonk`, `ETm.occursMeta`, `ETm.tsubst1` and `finishLetIn` of
+`Feijoa.Frontend.V2`:
 - `zonk_ok_zonked`: when `zonk fuel st t` returns `.ok z`, no term metavariable that `st` has
   solved occurs in `z`. This is the invariant `.letIn` relies on when it zonks before substituting
   (issue #97): only unsolved metavariables are left to receive the value.
+- `finishLetIn_body_zonked`: `.letIn`'s tail either keeps the binding as a β-redex over its
+  unzonked inputs, or returns a term with no solved term metavariable, when `zonk` succeeds on the
+  body, the value and, for an annotated `let`, its type.
+- `finishLetIn_retTy_zonked`: with no expected type, the returned type has no solved term
+  metavariable, when `zonk` succeeds on the body's type and the value.
 
-It covers term metavariables only. `zonk` also expands solved level metavariables, which this
-statement does not inspect. On `.outOfFuel` it says nothing.
+The last two rest on `tsubst1` introducing no metavariable the value and the term lack, and on
+`tshift`/`dshift` preserving `occursMeta`. All of it covers term metavariables only: `zonk` also
+expands solved level metavariables, which these statements do not inspect. On `.outOfFuel` they say
+nothing, and `.letIn` then keeps the unzonked term.
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.
@@ -506,5 +514,1038 @@ theorem zonk_ok_zonked :
   | fuel + 1, st, t, z, h => by
       simp only [zonk] at h
       exact zonkStep_noSolved (fun x v hx => zonk_ok_zonked fuel st x v hx) t z h
+
+mutual
+private theorem occursMeta_tshift (id : Nat) :
+    ∀ (t : ETm) (c k : Nat), (t.tshift c k).occursMeta id = t.occursMeta id
+  | .leaf _, _, _ => by simp only [ETm.tshift, ETm.occursMeta]
+  | .unOp _ a, _, _ => by
+      have h_a := occursMeta_tshift id a
+      simp only [ETm.tshift, ETm.occursMeta, h_a]
+  | .binOp _ a b, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_b]
+  | .lvar _, _, _ => by simp only [ETm.tshift, ETm.occursMeta]
+  | .loop _, _, _ => by simp only [ETm.tshift, ETm.occursMeta]
+  | .merid a _, _, _ => by
+      have h_a := occursMeta_tshift id a
+      simp only [ETm.tshift, ETm.occursMeta, h_a]
+  | .squash x y _, _, _ => by
+      have h_x := occursMeta_tshift id x
+      have h_y := occursMeta_tshift id y
+      simp only [ETm.tshift, ETm.occursMeta, h_x, h_y]
+  | .pi _ _ A B, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_B := occursMeta_tshift id B
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_B]
+  | .sigma _ A B, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_B := occursMeta_tshift id B
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_B]
+  | .pathP _ A a0 a1, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_a0 := occursMeta_tshift id a0
+      have h_a1 := occursMeta_tshift id a1
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_a0, h_a1]
+  | .cPi _ a b, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_b]
+  | .cSigma _ a b, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_b]
+  | .cPathP _ a a0 a1, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_a0 := occursMeta_tshift id a0
+      have h_a1 := occursMeta_tshift id a1
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_a0, h_a1]
+  | .id A a0 a1, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_a0 := occursMeta_tshift id a0
+      have h_a1 := occursMeta_tshift id a1
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_a0, h_a1]
+  | .cId a a0 a1, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_a0 := occursMeta_tshift id a0
+      have h_a1 := occursMeta_tshift id a1
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_a0, h_a1]
+  | .idIn _ p, _, _ => by
+      have h_p := occursMeta_tshift id p
+      simp only [ETm.tshift, ETm.occursMeta, h_p]
+  | .quot A _ _ R, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_R := occursMeta_tshift id R
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_R]
+  | .cQuot a _ _ r, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_r := occursMeta_tshift id r
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_r]
+  | .quotEq a0 a1 rel _, _, _ => by
+      have h_a0 := occursMeta_tshift id a0
+      have h_a1 := occursMeta_tshift id a1
+      have h_rel := occursMeta_tshift id rel
+      simp only [ETm.tshift, ETm.occursMeta, h_a0, h_a1, h_rel]
+  | .quotTrunc x y p q _ _, _, _ => by
+      have h_x := occursMeta_tshift id x
+      have h_y := occursMeta_tshift id y
+      have h_p := occursMeta_tshift id p
+      have h_q := occursMeta_tshift id q
+      simp only [ETm.tshift, ETm.occursMeta, h_x, h_y, h_p, h_q]
+  | .pushout A B C f g, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_B := occursMeta_tshift id B
+      have h_C := occursMeta_tshift id C
+      have h_f := occursMeta_tshift id f
+      have h_g := occursMeta_tshift id g
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_B, h_C, h_f, h_g]
+  | .cPushout a b cp f g, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_b := occursMeta_tshift id b
+      have h_cp := occursMeta_tshift id cp
+      have h_f := occursMeta_tshift id f
+      have h_g := occursMeta_tshift id g
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_b, h_cp, h_f, h_g]
+  | .glueP f g cp _, _, _ => by
+      have h_f := occursMeta_tshift id f
+      have h_g := occursMeta_tshift id g
+      have h_cp := occursMeta_tshift id cp
+      simp only [ETm.tshift, ETm.occursMeta, h_f, h_g, h_cp]
+  | .lam _ A b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_b]
+  | .plam _ b, _, _ => by
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_b]
+  | .papp p _, _, _ => by
+      have h_p := occursMeta_tshift id p
+      simp only [ETm.tshift, ETm.occursMeta, h_p]
+  | .split _ a _ b, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_b]
+  | .glue _ T e B, _, _ => by
+      have h_T := occursMeta_tshift id T
+      have h_e := occursMeta_tshift id e
+      have h_B := occursMeta_tshift id B
+      simp only [ETm.tshift, ETm.occursMeta, h_T, h_e, h_B]
+  | .cGlue _ a e b, _, _ => by
+      have h_a := occursMeta_tshift id a
+      have h_e := occursMeta_tshift id e
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_a, h_e, h_b]
+  | .glueTm _ T e u B a, _, _ => by
+      have h_T := occursMeta_tshift id T
+      have h_e := occursMeta_tshift id e
+      have h_u := occursMeta_tshift id u
+      have h_B := occursMeta_tshift id B
+      have h_a := occursMeta_tshift id a
+      simp only [ETm.tshift, ETm.occursMeta, h_T, h_e, h_u, h_B, h_a]
+  | .unglue _ e B g, _, _ => by
+      have h_e := occursMeta_tshift id e
+      have h_B := occursMeta_tshift id B
+      have h_g := occursMeta_tshift id g
+      simp only [ETm.tshift, ETm.occursMeta, h_e, h_B, h_g]
+  | .com _ A _ _ _ _ u b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_u := occursMeta_tshift id u
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_u, h_b]
+  | .fhcom A _ _ _ _ u b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_u := occursMeta_tshift id u
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_u, h_b]
+  | .coe _ A _ _ b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_b]
+  | .coeSusp _ A _ _ b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_b]
+  | .coeTrunc _ A _ _ b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_b]
+  | .coeId _ A a0 a1 _ _ b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_a0 := occursMeta_tshift id a0
+      have h_a1 := occursMeta_tshift id a1
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_a0, h_a1, h_b]
+  | .coeQuot _ A _ _ R _ _ b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_R := occursMeta_tshift id R
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_R, h_b]
+  | .coePushout _ A B C f g _ _ b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_B := occursMeta_tshift id B
+      have h_C := occursMeta_tshift id C
+      have h_f := occursMeta_tshift id f
+      have h_g := occursMeta_tshift id g
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_B, h_C, h_f, h_g, h_b]
+  | .hcom A _ _ _ _ u b, _, _ => by
+      have h_A := occursMeta_tshift id A
+      have h_u := occursMeta_tshift id u
+      have h_b := occursMeta_tshift id b
+      simp only [ETm.tshift, ETm.occursMeta, h_A, h_u, h_b]
+  | .emptyRec _ C u, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_u := occursMeta_tshift id u
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_u]
+  | .boolRec _ C u u0 u1, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_u := occursMeta_tshift id u
+      have h_u0 := occursMeta_tshift id u0
+      have h_u1 := occursMeta_tshift id u1
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_u, h_u0, h_u1]
+  | .natRec _ C z _ _ s u, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_z := occursMeta_tshift id z
+      have h_s := occursMeta_tshift id s
+      have h_u := occursMeta_tshift id u
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_z, h_s, h_u]
+  | .sumRec _ C _ u0 _ v u, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_u0 := occursMeta_tshift id u0
+      have h_v := occursMeta_tshift id v
+      have h_u := occursMeta_tshift id u
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_u0, h_v, h_u]
+  | .listRec _ C z _ _ _ col xs, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_z := occursMeta_tshift id z
+      have h_col := occursMeta_tshift id col
+      have h_xs := occursMeta_tshift id xs
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_z, h_col, h_xs]
+  | .s1Rec _ C b _ l sc, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_b := occursMeta_tshift id b
+      have h_l := occursMeta_tshift id l
+      have h_sc := occursMeta_tshift id sc
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_b, h_l, h_sc]
+  | .suspRec _ C nT sT _ _ m sc, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_nT := occursMeta_tshift id nT
+      have h_sT := occursMeta_tshift id sT
+      have h_m := occursMeta_tshift id m
+      have h_sc := occursMeta_tshift id sc
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_nT, h_sT, h_m, h_sc]
+  | .truncRec _ C _ f sq sc, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_f := occursMeta_tshift id f
+      have h_sq := occursMeta_tshift id sq
+      have h_sc := occursMeta_tshift id sc
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_f, h_sq, h_sc]
+  | .idRec _ _ C A a0 d e, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_A := occursMeta_tshift id A
+      have h_a0 := occursMeta_tshift id a0
+      have h_d := occursMeta_tshift id d
+      have h_e := occursMeta_tshift id e
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_A, h_a0, h_d, h_e]
+  | .quotRec _ C _ f eq tr sc, _, _ => by
+      have h_C := occursMeta_tshift id C
+      have h_f := occursMeta_tshift id f
+      have h_eq := occursMeta_tshift id eq
+      have h_tr := occursMeta_tshift id tr
+      have h_sc := occursMeta_tshift id sc
+      simp only [ETm.tshift, ETm.occursMeta, h_C, h_f, h_eq, h_tr, h_sc]
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc, _, _ => by
+      have h_M := occursMeta_tshift id M
+      have h_fl := occursMeta_tshift id fl
+      have h_fr := occursMeta_tshift id fr
+      have h_fg := occursMeta_tshift id fg
+      have h_sc := occursMeta_tshift id sc
+      simp only [ETm.tshift, ETm.occursMeta, h_M, h_fl, h_fr, h_fg, h_sc]
+  | .emeta _ _ ts, c, k => by
+      simp only [ETm.tshift, ETm.occursMeta, occursMetaList_tshift id ts c k]
+
+private theorem occursMetaList_tshift (id : Nat) : ∀ (ts : List ETm) (c k : Nat),
+    (ts.map (·.tshift c k)).any (·.occursMeta id) = ts.any (·.occursMeta id)
+  | [], _, _ => rfl
+  | t :: ts, c, k => by
+      simp only [List.map, List.any, occursMeta_tshift id t c k, occursMetaList_tshift id ts c k]
+end
+
+mutual
+private theorem occursMeta_dshift (id : Nat) :
+    ∀ (t : ETm) (c k : Nat), (t.dshift c k).occursMeta id = t.occursMeta id
+  | .leaf _, _, _ => by simp only [ETm.dshift, ETm.occursMeta]
+  | .unOp _ a, _, _ => by
+      have h_a := occursMeta_dshift id a
+      simp only [ETm.dshift, ETm.occursMeta, h_a]
+  | .binOp _ a b, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_b]
+  | .lvar _, _, _ => by simp only [ETm.dshift, ETm.occursMeta]
+  | .loop _, _, _ => by simp only [ETm.dshift, ETm.occursMeta]
+  | .merid a _, _, _ => by
+      have h_a := occursMeta_dshift id a
+      simp only [ETm.dshift, ETm.occursMeta, h_a]
+  | .squash x y _, _, _ => by
+      have h_x := occursMeta_dshift id x
+      have h_y := occursMeta_dshift id y
+      simp only [ETm.dshift, ETm.occursMeta, h_x, h_y]
+  | .pi _ _ A B, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_B := occursMeta_dshift id B
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_B]
+  | .sigma _ A B, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_B := occursMeta_dshift id B
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_B]
+  | .pathP _ A a0 a1, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_a0 := occursMeta_dshift id a0
+      have h_a1 := occursMeta_dshift id a1
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_a0, h_a1]
+  | .cPi _ a b, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_b]
+  | .cSigma _ a b, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_b]
+  | .cPathP _ a a0 a1, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_a0 := occursMeta_dshift id a0
+      have h_a1 := occursMeta_dshift id a1
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_a0, h_a1]
+  | .id A a0 a1, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_a0 := occursMeta_dshift id a0
+      have h_a1 := occursMeta_dshift id a1
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_a0, h_a1]
+  | .cId a a0 a1, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_a0 := occursMeta_dshift id a0
+      have h_a1 := occursMeta_dshift id a1
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_a0, h_a1]
+  | .idIn _ p, _, _ => by
+      have h_p := occursMeta_dshift id p
+      simp only [ETm.dshift, ETm.occursMeta, h_p]
+  | .quot A _ _ R, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_R := occursMeta_dshift id R
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_R]
+  | .cQuot a _ _ r, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_r := occursMeta_dshift id r
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_r]
+  | .quotEq a0 a1 rel _, _, _ => by
+      have h_a0 := occursMeta_dshift id a0
+      have h_a1 := occursMeta_dshift id a1
+      have h_rel := occursMeta_dshift id rel
+      simp only [ETm.dshift, ETm.occursMeta, h_a0, h_a1, h_rel]
+  | .quotTrunc x y p q _ _, _, _ => by
+      have h_x := occursMeta_dshift id x
+      have h_y := occursMeta_dshift id y
+      have h_p := occursMeta_dshift id p
+      have h_q := occursMeta_dshift id q
+      simp only [ETm.dshift, ETm.occursMeta, h_x, h_y, h_p, h_q]
+  | .pushout A B C f g, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_B := occursMeta_dshift id B
+      have h_C := occursMeta_dshift id C
+      have h_f := occursMeta_dshift id f
+      have h_g := occursMeta_dshift id g
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_B, h_C, h_f, h_g]
+  | .cPushout a b cp f g, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_b := occursMeta_dshift id b
+      have h_cp := occursMeta_dshift id cp
+      have h_f := occursMeta_dshift id f
+      have h_g := occursMeta_dshift id g
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_b, h_cp, h_f, h_g]
+  | .glueP f g cp _, _, _ => by
+      have h_f := occursMeta_dshift id f
+      have h_g := occursMeta_dshift id g
+      have h_cp := occursMeta_dshift id cp
+      simp only [ETm.dshift, ETm.occursMeta, h_f, h_g, h_cp]
+  | .lam _ A b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_b]
+  | .plam _ b, _, _ => by
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_b]
+  | .papp p _, _, _ => by
+      have h_p := occursMeta_dshift id p
+      simp only [ETm.dshift, ETm.occursMeta, h_p]
+  | .split _ a _ b, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_b]
+  | .glue _ T e B, _, _ => by
+      have h_T := occursMeta_dshift id T
+      have h_e := occursMeta_dshift id e
+      have h_B := occursMeta_dshift id B
+      simp only [ETm.dshift, ETm.occursMeta, h_T, h_e, h_B]
+  | .cGlue _ a e b, _, _ => by
+      have h_a := occursMeta_dshift id a
+      have h_e := occursMeta_dshift id e
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_a, h_e, h_b]
+  | .glueTm _ T e u B a, _, _ => by
+      have h_T := occursMeta_dshift id T
+      have h_e := occursMeta_dshift id e
+      have h_u := occursMeta_dshift id u
+      have h_B := occursMeta_dshift id B
+      have h_a := occursMeta_dshift id a
+      simp only [ETm.dshift, ETm.occursMeta, h_T, h_e, h_u, h_B, h_a]
+  | .unglue _ e B g, _, _ => by
+      have h_e := occursMeta_dshift id e
+      have h_B := occursMeta_dshift id B
+      have h_g := occursMeta_dshift id g
+      simp only [ETm.dshift, ETm.occursMeta, h_e, h_B, h_g]
+  | .com _ A _ _ _ _ u b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_u := occursMeta_dshift id u
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_u, h_b]
+  | .fhcom A _ _ _ _ u b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_u := occursMeta_dshift id u
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_u, h_b]
+  | .coe _ A _ _ b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_b]
+  | .coeSusp _ A _ _ b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_b]
+  | .coeTrunc _ A _ _ b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_b]
+  | .coeId _ A a0 a1 _ _ b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_a0 := occursMeta_dshift id a0
+      have h_a1 := occursMeta_dshift id a1
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_a0, h_a1, h_b]
+  | .coeQuot _ A _ _ R _ _ b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_R := occursMeta_dshift id R
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_R, h_b]
+  | .coePushout _ A B C f g _ _ b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_B := occursMeta_dshift id B
+      have h_C := occursMeta_dshift id C
+      have h_f := occursMeta_dshift id f
+      have h_g := occursMeta_dshift id g
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_B, h_C, h_f, h_g, h_b]
+  | .hcom A _ _ _ _ u b, _, _ => by
+      have h_A := occursMeta_dshift id A
+      have h_u := occursMeta_dshift id u
+      have h_b := occursMeta_dshift id b
+      simp only [ETm.dshift, ETm.occursMeta, h_A, h_u, h_b]
+  | .emptyRec _ C u, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_u := occursMeta_dshift id u
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_u]
+  | .boolRec _ C u u0 u1, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_u := occursMeta_dshift id u
+      have h_u0 := occursMeta_dshift id u0
+      have h_u1 := occursMeta_dshift id u1
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_u, h_u0, h_u1]
+  | .natRec _ C z _ _ s u, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_z := occursMeta_dshift id z
+      have h_s := occursMeta_dshift id s
+      have h_u := occursMeta_dshift id u
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_z, h_s, h_u]
+  | .sumRec _ C _ u0 _ v u, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_u0 := occursMeta_dshift id u0
+      have h_v := occursMeta_dshift id v
+      have h_u := occursMeta_dshift id u
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_u0, h_v, h_u]
+  | .listRec _ C z _ _ _ col xs, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_z := occursMeta_dshift id z
+      have h_col := occursMeta_dshift id col
+      have h_xs := occursMeta_dshift id xs
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_z, h_col, h_xs]
+  | .s1Rec _ C b _ l sc, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_b := occursMeta_dshift id b
+      have h_l := occursMeta_dshift id l
+      have h_sc := occursMeta_dshift id sc
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_b, h_l, h_sc]
+  | .suspRec _ C nT sT _ _ m sc, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_nT := occursMeta_dshift id nT
+      have h_sT := occursMeta_dshift id sT
+      have h_m := occursMeta_dshift id m
+      have h_sc := occursMeta_dshift id sc
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_nT, h_sT, h_m, h_sc]
+  | .truncRec _ C _ f sq sc, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_f := occursMeta_dshift id f
+      have h_sq := occursMeta_dshift id sq
+      have h_sc := occursMeta_dshift id sc
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_f, h_sq, h_sc]
+  | .idRec _ _ C A a0 d e, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_A := occursMeta_dshift id A
+      have h_a0 := occursMeta_dshift id a0
+      have h_d := occursMeta_dshift id d
+      have h_e := occursMeta_dshift id e
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_A, h_a0, h_d, h_e]
+  | .quotRec _ C _ f eq tr sc, _, _ => by
+      have h_C := occursMeta_dshift id C
+      have h_f := occursMeta_dshift id f
+      have h_eq := occursMeta_dshift id eq
+      have h_tr := occursMeta_dshift id tr
+      have h_sc := occursMeta_dshift id sc
+      simp only [ETm.dshift, ETm.occursMeta, h_C, h_f, h_eq, h_tr, h_sc]
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc, _, _ => by
+      have h_M := occursMeta_dshift id M
+      have h_fl := occursMeta_dshift id fl
+      have h_fr := occursMeta_dshift id fr
+      have h_fg := occursMeta_dshift id fg
+      have h_sc := occursMeta_dshift id sc
+      simp only [ETm.dshift, ETm.occursMeta, h_M, h_fl, h_fr, h_fg, h_sc]
+  | .emeta _ _ ts, c, k => by
+      simp only [ETm.dshift, ETm.occursMeta, occursMetaList_dshift id ts c k]
+
+private theorem occursMetaList_dshift (id : Nat) : ∀ (ts : List ETm) (c k : Nat),
+    (ts.map (·.dshift c k)).any (·.occursMeta id) = ts.any (·.occursMeta id)
+  | [], _, _ => rfl
+  | t :: ts, c, k => by
+      simp only [List.map, List.any, occursMeta_dshift id t c k, occursMetaList_dshift id ts c k]
+end
+
+mutual
+private theorem occursMeta_tsubst1 (id : Nat) :
+    ∀ (t : ETm) (c : Nat) (val : ETm), t.occursMeta id = false → val.occursMeta id = false →
+      (t.tsubst1 c val).occursMeta id = false
+  | .leaf _, _, _, _, _ => by simp only [ETm.tsubst1, ETm.occursMeta]
+  | .unOp _ a, _, _, ht, hv => by
+      simp only [ETm.occursMeta] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, hv]
+  | .binOp _ a b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_b, hv, Bool.or_false]
+  | .lvar _, _, _, _, hv => by
+      simp only [ETm.tsubst1]
+      split
+      · exact hv
+      · split <;> simp only [ETm.occursMeta]
+  | .loop _, _, _, _, _ => by simp only [ETm.tsubst1, ETm.occursMeta]
+  | .merid a _, _, _, ht, hv => by
+      simp only [ETm.occursMeta] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, hv]
+  | .squash x y _, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_x : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 x c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id x c₀ v₀ (by simp only [ht]) h₀
+      have h_y : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 y c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id y c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_x, h_y, hv, Bool.or_false]
+  | .pi _ _ A B, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_B : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 B c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id B c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_B, occursMeta_tshift, hv, Bool.or_false]
+  | .sigma _ A B, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_B : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 B c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id B c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_B, occursMeta_tshift, hv, Bool.or_false]
+  | .pathP _ A a0 a1, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_a0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a0 c₀ v₀ (by simp only [ht]) h₀
+      have h_a1 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a1 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a1 c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_a0, h_a1, occursMeta_dshift, hv, Bool.or_false]
+  | .cPi _ a b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_b, occursMeta_tshift, hv, Bool.or_false]
+  | .cSigma _ a b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_b, occursMeta_tshift, hv, Bool.or_false]
+  | .cPathP _ a a0 a1, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_a0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a0 c₀ v₀ (by simp only [ht]) h₀
+      have h_a1 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a1 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a1 c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_a0, h_a1, occursMeta_dshift, hv, Bool.or_false]
+  | .id A a0 a1, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_a0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a0 c₀ v₀ (by simp only [ht]) h₀
+      have h_a1 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a1 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a1 c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_a0, h_a1, hv, Bool.or_false]
+  | .cId a a0 a1, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_a0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a0 c₀ v₀ (by simp only [ht]) h₀
+      have h_a1 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a1 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a1 c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_a0, h_a1, hv, Bool.or_false]
+  | .idIn _ p, _, _, ht, hv => by
+      simp only [ETm.occursMeta] at ht
+      have h_p : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 p c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id p c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_p, hv]
+  | .quot A _ _ R, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_R : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 R c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id R c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_R, occursMeta_tshift, hv, Bool.or_false]
+  | .cQuot a _ _ r, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_r : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 r c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id r c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_r, occursMeta_tshift, hv, Bool.or_false]
+  | .quotEq a0 a1 rel _, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a0 c₀ v₀ (by simp only [ht]) h₀
+      have h_a1 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a1 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a1 c₀ v₀ (by simp only [ht]) h₀
+      have h_rel : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 rel c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id rel c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a0, h_a1, h_rel, hv, Bool.or_false]
+  | .quotTrunc x y p q _ _, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_x : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 x c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id x c₀ v₀ (by simp only [ht]) h₀
+      have h_y : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 y c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id y c₀ v₀ (by simp only [ht]) h₀
+      have h_p : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 p c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id p c₀ v₀ (by simp only [ht]) h₀
+      have h_q : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 q c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id q c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_x, h_y, h_p, h_q, hv, Bool.or_false]
+  | .pushout A B C f g, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_B : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 B c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id B c₀ v₀ (by simp only [ht]) h₀
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_f : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 f c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id f c₀ v₀ (by simp only [ht]) h₀
+      have h_g : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 g c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id g c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_B, h_C, h_f, h_g, hv, Bool.or_false]
+  | .cPushout a b cp f g, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      have h_cp : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 cp c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id cp c₀ v₀ (by simp only [ht]) h₀
+      have h_f : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 f c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id f c₀ v₀ (by simp only [ht]) h₀
+      have h_g : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 g c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id g c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_b, h_cp, h_f, h_g, hv, Bool.or_false]
+  | .glueP f g cp _, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_f : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 f c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id f c₀ v₀ (by simp only [ht]) h₀
+      have h_g : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 g c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id g c₀ v₀ (by simp only [ht]) h₀
+      have h_cp : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 cp c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id cp c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_f, h_g, h_cp, hv, Bool.or_false]
+  | .lam _ A b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_b, occursMeta_tshift, hv, Bool.or_false]
+  | .plam _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta] at ht
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_b, occursMeta_dshift, hv]
+  | .papp p _, _, _, ht, hv => by
+      simp only [ETm.occursMeta] at ht
+      have h_p : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 p c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id p c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_p, hv]
+  | .split _ a _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_b, hv, Bool.or_false]
+  | .glue _ T e B, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_T : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 T c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id T c₀ v₀ (by simp only [ht]) h₀
+      have h_e : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 e c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id e c₀ v₀ (by simp only [ht]) h₀
+      have h_B : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 B c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id B c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_T, h_e, h_B, hv, Bool.or_false]
+  | .cGlue _ a e b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      have h_e : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 e c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id e c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_a, h_e, h_b, hv, Bool.or_false]
+  | .glueTm _ T e u B a, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_T : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 T c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id T c₀ v₀ (by simp only [ht]) h₀
+      have h_e : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 e c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id e c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      have h_B : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 B c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id B c₀ v₀ (by simp only [ht]) h₀
+      have h_a : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_T, h_e, h_u, h_B, h_a, hv, Bool.or_false]
+  | .unglue _ e B g, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_e : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 e c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id e c₀ v₀ (by simp only [ht]) h₀
+      have h_B : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 B c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id B c₀ v₀ (by simp only [ht]) h₀
+      have h_g : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 g c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id g c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_e, h_B, h_g, hv, Bool.or_false]
+  | .com _ A _ _ _ _ u b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_u, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .fhcom A _ _ _ _ u b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_u, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .coe _ A _ _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .coeSusp _ A _ _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .coeTrunc _ A _ _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .coeId _ A a0 a1 _ _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_a0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a0 c₀ v₀ (by simp only [ht]) h₀
+      have h_a1 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a1 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a1 c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_a0, h_a1, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .coeQuot _ A _ _ R _ _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_R : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 R c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id R c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_R, h_b, occursMeta_tshift, occursMeta_dshift, hv, Bool.or_false]
+  | .coePushout _ A B C f g _ _ b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_B : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 B c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id B c₀ v₀ (by simp only [ht]) h₀
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_f : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 f c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id f c₀ v₀ (by simp only [ht]) h₀
+      have h_g : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 g c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id g c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_B, h_C, h_f, h_g, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .hcom A _ _ _ _ u b, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_A, h_u, h_b, occursMeta_dshift, hv, Bool.or_false]
+  | .emptyRec _ C u, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_u, occursMeta_tshift, hv, Bool.or_false]
+  | .boolRec _ C u u0 u1, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      have h_u0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u0 c₀ v₀ (by simp only [ht]) h₀
+      have h_u1 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u1 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u1 c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_u, h_u0, h_u1, occursMeta_tshift, hv, Bool.or_false]
+  | .natRec _ C z _ _ s u, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_z : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 z c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id z c₀ v₀ (by simp only [ht]) h₀
+      have h_s : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 s c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id s c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_z, h_s, h_u, occursMeta_tshift, hv, Bool.or_false]
+  | .sumRec _ C _ u0 _ v u, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_u0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u0 c₀ v₀ (by simp only [ht]) h₀
+      have h_v : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 v c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id v c₀ v₀ (by simp only [ht]) h₀
+      have h_u : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 u c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id u c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_u0, h_v, h_u, occursMeta_tshift, hv, Bool.or_false]
+  | .listRec _ C z _ _ _ col xs, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_z : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 z c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id z c₀ v₀ (by simp only [ht]) h₀
+      have h_col : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 col c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id col c₀ v₀ (by simp only [ht]) h₀
+      have h_xs : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 xs c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id xs c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_z, h_col, h_xs, occursMeta_tshift, hv, Bool.or_false]
+  | .s1Rec _ C b _ l sc, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_b : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 b c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id b c₀ v₀ (by simp only [ht]) h₀
+      have h_l : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 l c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id l c₀ v₀ (by simp only [ht]) h₀
+      have h_sc : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 sc c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id sc c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_b, h_l, h_sc, occursMeta_tshift, occursMeta_dshift, hv, Bool.or_false]
+  | .suspRec _ C nT sT _ _ m sc, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_nT : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 nT c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id nT c₀ v₀ (by simp only [ht]) h₀
+      have h_sT : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 sT c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id sT c₀ v₀ (by simp only [ht]) h₀
+      have h_m : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 m c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id m c₀ v₀ (by simp only [ht]) h₀
+      have h_sc : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 sc c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id sc c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_nT, h_sT, h_m, h_sc, occursMeta_tshift, occursMeta_dshift, hv, Bool.or_false]
+  | .truncRec _ C _ f sq sc, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_f : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 f c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id f c₀ v₀ (by simp only [ht]) h₀
+      have h_sq : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 sq c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id sq c₀ v₀ (by simp only [ht]) h₀
+      have h_sc : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 sc c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id sc c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_f, h_sq, h_sc, occursMeta_tshift, hv, Bool.or_false]
+  | .idRec _ _ C A a0 d e, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_A : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 A c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id A c₀ v₀ (by simp only [ht]) h₀
+      have h_a0 : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 a0 c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id a0 c₀ v₀ (by simp only [ht]) h₀
+      have h_d : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 d c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id d c₀ v₀ (by simp only [ht]) h₀
+      have h_e : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 e c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id e c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_A, h_a0, h_d, h_e, occursMeta_tshift, hv, Bool.or_false]
+  | .quotRec _ C _ f eq tr sc, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_C : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 C c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id C c₀ v₀ (by simp only [ht]) h₀
+      have h_f : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 f c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id f c₀ v₀ (by simp only [ht]) h₀
+      have h_eq : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 eq c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id eq c₀ v₀ (by simp only [ht]) h₀
+      have h_tr : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 tr c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id tr c₀ v₀ (by simp only [ht]) h₀
+      have h_sc : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 sc c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id sc c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_C, h_f, h_eq, h_tr, h_sc, occursMeta_tshift, hv, Bool.or_false]
+  | .pushoutRec _ M _ fl _ fr _ _ fg sc, _, _, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      have h_M : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 M c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id M c₀ v₀ (by simp only [ht]) h₀
+      have h_fl : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 fl c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id fl c₀ v₀ (by simp only [ht]) h₀
+      have h_fr : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 fr c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id fr c₀ v₀ (by simp only [ht]) h₀
+      have h_fg : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 fg c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id fg c₀ v₀ (by simp only [ht]) h₀
+      have h_sc : ∀ c₀ v₀, ETm.occursMeta v₀ id = false → (ETm.tsubst1 sc c₀ v₀).occursMeta id = false :=
+        fun c₀ v₀ h₀ => occursMeta_tsubst1 id sc c₀ v₀ (by simp only [ht]) h₀
+      simp only [ETm.tsubst1, ETm.occursMeta, h_M, h_fl, h_fr, h_fg, h_sc, occursMeta_tshift, occursMeta_dshift, hv, Bool.or_false]
+  | .emeta _ _ ts, c, val, ht, hv => by
+      simp only [ETm.occursMeta, Bool.or_eq_false_iff] at ht
+      simp only [ETm.tsubst1, ETm.occursMeta, ht.1, occursMetaList_tsubst1 id ts c val ht.2 hv, Bool.false_or]
+
+private theorem occursMetaList_tsubst1 (id : Nat) : ∀ (ts : List ETm) (c : Nat) (val : ETm),
+    ts.any (·.occursMeta id) = false → val.occursMeta id = false →
+      (ts.map (·.tsubst1 c val)).any (·.occursMeta id) = false
+  | [], _, _, _, _ => rfl
+  | t :: ts, c, val, ht, hv => by
+      simp only [List.any, Bool.or_eq_false_iff] at ht
+      simp only [List.map, List.any, occursMeta_tsubst1 id t c val ht.1 hv, occursMetaList_tsubst1 id ts c val ht.2 hv, Bool.false_or]
+end
+
+private theorem ite_fst_elim {α β : Type} {c : Prop} [Decidable c] {a b : α × β} {P : α → Prop}
+    (ha : c → P a.1) (hb : ¬ c → P b.1) : P (if c then a else b).1 := by
+  split
+  next h => exact ha h
+  next h => exact hb h
+
+private theorem ite_snd_elim {α β : Type} {c : Prop} [Decidable c] {a b : α × β} {P : β → Prop}
+    (ha : c → P a.2) (hb : ¬ c → P b.2) : P (if c then a else b).2 := by
+  split
+  next h => exact ha h
+  next h => exact hb h
+
+/-- `.letIn`'s tail either keeps the binding as a β-redex over its unzonked inputs, or returns a
+    term in which no term metavariable that `st2` has solved occurs. It needs `zonk` to succeed on
+    the body, on the value and, for an annotated `let`, on its type: on `.outOfFuel` the tail keeps
+    the unzonked term. -/
+theorem finishLetIn_body_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (bZ vZ : ETm)
+    (hb : zonk fuel st2 body' = .ok bZ) (hv : zonk fuel st2 eVal' = .ok vZ)
+    (hA : annotated = true → ∃ AZ, zonk fuel st2 A' = .ok AZ) :
+    (∃ nm, (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+        expected?).1 = .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
+    ∀ (id : Nat) (m : MetaEntry) (sol : ETm), lookupMeta st2 id = some m → m.sol = some sol →
+      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+        expected?).1.occursMeta id = false := by
+  unfold finishLetIn
+  refine ite_fst_elim (P := fun (t : ETm) => (∃ nm, t = .binOp .app (.binOp .ann (.lam x A' body')
+      (.pi .explicit nm A' bodyTy)) eVal') ∨ ∀ (id : Nat) (m : MetaEntry) (sol : ETm),
+      lookupMeta st2 id = some m → m.sol = some sol → t.occursMeta id = false)
+    (fun _ => .inl ⟨_, rfl⟩) (fun _ => .inr ?_)
+  intro id m sol hl hs
+  have hbz := zonk_ok_zonked fuel st2 body' bZ hb id m sol hl hs
+  have hvz := zonk_ok_zonked fuel st2 eVal' vZ hv id m sol hl hs
+  cases annotated with
+  | false =>
+      simp only [hb, hv]
+      exact occursMeta_tsubst1 id bZ 0 vZ hbz hvz
+  | true =>
+      obtain ⟨AZ, hAZ⟩ := hA rfl
+      have haz := zonk_ok_zonked fuel st2 A' AZ hAZ id m sol hl hs
+      simp only [hb, hv, hAZ, ↓reduceIte]
+      exact occursMeta_tsubst1 id bZ 0 _ hbz (by simp only [ETm.occursMeta, hvz, haz, Bool.or_false])
+
+/-- With no expected type, the type `.letIn`'s tail returns has no term metavariable that `st2`
+    has solved, when `zonk` succeeds on the body's type and on the value. With an expected type
+    the tail returns that type unchanged. -/
+theorem finishLetIn_retTy_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (A' eVal' body' bodyTy : ETm) (tZ vZ : ETm)
+    (hT : zonk fuel st2 bodyTy = .ok tZ) (hv : zonk fuel st2 eVal' = .ok vZ) :
+    ∀ (id : Nat) (m : MetaEntry) (sol : ETm), lookupMeta st2 id = some m → m.sol = some sol →
+      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+        none).2.occursMeta id = false := by
+  intro id m sol hl hs
+  have htz := zonk_ok_zonked fuel st2 bodyTy tZ hT id m sol hl hs
+  have hvz := zonk_ok_zonked fuel st2 eVal' vZ hv id m sol hl hs
+  unfold finishLetIn
+  refine ite_snd_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_) (fun _ => ?_) <;>
+    (simp only [Option.getD, hT, hv]; exact occursMeta_tsubst1 id tZ 0 vZ htz hvz)
 
 end Feijoa.Frontend.V2
