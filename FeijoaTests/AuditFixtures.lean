@@ -24,7 +24,7 @@ def finInductionHit (i : Fin 3) : Nat :=
 def finInductionOnHit (i : Fin 3) : Nat :=
   Fin.inductionOn i (motive := fun _ => Nat) 0 (fun _ k => k + 1)
 
-/-- References `Fin.lastCases`, an `Init` wrapper built on `Fin.cases`. -/
+/-- References `Fin.lastCases`, an `Init` wrapper built on `Fin.reverseInduction`. -/
 def finLastCasesHit (i : Fin 3) : Nat :=
   Fin.lastCases (motive := fun _ => Nat) 7 (fun _ => 1) i
 
