@@ -230,7 +230,7 @@ def decodeJsonListTail {α : Type}
               let (v, cs2) ← decElem cs1
               decodeJsonListTail decElem fuel cs2 (v :: acc)
 
-def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D × List Char)
+def decodeJsonPrefixAux (listFuel : Nat) : (D : DataTy) → List Char → Except CodecErr (HostTy D × List Char)
   | .unit, cs =>
       match expectChars ['n', 'u', 'l', 'l'] (skipSpaces cs) with
       | some rest => .ok ((), rest)
@@ -251,11 +251,11 @@ def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D 
       match expectChars ['['] (skipSpaces cs) with
       | none => .error .expectedLBracket
       | some cs1 => do
-          let (a, cs2) ← decodeJsonPrefix A cs1
+          let (a, cs2) ← decodeJsonPrefixAux listFuel A cs1
           match expectChars [','] (skipSpaces cs2) with
           | none => .error .expectedComma
           | some cs3 => do
-              let (b, cs4) ← decodeJsonPrefix B cs3
+              let (b, cs4) ← decodeJsonPrefixAux listFuel B cs3
               match expectChars [']'] (skipSpaces cs4) with
               | none => .error .expectedRBracket
               | some cs5 => .ok ((a, b), cs5)
@@ -269,7 +269,7 @@ def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D 
               match expectChars [':'] (skipSpaces cs2) with
               | none => .error .expectedColon
               | some cs3 => do
-                  let (a, cs4) ← decodeJsonPrefix A cs3
+                  let (a, cs4) ← decodeJsonPrefixAux listFuel A cs3
                   match expectChars ['}'] (skipSpaces cs4) with
                   | none => .error .expectedRBrace
                   | some cs5 => .ok (.inl a, cs5)
@@ -279,7 +279,7 @@ def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D 
                   match expectChars [':'] (skipSpaces cs2) with
                   | none => .error .expectedColon
                   | some cs3 => do
-                      let (b, cs4) ← decodeJsonPrefix B cs3
+                      let (b, cs4) ← decodeJsonPrefixAux listFuel B cs3
                       match expectChars ['}'] (skipSpaces cs4) with
                       | none => .error .expectedRBrace
                       | some cs5 => .ok (.inr b, cs5)
@@ -292,11 +292,14 @@ def decodeJsonPrefix : (D : DataTy) → List Char → Except CodecErr (HostTy D 
           match expectChars [']'] cs1' with
           | some rest => .ok ([], rest)
           | none => do
-              let (v, cs2) ← decodeJsonPrefix A cs1'
-              decodeJsonListTail (decodeJsonPrefix A) (cs2.length + 1) cs2 [v]
+              let (v, cs2) ← decodeJsonPrefixAux listFuel A cs1'
+              decodeJsonListTail (decodeJsonPrefixAux listFuel A) listFuel cs2 [v]
+
+def decodeJsonPrefix (D : DataTy) (cs : List Char) : Except CodecErr (HostTy D × List Char) :=
+  decodeJsonPrefixAux (cs.length + 1) D cs
 
 def decodeJsonChars (D : DataTy) (cs : List Char) : Except CodecErr (HostTy D) := do
-  let (v, rest) ← decodeJsonPrefix D cs
+  let (v, rest) ← decodeJsonPrefixAux (cs.length + 1) D cs
   match skipSpaces rest with
   | [] => .ok v
   | _ => .error .trailingInput
@@ -310,24 +313,27 @@ def encodeArgsInner : (ins : List DataTy) → HostArgs ins → List Char
 def encodeArgsChars (ins : List DataTy) (vs : HostArgs ins) : List Char :=
   '[' :: encodeArgsInner ins vs ++ [']']
 
-def decodeArgsInner : (ins : List DataTy) → List Char → Except CodecErr (HostArgs ins × List Char)
+def decodeArgsInnerAux (listFuel : Nat) : (ins : List DataTy) → List Char → Except CodecErr (HostArgs ins × List Char)
   | [], cs => .ok ((), cs)
   | [D], cs => do
-      let (v, rest) ← decodeJsonPrefix D cs
+      let (v, rest) ← decodeJsonPrefixAux listFuel D cs
       .ok ((v, ()), rest)
   | D :: D2 :: ds, cs => do
-      let (v, cs1) ← decodeJsonPrefix D cs
+      let (v, cs1) ← decodeJsonPrefixAux listFuel D cs
       match expectChars [','] (skipSpaces cs1) with
       | none => .error .expectedComma
       | some cs2 => do
-          let (vs, cs3) ← decodeArgsInner (D2 :: ds) cs2
+          let (vs, cs3) ← decodeArgsInnerAux listFuel (D2 :: ds) cs2
           .ok ((v, vs), cs3)
+
+def decodeArgsInner (ins : List DataTy) (cs : List Char) : Except CodecErr (HostArgs ins × List Char) :=
+  decodeArgsInnerAux (cs.length + 1) ins cs
 
 def decodeArgsChars (ins : List DataTy) (cs : List Char) : Except CodecErr (HostArgs ins) :=
   match expectChars ['['] (skipSpaces cs) with
   | none => .error .expectedLBracket
   | some cs1 => do
-      let (vs, cs2) ← decodeArgsInner ins cs1
+      let (vs, cs2) ← decodeArgsInnerAux (cs.length + 1) ins cs1
       match expectChars [']'] (skipSpaces cs2) with
       | none => .error .expectedRBracket
       | some cs3 =>

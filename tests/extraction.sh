@@ -1622,6 +1622,10 @@ LEAN
 run_lean "$scratch/PreludeParity.lean"
 
 # Invalid UTF-8 stdin must return exit 1 with a clean `feijoa-extracted:` stderr message (no uncaught exception)
+if [[ ! -x "$scratch/extracted_add" ]]; then
+  "$feijoa_bin" extract examples/NatAdd.fj --entry Examples.NatAdd.add --output "$scratch/ExtractedAdd.lean" > /dev/null
+  compile_native_parallel "$scratch" "extracted_add:ExtractedAdd.lean"
+fi
 set +e
 printf '\xff\xfe' | "$scratch/extracted_add" > /dev/null 2> "$scratch/bad_utf8.err"
 rc_utf8=$?

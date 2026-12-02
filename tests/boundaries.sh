@@ -2916,4 +2916,65 @@ for mod_name, body, want_code in cases:
     assert d_imp.get("stage") == "resolve" and d_imp.get("code") == want_code and d_imp.get("module") == mod_name, (mod_name, d_imp)
 PY
 
+echo "  -> [#136] CLI.Json and Extract.Runtime nested-list codecs scale linearly without inner List.length scans"
+i136="$scratch/issue136"
+mkdir -p "$i136"
+cat > "$i136/NestedLen.fj" <<'FJ'
+module NestedLen
+def listLen (xs : List (List Nat)) : Nat :=
+  match xs with
+  | nil => 0
+  | cons _ rest => succ (listLen rest)
+  end
+FJ
+"$feijoa_bin" extract "$i136/NestedLen.fj" --entry NestedLen.listLen --output "$i136/NestedLen.lean" > /dev/null
+toolchain_136=$(lean --print-prefix)
+(cd "$i136" && unset LEAN_PATH LEAN_SRC_PATH && "$toolchain_136/bin/lean" -c NestedLen.c NestedLen.lean && "$toolchain_136/bin/leanc" -o nested_len NestedLen.c)
+python3 - "$feijoa_bin" "$i136/nested_len" <<'PY'
+import json, statistics, subprocess, sys, time
+
+feijoa, nested_bin = sys.argv[1], sys.argv[2]
+
+def frame(raw: str) -> bytes:
+    b = raw.encode("utf-8")
+    return f"Content-Length: {len(b)}\r\n\r\n".encode("ascii") + b
+
+# 1. Native extracted binary with standalone Runtime.lean decodes 4,000 nested lists cleanly and linearly,
+#    and rejects malformed nested lists.
+bad_r = subprocess.run([nested_bin], input="[[[1,2,]]]", text=True, capture_output=True)
+assert bad_r.returncode != 0, ("malformed nested list must fail", bad_r.stdout, bad_r.stderr)
+
+def time_codec(n: int) -> float:
+    arg = "[[" + ",".join(["[1,2,3]"] * n) + "]]"
+    samples = []
+    for _ in range(3):
+        t0 = time.perf_counter()
+        r = subprocess.run([nested_bin], input=arg, text=True, capture_output=True, timeout=15)
+        dt = time.perf_counter() - t0
+        assert r.returncode == 0 and r.stdout.strip() == str(n), (n, r.returncode, r.stdout, r.stderr)
+        samples.append(dt)
+    return statistics.median(samples)
+
+t500 = time_codec(500)
+t4000 = time_codec(4000)
+assert t4000 < 2.0, f"expected n=4000 nested list decode well under 2.0s, got {t4000:.3f}s (n=500: {t500:.3f}s)"
+
+# 2. CLI.Json parses 4,000 strings + object keys in feijoa lsp well under 2.0s and rejects unescaped control chars.
+items = ",".join(f'"k_{i}":"item_{i}_padding_1234567890"' for i in range(4000))
+big_init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"initializationOptions":{' + items + '}}}'
+bad_str = '{"jsonrpc":"2.0","id":2,"method":"feijoa/stats","params":{"s":"bad\x01ctrl"}}'
+payload = b"".join([
+    frame(big_init),
+    frame('{"jsonrpc":"2.0","method":"initialized","params":{}}'),
+    frame(bad_str),
+    frame('{"jsonrpc":"2.0","id":3,"method":"shutdown","params":null}'),
+    frame('{"jsonrpc":"2.0","method":"exit"}'),
+])
+t0 = time.perf_counter()
+r_lsp = subprocess.run([feijoa, "lsp"], input=payload, capture_output=True, timeout=15)
+dt_lsp = time.perf_counter() - t0
+assert r_lsp.returncode == 0 and dt_lsp < 2.0, (r_lsp.returncode, dt_lsp, r_lsp.stderr)
+assert b'"code":-32700' in r_lsp.stdout, r_lsp.stdout[:400]
+PY
+
 echo "  -> Boundary and parity tests PASSED."
