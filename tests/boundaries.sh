@@ -2079,6 +2079,58 @@ finally:
     s.close()
 PY
 
+echo "  -> [#105] LSP error paths keep import filters and aliases for hover"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #105 LSP error-path import specs"
+import pathlib, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue105"
+w.mkdir(parents=True)
+(w / "Other2.fj").write_text("module Other2\ndef visible : Nat := zero\ndef hidden : Nat := zero\n")
+(w / "RecMod.fj").write_text("module RecMod\ndef two : Nat := succ (succ zero)\n")
+(w / "Broken.fj").write_text("module Broken\ndef bad : Nat := true\n")
+(w / "Good.fj").write_text("module Good\ndef ok : Nat := zero\n")
+body = ("import Other2 (visible)\n"     # 2
+        "import RecMod as R\n"          # 3
+        "import {dep}\n"                # 4
+        "def a : Nat := hidden\n"       # 5: `hidden` is filtered out by `(visible)`
+        "def b : Nat := R.two\n")       # 6: `R` is an alias of RecMod
+
+def expect_filters(s, f, why):
+    h_hidden = s.hover(str(f), 5, 17)["markdown"]
+    h_alias = s.hover(str(f), 6, 19)["markdown"]
+    assert h_hidden is None, (why, "a filtered-out name got a hover", h_hidden)
+    assert h_alias is not None and "RecMod.two" in h_alias, (why, "the alias was not resolved", h_alias)
+
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
+try:
+    # A good analysis first, as in an editing session: it indexes RecMod and Other2, so a hover
+    # below depends only on the snapshot's import filters and aliases.
+    f = w / "ClientGood.fj"
+    f.write_text("module ClientGood\n" + body.format(dep="Good"))
+    s.check(str(f))
+    expect_filters(s, f, "good document")
+    # Each error path keeps the import filters and aliases (issue #105).
+    for dep, code, why in [("Broken", "TYPE_MISMATCH", "dependency check error"),
+                           ("Missing", "MISSING_MODULE", "module graph load error")]:
+        f = w / f"Client{dep}.fj"
+        f.write_text(f"module Client{dep}\n" + body.format(dep=dep))
+        r = s.check(str(f))
+        assert code in [d["code"] for d in r["diagnostics"]], (why, r["diagnostics"])
+        expect_filters(s, f, why)
+    # Parse error after a good analysis: the previous snapshot's filters and aliases stay.
+    f = w / "ClientEdit.fj"
+    f.write_text("module ClientEdit\n" + body.format(dep="Good"))
+    assert s.check(str(f))["diagnostics"], "the good document reports its UNKNOWN_NAME"
+    f.write_text("module ClientEdit\n" + body.format(dep="Good") + "def c : Nat := (\n")
+    r = s.check(str(f))
+    assert any(d["code"] in ("SYNTAX_ERROR", "UNEXPECTED_EOF") for d in r["diagnostics"]), r["diagnostics"]
+    expect_filters(s, f, "parse error")
+finally:
+    s.close()
+PY
+
 echo "  -> [#95] LSP hover and definition on a postfix field projection r.field (from the check report)"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #95 field-projection hover/definition"
 import pathlib, subprocess, sys

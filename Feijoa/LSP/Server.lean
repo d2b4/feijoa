@@ -337,9 +337,12 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
       -- The previous index, without references: they were the older text's (issue #95).
       let fallbackDecls := ((prevSnap?.map (·.decls)).getD []).map (fun e => { e with refs := [] })
       let fallbackImps := (prevSnap?.map (·.impMods)).getD []
+      -- Keep the import filters and aliases with the imports, or hover and definition ignore
+      -- them (issue #105).
+      let fallbackSpecs := (prevSnap?.map (·.impSpecs)).getD []
       let snap : DocSnapshot :=
         { uri := uri, version? := version?, text := text,
-          modName? := prevModName?, impMods := fallbackImps,
+          modName? := prevModName?, impMods := fallbackImps, impSpecs := fallbackSpecs,
           decls := fallbackDecls, goals := [], diagnostics := [diag], checkedOk := false }
       let st1 :=
         { st with
@@ -361,6 +364,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
           let snap : DocSnapshot :=
             { uri := uri, version? := version?, text := text,
               modName? := some parsedMod.name, impMods := impMods,
+              impSpecs := parsedMod.effectiveImportSpecs,
               decls := parsedDecls, goals := [], diagnostics := [diag], checkedOk := false }
           let st1 :=
             { stOpen with
@@ -400,6 +404,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               let snap : DocSnapshot :=
                 { uri := uri, version? := version?, text := text,
                   modName? := some rootMod.name, impMods := impMods,
+                  impSpecs := rootMod.effectiveImportSpecs,
                   decls := parsedDecls, goals := [], diagnostics := [diag], checkedOk := false }
               let st1 :=
                 { stOpen with
@@ -509,17 +514,19 @@ def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Optio
     (text : String) (diag : Diagnostic) : ServerState × List JsonVal :=
   let totalLines := countLines text
   let lspDiag := lspDiagOfCli diag
-  let (modName?, impMods, decls) :=
+  let (modName?, impMods, impSpecs, decls) :=
     match parseV2Chars text.toList with
-    | .ok m => (some m.name, m.imports.map Prod.snd, buildDeclIndex uri m none totalLines)
+    | .ok m =>
+        (some m.name, m.imports.map Prod.snd, m.effectiveImportSpecs, buildDeclIndex uri m none totalLines)
     | .error _ =>
         match findSnapshot st uri with
         -- An index from an older text: its references are not this text's (issue #95).
-        | some prev => (prev.modName?, prev.impMods, prev.decls.map (fun e => { e with refs := [] }))
-        | none => (none, [], [])
+        | some prev =>
+            (prev.modName?, prev.impMods, prev.impSpecs, prev.decls.map (fun e => { e with refs := [] }))
+        | none => (none, [], [], [])
   let snap : DocSnapshot :=
     { uri := uri, version? := version?, text := text,
-      modName? := modName?, impMods := impMods,
+      modName? := modName?, impMods := impMods, impSpecs := impSpecs,
       decls := decls, goals := [], diagnostics := [lspDiag], checkedOk := false }
   let st1 :=
     { st with
