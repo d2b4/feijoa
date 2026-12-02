@@ -33,6 +33,12 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 
 echo "  -> [D4/D5] Renaming invariance of the default pipeline (tests/alpha_invariance.py)"
 python3 tests/alpha_invariance.py "$feijoa_bin"
+set +e
+filter_err=$(python3 tests/alpha_invariance.py "$feijoa_bin" --filter "__no_such_template__" 2>&1)
+filter_rc=$?
+set -e
+[[ "$filter_rc" -eq 2 && "$filter_err" == *"matched 0 templates"* ]] || \
+  fail "expected exit 2 ('matched 0 templates') from alpha_invariance.py --filter on unknown label, got rc=$filter_rc: $filter_err"
 
 echo "  -> [D4] NAME_CAPTURE is reported, with exit 1, when a dependent capture cannot be avoided"
 mkdir -p "$scratch/cap"
