@@ -4671,4 +4671,56 @@ private def pathTac157BadSrc : String :=
   | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
   | _ => false
 
+-- 60. Tactic binder hygiene (#156): fresh internal & readable-default subgoal binders avoid outer
+--     locals, outer dimensions, unqualified globals, declaration names, and inner motive binders.
+private def tacHygiene156Src : String :=
+  "module TacHygiene156\n\
+   def a : Nat := succ zero\n\
+   def _y0 : Nat -> Nat := fun n => succ n\n\
+   def _m0 : Nat := zero\n\
+   def append (xs ys : List Nat) : List Nat :=\n\
+     match xs with | nil => ys | cons u v => cons u (append v ys) end\n\
+   theorem tSumA (a : Nat) (s : Sum Unit Unit) : a = a := by { cases s; rfl; rfl }\n\
+   theorem tNatIh (ih ih3 _m3 : Nat) (n : Nat) : ih3 = ih3 := by { induction n; rfl; rfl }\n\
+   theorem tListH (h : List Nat) : append h nil = h := by {\n\
+     induction h; rfl; ap (fun (r : List Nat) => cons h0 r); exact ih\n\
+   }\n\
+   theorem tDimS1 (q : Path Nat zero (succ zero)) (x : S1) : Path Nat zero (succ zero) :=\n\
+     <i> let unused : Path Nat (q @ i) (q @ i) := by { cases x; rfl; rfl } in\n\
+       let use2 := unused in q @ i\n\
+   theorem tDimPath (_d0 _d1 i j _rw : Path Nat zero (succ zero)) : Path Nat zero (succ zero) :=\n\
+     <_d0> let u : Path Nat (_y0 (_m0)) (_y0 (_m0)) :=\n\
+       by { sym; trans (_y0 _m0); ap _y0; rfl; rfl } in\n\
+       let u2 := u in _d0 @ _d0\n\
+   theorem tIdTac (_y _p _y0 _p0 : Nat) (q : Id Nat _y _p) (q2 : Id Nat _p0 _y0) :\n\
+     Id Nat _y _y0 -> Id Nat _p _p0 :=\n\
+     by { intro hq; rewrite <- q; sym; rewrite q2; trans _y0; rfl; ap (fun (z : Nat) => z); sym; exact hq }\n\
+   theorem tInnerMotive (x y : Nat) (p : x = y) :\n\
+     (Pi (_d0 : Nat) -> PathP (_d1. Nat) y x) :=\n\
+     by { rewrite p; intro _d0; rfl }\n"
+
+#guard match checkV2Files (fun k => if k == "TacHygiene156" then some tacHygiene156Src else none) "TacHygiene156" 256 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 11 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty) &&
+      match rep.v1Report.modules with
+      | [m1] =>
+          let emitted := prettySModule m1
+          match checkFiles (fun k => if k == "TacHygiene156" then some emitted else none) "TacHygiene156" 256 with
+          | .ok r1 => r1.decls.length == 11 && r1.decls.all (fun d => d.assumptions.isEmpty)
+          | .error _ => false
+      | _ => false
+  | .error _ => false
+
+-- Negative control (#156): renaming/fallback never lets a false theorem pass (`a` stays the outer `a`, not `a0`).
+private def tacHygiene156BadSrc : String :=
+  "module TacHygiene156Bad\n\
+   theorem bad (a : Nat) (s : Sum Nat Nat) : a = zero := by { cases s; rfl; rfl }\n"
+
+#guard match checkV2CharModules
+    (fun mn => if mn == pathToModName "TacHygiene156Bad" then some tacHygiene156BadSrc.toList else none)
+    (pathToModName "TacHygiene156Bad") 128 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
+  | _ => false
+
 end Feijoa.V2.Tests

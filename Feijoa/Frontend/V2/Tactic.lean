@@ -315,11 +315,110 @@ def lookupLocalInGoal (x : Name) : List LocalEntry → Option (Nat × LocalEntry
       if nameEq e.name x then some (0, e)
       else (lookupLocalInGoal x rest).map fun (i, le) => (i + 1, le)
 
-def freshGoalIhName (lctx : List LocalEntry) : Name :=
-  let base : Name := ['i', 'h']
-  match lookupLocalInGoal base lctx with
-  | none => base
-  | some _ => ['i', 'h'] ++ natToChars lctx.length
+mutual
+  /-- Collect all bound term and dimension binder names inside a list of `ETm`s in linear time. -/
+  def etmBinderNamesList : List ETm → List Name → List Name
+    | [], acc => acc
+    | t :: ts, acc => etmBinderNamesList ts (etmBinderNamesAux acc t)
+
+  /-- Collect all bound term and dimension binder names inside `t` in linear time (used so
+      motives/families constructed over `t` never pick a binder shadowed by an inner binder of `t`). -/
+  def etmBinderNamesAux (acc : List Name) : ETm → List Name
+    | .leaf _ | .lvar _ | .loop _ => acc
+    | .unOp _ a | .merid a _ | .idIn _ a | .papp a _ => etmBinderNamesAux acc a
+    | .binOp _ a b | .squash a b _ | .split _ a _ b =>
+        etmBinderNamesAux (etmBinderNamesAux acc a) b
+    | .pi _ x A B | .sigma x A B | .cPi x A B | .cSigma x A B | .lam x A B =>
+        etmBinderNamesAux (etmBinderNamesAux (x :: acc) A) B
+    | .pathP i A a0 a1 | .cPathP i A a0 a1 =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (i :: acc) A) a0) a1
+    | .id A a0 a1 | .cId A a0 a1 | .quotEq A a0 a1 _ | .glueP A a0 a1 _
+    | .glue _ A a0 a1 | .cGlue _ A a0 a1 | .unglue _ A a0 a1 =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux acc A) a0) a1
+    | .quot A x y R | .cQuot A x y R =>
+        etmBinderNamesAux (etmBinderNamesAux (x :: y :: acc) A) R
+    | .quotTrunc x y p q _ _ =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux acc x) y) p) q
+    | .pushout A B C f g | .cPushout A B C f g | .glueTm _ A B C f g =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux acc A) B) C) f) g
+    | .plam i body => etmBinderNamesAux (i :: acc) body
+    | .com i A _ _ _ j t b =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (i :: j :: acc) A) t) b
+    | .fhcom A _ _ _ j t b | .hcom A _ _ _ j t b =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (j :: acc) A) t) b
+    | .coe i A _ _ b | .coeSusp i A _ _ b | .coeTrunc i A _ _ b =>
+        etmBinderNamesAux (etmBinderNamesAux (i :: acc) A) b
+    | .coeId i A a0 a1 _ _ b =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (i :: acc) A) a0) a1) b
+    | .coeQuot i A x y R _ _ b =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (i :: x :: y :: acc) A) R) b
+    | .coePushout i A B C f g _ _ b =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux
+          (etmBinderNamesAux (etmBinderNamesAux (i :: acc) A) B) C) f) g) b
+    | .emptyRec x C t =>
+        etmBinderNamesAux (etmBinderNamesAux (x :: acc) C) t
+    | .boolRec x C t u0 u1 =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: acc) C) t) u0) u1
+    | .natRec x C z k r s t =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: k :: r :: acc) C) z) s) t
+    | .sumRec x C a u b v t =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: a :: b :: acc) C) u) v) t
+    | .listRec x C z h t r c xs =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: h :: t :: r :: acc) C) z) c) xs
+    | .s1Rec x C b i l sc =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: i :: acc) C) b) l) sc
+    | .suspRec x C nT sT a i m sc =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux
+          (etmBinderNamesAux (x :: a :: i :: acc) C) nT) sT) m) sc
+    | .truncRec x C a f sq sc =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (x :: a :: acc) C) f) sq) sc
+    | .idRec y p C A a0 d e =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux
+          (etmBinderNamesAux (y :: p :: acc) C) A) a0) d) e
+    | .quotRec x C a f eq tr sc =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux
+          (etmBinderNamesAux (x :: a :: acc) C) f) eq) tr) sc
+    | .pushoutRec x M a fl b fr c i fg sc =>
+        etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux (etmBinderNamesAux
+          (etmBinderNamesAux (x :: a :: b :: c :: i :: acc) M) fl) fr) fg) sc
+    | .emeta _ _ ts => etmBinderNamesList ts acc
+end
+
+def etmBinderNames (t : ETm) : List Name :=
+  etmBinderNamesAux [] t
+
+def freshTacDimGen (depth : Nat) : Name :=
+  '_' :: 'd' :: natToChars depth
+
+/-- Pick a fresh internal dimension binder `_d<k>` avoiding `dctx` and `extraAvoid`. -/
+def pickFreshTacDim (dctx : List Name) (extraAvoid : List Name := []) : Name :=
+  pickFreshAvoiding freshTacDimGen (dctx ++ extraAvoid) dctx.length
+
+def freshTacTermGen (tag : Char) (depth : Nat) : Name :=
+  '_' :: tag :: natToChars depth
+
+/-- Pick a fresh internal term binder `_<tag><k>` avoiding `g.lctx`, `ctx.globals`, `ctx.decl`,
+    `g.dctx`, and `extraAvoid`. -/
+def pickFreshTacTerm (tag : Char) (ctx : TacticCtx) (g : OpenGoal)
+    (extraAvoid : List Name := []) : Name :=
+  pickFreshGenName (freshTacTermGen tag) g.lctx ctx.globals (ctx.decl :: g.dctx ++ extraAvoid)
+
+/-- Pick `base` for a user-visible subgoal term hypothesis (`a`, `b`, `h`, `c`, `ih`) when fresh
+    against `g.lctx`, `ctx.globals`, `ctx.decl`, `g.dctx`, and `extraAvoid`, falling back to
+    `base<k>` when an outer declaration or binder already uses `base` (#156). -/
+def pickReadableTermBinder (base : Name) (ctx : TacticCtx) (g : OpenGoal)
+    (extraAvoid : List Name := []) : Name :=
+  let forbidden := g.lctx.map (·.name) ++ ctx.globals.map (·.name) ++ (ctx.decl :: g.dctx ++ extraAvoid)
+  if !forbidden.any (fun z => nameEq z base) then base
+  else pickFreshAvoiding (fun k => base ++ natToChars k) forbidden 0
+
+/-- Pick `base` for a user-visible subgoal dimension binder (`i`) when fresh against `g.dctx` and
+    `extraAvoid`, falling back to `base<k>` when `base` is already in `g.dctx` (#156). -/
+def pickReadableDimBinder (base : Name) (g : OpenGoal)
+    (extraAvoid : List Name := []) : Name :=
+  let forbidden := g.dctx ++ extraAvoid
+  if !forbidden.any (fun z => nameEq z base) then base
+  else pickFreshAvoiding (fun k => base ++ natToChars k) forbidden 0
 
 def dshiftGoalLctx (lctx : List LocalEntry) : List LocalEntry :=
   lctx.map fun le => { le with ty := le.ty.dshift 0 1, val? := le.val?.map (·.dshift 0 1) }
@@ -331,7 +430,7 @@ def runIntroOne (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (x : Name) :
     Except V2ElabErr (ElabState × OpenGoal) := do
   match ← ctx.whnf st g.lctx g.target with
   | .pi _ _ A B =>
-      let x' := if nameEq x ['_'] then pickFreshWildName g.lctx ctx.globals else x
+      let x' := if nameEq x ['_'] then pickFreshWildName g.lctx ctx.globals (ctx.decl :: g.dctx) else x
       let (st1, m, g1) := mkChildGoal ctx st g.dctx g.Φ ({ name := x', ty := A } :: g.lctx) B
       .ok (solveMetaEntry st1 g.metaId (.lam x' A m), g1)
   | .pathP _ A _ _ =>
@@ -437,18 +536,22 @@ def runOneTactic
           let revTy := .pathP ['_'] (A0.dshift 0 1) a1 a0
           let (st1, g1Meta, g1) := mkChildGoal ctx st g.dctx g.Φ g.lctx revTy
           let g1Ann : ETm := .binOp .ann g1Meta revTy
+          let iNm := pickFreshTacDim g.dctx
+          let jNm := pickFreshTacDim (iNm :: g.dctx)
           let φi : ECof := .or (.eq (.var 0) .zero) (.eq (.var 0) .one)
           let tube : ETm :=
             .split (.eq (.var 1) .zero) (.papp (g1Ann.dshift 0 2) (.var 0))
                    (.eq (.var 1) .one) (a1.dshift 0 2)
           let pf : ETm :=
-            .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (a1.dshift 0 1))
+            .plam iNm (.hcom (A0.dshift 0 1) .zero .one φi jNm tube (a1.dshift 0 1))
           .ok (solveMetaEntry st1 g.metaId pf, [g1])
       | .id A a0 a1 =>
           let revTy := .id A a1 a0
           let (st1, g1Meta, g1) := mkChildGoal ctx st g.dctx g.Φ g.lctx revTy
           let C := .id (A.tshift 0 2) (.lvar 1) (a1.tshift 0 2)
-          let pf : ETm := .idRec ['_', 'y'] ['_', 'p'] C A a1 (eReflId a1) g1Meta
+          let yNm := pickFreshTacTerm 'y' ctx g
+          let pNm := pickFreshTacTerm 'p' ctx g [yNm]
+          let pf : ETm := .idRec yNm pNm C A a1 (eReflId a1) g1Meta
           .ok (solveMetaEntry st1 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st g ['s', 'y', 'm'])
   | .trans midExpr =>
@@ -462,12 +565,14 @@ def runOneTactic
           let (st3, g2Meta, g2) := mkChildGoal ctx st2 g.dctx g.Φ g.lctx ty2
           let g1Ann : ETm := .binOp .ann g1Meta ty1
           let g2Ann : ETm := .binOp .ann g2Meta ty2
+          let iNm := pickFreshTacDim g.dctx
+          let jNm := pickFreshTacDim (iNm :: g.dctx)
           let φi : ECof := .or (.eq (.var 0) .zero) (.eq (.var 0) .one)
           let tube : ETm :=
             .split (.eq (.var 1) .zero) (a0.dshift 0 2)
                    (.eq (.var 1) .one) (.papp (g2Ann.dshift 0 2) (.var 0))
           let pf : ETm :=
-            .plam ['i'] (.hcom (A0.dshift 0 1) .zero .one φi ['j'] tube (.papp (g1Ann.dshift 0 1) (.var 0)))
+            .plam iNm (.hcom (A0.dshift 0 1) .zero .one φi jNm tube (.papp (g1Ann.dshift 0 1) (.var 0)))
           .ok (solveMetaEntry st3 g.metaId pf, [g1, g2])
       | .id A a0 a1 =>
           let (st1, mid, _) ← elabTermFn g.dctx g.Φ g.lctx st midExpr (some A)
@@ -476,7 +581,9 @@ def runOneTactic
           let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx ty1
           let (st3, g2Meta, g2) := mkChildGoal ctx st2 g.dctx g.Φ g.lctx ty2
           let C := .id (A.tshift 0 2) (a0.tshift 0 2) (.lvar 1)
-          let pf : ETm := .idRec ['_', 'y'] ['_', 'p'] C A mid g1Meta g2Meta
+          let yNm := pickFreshTacTerm 'y' ctx g
+          let pNm := pickFreshTacTerm 'p' ctx g [yNm]
+          let pf : ETm := .idRec yNm pNm C A mid g1Meta g2Meta
           .ok (solveMetaEntry st3 g.metaId pf, [g1, g2])
       | _ => .error (tacFail ctx st g ['t', 'r', 'a', 'n', 's'])
   | .ap fnExpr =>
@@ -496,7 +603,8 @@ def runOneTactic
               let subTy := .pathP ['_'] (AZ.dshift 0 1) xZ yZ
               let (st7, g1Meta, g1) := mkChildGoal ctx st6 g.dctx g.Φ g.lctx subTy
               let g1Ann : ETm := .binOp .ann g1Meta subTy
-              let pf : ETm := .plam ['i'] (.binOp .app (f'.dshift 0 1) (.papp (g1Ann.dshift 0 1) (.var 0)))
+              let iNm := pickFreshTacDim g.dctx
+              let pf : ETm := .plam iNm (.binOp .app (f'.dshift 0 1) (.papp (g1Ann.dshift 0 1) (.var 0)))
               .ok (solveMetaEntry st7 g.metaId pf, [g1])
           | _ => .error (tacFail ctx st1 g ['a', 'p'])
       | .id B lhs rhs =>
@@ -514,7 +622,9 @@ def runOneTactic
               let (st7, g1Meta, g1) := mkChildGoal ctx st6 g.dctx g.Φ g.lctx subTy
               let fx := ETm.binOp .app f' xZ
               let C := .id (B.tshift 0 2) (fx.tshift 0 2) (.binOp .app (f'.tshift 0 2) (.lvar 1))
-              let pf : ETm := .idRec ['_', 'y'] ['_', 'p'] C A xZ (eReflId fx) g1Meta
+              let yNm := pickFreshTacTerm 'y' ctx g
+              let pNm := pickFreshTacTerm 'p' ctx g [yNm]
+              let pf : ETm := .idRec yNm pNm C A xZ (eReflId fx) g1Meta
               .ok (solveMetaEntry st7 g.metaId pf, [g1])
           | _ => .error (tacFail ctx st1 g ['a', 'p'])
       | _ => .error (tacFail ctx st g ['a', 'p'])
@@ -530,8 +640,8 @@ def runOneTactic
       | none => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])
       | some (idx, le) =>
           let scTyW ← ctx.whnf st g.lctx (le.ty.tshift 0 (idx + 1))
-          let mVar := freshMotiveName g.lctx.length
           let C := g.target.abstractVar 0 idx
+          let mVar := pickFreshGenName freshMotiveName g.lctx ctx.globals (ctx.decl :: g.dctx ++ etmBinderNames C)
           match scTyW with
           | .leaf .empty =>
               .ok (solveMetaEntry st g.metaId (.emptyRec mVar C (.lvar idx)), [])
@@ -540,15 +650,15 @@ def runOneTactic
               let (st2, m1, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .false))
               .ok (solveMetaEntry st2 g.metaId (.boolRec mVar C (.lvar idx) m0 m1), [g0, g1])
           | .leaf .nat =>
-              let ihNm := freshGoalIhName g.lctx
+              let ihNm := pickReadableTermBinder ['i', 'h'] ctx g [x]
               let (st1, mz, gz) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .zero))
               let stepCtx := { name := ihNm, ty := C } :: { name := x, ty := .leaf .nat } :: g.lctx
               let stepTy := (C.tshift 1 2).tsubst1 0 (.unOp .succ (.lvar 1))
               let (st2, ms, gs) := mkChildGoal ctx st1 g.dctx g.Φ stepCtx stepTy
               .ok (solveMetaEntry st2 g.metaId (.natRec mVar C mz x ihNm ms (.lvar idx)), [gz, gs])
           | .binOp .sum A B =>
-              let aNm : Name := ['a']
-              let bNm : Name := ['b']
+              let aNm := pickReadableTermBinder ['a'] ctx g
+              let bNm := pickReadableTermBinder ['b'] ctx g
               let lctxA := { name := aNm, ty := A } :: g.lctx
               let tyA := (C.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))
               let lctxB := { name := bNm, ty := B } :: g.lctx
@@ -557,8 +667,8 @@ def runOneTactic
               let (st2, mv, gv) := mkChildGoal ctx st1 g.dctx g.Φ lctxB tyB
               .ok (solveMetaEntry st2 g.metaId (.sumRec mVar C aNm mu bNm mv (.lvar idx)), [gu, gv])
           | .unOp .list A =>
-              let hNm : Name := ['h']
-              let ihNm := freshGoalIhName g.lctx
+              let hNm := pickReadableTermBinder ['h'] ctx g [x]
+              let ihNm := pickReadableTermBinder ['i', 'h'] ctx g [x, hNm]
               let (st1, mz, gz) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .nil))
               let stepCtx :=
                 { name := ihNm, ty := C.tshift 1 1 } ::
@@ -568,15 +678,15 @@ def runOneTactic
               let (st2, mc, gc) := mkChildGoal ctx st1 g.dctx g.Φ stepCtx stepTy
               .ok (solveMetaEntry st2 g.metaId (.listRec mVar C mz hNm x ihNm mc (.lvar idx)), [gz, gc])
           | .leaf .s1 =>
-              let iNm : Name := ['i']
+              let iNm := pickReadableDimBinder ['i'] g
               let (st1, mb, gb) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .base))
               let loopTy := (C.dshift 0 1).tsubst1 0 (.loop (.var 0))
               let (st2, ml, gl) :=
                 mkChildGoal ctx st1 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) (dshiftGoalLctx g.lctx) loopTy
               .ok (solveMetaEntry st2 g.metaId (.s1Rec mVar C mb iNm ml (.lvar idx)), [gb, gl])
           | .unOp .susp A =>
-              let aNm : Name := ['a']
-              let iNm : Name := ['i']
+              let aNm := pickReadableTermBinder ['a'] ctx g
+              let iNm := pickReadableDimBinder ['i'] g
               let (st1, mn, gn) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .north))
               let (st2, ms, gs) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .south))
               let meridCtx := { name := aNm, ty := A.dshift 0 1 } :: dshiftGoalLctx g.lctx
@@ -585,14 +695,14 @@ def runOneTactic
                 mkChildGoal ctx st2 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) meridCtx meridTy
               .ok (solveMetaEntry st3 g.metaId (.suspRec mVar C mn ms aNm iNm mm (.lvar idx)), [gn, gs, gm])
           | .unOp .trunc A =>
-              let aNm : Name := ['a']
+              let aNm := pickReadableTermBinder ['a'] ctx g
               let (st1, mf, gf) :=
                 mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eInTruncSub C)
               let (st2, msq, gsq) :=
                 mkChildGoal ctx st1 g.dctx g.Φ g.lctx (eTruncSqTy A C)
               .ok (solveMetaEntry st2 g.metaId (.truncRec mVar C aNm mf msq (.lvar idx)), [gf, gsq])
           | .quot A _ _ R =>
-              let aNm : Name := ['a']
+              let aNm := pickReadableTermBinder ['a'] ctx g
               let (st1, mf, gf) :=
                 mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eQuotInSub C)
               let (st2, meq, geq) :=
@@ -601,10 +711,10 @@ def runOneTactic
                 mkChildGoal ctx st2 g.dctx g.Φ g.lctx (eQuotSetTy A R C)
               .ok (solveMetaEntry st3 g.metaId (.quotRec mVar C aNm mf meq mtr (.lvar idx)), [gf, geq, gtr])
           | .pushout A B C0 f gP =>
-              let aNm : Name := ['a']
-              let bNm : Name := ['b']
-              let cNm : Name := ['c']
-              let iNm : Name := ['i']
+              let aNm := pickReadableTermBinder ['a'] ctx g
+              let bNm := pickReadableTermBinder ['b'] ctx g
+              let cNm := pickReadableTermBinder ['c'] ctx g
+              let iNm := pickReadableDimBinder ['i'] g
               let (st1, mfl, gfl) :=
                 mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eInlPSub C)
               let (st2, mfr, gfr) :=
@@ -639,7 +749,8 @@ def runOneTactic
             else
               let (nextTarget, _) := replaceSubterm 0 0 fromTm toTm targZ
               let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx nextTarget
-              let pf : ETm := .coe ['_', 'r', 'w'] fam rStart rEnd g1Meta
+              let rwNm := pickFreshTacDim g.dctx (etmBinderNames fam)
+              let pf : ETm := .coe rwNm fam rStart rEnd g1Meta
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | .id A a b =>
           let AZ := qual (← ctx.zonk st1 A)
@@ -659,15 +770,20 @@ def runOneTactic
             else
               let (nextTarget, _) := replaceSubterm 0 0 fromTm toTm targZ
               let (st2, g1Meta, g1) := mkChildGoal ctx st1 g.dctx g.Φ g.lctx nextTarget
+              let exM := etmBinderNames motiveC
+              let yNm := pickFreshTacTerm 'y' ctx g exM
+              let pNm := pickFreshTacTerm 'p' ctx g (yNm :: exM)
               let pf : ETm :=
                 if rev then
                   -- `rewrite <- p` (`b ↦ a`): direct `idRec` along `p : Id A a b` (strict β on `reflId`)
-                  .idRec ['_', 'y'] ['_', 'p'] motiveC AZ aZ g1Meta pZ
+                  .idRec yNm pNm motiveC AZ aZ g1Meta pZ
                 else
                   -- `rewrite p` (`a ↦ b`): invert `p` to `Id A b a`, then eliminate via `idRec` (strict β on `reflId`)
                   let symC := .id (AZ.tshift 0 2) (.lvar 1) (aZ.tshift 0 2)
-                  let symP := ETm.idRec ['_', 'y'] ['_', 'p'] symC AZ aZ (eReflId aZ) pZ
-                  .idRec ['_', 'y'] ['_', 'p'] motiveC AZ bZ g1Meta symP
+                  let syNm := pickFreshTacTerm 'y' ctx g
+                  let spNm := pickFreshTacTerm 'p' ctx g [syNm]
+                  let symP := ETm.idRec syNm spNm symC AZ aZ (eReflId aZ) pZ
+                  .idRec yNm pNm motiveC AZ bZ g1Meta symP
               .ok (solveMetaEntry st2 g.metaId pf, [g1])
       | _ => .error (tacFail ctx st1 g ['r', 'e', 'w', 'r', 'i', 't', 'e'])
 
