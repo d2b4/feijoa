@@ -13,15 +13,14 @@ Each template carries a witness theorem that pins the *as-written* meaning, plus
 false witness. For every candidate name the true twin must be accepted (or refused with the
 explicit `NAME_CAPTURE` diagnostic), and the false twin must never be accepted.
 
-Usage: alpha_invariance.py <path-to-feijoa-binary>
+Usage: alpha_invariance.py <path-to-feijoa-binary> [--filter <label-substring>]
 """
+import argparse
 import json
 import pathlib
 import subprocess
 import sys
 import tempfile
-
-FEIJOA = sys.argv[1]
 
 # Names an author may legally write that collide with generated binders at some depth,
 # plus ordinary controls. `X` is the renamed binder; `Y` is a second binder for templates
@@ -421,10 +420,10 @@ TEMPLATES = [
 ]
 
 
-def run(src: str, workdir: pathlib.Path):
+def run(feijoa_bin: str, src: str, workdir: pathlib.Path):
     path = workdir / "A.fj"
     path.write_text("module A\n\n" + src)
-    r = subprocess.run([FEIJOA, "check", "--json", str(path)], capture_output=True, text=True)
+    r = subprocess.run([feijoa_bin, "check", "--json", str(path)], capture_output=True, text=True)
     code = None
     if r.returncode != 0:
         try:
@@ -435,6 +434,19 @@ def run(src: str, workdir: pathlib.Path):
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Renaming-invariance test for feijoa check.")
+    parser.add_argument("feijoa_bin", help="Path to compiled feijoa binary")
+    parser.add_argument("--filter", dest="label_filter", default=None,
+                        help="Run only templates whose label contains this substring")
+    args = parser.parse_args()
+    selected = [
+        t for t in TEMPLATES
+        if args.label_filter is None or args.label_filter in t[0]
+    ]
+    if not selected:
+        print(f"ERROR: --filter '{args.label_filter}' matched 0 templates", file=sys.stderr)
+        return 2
+
     failures = []
     runs = 0
     refused = 0
@@ -442,11 +454,11 @@ def main() -> int:
         work = pathlib.Path(tmp)
         (work / "ImpSelA.fj").write_text("module ImpSelA\ndef val : Nat := succ zero\n")
         (work / "ImpSelB.fj").write_text("module ImpSelB\ndef val : Nat := succ (succ zero)\ndef other : Nat := zero\n")
-        for label, body, good, bad, *rest in TEMPLATES:
+        for label, body, good, bad, *rest in selected:
             names = rest[0] if rest else NAMES
             expected_capture = rest[1] if len(rest) > 1 else set()
-            base_good = run((body + "\n" + good).replace("X", "plainName"), work)
-            base_bad = run((body + "\n" + bad).replace("X", "plainName"), work)
+            base_good = run(args.feijoa_bin, (body + "\n" + good).replace("X", "plainName"), work)
+            base_bad = run(args.feijoa_bin, (body + "\n" + bad).replace("X", "plainName"), work)
             if base_good != (0, None):
                 failures.append(f"{label}: baseline true witness not accepted: {base_good}")
                 continue
@@ -454,7 +466,7 @@ def main() -> int:
                 failures.append(f"{label}: baseline false witness accepted")
                 continue
             for name in names:
-                rc, code = run((body + "\n" + good).replace("X", name), work)
+                rc, code = run(args.feijoa_bin, (body + "\n" + good).replace("X", name), work)
                 runs += 1
                 if name in expected_capture:
                     if rc == 1 and code == "NAME_CAPTURE":
@@ -469,7 +481,7 @@ def main() -> int:
                     failures.append(
                         f"{label}: renaming the binder to '{name}' changed the true witness "
                         f"verdict to exit {rc} ({code})")
-                rc, code = run((body + "\n" + bad).replace("X", name), work)
+                rc, code = run(args.feijoa_bin, (body + "\n" + bad).replace("X", name), work)
                 runs += 1
                 if rc == 0:
                     failures.append(
@@ -479,7 +491,7 @@ def main() -> int:
         for f in failures:
             print("  - " + f, file=sys.stderr)
         return 1
-    print(f"  OK: {len(TEMPLATES)} templates, {runs} checks, "
+    print(f"  OK: {len(selected)} templates, {runs} checks, "
           f"{refused} explicit NAME_CAPTURE refusals, 0 verdict changes")
     return 0
 
