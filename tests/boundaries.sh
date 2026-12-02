@@ -2164,6 +2164,51 @@ finally:
     s.close()
 PY
 
+echo "  -> [#155] A named hole inside refine is rejected by feijoa check, and reported as itself"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #155 named holes in refine"
+import json, pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue155"
+w.mkdir(parents=True)
+(w / "Sym.fj").write_text("module Sym\n"
+                          "theorem symT (x y : Nat) (p : Path Nat x y) : Path Nat y x := by { sym; exact p }\n")
+sub = "theorem r (x y : Nat) (p : Path Nat x y) : Path Nat y x := by { refine symT _ _ ?sub; exact p }\n"
+(w / "Sub.fj").write_text("module Sub\nimport Sym\n" + sub)
+(w / "Wild.fj").write_text("module Wild\nimport Sym\n" + sub.replace("?sub", "_"))
+(w / "Later.fj").write_text("module Later\nimport Sym\n" + sub +
+                            "theorem b : Sigma (a : Unit) * Unit := by { refine (?first, ?second); exact tt }\n")
+
+def check(f, *extra):
+    r = subprocess.run([feijoa, "check", "--json", "--root", str(w), *extra, str(w / f)],
+                       capture_output=True, text=True)
+    return r.returncode, (json.loads(r.stderr.splitlines()[-1]) if r.stderr.strip() else None)
+
+# `_` checks; `?sub`, closed by the later `exact p`, is rejected as a named hole (#155).
+assert check("Wild.fj")[0] == 0
+rc, d = check("Sub.fj")
+assert rc == 1 and d["code"] == "UNSOLVED_HOLE" and d["stage"] == "validate" and d["declaration"] == "Sub.r", d
+# With its dependency cached, --strict-cache still reports the source's own named hole, never
+# CACHE_TAMPERED: the hole does not depend on any cached object.
+cache = w / "cache"
+assert check("Wild.fj", "--cache-dir", str(cache))[0] == 0
+rc, d = check("Sub.fj", "--cache-dir", str(cache), "--strict-cache")
+assert rc == 1 and d["code"] == "UNSOLVED_HOLE" and d["stage"] == "validate", d
+
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
+try:
+    # Alone, the closed named hole is the error feijoa check gives.
+    r = s.check(str(w / "Sub.fj"))
+    assert not r["ok"] and [d["code"] for d in r["diagnostics"]] == ["UNSOLVED_HOLE"], r["diagnostics"]
+    # Before a declaration with an open goal, that goal is still shown.
+    r = s.check(str(w / "Later.fj"))
+    msgs = [d["message"] for d in r["diagnostics"]]
+    assert not r["ok"] and any("?second" in m for m in msgs), r["diagnostics"]
+finally:
+    s.close()
+PY
+
 echo "  -> [#119] Projection hover on (e).field and on every segment of x.a.b"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #119 postfix projection hover"
 import pathlib, subprocess, sys

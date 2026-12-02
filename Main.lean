@@ -310,6 +310,9 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
             | some m => res.hitMods.any (· == m)
             | none => false
           match ferr with
+          | .certErr (.valErr (.namedHole ..)) =>
+              -- A named hole is a property of the source alone, never of a hint (issue #155).
+              emitDiag cfg.json inner
           | .certErr (.valErr _) =>
               emitDiag cfg.json (cacheTamperedDiag inner.moduleName
                 s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
