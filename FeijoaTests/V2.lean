@@ -4591,4 +4591,45 @@ private def letChainSrc (n : Nat) : String :=
   | .ok rep => rep.v1Report.decls.length == 5
   | .error _ => false
 
+-- 58. Simultaneous multi-binder substitution in `eWhnf` (`natRec` on `succ`/`natLit`, `listRec` on `cons`)
+--     and `inferETmType?` (`idRec`) shifts inner arguments so free local variables are preserved (issue #174).
+private def unifySubst174Src : String :=
+  "module UnifySubst174\n\
+   def add (m n : Nat) : Nat :=\n\
+     match m with | zero => n | succ k => succ (add k n) end\n\
+   def app (xs ys : List Nat) : List Nat :=\n\
+     match xs with | nil => ys | cons h t => cons h (app t ys) end\n\
+   def takeSucc {x : Nat} (p : Path Nat (succ x) (succ x)) : Nat := x\n\
+   def takeCons {h : Nat} {t : List Nat} (p : Path (List Nat) (cons h t) (cons h t)) : List Nat := t\n\
+   def probeNat (b a dummy : Nat) : Nat :=\n\
+     takeSucc ((<i> add (succ a) b) : Path Nat (add (succ a) b) (add (succ a) b))\n\
+   def probeNatLit (b dummy : Nat) : Nat :=\n\
+     takeSucc ((<i> add 1 b) : Path Nat (add 1 b) (add 1 b))\n\
+   def probeList (ys xs : List Nat) (h0 d1 d2 : Nat) : List Nat :=\n\
+     takeCons ((<i> app (cons h0 xs) ys) : Path (List Nat) (app (cons h0 xs) ys) (app (cons h0 xs) ys))\n\
+   def polyTake.{u} {T : U u} (w : T) : Unit := tt\n\
+   def probeIdRec (a0 a1 : Nat) (e : Id Nat a0 a1) (dummy : Nat) : Unit :=\n\
+     polyTake (idRec (y p. Path (Id Nat a0 y) p p) Nat a0 (<_> idIn [0 = 0] (<_> a0)) e)\n\
+   theorem probeNat_eq (b a dummy : Nat) : probeNat b a dummy = add a b := <i> add a b\n\
+   theorem probeList_eq (ys xs : List Nat) (h0 d1 d2 : Nat) : probeList ys xs h0 d1 d2 = app xs ys := <i> app xs ys\n"
+
+#guard match checkV2CharModules
+    (fun mn => if mn == pathToModName "UnifySubst174" then some unifySubst174Src.toList else none)
+    (pathToModName "UnifySubst174") 256 with
+  | .ok rep =>
+      rep.v1Report.decls.length == 11 &&
+      rep.v1Report.decls.all (fun d => d.assumptions.isEmpty)
+  | .error _ => false
+
+-- Negative control (#174): asserting `probeNat b a dummy = add a dummy` (the pre-fix corrupted value!)
+-- must fail specifically on path boundary mismatch, not pass or fail earlier.
+private def unifySubst174BadSrc : String :=
+  unifySubst174Src ++ "theorem bad (b a dummy : Nat) : probeNat b a dummy = add a dummy := <i> add a dummy\n"
+
+#guard match checkV2CharModules
+    (fun mn => if mn == pathToModName "UnifySubst174" then some unifySubst174BadSrc.toList else none)
+    (pathToModName "UnifySubst174") 256 with
+  | .error (.certErr (.v1Err (.kernelError _ _ _ .leftBoundaryMismatch))) => true
+  | _ => false
+
 end Feijoa.V2.Tests
