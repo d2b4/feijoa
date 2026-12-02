@@ -68,8 +68,8 @@ feijoa/
 ├── Feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
 │   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst, FastSubst
-│   ├── Rules/                 # Cof, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}
-│   ├── Kernel/                # Cof, Outcome, Eval/{Base,Sound,Mono}, Conv/{Core,SoundTm,Sound,Mono}, Check, Complete
+│   ├── Rules/                 # Cof, CofDec, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}
+│   ├── Kernel/                # Cof (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono}, Conv/{Core,SoundTm,Sound,Mono}, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id}, Interp/{Base,Core,F3,Trunc,Id,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab,Check}) & V2/ (AST, Lexer, Parser, PrettyV1, Validate, ElabIR, Unify, Tactic, Elab, Lower)
 │   ├── Extract/               # CoreIR, Reduce, Residualize/{Base,ExtRel,Lower,Sound,Entry}, Codec, EmitLean

@@ -1,3 +1,4 @@
+import Feijoa.Rules.CofDec
 import Feijoa.Rules.Inversion
 import Feijoa.Syntax.FastSubst
 
@@ -9,11 +10,14 @@ and cofibration utilities backing `F3` static `Glue`/`ua` residualization and
 `--lift-bool` hoisting in `Feijoa.Extract.Residualize`, strictly within
 `[propext, Quot.sound]`:
 
-1. **Constructive cofibration satisfaction & refutation (`extCofSatBool`, `extCofEval0`,
-   `stripFresh0Aux`, `isRefutable0`):**
-   - `extCofSatBool_id_sound` certifies closed/open constant true cofibrations at any `d`.
-   - `stripFresh0Aux` uses `CofEntails.all_fresh` to refute universal boundary cofibrations
-     such as `∀ i. (i = 0 ∨ i = 1)` produced inside Angiuli et al. §2.11 `comGlueReduct`.
+1. **Complete constructive cofibration satisfaction & refutation (`extCofSatBool`,
+   `extCofEval0`, `isRefutable0`):**
+   - `extCofSatBool DSub.id` decides empty-context entailment `[] ⊢ φ` in linear `O(|φ|)`
+     time at arbitrary dimension `d`, proved both sound and complete (`extCofSatBool_id_iff`,
+     `extCofEval0_iff`).
+   - `isRefutable0 φ := entailsDec 0 [φ] .cbot` decides 0-dimensional refutation `[φ] ⊢ ⊥`
+     via the verified `Rules`-layer decider (`Feijoa.Rules.CofDec`), proved both sound and
+     complete (`isRefutable0_iff`).
 2. **Dimension unshifting (`tryUnshiftTm0`):**
    Recovers a dimension-independent term `t0 : Tm 0 n` from `t : Tm 1 n` with `t0.dshift = t`
    (used by `--lift-bool` to hoist `Bool` scrutinees out of universe paths).
@@ -30,18 +34,28 @@ namespace Feijoa.Extract
 open Feijoa.Syntax
 open Feijoa.Rules
 
-/-! ## 1. Constructive Cofibration Satisfaction & Refutation -/
+/-! ## 1. Complete Constructive Cofibration Satisfaction & Refutation -/
 
-/-- Constructive boolean evaluator for `Cof` satisfaction under `DSub.id`. -/
+/-- Linear-time `O(|a|)` constructive boolean evaluator for `CofSat ρ a`. -/
 def extCofSatBool {k d : Nat} (ρ : DSub k d) : Cof d → Bool
   | .ceq r s => decide (r.subst ρ = s.subst ρ)
   | .cor a b => extCofSatBool ρ a || extCofSatBool ρ b
   | .cand a b => extCofSatBool ρ a && extCofSatBool ρ b
   | .call a => extCofSatBool (DSub.lift ρ) a
 
-/-- Constructive boolean truth value of a 0-dimensional cofibration `φ : Cof 0`. -/
+/-- Constructive boolean truth value of a 0-dimensional cofibration `φ : Cof 0` (`[] ⊢ φ`). -/
 def extCofEval0 (φ : Cof 0) : Bool :=
   extCofSatBool DSub.id φ
+
+theorem extCofSatBool_iff {k d : Nat} (ρ : DSub k d) :
+    ∀ (a : Cof d), extCofSatBool ρ a = true ↔ CofSat ρ a
+  | .ceq r s => by simp [extCofSatBool, CofSat]
+  | .cor a b => by
+      simp only [extCofSatBool, CofSat, Bool.or_eq_true, extCofSatBool_iff ρ a, extCofSatBool_iff ρ b]
+  | .cand a b => by
+      simp only [extCofSatBool, CofSat, Bool.and_eq_true, extCofSatBool_iff ρ a, extCofSatBool_iff ρ b]
+  | .call a => by
+      simp only [extCofSatBool, CofSat, extCofSatBool_iff (DSub.lift ρ) a]
 
 theorem extCofSatBool_id_sound :
     ∀ {d : Nat} {a : Cof d}, extCofSatBool (DSub.id (d := d)) a = true → CofEntails (d := d) [] a
@@ -61,175 +75,41 @@ theorem extCofSatBool_id_sound :
       simp only [extCofSatBool, DSub.lift_id] at h
       exact .all_intro (extCofSatBool_id_sound (d := d + 1) h)
 
+theorem extCofSatBool_id_complete {d : Nat} {a : Cof d} (h : CofEntails (d := d) [] a) :
+    extCofSatBool (DSub.id (d := d)) a = true :=
+  (extCofSatBool_iff DSub.id a).2 (cofEntails_models h DSub.id fun _ hm => nomatch hm)
+
+theorem extCofSatBool_id_iff {d : Nat} (a : Cof d) :
+    extCofSatBool (DSub.id (d := d)) a = true ↔ CofEntails (d := d) [] a :=
+  ⟨extCofSatBool_id_sound, extCofSatBool_id_complete⟩
+
 theorem extCofEval0_sound {φ : Cof 0} (h : extCofEval0 φ = true) :
     CofEntails (d := 0) [] φ :=
   extCofSatBool_id_sound h
 
-/-- Fuel-bounded structural stripping of endpoint comparisons (`var 0 = 0`, `var 0 = 1`)
-    from disjunctions under `∀ i.` via `CofEntails.all_fresh`, turning e.g.
-    `∀ i. (i = 0 ∨ i = 1)` into `∀ i. (⊥ ∨ ⊥)` (reduces directly in Lean's kernel by `rfl`). -/
-def stripFresh0Aux : Nat → Cof 1 → Cof 1
-  | 0, c => c
-  | _ + 1, .ceq (.var _) .zero => .cbot
-  | _ + 1, .ceq .zero (.var _) => .cbot
-  | _ + 1, .ceq (.var _) .one => .cbot
-  | _ + 1, .ceq .one (.var _) => .cbot
-  | _ + 1, .ceq .zero .zero => .ceq .zero .zero
-  | _ + 1, .ceq .zero .one => .ceq .zero .one
-  | _ + 1, .ceq .one .zero => .ceq .one .zero
-  | _ + 1, .ceq .one .one => .ceq .one .one
-  | _ + 1, .ceq (.var i) (.var j) => .ceq (.var i) (.var j)
-  | fuel + 1, .cor a b => .cor (stripFresh0Aux fuel a) (stripFresh0Aux fuel b)
-  | _ + 1, .cand a b => .cand a b
-  | _ + 1, .call a => .call a
+theorem extCofEval0_complete {φ : Cof 0} (h : CofEntails (d := 0) [] φ) :
+    extCofEval0 φ = true :=
+  extCofSatBool_id_complete h
 
-private theorem cof_all_mono {Φ : FaceCtx 0} {a b : Cof 1}
-    (himp : CofEntails (a :: Φ.dshift) b) (h : CofEntails Φ (.call a)) :
-    CofEntails Φ (.call b) := by
-  refine .all_intro ?_
-  have ha : CofEntails Φ.dshift a := by
-    have h0 := CofEntails.all_elim (Dim.var 0) h.dshift
-    have hsub : (a.dsubst (DSub.lift (DSub.shift (d := 0)))).dsubst1 (.var 0) = a := by
-      rw [Cof.dsubst1, Cof.dsubst_comp]
-      have hid : DSub.comp (DSub.single (.var 0)) (DSub.lift (DSub.shift (d := 0))) = DSub.id (d := 1) := by
-        funext i
-        refine Fin.cases rfl (fun j => Fin.elim0 j) i
-      rw [hid, Cof.dsubst_id]
-    rw [hsub] at h0
-    exact h0
-  exact CofEntails.cut1 ha himp
+theorem extCofEval0_iff (φ : Cof 0) :
+    extCofEval0 φ = true ↔ CofEntails (d := 0) [] φ :=
+  ⟨extCofEval0_sound, extCofEval0_complete⟩
 
-private theorem fin1_eq_zero (i : Fin 1) : i = 0 :=
-  Fin.ext (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ i.isLt))
-
-private theorem stripFresh0Aux_or_sound {Φ : FaceCtx 0} :
-    ∀ (fuel : Nat) (a k : Cof 1),
-      CofEntails Φ (.call (.cor a k)) →
-      CofEntails Φ (.call (.cor (stripFresh0Aux fuel a) k))
-  | 0, _, _, h => h
-  | _ + 1, .ceq (.var i) .zero, k, h => by
-      have hi : i = 0 := fin1_eq_zero i
-      subst hi
-      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .zero h
-      exact cof_all_mono (.or_r (.head _ _)) hk
-  | _ + 1, .ceq .zero (.var i), k, h => by
-      have hi : i = 0 := fin1_eq_zero i
-      subst hi
-      have h' : CofEntails Φ (.call (.cor (.ceq (.var 0) .zero) k)) :=
-        cof_all_mono (.or_elim (.or_l (.symm (.head _ _))) (.or_r (.head _ _)) (.head _ _)) h
-      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .zero h'
-      exact cof_all_mono (.or_r (.head _ _)) hk
-  | _ + 1, .ceq (.var i) .one, k, h => by
-      have hi : i = 0 := fin1_eq_zero i
-      subst hi
-      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .one h
-      exact cof_all_mono (.or_r (.head _ _)) hk
-  | _ + 1, .ceq .one (.var i), k, h => by
-      have hi : i = 0 := fin1_eq_zero i
-      subst hi
-      have h' : CofEntails Φ (.call (.cor (.ceq (.var 0) .one) k)) :=
-        cof_all_mono (.or_elim (.or_l (.symm (.head _ _))) (.or_r (.head _ _)) (.head _ _)) h
-      have hk : CofEntails Φ (.call k) := CofEntails.all_fresh .one h'
-      exact cof_all_mono (.or_r (.head _ _)) hk
-  | _ + 1, .ceq .zero .zero, _, h => by simp only [stripFresh0Aux]; exact h
-  | _ + 1, .ceq .zero .one, _, h => by simp only [stripFresh0Aux]; exact h
-  | _ + 1, .ceq .one .zero, _, h => by simp only [stripFresh0Aux]; exact h
-  | _ + 1, .ceq .one .one, _, h => by simp only [stripFresh0Aux]; exact h
-  | _ + 1, .ceq (.var _) (.var _), _, h => by simp only [stripFresh0Aux]; exact h
-  | _ + 1, .cand _ _, _, h => by simp only [stripFresh0Aux]; exact h
-  | _ + 1, .call _, _, h => by simp only [stripFresh0Aux]; exact h
-  | fuel + 1, .cor a b, k, h => by
-      simp only [stripFresh0Aux]
-      have h1 : CofEntails Φ (.call (.cor a (.cor b k))) :=
-        cof_all_mono (.or_elim
-          (.or_elim (.or_l (.head _ _)) (.or_r (.or_l (.head _ _))) (.head _ _))
-          (.or_r (.or_r (.head _ _)))
-          (.head _ _)) h
-      have h2 := stripFresh0Aux_or_sound fuel a (.cor b k) h1
-      have h3 : CofEntails Φ (.call (.cor b (.cor (stripFresh0Aux fuel a) k))) :=
-        cof_all_mono (.or_elim
-          (.or_r (.or_l (.head _ _)))
-          (.or_elim (.or_l (.head _ _)) (.or_r (.or_r (.head _ _))) (.head _ _))
-          (.head _ _)) h2
-      have h4 := stripFresh0Aux_or_sound fuel b (.cor (stripFresh0Aux fuel a) k) h3
-      exact cof_all_mono (.or_elim
-        (.or_l (.or_r (.head _ _)))
-        (.or_elim (.or_l (.or_l (.head _ _))) (.or_r (.head _ _)) (.head _ _))
-        (.head _ _)) h4
-
-private theorem stripFresh0Aux_sound {Φ : FaceCtx 0} (fuel : Nat) (a : Cof 1)
-    (h : CofEntails Φ (.call a)) : CofEntails Φ (.call (stripFresh0Aux fuel a)) := by
-  have h1 : CofEntails Φ (.call (.cor a .cbot)) := cof_all_mono (.or_l (.head _ _)) h
-  have h2 := stripFresh0Aux_or_sound fuel a .cbot h1
-  exact cof_all_mono
-    (.or_elim (.head _ _) (.absurd (.head _ _)) (.head _ _)) h2
-
-private def cofMeasure {d : Nat} : Cof d → Nat
-  | .ceq _ _ => 1
-  | .cor a b => cofMeasure a + cofMeasure b + 1
-  | .cand a b => cofMeasure a + cofMeasure b + 1
-  | .call a => cofMeasure a + 1
-
-/-- Structurally recursive fuel-bounded refutation check for 0-dimensional cofibrations
-    (recognizes `0 = 1`, `1 = 0`, boolean combinations, and fresh-variable universal
-    boundaries such as `∀ i. (i = 0 ∨ i = 1)` from `comGlueReduct`). -/
-def isRefutable0Aux : Nat → Cof 0 → Bool
-  | 0, _ => false
-  | fuel + 1, φ =>
-      match φ with
-      | .ceq .zero .one => true
-      | .ceq .one .zero => true
-      | .ceq _ _ => false
-      | .cor a b => isRefutable0Aux fuel a && isRefutable0Aux fuel b
-      | .cand a b => isRefutable0Aux fuel a || isRefutable0Aux fuel b
-      | .call a =>
-          let a' := stripFresh0Aux (cofMeasure a) a
-          isRefutable0Aux fuel (a'.dsubst1 .zero) || isRefutable0Aux fuel (a'.dsubst1 .one)
-
-/-- Constructive refutation check for 0-dimensional cofibrations. -/
+/-- Complete constructive refutation check for 0-dimensional cofibrations (`[φ] ⊢ ⊥`). -/
 def isRefutable0 (φ : Cof 0) : Bool :=
-  isRefutable0Aux (cofMeasure φ) φ
-
-private theorem isRefutable0Aux_sound :
-    ∀ {fuel : Nat} {φ : Cof 0}, isRefutable0Aux fuel φ = true → CofEntails (d := 0) [φ] .cbot
-  | 0, _, h => by cases h
-  | fuel + 1, .ceq .zero .one, _ => CofEntails.head [] .cbot
-  | fuel + 1, .ceq .one .zero, _ => (CofEntails.head [] (.ceq .one .zero)).symm
-  | fuel + 1, .ceq .zero .zero, h | fuel + 1, .ceq .one .one, h => by cases h
-  | fuel + 1, .ceq (.var i) _, _ | fuel + 1, .ceq _ (.var i), _ => Fin.elim0 i
-  | fuel + 1, .cor a b, h => by
-      simp only [isRefutable0Aux, Bool.and_eq_true] at h
-      have ha : CofEntails [a, .cor a b] .cbot :=
-        (isRefutable0Aux_sound h.1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-      have hb : CofEntails [b, .cor a b] .cbot :=
-        (isRefutable0Aux_sound h.2).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-      exact .or_elim ha hb (CofEntails.head [] (.cor a b))
-  | fuel + 1, .cand a b, h => by
-      simp only [isRefutable0Aux, Bool.or_eq_true] at h
-      rcases h with ha | hb
-      · exact .and_elim (CofEntails.head [] (.cand a b))
-          ((isRefutable0Aux_sound ha).weaken (fun _ hm => by
-            cases hm with | head => exact List.mem_cons_of_mem _ List.mem_cons_self | tail _ hn => cases hn))
-      · exact .and_elim (CofEntails.head [] (.cand a b))
-          ((isRefutable0Aux_sound hb).weaken (fun _ hm => by
-            cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn))
-  | fuel + 1, .call a, h => by
-      simp only [isRefutable0Aux, Bool.or_eq_true] at h
-      have hstrip : CofEntails [.call a] (.call (stripFresh0Aux (cofMeasure a) a)) :=
-        stripFresh0Aux_sound (cofMeasure a) a (CofEntails.head [] (.call a))
-      rcases h with h0 | h1
-      · have he : CofEntails [.call a] ((stripFresh0Aux (cofMeasure a) a).dsubst1 .zero) := .all_elim .zero hstrip
-        have hbot : CofEntails [(stripFresh0Aux (cofMeasure a) a).dsubst1 .zero, .call a] .cbot :=
-          (isRefutable0Aux_sound h0).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-        exact CofEntails.cut1 he hbot
-      · have he : CofEntails [.call a] ((stripFresh0Aux (cofMeasure a) a).dsubst1 .one) := .all_elim .one hstrip
-        have hbot : CofEntails [(stripFresh0Aux (cofMeasure a) a).dsubst1 .one, .call a] .cbot :=
-          (isRefutable0Aux_sound h1).weaken (fun _ hm => by cases hm with | head => exact List.mem_cons_self | tail _ hn => cases hn)
-        exact CofEntails.cut1 he hbot
+  entailsDec 0 [φ] .cbot
 
 theorem isRefutable0_sound {φ : Cof 0} (h : isRefutable0 φ = true) :
     CofEntails (d := 0) [φ] .cbot :=
-  isRefutable0Aux_sound h
+  entailsDec_sound [φ] .cbot h
+
+theorem isRefutable0_complete {φ : Cof 0} (h : CofEntails (d := 0) [φ] .cbot) :
+    isRefutable0 φ = true :=
+  entailsDec_complete [φ] .cbot h
+
+theorem isRefutable0_iff (φ : Cof 0) :
+    isRefutable0 φ = true ↔ CofEntails (d := 0) [φ] .cbot :=
+  ⟨isRefutable0_sound, isRefutable0_complete⟩
 
 /-! ## 2. Dimension & Binder Unshifting (`tryUnshiftTm0`, `tryUnshiftTyVar0`, for `--lift-bool`) -/
 

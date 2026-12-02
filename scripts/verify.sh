@@ -262,6 +262,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.CLI.CacheArtifact.parse?_render",
     "Feijoa.CLI.artifactMismatch_buildCacheArtifacts",
     "Feijoa.CLI.trustedModulePaths_spec",
+    # Stage 1 complete 0-dim cofibration satisfaction & refutation (Issue #147)
+    "Feijoa.Extract.extCofEval0_sound",
+    "Feijoa.Extract.extCofEval0_complete",
+    "Feijoa.Extract.isRefutable0_sound",
+    "Feijoa.Extract.isRefutable0_complete",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
