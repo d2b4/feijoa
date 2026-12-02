@@ -48,7 +48,9 @@ structure DocSnapshot where
   text : String
   modName? : Option ModName
   impMods : List ModName
-  impSpecs : List V2ImportSpec := []
+  /-- The import specs hover, definition and completion filter names with. No default: every path
+      that builds a snapshot must say which specs belong to its text (issue #105). -/
+  impSpecs : List V2ImportSpec
   decls : List DeclEntry
   goals : List DisplayGoal
   diagnostics : List LspDiagnostic
@@ -301,6 +303,24 @@ private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
                  message := s!"in module {mod} at {sp.line}:{sp.col}: {d.message}" }
   | _, _ => d
 
+/-- The import specs of `text` when its `module` line and imports parse, even if the rest of the
+    file does not (issue #105). They equal the parsed module's `effectiveImportSpecs` whenever the
+    whole file parses. `none` when the header does not parse. -/
+private def headerImportSpecs? (text : String) : Option (List V2ImportSpec) :=
+  match lexV2Chars text.toList with
+  | .error _ => none
+  | .ok ts =>
+      let fuel := ts.length * 4 + 64
+      match expectV1Tok .kwModule ts with
+      | .error _ => none
+      | .ok r1 =>
+          match parseV2ModName fuel r1 with
+          | .error _ => none
+          | .ok (_, r2) =>
+              match parseV2ImportSpecs fuel r2 with
+              | .ok (specs, _) => some specs
+              | .error _ => none
+
 private def countLines (s : String) : Nat :=
   (s.splitOn "\n").length
 
@@ -337,9 +357,9 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
       -- The previous index, without references: they were the older text's (issue #95).
       let fallbackDecls := ((prevSnap?.map (·.decls)).getD []).map (fun e => { e with refs := [] })
       let fallbackImps := (prevSnap?.map (·.impMods)).getD []
-      -- Keep the import filters and aliases with the imports, or hover and definition ignore
-      -- them (issue #105).
-      let fallbackSpecs := (prevSnap?.map (·.impSpecs)).getD []
+      -- The new text's import filters and aliases, read from its header, so hover and definition
+      -- honor them; never the previous text's, which an edit may have changed (issue #105).
+      let fallbackSpecs := (headerImportSpecs? text).getD []
       let snap : DocSnapshot :=
         { uri := uri, version? := version?, text := text,
           modName? := prevModName?, impMods := fallbackImps, impSpecs := fallbackSpecs,
@@ -522,8 +542,9 @@ def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Optio
         match findSnapshot st uri with
         -- An index from an older text: its references are not this text's (issue #95).
         | some prev =>
-            (prev.modName?, prev.impMods, prev.impSpecs, prev.decls.map (fun e => { e with refs := [] }))
-        | none => (none, [], [], [])
+            (prev.modName?, prev.impMods, (headerImportSpecs? text).getD [],
+              prev.decls.map (fun e => { e with refs := [] }))
+        | none => (none, [], (headerImportSpecs? text).getD [], [])
   let snap : DocSnapshot :=
     { uri := uri, version? := version?, text := text,
       modName? := modName?, impMods := impMods, impSpecs := impSpecs,

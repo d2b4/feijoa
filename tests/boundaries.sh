@@ -2079,7 +2079,7 @@ finally:
     s.close()
 PY
 
-echo "  -> [#105] LSP error paths keep import filters and aliases for hover"
+echo "  -> [#105] LSP error paths honor the document's import filters and aliases"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #105 LSP error-path import specs"
 import pathlib, sys
 sys.path.insert(0, "tools")
@@ -2091,42 +2091,74 @@ w.mkdir(parents=True)
 (w / "RecMod.fj").write_text("module RecMod\ndef two : Nat := succ (succ zero)\n")
 (w / "Broken.fj").write_text("module Broken\ndef bad : Nat := true\n")
 (w / "Good.fj").write_text("module Good\ndef ok : Nat := zero\n")
-body = ("import Other2 (visible)\n"     # 2
-        "import RecMod as R\n"          # 3
-        "import {dep}\n"                # 4
-        "def a : Nat := hidden\n"       # 5: `hidden` is filtered out by `(visible)`
-        "def b : Nat := R.two\n")       # 6: `R` is an alias of RecMod
+(w / "Extra.fj").write_text("module Extra\ndef e : Nat := zero\n")
+HEAD = "import Other2 (visible)\nimport RecMod as R\n"      # lines 2-3
+BODY = "import {dep}\ndef a : Nat := hidden\ndef b : Nat := R.two\n"   # 4: dep, 5: hidden, 6: R.two
+BROKEN = "def c : Nat := (\n"
+
+def write(f, head, dep, broken=False):
+    f.write_text(f"module {f.stem}\n" + head + BODY.format(dep=dep) + (BROKEN if broken else ""))
+
+def at(s, f, line, col):
+    return s.hover(str(f), line, col)["markdown"], s.definition(str(f), line, col)["location"]
 
 def expect_filters(s, f, why):
-    h_hidden = s.hover(str(f), 5, 17)["markdown"]
-    h_alias = s.hover(str(f), 6, 19)["markdown"]
-    assert h_hidden is None, (why, "a filtered-out name got a hover", h_hidden)
-    assert h_alias is not None and "RecMod.two" in h_alias, (why, "the alias was not resolved", h_alias)
+    h, d = at(s, f, 5, 17)
+    assert h is None and d is None, (why, "a filtered-out name got a hover or definition", h, d)
+    h, d = at(s, f, 6, 19)
+    assert h is not None and "RecMod.two" in h and d is not None and d["file"].endswith("RecMod.fj"), \
+        (why, "the alias was not resolved", h, d)
 
 s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
 try:
-    # A good analysis first, as in an editing session: it indexes RecMod and Other2, so a hover
-    # below depends only on the snapshot's import filters and aliases.
+    # An analysis that loads the imports first, as in an editing session: it indexes RecMod and
+    # Other2, so the hovers below depend only on the snapshot's import filters and aliases.
     f = w / "ClientGood.fj"
-    f.write_text("module ClientGood\n" + body.format(dep="Good"))
+    write(f, HEAD, "Good")
     s.check(str(f))
-    expect_filters(s, f, "good document")
-    # Each error path keeps the import filters and aliases (issue #105).
+    expect_filters(s, f, "document that loads")
+    # Each error path honors the document's import filters and aliases (issue #105).
     for dep, code, why in [("Broken", "TYPE_MISMATCH", "dependency check error"),
                            ("Missing", "MISSING_MODULE", "module graph load error")]:
         f = w / f"Client{dep}.fj"
-        f.write_text(f"module Client{dep}\n" + body.format(dep=dep))
-        r = s.check(str(f))
-        assert code in [d["code"] for d in r["diagnostics"]], (why, r["diagnostics"])
+        write(f, HEAD, dep)
+        assert code in [x["code"] for x in s.check(str(f))["diagnostics"]], why
         expect_filters(s, f, why)
-    # Parse error after a good analysis: the previous snapshot's filters and aliases stay.
     f = w / "ClientEdit.fj"
-    f.write_text("module ClientEdit\n" + body.format(dep="Good"))
-    assert s.check(str(f))["diagnostics"], "the good document reports its UNKNOWN_NAME"
-    f.write_text("module ClientEdit\n" + body.format(dep="Good") + "def c : Nat := (\n")
-    r = s.check(str(f))
-    assert any(d["code"] in ("SYNTAX_ERROR", "UNEXPECTED_EOF") for d in r["diagnostics"]), r["diagnostics"]
+    write(f, HEAD, "Good")
+    s.check(str(f))
+    write(f, HEAD, "Good", broken=True)
+    assert s.check(str(f))["diagnostics"], "parse error"
     expect_filters(s, f, "parse error")
+    # A parse error in an edit that also changes the imports: the specs are the new text's.
+    f = w / "ClientAlias.fj"
+    write(f, HEAD, "Good")
+    s.check(str(f))
+    write(f, "import Other2 (visible)\nimport Other2 as R\n", "Good", broken=True)   # R now names Other2
+    s.check(str(f))
+    h, d = at(s, f, 6, 19)
+    assert (h is None or "RecMod.two" not in h) and (d is None or not d["file"].endswith("RecMod.fj")), \
+        ("moved alias", "R.two still resolves to the old alias", h, d)
+    f = w / "ClientOpen.fj"
+    write(f, HEAD, "Good")
+    s.check(str(f))
+    write(f, "import Other2\nimport RecMod as R\n", "Good", broken=True)             # filter dropped
+    s.check(str(f))
+    h, d = at(s, f, 5, 17)
+    assert h is not None and "Other2.hidden" in h, ("relaxed filter", "hidden is imported again", h, d)
+finally:
+    s.close()
+
+# The pre-check path (here IMPORT_LIMIT_EXCEEDED) honors them too.
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa, max_imports=2)
+try:
+    f = w / "LimitGood.fj"
+    f.write_text("module LimitGood\n" + HEAD + "def a : Nat := hidden\ndef b : Nat := R.two\n")
+    s.check(str(f))
+    f = w / "LimitOver.fj"
+    write(f, HEAD, "Extra")
+    assert "IMPORT_LIMIT_EXCEEDED" in [x["code"] for x in s.check(str(f))["diagnostics"]], "import limit"
+    expect_filters(s, f, "import limit (pre-check)")
 finally:
     s.close()
 PY
