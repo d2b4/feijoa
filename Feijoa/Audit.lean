@@ -1875,4 +1875,35 @@ example :
 #print axioms Feijoa.CLI.artifactMismatch_buildCacheArtifacts
 #print axioms Feijoa.CLI.trustedModulePaths_spec
 
+/-! ## Stage 1 Complete 0-Dimensional Cofibration Satisfaction & Refutation (Issue #147) -/
+
+example :
+    ∀ {φ : Feijoa.Syntax.Cof 0},
+      Feijoa.Extract.extCofEval0 φ = true →
+      Feijoa.Rules.CofEntails (d := 0) [] φ :=
+  @Feijoa.Extract.extCofEval0_sound
+
+example :
+    ∀ {φ : Feijoa.Syntax.Cof 0},
+      Feijoa.Rules.CofEntails (d := 0) [] φ →
+      Feijoa.Extract.extCofEval0 φ = true :=
+  @Feijoa.Extract.extCofEval0_complete
+
+example :
+    ∀ {φ : Feijoa.Syntax.Cof 0},
+      Feijoa.Extract.isRefutable0 φ = true →
+      Feijoa.Rules.CofEntails (d := 0) [φ] .cbot :=
+  @Feijoa.Extract.isRefutable0_sound
+
+example :
+    ∀ {φ : Feijoa.Syntax.Cof 0},
+      Feijoa.Rules.CofEntails (d := 0) [φ] .cbot →
+      Feijoa.Extract.isRefutable0 φ = true :=
+  @Feijoa.Extract.isRefutable0_complete
+
+#print axioms Feijoa.Extract.extCofEval0_sound
+#print axioms Feijoa.Extract.extCofEval0_complete
+#print axioms Feijoa.Extract.isRefutable0_sound
+#print axioms Feijoa.Extract.isRefutable0_complete
+
 end Feijoa.Audit

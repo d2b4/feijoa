@@ -154,7 +154,7 @@ def costRatchets : List CostRatchet := [
   { label := "Conv"
     roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
     allow := [
-      ("Feijoa.Kernel.branchOk", ["Decidable.decide"]),
+      ("Feijoa.Rules.branchOk", ["Decidable.decide"]),
       ("Feijoa.Kernel.convNatLit", ["Decidable.decide"]),
       ("Feijoa.Kernel.convNeutStep", ["Decidable.decide"]),
       ("Feijoa.Kernel.sameFastHead._f", ["Decidable.decide"]),
@@ -186,7 +186,7 @@ def costRatchets : List CostRatchet := [
   { label := "Whnf"
     roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [
-      ("Feijoa.Kernel.branchOk", ["Decidable.decide"]),
+      ("Feijoa.Rules.branchOk", ["Decidable.decide"]),
       ("Feijoa.Syntax.DSub.lift", ["Fin.cases"]),
       ("Feijoa.Syntax.DSub.single", ["Fin.cases"]),
       ("Feijoa.Syntax.DSub.swap01", ["Fin.cases"]),

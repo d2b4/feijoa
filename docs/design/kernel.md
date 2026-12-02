@@ -41,9 +41,9 @@ Design rules learned from Loquat's `C1`–`C5`:
   4. Term renaming and parallel term substitution stability.
   5. Presupposition (`HasType S Ψ Φ Γ t A → TyWf S Ψ Φ Γ A` once proved or included by construction).
 
-## Face entailment (`Feijoa/Kernel/Cof.lean`, verified in `F2`)
+## Face entailment (`Feijoa/Rules/CofDec.lean`, re-exported by `Feijoa/Kernel/Cof.lean`, verified in `F2`)
 
-Cofibration entailment (`Ψ ∣ Φ ⊢ φ`, specified in `Feijoa/Rules/Cof.lean`) is decided independently of term conversion, following Loquat's `CartesianInterval_Conj/Decision.v` and PoC 5A:
+Cofibration entailment (`Ψ ∣ Φ ⊢ φ`, specified in `Feijoa/Rules/Cof.lean` and decided in `Feijoa/Rules/CofDec.lean` so both `Kernel` and `Extract` share one verified decider) is decided independently of term conversion, following Loquat's `CartesianInterval_Conj/Decision.v` and PoC 5A:
 
 - Normalize formulas to disjunctive normal form (`nf`) of finite conjunctions of dimension equalities, eliminating `∀ i . φ` via `keep0`/`down0` freshness elimination.
 - Decide entailment `entailsDec : (d : Nat) → FaceCtx d → Cof d → Bool` and interprovability `cofEqDec` via finite equation unification (`solve`, using `if m = n` on `Fin` rather than `==` to stay strictly axiom-clean).

@@ -301,4 +301,68 @@ example :
          | _ => false
      | .error _ => false) = true := rfl
 
+-- 10. Issue #147: Complete 0-dimensional cofibration refutation (`isRefutable0` via `entailsDec`)
+-- and static `Glue` extraction under compound / nested universal cofibrations.
+example :
+    -- Counterexample 1 from #147: ∀ i. ((i = 0 ∧ ⊤) ∨ (i = 1 ∧ ⊤))
+    Feijoa.Extract.isRefutable0
+      (.call (.cor (.cand (.ceq (.var 0) .zero) .ctop) (.cand (.ceq (.var 0) .one) .ctop))) = true := rfl
+
+example :
+    -- Counterexample 2 from #147: ∀ j. ∀ i. (j = 0 ∨ j = 1)
+    Feijoa.Extract.isRefutable0
+      (.call (.call (.cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one)))) = true := rfl
+
+-- Negative controls: consistent 0-dimensional cofibrations are never refuted.
+example : Feijoa.Extract.isRefutable0 (.ceq .zero .zero) = false := rfl
+example : Feijoa.Extract.isRefutable0 (.call (.ceq (.var 0) (.var 0))) = false := rfl
+
+-- Compound-boundary `uaNegCompound`: `.cGlue ((i = 0 ∧ ⊤) ∨ (i = 1 ∧ ⊤)) ...`
+-- Previously failed in `extractToIR` with `.liveCubicalOp` because `stripFresh0Aux` stopped at `.cand`.
+private def uaNegCompound : Tm 0 0 :=
+  let φ0 : Cof 1 := .cand (.ceq (.var 0) .zero) .ctop
+  let φ1 : Cof 1 := .cand (.ceq (.var 0) .one) .ctop
+  .plam
+    (.cGlue (.cor φ0 φ1)
+      (.cBool 0)
+      (.split φ0 (.const 0) φ1 (idEquiv .bool).dshift)
+      (.cBool 0))
+
+private def uaNegCompoundDecl : Decl :=
+  ⟨.pathP (.u 0) (.cBool 0) (.cBool 0), .defDecl uaNegCompound, 0⟩
+
+private def negCompoundDecl : Decl :=
+  ⟨.pi .bool .bool, .defDecl (.lam .bool (Tm.coe (.el (.papp (.const 2) (.var 0))) .zero .one (.var 0))), 0⟩
+
+private def badTubeDecl : Decl :=
+  ⟨.pi (.pathP .bool .true .false) .bool,
+   .defDecl (.lam (.pathP .bool .true .false)
+     (.com .bool .zero .one (.call (.ceq (.var 0) (.var 0)))
+       (.papp (.var 0) (.var 0)) .true)), 0⟩
+
+private def f3CompoundSig : Sig :=
+  ((f3Sig.snoc uaNegCompoundDecl).snoc negCompoundDecl).snoc badTubeDecl
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1600000 in
+example : checkDecl 32 f3Sig uaNegCompoundDecl = .ok () := rfl
+example : checkDecl 32 (f3Sig.snoc uaNegCompoundDecl) negCompoundDecl = .ok () := rfl
+example : checkDecl 32 ((f3Sig.snoc uaNegCompoundDecl).snoc negCompoundDecl) badTubeDecl = .ok () := rfl
+
+example :
+    (match Feijoa.Extract.extractToIR 64 f3CompoundSig 3 with
+     | .ok prog =>
+         match h : prog.sig with
+         | ⟨[.bool], .bool⟩ =>
+             let f : Bool → Bool := (h ▸ prog.ir).eval ()
+             f true == false && f false == true
+         | _ => false
+     | .error _ => false) = true := rfl
+
+-- Negative control: consistent universal tube with live path application still rejects with `.liveCubicalOp`.
+example :
+    (match Feijoa.Extract.extractToIR 64 f3CompoundSig 4 with
+     | .error (.liveCubicalOp _) => true
+     | _ => false) = true := rfl
+
 end Feijoa.F3.Tests
