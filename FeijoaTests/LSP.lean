@@ -573,4 +573,47 @@ private def libSrcChanged : String :=
   let okBadFrame := match outBad with | [m] => getErrorCode? m == some (-32700) | _ => false
   okValid && okInts && okBad && okInit && okCfg && okBadFrame
 
+-- 12. Issue #132: foreign dependency check and load diagnostics land on the import line (or line 1 when indirect) and name the module
+#guard
+  let disk : WorkspaceDiskMap := fun mp =>
+    if mp == "Good" then some ("file:///ws/Good.fj", "module Good\ndef ok : Nat := zero\n")
+    else if mp == "Broken" then some ("file:///ws/Broken.fj", "module Broken\ndef bad : Nat := true\n")
+    else if mp == "Mid" then some ("file:///ws/Mid.fj", "module Mid\nimport Broken\ndef m : Nat := zero\n")
+    else none
+  let st0 := mkInit (initServerState 128)
+  let c3Src := "module C3\nimport Good\nimport Broken\ndef z : Nat := zero\n"
+  let (st1, _) := handleMessage disk st0 (mkDidOpen "file:///ws/C3.fj" 1 c3Src)
+  let okDirect :=
+    match st1.docSnapshots.find? (·.uri == "file:///ws/C3.fj") with
+    | some snap =>
+        match snap.diagnostics with
+        | [d] =>
+            d.range.startPos.line == 2 && d.code == "TYPE_MISMATCH" &&
+            (d.message.splitOn "in module Broken at 2:1:").length > 1
+        | _ => false
+    | none => false
+  let c4Src := "module C4\nimport Good\nimport Mid\ndef z : Nat := zero\n"
+  let (st2, _) := handleMessage disk st1 (mkDidOpen "file:///ws/C4.fj" 1 c4Src)
+  let okIndirect :=
+    match st2.docSnapshots.find? (·.uri == "file:///ws/C4.fj") with
+    | some snap =>
+        match snap.diagnostics with
+        | [d] =>
+            d.range.startPos.line == 0 && d.code == "TYPE_MISMATCH" &&
+            (d.message.splitOn "in module Broken at 2:1:").length > 1
+        | _ => false
+    | none => false
+  let c5Src := "module C5\nimport Good\nimport Missing\ndef z : Nat := zero\n"
+  let (st3, _) := handleMessage disk st2 (mkDidOpen "file:///ws/C5.fj" 1 c5Src)
+  let okMissingLine :=
+    match st3.docSnapshots.find? (·.uri == "file:///ws/C5.fj") with
+    | some snap =>
+        match snap.diagnostics with
+        | [d] =>
+            d.range.startPos.line == 2 && d.code == "MISSING_MODULE" &&
+            (d.message.splitOn "Missing").length > 1
+        | _ => false
+    | none => false
+  okDirect && okIndirect && okMissingLine
+
 end Feijoa.LSP.Tests

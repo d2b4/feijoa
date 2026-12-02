@@ -222,12 +222,18 @@ private def elabDepModulesWithGlobals (fuel : Nat) :
       let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel globals1 ms
       .ok (sm :: rest, globalsEnd)
 
+private def checkModListAttributed (fuel : Nat) : CheckState → List SModule → Except FrontErr CheckState
+  | st, [] => .ok st
+  | st, m :: rest => do
+      let st' ← (checkModDecls fuel m.name (m.imports.map Prod.snd) st m.decls).mapError (.inModule m.name)
+      checkModListAttributed fuel st' rest
+
 /-- Check dependency modules (`deps`) end-to-end and return verified `(v1Deps, metaEnv, globals, checkState)`. -/
 private def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
     Except V2FrontErr (List SModule × V2MetaEnv × List GlobalInfo × CheckState) := do
   let (v1Deps, globalsDeps) ← (elabDepModulesWithGlobals fuel [] deps).mapError V2FrontErr.elabErr
   let metaEnvDeps ← (checkV2ModsMatches fuel [] deps v1Deps).mapError (fun e => V2FrontErr.certErr (.valErr e))
-  let stDeps ← (checkModList fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
+  let stDeps ← (checkModListAttributed fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
   .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps)
 
 /-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/
@@ -292,9 +298,9 @@ private def lspDiagOfGoal (g : DisplayGoal) : LspDiagnostic :=
     source := "feijoa/goals"
     message := s!"open goal {label} : {targetStr}" }
 
-/-- A loader error positioned in another module's file is shown on the line of the open document
-    that imports that module, or on line 1 when it is imported indirectly, and its message names the
-    module and the position there (issue #103). -/
+/-- An error raised while loading or checking another module is shown on the line of the open
+    document that imports that module, or on line 1 when it is imported indirectly, and its message
+    names the module and (when spanned) the position there (issues #103, #132). -/
 private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
   match d.moduleName, d.span with
   | some mod, some sp =>
@@ -303,6 +309,11 @@ private def placeForeignDiag (m : V2Module) (d : Diagnostic) : Diagnostic :=
         let impSpan := (m.imports.find? (fun p => modNameToString p.2 == mod)).map (·.1)
         { d with span := some (impSpan.getD ⟨1, 1⟩),
                  message := s!"in module {mod} at {sp.line}:{sp.col}: {d.message}" }
+  | some mod, none =>
+      if mod == modNameToString m.name then d
+      else
+        let impSpan := (m.imports.find? (fun p => modNameToString p.2 == mod)).map (·.1)
+        { d with span := some (impSpan.getD ⟨1, 1⟩) }
   | _, _ => d
 
 /-- The import specs of `text` when its `module` line and imports parse, even if the rest of the
@@ -421,7 +432,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                 .ok (entry, stCached, 0)
           match depsStep with
           | .error ferr =>
-              let diag := lspDiagOfCli (diagnosticOfV2FrontErr ferr)
+              let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfV2FrontErr ferr))
               let parsedDecls := buildDeclIndex uri rootMod none totalLines
               let snap : DocSnapshot :=
                 { uri := uri, version? := version?, text := text,
@@ -535,18 +546,19 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
 def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Option Nat)
     (text : String) (diag : Diagnostic) : ServerState × List JsonVal :=
   let totalLines := countLines text
-  let lspDiag := lspDiagOfCli diag
-  let (modName?, impMods, impSpecs, decls) :=
+  let (modName?, impMods, impSpecs, decls, placedDiag) :=
     match parseV2Chars text.toList with
     | .ok m =>
-        (some m.name, m.imports.map Prod.snd, m.effectiveImportSpecs, buildDeclIndex uri m none totalLines)
+        (some m.name, m.imports.map Prod.snd, m.effectiveImportSpecs,
+          buildDeclIndex uri m none totalLines, placeForeignDiag m diag)
     | .error _ =>
         match findSnapshot st uri with
         -- An index from an older text: its references are not this text's (issue #95).
         | some prev =>
             (prev.modName?, prev.impMods, (headerImportSpecs? text).getD [],
-              prev.decls.map (fun e => { e with refs := [] }))
-        | none => (none, [], (headerImportSpecs? text).getD [], [])
+              prev.decls.map (fun e => { e with refs := [] }), diag)
+        | none => (none, [], (headerImportSpecs? text).getD [], [], diag)
+  let lspDiag := lspDiagOfCli placedDiag
   let snap : DocSnapshot :=
     { uri := uri, version? := version?, text := text,
       modName? := modName?, impMods := impMods, impSpecs := impSpecs,
