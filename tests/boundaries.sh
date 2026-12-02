@@ -19,20 +19,30 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ $# -gt 0 ]]; then
-  if [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
+  if [[ $# -eq 1 && "$1" == "--list" ]]; then
+    python3 - <<'PY'
+import pathlib
+lines = pathlib.Path("tests/boundaries.sh").read_text(encoding="utf-8").splitlines()
+for ln in lines[:-1]:
+    if ln.startswith('echo "  -> '):
+        print(ln[len('echo "  -> '):-1])
+PY
+    exit 0
+  elif [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
     sliced_script=$(python3 - "$2" <<'PY'
 import pathlib, sys
 pat = sys.argv[1]
 lines = pathlib.Path("tests/boundaries.sh").read_text(encoding="utf-8").splitlines(keepends=True)
 hdr_idx = [i for i, ln in enumerate(lines) if ln.startswith('echo "  -> ')]
-preamble = "".join(lines[:hdr_idx[0]]).split("# BOUNDARIES_SLICE_PREAMBLE_END\n", 1)[0]
 blocks = []
 for k, start in enumerate(hdr_idx[:-1]):
     end = hdr_idx[k + 1]
     if pat in lines[start]:
         blocks.append("".join(lines[start:end]))
 if not blocks:
-    print(f"ERROR: --filter {pat!r} matched 0 boundary sections", file=sys.stderr)
+    print(f"ERROR: --filter {pat!r} matched 0 boundary sections. Available sections:", file=sys.stderr)
+    for start in hdr_idx[:-1]:
+        print("  - " + lines[start].strip()[len('echo "  -> '):-1], file=sys.stderr)
     sys.exit(2)
 print("set -euo pipefail\n" +
       "".join(lines[:hdr_idx[0]]).split("# BOUNDARIES_SLICE_PREAMBLE_START\n", 1)[1] +
@@ -42,7 +52,7 @@ PY
     ) || exit $?
     exec bash -c "$sliced_script" tests/boundaries.sh
   else
-    echo "usage: bash tests/boundaries.sh [--filter <section-substring>]" >&2
+    echo "usage: bash tests/boundaries.sh [--list | --filter <section-substring>]" >&2
     exit 2
   fi
 fi
@@ -2975,6 +2985,24 @@ r_lsp = subprocess.run([feijoa, "lsp"], input=payload, capture_output=True, time
 dt_lsp = time.perf_counter() - t0
 assert r_lsp.returncode == 0 and dt_lsp < 2.0, (r_lsp.returncode, dt_lsp, r_lsp.stderr)
 assert b'"code":-32700' in r_lsp.stdout, r_lsp.stdout[:400]
+PY
+
+echo "  -> [test-runner] --list, 0-match section hints, and bench.sh FEIJOA_BIN_OVERRIDE fail-closed controls"
+python3 - <<'PY'
+import os, subprocess
+
+for runner in ("tests/boundaries.sh", "tests/extraction.sh"):
+    r_list = subprocess.run(["bash", runner, "--list"], capture_output=True, text=True)
+    assert r_list.returncode == 0 and len(r_list.stdout.strip().splitlines()) >= 10, (runner, r_list)
+    assert "PASSED" not in r_list.stdout, (runner, r_list.stdout)
+
+    r_miss = subprocess.run(["bash", runner, "--filter", "__NO_SUCH_SECTION_XYZ__"], capture_output=True, text=True)
+    assert r_miss.returncode == 2, (runner, r_miss.returncode)
+    assert "Available sections:" in r_miss.stderr and "  - " in r_miss.stderr, (runner, r_miss.stderr)
+
+env = dict(os.environ, FEIJOA_BIN_OVERRIDE="/nonexistent/feijoa-missing-bin")
+r_bench = subprocess.run(["bash", "scripts/bench.sh"], env=env, capture_output=True, text=True)
+assert r_bench.returncode == 2 and "FEIJOA_BIN_OVERRIDE" in r_bench.stderr, (r_bench.returncode, r_bench.stderr)
 PY
 
 echo "  -> Boundary and parity tests PASSED."

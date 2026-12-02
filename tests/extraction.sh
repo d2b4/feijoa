@@ -4,7 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ $# -gt 0 ]]; then
-  if [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
+  if [[ $# -eq 1 && "$1" == "--list" ]]; then
+    python3 - <<'PY'
+import pathlib
+lines = pathlib.Path("tests/extraction.sh").read_text(encoding="utf-8").splitlines()
+for ln in lines[:-1]:
+    if ln.startswith('echo "  -> '):
+        print(ln[len('echo "  -> '):-1])
+PY
+    exit 0
+  elif [[ $# -eq 2 && "$1" == "--filter" && -n "$2" ]]; then
     sliced_script=$(python3 - "$2" <<'PY'
 import pathlib, sys
 pat = sys.argv[1]
@@ -16,7 +25,9 @@ for k, start in enumerate(hdr_idx[:-1]):
     if pat in lines[start]:
         blocks.append("".join(lines[start:end]))
 if not blocks:
-    print(f"ERROR: --filter {pat!r} matched 0 extraction sections", file=sys.stderr)
+    print(f"ERROR: --filter {pat!r} matched 0 extraction sections. Available sections:", file=sys.stderr)
+    for start in hdr_idx[:-1]:
+        print("  - " + lines[start].strip()[len('echo "  -> '):-1], file=sys.stderr)
     sys.exit(2)
 print("set -euo pipefail\n" +
       "".join(lines[:hdr_idx[0]]).split("# EXTRACTION_SLICE_PREAMBLE_START\n", 1)[1] +
@@ -26,7 +37,7 @@ PY
     ) || exit $?
     exec bash -c "$sliced_script" tests/extraction.sh
   else
-    echo "usage: bash tests/extraction.sh [--filter <section-substring>]" >&2
+    echo "usage: bash tests/extraction.sh [--list | --filter <section-substring>]" >&2
     exit 2
   fi
 fi
