@@ -450,6 +450,18 @@ private def resolveLspAlias (impSpecs : List V2ImportSpec) (m : ModName) : ModNa
   | some s => s.mod
   | none => m
 
+/-- The positions of the `section`, `universe`, `variable` and `include` keywords of `src`: the
+    section items, which are not part of any declaration. These keywords appear nowhere else (`end`
+    does, after `match` and `structure`, so it is not used). `none` when `src` does not lex. -/
+def sectionItemSpans? (src : String) : Option (List Span) :=
+  match lexV2Chars src.toList with
+  | .ok ts =>
+      some (ts.filterMap fun t =>
+        match t.kind with
+        | .kwSection | .kwUniverse | .kwVariable | .kwInclude => some t.span
+        | _ => none)
+  | .error _ => none
+
 /-- Resolve the postfix projection `x.field` under 0-based `pos` (issue #95) from what the checker
     chose: the declaration around `pos` must have checked in the current text, and refer to exactly
     one projection `S_field`, where `field` is a direct field of the structure `S`. The cursor must
@@ -472,8 +484,22 @@ def resolveFieldProjection (src : String) (pos : LspPos) (localDecls : List Decl
           impSpecs.any (fun sp => modNameEq sp.mod m || (sp.alias?.map (modNameEq · m)).getD false)
     | none => false
   guard (!knownMod)
-  let line1 := pos.line + 1
-  let encl ← localDecls.find? (fun e => e.span.line ≤ line1 && line1 ≤ e.endLine)
+  -- The cursor as a 1-based (line, column), the lexer's convention.
+  let cur : Span := ⟨pos.line + 1, pos.character + 1⟩
+  let spanLt (a b : Span) : Bool := a.line < b.line || (a.line == b.line && a.col < b.col)
+  -- Declarations follow one another in the text, so the cursor is in the one that starts last at
+  -- or before it. Compare positions, not lines: a declaration can start on the line where the
+  -- previous one ends. Entries with the same start, such as a structure and its constructor, are
+  -- one declaration; the first of them is used (issue #109).
+  let starts := localDecls.filter (fun e => !spanLt cur e.span)
+  let latest ← starts.foldl (fun acc e => match acc with
+    | none => some e.span
+    | some sp => if spanLt sp e.span then some e.span else acc) none
+  let encl ← starts.find? (fun e => e.span == latest)
+  -- A section item (`section`, `universe`, `variable`, `include`) between that start and the cursor
+  -- means the cursor is past the declaration's own text: no answer rather than a wrong one.
+  let items ← sectionItemSpans? src
+  guard (!items.any (fun sp => !spanLt sp encl.span && !spanLt cur sp))
   -- The document's own module is read from the current parse, never from `workspaceDecls`.
   let declsOf (m : ModName) : List DeclEntry :=
     if localDecls.any (fun e => modNameEq e.mod m) then localDecls

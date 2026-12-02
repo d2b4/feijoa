@@ -2083,6 +2083,87 @@ finally:
     s.close()
 PY
 
+echo "  -> [#109] Projection hover picks the declaration by position and stops at section items"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #109 projection hover scope"
+import pathlib, subprocess, sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue109"
+w.mkdir(parents=True)
+(w / "Other.fj").write_text("module Other\nstructure P : U 0 where\n  v : Nat\nend\n")
+(w / "Other2.fj").write_text("module Other2\nstructure Q : U 0 where\n  v : Nat\nend\n")
+files = {
+    "Sec": ["module Sec", "import Other", "import Other2",
+            "def a (q : Q) : Nat := q.v",                                   # 4
+            "section S",
+            "variable (p : P) (h : Path Nat p.v p.v)",                      # 6
+            "include h",
+            "def b : Nat := zero",
+            "end S",
+            "def c (p : P) : Nat := p.v"],                                  # 10
+    "Same": ["module Same", "import Other", "import Other2",
+             "def a (q : Q) : Nat := q.v  def b (p : P) : Nat := p.v"],     # 4
+    "Tail": ["module Tail", "import Other", "import Other2",
+             "def a (q : Q) : Nat :=",
+             "  q.v  def b (p : P) : Nat := p.v",                           # 5
+             "section T",
+             "variable (p : P)",
+             "  (h : Path Nat p.v p.v) def d (r : Q) : Nat := r.v",         # 8
+             "end T"],
+    "Struct": ["module Struct", "import Other",
+               "structure R (p : P) (e : Path Nat p.v p.v) : U 0 where",    # 3
+               "  y : Path Nat p.v p.v",                                    # 4
+               "end",
+               "structure R1 (p : P) : U 0 where x : Path Nat p.v p.v end"],  # 6
+}
+for name, lines in files.items():
+    (w / f"{name}.fj").write_text("\n".join(lines) + "\n")
+    r = subprocess.run([feijoa, "check", "--root", str(w), str(w / f"{name}.fj")], capture_output=True, text=True)
+    assert r.returncode == 0, (name, r.stdout, r.stderr)
+
+def col(name, line, needle, nth=0):
+    """1-based column of the last character of the nth `needle` on `line` of file `name`."""
+    text, i = files[name][line - 1], -1
+    for _ in range(nth + 1):
+        i = text.index(needle, i + 1)
+    return i + len(needle)
+
+def ask(s, name, line, needle, nth=0):
+    f, c = str(w / f"{name}.fj"), col(name, line, needle, nth)
+    return s.hover(f, line, c)["markdown"], s.definition(f, line, c)["location"]
+
+def expect(s, name, line, needle, want, nth=0):
+    h, d = ask(s, name, line, needle, nth)
+    if want is None:
+        assert h is None and d is None, (name, line, needle, "expected no answer", h, d)
+    else:
+        mod, proj = want
+        assert h and proj in h and d and d["file"].endswith(mod + ".fj"), (name, line, needle, want, h, d)
+
+s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
+try:
+    for name in files:
+        assert s.check(str(w / f"{name}.fj"))["ok"], name
+    # Inside a declaration's own text the projection resolves.
+    expect(s, "Sec", 4, "q.v", ("Other2", "Q_v"))
+    expect(s, "Sec", 10, "p.v", ("Other", "P_v"))
+    expect(s, "Struct", 3, "p.v", ("Other", "P_v"))          # a structure's own line
+    expect(s, "Struct", 4, "p.v", ("Other", "P_v"))          # a field line
+    expect(s, "Struct", 6, "p.v", ("Other", "P_v"))          # a one-line structure
+    # Two declarations on one line, and a tail on the next declaration's line: by position (#109).
+    expect(s, "Same", 4, "q.v", ("Other2", "Q_v"))
+    expect(s, "Same", 4, "p.v", ("Other", "P_v"))
+    expect(s, "Tail", 5, "q.v", ("Other2", "Q_v"))
+    expect(s, "Tail", 5, "p.v", ("Other", "P_v"))
+    expect(s, "Tail", 8, "r.v", ("Other2", "Q_v"))
+    # A section item is not part of the declaration before it: no answer, never Q_v (#109).
+    expect(s, "Sec", 6, "p.v", None)
+    expect(s, "Tail", 8, "p.v", None)
+finally:
+    s.close()
+PY
+
 echo "  -> [#105] LSP error paths honor the document's import filters and aliases"
 python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "issue #105 LSP error-path import specs"
 import pathlib, sys
