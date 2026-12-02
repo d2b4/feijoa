@@ -191,7 +191,7 @@ def loadMod : Nat → (ModName → Option (List Char)) → List ModName →
         match files mod with
         | none => .error (.missingModule mod)
         | some cs => do
-            let m ← (parseChars cs).mapError (.inModule mod)
+            let m ← (parseChars cs).mapError (fun e => .inModule mod (e.withEofSpan (eofSpan cs)))
             if modNameEq m.name mod then do
               let acc' ← loadModList (loadMod fuel files (mod :: visiting)) acc m.imports
               .ok (m :: acc')

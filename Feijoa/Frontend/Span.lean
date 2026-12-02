@@ -68,7 +68,8 @@ inductive FrontErr where
   | kernelError (span : Span) (mod : ModName) (decl : Name) (err : KernelError)
   | kernelOutOfFuel (span : Span) (mod : ModName) (decl : Name) (stage : FuelStage)
   | loadFuelExhausted (mod : ModName)
-  /-- An error raised while parsing module `mod`; the module loaders attach it (issue #103). -/
+  /-- An error raised while parsing module `mod`. Both module loaders attach it, after replacing the
+      out-of-tokens span `⟨0, 0⟩` with the end of the file (issue #103). -/
   | inModule (mod : ModName) (err : FrontErr)
   deriving DecidableEq, Repr
 

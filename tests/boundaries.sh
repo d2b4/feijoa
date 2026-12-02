@@ -2037,6 +2037,8 @@ feijoa, d = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue103"
 (d / "User2.fj").write_text("module User2\n\nimport Mid\n")
 (d / "User3.fj").write_text("module User3\n\nimport NoNl\n")
 (d / "Solo.fj").write_text("module Solo\n\ndef x : Nat := (zero\n")
+(d / "lib" / "D1.fj").write_text("module D1\n\ndef x : Nat :=\n")                       # V1 runs out of tokens
+(d / "UD1.fj").write_text("module UD1\n\nimport D1\n")
 
 def check(f, *extra):
     r = subprocess.run([feijoa, "check", "--json", *extra, "--root", str(d / "lib"), str(d / f)],
@@ -2058,15 +2060,21 @@ for f, mod, line, col in cases:
 human = subprocess.run([feijoa, "check", "--root", str(d / "lib"), str(d / "User.fj")], capture_output=True, text=True)
 assert human.returncode == 1 and human.stderr.startswith("Dep:4:1: error[parse/"), human.stderr
 v1 = check("User.fj", "--v1-strict")
-assert v1["stage"] == "parse" and v1["module"] == "Dep" and v1["span"]["line"] >= 1, v1
+assert v1["stage"] == "parse" and v1["module"] == "Dep" and v1["span"] == {"line": 3, "col": 16}, v1
+v1 = check("UD1.fj", "--v1-strict")    # V1's parser also raises 0:0 when it runs out of tokens
+assert v1["stage"] == "parse" and v1["module"] == "D1" and v1["span"] == {"line": 4, "col": 1}, v1
 # The LSP's own parse of the open document puts an end-of-file error at the end, not on line 1.
 sys.path.insert(0, "tools")
 from feijoa_lsp_client import FeijoaLspSession
-s = FeijoaLspSession(root_dir=str(d), fallback_dir=str(d), feijoa_bin=feijoa)
+s = FeijoaLspSession(root_dir=str(d), extra_roots=[str(d / "lib")], fallback_dir=str(d), feijoa_bin=feijoa)
 try:
     r = s.check(str(d / "Solo.fj"))
     eof = [x for x in r["diagnostics"] if x["code"] == "SYNTAX_ERROR"]
     assert len(eof) == 1 and (eof[0]["line"], eof[0]["column"]) == (4, 1), r["diagnostics"]
+    # An import's error is shown on the line that imports it, naming the module and its position.
+    r = s.check(str(d / "User.fj"))
+    imp = [x for x in r["diagnostics"] if x["code"] == "SYNTAX_ERROR"]
+    assert len(imp) == 1 and imp[0]["line"] == 3 and "in module Dep at 4:1" in imp[0]["message"], r["diagnostics"]
 finally:
     s.close()
 PY
