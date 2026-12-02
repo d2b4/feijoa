@@ -226,18 +226,12 @@ private def elabDepModulesWithGlobals (fuel : Nat) :
       let (rest, globalsEnd) ← elabDepModulesWithGlobals fuel globals1 ms
       .ok (sm :: rest, globalsEnd)
 
-private def checkModListAttributed (fuel : Nat) : CheckState → List SModule → Except FrontErr CheckState
-  | st, [] => .ok st
-  | st, m :: rest => do
-      let st' ← (checkModDecls fuel m.name (m.imports.map Prod.snd) st m.decls).mapError (.inModule m.name)
-      checkModListAttributed fuel st' rest
-
 /-- Check dependency modules (`deps`) end-to-end and return verified `(v1Deps, metaEnv, globals, checkState)`. -/
 private def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
     Except V2FrontErr (List SModule × V2MetaEnv × List GlobalInfo × CheckState) := do
   let (v1Deps, globalsDeps) ← (elabDepModulesWithGlobals fuel [] deps).mapError V2FrontErr.elabErr
   let metaEnvDeps ← (checkV2ModsMatches fuel [] deps v1Deps).mapError (fun e => V2FrontErr.certErr (.valErr e))
-  let stDeps ← (checkModListAttributed fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
+  let stDeps ← (checkModList fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
   .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps)
 
 /-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/

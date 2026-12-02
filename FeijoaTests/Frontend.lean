@@ -248,7 +248,7 @@ private def f6aBadUnboundVarSrc : List Char :=
 #guard
   (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadVar"] then some f6aBadUnboundVarSrc else none)
       (modName ["Examples", "F6aBadVar"]) 32 with
-   | .error (.unknownName _ _) => true
+   | .error (.inModule m (.unknownName _ _)) => m == modName ["Examples", "F6aBadVar"]
    | _ => false)
 
 private def f6aBadUnboundDimSrc : List Char :=
@@ -259,7 +259,7 @@ private def f6aBadUnboundDimSrc : List Char :=
 #guard
   (match checkCharModules (fun m => if m = modName ["Examples", "F6aBadDim"] then some f6aBadUnboundDimSrc else none)
       (modName ["Examples", "F6aBadDim"]) 32 with
-   | .error (.unknownDimVar _ _) => true
+   | .error (.inModule m (.unknownDimVar _ _)) => m == modName ["Examples", "F6aBadDim"]
    | _ => false)
 
 /-! ## Fragment `F6b` (`M10.4b`) `V1` Homotopy Pushouts Surface Pipeline -/
@@ -327,7 +327,7 @@ private def f6bBadUnboundVarSrc : List Char :=
 #guard
   (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadVar"] then some f6bBadUnboundVarSrc else none)
       (modName ["Examples", "F6bBadVar"]) 32 with
-   | .error (.unknownName _ _) => true
+   | .error (.inModule m (.unknownName _ _)) => m == modName ["Examples", "F6bBadVar"]
    | _ => false)
 
 private def f6bBadUnboundDimSrc : List Char :=
@@ -340,7 +340,7 @@ private def f6bBadUnboundDimSrc : List Char :=
 #guard
   (match checkCharModules (fun m => if m = modName ["Examples", "F6bBadDim"] then some f6bBadUnboundDimSrc else none)
       (modName ["Examples", "F6bBadDim"]) 32 with
-   | .error (.unknownDimVar _ _) => true
+   | .error (.inModule m (.unknownDimVar _ _)) => m == modName ["Examples", "F6bBadDim"]
    | _ => false)
 
 end Feijoa.Frontend.Tests

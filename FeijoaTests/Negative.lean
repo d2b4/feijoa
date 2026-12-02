@@ -214,7 +214,7 @@ private def ambigFiles : ModName → Option (List Char) := fun m =>
 
 example :
     (match checkCharModules ambigFiles (modN ["C"]) 32 with
-     | .error (.ambiguousName _ _) => true
+     | .error (.inModule m (.ambiguousName _ _)) => m == modN ["C"]
      | _ => false) = true := by
   decide
 
@@ -787,7 +787,7 @@ example :
 set_option maxRecDepth 8192 in
 example :
     (match f3FrontCheck "BadUNat" "module BadUNat\ndef bad : U x := cBool 0\n" with
-     | .error (.unknownLevelVar ⟨2, 1⟩ ['x']) => true
+     | .error (.inModule m (.unknownLevelVar ⟨2, 1⟩ ['x'])) => m == modN ["BadUNat"]
      | _ => false) = true := by decide
 
 set_option maxRecDepth 8192 in
@@ -799,7 +799,7 @@ example :
 set_option maxRecDepth 8192 in
 example :
     (match f3FrontCheck "BadDupLvl" "module BadDupLvl\ndef bad.{u, u} : U u := cBool u\n" with
-     | .error (.duplicateLevelParam ⟨2, 1⟩ ['u']) => true
+     | .error (.inModule m (.duplicateLevelParam ⟨2, 1⟩ ['u'])) => m == modN ["BadDupLvl"]
      | _ => false) = true := by decide
 
 set_option maxRecDepth 8192 in
@@ -930,7 +930,7 @@ example :
     (match Feijoa.Frontend.checkCharModules
         (fun m => if m = ["BadS1Dim".toList] then some badS1DimSrc.toList else none)
         ["BadS1Dim".toList] 32 with
-     | .error (.unknownDimVar _ _) => true
+     | .error (.inModule m (.unknownDimVar _ _)) => m == ["BadS1Dim".toList]
      | _ => false) = true := by decide
 
 -- 7. V1 surface front-end rejects `S1` in term position and `base` in type position.
@@ -943,7 +943,7 @@ example :
     (match Feijoa.Frontend.checkCharModules
         (fun m => if m = ["BadS1Pos".toList] then some badS1PosSrc.toList else none)
         ["BadS1Pos".toList] 32 with
-     | .error (.expectedType _) => true
+     | .error (.inModule m (.expectedType _)) => m == ["BadS1Pos".toList]
      | _ => false) = true := by decide
 
 end KernelS1

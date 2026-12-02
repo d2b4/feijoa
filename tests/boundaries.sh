@@ -2879,4 +2879,41 @@ finally:
     s_wt.close()
 PY
 
+echo "  -> [#185] feijoa check --v1-strict attributes elabDecl resolve errors to their defining module (both root and imported)"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, subprocess, sys
+
+feijoa, w = sys.argv[1], pathlib.Path(sys.argv[2]) / "issue185"
+w.mkdir(parents=True)
+(w / "A.fj").write_text("module A\ndef dup : Nat := zero\n")
+(w / "B.fj").write_text("module B\ndef dup : Nat := succ zero\n")
+
+cases = [
+    ("UnknownName", "def bad : Nat := unknownIdent\n", "UNKNOWN_NAME"),
+    ("UnknownQual", "import A\ndef bad : Nat := A.missing\n", "UNKNOWN_QUAL_NAME"),
+    ("Ambig", "import A\nimport B\ndef bad : Nat := dup\n", "AMBIGUOUS_NAME"),
+    ("UnknownDim", "def bad : S1 := loop i\n", "UNKNOWN_DIM_VAR"),
+    ("UnknownLvl", "def bad : U u := cBool 0\n", "UNKNOWN_LEVEL_VAR"),
+    ("DupLvl", "def bad.{u, u} : U u := cBool u\n", "DUPLICATE_LEVEL_PARAM"),
+    ("ExpType", "def bad : zero := zero\n", "EXPECTED_TYPE"),
+    ("ExpTerm", "def bad : Nat := Nat\n", "EXPECTED_TERM"),
+]
+
+for mod_name, body, want_code in cases:
+    dep = w / f"{mod_name}.fj"
+    dep.write_text(f"module {mod_name}\n" + body)
+    # 1. Direct root check under --v1-strict reports module == mod_name
+    r_root = subprocess.run([feijoa, "check", "--json", "--v1-strict", str(dep)], capture_output=True, text=True)
+    assert r_root.returncode == 1, (mod_name, r_root.returncode, r_root.stderr)
+    d_root = json.loads(r_root.stderr)
+    assert d_root.get("stage") == "resolve" and d_root.get("code") == want_code and d_root.get("module") == mod_name, (mod_name, d_root)
+    # 2. Imported check under --v1-strict reports module == mod_name (never null or the importer!)
+    client = w / f"Client_{mod_name}.fj"
+    client.write_text(f"module Client_{mod_name}\nimport {mod_name}\ndef z : Nat := zero\n")
+    r_imp = subprocess.run([feijoa, "check", "--json", "--v1-strict", str(client)], capture_output=True, text=True)
+    assert r_imp.returncode == 1, (mod_name, r_imp.returncode, r_imp.stderr)
+    d_imp = json.loads(r_imp.stderr)
+    assert d_imp.get("stage") == "resolve" and d_imp.get("code") == want_code and d_imp.get("module") == mod_name, (mod_name, d_imp)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

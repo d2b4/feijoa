@@ -785,7 +785,7 @@ def checkOneDecl (fuel : Nat) (curMod : ModName) (impMods : List ModName)
   if hasDecl st.syms curMod sd.name then
     .error (.duplicateDecl sd.span curMod sd.name)
   else do
-    let coreDecl ← elabDecl st.syms curMod impMods sd
+    let coreDecl ← (elabDecl st.syms curMod impMods sd).mapError (.inModule curMod)
     match checkDecl fuel st.sig coreDecl with
     | .error kerr => .error (.kernelError sd.span curMod sd.name kerr)
     | .outOfFuel stage => .error (.kernelOutOfFuel sd.span curMod sd.name stage)
@@ -872,7 +872,11 @@ private theorem checkOneDecl_sound {modsAll : List SModule} {fuel : Nat}
   | false =>
       rw [hdup] at h
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨coreDecl, hElab, h1⟩ := except_bind_ok h
+      obtain ⟨coreDecl, hElabMap, h1⟩ := except_bind_ok h
+      have hElab : elabDecl st.syms m.name (m.imports.map Prod.snd) sd = .ok coreDecl := by
+        cases h0 : elabDecl st.syms m.name (m.imports.map Prod.snd) sd with
+        | error e => simp [h0, Except.mapError] at hElabMap
+        | ok c => simp [h0, Except.mapError] at hElabMap; exact congrArg Except.ok hElabMap
       cases hchk : checkDecl fuel st.sig coreDecl with
       | error kerr => rw [hchk] at h1; cases h1
       | outOfFuel stage => rw [hchk] at h1; cases h1
