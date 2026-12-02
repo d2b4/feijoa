@@ -75,6 +75,17 @@ example :
       (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size :=
   @Feijoa.Syntax.Tm.shiftDT_size_eq
 
+-- Issue #100: `FastSubst` term substitution yields at most `sizeBound` times the node count.
+example :
+    ∀ {d m n : Nat} (s : Feijoa.Syntax.FastTSub d m n) (A : Feijoa.Syntax.Ty d n),
+      (A.tsubstFast s).size ≤ A.size * s.sizeBound :=
+  @Feijoa.Syntax.Ty.tsubstFast_size_le
+
+example :
+    ∀ {d m n : Nat} (s : Feijoa.Syntax.FastTSub d m n) (t : Feijoa.Syntax.Tm d n),
+      (t.tsubstFast s).size ≤ t.size * s.sizeBound :=
+  @Feijoa.Syntax.Tm.tsubstFast_size_le
+
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
       (t : Feijoa.Syntax.Tm d n),
@@ -114,6 +125,8 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 #print axioms Feijoa.Syntax.Ty.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
+#print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
+#print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff
