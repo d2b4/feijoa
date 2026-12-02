@@ -2330,6 +2330,20 @@ def ask(s, name, line, needle):
     f, c = str(w / f"{name}.fj"), files[name][line - 1].index(needle) + len(needle)
     return s.hover(f, line, c)["markdown"], s.definition(f, line, c)["location"]
 
+def selected_text(loc):
+    tlines = pathlib.Path(loc["file"]).read_text().splitlines()
+    assert loc["line"] == loc["endLine"], loc
+    return tlines[loc["line"] - 1][loc["column"] - 1 : loc["endColumn"] - 1]
+
+expected_sel = {
+    "Other.S_extra": "extra",
+    "Other.P_val": "val",
+    "Other.S_toP": "P",
+    "Other.pz": "pz",
+    "Lib.Base.b": "b",
+    "Test.T": "T",
+}
+
 def expect(s, name, line, needle, want):
     h, d = ask(s, name, line, needle)
     if want is None:
@@ -2337,6 +2351,8 @@ def expect(s, name, line, needle, want):
     else:
         mod, decl = want
         assert h and f"{decl} :" in h and d and d["file"].endswith(mod + ".fj"), (name, line, needle, want, h, d)
+        sel = selected_text(d)
+        assert sel == expected_sel[decl], (name, line, needle, decl, sel, d)
 
 s = FeijoaLspSession(root_dir=str(w), fallback_dir=str(w), feijoa_bin=feijoa)
 try:
@@ -2529,12 +2545,22 @@ try:
         (26, "t.v", 2, "UseRec.B_v"),
         (27, "t.toB", 3, "UseRec.T_toB"),
     ])
+    def sel_at(loc):
+        tlines = pathlib.Path(loc["file"]).read_text().splitlines()
+        assert loc["line"] == loc["endLine"], loc
+        return tlines[loc["line"] - 1][loc["column"] - 1 : loc["endColumn"] - 1]
+
     c = good[6].index("r.fieldA") + 1 + 3
     loc = s.definition(str(f), 7, c)["location"]
-    assert loc["file"].endswith("RecMod.fj") and loc["line"] == 3, loc
-    assert loc["endColumn"] - loc["column"] == len("fieldA"), loc   # the field name, not MyRec_fieldA
+    assert loc["file"].endswith("RecMod.fj") and loc["line"] == 3 and sel_at(loc) == "fieldA", loc
     loc = s.definition(str(f), 11, good[10].index("l.fieldL") + 4)["location"]
-    assert loc["file"].endswith("UseRec.fj") and loc["line"] == 9, loc
+    assert loc["file"].endswith("UseRec.fj") and loc["line"] == 9 and sel_at(loc) == "fieldL", loc
+    loc_two = s.definition(str(f), 19, good[18].index("RecMod.two") + 9)["location"]
+    assert loc_two["file"].endswith("RecMod.fj") and loc_two["line"] == 6 and sel_at(loc_two) == "two", loc_two
+    loc_dbl = s.definition(str(f), 18, good[17].index("MyRec_dbl") + 4)["location"]
+    assert loc_dbl["file"].endswith("RecMod.fj") and loc_dbl["line"] == 7 and sel_at(loc_dbl) == "MyRec_dbl", loc_dbl
+    loc_tob = s.definition(str(f), 27, good[26].index("t.toB") + 4)["location"]
+    assert loc_tob["file"].endswith("UseRec.fj") and loc_tob["line"] == 23 and sel_at(loc_tob) == "B", loc_tob
 
     # An open hole in a later declaration: the declarations before it checked, and still resolve.
     # A qualified name in the document's own module is never read as a projection, even when the

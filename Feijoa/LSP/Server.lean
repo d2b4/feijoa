@@ -334,9 +334,6 @@ private def headerImportSpecs? (text : String) : Option (List V2ImportSpec) :=
               | .ok (specs, _) => some specs
               | .error _ => none
 
-private def countLines (s : String) : Nat :=
-  (s.splitOn "\n").length
-
 /-- Collect all known workspace `(ModName, List DeclEntry)` tables for cross-module lookup
     (hover, go-to-definition, completion). -/
 private def collectWorkspaceDecls (st : ServerState) : List (ModName × List DeclEntry) :=
@@ -361,7 +358,6 @@ private def collectWorkspaceDecls (st : ServerState) : List (ModName × List Dec
     `textDocument/publishDiagnostics` notification(s). -/
 def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
     (version? : Option Nat) (text : String) : ServerState × List JsonVal :=
-  let totalLines := countLines text
   let prevSnap? := findSnapshot st uri
   let prevModName? := prevSnap?.bind (·.modName?)
   match parseV2Chars text.toList with
@@ -393,7 +389,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
       match loadV2ModuleGraph (stOpen.fuel + 64) (filesToCharMap effFiles) parsedMod.name with
       | .error ferr =>
           let diag := lspDiagOfCli (placeForeignDiag parsedMod (diagnosticOfFrontErr ferr))
-          let parsedDecls := buildDeclIndex uri parsedMod none totalLines
+          let parsedDecls := buildDeclIndex uri text parsedMod none
           let snap : DocSnapshot :=
             { uri := uri, version? := version?, text := text,
               modName? := some parsedMod.name, impMods := impMods,
@@ -422,8 +418,8 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                 let depReport := reportOfCheckState v1Deps stDeps
                 let depDecls := deps.map fun dm =>
                   let dUri := lookupUriForMod disk stOpen dm.name
-                  let dLines := countLines ((effFiles (modNameToPath dm.name)).getD "")
-                  (dm.name, buildDeclIndex dUri dm (some depReport) dLines)
+                  let dSrc := (effFiles (modNameToPath dm.name)).getD ""
+                  (dm.name, buildDeclIndex dUri dSrc dm (some depReport))
                 let entry : ModPrefixEntry :=
                   { depKeys := depKeys, fuel := stOpen.fuel, v1Deps := v1Deps,
                     metaEnv := metaEnvDeps, globals := globalsDeps,
@@ -433,7 +429,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
           match depsStep with
           | .error ferr =>
               let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfV2FrontErr ferr))
-              let parsedDecls := buildDeclIndex uri rootMod none totalLines
+              let parsedDecls := buildDeclIndex uri text rootMod none
               let snap : DocSnapshot :=
                 { uri := uri, version? := version?, text := text,
                   modName? := some rootMod.name, impMods := impMods,
@@ -454,7 +450,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let snap : DocSnapshot :=
                     { uri := uri, version? := version?, text := text,
                       modName? := some rootMod.name, impMods := rootImps, impSpecs := rootImpSpecs,
-                      decls := buildDeclIndex uri rootMod none totalLines, goals := [], diagnostics := [diag], checkedOk := false }
+                      decls := buildDeclIndex uri text rootMod none, goals := [], diagnostics := [diag], checkedOk := false }
                   let stDone :=
                     { stAfterDeps with
                       docSnapshots := upsertSnapshot stAfterDeps.docSnapshots snap
@@ -484,7 +480,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let curSMod : SModule :=
                     { name := rootMod.name, imports := rootMod.imports, decls := allCks.map (·.sDecl) }
                   let fullRep := reportOfCheckState (depEntry.v1Deps ++ [curSMod]) stEnd
-                  let declEntries := buildDeclIndex uri rootMod (some fullRep) totalLines (withRefs := true)
+                  let declEntries := buildDeclIndex uri text rootMod (some fullRep) (withRefs := true)
                   let declCacheEntry : DeclPrefixEntry :=
                     { mod := rootMod.name, depKeys := depKeys, impMods := rootImps,
                       impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel, checkpoints := allCks }
@@ -514,7 +510,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let partialSMod : SModule :=
                     { name := rootMod.name, imports := rootMod.imports, decls := validCks.map (·.sDecl) }
                   let partialRep := reportOfCheckState (depEntry.v1Deps ++ [partialSMod]) stAtFail
-                  let declEntries := buildDeclIndex uri rootMod (some partialRep) totalLines (withRefs := true)
+                  let declEntries := buildDeclIndex uri text rootMod (some partialRep) (withRefs := true)
                   let stats : AnalysisStats :=
                     { reusedDepMods := reusedDepMods
                       reusedDecls := reusedDecls
@@ -545,12 +541,11 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
     `IMPORT_LIMIT_EXCEEDED` returned by the unified import resolver) for `uri` and publish it. -/
 def recordPreCheckDiagnostic (st : ServerState) (uri : String) (version? : Option Nat)
     (text : String) (diag : Diagnostic) : ServerState × List JsonVal :=
-  let totalLines := countLines text
   let (modName?, impMods, impSpecs, decls, placedDiag) :=
     match parseV2Chars text.toList with
     | .ok m =>
         (some m.name, m.imports.map Prod.snd, m.effectiveImportSpecs,
-          buildDeclIndex uri m none totalLines, placeForeignDiag m diag)
+          buildDeclIndex uri text m none, placeForeignDiag m diag)
     | .error _ =>
         match findSnapshot st uri with
         -- An index from an older text: its references are not this text's (issue #95).
