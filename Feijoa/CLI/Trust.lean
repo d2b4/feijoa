@@ -48,7 +48,7 @@ def assumeOneDecl (curMod : ModName) (impMods : List ModName)
   if hasDecl st.syms curMod sd.name then
     .error (.duplicateDecl sd.span curMod sd.name)
   else do
-    let coreDecl ← elabDecl st.syms curMod impMods sd
+    let coreDecl ← (elabDecl st.syms curMod impMods sd).mapError (.inModule curMod)
     let c := st.sig.len
     let assumps := computeDeclAssumps st.ledger c coreDecl
     let cd : CheckedDecl := {
@@ -85,9 +85,9 @@ theorem assumeOneDecl_of_check {fuel : Nat} {curMod : ModName} {impMods : List M
   · rename_i hdup
     simp only [hdup, Bool.false_eq_true, ↓reduceIte]
     cases hE : elabDecl st.syms curMod impMods sd with
-    | error e => simp [hE, bind, Except.bind] at h
+    | error e => simp [hE, Except.mapError, bind, Except.bind] at h
     | ok core =>
-        simp only [hE, bind, Except.bind] at h ⊢
+        simp only [hE, Except.mapError, bind, Except.bind] at h ⊢
         split at h
         · cases h
         · cases h
