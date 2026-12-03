@@ -7,12 +7,13 @@ import Feijoa.Cost.Measure
 `Ty.shiftDT` and `Tm.shiftDT` are `Ty.shiftDTM` and `Tm.shiftDTM` run in `Id`. Run in `Cost`, the
 same source counts its ticks, one per `Ty` or `Tm` node it visits:
 - `Ty.shiftDTM_cost`, `Tm.shiftDTM_cost`: the count is exactly the input's `size`, for every cut
-  and offset, so the shift is linear in the number of type and term nodes;
+  and offset;
 - `Ty.shiftDTM_val`, `Tm.shiftDTM_val`: the counted run computes the production result.
 
 The count covers the `Ty` and `Tm` nodes. The calls to `Dim.dshiftAt` and `Cof.dshiftAt` are not
 counted, as `size` counts neither: `Dim.dshiftAt` takes constant time, and `Cof.dshiftAt` is linear
-in the cofibration.
+in the cofibration. The shift's time is therefore linear in `size` plus the total size of the
+cofibrations it carries.
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.

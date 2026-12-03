@@ -7,7 +7,7 @@ import Feijoa.Syntax.Tick
 `MonadTick` monad runs in `Id` in production and in `Cost` in proofs, so a count proved about the
 `Cost` run is a count of the source that production runs.
 
-This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
+This module belongs to the `FeijoaCost` library, which only `Feijoa/Audit.lean` imports, so it never
 reaches `Feijoa` or the `feijoa` binary.
 -/
 
