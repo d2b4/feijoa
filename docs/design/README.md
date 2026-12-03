@@ -19,6 +19,7 @@ This document defines the overall system architecture, compares the candidate ch
 | [Numeric literals](numerals.md) | `Tm.natLit` (`M10.0n`): rules, model steps, the kernel's verified literal evaluator, extraction to `nLit`, and decimal syntax in `V1`/`V2` |
 | [Fast substitution & conversion dispatch](fast-subst.md) | `D17` (issue #2): verified zero-closure `FastSubst` (`shiftDT`, `Ctx.lookupFast`, `FastTSub`, `FastDSub`) proved equal to `Subst`, and direct mutual `convTy`/`convTm`/`convNeut` |
 | [Compatibility policy](compatibility.md) | Stability rules for `.fj` (`V1`/`V2`) syntax, CLI subcommands & exit codes, JSON schemas (incl. module provenance `sources`), `.fjc`, and LSP 3.17 |
+| [Native trusted base](native-tcb.md) | Design note (#208) comparing four routes to shrink what a native extracted program trusts: proving the printer, per-program translation validation, a verified-compiler back end, and running the proved evaluator inside `feijoa` |
 | [Deterministic kernel step budget](step-budget.md) | Design note (`D10` follow-up) comparing depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
 
 ## Checking architecture comparison

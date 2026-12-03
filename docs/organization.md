@@ -105,7 +105,7 @@ feijoa/
     ├── decisions.md           # Architectural decision log (ADR-01 through ADR-22)
     ├── prototype.md           # Record of the F0 Boolean path prototype
     ├── experiments/           # Write-ups of concluded PoCs 1–11; each has a `Replay` line saying whether its code is in Git history
-    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, v3-tooling, correctness, extraction, numerals, fast-subst)
+    └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, v3-tooling, correctness, extraction, numerals, fast-subst, native-tcb)
 ```
 
 Note: `Feijoa/Cubical.lean` (`F0`) remains green as a historical library baseline and test target while `Main.lean` drives the `F1`–`F5c` / `V2` CLI (`feijoa check` / `feijoa extract`). PoC 1–7 trial code under `Feijoa/Experiments/` is retained in Git history (in the tree at `50a425c`, removed by `901d640`). The spikes for PoC 8–11 were compiled outside the repository and never committed, so their reports are project reports that cannot be replayed; each report's `Replay` line says which case applies, and Gate `[7/7]` requires that line.

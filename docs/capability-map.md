@@ -96,7 +96,7 @@ These are boundaries of the current design, not defects. Each is owned by the li
 | A default (`V2`) acceptance guarantees a *skeleton match* with the checked `V1` module. Implicit arguments, omitted motives, `_`, and the carrier of `a = b` are chosen by the unverified elaborator; `--emit-v1` shows what the kernel checked. | [design/correctness.md](design/correctness.md#transitioning-from-v1-to-v2-elaborators-without-losing-checkfiles_sound), [design/v2-elaborator.md](design/v2-elaborator.md) |
 | The character-to-token boundary (`lexChars`, `parseV2Chars`) is its own specification. | [design/correctness.md](design/correctness.md) |
 | Assumption ledgers are proved sound, not minimal. | [design/correctness.md](design/correctness.md) |
-| The emitted Lean text, the standalone runtime prelude, `lean -c`/`leanc` and the OS are trusted for native programs; `--verify` compares two printed forms. | [design/extraction.md](design/extraction.md) |
+| The emitted Lean text, the standalone runtime prelude, `lean -c`/`leanc` and the OS are trusted for native programs; `--verify` compares two printed forms. | [design/extraction.md](design/extraction.md); routes to shrink it: [design/native-tcb.md](design/native-tcb.md) |
 | Erased input preconditions are caller obligations, flagged in the emitted header and `--json`. | [design/extraction.md](design/extraction.md) |
 | Polymorphic entries and live runtime cubical operations are rejected at extraction. | [guide.md](guide.md) |
 | An unannotated β-redex is derivable but uncheckable; completeness is stated for annotated signatures. | [design/kernel.md](design/kernel.md) |
