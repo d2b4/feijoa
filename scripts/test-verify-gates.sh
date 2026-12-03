@@ -763,6 +763,7 @@ expect_audit_fail "WellFounded.fix in $F.wfLex._unary (strict cost closure)" "We
     --strict-root "$F.wfLex"
 expect_audit_fail "strict IR allowlist: stale entry $F.cleanRoot=1" "a stale strict IR entry" \
     --strict-root "$F.cleanRoot" --strict-ir-allow "$F.cleanRoot=1"
+# Each usage error carries a stable code, `error[CODE]:`, matched here instead of its wording (#203).
 expect_usage_error() {
     local needle=$1 what=$2; shift 2
     local out rc=0
@@ -775,31 +776,41 @@ expect_usage_error() {
     fi
 }
 fix_args=(--module "$F" --prefix "$F" --cost-only)
-expect_usage_error "error: --ratchet-allow needs at least one --ratchet-root" \
+expect_usage_error "error[RATCHET_ALLOW_NEEDS_ROOT]:" \
     "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
     --ratchet-allow "$F.finCasesHit=Fin.cases"
-expect_usage_error "error: --ratchet-allow takes NAME=CONST[,CONST...], got: $F.finCasesHit" \
+expect_usage_error "error[BAD_RATCHET_ALLOW]: " \
     "--ratchet-allow without the forbidden constants" "${fix_args[@]}" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit"
-expect_usage_error "error: --ratchet-allow takes NAME=CONST[,CONST...], got: $F.finCasesHit= Fin.cases" \
+expect_usage_error "error[BAD_RATCHET_ALLOW]: " \
     "--ratchet-allow with a space in a constant" "${fix_args[@]}" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit= Fin.cases"
-expect_usage_error "error: --strict-ir-allow needs at least one --strict-root" \
+expect_usage_error "error[STRICT_IR_ALLOW_NEEDS_ROOT]:" \
     "--strict-ir-allow without --strict-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
     --strict-ir-allow "$F.apHit=2"
-expect_usage_error "error: --strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: $F.apHit" \
+expect_usage_error "error[BAD_STRICT_IR_ALLOW]: " \
     "--strict-ir-allow without a count" "${fix_args[@]}" --strict-root "$F.apHit" \
     --strict-ir-allow "$F.apHit"
-expect_usage_error "error: --strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: $F.apHit=0" \
+expect_usage_error "error[BAD_STRICT_IR_ALLOW]: " \
     "--strict-ir-allow with a count of 0" "${fix_args[@]}" --strict-root "$F.apHit" \
     --strict-ir-allow "$F.apHit=0"
-expect_usage_error "error: --kernel-wf-allow needs at least one --kernel-root" \
+expect_usage_error "error[KERNEL_WF_ALLOW_NEEDS_ROOT]:" \
     "--kernel-wf-allow without --kernel-root" "${fix_args[@]}" --strict-root "$F.cleanRoot" \
     --kernel-wf-allow "$F.wfHit"
-expect_usage_error "error: --cost-only skips the hygiene audit and cannot be combined with --replay" \
+expect_usage_error "error[COST_ONLY_WITH_REPLAY]:" \
     "--cost-only with --replay" "${fix_args[@]}" --strict-root "$F.cleanRoot" --replay
-expect_usage_error "error: --cost-only with --module/--prefix needs --strict-root, --kernel-root or --ratchet-root" \
+expect_usage_error "error[COST_ONLY_NOTHING_TO_CHECK]:" \
     "--cost-only with nothing to check" "${fix_args[@]}"
+# A mistyped flag is its own error, so a test cannot pass on it by accident (#168, #203).
+expect_usage_error "error[UNKNOWN_ARGUMENT]: " \
+    "a mistyped --ratchet-allow" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
+    --ratchet-alow "$F.finCasesHit=Fin.cases"
+# Lean's toNat? reads `1_0` as 10; the digit check must keep rejecting it (#203 review).
+expect_usage_error "error[BAD_STRICT_IR_ALLOW]: " \
+    "--strict-ir-allow with a count that is not plain digits" "${fix_args[@]}" \
+    --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=1_0"
+expect_usage_error "error[UNKNOWN_ARGUMENT]: " \
+    "a flag without its value" "${fix_args[@]}" --strict-root "$F.cleanRoot" --module
 ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \

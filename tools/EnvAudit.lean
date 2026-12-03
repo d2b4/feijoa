@@ -302,7 +302,48 @@ private structure AuditConfig where
   /-- Replaces `kernelWfAllow` (custom configurations only), kept as written. -/
   kernelWfAllow : Array String := #[]
 
-private def parseArgs : List String → AuditConfig → Except String AuditConfig
+/-- A usage error of `feijoa-audit` (issue #203). `main` prints `error[<code>]: <message>` and exits
+    `2`. The self-tests in `scripts/test-verify-gates.sh` match the stable code, not the wording. -/
+private inductive UsageError where
+  | unknownArgument (arg : String)
+  | badRatchetAllow (arg : String)
+  | badStrictIrAllow (arg : String)
+  | ratchetAllowNeedsRoot
+  | strictIrAllowNeedsRoot
+  | kernelWfAllowNeedsRoot
+  | costOnlyWithReplay
+  | costOnlyNothingToCheck
+  deriving DecidableEq, Repr
+
+private def UsageError.code : UsageError → String
+  | .unknownArgument _ => "UNKNOWN_ARGUMENT"
+  | .badRatchetAllow _ => "BAD_RATCHET_ALLOW"
+  | .badStrictIrAllow _ => "BAD_STRICT_IR_ALLOW"
+  | .ratchetAllowNeedsRoot => "RATCHET_ALLOW_NEEDS_ROOT"
+  | .strictIrAllowNeedsRoot => "STRICT_IR_ALLOW_NEEDS_ROOT"
+  | .kernelWfAllowNeedsRoot => "KERNEL_WF_ALLOW_NEEDS_ROOT"
+  | .costOnlyWithReplay => "COST_ONLY_WITH_REPLAY"
+  | .costOnlyNothingToCheck => "COST_ONLY_NOTHING_TO_CHECK"
+
+private def UsageError.message : UsageError → String
+  | .unknownArgument arg =>
+      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]]"
+  | .badRatchetAllow arg => s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {arg}"
+  | .badStrictIrAllow arg => s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {arg}"
+  | .ratchetAllowNeedsRoot => "--ratchet-allow needs at least one --ratchet-root"
+  | .strictIrAllowNeedsRoot => "--strict-ir-allow needs at least one --strict-root"
+  | .kernelWfAllowNeedsRoot => "--kernel-wf-allow needs at least one --kernel-root"
+  -- `--cost-only` skips the hygiene checks and the replay, so it must not silently drop checks
+  -- asked for, nor report OK when it has nothing to check.
+  | .costOnlyWithReplay => "--cost-only skips the hygiene audit and cannot be combined with --replay"
+  | .costOnlyNothingToCheck =>
+      "--cost-only with --module/--prefix needs --strict-root, --kernel-root or --ratchet-root"
+
+/-- The line `main` prints for a usage error. -/
+private def UsageError.render (e : UsageError) : String :=
+  s!"error[{e.code}]: {e.message}"
+
+private def parseArgs : List String → AuditConfig → Except UsageError AuditConfig
   | [], cfg => .ok cfg
   | "--module" :: m :: rest, cfg =>
       parseArgs rest { cfg with modules := cfg.modules.push (parseModuleName m) }
@@ -325,19 +366,80 @@ private def parseArgs : List String → AuditConfig → Except String AuditConfi
           let clean (x : String) : Bool := !x.isEmpty && x.toList.all (!·.isWhitespace)
           if clean nm && consts.all clean then
             parseArgs rest { cfg with ratchetAllow := cfg.ratchetAllow.push (nm, consts) }
-          else .error s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {n}"
-      | _ => .error s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {n}"
+          else .error (.badRatchetAllow n)
+      | _ => .error (.badRatchetAllow n)
   | "--strict-ir-allow" :: n :: rest, cfg =>
       match n.splitOn "=" with
       | [nm, k] =>
-          if !nm.isEmpty && !k.isEmpty && k.all Char.isDigit && k.toNat! > 0 then
-            parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push (nm, k.toNat!) }
-          else .error s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {n}"
-      | _ => .error s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {n}"
+          match (if k.all Char.isDigit then k.toNat? else none) with
+          | some count =>
+              if !nm.isEmpty && count > 0 then
+                parseArgs rest { cfg with strictIrAllow := cfg.strictIrAllow.push (nm, count) }
+              else .error (.badStrictIrAllow n)
+          | none => .error (.badStrictIrAllow n)
+      | _ => .error (.badStrictIrAllow n)
   | "--kernel-wf-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
-  | arg :: _, _ =>
-      .error s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]]"
+  | arg :: _, _ => .error (.unknownArgument arg)
+
+/-! The cross-flag rules, each as a named precondition, applied by `validateConfig` in this
+    order (issue #203). -/
+
+private def needsRatchetRoot (c : AuditConfig) : Bool :=
+  !c.ratchetAllow.isEmpty && c.ratchetRoots.isEmpty
+private def needsStrictRoot (c : AuditConfig) : Bool :=
+  !c.strictIrAllow.isEmpty && c.strictRoots.isEmpty
+private def needsKernelRoot (c : AuditConfig) : Bool :=
+  !c.kernelWfAllow.isEmpty && c.kernelRoots.isEmpty
+private def costOnlyReplays (c : AuditConfig) : Bool :=
+  c.costOnly && c.replay
+private def costOnlyHasNothing (c : AuditConfig) : Bool :=
+  c.costOnly && !(c.modules.isEmpty && c.prefixes.isEmpty) &&
+    c.strictRoots.isEmpty && c.kernelRoots.isEmpty && c.ratchetRoots.isEmpty
+
+private def validateConfig (c : AuditConfig) : Except UsageError AuditConfig :=
+  if needsRatchetRoot c then .error .ratchetAllowNeedsRoot
+  else if needsStrictRoot c then .error .strictIrAllowNeedsRoot
+  else if needsKernelRoot c then .error .kernelWfAllowNeedsRoot
+  else if costOnlyReplays c then .error .costOnlyWithReplay
+  else if costOnlyHasNothing c then .error .costOnlyNothingToCheck
+  else .ok c
+
+/-! Each rule fires on every configuration that meets its precondition and none of the earlier
+    ones, not only on the self-tests' fixtures; and a configuration that meets none passes
+    unchanged (issue #203). -/
+
+private theorem validateConfig_ratchetAllowNeedsRoot {c : AuditConfig}
+    (h : needsRatchetRoot c = true) : validateConfig c = .error .ratchetAllowNeedsRoot := by
+  simp [validateConfig, h]
+
+private theorem validateConfig_strictIrAllowNeedsRoot {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h : needsStrictRoot c = true) :
+    validateConfig c = .error .strictIrAllowNeedsRoot := by
+  simp [validateConfig, h₁, h]
+
+private theorem validateConfig_kernelWfAllowNeedsRoot {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
+    (h : needsKernelRoot c = true) : validateConfig c = .error .kernelWfAllowNeedsRoot := by
+  simp [validateConfig, h₁, h₂, h]
+
+private theorem validateConfig_costOnlyWithReplay {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
+    (h₃ : needsKernelRoot c = false) (h : costOnlyReplays c = true) :
+    validateConfig c = .error .costOnlyWithReplay := by
+  simp [validateConfig, h₁, h₂, h₃, h]
+
+private theorem validateConfig_costOnlyNothingToCheck {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
+    (h₃ : needsKernelRoot c = false) (h₄ : costOnlyReplays c = false)
+    (h : costOnlyHasNothing c = true) : validateConfig c = .error .costOnlyNothingToCheck := by
+  simp [validateConfig, h₁, h₂, h₃, h₄, h]
+
+private theorem validateConfig_ok {c : AuditConfig}
+    (h₁ : needsRatchetRoot c = false) (h₂ : needsStrictRoot c = false)
+    (h₃ : needsKernelRoot c = false) (h₄ : costOnlyReplays c = false)
+    (h₅ : costOnlyHasNothing c = false) : validateConfig c = .ok c := by
+  simp [validateConfig, h₁, h₂, h₃, h₄, h₅]
 
 private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
   if cfg.prefixes.isEmpty then
@@ -473,29 +575,11 @@ def isNativeEvalAxiom (n : Name) : Bool :=
 
 unsafe def main (args : List String) : IO UInt32 := do
   let cfg ←
-    match parseArgs args {} with
+    match parseArgs args {} >>= validateConfig with
     | .ok c => pure c
-    | .error msg =>
-        IO.eprintln s!"error: {msg}"
+    | .error e =>
+        IO.eprintln e.render
         return 2
-  if !cfg.ratchetAllow.isEmpty && cfg.ratchetRoots.isEmpty then
-    IO.eprintln "error: --ratchet-allow needs at least one --ratchet-root"
-    return 2
-  if !cfg.strictIrAllow.isEmpty && cfg.strictRoots.isEmpty then
-    IO.eprintln "error: --strict-ir-allow needs at least one --strict-root"
-    return 2
-  if !cfg.kernelWfAllow.isEmpty && cfg.kernelRoots.isEmpty then
-    IO.eprintln "error: --kernel-wf-allow needs at least one --kernel-root"
-    return 2
-  -- `--cost-only` skips the hygiene checks and the replay, so it must not silently drop
-  -- checks asked for, nor report OK when it has nothing to check.
-  if cfg.costOnly && cfg.replay then
-    IO.eprintln "error: --cost-only skips the hygiene audit and cannot be combined with --replay"
-    return 2
-  if cfg.costOnly && !(cfg.modules.isEmpty && cfg.prefixes.isEmpty) &&
-      cfg.strictRoots.isEmpty && cfg.kernelRoots.isEmpty && cfg.ratchetRoots.isEmpty then
-    IO.eprintln "error: --cost-only with --module/--prefix needs --strict-root, --kernel-root or --ratchet-root"
-    return 2
   enableInitializersExecution
   initSearchPath (← findSysroot)
   let mut mods : Array Name := cfg.modules
