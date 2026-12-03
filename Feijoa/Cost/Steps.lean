@@ -13,8 +13,8 @@ visits:
 - `Cof.dshiftAtM_val`, `Ty.shiftDTM_val`, `Tm.shiftDTM_val`: each counted run computes the
   production result.
 
-The only calls the count leaves out are to `Dim.dshiftAt`, which takes constant time, so the shift's
-time is linear in `size + cofSize`.
+The only calls the count leaves out are to `Dim.dshiftAt`, which takes constant time by inspection
+(no theorem or gate checks it), so the shift's time is linear in `size + cofSize`.
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.
