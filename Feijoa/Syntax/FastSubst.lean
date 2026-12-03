@@ -155,25 +155,61 @@ theorem Dim.dshiftAt_eq {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d'
   | .one => rfl
   | .var _ => rfl
 
-def Cof.dshiftAt {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') : Cof d → Cof d'
-  | .ceq r s => .ceq (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd)
-  | .cor a b => .cor (a.dshiftAt dcut ddelta hd) (b.dshiftAt dcut ddelta hd)
-  | .cand a b => .cand (a.dshiftAt dcut ddelta hd) (b.dshiftAt dcut ddelta hd)
-  | .call a => .call (a.dshiftAt (dcut + 1) ddelta (by omega))
+/-- The single source of `Cof.dshiftAt` (issue #124): one `MonadTick.tick` per `Cof` node; see
+    `Ty.shiftDTM`. -/
+@[specialize] def Cof.dshiftAtM {m : Type → Type} [Monad m] [MonadTick m] {d d' : Nat}
+    (dcut ddelta : Nat) (hd : d + ddelta ≤ d') : Cof d → m (Cof d')
+  | .ceq r s => do MonadTick.tick; pure (.ceq (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd))
+  | .cor a b => do
+      MonadTick.tick
+      let w0 ← a.dshiftAtM dcut ddelta hd
+      let w1 ← b.dshiftAtM dcut ddelta hd
+      pure (.cor w0 w1)
+  | .cand a b => do
+      MonadTick.tick
+      let w0 ← a.dshiftAtM dcut ddelta hd
+      let w1 ← b.dshiftAtM dcut ddelta hd
+      pure (.cand w0 w1)
+  | .call a => do
+      MonadTick.tick
+      let w0 ← a.dshiftAtM (dcut + 1) ddelta (by omega)
+      pure (.call w0)
+
+/-- Shift a cofibration's dimension variables at or above `dcut` by `ddelta`: `Cof.dshiftAtM` run
+    in `Id`. -/
+def Cof.dshiftAt {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (φ : Cof d) : Cof d' :=
+  Id.run (φ.dshiftAtM dcut ddelta hd)
+
+theorem Cof.dshiftAt_ceq {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {r s} :
+    Cof.dshiftAt (d := d) dcut ddelta hd (.ceq r s) =
+      .ceq (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd) := rfl
+
+theorem Cof.dshiftAt_cor {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {a b} :
+    Cof.dshiftAt (d := d) dcut ddelta hd (.cor a b) =
+      .cor (a.dshiftAt dcut ddelta hd) (b.dshiftAt dcut ddelta hd) := rfl
+
+theorem Cof.dshiftAt_cand {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {a b} :
+    Cof.dshiftAt (d := d) dcut ddelta hd (.cand a b) =
+      .cand (a.dshiftAt dcut ddelta hd) (b.dshiftAt dcut ddelta hd) := rfl
+
+theorem Cof.dshiftAt_call {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') {a} :
+    Cof.dshiftAt (d := d) dcut ddelta hd (.call a) = .call (a.dshiftAt (dcut + 1) ddelta (by omega)) :=
+  rfl
 
 theorem Cof.dshiftAt_eq {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') :
     (φ : Cof d) → φ.dshiftAt dcut ddelta hd = φ.dsubst (DSub.shiftAt dcut ddelta hd)
-  | .ceq r s => by simp only [Cof.dshiftAt, Cof.dsubst, Dim.dshiftAt_eq]
-  | .cor a b => by simp only [Cof.dshiftAt, Cof.dsubst, a.dshiftAt_eq, b.dshiftAt_eq]
-  | .cand a b => by simp only [Cof.dshiftAt, Cof.dsubst, a.dshiftAt_eq, b.dshiftAt_eq]
+  | .ceq r s => by simp only [Cof.dshiftAt_ceq, Cof.dsubst, Dim.dshiftAt_eq]
+  | .cor a b => by simp only [Cof.dshiftAt_cor, Cof.dsubst, a.dshiftAt_eq, b.dshiftAt_eq]
+  | .cand a b => by simp only [Cof.dshiftAt_cand, Cof.dsubst, a.dshiftAt_eq, b.dshiftAt_eq]
   | .call a => by
-      simp only [Cof.dshiftAt, Cof.dsubst, DSub.shiftAt_lift]
+      simp only [Cof.dshiftAt_call, Cof.dsubst, DSub.shiftAt_lift]
       exact congrArg Cof.call (a.dshiftAt_eq (dcut + 1) ddelta (by omega))
 
 mutual
   /-- The single source of `Ty.shiftDT` (issue #124): one `MonadTick.tick` per `Ty` or `Tm`
-      node. `Ty.shiftDT` runs it in `Id`, where `tick` does nothing and specialization removes
-      the monad; `Feijoa/Cost/Steps.lean` runs it in `Cost` and counts the ticks. -/
+      node, plus `Cof.dshiftAtM`'s ticks for each cofibration. `Ty.shiftDT` runs it in `Id`,
+      where `tick` does nothing and specialization removes the monad; `Feijoa/Cost/Steps.lean`
+      runs it in `Cost` and counts the ticks. -/
   @[specialize] def Ty.shiftDTM {m : Type → Type} [Monad m] [MonadTick m] {d d' n n' : Nat}
       (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
       (tcut tdelta : Nat) (hn : n + tdelta ≤ n') : Ty d n → m (Ty d' n')
@@ -209,10 +245,11 @@ mutual
         pure (.el w0)
     | .glue φ T e B => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
         let w0 ← T.shiftDTM dcut ddelta hd tcut tdelta hn
         let w1 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
         let w2 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.glue (φ.dshiftAt dcut ddelta hd) w0 w1 w2)
+        pure (.glue c0 w0 w1 w2)
     | .list A => do
         MonadTick.tick
         let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
@@ -332,21 +369,25 @@ mutual
     | .abort => do MonadTick.tick; pure .abort
     | .split φ t ψ u => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
+        let c1 ← ψ.dshiftAtM dcut ddelta hd
         let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
         let w1 ← u.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.split (φ.dshiftAt dcut ddelta hd) w0 (ψ.dshiftAt dcut ddelta hd) w1)
+        pure (.split c0 w0 c1 w1)
     | .com A r r' φ t b => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
         let w0 ← A.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
         let w1 ← t.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
         let w2 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.com w0 (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) w1 w2)
+        pure (.com w0 (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) c0 w1 w2)
     | .fhcom A r r' φ t b => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
         let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
         let w1 ← t.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
         let w2 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.fhcom w0 (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) w1 w2)
+        pure (.fhcom w0 (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) c0 w1 w2)
     | .ann t A => do
         MonadTick.tick
         let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
@@ -380,28 +421,31 @@ mutual
         pure (.cPathP w0 w1 w2)
     | .cGlue φ t e b => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
         let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
         let w1 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
         let w2 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.cGlue (φ.dshiftAt dcut ddelta hd) w0 w1 w2)
+        pure (.cGlue c0 w0 w1 w2)
     | .lift a => do
         MonadTick.tick
         let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
         pure (.lift w0)
     | .glueTm φ T e B t a => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
         let w0 ← T.shiftDTM dcut ddelta hd tcut tdelta hn
         let w1 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
         let w2 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
         let w3 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
         let w4 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.glueTm (φ.dshiftAt dcut ddelta hd) w0 w1 w2 w3 w4)
+        pure (.glueTm c0 w0 w1 w2 w3 w4)
     | .unglue φ e B g => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
         let w0 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
         let w1 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
         let w2 ← g.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.unglue (φ.dshiftAt dcut ddelta hd) w0 w1 w2)
+        pure (.unglue c0 w0 w1 w2)
     | .nil => do MonadTick.tick; pure .nil
     | .cons h t => do
         MonadTick.tick
@@ -474,8 +518,9 @@ mutual
         pure (.cTrunc w0)
     | .idIn φ p => do
         MonadTick.tick
+        let c0 ← φ.dshiftAtM dcut ddelta hd
         let w0 ← p.shiftDTM dcut ddelta hd tcut tdelta hn
-        pure (.idIn (φ.dshiftAt dcut ddelta hd) w0)
+        pure (.idIn c0 w0)
     | .idRec A a0 C dTerm e => do
         MonadTick.tick
         let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn

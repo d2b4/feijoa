@@ -87,6 +87,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
     "Feijoa.Syntax.Tm.tsubst_comp",
     # Cost (issue #124): step counts proved on the shift's own source, run in the counting monad
+    "Feijoa.Syntax.Cof.dshiftAtM_cost",
+    "Feijoa.Syntax.Cof.dshiftAtM_val",
     "Feijoa.Syntax.Ty.shiftDTM_cost",
     "Feijoa.Syntax.Tm.shiftDTM_cost",
     "Feijoa.Syntax.Ty.shiftDTM_val",
