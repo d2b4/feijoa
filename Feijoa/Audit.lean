@@ -2159,6 +2159,35 @@ example :
       (∀ snap ∈ st'.docSnapshots, snap.checkedOk = true → Feijoa.LSP.AcceptedSnapshotSound snap) :=
   @Feijoa.LSP.handleRawMessage_checkedOk_sound
 
+example :
+    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {impSpecs : List Feijoa.Frontend.V2.V2ImportSpec}
+      {ds : List Feijoa.Frontend.V2.V2Decl} {globals globalsEnd : List Feijoa.Frontend.V2.GlobalInfo}
+      {metaEnv metaEnvEnd : Feijoa.Frontend.V2.V2MetaEnv}
+      {st stEnd : Feijoa.Frontend.CheckState} {sds : List Feijoa.Frontend.SDecl}
+      (revCks : List Feijoa.LSP.DeclCheckpoint),
+      Feijoa.Frontend.V2.elabV2Decls fuel curMod impSpecs globals ds = .ok (sds, globalsEnd) →
+      Feijoa.Frontend.V2.checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnv ds sds = .ok metaEnvEnd →
+      Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) st sds = .ok stEnd →
+      ∃ cks, Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globals metaEnv st ds revCks =
+        .allOk cks globalsEnd metaEnvEnd stEnd :=
+  @Feijoa.LSP.checkDeclsIncremental_complete
+
+example :
+    ∀ {files : Feijoa.Frontend.ModName → Option (List Char)} {root : Feijoa.Frontend.ModName}
+      {fuel : Nat} {r : Feijoa.Frontend.V2.CheckV2Report},
+      Feijoa.Frontend.V2.checkV2CharModules files root fuel = .ok r →
+      ∃ (deps : List Feijoa.Frontend.V2.V2Module) (rootMod : Feijoa.Frontend.V2.V2Module)
+        (v1Deps : List Feijoa.Frontend.SModule) (metaEnvDeps : Feijoa.Frontend.V2.V2MetaEnv)
+        (globalsDeps : List Feijoa.Frontend.V2.GlobalInfo) (stDeps : Feijoa.Frontend.CheckState),
+        Feijoa.Frontend.V2.loadV2ModuleGraph (fuel + 64) files root = .ok (deps ++ [rootMod]) ∧
+        rootMod.name = root ∧
+        Feijoa.LSP.checkDepsPrefix fuel deps = .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps) ∧
+        Feijoa.Frontend.V2.checkImportSpecNames rootMod.name globalsDeps rootMod.effectiveImportSpecs = .ok () ∧
+        ∃ cks globalsEnd metaEnvEnd stEnd,
+          Feijoa.LSP.checkDeclsIncremental fuel rootMod.name rootMod.effectiveImportSpecs
+            globalsDeps metaEnvDeps stDeps rootMod.decls [] = .allOk cks globalsEnd metaEnvEnd stEnd :=
+  @Feijoa.LSP.checkV2CharModules_coldPath
+
 #print axioms Feijoa.LSP.V2Decl.beqNoSpan_eq
 #print axioms Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
 #print axioms Feijoa.LSP.checkV2DeclMatches_congr
@@ -2168,5 +2197,7 @@ example :
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_sound
 #print axioms Feijoa.LSP.handleMessage_checkedOk_sound
 #print axioms Feijoa.LSP.handleRawMessage_checkedOk_sound
+#print axioms Feijoa.LSP.checkDeclsIncremental_complete
+#print axioms Feijoa.LSP.checkV2CharModules_coldPath
 
 end Feijoa.Audit

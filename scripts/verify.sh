@@ -301,6 +301,9 @@ REQUIRED_THEOREMS = {
     "Feijoa.LSP.analyzeDocument_checkedOk_sound",
     "Feijoa.LSP.handleMessage_checkedOk_sound",
     "Feijoa.LSP.handleRawMessage_checkedOk_sound",
+    # Issue #205: batch acceptance gives every step of the server's cold path
+    "Feijoa.LSP.checkDeclsIncremental_complete",
+    "Feijoa.LSP.checkV2CharModules_coldPath",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
