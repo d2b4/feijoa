@@ -336,6 +336,22 @@ if [[ "$rc_bad" -ne 1 || "$rc_bad_json" -ne 1 ]]; then
   echo "ERROR: expected exit code 1 for ill-typed file, got $rc_bad / $rc_bad_json" >&2
   exit 1
 fi
+# Issue #204: output that cannot be delivered is a host I/O error (exit 2), with or without
+# --timeout-ms, and never an uncaught exception's status 1.
+if [[ -w /dev/full ]]; then
+  set +e
+  "$feijoa_bin" check examples/NatAdd.fj > /dev/full 2> /dev/null
+  rc_full_out=$?
+  "$feijoa_bin" check --timeout-ms 60000 examples/NatAdd.fj > /dev/full 2> /dev/null
+  rc_full_timed=$?
+  "$feijoa_bin" check "$scratch/DoesNotExist.fj" > /dev/null 2> /dev/full
+  rc_full_err=$?
+  set -e
+  if [[ "$rc_full_out" -ne 2 || "$rc_full_timed" -ne 2 || "$rc_full_err" -ne 2 ]]; then
+    echo "ERROR: expected exit 2 when output cannot be written, got $rc_full_out / $rc_full_timed / $rc_full_err" >&2
+    exit 1
+  fi
+fi
 python3 - "$scratch/bad.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:

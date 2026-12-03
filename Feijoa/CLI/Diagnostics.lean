@@ -133,9 +133,11 @@ def Diagnostic.exitCode (d : Diagnostic) : UInt32 :=
   | .error => d.kind.exitCode
   | .warning | .info => 0
 
-/-- The outcome of one `feijoa check` run (issue #204). Every exit of the `check` command in
-    `Main.lean` reports one of these through `CheckOutcome.exitCode`. An acceptance may carry
-    warnings, such as `CACHE_WRITE_FAILED`; open goals under `--goals` are a rejection. -/
+/-- The outcome of one `feijoa check` run (issue #204); not the kernel's
+    `Feijoa.Kernel.CheckOutcome`. `Main.lean` exits the `check` command through
+    `CheckOutcome.exitCode`, including on a timeout, an unhandled exception or output that could
+    not be flushed. An acceptance may carry warnings, such as `CACHE_WRITE_FAILED`; open goals
+    under `--goals` are a rejection. -/
 inductive CheckOutcome where
   | accepted
   | rejected
@@ -151,7 +153,10 @@ def CheckOutcome.exitCode : CheckOutcome → UInt32
   | .ioError => 2
   | .resourceLimit => 3
 
-/-- The outcome a run ends with when it reports the error diagnostic `d`. -/
+/-- The outcome a run ends with when it reports the diagnostic `d`. It reads only `d.kind`: a
+    run that ends on a diagnostic fails, so even a warning passed here would not become an
+    acceptance. `ofDiag_exitCode` relates it to `d.exitCode` for errors, the only diagnostics
+    `Main.lean` ends a run on. -/
 def CheckOutcome.ofDiag (d : Diagnostic) : CheckOutcome :=
   match d.kind with
   | .rejected => .rejected

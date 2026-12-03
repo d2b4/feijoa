@@ -80,7 +80,7 @@ private def cacheWriteWarning (msg : String) : Diagnostic :=
 
 private def cacheTamperedDiag (modOpt : Option String) (msg : String) : Diagnostic :=
   { severity := .error, stage := .cache, code := "CACHE_TAMPERED", moduleName := modOpt,
-    message := msg }
+    message := msg, kind := .rejected }
 
 private structure CheckArgs where
   fuel : Nat := 1024
@@ -711,6 +711,18 @@ private def takeTimeout : List String → Except String (Option Nat × List Stri
       let (t, rest') ← takeTimeout rest
       .ok (t, arg :: rest')
 
+/-- Flush standard output and error; `false` when either fails, so the output was not delivered. -/
+private def flushOutput : IO Bool := do
+  try
+    (← IO.getStdout).flush
+    (← IO.getStderr).flush
+    return true
+  catch _ => return false
+
+/-- Report an exception the command did not handle, ignoring a failure to report it. -/
+private def reportCrash (e : IO.Error) : IO Unit :=
+  try IO.eprintln s!"uncaught exception: {e}" catch _ => pure ()
+
 /-- How a command's result becomes the process exit status, and the results that stand for a
     malformed `--timeout-ms`, an expired budget, and an uncaught exception. -/
 private structure ExitPolicy (α : Type) where
@@ -719,9 +731,11 @@ private structure ExitPolicy (α : Type) where
   timeout : α
   crash : α
 
-/-- `feijoa check` exits only through `CheckOutcome.exitCode` (issue #204). -/
+/-- `feijoa check` exits only through `CheckOutcome.exitCode` (issue #204). An exception the run
+    did not handle, or output that could not be flushed, is a host I/O error (`IO` throws only
+    `IO.Error`), so it exits `2` as `docs/testing.md` §2 documents for I/O errors. -/
 private def checkExits : ExitPolicy CheckOutcome :=
-  { code := CheckOutcome.exitCode, usage := .usageError, timeout := .resourceLimit, crash := .rejected }
+  { code := CheckOutcome.exitCode, usage := .usageError, timeout := .resourceLimit, crash := .ioError }
 
 private def statusExits : ExitPolicy UInt32 :=
   { code := id, usage := 2, timeout := 3, crash := 1 }
@@ -739,7 +753,11 @@ private def runWithTimeout {α : Type} (pol : ExitPolicy α) (args : List String
   | .error msg =>
       let _ ← emitDiag (hasJsonFlag args) (usageDiag msg)
       return pol.code pol.usage
-  | .ok (none, rest) => return pol.code (← run rest)
+  | .ok (none, rest) =>
+      let r ← try some <$> run rest catch e => do reportCrash e; pure none
+      match r with
+      | some r => return pol.code (if ← flushOutput then r else pol.crash)
+      | none => return pol.code pol.crash
   | .ok (some ms, rest) =>
       let work ← IO.asTask (prio := .dedicated) (run rest)
       let timer ← IO.asTask (prio := .dedicated) (IO.sleep (UInt32.ofNat (min ms 4000000000)))
@@ -747,18 +765,16 @@ private def runWithTimeout {α : Type} (pol : ExitPolicy α) (args : List String
         [work.map (fun r => some r), timer.map (fun _ => (none : Option (Except IO.Error α)))]
       match first with
       | some (.ok r) =>
-          (← IO.getStdout).flush
-          (← IO.getStderr).flush
-          IO.Process.exit (pol.code r).toUInt8
+          IO.Process.exit (pol.code (if ← flushOutput then r else pol.crash)).toUInt8
       | some (.error e) =>
-          IO.eprintln s!"uncaught exception: {e}"
-          (← IO.getStdout).flush
-          (← IO.getStderr).flush
+          reportCrash e
+          let _ ← flushOutput
           IO.Process.exit (pol.code pol.crash).toUInt8
       | none =>
-          let _ ← emitDiag (hasJsonFlag args) (timeoutDiag ms)
-          (← IO.getStdout).flush
-          IO.Process.exit (pol.code pol.timeout).toUInt8
+          let reported ← try do let _ ← emitDiag (hasJsonFlag args) (timeoutDiag ms); pure true
+            catch _ => pure false
+          let flushed ← flushOutput
+          IO.Process.exit (pol.code (if reported && flushed then pol.timeout else pol.crash)).toUInt8
 
 def main (args : List String) : IO UInt32 := do
   match args with
