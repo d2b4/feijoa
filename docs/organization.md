@@ -67,7 +67,7 @@ feijoa/
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
-│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst, FastSubst
+│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst, FastSubst, Tick (`MonadTick`, #124)
 │   ├── Rules/                 # Cof, CofDec, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,Presup}
 │   ├── Kernel/                # Cof (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono}, Conv/{Core,SoundTm,Sound,Mono}, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id}, Interp/{Base,Core,F3,Trunc,Id,Main}, Soundness, HitSoundness
@@ -76,7 +76,7 @@ feijoa/
 │   ├── CLI/                   # Diagnostics, Json, Check, Cache, Extract
 │   ├── LSP/                   # Protocol, Index, Server, IO
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measure and cost proofs (`FeijoaCost` library, issue #100); only Audit.lean imports them
+│   ├── Cost/                  # Size measure, counting monad and cost proofs (`FeijoaCost` library, issues #100 and #124); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, V2, LSP) & Negative.lean suites
@@ -102,7 +102,7 @@ feijoa/
     ├── pocs.md                # Concluded PoC program (PoCs 1–11)
     ├── testing.md             # Layer-to-fast-test routing, CLI exit codes, and standalone build recipe
     ├── organization.md        # This file: layout, workflow, verification, decision evolution
-    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-21)
+    ├── decisions.md           # Architectural decision log (ADR-01 through ADR-22)
     ├── prototype.md           # Record of the F0 Boolean path prototype
     ├── experiments/           # Write-ups of concluded PoCs 1–11; each has a `Replay` line saying whether its code is in Git history
     └── design/                # Technical specifications (README, rule-sheet, kernel, model, language, v2-elaborator, v3-tooling, correctness, extraction, numerals, fast-subst)

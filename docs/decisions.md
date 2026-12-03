@@ -210,3 +210,25 @@ Status labels:
 - **Alternatives considered:** (a) replacing `Fin.cases` with $O(1)$ `finCases` alone, which leaves quadratic repeated shifting in `TSub.lift`/`Ctx.lookup`, double `closedShift` passes, and eager `convAll`; (b) replacing `DSub`/`TRen`/`TSub` with inductive explicit substitutions across `Syntax`/`Rules`/`Model`/`Extract`, which alters pinned theorem signatures in `Feijoa/Audit.lean` and rewrites `SubstLaws.lean`; (c) an environment-based closure NbE evaluator, which requires re-proving `L1`–`L5` soundness, monotonicity, and completeness over closures and readback.
 - **Cost accepted:** One additional `Syntax` module (`FastSubst.lean`) maintaining structural traversals alongside `Subst.lean` (so future `F6` constructors in `M10.1`/`M10.4` add cases to `FastSubst.lean` just as they do to `Subst.lean`), and Kan reducts / `Φ.dshift` remaining on closure-based substitutions unless a future Kan-heavy deep-context workload hits them.
 - **What would change our mind:** Future higher-path libraries where Kan reducts in deep contexts dominate (route the Kan reducts through `FastSubst`), or where unshared β-substitution produces exponential term-size blowup even with zero-closure substitution (motivating environment-based NbE or explicit sharing).
+
+### ADR-22: Cost proofs on a single monadic source
+- **Status:** Provisional; trial approved by the owner on 2026-12-03 (issue #124). The first function, `Ty.shiftDT`/`Tm.shiftDT`, is converted.
+- **Context:** Issue #100 planned step bounds (its "Tier 2") as hand-written cost functions beside the production ones, each returning a result and a step count. A planned audit, `checkCbvCostLift` (estimated at 250–400 lines, not built), would compare each cost function's compiled body with its production function's, because a cost function only proved equal to `f` says nothing about `f`'s cost (#100: `FastSubst` and `Subst` are equal but differ exponentially in time). The plan rejected writing one source over a monad because, it said, Lean `4.36.0` would not specialize such code through mutual structural recursion and kernel `rfl`/`decide` tests would stop working.
+- **Preference:** Write a function whose cost is proved once, over any monad with a `MonadTick.tick` (`Feijoa/Syntax/Tick.lean`), with one tick per unit of work. Production runs it in `Id`, where `tick` is `pure ()`; `@[specialize]` compiles that instance to plain code. Proofs run the same source in `Feijoa.Cost` (`Feijoa/Cost/Tick.lean`), which adds up the ticks, and prove the count and that the counted run returns production's value. First instance: `Ty.shiftDTM`/`Tm.shiftDTM`, with `Ty.shiftDTM_cost` and `Tm.shiftDTM_cost` (the count is exactly the input's `size`) and `Ty.shiftDTM_val` and `Tm.shiftDTM_val` (`Feijoa/Cost/Steps.lean`).
+- **Evidence:** Measurements are in the [research log](research-log.md#2026-12-03--cost-proofs-on-a-single-monadic-source-issue-124).
+  - *Compiled code.* The compiled `Id` instance performs the same operations as the old `shiftDT`: the same lines, constructor allocations, reference counting and calls. The only change is that the `Dim.dshiftAt`/`Cof.dshiftAt` calls now run after the recursive calls. The strict cost audit, which forbids closures, passes.
+  - *Run time.* Checking `lib/` took 12.2–12.5 s before and after. `EckmannHiltonSquares` took a median of 0.509 s before and 0.523 s after, with overlapping ranges.
+  - *Tests.* The kernel `rfl` tests of `shiftDT` in `FeijoaTests/Core.lean` pass unchanged.
+- **Alternatives considered:**
+  - (a) The #100 plan, hand-written cost functions checked by `checkCbvCostLift`. It leaves production untouched, but costs a second copy of each function and an audit that compares two compiled bodies.
+  - (b) A run-time step counter threaded everywhere ([step-budget.md](design/step-budget.md), option 3). It boxes a counter in hot loops.
+  - (c) Cost-indexed types (`Thunk n α := α`). They are free at run time but change every signature.
+- **Cost accepted:**
+  - Counted functions are written in `do` style, with ticks placed by hand. A theorem counts ticks, and that ticks track work is an assumption of the model, as it is for a hand-written cost function.
+  - Lean also compiles the generic source: `FastSubst`'s C output grows from 15,494 to 23,387 lines, though production calls only the specialized instance.
+  - Elaborating `FastSubst` takes 10.5 s instead of 9.0 s.
+  - Lean could not generate the equation lemmas of the 70-case `Tm.shiftDTM` within the default heartbeats. The proofs therefore unfold each case by `rfl`. The old per-case equations of `shiftDT` are restated as `rfl` lemmas (`Ty.shiftDT_sum`, …), which `shiftDT_eq`'s proof uses.
+  - Calls from a counted function to uncounted helpers cost nothing in the model. `Cof.dshiftAt`, which is linear in the cofibration, is one such helper.
+- **What would change our mind:**
+  - A function whose `Id` instance Lean does not specialize: closures in the strict audit, or a measurable slowdown.
+  - Proof effort that grows faster than the function. The equation-lemma timeout at 70 cases is the first warning.
