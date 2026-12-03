@@ -229,7 +229,16 @@ Status labels:
   - Lean also compiles the generic source: `FastSubst`'s C output grows from 15,494 lines to 23,387 with the shift and 23,869 with `Cof.dshiftAtM`, though production calls only the specialized instances.
   - Compiling `FastSubst` with `lean -c` takes 10.5 s instead of 9.0 s.
   - Lean could not generate the equation lemmas of the 70-case `Tm.shiftDTM` within the default heartbeats. The proofs therefore unfold each case by `rfl`. The old per-case equations of `shiftDT` are restated as `rfl` lemmas (`Ty.shiftDT_sum`, …), which `shiftDT_eq`'s proof uses.
-  - Calls from a counted function to uncounted helpers cost nothing in the model. The shift's only uncounted calls are to `Dim.dshiftAt`, which takes constant time by inspection; no theorem or gate checks that yet. `Cof.dshiftAt`, which is linear in the cofibration, is counted since #124's second batch (`Cof.dshiftAtM`).
+  - Calls from a counted function to uncounted helpers cost nothing in the model. Since #124's third batch the cost audit bounds them. A counted function may reach only:
+    - counted functions;
+    - flat helpers, which do not recurse and meet the same rule in turn (`Dim.dshiftAt` is one);
+    - the `Init` constants pinned in `countedConstantTime` (`Nat` arithmetic, the `Monad` plumbing of `do` notation, `dite`).
+
+    It may not reach a `MonadTick` instance, since `Id.run (g x)` drops `g`'s ticks. `Cof.dshiftAt`, which is linear in the cofibration, is counted since #124's second batch (`Cof.dshiftAtM`).
+  - The audit cannot see:
+    - a function passed as an argument;
+    - where the ticks are placed, so a counted function with too few ticks passes;
+    - whether the `Init` entries are constant-time, which rests on inspection.
 - **What would change our mind:**
   - A function whose `Id` instance Lean does not specialize: closures in the strict audit, or a measurable slowdown.
   - Proof effort that grows faster than the function. The equation-lemma timeout at 70 cases is the first warning.

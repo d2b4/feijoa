@@ -39,6 +39,11 @@ source-text scanning:
      The closure is a set of constants, not of call sites: a new call to a pinned constant from
      another constant of the closure is not seen. A pinned constant's uses are a set, so a further
      use of a forbidden constant it is already pinned for is not seen either.
+   - **Counted functions** (issue #124, ADR-22): every `MonadTick` source in scope (found by its
+     instance binder; at least one must exist) may reach only counted functions, flat helpers and
+     the `Init` constants on `countedConstantTime`, and no `MonadTick` instance. A flat helper does
+     not recurse and meets the same conditions. The list is pinned: a stale entry fails. See
+     "Counted functions" below for what the check reads and what it cannot see.
 -/
 
 open Lean
@@ -281,6 +286,138 @@ def forbiddenUses (env : Environment) (n : Name) : List Name :=
   | some ci => forbiddenCostConsts.filter ci.getUsedConstantsAsSet.contains
   | none => []
 
+/-! ### Counted functions (issue #124, ADR-22)
+
+A counted function is a `MonadTick` source: its type has an instance binder of class
+`Feijoa.MonadTick`. Its `_cost` theorems count only its own ticks, so what it calls must be counted
+too or take constant time. The audit reads the generic source's Core value through the compiler's
+auxiliaries (`_f`, matchers), skipping `casesOn`, `noConfusion` and casts, and checks each constant
+it reaches:
+- another counted function, or `MonadTick.tick`: allowed;
+- a `MonadTick` instance: rejected, since `Id.run (g x)` runs the counted `g` and drops its ticks;
+- a constant of the audited modules: it must be flat;
+- any other constant (`Init`, `Std`): it must be on `countedConstantTime`.
+
+A flat helper is a definition that does not recurse (no recursor, `brecOn`, `below` or
+well-founded helper in its reach) and is not opaque. Its reach contains no counted function and no
+`MonadTick` instance, its audited constants are flat in turn, and its other constants are on
+`countedConstantTime`. The audit does not check where ticks are placed, and it does not see a
+function passed as an argument. -/
+
+/-- `Init` constants that a counted function or a flat helper may use, each constant-time by
+    inspection: `Nat` arithmetic and comparison (constant in the cost model, as in issue #100),
+    the `Monad` plumbing that `do` notation produces, `Fin.val` and `dite`. The list is pinned: in
+    the default run an entry no counted function reaches fails, so it can only shrink unless a
+    reviewed change adds to it. -/
+def countedConstantTime : List Name := [
+  ``Applicative.toPure, ``Bind.bind, ``Fin.val, ``HAdd.hAdd, ``LE.le, ``LT.lt,
+  ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
+  ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instHAdd, ``instLENat, ``instLTNat,
+  ``instOfNatNat]
+
+private def monadTickClass : Name := `Feijoa.MonadTick
+private def monadTickTick : Name := `Feijoa.MonadTick.tick
+
+/-- Whether a type has an instance binder of class `Feijoa.MonadTick`. -/
+partial def hasMonadTickBinder : Expr → Bool
+  | .forallE _ d b bi =>
+      (bi.isInstImplicit && d.getAppFn.isConstOf monadTickClass) || hasMonadTickBinder b
+  | .mdata _ e => hasMonadTickBinder e
+  | _ => false
+
+/-- Whether a type, after its binders, is a `MonadTick` instance. -/
+partial def isMonadTickInstanceType : Expr → Bool
+  | .forallE _ _ b _ => isMonadTickInstanceType b
+  | .mdata _ e => isMonadTickInstanceType e
+  | e => e.getAppFn.isConstOf monadTickClass
+
+/-- Whether `n` is a compiler auxiliary that the counted audit reads through: a matcher or a
+    structural-recursion body (`_f`). -/
+def isCountedAux (env : Environment) (n : Name) : Bool :=
+  Lean.Meta.isMatcherCore env n ||
+    match n with
+    | .str _ s => s == "_f" || s.startsWith "match_"
+    | _ => false
+
+/-- Constants that take constant time and are not followed: `casesOn` and `noConfusion` (one case
+    split, though their values are built from the recursor) and the casts `Eq.ndrec`, `Eq.mpr`,
+    `Eq.mp`. -/
+def isCountedSkip (env : Environment) (n : Name) : Bool :=
+  isCasesOnRecursor env n || isNoConfusion env n || n == ``Eq.ndrec || n == ``Eq.mpr || n == ``Eq.mp
+
+/-- Whether `n` is recursion: a recursor, a `brecOn`/`binductionOn`/`below`/`recOn` helper (with the
+    `go` helper `brecOn` compiles to), a well-founded combinator or helper (`_unary`, `_mutual`). -/
+def isRecursionConst (env : Environment) (n : Name) : Bool :=
+  (match env.find? n with | some (.recInfo _) => true | _ => false) ||
+  wellFoundedConsts.contains n ||
+  match n with
+  | .str p s =>
+      ["brecOn", "binductionOn", "below", "recOn", "_unary", "_mutual"].contains s ||
+      (s == "go" && match p with | .str _ "brecOn" => true | _ => false)
+  | _ => false
+
+/-- A counted function: a definition with a `MonadTick` instance binder, other than
+    `MonadTick.tick` and the compiler's copies (`_sunfold`, `_unsafe_rec`, `_f`, matchers). -/
+def isCountedFn (env : Environment) (n : Name) : Bool :=
+  n != monadTickTick && !isCountedAux env n &&
+  (match n with | .str _ s => !s.startsWith "_" | _ => true) &&
+  match env.find? n with
+  | some (.defnInfo d) => hasMonadTickBinder d.type
+  | _ => false
+
+/-- Whether `n` is a `MonadTick` instance (a definition whose type is one). -/
+def isMonadTickInstance (env : Environment) (n : Name) : Bool :=
+  match env.find? n with
+  | some (.defnInfo d) => isMonadTickInstanceType d.type
+  | _ => false
+
+/-- What `root`'s Core value reaches through `isCountedAux` auxiliaries: the definitions it uses
+    (`leaves`), the recursion it uses (`recursion`) and its opaque constants (`opaques`). Proofs,
+    constructors and types are skipped. -/
+partial def countedReach (env : Environment) (root : Name) :
+    List Name × List Name × List Name := Id.run do
+  let mut seen : NameSet := {}
+  let mut leaves : NameSet := {}
+  let mut recursion : NameSet := {}
+  let mut opaques : NameSet := {}
+  let mut stack := [root]
+  repeat
+    match stack with
+    | [] => break
+    | n :: rest =>
+        stack := rest
+        if seen.contains n then continue
+        seen := seen.insert n
+        let some ci := env.find? n | continue
+        for u in ci.getUsedConstantsAsSet do
+          if u == n || u == root || isCountedSkip env u then continue
+          if isRecursionConst env u then recursion := recursion.insert u
+          else if isCountedAux env u then stack := u :: stack
+          else match env.find? u with
+            | some (.defnInfo _) => leaves := leaves.insert u
+            | some (.opaqueInfo _) => opaques := opaques.insert u
+            | _ => pure ()
+  let sorted (s : NameSet) := s.toList.mergeSort (·.toString < ·.toString)
+  return (sorted leaves, sorted recursion, sorted opaques)
+
+/-- Why `c` is not a flat helper, or `none` when it is. `visiting` guards against cycles. -/
+partial def flatReason (env : Environment) (inScope : Name → Bool) (visiting : List Name)
+    (c : Name) : Option String :=
+  if visiting.contains c then some s!"{c} is recursive" else
+  match env.find? c with
+  | some (.opaqueInfo _) => some s!"{c} is opaque"
+  | some (.defnInfo _) =>
+      let (leaves, recursion, opaques) := countedReach env c
+      if let r :: _ := recursion then some s!"{c} recurses ({r})" else
+      if let o :: _ := opaques then some s!"{c} uses the opaque {o}" else
+      leaves.findSome? fun l =>
+        if l == monadTickTick || isCountedFn env l then some s!"{c} runs the counted function {l}"
+        else if isMonadTickInstance env l then some s!"{c} uses the MonadTick instance {l}"
+        else if inScope l then (flatReason env inScope (c :: visiting) l).map (s!"{c} calls {l}; " ++ ·)
+        else if countedConstantTime.contains l then none
+        else some s!"{c} uses {l}, which is not on the counted constant-time list"
+  | _ => none
+
 private def parseModuleName (s : String) : Name :=
   (s.splitOn ".").foldl Name.str .anonymous
 
@@ -294,6 +431,8 @@ private structure AuditConfig where
   strictRoots : Array Name := #[]
   kernelRoots : Array Name := #[]
   ratchetRoots : Array Name := #[]
+  /-- Counted functions to check (issue #124); by default, every counted function in scope. -/
+  countedRoots : Array Name := #[]
   /-- `NAME=CONST[,CONST...]`, kept as written: compared with `Name.toString`, so private names
       (`….0.…`) match. -/
   ratchetAllow : Array (String × List String) := #[]
@@ -327,7 +466,7 @@ private def UsageError.code : UsageError → String
 
 private def UsageError.message : UsageError → String
   | .unknownArgument arg =>
-      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]]"
+      s!"unknown or incomplete argument: {arg}\nusage: feijoa-audit [--module M ...] [--prefix P ...] [--replay] [--cost-only] [--strict-root N ... [--strict-ir-allow N=COUNT ...]] [--kernel-root N ... [--kernel-wf-allow N ...]] [--ratchet-root N ... [--ratchet-allow N=CONST[,CONST...] ...]] [--counted-root N ...]"
   | .badRatchetAllow arg => s!"--ratchet-allow takes NAME=CONST[,CONST...], got: {arg}"
   | .badStrictIrAllow arg => s!"--strict-ir-allow takes NAME=COUNT with COUNT a positive number, got: {arg}"
   | .ratchetAllowNeedsRoot => "--ratchet-allow needs at least one --ratchet-root"
@@ -337,7 +476,7 @@ private def UsageError.message : UsageError → String
   -- asked for, nor report OK when it has nothing to check.
   | .costOnlyWithReplay => "--cost-only skips the hygiene audit and cannot be combined with --replay"
   | .costOnlyNothingToCheck =>
-      "--cost-only with --module/--prefix needs --strict-root, --kernel-root or --ratchet-root"
+      "--cost-only with --module/--prefix needs --strict-root, --kernel-root, --ratchet-root or --counted-root"
 
 /-- The line `main` prints for a usage error. -/
 private def UsageError.render (e : UsageError) : String :=
@@ -378,6 +517,8 @@ private def parseArgs : List String → AuditConfig → Except UsageError AuditC
               else .error (.badStrictIrAllow n)
           | none => .error (.badStrictIrAllow n)
       | _ => .error (.badStrictIrAllow n)
+  | "--counted-root" :: n :: rest, cfg =>
+      parseArgs rest { cfg with countedRoots := cfg.countedRoots.push (parseModuleName n) }
   | "--kernel-wf-allow" :: n :: rest, cfg =>
       parseArgs rest { cfg with kernelWfAllow := cfg.kernelWfAllow.push n }
   | arg :: _, _ => .error (.unknownArgument arg)
@@ -395,7 +536,7 @@ private def costOnlyReplays (c : AuditConfig) : Bool :=
   c.costOnly && c.replay
 private def costOnlyHasNothing (c : AuditConfig) : Bool :=
   c.costOnly && !(c.modules.isEmpty && c.prefixes.isEmpty) &&
-    c.strictRoots.isEmpty && c.kernelRoots.isEmpty && c.ratchetRoots.isEmpty
+    c.strictRoots.isEmpty && c.kernelRoots.isEmpty && c.ratchetRoots.isEmpty && c.countedRoots.isEmpty
 
 private def validateConfig (c : AuditConfig) : Except UsageError AuditConfig :=
   if needsRatchetRoot c then .error .ratchetAllowNeedsRoot
@@ -450,7 +591,8 @@ private def moduleSelected (cfg : AuditConfig) (m : Name) : Bool :=
 /-- The cost audit (issue #100). Returns the violations and a one-line summary. -/
 private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name → Bool)
     (selected : Name → Bool) : Array String × String := Id.run do
-  let custom := !(cfg.strictRoots.isEmpty && cfg.kernelRoots.isEmpty && cfg.ratchetRoots.isEmpty)
+  let custom := !(cfg.strictRoots.isEmpty && cfg.kernelRoots.isEmpty && cfg.ratchetRoots.isEmpty &&
+    cfg.countedRoots.isEmpty)
   -- The default roots live in the mainline modules: with other modules and no roots, skip.
   if !custom && !(cfg.modules.isEmpty && cfg.prefixes.isEmpty) then
     return (#[], "skipped (custom modules, no cost roots given)")
@@ -534,9 +676,44 @@ private def costAudit (env : Environment) (cfg : AuditConfig) (inScope : Name �
       unless hits.any (·.toString == a) do
         errs := errs.push s!"{rt.label} ratchet: stale allowlist entry {a} (no forbidden use left; remove it)"
     ratchetSummary := ratchetSummary.push s!"{rt.label} {hits.length}"
+  -- Counted functions: what they reach is counted, flat or constant-time (issue #124).
+  let counted : List Name :=
+    if custom then cfg.countedRoots.toList
+    else env.constants.map₁.toList.filterMap fun (n, _) =>
+      if inScope n && isCountedFn env n then some n else none
+  if !custom && counted.isEmpty then
+    errs := errs.push "counted functions: none found in scope (expected the MonadTick sources)"
+  let mut countedUsed : NameSet := {}
+  let mut countedLeaves := 0
+  for f in counted do
+    unless env.contains f do
+      errs := errs.push s!"cost root {f} is not in the environment"
+      continue
+    unless isCountedFn env f do
+      errs := errs.push s!"counted root {f} has no MonadTick instance binder"
+    let (leaves, _, opaques) := countedReach env f
+    countedLeaves := countedLeaves + leaves.length
+    for o in opaques do
+      errs := errs.push s!"{o} in counted function {f} is opaque"
+    for l in leaves do
+      if l == monadTickTick || isCountedFn env l then continue
+      if isMonadTickInstance env l then
+        errs := errs.push s!"{l} in counted function {f} runs a counted function at a fixed monad, dropping its ticks"
+      else if inScope l then
+        if let some why := flatReason env inScope [f] l then
+          errs := errs.push s!"{l} in counted function {f} is neither counted nor flat: {why}"
+      else if countedConstantTime.contains l then
+        countedUsed := countedUsed.insert l
+      else
+        errs := errs.push s!"{l} in counted function {f} is not on the counted constant-time list"
+  if !custom then
+    for c in countedConstantTime do
+      unless countedUsed.contains c do
+        errs := errs.push s!"counted constant-time list: stale entry {c} (no counted function uses it; remove it)"
   let summary := s!"strict {strict.length} roots ({strictCl.length} constants, 0 forbidden; {strictIr.length} IR declarations, 0 pap, {apHits.foldl (· + ·.2) 0} pinned ap), " ++
     s!"kernel {kernel.length} roots ({kernelCl.length} constants, {kernelHits.length} pinned well-founded), " ++
-    s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned"
+    s!"ratchets [{", ".intercalate ratchetSummary.toList}] pinned, " ++
+    s!"counted {counted.length} functions ({countedLeaves} callees checked)"
   return (errs, summary)
 
 /-- The modules of the `FeijoaCost` library, which `Feijoa` and `Main` do not import: every `.lean`

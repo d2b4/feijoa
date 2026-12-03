@@ -1,3 +1,5 @@
+import Feijoa.Syntax.Tick
+
 /-!
 # Planted violations for the `feijoa-audit` cost checks (issue #100)
 
@@ -130,5 +132,71 @@ def viaFinCases (i : Fin 2) : Nat :=
 /-- No forbidden constant and no partial application, here or below. -/
 def cleanRoot (x : Nat) : Nat :=
   x + 1
+
+/-! ### Counted functions (issue #124)
+
+A counted function is written over any monad with `Feijoa.MonadTick`. It may call counted functions
+and flat helpers: non-recursive definitions that use only constant-time `Init` constants. -/
+
+open Feijoa in
+/-- Counted, recursive in itself, one tick per step: passes. -/
+def countedClean {m : Type → Type} [Monad m] [MonadTick m] : Nat → m Nat
+  | 0 => pure 0
+  | n + 1 => do
+      MonadTick.tick
+      let r ← countedClean n
+      pure (r + 1)
+
+/-- Non-recursive and uses only `Nat` addition: a flat helper. -/
+def flatHelper (n : Nat) : Nat := n + 1
+
+open Feijoa in
+/-- Counted, calls another counted function and a flat helper: passes. -/
+def countedCallsFlat {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) : m Nat := do
+  MonadTick.tick
+  let r ← countedClean n
+  pure (flatHelper r)
+
+/-- Recursive and uncounted, so linear in `n` at no cost in the model. -/
+def linearHelper : Nat → Nat
+  | 0 => 0
+  | n + 1 => linearHelper n + 1
+
+open Feijoa in
+/-- Counted, but calls the recursive `linearHelper`. -/
+def countedCallsLinear {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) : m Nat := do
+  MonadTick.tick
+  pure (linearHelper n)
+
+/-- Not recursive itself, but calls `linearHelper`. -/
+def viaLinear (n : Nat) : Nat := linearHelper n + 1
+
+open Feijoa in
+/-- Counted, and the recursion is two calls away. -/
+def countedCallsViaLinear {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) : m Nat := do
+  MonadTick.tick
+  pure (viaLinear n)
+
+/-- The `Id` wrapper of a counted function, as `Ty.shiftDT` is of `Ty.shiftDTM`: it has no
+    recursion of its own, but runs a counted function and drops its ticks. -/
+def idWrapper (n : Nat) : Nat := Id.run (countedClean n)
+
+open Feijoa in
+/-- Counted, but calls an `Id` wrapper of a counted function. -/
+def countedCallsIdWrapper {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) : m Nat := do
+  MonadTick.tick
+  pure (idWrapper n)
+
+open Feijoa in
+/-- Counted, but runs a counted function at `Id` inline, dropping its ticks. -/
+def countedInlineId {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) : m Nat := do
+  MonadTick.tick
+  pure (Id.run (countedClean n))
+
+open Feijoa in
+/-- Counted, but calls `List.length`, which is linear and not on the constant-time list. -/
+def countedCallsInit {m : Type → Type} [Monad m] [MonadTick m] (xs : List Nat) : m Nat := do
+  MonadTick.tick
+  pure xs.length
 
 end FeijoaTests.AuditFixtures
