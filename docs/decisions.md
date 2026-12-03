@@ -234,11 +234,13 @@ Status labels:
     - flat helpers, which do not recurse and meet the same rule in turn (`Dim.dshiftAt` is one);
     - the `Init` constants pinned in `countedConstantTime` (`Nat` arithmetic, the `Monad` plumbing of `do` notation, `dite`).
 
-    It may not reach a `MonadTick` instance, since `Id.run (g x)` drops `g`'s ticks. `Cof.dshiftAt`, which is linear in the cofibration, is counted since #124's second batch (`Cof.dshiftAtM`).
+    It may not reach a `MonadTick` instance or `MonadTick.mk`, since `Id.run (g x)` and `@g _ _ ⟨pure ()⟩ x` drop `g`'s ticks, and it may not use a recursor directly. The audit reads well-founded bodies (`_unary`, `_mutual`) as well as structural ones. The counted functions it finds must match a pinned list, so a source that stops being detected fails the gate. `Cof.dshiftAt`, which is linear in the cofibration, is counted since #124's second batch (`Cof.dshiftAtM`).
   - The audit cannot see:
-    - a function passed as an argument;
+    - a function or a class instance passed as an argument (a method call through an instance binder is checked only as the projection);
     - where the ticks are placed, so a counted function with too few ticks passes;
     - whether the `Init` entries are constant-time, which rests on inspection.
+
+    It also leaves `implemented_by` to the hygiene audit, which rejects it.
 - **What would change our mind:**
   - A function whose `Id` instance Lean does not specialize: closures in the strict audit, or a measurable slowdown.
   - Proof effort that grows faster than the function. The equation-lemma timeout at 70 cases is the first warning.

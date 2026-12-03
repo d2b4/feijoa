@@ -770,12 +770,20 @@ expect_audit_fail "$F.viaLinear in counted function $F.countedCallsViaLinear is 
     "recursion two calls below a counted function" --counted-root "$F.countedCallsViaLinear"
 expect_audit_fail "$F.idWrapper in counted function $F.countedCallsIdWrapper is neither counted nor flat: $F.idWrapper uses the MonadTick instance Feijoa.instMonadTickId" \
     "a counted function calling the Id wrapper of a counted function" --counted-root "$F.countedCallsIdWrapper"
-expect_audit_fail "Feijoa.instMonadTickId in counted function $F.countedInlineId runs a counted function at a fixed monad" \
+expect_audit_fail "Feijoa.instMonadTickId in counted function $F.countedInlineId runs a counted function at a fixed instance" \
     "a counted function running a counted function at Id inline" --counted-root "$F.countedInlineId"
 expect_audit_fail "List.length in counted function $F.countedCallsInit is not on the counted constant-time list" \
     "an Init call not on the constant-time list" --counted-root "$F.countedCallsInit"
-expect_audit_fail "counted root $F.flatHelper has no MonadTick instance binder" \
+expect_audit_fail "counted root $F.flatHelper has no MonadTick binder" \
     "a counted root that is not counted" --counted-root "$F.flatHelper"
+expect_audit_fail "$F.linearHelper in counted function $F.countedWf is neither counted nor flat" \
+    "a well-founded counted function, whose body is in _unary" --counted-root "$F.countedWf"
+expect_audit_fail "Feijoa.MonadTick.mk in counted function $F.countedAnonInstance runs a counted function at a fixed instance" \
+    "a counted function run with an anonymous MonadTick instance" --counted-root "$F.countedAnonInstance"
+expect_audit_fail "Nat.rec in counted function $F.countedInlineRec is a recursor used directly" \
+    "a recursor used directly in a counted function" --counted-root "$F.countedInlineRec"
+expect_audit_fail "$F.lengthHelper in counted function $F.countedCallsLengthHelper is neither counted nor flat: $F.lengthHelper uses List.length, which is not on the counted constant-time list" \
+    "an unlisted Init call inside a helper" --counted-root "$F.countedCallsLengthHelper"
 # Each usage error carries a stable code, `error[CODE]:`, matched here instead of its wording (#203).
 expect_usage_error() {
     local needle=$1 what=$2; shift 2

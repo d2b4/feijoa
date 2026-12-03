@@ -199,4 +199,35 @@ def countedCallsInit {m : Type → Type} [Monad m] [MonadTick m] (xs : List Nat)
   MonadTick.tick
   pure xs.length
 
+open Feijoa in
+/-- Counted with well-founded recursion on two arguments, so its body moves to `_unary`; it calls
+    the recursive `linearHelper` there. -/
+def countedWf {m : Type → Type} [Monad m] [MonadTick m] (n k : Nat) : m Nat := do
+  MonadTick.tick
+  if h : n = 0 then pure (linearHelper k)
+  else countedWf (n - 1) (k + 1)
+termination_by n
+decreasing_by omega
+
+open Feijoa in
+/-- Counted, but runs `countedClean` with an anonymous `MonadTick` instance, dropping its ticks. -/
+def countedAnonInstance {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) : m Nat := do
+  MonadTick.tick
+  pure (Id.run (@countedClean Id _ ⟨pure ()⟩ n))
+
+open Feijoa in
+/-- Counted, but recurses with the recursor `Nat.rec` used directly. -/
+def countedInlineRec {m : Type → Type} [Monad m] [MonadTick m] (n : Nat) : m Nat := do
+  MonadTick.tick
+  pure (Nat.rec (motive := fun _ => Nat) 0 (fun _ r => r + 1) n)
+
+/-- Not recursive in Feijoa terms, but calls `List.length`. -/
+def lengthHelper (xs : List Nat) : Nat := xs.length + 1
+
+open Feijoa in
+/-- Counted, and the unlisted `Init` call is inside a helper. -/
+def countedCallsLengthHelper {m : Type → Type} [Monad m] [MonadTick m] (xs : List Nat) : m Nat := do
+  MonadTick.tick
+  pure (lengthHelper xs)
+
 end FeijoaTests.AuditFixtures
