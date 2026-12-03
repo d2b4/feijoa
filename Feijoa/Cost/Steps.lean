@@ -4,16 +4,17 @@ import Feijoa.Cost.Measure
 /-!
 # Step counts proved on the production source (`Feijoa.Cost.Steps`, issue #124)
 
-`Ty.shiftDT` and `Tm.shiftDT` are `Ty.shiftDTM` and `Tm.shiftDTM` run in `Id`. Run in `Cost`, the
-same source counts its ticks, one per `Ty` or `Tm` node it visits:
-- `Ty.shiftDTM_cost`, `Tm.shiftDTM_cost`: the count is exactly the input's `size`, for every cut
-  and offset;
-- `Ty.shiftDTM_val`, `Tm.shiftDTM_val`: the counted run computes the production result.
+`Ty.shiftDT`, `Tm.shiftDT` and `Cof.dshiftAt` are `Ty.shiftDTM`, `Tm.shiftDTM` and `Cof.dshiftAtM`
+run in `Id`. Run in `Cost`, the same source counts its ticks, one per `Ty`, `Tm` or `Cof` node it
+visits:
+- `Cof.dshiftAtM_cost`: a cofibration's shift takes exactly its `size` steps;
+- `Ty.shiftDTM_cost`, `Tm.shiftDTM_cost`: a type's or term's shift takes exactly its `size` plus
+  its `cofSize` steps, for every cut and offset;
+- `Cof.dshiftAtM_val`, `Ty.shiftDTM_val`, `Tm.shiftDTM_val`: each counted run computes the
+  production result.
 
-The count covers the `Ty` and `Tm` nodes. The calls to `Dim.dshiftAt` and `Cof.dshiftAt` are not
-counted, as `size` counts neither: `Dim.dshiftAt` takes constant time, and `Cof.dshiftAt` is linear
-in the cofibration. The shift's time is therefore linear in `size` plus the total size of the
-cofibrations it carries.
+The only calls the count leaves out are to `Dim.dshiftAt`, which takes constant time by inspection
+(no theorem or gate checks it), so the shift's time is linear in `size + cofSize`.
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.
@@ -21,11 +22,41 @@ reaches `Feijoa` or the `feijoa` binary.
 
 namespace Feijoa.Syntax
 
+theorem Cof.dshiftAtM_cost {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') :
+    (φ : Cof d) → (φ.dshiftAtM (m := Cost) dcut ddelta hd).cost = φ.size
+  | .ceq _ _ => rfl
+  | .cor a b => by
+      simp only [Cof.dshiftAtM, Cost.bind_cost, Cost.pure_cost, Cost.tick_cost, Cof.size,
+        a.dshiftAtM_cost dcut ddelta hd, b.dshiftAtM_cost dcut ddelta hd]
+      omega
+  | .cand a b => by
+      simp only [Cof.dshiftAtM, Cost.bind_cost, Cost.pure_cost, Cost.tick_cost, Cof.size,
+        a.dshiftAtM_cost dcut ddelta hd, b.dshiftAtM_cost dcut ddelta hd]
+      omega
+  | .call a => by
+      simp only [Cof.dshiftAtM, Cost.bind_cost, Cost.pure_cost, Cost.tick_cost, Cof.size,
+        a.dshiftAtM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega)]
+      omega
+
+theorem Cof.dshiftAtM_val {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') :
+    (φ : Cof d) → (φ.dshiftAtM (m := Cost) dcut ddelta hd).val = φ.dshiftAt dcut ddelta hd
+  | .ceq _ _ => rfl
+  | .cor a b => by
+      rw [Cof.dshiftAt_cor, ← a.dshiftAtM_val dcut ddelta hd, ← b.dshiftAtM_val dcut ddelta hd]
+      rfl
+  | .cand a b => by
+      rw [Cof.dshiftAt_cand, ← a.dshiftAtM_val dcut ddelta hd, ← b.dshiftAtM_val dcut ddelta hd]
+      rfl
+  | .call a => by
+      rw [Cof.dshiftAt_call, ← a.dshiftAtM_val (d' := d' + 1) (dcut + 1) ddelta (by omega)]
+      rfl
+
 set_option maxHeartbeats 400000 in
 mutual
   theorem Ty.shiftDTM_cost {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
       (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
-      (A : Ty d n) → (A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost = A.size
+      (A : Ty d n) →
+        (A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost = A.size + A.cofSize
     | .empty => rfl
     | .unit => rfl
     | .bool => rfl
@@ -35,21 +66,23 @@ mutual
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          B.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+          B.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .pi A B => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.pi A B)).cost =
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega)).cost + 0)) := rfl
         rw [hunf]
         simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          B.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Ty.size]
+          B.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Ty.size,
+          Ty.cofSize]
         omega
     | .sigma A B => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.sigma A B)).cost =
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega)).cost + 0)) := rfl
         rw [hunf]
         simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          B.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Ty.size]
+          B.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Ty.size,
+          Ty.cofSize]
         omega
     | .pathP A a0 a1 => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.pathP A a0 a1)).cost =
@@ -57,41 +90,41 @@ mutual
         rw [hunf]
         simp only [A.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
           a0.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .u l => rfl
     | .el a => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.el a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .glue φ T e B => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.glue φ T e B)).cost =
-            1 + ((T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0))) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)))) := rfl
         rw [hunf]
-        simp only [T.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
+        simp only [φ.dshiftAtM_cost dcut ddelta hd, T.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           e.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          B.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+          B.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .list A => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.list A)).cost =
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+        simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .s1 => rfl
     | .susp A => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.susp A)).cost =
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+        simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .trunc A => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.trunc A)).cost =
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+        simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .id A a0 a1 => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.id A a0 a1)).cost =
@@ -99,14 +132,15 @@ mutual
         rw [hunf]
         simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           a0.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
     | .quot A R => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.quot A R)).cost =
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((R.shiftDTM (m := Cost) (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega)).cost + 0)) := rfl
         rw [hunf]
         simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          R.shiftDTM_cost (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega), Ty.size]
+          R.shiftDTM_cost (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega), Ty.size,
+          Ty.cofSize]
         omega
     | .pushout A B C f g => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.pushout A B C f g)).cost =
@@ -116,12 +150,13 @@ mutual
           B.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           C.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           f.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          g.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size]
+          g.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Ty.size, Ty.cofSize]
         omega
 
   theorem Tm.shiftDTM_cost {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
       (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
-      (t : Tm d n) → (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost = t.size
+      (t : Tm d n) →
+        (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost = t.size + t.cofSize
     | .var x => rfl
     | .const c ls => rfl
     | .emptyRec C t => by
@@ -129,7 +164,7 @@ mutual
             1 + ((C.shiftDTM (m := Cost) (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega)).cost + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [C.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
-          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .tt => rfl
     | .true => rfl
@@ -141,7 +176,7 @@ mutual
         simp only [C.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           u0.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          u1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          u1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .zero => rfl
     | .natLit k => rfl
@@ -149,7 +184,7 @@ mutual
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.succ t)).cost =
             1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .natRec C z s t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.natRec C z s t)).cost =
@@ -158,19 +193,19 @@ mutual
         simp only [C.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           z.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           s.shiftDTM_cost (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega),
-          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .inl t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.inl t)).cost =
             1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .inr t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.inr t)).cost =
             1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .sumRec C u v t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.sumRec C u v t)).cost =
@@ -179,84 +214,87 @@ mutual
         simp only [C.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           u.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           v.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
-          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .lam A t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.lam A t)).cost =
             1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega)).cost + 0)) := rfl
         rw [hunf]
         simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          t.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Tm.size]
+          t.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Tm.size,
+          Tm.cofSize]
         omega
     | .app f u => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.app f u)).cost =
             1 + ((f.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((u.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [f.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          u.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          u.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .pair t u => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.pair t u)).cost =
             1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((u.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          u.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          u.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .fst t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.fst t)).cost =
             1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .snd t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.snd t)).cost =
             1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .plam t => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.plam t)).cost =
             1 + ((t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
         simp only [t.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
-          Tm.size]
+          Tm.size, Tm.cofSize]
         omega
     | .papp p r => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.papp p r)).cost =
             1 + ((p.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [p.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [p.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .abort => rfl
     | .split φ t ψ u => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.split φ t ψ u)).cost =
-            1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((u.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((ψ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((u.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)))) := rfl
         rw [hunf]
-        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          u.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [φ.dshiftAtM_cost dcut ddelta hd, ψ.dshiftAtM_cost dcut ddelta hd,
+          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
+          u.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .com A r r' φ t b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.com A r r' φ t b)).cost =
-            1 + ((A.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0))) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((A.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)))) := rfl
         rw [hunf]
-        simp only [A.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
+        simp only [φ.dshiftAtM_cost dcut ddelta hd,
+          A.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
           t.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
-          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .fhcom A r r' φ t b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.fhcom A r r' φ t b)).cost =
-            1 + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0))) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)))) := rfl
         rw [hunf]
-        simp only [A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
+        simp only [φ.dshiftAtM_cost dcut ddelta hd, A.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           t.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
-          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .ann t A => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.ann t A)).cost =
             1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          A.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cEmpty l => rfl
     | .cUnit l => rfl
@@ -268,21 +306,23 @@ mutual
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cPi a b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cPi a b)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega)).cost + 0)) := rfl
         rw [hunf]
         simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          b.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Tm.size]
+          b.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Tm.size,
+          Tm.cofSize]
         omega
     | .cSigma a b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cSigma a b)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega)).cost + 0)) := rfl
         rw [hunf]
         simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          b.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Tm.size]
+          b.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega), Tm.size,
+          Tm.cofSize]
         omega
     | .cPathP a a0 a1 => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cPathP a a0 a1)).cost =
@@ -290,39 +330,39 @@ mutual
         rw [hunf]
         simp only [a.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
           a0.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cGlue φ t e b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cGlue φ t e b)).cost =
-            1 + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0))) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)))) := rfl
         rw [hunf]
-        simp only [t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
+        simp only [φ.dshiftAtM_cost dcut ddelta hd, t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           e.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .lift a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.lift a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .glueTm φ T e B t a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.glueTm φ T e B t a)).cost =
-            1 + ((T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0))))) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)))))) := rfl
         rw [hunf]
-        simp only [T.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
+        simp only [φ.dshiftAtM_cost dcut ddelta hd, T.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           e.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           B.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           t.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .unglue φ e B g => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.unglue φ e B g)).cost =
-            1 + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((g.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0))) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((g.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)))) := rfl
         rw [hunf]
-        simp only [e.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
+        simp only [φ.dshiftAtM_cost dcut ddelta hd, e.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           B.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          g.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          g.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .nil => rfl
     | .cons h t => by
@@ -330,7 +370,7 @@ mutual
             1 + ((h.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [h.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          t.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .listRec C z c xs => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.listRec C z c xs)).cost =
@@ -339,13 +379,13 @@ mutual
         simp only [C.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           z.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           c.shiftDTM_cost (n' := n' + 3) dcut ddelta hd (tcut + 3) tdelta (by omega),
-          xs.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          xs.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cList a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cList a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .base => rfl
     | .loop r => rfl
@@ -356,7 +396,7 @@ mutual
         simp only [C.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           b.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           l.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
-          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cS1 l => rfl
     | .north => rfl
@@ -365,7 +405,7 @@ mutual
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.merid a r)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .suspRec C nTerm sTerm m x => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.suspRec C nTerm sTerm m x)).cost =
@@ -375,33 +415,33 @@ mutual
           nTerm.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           sTerm.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           m.shiftDTM_cost (d' := d' + 1) (n' := n' + 1) (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega),
-          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .coeHit A r r' b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.coeHit A r r' b)).cost =
             1 + ((A.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).cost + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [A.shiftDTM_cost (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
-          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cSusp a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cSusp a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .inTrunc a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.inTrunc a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .squash x y r => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.squash x y r)).cost =
             1 + ((x.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((y.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
         simp only [x.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          y.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          y.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .truncRec C f sq x => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.truncRec C f sq x)).cost =
@@ -410,19 +450,20 @@ mutual
         simp only [C.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           f.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           sq.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cTrunc a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cTrunc a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .idIn φ p => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.idIn φ p)).cost =
-            1 + ((p.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
+            1 + ((φ.dshiftAtM (m := Cost) dcut ddelta hd).cost + ((p.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0)) := rfl
         rw [hunf]
-        simp only [p.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [φ.dshiftAtM_cost dcut ddelta hd, p.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
+          Tm.size, Tm.cofSize]
         omega
     | .idRec A a0 C dTerm e => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.idRec A a0 C dTerm e)).cost =
@@ -432,7 +473,7 @@ mutual
           a0.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           C.shiftDTM_cost (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega),
           dTerm.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          e.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          e.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cId a a0 a1 => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cId a a0 a1)).cost =
@@ -440,13 +481,13 @@ mutual
         rw [hunf]
         simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           a0.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .quotIn a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.quotIn a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .quotEq a0 a1 rel r => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.quotEq a0 a1 rel r)).cost =
@@ -454,7 +495,7 @@ mutual
         rw [hunf]
         simp only [a0.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           a1.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          rel.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          rel.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .quotTrunc x y p q r s => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.quotTrunc x y p q r s)).cost =
@@ -463,7 +504,7 @@ mutual
         simp only [x.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           y.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           p.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          q.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          q.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .quotRec C f eq tr x => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.quotRec C f eq tr x)).cost =
@@ -473,26 +514,27 @@ mutual
           f.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           eq.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           tr.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cQuot a r => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cQuot a r)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + ((r.shiftDTM (m := Cost) (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega)).cost + 0)) := rfl
         rw [hunf]
         simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          r.shiftDTM_cost (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega), Tm.size]
+          r.shiftDTM_cost (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega), Tm.size,
+          Tm.cofSize]
         omega
     | .inlP a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.inlP a)).cost =
             1 + ((a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [a.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .inrP b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.inrP b)).cost =
             1 + ((b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).cost + 0) := rfl
         rw [hunf]
-        simp only [b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+        simp only [b.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .glueP f g c r => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.glueP f g c r)).cost =
@@ -500,7 +542,7 @@ mutual
         rw [hunf]
         simp only [f.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           g.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          c.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          c.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .pushoutRec M fl fr fg x => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.pushoutRec M fl fr fg x)).cost =
@@ -510,7 +552,7 @@ mutual
           fl.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           fr.shiftDTM_cost (n' := n' + 1) dcut ddelta hd (tcut + 1) tdelta (by omega),
           fg.shiftDTM_cost (d' := d' + 1) (n' := n' + 1) (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega),
-          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          x.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
     | .cPushout a b c f g => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cPushout a b c f g)).cost =
@@ -520,7 +562,7 @@ mutual
           b.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           c.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
           f.shiftDTM_cost dcut ddelta hd tcut tdelta hn,
-          g.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size]
+          g.shiftDTM_cost dcut ddelta hd tcut tdelta hn, Tm.size, Tm.cofSize]
         omega
 end
 
@@ -568,9 +610,9 @@ mutual
         rw [a.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .glue φ T e B => by
         have hunf : (Ty.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.glue φ T e B)).val =
-            .glue (φ.dshiftAt dcut ddelta hd) (T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .glue (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Ty.shiftDT_glue]
-        rw [T.shiftDTM_val dcut ddelta hd tcut tdelta hn,
+        rw [φ.dshiftAtM_val dcut ddelta hd, T.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           e.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           B.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .list A => by
@@ -710,22 +752,24 @@ mutual
     | .abort => rfl
     | .split φ t ψ u => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.split φ t ψ u)).val =
-            .split (φ.dshiftAt dcut ddelta hd) (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (ψ.dshiftAt dcut ddelta hd) (u.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .split (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (ψ.dshiftAtM (m := Cost) dcut ddelta hd).val (u.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Tm.shiftDT_split]
-        rw [t.shiftDTM_val dcut ddelta hd tcut tdelta hn,
+        rw [φ.dshiftAtM_val dcut ddelta hd, ψ.dshiftAtM_val dcut ddelta hd,
+          t.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           u.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .com A r r' φ t b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.com A r r' φ t b)).val =
-            .com (A.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).val (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) (t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).val (b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .com (A.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).val (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).val (b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Tm.shiftDT_com]
-        rw [A.shiftDTM_val (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
+        rw [φ.dshiftAtM_val dcut ddelta hd,
+          A.shiftDTM_val (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
           t.shiftDTM_val (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
           b.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .fhcom A r r' φ t b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.fhcom A r r' φ t b)).val =
-            .fhcom (A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) (t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).val (b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .fhcom (A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (t.shiftDTM (m := Cost) (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn).val (b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Tm.shiftDT_fhcom]
-        rw [A.shiftDTM_val dcut ddelta hd tcut tdelta hn,
+        rw [φ.dshiftAtM_val dcut ddelta hd, A.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           t.shiftDTM_val (d' := d' + 1) (dcut + 1) ddelta (by omega) tcut tdelta hn,
           b.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .ann t A => by
@@ -766,9 +810,9 @@ mutual
           a1.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .cGlue φ t e b => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.cGlue φ t e b)).val =
-            .cGlue (φ.dshiftAt dcut ddelta hd) (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .cGlue (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (b.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Tm.shiftDT_cGlue]
-        rw [t.shiftDTM_val dcut ddelta hd tcut tdelta hn,
+        rw [φ.dshiftAtM_val dcut ddelta hd, t.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           e.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           b.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .lift a => by
@@ -778,18 +822,18 @@ mutual
         rw [a.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .glueTm φ T e B t a => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.glueTm φ T e B t a)).val =
-            .glueTm (φ.dshiftAt dcut ddelta hd) (T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .glueTm (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (T.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (t.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (a.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Tm.shiftDT_glueTm]
-        rw [T.shiftDTM_val dcut ddelta hd tcut tdelta hn,
+        rw [φ.dshiftAtM_val dcut ddelta hd, T.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           e.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           B.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           t.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           a.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .unglue φ e B g => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.unglue φ e B g)).val =
-            .unglue (φ.dshiftAt dcut ddelta hd) (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (g.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .unglue (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (B.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (g.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Tm.shiftDT_unglue]
-        rw [e.shiftDTM_val dcut ddelta hd tcut tdelta hn,
+        rw [φ.dshiftAtM_val dcut ddelta hd, e.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           B.shiftDTM_val dcut ddelta hd tcut tdelta hn,
           g.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .nil => rfl
@@ -876,9 +920,9 @@ mutual
         rw [a.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .idIn φ p => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.idIn φ p)).val =
-            .idIn (φ.dshiftAt dcut ddelta hd) (p.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
+            .idIn (φ.dshiftAtM (m := Cost) dcut ddelta hd).val (p.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl
         rw [hunf, Tm.shiftDT_idIn]
-        rw [p.shiftDTM_val dcut ddelta hd tcut tdelta hn]
+        rw [φ.dshiftAtM_val dcut ddelta hd, p.shiftDTM_val dcut ddelta hd tcut tdelta hn]
     | .idRec A a0 C dTerm e => by
         have hunf : (Tm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn (.idRec A a0 C dTerm e)).val =
             .idRec (A.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (a0.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (C.shiftDTM (m := Cost) (n' := n' + 2) dcut ddelta hd (tcut + 2) tdelta (by omega)).val (dTerm.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val (e.shiftDTM (m := Cost) dcut ddelta hd tcut tdelta hn).val := rfl

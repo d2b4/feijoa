@@ -77,18 +77,28 @@ example :
       (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size :=
   @Feijoa.Syntax.Tm.shiftDT_size_eq
 
--- Issue #124: the shift's own source, run in `Cost`, spends exactly one step per node, and computes
--- what production computes in `Id`.
+-- Issue #124: the shift's own source, run in `Cost`, spends exactly one step per node, cofibration
+-- nodes included, and computes what production computes in `Id`.
+example :
+    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (φ : Feijoa.Syntax.Cof d),
+      (φ.dshiftAtM (m := Feijoa.Cost) dcut ddelta hd).cost = φ.size :=
+  @Feijoa.Syntax.Cof.dshiftAtM_cost
+
+example :
+    ∀ {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (φ : Feijoa.Syntax.Cof d),
+      (φ.dshiftAtM (m := Feijoa.Cost) dcut ddelta hd).val = φ.dshiftAt dcut ddelta hd :=
+  @Feijoa.Syntax.Cof.dshiftAtM_val
+
 example :
     ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
       (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
-      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = A.size :=
+      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = A.size + A.cofSize :=
   @Feijoa.Syntax.Ty.shiftDTM_cost
 
 example :
     ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
       (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
-      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = t.size :=
+      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = t.size + t.cofSize :=
   @Feijoa.Syntax.Tm.shiftDTM_cost
 
 example :
@@ -209,6 +219,8 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 #print axioms Feijoa.Syntax.Ty.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
+#print axioms Feijoa.Syntax.Cof.dshiftAtM_cost
+#print axioms Feijoa.Syntax.Cof.dshiftAtM_val
 #print axioms Feijoa.Syntax.Ty.shiftDTM_cost
 #print axioms Feijoa.Syntax.Tm.shiftDTM_cost
 #print axioms Feijoa.Syntax.Ty.shiftDTM_val
