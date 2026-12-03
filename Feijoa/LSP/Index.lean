@@ -62,29 +62,95 @@ private def isDeclOrStructKw : V2TokKind → Bool
   | .v1 .kwDef | .v1 .kwOpaque | .v1 .kwTheorem | .v1 .kwAxiom | .kwStructure => true
   | _ => false
 
-/-- Locate the identifier token corresponding to a `V2Decl` starting at `d.span`:
+/-- Locate the identifier token naming a declaration whose span is `sp`:
     - `def`/`theorem`/`opaque`/`axiom` `foo` and `structure S` (for both `S` and `S_mk`)
       have `d.span` at the keyword, so the identifier is the immediately following token.
     - Structure field and parent projections (`S_field`, `S_toP`) have `d.span` at the field
       or parent clause (`val : T`, `baseP : P`, `P`, `M.P`, `@M.P A`, `(P A)`), selecting the
-      field name or parent structure's identifier (#161). -/
-private def declSelTarget (toks : List V2Tok) (d : V2Decl) : Span × Nat :=
-  let rec findAt : List V2Tok → Option (Span × Nat)
-    | [] => none
-    | t :: rest =>
-        if t.span == d.span then
-          if isDeclOrStructKw t.kind then
-            match rest with
-            | { kind := .v1 (.ident x), span := spId } :: _ => some (spId, x.length)
-            | _ => none
-          else
-            match skipParentLead (t :: rest) with
-            | { kind := .v1 (.ident x), span := spId } :: after =>
-                some (lastDotIdent spId x.length after)
-            | _ => none
+      field name or parent structure's identifier (#161).
+    `none` when no token starts at `sp` or none follows that names the declaration. Whatever it
+    returns is the span and length of one identifier token (`declSelFind_ident`, #206). -/
+def declSelFind (sp : Span) : List V2Tok → Option (Span × Nat)
+  | [] => none
+  | t :: rest =>
+      if t.span == sp then
+        if isDeclOrStructKw t.kind then
+          match rest with
+          | { kind := .v1 (.ident x), span := spId } :: _ => some (spId, x.length)
+          | _ => none
         else
-          findAt rest
-  (findAt toks).getD (d.span, (nameToString d.name).length)
+          match skipParentLead (t :: rest) with
+          | { kind := .v1 (.ident x), span := spId } :: after =>
+              some (lastDotIdent spId x.length after)
+          | _ => none
+      else declSelFind sp rest
+
+/-- `r` is the span and length of an identifier token in `toks`. -/
+private def IsIdentTok (toks : List V2Tok) (r : Span × Nat) : Prop :=
+  ∃ t ∈ toks, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2
+
+private theorem IsIdentTok.mono {ts us : List V2Tok} {r : Span × Nat}
+    (hsub : ∀ t ∈ ts, t ∈ us) (h : IsIdentTok ts r) : IsIdentTok us r := by
+  obtain ⟨t, ht, x, hk, hs, hl⟩ := h
+  exact ⟨t, hsub t ht, x, hk, hs, hl⟩
+
+private theorem skipParentLead_mem {ts : List V2Tok} {t : V2Tok}
+    (h : t ∈ skipParentLead ts) : t ∈ ts := by
+  induction ts using skipParentLead.induct with
+  | case1 _ rest ih => simp [skipParentLead] at h; exact List.mem_cons_of_mem _ (ih h)
+  | case2 _ rest ih => simp [skipParentLead] at h; exact List.mem_cons_of_mem _ (ih h)
+  | case3 ts h1 h2 => rw [skipParentLead] at h; exact h; all_goals assumption
+
+private theorem lastDotIdent_spec (sp : Span) (len : Nat) (ts : List V2Tok) :
+    lastDotIdent sp len ts = (sp, len) ∨ IsIdentTok ts (lastDotIdent sp len ts) := by
+  induction sp, len, ts using lastDotIdent.induct with
+  | case1 sp len sp1 x sp2 rest ih =>
+      right
+      rw [lastDotIdent]
+      rcases ih with h | h
+      · rw [h]; exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, x, rfl, rfl, rfl⟩
+      · obtain ⟨t, ht, y, hk, hs, hl⟩ := h
+        exact ⟨t, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ht), y, hk, hs, hl⟩
+  | case2 sp len ts hne => left; rw [lastDotIdent]; all_goals assumption
+
+/-- A selection range found for a declaration is exactly one identifier token: its span, and its
+    name's length (issue #206). #161 was a range built from the keyword's span and the declared
+    name's length, which selected `de` for `def pz`. -/
+theorem declSelFind_ident {sp : Span} {toks : List V2Tok} {r : Span × Nat}
+    (h : declSelFind sp toks = some r) :
+    ∃ t ∈ toks, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 := by
+  show IsIdentTok toks r
+  induction toks with
+  | nil => simp [declSelFind] at h
+  | cons t rest ih =>
+    unfold declSelFind at h
+    split at h
+    · split at h
+      · split at h
+        · rename_i x spId tail
+          simp only [Option.some.injEq] at h
+          subst h
+          exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, x, rfl, rfl, rfl⟩
+        · simp at h
+      · split at h
+        · rename_i x spId after heq
+          simp only [Option.some.injEq] at h
+          subst h
+          have hsub : ∀ u ∈ ({ kind := .v1 (.ident x), span := spId } :: after : List V2Tok),
+              u ∈ t :: rest := by
+            intro u hu; rw [← heq] at hu; exact skipParentLead_mem hu
+          rcases lastDotIdent_spec spId x.length after with he | he
+          · rw [he]; exact ⟨_, hsub _ List.mem_cons_self, x, rfl, rfl, rfl⟩
+          · exact IsIdentTok.mono (fun u hu => hsub u (List.mem_cons_of_mem _ hu)) he
+        · simp at h
+    · exact IsIdentTok.mono (fun u hu => List.mem_cons_of_mem _ hu) (ih h)
+
+/-- The selection range of a declaration: its identifier token, or, when the text does not lex
+    or no token names it, a zero-width range at the declaration's start. The zero-width fallback
+    never highlights text that is not the name; the previous fallback, the keyword's span with
+    the name's length, was the #161 bug (issue #206). -/
+private def declSelTarget (toks : List V2Tok) (d : V2Decl) : Span × Nat :=
+  (declSelFind d.span toks).getD (d.span, 0)
 
 /-- Build `DeclEntry` list from `src` and parsed `v2Mod`, enriched with verified `CheckCharReport`
     signatures and transitive assumptions when available. -/

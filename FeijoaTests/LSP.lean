@@ -616,6 +616,23 @@ private def libSrcChanged : String :=
     | none => false
   okDirect && okIndirect && okMissingLine
 
+-- 12b. Issue #206: a declaration's selection is its identifier token, or, when the text does not
+-- lex, a zero-width range at the declaration's start, never the keyword plus the name's length
+-- (which selected `de` for `def pz`, #161).
+#guard
+  let good := "module T206\n\ndef pz : Nat := zero\n"
+  match Feijoa.Frontend.V2.parseV2Chars good.toList with
+  | .ok m =>
+      let lexed := buildDeclIndex "file:///T206.fj" good m none
+      let unlexed := buildDeclIndex "file:///T206.fj" (good ++ "2n\n") m none
+      match lexed, unlexed with
+      | [e], [u] =>
+          -- `pz` is at line 3 (1-based), column 5, two characters; the keyword is at column 1.
+          e.selSpan.line == 3 && e.selSpan.col == 5 && e.selLen == 2 &&
+          u.selSpan == u.span && u.selLen == 0
+      | _, _ => false
+  | .error _ => false
+
 -- 13. Issue #161: go-to-definition and documentSymbol selectionRange select the exact identifier (not keyword or trailing tokens)
 #guard
   let otherUri := "file:///ws/Other161.fj"

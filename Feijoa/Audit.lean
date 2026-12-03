@@ -1452,10 +1452,18 @@ example :
       Feijoa.LSP.headerModulePath src = some (Feijoa.CLI.modNameToPath m.name) :=
   @Feijoa.LSP.headerModulePath_agrees_parseV2Chars
 
+example :
+    ∀ {sp : Feijoa.Frontend.Span} {toks : List Feijoa.Frontend.V2.V2Tok}
+      {r : Feijoa.Frontend.Span × Nat},
+      Feijoa.LSP.declSelFind sp toks = some r →
+      ∃ t ∈ toks, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 :=
+  @Feijoa.LSP.declSelFind_ident
+
 #print axioms Feijoa.LSP.percentDecode_percentEncodePath
 #print axioms Feijoa.LSP.uriToFilePath_filePathToUri
 #print axioms Feijoa.LSP.tokenAtPosition_from_lex
 #print axioms Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars
+#print axioms Feijoa.LSP.declSelFind_ident
 #print axioms Feijoa.LSP.headerModulePath_agrees_parseV2Chars
 
 /-! ## V2 Cofibration Emission, α-Equivalence & Pigeonhole Fresh-Name Specifications (Issues #20, #21, #29) -/
