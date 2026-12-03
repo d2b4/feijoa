@@ -1537,6 +1537,35 @@ example :
 #print axioms Feijoa.LSP.declSelFind_ident
 #print axioms Feijoa.LSP.headerModulePath_agrees_parseV2Chars
 
+-- Issue #207: the stdio frame header reader is a pure scanner with a thin `IO` loop.
+example :
+    ∀ (n : Nat), Feijoa.LSP.decimalValue (Feijoa.LSP.natDecimalBytes n) = some n :=
+  Feijoa.LSP.decimalValue_natDecimalBytes
+
+example :
+    ∀ (msg : Feijoa.CLI.JsonVal),
+      (Feijoa.LSP.natDecimalBytes msg.render.toUTF8.size).length + 20 ≤ Feijoa.LSP.maxHeaderBytes →
+      ∃ ls, Feijoa.LSP.scanHeader Feijoa.LSP.HeaderScan.init (Feijoa.LSP.encodeLspFrame msg).data.toList =
+          .done ls ∧
+        Feijoa.LSP.parseContentLength ls = .ok msg.render.toUTF8.size :=
+  Feijoa.LSP.scanHeader_encodeLspFrame
+
+example :
+    ∀ (hs : List (List UInt8)), (∀ l ∈ hs, Feijoa.LSP.headerName l ≠ Feijoa.LSP.contentLengthName) →
+      ∃ e, Feijoa.LSP.parseContentLength hs = .error e :=
+  Feijoa.LSP.parseContentLength_missing
+
+example :
+    ∀ (bs : List UInt8), Feijoa.LSP.maxHeaderBytes ≤ bs.length →
+      (∀ ls, Feijoa.LSP.scanHeader Feijoa.LSP.HeaderScan.init bs ≠ .done ls) →
+      ∃ m, Feijoa.LSP.scanHeader Feijoa.LSP.HeaderScan.init bs = .malformed m :=
+  Feijoa.LSP.scanHeader_limit
+
+#print axioms Feijoa.LSP.decimalValue_natDecimalBytes
+#print axioms Feijoa.LSP.scanHeader_encodeLspFrame
+#print axioms Feijoa.LSP.parseContentLength_missing
+#print axioms Feijoa.LSP.scanHeader_limit
+
 /-! ## V2 Cofibration Emission, α-Equivalence & Pigeonhole Fresh-Name Specifications (Issues #20, #21, #29) -/
 
 example :

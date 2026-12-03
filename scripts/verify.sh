@@ -66,6 +66,11 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.LSP.analyzeDocument_checkedOk_sound",
     "Feijoa.LSP.handleMessage_checkedOk_sound",
     "Feijoa.LSP.handleRawMessage_checkedOk_sound",
+    # Issue #207: the frame scanner checks header lines with `String.fromUTF8?` and the parser
+    # names a bad value with `String.ofList`; the theorems themselves are about bytes
+    "Feijoa.LSP.scanHeader_encodeLspFrame",
+    "Feijoa.LSP.parseContentLength_missing",
+    "Feijoa.LSP.scanHeader_limit",
     # CLI JSON & .fjc cache String/UTF-8 codec & trust-boundary theorems (Issue #139)
     "Feijoa.CLI.parseJson_render",
     "Feijoa.CLI.CacheArtifact.fromJson?_toJson",
@@ -76,6 +81,11 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
 REQUIRED_THEOREMS = {
+    # Issue #207: the pure LSP frame header scanner
+    "Feijoa.LSP.decimalValue_natDecimalBytes",
+    "Feijoa.LSP.scanHeader_encodeLspFrame",
+    "Feijoa.LSP.parseContentLength_missing",
+    "Feijoa.LSP.scanHeader_limit",
     # Issue #204: `feijoa check` exit status from a typed outcome
     "Feijoa.CLI.CheckOutcome.exitCode_eq_zero_iff",
     "Feijoa.CLI.CheckOutcome.exitCode_eq_one_iff",
