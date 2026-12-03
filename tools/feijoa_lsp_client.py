@@ -352,16 +352,42 @@ class FeijoaLspSession:
                             pass
                 self._reset_state()
 
+    @staticmethod
+    def _exited_error(proc: "subprocess.Popen[bytes]") -> FeijoaLspError:
+        """The error for a server that has exited: its exit code and its stderr, which holds its
+        reason for refusing to start (such as `AMBIGUOUS_MODULE`). Used whether the exit is noticed
+        on a read or on a write, so the reason does not depend on scheduling (issue #211)."""
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                pass
+        err_txt = ""
+        if proc.stderr is not None and proc.poll() is not None:
+            try:
+                err_txt = proc.stderr.read().decode("utf-8", errors="replace").strip()
+            except OSError:
+                pass
+        return FeijoaLspError(
+            f"feijoa lsp exited unexpectedly (rc={proc.poll()}){': ' + err_txt if err_txt else ''}"
+        )
+
     def _send_raw(self, payload: Dict[str, Any]) -> None:
         proc = self._proc
-        if proc is None or proc.stdin is None or proc.poll() is not None:
+        if proc is None or proc.stdin is None:
             raise FeijoaLspError("feijoa lsp process is not running")
+        if proc.poll() is not None:
+            raise self._exited_error(proc)
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         frame = f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body
         try:
             proc.stdin.write(frame)
             proc.stdin.flush()
         except OSError as exc:
+            # The server may exit between the check above and this write (a broken pipe).
+            exited = self._exited_error(proc)
+            if proc.poll() is not None:
+                raise exited from exc
             raise FeijoaLspError(f"failed writing to feijoa lsp: {exc}") from exc
 
     def _read_message(self) -> Dict[str, Any]:
@@ -372,20 +398,7 @@ class FeijoaLspSession:
         while True:
             line = proc.stdout.readline()
             if not line:
-                err_txt = ""
-                if proc.poll() is None:
-                    try:
-                        proc.wait(timeout=1.0)
-                    except subprocess.TimeoutExpired:
-                        pass
-                if proc.stderr is not None and proc.poll() is not None:
-                    try:
-                        err_txt = proc.stderr.read().decode("utf-8", errors="replace").strip()
-                    except OSError:
-                        pass
-                raise FeijoaLspError(
-                    f"feijoa lsp exited unexpectedly (rc={proc.poll()}){': ' + err_txt if err_txt else ''}"
-                )
+                raise self._exited_error(proc)
             s = line.decode("utf-8", errors="replace").strip()
             if s == "":
                 if headers:

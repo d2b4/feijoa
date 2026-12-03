@@ -300,6 +300,31 @@ python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_amb" --root "$scratch/amb/
 elapsed=$(( $(date +%s) - start ))
 [[ "$rc_amb" -ne 0 ]] && grep -q 'AMBIGUOUS_MODULE' "$scratch/ctl-amb.txt" && [[ "$elapsed" -lt 8 ]] \
   || fail "a server that refuses to start must be reported with its reason at once (rc $rc_amb, ${elapsed}s): $(cat "$scratch/ctl-amb.txt")"
+# The same refusal when the client's first write comes after the server has exited: the order
+# depends on scheduling, so force it, and the reason must still arrive (issue #211).
+python3 - "$scratch/amb" "$feijoa_bin" <<'PY' || fail "a server that exits before the client's first write must still report its reason (#211)"
+import importlib.util, pathlib, subprocess, sys
+amb, binp = pathlib.Path(sys.argv[1]), sys.argv[2]
+spec = importlib.util.spec_from_file_location("flc", "tools/feijoa_lsp_client.py")
+flc = importlib.util.module_from_spec(spec); spec.loader.exec_module(flc)
+class LateClient(subprocess.Popen):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.wait(timeout=60)
+flc.subprocess.Popen = LateClient
+s = flc.FeijoaLspSession(amb / "a", feijoa_bin=binp, extra_roots=[amb / "b"])
+try:
+    s.ensure_started()
+    sys.exit("the server started despite two roots offering Lib.Base")
+except flc.FeijoaLspError as e:
+    msg = str(e)
+    assert "AMBIGUOUS_MODULE" in msg and "rc=1" in msg, msg
+finally:
+    try:
+        s.close()
+    except Exception:
+        pass
+PY
 # The MCP server resolves a relative path against every root, not only the first.
 python3 - <<'PY' || fail "feijoa-mcp must resolve a relative path against its second root"
 import importlib.util, pathlib, sys
