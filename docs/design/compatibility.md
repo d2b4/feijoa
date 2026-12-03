@@ -45,7 +45,7 @@ The `V2` surface language ([`v2-elaborator.md`](v2-elaborator.md)) is a strict s
 
 ### 3.2 Exit Codes
 
-Exit codes are part of the stable CLI contract:
+Exit codes are part of the stable CLI contract. `feijoa check` computes its status from a typed `CheckOutcome` whose codes are pinned theorems (issue #204, [testing.md §2](../testing.md#2-cli-exit-codes--output-channels)):
 
 | Exit code | Meaning |
 | --- | --- |

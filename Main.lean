@@ -62,25 +62,25 @@ private def emitDiag (jsonMode : Bool) (d : Diagnostic) : IO UInt32 := do
   return d.exitCode
 
 private def usageDiag (msg : String) : Diagnostic :=
-  { severity := .error, stage := .cli, code := "USAGE_ERROR", message := msg, exitCode := 2 }
+  { severity := .error, stage := .cli, code := "USAGE_ERROR", message := msg, kind := .usage }
 
 private def ioDiag (msg : String) : Diagnostic :=
-  { severity := .error, stage := .cli, code := "IO_ERROR", message := msg, exitCode := 2 }
+  { severity := .error, stage := .cli, code := "IO_ERROR", message := msg, kind := .io }
 
 private def timeoutDiag (ms : Nat) : Diagnostic :=
   { severity := .error, stage := .cli, code := "TIMEOUT",
     message := s!"wall-clock budget of {ms} ms (--timeout-ms) exhausted before the command finished; --fuel bounds recursion depth, not total work"
-    exitCode := 3 }
+    kind := .resource }
 
 /-- A cache is an optimisation. Failing to write it is reported as a warning on stderr and never
     turns an accepted check into a failure (2026-11-26 review, defect `D8`). -/
 private def cacheWriteWarning (msg : String) : Diagnostic :=
   { severity := .warning, stage := .cache, code := "CACHE_WRITE_FAILED",
-    message := s!"{msg}; the check result is unaffected", exitCode := 0 }
+    message := s!"{msg}; the check result is unaffected" }
 
 private def cacheTamperedDiag (modOpt : Option String) (msg : String) : Diagnostic :=
   { severity := .error, stage := .cache, code := "CACHE_TAMPERED", moduleName := modOpt,
-    message := msg, exitCode := 1 }
+    message := msg }
 
 private structure CheckArgs where
   fuel : Nat := 1024
@@ -229,10 +229,23 @@ private def headerModulePathForMode (v1Strict : Bool) (content : String) : Optio
   else
     headerModulePath content
 
-private def emitRootDiag (jsonMode headerKnown : Bool) (rootPath : ModulePath) (d : Diagnostic) : IO UInt32 :=
+/-- `d` as reported for the root module: without a module name when the root's header was not
+    read. -/
+private def rootDiag (headerKnown : Bool) (rootPath : ModulePath) (d : Diagnostic) : Diagnostic :=
   let rootMod := modNameToString (pathToModName rootPath)
-  let d' := if !headerKnown && d.moduleName == some rootMod then { d with moduleName := none } else d
-  emitDiag jsonMode d'
+  if !headerKnown && d.moduleName == some rootMod then { d with moduleName := none } else d
+
+private def emitRootDiag (jsonMode headerKnown : Bool) (rootPath : ModulePath) (d : Diagnostic) : IO UInt32 :=
+  emitDiag jsonMode (rootDiag headerKnown rootPath d)
+
+/-- Report the error `d` and end a `feijoa check` run with the outcome it stands for. -/
+private def failCheck (jsonMode : Bool) (d : Diagnostic) : IO CheckOutcome := do
+  let _ ← emitDiag jsonMode d
+  return .ofDiag d
+
+private def failCheckRoot (jsonMode headerKnown : Bool) (rootPath : ModulePath) (d : Diagnostic) :
+    IO CheckOutcome :=
+  failCheck jsonMode (rootDiag headerKnown rootPath d)
 
 /-- Load a project file and its transitive imports via the unified `loadTransitiveImportsIO`
     (wrapping verified `Feijoa.CLI.resolveImport`, shared with `feijoa lsp` and `feijoa resolve`). -/
@@ -295,11 +308,11 @@ private def writeEmittedV1DirIO (dir : System.FilePath) (mods : List SModule) :
 
 private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
     (sources : List (ModulePath × String)) (report : CheckCharReport)
-    (trusted : List ModulePath := []) : IO UInt32 := do
+    (trusted : List ModulePath := []) : IO CheckOutcome := do
   if let some outDir := cfg.emitV1Dir then
     match ← writeEmittedV1DirIO outDir report.modules with
     | .ok () => pure ()
-    | .error msg => return ← emitDiag cfg.json (ioDiag msg)
+    | .error msg => return ← failCheck cfg.json (ioDiag msg)
   if cfg.emitV1 then
     match report.modules.find? (fun m => modNameToPath m.name == rootPath) with
     | some m => IO.print (V2.prettySModule m)
@@ -311,7 +324,7 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
     IO.println (renderCheckReportJson report sources (if cfg.trustCache then some trusted else none))
   else
     IO.println (renderCheckReportHuman report trusted)
-  return 0
+  return .accepted
 
 private def hasJsonFlag (args : List String) : Bool :=
   args.any (· == "--json")
@@ -326,15 +339,15 @@ private def writeCacheBestEffort (cfg : CheckArgs) (cacheDir : System.FilePath)
 private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath)
     (rootPath : ModulePath) (headerKnown : Bool) (filesMap : ModulePath → Option String)
     (sources : List (ModulePath × String)) (checkerId : String)
-    (diskArts : String → DiskObject) (res : CacheResolution) : IO UInt32 := do
+    (diskArts : String → DiskObject) (res : CacheResolution) : IO CheckOutcome := do
   if cfg.strictCache && !res.tamperedMods.isEmpty then
     match res.tamperedMods with
     | (mp, why) :: _ =>
-        emitDiag cfg.json (cacheTamperedDiag (some mp) s!"cached artifact for '{mp}' failed strict revalidation: {why}")
-    | [] => emitDiag cfg.json (cacheTamperedDiag none "cached artifact failed strict revalidation")
+        failCheck cfg.json (cacheTamperedDiag (some mp) s!"cached artifact for '{mp}' failed strict revalidation: {why}")
+    | [] => failCheck cfg.json (cacheTamperedDiag none "cached artifact failed strict revalidation")
   else if res.hitMods.isEmpty then
     match checkV2Files filesMap rootPath cfg.fuel with
-    | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
+    | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
     | .ok report =>
         let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
         writeCacheBestEffort cfg cacheDir arts
@@ -361,13 +374,13 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
           match ferr with
           | .certErr (.valErr (.namedHole ..)) =>
               -- A named hole is a property of the source alone, never of a hint (issue #155).
-              emitRootDiag cfg.json headerKnown rootPath inner
+              failCheckRoot cfg.json headerKnown rootPath inner
           | .certErr (.valErr _) =>
-              emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+              failCheck cfg.json (cacheTamperedDiag inner.moduleName
                 s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
           | _ =>
               if isHitMod then
-                emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                failCheck cfg.json (cacheTamperedDiag inner.moduleName
                   s!"cached artifact failed verified revalidation ({inner.code}): {inner.message}")
               else
                 -- Failing module was an uncached miss: cross-check without hints so genuine
@@ -375,20 +388,20 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
                 -- surface as `CACHE_TAMPERED`.
                 match checkV2Files filesMap rootPath cfg.fuel with
                 | .ok _ =>
-                    emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                    failCheck cfg.json (cacheTamperedDiag inner.moduleName
                       s!"cached artifact caused revalidation failure ({inner.code}): {inner.message}")
                 | .error ferrFresh =>
                     let freshDiag := diagnosticOfV2FrontErr ferrFresh
                     if freshDiag.stage == inner.stage && freshDiag.code == inner.code &&
                        freshDiag.moduleName == inner.moduleName then
-                      emitRootDiag cfg.json headerKnown rootPath freshDiag
+                      failCheckRoot cfg.json headerKnown rootPath freshDiag
                     else
-                      emitDiag cfg.json (cacheTamperedDiag inner.moduleName
+                      failCheck cfg.json (cacheTamperedDiag inner.moduleName
                         s!"cached artifact diverged from source ({inner.code}): {inner.message}")
         else
           -- Untrusted cache hint rejected by Validate/Kernel: discard hints and re-verify cleanly from source.
           match checkV2Files filesMap rootPath cfg.fuel with
-          | .error ferrFresh => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferrFresh)
+          | .error ferrFresh => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferrFresh)
           | .ok report =>
               let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
               writeCacheBestEffort cfg cacheDir arts
@@ -400,9 +413,9 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
     verified cached check decides, so a rejection never rests on the cache. -/
 private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
     (rootPath : ModulePath) (headerKnown : Bool) (filesMap : ModulePath → Option String)
-    (sources : List (ModulePath × String)) : IO UInt32 := do
+    (sources : List (ModulePath × String)) : IO CheckOutcome := do
   match V2.loadV2ModuleGraph (cfg.fuel + 64) (filesToCharMap filesMap) (pathToModName rootPath) with
-  | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfFrontErr ferr)
+  | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfFrontErr ferr)
   | .ok v2Mods =>
       let checkerId ← checkerIdIO cacheDir
       let keys := computeGraphKeys "v2" cfg.fuel checkerId filesMap v2Mods
@@ -429,62 +442,62 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
         | .error _ =>
             runCheckCachedVerified cfg cacheDir rootPath headerKnown filesMap sources checkerId diskArts res
 
-private def runCheck (args : List String) : IO UInt32 := do
+private def runCheck (args : List String) : IO CheckOutcome := do
   match parseCheckArgs {} args with
-  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
+  | .error msg => failCheck (hasJsonFlag args) (usageDiag msg)
   | .ok cfg =>
       if cfg.emitV1 && cfg.json then
-        emitDiag true (usageDiag "--emit-v1 cannot be combined with --json")
+        failCheck true (usageDiag "--emit-v1 cannot be combined with --json")
       else if cfg.emitV1 && cfg.emitV1Dir.isSome then
-        emitDiag cfg.json (usageDiag "--emit-v1 cannot be combined with --emit-v1-dir")
+        failCheck cfg.json (usageDiag "--emit-v1 cannot be combined with --emit-v1-dir")
       else if cfg.emitV1 && cfg.goals then
-        emitDiag cfg.json (usageDiag "--emit-v1 cannot be combined with --goals")
+        failCheck cfg.json (usageDiag "--emit-v1 cannot be combined with --goals")
       else if cfg.emitV1Dir.isSome && cfg.goals then
-        emitDiag cfg.json (usageDiag "--emit-v1-dir cannot be combined with --goals")
+        failCheck cfg.json (usageDiag "--emit-v1-dir cannot be combined with --goals")
       else if cfg.v1Strict && cfg.goals then
-        emitDiag cfg.json (usageDiag "--goals is not supported with --v1-strict")
+        failCheck cfg.json (usageDiag "--goals is not supported with --v1-strict")
       else if cfg.strictCache && cfg.cacheDir.isNone then
-        emitDiag cfg.json (usageDiag "--strict-cache requires --cache-dir DIR")
+        failCheck cfg.json (usageDiag "--strict-cache requires --cache-dir DIR")
       else if cfg.cacheDir.isSome && cfg.v1Strict then
-        emitDiag cfg.json (usageDiag "--cache-dir is not supported with --v1-strict")
+        failCheck cfg.json (usageDiag "--cache-dir is not supported with --v1-strict")
       else if cfg.cacheDir.isSome && cfg.goals then
-        emitDiag cfg.json (usageDiag "--cache-dir cannot be combined with --goals")
+        failCheck cfg.json (usageDiag "--cache-dir cannot be combined with --goals")
       else if cfg.trustCache && cfg.cacheDir.isNone then
-        emitDiag cfg.json (usageDiag "--trust-cache requires --cache-dir DIR")
+        failCheck cfg.json (usageDiag "--trust-cache requires --cache-dir DIR")
       else if cfg.trustCache && (cfg.emitV1 || cfg.emitV1Dir.isSome) then
         -- Emitted `V1` is meant to be re-checked as evidence; a trusted module's would not be.
-        emitDiag cfg.json (usageDiag "--trust-cache cannot be combined with --emit-v1 or --emit-v1-dir")
+        failCheck cfg.json (usageDiag "--trust-cache cannot be combined with --emit-v1 or --emit-v1-dir")
       else
       match cfg.file with
-      | none => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")
+      | none => failCheck cfg.json (usageDiag "missing <file.fj> argument for 'feijoa check'")
       | some file =>
           match ← loadProjectMap cfg.v1Strict file cfg.rootDirs cfg.maxImports with
-          | .error d => emitDiag cfg.json d
+          | .error d => failCheck cfg.json d
           | .ok (rootPath, headerKnown, filesMap, sources) =>
               if cfg.v1Strict then
                 match checkFiles filesMap rootPath cfg.fuel with
-                | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfFrontErr ferr)
+                | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfFrontErr ferr)
                 | .ok report => emitCheckSuccess cfg rootPath sources report
               else if cfg.goals then
                 match inspectV2FileGoals filesMap rootPath cfg.fuel with
-                | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
+                | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
                 | .ok gs =>
                     if gs.isEmpty then
                       match checkV2Files filesMap rootPath cfg.fuel with
-                      | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
+                      | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
                       | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
                     else do
                       if cfg.json then
                         IO.println (renderGoalsJson gs)
                       else
                         IO.println (renderGoalsHuman gs)
-                      return 1
+                      return .rejected
               else
                 match cfg.cacheDir with
                 | some cdir => runCheckWithCache cfg cdir rootPath headerKnown filesMap sources
                 | none =>
                     match checkV2Files filesMap rootPath cfg.fuel with
-                    | .error ferr => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
+                    | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
                     | .ok report => emitCheckSuccess cfg rootPath sources report.v1Report
 
 private def emitExtractSuccess (cfg : ExtractArgs) (entry : String)
@@ -698,6 +711,21 @@ private def takeTimeout : List String → Except String (Option Nat × List Stri
       let (t, rest') ← takeTimeout rest
       .ok (t, arg :: rest')
 
+/-- How a command's result becomes the process exit status, and the results that stand for a
+    malformed `--timeout-ms`, an expired budget, and an uncaught exception. -/
+private structure ExitPolicy (α : Type) where
+  code : α → UInt32
+  usage : α
+  timeout : α
+  crash : α
+
+/-- `feijoa check` exits only through `CheckOutcome.exitCode` (issue #204). -/
+private def checkExits : ExitPolicy CheckOutcome :=
+  { code := CheckOutcome.exitCode, usage := .usageError, timeout := .resourceLimit, crash := .rejected }
+
+private def statusExits : ExitPolicy UInt32 :=
+  { code := id, usage := 2, timeout := 3, crash := 1 }
+
 /-- Run a command under an optional wall-clock budget. Kernel fuel bounds recursion *depth*; a
     term that uses a recursive result twice does exponential work inside a fixed depth, so a
     caller checking untrusted input needs a time bound as well (2026-11-26 review, defect `D10`).
@@ -705,37 +733,40 @@ private def takeTimeout : List String → Except String (Option Nat × List Stri
     Either way the process exits as soon as the first task finishes: returning from `main` would
     wait for the sleeping timer task, so a fast check under `--timeout-ms N` took `N` ms (PR #1
     review). -/
-private def runWithTimeout (args : List String) (run : List String → IO UInt32) : IO UInt32 := do
+private def runWithTimeout {α : Type} (pol : ExitPolicy α) (args : List String)
+    (run : List String → IO α) : IO UInt32 := do
   match takeTimeout args with
-  | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
-  | .ok (none, rest) => run rest
+  | .error msg =>
+      let _ ← emitDiag (hasJsonFlag args) (usageDiag msg)
+      return pol.code pol.usage
+  | .ok (none, rest) => return pol.code (← run rest)
   | .ok (some ms, rest) =>
       let work ← IO.asTask (prio := .dedicated) (run rest)
       let timer ← IO.asTask (prio := .dedicated) (IO.sleep (UInt32.ofNat (min ms 4000000000)))
       let first ← IO.waitAny
-        [work.map (fun r => some r), timer.map (fun _ => (none : Option (Except IO.Error UInt32)))]
+        [work.map (fun r => some r), timer.map (fun _ => (none : Option (Except IO.Error α)))]
       match first with
-      | some (.ok code) =>
+      | some (.ok r) =>
           (← IO.getStdout).flush
           (← IO.getStderr).flush
-          IO.Process.exit code.toUInt8
+          IO.Process.exit (pol.code r).toUInt8
       | some (.error e) =>
           IO.eprintln s!"uncaught exception: {e}"
           (← IO.getStdout).flush
           (← IO.getStderr).flush
-          IO.Process.exit 1
+          IO.Process.exit (pol.code pol.crash).toUInt8
       | none =>
-          let code ← emitDiag (hasJsonFlag args) (timeoutDiag ms)
+          let _ ← emitDiag (hasJsonFlag args) (timeoutDiag ms)
           (← IO.getStdout).flush
-          IO.Process.exit code.toUInt8
+          IO.Process.exit (pol.code pol.timeout).toUInt8
 
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] | ["--help"] | ["-h"] | ["help"] =>
       IO.print usageText
       return 0
-  | "check" :: rest => runWithTimeout rest runCheck
-  | "extract" :: rest => runWithTimeout rest runExtract
+  | "check" :: rest => runWithTimeout checkExits rest runCheck
+  | "extract" :: rest => runWithTimeout statusExits rest runExtract
   | "lsp" :: rest => runLsp rest
   | "resolve" :: rest => runResolve rest
   | "cache" :: rest => runCache rest

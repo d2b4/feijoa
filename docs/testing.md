@@ -23,6 +23,7 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
 ## 2. CLI Exit Codes & Output Channels
 
 - **Warnings** (for example `CACHE_WRITE_FAILED`) go to stderr and never change the exit status.
+- **Where the status comes from:** each error diagnostic carries a `DiagKind` (rejected, usage, I/O, resource), set where it is built. `feijoa check` ends every run with a `CheckOutcome` and exits with `CheckOutcome.exitCode` (`Feijoa/CLI/Diagnostics.lean`, issue #204). The pinned theorems `CheckOutcome.exitCode_eq_{zero,one,two,three}_iff` fix the codes below, and `CheckOutcome.ofDiag_exitCode` says a run ending on an error diagnostic exits as every other command reports it.
 - **`0` (success):**
   - `feijoa check`: human summary or JSON report on stdout.
   - `feijoa check --emit-v1`: canonical `V1` `.fj` source for the root module on stdout (incompatible with `--json` and `--goals`).

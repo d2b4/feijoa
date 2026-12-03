@@ -76,6 +76,12 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
 REQUIRED_THEOREMS = {
+    # Issue #204: `feijoa check` exit status from a typed outcome
+    "Feijoa.CLI.CheckOutcome.exitCode_eq_zero_iff",
+    "Feijoa.CLI.CheckOutcome.exitCode_eq_one_iff",
+    "Feijoa.CLI.CheckOutcome.exitCode_eq_two_iff",
+    "Feijoa.CLI.CheckOutcome.exitCode_eq_three_iff",
+    "Feijoa.CLI.CheckOutcome.ofDiag_exitCode",
     # F0 baseline
     "Feijoa.Cubical.Expr.reduce_correct",
     "Feijoa.Cubical.Checked.endpoints_correct",
