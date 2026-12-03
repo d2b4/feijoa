@@ -1,4 +1,4 @@
-import Feijoa.LSP
+import Feijoa.LSP.IO
 
 open Feijoa.Frontend
 open Feijoa.CLI

@@ -56,12 +56,16 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.extractV2FromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
     "Feijoa.Bridge.extractV2FromFiles_semantic_adequacy",
-    # LSP String/UTF-8 boundary theorems (Issues #24, #25, #29)
+    # LSP String/UTF-8 boundary theorems (Issues #24, #25, #29, #138)
     "Feijoa.LSP.percentDecode_percentEncodePath",
     "Feijoa.LSP.uriToFilePath_filePathToUri",
     "Feijoa.LSP.tokenAtPosition_from_lex",
     "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
     "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
+    "Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv",
+    "Feijoa.LSP.analyzeDocument_checkedOk_sound",
+    "Feijoa.LSP.handleMessage_checkedOk_sound",
+    "Feijoa.LSP.handleRawMessage_checkedOk_sound",
     # CLI JSON & .fjc cache String/UTF-8 codec & trust-boundary theorems (Issue #139)
     "Feijoa.CLI.parseJson_render",
     "Feijoa.CLI.CacheArtifact.fromJson?_toJson",
@@ -267,6 +271,16 @@ REQUIRED_THEOREMS = {
     "Feijoa.Extract.extCofEval0_complete",
     "Feijoa.Extract.isRefutable0_sound",
     "Feijoa.Extract.isRefutable0_complete",
+    # Incremental LSP prefix-checking & accepting-snapshot soundness (Issue #138)
+    "Feijoa.LSP.V2Decl.beqNoSpan_eq",
+    "Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq",
+    "Feijoa.LSP.checkV2DeclMatches_congr",
+    "Feijoa.LSP.checkDepsPrefix_sound",
+    "Feijoa.LSP.checkDeclsIncremental_allOk_sound",
+    "Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv",
+    "Feijoa.LSP.analyzeDocument_checkedOk_sound",
+    "Feijoa.LSP.handleMessage_checkedOk_sound",
+    "Feijoa.LSP.handleRawMessage_checkedOk_sound",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem
@@ -285,6 +299,20 @@ PRODUCTION_ENTRY_THEOREMS = {
 # Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
 ENTRY_POINT_RE = re.compile(r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*)\b')
+
+# Every LSP server/IO checking or dispatch entry point in `Feijoa/LSP/{Server,IO}.lean`, mapped to
+# its pinned soundness / invariant-preservation theorem (Issue #138).
+LSP_ENTRY_THEOREMS = {
+    "handleMessage": "Feijoa.LSP.handleMessage_checkedOk_sound",
+    "handleRawMessage": "Feijoa.LSP.handleRawMessage_checkedOk_sound",
+    "recordPreCheckDiagnostic": "Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv",
+    "analyzeDocument": "Feijoa.LSP.analyzeDocument_checkedOk_sound",
+    "checkDepsPrefix": "Feijoa.LSP.checkDepsPrefix_sound",
+    "checkDeclsIncremental": "Feijoa.LSP.checkDeclsIncremental_allOk_sound",
+}
+LSP_ENTRY_RE = re.compile(
+    r'\b((?:handleMessage|handleRawMessage|recordPreCheckDiagnostic|analyzeDocument|checkDepsPrefix|checkDeclsIncremental)[A-Za-z0-9_]*)\b'
+)
 
 banned_always = {"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"}
 
@@ -337,6 +365,23 @@ else:
             errors.append(f"entry point '{fn}': theorem {thm} is not in REQUIRED_THEOREMS")
         if not re.search(r'Feijoa\.CLI\.' + re.escape(fn) + r'\b', audit_src):
             errors.append(f"entry point '{fn}': Feijoa/Audit.lean has no pin stating a property of Feijoa.CLI.{fn}")
+
+# LSP server & IO entry points (Issue #138): each one in Server.lean / IO.lean needs a pinned theorem.
+for rel_lsp in ("Feijoa/LSP/Server.lean", "Feijoa/LSP/IO.lean"):
+    lsp_path = pathlib.Path(rel_lsp)
+    if not lsp_path.exists():
+        errors.append(f"{rel_lsp} not found: cannot audit LSP entry points")
+        continue
+    lsp_code = "\n".join(l.split("--", 1)[0] for l in lsp_path.read_text().splitlines())
+    for fn in sorted(set(LSP_ENTRY_RE.findall(lsp_code))):
+        thm = LSP_ENTRY_THEOREMS.get(fn)
+        if thm is None:
+            errors.append(f"{rel_lsp} defines or calls LSP entry point '{fn}' with no theorem in LSP_ENTRY_THEOREMS")
+            continue
+        if thm not in REQUIRED_THEOREMS:
+            errors.append(f"LSP entry point '{fn}': theorem {thm} is not in REQUIRED_THEOREMS")
+        if not re.search(r'Feijoa\.LSP\.' + re.escape(fn) + r'\b', audit_src):
+            errors.append(f"LSP entry point '{fn}': Feijoa/Audit.lean has no pin stating a property of Feijoa.LSP.{fn}")
 
 # The capability map repeats the headline count; keep it equal to the inventory (defect D11).
 cap_path = pathlib.Path("docs/capability-map.md")

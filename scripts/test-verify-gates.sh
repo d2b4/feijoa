@@ -107,9 +107,11 @@ def run_gate7(cwd):
 
 with tempfile.TemporaryDirectory() as tmp:
     troot = pathlib.Path(tmp)
-    (troot / "Feijoa").mkdir()
+    (troot / "Feijoa/LSP").mkdir(parents=True)
     (troot / "docs").mkdir()
     shutil.copy2("Feijoa/Audit.lean", troot / "Feijoa/Audit.lean")
+    shutil.copy2("Feijoa/LSP/Server.lean", troot / "Feijoa/LSP/Server.lean")
+    shutil.copy2("Feijoa/LSP/IO.lean", troot / "Feijoa/LSP/IO.lean")
     shutil.copy2("Main.lean", troot / "Main.lean")
     shutil.copy2("docs/capability-map.md", troot / "docs/capability-map.md")
 
@@ -126,13 +128,31 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "checkV2FilesUnpinned", "unpinned production entry point")
     (troot / "Main.lean").write_text(orig_main)
 
-    # 2c. Gate [4/7] negative: the pin for a production entry point is removed from the audit file
+    # 2b-lsp. Gate [4/7] negative: Server.lean or IO.lean calls an unpinned LSP entry point, or is missing (Issue #138)
+    orig_srv = (troot / "Feijoa/LSP/Server.lean").read_text()
+    (troot / "Feijoa/LSP/Server.lean").write_text(orig_srv + "\ndef planted := analyzeDocumentFast\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "analyzeDocumentFast", "unpinned Server.lean LSP entry point")
+    (troot / "Feijoa/LSP/Server.lean").unlink()
+    expect_fail(run_gate4(troot, make_audit_out()), "Feijoa/LSP/Server.lean not found", "missing Server.lean")
+    (troot / "Feijoa/LSP/Server.lean").write_text(orig_srv)
+
+    orig_io = (troot / "Feijoa/LSP/IO.lean").read_text()
+    (troot / "Feijoa/LSP/IO.lean").write_text(orig_io + "\ndef planted := handleMessageFast\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "handleMessageFast", "unpinned IO.lean LSP entry point")
+    (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
+
+    # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
     assert "Feijoa.CLI.checkV2FilesWithHintsStrict files" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
         orig_audit0.replace("Feijoa.CLI.checkV2FilesWithHintsStrict files", "Feijoa.CLI.somethingElse files"))
     expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2FilesWithHintsStrict",
                 "production entry point without its own pin")
+    assert "Feijoa.LSP.analyzeDocument disk" in orig_audit0
+    (troot / "Feijoa/Audit.lean").write_text(
+        orig_audit0.replace("Feijoa.LSP.analyzeDocument disk", "Feijoa.LSP.somethingElse disk"))
+    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.LSP.analyzeDocument",
+                "LSP entry point without its own pin")
     (troot / "Feijoa/Audit.lean").write_text(orig_audit0)
 
     # 2d. Gate [4/7] negative: the capability map states a stale headline count
@@ -182,12 +202,13 @@ with tempfile.TemporaryDirectory() as tmp:
     # 6. Gate [5/7] positive baseline (including comments & string literals with banned words)
     (troot / "Feijoa.lean").write_text("import Feijoa.Kernel.Clean\n")
     (troot / "Main.lean").write_text("import Feijoa\n")
+    (troot / "Feijoa/LSP/Server.lean").unlink()
+    (troot / "Feijoa/LSP/IO.lean").unlink()
     (troot / "docs/capability-map.md").unlink()
     (troot / "docs").rmdir()
     (troot / "Feijoa/Kernel").mkdir()
     (troot / "Feijoa/Model").mkdir()
     (troot / "Feijoa/CLI").mkdir()
-    (troot / "Feijoa/LSP").mkdir()
     (troot / "Feijoa/Rules").mkdir()
     (troot / "Feijoa/Cost").mkdir()
     (troot / "Feijoa/Kernel/Clean.lean").write_text(

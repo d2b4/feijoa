@@ -1906,4 +1906,149 @@ example :
 #print axioms Feijoa.Extract.isRefutable0_sound
 #print axioms Feijoa.Extract.isRefutable0_complete
 
+/-! ## Incremental LSP Prefix-Checking & Accepting-Snapshot Soundness (Issue #138) -/
+
+example :
+    ∀ {d1 d2 : Feijoa.Frontend.V2.V2Decl},
+      Feijoa.Frontend.V2.V2Decl.beqNoSpan d1 d2 = true →
+      d1.eraseSpan = d2.eraseSpan :=
+  @Feijoa.LSP.V2Decl.beqNoSpan_eq
+
+example :
+    ∀ {ss1 ss2 : List Feijoa.Frontend.V2.V2ImportSpec},
+      Feijoa.Frontend.V2.V2ImportSpecs.beqNoSpan ss1 ss2 = true →
+      ss1.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan =
+        ss2.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan :=
+  @Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
+
+example :
+    ∀ {fuel : Nat} {env : Feijoa.Frontend.V2.V2MetaEnv}
+      {curMod : Feijoa.Frontend.ModName}
+      {ss1 ss2 : List Feijoa.Frontend.V2.V2ImportSpec}
+      {d1 d2 : Feijoa.Frontend.V2.V2Decl} {sd : Feijoa.Frontend.SDecl},
+      ss1.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan =
+        ss2.map Feijoa.Frontend.V2.V2ImportSpec.eraseSpan →
+      d1.eraseSpan = d2.eraseSpan →
+      Feijoa.Frontend.V2.checkV2DeclMatches fuel env curMod ss1 d1 sd = .ok () →
+      Feijoa.Frontend.V2.checkV2DeclMatches fuel env curMod ss2 d2 sd = .ok () :=
+  @Feijoa.LSP.checkV2DeclMatches_congr
+
+example :
+    ∀ {fuel : Nat} {deps : List Feijoa.Frontend.V2.V2Module}
+      {v1Deps : List Feijoa.Frontend.SModule} {metaEnv : Feijoa.Frontend.V2.V2MetaEnv}
+      {globals : List Feijoa.Frontend.V2.GlobalInfo} {st : Feijoa.Frontend.CheckState},
+      Feijoa.LSP.checkDepsPrefix fuel deps = .ok (v1Deps, metaEnv, globals, st) →
+      Feijoa.Frontend.V2.checkV2ModsMatches (fuel + 512) [] deps v1Deps = .ok metaEnv ∧
+      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState v1Deps = .ok st ∧
+      Feijoa.Frontend.V2.V2ModsMatch [] deps v1Deps metaEnv ∧
+      Feijoa.Frontend.checkSModules v1Deps fuel = .ok (Feijoa.Frontend.reportOfCheckState v1Deps st) ∧
+      Feijoa.Rules.SigWf st.sig :=
+  @Feijoa.LSP.checkDepsPrefix_sound
+
+example :
+    ∀ {fuel : Nat} {v2Deps : List Feijoa.Frontend.V2.V2Module}
+      {v1Deps : List Feijoa.Frontend.SModule}
+      {metaEnvDeps metaEnvStart metaEnvEnd : Feijoa.Frontend.V2.V2MetaEnv}
+      {stDeps stStart stEnd : Feijoa.Frontend.CheckState}
+      {rootMod : Feijoa.Frontend.V2.V2Module} {curMod : Feijoa.Frontend.ModName}
+      {impSpecs : List Feijoa.Frontend.V2.V2ImportSpec}
+      {prefV2Decls tailV2Decls : List Feijoa.Frontend.V2.V2Decl}
+      {prefSDecls : List Feijoa.Frontend.SDecl}
+      {globalsStart globalsEnd : List Feijoa.Frontend.V2.GlobalInfo}
+      {newCks : List Feijoa.LSP.DeclCheckpoint},
+      Feijoa.Frontend.V2.checkV2ModsMatches (fuel + 512) [] v2Deps v1Deps = .ok metaEnvDeps →
+      Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState v1Deps = .ok stDeps →
+      rootMod.name = curMod →
+      rootMod.effectiveImportSpecs = impSpecs →
+      impSpecs.map (·.mod) = rootMod.imports.map Prod.snd →
+      rootMod.decls = prefV2Decls ++ tailV2Decls →
+      Feijoa.Frontend.V2.checkV2DeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps prefV2Decls prefSDecls =
+        .ok metaEnvStart →
+      Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps prefSDecls = .ok stStart →
+      Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globalsStart metaEnvStart stStart tailV2Decls [] =
+        .allOk newCks globalsEnd metaEnvEnd stEnd →
+      let curSMod : Feijoa.Frontend.SModule :=
+        { name := rootMod.name, imports := rootMod.imports, decls := prefSDecls ++ newCks.map (·.sDecl) }
+      let fullRep := Feijoa.Frontend.reportOfCheckState (v1Deps ++ [curSMod]) stEnd
+      Feijoa.Frontend.V2.checkV2ValidatedModules fuel (v2Deps ++ [rootMod]) (v1Deps ++ [curSMod]) =
+        .ok (metaEnvEnd, fullRep) ∧
+      Feijoa.Frontend.V2.V2ModsMatch [] (v2Deps ++ [rootMod]) fullRep.modules metaEnvEnd ∧
+      (fullRep.decls.map (fun cd => (cd.mod, cd.source)) = Feijoa.Frontend.allSourceDecls fullRep.modules ∧
+       fullRep.sig.len = fullRep.decls.length) ∧
+      (∀ cd ∈ fullRep.decls,
+        fullRep.sig.lookup cd.declId = some cd.core ∧
+        Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+        (∃ m ∈ fullRep.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+      Feijoa.Rules.SigWf fullRep.sig ∧
+      (Feijoa.Frontend.AssumptionsSound fullRep.sig fullRep.ledger ∧
+       ∀ cd ∈ fullRep.decls, cd.assumptions = Feijoa.Frontend.lookupAssumptions fullRep.ledger cd.declId) :=
+  @Feijoa.LSP.checkDeclsIncremental_allOk_sound
+
+example :
+    ∀ {st : Feijoa.LSP.ServerState} {uri : String} {version? : Option Nat}
+      {text : String} {diag : Feijoa.CLI.Diagnostic} {disk : Feijoa.LSP.WorkspaceDiskMap},
+      Feijoa.LSP.ServerStateInv st →
+      let out := Feijoa.LSP.recordPreCheckDiagnostic st uri version? text diag disk
+      Feijoa.LSP.ServerStateInv out.1 ∧
+      (Feijoa.LSP.findSnapshot out.1 uri).map (·.checkedOk) = some false :=
+  @Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv
+
+example :
+    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+      {uri : String} {version? : Option Nat} {text : String},
+      Feijoa.LSP.ServerStateInv st →
+      let (st', _) := Feijoa.LSP.analyzeDocument disk st uri version? text
+      Feijoa.LSP.ServerStateInv st' ∧
+      ((Feijoa.LSP.findSnapshot st' uri).map (·.checkedOk) = some true →
+        ∃ (rootMod : Feijoa.Frontend.V2.V2Module)
+          (v2Mods : List Feijoa.Frontend.V2.V2Module)
+          (v1Mods : List Feijoa.Frontend.SModule)
+          (metaEnv : Feijoa.Frontend.V2.V2MetaEnv)
+          (report : Feijoa.Frontend.CheckCharReport),
+          let files := Feijoa.CLI.filesToCharMap (Feijoa.LSP.effectiveFilesFor disk st uri version? text rootMod.name)
+          Feijoa.Frontend.V2.ParsesV2CharSource text.toList rootMod ∧
+          rootMod ∈ v2Mods ∧
+          Feijoa.Frontend.V2.V2ModuleGraphValid files rootMod.name v2Mods ∧
+          (∀ m ∈ v2Mods, ∃ cs, files m.name = some cs ∧ Feijoa.Frontend.V2.ParsesV2CharSource cs m) ∧
+          Feijoa.Frontend.V2.checkV2ValidatedModules st.fuel v2Mods v1Mods = .ok (metaEnv, report) ∧
+          Feijoa.Frontend.V2.V2ModsMatch [] v2Mods report.modules metaEnv ∧
+          (report.decls.map (fun cd => (cd.mod, cd.source)) = Feijoa.Frontend.allSourceDecls report.modules ∧
+           report.sig.len = report.decls.length) ∧
+          (∀ cd ∈ report.decls,
+            report.sig.lookup cd.declId = some cd.core ∧
+            Feijoa.Frontend.ElaboratesDecl cd.symsBefore cd.mod cd.impMods cd.source cd.core ∧
+            (∃ m ∈ report.modules, m.name = cd.mod ∧ cd.impMods = m.imports.map Prod.snd)) ∧
+          Feijoa.Rules.SigWf report.sig ∧
+          (Feijoa.Frontend.AssumptionsSound report.sig report.ledger ∧
+           ∀ cd ∈ report.decls, cd.assumptions = Feijoa.Frontend.lookupAssumptions report.ledger cd.declId)) :=
+  @Feijoa.LSP.analyzeDocument_checkedOk_sound
+
+example :
+    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+      {msg : Feijoa.CLI.JsonVal},
+      Feijoa.LSP.ServerStateInv st →
+      let (st', _) := Feijoa.LSP.handleMessage disk st msg
+      Feijoa.LSP.ServerStateInv st' ∧
+      (∀ snap ∈ st'.docSnapshots, snap.checkedOk = true → Feijoa.LSP.AcceptedSnapshotSound snap) :=
+  @Feijoa.LSP.handleMessage_checkedOk_sound
+
+example :
+    ∀ {disk : Feijoa.LSP.WorkspaceDiskMap} {st : Feijoa.LSP.ServerState}
+      {rawBody : String},
+      Feijoa.LSP.ServerStateInv st →
+      let (st', _) := Feijoa.LSP.handleRawMessage disk st rawBody
+      Feijoa.LSP.ServerStateInv st' ∧
+      (∀ snap ∈ st'.docSnapshots, snap.checkedOk = true → Feijoa.LSP.AcceptedSnapshotSound snap) :=
+  @Feijoa.LSP.handleRawMessage_checkedOk_sound
+
+#print axioms Feijoa.LSP.V2Decl.beqNoSpan_eq
+#print axioms Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq
+#print axioms Feijoa.LSP.checkV2DeclMatches_congr
+#print axioms Feijoa.LSP.checkDepsPrefix_sound
+#print axioms Feijoa.LSP.checkDeclsIncremental_allOk_sound
+#print axioms Feijoa.LSP.recordPreCheckDiagnostic_preserves_inv
+#print axioms Feijoa.LSP.analyzeDocument_checkedOk_sound
+#print axioms Feijoa.LSP.handleMessage_checkedOk_sound
+#print axioms Feijoa.LSP.handleRawMessage_checkedOk_sound
+
 end Feijoa.Audit
