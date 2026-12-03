@@ -70,14 +70,14 @@ structure GoodModSnapshot where
 
 /-- Verified dependency-prefix cache entry (backed by `checkSModules_resume_sound`). -/
 structure ModPrefixEntry where
-  depKeys : List (ModulePath × String)
+  depSources : List (ModName × String)
+  v2Deps : List V2Module
   fuel : Nat
   v1Deps : List SModule
   metaEnv : V2MetaEnv
   globals : List GlobalInfo
   checkState : CheckState
   depDecls : List (ModName × List DeclEntry)
-  depSources : List (ModName × String) := []
 
 /-- One verified declaration checkpoint inside a module (backed by `checkDeclPrefix_resume_sound`). -/
 structure DeclCheckpoint where
@@ -90,7 +90,7 @@ structure DeclCheckpoint where
 /-- Verified declaration-prefix cache entry for one module under fixed dependencies. -/
 structure DeclPrefixEntry where
   mod : ModName
-  depKeys : List (ModulePath × String)
+  depSources : List (ModName × String)
   impMods : List ModName
   impSpecs : List V2ImportSpec := []
   fuel : Nat
@@ -138,33 +138,33 @@ def initServerState (fuel : Nat := 1024) : ServerState :=
 
 /-! ## 2. Pure Map & Incremental Prefix Helpers -/
 
-private def upsertOpenDoc (docs : List OpenDoc) (d : OpenDoc) : List OpenDoc :=
+def upsertOpenDoc (docs : List OpenDoc) (d : OpenDoc) : List OpenDoc :=
   d :: docs.filter (fun x => x.uri != d.uri)
 
-private def upsertSnapshot (snaps : List DocSnapshot) (s : DocSnapshot) : List DocSnapshot :=
+def upsertSnapshot (snaps : List DocSnapshot) (s : DocSnapshot) : List DocSnapshot :=
   s :: snaps.filter (fun x => x.uri != s.uri)
 
-private def upsertLastGood (goods : List GoodModSnapshot) (g : GoodModSnapshot) : List GoodModSnapshot :=
+def upsertLastGood (goods : List GoodModSnapshot) (g : GoodModSnapshot) : List GoodModSnapshot :=
   g :: goods.filter (fun x => x.uri != g.uri)
 
-private def upsertModPrefix (cache : List ModPrefixEntry) (e : ModPrefixEntry) : List ModPrefixEntry :=
-  let filtered := cache.filter (fun x => !(x.depKeys == e.depKeys && x.fuel == e.fuel))
+def upsertModPrefix (cache : List ModPrefixEntry) (e : ModPrefixEntry) : List ModPrefixEntry :=
+  let filtered := cache.filter (fun x => !(x.depSources == e.depSources && x.fuel == e.fuel))
   (e :: filtered).take 8
 
-private def upsertDeclPrefix (cache : List DeclPrefixEntry) (e : DeclPrefixEntry) : List DeclPrefixEntry :=
+def upsertDeclPrefix (cache : List DeclPrefixEntry) (e : DeclPrefixEntry) : List DeclPrefixEntry :=
   let filtered := cache.filter (fun x => !modNameEq x.mod e.mod)
   (e :: filtered).take 16
 
-private def findSnapshot (st : ServerState) (uri : String) : Option DocSnapshot :=
+def findSnapshot (st : ServerState) (uri : String) : Option DocSnapshot :=
   st.docSnapshots.find? (fun s => s.uri == uri)
 
-private def findOpenDoc (st : ServerState) (uri : String) : Option OpenDoc :=
+def findOpenDoc (st : ServerState) (uri : String) : Option OpenDoc :=
   st.openDocs.find? (fun d => d.uri == uri)
 
-private def findLastGood (st : ServerState) (m : ModName) : Option GoodModSnapshot :=
+def findLastGood (st : ServerState) (m : ModName) : Option GoodModSnapshot :=
   st.lastGood.find? (fun g => modNameEq g.mod m)
 
-private def lookupUriForMod (disk : WorkspaceDiskMap) (st : ServerState) (m : ModName) : String :=
+def lookupUriForMod (disk : WorkspaceDiskMap) (st : ServerState) (m : ModName) : String :=
   if st.useDiskResolution then
     match disk (modNameToPath m) with
     | some (u, _) => u
@@ -187,7 +187,7 @@ private def lookupUriForMod (disk : WorkspaceDiskMap) (st : ServerState) (m : Mo
       realPath-keyed live buffer / `lastGood` overlay).
     - When `st.useDiskResolution = false` (pure in-memory unit tests), imported modules consult
       `openDocs`, `lastGood`, and `disk`. -/
-private def buildEffectiveFiles (disk : WorkspaceDiskMap) (st : ServerState)
+def buildEffectiveFiles (disk : WorkspaceDiskMap) (st : ServerState)
     (curModPath : ModulePath) (curText : String) : ModulePath → Option String :=
   fun mp =>
     if mp == curModPath then
@@ -213,8 +213,16 @@ private def buildEffectiveFiles (disk : WorkspaceDiskMap) (st : ServerState)
           | none =>
               (st.lastGood.find? (fun g => modNameToPath g.mod == mp)).map (·.text)
 
+/-- Effective `ModulePath → Option String` map used by `analyzeDocument` after recording
+    `(uri, version?, text, some rootModName)` in `st.openDocs`. -/
+def effectiveFilesFor (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
+    (version? : Option Nat) (text : String) (rootModName : ModName) : ModulePath → Option String :=
+  let stOpen :=
+    { st with openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some rootModName } }
+  buildEffectiveFiles disk stOpen (modNameToPath rootModName) text
+
 /-- Elaborate a topological list of dependency modules while retaining final `List GlobalInfo`. -/
-private def elabDepModulesWithGlobals (fuel : Nat) :
+def elabDepModulesWithGlobals (fuel : Nat) :
     List GlobalInfo → List V2Module → Except V2ElabErr (List SModule × List GlobalInfo)
   | globals, [] => .ok ([], globals)
   | globals, m :: ms => do
@@ -223,21 +231,21 @@ private def elabDepModulesWithGlobals (fuel : Nat) :
       .ok (sm :: rest, globalsEnd)
 
 /-- Check dependency modules (`deps`) end-to-end and return verified `(v1Deps, metaEnv, globals, checkState)`. -/
-private def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
+def checkDepsPrefix (fuel : Nat) (deps : List V2Module) :
     Except V2FrontErr (List SModule × V2MetaEnv × List GlobalInfo × CheckState) := do
   let (v1Deps, globalsDeps) ← (elabDepModulesWithGlobals fuel [] deps).mapError V2FrontErr.elabErr
-  let metaEnvDeps ← (checkV2ModsMatches fuel [] deps v1Deps).mapError (fun e => V2FrontErr.certErr (.valErr e))
+  let metaEnvDeps ← (checkV2ModsMatches (fuel + 512) [] deps v1Deps).mapError (fun e => V2FrontErr.certErr (.valErr e))
   let stDeps ← (checkModList fuel initCheckState v1Deps).mapError (fun e => V2FrontErr.certErr (.v1Err e))
   .ok (v1Deps, metaEnvDeps, globalsDeps, stDeps)
 
 /-- Longest leading prefix of cached `DeclCheckpoint`s matching `decls` by span-insensitive AST. -/
-private def matchDeclPrefix : List DeclCheckpoint → List V2Decl → List DeclCheckpoint
+def matchDeclPrefix : List DeclCheckpoint → List V2Decl → List DeclCheckpoint
   | ck :: cks, d :: ds =>
       if V2Decl.beqNoSpan ck.v2Decl d then ck :: matchDeclPrefix cks ds
       else []
   | _, _ => []
 
-private inductive IncrDeclOutcome where
+inductive IncrDeclOutcome where
   | allOk (newCks : List DeclCheckpoint) (globalsEnd : List GlobalInfo)
       (metaEnvEnd : V2MetaEnv) (stEnd : CheckState)
   | failed (okPrefixCks : List DeclCheckpoint) (globalsAtFail : List GlobalInfo)
@@ -245,7 +253,7 @@ private inductive IncrDeclOutcome where
 
 /-- Incrementally elaborate, skeleton-validate, and kernel-check `tailDecls` one declaration
     at a time, preserving every verified checkpoint preceding the first error or hole. -/
-private def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List V2ImportSpec) :
+def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → V2MetaEnv → CheckState → List V2Decl → List DeclCheckpoint → IncrDeclOutcome
   | globals, metaEnv, st, [], revCks =>
       .allOk revCks.reverse globals metaEnv st
@@ -255,7 +263,7 @@ private def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : Li
       | .error e =>
           .failed revCks.reverse globals st (d :: rest) (.elabErr e)
       | .ok (sd, gi) =>
-          match checkV2DeclMatches fuel metaEnv curMod impSpecs d sd with
+          match checkV2DeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
           | .error ve =>
               .failed revCks.reverse globals st (d :: rest) (.certErr (.valErr ve))
           | .ok () =>
@@ -392,6 +400,48 @@ private def collectWorkspaceDecls (st : ServerState) : List (ModName × List Dec
 
 /-! ## 3. Core Incremental Document Analysis -/
 
+/-- Look up or compute the verified dependency-module prefix state for `deps` (`depSources`). -/
+def resolveDepsPrefix (disk : WorkspaceDiskMap) (effFiles : ModulePath → Option String)
+    (stOpen : ServerState) (depSources : List (ModName × String)) (deps : List V2Module) :
+    Except V2FrontErr (ModPrefixEntry × ServerState × Nat) :=
+  match stOpen.modPrefixCache.find? (fun e => e.depSources == depSources && e.fuel == stOpen.fuel) with
+  | some hit =>
+      .ok (hit, stOpen, deps.length)
+  | none => do
+      let (v1Deps, metaEnvDeps, globalsDeps, stDeps) ← checkDepsPrefix stOpen.fuel deps
+      let depReport := reportOfCheckState v1Deps stDeps
+      let depDecls := deps.map fun dm =>
+        let dUri := lookupUriForMod disk stOpen dm.name
+        let dSrc := (effFiles (modNameToPath dm.name)).getD ""
+        (dm.name, buildDeclIndex dUri dSrc dm (some depReport))
+      let entry : ModPrefixEntry :=
+        { depSources := depSources, v2Deps := deps, fuel := stOpen.fuel, v1Deps := v1Deps,
+          metaEnv := metaEnvDeps, globals := globalsDeps,
+          checkState := stDeps, depDecls := depDecls }
+      let stCached := { stOpen with modPrefixCache := upsertModPrefix stOpen.modPrefixCache entry }
+      .ok (entry, stCached, 0)
+
+/-- Look up the longest matching declaration prefix in `stAfterDeps.declPrefixCache` for `rootMod`. -/
+def lookupDeclPrefix (stAfterDeps : ServerState) (depEntry : ModPrefixEntry)
+    (depSources : List (ModName × String)) (rootMod : V2Module) :
+    List DeclCheckpoint × List GlobalInfo × V2MetaEnv × CheckState :=
+  let rootImps := rootMod.imports.map Prod.snd
+  let rootImpSpecs := rootMod.effectiveImportSpecs
+  let prevCks : List DeclCheckpoint :=
+    match stAfterDeps.declPrefixCache.find? (fun e =>
+        modNameEq e.mod rootMod.name &&
+        e.depSources == depSources &&
+        e.fuel == stAfterDeps.fuel &&
+        decide (e.impMods = rootImps) &&
+        V2ImportSpecs.beqNoSpan e.impSpecs rootImpSpecs) with
+    | some hit => matchDeclPrefix hit.checkpoints rootMod.decls
+    | none => []
+  let (globalsStart, metaEnvStart, checkStateStart) :=
+    match prevCks.getLast? with
+    | some ck => (ck.globalsAfter, ck.metaEnvAfter, ck.checkStateAfter)
+    | none => (depEntry.globals, depEntry.metaEnv, depEntry.checkState)
+  (prevCks, globalsStart, metaEnvStart, checkStateStart)
+
 /-- Analyze one open document incrementally, updating `docSnapshots`, `lastGood`,
     `modPrefixCache`, `declPrefixCache`, and `lastStats`, and returning the
     `textDocument/publishDiagnostics` notification(s). -/
@@ -424,12 +474,11 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
           lastStats := { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 0, totalDecls := fallbackDecls.length } }
       (st1, [publishDiagnosticsNotif uri version? [diag]])
   | .ok parsedMod =>
-      let curModPath := modNameToPath parsedMod.name
       let impMods := parsedMod.imports.map Prod.snd
       let stOpen :=
         { st with
           openDocs := upsertOpenDoc st.openDocs { uri, version?, text, modName? := some parsedMod.name } }
-      let effFiles := buildEffectiveFiles disk stOpen curModPath text
+      let effFiles := effectiveFilesFor disk st uri version? text parsedMod.name
       match loadV2ModuleGraph (stOpen.fuel + 64) (filesToCharMap effFiles) parsedMod.name with
       | .error ferr =>
           let diag := lspDiagOfCli (placeForeignDiag parsedMod (diagnosticOfFrontErr ferr))
@@ -451,30 +500,10 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
             match v2Mods.reverse with
             | r :: revDeps => (revDeps.reverse, r)
             | [] => ([], parsedMod)
-          let depKeys : List (ModulePath × String) :=
-            (computeGraphKeys "v2" stOpen.fuel "in-process" effFiles deps).map fun k => (k.modPath, k.key)
+          let depSources : List (ModName × String) :=
+            deps.map fun dm => (dm.name, (effFiles (modNameToPath dm.name)).getD "")
           -- Step A: Module-prefix cache lookup for unchanged dependencies
-          let depsStep :
-              Except V2FrontErr (ModPrefixEntry × ServerState × Nat) :=
-            match stOpen.modPrefixCache.find? (fun e => e.depKeys == depKeys && e.fuel == stOpen.fuel) with
-            | some hit =>
-                .ok (hit, stOpen, deps.length)
-            | none => do
-                let (v1Deps, metaEnvDeps, globalsDeps, stDeps) ← checkDepsPrefix stOpen.fuel deps
-                let depReport := reportOfCheckState v1Deps stDeps
-                let depDecls := deps.map fun dm =>
-                  let dUri := lookupUriForMod disk stOpen dm.name
-                  let dSrc := (effFiles (modNameToPath dm.name)).getD ""
-                  (dm.name, buildDeclIndex dUri dSrc dm (some depReport))
-                let depSources := deps.map fun dm =>
-                  (dm.name, (effFiles (modNameToPath dm.name)).getD "")
-                let entry : ModPrefixEntry :=
-                  { depKeys := depKeys, fuel := stOpen.fuel, v1Deps := v1Deps,
-                    metaEnv := metaEnvDeps, globals := globalsDeps,
-                    checkState := stDeps, depDecls := depDecls, depSources := depSources }
-                let stCached := { stOpen with modPrefixCache := upsertModPrefix stOpen.modPrefixCache entry }
-                .ok (entry, stCached, 0)
-          match depsStep with
+          match resolveDepsPrefix disk effFiles stOpen depSources deps with
           | .error ferr =>
               let diag := lspDiagOfCli (placeForeignDiag rootMod (diagnosticOfV2FrontErr ferr))
               let parsedDecls := buildDeclIndex uri text rootMod none
@@ -509,20 +538,9 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                       lastStats := { reusedDepMods := reusedDepMods, reusedDecls := 0, checkedDecls := 0, totalDecls := rootMod.decls.length } }
                   (stDone, [publishDiagnosticsNotif uri version? [diag]])
               | .ok () =>
-              let prevCks : List DeclCheckpoint :=
-                match stAfterDeps.declPrefixCache.find? (fun e =>
-                    modNameEq e.mod rootMod.name &&
-                    e.depKeys == depKeys &&
-                    e.fuel == stAfterDeps.fuel &&
-                    decide (e.impMods = rootImps) &&
-                    V2ImportSpecs.beqNoSpan e.impSpecs rootImpSpecs) with
-                | some hit => matchDeclPrefix hit.checkpoints rootMod.decls
-                | none => []
+              let (prevCks, globalsStart, metaEnvStart, checkStateStart) :=
+                lookupDeclPrefix stAfterDeps depEntry depSources rootMod
               let reusedDecls := prevCks.length
-              let (globalsStart, metaEnvStart, checkStateStart) :=
-                match prevCks.getLast? with
-                | some ck => (ck.globalsAfter, ck.metaEnvAfter, ck.checkStateAfter)
-                | none => (depEntry.globals, depEntry.metaEnv, depEntry.checkState)
               let tailV2Decls := rootMod.decls.drop reusedDecls
               -- Step C: Incrementally elaborate, validate, and kernel-check `tailV2Decls`
               match checkDeclsIncremental stAfterDeps.fuel rootMod.name rootImpSpecs
@@ -534,7 +552,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
                   let fullRep := reportOfCheckState (depEntry.v1Deps ++ [curSMod]) stEnd
                   let declEntries := buildDeclIndex uri text rootMod (some fullRep) (withRefs := true)
                   let declCacheEntry : DeclPrefixEntry :=
-                    { mod := rootMod.name, depKeys := depKeys, impMods := rootImps,
+                    { mod := rootMod.name, depSources := depSources, impMods := rootImps,
                       impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel, checkpoints := allCks }
                   let goodEntry : GoodModSnapshot :=
                     { mod := rootMod.name, uri := uri, text := text, decls := declEntries }
@@ -558,7 +576,7 @@ def analyzeDocument (disk : WorkspaceDiskMap) (st : ServerState) (uri : String)
               | .failed okPrefixCks globalsAtFail stAtFail failedAndRest ferr =>
                   let validCks := prevCks ++ okPrefixCks
                   let declCacheEntry : DeclPrefixEntry :=
-                    { mod := rootMod.name, depKeys := depKeys, impMods := rootImps,
+                    { mod := rootMod.name, depSources := depSources, impMods := rootImps,
                       impSpecs := rootImpSpecs, fuel := stAfterDeps.fuel, checkpoints := validCks }
                   let partialSMod : SModule :=
                     { name := rootMod.name, imports := rootMod.imports, decls := validCks.map (·.sDecl) }
@@ -646,11 +664,11 @@ private def initializeResult : JsonVal :=
     ])
   ]
 
-private def extractTextDocUri (params : JsonVal) : Option String := do
+def extractTextDocUri (params : JsonVal) : Option String := do
   let td ← params.getField? "textDocument"
   td.getStr? "uri"
 
-private def extractPosition (params : JsonVal) : Option LspPos := do
+def extractPosition (params : JsonVal) : Option LspPos := do
   let p ← params.getField? "position"
   LspPos.fromJson? p
 

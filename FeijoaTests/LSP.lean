@@ -1065,4 +1065,47 @@ private def clientChangedTactic : String :=
     st6.lastStats == { reusedDepMods := 1, reusedDecls := 3, checkedDecls := 1, totalDecls := 4 }
   shiftImpOk && filterInvalidatedOk && tacInvalidatedOk
 
+/-! ## 14. Exact `depSources` Cache Keying, `fuel + 512` Validator Parity & `recordPreCheckDiagnostic` (Issue #138) -/
+
+#guard
+  -- 1. Validator `fuel + 512` parity: at tiny kernel `fuel := 8`, a nested expression of depth > 8
+  --    checks in batch `checkV2CharModules` (which validates at `fuel + 512`) AND now also checks
+  --    identically in `feijoa lsp`'s `checkDepsPrefix` and `checkDeclsIncremental`!
+  let deepDepSrc :=
+    "module DeepDep\n" ++
+    "def ten : Nat := succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero)))))))))\n"
+  let deepClientSrc :=
+    "module DeepClient\nimport DeepDep\n" ++
+    "def eleven : Nat := succ (succ (succ (succ (succ (succ (succ (succ (succ (succ (succ zero))))))))))\n" ++
+    "def twelve : Nat := succ eleven\n"
+  let st0 := mkInit (initServerState 8)
+  let (st1, outDep) := handleMessage emptyDiskMap st0 (mkDidOpen "file:///ws/DeepDep.fj" 1 deepDepSrc)
+  let (st2, outCli) := handleMessage emptyDiskMap st1 (mkDidOpen "file:///ws/DeepClient.fj" 1 deepClientSrc)
+  let fuelParityOk :=
+    diagCount outDep == some 0 &&
+    diagCount outCli == some 0 &&
+    (findSnapshot st2 "file:///ws/DeepClient.fj").map (·.checkedOk) == some true
+  -- 2. Exact `depSources` invalidation: editing `DeepDep` invalidates `modPrefixCache` and `declPrefixCache`
+  --    while an unedited re-check hits both caches (`reusedDepMods == 1`, `reusedDecls == 2`).
+  let (st3, _) := handleMessage emptyDiskMap st2 (mkDidChange "file:///ws/DeepClient.fj" 2 (deepClientSrc ++ "\n"))
+  let hitBothOk :=
+    st3.lastStats == { reusedDepMods := 1, reusedDecls := 2, checkedDecls := 0, totalDecls := 2 }
+  let deepDepSrc2 := deepDepSrc ++ "def extra : Nat := zero\n"
+  let (st4, _) := handleMessage emptyDiskMap st3 (mkDidChange "file:///ws/DeepDep.fj" 2 deepDepSrc2)
+  let (st5, outAfterDepEdit) := handleMessage emptyDiskMap st4 (mkDidChange "file:///ws/DeepClient.fj" 3 deepClientSrc)
+  let depEditInvalidatesOk :=
+    diagCount outAfterDepEdit == some 0 &&
+    st5.lastStats == { reusedDepMods := 0, reusedDecls := 0, checkedDecls := 2, totalDecls := 2 }
+  -- 3. `recordPreCheckDiagnostic` sets `checkedOk = false` on the active snapshot while preserving `lastGood`!
+  let fakeDiag : Diagnostic := {
+    severity := .error, stage := .imports, code := "MISSING_MODULE", message := "missing Mod",
+    span := some ⟨2, 1⟩
+  }
+  let (st6, _) := recordPreCheckDiagnostic st5 "file:///ws/DeepClient.fj" (some 4)
+    "module DeepClient\nimport Missing\n" fakeDiag emptyDiskMap
+  let preCheckOk :=
+    (findSnapshot st6 "file:///ws/DeepClient.fj").map (·.checkedOk) == some false &&
+    st6.lastGood.any (fun p => p.1 == ["DeepClient".toList])
+  fuelParityOk && hitBothOk && depEditInvalidatesOk && preCheckOk
+
 end Feijoa.LSP.Tests
