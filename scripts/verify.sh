@@ -86,6 +86,11 @@ REQUIRED_THEOREMS = {
     "Feijoa.Syntax.Tm.tsubst_id",
     "Feijoa.Syntax.Tm.tsubst_dsubst_comm",
     "Feijoa.Syntax.Tm.tsubst_comp",
+    # Cost (issue #124): step counts proved on the shift's own source, run in the counting monad
+    "Feijoa.Syntax.Ty.shiftDTM_cost",
+    "Feijoa.Syntax.Tm.shiftDTM_cost",
+    "Feijoa.Syntax.Ty.shiftDTM_val",
+    "Feijoa.Syntax.Tm.shiftDTM_val",
     # Cost (issue #100): proved about the production FastSubst shift and substitution, and zonk
     "Feijoa.Syntax.Ty.shiftDT_size_eq",
     "Feijoa.Syntax.Tm.shiftDT_size_eq",

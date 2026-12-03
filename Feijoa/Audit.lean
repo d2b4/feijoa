@@ -1,6 +1,7 @@
 import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.ElabLet
+import Feijoa.Cost.Steps
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -75,6 +76,34 @@ example :
       (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
       (t.shiftDT dcut ddelta hd tcut tdelta hn).size = t.size :=
   @Feijoa.Syntax.Tm.shiftDT_size_eq
+
+-- Issue #124: the shift's own source, run in `Cost`, spends exactly one step per node, and computes
+-- what production computes in `Id`.
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
+      (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
+      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = A.size :=
+  @Feijoa.Syntax.Ty.shiftDTM_cost
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
+      (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
+      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).cost = t.size :=
+  @Feijoa.Syntax.Tm.shiftDTM_cost
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
+      (hn : n + tdelta ≤ n') (A : Feijoa.Syntax.Ty d n),
+      (A.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).val =
+        A.shiftDT dcut ddelta hd tcut tdelta hn :=
+  @Feijoa.Syntax.Ty.shiftDTM_val
+
+example :
+    ∀ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d') (tcut tdelta : Nat)
+      (hn : n + tdelta ≤ n') (t : Feijoa.Syntax.Tm d n),
+      (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).val =
+        t.shiftDT dcut ddelta hd tcut tdelta hn :=
+  @Feijoa.Syntax.Tm.shiftDTM_val
 
 -- Issue #100: `FastSubst` term substitution yields at most `sizeBound` times the node count.
 example :
@@ -180,6 +209,10 @@ example :
 #print axioms Feijoa.Syntax.Tm.tsubst_comp
 #print axioms Feijoa.Syntax.Ty.shiftDT_size_eq
 #print axioms Feijoa.Syntax.Tm.shiftDT_size_eq
+#print axioms Feijoa.Syntax.Ty.shiftDTM_cost
+#print axioms Feijoa.Syntax.Tm.shiftDTM_cost
+#print axioms Feijoa.Syntax.Ty.shiftDTM_val
+#print axioms Feijoa.Syntax.Tm.shiftDTM_val
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
 #print axioms Feijoa.Frontend.V2.zonk_ok_zonked

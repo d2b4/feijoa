@@ -141,6 +141,15 @@ specification in `Feijoa/Syntax/Subst.lean`:
    ```
    - Increments `dcut` under dimension binders and `tcut` under term binders with plain `Nat`
      addition—zero closures, zero `Fin.cases`, zero dependent casts on `Ty`/`Tm`.
+   - **One source, counted in proofs (issue #124, [ADR-22](../decisions.md#adr-22-cost-proofs-on-a-single-monadic-source)):**
+     the traversal is written once as `Ty.shiftDTM`/`Tm.shiftDTM`, over any monad with a
+     `MonadTick.tick` (`Feijoa/Syntax/Tick.lean`), with one tick per `Ty` or `Tm` node.
+     `shiftDT` runs it in `Id`, where `tick` is `pure ()`; `@[specialize]` compiles that instance
+     to closure-free code, which the strict cost audit checks. `Feijoa/Cost/Steps.lean` runs the
+     same source in the counting monad `Cost` and proves the count is exactly the input's `size`
+     (`shiftDTM_cost`) and the result is production's (`shiftDTM_val`). The per-case equations of
+     the plain definition hold by `rfl` (`Ty.shiftDT_sum`, …), and the proofs below unfold through
+     them.
    - At `.var x`: if `x.val < tcut` returns `.var ⟨x.val, _⟩`, else `.var ⟨x.val + tdelta, _⟩`.
    - **Equivalence (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`):**
      ```lean
