@@ -4,6 +4,7 @@ import Feijoa.LSP.Server
 import Feijoa.LSP.IO
 import Feijoa.LSP.BeqSound
 import Feijoa.LSP.Sound
+import Feijoa.LSP.Complete
 
 /-!
 # Feijoa Total LSP 3.17 Server Barrel (`Feijoa.LSP`)
@@ -14,4 +15,5 @@ Re-exports Feijoa's Phase 7b (`V3`) Language Server Protocol layer:
 - `Feijoa.LSP.Server`: pure stateful LSP server engine with verified module-prefix & declaration-prefix reuse and `lastGood` preservation
 - `Feijoa.LSP.IO`: thin total stdio transport & bounded workspace `.fj` scanner (`runLspServer`)
 - `Feijoa.LSP.BeqSound` & `Feijoa.LSP.Sound`: end-to-end soundness of `V2Decl.beqNoSpan`, `checkDepsPrefix`, `checkDeclsIncremental`, `analyzeDocument`, and `handleMessage` (Issue #138)
+- `Feijoa.LSP.Complete`: cold completeness of the checked verdict: batch acceptance gives every step of the server's cold path, and `analyzeDocument` marks the document checked (Issue #205)
 -/

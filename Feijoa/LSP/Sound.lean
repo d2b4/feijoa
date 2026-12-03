@@ -766,7 +766,7 @@ theorem checkDeclsIncremental_allOk_sound
 def DepSourcesParsed (depSources : List (ModName × String)) (v2Deps : List V2Module) : Prop :=
   ListRel2 (fun ns dm => dm.name = ns.1 ∧ ParsesV2CharSource ns.2.toList dm) depSources v2Deps
 
-private theorem depSourcesParsed_det {depSources : List (ModName × String)}
+theorem depSourcesParsed_det {depSources : List (ModName × String)}
     {deps1 deps2 : List V2Module}
     (h1 : DepSourcesParsed depSources deps1)
     (h2 : DepSourcesParsed depSources deps2) :
@@ -881,7 +881,7 @@ private theorem upsertSnapshot_true_inv {snaps : List DocSnapshot} {s : DocSnaps
   | inl hEq => subst hEq; exact hSound
   | inr hFilt => exact hs x (List.mem_filter.mp hFilt).1 hOk
 
-private theorem parseV2Chars_impMods {cs : List Char} {m : V2Module}
+theorem parseV2Chars_impMods {cs : List Char} {m : V2Module}
     (h : ParsesV2CharSource cs m) :
     m.effectiveImportSpecs.map (·.mod) = m.imports.map Prod.snd := by
   unfold ParsesV2CharSource parseV2Chars at h
@@ -925,7 +925,7 @@ private theorem loadV2Mod_nonempty {fuel : Nat} {files : ModName → Option (Lis
               injection h2 with hEq
               exact ⟨m, acc', hEq.symm, modNameEq_true_iff.mp hNm⟩
 
-private theorem loadV2ModuleGraph_split {fuel : Nat} {files : ModName → Option (List Char)}
+theorem loadV2ModuleGraph_split {fuel : Nat} {files : ModName → Option (List Char)}
     {root : ModName} {v2Mods : List V2Module}
     (h : loadV2ModuleGraph fuel files root = .ok v2Mods) :
     ∃ deps rootMod,
@@ -940,7 +940,7 @@ private theorem loadV2ModuleGraph_split {fuel : Nat} {files : ModName → Option
   · rw [List.reverse_reverse, hRevEq, List.reverse_reverse]
   · rw [hRevEq, List.reverse_cons]
 
-private theorem depSourcesParsed_of_all_parse {effFiles : ModulePath → Option String} :
+theorem depSourcesParsed_of_all_parse {effFiles : ModulePath → Option String} :
     ∀ (deps : List V2Module),
       (∀ m ∈ deps, ∃ cs, filesToCharMap effFiles m.name = some cs ∧ ParsesV2CharSource cs m) →
       DepSourcesParsed (deps.map fun dm => (dm.name, (effFiles (modNameToPath dm.name)).getD "")) deps
