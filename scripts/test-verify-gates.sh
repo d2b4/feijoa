@@ -805,6 +805,12 @@ expect_usage_error "error[COST_ONLY_NOTHING_TO_CHECK]:" \
 expect_usage_error "error[UNKNOWN_ARGUMENT]: " \
     "a mistyped --ratchet-allow" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
     --ratchet-alow "$F.finCasesHit=Fin.cases"
+# Lean's toNat? reads `1_0` as 10; the digit check must keep rejecting it (#203 review).
+expect_usage_error "error[BAD_STRICT_IR_ALLOW]: " \
+    "--strict-ir-allow with a count that is not plain digits" "${fix_args[@]}" \
+    --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=1_0"
+expect_usage_error "error[UNKNOWN_ARGUMENT]: " \
+    "a flag without its value" "${fix_args[@]}" --strict-root "$F.cleanRoot" --module
 ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
