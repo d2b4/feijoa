@@ -8,7 +8,8 @@ Thin, total (zero `partial`) IO shell for `feijoa lsp` (Phase 7b `M7.4`):
 - Bounded directory scanner discovering `.fj` workspace files for unopened cross-module
   imports and go-to-definition (each `--root DIR`, LSP `initialize.params.rootUri`, and open
   document parent directories). Two roots that offer different files for one module stop the
-  server at startup (`AMBIGUOUS_MODULE`, exit `1`), matching the batch loader's refusal. A
+  server at startup (`AMBIGUOUS_MODULE`, exit `1`), for every module the roots offer; the batch
+  loader refuses only a module the checked file imports. A
   directory scanned later (the `rootUri`, an opened document's directory) only adds modules the
   roots do not offer, as the batch loader looks beside the checked file only when no root offers
   the import.
@@ -1190,7 +1191,8 @@ def runLspServer (cfg : LspConfig) : IO UInt32 := do
     declaredMods := declaredMods ++ found.map (·.1)
   -- Startup cross-root ambiguity check using the exact shared `resolveImportIO` (wrapping
   -- verified `Feijoa.CLI.resolveImport`): two roots offering distinct real paths for any
-  -- declared module refuse startup with `AMBIGUOUS_MODULE` (exit `1`), matching batch.
+  -- declared module refuse startup with `AMBIGUOUS_MODULE` (exit `1`); batch refuses only an
+  -- imported one.
   for mp in declaredMods.eraseDups do
     match ← resolveImportIO rootsScanned none [] mp with
     | .ambiguous _ (p1, _) (p2, _) =>

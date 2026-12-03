@@ -5,13 +5,15 @@ import Feijoa.LSP.Sound
 
 `Feijoa.LSP.Sound` proves that a snapshot the server marks `checkedOk` passes the batch checker.
 This file proves the converse for a cold document, one whose module has no stored declaration
-checkpoints:
+checkpoints. The server stores a declaration-prefix entry for a module on every run that reaches
+declaration checking, so this covers the first check of a module in a server process and a module
+whose earlier runs all failed at its first declaration:
 
 1. **Batch acceptance gives the server's steps (`[propext, Quot.sound]`):**
    - `checkDeclsIncremental_complete`: when `elabV2Decls`, `checkV2DeclsMatches` and
      `checkModDecls` accept a declaration list, `checkDeclsIncremental` returns `.allOk`.
    - `checkV2CharModules_coldPath`: when `checkV2CharModules` (what `feijoa check` runs on `V2`
-     sources) accepts a root module, every step of the server's cold path succeeds.
+     sources by default) accepts a root module, every step of the server's cold path succeeds.
 2. **Cold completeness of `analyzeDocument`:** `analyzeDocument_checkedOk_complete_cold`. It mentions
    the `String` server state, so it depends on `Classical.choice` and is not pinned; adding it to
    the boundary allowlist is an owner decision (ADR-05).
@@ -142,7 +144,8 @@ theorem checkModList_split {fuel : Nat} {m : SModule} :
     `checkV2CharModules` accepts `root`, the module graph loads as `deps ++ [rootMod]`,
     `checkDepsPrefix` accepts the dependencies, the root's import names resolve, and
     `checkDeclsIncremental` accepts every root declaration from the dependency state.
-    `CLI.checkV2Files`, which `feijoa check` runs on `V2` sources, is `checkV2CharModules`. -/
+    `CLI.checkV2Files`, which `feijoa check` runs on `V2` sources by default (without
+    `--cache-dir`, `--trust-cache` or `--v1-strict`), is `checkV2CharModules`. -/
 theorem checkV2CharModules_coldPath {files : ModName → Option (List Char)} {root : ModName}
     {fuel : Nat} {r : CheckV2Report}
     (h : checkV2CharModules files root fuel = .ok r) :
@@ -227,33 +230,37 @@ theorem resolveDepsPrefix_complete {disk : WorkspaceDiskMap} {effFiles : ModuleP
       simp only [hChk, bind, Except.bind]
       exact ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- With no declaration-prefix entry for the module, checking starts from the dependency state. -/
+/-- When no declaration-prefix entry for the module holds a checkpoint, checking starts from the
+    dependency state. -/
 theorem lookupDeclPrefix_cold {st : ServerState} {depEntry : ModPrefixEntry}
     {depSources : List (ModName × String)} {rootMod : V2Module}
-    (hCold : ∀ e ∈ st.declPrefixCache, modNameEq e.mod rootMod.name = false) :
+    (hCold : ∀ e ∈ st.declPrefixCache, modNameEq e.mod rootMod.name = true → e.checkpoints = []) :
     lookupDeclPrefix st depEntry depSources rootMod =
       ([], depEntry.globals, depEntry.metaEnv, depEntry.checkState) := by
   unfold lookupDeclPrefix
-  have hNone : st.declPrefixCache.find? (fun e =>
-      modNameEq e.mod rootMod.name &&
-      e.depSources == depSources &&
-      e.fuel == st.fuel &&
-      decide (e.impMods = rootMod.imports.map Prod.snd) &&
-      V2ImportSpecs.beqNoSpan e.impSpecs rootMod.effectiveImportSpecs) = none := by
-    rw [List.find?_eq_none]
-    intro e he
-    simp [hCold e he]
-  simp only [hNone, List.getLast?]
+  dsimp only
+  cases hFind : st.declPrefixCache.find? (fun e =>
+      modNameEq e.mod rootMod.name && e.depSources == depSources && e.fuel == st.fuel &&
+        decide (e.impMods = rootMod.imports.map Prod.snd) &&
+      V2ImportSpecs.beqNoSpan e.impSpecs rootMod.effectiveImportSpecs) with
+  | some hit =>
+      have hMem := List.mem_of_find?_eq_some hFind
+      have hPred := List.find?_some hFind
+      simp only [Bool.and_eq_true] at hPred
+      have hE := hCold hit hMem hPred.1.1.1.1
+      simp only [hE]
+      cases rootMod.decls <;> simp [matchDeclPrefix, List.getLast?]
+  | none => simp [List.getLast?]
 
 /-- **Cold completeness of `analyzeDocument` (issue #205):** if the batch checker accepts `root`
     over the files the server would use (`effectiveFilesFor`, with the same fuel), and no
-    declaration-prefix entry exists for `root`, then `analyzeDocument` marks `uri` checked.
-    `ServerStateInv` makes a module-prefix cache hit agree with the batch result. The cache is
-    keyed by module name, not by URI, so "cold" is stated for the module. -/
+    declaration-prefix entry for `root` holds a checkpoint, then `analyzeDocument` marks `uri`
+    checked. `ServerStateInv` makes a module-prefix cache hit agree with the batch result. The
+    cache is keyed by module name, not by URI, so "cold" is stated for the module. -/
 theorem analyzeDocument_checkedOk_complete_cold {disk : WorkspaceDiskMap} {st : ServerState}
     {uri : String} {version? : Option Nat} {text : String} {root : ModName} {r : CheckV2Report}
     (hInv : ServerStateInv st)
-    (hCold : ∀ e ∈ st.declPrefixCache, modNameEq e.mod root = false)
+    (hCold : ∀ e ∈ st.declPrefixCache, modNameEq e.mod root = true → e.checkpoints = [])
     (hBatch : checkV2CharModules (filesToCharMap (effectiveFilesFor disk st uri version? text root))
       root st.fuel = .ok r) :
     (findSnapshot (analyzeDocument disk st uri version? text).1 uri).map (·.checkedOk) = some true := by
