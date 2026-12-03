@@ -1060,20 +1060,21 @@ private inductive HeaderReadResult where
   | malformed (msg : String)
 
 /-- Read LSP headers terminated by `\r\n\r\n` or `\n\n`, one byte at a time, through the pure
-    scanner of `Feijoa/LSP/Protocol.lean` (issue #207). Each turn does what `scanHeader` does per
-    byte: check `HeaderScan.overLimit`, then `HeaderScan.feed` the byte. -/
+    scanner of `Feijoa/LSP/Protocol.lean` (issue #207). Each turn does what
+    `scanHeader headerLineValid` does per byte: check `HeaderScan.overLimit`, then
+    `HeaderScan.feed headerLineValid` the byte. -/
 private def readHeaderLines (stdin : IO.FS.Stream) : IO HeaderReadResult := do
   let mut s := HeaderScan.init
   repeat do
     if s.overLimit then
-      return .malformed headerLimitMsg
+      return .malformed HeaderError.tooLong.message
     let b ← stdin.read 1
     -- An empty read is end of input; no panicking accessor is needed (issue #202).
     let some byte := b[0]? | return .eof
-    match s.feed byte with
+    match s.feed headerLineValid byte with
     | .more s' => s := s'
     | .done lines => return .ok lines
-    | .malformed msg => return .malformed msg
+    | .malformed e => return .malformed e.message
   return .eof
 
 private inductive FrameReadResult where
@@ -1092,7 +1093,7 @@ private def readLspFrame (stdin : IO.FS.Stream) : IO FrameReadResult := do
   | .malformed msg => return .desynced msg
   | .ok headers =>
       match parseContentLength headers with
-      | .error msg => return .desynced msg
+      | .error e => return .desynced e.message
       | .ok len =>
           match ← readExactBytes stdin len with
           | none => return .eof

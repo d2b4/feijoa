@@ -202,10 +202,13 @@ def contentLengthPrefix : List UInt8 :=
 def frameHeaderBytes (n : Nat) : List UInt8 :=
   contentLengthPrefix ++ natDecimalBytes n ++ [13, 10, 13, 10]
 
+/-- The LSP frame of a body: `Content-Length: N\r\n\r\n` followed by the body. -/
+def lspFrameOf (body : ByteArray) : ByteArray :=
+  (frameHeaderBytes body.size).toByteArray ++ body
+
 /-- Encode a `JsonVal` into an LSP `Content-Length: N\r\n\r\n<body>` byte frame. -/
 def encodeLspFrame (msg : JsonVal) : ByteArray :=
-  let body := msg.render.toUTF8
-  (frameHeaderBytes body.size).toByteArray ++ body
+  lspFrameOf msg.render.toUTF8
 
 /-- The most header bytes the reader accepts before the blank line that ends the headers. -/
 def maxHeaderBytes : Nat := 16384
@@ -222,15 +225,30 @@ def HeaderScan.init : HeaderScan := ⟨[], [], 0⟩
 /-- `true` once the scanner has consumed `maxHeaderBytes` bytes; the reader then stops. -/
 def HeaderScan.overLimit (s : HeaderScan) : Bool := maxHeaderBytes ≤ s.total
 
-/-- A header line is valid UTF-8. ASCII lines are checked without decoding. -/
+/-- Why a header section is rejected. -/
+inductive HeaderError where
+  | tooLong
+  | badUtf8
+  deriving DecidableEq, Repr
+
+def HeaderError.message : HeaderError → String
+  | .tooLong => "LSP header section exceeded 16 KiB limit"
+  | .badUtf8 => "invalid UTF-8 in LSP header line"
+
+/-- The production line check: valid UTF-8, with ASCII lines checked without decoding. The
+    scanner takes the check as a parameter, so its theorems hold for any check that accepts ASCII
+    lines (`headerLineValid_ascii`) and stay free of `String`'s axioms. -/
 def headerLineValid (line : List UInt8) : Bool :=
-  line.all (· < 128) || (String.fromUTF8? line.toByteArray).isSome
+  line.all (fun b => decide (b < 128)) || (String.fromUTF8? line.toByteArray).isSome
+
+theorem headerLineValid_ascii (l : List UInt8) (h : ∀ b ∈ l, b < 128) : headerLineValid l = true := by
+  simp [headerLineValid, List.all_eq_true.mpr (fun b hb => decide_eq_true (h b hb))]
 
 /-- What one byte does to the scanner. -/
 inductive HeaderStep where
   | more (s : HeaderScan)
   | done (lines : List (List UInt8))
-  | malformed (msg : String)
+  | malformed (e : HeaderError)
 
 /-- The current line in order, without one trailing `\r`. -/
 def HeaderScan.line (s : HeaderScan) : List UInt8 :=
@@ -238,39 +256,37 @@ def HeaderScan.line (s : HeaderScan) : List UInt8 :=
 
 /-- Consume one header byte: a newline ends the current line, dropping one trailing `\r`; an
     empty line ends the headers, unless no header came before it (stray blank lines are
-    skipped). -/
-def HeaderScan.feed (s : HeaderScan) (b : UInt8) : HeaderStep :=
-  if b == 10 then
+    skipped); `valid` checks each complete line. -/
+def HeaderScan.feed (valid : List UInt8 → Bool) (s : HeaderScan) (b : UInt8) : HeaderStep :=
+  if b = 10 then
     if s.line.isEmpty then
       if s.lines.isEmpty then .more ⟨[], [], s.total + 1⟩ else .done s.lines.reverse
-    else if headerLineValid s.line then .more ⟨s.line :: s.lines, [], s.total + 1⟩
-    else .malformed "invalid UTF-8 in LSP header line"
+    else if valid s.line then .more ⟨s.line :: s.lines, [], s.total + 1⟩
+    else .malformed .badUtf8
   else .more ⟨s.lines, b :: s.cur, s.total + 1⟩
-
-def headerLimitMsg : String := "LSP header section exceeded 16 KiB limit"
 
 /-- How a header scan over the available bytes ends. -/
 inductive HeaderScanResult where
   /-- The bytes ran out before the headers ended (end of input, for the reader). -/
   | needMore (s : HeaderScan)
   | done (lines : List (List UInt8))
-  | malformed (msg : String)
+  | malformed (e : HeaderError)
 
 /-- Scan header bytes exactly as `readHeaderLines` reads them: check the limit, then consume one
     byte. -/
-def scanHeader (s : HeaderScan) : List UInt8 → HeaderScanResult
-  | [] => if s.overLimit then .malformed headerLimitMsg else .needMore s
+def scanHeader (valid : List UInt8 → Bool) (s : HeaderScan) : List UInt8 → HeaderScanResult
+  | [] => if s.overLimit then .malformed .tooLong else .needMore s
   | b :: bs =>
-      if s.overLimit then .malformed headerLimitMsg
+      if s.overLimit then .malformed .tooLong
       else
-        match s.feed b with
-        | .more s' => scanHeader s' bs
+        match s.feed valid b with
+        | .more s' => scanHeader valid s' bs
         | .done ls => .done ls
-        | .malformed m => .malformed m
+        | .malformed e => .malformed e
 
-/-- An ASCII whitespace byte, as `String.trimAscii` trims. -/
+/-- An ASCII whitespace byte, exactly as `String.trimAscii` trims (`Char.isWhitespace`). -/
 def isAsciiSpaceByte (b : UInt8) : Bool :=
-  b == 32 || b == 9 || b == 10 || b == 11 || b == 12 || b == 13
+  decide (b = 32) || decide (b = 9) || decide (b = 10) || decide (b = 13)
 
 def trimAsciiBytes (bs : List UInt8) : List UInt8 :=
   ((bs.dropWhile isAsciiSpaceByte).reverse.dropWhile isAsciiSpaceByte).reverse
@@ -283,23 +299,33 @@ def contentLengthName : List UInt8 :=
 
 /-- A header line's name: the bytes before its first `:`, trimmed and lowercased. -/
 def headerName (line : List UInt8) : List UInt8 :=
-  (trimAsciiBytes (line.takeWhile (· != 58))).map asciiLowerByte
+  (trimAsciiBytes (line.takeWhile fun b => !decide (b = 58))).map asciiLowerByte
 
 /-- A header line's value: the bytes after its first `:`, trimmed. -/
 def headerValue (line : List UInt8) : List UInt8 :=
-  trimAsciiBytes ((line.dropWhile (· != 58)).drop 1)
+  trimAsciiBytes ((line.dropWhile fun b => !decide (b = 58)).drop 1)
 
-private def asciiString (bs : List UInt8) : String := String.ofList (bs.map fun b => Char.ofNat b.toNat)
+/-- Why no length could be read. -/
+inductive LengthError where
+  | missing
+  | badValue (value : List UInt8)
+
+/-- The message the server reports; a value from a valid UTF-8 line is shown as text. -/
+def LengthError.message : LengthError → String
+  | .missing => "missing Content-Length header"
+  | .badValue v =>
+      let text := (String.fromUTF8? v.toByteArray).getD (String.ofList (v.map fun b => Char.ofNat b.toNat))
+      s!"invalid Content-Length value '{text}'"
 
 /-- Parse `Content-Length` from header lines: the first line whose name is `content-length`,
     ignoring case, must carry a decimal value. -/
-def parseContentLength : List (List UInt8) → Except String Nat
-  | [] => .error "missing Content-Length header"
+def parseContentLength : List (List UInt8) → Except LengthError Nat
+  | [] => .error .missing
   | line :: rest =>
-      if headerName line == contentLengthName then
+      if headerName line = contentLengthName then
         match decimalValue (headerValue line) with
         | some n => .ok n
-        | none => .error s!"invalid Content-Length value '{asciiString (headerValue line)}'"
+        | none => .error (.badValue (headerValue line))
       else parseContentLength rest
 
 /-! ### Specification of the frame header (issue #207) -/
@@ -374,14 +400,15 @@ theorem decimalValue_natDecimalBytes (n : Nat) : decimalValue (natDecimalBytes n
       rw [← hbs]; exact h
 
 /-- Bytes without a newline only extend the current line, while the limit is not reached. -/
-theorem scanHeader_noNewline (bs rest : List UInt8) :
+theorem scanHeader_noNewline (valid : List UInt8 → Bool) (bs rest : List UInt8) :
     ∀ (s : HeaderScan), (∀ b ∈ bs, b ≠ 10) → s.total + bs.length < maxHeaderBytes →
-      scanHeader s (bs ++ rest) = scanHeader ⟨s.lines, bs.reverse ++ s.cur, s.total + bs.length⟩ rest := by
+      scanHeader valid s (bs ++ rest) =
+        scanHeader valid ⟨s.lines, bs.reverse ++ s.cur, s.total + bs.length⟩ rest := by
   induction bs with
   | nil => intro s _ _; rfl
   | cons b bs ih =>
       intro s h10 hlim
-      have hb : (b == 10) = false := by simpa using h10 b (List.mem_cons_self ..)
+      have hb : ¬ b = 10 := h10 b (List.mem_cons_self ..)
       have hov : s.overLimit = false := by
         simp only [HeaderScan.overLimit, decide_eq_false_iff_not, Nat.not_le]
         simp only [List.length_cons] at hlim; omega
@@ -399,9 +426,8 @@ private theorem digit_not_space {b : UInt8} (h1 : 48 ≤ b) : isAsciiSpaceByte b
   rw [UInt8.le_iff_toNat_le] at h1
   have ne : ∀ k : UInt8, k.toNat < 48 → b ≠ k := by
     intro k hk hbk; subst hbk; simp at h1; omega
-  simp only [isAsciiSpaceByte, Bool.or_eq_false_iff, beq_eq_false_iff_ne]
-  exact ⟨⟨⟨⟨⟨ne 32 (by decide), ne 9 (by decide)⟩, ne 10 (by decide)⟩, ne 11 (by decide)⟩,
-    ne 12 (by decide)⟩, ne 13 (by decide)⟩
+  simp only [isAsciiSpaceByte, Bool.or_eq_false_iff, decide_eq_false_iff_not]
+  exact ⟨⟨⟨ne 32 (by decide), ne 9 (by decide)⟩, ne 10 (by decide)⟩, ne 13 (by decide)⟩
 
 private theorem dropWhile_space_digits {l : List UInt8} (h : ∀ b ∈ l, 48 ≤ b) :
     l.dropWhile isAsciiSpaceByte = l := by
@@ -411,7 +437,7 @@ private theorem dropWhile_space_digits {l : List UInt8} (h : ∀ b ∈ l, 48 ≤
 
 private theorem headerName_frame (D : List UInt8) :
     headerName (contentLengthPrefix ++ D) = contentLengthName := by
-  have : (contentLengthPrefix ++ D).takeWhile (· != 58) =
+  have : (contentLengthPrefix ++ D).takeWhile (fun b => !decide (b = 58)) =
       [67, 111, 110, 116, 101, 110, 116, 45, 76, 101, 110, 103, 116, 104] := by
     simp [contentLengthPrefix]
   simp only [headerName, this]
@@ -419,7 +445,7 @@ private theorem headerName_frame (D : List UInt8) :
 
 private theorem headerValue_frame (D : List UInt8) (hdig : ∀ b ∈ D, 48 ≤ b ∧ b ≤ 57) :
     headerValue (contentLengthPrefix ++ D) = D := by
-  have hdrop : (contentLengthPrefix ++ D).dropWhile (· != 58) = 58 :: 32 :: D := by
+  have hdrop : (contentLengthPrefix ++ D).dropWhile (fun b => !decide (b = 58)) = 58 :: 32 :: D := by
     simp [contentLengthPrefix]
   have h48 : ∀ b ∈ D, 48 ≤ b := fun b hb => (hdig b hb).1
   have h48r : ∀ b ∈ D.reverse, 48 ≤ b := fun b hb => h48 b (List.mem_reverse.mp hb)
@@ -427,26 +453,30 @@ private theorem headerValue_frame (D : List UInt8) (hdig : ∀ b ∈ D, 48 ≤ b
   rw [show (32 :: D).dropWhile isAsciiSpaceByte = D.dropWhile isAsciiSpaceByte from rfl,
     dropWhile_space_digits h48, dropWhile_space_digits h48r, List.reverse_reverse]
 
-/-- The scanner reads the header of the server's own frame back to the body's length, for any
-    body whose length has at most `maxHeaderBytes - 20` digits. -/
-theorem scanHeader_encodeLspFrame (msg : JsonVal)
-    (hfit : (natDecimalBytes msg.render.toUTF8.size).length + 20 ≤ maxHeaderBytes) :
-    ∃ ls, scanHeader HeaderScan.init (encodeLspFrame msg).data.toList = .done ls ∧
-      parseContentLength ls = .ok msg.render.toUTF8.size := by
-  generalize hN : msg.render.toUTF8.size = N at hfit
+/-- The scanner reads the header of the server's frame back to the body's length, for any body
+    whose length has at most `maxHeaderBytes - 20` digits and any line check that accepts ASCII
+    lines, such as the production `headerLineValid` (`headerLineValid_ascii`). -/
+theorem scanHeader_lspFrameOf (valid : List UInt8 → Bool)
+    (hascii : ∀ l : List UInt8, (∀ b ∈ l, b < 128) → valid l = true) (body : ByteArray)
+    (hfit : (natDecimalBytes body.size).length + 20 ≤ maxHeaderBytes) :
+    ∃ ls, scanHeader valid HeaderScan.init (lspFrameOf body).data.toList = .done ls ∧
+      parseContentLength ls = .ok body.size := by
+  generalize hN : body.size = N at hfit
   generalize hD : natDecimalBytes N = D at hfit
   have hdig : ∀ b ∈ D, 48 ≤ b ∧ b ≤ 57 := hD ▸ natDecimalBytes_digits N
   have hDne : D ≠ [] := hD ▸ natDecimalBytes_ne_nil N
   have hval : decimalValue D = some N := hD ▸ decimalValue_natDecimalBytes N
   have hmax : maxHeaderBytes = 16384 := rfl
   rw [hmax] at hfit
-  have hbytes : (encodeLspFrame msg).data.toList =
-      (contentLengthPrefix ++ D ++ [13]) ++ (10 :: 13 :: 10 :: msg.render.toUTF8.data.toList) := by
-    have : encodeLspFrame msg = (frameHeaderBytes N).toByteArray ++ msg.render.toUTF8 := by
-      simp only [encodeLspFrame, hN]
-    rw [this]
-    simp [frameHeaderBytes, hD]
-  have hpre : ∀ b ∈ contentLengthPrefix, b ≠ 10 := by decide
+  have hbytes : (lspFrameOf body).data.toList =
+      (contentLengthPrefix ++ D ++ [13]) ++ (10 :: 13 :: 10 :: body.data.toList) := by
+    have : lspFrameOf body = (frameHeaderBytes N).toByteArray ++ body := by
+      simp only [lspFrameOf, hN]
+    rw [this, ByteArray.toList_data_append, List.data_toByteArray, List.toList_toArray]
+    simp only [frameHeaderBytes, hD, List.append_assoc, List.cons_append, List.nil_append]
+  have hpre : ∀ b ∈ contentLengthPrefix, b ≠ 10 := by
+    have h : contentLengthPrefix.all (fun b => decide (b ≠ 10)) = true := rfl
+    intro b hb; exact of_decide_eq_true (List.all_eq_true.mp h b hb)
   have hno10 : ∀ b ∈ contentLengthPrefix ++ D ++ [13], b ≠ 10 := by
     intro b hb
     simp only [List.mem_append, List.mem_singleton] at hb
@@ -456,15 +486,17 @@ theorem scanHeader_encodeLspFrame (msg : JsonVal)
     · subst hb; decide
   have hlen : (contentLengthPrefix ++ D ++ [13]).length = D.length + 17 := by
     simp [contentLengthPrefix]
-  rw [hbytes, scanHeader_noNewline _ _ HeaderScan.init hno10
+  rw [hbytes, scanHeader_noNewline valid _ _ HeaderScan.init hno10
     (by simp only [HeaderScan.init, hlen, hmax]; omega)]
-  have hvalid : headerLineValid (contentLengthPrefix ++ D) = true := by
-    simp only [headerLineValid, List.all_append, Bool.or_eq_true, Bool.and_eq_true]
-    left
-    refine ⟨by decide, ?_⟩
-    rw [List.all_eq_true]
+  have hpre128 : ∀ b ∈ contentLengthPrefix, b < 128 := by
+    have h : contentLengthPrefix.all (fun b => decide (b < 128)) = true := rfl
+    intro b hb; exact of_decide_eq_true (List.all_eq_true.mp h b hb)
+  have hvalid : valid (contentLengthPrefix ++ D) = true := by
+    apply hascii
     intro b hb
-    simpa using digit_lt_128 (hdig b hb).2
+    rcases List.mem_append.mp hb with hb | hb
+    · exact hpre128 b hb
+    · exact digit_lt_128 (hdig b hb).2
   have hne : (contentLengthPrefix ++ D).isEmpty = false := by simp [contentLengthPrefix]
   have hrev : (contentLengthPrefix ++ D ++ [13]).reverse =
       13 :: (contentLengthPrefix ++ D).reverse := by simp
@@ -479,6 +511,15 @@ theorem scanHeader_encodeLspFrame (msg : JsonVal)
   · simp only [parseContentLength, headerName_frame, headerValue_frame D hdig, hval]
     simp
 
+/-- `scanHeader_lspFrameOf` for the frames the server writes. Not pinned: `JsonVal.render` uses
+    Lean's `String`, whose UTF-8 operations carry `Classical.choice` (ADR-05). -/
+theorem scanHeader_encodeLspFrame (valid : List UInt8 → Bool)
+    (hascii : ∀ l : List UInt8, (∀ b ∈ l, b < 128) → valid l = true) (msg : JsonVal)
+    (hfit : (natDecimalBytes msg.render.toUTF8.size).length + 20 ≤ maxHeaderBytes) :
+    ∃ ls, scanHeader valid HeaderScan.init (encodeLspFrame msg).data.toList = .done ls ∧
+      parseContentLength ls = .ok msg.render.toUTF8.size :=
+  scanHeader_lspFrameOf valid hascii msg.render.toUTF8 hfit
+
 /-- Without a line named `content-length`, ignoring case and surrounding spaces, there is no
     length: the reader then ends the session (defect `D8`). -/
 theorem parseContentLength_missing (hs : List (List UInt8))
@@ -486,27 +527,25 @@ theorem parseContentLength_missing (hs : List (List UInt8))
   induction hs with
   | nil => exact ⟨_, rfl⟩
   | cons l ls ih =>
-      have hl : (headerName l == contentLengthName) = false := by
-        simpa using h l (List.mem_cons_self ..)
-      simp only [parseContentLength, hl, Bool.false_eq_true, ↓reduceIte]
+      have hl := h l (List.mem_cons_self ..)
+      simp only [parseContentLength, hl, ↓reduceIte]
       exact ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
 
-private theorem feed_more_total {s s' : HeaderScan} {b : UInt8} (h : s.feed b = .more s') :
-    s'.total = s.total + 1 := by
+private theorem feed_more_total {valid : List UInt8 → Bool} {s s' : HeaderScan} {b : UInt8}
+    (h : s.feed valid b = .more s') : s'.total = s.total + 1 := by
   unfold HeaderScan.feed at h
-  by_cases hb : (b == 10) = true <;> simp only [hb, ↓reduceIte, Bool.false_eq_true] at h
+  by_cases hb : b = 10 <;> simp only [hb, ↓reduceIte] at h
   · by_cases he : s.line.isEmpty = true <;> simp only [he, ↓reduceIte, Bool.false_eq_true] at h
     · by_cases hl : s.lines.isEmpty = true <;> simp only [hl, ↓reduceIte, Bool.false_eq_true] at h
       · cases h; rfl
       · cases h
-    · by_cases hv : headerLineValid s.line = true <;>
-        simp only [hv, ↓reduceIte, Bool.false_eq_true] at h
+    · by_cases hv : valid s.line = true <;> simp only [hv, ↓reduceIte, Bool.false_eq_true] at h
       · cases h; rfl
       · cases h
   · cases h; rfl
 
-private theorem scanHeader_not_needMore : ∀ (bs : List UInt8) (s : HeaderScan),
-    maxHeaderBytes ≤ s.total + bs.length → ∀ s', scanHeader s bs ≠ .needMore s'
+private theorem scanHeader_not_needMore (valid : List UInt8 → Bool) : ∀ (bs : List UInt8)
+    (s : HeaderScan), maxHeaderBytes ≤ s.total + bs.length → ∀ s', scanHeader valid s bs ≠ .needMore s'
   | [], s, h, s' => by
       have hov : s.overLimit = true := by simpa [HeaderScan.overLimit] using h
       simp [scanHeader, hov]
@@ -516,23 +555,61 @@ private theorem scanHeader_not_needMore : ∀ (bs : List UInt8) (s : HeaderScan)
       · simp
       · split
         · rename_i s'' hfeed
-          apply scanHeader_not_needMore bs s''
+          apply scanHeader_not_needMore valid bs s''
           have := feed_more_total hfeed
           simp only [List.length_cons] at h
           omega
         · simp
         · simp
 
-/-- Headers that reach 16 KiB without the blank line that ends them are malformed: the scan
-    never asks for more input past `maxHeaderBytes` bytes. -/
-theorem scanHeader_limit (bs : List UInt8) (hlen : maxHeaderBytes ≤ bs.length)
-    (hnot : ∀ ls, scanHeader HeaderScan.init bs ≠ .done ls) :
-    ∃ m, scanHeader HeaderScan.init bs = .malformed m := by
-  have hnm := scanHeader_not_needMore bs HeaderScan.init (by simpa [HeaderScan.init] using hlen)
-  cases h : scanHeader HeaderScan.init bs with
+/-- Once `maxHeaderBytes` bytes have been seen, the scan has ended: it returned the headers or
+    rejected them, and never asks for more input. So headers that reach 16 KiB without the blank
+    line that ends them are malformed. -/
+theorem scanHeader_limit (valid : List UInt8 → Bool) (bs : List UInt8)
+    (hlen : maxHeaderBytes ≤ bs.length) (hnot : ∀ ls, scanHeader valid HeaderScan.init bs ≠ .done ls) :
+    ∃ e, scanHeader valid HeaderScan.init bs = .malformed e := by
+  have hnm := scanHeader_not_needMore valid bs HeaderScan.init (by simpa [HeaderScan.init] using hlen)
+  cases h : scanHeader valid HeaderScan.init bs with
   | needMore s => exact absurd h (hnm s)
   | done ls => exact absurd h (hnot ls)
-  | malformed m => exact ⟨m, rfl⟩
+  | malformed e => exact ⟨e, rfl⟩
+
+/-- A single unterminated line of `maxHeaderBytes` bytes or more is rejected as too long. -/
+theorem scanHeader_long_line (valid : List UInt8 → Bool) (bs : List UInt8)
+    (h10 : ∀ b ∈ bs, b ≠ 10) (hlen : maxHeaderBytes ≤ bs.length) :
+    scanHeader valid HeaderScan.init bs = .malformed .tooLong := by
+  have hmax : maxHeaderBytes = 16384 := rfl
+  have hsplit := (List.take_append_drop (maxHeaderBytes - 1) bs).symm
+  generalize hxs : bs.take (maxHeaderBytes - 1) = xs at hsplit
+  generalize hys : bs.drop (maxHeaderBytes - 1) = ys at hsplit
+  have hxlen : xs.length = maxHeaderBytes - 1 := by
+    rw [← hxs, List.length_take]; omega
+  have hylen : ys.length = bs.length - (maxHeaderBytes - 1) := by rw [← hys, List.length_drop]
+  cases ys with
+  | nil =>
+      have hl : bs.length = maxHeaderBytes - 1 := by rw [hsplit, List.append_nil, hxlen]
+      rw [hmax] at hl hlen; rw [hl] at hlen
+      exact absurd hlen (by decide)
+  | cons b rest =>
+      have hs := hsplit
+      have hxs10 : ∀ x ∈ xs, x ≠ 10 := by
+        intro x hx; apply h10; rw [hs]; exact List.mem_append_left _ hx
+      have hb10 : b ≠ 10 := by
+        apply h10; rw [hs]; exact List.mem_append_right _ (List.mem_cons_self ..)
+      rw [hs, scanHeader_noNewline valid xs (b :: rest) HeaderScan.init hxs10
+        (by simp only [HeaderScan.init, hxlen, hmax]; omega)]
+      have hov1 : (HeaderScan.mk HeaderScan.init.lines (xs.reverse ++ HeaderScan.init.cur)
+          (HeaderScan.init.total + xs.length)).overLimit = false := by
+        simp only [HeaderScan.overLimit, HeaderScan.init, hxlen, hmax, decide_eq_false_iff_not,
+          Nat.zero_add]
+        omega
+      simp only [scanHeader, hov1, Bool.false_eq_true, ↓reduceIte, HeaderScan.feed, hb10]
+      have hov2 : (HeaderScan.mk HeaderScan.init.lines (b :: (xs.reverse ++ HeaderScan.init.cur))
+          (HeaderScan.init.total + xs.length + 1)).overLimit = true := by
+        simp only [HeaderScan.overLimit, HeaderScan.init, hxlen, hmax, decide_eq_true_eq,
+          Nat.zero_add]
+        omega
+      cases rest <;> simp only [scanHeader, hov2, ↓reduceIte]
 
 private def hexDigitVal (c : Char) : Option Nat :=
   if '0' ≤ c && c ≤ '9' then some (c.toNat - '0'.toNat)
