@@ -395,8 +395,15 @@ with tempfile.TemporaryDirectory() as tmp:
             "inductive PTree | leaf | node (l r : PTree)\n"
             "private def sz : PTree → Nat | .leaf => 1 | .node l r => sz l + sz r\n"
             "theorem sz_leaf : sz .leaf = 1 := rfl\n"
-            # A theorem may mention a panicking accessor: proofs never run (issue #202).
-            "theorem stmtOnly : (#[1, 2][0]! : Nat) = 1 := by decide\n",
+            # Types and proofs may mention a panicking accessor: they never run, and the
+            # panic rule reads compiled code (issue #202).
+            "theorem stmtOnly : (#[1, 2][0]! : Nat) = 1 := by decide\n"
+            "def okProp (xs : Array Nat) : Prop := xs[0]! = 1\n"
+            "def okHyp (xs : Array Nat) (_ : xs[0]! = 1) : Nat := 0\n"
+            "structure OkS where\n  xs : Array Nat\n  inv : xs[0]! = 1\n"
+            "def okUse (s : OkS) : Nat := s.xs.size\n"
+            "def okSafe (xs : Array Nat) (h : 0 < xs.size) : Nat := xs[0]\n"
+            "def okOpt (xs : Array Nat) : Nat := xs[3]?.getD 0\n",
             extra_args=["--replay"],
         ),
         "feijoa-audit positive compiled probe + replay",
@@ -423,8 +430,10 @@ with tempfile.TemporaryDirectory() as tmp:
         "def badOptGet (o : Option Nat) : Nat := o.get!\n"
         "def badHead (xs : List Nat) : Nat := xs.head!\n"
         "def badToNat (s : String) : Nat := s.toNat!\n"
-        "def badPanicMacro : Nat := panic! \"boom\"\n"
+        "def badMacro : Nat := panic! \"boom\"\n"
         "def badAssert (n : Nat) : Nat := assert! n > 0; n\n"
+        "def badInternal (xs : Array Nat) : Nat := xs.get!Internal 3\n"
+        "def badOob : Nat := outOfBounds\n"
         "def implTarget : Nat := 1\n"
         "@[implemented_by implTarget] def badImplBy : Nat := 0\n"
         "def spoof._impl : Nat := 1\n"
@@ -446,13 +455,16 @@ with tempfile.TemporaryDirectory() as tmp:
         "sorryAx in badSorry",
         "axiom badNative._native.native_decide",
         "native evaluation, which trusts the Lean compiler",
-        "panicking accessor [GetElem?.getElem!] in badIdx",
-        "panicking accessor [ByteArray.get!] in badBytes",
-        "panicking accessor [Option.get!] in badOptGet",
-        "panicking accessor [List.head!] in badHead",
-        "panicking accessor [String.toNat!] in badToNat",
-        "panicking accessor [panicWithPosWithDecl] in badPanicMacro",
-        "panicking accessor [panicWithPosWithDecl] in badAssert",
+        "panicking call [Array.get!InternalBorrowed] in compiled badIdx (ProbeBad)",
+        "panicking call [ByteArray.get!] in compiled badBytes (ProbeBad)",
+        "in compiled badOptGet (ProbeBad)",
+        "panicking call [List.head!._redArg] in compiled badHead (ProbeBad)",
+        "panicking call [String.Slice.toNat!] in compiled badToNat (ProbeBad)",
+        "in compiled badMacro (ProbeBad)",
+        "panicking call [mkPanicMessageWithDecl] in compiled badMacro._closed_",
+        "in compiled badAssert (ProbeBad)",
+        "panicking call [Array.get!InternalBorrowed] in compiled badInternal (ProbeBad)",
+        "panicking call [outOfBounds._redArg] in compiled badOob (ProbeBad)",
         "implemented_by badImplBy -> implTarget",
         "implemented_by spoof -> spoof._impl",
         "extern badExtern",

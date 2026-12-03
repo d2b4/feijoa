@@ -315,7 +315,7 @@ LSP_ENTRY_RE = re.compile(
 )
 
 # Lean 4.36 has no Lean.ofReduceBool or Lean.trustCompiler: native evaluation adds an axiom with a
-# `_native` name component, which the allowlist below rejects as an unexpected axiom (issue #202).
+# `_native` name component, which the check below reports as native evaluation (issue #202).
 banned_always = {"sorryAx"}
 
 entries = []
