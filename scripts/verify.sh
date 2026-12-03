@@ -89,6 +89,10 @@ REQUIRED_THEOREMS = {
     # Cost (issue #100): proved about the production FastSubst shift and substitution, and zonk
     "Feijoa.Syntax.Ty.shiftDT_size_eq",
     "Feijoa.Syntax.Tm.shiftDT_size_eq",
+    "Feijoa.Syntax.Ty.shiftDTM_cost",
+    "Feijoa.Syntax.Tm.shiftDTM_cost",
+    "Feijoa.Syntax.Ty.shiftDTM_val",
+    "Feijoa.Syntax.Tm.shiftDTM_val",
     "Feijoa.Syntax.Ty.tsubstFast_size_le",
     "Feijoa.Syntax.Tm.tsubstFast_size_le",
     "Feijoa.Frontend.V2.zonk_ok_zonked",

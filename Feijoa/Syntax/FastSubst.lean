@@ -1,4 +1,5 @@
 import Feijoa.Syntax.SubstLaws
+import Feijoa.Syntax.Tick
 
 /-!
 # Verified Zero-Closure Substitutions & Context Lookup (`Feijoa.Syntax.FastSubst`)
@@ -170,245 +171,943 @@ theorem Cof.dshiftAt_eq {d d' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d'
       exact congrArg Cof.call (a.dshiftAt_eq (dcut + 1) ddelta (by omega))
 
 mutual
-  def Ty.shiftDT {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
-      (tcut tdelta : Nat) (hn : n + tdelta ≤ n') : Ty d n → Ty d' n'
-    | .empty => .empty
-    | .unit => .unit
-    | .bool => .bool
-    | .nat => .nat
-    | .sum A B => .sum (A.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .pi A B =>
-        .pi (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (B.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-    | .sigma A B =>
-        .sigma (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (B.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-    | .pathP A a0 a1 =>
-        .pathP (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-          (a0.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a1.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .u l => .u l
-    | .el a => .el (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .glue φ T e B =>
-        .glue (φ.dshiftAt dcut ddelta hd)
-          (T.shiftDT dcut ddelta hd tcut tdelta hn)
-          (e.shiftDT dcut ddelta hd tcut tdelta hn)
-          (B.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .list A => .list (A.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .s1 => .s1
-    | .susp A => .susp (A.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .trunc A => .trunc (A.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .id A a0 a1 =>
-        .id (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a0.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a1.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .quot A R =>
-        .quot (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (R.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
-    | .pushout A B C f g =>
-        .pushout (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (B.shiftDT dcut ddelta hd tcut tdelta hn)
-          (C.shiftDT dcut ddelta hd tcut tdelta hn)
-          (f.shiftDT dcut ddelta hd tcut tdelta hn)
-          (g.shiftDT dcut ddelta hd tcut tdelta hn)
+  /-- The single source of `Ty.shiftDT` (issue #124): one `MonadTick.tick` per `Ty` or `Tm`
+      node. `Ty.shiftDT` runs it in `Id`, where `tick` does nothing and specialization removes
+      the monad; `Feijoa/Cost/Steps.lean` runs it in `Cost` and counts the ticks. -/
+  @[specialize] def Ty.shiftDTM {m : Type → Type} [Monad m] [MonadTick m] {d d' n n' : Nat}
+      (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+      (tcut tdelta : Nat) (hn : n + tdelta ≤ n') : Ty d n → m (Ty d' n')
+    | .empty => do MonadTick.tick; pure .empty
+    | .unit => do MonadTick.tick; pure .unit
+    | .bool => do MonadTick.tick; pure .bool
+    | .nat => do MonadTick.tick; pure .nat
+    | .sum A B => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.sum w0 w1)
+    | .pi A B => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← B.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        pure (.pi w0 w1)
+    | .sigma A B => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← B.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        pure (.sigma w0 w1)
+    | .pathP A a0 a1 => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        let w1 ← a0.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← a1.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.pathP w0 w1 w2)
+    | .u l => do MonadTick.tick; pure (.u l)
+    | .el a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.el w0)
+    | .glue φ T e B => do
+        MonadTick.tick
+        let w0 ← T.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.glue (φ.dshiftAt dcut ddelta hd) w0 w1 w2)
+    | .list A => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.list w0)
+    | .s1 => do MonadTick.tick; pure .s1
+    | .susp A => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.susp w0)
+    | .trunc A => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.trunc w0)
+    | .id A a0 a1 => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← a0.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← a1.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.id w0 w1 w2)
+    | .quot A R => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← R.shiftDTM dcut ddelta hd (tcut + 2) tdelta (by omega)
+        pure (.quot w0 w1)
+    | .pushout A B C f g => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← C.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← f.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w4 ← g.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.pushout w0 w1 w2 w3 w4)
 
-  def Tm.shiftDT {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
-      (tcut tdelta : Nat) (hn : n + tdelta ≤ n') : Tm d n → Tm d' n'
-    | .var x =>
-        if h : x.val < tcut then .var ⟨x.val, by omega⟩
-        else .var ⟨x.val + tdelta, by omega⟩
-    | .const c ls => .const c ls
-    | .emptyRec C t =>
-        .emptyRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .tt => .tt
-    | .true => .true
-    | .false => .false
-    | .boolRec C t u0 u1 =>
-        .boolRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-          (u0.shiftDT dcut ddelta hd tcut tdelta hn)
-          (u1.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .zero => .zero
-    | .natLit k => .natLit k
-    | .succ t => .succ (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .natRec C z s t =>
-        .natRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (z.shiftDT dcut ddelta hd tcut tdelta hn)
-          (s.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .inl t => .inl (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .inr t => .inr (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .sumRec C u v t =>
-        .sumRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (u.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (v.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .lam A t =>
-        .lam (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (t.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-    | .app f u =>
-        .app (f.shiftDT dcut ddelta hd tcut tdelta hn)
-          (u.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .pair t u =>
-        .pair (t.shiftDT dcut ddelta hd tcut tdelta hn)
-          (u.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .fst t => .fst (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .snd t => .snd (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .plam t => .plam (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-    | .papp p r => .papp (p.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd)
-    | .abort => .abort
-    | .split φ t ψ u =>
-        .split (φ.dshiftAt dcut ddelta hd)
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-          (ψ.dshiftAt dcut ddelta hd)
-          (u.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .com A r r' φ t b =>
-        .com (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-          (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd)
-          (φ.dshiftAt dcut ddelta hd)
-          (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-          (b.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .fhcom A r r' φ t b =>
-        .fhcom (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd)
-          (φ.dshiftAt dcut ddelta hd)
-          (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-          (b.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .ann t A =>
-        .ann (t.shiftDT dcut ddelta hd tcut tdelta hn)
-          (A.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cEmpty l => .cEmpty l
-    | .cUnit l => .cUnit l
-    | .cBool l => .cBool l
-    | .cNat l => .cNat l
-    | .cU l j => .cU l j
-    | .cSum a b =>
-        .cSum (a.shiftDT dcut ddelta hd tcut tdelta hn)
-          (b.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cPi a b =>
-        .cPi (a.shiftDT dcut ddelta hd tcut tdelta hn)
-          (b.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-    | .cSigma a b =>
-        .cSigma (a.shiftDT dcut ddelta hd tcut tdelta hn)
-          (b.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-    | .cPathP a a0 a1 =>
-        .cPathP (a.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-          (a0.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a1.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cGlue φ t e b =>
-        .cGlue (φ.dshiftAt dcut ddelta hd)
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-          (e.shiftDT dcut ddelta hd tcut tdelta hn)
-          (b.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .lift a => .lift (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .glueTm φ T e B t a =>
-        .glueTm (φ.dshiftAt dcut ddelta hd)
-          (T.shiftDT dcut ddelta hd tcut tdelta hn)
-          (e.shiftDT dcut ddelta hd tcut tdelta hn)
-          (B.shiftDT dcut ddelta hd tcut tdelta hn)
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .unglue φ e B g =>
-        .unglue (φ.dshiftAt dcut ddelta hd)
-          (e.shiftDT dcut ddelta hd tcut tdelta hn)
-          (B.shiftDT dcut ddelta hd tcut tdelta hn)
-          (g.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .nil => .nil
-    | .cons h t =>
-        .cons (h.shiftDT dcut ddelta hd tcut tdelta hn)
-          (t.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .listRec C z c xs =>
-        .listRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (z.shiftDT dcut ddelta hd tcut tdelta hn)
-          (c.shiftDT dcut ddelta hd (tcut + 3) tdelta (by omega))
-          (xs.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cList a => .cList (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .base => .base
-    | .loop r => .loop (r.dshiftAt dcut ddelta hd)
-    | .s1Rec C b l x =>
-        .s1Rec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (b.shiftDT dcut ddelta hd tcut tdelta hn)
-          (l.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-          (x.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cS1 l => .cS1 l
-    | .north => .north
-    | .south => .south
-    | .merid a r => .merid (a.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd)
-    | .suspRec C nTerm sTerm m x =>
-        .suspRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (nTerm.shiftDT dcut ddelta hd tcut tdelta hn)
-          (sTerm.shiftDT dcut ddelta hd tcut tdelta hn)
-          (m.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega))
-          (x.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .coeHit A r r' b =>
-        .coeHit (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
-          (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd)
-          (b.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cSusp a => .cSusp (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .inTrunc a => .inTrunc (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .squash x y r =>
-        .squash (x.shiftDT dcut ddelta hd tcut tdelta hn)
-          (y.shiftDT dcut ddelta hd tcut tdelta hn)
-          (r.dshiftAt dcut ddelta hd)
-    | .truncRec C f sq x =>
-        .truncRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (f.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (sq.shiftDT dcut ddelta hd tcut tdelta hn)
-          (x.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cTrunc a => .cTrunc (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .idIn φ p => .idIn (φ.dshiftAt dcut ddelta hd) (p.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .idRec A a0 C dTerm e =>
-        .idRec (A.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a0.shiftDT dcut ddelta hd tcut tdelta hn)
-          (C.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
-          (dTerm.shiftDT dcut ddelta hd tcut tdelta hn)
-          (e.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cId a a0 a1 =>
-        .cId (a.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a0.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a1.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .quotIn a => .quotIn (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .quotEq a0 a1 rel r =>
-        .quotEq (a0.shiftDT dcut ddelta hd tcut tdelta hn)
-          (a1.shiftDT dcut ddelta hd tcut tdelta hn)
-          (rel.shiftDT dcut ddelta hd tcut tdelta hn)
-          (r.dshiftAt dcut ddelta hd)
-    | .quotTrunc x y p q r s =>
-        .quotTrunc (x.shiftDT dcut ddelta hd tcut tdelta hn)
-          (y.shiftDT dcut ddelta hd tcut tdelta hn)
-          (p.shiftDT dcut ddelta hd tcut tdelta hn)
-          (q.shiftDT dcut ddelta hd tcut tdelta hn)
-          (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd)
-    | .quotRec C f eq tr x =>
-        .quotRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (f.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (eq.shiftDT dcut ddelta hd tcut tdelta hn)
-          (tr.shiftDT dcut ddelta hd tcut tdelta hn)
-          (x.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cQuot a r =>
-        .cQuot (a.shiftDT dcut ddelta hd tcut tdelta hn)
-          (r.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
-    | .inlP a => .inlP (a.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .inrP b => .inrP (b.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .glueP f g c r =>
-        .glueP (f.shiftDT dcut ddelta hd tcut tdelta hn)
-          (g.shiftDT dcut ddelta hd tcut tdelta hn)
-          (c.shiftDT dcut ddelta hd tcut tdelta hn)
-          (r.dshiftAt dcut ddelta hd)
-    | .pushoutRec M fl fr fg x =>
-        .pushoutRec (M.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (fl.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (fr.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
-          (fg.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega))
-          (x.shiftDT dcut ddelta hd tcut tdelta hn)
-    | .cPushout a b c f g =>
-        .cPushout (a.shiftDT dcut ddelta hd tcut tdelta hn)
-          (b.shiftDT dcut ddelta hd tcut tdelta hn)
-          (c.shiftDT dcut ddelta hd tcut tdelta hn)
-          (f.shiftDT dcut ddelta hd tcut tdelta hn)
-          (g.shiftDT dcut ddelta hd tcut tdelta hn)
+  /-- The single source of `Tm.shiftDT` (issue #124); see `Ty.shiftDTM`. -/
+  @[specialize] def Tm.shiftDTM {m : Type → Type} [Monad m] [MonadTick m] {d d' n n' : Nat}
+      (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+      (tcut tdelta : Nat) (hn : n + tdelta ≤ n') : Tm d n → m (Tm d' n')
+    | .var x => do
+        MonadTick.tick
+        pure (
+          if h : x.val < tcut then .var ⟨x.val, by omega⟩ else .var ⟨x.val + tdelta, by omega⟩)
+    | .const c ls => do MonadTick.tick; pure (.const c ls)
+    | .emptyRec C t => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.emptyRec w0 w1)
+    | .tt => do MonadTick.tick; pure .tt
+    | .true => do MonadTick.tick; pure .true
+    | .false => do MonadTick.tick; pure .false
+    | .boolRec C t u0 u1 => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← u0.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← u1.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.boolRec w0 w1 w2 w3)
+    | .zero => do MonadTick.tick; pure .zero
+    | .natLit k => do MonadTick.tick; pure (.natLit k)
+    | .succ t => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.succ w0)
+    | .natRec C z s t => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← z.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← s.shiftDTM dcut ddelta hd (tcut + 2) tdelta (by omega)
+        let w3 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.natRec w0 w1 w2 w3)
+    | .inl t => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.inl w0)
+    | .inr t => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.inr w0)
+    | .sumRec C u v t => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← u.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w2 ← v.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w3 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.sumRec w0 w1 w2 w3)
+    | .lam A t => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← t.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        pure (.lam w0 w1)
+    | .app f u => do
+        MonadTick.tick
+        let w0 ← f.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← u.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.app w0 w1)
+    | .pair t u => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← u.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.pair w0 w1)
+    | .fst t => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.fst w0)
+    | .snd t => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.snd w0)
+    | .plam t => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        pure (.plam w0)
+    | .papp p r => do
+        MonadTick.tick
+        let w0 ← p.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.papp w0 (r.dshiftAt dcut ddelta hd))
+    | .abort => do MonadTick.tick; pure .abort
+    | .split φ t ψ u => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← u.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.split (φ.dshiftAt dcut ddelta hd) w0 (ψ.dshiftAt dcut ddelta hd) w1)
+    | .com A r r' φ t b => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        let w1 ← t.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        let w2 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.com w0 (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) w1 w2)
+    | .fhcom A r r' φ t b => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← t.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        let w2 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.fhcom w0 (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) (φ.dshiftAt dcut ddelta hd) w1 w2)
+    | .ann t A => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.ann w0 w1)
+    | .cEmpty l => do MonadTick.tick; pure (.cEmpty l)
+    | .cUnit l => do MonadTick.tick; pure (.cUnit l)
+    | .cBool l => do MonadTick.tick; pure (.cBool l)
+    | .cNat l => do MonadTick.tick; pure (.cNat l)
+    | .cU l j => do MonadTick.tick; pure (.cU l j)
+    | .cSum a b => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cSum w0 w1)
+    | .cPi a b => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← b.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        pure (.cPi w0 w1)
+    | .cSigma a b => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← b.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        pure (.cSigma w0 w1)
+    | .cPathP a a0 a1 => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        let w1 ← a0.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← a1.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cPathP w0 w1 w2)
+    | .cGlue φ t e b => do
+        MonadTick.tick
+        let w0 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cGlue (φ.dshiftAt dcut ddelta hd) w0 w1 w2)
+    | .lift a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.lift w0)
+    | .glueTm φ T e B t a => do
+        MonadTick.tick
+        let w0 ← T.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w4 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.glueTm (φ.dshiftAt dcut ddelta hd) w0 w1 w2 w3 w4)
+    | .unglue φ e B g => do
+        MonadTick.tick
+        let w0 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← B.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← g.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.unglue (φ.dshiftAt dcut ddelta hd) w0 w1 w2)
+    | .nil => do MonadTick.tick; pure .nil
+    | .cons h t => do
+        MonadTick.tick
+        let w0 ← h.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← t.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cons w0 w1)
+    | .listRec C z c xs => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← z.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← c.shiftDTM dcut ddelta hd (tcut + 3) tdelta (by omega)
+        let w3 ← xs.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.listRec w0 w1 w2 w3)
+    | .cList a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cList w0)
+    | .base => do MonadTick.tick; pure .base
+    | .loop r => do MonadTick.tick; pure (.loop (r.dshiftAt dcut ddelta hd))
+    | .s1Rec C b l x => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← l.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        let w3 ← x.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.s1Rec w0 w1 w2 w3)
+    | .cS1 l => do MonadTick.tick; pure (.cS1 l)
+    | .north => do MonadTick.tick; pure .north
+    | .south => do MonadTick.tick; pure .south
+    | .merid a r => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.merid w0 (r.dshiftAt dcut ddelta hd))
+    | .suspRec C nTerm sTerm m x => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← nTerm.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← sTerm.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← m.shiftDTM (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega)
+        let w4 ← x.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.suspRec w0 w1 w2 w3 w4)
+    | .coeHit A r r' b => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM (dcut + 1) ddelta (by omega) tcut tdelta hn
+        let w1 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.coeHit w0 (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd) w1)
+    | .cSusp a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cSusp w0)
+    | .inTrunc a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.inTrunc w0)
+    | .squash x y r => do
+        MonadTick.tick
+        let w0 ← x.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← y.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.squash w0 w1 (r.dshiftAt dcut ddelta hd))
+    | .truncRec C f sq x => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← f.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w2 ← sq.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← x.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.truncRec w0 w1 w2 w3)
+    | .cTrunc a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cTrunc w0)
+    | .idIn φ p => do
+        MonadTick.tick
+        let w0 ← p.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.idIn (φ.dshiftAt dcut ddelta hd) w0)
+    | .idRec A a0 C dTerm e => do
+        MonadTick.tick
+        let w0 ← A.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← a0.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← C.shiftDTM dcut ddelta hd (tcut + 2) tdelta (by omega)
+        let w3 ← dTerm.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w4 ← e.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.idRec w0 w1 w2 w3 w4)
+    | .cId a a0 a1 => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← a0.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← a1.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cId w0 w1 w2)
+    | .quotIn a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.quotIn w0)
+    | .quotEq a0 a1 rel r => do
+        MonadTick.tick
+        let w0 ← a0.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← a1.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← rel.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.quotEq w0 w1 w2 (r.dshiftAt dcut ddelta hd))
+    | .quotTrunc x y p q r s => do
+        MonadTick.tick
+        let w0 ← x.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← y.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← p.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← q.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.quotTrunc w0 w1 w2 w3 (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd))
+    | .quotRec C f eq tr x => do
+        MonadTick.tick
+        let w0 ← C.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← f.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w2 ← eq.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← tr.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w4 ← x.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.quotRec w0 w1 w2 w3 w4)
+    | .cQuot a r => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← r.shiftDTM dcut ddelta hd (tcut + 2) tdelta (by omega)
+        pure (.cQuot w0 w1)
+    | .inlP a => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.inlP w0)
+    | .inrP b => do
+        MonadTick.tick
+        let w0 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.inrP w0)
+    | .glueP f g c r => do
+        MonadTick.tick
+        let w0 ← f.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← g.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← c.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.glueP w0 w1 w2 (r.dshiftAt dcut ddelta hd))
+    | .pushoutRec M fl fr fg x => do
+        MonadTick.tick
+        let w0 ← M.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w1 ← fl.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w2 ← fr.shiftDTM dcut ddelta hd (tcut + 1) tdelta (by omega)
+        let w3 ← fg.shiftDTM (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega)
+        let w4 ← x.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.pushoutRec w0 w1 w2 w3 w4)
+    | .cPushout a b c f g => do
+        MonadTick.tick
+        let w0 ← a.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w1 ← b.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w2 ← c.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w3 ← f.shiftDTM dcut ddelta hd tcut tdelta hn
+        let w4 ← g.shiftDTM dcut ddelta hd tcut tdelta hn
+        pure (.cPushout w0 w1 w2 w3 w4)
 end
+
+/-- Shift a type's dimension variables at or above `dcut` by `ddelta` and its term variables at or
+    above `tcut` by `tdelta`, in one pass: `Ty.shiftDTM` run in `Id`. -/
+def Ty.shiftDT {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') (A : Ty d n) : Ty d' n' :=
+  Id.run (A.shiftDTM dcut ddelta hd tcut tdelta hn)
+
+/-- `Ty.shiftDT` for terms: `Tm.shiftDTM` run in `Id`. -/
+def Tm.shiftDT {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') (t : Tm d n) : Tm d' n' :=
+  Id.run (t.shiftDTM dcut ddelta hd tcut tdelta hn)
+
+/-! The defining equations of the plain shift, one per case, hold by `rfl` for the `Id`
+    instance; proofs unfold `shiftDT` through them. -/
+
+theorem Ty.shiftDT_empty {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.empty) =
+      .empty := rfl
+
+theorem Ty.shiftDT_unit {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.unit) =
+      .unit := rfl
+
+theorem Ty.shiftDT_bool {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.bool) =
+      .bool := rfl
+
+theorem Ty.shiftDT_nat {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.nat) =
+      .nat := rfl
+
+theorem Ty.shiftDT_sum {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.sum A B) =
+      .sum (A.shiftDT dcut ddelta hd tcut tdelta hn) (B.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_pi {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.pi A B) =
+      .pi (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (B.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) := rfl
+
+theorem Ty.shiftDT_sigma {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.sigma A B) =
+      .sigma (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (B.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) := rfl
+
+theorem Ty.shiftDT_pathP {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A a0 a1} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.pathP A a0 a1) =
+      .pathP (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+        (a0.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a1.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_u {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.u l) =
+      .u l := rfl
+
+theorem Ty.shiftDT_el {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.el a) =
+      .el (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_glue {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ T e B} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.glue φ T e B) =
+      .glue (φ.dshiftAt dcut ddelta hd)
+        (T.shiftDT dcut ddelta hd tcut tdelta hn)
+        (e.shiftDT dcut ddelta hd tcut tdelta hn)
+        (B.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_list {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.list A) =
+      .list (A.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_s1 {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.s1) =
+      .s1 := rfl
+
+theorem Ty.shiftDT_susp {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.susp A) =
+      .susp (A.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_trunc {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.trunc A) =
+      .trunc (A.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_id {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A a0 a1} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.id A a0 a1) =
+      .id (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a0.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a1.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Ty.shiftDT_quot {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A R} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.quot A R) =
+      .quot (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (R.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega)) := rfl
+
+theorem Ty.shiftDT_pushout {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A B C f g} :
+    Ty.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.pushout A B C f g) =
+      .pushout (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (B.shiftDT dcut ddelta hd tcut tdelta hn)
+        (C.shiftDT dcut ddelta hd tcut tdelta hn)
+        (f.shiftDT dcut ddelta hd tcut tdelta hn)
+        (g.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_var {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {x} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.var x) =
+      if _h : x.val < tcut then .var ⟨x.val, by omega⟩
+      else .var ⟨x.val + tdelta, by omega⟩ := rfl
+
+theorem Tm.shiftDT_const {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {c ls} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.const c ls) =
+      .const c ls := rfl
+
+theorem Tm.shiftDT_emptyRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.emptyRec C t) =
+      .emptyRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_tt {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.tt) =
+      .tt := rfl
+
+theorem Tm.shiftDT_true {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.true) =
+      .true := rfl
+
+theorem Tm.shiftDT_false {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.false) =
+      .false := rfl
+
+theorem Tm.shiftDT_boolRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C t u0 u1} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.boolRec C t u0 u1) =
+      .boolRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (t.shiftDT dcut ddelta hd tcut tdelta hn)
+        (u0.shiftDT dcut ddelta hd tcut tdelta hn)
+        (u1.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_zero {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.zero) =
+      .zero := rfl
+
+theorem Tm.shiftDT_natLit {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {k} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.natLit k) =
+      .natLit k := rfl
+
+theorem Tm.shiftDT_succ {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.succ t) =
+      .succ (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_natRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C z s t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.natRec C z s t) =
+      .natRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (z.shiftDT dcut ddelta hd tcut tdelta hn)
+        (s.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
+        (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_inl {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.inl t) =
+      .inl (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_inr {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.inr t) =
+      .inr (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_sumRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C u v t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.sumRec C u v t) =
+      .sumRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (u.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (v.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_lam {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.lam A t) =
+      .lam (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (t.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) := rfl
+
+theorem Tm.shiftDT_app {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {f u} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.app f u) =
+      .app (f.shiftDT dcut ddelta hd tcut tdelta hn)
+        (u.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_pair {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t u} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.pair t u) =
+      .pair (t.shiftDT dcut ddelta hd tcut tdelta hn)
+        (u.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_fst {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.fst t) =
+      .fst (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_snd {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.snd t) =
+      .snd (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_plam {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.plam t) =
+      .plam (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_papp {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {p r} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.papp p r) =
+      .papp (p.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) := rfl
+
+theorem Tm.shiftDT_abort {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.abort) =
+      .abort := rfl
+
+theorem Tm.shiftDT_split {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ t ψ u} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.split φ t ψ u) =
+      .split (φ.dshiftAt dcut ddelta hd)
+        (t.shiftDT dcut ddelta hd tcut tdelta hn)
+        (ψ.dshiftAt dcut ddelta hd)
+        (u.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_com {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' φ t b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.com A r r' φ t b) =
+      .com (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+        (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd)
+        (φ.dshiftAt dcut ddelta hd)
+        (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+        (b.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_fhcom {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' φ t b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.fhcom A r r' φ t b) =
+      .fhcom (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd)
+        (φ.dshiftAt dcut ddelta hd)
+        (t.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+        (b.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_ann {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {t A} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.ann t A) =
+      .ann (t.shiftDT dcut ddelta hd tcut tdelta hn)
+        (A.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cEmpty {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cEmpty l) =
+      .cEmpty l := rfl
+
+theorem Tm.shiftDT_cUnit {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cUnit l) =
+      .cUnit l := rfl
+
+theorem Tm.shiftDT_cBool {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cBool l) =
+      .cBool l := rfl
+
+theorem Tm.shiftDT_cNat {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cNat l) =
+      .cNat l := rfl
+
+theorem Tm.shiftDT_cU {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l j} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cU l j) =
+      .cU l j := rfl
+
+theorem Tm.shiftDT_cSum {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cSum a b) =
+      .cSum (a.shiftDT dcut ddelta hd tcut tdelta hn)
+        (b.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cPi {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cPi a b) =
+      .cPi (a.shiftDT dcut ddelta hd tcut tdelta hn)
+        (b.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) := rfl
+
+theorem Tm.shiftDT_cSigma {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cSigma a b) =
+      .cSigma (a.shiftDT dcut ddelta hd tcut tdelta hn)
+        (b.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega)) := rfl
+
+theorem Tm.shiftDT_cPathP {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a a0 a1} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cPathP a a0 a1) =
+      .cPathP (a.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+        (a0.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a1.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cGlue {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ t e b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cGlue φ t e b) =
+      .cGlue (φ.dshiftAt dcut ddelta hd)
+        (t.shiftDT dcut ddelta hd tcut tdelta hn)
+        (e.shiftDT dcut ddelta hd tcut tdelta hn)
+        (b.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_lift {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.lift a) =
+      .lift (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_glueTm {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ T e B t a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.glueTm φ T e B t a) =
+      .glueTm (φ.dshiftAt dcut ddelta hd)
+        (T.shiftDT dcut ddelta hd tcut tdelta hn)
+        (e.shiftDT dcut ddelta hd tcut tdelta hn)
+        (B.shiftDT dcut ddelta hd tcut tdelta hn)
+        (t.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_unglue {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ e B g} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.unglue φ e B g) =
+      .unglue (φ.dshiftAt dcut ddelta hd)
+        (e.shiftDT dcut ddelta hd tcut tdelta hn)
+        (B.shiftDT dcut ddelta hd tcut tdelta hn)
+        (g.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_nil {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.nil) =
+      .nil := rfl
+
+theorem Tm.shiftDT_cons {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {h t} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cons h t) =
+      .cons (h.shiftDT dcut ddelta hd tcut tdelta hn)
+        (t.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_listRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C z c xs} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.listRec C z c xs) =
+      .listRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (z.shiftDT dcut ddelta hd tcut tdelta hn)
+        (c.shiftDT dcut ddelta hd (tcut + 3) tdelta (by omega))
+        (xs.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cList {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cList a) =
+      .cList (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_base {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.base) =
+      .base := rfl
+
+theorem Tm.shiftDT_loop {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {r} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.loop r) =
+      .loop (r.dshiftAt dcut ddelta hd) := rfl
+
+theorem Tm.shiftDT_s1Rec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C b l x} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.s1Rec C b l x) =
+      .s1Rec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (b.shiftDT dcut ddelta hd tcut tdelta hn)
+        (l.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+        (x.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cS1 {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {l} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cS1 l) =
+      .cS1 l := rfl
+
+theorem Tm.shiftDT_north {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.north) =
+      .north := rfl
+
+theorem Tm.shiftDT_south {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.south) =
+      .south := rfl
+
+theorem Tm.shiftDT_merid {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a r} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.merid a r) =
+      .merid (a.shiftDT dcut ddelta hd tcut tdelta hn) (r.dshiftAt dcut ddelta hd) := rfl
+
+theorem Tm.shiftDT_suspRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C nTerm sTerm m x} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.suspRec C nTerm sTerm m x) =
+      .suspRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (nTerm.shiftDT dcut ddelta hd tcut tdelta hn)
+        (sTerm.shiftDT dcut ddelta hd tcut tdelta hn)
+        (m.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega))
+        (x.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_coeHit {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A r r' b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.coeHit A r r' b) =
+      .coeHit (A.shiftDT (dcut + 1) ddelta (by omega) tcut tdelta hn)
+        (r.dshiftAt dcut ddelta hd) (r'.dshiftAt dcut ddelta hd)
+        (b.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cSusp {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cSusp a) =
+      .cSusp (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_inTrunc {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.inTrunc a) =
+      .inTrunc (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_squash {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {x y r} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.squash x y r) =
+      .squash (x.shiftDT dcut ddelta hd tcut tdelta hn)
+        (y.shiftDT dcut ddelta hd tcut tdelta hn)
+        (r.dshiftAt dcut ddelta hd) := rfl
+
+theorem Tm.shiftDT_truncRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C f sq x} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.truncRec C f sq x) =
+      .truncRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (f.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (sq.shiftDT dcut ddelta hd tcut tdelta hn)
+        (x.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cTrunc {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cTrunc a) =
+      .cTrunc (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_idIn {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {φ p} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.idIn φ p) =
+      .idIn (φ.dshiftAt dcut ddelta hd) (p.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_idRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {A a0 C dTerm e} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.idRec A a0 C dTerm e) =
+      .idRec (A.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a0.shiftDT dcut ddelta hd tcut tdelta hn)
+        (C.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega))
+        (dTerm.shiftDT dcut ddelta hd tcut tdelta hn)
+        (e.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cId {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a a0 a1} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cId a a0 a1) =
+      .cId (a.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a0.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a1.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_quotIn {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.quotIn a) =
+      .quotIn (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_quotEq {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a0 a1 rel r} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.quotEq a0 a1 rel r) =
+      .quotEq (a0.shiftDT dcut ddelta hd tcut tdelta hn)
+        (a1.shiftDT dcut ddelta hd tcut tdelta hn)
+        (rel.shiftDT dcut ddelta hd tcut tdelta hn)
+        (r.dshiftAt dcut ddelta hd) := rfl
+
+theorem Tm.shiftDT_quotTrunc {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {x y p q r s} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.quotTrunc x y p q r s) =
+      .quotTrunc (x.shiftDT dcut ddelta hd tcut tdelta hn)
+        (y.shiftDT dcut ddelta hd tcut tdelta hn)
+        (p.shiftDT dcut ddelta hd tcut tdelta hn)
+        (q.shiftDT dcut ddelta hd tcut tdelta hn)
+        (r.dshiftAt dcut ddelta hd) (s.dshiftAt dcut ddelta hd) := rfl
+
+theorem Tm.shiftDT_quotRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {C f eq tr x} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.quotRec C f eq tr x) =
+      .quotRec (C.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (f.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (eq.shiftDT dcut ddelta hd tcut tdelta hn)
+        (tr.shiftDT dcut ddelta hd tcut tdelta hn)
+        (x.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cQuot {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a r} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cQuot a r) =
+      .cQuot (a.shiftDT dcut ddelta hd tcut tdelta hn)
+        (r.shiftDT dcut ddelta hd (tcut + 2) tdelta (by omega)) := rfl
+
+theorem Tm.shiftDT_inlP {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.inlP a) =
+      .inlP (a.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_inrP {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {b} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.inrP b) =
+      .inrP (b.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_glueP {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {f g c r} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.glueP f g c r) =
+      .glueP (f.shiftDT dcut ddelta hd tcut tdelta hn)
+        (g.shiftDT dcut ddelta hd tcut tdelta hn)
+        (c.shiftDT dcut ddelta hd tcut tdelta hn)
+        (r.dshiftAt dcut ddelta hd) := rfl
+
+theorem Tm.shiftDT_pushoutRec {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {M fl fr fg x} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.pushoutRec M fl fr fg x) =
+      .pushoutRec (M.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (fl.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (fr.shiftDT dcut ddelta hd (tcut + 1) tdelta (by omega))
+        (fg.shiftDT (dcut + 1) ddelta (by omega) (tcut + 1) tdelta (by omega))
+        (x.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
+
+theorem Tm.shiftDT_cPushout {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + ddelta ≤ d')
+    (tcut tdelta : Nat) (hn : n + tdelta ≤ n') {a b c f g} :
+    Tm.shiftDT (d := d) (n := n) dcut ddelta hd tcut tdelta hn (.cPushout a b c f g) =
+      .cPushout (a.shiftDT dcut ddelta hd tcut tdelta hn)
+        (b.shiftDT dcut ddelta hd tcut tdelta hn)
+        (c.shiftDT dcut ddelta hd tcut tdelta hn)
+        (f.shiftDT dcut ddelta hd tcut tdelta hn)
+        (g.shiftDT dcut ddelta hd tcut tdelta hn) := rfl
 
 private theorem le_addk {a b c : Nat} (k : Nat) (h : a + b ≤ c) : a + k + b ≤ c + k := by omega
 
@@ -424,48 +1123,48 @@ mutual
     | .bool => rfl
     | .nat => rfl
     | .sum A B => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_sum, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn, B.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .pi A B => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_pi, Ty.dsubst, Ty.tren]
         rw [TRen.shiftAt_lift, A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           B.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn)]
     | .sigma A B => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_sigma, Ty.dsubst, Ty.tren]
         rw [TRen.shiftAt_lift, A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           B.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn)]
     | .pathP A a0 a1 => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_pathP, Ty.dsubst, Ty.tren]
         rw [DSub.shiftAt_lift, A.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           a0.shiftDT_eq dcut ddelta hd tcut tdelta hn, a1.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .u _ => rfl
     | .el a => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_el, Ty.dsubst, Ty.tren]
         rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .glue φ T e B => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_glue, Ty.dsubst, Ty.tren]
         rw [Cof.dshiftAt_eq, T.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           e.shiftDT_eq dcut ddelta hd tcut tdelta hn, B.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .list A => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_list, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .s1 => rfl
     | .susp A => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_susp, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .trunc A => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_trunc, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .id A a0 a1 => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_id, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a0.shiftDT_eq dcut ddelta hd tcut tdelta hn, a1.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .quot A R => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_quot, Ty.dsubst, Ty.tren]
         rw [TRen.shiftAt_lift2, A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           R.shiftDT_eq dcut ddelta hd (tcut + 2) tdelta (le_addk 2 hn)]
     | .pushout A B C f g => by
-        dsimp only [Ty.shiftDT, Ty.dsubst, Ty.tren]
+        dsimp only [Ty.shiftDT_pushout, Ty.dsubst, Ty.tren]
         rw [A.shiftDT_eq dcut ddelta hd tcut tdelta hn, B.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           C.shiftDT_eq dcut ddelta hd tcut tdelta hn, f.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           g.shiftDT_eq dcut ddelta hd tcut tdelta hn]
@@ -476,135 +1175,135 @@ mutual
         t.shiftDT dcut ddelta hd tcut tdelta hn =
           (t.dsubst (DSub.shiftAt dcut ddelta hd)).tren (TRen.shiftAt tcut tdelta hn)
     | .var x => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren, TRen.shiftAt]
+        dsimp only [Tm.shiftDT_var, Tm.dsubst, Tm.tren, TRen.shiftAt]
         split <;> rfl
     | .const _ _ | .tt | .true | .false | .zero | .natLit _ | .abort
     | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _ | .cU _ _ | .nil | .base | .cS1 _
     | .north | .south => rfl
     | .emptyRec C t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_emptyRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .boolRec C t u0 u1 => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_boolRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           t.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           u0.shiftDT_eq dcut ddelta hd tcut tdelta hn, u1.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .succ t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_succ, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .natRec C z s t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_natRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, TRen.shiftAt_lift2,
           C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           z.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           s.shiftDT_eq dcut ddelta hd (tcut + 2) tdelta (le_addk 2 hn),
           t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .inl t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_inl, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .inr t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_inr, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .sumRec C u v t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_sumRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift,
           C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           u.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           v.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .lam A t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_lam, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           t.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn)]
     | .app f u => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_app, Tm.dsubst, Tm.tren]
         rw [f.shiftDT_eq dcut ddelta hd tcut tdelta hn, u.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .pair t u => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_pair, Tm.dsubst, Tm.tren]
         rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn, u.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .fst t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_fst, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .snd t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_snd, Tm.dsubst, Tm.tren]; rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .plam t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_plam, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, t.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn]
     | .papp p r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_papp, Tm.dsubst, Tm.tren]
         rw [Dim.dshiftAt_eq, p.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .split φ t ψ u => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_split, Tm.dsubst, Tm.tren]
         rw [Cof.dshiftAt_eq, Cof.dshiftAt_eq,
           t.shiftDT_eq dcut ddelta hd tcut tdelta hn, u.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .com A r r' φ t b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_com, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, Dim.dshiftAt_eq, Dim.dshiftAt_eq, Cof.dshiftAt_eq,
           A.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           t.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .fhcom A r r' φ t b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_fhcom, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, Dim.dshiftAt_eq, Dim.dshiftAt_eq, Cof.dshiftAt_eq,
           A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           t.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .ann t A => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_ann, Tm.dsubst, Tm.tren]
         rw [t.shiftDT_eq dcut ddelta hd tcut tdelta hn, A.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cSum a b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cSum, Tm.dsubst, Tm.tren]
         rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn, b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cPi a b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cPi, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, a.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           b.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn)]
     | .cSigma a b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cSigma, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, a.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           b.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn)]
     | .cPathP a a0 a1 => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cPathP, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, a.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           a0.shiftDT_eq dcut ddelta hd tcut tdelta hn, a1.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cGlue φ t e b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cGlue, Tm.dsubst, Tm.tren]
         rw [Cof.dshiftAt_eq, t.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           e.shiftDT_eq dcut ddelta hd tcut tdelta hn, b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .lift a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_lift, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .glueTm φ T e B t a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_glueTm, Tm.dsubst, Tm.tren]
         rw [Cof.dshiftAt_eq, T.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           e.shiftDT_eq dcut ddelta hd tcut tdelta hn, B.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           t.shiftDT_eq dcut ddelta hd tcut tdelta hn, a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .unglue φ e B g => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_unglue, Tm.dsubst, Tm.tren]
         rw [Cof.dshiftAt_eq, e.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           B.shiftDT_eq dcut ddelta hd tcut tdelta hn, g.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cons h t => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cons, Tm.dsubst, Tm.tren]
         rw [h.shiftDT_eq dcut ddelta hd tcut tdelta hn, t.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .listRec C z c xs => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_listRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift, TRen.shiftAt_lift3,
           C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           z.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           c.shiftDT_eq dcut ddelta hd (tcut + 3) tdelta (le_addk 3 hn),
           xs.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cList a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_cList, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .loop r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [Dim.dshiftAt_eq]
+        dsimp only [Tm.shiftDT_loop, Tm.dsubst, Tm.tren]; rw [Dim.dshiftAt_eq]
     | .s1Rec C b l x => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_s1Rec, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, TRen.shiftAt_lift,
           C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           b.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           l.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .merid a r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_merid, Tm.dsubst, Tm.tren]
         rw [Dim.dshiftAt_eq, a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .suspRec C nTerm sTerm m x => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_suspRec, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, TRen.shiftAt_lift,
           C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           nTerm.shiftDT_eq dcut ddelta hd tcut tdelta hn,
@@ -612,32 +1311,32 @@ mutual
           m.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) (tcut + 1) tdelta (le_addk 1 hn),
           x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .coeHit A r r' b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_coeHit, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, Dim.dshiftAt_eq, Dim.dshiftAt_eq,
           A.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) tcut tdelta hn,
           b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cSusp a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_cSusp, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .inTrunc a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_inTrunc, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .squash x y r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_squash, Tm.dsubst, Tm.tren]
         rw [Dim.dshiftAt_eq, x.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           y.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .truncRec C f sq x => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_truncRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift,
           C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           f.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           sq.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cTrunc a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_cTrunc, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .idIn φ p => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_idIn, Tm.dsubst, Tm.tren]
         rw [Cof.dshiftAt_eq, p.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .idRec A a0 C dTerm e => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_idRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift2,
           A.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a0.shiftDT_eq dcut ddelta hd tcut tdelta hn,
@@ -645,23 +1344,23 @@ mutual
           dTerm.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           e.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cId a a0 a1 => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cId, Tm.dsubst, Tm.tren]
         rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a0.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a1.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .quotIn a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_quotIn, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .quotEq a0 a1 rel r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_quotEq, Tm.dsubst, Tm.tren]
         rw [Dim.dshiftAt_eq, a0.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           a1.shiftDT_eq dcut ddelta hd tcut tdelta hn, rel.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .quotTrunc x y p q r s => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_quotTrunc, Tm.dsubst, Tm.tren]
         rw [Dim.dshiftAt_eq, Dim.dshiftAt_eq, x.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           y.shiftDT_eq dcut ddelta hd tcut tdelta hn, p.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           q.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .quotRec C f eq tr x => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_quotRec, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift,
           C.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           f.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
@@ -669,19 +1368,19 @@ mutual
           tr.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cQuot a r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cQuot, Tm.dsubst, Tm.tren]
         rw [TRen.shiftAt_lift2, a.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           r.shiftDT_eq dcut ddelta hd (tcut + 2) tdelta (le_addk 2 hn)]
     | .inlP a => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_inlP, Tm.dsubst, Tm.tren]; rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .inrP b => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]; rw [b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
+        dsimp only [Tm.shiftDT_inrP, Tm.dsubst, Tm.tren]; rw [b.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .glueP f g c r => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_glueP, Tm.dsubst, Tm.tren]
         rw [Dim.dshiftAt_eq, f.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           g.shiftDT_eq dcut ddelta hd tcut tdelta hn, c.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .pushoutRec M fl fr fg x => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_pushoutRec, Tm.dsubst, Tm.tren]
         rw [DSub.shiftAt_lift, TRen.shiftAt_lift,
           M.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
           fl.shiftDT_eq dcut ddelta hd (tcut + 1) tdelta (le_addk 1 hn),
@@ -689,7 +1388,7 @@ mutual
           fg.shiftDT_eq (dcut + 1) ddelta (le_addk 1 hd) (tcut + 1) tdelta (le_addk 1 hn),
           x.shiftDT_eq dcut ddelta hd tcut tdelta hn]
     | .cPushout a b c f g => by
-        dsimp only [Tm.shiftDT, Tm.dsubst, Tm.tren]
+        dsimp only [Tm.shiftDT_cPushout, Tm.dsubst, Tm.tren]
         rw [a.shiftDT_eq dcut ddelta hd tcut tdelta hn, b.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           c.shiftDT_eq dcut ddelta hd tcut tdelta hn, f.shiftDT_eq dcut ddelta hd tcut tdelta hn,
           g.shiftDT_eq dcut ddelta hd tcut tdelta hn]
