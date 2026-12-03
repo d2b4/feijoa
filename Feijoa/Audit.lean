@@ -1326,6 +1326,31 @@ example :
 #print axioms Feijoa.CLI.extractFromFiles_sound
 #print axioms Feijoa.CLI.extractV2FromFiles_sound
 
+-- Issue #204: every exit of `feijoa check` goes through `CheckOutcome.exitCode`, whose codes are
+-- exactly the documented ones (`docs/testing.md` §2).
+example : ∀ (o : Feijoa.CLI.CheckOutcome), o.exitCode = 0 ↔ o = .accepted :=
+  Feijoa.CLI.CheckOutcome.exitCode_eq_zero_iff
+
+example : ∀ (o : Feijoa.CLI.CheckOutcome), o.exitCode = 1 ↔ o = .rejected :=
+  Feijoa.CLI.CheckOutcome.exitCode_eq_one_iff
+
+example : ∀ (o : Feijoa.CLI.CheckOutcome), o.exitCode = 2 ↔ o = .usageError ∨ o = .ioError :=
+  Feijoa.CLI.CheckOutcome.exitCode_eq_two_iff
+
+example : ∀ (o : Feijoa.CLI.CheckOutcome), o.exitCode = 3 ↔ o = .resourceLimit :=
+  Feijoa.CLI.CheckOutcome.exitCode_eq_three_iff
+
+example :
+    ∀ (d : Feijoa.CLI.Diagnostic), d.severity = .error →
+      (Feijoa.CLI.CheckOutcome.ofDiag d).exitCode = d.exitCode :=
+  Feijoa.CLI.CheckOutcome.ofDiag_exitCode
+
+#print axioms Feijoa.CLI.CheckOutcome.exitCode_eq_zero_iff
+#print axioms Feijoa.CLI.CheckOutcome.exitCode_eq_one_iff
+#print axioms Feijoa.CLI.CheckOutcome.exitCode_eq_two_iff
+#print axioms Feijoa.CLI.CheckOutcome.exitCode_eq_three_iff
+#print axioms Feijoa.CLI.CheckOutcome.ofDiag_exitCode
+
 /-! ## Fragment `F2` — Layer 1: Cartesian Cofibrations & Entailment Decider (`Feijoa.Kernel.Cof`) -/
 
 example :

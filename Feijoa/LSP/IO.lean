@@ -874,7 +874,7 @@ def ambiguousModuleDiag (imp : ModName) (p1 p2 : System.FilePath) : Diagnostic :
     code := "AMBIGUOUS_MODULE"
     moduleName := some (modNameToString imp)
     message := s!"module '{modNameToString imp}' is offered by two --root directories ('{p1}' and '{p2}'); remove one root or rename one module"
-    exitCode := 1 }
+    kind := .rejected }
 
 /-- Shared `IMPORT_LIMIT_EXCEEDED` diagnostic for batch (`Main.lean`) and `feijoa lsp`. -/
 def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
@@ -883,7 +883,7 @@ def importLimitDiag (limit : Nat) (nextMod : ModName) : Diagnostic :=
     code := "IMPORT_LIMIT_EXCEEDED"
     moduleName := some (modNameToString nextMod)
     message := s!"import loader budget ({limit} distinct imported modules) exhausted before loading '{modNameToString nextMod}'; increase --max-imports"
-    exitCode := 3 }
+    kind := .resource }
 
 /-- Shared `IO_ERROR` diagnostic for file read failures. -/
 def ioReadDiag (modOpt : Option String) (msg : String) : Diagnostic :=
@@ -892,7 +892,7 @@ def ioReadDiag (modOpt : Option String) (msg : String) : Diagnostic :=
     code := "IO_ERROR"
     moduleName := modOpt
     message := msg
-    exitCode := 2 }
+    kind := .io }
 
 /-- Shared IO adapter over the verified pure `Feijoa.CLI.resolveImport`:
     1. Probes every candidate path under `roots` and optional `fallbackDir?`.

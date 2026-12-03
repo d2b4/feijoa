@@ -99,6 +99,22 @@ def DiagStage.render : DiagStage → String
   | .kernel => "kernel"
   | .extract => "extract"
 
+/-- What an error diagnostic means for the exit status (`docs/testing.md` §2): an object-level
+    failure, a command-line usage error, a host I/O error, or an exhausted resource bound
+    (`--fuel`, `--max-imports`, `--timeout-ms`). -/
+inductive DiagKind where
+  | rejected
+  | usage
+  | io
+  | resource
+  deriving DecidableEq, Repr
+
+def DiagKind.exitCode : DiagKind → UInt32
+  | .rejected => 1
+  | .usage => 2
+  | .io => 2
+  | .resource => 3
+
 structure Diagnostic where
   severity : Severity
   stage : DiagStage
@@ -107,8 +123,68 @@ structure Diagnostic where
   span : Option Span := none
   declaration : Option String := none
   message : String
-  exitCode : UInt32 := 1
+  kind : DiagKind := .rejected
   deriving Repr
+
+/-- The exit status a command reports with `d`: `0` for a warning or information, which never
+    changes the result, and the status of `d.kind` for an error. -/
+def Diagnostic.exitCode (d : Diagnostic) : UInt32 :=
+  match d.severity with
+  | .error => d.kind.exitCode
+  | .warning | .info => 0
+
+/-- The outcome of one `feijoa check` run (issue #204); not the kernel's
+    `Feijoa.Kernel.CheckOutcome`. `Main.lean` exits the `check` command through
+    `CheckOutcome.exitCode`, including on a timeout, an unhandled exception or output that could
+    not be flushed. An acceptance may carry warnings, such as `CACHE_WRITE_FAILED`; open goals
+    under `--goals` are a rejection. -/
+inductive CheckOutcome where
+  | accepted
+  | rejected
+  | usageError
+  | ioError
+  | resourceLimit
+  deriving DecidableEq, Repr
+
+def CheckOutcome.exitCode : CheckOutcome → UInt32
+  | .accepted => 0
+  | .rejected => 1
+  | .usageError => 2
+  | .ioError => 2
+  | .resourceLimit => 3
+
+/-- The outcome a run ends with when it reports the diagnostic `d`. It reads only `d.kind`: a
+    run that ends on a diagnostic fails, so even a warning passed here would not become an
+    acceptance. `ofDiag_exitCode` relates it to `d.exitCode` for errors, the only diagnostics
+    `Main.lean` ends a run on. -/
+def CheckOutcome.ofDiag (d : Diagnostic) : CheckOutcome :=
+  match d.kind with
+  | .rejected => .rejected
+  | .usage => .usageError
+  | .io => .ioError
+  | .resource => .resourceLimit
+
+theorem CheckOutcome.exitCode_eq_zero_iff (o : CheckOutcome) : o.exitCode = 0 ↔ o = .accepted := by
+  cases o <;> decide
+
+theorem CheckOutcome.exitCode_eq_one_iff (o : CheckOutcome) : o.exitCode = 1 ↔ o = .rejected := by
+  cases o <;> decide
+
+theorem CheckOutcome.exitCode_eq_two_iff (o : CheckOutcome) :
+    o.exitCode = 2 ↔ o = .usageError ∨ o = .ioError := by
+  cases o <;> decide
+
+theorem CheckOutcome.exitCode_eq_three_iff (o : CheckOutcome) :
+    o.exitCode = 3 ↔ o = .resourceLimit := by
+  cases o <;> decide
+
+/-- A `check` run that ends on an error diagnostic exits with the status every other command
+    reports for it. -/
+theorem CheckOutcome.ofDiag_exitCode (d : Diagnostic) (h : d.severity = .error) :
+    (CheckOutcome.ofDiag d).exitCode = d.exitCode := by
+  cases d with
+  | mk sev st code m sp decl msg kind =>
+    cases h; cases kind <;> rfl
 
 /-! ## 3. Error-to-Diagnostic Converters -/
 
@@ -185,7 +261,7 @@ def kernelErrorInfo : KernelError → String × String
 def diagnosticOfFrontErr : FrontErr → Diagnostic
   | .lexFuelExhausted sp =>
       { severity := .error, stage := .lex, code := "OUT_OF_FUEL", span := some sp,
-        message := "lexer fuel exhausted", exitCode := 3 }
+        message := "lexer fuel exhausted", kind := .resource }
   | .unexpectedChar sp c =>
       { severity := .error, stage := .lex, code := "UNEXPECTED_CHAR", span := some sp,
         message := s!"unexpected character '{c}'" }
@@ -197,7 +273,7 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
         message := "expected '=>' after '='" }
   | .parseFuelExhausted sp =>
       { severity := .error, stage := .parse, code := "OUT_OF_FUEL", span := some sp,
-        message := "parser fuel exhausted", exitCode := 3 }
+        message := "parser fuel exhausted", kind := .resource }
   | .unexpectedEof sp =>
       { severity := .error, stage := .parse, code := "UNEXPECTED_EOF", span := some sp,
         message := "unexpected end of file" }
@@ -235,7 +311,7 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
       { severity := .error, stage := .imports, code := "OUT_OF_FUEL",
         moduleName := some (modNameToString mod),
         message := s!"module loader fuel exhausted while loading '{modNameToString mod}'",
-        exitCode := 3 }
+        kind := .resource }
   | .duplicateDecl sp mod name =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString name}"
@@ -295,7 +371,7 @@ def diagnosticOfFrontErr : FrontErr → Diagnostic
       { severity := .error, stage := .kernel, code := "OUT_OF_FUEL",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"kernel fuel exhausted during {fuelStageToString stage} of '{dStr}'",
-        exitCode := 3 }
+        kind := .resource }
 
 def diagnosticOfV2ValErr : V2.V2ValErr → Diagnostic
   | .stmtMismatch mod decl sp =>
@@ -342,7 +418,7 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       { severity := .error, stage := .elab, code := "OUT_OF_FUEL",
         moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"V2 elaborator fuel exhausted while elaborating '{dStr}'", exitCode := 3 }
+        message := s!"V2 elaborator fuel exhausted while elaborating '{dStr}'", kind := .resource }
   | .unsolvedHole mod decl sp hole =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -644,7 +720,7 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
       { severity := .error, stage := .extract, code := "OUT_OF_FUEL",
         declaration := some entryLabel,
         message := s!"extraction fuel exhausted via {renderChain report.decls chain}",
-        exitCode := 3 }
+        kind := .resource }
   | .cannotInfer =>
       { severity := .error, stage := .extract, code := "EXTRACT_CANNOT_INFER",
         declaration := some entryLabel,

@@ -45,14 +45,14 @@ The `V2` surface language ([`v2-elaborator.md`](v2-elaborator.md)) is a strict s
 
 ### 3.2 Exit Codes
 
-Exit codes are part of the stable CLI contract:
+Exit codes are part of the stable CLI contract. `feijoa check` computes its status from a typed `CheckOutcome` whose codes are pinned theorems (issue #204, [testing.md §2](../testing.md#2-cli-exit-codes--output-channels)):
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Command succeeded (`check` verified all modules with no open goals; `extract` wrote output; `resolve` found a unique offer or printed defaults; `lsp` shut down cleanly after `shutdown` + `exit`). |
 | `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `--strict-cache` tampering (`CACHE_TAMPERED`), or `lsp` `exit` without prior `shutdown`. |
 | `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination) or host I/O error (`IO_ERROR`). |
-| `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`) or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
+| `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`), import-loader exhaustion (`IMPORT_LIMIT_EXCEEDED` from `--max-imports`), or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
 
 ---
 

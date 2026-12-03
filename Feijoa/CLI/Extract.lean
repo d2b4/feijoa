@@ -330,7 +330,7 @@ def diagnosticOfExtractFileErr : ExtractFileErr → Diagnostic
       { severity := .error, stage := .cli, code := "INVALID_ENTRY",
         declaration := some entry,
         message := s!"invalid qualified entry name '{entry}'; expected 'Module.decl'",
-        exitCode := 2 }
+        kind := .usage }
   | .entryNotFound entry =>
       { severity := .error, stage := .extract, code := "ENTRY_NOT_FOUND",
         declaration := some entry,
