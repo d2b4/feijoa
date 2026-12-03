@@ -1537,6 +1537,45 @@ example :
 #print axioms Feijoa.LSP.declSelFind_ident
 #print axioms Feijoa.LSP.headerModulePath_agrees_parseV2Chars
 
+-- Issue #207: the stdio frame header reader is a pure scanner with a thin `IO` loop. The scanner
+-- takes the line check as a parameter; production passes `headerLineValid`, which accepts ASCII
+-- lines (`headerLineValid_ascii`).
+example :
+    ∀ (n : Nat), Feijoa.LSP.decimalValue (Feijoa.LSP.natDecimalBytes n) = some n :=
+  Feijoa.LSP.decimalValue_natDecimalBytes
+
+example :
+    ∀ (valid : List UInt8 → Bool), (∀ l : List UInt8, (∀ b ∈ l, b < 128) → valid l = true) →
+      ∀ (body : ByteArray),
+      (Feijoa.LSP.natDecimalBytes body.size).length + 20 ≤ Feijoa.LSP.maxHeaderBytes →
+      ∃ ls, Feijoa.LSP.scanHeader valid Feijoa.LSP.HeaderScan.init
+          (Feijoa.LSP.lspFrameOf body).data.toList = .done ls ∧
+        Feijoa.LSP.parseContentLength ls = .ok body.size :=
+  Feijoa.LSP.scanHeader_lspFrameOf
+
+example :
+    ∀ (hs : List (List UInt8)), (∀ l ∈ hs, Feijoa.LSP.headerName l ≠ Feijoa.LSP.contentLengthName) →
+      ∃ e, Feijoa.LSP.parseContentLength hs = .error e :=
+  Feijoa.LSP.parseContentLength_missing
+
+example :
+    ∀ (valid : List UInt8 → Bool) (bs : List UInt8), Feijoa.LSP.maxHeaderBytes ≤ bs.length →
+      (∀ ls, Feijoa.LSP.scanHeader valid Feijoa.LSP.HeaderScan.init bs ≠ .done ls) →
+      ∃ e, Feijoa.LSP.scanHeader valid Feijoa.LSP.HeaderScan.init bs = .malformed e :=
+  Feijoa.LSP.scanHeader_limit
+
+example :
+    ∀ (valid : List UInt8 → Bool) (bs : List UInt8), (∀ b ∈ bs, b ≠ 10) →
+      Feijoa.LSP.maxHeaderBytes ≤ bs.length →
+      Feijoa.LSP.scanHeader valid Feijoa.LSP.HeaderScan.init bs = .malformed .tooLong :=
+  Feijoa.LSP.scanHeader_long_line
+
+#print axioms Feijoa.LSP.decimalValue_natDecimalBytes
+#print axioms Feijoa.LSP.scanHeader_lspFrameOf
+#print axioms Feijoa.LSP.parseContentLength_missing
+#print axioms Feijoa.LSP.scanHeader_limit
+#print axioms Feijoa.LSP.scanHeader_long_line
+
 /-! ## V2 Cofibration Emission, α-Equivalence & Pigeonhole Fresh-Name Specifications (Issues #20, #21, #29) -/
 
 example :

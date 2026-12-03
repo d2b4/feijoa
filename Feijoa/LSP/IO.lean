@@ -1056,43 +1056,25 @@ private def readExactBytes (stdin : IO.FS.Stream) (n : Nat) : IO (Option ByteArr
 
 private inductive HeaderReadResult where
   | eof
-  | ok (headers : List String)
+  | ok (headers : List (List UInt8))
   | malformed (msg : String)
 
-/-- Read HTTP-style LSP headers terminated by `\r\n\r\n` or `\n\n` (total `repeat do` loop). -/
+/-- Read LSP headers terminated by `\r\n\r\n` or `\n\n`, one byte at a time, through the pure
+    scanner of `Feijoa/LSP/Protocol.lean` (issue #207). Each turn does what
+    `scanHeader headerLineValid` does per byte: check `HeaderScan.overLimit`, then
+    `HeaderScan.feed headerLineValid` the byte. -/
 private def readHeaderLines (stdin : IO.FS.Stream) : IO HeaderReadResult := do
-  let mut lines : List String := []
-  let mut curBytes := ByteArray.empty
-  let mut totalBytes : Nat := 0
-  let maxHeaderBytes : Nat := 16384
+  let mut s := HeaderScan.init
   repeat do
-    if totalBytes >= maxHeaderBytes then
-      return .malformed "LSP header section exceeded 16 KiB limit"
+    if s.overLimit then
+      return .malformed HeaderError.tooLong.message
     let b ← stdin.read 1
     -- An empty read is end of input; no panicking accessor is needed (issue #202).
     let some byte := b[0]? | return .eof
-    totalBytes := totalBytes + 1
-    if byte == 10 then -- '\n'
-      -- Strip trailing '\r' if present
-      let lineBytes :=
-        if curBytes[curBytes.size - 1]? == some 13 then
-          curBytes.extract 0 (curBytes.size - 1)
-        else curBytes
-      if lineBytes.size == 0 then
-        if !lines.isEmpty then
-          return .ok lines.reverse
-        else
-          -- Ignore leading stray blank lines before headers
-          curBytes := ByteArray.empty
-      else
-        match String.fromUTF8? lineBytes with
-        | some s =>
-            lines := s :: lines
-            curBytes := ByteArray.empty
-        | none =>
-            return .malformed "invalid UTF-8 in LSP header line"
-    else
-      curBytes := curBytes.push byte
+    match s.feed headerLineValid byte with
+    | .more s' => s := s'
+    | .done lines => return .ok lines
+    | .malformed e => return .malformed e.message
   return .eof
 
 private inductive FrameReadResult where
@@ -1111,7 +1093,7 @@ private def readLspFrame (stdin : IO.FS.Stream) : IO FrameReadResult := do
   | .malformed msg => return .desynced msg
   | .ok headers =>
       match parseContentLength headers with
-      | .error msg => return .desynced msg
+      | .error e => return .desynced e.message
       | .ok len =>
           match ← readExactBytes stdin len with
           | none => return .eof

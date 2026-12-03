@@ -31,12 +31,43 @@ private def sampleRpcMsg : JsonVal :=
   frame.size == expectedPrefix.size + body.size &&
   frame.extract 0 expectedPrefix.size == expectedPrefix
 
-#guard match parseContentLength ["Content-Type: application/vscode-jsonrpc; charset=utf-8", "content-length: 128"] with
+private def hdrs (ls : List String) : List (List UInt8) := ls.map (·.toUTF8.toList)
+
+#guard match parseContentLength (hdrs ["Content-Type: application/vscode-jsonrpc; charset=utf-8", "content-length: 128"]) with
   | .ok 128 => true
   | _ => false
-#guard match parseContentLength ["Content-Type: text/plain"] with | .error _ => true | .ok _ => false
-#guard match parseContentLength ["Content-Length: nope"] with | .error _ => true | .ok _ => false
-#guard match parseContentLength ["Content-Length: -5"] with | .error _ => true | .ok _ => false
+#guard match parseContentLength (hdrs ["Content-Type: text/plain"]) with | .error _ => true | .ok _ => false
+#guard match parseContentLength (hdrs ["Content-Length: nope"]) with | .error _ => true | .ok _ => false
+#guard match parseContentLength (hdrs ["Content-Length: -5"]) with | .error _ => true | .ok _ => false
+#guard match parseContentLength (hdrs ["  CONTENT-length  :  42  "]) with | .ok 42 => true | _ => false
+#guard match parseContentLength (hdrs ["Content-Length"]) with | .error _ => true | .ok _ => false
+-- `String.trimAscii` does not trim `\v` or `\f`, so neither does the header parser.
+#guard match parseContentLength (hdrs ["Content-Length: 5\x0b"]) with | .error _ => true | .ok _ => false
+#guard match parseContentLength (hdrs ["\x0cContent-Length: 5"]) with | .error _ => true | .ok _ => false
+-- A bad value that is valid UTF-8 is quoted as text.
+#guard match parseContentLength (hdrs ["Content-Length: é"]) with
+  | .error e => e.message == "invalid Content-Length value 'é'"
+  | .ok _ => false
+
+-- Issue #207: the byte-built header is the text `toString` would write, and the scanner reads a
+-- frame's header back to its length.
+#guard [0, 7, 9, 10, 99, 100, 12345, 1000000, 18446744073709551615].all fun n =>
+  frameHeaderBytes n == s!"Content-Length: {n}\r\n\r\n".toUTF8.toList
+#guard match scanHeader headerLineValid HeaderScan.init (encodeLspFrame sampleRpcMsg).data.toList with
+  | .done ls =>
+      match parseContentLength ls with
+      | .ok n => n == sampleRpcMsg.render.toUTF8.size
+      | .error _ => false
+  | _ => false
+#guard match scanHeader headerLineValid HeaderScan.init ("\r\n\nX-A: 1\nContent-Length: 3\n\n{}}".toUTF8.toList) with
+  | .done ls => ls == hdrs ["X-A: 1", "Content-Length: 3"]
+  | _ => false
+#guard match scanHeader headerLineValid HeaderScan.init (List.replicate maxHeaderBytes 65) with
+  | .malformed e => e == .tooLong
+  | _ => false
+#guard match scanHeader headerLineValid HeaderScan.init ([67, 255, 10, 10] : List UInt8) with
+  | .malformed e => e == .badUtf8
+  | _ => false
 
 #guard uriToFilePath "file:///tmp/my%20dir/Prelude.fj" == System.FilePath.mk "/tmp/my dir/Prelude.fj"
 -- Escapes are UTF-8 bytes (PR #1 final review): `caf%C3%A9` is `café`, not two Latin-1 characters;

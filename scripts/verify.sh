@@ -76,6 +76,12 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
 REQUIRED_THEOREMS = {
+    # Issue #207: the pure LSP frame header scanner
+    "Feijoa.LSP.decimalValue_natDecimalBytes",
+    "Feijoa.LSP.scanHeader_lspFrameOf",
+    "Feijoa.LSP.parseContentLength_missing",
+    "Feijoa.LSP.scanHeader_limit",
+    "Feijoa.LSP.scanHeader_long_line",
     # Issue #204: `feijoa check` exit status from a typed outcome
     "Feijoa.CLI.CheckOutcome.exitCode_eq_zero_iff",
     "Feijoa.CLI.CheckOutcome.exitCode_eq_one_iff",
