@@ -118,14 +118,17 @@ private theorem lastDotIdent_spec (sp : Span) (len : Nat) (ts : List V2Tok) :
     name's length, which selected `de` for `def pz`. -/
 theorem declSelFind_ident {sp : Span} {toks : List V2Tok} {r : Span × Nat}
     (h : declSelFind sp toks = some r) :
-    ∃ t ∈ toks, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 := by
-  show IsIdentTok toks r
+    ∃ pre t₀ post, toks = pre ++ t₀ :: post ∧ t₀.span = sp ∧
+      ∃ t ∈ t₀ :: post, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 := by
   induction toks with
   | nil => simp [declSelFind] at h
   | cons t rest ih =>
     unfold declSelFind at h
     split at h
-    · split at h
+    · rename_i hsp
+      refine ⟨[], t, rest, rfl, beq_iff_eq.mp hsp, ?_⟩
+      show IsIdentTok (t :: rest) r
+      split at h
       · split at h
         · rename_i x spId tail
           simp only [Option.some.injEq] at h
@@ -143,12 +146,15 @@ theorem declSelFind_ident {sp : Span} {toks : List V2Tok} {r : Span × Nat}
           · rw [he]; exact ⟨_, hsub _ List.mem_cons_self, x, rfl, rfl, rfl⟩
           · exact IsIdentTok.mono (fun u hu => hsub u (List.mem_cons_of_mem _ hu)) he
         · simp at h
-    · exact IsIdentTok.mono (fun u hu => List.mem_cons_of_mem _ hu) (ih h)
+    · obtain ⟨pre, t₀, post, he, hs, hi⟩ := ih h
+      exact ⟨t :: pre, t₀, post, by rw [he]; rfl, hs, hi⟩
 
-/-- The selection range of a declaration: its identifier token, or, when the text does not lex
-    or no token names it, a zero-width range at the declaration's start. The zero-width fallback
-    never highlights text that is not the name; the previous fallback, the keyword's span with
-    the name's length, was the #161 bug (issue #206). -/
+/-- The selection of a declaration: its identifier token, or `(d.span, 0)` when no token names
+    it. Length `0` means "no name token", and `declRanges` then selects the whole declaration
+    range, which LSP allows; the previous fallback, the keyword's span with the name's length,
+    was the #161 bug (issue #206). The server indexes the text it parsed, and no input is known
+    to reach the fallback there; an index built from other text, such as text that does not lex,
+    reaches it (`FeijoaTests/LSP.lean` 12b). -/
 private def declSelTarget (toks : List V2Tok) (d : V2Decl) : Span × Nat :=
   (declSelFind d.span toks).getD (d.span, 0)
 
@@ -814,17 +820,23 @@ def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
           else if idx == l then byName (some (pre l)) (segs.getD idx "")
           else proj (segs.getD idx "")
 
+/-- A declaration's full range and selection range. The selection is its name token, or the
+    whole declaration range when no token names it (`selLen = 0`, see `declSelTarget`, #206). -/
+def declRanges (e : DeclEntry) : LspRange × LspRange :=
+  let startP := spanToLspPos e.span
+  let nameRange := spanToLspRange e.selSpan e.selLen
+  let rawEndLine := max startP.line (if e.endLine > 0 then e.endLine - 1 else 0)
+  let endLine := max rawEndLine nameRange.endPos.line
+  let endChar := if endLine == nameRange.endPos.line then max e.endCol nameRange.endPos.character else e.endCol
+  let fullRange : LspRange :=
+    { startPos := startP
+      endPos := { line := endLine, character := endChar } }
+  (fullRange, if e.selLen == 0 then fullRange else nameRange)
+
 def computeDocumentSymbols (decls : List DeclEntry) : JsonVal :=
   let syms := decls.map fun e =>
     let sk := match e.kind with | .defDecl => 12 | _ => 14
-    let startP := spanToLspPos e.span
-    let selRange := spanToLspRange e.selSpan e.selLen
-    let rawEndLine := max startP.line (if e.endLine > 0 then e.endLine - 1 else 0)
-    let endLine := max rawEndLine selRange.endPos.line
-    let endChar := if endLine == selRange.endPos.line then max e.endCol selRange.endPos.character else e.endCol
-    let fullRange : LspRange :=
-      { startPos := startP
-        endPos := { line := endLine, character := endChar } }
+    let (fullRange, selRange) := declRanges e
     let lp := if e.levelParams.isEmpty then "" else ".{" ++ String.intercalate ", " e.levelParams ++ "}"
     let s : LspDocSymbol :=
       { name := s!"{e.name}{lp}"
@@ -843,7 +855,7 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
   | some tok =>
       match resolveNameAt src pos localDecls workspaceDecls impMods impSpecs tok with
       | some e =>
-          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.selSpan e.selLen }
+          let loc : LspLocation := { uri := e.uri, range := (declRanges e).2 }
           loc.toJson
       | none => .null
 

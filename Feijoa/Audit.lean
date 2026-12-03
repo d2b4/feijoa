@@ -1456,7 +1456,8 @@ example :
     ∀ {sp : Feijoa.Frontend.Span} {toks : List Feijoa.Frontend.V2.V2Tok}
       {r : Feijoa.Frontend.Span × Nat},
       Feijoa.LSP.declSelFind sp toks = some r →
-      ∃ t ∈ toks, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 :=
+      ∃ pre t₀ post, toks = pre ++ t₀ :: post ∧ t₀.span = sp ∧
+        ∃ t ∈ t₀ :: post, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 :=
   @Feijoa.LSP.declSelFind_ident
 
 #print axioms Feijoa.LSP.percentDecode_percentEncodePath
