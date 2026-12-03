@@ -1063,23 +1063,19 @@ private inductive HeaderReadResult where
 private def readHeaderLines (stdin : IO.FS.Stream) : IO HeaderReadResult := do
   let mut lines : List String := []
   let mut curBytes := ByteArray.empty
-  let mut sawAny := false
   let mut totalBytes : Nat := 0
   let maxHeaderBytes : Nat := 16384
   repeat do
     if totalBytes >= maxHeaderBytes then
       return .malformed "LSP header section exceeded 16 KiB limit"
     let b ← stdin.read 1
-    if b.size == 0 then
-      if !sawAny then return .eof
-      else return .eof
-    sawAny := true
+    -- An empty read is end of input; no panicking accessor is needed (issue #202).
+    let some byte := b[0]? | return .eof
     totalBytes := totalBytes + 1
-    let byte := b.get! 0
     if byte == 10 then -- '\n'
       -- Strip trailing '\r' if present
       let lineBytes :=
-        if curBytes.size > 0 && curBytes.get! (curBytes.size - 1) == 13 then
+        if curBytes[curBytes.size - 1]? == some 13 then
           curBytes.extract 0 (curBytes.size - 1)
         else curBytes
       if lineBytes.size == 0 then
