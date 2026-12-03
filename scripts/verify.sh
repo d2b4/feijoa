@@ -219,6 +219,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.LSP.tokenAtPosition_from_lex",
     "Feijoa.LSP.extractModulePathQuick_agrees_parseV2Chars",
     "Feijoa.LSP.headerModulePath_agrees_parseV2Chars",
+    "Feijoa.LSP.declSelFind_ident",
     # V2 cofibration round-trip, alpha-equivalence & pigeonhole freshness (Issues #20, #21, #29)
     "Feijoa.Frontend.V2.scofToECof_ecofToSCof",
     "Feijoa.Frontend.V2.scofAlphaEq_complete",

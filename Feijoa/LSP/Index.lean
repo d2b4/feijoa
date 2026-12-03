@@ -62,29 +62,101 @@ private def isDeclOrStructKw : V2TokKind → Bool
   | .v1 .kwDef | .v1 .kwOpaque | .v1 .kwTheorem | .v1 .kwAxiom | .kwStructure => true
   | _ => false
 
-/-- Locate the identifier token corresponding to a `V2Decl` starting at `d.span`:
+/-- Locate the identifier token naming a declaration whose span is `sp`:
     - `def`/`theorem`/`opaque`/`axiom` `foo` and `structure S` (for both `S` and `S_mk`)
       have `d.span` at the keyword, so the identifier is the immediately following token.
     - Structure field and parent projections (`S_field`, `S_toP`) have `d.span` at the field
       or parent clause (`val : T`, `baseP : P`, `P`, `M.P`, `@M.P A`, `(P A)`), selecting the
-      field name or parent structure's identifier (#161). -/
-private def declSelTarget (toks : List V2Tok) (d : V2Decl) : Span × Nat :=
-  let rec findAt : List V2Tok → Option (Span × Nat)
-    | [] => none
-    | t :: rest =>
-        if t.span == d.span then
-          if isDeclOrStructKw t.kind then
-            match rest with
-            | { kind := .v1 (.ident x), span := spId } :: _ => some (spId, x.length)
-            | _ => none
-          else
-            match skipParentLead (t :: rest) with
-            | { kind := .v1 (.ident x), span := spId } :: after =>
-                some (lastDotIdent spId x.length after)
-            | _ => none
+      field name or parent structure's identifier (#161).
+    `none` when no token starts at `sp` or none follows that names the declaration. Whatever it
+    returns is the span and length of one identifier token (`declSelFind_ident`, #206). -/
+def declSelFind (sp : Span) : List V2Tok → Option (Span × Nat)
+  | [] => none
+  | t :: rest =>
+      if t.span == sp then
+        if isDeclOrStructKw t.kind then
+          match rest with
+          | { kind := .v1 (.ident x), span := spId } :: _ => some (spId, x.length)
+          | _ => none
         else
-          findAt rest
-  (findAt toks).getD (d.span, (nameToString d.name).length)
+          match skipParentLead (t :: rest) with
+          | { kind := .v1 (.ident x), span := spId } :: after =>
+              some (lastDotIdent spId x.length after)
+          | _ => none
+      else declSelFind sp rest
+
+/-- `r` is the span and length of an identifier token in `toks`. -/
+private def IsIdentTok (toks : List V2Tok) (r : Span × Nat) : Prop :=
+  ∃ t ∈ toks, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2
+
+private theorem IsIdentTok.mono {ts us : List V2Tok} {r : Span × Nat}
+    (hsub : ∀ t ∈ ts, t ∈ us) (h : IsIdentTok ts r) : IsIdentTok us r := by
+  obtain ⟨t, ht, x, hk, hs, hl⟩ := h
+  exact ⟨t, hsub t ht, x, hk, hs, hl⟩
+
+private theorem skipParentLead_mem {ts : List V2Tok} {t : V2Tok}
+    (h : t ∈ skipParentLead ts) : t ∈ ts := by
+  induction ts using skipParentLead.induct with
+  | case1 _ rest ih => simp [skipParentLead] at h; exact List.mem_cons_of_mem _ (ih h)
+  | case2 _ rest ih => simp [skipParentLead] at h; exact List.mem_cons_of_mem _ (ih h)
+  | case3 ts h1 h2 => rw [skipParentLead] at h; exact h; all_goals assumption
+
+private theorem lastDotIdent_spec (sp : Span) (len : Nat) (ts : List V2Tok) :
+    lastDotIdent sp len ts = (sp, len) ∨ IsIdentTok ts (lastDotIdent sp len ts) := by
+  induction sp, len, ts using lastDotIdent.induct with
+  | case1 sp len sp1 x sp2 rest ih =>
+      right
+      rw [lastDotIdent]
+      rcases ih with h | h
+      · rw [h]; exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, x, rfl, rfl, rfl⟩
+      · obtain ⟨t, ht, y, hk, hs, hl⟩ := h
+        exact ⟨t, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ht), y, hk, hs, hl⟩
+  | case2 sp len ts hne => left; rw [lastDotIdent]; all_goals assumption
+
+/-- A selection range found for a declaration is exactly one identifier token: its span, and its
+    name's length (issue #206). #161 was a range built from the keyword's span and the declared
+    name's length, which selected `de` for `def pz`. -/
+theorem declSelFind_ident {sp : Span} {toks : List V2Tok} {r : Span × Nat}
+    (h : declSelFind sp toks = some r) :
+    ∃ pre t₀ post, toks = pre ++ t₀ :: post ∧ t₀.span = sp ∧
+      ∃ t ∈ t₀ :: post, ∃ x, t.kind = .v1 (.ident x) ∧ t.span = r.1 ∧ x.length = r.2 := by
+  induction toks with
+  | nil => simp [declSelFind] at h
+  | cons t rest ih =>
+    unfold declSelFind at h
+    split at h
+    · rename_i hsp
+      refine ⟨[], t, rest, rfl, beq_iff_eq.mp hsp, ?_⟩
+      show IsIdentTok (t :: rest) r
+      split at h
+      · split at h
+        · rename_i x spId tail
+          simp only [Option.some.injEq] at h
+          subst h
+          exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, x, rfl, rfl, rfl⟩
+        · simp at h
+      · split at h
+        · rename_i x spId after heq
+          simp only [Option.some.injEq] at h
+          subst h
+          have hsub : ∀ u ∈ ({ kind := .v1 (.ident x), span := spId } :: after : List V2Tok),
+              u ∈ t :: rest := by
+            intro u hu; rw [← heq] at hu; exact skipParentLead_mem hu
+          rcases lastDotIdent_spec spId x.length after with he | he
+          · rw [he]; exact ⟨_, hsub _ List.mem_cons_self, x, rfl, rfl, rfl⟩
+          · exact IsIdentTok.mono (fun u hu => hsub u (List.mem_cons_of_mem _ hu)) he
+        · simp at h
+    · obtain ⟨pre, t₀, post, he, hs, hi⟩ := ih h
+      exact ⟨t :: pre, t₀, post, by rw [he]; rfl, hs, hi⟩
+
+/-- The selection of a declaration: its identifier token, or `(d.span, 0)` when no token names
+    it. Length `0` means "no name token", and `declRanges` then selects the whole declaration
+    range, which LSP allows; the previous fallback, the keyword's span with the name's length,
+    was the #161 bug (issue #206). The server indexes the text it parsed, and no input is known
+    to reach the fallback there; an index built from other text, such as text that does not lex,
+    reaches it (`FeijoaTests/LSP.lean` 12b). -/
+private def declSelTarget (toks : List V2Tok) (d : V2Decl) : Span × Nat :=
+  (declSelFind d.span toks).getD (d.span, 0)
 
 /-- Build `DeclEntry` list from `src` and parsed `v2Mod`, enriched with verified `CheckCharReport`
     signatures and transitive assumptions when available. -/
@@ -748,17 +820,23 @@ def resolveNameAt (src : String) (pos : LspPos) (localDecls : List DeclEntry)
           else if idx == l then byName (some (pre l)) (segs.getD idx "")
           else proj (segs.getD idx "")
 
+/-- A declaration's full range and selection range. The selection is its name token, or the
+    whole declaration range when no token names it (`selLen = 0`, see `declSelTarget`, #206). -/
+def declRanges (e : DeclEntry) : LspRange × LspRange :=
+  let startP := spanToLspPos e.span
+  let nameRange := spanToLspRange e.selSpan e.selLen
+  let rawEndLine := max startP.line (if e.endLine > 0 then e.endLine - 1 else 0)
+  let endLine := max rawEndLine nameRange.endPos.line
+  let endChar := if endLine == nameRange.endPos.line then max e.endCol nameRange.endPos.character else e.endCol
+  let fullRange : LspRange :=
+    { startPos := startP
+      endPos := { line := endLine, character := endChar } }
+  (fullRange, if e.selLen == 0 then fullRange else nameRange)
+
 def computeDocumentSymbols (decls : List DeclEntry) : JsonVal :=
   let syms := decls.map fun e =>
     let sk := match e.kind with | .defDecl => 12 | _ => 14
-    let startP := spanToLspPos e.span
-    let selRange := spanToLspRange e.selSpan e.selLen
-    let rawEndLine := max startP.line (if e.endLine > 0 then e.endLine - 1 else 0)
-    let endLine := max rawEndLine selRange.endPos.line
-    let endChar := if endLine == selRange.endPos.line then max e.endCol selRange.endPos.character else e.endCol
-    let fullRange : LspRange :=
-      { startPos := startP
-        endPos := { line := endLine, character := endChar } }
+    let (fullRange, selRange) := declRanges e
     let lp := if e.levelParams.isEmpty then "" else ".{" ++ String.intercalate ", " e.levelParams ++ "}"
     let s : LspDocSymbol :=
       { name := s!"{e.name}{lp}"
@@ -777,7 +855,7 @@ def computeDefinition (src : String) (localDecls : List DeclEntry)
   | some tok =>
       match resolveNameAt src pos localDecls workspaceDecls impMods impSpecs tok with
       | some e =>
-          let loc : LspLocation := { uri := e.uri, range := spanToLspRange e.selSpan e.selLen }
+          let loc : LspLocation := { uri := e.uri, range := (declRanges e).2 }
           loc.toJson
       | none => .null
 

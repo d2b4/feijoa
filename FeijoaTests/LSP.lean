@@ -616,6 +616,33 @@ private def libSrcChanged : String :=
     | none => false
   okDirect && okIndirect && okMissingLine
 
+-- 12b. Issue #206: a declaration's selection is its identifier token, or, when no token names it
+-- (here an index built from text that does not lex), the whole declaration range, never the
+-- keyword plus the name's length (which selected `de` for `def pz`, #161). Checked on the
+-- `DeclEntry`, on `declRanges` (which `definition` also uses), and on the `documentSymbol` JSON.
+#guard
+  let good := "module T206\n\ndef pz : Nat := zero\n"
+  match Feijoa.Frontend.V2.parseV2Chars good.toList with
+  | .ok m =>
+      let lexed := buildDeclIndex "file:///T206.fj" good m none
+      let unlexed := buildDeclIndex "file:///T206.fj" (good ++ "2n\n") m none
+      match lexed, unlexed with
+      | [e], [u] =>
+          -- `pz` is at line 3 (1-based), column 5, two characters; the keyword is at column 1.
+          let (eFull, eSel) := declRanges e
+          let (uFull, uSel) := declRanges u
+          e.selSpan.line == 3 && e.selSpan.col == 5 && e.selLen == 2 &&
+          eSel.startPos.line == 2 && eSel.startPos.character == 4 &&
+          eSel.endPos.line == 2 && eSel.endPos.character == 6 && eSel != eFull &&
+          u.selSpan == u.span && u.selLen == 0 && uSel == uFull &&
+          (match computeDocumentSymbols [u] with
+           | .arr [.obj fs] =>
+               (fs.lookup "range").map (·.render) == (fs.lookup "selectionRange").map (·.render) &&
+               (fs.lookup "range").isSome
+           | _ => false)
+      | _, _ => false
+  | .error _ => false
+
 -- 13. Issue #161: go-to-definition and documentSymbol selectionRange select the exact identifier (not keyword or trailing tokens)
 #guard
   let otherUri := "file:///ws/Other161.fj"
