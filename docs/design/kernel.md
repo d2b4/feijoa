@@ -17,7 +17,7 @@ Implementing a verified kernel in Lean 4 introduces three hard constraints that 
      | outOfFuel (stage : FuelStage)
    ```
    A caller must never conflate `.outOfFuel` with `.error` (a type error) or `.ok` (acceptance).
-3. **Constructive axiom budget (ADR-05).** Kernel proofs must not use `Classical.choice`, `sorryAx`, or `native_decide` (`Lean.ofReduceBool`/`Lean.trustCompiler`).
+3. **Constructive axiom budget (ADR-05).** Kernel proofs must not use `Classical.choice`, `sorryAx`, or `native_decide` (whose `_native` axioms trust the Lean compiler).
 
 ## Syntax and binder representation
 

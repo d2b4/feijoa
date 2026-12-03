@@ -179,13 +179,18 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     expect_fail(r, "uses Classical.choice outside audited boundary allowlist", "unauthorized Classical.choice")
 
-    # 4. Gate [4/7] negative: forbidden sorryAx and Lean.ofReduceBool
-    for bad_ax in ("sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"):
+    # 4. Gate [4/7] negative: forbidden sorryAx, and the axiom Lean 4.36 adds for each native
+    #    evaluation (a `_native` name component; Lean.ofReduceBool and Lean.trustCompiler are gone).
+    native_ax = "Feijoa.Model.consistency._native.native_decide.ax_1_1"
+    for bad_ax, reason in (
+        ("sorryAx", "uses forbidden axiom sorryAx"),
+        (native_ax, f"uses native-evaluation axiom {native_ax}, which trusts the Lean compiler"),
+    ):
         r = run_gate4(
             troot,
             make_audit_out(overrides={"Feijoa.Model.consistency": ["propext", bad_ax]}),
         )
-        expect_fail(r, f"uses forbidden axiom {bad_ax}", f"forbidden axiom {bad_ax}")
+        expect_fail(r, reason, f"forbidden axiom {bad_ax}")
 
     # 5. Gate [4/7] negative: dropped signature pin in Feijoa/Audit.lean
     orig_audit = (troot / "Feijoa/Audit.lean").read_text()
@@ -389,7 +394,16 @@ with tempfile.TemporaryDirectory() as tmp:
             "ProbeOk",
             "inductive PTree | leaf | node (l r : PTree)\n"
             "private def sz : PTree → Nat | .leaf => 1 | .node l r => sz l + sz r\n"
-            "theorem sz_leaf : sz .leaf = 1 := rfl\n",
+            "theorem sz_leaf : sz .leaf = 1 := rfl\n"
+            # Types and proofs may mention a panicking accessor: they never run, and the
+            # panic rule reads compiled code (issue #202).
+            "theorem stmtOnly : (#[1, 2][0]! : Nat) = 1 := by decide\n"
+            "def okProp (xs : Array Nat) : Prop := xs[0]! = 1\n"
+            "def okHyp (xs : Array Nat) (_ : xs[0]! = 1) : Nat := 0\n"
+            "structure OkS where\n  xs : Array Nat\n  inv : xs[0]! = 1\n"
+            "def okUse (s : OkS) : Nat := s.xs.size\n"
+            "def okSafe (xs : Array Nat) (h : 0 < xs.size) : Nat := xs[0]\n"
+            "def okOpt (xs : Array Nat) : Nat := xs[3]?.getD 0\n",
             extra_args=["--replay"],
         ),
         "feijoa-audit positive compiled probe + replay",
@@ -410,6 +424,16 @@ with tempfile.TemporaryDirectory() as tmp:
         "axiom badAx : 1 = 2\n"
         "theorem badSorry : False := sorry\n"
         "theorem badNative : 1 + 1 = 2 := by native_decide\n"
+        # Every route to a Lean panic, which returns `default` instead of stopping (issue #202).
+        "def badIdx (xs : Array Nat) : Nat := xs[3]!\n"
+        "def badBytes (b : ByteArray) : UInt8 := b.get! 0\n"
+        "def badOptGet (o : Option Nat) : Nat := o.get!\n"
+        "def badHead (xs : List Nat) : Nat := xs.head!\n"
+        "def badToNat (s : String) : Nat := s.toNat!\n"
+        "def badMacro : Nat := panic! \"boom\"\n"
+        "def badAssert (n : Nat) : Nat := assert! n > 0; n\n"
+        "def badInternal (xs : Array Nat) : Nat := xs.get!Internal 3\n"
+        "def badOob : Nat := outOfBounds\n"
         "def implTarget : Nat := 1\n"
         "@[implemented_by implTarget] def badImplBy : Nat := 0\n"
         "def spoof._impl : Nat := 1\n"
@@ -430,6 +454,17 @@ with tempfile.TemporaryDirectory() as tmp:
         "axiom badAx",
         "sorryAx in badSorry",
         "axiom badNative._native.native_decide",
+        "native evaluation, which trusts the Lean compiler",
+        "panicking call [Array.get!InternalBorrowed] in compiled badIdx (ProbeBad)",
+        "panicking call [ByteArray.get!] in compiled badBytes (ProbeBad)",
+        "in compiled badOptGet (ProbeBad)",
+        "panicking call [List.head!._redArg] in compiled badHead (ProbeBad)",
+        "panicking call [String.Slice.toNat!] in compiled badToNat (ProbeBad)",
+        "in compiled badMacro (ProbeBad)",
+        "panicking call [mkPanicMessageWithDecl] in compiled badMacro._closed_",
+        "in compiled badAssert (ProbeBad)",
+        "panicking call [Array.get!InternalBorrowed] in compiled badInternal (ProbeBad)",
+        "panicking call [outOfBounds._redArg] in compiled badOob (ProbeBad)",
         "implemented_by badImplBy -> implTarget",
         "implemented_by spoof -> spoof._impl",
         "extern badExtern",

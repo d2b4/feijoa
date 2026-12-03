@@ -314,7 +314,9 @@ LSP_ENTRY_RE = re.compile(
     r'\b((?:handleMessage|handleRawMessage|recordPreCheckDiagnostic|analyzeDocument|checkDepsPrefix|checkDeclsIncremental)[A-Za-z0-9_]*)\b'
 )
 
-banned_always = {"sorryAx", "Lean.ofReduceBool", "Lean.trustCompiler"}
+# Lean 4.36 has no Lean.ofReduceBool or Lean.trustCompiler: native evaluation adds an axiom with a
+# `_native` name component, which the check below reports as native evaluation (issue #202).
+banned_always = {"sorryAx"}
 
 entries = []
 for m in re.finditer(r"'([^']+)'\s+(does not depend on any axioms|depends on axioms:\s*\[([^\]]*)\])", out, flags=re.S):
@@ -400,6 +402,8 @@ for name, axioms in entries:
     for ax in axioms:
         if ax in banned_always:
             errors.append(f"{name} uses forbidden axiom {ax}")
+        elif "_native" in ax.split("."):
+            errors.append(f"{name} uses native-evaluation axiom {ax}, which trusts the Lean compiler")
         elif ax == "Classical.choice" and name not in CLASSICAL_BOUNDARY_ALLOWLIST:
             errors.append(f"{name} uses Classical.choice outside audited boundary allowlist")
         elif ax not in {"propext", "Quot.sound", "Classical.choice"}:

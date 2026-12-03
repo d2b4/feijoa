@@ -166,7 +166,7 @@ PoC 1 ([report](../experiments/poc1-presheaf-model.md)) empirically measured whi
 - **Selected & verified architecture (`M3.7`, 2026-11-23):** **Route 1 (Mathlib-free Kripke open-dimension cubical PER)** succeeded completely across full `F3` (`U l`, `El`, `lift`, `Glue`, `glue`, `unglue`, `com_glue` §2.11, `com_u` §2.12, `fhcom`, `split`, `abort`, `PathP`, `Π`/`Σ` βη), retiring the temporary `f3 : Bool` / `SigWfF2` staging and `CubicalPer.lean`.
   - Neither Route 2 (`HEq` presheaf rewrite) nor Route 3 (optional Mathlib `FeijoaModel` package, ADR-12) was needed—the entire `Feijoa/Model/` stack stays 100% Mathlib-free on Lean `Init` alone.
 - **Axiom accounting (audited in `Feijoa/Audit.lean` & `scripts/verify.sh`):**
-  - **All 23 audited `Feijoa.Model.*` theorems** in `Feijoa/Audit.lean` depend **strictly on `[propext, Quot.sound]`** — zero `Classical.choice`, zero `sorryAx`, zero `Lean.ofReduceBool`.
+  - **All 23 audited `Feijoa.Model.*` theorems** in `Feijoa/Audit.lean` depend **strictly on `[propext, Quot.sound]`** — zero `Classical.choice`, zero `sorryAx`, zero native-evaluation axioms.
   - Constructive `Prop`-based `ElPer`, `SplitTyPer`, and `SplitElPer` eliminated every potential `Classical.choice` dependency inside `Universe/*` and `Kan/*`, keeping `CLASSICAL_BOUNDARY_ALLOWLIST` strictly restricted to the UTF-8 `String` boundary wrappers listed in `scripts/verify.sh` (none of them in `Feijoa/Model/`).
   - Layer isolation remains mechanically enforced by Gate `[5/7]`: `Feijoa.Model` imports only `{Syntax, Rules, Model}` and is never imported by `Kernel`, `Frontend`, `Extract`, or `CLI`.
 - **Completed `F4` extensions (`M4.0`, `M4.1`, `M4.3`, all verified 2026-11-23):**
