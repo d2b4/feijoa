@@ -19,10 +19,13 @@ the trusted modules leave.
 **What is proved, and what is not.** There is no soundness theorem for this checker: a trusted
 module is not checked, so whatever its object holds is accepted. What is proved is that skipping
 is the only difference:
-- `checkV2FilesTrusted_agrees`: whenever the verified hint-assisted checker
-  (`checkV2FilesWithHintsStrict`, covered by `checkV2FilesWithHintsStrict_sound`) accepts the same
-  input, the trusted checker returns exactly the same report, whatever is trusted;
-- `checkV2FilesTrusted_untrusted`: with nothing trusted, it *is* the verified checker.
+- `checkV2FilesTrusted_agrees`: whenever the hint-assisted checker (`checkV2FilesWithHintsStrict`,
+  covered by `checkV2FilesWithHintsStrict_sound`) accepts the same input and hints, the trusted
+  checker returns exactly the same report, whatever is trusted;
+- `checkV2FilesTrusted_untrusted`: with nothing trusted, it *is* the hint-assisted checker.
+
+`Main.lean` passes hints only for the trusted modules, so every other module is elaborated from its
+source (issues #154, #225).
 
 So the assumption a trusted run adds is that the validator and kernel calls it skipped would have
 succeeded. Each trusted object records an earlier full check by this same binary of the same
@@ -339,10 +342,10 @@ def checkV2FilesTrusted (files : ModulePath → Option String) (hints : ModName 
     Except V2.V2FrontErr V2.CheckV2Report :=
   checkV2CharModulesTrusted (filesToCharMap files) hints trusted (pathToModName root) fuel
 
-/-- **Trusting the cache never changes a verified result.** Whenever the verified hint-assisted
-    checker accepts the input (so `checkV2FilesWithHintsStrict_sound` holds of `report`), the
-    trusted checker returns the same report, whatever it trusts. It says nothing when the
-    verified checker would reject: that gap is what `--trust-cache` trusts (ADR-16). -/
+/-- **Trusting adds nothing to an accepting hint-assisted check.** Whenever the hint-assisted
+    checker accepts the input with the same hints (so `checkV2FilesWithHintsStrict_sound` holds of
+    `report`), the trusted checker returns the same report, whatever it trusts. It says nothing when
+    that checker would reject: that gap is what `--trust-cache` trusts (ADR-16). -/
 theorem checkV2FilesTrusted_agrees {files : ModulePath → Option String}
     {hints : ModName → Option SModule} {trusted : ModName → Bool} {root : ModulePath}
     {fuel : Nat}

@@ -1007,7 +1007,8 @@ example :
          cd.assumptions = Feijoa.Frontend.lookupAssumptions report.v1Report.ledger cd.declId) :=
   @Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound
 
--- The strict hint-assisted checker is the one `feijoa check --cache-dir` runs (`Main.lean`).
+-- The strict hint-assisted checker. `feijoa check --cache-dir` ran it until 2026-12-04; it now runs
+-- `checkV2Files` (issues #154, #225), and the trusted checker's agreement theorems refer to this one.
 example :
     ∀ {files : Feijoa.Frontend.ModName → Option (List Char)}
       {hints : Feijoa.Frontend.ModName → Option Feijoa.Frontend.SModule}

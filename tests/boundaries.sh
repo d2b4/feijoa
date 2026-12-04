@@ -1806,6 +1806,31 @@ assert check(d, "P154.fj", "--cache-dir", str(cache))[0] == 0
 healed = json.loads(objects(cache)["P154"].read_text(encoding="utf-8"))["v1Source"]
 assert "P154.Pair1_val p\n" in healed and "Pair2_val p\n" not in healed, healed
 assert check(d, "P154.fj", "--cache-dir", str(cache), "--strict-cache")[0] == 0
+
+# 5. --trust-cache passes cached objects only for the modules it trusts. W's import B has no object,
+#    so W is not trusted, and W's forged object (#225's `n = 1`) must not be read: W is elaborated
+#    from its source and rejected as without a cache (second review of #154).
+d = base / "trust"; d.mkdir(); cache = d / "cache"
+(d / "A.fj").write_text("module A\ndef a : Nat := zero\n", encoding="utf-8")
+(d / "B.fj").write_text("module B\ndef b : Nat := zero\n", encoding="utf-8")
+whead = "module W\nimport A\nimport B\n" + head.split("\n", 1)[1]
+(d / "W.fj").write_text(whead, encoding="utf-8")
+assert check(d, "W.fj", "--cache-dir", str(cache))[0] == 0
+objs = objects(cache)
+art = json.loads(objs["W"].read_text(encoding="utf-8"))
+objs["B"].unlink()
+wsrc = whead + "theorem t1 : Path Nat (k (<i> true)) (succ zero) := <i> succ zero\n"
+(d / "W.fj").write_text(wsrc, encoding="utf-8")
+art["sourceHash"] = sha(wsrc.encode("utf-8"))
+art["key"] = module_key(art)
+art["v1Source"] += "\ntheorem t1 : PathP (_. Nat) ((k (succ zero)) (<i> true)) (succ zero) :=\n  <i> succ zero\n"
+art["payloadHash"] = payload_hash(art)
+forged = cache / "objects" / art["key"][:2] / (art["key"] + ".fjc")
+forged.parent.mkdir(parents=True, exist_ok=True)
+forged.write_text(render(art), encoding="utf-8")
+honest = check(d, "W.fj")
+got = check(d, "W.fj", "--cache-dir", str(cache), "--trust-cache")
+assert honest[0] == 1 and got[0] == 1 and got[1]["code"] == honest[1]["code"], (honest, got)
 PY
 
 # ---------------------------------------------------------------------------

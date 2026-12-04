@@ -257,7 +257,7 @@ print(f"  negByUA (via ua):   median {ua_med:.3f} ns/call (range {min(ua_ns):.3f
 print(f"  ratio (ua/direct):  {ratio:.3f}x")
 
 print("\n==> 4. V3 Revalidated `.fjc` Disk Cache & Incremental `feijoa lsp` Tail-Edit Latency")
-print("  4a. Batch `feijoa check --cache-dir` (cold populate vs. warm revalidated hit: median ms)")
+print("  4a. Batch `feijoa check --cache-dir` (cold populate vs. warm run, which since 2026-12-04 re-checks the sources: median ms)")
 print(f"  {'V2 File':<28} {'Cold (ms)':>11} {'Warm .fjc (ms)':>15} {'Speedup':>9}")
 for v2_src in ["examples/v2/LoopSpace.fj", "examples/v2/Identity.fj"]:
     tag = os.path.splitext(os.path.basename(v2_src))[0]

@@ -127,8 +127,11 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesUnpinned\n")
     expect_fail(run_gate4(troot, make_audit_out()), "checkV2FilesUnpinned", "unpinned production entry point")
     (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesWithHintsStrict\n")
-    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean calls 'checkV2FilesWithHintsStrict': a cached hint",
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'checkV2FilesWithHintsStrict'",
                 "verified cached check calls a hinted checker (#154, #225)")
+    (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", V2.checkV2CharModulesWithHintsStrict)\n')
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
+                "hinted Char-level checker after a string holding --")
     (troot / "Main.lean").write_text(orig_main)
 
     # 2b-lsp. Gate [4/7] negative: Server.lean or IO.lean calls an unpinned LSP entry point, or is missing (Issue #138)

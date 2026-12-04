@@ -3871,8 +3871,9 @@ private def advProjChainSkipV1 : SModule := mustParseV1
 
 -- 52c.11 Issue #154: a projection swapped between two structures whose fields have the same types
 -- in the same order. Both elaborate to the same transparent `Σ`, so the kernel accepts the swap,
--- and `V2Matches.proj` does not tie a projection to its receiver's structure. These two guards
--- record that gap; they flip when the validator checks projections against their receiver. The
+-- and `V2Matches.proj` does not tie a projection to its receiver's structure. The `hygVerdict`
+-- guard records that gap and flips when the validator checks projections against their receiver;
+-- the `v1ChecksOk` guard shows the kernel accepts the forged module. The
 -- `feijoa check --cache-dir` path reads no hints, so a forged cache object cannot use it
 -- (`[#154, #225]` in `tests/boundaries.sh`).
 private def i154V1 : SModule := mustParseV1

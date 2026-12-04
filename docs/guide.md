@@ -37,8 +37,8 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 .lake/build/bin/feijoa check --v1-strict /tmp/Prelude.fj
 
 # Check with the `.fjc` disk cache (content-addressed by SHA-256). The check runs on the sources and
-# reads no cached object; it stores objects for --trust-cache, and --strict-cache reports an object
-# that differs from what it verified. Then drop objects unused for 30 days
+# reads no cached object as a hint; it stores objects for --trust-cache, and --strict-cache reports an
+# object that differs from what it verified. Then drop objects unused for 30 days
 .lake/build/bin/feijoa check --root lib --cache-dir /tmp/fj-cache --strict-cache examples/v2/LoopSpace.fj
 .lake/build/bin/feijoa cache gc --cache-dir /tmp/fj-cache --max-age-days 30
 

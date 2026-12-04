@@ -408,7 +408,12 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
         runCheckCachedVerified cfg cacheDir rootPath headerKnown filesMap sources checkerId diskArts res
       else
         let isTrusted : ModName → Bool := fun mn => trusted.contains (modNameToPath mn)
-        match checkV2FilesTrusted filesMap res.lookupHint isTrusted rootPath cfg.fuel with
+        -- Only trusted modules take their `V1` from the cache. Every other module is elaborated
+        -- from its source, so the validator checks the elaborator's output, not a cached object
+        -- that could choose a projection or an implicit argument (issues #154, #225).
+        let trustedHints : ModName → Option SModule := fun mn =>
+          if isTrusted mn then res.lookupHint mn else none
+        match checkV2FilesTrusted filesMap trustedHints isTrusted rootPath cfg.fuel with
         | .ok report =>
             let hitArts := res.keys.filterMap fun k =>
               if res.hitMods.any (· == k.modPath) then (diskArts k.key).toOption else none

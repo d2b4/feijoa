@@ -47,7 +47,8 @@ if re.search(r'(?m)\bwarning:', out):
 CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.checkFiles_sound",
     "Feijoa.CLI.checkV2Files_sound",
-    # Same kind of String wrapper, for the checker `--cache-dir` runs (2026-11-26 review, defect D6)
+    # Same kind of String wrapper, for the hint-assisted checker (2026-11-26 review, defect D6); the
+    # trusted checker's agreement theorems refer to it
     "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     # String wrappers of the trusted-cache checker's agreement theorems (issue #57)
     "Feijoa.CLI.checkV2FilesTrusted_agrees",
@@ -207,7 +208,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound",
-    # The exact checker `feijoa check --cache-dir` runs (2026-11-26 review, defect D6)
+    # The strict hint-assisted checker (2026-11-26 review, defect D6), which `--cache-dir` ran until 2026-12-04
     "Feijoa.Frontend.V2.checkV2CharModulesWithHintsStrict_sound",
     # F1/F2/F3 Extract
     "Feijoa.Extract.extractToIRWith_sound_erased",
@@ -320,12 +321,11 @@ PRODUCTION_ENTRY_THEOREMS = {
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
-# Checkers Main.lean must not call. A cached hint that passes the validator can still choose what is
-# checked (issues #154, #225), so the verified `--cache-dir` check reads no hints.
-FORBIDDEN_ENTRY_POINTS = {
-    "checkV2FilesWithHints": "a cached hint can choose what is checked (issues #154, #225); call checkV2Files",
-    "checkV2FilesWithHintsStrict": "a cached hint can choose what is checked (issues #154, #225); call checkV2Files",
-}
+# Main.lean must not name a hinted checker (`checkV2FilesWithHints`, `checkV2FilesWithHintsStrict`,
+# `V2.checkV2CharModulesWithHints…`, …). A cached hint that passes the validator can still choose
+# what is checked (issues #154, #225), so the verified `--cache-dir` check reads no hints. The raw
+# source is searched, comments and strings included, so no spelling of the call escapes the rule.
+HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')
 ENTRY_POINT_RE = re.compile(r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*)\b')
 
 # Every LSP server/IO checking or dispatch entry point in `Feijoa/LSP/{Server,IO}.lean`, mapped to
@@ -384,11 +384,11 @@ if not main_path.exists():
 else:
     main_src = main_path.read_text()
     main_code = "\n".join(l.split("--", 1)[0] for l in main_src.splitlines())
+    for name in sorted(set(HINTED_CHECKER_RE.findall(main_src))):
+        errors.append(f"Main.lean names the hinted checker '{name}': a cached hint can choose what is checked "
+                      "(issues #154, #225); the verified check calls checkV2Files")
     for fn in sorted(set(ENTRY_POINT_RE.findall(main_code))):
         if fn in NON_ACCEPTING_ENTRY_POINTS:
-            continue
-        if fn in FORBIDDEN_ENTRY_POINTS:
-            errors.append(f"Main.lean calls '{fn}': {FORBIDDEN_ENTRY_POINTS[fn]}")
             continue
         thm = PRODUCTION_ENTRY_THEOREMS.get(fn)
         if thm is None:
