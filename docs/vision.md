@@ -48,6 +48,7 @@ Version 1 deliberately leaves these out so the core checker, model, and extracto
 - **Full universe polymorphism and level inference.** Version 1 uses explicit universe levels (`U 0`, `U 1`, …) and explicit lifts. Level variables and constraint solving come after `F3`.
 - **Dependent pattern matching without K.** Version 1 compiles surface definitions through explicit dependent eliminators and structural recursion.
 - **Dynamic (runtime-input-dependent) universe transport in extraction.** Version 1 residualizes static cubical paths and `Glue` at extract time and diagnoses live runtime transport that has no executable rule ([design/extraction.md](design/extraction.md)).
+- **Security against a hostile local environment.** Files on disk, including caches, are trusted like the sources and the binary; defending against forged files is not a goal ([ADR-23](decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)). This holds beyond version 1.
 - **Cost bounds, imperative memory, and I/O verification.** Extracted code covers pure functions over algebraic data wrapped by a thin CLI codec.
 - **A broad mathematics library (v1 scope only).** Version 1 intentionally kept its library small to finish the verified kernel, model, and extractor first. Now that `F1`–`F6b` + `V2` + `V3` are complete, post-v1 phases expand Feijoa's library explicitly (see below).
 
