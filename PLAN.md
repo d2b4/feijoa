@@ -118,12 +118,20 @@ The seven domains this phase listed before 2026-11-26 (foundations, order theory
 
 Phases 0–10 and 12 are complete on `main`, and the [stage-3 review](docs/experiments/stage-3-review.md) recommends holding the library's scope. Each item below is a working hypothesis with the check that would confirm or overturn it, in priority order:
 
-1. **#154 (soundness).** First the stopgap the issue recommends: never take a module's `V1` from a hint when its source contains a projection, with the issue's three forged declarations as negative tests. Then nominal projections checked against `V2` types, which the issue expects to cover all 1,335 projections in the corpus. Check: the forgeries are rejected, and `lib/` and `examples/` still pass.
+1. **#154 (soundness).** First the stopgap the issue recommends: never take a module's `V1` from a hint when its source contains a projection, with the issue's three forged declarations as negative tests. Then nominal projections checked against `V2` types, which the issue expects to cover all 1,335 projections in the corpus. Check: the forgeries are rejected, and `lib/` and `examples/` still pass. Nominal projections change `V2Matches` and add a pinned theorem, so they go to the owner for discussion before they land ([organization.md](docs/organization.md#how-preferences-and-decisions-evolve)).
 2. **#124 (cost proofs).** Convert `Span.nameEq`, then conversion, `checkV2AppSpine` and `Extract/Reduce`, one batch each. Check: each `_cost` and `_val` theorem, the counted-function audit, and unchanged library check times.
 3. **#221 (LSP startup).** Make the server match batch: report `AMBIGUOUS_MODULE` on a document whose imports reach the ambiguous module, instead of refusing to start. This follows the verdict-parity principle of [docs/testing.md §5](docs/testing.md#5-test-design-lessons-from-the-2026-11-26-review). Check: the issue's reproduction, and the `D7` parity tests.
 4. **#98 (`let` copies).** Option 3 of the issue: share a twice-used `let` when the body elaborates with the variable opaque. Check: a differential run over `lib/`, `examples/` and the alpha-invariance corpus finds no new rejection, and the depth-18 chain stops doubling.
-5. **#216 (route D).** Run an extracted entry in process with the proved `CoreIR` evaluator. Check: the measurement in its first batch decides how much of the native path is still needed.
+5. **Native extraction over `lib/`.** The stage-3 review's second hold item: extract `Int` and `Q` arithmetic and comparisons from `lib/` to native C through `CoreIR`. Check: the extracted programs agree with the checker's evaluation on sample inputs.
 
-Questions for the owner, because a rule or an outside commitment is involved: whether #205's server-level theorem may join the `Classical.choice` allowlist (ADR-05 makes additions an owner decision); a repository license (#10); hosted CI (#6, deferred by the owner).
+#154 and #98 ask the owner to choose between options. Where the choice is reversible, the hypothesis rule in [AGENTS.md](AGENTS.md#how-to-read-our-docs-rationale-over-dogma) applies: take the option the evidence supports, record it, and test it.
 
-Lower priority: #12, #54, #125, #141, #148, #149, #150, #151, #152.
+Questions for the owner, because a rule, an outside commitment or an owner-reserved decision is involved:
+- whether #205's server-level theorem may join the `Classical.choice` allowlist (ADR-05 makes additions an owner decision);
+- whether to adopt route D (#216), which the issue leaves to the owner; its exit criteria are a pinned theorem, byte-identical output on at least three native entries, and a timing table;
+- a repository license, the library gate thresholds and the `OrderTheory` pilot's disposition (#10);
+- whether to change the same-head unification rule after the investigation (#12);
+- which checks proved by kernel evaluation stay kernel-checked (#54);
+- hosted CI (#6, deferred by the owner).
+
+Lower priority: #125, #141, #148, #149, #150, #151, #152.
