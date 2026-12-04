@@ -1062,8 +1062,10 @@ private inductive HeaderReadResult where
 
 /-- Read LSP headers terminated by `\r\n\r\n` or `\n\n`, one byte at a time: the pure
     reader `readHeaderFrom` of `Feijoa/LSP/Protocol.lean` with a byte source over standard input.
-    `readHeaderFrom_scanHeader` proves that this reader, over the bytes the source yields, returns
-    what `scanHeader headerLineValid HeaderScan.init` returns on them (issue #207). -/
+    `readHeaderFrom_scanHeader` proves that the same generic reader, run over a list of bytes,
+    returns what `scanHeader headerLineValid HeaderScan.init` returns on them and reads exactly
+    the bytes before `scanHeaderRest` (issue #207). Unproved: the byte source, and that running the
+    generic code in `IO` behaves as it does over a list. -/
 private def readHeaderLines (stdin : IO.FS.Stream) : IO HeaderReadResult := do
   -- An empty read is end of input; no panicking accessor is needed (issue #202).
   let next : IO (Option UInt8) := do return (← stdin.read 1)[0]?

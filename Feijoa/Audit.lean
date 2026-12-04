@@ -1572,12 +1572,12 @@ example :
   Feijoa.LSP.scanHeader_long_line
 
 -- The server's header loop is `readHeaderFrom` over a standard-input byte source; over a list it
--- computes `scanHeader` (issue #207).
+-- computes `scanHeader` and leaves `scanHeaderRest` unread (issue #207).
 example :
     ∀ (valid : List UInt8 → Bool) (fuel : Nat) (s : Feijoa.LSP.HeaderScan) (bytes : List UInt8),
       Feijoa.LSP.maxHeaderBytes ≤ s.total + fuel →
-      (Id.run ((Feijoa.LSP.readHeaderFrom Feijoa.LSP.popByte valid fuel s).run bytes)).1 =
-        Feijoa.LSP.scanHeader valid s bytes :=
+      Id.run ((Feijoa.LSP.readHeaderFrom Feijoa.LSP.popByte valid fuel s).run bytes) =
+        (Feijoa.LSP.scanHeader valid s bytes, Feijoa.LSP.scanHeaderRest valid s bytes) :=
   Feijoa.LSP.readHeaderFrom_scanHeader
 
 #print axioms Feijoa.LSP.decimalValue_natDecimalBytes
