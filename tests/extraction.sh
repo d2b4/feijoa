@@ -2525,8 +2525,9 @@ d2 = json.loads(r2.stderr)
 assert d2["stage"] == "elab" and d2["code"] == "UNKNOWN_NAME" and d2["span"] is not None, d2
 
 # 3. Forged .fjc artifact with matching sourceHash/artifactHash for `theorem bad : Nat := ?h`
-#    MUST be rejected under BOTH --strict-cache and default --cache-dir. Both report the source's own
-#    named hole (UNSOLVED_HOLE), which depends on no cached object (issue #155).
+#    MUST be rejected under BOTH --strict-cache and default --cache-dir. Both report exactly what the
+#    uncached check reports, the source's own named hole (UNSOLVED_HOLE, issue #155): the verified
+#    cached check reads no object (issues #154, #225).
 hole_file = os.path.join(ws, "ScHole.fj")
 hole_src = "module ScHole\ntheorem bad : Nat := ?h\n"
 open(hole_file, "w").write("module ScHole\ntheorem bad : Nat := zero\n")
@@ -2535,7 +2536,7 @@ r3 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "-
 assert r3.returncode == 0, (r3.returncode, r3.stderr)
 # Forge a content-addressed artifact for the new source the way an attacker who knows the format
 # would: recompute the SHA-256 source hash, the key and the payload hash (Feijoa/CLI/Cache.lean),
-# and store the old, hole-free V1 under the new key. Only the verified validator stands in the way.
+# and store the old, hole-free V1 under the new key.
 import glob, hashlib
 def sha(b): return hashlib.sha256(b).hexdigest()
 (old_path,) = glob.glob(os.path.join(cdir2, "objects", "*", "*.fjc"))
@@ -2552,15 +2553,18 @@ fjc_path = os.path.join(cdir2, "objects", art["key"][:2], art["key"] + ".fjc")
 os.makedirs(os.path.dirname(fjc_path), exist_ok=True)
 json.dump(art, open(fjc_path, "w"), separators=(",", ":"), ensure_ascii=False)
 
+r_plain = subprocess.run([feijoa_bin, "check", "--root", ws, "--json", hole_file], capture_output=True, text=True)
+assert r_plain.returncode == 1, (r_plain.returncode, r_plain.stdout, r_plain.stderr)
+d_plain = json.loads(r_plain.stderr)
+assert d_plain["code"] == "UNSOLVED_HOLE", d_plain
+
 r4 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--strict-cache", "--json", hole_file], capture_output=True, text=True)
 assert r4.returncode == 1, (r4.returncode, r4.stdout, r4.stderr)
-d4 = json.loads(r4.stderr)
-assert d4["code"] == "UNSOLVED_HOLE" and d4["stage"] == "validate", d4
+assert json.loads(r4.stderr) == d_plain, (r4.stderr, d_plain)
 
 r5 = subprocess.run([feijoa_bin, "check", "--root", ws, "--cache-dir", cdir2, "--json", hole_file], capture_output=True, text=True)
 assert r5.returncode == 1, (r5.returncode, r5.stdout, r5.stderr)
-d5 = json.loads(r5.stderr)
-assert d5["code"] == "UNSOLVED_HOLE", d5
+assert json.loads(r5.stderr) == d_plain, (r5.stderr, d_plain)
 PY
 
 echo "  -> Testing M10.0n numeric literals: a literal extracts to IRExpr.nLit and runs natively with host Nat"
