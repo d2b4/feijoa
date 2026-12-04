@@ -13,6 +13,7 @@ Status labels:
 - **Working decision:** A working assumption taken to close a defect, with a named point at which to re-examine it.
 - **Working preference:** The design the project builds on. The entry names the trials that support it and what would change it.
 - **Trial not run:** A trial was proposed but has not been run. The entry records the default in force until it is.
+- **Owner decision:** Set by the owner. It changes only through the owner.
 
 ## Summary table
 
@@ -40,6 +41,7 @@ Status labels:
 | ADR-20 | Numeric literals | Implemented & verified (`M10.0n`, 2026-11-27; completeness #14) | A core literal `Tm.natLit k` with two equations and a verified kernel evaluator for recursion with motive `Nat` over literals; no kernel primitive arithmetic |
 | ADR-21 | Zero-closure substitution and direct conversion dispatch | Implemented & verified (`M10.0d`, 2026-11-27) | `FastSubst` proved equal to `Subst`, and the kernel calls it |
 | ADR-22 | Cost proofs on one monadic source | Provisional (trial, #124) | Cost-proved functions are written once over `MonadTick`, run in `Id` and counted in `Feijoa.Cost` |
+| ADR-23 | Local files are trusted; security is a non-goal | Owner decision (2026-12-04) | Files on disk, the cache included, are trusted like the sources and the binary; no analysis, design or tests against forged files |
 
 ---
 
@@ -266,3 +268,10 @@ Status labels:
 - **What would change our mind:**
   - A function whose `Id` instance Lean does not specialize: closures in the strict audit, or a measurable slowdown.
   - Proof effort that grows faster than the function. The equation-lemma timeout at 70 cases is the first warning.
+
+### ADR-23: Local files are trusted; security is a non-goal
+- **Status:** Owner decision, 2026-12-04: "Listen, the security aspects you're analyzing are totally irrelevant. This is a local program working with files on disk. Stop going back to these "attacker" scenarios, we have to trust disk access or none of this works anyway. You should make a note of security as a non goal because you keep wasting time on it."
+- **Decision:** Feijoa is a local program. The files it reads, the `.fjc` cache included, are trusted like the sources and the binary. Work does not analyze, design or test against an attacker who forges files.
+- **What still matters:** a wrong result from an honest input, a corrupted or stale file, or a bug in Feijoa. The cache's integrity checks (payload hash, key inputs) guard against corruption and staleness. The validator's free positions (#154, #225; [design/validator-determinacy.md](design/validator-determinacy.md)) matter because an elaborator bug could use them, not because a forged hint could.
+- **Consequences for earlier work:** the forged-object tests added for #154 and #225 (`[#154, #225]` in `tests/boundaries.sh`) stay as regression tests of what the verified `--cache-dir` check does, and get no further work. The speed the verified cache gave up to stop reading hints (ADR-16, 2026-12-04 entry) can be restored if wanted, since hints are trusted files.
+- **What would change it:** sharing caches or checked objects between machines or users, which ADR-16 already treats as a separate decision.
