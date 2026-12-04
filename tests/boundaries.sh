@@ -1704,6 +1704,68 @@ for label, exp_code, body in neg_cases:
 PY
 
 # ---------------------------------------------------------------------------
+# [#154] A forged .fjc that swaps a projection between two structures with the
+#        same field types in the same order is not used: a module whose source
+#        has a projection is always elaborated.
+# ---------------------------------------------------------------------------
+echo "  -> [#154] Forged projection swap in a cached hint does not certify a false theorem"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#154 forged projection hint test failed"
+import hashlib, json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+d = pathlib.Path(scratch_str) / "i154"
+cache = d / "cache"
+d.mkdir(parents=True)
+(d / "P154.fj").write_text(
+    "module P154\n"
+    "structure Pair1 : U 0 where val : Nat; other1 : Nat end\n"
+    "structure Pair2 : U 0 where other2 : Nat; val : Nat end\n"
+    "def steal (p : Pair1) : Nat := p.val\n", encoding="utf-8")
+client = d / "C154.fj"
+client.write_text(
+    "module C154\nimport P154\n"
+    "theorem lie : Path Nat (P154.steal (P154.Pair1_mk zero (succ zero))) (succ zero) := <i> succ zero\n",
+    encoding="utf-8")
+
+def check(*extra):
+    return subprocess.run([feijoa, "check", "--json", "--root", str(d), *extra, str(client)],
+                          capture_output=True, text=True)
+
+# 1. Honestly, `lie` is false: `steal (0, 1)` is 0.
+r0 = check()
+assert r0.returncode == 1, (r0.returncode, r0.stdout, r0.stderr)
+assert json.loads(r0.stderr.strip().splitlines()[-1])["code"] == "PATH_BOUNDARY_MISMATCH", r0.stderr
+
+# 2. Cache P154, then forge its artifact: `steal` returns `Pair2_val p`, which is `snd p`.
+rw = subprocess.run([feijoa, "check", "--root", str(d), "--cache-dir", str(cache), str(d / "P154.fj")],
+                    capture_output=True, text=True)
+assert rw.returncode == 0, (rw.returncode, rw.stderr)
+objs = list((cache / "objects").rglob("*.fjc"))
+assert len(objs) == 1, objs
+
+def render(obj):
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+def payload_hash(obj):
+    return hashlib.sha256(render({k: v for k, v in obj.items() if k != "payloadHash"}).encode("utf-8")).hexdigest()
+
+art = json.loads(objs[0].read_text(encoding="utf-8"))
+assert payload_hash(art) == art["payloadHash"], "this test's renderer no longer matches the cache's"
+assert art["v1Source"].count("P154.Pair1_val p\n") == 1, art["v1Source"]
+art["v1Source"] = art["v1Source"].replace("P154.Pair1_val p\n", "P154.Pair2_val p\n")
+art["payloadHash"] = payload_hash(art)
+objs[0].write_text(render(art), encoding="utf-8")
+
+# 3. The forged artifact is well-formed, so it is not CACHE_TAMPERED; P154 has a projection, so it
+#    is elaborated instead of taken from the hint, and `lie` is still rejected for its own reason.
+for extra in ([], ["--strict-cache"], ["--trust-cache"]):
+    r = check("--cache-dir", str(cache), *extra)
+    assert r.returncode == 1, (extra, r.returncode, r.stdout, r.stderr)
+    diag = json.loads(r.stderr.strip().splitlines()[-1])
+    assert diag["code"] == "PATH_BOUNDARY_MISMATCH", (extra, diag)
+PY
+
+# ---------------------------------------------------------------------------
 # [M10.3s] V2 Sections (`section` / `universe` / `variable` / `include` / `end`)
 #          round-trip, `--v1-strict` isolation, and proof-cannot-change-statement controls
 # ---------------------------------------------------------------------------

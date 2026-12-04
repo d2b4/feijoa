@@ -180,6 +180,7 @@ Status labels:
     - Gate `[5/7]` fails if `scripts/verify.sh`, the library gate or the agent tools mention the flag;
     - objects are not shared across machines.
   - **Measured:** a fully trusted check of `Syllepsis.fj` takes `0.23 s` (`4.92 s` uncached). A trusted check of the 25-module `RationalsOrderedField.fj` chain takes `0.50 s` (`1.46 s` uncached, `1.03 s` with the verified cache).
+- **Hints skip modules with projections (2026-12-04, issue #154):** A module whose source contains a projection is always elaborated, never taken from a hint, under every cache mode. The validator does not yet tie a projection to its receiver's structure, and a forged hint that swapped `Pair1_val` for `Pair2_val` made a false theorem check. In `lib/`, 27 of 47 modules lose hint reuse; a warm check of `lib/Lib.fj` takes about 1 s longer ([design/v3-tooling.md](design/v3-tooling.md)). This lapses when projections are checked nominally.
 - **What would change our mind:** Sharing trusted objects across machines (a CI cache) would mean trusting another machine's build and is a separate decision. If a trusted run were ever found to accept what the verified checker rejects, without a hand-edited cache, the flag should be withdrawn until the cause is understood. Verified re-checking stays the unconditional default.
 
 ### ADR-17: Name-based validation with explicit binder hygiene

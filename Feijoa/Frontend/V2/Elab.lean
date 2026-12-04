@@ -2525,16 +2525,124 @@ private def qualifyHintEntries (curMod : ModName) (impMods : List ModName)
       gi' :: acc)
     baseGlobals
 
-/-- Hint-assisted `V2 → V1` elaboration: whenever `hints m.name = some sm` supplies a
+/-! ### Projections and cached hints (issue #154)
+
+`V2Matches.proj` checks a projection's field name and arity, not the structure of its receiver.
+Structures are transparent `Σ` definitions, so a cached `V1` hint can swap `Pair2_val` for
+`Pair1_val` when the two structures have the same field types in the same order, and the
+validator and the kernel both accept it. Until the validator ties a projection to its receiver's
+structure, a module whose source contains a projection never takes its `V1` from a hint: it is
+elaborated, and the validator checks the elaborator's own output. -/
+
+mutual
+  /-- Whether a tactic contains a `.field` projection. -/
+  def V2Tactic.hasProj : V2Tactic → Bool
+    | .intro _ | .introDim _ | .rfl | .sym | .splitGoal | .cases _ | .induction _ => false
+    | .exact e | .refine e | .apply e | .trans e | .ap e | .rewrite _ e => e.hasProj
+
+  /-- Whether a tactic list contains a `.field` projection. -/
+  def V2Tactics.hasProj : List V2Tactic → Bool
+    | [] => false
+    | t :: ts => t.hasProj || V2Tactics.hasProj ts
+
+  /-- Whether a `match` branch body contains a `.field` projection. -/
+  def V2Branches.hasProj : List (V2Pat × V2Expr) → Bool
+    | [] => false
+    | (_, e) :: bs => e.hasProj || V2Branches.hasProj bs
+
+  /-- Whether an expression contains a `.field` projection, at any depth: in `by` tactics,
+      motives, `let` annotations and `match` branches too. -/
+  def V2Expr.hasProj : V2Expr → Bool
+    | .leaf _ | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ => false
+    | .hole _ => false
+    | .proj _ _ => true
+    | .unOp _ a | .plam _ a => a.hasProj
+    | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
+    | .arrow a b | .prod a b | .eqPath a b | .app a b
+    | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
+        a.hasProj || b.hasProj
+    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
+    | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
+    | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c
+    | .quotEq a b c _ | .coeQuot _ a _ _ b _ _ c =>
+        a.hasProj || b.hasProj || c.hasProj
+    | .quot a _ _ b | .cQuot a _ _ b => a.hasProj || b.hasProj
+    | .coeId _ a b c _ _ d | .quotTrunc a b c d _ _ =>
+        a.hasProj || b.hasProj || c.hasProj || d.hasProj
+    | .glueTm _ a b c d e | .idRec _ _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
+        a.hasProj || b.hasProj || c.hasProj || d.hasProj || e.hasProj
+    | .glueP f? g? c _ =>
+        (match f? with | none => false | some f => f.hasProj) ||
+        (match g? with | none => false | some g => g.hasProj) ||
+        c.hasProj
+    | .coePushout _ a b c f g _ _ d =>
+        a.hasProj || b.hasProj || c.hasProj ||
+        f.hasProj || g.hasProj || d.hasProj
+    | .lam _ a? b => (match a? with | none => false | some a => a.hasProj) || b.hasProj
+    | .emptyRec m? t =>
+        (match m? with | none => false | some (_, c) => c.hasProj) || t.hasProj
+    | .boolRec m? t u0 u1 =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        t.hasProj || u0.hasProj || u1.hasProj
+    | .natRec m? z _ _ s t =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        z.hasProj || s.hasProj || t.hasProj
+    | .sumRec m? _ u _ v t =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        u.hasProj || v.hasProj || t.hasProj
+    | .listRec m? z _ _ _ c xs =>
+        (match m? with | none => false | some (_, m) => m.hasProj) ||
+        z.hasProj || c.hasProj || xs.hasProj
+    | .s1Rec m? b _ l sc =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        b.hasProj || l.hasProj || sc.hasProj
+    | .suspRec m? nT sT _ _ m sc =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        nT.hasProj || sT.hasProj || m.hasProj || sc.hasProj
+    | .truncRec m? _ f sq sc =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        f.hasProj || sq.hasProj || sc.hasProj
+    | .quotRec m? _ f eq tr sc =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        f.hasProj || eq.hasProj || tr.hasProj || sc.hasProj
+    | .pushoutRec m? _ fl _ fr _ _ fg sc =>
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        fl.hasProj || fr.hasProj || fg.hasProj || sc.hasProj
+    | .letIn _ ty? e body =>
+        (match ty? with | none => false | some ty => ty.hasProj) ||
+        e.hasProj || body.hasProj
+    | .matchExpr scrut m? branches =>
+        scrut.hasProj ||
+        (match m? with | none => false | some (_, c) => c.hasProj) ||
+        V2Branches.hasProj branches
+    | .byTactics tacs => V2Tactics.hasProj tacs
+end
+
+/-- Whether any parameter type, return type or body of a declaration contains a projection. -/
+def V2Decl.hasProj (d : V2Decl) : Bool :=
+  d.params.any (fun p => p.ty.hasProj) ||
+  d.retTy.hasProj ||
+  (match d.body with | none => false | some b => b.hasProj)
+
+/-- Whether any declaration of a module contains a projection. -/
+def V2Module.hasProj (m : V2Module) : Bool :=
+  m.decls.any V2Decl.hasProj
+
+/-- The cached hint for `m`, unless `m`'s source contains a projection (issue #154). -/
+def usableHint (hints : ModName → Option SModule) (m : V2Module) : Option SModule :=
+  if m.hasProj then none else hints m.name
+
+/-- Hint-assisted `V2 → V1` elaboration: whenever `usableHint hints m = some sm` supplies a
     compatible cached canonical `V1` `SModule`, skips `elabV2Module` and reconstructs
     `GlobalInfo` directly from `(m, sm)` (falling back to `elabV2Module` if `strict = false`
     and `sm`'s headers don't match, or passing `sm` straight through to verified `Validate.lean`
-    when `strict = true` so tampered hints are surfaced explicitly). -/
+    when `strict = true` so tampered hints are surfaced explicitly). A module whose source
+    contains a projection is always elaborated (`usableHint`, issue #154). -/
 def elabV2ModulesWithHintsAux (fuel : Nat) (strict : Bool) (hints : ModName → Option SModule) :
     List GlobalInfo → List V2Module → Except V2ElabErr (List SModule)
   | _, [] => .ok []
   | globals, m :: ms =>
-      match hints m.name with
+      match usableHint hints m with
       | some sm =>
           match globalInfosOfHint m sm globals with
           | some globalsRaw => do

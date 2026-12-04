@@ -45,7 +45,7 @@ def checkV2CharModulesWithHints (files : ModName → Option (List Char)) (hints 
     (root : ModName) (fuel : Nat) : Except V2FrontErr CheckV2Report
 ```
 
-- When `hints m.name = some cachedV1`, `elabV2ModulesWithHints` skips `elabV2Module` for `m` (updating `GlobalInfo` from the validated signature or falling back to `elabV2Module` on any structural mismatch) and passes the resulting `List SModule` straight through `checkV2ValidatedModules` (`checkV2ModsMatches` + verified `checkSModules`).
+- When `usableHint hints m = some cachedV1`, `elabV2ModulesWithHints` skips `elabV2Module` for `m` (updating `GlobalInfo` from the validated signature or falling back to `elabV2Module` on any structural mismatch) and passes the resulting `List SModule` straight through `checkV2ValidatedModules` (`checkV2ModsMatches` + verified `checkSModules`).
 - **`checkV2CharModulesWithHints_sound` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`):** Proves the **exact same 7 clauses** as `checkV2CharModules_sound` universally over *any* arbitrary `hints : ModName → Option SModule` — proving mathematically that **no malicious or corrupted cache hint can ever cause an invalid file or tampered statement/definition to be accepted**.
 
 ### 2.2 Verified Prefix Resumption (`Feijoa/Frontend/Resolve/Check.lean`)
@@ -120,6 +120,13 @@ The artifact of key `k` is stored at `<cache-dir>/objects/<k[0:2]>/<k>.fjc`:
   `v1Source` that does not match the source is rejected by the verified validator, which compares
   the hint against the elaborated source (`V2_STMT_MISMATCH` / `V2_BODY_MISMATCH`); see §1 (item 1),
   §2.1 and `checkV2CharModulesWithHints_sound`. The opt-in `--trust-cache` (§3.3) is the exception.
+- **Not for modules with projections (#154).** The validator does not yet tie a projection to its
+  receiver's structure, so a forged `v1Source` could swap projections between two structures with
+  the same field types in the same order. A module whose source contains a projection is therefore
+  always elaborated: `usableHint` returns no hint for it, under every cache mode. In `lib/`, 27 of
+  47 modules have one. A warm `--cache-dir` check of `lib/Lib.fj` took 6.2–6.5 s instead of
+  5.2–5.5 s (6.8 s with no cache), and `--trust-cache` 1.6–1.9 s instead of 0.85–1.1 s, three runs
+  each on 4 cores.
 
 `feijoa-cache-v1` files (`<cache-dir>/<Mod.Name>.fjc`, 64-bit FNV-1a fingerprints) are no longer
 read; `feijoa cache gc` removes them.
