@@ -10,7 +10,9 @@ Feijoa is a long-running scientific and engineering project building a standalon
 
 Process notes and architectural decisions in this repository record **current preferences, rationale, and working assumptions**, not permanent decrees. Later agents should understand *why* a preference was chosen, test it empirically when doubts arise, and propose evidence-backed alternatives in [docs/research-log.md](docs/research-log.md) and [docs/decisions.md](docs/decisions.md) rather than blindly working around an earlier guess.
 
-The only truly firm principles are **scientific and mathematical honesty**: never present a proof containing `sorry` or an unchecked compiler escape hatch as verified, always report actual `#print axioms` outputs and test runs accurately, and keep what is proved distinct from what remains in the Trusted Computing Base.
+**Avoid arbitrary binding decisions; make progress on changeable hypotheses.** Most choices here can be revised later. When one comes up, take the option the evidence best supports and record it as a working hypothesis. Say what it rests on and what result would change it. Then test or verify it at the level its risk calls for: a probe, a measurement, a differential run, a gate, or a proof. Keep working rather than waiting for a ruling on such a choice. Bring the owner a question when no test can settle it or no later change could undo it, such as licensing or a commitment outside the repository. [docs/organization.md](docs/organization.md#how-preferences-and-decisions-evolve) lists the high-leverage boundary shifts that also go to the owner before they land in mainline, even when a trial supports them. Rules that require the owner's approval, such as ADR-05's for allowlist additions, stay in force until the owner changes them, and the owner's statements are recorded as theirs.
+
+Beyond the owner's approval rules, the firm principles are **scientific and mathematical honesty**: never present a proof containing `sorry` or an unchecked compiler escape hatch as verified, always report actual `#print axioms` outputs and test runs accurately, and keep what is proved distinct from what remains in the Trusted Computing Base.
 
 ## Start here
 
@@ -25,8 +27,9 @@ Read only the documents relevant to your task:
 - **Codebase organization, workflow preferences, and verification gates:** [`docs/organization.md`](docs/organization.md)
 - **Fast layer-to-test routing & CLI/extraction test procedures:** [`docs/testing.md`](docs/testing.md)
 - **Architectural decisions and working assumptions (ADRs):** [`docs/decisions.md`](docs/decisions.md)
-- **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to `rule-sheet.md`, `kernel.md`, `model.md`, `language.md`, `v2-elaborator.md`, `v3-tooling.md`, `correctness.md`, `extraction.md`)
+- **Technical specifications:** [`docs/design/README.md`](docs/design/README.md) (routes to every design note, including `rule-sheet.md`, `kernel.md`, `correctness.md`, `extraction.md` and `v3-tooling.md`)
 - **Initial `F0` prototype record:** [`docs/prototype.md`](docs/prototype.md)
+- **Concluded phases (history, not current scope):** [`docs/plan-history.md`](docs/plan-history.md)
 
 ## Current engineering preferences (with rationale)
 
@@ -46,7 +49,7 @@ Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast 
 
 ```sh
 bash scripts/verify.sh                         # full 7-gate build, tests, axiom audit, hygiene/DAG, gate self-tests, native extraction
-bash scripts/test-verify-gates.sh              # fast negative-control self-test for Gates [4/7] and [5/7]
+bash scripts/test-verify-gates.sh              # fast negative-control self-test for Gates [4/7], [5/7] and [7/7]
 bash scripts/bench.sh                          # reproducible V1/V2 CLI check, native C, and hot-loop univalence benchmarks
 bash scripts/verify-lib.sh                     # library gate for lib/ (Phase 12; conventions in lib/README.md)
 lake build                                     # build mainline targets (Feijoa, feijoa)

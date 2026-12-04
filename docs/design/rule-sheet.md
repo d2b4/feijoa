@@ -1,6 +1,6 @@
 # Object Theory Rule Sheet
 
-This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`–`F5c`** are all implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/Judgments.lean`.
+This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`–`F6b`** are all implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/Judgments.lean`.
 
 It uses named presentation for readability (the Lean core encodes dual scopes with well-scoped `Fin d`, `Fin n` per [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax), implemented with zero dependent casts in `Feijoa/Syntax/`) and leaves checking algorithms to [kernel.md](kernel.md). Where a rule follows or departs from Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
 
@@ -388,7 +388,7 @@ Following Sterling & Angiuli (LICS 2021, §2 / Fig. 2) and Loquat `CartesianCirc
 Because `S¹` (`S1Rel`) does not satisfy constant-line regularity, a parameterized HIT `H A` cannot have both a constant-`A` `com_fhcom` rule and a general `com` decomposition into `fhcom` + coercion (`coe (_. Susp S¹) 0 1 (merid base i) = merid (coe S¹ 0 1 base) i ≠ merid base i`). Nor may a declarative rule carry a side condition `φ ≠ ⊥`, since `(i = j)⟨0/i, 1/j⟩ = ⊥` breaks dimension-substitution stability. Therefore:
 
 - `fhcom (Susp A)` and `fhcom (Trunc A)` remain **canonical** values (`Ty.hasFhcom` returns `true` for `.susp _` and `.trunc _` — admitting `fhcom`, `fhcom_refl`, `fhcom_face`, and `fhcom_cong` — while `Ty.isDiscreteHead` stays `false` so constant-line `com_fhcom` never fires on parameterized HITs, with no constructor-matching `fhcom` rule and no `fhcom_to_com` reduction in `Model/Step.lean`).
-- Coercion along a line of `Susp A` or `Trunc A` is represented by dedicated syntax constructors **`coeSusp A r r' b`** and **`coeTrunc A r r' b`**.
+- Coercion along a line of `Susp A` or `Trunc A` is written **`coeSusp A r r' b`** and **`coeTrunc A r r' b`**; in `Feijoa/Syntax/Term.lean` these are `@[match_pattern]` abbreviations over the single constructor `Tm.coeHit` (see §8).
 - `com` on `Susp A` and `Trunc A` reduces **unconditionally** (no `φ ≠ ⊥` or constancy side conditions) to `fhcom` of `coeSusp` / `coeTrunc` — 100% `DSub`-stable, compatible with `com_refl` and `com_face`, and deterministic in `Step.lean`.
 
 ### 5.2 Suspension `Susp A` (`M6.1`–`M6.2`)
@@ -490,7 +490,7 @@ Validated by [PoC 10](../experiments/poc10-swan-id.md) (2026-11-24; updates [ADR
 
 ### 7.1 Core Syntax (`Feijoa/Syntax/Term.lean`)
 - **Type former:** `Ty.id (A : Ty d n) (a0 a1 : Tm d n)` (`Id A a₀ a₁`), with `Ty.hasFhcom = true`, `Ty.isDiscreteHead = false`, and `Ty.isF2Skeleton = true`.
-- **Terms (4 constructors):**
+- **Terms (four term forms; `coeId` is an abbreviation over `Tm.coeHit`):**
   - `Tm.idIn (φ : Cof d) (p : Tm d n)` — checking introduction pairing constancy cofibration `φ` with path `p : PathP (_. A) a₀ a₁`; reflexivity is the abbreviation `Tm.reflId a := .idIn .ctop (.plam a.dshift)` (zero extra core constructor).
   - `Tm.idRec (A : Ty d n) (a0 : Tm d n) (C : Ty d (n + 2)) (dTerm e : Tm d n)` — synthesizing `J` eliminator with motive `C` in `(.snoc (.snoc Γ A) (.id A.tshift a0.tshift (.var 0)))` (reusing `Ty.tsubst2 := Ty.tsubst (TSub.pair2 y q)`).
   - `Tm.coeId (A : Ty (d + 1) n) (a0 a1 : Tm (d + 1) n) (r r' : Dim d) (b : Tm d n)` — synthesizing line coercion across `i. Id A(i) a₀(i) a₁(i)`.

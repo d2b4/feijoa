@@ -26,7 +26,7 @@ All eleven architectural PoCs (each report's `Replay` line says whether its spik
 
 - **Gated decisions:** [ADR-03](decisions.md#adr-03-checking-architecture-standalone-verified-kernel-vs-lean-model-translation), [ADR-12](decisions.md#adr-12-mathlib-dependency-policy).
 - **Risk targeted:** Building a dependent cubical presheaf model in Lean 4 without Mathlib may suffer severe `Eq.rec` / `HEq` dependent-transport ("cast") boilerplate, or may work cleanly enough to serve both consistency and extraction specification.
-- **Concrete artifact (`Feijoa/Experiments/PresheafModel/`):**
+- **Concrete artifact (`Feijoa/Experiments/PresheafModel.lean`, retired):**
   1. Define `CubeSub`, `SemCtx`, `SemTy`, `SemTm`, `Empty`, `Bool`, `Nat`, `Π`, `Σ`, and `Type`-valued `PathP` (with `Prop`-valued naturality and boundary proofs) following [design/model.md](design/model.md).
   2. Restrict an open dependent path along a **diagonal** substitution `i, j ↦ i` and prove both endpoint laws and `funext` for paths.
   3. Interpret a miniature `F1` syntax fragment (`Bool`, `Nat`, `Π`, `PathP`) into the model and prove `¬ HasType ... Empty` (consistency) and `⟦t⟧.val 0 .unit : Nat` (ground adequacy).
@@ -42,7 +42,7 @@ All eleven architectural PoCs (each report's `Replay` line says whether its spik
 
 - **Gated decision:** [ADR-06](decisions.md#adr-06-binder-representation-in-core-syntax).
 - **Risk targeted:** Changing binder representation after `F1` lands forces rewriting every syntax, rule, kernel, model, and extraction proof. Feijoa has *two* variable scopes (dimensions + terms), making substitution commutation (`subst_dsubst_comm`) the decisive stress test.
-- **Concrete artifact (`Feijoa/Experiments/Binders/`):**
+- **Concrete artifact (`Feijoa/Experiments/BindersScoped.lean` and `BindersUnscoped.lean`, retired):**
   Implement the same tiny dependent fragment (`Dim`, `Bool`, `Π`, `PathP`) **twice** side by side:
   - *Variant A (Well-scoped):* `Dim d`, `Tm d n` indexed by `Fin d` and `Fin n`.
   - *Variant B (Unscoped):* `Dim`, `Tm` using `Nat` indices plus `Scoped d n` predicates.
@@ -61,7 +61,7 @@ All eleven architectural PoCs (each report's `Replay` line says whether its spik
 
 - **Gated decision:** [ADR-07](decisions.md#adr-07-surface-to-core-verification-boundary).
 - **Risk targeted:** Proving soundness from raw `String` bytes through lexing, parsing, name resolution, elaboration, and kernel checking (`checkFiles_sound`) can easily blow up if the parser or correspondence relation is over-engineered.
-- **Concrete artifact (`Feijoa/Experiments/FileCheck/`):**
+- **Concrete artifact (`Feijoa/Experiments/FileCheck.lean`, retired):**
   1. Implement a total recursive-descent parser for a tiny `V1` subset (`module`, `def`, `theorem`, `axiom`, `Bool`, `Nat`, `Pi`, `PathP`) over a minimal 2-file import graph.
   2. Specify `ParsesTo`, `ElaboratesTo`, and `AssumptionsSound` in Lean.
   3. Prove `checkFiles_sound` end-to-end with zero `sorry` and zero `Classical.choice`.
@@ -76,7 +76,7 @@ All eleven architectural PoCs (each report's `Replay` line says whether its spik
 
 - **Gated decision:** [ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission).
 - **Risk targeted:** Moving beyond `F0`'s finite 2-row Boolean truth table requires residualizing recursive definitions over unbounded inputs (`Nat`), proving termination + input/output agreement for *every* runtime input, and shrinking the string-emitter TCB.
-- **Concrete artifact (`Feijoa/Experiments/NatExtract/`):**
+- **Concrete artifact (`Feijoa/Experiments/NatExtract.lean`, retired):**
   1. Define a minimal `CoreIR` (`Bool`, `Nat`, `Pair`, `ite`, `natFold`, `letVal`) with a total Lean evaluator `CoreIR.eval`.
   2. Lower checked `F1`-style `add : Nat → Nat → Nat` and `mul` (plus a proof-bearing pair projection `fst (pair (add m n) proof)`) from core terms to `CoreIR`.
   3. Prove `extract_sound` quantifying over all `m n : Nat` (no finite enumeration!).
@@ -92,7 +92,7 @@ All eleven architectural PoCs (each report's `Replay` line says whether its spik
 
 - **Gated milestone:** Phase 2 (`F2`) entry gate.
 - **Risk targeted:** Two risks observed in Loquat's cubical deciders (which rely on linear fuel search via `ConstructiveEpsilon`): (1) Cartesian cofibrations with `∧` and `∀` plus face-splitting conversion can become slow or brittle on diagonals; (2) checking soundness must remain cleanly decoupled from full cubical normalization.
-- **Concrete artifact (`Feijoa/Experiments/CubicalNbE/`):**
+- **Concrete artifact (`Feijoa/Experiments/CubicalCof.lean` and `CubicalNbE.lean`, retired):**
   1. Implement `Cof` (`=, ∨, ∧, ∀`) and DNF + unifier `entailsDec` in Lean (following Loquat `C1a-Conj`), proving soundness and completeness, and passing the negative test rejecting `i = 0 ∨ i = 1`.
   2. Implement `Bool` + `Π` + `PathP` + `com` + `split` + `abort` with fuel-bounded face-aware NbE and bidirectional checker.
   3. Prove **soundness** (`checkDecl_sound`) *without* proving normalization/completeness.
@@ -107,7 +107,7 @@ All eleven architectural PoCs (each report's `Replay` line says whether its spik
 
 - **Gated decision:** [ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission) (`F3` extraction architecture).
 - **Risk targeted:** Feijoa's defining claim is that programs using computational univalence (`ua` via `Glue`) extract to clean, fast, verified native code. If static cubical residualization fails to eliminate `Glue`/`com` redexes on symbolic inputs (or blows up term sizes exponentially), `F3` extraction must pivot.
-- **Concrete artifact (`Feijoa/Experiments/UAExtract/`):**
+- **Concrete artifact (`Feijoa/Experiments/UAExtractCore.lean` and `UAExtract.lean`, retired):**
   1. Over a single-universe (`U 0`) + `Glue` + `Bool` + `Nat` fragment, check:
      - *Case A:* `negByUA : Bool → Bool` via `coe` along `ua negEquiv`.
      - *Case B:* `binSucc : BinNat → BinNat` (or `natAddViaBin : Nat → Nat → Nat`) via `transport` along `ua natBinEquiv` (testing data refinement from unary specifications to binary representations via computational univalence).

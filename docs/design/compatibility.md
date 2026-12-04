@@ -27,7 +27,7 @@ The `V1` surface language ([`language.md`](language.md)) is the **frozen, direct
 The `V2` surface language ([`v2-elaborator.md`](v2-elaborator.md)) is a strict superset of `V1` (modulo reserved `V2` keywords such as `let`, `in`, `match`, `with`, `return`, `by`, `structure`, `extends`, `where`, `section`, `universe`, `variable`, `include`, `end`).
 
 - Prefer **contextual keywords** (e.g., `Path`, `qualified`, `as`, `hiding`) for new `V2` clauses so existing identifiers remain valid.
-- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`.
+- Every `V2` file accepted by batch `feijoa check` produces an equivalent verified `V1` signature validated by `Validate.lean` and `Binding.lean`, with identical verdicts across `feijoa check`, `feijoa lsp`, `tools/feijoa-lsp-ctl.py`, and `tools/feijoa-mcp.py`. One exception is open: `feijoa lsp` refuses to start when two `--root`s offer one module, even a module no checked file imports (#221).
 
 ---
 

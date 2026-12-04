@@ -49,13 +49,13 @@ flowchart LR
     Checked["Checked Feijoa Core\n(f : A → B in CheckedSig)"]
     Resid["Stage 1: Static Cubical Residualizer\n(symbolic input x : A;\nnormalize PathP, com, Glue, ua,\ninline/specialize higher-order args)"]
     IR["Stage 2: Typed CoreIR\n(algebraic data, first-order defs,\nlet-sharing, match, structural rec;\nzero cubical primitives)"]
-    Emit["Stage 3: Self-Certifying Lean Emitter\n(emits def exported +\nLean-checked agreement theorem +\nJSON CLI wrapper)"]
+    Emit["Stage 3: Self-Certifying Lean Emitter\n(emits def exported +\nJSON CLI wrapper; with --verify,\na Lean-checked agreement theorem)"]
     Native["Pinned Lean 4 Compiler\n(lean -c + leanc → native binary)"]
 
     Checked --> Resid --> IR --> Emit --> Native
 ```
 
-### Stage 1: Static cubical residualization (`Feijoa/Extract/Reduce.lean`, `Feijoa/Extract/Residualize/*`, verified for `F1`–`F5c`)
+### Stage 1: Static cubical residualization (`Feijoa/Extract/Reduce.lean`, `Feijoa/Extract/Residualize/*`, verified for `F1`–`F6b`)
 
 Given a checked closed export `entry` in signature `S` (`extractToIRWith fuel S entry liftBool`, with `extractToIR` = `liftBool = false`):
 1. Normalize the declared core entry type via `extNormTy fuel S A` (decoding `El`/codes/`lift` and static `Glue` faces via open `defDecl`-only `TyRed`, leaving `F2` skeletons untouched), erase via `eraseCoreTy A'` (stripping `PathP` arguments and `PathP` fields inside `Σ` types—so `Sigma (s : Nat) * PathP ...` erases to `Nat` and `Pi (p : PathP ...) -> B` drops `p`—while rejecting `Empty` with `UNSUPPORTED_EMPTY_TYPE`, unreduced `F3` type heads with `LIVE_CUBICAL_OP`, and pure-proof exports with `ERASED_EXPORT_TYPE`), and verify that the erased type matches a first-order curried `ExportSig` (`irTyToExportSig`).
@@ -75,7 +75,7 @@ Given a checked closed export `entry` in signature `S` (`extractToIRWith fuel S 
 - **`F3` (`examples/BinNat.fj`):** `natAddViaParity : Nat → Nat → Nat` transports `parityAdd : ParityNat → ParityNat → ParityNat` across `ua parityEquiv : PathP (_. U 0) ParityNat Nat` (built from full half-adjoint equivalence `haEquiv`, `secParity`, `retParity`, `cohParity`). Stage 1 completely eliminates all `Glue`/`com`/equivalence proofs, leaving `fromParity (parityAdd (toParity m) (toParity n))` running `[500000, 1] -> 500001` in `4.82 ms` standalone native C!
 - **`F4`–`F5c` verified (`examples/List.fj`, `examples/Circle.fj`, `examples/v2/{Suspension,Truncation,UniversePoly,Identity}.fj`):** `List A` lowers to `DataTy.list`, `IRTy.list`, `CoreIR.{nil,cons,listFold}` (backed by tail-recursive `listFoldHost`), and verified JSON array `[...]` codecs for unbounded list extraction (`certAppend`, `reverseNat`, `mapSucc` on 20,000-element JSON lists with O(1) stack, `flattenNat`); `S¹`, `Susp A`, `Trunc A` (incl. `coeSusp`/`coeTrunc`), and Swan's `Id A a₀ a₁` (erased in `eraseCoreShape` alongside `PathP`, with static `idRec`/`coeId` reduction) stay inside static cubical residualization so all `Circle.wind*`, `V2.LoopSpace.windDecode*`, `V2.Suspension.certSuspEmptyBit`, Singleton-extracted `V2.Truncation.certTrunc{Bit,Two}`, and Swan-`Id` `V2.Identity.certIdAdd` & `V2.Identity.certIdNotByUA` (lowering `transportId` through `J` on `uaId notEquivPoly`!) pass `--verify` (`rfl`) and run natively (while live `Circle.winding`, `windRoundTrip`, `openSuspBit`, `openTruncUnit`, and `openIdUse` are rejected with `LIVE_CUBICAL_OP`). In `F5b`, exported entries must be monomorphic (`levelParams = 0`; polymorphic entries like `V2.UniversePoly.liftOut` are rejected with `NON_DATA_EXPORT_TYPE`), while calls to universe- and type-polymorphic helpers instantiate to ground levels and monomorphize cleanly via `Residualize/`'s `.app` whnf fallback (`V2.UniversePoly.certPolyUA` through polymorphic `ua.{0}` and `V2.UniversePoly.certPolyLiftNat` through polymorphic `Lift.{0, 1}` pass `--verify` `rfl` and run natively).
 
-### Stage 2: Typed intermediate language (`Feijoa/Extract/CoreIR.lean`, verified for `F1`–`F5c`)
+### Stage 2: Typed intermediate language (`Feijoa/Extract/CoreIR.lean`, verified for `F1`–`F6b`)
 
 `CoreIR` is an intrinsically typed (`IRExpr : List IRTy → IRTy → Type`), strictly terminating functional language in Lean:
 

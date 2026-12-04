@@ -219,7 +219,9 @@ the lazy path may answer `false` where more budget would answer `true`.
 `checkSig_complete`, `canonSig_complete`) keep their statements. Their fuel-free relations
 (`BidirSynth`, `CanonSynth`) gain a case for a literal, which infers `Nat` at once. Conversion
 enters them only through `ConvTmOk`, which is defined by the algorithm, so it needs no new
-case.
+case. The literal evaluator itself was later proved complete on the `LitEval` fragment
+(#14, PR #47: `litAll_complete`, `evalNatLit_complete`, `convNatLit_complete`,
+`convTmDirectCore_nat_lit_complete`).
 
 ## 7. Extraction (`Feijoa/Extract`)
 
@@ -277,7 +279,7 @@ print a literal in decimal and leave `succ` chains as written.
   meta-free mismatch already is.
 - **Lowering and validation.** A literal lowers to `SExpr.natLit n`. `Validate.lean` relates
   `V2Leaf.natLit n` to `SExpr.natLit n` and nothing else, so the validator still rejects a
-  `V1` statement whose numerals differ from the source (`3` against `succ 3` included).
+  `V1` statement whose numerals differ from the source (`3` against `succ 2` included).
   `checkV2ModsMatches_sound` keeps its statement.
 - **Not in this milestone:** literal patterns (`| 3 => …`), literals for other types, and
   numeric notation for levels beyond what `V1` has.

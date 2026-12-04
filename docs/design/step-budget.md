@@ -1,7 +1,7 @@
 # Design Note: Deterministic Kernel Step Budget (`D10` Follow-Up)
 
 **Status:** Design note (`PLAN.md` Phase 11 follow-up; no kernel changes landed yet).  
-**Related:** [`kernel.md`](kernel.md), [`v3-tooling.md`](v3-tooling.md), `Main.lean` (`--timeout-ms`, `--fuel`).
+**Related:** [`kernel.md`](kernel.md), [`v3-tooling.md`](v3-tooling.md), `Main.lean` (`--timeout-ms`, `--fuel`). [ADR-22](../decisions.md#adr-22-cost-proofs-on-a-single-monadic-source) (#124) rejects this note's Option 1 for cost proofs and proves per-function step counts on one monadic source instead, which starts Option 3's single-step cost bounds.
 
 ---
 
@@ -23,15 +23,15 @@ A **deterministic step budget** (`steps : Nat`) threaded through kernel normaliz
 
 ## 2. Current Kernel Surface & Proof Footprint
 
-The verified kernel spans **17 files / 19,225 LOC**:
+The verified kernel spanned **17 files** when this note was written (2026-11-29); the rows below sum to 17,213 lines. These figures date the note and are not maintained:
 
 | Layer | Files | LOC | Role |
 | --- | --- | ---: | --- |
-| Outcomes & cofibrations | `Outcome.lean`, `Cof.lean` | 993 | `CheckOutcome`, face entailment |
+| Outcomes & cofibrations | `Outcome.lean`, `Cof.lean` | 993 | `CheckOutcome`; face entailment, which has since moved to `Rules/CofDec.lean` (#197) |
 | WHNF & literal eval | `Eval/{Base,LitBase,Lit,Sound,Mono,LitComplete}.lean`, `Eval.lean` | 3,601 | `whnfTy`, `whnfTm`, `evalNatLit` + soundness, monotonicity, completeness |
 | Conversion | `Conv/{Core,Sound,SoundTm,Mono,CodeComplete}.lean`, `Conv.lean` | 6,114 | `convTy*`, `convTm*`, `convNeut*` + soundness, monotonicity, code completeness |
 | Bidirectional checker | `Check.lean`, `Complete.lean` | 6,505 | `checkTyWf`, `inferType`, `checkType`, `checkDecl`, `checkSig` + soundness, monotonicity, completeness |
-| **Total** | **17 files** | **19,225** | All theorems proved in `[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean` |
+| **Total** | **17 files** | **17,213** | All theorems proved in `[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean` |
 
 Key verified signatures today:
 
@@ -49,7 +49,7 @@ Pinned downstream theorems depending on these signatures (in `Feijoa/Audit.lean`
 - `checkSig_sound`, `checkSig_mono` / `checkSig_mono_ok`, `checkSig_complete`, `canonSig_complete`
 - `checkSModules_sound`, `checkSModules_resume_sound`, `checkDeclPrefix_resume_sound`
 - `checkCharModules_sound`, `checkV2CharModules_sound`, `checkV2CharModulesWithHintsStrict_sound`
-- `extractFromFiles_sound`, `extractV2FromFiles_sound`, `Feijoa.Bridge.extracted_eval_sound`
+- `extractFromFiles_sound`, `extractV2FromFiles_sound`, the `Feijoa.Bridge` `extract*_semantic_adequacy` theorems
 
 ---
 
@@ -102,7 +102,7 @@ Add an optional step counter **only** if a concrete workload requires determinis
 
 ## 4. Concrete Recommendation
 
-**Recommend Option 3 for Phase 11 (do not churn the 19,225-LOC kernel right now).**
+**Recommend Option 3 for Phase 11 (do not churn the kernel right now).**
 
 1. **Cost/benefit today:** Threading `remSteps` through all 17 kernel files touches `Eval/Mono.lean`, `Conv/Mono.lean`, `Complete.lean`, `Eval/Sound.lean`, `Conv/Sound*.lean`, `Check.lean`, and all downstream `Audit.lean` pins, and risks regressing the Phase 11.3 cold-batch speedups via extra allocations on every `whnf`/`conv` call. Meanwhile, all real libraries (`lib/` 13 modules in `1.21 s` V2 / `745 ms` `--v1-strict`, all 12 `examples/v2/` modules) check comfortably inside the default depth `fuel = 1024`, and `--timeout-ms` already protects callers against adversarial inputs.
 2. **Trigger to revisit (implement Option 1):** Revisit when Feijoa needs deterministic, host-independent rejection of adversarial inputs (e.g., an untrusted web playground, automated grading harness, or cross-host proof-checking benchmark requiring reproducible resource limits). When triggered, follow the Option 1 checklist above (`StepOutcome` with `s₁' ≤ s₂'` monotonicity invariant, plus step accounting inside `whnfTm` and `convTmStep`).
