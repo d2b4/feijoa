@@ -3871,16 +3871,12 @@ private def advProjChainSkipV1 : SModule := mustParseV1
 
 -- 52c.11 Issue #154: a projection swapped between two structures whose fields have the same types
 -- in the same order. Both elaborate to the same transparent `Σ`, so the kernel accepts the swap,
--- and `V2Matches.proj` does not tie a projection to its receiver's structure. Until it does, a
--- module whose source has a projection never takes its `V1` from a cached hint (`usableHint`).
-private def i154Header : String :=
-  "structure Pair1 : U 0 where val : Nat; other1 : Nat end\n\
-   structure Pair2 : U 0 where other2 : Nat; val : Nat end\n\
-   def steal (p : Pair1) : Nat := p.val\n\
-   def steal2 : Pi (q : Pair1) -> Nat := fun q => q.val\n"
-
-private def i154V1Header (m : String) : String :=
-  "module " ++ m ++ "\n\
+-- and `V2Matches.proj` does not tie a projection to its receiver's structure. These two guards
+-- record that gap; they flip when the validator checks projections against their receiver. The
+-- `feijoa check --cache-dir` path reads no hints, so a forged cache object cannot use it
+-- (`[#154, #225]` in `tests/boundaries.sh`).
+private def i154V1 : SModule := mustParseV1
+  "module I154\n\
    def Pair1 : U 0 := cSigma (val : cNat 0) * cNat 0\n\
    def Pair1_mk : Pi (val : Nat) -> Pi (other1 : Nat) -> El Pair1 := fun (val : Nat) => fun (other1 : Nat) => (val, other1)\n\
    def Pair1_val : Pi (self : El Pair1) -> Nat := fun (self : El Pair1) => fst self\n\
@@ -3889,58 +3885,18 @@ private def i154V1Header (m : String) : String :=
    def Pair2_mk : Pi (other2 : Nat) -> Pi (val : Nat) -> El Pair2 := fun (other2 : Nat) => fun (val : Nat) => (other2, val)\n\
    def Pair2_other2 : Pi (self : El Pair2) -> Nat := fun (self : El Pair2) => fst self\n\
    def Pair2_val : Pi (self : El Pair2) -> Nat := fun (self : El Pair2) => snd self\n\
-   def steal : Pi (p : El Pair1) -> Nat := fun (p : El Pair1) => " ++ m ++ ".Pair2_val p\n\
-   def steal2 : Pi (q : El Pair1) -> Nat := fun (q : El Pair2) => " ++ m ++ ".Pair2_val q\n"
-
--- The false theorem `lie` (`Pair1_val (0, 1) = 1`), and `steal`/`steal2` returning `other1`.
-private def i154LieSrc : String :=
-  "module I154\n" ++ i154Header ++
-  "theorem lie : Path Nat (Pair1_mk zero (succ zero)).val (succ zero) := <i> succ zero\n"
-private def i154LieForged : SModule := mustParseV1 (i154V1Header "I154" ++
-  "theorem lie : PathP (_. Nat) (I154.Pair2_val ((Pair1_mk zero) (succ zero))) (succ zero) := <i> succ zero\n")
-private def i154Files (src : String) : ModName → Option (List Char) := fun mn =>
-  if mn == pathToModName "I154" then some src.toList else none
-private def i154Hint (sm : SModule) : ModName → Option SModule := fun mn =>
-  if mn == pathToModName "I154" then some sm else none
-
--- The forgery passes the kernel and the validator: the gap that nominal projections will close.
-#guard v1ChecksOk i154LieForged
-#guard hygVerdict (mustParseV2 i154LieSrc) i154LieForged == 0
--- Without hints, `lie` is rejected.
-#guard match checkV2CharModules (i154Files i154LieSrc) (pathToModName "I154") 128 with
-  | .error _ => true | .ok _ => false
--- With the forged hint, it is still rejected, in both hint modes, because the hint is not used.
-#guard match checkV2CharModulesWithHintsStrict (i154Files i154LieSrc) (i154Hint i154LieForged)
-    (pathToModName "I154") 128 with
-  | .error _ => true | .ok _ => false
-#guard match checkV2CharModulesWithHints (i154Files i154LieSrc) (i154Hint i154LieForged)
-    (pathToModName "I154") 128 with
-  | .error _ => true | .ok _ => false
-
--- `steal` and `steal2` alone: the forged hint is ignored, and the checked `V1` is the elaborator's.
-private def i154StealSrc : String := "module I154\n" ++ i154Header
-private def i154StealForged : SModule := mustParseV1 (i154V1Header "I154")
-#guard v1ChecksOk i154StealForged
-#guard hygVerdict (mustParseV2 i154StealSrc) i154StealForged == 0
-#guard match checkV2CharModules (i154Files i154StealSrc) (pathToModName "I154") 128,
-    checkV2CharModulesWithHintsStrict (i154Files i154StealSrc) (i154Hint i154StealForged)
-      (pathToModName "I154") 128,
-    checkV2CharModulesWithHints (i154Files i154StealSrc) (i154Hint i154StealForged)
-      (pathToModName "I154") 128 with
-  | .ok r0, .ok rS, .ok rH =>
-      r0.v1Report.modules == rS.v1Report.modules && r0.v1Report.modules == rH.v1Report.modules &&
-      !(rS.v1Report.modules.any (· == i154StealForged))
-  | _, _, _ => false
-
--- `hasProj` finds a projection wherever it occurs; a module without one still uses its hint (41c, 41d).
-#guard (mustParseV2 i154StealSrc).hasProj
-#guard !(mustParseV2 m72LibSrc).hasProj
-#guard (mustParseV2 "module I154T\nstructure P : U 0 where a : Nat end\n\
-    theorem t (p : P) : Path Nat p.a p.a := by { exact <i> p.a }\n").hasProj
-#guard (mustParseV2 "module I154U\nstructure P : U 0 where a : Nat end\n\
-    def g (p : P) : Nat := match zero with | zero => let x := p in x.a | succ k => k end\n").hasProj
-#guard (mustParseV2 "module I154V\nstructure P : U 0 where a : Nat end\n\
-    def h (p : P) (q : Path Nat p.a zero) : Nat := zero\n").hasProj
+   def steal : Pi (p : El Pair1) -> Nat := fun (p : El Pair1) => I154.Pair2_val p\n\
+   def steal2 : Pi (q : El Pair1) -> Nat := fun (q : El Pair2) => I154.Pair2_val q\n\
+   theorem lie : PathP (_. Nat) (I154.Pair2_val ((Pair1_mk zero) (succ zero))) (succ zero) := <i> succ zero\n"
+private def i154V2 : V2Module := mustParseV2
+  "module I154\n\
+   structure Pair1 : U 0 where val : Nat; other1 : Nat end\n\
+   structure Pair2 : U 0 where other2 : Nat; val : Nat end\n\
+   def steal (p : Pair1) : Nat := p.val\n\
+   def steal2 : Pi (q : Pair1) -> Nat := fun q => q.val\n\
+   theorem lie : Path Nat (Pair1_mk zero (succ zero)).val (succ zero) := <i> succ zero\n"
+#guard v1ChecksOk i154V1
+#guard hygVerdict i154V2 i154V1 == 0
 
 /-! ## 53. `V2` Sections (`section` / `universe` / `variable` / `include` / `end`) (`M10.3s`) -/
 

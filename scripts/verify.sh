@@ -312,7 +312,6 @@ REQUIRED_THEOREMS = {
 PRODUCTION_ENTRY_THEOREMS = {
     "checkFiles": "Feijoa.CLI.checkFiles_sound",
     "checkV2Files": "Feijoa.CLI.checkV2Files_sound",
-    "checkV2FilesWithHintsStrict": "Feijoa.CLI.checkV2FilesWithHintsStrict_sound",
     # The trusted-cache checker has no soundness theorem by design (ADR-16, issue #57). Its pin
     # says it returns the verified checker's report whenever that one accepts.
     "checkV2FilesTrusted": "Feijoa.CLI.checkV2FilesTrusted_agrees",
@@ -321,6 +320,12 @@ PRODUCTION_ENTRY_THEOREMS = {
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkV2Files).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectV2FileGoals"}
+# Checkers Main.lean must not call. A cached hint that passes the validator can still choose what is
+# checked (issues #154, #225), so the verified `--cache-dir` check reads no hints.
+FORBIDDEN_ENTRY_POINTS = {
+    "checkV2FilesWithHints": "a cached hint can choose what is checked (issues #154, #225); call checkV2Files",
+    "checkV2FilesWithHintsStrict": "a cached hint can choose what is checked (issues #154, #225); call checkV2Files",
+}
 ENTRY_POINT_RE = re.compile(r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*)\b')
 
 # Every LSP server/IO checking or dispatch entry point in `Feijoa/LSP/{Server,IO}.lean`, mapped to
@@ -381,6 +386,9 @@ else:
     main_code = "\n".join(l.split("--", 1)[0] for l in main_src.splitlines())
     for fn in sorted(set(ENTRY_POINT_RE.findall(main_code))):
         if fn in NON_ACCEPTING_ENTRY_POINTS:
+            continue
+        if fn in FORBIDDEN_ENTRY_POINTS:
+            errors.append(f"Main.lean calls '{fn}': {FORBIDDEN_ENTRY_POINTS[fn]}")
             continue
         thm = PRODUCTION_ENTRY_THEOREMS.get(fn)
         if thm is None:

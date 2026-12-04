@@ -1841,11 +1841,12 @@ assert "payload hash" in d["message"], d
 r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
 r = check(strict=True); assert r.returncode == 0, r.stderr
 
-# 4. A kernel-valid forgery with a recomputed payload hash passes the integrity check, and the
-#    verified validator rejects it (the hint never stands in for the source).
+# 4. A kernel-valid forgery with a recomputed payload hash passes the integrity check. The verified
+#    check reads no hints, so it checks the sources, and the object differs from what it verified
+#    (issues #154, #225).
 tamper(recompute_payload=True)
 d = expect_tampered("forged payload")
-assert "V2_BODY_MISMATCH" in d["message"], d
+assert "differs from the one this check verified" in d["message"], d
 r = check(); assert r.returncode == 0 and r.stdout == cold, r.stderr
 
 # 5. A malformed object is reported as CACHE_TAMPERED under --strict-cache, and heals cleanly
@@ -2066,7 +2067,7 @@ r = run(); assert r.returncode == 0 and r.stdout == cold, r.stderr
 assert json.loads(open(lib_obj).read())["v1Source"] != FAKE
 
 # 9. An edited import object that breaks the checked root: the trusted run fails, so the verified
-#    check decides; it rejects the mismatched hint and heals the object.
+#    check decides; it checks the sources and heals the object.
 a = json.loads(open(lib_obj).read())
 a["v1Source"] = ("module TrustLib\n"
                  "def inc : Pi (n : Nat) -> Nat := fun (n : Nat) => zero\n"

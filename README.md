@@ -27,7 +27,7 @@ lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace
 (cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 # -> {"inl":3}
 
-# 5. Check with the content-addressed `.fjc` disk cache (an untrusted hint: Validate + V1 kernel always re-run)
+# 5. Check with the content-addressed `.fjc` disk cache: the check still runs on the sources, and the cache only stores objects
 lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --strict-cache examples/v2/LoopSpace.fj
 # Opt-in edit-loop speedup: matching cached modules count as checked WITHOUT re-checking (no soundness theorem)
 lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --trust-cache examples/v2/LoopSpace.fj
