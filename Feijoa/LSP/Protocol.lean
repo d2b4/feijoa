@@ -284,6 +284,45 @@ def scanHeader (valid : List UInt8 → Bool) (s : HeaderScan) : List UInt8 → H
         | .done ls => .done ls
         | .malformed e => .malformed e
 
+/-- The header reader over any monad with a byte source: `next` yields the next byte, or `none` at
+    the end of input. Each step checks the limit, then reads and feeds one byte, as `scanHeader`
+    does over a list. `feijoa lsp` runs it in `IO` over standard input (`readHeaderLines` in
+    `Feijoa/LSP/IO.lean`). `fuel` bounds the loop; from `HeaderScan.init`, `maxHeaderBytes` steps
+    already reach the limit (the server passes one more), so the result is `scanHeader`'s and the
+    bytes left unread are `scanHeaderRest`'s (`readHeaderFrom_scanHeader`). -/
+def readHeaderFrom {m : Type → Type} [Monad m] (next : m (Option UInt8))
+    (valid : List UInt8 → Bool) : Nat → HeaderScan → m HeaderScanResult
+  | 0, s => pure (if s.overLimit then .malformed .tooLong else .needMore s)
+  | fuel + 1, s =>
+      if s.overLimit then pure (.malformed .tooLong)
+      else
+        next >>= fun b? =>
+          match b? with
+          | none => pure (.needMore s)
+          | some b =>
+              match s.feed valid b with
+              | .more s' => readHeaderFrom next valid fuel s'
+              | .done ls => pure (.done ls)
+              | .malformed e => pure (.malformed e)
+
+/-- The bytes a header scan leaves unread: none once the limit is reached (the limit is checked
+    before each read), and everything after the byte that ends the headers or makes them
+    malformed. -/
+def scanHeaderRest (valid : List UInt8 → Bool) (s : HeaderScan) : List UInt8 → List UInt8
+  | [] => []
+  | b :: bs =>
+      if s.overLimit then b :: bs
+      else
+        match s.feed valid b with
+        | .more s' => scanHeaderRest valid s' bs
+        | .done _ => bs
+        | .malformed _ => bs
+
+/-- A byte source over a list, for stating what `readHeaderFrom` computes. -/
+def popByte : StateM (List UInt8) (Option UInt8) := fun
+  | [] => (none, [])
+  | b :: bs => (some b, bs)
+
 /-- An ASCII whitespace byte, exactly as `String.trimAscii` trims (`Char.isWhitespace`). -/
 def isAsciiSpaceByte (b : UInt8) : Bool :=
   decide (b = 32) || decide (b = 9) || decide (b = 10) || decide (b = 13)
@@ -573,6 +612,46 @@ theorem scanHeader_limit (valid : List UInt8 → Bool) (bs : List UInt8)
   | needMore s => exact absurd h (hnm s)
   | done ls => exact absurd h (hnot ls)
   | malformed e => exact ⟨e, rfl⟩
+
+private theorem popByte_bind_cons {α : Type} (f : Option UInt8 → StateM (List UInt8) α)
+    (b : UInt8) (bs : List UInt8) : (popByte >>= f).run (b :: bs) = (f (some b)).run bs := rfl
+
+private theorem popByte_bind_nil {α : Type} (f : Option UInt8 → StateM (List UInt8) α) :
+    (popByte >>= f).run [] = (f none).run [] := rfl
+
+/-- **The header reader computes `scanHeader`.** Run over a list of bytes, with fuel enough to
+    reach the limit, `readHeaderFrom` returns exactly what `scanHeader` returns on that list, and
+    leaves exactly the bytes `scanHeaderRest` names unread: it checks the limit before each read
+    and stops right after the byte that decides the result. The server's `readHeaderLines` runs
+    the same generic function in `IO`, over a source reading one byte of standard input at a time,
+    with fuel `maxHeaderBytes + 1` from `HeaderScan.init`. -/
+theorem readHeaderFrom_scanHeader (valid : List UInt8 → Bool) :
+    ∀ (fuel : Nat) (s : HeaderScan) (bytes : List UInt8), maxHeaderBytes ≤ s.total + fuel →
+      Id.run ((readHeaderFrom popByte valid fuel s).run bytes) =
+        (scanHeader valid s bytes, scanHeaderRest valid s bytes)
+  | 0, s, bytes, h => by
+      have hov : s.overLimit = true := by simpa [HeaderScan.overLimit] using h
+      cases bytes <;> simp only [readHeaderFrom, scanHeader, scanHeaderRest, hov, ↓reduceIte] <;> rfl
+  | fuel + 1, s, bytes, h => by
+      by_cases hov : s.overLimit = true
+      · cases bytes <;> simp only [readHeaderFrom, scanHeader, scanHeaderRest, hov, ↓reduceIte] <;> rfl
+      · have hovf : s.overLimit = false := by simpa using hov
+        cases bytes with
+        | nil =>
+            simp only [readHeaderFrom, scanHeader, scanHeaderRest, hovf, Bool.false_eq_true,
+              ↓reduceIte]
+            rw [popByte_bind_nil]; rfl
+        | cons b bs =>
+            simp only [readHeaderFrom, scanHeader, scanHeaderRest, hovf, Bool.false_eq_true,
+              ↓reduceIte]
+            rw [popByte_bind_cons]
+            dsimp only
+            cases hfeed : s.feed valid b with
+            | more s' =>
+                have ht := feed_more_total hfeed
+                exact readHeaderFrom_scanHeader valid fuel s' bs (by omega)
+            | done ls => rfl
+            | malformed e => rfl
 
 /-- A single unterminated line of `maxHeaderBytes` bytes or more is rejected as too long. -/
 theorem scanHeader_long_line (valid : List UInt8 → Bool) (bs : List UInt8)

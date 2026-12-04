@@ -1060,23 +1060,19 @@ private inductive HeaderReadResult where
   | ok (headers : List (List UInt8))
   | malformed (msg : String)
 
-/-- Read LSP headers terminated by `\r\n\r\n` or `\n\n`, one byte at a time, through the pure
-    scanner of `Feijoa/LSP/Protocol.lean` (issue #207). Each turn does what
-    `scanHeader headerLineValid` does per byte: check `HeaderScan.overLimit`, then
-    `HeaderScan.feed headerLineValid` the byte. -/
+/-- Read LSP headers terminated by `\r\n\r\n` or `\n\n`, one byte at a time: the pure
+    reader `readHeaderFrom` of `Feijoa/LSP/Protocol.lean` with a byte source over standard input.
+    `readHeaderFrom_scanHeader` proves that the same generic reader, run over a list of bytes,
+    returns what `scanHeader headerLineValid HeaderScan.init` returns on them and reads exactly
+    the bytes before `scanHeaderRest` (issue #207). Unproved: the byte source, and that running the
+    generic code in `IO` behaves as it does over a list. -/
 private def readHeaderLines (stdin : IO.FS.Stream) : IO HeaderReadResult := do
-  let mut s := HeaderScan.init
-  repeat do
-    if s.overLimit then
-      return .malformed HeaderError.tooLong.message
-    let b ← stdin.read 1
-    -- An empty read is end of input; no panicking accessor is needed (issue #202).
-    let some byte := b[0]? | return .eof
-    match s.feed headerLineValid byte with
-    | .more s' => s := s'
-    | .done lines => return .ok lines
-    | .malformed e => return .malformed e.message
-  return .eof
+  -- An empty read is end of input; no panicking accessor is needed (issue #202).
+  let next : IO (Option UInt8) := do return (← stdin.read 1)[0]?
+  match ← readHeaderFrom next headerLineValid (maxHeaderBytes + 1) HeaderScan.init with
+  | .needMore _ => return .eof
+  | .done lines => return .ok lines
+  | .malformed e => return .malformed e.message
 
 private inductive FrameReadResult where
   | eof
