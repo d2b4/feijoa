@@ -1704,6 +1704,136 @@ for label, exp_code, body in neg_cases:
 PY
 
 # ---------------------------------------------------------------------------
+# [#154, #225] The verified --cache-dir check reads no hints, so a forged .fjc
+#              cannot choose what is checked. Each forgery below passes the
+#              validator and the kernel when given as a hint.
+# ---------------------------------------------------------------------------
+echo "  -> [#154, #225] Forged cache objects do not change the verified --cache-dir verdict"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#154/#225 forged cache object test failed"
+import hashlib, json, pathlib, subprocess, sys
+
+feijoa, scratch_str = sys.argv[1], sys.argv[2]
+base = pathlib.Path(scratch_str) / "cache_forgery"
+base.mkdir(parents=True)
+PAIRS = ("structure Pair1 : U 0 where val : Nat; other1 : Nat end\n"
+         "structure Pair2 : U 0 where other2 : Nat; val : Nat end\n")
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+def render(obj):
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+def payload_hash(obj):
+    return sha(render({k: v for k, v in obj.items() if k != "payloadHash"}).encode("utf-8"))
+
+def module_key(a):
+    lines = [f"schema={a['schemaVersion']}", f"mode={a['mode']}", f"fuel={a['fuel']}", f"checker={a['checkerId']}",
+             f"module={a['moduleName']}", f"source={a['sourceHash']}"] + [f"import={i['module']}:{i['key']}" for i in a["imports"]]
+    return sha("".join(l + "\n" for l in lines).encode("utf-8"))
+
+def check(d, f, *extra):
+    r = subprocess.run([feijoa, "check", "--json", "--root", str(d), *extra, str(d / f)], capture_output=True, text=True)
+    diag = json.loads(r.stderr.strip().splitlines()[-1]) if r.stderr.strip() else None
+    return r.returncode, diag
+
+def objects(cache):
+    return {json.loads(p.read_text(encoding="utf-8"))["moduleName"]: p for p in (cache / "objects").rglob("*.fjc")}
+
+def edit(path, old, new):
+    art = json.loads(path.read_text(encoding="utf-8"))
+    assert payload_hash(art) == art["payloadHash"], "this test's renderer no longer matches the cache's"
+    assert art["v1Source"].count(old) == 1, art["v1Source"]
+    art["v1Source"] = art["v1Source"].replace(old, new)
+    art["payloadHash"] = payload_hash(art)
+    path.write_text(render(art), encoding="utf-8")
+
+def expect_same_rejection(d, root, cache):
+    honest = check(d, root)
+    assert honest[0] == 1, honest
+    for extra in ([], ["--strict-cache"]):
+        got = check(d, root, "--cache-dir", str(cache), *extra)
+        assert got[0] == 1 and got[1]["code"] == honest[1]["code"] and got[1]["module"] == honest[1]["module"], (root, extra, honest, got)
+
+# 1. #154: P154.steal forged to call Pair2_val. The false `lie` stays rejected.
+d = base / "swap"; d.mkdir(); cache = d / "cache"
+(d / "P154.fj").write_text("module P154\n" + PAIRS + "def steal (p : Pair1) : Nat := p.val\n", encoding="utf-8")
+(d / "C154.fj").write_text("module C154\nimport P154\n"
+                           "theorem lie : Path Nat (P154.steal (P154.Pair1_mk zero (succ zero))) (succ zero) := <i> succ zero\n",
+                           encoding="utf-8")
+assert check(d, "P154.fj", "--cache-dir", str(cache))[0] == 0
+edit(objects(cache)["P154"], "P154.Pair1_val p\n", "P154.Pair2_val p\n")
+expect_same_rejection(d, "C154.fj", cache)
+
+# 2. The import steers the projection: P has no projection, and its object types `mk` as a Pair2,
+#    so `mk.val` in C would elaborate to Pair2_val (review of #154).
+d = base / "steer"; d.mkdir(); cache = d / "cache"
+(d / "P.fj").write_text("module P\n" + PAIRS + "def mk : _ := Pair1_mk zero (succ zero)\n", encoding="utf-8")
+(d / "C.fj").write_text("module C\nimport P\ntheorem lie : Path Nat mk.val (succ zero) := <i> succ zero\n", encoding="utf-8")
+assert check(d, "P.fj", "--cache-dir", str(cache))[0] == 0
+edit(objects(cache)["P"], "def mk : El P.Pair1 :=", "def mk : El P.Pair2 :=")
+expect_same_rejection(d, "C.fj", cache)
+
+# 3. #225: the source does not determine the implicit `n`, so batch rejects `t1`; a forged object
+#    for this exact source supplies `n = 1`. Its key is computed here, as the checker would.
+d = base / "implicit"; d.mkdir(); cache = d / "cache"
+head = ("module W\n"
+        "def small (n : Nat) : Bool := match n with | zero => true | succ k => match k with | zero => true | succ j => false end end\n"
+        "def k {n : Nat} (p : Path Bool (small n) true) : Nat := n\n")
+(d / "W.fj").write_text(head, encoding="utf-8")
+assert check(d, "W.fj", "--cache-dir", str(cache))[0] == 0
+template = objects(cache)["W"]
+src = head + "theorem t1 : Path Nat (k (<i> true)) (succ zero) := <i> succ zero\n"
+(d / "W.fj").write_text(src, encoding="utf-8")
+art = json.loads(template.read_text(encoding="utf-8"))
+art["sourceHash"] = sha(src.encode("utf-8"))
+art["key"] = module_key(art)
+art["v1Source"] += "\ntheorem t1 : PathP (_. Nat) ((k (succ zero)) (<i> true)) (succ zero) :=\n  <i> succ zero\n"
+art["payloadHash"] = payload_hash(art)
+forged = cache / "objects" / art["key"][:2] / (art["key"] + ".fjc")
+forged.parent.mkdir(parents=True, exist_ok=True)
+forged.write_text(render(art), encoding="utf-8")
+expect_same_rejection(d, "W.fj", cache)
+
+# 4. An object whose V1 differs from what an accepted check verified: --strict-cache reports it,
+#    and a default run accepts from the sources and writes the honest object back.
+d = base / "swap"; cache = d / "cache"
+obj = objects(cache)["P154"]
+assert "P154.Pair2_val p\n" in json.loads(obj.read_text(encoding="utf-8"))["v1Source"]
+rc, diag = check(d, "P154.fj", "--cache-dir", str(cache), "--strict-cache")
+assert rc == 1 and diag["code"] == "CACHE_TAMPERED" and diag["module"] == "P154" and "differs" in diag["message"], diag
+assert check(d, "P154.fj", "--cache-dir", str(cache))[0] == 0
+healed = json.loads(objects(cache)["P154"].read_text(encoding="utf-8"))["v1Source"]
+assert "P154.Pair1_val p\n" in healed and "Pair2_val p\n" not in healed, healed
+assert check(d, "P154.fj", "--cache-dir", str(cache), "--strict-cache")[0] == 0
+
+# 5. --trust-cache passes cached objects only for the modules it trusts. W's import B has no object,
+#    so W is not trusted, and W's forged object (#225's `n = 1`) must not be read: W is elaborated
+#    from its source and rejected as without a cache (second review of #154).
+d = base / "trust"; d.mkdir(); cache = d / "cache"
+(d / "A.fj").write_text("module A\ndef a : Nat := zero\n", encoding="utf-8")
+(d / "B.fj").write_text("module B\ndef b : Nat := zero\n", encoding="utf-8")
+whead = "module W\nimport A\nimport B\n" + head.split("\n", 1)[1]
+(d / "W.fj").write_text(whead, encoding="utf-8")
+assert check(d, "W.fj", "--cache-dir", str(cache))[0] == 0
+objs = objects(cache)
+art = json.loads(objs["W"].read_text(encoding="utf-8"))
+objs["B"].unlink()
+wsrc = whead + "theorem t1 : Path Nat (k (<i> true)) (succ zero) := <i> succ zero\n"
+(d / "W.fj").write_text(wsrc, encoding="utf-8")
+art["sourceHash"] = sha(wsrc.encode("utf-8"))
+art["key"] = module_key(art)
+art["v1Source"] += "\ntheorem t1 : PathP (_. Nat) ((k (succ zero)) (<i> true)) (succ zero) :=\n  <i> succ zero\n"
+art["payloadHash"] = payload_hash(art)
+forged = cache / "objects" / art["key"][:2] / (art["key"] + ".fjc")
+forged.parent.mkdir(parents=True, exist_ok=True)
+forged.write_text(render(art), encoding="utf-8")
+honest = check(d, "W.fj")
+got = check(d, "W.fj", "--cache-dir", str(cache), "--trust-cache")
+assert honest[0] == 1 and got[0] == 1 and got[1]["code"] == honest[1]["code"], (honest, got)
+PY
+
+# ---------------------------------------------------------------------------
 # [M10.3s] V2 Sections (`section` / `universe` / `variable` / `include` / `end`)
 #          round-trip, `--v1-strict` isolation, and proof-cannot-change-statement controls
 # ---------------------------------------------------------------------------

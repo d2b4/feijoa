@@ -7,8 +7,8 @@ SHA-256 in its core library or in Lake, and mainline code may not bind a C imple
 (Gate `[5/7]` bans the `extern` attribute), so it is written here.
 
 The digest is used only to name and check cache artifacts. The cache stays outside the soundness
-trusted base (ADR-16): a wrong digest can only cause a cache miss or a rejected hint, never an
-accepted declaration that the verified validator and kernel did not check.
+trusted base (ADR-16): the verified check reads no object as a hint, so a wrong digest can only
+cause a cache miss or a rewritten object. Only an opt-in `--trust-cache` run trusts objects.
 
 Tests: `FeijoaTests/Sha256.lean` checks the FIPS 180-4 example vectors and digests of 132 inputs
 computed independently with Python's `hashlib`; `tests/extraction.sh` compares the compiled

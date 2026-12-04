@@ -30,6 +30,17 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-04 — The Verified Cache Stops Reading Hints (Issues #154 and #225)
+
+- **Finding:** `checkV2CharModulesWithHints_sound` was proved and true while forged `.fjc` objects made sources check that batch rejects. Its conclusion, `V2ModsMatch`, lets the `V1` side be any kernel-accepted term at a structure projection, an implicit argument or a wildcard. Three forgeries, each with a recomputed payload hash, were accepted under `--cache-dir` and `--strict-cache` on `main` at `88adfe6`:
+  - *Swap (#154).* `P154.steal (p : Pair1) := p.val` forged to call `Pair2_val`; the two structures have the same field types in the same order. `theorem lie : Path Nat (P154.steal (P154.Pair1_mk zero (succ zero))) (succ zero)` checked with `assumptions: []`.
+  - *Steered import (independent review).* `P` has no projection; its object types `def mk : _ := Pair1_mk …` as `El P.Pair2`, so `mk.val` in the importing module elaborates to `Pair2_val`, and the false `lie` checked.
+  - *Implicit argument (#225).* With `def k {n : Nat} (p : Path Bool (small n) true) : Nat := n` and `small` true at 0 and 1, batch rejects `k (<i> true) = 1` as an unsolved meta; an object supplying `n = 1` made it check.
+- **Abandoned first attempt:** skipping hints for modules whose source has a projection stopped the swap but neither of the other two.
+- **Change:** `feijoa check --cache-dir` without `--trust-cache` runs `checkV2Files` on the sources and reads no object as a hint, so the cache cannot make it accept anything the uncached check rejects. A `--trust-cache` run passes objects only for the modules it trusts (found by a second review: it had validated untrusted modules against their objects). `--strict-cache` reports an object whose `v1Source` differs from the `V1` the run verified, and a default run rewrites it. Over `lib/`, `v1Source` was identical whether a module was cached as the root or as an import (475 objects, 47 roots), so honest objects compare equal. Gate `[4/7]` fails if `Main.lean` calls a hinted checker.
+- **Cost:** the warm verified cache no longer saves time. `lib/Lib.fj`: 7.0–7.1 s uncached, 7.4–7.9 s warm, 0.83–0.94 s with `--trust-cache`. `RationalsOrderedField.fj`: 1.26–1.31 s, 1.52–1.66 s (0.85 s with hints on `main`), 0.34–0.42 s.
+- **Lesson:** a true soundness theorem with a weak conclusion hid a class of bugs that review then found one at a time. The next step is a stronger specification: a validator relation that determines the `V1` side up to listed free positions (PLAN.md, next steps).
+
 ### 2026-12-03 — Cost Proofs on a Single Monadic Source (Issue #124)
 
 - **Finding:** For `shiftDT`, the source written once over a monad with a `tick` compiled, in `Id`, to the same operations as the plain function in a slightly different order, and the same source run in a counting monad proves its step count. `Ty.shiftDT`/`Tm.shiftDT` now run `Ty.shiftDTM`/`Tm.shiftDTM` in `Id`, and `Feijoa/Cost/Steps.lean` proves that the counted run takes exactly `size` steps (`size + cofSize` after the second batch, below) and returns production's value. Decision: [ADR-22](decisions.md#adr-22-cost-proofs-on-a-single-monadic-source).

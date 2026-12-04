@@ -1,6 +1,6 @@
 # Feijoa
 
-Feijoa is a standalone theorem prover, verified program extractor, and LSP 3.17 language server for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check` (optionally with revalidated `--cache-dir` `.fjc` caches), edit them interactively via `feijoa lsp`, and compile runnable native executables from checked definitions with `feijoa extract`.
+Feijoa is a standalone theorem prover, verified program extractor, and LSP 3.17 language server for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check` (optionally with a `--cache-dir` `.fjc` cache), edit them interactively via `feijoa lsp`, and compile runnable native executables from checked definitions with `feijoa extract`.
 
 Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalence compute. Its verified core (`F1`–`F6b`) pairs a standalone syntactic kernel (`feijoa check --v1-strict`) with a Mathlib-free Lean cubical PER model (`Feijoa/Model`, establishing consistency, open-level universe separation, adequacy, `S¹` failure of UIP for both `PathP` and Martin-Löf `Id`, constructive `π₂(S²) ≠ 0`, and `Trunc` non-splitting) and a verified extraction pipeline that lowers static cubical operations (including monomorphized polymorphic helpers and strict-`J` `Id` eliminations) into typed `CoreIR` and standalone Lean/C executables. Its default ergonomic front end (`V2`, used by `feijoa check` and `feijoa extract`) adds declaration-level universe polymorphism (`.{u, v}` with automatic level inference), Swan's identity type `Id` with strict judgmental `J`, implicit arguments, face-monotonic cubical Miller unification, automatic `El`/`lift` coercion, `let`, `match` with structural recursion, batch cubical tactics (`by { ... }`) with HoTT-respecting `rewrite`, `--goals`, and `--emit-v1`—backed by a verified skeleton validator (`Feijoa/Frontend/V2/Validate.lean`) and the verified `V1` kernel ([Vision](docs/vision.md) · [Architecture](docs/design/README.md) · [`V2` Elaborator](docs/design/v2-elaborator.md) · [Extraction trust boundary](docs/design/extraction.md)).
 
@@ -27,7 +27,7 @@ lake exe feijoa extract --root lib examples/v2/LoopSpace.fj --entry V2.LoopSpace
 (cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && lean -c WindPos3.c WindPos3.lean && leanc -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 # -> {"inl":3}
 
-# 5. Check with the content-addressed `.fjc` disk cache (an untrusted hint: Validate + V1 kernel always re-run)
+# 5. Check with the content-addressed `.fjc` disk cache: the check still runs on the sources, and the cache only stores objects
 lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --strict-cache examples/v2/LoopSpace.fj
 # Opt-in edit-loop speedup: matching cached modules count as checked WITHOUT re-checking (no soundness theorem)
 lake exe feijoa check --root lib --cache-dir /tmp/feijoa-cache --trust-cache examples/v2/LoopSpace.fj

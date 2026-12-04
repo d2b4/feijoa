@@ -158,8 +158,9 @@ theorem checkV2Files_sound
       subst hMap
       exact ⟨src, rfl, hP⟩
 
-/-- **Hint-assisted `V2` file-checking soundness for the checker `feijoa check --cache-dir` runs.**
-    `Main.lean` calls `checkV2FilesWithHintsStrict` whenever a cache directory supplies hints.
+/-- **Hint-assisted `V2` file-checking soundness.** `feijoa check --cache-dir` called
+    `checkV2FilesWithHintsStrict` until 2026-12-04; it now runs `checkV2Files`, because a hint can
+    choose the `V1` term where `V2ModsMatch` leaves it free (issues #154, #225).
     Whatever the (untrusted) hints are, an accepted run establishes the same seven clauses as
     `checkV2Files_sound`, stated over the character view `filesToCharMap files` of the caller's
     files so the theorem stays within `[propext, Quot.sound]` (ADR-05). -/

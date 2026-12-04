@@ -126,6 +126,12 @@ with tempfile.TemporaryDirectory() as tmp:
     orig_main = (troot / "Main.lean").read_text()
     (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesUnpinned\n")
     expect_fail(run_gate4(troot, make_audit_out()), "checkV2FilesUnpinned", "unpinned production entry point")
+    (troot / "Main.lean").write_text(orig_main + "\n-- planted\ndef planted := checkV2FilesWithHintsStrict\n")
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'checkV2FilesWithHintsStrict'",
+                "verified cached check calls a hinted checker (#154, #225)")
+    (troot / "Main.lean").write_text(orig_main + '\ndef planted (f : String) := (f == "--x", V2.checkV2CharModulesWithHintsStrict)\n')
+    expect_fail(run_gate4(troot, make_audit_out()), "Main.lean names the hinted checker 'V2.checkV2CharModulesWithHintsStrict'",
+                "hinted Char-level checker after a string holding --")
     (troot / "Main.lean").write_text(orig_main)
 
     # 2b-lsp. Gate [4/7] negative: Server.lean or IO.lean calls an unpinned LSP entry point, or is missing (Issue #138)
@@ -143,10 +149,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
-    assert "Feijoa.CLI.checkV2FilesWithHintsStrict files" in orig_audit0
+    assert "Feijoa.CLI.checkV2FilesTrusted files" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(
-        orig_audit0.replace("Feijoa.CLI.checkV2FilesWithHintsStrict files", "Feijoa.CLI.somethingElse files"))
-    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2FilesWithHintsStrict",
+        orig_audit0.replace("Feijoa.CLI.checkV2FilesTrusted files", "Feijoa.CLI.somethingElse files"))
+    expect_fail(run_gate4(troot, make_audit_out()), "no pin stating a property of Feijoa.CLI.checkV2FilesTrusted",
                 "production entry point without its own pin")
     assert "Feijoa.LSP.analyzeDocument disk" in orig_audit0
     (troot / "Feijoa/Audit.lean").write_text(

@@ -3869,6 +3869,36 @@ private def advProjChainSkipV1 : SModule := mustParseV1
 #guard v1ChecksOk advProjChainSkipV1
 #guard hygVerdict advProjChainSkipV2 advProjChainSkipV1 == 1
 
+-- 52c.11 Issue #154: a projection swapped between two structures whose fields have the same types
+-- in the same order. Both elaborate to the same transparent `Σ`, so the kernel accepts the swap,
+-- and `V2Matches.proj` does not tie a projection to its receiver's structure. The `hygVerdict`
+-- guard records that gap and flips when the validator checks projections against their receiver;
+-- the `v1ChecksOk` guard shows the kernel accepts the forged module. The
+-- `feijoa check --cache-dir` path reads no hints, so a forged cache object cannot use it
+-- (`[#154, #225]` in `tests/boundaries.sh`).
+private def i154V1 : SModule := mustParseV1
+  "module I154\n\
+   def Pair1 : U 0 := cSigma (val : cNat 0) * cNat 0\n\
+   def Pair1_mk : Pi (val : Nat) -> Pi (other1 : Nat) -> El Pair1 := fun (val : Nat) => fun (other1 : Nat) => (val, other1)\n\
+   def Pair1_val : Pi (self : El Pair1) -> Nat := fun (self : El Pair1) => fst self\n\
+   def Pair1_other1 : Pi (self : El Pair1) -> Nat := fun (self : El Pair1) => snd self\n\
+   def Pair2 : U 0 := cSigma (other2 : cNat 0) * cNat 0\n\
+   def Pair2_mk : Pi (other2 : Nat) -> Pi (val : Nat) -> El Pair2 := fun (other2 : Nat) => fun (val : Nat) => (other2, val)\n\
+   def Pair2_other2 : Pi (self : El Pair2) -> Nat := fun (self : El Pair2) => fst self\n\
+   def Pair2_val : Pi (self : El Pair2) -> Nat := fun (self : El Pair2) => snd self\n\
+   def steal : Pi (p : El Pair1) -> Nat := fun (p : El Pair1) => I154.Pair2_val p\n\
+   def steal2 : Pi (q : El Pair1) -> Nat := fun (q : El Pair2) => I154.Pair2_val q\n\
+   theorem lie : PathP (_. Nat) (I154.Pair2_val ((Pair1_mk zero) (succ zero))) (succ zero) := <i> succ zero\n"
+private def i154V2 : V2Module := mustParseV2
+  "module I154\n\
+   structure Pair1 : U 0 where val : Nat; other1 : Nat end\n\
+   structure Pair2 : U 0 where other2 : Nat; val : Nat end\n\
+   def steal (p : Pair1) : Nat := p.val\n\
+   def steal2 : Pi (q : Pair1) -> Nat := fun q => q.val\n\
+   theorem lie : Path Nat (Pair1_mk zero (succ zero)).val (succ zero) := <i> succ zero\n"
+#guard v1ChecksOk i154V1
+#guard hygVerdict i154V2 i154V1 == 0
+
 /-! ## 53. `V2` Sections (`section` / `universe` / `variable` / `include` / `end`) (`M10.3s`) -/
 
 private def m103sSectionSrc : String :=
