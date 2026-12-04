@@ -1571,11 +1571,21 @@ example :
       Feijoa.LSP.scanHeader valid Feijoa.LSP.HeaderScan.init bs = .malformed .tooLong :=
   Feijoa.LSP.scanHeader_long_line
 
+-- The server's header loop is `readHeaderFrom` over a standard-input byte source; over a list it
+-- computes `scanHeader` (issue #207).
+example :
+    ∀ (valid : List UInt8 → Bool) (fuel : Nat) (s : Feijoa.LSP.HeaderScan) (bytes : List UInt8),
+      Feijoa.LSP.maxHeaderBytes ≤ s.total + fuel →
+      (Id.run ((Feijoa.LSP.readHeaderFrom Feijoa.LSP.popByte valid fuel s).run bytes)).1 =
+        Feijoa.LSP.scanHeader valid s bytes :=
+  Feijoa.LSP.readHeaderFrom_scanHeader
+
 #print axioms Feijoa.LSP.decimalValue_natDecimalBytes
 #print axioms Feijoa.LSP.scanHeader_lspFrameOf
 #print axioms Feijoa.LSP.parseContentLength_missing
 #print axioms Feijoa.LSP.scanHeader_limit
 #print axioms Feijoa.LSP.scanHeader_long_line
+#print axioms Feijoa.LSP.readHeaderFrom_scanHeader
 
 /-! ## V2 Cofibration Emission, α-Equivalence & Pigeonhole Fresh-Name Specifications (Issues #20, #21, #29) -/
 

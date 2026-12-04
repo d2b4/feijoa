@@ -83,6 +83,7 @@ REQUIRED_THEOREMS = {
     "Feijoa.LSP.parseContentLength_missing",
     "Feijoa.LSP.scanHeader_limit",
     "Feijoa.LSP.scanHeader_long_line",
+    "Feijoa.LSP.readHeaderFrom_scanHeader",
     # Issue #204: `feijoa check` exit status from a typed outcome
     "Feijoa.CLI.CheckOutcome.exitCode_eq_zero_iff",
     "Feijoa.CLI.CheckOutcome.exitCode_eq_one_iff",
