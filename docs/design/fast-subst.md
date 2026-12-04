@@ -177,6 +177,8 @@ specification in `Feijoa/Syntax/Subst.lean`:
      | inrSub : FastTSub d (n + 1) (n + 1)
      | suspMerid : FastTSub (d + 1) (n + 1) (n + 1)
      | inTruncSub : FastTSub d (n + 1) (n + 1)
+     | quotInSub : FastTSub d (n + 1) (n + 1)
+     | spine (args : Array (Tm d m)) (hlen : args.size = k) : FastTSub d m (m + k)
    ```
    - `Ty.tsubstFastAt` / `Tm.tsubstFastAt` carry plain integer `(ddepth tdepth : Nat)` binder
      depths (with proof-irrelevant bounds `d0 + ddepth = d`, `n0 + tdepth = n`).
@@ -203,16 +205,23 @@ recursion on `fuel : Nat` (`termination_by structural fuel`):
 
 ```lean
 mutual
-  def convTy (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
+  def convTyWith (tryFast : Bool) (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
       (A B : Ty d n) : CheckOutcome Bool :=
     match fuel with
     | 0 => .outOfFuel .conv
     | fuel + 1 =>
-        convTyStep fuel S (convTy fuel S) (convTm fuel S) (convNeut fuel S) Φ Γ A B
+        convTyStep tryFast fuel S
+          (convTyWith tryFast fuel S) (convTyWith false fuel S)
+          (convTmWith tryFast fuel S) (convTmWith false fuel S)
+          (convNeutWith tryFast fuel S) (convNeutWith false fuel S) Φ Γ A B
   termination_by structural fuel
   ...
 end
+
+abbrev convTy (fuel : Nat) (S : Sig) … := convTyWith true fuel S …
 ```
+
+Since `D18`, the step functions take a `tryFast` flag and a second, non-fast recursive call for each judgment form (`Feijoa/Kernel/Conv/Core.lean`); `convTy` is `convTyWith true`.
 
 - Using `termination_by structural fuel` compiles via `Nat.brecOn` rather than
   `@[irreducible] WellFounded.fix` + `PSum`/`PSigma` boxing, so both Lean kernel `rfl`/`decide`
@@ -237,7 +246,7 @@ end
   monotonicity (`Mono.lean`), and Layer `L5` completeness (`Complete.lean`) keep their exact
   statements and discharge the fast calls via the `unfold_fast` tactic macro defined in
   `FastSubst.lean`.
-- Because those existing pinned kernel theorems (`Feijoa/Audit.lean`, `103/103` total) are proved
+- Because those existing pinned kernel theorems (`Feijoa/Audit.lean` holds the live count) are proved
   directly through the `FastSubst` equivalence lemmas (`Ty.shiftDT_eq`, `Tm.shiftDT_eq`,
   `Ctx.lookupFast_eq`, `Ty.tsubstFast_eq`, `Tm.tsubstFast_eq`, `Ty.dsubstFast_eq`,
   `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`), they transitively audit both their statements and
@@ -252,12 +261,12 @@ end
 
 ## 5. Verification and test plan
 
-1. **Formal equivalence & axiom audit:** all `103/103` existing pins in `Feijoa/Audit.lean` keep
+1. **Formal equivalence & axiom audit:** all existing pins in `Feijoa/Audit.lean` keep
    their exact statements and `[propext, Quot.sound]` core axiom policy (transitively auditing all
    `FastSubst` equivalence lemmas); Gate `[5/7]` confirms zero escape hatches.
 2. **Unit & differential tests (`FeijoaTests/Core.lean`):** test every `FastSubst` operation
    (`shiftDT`, `tshiftFast`, `dshiftFast`, `closedShiftFast`, `Ctx.lookupFast`, `Ctx.dshiftFast`,
-   `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, `tsubstFast` for all 10 `FastTSub` constructors,
+   `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, `tsubstFast` for every `FastTSub` constructor (12 since `quotInSub` and `spine` were added),
    `dsubst1Fast`, `dsubstFast`, `listMotiveFast`) under nested term and dimension binders,
    confirming concrete agreement with `Subst.lean`.
 3. **Profiling probes & regression checks (`scripts/bench.sh`, `tests/boundaries.sh`):** preserve

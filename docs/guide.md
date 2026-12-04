@@ -1,6 +1,6 @@
 # Feijoa User & Agent Guide
 
-This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, `V2` surface language over the verified `F1`–`F5c` Cartesian cubical kernel).
+This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, `V2` surface language over the verified `F1`–`F6b` Cartesian cubical kernel).
 
 For formal typing rules, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([rule sheet](design/rule-sheet.md), [`V2` elaborator](design/v2-elaborator.md), [`V3` tooling & LSP](design/v3-tooling.md), [extraction](design/extraction.md)).
 
@@ -14,7 +14,7 @@ Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolch
 lake build feijoa:exe
 ```
 
-All commands accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
+`feijoa check` and `feijoa extract` accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (kernel reduction budget, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
 
 `feijoa check` and `feijoa extract` also accept `--timeout-ms N`. `--fuel` bounds how *deep* the kernel recurses, not how long it runs: a function that uses its recursive result twice does exponential work inside a small depth. When you check a file you did not write, give a time budget; on expiry the command reports `TIMEOUT` and exits `3`. (`feijoa lsp` takes `--root`, `--fuel` and `--max-imports` only, and has no `--json`.)
 
@@ -51,7 +51,7 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 lake env lean /tmp/Verify.lean
 ```
 
-**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or file I/O error, `3` resource budget reached (`OUT_OF_FUEL` or `IMPORT_LIMIT_EXCEEDED`).
+**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error or a tampered cache (`CACHE_TAMPERED`), `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED` or `TIMEOUT`).
 
 ---
 
@@ -136,7 +136,7 @@ Declaration kinds carry strict semantic roles:
 
 ### Surface `match` & structural recursion
 
-`match scrut (return (x. C))? with ... end` elaborates to primitive eliminators across all 6 inductive/HIT types (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`):
+`match scrut (return (x. C))? with ... end` elaborates to primitive eliminators across the inductive and HIT types (`Empty`, `Bool`, `Nat`, `Sum`, `List`, `S1`, `Susp`, `Trunc`):
 
 ```text
 def append.{u} {A : U u} (xs ys : List A) : List A :=
@@ -238,9 +238,9 @@ For `p : a = b`, `rewrite p` abstracts the rewritten subterm into a line `i. C[p
 
 ## 6. Tour of the Unified `examples/v2/` Standard Library
 
-All zero-assumption (`assumptions: []`) `V2` libraries form a clean star graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`** (zero duplicated definitions across the tree). `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
+All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`** (zero duplicated definitions across the tree). `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/v2/` in milestone `M12.1`), so a file in `examples/v2/` is checked with `--root lib`:
 
-- **[`lib/Foundations/Prelude.fj`](../lib/Foundations/Prelude.fj) (`Foundations.Prelude`, `56` decls):**
+- **[`lib/Foundations/Prelude.fj`](../lib/Foundations/Prelude.fj) (`Foundations.Prelude`):**
   - Polymorphic path algebra & connections: `refl.{u}`, `sym.{u}`, `trans.{u}`, `ap.{u, v}`, `transport.{u, v}`, `funext.{u, v}`, `coeCancel.{u}`, `conn0.{u}`, `conn1.{u}`.
   - Homotopy levels, equivalences & univalence: `isProp.{u}`, `isSet.{u}`, `hfiber.{u, v}`, `isContr.{u}`, `Equiv.{u, v}`, `idEquiv.{u}`, `haEquiv.{u, v}`, `ua.{u}`, `uaBeta.{u}`.
   - Closure & dependent-pair lemmas: `Singleton.{u}`, `isContrSingleton.{u}`, `isPropOfIsContr.{u}`, `isPropEmpty`, `isPropUnit`, `isPropPi.{u, v}`, `isPropProd.{u, v}`, `sigmaPath.{u, v}`, `isPropSigma.{u, v}`, `isSetOfIsProp.{u}`, `propEquiv.{u, v}`.
