@@ -316,6 +316,9 @@ inductive NonStructuralReason where
   | outerLetShadows (name : Name)
   | binderShadowedInCall (name : Name)
   | invalidParamNames
+  /-- The declaration's own name, used other than as a structural self-call, is also exported
+      by the import `imp` (issue #230). -/
+  | ownNameIsImported (imp : ModName)
   deriving DecidableEq, Repr
 
 /-- Structured error kinds for type-directed `V2` elaboration (rendered in `CLI/Diagnostics.lean`). -/

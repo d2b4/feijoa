@@ -68,7 +68,7 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
 
 ## Decisions asked of the owner
 
-- **Step 2.** Add premises to `recSelfCall`'s competitors and to `noImpApp`. These are bug fixes in the style of #16 and #38, so they proceed unless the owner objects.
+- **Step 2.** #230 is done, through `nameMatchable` rather than a premise on each competing rule. #231 adds a premise to `noImpApp`. These are bug fixes in the style of #16 and #38, so they proceed unless the owner objects.
 - **Steps 3 and 4.** Take on nominal projections or the characterization theorem now, or wait for a need.
 
 ## What would change the plan

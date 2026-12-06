@@ -2407,8 +2407,20 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
       .ok (some (st5, tm'))
   | _, _ => .ok none
 
-/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
-def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+/-- When an import exports the declaration's own name, a generic non-structural-recursion error
+    names the import's qualified form, since inside the declaration the unqualified name means the
+    declaration itself (issue #230). -/
+def hintOwnNameImport (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) : V2ElabErr → V2ElabErr
+  | .nonStructuralRec m dn sp .notPredecessor =>
+      match lookupGlobalUnqualSpecs globals mod impSpecs d.name with
+      | some (true, g) => .nonStructuralRec m dn sp (.ownNameIsImported g.mod)
+      | _ => .nonStructuralRec m dn sp .notPredecessor
+  | e => e
+
+/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
+    (`elabV2Decl` adds the import hint). -/
+def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
@@ -2474,6 +2486,11 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (glob
         body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods),
         structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
     .ok (sdecl, ginfo)
+
+/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
+def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) :=
+  (elabV2DeclCore fuel mod impSpecs globals d).mapError (hintOwnNameImport mod impSpecs globals d)
 
 def elabV2Decls (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List SDecl × List GlobalInfo)
@@ -2627,7 +2644,8 @@ def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSp
     List GlobalInfo → List V2Decl → Except V2ElabErr (List DisplayGoal × List GlobalInfo)
   | globals, [] => .ok ([], globals)
   | globals, d :: ds => do
-      let (gs, gi) ← inspectV2DeclGoals fuel mod impSpecs globals d
+      let (gs, gi) ← (inspectV2DeclGoals fuel mod impSpecs globals d).mapError
+        (hintOwnNameImport mod impSpecs globals d)
       let (more, globals') ← inspectV2DeclsGoals fuel mod impSpecs (gi :: globals) ds
       .ok (gs ++ more, globals')
 
