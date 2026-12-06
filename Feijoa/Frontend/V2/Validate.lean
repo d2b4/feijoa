@@ -585,13 +585,14 @@ def hasImplicitMode : List BinderMode → Bool
   | .explicit :: ms => hasImplicitMode ms
 
 /-- Whether the spine of `e` is headed by a global with an implicit parameter: a qualified name,
-    or an unqualified one that no local binder or `let` has. Such an application places its
+    or an unqualified one that no local binder or `let` has and that is not the declaration's own
+    name (which matches only as a self-call, `isOwnDeclName`). Such an application places its
     implicit slots by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`), so `noImpApp`,
     which would let an explicit argument fill an implicit slot, does not apply (issue #231). -/
 def implicitGlobalHead (ctx : ValCtx) (e : V2Expr) : Bool :=
   match (collectV2App e).1 with
   | .var g _ =>
-      !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone &&
+      !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone && !isOwnDeclName ctx g &&
       hasImplicitMode (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g)
   | .qvar m g _ => hasImplicitMode (lookupQualMetaModes ctx.metaEnv m g)
   | _ => false

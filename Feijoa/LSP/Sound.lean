@@ -97,7 +97,7 @@ private theorem nameMatchable_erase (ctx : ValCtx) (x : Name) :
 
 private theorem implicitGlobalHead_erase (ctx : ValCtx) (e : V2Expr) :
     implicitGlobalHead (eraseCtxImpSpans ctx) e = implicitGlobalHead ctx e := by
-  simp only [implicitGlobalHead, eraseCtxImpSpans, lookupMetaModesSpecs_erase]
+  simp only [implicitGlobalHead, eraseCtxImpSpans, lookupMetaModesSpecs_erase, isOwnDeclName]
 
 private theorem eraseCtx_bindVar (ctx : ValCtx) (x : Name) :
     (eraseCtxImpSpans ctx).bindVar x = eraseCtxImpSpans (ctx.bindVar x) := rfl

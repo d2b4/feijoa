@@ -122,9 +122,10 @@ Phases 0–10 and 12 are complete on `main`, and the [stage-3 review](docs/exper
 
 #154 shows why. It existed while `checkV2CharModulesWithHints_sound` was proved and true: the theorem's conclusion was too weak. So work is chosen by the specification that would have ruled out a class of bugs, and the acceptance check for a change is a theorem where one can be stated. Each item below is a working hypothesis with that check, in priority order:
 
-1. **Validator determinacy, what remains ([design note](docs/design/validator-determinacy.md)).** Probing the rule choices the note marked unchecked found two places where the validator accepted a `V1` that means something else. Both are fixed (2026-12-06), each with theorems about the relation in `FeijoaTests/V2.lean`:
+1. **Validator determinacy, what remains ([design note](docs/design/validator-determinacy.md)).** Probing the rule choices the note marked unchecked found two places where the validator accepted a `V1` that means something else. Both are addressed (2026-12-06), each with theorems about the relation in `FeijoaTests/V2.lean`:
    - **#230.** Inside `def f`, a recursive `f k` became an import's `f`, so a theorem false for the definition as written checked. Now the declaration's own unqualified name means the declaration, and the validator never matches it as a global (`isOwnDeclName`).
-   - **#231.** `noImpApp` let an explicit argument fill a global's implicit slot. Now such an application matches only by binder mode (`implicitGlobalHead`).
+   - **#231.** `noImpApp` let an explicit argument fill a global's implicit slot. Now an application headed by such a global matches only by binder mode (`implicitGlobalHead`). The same reading through a bare global, a `let` or an annotation remains (#235). The elaborator emits it itself for a trailing implicit at a `Pi` type, so closing it is an owner decision between binder modes in types, a surface rule and a listed free position.
+   - **#236**, found alongside: an annotated or `let`-typed global with an implicit parameter, applied to an argument, fails `V2_BODY_MISMATCH` on honest input.
 
    Nominal projections (#154) are deferred: no projection in the corpus can be swapped (the note has the measurement). The characterization theorem waits for the owner.
 2. **`PrettyV1` round trip (#150).** Prove that parsing `prettySModule m` gives back `m`, up to spans. `--emit-v1`, the cache's `v1Source` and the `--strict-cache` comparison rest on it.
