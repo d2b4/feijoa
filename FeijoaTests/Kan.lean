@@ -29,6 +29,23 @@ example :
       (.cor (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .one)) .cbot)
       (.cand (.ceq (.var 1) .one) (.ceq (.var 0) .zero)) = true := rfl
 
+-- Issue #152: multi-variable transitive chain in `DimUnifier` (`i₀ = i₁, i₁ = i₂, i₂ = i₃, i₃ = 1 ⊢ i₀ = 1`).
+example :
+    entailsDec 4
+      [.ceq (.var 0) (.var 1), .ceq (.var 1) (.var 2), .ceq (.var 2) (.var 3), .ceq (.var 3) .one]
+      (.ceq (.var 0) .one) = true := rfl
+
+-- Issue #152: short-circuiting DFS prunes an inconsistent prefix (`i₀ = 0, i₀ = 1`) at depth 2
+-- without expanding a trailing chain of `k` binary disjunctions (`2^16` clauses in kernel `rfl`).
+private def mkDisjChain : (k : Nat) → FaceCtx k
+  | 0 => []
+  | k + 1 => (.cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)) :: (mkDisjChain k).map Cof.dshift
+
+example :
+    entailsDec 17
+      (.ceq (.var 0) .zero :: .ceq (.var 0) .one :: (mkDisjChain 16).map Cof.dshift)
+      .cbot = true := rfl
+
 end Feijoa.Cof.Tests
 
 namespace Feijoa.Kan.Tests

@@ -30,6 +30,18 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-06 — Zero-Closure Array Unifier (`DimUnifier`) & Incremental DFS Cofibration Decider (`entailsFast`, Issue #152)
+
+- **Finding:** `Feijoa.Rules.entailsDec` materialized the full Cartesian product `choices (Φ.map cofNf)` of size $\prod_i |\text{cofNf}(\varphi_i)|$ before testing any branch, allocated `DSub.comp` function closures on every dimension assignment in `cofSolve`, recomputed `cofNf a` inside every satisfiable branch, and pulled `Feijoa.Rules.branchOk` (`Decidable.decide`) and `Feijoa.Syntax.Dim.isVar0` (`Fin.cases`) into the `Conv` and `Whnf` `costRatchets`.
+- **Fix:**
+  - Retained `cofSolve`, `choices`, `branchOk`, and `entailsSpec` as the reference specification, and implemented an array-backed `DimUnifier d` (`vals : Array (Dim d)`, `vals.size = d`), `cofSolveFast`, `Fin.cases`-free `dimIsVar0`/`dimDown0`, and a structurally recursive incremental DFS `entailsDfs` / `entailsFast` (`entailsDec := entailsFast`) that hoists `cofNf a` once and prunes inconsistent partial conjunctions immediately without expanding downstream hypotheses in `Φ`.
+  - Proved `cofSolveFast_map_toDSub` and `entailsFast_eq : entailsFast d Φ a = entailsSpec d Φ a` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`), added `cofSolveFast`, `entailsFast`, `entailsDec`, and `cofEqDec` to `strictCostRoots` (`0` forbidden constants, `0 pap`, `0 ap`), and retired `Feijoa.Rules.branchOk` and `Feijoa.Syntax.Dim.isVar0` from both `Conv` and `Whnf` in `tools/EnvAudit.lean`.
+- **Measurements (`entailsDec k (cbot :: [(i_0 = 0 ∨ i_0 = 1), ..., (i_{k-1} = 0 ∨ i_{k-1} = 1)]) .cbot` via `lake env lean --stdin` on Linux 6.18.65 x86_64):**
+  - `k = 14` ($2^{14} = 16,384$ clauses): `95 ms` → **`0.01 ms`** (`< 15 μs` warm).
+  - `k = 16` ($2^{16} = 65,536$ clauses): `410 ms` → **`0.011 ms`** (**`>37,000×` faster**).
+  - `k = 18` ($2^{18} = 262,144$ clauses): `1,867 ms` → **`0.010 ms`** (**`>180,000×` faster**).
+  - `k = 64` ($2^{64}$ clauses): previously infeasible → **`0.034 ms`** (and reduces by kernel `rfl` in `FeijoaTests/Kan.lean`).
+
 ### 2026-12-06 — Decoupling `Prop` Soundness Modules from `feijoa:exe`'s Import Graph (Issue #149)
 
 - **Finding:** Although `lakefile.toml` already isolated `FeijoaCost` and `FeijoaAudit`, `Main.lean` (`feijoa:exe`) still imported combined executable+proof modules (`Feijoa/Kernel/Outcome.lean` wrote `import Feijoa.Rules`, `Syntax/{FastSubst,LvlSubst}` imported `Syntax/SubstLaws`, `Kernel/Check` imported `Conv/Sound`, `Extract/{CoreIR,Reduce,Residualize/*}` imported `Rules.{Judgments,Inversion}`, and `Frontend`/`CLI`/`LSP` combined runtime code with `Prop` theorems), pulling `89` modules (`90,392` LOC) and `>35` CPU-minutes of pure `Prop` proof elaboration (`SubstLaws` `143 s`, `Judgments` `161 s`, `Stability.*` `1,294 s`, `Inversion.*` `414 s`, `Kernel.*.Sound/Mono` `648 s`, `Extract.Reduce.Sound` `193 s`, `Residualize` proofs `143 s`, `Resolve.{Elab,Check}.Sound` `100 s`) into `lake build feijoa:exe`.

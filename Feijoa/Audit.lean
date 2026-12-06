@@ -1355,6 +1355,17 @@ example :
 /-! ## Fragment `F2` — Layer 1: Cartesian Cofibrations & Entailment Decider (`Feijoa.Kernel.Cof`) -/
 
 example :
+    ∀ {d : Nat} (θ : Feijoa.Rules.DimUnifier d) (C : List (Feijoa.Rules.DimEqn d)),
+      (Feijoa.Rules.cofSolveFast θ C).map Feijoa.Rules.DimUnifier.toDSub =
+        Feijoa.Rules.cofSolve θ.toDSub C :=
+  @Feijoa.Rules.cofSolveFast_map_toDSub
+
+example :
+    ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
+      Feijoa.Kernel.entailsFast d Φ a = Feijoa.Kernel.entailsSpec d Φ a :=
+  @Feijoa.Kernel.entailsFast_eq
+
+example :
     ∀ {d : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (a : Feijoa.Syntax.Cof d),
       Feijoa.Kernel.entailsDec d Φ a = true → Feijoa.Rules.CofEntails Φ a :=
   @Feijoa.Kernel.entailsDec_sound
@@ -1379,6 +1390,8 @@ example :
       Feijoa.Rules.CofEq Φ a b → Feijoa.Kernel.cofEqDec d Φ a b = true :=
   @Feijoa.Kernel.cofEqDec_complete
 
+#print axioms Feijoa.Rules.cofSolveFast_map_toDSub
+#print axioms Feijoa.Kernel.entailsFast_eq
 #print axioms Feijoa.Kernel.entailsDec_sound
 #print axioms Feijoa.Kernel.entailsDec_complete
 #print axioms Feijoa.Kernel.models_iff_entails
