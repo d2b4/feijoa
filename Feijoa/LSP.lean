@@ -2,6 +2,7 @@ import Feijoa.LSP.Protocol
 import Feijoa.LSP.Index
 import Feijoa.LSP.Server
 import Feijoa.LSP.IO
+import Feijoa.LSP.IO.Sound
 import Feijoa.LSP.BeqSound
 import Feijoa.LSP.Sound
 import Feijoa.LSP.Complete

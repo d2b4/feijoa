@@ -3,7 +3,6 @@ import Feijoa.Kernel.Eval.Base
 namespace Feijoa.Kernel
 
 open Feijoa.Syntax
-open Feijoa.Rules
 
 /-! ## 4. Fuel Monotonicity (`whnfTy_mono`, `whnfTm_mono`) -/
 

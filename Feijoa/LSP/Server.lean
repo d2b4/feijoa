@@ -1,4 +1,4 @@
-import Feijoa.LSP.Index
+import Feijoa.LSP.Index.Defs
 
 /-!
 # Pure Stateful LSP 3.17 Server Engine (`Feijoa.LSP.Server`)

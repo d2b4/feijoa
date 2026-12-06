@@ -1,13 +1,5 @@
+import Feijoa.Kernel.Cof.Defs
 import Feijoa.Rules.CofDec
-
-/-!
-# Kernel Re-Export of Verified Cartesian Cofibration Decider (`Feijoa.Kernel.Cof`)
-
-Re-exports the shared `Rules`-layer Cartesian cofibration decision procedure
-(`Feijoa.Rules.CofDec`) under `Feijoa.Kernel`, preserving downstream `Kernel`
-and `Audit` names while allowing `Feijoa.Extract` to consume `Feijoa.Rules.CofDec`
-directly without importing `Feijoa.Kernel`.
--/
 
 namespace Feijoa.Kernel
 
@@ -16,9 +8,8 @@ open Feijoa.Rules
 
 export Feijoa.Rules (
   CofSat cofSat_dsubst cofSat_mono CofModels cofEntails_models
-  DimEqn eqc conj dnf eshift isRefl0 mentions0 keep0 edown0 down0 cofNf
   conj_intro conj_proj in_dnf dnf_elim dnf_sub dshift_conj dshift_dnf cofNf_equiv
-  SatConj cofSat_nf dassign assign cofSolve choices branchOk entailsDec cofEqDec
+  SatConj cofSat_nf
   EntailsUnifier entailsUnifier_dim entailsUnifier_assign
   cofSolve_entails branchOk_entails entails_split choices_pick models_entailsDec
 )

@@ -1,4 +1,5 @@
-import Feijoa.Rules
+import Feijoa.Syntax.Term
+import Feijoa.Rules.CofDec.Defs
 
 /-!
 # Kernel Outcomes and Structured Diagnostics (`Feijoa.Kernel.Outcome`)
