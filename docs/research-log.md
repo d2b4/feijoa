@@ -30,6 +30,17 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-06 — Intrinsically Scoped `EnvNames Γ` & Linear Difference-List `EmitLean` (Issue #151)
+
+- **Finding:** `Feijoa/Extract/EmitLean.lean` (`283` LOC, `0` theorems) passed an untyped `names : List String` with a silent `[] => "_unbound"` fallback despite `IRExpr Γ A` and `IRMem Γ A` already being indexed by `Γ : List IRTy`, and built nested `s!"..."` strings at every recursive call (`Θ(D^2)` tail-string copies on deep `letIn`/`cons` chains).
+- **Fix:**
+  - Split `EmitLean` into `EmitLean/Defs.lean` (imported by `CLI/Extract/Defs.lean` so `feijoa:exe` stays free of `Prop` proofs) and `EmitLean/Sound.lean` (re-exported by `EmitLean.lean`).
+  - Indexed local environments by `EnvNames : List IRTy → Type`, eliminating `"_unbound"` and statically verifying binder extension order across `natCase`, `natFold` (`A0 :: .nat :: Γ`), `listCase` (`.list A0 :: A0 :: Γ`), `listFold` (`B0 :: .list A0 :: A0 :: Γ`), `sumCase`, `lam`, and `letIn`.
+  - Proved constructive `[propext, Quot.sound]` binder-freshness invariants (`freshVarName_injective`, `lookupVarName_ne_fresh_ge`, `lookupVarName_idx_injective`, `emitIRExpr_allSubenvsFresh`) and linear difference-list accumulator equivalence (`emitIRExpr_eq_spec`, `emitIRExprAST_eq_spec`), pinned in `Feijoa/Audit.lean`.
+- **Measurements (`lake env lean --stdin` on Linux 6.18.65 x86_64):**
+  - `emitIRExpr` nested `letIn`: `d = 2000` (`64.9 KB`) `24.8 ms → 9.1 ms` (`2.7×`); `d = 4000` (`130.9 KB`) `53.0 ms → 19.0 ms` (`2.8×`, `2.09×` ratio for `2×` depth).
+  - `emitIRExpr + emitIRExprAST` nested `cons`: `d = 4000` (`416.1 KB`) `101.3 ms → 21.3 ms` (**`4.75×` faster**); `d = 8000 → 16000` (`832.1 KB → 1,664.1 KB`) `108.3 ms → 164.3 ms` (`1.52×` ratio for `2×` size).
+
 ### 2026-12-06 — Zero-Closure Array Unifier (`DimUnifier`) & Incremental DFS Cofibration Decider (`entailsFast`, Issue #152)
 
 - **Finding:** `Feijoa.Rules.entailsDec` materialized the full Cartesian product `choices (Φ.map cofNf)` of size $\prod_i |\text{cofNf}(\varphi_i)|$ before testing any branch, allocated `DSub.comp` function closures on every dimension assignment in `cofSolve`, recomputed `cofNf a` inside every satisfiable branch, and pulled `Feijoa.Rules.branchOk` (`Decidable.decide`) and `Feijoa.Syntax.Dim.isVar0` (`Fin.cases`) into the `Conv` and `Whnf` `costRatchets`.
