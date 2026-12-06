@@ -1,7 +1,6 @@
 import Feijoa.Extract.Runtime
-import Feijoa.Extract.CoreIR
-import Feijoa.Extract.Residualize
-import Feijoa.Extract.Codec
+import Feijoa.Extract.CoreIR.Defs
+import Feijoa.Extract.Residualize.EntryDefs
 
 namespace Feijoa.Extract
 

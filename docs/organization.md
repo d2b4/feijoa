@@ -52,7 +52,7 @@ flowchart TD
     Bridge --> Tests
 ```
 
-Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so the `CLI` and `LSP` *libraries* never import `Feijoa.Model` (and `Main.lean` imports only `Feijoa.LSP.IO`, so the `feijoa` executable links neither `Model`, `Bridge` nor `Cubical`).
+Note that `Feijoa.Extract` imports only `Feijoa.Rules` (never `Feijoa.Kernel` or `Feijoa.Model`), `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so the `CLI` and `LSP` *libraries* never import `Feijoa.Model`. Furthermore, executable modules along `Main.lean`'s import spine separate total runtime definitions (`*Defs`) from `Prop` soundness proofs (`*Sound`), while existing module paths re-export both as barrels for `Feijoa.lean` and `Feijoa/Audit.lean`—so `lake build feijoa:exe` compiles neither `Model`, `Bridge`, `Cubical`, `Syntax/SubstLaws`, `Rules/{Judgments,Stability,Inversion}`, nor `Kernel`/`Extract`/`Frontend`/`CLI`/`LSP` soundness proofs (Issue #149).
 
 ### Current directory structure
 
@@ -63,18 +63,18 @@ feijoa/
 ├── README.md                  # Front door: vision summary, quickstart, doc index
 ├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, FeijoaCost, feijoa, feijoa-audit, FeijoaTests)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
-├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI
+├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI.Defs
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
-│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst, FastSubst, Tick (`MonadTick`, #124)
-│   ├── Rules/                 # Cof, CofDec, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,QuotReduct,PushoutReduct,Presup}
-│   ├── Kernel/                # Cof (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check, Complete
+│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst/{Defs,Sound}, FastSubst/{Defs,Sound}, Tick (`MonadTick`, #124)
+│   ├── Rules/                 # Cof, CofDec/{Defs,Sound}, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,QuotReduct,PushoutReduct,Presup}
+│   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Susp,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
-│   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab,Check}) & V2/ (AST, Lexer, Section, Struct, Parser, PrettyV1, Validate, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono}, Unify, Tactic, Elab, Lower)
-│   ├── Extract/               # Runtime, CoreIR, Reduce, Residualize/{Base,ExtRel,Lower,Sound,Entry}, Codec, EmitLean
-│   ├── CLI/                   # Diagnostics, Json, Sha256, Import, Check, Cache, Trust, Extract
-│   ├── LSP/                   # Protocol, Index, Server, IO, BeqSound, Sound, Complete
+│   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab/{Defs,Sound},Check/{Defs,Sound}}) & V2/ (AST, Lexer, Section, Struct, Parser, PrettyV1, Validate, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono}, Unify, Tactic, Elab, Lower/{Defs,Sound})
+│   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean
+│   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, Cache/{Defs,Sound}, Trust/{Defs,Sound}, Extract/{Defs,Sound}
+│   ├── LSP/                   # Protocol/{Defs,Sound}, Index/{Defs,Sound}, Server, IO (+ IO/Sound), BeqSound, Sound, Complete
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
 │   ├── Cost/                  # Size measures, counting monad and cost proofs (Measure, Steps, Tick, ETmMeasure, Zonk, ElabLet; `FeijoaCost` library, issues #100, #124, #141); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit

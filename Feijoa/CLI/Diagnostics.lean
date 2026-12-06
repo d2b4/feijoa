@@ -1,6 +1,6 @@
-import Feijoa.CLI.Json
-import Feijoa.Frontend.V2.Lower
-import Feijoa.Extract.Residualize.Base
+import Feijoa.CLI.Json.Defs
+import Feijoa.Frontend.V2.Lower.Defs
+import Feijoa.Extract.Residualize.BaseDefs
 
 namespace Feijoa.CLI
 

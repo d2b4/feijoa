@@ -1,9 +1,293 @@
+import Feijoa.Rules
+import Feijoa.Syntax.FastSubst
+import Feijoa.Syntax.LvlSubst
+import Feijoa.Kernel.Cof
 import Feijoa.Kernel.Eval.Base
 
 namespace Feijoa.Kernel
 
 open Feijoa.Syntax
 open Feijoa.Rules
+
+private theorem faceCtx_dsubst1_dshift {d : Nat} (Φ : FaceCtx d) (r : Dim d) :
+    Φ.dshift.dsubst (DSub.single r) = Φ := by
+  induction Φ with
+  | nil => rfl
+  | cons ψ Φ ih =>
+      change (ψ.dshift.dsubst1 r) :: (FaceCtx.dsubst (DSub.single r) (FaceCtx.dshift Φ)) = _
+      rw [Cof.dsubst1_dshift, ih]
+
+theorem cofEntails_bot_down {d : Nat} {Φ : FaceCtx d} {φ : Cof d}
+    (h : CofEntails (φ.dshift :: Φ.dshift) .cbot) : CofEntails (φ :: Φ) .cbot := by
+  have h1 := h.dsubst (DSub.single .zero)
+  have hΦ : FaceCtx.dsubst (DSub.single .zero) (φ.dshift :: Φ.dshift) = φ :: Φ := by
+    change (φ.dshift.dsubst1 .zero) :: (Φ.dshift.dsubst (DSub.single .zero)) = φ :: Φ
+    rw [Cof.dsubst1_dshift, faceCtx_dsubst1_dshift]
+  rw [hΦ] at h1
+  exact h1
+
+theorem faceEntails_of_entails {d : Nat} {Φ : FaceCtx d} {φ : Cof d}
+    (h : CofEntails Φ φ) : FaceEntails Φ (φ :: Φ) := by
+  intro χ hm
+  cases hm with
+  | head => exact h
+  | tail _ h' => exact .hyp h'
+
+
+theorem decodeIfF3Ty_sound {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {wTy : Ty d n → CheckOutcome (Ty d n)}
+    (hwTy : ∀ {A A' : Ty d n}, TyWf S Φ Γ A → wTy A = .ok A' → TyEq S Φ Γ A A' ∧ TyWf S Φ Γ A') :
+    ∀ {A A' : Ty d n}, TyWf S Φ Γ A → decodeIfF3Ty wTy A = .ok A' →
+    TyEq S Φ Γ A A' ∧ TyWf S Φ Γ A'
+  | .el _, _, hA, h => hwTy hA h
+  | .glue _ _ _ _, _, hA, h => hwTy hA h
+  | .leaf _, _, hA, h | .unOp _ _, _, hA, h | .sum _ _, _, hA, h | .binder _ _ _, _, hA, h
+  | .pathP _ _ _, _, hA, h | .id _ _ _, _, hA, h | .quot _ _, _, hA, h
+  | .pushout _ _ _ _ _, _, hA, h => by
+      cases h; exact ⟨.refl hA, hA⟩
+
+
+theorem synthNeutralTyWith_sound {S : Sig} (hSig : SigWf S)
+    {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+    {wTy : Ty d n → CheckOutcome (Ty d n)}
+    (hwTy : ∀ {A A' : Ty d n}, TyWf S Φ Γ A → wTy A = .ok A' → TyEq S Φ Γ A A' ∧ TyWf S Φ Γ A') :
+    ∀ {t : Tm d n} {T T' : Ty d n},
+      HasType S Φ Γ t T →
+      synthNeutralTyWith wTy S Γ t = .ok (some T') →
+      TyEq S Φ Γ T' T
+  | .var _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ctx.lookupFast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_var hSig
+  | .const _ _, _, _, ht, hs => by
+      obtain ⟨decl, hc, hlen, hEq⟩ := ht.inv_const hSig
+      simp only [synthNeutralTyWith, hc, Option.bind_some, hlen, ↓reduceIte,
+        Ty.closedShiftFast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact hEq
+  | .emptyRec _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_emptyRec hSig).2.2
+  | .boolRec _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_boolRec hSig).2.2.2.2
+  | .natRec _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_natRec hSig).2.2.2.2
+  | .sumRec _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, _, _, hEq⟩ := ht.inv_sumRec hSig
+      exact hEq
+  | .listRec _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, hEq⟩ := ht.inv_listRec hSig
+      exact hEq
+  | .s1Rec _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, hEq⟩ := ht.inv_s1Rec hSig
+      exact hEq
+  | .suspRec _ _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, _, _, _, hEq⟩ := ht.inv_suspRec hSig
+      exact hEq
+  | .truncRec _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, hEq⟩ := ht.inv_truncRec hSig
+      exact hEq
+  | .idRec A a0 C dTerm e, _, _, ht, hs => by
+      obtain ⟨a1, hA, h0, hC, _, he, hEq⟩ := ht.inv_idRec hSig
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTe, hse, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTe with
+      | none => cases hs
+      | some Te =>
+          obtain ⟨Te', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTeEq := synthNeutralTyWith_sound hSig hwTy he hse
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTeEq.tyWfs hSig).1 hwh
+          cases Te' with
+          | id A' a0' a1' =>
+              cases hs; unfold_fast
+              have hIdEq : TyEq S Φ Γ (.id A' a0' a1') (.id A a0 a1) := hWhEq.sym.trans hTeEq
+              have hAA : TyEq S Φ Γ A' A := .id_inj_ty hIdEq
+              have h11 : TmEq S Φ Γ a1' a1 A := .conv (.id_inj_right hIdEq) hAA
+              have ha1' : HasType S Φ Γ a1' A := (h11.hasTypes hSig).1
+              have he' : HasType S Φ Γ e (.id A a0 a1') :=
+                .conv he (.id (.refl hA) (.refl h0) h11.sym)
+              have hCeq : TyEq S Φ Γ (C.tsubst2 a1' e) (C.tsubst2 a1 e) :=
+                TyEq.tsubst2_cong hA.ctxWf hC ha1' (by rw [ty_id_motive_tsubst1]; exact he')
+                  h11 (by rw [ty_id_motive_tsubst1]; exact .refl he')
+              exact hCeq.trans hEq
+          | _ => cases hs
+  | .quotRec _ _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, _, _, _, hEq⟩ := ht.inv_quotRec hSig
+      exact hEq
+  | .pushoutRec _ _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.tsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hEq⟩ := ht.inv_pushoutRec hSig
+      exact hEq
+  | .coeHit A _ _ _, _, _, ht, hs => by
+      match A, ht, hs with
+      | .unOp .susp _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeSusp hSig).2.2
+      | .unOp .trunc _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeTrunc hSig).2.2
+      | .id _ _ _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq,
+            CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeId hSig).2.2.2.2
+      | .quot _ _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coeQuot hSig).2.2.2
+      | .pushout _ _ _ _ _, ht, hs =>
+          simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, Tm.dsubst1Fast_eq,
+            CheckOutcome.ok.injEq, Option.some.injEq] at hs
+          subst hs
+          exact (ht.inv_coePushout hSig).2.2.2.2.2.2
+      | .leaf _, _, hs | .unOp .list _, _, hs | .sum _ _, _, hs | .binder _ _ _, _, hs
+      | .pathP _ _ _, _, hs | .el _, _, hs | .glue _ _ _ _, _, hs =>
+          cases hs
+  | .app f u, _, _, ht, hs => by
+      obtain ⟨A, B, hf, hu, hEq⟩ := ht.inv_app hSig
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTf, hsf, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTf with
+      | none => cases hs
+      | some Tf =>
+          obtain ⟨Tf', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTfEq := synthNeutralTyWith_sound hSig hwTy hf hsf
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTfEq.tyWfs hSig).1 hwh
+          cases Tf' with
+          | binder op A' B' =>
+              cases op with
+              | pi =>
+                  cases hs; unfold_fast
+                  have hPiEq : TyEq S Φ Γ (.pi A' B') (.pi A B) := hWhEq.sym.trans hTfEq
+                  obtain ⟨hAA', hBB'⟩ := hPiEq.pi_inj hSig
+                  have hu' : HasType S Φ Γ u A' := .conv hu hAA'.sym
+                  exact (hBB'.tsubst1 hu.ctxWf hu').trans hEq
+              | sigma => cases hs
+          | _ => cases hs
+  | .fst p, _, _, ht, hs => by
+      obtain ⟨A, B, hp, hEq⟩ := ht.inv_fst hSig
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTp, hsp, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTp with
+      | none => cases hs
+      | some Tp =>
+          obtain ⟨Tp', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTpEq := synthNeutralTyWith_sound hSig hwTy hp hsp
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
+          cases Tp' with
+          | binder op A' B' =>
+              cases op with
+              | sigma =>
+                  have hSigEq : TyEq S Φ Γ (.sigma A' B') (.sigma A B) := hWhEq.sym.trans hTpEq
+                  cases hs
+                  exact (hSigEq.sigma_inj hSig).1.trans hEq
+              | pi => cases hs
+          | _ => cases hs
+  | .snd p, _, _, ht, hs => by
+      obtain ⟨A, B, hp, hEq⟩ := ht.inv_snd hSig
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTp, hsp, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTp with
+      | none => cases hs
+      | some Tp =>
+          obtain ⟨Tp', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTpEq := synthNeutralTyWith_sound hSig hwTy hp hsp
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
+          cases Tp' with
+          | binder op A' B' =>
+              cases op with
+              | sigma =>
+                  cases hs; unfold_fast
+                  have hSigEq : TyEq S Φ Γ (.sigma A' B') (.sigma A B) := hWhEq.sym.trans hTpEq
+                  obtain ⟨hAA', hBB'⟩ := hSigEq.sigma_inj hSig
+                  have hfst : HasType S Φ Γ (.fst p) A' := .conv (.fst hp) hAA'.sym
+                  exact (hBB'.tsubst1 hp.ctxWf hfst).trans hEq
+              | pi => cases hs
+          | _ => cases hs
+  | .papp p r, _, _, ht, hs => by
+      obtain ⟨A, a0, a1, hp, hEq⟩ := ht.inv_papp hSig
+      simp only [synthNeutralTyWith] at hs
+      obtain ⟨mTp, hsp, hs⟩ := CheckOutcome.bind_ok hs
+      cases mTp with
+      | none => cases hs
+      | some Tp =>
+          obtain ⟨Tp', hwh, hs⟩ := CheckOutcome.bind_ok hs
+          have hTpEq := synthNeutralTyWith_sound hSig hwTy hp hsp
+          obtain ⟨hWhEq, _⟩ := decodeIfF3Ty_sound hwTy (hTpEq.tyWfs hSig).1 hwh
+          cases Tp' with
+          | pathP A' a0' a1' =>
+              cases hs; unfold_fast
+              have hPathEq : TyEq S Φ Γ (.pathP A' a0' a1') (.pathP A a0 a1) := hWhEq.sym.trans hTpEq
+              exact ((hPathEq.pathP_inj hSig).dsubst1 r).trans hEq
+          | _ => cases hs
+  | .com _ _ _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, Ty.dsubst1Fast_eq, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_com hSig).2.2.2.2
+  | .fhcom _ _ _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_fhcom hSig).2.2.2.2.2
+  | .ann _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_ann hSig).2.2
+  | .cEmpty _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cEmpty hSig
+  | .cUnit _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cUnit hSig
+  | .cBool _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cBool hSig
+  | .cNat _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cNat hSig
+  | .cS1 _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact ht.inv_cS1 hSig
+  | .cU _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_cU hSig).2
+  | .glueTm _ _ _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs; exact (ht.inv_glueTm hSig).2.2.2.2.2.2
+  | .unglue _ _ _ _, _, _, ht, hs => by
+      simp only [synthNeutralTyWith, CheckOutcome.ok.injEq, Option.some.injEq] at hs
+      subst hs
+      obtain ⟨_, _, _, _, _, hEq⟩ := ht.inv_unglue hSig
+      exact hEq
+  | .tt, _, _, _, hs | .true, _, _, _, hs | .false, _, _, _, hs | .zero, _, _, _, hs
+  | .natLit _, _, _, _, hs
+  | .succ _, _, _, _, hs | .inl _, _, _, _, hs | .inr _, _, _, _, hs | .lam _ _, _, _, _, hs
+  | .pair _ _, _, _, _, hs | .plam _, _, _, _, hs | .abort, _, _, _, hs
+  | .split _ _ _ _, _, _, _, hs
+  | .cSum _ _, _, _, _, hs | .cPi _ _, _, _, _, hs | .cSigma _ _, _, _, _, hs
+  | .cPathP _ _ _, _, _, _, hs | .cGlue _ _ _ _, _, _, _, hs | .lift _, _, _, _, hs
+  | .nil, _, _, _, hs | .cons _ _, _, _, _, hs | .cList _, _, _, _, hs
+  | .base, _, _, _, hs | .loop _, _, _, _, hs
+  | .north, _, _, _, hs | .south, _, _, _, hs | .merid _ _, _, _, _, hs | .cSusp _, _, _, _, hs
+  | .inTrunc _, _, _, _, hs | .squash _ _ _, _, _, _, hs | .cTrunc _, _, _, _, hs
+  | .idIn _ _, _, _, _, hs | .cId _ _ _, _, _, _, hs
+  | .quotIn _, _, _, _, hs | .quotEq _ _ _ _, _, _, _, hs
+  | .quotTrunc _ _ _ _ _ _, _, _, _, hs | .cQuot _ _, _, _, _, hs
+  | .inlP _, _, _, _, hs | .inrP _, _, _, _, hs
+  | .glueP _ _ _ _, _, _, _, hs | .cPushout _ _ _ _ _, _, _, _, hs => by
+      cases hs
+
 
 /-! ## 3. Mutual Subject Reduction & Soundness (`whnfTy_sound`, `whnfTm_sound`) -/
 

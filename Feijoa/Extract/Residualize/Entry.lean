@@ -1,29 +1,10 @@
 import Feijoa.Extract.Residualize.Sound
+import Feijoa.Extract.Residualize.EntryDefs
 
 namespace Feijoa.Extract
 
 open Feijoa.Syntax
 open Feijoa.Rules
-
-/-! ## 8. Top-Level Entry-Point Extraction (`extractToIR`) & `extract_sound` -/
-
-/-- Match an `IRTy` against a first-order observable `DataTy`. -/
-def irTyToDataTy : IRTy → Option DataTy
-  | .unit => some .unit
-  | .bool => some .bool
-  | .nat => some .nat
-  | .pair A B => do
-      let dA ← irTyToDataTy A
-      let dB ← irTyToDataTy B
-      some (.pair dA dB)
-  | .sum A B => do
-      let dA ← irTyToDataTy A
-      let dB ← irTyToDataTy B
-      some (.sum dA dB)
-  | .list A => do
-      let dA ← irTyToDataTy A
-      some (.list dA)
-  | .arr _ _ => none
 
 theorem irTyToDataTy_toIR : ∀ {T : IRTy} {D : DataTy}, irTyToDataTy T = some D → T = D.toIR
   | .unit, _, h => by cases h; rfl
@@ -56,15 +37,6 @@ theorem irTyToDataTy_toIR : ∀ {T : IRTy} {D : DataTy}, irTyToDataTy T = some D
   | .arr _ _, _, h => by cases h
 
 /-- Peel curried `DataTy` inputs and final `DataTy` output from an erased `IRTy`. -/
-def irTyToExportSig : IRTy → Option ExportSig
-  | .arr A B => do
-      let dA ← irTyToDataTy A
-      let es ← irTyToExportSig B
-      some { inputs := dA :: es.inputs, output := es.output }
-  | T => do
-      let dOut ← irTyToDataTy T
-      some { inputs := [], output := dOut }
-
 theorem irTyToExportSig_toIRTy :
     ∀ {T : IRTy} {es : ExportSig}, irTyToExportSig T = some es → T = es.toIRTy
   | .arr A B, _, h => by
@@ -102,17 +74,6 @@ theorem irTyToExportSig_toIRTy :
 /-- Packaged verified extraction output: inferred observable `ExportSig`, decoded
     erasure shape `shape` (computed from the same `extNormTy` + `eraseCoreShape` pass
     used for lowering), and closed `IRExpr`. -/
-structure ExtractedProg where
-  sig : ExportSig
-  shape : EShape
-  ir : IRExpr [] sig.toIRTy
-  deriving DecidableEq, Repr
-
-/-- True iff the decoded entry erasure shape carries caller-supplied erased proof
-    obligations (guaranteed meaningful by `extractToIRWith_noPreconds_sound`). -/
-def ExtractedProg.hasErasedInputPreconds (p : ExtractedProg) : Bool :=
-  p.shape.hasErasedInput
-
 private theorem lvl_lmap_of_inScope0 (f : Nat → Lvl) :
     ∀ {l : Lvl}, l.inScope 0 = true → l.lmap f = l
   | .zero, _ => rfl
@@ -307,36 +268,6 @@ mutual
         simp only [Tm.lmap, tm_lmap_of_lvlScoped0 f h.1.1.1.1, tm_lmap_of_lvlScoped0 f h.1.1.1.2,
           tm_lmap_of_lvlScoped0 f h.1.1.2, tm_lmap_of_lvlScoped0 f h.1.2, tm_lmap_of_lvlScoped0 f h.2]
 end
-
-/-- Parameterized Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
-    `axiomDecl` or `opaqueDecl`, monomorphic `levelParams = 0`), normalizes `F3` entry types
-    (`El`/static `Glue`), erases `PathP` proofs, verifies observable `ExportSig`, and lowers
-    to typed `CoreIR` (with optional `--lift-bool` hoisting when `liftBool = true`). -/
-def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := false) :
-    Except ExtractErr ExtractedProg :=
-  match S.lookup entry with
-  | none => .error (.unknownEntry entry)
-  | some ⟨_, .axiomDecl, _⟩ => .error (.dependsOnAxiom [entry] entry)
-  | some ⟨_, .opaqueDecl _, _⟩ => .error (.dependsOnOpaque [entry] entry)
-  | some ⟨_, .defDecl _, _ + 1⟩ => .error .nonDataExportType
-  | some ⟨A, .defDecl body, 0⟩ =>
-      match extNormTy fuel S A with
-      | none => .error (.fuelExhausted [entry])
-      | some A' => do
-          let sh ← eraseCoreShape A'
-          match sh.toIR with
-          | none => .error .erasedExportType
-          | some T =>
-              match irTyToExportSig T with
-              | none => .error .nonDataExportType
-              | some es => do
-                  let res ← lowerTm liftBool fuel S [entry] .nil body (some A')
-                  let ir ← expectIR es.toIRTy res
-                  .ok { sig := es, shape := sh, ir := ir.optCase }
-
-/-- Top-level Stage 1 extractor (strict mode, `liftBool = false`). -/
-def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=
-  extractToIRWith fuel S entry false
 
 /-- Shape-indexed proof-erased extraction soundness (parameterized by `liftBool`). -/
 private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
@@ -903,5 +834,6 @@ theorem extract_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclId}
           Rep es.output v_src
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) :=
   extractWith_sound hSig hEntry hExt
+
 
 end Feijoa.Extract

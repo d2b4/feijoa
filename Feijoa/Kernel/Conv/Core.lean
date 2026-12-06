@@ -36,7 +36,6 @@ end Feijoa.Syntax
 namespace Feijoa.Kernel
 
 open Feijoa.Syntax
-open Feijoa.Rules
 
 /-! ## Callback-Factored Conversion Helpers -/
 
@@ -47,150 +46,11 @@ abbrev ConvNeutFn := {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → Tm d n
 def convAnd (a : CheckOutcome Bool) (b : Unit → CheckOutcome Bool) : CheckOutcome Bool :=
   a.bind fun ok => if ok then b () else .ok false
 
-theorem convAnd_true {a : CheckOutcome Bool} {b : Unit → CheckOutcome Bool}
-    (h : convAnd a b = .ok true) : a = .ok true ∧ b () = .ok true := by
-  obtain ⟨ok, ha, hb⟩ := CheckOutcome.bind_ok h
-  cases ok with
-  | true => exact ⟨ha, hb⟩
-  | false => cases hb
 
 def convBranches {α : Type} : List α → (α → CheckOutcome Bool) → CheckOutcome Bool
   | [], _ => .ok true
   | x :: xs, f => convAnd (f x) fun _ => convBranches xs f
 
-theorem convBranches_true {α : Type} {xs : List α} {f : α → CheckOutcome Bool}
-    (h : convBranches xs f = .ok true) : ∀ x ∈ xs, f x = .ok true := by
-  induction xs with
-  | nil => intro _ hx; cases hx
-  | cons x xs ih =>
-      obtain ⟨h1, h2⟩ := convAnd_true h
-      intro y hy
-      cases hy with
-      | head => exact h1
-      | tail _ ht => exact ih h2 y ht
-
-/-! ## Face-Splitting & Unifier Lifting Helpers -/
-
-private theorem faceCtx_dshift_eq {d : Nat} (Φ : FaceCtx d) :
-    Φ.dshift = FaceCtx.dsubst DSub.shift Φ := by
-  induction Φ with
-  | nil => rfl
-  | cons φ Φ ih => exact congrArg (φ.dshift :: ·) ih
-
-theorem cofEq_dshift {d : Nat} {Φ : FaceCtx d} {φ ψ : Cof d}
-    (h : CofEq Φ φ ψ) : CofEq Φ.dshift φ.dshift ψ.dshift := by
-  rw [faceCtx_dshift_eq]; exact h.dsubst DSub.shift
-
-theorem faceEntails_cons_of_cofEq {d : Nat} {Φ : FaceCtx d} {φ₁ φ₂ : Cof d}
-    (h : CofEq Φ φ₁ φ₂) : FaceEntails (φ₂ :: Φ) (φ₁ :: Φ) := by
-  intro χ hm
-  cases hm with
-  | head => exact h.2
-  | tail _ h' => exact .hyp (List.mem_cons_of_mem _ h')
-
-theorem faceEntails_of_choices {d : Nat} {Φ : FaceCtx d} {C : List (DimEqn d)}
-    (hC : C ∈ choices (Φ.map cofNf)) : FaceEntails (C.map eqc) Φ := by
-  intro c hc
-  obtain ⟨C0, hC0, hsub⟩ := choices_pick (Φ.map cofNf) C (cofNf c) hC (List.mem_map_of_mem hc)
-  refine (cofNf_equiv c (C.map eqc)).2 (in_dnf hC0 (conj_intro C0 fun e he => ?_))
-  exact .hyp (List.mem_map_of_mem (hsub e he))
-
-theorem faceEntails_empty_unifier {d : Nat} {C : List (DimEqn d)} {θ : DSub d d}
-    (hun : ∀ e ∈ C, e.1.subst θ = e.2.subst θ) :
-    FaceEntails [] (FaceCtx.dsubst θ (C.map eqc)) := by
-  intro χ hχ
-  induction C with
-  | nil => cases hχ
-  | cons e rest ih =>
-      cases hχ with
-      | head =>
-          have heq := hun e List.mem_cons_self
-          change CofEntails [] (.ceq (e.1.subst θ) (e.2.subst θ))
-          rw [heq]; exact .refl _
-      | tail _ ht =>
-          exact ih (fun e' he' => hun e' (List.mem_cons_of_mem _ he')) ht
-
-private theorem tyEq_dnf_elim {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {A B : Ty d n} {Ds : List (List (DimEqn d))}
-    (h : CofEntails Φ (dnf Ds)) (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B)
-    (hC : ∀ C ∈ Ds, TyEq S (conj C :: Φ) Γ A B) : TyEq S Φ Γ A B := by
-  induction Ds generalizing Φ with
-  | nil => exact .absurd h hA hB
-  | cons C Ds ih =>
-      refine .split h hA hB (hC C List.mem_cons_self) ?_
-      refine ih (.head _ _) (hA.faceCons _) (hB.faceCons _) fun C' hC' => ?_
-      exact (hC C' (List.mem_cons_of_mem _ hC')).faceWeaken fun _ hx => by
-        cases hx with
-        | head => exact List.mem_cons_self
-        | tail _ ht => exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ht)
-
-theorem tyEq_split_choices {S : Sig} {d n : Nat} {Γ : Ctx d n} {A B : Ty d n}
-    (Ds : List (List (List (DimEqn d)))) :
-    ∀ (Φ : FaceCtx d),
-      (∀ D ∈ Ds, CofEntails Φ (dnf D)) →
-      TyWf S Φ Γ A → TyWf S Φ Γ B →
-      (∀ C ∈ choices Ds, TyEq S (C.map eqc ++ Φ) Γ A B) →
-      TyEq S Φ Γ A B := by
-  induction Ds with
-  | nil =>
-      intro Φ _ _ _ hC
-      exact hC [] List.mem_cons_self
-  | cons D Ds ih =>
-      intro Φ hD hA hB hC
-      refine tyEq_dnf_elim (hD D List.mem_cons_self) hA hB fun C0 hC0 => ?_
-      refine ih (conj C0 :: Φ) (fun D' hD' => ?_) (hA.faceCons _) (hB.faceCons _) fun C' hC' => ?_
-      · exact (hD D' (List.mem_cons_of_mem _ hD')).weaken fun _ hx => List.mem_cons_of_mem _ hx
-      · have hmem : C0 ++ C' ∈ choices (D :: Ds) :=
-          List.mem_flatMap.mpr ⟨C0, hC0, List.mem_map_of_mem hC'⟩
-        refine (hC (C0 ++ C') hmem).faceCut fun x hx => ?_
-        rw [List.map_append, List.append_assoc] at hx
-        rcases List.mem_append.mp hx with h1 | h2
-        · rcases List.mem_map.mp h1 with ⟨e, he, rfl⟩
-          exact conj_proj he (.hyp (List.mem_append_right _ List.mem_cons_self))
-        · rcases List.mem_append.mp h2 with h21 | h22
-          · exact .hyp (List.mem_append_left _ h21)
-          · exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ h22))
-
-private theorem tmEq_dnf_elim {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
-    {t u : Tm d n} {A : Ty d n} {Ds : List (List (DimEqn d))}
-    (h : CofEntails Φ (dnf Ds)) (ht : HasType S Φ Γ t A) (hu : HasType S Φ Γ u A)
-    (hC : ∀ C ∈ Ds, TmEq S (conj C :: Φ) Γ t u A) : TmEq S Φ Γ t u A := by
-  induction Ds generalizing Φ with
-  | nil => exact .absurd h ht hu
-  | cons C Ds ih =>
-      refine .split h ht hu (hC C List.mem_cons_self) ?_
-      refine ih (.head _ _) (ht.faceCons _) (hu.faceCons _) fun C' hC' => ?_
-      exact (hC C' (List.mem_cons_of_mem _ hC')).faceWeaken fun _ hx => by
-        cases hx with
-        | head => exact List.mem_cons_self
-        | tail _ ht => exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ht)
-
-theorem tmEq_split_choices {S : Sig} {d n : Nat} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
-    (Ds : List (List (List (DimEqn d)))) :
-    ∀ (Φ : FaceCtx d),
-      (∀ D ∈ Ds, CofEntails Φ (dnf D)) →
-      HasType S Φ Γ t A → HasType S Φ Γ u A →
-      (∀ C ∈ choices Ds, TmEq S (C.map eqc ++ Φ) Γ t u A) →
-      TmEq S Φ Γ t u A := by
-  induction Ds with
-  | nil =>
-      intro Φ _ _ _ hC
-      exact hC [] List.mem_cons_self
-  | cons D Ds ih =>
-      intro Φ hD ht hu hC
-      refine tmEq_dnf_elim (hD D List.mem_cons_self) ht hu fun C0 hC0 => ?_
-      refine ih (conj C0 :: Φ) (fun D' hD' => ?_) (ht.faceCons _) (hu.faceCons _) fun C' hC' => ?_
-      · exact (hD D' (List.mem_cons_of_mem _ hD')).weaken fun _ hx => List.mem_cons_of_mem _ hx
-      · have hmem : C0 ++ C' ∈ choices (D :: Ds) :=
-          List.mem_flatMap.mpr ⟨C0, hC0, List.mem_map_of_mem hC'⟩
-        refine (hC (C0 ++ C') hmem).faceCut fun x hx => ?_
-        rw [List.map_append, List.append_assoc] at hx
-        rcases List.mem_append.mp hx with h1 | h2
-        · rcases List.mem_map.mp h1 with ⟨e, he, rfl⟩
-          exact conj_proj he (.hyp (List.mem_append_right _ List.mem_cons_self))
-        · rcases List.mem_append.mp h2 with h21 | h22
-          · exact .hyp (List.mem_append_left _ h21)
-          · exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ h22))
 
 /-! ## Step Functions (`convTyStep`, `convNeutStep`, `convTmCanon`, `convTmStep`) -/
 

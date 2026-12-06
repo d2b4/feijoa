@@ -1,4 +1,8 @@
+import Feijoa.CLI
+import Feijoa.LSP.Protocol
+import Feijoa.LSP.Index
 import Feijoa.LSP.Server
+import Feijoa.LSP.IO.Sound
 import Feijoa.LSP.BeqSound
 
 /-!
