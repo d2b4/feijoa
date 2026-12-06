@@ -962,7 +962,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun a ha i hi => hDim i (collectV2App_dimOccurs_arg hC2 ha hi))
         (fun a ha y hy => hName y (collectV2App_varFree_arg hC2 ha hy)) hRec)
   case noImpApp =>
-    refine fun hF hU ih_hF ih_hU => fun hTctx hDim hName hRec => ?_
+    refine fun _ hF hU ih_hF ih_hU => fun hTctx hDim hName hRec => ?_
     exact .app
       (ih_hF hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))

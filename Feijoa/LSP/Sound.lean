@@ -95,6 +95,10 @@ private theorem eraseCtx_recCtx (ctx : ValCtx) : (eraseCtxImpSpans ctx).recCtx =
 private theorem nameMatchable_erase (ctx : ValCtx) (x : Name) :
     nameMatchable (eraseCtxImpSpans ctx) x = nameMatchable ctx x := rfl
 
+private theorem implicitGlobalHead_erase (ctx : ValCtx) (e : V2Expr) :
+    implicitGlobalHead (eraseCtxImpSpans ctx) e = implicitGlobalHead ctx e := by
+  simp only [implicitGlobalHead, eraseCtxImpSpans, lookupMetaModesSpecs_erase, isOwnDeclName]
+
 private theorem eraseCtx_bindVar (ctx : ValCtx) (x : Name) :
     (eraseCtxImpSpans ctx).bindVar x = eraseCtxImpSpans (ctx.bindVar x) := rfl
 
@@ -224,7 +228,7 @@ private theorem checkV2Matches_eraseImpSpans :
         · cases e with
           | app f u =>
               cases v1 with
-              | app f' u' => simp only [ih]
+              | app f' u' => simp only [ih, implicitGlobalHead_erase]
               | _ => rfl
           | _ => rfl
       have hWrap : checkV2Wrap (checkV2Matches fuel) (eraseCtxImpSpans ctx) e v1 =
