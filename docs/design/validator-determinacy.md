@@ -22,8 +22,15 @@ This covers `V2Matches` and its helper relations (`V2ArgsMatch`, `V2OptMatch`, `
 | Levels | Any level list of the right length where the source gives none (`lvlsMatch _ _ none`); the levels in code leaves (`leafMatches`); a projection's structure levels and parameters (`ProjStepMatches`) | Typing, where it determines them |
 | Omitted terms | A binder domain, `let` type or motive the author omitted (`V2OptMatch none`, `V2MotiveMatch none`); the `eqPath` carrier; `glueP`'s omitted `f?`/`g?`; `letBetaAnn`'s `B'` | Up to conversion, where typing determines them |
 | Implicit arguments and `_` | `V2ArgsMatch.skipImp`; `wildcard`; how many trailing implicits appear (`dropTrailingModes`) | Only where typing determines them (#225 is a case where it does not) |
-| Rule choice | A `let` by `letBeta`, `letBetaAnn` or `letZeta`; `varSame` or `varQual` for a uniquely imported name; `noImpApp` or `globalApp` on implicit insertion; possibly `recSelfCall` or `globalAppQual` when an import exports the name being defined (not checked end to end) | Each choice yields a term the author's source allows; whether all of them mean the same is part of what a proof would establish |
+| Rule choice | A `let` by `letBeta`, `letBetaAnn` or `letZeta`; `varSame` or `varQual` for a uniquely imported name; `noImpApp` or `globalApp` on implicit insertion; `recSelfCall` or `globalApp`/`globalAppQual` when an import exports the name being defined | `let` forms and `var`/`qvar`: the same program. **`noImpApp`: no** (#231). **The self-call: no**, and the elaborator takes the import today (#230) |
 | **A projection's structure** | `proj` resolves the field in any structure (`sMod`, `sName`) | **No** (#154) |
+
+### Probed (2026-12-06)
+
+The rows marked "no" were probed with hand-written `V1` through `checkV2ModMatches` and the kernel; the other rows are argued from the rules.
+- **The self-call (#230).** Inside `def f`, a recursive `f k` elaborates to an import's `f` when one is visible, and the validator accepts it. Honest input then checks a theorem that is false for the definition as written. Neither `lib/` nor `examples/` has a declaration that shares a name with a direct import's.
+- **`noImpApp` (#231).** For `def h : Bool -> Bool := constN true`, with `constN {b : Bool} (c : Bool)`, batch rejects the source. A `V1` that puts `true` in the implicit slot passes the validator and the kernel. The elaborator does not produce it today.
+- **Projections (#154).** Every projection in the honest `V1` of `lib/` (3,034) and `examples/v2/Algebra.fj` (132) was tried against every other structure visible in that module that offers a field of the same name with the same parameter count. There were no candidates. Among the 45 structures, no visible pair has the same carrier up to binder names. Both measurements find the #154 pair in a control module. So no projection in the current corpus can be swapped; the gap concerns code that declares two structures with the same layout.
 
 Most rows are what the surface language means: the author leaves the choice to the elaborator, and the kernel's typing settles most of it. The last row is a gap, because the source names the receiver and the receiver's type names the structure.
 
@@ -49,32 +56,23 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
 
 ## Plan
 
-1. **Definitions, and a check on real data (one batch).**
-   - Define `Choices`, `lowerWith`, and an executable `choicesOf ctx e v1`, which reads the choices off a `V1` term.
-   - Add the check `lowersBack ctx e v1 := lowerWith (choicesOf ctx e v1) ctx e == some v1`. Run it over every declaration in `lib/` and `examples/` without a projection, including projections in `let` right-hand sides.
-   - Check: every honest pair passes. A failure is a missing row in the table or a bug in `lowerWith`, found before any proof.
-2. **Proof without projections (several batches).**
-   - Prove `v2Matches_lowered` by induction on `V2Matches`, for derivations with no `proj` in the source or in `ctx.letEnv`.
-   - The binding proof (`Binding.lean`, `Binding/Defs.lean` and `Binding/Congr.lean`, 5,669 lines) has the same case structure. That is the estimate of the size.
-   - Check: the theorem is pinned within `[propext, Quot.sound]`.
-3. **Nominal projections (several batches).** This is #154's option 1.
-   - `ValCtx` records the `V2` type of each binder, from annotations and from the expected type.
-   - `V2Matches.proj` requires the receiver's structure, and `lowerWith` takes it from the context.
-   - Check:
-     - the projection case of the theorem;
-     - `lowersBack` rejects the forged `steal`, `steal2` and `lie` of #154, whose structure disagrees with the receiver's;
-     - `lib/`, `examples/` and the generated alpha-invariance corpus still pass, with every projection (1,335 in `lib/` and `examples/` at `6af1c64`);
-     - the §52c.11 guard flips.
-4. **Hints, separately.** With the theorem, a module whose choices are all settled by typing could again take its `V1` from the cache. This needs the declaration-level gaps above handled too, and is a separate decision with its own measurement.
+1. **Probe the rows the review marked unchecked, and measure the projection row (done, 2026-12-06).** The results are above. They replace the earlier step 1, a lowering function checked on honest declarations: `choicesOf` would have been the checker returning its derivation and `lowerWith` would have replayed it, so honest input could not have shown the statement wrong.
+2. **Fix the two gaps the probes found.**
+   - #230: the elaborator treats the declaration's own name as a self-call, and the validator rejects the import reading.
+   - #231: `noImpApp` excludes a global head with an implicit parameter.
+
+   Each adds a premise to a `V2Matches` rule, keeps `v2Matches_preserves_binding` and the checker's soundness proof, and adds a negative test.
+3. **Nominal projections (#154's option 1), deferred.** `ValCtx` would record each binder's `V2` type, and `V2Matches.proj` would require the receiver's structure. Measured exposure in the corpus is zero (above). It is worth its cost, several batches, when the library or a user has two visible structures with the same layout. A cheaper syntactic rule is not sound: a parameterized structure can match another's layout at one instantiation.
+4. **The characterization theorem (formulation above), on request.** Its content would be that the table is complete, which the review of this note audited rule by rule. It is built if the owner wants that pinned.
+5. **Hints, separately.** Since ADR-23 cached objects are trusted files, so reading them as hints again is a speed question (ADR-16, 2026-12-04 entry), not one for this note.
 
 ## Decisions asked of the owner
 
-- **Changing the relation.** Change `V2Matches` and `ValCtx` (step 3) and pin `v2Matches_lowered` (steps 2 and 3).
-- **Choosing option 1.** Take #154's option 1, nominal projections, over the cheaper alternatives below.
+- **Step 2.** Add premises to `recSelfCall`'s competitors and to `noImpApp`. These are bug fixes in the style of #16 and #38, so they proceed unless the owner objects.
+- **Steps 3 and 4.** Take on nominal projections or the characterization theorem now, or wait for a need.
 
 ## What would change the plan
 
-- **Step 1 fails on honest declarations in ways the table cannot absorb.** Then `lowerWith` needs type information beyond projections, and the statement should be relative to a typing oracle.
-- **Steps 2 and 3 cost much more than the binding proof.** Two cheaper alternatives:
-  - prove only provenance: every global constant at a position the source names resolves from that name;
-  - require annotations on projection receivers, #154's option 2, which changes the language.
+- **Two visible structures with the same layout appear in the library or in user code.** Then the projection row has exposure, and step 3 comes next.
+- **A step-2 premise rejects an honest declaration.** Then the elaborator emits that reading on purpose, and the rule needs the case named rather than closed.
+- **The owner wants the table's completeness proved.** Then step 4 is built. Its cheaper alternative is a provenance theorem: every global constant at a position the source names resolves from that name.

@@ -30,6 +30,16 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-06 — Probing the Validator's Free Positions (#154, #225, #230, #231)
+
+- **Change of plan:** the design note's first step was a lowering function checked on every honest declaration. Reading the 85 `V2Matches` rules showed that its choice extraction would be the checker returning a derivation and the lowering would replay it, so honest input could not show the statement wrong. The step became: probe the rule choices the note marked unchecked with hand-written `V1` through `checkV2ModMatches` and the kernel, and measure the projection row on the library.
+- **Finding, #230 (honest input):** inside `def f`, a recursive `f k` elaborates to an imported `f` when one is visible (`isSelfUnqual` requires that no visible global has the name, since #75). With `LibF.f n := succ n`, `theorem t2 : f 1 = 1` checked with `assumptions: []`, while the recursive definition the author wrote gives `f 1 = 0`. No declaration in `lib/` or `examples/` shares a name with a direct import's.
+- **Finding, #231:** `noImpApp` matches `constN true` against `V1` `constN true` with `true` in the implicit slot of `constN {b : Bool} (c : Bool)`. Batch rejects `def h : Bool -> Bool := constN true`; the hand-written `V1` passes the validator and the kernel.
+- **Measurement, #154:**
+  - *Method.* For every projection in the honest `V1` of `lib/` (3,034 uses, 47 modules) and `examples/v2/Algebra.fj` (132), the swap was tried with every other structure visible in that module that offers a field of the same name with the same parameter count, then validated and kernel-checked.
+  - *Results.* There were no candidates. Of the 45 structures, no visible pair has the same carrier up to binder names. Both measurements report the #154 pair in a control module. A first run missed every universe-polymorphic projection, because its token match stopped at the `.{u}` suffix; the control on Algebra caught it.
+- **Consequence:** #230 and #231 are fixed next, each with a premise on its rule. Nominal projections wait until the corpus has two structures with the same layout.
+
 ### 2026-12-04 — The Verified Cache Stops Reading Hints (Issues #154 and #225)
 
 - **Finding:** `checkV2CharModulesWithHints_sound` was proved and true while forged `.fjc` objects made sources check that batch rejects. Its conclusion, `V2ModsMatch`, lets the `V1` side be any kernel-accepted term at a structure projection, an implicit argument or a wildcard. Three forgeries, each with a recomputed payload hash, were accepted under `--cache-dir` and `--strict-cache` on `main` at `88adfe6`:
