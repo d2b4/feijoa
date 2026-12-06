@@ -417,6 +417,24 @@ example :
     entailsDec 2 [.cor (.ceq (.var 0) .zero) (.ceq (.var 1) .zero)]
       (.cand (.ceq (.var 0) .zero) (.ceq (.var 1) .zero)) = false := rfl
 
+-- Issue #152 negative control: in a 4-variable binary disjunction (`16` leaves), `15` leaves satisfy
+-- `i₀ = 0 ∨ i₁ = 0 ∨ i₂ = 0 ∨ i₃ = 0` and ONLY the very last DFS leaf `(1, 1, 1, 1)` falsifies it.
+example :
+    entailsDec 4
+      [ .cor (.ceq (.var 0) .zero) (.ceq (.var 0) .one)
+      , .cor (.ceq (.var 1) .zero) (.ceq (.var 1) .one)
+      , .cor (.ceq (.var 2) .zero) (.ceq (.var 2) .one)
+      , .cor (.ceq (.var 3) .zero) (.ceq (.var 3) .one) ]
+      (.cor (.cor (.ceq (.var 0) .zero) (.ceq (.var 1) .zero))
+            (.cor (.ceq (.var 2) .zero) (.ceq (.var 3) .zero))) = false := rfl
+
+-- Issue #152 negative control: a transitive variable chain `i₀ = i₁, i₁ = i₂, i₂ = i₃` is consistent
+-- and must NOT collapse to `i₀ = 0` or `⊥`.
+example :
+    entailsDec 4
+      [.ceq (.var 0) (.var 1), .ceq (.var 1) (.var 2), .ceq (.var 2) (.var 3)]
+      (.ceq (.var 0) .zero) = false := rfl
+
 end CofF2
 
 /-! ## Fragment `F2` Kernel Rejection Tests (Kan `com`/`fhcom`/`split`/`abort`) -/

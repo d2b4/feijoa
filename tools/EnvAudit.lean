@@ -87,13 +87,14 @@ def forbiddenCostConsts : List Name :=
     them, in the definition or its `_unary`/`_mutual` helper. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
 
-/-- Hot substitution and name-comparison roots that must stay free of every forbidden constant
-    and of closure allocation in compiled IR. -/
+/-- Hot substitution, cofibration-entailment, and name-comparison roots that must stay free of
+    every forbidden constant and of closure allocation in compiled IR. -/
 def strictCostRoots : List Name := [
   `Feijoa.Syntax.Tm.shiftDT, `Feijoa.Syntax.Ty.shiftDT,
   `Feijoa.Syntax.Tm.tsubstFastAt, `Feijoa.Syntax.Ty.tsubstFastAt,
   `Feijoa.Syntax.FastTSub.applyVar, `Feijoa.Syntax.Ctx.lookupFast,
   `Feijoa.Syntax.Tm.dsubstFastAt, `Feijoa.Syntax.Ty.dsubstFastAt, `Feijoa.Syntax.Ctx.dsubstFast,
+  `Feijoa.Rules.cofSolveFast, `Feijoa.Rules.entailsFast, `Feijoa.Rules.entailsDec, `Feijoa.Rules.cofEqDec,
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq
 ]
 
@@ -144,7 +145,6 @@ def costRatchets : List CostRatchet := [
   { label := "Conv"
     roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
     allow := [
-      ("Feijoa.Rules.branchOk", ["Decidable.decide"]),
       ("Feijoa.Kernel.convNatLit", ["Decidable.decide"]),
       ("Feijoa.Kernel.convNeutStep", ["Decidable.decide"]),
       ("Feijoa.Kernel.sameFastHead._f", ["Decidable.decide"]),
@@ -154,7 +154,6 @@ def costRatchets : List CostRatchet := [
       ("Feijoa.Syntax.DSub.swap01", ["Fin.cases"]),
       ("Feijoa.Syntax.DSub.wk1", ["Fin.cases"]),
       ("Feijoa.Syntax.Dim.down0", ["Fin.cases"]),
-      ("Feijoa.Syntax.Dim.isVar0", ["Fin.cases"]),
       ("Feijoa.Syntax.TRen.lift", ["Fin.cases"]),
       ("Feijoa.Syntax.TRen.quotEqL", ["Fin.cases"]),
       ("Feijoa.Syntax.TRen.quotEqR", ["Fin.cases"]),
@@ -176,13 +175,11 @@ def costRatchets : List CostRatchet := [
   { label := "Whnf"
     roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [
-      ("Feijoa.Rules.branchOk", ["Decidable.decide"]),
       ("Feijoa.Syntax.DSub.lift", ["Fin.cases"]),
       ("Feijoa.Syntax.DSub.single", ["Fin.cases"]),
       ("Feijoa.Syntax.DSub.swap01", ["Fin.cases"]),
       ("Feijoa.Syntax.DSub.wk1", ["Fin.cases"]),
       ("Feijoa.Syntax.Dim.down0", ["Fin.cases"]),
-      ("Feijoa.Syntax.Dim.isVar0", ["Fin.cases"]),
       ("Feijoa.Syntax.TRen.lift", ["Fin.cases"]),
       ("Feijoa.Syntax.TSub.lift", ["Fin.cases"]),
       ("Feijoa.Syntax.TSub.pair2", ["Fin.cases"]),

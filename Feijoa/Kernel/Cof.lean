@@ -11,8 +11,13 @@ export Feijoa.Rules (
   conj_intro conj_proj in_dnf dnf_elim dnf_sub dshift_conj dshift_dnf cofNf_equiv
   SatConj cofSat_nf
   EntailsUnifier entailsUnifier_dim entailsUnifier_assign
-  cofSolve_entails branchOk_entails entails_split choices_pick models_entailsDec
+  cofSolve_entails branchOk_entails entails_split choices_pick
+  entailsSpec_sound models_entailsSpec cofSolveFast_map_toDSub models_entailsDec
 )
+
+theorem entailsFast_eq {d : Nat} (Φ : FaceCtx d) (a : Cof d) :
+    entailsFast d Φ a = entailsSpec d Φ a :=
+  Feijoa.Rules.entailsFast_eq Φ a
 
 theorem entailsDec_sound {d : Nat} (Φ : FaceCtx d) (a : Cof d)
     (h : entailsDec d Φ a = true) : CofEntails Φ a :=
