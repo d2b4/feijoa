@@ -4790,4 +4790,53 @@ private def idTac177BadSrc : String :=
   | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
   | _ => false
 
+-- 62. Issue #230: inside a declaration, its own unqualified name means the declaration, even when
+--     an import exports the same name. Before the fix, `f k` in the recursive branch elaborated to
+--     `LibF.f`, so `t2 : f 1 = 1` checked although the recursive `f` gives `f 1 = 0`.
+private def i230Lib : String := "module LibF\ndef f (n : Nat) : Nat := succ n\n"
+private def i230RecDef : String :=
+  "import LibF\ndef f (n : Nat) : Nat := match n with | zero => zero | succ k => f k end\n"
+private def i230Files (name src : String) : String → Option String := fun m =>
+  if m == "LibF" then some i230Lib else if m == name then some src else none
+
+-- The recursive reading: `f 1 = 0` checks and `f 1 = 1` does not.
+#guard match checkV2Files (i230Files "I230T" ("module I230T\n" ++ i230RecDef ++
+    "theorem t : Path Nat (f (succ zero)) zero := <i> zero\n")) "I230T" 128 with
+  | .ok _ => true | .error _ => false
+#guard match checkV2Files (i230Files "I230F" ("module I230F\n" ++ i230RecDef ++
+    "theorem t2 : Path Nat (f (succ zero)) (succ zero) := <i> succ zero\n")) "I230F" 128 with
+  | .error (.certErr (.v1Err _)) => true | _ => false
+-- The own name outside a structural self-call is an error; the qualified import still works.
+#guard match checkV2Files (i230Files "I230B" "module I230B\nimport LibF\ndef f (n : Nat) : Nat := f n\n")
+    "I230B" 128 with
+  | .error (.elabErr (.nonStructuralRec _ _ _ _)) => true | _ => false
+#guard match checkV2Files (i230Files "I230Q"
+    "module I230Q\nimport LibF\ndef f (n : Nat) : Nat := match n with | zero => zero | succ k => LibF.f k end\n")
+    "I230Q" 128 with
+  | .ok _ => true | .error _ => false
+-- The validator rejects the import reading the elaborator used to emit; the kernel accepts it.
+private def i230LibV2 : V2Module := mustParseV2 i230Lib
+private def i230LibV1 : SModule := mustParseV1 "module LibF\ndef f : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
+private def i230ImportReadingV1 : SModule := mustParseV1
+  "module I230V\nimport LibF\n\
+   def f : Pi (n : Nat) -> Nat := fun (n : Nat) => natRec (_m1. Nat) zero (k _ih1. f k) n\n"
+#guard match checkSModules [i230LibV1, i230ImportReadingV1] 64 with | .ok _ => true | .error _ => false
+#guard match checkV2ValidatedModules 64 [i230LibV2, mustParseV2 ("module I230V\n" ++ i230RecDef)]
+    [i230LibV1, i230ImportReadingV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true | _ => false
+-- The same holds in a statement: the elaborator rejects the own name there, and the validator
+-- rejects a `V1` statement that reads it as the import.
+#guard match checkV2Files (i230Files "I230S"
+    "module I230S\nimport LibF\ntheorem f : Path Nat (f zero) (succ zero) := <i> succ zero\n") "I230S" 128 with
+  | .error (.elabErr (.nonStructuralRec _ _ _ _)) => true | _ => false
+#guard match checkV2ValidatedModules 64
+    [i230LibV2, mustParseV2 "module I230S\nimport LibF\ntheorem f : Path Nat (f zero) (succ zero) := <i> succ zero\n"]
+    [i230LibV1, mustParseV1
+      "module I230S\nimport LibF\ntheorem f : Path Nat (f zero) (succ zero) := <i> succ zero\n"] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true | _ => false
+-- A local binder that shadows the declaration's name is an ordinary variable.
+#guard match checkV2Files (i230Files "I230L"
+    "module I230L\nimport LibF\ndef f (n : Nat) : Nat := (fun (f : Nat) => f) n\n") "I230L" 128 with
+  | .ok _ => true | .error _ => false
+
 end Feijoa.V2.Tests

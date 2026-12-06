@@ -1378,6 +1378,20 @@ mutual
                       insertImplicits env.fuel env dctx.length Φ lctx st (.lvar idx) ty0 expected?
                     fin st1 f' ty'
             | none =>
+                -- The declaration's own name, not applied as a self-call, is an error even when
+                -- an import exports the same name (issue #230).
+                if nameEq x env.decl then
+                  let reason :=
+                    match env.activeRec? with
+                    | some rc =>
+                        if !env.explicitParams.any (nameEq · rc.scrutName) then .implicitScrutinee rc.scrutName
+                        else .notPredecessor
+                    | none =>
+                        match env.recDisabledReason? with
+                        | some (none, r) => r
+                        | _ => .notPredecessor
+                  .error (.nonStructuralRec env.mod env.decl env.span reason)
+                else
                 match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
                 | some (true, g) => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
@@ -1387,19 +1401,7 @@ mutual
                         (.leaf (.gvar qMod? x els)) gTy expected?
                     fin st1 f' ty'
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none =>
-                    if nameEq x env.decl then
-                      let reason :=
-                        match env.activeRec? with
-                        | some rc =>
-                            if !env.explicitParams.any (nameEq · rc.scrutName) then .implicitScrutinee rc.scrutName
-                            else .notPredecessor
-                        | none =>
-                            match env.recDisabledReason? with
-                            | some (none, r) => r
-                            | _ => .notPredecessor
-                      .error (.nonStructuralRec env.mod env.decl env.span reason)
-                    else .error (.unknownName env.mod env.decl env.span x)
+                | none => .error (.unknownName env.mod env.decl env.span x)
         | .qvar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => do
@@ -1416,20 +1418,20 @@ mutual
                 | some sls => .error (.levelArityMismatch env.mod env.decl env.span x 0 sls.length)
                 | none => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
             | none =>
+                if nameEq x env.decl then
+                  let reason :=
+                    match env.recDisabledReason? with
+                    | some (none, r) => r
+                    | _ => .notPredecessor
+                  .error (.nonStructuralRec env.mod env.decl env.span reason)
+                else
                 match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
                 | some (true, g) => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
                     let qMod? := env.gvarModForUnqual g x
                     fin st0 (.leaf (.gvar qMod? x els)) gTy
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none =>
-                    if nameEq x env.decl then
-                      let reason :=
-                        match env.recDisabledReason? with
-                        | some (none, r) => r
-                        | _ => .notPredecessor
-                      .error (.nonStructuralRec env.mod env.decl env.span reason)
-                    else .error (.unknownName env.mod env.decl env.span x)
+                | none => .error (.unknownName env.mod env.decl env.span x)
         | .noImpQVar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => do
@@ -1477,17 +1479,17 @@ mutual
                 | none => .error (.cannotInfer env.mod env.decl env.span)
         | .app f u =>
             let (hd, spArgs) := collectAppSpine (.app f u)
+            -- Inside a declaration its own unqualified name means the declaration, even when an
+            -- import exports the same name (issue #230): a call is a self-call or an error.
             let isSelfUnqual := match hd with
               | .var g lvls? =>
                   nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
-                  (lookupLocalIdx g lctx).isNone &&
-                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs g).isNone
+                  (lookupLocalIdx g lctx).isNone
               | _ => false
             let isSelfNoImp := match hd with
               | .noImpVar g lvls? =>
                   nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
-                  (lookupLocalIdx g lctx).isNone &&
-                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs g).isNone
+                  (lookupLocalIdx g lctx).isNone
               | _ => false
             if isSelfUnqual && spArgs.length == env.explicitParams.length then
               match env.activeRec? with

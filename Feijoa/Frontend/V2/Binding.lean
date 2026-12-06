@@ -888,12 +888,12 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
   case varSame =>
     refine fun {ctx x _ _} hMatch _ _ => fun hTctx hDim hName hRec => ?_
     have hOk := hName x (by simp [v2VarFree, nameEq_refl])
-    rcases nameOk_of_nameMatchable hOk hMatch with ⟨tgt, h2, h1⟩
+    rcases nameOk_of_nameMatchable hOk ((Bool.and_eq_true _ _).mp hMatch).1 with ⟨tgt, h2, h1⟩
     exact .varSame h2 h1
   case varQual =>
     refine fun {ctx m x _ _} hNotTctx hMatch _ _ => fun {rec? d2 d1 t2 t1} hTctx hDim hName hRec => ?_
     have hOk := hName x (by simp [v2VarFree, nameEq_refl])
-    rcases nameOk_of_nameMatchable hOk hMatch with ⟨tgt, h2, h1⟩
+    rcases nameOk_of_nameMatchable hOk ((Bool.and_eq_true _ _).mp hMatch).1 with ⟨tgt, h2, h1⟩
     have hGlob1 : resolveV1 t1 x = some (.global x) :=
       resolveV1_of_not_mem (by rw [← hTctx]; exact hNotTctx)
     rw [hGlob1] at h1
@@ -906,12 +906,12 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
   case noImpVarSame =>
     refine fun {ctx x _ _} hMatch _ _ => fun hTctx hDim hName hRec => ?_
     have hOk := hName x (by simp [v2VarFree, nameEq_refl])
-    rcases nameOk_of_nameMatchable hOk hMatch with ⟨tgt, h2, h1⟩
+    rcases nameOk_of_nameMatchable hOk ((Bool.and_eq_true _ _).mp hMatch).1 with ⟨tgt, h2, h1⟩
     exact .noImpVarSame h2 h1
   case noImpVarQual =>
     refine fun {ctx m x _ _} hNotTctx hMatch _ _ => fun {rec? d2 d1 t2 t1} hTctx hDim hName hRec => ?_
     have hOk := hName x (by simp [v2VarFree, nameEq_refl])
-    rcases nameOk_of_nameMatchable hOk hMatch with ⟨tgt, h2, h1⟩
+    rcases nameOk_of_nameMatchable hOk ((Bool.and_eq_true _ _).mp hMatch).1 with ⟨tgt, h2, h1⟩
     have hGlob1 : resolveV1 t1 x = some (.global x) :=
       resolveV1_of_not_mem (by rw [← hTctx]; exact hNotTctx)
     rw [hGlob1] at h1
@@ -931,7 +931,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     refine fun {ctx g _ _ _ _ _ _} hC2 hC1 hNotTctx hMatch _ _ hArgs ih_hArgs => fun {rec? d2 d1 t2 t1} hTctx hDim hName hRec => ?_
     have hfg : v2VarFree g _ = true :=
       collectV2App_varFree_hd hC2 (by simp [v2VarFree, nameEq_refl])
-    rcases nameOk_of_nameMatchable (hName g hfg) hMatch with ⟨tgt, h2, h1⟩
+    rcases nameOk_of_nameMatchable (hName g hfg) ((Bool.and_eq_true _ _).mp hMatch).1 with ⟨tgt, h2, h1⟩
     have hGlob1 : resolveV1 t1 g = some (.global g) :=
       resolveV1_of_not_mem (by rw [← hTctx]; exact hNotTctx)
     rw [hGlob1] at h1
@@ -945,7 +945,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     refine fun {ctx m g _ _ _ _ _ _} hC2 hC1 hNotTctx hMatch _ _ hArgs ih_hArgs => fun {rec? d2 d1 t2 t1} hTctx hDim hName hRec => ?_
     have hfg : v2VarFree g _ = true :=
       collectV2App_varFree_hd hC2 (by simp [v2VarFree, nameEq_refl])
-    rcases nameOk_of_nameMatchable (hName g hfg) hMatch with ⟨tgt, h2, h1⟩
+    rcases nameOk_of_nameMatchable (hName g hfg) ((Bool.and_eq_true _ _).mp hMatch).1 with ⟨tgt, h2, h1⟩
     have hGlob1 : resolveV1 t1 g = some (.global g) :=
       resolveV1_of_not_mem (by rw [← hTctx]; exact hNotTctx)
     rw [hGlob1] at h1
