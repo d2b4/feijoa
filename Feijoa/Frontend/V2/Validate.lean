@@ -577,6 +577,13 @@ def isOwnDeclName (ctx : ValCtx) (x : Name) : Bool :=
 def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
   letNameMatchable ctx x && !isOwnDeclName ctx x
 
+/-- Whether a list of binder modes contains an implicit one (structural, so the application
+    checker stays free of decidable-equality instances). -/
+def hasImplicitMode : List BinderMode → Bool
+  | [] => false
+  | .implicit :: _ => true
+  | .explicit :: ms => hasImplicitMode ms
+
 /-- Whether the spine of `e` is headed by a global with an implicit parameter: a qualified name,
     or an unqualified one that no local binder or `let` has. Such an application places its
     implicit slots by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`), so `noImpApp`,
@@ -585,8 +592,8 @@ def implicitGlobalHead (ctx : ValCtx) (e : V2Expr) : Bool :=
   match (collectV2App e).1 with
   | .var g _ =>
       !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone &&
-      (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g).any (· == .implicit)
-  | .qvar m g _ => (lookupQualMetaModes ctx.metaEnv m g).any (· == .implicit)
+      hasImplicitMode (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g)
+  | .qvar m g _ => hasImplicitMode (lookupQualMetaModes ctx.metaEnv m g)
   | _ => false
 
 /-- Check that a projection declaration's leading `k + 1` binder modes are `k` `.implicit`
