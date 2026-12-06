@@ -1,6 +1,6 @@
 import Feijoa.CLI.Check.Defs
 import Feijoa.Extract.Residualize.EntryDefs
-import Feijoa.Extract.EmitLean
+import Feijoa.Extract.EmitLean.Defs
 
 namespace Feijoa.CLI
 

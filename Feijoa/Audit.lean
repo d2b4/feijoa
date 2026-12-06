@@ -2048,6 +2048,53 @@ example :
 #print axioms Feijoa.Extract.isRefutable0_sound
 #print axioms Feijoa.Extract.isRefutable0_complete
 
+/-! ## Stage 3 Typed `EnvNames` Binder-Freshness & Linear Accumulator Equivalence (Issue #151) -/
+
+example :
+    ∀ {depth d' : Nat} {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
+      {names : Feijoa.Extract.EnvNames Γ},
+      Feijoa.Extract.EnvNames.FreshBelow depth names →
+      depth ≤ d' →
+      ∀ (m : Feijoa.Extract.IRMem Γ A),
+        Feijoa.Extract.lookupVarName names m ≠ Feijoa.Extract.freshVarName d' :=
+  @Feijoa.Extract.lookupVarName_ne_fresh_ge
+
+example :
+    ∀ {depth : Nat} {Γ : List Feijoa.Extract.IRTy} {A₁ A₂ : Feijoa.Extract.IRTy}
+      {names : Feijoa.Extract.EnvNames Γ},
+      Feijoa.Extract.EnvNames.FreshBelow depth names →
+      ∀ {m₁ : Feijoa.Extract.IRMem Γ A₁} {m₂ : Feijoa.Extract.IRMem Γ A₂},
+        Feijoa.Extract.lookupVarName names m₁ = Feijoa.Extract.lookupVarName names m₂ →
+        m₁.idx = m₂.idx :=
+  @Feijoa.Extract.lookupVarName_idx_injective
+
+example :
+    ∀ {depth : Nat} {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
+      {names : Feijoa.Extract.EnvNames Γ},
+      Feijoa.Extract.EnvNames.FreshBelow depth names →
+      ∀ (e : Feijoa.Extract.IRExpr Γ A),
+        Feijoa.Extract.AllSubenvsFresh depth names e :=
+  @Feijoa.Extract.emitIRExpr_allSubenvsFresh
+
+example :
+    ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
+      (e : Feijoa.Extract.IRExpr Γ A),
+      Feijoa.Extract.emitIRExprAST e = Feijoa.Extract.emitIRExprASTSpec e :=
+  @Feijoa.Extract.emitIRExprAST_eq_spec
+
+example :
+    ∀ (depth : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
+      (names : Feijoa.Extract.EnvNames Γ) (e : Feijoa.Extract.IRExpr Γ A),
+      Feijoa.Extract.emitIRExpr depth names e =
+        Feijoa.Extract.emitIRExprSpec depth names e :=
+  @Feijoa.Extract.emitIRExpr_eq_spec
+
+#print axioms Feijoa.Extract.lookupVarName_ne_fresh_ge
+#print axioms Feijoa.Extract.lookupVarName_idx_injective
+#print axioms Feijoa.Extract.emitIRExpr_allSubenvsFresh
+#print axioms Feijoa.Extract.emitIRExprAST_eq_spec
+#print axioms Feijoa.Extract.emitIRExpr_eq_spec
+
 /-! ## Incremental LSP Prefix-Checking & Accepting-Snapshot Soundness (Issue #138) -/
 
 example :

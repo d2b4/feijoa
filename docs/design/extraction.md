@@ -144,9 +144,10 @@ Notice two essential properties of `extract_sound`:
 - **No partial-correctness loophole:** Both source evaluation and target evaluation must terminate. Because `CoreIR.eval` is total by structural recursion, target termination holds unconditionally; source termination follows from Stage 1's soundness proof (every residualization step preserves Feijoa judgmental equality and `CoreIR` constructors correspond to canonical Feijoa values).
 - **Transferring source theorems to extracted code:** If an author also proved an assumption-free Feijoa theorem `p : ∀ x : A, Spec x (f x)` and `Spec` respects `Rep A` / `Rep B` (via `Feijoa.Model` adequacy), `extractWith_semantic_adequacy` transfers `Spec` directly to `CoreIR.eval ir x_host` (and, subject to the Stage 3 emitter/runtime TCB above, to the compiled Lean `exported` binary).
 
-### Completed trust-boundary tightenings (Phase 11.1)
+### Completed trust-boundary tightenings (Phase 11.1 & #151)
 
-- **Stage 3 standalone prelude deduplication (`Phase 11.1`):** Extracted zero-import [`Feijoa/Extract/Runtime.lean`](../../Feijoa/Extract/Runtime.lean) imported by `CoreIR.lean` and `Codec.lean`, and embedded it verbatim in `EmitLean.lean` via `include_str "Runtime.lean"` (eliminating the ~180-line manual prelude copy). Evaluated `--verify-replay` and kept `--verify` (`exported_matches_ir := rfl`) as the practical kernel check on printed expressions.
+- **Stage 3 standalone prelude deduplication (`Phase 11.1`):** Extracted zero-import [`Feijoa/Extract/Runtime.lean`](../../Feijoa/Extract/Runtime.lean) imported by `CoreIR.lean` and `Codec.lean`, and embedded it verbatim in `EmitLean/Defs.lean` via `include_str "../Runtime.lean"` (eliminating the ~180-line manual prelude copy). Evaluated `--verify-replay` and kept `--verify` (`exported_matches_ir := rfl`) as the practical kernel check on printed expressions.
+- **Typed `EnvNames Γ` binder scoping & linear difference-list emission (`#151`):** `EmitLean/{Defs,Sound}.lean` indexes local variable environments over `Γ : List IRTy` (`EnvNames Γ`, eliminating the untyped `"_unbound"` fallback and statically checking multi-binder context order across `natFold`, `listCase`, and `listFold`), proves constructive binder freshness and non-shadowing (`lookupVarName_ne_fresh_ge`, `lookupVarName_idx_injective`, `emitIRExpr_allSubenvsFresh`), and emits `exported` and `exportedIR` in linear time via proved difference-list accumulators (`emitIRExpr_eq_spec`, `emitIRExprAST_eq_spec`).
 
 ### Alternative fallback backend (source-evaluator packaging)
 

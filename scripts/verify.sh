@@ -295,6 +295,12 @@ REQUIRED_THEOREMS = {
     "Feijoa.Extract.extCofEval0_complete",
     "Feijoa.Extract.isRefutable0_sound",
     "Feijoa.Extract.isRefutable0_complete",
+    # Stage 3 typed EnvNames binder-freshness & linear accumulator equivalence (Issue #151)
+    "Feijoa.Extract.lookupVarName_ne_fresh_ge",
+    "Feijoa.Extract.lookupVarName_idx_injective",
+    "Feijoa.Extract.emitIRExpr_allSubenvsFresh",
+    "Feijoa.Extract.emitIRExprAST_eq_spec",
+    "Feijoa.Extract.emitIRExpr_eq_spec",
     # Incremental LSP prefix-checking & accepting-snapshot soundness (Issue #138)
     "Feijoa.LSP.V2Decl.beqNoSpan_eq",
     "Feijoa.LSP.V2ImportSpecs.beqNoSpan_eq",

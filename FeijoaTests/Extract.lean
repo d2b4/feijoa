@@ -346,8 +346,40 @@ example :
       (IRExpr.lam (Γ := []) (.sumCase (.var .here) (.succ (.var .here)) (.var .here))) () :=
   rfl
 
-#guard emitIRExpr 0 [] (IRExpr.lam (Γ := []) (A := .sum .nat .nat)
+#guard emitIRExpr 0 .nil (IRExpr.lam (Γ := []) (A := .sum .nat .nat)
     (.sumCase (.var .here) (.succ (.var .here)) (.var .here))) ==
   "(fun (_v0 : (Sum Nat Nat)) => (Sum.casesOn _v0 (fun (_v1 : Nat) => _v1) (fun (_v1 : Nat) => (Nat.succ _v1))))"
+
+-- Issue #151: `EnvNames` enforces exact multi-binder ordering (`listFold` pushes `vih : B`,
+-- `vt : List A`, `vh : A` onto `Γ`, and nested `letIn` advances `depth` strictly so `_v<k>`
+-- never shadows outer binders), while `emitIRExpr` matches `IRExpr.eval` by `rfl`.
+private def listFoldOrderIR : IRExpr [] (.arr (.list .bool) (.pair .nat (.list .bool))) :=
+  .lam (
+    .letIn (.nLit 7) (
+      .listFold
+        (.pair (.var .here) .nil)
+        -- Γ inside step: (.pair .nat (.list .bool)) :: (.list .bool) :: .bool :: .nat :: (.list .bool) :: []
+        -- `.here` = vih (`Nat × List Bool`), `.there .here` = vt (`List Bool`),
+        -- `.there (.there .here)` = vh (`Bool`), `.there^3 .here` = let-bound `7` (`Nat`).
+        (.ite (.var (.there (.there .here)))
+          (.pair (.succ (.fst (.var .here))) (.cons (.var (.there (.there .here))) (.var (.there .here))))
+          (.pair (.var (.there (.there (.there .here)))) (.snd (.var .here))))
+        (.var (.there .here))))
+
+#guard emitIRExpr 0 .nil listFoldOrderIR ==
+  emitIRExprSpec 0 .nil listFoldOrderIR
+
+#guard emitIRExprAST listFoldOrderIR ==
+  emitIRExprASTSpec listFoldOrderIR
+
+example :
+    (fun (_v0 : List Bool) =>
+      let _v1 : Nat := (7 : Nat);
+      Feijoa.Extract.listFoldHost (_v1, ([] : List Bool))
+        (fun (_v2 : Bool) (_v3 : List Bool) (_v4 : (Nat × (List Bool))) =>
+          if _v2 then ((Nat.succ (_v4.1)), ((_v2 :: _v3))) else (_v1, (_v4.2)))
+        _v0) =
+    IRExpr.eval listFoldOrderIR () :=
+  rfl
 
 end Feijoa.Extract.Tests
