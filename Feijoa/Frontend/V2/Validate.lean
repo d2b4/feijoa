@@ -577,6 +577,18 @@ def isOwnDeclName (ctx : ValCtx) (x : Name) : Bool :=
 def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
   letNameMatchable ctx x && !isOwnDeclName ctx x
 
+/-- Whether the spine of `e` is headed by a global with an implicit parameter: a qualified name,
+    or an unqualified one that no local binder or `let` has. Such an application places its
+    implicit slots by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`), so `noImpApp`,
+    which would let an explicit argument fill an implicit slot, does not apply (issue #231). -/
+def implicitGlobalHead (ctx : ValCtx) (e : V2Expr) : Bool :=
+  match (collectV2App e).1 with
+  | .var g _ =>
+      !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone &&
+      (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g).any (· == .implicit)
+  | .qvar m g _ => (lookupQualMetaModes ctx.metaEnv m g).any (· == .implicit)
+  | _ => false
+
 /-- Check that a projection declaration's leading `k + 1` binder modes are `k` `.implicit`
     structure parameters followed by one `.explicit` receiver (`self`), ignoring any trailing
     function-type parameters of the projected field itself. -/
@@ -777,7 +789,8 @@ mutual
         lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls = true →
         V2ArgsMatch ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args →
         V2Matches ctx v2Expr v1Expr
-    | noImpApp {ctx f u f' u'} : V2Matches ctx f f' → V2Matches ctx u u' →
+    | noImpApp {ctx f u f' u'} : implicitGlobalHead ctx (.app f u) = false →
+        V2Matches ctx f f' → V2Matches ctx u u' →
         V2Matches ctx (.app f u) (.app f' u')
     | recSelfCall {ctx rc v2Expr v2Args lvls?} :
         ctx.recCtx = some rc →
@@ -2036,7 +2049,9 @@ def checkV2AppSpine (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (
         recLvlsMatch rc.selfLvlParams lvls? &&
         matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
     | _, _, _ => false) ||
-  (match e, v1 with | .app f u, .app f' u' => go ctx f f' && go ctx u u' | _, _ => false)
+  (match e, v1 with
+   | .app f u, .app f' u' => !implicitGlobalHead ctx (.app f u) && go ctx f f' && go ctx u u'
+   | _, _ => false)
 
 theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
     (ih : ∀ ctx e v1, go ctx e v1 = true → V2Matches ctx e v1)
@@ -2087,7 +2102,9 @@ theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
   · cases e with
     | app f u =>
         cases v1 with
-        | app f' u' => simp only [Bool.and_eq_true] at hApp; exact .noImpApp (ih _ _ _ hApp.1) (ih _ _ _ hApp.2)
+        | app f' u' =>
+            simp only [Bool.and_eq_true, Bool.not_eq_true'] at hApp
+            exact .noImpApp hApp.1.1 (ih _ _ _ hApp.1.2) (ih _ _ _ hApp.2)
         | _ => cases hApp
     | _ => cases hApp
 

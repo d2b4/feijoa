@@ -22,14 +22,14 @@ This covers `V2Matches` and its helper relations (`V2ArgsMatch`, `V2OptMatch`, `
 | Levels | Any level list of the right length where the source gives none (`lvlsMatch _ _ none`); the levels in code leaves (`leafMatches`); a projection's structure levels and parameters (`ProjStepMatches`) | Typing, where it determines them |
 | Omitted terms | A binder domain, `let` type or motive the author omitted (`V2OptMatch none`, `V2MotiveMatch none`); the `eqPath` carrier; `glueP`'s omitted `f?`/`g?`; `letBetaAnn`'s `B'` | Up to conversion, where typing determines them |
 | Implicit arguments and `_` | `V2ArgsMatch.skipImp`; `wildcard`; how many trailing implicits appear (`dropTrailingModes`) | Only where typing determines them (#225 is a case where it does not) |
-| Rule choice | A `let` by `letBeta`, `letBetaAnn` or `letZeta`; `varSame` or `varQual` for a uniquely imported name; `noImpApp` or `globalApp` on implicit insertion | `let` forms and `var`/`qvar`: the same program. **`noImpApp`: no** (#231) |
+| Rule choice | A `let` by `letBeta`, `letBetaAnn` or `letZeta`; `varSame` or `varQual` for a uniquely imported name; `noImpApp` or `globalApp` for a global with no implicit parameter | The same program in each case |
 | **A projection's structure** | `proj` resolves the field in any structure (`sMod`, `sName`) | **No** (#154) |
 
 ### Probed (2026-12-06)
 
 The rows marked "no" were probed with hand-written `V1` through `checkV2ModMatches` and the kernel; the other rows are argued from the rules.
 - **The self-call (#230), fixed 2026-12-06.** Inside `def f`, a recursive `f k` elaborated to an import's `f` when one was visible, and the validator accepted it, so honest input checked a theorem false for the definition as written. Neither `lib/` nor `examples/` has a declaration that shares a name with a direct import's. Now the declaration's own unqualified name, unless a local binder shadows it, never matches a global: `nameMatchable` requires `isOwnDeclName` to be false, from `ValCtx.declName`. The self-call is therefore only `recSelfCall`, and the row above no longer lists it.
-- **`noImpApp` (#231).** For `def h : Bool -> Bool := constN true`, with `constN {b : Bool} (c : Bool)`, batch rejects the source. A `V1` that puts `true` in the implicit slot passes the validator and the kernel. The elaborator does not produce it today.
+- **`noImpApp` (#231), fixed 2026-12-06.** For `def h : Bool -> Bool := constN true`, with `constN {b : Bool} (c : Bool)`, batch rejects the source. A `V1` that put `true` in the implicit slot passed the validator and the kernel; the elaborator does not produce it. Now `noImpApp` requires `implicitGlobalHead` to be false, so an application headed by an unshadowed global with an implicit parameter matches only by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`).
 - **Projections (#154).** Every projection in the honest `V1` of `lib/` (3,034) and `examples/v2/Algebra.fj` (132) was tried against every other structure visible in that module that offers a field of the same name with the same parameter count. There were no candidates. Among the 45 structures, no visible pair has the same carrier up to binder names. Both measurements find the #154 pair in a control module. So no projection in the current corpus can be swapped; the gap concerns code that declares two structures with the same layout.
 
 Most rows are what the surface language means: the author leaves the choice to the elaborator, and the kernel's typing settles most of it. The last row is a gap, because the source names the receiver and the receiver's type names the structure.
@@ -59,16 +59,16 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
 1. **Probe the rows the review marked unchecked, and measure the projection row (done, 2026-12-06).** The results are above. They replace the earlier step 1, a lowering function checked on honest declarations: `choicesOf` would have been the checker returning its derivation and `lowerWith` would have replayed it, so honest input could not have shown the statement wrong.
 2. **Fix the two gaps the probes found.**
    - #230 (done, 2026-12-06): the elaborator treats the declaration's own name as a self-call, and the validator rejects the import reading.
-   - #231: `noImpApp` excludes a global head with an implicit parameter.
+   - #231 (done, 2026-12-06): `noImpApp` excludes a global head with an implicit parameter.
 
-   Each adds a premise to a `V2Matches` rule, keeps `v2Matches_preserves_binding` and the checker's soundness proof, and adds a negative test.
+   #230 strengthened `nameMatchable` and #231 added a premise to `noImpApp`. Both keep `v2Matches_preserves_binding` and the checker's soundness proof, and each adds negative tests and theorems about the relation (`FeijoaTests/V2.lean` §62, §63).
 3. **Nominal projections (#154's option 1), deferred.** `ValCtx` would record each binder's `V2` type, and `V2Matches.proj` would require the receiver's structure. Measured exposure in the corpus is zero (above). It is worth its cost, several batches, when the library or a user has two visible structures with the same layout. A cheaper syntactic rule is not sound: a parameterized structure can match another's layout at one instantiation.
 4. **The characterization theorem (formulation above), on request.** Its content would be that the table is complete, which the review of this note audited rule by rule. It is built if the owner wants that pinned.
 5. **Hints, separately.** Since ADR-23 cached objects are trusted files, so reading them as hints again is a speed question (ADR-16, 2026-12-04 entry), not one for this note.
 
 ## Decisions asked of the owner
 
-- **Step 2.** #230 is done, through `nameMatchable` rather than a premise on each competing rule. #231 adds a premise to `noImpApp`. These are bug fixes in the style of #16 and #38, so they proceed unless the owner objects.
+- **Step 2.** Done (2026-12-06), as bug fixes in the style of #16 and #38: #230 through `nameMatchable`, #231 through a premise on `noImpApp`.
 - **Steps 3 and 4.** Take on nominal projections or the characterization theorem now, or wait for a need.
 
 ## What would change the plan

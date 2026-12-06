@@ -4946,7 +4946,7 @@ theorem i230OwnCallMatchesNoApp (ctx : ValCtx) (f : Name) (l? : Option (List SLv
   have hM : nameMatchable ctx f = false := nameMatchable_own hOwn
   intro hd u' h
   cases h with
-  | noImpApp hf _ => exact i230OwnNameMatchesNothing ctx f l? hOwn hLet hd hf
+  | noImpApp _ hf _ => exact i230OwnNameMatchesNothing ctx f l? hOwn hLet hd hf
   | globalApp hC2 _ _ hN _ _ _ =>
       simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
       rcases hC2 with ⟨⟨rfl, _⟩, _⟩
@@ -4955,6 +4955,86 @@ theorem i230OwnCallMatchesNoApp (ctx : ValCtx) (f : Name) (l? : Option (List SLv
       simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
       rcases hC2 with ⟨⟨rfl, _⟩, _⟩
       rw [hM] at hN; cases hN
+  | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+
+-- 63. Issue #231: `noImpApp` does not apply to an application headed by a global with an implicit
+--     parameter, so an explicit argument cannot fill the implicit slot. Before the fix the `V1`
+--     `constN true` (with `true` as `b`) matched the source `constN true` of type `Bool -> Bool`.
+private def i231Src : String :=
+  "module PB\ndef constN {b : Bool} (c : Bool) : Bool := b\ndef h : Bool -> Bool := constN true\n"
+private def i231ConstV1 : String :=
+  "def constN : Pi (b : Bool) -> Pi (c : Bool) -> Bool := fun (b : Bool) => fun (c : Bool) => b\n"
+private def i231ReadingV1 : SModule :=
+  mustParseV1 ("module PB\n" ++ i231ConstV1 ++ "def h : Pi (_x : Bool) -> Bool := constN true\n")
+-- Batch rejects the source; the kernel accepts the reading; the validator now rejects it.
+#guard match checkV2Files (fun m => if m == "PB" then some i231Src else none) "PB" 128 with
+  | .error (.elabErr (.unsolvedMeta _ _ _ _)) => true | _ => false
+#guard v1ChecksOk i231ReadingV1
+#guard match checkV2ModsMatches 64 [] [mustParseV2 i231Src] [i231ReadingV1] with
+  | .error (.bodyMismatch _ _ _) => true | _ => false
+-- The same through a qualified head, `PB.constN true`.
+private def i231LibSrc : String := "module PB\ndef constN {b : Bool} (c : Bool) : Bool := b\n"
+#guard match checkV2ModsMatches 64 []
+    [mustParseV2 i231LibSrc, mustParseV2 "module PC\nimport PB\ndef h : Bool -> Bool := PB.constN true\n"]
+    [mustParseV1 ("module PB\n" ++ i231ConstV1),
+     mustParseV1 "module PC\nimport PB\ndef h : Pi (_x : Bool) -> Bool := PB.constN true\n"] with
+  | .error (.bodyMismatch _ _ _) => true | _ => false
+#guard match checkSModules [mustParseV1 ("module PB\n" ++ i231ConstV1),
+    mustParseV1 "module PC\nimport PB\ndef h : Pi (_x : Bool) -> Bool := PB.constN true\n"] 64 with
+  | .ok _ => true | .error _ => false
+-- Controls that keep `noImpApp`: an `@constN` head, a parameter and a zeta-`let` named `constN`;
+-- and an implicit argument the elaborator infers.
+private def i231Ok (body : String) : Bool :=
+  match checkV2Files (fun m => if m == "PD" then some ("module PD\n\
+      def constN {b : Bool} (c : Bool) : Bool := b\n" ++ body) else none) "PD" 128 with
+  | .ok _ => true | .error _ => false
+#guard i231Ok "def h : Bool := @constN false true\n"
+#guard i231Ok "def h (constN : Bool -> Bool) : Bool := constN true\n"
+#guard i231Ok "def h : Bool := let constN := fun (c : Bool) => c in constN true\n"
+#guard i231Ok "def idT {A : U 0} (x : El A) : El A := x\ndef h : Bool := idT true\n"
+
+/-- In `V2Matches` itself, an application headed by an unshadowed global with an implicit
+    parameter has its arguments matched by binder mode (`V2ArgsMatch`), against the global's
+    modes in the current module or an import: an explicit argument fills only an explicit slot. -/
+theorem i231ArgsByMode (ctx : ValCtx) (f u : V2Expr) (f' u' : SExpr) (g : Name)
+    (l? : Option (List SLvl)) (args : List V2Expr)
+    (hHead : collectV2App (.app f u) = (.var g l?, args))
+    (hImp : implicitGlobalHead ctx (.app f u) = true)
+    (h : V2Matches ctx (.app f u) (.app f' u')) :
+    V2ArgsMatch ctx (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) args
+        (collectSApp (.app f' u')).2 ∨
+      ∃ m, V2ArgsMatch ctx (lookupQualMetaModes ctx.metaEnv m g) args (collectSApp (.app f' u')).2 := by
+  cases h with
+  | noImpApp hN _ _ => rw [hImp] at hN; cases hN
+  | globalApp hC2 hC1 _ _ _ _ hArgs =>
+      rw [hHead] at hC2; simp only [Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
+      exact .inl (by rw [hC1]; exact hArgs)
+  | globalAppQual hC2 hC1 _ _ _ _ hArgs =>
+      rw [hHead] at hC2; simp only [Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
+      exact .inr ⟨_, by rw [hC1]; exact hArgs⟩
+  | qualGlobalApp hC2 _ _ _ => rw [hHead] at hC2; simp at hC2
+
+/-- The issue's reading: with modes `{b} (c)`, `c a` matches no `V1` `c a'`, since `a'` would
+    have to fill the implicit slot `b`. -/
+theorem i231ExplicitNotInImplicitSlot (ctx : ValCtx) (c : Name) (a : V2Expr) (ls : List SLvl)
+    (a' : SExpr)
+    (hImp : implicitGlobalHead ctx (.app (.var c none) a) = true)
+    (hModes : lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs c = [.implicit, .explicit]) :
+    ¬ V2Matches ctx (.app (.var c none) a) (.app (.var c ls) a') := by
+  intro h
+  cases h with
+  | noImpApp hN _ _ => rw [hImp] at hN; cases hN
+  | globalApp hC2 hC1 _ _ _ _ hArgs =>
+      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
+      simp only [collectSApp, collectSAppAux, Prod.mk.injEq] at hC1
+      obtain ⟨_, rfl⟩ := hC1
+      rw [hModes] at hArgs
+      cases hArgs with
+      | skipImp hRest => cases hRest
+  | globalAppQual _ hC1 _ _ _ _ _ => simp [collectSApp, collectSAppAux] at hC1
   | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
 
 end Feijoa.V2.Tests
