@@ -63,7 +63,7 @@ feijoa/
 ├── README.md                  # Front door: vision summary, quickstart, doc index
 ├── lakefile.toml              # Pinned Lake targets (Feijoa, FeijoaAudit, FeijoaCost, feijoa, feijoa-audit, FeijoaTests)
 ├── lean-toolchain             # Pinned Lean release (leanprover/lean4:v4.36.0)
-├── Main.lean                  # Thin IO wrapper over Feijoa.CLI
+├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
 │   ├── Cubical.lean           # Retained F0 Boolean path prototype baseline
@@ -71,12 +71,12 @@ feijoa/
 │   ├── Rules/                 # Cof, CofDec, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst}, Inversion/{CtxCong,KanReduct,GlueReduct,HitReduct,QuotReduct,PushoutReduct,Presup}
 │   ├── Kernel/                # Cof (re-exports Rules.CofDec), Outcome, Eval/{Base,Sound,Mono,Lit,LitBase,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check, Complete
 │   ├── Model/                 # Presheaf, Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Susp,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Susp,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
-│   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab,Check}) & V2/ (AST, Lexer, Section, Struct, Parser, PrettyV1, Validate, Binding/, ElabIR, Unify, Tactic, Elab, Lower)
+│   ├── Frontend/              # V1 (Span, Lexer, AST, Grammar, Parser, Resolve/{Graph,Elab,Check}) & V2/ (AST, Lexer, Section, Struct, Parser, PrettyV1, Validate, Binding/, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono}, Unify, Tactic, Elab, Lower)
 │   ├── Extract/               # Runtime, CoreIR, Reduce, Residualize/{Base,ExtRel,Lower,Sound,Entry}, Codec, EmitLean
 │   ├── CLI/                   # Diagnostics, Json, Sha256, Import, Check, Cache, Trust, Extract
 │   ├── LSP/                   # Protocol, Index, Server, IO, BeqSound, Sound, Complete
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measure, counting monad and cost proofs (`FeijoaCost` library, issues #100 and #124); only Audit.lean imports them
+│   ├── Cost/                  # Size measures, counting monad and cost proofs (Measure, Steps, Tick, ETmMeasure, Zonk, ElabLet; `FeijoaCost` library, issues #100, #124, #141); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, F6, V2, LSP, Sha256) & Negative.lean suites, and the audit fixtures (AuditFixtures)

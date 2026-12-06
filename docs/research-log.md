@@ -30,6 +30,19 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-06 — Modular `ElabIR/*` + Structural Nested-Inductive Traversals & `@ETm.rec` Cost Proofs (Issue #141)
+
+- **Finding:** Two bottlenecks caused `Feijoa/Frontend/V2/ElabIR.lean` (`2,891` LOC) and `Feijoa/Cost/ElabLet.lean` (`2,538` LOC) to dominate rebuilds (`226 s` Lean + `98–123 s` C compile on `ElabIR.lean`):
+  1. On the nested inductive `ETm` (`emeta id ds (ts : List ETm)`), writing `ts.map (·.tshift c k)`, `ts.foldl ...`, `ts.any ...`, or `let`/`if` before `match t` caused Lean `4.36.0` to fall back to `sizeOf` termination (`decreasing_tactic` across `9 × 52` arms: `186 s` on `Ops.lean` alone), while grouped `| .a | .b =>` arms and uncurried `def ETm.beq (x y : ETm)` emitted 52-argument `match__1_splitter` functions (`64,386` lines of C in `Ops.c` + `2 × 3,506` lines for `ETm_beq_match__157_splitter`). In addition, `ETm.instSpine` bound `ds1`, `tsD`, and `ts1` before `match t`, allocating three mapped spines on every leaf and `.lvar` node.
+  2. `Feijoa/Cost/ElabLet.lean` repeated 52-case pattern matches 7 times (`2,538` LOC) and imported `Feijoa.Frontend.V2.Elab` (`68 s`) even for `ETm.size` and `zonk_ok_zonked`.
+- **Fix:**
+  - Split `ElabIR.lean` into `ElabIR/{Types,Ops,Zonk,Emit}.lean` (thin runtime barrel `ElabIR.lean`) plus proof-only `ElabIR/{Sound,Mono}.lean` (moving `pickFresh{Gen,Wild}Name_fresh` and `{zonkLvl,zonk,eWhnf}_mono` out of `Unify.lean`, shrinking `Unify.lean` from `2,230` to `1,697` LOC and off the `feijoa:exe` path).
+  - Converted all `ETm` traversals in `Types`, `Ops`, and `Zonk` to curried outer dispatch + explicit `mutual ... termination_by structural` with 1-line-per-constructor arms, and moved `instSpine`'s shifted-spine helpers inside binder arms only.
+  - Split `Feijoa/Cost/ElabLet.lean` into `Cost/ETmMeasure.lean` (`198` LOC, importing `ElabIR.Ops` only), `Cost/Zonk.lean` (`132` LOC, importing `ElabIR.Zonk`), and `Cost/ElabLet.lean` (`117` LOC), replacing all 7 52-case proofs with `@ETm.rec` + `with_reducible apply pullLeft` / `zonkBind_ok` (`2,538` → **`447` LOC**, `-82%`).
+- **Measurements (`lake build` on Linux 6.18.65 x86_64):**
+  - `ElabIR` runtime elaboration (`Types` `6.3 s` + `Ops` `4.2 s` + `Zonk` `1.3 s` + `Emit` `2.5 s` + barrel `0.4 s`): **`14.7 s`** (down from **`226 s`**, **`15.4×` faster**; `Ops.lean` alone dropped `186 s` → **`4.2 s`**, and `Ops.c` shrank `64,386` → `28,736` lines with `0` splitters).
+  - `FeijoaCost` (`ETmMeasure` `17 s` + `Zonk` `3.2 s` + `ElabLet` `10 s`) + `FeijoaAudit` (`1.6 s`): **`33.2 s`** total, all strictly `[propext]` / `[propext, Quot.sound]`.
+
 ### 2026-12-06 — Probing the Validator's Free Positions (#154, #225, #230, #231)
 
 - **Change of plan:** the design note's first step was a lowering function checked on every honest declaration. Reading the 85 `V2Matches` rules showed that its choice extraction would be the checker returning a derivation and the lowering would replay it, so honest input could not show the statement wrong. The step became: probe the rule choices the note marked unchecked with hand-written `V1` through `checkV2ModMatches` and the kernel, and measure the projection row on the library.
