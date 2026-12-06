@@ -634,17 +634,19 @@ theorem artifactMismatch_buildCacheArtifacts (mode : String) (fuel : Nat) (check
           simp
 
 /-- Every artifact `buildCacheArtifacts` builds stores a `v1Source` that `parseChars` reads back
-    as a module this run checked, up to source positions (issue #150). A module whose printed
-    `V1` does not parse back gets no artifact. -/
+    as the module this run checked under the artifact's own key, up to source positions
+    (issue #150). A module whose printed `V1` does not parse back gets no artifact. -/
 theorem buildCacheArtifacts_v1Source_roundTrip (mode : String) (fuel : Nat) (checkerId : String)
     (files : ModulePath → Option String) (report : CheckV2Report)
     {art : CacheArtifact}
     (hMem : art ∈ buildCacheArtifacts mode fuel checkerId files report) :
-    ∃ sm ∈ report.v1Report.modules, ∃ m',
-      parseChars art.v1Source.toList = .ok m' ∧ eraseModSpans m' = eraseModSpans sm := by
+    ∃ k ∈ computeGraphKeys mode fuel checkerId files report.v2Modules,
+      k.modPath = art.moduleName ∧
+      ∃ sm ∈ report.v1Report.modules, modNameEq sm.name k.mod = true ∧
+        ∃ m', parseChars art.v1Source.toList = .ok m' ∧ eraseModSpans m' = eraseModSpans sm := by
   unfold buildCacheArtifacts at hMem
   rw [List.mem_filterMap] at hMem
-  obtain ⟨k, _, hkSome⟩ := hMem
+  obtain ⟨k, hkMem, hkSome⟩ := hMem
   cases hFind : report.v1Report.modules.find? (fun m => modNameEq m.name k.mod) with
   | none => simp [hFind] at hkSome
   | some sm =>
@@ -653,7 +655,9 @@ theorem buildCacheArtifacts_v1Source_roundTrip (mode : String) (fuel : Nat) (che
       | ok src =>
           simp only [hFind, hChk, Option.some.injEq] at hkSome
           subst hkSome
-          exact ⟨sm, List.mem_of_find?_eq_some hFind, prettySModuleChecked_roundTrip hChk⟩
+          have hName := List.find?_some hFind
+          exact ⟨k, hkMem, rfl, sm, List.mem_of_find?_eq_some hFind, hName,
+            prettySModuleChecked_roundTrip hChk⟩
 
 private def trustStep (hitMods : List ModulePath) (acc : List ModulePath) (k : ComputedModKey) :
     List ModulePath :=

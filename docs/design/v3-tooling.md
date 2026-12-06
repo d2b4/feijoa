@@ -142,7 +142,9 @@ feijoa cache gc --cache-dir DIR [--max-age-days N] [--json]
      `checkV2CharModulesWithHintsStrict` (skipping `V2` elaboration while **always** running the
      verified `checkV2ModsMatches` + `checkSModules`).
   3. On a cache miss: falls back to normal `V2` elaboration and verification, and writes the
-     missed module's object on success (already-hit objects are not rewritten unless stale).
+     missed module's object on success (already-hit objects are not rewritten unless stale). A
+     module whose printed `V1` does not parse back gets no object and a `CACHE_WRITE_FAILED`
+     warning (#150).
   4. If an object at key `k` is unreadable or malformed JSON, fails the integrity check, or a hint
      fails `Validate.lean` or kernel checking (indicating **on-disk cache corruption or tampering**):
      - Under `--strict-cache`: fails with exit `1` and structured diagnostic stage `cache`, code
