@@ -175,6 +175,9 @@ structure ValCtx where
   tctx : List Name
   letEnv : List (Name × LetSlot)
   recCtx : Option RecCtx
+  /-- The declaration being checked. Its unqualified name, unless a local binder shadows it,
+      never matches a global (`isOwnDeclName`). -/
+  declName : Name
 
 /-- Whether unqualified name `x` is permitted as a `.var x` reference in `ctx`:
     either locally bound (`memName x ctx.tctx`), declared in `curMod`, or uniquely exposed
@@ -554,12 +557,25 @@ def scrutBindersOk (scrutName : Name) (pats : List Name) (step : V2Expr) : Bool 
   pats.any (nameEq · scrutName) || !v2VarFree scrutName step ||
     (distinctNames pats && !pats.any (nameEq · wildcardName))
 
-/-- A `V2` variable may be matched *by name* only if its nearest entry in `letEnv` is neither
-    an active zeta-`let` (which has no `V1` binder) nor a `.blocked` zeta-`let`. -/
-def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
+/-- The `letEnv` half of `nameMatchable`: the nearest entry for `x` is neither an active
+    zeta-`let` (which has no `V1` binder) nor a `.blocked` zeta-`let`. -/
+def letNameMatchable (ctx : ValCtx) (x : Name) : Bool :=
   match lookupLet x ctx.letEnv with
   | none | some (.bound, _) => true
   | some (.zeta _ _, _) | some (.blocked, _) => false
+
+/-- Whether `x` is the unqualified name of the declaration being checked and no local binder
+    shadows it. Inside a declaration that name means the declaration itself: the elaborator
+    reads it as a structural self-call (`recSelfCall`) or reports an error, even when an import
+    exports the same name (issue #230). So it never matches a global. -/
+def isOwnDeclName (ctx : ValCtx) (x : Name) : Bool :=
+  nameEq x ctx.declName && !memName x ctx.tctx
+
+/-- A `V2` variable may be matched *by name* only if its nearest entry in `letEnv` is neither
+    an active zeta-`let` nor a `.blocked` zeta-`let` (`letNameMatchable`), and it is not the
+    declaration's own unshadowed name (`isOwnDeclName`). -/
+def nameMatchable (ctx : ValCtx) (x : Name) : Bool :=
+  letNameMatchable ctx x && !isOwnDeclName ctx x
 
 /-- Check that a projection declaration's leading `k + 1` binder modes are `k` `.implicit`
     structure parameters followed by one `.explicit` receiver (`self`), ignoring any trailing
@@ -1185,7 +1201,7 @@ def V2DeclMatches (env : V2MetaEnv) (curMod : ModName) (impSpecs : List V2Import
   let impMods := impSpecs.map (·.mod)
   let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
   let allParams := d2.params.map (·.name)
-  let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none⟩
+  let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none, d2.name⟩
   let selfDecl? : Option SelfDeclInfo :=
     if distinctNames allParams && !memName d2.name allParams then
       some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
@@ -2492,7 +2508,7 @@ def checkV2DeclMatches (fuel : Nat) (env : V2MetaEnv) (curMod : ModName) (impSpe
     let impMods := impSpecs.map (·.mod)
     let expParams := (d2.params.filter fun p => p.mode == .explicit).map (·.name)
     let allParams := d2.params.map (·.name)
-    let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none⟩
+    let tyCtx : ValCtx := ⟨env, curMod, impMods, impSpecs, [], [], none, d2.name⟩
     let selfDecl? : Option SelfDeclInfo :=
       if distinctNames allParams && !memName d2.name allParams then
         some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
@@ -2528,7 +2544,7 @@ theorem checkV2DeclMatches_sound {fuel env curMod impSpecs d2 d1}
   | true =>
       rw [hHdr] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
       simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hHdr
-      cases hTy : checkV2ParamsTy fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none⟩ d2.params d2.retTy d1.ty with
+      cases hTy : checkV2ParamsTy fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none, d2.name⟩ d2.params d2.retTy d1.ty with
       | false => rw [hTy] at h; cases h
       | true =>
           rw [hTy] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
@@ -2554,7 +2570,7 @@ theorem checkV2DeclMatches_sound {fuel env curMod impSpecs d2 d1}
                         if distinctNames allParams && !memName d2.name allParams then
                           some ⟨d2.name, d2.levelParams, expParams, allParams, []⟩
                         else none
-                      cases hB : checkV2ParamsBody fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none⟩ selfDecl? d2.params b2 b1 with
+                      cases hB : checkV2ParamsBody fuel ⟨env, curMod, impSpecs.map (·.mod), impSpecs, [], [], none, d2.name⟩ selfDecl? d2.params b2 b1 with
                       | false => rw [hB] at h; cases h
                       | true => exact ⟨b2, b1, rfl, rfl, ht, checkV2ParamsBody_sound hB⟩
               | opaqueDecl =>

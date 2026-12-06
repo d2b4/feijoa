@@ -1378,6 +1378,20 @@ mutual
                       insertImplicits env.fuel env dctx.length Φ lctx st (.lvar idx) ty0 expected?
                     fin st1 f' ty'
             | none =>
+                -- The declaration's own name, not applied as a self-call, is an error even when
+                -- an import exports the same name (issue #230).
+                if nameEq x env.decl then
+                  let reason :=
+                    match env.activeRec? with
+                    | some rc =>
+                        if !env.explicitParams.any (nameEq · rc.scrutName) then .implicitScrutinee rc.scrutName
+                        else .notPredecessor
+                    | none =>
+                        match env.recDisabledReason? with
+                        | some (none, r) => r
+                        | _ => .notPredecessor
+                  .error (.nonStructuralRec env.mod env.decl env.span reason)
+                else
                 match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
                 | some (true, g) => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
@@ -1387,19 +1401,7 @@ mutual
                         (.leaf (.gvar qMod? x els)) gTy expected?
                     fin st1 f' ty'
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none =>
-                    if nameEq x env.decl then
-                      let reason :=
-                        match env.activeRec? with
-                        | some rc =>
-                            if !env.explicitParams.any (nameEq · rc.scrutName) then .implicitScrutinee rc.scrutName
-                            else .notPredecessor
-                        | none =>
-                            match env.recDisabledReason? with
-                            | some (none, r) => r
-                            | _ => .notPredecessor
-                      .error (.nonStructuralRec env.mod env.decl env.span reason)
-                    else .error (.unknownName env.mod env.decl env.span x)
+                | none => .error (.unknownName env.mod env.decl env.span x)
         | .qvar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => do
@@ -1416,20 +1418,20 @@ mutual
                 | some sls => .error (.levelArityMismatch env.mod env.decl env.span x 0 sls.length)
                 | none => fin st (.lvar idx) (le.ty.tshift 0 (idx + 1))
             | none =>
+                if nameEq x env.decl then
+                  let reason :=
+                    match env.recDisabledReason? with
+                    | some (none, r) => r
+                    | _ => .notPredecessor
+                  .error (.nonStructuralRec env.mod env.decl env.span reason)
+                else
                 match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
                 | some (true, g) => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
                     let qMod? := env.gvarModForUnqual g x
                     fin st0 (.leaf (.gvar qMod? x els)) gTy
                 | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none =>
-                    if nameEq x env.decl then
-                      let reason :=
-                        match env.recDisabledReason? with
-                        | some (none, r) => r
-                        | _ => .notPredecessor
-                      .error (.nonStructuralRec env.mod env.decl env.span reason)
-                    else .error (.unknownName env.mod env.decl env.span x)
+                | none => .error (.unknownName env.mod env.decl env.span x)
         | .noImpQVar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => do
@@ -1477,17 +1479,17 @@ mutual
                 | none => .error (.cannotInfer env.mod env.decl env.span)
         | .app f u =>
             let (hd, spArgs) := collectAppSpine (.app f u)
+            -- Inside a declaration its own unqualified name means the declaration, even when an
+            -- import exports the same name (issue #230): a call is a self-call or an error.
             let isSelfUnqual := match hd with
               | .var g lvls? =>
                   nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
-                  (lookupLocalIdx g lctx).isNone &&
-                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs g).isNone
+                  (lookupLocalIdx g lctx).isNone
               | _ => false
             let isSelfNoImp := match hd with
               | .noImpVar g lvls? =>
                   nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
-                  (lookupLocalIdx g lctx).isNone &&
-                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs g).isNone
+                  (lookupLocalIdx g lctx).isNone
               | _ => false
             if isSelfUnqual && spArgs.length == env.explicitParams.length then
               match env.activeRec? with
@@ -2405,8 +2407,20 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
       .ok (some (st5, tm'))
   | _, _ => .ok none
 
-/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
-def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+/-- When an import exports the declaration's own name, a generic non-structural-recursion error
+    names the import's qualified form, since inside the declaration the unqualified name means the
+    declaration itself (issue #230). -/
+def hintOwnNameImport (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) : V2ElabErr → V2ElabErr
+  | .nonStructuralRec m dn sp .notPredecessor =>
+      match lookupGlobalUnqualSpecs globals mod impSpecs d.name with
+      | some (true, g) => .nonStructuralRec m dn sp (.ownNameIsImported g.mod)
+      | _ => .nonStructuralRec m dn sp .notPredecessor
+  | e => e
+
+/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
+    (`elabV2Decl` adds the import hint). -/
+def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
     (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) := do
   if fuel == 0 then
     .error (.outOfFuel mod d.name d.span)
@@ -2472,6 +2486,11 @@ def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (glob
         body? := bodyETmFull?.map (qualifyGlobalRefs globals mod impMods),
         structMeta? := d.structMeta?.map (resolveStructMetaParentsSpecs (globalsToMetaEnv globals) mod impSpecs) }
     .ok (sdecl, ginfo)
+
+/-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry. -/
+def elabV2Decl (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
+    (d : V2Decl) : Except V2ElabErr (SDecl × GlobalInfo) :=
+  (elabV2DeclCore fuel mod impSpecs globals d).mapError (hintOwnNameImport mod impSpecs globals d)
 
 def elabV2Decls (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) :
     List GlobalInfo → List V2Decl → Except V2ElabErr (List SDecl × List GlobalInfo)
@@ -2625,7 +2644,8 @@ def inspectV2DeclsGoals (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSp
     List GlobalInfo → List V2Decl → Except V2ElabErr (List DisplayGoal × List GlobalInfo)
   | globals, [] => .ok ([], globals)
   | globals, d :: ds => do
-      let (gs, gi) ← inspectV2DeclGoals fuel mod impSpecs globals d
+      let (gs, gi) ← (inspectV2DeclGoals fuel mod impSpecs globals d).mapError
+        (hintOwnNameImport mod impSpecs globals d)
       let (more, globals') ← inspectV2DeclsGoals fuel mod impSpecs (gi :: globals) ds
       .ok (gs ++ more, globals')
 

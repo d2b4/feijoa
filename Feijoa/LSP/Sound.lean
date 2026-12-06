@@ -409,8 +409,8 @@ theorem checkV2DeclMatches_congr {fuel : Nat} {env : V2MetaEnv} {curMod : ModNam
   simp only [V2Decl.eraseSpan, V2Decl.mk.injEq, true_and] at hDecl
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hDecl
   have hMods : ss1.map (·.mod) = ss2.map (·.mod) := impSpecs_mods_of_eraseSpan hSpecs
-  let tyCtx1 : ValCtx := ⟨env, curMod, ss1.map (·.mod), ss1, [], [], none⟩
-  let tyCtx2 : ValCtx := ⟨env, curMod, ss2.map (·.mod), ss2, [], [], none⟩
+  let tyCtx1 : ValCtx := ⟨env, curMod, ss1.map (·.mod), ss1, [], [], none, nm⟩
+  let tyCtx2 : ValCtx := ⟨env, curMod, ss2.map (·.mod), ss2, [], [], none, nm⟩
   have hCtxEq : eraseCtxImpSpans tyCtx1 = eraseCtxImpSpans tyCtx2 := by
     simp [eraseCtxImpSpans, tyCtx1, tyCtx2, hMods, hSpecs]
   have hTyEq : checkV2ParamsTy fuel tyCtx1 ps ret sd.ty =

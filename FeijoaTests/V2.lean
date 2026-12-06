@@ -4790,4 +4790,171 @@ private def idTac177BadSrc : String :=
   | .error (.certErr (.v1Err (.kernelError _ _ _ .rightBoundaryMismatch))) => true
   | _ => false
 
+-- 62. Issue #230: inside a declaration, its own unqualified name means the declaration, even when
+--     an import exports the same name. Before the fix, `f k` in the recursive branch elaborated to
+--     `LibF.f`, so `t2 : f 1 = 1` checked although the recursive `f` gives `f 1 = 0`.
+private def i230Lib : String := "module LibF\ndef f (n : Nat) : Nat := succ n\n"
+private def i230RecDef : String :=
+  "import LibF\ndef f (n : Nat) : Nat := match n with | zero => zero | succ k => f k end\n"
+private def i230Files (name src : String) : String → Option String := fun m =>
+  if m == "LibF" then some i230Lib else if m == name then some src else none
+
+-- The recursive reading: `f 1 = 0` checks and `f 1 = 1` does not.
+#guard match checkV2Files (i230Files "I230T" ("module I230T\n" ++ i230RecDef ++
+    "theorem t : Path Nat (f (succ zero)) zero := <i> zero\n")) "I230T" 128 with
+  | .ok _ => true | .error _ => false
+#guard match checkV2Files (i230Files "I230F" ("module I230F\n" ++ i230RecDef ++
+    "theorem t2 : Path Nat (f (succ zero)) (succ zero) := <i> succ zero\n")) "I230F" 128 with
+  | .error (.certErr (.v1Err _)) => true | _ => false
+-- The own name outside a structural self-call is an error; the qualified import still works.
+#guard match checkV2Files (i230Files "I230B" "module I230B\nimport LibF\ndef f (n : Nat) : Nat := f n\n")
+    "I230B" 128 with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.ownNameIsImported imp))) => imp == ["LibF".toList] | _ => false
+-- Without the import the reason is the generic one.
+#guard match checkV2Files (fun m => if m == "I230X" then some "module I230X\ndef f (n : Nat) : Nat := f n\n" else none)
+    "I230X" 128 with
+  | .error (.elabErr (.nonStructuralRec _ _ _ .notPredecessor)) => true | _ => false
+#guard match checkV2Files (i230Files "I230Q"
+    "module I230Q\nimport LibF\ndef f (n : Nat) : Nat := match n with | zero => zero | succ k => LibF.f k end\n")
+    "I230Q" 128 with
+  | .ok _ => true | .error _ => false
+-- The validator rejects the import reading the elaborator used to emit; the kernel accepts it.
+private def i230LibV2 : V2Module := mustParseV2 i230Lib
+private def i230LibV1 : SModule := mustParseV1 "module LibF\ndef f : Pi (n : Nat) -> Nat := fun (n : Nat) => succ n\n"
+private def i230ImportReadingV1 : SModule := mustParseV1
+  "module I230V\nimport LibF\n\
+   def f : Pi (n : Nat) -> Nat := fun (n : Nat) => natRec (_m1. Nat) zero (k _ih1. f k) n\n"
+#guard match checkSModules [i230LibV1, i230ImportReadingV1] 64 with | .ok _ => true | .error _ => false
+#guard match checkV2ValidatedModules 64 [i230LibV2, mustParseV2 ("module I230V\n" ++ i230RecDef)]
+    [i230LibV1, i230ImportReadingV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true | _ => false
+-- The same with the import's name qualified in `V1` (`globalAppQual`).
+#guard match checkV2ValidatedModules 64 [i230LibV2, mustParseV2 ("module I230V\n" ++ i230RecDef)]
+    [i230LibV1, mustParseV1
+      "module I230V\nimport LibF\n\
+       def f : Pi (n : Nat) -> Nat := fun (n : Nat) => natRec (_m1. Nat) zero (k _ih1. LibF.f k) n\n"] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true | _ => false
+-- The same for `@f k` (`noImpVarSame`, `noImpVarQual` under `noImpApp`).
+#guard match checkV2ValidatedModules 64
+    [i230LibV2, mustParseV2 "module I230V\nimport LibF\n\
+      def f (n : Nat) : Nat := match n with | zero => zero | succ k => @f k end\n"]
+    [i230LibV1, i230ImportReadingV1] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true | _ => false
+#guard match checkV2ValidatedModules 64
+    [i230LibV2, mustParseV2 "module I230V\nimport LibF\n\
+      def f (n : Nat) : Nat := match n with | zero => zero | succ k => @f k end\n"]
+    [i230LibV1, mustParseV1
+      "module I230V\nimport LibF\n\
+       def f : Pi (n : Nat) -> Nat := fun (n : Nat) => natRec (_m1. Nat) zero (k _ih1. LibF.f k) n\n"] with
+  | .error (.valErr (.bodyMismatch _ _ _)) => true | _ => false
+-- `@f k` is a self-call in the elaborator.
+#guard match checkV2Files (i230Files "I230N" ("module I230N\nimport LibF\n\
+    def f (n : Nat) : Nat := match n with | zero => zero | succ k => @f k end\n\
+    theorem t : Path Nat (f (succ zero)) zero := <i> zero\n")) "I230N" 128 with
+  | .ok _ => true | .error _ => false
+-- The same holds in a statement: the elaborator rejects the own name there, and the validator
+-- rejects a `V1` statement that reads it as the import.
+#guard match checkV2Files (i230Files "I230S"
+    "module I230S\nimport LibF\ntheorem f : Path Nat (f zero) (succ zero) := <i> succ zero\n") "I230S" 128 with
+  | .error (.elabErr (.nonStructuralRec _ _ _ (.ownNameIsImported _))) => true | _ => false
+#guard match checkV2ValidatedModules 64
+    [i230LibV2, mustParseV2 "module I230S\nimport LibF\ntheorem f : Path Nat (f zero) (succ zero) := <i> succ zero\n"]
+    [i230LibV1, mustParseV1
+      "module I230S\nimport LibF\ntheorem f : PathP (_. Nat) (f zero) (succ zero) := <i> succ zero\n"] with
+  | .error (.valErr (.stmtMismatch _ _ _)) => true | _ => false
+#guard match checkSModules [i230LibV1, mustParseV1
+    "module I230S\nimport LibF\ntheorem f : PathP (_. Nat) (f zero) (succ zero) := <i> succ zero\n"] 64 with
+  | .ok _ => true | .error _ => false
+-- Control: under another name the statement is about the import, and both pipelines accept it.
+#guard match checkV2Files (i230Files "I230G"
+    "module I230G\nimport LibF\ntheorem g : Path Nat (f zero) (succ zero) := <i> succ zero\n") "I230G" 128 with
+  | .ok _ => true | .error _ => false
+#guard match checkV2ValidatedModules 64
+    [i230LibV2, mustParseV2 "module I230G\nimport LibF\ntheorem g : Path Nat (f zero) (succ zero) := <i> succ zero\n"]
+    [i230LibV1, mustParseV1
+      "module I230G\nimport LibF\ntheorem g : PathP (_. Nat) (f zero) (succ zero) := <i> succ zero\n"] with
+  | .ok _ => true | .error _ => false
+-- A local binder that shadows the declaration's name is an ordinary variable.
+#guard match checkV2Files (i230Files "I230L"
+    "module I230L\nimport LibF\ndef f (n : Nat) : Nat := (fun (f : Nat) => f) n\n") "I230L" 128 with
+  | .ok _ => true | .error _ => false
+
+private theorem nameMatchable_own {ctx : ValCtx} {f : Name} (hOwn : isOwnDeclName ctx f = true) :
+    nameMatchable ctx f = false := by
+  simp [nameMatchable, hOwn]
+
+/-- The only `V2Matches` rules that relate the declaration's own name, when no local binder or
+    zeta-`let` has it, to a `V1` term are the wrappers `el`, `lift` and `ann`. -/
+private theorem i230OwnNameOnlyWrapped {ctx : ValCtx} {f : Name} {l? : Option (List SLvl)} {v1 : SExpr}
+    (hOwn : isOwnDeclName ctx f = true) (hLet : lookupLet f ctx.letEnv = none)
+    (h : V2Matches ctx (.var f l?) v1) :
+    ∃ a, (v1 = .el a ∨ v1 = .lift a ∨ ∃ A, v1 = .ann a A) ∧ V2Matches ctx (.var f l?) a := by
+  have hM : nameMatchable ctx f = false := nameMatchable_own hOwn
+  cases h with
+  | elWrap h' => exact ⟨_, .inl rfl, h'⟩
+  | liftWrap h' => exact ⟨_, .inr (.inl rfl), h'⟩
+  | annWrap h' => exact ⟨_, .inr (.inr ⟨_, rfl⟩), h'⟩
+  | varSame hN _ _ => rw [hM] at hN; cases hN
+  | varQual _ hN _ _ => rw [hM] at hN; cases hN
+  | letVarZeta hL _ => rw [hLet] at hL; cases hL
+  | globalApp hC2 _ _ hN _ _ _ =>
+      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      rw [hM] at hN; cases hN
+  | globalAppQual hC2 _ _ hN _ _ _ =>
+      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      rw [hM] at hN; cases hN
+  | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | @recSelfCall _ rc _ _ _ _ _ hArgs =>
+      -- A bare name has no arguments, and a structural self-call needs the scrutinee among them.
+      rcases hArgs with ⟨hC2, hMem, hArgs⟩ | ⟨hC2, _⟩
+      · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq] at hC2
+        obtain ⟨_, rfl⟩ := hC2
+        revert hMem hArgs
+        cases rc.expParams with
+        | nil => intro hMem; simp [memName] at hMem
+        | cons _ _ => intro _ hArgs; simp [matchRecArgs] at hArgs
+      · simp [collectV2App, collectV2AppAux] at hC2
+
+/-- `V2Matches` itself, not only its checker, relates the declaration's own name, when no local
+    binder or zeta-`let` has it, to no `V1` term at all, so in particular to no global. -/
+theorem i230OwnNameMatchesNothing (ctx : ValCtx) (f : Name) (l? : Option (List SLvl))
+    (hOwn : isOwnDeclName ctx f = true) (hLet : lookupLet f ctx.letEnv = none) :
+    ∀ v1, ¬ V2Matches ctx (.var f l?) v1 := by
+  intro v1
+  induction v1 with
+  | el a ih =>
+      intro h; obtain ⟨a', he, h'⟩ := i230OwnNameOnlyWrapped hOwn hLet h
+      rcases he with he | he | ⟨_, he⟩ <;> cases he; exact ih h'
+  | lift a ih =>
+      intro h; obtain ⟨a', he, h'⟩ := i230OwnNameOnlyWrapped hOwn hLet h
+      rcases he with he | he | ⟨_, he⟩ <;> cases he; exact ih h'
+  | ann a A iha _ =>
+      intro h; obtain ⟨a', he, h'⟩ := i230OwnNameOnlyWrapped hOwn hLet h
+      rcases he with he | he | ⟨_, he⟩ <;> cases he; exact iha h'
+  | _ =>
+      intro h; obtain ⟨_, he, _⟩ := i230OwnNameOnlyWrapped hOwn hLet h
+      rcases he with he | he | ⟨_, he⟩ <;> cases he
+
+/-- A call `f u` headed by the declaration's own name matches no `V1` application, so not the
+    issue's import reading `f k` or `LibF.f k`. Its only reading is the induction hypothesis,
+    through `recSelfCall`. -/
+theorem i230OwnCallMatchesNoApp (ctx : ValCtx) (f : Name) (l? : Option (List SLvl)) (u : V2Expr)
+    (hOwn : isOwnDeclName ctx f = true) (hLet : lookupLet f ctx.letEnv = none) :
+    ∀ hd u', ¬ V2Matches ctx (.app (.var f l?) u) (.app hd u') := by
+  have hM : nameMatchable ctx f = false := nameMatchable_own hOwn
+  intro hd u' h
+  cases h with
+  | noImpApp hf _ => exact i230OwnNameMatchesNothing ctx f l? hOwn hLet hd hf
+  | globalApp hC2 _ _ hN _ _ _ =>
+      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      rw [hM] at hN; cases hN
+  | globalAppQual hC2 _ _ hN _ _ _ =>
+      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
+      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      rw [hM] at hN; cases hN
+  | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+
 end Feijoa.V2.Tests

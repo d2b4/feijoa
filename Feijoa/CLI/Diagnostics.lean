@@ -643,6 +643,10 @@ def diagnosticOfV2ElabErr : V2.V2ElabErr → Diagnostic
         | .invalidParamNames =>
             ("NON_STRUCTURAL_RECURSION",
              s!"recursive definition '{dStr}' requires distinct parameter names disjoint from '{fnStr}'; rename duplicate or self-named parameters")
+        | .ownNameIsImported imp =>
+            let qStr := s!"{modNameToString imp}.{fnStr}"
+            ("NON_STRUCTURAL_RECURSION",
+             s!"'{fnStr}' in '{dStr}' names the declaration itself, and this use is not a structural self-call (recursive calls must target the immediate predecessor or tail); to use the imported '{fnStr}', write '{qStr}'")
       { severity := .error, stage := .elab, code := code,
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := msg }
