@@ -51,7 +51,7 @@ Exit codes are part of the stable CLI contract. `feijoa check` computes its stat
 | --- | --- |
 | `0` | Command succeeded (`check` verified all modules with no open goals; `extract` wrote output; `resolve` found a unique offer or printed defaults; `lsp` shut down cleanly after `shutdown` + `exit`). |
 | `1` | Domain failure: lex/parse error, import resolution error (`MISSING_MODULE`, `AMBIGUOUS_MODULE`, `MODULE_NAME_MISMATCH`, `IMPORT_CYCLE`, `UNKNOWN_IMPORT_NAME`), elaboration/validation error, open holes/goals (`UNSOLVED_HOLE`), kernel type error, extraction rejection, `--strict-cache` tampering (`CACHE_TAMPERED`), or `lsp` `exit` without prior `shutdown`. |
-| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination) or host I/O error (`IO_ERROR`). |
+| `2` | CLI usage error (unknown flag, missing argument, conflicting flag combination), host I/O error (`IO_ERROR`), or `--emit-v1`/`--emit-v1-dir` text that does not parse back to the checked module (`EMIT_V1_FAILED`, #150). |
 | `3` | Resource bound exceeded: kernel/elaborator/extraction fuel exhaustion (`OUT_OF_FUEL`), import-loader exhaustion (`IMPORT_LIMIT_EXCEEDED` from `--max-imports`), or wall-clock expiry (`TIMEOUT` from `--timeout-ms`). |
 
 ---

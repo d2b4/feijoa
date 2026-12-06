@@ -5080,4 +5080,30 @@ theorem i231ExplicitNotInImplicitSlot (ctx : ValCtx) (c : Name) (a : V2Expr) (ls
   | globalAppQual _ hC1 _ _ _ _ _ => simp [collectSApp, collectSAppAux] at hC1
   | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
 
+-- 64. Issue #150, step 1: printed `V1` is checked to parse back before it is emitted or cached.
+-- Every module of the smoke example round-trips; a binder named like a `V1` keyword does not, so
+-- the check refuses it (and the cache would store no object for it).
+#guard match checkV2Files v2SmokeFiles "Examples.V2Smoke" 128 with
+  | .ok rep => rep.v1Report.modules.all fun m =>
+      match prettySModuleChecked m with
+      | .ok _ => true
+      | .error _ => false
+  | .error _ => false
+private def i150KeywordBinder : SModule :=
+  { name := ["M150".toList], imports := []
+    decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "f".toList
+                ty := .pi "fun".toList .nat .nat
+                body := some (.lam "fun".toList .nat (.var "fun".toList [])) }] }
+#guard match prettySModuleChecked i150KeywordBinder with
+  | .error _ => true
+  | .ok _ => false
+-- The same module with an ordinary binder name passes.
+#guard match prettySModuleChecked
+    { i150KeywordBinder with
+      decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "f".toList
+                  ty := .pi "x".toList .nat .nat
+                  body := some (.lam "x".toList .nat (.var "x".toList [])) }] } with
+  | .ok _ => true
+  | .error _ => false
+
 end Feijoa.V2.Tests
