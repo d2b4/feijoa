@@ -1,6 +1,7 @@
 import Feijoa.CLI.Json
 import Feijoa.CLI.Check
 import Feijoa.CLI.Sha256
+import Feijoa.Frontend.V2.PrettyV1Check
 
 /-!
 # Content-Addressed `.fjc` Disk Module Cache (`Feijoa.CLI.Cache`)
@@ -313,6 +314,9 @@ def buildCacheArtifacts (mode : String) (fuel : Nat) (checkerId : String)
     match report.v1Report.modules.find? (fun m => modNameEq m.name k.mod) with
     | none => none
     | some sm =>
+      match prettySModuleChecked sm with
+      | .error _ => none
+      | .ok src =>
         let decls := report.v1Report.decls.filter (fun cd => modNameEq cd.mod k.mod)
         let summaries := decls.map fun cd =>
           { name := nameToString cd.source.name
@@ -331,7 +335,7 @@ def buildCacheArtifacts (mode : String) (fuel : Nat) (checkerId : String)
           sourceHash := k.sourceHash
           importKeys := k.importKeys
           key := k.key
-          v1Source := prettySModule sm
+          v1Source := src
           declarations := summaries
           payloadHash := ""
         }
@@ -620,11 +624,40 @@ theorem artifactMismatch_buildCacheArtifacts (mode : String) (fuel : Nat) (check
   cases hFind : report.v1Report.modules.find? (fun m => modNameEq m.name k.mod) with
   | none => simp [hFind] at hkSome
   | some sm =>
-      simp only [hFind, Option.some.injEq] at hkSome
-      subst hkSome
-      refine ⟨k, hkMem, rfl, ?_⟩
-      unfold artifactMismatch CacheArtifact.computePayloadHash CacheArtifact.payloadFields
-      simp
+      cases hChk : prettySModuleChecked sm with
+      | error _ => simp [hFind, hChk] at hkSome
+      | ok src =>
+          simp only [hFind, hChk, Option.some.injEq] at hkSome
+          subst hkSome
+          refine ⟨k, hkMem, rfl, ?_⟩
+          unfold artifactMismatch CacheArtifact.computePayloadHash CacheArtifact.payloadFields
+          simp
+
+/-- Every artifact `buildCacheArtifacts` builds stores a `v1Source` that `parseChars` reads back
+    as the module this run checked under the artifact's own key, up to source positions
+    (issue #150). A module whose printed `V1` does not parse back gets no artifact. -/
+theorem buildCacheArtifacts_v1Source_roundTrip (mode : String) (fuel : Nat) (checkerId : String)
+    (files : ModulePath → Option String) (report : CheckV2Report)
+    {art : CacheArtifact}
+    (hMem : art ∈ buildCacheArtifacts mode fuel checkerId files report) :
+    ∃ k ∈ computeGraphKeys mode fuel checkerId files report.v2Modules,
+      k.modPath = art.moduleName ∧
+      ∃ sm ∈ report.v1Report.modules, modNameEq sm.name k.mod = true ∧
+        ∃ m', parseChars art.v1Source.toList = .ok m' ∧ eraseModSpans m' = eraseModSpans sm := by
+  unfold buildCacheArtifacts at hMem
+  rw [List.mem_filterMap] at hMem
+  obtain ⟨k, hkMem, hkSome⟩ := hMem
+  cases hFind : report.v1Report.modules.find? (fun m => modNameEq m.name k.mod) with
+  | none => simp [hFind] at hkSome
+  | some sm =>
+      cases hChk : prettySModuleChecked sm with
+      | error _ => simp [hFind, hChk] at hkSome
+      | ok src =>
+          simp only [hFind, hChk, Option.some.injEq] at hkSome
+          subst hkSome
+          have hName := List.find?_some hFind
+          exact ⟨k, hkMem, rfl, sm, List.mem_of_find?_eq_some hFind, hName,
+            prettySModuleChecked_roundTrip hChk⟩
 
 private def trustStep (hitMods : List ModulePath) (acc : List ModulePath) (k : ComputedModKey) :
     List ModulePath :=

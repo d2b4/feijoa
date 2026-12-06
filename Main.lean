@@ -78,6 +78,12 @@ private def cacheWriteWarning (msg : String) : Diagnostic :=
   { severity := .warning, stage := .cache, code := "CACHE_WRITE_FAILED",
     message := s!"{msg}; the check result is unaffected" }
 
+/-- `--emit-v1` or `--emit-v1-dir` could not produce text that parses back to the checked module
+    (`prettySModuleChecked`, issue #150). Nothing is written for that run. -/
+private def emitV1Diag (msg : String) : Diagnostic :=
+  { severity := .error, stage := .cli, code := "EMIT_V1_FAILED",
+    message := s!"{msg}; nothing was emitted", kind := .io }
+
 private def cacheTamperedDiag (modOpt : Option String) (msg : String) : Diagnostic :=
   { severity := .error, stage := .cache, code := "CACHE_TAMPERED", moduleName := modOpt,
     message := msg, kind := .rejected }
@@ -292,16 +298,16 @@ private def moduleOutputRelPath (baseDir : System.FilePath) (modName : ModName) 
         let dirPath := revParents.reverse.foldl (fun p s => p / s) baseDir
         .ok (dirPath / (lastSeg ++ ".fj"))
 
-private def writeEmittedV1DirIO (dir : System.FilePath) (mods : List SModule) :
+private def writeEmittedV1DirIO (dir : System.FilePath) (texts : List (SModule × String)) :
     IO (Except String Unit) := do
-  for m in mods do
+  for (m, text) in texts do
     match moduleOutputRelPath dir m.name with
     | .error msg => return .error msg
     | .ok outPath =>
         try
           if let some parent := outPath.parent then
             IO.FS.createDirAll parent
-          IO.FS.writeFile outPath (V2.prettySModule m)
+          IO.FS.writeFile outPath text
         catch e =>
           return .error s!"failed to write emitted V1 module '{outPath}': {e}"
   return .ok ()
@@ -310,16 +316,22 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
     (sources : List (ModulePath × String)) (report : CheckCharReport)
     (trusted : List ModulePath := []) : IO CheckOutcome := do
   if let some outDir := cfg.emitV1Dir then
-    match ← writeEmittedV1DirIO outDir report.modules with
-    | .ok () => pure ()
-    | .error msg => return ← failCheck cfg.json (ioDiag msg)
+    match report.modules.mapM (fun m => (V2.prettySModuleChecked m).map (m, ·)) with
+    | .error msg => return ← failCheck cfg.json (emitV1Diag msg)
+    | .ok texts =>
+        match ← writeEmittedV1DirIO outDir texts with
+        | .ok () => pure ()
+        | .error msg => return ← failCheck cfg.json (ioDiag msg)
   if cfg.emitV1 then
-    match report.modules.find? (fun m => modNameToPath m.name == rootPath) with
-    | some m => IO.print (V2.prettySModule m)
-    | none =>
-        match report.modules.getLast? with
-        | some m => IO.print (V2.prettySModule m)
-        | none => pure ()
+    let target? := match report.modules.find? (fun m => modNameToPath m.name == rootPath) with
+      | some m => some m
+      | none => report.modules.getLast?
+    match target? with
+    | some m =>
+        match V2.prettySModuleChecked m with
+        | .ok text => IO.print text
+        | .error msg => return ← failCheck cfg.json (emitV1Diag msg)
+    | none => pure ()
   else if cfg.json then
     IO.println (renderCheckReportJson report sources (if cfg.trustCache then some trusted else none))
   else
@@ -328,6 +340,15 @@ private def emitCheckSuccess (cfg : CheckArgs) (rootPath : ModulePath)
 
 private def hasJsonFlag (args : List String) : Bool :=
   args.any (· == "--json")
+
+/-- Warn about each module in `mods` that got no cache object because its printed `V1` does not
+    parse back to the checked module (`buildCacheArtifacts_v1Source_roundTrip`, issue #150). -/
+private def warnUncachedMods (cfg : CheckArgs) (mods : List ModulePath)
+    (arts : List CacheArtifact) : IO Unit := do
+  for mp in mods do
+    if !arts.any (·.moduleName == mp) then
+      let _ ← emitDiag cfg.json (cacheWriteWarning
+        s!"module '{mp}' was not cached: its printed V1 does not parse back to the checked module")
 
 private def writeCacheBestEffort (cfg : CheckArgs) (cacheDir : System.FilePath)
     (arts : List CacheArtifact) : IO Unit := do
@@ -367,6 +388,7 @@ private def runCheckCachedVerified (cfg : CheckArgs) (cacheDir : System.FilePath
     | .error ferr => failCheckRoot cfg.json headerKnown rootPath (diagnosticOfV2FrontErr ferr)
     | .ok report =>
         let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
+        warnUncachedMods cfg (res.keys.map (·.modPath)) arts
         let stale := staleHitMods res diskArts arts
         match cfg.strictCache, stale with
         | true, mp :: _ =>
@@ -421,6 +443,7 @@ private def runCheckWithCache (cfg : CheckArgs) (cacheDir : System.FilePath)
             if !res.missMods.isEmpty then
               let arts := buildCacheArtifacts "v2" cfg.fuel checkerId filesMap report
               let missArts := arts.filter fun a => res.missMods.any (· == a.moduleName)
+              warnUncachedMods cfg res.missMods arts
               writeCacheBestEffort cfg cacheDir missArts
             emitCheckSuccess cfg rootPath sources report.v1Report trusted
         | .error _ =>

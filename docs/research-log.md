@@ -30,6 +30,13 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-06 — Checked `V1` Emission (#150, step 1)
+
+- **Probe:** every module of `lib/` and `examples/` that checks as `V2` was elaborated, printed with `prettySModule`, parsed with `parseChars` and compared with the original up to source positions: 71 modules, no difference. Three of them are statement snapshots under `lib/statements/` that also check as `V2`; the other 43 snapshots do not check as `V2` and were left out. An independent review reproduced the count and found no failure on hand-built modules for every printer arm the corpus does not reach.
+- **Change:** the cache and `--emit-v1`/`--emit-v1-dir` write printed `V1` only through `prettySModuleChecked`, which refuses text that does not parse back. The guarantee is a theorem about what is written, not about the printer.
+- **Measurement:** a warm `--cache-dir` check of `lib/Numbers/RationalsOrderedField.fj` took 1.48–1.59 s before and 1.54–1.62 s after (three runs each). `lib/Lib.fj` took 7.23–7.54 s and 7.26–7.71 s. Uncached checks without `--emit-v1` do no extra work.
+- **Open:** the theorems use `String.toList`, which depends on `Classical.choice` in Lean `4.36.0`, so they are not pinned (ADR-05). The unconditional printer theorem and `etmToSExpr` capture-freedom remain.
+
 ### 2026-12-06 — Modular `ElabIR/*` + Structural Nested-Inductive Traversals & `@ETm.rec` Cost Proofs (Issue #141)
 
 - **Finding:** Two bottlenecks caused `Feijoa/Frontend/V2/ElabIR.lean` (`2,891` LOC) and `Feijoa/Cost/ElabLet.lean` (`2,538` LOC) to dominate rebuilds (`226 s` Lean + `98–123 s` C compile on `ElabIR.lean`):

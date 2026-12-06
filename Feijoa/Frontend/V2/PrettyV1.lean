@@ -3,9 +3,10 @@ import Feijoa.Frontend.AST
 /-!
 # Canonical `V1` Pretty-Printer (`Feijoa.Frontend.V2.PrettyV1`)
 
-Renders elaborated canonical `V1` `SModule` AST back to valid `V1` `.fj` source text
-for `feijoa check --emit-v1`. Output is guaranteed to parse cleanly under
-`feijoa check --v1-strict`, providing a zero-trust audit path for `V2` proofs.
+Renders elaborated canonical `V1` `SModule` AST back to `V1` `.fj` source text for
+`feijoa check --emit-v1` and the cache's `v1Source`. No theorem says the output parses back
+(issue #150); every caller that writes it goes through `prettySModuleChecked`
+(`PrettyV1Check.lean`), which re-parses it and refuses text that does not give back the module.
 -/
 
 namespace Feijoa.Frontend.V2
