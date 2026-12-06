@@ -374,6 +374,16 @@ with tempfile.TemporaryDirectory() as tmp:
     if not audit_bin.exists():
         b_res = subprocess.run(["lake", "build", "feijoa-audit"], cwd=repo_root, capture_output=True, text=True)
         assert b_res.returncode == 0, f"failed to build feijoa-audit:\n{b_res.stdout}\n{b_res.stderr}"
+    lp_res = subprocess.run(
+        ["lake", "env", "sh", "-c", 'printf "%s" "$LEAN_PATH"'],
+        cwd=repo_root, capture_output=True, text=True,
+    )
+    assert lp_res.returncode == 0, f"lake env LEAN_PATH failed:\n{lp_res.stderr}"
+    sysroot = subprocess.run(["lean", "--print-prefix"], cwd=repo_root, capture_output=True, text=True)
+    assert sysroot.returncode == 0, f"lean --print-prefix failed:\n{sysroot.stderr}"
+    lean_sysroot = sysroot.stdout.strip()
+    base_lean_path = lp_res.stdout
+    base_lean_env = dict(**__import__("os").environ, LEAN_PATH=base_lean_path, LEAN_SYSROOT=lean_sysroot)
     probe_dir = troot / "probe_env"
     probe_dir.mkdir()
 
@@ -382,15 +392,15 @@ with tempfile.TemporaryDirectory() as tmp:
         olean_path = probe_dir / f"{mod_name}.olean"
         src_path.write_text(src)
         c_res = subprocess.run(
-            ["lake", "env", "lean", f"--root={probe_dir}", str(src_path), "-o", str(olean_path)],
+            ["lean", f"--root={probe_dir}", str(src_path), "-o", str(olean_path)],
             cwd=repo_root,
+            env=base_lean_env,
             capture_output=True,
             text=True,
         )
         assert c_res.returncode == 0, f"probe {mod_name} failed to compile:\n{c_res.stdout}\n{c_res.stderr}"
-        env_p = dict(**__import__("os").environ)
-        prev_lp = env_p.get("LEAN_PATH", "")
-        env_p["LEAN_PATH"] = f"{probe_dir}:{prev_lp}" if prev_lp else str(probe_dir)
+        env_p = dict(base_lean_env)
+        env_p["LEAN_PATH"] = f"{probe_dir}:{base_lean_path}" if base_lean_path else str(probe_dir)
         cmd = [str(audit_bin), "--module", mod_name, "--prefix", mod_name] + (extra_args or [])
         return subprocess.run(cmd, cwd=repo_root, env=env_p, capture_output=True, text=True)
 
@@ -530,8 +540,8 @@ with tempfile.TemporaryDirectory() as tmp:
         "type := mkConst ``False, isUnsafe := false })\n"
     )
     c_audit_res = subprocess.run(
-        ["lake", "env", "lean", f"--root={cost_tree}", str(audit_probe_src), "-o", str(audit_probe_olean)],
-        cwd=repo_root, capture_output=True, text=True,
+        ["lean", f"--root={cost_tree}", str(audit_probe_src), "-o", str(audit_probe_olean)],
+        cwd=repo_root, env=base_lean_env, capture_output=True, text=True,
     )
     assert c_audit_res.returncode == 0, f"Audit probe failed to compile:\n{c_audit_res.stdout}\n{c_audit_res.stderr}"
     for rel, ax in [("Probe118", "probeAx"), ("Sub/Probe118", "probeSubAx")]:
@@ -546,15 +556,13 @@ with tempfile.TemporaryDirectory() as tmp:
             "type := mkConst ``False, isUnsafe := false })\n"
         )
         c_res = subprocess.run(
-            ["lake", "env", "lean", f"--root={cost_tree}", str(src), "-o", str(olean)],
-            cwd=repo_root, capture_output=True, text=True,
+            ["lean", f"--root={cost_tree}", str(src), "-o", str(olean)],
+            cwd=repo_root, env=base_lean_env, capture_output=True, text=True,
         )
         assert c_res.returncode == 0, f"Cost probe {rel} failed to compile:\n{c_res.stdout}\n{c_res.stderr}"
-    sysroot = subprocess.run(["lean", "--print-prefix"], cwd=repo_root, capture_output=True, text=True)
-    assert sysroot.returncode == 0, f"lean --print-prefix failed:\n{sysroot.stderr}"
     env_c = dict(os.environ)
     env_c["LEAN_PATH"] = str(cost_lib)
-    env_c["LEAN_SYSROOT"] = sysroot.stdout.strip()
+    env_c["LEAN_SYSROOT"] = lean_sysroot
     r_cost = subprocess.run([str(audit_bin)], cwd=cost_tree, env=env_c, capture_output=True, text=True)
     expect_fail(r_cost, "axiom Feijoa.auditProbeAx (Feijoa.Audit)",
                 "feijoa-audit audits Feijoa.Audit by default (#162)")
@@ -680,27 +688,25 @@ PY
 
 # Cost audit (`feijoa-audit`, issue #100): each planted violation in FeijoaTests/AuditFixtures.lean
 # must fail for its stated reason, and the clean root must pass.
-if ! fixture_build=$(lake build FeijoaTests.AuditFixtures 2>&1); then
-    echo "COST AUDIT SELF-TEST FAILED: FeijoaTests/AuditFixtures.lean does not build" >&2
+if ! fixture_build=$(lake build feijoa-audit FeijoaTests.AuditFixtures 2>&1); then
+    echo "COST AUDIT SELF-TEST FAILED: feijoa-audit or FeijoaTests/AuditFixtures.lean does not build" >&2
     echo "$fixture_build" >&2
     exit 1
 fi
-fixture_audit() {
-    lake exe feijoa-audit --module FeijoaTests.AuditFixtures --prefix FeijoaTests.AuditFixtures --cost-only "$@"
-}
+audit_queue=$(mktemp)
+trap 'rm -f "$audit_queue"' EXIT
 audit_checks=0
+F=FeijoaTests.AuditFixtures
+fix_args=(--module "$F" --prefix "$F" --cost-only)
+queue_audit_case() {
+    printf '%d\0' "$#" >>"$audit_queue"
+    printf '%s\0' "$@" >>"$audit_queue"
+    audit_checks=$((audit_checks + 1))
+}
 expect_audit_fail() {
     local needle=$1 what=$2; shift 2
-    local out rc=0
-    out=$(fixture_audit "$@" 2>&1) || rc=$?
-    audit_checks=$((audit_checks + 1))
-    if [ "$rc" -eq 0 ] || ! grep -qF -- "$needle" <<<"$out"; then
-        echo "COST AUDIT SELF-TEST FAILED: $what (exit $rc) did not report: $needle" >&2
-        echo "$out" >&2
-        exit 1
-    fi
+    queue_audit_case "fail" "$needle" "$what" "${fix_args[@]}" "$@"
 }
-F=FeijoaTests.AuditFixtures
 expect_audit_fail "Fin.cases in $F.finCasesHit (strict cost closure)" "Fin.cases in a strict root" \
     --strict-root "$F.finCasesHit"
 expect_audit_fail "Fin.cases in $F.finCasesHit (strict cost closure)" "Fin.cases below a strict root" \
@@ -793,16 +799,8 @@ expect_audit_fail "$F.lengthHelper in counted function $F.countedCallsLengthHelp
 # Each usage error carries a stable code, `error[CODE]:`, matched here instead of its wording (#203).
 expect_usage_error() {
     local needle=$1 what=$2; shift 2
-    local out rc=0
-    out=$(lake exe feijoa-audit "$@" 2>&1) || rc=$?
-    audit_checks=$((audit_checks + 1))
-    if [ "$rc" -ne 2 ] || ! grep -qF -- "$needle" <<<"$out"; then
-        echo "COST AUDIT SELF-TEST FAILED: $what (exit $rc, expected 2) did not report: $needle" >&2
-        echo "$out" >&2
-        exit 1
-    fi
+    queue_audit_case "usage" "$needle" "$what" "$@"
 }
-fix_args=(--module "$F" --prefix "$F" --cost-only)
 expect_usage_error "error[RATCHET_ALLOW_NEEDS_ROOT]:" \
     "--ratchet-allow without --ratchet-root" "${fix_args[@]}" --kernel-root "$F.cleanRoot" \
     --ratchet-allow "$F.finCasesHit=Fin.cases"
@@ -838,14 +836,61 @@ expect_usage_error "error[BAD_STRICT_IR_ALLOW]: " \
     --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=1_0"
 expect_usage_error "error[UNKNOWN_ARGUMENT]: " \
     "a flag without its value" "${fix_args[@]}" --strict-root "$F.cleanRoot" --module
-ok_out=$(fixture_audit --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
+queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
+    --strict-root "$F.cleanRoot" --strict-root "$F.apHit" --strict-ir-allow "$F.apHit=2" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
     --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases" \
-    --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat" 2>&1) || {
-    echo "COST AUDIT SELF-TEST FAILED: the clean configuration was rejected" >&2
-    echo "$ok_out" >&2
-    exit 1
-}
-audit_checks=$((audit_checks + 1))
-echo "    OK: Cost audit self-tests passed ($audit_checks runs, each failure checked for its reason)"
+    --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat"
+python3 - "$audit_queue" "$audit_checks" <<'PY'
+import concurrent.futures, os, pathlib, subprocess, sys
+
+queue_path = pathlib.Path(sys.argv[1])
+expected_checks = int(sys.argv[2])
+raw = queue_path.read_bytes().split(b"\0")
+assert raw and raw[-1] == b"", "malformed cost-audit queue"
+raw.pop()
+cases = []
+i = 0
+while i < len(raw):
+    n = int(raw[i])
+    rec = [b.decode("utf-8") for b in raw[i + 1 : i + 1 + n]]
+    assert len(rec) == n and n >= 3, f"malformed cost-audit record at offset {i}"
+    cases.append(rec)
+    i += 1 + n
+assert len(cases) == expected_checks, f"expected {expected_checks} queued checks, decoded {len(cases)}"
+
+audit_bin = str(pathlib.Path.cwd() / ".lake/build/bin/feijoa-audit")
+lean_path = subprocess.check_output(["lake", "env", "sh", "-c", 'printf "%s" "$LEAN_PATH"'], text=True)
+lean_sysroot = subprocess.check_output(["lean", "--print-prefix"], text=True).strip()
+env = dict(os.environ, LEAN_PATH=lean_path, LEAN_SYSROOT=lean_sysroot)
+
+def run_one(rec):
+    mode, needle, what, *args = rec
+    r = subprocess.run([audit_bin, *args], env=env, capture_output=True, text=True)
+    return mode, needle, what, r.returncode, r.stdout + r.stderr
+
+workers = max(1, os.cpu_count() or 2)
+with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+    results = list(pool.map(run_one, cases))
+
+for mode, needle, what, rc, out in results:
+    if mode == "fail":
+        if rc == 0 or needle not in out:
+            sys.stderr.write(f"COST AUDIT SELF-TEST FAILED: {what} (exit {rc}) did not report: {needle}\n{out}")
+            sys.exit(1)
+    elif mode == "usage":
+        if rc != 2 or needle not in out:
+            sys.stderr.write(
+                f"COST AUDIT SELF-TEST FAILED: {what} (exit {rc}, expected 2) did not report: {needle}\n{out}"
+            )
+            sys.exit(1)
+    elif mode == "ok":
+        if rc != 0:
+            sys.stderr.write(f"COST AUDIT SELF-TEST FAILED: {what} was rejected\n{out}")
+            sys.exit(1)
+    else:
+        raise AssertionError(f"unknown audit check mode {mode!r}")
+
+print(f"    OK: Cost audit self-tests passed ({len(results)} runs, each failure checked for its reason)")
+PY
