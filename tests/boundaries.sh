@@ -3212,4 +3212,56 @@ r_bench = subprocess.run(["bash", "scripts/bench.sh"], env=env, capture_output=T
 assert r_bench.returncode == 2 and "FEIJOA_BIN_OVERRIDE" in r_bench.stderr, (r_bench.returncode, r_bench.stderr)
 PY
 
+echo "  -> [#249] Nested checked lambdas scale linearly (k=20 vs k=40 < 0.5s, not 2^k) and reject a bad inner annotation"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, statistics, subprocess, sys, time
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "u249"
+scratch.mkdir(parents=True, exist_ok=True)
+
+def mk_chain(n: int, bad: bool = False) -> str:
+    hdr = (
+        "module LamChain\n"
+        "def trans.{u} : Pi (A : U u) -> Pi (x : El A) -> Pi (y : El A) -> Pi (z : El A) -> "
+        "Pi (p : PathP (_. El A) x y) -> Pi (q : PathP (_. El A) y z) -> PathP (_. El A) x z :=\n"
+        "  fun (A : U u) => fun (x : El A) => fun (y : El A) => fun (z : El A) => "
+        "fun (p : PathP (_. El A) x y) => fun (q : PathP (_. El A) y z) => "
+        "<i> hcom (El A) 0 1 [(i = 0 \\/ i = 1) -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n"
+        "theorem t : Pi (x : Nat) -> Pi (p : PathP (_. Nat) x x) -> PathP (_. Nat) x x :=\n"
+        "  fun (x : Nat) => fun (p : PathP (_. Nat) x x) => "
+    )
+    def go(i: int, prev: str) -> str:
+        if i == 0:
+            if bad:
+                return "zero"
+            return f"(((((trans.{{0}} (cNat 0)) x) x) x) {prev}) {prev}"
+        nm = f"a{n - i}"
+        inner = go(i - 1, nm)
+        return (f"(fun ({nm} : PathP (_. El (cNat 0)) x x) => {inner} "
+                f": Pi (_m{n - i} : PathP (_. El (cNat 0)) x x) -> PathP (_. Nat) x x) "
+                f"((((((trans.{{0}} (cNat 0)) x) x) x) {prev}) {prev})")
+    return hdr + go(n - 1, "p") + "\n"
+
+def bench_k(n: int) -> float:
+    fp = scratch / f"Chain{n}.fj"
+    fp.write_text(mk_chain(n))
+    samples = []
+    for _ in range(3):
+        t0 = time.perf_counter()
+        r = subprocess.run([feijoa, "check", "--v1-strict", str(fp)], capture_output=True, text=True, timeout=10)
+        dt = time.perf_counter() - t0
+        assert r.returncode == 0, (n, r.returncode, r.stderr)
+        samples.append(dt)
+    return statistics.median(samples)
+
+t20 = bench_k(20)
+t40 = bench_k(40)
+ratio = t40 / max(t20, 0.005)
+assert t40 < 0.5 and ratio < 6.0, f"expected linear O(k) checking on k=20 vs k=40, got t20={t20:.3f}s t40={t40:.3f}s ratio={ratio:.2f}"
+
+bad_fp = scratch / "ChainBad.fj"
+bad_fp.write_text(mk_chain(20, bad=True))
+r_bad = subprocess.run([feijoa, "check", "--v1-strict", "--json", str(bad_fp)], capture_output=True, text=True, timeout=10)
+assert r_bad.returncode == 1 and json.loads(r_bad.stderr).get("code") == "TYPE_MISMATCH", (r_bad.returncode, r_bad.stderr)
+PY
+
 echo "  -> Boundary and parity tests PASSED."
