@@ -1,5 +1,6 @@
 import Feijoa.Frontend.Resolve.Check
 import Feijoa.Frontend.V2.Lower.Defs
+import Feijoa.Frontend.V2.Validate.Sound
 
 namespace Feijoa.Frontend.V2
 

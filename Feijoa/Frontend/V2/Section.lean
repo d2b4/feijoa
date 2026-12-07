@@ -82,77 +82,14 @@ private def v2LeafMentionsLvl (u : Name) : V2Leaf → Bool
   | .cU l j => slvlMentionsLvl u l || slvlMentionsLvl u j
   | _ => false
 
-mutual
-  /-- Check whether universe level variable `u` occurs anywhere in a `V2Expr`. -/
-  def v2ExprMentionsLvl (u : Name) : V2Expr → Bool
-    | .leaf l => v2LeafMentionsLvl u l
-    | .var _ ls? | .qvar _ _ ls? | .noImpVar _ ls? | .noImpQVar _ _ ls? =>
-        slvlsOptMentionsLvl u ls?
-    | .hole _ | .byTactics _ => false
-    | .unOp _ a | .plam _ a | .proj a _ => v2ExprMentionsLvl u a
-    | .binOp _ a b | .arrow a b | .prod a b | .app a b | .eqPath a b
-    | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
-    | .quot a _ _ b | .cQuot a _ _ b
-    | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
-        v2ExprMentionsLvl u a || v2ExprMentionsLvl u b
-    | .lam _ a? b => v2OptMentionsLvl u a? || v2ExprMentionsLvl u b
-    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
-    | .quotEq a b c _ | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
-    | .coeQuot _ a _ _ b _ _ c
-    | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
-        v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c
-    | .coeId _ a b c _ _ d | .quotTrunc a b c d _ _ =>
-        v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c || v2ExprMentionsLvl u d
-    | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
-        v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c ||
-        v2ExprMentionsLvl u d || v2ExprMentionsLvl u e
-    | .glueP f? g? c _ =>
-        v2OptMentionsLvl u f? || v2OptMentionsLvl u g? || v2ExprMentionsLvl u c
-    | .coePushout _ a b c f g _ _ e =>
-        v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u c ||
-        v2ExprMentionsLvl u f || v2ExprMentionsLvl u g || v2ExprMentionsLvl u e
-    | .emptyRec m? t => v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u t
-    | .boolRec m? t u0 u1 =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u t || v2ExprMentionsLvl u u0 || v2ExprMentionsLvl u u1
-    | .natRec m? z _ _ s t =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u z || v2ExprMentionsLvl u s || v2ExprMentionsLvl u t
-    | .sumRec m? _ a _ b t =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u a || v2ExprMentionsLvl u b || v2ExprMentionsLvl u t
-    | .listRec m? z _ _ _ c xs =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u z || v2ExprMentionsLvl u c || v2ExprMentionsLvl u xs
-    | .s1Rec m? b _ l sc =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u b || v2ExprMentionsLvl u l || v2ExprMentionsLvl u sc
-    | .suspRec m? nT sT _ _ m sc =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u nT || v2ExprMentionsLvl u sT ||
-        v2ExprMentionsLvl u m || v2ExprMentionsLvl u sc
-    | .truncRec m? _ f sq sc =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u f || v2ExprMentionsLvl u sq || v2ExprMentionsLvl u sc
-    | .idRec _ _ C A a0 dT e =>
-        v2ExprMentionsLvl u C || v2ExprMentionsLvl u A || v2ExprMentionsLvl u a0 ||
-        v2ExprMentionsLvl u dT || v2ExprMentionsLvl u e
-    | .quotRec m? _ f eq tr sc =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u f || v2ExprMentionsLvl u eq ||
-        v2ExprMentionsLvl u tr || v2ExprMentionsLvl u sc
-    | .pushoutRec m? _ fl _ fr _ _ fg sc =>
-        v2MotiveMentionsLvl u m? || v2ExprMentionsLvl u fl || v2ExprMentionsLvl u fr ||
-        v2ExprMentionsLvl u fg || v2ExprMentionsLvl u sc
-    | .letIn _ ty? e body =>
-        v2OptMentionsLvl u ty? || v2ExprMentionsLvl u e || v2ExprMentionsLvl u body
-    | .matchExpr sc m? brs =>
-        v2ExprMentionsLvl u sc || v2MotiveMentionsLvl u m? || v2BranchesMentionsLvl u brs
+abbrev v2LvlMentionsSpec (u : Name) : V2AnySpec Unit :=
+  { onLeaf := fun _ l => v2LeafMentionsLvl u l
+    onVar := fun _ _ _ ls? => slvlsOptMentionsLvl u ls?
+    onQVar := fun _ _ _ _ ls? => slvlsOptMentionsLvl u ls? }
 
-  def v2OptMentionsLvl (u : Name) : Option V2Expr → Bool
-    | none => false
-    | some e => v2ExprMentionsLvl u e
-
-  def v2MotiveMentionsLvl (u : Name) : Option (Name × V2Expr) → Bool
-    | none => false
-    | some (_, C) => v2ExprMentionsLvl u C
-
-  def v2BranchesMentionsLvl (u : Name) : List (V2Pat × V2Expr) → Bool
-    | [] => false
-    | (_, b) :: rest => v2ExprMentionsLvl u b || v2BranchesMentionsLvl u rest
-end
+/-- Check whether universe level variable `u` occurs anywhere in a `V2Expr` (#148). -/
+def v2ExprMentionsLvl (u : Name) (e : V2Expr) : Bool :=
+  V2Expr.anyScoped (v2LvlMentionsSpec u) e ()
 
 /-- Check whether term variable `v` occurs free in a declaration signature `(params, retTy)`
     (respecting binding of earlier parameters in later parameter types and `retTy`). -/

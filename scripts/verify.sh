@@ -278,7 +278,10 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.selectSectionVars_dep_mem",
     "Feijoa.Frontend.V2.expandSectionDecl_spec",
     "Feijoa.Frontend.V2.expandSectionDecl_body_irrelevant",
-    # V2 Import Controls specification (Phase 11.4)
+    # V2 Import Controls & parametric visibility specifications (Phase 11.4 & Issue #148)
+    "Feijoa.Frontend.V2.resolveVisibleUnqual_curMod_wins",
+    "Feijoa.Frontend.V2.resolveVisibleUnqual_importedHit_sound",
+    "Feijoa.Frontend.V2.resolveVisibleUnqual_blocked_never_importedHit",
     "Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins",
     "Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound",
     "Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique",

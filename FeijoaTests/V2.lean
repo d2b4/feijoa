@@ -3181,7 +3181,7 @@ theorem rootLetSmuggleParamsBodyRefuted :
                       simp [collectSApp, collectSAppAux] at hC1
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
           | nilNatRec _ _ _ hOuter _ _ _ _ =>
-              simp [letRhsExpr, v2VarFree, nameEq] at hOuter
+              simp [letRhsExpr, v2VarFree, V2Expr.anyScoped, nameEq] at hOuter
 
 -- Remaining specific diagnostic reasons (Issue #35): explicit motive using scrutinee, inner
 -- binder shadowing a parameter around a recursive call, and duplicate parameter names.
@@ -5112,5 +5112,69 @@ private def i150KeywordBinder : SModule :=
                   body := some (.lam "x".toList .nat (.var "x".toList [])) }] } with
   | .ok _ => true
   | .error _ => false
+
+-- 65. Issue #148: shared parametric LookupOutcome visibility & V2Expr combinator regressions.
+section Issue148Tests
+private def gA1 : GlobalInfo :=
+  { mod := ["LibA".toList], name := "op".toList, levelParams := [], ty := .leaf .nat, modes := [], body? := none }
+private def gA2 : GlobalInfo :=
+  { mod := ["LibA".toList], name := "op".toList, levelParams := [], ty := .leaf .nat, modes := [], body? := none }
+private def gB1 : GlobalInfo :=
+  { mod := ["LibB".toList], name := "op".toList, levelParams := [], ty := .leaf .nat, modes := [], body? := none }
+private def gCur : GlobalInfo :=
+  { mod := ["Cur".toList], name := "op".toList, levelParams := [], ty := .leaf .nat, modes := [], body? := none }
+
+private def outcomeMod (o : LookupOutcome GlobalInfo) : LookupOutcome ModName :=
+  match o with
+  | .localHit g => .localHit g.mod
+  | .importedHit g => .importedHit g.mod
+  | .ambiguous => .ambiguous
+  | .notFound => .notFound
+
+-- Duplicate entries from the same imported module deduplicate to `.importedHit` (fixing pre-#148
+-- `lookupGlobalUnqual` `List.filter` inconsistency), while distinct imported modules yield `.ambiguous`
+-- and `curMod` shadows both.
+#guard outcomeMod (lookupGlobalUnqual [gA1, gA2] ["Cur".toList] [["LibA".toList]] "op".toList) ==
+  .importedHit ["LibA".toList]
+#guard outcomeMod (lookupGlobalUnqual [gA1, gB1] ["Cur".toList] [["LibA".toList], ["LibB".toList]] "op".toList) ==
+  .ambiguous
+#guard outcomeMod (lookupGlobalUnqual [gA1, gB1, gCur] ["Cur".toList] [["LibA".toList], ["LibB".toList]] "op".toList) ==
+  .localHit ["Cur".toList]
+#guard outcomeMod (lookupGlobalUnqual [gA1] ["Cur".toList] [["Other".toList]] "op".toList) ==
+  .notFound
+
+-- `v2SubstFields` (`V2Expr.mapScoped`) substitutes free field references while stopping under binders.
+private def i148FieldEnv : List (Name × V2Expr) :=
+  [("fld".toList, .unOp .fst (.var "_self".toList none))]
+#guard (v2SubstFields i148FieldEnv
+    (.pi .explicit "fld".toList (.var "fld".toList none) (.var "fld".toList none))) ==
+  .pi .explicit "fld".toList (.unOp .fst (.var "_self".toList none)) (.var "fld".toList none)
+
+-- `V2Expr.hasNamedHole` (`V2Expr.anyScoped`) finds `?h` inside `refine` tactics and `match` branches.
+#guard (V2Expr.byTactics [.refine (.hole (some "h".toList)), .rfl]).hasNamedHole == true
+#guard (V2Expr.byTactics [.refine (.hole none), .rfl]).hasNamedHole == false
+
+-- Curried tail-recursive self-calls (`iterAdd k (succ acc)` and partial `let step := iterAdd k`)
+-- exercise `hasVaryingSelfCall`'s `V2Expr.anyScoped` spine-root state (`inAppHead`).
+private def i148TailRecSrc : List Char :=
+  ("module Issue148TailRec\n" ++
+   "def iterAdd (n acc : Nat) : Nat :=\n" ++
+   "  match n with\n" ++
+   "  | zero => acc\n" ++
+   "  | succ k => iterAdd k (succ acc)\n" ++
+   "  end\n" ++
+   "def iterAddPartial (n acc : Nat) : Nat :=\n" ++
+   "  match n with\n" ++
+   "  | zero => acc\n" ++
+   "  | succ k => let step : Nat -> Nat := iterAddPartial k in step (succ acc)\n" ++
+   "  end\n" ++
+   "theorem iterAdd_two : iterAdd 2 3 = 5 := by { rfl }\n" ++
+   "theorem iterAddPartial_two : iterAddPartial 2 3 = 5 := by { rfl }\n").toList
+#guard match checkV2CharModules
+    (fun mn => if mn == ["Issue148TailRec".toList] then some i148TailRecSrc else none)
+    ["Issue148TailRec".toList] 128 with
+  | .ok _ => true
+  | .error _ => false
+end Issue148Tests
 
 end Feijoa.V2.Tests

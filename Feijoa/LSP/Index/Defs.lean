@@ -525,26 +525,21 @@ def lookupDeclEntry (localDecls : List DeclEntry) (workspaceDecls : List (ModNam
           | none => none
       | none => none
   | none =>
-      match localDecls.find? (fun e => e.name == nm) with
-      | some e => some e
-      | none =>
-          let nmChars := nm.toList
-          let matchesByMod : List DeclEntry :=
-            impMods.foldl (fun acc im =>
-              if acc.any (fun prev => modNameEq prev.mod im) then acc
-              else
-                let allowed := impSpecs.isEmpty || allowsImportName impSpecs im nmChars
-                if allowed then
-                  match workspaceDecls.find? (fun p => modNameEq p.1 im) with
-                  | some (_, es) =>
-                      match es.find? (fun e => e.name == nm) with
-                      | some hit => acc ++ [hit]
-                      | none => acc
-                  | none => acc
-                else acc) []
-          match matchesByMod with
-          | [single] => some single
-          | _ => none
+      let curMod : ModName :=
+        match localDecls with
+        | d :: _ => d.mod
+        | [] => []
+      let importedDecls : List DeclEntry :=
+        impMods.foldr (fun im acc =>
+          if (!curMod.isEmpty && modNameEq im curMod) then acc
+          else
+            match workspaceDecls.find? (fun p => modNameEq p.1 im) with
+            | some (_, es) => es ++ acc
+            | none => acc) []
+      let allowImport (im : ModName) (x : Name) : Bool :=
+        impSpecs.isEmpty || allowsImportName impSpecs im x
+      (resolveUnqualBy (·.mod) (fun e => e.name.toList) allowImport
+        (localDecls ++ importedDecls) curMod nm.toList).hit?
 
 /-- The declaration that the name `tok` under 0-based `pos` refers to, read from its line
     (`nameSegmentAt`).

@@ -1924,6 +1924,39 @@ example :
 /-! ## `V2` Selective, Hiding, Qualified & Aliased Import Controls (`Phase 11.4`) -/
 
 example :
+    ∀ {α : Type} {entryMod : α → Feijoa.Frontend.ModName}
+      {entryName : α → Feijoa.Frontend.Name} {entries : List α}
+      {curMod : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name} {e : α},
+      e ∈ entries → entryMod e = curMod → entryName e = x →
+      ∃ e', Feijoa.Frontend.V2.resolveVisibleUnqual entryMod entryName entries curMod specs x = .localHit e' :=
+  @Feijoa.Frontend.V2.resolveVisibleUnqual_curMod_wins
+
+example :
+    ∀ {α : Type} {entryMod : α → Feijoa.Frontend.ModName}
+      {entryName : α → Feijoa.Frontend.Name} {entries : List α}
+      {curMod : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name} {e : α},
+      Feijoa.Frontend.V2.resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e →
+      entryName e = x ∧
+      Feijoa.Frontend.V2.allowsImportName specs (entryMod e) x = true ∧
+      (∀ e' ∈ entries, entryName e' = x → entryMod e' ≠ curMod) ∧
+      (∀ e' ∈ entries, entryName e' = x →
+        Feijoa.Frontend.V2.allowsImportName specs (entryMod e') x = true →
+        entryMod e' = entryMod e) :=
+  @Feijoa.Frontend.V2.resolveVisibleUnqual_importedHit_sound
+
+example :
+    ∀ {α : Type} {entryMod : α → Feijoa.Frontend.ModName}
+      {entryName : α → Feijoa.Frontend.Name} {entries : List α}
+      {curMod m : Feijoa.Frontend.ModName}
+      {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name} {e : α},
+      Feijoa.Frontend.V2.allowsImportName specs m x = false →
+      Feijoa.Frontend.V2.resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e →
+      entryMod e ≠ m :=
+  @Feijoa.Frontend.V2.resolveVisibleUnqual_blocked_never_importedHit
+
+example :
     ∀ {env : Feijoa.Frontend.V2.V2MetaEnv} {curMod : Feijoa.Frontend.ModName}
       {specs : List Feijoa.Frontend.V2.V2ImportSpec} {x : Feijoa.Frontend.Name}
       {e : Feijoa.Frontend.V2.V2MetaEntry},
@@ -1966,6 +1999,9 @@ example :
       ∀ p ∈ aliases, ∀ q ∈ aliases, p.1 = q.1 → p.2 = q.2 :=
   @Feijoa.Frontend.V2.buildModAliasesChecked_consistent
 
+#print axioms Feijoa.Frontend.V2.resolveVisibleUnqual_curMod_wins
+#print axioms Feijoa.Frontend.V2.resolveVisibleUnqual_importedHit_sound
+#print axioms Feijoa.Frontend.V2.resolveVisibleUnqual_blocked_never_importedHit
 #print axioms Feijoa.Frontend.V2.resolveMetaUnqual_curMod_wins
 #print axioms Feijoa.Frontend.V2.resolveMetaUnqual_uniqueImport_sound
 #print axioms Feijoa.Frontend.V2.resolveMetaUnqual_blocked_never_unique

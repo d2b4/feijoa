@@ -69,23 +69,23 @@ private theorem resolveStructMetaParentsSpecs_congr {env : V2MetaEnv} {curMod : 
 
 private theorem varVisibleUnqual_erase (ctx : ValCtx) (x : Name) :
     varVisibleUnqual (eraseCtxImpSpans ctx) x = varVisibleUnqual ctx x := by
-  simp [varVisibleUnqual, eraseCtxImpSpans, resolveMetaUnqual_eraseSpan]
+  simp [varVisibleUnqual, eraseCtxImpSpans, resolveVisibleUnqual_eraseSpan]
 
 private theorem varResolvesToImport_erase (ctx : ValCtx) (m : ModName) (x : Name) :
     varResolvesToImport (eraseCtxImpSpans ctx) m x = varResolvesToImport ctx m x := by
-  simp [varResolvesToImport, eraseCtxImpSpans, resolveMetaUnqual_eraseSpan]
+  simp [varResolvesToImport, eraseCtxImpSpans, resolveVisibleUnqual_eraseSpan]
 
 private theorem lookupMetaLvlAritySpecs_erase (env : V2MetaEnv) (curMod : ModName)
     (specs : List V2ImportSpec) (x : Name) :
     lookupMetaLvlAritySpecs env curMod (specs.map V2ImportSpec.eraseSpan) x =
       lookupMetaLvlAritySpecs env curMod specs x := by
-  simp [lookupMetaLvlAritySpecs, resolveMetaUnqual_eraseSpan]
+  simp [lookupMetaLvlAritySpecs, resolveVisibleUnqual_eraseSpan]
 
 private theorem lookupMetaModesSpecs_erase (env : V2MetaEnv) (curMod : ModName)
     (specs : List V2ImportSpec) (x : Name) :
     lookupMetaModesSpecs env curMod (specs.map V2ImportSpec.eraseSpan) x =
       lookupMetaModesSpecs env curMod specs x := by
-  simp [lookupMetaModesSpecs, resolveMetaUnqual_eraseSpan]
+  simp [lookupMetaModesSpecs, resolveVisibleUnqual_eraseSpan]
 
 private theorem eraseCtx_metaEnv (ctx : ValCtx) : (eraseCtxImpSpans ctx).metaEnv = ctx.metaEnv := rfl
 private theorem eraseCtx_curMod (ctx : ValCtx) : (eraseCtxImpSpans ctx).curMod = ctx.curMod := rfl

@@ -1082,39 +1082,27 @@ private def parseV2IdentList1 (fuel : Nat) (ts : List V2Tok) : Except FrontErr (
   .ok (x :: more, r2)
 
 mutual
+  /-- Parse the shared `name (.<lvls>)? <params> : <retTy> := <body>` tail of `def`/`opaque`/`theorem` (#148). -/
+  def parseV2BodyDecl (sp : Span) (kind : SDeclKind) (fuel : Nat)
+      (rest : List V2Tok) : Except FrontErr (V2Item × List V2Tok) := do
+    let (nm, r0) ← expectV2Ident rest
+    let (lps, r1) ← parseV2OptLvlParams fuel r0
+    let (ps, r2) ← parseV2Params fuel r1
+    let r3 ← expectV1Tok .colon r2
+    let (retTy, r4) ← parseV2Expr fuel r3
+    let r5 ← expectV1Tok .colonEq r4
+    let (body, r6) ← parseV2Expr fuel r5
+    .ok (.decl { span := sp, kind := kind, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
+
   /-- Parse one top-level or section-scoped `V2Item` (`def`/`opaque`/`theorem`/`axiom`/`structure`/
       `universe`/`variable`/`include`/`section ... end`). -/
   def parseV2Item : Nat → List V2Tok → Except FrontErr (V2Item × List V2Tok)
     | 0, ts => .error (.parseFuelExhausted (v2TokSpan ts))
     | fuel + 1, ts =>
         match ts with
-        | { kind := .v1 .kwDef, span := sp } :: rest => do
-            let (nm, r0) ← expectV2Ident rest
-            let (lps, r1) ← parseV2OptLvlParams fuel r0
-            let (ps, r2) ← parseV2Params fuel r1
-            let r3 ← expectV1Tok .colon r2
-            let (retTy, r4) ← parseV2Expr fuel r3
-            let r5 ← expectV1Tok .colonEq r4
-            let (body, r6) ← parseV2Expr fuel r5
-            .ok (.decl { span := sp, kind := .defDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
-        | { kind := .v1 .kwOpaque, span := sp } :: rest => do
-            let (nm, r0) ← expectV2Ident rest
-            let (lps, r1) ← parseV2OptLvlParams fuel r0
-            let (ps, r2) ← parseV2Params fuel r1
-            let r3 ← expectV1Tok .colon r2
-            let (retTy, r4) ← parseV2Expr fuel r3
-            let r5 ← expectV1Tok .colonEq r4
-            let (body, r6) ← parseV2Expr fuel r5
-            .ok (.decl { span := sp, kind := .opaqueDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
-        | { kind := .v1 .kwTheorem, span := sp } :: rest => do
-            let (nm, r0) ← expectV2Ident rest
-            let (lps, r1) ← parseV2OptLvlParams fuel r0
-            let (ps, r2) ← parseV2Params fuel r1
-            let r3 ← expectV1Tok .colon r2
-            let (retTy, r4) ← parseV2Expr fuel r3
-            let r5 ← expectV1Tok .colonEq r4
-            let (body, r6) ← parseV2Expr fuel r5
-            .ok (.decl { span := sp, kind := .theoremDecl, name := nm, levelParams := lps, params := ps, retTy := retTy, body := some body }, r6)
+        | { kind := .v1 .kwDef, span := sp } :: rest => parseV2BodyDecl sp .defDecl fuel rest
+        | { kind := .v1 .kwOpaque, span := sp } :: rest => parseV2BodyDecl sp .opaqueDecl fuel rest
+        | { kind := .v1 .kwTheorem, span := sp } :: rest => parseV2BodyDecl sp .theoremDecl fuel rest
         | { kind := .v1 .kwAxiom, span := sp } :: rest => do
             let (nm, r0) ← expectV2Ident rest
             let (lps, r1) ← parseV2OptLvlParams fuel r0

@@ -29,46 +29,21 @@ open Feijoa.Frontend
 /-! ## 1. Global Resolution & Shallow Cubical `eWhnf` -/
 
 /-- Resolve an unqualified global name following exact `V1` module-visibility rules:
-    current module first, then unambiguous imported modules. -/
+    current module first, then unambiguous imported modules (deduplicated by defining module, `#148`). -/
 def lookupGlobalUnqual (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (x : Name) : Option (Bool × GlobalInfo) :=
-  -- `Bool = true` means unambiguous hit; `false` means ambiguous across multiple imports!
-  match globals.find? (fun g => nameEq g.name x && modNameEq g.mod curMod) with
-  | some g => some (true, g)
-  | none =>
-      let hits := globals.filter (fun g => nameEq g.name x && memMod g.mod impMods)
-      match hits with
-      | [g] => some (true, g)
-      | g :: _ :: _ => some (false, g)
-      | [] => none
+    (x : Name) : LookupOutcome GlobalInfo :=
+  resolveImportedUnqual (·.mod) (·.name) globals curMod impMods x
 
-/-- Resolve an unqualified global name under `V2` import controls (`Phase 11.4`):
-    current module first, then imported modules that expose `x` via `impSpecs`.
-    Returns `(true, g)` on a unique hit (deduplicated by defining module),
-    `(false, g)` when 2+ distinct modules expose `x`, or `none` when hidden/absent. -/
+/-- Resolve an unqualified global name under `V2` import controls (`Phase 11.4` & `#148`):
+    current module first, then imported modules that expose `x` via `impSpecs`. -/
 def lookupGlobalUnqualSpecs (globals : List GlobalInfo) (curMod : ModName)
-    (impSpecs : List V2ImportSpec) (x : Name) : Option (Bool × GlobalInfo) :=
-  match globals.find? (fun g => nameEq g.name x && modNameEq g.mod curMod) with
-  | some g => some (true, g)
-  | none =>
-      let rec go (found? : Option GlobalInfo) : List GlobalInfo → Option (Bool × GlobalInfo)
-        | [] => found?.map (fun g => (true, g))
-        | g :: rest =>
-            if nameEq g.name x && allowsImportName impSpecs g.mod x then
-              match found? with
-              | none => go (some g) rest
-              | some g0 =>
-                  if modNameEq g.mod g0.mod then go (some g0) rest
-                  else some (false, g0)
-            else go found? rest
-      go none globals
+    (impSpecs : List V2ImportSpec) (x : Name) : LookupOutcome GlobalInfo :=
+  resolveVisibleUnqual (·.mod) (·.name) globals curMod impSpecs x
 
-/-- Resolve a qualified global `m.x` visible from `(curMod, impMods)` (source-name visibility). -/
+/-- Resolve a qualified global `m.x` visible from `(curMod, impMods)` (source-name visibility, `#148`). -/
 def lookupGlobalQual (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (m : ModName) (x : Name) : Option GlobalInfo :=
-  if modNameEq m curMod || memMod m impMods then
-    globals.find? (fun g => nameEq g.name x && modNameEq g.mod m)
-  else none
+  resolveVisibleQual (·.mod) (·.name) globals curMod impMods m x
 
 /-- Look up an already-resolved global `m.x` among all loaded modules, regardless of whether `m`
     is directly imported by the current module (`Issue #50`). Visibility is enforced when
@@ -83,10 +58,7 @@ def lookupGlobalInfo (globals : List GlobalInfo) (curMod : ModName) (impMods : L
     (m? : Option ModName) (x : Name) : Option GlobalInfo :=
   match m? with
   | some m => lookupGlobalLoaded globals m x
-  | none =>
-      match lookupGlobalUnqual globals curMod impMods x with
-      | some (true, g) => some g
-      | _ => none
+  | none => (lookupGlobalUnqual globals curMod impMods x).hit?
 
 mutual
   /-- Qualify every unqualified `.gvar none nm ls` inside an `ETm` using `(curMod, impMods)` so
@@ -102,9 +74,9 @@ mutual
   def qualifyGlobalRefs (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
       ETm → ETm
     | .leaf (.gvar none nm ls) =>
-        match lookupGlobalUnqual globals curMod impMods nm with
-        | some (true, g) => .leaf (.gvar (some g.mod) g.name ls)
-        | _ => .leaf (.gvar none nm ls)
+        match (lookupGlobalUnqual globals curMod impMods nm).hit? with
+        | some g => .leaf (.gvar (some g.mod) g.name ls)
+        | none => .leaf (.gvar none nm ls)
     | .leaf k => .leaf k
     | .unOp op a => .unOp op (qualifyGlobalRefs globals curMod impMods a)
     | .binOp op a b =>

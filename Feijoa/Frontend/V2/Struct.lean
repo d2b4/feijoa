@@ -289,74 +289,9 @@ theorem pickFreshSelfName_ne_wildcard (avoid : List Name) :
 
 /-! ## 2. Collecting All Names and Capture-Free Field Substitution -/
 
-private def v2PatNames : V2Pat → List Name
-  | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => [k]
-  | .pCons h t => [h, t]
-  | _ => []
-
-mutual
-  /-- Collect every term identifier occurring (free or bound) in a `V2Expr`. -/
-  def v2ExprAllNames : V2Expr → List Name
-    | .var x _ | .noImpVar x _ => [x]
-    | .leaf _ | .qvar _ _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => []
-    | .unOp _ a | .plam _ a | .proj a _ => v2ExprAllNames a
-    | .binOp _ a b | .arrow a b | .prod a b | .app a b | .eqPath a b
-    | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
-        v2ExprAllNames a ++ v2ExprAllNames b
-    | .pi _ x a b | .sigma x a b | .cPi x a b | .cSigma x a b =>
-        x :: (v2ExprAllNames a ++ v2ExprAllNames b)
-    | .quot a x y r | .cQuot a x y r =>
-        x :: y :: (v2ExprAllNames a ++ v2ExprAllNames r)
-    | .lam x a? b => x :: (v2OptAllNames a? ++ v2ExprAllNames b)
-    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
-    | .quotEq a b c _ | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
-    | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
-        v2ExprAllNames a ++ v2ExprAllNames b ++ v2ExprAllNames c
-    | .coeId _ a b c _ _ d | .quotTrunc a b c d _ _ =>
-        v2ExprAllNames a ++ v2ExprAllNames b ++ v2ExprAllNames c ++ v2ExprAllNames d
-    | .coeQuot _ A x y R _ _ b =>
-        x :: y :: (v2ExprAllNames A ++ v2ExprAllNames R ++ v2ExprAllNames b)
-    | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
-        v2ExprAllNames a ++ v2ExprAllNames b ++ v2ExprAllNames c ++ v2ExprAllNames d ++ v2ExprAllNames e
-    | .glueP f? g? c _ =>
-        v2OptAllNames f? ++ v2OptAllNames g? ++ v2ExprAllNames c
-    | .coePushout _ A B C f g _ _ b =>
-        v2ExprAllNames A ++ v2ExprAllNames B ++ v2ExprAllNames C ++
-        v2ExprAllNames f ++ v2ExprAllNames g ++ v2ExprAllNames b
-    | .emptyRec m? t => v2MotiveAllNames m? ++ v2ExprAllNames t
-    | .boolRec m? t u0 u1 => v2MotiveAllNames m? ++ v2ExprAllNames t ++ v2ExprAllNames u0 ++ v2ExprAllNames u1
-    | .natRec m? z k r s t =>
-        k :: r :: (v2MotiveAllNames m? ++ v2ExprAllNames z ++ v2ExprAllNames s ++ v2ExprAllNames t)
-    | .sumRec m? a u b w t =>
-        a :: b :: (v2MotiveAllNames m? ++ v2ExprAllNames u ++ v2ExprAllNames w ++ v2ExprAllNames t)
-    | .listRec m? z h t r c xs =>
-        h :: t :: r :: (v2MotiveAllNames m? ++ v2ExprAllNames z ++ v2ExprAllNames c ++ v2ExprAllNames xs)
-    | .s1Rec m? b _ l sc => v2MotiveAllNames m? ++ v2ExprAllNames b ++ v2ExprAllNames l ++ v2ExprAllNames sc
-    | .suspRec m? nT sT a _ m sc =>
-        a :: (v2MotiveAllNames m? ++ v2ExprAllNames nT ++ v2ExprAllNames sT ++ v2ExprAllNames m ++ v2ExprAllNames sc)
-    | .truncRec m? a f sq sc =>
-        a :: (v2MotiveAllNames m? ++ v2ExprAllNames f ++ v2ExprAllNames sq ++ v2ExprAllNames sc)
-    | .idRec y p C A a0 dT e =>
-        y :: p :: (v2ExprAllNames C ++ v2ExprAllNames A ++ v2ExprAllNames a0 ++ v2ExprAllNames dT ++ v2ExprAllNames e)
-    | .quotRec m? a f eq tr sc =>
-        a :: (v2MotiveAllNames m? ++ v2ExprAllNames f ++ v2ExprAllNames eq ++ v2ExprAllNames tr ++ v2ExprAllNames sc)
-    | .pushoutRec m? a fl b fr c _ fg sc =>
-        a :: b :: c :: (v2MotiveAllNames m? ++ v2ExprAllNames fl ++ v2ExprAllNames fr ++ v2ExprAllNames fg ++ v2ExprAllNames sc)
-    | .letIn x ty? e body => x :: (v2OptAllNames ty? ++ v2ExprAllNames e ++ v2ExprAllNames body)
-    | .matchExpr sc m? brs => v2ExprAllNames sc ++ v2MotiveAllNames m? ++ v2BranchesAllNames brs
-
-  def v2OptAllNames : Option V2Expr → List Name
-    | none => []
-    | some e => v2ExprAllNames e
-
-  def v2MotiveAllNames : Option (Name × V2Expr) → List Name
-    | none => []
-    | some (x, C) => x :: v2ExprAllNames C
-
-  def v2BranchesAllNames : List (V2Pat × V2Expr) → List Name
-    | [] => []
-    | (p, b) :: rest => v2PatNames p ++ v2ExprAllNames b ++ v2BranchesAllNames rest
-end
+/-- Collect every term identifier occurring (free or bound) in a `V2Expr` in linear time (#148). -/
+def v2ExprAllNames (e : V2Expr) : List Name :=
+  V2Expr.foldAcc (fun _ x _ acc => x :: acc) (· :: ·) e []
 
 private def dropName (x : Name) (env : List (Name × V2Expr)) : List (Name × V2Expr) :=
   if nameEq x wildcardName then env
@@ -369,123 +304,33 @@ private def lookupSubst (x : Name) : List (Name × V2Expr) → Option V2Expr
   | [] => none
   | (k, v) :: rest => if nameEq x k then some v else lookupSubst x rest
 
-mutual
-  /-- Capture-free substitution of earlier structure field names by `fst`/`snd` projections on a
-      fresh `self` variable (stopping under any binder that shadows a field name). -/
-  def v2SubstFields (env : List (Name × V2Expr)) : V2Expr → V2Expr
-    | .var x none =>
-        match lookupSubst x env with
-        | some rep => rep
-        | none => .var x none
-    | .var x (some ls) => .var x (some ls)
-    | .leaf l => .leaf l
-    | .qvar (hd :: rest) last none =>
-        match lookupSubst hd env with
-        | some rep => (rest ++ [last]).foldl .proj rep
-        | none => .qvar (hd :: rest) last none
-    | .qvar m x ls => .qvar m x ls
-    | .noImpVar x ls => .noImpVar x ls
-    | .noImpQVar m x ls => .noImpQVar m x ls
-    | .hole h => .hole h
-    | .byTactics ts => .byTactics ts
-    | .unOp op a => .unOp op (v2SubstFields env a)
-    | .binOp op a b => .binOp op (v2SubstFields env a) (v2SubstFields env b)
-    | .proj a f => .proj (v2SubstFields env a) f
-    | .plam i b => .plam i (v2SubstFields env b)
-    | .arrow a b => .arrow (v2SubstFields env a) (v2SubstFields env b)
-    | .prod a b => .prod (v2SubstFields env a) (v2SubstFields env b)
-    | .app a b => .app (v2SubstFields env a) (v2SubstFields env b)
-    | .eqPath a b => .eqPath (v2SubstFields env a) (v2SubstFields env b)
-    | .pi m x a b => .pi m x (v2SubstFields env a) (v2SubstFields (dropName x env) b)
-    | .sigma x a b => .sigma x (v2SubstFields env a) (v2SubstFields (dropName x env) b)
-    | .cPi x a b => .cPi x (v2SubstFields env a) (v2SubstFields (dropName x env) b)
-    | .cSigma x a b => .cSigma x (v2SubstFields env a) (v2SubstFields (dropName x env) b)
-    | .quot a x y r => .quot (v2SubstFields env a) x y (v2SubstFields (dropName y (dropName x env)) r)
-    | .cQuot a x y r => .cQuot (v2SubstFields env a) x y (v2SubstFields (dropName y (dropName x env)) r)
-    | .lam x a? b => .lam x (v2OptSubstFields env a?) (v2SubstFields (dropName x env) b)
-    | .pathP i a b c => .pathP i (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .cPathP i a b c => .cPathP i (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .id a b c => .id (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .cId a b c => .cId (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .path a b c => .path (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .quotEq a b c r => .quotEq (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c) r
-    | .quotTrunc a b c d r s =>
-        .quotTrunc (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c) (v2SubstFields env d) r s
-    | .pushout a b c f g =>
-        .pushout (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-          (v2SubstFields env f) (v2SubstFields env g)
-    | .cPushout a b c f g =>
-        .cPushout (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-          (v2SubstFields env f) (v2SubstFields env g)
-    | .glueP f? g? c r =>
-        .glueP (v2OptSubstFields env f?) (v2OptSubstFields env g?) (v2SubstFields env c) r
-    | .split φ a ψ b => .split φ (v2SubstFields env a) ψ (v2SubstFields env b)
-    | .glue φ a b c => .glue φ (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .cGlue φ a b c => .cGlue φ (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .glueTm φ a b c d e =>
-        .glueTm φ (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-          (v2SubstFields env d) (v2SubstFields env e)
-    | .unglue φ a b c => .unglue φ (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c)
-    | .coe i a r r' b => .coe i (v2SubstFields env a) r r' (v2SubstFields env b)
-    | .coeSusp i a r r' b => .coeSusp i (v2SubstFields env a) r r' (v2SubstFields env b)
-    | .coeTrunc i a r r' b => .coeTrunc i (v2SubstFields env a) r r' (v2SubstFields env b)
-    | .coeId i a b c r r' d =>
-        .coeId i (v2SubstFields env a) (v2SubstFields env b) (v2SubstFields env c) r r' (v2SubstFields env d)
-    | .coeQuot i A x y R r r' b =>
-        .coeQuot i (v2SubstFields env A) x y (v2SubstFields (dropName y (dropName x env)) R) r r' (v2SubstFields env b)
-    | .coePushout i A B C f g r r' b =>
-        .coePushout i (v2SubstFields env A) (v2SubstFields env B) (v2SubstFields env C)
-          (v2SubstFields env f) (v2SubstFields env g) r r' (v2SubstFields env b)
-    | .com i a r r' φ j t b => .com i (v2SubstFields env a) r r' φ j (v2SubstFields env t) (v2SubstFields env b)
-    | .fhcom a r r' φ j t b => .fhcom (v2SubstFields env a) r r' φ j (v2SubstFields env t) (v2SubstFields env b)
-    | .hcom a r r' φ j t b => .hcom (v2SubstFields env a) r r' φ j (v2SubstFields env t) (v2SubstFields env b)
-    | .emptyRec m? t => .emptyRec (v2MotiveSubstFields env m?) (v2SubstFields env t)
-    | .boolRec m? t u0 u1 =>
-        .boolRec (v2MotiveSubstFields env m?) (v2SubstFields env t) (v2SubstFields env u0) (v2SubstFields env u1)
-    | .natRec m? z k r s t =>
-        .natRec (v2MotiveSubstFields env m?) (v2SubstFields env z) k r
-          (v2SubstFields (dropName r (dropName k env)) s) (v2SubstFields env t)
-    | .sumRec m? a u b w t =>
-        .sumRec (v2MotiveSubstFields env m?) a (v2SubstFields (dropName a env) u)
-          b (v2SubstFields (dropName b env) w) (v2SubstFields env t)
-    | .listRec m? z h t r c xs =>
-        .listRec (v2MotiveSubstFields env m?) (v2SubstFields env z) h t r
-          (v2SubstFields (dropName r (dropName t (dropName h env))) c) (v2SubstFields env xs)
-    | .s1Rec m? b i l sc =>
-        .s1Rec (v2MotiveSubstFields env m?) (v2SubstFields env b) i (v2SubstFields env l) (v2SubstFields env sc)
-    | .suspRec m? nT sT a i m sc =>
-        .suspRec (v2MotiveSubstFields env m?) (v2SubstFields env nT) (v2SubstFields env sT)
-          a i (v2SubstFields (dropName a env) m) (v2SubstFields env sc)
-    | .truncRec m? a f sq sc =>
-        .truncRec (v2MotiveSubstFields env m?) a (v2SubstFields (dropName a env) f)
-          (v2SubstFields env sq) (v2SubstFields env sc)
-    | .idRec y p C A a0 dT e =>
-        .idRec y p (v2SubstFields (dropName p (dropName y env)) C)
-          (v2SubstFields env A) (v2SubstFields env a0) (v2SubstFields env dT) (v2SubstFields env e)
-    | .quotRec m? a f eq tr sc =>
-        .quotRec (v2MotiveSubstFields env m?) a (v2SubstFields (dropName a env) f)
-          (v2SubstFields env eq) (v2SubstFields env tr) (v2SubstFields env sc)
-    | .pushoutRec m? a fl b fr c i fg sc =>
-        .pushoutRec (v2MotiveSubstFields env m?) a (v2SubstFields (dropName a env) fl)
-          b (v2SubstFields (dropName b env) fr) c i (v2SubstFields (dropName c env) fg)
-          (v2SubstFields env sc)
-    | .letIn x ty? e body =>
-        .letIn x (v2OptSubstFields env ty?) (v2SubstFields env e) (v2SubstFields (dropName x env) body)
-    | .matchExpr sc m? brs =>
-        .matchExpr (v2SubstFields env sc) (v2MotiveSubstFields env m?) (v2BranchesSubstFields env brs)
+private def v2SubstFieldsSpec : V2MapSpec (List (Name × V2Expr)) :=
+  { onVar := fun env noImp x ls? =>
+      if noImp then .noImpVar x ls?
+      else
+        match ls? with
+        | none =>
+            match lookupSubst x env with
+            | some rep => rep
+            | none => .var x none
+        | some ls => .var x (some ls)
+    onQVar := fun env noImp m last ls? =>
+      if noImp then .noImpQVar m last ls?
+      else
+        match m, ls? with
+        | hd :: rest, none =>
+            match lookupSubst hd env with
+            | some rep => (rest ++ [last]).foldl .proj rep
+            | none => .qvar (hd :: rest) last none
+        | _, _ => .qvar m last ls?
+    enterTerm := dropName
+    enterPat := fun p env => dropNames (v2PatNames p) env
+    mapTactics := false }
 
-  def v2OptSubstFields (env : List (Name × V2Expr)) : Option V2Expr → Option V2Expr
-    | none => none
-    | some e => some (v2SubstFields env e)
-
-  def v2MotiveSubstFields (env : List (Name × V2Expr)) : Option (Name × V2Expr) → Option (Name × V2Expr)
-    | none => none
-    | some (x, C) => some (x, v2SubstFields (dropName x env) C)
-
-  def v2BranchesSubstFields (env : List (Name × V2Expr)) : List (V2Pat × V2Expr) → List (V2Pat × V2Expr)
-    | [] => []
-    | (p, b) :: rest => (p, v2SubstFields (dropNames (v2PatNames p) env) b) :: v2BranchesSubstFields env rest
-end
+/-- Capture-free substitution of earlier structure field names by `fst`/`snd` projections on a
+    fresh `self` variable (stopping under any binder that shadows a field name, `#148`). -/
+def v2SubstFields (env : List (Name × V2Expr)) (e : V2Expr) : V2Expr :=
+  V2Expr.mapScoped v2SubstFieldsSpec e env
 
 /-! ## 3. Deterministic `structure` Expansion into `V2Decl`s -/
 
@@ -639,24 +484,6 @@ theorem expandStructDecl_proj_modes (sd : V2StructDecl) :
 
 /-! ## 4. Shared Deterministic Inheritance & `.field` Resolution (`Elab` + `Validate`) -/
 
-/-- Resolve `V2StructParentMeta.parentMod?` against `env` using module visibility `(curMod, impMods)`
-    so downstream modules know the exact defining module of every parent structure. -/
-def resolveStructParentMod (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
-    (p : V2StructParentMeta) : V2StructParentMeta :=
-  match p.parentMod? with
-  | some _ => p
-  | none =>
-      match env.find? (fun e => e.structMeta?.isSome && nameEq e.name p.parentName && modNameEq e.mod curMod) with
-      | some e => { p with parentMod? := some e.mod }
-      | none =>
-          match env.find? (fun e => e.structMeta?.isSome && nameEq e.name p.parentName && memMod e.mod impMods) with
-          | some e => { p with parentMod? := some e.mod }
-          | none => p
-
-def resolveStructMetaParents (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
-    (sm : V2StructMeta) : V2StructMeta :=
-  { sm with parents := sm.parents.map (resolveStructParentMod env curMod impMods) }
-
 /-- Import-spec-aware parent module resolution (`Phase 11.4`): resolves an unqualified parent
     structure name only against `curMod` or uniquely visible imports under `specs`. -/
 def resolveStructParentModSpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
@@ -777,14 +604,13 @@ private def foldProj (base : V2Expr) : List Name → V2Expr
   | [] => base
   | f :: fs => foldProj (.proj base f) fs
 
-mutual
-  /-- Disambiguate dotted identifier chains `.qvar mod last lvls?` and expand import aliases
-      using `modAliases` (`(prefix, canonicalMod)` pairs for the current module, imported modules,
-      and `import ... as Alias` aliases): a chain whose prefix matches `modAliases` becomes
-      `.qvar canonicalMod decl` (with any trailing segments as `.proj`), while a level-free chain
-      with no matching prefix becomes `.proj` on `.var hd none`. Also expands `@Alias.decl`. -/
-  def rewriteKnownModExpr (modAliases : List (ModName × ModName)) : V2Expr → V2Expr
-    | .qvar mod last lvls? =>
+private def rewriteKnownModSpec (modAliases : List (ModName × ModName)) : V2MapSpec Unit :=
+  { onQVar := fun _ noImp mod last lvls? =>
+      if noImp then
+        match lookupModAlias modAliases mod with
+        | some targetMod => .noImpQVar targetMod last lvls?
+        | none => .noImpQVar mod last lvls?
+      else
         let segs := mod ++ [last]
         match findKnownModPrefix modAliases segs with
         | some (targetMod, decl, []) => .qvar targetMod decl lvls?
@@ -796,145 +622,15 @@ mutual
             match lvls?, segs with
             | none, hd :: fs => foldProj (.var hd none) fs
             | _, _ => .qvar mod last lvls?
-    | .leaf l => .leaf l
-    | .var x ls => .var x ls
-    | .noImpVar x ls => .noImpVar x ls
-    | .noImpQVar m x ls =>
-        match lookupModAlias modAliases m with
-        | some targetMod => .noImpQVar targetMod x ls
-        | none => .noImpQVar m x ls
-    | .hole h => .hole h
-    | .unOp op a => .unOp op (rewriteKnownModExpr modAliases a)
-    | .binOp op a b => .binOp op (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .proj a f => .proj (rewriteKnownModExpr modAliases a) f
-    | .plam i b => .plam i (rewriteKnownModExpr modAliases b)
-    | .arrow a b => .arrow (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .prod a b => .prod (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .app a b => .app (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .eqPath a b => .eqPath (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .pi m x a b => .pi m x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .sigma x a b => .sigma x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .cPi x a b => .cPi x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .cSigma x a b => .cSigma x (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-    | .quot a x y r => .quot (rewriteKnownModExpr modAliases a) x y (rewriteKnownModExpr modAliases r)
-    | .cQuot a x y r => .cQuot (rewriteKnownModExpr modAliases a) x y (rewriteKnownModExpr modAliases r)
-    | .lam x a? b => .lam x (rewriteKnownModOpt modAliases a?) (rewriteKnownModExpr modAliases b)
-    | .pathP i a b c =>
-        .pathP i (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .cPathP i a b c =>
-        .cPathP i (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .id a b c =>
-        .id (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .cId a b c =>
-        .cId (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .path a b c =>
-        .path (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .quotEq a b c r =>
-        .quotEq (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c) r
-    | .quotTrunc a b c d r s =>
-        .quotTrunc (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases d) r s
-    | .pushout a b c f g =>
-        .pushout (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases f) (rewriteKnownModExpr modAliases g)
-    | .cPushout a b c f g =>
-        .cPushout (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases f) (rewriteKnownModExpr modAliases g)
-    | .glueP f? g? c r =>
-        .glueP (rewriteKnownModOpt modAliases f?) (rewriteKnownModOpt modAliases g?)
-          (rewriteKnownModExpr modAliases c) r
-    | .split φ a ψ b => .split φ (rewriteKnownModExpr modAliases a) ψ (rewriteKnownModExpr modAliases b)
-    | .glue φ a b c =>
-        .glue φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .cGlue φ a b c =>
-        .cGlue φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .glueTm φ a b c d e =>
-        .glueTm φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases d) (rewriteKnownModExpr modAliases e)
-    | .unglue φ a b c =>
-        .unglue φ (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b) (rewriteKnownModExpr modAliases c)
-    | .coe i a r r' b => .coe i (rewriteKnownModExpr modAliases a) r r' (rewriteKnownModExpr modAliases b)
-    | .coeSusp i a r r' b => .coeSusp i (rewriteKnownModExpr modAliases a) r r' (rewriteKnownModExpr modAliases b)
-    | .coeTrunc i a r r' b => .coeTrunc i (rewriteKnownModExpr modAliases a) r r' (rewriteKnownModExpr modAliases b)
-    | .coeId i a b c r r' d =>
-        .coeId i (rewriteKnownModExpr modAliases a) (rewriteKnownModExpr modAliases b)
-          (rewriteKnownModExpr modAliases c) r r' (rewriteKnownModExpr modAliases d)
-    | .coeQuot i A x y R r r' b =>
-        .coeQuot i (rewriteKnownModExpr modAliases A) x y (rewriteKnownModExpr modAliases R) r r' (rewriteKnownModExpr modAliases b)
-    | .coePushout i A B C f g r r' b =>
-        .coePushout i (rewriteKnownModExpr modAliases A) (rewriteKnownModExpr modAliases B)
-          (rewriteKnownModExpr modAliases C) (rewriteKnownModExpr modAliases f)
-          (rewriteKnownModExpr modAliases g) r r' (rewriteKnownModExpr modAliases b)
-    | .com i a r r' φ j t b =>
-        .com i (rewriteKnownModExpr modAliases a) r r' φ j (rewriteKnownModExpr modAliases t) (rewriteKnownModExpr modAliases b)
-    | .fhcom a r r' φ j t b =>
-        .fhcom (rewriteKnownModExpr modAliases a) r r' φ j (rewriteKnownModExpr modAliases t) (rewriteKnownModExpr modAliases b)
-    | .hcom a r r' φ j t b =>
-        .hcom (rewriteKnownModExpr modAliases a) r r' φ j (rewriteKnownModExpr modAliases t) (rewriteKnownModExpr modAliases b)
-    | .emptyRec m? t => .emptyRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases t)
-    | .boolRec m? t u0 u1 =>
-        .boolRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases t)
-          (rewriteKnownModExpr modAliases u0) (rewriteKnownModExpr modAliases u1)
-    | .natRec m? z k r s t =>
-        .natRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases z) k r
-          (rewriteKnownModExpr modAliases s) (rewriteKnownModExpr modAliases t)
-    | .sumRec m? a u b w t =>
-        .sumRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases u)
-          b (rewriteKnownModExpr modAliases w) (rewriteKnownModExpr modAliases t)
-    | .listRec m? z h t r c xs =>
-        .listRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases z) h t r
-          (rewriteKnownModExpr modAliases c) (rewriteKnownModExpr modAliases xs)
-    | .s1Rec m? b i l sc =>
-        .s1Rec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases b) i
-          (rewriteKnownModExpr modAliases l) (rewriteKnownModExpr modAliases sc)
-    | .suspRec m? nT sT a i m sc =>
-        .suspRec (rewriteKnownModMotive modAliases m?) (rewriteKnownModExpr modAliases nT)
-          (rewriteKnownModExpr modAliases sT) a i (rewriteKnownModExpr modAliases m) (rewriteKnownModExpr modAliases sc)
-    | .truncRec m? a f sq sc =>
-        .truncRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases f)
-          (rewriteKnownModExpr modAliases sq) (rewriteKnownModExpr modAliases sc)
-    | .idRec y p C A a0 dT e =>
-        .idRec y p (rewriteKnownModExpr modAliases C) (rewriteKnownModExpr modAliases A)
-          (rewriteKnownModExpr modAliases a0) (rewriteKnownModExpr modAliases dT) (rewriteKnownModExpr modAliases e)
-    | .quotRec m? a f eq tr sc =>
-        .quotRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases f)
-          (rewriteKnownModExpr modAliases eq) (rewriteKnownModExpr modAliases tr) (rewriteKnownModExpr modAliases sc)
-    | .pushoutRec m? a fl b fr c i fg sc =>
-        .pushoutRec (rewriteKnownModMotive modAliases m?) a (rewriteKnownModExpr modAliases fl)
-          b (rewriteKnownModExpr modAliases fr) c i (rewriteKnownModExpr modAliases fg)
-          (rewriteKnownModExpr modAliases sc)
-    | .letIn x ty? e body =>
-        .letIn x (rewriteKnownModOpt modAliases ty?) (rewriteKnownModExpr modAliases e) (rewriteKnownModExpr modAliases body)
-    | .matchExpr sc m? brs =>
-        .matchExpr (rewriteKnownModExpr modAliases sc) (rewriteKnownModMotive modAliases m?)
-          (rewriteKnownModBranches modAliases brs)
-    | .byTactics tacs => .byTactics (rewriteKnownModTactics modAliases tacs)
+    mapTactics := true }
 
-  def rewriteKnownModOpt (modAliases : List (ModName × ModName)) : Option V2Expr → Option V2Expr
-    | none => none
-    | some e => some (rewriteKnownModExpr modAliases e)
-
-  def rewriteKnownModMotive (modAliases : List (ModName × ModName)) : Option (Name × V2Expr) → Option (Name × V2Expr)
-    | none => none
-    | some (x, C) => some (x, rewriteKnownModExpr modAliases C)
-
-  def rewriteKnownModBranches (modAliases : List (ModName × ModName)) : List (V2Pat × V2Expr) → List (V2Pat × V2Expr)
-    | [] => []
-    | (p, b) :: rest => (p, rewriteKnownModExpr modAliases b) :: rewriteKnownModBranches modAliases rest
-
-  def rewriteKnownModTactic (modAliases : List (ModName × ModName)) : V2Tactic → V2Tactic
-    | .exact e => .exact (rewriteKnownModExpr modAliases e)
-    | .refine e => .refine (rewriteKnownModExpr modAliases e)
-    | .apply e => .apply (rewriteKnownModExpr modAliases e)
-    | .trans e => .trans (rewriteKnownModExpr modAliases e)
-    | .ap e => .ap (rewriteKnownModExpr modAliases e)
-    | .rewrite rev e => .rewrite rev (rewriteKnownModExpr modAliases e)
-    | t => t
-
-  def rewriteKnownModTactics (modAliases : List (ModName × ModName)) : List V2Tactic → List V2Tactic
-    | [] => []
-    | t :: ts => rewriteKnownModTactic modAliases t :: rewriteKnownModTactics modAliases ts
-end
+/-- Disambiguate dotted identifier chains `.qvar mod last lvls?` and expand import aliases
+    using `modAliases` (`(prefix, canonicalMod)` pairs for the current module, imported modules,
+    and `import ... as Alias` aliases): a chain whose prefix matches `modAliases` becomes
+    `.qvar canonicalMod decl` (with any trailing segments as `.proj`), while a level-free chain
+    with no matching prefix becomes `.proj` on `.var hd none`. Also expands `@Alias.decl` (#148). -/
+def rewriteKnownModExpr (modAliases : List (ModName × ModName)) (e : V2Expr) : V2Expr :=
+  V2Expr.mapScoped (rewriteKnownModSpec modAliases) e ()
 
 def rewriteKnownModDecl (modAliases : List (ModName × ModName)) (d : V2Decl) : V2Decl :=
   { d with

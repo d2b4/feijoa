@@ -30,6 +30,15 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-06 — Parametric `LookupOutcome` Visibility, Total `V2Expr` Combinators & `Validate/{Defs,Sound}` Split (Issue #148)
+
+- **Finding:** Eight separate 50-arm `V2Expr` traversals (`hasNamedHole`, `v2VarFree`, `v2ExprMentionsLvl`, `v2DimOccurs`, `hasVaryingSelfCall`, `v2ExprAllNames`, `v2SubstFields`, `rewriteKnownModExpr` — `>720` LOC), duplicate spine/structural-recursion helpers between `Validate` and `Elab`, three duplicated body-bearing arms in `parseV2Item`, and four separate global visibility resolvers (`AST`, `Validate`, `Unify`, `LSP/Index`) caused code bloat and subtle divergence (e.g., `lookupGlobalUnqual`'s `List.filter` did not deduplicate multiple entries from the same imported module). In addition, monolithic `Validate.lean` (`2,665` LOC) still pulled `~1,500` LOC of `Prop` proofs into `feijoa:exe`.
+- **Fix:**
+  - Factored parametric `LookupOutcome α` (`.localHit | .importedHit | .ambiguous | .notFound`) and `resolveUnqualBy` / `resolveVisibleUnqual` / `resolveImportedUnqual` / `resolveVisibleQual` in `V2/AST.lean`, proved `resolveVisibleUnqual_{curMod_wins,importedHit_sound,blocked_never_importedHit}` (`[propext]`, pinned in `Feijoa/Audit.lean`), and instantiated them across `AST`, `Validate/Defs`, `Unify`, and `LSP/Index/Defs` (deleting 4 dead pre-Phase-11.4 helpers).
+  - Shared `collectV2App`, `matchRecArgs`, `recLvlsMatch`, `distinctNames`, and `scrutBindersOk` in `V2/AST.lean`, and factored `parseV2BodyDecl` in `V2/Parser.lean`.
+  - Added three pure `brecOn` combinators in `V2/AST.lean` (`V2Expr.anyScoped`, linear-time `V2Expr.foldAcc`, and `V2Expr.mapScoped`), replacing all 8 manual `V2Expr` mutual blocks (and making `hasVaryingSelfCall` exact and fuel-free). Avoiding `@[simp]` on `anyScoped` inside `AST.lean` (keeping `attribute [local simp]` strictly inside `Binding.lean`) avoided `26 s` of `mkEqns` generation on executable builds (`AST.lean` builds in `11 s`, `Section.lean` in `2.1 s`, `Struct.lean` in `6.9 s`).
+  - Split `Validate.lean` (`2,665` LOC) into `Validate/Defs.lean` (`1,141` LOC, `10 s` build) and `Validate/Sound.lean` (`1,496` LOC), dropping `Validate/Sound.lean` from `feijoa:exe` (`197` jobs total).
+
 ### 2026-12-06 — Intrinsically Scoped `EnvNames Γ` & Linear Difference-List `EmitLean` (Issue #151)
 
 - **Finding:** `Feijoa/Extract/EmitLean.lean` (`283` LOC, `0` theorems) passed an untyped `names : List String` with a silent `[] => "_unbound"` fallback despite `IRExpr Γ A` and `IRMem Γ A` already being indexed by `Γ : List IRTy`, and built nested `s!"..."` strings at every recursive call (`Θ(D^2)` tail-string copies on deep `letIn`/`cons` chains).
