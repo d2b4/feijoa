@@ -1,5 +1,4 @@
 import Feijoa.Kernel
-import Feijoa.Extract
 
 namespace Feijoa.Cof.Tests
 
