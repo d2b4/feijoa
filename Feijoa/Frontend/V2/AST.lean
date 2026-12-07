@@ -255,6 +255,110 @@ def extractRetModes : V2Expr → List BinderMode
 def declModes (d : V2Decl) : List BinderMode :=
   d.params.map (·.mode) ++ extractRetModes d.retTy
 
+/-! ### Shared Name, Spine & Structural-Recursion Helpers (`#148`) -/
+
+def memName (x : Name) : List Name → Bool
+  | [] => false
+  | y :: ys => if nameEq x y then true else memName x ys
+
+def distinctNames : List Name → Bool
+  | [] => true
+  | x :: xs => !memName x xs && distinctNames xs
+
+def collectV2AppAux : V2Expr → List V2Expr → V2Expr × List V2Expr
+  | .app f u, acc => collectV2AppAux f (u :: acc)
+  | e, acc => (e, acc)
+
+def collectV2App (e : V2Expr) : V2Expr × List V2Expr := collectV2AppAux e []
+
+/-- Structural self-call level-instantiation check: either omitted (`none`) or
+    passing the enclosing declaration's own level parameters unchanged in exact order
+    (shared by `Validate` and `Elab`, `#148`). -/
+def recLvlsMatch (selfLvlParams : List Name) (v2Lvls? : Option (List SLvl)) : Bool :=
+  match v2Lvls? with
+  | none => true
+  | some ls => decide (ls = selfLvlParams.map SLvl.var)
+
+/-- Exact 1-to-1 structural self-call argument check: `v2Args` must match `params` in length,
+    passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other
+    parameter slot (shared by `Validate` and `Elab`, `#148`). -/
+def matchRecArgs (scrutName recVar : Name) : List Name → List V2Expr → Bool
+  | [], [] => true
+  | p :: ps, .var a none :: as =>
+      !nameEq a wildcardName &&
+      (if nameEq p scrutName then nameEq a recVar else nameEq a p) &&
+      matchRecArgs scrutName recVar ps as
+  | _, _ => false
+
+/-! ### Parametric Global Module/Import Visibility Resolver (`Phase 11.4` & `#148`) -/
+
+/-- Outcome of resolving an unqualified global name against entries of type `α` (#148). -/
+inductive LookupOutcome (α : Type) where
+  | localHit (entry : α)
+  | importedHit (entry : α)
+  | ambiguous
+  | notFound
+  deriving DecidableEq, Repr
+
+/-- Extract the resolved entry when unambiguous (`.localHit` or `.importedHit`). -/
+def LookupOutcome.hit? {α : Type} : LookupOutcome α → Option α
+  | .localHit e | .importedHit e => some e
+  | .ambiguous | .notFound => none
+
+/-- Whether at least one visible declaration (unique or ambiguous) matched. -/
+def LookupOutcome.isPresent {α : Type} : LookupOutcome α → Bool
+  | .notFound => false
+  | _ => true
+
+private def findUniqueImportBy {α : Type} (entryMod : α → ModName) (entryName : α → Name)
+    (allowImport : ModName → Name → Bool) (x : Name) :
+    Option α → List α → LookupOutcome α
+  | found?, [] =>
+      match found? with
+      | some e => .importedHit e
+      | none => .notFound
+  | found?, e :: rest =>
+      if nameEq (entryName e) x && allowImport (entryMod e) x then
+        match found? with
+        | none => findUniqueImportBy entryMod entryName allowImport x (some e) rest
+        | some e0 =>
+            if modNameEq (entryMod e) (entryMod e0) then
+              findUniqueImportBy entryMod entryName allowImport x (some e0) rest
+            else .ambiguous
+      else
+        findUniqueImportBy entryMod entryName allowImport x found? rest
+
+/-- Resolve an unqualified global name `x` against `entries` under `(curMod, allowImport)`:
+    current-module declarations shadow imports; otherwise an imported declaration is visible
+    iff `allowImport (entryMod e) x = true` from a unique defining module (#148). -/
+def resolveUnqualBy {α : Type} (entryMod : α → ModName) (entryName : α → Name)
+    (allowImport : ModName → Name → Bool) (entries : List α) (curMod : ModName)
+    (x : Name) : LookupOutcome α :=
+  match entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) curMod) with
+  | some e => .localHit e
+  | none => findUniqueImportBy entryMod entryName allowImport x none entries
+
+/-- Resolve an unqualified global name `x` under `V2` import controls `specs`
+    (shared across `Validate`, `Struct`, and `Unify`/`Elab`, `#148`). -/
+def resolveVisibleUnqual {α : Type} (entryMod : α → ModName) (entryName : α → Name)
+    (entries : List α) (curMod : ModName) (specs : List V2ImportSpec)
+    (x : Name) : LookupOutcome α :=
+  resolveUnqualBy entryMod entryName (allowsImportName specs) entries curMod x
+
+/-- Resolve an unqualified global name `x` under plain `V1` module-import list `impMods` (#148). -/
+def resolveImportedUnqual {α : Type} (entryMod : α → ModName) (entryName : α → Name)
+    (entries : List α) (curMod : ModName) (impMods : List ModName)
+    (x : Name) : LookupOutcome α :=
+  resolveUnqualBy entryMod entryName (fun m _ => memMod m impMods) entries curMod x
+
+/-- Resolve a qualified global `m.x` visible from `(curMod, impMods)` (#148). -/
+def resolveVisibleQual {α : Type} (entryMod : α → ModName) (entryName : α → Name)
+    (entries : List α) (curMod : ModName) (impMods : List ModName)
+    (m : ModName) (x : Name) : Option α :=
+  if modNameEq m curMod || memMod m impMods then
+    entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) m)
+  else none
+
 /-- Outcome of resolving an unqualified global name `x` in `V2MetaEnv` under `(curMod, specs)`. -/
 inductive MetaUnqualRes where
   | inCurMod (entry : V2MetaEntry)
@@ -263,72 +367,43 @@ inductive MetaUnqualRes where
   | none
   deriving DecidableEq, Repr
 
-private def findVisibleImportAux (specs : List V2ImportSpec) (x : Name) :
-    Option V2MetaEntry → List V2MetaEntry → MetaUnqualRes
-  | found?, [] =>
-      match found? with
-      | some e => .uniqueImport e
-      | none => .none
-  | found?, e :: rest =>
-      if nameEq e.name x && allowsImportName specs e.mod x then
-        match found? with
-        | none => findVisibleImportAux specs x (some e) rest
-        | some e0 =>
-            if modNameEq e.mod e0.mod then findVisibleImportAux specs x (some e0) rest
-            else .ambiguous
-      else
-        findVisibleImportAux specs x found? rest
+/-- Convert parametric `LookupOutcome V2MetaEntry` into `MetaUnqualRes`. -/
+def LookupOutcome.toMetaUnqualRes : LookupOutcome V2MetaEntry → MetaUnqualRes
+  | .localHit e => .inCurMod e
+  | .importedHit e => .uniqueImport e
+  | .ambiguous => .ambiguous
+  | .notFound => .none
 
 /-- Resolve an unqualified global name `x` against `env` under `(curMod, specs)`:
     current-module declarations shadow imports; otherwise an imported declaration is visible
     iff exposed by `specs` from a unique imported module. -/
 def resolveMetaUnqual (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
     (x : Name) : MetaUnqualRes :=
-  match env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
-  | some e => .inCurMod e
-  | none => findVisibleImportAux specs x none env
-
-def lookupMetaModes (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
-    (x : Name) : List BinderMode :=
-  match env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
-  | some e => e.modes
-  | none =>
-      match env.find? (fun e => nameEq e.name x && memMod e.mod impMods) with
-      | some e => e.modes
-      | none => []
+  (resolveVisibleUnqual (·.mod) (·.name) env curMod specs x).toMetaUnqualRes
 
 def lookupMetaModesSpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
     (x : Name) : List BinderMode :=
-  match resolveMetaUnqual env curMod specs x with
-  | .inCurMod e | .uniqueImport e => e.modes
-  | .ambiguous | .none => []
+  match (resolveVisibleUnqual (·.mod) (·.name) env curMod specs x).hit? with
+  | some e => e.modes
+  | none => []
 
 def lookupQualMetaModes (env : V2MetaEnv) (mod : ModName) (x : Name) : List BinderMode :=
   match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
   | some e => e.modes
   | none => []
 
-def lookupMetaLvlArity (env : V2MetaEnv) (curMod : ModName) (impMods : List ModName)
-    (x : Name) : Nat :=
-  match env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
-  | some e => e.levelArity
-  | none =>
-      match env.find? (fun e => nameEq e.name x && memMod e.mod impMods) with
-      | some e => e.levelArity
-      | none => 0
-
 def lookupMetaLvlAritySpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2ImportSpec)
     (x : Name) : Nat :=
-  match resolveMetaUnqual env curMod specs x with
-  | .inCurMod e | .uniqueImport e => e.levelArity
-  | .ambiguous | .none => 0
+  match (resolveVisibleUnqual (·.mod) (·.name) env curMod specs x).hit? with
+  | some e => e.levelArity
+  | none => 0
 
 def lookupQualMetaLvlArity (env : V2MetaEnv) (mod : ModName) (x : Name) : Nat :=
   match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
   | some e => e.levelArity
   | none => 0
 
-/-! ### Import-Control Specification Theorems (`Phase 11.4`, `[propext]`) -/
+/-! ### Import-Control Specification Theorems (`Phase 11.4` & `#148`, `[propext]`) -/
 
 private theorem find?_some_of_mem {α : Type} {p : α → Bool} {l : List α} {a : α}
     (hMem : a ∈ l) (hp : p a = true) : ∃ b, l.find? p = some b := by
@@ -357,24 +432,26 @@ private theorem find?_none_of_mem {α : Type} {p : α → Bool} {l : List α}
           | head => exact hhd
           | tail _ htl => exact ih h htl
 
-private theorem findVisibleImportAux_unique {specs : List V2ImportSpec} {x : Name}
-    {found? : Option V2MetaEntry} {rest : List V2MetaEntry} {res : V2MetaEntry}
-    (hInv : ∀ e0, found? = some e0 → e0.name = x ∧ allowsImportName specs e0.mod x = true)
-    (h : findVisibleImportAux specs x found? rest = .uniqueImport res) :
-    (res.name = x ∧ allowsImportName specs res.mod x = true) ∧
+private theorem findUniqueImportBy_unique {α : Type} {entryMod : α → ModName}
+    {entryName : α → Name} {allowImport : ModName → Name → Bool} {x : Name}
+    {found? : Option α} {rest : List α} {res : α}
+    (hInv : ∀ e0, found? = some e0 → entryName e0 = x ∧ allowImport (entryMod e0) x = true)
+    (h : findUniqueImportBy entryMod entryName allowImport x found? rest = .importedHit res) :
+    (entryName res = x ∧ allowImport (entryMod res) x = true) ∧
     (∀ e0, found? = some e0 → res = e0) ∧
-    (∀ e ∈ rest, e.name = x → allowsImportName specs e.mod x = true → e.mod = res.mod) := by
+    (∀ e ∈ rest, entryName e = x → allowImport (entryMod e) x = true →
+      entryMod e = entryMod res) := by
   induction rest generalizing found? with
   | nil =>
       cases found? with
-      | none => simp [findVisibleImportAux] at h
+      | none => simp [findUniqueImportBy] at h
       | some e0 =>
-          simp only [findVisibleImportAux, MetaUnqualRes.uniqueImport.injEq] at h
+          simp only [findUniqueImportBy, LookupOutcome.importedHit.injEq] at h
           rcases h with rfl
           exact ⟨hInv e0 rfl, (fun _ hEq => by cases hEq; rfl), (fun _ hm => nomatch hm)⟩
   | cons hd tl ih =>
-      simp only [findVisibleImportAux] at h
-      cases hMatch : (nameEq hd.name x && allowsImportName specs hd.mod x) with
+      simp only [findUniqueImportBy] at h
+      cases hMatch : (nameEq (entryName hd) x && allowImport (entryMod hd) x) with
       | false =>
           rw [hMatch] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
           obtain ⟨hRes, hF, hTl⟩ := ih hInv h
@@ -391,7 +468,8 @@ private theorem findVisibleImportAux_unique {specs : List V2ImportSpec} {x : Nam
           have hHdAl := hMatch.2
           cases found? with
           | none =>
-              have hInv' : ∀ e0, some hd = some e0 → e0.name = x ∧ allowsImportName specs e0.mod x = true := by
+              have hInv' : ∀ e0, some hd = some e0 →
+                  entryName e0 = x ∧ allowImport (entryMod e0) x = true := by
                 intro e0 hEq; injection hEq with hEq; subst hEq; exact ⟨hHdNm, hHdAl⟩
               obtain ⟨hRes, hF, hTl⟩ := ih hInv' h
               have hResEq : res = hd := hF hd rfl
@@ -401,7 +479,7 @@ private theorem findVisibleImportAux_unique {specs : List V2ImportSpec} {x : Nam
               | tail _ htl => exact hTl e htl hnm hAl
           | some e0 =>
               dsimp only at h
-              cases hMod : modNameEq hd.mod e0.mod with
+              cases hMod : modNameEq (entryMod hd) (entryMod e0) with
               | false => rw [hMod] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h; cases h
               | true =>
                   rw [hMod] at h; simp only [↓reduceIte] at h
@@ -412,18 +490,89 @@ private theorem findVisibleImportAux_unique {specs : List V2ImportSpec} {x : Nam
                   | head => rw [hResEq]; exact modNameEq_true_iff.mp hMod
                   | tail _ htl => exact hTl e htl hnm hAl
 
+/-- Current-module declarations always shadow imports under parametric `resolveUnqualBy` (#148). -/
+theorem resolveUnqualBy_curMod_wins {α : Type} {entryMod : α → ModName}
+    {entryName : α → Name} {allowImport : ModName → Name → Bool}
+    {entries : List α} {curMod : ModName} {x : Name} {e : α}
+    (hMem : e ∈ entries) (hMod : entryMod e = curMod) (hNm : entryName e = x) :
+    ∃ e', resolveUnqualBy entryMod entryName allowImport entries curMod x = .localHit e' := by
+  unfold resolveUnqualBy
+  have hp : (fun e : α => nameEq (entryName e) x && modNameEq (entryMod e) curMod) e = true := by
+    simp only [Bool.and_eq_true, nameEq_true_iff, modNameEq_true_iff]
+    exact ⟨hNm, hMod⟩
+  obtain ⟨b, hb⟩ :=
+    find?_some_of_mem (p := fun e : α => nameEq (entryName e) x && modNameEq (entryMod e) curMod) hMem hp
+  exact ⟨b, by rw [hb]⟩
+
+/-- Every `.importedHit e` result from parametric `resolveUnqualBy` is guaranteed to:
+    (1) not be shadowed by any `curMod` entry,
+    (2) satisfy `allowImport (entryMod e) x = true`, and
+    (3) be unique across all modules exposing `x` under `allowImport` (#148). -/
+theorem resolveUnqualBy_importedHit_sound {α : Type} {entryMod : α → ModName}
+    {entryName : α → Name} {allowImport : ModName → Name → Bool}
+    {entries : List α} {curMod : ModName} {x : Name} {e : α}
+    (h : resolveUnqualBy entryMod entryName allowImport entries curMod x = .importedHit e) :
+    entryName e = x ∧
+    allowImport (entryMod e) x = true ∧
+    (∀ e' ∈ entries, entryName e' = x → entryMod e' ≠ curMod) ∧
+    (∀ e' ∈ entries, entryName e' = x → allowImport (entryMod e') x = true →
+      entryMod e' = entryMod e) := by
+  unfold resolveUnqualBy at h
+  cases hFind : entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) curMod) with
+  | some _ => rw [hFind] at h; cases h
+  | none =>
+      rw [hFind] at h
+      obtain ⟨⟨hNm, hAl⟩, _, hUniq⟩ := findUniqueImportBy_unique (fun _ hEq => by cases hEq) h
+      refine ⟨hNm, hAl, ?_, hUniq⟩
+      intro e' hMem hNm' hModEq
+      have hF := find?_none_of_mem hFind hMem
+      simp only [Bool.and_eq_false_iff] at hF
+      rcases hF with h1 | h2
+      · rw [nameEq_true_iff.mpr hNm'] at h1; cases h1
+      · rw [modNameEq_true_iff.mpr hModEq] at h2; cases h2
+
+/-- Current-module declarations always shadow imports under `resolveVisibleUnqual` (#148). -/
+theorem resolveVisibleUnqual_curMod_wins {α : Type} {entryMod : α → ModName}
+    {entryName : α → Name} {entries : List α} {curMod : ModName}
+    {specs : List V2ImportSpec} {x : Name} {e : α}
+    (hMem : e ∈ entries) (hMod : entryMod e = curMod) (hNm : entryName e = x) :
+    ∃ e', resolveVisibleUnqual entryMod entryName entries curMod specs x = .localHit e' :=
+  resolveUnqualBy_curMod_wins hMem hMod hNm
+
+/-- Soundness & unambiguity of `.importedHit` for parametric `resolveVisibleUnqual` (#148). -/
+theorem resolveVisibleUnqual_importedHit_sound {α : Type} {entryMod : α → ModName}
+    {entryName : α → Name} {entries : List α} {curMod : ModName}
+    {specs : List V2ImportSpec} {x : Name} {e : α}
+    (h : resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e) :
+    entryName e = x ∧
+    allowsImportName specs (entryMod e) x = true ∧
+    (∀ e' ∈ entries, entryName e' = x → entryMod e' ≠ curMod) ∧
+    (∀ e' ∈ entries, entryName e' = x → allowsImportName specs (entryMod e') x = true →
+      entryMod e' = entryMod e) :=
+  resolveUnqualBy_importedHit_sound h
+
+/-- Any module blocked by `allowsImportName specs m x = false` can never produce `.importedHit`
+    under `resolveVisibleUnqual` (#148). -/
+theorem resolveVisibleUnqual_blocked_never_importedHit {α : Type} {entryMod : α → ModName}
+    {entryName : α → Name} {entries : List α} {curMod m : ModName}
+    {specs : List V2ImportSpec} {x : Name} {e : α}
+    (hBlocked : allowsImportName specs m x = false)
+    (h : resolveVisibleUnqual entryMod entryName entries curMod specs x = .importedHit e) :
+    entryMod e ≠ m := by
+  intro hEq
+  have hAl := (resolveVisibleUnqual_importedHit_sound h).2.1
+  rw [hEq, hBlocked] at hAl
+  cases hAl
+
 /-- Current-module declarations always shadow imports under `resolveMetaUnqual`, regardless of
     import filters. -/
 theorem resolveMetaUnqual_curMod_wins {env : V2MetaEnv} {curMod : ModName}
     {specs : List V2ImportSpec} {x : Name} {e : V2MetaEntry}
     (hMem : e ∈ env) (hMod : e.mod = curMod) (hNm : e.name = x) :
     ∃ e', resolveMetaUnqual env curMod specs x = .inCurMod e' := by
-  unfold resolveMetaUnqual
-  have hp : (fun e : V2MetaEntry => nameEq e.name x && modNameEq e.mod curMod) e = true := by
-    simp only [Bool.and_eq_true, nameEq_true_iff, modNameEq_true_iff]
-    exact ⟨hNm, hMod⟩
-  obtain ⟨b, hb⟩ := find?_some_of_mem (p := fun e : V2MetaEntry => nameEq e.name x && modNameEq e.mod curMod) hMem hp
-  exact ⟨b, by rw [hb]⟩
+  obtain ⟨e', he'⟩ :=
+    resolveVisibleUnqual_curMod_wins (entryMod := (·.mod)) (entryName := (·.name)) (specs := specs) hMem hMod hNm
+  exact ⟨e', by rw [resolveMetaUnqual, he', LookupOutcome.toMetaUnqualRes]⟩
 
 /-- Every `.uniqueImport e` result from `resolveMetaUnqual` is guaranteed to:
     (1) not be shadowed by any `curMod` declaration,
@@ -437,18 +586,13 @@ theorem resolveMetaUnqual_uniqueImport_sound {env : V2MetaEnv} {curMod : ModName
     (∀ e' ∈ env, e'.name = x → e'.mod ≠ curMod) ∧
     (∀ e' ∈ env, e'.name = x → allowsImportName specs e'.mod x = true → e'.mod = e.mod) := by
   unfold resolveMetaUnqual at h
-  cases hFind : env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
-  | some _ => rw [hFind] at h; cases h
-  | none =>
-      rw [hFind] at h
-      obtain ⟨⟨hNm, hAl⟩, _, hUniq⟩ := findVisibleImportAux_unique (fun _ hEq => by cases hEq) h
-      refine ⟨hNm, hAl, ?_, hUniq⟩
-      intro e' hMem hNm' hModEq
-      have hF := find?_none_of_mem hFind hMem
-      simp only [Bool.and_eq_false_iff] at hF
-      rcases hF with h1 | h2
-      · rw [nameEq_true_iff.mpr hNm'] at h1; cases h1
-      · rw [modNameEq_true_iff.mpr hModEq] at h2; cases h2
+  cases hRes : resolveVisibleUnqual (·.mod) (·.name) env curMod specs x with
+  | localHit _ => rw [hRes] at h; cases h
+  | importedHit e0 =>
+      rw [hRes] at h; injection h with hEq; subst hEq
+      exact resolveVisibleUnqual_importedHit_sound hRes
+  | ambiguous => rw [hRes] at h; cases h
+  | notFound => rw [hRes] at h; cases h
 
 /-- A module imported exclusively as `qualified` (or hiding / omitting `x`, i.e.
     `allowsImportName specs m x = false`) can never satisfy `resolveMetaUnqual` as `.uniqueImport`. -/
@@ -483,29 +627,38 @@ theorem allowsImportName_eraseSpan (specs : List V2ImportSpec) (m : ModName) (x 
   | cons s rest ih =>
       simp only [List.map_cons, List.any_cons, V2ImportSpec.eraseSpan, ih]
 
-private theorem findVisibleImportAux_eraseSpan (specs : List V2ImportSpec) (x : Name) :
-    ∀ (env : List V2MetaEntry) (found? : Option V2MetaEntry),
-      findVisibleImportAux (specs.map V2ImportSpec.eraseSpan) x found? env =
-        findVisibleImportAux specs x found? env
+private theorem findUniqueImportBy_eraseSpan {α : Type} (entryMod : α → ModName)
+    (entryName : α → Name) (specs : List V2ImportSpec) (x : Name) :
+    ∀ (env : List α) (found? : Option α),
+      findUniqueImportBy entryMod entryName (allowsImportName (specs.map V2ImportSpec.eraseSpan)) x found? env =
+        findUniqueImportBy entryMod entryName (allowsImportName specs) x found? env
   | [], _ => rfl
-  | e :: rest, found? => by
+  | _ :: rest, found? => by
       cases found? with
       | none =>
-          simp only [findVisibleImportAux, allowsImportName_eraseSpan,
-            findVisibleImportAux_eraseSpan specs x rest]
-      | some e0 =>
-          simp only [findVisibleImportAux, allowsImportName_eraseSpan,
-            findVisibleImportAux_eraseSpan specs x rest]
+          simp only [findUniqueImportBy, allowsImportName_eraseSpan,
+            findUniqueImportBy_eraseSpan entryMod entryName specs x rest]
+      | some _ =>
+          simp only [findUniqueImportBy, allowsImportName_eraseSpan,
+            findUniqueImportBy_eraseSpan entryMod entryName specs x rest]
+
+/-- Erasing `Span` metadata from `V2ImportSpec`s preserves `resolveVisibleUnqual` (#148). -/
+theorem resolveVisibleUnqual_eraseSpan {α : Type} (entryMod : α → ModName)
+    (entryName : α → Name) (entries : List α) (curMod : ModName)
+    (specs : List V2ImportSpec) (x : Name) :
+    resolveVisibleUnqual entryMod entryName entries curMod (specs.map V2ImportSpec.eraseSpan) x =
+      resolveVisibleUnqual entryMod entryName entries curMod specs x := by
+  unfold resolveVisibleUnqual resolveUnqualBy
+  cases entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) curMod) with
+  | some _ => rfl
+  | none => exact findUniqueImportBy_eraseSpan entryMod entryName specs x entries none
 
 /-- Erasing `Span` metadata from `V2ImportSpec`s preserves `resolveMetaUnqual`. -/
 theorem resolveMetaUnqual_eraseSpan (env : V2MetaEnv) (curMod : ModName)
     (specs : List V2ImportSpec) (x : Name) :
     resolveMetaUnqual env curMod (specs.map V2ImportSpec.eraseSpan) x =
       resolveMetaUnqual env curMod specs x := by
-  unfold resolveMetaUnqual
-  cases env.find? (fun e => nameEq e.name x && modNameEq e.mod curMod) with
-  | some _ => rfl
-  | none => exact findVisibleImportAux_eraseSpan specs x env none
+  simp only [resolveMetaUnqual, resolveVisibleUnqual_eraseSpan]
 
 
 /-- Check if a `V2Expr` uses a top-level `by { ... }` tactic block. -/
@@ -513,93 +666,509 @@ def V2Expr.isByTactics : V2Expr → Bool
   | .byTactics _ => true
   | _ => false
 
+/-- Term-binder names bound by a `V2Pat` branch pattern (#148). -/
+def v2PatNames : V2Pat → List Name
+  | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => [k]
+  | .pCons h t => [h, t]
+  | _ => []
+
+def v2PatBinds (v : Name) : V2Pat → Bool
+  | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => nameEq v k
+  | .pCons h t => nameEq v h || nameEq v t
+  | _ => false
+
+/-! ### Total Structural `V2Expr` Traversal Combinators (`#148`) -/
+
+/-- Configuration for short-circuiting scoped `Bool` queries over `V2Expr` (#148).
+    Returning `none` from `enterTerm` or `enterPat` prunes traversal under a shadowing binder. -/
+structure V2AnySpec (σ : Type) where
+  onLeaf : σ → V2Leaf → Bool := fun _ _ => false
+  onUnOp : σ → V2UnOp → Bool := fun _ _ => false
+  onBinOp : σ → V2BinOp → Bool := fun _ _ => false
+  onVar : σ → Bool → Name → Option (List SLvl) → Bool := fun _ _ _ _ => false
+  onQVar : σ → Bool → ModName → Name → Option (List SLvl) → Bool := fun _ _ _ _ _ => false
+  onHole : σ → Option Name → Bool := fun _ _ => false
+  onApp : σ → V2Expr → V2Expr → Bool := fun _ _ _ => false
+  onDim : σ → SDim → Bool := fun _ _ => false
+  onCof : σ → SCof → Bool := fun _ _ => false
+  enterTerm : Bool → Name → σ → Option σ := fun _ _ s => some s
+  enterPat : V2Pat → σ → Option σ := fun _ s => some s
+  enterAppFn : σ → σ := id
+  enterChild : σ → σ := id
+  onByTactics : σ → Bool := fun _ => false
+  enterTactics : Bool := false
+
 mutual
-  /-- Check whether a `V2Tactic` contains any named hole `?h`. -/
-  def V2Tactic.hasNamedHole : V2Tactic → Bool
-    | .intro _ | .introDim _ | .rfl | .sym | .splitGoal | .cases _ | .induction _ => false
-    | .exact e | .refine e | .apply e | .trans e | .ap e | .rewrite _ e => e.hasNamedHole
+  def V2Tactic.anyScoped {σ : Type} (spec : V2AnySpec σ) : V2Tactic → σ → Bool
+    | .exact e, s | .refine e, s | .apply e, s | .trans e, s | .ap e, s | .rewrite _ e, s =>
+        V2Expr.anyScoped spec e (spec.enterChild s)
+    | _, _ => false
 
-  /-- Check whether a tactic list contains a named hole `?h` in any tactic, `refine` included.
-      Batch `feijoa check` accepts no `?h` (`docs/design/language.md`); `refine` turns unsolved
-      `_` wildcards into subgoals. Before issue #155, a non-final `refine e` was skipped, so a
-      `?h` there escaped this check: closed by later tactics, solved by unification, or, under a
-      cached `V1` hint, never closed at all. -/
-  def V2Tactics.hasNamedHole : List V2Tactic → Bool
-    | [] => false
-    | t :: ts => t.hasNamedHole || V2Tactics.hasNamedHole ts
+  def V2Tactics.anyScoped {σ : Type} (spec : V2AnySpec σ) : List V2Tactic → σ → Bool
+    | [], _ => false
+    | t :: ts, s => V2Tactic.anyScoped spec t s || V2Tactics.anyScoped spec ts s
 
-  /-- Check whether any `match` branch body contains a named hole `?h`. -/
-  def V2Branches.hasNamedHole : List (V2Pat × V2Expr) → Bool
-    | [] => false
-    | (_, e) :: bs => e.hasNamedHole || V2Branches.hasNamedHole bs
+  def V2OptExpr.anyScoped {σ : Type} (spec : V2AnySpec σ) : Option V2Expr → σ → Bool
+    | none, _ => false
+    | some e, s => V2Expr.anyScoped spec e (spec.enterChild s)
 
-  /-- Check whether a `V2Expr` (including nested `by { ... }` tactics, motives,
-      `let` annotations, and `match` branches) contains any named hole `?h`. -/
-  def V2Expr.hasNamedHole : V2Expr → Bool
-    | .leaf _ | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ => false
-    | .hole (some _) => true
-    | .hole none => false
-    | .unOp _ a | .plam _ a | .proj a _ => a.hasNamedHole
-    | .binOp _ a b | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b
-    | .arrow a b | .prod a b | .eqPath a b | .app a b
-    | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
-        a.hasNamedHole || b.hasNamedHole
-    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
-    | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
-    | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c
-    | .quotEq a b c _ | .coeQuot _ a _ _ b _ _ c =>
-        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole
-    | .quot a _ _ b | .cQuot a _ _ b => a.hasNamedHole || b.hasNamedHole
-    | .coeId _ a b c _ _ d | .quotTrunc a b c d _ _ =>
-        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole || d.hasNamedHole
-    | .glueTm _ a b c d e | .idRec _ _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
-        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole || d.hasNamedHole || e.hasNamedHole
-    | .glueP f? g? c _ =>
-        (match f? with | none => false | some f => f.hasNamedHole) ||
-        (match g? with | none => false | some g => g.hasNamedHole) ||
-        c.hasNamedHole
-    | .coePushout _ a b c f g _ _ d =>
-        a.hasNamedHole || b.hasNamedHole || c.hasNamedHole ||
-        f.hasNamedHole || g.hasNamedHole || d.hasNamedHole
-    | .lam _ a? b => (match a? with | none => false | some a => a.hasNamedHole) || b.hasNamedHole
-    | .emptyRec m? t =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) || t.hasNamedHole
-    | .boolRec m? t u0 u1 =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        t.hasNamedHole || u0.hasNamedHole || u1.hasNamedHole
-    | .natRec m? z _ _ s t =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        z.hasNamedHole || s.hasNamedHole || t.hasNamedHole
-    | .sumRec m? _ u _ v t =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        u.hasNamedHole || v.hasNamedHole || t.hasNamedHole
-    | .listRec m? z _ _ _ c xs =>
-        (match m? with | none => false | some (_, m) => m.hasNamedHole) ||
-        z.hasNamedHole || c.hasNamedHole || xs.hasNamedHole
-    | .s1Rec m? b _ l sc =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        b.hasNamedHole || l.hasNamedHole || sc.hasNamedHole
-    | .suspRec m? nT sT _ _ m sc =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        nT.hasNamedHole || sT.hasNamedHole || m.hasNamedHole || sc.hasNamedHole
-    | .truncRec m? _ f sq sc =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        f.hasNamedHole || sq.hasNamedHole || sc.hasNamedHole
-    | .quotRec m? _ f eq tr sc =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        f.hasNamedHole || eq.hasNamedHole || tr.hasNamedHole || sc.hasNamedHole
-    | .pushoutRec m? _ fl _ fr _ _ fg sc =>
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        fl.hasNamedHole || fr.hasNamedHole || fg.hasNamedHole || sc.hasNamedHole
-    | .letIn _ ty? e body =>
-        (match ty? with | none => false | some ty => ty.hasNamedHole) ||
-        e.hasNamedHole || body.hasNamedHole
-    | .matchExpr scrut m? branches =>
-        scrut.hasNamedHole ||
-        (match m? with | none => false | some (_, c) => c.hasNamedHole) ||
-        V2Branches.hasNamedHole branches
-    | .byTactics tacs => V2Tactics.hasNamedHole tacs
+  def V2OptMotive.anyScoped {σ : Type} (spec : V2AnySpec σ) : Option (Name × V2Expr) → σ → Bool
+    | none, _ => false
+    | some (x, C), s =>
+        match spec.enterTerm false x (spec.enterChild s) with
+        | none => false
+        | some s1 => V2Expr.anyScoped spec C s1
+
+  def V2Branches.anyScoped {σ : Type} (spec : V2AnySpec σ) : List (V2Pat × V2Expr) → σ → Bool
+    | [], _ => false
+    | (p, b) :: rest, s =>
+        (match spec.enterPat p (spec.enterChild s) with
+         | none => false
+         | some s1 => V2Expr.anyScoped spec b s1) ||
+        V2Branches.anyScoped spec rest s
+
+  /-- Total structural short-circuiting query over `V2Expr` (`brecOn`, zero `WellFounded.fix`). -/
+  def V2Expr.anyScoped {σ : Type} (spec : V2AnySpec σ) : V2Expr → σ → Bool
+    | .leaf k, s => spec.onLeaf s k
+    | .var x ls?, s => spec.onVar s false x ls?
+    | .noImpVar x ls?, s => spec.onVar s true x ls?
+    | .qvar m x ls?, s => spec.onQVar s false m x ls?
+    | .noImpQVar m x ls?, s => spec.onQVar s true m x ls?
+    | .hole h?, s => spec.onHole s h?
+    | .app f u, s =>
+        spec.onApp s f u ||
+        V2Expr.anyScoped spec f (spec.enterAppFn s) ||
+        V2Expr.anyScoped spec u (spec.enterChild s)
+    | .unOp op a, s => spec.onUnOp s op || V2Expr.anyScoped spec a (spec.enterChild s)
+    | .plam _ a, s | .proj a _, s => V2Expr.anyScoped spec a (spec.enterChild s)
+    | .binOp op a b, s =>
+        let sc := spec.enterChild s
+        spec.onBinOp s op || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc
+    | .arrow a b, s | .prod a b, s | .eqPath a b, s =>
+        let sc := spec.enterChild s
+        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc
+    | .pi _ x a b, s | .sigma x a b, s | .cPi x a b, s | .cSigma x a b, s =>
+        let sc := spec.enterChild s
+        V2Expr.anyScoped spec a sc ||
+        (match spec.enterTerm false x sc with | none => false | some s1 => V2Expr.anyScoped spec b s1)
+    | .quot a x y r, s | .cQuot a x y r, s =>
+        let sc := spec.enterChild s
+        V2Expr.anyScoped spec a sc ||
+        (match spec.enterTerm false x sc with
+         | none => false
+         | some s1 =>
+             match spec.enterTerm false y s1 with
+             | none => false
+             | some s2 => V2Expr.anyScoped spec r s2)
+    | .lam x a? b, s =>
+        let sc := spec.enterChild s
+        V2OptExpr.anyScoped spec a? sc ||
+        (match spec.enterTerm true x sc with | none => false | some s1 => V2Expr.anyScoped spec b s1)
+    | .pathP _ a b c, s | .cPathP _ a b c, s | .id a b c, s | .cId a b c, s | .path a b c, s =>
+        let sc := spec.enterChild s
+        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc
+    | .quotEq a b c r, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc
+    | .quotTrunc a b c d r r', s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' ||
+        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc ||
+        V2Expr.anyScoped spec c sc || V2Expr.anyScoped spec d sc
+    | .pushout a b c f g, s | .cPushout a b c f g, s =>
+        let sc := spec.enterChild s
+        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc ||
+        V2Expr.anyScoped spec c sc || V2Expr.anyScoped spec f sc || V2Expr.anyScoped spec g sc
+    | .glueP f? g? c r, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || V2OptExpr.anyScoped spec f? sc ||
+        V2OptExpr.anyScoped spec g? sc || V2Expr.anyScoped spec c sc
+    | .split φ a ψ b, s =>
+        let sc := spec.enterChild s
+        spec.onCof sc φ || spec.onCof sc ψ || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc
+    | .glue φ a b c, s | .cGlue φ a b c, s | .unglue φ a b c, s =>
+        let sc := spec.enterChild s
+        spec.onCof sc φ || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc
+    | .glueTm φ a b c d f, s =>
+        let sc := spec.enterChild s
+        spec.onCof sc φ || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc ||
+        V2Expr.anyScoped spec c sc || V2Expr.anyScoped spec d sc || V2Expr.anyScoped spec f sc
+    | .com _ a r r' φ _ b c, s | .fhcom a r r' φ _ b c, s | .hcom a r r' φ _ b c, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' || spec.onCof sc φ ||
+        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc
+    | .coe _ a r r' b, s | .coeSusp _ a r r' b, s | .coeTrunc _ a r r' b, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc
+    | .coeId _ a b c r r' d, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' ||
+        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc ||
+        V2Expr.anyScoped spec c sc || V2Expr.anyScoped spec d sc
+    | .coeQuot _ A x y R r r' b, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' ||
+        V2Expr.anyScoped spec A sc ||
+        (match spec.enterTerm false x sc with
+         | none => false
+         | some s1 =>
+             match spec.enterTerm false y s1 with
+             | none => false
+             | some s2 => V2Expr.anyScoped spec R s2) ||
+        V2Expr.anyScoped spec b sc
+    | .coePushout _ a b c f g r r' d, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' ||
+        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc ||
+        V2Expr.anyScoped spec f sc || V2Expr.anyScoped spec g sc || V2Expr.anyScoped spec d sc
+    | .emptyRec m? t, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec t sc
+    | .boolRec m? t u0 u1, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec t sc ||
+        V2Expr.anyScoped spec u0 sc || V2Expr.anyScoped spec u1 sc
+    | .natRec m? z k r step t, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec z sc ||
+        (match spec.enterTerm false k sc with
+         | none => false
+         | some s1 =>
+             match spec.enterTerm false r s1 with
+             | none => false
+             | some s2 => V2Expr.anyScoped spec step s2) ||
+        V2Expr.anyScoped spec t sc
+    | .sumRec m? a u b w t, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc ||
+        (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec u s1) ||
+        (match spec.enterTerm false b sc with | none => false | some s1 => V2Expr.anyScoped spec w s1) ||
+        V2Expr.anyScoped spec t sc
+    | .listRec m? z h t r c xs, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec z sc ||
+        (match spec.enterTerm false h sc with
+         | none => false
+         | some s1 =>
+             match spec.enterTerm false t s1 with
+             | none => false
+             | some s2 =>
+                 match spec.enterTerm false r s2 with
+                 | none => false
+                 | some s3 => V2Expr.anyScoped spec c s3) ||
+        V2Expr.anyScoped spec xs sc
+    | .s1Rec m? b _ l sc0, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec b sc ||
+        V2Expr.anyScoped spec l sc || V2Expr.anyScoped spec sc0 sc
+    | .suspRec m? nT sT a _ m sc0, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec nT sc || V2Expr.anyScoped spec sT sc ||
+        (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec m s1) ||
+        V2Expr.anyScoped spec sc0 sc
+    | .truncRec m? a f sq sc0, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc ||
+        (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec f s1) ||
+        V2Expr.anyScoped spec sq sc || V2Expr.anyScoped spec sc0 sc
+    | .idRec y p C A a0 dT e', s =>
+        let sc := spec.enterChild s
+        (match spec.enterTerm false y sc with
+         | none => false
+         | some s1 =>
+             match spec.enterTerm false p s1 with
+             | none => false
+             | some s2 => V2Expr.anyScoped spec C s2) ||
+        V2Expr.anyScoped spec A sc || V2Expr.anyScoped spec a0 sc ||
+        V2Expr.anyScoped spec dT sc || V2Expr.anyScoped spec e' sc
+    | .quotRec m? a f eq tr sc0, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc ||
+        (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec f s1) ||
+        V2Expr.anyScoped spec eq sc || V2Expr.anyScoped spec tr sc || V2Expr.anyScoped spec sc0 sc
+    | .pushoutRec m? a fl b fr c _ fg sc0, s =>
+        let sc := spec.enterChild s
+        V2OptMotive.anyScoped spec m? sc ||
+        (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec fl s1) ||
+        (match spec.enterTerm false b sc with | none => false | some s1 => V2Expr.anyScoped spec fr s1) ||
+        (match spec.enterTerm false c sc with | none => false | some s1 => V2Expr.anyScoped spec fg s1) ||
+        V2Expr.anyScoped spec sc0 sc
+    | .letIn x ty? eVal body, s =>
+        let sc := spec.enterChild s
+        V2OptExpr.anyScoped spec ty? sc || V2Expr.anyScoped spec eVal sc ||
+        (match spec.enterTerm false x sc with | none => false | some s1 => V2Expr.anyScoped spec body s1)
+    | .matchExpr sc0 m? brs, s =>
+        let sc := spec.enterChild s
+        V2Expr.anyScoped spec sc0 sc || V2OptMotive.anyScoped spec m? sc || V2Branches.anyScoped spec brs sc
+    | .byTactics tacs, s =>
+        spec.onByTactics s || (spec.enterTactics && V2Tactics.anyScoped spec tacs (spec.enterChild s))
 end
+
+mutual
+  def V2OptExpr.foldAcc {β : Type} (onVar : Bool → Name → Option (List SLvl) → β → β)
+      (onBinder : Name → β → β) : Option V2Expr → β → β
+    | none, acc => acc
+    | some e, acc => V2Expr.foldAcc onVar onBinder e acc
+
+  def V2OptMotive.foldAcc {β : Type} (onVar : Bool → Name → Option (List SLvl) → β → β)
+      (onBinder : Name → β → β) : Option (Name × V2Expr) → β → β
+    | none, acc => acc
+    | some (x, C), acc => onBinder x (V2Expr.foldAcc onVar onBinder C acc)
+
+  def V2Branches.foldAcc {β : Type} (onVar : Bool → Name → Option (List SLvl) → β → β)
+      (onBinder : Name → β → β) : List (V2Pat × V2Expr) → β → β
+    | [], acc => acc
+    | (p, b) :: rest, acc =>
+        let acc1 := V2Branches.foldAcc onVar onBinder rest acc
+        let acc2 := V2Expr.foldAcc onVar onBinder b acc1
+        (v2PatNames p).foldr onBinder acc2
+
+  /-- Total linear-time right-accumulator fold over term variables and binders of `V2Expr` (#148). -/
+  def V2Expr.foldAcc {β : Type} (onVar : Bool → Name → Option (List SLvl) → β → β)
+      (onBinder : Name → β → β) : V2Expr → β → β
+    | .var x ls?, acc => onVar false x ls? acc
+    | .noImpVar x ls?, acc => onVar true x ls? acc
+    | .leaf _, acc | .qvar _ _ _, acc | .noImpQVar _ _ _, acc | .hole _, acc | .byTactics _, acc => acc
+    | .unOp _ a, acc | .plam _ a, acc | .proj a _, acc => V2Expr.foldAcc onVar onBinder a acc
+    | .binOp _ a b, acc | .arrow a b, acc | .prod a b, acc | .app a b, acc | .eqPath a b, acc
+    | .split _ a _ b, acc | .coe _ a _ _ b, acc | .coeSusp _ a _ _ b, acc | .coeTrunc _ a _ _ b, acc =>
+        V2Expr.foldAcc onVar onBinder a (V2Expr.foldAcc onVar onBinder b acc)
+    | .pi _ x a b, acc | .sigma x a b, acc | .cPi x a b, acc | .cSigma x a b, acc =>
+        onBinder x (V2Expr.foldAcc onVar onBinder a (V2Expr.foldAcc onVar onBinder b acc))
+    | .quot a x y r, acc | .cQuot a x y r, acc =>
+        onBinder x (onBinder y (V2Expr.foldAcc onVar onBinder a (V2Expr.foldAcc onVar onBinder r acc)))
+    | .lam x a? b, acc =>
+        onBinder x (V2OptExpr.foldAcc onVar onBinder a? (V2Expr.foldAcc onVar onBinder b acc))
+    | .pathP _ a b c, acc | .cPathP _ a b c, acc | .id a b c, acc | .cId a b c, acc | .path a b c, acc
+    | .quotEq a b c _, acc | .glue _ a b c, acc | .cGlue _ a b c, acc | .unglue _ a b c, acc
+    | .com _ a _ _ _ _ b c, acc | .fhcom a _ _ _ _ b c, acc | .hcom a _ _ _ _ b c, acc =>
+        V2Expr.foldAcc onVar onBinder a (V2Expr.foldAcc onVar onBinder b (V2Expr.foldAcc onVar onBinder c acc))
+    | .coeId _ a b c _ _ d, acc | .quotTrunc a b c d _ _, acc =>
+        V2Expr.foldAcc onVar onBinder a (V2Expr.foldAcc onVar onBinder b
+          (V2Expr.foldAcc onVar onBinder c (V2Expr.foldAcc onVar onBinder d acc)))
+    | .coeQuot _ A x y R _ _ b, acc =>
+        onBinder x (onBinder y (V2Expr.foldAcc onVar onBinder A
+          (V2Expr.foldAcc onVar onBinder R (V2Expr.foldAcc onVar onBinder b acc))))
+    | .glueTm _ a b c d e, acc | .pushout a b c d e, acc | .cPushout a b c d e, acc =>
+        V2Expr.foldAcc onVar onBinder a (V2Expr.foldAcc onVar onBinder b
+          (V2Expr.foldAcc onVar onBinder c (V2Expr.foldAcc onVar onBinder d (V2Expr.foldAcc onVar onBinder e acc))))
+    | .glueP f? g? c _, acc =>
+        V2OptExpr.foldAcc onVar onBinder f? (V2OptExpr.foldAcc onVar onBinder g? (V2Expr.foldAcc onVar onBinder c acc))
+    | .coePushout _ A B C f g _ _ b, acc =>
+        V2Expr.foldAcc onVar onBinder A (V2Expr.foldAcc onVar onBinder B (V2Expr.foldAcc onVar onBinder C
+          (V2Expr.foldAcc onVar onBinder f (V2Expr.foldAcc onVar onBinder g (V2Expr.foldAcc onVar onBinder b acc)))))
+    | .emptyRec m? t, acc =>
+        V2OptMotive.foldAcc onVar onBinder m? (V2Expr.foldAcc onVar onBinder t acc)
+    | .boolRec m? t u0 u1, acc =>
+        V2OptMotive.foldAcc onVar onBinder m? (V2Expr.foldAcc onVar onBinder t
+          (V2Expr.foldAcc onVar onBinder u0 (V2Expr.foldAcc onVar onBinder u1 acc)))
+    | .natRec m? z k r s t, acc =>
+        onBinder k (onBinder r (V2OptMotive.foldAcc onVar onBinder m?
+          (V2Expr.foldAcc onVar onBinder z (V2Expr.foldAcc onVar onBinder s (V2Expr.foldAcc onVar onBinder t acc)))))
+    | .sumRec m? a u b w t, acc =>
+        onBinder a (onBinder b (V2OptMotive.foldAcc onVar onBinder m?
+          (V2Expr.foldAcc onVar onBinder u (V2Expr.foldAcc onVar onBinder w (V2Expr.foldAcc onVar onBinder t acc)))))
+    | .listRec m? z h t r c xs, acc =>
+        onBinder h (onBinder t (onBinder r (V2OptMotive.foldAcc onVar onBinder m?
+          (V2Expr.foldAcc onVar onBinder z (V2Expr.foldAcc onVar onBinder c (V2Expr.foldAcc onVar onBinder xs acc))))))
+    | .s1Rec m? b _ l sc, acc =>
+        V2OptMotive.foldAcc onVar onBinder m? (V2Expr.foldAcc onVar onBinder b
+          (V2Expr.foldAcc onVar onBinder l (V2Expr.foldAcc onVar onBinder sc acc)))
+    | .suspRec m? nT sT a _ m sc, acc =>
+        onBinder a (V2OptMotive.foldAcc onVar onBinder m? (V2Expr.foldAcc onVar onBinder nT
+          (V2Expr.foldAcc onVar onBinder sT (V2Expr.foldAcc onVar onBinder m (V2Expr.foldAcc onVar onBinder sc acc)))))
+    | .truncRec m? a f sq sc, acc =>
+        onBinder a (V2OptMotive.foldAcc onVar onBinder m? (V2Expr.foldAcc onVar onBinder f
+          (V2Expr.foldAcc onVar onBinder sq (V2Expr.foldAcc onVar onBinder sc acc))))
+    | .idRec y p C A a0 dT e, acc =>
+        onBinder y (onBinder p (V2Expr.foldAcc onVar onBinder C (V2Expr.foldAcc onVar onBinder A
+          (V2Expr.foldAcc onVar onBinder a0 (V2Expr.foldAcc onVar onBinder dT (V2Expr.foldAcc onVar onBinder e acc))))))
+    | .quotRec m? a f eq tr sc, acc =>
+        onBinder a (V2OptMotive.foldAcc onVar onBinder m? (V2Expr.foldAcc onVar onBinder f
+          (V2Expr.foldAcc onVar onBinder eq (V2Expr.foldAcc onVar onBinder tr (V2Expr.foldAcc onVar onBinder sc acc)))))
+    | .pushoutRec m? a fl b fr c _ fg sc, acc =>
+        onBinder a (onBinder b (onBinder c (V2OptMotive.foldAcc onVar onBinder m?
+          (V2Expr.foldAcc onVar onBinder fl (V2Expr.foldAcc onVar onBinder fr
+            (V2Expr.foldAcc onVar onBinder fg (V2Expr.foldAcc onVar onBinder sc acc)))))))
+    | .letIn x ty? e body, acc =>
+        onBinder x (V2OptExpr.foldAcc onVar onBinder ty?
+          (V2Expr.foldAcc onVar onBinder e (V2Expr.foldAcc onVar onBinder body acc)))
+    | .matchExpr sc m? brs, acc =>
+        V2Expr.foldAcc onVar onBinder sc (V2OptMotive.foldAcc onVar onBinder m?
+          (V2Branches.foldAcc onVar onBinder brs acc))
+end
+
+/-- Configuration for total scoped `V2Expr → V2Expr` AST transformations (#148). -/
+structure V2MapSpec (σ : Type) where
+  onVar : σ → Bool → Name → Option (List SLvl) → V2Expr :=
+    fun _ noImp x ls? => if noImp then .noImpVar x ls? else .var x ls?
+  onQVar : σ → Bool → ModName → Name → Option (List SLvl) → V2Expr :=
+    fun _ noImp m x ls? => if noImp then .noImpQVar m x ls? else .qvar m x ls?
+  enterTerm : Name → σ → σ := fun _ s => s
+  enterPat : V2Pat → σ → σ := fun _ s => s
+  mapTactics : Bool := false
+
+mutual
+  def V2Tactic.mapScoped {σ : Type} (spec : V2MapSpec σ) : V2Tactic → σ → V2Tactic
+    | .exact e, s => .exact (V2Expr.mapScoped spec e s)
+    | .refine e, s => .refine (V2Expr.mapScoped spec e s)
+    | .apply e, s => .apply (V2Expr.mapScoped spec e s)
+    | .trans e, s => .trans (V2Expr.mapScoped spec e s)
+    | .ap e, s => .ap (V2Expr.mapScoped spec e s)
+    | .rewrite rev e, s => .rewrite rev (V2Expr.mapScoped spec e s)
+    | t, _ => t
+
+  def V2Tactics.mapScoped {σ : Type} (spec : V2MapSpec σ) : List V2Tactic → σ → List V2Tactic
+    | [], _ => []
+    | t :: ts, s => V2Tactic.mapScoped spec t s :: V2Tactics.mapScoped spec ts s
+
+  def V2OptExpr.mapScoped {σ : Type} (spec : V2MapSpec σ) : Option V2Expr → σ → Option V2Expr
+    | none, _ => none
+    | some e, s => some (V2Expr.mapScoped spec e s)
+
+  def V2OptMotive.mapScoped {σ : Type} (spec : V2MapSpec σ) :
+      Option (Name × V2Expr) → σ → Option (Name × V2Expr)
+    | none, _ => none
+    | some (x, C), s => some (x, V2Expr.mapScoped spec C (spec.enterTerm x s))
+
+  def V2Branches.mapScoped {σ : Type} (spec : V2MapSpec σ) :
+      List (V2Pat × V2Expr) → σ → List (V2Pat × V2Expr)
+    | [], _ => []
+    | (p, b) :: rest, s =>
+        (p, V2Expr.mapScoped spec b (spec.enterPat p s)) :: V2Branches.mapScoped spec rest s
+
+  /-- Total structural scoped transformer over `V2Expr` (`brecOn`, zero `WellFounded.fix`). -/
+  def V2Expr.mapScoped {σ : Type} (spec : V2MapSpec σ) : V2Expr → σ → V2Expr
+    | .leaf l, _ => .leaf l
+    | .var x ls?, s => spec.onVar s false x ls?
+    | .noImpVar x ls?, s => spec.onVar s true x ls?
+    | .qvar m x ls?, s => spec.onQVar s false m x ls?
+    | .noImpQVar m x ls?, s => spec.onQVar s true m x ls?
+    | .hole h, _ => .hole h
+    | .unOp op a, s => .unOp op (V2Expr.mapScoped spec a s)
+    | .binOp op a b, s => .binOp op (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+    | .proj a f, s => .proj (V2Expr.mapScoped spec a s) f
+    | .plam i b, s => .plam i (V2Expr.mapScoped spec b s)
+    | .arrow a b, s => .arrow (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+    | .prod a b, s => .prod (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+    | .app a b, s => .app (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+    | .eqPath a b, s => .eqPath (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+    | .pi m x a b, s => .pi m x (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b (spec.enterTerm x s))
+    | .sigma x a b, s => .sigma x (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b (spec.enterTerm x s))
+    | .cPi x a b, s => .cPi x (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b (spec.enterTerm x s))
+    | .cSigma x a b, s => .cSigma x (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b (spec.enterTerm x s))
+    | .quot a x y r, s =>
+        .quot (V2Expr.mapScoped spec a s) x y (V2Expr.mapScoped spec r (spec.enterTerm y (spec.enterTerm x s)))
+    | .cQuot a x y r, s =>
+        .cQuot (V2Expr.mapScoped spec a s) x y (V2Expr.mapScoped spec r (spec.enterTerm y (spec.enterTerm x s)))
+    | .lam x a? b, s => .lam x (V2OptExpr.mapScoped spec a? s) (V2Expr.mapScoped spec b (spec.enterTerm x s))
+    | .pathP i a b c, s => .pathP i (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .cPathP i a b c, s => .cPathP i (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .id a b c, s => .id (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .cId a b c, s => .cId (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .path a b c, s => .path (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .quotEq a b c r, s => .quotEq (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s) r
+    | .quotTrunc a b c d r r', s =>
+        .quotTrunc (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+          (V2Expr.mapScoped spec c s) (V2Expr.mapScoped spec d s) r r'
+    | .pushout a b c f g, s =>
+        .pushout (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+          (V2Expr.mapScoped spec c s) (V2Expr.mapScoped spec f s) (V2Expr.mapScoped spec g s)
+    | .cPushout a b c f g, s =>
+        .cPushout (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+          (V2Expr.mapScoped spec c s) (V2Expr.mapScoped spec f s) (V2Expr.mapScoped spec g s)
+    | .glueP f? g? c r, s =>
+        .glueP (V2OptExpr.mapScoped spec f? s) (V2OptExpr.mapScoped spec g? s) (V2Expr.mapScoped spec c s) r
+    | .split φ a ψ b, s => .split φ (V2Expr.mapScoped spec a s) ψ (V2Expr.mapScoped spec b s)
+    | .glue φ a b c, s => .glue φ (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .cGlue φ a b c, s => .cGlue φ (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .glueTm φ a b c d e, s =>
+        .glueTm φ (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+          (V2Expr.mapScoped spec c s) (V2Expr.mapScoped spec d s) (V2Expr.mapScoped spec e s)
+    | .unglue φ a b c, s => .unglue φ (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s) (V2Expr.mapScoped spec c s)
+    | .coe i a r r' b, s => .coe i (V2Expr.mapScoped spec a s) r r' (V2Expr.mapScoped spec b s)
+    | .coeSusp i a r r' b, s => .coeSusp i (V2Expr.mapScoped spec a s) r r' (V2Expr.mapScoped spec b s)
+    | .coeTrunc i a r r' b, s => .coeTrunc i (V2Expr.mapScoped spec a s) r r' (V2Expr.mapScoped spec b s)
+    | .coeId i a b c r r' d, s =>
+        .coeId i (V2Expr.mapScoped spec a s) (V2Expr.mapScoped spec b s)
+          (V2Expr.mapScoped spec c s) r r' (V2Expr.mapScoped spec d s)
+    | .coeQuot i A x y R r r' b, s =>
+        .coeQuot i (V2Expr.mapScoped spec A s) x y
+          (V2Expr.mapScoped spec R (spec.enterTerm y (spec.enterTerm x s))) r r' (V2Expr.mapScoped spec b s)
+    | .coePushout i A B C f g r r' b, s =>
+        .coePushout i (V2Expr.mapScoped spec A s) (V2Expr.mapScoped spec B s) (V2Expr.mapScoped spec C s)
+          (V2Expr.mapScoped spec f s) (V2Expr.mapScoped spec g s) r r' (V2Expr.mapScoped spec b s)
+    | .com i a r r' φ j t b, s =>
+        .com i (V2Expr.mapScoped spec a s) r r' φ j (V2Expr.mapScoped spec t s) (V2Expr.mapScoped spec b s)
+    | .fhcom a r r' φ j t b, s =>
+        .fhcom (V2Expr.mapScoped spec a s) r r' φ j (V2Expr.mapScoped spec t s) (V2Expr.mapScoped spec b s)
+    | .hcom a r r' φ j t b, s =>
+        .hcom (V2Expr.mapScoped spec a s) r r' φ j (V2Expr.mapScoped spec t s) (V2Expr.mapScoped spec b s)
+    | .emptyRec m? t, s => .emptyRec (V2OptMotive.mapScoped spec m? s) (V2Expr.mapScoped spec t s)
+    | .boolRec m? t u0 u1, s =>
+        .boolRec (V2OptMotive.mapScoped spec m? s) (V2Expr.mapScoped spec t s)
+          (V2Expr.mapScoped spec u0 s) (V2Expr.mapScoped spec u1 s)
+    | .natRec m? z k r step t, s =>
+        .natRec (V2OptMotive.mapScoped spec m? s) (V2Expr.mapScoped spec z s) k r
+          (V2Expr.mapScoped spec step (spec.enterTerm r (spec.enterTerm k s))) (V2Expr.mapScoped spec t s)
+    | .sumRec m? a u b w t, s =>
+        .sumRec (V2OptMotive.mapScoped spec m? s) a (V2Expr.mapScoped spec u (spec.enterTerm a s))
+          b (V2Expr.mapScoped spec w (spec.enterTerm b s)) (V2Expr.mapScoped spec t s)
+    | .listRec m? z h t r c xs, s =>
+        .listRec (V2OptMotive.mapScoped spec m? s) (V2Expr.mapScoped spec z s) h t r
+          (V2Expr.mapScoped spec c (spec.enterTerm r (spec.enterTerm t (spec.enterTerm h s))))
+          (V2Expr.mapScoped spec xs s)
+    | .s1Rec m? b i l sc, s =>
+        .s1Rec (V2OptMotive.mapScoped spec m? s) (V2Expr.mapScoped spec b s) i
+          (V2Expr.mapScoped spec l s) (V2Expr.mapScoped spec sc s)
+    | .suspRec m? nT sT a i m sc, s =>
+        .suspRec (V2OptMotive.mapScoped spec m? s) (V2Expr.mapScoped spec nT s) (V2Expr.mapScoped spec sT s)
+          a i (V2Expr.mapScoped spec m (spec.enterTerm a s)) (V2Expr.mapScoped spec sc s)
+    | .truncRec m? a f sq sc, s =>
+        .truncRec (V2OptMotive.mapScoped spec m? s) a (V2Expr.mapScoped spec f (spec.enterTerm a s))
+          (V2Expr.mapScoped spec sq s) (V2Expr.mapScoped spec sc s)
+    | .idRec y p C A a0 dT e, s =>
+        .idRec y p (V2Expr.mapScoped spec C (spec.enterTerm p (spec.enterTerm y s)))
+          (V2Expr.mapScoped spec A s) (V2Expr.mapScoped spec a0 s)
+          (V2Expr.mapScoped spec dT s) (V2Expr.mapScoped spec e s)
+    | .quotRec m? a f eq tr sc, s =>
+        .quotRec (V2OptMotive.mapScoped spec m? s) a (V2Expr.mapScoped spec f (spec.enterTerm a s))
+          (V2Expr.mapScoped spec eq s) (V2Expr.mapScoped spec tr s) (V2Expr.mapScoped spec sc s)
+    | .pushoutRec m? a fl b fr c i fg sc, s =>
+        .pushoutRec (V2OptMotive.mapScoped spec m? s) a (V2Expr.mapScoped spec fl (spec.enterTerm a s))
+          b (V2Expr.mapScoped spec fr (spec.enterTerm b s)) c i
+          (V2Expr.mapScoped spec fg (spec.enterTerm c s)) (V2Expr.mapScoped spec sc s)
+    | .letIn x ty? e body, s =>
+        .letIn x (V2OptExpr.mapScoped spec ty? s) (V2Expr.mapScoped spec e s)
+          (V2Expr.mapScoped spec body (spec.enterTerm x s))
+    | .matchExpr sc m? brs, s =>
+        .matchExpr (V2Expr.mapScoped spec sc s) (V2OptMotive.mapScoped spec m? s)
+          (V2Branches.mapScoped spec brs s)
+    | .byTactics tacs, s =>
+        if spec.mapTactics then .byTactics (V2Tactics.mapScoped spec tacs s) else .byTactics tacs
+end
+
+/-! ### Factored `hasNamedHole`, `v2VarFree`, and `scrutBindersOk` (`#148`) -/
+
+/-- Spec for detecting named `?h` holes anywhere inside a `V2Expr` (including nested `by { ... }`
+    tactic arguments, `refine` included: issue #155). -/
+abbrev v2NamedHoleSpec : V2AnySpec Unit :=
+  { onHole := fun _ h? => h?.isSome
+    enterTactics := true }
+
+/-- Check whether a `V2Tactic` contains any named hole `?h`. -/
+def V2Tactic.hasNamedHole (t : V2Tactic) : Bool := V2Tactic.anyScoped v2NamedHoleSpec t ()
+
+/-- Check whether a tactic list contains a named hole `?h` in any tactic, `refine` included. -/
+def V2Tactics.hasNamedHole (ts : List V2Tactic) : Bool := V2Tactics.anyScoped v2NamedHoleSpec ts ()
+
+/-- Check whether any `match` branch body contains a named hole `?h`. -/
+def V2Branches.hasNamedHole (bs : List (V2Pat × V2Expr)) : Bool :=
+  V2Branches.anyScoped v2NamedHoleSpec bs ()
+
+/-- Check whether a `V2Expr` (including nested `by { ... }` tactics, motives,
+    `let` annotations, and `match` branches) contains any named hole `?h`. -/
+def V2Expr.hasNamedHole (e : V2Expr) : Bool := V2Expr.anyScoped v2NamedHoleSpec e ()
 
 /-- Check whether any parameter type, return type, or body of a `V2Decl` contains a named hole `?h`. -/
 def V2Decl.hasNamedHole (d : V2Decl) : Bool :=
@@ -607,80 +1176,32 @@ def V2Decl.hasNamedHole (d : V2Decl) : Bool :=
   d.retTy.hasNamedHole ||
   (match d.body with | none => false | some b => b.hasNamedHole)
 
-def v2PatBinds (v : Name) : V2Pat → Bool
-  | .pSucc k | .pInl k | .pInr k | .pMerid k _ | .pInTrunc k => nameEq v k
-  | .pCons h t => nameEq v h || nameEq v t
-  | _ => false
+/-- Spec for free term-variable occurrence on `V2Expr` (shared by `Validate`, `Section`, and `Elab`). -/
+abbrev v2VarFreeSpec (v : Name) : V2AnySpec Unit :=
+  { onVar := fun _ _ x _ => nameEq v x
+    enterTerm := fun isLam x _ =>
+      if (if isLam then !nameEq x wildcardName && nameEq v x else nameEq v x) then none else some ()
+    enterPat := fun p _ => if v2PatBinds v p then none else some () }
 
-mutual
-  /-- Check whether term variable `v` occurs free in a `V2Expr` (shared by `Validate` and `Elab`). -/
-  def v2VarFree (v : Name) : V2Expr → Bool
-    | .var x _ | .noImpVar x _ => nameEq v x
-    | .leaf _ | .qvar _ _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => false
-    | .unOp _ a | .plam _ a | .proj a _ => v2VarFree v a
-    | .binOp _ a b | .arrow a b | .prod a b | .app a b | .eqPath a b
-    | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
-        v2VarFree v a || v2VarFree v b
-    | .pi _ x a b | .sigma x a b | .cPi x a b | .cSigma x a b =>
-        v2VarFree v a || (!nameEq v x && v2VarFree v b)
-    | .quot a x y r | .cQuot a x y r =>
-        v2VarFree v a || (!nameEq v x && !nameEq v y && v2VarFree v r)
-    | .lam x A? b => v2OptVarFree v A? || ((nameEq x wildcardName || !nameEq v x) && v2VarFree v b)
-    | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
-    | .quotEq a b c _
-    | .glue _ a b c | .cGlue _ a b c
-    | .unglue _ a b c | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
-        v2VarFree v a || v2VarFree v b || v2VarFree v c
-    | .coeId _ a b c _ _ d | .quotTrunc a b c d _ _ =>
-        v2VarFree v a || v2VarFree v b || v2VarFree v c || v2VarFree v d
-    | .coeQuot _ A x y R _ _ b =>
-        v2VarFree v A || (!nameEq v x && !nameEq v y && v2VarFree v R) || v2VarFree v b
-    | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
-        v2VarFree v a || v2VarFree v b || v2VarFree v c || v2VarFree v d || v2VarFree v e
-    | .glueP f? g? c _ =>
-        v2OptVarFree v f? || v2OptVarFree v g? || v2VarFree v c
-    | .coePushout _ a b c f g _ _ d =>
-        v2VarFree v a || v2VarFree v b || v2VarFree v c ||
-        v2VarFree v f || v2VarFree v g || v2VarFree v d
-    | .emptyRec m? t => v2MotiveVarFree v m? || v2VarFree v t
-    | .boolRec m? t u0 u1 => v2MotiveVarFree v m? || v2VarFree v t || v2VarFree v u0 || v2VarFree v u1
-    | .natRec m? z k r s t =>
-        v2MotiveVarFree v m? || v2VarFree v z || (!nameEq v k && !nameEq v r && v2VarFree v s) || v2VarFree v t
-    | .sumRec m? a u b w t =>
-        v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v u) || (!nameEq v b && v2VarFree v w) || v2VarFree v t
-    | .listRec m? z h t r c xs =>
-        v2MotiveVarFree v m? || v2VarFree v z ||
-        (!nameEq v h && !nameEq v t && !nameEq v r && v2VarFree v c) || v2VarFree v xs
-    | .s1Rec m? b _ l sc => v2MotiveVarFree v m? || v2VarFree v b || v2VarFree v l || v2VarFree v sc
-    | .suspRec m? nT sT a _ m sc =>
-        v2MotiveVarFree v m? || v2VarFree v nT || v2VarFree v sT ||
-        (!nameEq v a && v2VarFree v m) || v2VarFree v sc
-    | .truncRec m? a f sq sc =>
-        v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v f) || v2VarFree v sq || v2VarFree v sc
-    | .idRec y p C A a0 dT e =>
-        (!nameEq v y && !nameEq v p && v2VarFree v C) ||
-        v2VarFree v A || v2VarFree v a0 || v2VarFree v dT || v2VarFree v e
-    | .quotRec m? a f eq tr sc =>
-        v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v f) ||
-        v2VarFree v eq || v2VarFree v tr || v2VarFree v sc
-    | .pushoutRec m? a fl b fr c _ fg sc =>
-        v2MotiveVarFree v m? || (!nameEq v a && v2VarFree v fl) ||
-        (!nameEq v b && v2VarFree v fr) || (!nameEq v c && v2VarFree v fg) || v2VarFree v sc
-    | .letIn x ty? e body => v2OptVarFree v ty? || v2VarFree v e || (!nameEq v x && v2VarFree v body)
-    | .matchExpr sc m? brs => v2VarFree v sc || v2MotiveVarFree v m? || v2BranchesVarFree v brs
+/-- Check whether term variable `v` occurs free in a `V2Expr` (shared by `Validate` and `Elab`). -/
+abbrev v2VarFree (v : Name) (e : V2Expr) : Bool := V2Expr.anyScoped (v2VarFreeSpec v) e ()
 
-  def v2OptVarFree (v : Name) : Option V2Expr → Bool
-    | none => false
-    | some e => v2VarFree v e
+abbrev v2OptVarFree (v : Name) (e? : Option V2Expr) : Bool :=
+  V2OptExpr.anyScoped (v2VarFreeSpec v) e? ()
 
-  def v2MotiveVarFree (v : Name) : Option (Name × V2Expr) → Bool
-    | none => false
-    | some (x, C) => !nameEq v x && v2VarFree v C
+abbrev v2MotiveVarFree (v : Name) (m? : Option (Name × V2Expr)) : Bool :=
+  V2OptMotive.anyScoped (v2VarFreeSpec v) m? ()
 
-  def v2BranchesVarFree (v : Name) : List (V2Pat × V2Expr) → Bool
-    | [] => false
-    | (p, b) :: rest => (!v2PatBinds v p && v2VarFree v b) || v2BranchesVarFree v rest
-end
+abbrev v2BranchesVarFree (v : Name) (brs : List (V2Pat × V2Expr)) : Bool :=
+  V2Branches.anyScoped (v2VarFreeSpec v) brs ()
+
+/-- When a recursive step branch uses the scrutinee, the scrutinee stands for the constructor
+    form over the pattern binders (`natStepScrut k`, `listStepScrut h t`), so those binders must
+    be distinct names and not `_`: neither `cons _ t` nor `cons h h` can name `cons hd tl`
+    (issue #38, PR #40 review, shared by `Validate`, `Binding`, and `Elab` in `#148`). -/
+def scrutBindersOk (scrutName : Name) (pats : List Name) (step : V2Expr) : Bool :=
+  pats.any (nameEq · scrutName) || !v2VarFree scrutName step ||
+    (distinctNames pats && !pats.any (nameEq · wildcardName))
 
 /-- Check whether dimension variable names `x` (`V2`) and `x'` (`V1`) refer to the same binder
     under innermost-first `forall`-binder pairs `ren`, respecting `lookupLocal`'s wildcard rule. -/

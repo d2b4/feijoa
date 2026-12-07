@@ -379,9 +379,9 @@ def ElabEnv.effectiveImpSpecs (env : ElabEnv) : List V2ImportSpec :=
 def ElabEnv.gvarModForUnqual (env : ElabEnv) (g : GlobalInfo) (x : Name) : Option ModName :=
   if modNameEq g.mod env.mod then none
   else
-    match lookupGlobalUnqual env.globals env.mod env.impMods x with
-    | some (true, gRaw) => if modNameEq gRaw.mod g.mod then none else some g.mod
-    | _ => some g.mod
+    match (lookupGlobalUnqual env.globals env.mod env.impMods x).hit? with
+    | some gRaw => if modNameEq gRaw.mod g.mod then none else some g.mod
+    | none => some g.mod
 
 /-- Verify that every name explicitly listed in `import M (a, b)` or `import M hiding (a, b)`
     actually exists in module `M` (`Phase 11.4`), catching misspelled import lists statically. -/
@@ -442,36 +442,6 @@ def insertImplicits (fuel : Nat) (env : ElabEnv)
 def freshIhName (depth : Nat) : Name :=
   '_' :: 'i' :: 'h' :: natToChars depth
 
-private def collectAppSpineAux : V2Expr → List V2Expr → V2Expr × List V2Expr
-  | .app f u, acc => collectAppSpineAux f (u :: acc)
-  | e, acc => (e, acc)
-
-private def collectAppSpine (e : V2Expr) : V2Expr × List V2Expr :=
-  collectAppSpineAux e []
-
-/-- Verify that a recursive self-call passes `recVar` in the scrutinee slot and keeps
-    every other enclosing parameter unchanged (preventing silent miscompilation of varying accumulators). -/
-def matchSelfArgs (params : List Name) (scrutName recVar : Name) : List V2Expr → Bool
-  | [] => params.isEmpty
-  | a :: as =>
-      match params with
-      | [] => false
-      | p :: ps =>
-          let expected := if nameEq p scrutName then recVar else p
-          match a with
-          | .var x none => !nameEq x wildcardName && nameEq x expected && matchSelfArgs ps scrutName recVar as
-          | _ => false
-
-/-- Check structural self-call level arguments: omitted (`none`) or exact enclosing `levelParams`. -/
-def matchSelfLvls (lparams : List Name) (lvls? : Option (List SLvl)) : Bool :=
-  match lvls? with
-  | none => true
-  | some ls => decide (ls = lparams.map SLvl.var)
-
-private def distinctElabNames : List Name → Bool
-  | [] => true
-  | x :: xs => !xs.any (nameEq · x) && distinctElabNames xs
-
 /-- Whether a root `match` is recursive: the declaration's own name occurs free in a branch. Only a
     recursive `match` elaborates the scrutinee as the branch's constructor form. A non-recursive
     one keeps reading it as the argument, as before issue #38. It has the same value there, and
@@ -479,21 +449,13 @@ private def distinctElabNames : List Name → Bool
 private def matchIsRecursive (env : ElabEnv) (branches : List V2Expr) : Bool :=
   branches.any (v2VarFree env.decl)
 
-/-- Mirror of the validator's `scrutBindersOk`: when a recursive step branch uses the scrutinee,
-    the scrutinee stands for the constructor form over the pattern binders, so they must be
-    distinct names and not `_` (PR #40 review). Nothing is required when a pattern binder reuses
-    the scrutinee's name or the step branch does not use it. -/
-private def scrutBindersNamed (sn : Name) (pats : List Name) (step : V2Expr) : Bool :=
-  pats.any (nameEq · sn) || !v2VarFree sn step ||
-    (distinctElabNames pats && !pats.any (nameEq · wildcardName))
-
 /-- Check whether structural recursion may be activated for a top-level `match sn` with motive `m?`,
     pattern binders `pats`, and generated IH binder `rName`, returning the specific
     `NonStructuralReason` when activation is blocked (issue #35). -/
 private def checkCanActivateRec (env : ElabEnv) (lctx : List LocalEntry) (sn : Name)
     (m? : Option (Name × V2Expr)) (pats : List Name) (rName : Name) :
     Except NonStructuralReason Unit := do
-  if !distinctElabNames env.allParams || env.allParams.any (nameEq · env.decl) then
+  if !distinctNames env.allParams || env.allParams.any (nameEq · env.decl) then
     throw .invalidParamNames
   if !env.atBodyRoot then
     match env.recDisabledReason? with
@@ -531,7 +493,7 @@ private def disabledRecReasonFor (env : ElabEnv) (params : List Name) (spArgs : 
   match env.recDisabledReason? with
   | some (none, r) => r
   | some (some (sn, recVar), r) =>
-      if matchSelfArgs params sn recVar spArgs then r else .notPredecessor
+      if matchRecArgs sn recVar params spArgs then r else .notPredecessor
   | none => .notPredecessor
 
 def elabSLvl (env : ElabEnv) (sl : SLvl) : Except V2ElabErr ELvl :=
@@ -1393,15 +1355,15 @@ mutual
                   .error (.nonStructuralRec env.mod env.decl env.span reason)
                 else
                 match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
-                | some (true, g) => do
+                | .localHit g | .importedHit g => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
                     let qMod? := env.gvarModForUnqual g x
                     let (st1, f', ty') ←
                       insertImplicits env.fuel env dctx.length Φ lctx st0
                         (.leaf (.gvar qMod? x els)) gTy expected?
                     fin st1 f' ty'
-                | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none => .error (.unknownName env.mod env.decl env.span x)
+                | .ambiguous => .error (.ambiguousName env.mod env.decl env.span x)
+                | .notFound => .error (.unknownName env.mod env.decl env.span x)
         | .qvar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => do
@@ -1426,12 +1388,12 @@ mutual
                   .error (.nonStructuralRec env.mod env.decl env.span reason)
                 else
                 match lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs x with
-                | some (true, g) => do
+                | .localHit g | .importedHit g => do
                     let (st0, els, gTy) ← instGlobalLvls env st g lvls?
                     let qMod? := env.gvarModForUnqual g x
                     fin st0 (.leaf (.gvar qMod? x els)) gTy
-                | some (false, _) => .error (.ambiguousName env.mod env.decl env.span x)
-                | none => .error (.unknownName env.mod env.decl env.span x)
+                | .ambiguous => .error (.ambiguousName env.mod env.decl env.span x)
+                | .notFound => .error (.unknownName env.mod env.decl env.span x)
         | .noImpQVar m x lvls? =>
             match lookupGlobalQual env.globals env.mod env.impMods m x with
             | some g => do
@@ -1478,17 +1440,17 @@ mutual
                     .ok (st2, .lam x' A' bOut, .pi .explicit x' A' B')
                 | none => .error (.cannotInfer env.mod env.decl env.span)
         | .app f u =>
-            let (hd, spArgs) := collectAppSpine (.app f u)
+            let (hd, spArgs) := collectV2App (.app f u)
             -- Inside a declaration its own unqualified name means the declaration, even when an
             -- import exports the same name (issue #230): a call is a self-call or an error.
             let isSelfUnqual := match hd with
               | .var g lvls? =>
-                  nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
+                  nameEq g env.decl && recLvlsMatch env.levelParams lvls? &&
                   (lookupLocalIdx g lctx).isNone
               | _ => false
             let isSelfNoImp := match hd with
               | .noImpVar g lvls? =>
-                  nameEq g env.decl && matchSelfLvls env.levelParams lvls? &&
+                  nameEq g env.decl && recLvlsMatch env.levelParams lvls? &&
                   (lookupLocalIdx g lctx).isNone
               | _ => false
             if isSelfUnqual && spArgs.length == env.explicitParams.length then
@@ -1496,7 +1458,7 @@ mutual
               | some rc =>
                   if !env.explicitParams.any (nameEq · rc.scrutName) then
                     .error (.nonStructuralRec env.mod env.decl env.span (.implicitScrutinee rc.scrutName))
-                  else if matchSelfArgs env.explicitParams rc.scrutName rc.recVar spArgs then
+                  else if matchRecArgs rc.scrutName rc.recVar env.explicitParams spArgs then
                     match lookupLocalIdx rc.ihName lctx with
                     | some (idx, le) =>
                         match findShadowedRecBinder env rc lctx idx with
@@ -1509,7 +1471,7 @@ mutual
             else if isSelfNoImp && spArgs.length == env.allParams.length then
               match env.activeRec? with
               | some rc =>
-                  if matchSelfArgs env.allParams rc.scrutName rc.recVar spArgs then
+                  if matchRecArgs rc.scrutName rc.recVar env.allParams spArgs then
                     match lookupLocalIdx rc.ihName lctx with
                     | some (idx, le) =>
                         match findShadowedRecBinder env rc lctx idx with
@@ -1939,7 +1901,7 @@ mutual
             | some (base, segs) =>
                 let baseKnown :=
                   (lookupLocalIdx base lctx).isSome ||
-                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs base).isSome
+                  (lookupGlobalUnqualSpecs env.globals env.mod env.effectiveImpSpecs base).isPresent
                 if !baseKnown then
                   match (base :: segs).reverse with
                   | last :: revMod => .error (.unknownQualName env.mod env.decl env.span revMod.reverse last)
@@ -2048,7 +2010,7 @@ mutual
                       else (none, none)
                   | none => (none, none)
                 if let some sn := recSn? then
-                  if !scrutBindersNamed sn [k] s then
+                  if !scrutBindersOk sn [k] s then
                     throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
                 let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .zero))
                   (recSn?.map fun sn => (sn, .leaf .nat, .leaf .zero))
@@ -2092,7 +2054,7 @@ mutual
                       else (none, none)
                   | none => (none, none)
                 if let some sn := recSn? then
-                  if !scrutBindersNamed sn [h, t] c then
+                  if !scrutBindersOk sn [h, t] c then
                     throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
                 let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .nil))
                   (recSn?.map fun sn => (sn, .unOp .list A, .leaf .nil))
@@ -2181,88 +2143,36 @@ private def splitSuffixRecParams (params : List V2Param) (sn : Name) :
 
 /-- Check whether `e` contains a structurally recursive call to `fn` whose prefix arguments match
     `preExp`/`preAll` on `(sn, recVar)` while varying at least one trailing parameter (or partially
-    applying `fn` to the prefix only). Used so `D15` generalizes trailing parameters only when
-    needed, preserving `evalNatLit` (`M10.0n`) fast-path compilation on fixed-parameter functions. -/
+    applying `fn` to the prefix only). Uses `V2Expr.anyScoped` (`σ = Bool` tracking inner `.app`
+    spine prefixes) so `D15` is exact over arbitrarily deep ASTs with zero fuel (#148). -/
 private def hasVaryingSelfCall (fn : Name) (lparams fullExp fullAll preExp preAll : List Name)
-    (sn recVar : Name) (fuel : Nat) (e : V2Expr) : Bool :=
-  match fuel with
-  | 0 => false
-  | fuel' + 1 =>
-      let go := hasVaryingSelfCall fn lparams fullExp fullAll preExp preAll sn recVar fuel'
-      let goOpt : Option V2Expr → Bool
-        | none => false
-        | some x => go x
-      let goMotive : Option (Name × V2Expr) → Bool
-        | none => false
-        | some (x, C) => !nameEq fn x && go C
-      match e with
-      | .leaf _ | .var _ _ | .qvar _ _ _ | .noImpVar _ _ | .noImpQVar _ _ _ | .hole _ | .byTactics _ => false
-      | .unOp _ a | .plam _ a | .proj a _ => go a
-      | .binOp _ a b | .arrow a b | .prod a b | .eqPath a b
-      | .split _ a _ b | .coe _ a _ _ b | .coeSusp _ a _ _ b | .coeTrunc _ a _ _ b =>
-          go a || go b
-      | .app _ _ =>
-          let (hd, spArgs) := collectAppSpine e
-          let selfHit :=
-            match hd with
-            | .var g lvls? =>
-                nameEq g fn && matchSelfLvls lparams lvls? &&
-                preExp.any (nameEq · sn) &&
-                spArgs.length >= preExp.length &&
-                matchSelfArgs preExp sn recVar (spArgs.take preExp.length) &&
-                !(spArgs.length >= fullExp.length &&
-                  matchSelfArgs fullExp sn recVar (spArgs.take fullExp.length))
-            | .noImpVar g lvls? =>
-                nameEq g fn && matchSelfLvls lparams lvls? &&
-                spArgs.length >= preAll.length &&
-                matchSelfArgs preAll sn recVar (spArgs.take preAll.length) &&
-                !(spArgs.length >= fullAll.length &&
-                  matchSelfArgs fullAll sn recVar (spArgs.take fullAll.length))
-            | _ => false
-          selfHit || go hd || spArgs.any go
-      | .pi _ x a b | .sigma x a b | .cPi x a b | .cSigma x a b =>
-          go a || (!nameEq fn x && go b)
-      | .lam x A? b => goOpt A? || ((nameEq x wildcardName || !nameEq fn x) && go b)
-      | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .path a b c
-      | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c
-      | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
-          go a || go b || go c
-      | .coeId _ a b c _ _ d => go a || go b || go c || go d
-      | .glueTm _ a b c d f => go a || go b || go c || go d || go f
-      | .emptyRec m? t => goMotive m? || go t
-      | .boolRec m? t u0 u1 => goMotive m? || go t || go u0 || go u1
-      | .natRec m? z k r s t =>
-          goMotive m? || go z || (!nameEq fn k && !nameEq fn r && go s) || go t
-      | .sumRec m? a u b w t =>
-          goMotive m? || (!nameEq fn a && go u) || (!nameEq fn b && go w) || go t
-      | .listRec m? z h t r c xs =>
-          goMotive m? || go z || (!nameEq fn h && !nameEq fn t && !nameEq fn r && go c) || go xs
-      | .s1Rec m? b _ l sc => goMotive m? || go b || go l || go sc
-      | .suspRec m? nT sT a _ m sc =>
-          goMotive m? || go nT || go sT || (!nameEq fn a && go m) || go sc
-      | .truncRec m? a f sq sc =>
-          goMotive m? || (!nameEq fn a && go f) || go sq || go sc
-      | .idRec y p C A a0 dT e' =>
-          (!nameEq fn y && !nameEq fn p && go C) || go A || go a0 || go dT || go e'
-      | .quot A x y R | .cQuot A x y R =>
-          go A || (!nameEq fn x && !nameEq fn y && go R)
-      | .quotEq a0 a1 rel _ => go a0 || go a1 || go rel
-      | .quotTrunc x y p q _ _ => go x || go y || go p || go q
-      | .coeQuot _ A x y R _ _ b =>
-          go A || (!nameEq fn x && !nameEq fn y && go R) || go b
-      | .quotRec m? a f eq tr sc =>
-          goMotive m? || (!nameEq fn a && go f) || go eq || go tr || go sc
-      | .pushout A B C f g | .cPushout A B C f g =>
-          go A || go B || go C || go f || go g
-      | .glueP f? g? c _ => goOpt f? || goOpt g? || go c
-      | .coePushout _ A B C f g _ _ b =>
-          go A || go B || go C || go f || go g || go b
-      | .pushoutRec m? a fl b fr cp _ fg sc =>
-          goMotive m? || (!nameEq fn a && go fl) || (!nameEq fn b && go fr) ||
-          (!nameEq fn cp && go fg) || go sc
-      | .letIn x ty? eVal body => goOpt ty? || go eVal || (!nameEq fn x && go body)
-      | .matchExpr sc m? brs =>
-          go sc || goMotive m? || brs.any fun (p, b) => !v2PatBinds fn p && go b
+    (sn recVar : Name) (e : V2Expr) : Bool :=
+  let spec : V2AnySpec Bool :=
+    { onApp := fun inAppHead f u =>
+        if inAppHead then false
+        else
+          let (hd, spArgs) := collectV2App (.app f u)
+          match hd with
+          | .var g lvls? =>
+              nameEq g fn && recLvlsMatch lparams lvls? &&
+              preExp.any (nameEq · sn) &&
+              spArgs.length >= preExp.length &&
+              matchRecArgs sn recVar preExp (spArgs.take preExp.length) &&
+              !(spArgs.length >= fullExp.length &&
+                matchRecArgs sn recVar fullExp (spArgs.take fullExp.length))
+          | .noImpVar g lvls? =>
+              nameEq g fn && recLvlsMatch lparams lvls? &&
+              spArgs.length >= preAll.length &&
+              matchRecArgs sn recVar preAll (spArgs.take preAll.length) &&
+              !(spArgs.length >= fullAll.length &&
+                matchRecArgs sn recVar fullAll (spArgs.take fullAll.length))
+          | _ => false
+      enterAppFn := fun _ => true
+      enterChild := fun _ => false
+      enterTerm := fun isLam x _ =>
+        if (if isLam then !nameEq x wildcardName && nameEq fn x else nameEq fn x) then none else some false
+      enterPat := fun p _ => if v2PatBinds fn p then none else some false }
+  V2Expr.anyScoped spec e false
 
 private inductive SuffixRecBranches where
   | nat (z : V2Expr) (k : Name) (s : V2Expr)
@@ -2270,13 +2180,13 @@ private inductive SuffixRecBranches where
 
 /-- Detect when a declaration's root `Nat`/`List` recursive `match` should generalize trailing
     explicit parameters into the recursor motive (`D15`, issue #5). -/
-private def detectSuffixRec? (astFuel : Nat) (d : V2Decl) :
+private def detectSuffixRec? (d : V2Decl) :
     Option (List V2Param × List V2Param × Name × Option (Name × V2Expr) × SuffixRecBranches) :=
   match d.body with
   | some (.matchExpr (.var sn none) m? brs) =>
       let allParams := d.params.map (·.name)
       let fullExp := (d.params.filter fun p => p.mode == .explicit).map (·.name)
-      if !distinctElabNames allParams || allParams.any (nameEq · d.name) || v2MotiveVarFree sn m? then
+      if !distinctNames allParams || allParams.any (nameEq · d.name) || v2MotiveVarFree sn m? then
         none
       else
         match splitSuffixRecParams d.params sn with
@@ -2293,12 +2203,12 @@ private def detectSuffixRec? (astFuel : Nat) (d : V2Decl) :
               match brs with
               | [(.pZero, z), (.pSucc k, s)] =>
                   let isRec := v2VarFree d.name z || v2VarFree d.name s
-                  if isRec && (sufDep || hasVaryingSelfCall d.name d.levelParams fullExp allParams preExp preAll sn k astFuel s) then
+                  if isRec && (sufDep || hasVaryingSelfCall d.name d.levelParams fullExp allParams preExp preAll sn k s) then
                     some (preParams, sufParams, sn, m?, .nat z k s)
                   else none
               | [(.pNil, z), (.pCons h t, c)] =>
                   let isRec := v2VarFree d.name z || v2VarFree d.name c
-                  if isRec && (sufDep || hasVaryingSelfCall d.name d.levelParams fullExp allParams preExp preAll sn t astFuel c) then
+                  if isRec && (sufDep || hasVaryingSelfCall d.name d.levelParams fullExp allParams preExp preAll sn t c) then
                     some (preParams, sufParams, sn, m?, .list z h t c)
                   else none
               | _ => none
@@ -2367,7 +2277,7 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
       let (stM, mVar, C) ← elabMotive ()
       if let some p := ([k]).find? (fun p => nameEq p d.name || (allParamNames.any (nameEq · p) && !nameEq p sn)) then
         throw (.nonStructuralRec envTy.mod d.name d.span (.patternShadowsParam p))
-      if !scrutBindersNamed sn [k] s then
+      if !scrutBindersOk sn [k] s then
         throw (.scrutNeedsNamedBinders envTy.mod d.name d.span sn)
       let rName := pickFreshGenName freshIhName lctxPre envPre.globals (d.name :: k :: allParamNames)
       let (st3, z') ← elabSuffixLams envPre z stM lctxPre (C.tsubst1 0 (.leaf .zero))
@@ -2386,7 +2296,7 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
       let (stM, mVar, C) ← elabMotive ()
       if let some p := ([h, t]).find? (fun p => nameEq p d.name || (allParamNames.any (nameEq · p) && !nameEq p sn)) then
         throw (.nonStructuralRec envTy.mod d.name d.span (.patternShadowsParam p))
-      if !scrutBindersNamed sn [h, t] c then
+      if !scrutBindersOk sn [h, t] c then
         throw (.scrutNeedsNamedBinders envTy.mod d.name d.span sn)
       let rName := pickFreshGenName freshIhName lctxPre envPre.globals (d.name :: h :: t :: allParamNames)
       let (st3, z') ← elabSuffixLams envPre z stM lctxPre (C.tsubst1 0 (.leaf .nil))
@@ -2413,9 +2323,9 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : V2De
 def hintOwnNameImport (mod : ModName) (impSpecs : List V2ImportSpec) (globals : List GlobalInfo)
     (d : V2Decl) : V2ElabErr → V2ElabErr
   | .nonStructuralRec m dn sp .notPredecessor =>
-      match lookupGlobalUnqualSpecs globals mod impSpecs d.name with
-      | some (true, g) => .nonStructuralRec m dn sp (.ownNameIsImported g.mod)
-      | _ => .nonStructuralRec m dn sp .notPredecessor
+      match (lookupGlobalUnqualSpecs globals mod impSpecs d.name).hit? with
+      | some g => .nonStructuralRec m dn sp (.ownNameIsImported g.mod)
+      | none => .nonStructuralRec m dn sp .notPredecessor
   | e => e
 
 /-- Elaborate one `V2Decl` into canonical `V1` `SDecl` + updated `GlobalInfo` entry
@@ -2446,7 +2356,7 @@ def elabV2DeclCore (fuel : Nat) (mod : ModName) (impSpecs : List V2ImportSpec) (
             .error (.tacticInTransparentDef mod d.name d.span)
           else
             let genRes ←
-              match detectSuffixRec? astFuel d with
+              match detectSuffixRec? d with
               | some (preParams, sufParams, sn, m?, kind) =>
                   let preTys := paramTys.take preParams.length
                   let sufTys := paramTys.drop preParams.length
