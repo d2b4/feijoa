@@ -30,6 +30,14 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-07 — Fix $O(2^k)$ Eager `withLamExpected` Synthesis Evaluation in Kernel `bidirStep` (Issue #249)
+
+- **Finding:** Benchmarking nested annotated β-redexes for `#98` exposed an $O(2^k)$ blowup in `Feijoa/Kernel/Check/Defs.lean` (`withLamExpected`): `withLamExpected` took its `expected = none` synthesis branch `kNone` **by value** (`CheckOutcome (Ty d n)`) rather than as a thunk (`Unit → CheckOutcome (Ty d n)`). In strict call-by-value Lean 4, checking every `.lam A t` against `some E` first ran `recTy Φ Γ A` and `recTm Φ (.snoc Γ A) t none` (synthesizing a type for `t`), discarded that result inside `withLamExpected`, and then checked `t` against `some B'`. Any declaration with `k` nested checked `.lam` binders over a synthesis-capable body (such as multi-parameter theorems in `lib/` or `k`-deep β-shared `let` chains) checked its inner body **$2^k$ times**.
+- **Fix:** Thunked `kNone : Unit → CheckOutcome (Ty d n)` (`| none => kNone ()`) in `withLamExpected` and wrapped `bidirStep`'s `.lam` synthesis continuation in `fun () => ...` (`0` proof changes across `Check/Sound.lean` and `Complete.lean`, since `(fun () => X) ()` is definitionally `X`).
+- **Measurements (Linux 6.18.65 x86_64, Lean `4.36.0`):**
+  - Nested checked `.lam` / annotated β-redex chain (`feijoa check --v1-strict`): `k = 12` `190.5 ms → 12.1 ms`; `k = 14` `768.2 ms → 6.0 ms`; `k = 16` `3,116.8 ms → 11.4 ms` (**`273×` faster**); `k = 18` `> 5,000 ms → 9.4 ms`; `k = 36` `12.4 ms`; `k = 72` `29.9 ms`.
+  - Full 47-module library gate (`bash scripts/verify-lib.sh --bench`): total checking time dropped from **`28.6 s` to `11.1 s` (`2.58×` faster)** (`SyntheticHomotopy.EckmannHiltonSquares`: `26.0 → 12.5 ms/decl`).
+
 ### 2026-12-07 — Per-Document `feijoa lsp` Import Ambiguity & Batch Parity Theorems (Issue #221)
 
 - **Finding:** `runLspServer` (`Feijoa/LSP/IO.lean`) scanned every `--root` directory at startup via `scanDirFjFilesIO` (`57` LOC, no other callers) and exited `1` with `AMBIGUOUS_MODULE` whenever two roots offered different files for *any* module — even when no open document imported it. Meanwhile, `runLspServer`'s per-document import path already resolved every opened or edited buffer's transitive imports via `loadTransitiveImportsIO` (the exact helper `Main.lean` calls in `loadProjectMap`) and published `AMBIGUOUS_MODULE` through `recordPreCheckDiagnostic`.

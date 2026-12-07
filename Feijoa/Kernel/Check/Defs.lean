@@ -32,12 +32,13 @@ def withExpected {d n : Nat} (expected : Option (Ty d n))
   | none => .error .cannotInfer
 
 /-- Dispatch `.lam` between synthesis (`none`) and checking (`some E`) without
-    splitting `bidir`'s top-level structural matcher on `Option`. -/
+    splitting `bidir`'s top-level structural matcher on `Option`. `kNone` is thunked (`Unit → ...`)
+    so checking `.lam` against `some E` never evaluates synthesis eagerly (issue #249). -/
 def withLamExpected {d n : Nat} (expected : Option (Ty d n))
-    (kNone : CheckOutcome (Ty d n))
+    (kNone : Unit → CheckOutcome (Ty d n))
     (kSome : Ty d n → CheckOutcome (Ty d n)) : CheckOutcome (Ty d n) :=
   match expected with
-  | none => kNone
+  | none => kNone ()
   | some E => kSome E
 
 /-- Type-checker step function for `TyWf` parameterized by recursive callbacks. -/
@@ -157,8 +158,9 @@ def bidirStep
         | _ => .error .notSum
   | .lam A t =>
       withLamExpected expected
-        ((recTy Φ Γ A).bind fun _ =>
-         (recTm Φ (.snoc Γ A) t none).map fun B => .pi A B)
+        (fun () =>
+          (recTy Φ Γ A).bind fun _ =>
+          (recTm Φ (.snoc Γ A) t none).map fun B => .pi A B)
         (fun E =>
           (whnfTy fuel S Φ Γ E).bind fun
             | .pi A' B' =>

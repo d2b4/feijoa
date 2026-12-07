@@ -485,4 +485,16 @@ private def p113bId2 : Tm 0 0 := .lam (.pi .nat .nat) (.var 0)
     (.app (.app (.lam .nat (.lam .nat (.var 1))) .zero) (.succ .zero))
     (.succ .zero) .nat == .ok false
 
+-- Issue #249: `withLamExpected` thunks `kNone`, so checking `k` nested `.lam` binders against
+-- `some (.pi ...)` runs in `O(k)` rather than `O(2^k)` (`k = 24` would take `2^24` steps before #249).
+private def nestedCheckedLamBeta : Nat → ∀ {n : Nat}, Tm 0 (n + 1)
+  | 0, _ => .succ (.var 0)
+  | k + 1, _ =>
+      .app (.ann (.lam .nat (nestedCheckedLamBeta k)) (.pi .nat .nat)) (.succ (.var 0))
+
+#guard checkType 16 .nil (d := 0) [] (.snoc .nil .nat) (nestedCheckedLamBeta 24) .nat == .ok ()
+#guard inferType 16 .nil (d := 0) [] .nil (.lam .nat (nestedCheckedLamBeta 24)) == .ok (.pi .nat .nat)
+-- Negative control: wrong expected type on the 24-deep checked `.lam` chain fails with `.typeMismatch`
+#guard checkType 16 .nil (d := 0) [] (.snoc .nil .nat) (nestedCheckedLamBeta 24) .bool == .error .typeMismatch
+
 end Feijoa.Kernel.Tests
