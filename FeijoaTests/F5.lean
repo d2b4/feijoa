@@ -1,5 +1,5 @@
 import Feijoa.Kernel
-import Feijoa.Extract
+import Feijoa.Extract.Residualize.EntryDefs
 import Feijoa.Model
 
 /-!

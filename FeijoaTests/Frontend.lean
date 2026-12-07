@@ -1,4 +1,4 @@
-import Feijoa.Frontend.Resolve
+import Feijoa.Frontend.Resolve.Check.Defs
 
 namespace Feijoa.Frontend.Tests
 

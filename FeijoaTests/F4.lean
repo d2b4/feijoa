@@ -1,6 +1,6 @@
 import Feijoa.Kernel
-import Feijoa.Frontend.Resolve
-import Feijoa.Extract
+import Feijoa.Frontend.Resolve.Check.Defs
+import Feijoa.Extract.Residualize.EntryDefs
 import Feijoa.Model
 
 /-! ## Fragment `F4` (`M4.1`) Tests: Built-in Polymorphic `List A` (Core, Kernel & Model) -/

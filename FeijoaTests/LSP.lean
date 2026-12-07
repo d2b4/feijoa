@@ -1,4 +1,5 @@
-import Feijoa.LSP
+import Feijoa.LSP.IO
+import Feijoa.CLI.Json.Sound
 
 /-!
 # LSP 3.17 Server, Incremental Prefix Cache & Protocol Negative Tests (`FeijoaTests/LSP.lean`)

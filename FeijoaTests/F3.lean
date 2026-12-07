@@ -1,6 +1,5 @@
 import Feijoa.Kernel
-import Feijoa.Frontend.Resolve
-import Feijoa.Extract
+import Feijoa.Extract.Residualize.EntryDefs
 import Feijoa.Model
 
 /-! ## Fragment `F3` Tests: Predicative Tarski Universes, `Glue`, and Computational Univalence -/
