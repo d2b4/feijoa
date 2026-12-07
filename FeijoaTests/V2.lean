@@ -5177,4 +5177,80 @@ private def i148TailRecSrc : List Char :=
   | .error _ => false
 end Issue148Tests
 
+-- 66. Issue #150: PrettyV1 `PrettyWf` / `parseChars` corner cases & `etmToSExpr` `idxCaptureErr` controls.
+section Issue150Tests
+-- 66a. Level parameter named `"max"` (not a V1 reserved keyword, only contextual in `max l1 l2`
+--      with `inMax = true` parenthesization) satisfies `PrettyWf = true`, round-trips through
+--      `prettySModuleCheckedChars` + `parseChars`, and checks cleanly under `V1` `checkCharModules`.
+private def i150LvlParamMaxMod : SModule :=
+  { name := ["M150Max".toList], imports := []
+    decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "idMax".toList
+                levelParams := ["max".toList]
+                ty := .pi "A".toList (.u (.lmax (.var "max".toList) (.nat 0)))
+                        (.pi "x".toList (.el (.var "A".toList [])) (.el (.var "A".toList [])))
+                body := some (.lam "A".toList (.u (.lmax (.var "max".toList) (.nat 0)))
+                          (.lam "x".toList (.el (.var "A".toList [])) (.var "x".toList []))) }] }
+
+#guard PrettyWf i150LvlParamMaxMod == true
+#guard match prettySModuleCheckedChars i150LvlParamMaxMod with
+  | .ok cs =>
+      match parseChars cs with
+      | .ok m' =>
+          eraseModSpans m' == eraseModSpans i150LvlParamMaxMod &&
+          match checkCharModules (fun mn => if mn == ["M150Max".toList] then some cs else none)
+              ["M150Max".toList] 64 with
+          | .ok rep => rep.decls.length == 1
+          | .error _ => false
+      | .error _ => false
+  | .error _ => false
+
+-- 66b. Deeply left-nested application spine `((...(f x) x) ... x)` (depth 24, where `ppSExprItemsAux true`
+--      parenthesizes every inner `.app` with `(` `)` adding 2 tokens per level) satisfies `PrettyWf = true`
+--      and round-trips through `parseChars` within `4 * toks.length + 8` fuel.
+private def mkLeftAppChain : Nat → SExpr → SExpr → SExpr
+  | 0, acc, _ => acc
+  | n + 1, acc, arg => mkLeftAppChain n (.app acc arg) arg
+
+private def i150DeepAppMod : SModule :=
+  { name := ["M150Deep".toList], imports := []
+    decls := [{ span := ⟨1, 1⟩, kind := .defDecl, name := "deep".toList, levelParams := []
+                ty := .pi "f".toList (.pi "_x".toList .nat .nat) (.pi "x".toList .nat .nat)
+                body := some (.lam "f".toList (.pi "_x".toList .nat .nat)
+                          (.lam "x".toList .nat
+                            (mkLeftAppChain 24 (.var "f".toList []) (.var "x".toList [])))) }] }
+
+#guard PrettyWf i150DeepAppMod == true
+#guard match parseChars (prettySModuleChars i150DeepAppMod) with
+  | .ok m' => eraseModSpans m' == eraseModSpans i150DeepAppMod
+  | .error _ => false
+
+-- 66c. Reason-checked negative controls for `#150` Bug A: out-of-bounds `.lvar` / `EDim.var`
+--      must fail with `.nameCapture _ _ _ ['_', 'v']` (resp. `['_', 'd']`) rather than silently
+--      retargeting to local index `0` under a `['_', 'v']` / `['_', 'd']` binder or to a global.
+#guard match etmToSExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_v".toList] (.lvar 3) with
+  | .error (.nameCapture _ _ _ nm) => nm == ['_', 'v']
+  | _ => false
+#guard match etmToSExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] [] (.lvar 0) with
+  | .error (.nameCapture _ _ _ nm) => nm == ['_', 'v']
+  | _ => false
+#guard match etmToSExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) ["_d".toList] ["p".toList]
+    (.papp (.lvar 0) (.var 3)) with
+  | .error (.nameCapture _ _ _ nm) => nm == ['_', 'd']
+  | _ => false
+
+-- 66d. Reason-checked negative & positive controls for `#150` Bug B: a referenced `wildcardName`
+--      (`_`) binder is rejected by `etmToSExpr` with `.nameCapture _ _ _ ['_']` (since `V1`
+--      `lookupLocal` and `sexprToETm` never resolve `_`), whereas an unreferenced `_` binder
+--      succeeds and round-trips via `sexprToETm` to the exact outer de Bruijn index.
+#guard match etmToSExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_".toList] (.lvar 0) with
+  | .error (.nameCapture _ _ _ nm) => nm == ['_']
+  | _ => false
+#guard match etmToSExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) ["_".toList] [] (.loop (.var 0)) with
+  | .error (.nameCapture _ _ _ nm) => nm == ['_']
+  | _ => false
+#guard match etmToSExpr 16 ["M".toList] "f".toList ⟨1, 1⟩ ({} : ElabState) [] ["_".toList, "x".toList] (.lvar 1) with
+  | .ok s => sexprToETm [] ["_".toList, "x".toList] s == some (.lvar 1)
+  | .error _ => false
+end Issue150Tests
+
 end Feijoa.V2.Tests

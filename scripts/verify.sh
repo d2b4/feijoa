@@ -317,6 +317,14 @@ REQUIRED_THEOREMS = {
     # Issue #205: batch acceptance gives every step of the server's cold path
     "Feijoa.LSP.checkDeclsIncremental_complete",
     "Feijoa.LSP.checkV2CharModules_coldPath",
+    # Issue #150: PrettyV1 parseChars round-trip & ElabIR binder-hygiene / hint-reconstruction specs
+    "Feijoa.Frontend.V2.lexChars_prettySModuleChars",
+    "Feijoa.Frontend.V2.parseChars_prettySModuleChars",
+    "Feijoa.Frontend.V2.prettySModuleCheckedChars_roundTrip",
+    "Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx",
+    "Feijoa.Frontend.V2.sexprToETm_etmToSExpr",
+    "Feijoa.Frontend.V2.etmToSExpr_elabTy_binding",
+    "Feijoa.Frontend.V2.etmToSExpr_elabTm_binding",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

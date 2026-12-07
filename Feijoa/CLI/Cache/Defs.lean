@@ -1,7 +1,7 @@
 import Feijoa.CLI.Json.Defs
 import Feijoa.CLI.Check.Defs
 import Feijoa.CLI.Sha256
-import Feijoa.Frontend.V2.PrettyV1Check
+import Feijoa.Frontend.V2.PrettyV1Check.Defs
 
 namespace Feijoa.CLI
 

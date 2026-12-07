@@ -540,7 +540,7 @@ private def ParseFnsSound (fns : ParseFns) : Prop :=
   (∀ {ts rem e}, fns.atom ts = .ok (e, rem) → ParsesAtom ts e rem)
 
 /-- Single-token dispatch for `F3` surface expression forms (`U`, `El`, `lift`, codes, `Glue`). -/
-private def parseF3Expr? (fns : ParseFns) (cof : List Tok → Except FrontErr (SCof × List Tok))
+def parseF3Expr? (fns : ParseFns) (cof : List Tok → Except FrontErr (SCof × List Tok))
     (lvlAtom : List Tok → Except FrontErr (SLvl × List Tok))
     (t : Tok) (rest : List Tok) : Option (Except FrontErr (SExpr × List Tok)) :=
   match t.kind with
@@ -1631,7 +1631,7 @@ private theorem parseF3Expr?_sound {fns : ParseFns}
   · cases h
 
 /-- Single-token dispatch for `F1`/`F2` expression forms, falling back to `parseF3Expr?` and `fns.app`. -/
-private def parseExprStep (fns : ParseFns) (cof : List Tok → Except FrontErr (SCof × List Tok))
+def parseExprStep (fns : ParseFns) (cof : List Tok → Except FrontErr (SCof × List Tok))
     (lvlAtom : List Tok → Except FrontErr (SLvl × List Tok))
     (ts : List Tok) : Except FrontErr (SExpr × List Tok) :=
   match ts with
@@ -2124,7 +2124,7 @@ private theorem parseExprStep_sound {fns : ParseFns}
             exact .app (ihApp h)
 
 /-- Single-token dispatch for atomic surface expressions. -/
-private def parseAtomStep (fns : ParseFns) (dotFuel : Nat) (ts : List Tok) :
+def parseAtomStep (fns : ParseFns) (dotFuel : Nat) (ts : List Tok) :
     Except FrontErr (SExpr × List Tok) :=
   match ts with
   | [] => .error (.unexpectedEof ⟨0, 0⟩)

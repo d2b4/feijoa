@@ -2307,4 +2307,78 @@ example :
 #print axioms Feijoa.LSP.checkDeclsIncremental_complete
 #print axioms Feijoa.LSP.checkV2CharModules_coldPath
 
+/-! ## Issue #150: `PrettyV1` `parseChars` Round-Trip & `ElabIR` Binder-Hygiene / Hint-Reconstruction Specs -/
+
+example :
+    ∀ {m : Feijoa.Frontend.SModule},
+      Feijoa.Frontend.V2.PrettyWf m = true →
+      ∃ toks : List Feijoa.Frontend.Tok,
+        Feijoa.Frontend.lexChars (Feijoa.Frontend.V2.prettySModuleChars m) = .ok toks ∧
+        toks.map (·.kind) = (Feijoa.Frontend.V2.prettySModuleItems m).filterMap Feijoa.Frontend.V2.V1EmitItem.tok? :=
+  @Feijoa.Frontend.V2.lexChars_prettySModuleChars
+
+example :
+    ∀ {m : Feijoa.Frontend.SModule},
+      Feijoa.Frontend.V2.PrettyWf m = true →
+      ∃ m' : Feijoa.Frontend.SModule,
+        Feijoa.Frontend.parseChars (Feijoa.Frontend.V2.prettySModuleChars m) = .ok m' ∧
+        Feijoa.Frontend.V2.eraseModSpans m' = Feijoa.Frontend.V2.eraseModSpans m :=
+  @Feijoa.Frontend.V2.parseChars_prettySModuleChars
+
+example :
+    ∀ {m : Feijoa.Frontend.SModule} {cs : List Char},
+      Feijoa.Frontend.V2.prettySModuleCheckedChars m = .ok cs →
+      cs = Feijoa.Frontend.V2.prettySModuleChars m ∧
+        ∃ m', Feijoa.Frontend.parseChars cs = .ok m' ∧
+          Feijoa.Frontend.V2.eraseModSpans m' = Feijoa.Frontend.V2.eraseModSpans m :=
+  @Feijoa.Frontend.V2.prettySModuleCheckedChars_roundTrip
+
+example :
+    ∀ (ctx : List Feijoa.Frontend.Name) (nm : Feijoa.Frontend.Name),
+      (Feijoa.Frontend.lookupLocal ctx nm).map Fin.val = Feijoa.Frontend.V2.lookupNameIdx nm ctx :=
+  @Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx
+
+example :
+    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
+      {sp : Feijoa.Frontend.Span} {st : Feijoa.Frontend.V2.ElabState}
+      (t : Feijoa.Frontend.V2.ETm) {dNames tNames : List Feijoa.Frontend.Name}
+      {s : Feijoa.Frontend.SExpr},
+      Feijoa.Frontend.V2.etmToSExpr fuel mod decl sp st dNames tNames t = .ok s →
+      Feijoa.Frontend.V2.sexprToETm dNames tNames s = some (t.emitNorm fuel st) :=
+  @Feijoa.Frontend.V2.sexprToETm_etmToSExpr
+
+example :
+    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
+      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.V2.ElabState}
+      {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
+      {impMods : List Feijoa.Frontend.ModName}
+      {lctx dNames tNames : List Feijoa.Frontend.Name}
+      {t : Feijoa.Frontend.V2.ETm} {s : Feijoa.Frontend.SExpr}
+      {ty : Feijoa.Syntax.Ty dNames.length tNames.length},
+      Feijoa.Frontend.V2.etmToSExpr fuel mod decl sp st dNames tNames t = .ok s →
+      Feijoa.Frontend.elabTy syms curMod impMods lctx sp1 dNames tNames s = .ok ty →
+      Feijoa.Frontend.V2.ETmMatchesTy syms curMod impMods dNames.length tNames.length t ty :=
+  @Feijoa.Frontend.V2.etmToSExpr_elabTy_binding
+
+example :
+    ∀ {fuel : Nat} {mod : Feijoa.Frontend.ModName} {decl : Feijoa.Frontend.Name}
+      {sp sp1 : Feijoa.Frontend.Span} {st : Feijoa.Frontend.V2.ElabState}
+      {syms : List Feijoa.Frontend.SymEntry} {curMod : Feijoa.Frontend.ModName}
+      {impMods : List Feijoa.Frontend.ModName}
+      {lctx dNames tNames : List Feijoa.Frontend.Name}
+      {t : Feijoa.Frontend.V2.ETm} {s : Feijoa.Frontend.SExpr}
+      {tm : Feijoa.Syntax.Tm dNames.length tNames.length},
+      Feijoa.Frontend.V2.etmToSExpr fuel mod decl sp st dNames tNames t = .ok s →
+      Feijoa.Frontend.elabTm syms curMod impMods lctx sp1 dNames tNames s = .ok tm →
+      Feijoa.Frontend.V2.ETmMatchesTm syms curMod impMods dNames.length tNames.length t tm :=
+  @Feijoa.Frontend.V2.etmToSExpr_elabTm_binding
+
+#print axioms Feijoa.Frontend.V2.lexChars_prettySModuleChars
+#print axioms Feijoa.Frontend.V2.parseChars_prettySModuleChars
+#print axioms Feijoa.Frontend.V2.prettySModuleCheckedChars_roundTrip
+#print axioms Feijoa.Frontend.V2.lookupLocal_val_eq_lookupNameIdx
+#print axioms Feijoa.Frontend.V2.sexprToETm_etmToSExpr
+#print axioms Feijoa.Frontend.V2.etmToSExpr_elabTy_binding
+#print axioms Feijoa.Frontend.V2.etmToSExpr_elabTm_binding
+
 end Feijoa.Audit
