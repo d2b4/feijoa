@@ -674,5 +674,360 @@ theorem resolveImport_fallback_only_when_no_root_offers {Dir Path RealPath Mod :
       | cons o1 rest =>
           cases rest <;> rfl
 
+/-! ## 4. Per-Document Transitive Import Reachability & Batch/LSP Parity (`#221`) -/
+
+private theorem dropSeenImportsBy_sub {Mod Key : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (seen : List Key) :
+    ∀ {wl : List Mod} {x : Mod}, x ∈ dropSeenImportsBy keyOf seen wl → x ∈ wl
+  | [], _, h => by cases h
+  | imp :: rest, x, h => by
+      dsimp only [dropSeenImportsBy] at h
+      split at h
+      · exact List.Mem.tail _ (dropSeenImportsBy_sub keyOf seen h)
+      · cases h with
+        | head => exact List.Mem.head _
+        | tail _ h' => exact List.Mem.tail _ h'
+
+private theorem dropSeenImportsBy_head_not_seen {Mod Key : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (seen : List Key) :
+    ∀ {wl : List Mod} {imp : Mod} {rest : List Mod},
+      dropSeenImportsBy keyOf seen wl = imp :: rest → keyOf imp ∉ seen
+  | [], _, _, h => by cases h
+  | m0 :: ms, imp, rest, h => by
+      dsimp only [dropSeenImportsBy] at h
+      cases hAny : seen.any (fun k => decide (k = keyOf m0)) with
+      | true =>
+          rw [hAny] at h; simp only [↓reduceIte] at h
+          exact dropSeenImportsBy_head_not_seen keyOf seen h
+      | false =>
+          rw [hAny] at h; simp only [Bool.false_eq_true, ↓reduceIte, List.cons.injEq] at h
+          obtain ⟨rfl, _⟩ := h
+          intro hMem
+          have hT : seen.any (fun k => decide (k = keyOf m0)) = true :=
+            List.any_eq_true.mpr ⟨keyOf m0, hMem, decide_eq_true rfl⟩
+          rw [hAny] at hT; cases hT
+
+/-- **Theorem 5 (Unreached-module irrelevance, `#221`):**
+    Two resolvers `(resolve₁, readContent₁)` and `(resolve₂, readContent₂)` that agree on a
+    transitively closed set `Reach : Key → Prop` containing `worklist` yield the exact same
+    `loadTransitiveImportsFrom (m := Id)` outcome. In particular, an ambiguous or broken module
+    that `worklist` never reaches cannot trigger `AMBIGUOUS_MODULE` or block document checking. -/
+theorem loadTransitiveImportsFrom_unreached_congr
+    {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (limit : Nat)
+    (resolve₁ resolve₂ : Key → ResolveImportResult Path RealPath Key)
+    (readContent₁ readContent₂ : Key → Path → Option String → Except Err String)
+    (parseImps : String → List Mod)
+    (mkUri : RealPath → Uri)
+    (mkAmbigErr : Mod → Path → Path → Err)
+    (mkLimitErr : Nat → Mod → Err)
+    (Reach : Key → Prop)
+    (hRes : ∀ k, Reach k → resolve₁ k = resolve₂ k)
+    (hRead : ∀ k p oc, Reach k → readContent₁ k p oc = readContent₂ k p oc)
+    (hClosed : ∀ k path entry content, Reach k →
+      (resolve₁ k = .offered path entry ∨ resolve₁ k = .nonOfferFallback path entry) →
+      readContent₁ k path entry.content? = .ok content →
+      ∀ imp ∈ parseImps content, Reach (keyOf imp)) :
+    ∀ (rem : Nat) (worklist : List Mod) (seen : List Key) (loaded : List (Key × (Uri × String))),
+      (∀ imp ∈ worklist, Reach (keyOf imp)) →
+      loadTransitiveImportsFrom (m := Id) keyOf limit resolve₁ readContent₁ parseImps mkUri
+        mkAmbigErr mkLimitErr rem worklist seen loaded =
+      loadTransitiveImportsFrom (m := Id) keyOf limit resolve₂ readContent₂ parseImps mkUri
+        mkAmbigErr mkLimitErr rem worklist seen loaded
+  | 0, _, _, _, _ => rfl
+  | rem' + 1, worklist, seen, loaded, hWork => by
+      dsimp only [loadTransitiveImportsFrom]
+      cases hDrop : dropSeenImportsBy keyOf seen worklist with
+      | nil => rfl
+      | cons imp rest =>
+          have hImpMem : imp ∈ worklist := dropSeenImportsBy_sub keyOf seen (by rw [hDrop]; exact List.Mem.head _)
+          have hRestReach : ∀ x ∈ rest, Reach (keyOf x) := fun x hx =>
+            hWork x (dropSeenImportsBy_sub keyOf seen (by rw [hDrop]; exact List.Mem.tail _ hx))
+          have hImpReach : Reach (keyOf imp) := hWork imp hImpMem
+          change (match resolve₁ (keyOf imp) with
+            | .ambiguous _ (p1, _) (p2, _) => Except.error (mkAmbigErr imp p1 p2)
+            | .missing =>
+                loadTransitiveImportsFrom (m := Id) keyOf limit resolve₁ readContent₁ parseImps mkUri
+                  mkAmbigErr mkLimitErr rem' rest (keyOf imp :: seen) loaded
+            | .offered path entry | .nonOfferFallback path entry =>
+                match readContent₁ (keyOf imp) path entry.content? with
+                | .error e => Except.error e
+                | .ok content =>
+                    loadTransitiveImportsFrom (m := Id) keyOf limit resolve₁ readContent₁ parseImps mkUri
+                      mkAmbigErr mkLimitErr rem' (parseImps content ++ rest) (keyOf imp :: seen)
+                      ((keyOf imp, (mkUri entry.realPath, content)) :: loaded)) =
+            (match resolve₂ (keyOf imp) with
+            | .ambiguous _ (p1, _) (p2, _) => Except.error (mkAmbigErr imp p1 p2)
+            | .missing =>
+                loadTransitiveImportsFrom (m := Id) keyOf limit resolve₂ readContent₂ parseImps mkUri
+                  mkAmbigErr mkLimitErr rem' rest (keyOf imp :: seen) loaded
+            | .offered path entry | .nonOfferFallback path entry =>
+                match readContent₂ (keyOf imp) path entry.content? with
+                | .error e => Except.error e
+                | .ok content =>
+                    loadTransitiveImportsFrom (m := Id) keyOf limit resolve₂ readContent₂ parseImps mkUri
+                      mkAmbigErr mkLimitErr rem' (parseImps content ++ rest) (keyOf imp :: seen)
+                      ((keyOf imp, (mkUri entry.realPath, content)) :: loaded))
+          rw [← hRes (keyOf imp) hImpReach]
+          cases hR : resolve₁ (keyOf imp) with
+          | ambiguous _ first second =>
+              cases first; cases second; rfl
+          | missing =>
+              exact loadTransitiveImportsFrom_unreached_congr keyOf limit resolve₁ resolve₂
+                readContent₁ readContent₂ parseImps mkUri mkAmbigErr mkLimitErr Reach
+                hRes hRead hClosed rem' rest (keyOf imp :: seen) loaded hRestReach
+          | offered path entry =>
+              dsimp only
+              rw [← hRead (keyOf imp) path entry.content? hImpReach]
+              cases hC : readContent₁ (keyOf imp) path entry.content? with
+              | error _ => rfl
+              | ok content =>
+                  apply loadTransitiveImportsFrom_unreached_congr keyOf limit resolve₁ resolve₂
+                    readContent₁ readContent₂ parseImps mkUri mkAmbigErr mkLimitErr Reach
+                    hRes hRead hClosed rem' (parseImps content ++ rest) (keyOf imp :: seen)
+                  intro x hx
+                  rcases List.mem_append.mp hx with hNext | hTail
+                  · exact hClosed (keyOf imp) path entry content hImpReach (Or.inl hR) hC x hNext
+                  · exact hRestReach x hTail
+          | nonOfferFallback path entry =>
+              dsimp only
+              rw [← hRead (keyOf imp) path entry.content? hImpReach]
+              cases hC : readContent₁ (keyOf imp) path entry.content? with
+              | error _ => rfl
+              | ok content =>
+                  apply loadTransitiveImportsFrom_unreached_congr keyOf limit resolve₁ resolve₂
+                    readContent₁ readContent₂ parseImps mkUri mkAmbigErr mkLimitErr Reach
+                    hRes hRead hClosed rem' (parseImps content ++ rest) (keyOf imp :: seen)
+                  intro x hx
+                  rcases List.mem_append.mp hx with hNext | hTail
+                  · exact hClosed (keyOf imp) path entry content hImpReach (Or.inr hR) hC x hNext
+                  · exact hRestReach x hTail
+
+/-- **Theorem 6 (Ambiguous reached import reports `AMBIGUOUS_MODULE`, `#221`):**
+    Whenever the next unseen import `imp` in `worklist` resolves to `.ambiguous _ (p1, e1) (p2, e2)`
+    with remaining budget `rem + 1`, `loadTransitiveImportsFrom` immediately fails with
+    `mkAmbigErr imp p1 p2`. -/
+theorem loadTransitiveImportsFrom_ambiguous_head
+    {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (limit rem : Nat)
+    (resolve : Key → ResolveImportResult Path RealPath Key)
+    (readContent : Key → Path → Option String → Except Err String)
+    (parseImps : String → List Mod)
+    (mkUri : RealPath → Uri)
+    (mkAmbigErr : Mod → Path → Path → Err)
+    (mkLimitErr : Nat → Mod → Err)
+    {worklist : List Mod} {seen : List Key} {loaded : List (Key × (Uri × String))}
+    {imp : Mod} {rest : List Mod} {ambMod : Key}
+    {p1 p2 : Path} {e1 e2 : FileEntry RealPath}
+    (hDrop : dropSeenImportsBy keyOf seen worklist = imp :: rest)
+    (hAmb : resolve (keyOf imp) = .ambiguous ambMod (p1, e1) (p2, e2)) :
+    loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+      mkAmbigErr mkLimitErr (rem + 1) worklist seen loaded =
+    .error (mkAmbigErr imp p1 p2) := by
+  dsimp only [loadTransitiveImportsFrom]
+  rw [hDrop]
+  change (match resolve (keyOf imp) with
+    | .ambiguous _ (p1, _) (p2, _) => Except.error (mkAmbigErr imp p1 p2)
+    | .missing => _
+    | .offered path entry => _
+    | .nonOfferFallback path entry => _) = .error (mkAmbigErr imp p1 p2)
+  rw [hAmb]
+
+private theorem loadTransitiveImportsFrom_append_loaded
+    {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (limit : Nat)
+    (resolve : Key → ResolveImportResult Path RealPath Key)
+    (readContent : Key → Path → Option String → Except Err String)
+    (parseImps : String → List Mod)
+    (mkUri : RealPath → Uri)
+    (mkAmbigErr : Mod → Path → Path → Err)
+    (mkLimitErr : Nat → Mod → Err)
+    (extra : List (Key × (Uri × String))) :
+    ∀ (rem : Nat) (worklist : List Mod) (seen : List Key) (loaded : List (Key × (Uri × String))),
+      loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+        mkAmbigErr mkLimitErr rem worklist seen (loaded ++ extra) =
+      (loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+        mkAmbigErr mkLimitErr rem worklist seen loaded).map (· ++ extra)
+  | 0, worklist, seen, loaded => by
+      dsimp only [loadTransitiveImportsFrom]
+      cases dropSeenImportsBy keyOf seen worklist <;> rfl
+  | rem' + 1, worklist, seen, loaded => by
+      dsimp only [loadTransitiveImportsFrom]
+      cases dropSeenImportsBy keyOf seen worklist with
+      | nil => rfl
+      | cons imp rest =>
+          change (match resolve (keyOf imp) with
+            | .ambiguous _ (p1, _) (p2, _) => Except.error (mkAmbigErr imp p1 p2)
+            | .missing =>
+                loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+                  mkAmbigErr mkLimitErr rem' rest (keyOf imp :: seen) (loaded ++ extra)
+            | .offered path entry | .nonOfferFallback path entry =>
+                match readContent (keyOf imp) path entry.content? with
+                | .error e => Except.error e
+                | .ok content =>
+                    loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+                      mkAmbigErr mkLimitErr rem' (parseImps content ++ rest) (keyOf imp :: seen)
+                      ((keyOf imp, (mkUri entry.realPath, content)) :: (loaded ++ extra))) =
+            Except.map (· ++ extra) (match resolve (keyOf imp) with
+              | .ambiguous _ (p1, _) (p2, _) => Except.error (mkAmbigErr imp p1 p2)
+              | .missing =>
+                  loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+                    mkAmbigErr mkLimitErr rem' rest (keyOf imp :: seen) loaded
+              | .offered path entry | .nonOfferFallback path entry =>
+                  match readContent (keyOf imp) path entry.content? with
+                  | .error e => Except.error e
+                  | .ok content =>
+                      loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+                        mkAmbigErr mkLimitErr rem' (parseImps content ++ rest) (keyOf imp :: seen)
+                        ((keyOf imp, (mkUri entry.realPath, content)) :: loaded))
+          cases resolve (keyOf imp) with
+          | ambiguous _ first second =>
+              cases first; cases second; rfl
+          | missing =>
+              exact loadTransitiveImportsFrom_append_loaded keyOf limit resolve readContent
+                parseImps mkUri mkAmbigErr mkLimitErr extra rem' rest (keyOf imp :: seen) loaded
+          | offered path entry | nonOfferFallback path entry =>
+              dsimp only
+              cases readContent (keyOf imp) path entry.content? with
+              | error _ => rfl
+              | ok content =>
+                  exact loadTransitiveImportsFrom_append_loaded keyOf limit resolve readContent
+                    parseImps mkUri mkAmbigErr mkLimitErr extra rem' (parseImps content ++ rest)
+                    (keyOf imp :: seen) ((keyOf imp, (mkUri entry.realPath, content)) :: loaded)
+
+private theorem loadTransitiveImportsFrom_ne_seen
+    {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (limit : Nat)
+    (resolve : Key → ResolveImportResult Path RealPath Key)
+    (readContent : Key → Path → Option String → Except Err String)
+    (parseImps : String → List Mod)
+    (mkUri : RealPath → Uri)
+    (mkAmbigErr : Mod → Path → Path → Err)
+    (mkLimitErr : Nat → Mod → Err)
+    (rootKey : Key) :
+    ∀ (rem : Nat) (worklist : List Mod) (seen : List Key)
+      (loaded out : List (Key × (Uri × String))),
+      rootKey ∈ seen →
+      (∀ p ∈ loaded, p.1 ≠ rootKey) →
+      loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+        mkAmbigErr mkLimitErr rem worklist seen loaded = .ok out →
+      ∀ p ∈ out, p.1 ≠ rootKey
+  | 0, worklist, seen, loaded, out, _, hLoaded, h => by
+      dsimp only [loadTransitiveImportsFrom] at h
+      cases hDrop : dropSeenImportsBy keyOf seen worklist with
+      | nil => rw [hDrop] at h; injection h with hEq; subst hEq; exact hLoaded
+      | cons _ _ => rw [hDrop] at h; cases h
+  | rem' + 1, worklist, seen, loaded, out, hInSeen, hLoaded, h => by
+      dsimp only [loadTransitiveImportsFrom] at h
+      cases hDrop : dropSeenImportsBy keyOf seen worklist with
+      | nil => rw [hDrop] at h; injection h with hEq; subst hEq; exact hLoaded
+      | cons imp rest =>
+          rw [hDrop] at h
+          change (match resolve (keyOf imp) with
+            | .ambiguous _ (p1, _) (p2, _) => Except.error (mkAmbigErr imp p1 p2)
+            | .missing =>
+                loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+                  mkAmbigErr mkLimitErr rem' rest (keyOf imp :: seen) loaded
+            | .offered path entry | .nonOfferFallback path entry =>
+                match readContent (keyOf imp) path entry.content? with
+                | .error e => Except.error e
+                | .ok content =>
+                    loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+                      mkAmbigErr mkLimitErr rem' (parseImps content ++ rest) (keyOf imp :: seen)
+                      ((keyOf imp, (mkUri entry.realPath, content)) :: loaded)) = .ok out at h
+          have hNotSeen := dropSeenImportsBy_head_not_seen keyOf seen hDrop
+          have hKeyNe : keyOf imp ≠ rootKey := fun hEq => hNotSeen (hEq ▸ hInSeen)
+          have hInNext : rootKey ∈ keyOf imp :: seen := List.Mem.tail _ hInSeen
+          cases hR : resolve (keyOf imp) with
+          | ambiguous _ f s =>
+              cases f; cases s; rw [hR] at h; cases h
+          | missing =>
+              rw [hR] at h
+              exact loadTransitiveImportsFrom_ne_seen keyOf limit resolve readContent parseImps
+                mkUri mkAmbigErr mkLimitErr rootKey rem' rest (keyOf imp :: seen) loaded out
+                hInNext hLoaded h
+          | offered path entry =>
+              rw [hR] at h; dsimp only at h
+              cases hC : readContent (keyOf imp) path entry.content? with
+              | error _ => rw [hC] at h; cases h
+              | ok content =>
+                  rw [hC] at h; dsimp only at h
+                  apply loadTransitiveImportsFrom_ne_seen keyOf limit resolve readContent parseImps
+                    mkUri mkAmbigErr mkLimitErr rootKey rem' (parseImps content ++ rest)
+                    (keyOf imp :: seen) ((keyOf imp, (mkUri entry.realPath, content)) :: loaded)
+                    out hInNext _ h
+                  intro p hp
+                  cases hp with
+                  | head => exact hKeyNe
+                  | tail _ hp' => exact hLoaded p hp'
+          | nonOfferFallback path entry =>
+              rw [hR] at h; dsimp only at h
+              cases hC : readContent (keyOf imp) path entry.content? with
+              | error _ => rw [hC] at h; cases h
+              | ok content =>
+                  rw [hC] at h; dsimp only at h
+                  apply loadTransitiveImportsFrom_ne_seen keyOf limit resolve readContent parseImps
+                    mkUri mkAmbigErr mkLimitErr rootKey rem' (parseImps content ++ rest)
+                    (keyOf imp :: seen) ((keyOf imp, (mkUri entry.realPath, content)) :: loaded)
+                    out hInNext _ h
+                  intro p hp
+                  cases hp with
+                  | head => exact hKeyNe
+                  | tail _ hp' => exact hLoaded p hp'
+
+private theorem find_append_root_eq {Key Val : Type} [DecidableEq Key]
+    {rootKey : Key} {rootVal : Val} :
+    ∀ (xs : List (Key × Val)), (∀ p ∈ xs, p.1 ≠ rootKey) → ∀ (k : Key),
+      (xs ++ [(rootKey, rootVal)]).find? (fun p => decide (p.1 = k)) =
+        if k = rootKey then some (rootKey, rootVal)
+        else xs.find? (fun p => decide (p.1 = k))
+  | [], _, k => by
+      by_cases hk : k = rootKey
+      · subst hk; simp
+      · have hNe' : ¬ (rootKey = k) := fun h => hk h.symm
+        simp [hk, hNe']
+  | x :: xs, hNe, k => by
+      have hxNe : x.1 ≠ rootKey := hNe x (List.Mem.head _)
+      have hRest : ∀ p ∈ xs, p.1 ≠ rootKey := fun p hp => hNe p (List.Mem.tail _ hp)
+      simp only [List.cons_append, List.find?]
+      by_cases hxk : x.1 = k
+      · have hkNe : k ≠ rootKey := hxk ▸ hxNe
+        simp [decide_eq_true hxk, hkNe]
+      · simp [decide_eq_false hxk, find_append_root_eq xs hRest k]
+
+/-- **Theorem 7 (Batch vs. per-document LSP transitive loader parity, `#221`):**
+    Batch (`Main.lean`, starting from `loaded = [(rootKey, rootVal)]`) and per-document
+    `feijoa lsp` (`Feijoa/LSP/IO.lean`, starting from `loaded = []` and serving `rootVal.2` at
+    `rootKey` via `buildEffectiveFiles`) produce the exact same error verdict and, on `.ok`,
+    the exact same `Key → Option String` effective source map. -/
+theorem loadTransitiveImportsFrom_batch_lsp_agrees
+    {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (limit rem : Nat)
+    (resolve : Key → ResolveImportResult Path RealPath Key)
+    (readContent : Key → Path → Option String → Except Err String)
+    (parseImps : String → List Mod)
+    (mkUri : RealPath → Uri)
+    (mkAmbigErr : Mod → Path → Path → Err)
+    (mkLimitErr : Nat → Mod → Err)
+    (imps : List Mod) (rootKey : Key) (rootVal : Uri × String) :
+    let lspRes := loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps
+      mkUri mkAmbigErr mkLimitErr rem imps [rootKey] []
+    let batchRes := loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps
+      mkUri mkAmbigErr mkLimitErr rem imps [rootKey] [(rootKey, rootVal)]
+    batchRes = lspRes.map (· ++ [(rootKey, rootVal)]) ∧
+      ∀ loaded, lspRes = .ok loaded →
+        ∀ k, ((loaded ++ [(rootKey, rootVal)]).find? (fun p => decide (p.1 = k))).map (fun p => p.2.2) =
+          (if k = rootKey then some rootVal.2
+           else (loaded.find? (fun p => decide (p.1 = k))).map (fun p => p.2.2)) := by
+  refine ⟨?_, ?_⟩
+  · have hApp := loadTransitiveImportsFrom_append_loaded keyOf limit resolve readContent parseImps
+      mkUri mkAmbigErr mkLimitErr [(rootKey, rootVal)] rem imps [rootKey] []
+    simpa using hApp
+  · intro loaded hOk k
+    have hNe := loadTransitiveImportsFrom_ne_seen keyOf limit resolve readContent parseImps
+      mkUri mkAmbigErr mkLimitErr rootKey rem imps [rootKey] [] loaded
+      (List.Mem.head _) (fun _ h => by cases h) hOk
+    rw [find_append_root_eq loaded hNe k]
+    by_cases hk : k = rootKey <;> simp [hk]
 
 end Feijoa.CLI

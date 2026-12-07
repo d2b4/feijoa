@@ -1167,4 +1167,91 @@ private def clientChangedTactic : String :=
     st6.lastGood.any (fun p => p.1 == ["DeepClient".toList])
   fuelParityOk && hitBothOk && depEditInvalidatesOk && preCheckOk
 
+/-! ## 15. Per-Document `AMBIGUOUS_MODULE` Resolution & Unimported-Ambiguity Parity (Issue #221) -/
+
+#guard
+  let cands : String → String → List String := fun d m => [d ++ "/" ++ m ++ ".fj"]
+  let hdr : String → Option String := headerModulePath
+  let usedSrc := "module Used\ndef val : Nat := zero\n"
+  let midSrc := "module Mid\nimport Dup\ndef m : Nat := Dup.v\n"
+  let dupASrc := "module Dup\ndef v : Nat := zero\n"
+  let dupBSrc := "module Dup\ndef v : Nat := succ zero\n"
+  let files : String → Option (FileEntry String) := fun p =>
+    if p == "r1/Used.fj" then some { realPath := "/r1/Used.fj", content? := some usedSrc }
+    else if p == "r1/Mid.fj" then some { realPath := "/r1/Mid.fj", content? := some midSrc }
+    else if p == "r1/Dup.fj" then some { realPath := "/r1/Dup.fj", content? := some dupASrc }
+    else if p == "r2/Dup.fj" then some { realPath := "/r2/Dup.fj", content? := some dupBSrc }
+    else none
+  let resolveTwo := resolveImport cands hdr ["r1", "r2"] none files
+  let resolveOne := resolveImport cands hdr ["r1"] none files
+  let readC : String → String → Option String → Except Diagnostic String :=
+    fun _ _ oc => match oc with | some c => .ok c | none => .error (ambiguousModuleDiag ["?".toList] "a" "b")
+  let parseImps : String → List Feijoa.Frontend.ModName := fun s =>
+    match parseHeaderForLoader false s with
+    | some (_, imps) => imps
+    | none => []
+  let mkUri : String → String := fun rp => "file://" ++ rp
+  let mkAmb : Feijoa.Frontend.ModName → String → String → Diagnostic :=
+    fun imp p1 p2 => ambiguousModuleDiag imp p1 p2
+  let mkLim : Nat → Feijoa.Frontend.ModName → Diagnostic := fun n imp => {
+    severity := .error, stage := .imports, code := "IMPORT_LIMIT_EXCEEDED",
+    message := s!"limit {n} on {modNameToPath imp}", span := none
+  }
+  let runLspLoad (res : String → ResolveImportResult String String String)
+      (rootKey : String) (src : String) :=
+    loadTransitiveImportsFrom (m := Id) modNameToPath 64 res readC parseImps mkUri mkAmb mkLim
+      64 (parseImps src) [rootKey] []
+  let runBatchLoad (res : String → ResolveImportResult String String String)
+      (rootKey : String) (uri src : String) :=
+    loadTransitiveImportsFrom (m := Id) modNameToPath 64 res readC parseImps mkUri mkAmb mkLim
+      64 (parseImps src) [rootKey] [(rootKey, (uri, src))]
+  -- (a) Unimported ambiguous module `Dup` across `["r1", "r2"]` does NOT block `CleanClient`!
+  let cleanSrc := "module CleanClient\nimport Used\ntheorem ok : Used.val = zero := <i> zero\n"
+  let cleanUri := "file:///ws/CleanClient.fj"
+  let st0 := mkInit (initServerState 128)
+  let unimportedOk :=
+    match runLspLoad resolveTwo "CleanClient" cleanSrc,
+          runLspLoad resolveOne "CleanClient" cleanSrc,
+          runBatchLoad resolveTwo "CleanClient" cleanUri cleanSrc with
+    | .ok loadedTwo, .ok loadedOne, .ok batchTwo =>
+        let disk : WorkspaceDiskMap := fun mp => (loadedTwo.find? (·.1 == mp)).map (·.2)
+        let (st1, out1) := handleMessage disk st0 (mkDidOpen cleanUri 1 cleanSrc)
+        loadedTwo == loadedOne &&
+        batchTwo == loadedTwo ++ [("CleanClient", (cleanUri, cleanSrc))] &&
+        diagCount out1 == some 0 &&
+        (findSnapshot st1 cleanUri).map (·.checkedOk) == some true
+    | _, _, _ => false
+  -- (b) Direct import of ambiguous `Dup` fails with `AMBIGUOUS_MODULE`, sets `checkedOk == false`,
+  --     and editing out `import Dup` in the same session recovers `checkedOk == true`.
+  let directSrc := "module DirectClient\nimport Dup\ndef x : Nat := Dup.v\n"
+  let directUri := "file:///ws/DirectClient.fj"
+  let directAndRecoverOk :=
+    match runLspLoad resolveTwo "DirectClient" directSrc,
+          runBatchLoad resolveTwo "DirectClient" directUri directSrc with
+    | .error dLsp, .error dBatch =>
+        let (st1, outErr) := recordPreCheckDiagnostic st0 directUri (some 1) directSrc dLsp emptyDiskMap
+        let fixedSrc := "module DirectClient\ndef x : Nat := zero\n"
+        let (st2, outFixed) := handleMessage emptyDiskMap st1 (mkDidChange directUri 2 fixedSrc)
+        dLsp.code == "AMBIGUOUS_MODULE" &&
+        dBatch.code == "AMBIGUOUS_MODULE" &&
+        diagCount outErr == some 1 &&
+        (findSnapshot st1 directUri).map (·.checkedOk) == some false &&
+        diagCount outFixed == some 0 &&
+        (findSnapshot st2 directUri).map (·.checkedOk) == some true
+    | _, _ => false
+  -- (c) Transitive import `TransClient -> Mid -> Dup` also reports `AMBIGUOUS_MODULE` and sets `checkedOk == false`.
+  let transSrc := "module TransClient\nimport Mid\ndef y : Nat := Mid.m\n"
+  let transUri := "file:///ws/TransClient.fj"
+  let transitiveOk :=
+    match runLspLoad resolveTwo "TransClient" transSrc,
+          runBatchLoad resolveTwo "TransClient" transUri transSrc with
+    | .error dLsp, .error dBatch =>
+        let (st1, outErr) := recordPreCheckDiagnostic st0 transUri (some 1) transSrc dLsp emptyDiskMap
+        dLsp.code == "AMBIGUOUS_MODULE" &&
+        dBatch.code == "AMBIGUOUS_MODULE" &&
+        diagCount outErr == some 1 &&
+        (findSnapshot st1 transUri).map (·.checkedOk) == some false
+    | _, _ => false
+  unimportedOk && directAndRecoverOk && transitiveOk
+
 end Feijoa.LSP.Tests

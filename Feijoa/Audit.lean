@@ -2381,4 +2381,74 @@ example :
 #print axioms Feijoa.Frontend.V2.etmToSExpr_elabTy_binding
 #print axioms Feijoa.Frontend.V2.etmToSExpr_elabTm_binding
 
+/-! ## Issue #221: Per-Document LSP Transitive Import Resolution & Batch Parity -/
+
+example :
+    ∀ {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+      (keyOf : Mod → Key) (limit : Nat)
+      (resolve₁ resolve₂ : Key → Feijoa.CLI.ResolveImportResult Path RealPath Key)
+      (readContent₁ readContent₂ : Key → Path → Option String → Except Err String)
+      (parseImps : String → List Mod)
+      (mkUri : RealPath → Uri)
+      (mkAmbigErr : Mod → Path → Path → Err)
+      (mkLimitErr : Nat → Mod → Err)
+      (Reach : Key → Prop),
+      (∀ k, Reach k → resolve₁ k = resolve₂ k) →
+      (∀ k p oc, Reach k → readContent₁ k p oc = readContent₂ k p oc) →
+      (∀ k path entry content, Reach k →
+        (resolve₁ k = .offered path entry ∨ resolve₁ k = .nonOfferFallback path entry) →
+        readContent₁ k path entry.content? = .ok content →
+        ∀ imp ∈ parseImps content, Reach (keyOf imp)) →
+      ∀ (rem : Nat) (worklist : List Mod) (seen : List Key) (loaded : List (Key × (Uri × String))),
+        (∀ imp ∈ worklist, Reach (keyOf imp)) →
+        Feijoa.CLI.loadTransitiveImportsFrom (m := Id) keyOf limit resolve₁ readContent₁ parseImps mkUri
+          mkAmbigErr mkLimitErr rem worklist seen loaded =
+        Feijoa.CLI.loadTransitiveImportsFrom (m := Id) keyOf limit resolve₂ readContent₂ parseImps mkUri
+          mkAmbigErr mkLimitErr rem worklist seen loaded :=
+  @Feijoa.CLI.loadTransitiveImportsFrom_unreached_congr
+
+example :
+    ∀ {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+      (keyOf : Mod → Key) (limit rem : Nat)
+      (resolve : Key → Feijoa.CLI.ResolveImportResult Path RealPath Key)
+      (readContent : Key → Path → Option String → Except Err String)
+      (parseImps : String → List Mod)
+      (mkUri : RealPath → Uri)
+      (mkAmbigErr : Mod → Path → Path → Err)
+      (mkLimitErr : Nat → Mod → Err)
+      {worklist : List Mod} {seen : List Key} {loaded : List (Key × (Uri × String))}
+      {imp : Mod} {rest : List Mod} {ambMod : Key}
+      {p1 p2 : Path} {e1 e2 : Feijoa.CLI.FileEntry RealPath},
+      Feijoa.CLI.dropSeenImportsBy keyOf seen worklist = imp :: rest →
+      resolve (keyOf imp) = .ambiguous ambMod (p1, e1) (p2, e2) →
+      Feijoa.CLI.loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps mkUri
+        mkAmbigErr mkLimitErr (rem + 1) worklist seen loaded =
+      .error (mkAmbigErr imp p1 p2) :=
+  @Feijoa.CLI.loadTransitiveImportsFrom_ambiguous_head
+
+example :
+    ∀ {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+      (keyOf : Mod → Key) (limit rem : Nat)
+      (resolve : Key → Feijoa.CLI.ResolveImportResult Path RealPath Key)
+      (readContent : Key → Path → Option String → Except Err String)
+      (parseImps : String → List Mod)
+      (mkUri : RealPath → Uri)
+      (mkAmbigErr : Mod → Path → Path → Err)
+      (mkLimitErr : Nat → Mod → Err)
+      (imps : List Mod) (rootKey : Key) (rootVal : Uri × String),
+      let lspRes := Feijoa.CLI.loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps
+        mkUri mkAmbigErr mkLimitErr rem imps [rootKey] []
+      let batchRes := Feijoa.CLI.loadTransitiveImportsFrom (m := Id) keyOf limit resolve readContent parseImps
+        mkUri mkAmbigErr mkLimitErr rem imps [rootKey] [(rootKey, rootVal)]
+      batchRes = lspRes.map (· ++ [(rootKey, rootVal)]) ∧
+        ∀ loaded, lspRes = .ok loaded →
+          ∀ k, ((loaded ++ [(rootKey, rootVal)]).find? (fun p => decide (p.1 = k))).map (fun p => p.2.2) =
+            (if k = rootKey then some rootVal.2
+             else (loaded.find? (fun p => decide (p.1 = k))).map (fun p => p.2.2)) :=
+  @Feijoa.CLI.loadTransitiveImportsFrom_batch_lsp_agrees
+
+#print axioms Feijoa.CLI.loadTransitiveImportsFrom_unreached_congr
+#print axioms Feijoa.CLI.loadTransitiveImportsFrom_ambiguous_head
+#print axioms Feijoa.CLI.loadTransitiveImportsFrom_batch_lsp_agrees
+
 end Feijoa.Audit
