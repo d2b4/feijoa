@@ -4,11 +4,14 @@ import Feijoa.Frontend.V2.Section
 import Feijoa.Frontend.V2.Lexer
 import Feijoa.Frontend.V2.Parser
 import Feijoa.Frontend.V2.PrettyV1
+import Feijoa.Frontend.V2.PrettyV1Sound
 import Feijoa.Frontend.V2.PrettyV1Check
 import Feijoa.Frontend.V2.Validate
 import Feijoa.Frontend.V2.Binding
 import Feijoa.Frontend.V2.ElabIR
 import Feijoa.Frontend.V2.ElabIR.Sound
+import Feijoa.Frontend.V2.ElabIR.HintSound
+import Feijoa.Frontend.V2.ElabIR.EmitSound
 import Feijoa.Frontend.V2.Unify
 import Feijoa.Frontend.V2.ElabIR.Mono
 import Feijoa.Frontend.V2.Tactic

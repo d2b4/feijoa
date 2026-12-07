@@ -28,28 +28,36 @@ def ecofToSCof (dNames : List Name) : ECof → SCof
       let fresh := pickFreshAvoiding freshCofName dNames dNames.length
       .all fresh (ecofToSCof (fresh :: dNames) a)
 
+def elvlToSLvlZonked (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
+    (l : ELvl) : Except V2ElabErr SLvl := do
+  (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp
+
+def elvlsToSLvlsZonked (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) :
+    List ELvl → Except V2ElabErr (List SLvl)
+  | [] => .ok []
+  | l :: ls => do
+      let sl ← elvlToSLvlZonked fuel mod decl sp st l
+      let sls ← elvlsToSLvlsZonked fuel mod decl sp st ls
+      .ok (sl :: sls)
+
 def eleafToSExpr (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st : ElabState) :
     ELeaf → Except V2ElabErr SExpr
   | .empty => .ok .empty | .unit => .ok .unit | .bool => .ok .bool | .nat => .ok .nat | .s1 => .ok .s1
-  | .u l => do return .u (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
-  | .cEmpty l => do return .cEmpty (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
-  | .cUnit l => do return .cUnit (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
-  | .cBool l => do return .cBool (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
-  | .cNat l => do return .cNat (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
-  | .cS1 l => do return .cS1 (← (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp)
+  | .u l => do return .u (← elvlToSLvlZonked fuel mod decl sp st l)
+  | .cEmpty l => do return .cEmpty (← elvlToSLvlZonked fuel mod decl sp st l)
+  | .cUnit l => do return .cUnit (← elvlToSLvlZonked fuel mod decl sp st l)
+  | .cBool l => do return .cBool (← elvlToSLvlZonked fuel mod decl sp st l)
+  | .cNat l => do return .cNat (← elvlToSLvlZonked fuel mod decl sp st l)
+  | .cS1 l => do return .cS1 (← elvlToSLvlZonked fuel mod decl sp st l)
   | .cU l j => do
-      let l' ← (zonkLvl fuel st l).toExcept mod decl sp
-      let j' ← (zonkLvl fuel st j).toExcept mod decl sp
-      return .cU (← l'.toSLvl mod decl sp) (← j'.toSLvl mod decl sp)
+      return .cU (← elvlToSLvlZonked fuel mod decl sp st l) (← elvlToSLvlZonked fuel mod decl sp st j)
   | .tt => .ok .tt | .true => .ok .true | .false => .ok .false | .zero => .ok .zero
   | .natLit k => .ok (.natLit k)
   | .nil => .ok .nil | .base => .ok .base | .north => .ok .north | .south => .ok .south | .abort => .ok .abort
   | .gvar none nm ls => do
-      let sls ← ls.mapM fun l => do (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp
-      .ok (.var nm sls)
+      return .var nm (← elvlsToSLvlsZonked fuel mod decl sp st ls)
   | .gvar (some m) nm ls => do
-      let sls ← ls.mapM fun l => do (← (zonkLvl fuel st l).toExcept mod decl sp).toSLvl mod decl sp
-      .ok (.qvar m nm sls)
+      return .qvar m nm (← elvlsToSLvlsZonked fuel mod decl sp st ls)
 
 def eleafToSExprDisplay (st : ElabState) : ELeaf → SExpr
   | .empty => .empty | .unit => .unit | .bool => .bool | .nat => .nat | .s1 => .s1
@@ -80,24 +88,43 @@ def ebinOpToSExpr : EBinOp → SExpr → SExpr → SExpr
   | .cons, a, b => .cons a b | .pair, a, b => .pair a b
   | .app, a, b => .app a b | .ann, a, b => .ann a b
 
-/-! ### Emission hygiene (defect `D4`, 2026-11-26 review)
+/-! ### Emission hygiene (defect `D4` & `#150`)
 
 `ETm` refers to binders by de Bruijn index; canonical `V1` `SExpr` refers to them by name and
-resolves a name to its **nearest** binder. Zeta-expanded `let`, solved implicit arguments,
-generated binder names and inferred motives can all place a reference to an outer binder under
-an inner binder of the same name. Printing such a reference by name would silently retarget it,
-so emission refuses with `nameCapture` instead of producing a different program. -/
+resolves a name to its **nearest** non-wildcard binder. Zeta-expanded `let`, solved implicit
+arguments, generated binder names, wildcard binders (`_`), and inferred motives can all place a
+reference to an outer or unnamed binder where printing by name would silently retarget or drop it,
+so emission refuses with `nameCapture` whenever `lookupLocal` / `lookupNameIdx` would not recover
+the exact de Bruijn index. -/
 
-/-- `true` iff the name at de Bruijn position `idx` is also bound at a nearer position. -/
-def nameShadowedAt (names : List Name) (idx : Nat) : Bool :=
-  (names.take idx).any (fun n => nameEq n (names.getD idx []))
+/-- `true` iff any of the first `k` binder names in `names` equals `nm` (zero list/closure allocation). -/
+def hasEqualPrefix : Nat → List Name → Name → Bool
+  | 0, _, _ => false
+  | _, [], _ => false
+  | k + 1, x :: xs, nm => if nameEq x nm then true else hasEqualPrefix k xs nm
 
-/-- The captured dimension name, if printing `r` by name would resolve to a nearer binder. -/
+/-- `true` iff `nm` equals any binder name in `names` (zero closure allocation). -/
+def hasNameEq (nm : Name) : List Name → Bool
+  | [] => false
+  | x :: xs => if nameEq x nm then true else hasNameEq nm xs
+
+/-- Return `some badName` if emitting de Bruijn index `idx` from `names` would:
+    1. fall out of bounds (`names[idx]? = none`, reporting `fallback`),
+    2. print `wildcardName` (`['_']`), which `V1` `lookupLocal` and `lookupNameIdx` never resolve, or
+    3. be shadowed by an identical nearer binder in the first `idx` entries of `names`. -/
+def idxCaptureErr (fallback : Name) (names : List Name) (idx : Nat) : Option Name :=
+  match names[idx]? with
+  | none => some fallback
+  | some nm =>
+      if nameEq nm wildcardName || hasEqualPrefix idx names nm then some nm
+      else none
+
+/-- The captured or out-of-scope dimension name, if printing `r` by name would not recover `r`. -/
 def edimCaptured (dNames : List Name) : EDim → Option Name
-  | .var i => if nameShadowedAt dNames i then some (dNames.getD i []) else none
+  | .var i => idxCaptureErr ['_', 'd'] dNames i
   | _ => none
 
-/-- The first captured dimension name inside a cofibration (mirrors `ecofToSCof` naming). -/
+/-- The first captured or out-of-scope dimension name inside a cofibration (mirrors `ecofToSCof` naming). -/
 def ecofCaptured (dNames : List Name) : ECof → Option Name
   | .eq r s =>
       match edimCaptured dNames r with
@@ -109,140 +136,252 @@ def ecofCaptured (dNames : List Name) : ECof → Option Name
       | none => ecofCaptured dNames b
   | .all a => ecofCaptured (pickFreshAvoiding freshCofName dNames dNames.length :: dNames) a
 
+def edimToSDimChecked (mod : ModName) (decl : Name) (sp : Span) (dNames : List Name) (r : EDim) :
+    Except V2ElabErr SDim :=
+  match edimCaptured dNames r with
+  | some nm => .error (.nameCapture mod decl sp nm)
+  | none => .ok (edimToSDim dNames r)
+
+def ecofToSCofChecked (mod : ModName) (decl : Name) (sp : Span) (dNames : List Name) (φ : ECof) :
+    Except V2ElabErr SCof :=
+  match ecofCaptured dNames φ with
+  | some nm => .error (.nameCapture mod decl sp nm)
+  | none => .ok (ecofToSCof dNames φ)
+
 /-- Convert a zonked `ETm` to canonical `V1` `SExpr`, reporting the exact metavariable error
     (`metaFaceEscape` / `metaScopeEscape` / `unsolvedMeta` / `unsolvedLvlMeta`) if any meta remains,
-    and `nameCapture` if printing a de Bruijn reference by name would resolve to a nearer binder. -/
+    and `nameCapture` if printing a de Bruijn reference by name would not recover the exact index. -/
 def etmToSExpr (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span) (st : ElabState)
-    (dNames tNames : List Name) (t : ETm) : Except V2ElabErr SExpr :=
-  let dimS (dNames : List Name) (r : EDim) : Except V2ElabErr SDim :=
-    match edimCaptured dNames r with
-    | some nm => .error (.nameCapture mod decl sp nm)
-    | none => .ok (edimToSDim dNames r)
-  let cofS (dNames : List Name) (φ : ECof) : Except V2ElabErr SCof :=
-    match ecofCaptured dNames φ with
-    | some nm => .error (.nameCapture mod decl sp nm)
-    | none => .ok (ecofToSCof dNames φ)
-  let rec go (dNames tNames : List Name) : ETm → Except V2ElabErr SExpr
-    | .leaf (.gvar none nm ls) =>
-        -- An unqualified global printed under a local binder of the same name would be captured.
-        if tNames.any (fun n => nameEq n nm) then .error (.nameCapture mod decl sp nm)
-        else eleafToSExpr fuel mod decl sp st (.gvar none nm ls)
-    | .leaf l => eleafToSExpr fuel mod decl sp st l
-    | .unOp op a => do return eunOpToSExpr op (← go dNames tNames a)
-    | .binOp op a b => do return ebinOpToSExpr op (← go dNames tNames a) (← go dNames tNames b)
-    | .lvar idx =>
-        if nameShadowedAt tNames idx then .error (.nameCapture mod decl sp (tNames.getD idx []))
-        else .ok (.var (tNames.getD idx ['_', 'v']))
-    | .loop r => do return .loop (← dimS dNames r)
-    | .merid a r => do return .merid (← go dNames tNames a) (← dimS dNames r)
-    | .squash x y r => do return .squash (← go dNames tNames x) (← go dNames tNames y) (← dimS dNames r)
-    | .pi _ x A B => do return .pi x (← go dNames tNames A) (← go dNames (x :: tNames) B)
-    | .sigma x A B => do return .sigma x (← go dNames tNames A) (← go dNames (x :: tNames) B)
-    | .pathP i A a0 a1 => do
-        return .pathP i (← go (i :: dNames) tNames A) (← go dNames tNames a0) (← go dNames tNames a1)
-    | .cPi x a b => do return .cPi x (← go dNames tNames a) (← go dNames (x :: tNames) b)
-    | .cSigma x a b => do return .cSigma x (← go dNames tNames a) (← go dNames (x :: tNames) b)
-    | .cPathP i a a0 a1 => do
-        return .cPathP i (← go (i :: dNames) tNames a) (← go dNames tNames a0) (← go dNames tNames a1)
-    | .id A a0 a1 => do
-        return .id (← go dNames tNames A) (← go dNames tNames a0) (← go dNames tNames a1)
-    | .cId a a0 a1 => do
-        return .cId (← go dNames tNames a) (← go dNames tNames a0) (← go dNames tNames a1)
-    | .idIn φ p => do
-        return .idIn (← cofS dNames φ) (← go dNames tNames p)
-    | .quot A x y R => do
-        return .quot (← go dNames tNames A) x y (← go dNames (y :: x :: tNames) R)
-    | .cQuot a x y r => do
-        return .cQuot (← go dNames tNames a) x y (← go dNames (y :: x :: tNames) r)
-    | .quotEq a0 a1 rel r => do
-        return .quotEq (← go dNames tNames a0) (← go dNames tNames a1) (← go dNames tNames rel) (← dimS dNames r)
-    | .quotTrunc x y p q r s => do
-        return .quotTrunc (← go dNames tNames x) (← go dNames tNames y) (← go dNames tNames p)
-          (← go dNames tNames q) (← dimS dNames r) (← dimS dNames s)
-    | .pushout A B C f g => do
-        return .pushout (← go dNames tNames A) (← go dNames tNames B) (← go dNames tNames C)
-          (← go dNames tNames f) (← go dNames tNames g)
-    | .cPushout a b c f g => do
-        return .cPushout (← go dNames tNames a) (← go dNames tNames b) (← go dNames tNames c)
-          (← go dNames tNames f) (← go dNames tNames g)
-    | .glueP f g c r => do
-        return .glueP (← go dNames tNames f) (← go dNames tNames g) (← go dNames tNames c) (← dimS dNames r)
-    | .lam x A b => do return .lam x (← go dNames tNames A) (← go dNames (x :: tNames) b)
-    | .plam i b => do return .plam i (← go (i :: dNames) tNames b)
-    | .papp p r => do return .papp (← go dNames tNames p) (← dimS dNames r)
-    | .split φ a ψ b => do
-        return .split (← cofS dNames φ) (← go dNames tNames a) (← cofS dNames ψ) (← go dNames tNames b)
-    | .glue φ T e B => do
-        return .glue (← cofS dNames φ) (← go dNames tNames T) (← go dNames tNames e) (← go dNames tNames B)
-    | .cGlue φ a e b => do
-        return .cGlue (← cofS dNames φ) (← go dNames tNames a) (← go dNames tNames e) (← go dNames tNames b)
-    | .glueTm φ T e u B a => do
-        return .glueTm (← cofS dNames φ) (← go dNames tNames T) (← go dNames tNames e)
-          (← go dNames tNames u) (← go dNames tNames B) (← go dNames tNames a)
-    | .unglue φ e B g => do
-        return .unglue (← cofS dNames φ) (← go dNames tNames e) (← go dNames tNames B) (← go dNames tNames g)
-    | .com i A r r' φ j u b => do
-        return .com i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r')
-          (← cofS dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
-    | .fhcom A r r' φ j u b => do
-        return .fhcom (← go dNames tNames A) (← dimS dNames r) (← dimS dNames r')
-          (← cofS dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
-    | .coe i A r r' b => do
-        return .coe i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
-    | .coeSusp i A r r' b => do
-        return .coeSusp i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
-    | .coeTrunc i A r r' b => do
-        return .coeTrunc i (← go (i :: dNames) tNames A) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
-    | .coeId i A a0 a1 r r' b => do
-        return .coeId i (← go (i :: dNames) tNames A) (← go (i :: dNames) tNames a0)
-          (← go (i :: dNames) tNames a1) (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
-    | .coeQuot i A x y R r r' b => do
-        return .coeQuot i (← go (i :: dNames) tNames A) x y (← go (i :: dNames) (y :: x :: tNames) R)
-          (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
-    | .coePushout i A B C f g r r' b => do
-        return .coePushout i (← go (i :: dNames) tNames A) (← go (i :: dNames) tNames B)
-          (← go (i :: dNames) tNames C) (← go (i :: dNames) tNames f) (← go (i :: dNames) tNames g)
-          (← dimS dNames r) (← dimS dNames r') (← go dNames tNames b)
-    | .hcom A r r' φ j u b => do
-        return .hcom (← go dNames tNames A) (← dimS dNames r) (← dimS dNames r')
-          (← cofS dNames φ) j (← go (j :: dNames) tNames u) (← go dNames tNames b)
-    | .emptyRec x C u => do return .emptyRec x (← go dNames (x :: tNames) C) (← go dNames tNames u)
-    | .boolRec x C u u0 u1 => do
-        return .boolRec x (← go dNames (x :: tNames) C) (← go dNames tNames u)
-          (← go dNames tNames u0) (← go dNames tNames u1)
-    | .natRec x C z k r s u => do
-        return .natRec x (← go dNames (x :: tNames) C) (← go dNames tNames z) k r
-          (← go dNames (r :: k :: tNames) s) (← go dNames tNames u)
-    | .sumRec x C a u0 b v u => do
-        return .sumRec x (← go dNames (x :: tNames) C) a (← go dNames (a :: tNames) u0)
-          b (← go dNames (b :: tNames) v) (← go dNames tNames u)
-    | .listRec x C z h t' r col xs => do
-        return .listRec x (← go dNames (x :: tNames) C) (← go dNames tNames z) h t' r
-          (← go dNames (r :: t' :: h :: tNames) col) (← go dNames tNames xs)
-    | .s1Rec x C b i l sc => do
-        return .s1Rec x (← go dNames (x :: tNames) C) (← go dNames tNames b) i
-          (← go (i :: dNames) tNames l) (← go dNames tNames sc)
-    | .suspRec x C nT sT a i m sc => do
-        return .suspRec x (← go dNames (x :: tNames) C) (← go dNames tNames nT) (← go dNames tNames sT)
-          a i (← go (i :: dNames) (a :: tNames) m) (← go dNames tNames sc)
-    | .truncRec x C a f sq sc => do
-        return .truncRec x (← go dNames (x :: tNames) C) a (← go dNames (a :: tNames) f)
-          (← go dNames tNames sq) (← go dNames tNames sc)
-    | .idRec y p C A a0 d e => do
-        return .idRec y p (← go dNames (p :: y :: tNames) C) (← go dNames tNames A)
-          (← go dNames tNames a0) (← go dNames tNames d) (← go dNames tNames e)
-    | .quotRec x C a f eq tr sc => do
-        return .quotRec x (← go dNames (x :: tNames) C) a (← go dNames (a :: tNames) f)
-          (← go dNames tNames eq) (← go dNames tNames tr) (← go dNames tNames sc)
-    | .pushoutRec x M a fl b fr cp i fg sc => do
-        return .pushoutRec x (← go dNames (x :: tNames) M) a (← go dNames (a :: tNames) fl)
-          b (← go dNames (b :: tNames) fr) cp i (← go (i :: dNames) (cp :: tNames) fg)
-          (← go dNames tNames sc)
-    | .emeta id _ _ =>
-        if st.sawFaceBlock then .error (.metaFaceEscape mod decl sp id)
-        else if st.sawScopeEscape then .error (.metaScopeEscape mod decl sp id)
-        else .error (.unsolvedMeta mod decl sp id)
-  go dNames tNames t
+    (dNames tNames : List Name) : ETm → Except V2ElabErr SExpr
+  | .leaf (.gvar none nm ls) =>
+      -- An unqualified global printed under a local binder of the same name would be captured.
+      if hasNameEq nm tNames then .error (.nameCapture mod decl sp nm)
+      else eleafToSExpr fuel mod decl sp st (.gvar none nm ls)
+  | .leaf l => eleafToSExpr fuel mod decl sp st l
+  | .unOp op a => do return eunOpToSExpr op (← etmToSExpr fuel mod decl sp st dNames tNames a)
+  | .binOp op a b => do
+      return ebinOpToSExpr op (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .lvar idx =>
+      match idxCaptureErr ['_', 'v'] tNames idx with
+      | some nm => .error (.nameCapture mod decl sp nm)
+      | none => .ok (.var (tNames.getD idx ['_', 'v']))
+  | .loop r => do return .loop (← edimToSDimChecked mod decl sp dNames r)
+  | .merid a r => do
+      return .merid (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← edimToSDimChecked mod decl sp dNames r)
+  | .squash x y r => do
+      return .squash (← etmToSExpr fuel mod decl sp st dNames tNames x)
+        (← etmToSExpr fuel mod decl sp st dNames tNames y) (← edimToSDimChecked mod decl sp dNames r)
+  | .pi _ x A B => do
+      return .pi x (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) B)
+  | .sigma x A B => do
+      return .sigma x (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) B)
+  | .pathP i A a0 a1 => do
+      return .pathP i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a0)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a1)
+  | .cPi x a b => do
+      return .cPi x (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) b)
+  | .cSigma x a b => do
+      return .cSigma x (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) b)
+  | .cPathP i a a0 a1 => do
+      return .cPathP i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames a)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a0)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a1)
+  | .id A a0 a1 => do
+      return .id (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a0)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a1)
+  | .cId a a0 a1 => do
+      return .cId (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a0)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a1)
+  | .idIn φ p => do
+      return .idIn (← ecofToSCofChecked mod decl sp dNames φ)
+        (← etmToSExpr fuel mod decl sp st dNames tNames p)
+  | .quot A x y R => do
+      return .quot (← etmToSExpr fuel mod decl sp st dNames tNames A) x y
+        (← etmToSExpr fuel mod decl sp st dNames (y :: x :: tNames) R)
+  | .cQuot a x y r => do
+      return .cQuot (← etmToSExpr fuel mod decl sp st dNames tNames a) x y
+        (← etmToSExpr fuel mod decl sp st dNames (y :: x :: tNames) r)
+  | .quotEq a0 a1 rel r => do
+      return .quotEq (← etmToSExpr fuel mod decl sp st dNames tNames a0)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a1)
+        (← etmToSExpr fuel mod decl sp st dNames tNames rel)
+        (← edimToSDimChecked mod decl sp dNames r)
+  | .quotTrunc x y p q r s => do
+      return .quotTrunc (← etmToSExpr fuel mod decl sp st dNames tNames x)
+        (← etmToSExpr fuel mod decl sp st dNames tNames y)
+        (← etmToSExpr fuel mod decl sp st dNames tNames p)
+        (← etmToSExpr fuel mod decl sp st dNames tNames q)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames s)
+  | .pushout A B C f g => do
+      return .pushout (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← etmToSExpr fuel mod decl sp st dNames tNames B)
+        (← etmToSExpr fuel mod decl sp st dNames tNames C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames f)
+        (← etmToSExpr fuel mod decl sp st dNames tNames g)
+  | .cPushout a b c f g => do
+      return .cPushout (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+        (← etmToSExpr fuel mod decl sp st dNames tNames c)
+        (← etmToSExpr fuel mod decl sp st dNames tNames f)
+        (← etmToSExpr fuel mod decl sp st dNames tNames g)
+  | .glueP f g c r => do
+      return .glueP (← etmToSExpr fuel mod decl sp st dNames tNames f)
+        (← etmToSExpr fuel mod decl sp st dNames tNames g)
+        (← etmToSExpr fuel mod decl sp st dNames tNames c)
+        (← edimToSDimChecked mod decl sp dNames r)
+  | .lam x A b => do
+      return .lam x (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) b)
+  | .plam i b => do return .plam i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames b)
+  | .papp p r => do
+      return .papp (← etmToSExpr fuel mod decl sp st dNames tNames p)
+        (← edimToSDimChecked mod decl sp dNames r)
+  | .split φ a ψ b => do
+      return .split (← ecofToSCofChecked mod decl sp dNames φ)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← ecofToSCofChecked mod decl sp dNames ψ)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .glue φ T e B => do
+      return .glue (← ecofToSCofChecked mod decl sp dNames φ)
+        (← etmToSExpr fuel mod decl sp st dNames tNames T)
+        (← etmToSExpr fuel mod decl sp st dNames tNames e)
+        (← etmToSExpr fuel mod decl sp st dNames tNames B)
+  | .cGlue φ a e b => do
+      return .cGlue (← ecofToSCofChecked mod decl sp dNames φ)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a)
+        (← etmToSExpr fuel mod decl sp st dNames tNames e)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .glueTm φ T e u B a => do
+      return .glueTm (← ecofToSCofChecked mod decl sp dNames φ)
+        (← etmToSExpr fuel mod decl sp st dNames tNames T)
+        (← etmToSExpr fuel mod decl sp st dNames tNames e)
+        (← etmToSExpr fuel mod decl sp st dNames tNames u)
+        (← etmToSExpr fuel mod decl sp st dNames tNames B)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a)
+  | .unglue φ e B g => do
+      return .unglue (← ecofToSCofChecked mod decl sp dNames φ)
+        (← etmToSExpr fuel mod decl sp st dNames tNames e)
+        (← etmToSExpr fuel mod decl sp st dNames tNames B)
+        (← etmToSExpr fuel mod decl sp st dNames tNames g)
+  | .com i A r r' φ j u b => do
+      return .com i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← ecofToSCofChecked mod decl sp dNames φ)
+        j (← etmToSExpr fuel mod decl sp st (j :: dNames) tNames u)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .fhcom A r r' φ j u b => do
+      return .fhcom (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← ecofToSCofChecked mod decl sp dNames φ)
+        j (← etmToSExpr fuel mod decl sp st (j :: dNames) tNames u)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .coe i A r r' b => do
+      return .coe i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .coeSusp i A r r' b => do
+      return .coeSusp i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .coeTrunc i A r r' b => do
+      return .coeTrunc i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .coeId i A a0 a1 r r' b => do
+      return .coeId i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames a0)
+        (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames a1)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .coeQuot i A x y R r r' b => do
+      return .coeQuot i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        x y (← etmToSExpr fuel mod decl sp st (i :: dNames) (y :: x :: tNames) R)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .coePushout i A B C f g r r' b => do
+      return .coePushout i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames A)
+        (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames B)
+        (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames C)
+        (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames f)
+        (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames g)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .hcom A r r' φ j u b => do
+      return .hcom (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← edimToSDimChecked mod decl sp dNames r) (← edimToSDimChecked mod decl sp dNames r')
+        (← ecofToSCofChecked mod decl sp dNames φ)
+        j (← etmToSExpr fuel mod decl sp st (j :: dNames) tNames u)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+  | .emptyRec x C u => do
+      return .emptyRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames u)
+  | .boolRec x C u u0 u1 => do
+      return .boolRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames u)
+        (← etmToSExpr fuel mod decl sp st dNames tNames u0)
+        (← etmToSExpr fuel mod decl sp st dNames tNames u1)
+  | .natRec x C z k r s u => do
+      return .natRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames z)
+        k r (← etmToSExpr fuel mod decl sp st dNames (r :: k :: tNames) s)
+        (← etmToSExpr fuel mod decl sp st dNames tNames u)
+  | .sumRec x C a u0 b v u => do
+      return .sumRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        a (← etmToSExpr fuel mod decl sp st dNames (a :: tNames) u0)
+        b (← etmToSExpr fuel mod decl sp st dNames (b :: tNames) v)
+        (← etmToSExpr fuel mod decl sp st dNames tNames u)
+  | .listRec x C z h t' r col xs => do
+      return .listRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames z)
+        h t' r (← etmToSExpr fuel mod decl sp st dNames (r :: t' :: h :: tNames) col)
+        (← etmToSExpr fuel mod decl sp st dNames tNames xs)
+  | .s1Rec x C b i l sc => do
+      return .s1Rec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames b)
+        i (← etmToSExpr fuel mod decl sp st (i :: dNames) tNames l)
+        (← etmToSExpr fuel mod decl sp st dNames tNames sc)
+  | .suspRec x C nT sT a i m sc => do
+      return .suspRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames nT)
+        (← etmToSExpr fuel mod decl sp st dNames tNames sT)
+        a i (← etmToSExpr fuel mod decl sp st (i :: dNames) (a :: tNames) m)
+        (← etmToSExpr fuel mod decl sp st dNames tNames sc)
+  | .truncRec x C a f sq sc => do
+      return .truncRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        a (← etmToSExpr fuel mod decl sp st dNames (a :: tNames) f)
+        (← etmToSExpr fuel mod decl sp st dNames tNames sq)
+        (← etmToSExpr fuel mod decl sp st dNames tNames sc)
+  | .idRec y p C A a0 d e => do
+      return .idRec y p (← etmToSExpr fuel mod decl sp st dNames (p :: y :: tNames) C)
+        (← etmToSExpr fuel mod decl sp st dNames tNames A)
+        (← etmToSExpr fuel mod decl sp st dNames tNames a0)
+        (← etmToSExpr fuel mod decl sp st dNames tNames d)
+        (← etmToSExpr fuel mod decl sp st dNames tNames e)
+  | .quotRec x C a f eq tr sc => do
+      return .quotRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) C)
+        a (← etmToSExpr fuel mod decl sp st dNames (a :: tNames) f)
+        (← etmToSExpr fuel mod decl sp st dNames tNames eq)
+        (← etmToSExpr fuel mod decl sp st dNames tNames tr)
+        (← etmToSExpr fuel mod decl sp st dNames tNames sc)
+  | .pushoutRec x M a fl b fr cp i fg sc => do
+      return .pushoutRec x (← etmToSExpr fuel mod decl sp st dNames (x :: tNames) M)
+        a (← etmToSExpr fuel mod decl sp st dNames (a :: tNames) fl)
+        b (← etmToSExpr fuel mod decl sp st dNames (b :: tNames) fr)
+        cp i (← etmToSExpr fuel mod decl sp st (i :: dNames) (cp :: tNames) fg)
+        (← etmToSExpr fuel mod decl sp st dNames tNames sc)
+  | .emeta id _ _ =>
+      if st.sawFaceBlock then .error (.metaFaceEscape mod decl sp id)
+      else if st.sawScopeEscape then .error (.metaScopeEscape mod decl sp id)
+      else .error (.unsolvedMeta mod decl sp id)
 
 /-- Display-only `ETm → SExpr` conversion for `--goals` and diagnostics (prints unsolved metas as `?_<id>`). -/
 def etmToSExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : SExpr :=

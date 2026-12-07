@@ -1,5 +1,6 @@
 import Feijoa.CLI.Json
 import Feijoa.CLI.Cache.Defs
+import Feijoa.Frontend.V2.PrettyV1Check.Sound
 
 namespace Feijoa.CLI
 
