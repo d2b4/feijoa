@@ -207,10 +207,15 @@ assert d["ok"] is (rc == 0), (d["ok"], rc)
 assert human.startswith("ok") == (rc == 0), (human[:40], rc)
 PY
 done
+[[ "$("$feijoa_bin" check "$scratch/parity/Good.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "Good.fj must be accepted"
+grep -q '^goals' "$scratch/parity/Hole.ctl.txt" || fail "open goal must be tagged 'goals', got: $(head -1 "$scratch/parity/Hole.ctl.txt")"
+
 echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
 # The agent tools send JSON with Python's default ensure_ascii, so U+1D53D travels as the
 # surrogate pair \ud835\udd3d. It used to decode to "??", two holes: EXPECTED_IDENT at 3:17
 # instead of batch check's UNEXPECTED_CHAR at 3:16.
+mkdir -p "$scratch/parity"
+if [[ -z "${parity_sock:-}" ]]; then parity_sock="$scratch/parity.sock"; ctl_socks+=("$parity_sock"); fi
 printf 'module AstralErr\n\ndef x : Nat := \xf0\x9d\x94\xbd\n' > "$scratch/parity/AstralErr.fj"
 set +e
 "$feijoa_bin" check --json "$scratch/parity/AstralErr.fj" > /dev/null 2> "$scratch/parity/AstralErr.batch.json"
@@ -290,18 +295,25 @@ roots_sock_copy="$scratch/roots-copy.sock"; ctl_socks+=("$roots_sock_copy")
 python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_copy" check "$scratch/libcopy/NatPow.fj" > "$scratch/ctl-copy.txt" 2>&1 \
   || fail "the agent tool must accept what batch accepts (a lib module copied beside the file): $(cat "$scratch/ctl-copy.txt")"
 python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_copy" stop > /dev/null 2>&1 || true
-# The server's own refusal reaches the user at once, with its reason, not as a daemon timeout.
+# Ambiguous modules across two `--root`s are diagnosed per document, matching batch `feijoa check` (#221):
+# an importing client receives `AMBIGUOUS_MODULE`, while a file that does not import `Lib.Base` succeeds on the same daemon.
 roots_sock_amb="$scratch/roots-amb.sock"; ctl_socks+=("$roots_sock_amb")
 mkdir -p "$scratch/amb/a/Lib" "$scratch/amb/b/Lib"
 printf 'module Lib.Base\n\ndef v : Nat := zero\n' > "$scratch/amb/a/Lib/Base.fj"; cp "$scratch/amb/a/Lib/Base.fj" "$scratch/amb/b/Lib/Base.fj"
 printf 'module C\n\nimport Lib.Base\n\ntheorem t : Lib.Base.v = zero := <i> zero\n' > "$scratch/amb/C.fj"
+printf 'module NoImp\n\ndef z : Nat := zero\n' > "$scratch/amb/NoImp.fj"
+"$feijoa_bin" check --root "$scratch/amb/a" --root "$scratch/amb/b" "$scratch/amb/NoImp.fj" > /dev/null \
+  || fail "batch must accept a file that does not import an ambiguous module (#221)"
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_amb" --root "$scratch/amb/a" --root "$scratch/amb/b" check "$scratch/amb/NoImp.fj" > "$scratch/ctl-amb-ok.txt" 2>&1 \
+  || fail "feijoa-lsp-ctl must accept a file that does not import an ambiguous module (#221): $(cat "$scratch/ctl-amb-ok.txt")"
 start=$(date +%s); rc_amb=0
 python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_amb" --root "$scratch/amb/a" --root "$scratch/amb/b" check "$scratch/amb/C.fj" > "$scratch/ctl-amb.txt" 2>&1 || rc_amb=$?
 elapsed=$(( $(date +%s) - start ))
 [[ "$rc_amb" -ne 0 ]] && grep -q 'AMBIGUOUS_MODULE' "$scratch/ctl-amb.txt" && [[ "$elapsed" -lt 8 ]] \
-  || fail "a server that refuses to start must be reported with its reason at once (rc $rc_amb, ${elapsed}s): $(cat "$scratch/ctl-amb.txt")"
-# The same refusal when the client's first write comes after the server has exited: the order
-# depends on scheduling, so force it, and the reason must still arrive (issue #211).
+  || fail "importing an ambiguous module must report AMBIGUOUS_MODULE at once (rc $rc_amb, ${elapsed}s): $(cat "$scratch/ctl-amb.txt")"
+python3 tools/feijoa-lsp-ctl.py --socket "$roots_sock_amb" stop > /dev/null 2>&1 || true
+# A server that exits before reading stdin (e.g. CLI flag error `fuel=-1`) when the client's first write
+# comes after the server has exited: the order depends on scheduling, so force it, and the reason must still arrive (issue #211).
 python3 - "$scratch/amb" "$feijoa_bin" <<'PY' || fail "a server that exits before the client's first write must still report its reason (#211)"
 import importlib.util, pathlib, subprocess, sys
 amb, binp = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -312,13 +324,13 @@ class LateClient(subprocess.Popen):
         super().__init__(*a, **k)
         self.wait(timeout=60)
 flc.subprocess.Popen = LateClient
-s = flc.FeijoaLspSession(amb / "a", feijoa_bin=binp, extra_roots=[amb / "b"])
+s = flc.FeijoaLspSession(amb / "a", feijoa_bin=binp, fuel=-1)
 try:
     s.ensure_started()
-    sys.exit("the server started despite two roots offering Lib.Base")
+    sys.exit("the server started despite invalid --fuel -1")
 except flc.FeijoaLspError as e:
     msg = str(e)
-    assert "AMBIGUOUS_MODULE" in msg and "rc=1" in msg, msg
+    assert "invalid --fuel" in msg and "rc=2" in msg, msg
 finally:
     try:
         s.close()
@@ -335,8 +347,6 @@ roots = [pathlib.Path("examples/v2").resolve(), pathlib.Path("lib").resolve()]
 got = mcp._resolve_tool_file(roots, "Foundations/Prelude.fj")
 assert got == str(pathlib.Path("lib/Foundations/Prelude.fj").resolve()), got
 PY
-[[ "$("$feijoa_bin" check "$scratch/parity/Good.fj" > /dev/null 2>&1; echo $?)" -eq 0 ]] || fail "Good.fj must be accepted"
-grep -q '^goals' "$scratch/parity/Hole.ctl.txt" || fail "open goal must be tagged 'goals', got: $(head -1 "$scratch/parity/Hole.ctl.txt")"
 
 echo "  -> [D8] Imports resolve under --root and beside the file, never from the working directory"
 mkdir -p "$scratch/cwd/proj" "$scratch/cwd/elsewhere"
@@ -625,10 +635,30 @@ cp "$mr/proj2/ClientB.fj" "$mr/proj3/ClientB.fj"
 expect_code 0 "" "a root's decoy does not hide the module beside the checked file" -- check --json --root "$mr/decoy2" "$mr/proj2/ClientB.fj"
 expect_code 0 "" "the same with a second root that has no offer" -- check --json --root "$mr/decoy2" --root "$mr/e" "$mr/proj2/ClientB.fj"
 expect_code 1 MODULE_NAME_MISMATCH "with no offer anywhere the decoy is still reported" -- check --json --root "$mr/decoy2" "$mr/proj3/ClientB.fj"
-# The language server refuses to start on roots that offer one module twice.
+# The language server starts on roots that offer one module twice, accepts a file that does not
+# import the ambiguous module with an empty diagnostic list, and reports `AMBIGUOUS_MODULE` on a
+# file whose imports reach it — matching batch `feijoa check` (#221).
+printf 'module Unimported\n\ndef z : Nat := zero\n' > "$mr/proj/Unimported.fj"
+expect_code 0 "" "batch accepts a file that does not import Lib.Base" -- check --json --root "$mr/a" --root "$mr/b" "$mr/proj/Unimported.fj"
 rc_lsp=0; "$feijoa_bin" lsp --root "$mr/a" --root "$mr/b" < /dev/null > /dev/null 2> "$mr/lsp.err" || rc_lsp=$?
-[[ "$rc_lsp" -eq 1 ]] && grep -q 'AMBIGUOUS_MODULE' "$mr/lsp.err" \
-  || fail "feijoa lsp must refuse two roots offering one module with exit 1, as check does (exit $rc_lsp): $(cat "$mr/lsp.err")"
+[[ "$rc_lsp" -eq 0 ]] && ! grep -q 'AMBIGUOUS_MODULE' "$mr/lsp.err" \
+  || fail "feijoa lsp must start cleanly even when two roots offer an unimported module (#221, exit $rc_lsp): $(cat "$mr/lsp.err")"
+python3 - "$feijoa_bin" "$mr/a" "$mr/b" "$mr/proj/Unimported.fj" "$mr/proj/Client.fj" <<'PY' || fail "feijoa lsp must accept Unimported.fj with empty diagnostics and diagnose Client.fj with AMBIGUOUS_MODULE (#221)"
+import sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+binary, r1, r2, unimp, client = sys.argv[1:6]
+s = FeijoaLspSession(root_dir=r1, extra_roots=[r2], feijoa_bin=binary)
+try:
+    r_ok = s.check(unimp)
+    assert r_ok["ok"] and r_ok["diagnostics"] == [], r_ok
+    r_amb = s.check(client)
+    assert not r_amb["ok"], r_amb
+    codes = [d.get("code") for d in r_amb["diagnostics"]]
+    assert "AMBIGUOUS_MODULE" in codes, r_amb
+finally:
+    s.close()
+PY
 rc_lsp_ok=0; "$feijoa_bin" lsp --root "$mr/a" --root "$mr/c" < /dev/null > /dev/null 2> "$mr/lsp-ok.err" || rc_lsp_ok=$?
 [[ "$rc_lsp_ok" -eq 0 ]] && ! grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-ok.err" \
   || fail "feijoa lsp must start on disjoint roots (exit $rc_lsp_ok)"
@@ -641,9 +671,20 @@ printf 'module Q.Dep\n\ndef v : Nat := succ zero\n' > "$mr/sp2/Q/Dep.fj"
 printf 'module SpClient\n\nimport Q.Dep\n\ntheorem t : Q.Dep.v = zero := <i> zero\n' > "$mr/proj/SpClient.fj"
 expect_code 1 AMBIGUOUS_MODULE "a spaced header and a compact one for Q.Dep" -- check --json --root "$mr/sp1" --root "$mr/sp2" "$mr/proj/SpClient.fj"
 expect_code 1 AMBIGUOUS_MODULE "the same in the other flag order" -- check --json --root "$mr/sp2" --root "$mr/sp1" "$mr/proj/SpClient.fj"
-rc_sp=0; "$feijoa_bin" lsp --root "$mr/sp1" --root "$mr/sp2" < /dev/null > /dev/null 2> "$mr/lsp-sp.err" || rc_sp=$?
-[[ "$rc_sp" -eq 1 ]] && grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-sp.err" \
-  || fail "feijoa lsp must refuse a spaced and a compact header for one module (exit $rc_sp): $(cat "$mr/lsp-sp.err")"
+python3 - "$feijoa_bin" "$mr/sp1" "$mr/sp2" "$mr/proj/Unimported.fj" "$mr/proj/SpClient.fj" <<'PY' || fail "feijoa lsp must report AMBIGUOUS_MODULE on spaced vs compact Q.Dep when imported and accept Unimported.fj (#221)"
+import sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+binary, r1, r2, unimp, sp_client = sys.argv[1:6]
+s = FeijoaLspSession(root_dir=r1, extra_roots=[r2], feijoa_bin=binary)
+try:
+    r_ok = s.check(unimp)
+    assert r_ok["ok"] and r_ok["diagnostics"] == [], r_ok
+    r_amb = s.check(sp_client)
+    assert not r_amb["ok"] and any(d.get("code") == "AMBIGUOUS_MODULE" for d in r_amb["diagnostics"]), r_amb
+finally:
+    s.close()
+PY
 # A root's file at a path batch never loads for the module (archive/Old.fj declaring Q.Dep) is not an
 # offer: batch uses the other root's Q/Dep.fj, and the server must start and use it too (PR #1 review).
 cp "$mr/sp1/Q/Dep.fj" "$mr/sp3/Q/Dep.fj"
@@ -662,13 +703,24 @@ finally:
     s.close()
 PY
 # A root's candidate file without a header is an offer in batch (`mayProvide`), so it conflicts with
-# another root's Q.Dep instead of being passed over; the server must refuse it too.
+# another root's Q.Dep instead of being passed over; the server must diagnose an importing client too.
 mkdir -p "$mr/sp5/Q"
 printf 'def v : Nat := zero\n' > "$mr/sp5/Q/Dep.fj"
 expect_code 1 AMBIGUOUS_MODULE "a headerless candidate and a real Q.Dep" -- check --json --root "$mr/sp5" --root "$mr/sp2" "$mr/proj/SpClient.fj"
-rc_hd=0; "$feijoa_bin" lsp --root "$mr/sp5" --root "$mr/sp2" < /dev/null > /dev/null 2> "$mr/lsp-hd.err" || rc_hd=$?
-[[ "$rc_hd" -eq 1 ]] && grep -q 'AMBIGUOUS_MODULE' "$mr/lsp-hd.err" \
-  || fail "feijoa lsp must refuse a headerless candidate against another root's module, as batch does (exit $rc_hd)"
+python3 - "$feijoa_bin" "$mr/sp5" "$mr/sp2" "$mr/proj/Unimported.fj" "$mr/proj/SpClient.fj" <<'PY' || fail "feijoa lsp must report AMBIGUOUS_MODULE on a headerless candidate against another root's module when imported (#221)"
+import sys
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+binary, r1, r2, unimp, sp_client = sys.argv[1:6]
+s = FeijoaLspSession(root_dir=r1, extra_roots=[r2], feijoa_bin=binary)
+try:
+    r_ok = s.check(unimp)
+    assert r_ok["ok"] and r_ok["diagnostics"] == [], r_ok
+    r_amb = s.check(sp_client)
+    assert not r_amb["ok"] and any(d.get("code") == "AMBIGUOUS_MODULE" for d in r_amb["diagnostics"]), r_amb
+finally:
+    s.close()
+PY
 # A `--` comment right after `module` is still a header (`module--note`, the name on the next line):
 # such a file declaring Other.Base is no offer of Lib.Base, so there is no conflict (PR #1 re-review).
 mkdir -p "$mr/cm1" "$mr/cm2/Lib"

@@ -109,5 +109,56 @@ def resolveImport {Dir Path RealPath Mod : Type} [DecidableEq RealPath] [Decidab
           | some (p, e) => .nonOfferFallback p e
           | none => .missing
 
+/-! ## 3. Shared Bounded-Budget Transitive Import Loader (`#221`) -/
+
+/-- Strip leading already-seen modules from the import worklist without charging budget. -/
+def dropSeenImportsBy {Mod Key : Type} [DecidableEq Key]
+    (keyOf : Mod → Key) (seen : List Key) : List Mod → List Mod
+  | [] => []
+  | imp :: rest =>
+      if seen.any (fun k => decide (k = keyOf imp)) then
+        dropSeenImportsBy keyOf seen rest
+      else
+        imp :: rest
+
+/-- Generic bounded-budget transitive import loader shared by batch (`Main.lean`) and
+    `feijoa lsp` (`Feijoa/LSP/IO.lean`, issue `#221`). Structural on `rem : Nat` (zero
+    `WellFounded.fix`); instantiated at `m := IO` in production and `m := Id` in proofs. -/
+def loadTransitiveImportsFrom {m : Type → Type} [Monad m]
+    {Mod Key Path RealPath Uri Err : Type} [DecidableEq Key]
+    (keyOf : Mod → Key)
+    (limit : Nat)
+    (resolve : Key → m (ResolveImportResult Path RealPath Key))
+    (readContent : Key → Path → Option String → m (Except Err String))
+    (parseImps : String → List Mod)
+    (mkUri : RealPath → Uri)
+    (mkAmbigErr : Mod → Path → Path → Err)
+    (mkLimitErr : Nat → Mod → Err) :
+    Nat → List Mod → List Key → List (Key × (Uri × String)) →
+    m (Except Err (List (Key × (Uri × String))))
+  | 0, worklist, seen, loaded =>
+      match dropSeenImportsBy keyOf seen worklist with
+      | [] => pure (.ok loaded)
+      | imp :: _ => pure (.error (mkLimitErr limit imp))
+  | rem' + 1, worklist, seen, loaded =>
+      match dropSeenImportsBy keyOf seen worklist with
+      | [] => pure (.ok loaded)
+      | imp :: rest => do
+          let key := keyOf imp
+          match ← resolve key with
+          | .ambiguous _ (p1, _) (p2, _) =>
+              pure (.error (mkAmbigErr imp p1 p2))
+          | .missing =>
+              loadTransitiveImportsFrom keyOf limit resolve readContent parseImps mkUri
+                mkAmbigErr mkLimitErr rem' rest (key :: seen) loaded
+          | .offered path entry | .nonOfferFallback path entry =>
+              match ← readContent key path entry.content? with
+              | .error e => pure (.error e)
+              | .ok content =>
+                  let nextImps := parseImps content
+                  let uri := mkUri entry.realPath
+                  loadTransitiveImportsFrom keyOf limit resolve readContent parseImps mkUri
+                    mkAmbigErr mkLimitErr rem' (nextImps ++ rest) (key :: seen)
+                    ((key, (uri, content)) :: loaded)
 
 end Feijoa.CLI

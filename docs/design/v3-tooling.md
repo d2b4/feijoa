@@ -244,7 +244,7 @@ feijoa lsp [--root DIR]... [--fuel N] [--max-imports N]
 
 Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Content-Length: N\r\n\r\n<body>`). All protocol diagnostics and internal errors stay strictly off `stdout` (using `stderr` only for CLI usage errors).
 
-At startup the server reads the modules each `--root` offers and exits `1` with `AMBIGUOUS_MODULE` when two roots offer different files for one module. Batch `feijoa check` reports that only for a module the checked file imports, so the two can disagree; #221 tracks matching batch.
+Import ambiguity across `--root` directories is resolved **per document**, matching batch `feijoa check` (Option 1 of `#221`): `feijoa lsp` starts without scanning unimported `--root` files and resolves each opened or edited document's transitive imports through the shared pure `Feijoa.CLI.loadTransitiveImportsFrom` + `resolveImport` engine (`loadTransitiveImportsFrom_{unreached_congr,ambiguous_head,batch_lsp_agrees}`, `[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`). If two roots offer different files for a module that an open document's import graph reaches, `recordPreCheckDiagnostic` publishes `AMBIGUOUS_MODULE` on that document while leaving documents that do not reach the module unaffected.
 
 ### 4.2 Module Decomposition (`Feijoa/CLI/Json.lean` & `Feijoa/LSP/`)
 

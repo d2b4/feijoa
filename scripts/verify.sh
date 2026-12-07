@@ -325,6 +325,10 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.sexprToETm_etmToSExpr",
     "Feijoa.Frontend.V2.etmToSExpr_elabTy_binding",
     "Feijoa.Frontend.V2.etmToSExpr_elabTm_binding",
+    # Issue #221: per-document LSP transitive import resolution & batch parity
+    "Feijoa.CLI.loadTransitiveImportsFrom_unreached_congr",
+    "Feijoa.CLI.loadTransitiveImportsFrom_ambiguous_head",
+    "Feijoa.CLI.loadTransitiveImportsFrom_batch_lsp_agrees",
 }
 
 # Every pure function that `Main.lean` calls on an *accepting* path, mapped to the pinned theorem

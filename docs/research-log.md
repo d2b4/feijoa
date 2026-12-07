@@ -30,6 +30,16 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-07 — Per-Document `feijoa lsp` Import Ambiguity & Batch Parity Theorems (Issue #221)
+
+- **Finding:** `runLspServer` (`Feijoa/LSP/IO.lean`) scanned every `--root` directory at startup via `scanDirFjFilesIO` (`57` LOC, no other callers) and exited `1` with `AMBIGUOUS_MODULE` whenever two roots offered different files for *any* module — even when no open document imported it. Meanwhile, `runLspServer`'s per-document import path already resolved every opened or edited buffer's transitive imports via `loadTransitiveImportsIO` (the exact helper `Main.lean` calls in `loadProjectMap`) and published `AMBIGUOUS_MODULE` through `recordPreCheckDiagnostic`.
+- **Fix (Option 1 of `#221` — match batch):**
+  - Removed the startup `declaredMods` refusal loop and dead `scanDirFjFilesIO` from `Feijoa/LSP/IO.lean`.
+  - Factored the pure structural-on-`Nat` monadic transitive import traversal `loadTransitiveImportsFrom` + `dropSeenImportsBy` into `Feijoa/CLI/Import/Defs.lean` (`0` `WellFounded.fix`, instantiated at `m := IO` by `loadTransitiveImportsIO`) and proved three constructive theorems in `Feijoa/CLI/Import/Sound.lean` (`0` `Classical.choice`, pinned in `Feijoa/Audit.lean`, `219/219` total):
+    1. `loadTransitiveImportsFrom_unreached_congr` (`[propext]`): unreached ambiguous or broken modules outside a document's transitive import closure cannot affect its load outcome.
+    2. `loadTransitiveImportsFrom_ambiguous_head` (axiom-free): any reached unseen import resolving to `.ambiguous` immediately fails with `mkAmbigErr` (`AMBIGUOUS_MODULE`).
+    3. `loadTransitiveImportsFrom_batch_lsp_agrees` (`[propext, Quot.sound]`): batch (`loaded = [(rootKey, rootVal)]`) and per-document `feijoa lsp` (`loaded = []` + `buildEffectiveFiles`) return identical error verdicts and, on `.ok`, identical `Key → Option String` effective module maps.
+
 ### 2026-12-07 — `PrettyV1` `parseChars` Round-Trip & `etmToSExpr` / `sexprToETm` Binder-Hygiene Specs (Issue #150)
 
 - **Finding:** Proving `PrettyV1` → `parseChars` round-trip and `etmToSExpr` binder-hygiene / `sexprToETm` hint-reconstruction round-trip surfaced two concrete boundary bugs in `Feijoa/Frontend/V2/ElabIR/Emit.lean` (`nameShadowedAt`):

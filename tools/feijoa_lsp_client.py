@@ -246,11 +246,12 @@ class FeijoaLspSession:
         self.root_dir = Path(root_dir).resolve()
         # A directory searched only for modules no root offers, as batch `feijoa check` searches
         # the checked file's directory (PR #1 self-review). It is sent as the LSP `rootUri`, which
-        # `feijoa lsp` scans without letting it replace a root's module, and never as a `--root`,
-        # so it cannot make the server refuse to start with AMBIGUOUS_MODULE.
+        # `feijoa lsp` uses as a non-root fallback without letting it replace or conflict with a
+        # `--root`'s module.
         self.fallback_dir: Optional[Path] = Path(fallback_dir).resolve() if fallback_dir else None
         # Further import roots, passed to `feijoa lsp` as repeated `--root` flags after the
-        # workspace root (M12.1); the server refuses roots that offer one module twice.
+        # workspace root (M12.1); two roots offering one module report `AMBIGUOUS_MODULE` on any
+        # document whose imports reach it (#221).
         self.extra_roots: List[Path] = [Path(r).resolve() for r in extra_roots
                                         if Path(r).resolve() != self.root_dir]
         self.feijoa_bin = find_feijoa_binary(feijoa_bin)
@@ -355,7 +356,7 @@ class FeijoaLspSession:
     @staticmethod
     def _exited_error(proc: "subprocess.Popen[bytes]") -> FeijoaLspError:
         """The error for a server that has exited: its exit code and its stderr, which holds its
-        reason for refusing to start (such as `AMBIGUOUS_MODULE`). Used whether the exit is noticed
+        reason for refusing to start (such as invalid CLI flags). Used whether the exit is noticed
         on a read or on a write, so the reason does not depend on scheduling (issue #211)."""
         if proc.poll() is None:
             try:

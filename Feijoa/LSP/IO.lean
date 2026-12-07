@@ -1,18 +1,17 @@
 import Feijoa.LSP.Server
 
 /-!
-# Total Stdio JSON-RPC Transport & Workspace Disk Scanner (`Feijoa.LSP.IO`)
+# Total Stdio JSON-RPC Transport & Per-Document Import Loader (`Feijoa.LSP.IO`)
 
-Thin, total (zero `partial`) IO shell for `feijoa lsp` (Phase 7b `M7.4`):
+Thin, total (zero `partial`) IO shell for `feijoa lsp` (Phase 7b `M7.4`, issue `#221`):
 - `Content-Length` framed stdio reader/writer over `IO.getStdin` / `IO.getStdout`.
-- Bounded directory scanner discovering `.fj` workspace files for unopened cross-module
-  imports and go-to-definition (each `--root DIR`, LSP `initialize.params.rootUri`, and open
-  document parent directories). Two roots that offer different files for one module stop the
-  server at startup (`AMBIGUOUS_MODULE`, exit `1`), for every module the roots offer; the batch
-  loader refuses only a module the checked file imports. A
-  directory scanned later (the `rootUri`, an opened document's directory) only adds modules the
-  roots do not offer, as the batch loader looks beside the checked file only when no root offers
-  the import.
+- Per-document transitive import loader over `Feijoa.CLI.loadTransitiveImportsFrom` +
+  `Feijoa.CLI.resolveImport` (each `--root DIR`, with open-document parent directory or LSP
+  `initialize.params.rootUri` as fallback only when no root offers the import). Two roots that
+  offer different files for one module report `AMBIGUOUS_MODULE` on any document whose transitive
+  import graph reaches that module and never block startup or documents that do not import it,
+  matching batch `feijoa check` (`loadTransitiveImportsFrom_unreached_congr`,
+  `loadTransitiveImportsFrom_batch_lsp_agrees`, issue `#221`).
 - Clean LSP 3.17 exit-code handling (`0` after `shutdown` + `exit`, `1` on `exit` before
   `shutdown`).
 -/
@@ -30,7 +29,7 @@ structure LspConfig where
   maxFiles : Nat := 4096
   deriving Repr
 
-/-! ## 1. Fast Module-Header Scanner & Bounded Workspace Disk Loader -/
+/-! ## 1. Fast Module-Header Scanner & Per-Document Workspace Disk Loader -/
 
 theorem dropLineComment_length_le :
     ∀ (cs : List Char), (dropLineComment cs).length ≤ cs.length
@@ -155,63 +154,6 @@ def headerModulePath (content : String) : Option ModulePath :=
       | .ok m => some (modNameToPath m.name)
       | .error _ => none
 
-/-- Bounded iterative scan of `rootDir` collecting `(ModulePath, (fileUri, sourceText))`
-    entries for all `.fj` files (skipping hidden/build directories like `.git` and `.lake`). -/
-def scanDirFjFilesIO (rootDir : System.FilePath) (maxFiles : Nat := 4096) :
-    IO (List (ModulePath × (String × String))) := do
-  if !(← rootDir.pathExists) then
-    return []
-  let mut stack : List System.FilePath := [rootDir]
-  let mut visited : Nat := 0
-  let mut entries : List (ModulePath × (String × String)) := []
-  repeat do
-    if visited >= maxFiles then break
-    match stack with
-    | [] => break
-    | dir :: rest =>
-        stack := rest
-        let dirEntries ←
-          try
-            dir.readDir
-          catch _ =>
-            pure #[]
-        for ent in dirEntries do
-          if visited >= maxFiles then break
-          let fn := ent.fileName
-          if fn == ".git" || fn == ".lake" || fn == "build" || fn.startsWith "." then
-            pure ()
-          else
-            let p := ent.path
-            let isDir ←
-              try
-                p.isDir
-              catch _ =>
-                pure false
-            if isDir then
-              stack := p :: stack
-            else if fn.endsWith ".fj" then
-              visited := visited + 1
-              let contentOpt ←
-                try
-                  let s ← IO.FS.readFile p
-                  pure (some s)
-                catch _ =>
-                  pure none
-              match contentOpt with
-              | none => pure ()
-              | some content =>
-                  match headerModulePath content with
-                  | none => pure ()
-                  | some mp =>
-                      let realP ←
-                        try
-                          IO.FS.realPath p
-                        catch _ =>
-                          pure p
-                      let uri := filePathToUri realP
-                      entries := (mp, (uri, content)) :: entries
-  return entries
-
 /-- Canonical symlink-resolved path, falling back to `p` on OS error. -/
 def canonicalPathIO (p : System.FilePath) : IO System.FilePath := do
   try IO.FS.realPath p catch _ => pure p
@@ -275,15 +217,6 @@ def resolveImportIO (roots : List System.FilePath) (fallbackDir? : Option System
     (table.find? (fun kv => kv.1 == p)).map Prod.snd
   return Feijoa.CLI.resolveImport candidatePathsIn headerModulePath roots fallbackDir? files mp
 
-/-- Strip leading already-seen modules from the import worklist without charging budget. -/
-private def dropSeenImports (seen : List ModulePath) : List ModName → List ModName
-  | [] => []
-  | imp :: rest =>
-      if seen.any (fun k => k == modNameToPath imp) then
-        dropSeenImports seen rest
-      else
-        imp :: rest
-
 /-- Parse a module's declared name and imported modules for transitive import loading. -/
 def parseHeaderForLoader (v1Strict : Bool) (content : String) :
     Option (ModName × List ModName) :=
@@ -297,43 +230,34 @@ def parseHeaderForLoader (v1Strict : Bool) (content : String) :
     | .error _ => none
 
 /-- Shared bounded-budget transitive import loader used by both batch (`Main.lean`) and
-    `feijoa lsp` (`runLspServer`). Every import goes through `resolveImportIO` (wrapping
-    verified `Feijoa.CLI.resolveImport`), returning `(ModulePath, (fileUri, content))` entries. -/
+    `feijoa lsp` (`runLspServer`), instantiating `Feijoa.CLI.loadTransitiveImportsFrom`
+    (`loadTransitiveImportsFrom_unreached_congr`, `loadTransitiveImportsFrom_batch_lsp_agrees`,
+    issue `#221`) over `resolveImportIO`. -/
 def loadTransitiveImportsIO (v1Strict : Bool) (limit : Nat)
     (roots : List System.FilePath) (fallbackDir? : Option System.FilePath)
     (openOverlay : List (System.FilePath × String)) :
     Nat → List ModName → List ModulePath → List (ModulePath × (String × String)) →
-    IO (Except Diagnostic (List (ModulePath × (String × String))))
-  | rem, worklist, seen, loaded =>
-      match dropSeenImports seen worklist with
-      | [] => pure (.ok loaded)
-      | imp :: rest =>
-          match rem with
-          | 0 => pure (.error (importLimitDiag limit imp))
-          | rem' + 1 => do
-              let key := modNameToPath imp
-              match ← resolveImportIO roots fallbackDir? openOverlay key with
-              | .ambiguous _ (p1, _) (p2, _) =>
-                  pure (.error (ambiguousModuleDiag imp p1 p2))
-              | .missing =>
-                  loadTransitiveImportsIO v1Strict limit roots fallbackDir? openOverlay rem' rest (key :: seen) loaded
-              | .offered path entry | .nonOfferFallback path entry =>
-                  let content ←
-                    match entry.content? with
-                    | some txt => pure txt
-                    | none =>
-                        try
-                          IO.FS.readFile path
-                        catch e =>
-                          return .error (ioReadDiag (some key)
-                            s!"failed to read imported file '{path}' (module '{key}'): {e}")
-                  let nextImps :=
-                    match parseHeaderForLoader v1Strict content with
-                    | some (_, imps) => imps
-                    | none => []
-                  let uri := filePathToUri entry.realPath
-                  loadTransitiveImportsIO v1Strict limit roots fallbackDir? openOverlay rem'
-                    (nextImps ++ rest) (key :: seen) ((key, (uri, content)) :: loaded)
+    IO (Except Diagnostic (List (ModulePath × (String × String)))) :=
+  loadTransitiveImportsFrom
+    modNameToPath
+    limit
+    (resolveImportIO roots fallbackDir? openOverlay)
+    (fun key path content? => do
+      match content? with
+      | some txt => pure (.ok txt)
+      | none =>
+          try
+            pure (.ok (← IO.FS.readFile path))
+          catch e =>
+            pure (.error (ioReadDiag (some key)
+              s!"failed to read imported file '{path}' (module '{key}'): {e}")))
+    (fun content =>
+      match parseHeaderForLoader v1Strict content with
+      | some (_, imps) => imps
+      | none => [])
+    filePathToUri
+    ambiguousModuleDiag
+    importLimitDiag
 
 private def resolveAbsPathIO (p : System.FilePath) : IO System.FilePath := do
   let abs ←
@@ -522,28 +446,16 @@ def runLspServer (cfg : LspConfig) : IO UInt32 := do
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   -- Deduplicate `--root` directories by canonical realPath so one directory named twice
-  -- (e.g. via a symlink) is scanned once.
+  -- (e.g. via a symlink) is probed once (`resolveImport_root_order_indep`). Cross-root module
+  -- ambiguity is reported per document by `loadTransitiveImportsIO` (`AMBIGUOUS_MODULE`),
+  -- matching batch `feijoa check` (`#221`).
   let mut seenRoots : List System.FilePath := []
   let mut rootsScanned : List System.FilePath := []
-  let mut declaredMods : List ModulePath := []
   for dir in cfg.rootDirs do
     let real ← canonicalPathIO dir
     if seenRoots.any (· == real) then continue
     seenRoots := seenRoots ++ [real]
     rootsScanned := rootsScanned ++ [dir]
-    let found ← scanDirFjFilesIO dir cfg.maxFiles
-    declaredMods := declaredMods ++ found.map (·.1)
-  -- Startup cross-root ambiguity check using the exact shared `resolveImportIO` (wrapping
-  -- verified `Feijoa.CLI.resolveImport`): two roots offering distinct real paths for any
-  -- declared module refuse startup with `AMBIGUOUS_MODULE` (exit `1`); batch refuses only an
-  -- imported one.
-  for mp in declaredMods.eraseDups do
-    match ← resolveImportIO rootsScanned none [] mp with
-    | .ambiguous _ (p1, _) (p2, _) =>
-        IO.eprintln (s!"feijoa lsp: AMBIGUOUS_MODULE: module '{mp}' is offered by two --root " ++
-          s!"directories ('{p1}' and '{p2}'); remove one root or rename one module")
-        return 1
-    | _ => pure ()
   let mut initRootDir? : Option System.FilePath := none
   let mut goodByReal : List (System.FilePath × String) := []
   let mut st : ServerState := { initServerState cfg.fuel with useDiskResolution := true }

@@ -129,7 +129,7 @@ def _run_daemon(
             pass
         srv.listen(16)
         srv.settimeout(1.0)
-        # If `feijoa lsp` refuses to start (for example AMBIGUOUS_MODULE), answer the client's
+        # If `feijoa lsp` refuses to start (for example on invalid CLI flags), answer the client's
         # first request with the reason and exit, instead of dying silently and leaving the client
         # to time out (PR #1 self-review).
         startup_error: Optional[str] = None
