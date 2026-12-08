@@ -677,10 +677,14 @@ def v2PatBinds (v : Name) : V2Pat → Bool
   | .pCons h t => nameEq v h || nameEq v t
   | _ => false
 
-/-! ### Total Structural `V2Expr` Traversal Combinators (`#148`) -/
+def v2PatBindsDim (d : Name) : V2Pat → Bool
+  | .pLoop i | .pMerid _ i => nameEq d i
+  | _ => false
 
-/-- Configuration for short-circuiting scoped `Bool` queries over `V2Expr` (#148).
-    Returning `none` from `enterTerm` or `enterPat` prunes traversal under a shadowing binder. -/
+/-! ### Total Structural `V2Expr` Traversal Combinators (`#148`, `#252`) -/
+
+/-- Configuration for short-circuiting scoped `Bool` queries over `V2Expr` (#148, #252).
+    Returning `none` from `enterTerm`, `enterDim`, or `enterPat` prunes traversal under a shadowing binder. -/
 structure V2AnySpec (σ : Type) where
   onLeaf : σ → V2Leaf → Bool := fun _ _ => false
   onUnOp : σ → V2UnOp → Bool := fun _ _ => false
@@ -692,6 +696,7 @@ structure V2AnySpec (σ : Type) where
   onDim : σ → SDim → Bool := fun _ _ => false
   onCof : σ → SCof → Bool := fun _ _ => false
   enterTerm : Bool → Name → σ → Option σ := fun _ _ s => some s
+  enterDim : Name → σ → Option σ := fun _ s => some s
   enterPat : V2Pat → σ → Option σ := fun _ s => some s
   enterAppFn : σ → σ := id
   enterChild : σ → σ := id
@@ -740,7 +745,11 @@ mutual
         V2Expr.anyScoped spec f (spec.enterAppFn s) ||
         V2Expr.anyScoped spec u (spec.enterChild s)
     | .unOp op a, s => spec.onUnOp s op || V2Expr.anyScoped spec a (spec.enterChild s)
-    | .plam _ a, s | .proj a _, s => V2Expr.anyScoped spec a (spec.enterChild s)
+    | .plam i a, s =>
+        match spec.enterDim i (spec.enterChild s) with
+        | none => false
+        | some s1 => V2Expr.anyScoped spec a s1
+    | .proj a _, s => V2Expr.anyScoped spec a (spec.enterChild s)
     | .binOp op a b, s =>
         let sc := spec.enterChild s
         spec.onBinOp s op || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc
@@ -764,7 +773,11 @@ mutual
         let sc := spec.enterChild s
         V2OptExpr.anyScoped spec a? sc ||
         (match spec.enterTerm true x sc with | none => false | some s1 => V2Expr.anyScoped spec b s1)
-    | .pathP _ a b c, s | .cPathP _ a b c, s | .id a b c, s | .cId a b c, s | .path a b c, s =>
+    | .pathP i a b c, s | .cPathP i a b c, s =>
+        let sc := spec.enterChild s
+        (match spec.enterDim i sc with | none => false | some s1 => V2Expr.anyScoped spec a s1) ||
+        V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc
+    | .id a b c, s | .cId a b c, s | .path a b c, s =>
         let sc := spec.enterChild s
         V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc
     | .quotEq a b c r, s =>
@@ -793,34 +806,54 @@ mutual
         let sc := spec.enterChild s
         spec.onCof sc φ || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc ||
         V2Expr.anyScoped spec c sc || V2Expr.anyScoped spec d sc || V2Expr.anyScoped spec f sc
-    | .com _ a r r' φ _ b c, s | .fhcom a r r' φ _ b c, s | .hcom a r r' φ _ b c, s =>
+    | .com i a r r' φ j b c, s =>
         let sc := spec.enterChild s
         spec.onDim sc r || spec.onDim sc r' || spec.onCof sc φ ||
-        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc
-    | .coe _ a r r' b, s | .coeSusp _ a r r' b, s | .coeTrunc _ a r r' b, s =>
+        (match spec.enterDim i sc with | none => false | some s1 => V2Expr.anyScoped spec a s1) ||
+        (match spec.enterDim j sc with | none => false | some s1 => V2Expr.anyScoped spec b s1) ||
+        V2Expr.anyScoped spec c sc
+    | .fhcom a r r' φ j b c, s | .hcom a r r' φ j b c, s =>
         let sc := spec.enterChild s
-        spec.onDim sc r || spec.onDim sc r' || V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc
-    | .coeId _ a b c r r' d, s =>
+        spec.onDim sc r || spec.onDim sc r' || spec.onCof sc φ ||
+        V2Expr.anyScoped spec a sc ||
+        (match spec.enterDim j sc with | none => false | some s1 => V2Expr.anyScoped spec b s1) ||
+        V2Expr.anyScoped spec c sc
+    | .coe i a r r' b, s | .coeSusp i a r r' b, s | .coeTrunc i a r r' b, s =>
         let sc := spec.enterChild s
         spec.onDim sc r || spec.onDim sc r' ||
-        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc ||
-        V2Expr.anyScoped spec c sc || V2Expr.anyScoped spec d sc
-    | .coeQuot _ A x y R r r' b, s =>
-        let sc := spec.enterChild s
-        spec.onDim sc r || spec.onDim sc r' ||
-        V2Expr.anyScoped spec A sc ||
-        (match spec.enterTerm false x sc with
-         | none => false
-         | some s1 =>
-             match spec.enterTerm false y s1 with
-             | none => false
-             | some s2 => V2Expr.anyScoped spec R s2) ||
+        (match spec.enterDim i sc with | none => false | some s1 => V2Expr.anyScoped spec a s1) ||
         V2Expr.anyScoped spec b sc
-    | .coePushout _ a b c f g r r' d, s =>
+    | .coeId i a b c r r' d, s =>
         let sc := spec.enterChild s
         spec.onDim sc r || spec.onDim sc r' ||
-        V2Expr.anyScoped spec a sc || V2Expr.anyScoped spec b sc || V2Expr.anyScoped spec c sc ||
-        V2Expr.anyScoped spec f sc || V2Expr.anyScoped spec g sc || V2Expr.anyScoped spec d sc
+        (match spec.enterDim i sc with
+         | none => false
+         | some sd =>
+             V2Expr.anyScoped spec a sd || V2Expr.anyScoped spec b sd || V2Expr.anyScoped spec c sd) ||
+        V2Expr.anyScoped spec d sc
+    | .coeQuot i A x y R r r' b, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' ||
+        (match spec.enterDim i sc with
+         | none => false
+         | some sd =>
+             V2Expr.anyScoped spec A sd ||
+             (match spec.enterTerm false x sd with
+              | none => false
+              | some s1 =>
+                  match spec.enterTerm false y s1 with
+                  | none => false
+                  | some s2 => V2Expr.anyScoped spec R s2)) ||
+        V2Expr.anyScoped spec b sc
+    | .coePushout i a b c f g r r' d, s =>
+        let sc := spec.enterChild s
+        spec.onDim sc r || spec.onDim sc r' ||
+        (match spec.enterDim i sc with
+         | none => false
+         | some sd =>
+             V2Expr.anyScoped spec a sd || V2Expr.anyScoped spec b sd || V2Expr.anyScoped spec c sd ||
+             V2Expr.anyScoped spec f sd || V2Expr.anyScoped spec g sd) ||
+        V2Expr.anyScoped spec d sc
     | .emptyRec m? t, s =>
         let sc := spec.enterChild s
         V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec t sc
@@ -857,14 +890,20 @@ mutual
                  | none => false
                  | some s3 => V2Expr.anyScoped spec c s3) ||
         V2Expr.anyScoped spec xs sc
-    | .s1Rec m? b _ l sc0, s =>
+    | .s1Rec m? b i l sc0, s =>
         let sc := spec.enterChild s
         V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec b sc ||
-        V2Expr.anyScoped spec l sc || V2Expr.anyScoped spec sc0 sc
-    | .suspRec m? nT sT a _ m sc0, s =>
+        (match spec.enterDim i sc with | none => false | some s1 => V2Expr.anyScoped spec l s1) ||
+        V2Expr.anyScoped spec sc0 sc
+    | .suspRec m? nT sT a i m sc0, s =>
         let sc := spec.enterChild s
         V2OptMotive.anyScoped spec m? sc || V2Expr.anyScoped spec nT sc || V2Expr.anyScoped spec sT sc ||
-        (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec m s1) ||
+        (match spec.enterTerm false a sc with
+         | none => false
+         | some s1 =>
+             match spec.enterDim i s1 with
+             | none => false
+             | some s2 => V2Expr.anyScoped spec m s2) ||
         V2Expr.anyScoped spec sc0 sc
     | .truncRec m? a f sq sc0, s =>
         let sc := spec.enterChild s
@@ -886,12 +925,17 @@ mutual
         V2OptMotive.anyScoped spec m? sc ||
         (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec f s1) ||
         V2Expr.anyScoped spec eq sc || V2Expr.anyScoped spec tr sc || V2Expr.anyScoped spec sc0 sc
-    | .pushoutRec m? a fl b fr c _ fg sc0, s =>
+    | .pushoutRec m? a fl b fr c i fg sc0, s =>
         let sc := spec.enterChild s
         V2OptMotive.anyScoped spec m? sc ||
         (match spec.enterTerm false a sc with | none => false | some s1 => V2Expr.anyScoped spec fl s1) ||
         (match spec.enterTerm false b sc with | none => false | some s1 => V2Expr.anyScoped spec fr s1) ||
-        (match spec.enterTerm false c sc with | none => false | some s1 => V2Expr.anyScoped spec fg s1) ||
+        (match spec.enterTerm false c sc with
+         | none => false
+         | some s1 =>
+             match spec.enterDim i s1 with
+             | none => false
+             | some s2 => V2Expr.anyScoped spec fg s2) ||
         V2Expr.anyScoped spec sc0 sc
     | .letIn x ty? eVal body, s =>
         let sc := spec.enterChild s

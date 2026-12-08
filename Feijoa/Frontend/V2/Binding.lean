@@ -18,7 +18,7 @@ All proofs in this module and its submodules (`Binding/Defs.lean`,
 namespace Feijoa.Frontend.V2
 
 attribute [local simp]
-  V2Expr.anyScoped V2OptExpr.anyScoped V2OptMotive.anyScoped V2Branches.anyScoped
+  V2Expr.anyScoped V2OptExpr.anyScoped V2OptMotive.anyScoped V2Branches.anyScoped v2PatBindsDim
 
 /-! ## 4. Scoped `ValCtx` Alignment Invariant (`RecAligned`, `NameOk`) -/
 
@@ -505,7 +505,8 @@ private theorem nameOk_bindLet {d2 rec? d1 t1 letEnv t2 x rhs rc? y}
               exact ih hOld
 
 private theorem dimOk_cons_shared {d2 d1 i id body}
-    (hDim : ∀ j, v2DimOccurs j body = true → resolveV1 d1 j = some (resolveV2Dim d2 j)) :
+    (hDim : ∀ j, nameEq j i = false → v2DimOccurs j body = true →
+      resolveV1 d1 j = some (resolveV2Dim d2 j)) :
     ∀ j, v2DimOccurs j body = true →
       resolveV1 ((i, .shared id) :: d1) j = some (resolveV2Dim ((i, id) :: d2) j) := by
   intro j hj
@@ -521,7 +522,7 @@ private theorem dimOk_cons_shared {d2 d1 i id body}
   | false =>
       have hne := nameEq_false_iff.mp hji
       rw [resolveV1_cons_ne hne, resolveV2Dim_cons_ne hne]
-      exact hDim j hj
+      exact hDim j hji hj
 
 private theorem collectV2AppAux_varFree {x : Name} :
     ∀ {e hd : V2Expr} {acc args : List V2Expr},
@@ -1030,7 +1031,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     refine fun hA h0 h1 ih_hA ih_h0 ih_h1 => fun hTctx hDim hName hRec => ?_
     exact .pathP
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_h0 hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1042,7 +1043,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     refine fun hA h0 h1 ih_hA ih_h0 ih_h1 => fun hTctx hDim hName hRec => ?_
     exact .pathPCode
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_h0 hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1074,7 +1075,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     refine fun hA h0 h1 ih_hA ih_h0 ih_h1 => fun hTctx hDim hName hRec => ?_
     exact .cPathP
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_h0 hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1362,7 +1363,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
     refine fun hT ih_hT => fun hTctx hDim hName hRec => ?_
     exact .plam
       (ih_hT hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
   case split =>
     refine fun hφ hψ hT hU ih_hT ih_hU => fun hTctx hDim hName hRec => ?_
@@ -1440,10 +1441,10 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (cofBindingPreserved_of_alphaEq hφ (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hT hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1458,7 +1459,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
       (ih_hT hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1469,7 +1470,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1480,7 +1481,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1491,7 +1492,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1502,13 +1503,13 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_h0 hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_h1 hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1519,10 +1520,10 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hR (by simp [ValCtx.bindVar, ValCtx.bindDim, hTctx])
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun v hv => nameOk_bindVar_shared (fun hney =>
           nameOk_bindVar_shared (fun hnex =>
             nameOk_bindDim (hName v (by simp [v2VarFree, nameEq_false_iff.mpr hnex, nameEq_false_iff.mpr hney, hv])))))
@@ -1536,19 +1537,19 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
       (ih_hA hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hC hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hF hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hG hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hBb hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1563,7 +1564,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
       (ih_hT hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1656,7 +1657,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
       (ih_hL hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, hy]))) hRec)
       (ih_hSc hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1674,7 +1675,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
       (ih_hMer (by simp [ValCtx.bindDim, ValCtx.bindVar, hTctx])
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (nameOk_bindVar_shared (fun hne =>
           hName y (by simp [v2VarFree, nameEq_false_iff.mpr hne, hy]))))
         (recOpt_bindVar_shared hRec))
@@ -1752,7 +1753,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun y hy => nameOk_bindVar_shared (fun hne => hName y (by simp [v2VarFree, nameEq_false_iff.mpr hne, hy])))
         (recOpt_bindVar_shared hRec))
       (ih_hFg (by simp [ValCtx.bindDim, ValCtx.bindVar, hTctx])
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (nameOk_bindVar_shared (fun hne =>
           hName y (by simp [v2VarFree, nameEq_false_iff.mpr hne, hy]))))
         (recOpt_bindVar_shared hRec))
@@ -1909,7 +1910,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, v2PatBinds, hy])) hRec)
       (ih_hL hTctx
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (hName y (by simp [v2VarFree, v2PatBinds, hy]))) hRec)
       (ih_hSc hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
@@ -1927,7 +1928,7 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, v2PatBinds, hy])) hRec)
       (ih_hMer (by simp [ValCtx.bindDim, ValCtx.bindVar, hTctx])
-        (dimOk_cons_shared (fun i hi => hDim i (by simp [v2DimOccurs, hi])))
+        (dimOk_cons_shared (fun j hne hj => hDim j (by simp [v2DimOccurs, hne, hj])))
         (fun y hy => nameOk_bindDim (nameOk_bindVar_shared (fun hne =>
           hName y (by simp [v2VarFree, v2PatBinds, nameEq_false_iff.mpr hne, hy]))))
         (recOpt_bindVar_shared hRec))

@@ -417,6 +417,20 @@ TEMPLATES = [
      "theorem w (X : Nat) (u v : Nat) (p : Id Nat u v) : Id Nat X u -> Id Nat zero u :=\n"
      "  by { intro h1; rewrite p; rewrite <- p; sym; trans X; ap (fun (z : Nat) => z); sym; exact h1; rfl }\n",
      ["_y", "_p", "_y0", "_p0", "_y4", "_p4", "plainName"]),
+    # Issue #252: a zeta-expanded `let` (used in a HIT boundary) whose RHS binds `<X> loop X`
+    # must check identically when `X` is α-renamed to `i`, `j`, `k`, or any generated binder name.
+    ("zeta-let-bound-dim",
+     "def h : Path S1 base base :=\n"
+     "  let l : Path S1 base base := <X> loop X in\n"
+     "  let f : S1 -> S1 := fun (z : S1) =>\n"
+     "    match z with\n"
+     "    | base => l @ 0\n"
+     "    | loop k => l @ k\n"
+     "    end in\n"
+     "  <i> f (l @ i)\n",
+     "theorem w : h = (<i> loop i) := <j> <i> loop i\n",
+     "theorem w : h = (<i> base) := <j> <i> base\n",
+     NAMES + ["i", "j", "k"]),
 ]
 
 

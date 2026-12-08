@@ -213,6 +213,8 @@ REQUIRED_THEOREMS = {
     "Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding",
     "Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta",
     "Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding",
+    "Feijoa.Frontend.V2.v2DimOccurs_bound_self",
+    "Feijoa.Frontend.V2.checkV2Matches_letZeta_boundDim_preserves_binding",
     "Feijoa.Frontend.V2.checkV2ValidatedModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModules_sound",
     "Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound",
