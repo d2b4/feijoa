@@ -2,6 +2,7 @@ import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.ElabLet
 import Feijoa.Cost.Steps
+import Feijoa.Cost.Span
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -114,6 +115,32 @@ example :
       (t.shiftDTM (m := Feijoa.Cost) dcut ddelta hd tcut tdelta hn).val =
         t.shiftDT dcut ddelta hd tcut tdelta hn :=
   @Feijoa.Syntax.Tm.shiftDTM_val
+
+-- Issue #124: `Span.nameEq` and `Span.modNameEq` monadic step bounds and value agreement.
+example :
+    ∀ (a b : Feijoa.Frontend.Name),
+      (Feijoa.Frontend.nameEqM (m := Feijoa.Cost) a b).cost ≤ min a.length b.length + 1 ∧
+        (Feijoa.Frontend.nameEqM (m := Feijoa.Cost) a a).cost = a.length + 1 :=
+  @Feijoa.Frontend.nameEqM_cost
+
+example :
+    ∀ (a b : Feijoa.Frontend.Name),
+      (Feijoa.Frontend.nameEqM (m := Feijoa.Cost) a b).val = Feijoa.Frontend.nameEq a b :=
+  @Feijoa.Frontend.nameEqM_val
+
+example :
+    ∀ (a b : Feijoa.Frontend.ModName),
+      (Feijoa.Frontend.modNameEqM (m := Feijoa.Cost) a b).cost ≤
+          min (a.foldr (fun n acc => n.length + 2 + acc) 1)
+              (b.foldr (fun n acc => n.length + 2 + acc) 1) ∧
+        (Feijoa.Frontend.modNameEqM (m := Feijoa.Cost) a a).cost =
+          a.foldr (fun n acc => n.length + 2 + acc) 1 :=
+  @Feijoa.Frontend.modNameEqM_cost
+
+example :
+    ∀ (a b : Feijoa.Frontend.ModName),
+      (Feijoa.Frontend.modNameEqM (m := Feijoa.Cost) a b).val = Feijoa.Frontend.modNameEq a b :=
+  @Feijoa.Frontend.modNameEqM_val
 
 -- Issue #100: `FastSubst` term substitution yields at most `sizeBound` times the node count.
 example :
@@ -277,6 +304,10 @@ example :
 #print axioms Feijoa.Syntax.Tm.shiftDTM_cost
 #print axioms Feijoa.Syntax.Ty.shiftDTM_val
 #print axioms Feijoa.Syntax.Tm.shiftDTM_val
+#print axioms Feijoa.Frontend.nameEqM_cost
+#print axioms Feijoa.Frontend.nameEqM_val
+#print axioms Feijoa.Frontend.modNameEqM_cost
+#print axioms Feijoa.Frontend.modNameEqM_val
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
 #print axioms Feijoa.Frontend.V2.zonk_ok_zonked

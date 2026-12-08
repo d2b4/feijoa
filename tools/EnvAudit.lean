@@ -311,18 +311,20 @@ placed. `implemented_by` is left to the hygiene audit, which rejects it. -/
 /-- The counted functions on `main`, pinned: the default run fails when the counted functions it
     finds differ from this list, so a source that stops being detected is noticed. -/
 def countedFunctions : List Name := [
-  `Feijoa.Syntax.Ty.shiftDTM, `Feijoa.Syntax.Tm.shiftDTM, `Feijoa.Syntax.Cof.dshiftAtM]
+  `Feijoa.Syntax.Ty.shiftDTM, `Feijoa.Syntax.Tm.shiftDTM, `Feijoa.Syntax.Cof.dshiftAtM,
+  `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM]
 
 /-- `Init` constants that a counted function or a flat helper may use, each constant-time by
     inspection: `Nat` arithmetic and comparison (constant in the cost model, as in issue #100),
-    the `Monad` plumbing that `do` notation produces, `Fin.val` and `dite`. Pinned: in the default
-    run an entry that no counted function or flat helper uses fails. A new entry needs a review that
-    it takes constant time. -/
+    32-bit `Char` scalar equality (`instDecidableEqChar` → `UInt32.decEq`), the `Monad` plumbing
+    that `do` notation produces, `Fin.val`, `ite`, and `dite`. Pinned: in the default run an entry
+    that no counted function or flat helper uses fails. A new entry needs a review that it takes
+    constant time. -/
 def countedConstantTime : List Name := [
   ``Applicative.toPure, ``Bind.bind, ``Fin.val, ``HAdd.hAdd, ``LE.le, ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
-  ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instHAdd, ``instLENat, ``instLTNat,
-  ``instOfNatNat]
+  ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instDecidableEqChar, ``instHAdd,
+  ``instLENat, ``instLTNat, ``instOfNatNat, ``ite]
 
 private def monadTickClass : Name := `Feijoa.MonadTick
 private def monadTickTick : Name := `Feijoa.MonadTick.tick
