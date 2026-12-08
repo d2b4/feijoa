@@ -500,9 +500,8 @@ theorem hygBugBParamsBodyRefuted :
                         cases hRest with
                         | consScrut hEq _ _ => cases hEq
                         | consParam _ hPid hRes _ =>
-                            simp [lookupParamId, nameEq] at hPid
-                            subst hPid
-                            simp [scrutSlot, resolveV2Var, nameEq, wildcardName] at hRes
+                            cases hPid
+                            cases hRes
                   · simp [collectV2App, collectV2AppAux] at hC2
 
 -- 46o. Structural-recursion root-only, scrutinee-free, and body-only activation (Issue #16
@@ -1195,7 +1194,7 @@ theorem rootLetSmuggleParamsBodyRefuted :
                       simp [collectSApp, collectSAppAux] at hC1
                   | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
           | nilNatRec _ _ _ hOuter _ _ _ _ =>
-              simp [letRhsExpr, v2VarFree, V2Expr.anyScoped, nameEq] at hOuter
+              cases hOuter
 
 -- Remaining specific diagnostic reasons (Issue #35): explicit motive using scrutinee, inner
 -- binder shadowing a parameter around a recursive call, and duplicate parameter names.

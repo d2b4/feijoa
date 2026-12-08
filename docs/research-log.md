@@ -30,6 +30,13 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-07 — Single-Source `MonadTick` Step Proofs for `Span.nameEq` and `Span.modNameEq` (Issue #124, ADR-22)
+
+- **Design & IR Specialization:** Converted `Feijoa.Frontend.nameEq` and `Feijoa.Frontend.modNameEq` (`Feijoa/Frontend/Span.lean`) to `@[specialize]` `MonadTick` sources `nameEqM` and `modNameEqM` using explicit 4-arm `List` patterns (avoiding `_sparseCasesOn_*` / `List.ctorIdx` helpers in Core) and `match ← nameEqM n1 n2`. Specialized at `m := Id`, Lean compiles both to borrowed-argument (`@& tobj -> @& tobj -> u8`) tail-recursive unboxed `UInt32.decEq` loops (`0` closures, `0` `pap`/`ap`, `0` `Id`/`Unit` allocations), passing both `strictCostRoots` and `countedFunctions` (`5` counted functions, adding only 32-bit `instDecidableEqChar` and `ite` to `countedConstantTime`).
+- **Proofs (`0` `Classical.choice`, pinned in `Feijoa/Audit.lean`, `230/230` total):**
+  - `Feijoa.Frontend.nameEqM_val` and `Feijoa.Frontend.modNameEqM_val` (`Feijoa/Cost/Span.lean`, axiom-free): counted runs compute production `nameEq` and `modNameEq` while keeping `nameEq_true_iff` and `modNameEq_true_iff` strictly `[propext]`.
+  - `Feijoa.Frontend.nameEqM_cost` and `Feijoa.Frontend.modNameEqM_cost` (`Feijoa/Cost/Span.lean`, `[propext, Quot.sound]`): `nameEqM` spends `≤ min a.length b.length + 1` ticks (and `= a.length + 1` on `a = b`), and `modNameEqM` spends `≤ min (a.foldr (·.length + 2 + ·) 1) (b.foldr (·.length + 2 + ·) 1)` ticks (and `= a.foldr (·.length + 2 + ·) 1` on `a = b`).
+
 ### 2026-12-07 — Bound-Dimension Pruning in `v2DimOccurs` for Zeta-Expanded `let` Hygiene (Issue #252)
 
 - **Finding:** Red-teaming `#98` uncovered a pre-existing `validate/V2_BODY_MISMATCH` false rejection in `Feijoa/Frontend/V2/Validate/Defs.lean`: `def f : Path S1 base base := let l : Path S1 base base := <i> loop i in <i> l @ i` (and any dependent HIT-boundary `let` whose RHS bound dimension `i` and whose body also bound `i`) elaborated cleanly to `<i> ((<i> loop i) : PathP (_1. S1) base base) @ i`, because `ElabIR/Emit.lean` tracks dimensions by de Bruijn index and saw no free `i` in `l`. However, `V2AnySpec` lacked an `enterDim` hook and `v2DimOccursSpec` left `enterPat` defaulted, so `v2DimOccurs "i" (<i> loop i)` returned `true` and `letEnvBindDim "i"` falsely marked `l` `.blocked` under the outer `<i>`.
