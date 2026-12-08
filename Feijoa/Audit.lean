@@ -180,6 +180,58 @@ example :
         bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size) :=
   Feijoa.Frontend.V2.finishLetIn_size_le
 
+-- Issue #98: single-pass `scanVarUsage` counts occurrences identically to `ETm.countVar`.
+example :
+    ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (st : Feijoa.Frontend.V2.ElabState) (lctx : List Feijoa.Frontend.V2.LocalEntry)
+      (target : Nat) (t : Feijoa.Frontend.V2.ETm),
+      (Feijoa.Frontend.V2.scanVarUsage whnfFuel globals st lctx target t).count =
+        t.countVar target :=
+  Feijoa.Frontend.V2.scanVarUsage_count_eq_countVar
+
+-- Issue #98: on `zonk`-produced inputs (as passed by `elabV2Term`), `finishLetIn` leaves zero
+-- solved term metavariables on BOTH the β-sharing branch and the zeta-expansion branch.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool)
+      (A0 v0 b0 t0 A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm)
+      (expected? : Option Feijoa.Frontend.V2.ETm),
+      Feijoa.Frontend.V2.zonk fuel st2 A0 = .ok A' →
+      Feijoa.Frontend.V2.zonk fuel st2 v0 = .ok eVal' →
+      Feijoa.Frontend.V2.zonk fuel st2 b0 = .ok body' →
+      Feijoa.Frontend.V2.zonk fuel st2 t0 = .ok bodyTy →
+      ∀ (id : Nat) (m : Feijoa.Frontend.V2.MetaEntry) (sol : Feijoa.Frontend.V2.ETm),
+        Feijoa.Frontend.V2.lookupMeta st2 id = some m → m.sol = some sol →
+        (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+          body' bodyTy expected?).1.occursMeta id = false :=
+  Feijoa.Frontend.V2.finishLetIn_zonked_all
+
+-- Issue #98: multi-use non-dependent `let` bindings take the β-sharing branch with strictly linear
+-- output size `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4`.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.V2.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.V2.LocalEntry) (globals : List Feijoa.Frontend.V2.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool)
+      (A' eVal' body' bodyTy : Feijoa.Frontend.V2.ETm) (expected? : Option Feijoa.Frontend.V2.ETm)
+      (AZ bZ tZ : Feijoa.Frontend.V2.ETm),
+      Feijoa.Frontend.V2.zonk fuel st2 A' = .ok AZ →
+      Feijoa.Frontend.V2.zonk fuel st2 body' = .ok bZ →
+      Feijoa.Frontend.V2.zonk fuel st2 bodyTy = .ok tZ →
+      2 ≤ bZ.countVar 0 →
+      AZ.hasAnyMeta = false →
+      tZ.hasAnyMeta = false →
+      tZ.countVar 0 = 0 →
+      (Feijoa.Frontend.V2.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
+        0 bZ).depUse = false →
+      (match (Feijoa.Frontend.V2.scanVarUsage fuel globals st2
+        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ).ty? with
+        | some tyS => tyS.countVar 0 == 0 | none => true) = true →
+      (Feijoa.Frontend.V2.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+        body' bodyTy expected?).1.size =
+        body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
+  Feijoa.Frontend.V2.finishLetIn_shares_size_eq
+
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
       (t : Feijoa.Syntax.Tm d n),
@@ -231,6 +283,9 @@ example :
 #print axioms Feijoa.Frontend.V2.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.V2.finishLetIn_retTy_zonked
 #print axioms Feijoa.Frontend.V2.finishLetIn_size_le
+#print axioms Feijoa.Frontend.V2.scanVarUsage_count_eq_countVar
+#print axioms Feijoa.Frontend.V2.finishLetIn_zonked_all
+#print axioms Feijoa.Frontend.V2.finishLetIn_shares_size_eq
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff
@@ -892,6 +947,44 @@ example :
       Feijoa.Frontend.V2.V2ModsBindingPreserved ms2 ms1 :=
   @Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
 
+-- Issue #98: core cubical typing and judgmental zeta-equivalence of the non-dependent shared `let` β-redex.
+example :
+    ∀ {S : Feijoa.Syntax.Sig} {d n : Nat} {Φ : Feijoa.Syntax.FaceCtx d}
+      {Γ : Feijoa.Syntax.Ctx d n} {A B : Feijoa.Syntax.Ty d n}
+      {b : Feijoa.Syntax.Tm d (n + 1)} {v : Feijoa.Syntax.Tm d n},
+      Feijoa.Rules.TyWf S Φ Γ A →
+      Feijoa.Rules.TyWf S Φ Γ B →
+      Feijoa.Rules.HasType S Φ (.snoc Γ A) b B.tshift →
+      Feijoa.Rules.HasType S Φ Γ v A →
+      Feijoa.Rules.HasType S Φ Γ (.app (.ann (.lam A b) (.pi A B.tshift)) v) B ∧
+        Feijoa.Rules.TmEq S Φ Γ (.app (.ann (.lam A b) (.pi A B.tshift)) v) (b.tsubst1 v) B :=
+  @Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta
+
+-- Issue #98 (`PLAN.md` item 3): certifying `V2` validator acceptance and binding preservation for `letBetaAnn`.
+example :
+    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.V2.ValCtx} {x : Feijoa.Frontend.Name}
+      {ty? : Option Feijoa.Frontend.V2.V2Expr} {e body : Feijoa.Frontend.V2.V2Expr}
+      {A' body' B' e' : Feijoa.Frontend.SExpr}
+      {rec? : Option Feijoa.Frontend.V2.RecBindInfo}
+      {d2 : List (Feijoa.Frontend.Name × Nat)}
+      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)}
+      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Slot)}
+      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)},
+      Feijoa.Frontend.V2.checkOpt (Feijoa.Frontend.V2.checkV2Matches fuel) ctx ty? A' = true →
+      Feijoa.Frontend.V2.checkV2Matches fuel ctx e e' = true →
+      Feijoa.Frontend.V2.checkV2Matches fuel (ctx.bindVar x) body body' = true →
+      ctx.tctx = t1.map Prod.fst →
+      (∀ i, Feijoa.Frontend.V2.v2DimOccurs i (.letIn x ty? e body) = true →
+        Feijoa.Frontend.V2.resolveV1 d1 i = some (Feijoa.Frontend.V2.resolveV2Dim d2 i)) →
+      (∀ y, Feijoa.Frontend.V2.v2VarFree y (.letIn x ty? e body) = true →
+        Feijoa.Frontend.V2.NameOk d1 t1 ctx.letEnv t2 y) →
+      Feijoa.Frontend.V2.RecOptAligned ctx.recCtx rec? t2 t1 →
+      Feijoa.Frontend.V2.checkV2Matches (fuel + 1) ctx (.letIn x ty? e body)
+          (.app (.ann (.lam x A' body') B') e') = true ∧
+        Feijoa.Frontend.V2.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? e body)
+          (.app (.ann (.lam x A' body') B') e') :=
+  @Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding
+
 example :
     ∀ {fuel : Nat} {v2Mods : List Feijoa.Frontend.V2.V2Module}
       {v1Mods : List Feijoa.Frontend.SModule}
@@ -1039,6 +1132,8 @@ example :
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_sound
 #print axioms Feijoa.Frontend.V2.v2Matches_preserves_binding
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
+#print axioms Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta
+#print axioms Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound

@@ -8,6 +8,7 @@ import Feijoa.Frontend.V2.PrettyV1Sound
 import Feijoa.Frontend.V2.PrettyV1Check
 import Feijoa.Frontend.V2.Validate
 import Feijoa.Frontend.V2.Binding
+import Feijoa.Frontend.V2.Binding.LetShare
 import Feijoa.Frontend.V2.ElabIR
 import Feijoa.Frontend.V2.ElabIR.Sound
 import Feijoa.Frontend.V2.ElabIR.HintSound

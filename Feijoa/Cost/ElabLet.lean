@@ -2,10 +2,10 @@ import Feijoa.Frontend.V2.Elab
 import Feijoa.Cost.Zonk
 
 /-!
-# The Tail of `.letIn` (`Feijoa.Cost.ElabLet`, issues #100, #141)
+# The Tail of `.letIn` (`Feijoa.Cost.ElabLet`, issues #98, #100, #141)
 
-Proved about the production `finishLetIn` of `Feijoa.Frontend.V2` (re-exporting `zonk_ok_zonked`
-and `ETm.size` from `Feijoa.Cost.{ETmMeasure,Zonk}`):
+Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend.V2`
+(re-exporting `zonk_ok_zonked` and `ETm.size` from `Feijoa.Cost.{ETmMeasure,Zonk}`):
 - `finishLetIn_body_zonked`: `.letIn`'s tail either keeps the binding as a β-redex over its
   unzonked inputs, or returns a term with no solved term metavariable, when `zonk` succeeds on the
   body, the value and, for an annotated `let`, its type.
@@ -14,6 +14,15 @@ and `ETm.size` from `Feijoa.Cost.{ETmMeasure,Zonk}`):
 - `finishLetIn_size_le`: `.letIn`'s tail either keeps the β-redex, or returns at most the zonked
   body's node count plus one copy of the substituted value (`(v : A)` for an annotated `let`) per
   occurrence of the bound variable in the zonked body, through `size_tsubst1_le`.
+- `scanVarUsage_count_eq_countVar` (#98): the single-pass `scanVarUsage` variable-usage summary
+  counts `.lvar target` identically to `ETm.countVar`.
+- `finishLetIn_zonked_all` (#98): when `finishLetIn` receives `zonk`-produced `(A', eVal', body',
+  bodyTy)` (as guaranteed by `elabV2Term`'s `.letIn` case), its returned term contains no solved
+  term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion branch.
+- `finishLetIn_shares_size_eq` (#98): whenever the zonked body uses `.lvar 0` at least twice in
+  non-dependent positions (`depUse = false`, clean return/synthesized type, meta-free domain and
+  return type), `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
+  `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4` (representing `eVal'` once).
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.
@@ -113,5 +122,116 @@ theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name
       have h := size_tsubst1_le bZ 0 (.binOp .ann vZ AZ)
       dsimp only [ETm.size] at h
       exact h
+
+/-- Single-pass `scanVarUsage` counts occurrences of `.lvar target` identically to `ETm.countVar`
+    across all 52 `ETm` constructors (issue #98). -/
+theorem scanVarUsage_count_eq_countVar (whnfFuel : Nat) (globals : List GlobalInfo)
+    (st : ElabState) (lctx : List LocalEntry) (target : Nat) (t : ETm) :
+    (scanVarUsage whnfFuel globals st lctx target t).count = t.countVar target := by
+  revert lctx target
+  apply @ETm.rec
+    (motive_1 := fun t => ∀ (lctx : List LocalEntry) (target : Nat),
+      (scanVarUsage whnfFuel globals st lctx target t).count = t.countVar target)
+    (motive_2 := fun _ => True)
+  case unOp =>
+    intro op a iha lctx target
+    cases op <;> dsimp only [scanVarUsage, ETm.countVar] <;> try exact iha lctx target
+  case binOp =>
+    intro op f u ihf ihu lctx target
+    cases op
+    case sum | cSum => rfl
+    case cons => dsimp only [scanVarUsage, ETm.countVar]; rw [ihf lctx target, ihu lctx target]
+    case pair => dsimp only [scanVarUsage, ETm.countVar]; rw [ihu lctx target]
+    case app =>
+      dsimp only [scanVarUsage, ETm.countVar]
+      split <;> dsimp only <;> rw [ihf lctx target, ihu lctx target]
+    case ann => dsimp only [scanVarUsage, ETm.countVar]; rw [ihf lctx target]
+  all_goals
+    intros
+    try trivial
+    try (dsimp only [scanVarUsage, ETm.countVar]; try simp only [*])
+
+private theorem zk_occursMeta_false {fuel : Nat} {st : ElabState} {t0 t : ETm}
+    (ht : zonk fuel st t0 = .ok t) {id : Nat} {m : MetaEntry} {sol : ETm}
+    (hl : lookupMeta st id = some m) (hs : m.sol = some sol) :
+    (match zonk fuel st t with | .ok z => z | .outOfFuel => t).occursMeta id = false := by
+  cases hz : zonk fuel st t with
+  | ok z => exact zonk_ok_zonked fuel st t z hz id m sol hl hs
+  | outOfFuel => exact zonk_ok_zonked fuel st t0 t ht id m sol hl hs
+
+/-- When `finishLetIn` is called on `zonk`-produced `(A', eVal', body', bodyTy)` (as in
+    `elabV2Term`'s `.letIn` arm), its returned term contains no solved term metavariable of `st2`
+    on **both** the β-sharing branch and the zeta-expansion branch (issue #98). -/
+theorem finishLetIn_zonked_all (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (A0 v0 b0 t0 A' eVal' body' bodyTy : ETm) (expected? : Option ETm)
+    (hA : zonk fuel st2 A0 = .ok A') (hv : zonk fuel st2 v0 = .ok eVal')
+    (hb : zonk fuel st2 b0 = .ok body') (hT : zonk fuel st2 t0 = .ok bodyTy) :
+    ∀ (id : Nat) (m : MetaEntry) (sol : ETm), lookupMeta st2 id = some m → m.sol = some sol →
+      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+        expected?).1.occursMeta id = false := by
+  intro id m sol hl hs
+  have hA0 := zonk_ok_zonked fuel st2 A0 A' hA id m sol hl hs
+  have hv0 := zonk_ok_zonked fuel st2 v0 eVal' hv id m sol hl hs
+  have hb0 := zonk_ok_zonked fuel st2 b0 body' hb id m sol hl hs
+  have hT0 := zonk_ok_zonked fuel st2 t0 bodyTy hT id m sol hl hs
+  have hAZ := zk_occursMeta_false hA hl hs
+  have hvZ := zk_occursMeta_false hv hl hs
+  have hbZ := zk_occursMeta_false hb hl hs
+  unfold finishLetIn
+  refine ite_fst_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_) (fun _ => ?_)
+  · dsimp only [ETm.occursMeta]
+    simp only [hA0, hv0, hb0, hT0, Bool.or_false]
+  · cases annotated with
+    | false => exact occursMeta_tsubst1 id _ 0 _ hbZ hvZ
+    | true =>
+        refine occursMeta_tsubst1 id _ 0 _ hbZ ?_
+        exact Bool.or_eq_false_iff.mpr ⟨hvZ, hAZ⟩
+
+private theorem letBetaAnn_size_eq (A' eVal' body' bodyTy : ETm) (x nm : Name) :
+    (ETm.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal').size =
+      body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 := by
+  dsimp only [ETm.size]
+  omega
+
+/-- Whenever the zonked body uses `.lvar 0` at least twice in non-dependent positions
+    (`depUse = false`, clean return/synthesized type, meta-free domain and return type),
+    `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
+    `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4` (issue #98). -/
+theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (AZ bZ tZ : ETm)
+    (hA : zonk fuel st2 A' = .ok AZ)
+    (hb : zonk fuel st2 body' = .ok bZ) (hT : zonk fuel st2 bodyTy = .ok tZ)
+    (hCnt : 2 ≤ bZ.countVar 0)
+    (hAM : AZ.hasAnyMeta = false) (hTM : tZ.hasAnyMeta = false) (hTC : tZ.countVar 0 = 0)
+    (hDep : (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
+      0 bZ).depUse = false)
+    (hSynth : (match (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
+      0 bZ).ty? with | some tyS => tyS.countVar 0 == 0 | none => true) = true) :
+    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+      expected?).1.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 := by
+  have hCountEq :
+      (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ).count =
+        bZ.countVar 0 :=
+    scanVarUsage_count_eq_countVar fuel globals st2 _ 0 bZ
+  have hTCb : (tZ.countVar 0 == 0) = true := by rw [hTC]; rfl
+  unfold finishLetIn
+  refine ite_fst_elim
+    (P := fun (t : ETm) => t.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4)
+    (fun _ => letBetaAnn_size_eq A' eVal' body' bodyTy x _)
+    (fun hNot => False.elim (hNot ?_))
+  refine Bool.and_eq_true_iff.mpr ⟨Bool.or_eq_true_iff.mpr (.inl (Bool.or_eq_true_iff.mpr (.inl ?_))), ?_⟩
+  · apply decide_eq_true
+    dsimp only []
+    rw [hA, hb]
+    dsimp only []
+    rw [hCountEq]
+    exact hCnt
+  · dsimp only []
+    rw [hA, hb, hT]
+    dsimp only []
+    rw [hAM, hTM, hTCb, hDep]
+    exact hSynth
 
 end Feijoa.Frontend.V2
