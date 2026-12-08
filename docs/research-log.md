@@ -30,6 +30,13 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-07 — Bound-Dimension Pruning in `v2DimOccurs` for Zeta-Expanded `let` Hygiene (Issue #252)
+
+- **Finding:** Red-teaming `#98` uncovered a pre-existing `validate/V2_BODY_MISMATCH` false rejection in `Feijoa/Frontend/V2/Validate/Defs.lean`: `def f : Path S1 base base := let l : Path S1 base base := <i> loop i in <i> l @ i` (and any dependent HIT-boundary `let` whose RHS bound dimension `i` and whose body also bound `i`) elaborated cleanly to `<i> ((<i> loop i) : PathP (_1. S1) base base) @ i`, because `ElabIR/Emit.lean` tracks dimensions by de Bruijn index and saw no free `i` in `l`. However, `V2AnySpec` lacked an `enterDim` hook and `v2DimOccursSpec` left `enterPat` defaulted, so `v2DimOccurs "i" (<i> loop i)` returned `true` and `letEnvBindDim "i"` falsely marked `l` `.blocked` under the outer `<i>`.
+- **Fix & Proofs (`[propext]` / `[propext, Quot.sound]`, `0` `Classical.choice`, pinned in `Feijoa/Audit.lean`, `226/226` total):**
+  - Added `enterDim : Name → σ → Option σ := fun _ s => some s` and `v2PatBindsDim` (`pLoop i`, `pMerid _ i`) to `V2AnySpec` / `V2Expr.anyScoped` (`Feijoa/Frontend/V2/AST.lean`), pruning under `plam`, `pathP`/`cPathP`, `com`/`fhcom`/`hcom`, `coe`/`coeSusp`/`coeTrunc`/`coeId`/`coeQuot`/`coePushout`, `s1Rec`/`suspRec`/`pushoutRec`, and `match` dimension patterns while keeping endpoints, cofibrations, bases, motives, and scrutinees outside the binder scope.
+  - Updated `dimOk_cons_shared` across all 26 dimension-binding cases in `Feijoa/Frontend/V2/Binding.lean` (`[propext]`) and proved `v2DimOccurs_bound_self` (`[propext]`) and `checkV2Matches_letZeta_boundDim_preserves_binding` (`[propext, Quot.sound]`) in `Feijoa/Frontend/V2/Binding/LetShare.lean`, paired with §58 positive/adversarial negative controls in `FeijoaTests/V2/Features.lean` and `zeta-let-bound-dim` in `tests/alpha_invariance.py`.
+
 ### 2026-12-07 — Single-Pass `scanVarUsage` β-Sharing for Multi-Use `V2` `let` Bindings & Formal Equivalence/Cost Proofs (Issue #98)
 
 - **Options evaluated:**

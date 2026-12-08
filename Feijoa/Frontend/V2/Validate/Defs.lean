@@ -344,8 +344,9 @@ the `V1` side introduces is tracked in the scoped stack `ValCtx.letEnv : List (N
   with `.blocked` in place;
 - an active or `.blocked` zeta-`let` name is never matched by name (`nameMatchable`).
 
-`v2DimOccurs` is deliberately conservative: it ignores dimension binders inside the
-right-hand side, which can only block more expansions. -/
+`v2DimOccurs` checks free dimension occurrences (pruning under dimension binders `<i>`, `(i. A)`,
+`∀ i`, `com`/`hcom`/`fhcom`, `coe*`, `s1Rec`/`suspRec`/`pushoutRec`, and `match` `loop i` /
+`merid a i`, while treating `by { ... }` conservatively, #252). -/
 
 def v2LeafDimOccurs (d : Name) : V2Leaf → Bool
   | .loop r => sDimHasVar d r
@@ -367,9 +368,11 @@ abbrev v2DimOccursSpec (d : Name) : V2AnySpec Unit :=
     onBinOp := fun _ op => v2BinOpDimOccurs d op
     onDim := fun _ r => sDimHasVar d r
     onCof := fun _ φ => sCofHasDim d φ
+    enterDim := fun i _ => if nameEq d i then none else some ()
+    enterPat := fun p _ => if v2PatBindsDim d p then none else some ()
     onByTactics := fun _ => true }
 
-/-- Conservative check that dimension name `d` is mentioned anywhere in a `V2Expr` (#148). -/
+/-- Check whether dimension name `d` occurs free in a `V2Expr` (#148, #252). -/
 abbrev v2DimOccurs (d : Name) (e : V2Expr) : Bool := V2Expr.anyScoped (v2DimOccursSpec d) e ()
 
 abbrev v2OptDimOccurs (d : Name) (e? : Option V2Expr) : Bool :=

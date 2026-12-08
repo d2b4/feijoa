@@ -985,6 +985,64 @@ example :
           (.app (.ann (.lam x A' body') B') e') :=
   @Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding
 
+-- Issue #252: `v2DimOccurs` prunes α-bound dimension binders and `letEnvBindDim` blocks iff free.
+example :
+    ∀ (i x : Feijoa.Frontend.Name)
+      (u A a0 a1 b l sc : Feijoa.Frontend.V2.V2Expr)
+      (m? : Option (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Expr))
+      (r r' : Feijoa.Frontend.SDim) (rhs : Feijoa.Frontend.V2.V2Expr)
+      (rc? : Option Feijoa.Frontend.V2.RecCtx)
+      (env : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.LetSlot)),
+      Feijoa.Frontend.V2.v2DimOccurs i (.plam i u) = false ∧
+      (Feijoa.Frontend.V2.v2DimOccurs i a0 = false →
+        Feijoa.Frontend.V2.v2DimOccurs i a1 = false →
+        Feijoa.Frontend.V2.v2DimOccurs i (.pathP i A a0 a1) = false) ∧
+      (Feijoa.Frontend.V2.sDimHasVar i r = false →
+        Feijoa.Frontend.V2.sDimHasVar i r' = false →
+        Feijoa.Frontend.V2.v2DimOccurs i b = false →
+        Feijoa.Frontend.V2.v2DimOccurs i (.coe i A r r' b) = false) ∧
+      (Feijoa.Frontend.V2.v2DimOccurs i sc = false →
+        Feijoa.Frontend.V2.v2MotiveDimOccurs i m? = false →
+        Feijoa.Frontend.V2.v2DimOccurs i b = false →
+        Feijoa.Frontend.V2.v2DimOccurs i (.matchExpr sc m? [(.pBase, b), (.pLoop i, l)]) = false) ∧
+      (Feijoa.Frontend.V2.v2DimOccurs i rhs = false →
+        Feijoa.Frontend.V2.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
+          (x, .zeta rhs rc?) :: Feijoa.Frontend.V2.letEnvBindDim i env) ∧
+      (Feijoa.Frontend.V2.v2DimOccurs i rhs = true →
+        Feijoa.Frontend.V2.letEnvBindDim i ((x, .zeta rhs rc?) :: env) =
+          (x, .blocked) :: Feijoa.Frontend.V2.letEnvBindDim i env) :=
+  @Feijoa.Frontend.V2.v2DimOccurs_bound_self
+
+-- Issue #252: certifying `V2` validator acceptance and binding preservation for zeta-`let` binding `<i> u` under outer `<i>`.
+example :
+    ∀ {fuel : Nat} {ctx : Feijoa.Frontend.V2.ValCtx} {x i : Feijoa.Frontend.Name}
+      {ty? : Option Feijoa.Frontend.V2.V2Expr} {u body : Feijoa.Frontend.V2.V2Expr}
+      {body' : Feijoa.Frontend.SExpr}
+      {rec? : Option Feijoa.Frontend.V2.RecBindInfo}
+      {d2 : List (Feijoa.Frontend.Name × Nat)}
+      {d1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)}
+      {t2 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V2Slot)}
+      {t1 : List (Feijoa.Frontend.Name × Feijoa.Frontend.V2.V1Tag)},
+      Feijoa.Frontend.V2.v2OptDimOccurs i ty? = false →
+      Feijoa.Frontend.V2.v2VarFree x body = true →
+      Feijoa.Frontend.V2.checkV2Matches fuel
+        { ctx with
+          letEnv := (x, .zeta (Feijoa.Frontend.V2.letRhsExpr ty? (.plam i u)) ctx.recCtx) ::
+            Feijoa.Frontend.V2.letEnvBindDim i ctx.letEnv
+          recCtx := Feijoa.Frontend.V2.clearRecOn x ctx.recCtx }
+        body body' = true →
+      ctx.tctx = t1.map Prod.fst →
+      (∀ j, Feijoa.Frontend.V2.v2DimOccurs j (.letIn x ty? (.plam i u) (.plam i body)) = true →
+        Feijoa.Frontend.V2.resolveV1 d1 j = some (Feijoa.Frontend.V2.resolveV2Dim d2 j)) →
+      (∀ y, Feijoa.Frontend.V2.v2VarFree y (.letIn x ty? (.plam i u) (.plam i body)) = true →
+        Feijoa.Frontend.V2.NameOk d1 t1 ctx.letEnv t2 y) →
+      Feijoa.Frontend.V2.RecOptAligned ctx.recCtx rec? t2 t1 →
+      Feijoa.Frontend.V2.checkV2Matches (fuel + 2) ctx (.letIn x ty? (.plam i u) (.plam i body))
+          (.plam i body') = true ∧
+        Feijoa.Frontend.V2.BindingPreserved rec? d2 d1 t2 t1 (.letIn x ty? (.plam i u) (.plam i body))
+          (.plam i body') :=
+  @Feijoa.Frontend.V2.checkV2Matches_letZeta_boundDim_preserves_binding
+
 example :
     ∀ {fuel : Nat} {v2Mods : List Feijoa.Frontend.V2.V2Module}
       {v1Mods : List Feijoa.Frontend.SModule}
@@ -1134,6 +1192,8 @@ example :
 #print axioms Feijoa.Frontend.V2.checkV2ModsMatches_preserves_binding
 #print axioms Feijoa.Frontend.V2.letBetaAnn_tmEq_zeta
 #print axioms Feijoa.Frontend.V2.checkV2Matches_letBetaAnn_preserves_binding
+#print axioms Feijoa.Frontend.V2.v2DimOccurs_bound_self
+#print axioms Feijoa.Frontend.V2.checkV2Matches_letZeta_boundDim_preserves_binding
 #print axioms Feijoa.Frontend.V2.checkV2ValidatedModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModules_sound
 #print axioms Feijoa.Frontend.V2.checkV2CharModulesWithHints_sound

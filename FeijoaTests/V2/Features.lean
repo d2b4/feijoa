@@ -1346,4 +1346,90 @@ private def letChainSrc (n : Nat) : String :=
   | .ok rep => rep.v1Report.decls.length == 5
   | .error _ => false
 
+-- 58. Issue #252: Zeta-expanded `let` whose right-hand side binds dimension `i` (`<i>`, `(i. A)`,
+--     `coe (i. A)`, `hcom ... -> i.`, `match ... | loop i => ...`, `match ... | merid b i => ...`)
+--     validates cleanly under a later `i` dimension binder, whereas free `i` occurrences in a
+--     zeta-expanded `let` RHS or free endpoints remain rejected by both `Elab` and `Validate`.
+private def letBoundDimSrc : String :=
+  "module LetBoundDim\n" ++
+  "def plamSame : Path S1 base base :=\n\
+     let l : Path S1 base base := <i> loop i in\n\
+     <i> l @ i\n\
+   def hitBoundSame : Path S1 base base :=\n\
+     let l : Path S1 base base := <i> loop i in\n\
+     let f : S1 -> S1 := fun (z : S1) =>\n\
+       match z with\n\
+       | base => l @ 0\n\
+       | loop i => l @ i\n\
+       end in\n\
+     <i> f (l @ i)\n\
+   def pathPBoundSame : U 0 -> U 0 :=\n\
+     let T : U 0 := PathP (i. S1) base base in\n\
+     fun (A : U 0) => PathP (i. T) (<i> base) (<i> base)\n\
+   def coeBoundSame : Path Bool true true :=\n\
+     let c : Bool := coe (i. Bool) 0 1 true in\n\
+     <i> c\n\
+   def hcomBoundSame : Path S1 base base :=\n\
+     let h : S1 := hcom S1 0 0 [0 = 1 -> i. base] base in\n\
+     <i> h\n\
+   def suspBoundSame : Path S1 base base :=\n\
+     let m : S1 := match (north : Susp Bool) with\n\
+       | north => base\n\
+       | south => base\n\
+       | merid b i => loop i\n\
+       end in\n\
+     <i> m\n"
+
+private def letBoundDimReport? : Option CheckV2Report :=
+  match checkV2CharModules
+      (fun mn => if mn == pathToModName "LetBoundDim" then some letBoundDimSrc.toList else none)
+      (pathToModName "LetBoundDim") 512 with
+  | .ok rep => some rep
+  | .error _ => none
+
+#guard match letBoundDimReport? with
+  | some rep => rep.v1Report.decls.length == 6
+  | none => false
+
+-- Verify `plamSame` and `hitBoundSame` truly zeta-expanded `l` (no `fun (l` wrapper).
+private def letBoundDimBody? (nm : String) : Option SExpr :=
+  letBoundDimReport?.bind fun rep =>
+    ((rep.v1Report.modules.flatMap (·.decls)).find? (fun d => d.name == nm.toList)).bind (·.body)
+
+#guard match letBoundDimBody? "plamSame", letBoundDimBody? "hitBoundSame" with
+  | some b1, some b2 =>
+      ((prettySExpr b1).splitOn "fun (l").length == 1 &&
+      ((prettySExpr b2).splitOn "fun (l").length == 1
+  | _, _ => false
+
+-- Negative control 1 (elaborator reason-checked): a FREE dimension `i` in a dependent zeta-`let`
+-- (`<i> let p : S1 := loop i in <i> p` for `PathP (i. Path S1 (loop i) (loop i)) ...`) is refused
+-- explicitly with `.elabErr (.nameCapture ... ['i'])`.
+private def letFreeDimCaptureSrc : String :=
+  "module LetFreeDimCap\n\
+   def bad : PathP (i. Path S1 (loop i) (loop i)) (<i> base) (<i> base) :=\n\
+     <i> let p : S1 := loop i in <i> p\n"
+
+#guard match checkV2CharModules
+    (fun mn => if mn == pathToModName "LetFreeDimCap" then some letFreeDimCaptureSrc.toList else none)
+    (pathToModName "LetFreeDimCap") 512 with
+  | .error (.elabErr (.nameCapture _ _ _ nm)) => nm == ['i']
+  | _ => false
+
+-- Negative control 2 (validator defence-in-depth): even if an adversarial V1 witness presents
+-- `<i> <i> loop i` for `<i> let p := loop i in <i> p`, `checkV2Matches` rejects it (`false`)
+-- because `v2DimOccurs ['i'] (.leaf (.loop (.var ['i']))) = true` blocks `p` under inner `<i>`.
+private def emptyValCtx252 : ValCtx :=
+  { metaEnv := [], curMod := [['M']], impMods := [], impSpecs := [],
+    tctx := [], letEnv := [], recCtx := none, declName := ['d'] }
+
+#guard !checkV2Matches 32 emptyValCtx252
+  (.plam ['i'] (.letIn ['p'] none (.leaf (.loop (.var ['i']))) (.plam ['i'] (.var ['p'] none))))
+  (.plam ['i'] (.plam ['i'] (.loop (.var ['i']))))
+
+-- Negative control 3 (non-bound subterms): free `i` in `PathP` or `coe` endpoints is NOT pruned.
+#guard v2DimOccurs ['i'] (.pathP ['i'] (.leaf .s1) (.leaf .base) (.leaf (.loop (.var ['i']))))
+#guard v2DimOccurs ['i'] (.coe ['i'] (.leaf .s1) (.var ['i']) .one (.leaf .base))
+#guard !v2DimOccurs ['i'] (.plam ['i'] (.leaf (.loop (.var ['i']))))
+
 end Feijoa.V2.Tests
