@@ -3264,4 +3264,103 @@ r_bad = subprocess.run([feijoa, "check", "--v1-strict", "--json", str(bad_fp)], 
 assert r_bad.returncode == 1 and json.loads(r_bad.stderr).get("code") == "TYPE_MISMATCH", (r_bad.returncode, r_bad.stderr)
 PY
 
+echo "  -> [#98] Twice-used V2 let chains with implicits emit O(n) shared V1 (<15 KB at n=36 vs 10.2 MB at n=18 before) and round-trip --v1-strict & LSP"
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, statistics, subprocess, sys, time
+sys.path.insert(0, "tools")
+from feijoa_lsp_client import FeijoaLspSession
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "u98"
+scratch.mkdir(parents=True, exist_ok=True)
+
+def mk_let_chain(n: int, explicit_lvl: bool = False) -> str:
+    tr = "trans.{0}" if explicit_lvl else "trans"
+    lines = [
+        f"module LetShare{n}",
+        "def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=",
+        "  <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)",
+        "theorem t (x : Nat) (p : x = x) : x = x :=",
+        f"  let a1 := {tr} p p in",
+    ]
+    for i in range(1, n):
+        lines.append(f"  let a{i + 1} := {tr} a{i} a{i} in")
+    lines.append(f"  {tr} a{n} a{n}\n")
+    return "\n".join(lines)
+
+for explicit_lvl in (True, False):
+    tag = "lvl0" if explicit_lvl else "poly"
+    f18 = scratch / f"LetShare18_{tag}.fj"
+    f36 = scratch / f"LetShare36_{tag}.fj"
+    f18.write_text(mk_let_chain(18, explicit_lvl))
+    f36.write_text(mk_let_chain(36, explicit_lvl))
+
+    e18 = subprocess.run([feijoa, "check", "--emit-v1", str(f18)], capture_output=True, text=True, timeout=10)
+    e36 = subprocess.run([feijoa, "check", "--emit-v1", str(f36)], capture_output=True, text=True, timeout=10)
+    assert e18.returncode == 0, (tag, e18.returncode, e18.stderr)
+    assert e36.returncode == 0, (tag, e36.returncode, e36.stderr)
+    sz18, sz36 = len(e18.stdout.encode()), len(e36.stdout.encode())
+    assert sz18 < 10_000 and sz36 < 15_000 and sz36 < 2.5 * sz18, (tag, sz18, sz36)
+    assert e36.stdout.count("(fun (a") >= 36, (tag, e36.stdout.count("(fun (a"))
+
+    v1_36 = scratch / f"LetShare{36}V1_{tag}.fj"
+    v1_36.write_text(e36.stdout.replace("module LetShare36", f"module LetShare36V1_{tag}", 1))
+    r_v1 = subprocess.run([feijoa, "check", "--v1-strict", str(v1_36)], capture_output=True, text=True, timeout=10)
+    assert r_v1.returncode == 0, (tag, r_v1.returncode, r_v1.stderr)
+
+    def bench_v2(fp: pathlib.Path) -> float:
+        samples = []
+        for _ in range(3):
+            t0 = time.perf_counter()
+            r = subprocess.run([feijoa, "check", str(fp)], capture_output=True, text=True, timeout=10)
+            dt = time.perf_counter() - t0
+            assert r.returncode == 0, (fp, r.returncode, r.stderr)
+            samples.append(dt)
+        return statistics.median(samples)
+
+    t18, t36 = bench_v2(f18), bench_v2(f36)
+    ratio = t36 / max(t18, 0.005)
+    assert t36 < 0.5 and ratio < 6.0, f"expected linear O(n) let checking ({tag}), got t18={t18:.3f}s t36={t36:.3f}s ratio={ratio:.2f}"
+
+# Dependent-type `let` chain (where later `let` annotations depend on earlier `let` values) falls back
+# to zeta-expansion cleanly, agrees between batch and LSP, and rejects a false endpoint.
+dep_ok = scratch / "DepLetOk.fj"
+dep_ok.write_text(
+    "module DepLetOk\n"
+    "def refl.{u} {A : U u} {x : A} : x = x := <i> x\n"
+    "def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n"
+    "  <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n"
+    "theorem depChain (x : Nat) : Path Nat (succ (succ x)) (succ (succ x)) :=\n"
+    "  let a : Nat := succ x in\n"
+    "  let b : Nat := succ a in\n"
+    "  let p1 : Path Nat b (succ a) := refl in\n"
+    "  let p2 : Path Nat (succ a) b := refl in\n"
+    "  trans (trans p1 p2) (trans p1 p2)\n"
+)
+e_dep = subprocess.run([feijoa, "check", "--emit-v1", str(dep_ok)], capture_output=True, text=True, timeout=10)
+assert e_dep.returncode == 0, (e_dep.returncode, e_dep.stderr)
+v1_dep = scratch / "DepLetOkV1.fj"
+v1_dep.write_text(e_dep.stdout.replace("module DepLetOk", "module DepLetOkV1", 1))
+r_dep_v1 = subprocess.run([feijoa, "check", "--v1-strict", str(v1_dep)], capture_output=True, text=True, timeout=10)
+assert r_dep_v1.returncode == 0, (r_dep_v1.returncode, r_dep_v1.stderr)
+
+sess = FeijoaLspSession(root_dir=scratch, feijoa_bin=feijoa)
+try:
+    assert sess.check(str(scratch / "LetShare36_poly.fj"))["ok"]
+    assert sess.check(str(dep_ok))["ok"]
+finally:
+    sess.close()
+
+dep_bad = scratch / "DepLetBad.fj"
+dep_bad.write_text(
+    "module DepLetBad\n"
+    "def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n"
+    "  <i> hcom A 0 1 [i = 0 \\/ i = 1 -> j. split [i = 0 -> x | i = 1 -> q @ j]] (p @ i)\n"
+    "theorem bad (x : Nat) (p : x = succ x) : x = x :=\n"
+    "  let a := p in\n"
+    "  trans a a\n"
+)
+r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_output=True, text=True, timeout=10)
+assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
+PY
+
 echo "  -> Boundary and parity tests PASSED."

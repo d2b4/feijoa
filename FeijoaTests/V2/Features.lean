@@ -1232,9 +1232,10 @@ private def p114AdvCheck (v2s : List V2Module) (v1s : List SModule) : Bool :=
   | .ok _ => true | .error _ => false
 
 -- 57. Nested `let` elaboration (issue #97). A zeta-expanded `let` zonks its body before
---     substituting, so the value is not copied into every metavariable spine (which made
---     elaboration exponential in the nesting depth). The β/zeta choice is taken from whether the
---     body allocated metavariables, which keeps the elaborated term what it was before the fix.
+-- 57. Issues #97 & #98: `.letIn` zonks before inspecting or substituting, shares multi-use
+--     non-dependent `let`s via an annotated β-redex even when the body allocates implicit/level
+--     metavariables (`scanVarUsage`), and falls back to zeta-expansion whenever the bound variable
+--     enters a dependent type, motive, scrutinee, `Sigma` witness, or cell boundary.
 private def letPathPrelude : String :=
   "def refl.{u} {A : U u} {x : A} : x = x := <i> x\n\
    def trans.{u} {A : U u} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n\
@@ -1244,9 +1245,11 @@ private def letPathPrelude : String :=
    def k2 (m n : Nat) : Nat := m\n"
 
 -- `probeZeta` only typechecks while `a` and `b` are definitional (`trans` needs them to agree);
--- its values do not mention each other and its body allocates metavariables, so both `let`s must
--- be zeta-expanded. Deciding β from the zonked body instead accepts nothing: the kernel rejects
--- the β-redex with `TYPE_MISMATCH`.
+-- its values appear in dependent implicit slots `{x y z : A}` of `refl`/`trans`, so `scanVarUsage`
+-- marks `depUse = true` and zeta-expands both `let`s. By contrast, `probeShareImp`,
+-- `probeShareImpPoly`, and `probeShareAnn` allocate implicit/level metavariables in the body while
+-- using `a` only in non-dependent value slots `(p : x = y) (q : y = z)`, so `#98` shares `a` as an
+-- annotated β-redex.
 private def letProbeSrc : String :=
   "module LetProbe\n" ++ letPathPrelude ++
   "theorem probeZeta (x : Nat) : Path Nat (succ x) (succ x) :=\n\
@@ -1255,7 +1258,35 @@ private def letProbeSrc : String :=
      trans.{0} (@refl.{0} Nat b) (trans.{0} (@refl.{0} Nat a) (@refl.{0} Nat b))\n\
    def probeBeta (x : Nat) : Nat :=\n\
      let a : Nat := succ x in\n\
-     k2 a a\n"
+     k2 a a\n\
+   theorem probeShareImp (x : Nat) (p : x = x) : x = x :=\n\
+     let a := trans.{0} p p in\n\
+     trans.{0} a a\n\
+   theorem probeShareImpPoly (x : Nat) (p : x = x) : x = x :=\n\
+     let a := trans p p in\n\
+     trans a a\n\
+   theorem probeShareAnn (x : Nat) (p : x = x) : x = x :=\n\
+     let a := trans p p in\n\
+     (trans a a : x = x)\n\
+   def idBool (w : Bool) : Bool := match w with | true => true | false => false end\n\
+   def probeDepMatchScrut : Bool * Path Bool true true :=\n\
+     let b : Bool := true in\n\
+     (b, match b return (w. Path Bool (idBool w) w) with\n\
+         | true => <i> true\n\
+         | false => <i> false\n\
+         end)\n\
+   def probeDepSigma : Sigma (b0 : Bool) * (Bool * Path Bool b0 true) :=\n\
+     let b : Bool := true in\n\
+     let p : Sigma (w : Bool) * Path Bool w true := (b, <i> true) in\n\
+     (fst p, (b, snd p))\n\
+   def probeHitBoundary : Path S1 base base :=\n\
+     let l : Path S1 base base := <j> loop j in\n\
+     let f : S1 -> S1 := fun (z : S1) =>\n\
+       match z with\n\
+       | base => l @ 0\n\
+       | loop k => l @ k\n\
+       end in\n\
+     <i> f (l @ i)\n"
 
 private def letProbeReport? : Option CheckV2Report :=
   match checkV2CharModules (fun mn => if mn == pathToModName "LetProbe" then some letProbeSrc.toList else none)
@@ -1276,12 +1307,30 @@ private def letProbeMentions (nm pat : String) : Bool :=
 
 #guard (letProbeBody? "probeZeta").isSome && !letProbeMentions "probeZeta" "fun (a" &&
   !letProbeMentions "probeZeta" "fun (b"
--- `probeBeta` allocates no metavariables and uses `a` twice: a shared β-redex, as before.
+-- `probeBeta`, `probeShareImp`, `probeShareImpPoly`, and `probeShareAnn` all share `a` via β-redex (#98).
 #guard letProbeMentions "probeBeta" "(fun (a : Nat) =>"
+#guard letProbeMentions "probeShareImp" "(fun (a :"
+#guard letProbeMentions "probeShareImpPoly" "(fun (a :"
+#guard letProbeMentions "probeShareAnn" "(fun (a :"
+-- Dependent match-scrutinee, dependent `Sigma` projection, and HIT boundary uses zeta-expand cleanly.
+#guard (letProbeBody? "probeDepMatchScrut").isSome && !letProbeMentions "probeDepMatchScrut" "fun (b"
+#guard (letProbeBody? "probeDepSigma").isSome && !letProbeMentions "probeDepSigma" "fun (b"
+#guard (letProbeBody? "probeHitBoundary").isSome && !letProbeMentions "probeHitBoundary" "fun (l"
 
--- Smoke test: a chain of eight `let`s, each `ap succ` of the previous one, elaborates. It does not
--- tell the fix apart from the old code (about 1 s at depth 8); `tests/extraction.sh` does, with
--- depth-14 chains under a wall-clock budget.
+-- Negative control: wrong endpoint under shared `let` chain must fail typechecking.
+private def letShareBadSrc : String :=
+  "module LetShareBad\n" ++ letPathPrelude ++
+  "theorem bad (x : Nat) (p : x = succ x) : x = x :=\n\
+     let a := p in\n\
+     trans a a\n"
+
+#guard match checkV2CharModules
+    (fun mn => if mn == pathToModName "LetShareBad" then some letShareBadSrc.toList else none)
+    (pathToModName "LetShareBad") 512 with
+  | .error _ => true
+  | .ok _ => false
+
+-- Smoke test: a chain of eight `let`s, each `ap succ` of the previous one, elaborates.
 private def letChainSrc (n : Nat) : String :=
   let succs (k : Nat) (v : String) : String :=
     String.join (List.replicate k "succ (") ++ v ++ String.join (List.replicate k ")")
