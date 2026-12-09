@@ -19,7 +19,7 @@ private theorem collectSAppAux_varFree {y : Name} {v1 hd : SExpr} {acc args : Li
     (sExprVarFree y hd = true ∨ ∃ a ∈ args, sExprVarFree y a = true) := by
   induction v1 generalizing acc with
   | app f u ihf _ =>
-      simp only [collectSAppAux] at hC
+      simp only [collectSAppAux_app] at hC
       have h := ihf hC
       constructor
       · intro hIn
@@ -37,8 +37,7 @@ private theorem collectSAppAux_varFree {y : Name} {v1 hd : SExpr} {acc args : Li
           · exact Or.inl (by simp [sExprVarFree, hfa])
           · exact Or.inr ⟨a, hrest, hfa⟩
   | _ =>
-      simp only [collectSAppAux, Prod.mk.injEq] at hC
-      rcases hC with ⟨rfl, rfl⟩
+      cases hC
       exact Iff.rfl
 
 private theorem collectSApp_varFree_hd {y : Name} {v1 hd : SExpr} {args : List SExpr}
@@ -63,7 +62,7 @@ private theorem collectSAppAux_dimFree {j : Name} {v1 hd : SExpr} {acc args : Li
     (sExprDimFree j hd = true ∨ ∃ a ∈ args, sExprDimFree j a = true) := by
   induction v1 generalizing acc with
   | app f u ihf _ =>
-      simp only [collectSAppAux] at hC
+      simp only [collectSAppAux_app] at hC
       have h := ihf hC
       constructor
       · intro hIn
@@ -81,8 +80,7 @@ private theorem collectSAppAux_dimFree {j : Name} {v1 hd : SExpr} {acc args : Li
           · exact Or.inl (by simp [sExprDimFree, hfa])
           · exact Or.inr ⟨a, hrest, hfa⟩
   | _ =>
-      simp only [collectSAppAux, Prod.mk.injEq] at hC
-      rcases hC with ⟨rfl, rfl⟩
+      cases hC
       exact Iff.rfl
 
 private theorem collectSApp_dimFree_arg {j : Name} {v1 hd a : SExpr} {args : List SExpr}

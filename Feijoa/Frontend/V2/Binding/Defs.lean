@@ -174,9 +174,9 @@ theorem nameEq_false_iff {x y : Name} : nameEq x y = false ↔ x ≠ y := by
 theorem memName_iff {x : Name} {xs : List Name} :
     memName x xs = true ↔ x ∈ xs := by
   induction xs with
-  | nil => simp [memName]
+  | nil => simp
   | cons y ys ih =>
-      simp only [memName, List.mem_cons]
+      simp only [memName_cons, List.mem_cons]
       cases h : nameEq x y with
       | true =>
           have hxy := nameEq_true_iff.mp h
@@ -344,7 +344,7 @@ theorem resolveV1_of_not_mem {s : List (Name × V1Tag)} {x : Name}
   | nil => exact resolveV1_nil x
   | cons p rest ih =>
       rcases p with ⟨y, tag⟩
-      simp only [List.map_cons, memName] at h
+      simp only [List.map_cons, memName_cons] at h
       cases hxy : nameEq x y with
       | true => rw [hxy] at h; cases h
       | false =>

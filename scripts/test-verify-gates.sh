@@ -796,6 +796,10 @@ expect_audit_fail "Nat.rec in counted function $F.countedInlineRec is a recursor
     "a recursor used directly in a counted function" --counted-root "$F.countedInlineRec"
 expect_audit_fail "$F.lengthHelper in counted function $F.countedCallsLengthHelper is neither counted nor flat: $F.lengthHelper uses List.length, which is not on the counted constant-time list" \
     "an unlisted Init call inside a helper" --counted-root "$F.countedCallsLengthHelper"
+expect_audit_fail "$F.linearHelper in counted function $F.countedSparseCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
+    "a recursive helper inside a sparse-match catch-all arm" --counted-root "$F.countedSparseCallsLinear"
+expect_audit_fail "$F.linearHelper in counted function $F.countedMutualCallsLinear is neither counted nor flat: $F.linearHelper recurses" \
+    "a recursive helper inside a mutual-inductive counted function" --counted-root "$F.countedMutualCallsLinear"
 # Each usage error carries a stable code, `error[CODE]:`, matched here instead of its wording (#203).
 expect_usage_error() {
     local needle=$1 what=$2; shift 2
@@ -841,7 +845,8 @@ queue_audit_case "ok" "" "the clean configuration" "${fix_args[@]}" \
     --kernel-root "$F.cleanRoot" --kernel-root "$F.viaWf" --kernel-wf-allow "$F.wfHit" \
     --ratchet-root "$F.viaFinCases" --ratchet-allow "$F.finCasesHit=Fin.cases" \
     --ratchet-root "$F.viaTwoHit" --ratchet-allow "$F.twoHit=Decidable.decide,Fin.cases" \
-    --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat"
+    --counted-root "$F.countedClean" --counted-root "$F.countedCallsFlat" \
+    --counted-root "$F.countedSparseClean" --counted-root "$F.countedMutualClean"
 python3 - "$audit_queue" "$audit_checks" <<'PY'
 import concurrent.futures, os, pathlib, subprocess, sys
 
