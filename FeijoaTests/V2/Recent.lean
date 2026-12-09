@@ -286,24 +286,21 @@ private theorem i230OwnNameOnlyWrapped {ctx : ValCtx} {f : Name} {l? : Option (L
   | varQual _ hN _ _ => rw [hM] at hN; cases hN
   | letVarZeta hL _ => rw [hLet] at hL; cases hL
   | globalApp hC2 _ _ hN _ _ _ =>
-      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      cases hC2
       rw [hM] at hN; cases hN
   | globalAppQual hC2 _ _ hN _ _ _ =>
-      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      cases hC2
       rw [hM] at hN; cases hN
-  | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | qualGlobalApp hC2 _ _ _ => cases hC2
   | @recSelfCall _ rc _ _ _ _ _ hArgs =>
       -- A bare name has no arguments, and a structural self-call needs the scrutinee among them.
       rcases hArgs with ⟨hC2, hMem, hArgs⟩ | ⟨hC2, _⟩
-      · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq] at hC2
-        obtain ⟨_, rfl⟩ := hC2
+      · cases hC2
         revert hMem hArgs
         cases rc.expParams with
-        | nil => intro hMem; simp [memName] at hMem
-        | cons _ _ => intro _ hArgs; simp [matchRecArgs] at hArgs
-      · simp [collectV2App, collectV2AppAux] at hC2
+        | nil => intro hMem; cases hMem
+        | cons _ _ => intro _ hArgs; cases hArgs
+      · cases hC2
 
 /-- `V2Matches` itself, not only its checker, relates the declaration's own name, when no local
     binder or zeta-`let` has it, to no `V1` term at all, so in particular to no global. -/
@@ -336,14 +333,12 @@ theorem i230OwnCallMatchesNoApp (ctx : ValCtx) (f : Name) (l? : Option (List SLv
   cases h with
   | noImpApp _ hf _ => exact i230OwnNameMatchesNothing ctx f l? hOwn hLet hd hf
   | globalApp hC2 _ _ hN _ _ _ =>
-      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      cases hC2
       rw [hM] at hN; cases hN
   | globalAppQual hC2 _ _ hN _ _ _ =>
-      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-      rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+      cases hC2
       rw [hM] at hN; cases hN
-  | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | qualGlobalApp hC2 _ _ _ => cases hC2
 
 -- 63. Issue #231: `noImpApp` does not apply to an application headed by a global with an implicit
 --     parameter, so there an explicit argument cannot fill the implicit slot. Before the fix the
@@ -458,15 +453,13 @@ theorem i231ExplicitNotInImplicitSlot (ctx : ValCtx) (c : Name) (a : V2Expr) (ls
   cases h with
   | noImpApp hN _ _ => rw [hImp] at hN; cases hN
   | globalApp hC2 hC1 _ _ _ _ hArgs =>
-      simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-      obtain ⟨⟨rfl, _⟩, rfl⟩ := hC2
-      simp only [collectSApp, collectSAppAux, Prod.mk.injEq] at hC1
-      obtain ⟨_, rfl⟩ := hC1
+      cases hC2
+      cases hC1
       rw [hModes] at hArgs
       cases hArgs with
       | skipImp hRest => cases hRest
-  | globalAppQual _ hC1 _ _ _ _ _ => simp [collectSApp, collectSAppAux] at hC1
-  | qualGlobalApp hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | globalAppQual _ hC1 _ _ _ _ _ => cases hC1
+  | qualGlobalApp hC2 _ _ _ => cases hC2
 
 -- 64. Issue #150, step 1: printed `V1` is checked to parse back before it is emitted or cached.
 -- Every module of the smoke example round-trips. A binder named like a `V1` keyword does not parse

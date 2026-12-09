@@ -230,4 +230,56 @@ def countedCallsLengthHelper {m : Type → Type} [Monad m] [MonadTick m] (xs : L
   MonadTick.tick
   pure (lengthHelper xs)
 
+/-- Five constructors so a two-arm match (`| .c0 => … | _ => …`) compiles through a
+    compiler-generated `_sparseCasesOn` helper. -/
+inductive SparseTag where
+  | c0 | c1 | c2 | c3 | c4
+
+open Feijoa in
+/-- Counted with a sparse pattern match (`_sparseCasesOn`): passes. -/
+def countedSparseClean {m : Type → Type} [Monad m] [MonadTick m] (t : SparseTag) : m Nat := do
+  MonadTick.tick
+  match t with
+  | .c0 => pure 1
+  | _ => pure 0
+
+open Feijoa in
+/-- Counted with a sparse pattern match whose catch-all branch calls `linearHelper`: must fail,
+    verifying that skipping `_sparseCasesOn` does not hide calls inside sparse match arms. -/
+def countedSparseCallsLinear {m : Type → Type} [Monad m] [MonadTick m]
+    (t : SparseTag) (n : Nat) : m Nat := do
+  MonadTick.tick
+  match t with
+  | .c0 => pure 0
+  | _ => pure (linearHelper n)
+
+mutual
+/-- Mutual inductive so structural recursion on the second type (`MutB`) references `MutA.below_1` /
+    `MutB.brecOn`. -/
+inductive MutA where
+  | leaf
+  | fromB (b : MutB)
+
+inductive MutB where
+  | base
+  | step (b : MutB) (a : MutA)
+end
+
+open Feijoa in
+/-- Counted structural recursion on the second member of a mutual inductive (`below_1`): passes. -/
+def countedMutualClean {m : Type → Type} [Monad m] [MonadTick m] : MutB → m Nat
+  | .base => do MonadTick.tick; pure 0
+  | .step b _ => do
+      MonadTick.tick
+      let r ← countedMutualClean b
+      pure (r + 1)
+
+open Feijoa in
+/-- Counted structural recursion on a mutual inductive that calls `linearHelper`: must fail. -/
+def countedMutualCallsLinear {m : Type → Type} [Monad m] [MonadTick m] : MutB → Nat → m Nat
+  | .base, n => do MonadTick.tick; pure (linearHelper n)
+  | .step b _, n => do
+      MonadTick.tick
+      countedMutualCallsLinear b n
+
 end FeijoaTests.AuditFixtures

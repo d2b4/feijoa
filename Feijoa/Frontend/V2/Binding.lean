@@ -174,11 +174,11 @@ private theorem matchRecArgs_aligned {rb t2 params args}
               cases lvls? with
               | some _ => cases hM
               | none =>
-                  simp only [matchRecArgs, Bool.and_eq_true, Bool.not_eq_true'] at hM
+                  simp only [matchRecArgs_consVar, Bool.and_eq_true, Bool.not_eq_true'] at hM
                   have hSubTail : ∀ q, memName q ps = true → memName q rb.allParams = true := by
                     intro q hq
                     apply hSub q
-                    simp only [memName]
+                    simp only [memName_cons]
                     cases nameEq q p <;> simp [hq]
                   have hRest := ih hSubTail hM.2
                   cases hps : nameEq p rb.scrutName with
@@ -194,7 +194,7 @@ private theorem matchRecArgs_aligned {rb t2 params args}
                       have haeq := nameEq_true_iff.mp hM.1.2
                       have hpw : nameEq p wildcardName = false := by rw [← haeq]; exact hM.1.1
                       have hpAll : memName p rb.allParams = true :=
-                        hSub p (by simp [memName, nameEq_refl])
+                        hSub p (by simp [nameEq_refl])
                       rcases hParams p hpAll hpne hpw with ⟨pid, hpid, hres⟩
                       rw [haeq]
                       exact .consParam hpne hpid hres hRest
@@ -241,7 +241,7 @@ private theorem nameOk_of_nameMatchable {d1 t1 letEnv t2 x}
   | cons p rest ih =>
       rcases p with ⟨y, s⟩
       simp only [NameOk] at hOk
-      simp only [lookupLet] at hM
+      simp only [lookupLet_cons] at hM
       cases hxy : nameEq x y with
       | true =>
           rw [hxy] at hOk hM
@@ -267,7 +267,7 @@ private theorem nameOk_of_lookupZeta {d1 t1 letEnv t2 x rhs rc? outerEnv}
   | cons p rest ih =>
       rcases p with ⟨y, s⟩
       simp only [NameOk] at hOk
-      simp only [lookupLet] at hL
+      simp only [lookupLet_cons] at hL
       cases hxy : nameEq x y with
       | true =>
           rw [hxy] at hOk hL
@@ -530,7 +530,7 @@ private theorem collectV2AppAux_varFree {x : Name} :
       ((v2VarFree x e = true ∨ ∃ a ∈ acc, v2VarFree x a = true) ↔
        (v2VarFree x hd = true ∨ ∃ a ∈ args, v2VarFree x a = true))
   | .app f u, hd, acc, args, hC => by
-      simp only [collectV2AppAux] at hC
+      simp only [collectV2AppAux_app] at hC
       have h := collectV2AppAux_varFree (x := x) hC
       constructor
       · intro hIn
@@ -571,8 +571,7 @@ private theorem collectV2AppAux_varFree {x : Name} :
   | .pushoutRec _ _ _ _ _ _ _ _ _, _, _, _, hC
   | .proj _ _, _, _, _, hC
   | .letIn _ _ _ _, _, _, _, hC | .matchExpr _ _ _, _, _, _, hC | .byTactics _, _, _, _, hC => by
-      simp only [collectV2AppAux, Prod.mk.injEq] at hC
-      rcases hC with ⟨rfl, rfl⟩
+      cases hC
       exact Iff.rfl
 
 private theorem collectV2App_varFree_hd {x : Name} {e hd : V2Expr} {args : List V2Expr}
@@ -597,7 +596,7 @@ private theorem collectV2AppAux_dimOccurs {i : Name} :
       ((v2DimOccurs i e = true ∨ ∃ a ∈ acc, v2DimOccurs i a = true) ↔
        (v2DimOccurs i hd = true ∨ ∃ a ∈ args, v2DimOccurs i a = true))
   | .app f u, hd, acc, args, hC => by
-      simp only [collectV2AppAux] at hC
+      simp only [collectV2AppAux_app] at hC
       have h := collectV2AppAux_dimOccurs (i := i) hC
       constructor
       · intro hIn
@@ -638,8 +637,7 @@ private theorem collectV2AppAux_dimOccurs {i : Name} :
   | .pushoutRec _ _ _ _ _ _ _ _ _, _, _, _, hC
   | .proj _ _, _, _, _, hC
   | .letIn _ _ _ _, _, _, _, hC | .matchExpr _ _ _, _, _, _, hC | .byTactics _, _, _, _, hC => by
-      simp only [collectV2AppAux, Prod.mk.injEq] at hC
-      rcases hC with ⟨rfl, rfl⟩
+      cases hC
       exact Iff.rfl
 
 private theorem collectV2App_dimOccurs_arg {i : Name} {e hd a : V2Expr} {args : List V2Expr}
@@ -1964,19 +1962,19 @@ private theorem memName_filter_map {p : V2Param → Bool} {ps : List V2Param} {q
   induction ps with
   | nil => cases h
   | cons a as ih =>
-      dsimp only [List.filter, List.map, memName] at h ⊢
+      simp only [List.filter, List.map, memName_cons] at h ⊢
       cases hpa : p a with
       | true =>
           rw [hpa] at h
-          dsimp only [List.map, memName] at h
+          simp only [List.map, memName_cons] at h
           cases hqa : nameEq q a.name with
-          | true => rfl
-          | false => rw [hqa] at h; exact ih h
+          | true => simp
+          | false => simp [hqa] at h ⊢; exact ih h
       | false =>
           rw [hpa] at h
           cases hqa : nameEq q a.name with
-          | true => rfl
-          | false => exact ih h
+          | true => simp
+          | false => simp at h ⊢; exact ih h
 
 private theorem v2MotiveMatch_preserves_binding {ctx m? x C' rec? d2 d1 t2 t1}
     (hTctx : ctx.tctx = t1.map Prod.fst)
@@ -2005,7 +2003,7 @@ alignment invariants through that extra slot. -/
 
 private theorem ne_of_memName_of_any_false {x y : Name} :
     ∀ {ps : List Name}, memName x ps = true → ps.any (nameEq · y) = false → x ≠ y
-  | [], h, _ => by simp [memName] at h
+  | [], h, _ => by simp [memName_nil] at h
   | p :: ps, hm, ha => by
       simp only [List.any_cons, Bool.or_eq_false_iff] at ha
       cases hxp : nameEq x p with
@@ -2013,7 +2011,7 @@ private theorem ne_of_memName_of_any_false {x y : Name} :
           have hx := nameEq_true_iff.mp hxp; subst hx
           exact nameEq_false_iff.mp ha.1
       | false =>
-          simp only [memName, hxp, Bool.false_eq_true, ↓reduceIte] at hm
+          simp only [memName_cons, hxp, Bool.false_eq_true, ↓reduceIte] at hm
           exact ne_of_memName_of_any_false hm ha.2
 
 private theorem recAligned_cons_scrutZeta {rc : RecCtx} {rb : RecBindInfo} {t2 t1} {rhs : V2Expr}
@@ -2085,7 +2083,7 @@ private theorem memName_filter_not {p : Name} {sufNames : List Name}
     memName p (params.filter (fun q => !memName q sufNames)) = true ↔
       memName p params = true ∧ memName p sufNames = false := by
   induction params with
-  | nil => simp [memName]
+  | nil => simp [memName_nil]
   | cons q qs ih =>
       unfold List.filter
       cases hq : memName q sufNames with
@@ -2093,18 +2091,18 @@ private theorem memName_filter_not {p : Name} {sufNames : List Name}
           cases hpq : nameEq p q with
           | true =>
               have heq := nameEq_true_iff.mp hpq; subst heq
-              simp only [Bool.not_true, memName, nameEq_refl, ↓reduceIte, true_and, hq]
+              simp only [Bool.not_true, memName_cons, nameEq_refl, ↓reduceIte, true_and, hq]
               exact ⟨fun h => by have h0 := ih.mp h; rw [hq] at h0; exact h0.2, fun h => by cases h⟩
           | false =>
-              simp only [Bool.not_true, memName, hpq, Bool.false_eq_true, ↓reduceIte]
+              simp only [Bool.not_true, memName_cons, hpq, Bool.false_eq_true, ↓reduceIte]
               exact ih
       | false =>
           cases hpq : nameEq p q with
           | true =>
               have heq := nameEq_true_iff.mp hpq; subst heq
-              simp only [Bool.not_false, memName, nameEq_refl, ↓reduceIte, hq, and_self]
+              simp only [Bool.not_false, memName_cons, nameEq_refl, ↓reduceIte, hq, and_self]
           | false =>
-              simp only [Bool.not_false, memName, hpq, Bool.false_eq_true, ↓reduceIte]
+              simp only [Bool.not_false, memName_cons, hpq, Bool.false_eq_true, ↓reduceIte]
               exact ih
 
 private theorem memName_sufPreNames {p : Name} {params : List Name} {suf : List V2Param} :
@@ -2352,7 +2350,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
         intro q hq hqw
         rcases hCov q hq with hInPrev | hInNil
         · exact hPrev q hInPrev hqw
-        · simp [memName] at hInNil
+        · simp [memName_nil] at hInNil
       let rb : RecBindInfo :=
         ⟨sd.selfFn, sd.expParams, sd.allParams, paramIds, scrutName, k, t2.length, r, t2.length⟩
       simp only [recBindersSafe, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
@@ -2363,7 +2361,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
       have hrk : r ≠ k := by
         have hD := hSafe.1.2
         intro heq; subst heq
-        simp [memName, nameEq_refl] at hD
+        simp [nameEq_refl] at hD
       have hRecNew : RecAligned
           ⟨sd.selfFn, sd.selfLvlParams, sd.expParams, sd.allParams, scrutName, k, r⟩ rb
           ((k, .binder t2.length) :: t2) ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) := by
@@ -2398,7 +2396,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
               (nameOk_bindVar_shared (fun _ => hName w)))
           (by simp [ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
-          (by simp [rb, memName, nameEq_refl])
+          (by simp [rb, nameEq_refl])
           hRecNew hS)
         (v2Matches_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
@@ -2412,7 +2410,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
         intro q hq hqw
         rcases hCov q hq with hInPrev | hInNil
         · exact hPrev q hInPrev hqw
-        · simp [memName] at hInNil
+        · simp [memName_nil] at hInNil
       let rb : RecBindInfo :=
         ⟨sd.selfFn, sd.expParams, sd.allParams, paramIds, scrutName, t, t2.length + 1, r, t2.length⟩
       simp only [recBindersSafe, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
@@ -2452,7 +2450,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
         intro w hw heq; subst heq
         have hD := hSafe.1.2
         simp only [listStepScrut, v2VarFree, V2Expr.anyScoped, Bool.false_or, Bool.or_eq_true] at hw
-        simp only [memName] at hD
+        simp only [memName_nil, memName_cons] at hD
         rcases hw with h1 | h1 <;> simp [h1] at hD
       exact .nilListRec hMem hMScr hSB hOuter
         (v2MotiveMatch_preserves_binding hTctx
@@ -2472,7 +2470,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
               (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w))))
           (by simp [ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
-          (by simp [rb, memName, nameEq_refl])
+          (by simp [rb, nameEq_refl])
           hRecNew hC)
         (v2Matches_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
@@ -2505,7 +2503,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
       have hrk : r ≠ k := by
         have hD := hSafe.1.2
         intro heq; subst heq
-        simp [memName, nameEq_refl] at hD
+        simp [nameEq_refl] at hD
       have hRecNew : RecAligned
           ⟨sd.selfFn, sd.selfLvlParams, preExp, preAll, scrutName, k, r⟩ rb
           ((k, .binder t2.length) :: t2) ((r, .recIH t2.length) :: (k, .shared t2.length) :: t1) := by
@@ -2538,7 +2536,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
               (nameOk_bindVar_shared (fun _ => hName w)))
           (by simp [ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
-          (by simp [rb, memName, nameEq_refl])
+          (by simp [rb, nameEq_refl])
           hRecNew hS)
         (v2Matches_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
@@ -2601,7 +2599,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
         intro w hw heq; subst heq
         have hD := hSafe.1.2
         simp only [listStepScrut, v2VarFree, V2Expr.anyScoped, Bool.false_or, Bool.or_eq_true] at hw
-        simp only [memName] at hD
+        simp only [memName_nil, memName_cons] at hD
         rcases hw with h1 | h1 <;> simp [h1] at hD
       exact .sufListRec hExpSuf hMem hMScr hSB hOuter
         (v2SuffixMotiveMatch_preserves_binding hTctx hName hRec hM)
@@ -2618,7 +2616,7 @@ private theorem v2ParamsBodyMatch_preserves_binding_aux
               (nameOk_bindVar_shared (fun _ => nameOk_bindVar_shared (fun _ => hName w))))
           (by simp [ValCtx.bindVar, hRec, clearRecOn])
           (nameEq_false_iff.mp hSelf)
-          (by simp [rb, memName, nameEq_refl])
+          (by simp [rb, nameEq_refl])
           hRecNew hC)
         (v2Matches_preserves_binding hTctx
           (fun i _ => by rw [resolveV1_nil, resolveV2Dim_nil])
@@ -2697,10 +2695,10 @@ theorem v2DeclMatches_preserves_binding {env curMod impMods d2 d1}
       | true =>
           simp only [↓reduceIte]
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at hOk
-          refine ⟨trivial, trivial, trivial, trivial, rfl, hOk.2, hOk.1, fun q hq => by simp [memName] at hq,
-            fun q hq => hq.elim (fun h1 => by simp [memName] at h1) id,
+          refine ⟨trivial, trivial, trivial, trivial, rfl, hOk.2, hOk.1, fun q hq => by simp [memName_nil] at hq,
+            fun q hq => hq.elim (fun h1 => by simp [memName_nil] at h1) id,
             fun q hq => Or.inr hq,
-            fun q hq _ => by simp [memName] at hq, fun q hq => memName_filter_map hq⟩
+            fun q hq _ => by simp [memName_nil] at hq, fun q hq => memName_filter_map hq⟩
   | axiomDecl | opaqueDecl | theoremDecl => trivial
 
 /-- Declaration-list binding preservation from `V2DeclsMatch`. -/

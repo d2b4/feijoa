@@ -3,6 +3,7 @@ import Feijoa.Cost.Size
 import Feijoa.Cost.ElabLet
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Span
+import Feijoa.Cost.ValidateApp
 
 /-!
 # Feijoa Headline Theorem & Axiom Audit (`Feijoa.Audit`)
@@ -141,6 +142,109 @@ example :
     ∀ (a b : Feijoa.Frontend.ModName),
       (Feijoa.Frontend.modNameEqM (m := Feijoa.Cost) a b).val = Feijoa.Frontend.modNameEq a b :=
   @Feijoa.Frontend.modNameEqM_val
+
+-- Issue #124: `Validate.checkV2AppSpine` and shared `V2` spine helpers monadic step bounds and value agreement.
+example :
+    ∀ (e : Feijoa.Frontend.V2.V2Expr),
+      (Feijoa.Frontend.V2.collectV2AppM (m := Feijoa.Cost) e).cost =
+        Feijoa.Frontend.V2.v2AppDepth e + 1 :=
+  @Feijoa.Frontend.V2.collectV2AppM_cost
+
+example :
+    ∀ (e : Feijoa.Frontend.V2.V2Expr),
+      (Feijoa.Frontend.V2.collectV2AppM (m := Feijoa.Cost) e).val =
+        Feijoa.Frontend.V2.collectV2App e :=
+  @Feijoa.Frontend.V2.collectV2AppM_val
+
+example :
+    ∀ (e : Feijoa.Frontend.SExpr),
+      (Feijoa.Frontend.V2.collectSAppM (m := Feijoa.Cost) e).cost =
+        Feijoa.Frontend.V2.sExprAppDepth e + 1 :=
+  @Feijoa.Frontend.V2.collectSAppM_cost
+
+example :
+    ∀ (e : Feijoa.Frontend.SExpr),
+      (Feijoa.Frontend.V2.collectSAppM (m := Feijoa.Cost) e).val =
+        Feijoa.Frontend.V2.collectSApp e :=
+  @Feijoa.Frontend.V2.collectSAppM_val
+
+example :
+    ∀ (isLocal : Bool) (arity : Nat)
+      (v2Lvls? : Option (List Feijoa.Frontend.SLvl)) (v1Lvls : List Feijoa.Frontend.SLvl),
+      (Feijoa.Frontend.V2.lvlsMatchM (m := Feijoa.Cost) isLocal arity v2Lvls? v1Lvls).cost ≤
+        Feijoa.Frontend.V2.lvlsMatchBound v2Lvls? v1Lvls :=
+  @Feijoa.Frontend.V2.lvlsMatchM_cost
+
+example :
+    ∀ (isLocal : Bool) (arity : Nat)
+      (v2Lvls? : Option (List Feijoa.Frontend.SLvl)) (v1Lvls : List Feijoa.Frontend.SLvl),
+      (Feijoa.Frontend.V2.lvlsMatchM (m := Feijoa.Cost) isLocal arity v2Lvls? v1Lvls).val =
+        Feijoa.Frontend.V2.lvlsMatch isLocal arity v2Lvls? v1Lvls :=
+  @Feijoa.Frontend.V2.lvlsMatchM_val
+
+example :
+    ∀ (selfLvlParams : List Feijoa.Frontend.Name)
+      (v2Lvls? : Option (List Feijoa.Frontend.SLvl)),
+      (Feijoa.Frontend.V2.recLvlsMatchM (m := Feijoa.Cost) selfLvlParams v2Lvls?).cost ≤
+        Feijoa.Frontend.V2.recLvlsMatchBound selfLvlParams :=
+  @Feijoa.Frontend.V2.recLvlsMatchM_cost
+
+example :
+    ∀ (selfLvlParams : List Feijoa.Frontend.Name)
+      (v2Lvls? : Option (List Feijoa.Frontend.SLvl)),
+      (Feijoa.Frontend.V2.recLvlsMatchM (m := Feijoa.Cost) selfLvlParams v2Lvls?).val =
+        Feijoa.Frontend.V2.recLvlsMatch selfLvlParams v2Lvls? :=
+  @Feijoa.Frontend.V2.recLvlsMatchM_val
+
+example :
+    ∀ (scrutName recVar : Feijoa.Frontend.Name)
+      (ps : List Feijoa.Frontend.Name) (as : List Feijoa.Frontend.V2.V2Expr),
+      (Feijoa.Frontend.V2.matchRecArgsM (m := Feijoa.Cost) scrutName recVar ps as).cost ≤
+        Feijoa.Frontend.V2.matchRecArgsBound scrutName recVar ps :=
+  @Feijoa.Frontend.V2.matchRecArgsM_cost
+
+example :
+    ∀ (scrutName recVar : Feijoa.Frontend.Name)
+      (ps : List Feijoa.Frontend.Name) (as : List Feijoa.Frontend.V2.V2Expr),
+      (Feijoa.Frontend.V2.matchRecArgsM (m := Feijoa.Cost) scrutName recVar ps as).val =
+        Feijoa.Frontend.V2.matchRecArgs scrutName recVar ps as :=
+  @Feijoa.Frontend.V2.matchRecArgsM_val
+
+example :
+    ∀ (chkM : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Feijoa.Cost Bool)
+      (ctx : Feijoa.Frontend.V2.ValCtx) (ms : List Feijoa.Frontend.V2.BinderMode)
+      (v2s : List Feijoa.Frontend.V2.V2Expr) (v1s : List Feijoa.Frontend.SExpr),
+      (Feijoa.Frontend.V2.checkV2ArgsM (m := Feijoa.Cost) chkM ctx ms v2s v1s).cost ≤
+        v1s.length + 1 + Feijoa.Frontend.V2.v2ArgsCallCost chkM ctx ms v2s v1s :=
+  @Feijoa.Frontend.V2.checkV2ArgsM_cost
+
+example :
+    ∀ (chkM : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Feijoa.Cost Bool)
+      (chk : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Bool)
+      (_ : ∀ c a b, (chkM c a b).val = chk c a b)
+      (ctx : Feijoa.Frontend.V2.ValCtx) (ms : List Feijoa.Frontend.V2.BinderMode)
+      (v2s : List Feijoa.Frontend.V2.V2Expr) (v1s : List Feijoa.Frontend.SExpr),
+      (Feijoa.Frontend.V2.checkV2ArgsM (m := Feijoa.Cost) chkM ctx ms v2s v1s).val =
+        Feijoa.Frontend.V2.checkV2Args chk ctx ms v2s v1s :=
+  @Feijoa.Frontend.V2.checkV2ArgsM_val
+
+example :
+    ∀ (goM : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Feijoa.Cost Bool)
+      (ctx : Feijoa.Frontend.V2.ValCtx) (e : Feijoa.Frontend.V2.V2Expr) (v1 : Feijoa.Frontend.SExpr),
+      (Feijoa.Frontend.V2.checkV2AppSpineM (m := Feijoa.Cost) goM ctx e v1).cost ≤
+        Feijoa.Frontend.V2.appSpineOverhead ctx e v1 +
+          Feijoa.Frontend.V2.globalSpineCallCost goM ctx e v1 +
+          Feijoa.Frontend.V2.fallbackAppCallCost goM ctx e v1 :=
+  @Feijoa.Frontend.V2.checkV2AppSpineM_cost
+
+example :
+    ∀ (goM : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Feijoa.Cost Bool)
+      (go : Feijoa.Frontend.V2.ValCtx → Feijoa.Frontend.V2.V2Expr → Feijoa.Frontend.SExpr → Bool)
+      (_ : ∀ c a b, (goM c a b).val = go c a b)
+      (ctx : Feijoa.Frontend.V2.ValCtx) (e : Feijoa.Frontend.V2.V2Expr) (v1 : Feijoa.Frontend.SExpr),
+      (Feijoa.Frontend.V2.checkV2AppSpineM (m := Feijoa.Cost) goM ctx e v1).val =
+        Feijoa.Frontend.V2.checkV2AppSpine go ctx e v1 :=
+  @Feijoa.Frontend.V2.checkV2AppSpineM_val
 
 -- Issue #100: `FastSubst` term substitution yields at most `sizeBound` times the node count.
 example :
@@ -308,6 +412,20 @@ example :
 #print axioms Feijoa.Frontend.nameEqM_val
 #print axioms Feijoa.Frontend.modNameEqM_cost
 #print axioms Feijoa.Frontend.modNameEqM_val
+#print axioms Feijoa.Frontend.V2.collectV2AppM_cost
+#print axioms Feijoa.Frontend.V2.collectV2AppM_val
+#print axioms Feijoa.Frontend.V2.collectSAppM_cost
+#print axioms Feijoa.Frontend.V2.collectSAppM_val
+#print axioms Feijoa.Frontend.V2.lvlsMatchM_cost
+#print axioms Feijoa.Frontend.V2.lvlsMatchM_val
+#print axioms Feijoa.Frontend.V2.recLvlsMatchM_cost
+#print axioms Feijoa.Frontend.V2.recLvlsMatchM_val
+#print axioms Feijoa.Frontend.V2.matchRecArgsM_cost
+#print axioms Feijoa.Frontend.V2.matchRecArgsM_val
+#print axioms Feijoa.Frontend.V2.checkV2ArgsM_cost
+#print axioms Feijoa.Frontend.V2.checkV2ArgsM_val
+#print axioms Feijoa.Frontend.V2.checkV2AppSpineM_cost
+#print axioms Feijoa.Frontend.V2.checkV2AppSpineM_val
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
 #print axioms Feijoa.Frontend.V2.zonk_ok_zonked

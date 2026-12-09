@@ -186,6 +186,27 @@ structure V2Decl where
 def V2Decl.eraseSpan (d : V2Decl) : V2Decl :=
   { d with span := ⟨0, 0⟩ }
 
+/-- The single monadic source of `memName` (issue #124, ADR-22): one tick per list cell inspected,
+    plus `nameEqM`'s ticks on each compared name. -/
+@[specialize] def memNameM {m : Type → Type} [Monad m] [MonadTick m] (x : Name) :
+    List Name → m Bool
+  | [] => do MonadTick.tick; pure false
+  | y :: ys => do
+      MonadTick.tick
+      match ← nameEqM x y with
+      | true => pure true
+      | false => memNameM x ys
+
+def memName (x : Name) (ys : List Name) : Bool := Id.run (memNameM x ys)
+
+@[simp] theorem memName_nil (x : Name) : memName x [] = false := rfl
+
+@[simp] theorem memName_cons (x y : Name) (ys : List Name) :
+    memName x (y :: ys) = if nameEq x y then true else memName x ys := by
+  show (match nameEq x y with | true => true | false => memName x ys) =
+    if nameEq x y then true else memName x ys
+  cases nameEq x y <;> rfl
+
 /-- Unqualified-name visibility filter on a `V2` `import` clause (`Phase 11.4`). -/
 inductive V2ImportFilter where
   /-- Plain `import Mod`: exposes all declarations of `Mod` unqualified. -/
@@ -198,12 +219,21 @@ inductive V2ImportFilter where
   | qualified
   deriving DecidableEq, Repr
 
+/-- The single monadic source of `V2ImportFilter.allows` (issue #124, ADR-22). -/
+@[specialize] def V2ImportFilter.allowsM {m : Type → Type} [Monad m] [MonadTick m] (x : Name) :
+    V2ImportFilter → m Bool
+  | .all => do MonadTick.tick; pure true
+  | .only xs => do MonadTick.tick; memNameM x xs
+  | .hiding xs => do
+      MonadTick.tick
+      match ← memNameM x xs with
+      | true => pure false
+      | false => pure true
+  | .qualified => do MonadTick.tick; pure false
+
 /-- Whether an import filter exposes `x` for unqualified reference. -/
-def V2ImportFilter.allows (x : Name) : V2ImportFilter → Bool
-  | .all => true
-  | .only xs => xs.any (nameEq · x)
-  | .hiding xs => !(xs.any (nameEq · x))
-  | .qualified => false
+def V2ImportFilter.allows (x : Name) (f : V2ImportFilter) : Bool :=
+  Id.run (f.allowsM x)
 
 /-- One parsed `V2` import declaration (`import [qualified] Mod [as Alias] [(a, b) | hiding (a, b)]`). -/
 structure V2ImportSpec where
@@ -217,9 +247,36 @@ structure V2ImportSpec where
 def V2ImportSpec.eraseSpan (s : V2ImportSpec) : V2ImportSpec :=
   { s with span := ⟨0, 0⟩ }
 
+/-- The single monadic source of `allowsImportName` (issue #124, ADR-22). -/
+@[specialize] def allowsImportNameM {m : Type → Type} [Monad m] [MonadTick m]
+    (specs : List V2ImportSpec) (mod : ModName) (x : Name) : m Bool :=
+  match specs with
+  | [] => do MonadTick.tick; pure false
+  | s :: rest => do
+      MonadTick.tick
+      match ← modNameEqM s.mod mod with
+      | true =>
+          match ← s.filter.allowsM x with
+          | true => pure true
+          | false => allowsImportNameM rest mod x
+      | false => allowsImportNameM rest mod x
+
 /-- Whether any import clause in `specs` exposes declaration `x` from module `m` unqualified. -/
 def allowsImportName (specs : List V2ImportSpec) (m : ModName) (x : Name) : Bool :=
-  specs.any fun s => modNameEq s.mod m && s.filter.allows x
+  Id.run (allowsImportNameM specs m x)
+
+@[simp] theorem allowsImportName_nil (m : ModName) (x : Name) :
+    allowsImportName [] m x = false := rfl
+
+@[simp] theorem allowsImportName_cons (s : V2ImportSpec) (rest : List V2ImportSpec)
+    (m : ModName) (x : Name) :
+    allowsImportName (s :: rest) m x =
+      ((modNameEq s.mod m && s.filter.allows x) || allowsImportName rest m x) := by
+  change (match modNameEq s.mod m with
+          | true => match s.filter.allows x with | true => true | false => allowsImportName rest m x
+          | false => allowsImportName rest m x) =
+    ((modNameEq s.mod m && s.filter.allows x) || allowsImportName rest m x)
+  cases modNameEq s.mod m <;> cases s.filter.allows x <;> rfl
 
 /-- Parsed `V2` module. -/
 structure V2Module where
@@ -255,42 +312,256 @@ def extractRetModes : V2Expr → List BinderMode
 def declModes (d : V2Decl) : List BinderMode :=
   d.params.map (·.mode) ++ extractRetModes d.retTy
 
-/-! ### Shared Name, Spine & Structural-Recursion Helpers (`#148`) -/
-
-def memName (x : Name) : List Name → Bool
-  | [] => false
-  | y :: ys => if nameEq x y then true else memName x ys
+/-! ### Shared Name, Level, Spine & Structural-Recursion Helpers (`#148`, `#124`) -/
 
 def distinctNames : List Name → Bool
   | [] => true
   | x :: xs => !memName x xs && distinctNames xs
 
-def collectV2AppAux : V2Expr → List V2Expr → V2Expr × List V2Expr
-  | .app f u, acc => collectV2AppAux f (u :: acc)
-  | e, acc => (e, acc)
+/-- The single monadic source of `collectV2AppAux` (issue #124, ADR-22). -/
+@[specialize] def collectV2AppAuxM {m : Type → Type} [Monad m] [MonadTick m] :
+    V2Expr → List V2Expr → m (V2Expr × List V2Expr)
+  | .app f u, acc => do
+      MonadTick.tick
+      collectV2AppAuxM f (u :: acc)
+  | e, acc => do
+      MonadTick.tick
+      pure (e, acc)
 
-def collectV2App (e : V2Expr) : V2Expr × List V2Expr := collectV2AppAux e []
+/-- The single monadic source of `collectV2App` (issue #124, ADR-22). -/
+@[specialize] def collectV2AppM {m : Type → Type} [Monad m] [MonadTick m] (e : V2Expr) :
+    m (V2Expr × List V2Expr) :=
+  collectV2AppAuxM e []
+
+def collectV2AppAux (e : V2Expr) (acc : List V2Expr) : V2Expr × List V2Expr :=
+  Id.run (collectV2AppAuxM e acc)
+
+def collectV2App (e : V2Expr) : V2Expr × List V2Expr := Id.run (collectV2AppM e)
+
+@[simp] theorem collectV2AppAux_app (f u : V2Expr) (acc : List V2Expr) :
+    collectV2AppAux (.app f u) acc = collectV2AppAux f (u :: acc) := rfl
+
+theorem collectV2App_eq (e : V2Expr) : collectV2App e = collectV2AppAux e [] := rfl
+
+/-- Monomorphic structural equality on `SLvl` without boxed `Decidable.decide` (issue #124). -/
+@[specialize] def sLvlEqM {m : Type → Type} [Monad m] [MonadTick m] : SLvl → SLvl → m Bool
+  | .nat a => fun
+      | .nat b => do MonadTick.tick; pure (if a = b then true else false)
+      | _ => do MonadTick.tick; pure false
+  | .var x => fun
+      | .var y => do MonadTick.tick; nameEqM x y
+      | _ => do MonadTick.tick; pure false
+  | .succ l1 => fun
+      | .succ l2 => do MonadTick.tick; sLvlEqM l1 l2
+      | _ => do MonadTick.tick; pure false
+  | .lmax a1 b1 => fun
+      | .lmax a2 b2 => do
+          MonadTick.tick
+          match ← sLvlEqM a1 a2 with
+          | true => sLvlEqM b1 b2
+          | false => pure false
+      | _ => do MonadTick.tick; pure false
+
+def sLvlEq (a b : SLvl) : Bool := Id.run (sLvlEqM a b)
+
+/-- Monomorphic structural equality on `List SLvl` without boxed `Decidable.decide` (issue #124). -/
+@[specialize] def sLvlListEqM {m : Type → Type} [Monad m] [MonadTick m] :
+    List SLvl → List SLvl → m Bool
+  | [], [] => do MonadTick.tick; pure true
+  | [], _ :: _ => do MonadTick.tick; pure false
+  | _ :: _, [] => do MonadTick.tick; pure false
+  | a :: as, b :: bs => do
+      MonadTick.tick
+      match ← sLvlEqM a b with
+      | true => sLvlListEqM as bs
+      | false => pure false
+
+def sLvlListEq (as bs : List SLvl) : Bool := Id.run (sLvlListEqM as bs)
+
+/-- Short-circuiting `ls.length = k` check on `List SLvl` without full-list `List.length` or `decide`. -/
+@[specialize] def sLvlListLenEqM {m : Type → Type} [Monad m] [MonadTick m] :
+    List SLvl → Nat → m Bool
+  | [], 0 => do MonadTick.tick; pure true
+  | [], _ + 1 => do MonadTick.tick; pure false
+  | _ :: _, 0 => do MonadTick.tick; pure false
+  | _ :: rest, k + 1 => do MonadTick.tick; sLvlListLenEqM rest k
+
+def sLvlListLenEq (ls : List SLvl) (k : Nat) : Bool := Id.run (sLvlListLenEqM ls k)
+
+/-- Direct zero-allocation check for `ls = ps.map SLvl.var` without `List.map` or `decide`. -/
+@[specialize] def sLvlVarsEqM {m : Type → Type} [Monad m] [MonadTick m] :
+    List SLvl → List Name → m Bool
+  | [], [] => do MonadTick.tick; pure true
+  | [], _ :: _ => do MonadTick.tick; pure false
+  | _ :: _, [] => do MonadTick.tick; pure false
+  | .var x :: ls, p :: ps => do
+      MonadTick.tick
+      match ← nameEqM x p with
+      | true => sLvlVarsEqM ls ps
+      | false => pure false
+  | .nat _ :: _, _ :: _ => do MonadTick.tick; pure false
+  | .succ _ :: _, _ :: _ => do MonadTick.tick; pure false
+  | .lmax _ _ :: _, _ :: _ => do MonadTick.tick; pure false
+
+def sLvlVarsEq (ls : List SLvl) (ps : List Name) : Bool := Id.run (sLvlVarsEqM ls ps)
+
+/-- The single monadic source of `recLvlsMatch` (issue #124, ADR-22). -/
+@[specialize] def recLvlsMatchM {m : Type → Type} [Monad m] [MonadTick m]
+    (selfLvlParams : List Name) (v2Lvls? : Option (List SLvl)) : m Bool :=
+  match v2Lvls? with
+  | none => do MonadTick.tick; pure true
+  | some ls => do MonadTick.tick; sLvlVarsEqM ls selfLvlParams
 
 /-- Structural self-call level-instantiation check: either omitted (`none`) or
     passing the enclosing declaration's own level parameters unchanged in exact order
-    (shared by `Validate` and `Elab`, `#148`). -/
+    (shared by `Validate` and `Elab`, `#148`, `#124`). -/
 def recLvlsMatch (selfLvlParams : List Name) (v2Lvls? : Option (List SLvl)) : Bool :=
-  match v2Lvls? with
-  | none => true
-  | some ls => decide (ls = selfLvlParams.map SLvl.var)
+  Id.run (recLvlsMatchM selfLvlParams v2Lvls?)
+
+theorem sLvlEq_true_iff : ∀ {a b : SLvl}, sLvlEq a b = true ↔ a = b
+  | .nat a, .nat b => by
+      change (if a = b then true else false) = true ↔ SLvl.nat a = SLvl.nat b
+      by_cases h : a = b
+      · subst h; simp
+      · simp [h]
+  | .nat _, .var _ | .nat _, .succ _ | .nat _, .lmax _ _
+  | .var _, .nat _ | .var _, .succ _ | .var _, .lmax _ _
+  | .succ _, .nat _ | .succ _, .var _ | .succ _, .lmax _ _
+  | .lmax _ _, .nat _ | .lmax _ _, .var _ | .lmax _ _, .succ _ =>
+      ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | .var x, .var y => by
+      change nameEq x y = true ↔ SLvl.var x = SLvl.var y
+      simp only [nameEq_true_iff, SLvl.var.injEq]
+  | .succ l1, .succ l2 => by
+      change sLvlEq l1 l2 = true ↔ SLvl.succ l1 = SLvl.succ l2
+      simp only [sLvlEq_true_iff, SLvl.succ.injEq]
+  | .lmax a1 b1, .lmax a2 b2 => by
+      change (match sLvlEq a1 a2 with | true => sLvlEq b1 b2 | false => false) = true ↔
+        SLvl.lmax a1 b1 = SLvl.lmax a2 b2
+      cases h1 : sLvlEq a1 a2 with
+      | true =>
+          have ha := sLvlEq_true_iff.mp h1
+          subst ha
+          simp only [SLvl.lmax.injEq, true_and]
+          exact sLvlEq_true_iff
+      | false =>
+          have ha : a1 ≠ a2 := fun hEq => by
+            subst hEq
+            have ht : sLvlEq a1 a1 = true := sLvlEq_true_iff.mpr rfl
+            rw [ht] at h1; cases h1
+          simp only [Bool.false_eq_true, SLvl.lmax.injEq, ha, false_and]
+
+theorem sLvlListEq_true_iff : ∀ {as bs : List SLvl}, sLvlListEq as bs = true ↔ as = bs
+  | [], [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | [], _ :: _ => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | _ :: _, [] => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | a :: as, b :: bs => by
+      change (match sLvlEq a b with | true => sLvlListEq as bs | false => false) = true ↔
+        a :: as = b :: bs
+      cases h1 : sLvlEq a b with
+      | true =>
+          have ha := sLvlEq_true_iff.mp h1
+          subst ha
+          simp only [List.cons.injEq, true_and]
+          exact sLvlListEq_true_iff
+      | false =>
+          have ha : a ≠ b := fun hEq => by
+            subst hEq
+            have ht : sLvlEq a a = true := sLvlEq_true_iff.mpr rfl
+            rw [ht] at h1; cases h1
+          simp only [Bool.false_eq_true, List.cons.injEq, ha, false_and]
+
+theorem sLvlListLenEq_true_iff : ∀ {ls : List SLvl} {k : Nat},
+    sLvlListLenEq ls k = true ↔ ls.length = k
+  | [], 0 => ⟨fun _ => rfl, fun _ => rfl⟩
+  | [], _ + 1 => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | _ :: _, 0 => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | _ :: rest, k + 1 =>
+      ⟨fun h => congrArg (· + 1) ((sLvlListLenEq_true_iff (ls := rest) (k := k)).mp h),
+       fun h => (sLvlListLenEq_true_iff (ls := rest) (k := k)).mpr (Nat.add_right_cancel h)⟩
+
+theorem sLvlVarsEq_true_iff : ∀ {ls : List SLvl} {ps : List Name},
+    sLvlVarsEq ls ps = true ↔ ls = ps.map SLvl.var
+  | [], [] => ⟨fun _ => rfl, fun _ => rfl⟩
+  | [], _ :: _ => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | _ :: _, [] => ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | .nat _ :: _, _ :: _ | .succ _ :: _, _ :: _ | .lmax _ _ :: _, _ :: _ =>
+      ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  | .var x :: ls, p :: ps => by
+      change (match nameEq x p with | true => sLvlVarsEq ls ps | false => false) = true ↔
+        SLvl.var x :: ls = SLvl.var p :: ps.map SLvl.var
+      cases h1 : nameEq x p with
+      | true =>
+          have hx := nameEq_true_iff.mp h1
+          subst hx
+          simp only [List.cons.injEq, true_and]
+          exact sLvlVarsEq_true_iff
+      | false =>
+          have hx : SLvl.var x ≠ SLvl.var p := fun hEq => by
+            injection hEq with hEq
+            subst hEq
+            have ht : nameEq x x = true := nameEq_true_iff.mpr rfl
+            rw [ht] at h1; cases h1
+          simp only [Bool.false_eq_true, List.cons.injEq, hx, false_and]
+
+theorem recLvlsMatch_true_iff {selfLvlParams : List Name} {v2Lvls? : Option (List SLvl)} :
+    recLvlsMatch selfLvlParams v2Lvls? = true ↔
+      (match v2Lvls? with | none => True | some ls => ls = selfLvlParams.map SLvl.var) := by
+  cases v2Lvls? with
+  | none => exact ⟨fun _ => trivial, fun _ => rfl⟩
+  | some ls => exact sLvlVarsEq_true_iff
+
+/-- The single monadic source of `matchRecArgs` (issue #124, ADR-22). -/
+@[specialize] def matchRecArgsM {m : Type → Type} [Monad m] [MonadTick m]
+    (scrutName recVar : Name) : List Name → List V2Expr → m Bool
+  | [], [] => do MonadTick.tick; pure true
+  | p :: ps, .var a none :: as => do
+      MonadTick.tick
+      match ← nameEqM a wildcardName with
+      | true => pure false
+      | false =>
+          match ← nameEqM p scrutName with
+          | true =>
+              match ← nameEqM a recVar with
+              | true => matchRecArgsM scrutName recVar ps as
+              | false => pure false
+          | false =>
+              match ← nameEqM a p with
+              | true => matchRecArgsM scrutName recVar ps as
+              | false => pure false
+  | _, _ => do MonadTick.tick; pure false
 
 /-- Exact 1-to-1 structural self-call argument check: `v2Args` must match `params` in length,
     passing `.var recVar none` at `scrutName` and `.var p none` unchanged at every other
-    parameter slot (shared by `Validate` and `Elab`, `#148`). -/
-def matchRecArgs (scrutName recVar : Name) : List Name → List V2Expr → Bool
-  | [], [] => true
-  | p :: ps, .var a none :: as =>
-      !nameEq a wildcardName &&
-      (if nameEq p scrutName then nameEq a recVar else nameEq a p) &&
-      matchRecArgs scrutName recVar ps as
-  | _, _ => false
+    parameter slot (shared by `Validate` and `Elab`, `#148`, `#124`). -/
+def matchRecArgs (scrutName recVar : Name) (ps : List Name) (as : List V2Expr) : Bool :=
+  Id.run (matchRecArgsM scrutName recVar ps as)
 
-/-! ### Parametric Global Module/Import Visibility Resolver (`Phase 11.4` & `#148`) -/
+@[simp] theorem matchRecArgs_nil (scrutName recVar : Name) :
+    matchRecArgs scrutName recVar [] [] = true := rfl
+
+@[simp] theorem matchRecArgs_consVar (scrutName recVar p a : Name)
+    (ps : List Name) (as : List V2Expr) :
+    matchRecArgs scrutName recVar (p :: ps) (.var a none :: as) =
+      (!nameEq a wildcardName &&
+       (if nameEq p scrutName then nameEq a recVar else nameEq a p) &&
+       matchRecArgs scrutName recVar ps as) := by
+  have h1 : matchRecArgs scrutName recVar (p :: ps) (.var a none :: as) =
+      (match nameEq a wildcardName with
+       | true => false
+       | false =>
+           match nameEq p scrutName with
+           | true => match nameEq a recVar with
+             | true => matchRecArgs scrutName recVar ps as
+             | false => false
+           | false => match nameEq a p with
+             | true => matchRecArgs scrutName recVar ps as
+             | false => false) := rfl
+  rw [h1]
+  cases nameEq a wildcardName <;> cases nameEq p scrutName <;>
+    cases nameEq a recVar <;> cases nameEq a p <;> rfl
+
+/-! ### Parametric Global Module/Import Visibility Resolver (`Phase 11.4`, `#148` & `#124`) -/
 
 /-- Outcome of resolving an unqualified global name against entries of type `α` (#148). -/
 inductive LookupOutcome (α : Type) where
@@ -310,14 +581,79 @@ def LookupOutcome.isPresent {α : Type} : LookupOutcome α → Bool
   | .notFound => false
   | _ => true
 
+/-- Single monadic source for finding the first entry matching `(mod, x)` (#124). -/
+@[specialize] def findEntryModNameM {m : Type → Type} [Monad m] [MonadTick m] {α : Type}
+    (entryMod : α → ModName) (entryName : α → Name) (mod : ModName) (x : Name) :
+    List α → m (Option α)
+  | [] => do MonadTick.tick; pure none
+  | e :: rest => do
+      MonadTick.tick
+      match ← nameEqM (entryName e) x with
+      | true =>
+          match ← modNameEqM (entryMod e) mod with
+          | true => pure (some e)
+          | false => findEntryModNameM entryMod entryName mod x rest
+      | false => findEntryModNameM entryMod entryName mod x rest
+
+def findEntryModName {α : Type} (entryMod : α → ModName) (entryName : α → Name)
+    (mod : ModName) (x : Name) (entries : List α) : Option α :=
+  Id.run (findEntryModNameM entryMod entryName mod x entries)
+
+theorem findEntryModName_eq_find? {α : Type} (entryMod : α → ModName) (entryName : α → Name)
+    (mod : ModName) (x : Name) :
+    ∀ (entries : List α),
+      findEntryModName entryMod entryName mod x entries =
+        entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) mod)
+  | [] => rfl
+  | e :: rest => by
+      change (match nameEq (entryName e) x with
+              | true => match modNameEq (entryMod e) mod with
+                | true => some e
+                | false => findEntryModName entryMod entryName mod x rest
+              | false => findEntryModName entryMod entryName mod x rest) =
+        List.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) mod) (e :: rest)
+      rw [List.find?_cons, findEntryModName_eq_find? entryMod entryName mod x rest]
+      cases nameEq (entryName e) x <;> cases modNameEq (entryMod e) mod <;> rfl
+
+/-- Single monadic source for unique imported declaration scan (#124). -/
+@[specialize] def findUniqueImportByM {m : Type → Type} [Monad m] [MonadTick m] {α : Type}
+    (entryMod : α → ModName) (entryName : α → Name)
+    (allowImport : ModName → Name → m Bool) (x : Name) :
+    Option α → List α → m (LookupOutcome α)
+  | found?, [] => do
+      MonadTick.tick
+      pure (match found? with | some e => .importedHit e | none => .notFound)
+  | found?, e :: rest => do
+      MonadTick.tick
+      match ← nameEqM (entryName e) x with
+      | true =>
+          match ← allowImport (entryMod e) x with
+          | true =>
+              match found? with
+              | none => findUniqueImportByM entryMod entryName allowImport x (some e) rest
+              | some e0 =>
+                  match ← modNameEqM (entryMod e) (entryMod e0) with
+                  | true => findUniqueImportByM entryMod entryName allowImport x (some e0) rest
+                  | false => pure .ambiguous
+          | false =>
+              findUniqueImportByM entryMod entryName allowImport x found? rest
+      | false =>
+          findUniqueImportByM entryMod entryName allowImport x found? rest
+
 private def findUniqueImportBy {α : Type} (entryMod : α → ModName) (entryName : α → Name)
-    (allowImport : ModName → Name → Bool) (x : Name) :
-    Option α → List α → LookupOutcome α
-  | found?, [] =>
-      match found? with
-      | some e => .importedHit e
-      | none => .notFound
-  | found?, e :: rest =>
+    (allowImport : ModName → Name → Bool) (x : Name)
+    (found? : Option α) (entries : List α) : LookupOutcome α :=
+  Id.run (findUniqueImportByM entryMod entryName (fun m n => pure (allowImport m n)) x found? entries)
+
+@[simp] private theorem findUniqueImportBy_nil {α : Type} (entryMod : α → ModName)
+    (entryName : α → Name) (allowImport : ModName → Name → Bool) (x : Name) (found? : Option α) :
+    findUniqueImportBy entryMod entryName allowImport x found? [] =
+      (match found? with | some e => .importedHit e | none => .notFound) := rfl
+
+@[simp] private theorem findUniqueImportBy_cons {α : Type} (entryMod : α → ModName)
+    (entryName : α → Name) (allowImport : ModName → Name → Bool) (x : Name)
+    (found? : Option α) (e : α) (rest : List α) :
+    findUniqueImportBy entryMod entryName allowImport x found? (e :: rest) =
       if nameEq (entryName e) x && allowImport (entryMod e) x then
         match found? with
         | none => findUniqueImportBy entryMod entryName allowImport x (some e) rest
@@ -326,7 +662,34 @@ private def findUniqueImportBy {α : Type} (entryMod : α → ModName) (entryNam
               findUniqueImportBy entryMod entryName allowImport x (some e0) rest
             else .ambiguous
       else
-        findUniqueImportBy entryMod entryName allowImport x found? rest
+        findUniqueImportBy entryMod entryName allowImport x found? rest := by
+  have h1 : findUniqueImportBy entryMod entryName allowImport x found? (e :: rest) =
+      (match nameEq (entryName e) x with
+       | true =>
+           match allowImport (entryMod e) x with
+           | true =>
+               match found? with
+               | none => findUniqueImportBy entryMod entryName allowImport x (some e) rest
+               | some e0 =>
+                   match modNameEq (entryMod e) (entryMod e0) with
+                   | true => findUniqueImportBy entryMod entryName allowImport x (some e0) rest
+                   | false => .ambiguous
+           | false => findUniqueImportBy entryMod entryName allowImport x found? rest
+       | false => findUniqueImportBy entryMod entryName allowImport x found? rest) := rfl
+  rw [h1]
+  cases nameEq (entryName e) x <;> cases allowImport (entryMod e) x <;> cases found? with
+  | none => rfl
+  | some e0 => dsimp only; cases modNameEq (entryMod e) (entryMod e0) <;> rfl
+
+/-- Single monadic source of `resolveUnqualBy` (#124). -/
+@[specialize] def resolveUnqualByM {m : Type → Type} [Monad m] [MonadTick m] {α : Type}
+    (entryMod : α → ModName) (entryName : α → Name)
+    (allowImport : ModName → Name → m Bool) (entries : List α) (curMod : ModName)
+    (x : Name) : m (LookupOutcome α) := do
+  MonadTick.tick
+  match ← findEntryModNameM entryMod entryName curMod x entries with
+  | some e => pure (.localHit e)
+  | none => findUniqueImportByM entryMod entryName allowImport x none entries
 
 /-- Resolve an unqualified global name `x` against `entries` under `(curMod, allowImport)`:
     current-module declarations shadow imports; otherwise an imported declaration is visible
@@ -334,16 +697,21 @@ private def findUniqueImportBy {α : Type} (entryMod : α → ModName) (entryNam
 def resolveUnqualBy {α : Type} (entryMod : α → ModName) (entryName : α → Name)
     (allowImport : ModName → Name → Bool) (entries : List α) (curMod : ModName)
     (x : Name) : LookupOutcome α :=
-  match entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) curMod) with
-  | some e => .localHit e
-  | none => findUniqueImportBy entryMod entryName allowImport x none entries
+  Id.run (resolveUnqualByM entryMod entryName (fun m n => pure (allowImport m n)) entries curMod x)
+
+/-- Single monadic source of `resolveVisibleUnqual` (#124). -/
+@[specialize] def resolveVisibleUnqualM {m : Type → Type} [Monad m] [MonadTick m] {α : Type}
+    (entryMod : α → ModName) (entryName : α → Name)
+    (entries : List α) (curMod : ModName) (specs : List V2ImportSpec)
+    (x : Name) : m (LookupOutcome α) :=
+  resolveUnqualByM entryMod entryName (allowsImportNameM specs) entries curMod x
 
 /-- Resolve an unqualified global name `x` under `V2` import controls `specs`
-    (shared across `Validate`, `Struct`, and `Unify`/`Elab`, `#148`). -/
+    (shared across `Validate`, `Struct`, and `Unify`/`Elab`, `#148`, `#124`). -/
 def resolveVisibleUnqual {α : Type} (entryMod : α → ModName) (entryName : α → Name)
     (entries : List α) (curMod : ModName) (specs : List V2ImportSpec)
     (x : Name) : LookupOutcome α :=
-  resolveUnqualBy entryMod entryName (allowsImportName specs) entries curMod x
+  Id.run (resolveVisibleUnqualM entryMod entryName entries curMod specs x)
 
 /-- Resolve an unqualified global name `x` under plain `V1` module-import list `impMods` (#148). -/
 def resolveImportedUnqual {α : Type} (entryMod : α → ModName) (entryName : α → Name)
@@ -356,7 +724,7 @@ def resolveVisibleQual {α : Type} (entryMod : α → ModName) (entryName : α �
     (entries : List α) (curMod : ModName) (impMods : List ModName)
     (m : ModName) (x : Name) : Option α :=
   if modNameEq m curMod || memMod m impMods then
-    entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) m)
+    findEntryModName entryMod entryName m x entries
   else none
 
 /-- Outcome of resolving an unqualified global name `x` in `V2MetaEnv` under `(curMod, specs)`. -/
@@ -388,7 +756,7 @@ def lookupMetaModesSpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V2Im
   | none => []
 
 def lookupQualMetaModes (env : V2MetaEnv) (mod : ModName) (x : Name) : List BinderMode :=
-  match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
+  match findEntryModName (·.mod) (·.name) mod x env with
   | some e => e.modes
   | none => []
 
@@ -399,7 +767,7 @@ def lookupMetaLvlAritySpecs (env : V2MetaEnv) (curMod : ModName) (specs : List V
   | none => 0
 
 def lookupQualMetaLvlArity (env : V2MetaEnv) (mod : ModName) (x : Name) : Nat :=
-  match env.find? (fun e => nameEq e.name x && modNameEq e.mod mod) with
+  match findEntryModName (·.mod) (·.name) mod x env with
   | some e => e.levelArity
   | none => 0
 
@@ -444,13 +812,13 @@ private theorem findUniqueImportBy_unique {α : Type} {entryMod : α → ModName
   induction rest generalizing found? with
   | nil =>
       cases found? with
-      | none => simp [findUniqueImportBy] at h
+      | none => simp [findUniqueImportBy_nil] at h
       | some e0 =>
-          simp only [findUniqueImportBy, LookupOutcome.importedHit.injEq] at h
+          simp only [findUniqueImportBy_nil, LookupOutcome.importedHit.injEq] at h
           rcases h with rfl
           exact ⟨hInv e0 rfl, (fun _ hEq => by cases hEq; rfl), (fun _ hm => nomatch hm)⟩
   | cons hd tl ih =>
-      simp only [findUniqueImportBy] at h
+      rw [findUniqueImportBy_cons] at h
       cases hMatch : (nameEq (entryName hd) x && allowImport (entryMod hd) x) with
       | false =>
           rw [hMatch] at h; simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -496,7 +864,10 @@ theorem resolveUnqualBy_curMod_wins {α : Type} {entryMod : α → ModName}
     {entries : List α} {curMod : ModName} {x : Name} {e : α}
     (hMem : e ∈ entries) (hMod : entryMod e = curMod) (hNm : entryName e = x) :
     ∃ e', resolveUnqualBy entryMod entryName allowImport entries curMod x = .localHit e' := by
-  unfold resolveUnqualBy
+  change ∃ e', (match findEntryModName entryMod entryName curMod x entries with
+                | some b => LookupOutcome.localHit b
+                | none => findUniqueImportBy entryMod entryName allowImport x none entries) = .localHit e'
+  rw [findEntryModName_eq_find?]
   have hp : (fun e : α => nameEq (entryName e) x && modNameEq (entryMod e) curMod) e = true := by
     simp only [Bool.and_eq_true, nameEq_true_iff, modNameEq_true_iff]
     exact ⟨hNm, hMod⟩
@@ -517,7 +888,11 @@ theorem resolveUnqualBy_importedHit_sound {α : Type} {entryMod : α → ModName
     (∀ e' ∈ entries, entryName e' = x → entryMod e' ≠ curMod) ∧
     (∀ e' ∈ entries, entryName e' = x → allowImport (entryMod e') x = true →
       entryMod e' = entryMod e) := by
-  unfold resolveUnqualBy at h
+  change (match findEntryModName entryMod entryName curMod x entries with
+          | some b => LookupOutcome.localHit b
+          | none => findUniqueImportBy entryMod entryName allowImport x none entries) =
+      .importedHit e at h
+  rw [findEntryModName_eq_find?] at h
   cases hFind : entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) curMod) with
   | some _ => rw [hFind] at h; cases h
   | none =>
@@ -610,22 +985,22 @@ theorem resolveMetaUnqual_blocked_never_unique {env : V2MetaEnv} {curMod m : Mod
 theorem allowsImportName_all_qualified {specs : List V2ImportSpec} {m : ModName} {x : Name}
     (hQual : ∀ s ∈ specs, s.filter = .qualified) :
     allowsImportName specs m x = false := by
-  unfold allowsImportName
   induction specs with
   | nil => rfl
   | cons s rest ih =>
-      simp only [List.any_cons, Bool.or_eq_false_iff]
+      rw [allowsImportName_cons]
+      simp only [Bool.or_eq_false_iff]
       have hs : s.filter = .qualified := hQual s List.mem_cons_self
-      exact ⟨by simp [hs, V2ImportFilter.allows], ih (fun s' hm => hQual s' (List.mem_cons_of_mem s hm))⟩
+      have hFl : s.filter.allows x = false := by rw [hs]; rfl
+      exact ⟨by rw [hFl, Bool.and_false], ih (fun s' hm => hQual s' (List.mem_cons_of_mem s hm))⟩
 
 /-- Erasing `Span` metadata from `V2ImportSpec`s preserves `allowsImportName`. -/
 theorem allowsImportName_eraseSpan (specs : List V2ImportSpec) (m : ModName) (x : Name) :
     allowsImportName (specs.map V2ImportSpec.eraseSpan) m x = allowsImportName specs m x := by
-  unfold allowsImportName
   induction specs with
   | nil => rfl
   | cons s rest ih =>
-      simp only [List.map_cons, List.any_cons, V2ImportSpec.eraseSpan, ih]
+      simp only [List.map_cons, allowsImportName_cons, V2ImportSpec.eraseSpan, ih]
 
 private theorem findUniqueImportBy_eraseSpan {α : Type} (entryMod : α → ModName)
     (entryName : α → Name) (specs : List V2ImportSpec) (x : Name) :
@@ -636,10 +1011,10 @@ private theorem findUniqueImportBy_eraseSpan {α : Type} (entryMod : α → ModN
   | _ :: rest, found? => by
       cases found? with
       | none =>
-          simp only [findUniqueImportBy, allowsImportName_eraseSpan,
+          simp only [findUniqueImportBy_cons, allowsImportName_eraseSpan,
             findUniqueImportBy_eraseSpan entryMod entryName specs x rest]
       | some _ =>
-          simp only [findUniqueImportBy, allowsImportName_eraseSpan,
+          simp only [findUniqueImportBy_cons, allowsImportName_eraseSpan,
             findUniqueImportBy_eraseSpan entryMod entryName specs x rest]
 
 /-- Erasing `Span` metadata from `V2ImportSpec`s preserves `resolveVisibleUnqual` (#148). -/
@@ -648,8 +1023,14 @@ theorem resolveVisibleUnqual_eraseSpan {α : Type} (entryMod : α → ModName)
     (specs : List V2ImportSpec) (x : Name) :
     resolveVisibleUnqual entryMod entryName entries curMod (specs.map V2ImportSpec.eraseSpan) x =
       resolveVisibleUnqual entryMod entryName entries curMod specs x := by
-  unfold resolveVisibleUnqual resolveUnqualBy
-  cases entries.find? (fun e => nameEq (entryName e) x && modNameEq (entryMod e) curMod) with
+  change (match findEntryModName entryMod entryName curMod x entries with
+          | some e => LookupOutcome.localHit e
+          | none => findUniqueImportBy entryMod entryName
+              (allowsImportName (specs.map V2ImportSpec.eraseSpan)) x none entries) =
+    (match findEntryModName entryMod entryName curMod x entries with
+     | some e => LookupOutcome.localHit e
+     | none => findUniqueImportBy entryMod entryName (allowsImportName specs) x none entries)
+  cases findEntryModName entryMod entryName curMod x entries with
   | some _ => rfl
   | none => exact findUniqueImportBy_eraseSpan entryMod entryName specs x entries none
 

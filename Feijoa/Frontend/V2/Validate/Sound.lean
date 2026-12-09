@@ -14,10 +14,421 @@ open Feijoa.Syntax
 open Feijoa.Rules
 open Feijoa.Frontend
 
+@[simp] theorem lookupLet_nil (x : Name) : lookupLet x [] = none := rfl
+
+@[simp] theorem lookupLet_cons (x y : Name) (s : LetSlot) (rest : List (Name × LetSlot)) :
+    lookupLet x ((y, s) :: rest) = if nameEq x y then some (s, rest) else lookupLet x rest := by
+  have h1 : lookupLet x ((y, s) :: rest) =
+      (match nameEq x y with | true => some (s, rest) | false => lookupLet x rest) := rfl
+  rw [h1]
+  cases nameEq x y <;> rfl
+
+@[simp] theorem collectSAppAux_app (f u : SExpr) (acc : List SExpr) :
+    collectSAppAux (.app f u) acc = collectSAppAux f (u :: acc) := rfl
+
+theorem collectSApp_eq (e : SExpr) : collectSApp e = collectSAppAux e [] := rfl
+
+theorem lvlsMatch_true_iff {isLocal : Bool} {arity : Nat}
+    {v2Lvls? : Option (List SLvl)} {v1Lvls : List SLvl} :
+    lvlsMatch isLocal arity v2Lvls? v1Lvls = true ↔
+      (if isLocal then v2Lvls? = none ∧ v1Lvls = []
+       else match v2Lvls? with
+         | some ls => ls = v1Lvls ∧ v1Lvls.length = arity
+         | none => v1Lvls.length = arity) := by
+  cases isLocal with
+  | true =>
+      cases v2Lvls? <;> cases v1Lvls <;> simp [lvlsMatch, lvlsMatchM]
+  | false =>
+      cases v2Lvls? with
+      | none => exact sLvlListLenEq_true_iff
+      | some ls =>
+          have h1 : lvlsMatch false arity (some ls) v1Lvls =
+              (match sLvlListEq ls v1Lvls with
+               | true => sLvlListLenEq v1Lvls arity
+               | false => false) := rfl
+          rw [h1]
+          cases hEq : sLvlListEq ls v1Lvls with
+          | true =>
+              have hls := sLvlListEq_true_iff.mp hEq
+              dsimp only [Bool.false_eq_true, ↓reduceIte]
+              exact ⟨fun hLen => ⟨hls, sLvlListLenEq_true_iff.mp hLen⟩,
+                     fun ⟨_, hLen⟩ => sLvlListLenEq_true_iff.mpr hLen⟩
+          | false =>
+              dsimp only [Bool.false_eq_true, ↓reduceIte]
+              refine ⟨(fun h => nomatch h), fun ⟨hls, _⟩ => ?_⟩
+              rw [sLvlListEq_true_iff.mpr hls] at hEq
+              cases hEq
+
 theorem lvlsMatchLazy_eq (isLocal : Bool) (arity : Unit → Nat)
     (v2Lvls? : Option (List SLvl)) (v1Lvls : List SLvl) :
     lvlsMatchLazy isLocal arity v2Lvls? v1Lvls = lvlsMatch isLocal (arity ()) v2Lvls? v1Lvls := by
   cases isLocal <;> rfl
+
+theorem implicitGlobalHeadFrom_eq (ctx : ValCtx) (hd : V2Expr) :
+    Id.run (implicitGlobalHeadFromM ctx hd) =
+      match hd with
+      | .var g _ =>
+          !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone && !isOwnDeclName ctx g &&
+          hasImplicitMode (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g)
+      | .qvar m g _ => hasImplicitMode (lookupQualMetaModes ctx.metaEnv m g)
+      | _ => false := by
+  cases hd <;> try rfl
+  case var g lvls? =>
+    dsimp only
+    have h1 : Id.run (implicitGlobalHeadFromM ctx (.var g lvls?)) =
+        (match memName g ctx.tctx with
+         | true => false
+         | false =>
+             match lookupLet g ctx.letEnv with
+             | some _ => false
+             | none =>
+                 match nameEq g ctx.declName with
+                 | true => false
+                 | false =>
+                     match (resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? with
+                     | some entry => hasImplicitMode entry.modes
+                     | none => false) := rfl
+    rw [h1]
+    unfold isOwnDeclName lookupMetaModesSpecs
+    cases memName g ctx.tctx <;> cases lookupLet g ctx.letEnv <;> cases nameEq g ctx.declName <;>
+      cases (resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? <;> rfl
+  case qvar mod g lvls? =>
+    dsimp only
+    have h1 : Id.run (implicitGlobalHeadFromM ctx (.qvar mod g lvls?)) =
+        (match findEntryModName (·.mod) (·.name) mod g ctx.metaEnv with
+         | some entry => hasImplicitMode entry.modes
+         | none => false) := rfl
+    rw [h1]
+    unfold lookupQualMetaModes
+    cases findEntryModName (·.mod) (·.name) mod g ctx.metaEnv <;> rfl
+
+theorem implicitGlobalHead_eq (ctx : ValCtx) (e : V2Expr) :
+    implicitGlobalHead ctx e =
+      match (collectV2App e).1 with
+      | .var g _ =>
+          !memName g ctx.tctx && (lookupLet g ctx.letEnv).isNone && !isOwnDeclName ctx g &&
+          hasImplicitMode (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g)
+      | .qvar m g _ => hasImplicitMode (lookupQualMetaModes ctx.metaEnv m g)
+      | _ => false := by
+  have h1 : implicitGlobalHead ctx e =
+      (match collectV2App e with | (hd, _) => Id.run (implicitGlobalHeadFromM ctx hd)) := rfl
+  rw [h1]
+  cases collectV2App e with
+  | mk hd _ => exact implicitGlobalHeadFrom_eq ctx hd
+
+@[simp] theorem checkV2Args_consExp (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
+    (ms : List BinderMode) (a2 : V2Expr) (v2s : List V2Expr) (a1 : SExpr) (v1s : List SExpr) :
+    checkV2Args chk ctx (.explicit :: ms) (a2 :: v2s) (a1 :: v1s) =
+      (chk ctx a2 a1 && checkV2Args chk ctx ms v2s v1s) := by
+  have h1 : checkV2Args chk ctx (.explicit :: ms) (a2 :: v2s) (a1 :: v1s) =
+      (match chk ctx a2 a1 with | true => checkV2Args chk ctx ms v2s v1s | false => false) := rfl
+  rw [h1]
+  cases chk ctx a2 a1 <;> rfl
+
+@[simp] theorem checkV2Args_consExtra (chk : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
+    (a2 : V2Expr) (v2s : List V2Expr) (a1 : SExpr) (v1s : List SExpr) :
+    checkV2Args chk ctx [] (a2 :: v2s) (a1 :: v1s) =
+      (chk ctx a2 a1 && checkV2Args chk ctx [] v2s v1s) := by
+  have h1 : checkV2Args chk ctx [] (a2 :: v2s) (a1 :: v1s) =
+      (match chk ctx a2 a1 with | true => checkV2Args chk ctx [] v2s v1s | false => false) := rfl
+  rw [h1]
+  cases chk ctx a2 a1 <;> rfl
+
+private theorem checkV2GlobalSpine_eq (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
+    (v2Head : V2Expr) (v2Args : List V2Expr) (v1 : SExpr) :
+    Id.run (checkV2GlobalSpineM (fun c a b => pure (go c a b)) ctx v2Head v2Args v1) =
+      match v2Head with
+      | .var g lvls? =>
+          match collectSApp v1 with
+          | (.var g' v1Lvls, v1Args) =>
+              nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g && varVisibleUnqual ctx g &&
+              lvlsMatch false (lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) lvls? v1Lvls &&
+              checkV2Args go ctx (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) v2Args v1Args
+          | (.qvar m' g' v1Lvls, v1Args) =>
+              nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g &&
+              varResolvesToImport ctx m' g &&
+              lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m' g) lvls? v1Lvls &&
+              checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m' g) v2Args v1Args
+          | _ => false
+      | .qvar m g lvls? =>
+          match collectSApp v1 with
+          | (.qvar m' g' v1Lvls, v1Args) =>
+              modNameEq m m' && nameEq g g' &&
+              lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls &&
+              checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args
+          | _ => false
+      | _ => false := by
+  cases v2Head <;> try rfl
+  case var g lvls? =>
+    dsimp only
+    have h1 : Id.run (checkV2GlobalSpineM (fun c a b => pure (go c a b)) ctx (.var g lvls?) v2Args v1) =
+        (match memName g ctx.tctx with
+         | true => false
+         | false =>
+             match letNameMatchable ctx g with
+             | false => false
+             | true =>
+                 match nameEq g ctx.declName with
+                 | true => false
+                 | false =>
+                     match collectSApp v1 with
+                     | (v1Head, v1Args) =>
+                         match v1Head with
+                         | .var g' v1Lvls =>
+                             match nameEq g g' with
+                             | false => false
+                             | true =>
+                                 match (resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? with
+                                 | some entry =>
+                                     match lvlsMatch false entry.levelArity lvls? v1Lvls with
+                                     | true => checkV2Args go ctx entry.modes v2Args v1Args
+                                     | false => false
+                                 | none => false
+                         | .qvar m' g' v1Lvls =>
+                             match nameEq g g' with
+                             | false => false
+                             | true =>
+                                 match resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g with
+                                 | .importedHit entry =>
+                                     match modNameEq entry.mod m' with
+                                     | false => false
+                                     | true =>
+                                         let qEntry? := findEntryModName (·.mod) (·.name) m' g ctx.metaEnv
+                                         let arity := match qEntry? with | some qe => qe.levelArity | none => 0
+                                         let modes := match qEntry? with | some qe => qe.modes | none => []
+                                         match lvlsMatch false arity lvls? v1Lvls with
+                                         | true => checkV2Args go ctx modes v2Args v1Args
+                                         | false => false
+                                 | _ => false
+                         | _ => false) := rfl
+    rw [h1]
+    unfold nameMatchable isOwnDeclName varVisibleUnqual varResolvesToImport
+      lookupMetaLvlAritySpecs lookupMetaModesSpecs lookupQualMetaLvlArity lookupQualMetaModes
+    cases collectSApp v1 with
+    | mk hd1 v1Args =>
+        cases hd1 <;> dsimp only
+        case var g' v1Lvls =>
+          cases nameEq g g' <;> cases memName g ctx.tctx <;> cases letNameMatchable ctx g <;>
+            cases nameEq g ctx.declName <;> try rfl
+          cases (resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g).hit? with
+          | none => rfl
+          | some entry =>
+              dsimp only
+              cases lvlsMatch false entry.levelArity lvls? v1Lvls <;> rfl
+        case qvar m' g' v1Lvls =>
+          cases nameEq g g' <;> cases memName g ctx.tctx <;> cases letNameMatchable ctx g <;>
+            cases nameEq g ctx.declName <;> try rfl
+          cases resolveVisibleUnqual (·.mod) (·.name) ctx.metaEnv ctx.curMod ctx.impSpecs g <;> try rfl
+          rename_i entry
+          dsimp only
+          cases modNameEq entry.mod m' <;> try rfl
+          cases findEntryModName (·.mod) (·.name) m' g ctx.metaEnv with
+          | none =>
+              dsimp only
+              cases lvlsMatch false 0 lvls? v1Lvls <;> rfl
+          | some qe =>
+              dsimp only
+              cases lvlsMatch false qe.levelArity lvls? v1Lvls <;> rfl
+        all_goals
+          cases memName g ctx.tctx <;> try rfl
+          cases letNameMatchable ctx g <;> try rfl
+          cases nameEq g ctx.declName <;> rfl
+  case qvar mod g lvls? =>
+    dsimp only
+    have h1 : Id.run (checkV2GlobalSpineM (fun c a b => pure (go c a b)) ctx (.qvar mod g lvls?) v2Args v1) =
+        (match collectSApp v1 with
+         | (v1Head, v1Args) =>
+             match v1Head with
+             | .qvar m' g' v1Lvls =>
+                 match modNameEq mod m' with
+                 | false => false
+                 | true =>
+                     match nameEq g g' with
+                     | false => false
+                     | true =>
+                         let qEntry? := findEntryModName (·.mod) (·.name) mod g ctx.metaEnv
+                         let arity := match qEntry? with | some qe => qe.levelArity | none => 0
+                         let modes := match qEntry? with | some qe => qe.modes | none => []
+                         match lvlsMatch false arity lvls? v1Lvls with
+                         | true => checkV2Args go ctx modes v2Args v1Args
+                         | false => false
+             | _ => false) := rfl
+    rw [h1]
+    cases collectSApp v1 with
+    | mk hd1 v1Args =>
+        unfold lookupQualMetaLvlArity lookupQualMetaModes
+        cases hd1 <;> try rfl
+        case qvar m' g' v1Lvls =>
+          dsimp only
+          cases modNameEq mod m' <;> try rfl
+          cases nameEq g g' <;> try rfl
+          cases findEntryModName (·.mod) (·.name) mod g ctx.metaEnv with
+          | none =>
+              dsimp only
+              cases lvlsMatch false 0 lvls? v1Lvls <;> rfl
+          | some qe =>
+              dsimp only
+              cases lvlsMatch false qe.levelArity lvls? v1Lvls <;> rfl
+
+private theorem checkV2RecSelfSpine_eq (ctx : ValCtx)
+    (v2Head : V2Expr) (v2Args : List V2Expr) (v1 : SExpr) :
+    Id.run (checkV2RecSelfSpineM ctx v2Head v2Args v1) =
+      match ctx.recCtx, v2Head, v1 with
+      | some rc, .var g lvls?, .var v1Name [] =>
+          nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+          recLvlsMatch rc.selfLvlParams lvls? &&
+          memName rc.scrutName rc.expParams &&
+          matchRecArgs rc.scrutName rc.recVar rc.expParams v2Args
+      | some rc, .noImpVar g lvls?, .var v1Name [] =>
+          nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+          recLvlsMatch rc.selfLvlParams lvls? &&
+          matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
+      | _, _, _ => false := by
+  cases ctx with
+  | mk metaEnv curMod impMods impSpecs tctx letEnv recCtx declName =>
+      cases recCtx with
+      | none => rfl
+      | some rc =>
+          cases v2Head <;> try rfl
+          case var g lvls? =>
+            cases v1 <;> try rfl
+            case var v1Name v1Lvls =>
+              cases v1Lvls <;> try rfl
+              dsimp only
+              change (match nameEq g rc.selfFn with
+                      | false => false
+                      | true =>
+                          match nameEq v1Name rc.ihVar with
+                          | false => false
+                          | true =>
+                              match recLvlsMatch rc.selfLvlParams lvls? with
+                              | false => false
+                              | true =>
+                                  match memName rc.scrutName rc.expParams with
+                                  | true => matchRecArgs rc.scrutName rc.recVar rc.expParams v2Args
+                                  | false => false) = _
+              cases nameEq g rc.selfFn <;> cases nameEq v1Name rc.ihVar <;>
+                cases recLvlsMatch rc.selfLvlParams lvls? <;>
+                cases memName rc.scrutName rc.expParams <;> rfl
+          case noImpVar g lvls? =>
+            cases v1 <;> try rfl
+            case var v1Name v1Lvls =>
+              cases v1Lvls <;> try rfl
+              dsimp only
+              change (match nameEq g rc.selfFn with
+                      | false => false
+                      | true =>
+                          match nameEq v1Name rc.ihVar with
+                          | false => false
+                          | true =>
+                              match recLvlsMatch rc.selfLvlParams lvls? with
+                              | true => matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
+                              | false => false) = _
+              cases nameEq g rc.selfFn <;> cases nameEq v1Name rc.ihVar <;>
+                cases recLvlsMatch rc.selfLvlParams lvls? <;> rfl
+
+theorem checkV2AppSpine_eq (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
+    (e : V2Expr) (v1 : SExpr) :
+    checkV2AppSpine go ctx e v1 =
+      ((match (collectV2App e).1 with
+        | .var g lvls? =>
+            match collectSApp v1 with
+            | (.var g' v1Lvls, v1Args) =>
+                nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g && varVisibleUnqual ctx g &&
+                lvlsMatch false (lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) lvls? v1Lvls &&
+                checkV2Args go ctx (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) (collectV2App e).2 v1Args
+            | (.qvar m' g' v1Lvls, v1Args) =>
+                nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g &&
+                varResolvesToImport ctx m' g &&
+                lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m' g) lvls? v1Lvls &&
+                checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m' g) (collectV2App e).2 v1Args
+            | _ => false
+        | .qvar m g lvls? =>
+            match collectSApp v1 with
+            | (.qvar m' g' v1Lvls, v1Args) =>
+                modNameEq m m' && nameEq g g' &&
+                lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls &&
+                checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m g) (collectV2App e).2 v1Args
+            | _ => false
+        | _ => false) ||
+       (match ctx.recCtx, (collectV2App e).1, v1 with
+        | some rc, .var g lvls?, .var v1Name [] =>
+            nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+            recLvlsMatch rc.selfLvlParams lvls? &&
+            memName rc.scrutName rc.expParams &&
+            matchRecArgs rc.scrutName rc.recVar rc.expParams (collectV2App e).2
+        | some rc, .noImpVar g lvls?, .var v1Name [] =>
+            nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+            recLvlsMatch rc.selfLvlParams lvls? &&
+            matchRecArgs rc.scrutName rc.recVar rc.allParams (collectV2App e).2
+        | _, _, _ => false) ||
+       (match e, v1 with
+        | .app f u, .app f' u' => !implicitGlobalHead ctx (.app f u) && go ctx f f' && go ctx u u'
+        | _, _ => false)) := by
+  have h1 : checkV2AppSpine go ctx e v1 =
+      (match collectV2App e with
+       | (v2Head, v2Args) =>
+           match Id.run (checkV2GlobalSpineM (fun c a b => pure (go c a b)) ctx v2Head v2Args v1) with
+           | true => true
+           | false =>
+               match Id.run (checkV2RecSelfSpineM ctx v2Head v2Args v1) with
+               | true => true
+               | false =>
+                   match e, v1 with
+                   | .app f u, .app f' u' =>
+                       match Id.run (implicitGlobalHeadFromM ctx v2Head) with
+                       | true => false
+                       | false => match go ctx f f' with | true => go ctx u u' | false => false
+                   | _, _ => false) := rfl
+  rw [h1]
+  cases hC2 : collectV2App e with
+  | mk v2Head v2Args =>
+      dsimp only
+      rw [checkV2GlobalSpine_eq, checkV2RecSelfSpine_eq]
+      cases (match v2Head with
+        | .var g lvls? =>
+            match collectSApp v1 with
+            | (.var g' v1Lvls, v1Args) =>
+                nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g && varVisibleUnqual ctx g &&
+                lvlsMatch false (lookupMetaLvlAritySpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) lvls? v1Lvls &&
+                checkV2Args go ctx (lookupMetaModesSpecs ctx.metaEnv ctx.curMod ctx.impSpecs g) v2Args v1Args
+            | (.qvar m' g' v1Lvls, v1Args) =>
+                nameEq g g' && !memName g ctx.tctx && nameMatchable ctx g &&
+                varResolvesToImport ctx m' g &&
+                lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m' g) lvls? v1Lvls &&
+                checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m' g) v2Args v1Args
+            | _ => false
+        | .qvar m g lvls? =>
+            match collectSApp v1 with
+            | (.qvar m' g' v1Lvls, v1Args) =>
+                modNameEq m m' && nameEq g g' &&
+                lvlsMatch false (lookupQualMetaLvlArity ctx.metaEnv m g) lvls? v1Lvls &&
+                checkV2Args go ctx (lookupQualMetaModes ctx.metaEnv m g) v2Args v1Args
+            | _ => false
+        | _ => false) <;> try rfl
+      cases (match ctx.recCtx, v2Head, v1 with
+        | some rc, .var g lvls?, .var v1Name [] =>
+            nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+            recLvlsMatch rc.selfLvlParams lvls? &&
+            memName rc.scrutName rc.expParams &&
+            matchRecArgs rc.scrutName rc.recVar rc.expParams v2Args
+        | some rc, .noImpVar g lvls?, .var v1Name [] =>
+            nameEq g rc.selfFn && nameEq v1Name rc.ihVar &&
+            recLvlsMatch rc.selfLvlParams lvls? &&
+            matchRecArgs rc.scrutName rc.recVar rc.allParams v2Args
+        | _, _, _ => false) <;> try rfl
+      dsimp only [Bool.false_or]
+      cases e <;> try rfl
+      case app f u =>
+        cases v1 <;> try rfl
+        case app f' u' =>
+          dsimp only
+          have hImp : implicitGlobalHead ctx (.app f u) = Id.run (implicitGlobalHeadFromM ctx v2Head) := by
+            have h0 : implicitGlobalHead ctx (.app f u) =
+                (match collectV2App (.app f u) with | (hd, _) => Id.run (implicitGlobalHeadFromM ctx hd)) := rfl
+            rw [h0, hC2]
+          rw [hImp]
+          cases Id.run (implicitGlobalHeadFromM ctx v2Head) <;> cases go ctx f f' <;> rfl
 
 
 /-- Declarative single-step structure projection matching: `v1` is a visible qualified call
@@ -659,10 +1070,10 @@ theorem checkV2Args_sound {chk : ValCtx → V2Expr → SExpr → Bool}
   | [], [], [], _ => .nil
   | .implicit :: ms, v2s, _ :: v1s, h => .skipImp (checkV2Args_sound hchk h)
   | .explicit :: ms, a2 :: v2s, a1 :: v1s, h => by
-      simp only [checkV2Args, Bool.and_eq_true] at h
+      simp only [checkV2Args_consExp, Bool.and_eq_true] at h
       exact .consExp (hchk _ _ _ h.1) (checkV2Args_sound hchk h.2)
   | [], a2 :: v2s, a1 :: v1s, h => by
-      simp only [checkV2Args, Bool.and_eq_true] at h
+      simp only [checkV2Args_consExtra, Bool.and_eq_true] at h
       exact .consExtra (hchk _ _ _ h.1) (checkV2Args_sound hchk h.2)
   | _ :: _, [], [], _ => .dropTrailingModes
   | .implicit :: _, _ :: _, [], h | .explicit :: _, [], _ :: _, h
@@ -1097,27 +1508,38 @@ theorem checkV2LetZeta_sound {go : ValCtx → V2Expr → SExpr → Bool}
 theorem checkV2AppSpine_sound {go : ValCtx → V2Expr → SExpr → Bool}
     (ih : ∀ ctx e v1, go ctx e v1 = true → V2Matches ctx e v1)
     {ctx e v1} (h : checkV2AppSpine go ctx e v1 = true) : V2Matches ctx e v1 := by
-  unfold checkV2AppSpine at h; simp only [Bool.or_eq_true] at h
+  rw [checkV2AppSpine_eq] at h; simp only [Bool.or_eq_true] at h
   rcases h with (hGlob | hRec) | hApp
   · cases hC2 : collectV2App e with | mk hd2 v2Args =>
-    cases hC1 : collectSApp v1 with | mk hd1 v1Args =>
-    rw [hC2, hC1] at hGlob
-    cases hd2 <;> cases hd1 <;>
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hGlob
-    all_goals try exact False.elim (Bool.false_ne_true hGlob)
-    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1.1; subst hg
-      exact .globalApp hC2 hC1 hGlob.1.1.1.1.2 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
-        (checkV2Args_sound ih hGlob.2)
-    · have hg := nameEq_true_iff.mp hGlob.1.1.1.1.1; subst hg
-      exact .globalAppQual hC2 hC1 hGlob.1.1.1.1.2 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
-        (checkV2Args_sound ih hGlob.2)
-    · have hm := modNameEq_true_iff.mp hGlob.1.1.1; have hg := nameEq_true_iff.mp hGlob.1.1.2
-      subst hm; subst hg; exact .qualGlobalApp hC2 hC1 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
+    rw [hC2] at hGlob; dsimp only at hGlob
+    cases hd2 <;> try cases hGlob
+    case var g lvls? =>
+      cases hC1 : collectSApp v1 with | mk hd1 v1Args =>
+      rw [hC1] at hGlob
+      cases hd1 <;> try cases hGlob
+      case var g' v1Lvls =>
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hGlob
+        have hg := nameEq_true_iff.mp hGlob.1.1.1.1.1; subst hg
+        exact .globalApp hC2 hC1 hGlob.1.1.1.1.2 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
+          (checkV2Args_sound ih hGlob.2)
+      case qvar m' g' v1Lvls =>
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hGlob
+        have hg := nameEq_true_iff.mp hGlob.1.1.1.1.1; subst hg
+        exact .globalAppQual hC2 hC1 hGlob.1.1.1.1.2 hGlob.1.1.1.2 hGlob.1.1.2 hGlob.1.2
+          (checkV2Args_sound ih hGlob.2)
+    case qvar m g lvls? =>
+      cases hC1 : collectSApp v1 with | mk hd1 v1Args =>
+      rw [hC1] at hGlob
+      cases hd1 <;> try cases hGlob
+      case qvar m' g' v1Lvls =>
+        simp only [Bool.and_eq_true] at hGlob
+        have hm := modNameEq_true_iff.mp hGlob.1.1.1; have hg := nameEq_true_iff.mp hGlob.1.1.2
+        subst hm; subst hg; exact .qualGlobalApp hC2 hC1 hGlob.1.2 (checkV2Args_sound ih hGlob.2)
   · cases hrc : ctx.recCtx with
     | none => rw [hrc] at hRec; cases hRec
     | some rc =>
       cases hC2 : collectV2App e with | mk hd2 v2Args =>
-      rw [hrc, hC2] at hRec
+      rw [hrc, hC2] at hRec; dsimp only at hRec
       cases hd2 with
       | var g lvls? =>
           cases v1 with

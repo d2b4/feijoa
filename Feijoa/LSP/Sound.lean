@@ -101,7 +101,7 @@ private theorem nameMatchable_erase (ctx : ValCtx) (x : Name) :
 
 private theorem implicitGlobalHead_erase (ctx : ValCtx) (e : V2Expr) :
     implicitGlobalHead (eraseCtxImpSpans ctx) e = implicitGlobalHead ctx e := by
-  simp only [implicitGlobalHead, eraseCtxImpSpans, lookupMetaModesSpecs_erase, isOwnDeclName]
+  simp only [implicitGlobalHead_eq, eraseCtxImpSpans, lookupMetaModesSpecs_erase, isOwnDeclName]
 
 private theorem eraseCtx_bindVar (ctx : ValCtx) (x : Name) :
     (eraseCtxImpSpans ctx).bindVar x = eraseCtxImpSpans (ctx.bindVar x) := rfl
@@ -151,9 +151,9 @@ private theorem checkV2Args_erase {go : ValCtx → V2Expr → SExpr → Bool}
   | [], [], [] => rfl
   | .implicit :: ms, v2s, _ :: v1s => checkV2Args_erase ih ctx ms v2s v1s
   | .explicit :: ms, a2 :: v2s, a1 :: v1s => by
-      simp only [checkV2Args, ih ctx a2 a1, checkV2Args_erase ih ctx ms v2s v1s]
+      simp only [checkV2Args_consExp, ih ctx a2 a1, checkV2Args_erase ih ctx ms v2s v1s]
   | [], a2 :: v2s, a1 :: v1s => by
-      simp only [checkV2Args, ih ctx a2 a1, checkV2Args_erase ih ctx [] v2s v1s]
+      simp only [checkV2Args_consExtra, ih ctx a2 a1, checkV2Args_erase ih ctx [] v2s v1s]
   | .implicit :: _, [], [] => rfl
   | .explicit :: _, [], [] => rfl
   | .implicit :: _, _ :: _, [] | .explicit :: _, [], _ :: _
@@ -219,16 +219,26 @@ private theorem checkV2Matches_eraseImpSpans :
         | _ => rfl
       have hSpine : checkV2AppSpine (checkV2Matches fuel) (eraseCtxImpSpans ctx) e v1 =
                     checkV2AppSpine (checkV2Matches fuel) ctx e v1 := by
-        unfold checkV2AppSpine
+        rw [checkV2AppSpine_eq, checkV2AppSpine_eq]
         congr 1
         · congr 1
-          cases collectV2App e with | mk hd2 v2Args =>
-          cases collectSApp v1 with | mk hd1 v1Args =>
-          cases hd2 <;> cases hd1 <;>
-            simp only [varVisibleUnqual_erase, varResolvesToImport_erase,
-              checkV2Args_erase ih, eraseCtx_metaEnv, eraseCtx_curMod,
-              eraseCtx_impSpecs, eraseCtx_tctx,
-              nameMatchable_erase, lookupMetaLvlAritySpecs_erase, lookupMetaModesSpecs_erase]
+          cases (collectV2App e).1 <;> try rfl
+          case var g lvls? =>
+            dsimp only
+            cases collectSApp v1 with
+            | mk hd1 v1Args =>
+                cases hd1 <;> try rfl
+                all_goals
+                  simp only [varVisibleUnqual_erase, varResolvesToImport_erase,
+                    checkV2Args_erase ih, eraseCtx_metaEnv, eraseCtx_curMod,
+                    eraseCtx_impSpecs, eraseCtx_tctx,
+                    nameMatchable_erase, lookupMetaLvlAritySpecs_erase, lookupMetaModesSpecs_erase]
+          case qvar m g lvls? =>
+            dsimp only
+            cases collectSApp v1 with
+            | mk hd1 v1Args =>
+                cases hd1 <;> try rfl
+                simp only [checkV2Args_erase ih, eraseCtx_metaEnv]
         · cases e with
           | app f u =>
               cases v1 with

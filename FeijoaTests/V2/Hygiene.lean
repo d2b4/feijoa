@@ -424,9 +424,9 @@ theorem hygD4CaptureRefuted :
         (.natRec ['_'] .nat .zero k r (.var r []) (.var sc [])) := by
   intro r k sc t2 t1 hBP
   cases hBP with
-  | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-  | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+  | globalApp hC2 _ _ _ _ => cases hC2
+  | globalAppQual hC2 _ _ _ => cases hC2
+  | qualGlobalApp hC2 _ _ => cases hC2
   | matchNat _ _ hS _ =>
       cases hS with
       | varSame _ h1 =>
@@ -435,14 +435,12 @@ theorem hygD4CaptureRefuted :
           rw [hnone] at h1; cases h1
       | letVarZeta h2 _ => cases h2
       | globalApp hC2 _ h2 _ _ =>
-          simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-          rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+          cases hC2
           cases h2
       | globalAppQual hC2 _ h2 _ =>
-          simp only [collectV2App, collectV2AppAux, Prod.mk.injEq, V2Expr.var.injEq] at hC2
-          rcases hC2 with ⟨⟨rfl, _⟩, _⟩
+          cases hC2
           cases h2
-      | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+      | qualGlobalApp hC2 _ _ => cases hC2
 
 theorem hygBugBParamsBodyRefuted :
     let f : Name := ['f']
@@ -466,35 +464,32 @@ theorem hygBugBParamsBodyRefuted :
           cases hPB2 with
           | nil hM =>
               cases hM with
-              | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-              | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | globalApp hC2 _ _ _ _ => cases hC2
+              | globalAppQual hC2 _ _ _ => cases hC2
+              | qualGlobalApp hC2 _ _ => cases hC2
               | matchNat _ _ hS _ =>
                   cases hS with
                   | globalApp hC2 hC1 _ _ _ =>
-                      simp [collectV2App, collectV2AppAux] at hC2
-                      simp [collectSApp, collectSAppAux] at hC1
-                      exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                      cases hC2
+                      cases hC1
                   | globalAppQual _ hC1 _ _ =>
-                      simp [collectSApp, collectSAppAux] at hC1
-                  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+                      cases hC1
+                  | qualGlobalApp hC2 _ _ => cases hC2
           | nilNatRec _ _ _ _ _ _ hS _ =>
               generalize hve : SExpr.var ['i', 'h'] [] = v at hS
               cases hS with
               | elWrap _ | liftWrap _ | annWrap _ | app _ _ => cases hve
               | globalApp hC2 hC1 _ _ _ =>
                   subst hve
-                  simp [collectV2App, collectV2AppAux] at hC2
-                  simp [collectSApp, collectSAppAux] at hC1
-                  exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                  cases hC2
+                  cases hC1
               | globalAppQual _ hC1 _ _ =>
                   subst hve
-                  simp [collectSApp, collectSAppAux] at hC1
-              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+                  cases hC1
+              | qualGlobalApp hC2 _ _ => cases hC2
               | recSelfCall _ _ hDisj =>
                   rcases hDisj with ⟨hC2, hArgs⟩ | ⟨hC2, _⟩
-                  · simp only [collectV2App, collectV2AppAux, Prod.mk.injEq] at hC2
-                    rcases hC2 with ⟨_, hEq⟩; subst hEq
+                  · cases hC2
                     cases hArgs with
                     | consScrut _ _ hRest =>
                         cases hRest with
@@ -502,7 +497,7 @@ theorem hygBugBParamsBodyRefuted :
                         | consParam _ hPid hRes _ =>
                             cases hPid
                             cases hRes
-                  · simp [collectV2App, collectV2AppAux] at hC2
+                  · cases hC2
 
 -- 46o. Structural-recursion root-only, scrutinee-free, and body-only activation (Issue #16
 --      self-review & Bug E):
@@ -1160,39 +1155,37 @@ theorem rootLetSmuggleParamsBodyRefuted :
       cases hPB1 with
       | nil hM =>
           cases hM with
-          | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-          | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-          | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+          | globalApp hC2 _ _ _ _ => cases hC2
+          | globalAppQual hC2 _ _ _ => cases hC2
+          | qualGlobalApp hC2 _ _ => cases hC2
           | letZeta hMatch =>
               cases hMatch with
-              | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-              | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | globalApp hC2 _ _ _ _ => cases hC2
+              | globalAppQual hC2 _ _ _ => cases hC2
+              | qualGlobalApp hC2 _ _ => cases hC2
               | matchNat _ _ hS _ =>
                   cases hS with
                   | globalApp hC2 hC1 _ _ _ =>
-                      simp [collectV2App, collectV2AppAux] at hC2
-                      simp [collectSApp, collectSAppAux] at hC1
-                      exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                      cases hC2
+                      cases hC1
                   | globalAppQual _ hC1 _ _ =>
-                      simp [collectSApp, collectSAppAux] at hC1
-                  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+                      cases hC1
+                  | qualGlobalApp hC2 _ _ => cases hC2
       | nilLetZeta _ _ _ hPB2 =>
           cases hPB2 with
           | nil hM =>
               cases hM with
-              | globalApp hC2 _ _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-              | globalAppQual hC2 _ _ _ => simp [collectV2App, collectV2AppAux] at hC2
-              | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+              | globalApp hC2 _ _ _ _ => cases hC2
+              | globalAppQual hC2 _ _ _ => cases hC2
+              | qualGlobalApp hC2 _ _ => cases hC2
               | matchNat _ _ hS _ =>
                   cases hS with
                   | globalApp hC2 hC1 _ _ _ =>
-                      simp [collectV2App, collectV2AppAux] at hC2
-                      simp [collectSApp, collectSAppAux] at hC1
-                      exact absurd (hC2.1.1.trans hC1.1.1.symm) (by decide)
+                      cases hC2
+                      cases hC1
                   | globalAppQual _ hC1 _ _ =>
-                      simp [collectSApp, collectSAppAux] at hC1
-                  | qualGlobalApp hC2 _ _ => simp [collectV2App, collectV2AppAux] at hC2
+                      cases hC1
+                  | qualGlobalApp hC2 _ _ => cases hC2
           | nilNatRec _ _ _ hOuter _ _ _ _ =>
               cases hOuter
 

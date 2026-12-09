@@ -87,15 +87,20 @@ def forbiddenCostConsts : List Name :=
     them, in the definition or its `_unary`/`_mutual` helper. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
 
-/-- Hot substitution, cofibration-entailment, and name-comparison roots that must stay free of
-    every forbidden constant and of closure allocation in compiled IR. -/
+/-- Hot substitution, cofibration-entailment, name-comparison, and V2 application-spine roots that
+    must stay free of every forbidden constant and of closure allocation in compiled IR. -/
 def strictCostRoots : List Name := [
   `Feijoa.Syntax.Tm.shiftDT, `Feijoa.Syntax.Ty.shiftDT,
   `Feijoa.Syntax.Tm.tsubstFastAt, `Feijoa.Syntax.Ty.tsubstFastAt,
   `Feijoa.Syntax.FastTSub.applyVar, `Feijoa.Syntax.Ctx.lookupFast,
   `Feijoa.Syntax.Tm.dsubstFastAt, `Feijoa.Syntax.Ty.dsubstFastAt, `Feijoa.Syntax.Ctx.dsubstFast,
   `Feijoa.Rules.cofSolveFast, `Feijoa.Rules.entailsFast, `Feijoa.Rules.entailsDec, `Feijoa.Rules.cofEqDec,
-  `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq
+  `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq,
+  `Feijoa.Frontend.V2.memName, `Feijoa.Frontend.V2.allowsImportName,
+  `Feijoa.Frontend.V2.collectV2App, `Feijoa.Frontend.V2.recLvlsMatch,
+  `Feijoa.Frontend.V2.matchRecArgs, `Feijoa.Frontend.V2.lookupLet,
+  `Feijoa.Frontend.V2.collectSApp, `Feijoa.Frontend.V2.lvlsMatch,
+  `Feijoa.Frontend.V2.implicitGlobalHead
 ]
 
 /-- Compiled declarations reached from `strictCostRoots` that may call through a closure (`ap`),
@@ -191,10 +196,7 @@ def costRatchets : List CostRatchet := [
     ] },
   { label := "ValidateApp"
     roots := [`Feijoa.Frontend.V2.checkV2AppSpine]
-    allow := [
-      ("Feijoa.Frontend.V2.lvlsMatch", ["Decidable.decide"]),
-      ("Feijoa.Frontend.V2.recLvlsMatch", ["Decidable.decide"])
-    ] }
+    allow := [] }
 ]
 
 /-- The partial applications (`pap`, each allocating a closure) and the applications of unknown
@@ -290,8 +292,11 @@ A counted function is a `MonadTick` source: its type has a binder that provides 
 it calls must be counted too or take constant time. The audit reads the Core *value* of each
 counted function (not its type), following matchers, the structural-recursion body `f._f` and the
 well-founded helpers `f._unary`/`f._mutual`. It skips constant-time case splits: `casesOn`,
-`noConfusion`, `Eq.ndrec`/`Eq.mpr`/`Eq.mp`, and the recursor of a non-recursive inductive
-(`Eq.rec`, `False.rec`). Each constant it reaches must be:
+compiler-generated sparse case splits (`getSparseCasesOnInfoCore`, together with their `<Ind>.ctorIdx`
+and erased `Nat.hasNotBit` fallback-binder guards), `noConfusion`, `Eq.ndrec`/`Eq.mpr`/`Eq.mp`, and
+the recursor of a non-recursive inductive (`Eq.rec`, `False.rec`). Branch bodies of a sparse match
+are passed as arguments to the outer `match_<k>` helper (which is followed), never hidden inside
+`_sparseCasesOn_<k>`. Each constant it reaches must be:
 - another counted function, or `MonadTick.tick`;
 - a flat helper from the audited modules;
 - or, outside them (`Init`, `Std`), a constant on `countedConstantTime`.
@@ -312,19 +317,33 @@ placed. `implemented_by` is left to the hygiene audit, which rejects it. -/
     finds differ from this list, so a source that stops being detected is noticed. -/
 def countedFunctions : List Name := [
   `Feijoa.Syntax.Ty.shiftDTM, `Feijoa.Syntax.Tm.shiftDTM, `Feijoa.Syntax.Cof.dshiftAtM,
-  `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM]
+  `Feijoa.Frontend.nameEqM, `Feijoa.Frontend.modNameEqM,
+  `Feijoa.Frontend.V2.memNameM, `Feijoa.Frontend.V2.V2ImportFilter.allowsM,
+  `Feijoa.Frontend.V2.allowsImportNameM, `Feijoa.Frontend.V2.collectV2AppAuxM,
+  `Feijoa.Frontend.V2.collectV2AppM, `Feijoa.Frontend.V2.sLvlEqM,
+  `Feijoa.Frontend.V2.sLvlListEqM, `Feijoa.Frontend.V2.sLvlListLenEqM,
+  `Feijoa.Frontend.V2.sLvlVarsEqM, `Feijoa.Frontend.V2.recLvlsMatchM,
+  `Feijoa.Frontend.V2.matchRecArgsM, `Feijoa.Frontend.V2.findEntryModNameM,
+  `Feijoa.Frontend.V2.findUniqueImportByM, `Feijoa.Frontend.V2.resolveUnqualByM,
+  `Feijoa.Frontend.V2.resolveVisibleUnqualM, `Feijoa.Frontend.V2.lookupLetM,
+  `Feijoa.Frontend.V2.collectSAppAuxM, `Feijoa.Frontend.V2.collectSAppM,
+  `Feijoa.Frontend.V2.lvlsMatchM, `Feijoa.Frontend.V2.letNameMatchableM,
+  `Feijoa.Frontend.V2.hasImplicitModeM, `Feijoa.Frontend.V2.implicitGlobalHeadFromM,
+  `Feijoa.Frontend.V2.implicitGlobalHeadM, `Feijoa.Frontend.V2.checkV2ArgsM,
+  `Feijoa.Frontend.V2.checkV2GlobalSpineM, `Feijoa.Frontend.V2.checkV2RecSelfSpineM,
+  `Feijoa.Frontend.V2.checkV2AppSpineM]
 
 /-- `Init` constants that a counted function or a flat helper may use, each constant-time by
-    inspection: `Nat` arithmetic and comparison (constant in the cost model, as in issue #100),
-    32-bit `Char` scalar equality (`instDecidableEqChar` → `UInt32.decEq`), the `Monad` plumbing
-    that `do` notation produces, `Fin.val`, `ite`, and `dite`. Pinned: in the default run an entry
-    that no counted function or flat helper uses fails. A new entry needs a review that it takes
-    constant time. -/
+    inspection: `Nat` arithmetic, equality, and comparison (constant in the cost model, as in
+    issue #100), 32-bit `Char` scalar construction and equality (`Char.ofNat`,
+    `instDecidableEqChar` → `UInt32.decEq`), the `Monad` plumbing that `do` notation produces,
+    `Fin.val`, `ite`, and `dite`. Pinned: in the default run an entry that no counted function or
+    flat helper uses fails. A new entry needs a review that it takes constant time. -/
 def countedConstantTime : List Name := [
-  ``Applicative.toPure, ``Bind.bind, ``Fin.val, ``HAdd.hAdd, ``LE.le, ``LT.lt,
+  ``Applicative.toPure, ``Bind.bind, ``Char.ofNat, ``Fin.val, ``HAdd.hAdd, ``LE.le, ``LT.lt,
   ``Monad.toApplicative, ``Monad.toBind, ``Nat.decLe, ``Nat.decLt, ``Not, ``OfNat.ofNat,
-  ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instDecidableEqChar, ``instHAdd,
-  ``instLENat, ``instLTNat, ``instOfNatNat, ``ite]
+  ``Pure.pure, ``Unit, ``Unit.unit, ``dite, ``instAddNat, ``instDecidableEqChar,
+  ``instDecidableEqNat, ``instHAdd, ``instLENat, ``instLTNat, ``instOfNatNat, ``ite]
 
 private def monadTickClass : Name := `Feijoa.MonadTick
 private def monadTickTick : Name := `Feijoa.MonadTick.tick
@@ -384,18 +403,19 @@ def isNonRecursiveRecursor (env : Environment) (n : Name) : Bool :=
 
 /-- Constants that take constant time and are not followed. -/
 def isCountedSkip (env : Environment) (n : Name) : Bool :=
-  isCasesOnRecursor env n || isNoConfusion env n || n == ``Eq.ndrec || n == ``Eq.mpr ||
-    n == ``Eq.mp || isNonRecursiveRecursor env n
+  isCasesOnRecursor env n || (Lean.Meta.getSparseCasesOnInfoCore env n).isSome ||
+    isIndCtorIdx env n || n == ``Nat.hasNotBit || isNoConfusion env n ||
+    n == ``Eq.ndrec || n == ``Eq.mpr || n == ``Eq.mp || isNonRecursiveRecursor env n
 
-/-- Whether `n` is recursion: a recursor, a `brecOn`/`binductionOn`/`below`/`recOn` helper (with the
-    `go` helper `brecOn` compiles to), a well-founded combinator or helper. -/
+/-- Whether `n` is recursion: a recursor, a `brecOn`/`binductionOn`/`below`/`recOn` auxiliary
+    recursor (including mutual/nested `_1`, `_2`, … siblings and `brecOn.go`), or a well-founded
+    combinator or helper. -/
 def isRecursionConst (env : Environment) (n : Name) : Bool :=
   (match env.find? n with | some (.recInfo _) => true | _ => false) ||
+  (isAuxRecursor env n && !isCasesOnRecursor env n) ||
   wellFoundedConsts.contains n || isWfHelper n ||
   match n with
-  | .str p s =>
-      ["brecOn", "binductionOn", "below", "recOn"].contains s ||
-      (s == "go" && match p with | .str _ "brecOn" => true | _ => false)
+  | .str p "go" => isBRecOnRecursor env p
   | _ => false
 
 /-- A counted function: a definition with a binder that provides `MonadTick`, other than the
