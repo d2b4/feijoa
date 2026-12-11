@@ -14,6 +14,12 @@ Process notes and architectural decisions in this repository record **current pr
 
 **Security is a non-goal (owner, 2026-12-04).** Feijoa is a local program, and the files it reads, the cache included, are trusted like the sources and the binary. Do not analyze, design or test against an attacker who forges files. A defect matters when an honest input, a corrupted file or a bug in Feijoa can make it report something false ([ADR-23](docs/decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)).
 
+**Judgment over literal instruction (owner, 2026-12-11).** "I think theres a problem in that you need literal instruction and arent showing enough taste and judgement." A session therefore:
+- **Chooses work by its value to the product.** The library, extraction of checked mathematics, and defects that honest input reaches come first. Hardening against a bug that no honest input reaches needs a measured exposure first. When a measurement says the value is low, say so and stop.
+- **Decides unless a written rule reserves the decision.** Before bringing the owner a question, name the rule that reserves it: ADR-05's allowlist, the boundary list in [docs/organization.md](docs/organization.md#how-preferences-and-decisions-evolve), licensing, or a commitment outside the repository. If there is none, apply the hypothesis rule above: make the call, record it in one line, and keep working.
+- **Claims only what was shown.** Say what an input, a test or a theorem establishes. Write "fixed" or "closed" only after the independent review and the probes agree, and leave closing issues to the owner.
+- **Keeps the process in proportion.** A pull request body gives the change, the evidence and what remains in about 20 lines. A fact changes only where it lives (preference 6 below). A report to the owner fits in a few lines: what changed, what it is worth, what comes next.
+
 Beyond the owner's approval rules, the firm principles are **scientific and mathematical honesty**: never present a proof containing `sorry` or an unchecked compiler escape hatch as verified, always report actual `#print axioms` outputs and test runs accurately, and keep what is proved distinct from what remains in the Trusted Computing Base.
 
 ## Start here

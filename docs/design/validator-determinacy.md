@@ -30,7 +30,7 @@ This covers `V2Matches` and its helper relations (`V2ArgsMatch`, `V2OptMatch`, `
 The entries below were probed with hand-written `V1` through `checkV2ModMatches` and the kernel; the other rows are argued from the rules.
 - **The self-call (#230), fixed 2026-12-06.** Inside `def f`, a recursive `f k` elaborated to an import's `f` when one was visible, and the validator accepted it, so honest input checked a theorem false for the definition as written. Neither `lib/` nor `examples/` has a declaration that shares a name with a direct import's. Now the declaration's own unqualified name, unless a local binder shadows it, never matches a global: `nameMatchable` requires `isOwnDeclName` to be false, from `ValCtx.declName`. The self-call is therefore only `recSelfCall`, and the row above no longer lists it.
 - **`noImpApp` (#231), narrowed 2026-12-06.** For `def h : Bool -> Bool := constN true`, with `constN {b : Bool} (c : Bool)`, batch rejects the source. A `V1` that put `true` in the implicit slot passed the validator and the kernel; the elaborator does not produce it. Now `noImpApp` requires `implicitGlobalHead` to be false, so an application headed by an unshadowed global with an implicit parameter, other than the declaration's own name, matches only by binder mode (`globalApp`, `globalAppQual`, `qualGlobalApp`).
-- **Implicits at a global that does not head a full application (#235).** The review of the #231 fix found the same reading through a bare global (`def h : Bool -> Bool -> Bool := constN`), a `let` (`let c := constN in c true`), an annotation, and a partly applied global (`let c := k true in c false`, with `k (x : Bool) {b : Bool} (y : Bool)`). Batch rejects each source, and the validator and the kernel accept each `V1`. The elaborator emits such a reading itself: `def h : Bool -> Bool -> Bool := k true` elaborates to `k true`, so `b` is `h`'s first argument. A validator rule alone would reject that honest output, so #235 asks the owner to choose between modes in types, a surface rule with `@g`, and a listed free position.
+- **Implicits at a global that does not head a full application (#235).** The review of the #231 fix found the same reading through a bare global (`def h : Bool -> Bool -> Bool := constN`), a `let` (`let c := constN in c true`), an annotation, and a partly applied global (`let c := k true in c false`, with `k (x : Bool) {b : Bool} (y : Bool)`). Batch rejects each source, and the validator and the kernel accept each `V1`. The elaborator emits such a reading itself: `def h : Bool -> Bool -> Bool := k true` elaborates to `k true`, so `b` is `h`'s first argument. A validator rule alone would reject that honest output. Since no honest input reaches the reading, it is listed as a free position decided by typing (#235's option 3, 2026-12-11).
 - **Projections (#154).** Every projection in the honest `V1` of `lib/` (3,034) and `examples/v2/Algebra.fj` (132) was tried against every other structure visible in that module that offers a field of the same name with the same parameter count. There were no candidates. Among the 45 structures, no visible pair has the same carrier up to binder names. Both measurements find the #154 pair in a control module. So no projection in the current corpus can be swapped; the gap concerns code that declares two structures with the same layout.
 
 Most rows are what the surface language means: the author leaves the choice to the elaborator, and the kernel's typing settles most of it. The last row is a gap, because the source names the receiver and the receiver's type names the structure.
@@ -67,11 +67,13 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
 4. **The characterization theorem (formulation above), on request.** Its content would be that the table is complete, which the review of this note audited rule by rule. It is built if the owner wants that pinned.
 5. **Hints, separately.** Since ADR-23 cached objects are trusted files, so reading them as hints again is a speed question (ADR-16, 2026-12-04 entry), not one for this note.
 
-## Decisions asked of the owner
+## Decisions
 
 - **Step 2.** Done (2026-12-06), as bug fixes in the style of #16 and #38: #230 through `nameMatchable`, #231 through a premise on `noImpApp`.
-- **#235.** Choose how implicits at a global that does not head a full application are fixed: binder modes in types, a surface rule (`@g`), or a listed free position.
-- **Steps 3 and 4.** Take on nominal projections or the characterization theorem now, or wait for a need.
+- **Stopped (2026-12-11).** No honest input reaches what remains, so this work stops until some does ([PLAN.md](../../PLAN.md#immediate-next-step) item 7):
+  - #235 is listed as a free position decided by typing, its option 3;
+  - steps 3 and 4 wait for the same signal.
+- **Still the owner's:** binder modes in types, #235's option 1, because it changes a foundational type former.
 
 ## What would change the plan
 
