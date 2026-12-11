@@ -120,28 +120,29 @@ Phases 0–10 and 12 are complete on `main`, and the [stage-3 review](docs/exper
 
 **Owner direction (2026-12-04):** "You should be relying more and more on formal proofs of correctness, you should be spending more time trying to find ways to make things provable and less time dealing with bugs discovered by chance."
 
-#154 shows why. It existed while `checkV2CharModulesWithHints_sound` was proved and true: the theorem's conclusion was too weak. So work is chosen by the specification that would have ruled out a class of bugs, and the acceptance check for a change is a theorem where one can be stated. Each item below is a working hypothesis with that check, in priority order:
+#154 shows why. It existed while `checkV2CharModulesWithHints_sound` was proved and true: the theorem's conclusion was too weak. So the acceptance check for a change is a theorem where one can be stated.
 
-1. **Validator determinacy, what remains ([design note](docs/design/validator-determinacy.md)).** Probing the rule choices the note marked unchecked found two places where the validator accepted a `V1` that means something else. Both are addressed (2026-12-06), each with theorems about the relation in `FeijoaTests/V2.lean`:
-   - **#230.** Inside `def f`, a recursive `f k` became an import's `f`, so a theorem false for the definition as written checked. Now the declaration's own unqualified name means the declaration, and the validator never matches it as a global (`isOwnDeclName`).
-   - **#231.** `noImpApp` let an explicit argument fill a global's implicit slot. Now an application headed by such a global matches only by binder mode (`implicitGlobalHead`). The same reading through a bare global, a `let` or an annotation remains (#235). The elaborator emits it itself for a trailing implicit at a `Pi` type, so closing it is an owner decision between binder modes in types, a surface rule and a listed free position.
-   - **#236**, found alongside: an annotated or `let`-typed global with an implicit parameter, applied to an argument, fails `V2_BODY_MISMATCH` on honest input.
+Which work comes next is chosen by its value to the product ([AGENTS.md](AGENTS.md#how-to-read-our-docs-rationale-over-dogma), owner, 2026-12-11). The library, extraction of checked mathematics, and defects that honest input reaches come before hardening against bugs that no honest input reaches. Each item below is a working hypothesis, in priority order:
 
-   Nominal projections (#154) are deferred: no projection in the corpus can be swapped (the note has the measurement). The characterization theorem waits for the owner.
-2. **Unproved seams already recorded.** `pathToModName (modNameToPath root) = root`, which the batch half of #205's hypotheses needs. It holds for a non-empty name whose components contain no `.` (empty components are fine), and its statement mentions `String.splitOn`, which depends on `Classical.choice` in Lean `4.36.0`, so pinning it would need an allowlist addition (an owner decision). The `IO` header loop of #207 is `readHeaderFrom` since 2026-12-04, proved equal to `scanHeader` over a byte list, result and unread bytes alike (`readHeaderFrom_scanHeader`); the byte source and the step from a list to `IO` remain unproved.
-3. **#98 (`let` copies) and #221 (`feijoa lsp` `--root` parity) — completed & proved on `main` (2026-12-07).** `Feijoa/Frontend/V2/Elab.lean` shares multi-use non-dependent `let`s across implicit/level-inferred bodies via `scanVarUsage`, proved judgmentally zeta-equivalent, binding-preserving, post-zonk meta-free, and strictly linear in node count by `letBetaAnn_tmEq_zeta`, `checkV2Matches_letBetaAnn_preserves_binding`, `scanVarUsage_count_eq_countVar`, `finishLetIn_zonked_all`, and `finishLetIn_shares_size_eq` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`). `feijoa lsp` resolves `--root` ambiguity per document via `Feijoa.CLI.loadTransitiveImportsFrom`, proved equal to batch by `loadTransitiveImportsFrom_{unreached_congr,ambiguous_head,batch_lsp_agrees}`.
+1. **#236: honest input rejected.** An annotated or `let`-typed global with an implicit parameter, applied to an argument, fails `V2_BODY_MISMATCH`. Check: the issue's three declarations pass, with a test.
+2. **Native extraction over `lib/`.** The stage-3 review's second hold item: extract `Int` and `Q` arithmetic and comparisons from `lib/` to native C through `CoreIR`. Check: the extracted programs agree with the checker's evaluation on sample inputs.
+3. **Automation for ring and field identities, planned before it is built.** The stage-3 review names it as the prerequisite for widening the library into Dedekind reals (Quince's proofs there use `linarith`, `cring_paths` and `cfield_paths`). Check: a design note with a measured prototype on the identities those proofs need.
 4. **#124 (cost proofs).** `Span.nameEq` and `Span.modNameEq` are converted (`nameEqM`, `modNameEqM`); convert conversion, `checkV2AppSpine` and `Extract/Reduce` next, one batch each. Check: each `_cost` and `_val` theorem, the counted-function audit, and unchanged library check times.
-5. **Native extraction over `lib/`.** The stage-3 review's second hold item: extract `Int` and `Q` arithmetic and comparisons from `lib/` to native C through `CoreIR`. Check: the extracted programs agree with the checker's evaluation on sample inputs.
+5. **Unproved seams already recorded.** `pathToModName (modNameToPath root) = root`, which the batch half of #205's hypotheses needs. It holds for a non-empty name whose components contain no `.` (empty components are fine), and its statement mentions `String.splitOn`, which depends on `Classical.choice` in Lean `4.36.0`, so pinning it would need an allowlist addition (an owner decision). The `IO` header loop of #207 is `readHeaderFrom` since 2026-12-04, proved equal to `scanHeader` over a byte list, result and unread bytes alike (`readHeaderFrom_scanHeader`); the byte source and the step from a list to `IO` remain unproved.
+6. **#98 (`let` copies) and #221 (`feijoa lsp` `--root` parity) — completed & proved on `main` (2026-12-07).** `Feijoa/Frontend/V2/Elab.lean` shares multi-use non-dependent `let`s across implicit/level-inferred bodies via `scanVarUsage`, proved judgmentally zeta-equivalent, binding-preserving, post-zonk meta-free, and strictly linear in node count by `letBetaAnn_tmEq_zeta`, `checkV2Matches_letBetaAnn_preserves_binding`, `scanVarUsage_count_eq_countVar`, `finishLetIn_zonked_all`, and `finishLetIn_shares_size_eq` (`[propext, Quot.sound]`, pinned in `Feijoa/Audit.lean`). `feijoa lsp` resolves `--root` ambiguity per document via `Feijoa.CLI.loadTransitiveImportsFrom`, proved equal to batch by `loadTransitiveImportsFrom_{unreached_congr,ambiguous_head,batch_lsp_agrees}`.
+7. **Validator determinacy, stopped (2026-12-11; [design note](docs/design/validator-determinacy.md)).** #230 is fixed and #231 narrowed, each with theorems about the relation in `FeijoaTests/V2.lean`. What remains reaches no honest input:
+   - #235, the reading through a bare global, a `let` or an annotation, is listed as a free position decided by typing (its option 3) until honest input reaches it;
+   - nominal projections (#154) and the characterization theorem wait for the same signal.
 
 Where an issue presents reversible design options, the hypothesis rule in [AGENTS.md](AGENTS.md#how-to-read-our-docs-rationale-over-dogma) applies: take the option the evidence supports, record it, and test it.
 
-Questions for the owner, because a rule, an outside commitment or an owner-reserved decision is involved:
-- whether to take on nominal projections (#154) or the validator characterization theorem now, or wait for a need (the design note's steps 3 and 4);
-- whether #205's server-level theorem may join the `Classical.choice` allowlist (ADR-05 makes additions an owner decision);
-- whether to adopt route D (#216), which the issue leaves to the owner; its exit criteria are a pinned theorem, byte-identical output on at least three native entries, and a timing table;
-- a repository license, the library gate thresholds and the `OrderTheory` pilot's disposition (#10);
-- whether to change the same-head unification rule after the investigation (#12);
-- which checks proved by kernel evaluation stay kernel-checked (#54);
+Questions for the owner, each with the rule that reserves it:
+- whether #205's server-level theorem and the #150 round-trip theorems may join the `Classical.choice` allowlist (ADR-05);
+- binder modes in types, #235's option 1, which changes a foundational type former ([organization.md](docs/organization.md#how-preferences-and-decisions-evolve));
+- route D (#216), which the issue leaves to the owner;
+- a repository license (#10), a commitment outside the repository;
 - hosted CI (#6, deferred by the owner).
+
+Decided rather than asked (2026-12-11): the library gate thresholds and the `OrderTheory` pilot's disposition (#10), the same-head rule (#12) and the kernel-evaluated checks (#54) name no reserving rule, so the session that takes each up decides it.
 
 Lower priority: #125.
