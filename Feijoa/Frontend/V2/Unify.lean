@@ -1331,6 +1331,22 @@ def hasSameStructHead (globals : List GlobalInfo) (curMod : ModName) (impMods : 
         ls1.length == ls2.length && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty)
   | _, _ => false
 
+/-- Whether `a` and `b`, looking through a shared `El`, apply the same transparent global to the
+    same number of arguments, with at least one level or term argument: the precondition of
+    `unifySameHeadArgs?`. -/
+def isSameHeadPair (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (a b : ETm) : Bool :=
+  let (a0, b0) := match a, b with
+    | .unOp .el x, .unOp .el y => (x, y)
+    | _, _ => (a, b)
+  let (h1, as1) := eAppSpine a0 []
+  let (h2, as2) := eAppSpine b0 []
+  match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
+  | some (g1, ls1), some (g2, ls2) =>
+      modNameEq g1.mod g2.mod && nameEq g1.name g2.name && ls1.length == ls2.length
+        && as1.length == as2.length && (!as1.isEmpty || !ls1.isEmpty)
+  | _, _ => false
+
 /-! ## 4. Face-Monotonic Miller Pattern Unifier & Constraint Draining -/
 
 private def lctxHasMeta (lctx : List LocalEntry) : Bool :=
@@ -1338,6 +1354,14 @@ private def lctxHasMeta (lctx : List LocalEntry) : Bool :=
     match le.val? with
     | some v => v.hasAnyMeta || v.hasAnyLvlMeta
     | none => false
+
+/-- Whether `t` is `El ?m …`. Unifying it against a type reads the universe of `?m`'s type
+    (`reifyCode` below), which a later solution can change although `t` zonks to itself. It is the
+    one postponement in `unifyWith` that depends on more than the zonked sides and `lctx`, and it
+    always postpones the pair with `El ?m …` on top. -/
+private def isElMeta : ETm → Bool
+  | .unOp .el (.emeta ..) => true
+  | _ => false
 
 /-- **Face-monotonic Miller pattern unifier:**
     - Reports `.error (.outOfFuel ...)` when `fuel` is exhausted (`Issue #21`).
@@ -1364,6 +1388,11 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
       let a ← lift (zonk (fuel + 1) st lhs)
       let b ← lift (zonk (fuel + 1) st rhs)
       if a == b then .ok st
+      -- Two spellings of one global, `M.f` and `f`, are the same term: stored bodies are qualified
+      -- (Issue #50) and source terms are not. Without this, a meta-free pair that differs only in
+      -- spelling inside a stuck term stays postponed, and a deferred same-head guess is refused
+      -- (Issue #12, `wlrnat_V` in `lib/Foundations/Syllepsis.fj`).
+      else if qualifyGlobalRefs globals curMod impMods a == qualifyGlobalRefs globals curMod impMods b then .ok st
       else if !checkMetaFree && !a.hasAnyMeta && !b.hasAnyMeta && !a.hasAnyLvlMeta && !b.hasAnyLvlMeta
           && !lctxHasMeta lctx then
         -- No metavariables to solve on either side; verified `V1` kernel decides conversion.
@@ -1604,7 +1633,10 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 | _, _ =>
                     -- Postpone deep cubical mismatches (if meta-free, verified V1 kernel checks conversion)
                     .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
-            -- Same-head rule (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error.
+            -- Same-head rule (`M10.0u`, defect `D12`): never mask an `.outOfFuel` error. When the
+            -- unfoldings only postpone, the guess is deferred (Issue #12): the pair is recorded and
+            -- `drainPostponed` tries it once nothing else makes progress, so a later argument can
+            -- decide the implicit first. When the unfoldings fail, the arguments are tried at once.
             let gotStuck : Bool :=
               match unfolded with
               | .ok s => s.postponed.length != st.postponed.length
@@ -1614,9 +1646,15 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
             if retries > 0 && gotStuck
                 && (a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta) then
               let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
-              match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
-              | some s => .ok s
-              | none => unfolded
+              match unfolded with
+              | .ok s =>
+                  if isSameHeadPair globals curMod impMods a b then
+                    .ok { s with sameHeadCands := ⟨d, Φ, lctx, a, b⟩ :: s.sameHeadCands }
+                  else unfolded
+              | .error _ =>
+                  match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
+                  | some s => .ok s
+                  | none => unfolded
             else unfolded
 
 /-- How deeply a same-head retry may itself retry. A retry re-unifies arguments that comparing the
@@ -1631,6 +1669,28 @@ def unify (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (d : Nat) (Φ : List ECof) (lctx : List LocalEntry)
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
   unifyWith fuel sameHeadRetries false mod decl sp lparams globals curMod impMods d Φ lctx st lhs rhs
+
+/-- Try the deferred same-head pairs (`ElabState.sameHeadCands`), oldest first. The first whose
+    argument unification succeeds and postpones nothing new is kept and removed from the list; a
+    pair with no metavariable left is dropped. `none` when no pair applies. `.outOfFuel`
+    propagates. -/
+def trySameHeadCands (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
+    (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (st : ElabState) : Except V2ElabErr (Option ElabState) :=
+  let rec go : List PostponedConstraint → List PostponedConstraint → Except V2ElabErr (Option ElabState)
+    | _, [] => .ok none
+    | kept, c :: rest => do
+        let a ← (zonk fuel st c.lhs).toExcept mod decl sp
+        let b ← (zonk fuel st c.rhs).toExcept mod decl sp
+        if !(a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta) then go kept rest
+        else
+          let st0 := { st with sameHeadCands := (kept.reverse ++ rest).reverse }
+          let retry := unifyWith fuel (sameHeadRetries - 1) true mod decl sp lparams globals curMod
+            impMods c.d c.Φ c.lctx
+          match ← unifySameHeadArgs? fuel mod decl sp lparams globals curMod impMods retry st0 a b with
+          | some s => .ok (some s)
+          | none => go (c :: kept) rest
+  go [] st.sameHeadCands.reverse
 
 /-- Retry postponed term and universe-level unification constraints until a fixed point.
     Reports `.error (.outOfFuel ...)` if constraints remain and `fuel` runs out while still
@@ -1652,8 +1712,18 @@ def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Sp
         let st0 := { st with postponed := [], postponedLvls := [] }
         let stL ← lvlQueue.foldlM
           (fun acc (a, b) => (unifyLvl unifyFuel lparams acc a b).toExcept mod decl sp) st0
+        -- A constraint whose sides zonk to what was stored has seen no new solution since it was
+        -- postponed, so unifying it again would postpone it again. Without this skip, each
+        -- deferred same-head guess re-unified every postponed constraint (Issue #12).
         let st1 ← queue.foldlM
-          (fun acc c => unify unifyFuel mod decl sp lparams globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
+          (fun acc c => do
+            let za ← (zonk unifyFuel acc c.lhs).toExcept mod decl sp
+            let zb ← (zonk unifyFuel acc c.rhs).toExcept mod decl sp
+            if za == c.lhs && zb == c.rhs && !lctxHasMeta c.lctx
+                && !isElMeta za && !isElMeta zb then
+              .ok { acc with postponed := c :: acc.postponed }
+            else
+              unify unifyFuel mod decl sp lparams globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
           stL
         let madeProgress :=
           countSolvedMetas st1 > solvedBefore ||
@@ -1663,7 +1733,10 @@ def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Sp
         if madeProgress then
           drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st1
         else
-          .ok st1
+          -- At the fixed point, try a deferred same-head pair (Issue #12).
+          match ← trySameHeadCands unifyFuel mod decl sp lparams globals curMod impMods st1 with
+          | some st2 => drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st2
+          | none => .ok st1
 
 
 end Feijoa.Frontend.V2

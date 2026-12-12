@@ -1,0 +1,6 @@
+module N5
+def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end
+def P (n : Nat) : U 0 := Path Nat (pred n) zero
+def Ret2 (n : Nat) : U 0 := match n with | zero => Nat | succ k => Path Nat n (succ zero) -> Nat end
+axiom useP3 {m : Nat} (h : P m) : Ret2 m
+def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useP3 h0 q

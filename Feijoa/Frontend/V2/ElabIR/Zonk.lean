@@ -79,6 +79,9 @@ structure ElabState where
   sawScopeEscape : Bool := false
   allowHoles : Bool := false
   recordedGoals : List OpenGoal := []
+  /-- Same-head pairs whose unfoldings only postponed (Issue #12). `drainPostponed` tries the
+      argument rule on them once draining makes no more progress (`trySameHeadCands`). -/
+  sameHeadCands : List PostponedConstraint := []
 
 def lookupMeta (st : ElabState) (id : Nat) : Option MetaEntry :=
   st.metas.find? (·.id == id)

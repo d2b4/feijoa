@@ -609,8 +609,10 @@ private def hygRecParamTyV1 : SModule := mustParseV1
 -- unifier unifies the arguments instead (`unifySameHeadArgs?` in `Unify.lean`). Each case below
 -- fails on exactly one wrong variant of the rule, measured on 2026-11-26 (research log): no rule
 -- (47a), heads compared as written (47b, 47c), an argument result kept although it postponed a
--- constraint (47d), arguments tried before the unfoldings (47e). 47g pins the incompleteness the
--- rule accepts. Every accepting case carries a witness theorem that pins the solution chosen.
+-- constraint (47d), arguments tried before the unfoldings (47e). 47g and 47j fail if the guess is
+-- made as soon as the unfoldings postpone instead of being deferred (Issue #12); 47k fails if it is
+-- deferred to the end of the declaration. Every accepting case carries a witness theorem that pins
+-- the solution chosen.
 private def shFiles (files : List (String × String)) : ModulePath → Option String :=
   fun k => (files.find? (fun p => p.1 == k)).map Prod.snd
 
@@ -710,18 +712,24 @@ private def shFallback (m witness : String) : String :=
     def t (n : KL.{1} zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useKL n q\n\
     theorem w (n : KL.{1} zero) (q : Path Nat (succ zero) (succ zero)) : t n q = succ zero := <i> succ zero\n")] "ShF"
 
--- 47g. Accepted incompleteness, pinned so that a change is noticed. `P` is not injective
---      (`P zero` and `P (succ zero)` agree), the unfoldings get stuck inside `pred ?m`, and the
---      nested argument attempt commits `?m := zero` before `q` asks for `succ zero`. The unifier
---      without the rule accepted this file; `@useP (succ zero)` is the workaround. An ambiguous
---      implicit that nothing determines is still reported, not guessed.
+-- 47g. A head that is not injective (Issue #12). `P zero` and `P (succ zero)` agree, so the
+--      unfoldings of `P ?m` against `P zero` get stuck inside `pred ?m`. The pair is deferred, `q`
+--      solves `?m := succ zero`, and the deferred pair is then meta-free. Guessing at once commits
+--      `?m := zero`, and the kernel rejects `t` (`TYPE_MISMATCH`); the false witness pins that
+--      `succ zero` was chosen. An ambiguous implicit that nothing determines is still reported,
+--      not guessed.
 private def shNonInjective (m call : String) : String :=
   "module " ++ m ++ "\n\
    def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
    def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
    def useP {m : Nat} (h : P m) (p : Path Nat m (succ zero)) : Nat := m\n\
    def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := " ++ call ++ "\n"
-#guard shKernelRejects [("ShG1", shNonInjective "ShG1" "useP h0 q")] "ShG1" "t" .typeMismatch
+private def shNonInjWitness (w : String) : String :=
+  "theorem w (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : t h0 q = " ++ w ++ " := <i> " ++
+    w ++ "\n"
+#guard shAccepted [("ShG1", shNonInjective "ShG1" "useP h0 q" ++ shNonInjWitness "succ zero")] "ShG1"
+#guard shKernelRejects [("ShG1f", shNonInjective "ShG1f" "useP h0 q" ++ shNonInjWitness "zero")]
+    "ShG1f" "w" .leftBoundaryMismatch
 #guard shAccepted [("ShG2", shNonInjective "ShG2" "@useP (succ zero) h0 q")] "ShG2"
 #guard match shCheck [("ShG3", "module ShG3\n\
     def K (x : Nat) : U 0 := Nat\n\
@@ -764,6 +772,55 @@ private def shNestBox (k : Nat) (x : String) : String :=
     def Box (A : U 0) : U 0 := cSigma (_ : A) * cNat 0\n\
     theorem t : Path (U 0) " ++ shNestBox 30 "cNat 0" ++ " " ++ shNestBox 30 "cNat 0" ++ " := <i> " ++ shNestBox 30 "cNat 0" ++ "\n")] "ShI3"
 
+
+-- 47j. 47g and 47a in one module: a fallback to the unifier without the rule for the whole file
+--      does not accept it, since `opOf natU` needs the rule and `useP h0 q` needs the late guess.
+#guard shAccepted [("ShJ", shAddIsU "ShJ" ++
+    "def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+     def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
+     def useP {m : Nat} (h : P m) (p : Path Nat m (succ zero)) : Nat := m\n\
+     def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useP h0 q\n\
+     def natU : IsU add := fun x => <i> x\n\
+     def two : Nat := opOf natU (succ zero) (succ zero)\n\
+     theorem w (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : t h0 q = succ zero := <i> succ zero\n\
+     theorem w2 : two = succ (succ zero) := <i> succ (succ zero)\n")] "ShJ"
+
+-- 47k. The guess is needed before the declaration ends. `IsB ?b` against `IsB true` gets stuck in
+--      `notB ?b`, and the result type `Ret ?b` must be a function type before `zero` (ShK1) or the
+--      lambda (ShK2) can be checked. Elaboration drains the deferred pair at that point
+--      (`onDemandDrain`); deferring it to the end of the declaration fails with `NOT_PI`.
+private def shNeededEarly (m : String) : String :=
+  "module " ++ m ++ "\n\
+   def notB (b : Bool) : Bool := match b with | true => false | false => true end\n\
+   def IsB (b : Bool) : U 0 := Path Bool (notB b) false\n\
+   def Ret (b : Bool) : U 0 := match b with | true => Nat -> Nat | false => Nat end\n\
+   def hT : IsB true := <i> false\n"
+#guard shAccepted [("ShK1", shNeededEarly "ShK1" ++
+    "def mk {b : Bool} (h : IsB b) : Ret b := match b return (c. Ret c) with | true => fun x => x | false => zero end\n\
+     def t : Nat := mk hT zero\n\
+     theorem w : t = zero := <i> zero\n")] "ShK1"
+#guard shAccepted [("ShK2", shNeededEarly "ShK2" ++
+    "def mk2 {b : Bool} (h : IsB b) (f : Ret b) : Bool := b\n\
+     def t : Bool := mk2 hT (fun x => x)\n\
+     theorem w : t = true := <i> true\n")] "ShK2"
+
+-- 47l. The residue: the implicit is needed early and only a later argument decides it. `Ret2 ?m`
+--      must be a function type before `q` is seen, so the guess `?m := zero` is made and gives
+--      `Nat`. Every variant measured, the unifier without the rule included, rejects this file;
+--      `@useP3 (succ zero)` is the workaround.
+private def shResidue (m call : String) : String :=
+  "module " ++ m ++ "\n\
+   def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+   def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
+   def Ret2 (n : Nat) : U 0 := match n with | zero => Nat | succ k => Path Nat n (succ zero) -> Nat end\n\
+   axiom useP3 {m : Nat} (h : P m) : Ret2 m\n\
+   def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := " ++ call ++ "\n"
+#guard match shCheck [("ShL1", shResidue "ShL1" "useP3 h0 q")] "ShL1" with
+  | .error (.elabErr (.expectedPi _ d _)) => d == "t".toList
+  | _ => false
+#guard match shCheck [("ShL2", shResidue "ShL2" "@useP3 (succ zero) h0 q")] "ShL2" with
+  | .ok _ => true
+  | .error _ => false
 
 /-! ## 48. Numeric literals (`M10.0n`, issue #9) -/
 

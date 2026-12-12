@@ -1,0 +1,4 @@
+module ShG3
+def K (x : Nat) : U 0 := Nat
+def useK {m : Nat} (h : K m) : Nat := m
+def t (n : K zero) : Nat := useK n

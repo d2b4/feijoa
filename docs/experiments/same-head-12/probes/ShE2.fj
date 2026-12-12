@@ -1,0 +1,6 @@
+module ShE2
+def mulZ (a b : Nat) : Nat := match a with | zero => zero | succ k => b end
+def Q (x : Nat) : U 0 := Path Nat (mulZ zero x) zero
+def useQ {m : Nat} (h : Q m) (p : Path Nat m (succ zero)) : Nat := m
+def t (h : Q zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useQ h q
+theorem w (h : Q zero) (q : Path Nat (succ zero) (succ zero)) : t h q = succ zero := <i> succ zero

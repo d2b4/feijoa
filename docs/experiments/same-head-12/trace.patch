@@ -1,0 +1,105 @@
+Temporary dbg_trace instrumentation used on 2026-12-12 to trace wlrnat_V (design note §6).
+Base: commit 8cc9856 of investigate/same-head-12 (before the spelling and drain fixes).
+Apply with `git apply`; git ignores this header. Not for merging.
+
+diff --git a/Feijoa/Frontend/V2/Unify.lean b/Feijoa/Frontend/V2/Unify.lean
+index bf93592..88d0419 100644
+--- a/Feijoa/Frontend/V2/Unify.lean
++++ b/Feijoa/Frontend/V2/Unify.lean
+@@ -1,4 +1,5 @@
+ import Feijoa.Frontend.V2.ElabIR
++import Feijoa.Frontend.V2.PrettyV1
+ 
+ /-!
+ # `V2` Face-Monotonic Miller Pattern Unification (`Feijoa.Frontend.V2.Unify`)
+@@ -1354,6 +1355,57 @@ def isSameHeadPair (globals : List GlobalInfo) (curMod : ModName) (impMods : Lis
+     unfoldings, is unchanged. -/
+ def sameHeadLastResort : Bool := true
+ 
++def dbgN : List Name := []
++def dbgT (st : ElabState) (t : ETm) (names : List Name := dbgN) : String :=
++  let z := match zonk 64 st t with | .ok z => z | _ => t
++  prettySExpr (etmToSExprDisplay st [] names z)
++def dbgRaw (t : ETm) (names : List Name) : String :=
++  prettySExpr (etmToSExprDisplay {} [] names t)
++def dbgMetaIds (str : String) : List Nat :=
++  ((str.splitOn "?_").drop 1).filterMap fun piece =>
++    let ds := piece.toList.takeWhile Char.isDigit
++    if ds.isEmpty then none else some (ds.foldl (fun n c => n * 10 + (c.toNat - 48)) 0)
++def dbgSols (st : ElabState) (str : String) (names : List Name) : String :=
++  String.intercalate "; " ((dbgMetaIds str).eraseDups.map fun i => s!"?_{i} := " ++
++    (match lookupMeta st i with
++     | some m => match m.sol with
++        | some t => dbgT st t (names.drop (names.length - m.n))
++        | none => "UNSOLVED"
++     | none => "UNKNOWN"))
++def dbgSolved (st s : ElabState) (names : List Name := []) : String :=
++  let ms := s.metas.filter fun m =>
++    m.sol.isSome && !((lookupMeta st m.id).bind (·.sol)).isSome
++  String.intercalate "; " (ms.map fun m => s!"?_{m.id} := " ++
++    (match m.sol with | some t => dbgT s t (names.drop (names.length - m.n)) | none => "-"))
++def dbgWhy (go : ElabState → ETm → ETm → Except V2ElabErr ElabState) (st : ElabState) (a b : ETm)
++    (ra rb : ETm) (names : List Name) : String :=
++  let (a0, b0) := match a, b with
++    | .unOp .el x, .unOp .el y => (x, y)
++    | _, _ => (a, b)
++  let (_, as1) := eAppSpine a0 []
++  let (_, as2) := eAppSpine b0 []
++  let (ra0, rb0) := match ra, rb with
++    | .unOp .el x, .unOp .el y => (x, y)
++    | _, _ => (ra, rb)
++  let (_, ras1) := eAppSpine ra0 []
++  let (_, ras2) := eAppSpine rb0 []
++  let raw (i : Nat) : String :=
++    let l := dbgRaw (ras1.getD i (.lvar 999)) names
++    let r := dbgRaw (ras2.getD i (.lvar 999)) names
++    s!" ## RAW-L {l} ## RAW-R {r} ## SOLS {dbgSols st (l ++ r) names}"
++  let rec loop : Nat → ElabState → List (ETm × ETm) → String
++    | _, _, [] => "all args ok"
++    | i, s, (x, y) :: rest =>
++        match go s x y with
++        | .ok s2 =>
++            if s2.postponed.length != s.postponed.length then
++              s!"arg {i} postpones: {dbgT s2 x names}  =?=  {dbgT s2 y names}" ++ raw i
++            else loop (i + 1) s2 rest
++        | .error (.outOfFuel ..) => s!"arg {i} outOfFuel"
++        | .error _ => s!"arg {i} FAILS: {dbgT s x names}  =?=  {dbgT s y names}" ++ raw i
++  loop 0 st (as1.zip as2)
++def dbgD (decl : Name) : String := String.ofList decl
++
+ /-! ## 4. Face-Monotonic Miller Pattern Unifier & Constraint Draining -/
+ 
+ private def lctxHasMeta (lctx : List LocalEntry) : Bool :=
+@@ -1641,11 +1693,12 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl
+               | .ok s =>
+                   if sameHeadLastResort then
+                     if isSameHeadPair globals curMod impMods a b then
++                      dbg_trace s!"REC [{dbgD decl}] {dbgT s a}  =?=  {dbgT s b}";
+                       .ok { s with sameHeadCands := ⟨d, Φ, lctx, a, b⟩ :: s.sameHeadCands }
+                     else unfolded
+                   else
+                     match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
+-                    | some s' => .ok s'
++                    | some s' => dbg_trace s!"EAGER [{dbgD decl}] SOLVES {dbgSolved st s' (lctx.map (·.name))} || PAIR {dbgRaw lhs (lctx.map (·.name))}  =?=  {dbgRaw rhs (lctx.map (·.name))} ## SOLS {dbgSols st (dbgRaw lhs (lctx.map (·.name)) ++ dbgRaw rhs (lctx.map (·.name))) (lctx.map (·.name))}"; .ok s'
+                     | none => unfolded
+               | .error _ =>
+                   match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
+@@ -1683,8 +1736,8 @@ def trySameHeadCands (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
+           let retry := unifyWith fuel (sameHeadRetries - 1) true mod decl sp lparams globals curMod
+             impMods c.d c.Φ c.lctx
+           match ← unifySameHeadArgs? fuel mod decl sp lparams globals curMod impMods retry st0 a b with
+-          | some s => .ok (some s)
+-          | none => go (c :: kept) rest
++          | some s => dbg_trace s!"GUESS-OK [{dbgD decl}] SOLVES {dbgSolved st0 s (c.lctx.map (·.name))} || PAIR {dbgRaw c.lhs (c.lctx.map (·.name))}  =?=  {dbgRaw c.rhs (c.lctx.map (·.name))}"; .ok (some s)
++          | none => dbg_trace s!"GUESS-NO [{dbgD decl}] WHY {dbgWhy retry st0 a b c.lhs c.rhs (c.lctx.map (·.name))} || PAIR {dbgT st a (c.lctx.map (·.name))}  =?=  {dbgT st b (c.lctx.map (·.name))}"; go (c :: kept) rest
+   go [] st.sameHeadCands.reverse
+ 
+ /-- Retry postponed term and universe-level unification constraints until a fixed point.
+@@ -1719,6 +1772,7 @@ def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Sp
+           drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st1
+         else
+           -- (Investigation #12.) At the fixed point, try a recorded same-head pair.
++          dbg_trace s!"FIXPOINT [{dbgD decl}] postponed={st1.postponed.length} cands={st1.sameHeadCands.length}";
+           match ← trySameHeadCands unifyFuel mod decl sp lparams globals curMod impMods st1 with
+           | some st2 => drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st2
+           | none => .ok st1

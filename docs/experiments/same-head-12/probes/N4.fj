@@ -1,0 +1,10 @@
+module N4
+def add (m n : Nat) : Nat := match m with | zero => n | succ k => succ (add k n) end
+def IsU (op : Nat -> Nat -> Nat) : U 0 := Pi (x : Nat) -> Path Nat (op zero x) x
+def opOf {op : Nat -> Nat -> Nat} (h : IsU op) : Nat -> Nat -> Nat := op
+def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end
+def P (n : Nat) : U 0 := Path Nat (pred n) zero
+def useP {m : Nat} (h : P m) (p : Path Nat m (succ zero)) : Nat := m
+def t (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := useP h0 q
+def natU : IsU add := fun x => <i> x
+def two : Nat := opOf natU (succ zero) (succ zero)

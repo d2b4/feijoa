@@ -30,6 +30,26 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-12 — Issue #12: The Same-Head Guess Is Deferred on `main`
+
+- **Change:** the same-head rule (`M10.0u`) no longer guesses as soon as the unfoldings postpone. `unify` records the pair, `drainPostponed` tries the recorded pairs once nothing else makes progress, and elaboration drains when it needs a function type and the type is stuck (`onDemandDrain`). `unify` treats `M.f` and `f` as one term, and the drain keeps a postponed pair without unifying it again while its sides zonk to the stored terms, unless `El ?m …` is on top. Rule 6 of [design/v2-elaborator.md](design/v2-elaborator.md) states the rule; [design/same-head-unification.md](design/same-head-unification.md) §6 has the evidence.
+- **Tests:** §47g now accepts `ShG1`, with a false witness (`ShG1f`) that the kernel rejects. §47j (`ShG1` with `D12`), §47k (the implicit is needed early) and §47l (needed early, decided later: still `NOT_PI`, `@f` is the workaround) are new. Checked as files with five builds (no rule, the `M10.0u` rule, last resort, on demand, this change), each case is rejected or accepted as its comment says.
+- **Measured:** the 21 probes and the 69 corpus files give the branch head's verdicts and byte-identical `V1`; corpus time 12.39 s against 12.34 s for the branch head and 9.31 s for the `M10.0u` rule (`compare.py`, median of three runs per file, summed, at `nice -n 19` on a shared host). `scripts/verify-lib.sh` passes in 4.5 s with `lib/statements` unchanged; `tests/alpha_invariance.py` gives 0 verdict changes in 3,932 checks; `tests/boundaries.sh` passes; `FeijoaTests.V2`, `FeijoaTests.Negative` and `FeijoaTests.LSP` build.
+- **Not run:** the full `scripts/verify.sh`, `FeijoaTests.Extract` and the `V1` kernel shards, `tests/extraction.sh`; no probe yet for the drain inside tactics (`Tactic.lean`). The `El ?m` exception to the drain skip has no test that fails without it.
+
+### 2026-12-12 — Issue #12: `wlrnat_V` Failed on a Name Spelling; On Demand Adopted
+
+- **Finding:** the late-guess prototypes rejected `wlrnat_V` because `unifyWith` treated `Foundations.Identity.idpath` and `idpath` as different terms, not because the guess came too late. Stored bodies are qualified (Issue #50); the guess compared a qualified and a short spelling inside an `idRec` stuck on a variable, the comparison postponed, and the guess was refused. A second cost came from the drain: after each successful guess it re-unified every waiting constraint (345 rounds and 6,797 re-unifications on `Syllepsis.fj`, against one round under the current rule).
+- **Fixes on `investigate/same-head-12`:** equality up to qualification in `unifyWith`, and a drain that keeps a constraint without unifying it again while its sides zonk to the stored terms. With the current rule they change no verdict and no emitted `V1` on the 69 corpus files.
+- **Result:** on demand with both fixes accepts all 69 files and the library gate, and accepts `ShG1` and `N4` as well. Corpus time rises from 9.7 s to 13.0 s (median of five runs per file, summed), mostly in the Eckmann-Hilton files; gate time from 3.3 s to 4.9 s. Method and table: [docs/design/same-head-unification.md](design/same-head-unification.md) §6.
+- **Decision (owner, 2026-12-12):** adopt on demand with §47g flipped to accepted and new tests, accepting the extra checking time; first planned as three PRs, then as one.
+
+### 2026-12-12 — Issue #12 Re-Measured on `main`: Both Prototypes Reject `wlrnat_V`
+
+- **Finding:** on `main` at `72e7cb6`, neither late-guess prototype is a drop-in successor of the `M10.0u` rule. Both reject `lib/SyntheticHomotopy/EckmannHiltonNatural.fj` at `wlrnat_V` (`UNSOLVED_META`), and so `Syllepsis.fj` and `lib/Lib.fj`; the current rule accepts all 69 corpus files. `ShG1` still fails under the current rule (`kernel/TYPE_MISMATCH`), so the issue stands.
+- **Method:** the branch `investigate/same-head-12` was rebased onto `main`, and its two prototypes were ported to the current unifier. The branch's runners checked the 21 probes and 69 files (`examples/`, `examples/v2/`, `lib/` without the generated `lib/statements/`) with four binaries. Probe verdicts match the 2026-11-27 table. Details: [docs/design/same-head-unification.md](design/same-head-unification.md) §6.
+- **Not done:** tracing the `wlrnat_V` failure, timings, the `FeijoaTests` suites.
+
 ### 2026-12-12 — HIT & Cubical Reducts Off `Fin.cases`: `Whnf`/`Conv`/`Extract.Reduce` onto `FastSubst` (Issues #124, #125)
 
 - **Finding:** the compiled closures of `whnfTm`/`whnfTy`, `convTy`/`convTm`/`convNeut` and `extWhnfTm`/`extNormTy` reached `Fin.cases` through 19 `Subst.lean` helpers (`DSub.{lift,single,wk1,swap01}`, `TRen.{lift,quotEqL,quotEqR,quotSetX,quotSetY}`, `TSub.{lift,single,pair2,replace0,truncSquash,quotEqSub,quotSetP,quotSetQ,quotTruncSub}`, `Dim.down0`) and `dimDownAt._f`. The callers were the 27 `com*`/`coe*`/`quot*`/`*RecFhcom` reducts, `Cof.dshift`/`FaceCtx.dshift`, the premise types `equivTy`/`truncSqTy`/`quotEqTy`/`quotSetTy`/`Tm.reflId`, and `extCofSatBool (DSub.lift ρ)`. A scratch closure walk over the compiled environment found them, recording for each constant that uses a forbidden one the path from a root.
@@ -539,6 +559,13 @@ A last review of the four fix commits of the re-review round, read by a fresh ag
   - The guide and this log had claimed that the server finds a module only where batch would; that was too strong.
 - **Owner decisions:** PR #1 lands as one squashed commit. The rules in `lib/README.md`, `PLAN.md` and `docs/testing.md` (one ported file per commit; a commit to `lib/` touches no file under `Feijoa/` or `Main.lean`) now govern how work is developed and reviewed, not how a pull request lands. The docs no longer cite the PR's intermediate commits by hash.
 - **Tooling note:** `find_feijoa_binary` silently falls back to another binary (the repository's build, then `PATH`) when the path it is given does not exist, so a mistyped `--bin` tests a different binary without saying so. Not changed here.
+
+### 2026-11-27 — Issue #12: The Same-Head Rule Is the First-Order Approximation; Prototypes of a Late, Explicit Guess
+
+- **Question (owner, 2026-11-27):** the `M10.0u` same-head rule was tuned by measurement; what does the unification literature say, and what should be proved rather than measured? Design note: [docs/design/same-head-unification.md](design/same-head-unification.md).
+- **Finding:** the rule is the first-order approximation, a known heuristic (Coq uses it deliberately), not a solution-preserving step of dynamic pattern unification. `§47g` is its textbook failure. Restricting it to injective definitions covers nothing it does, since it runs only where the argument sits under a stuck computation. The library depends on it in `NatDivides` (`nat_divides_mul_l`, `nat_divides_mul_r`).
+- **Prototypes** (branch `investigate/same-head-12`, not on `main`): record the pair instead of guessing, and guess at a drain's fixed point (*last resort*, `e16e7e8`), or also when elaboration is blocked on a stuck type (*on demand*, `ef1d3c3`). On 21 probes, on demand accepts everything any variant accepts, including `ShG1` and both "needed early" probes, and rejects every probe the current rule rejects on purpose. On the 30 corpus files, both prototypes give the current rule's verdicts and byte-identical emitted `V1`. Timings, `EckmannHiltonSquares` and the drains inside tactics are not yet measured.
+- **Not verified:** the papers' full texts were outside the network allowlist; the note lists what was checked only through search results.
 
 ### 2026-11-27 — PR #1 Re-Review: The Agent Tools Load What Batch Loads; One Offer Rule; Headers Read as Tokens
 
