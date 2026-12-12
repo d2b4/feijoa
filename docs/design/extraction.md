@@ -32,7 +32,7 @@ DataTy ::= Unit | Bool | Nat | Pair DataTy DataTy | Sum DataTy DataTy | List Dat
 For each observable type `D : DataTy`, Feijoa defines:
 - A Lean runtime type `HostTy D` (`Unit`, `Bool`, `Nat`, `HostTy A × HostTy B`, `HostTy A ⊕ HostTy B`, `List (HostTy A)`). Note that `Nat` keeps unbounded mathematical range (executed natively on Lean's GMP-backed `Nat`, never silently truncated to machine integers unless a bounded wrapper is explicitly proved).
 - An inductive representation relation `Rep D (v_src : CoreVal) (v_host : HostTy D) : Prop`, defined structurally by constructors (`zero ↔ 0`, `succ n ↔ k + 1`, `true ↔ true`, etc.).
-- Total JSON encoder/decoder functions `encodeJsonChars D` and `decodeJsonChars D` enforcing strict RFC 8259 §6 unsigned natural numbers (rejecting leading zeros such as `00` and `[03, 09]` consistently in both `Codec.lean` and the standalone emitter prelude), with proved round-trip theorems `decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars`.
+- Total JSON encoder/decoder functions `encodeJsonChars D` and `decodeJsonChars D` enforcing strict [RFC 8259](../bibliography.md#rfc-8259) §6 unsigned natural numbers (rejecting leading zeros such as `00` and `[03, 09]` consistently in both `Codec.lean` and the standalone emitter prelude), with proved round-trip theorems `decodeJsonChars_encodeJsonChars` and `decodeArgsChars_encodeArgsChars`.
 
 ### Export admissibility checks
 

@@ -2,7 +2,7 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place.
 
-On 2026-12-12 every entry was checked: its details against the work or its publisher's record, and its description against the work's text and the Feijoa files it names.
+The entries present on 2026-12-12 were checked: its details against the work or its publisher's record, and its description against the work's text and the Feijoa files it names.
 
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
@@ -114,7 +114,7 @@ Constructs identity types from very good path objects, with a proof for the [Bez
 
 ### Swan 2018b
 
-Andrew W. Swan. *Separating Path and Identity Types in Presheaf Models of Univalent Type Theory.* Preprint, 2018. [arXiv:1808.00920](https://arxiv.org/abs/1808.00920)
+Andrew W. Swan. *Separating Path and Identity Types in Presheaf Models of Univalent Type Theory.* Mathematical Structures in Computer Science 36, e25, 2026. [doi:10.1017/S0960129526100656](https://doi.org/10.1017/S0960129526100656) · [arXiv:1808.00920](https://arxiv.org/abs/1808.00920) (preprint, 2018)
 
 Gives counterexamples showing that in a range of presheaf models path types cannot also be identity types, and discusses the regularity condition on Kan operations that would make them so. Feijoa's rule sheet refers to "Swan's regularity collision" where it removes push-through rules for discrete types ([ADR-09](decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)).
 
@@ -128,7 +128,7 @@ Adds spheres, the torus, suspensions, truncations and pushouts to cubical type t
 
 Evan Cavallo and Robert Harper. *Higher inductive types in cubical computational type theory.* Proceedings of the ACM on Programming Languages 3(POPL), pp. 1–27, 2019. [doi:10.1145/3290314](https://doi.org/10.1145/3290314) · [arXiv:1801.01568](https://arxiv.org/abs/1801.01568) (as *Computational Higher Type Theory IV: Inductive Types*)
 
-A schema of cubical inductive types with parameters, covering pushouts and truncations among others. [Rule sheet §5](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a) follows it, with [Angiuli et al. 2021](#angiuli-et-al-2021), for `Susp A` and `Trunc A`, and [PoC 11](experiments/poc11-f6-quot-pushout.md) cites it for coercion in a pushout whose span maps vary.
+A schema of cubical inductive types with parameters, covering pushouts and truncations among others. [Rule sheet §5](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a) follows it, with [Angiuli et al. 2021](#angiuli-et-al-2021), for `Susp A` and `Trunc A`, and [PoC 11](experiments/poc11-f6-quot-pushout.md) cites its §3.2 and §4.2 for coercion in a pushout whose span maps vary: §3.2 shows that `coe` does not commute with function application and repairs the boundary with an `fhcom`, and §4.2 gives the general Kan operations.
 
 ### Escardó 2021
 
@@ -160,7 +160,7 @@ Martin-Löf type theory, which Feijoa's core extends; Feijoa's `Id` is Swan's ve
 
 Antonius J. C. Hurkens. *A simplification of Girard's paradox.* TLCA 1995, LNCS, pp. 266–278, 1995. [doi:10.1007/BFb0014058](https://doi.org/10.1007/BFb0014058)
 
-A short form of Girard's paradox; Feijoa's negative tests include a rejected encoding of Girard's paradox ([correctness](design/correctness.md)).
+Hurkens simplifies Girard's paradox. Feijoa's [negative tests](../FeijoaTests/Negative.lean) check that the kernel rejects a universe typed by itself and dependent products assigned too low a universe level; they do not encode the paradox itself.
 
 ### Kovács 2022
 
@@ -290,7 +290,7 @@ An extraction pipeline from Coq (now Rocq) to OCaml, implemented and verified in
 
 ### Lean4Lean
 
-Mario Carneiro. *Lean4Lean: Verifying a Typechecker for Lean, in Lean.* Preprint, 2024. [arXiv:2403.14064](https://arxiv.org/abs/2403.14064) · [GitHub](https://github.com/digama0/lean4lean)
+Mario Carneiro. *Lean4Lean: Verifying a Typechecker for Lean, in Lean.* TYPES 2025, LIPIcs 384, pp. 2:1–2:23, 2026. [doi:10.4230/LIPIcs.TYPES.2025.2](https://doi.org/10.4230/LIPIcs.TYPES.2025.2) · [arXiv:2403.14064](https://arxiv.org/abs/2403.14064) (full version) · [GitHub](https://github.com/digama0/lean4lean)
 
 A complete typechecker for Lean 4 written in Lean, with a proof of correctness for parts of the kernel; the partial verification [vision](vision.md) lists for Lean 4.
 
