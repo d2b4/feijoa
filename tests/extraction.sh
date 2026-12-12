@@ -2767,4 +2767,91 @@ compile_native_parallel "$scratch" AlgPow:AlgPow.lean AlgMul:AlgMul.lean
   fi
 )
 
+echo "  -> Native extraction of lib/ integer and rational arithmetic agrees with the checker (examples/v2/ExtractNumbers.fj)"
+# The samples are the source's `<stem>_sample[_<suffix>]` theorems, `Path T (<stem>_e args) value`,
+# which the checker accepts only if it evaluates `<stem>_e args` to `value`; each must check with no
+# assumptions, and each `_e` entry needs at least one. They are read as rows
+# `entry|JSON input|JSON output` for the extracted programs.
+num_fj=examples/v2/ExtractNumbers.fj
+"$feijoa_bin" check --root lib "$num_fj" > "$scratch/num_check.txt"
+num_rows_txt=$(python3 - "$num_fj" "$scratch/num_check.txt" <<'PY'
+import json, re, sys
+src = open(sys.argv[1]).read()
+checked = open(sys.argv[2]).read()
+module = re.search(r"^module (\S+)", src, re.M).group(1)
+def atom(ts, i):
+    if ts[i] != "(":
+        return ts[i], i + 1
+    items, i = [], i + 1
+    while ts[i] != ")":
+        t, i = atom(ts, i)
+        items.append(t)
+    return items, i + 1
+def data(t):
+    if isinstance(t, list):
+        if "," in t:
+            k = t.index(",")
+            return [data(t[:k]), data(t[k + 1:])]
+        if len(t) == 1:
+            return data(t[0])
+        if len(t) == 2 and t[0] in ("posS", "negS"):
+            n = data(t[1])
+            return {"inr": {"inr": n}} if t[0] == "posS" else {"inl": n}
+        raise SystemExit(f"unsupported sample term {t}")
+    if t.isdigit():
+        return int(t)
+    if t in ("true", "false"):
+        return t == "true"
+    if t == "int_zero":
+        return {"inr": {"inl": None}}
+    raise SystemExit(f"unsupported sample term {t}")
+enc = lambda v: json.dumps(v, separators=(",", ":"))
+entries = set(re.findall(r"^\s*def (\w+_e)\b", src, re.M))
+seen = set()
+for name, stem, rest in re.findall(r"^theorem ((\w+?)_sample\w*) : Path (.*?) :=", src, re.M):
+    if f"theorem {module}.{name} (assumptions: [])" not in checked:
+        raise SystemExit(f"{name} did not check without assumptions")
+    ts = re.findall(r"[(),]|[^\s(),]+", rest)
+    _, i = atom(ts, 0)
+    call, i = atom(ts, i)
+    value, i = atom(ts, i)
+    if i != len(ts) or not isinstance(call, list) or call[0] != stem + "_e":
+        raise SystemExit(f"{name} is not `Path T ({stem}_e args) value`")
+    seen.add(call[0])
+    print(f"{call[0]}|{enc([data(a) for a in call[1:]])}|{enc(data(value))}")
+if not entries or seen != entries:
+    raise SystemExit(f"entries {sorted(entries)} and sampled entries {sorted(seen)} differ")
+PY
+)
+num_rows=()
+while IFS= read -r row; do num_rows+=("$row"); done <<< "$num_rows_txt"
+# `--verify` certificates for entries that compute through the `Q` quotient exceed Lean's default
+# heartbeats (#261); their native programs are still compared below.
+num_verify_skip=" q_plus_cmp_e q_mult_cmp_e "
+num_cmds=()
+num_bins=()
+num_certs=()
+for entry in $(printf '%s\n' "${num_rows[@]}" | cut -d'|' -f1 | sort -u); do
+  num_cmds+=("'$feijoa_bin' extract --root lib '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/Num_$entry.lean'")
+  num_bins+=("num_$entry:Num_$entry.lean")
+  if [[ "$num_verify_skip" != *" $entry "* ]]; then
+    num_cmds+=("'$feijoa_bin' extract --root lib --verify '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/VerifyNum_$entry.lean'")
+    num_certs+=("$scratch/VerifyNum_$entry.lean")
+  fi
+done
+run_cmds_parallel "${num_cmds[@]}"
+verify_lean_parallel "${num_certs[@]}"
+compile_native_parallel "$scratch" "${num_bins[@]}"
+(
+  cd "$scratch"
+  for row in "${num_rows[@]}"; do
+    entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
+    got=$(./"num_$entry" "$input")
+    if [[ "$got" != "$expected" ]]; then
+      echo "ERROR: native $entry on $input gave $got; the checker evaluates $expected" >&2
+      exit 1
+    fi
+  done
+)
+
 echo "  -> Extraction & CLI integration tests PASSED."

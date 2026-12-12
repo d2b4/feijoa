@@ -1,0 +1,66 @@
+module V2.ExtractNumbers
+
+-- Entry points for native extraction of the library's integer and rational arithmetic.
+-- Each entry takes and returns observable data. An `Int` is `Sum Nat (Sum Unit Nat)`:
+-- `negS n` is -(n+1), `int_zero` is 0, and `posS n` is n+1. A rational is given as a
+-- numerator and a denominator `posS d`, so its positivity proof is `tt`.
+
+import Foundations.Integers
+import Numbers.Int
+import Numbers.IntSign
+import Numbers.Rationals
+import Numbers.RationalsOrder
+
+def int_plus_e (x y : Int) : Int := plus_int x y
+def int_mult_e (x y : Int) : Int := mult_int x y
+def int_neg_e (x : Int) : Int := neg_int x
+def int_leb_e (x y : Int) : Bool := int_nonneg_b (plus_int y (neg_int x))
+def int_ltb_e (x y : Int) : Bool := int_pos_b (plus_int y (neg_int x))
+
+def frac_of (n : Int) (d : Nat) : Frac := Frac_mk n (posS d) tt
+def q_of (n : Int) (d : Nat) : Q := frac n (posS d) tt
+
+-- Rational arithmetic on representatives: the numerator and denominator of the result.
+def frac_plus_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Int * Int :=
+  let r := frac_plus (frac_of a b) (frac_of c d) in (r.frac_num, r.frac_den)
+def frac_mult_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Int * Int :=
+  let r := frac_mult (frac_of a b) (frac_of c d) in (r.frac_num, r.frac_den)
+
+-- Comparisons on `Q` itself, through the quotient.
+def q_leb_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Bool := Q_leb (q_of a b) (q_of c d)
+def q_ltb_e (a : Int) (b : Nat) (c : Int) (d : Nat) : Bool := Q_ltb (q_of a b) (q_of c d)
+-- Addition and multiplication on `Q` itself, observed by comparing the result s with r = e/f'
+-- both ways: (s <= r, r <= s) is (true, true) exactly when s = r. (`Q_eqb` does not extract:
+-- `frac_eqb` decides through `int_dec_paths`, whose type mentions `Empty`.)
+def q_cmp (s r : Q) : Bool * Bool := (Q_leb s r, Q_leb r s)
+def q_plus_cmp_e (a : Int) (b : Nat) (c : Int) (d : Nat) (e : Int) (f : Nat) : Bool * Bool :=
+  q_cmp (plus_Q (q_of a b) (q_of c d)) (q_of e f)
+def q_mult_cmp_e (a : Int) (b : Nat) (c : Int) (d : Nat) (e : Int) (f : Nat) : Bool * Bool :=
+  q_cmp (mult_Q (q_of a b) (q_of c d)) (q_of e f)
+
+-- The checker's evaluation on the samples that tests/extraction.sh runs natively. A sample for
+-- `<stem>_e` is named `<stem>_sample` or `<stem>_sample_<suffix>`; each comparison has both answers.
+theorem int_plus_sample : Path Int (int_plus_e (posS 2) (negS 0)) (posS 1) := <i> posS 1
+theorem int_plus_sample_zero : Path Int (int_plus_e (posS 0) (negS 0)) int_zero := <i> int_zero
+theorem int_mult_sample : Path Int (int_mult_e (negS 1) (posS 2)) (negS 5) := <i> negS 5
+theorem int_neg_sample : Path Int (int_neg_e (posS 6)) (negS 6) := <i> negS 6
+theorem int_ltb_sample : Path Bool (int_ltb_e (negS 3) (posS 0)) true := <i> true
+theorem int_ltb_sample_false : Path Bool (int_ltb_e (posS 1) (posS 1)) false := <i> false
+theorem int_leb_sample : Path Bool (int_leb_e (posS 4) (posS 3)) false := <i> false
+theorem int_leb_sample_true : Path Bool (int_leb_e (negS 0) int_zero) true := <i> true
+theorem frac_plus_sample : Path (Int * Int) (frac_plus_e (posS 0) 1 (posS 0) 2) (posS 4, posS 5) :=
+  <i> (posS 4, posS 5)
+theorem frac_mult_sample : Path (Int * Int) (frac_mult_e (negS 1) 2 (posS 2) 0) (negS 5, posS 2) :=
+  <i> (negS 5, posS 2)
+theorem q_ltb_sample : Path Bool (q_ltb_e (posS 0) 1 (posS 1) 2) true := <i> true
+theorem q_ltb_sample_false : Path Bool (q_ltb_e (posS 1) 3 (posS 0) 1) false := <i> false
+theorem q_leb_sample : Path Bool (q_leb_e (posS 1) 2 (posS 0) 1) false := <i> false
+theorem q_leb_sample_true : Path Bool (q_leb_e (posS 1) 3 (posS 0) 1) true := <i> true
+theorem q_plus_cmp_sample : Path (Bool * Bool) (q_plus_cmp_e (posS 0) 1 (posS 0) 2 (posS 4) 5) (true, true) :=
+  <i> (true, true)
+theorem q_plus_cmp_sample_ne : Path (Bool * Bool) (q_plus_cmp_e (posS 0) 1 (posS 0) 2 (posS 3) 4) (false, true) :=
+  <i> (false, true)
+theorem q_mult_cmp_sample : Path (Bool * Bool) (q_mult_cmp_e (negS 1) 2 (posS 2) 0 (negS 1) 0) (true, true) :=
+  <i> (true, true)
+theorem q_mult_cmp_sample_ne : Path (Bool * Bool) (q_mult_cmp_e (negS 1) 2 (posS 2) 0 (negS 0) 0) (true, false) :=
+  <i> (true, false)
