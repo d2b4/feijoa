@@ -16,25 +16,25 @@ A model of dependent type theory in cubical sets with a universe in which an equ
 
 Ulrik Buchholtz and Edward Morehouse. *Varieties of Cubical Sets.* RAMiCS 2017, LNCS 10226, pp. 77–92, 2017. [doi:10.1007/978-3-319-57418-9_5](https://doi.org/10.1007/978-3-319-57418-9_5) · [arXiv:1701.08189](https://arxiv.org/abs/1701.08189)
 
-Defines a family of cube categories, varying in diagonals, connections and reversals, and shows which of their presheaf categories model homotopy theory.
+Defines a family of cube categories that vary in their structural rules (contraction gives diagonals), connections and reversal, and proves which of them are test categories, whose cubical sets model classical homotopy theory.
 
 ### Cohen et al. 2018
 
 Cyril Cohen, Thierry Coquand, Simon Huber and Anders Mörtberg. *Cubical Type Theory: A Constructive Interpretation of the Univalence Axiom.* TYPES 2015, LIPIcs 69, 5:1–5:34, 2018. [doi:10.4230/LIPIcs.TYPES.2015.5](https://doi.org/10.4230/LIPIcs.TYPES.2015.5) · [arXiv:1611.02108](https://arxiv.org/abs/1611.02108)
 
-The De Morgan cubical type theory. Feijoa follows its second option for composition in `Bool`, `Nat` and sums (§4.5): `com` reduces when base and tube agree on a constructor and otherwise stays a formal `fhcom` ([ADR-09](decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)).
+The De Morgan cubical type theory. Its §4.5 defines composition in the natural numbers by recursion on matching constructors (`0` with `0`, `s` with `s`); [Angiuli et al. 2021](#angiuli-et-al-2021) §2.13 adopts this for booleans as its second option, which Feijoa follows ([ADR-09](decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)).
 
 ### Orton and Pitts 2018
 
 Ian Orton and Andrew M. Pitts. *Axioms for Modelling Cubical Type Theory in a Topos.* Logical Methods in Computer Science 14(4), 2018. [doi:10.23638/LMCS-14(4:23)2018](https://doi.org/10.23638/LMCS-14%284:23%292018) · [arXiv:1712.04864](https://arxiv.org/abs/1712.04864)
 
-States, as axioms in a topos's internal language, what an interval object needs for a path-based model of type theory in the style of [Cohen et al. 2018](#cohen-et-al-2018).
+Expresses the cubical-sets model of [Cohen et al. 2018](#cohen-et-al-2018) in the internal type theory of a topos, using a few weak axioms on the interval object.
 
 ### Licata et al. 2018
 
 Daniel R. Licata, Ian Orton, Andrew M. Pitts and Bas Spitters. *Internal Universes in Models of Homotopy Type Theory.* FSCD 2018, LIPIcs 108, 22:1–22:17, 2018. [doi:10.4230/LIPIcs.FSCD.2018.22](https://doi.org/10.4230/LIPIcs.FSCD.2018.22) · [arXiv:1801.07664](https://arxiv.org/abs/1801.07664)
 
-Builds a universe of cubical fibrations in an internal language extended with a modality, assuming the interval is tiny.
+Constructs a universe that classifies the fibrations of the [Cohen et al. 2018](#cohen-et-al-2018) model, working in an internal language extended with a modality and assuming the interval is tiny.
 
 ### Huber 2019
 
@@ -46,7 +46,7 @@ Proves canonicity for cubical type theory: a natural number in a context of dime
 
 Carlo Angiuli. *Computational Semantics of Cartesian Cubical Type Theory.* PhD thesis, Carnegie Mellon University, technical report CMU-CS-19-127, September 2019. [PDF](https://www.csd.cs.cmu.edu/sites/default/files/phd-thesis/CMU-CS-19-127.pdf)
 
-A computational semantics of Cartesian cubical type theory in terms of partial equivalence relations (PERs); `Feijoa/Model` is also a cubical PER model ([model design](design/model.md)).
+Justifies Cartesian cubical type theory by a computational semantics that generalizes Allen's Nuprl semantics to Cartesian cubical sets, with types as partial equivalence relations (PERs) on terms, and proves canonicity. `Feijoa/Model` is also a cubical PER model ([model design](design/model.md)).
 
 ### Cavallo, Mörtberg and Swan 2020
 
@@ -58,19 +58,19 @@ A cubical-set model of univalent type theory that needs neither diagonal cofibra
 
 Carlo Angiuli, Guillaume Brunerie, Thierry Coquand, Robert Harper, Kuen-Bang Hou (Favonia) and Daniel R. Licata. *Syntax and models of Cartesian cubical type theory.* Mathematical Structures in Computer Science 31(4), pp. 424–468, 2021. [doi:10.1017/S0960129521000347](https://doi.org/10.1017/S0960129521000347)
 
-Feijoa's object theory ([ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation)). The [rule sheet](design/rule-sheet.md) follows its interval and cofibrations (§§2.3–2.4, §2.16), dependent paths, systems and `com` (§§2.4–2.10), and `Glue` and universes (§§2.11–2.12); [rule sheet §9](design/rule-sheet.md#9-provenance-and-departures) records where Feijoa departs.
+Feijoa's object theory ([ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation)). The [rule sheet](design/rule-sheet.md) follows its dimension terms and cofibrations (§§2.3–2.4), Kan operations and path types (§§2.7–2.10), `Glue` types and universes (§§2.11–2.12), and identity types (§2.16); [rule sheet §9](design/rule-sheet.md#9-provenance-and-departures) records where Feijoa departs. For booleans, §2.13 offers three Kan operations: equality reflection, composition on matching constructors following [Cohen et al. 2018](#cohen-et-al-2018), and treating the type as a higher inductive type with formal compositions. Feijoa takes the second for `Bool`, applies the same rule to `Nat` and sums, and otherwise keeps a formal `fhcom` ([ADR-09](decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection)).
 
 ### Sterling and Angiuli 2021
 
 Jonathan Sterling and Carlo Angiuli. *Normalization for Cubical Type Theory.* LICS 2021, pp. 1–15, 2021. [doi:10.1109/LICS52264.2021.9470719](https://doi.org/10.1109/LICS52264.2021.9470719) · [arXiv:2101.11479](https://arxiv.org/abs/2101.11479)
 
-The normalization result that makes Cartesian cubical type theory the variant Feijoa chose ([ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation)). The circle rules follow its §2 and Figure 2 ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)). The [kernel design](design/kernel.md) treats full conversion completeness for Feijoa's kernel as equivalent to this result and keeps it separate from what Feijoa proves.
+Proves normalization for Cartesian cubical type theory, the reason [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) gives for choosing it. Feijoa's circle rules follow the constructors and eliminator in its §2 and Figure 2 ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)); the paper leaves the Kan operations' computation rules to [Angiuli et al. 2021](#angiuli-et-al-2021). The [kernel design](design/kernel.md) treats full conversion completeness for Feijoa's kernel as equivalent to this result and keeps it separate from what Feijoa proves.
 
 ### Sterling 2021
 
 Jonathan Sterling. *First Steps in Synthetic Tait Computability: The Objective Metatheory of Cubical Type Theory.* PhD thesis, Carnegie Mellon University, technical report CMU-CS-21-142, October 2021. [PDF](https://csd.cs.cmu.edu/sites/default/files/phd-thesis/CMU-CS-21-142.pdf)
 
-The thesis version of the normalization proof, cited with [Sterling and Angiuli 2021](#sterling-and-angiuli-2021) in [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation).
+Develops synthetic Tait computability and uses it to prove normalization of open terms for cubical type theory; [ADR-02](decisions.md#adr-02-cartesian-cubical-type-theory-as-the-object-foundation) cites it with [Sterling and Angiuli 2021](#sterling-and-angiuli-2021).
 
 ### Coquand, Huber and Sattler 2022
 
@@ -84,7 +84,7 @@ Proves canonicity for cubical type theory, and homotopy canonicity (every natura
 
 Michael Hedberg. *A coherence theorem for Martin-Löf's type theory.* Journal of Functional Programming 8(4), pp. 413–436, 1998. [doi:10.1017/S0956796898003153](https://doi.org/10.1017/S0956796898003153)
 
-Hedberg's theorem: a type with decidable equality is a set. [`examples/v2/Hedberg.fj`](../examples/v2/Hedberg.fj) proves it polymorphically and extracts the decision procedures it yields.
+The source of Hedberg's theorem: a type with decidable equality is a set (stated as Theorem 7.2.5 of the [HoTT Book](#hott-book-2013)). [`examples/v2/Hedberg.fj`](../examples/v2/Hedberg.fj) proves it polymorphically, with decidable-equality combinators and extractable Boolean equality tests backed by its `Dec` proofs.
 
 ### HoTT Book 2013
 
@@ -96,19 +96,19 @@ The standard account of homotopy type theory. It covers pushouts (§6.8) and set
 
 Daniel R. Licata and Michael Shulman. *Calculating the Fundamental Group of the Circle in Homotopy Type Theory.* LICS 2013, pp. 223–232, 2013. [doi:10.1109/LICS.2013.28](https://doi.org/10.1109/LICS.2013.28) · [arXiv:1301.3443](https://arxiv.org/abs/1301.3443)
 
-A formalized proof that the fundamental group of the circle is the integers; [`examples/v2/LoopSpace.fj`](../examples/v2/LoopSpace.fj) checks the same result.
+Formalizes in homotopy type theory the result that the fundamental group of the circle is the integers; [`examples/v2/LoopSpace.fj`](../examples/v2/LoopSpace.fj) proves both encode–decode round trips between `base = base` and the integers.
 
 ### Swan 2016
 
 Andrew Swan. *An algebraic weak factorisation system on 01-substitution sets: a constructive proof.* Journal of Logic and Analysis 8, 2016. [doi:10.4115/jla.2016.8.1](https://doi.org/10.4115/jla.2016.8.1)
 
-A constructive algebraic weak factorisation system on 01-substitution sets. [Rule sheet §9](design/rule-sheet.md#9-provenance-and-departures) cites it with [Swan 2018a](#swan-2018a) and [Swan 2018b](#swan-2018b) for Feijoa's `Id` with a strict `J` ([ADR-13](decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c)).
+Constructs an algebraic weak factorisation system on 01-substitution sets whose algebras are Kan fibrations with a chosen filling operation, and uses it to explain why the original cubical-set model lacks a computation rule for `J` and to suggest a fix. [Rule sheet §9](design/rule-sheet.md#9-provenance-and-departures) cites it with [Swan 2018a](#swan-2018a) and [Swan 2018b](#swan-2018b) for Feijoa's `Id` with a strict `J` ([ADR-13](decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c)).
 
 ### Swan 2018a
 
 Andrew W. Swan. *Identity Types in Algebraic Model Structures and Cubical Sets.* Preprint, 2018. [arXiv:1808.00915](https://arxiv.org/abs/1808.00915)
 
-Constructs identity types from path objects in cubical-set models, including the [Cohen et al. 2018](#cohen-et-al-2018) model; one of the sources of Feijoa's `Id` (ADR-13).
+Constructs identity types from very good path objects, with a proof for the [Bezem, Coquand and Huber 2014](#bezem-coquand-and-huber-2014) model and later variants, and explains how the construction relates to the one in the [Cohen et al. 2018](#cohen-et-al-2018) model. [Angiuli et al. 2021](#angiuli-et-al-2021) §2.16 builds its identity types from Swan's idea, and Feijoa's `Id` follows ([ADR-13](decisions.md#adr-13-pathp-first-swans-id-promoted-to-f5c)).
 
 ### Swan 2018b
 
@@ -126,19 +126,19 @@ Adds spheres, the torus, suspensions, truncations and pushouts to cubical type t
 
 Evan Cavallo and Robert Harper. *Higher inductive types in cubical computational type theory.* Proceedings of the ACM on Programming Languages 3(POPL), pp. 1–27, 2019. [doi:10.1145/3290314](https://doi.org/10.1145/3290314) · [arXiv:1801.01568](https://arxiv.org/abs/1801.01568) (as *Computational Higher Type Theory IV: Inductive Types*)
 
-The source of Feijoa's parameterized higher inductive types `Susp A` and `Trunc A` ([rule sheet §5](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a)) and of the coercion along varying span maps behind `coePushout` (§4.1; [PoC 11](experiments/poc11-f6-quot-pushout.md)).
+A schema of cubical inductive types with parameters, covering pushouts and truncations among others. [Rule sheet §5](design/rule-sheet.md#5-fragment-f5-parameterized-higher-inductive-types-susp-a-and-trunc-a) follows it, with [Angiuli et al. 2021](#angiuli-et-al-2021), for `Susp A` and `Trunc A`, and [PoC 11](experiments/poc11-f6-quot-pushout.md) cites it for coercion in a pushout whose span maps vary.
 
 ### Escardó 2021
 
 Martín Hötzel Escardó. *The Cantor–Schröder–Bernstein Theorem for ∞-groupoids.* Journal of Homotopy and Related Structures 16(3), pp. 363–366, 2021. [doi:10.1007/s40062-021-00284-6](https://doi.org/10.1007/s40062-021-00284-6) · [arXiv:2002.07079](https://arxiv.org/abs/2002.07079)
 
-The form of the theorem that [`lib/Combinatorics/SchroederBernstein.fj`](../lib/Combinatorics/SchroederBernstein.fj) proves.
+Proves, using classical logic, that two types each embedded in the other are equivalent; [`lib/Combinatorics/SchroederBernstein.fj`](../lib/Combinatorics/SchroederBernstein.fj) proves this form under excluded middle.
 
 ### Cavallo 2021
 
 Evan Cavallo. *Higher Inductive Types and Internal Parametricity for Cubical Type Theory.* PhD thesis, Carnegie Mellon University, technical report CMU-CS-21-100, February 2021. [PDF](https://www.csd.cs.cmu.edu/sites/default/files/phd-thesis/CMU-CS-21-100.pdf)
 
-The thesis treatment of [Cavallo and Harper 2019](#cavallo-and-harper-2019).
+Higher inductive types, as generalized quotients, and internal parametricity for cubical type theory; its higher inductive types extend the line of [Cavallo and Harper 2019](#cavallo-and-harper-2019).
 
 ## Type theory foundations
 
@@ -158,19 +158,19 @@ Martin-Löf type theory, which Feijoa's core extends; Feijoa's `Id` is Swan's ve
 
 Antonius J. C. Hurkens. *A simplification of Girard's paradox.* TLCA 1995, LNCS, pp. 266–278, 1995. [doi:10.1007/BFb0014058](https://doi.org/10.1007/BFb0014058)
 
-A short form of Girard's paradox; Feijoa's negative tests check that the kernel rejects such encodings ([correctness](design/correctness.md)).
+A short form of Girard's paradox; Feijoa's negative tests include a rejected encoding of Girard's paradox ([correctness](design/correctness.md)).
 
 ### Kovács 2022
 
 András Kovács. *Generalized Universe Hierarchies and First-Class Universe Levels.* CSL 2022, LIPIcs 216, 28:1–28:17, 2022. [doi:10.4230/LIPIcs.CSL.2022.28](https://doi.org/10.4230/LIPIcs.CSL.2022.28) · [arXiv:2103.00223](https://arxiv.org/abs/2103.00223)
 
-Background for Feijoa's universe levels ([ADR-10](decisions.md#adr-10-predicative-tarski-universes-with-level-indexed-codes-explicit-lifts--declaration-level-polymorphism)): universes indexed by levels that are themselves terms of a type.
+Syntax and semantics for cumulative universe hierarchies over any well-founded order of levels, and a setting where levels are first-class types open to internal reasoning; background for Feijoa's universe levels ([ADR-10](decisions.md#adr-10-predicative-tarski-universes-with-level-indexed-codes-explicit-lifts--declaration-level-polymorphism)).
 
 ### Bezem et al. 2023
 
 Marc Bezem, Thierry Coquand, Peter Dybjer and Martín Escardó. *Type Theory with Explicit Universe Polymorphism.* TYPES 2022, LIPIcs 269, 13:1–13:16, 2023. [doi:10.4230/LIPIcs.TYPES.2022.13](https://doi.org/10.4230/LIPIcs.TYPES.2022.13) · [arXiv:2212.03284](https://arxiv.org/abs/2212.03284)
 
-Universe polymorphism with level variables bound at declarations, as in Feijoa's `.{u, v}` ([ADR-10](decisions.md#adr-10-predicative-tarski-universes-with-level-indexed-codes-explicit-lifts--declaration-level-polymorphism)).
+Universe polymorphism with level expressions built from level variables by successor and supremum, constraints between levels, and products over levels and constraints; background for Feijoa's `.{u, v}` levels, which also use successor and maximum ([ADR-10](decisions.md#adr-10-predicative-tarski-universes-with-level-indexed-codes-explicit-lifts--declaration-level-polymorphism)).
 
 ## Checking, normalization and elaboration
 
@@ -178,19 +178,19 @@ Universe polymorphism with level variables bound at declarations, as in Feijoa's
 
 Dale Miller. *A Logic Programming Language with Lambda-Abstraction, Function Variables, and Simple Unification.* Journal of Logic and Computation 1(4), pp. 497–536, 1991. [doi:10.1093/logcom/1.4.497](https://doi.org/10.1093/logcom/1.4.497)
 
-The pattern fragment of higher-order unification, decidable with most general unifiers; `V2`'s face-monotonic Miller unification ([`V2` elaborator](design/v2-elaborator.md)) solves metavariables in this fragment.
+Restricts the occurrences of function variables so that higher-order unification problems become decidable and have most general unifiers; this fragment is what `V2`'s face-monotonic Miller pattern unification ([`V2` elaborator](design/v2-elaborator.md)) solves.
 
 ### Goguen, McBride and McKinna 2006
 
 Healfdene Goguen, Conor McBride and James McKinna. *Eliminating Dependent Pattern Matching.* In *Algebra, Meaning, and Computation*, LNCS, pp. 521–540, 2006. [doi:10.1007/11780274_27](https://doi.org/10.1007/11780274_27)
 
-Translates dependent pattern matching into eliminators; `V2` likewise compiles `match` and structural recursion to the core eliminators ([language design](design/language.md)).
+Translates dependent pattern matching into a type theory whose datatypes have only elimination constants; `V2` likewise compiles `match` and structural recursion to the core eliminators ([language design](design/language.md)).
 
 ### Norell 2007
 
 Ulf Norell. *Towards a practical programming language based on dependent type theory.* PhD thesis, Chalmers University of Technology, 2007. [PDF](https://www.cse.chalmers.se/~ulfn/papers/thesis.pdf)
 
-The design of Agda 2, including elaboration with metavariables and implicit arguments as `V2` provides.
+Gives type checking for definitions by pattern matching, and for a theory in which omitted terms become metavariables solved by unification, the mechanism behind `V2`'s implicit arguments.
 
 ### Abel 2013
 
@@ -202,7 +202,7 @@ Normalization by evaluation for dependent types, the technique behind cubical no
 
 Andreas Abel, Joakim Öhman and Andrea Vezzosi. *Decidability of Conversion for Type Theory in Type Theory.* Proceedings of the ACM on Programming Languages 2(POPL), pp. 1–29, 2018. [doi:10.1145/3158111](https://doi.org/10.1145/3158111)
 
-Decidability of conversion for Martin-Löf type theory, formalized in Agda; background for Feijoa's verified kernel ([kernel design](design/kernel.md)).
+A conversion-checking algorithm for a dependent type theory with one universe, natural numbers and η for Π, formalized and proved correct in Agda; background for Feijoa's verified kernel ([kernel design](design/kernel.md)).
 
 ### Dunfield and Krishnaswami 2022
 
@@ -214,7 +214,7 @@ A survey of bidirectional type checking, which Feijoa's kernel uses ([kernel des
 
 András Kovács. *elaboration-zoo.* Source repository. [GitHub](https://github.com/AndrasKovacs/elaboration-zoo)
 
-Small implementations of elaboration for dependent types with metavariables, implicit arguments and pattern unification.
+A series of Haskell implementations of elaboration for dependently typed languages, focused on unification, inference and implicit arguments.
 
 ## Type classes, structures and modules
 
@@ -228,19 +228,19 @@ Introduces type classes, the mechanism [ADR-19](decisions.md#adr-19-explicit-str
 
 Derek Dreyer, Robert Harper, Manuel M. T. Chakravarty and Gabriele Keller. *Modular type classes.* POPL 2007, pp. 63–70, 2007. [doi:10.1145/1190216.1190229](https://doi.org/10.1145/1190216.1190229)
 
-Recovers type classes as a mode of use of ML modules; background for the choice between modules ([ADR-18](decisions.md#adr-18-no-ml-style-modules-or-functors-for-now)) and classes (ADR-19).
+Treats type classes as a particular mode of use of ML modules; background for the choice between modules ([ADR-18](decisions.md#adr-18-no-ml-style-modules-or-functors-for-now)) and classes (ADR-19).
 
 ### Sozeau and Oury 2008
 
 Matthieu Sozeau and Nicolas Oury. *First-Class Type Classes.* TPHOLs 2008, LNCS 5170, pp. 278–293, 2008. [doi:10.1007/978-3-540-71067-7_23](https://doi.org/10.1007/978-3-540-71067-7_23)
 
-Rocq's type classes, the mechanism Quince was written against and alternative (a) in [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower).
+An embedding of first-class type classes into dependent type theory, implemented in Coq (now Rocq); the mechanism behind alternative (a), Rocq-style classes, in [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower).
 
 ### Garillot et al. 2009
 
 François Garillot, Georges Gonthier, Assia Mahboubi and Laurence Rideau. *Packaging Mathematical Structures.* TPHOLs 2009, LNCS, pp. 327–342, 2009. [doi:10.1007/978-3-642-03359-9_23](https://doi.org/10.1007/978-3-642-03359-9_23)
 
-Packed classes built on canonical structures, the bundled hierarchy style of alternative (b) in ADR-19.
+Packed classes, records that bundle a structure's mixins, with instances found through canonical structures; the bundled style of alternative (b) in ADR-19.
 
 ### Devriese and Piessens 2011
 
@@ -252,7 +252,7 @@ Agda's instance arguments, the model for the restricted instance search that [AD
 
 Bas Spitters and Eelis van der Weegen. *Type classes for mathematics in type theory.* Mathematical Structures in Computer Science 21(4), pp. 795–825, 2011. [doi:10.1017/S0960129511000119](https://doi.org/10.1017/S0960129511000119)
 
-Unbundled type classes for an algebraic hierarchy, the style ADR-19 attributes to Quince's standard.
+Builds an algebraic hierarchy from fully unbundled, predicate-style type classes, the unbundled style ADR-19 attributes to Quince's standard.
 
 ### Mahboubi and Tassi 2013
 
@@ -264,7 +264,7 @@ A tutorial on canonical structures, the other instance mechanism ADR-19 compares
 
 Daniel Selsam, Sebastian Ullrich and Leonardo de Moura. *Tabled Typeclass Resolution.* Preprint, 2020. [arXiv:2001.04301](https://arxiv.org/abs/2001.04301)
 
-Lean 4's instance resolution, the "tabled search" [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) would reconsider if one candidate per goal proves too weak.
+A typeclass resolution procedure that uses tabling to avoid exponential time on diamonds and divergence on cycles, implemented for Lean 4; the "tabled search" [ADR-19](decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) would reconsider if one candidate per goal proves too weak.
 
 ## Verified checkers, extraction and compilation
 
@@ -284,19 +284,19 @@ CakeML's machine-code targets, also cited for route C of the [native trusted bas
 
 Yannick Forster, Matthieu Sozeau and Nicolas Tabareau. *Verified Extraction from Coq to OCaml.* Proceedings of the ACM on Programming Languages 8(PLDI), pp. 52–75, 2024. [doi:10.1145/3656379](https://doi.org/10.1145/3656379)
 
-A verified extraction pipeline from Rocq through MetaRocq's erasure to OCaml; a point of comparison for Feijoa's verified extraction to `CoreIR` ([ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission)).
+An extraction pipeline from Coq (now Rocq) to OCaml, implemented and verified in Coq and built on MetaCoq (now MetaRocq); a point of comparison for Feijoa's verified extraction to `CoreIR` ([ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission)).
 
 ### Lean4Lean
 
 Mario Carneiro. *Lean4Lean: Verifying a Typechecker for Lean, in Lean.* Preprint, 2024. [arXiv:2403.14064](https://arxiv.org/abs/2403.14064) · [GitHub](https://github.com/digama0/lean4lean)
 
-A Lean kernel reimplemented and partly verified in Lean; the partial verification [vision](vision.md) lists for Lean 4.
+A complete typechecker for Lean 4 written in Lean, with a proof of correctness for parts of the kernel; the partial verification [vision](vision.md) lists for Lean 4.
 
 ### MetaRocq
 
 Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
 
-A verified type checker and erasure for Rocq's theory without η, the partial verification [vision](vision.md) lists for Rocq.
+A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq.
 
 ### McTT
 
@@ -322,31 +322,31 @@ Lean's mathematics library, which Feijoa does not depend on ([ADR-12](decisions.
 
 The Rocq Prover. [rocq-prover.org](https://rocq-prover.org/)
 
-The proof assistant in which Loquat and Quince are written, and the language of the files that `lib/` ports.
+The proof assistant in which Loquat and Quince are written; `lib/`'s ports are of Quince's Rocq files.
 
 ### Coq-HoTT
 
 Andrej Bauer, Jason Gross, Peter LeFanu Lumsdaine, Michael Shulman, Matthieu Sozeau and Bas Spitters. *The HoTT library: a formalization of homotopy type theory in Coq.* CPP 2017, pp. 164–172, 2017. [doi:10.1145/3018610.3018615](https://doi.org/10.1145/3018610.3018615) · [arXiv:1610.04591](https://arxiv.org/abs/1610.04591) · [GitHub](https://github.com/HoTT/Coq-HoTT)
 
-The Rocq homotopy type theory library under Quince; several `lib/` modules port its files ([library ledger](../lib/LEDGER.md)).
+The Rocq homotopy type theory library that Quince builds on; many `lib/` modules port Quince files that come from it ([library ledger](../lib/LEDGER.md)).
 
 ### UniMath
 
 The UniMath library of univalent mathematics in Rocq. [GitHub](https://github.com/UniMath/UniMath)
 
-The source of `lib/`'s order theory modules ([library ledger](../lib/LEDGER.md)).
+The upstream source, through Quince, of `lib/`'s order theory modules, among others ([library ledger](../lib/LEDGER.md)).
 
 ### agda-unimath
 
 The agda-unimath library of univalent mathematics in Agda. [GitHub](https://github.com/UniMath/agda-unimath)
 
-The source of `lib/`'s Cantor and Schröder–Bernstein modules ([library ledger](../lib/LEDGER.md)).
+The upstream source, through Quince, of `lib/`'s Cantor and Schröder–Bernstein modules ([library ledger](../lib/LEDGER.md)).
 
 ### Cubical Agda
 
 Andrea Vezzosi, Anders Mörtberg and Andreas Abel. *Cubical Agda: A dependently typed programming language with univalence and higher inductive types.* Proceedings of the ACM on Programming Languages 3(ICFP), pp. 1–29, 2019. [doi:10.1145/3341691](https://doi.org/10.1145/3341691). Extended version: Journal of Functional Programming 31, e8, 2021. [doi:10.1017/S0956796821000034](https://doi.org/10.1017/S0956796821000034) · [agda/cubical](https://github.com/agda/cubical)
 
-The cubical proof assistant [vision](vision.md) compares with Feijoa: computational univalence and higher inductive types, with an unverified kernel and compiler.
+Extends Agda with univalence and higher inductive types. [Vision](vision.md) compares it with Feijoa: it computes with univalence, and its kernel and compiler are unverified.
 
 ### cooltt
 
