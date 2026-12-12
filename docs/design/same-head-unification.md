@@ -1,6 +1,6 @@
 # Same-Head Unification: Problem, Literature, and a Proposed Design
 
-Status: **proposal for issue [#12](https://github.com/d2b4/feijoa/issues/12)**, written before any change to the rule. The rule described in [v2-elaborator.md](v2-elaborator.md) (rule 6, milestone `M10.0u`) is unchanged on `main` and in PR #1. The prototypes and measurements below are on the branch `investigate/same-head-12`.
+Status: **proposal for issue [#12](https://github.com/d2b4/feijoa/issues/12)**, written before any change to the rule. The rule described in [v2-elaborator.md](v2-elaborator.md) (rule 6, milestone `M10.0u`) is unchanged on `main`. The prototypes and measurements below are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there (§6). The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
 
 ## 1. The problem
 
@@ -17,7 +17,7 @@ def two : Nat := opOf natU (succ zero) (succ zero)
 
 `IsU ?op =?= IsU add` unfolds to `?op zero x =?= x`. That is not a pattern (`?op` is applied to `zero`, not to distinct bound variables), so it is postponed, and nothing else mentions `?op`. The rule solves `?op := add`.
 
-The rule is the **first-order approximation**: from `f a ≡ f b` it concludes `a ≡ b`. That conclusion keeps every solution only when `f a ≡ f b` forces `a ≡ b`, and the rule runs exactly when that is in doubt. Three consequences, all pinned in `FeijoaTests/V2.lean` §47:
+The rule is the **first-order approximation**: from `f a ≡ f b` it concludes `a ≡ b`. That conclusion keeps every solution only when `f a ≡ f b` forces `a ≡ b`, and the rule runs exactly when that is in doubt. Three consequences, all pinned in §47 (`FeijoaTests/V2/Hygiene.lean`; `FeijoaTests/V2.lean` when this note was written):
 
 - **It loses solutions.** In `ShG1` (§47g), `P n := Path Nat (pred n) zero`, so `P zero ≡ P (succ zero)`. `P ?m =?= P zero` gets stuck on `pred ?m`, and the rule commits `?m := zero`. A later argument `q : Path Nat (succ zero) (succ zero)` needs `?m := succ zero`, and the kernel rejects the declaration (`TYPE_MISMATCH`). The unifier before `M10.0u` accepted it.
 - **It depends on order.** With the deciding argument first (`useP q h0`, probe `N3` below), `q` solves `?m` before the rule runs, and the file is accepted.
@@ -70,11 +70,13 @@ What cannot be proved is whether a heuristic accepts the programs people write. 
 
 ## 6. Evidence so far (prototypes on `investigate/same-head-12`)
 
-The four binaries are built from `445cffa`, which is the code on PR #1:
+The first measurements (2026-11-27) used four binaries built from `445cffa`, PR #1's code at the time; the commits named here are in the tag `archive/same-head-12-2026-11-27`:
 - *current*: the `M10.0u` rule;
 - *no rule*: `sameHeadRetries := 0`, the unifier before `M10.0u`;
 - *last resort*: (b) at the fixed point only, commit `e16e7e8`;
 - *on demand*: (b) in full, commit `ef1d3c3`.
+
+The probe table and the first corpus result below are from those binaries; the re-measurement on `main` follows them.
 
 **Probes.** These are the 16 cases of §47, written out as files, and five new ones:
 - `N1`: a Bool implicit fixed only by the rule decides a result type that must be a function (`Ret b := match b with | true => Nat -> Nat | false => Nat end`), and the result is applied to an argument.
@@ -100,18 +102,25 @@ On demand accepts every probe that any variant accepts. It rejects every probe t
 - Last resort and on demand give the same verdict as the current rule on every file, and byte-identical emitted `V1`.
 - No rule fails `lib/Combinatorics/NatDivides.fj` and `lib/Lib.fj`.
 
+**Re-measured on `main` at `72e7cb6` (2026-12-12).** On today's library, neither prototype is a drop-in successor: both reject a module that the current rule accepts. The prototypes were ported onto the current unifier, which now threads fuel through `BudgetRes`. The record step, the fixed-point guess and the on-demand drain keep their 2026-11-27 logic; the on-demand drain now passes `.outOfFuel` on instead of dropping it. The structure-head path that `M10.3` added (`hasSameStructHead`) tries the arguments *before* the unfoldings, so it is a second place where the unifier guesses; the port leaves it unchanged.
+- **Probes:** all 21 verdicts, for all four variants, match the table above.
+- **Corpus:** 69 files: `examples/`, `examples/v2/` and `lib/`, now including `EckmannHiltonSquares` and leaving out the generated `lib/statements/`, which the library gate rechecks separately. Each file was checked as above, and the current rule accepts all 69.
+  - Both prototypes reject `lib/SyntheticHomotopy/EckmannHiltonNatural.fj` at `wlrnat_V` (`UNSOLVED_META`), and with it `Syllepsis.fj` and `lib/Lib.fj`, which import it. `wlrnat_V` is built from nested `idRec`, so it reaches the drains that the first measurements left out. Why the late guess fails there has not been traced.
+  - They accept the other 66 files. Four emit `V1` that differs only in how the solved implicit is written: `Algebra`, `Identity`, `Equiv` and `MonotoneMaps` take it from the other side of the pair (`0` for `zero`, or a qualified name for the same global). In `EckmannHiltonSquares` the prototypes solve an implicit to a different term (`whiskerL …` where the current rule gives `idpath …`), which the kernel also accepts.
+  - No rule now rejects 36 of the 69 files, against 2 of 30 on 2026-11-27: the library has come to depend on the rule.
+
 **Reproducing.** The probes, the script that writes them and the two runners are in [`docs/experiments/same-head-12/`](../experiments/same-head-12/). Build `feijoa` at four points and copy each binary into one directory as `feijoa.<variant>`:
-- `445cffa` for *current*;
+- `main` (the merge base of this branch) for *current*;
 - this branch with `sameHeadRetries := 0` and `sameHeadLastResort := false` in `Unify.lean` for *no rule*;
-- `e16e7e8` for *last resort*;
-- `ef1d3c3` for *on demand*.
+- this branch's commit "same-head rule as a last resort in drainPostponed" for *last resort*;
+- this branch's commit "drain on demand when elaboration is blocked" for *on demand*.
 
 Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from the repository root, `python3 docs/experiments/same-head-12/run_corpus.py <dir>`.
 
 **Not measured yet:**
+- why `wlrnat_V` fails under both prototypes, and whether the drain inside `idRec` (`Elab.lean`) or a missing on-demand site causes it;
 - timings (median of five, as in `M10.0u`);
-- `EckmannHiltonSquares`;
-- probes that reach the drains inside tactics and `idRec` (`Tactic.lean`, `Elab.lean`), where on demand may guess before the end of a declaration;
+- probes for the drain inside tactics (`Tactic.lean`);
 - the `FeijoaTests` suites, where §47g pins the current rule and fails on both prototypes by design.
 
 ## 7. Open questions for the owner

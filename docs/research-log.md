@@ -30,6 +30,12 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-12 — Issue #12 Re-Measured on `main`: Both Prototypes Reject `wlrnat_V`
+
+- **Finding:** on `main` at `72e7cb6`, neither late-guess prototype is a drop-in successor of the `M10.0u` rule. Both reject `lib/SyntheticHomotopy/EckmannHiltonNatural.fj` at `wlrnat_V` (`UNSOLVED_META`), and so `Syllepsis.fj` and `lib/Lib.fj`; the current rule accepts all 69 corpus files. `ShG1` still fails under the current rule (`kernel/TYPE_MISMATCH`), so the issue stands.
+- **Method:** the branch `investigate/same-head-12` was rebased onto `main`, and its two prototypes were ported to the current unifier. The branch's runners checked the 21 probes and 69 files (`examples/`, `examples/v2/`, `lib/` without the generated `lib/statements/`) with four binaries. Probe verdicts match the 2026-11-27 table. Details: [docs/design/same-head-unification.md](design/same-head-unification.md) §6.
+- **Not done:** tracing the `wlrnat_V` failure, timings, the `FeijoaTests` suites.
+
 ### 2026-12-07 — Single-Source `MonadTick` Step Proofs for `Validate.checkV2AppSpine` & Emptied `ValidateApp` Ratchet (Issue #124, ADR-22)
 
 - **Design & IR Specialization:** Converted `checkV2AppSpine` (`Feijoa/Frontend/V2/Validate/Defs.lean`) and its 26 shared `V2` spine, monomorphic universe-level, structural-recursion, and import-visibility helpers (`Feijoa/Frontend/V2/AST.lean`, `Validate/Defs.lean`) to `@[specialize]` `MonadTick` sources (`32` counted functions total). Eliminated both `Decidable.decide` calls (`lvlsMatch` and `recLvlsMatch` now use monomorphic `sLvlEqM`/`sLvlListEqM`/`sLvlListLenEqM`/`sLvlVarsEqM` without `List.map` allocation), peeled `collectV2AppM e` once across all three `checkV2AppSpineM` branches, checked local shadowing before peeling `collectSAppM v1`, and shared the `V2MetaEnv` lookup for `(levelArity, modes)`. Promoted all 9 first-order `V2` spine helpers to `strictCostRoots` (`24` strict roots, `0` forbidden constants, `0` `pap`), emptied the `ValidateApp` ratchet (`2 → 0`), and taught `feijoa-audit` to skip compiler-generated `SparseCasesOn` case splits (`getSparseCasesOnInfoCore`) and recognize mutual-inductive `isAuxRecursor`/`isBRecOnRecursor` helpers (with positive and negative fixtures in `FeijoaTests/AuditFixtures.lean`).

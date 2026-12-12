@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 I = sys.argv[1]
 bins = ["current", "norule", "lastresort", "ondemand"]
 files = sorted(str(p) for p in pathlib.Path("examples").glob("*.fj")) + sorted(str(p) for p in pathlib.Path("examples/v2").glob("*.fj")) \
-      + sorted(str(p) for p in pathlib.Path("lib").rglob("*.fj") if "EckmannHiltonSquares" not in str(p))
+      + sorted(str(p) for p in pathlib.Path("lib").rglob("*.fj") if "statements" not in p.parts)  # lib/statements: generated V1, rechecked by the gate
 def run(b, f):
     exe = f"{I}/feijoa.{b}"
     r = subprocess.run([exe, "check", "--json", "--root", "lib", f], capture_output=True, text=True, timeout=900)
