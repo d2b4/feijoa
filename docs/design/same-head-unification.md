@@ -1,6 +1,6 @@
 # Same-Head Unification: Problem, Literature, and a Proposed Design
 
-Status: **proposal for issue [#12](https://github.com/d2b4/feijoa/issues/12)**, written before any change to the rule. The rule described in [v2-elaborator.md](v2-elaborator.md) (rule 6, milestone `M10.0u`) is unchanged on `main`. The prototypes and measurements below are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there (§6). The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
+Status: **proposal for issue [#12](https://github.com/d2b4/feijoa/issues/12)**, written before any change to the rule; on 2026-12-12 the owner adopted the on-demand design (§7). The rule described in [v2-elaborator.md](v2-elaborator.md) (rule 6, milestone `M10.0u`) is unchanged on `main`. The prototypes and measurements below are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there (§6). The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
 
 ## 1. The problem
 
@@ -105,27 +105,47 @@ On demand accepts every probe that any variant accepts. It rejects every probe t
 **Re-measured on `main` at `72e7cb6` (2026-12-12).** On today's library, neither prototype is a drop-in successor: both reject a module that the current rule accepts. The prototypes were ported onto the current unifier, which now threads fuel through `BudgetRes`. The record step, the fixed-point guess and the on-demand drain keep their 2026-11-27 logic; the on-demand drain now passes `.outOfFuel` on instead of dropping it. The structure-head path that `M10.3` added (`hasSameStructHead`) tries the arguments *before* the unfoldings, so it is a second place where the unifier guesses; the port leaves it unchanged.
 - **Probes:** all 21 verdicts, for all four variants, match the table above.
 - **Corpus:** 69 files: `examples/`, `examples/v2/` and `lib/`, now including `EckmannHiltonSquares` and leaving out the generated `lib/statements/`, which the library gate rechecks separately. Each file was checked as above, and the current rule accepts all 69.
-  - Both prototypes reject `lib/SyntheticHomotopy/EckmannHiltonNatural.fj` at `wlrnat_V` (`UNSOLVED_META`), and with it `Syllepsis.fj` and `lib/Lib.fj`, which import it. `wlrnat_V` is built from nested `idRec`, so it reaches the drains that the first measurements left out. Why the late guess fails there has not been traced.
+  - Both prototypes reject `lib/SyntheticHomotopy/EckmannHiltonNatural.fj` at `wlrnat_V` (`UNSOLVED_META`), and with it `Syllepsis.fj` and `lib/Lib.fj`, which import it. `wlrnat_V` is built from nested `idRec`, so it reaches the drains that the first measurements left out. The next paragraph gives the cause.
   - They accept the other 66 files. Four emit `V1` that differs only in how the solved implicit is written: `Algebra`, `Identity`, `Equiv` and `MonotoneMaps` take it from the other side of the pair (`0` for `zero`, or a qualified name for the same global). In `EckmannHiltonSquares` the prototypes solve an implicit to a different term (`whiskerL …` where the current rule gives `idpath …`), which the kernel also accepts.
   - No rule now rejects 36 of the 69 files, against 2 of 30 on 2026-11-27: the library has come to depend on the rule.
 
-**Reproducing.** The probes, the script that writes them and the two runners are in [`docs/experiments/same-head-12/`](../experiments/same-head-12/). Build `feijoa` at four points and copy each binary into one directory as `feijoa.<variant>`:
+**Why `wlrnat_V` failed (2026-12-12).** The late guess failed because the unifier did not recognize two spellings of one global as the same term, not because the guess came too late. A trace (`trace.patch` in [`docs/experiments/same-head-12/`](../experiments/same-head-12/)) shows it:
+- The current rule guesses `concat …` pairs eagerly while `?_121` is unsolved, so the argument attempt assigns `?_121` directly.
+- Under late guessing another constraint solves `?_121` first, as `concat … x u` with `idpath` spelled short. The guess then compares it with the same term spelled `Foundations.Identity.idpath`, because stored definition bodies are qualified (Issue #50).
+- `a == b` fails on the spelling. Both sides unfold to an `idRec` stuck on `x`, which the structural comparison postpones. Both sides are meta-free, so the same-head rule does not run, and the guess path uses `checkMetaFree = true`, so the kernel is not asked. The guess postpones a constraint and is refused, leaving `?_124` unsolved.
+
+**Two fixes on this branch.** Each is its own commit:
+- *Spelling:* `unifyWith` treats two terms as equal when they agree after `qualifyGlobalRefs`. Under the current rule this changes no verdict and no emitted `V1` on the 69 files.
+- *Drain:* a postponed constraint whose sides zonk to the stored terms is kept without being unified again. Unification is deterministic in its zonked inputs, so the result is the same. Before this fix, late guessing re-unified every waiting constraint after each successful guess: on `Syllepsis.fj`, 345 drain rounds and 6,797 re-unifications, against one round under the current rule (counted with a temporary trace).
+
+**Results with both fixes**, on 2026-12-12:
+
+| Build | Probes | Corpus (69 files) | Corpus time | Library gate |
+| --- | --- | --- | --- | --- |
+| Current rule (`main`) | `ShG1`, `N4` rejected | 69 accepted | 9.7 s | 3.3 s |
+| Current rule with both fixes | same as `main` | same verdicts, byte-identical `V1` | 10.8 s | — |
+| On demand with both fixes | accepts `ShG1` and `N4` as well; rejects `ShAf`, `ShDf`, `ShG3`, `ShI1`, `N5` as `main` does | 69 accepted | 13.0 s | 4.9 s, `lib/statements` unchanged |
+
+Method: corpus time is the wall time of `check --json --root lib`, the median of five runs per file, summed over the 69 files, at `nice -n 19` on a shared 20-core WSL host; gate time is `scripts/verify_lib.py`'s own total. The slowdown sits in the Eckmann-Hilton files: `Syllepsis.fj` 0.75 s to 1.64 s, `EckmannHiltonNatural.fj` 0.37 s to 0.84 s; the 11 other files that take over 0.2 s slow down by 7–15 % (median 10 %), about what the spelling fix costs by qualifying both sides on every mismatch. On demand emits different `V1` in 7 files: `Algebra`, `Identity`, `Equiv` and `MonotoneMaps` only in spelling; `EckmannHiltonSquares`, `EckmannHiltonNatural` and `Syllepsis` in a solved implicit, with a term the kernel also accepts. `FeijoaTests.V2.*`, `FeijoaTests.Negative` and `FeijoaTests.LSP` pass with on demand except the §47g guard (`Hygiene.lean:724`), which pins the rejection this design removes.
+
+**Reproducing.** The probes, the script that writes them, the runners and the trace patch are in [`docs/experiments/same-head-12/`](../experiments/same-head-12/). Build `feijoa` at these points and copy each binary into one directory as `feijoa.<variant>`:
 - `main` (the merge base of this branch) for *current*;
 - this branch with `sameHeadRetries := 0` and `sameHeadLastResort := false` in `Unify.lean` for *no rule*;
 - this branch's commit "same-head rule as a last resort in drainPostponed" for *last resort*;
-- this branch's commit "drain on demand when elaboration is blocked" for *on demand*.
+- this branch's commit "drain on demand when elaboration is blocked" for *on demand*;
+- this branch's head for *on demand with both fixes*, and the head with `sameHeadLastResort := false` for *current with both fixes*.
 
-Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from the repository root, `python3 docs/experiments/same-head-12/run_corpus.py <dir>`.
+Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from the repository root, `python3 docs/experiments/same-head-12/run_corpus.py <dir>`. `compare.py` and `time_files.py` take any list of variants, the first as the baseline, and gave the table above.
 
 **Not measured yet:**
-- why `wlrnat_V` fails under both prototypes, and whether the drain inside `idRec` (`Elab.lean`) or a missing on-demand site causes it;
-- timings (median of five, as in `M10.0u`);
 - probes for the drain inside tactics (`Tactic.lean`);
-- the `FeijoaTests` suites, where §47g pins the current rule and fails on both prototypes by design.
+- `FeijoaTests.Extract` and the `V1` kernel shards (`FeijoaTests.Frontend.*`), which build the semantic model and do not elaborate through the changed unifier paths;
+- a cheaper spelling fix that gives each global one spelling when terms are built, instead of qualifying both sides on every mismatch.
 
 ## 7. Open questions for the owner
 
 1. Adopt (a)–(c) as the successor of the `M10.0u` rule, pending the measurements above? It changes when the rule commits, not whether it can.
+   **Answered (owner, 2026-12-12):** adopt on demand, (a) and (b), in three PRs: the spelling fix, the drain fix, then the rule switch with §47g flipped to accepted and new tests, accepting the extra checking time in the Eckmann-Hilton files.
 2. Is (c), naming the guess in diagnostics, wanted independently, even if the rule stays as it is?
 3. Is the solution-preservation proof of §5 worth a milestone of its own now, or later, once the guess step is separated?
 4. Which further corpora should the measurements cover (the remaining Quince files, `M12.2` probes)?

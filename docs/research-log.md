@@ -30,6 +30,13 @@ Q1–Q11 have working answers, each still a hypothesis that new evidence can reo
 
 Entries are listed in reverse chronological order (newest first), linking to detailed experiment reports under `docs/experiments/`.
 
+### 2026-12-12 — Issue #12: `wlrnat_V` Failed on a Name Spelling; On Demand Adopted
+
+- **Finding:** the late-guess prototypes rejected `wlrnat_V` because `unifyWith` treated `Foundations.Identity.idpath` and `idpath` as different terms, not because the guess came too late. Stored bodies are qualified (Issue #50); the guess compared a qualified and a short spelling inside an `idRec` stuck on a variable, the comparison postponed, and the guess was refused. A second cost came from the drain: after each successful guess it re-unified every waiting constraint (345 rounds and 6,797 re-unifications on `Syllepsis.fj`, against one round under the current rule).
+- **Fixes on `investigate/same-head-12`:** equality up to qualification in `unifyWith`, and a drain that keeps a constraint without unifying it again while its sides zonk to the stored terms. With the current rule they change no verdict and no emitted `V1` on the 69 corpus files.
+- **Result:** on demand with both fixes accepts all 69 files and the library gate, and accepts `ShG1` and `N4` as well. Corpus time rises from 9.7 s to 13.0 s (median of five runs per file, summed), mostly in the Eckmann-Hilton files; gate time from 3.3 s to 4.9 s. Method and table: [docs/design/same-head-unification.md](design/same-head-unification.md) §6.
+- **Decision (owner, 2026-12-12):** adopt on demand in three PRs: the spelling fix, the drain fix, then the rule switch with §47g flipped to accepted and new tests, accepting the extra checking time.
+
 ### 2026-12-12 — Issue #12 Re-Measured on `main`: Both Prototypes Reject `wlrnat_V`
 
 - **Finding:** on `main` at `72e7cb6`, neither late-guess prototype is a drop-in successor of the `M10.0u` rule. Both reject `lib/SyntheticHomotopy/EckmannHiltonNatural.fj` at `wlrnat_V` (`UNSOLVED_META`), and so `Syllepsis.fj` and `lib/Lib.fj`; the current rule accepts all 69 corpus files. `ShG1` still fails under the current rule (`kernel/TYPE_MISMATCH`), so the issue stands.
