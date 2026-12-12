@@ -771,7 +771,8 @@ def betaSpineStep {d n : Nat} :
 
 /-! ## 4. Zero-Closure Dimension Substitution (`FastDSub`, `dsubstFast`) -/
 
-/-- Defunctionalized dimension substitution: single substitution or general `DSub` unifier. -/
+/-- Defunctionalized dimension substitution: single substitution, the reducts' `DSub.wk1` and
+    `DSub.swap01` (issue #125), or a general `DSub` unifier. -/
 inductive FastDSub : Nat → Nat → Type where
   | single {d : Nat} (r : Dim d) : FastDSub d (d + 1)
   | wk1 {d : Nat} : FastDSub (d + 2) (d + 1)

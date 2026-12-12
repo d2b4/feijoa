@@ -178,6 +178,7 @@ specification in `Feijoa/Syntax/Subst.lean`:
      | suspMerid : FastTSub (d + 1) (n + 1) (n + 1)
      | inTruncSub : FastTSub d (n + 1) (n + 1)
      | quotInSub : FastTSub d (n + 1) (n + 1)
+     | head (k : Nat) (u : Tm d (n + k + 1)) : FastTSub d (n + k + 1) (n + 1)  -- 0 ↦ u, x + 1 ↦ x + 1 + k
      | spine (args : Array (Tm d m)) (hlen : args.size = k) : FastTSub d m (m + k)
    ```
    - `Ty.tsubstFastAt` / `Tm.tsubstFastAt` carry plain integer `(ddepth tdepth : Nat)` binder
@@ -191,7 +192,9 @@ specification in `Feijoa/Syntax/Subst.lean`:
      corollaries for `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, and each eliminator substitution.
 
 3. **Zero-closure dimension substitution (`FastDSub`, `dsubstFast`, `dsubst1Fast`) and `listMotiveFast`:**
-   - `FastDSub.single r` (`dsubst1Fast`) and `FastDSub.fn θ` (for `cofSolve` unifiers `θ : DSub`)
+   - `FastDSub.single r` (`dsubst1Fast`), `FastDSub.wk1` and `FastDSub.swap01` (`dwk1Fast`,
+     `dswap01Fast`, for the Kan/HIT reducts, issue #125) and `FastDSub.fn θ` (for `cofSolve`
+     unifiers `θ : DSub`)
      thread an integer `ddepth : Nat` with zero `DSub.lift` closures and zero `Fin.cases` under
      binders, proved equal (`Ty.dsubstFast_eq`, `Tm.dsubstFast_eq`, `Ctx.dsubstFast_eq`) to
      `dsubst` / `dsubst1`.
@@ -266,8 +269,8 @@ Since `D18`, the step functions take a `tryFast` flag and a second, non-fast rec
    `FastSubst` equivalence lemmas); Gate `[5/7]` confirms zero escape hatches.
 2. **Unit & differential tests (`FeijoaTests/Core.lean`):** test every `FastSubst` operation
    (`shiftDT`, `tshiftFast`, `dshiftFast`, `closedShiftFast`, `Ctx.lookupFast`, `Ctx.dshiftFast`,
-   `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, `tsubstFast` for every `FastTSub` constructor (12 since `quotInSub` and `spine` were added),
-   `dsubst1Fast`, `dsubstFast`, `listMotiveFast`) under nested term and dimension binders,
+   `tsubst1Fast`, `tsubst2Fast`, `tsubst3Fast`, `tsubstFast` for every `FastTSub` constructor (13 since `quotInSub`, `spine` and `head` were added),
+   `dsubst1Fast`, `dsubstFast` including `wk1`/`swap01`, `listMotiveFast`) under nested term and dimension binders,
    confirming concrete agreement with `Subst.lean`.
 3. **Profiling probes & regression checks (`scripts/bench.sh`, `tests/boundaries.sh`):** preserve
    the `Probe/PP.fj` two-path `concat` probe and verify both `Probe/PP.fj` and

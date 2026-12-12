@@ -25,13 +25,14 @@ open Feijoa.Syntax
 
 /-! ## 0. Dimension Strengthening (`tyDown0`) & Cofibration Helpers -/
 
-private def shiftAt {d : Nat} : (k : Nat) → DSub (d + k + 1) (d + k)
+/-- Insert a fresh dimension at index `k` (`i ↦ i` below `k`, `i ↦ i + 1` from `k`). -/
+def shiftAt {d : Nat} : (k : Nat) → DSub (d + k + 1) (d + k)
   | 0 => DSub.shift
   | k + 1 => DSub.lift (shiftAt k)
 
 /-- Lower a dimension past index `k` (the inverse of `shiftAt k`), by index arithmetic
     rather than `Fin.cases` (issue #125): `none` exactly on `var k`. -/
-private def dimDownAt {d : Nat} (k : Nat) : Dim (d + k + 1) → Option (Dim (d + k))
+def dimDownAt {d : Nat} (k : Nat) : Dim (d + k + 1) → Option (Dim (d + k))
   | .zero => some .zero
   | .one => some .one
   | .var i =>
@@ -221,7 +222,7 @@ mutual
         | _, _, _, _, _ => none
 end
 
-private theorem shiftAt_apply {d : Nat} :
+theorem shiftAt_apply {d : Nat} :
     ∀ (k : Nat) (i : Fin (d + k)),
       shiftAt k i = if _h : i.val < k then .var ⟨i.val, by omega⟩ else .var ⟨i.val + 1, by omega⟩
   | 0, i => by simp only [shiftAt, DSub.shift, Nat.not_lt_zero, ↓reduceDIte]; rfl
@@ -255,6 +256,21 @@ private theorem dimDownAt_sound {d : Nat} :
           have h' : ¬ (i.val - 1 < k) := by omega
           simp only [Dim.subst, shiftAt_apply, h', ↓reduceDIte]
           congr 1; apply Fin.ext; dsimp only; omega
+
+/-- `dimDownAt k` inverts `shiftAt k` exactly: it lowers every shifted dimension (with
+    `dimDownAt_sound`, `dimDownAt k r = some r'` iff `r = r'.subst (shiftAt k)`). -/
+theorem dimDownAt_shiftAt {d : Nat} (k : Nat) :
+    ∀ (r : Dim (d + k)), dimDownAt k (r.subst (shiftAt k)) = some r
+  | .zero => rfl
+  | .one => rfl
+  | .var i => by
+      simp only [Dim.subst, shiftAt_apply]
+      by_cases hlt : i.val < k
+      · simp only [hlt, ↓reduceDIte, dimDownAt]
+      · have h1 : ¬ (i.val + 1 < k) := by omega
+        have h2 : ¬ (i.val + 1 = k) := by omega
+        simp only [hlt, ↓reduceDIte, dimDownAt, h1, h2]
+        congr 2
 
 private theorem cofDownAt_sound {d : Nat} :
     ∀ (k : Nat) (a : Cof (d + k + 1)) (a' : Cof (d + k)),
