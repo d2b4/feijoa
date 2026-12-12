@@ -702,9 +702,10 @@ def leadingImplicits : List BinderMode → Nat
   | _ => 0
 
 /-- `(a : T)` against `V1` `(a' : T') x₁ … xₖ`, where `k ≠ 0` is the number of leading implicit
-    binders `T` declares. These are the arguments the elaborator inserts when the annotated term
-    is applied, directly or through a typed `let` (issue #236). Like `V2ArgsMatch.skipImp`, the
-    inserted arguments are left to the kernel's typing. -/
+    binders `T` declares. These are the arguments the elaborator inserts for an annotated term it
+    applies, and for a typed `let`'s right-hand side wherever the `let` is used (issue #236). Like
+    `V2ArgsMatch.skipImp`, the inserted arguments are left to the kernel's typing. An implicit
+    binder after an explicit one is not covered. -/
 def checkV2AnnImplicits (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (a T : V2Expr)
     (v1 : SExpr) : Bool :=
   match collectSApp v1 with

@@ -647,6 +647,12 @@ private def i236Ok (name src : String) : Bool :=
   "module UseO2\nimport LibP\ndef b2 : Bool := let c : Pi {A : U 0} -> El A -> El A := idT in c true\n"
 #guard i236Ok "UseO1"
   "module UseO1\nimport LibP as Q\ndef b1 : Bool := (Q.idT : Pi {A : U 0} -> El A -> El A) true\n"
+-- Two leading implicits, and a typed `let` whose right-hand side is used with nothing applied.
+#guard i236Ok "UseK2" "module UseK2\nimport LibP\n\
+  def k2 {A : U 0} {B : U 0} (x : El A) (y : El B) : El A := x\n\
+  def b4 : Bool := (k2 : Pi {A : U 0} -> Pi {B : U 0} -> El A -> El B -> El A) true zero\n"
+#guard i236Ok "UseL0"
+  "module UseL0\nimport LibP\ndef b5 : Bool -> Bool := let c : Pi {A : U 0} -> El A -> El A := idT in c\n"
 -- The count comes from the source annotation. Annotated with an explicit `A`, the source is
 -- rejected by batch; the kernel accepts a `V1` that inserts `cBool 0`, and the validator refuses
 -- it, since the annotation declares no implicit binder.
