@@ -1061,6 +1061,10 @@ def TSub.spine {d m k : Nat} (args : Array (Tm d m)) (hlen : args.size = k) : TS
     if h : x.val < k then args[k - 1 - x.val]'(by omega)
     else .var ⟨x.val - k, by omega⟩
 
+/-- Declarative form of `FastTSub.head`: `0 ↦ u`, `x + 1 ↦ x + 1 + k`. -/
+def TSub.head {d n : Nat} (k : Nat) (u : Tm d (n + k + 1)) : TSub d (n + k + 1) (n + 1) :=
+  Fin.cases u (fun x => .var ⟨x.val + 1 + k, by omega⟩)
+
 /-- Specification map from `FastTSub` back to declarative `TSub`. -/
 def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
   | .single u => TSub.single u
@@ -1074,6 +1078,7 @@ def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
   | .suspMerid => TSub.suspMerid
   | .inTruncSub => TSub.inTruncSub
   | .quotInSub => TSub.quotInSub
+  | .head k u => TSub.head k u
   | .spine args hlen => TSub.spine args hlen
 
 /-- Shift a term by `(dd, td)` in one pass, with an $O(1)$ identity short-circuit at `(0, 0)`. -/
@@ -1288,6 +1293,15 @@ private theorem FastTSub.applyVar_eq {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (d
         · have hs0 : x.val - td ≠ 0 := by omega
           simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
             Nat.not_lt_zero, Fin.val_succ]
+          congr 1; apply Fin.ext; dsimp only; omega
+    | head k u =>
+        simp only [FastTSub.toTSub, TSub.head, fin_cases_nat]
+        by_cases h0 : x.val = td
+        · have hs0 : x.val - td = 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, shiftTerm_eq]
+        · have hs0 : x.val - td ≠ 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
+            Nat.not_lt_zero]
           congr 1; apply Fin.ext; dsimp only; omega
     | spine args hlen =>
         subst hlen
@@ -1724,6 +1738,8 @@ theorem mkApps_peelApps {d n : Nat} :
 
 def FastDSub.toDSub {k d : Nat} : FastDSub k d → DSub k d
   | .single r => DSub.single r
+  | .wk1 => DSub.wk1
+  | .swap01 => DSub.swap01
   | .fn σ => σ
 
 theorem shiftDim_eq {k0 : Nat} (dd : Nat) (r : Dim k0) :
@@ -1775,6 +1791,35 @@ private theorem FastDSub.applyDim_eq {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Na
           simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Dim.subst, DSub.shiftAt,
             Nat.not_lt_zero]
           congr 1; apply Fin.ext; dsimp only; omega
+    | wk1 =>
+        simp only [FastDSub.toDSub, DSub.wk1, fin_cases_nat]
+        by_cases h0 : i.val = dd
+        · have hs0 : i.val - dd = 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Dim.subst, DSub.shiftAt,
+            Nat.not_lt_zero]
+          congr 1; apply Fin.ext; simp only [Fin.val_zero]; omega
+        · have hs0 : i.val - dd ≠ 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Dim.subst, DSub.shiftAt,
+            Nat.not_lt_zero]
+          congr 1; apply Fin.ext; simp only [Fin.val_succ]; omega
+    | swap01 =>
+        simp only [FastDSub.toDSub, DSub.swap01, fin_cases_nat]
+        by_cases h0 : i.val = dd
+        · have hs0 : i.val - dd = 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Dim.subst, DSub.shiftAt,
+            Nat.not_lt_zero]
+          congr 1; apply Fin.ext; simp only [Fin.val_one]; omega
+        · have hs0 : i.val - dd ≠ 0 := by omega
+          simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte]
+          by_cases h1 : i.val = dd + 1
+          · have hs1 : i.val - dd - 1 = 0 := by omega
+            simp only [hs1, ↓reduceDIte]; simp only [h1, ↓reduceDIte, Dim.subst, DSub.shiftAt,
+              Nat.not_lt_zero]
+            congr 1; apply Fin.ext; simp only [Fin.val_zero]; omega
+          · have hs1 : i.val - dd - 1 ≠ 0 := by omega
+            simp only [hs1, ↓reduceDIte]; simp only [h1, ↓reduceDIte, Dim.subst, DSub.shiftAt,
+              Nat.not_lt_zero]
+            congr 1; apply Fin.ext; simp only [Fin.val_succ]; omega
     | fn σ =>
         simp only [FastDSub.toDSub, shiftDim_eq]
 
@@ -2130,7 +2175,101 @@ theorem Ty.dsubst1Fast_eq {d n : Nat} (A : Ty (d + 1) n) (r : Dim d) :
 theorem Tm.dsubst1Fast_eq {d n : Nat} (t : Tm (d + 1) n) (r : Dim d) :
     t.dsubst1Fast r = t.dsubst1 r := t.dsubstFast_eq (.single r)
 
+/-! ## 5. Zero-Closure Shorthands for the HIT & Cubical Reducts (issues #124/#125) -/
+
+theorem Dim.dshiftFast_eq {d : Nat} (r : Dim d) : r.dshiftFast = r.dshift := by
+  simp only [Dim.dshiftFast, Dim.dshiftAt_eq, DSub.shiftAt_zero_one, Dim.dshift]
+
+theorem Cof.dshiftFast_eq {d : Nat} (a : Cof d) : a.dshiftFast = a.dshift := by
+  simp only [Cof.dshiftFast, Cof.dshiftAt_eq, DSub.shiftAt_zero_one, Cof.dshift]
+
+theorem Cof.dsubst1Fast_eq {d : Nat} (a : Cof (d + 1)) (r : Dim d) :
+    a.dsubst1Fast r = Cof.dsubst1 r a := by
+  simp only [Cof.dsubst1Fast, Cof.dsubstFastAt_eq]; rfl
+
+theorem FaceCtx.dshiftFast_eq {d : Nat} : (Φ : FaceCtx d) → Φ.dshiftFast = Φ.dshift
+  | [] => rfl
+  | a :: Φ => by
+      simp only [FaceCtx.dshiftFast, FaceCtx.dshift, List.map, Cof.dshiftFast_eq,
+        FaceCtx.dshiftFast_eq Φ]
+
+theorem Ty.dwk1Fast_eq {d n : Nat} (A : Ty (d + 1) n) : A.dwk1Fast = A.dsubst DSub.wk1 :=
+  A.dsubstFast_eq .wk1
+
+theorem Tm.dwk1Fast_eq {d n : Nat} (t : Tm (d + 1) n) : t.dwk1Fast = t.dsubst DSub.wk1 :=
+  t.dsubstFast_eq .wk1
+
+theorem Ty.dswap01Fast_eq {d n : Nat} (A : Ty (d + 2) n) : A.dswap01Fast = A.dsubst DSub.swap01 :=
+  A.dsubstFast_eq .swap01
+
+/-- Every `head` instance the reducts use is the declarative substitution or renaming it replaces. -/
+theorem TSub.head_truncSquash {d n : Nat} :
+    TSub.head (d := d + 1) (n := n) 3 (.squash (.var 3) (.var 2) (.var 0)) = TSub.truncSquash := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.truncSquash, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotEqSub {d n : Nat} :
+    TSub.head (d := d + 1) (n := n) 2 (.quotEq (.var 2) (.var 1) (.var 0) (.var 0)) =
+      TSub.quotEqSub := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.quotEqSub, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotSetP {d n : Nat} :
+    TSub.head (d := d + 1) (n := n) 5 (.papp (.var 3) (.var 0)) = TSub.quotSetP := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.quotSetP, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotSetQ {d n : Nat} :
+    TSub.head (d := d + 1) (n := n) 6 (.papp (.var 3) (.var 0)) = TSub.quotSetQ := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.quotSetQ, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotTruncSub {d n : Nat} :
+    TSub.head (d := d + 2) (n := n) 7
+        (.quotTrunc (.var 7) (.var 6) (.var 5) (.var 4) (.var 1) (.var 0)) =
+      TSub.quotTruncSub := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.quotTruncSub, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotEqL {d n : Nat} :
+    TSub.head (d := d) (n := n) 2 (.var 2) = TSub.ofRen TRen.quotEqL := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.ofRen, TRen.quotEqL, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotEqR {d n : Nat} :
+    TSub.head (d := d) (n := n) 2 (.var 1) = TSub.ofRen TRen.quotEqR := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.ofRen, TRen.quotEqR, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotSetX {d n : Nat} :
+    TSub.head (d := d) (n := n) 3 (.var 3) = TSub.ofRen TRen.quotSetX := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.ofRen, TRen.quotSetX, Fin.cases_succ]; congr 1
+
+theorem TSub.head_quotSetY {d n : Nat} :
+    TSub.head (d := d) (n := n) 4 (.var 3) = TSub.ofRen TRen.quotSetY := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TSub.head, TSub.ofRen, TRen.quotSetY, Fin.cases_succ]; congr 1
+
+theorem TRen.shiftAt_lift_shift {n : Nat} :
+    TRen.shiftAt (n := n + 1) (n' := n + 2) 1 1 (Nat.le_refl _) = TRen.lift TRen.shift := by
+  funext x; refine Fin.cases rfl (fun j => ?_) x
+  simp only [TRen.shiftAt, TRen.lift, TRen.shift, Fin.cases_succ, Fin.val_succ]
+  have : ¬ (j.val + 1 < 1) := by omega
+  simp only [this, ↓reduceDIte]; apply Fin.ext; simp only [Fin.val_succ]
+
+theorem TRen.shiftAt_shift2 {n : Nat} :
+    TRen.shiftAt (n := n) (n' := n + 2) 0 2 (Nat.le_refl _) = TRen.shift2 := by
+  funext x; simp only [TRen.shiftAt, Nat.not_lt_zero, ↓reduceDIte, TRen.shift2]
+  apply Fin.ext; simp only [Fin.val_succ]
+
+theorem TRen.shiftAt_shift3 {n : Nat} :
+    TRen.shiftAt (n := n) (n' := n + 3) 0 3 (Nat.le_refl _) = TRen.shift3 := by
+  funext x; simp only [TRen.shiftAt, Nat.not_lt_zero, ↓reduceDIte, TRen.shift3]
+  apply Fin.ext; simp only [Fin.val_succ]
+
 end Feijoa.Syntax
+
 
 /-- Rewrite all `*Fast` substitution, shift, and context-lookup operations to their declarative
     `Feijoa.Syntax.Subst` counterparts in one step without maintaining per-site rewrite lists. -/
@@ -2144,4 +2283,6 @@ macro "unfold_fast" loc:(Lean.Parser.Tactic.location)? : tactic =>
       Feijoa.Syntax.Ty.tsubstFast_eq, Feijoa.Syntax.Tm.tsubstFast_eq,
       Feijoa.Syntax.FastTSub.toTSub,
       Feijoa.Syntax.Ty.dsubstFast_eq, Feijoa.Syntax.Tm.dsubstFast_eq,
-      Feijoa.Syntax.Ctx.dsubstFast_eq, Feijoa.Syntax.FastDSub.toDSub] $[$loc]?)
+      Feijoa.Syntax.Ctx.dsubstFast_eq, Feijoa.Syntax.FastDSub.toDSub,
+      Feijoa.Syntax.Dim.dshiftFast_eq, Feijoa.Syntax.Cof.dshiftFast_eq,
+      Feijoa.Syntax.Cof.dsubst1Fast_eq, Feijoa.Syntax.FaceCtx.dshiftFast_eq] $[$loc]?)

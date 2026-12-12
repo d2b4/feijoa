@@ -853,7 +853,7 @@ mutual
       match t with
       | .const c ls =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           cases unfoldConst with
           | true =>
               simp only [↓reduceIte] at h
@@ -874,13 +874,13 @@ mutual
               cases h; exact ⟨.refl ht, ht⟩
       | .ann e A =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨hA, he, hTyEq⟩ := ht.inv_ann hSig
           have hstep : TmEq S Φ Γ (.ann e A) e T := .conv (.ann_beta hA he) hTyEq
           exact whnf_step hSig hstep (fun hm => whnfTm_sound hSig fuel unfoldConst hm h)
       | .app f u =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨head', hhd_ok, h⟩ := CheckOutcome.bind_ok h
           have hEqApp : mkApps (peelApps f [u]).1 (peelApps f [u]).2 = .app f u :=
             mkApps_peelApps f [u]
@@ -906,7 +906,7 @@ mutual
               exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .fst p =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨p', hp_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, B, hp, hTyEq⟩ := ht.inv_fst hSig
           obtain ⟨hpEq, hp'⟩ := whnfTm_sound hSig fuel true hp hp_ok
@@ -923,7 +923,7 @@ mutual
             exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .snd p =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨p', hp_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, B, hp, hTyEq⟩ := ht.inv_snd hSig
           obtain ⟨hpEq, hp'⟩ := whnfTm_sound hSig fuel true hp hp_ok
@@ -950,7 +950,7 @@ mutual
             exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .papp p r =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨p', hp_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, a0, a1, hp, hTyEq⟩ := ht.inv_papp hSig
           obtain ⟨hpEq, hp'⟩ := whnfTm_sound hSig fuel true hp hp_ok
@@ -1037,7 +1037,7 @@ mutual
           · exact hOther h
       | .emptyRec C s =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨s', hs_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨hC, hs, hTyEq⟩ := ht.inv_emptyRec hSig
           obtain ⟨hsEq, _⟩ := whnfTm_sound hSig fuel true hs hs_ok
@@ -1046,7 +1046,7 @@ mutual
           cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .boolRec C s u0 u1 =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨s', hs_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨hC, hs, h0, h1, hTyEq⟩ := ht.inv_boolRec hSig
           obtain ⟨hsEq, _⟩ := whnfTm_sound hSig fuel true hs hs_ok
@@ -1066,7 +1066,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .natRec C z step s =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨s', hs_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨hC, hz, hstep, hs, hTyEq⟩ := ht.inv_natRec hSig
           obtain ⟨hsEq0, hs'0⟩ := whnfTm_sound hSig fuel true hs hs_ok
@@ -1097,7 +1097,7 @@ mutual
           · cases h; exact ⟨hCong0, (hCong0.hasTypes hSig).2⟩
       | .sumRec C u v s =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨s', hs_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, B, hA, hB, hC, hu, hv, hs, hTyEq⟩ := ht.inv_sumRec hSig
           obtain ⟨hsEq, hs'⟩ := whnfTm_sound hSig fuel true hs hs_ok
@@ -1125,7 +1125,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .listRec C z c xs =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨xs', hxs_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, hA, hC, hz, hc, hxs, hTyEq⟩ := ht.inv_listRec hSig
           obtain ⟨hxsEq, hxs'⟩ := whnfTm_sound hSig fuel true hxs hxs_ok
@@ -1151,7 +1151,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .loop r =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           have hTyEq := ht.inv_loop hSig
           have hΓ := ht.ctxWf
           split at h
@@ -1169,7 +1169,7 @@ mutual
             · cases h; exact ⟨.refl ht, ht⟩
       | .s1Rec C b l x =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨x', hx_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨hC, hb, hl, hl0, hl1, hx, hTyEq⟩ := ht.inv_s1Rec hSig
           obtain ⟨hxEq, hx'⟩ := whnfTm_sound hSig fuel true hx hx_ok
@@ -1198,7 +1198,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .merid a r =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨A, _, ha, hTyEq⟩ := ht.inv_merid hSig
           split at h
           · next h0 =>
@@ -1215,7 +1215,7 @@ mutual
             · cases h; exact ⟨.refl ht, ht⟩
       | .suspRec C nTerm sTerm m x =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨x', hx_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, hA, hC, hn, hs, hm, hm0, hm1, hx, hTyEq⟩ := ht.inv_suspRec hSig
           obtain ⟨hxEq, hx'⟩ := whnfTm_sound hSig fuel true hx hx_ok
@@ -1259,7 +1259,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .coeSusp A r r' b =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨hA, hb, hTyEq⟩ := ht.inv_coeSusp hSig
           split at h
           · next hrr' =>
@@ -1303,7 +1303,7 @@ mutual
             · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .squash x y r =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨A, _, hx, hy, hTyEq⟩ := ht.inv_squash hSig
           split at h
           · next h0 =>
@@ -1318,7 +1318,7 @@ mutual
             · cases h; exact ⟨.refl ht, ht⟩
       | .truncRec C f sq x =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨x', hx_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, hA, hC, hf, hsq, hx, hTyEq⟩ := ht.inv_truncRec hSig
           obtain ⟨hxEq, hx'⟩ := whnfTm_sound hSig fuel true hx hx_ok
@@ -1360,7 +1360,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .coeTrunc A r r' b =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨hA, hb, hTyEq⟩ := ht.inv_coeTrunc hSig
           split at h
           · next hrr' =>
@@ -1405,7 +1405,7 @@ mutual
             · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .idRec A a0 C dTerm e =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨e', he_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨a1, hA, h0, hC, hd, he, hTyEq⟩ := ht.inv_idRec hSig
           have h1 : HasType S Φ Γ a1 A := (he.tyWf hSig).inv_id.2.2
@@ -1478,7 +1478,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .coeId A a0 a1 r r' b =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨hA, h0, h1, hb, hTyEq⟩ := ht.inv_coeId hSig
           split at h
           · next hrr' =>
@@ -1532,7 +1532,7 @@ mutual
             · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .quotEq a0 a1 rel r =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨A, R, hA, hR, ha0, ha1, hrel, hTyEq⟩ := ht.inv_quotEq hSig
           split at h
           · next h0 =>
@@ -1551,7 +1551,7 @@ mutual
             · cases h; exact ⟨.refl ht, ht⟩
       | .quotTrunc x y p q r s =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨A, R, _, _, hx, hy, hp, hq, hTyEq⟩ := ht.inv_quotTrunc hSig
           split at h
           · next hr0 =>
@@ -1580,7 +1580,7 @@ mutual
                 · cases h; exact ⟨.refl ht, ht⟩
       | .quotRec C f eq tr x =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨x', hx_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, R, hA, hR, hC, hf, heq, htr, hx, hTyEq⟩ := ht.inv_quotRec hSig
           obtain ⟨hxEq, hx'⟩ := whnfTm_sound hSig fuel true hx hx_ok
@@ -1686,7 +1686,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .coeQuot A R r r' b =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨hA, hR, hb, hTyEq⟩ := ht.inv_coeQuot hSig
           split at h
           · next hrr' =>
@@ -1752,7 +1752,7 @@ mutual
             · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .glueP f g c r =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨A, B, C, hA, hB, hC, hf, hg, hc, hTyEq⟩ := ht.inv_glueP hSig
           split at h
           · next h0 =>
@@ -1771,7 +1771,7 @@ mutual
             · cases h; exact ⟨.refl ht, ht⟩
       | .pushoutRec M fl fr fg x =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨x', hx_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨A, B, C, f, g, hA, hB, hC, hf, hg, hM, hfl, hfr, hfg, hfg0, hfg1, hx, hTyEq⟩ :=
             ht.inv_pushoutRec hSig
@@ -1892,7 +1892,7 @@ mutual
           · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .coePushout A B C f g r r' b =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨hA, hB, hC, hf, hg, hb, hTyEq⟩ := ht.inv_coePushout hSig
           split at h
           · next hrr' =>
@@ -1981,7 +1981,7 @@ mutual
           intro ht h; cases h; exact ⟨.refl ht, ht⟩
       | .split φ u ψ v =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨_, hT, hu, hv, hov⟩ := ht.inv_split hSig
           split at h
           · next hφ =>
@@ -1996,7 +1996,7 @@ mutual
             · cases h; exact ⟨.refl ht, ht⟩
       | .com A r r' φ u b =>
           intro ht h
-          simp only [whnfTm, Tm.dsubst1Fast_eq, Ctx.dshiftFast_eq] at h
+          simp only [whnfTm, Tm.dsubst1Fast_eq, Ctx.dshiftFast_eq] at h; try unfold_reducts at h
           obtain ⟨hA, hu, hb, hcap, hTyEq⟩ := ht.inv_com hSig
           split at h
           · next hrr' =>
@@ -2200,7 +2200,7 @@ mutual
                   cases h; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
       | .fhcom A r r' φ u b =>
           intro ht h
-          simp only [whnfTm, Tm.dsubst1Fast_eq, Ctx.dshiftFast_eq, Ty.dshiftFast_eq] at h
+          simp only [whnfTm, Tm.dsubst1Fast_eq, Ctx.dshiftFast_eq, Ty.dshiftFast_eq] at h; try unfold_reducts at h
           obtain ⟨hd, hA, hu, hb, hcap, hTyEq⟩ := ht.inv_fhcom hSig
           cases hrr' : entailsDec d Φ (.ceq r r') with
           | true =>
@@ -2418,7 +2418,7 @@ mutual
                   · cases h; exact ⟨.refl ht, ht⟩
       | .cGlue φ u e b =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨l, hu, hb, he, hTyEq⟩ := ht.inv_cGlue hSig
           split at h
           · next hφ =>
@@ -2428,7 +2428,7 @@ mutual
           · cases h; exact ⟨.refl ht, ht⟩
       | .glueTm φ U e B u a =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨hU, hB, he, hu, ha, hbd, hTyEq⟩ := ht.inv_glueTm hSig
           split at h
           · next hφ =>
@@ -2438,7 +2438,7 @@ mutual
           · cases h; exact ⟨.refl ht, ht⟩
       | .unglue φ e B g =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨U, hU, hB, he, hg, hTyEq⟩ := ht.inv_unglue hSig
           split at h
           · next hφ =>
@@ -2463,7 +2463,7 @@ mutual
             · cases h; exact ⟨hCong, (hCong.hasTypes hSig).2⟩
       | .lift a =>
           intro ht h
-          simp only [whnfTm] at h
+          simp only [whnfTm] at h; try unfold_reducts at h
           obtain ⟨l, ha, hTyEq⟩ := ht.inv_lift hSig
           obtain ⟨a', ha_ok, h⟩ := CheckOutcome.bind_ok h
           obtain ⟨haEq, ha'⟩ := whnfTm_sound hSig fuel true ha ha_ok

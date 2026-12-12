@@ -1,5 +1,5 @@
 import Feijoa.Rules.CofDec.Defs
-import Feijoa.Syntax.FastSubst.Defs
+import Feijoa.Syntax.FastSubst.Reducts
 import Feijoa.Syntax.LvlSubst.Defs
 
 namespace Feijoa.Extract
@@ -16,9 +16,18 @@ def extCofSatBool {k d : Nat} (ρ : DSub k d) : Cof d → Bool
   | .cand a b => extCofSatBool ρ a && extCofSatBool ρ b
   | .call a => extCofSatBool (DSub.lift ρ) a
 
+/-- `extCofSatBool DSub.id` without the `DSub.lift` closure under `∀` (issue #125):
+    `DSub.lift DSub.id = DSub.id`, so the assignment stays the identity
+    (`extCofSatIdBool_eq`). -/
+def extCofSatIdBool {d : Nat} : Cof d → Bool
+  | .ceq r s => decide (r = s)
+  | .cor a b => extCofSatIdBool a || extCofSatIdBool b
+  | .cand a b => extCofSatIdBool a && extCofSatIdBool b
+  | .call a => extCofSatIdBool a
+
 /-- Constructive boolean truth value of a 0-dimensional cofibration `φ : Cof 0` (`[] ⊢ φ`). -/
 def extCofEval0 (φ : Cof 0) : Bool :=
-  extCofSatBool DSub.id φ
+  extCofSatIdBool φ
 
 def isRefutable0 (φ : Cof 0) : Bool :=
   entailsDec 0 [φ] .cbot
@@ -68,7 +77,7 @@ mutual
               | .lift x => extWhnfTy fuel S (.el x)
               | _ => some (.el a')
         | .glue φ T e B =>
-            if extCofSatBool DSub.id φ then
+            if extCofSatIdBool φ then
               extWhnfTy fuel S T
             else
               some (.glue φ T e B)
@@ -142,7 +151,7 @@ mutual
           match x' with
           | .base => extWhnfTm fuel S b
           | .loop r => extWhnfTm fuel S (l.dsubst1Fast r)
-          | .fhcom .s1 r r' φ u a => extWhnfTm fuel S (s1RecFhcomReduct C b l r r' φ u a)
+          | .fhcom .s1 r r' φ u a => extWhnfTm fuel S (s1RecFhcomReductFast C b l r r' φ u a)
           | _ => some (.s1Rec C b l x')
     | _ + 1, _, _, _, .merid a r =>
         match r with
@@ -156,7 +165,7 @@ mutual
           | .south => extWhnfTm fuel S sTerm
           | .merid a r => extWhnfTm fuel S ((m.dsubst1Fast r).tsubst1Fast a)
           | .fhcom (.susp A0) r r' φ u a =>
-              extWhnfTm fuel S (suspRecFhcomReduct A0 C nTerm sTerm m r r' φ u a)
+              extWhnfTm fuel S (suspRecFhcomReductFast A0 C nTerm sTerm m r r' φ u a)
           | _ => some (.suspRec C nTerm sTerm m x')
     | fuel + 1, S, _, _, .coeSusp A r r' b =>
         if r = r' then extWhnfTm fuel S b
@@ -167,7 +176,7 @@ mutual
             | .south => some .south
             | .merid a s => extWhnfTm fuel S (.merid (Tm.coe A r r' a) s)
             | .fhcom (.susp _) s s' ψ v c =>
-                extWhnfTm fuel S (coeSuspFhcomReduct A r r' s s' ψ v c)
+                extWhnfTm fuel S (coeSuspFhcomReductFast A r r' s s' ψ v c)
             | _ => some (.coeSusp A r r' b')
     | fuel + 1, S, _, _, .squash x y r =>
         match r with
@@ -180,7 +189,7 @@ mutual
           | .inTrunc a => extWhnfTm fuel S (f.tsubst1Fast a)
           | .squash x0 y0 r => extWhnfTm fuel S (truncRecSquashReduct C f sq x0 y0 r)
           | .fhcom (.trunc A0) r r' φ u a =>
-              extWhnfTm fuel S (truncRecFhcomReduct A0 C f sq r r' φ u a)
+              extWhnfTm fuel S (truncRecFhcomReductFast A0 C f sq r r' φ u a)
           | _ => some (.truncRec C f sq x')
     | fuel + 1, S, _, _, .coeTrunc A r r' b =>
         if r = r' then extWhnfTm fuel S b
@@ -191,23 +200,23 @@ mutual
             | .squash x y s =>
                 extWhnfTm fuel S (.squash (.coeTrunc A r r' x) (.coeTrunc A r r' y) s)
             | .fhcom (.trunc _) s s' ψ v c =>
-                extWhnfTm fuel S (coeTruncFhcomReduct A r r' s s' ψ v c)
+                extWhnfTm fuel S (coeTruncFhcomReductFast A r r' s s' ψ v c)
             | _ => some (.coeTrunc A r r' b')
     | fuel + 1, S, _, _, .idRec A a0 C dTerm e =>
         (extWhnfTm fuel S e).bind fun e' =>
           match e' with
-          | .idIn φ p => extWhnfTm fuel S (idRecIdInReduct A a0 C dTerm φ p)
+          | .idIn φ p => extWhnfTm fuel S (idRecIdInReductFast A a0 C dTerm φ p)
           | .fhcom (.id _ _ a1') r r' φ u a =>
-              extWhnfTm fuel S (idRecFhcomReduct A a0 a1' C dTerm r r' φ u a)
+              extWhnfTm fuel S (idRecFhcomReductFast A a0 a1' C dTerm r r' φ u a)
           | _ => some (.idRec A a0 C dTerm e')
     | fuel + 1, S, _, _, .coeId A a0 a1 r r' b =>
         if r = r' then extWhnfTm fuel S b
         else
           (extWhnfTm fuel S b).bind fun b' =>
             match b' with
-            | .idIn φ p => extWhnfTm fuel S (coeIdIdInReduct A a0 a1 r r' φ p)
+            | .idIn φ p => extWhnfTm fuel S (coeIdIdInReductFast A a0 a1 r r' φ p)
             | .fhcom (.id _ _ _) s s' ψ v c =>
-                extWhnfTm fuel S (coeIdFhcomReduct A a0 a1 r r' s s' ψ v c)
+                extWhnfTm fuel S (coeIdFhcomReductFast A a0 a1 r r' s s' ψ v c)
             | _ => some (.coeId A a0 a1 r r' b')
     | fuel + 1, S, _, _, .quotEq a0 a1 rel r =>
         match r with
@@ -229,9 +238,9 @@ mutual
           | .quotIn a => extWhnfTm fuel S (f.tsubst1Fast a)
           | .quotEq a0 a1 rel r => extWhnfTm fuel S (quotRecEqReduct eq a0 a1 rel r)
           | .quotTrunc x0 y0 p0 q0 r s =>
-              extWhnfTm fuel S (quotRecTruncReduct C f eq tr x0 y0 p0 q0 r s)
+              extWhnfTm fuel S (quotRecTruncReductFast C f eq tr x0 y0 p0 q0 r s)
           | .fhcom (.quot A0 R0) r r' φ u a =>
-              extWhnfTm fuel S (quotRecFhcomReduct A0 R0 C f eq tr r r' φ u a)
+              extWhnfTm fuel S (quotRecFhcomReductFast A0 R0 C f eq tr r r' φ u a)
           | _ => some (.quotRec C f eq tr x')
     | fuel + 1, S, _, _, .coeQuot A R r r' b =>
         if r = r' then extWhnfTm fuel S b
@@ -240,11 +249,11 @@ mutual
             match b' with
             | .quotIn a => some (.quotIn (Tm.coe A r r' a))
             | .quotEq a0 a1 rel s =>
-                extWhnfTm fuel S (coeQuotEqReduct A R r r' a0 a1 rel s)
+                extWhnfTm fuel S (coeQuotEqReductFast A R r r' a0 a1 rel s)
             | .quotTrunc x y p q s1 s2 =>
-                extWhnfTm fuel S (coeQuotTruncReduct A R r r' x y p q s1 s2)
+                extWhnfTm fuel S (coeQuotTruncReductFast A R r r' x y p q s1 s2)
             | .fhcom (.quot _ _) s s' ψ v c =>
-                extWhnfTm fuel S (coeQuotFhcomReduct A R r r' s s' ψ v c)
+                extWhnfTm fuel S (coeQuotFhcomReductFast A R r r' s s' ψ v c)
             | _ => some (.coeQuot A R r r' b')
     | fuel + 1, S, _, _, .glueP f g c r =>
         match r with
@@ -258,7 +267,7 @@ mutual
           | .inrP b => extWhnfTm fuel S (fr.tsubst1Fast b)
           | .glueP _ _ c r => extWhnfTm fuel S ((fg.dsubst1Fast r).tsubst1Fast c)
           | .fhcom (.pushout A0 B0 C0 f0 g0) r r' φ u a =>
-              extWhnfTm fuel S (pushoutRecFhcomReduct A0 B0 C0 f0 g0 M fl fr fg r r' φ u a)
+              extWhnfTm fuel S (pushoutRecFhcomReductFast A0 B0 C0 f0 g0 M fl fr fg r r' φ u a)
           | _ => some (.pushoutRec M fl fr fg x')
     | fuel + 1, S, _, _, .coePushout A B C f g r r' b =>
         if r = r' then extWhnfTm fuel S b
@@ -268,9 +277,9 @@ mutual
             | .inlP a => some (.inlP (Tm.coe A r r' a))
             | .inrP b0 => some (.inrP (Tm.coe B r r' b0))
             | .glueP _ _ c s =>
-                extWhnfTm fuel S (coePushoutGlueReduct A B C f g r r' c s)
+                extWhnfTm fuel S (coePushoutGlueReductFast A B C f g r r' c s)
             | .fhcom (.pushout _ _ _ _ _) s s' ψ v c =>
-                extWhnfTm fuel S (coePushoutFhcomReduct A B C f g r r' s s' ψ v c)
+                extWhnfTm fuel S (coePushoutFhcomReductFast A B C f g r r' s s' ψ v c)
             | _ => some (.coePushout A B C f g r r' b')
     | _ + 1, _, _, _, .coeHit (A@(.leaf _)) r r' b
     | _ + 1, _, _, _, .coeHit (A@(.unOp .list _)) r r' b
@@ -281,8 +290,8 @@ mutual
     | _ + 1, _, _, _, .coeHit (A@(.glue _ _ _ _)) r r' b =>
         some (.coeHit A r r' b)
     | fuel + 1, S, _, _, .split φ u1 ψ u2 =>
-        if extCofSatBool DSub.id φ then extWhnfTm fuel S u1
-        else if extCofSatBool DSub.id ψ then extWhnfTm fuel S u2
+        if extCofSatIdBool φ then extWhnfTm fuel S u1
+        else if extCofSatIdBool ψ then extWhnfTm fuel S u2
         else some (.split φ u1 ψ u2)
     | fuel + 1, S, _, _, .lift a =>
         (extWhnfTm fuel S a).bind fun a' =>
@@ -306,13 +315,13 @@ mutual
           | .cPushout a b c f g => some (.cPushout (.lift a) (.lift b) (.lift c) f g)
           | _ => some (.lift a')
     | fuel + 1, S, _, _, .cGlue φ u e b =>
-        if extCofSatBool DSub.id φ then extWhnfTm fuel S u
+        if extCofSatIdBool φ then extWhnfTm fuel S u
         else some (.cGlue φ u e b)
     | fuel + 1, S, _, _, .glueTm φ T e B u a =>
-        if extCofSatBool DSub.id φ then extWhnfTm fuel S u
+        if extCofSatIdBool φ then extWhnfTm fuel S u
         else some (.glueTm φ T e B u a)
     | fuel + 1, S, _, _, .unglue φ e B g =>
-        if extCofSatBool DSub.id φ then
+        if extCofSatIdBool φ then
           extWhnfTm fuel S (.app (.fst e) g)
         else
           (extWhnfTm fuel S g).bind fun g' =>
@@ -323,24 +332,24 @@ mutual
             | _ => some (.unglue φ e B g')
     | fuel + 1, S, _, _, .com A r r' φ u b =>
         if r = r' then extWhnfTm fuel S b
-        else if extCofSatBool DSub.id φ then extWhnfTm fuel S (u.dsubst1Fast r')
+        else if extCofSatIdBool φ then extWhnfTm fuel S (u.dsubst1Fast r')
         else
           (extWhnfTy fuel S A).bind fun A' =>
             match A' with
-            | .u _ => extWhnfTm fuel S (comUReduct r r' φ u b)
-            | .glue α T e B => extWhnfTm fuel S (comGlueReduct α T e B r r' φ u b)
-            | .pi A1 B1 => extWhnfTm fuel S (comPiReduct A1 B1 r r' φ u b)
-            | .sigma A1 B1 => extWhnfTm fuel S (comSigmaReduct A1 B1 r r' φ u b)
+            | .u _ => extWhnfTm fuel S (comUReductFast r r' φ u b)
+            | .glue α T e B => extWhnfTm fuel S (comGlueReductFast α T e B r r' φ u b)
+            | .pi A1 B1 => extWhnfTm fuel S (comPiReductFast A1 B1 r r' φ u b)
+            | .sigma A1 B1 => extWhnfTm fuel S (comSigmaReductFast A1 B1 r r' φ u b)
             | .s1 => extWhnfTm fuel S (.fhcom .s1 r r' φ u b)
-            | .susp A0 => extWhnfTm fuel S (comSuspReduct A0 r r' φ u b)
-            | .trunc A0 => extWhnfTm fuel S (comTruncReduct A0 r r' φ u b)
-            | .id A0 a0 a1 => extWhnfTm fuel S (comIdReduct A0 a0 a1 r r' φ u b)
-            | .quot A0 R0 => extWhnfTm fuel S (comQuotReduct A0 R0 r r' φ u b)
-            | .pushout A0 B0 C0 f0 g0 => extWhnfTm fuel S (comPushoutReduct A0 B0 C0 f0 g0 r r' φ u b)
+            | .susp A0 => extWhnfTm fuel S (comSuspReductFast A0 r r' φ u b)
+            | .trunc A0 => extWhnfTm fuel S (comTruncReductFast A0 r r' φ u b)
+            | .id A0 a0 a1 => extWhnfTm fuel S (comIdReductFast A0 a0 a1 r r' φ u b)
+            | .quot A0 R0 => extWhnfTm fuel S (comQuotReductFast A0 R0 r r' φ u b)
+            | .pushout A0 B0 C0 f0 g0 => extWhnfTm fuel S (comPushoutReductFast A0 B0 C0 f0 g0 r r' φ u b)
             | _ => some (.com A' r r' φ u b)
     | fuel + 1, S, _, _, .fhcom A r r' φ u b =>
         if r = r' then extWhnfTm fuel S b
-        else if extCofSatBool DSub.id φ then extWhnfTm fuel S (u.dsubst1Fast r')
+        else if extCofSatIdBool φ then extWhnfTm fuel S (u.dsubst1Fast r')
         else some (.fhcom A r r' φ u b)
     | _ + 1, _, _, _, .var i => some (.var i)
     | _ + 1, _, _, _, .emptyRec C t => some (.emptyRec C t)

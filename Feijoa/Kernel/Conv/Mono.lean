@@ -157,7 +157,7 @@ private theorem inferCodeLvlExactStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f�
       (inferCodeLvlExactStep_mono hle S hrec Φ Γ a).bind fun
         | none => .refl _
         | some _ => (inferCodeLvlExactStep_mono hle S hrec Φ Γ b).bind fun _ => .refl _
-  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvlExactStep_mono hle S hrec Φ.dshift Γ.dshiftFast a
+  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvlExactStep_mono hle S hrec Φ.dshiftFast Γ.dshiftFast a
   | _, _, Φ, Γ, .cGlue _ _ _ b => inferCodeLvlExactStep_mono hle S hrec Φ Γ b
   | _, _, Φ, Γ, .lift a => (inferCodeLvlExactStep_mono hle S hrec Φ Γ a).map _
   | _, _, Φ, Γ, .cList a | _, _, Φ, Γ, .cSusp a | _, _, Φ, Γ, .cTrunc a
@@ -253,7 +253,7 @@ private theorem inferCodeLvl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
       (inferCodeLvl_mono hle S Φ Γ a).bind fun
         | none => .refl _
         | some _ => (inferCodeLvl_mono hle S Φ (.snoc Γ (.el a)) b).bind fun _ => .refl _
-  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvl_mono hle S Φ.dshift Γ.dshiftFast a
+  | _, _, Φ, Γ, .cPathP a _ _ => inferCodeLvl_mono hle S Φ.dshiftFast Γ.dshiftFast a
   | _, _, Φ, Γ, .cGlue φ t _ b =>
       (inferCodeLvl_mono hle S (φ :: Φ) Γ t).bind fun
         | none => .refl _
@@ -354,7 +354,7 @@ private theorem convTmCanonCore_u_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (
   · next a1 u0 v0 =>
       split
       · next a2 u1 v1 =>
-          exact convAnd_mono (hTm Φ.dshift Γ.dshiftFast a1 a2 (.u l))
+          exact convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast a1 a2 (.u l))
             (convAnd_mono (hTm Φ Γ u0 u1 (.el (a1.dsubst1Fast .zero)))
               (hTm Φ Γ v0 v1 (.el (a1.dsubst1Fast .one))))
       · exact hnb
@@ -364,7 +364,7 @@ private theorem convTmCanonCore_u_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (
           exact .ite
             (convAnd_mono (hTm (φ1 :: Φ) Γ t1 t2 (.u l))
               (convAnd_mono (hTm Φ Γ b1 b2 (.u l))
-                (hTm (φ1 :: Φ) Γ e1 e2 (equivTy (.el t1) (.el b1)))))
+                (hTm (φ1 :: Φ) Γ e1 e2 (equivTyFast (.el t1) (.el b1)))))
             (.refl _)
       · exact hnb
   · next a1 =>
@@ -580,7 +580,7 @@ private theorem convTyDirectCore_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S
       (convAnd_mono (hTy Φ Γ _ _) (convAnd_mono (hTm Φ Γ _ _ _) (hTm Φ Γ _ _ _))))
   · exact convAnd_mono (hTy Φ Γ _ _) (hTy Φ (.snoc Γ _) _ _)
   · exact convAnd_mono (hTy Φ Γ _ _) (hTy Φ (.snoc Γ _) _ _)
-  · exact convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _)
+  · exact convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
       (convAnd_mono (hTm Φ Γ _ _ _) (hTm Φ Γ _ _ _))
   · exact .refl _
   · exact .ite (convAnd_mono (hTy (_ :: Φ) Γ _ _) (convAnd_mono (hTy Φ Γ _ _) (hTm (_ :: Φ) Γ _ _ _))) (.refl _)
@@ -623,20 +623,20 @@ private theorem convNeutCoeHitStep_mono
   dsimp only [convNeutCoeHitStep]
   refine .ite ?_ (.refl _)
   split
-  · exact (convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _) (hTm Φ Γ _ _ _)).bind fun _ => .refl _
-  · exact (convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _) (hTm Φ Γ _ _ _)).bind fun _ => .refl _
-  · exact (convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _)
-      (convAnd_mono (hTm Φ.dshift Γ.dshiftFast _ _ _)
-        (convAnd_mono (hTm Φ.dshift Γ.dshiftFast _ _ _)
+  · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _) (hTm Φ Γ _ _ _)).bind fun _ => .refl _
+  · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _) (hTm Φ Γ _ _ _)).bind fun _ => .refl _
+  · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
+      (convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast _ _ _)
+        (convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast _ _ _)
           (hTm Φ Γ _ _ _)))).bind fun _ => .refl _
-  · exact (convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _)
-      (convAnd_mono (hTy Φ.dshift (.snoc (.snoc Γ.dshiftFast _) _) _ _)
+  · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
+      (convAnd_mono (hTy Φ.dshiftFast (.snoc (.snoc Γ.dshiftFast _) _) _ _)
         (hTm Φ Γ _ _ _))).bind fun _ => .refl _
-  · exact (convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _)
-      (convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _)
-        (convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _)
-          (convAnd_mono (hTm Φ.dshift Γ.dshiftFast _ _ _)
-            (convAnd_mono (hTm Φ.dshift Γ.dshiftFast _ _ _)
+  · exact (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
+      (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
+        (convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
+          (convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast _ _ _)
+            (convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast _ _ _)
               (hTm Φ Γ _ _ _)))))).bind fun _ => .refl _
   · exact .refl _
 
@@ -734,7 +734,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
     split
     · exact (convAnd_mono (hTy Φ (.snoc Γ .s1) _ _)
         (convAnd_mono (hTm Φ Γ _ _ _)
-          (convAnd_mono (hTm Φ.dshift Γ.dshiftFast _ _ _)
+          (convAnd_mono (hTm Φ.dshiftFast Γ.dshiftFast _ _ _)
             (hTm Φ Γ _ _ .s1)))).bind fun _ => .refl _
     · exact .refl _
   · -- suspRec
@@ -748,7 +748,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ Γ _ _ _)
                 (convAnd_mono (hTm Φ Γ _ _ _)
-                  (hTm Φ.dshift (.snoc Γ.dshiftFast _) _ _ _)))).bind fun _ => .refl _
+                  (hTm Φ.dshiftFast (.snoc Γ.dshiftFast _) _ _ _)))).bind fun _ => .refl _
           · exact .refl _
     · exact .refl _
   · -- truncRec
@@ -803,7 +803,7 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
           · exact (convAnd_mono (hTy Φ (.snoc Γ _) _ _)
               (convAnd_mono (hTm Φ (.snoc Γ _) _ _ _)
                 (convAnd_mono (hTm Φ (.snoc Γ _) _ _ _)
-                  (hTm Φ.dshift (.snoc Γ.dshiftFast _) _ _ _)))).bind fun _ => .refl _
+                  (hTm Φ.dshiftFast (.snoc Γ.dshiftFast _) _ _ _)))).bind fun _ => .refl _
           · exact .refl _
     · exact .refl _
   · -- coeHit
@@ -812,14 +812,14 @@ private theorem convNeutStep_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : S
     · exact .refl _
   · -- com
     split
-    · exact .ite ((convAnd_mono (hTy Φ.dshift Γ.dshiftFast _ _)
-        (convAnd_mono (hTm (_ :: Φ.dshift) Γ.dshiftFast _ _ _)
+    · exact .ite ((convAnd_mono (hTy Φ.dshiftFast Γ.dshiftFast _ _)
+        (convAnd_mono (hTm (_ :: Φ.dshiftFast) Γ.dshiftFast _ _ _)
           (hTm Φ Γ _ _ _))).bind fun _ => .refl _) (.refl _)
     · exact .refl _
   · -- fhcom
     split
     · exact .ite ((convAnd_mono (hTy Φ Γ _ _)
-        (convAnd_mono (hTm (_ :: Φ.dshift) Γ.dshiftFast _ _ _)
+        (convAnd_mono (hTm (_ :: Φ.dshiftFast) Γ.dshiftFast _ _ _)
           (hTm Φ Γ _ _ _))).bind fun _ => .refl _) (.refl _)
     · exact .refl _
   · -- unglue
@@ -897,7 +897,7 @@ private theorem convAll_mono (S : Sig) :
             · exact ihTm tf Φ (.snoc Γ _) (.app t0.tshiftFast (.var 0)) (.app u0.tshiftFast (.var 0)) _
             · exact convAnd_mono (ihTm tf Φ Γ (.fst t0) (.fst u0) _)
                 (ihTm tf Φ Γ (.snd t0) (.snd u0) _)
-            · exact ihTm tf Φ.dshift Γ.dshiftFast (.papp t0.dshiftFast (.var 0)) (.papp u0.dshiftFast (.var 0)) _
+            · exact ihTm tf Φ.dshiftFast Γ.dshiftFast (.papp t0.dshiftFast (.var 0)) (.papp u0.dshiftFast (.var 0)) _
             · exact convAnd_mono (ihTm tf (_ :: Φ) Γ t0 u0 _)
                 (ihTm tf Φ Γ (.unglue _ _ _ t0) (.unglue _ _ _ u0) _)
             · exact convNatLit_mono hle' S Φ Γ t0 u0

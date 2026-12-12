@@ -498,6 +498,10 @@ inductive FastTSub : Nat → Nat → Nat → Type where
   | suspMerid {d n : Nat} : FastTSub (d + 1) (n + 1) (n + 1)
   | inTruncSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
   | quotInSub {d n : Nat} : FastTSub d (n + 1) (n + 1)
+  /-- `0 ↦ u`, `x + 1 ↦ x + 1 + k`: the eliminator-premise substitutions `TSub.truncSquash`,
+      `TSub.quotEqSub`, `TSub.quotSetP`/`quotSetQ`, `TSub.quotTruncSub` and the renamings
+      `TRen.quotEqL`/`quotEqR`/`quotSetX`/`quotSetY` (issue #125). -/
+  | head {d n : Nat} (k : Nat) (u : Tm d (n + k + 1)) : FastTSub d (n + k + 1) (n + 1)
   | spine {d m k : Nat} (args : Array (Tm d m)) (hlen : args.size = k) : FastTSub d m (m + k)
 
 
@@ -552,6 +556,9 @@ def FastTSub.applyVar {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat)
     | .quotInSub =>
         if h0 : x.val = td then .quotIn (.var ⟨td, by omega⟩)
         else .var ⟨x.val, by omega⟩
+    | .head k u =>
+        if h0 : x.val = td then shiftTerm dd td hd u
+        else .var ⟨x.val + k, by omega⟩
     | .spine args hlen =>
         let k := args.size
         if hsp : x.val < td + k then
@@ -767,6 +774,8 @@ def betaSpineStep {d n : Nat} :
 /-- Defunctionalized dimension substitution: single substitution or general `DSub` unifier. -/
 inductive FastDSub : Nat → Nat → Type where
   | single {d : Nat} (r : Dim d) : FastDSub d (d + 1)
+  | wk1 {d : Nat} : FastDSub (d + 2) (d + 1)
+  | swap01 {d : Nat} : FastDSub (d + 2) (d + 2)
   | fn {k d : Nat} (σ : DSub k d) : FastDSub k d
 
 
@@ -785,6 +794,13 @@ def FastDSub.applyDim {k0 d0 d : Nat} (s : FastDSub k0 d0) (dd : Nat)
     | .single r =>
         if h0 : i.val = dd then shiftDim dd r
         else .var ⟨i.val - 1, by omega⟩
+    | .wk1 =>
+        if h0 : i.val = dd then .var ⟨dd, by omega⟩
+        else .var ⟨i.val + 1, by omega⟩
+    | .swap01 =>
+        if h0 : i.val = dd then .var ⟨dd + 1, by omega⟩
+        else if h1 : i.val = dd + 1 then .var ⟨dd, by omega⟩
+        else .var ⟨i.val, by omega⟩
     | .fn σ =>
         shiftDim dd (σ ⟨i.val - dd, by omega⟩)
 
@@ -961,5 +977,30 @@ abbrev Ty.dsubst1Fast {d n : Nat} (A : Ty (d + 1) n) (r : Dim d) : Ty d n :=
 abbrev Tm.dsubst1Fast {d n : Nat} (t : Tm (d + 1) n) (r : Dim d) : Tm d n :=
   t.dsubstFast (.single r)
 
+/-! ## 5. Zero-Closure Shorthands for the HIT & Cubical Reducts (issues #124/#125) -/
+
+/-- Shift a dimension under one fresh dimension binder without a `DSub` closure. -/
+abbrev Dim.dshiftFast {d : Nat} (r : Dim d) : Dim (d + 1) :=
+  r.dshiftAt 0 1 (Nat.le_refl _)
+
+/-- Shift a cofibration under one fresh dimension binder without `DSub.lift`. -/
+abbrev Cof.dshiftFast {d : Nat} (a : Cof d) : Cof (d + 1) :=
+  a.dshiftAt 0 1 (Nat.le_refl _)
+
+/-- Substitute `r` for dimension `0` in a cofibration without `DSub.single`/`DSub.lift`. -/
+abbrev Cof.dsubst1Fast {d : Nat} (a : Cof (d + 1)) (r : Dim d) : Cof d :=
+  a.dsubstFastAt (.single r) 0 rfl
+
+/-- Shift every cofibration of a face context under one fresh dimension binder. -/
+def FaceCtx.dshiftFast {d : Nat} : FaceCtx d → FaceCtx (d + 1)
+  | [] => []
+  | a :: Φ => a.dshiftFast :: FaceCtx.dshiftFast Φ
+
+/-- `A.dsubst DSub.wk1` (insert an unused dimension at index `1`). -/
+abbrev Ty.dwk1Fast {d n : Nat} (A : Ty (d + 1) n) : Ty (d + 2) n := A.dsubstFast .wk1
+abbrev Tm.dwk1Fast {d n : Nat} (t : Tm (d + 1) n) : Tm (d + 2) n := t.dsubstFast .wk1
+
+/-- `A.dsubst DSub.swap01` (swap the two innermost dimensions). -/
+abbrev Ty.dswap01Fast {d n : Nat} (A : Ty (d + 2) n) : Ty (d + 2) n := A.dsubstFast .swap01
 
 end Feijoa.Syntax

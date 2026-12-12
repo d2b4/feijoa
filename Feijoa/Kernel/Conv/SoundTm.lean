@@ -640,7 +640,7 @@ private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
             have he2_face := he2.faceCut (faceEntails_cons_of_cofEq (CofEq.symm hφ))
             have hEqTy := equivTy_cong hT1 (hB1.faceCons φ1) hTEq (hBEq0.faceCons φ1)
             have he2' := HasType.conv he2_face hEqTy.sym
-            exact hAEq.trans ((TyEq.glue_cong hφ hTEq hBEq0 (ihTm he1 he2' h3)).trans hBEq.sym)
+            exact hAEq.trans ((TyEq.glue_cong hφ hTEq hBEq0 (ihTm he1 he2' (by unfold_reducts at h3; exact h3))).trans hBEq.sym)
     · -- el
       next a1 a2 =>
       cases hA' with | el ha1 => cases hB' with | el ha2 =>
@@ -823,7 +823,7 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
                 (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 ha_ok)
                 (inferCodeLvlExactStep_sound hSig fuel ihRec hb1 hb_ok))
   | _, _, Φ, Γ, .cPathP a _ _, _, _, ha, h => by
-      simp only [inferCodeLvlExactStep, Ctx.dshiftFast_eq] at h
+      simp only [inferCodeLvlExactStep, Ctx.dshiftFast_eq, FaceCtx.dshiftFast_eq] at h
       obtain ⟨l', ha1, _, _, hEq⟩ := ha.inv_cPathP hSig
       have h1 := (inferCodeLvlExactStep_sound hSig fuel ihRec ha1 h).dsubst (DSub.single .zero)
       have hΦ : FaceCtx.dsubst (DSub.single .zero) Φ.dshift = Φ := by
@@ -1069,7 +1069,7 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
               obtain ⟨_, _, ha1, hb1, _⟩ := ha.inv_cSigma hSig
               exact .cSigma (inferCodeLvl_sound hSig fuel ha1 ha_ok) (inferCodeLvl_sound hSig fuel hb1 hb_ok)
   | _, _, _, _, .cPathP a a0 a1, _, _, ha, h => by
-      simp only [inferCodeLvl, Ctx.dshiftFast_eq] at h
+      simp only [inferCodeLvl, Ctx.dshiftFast_eq, FaceCtx.dshiftFast_eq] at h
       obtain ⟨_, ha1, h0, h1, _⟩ := ha.inv_cPathP hSig
       exact .cPathP (inferCodeLvl_sound hSig fuel ha1 h) h0 h1
   | _, _, _, _, .cGlue φ t e b, _, _, ha, h => by
@@ -1690,7 +1690,7 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 have hEqTy := equivTy_cong (TyWf.el ht1') ((TyWf.el hb1').faceCons φ1)
                   (.el_cong htEq) (.el_cong (hbEq.faceCons φ1))
                 have he2' := HasType.conv he2_face hEqTy.sym
-                exact .cGlue_cong hφ htEq hbEq (ihTm he1 he2' h3)
+                exact .cGlue_cong hφ htEq hbEq (ihTm he1 he2' (by unfold_reducts at h3; exact h3))
         · exact hNeut h
     · next a1 =>
         split at h

@@ -840,7 +840,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 have hx2' := (hxEq.hasTypes hSig).2
                 have hEq2 := (TyEq.tsubst1_cong hΓ hC1' hx1' hxEq).trans ((hCEq.tsubst1 hΓ hx2').trans hT2)
                 exact ⟨.truncRec_cong hA0 hC1' hCEq (ihTm hf1' hf2' hf_ok)
-                  (ihTm hsq1' hsq2' hsq_ok) hxEq, hT1, hEq2⟩
+                  (ihTm hsq1' hsq2' (by unfold_reducts at hsq_ok; exact hsq_ok)) hxEq, hT1, hEq2⟩
           · cases h
     · cases h
   · -- idRec
@@ -906,7 +906,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   hCEq.tsubst hΓ (SubValid.pair2 hΓ h02_in_A1 (by rw [ty_id_motive_tsubst1]; exact hRefl2_in_A1))
                 have hd2' : HasType S Φ Γ d2 (C1.tsubst2 a01 (.reflId a01)) :=
                   .conv hd2 (hCd1.trans hCd2).sym
-                have hdEq := ihTm hd1 hd2' hd_ok
+                have hdEq := ihTm hd1 hd2' (by unfold_reducts at hd_ok; exact hd_ok)
                 have he1_a1 : HasType S Φ Γ e1 (.id A1 a01 a1) := (heEq.hasTypes hSig).1
                 have he2_a1 : HasType S Φ Γ e2 (.id A1 a01 a1) := (heEq.hasTypes hSig).2
                 have ha1_2_in_A1 : HasType S Φ Γ a1_2 A1 := .conv (he2.tyWf hSig).inv_id.2.2 hAEq.sym
@@ -989,7 +989,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   quotEqTy_tyEq_AR hA0 hA02 hR0 hR02 (hEqTy02_CF.tyWfs hSig).2
                 have heq2' : HasType S Φ Γ eq2 (quotEqTy A0 R0 C1 f1) :=
                   .conv heq2 (hEqTy02_CF.trans hEqTy02_AR).sym
-                have heqEq := ihTm heq1' heq2' heq_ok
+                have heqEq := ihTm heq1' heq2' (by unfold_reducts at heq_ok; exact heq_ok)
                 have hSetTy01 : TyEq S Φ Γ (quotSetTy A0 R0 C1) (quotSetTy A1 R1 C1) :=
                   quotSetTy_tyEq_AR (.quot hA0 hR0) hQuot1
                     ((quotSetTy_tyEq hA0 hR0 hC1' (.refl hC1')).tyWfs hSig).1
@@ -1000,7 +1000,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                   quotSetTy_tyEq_AR (.quot hA0 hR0) hQuot2 (hSetTy02_C.tyWfs hSig).2
                 have htr2' : HasType S Φ Γ tr2 (quotSetTy A0 R0 C1) :=
                   .conv htr2 (hSetTy02_C.trans hSetTy02_AR).sym
-                have htrEq := ihTm htr1' htr2' htr_ok
+                have htrEq := ihTm htr1' htr2' (by unfold_reducts at htr_ok; exact htr_ok)
                 have hx1' := (hxEq.hasTypes hSig).1
                 have hx2' := (hxEq.hasTypes hSig).2
                 have hEq2 := (TyEq.tsubst1_cong hΓ hC1' hx1' hxEq).trans ((hCEq.tsubst1 hΓ hx2').trans hT2)
