@@ -887,6 +887,15 @@ theorem v2Matches_preserves_binding {ctx e v1 rec? d2 d1 t2 t1}
       (ih_hB hTctx
         (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
         (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+  case annImplicits =>
+    refine fun hC _ _ _ _ ih_hA ih_hT => fun hTctx hDim hName hRec => ?_
+    exact .annImplicits hC
+      (ih_hA hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
+      (ih_hT hTctx
+        (fun i hi => hDim i (by simp [v2DimOccurs, hi]))
+        (fun y hy => hName y (by simp [v2VarFree, hy])) hRec)
   case varSame =>
     refine fun {ctx x _ _} hMatch _ _ => fun hTctx hDim hName hRec => ?_
     have hOk := hName x (by simp [v2VarFree, nameEq_refl])

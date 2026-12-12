@@ -195,7 +195,8 @@ private theorem checkV2Matches_eraseImpSpans :
         cases e <;> unfold checkV2Direct <;>
           simp only [eraseCtx_bindVar, eraseCtx_bindDim,
             varVisibleUnqual_erase, varResolvesToImport_erase,
-            checkMotive_erase ih, checkOpt_erase ih, checkV2ProjLoop_erase ih, ih,
+            checkMotive_erase ih, checkOpt_erase ih, checkV2ProjLoop_erase ih, ih, checkV2AnnImplicits,
+            checkV2BinOpImplicits,
             eraseCtx_metaEnv, eraseCtx_curMod, eraseCtx_impSpecs,
             eraseCtx_tctx, eraseCtx_letEnv, nameMatchable_erase,
             lookupMetaLvlAritySpecs_erase, lvlsMatchLazy_eq]

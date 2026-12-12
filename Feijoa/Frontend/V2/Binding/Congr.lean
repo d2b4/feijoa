@@ -83,6 +83,14 @@ private theorem collectSAppAux_dimFree {j : Name} {v1 hd : SExpr} {acc args : Li
       cases hC
       exact Iff.rfl
 
+private theorem collectSApp_dimFree_hd {j : Name} {v1 hd : SExpr} {args : List SExpr}
+    (hC : collectSApp v1 = (hd, args)) (h : sExprDimFree j hd = true) :
+    sExprDimFree j v1 = true := by
+  have := (collectSAppAux_dimFree hC).mpr (Or.inl h)
+  rcases this with hv | ⟨_, hmem, _⟩
+  · exact hv
+  · cases hmem
+
 private theorem collectSApp_dimFree_arg {j : Name} {v1 hd a : SExpr} {args : List SExpr}
     (hC : collectSApp v1 = (hd, args)) (hmem : a ∈ args) (h : sExprDimFree j a = true) :
     sExprDimFree j v1 = true := by
@@ -511,6 +519,15 @@ theorem bindingPreserved_t1_congr {rec? d2 d1 t2 t1 t1' e v1}
       (ih_hB
         (fun y hy => hVar y ((binOpUnwrap_varFree hU).2 hy))
         (fun y hy => hIH y ((binOpUnwrap_varFree hU).2 hy)))
+  case annImplicits =>
+    refine fun hC hA hT ih_hA ih_hT => fun hVar hIH => ?_
+    exact .annImplicits hC
+      (ih_hA
+        (fun y hy => hVar y (collectSApp_varFree_hd hC (by simp [sExprVarFree, hy])))
+        (fun y hy => hIH y (collectSApp_varFree_hd hC (by simp [sExprVarFree, hy]))))
+      (ih_hT
+        (fun y hy => hVar y (collectSApp_varFree_hd hC (by simp [sExprVarFree, hy])))
+        (fun y hy => hIH y (collectSApp_varFree_hd hC (by simp [sExprVarFree, hy]))))
   case varSame =>
     refine fun h2 h1 => fun hVar hIH => ?_
     exact .varSame h2 (by rw [← hVar _ (by simp [sExprVarFree, nameEq_refl])]; exact h1)
@@ -1298,6 +1315,11 @@ theorem bindingPreserved_d1_congr {rec? d2 d1 d1' t2 t1 e v1}
       (fun r hr j hj => by rw [← hDim j ((binOpUnwrap_dimFree hU).2.2 r hr hj)]; exact hD r hr j hj)
       (ih_hA (fun j hj => hDim j ((binOpUnwrap_dimFree hU).1 hj)))
       (ih_hB (fun j hj => hDim j ((binOpUnwrap_dimFree hU).2.1 hj)))
+  case annImplicits =>
+    refine fun hC hA hT ih_hA ih_hT => fun hDim => ?_
+    exact .annImplicits hC
+      (ih_hA (fun j hj => hDim j (collectSApp_dimFree_hd hC (by simp [sExprDimFree, hj]))))
+      (ih_hT (fun j hj => hDim j (collectSApp_dimFree_hd hC (by simp [sExprDimFree, hj]))))
   case varSame =>
     refine fun h2 h1 => fun hDim => ?_
     exact .varSame h2 h1

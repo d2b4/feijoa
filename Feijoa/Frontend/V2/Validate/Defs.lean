@@ -696,11 +696,39 @@ def checkV2ProjLoop (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx)
           hereOk || checkV2ProjLoop go ctx e field fuel chain recv
 
 
+/-- The number of leading implicit binders in a list of binder modes. -/
+def leadingImplicits : List BinderMode → Nat
+  | .implicit :: ms => leadingImplicits ms + 1
+  | _ => 0
+
+/-- `(a : T)` against `V1` `(a' : T') x₁ … xₖ`, where `k ≠ 0` is the number of leading implicit
+    binders `T` declares. These are the arguments the elaborator inserts for an annotated term it
+    applies, and for a typed `let`'s right-hand side wherever the `let` is used (issue #236). Like
+    `V2ArgsMatch.skipImp`, the inserted arguments are left to the kernel's typing. An implicit
+    binder after an explicit one is not covered. -/
+def checkV2AnnImplicits (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (a T : V2Expr)
+    (v1 : SExpr) : Bool :=
+  match collectSApp v1 with
+  | (.ann a' T', args@(_ :: _)) =>
+      Nat.beq args.length (leadingImplicits (extractRetModes T)) && go ctx a a' && go ctx T T'
+  | _ => false
+
+/-- `checkV2AnnImplicits` for an annotation, `false` for every other binary operator. Every
+    constructor is listed: a wildcard arm compiles to a sparse `casesOn` whose equation lemma
+    Lean `4.36.0` realizes in each module that needs it, and two such modules cannot be
+    imported together. -/
+def checkV2BinOpImplicits (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) :
+    V2BinOp → V2Expr → V2Expr → SExpr → Bool
+  | .ann, a, T, v1 => checkV2AnnImplicits go ctx a T v1
+  | .sum, _, _, _ | .cSum, _, _, _ | .cons, _, _, _ | .pair, _, _, _ | .squash _, _, _, _ => false
+
 def checkV2Direct (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (e : V2Expr) (v1 : SExpr) : Bool :=
   match e with
   | .leaf k => leafMatches k v1
   | .unOp op a => match unOpUnwrap op v1 with | some a' => go ctx a a' | none => false
-  | .binOp op a b => match binOpUnwrap op v1 with | some (a', b') => go ctx a a' && go ctx b b' | none => false
+  | .binOp op a b =>
+      (match binOpUnwrap op v1 with | some (a', b') => go ctx a a' && go ctx b b' | none => false) ||
+      checkV2BinOpImplicits go ctx op a b v1
   | .var x lvls? => match v1 with
       | .var x' v1Lvls =>
           nameEq x x' && nameMatchable ctx x && varVisibleUnqual ctx x &&
