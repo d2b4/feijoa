@@ -2,6 +2,8 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place.
 
+On 2026-12-12 every entry was checked: its details against the work or its publisher's record, and its description against the work's text and the Feijoa files it names.
+
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
 ## Cubical type theory
