@@ -3,14 +3,15 @@
 # (theories/Numbers/Cuts*.v, RationalsArchimedean.v, ArchimedeanRationals.v, ConstructiveReals.v and
 # Reals/Dedekind.v). The name is the file and line of the call: add60 is CutsAdd.v:60, ra57 is
 # RationalsArchimedean.v:57 and ar119 ArchimedeanRationals.v:119; fld_ marks cfield_paths, and a/b
-# two goals of one call. `a - b` is `a + - b` and `/ t` is the inverse, as in Quince. Every line is
-# checked at lib/'s Q: ra57 is stated over Int in Quince and ar* over an ordered field.
+# two goals of one call or two calls on one line. `a - b` is `a + - b` and `/ t` is the inverse, as in Quince. Every line is
+# checked at lib's Q: ra57 and ra84 are stated over Int in Quince, and ar* over an ordered field.
 # Not transcribed: CutsConstructiveReals.v:44 and RationalsArchimedean.v:73 (identities on fraction
-# representatives after frac_simpl), and RationalsArchimedean.v:54, 64 and 84 (over Int, with one
-# side left to unification as `_`).
+# representatives after frac_simpl), and RationalsArchimedean.v:54 and 64 (over Int, with one side
+# left to unification as `_`).
 # Format: name : variables (!t adds a hypothesis t = 0 -> Empty) : identity.
 
-# Written in the source: a typed hole `(_ : x = y)`, an assert, a `change`, or a lemma statement.
+# Written in the source: a typed hole `(_ : x = y)`, an assert, a `change`, or a lemma statement,
+# possibly after unfolding a local `set` or `cbn [of_nat]`.
 add80a : q e : q + e + e = q + (e + e)
 add87 : q d : q - d + d = q
 add94 : r d e : r - (d + e) + (d + e) = r
@@ -37,6 +38,7 @@ fld_ar119 : y x !(y-x) : / (y - x) * (y - x) = 1
 fld_ar129 : K N x !N : K / N - x = (K - N * x) * / N
 fld_ar132 : y K N !N : y - K / N = (N * y - K) * / N
 fld_ar133 : N y x : N * (y - x) = N * y - N * x
+box98 : q r : q + (r - q) = r
 
 # Reconstructed from the surrounding proof: the goal after the `rewrite` the call follows, or the
 # endpoint a `transport` needs, or the statement the call's lemma use leaves.
@@ -53,9 +55,9 @@ apart45 : q : q = - - q
 apring95 : c : 0 * c = 0
 apring103 : c : 0 * c = 0
 approx66 : c h : c + (h + h) = c + h + h
-box98 : q r : q + (r - q) = r
 fld_inv47 : q b !b : q * b * / b = q
 fld_inv57 : r a !a : r * a * / a = r
 fld_inv65a : q r !q !r : q * (/ q * / r) = / r
 fld_inv65b : q r !q !r : r * (/ q * / r) = / q
 fld_inv142 : q !q : q * / q = 1
+ra84 : m d n : m * d - n = m * d - n * 1
