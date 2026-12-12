@@ -536,6 +536,13 @@ mutual
         V2Matches ctx (.unOp op a) v1
     | binOp {ctx op a b v1 a' b'} : binOpUnwrap op v1 = some (a', b') →
         V2Matches ctx a a' → V2Matches ctx b b' → V2Matches ctx (.binOp op a b) v1
+    -- An annotated term applied to the implicit arguments its type's leading implicit binders
+    -- ask for, as the elaborator inserts them (issue #236)
+    | annImplicits {ctx a T v1 a' T' args} :
+        collectSApp v1 = (.ann a' T', args) →
+        args.length ≠ 0 → args.length = leadingImplicits (extractRetModes T) →
+        V2Matches ctx a a' → V2Matches ctx T T' →
+        V2Matches ctx (.binOp .ann a T) v1
     -- Variables, explicit overrides, zeta-expanded lets, and implicit-slot global spines
     | varSame {ctx x lvls? v1Lvls} :
         nameMatchable ctx x = true →
@@ -1126,12 +1133,22 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
     | none => rw [hu] at h; cases h
     | some a' => rw [hu] at h; exact .unOp hu (ih _ _ _ h)
   · rename_i op a b
-    cases hb : binOpUnwrap op v1 with
-    | none => rw [hb] at h; cases h
-    | some p =>
-        rcases p with ⟨a', b'⟩
-        rw [hb] at h; simp only [Bool.and_eq_true] at h
-        exact .binOp hb (ih _ _ _ h.1) (ih _ _ _ h.2)
+    simp only [Bool.or_eq_true] at h
+    rcases h with h | h
+    · cases hb : binOpUnwrap op v1 with
+      | none => rw [hb] at h; cases h
+      | some p =>
+          rcases p with ⟨a', b'⟩
+          rw [hb] at h; simp only [Bool.and_eq_true] at h
+          exact .binOp hb (ih _ _ _ h.1) (ih _ _ _ h.2)
+    · cases op <;> simp only [checkV2BinOpImplicits, Bool.false_eq_true] at h
+      unfold checkV2AnnImplicits at h
+      cases hc : collectSApp v1 with
+      | mk hd args =>
+          rw [hc] at h
+          cases hd <;> simp only [Bool.false_eq_true] at h
+          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
+          exact .annImplicits hc h.1.1.1 h.1.1.2 (ih _ _ _ h.1.2) (ih _ _ _ h.2)
   · split at h
     · simp only [Bool.and_eq_true, lvlsMatchLazy_eq] at h
       have hx := nameEq_true_iff.mp h.1.1.1; subst hx; exact .varSame h.1.1.2 h.1.2 h.2

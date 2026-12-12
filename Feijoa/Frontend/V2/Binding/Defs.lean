@@ -427,6 +427,11 @@ mutual
         BindingPreserved rec? d2 d1 t2 t1 a a' →
         BindingPreserved rec? d2 d1 t2 t1 b b' →
         BindingPreserved rec? d2 d1 t2 t1 (.binOp op a b) v1
+    | annImplicits {rec? d2 d1 t2 t1 a T v1 a' T' args} :
+        collectSApp v1 = (.ann a' T', args) →
+        BindingPreserved rec? d2 d1 t2 t1 a a' →
+        BindingPreserved rec? d2 d1 t2 t1 T T' →
+        BindingPreserved rec? d2 d1 t2 t1 (.binOp .ann a T) v1
     -- Variables, qualified globals, zeta-`let` expansions, global spines, and recursive self-calls
     | varSame {rec? d2 d1 t2 t1 x lvls? v1Lvls tgt} :
         resolveV2Var t2 x = .target tgt →

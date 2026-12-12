@@ -634,4 +634,33 @@ private def i150DeepAppMod : SModule :=
   | .error _ => false
 end Issue150Tests
 
+-- 67. Issue #236: an annotated global with an implicit parameter, applied directly, through a typed
+--     `let`, or through an import alias. The elaborator inserts the implicit after the annotation,
+--     `((idT : T) (cBool 0)) true`, and `V2Matches.annImplicits` relates that to the source.
+private def i236Lib : String := "module LibP\ndef idT {A : U 0} (x : El A) : El A := x\n"
+private def i236Ok (name src : String) : Bool :=
+  match checkV2Files (fun m => if m == "LibP" then some i236Lib else if m == name then some src else none)
+      name 128 with
+  | .ok _ => true | .error _ => false
+#guard i236Ok "UseO3" "module UseO3\nimport LibP\ndef b3 : Bool := (idT : Pi {A : U 0} -> El A -> El A) true\n"
+#guard i236Ok "UseO2"
+  "module UseO2\nimport LibP\ndef b2 : Bool := let c : Pi {A : U 0} -> El A -> El A := idT in c true\n"
+#guard i236Ok "UseO1"
+  "module UseO1\nimport LibP as Q\ndef b1 : Bool := (Q.idT : Pi {A : U 0} -> El A -> El A) true\n"
+-- The count comes from the source annotation. Annotated with an explicit `A`, the source is
+-- rejected by batch; the kernel accepts a `V1` that inserts `cBool 0`, and the validator refuses
+-- it, since the annotation declares no implicit binder.
+private def i236ExplicitSrc : String :=
+  "module UseX\nimport LibP\ndef bx : Bool := (idT : Pi (A : U 0) -> El A -> El A) true\n"
+private def i236LibV1 : SModule := mustParseV1
+  "module LibP\ndef idT : Pi (A : U 0) -> Pi (x : El A) -> El A := fun (A : U 0) => fun (x : El A) => x\n"
+private def i236ExplicitV1 : SModule := mustParseV1
+  "module UseX\nimport LibP\ndef bx : Bool := ((idT : Pi (A : U 0) -> Pi (_ : El A) -> El A) (cBool 0)) true\n"
+#guard match checkV2Files (fun m => if m == "LibP" then some i236Lib else if m == "UseX" then some i236ExplicitSrc else none)
+    "UseX" 128 with
+  | .error _ => true | .ok _ => false
+#guard match checkSModules [i236LibV1, i236ExplicitV1] 64 with | .ok _ => true | .error _ => false
+#guard match checkV2ModsMatches 64 [] [mustParseV2 i236Lib, mustParseV2 i236ExplicitSrc] [i236LibV1, i236ExplicitV1] with
+  | .error (.bodyMismatch _ _ _) => true | _ => false
+
 end Feijoa.V2.Tests
