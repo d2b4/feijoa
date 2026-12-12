@@ -64,7 +64,7 @@ Three independent steps, each closing one gap:
 
 ### Route C: emit code for a verified compiler (CakeML)
 
-CakeML is a subset of Standard ML whose compiler is verified in HOL4 and produces machine code for x86-64, ARMv6, ARMv8, MIPS-64 and RISC-V; its correctness theorem assumes that foreign-function calls behave as specified (from search-result summaries of [Verified Compilation of CakeML to Multiple Machine-Code Targets](https://www.repository.cam.ac.uk/handle/1810/262450) and [the ICFP 2016 paper](https://www.cl.cam.ac.uk/~mom22/icfp16.pdf); the papers were not read for this note). Its license and the C code behind its FFI were not checked either, and the route's analysis below rests on these unchecked facts.
+CakeML is a subset of Standard ML whose compiler is verified in HOL4 and produces machine code for x86-64, ARMv6, ARMv8, MIPS-64 and RISC-V; its correctness theorem assumes that foreign-function calls behave as specified (from search-result summaries of [Verified Compilation of CakeML to Multiple Machine-Code Targets](../bibliography.md#fox-et-al-2017) and [the ICFP 2016 paper](../bibliography.md#tan-et-al-2016); the papers were not read for this note). Its license and the C code behind its FFI were not checked either, and the route's analysis below rests on these unchecked facts.
 
 `CoreIR` maps naturally onto ML: booleans, naturals as arbitrary-precision integers, pairs, sums, lists, folds, `lam`, `app` and `let`.
 

@@ -2,7 +2,7 @@
 
 This document specifies Feijoa's object type theory precisely enough that two independent implementations agree on every typing judgment and disputed conversion. Fragments **`F1`–`F6b`** are all implemented and verified in `Feijoa/Syntax/` and `Feijoa/Rules/Judgments.lean`.
 
-It uses named presentation for readability (the Lean core encodes dual scopes with well-scoped `Fin d`, `Fin n` per [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax), implemented with zero dependent casts in `Feijoa/Syntax/`) and leaves checking algorithms to [kernel.md](kernel.md). Where a rule follows or departs from Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
+It uses named presentation for readability (the Lean core encodes dual scopes with well-scoped `Fin d`, `Fin n` per [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax), implemented with zero dependent casts in `Feijoa/Syntax/`) and leaves checking algorithms to [kernel.md](kernel.md). Where a rule follows or departs from [Angiuli, Brunerie, Coquand, Harper, Hou (Favonia), and Licata](../bibliography.md#angiuli-et-al-2021) (*Syntax and models of Cartesian cubical type theory*, MSCS 2021) or Loquat (commit `32d2e5f8`), the provenance table at the end records the exact link.
 
 ---
 
@@ -173,7 +173,7 @@ All five ground types are well formed in any valid `S ∣ Ψ ⊢ Γ ctx`. Their 
 
 ### 2.1 Cofibrations and entailment (`Ψ ∣ Φ ⊢ φ`)
 
-Following Angiuli et al. (§2.4, §2.16) and Loquat `C1a-Conj` ([ADR-08](../decisions.md#adr-08-include-cofibration-conjunction--from-f2)):
+Following [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) (§2.4, §2.16) and Loquat `C1a-Conj` ([ADR-08](../decisions.md#adr-08-include-cofibration-conjunction--from-f2)):
 
 ```text
 Cof:   φ, ψ ::= r = s | φ ∨ ψ | φ ∧ ψ | ∀ (i . φ)
@@ -207,15 +207,15 @@ Entailment rules:
   - Coercion: `coe (i . A) r r' b := com (i . A) r r' ⊥ (i . abort) b`
   - Homogeneous composition: `hcom A r r' φ (i . t) b := com (_. A) r r' φ (i . t) b`
 - **Structural equations:**
-  - **Endpoint-reflexivity (`com_refl`, equal endpoints):** If `Φ ⊢ r = r'`, then `com (i . A) r r' φ (i . t) b ≡ b : A⟨r'/i⟩`. *(Terminology note: Angiuli et al. §§1.2–1.3 distinguish this `r = r'` diagonal/endpoint-reflexivity law from **regularity**, which concerns a constant type family and constant tube in the composition direction; Feijoa's `com_refl` requires `Φ ⊢ r = r'` and does not assume general constant-family regularity.)*
+  - **Endpoint-reflexivity (`com_refl`, equal endpoints):** If `Φ ⊢ r = r'`, then `com (i . A) r r' φ (i . t) b ≡ b : A⟨r'/i⟩`. *(Terminology note: [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) §§1.2–1.3 distinguish this `r = r'` diagonal/endpoint-reflexivity law from **regularity**, which concerns a constant type family and constant tube in the composition direction; Feijoa's `com_refl` requires `Φ ⊢ r = r'` and does not assume general constant-family regularity.)*
   - **Tube face:** If `Φ ⊢ φ`, then `com (i . A) r r' φ (i . t) b ≡ t⟨r'/i⟩ : A⟨r'/i⟩`.
 - **Type-directed computation of `com`:**
   - **`Unit`:** `com (_. Unit) r r' φ t b ≡ tt : Unit` (follows from `Unit`-η).
-  - **`Pi (x : A) B`:** Computes pointwise to `lam x . com (i . B[coe^{-1} x / x]) ...` following Angiuli et al. (MSCS 2021, §2).
-  - **`Sigma (x : A) B`:** First projection composes in `A`; second projection composes in `B` over the filler path of the first projection (Angiuli et al., MSCS 2021, §2).
-  - **`PathP (j . A) a₀ a₁` (where `A`, `a₀`, `a₁` vary with the composition dimension `i`):** Computes to `plam (j . com (i . A) r r' (φ ∨ j=0 ∨ j=1) [φ ↦ i. papp t j | j=0 ↦ i. a₀ | j=1 ↦ i. a₁] (papp b j))` (Angiuli et al., MSCS 2021, §2; Loquat `CartesianPaths/Typing.v:50`).
+  - **`Pi (x : A) B`:** Computes pointwise to `lam x . com (i . B[coe^{-1} x / x]) ...` following [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) (MSCS 2021, §2).
+  - **`Sigma (x : A) B`:** First projection composes in `A`; second projection composes in `B` over the filler path of the first projection ([Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021, §2).
+  - **`PathP (j . A) a₀ a₁` (where `A`, `a₀`, `a₁` vary with the composition dimension `i`):** Computes to `plam (j . com (i . A) r r' (φ ∨ j=0 ∨ j=1) [φ ↦ i. papp t j | j=0 ↦ i. a₀ | j=1 ↦ i. a₁] (papp b j))` ([Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021, §2; Loquat `CartesianPaths/Typing.v:50`).
   - **`Empty`:** Remains formal (no closed values exist).
-  - **`Bool`, `Nat`, `Sum` and formal `fhcom` (ADR-09):** Follow Loquat `C1b`/`C5` (Cohen et al.'s second option, no equality reflection):
+  - **`Bool`, `Nat`, `Sum` and formal `fhcom` (ADR-09):** Follow Loquat `C1b`/`C5` ([Cohen et al.](../bibliography.md#cohen-et-al-2018)'s second option, no equality reflection):
     - `com` at a discrete head (`Bool`, `Nat`, `Sum`) reduces to `fhcom A r r' φ t b` (for `Bool`/`Nat` constant types) or reduces on matching constructors (`true`/`true`, `false`/`false`, `zero`/`zero`, `succ`/`succ`, `inl`/`inl`, `inr`/`inr`) when both base and tube match on that constructor (including when the tube face is inconsistent `Φ↑, φ↑ ⊢ ⊥` via `TmEq.absurd`, covering `coe` with `abort` tubes); otherwise it remains a formal `fhcom` value.
     - `fhcom A r r' φ t b` (valid when `A` has discrete head `Bool`, `Nat`, or `Sum`) satisfies endpoint-reflexivity (`Φ ⊢ r = r' ⇒ fhcom ... ≡ b`), tube face (`Φ ⊢ φ ⇒ fhcom ... ≡ t⟨r'/i⟩`), and constructor-matching reduction (`fhcom_true`, `fhcom_false`, `fhcom_zero`, `fhcom_succ`, `fhcom_inl`, `fhcom_inr`). *(Note: open discrete eliminator push-through rules `*_fhcom` were removed in `M3.7` to avoid Swan's regularity collision with `com_refl`/`fhcom_refl` on non-constant motives while preserving all constructor-matching reductions.)*
 
@@ -285,7 +285,7 @@ Dimension substitution `dsubst`, term renaming `tren`, and term substitution `ts
   - `pathP_inj_ty`: `PathP A₁ a₀ a₁ ≡ PathP A₂ b₀ b₁ ⇒ A₁⟨r/i⟩ ≡ A₂⟨r/i⟩` for any `r : Dim d`.
   - `u_pred_inj`, `u_succ_cong`: `U (l₁ + 1) ≡ U (l₂ + 1) ⇔ U l₁ ≡ U l₂`.
   - `list_inj` (`F4`): `List A₁ ≡ List A₂ ⇒ A₁ ≡ A₂`.
-  *(These rules are admissible in Sterling–Angiuli 2021 and validated directly in `Feijoa/Model/Interp/Main.lean` via `semTyAt_*_inj`.)*
+  *(These rules are admissible in [Sterling–Angiuli 2021](../bibliography.md#sterling-and-angiuli-2021) and validated directly in `Feijoa/Model/Interp/Main.lean` via `semTyAt_*_inj`.)*
 
 ### 3.3 Equivalences & `Glue` types (Angiuli et al. §2.11; Loquat `C2`–`C5`)
 
@@ -311,9 +311,9 @@ Define standard contractible-fiber equivalences purely in terms of `Σ`, `Π`, a
 
 ### 3.4 Kan composition in `Glue` and `U l` (Angiuli et al. §§2.11–2.12)
 
-- **`com` in `Glue` (Angiuli et al. §2.11; implemented in `Feijoa/Syntax/Subst.lean`):**
+- **`com` in `Glue` ([Angiuli et al.](../bibliography.md#angiuli-et-al-2021) §2.11; implemented in `Feijoa/Syntax/Subst.lean`):**
   Given `com (i . Glue α T f B) r r' c (i . t) b`, compose first along the base `B` via `unglue`, lift through the contractible fiber of `f⟨r'/i⟩` using `contrExtend` on the combined face `δ := c ∨ (∀ i . α) ∨ r = r'`, and assemble the result with `wglue` (`glue (α⟨r'/i⟩) ... (com B ...)`), matching `comGlueReduct` in `Feijoa/Syntax/Subst.lean`.
-- **`com` in `U l` (Angiuli et al. §2.12; Loquat `LibCubical/ComU.v`):**
+- **`com` in `U l` ([Angiuli et al.](../bibliography.md#angiuli-et-al-2021) §2.12; Loquat `LibCubical/ComU.v`):**
   Given `com (_. U l) r r' α (i . t) b`, reduce to `cGlue` over `α ∨ r = r'`:
   ```text
   com (_. U l) r r' α (i . t) b
@@ -360,7 +360,7 @@ Transporting along `ua a b e` (`coe (i. El ((ua a b e) @ i)) 0 1 x`) computes vi
 
 ### 4.2 Circle higher inductive type `S¹` (`M4.3`–`M4.4`)
 
-Following Sterling & Angiuli (LICS 2021, §2 / Fig. 2) and Loquat `CartesianCircle/Typing.v`:
+Following [Sterling & Angiuli](../bibliography.md#sterling-and-angiuli-2021) (LICS 2021, §2 / Fig. 2) and Loquat `CartesianCircle/Typing.v`:
 
 - **Syntax:** `Ty.s1`, `Tm.base`, `Tm.loop (r : Dim d)`, `Tm.s1Rec (C : Ty d (n + 1)) (b : Tm d n) (l : Tm (d + 1) n) (x : Tm d n)`, and Tarski code `Tm.cS1 (l : Lvl)`.
 - **Formation, constructors, boundary equations:**
@@ -381,7 +381,7 @@ Following Sterling & Angiuli (LICS 2021, §2 / Fig. 2) and Loquat `CartesianCirc
 
 ## 5. Fragment `F5`: Parameterized Higher Inductive Types (`Susp A` and `Trunc A`)
 
-`F5` extends Feijoa's Cartesian cubical core with two parameterized higher inductive types following Cavallo & Harper (POPL 2019) and Angiuli et al. (MSCS 2021): **Suspension** `Susp A` (giving `S² := Susp S¹`, `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, and constructive `π₂(S²) ≠ 0`) and **Propositional Truncation** `Trunc A` (`‖A‖`, giving `isProp (Trunc A)`, `Trunc Empty → Empty`, existential types, and semantic non-splitting `trunc_no_choice_bool`). Validated by [PoC 8](../experiments/poc8-higher-hits.md).
+`F5` extends Feijoa's Cartesian cubical core with two parameterized higher inductive types following [Cavallo & Harper](../bibliography.md#cavallo-and-harper-2019) (POPL 2019) and [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) (MSCS 2021): **Suspension** `Susp A` (giving `S² := Susp S¹`, `Susp Empty ≃ Bool`, `Susp Bool ≃ S¹`, and constructive `π₂(S²) ≠ 0`) and **Propositional Truncation** `Trunc A` (`‖A‖`, giving `isProp (Trunc A)`, `Trunc Empty → Empty`, existential types, and semantic non-splitting `trunc_no_choice_bool`). Validated by [PoC 8](../experiments/poc8-higher-hits.md).
 
 ### 5.1 Design principle: dedicated `coeSusp` / `coeTrunc` and unconditional `com_susp` / `com_trunc`
 
@@ -570,11 +570,11 @@ Fragment `F6` adds the two foundational colimit/quotient HITs required for Quinc
 
 | Topic | Primary reference | Loquat reference (`32d2e5f8`) | Feijoa choice / departure |
 | --- | --- | --- | --- |
-| Cartesian interval & cofibrations | Angiuli et al., MSCS 2021, §§2.3–2.4, §2.16 | `CartesianInterval/Syntax.v`, `CartesianInterval_Conj/Syntax.v` | Include `∧` and freshness rule from `F2` (ADR-08) |
-| Dependent `PathP`, systems, `com` | Angiuli et al., §§2.4–2.10 | `CartesianPaths/Typing.v`, `CartesianPiSigma/Typing.v` | Split `F1` (no `com`) from `F2` (`com`); use `TE_absurd`/`TE_split` instead of type-level systems |
-| `Bool`, `Nat`, `Sum` `com` | Cohen et al., TYPES 2015 / arXiv:1611.02108 §4.5 | `CartesianPaths/Typing.v`, `CartesianTarget/Typing.v` | Omit equality reflection so conversion stays decidable (ADR-09) |
-| Tarski universes & `Glue` | Angiuli et al., §§2.11–2.12 | `CartesianGlue/Typing.v`, `CartesianUniverses/Typing.v`, `CartesianTarget/UaTyping.v` | Tarski `U l`/`El`/`lift` (ADR-10); `unglue` carries typed `(φ, e)` |
-| Circle `S¹` | Sterling & Angiuli, LICS 2021, §2 / Fig. 2 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
-| Parameterized HITs `Susp A`, `Trunc A` | Cavallo & Harper, POPL 2019; Angiuli et al., MSCS 2021 | — (new in Feijoa `F5`) | Dedicated `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` avoiding regularity collision; `PathP`-encoded `truncSqTy` avoiding `tsubst4` |
-| Swan's `Id` with strict `J` | Swan, JLA 2016 & arXiv:1808.00915/00920; Angiuli et al., MSCS 2021, §2.16 | `C5` (`CartesianId`) | Dedicated `coeId` + unconditional `com_id` + connection-free `idRec_idIn` (`hcom`-built `q(i)`) yielding strict `J` on all motives with `0` terms in `Cof` (`F5c`, PoC 10) |
+| Cartesian interval & cofibrations | [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021, §§2.3–2.4, §2.16 | `CartesianInterval/Syntax.v`, `CartesianInterval_Conj/Syntax.v` | Include `∧` and freshness rule from `F2` (ADR-08) |
+| Dependent `PathP`, systems, `com` | [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), §§2.4–2.10 | `CartesianPaths/Typing.v`, `CartesianPiSigma/Typing.v` | Split `F1` (no `com`) from `F2` (`com`); use `TE_absurd`/`TE_split` instead of type-level systems |
+| `Bool`, `Nat`, `Sum` `com` | [Cohen et al.](../bibliography.md#cohen-et-al-2018), TYPES 2015 / arXiv:1611.02108 §4.5 | `CartesianPaths/Typing.v`, `CartesianTarget/Typing.v` | Omit equality reflection so conversion stays decidable (ADR-09) |
+| Tarski universes & `Glue` | [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), §§2.11–2.12 | `CartesianGlue/Typing.v`, `CartesianUniverses/Typing.v`, `CartesianTarget/UaTyping.v` | Tarski `U l`/`El`/`lift` (ADR-10); `unglue` carries typed `(φ, e)` |
+| Circle `S¹` | [Sterling & Angiuli](../bibliography.md#sterling-and-angiuli-2021), LICS 2021, §2 / Fig. 2 | `CartesianCircle/Typing.v` | `S1Rec` computes on `base`, `loop r`, and `fhcom` |
+| Parameterized HITs `Susp A`, `Trunc A` | [Cavallo & Harper](../bibliography.md#cavallo-and-harper-2019), POPL 2019; [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021 | — (new in Feijoa `F5`) | Dedicated `coeSusp`/`coeTrunc` + unconditional `com_susp`/`com_trunc` avoiding regularity collision; `PathP`-encoded `truncSqTy` avoiding `tsubst4` |
+| Swan's `Id` with strict `J` | [Swan, JLA 2016](../bibliography.md#swan-2016) & [arXiv:1808.00915](../bibliography.md#swan-2018a)/[00920](../bibliography.md#swan-2018b); [Angiuli et al.](../bibliography.md#angiuli-et-al-2021), MSCS 2021, §2.16 | `C5` (`CartesianId`) | Dedicated `coeId` + unconditional `com_id` + connection-free `idRec_idIn` (`hcom`-built `q(i)`) yielding strict `J` on all motives with `0` terms in `Cof` (`F5c`, PoC 10) |
 | Global signatures | Standard MLTT signatures | `MLTTTarget/Signature/` (`D5-Sig`) | Included from `F1` (unlike Loquat `C1`–`C5`, which had no globals) |

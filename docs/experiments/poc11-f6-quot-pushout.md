@@ -18,7 +18,7 @@ Extending `F1`–`F5c` with Set Quotients (`Quot A R`) and Homotopy Pushouts (`P
    - A naive `quotRec` carrying explicit binder branches for both `quotEq` (`a0, a1, rel, i`) and `quotTrunc` (`x, y, p, q, u, v, hp, hq, i, j`) would introduce `n + 8` AST binders and `tsubst8`.
 3. **Untyped small-step `Step` reduction for `glueP`:**
    - `Feijoa/Model/Step.lean` is untyped (`Step : Sig → Tm d 0 → Tm d 0 → Prop`), so `glueP` at `r = 0` (`inlP (f c)`) and `r = 1` (`inrP (g c)`) needs access to the span maps `f` and `g` without consulting a typing derivation.
-4. **Coercion across varying span maps (`coePushout` on `glueP`, Cavallo–Harper POPL 2019 §4.1):**
+4. **Coercion across varying span maps (`coePushout` on `glueP`, [Cavallo–Harper](../bibliography.md#cavallo-and-harper-2019) POPL 2019 §4.1):**
    - For varying `f(i) : C(i) → A(i)`, `f(r') (coe C r r' c)` is not judgmentally equal to `coe A r r' (f(r) c)`, so naive structural `coePushout` on `glueP` violates `s = 0` / `s = 1` boundary coherence.
 5. **Constructive quotient effectiveness / separation & Pushout non-triviality in `[propext, Quot.sound]`:**
    - `QuotRel` must model a relation-indexed `RelPer d` AND prove genuine separation on a **non-trivial** equivalence relation (not just the empty relation), while `PushoutRel` must handle function-term span parameters `(f0, g0)` and separate both empty spans (`inlP ≠ inrP`) and circle-like spans (`Pushout Unit Unit Bool`).

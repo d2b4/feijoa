@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-22
 - **Artifacts:**
-  - `Feijoa/Experiments/UAExtractCore.lean` *(retired to git history after graduation)* (well-scoped `F3` syntax `Bool`/`Nat`/`Pos`/`BinNat`/`Π`/`Σ`/`PathP`/`U 0`/`El`/`Glue`/`com`/`letIn`, zero-cast substitution algebra, real Angiuli et al. §2 / §2.11 `Glue`/`ua`/`com_glue` combinators, declarative `TyEq`/`TmEq`, and dimension/term substitution stability)
+  - `Feijoa/Experiments/UAExtractCore.lean` *(retired to git history after graduation)* (well-scoped `F3` syntax `Bool`/`Nat`/`Pos`/`BinNat`/`Π`/`Σ`/`PathP`/`U 0`/`El`/`Glue`/`com`/`letIn`, zero-cast substitution algebra, real [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) §2 / §2.11 `Glue`/`ua`/`com_glue` combinators, declarative `TyEq`/`TmEq`, and dimension/term substitution stability)
   - `Feijoa/Experiments/UAExtract.lean` *(retired to git history after graduation)* (host `PosHost`/`BinNatHost` with proved bijection `Nat ≃ BinNatHost`, typed `CoreIR`, fuel-bounded Stage 1 static cubical residualizer with ANF `letIn` sharing and optional finite-`Bool` branch lifting, `whnfSrc_sound`/`res_sound` + unbounded `extract_sound` proofs for Cases A, B1, B2, C, negative test, and Stage 3 self-certifying Lean emitter)
 - **Replay:** retained in Git history. `Feijoa/Experiments/UAExtract{,Core}.lean` is in the tree at `50a425c` (the parent of the retirement commit `901d640`); build it there with `lake build FeijoaExperiments`.
 - **Gated milestones / decisions:** [ADR-11](../decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission) (`F3` extraction architecture, [Q4](../research-log.md#research-questions)), [ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax) (`Fin d`, `Fin n` stress test at `F3` `Glue` scale), [ADR-05](../decisions.md#adr-05-lean-axiom-policy) (axiom hygiene), [ADR-09](../decisions.md#adr-09-discrete-type-com-rules-without-equality-reflection) (constant-type `coe` elimination without equality reflection)
@@ -10,7 +10,7 @@
 
 ## Findings and recommendations
 
-1. **Static cubical residualization over real Angiuli et al. §2.11 `com_glue` completely eliminates `ua`, `Glue`, `com`, and equivalence proofs (`sec`/`contr`) into `1.00×` hand-written `CoreIR`.**
+1. **Static cubical residualization over real [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) §2.11 `com_glue` completely eliminates `ua`, `Glue`, `com`, and equivalence proofs (`sec`/`contr`) into `1.00×` hand-written `CoreIR`.**
    - Under `ua a b e` (`α = (i=0) ∨ (i=1)`), both endpoints `r' = 1` (forward `0 → 1`) and `r' = 0` (backward `1 → 0`) satisfy `α[r'/i] ≡ ⊤` and `(⊥ ∨ ∀ i. α) ∨ (r = r') ≡ ⊥`. Consequently:
      - `glue_face` immediately drops the `hcom B 1 0 ...` alignment term of `wglue`, and
      - `com_sigma` + constant-type `coe` elimination immediately drops `sec`, `contr`, and `glueToFiber` (the equivalence contractibility proofs never survive into `CoreIR`).
@@ -25,7 +25,7 @@
      - `liftBool` mode lifts the `Bool` case split out of `com` (sound by `Bool` induction on canonical `RepBool` inputs), checks **by `rfl`**, produces `if flag then x else !x` (`9/9`, `1.00×`), and runs natively at **`4.56 ns/call`** (`1.00×` vs. hand-written Lean).
    - For an unbounded dynamic universe path (`neg_dynNatUA`, casing on `natRec` over `Nat`), **both** `strict` and `liftBool` modes reject cleanly with `.error (.liveCubicalOp .comStuckOnNatRec)`—confirming bounded termination and exact diagnostics when static residualization does not apply.
 5. **Well-scoped `Fin d`, `Fin n` syntax passed the `F3` `Glue` stress test with ZERO dependent casts ([ADR-06](../decisions.md#adr-06-binder-representation-in-core-syntax)).**
-   - Scaling well-scoped `Fin d`, `Fin n` to `10` `Ty` constructors and `33` `Tm` constructors—including `u0`, `el`, `glue`, `cGlue`, `glueTm`, `unglue`, `letIn`, `posRec`, `binRec`, and full Angiuli et al. §2.11 `comGlueReduct` (`hfiber`, `isContr`, `equivTy`, `ua`, `glueToFiber`, `contrExtend`, `wglue`, `icomGlue`)—still needed **`0` casts** (`0` uses of `▸`, `cast`, `Eq.rec`, `Eq.mp`, or `HEq`) across `3,571` lines. The fallback to unscoped `Nat` + `scoped` is no longer needed for `F3` `Glue`.
+   - Scaling well-scoped `Fin d`, `Fin n` to `10` `Ty` constructors and `33` `Tm` constructors—including `u0`, `el`, `glue`, `cGlue`, `glueTm`, `unglue`, `letIn`, `posRec`, `binRec`, and full [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) §2.11 `comGlueReduct` (`hfiber`, `isContr`, `equivTy`, `ua`, `glueToFiber`, `contrExtend`, `wglue`, `icomGlue`)—still needed **`0` casts** (`0` uses of `▸`, `cast`, `Eq.rec`, `Eq.mp`, or `HEq`) across `3,571` lines. The fallback to unscoped `Nat` + `scoped` is no longer needed for `F3` `Glue`.
 6. **Genuine data-refinement performance lesson for `F3` users (honest native timing finding):**
    - Transporting `binAdd : BinNat → BinNat → BinNat` back across `ua binNatEquiv` to `natAddViaUA : Nat → Nat → Nat` eliminates 100% of cubical overhead (`1.00×` AST), leaving `fun m n => fromBin (binAdd (toBin m) (toBin n))`.
    - On `1000 + 2000`, that residualized `Nat → Nat → Nat` function runs in **`329.81 µs`** vs. **`2.61 µs`** for unary `natFold` addition (because `toBin` and `fromBin` iterate $O(n)$ unary `Nat.succ` steps on every call, whereas Lean's built-in `Nat.add` runs in `3.14 ns` using GMP/machine ints).
@@ -50,7 +50,7 @@
 
 Breakdown of `UAExtractCore.lean`:
 - Well-scoped `F3` `Ty d n` (`10` constructors) and `Tm d n` (`33` constructors), zero-cast `dsubst`/`tren`/`tsubst`, and complete substitution algebra (`dsubst_id`/`comp`, `dsubst_tren_comm`, `tsubst_id`/`dsubst_comm`/`tren`/`tren_tsubst`/`comp`, `tsubst1_tsubst`, `pair2_tsubst`, `dsubst1_tsubst`, `dsubst1_dsubst`): 605 lines.
-- Real Angiuli et al. §2 / §2.11 combinators (`hfiber`, `isContr`, `equivTy`, `idEquiv`, `ua`, `comPiReduct`, `comSigmaReduct`, `glueToFiber`, `contrExtend`, `wglue`, `icomGlue`, `comGlueReduct`) and their `tsubst`/`dsubst` commutation lemmas: 765 lines.
+- Real [Angiuli et al.](../bibliography.md#angiuli-et-al-2021) §2 / §2.11 combinators (`hfiber`, `isContr`, `equivTy`, `idEquiv`, `ua`, `comPiReduct`, `comSigmaReduct`, `glueToFiber`, `contrExtend`, `wglue`, `icomGlue`, `comGlueReduct`) and their `tsubst`/`dsubst` commutation lemmas: 765 lines.
 - Declarative `TyEq`/`TmEq` (including `com_pi`, `com_sigma`, `com_glue`, `glue_beta`, `glue_face`, discrete `com`, `letIn` beta) and substitution stability (`TyEq.tsubst`/`TmEq.tsubst`, `TyEq.dsubst`/`TmEq.dsubst`/`TmEq.dshift`): 330 lines.
 
 Breakdown of `UAExtract.lean`:

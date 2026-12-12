@@ -85,11 +85,11 @@ at that milestone, not live figures.
 
 ### Phase 3: Fragment `F3` — Tarski Universes, `Glue`, and Computational Univalence (`M3.0`–`M3.7`)
 
-**Entry gate (cleared 2026-11-22):** [PoC 6](experiments/poc6-ua-extract.md) validated single-universe `Glue` + Angiuli et al. §2.11 `com_glue` residualization (`1.00×` hand-written `CoreIR`, `4.39–4.56 ns/call`, `[propext, Quot.sound]`, `0` dependent casts). Full formal specification is in [docs/design/rule-sheet.md](design/rule-sheet.md#3-fragment-f3-predicative-tarski-universes-glue-and-univalence).
+**Entry gate (cleared 2026-11-22):** [PoC 6](experiments/poc6-ua-extract.md) validated single-universe `Glue` + [Angiuli et al.](bibliography.md#angiuli-et-al-2021) §2.11 `com_glue` residualization (`1.00×` hand-written `CoreIR`, `4.39–4.56 ns/call`, `[propext, Quot.sound]`, `0` dependent casts). Full formal specification is in [docs/design/rule-sheet.md](design/rule-sheet.md#3-fragment-f3-predicative-tarski-universes-glue-and-univalence).
 
 **Sequenced milestones (`M3.0`–`M3.7` ALL CONCLUDED 2026-11-23):**
 1. **`M3.0`–`M3.1` (concluded) — `F3` Syntax, Rules, Kernel & `F2` Model Staging (`Feijoa/Syntax/`, `Rules/`, `Kernel/`, `Model/`):**
-   - Added well-scoped `Ty` (`U l`, `El a`, `Glue φ T e B`) and `Tm` (`cEmpty l`..`cNat l`, `cU l j` with `j < l`, `cSum`/`cPi`/`cSigma`/`cPathP`/`cGlue`, `lift`, `glue`, `unglue`), substitution laws (`0` casts), and `comGlueReduct` (Angiuli et al. §2.11) + `comUReduct` (Angiuli et al. §2.12 via `cGlue (α ∨ r = r')`).
+   - Added well-scoped `Ty` (`U l`, `El a`, `Glue φ T e B`) and `Tm` (`cEmpty l`..`cNat l`, `cU l j` with `j < l`, `cSum`/`cPi`/`cSigma`/`cPathP`/`cGlue`, `lift`, `glue`, `unglue`), substitution laws (`0` casts), and `comGlueReduct` ([Angiuli et al.](bibliography.md#angiuli-et-al-2021) §2.11) + `comUReduct` ([Angiuli et al.](bibliography.md#angiuli-et-al-2021) §2.12 via `cGlue (α ∨ r = r')`).
    - Proved full `F3` declarative judgments, stability, inversion, `whnfTy`/`whnfTm`/`convTy`/`convTm`, and bidirectional `inferType`/`checkType`/`checkDecl` soundness (`[propext, Quot.sound]`).
 2. **`M3.2` (concluded) — `F3` Kernel Positive & Negative Test Suite (`FeijoaTests.lean`, `FeijoaTests/Negative.lean`):**
    - Verified positive tests (`U 0 : U 1`, `El`/`lift` equations, `Glue`/`glue`/`unglue` face/β/η, forward & reverse `com` in `Glue` flipping `true`/`false`, `com` in `U 0`, `coe` in `Π` along `uaNeg`) and mandatory negative tests (`cU 0 0` / `INVALID_UNIVERSE_LEVEL`, level mismatches, Girard self-membership, invalid `Glue` equivalence, `BAD_GLUE_BOUNDARY`, `GLUE_EQUIV_MISMATCH`, and `com`-in-`Glue` fuel exhaustion).
@@ -114,7 +114,7 @@ at that milestone, not live figures.
 
 ### Phase 4: Fragment `F4` (v1 Completion — `M4.0`–`M4.6`) & Path to `V2`
 
-**Settled `F4` decisions:** Kept direct LL(1) verification in `Feijoa/Frontend/Parser.lean` through `F4` (ADR-07), deferred Swan's `Id` to post-v1 (ADR-13), modularized `Feijoa/Model/{Kan,Interp}` before adding `F4` formers (`M4.0`), and separated `L5` fuel monotonicity + annotated bidirectional completeness from full Sterling–Angiuli open conversion normalization.
+**Settled `F4` decisions:** Kept direct LL(1) verification in `Feijoa/Frontend/Parser.lean` through `F4` (ADR-07), deferred Swan's `Id` to post-v1 (ADR-13), modularized `Feijoa/Model/{Kan,Interp}` before adding `F4` formers (`M4.0`), and separated `L5` fuel monotonicity + annotated bidirectional completeness from full [Sterling–Angiuli](bibliography.md#sterling-and-angiuli-2021) open conversion normalization.
 
 **Sequenced milestones (`M4.0`–`M4.6` ALL CONCLUDED 2026-11-23):**
 1. **`M4.0` (concluded 2026-11-23, `08a6361`) — Model Modularization & Prep (`Feijoa/Model/{Kan,Interp}/`):**
