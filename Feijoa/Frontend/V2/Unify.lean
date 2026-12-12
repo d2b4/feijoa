@@ -1711,8 +1711,16 @@ def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Sp
         let st0 := { st with postponed := [], postponedLvls := [] }
         let stL ← lvlQueue.foldlM
           (fun acc (a, b) => (unifyLvl unifyFuel lparams acc a b).toExcept mod decl sp) st0
+        -- (Investigation #12.) A constraint whose sides zonk to what was stored has seen no new
+        -- solution since it was postponed, so unifying it again would postpone it again.
         let st1 ← queue.foldlM
-          (fun acc c => unify unifyFuel mod decl sp lparams globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
+          (fun acc c => do
+            let za ← (zonk unifyFuel acc c.lhs).toExcept mod decl sp
+            let zb ← (zonk unifyFuel acc c.rhs).toExcept mod decl sp
+            if za == c.lhs && zb == c.rhs && !lctxHasMeta c.lctx then
+              .ok { acc with postponed := c :: acc.postponed }
+            else
+              unify unifyFuel mod decl sp lparams globals curMod impMods c.d c.Φ c.lctx acc c.lhs c.rhs)
           stL
         let madeProgress :=
           countSolvedMetas st1 > solvedBefore ||
