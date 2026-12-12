@@ -2767,4 +2767,77 @@ compile_native_parallel "$scratch" AlgPow:AlgPow.lean AlgMul:AlgMul.lean
   fi
 )
 
+echo "  -> Native extraction of lib/ integer and rational arithmetic agrees with the checker (examples/v2/ExtractNumbers.fj)"
+# The samples are the source's `<stem>_sample` theorems, `Path T (<stem>_e args) value`, which
+# the checker accepts only if it evaluates `<stem>_e args` to `value`. Each `_e` entry needs one.
+# They are read as rows `entry|JSON input|JSON output` for the extracted programs.
+num_fj=examples/v2/ExtractNumbers.fj
+"$feijoa_bin" check --root lib "$num_fj" > /dev/null
+num_rows_txt=$(python3 - "$num_fj" <<'PY'
+import json, re, sys
+src = open(sys.argv[1]).read()
+def atom(ts, i):
+    if ts[i] != "(":
+        return ts[i], i + 1
+    items, i = [], i + 1
+    while ts[i] != ")":
+        t, i = atom(ts, i)
+        items.append(t)
+    return items, i + 1
+def data(t):
+    if isinstance(t, list):
+        if "," in t:
+            k = t.index(",")
+            return [data(t[:k]), data(t[k + 1:])]
+        if len(t) == 1:
+            return data(t[0])
+        if len(t) == 2 and t[0] in ("posS", "negS"):
+            n = data(t[1])
+            return {"inr": {"inr": n}} if t[0] == "posS" else {"inl": n}
+        raise SystemExit(f"unsupported sample term {t}")
+    if t.isdigit():
+        return int(t)
+    if t in ("true", "false"):
+        return t == "true"
+    if t == "int_zero":
+        return {"inr": {"inl": None}}
+    raise SystemExit(f"unsupported sample term {t}")
+enc = lambda v: json.dumps(v, separators=(",", ":"))
+entries = re.findall(r"^def (\w+_e) ", src, re.M)
+seen = []
+for stem, rest in re.findall(r"^theorem (\w+)_sample : Path (.*?) :=", src, re.M):
+    ts = re.findall(r"[(),]|[^\s(),]+", rest)
+    _, i = atom(ts, 0)
+    call, i = atom(ts, i)
+    value, i = atom(ts, i)
+    if i != len(ts) or not isinstance(call, list) or call[0] != stem + "_e":
+        raise SystemExit(f"{stem}_sample is not `Path T ({stem}_e args) value`")
+    seen.append(call[0])
+    print(f"{call[0]}|{enc([data(a) for a in call[1:]])}|{enc(data(value))}")
+if not entries or sorted(seen) != sorted(entries):
+    raise SystemExit(f"entries {entries} and samples {seen} differ")
+PY
+)
+mapfile -t num_rows <<< "$num_rows_txt"
+num_cmds=()
+num_bins=()
+for row in "${num_rows[@]}"; do
+  entry=${row%%|*}
+  num_cmds+=("'$feijoa_bin' extract --root lib '$num_fj' --entry V2.ExtractNumbers.$entry --output '$scratch/Num_$entry.lean'")
+  num_bins+=("num_$entry:Num_$entry.lean")
+done
+run_cmds_parallel "${num_cmds[@]}"
+compile_native_parallel "$scratch" "${num_bins[@]}"
+(
+  cd "$scratch"
+  for row in "${num_rows[@]}"; do
+    entry=${row%%|*}; rest=${row#*|}; input=${rest%%|*}; expected=${rest#*|}
+    got=$(./"num_$entry" "$input")
+    if [[ "$got" != "$expected" ]]; then
+      echo "ERROR: native $entry on $input gave $got; the checker evaluates $expected" >&2
+      exit 1
+    fi
+  done
+)
+
 echo "  -> Extraction & CLI integration tests PASSED."
