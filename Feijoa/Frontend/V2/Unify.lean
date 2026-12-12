@@ -1694,10 +1694,12 @@ def trySameHeadCands (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
 
 /-- Retry postponed term and universe-level unification constraints until a fixed point.
     Reports `.error (.outOfFuel ...)` if constraints remain and `fuel` runs out while still
-    making progress (`Issue #21`). -/
+    making progress (`Issue #21`). With `guess`, a fixed point tries the deferred same-head pairs
+    (`trySameHeadCands`) and continues if one applies; without it, the pairs stay deferred, for a
+    drain whose caller may still supply the deciding argument (a tactic with goals open). -/
 def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
-    (st : ElabState) : Except V2ElabErr ElabState :=
+    (st : ElabState) (guess : Bool := true) : Except V2ElabErr ElabState :=
   match fuel with
   | 0 =>
       if st.postponed.isEmpty && st.postponedLvls.isEmpty then .ok st
@@ -1731,11 +1733,12 @@ def drainPostponed (fuel unifyFuel : Nat) (mod : ModName) (decl : Name) (sp : Sp
           st1.postponed.length < queue.length ||
           st1.postponedLvls.length < lvlQueue.length
         if madeProgress then
-          drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st1
+          drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st1 guess
+        else if !guess then .ok st1
         else
           -- At the fixed point, try a deferred same-head pair (Issue #12).
           match ← trySameHeadCands unifyFuel mod decl sp lparams globals curMod impMods st1 with
-          | some st2 => drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st2
+          | some st2 => drainPostponed fuel unifyFuel mod decl sp lparams globals curMod impMods st2 guess
           | none => .ok st1
 
 

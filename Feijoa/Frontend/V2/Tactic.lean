@@ -293,8 +293,28 @@ def TacticCtx.unify (ctx : TacticCtx) (d : Nat) (Φ : List ECof) (lctx : List Lo
     (st : ElabState) (lhs rhs : ETm) : Except V2ElabErr ElabState :=
   Feijoa.Frontend.V2.unify ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods d Φ lctx st lhs rhs
 
+/-- Drain inside a tactic step. Deferred same-head pairs stay deferred (Issue #12): a later tactic
+    may still supply the argument that decides the implicit, as `exact q` does after
+    `apply useP h0`. -/
 def TacticCtx.drain (ctx : TacticCtx) (st : ElabState) : Except V2ElabErr ElabState :=
   drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st
+    (guess := false)
+
+/-- Drain and try the deferred same-head pairs: at the end of a tactic block, and where a step
+    needs the solutions now (`ap` builds its subgoal from them). -/
+def TacticCtx.drainGuess (ctx : TacticCtx) (st : ElabState) : Except V2ElabErr ElabState :=
+  drainPostponed ctx.fuel ctx.fuel ctx.mod ctx.decl ctx.span ctx.levelParams ctx.globals ctx.mod ctx.impMods st
+
+/-- Drain on demand before a tactic that inspects the goal's shape (`intro`, `rfl`, `cases`, …)
+    while the goal mentions a metavariable and same-head pairs are deferred, as `onDemandDrain`
+    does in elaboration. A drain error other than `.outOfFuel` is left for the final drain. -/
+def TacticCtx.onDemandDrain (ctx : TacticCtx) (st : ElabState) (target : ETm) :
+    Except V2ElabErr ElabState :=
+  if st.sameHeadCands.isEmpty || !target.hasAnyMeta then .ok st
+  else match ctx.drainGuess st with
+    | .ok s => .ok s
+    | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+    | .error _ => .ok st
 
 def tacFail (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tacName : Name) : V2ElabErr :=
   .tacticFailed ctx.mod ctx.decl ctx.span tacName
@@ -484,6 +504,10 @@ def runOneTactic
     (ctx : TacticCtx) (st : ElabState) (g : OpenGoal) (tac : V2Tactic) :
     Except V2ElabErr (ElabState × List OpenGoal) := do
   let g := { g with target := ← ctx.zonk st g.target }
+  let st ← match tac with
+    | .exact _ | .refine _ | .apply _ => pure st
+    | _ => ctx.onDemandDrain st g.target
+  let g := { g with target := ← ctx.zonk st g.target }
   match tac with
   | .intro xs =>
       let (st1, g1) ← runIntroList ctx st g xs
@@ -598,7 +622,7 @@ def runOneTactic
               let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
               let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
               let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
-              let st6 ← ctx.drain st5
+              let st6 ← ctx.drainGuess st5
               let AZ ← ctx.zonk st6 A
               let xZ ← ctx.zonk st6 xMeta
               let yZ ← ctx.zonk st6 yMeta
@@ -617,7 +641,7 @@ def runOneTactic
               let (st3, yMeta) := freshMeta st2 g.dctx.length g.Φ g.lctx.length (some A)
               let st4 ← ctx.unify g.dctx.length g.Φ g.lctx st3 (.binOp .app f' xMeta) lhs
               let st5 ← ctx.unify g.dctx.length g.Φ g.lctx st4 (.binOp .app f' yMeta) rhs
-              let st6 ← ctx.drain st5
+              let st6 ← ctx.drainGuess st5
               let AZ ← ctx.zonk st6 A
               let BZ ← ctx.zonk st6 B
               let fZ ← ctx.zonk st6 f'
@@ -819,7 +843,7 @@ def runTacticBlock
     Except V2ElabErr (ElabState × ETm) := do
   let (st1, rootMeta, rootGoal) := mkChildGoal ctx st dctx Φ lctx target
   let (st2, remGoals) ← runTactics elabTermFn ctx st1 [rootGoal] tacs
-  let st3 ← ctx.drain st2
+  let st3 ← ctx.drainGuess st2
   let openRem := remGoals.filter fun rg =>
     match lookupMeta st3 rg.metaId with
     | some m => m.sol.isNone

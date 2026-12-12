@@ -130,6 +130,10 @@ Method: corpus time is the wall time of `check --json --root lib`, the median of
 
 **Landed on `main` (2026-12-12).** The port keeps the branch head's logic and drops its `sameHeadLastResort` switch. One change: the drain skip also unifies again a pair with `El ?m …` on top, because unifying `El ?m` against a type reads the universe of `?m`'s type (`reifyCode`), which a later solution can change while the pair zonks to itself. A first version, which unified again any pair whose metavariables have types that mention a metavariable, cost 15.3 s on the corpus against the branch head's 12.4 s (`Syllepsis.fj` 1.57 s to 2.83 s). With the narrower check the port gives the branch head's verdicts and byte-identical `V1` on all 69 files and all 21 probes, in 12.39 s against 12.34 s (`compare.py`, median of three runs per file, summed). §47g now pins the acceptance of `ShG1`; §47j–§47l add `N4`, `N1`–`N2` and `N5` as tests, and each fails on the variant its comment names.
 
+*The `El ?m` exception* is tested by §47m: `g.{u} {A : U (succ u)} (x : A) (B : U u)` applied to `h k : U 1`. `El ?A` against `U 1` needs `1 < succ ?u`, which only `k` decides, so the pair waits with nothing in it to change. The branch head, whose skip has no exception, rejects the file with `UNSOLVED_META`; `main` and the port accept it.
+
+*Tactics.* Probes written as tactic blocks showed that the deferral did not reach them: `apply useP h0; exact q`, `refine useP h0 _; exact q` and `apply useP; exact h0; exact q` (the `ShG1` case) were still rejected with `TYPE_MISMATCH`, as under the eager rule, because the drain inside `apply`, `refine` and `exact` made the guess before the next tactic supplied `q`. The drains inside those steps now leave the deferred pairs alone; the drain at the end of the block guesses, as does the drain in `ap`, which builds its subgoal from the solutions. A tactic that inspects the goal's shape (`intro`, `rfl`, `cases`, …) drains on demand while the goal mentions a metavariable, as elaboration does; without that, `apply mk2 hT; intro x; exact x` (`N2` as tactics) fails with `TACTIC_FAILED`. §47n pins all five cases. With the tactic change the corpus gives the same verdicts and byte-identical `V1`, in 12.41 s against 12.52 s before it (`compare.py`, as above).
+
 **Reproducing.** The probes, the script that writes them, the runners and the trace patch are in [`docs/experiments/same-head-12/`](../experiments/same-head-12/). Build `feijoa` at these points and copy each binary into one directory as `feijoa.<variant>`:
 - `main` at `72e7cb6` (the merge base of `investigate/same-head-12`) for *current*;
 - `investigate/same-head-12` with `sameHeadRetries := 0` and `sameHeadLastResort := false` in `Unify.lean` for *no rule*;
@@ -139,18 +143,22 @@ Method: corpus time is the wall time of `check --json --root lib`, the median of
 
 Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from the repository root, `python3 docs/experiments/same-head-12/run_corpus.py <dir>`. `compare.py` and `time_files.py` take any list of variants, the first as the baseline, and gave the table above.
 
-**Not measured yet:**
-- probes for the drain inside tactics (`Tactic.lean`);
-- `FeijoaTests.Extract` and the `V1` kernel shards (`FeijoaTests.Frontend.*`), which build the semantic model and do not elaborate through the changed unifier paths;
-- a cheaper spelling fix that gives each global one spelling when terms are built, instead of qualifying both sides on every mismatch.
+**Not measured yet:** a cheaper spelling fix that gives each global one spelling when terms are built, instead of qualifying both sides on every mismatch.
+
+**Guesses that remain.** The `M10.3` structure-head path (`hasSameStructHead`) still tries the arguments before the unfoldings, and a same-head pair whose unfoldings fail outright is still guessed at once. So the isolation property of §5 does not hold yet: guesses are made in three places, not one.
 
 ## 7. Open questions for the owner
 
 1. Adopt (a)–(c) as the successor of the `M10.0u` rule, pending the measurements above? It changes when the rule commits, not whether it can.
    **Answered (owner, 2026-12-12):** adopt on demand, (a) and (b), with §47g flipped to accepted and new tests, accepting the extra checking time in the Eckmann-Hilton files. The owner first planned three PRs (the spelling fix, the drain fix, the rule switch), then asked for one: "a single one would be better".
 2. Is (c), naming the guess in diagnostics, wanted independently, even if the rule stays as it is?
+   **Decided (session, 2026-12-12): not now.** No file in the corpus is rejected after a guess, and the one known way left to reach a wrong guess, an implicit needed before its deciding argument (§47l), already fails at the application with `NOT_PI`. Naming the guess needs the elaboration state on the error path (`V2ElabErr` carries none), and for a kernel rejection a record of the guesses in the check report. Revisit when a library port or a user reports a rejection traced to a guess.
 3. Is the solution-preservation proof of §5 worth a milestone of its own now, or later, once the guess step is separated?
+   **Decided (session, 2026-12-12): later.** Soundness does not depend on it, and the guess step is not yet fully separated (§6, "Guesses that remain"). The proof also needs a completeness statement for conversion that `L5` may not give. The cheap first step is the isolation property, once the two remaining guess sites go through `trySameHeadCands`.
 4. Which further corpora should the measurements cover (the remaining Quince files, `M12.2` probes)?
+   **Decided (session, 2026-12-12): none beyond the repository.** Neither set exists as files here. The measurements cover every `.fj` file in the repository (the 69 of §6 and `Feijoa/Experiments/RingPaths/RingPathsHand.fj`, which both builds accept), and `scripts/verify-lib.sh` checks each new library module as it lands.
+
+The owner may overrule questions 2–4. [AGENTS.md](../../AGENTS.md) and [PLAN.md](../../PLAN.md) say #12 names no reserving rule, so the session decided them.
 
 ## 8. References and what was checked
 

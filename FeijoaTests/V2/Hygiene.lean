@@ -611,8 +611,8 @@ private def hygRecParamTyV1 : SModule := mustParseV1
 -- (47a), heads compared as written (47b, 47c), an argument result kept although it postponed a
 -- constraint (47d), arguments tried before the unfoldings (47e). 47g and 47j fail if the guess is
 -- made as soon as the unfoldings postpone instead of being deferred (Issue #12); 47k fails if it is
--- deferred to the end of the declaration. Every accepting case carries a witness theorem that pins
--- the solution chosen.
+-- deferred to the end of the declaration; 47n covers the same in tactic blocks. Every accepting
+-- case of 47a–47l carries a witness theorem that pins the solution chosen.
 private def shFiles (files : List (String × String)) : ModulePath → Option String :=
   fun k => (files.find? (fun p => p.1 == k)).map Prod.snd
 
@@ -821,6 +821,32 @@ private def shResidue (m call : String) : String :=
 #guard match shCheck [("ShL2", shResidue "ShL2" "@useP3 (succ zero) h0 q")] "ShL2" with
   | .ok _ => true
   | .error _ => false
+
+-- 47m. The drain unifies `El ?A` against a type again although it zonks to itself. `?A : U (succ ?u)`:
+--      `El ?A` against `U 1` needs `1 < succ ?u`, unknown until `k` solves `?u := 1`, so the pair
+--      is postponed with nothing in it to change. Skipping it as unchanged leaves `?A` unsolved.
+#guard shAccepted [("ShM", "module ShM\n\
+    def g.{u} {A : U (succ u)} (x : A) (B : U u) : Nat := zero\n\
+    def t (h : U 1) (k : U 1) : Nat := g h k\n")] "ShM"
+
+-- 47n. Tactics (Issue #12). A drain inside `apply`, `refine` or `exact` leaves the deferred pairs
+--      alone, since a later tactic may supply the deciding argument; guessing there commits
+--      `?m := zero` before `exact q` (ShN1–ShN3 fail with `TYPE_MISMATCH`, as under the eager
+--      rule). A tactic that needs the goal's shape drains on demand: `intro x` on `Ret ?b` (ShN4).
+--      The `D12` guess is still made, at the end of the block (ShN5).
+private def shTac (m tacs : String) : String :=
+  shNonInjective m "zero" ++
+    "theorem s (h0 : P zero) (q : Path Nat (succ zero) (succ zero)) : Nat := by { " ++ tacs ++ " }\n"
+#guard shAccepted [("ShN1", shTac "ShN1" "apply useP h0; exact q")] "ShN1"
+#guard shAccepted [("ShN2", shTac "ShN2" "refine useP h0 _; exact q")] "ShN2"
+#guard shAccepted [("ShN3", shTac "ShN3" "apply useP; exact h0; exact q")] "ShN3"
+#guard shAccepted [("ShN4", shNeededEarly "ShN4" ++
+    "def mk2 {b : Bool} (h : IsB b) (f : Ret b) : Nat := zero\n\
+     theorem s : Nat := by { apply mk2 hT; intro x; exact x }\n")] "ShN4"
+#guard shAccepted [("ShN5", shAddIsU "ShN5" ++
+    "def natU : IsU add := fun x => <i> x\n\
+     def useU {op : Nat -> Nat -> Nat} (h : IsU op) : IsU op := h\n\
+     theorem s : IsU add := by { apply useU natU }\n")] "ShN5"
 
 /-! ## 48. Numeric literals (`M10.0n`, issue #9) -/
 
