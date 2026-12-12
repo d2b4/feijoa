@@ -1,0 +1,15 @@
+module RingPathsHand
+
+-- Hand-written proofs of two corpus identities, for the size and time comparison in
+-- docs/design/ring-automation.md.
+
+import Foundations.Prelude
+import Numbers.Rationals
+import Numbers.RationalsRing
+
+theorem add87 (q d : Q) : plus_Q (plus_Q q (neg_Q d)) d = q :=
+  trans.{0} (sym.{0} (Q_plus_assoc q (neg_Q d) d))
+    (trans.{0} (ap.{0, 0} (fun (w : Q) => plus_Q q w) (Q_plus_neg_l d)) (Q_plus_0_r q))
+theorem box67 (e Mx My : Q) : plus_Q (mult_Q e My) (mult_Q Mx e) = mult_Q e (plus_Q Mx My) :=
+  trans.{0} (ap.{0, 0} (fun (w : Q) => plus_Q (mult_Q e My) w) (Q_mult_comm Mx e))
+    (trans.{0} (Q_plus_comm (mult_Q e My) (mult_Q e Mx)) (sym.{0} (Q_distr_l e Mx My)))

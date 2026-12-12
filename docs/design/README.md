@@ -22,6 +22,7 @@ This document defines the overall system architecture, compares the candidate ch
 | [Native trusted base](native-tcb.md) | Design note (#208) comparing four routes to shrink what a native extracted program trusts: proving the printer, per-program translation validation, a verified-compiler back end, and running the proved evaluator inside `feijoa` |
 | [Validator determinacy](validator-determinacy.md) | Design note (#154, #225): the free positions of `V2Matches`, a characterization theorem through an oracle-parameterized lowering, and nominal projections |
 | [Deterministic kernel step budget](step-budget.md) | Design note (`D10` follow-up) comparing depth `fuel`, `--timeout-ms`, and threaded `StepOutcome` counters across the verified kernel |
+| [Ring and field automation](ring-automation.md) | Design note (PLAN item 3): a `V2` `ring` tactic that emits kernel-checked rewrite chains, with a spike measured on the identities Quince's Dedekind reals need |
 
 ## Checking architecture comparison
 

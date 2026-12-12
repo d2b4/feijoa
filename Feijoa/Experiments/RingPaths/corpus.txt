@@ -1,0 +1,63 @@
+# The ring and field identities that Quince's Dedekind reals need: one line for each goal a
+# cring_paths or cfield_paths call closes in the stage-3 review's 28 files at Quince b351c18
+# (theories/Numbers/Cuts*.v, RationalsArchimedean.v, ArchimedeanRationals.v, ConstructiveReals.v and
+# Reals/Dedekind.v). The name is the file and line of the call: add60 is CutsAdd.v:60, ra57 is
+# RationalsArchimedean.v:57 and ar119 ArchimedeanRationals.v:119; fld_ marks cfield_paths, and a/b
+# two goals of one call or two calls on one line. `a - b` is `a + - b` and `/ t` is the inverse, as in Quince. Every line is
+# checked at lib's Q: ra57 and ra84 are stated over Int in Quince, and ar* over an ordered field.
+# Not transcribed: CutsConstructiveReals.v:44 and RationalsArchimedean.v:73 (identities on fraction
+# representatives after frac_simpl), and RationalsArchimedean.v:54 and 64 (over Int, with one side
+# left to unification as `_`).
+# Format: name : variables (!t adds a hypothesis t = 0 -> Empty) : identity.
+
+# Written in the source: a typed hole `(_ : x = y)`, an assert, a `change`, or a lemma statement,
+# possibly after unfolding a local `set` or `cbn [of_nat]`.
+add80a : q e : q + e + e = q + (e + e)
+add87 : q d : q - d + d = q
+add94 : r d e : r - (d + e) + (d + e) = r
+add106 : b : b = - - b
+add108 : a : a = - - a
+laws85 : r q : r + (q - r) = q
+laws93 : a q : a + (q - a) = q
+laws109a : c q : c + - q = - - (c + - q)
+laws109b : c q : c + - (c + - q) = q
+laws117a : c : c = - - c
+laws117b : c q : c + q + - c = q
+approx47 : a d : a + 0 * d = a
+approx52 : a n d : a + (1 + n) * d = a + d + n * d
+box67 : e Mx My : e * My + Mx * e = e * (Mx + My)
+oalg52 : a b c : a + (c + (b - a)) = b + c
+rat58 : r q : r + (q - r) = q
+rat71 : r q : r + (q - r) = q
+fld_approx37 : e !(1+1) : e / (1 + 1) + e / (1 + 1) = e
+fld_box66 : d K !K : d / K * K = d
+fld_inv38 : b !b : / b * b = 1
+ra57 : j : 1 + j = (1 + 0) * (1 + j) - 0
+fld_ra92 : d e !e : d / e * e = d
+fld_ar119 : y x !(y-x) : / (y - x) * (y - x) = 1
+fld_ar129 : K N x !N : K / N - x = (K - N * x) * / N
+fld_ar132 : y K N !N : y - K / N = (N * y - K) * / N
+fld_ar133 : N y x : N * (y - x) = N * y - N * x
+box98 : q r : q + (r - q) = r
+
+# Reconstructed from the surrounding proof: the goal after the `rewrite` the call follows, or the
+# endpoint a `transport` needs, or the statement the call's lemma use leaves.
+add60 : r s q : r - ((r + s) - q) + s = q
+add71 : a b r : a + (r - (a + b)) + b = r
+add80b : q r : q + (r - q) = r
+add90 : c d e : c + e + (d + e) = c + d + e + e
+add112 : a : a = - - a
+add118 : a : a = - - a
+laws35 : r s : s + r = r + s
+laws45 : r s u : r + s + u = r + (s + u)
+laws55 : r s u : r + (s + u) = r + s + u
+apart45 : q : q = - - q
+apring95 : c : 0 * c = 0
+apring103 : c : 0 * c = 0
+approx66 : c h : c + (h + h) = c + h + h
+fld_inv47 : q b !b : q * b * / b = q
+fld_inv57 : r a !a : r * a * / a = r
+fld_inv65a : q r !q !r : q * (/ q * / r) = / r
+fld_inv65b : q r !q !r : r * (/ q * / r) = / q
+fld_inv142 : q !q : q * / q = 1
+ra84 : m d n : m * d - n = m * d - n * 1
