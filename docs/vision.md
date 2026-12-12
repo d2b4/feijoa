@@ -10,13 +10,13 @@ No existing system combines computational univalent foundations, a machine-verif
 
 | System | Computational univalence & HITs | Machine-verified checker | Extraction assurance | Primary gap for this goal |
 | --- | --- | --- | --- | --- |
-| Lean 4 | No (`Eq` in `Prop` and `match` enforce UIP) | Partial (Lean4Lean) | Unverified compiler | Native kernel refutes univalence |
-| Rocq + Coq-HoTT (Quince) | No (univalence and funext are axioms) | Partial (MetaRocq lacks η) | Unverified extraction | Computation stops at univalence; HITs use unchecked private inductives |
-| Cubical Agda | Yes | No | Unverified compiler | Kernel and compiler are unverified |
+| Lean 4 | No (`Eq` in `Prop` and `match` enforce UIP) | Partial ([Lean4Lean](bibliography.md#lean4lean)) | Unverified compiler | Native kernel refutes univalence |
+| Rocq + Coq-HoTT (Quince) | No (univalence and funext are axioms) | Partial ([MetaRocq](bibliography.md#metarocq) lacks η) | Unverified extraction | Computation stops at univalence; HITs use unchecked private inductives |
+| [Cubical Agda](bibliography.md#cubical-agda) | Yes | No | Unverified compiler | Kernel and compiler are unverified |
 | Loquat (Rocq) | Yes (Cartesian cubical `C1`–`C5`) | Yes (`Dec` deciders inside Rocq for `C1`–`C4`) | None (no surface language) | Research metatheory collection, not a standalone prover or extractor |
 | **Feijoa (`F1`–`F6b` + `V2` + `V3`)** | **Yes (Cartesian cubical `F1`–`F6b`: `ua`, `Glue`, `List`, `S¹`, `Susp A`, `Trunc A`, universe poly `Lvl`, Swan's `Id` with strict `J`, set quotients `Quot A R`, pushouts; zero-assumption `Ω¹(S¹) ≃ ℤ`, `Susp Bool ≃ S¹`, `Id ≃ PathP`, `ua.{1}` on `U 0`)** | **Yes (verified `V1` kernel + verified `V2` skeleton validator + verified `V3` hint/prefix resumption in Lean 4)** | **Proved to `CoreIR` + `hasErasedInputPreconds = false` + `V2ModsMatch` ([design/extraction.md](design/extraction.md)); native printer, standalone prelude, `leanc`, and OS runtime remain in TCB** | **`F1`–`F6b`, `V2` and `V3` verified (`Feijoa/Audit.lean` owns live theorem count); Phase 9+ scales the HoTT library, `F6` quotients/pushouts, `V2` structures, and Stage 3 TCB toward Quince convergence** |
 
-Feijoa builds on two lessons from its sibling Rocq projects. From Quince, it treats **statement faithfulness** (making sure a checked proof proves the statement the author actually wrote, over audited definitions and assumptions) as a first-class engineering risk, especially when AI coding agents write proofs. From Loquat, it takes **Cartesian cubical type theory** as the computational account of HoTT (following Angiuli et al., MSCS 2021) and requires **bounded experiments** before committing to large metatheory or architecture bets.
+Feijoa builds on two lessons from its sibling Rocq projects. From Quince, it treats **statement faithfulness** (making sure a checked proof proves the statement the author actually wrote, over audited definitions and assumptions) as a first-class engineering risk, especially when AI coding agents write proofs. From Loquat, it takes **Cartesian cubical type theory** as the computational account of HoTT (following [Angiuli et al.](bibliography.md#angiuli-et-al-2021), MSCS 2021) and requires **bounded experiments** before committing to large metatheory or architecture bets.
 
 ## Goal clarity: separating four stacked projects
 
