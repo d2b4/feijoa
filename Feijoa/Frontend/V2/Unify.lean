@@ -1387,6 +1387,10 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
       let a ← lift (zonk (fuel + 1) st lhs)
       let b ← lift (zonk (fuel + 1) st rhs)
       if a == b then .ok st
+      -- (Investigation #12.) Two spellings of one global, `M.f` and `f` (stored bodies are
+      -- qualified, Issue #50), are the same term. Without this, a meta-free pair that differs only
+      -- in spelling inside a stuck term is postponed, and a late same-head guess is refused.
+      else if qualifyGlobalRefs globals curMod impMods a == qualifyGlobalRefs globals curMod impMods b then .ok st
       else if !checkMetaFree && !a.hasAnyMeta && !b.hasAnyMeta && !a.hasAnyLvlMeta && !b.hasAnyLvlMeta
           && !lctxHasMeta lctx then
         -- No metavariables to solve on either side; verified `V1` kernel decides conversion.
