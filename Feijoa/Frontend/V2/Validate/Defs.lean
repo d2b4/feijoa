@@ -708,9 +708,8 @@ def leadingImplicits : List BinderMode → Nat
 def checkV2AnnImplicits (go : ValCtx → V2Expr → SExpr → Bool) (ctx : ValCtx) (a T : V2Expr)
     (v1 : SExpr) : Bool :=
   match collectSApp v1 with
-  | (.ann a' T', args) =>
-      args.length != 0 && args.length == leadingImplicits (extractRetModes T) &&
-      go ctx a a' && go ctx T T'
+  | (.ann a' T', args@(_ :: _)) =>
+      Nat.beq args.length (leadingImplicits (extractRetModes T)) && go ctx a a' && go ctx T T'
   | _ => false
 
 /-- `checkV2AnnImplicits` for an annotation, `false` for every other binary operator. Every

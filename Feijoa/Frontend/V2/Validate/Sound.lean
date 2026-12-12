@@ -540,7 +540,7 @@ mutual
     -- ask for, as the elaborator inserts them (issue #236)
     | annImplicits {ctx a T v1 a' T' args} :
         collectSApp v1 = (.ann a' T', args) →
-        args.length ≠ 0 → args.length = leadingImplicits (extractRetModes T) →
+        args ≠ [] → args.length = leadingImplicits (extractRetModes T) →
         V2Matches ctx a a' → V2Matches ctx T T' →
         V2Matches ctx (.binOp .ann a T) v1
     -- Variables, explicit overrides, zeta-expanded lets, and implicit-slot global spines
@@ -1146,9 +1146,10 @@ theorem checkV2Direct_sound {go : ValCtx → V2Expr → SExpr → Bool}
       cases hc : collectSApp v1 with
       | mk hd args =>
           rw [hc] at h
-          cases hd <;> simp only [Bool.false_eq_true] at h
-          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
-          exact .annImplicits hc h.1.1.1 h.1.1.2 (ih _ _ _ h.1.2) (ih _ _ _ h.2)
+          cases hd <;> cases args <;> simp only [Bool.false_eq_true] at h
+          simp only [Bool.and_eq_true] at h
+          exact .annImplicits hc (List.cons_ne_nil _ _) (Nat.eq_of_beq_eq_true h.1.1)
+            (ih _ _ _ h.1.2) (ih _ _ _ h.2)
   · split at h
     · simp only [Bool.and_eq_true, lvlsMatchLazy_eq] at h
       have hx := nameEq_true_iff.mp h.1.1.1; subst hx; exact .varSame h.1.1.2 h.1.2 h.2
