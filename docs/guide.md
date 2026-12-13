@@ -275,7 +275,7 @@ All zero-assumption (`assumptions: []`) `V2` libraries form an acyclic graph roo
 
 ### Compiling and running a standalone native binary
 
-Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe), which extracts `V2.LoopSpace.windDecodePos3` and prints `{"inl":3}`. Any other entry works the same way: with `--entry V2.NatList.certAddComm`, the binary run on `'[500000, 1]'` prints `500001`.
+Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe), which extracts `V2.LoopSpace.windDecodePos3` and prints `{"inl":3}`. For the addition example, use `examples/v2/NatList.fj` with `--entry V2.NatList.certAddComm` in the native extraction step, then run the binary on `'[500000, 1]'` to get `500001`.
 
 **JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
 
